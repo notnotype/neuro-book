@@ -27,6 +27,8 @@ export interface Props {
     html: string;
     /** 昼/夜外观主题，默认 "light"。 */
     appearance?: "light" | "dark";
+    /** 可选五套精选主题 id，同步映射至沙箱配色变量。 */
+    themeId?: CosmosThemeId;
 }
 ```
 

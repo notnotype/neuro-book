@@ -4,7 +4,7 @@
  * 另测登记的标签在世界打开期间到达时，打开后补交（docs/specs/canon/tags.md 输出 4）；没写默认版式的类型由宿主补上通用的（canon.components 的版式）。
  */
 
-import {mkdir, rm, writeFile} from "node:fs/promises";
+import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {afterEach, beforeEach, describe, expect, it} from "bun:test";
@@ -17,6 +17,10 @@ import type {WorldService} from "@notnotype/nb-canon/node";
 
 import {BUILTIN_COMPONENTS} from "../shared/components";
 import {BINDER_DIR, BINDER_MANIFEST} from "../shared/binder-files";
+import type {RemoteMethodContext} from "@notnotype/nb-runtime/remote";
+
+import type {canonWorldContract} from "../shared/contracts";
+import {remoteWorld} from "./remote";
 import {createWorldHost, WORLD_LOCK} from "./world-host";
 import type {WorldHost} from "./world-host";
 
@@ -81,6 +85,49 @@ describe("世界宿主：登记的标签（tags.md 输出 4）", () => {
     });
 });
 
+describe("世界宿主：登记的插件记录种类（components.md 输出 26）", () => {
+    const NOTE = {id: "acme.cast.note", declaration: {version: 1, label: "笔记", schema: {type: "object", properties: {text: {type: "string"}}, required: ["text"], additionalProperties: false}}};
+
+    it("打开后到的登记换进世界并发 inputChanged 的 records；写入按它校验；撤掉后已存的照常读到、带 record-kind-unknown", async () => {
+        const {host, service} = await opened();
+        const seen: string[] = [];
+        service.subscribe((event) => {
+            if (event.kind === "inputChanged") seen.push(event.what);
+        });
+        host.setRecords([{plugin: "acme.cast", declaration: {...NOTE.declaration, id: NOTE.id}}]);
+        await waitUntil("登记的记录种类换进世界", () => seen.includes("records"));
+        const write = (after: unknown) => service.publish({requestId: `note-${String(service.status().version)}`, by: {kind: "author"}, what: "edit", title: "笔记", baseVersion: service.status().version, puts: [{ref: {kind: "record", id: "tmp:n"}, after}]} as never);
+        expect(await write({id: "tmp:n", kind: NOTE.id, version: 1, data: {}})).toMatchObject({ok: false, failure: {code: "validation-failed"}});
+        const created = await write({id: "tmp:n", kind: NOTE.id, version: 1, data: {text: "钟要拨慢"}});
+        if (!created.ok) throw new Error(JSON.stringify(created.failure));
+
+        seen.length = 0;
+        host.setRecords([]);
+        await waitUntil("登记的记录种类撤出世界", () => seen.includes("records"));
+        const listed = service.records(NOTE.id);
+        if (listed === "cursor-stale") throw new Error("cursor-stale");
+        expect(listed.items.map((item) => item.diagnostic)).toEqual(["record-kind-unknown"]);
+    });
+
+    it("世界打开期间到的登记在打开后补交", async () => {
+        await mkdir(join(root, BINDER_DIR), {recursive: true});
+        await writeFile(join(root, BINDER_DIR, BINDER_MANIFEST), "<binder>");
+        await mkdir(join(root, ".nbook", "locks"), {recursive: true});
+        const held = await holdLock(join(root, ".nbook", "locks", WORLD_LOCK), () => undefined);
+        if (!held.ok) throw new Error(held.detail);
+        const events: string[] = [];
+        host = createWorldHost(root, (input) => void events.push(input.event));
+        host.setComponents(BUILTIN_COMPONENTS);
+        const opening = host.ready();
+        await waitUntil("宿主读到坏的活页夹清单", () => events.includes("canon.binder.invalid"));
+        host.setRecords([{plugin: "acme.cast", declaration: {...NOTE.declaration, id: NOTE.id}}]);
+        await held.lock.release();
+        const service = await opening;
+        if ("code" in service) throw new Error(service.code);
+        expect(service.world.options.records?.byKind(NOTE.id)?.version).toBe(1);
+    });
+});
+
 describe("世界宿主：模块的默认版式", () => {
     it("没写默认版式、写得超长的类型（第三方）由宿主补上通用字段表 <Fields module=\"…\" />；写了的照它的", async () => {
         host = createWorldHost(root, () => undefined);
@@ -104,5 +151,32 @@ describe("世界宿主：模块的默认版式", () => {
         expect(sourceOf("stats")).toBe('<Fields module="stats" />');
         expect(sourceOf("notes")).toBe('<Fields module="notes" />');
         expect(sourceOf("panel")).toBe("<PanelBoard />");
+    });
+});
+
+/** 远程方法的调用上下文：这几个方法都不用它，只为满足签名（同 author-sign.test.ts）。 */
+const methodContext = {
+    signal: new AbortController().signal,
+    ok: (value: unknown) => ({ok: true as const, value}),
+    fail: (code: string, detail?: unknown) => ({ok: false as const, code, ...(detail === undefined ? {} : {detail})}),
+} as unknown as RemoteMethodContext<(typeof canonWorldContract)["methods"]["status"]> & RemoteMethodContext<(typeof canonWorldContract)["methods"]["entry"]> & RemoteMethodContext<(typeof canonWorldContract)["methods"]["chapters"]> & RemoteMethodContext<(typeof canonWorldContract)["methods"]["tree"]> & RemoteMethodContext<(typeof canonWorldContract)["methods"]["acquireExclusive"]>;
+
+describe("世界宿主：旧格式的日志（canon.project 输出 36）", () => {
+    it("status 读得到格式、段与行，其余读写经远程入口得到 world-format-outdated，日志一个字节不变", async () => {
+        const logDir = join(root, ".nbook", "world", "log");
+        await mkdir(logDir, {recursive: true});
+        const text = '{"format":2,"id":"r1","version":1}\n';
+        await writeFile(join(logDir, "000001.jsonl"), text);
+        host = createWorldHost(root, () => undefined);
+        host.setComponents(BUILTIN_COMPONENTS);
+        const remote = remoteWorld(host, {tokens: new Set(), views: new Set()});
+        const status = await remote.methods.status({}, methodContext);
+        expect(status).toMatchObject({ok: true, value: {state: "needs-conversion", outdated: {format: 2, segment: "000001.jsonl", line: 1}}});
+        const outdated = {ok: false as const, code: "canon" as const, detail: {code: "world-format-outdated", format: 2, segment: "000001.jsonl", line: 1}};
+        expect(await remote.methods.entry({id: "e1", mode: "actual"}, methodContext)).toEqual(outdated);
+        expect(await remote.methods.chapters({}, methodContext)).toEqual(outdated);
+        expect(await remote.methods.tree({parent: null}, methodContext)).toEqual(outdated);
+        expect(await remote.methods.acquireExclusive({label: "记账"}, methodContext)).toEqual(outdated);
+        expect(await readFile(join(logDir, "000001.jsonl"), "utf8")).toBe(text);
     });
 });

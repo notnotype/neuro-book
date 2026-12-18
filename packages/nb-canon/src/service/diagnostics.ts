@@ -6,7 +6,7 @@
  */
 
 import {stableKeyProblem, type DiagnosticDeclaration} from "../components/diagnostics-registry";
-import type {Decision, ObjectRef, Placement, ReadPosition} from "../core/schema";
+import type {Decision, ObjectRef, ReadPosition} from "../core/schema";
 import {canonicalJson} from "../core/stable-json";
 import type {Mode} from "../engine/types";
 import type {CanonReadView} from "./reads";
@@ -15,7 +15,7 @@ import type {CanonReadView} from "./reads";
 export type DiagnosticCompute = (view: CanonReadView, at: ReadPosition, mode: Mode) => readonly Finding[];
 
 /** 发现在哪：一个安放，或一处讲述（按讲述 id，发生点由内核按当前正文算）。 */
-export type FindingAt = {readonly kind: "placement"; readonly placement: Placement} | {readonly kind: "telling"; readonly telling: string};
+export type FindingAt = {readonly kind: "placement"; readonly placement: string} | {readonly kind: "telling"; readonly telling: string};
 
 /** 诊断的一条发现（model.md “诊断的计算”）。 */
 export interface Finding {

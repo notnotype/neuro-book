@@ -6,7 +6,7 @@
  */
 import {computed, nextTick, shallowRef, watch} from "vue";
 
-import type {Placement, StoryChange} from "@notnotype/nb-canon";
+import type {StoryChange} from "@notnotype/nb-canon";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CanonClient} from "../../../shared/contracts";
@@ -16,7 +16,7 @@ import type {ChangePageState} from "../../change-page";
 import {useEntryHeads} from "../../entry-heads";
 import {usePageNotice} from "../../notices";
 import type {CanonNotices} from "../../notices";
-import {defaultPosition, placementLabel} from "../../positions";
+import {beatLabel, chapterLabel, defaultPosition} from "../../positions";
 import type {ChapterRef} from "../../positions";
 import type {RevertRequests} from "../../revert";
 import {useCanonText} from "../../text";
@@ -55,7 +55,6 @@ const read = useWorldRead(world, "object", () => ({ref: {kind: "change", id: pro
 const change = computed(() => (read.value?.data === undefined ? undefined : (read.value.data.object as StoryChange | null)));
 const chaptersRead = useWorldRead(world, "chapters", () => ({}));
 const chapters = computed<readonly ChapterRef[]>(() => chaptersRead.value?.data?.items ?? []);
-const place = (at: Placement): string => placementLabel(at, chapters.value, text);
 
 const status = computed<ChangePageStatus>(() => {
     if (change.value === undefined) return (read.value?.error ?? null) !== null ? "failed" : "loading";
@@ -64,7 +63,7 @@ const status = computed<ChangePageStatus>(() => {
 
 const entryIds = computed(() => (change.value ? [...new Set([...change.value.involves, ...change.value.patches.map((patch) => patch.at.entry)])] : []));
 const heads = useEntryHeads(world, () => entryIds.value, () => (chaptersRead.value?.data === undefined ? null : defaultPosition(chapters.value)), text);
-const model = computed(() => (change.value ? changeModel(change.value, {address: heads.address, entryName: heads.name, place}, text) : null));
+const model = computed(() => (change.value ? changeModel(change.value, {address: heads.address, entryName: heads.name, place: (found) => beatLabel(found, read.value?.data?.chapter, chapters.value, text), chapter: (id) => chapterLabel(id, chapters.value, text)}, text) : null));
 
 // 章表读到以后才报：安放要写成“第 N 章”。
 watch(model, (found) => {

@@ -4,8 +4,9 @@
  * 打开到可以读、随机读（实际与按计划模式）、读条目带各字段最近一次改动、一页来历、在最新一章发布一次记账、改常出场条目的初值。
  * 项目进程里直接调用，不经远程。
  *
- * 形状同 nb-canon 的 `scripts/scale.ts`：开局 20 个条目（前 5 个常出场），每章 5 个计划（4 个本章兑现）、15 条已写变更
- * （常出场条目之间转账、每三条记一笔语义档）、2 个核对点，每两章一个新条目；每章一次写入。核对点写的是记录算出来的
+ * 形状同 nb-canon 的 `scripts/scale.ts`（第二版剧情变更，project.md 输出 14）：开局 20 个条目（前 5 个常出场），每章 20 拍：
+ * 15 拍已记账、有正文讲述（常出场条目之间转账、每三拍记一笔语义档），5 拍没记账、只有细纲讲述；每章 2 个核对点，每两章
+ * 一个新条目；每章一次写入。拍的先后键由 `keysBetween` 一次生成（全书单调），本章之后补记与子线上的记录从相邻两键之间或最后一键之后取。核对点写的是记录算出来的
  * 存款，对得上。`--diverge`：从中间那章起正文写的数一直比记录多 1,700、没人处理（漏记了一笔），之后的核对点全都对不上，
  * 每个的嫌疑区间都回到最后一个对得上的核对点，待处理随章数按平方变大。
  *
@@ -24,6 +25,15 @@
  * 条目页的一个慢读取的第一次（跟着世界版本换的缓存要重建）与重读，每次发布只让一项当第一次读、轮着来；稀疏地址的来历（在均匀分布的
  * 20 章里给常出场条目的“性格”各写一次）。
  *
+ * 确定度与决策（t56 第 3 片）：15 拍不写 `booked`（写入种类是 `edit`，不走缺省记账），已记账靠“有正文讲述”的自动记账产生，数目对不上就停；
+ * 每 50 章一次决策拍板：甲组两拍、乙组一拍的设想拍与待定的决策，再由作者来源拍板选甲（缺授权、按需要的授权签发、带授权重发）。
+ *
+ * 读取位置的记录（t56 第 4 片，project 输出 14 第 4 行）：每 10 章在刚写完的那章写一条（经世界服务的 `recordDelta`，真实的就地记一笔入口），
+ * 奇数次在章开头、偶数次在章末尾，记在第一个常出场条目的存款上。它们的讲述带 `edge`，与别的拍一起进主序。
+ *
+ * 插件记录（t56 第 5 片，project 输出 14 第 5 行）：每章（主线）一条测试种类的记录，与那章的拍同一次写入新建，被那章第 2 拍的正文讲述的标注引用
+ * （走记录的校验、临时 id 换成正式 id、引用与依赖）。
+ *
  * 用法（应用包目录）：bun scripts/perf/canon-scale.ts [章数=1000] [--diverge] [--fork]
  * 测量前看 `uptime`：负载高时多跑几次按较低的一端判断，不与 omp 审查同时跑。
  */
@@ -32,7 +42,7 @@ import {mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile} from "node:fs/pr
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 
-import type {Entry, ReadPosition, StoryChangeDraft, WriteRequest} from "@notnotype/nb-canon";
+import {keyBetween, keysBetween, type MarkDeclaration, type RecordDeclaration, type Entry, type ReadPosition, type StoryChangeDraft, type WriteRequest} from "@notnotype/nb-canon";
 import {SEGMENT_LIMIT, type WorldService} from "@notnotype/nb-canon/node";
 
 import {createWorldHost} from "nbook/plugins/canon/backend/world-host";
@@ -42,6 +52,15 @@ import {BUILTIN_COMPONENTS} from "nbook/plugins/canon/shared/components";
 const chapters = Number(process.argv.find((arg) => /^\d+$/u.test(arg)) ?? 1000);
 const divergeFrom = process.argv.includes("--diverge") ? Math.floor(chapters / 2) : Number.POSITIVE_INFINITY;
 const fork = process.argv.includes("--fork");
+/**
+ * `--first-told`：t56 第 2 片的形状（project 输出 14 的新形状）：整批不给 `at` 与 `order`，拍的先后由第一次讲到时排；三成拍带前因
+ * （一半在前几章）；每 20 拍有一拍与上一条已记账拍同时（`gap: {min: 0, max: 0}`）；每章多一拍写 `{after: 本章已有的一拍}`；先建
+ * 结局一拍 `{edge: "end"}`，此后各章都落在“上一拍之后、结局之前”这同一个空隙里。不与 `--fork` 同用（子线的切口与分叉点要显式键）。
+ */
+const firstTold = process.argv.includes("--first-told");
+if (firstTold && fork) throw new Error("--first-told 不与 --fork 同用");
+/** 每章的拍数与其中已记账的拍数（其余没记账、只有细纲讲述）。 */
+const BEATS = 20;
 const PERSON = "nbook.canon.person";
 const PANEL = "nbook.canon.panel";
 
@@ -66,19 +85,53 @@ const report = (input: {readonly level: string; readonly event: string; readonly
     if (input.level !== "info") process.stderr.write(`[${input.level}] ${input.event} ${input.message}\n`);
 };
 
-async function open(): Promise<{service: WorldService; stop: () => Promise<void>}> {
-    const host = createWorldHost(root, report);
+/** 第 5 片的形状：每章一条记录，被一拍的标注引用。 */
+const SCALE_RECORD: RecordDeclaration = {id: "test.scale.note", version: 1, label: "笔记", schema: {type: "object", properties: {chapter: {type: "string"}, text: {type: "string"}}, required: ["chapter", "text"], additionalProperties: false}};
+const SCALE_CITE: MarkDeclaration = {id: "test.scale.cite", version: 1, label: "引用笔记", attachTo: ["telling"], schema: {type: "object", properties: {note: {type: "string"}}, required: ["note"], additionalProperties: false}, refs: [{path: "note", kind: "record", recordKinds: [SCALE_RECORD.id]}]};
+
+async function open(): Promise<{service: WorldService; stop: () => Promise<void>; sign: NonNullable<ReturnType<typeof createWorldHost>["signBrowserConfirm"]>}> {
+    // 带项目标识，宿主才有进程内的作者来源签发：决策拍板要作者来源（见 `decide`）。
+    const host = createWorldHost(root, report, "scale-project");
     // 产品里由贡献点接收者在打开前交出内置类型。
     host.setComponents(BUILTIN_COMPONENTS);
+    host.setRecords([{plugin: "test.scale", declaration: SCALE_RECORD}]);
+    host.setMarks([{plugin: "test.scale", declaration: SCALE_CITE}]);
     const service = await host.ready();
     if ("code" in service) throw new Error(`打开失败：${service.code}`);
-    return {service, stop: () => host.stop()};
+    return {service, stop: () => host.stop(), sign: host.signBrowserConfirm!};
 }
+
+/** 第 j 拍（0 起）已记账：每四拍里第一拍没记账。 */
+const isBooked = (j: number): boolean => j % 4 !== 0;
+const allKeys = keysBetween(null, null, chapters * BEATS);
+if (allKeys === "order-exhausted") throw new Error("order-exhausted");
+/** 已用过的最大键：本章之后补记的记录排在它之后。 */
+let tailKey = allKeys.at(-1)!;
+/** 往全书最后追加 `count` 个键。 */
+function appendKeys(count: number): string[] {
+    const keys = keysBetween(tailKey, null, count);
+    if (keys === "order-exhausted") throw new Error("order-exhausted");
+    tailKey = keys.at(-1)!;
+    return keys;
+}
+/**
+ * 第 `chapterIndex`（0 起）章的拍与下一章的拍之间的 `count` 个键。`slot` 把同一道缝分给不同用途（子线、分叉与补写、稀疏地址），
+ * 免得两处取到同一个键而撞上 order-taken。
+ */
+function gapKeys(chapterIndex: number, count: number, slot: number): string[] {
+    const left = allKeys[(chapterIndex + 1) * BEATS - 1]!;
+    const right = allKeys[(chapterIndex + 1) * BEATS] ?? null;
+    if (right === null) return appendKeys(count);
+    const keys = keysBetween(left, right, 4 * BEATS);
+    if (keys === "order-exhausted") throw new Error("order-exhausted");
+    return keys.slice(slot * BEATS, slot * BEATS + count);
+}
+const chapterKeysOf = (n: number): string[] => allKeys.slice((n - 1) * BEATS, n * BEATS);
 
 function person(temp: string, index: number, appears?: string): Entry {
     return {
         id: temp, type: PERSON, parent: null, folder: "人物", order: index,
-        ...(appears === undefined ? {} : {appears: {kind: "chapter" as const, chapter: appears, key: 0}}),
+        ...(appears === undefined ? {} : {appears: {kind: "before" as const, change: appears}}),
         // Agent 写的数要有依据（canon.revisions 的写入校验）。
         initBasis: {"panel.存款": {kind: "estimate", note: "规模测量"}, "panel.魔力": {kind: "estimate", note: "规模测量"}},
         init: {
@@ -102,70 +155,129 @@ function dayOf(n: number): {year: number; month: string; day: number} {
     const date = new Date(Date.UTC(2000, 0, 1) + (n - 1) * 86_400_000);
     return {year: date.getUTCFullYear(), month: `m${String(date.getUTCMonth() + 1)}`, day: date.getUTCDate()};
 }
-/** 第 n 章第 i 条已写变更的说法：三成带，形状见文件头。 */
-function timeOf(n: number, i: number, previous: string, person: string): {when?: StoryChangeDraft["when"]} {
+/** 第 n 章第 i 拍（已记账的）的说法：三成带，形状见文件头；`previous` 是本章上一条已记账拍的临时 id。 */
+function timeOf(n: number, i: number, previous: string | undefined, person: string): {when?: StoryChangeDraft["when"]} {
     const r = (n * 15 + i) % 10;
     if (r > 2) return {};
     const date = {kind: "date" as const, ...dayOf(n), basis: author};
     if (r === 0) return {when: [date]};
-    if (r === 1) return i === 0 ? {when: [date]} : {when: [{kind: "after", of: previous, gap: {min: 0, max: 1, unit: "day"}, basis: author}]};
+    if (r === 1) return previous === undefined ? {when: [date]} : {when: [{kind: "after", of: previous, gap: {min: 0, max: 1, unit: "day"}, basis: author}]};
     const year = dayOf(n).year;
     return {when: [date, (n + i) % 2 === 0 ? {kind: "lasts", lasts: {min: 1, max: 5, unit: "hour"}, basis: author} : {kind: "age", who: person, years: {min: year - 1981, max: year - 1980}, basis: author}]};
 }
 /** 第一个常出场条目的存款：每次写入按本次的转账推进，核对点照它写。 */
 let balance = 1_000_000;
+/** 补记与子线上的记录在本章讲述里的次序起点：每次往后挪 100，不与正文里已有的重复。 */
+let orderBaseSeq = 0;
+const nextOrderBase = (): number => (orderBaseSeq += 100);
 /**
- * 一章的记账：5 个计划（前 4 个由本次的已写变更兑现）、15 条已写变更、2 个核对点，偶数章另建一个条目。
- * `base` 是本次记录的排序键起点：在最新一章反复补记时每次往后挪，新记录与核对点都在本章已有的之后。
+ * 一章的记账：20 拍（`isBooked` 的已记账、有正文讲述，其余没记账、只有细纲讲述）、2 个核对点，偶数章另建一个条目。
+ * `keys` 是这 20 拍的先后键，`orderBase` 是它们在本章讲述里的次序起点：在最新一章反复补记时每次往后挪，新记录与核对点
+ * 都在本章已有的之后（讲述的次序在一章里不能重复）。
  */
-function bookkeeping(service: WorldService, chapter: string, hot: readonly string[], n: number, base = 0, line?: string): WriteRequest {
+/** 上一章（`--first-told`）发布后的拍的正式 id，下一章三成拍的前因取自这里。 */
+let previousChapterBeats: string[] = [];
+/** 最近一次 `bookkeeping` 的拍的临时 id，发布后用 `ids` 换成正式 id。 */
+let lastBeatTemps: string[] = [];
+function bookkeeping(service: WorldService, chapter: string, hot: readonly string[], n: number, keys: readonly string[] | undefined, orderBase = 0, line?: string): WriteRequest {
     const puts: WriteRequest["puts"] = [];
-    // 子线上的记账：记录安放在这条线上，不带核对点与新条目（核对点写的是主线的存款）。
-    const placed = (key: number) => ({kind: "chapter" as const, chapter, key, ...(line === undefined ? {} : {line})});
-    const plans: string[] = [];
-    for (let i = 0; i < 5; i += 1) {
-        const id = `tmp:p${String(++sequence)}`;
-        plans.push(id);
-        const plan: StoryChangeDraft = {id, kind: "plan", text: "计划", at: placed(base + i * 10), told: [], involves: [hot[i % 5]!], lines: [], links: [], patches: [{op: "add", at: {entry: hot[i % 5]!, path: "panel.魔力"}, value: -10, basis: {kind: "estimate", note: "计划"}}], status: "active", by: {kind: "author"}};
-        puts.push({ref: {kind: "change", id}, after: plan});
-    }
-    for (let i = 0; i < 15; i += 1) {
-        const id = `tmp:w${String(++sequence)}`;
-        const from = hot[i % 5]!;
-        const to = hot[(i + 1) % 5]!;
+    const beatIds = Array.from({length: BEATS}, () => `tmp:b${String(++sequence)}`);
+    lastBeatTemps = beatIds;
+    let previousBooked: string | undefined;
+    const noteId = line === undefined ? `tmp:n${String(++sequence)}` : undefined;
+    if (noteId !== undefined) puts.push({ref: {kind: "record", id: noteId}, after: {id: noteId, kind: SCALE_RECORD.id, version: 1, data: {chapter, text: `第 ${String(n)} 章的笔记`}}});
+    for (let j = 0; j < BEATS; j += 1) {
+        const id = beatIds[j]!;
+        const from = hot[j % 5]!;
+        const to = hot[(j + 1) % 5]!;
+        const booked = isBooked(j);
+        const basis = {kind: "estimate" as const, note: booked ? "规模测量" : "计划"};
         const change: StoryChangeDraft = {
-            id, kind: "written", text: "情节", at: placed(base + i * 10), told: [{source: "chapter", chapter, quote: "原句"}], involves: [from, to], lines: [],
-            links: i < 4 ? [{kind: "fulfills", plan: plans[i]!}] : [],
-            patches: [
-                {op: "add", at: {entry: from, path: "panel.存款"}, value: -(100 + i), basis: {kind: "estimate", note: "规模测量"}},
-                {op: "add", at: {entry: to, path: "panel.存款"}, value: 100 + i, basis: {kind: "estimate", note: "规模测量"}},
-                ...(i % 3 === 0 ? [{op: "note" as const, at: {entry: from, path: "character.现在的状态"}, value: `第 ${String(n)} 章：软了一点`}] : []),
-            ],
+            id, text: booked ? "情节" : "计划", ...(keys === undefined ? {} : {at: keys[j]!}), ...(line === undefined ? {} : {line}),
+            told: [booked ? {source: "chapter", chapter, ...(keys === undefined ? {} : {order: orderBase + j + 1}), quote: "原句", ...(j === 1 && noteId !== undefined ? {marks: [{kind: SCALE_CITE.id, version: 1, note: noteId}]} : {})} : {source: "outline", chapter, ...(keys === undefined ? {} : {order: orderBase + j + 1}), anchor: "细纲"}],
+            involves: [from, to],
+            patches: booked ? [
+                {op: "add", at: {entry: from, path: "panel.存款"}, value: -(100 + j), basis},
+                {op: "add", at: {entry: to, path: "panel.存款"}, value: 100 + j, basis},
+                ...(j % 3 === 0 ? [{op: "note" as const, at: {entry: from, path: "character.现在的状态"}, value: `第 ${String(n)} 章：软了一点`}] : []),
+            ] : [{op: "add", at: {entry: from, path: "panel.魔力"}, value: -10, basis}],
             status: "active", by: {kind: "agent", session: "记账"},
-            ...timeOf(n, i, `tmp:w${String(sequence - 1)}`, hot[0]!),
+            ...(booked ? timeOf(n, j, previousBooked, hot[0]!) : {}),
         };
-        puts.push({ref: {kind: "change", id}, after: change});
-        if (timeOf(n, i, "", "").when !== undefined) dated.push(id);
+        let put: StoryChangeDraft = change;
+        if (keys === undefined) {
+            // 三成带前因：一半取本章靠前的拍，一半取上一章的拍（本章靠前的拍不够时也取上一章的）。
+            const cause = (n * BEATS + j) % 10 < 3 ? (j % 2 === 0 && j >= 3 ? beatIds[j - 3] : previousChapterBeats[j % Math.max(previousChapterBeats.length, 1)]) : undefined;
+            if (cause !== undefined) put = {...put, causedBy: [{change: cause}]};
+            // 每章有一拍（5%）与本章上一条已记账拍同时。
+            if (booked && j === 5 && previousBooked !== undefined) put = {...put, when: [{kind: "after", of: previousBooked, gap: {min: 0, max: 0, unit: "day"}, basis: author}]};
+        }
+        puts.push({ref: {kind: "change", id}, after: put});
+        if (booked) {
+            if (timeOf(n, j, undefined, "").when !== undefined) dated.push(id);
+            previousBooked = id;
+        }
     }
-    // 第一个常出场条目在第 i 条变更里转出（i % 5 == 0）或转入（i % 5 == 4）100 + i。
-    const delta = (i: number) => (i % 5 === 0 ? -(100 + i) : i % 5 === 4 ? 100 + i : 0);
-    const written = (through: number) => balance + Array.from({length: 15}, (_, i) => i).filter((i) => i * 10 < through).reduce((sum, i) => sum + delta(i), 0) + (n >= divergeFrom ? 1_700 : 0);
-    for (const key of line === undefined ? [55, 155] : []) {
+    // 第一个常出场条目在第 j 拍里转出（j % 5 == 0）或转入（j % 5 == 4）100 + j；没记账的拍不动存款。
+    const delta = (j: number) => (!isBooked(j) ? 0 : j % 5 === 0 ? -(100 + j) : j % 5 === 4 ? 100 + j : 0);
+    const written = (throughBeat: number) => balance + Array.from({length: BEATS}, (_, j) => j).filter((j) => j <= throughBeat).reduce((sum, j) => sum + delta(j), 0) + (n >= divergeFrom ? 1_700 : 0);
+    for (const beat of line === undefined ? [5, 15] : []) {
         const id = `tmp:k${String(++sequence)}`;
-        puts.push({ref: {kind: "check", id}, after: {id, at: {entry: hot[0]!, path: "panel.存款"}, value: written(key), told: {source: "chapter", chapter, quote: "原句"}, place: {kind: "chapter", chapter, key: base + key}}});
+        puts.push({ref: {kind: "check", id}, after: {id, at: {entry: hot[0]!, path: "panel.存款"}, value: written(beat), told: {source: "chapter", chapter, quote: "原句"}, place: {kind: "after", change: beatIds[beat]!}}});
     }
-    if (line === undefined) balance = written(Number.POSITIVE_INFINITY) - (n >= divergeFrom ? 1_700 : 0);
+    if (line === undefined) balance = written(BEATS - 1) - (n >= divergeFrom ? 1_700 : 0);
     if (line === undefined && n % 2 === 0) {
         const id = `tmp:e${String(++sequence)}`;
-        puts.push({ref: {kind: "entry", id}, after: person(id, 100 + n, chapter)});
+        puts.push({ref: {kind: "entry", id}, after: person(id, 100 + n, beatIds[0]!)});
     }
-    return {requestId: `scale-${String(++sequence)}`, by: {kind: "agent", session: "记账"}, what: "bookkeeping", title: `第 ${chapter} 章记账`, chapter, baseVersion: service.status().version, puts};
+    return {requestId: `scale-${String(++sequence)}`, by: {kind: "agent", session: "记账"}, what: "edit", title: `第 ${chapter} 章记账`, chapter, baseVersion: service.status().version, puts};
 }
 
+/** `--first-told` 下每次发布的 `impact.rekeyed` 条数（只记触发重键的那几次）。 */
+const rekeyedCounts: number[] = [];
 async function publish(service: WorldService, request: WriteRequest): Promise<Readonly<Record<string, string>>> {
     const result = await service.publish(request);
     if (!result.ok) throw new Error(`${request.title} 发布失败：${JSON.stringify(result.failure).slice(0, 500)}`);
+    const rekeyed = result.revision.impact.rekeyed?.length ?? 0;
+    if (rekeyed > 0) rekeyedCounts.push(rekeyed);
     return result.ids;
+}
+
+/**
+ * 每隔几章在刚写完的那章记一条读取位置的记录（`recordDelta`，开头与末尾轮着来）。只在 `--first-told` 下做：落点由写入在两键之间现取，
+ * 默认形状的各章键是 `keysBetween` 预先全书生成的，章末现取的键会撞上下一章预生成的键（`order-taken`）。
+ */
+const READING_EVERY = 10;
+async function recordReading(opened: Awaited<ReturnType<typeof open>>, chapter: string, n: number): Promise<void> {
+    const position: ReadPosition = {kind: "chapter", chapter, edge: (n / READING_EVERY) % 2 === 1 ? "start" : "end"};
+    const view = opened.service.world.line().engine.entry(hot[0]!, position, "actual");
+    if (view === null || typeof view === "string") throw new Error(`读取位置读不到：${String(view)}`);
+    const result = await opened.service.recordDelta({requestId: `scale-reading-${String(++sequence)}`, by: author, position, at: {entry: hot[0]!, path: "panel.存款"}, delta: 1, reason: "规模测量", read: {value: view.namespaces.panel!.fields.存款!.value, version: opened.service.status().version}});
+    if (!result.ok) throw new Error(`第 ${String(n)} 章的读取位置记录失败：${JSON.stringify(result.failure).slice(0, 400)}`);
+    const rekeyed = result.revision.impact.rekeyed?.length ?? 0;
+    if (rekeyed > 0) rekeyedCounts.push(rekeyed);
+}
+
+/** 每 50 章一次决策拍板（t56 第 3 片）：每次新增的拍数与其中没记账的拍数（三拍设想：甲组两拍、乙组一拍，细纲讲述）。 */
+const DECISION_EVERY = 50;
+const DECISION_BEATS = 3;
+/**
+ * 一次决策拍板：先建两组设想与待定的决策，再由作者来源拍板选甲组（走“缺授权、按需要的授权签发、带授权重发”的真实顺序），
+ * 同一次修订里甲组两拍变成定了。拍都只有细纲讲述，不记账。
+ */
+async function decide(opened: Awaited<ReturnType<typeof open>>, chapter: string, n: number): Promise<void> {
+    // 显式键从本章与下一章之间的缝里取（槽 3，别的用途不占），免得第一次讲到时排的键撞上后面各章预生成的键；`--first-told` 下照常由写入排。
+    const keys = firstTold ? undefined : gapKeys(n - 1, DECISION_BEATS, 3);
+    const idea = (id: string, index: number): StoryChangeDraft => ({id, text: "设想", certainty: "idea", ...(keys === undefined ? {} : {at: keys[index]!}), told: [{source: "outline", chapter, anchor: "细纲"}], involves: [hot[0]!], patches: [], status: "active", by: author});
+    const beats = [`tmp:i${String(++sequence)}`, `tmp:i${String(++sequence)}`, `tmp:i${String(++sequence)}`];
+    const decision = {id: "tmp:decision", text: `第 ${String(n)} 章之后哥哥回不回来`, status: "pending" as const, about: [], hints: [], groups: [{id: "甲", label: "回来", changes: [beats[0]!, beats[1]!]}, {id: "乙", label: "不回来", changes: [beats[2]!]}]};
+    const ids = await publish(opened.service, {requestId: `scale-decision-${String(++sequence)}`, by: author, what: "plan", title: `第 ${String(n)} 章决策`, baseVersion: opened.service.status().version, puts: [...beats.map((id, index) => ({ref: {kind: "change" as const, id}, after: idea(id, index)})), {ref: {kind: "decision" as const, id: "tmp:decision"}, after: decision}]});
+    const stored = opened.service.world.data.decisions.get(ids["tmp:decision"]!)!;
+    const adopt: WriteRequest = {requestId: `scale-adopt-${String(++sequence)}`, by: author, what: "edit", title: `第 ${String(n)} 章拍板`, baseVersion: opened.service.status().version, puts: [{ref: {kind: "decision", id: stored.id}, after: {...stored, status: "decided", conclusion: "回来", chosen: "甲"}}]};
+    const refused = await opened.service.publish(adopt);
+    if (refused.ok || refused.failure.code !== "author-source-required") throw new Error(`拍板应先要作者来源：${JSON.stringify(refused).slice(0, 300)}`);
+    const authorizations = opened.sign({request: adopt, needed: refused.failure.needed, now: new Date().toISOString(), confirm: {previewVersion: opened.service.status().version}});
+    await publish(opened.service, {...adopt, authorizations: [...authorizations]});
 }
 
 // ---------- 生成 ----------
@@ -175,26 +287,67 @@ const opening: WriteRequest["puts"] = Array.from({length: 20}, (_, index) => ({r
 const openingIds = await publish(first.service, {requestId: "scale-opening", by: {kind: "agent", session: "开局"}, what: "opening", title: "开局", baseVersion: first.service.status().version, puts: opening});
 const hot = Array.from({length: 5}, (_, index) => openingIds[`tmp:o${String(index)}`]!);
 // 常出场的第一个人 1980 年出生（前史），年龄说法连到它。
-await publish(first.service, {requestId: "scale-birth", by: author, what: "edit", title: "出生", baseVersion: first.service.status().version, puts: [{ref: {kind: "change", id: "tmp:birth"}, after: {id: "tmp:birth", kind: "written", text: "出生", at: {kind: "prehistory", order: 0}, told: [], involves: [hot[0]!], lines: [], links: [], patches: [], status: "active", by: author, when: [{kind: "birth", who: hot[0]!, basis: author}, {kind: "date", year: 1980, month: "m1", day: 1, basis: author}]}}]});
+await publish(first.service, {requestId: "scale-birth", by: author, what: "edit", title: "出生", baseVersion: first.service.status().version, puts: [{ref: {kind: "change", id: "tmp:birth"}, after: {id: "tmp:birth", booked: true, text: "出生", at: firstTold ? {edge: "start"} : keyBetween(null, allKeys[0]!) as string, told: [], involves: [hot[0]!], patches: [], status: "active", by: author, when: [{kind: "birth", who: hot[0]!, basis: author}, {kind: "date", year: 1980, month: "m1", day: 1, basis: author}]}}, ...(firstTold ? [{ref: {kind: "change" as const, id: "tmp:end"}, after: {id: "tmp:end", booked: true as const, text: "结局", at: {edge: "end" as const}, told: [], involves: [hot[0]!], patches: [], status: "active" as const, by: author}}] : [])]});
 for (let n = 1; n <= chapters; n += 1) {
     dated = [];
-    const ids = await publish(first.service, bookkeeping(first.service, chapterIds[n - 1]!, hot, n));
+    const ids = await publish(first.service, bookkeeping(first.service, chapterIds[n - 1]!, hot, n, firstTold ? undefined : chapterKeysOf(n)));
     for (const temp of dated) datedIds.push(ids[temp]!);
+    if (firstTold) {
+        previousChapterBeats = lastBeatTemps.map((temp) => ids[temp]!);
+        // 每章一拍写 `{after: 本章已有的一拍}`：它已有先后键，走相对位置的预解析。
+        const extra = `tmp:x${String(++sequence)}`;
+        await publish(first.service, {requestId: `scale-after-${String(sequence)}`, by: author, what: "edit", title: `第 ${String(n)} 章补一拍`, baseVersion: first.service.status().version, puts: [{ref: {kind: "change", id: extra}, after: {id: extra, booked: true, text: "补一笔", at: {after: previousChapterBeats[10]!}, told: [], involves: [hot[0]!], patches: [], status: "active", by: author}}]});
+    }
+    if (firstTold && n % READING_EVERY === 0) await recordReading(first, chapterIds[n - 1]!, n);
+    if (n % DECISION_EVERY === 0) await decide(first, chapterIds[n - 1]!, n);
 }
 // 世界线：中间那章第 1 条已写变更为切口、第 5 条为触发处的回溯分叉，子线上记后半部分各章。
 let forkLine = "";
+let forkCut = "";
 if (fork) {
     const mid = Math.floor(chapters / 2);
-    const inChapter = first.service.changes({chapter: chapterIds[mid - 1]!, kind: "written"}, undefined, 20);
+    const inChapter = first.service.changes({chapter: chapterIds[mid - 1]!}, undefined, 40);
     if (typeof inChapter === "string") throw new Error(inChapter);
-    const [cut, trigger] = [inChapter.items[0]!.change.id, inChapter.items[4]!.change.id];
-    const forkChange: StoryChangeDraft = {id: "tmp:fork", kind: "written", text: "回溯", at: {kind: "chapter", chapter: chapterIds[mid - 1]!, key: 9_999}, told: [], involves: [hot[0]!], lines: [], links: [], patches: [], status: "active", by: author, nature: "fork", fork: {line: "tmp:line", name: "回溯", parent: "main", cut, trigger, type: "rollback", who: hot[0]!}};
+    const bookedInChapter = inChapter.items.filter((item) => item.change.booked === true);
+    const [cut, trigger] = [bookedInChapter[0]!.change.id, bookedInChapter[4]!.change.id];
+    forkCut = cut;
+    const forkChange: StoryChangeDraft = {id: "tmp:fork", booked: true, text: "回溯", at: gapKeys(mid - 1, 1, 1)[0]!, told: [], involves: [hot[0]!], patches: [], status: "active", by: author, nature: "fork", fork: {line: "tmp:line", name: "回溯", parent: "main", cut, trigger, type: "rollback", who: hot[0]!}};
     const forkIds = await publish(first.service, {requestId: "scale-fork", by: author, what: "edit", title: "回溯分叉", baseVersion: first.service.status().version, puts: [{ref: {kind: "change", id: "tmp:fork"}, after: forkChange}]});
     forkLine = forkIds["tmp:line"]!;
-    for (let n = mid + 1; n <= chapters; n += 1) await publish(first.service, bookkeeping(first.service, chapterIds[n - 1]!, hot, n, 0, forkLine));
+    for (let n = mid + 1; n <= chapters; n += 1) await publish(first.service, bookkeeping(first.service, chapterIds[n - 1]!, hot, n, gapKeys(n - 1, BEATS, 0), nextOrderBase(), forkLine));
 }
 const generated = performance.now() - started;
 const version = first.service.status().version;
+// 造的数据先对数：每类的数量对不上就停（规模数字只在形状对的时候有意义）。子线上的记账另算，不计在主线的数里。
+{
+    const all = [...first.service.world.data.changes.values()].filter((change) => change.line === undefined);
+    const main = all.filter((change) => change.told.length > 0);
+    const shape = {
+        拍: main.length,
+        已记账: main.filter((change) => change.booked === true).length,
+        没记账: main.filter((change) => change.booked !== true).length,
+        正文讲述: main.flatMap((change) => change.told).filter((telling) => telling.source === "chapter").length,
+        细纲讲述: main.flatMap((change) => change.told).filter((telling) => telling.source === "outline").length,
+        核对点: first.service.world.data.checks.size,
+        插件记录: first.service.world.data.records.size,
+        决策: first.service.world.data.decisions.size,
+        带前因: main.filter((change) => (change.causedBy?.length ?? 0) > 0).length,
+        读取位置的讲述: main.flatMap((change) => change.told).filter((telling) => telling.edge !== undefined).length,
+        同时的拍: main.filter((change) => change.when?.some((statement) => statement.kind === "after" && statement.gap !== undefined && "max" in statement.gap && statement.gap.max === 0) === true).length,
+        全书最长的键: Math.max(...all.map((change) => change.at?.length ?? 0)),
+    };
+    if (firstTold) {
+        const sorted = [...rekeyedCounts].sort((a, b) => a - b);
+        console.log(`重键：${String(sorted.length)} 次，每次 impact.rekeyed 条数 最大 ${String(sorted.at(-1) ?? 0)}，中位 ${String(sorted[Math.floor(sorted.length / 2)] ?? 0)}`);
+        if (shape.全书最长的键 > 24) throw new Error(`键长超过 24：${String(shape.全书最长的键)}`);
+        if (shape.带前因 < chapters * 4) throw new Error(`带前因的拍太少：${String(shape.带前因)}`);
+    }
+    console.log(`形状：${Object.entries(shape).map(([name, count]) => `${name} ${String(count)}`).join("，")}`);
+    const decisions = Math.floor(chapters / DECISION_EVERY);
+    const readings = firstTold ? Math.floor(chapters / READING_EVERY) : 0;
+    const expected = {拍: chapters * BEATS + decisions * DECISION_BEATS + readings, 读取位置的讲述: readings, 已记账: chapters * 15 + readings, 没记账: chapters * 5 + decisions * DECISION_BEATS, 正文讲述: chapters * 15, 细纲讲述: chapters * 5 + decisions * DECISION_BEATS, 核对点: chapters * 2, 插件记录: chapters, 决策: decisions};
+    if (!fork) for (const [name, count] of Object.entries(expected)) if (shape[name as keyof typeof shape] !== count) throw new Error(`造的数据对不上：${name} 应为 ${String(count)}，实际 ${String(shape[name as keyof typeof shape])}`);
+}
 await first.stop();
 
 const logDir = join(root, ".nbook", "world", "log");
@@ -306,7 +459,7 @@ const middlePages = Array.from({length: 10}, (_, i): number | null => {
 // 不带条目、只筛一章的剧情变更（剧情诊断用的这类查询）：照旧先筛后排，不为它排全书。
 const narrowChanges = (): number => {
     const begin = performance.now();
-    if (typeof service.changes({chapter: chapterIds[Math.floor(rnd() * chapterIds.length)]!, kind: "written"}, undefined, 50) === "string") throw new Error("changes");
+    if (typeof service.changes({chapter: chapterIds[Math.floor(rnd() * chapterIds.length)]!}, undefined, 50) === "string") throw new Error("changes");
     return performance.now() - begin;
 };
 const narrowReads = Array.from({length: 10}, narrowChanges);
@@ -353,6 +506,17 @@ const timeItemCount = typeof timePending === "string" ? -1 : timePending.items.f
 // ---------- 世界线：建子线的视图并第一次读，之后在已建的线上随机读（`--fork`） ----------
 let lineBuildMs = 0;
 let lineReads: number[] = [];
+// 每条线算一遍各自的视图（输出 14 要按线分开量时间）：先看子线有几条、各线上有多少拍，数字对不上时时间不可比。
+// 子线的视图 = 主线上先后不晚于切口的拍 + 子线自己的拍（输出 2），按这两部分分别数。
+let lineShape = "";
+if (fork) {
+    const total = (filter: Parameters<typeof service.changes>[0]): number => {
+        const page = service.changes(filter, undefined, 1);
+        if (typeof page === "string") throw new Error(page);
+        return page.total;
+    };
+    lineShape = `子线 ${String(service.lines().lines.length)} 条；主线上的拍 ${String(total({placedOn: "main"}))}（其中不晚于切口的 ${String(total({placedOn: "main", range: {through: forkCut}}))}，子线继承这部分），子线自己的拍 ${String(total({placedOn: forkLine}))}`;
+}
 if (fork) {
     const lastChapter = chapterIds.at(-1)!;
     const begin = performance.now();
@@ -374,7 +538,7 @@ const publishes: number[] = [];
 const profiling = process.env.CANON_SCALE_PROFILE === "publish" ? await import("bun:jsc") : null;
 profiling?.startSamplingProfiler();
 for (let round = 0; round < 10; round += 1) {
-    const request = bookkeeping(service, last, hot, chapters + 1 + round * 2, 1_000 * (round + 1));
+    const request = bookkeeping(service, last, hot, chapters + 1 + round * 2, firstTold ? undefined : appendKeys(BEATS), nextOrderBase());
     const begin = performance.now();
     await publish(service, request);
     publishes.push(performance.now() - begin);
@@ -386,7 +550,7 @@ for (let round = 0; round < 10; round += 1) {
 const childPublishes: number[] = [];
 if (fork) {
     for (let round = 0; round < 10; round += 1) {
-        const request = bookkeeping(service, last, hot, chapters + 500 + round * 2, 50_000 * (round + 1), forkLine);
+        const request = bookkeeping(service, last, hot, chapters + 500 + round * 2, appendKeys(BEATS), nextOrderBase(), forkLine);
         const begin = performance.now();
         await publish(service, request);
         childPublishes.push(performance.now() - begin);
@@ -396,11 +560,26 @@ if (fork) {
 if (profiling !== null) {
     const traces = (profiling as unknown as {samplingProfilerStackTraces: () => {traces?: unknown}}).samplingProfilerStackTraces();
     const counts = new Map<string, number>();
-    for (const trace of (traces.traces ?? []) as Array<{frames?: Array<{name?: string; sourceID?: string; location?: string}>}>) {
+    const inclusive = new Map<string, number>();
+    type Frame = {name?: string; sourceURL?: string; line?: number};
+    const all = (traces.traces ?? []) as Array<{frames?: Frame[]}>;
+    // 函数名加文件与行号（匿名函数靠行号认）；行号取不到时（还没编译到的帧）只写文件。
+    const keyOf = (frame: Frame): string => `${frame.name === "" || frame.name === undefined ? "(匿名)" : frame.name} ${(frame.sourceURL ?? "?").split("/").slice(-3).join("/")}${frame.line === undefined || frame.line > 1e9 ? "" : `:${String(frame.line)}`}`;
+    for (const trace of all) {
         const top = trace.frames?.[0];
-        if (top !== undefined) counts.set(`${top.name ?? "?"} ${top.location ?? ""}`, (counts.get(`${top.name ?? "?"} ${top.location ?? ""}`) ?? 0) + 1);
+        if (top !== undefined) counts.set(keyOf(top), (counts.get(keyOf(top)) ?? 0) + 1);
+        // 含子调用：一条栈里同一个函数只算一次。
+        for (const key of new Set((trace.frames ?? []).map(keyOf))) inclusive.set(key, (inclusive.get(key) ?? 0) + 1);
     }
+    // 按文件含子调用（一条栈里同一个文件只算一次）：看主序（order/main-order.ts）、时间组（order/groups.ts）、键序（order/key-index.ts）等各占几成。
+    const byFile = new Map<string, number>();
+    for (const trace of all) for (const file of new Set((trace.frames ?? []).map((frame) => (frame.sourceURL ?? "?").split("/").slice(-3).join("/")))) byFile.set(file, (byFile.get(file) ?? 0) + 1);
+    console.log("按文件含子调用：");
+    console.log([...byFile].sort((x, y) => y[1] - x[1]).slice(0, 25).map(([key, n]) => `${String(n)} ${key}`).join("\n"));
+    console.log(`采样共 ${String(all.length)} 条栈；自身耗时前几名：`);
     console.log([...counts].sort((x, y) => y[1] - x[1]).slice(0, 25).map(([key, n]) => `${String(n)} ${key}`).join("\n"));
+    console.log("含子调用的前几名（一条栈里同一个函数只算一次）：");
+    console.log([...inclusive].sort((x, y) => y[1] - x[1]).slice(0, 40).map(([key, n]) => `${String(n)} ${key}`).join("\n"));
 }
 
 // ---------- 改常出场条目的初值（影响从第 1 章起） ----------
@@ -425,8 +604,8 @@ let rangePreviewMs = 0;
 let rangePublishMs = 0;
 if (fork) {
     const reopened = await open();
-    const inRange = chapterIds[Math.floor(chapters / 2) - 5]!;
-    const request = (id: string): WriteRequest => ({requestId: `scale-range-${id}`, by: author, what: "edit", title: "写在继承区间里", baseVersion: reopened.service.status().version, puts: [{ref: {kind: "change", id: `tmp:${id}`}, after: {id: `tmp:${id}`, kind: "written", text: "补一笔", at: {kind: "chapter", chapter: inRange, key: 5_000}, told: [], involves: [hot[1]!], lines: [], links: [], patches: [{op: "add", at: {entry: hot[1]!, path: "panel.存款"}, value: -1, basis: author as never}], status: "active", by: author}}]});
+    const rangeKey = gapKeys(Math.floor(chapters / 2) - 5, 1, 1)[0]!;
+    const request = (id: string): WriteRequest => ({requestId: `scale-range-${id}`, by: author, what: "edit", title: "写在继承区间里", baseVersion: reopened.service.status().version, puts: [{ref: {kind: "change", id: `tmp:${id}`}, after: {id: `tmp:${id}`, booked: true, text: "补一笔", at: rangeKey, told: [], involves: [hot[1]!], patches: [{op: "add", at: {entry: hot[1]!, path: "panel.存款"}, value: -1, basis: author as never}], status: "active", by: author}}]});
     let began = performance.now();
     const preview = reopened.service.preview(request("a"));
     rangePreviewMs = performance.now() - began;
@@ -448,12 +627,12 @@ const afterPublishReads: ReadonlyArray<readonly [string, () => unknown]> = [
     ["entry 带 changedAt（第 2 章开头）", () => svc.entry(hot[0]!, {kind: "chapter", chapter: chapterIds[1]!, edge: "start"}, "actual", false, true)],
     ["changes（条目、位置之前、倒序）", () => svc.changes({entry: hot[0]!, before: {position: latestEnd, mode: "actual"}, order: "desc"}, undefined, 50)],
     ["origins（存款第一页）", () => svc.origins({entry: hot[0]!, path: "panel.存款"}, latestEnd, "actual")],
-    ["changes（只筛一章）", () => svc.changes({chapter: lastAgain, kind: "written"}, undefined, 50)],
+    ["changes（只筛一章）", () => svc.changes({chapter: lastAgain}, undefined, 50)],
 ];
 const afterPublish: Record<string, {first: number[]; again: number[]}> = {};
 for (let round = 0; round < 6; round += 1) {
     for (const [index, [name, read]] of afterPublishReads.entries()) {
-        await publish(svc, bookkeeping(svc, lastAgain, hot, chapters + 100 + (round * afterPublishReads.length + index) * 2, 100_000 * (round * afterPublishReads.length + index + 1)));
+        await publish(svc, bookkeeping(svc, lastAgain, hot, chapters + 100 + (round * afterPublishReads.length + index) * 2, firstTold ? undefined : appendKeys(BEATS), nextOrderBase()));
         const slot = (afterPublish[name] ??= {first: [], again: []});
         for (const list of [slot.first, slot.again]) {
             const begin = performance.now();
@@ -466,9 +645,17 @@ const afterPublishSummary = Object.entries(afterPublish).map(([name, {first, aga
 
 // 稀疏地址的来历：一个字段只有 20 步，散在常出场条目约六千个事件之间。在均匀分布的 20 章里给第一个常出场条目的“性格”各写一次
 // （一次发布），再读它的来历第一页：引擎只为这一页取值，相邻两步隔得远时从快照起，不重放整条时间线。
+const sparseAnchors: string[] = [];
+if (firstTold) {
+    for (let k = 0; k < 20; k += 1) {
+        const page = svc.changes({chapter: chapterIds[Math.floor((k * chapters) / 20)]!}, undefined, 40);
+        if (typeof page === "string") throw new Error(page);
+        sparseAnchors.push(page.items.find((item) => item.change.booked === true)!.change.id);
+    }
+}
 const sparsePuts: WriteRequest["puts"] = Array.from({length: 20}, (_, k) => {
     const id = `tmp:look${String(k)}`;
-    return {ref: {kind: "change" as const, id}, after: {id, kind: "written" as const, text: "换了样子", at: {kind: "chapter" as const, chapter: chapterIds[Math.floor((k * chapters) / 20)]!, key: 7_000}, told: [], involves: [hot[0]!], lines: [], links: [], patches: [{op: "set" as const, at: {entry: hot[0]!, path: "character.性格"}, value: `第 ${String(k)} 种样子`}], status: "active" as const, by: author}};
+    return {ref: {kind: "change" as const, id}, after: {id, booked: true as const, text: "换了样子", at: firstTold ? {after: sparseAnchors[k]!} : gapKeys(Math.floor((k * chapters) / 20), 1, 2)[0]!, told: [], involves: [hot[0]!], patches: [{op: "set" as const, at: {entry: hot[0]!, path: "character.性格"}, value: `第 ${String(k)} 种样子`}], status: "active" as const, by: author}};
 });
 await publish(svc, {requestId: "scale-sparse", by: author, what: "edit", title: "性格", baseVersion: svc.status().version, puts: sparsePuts});
 let sparseSteps = 0;
@@ -500,12 +687,13 @@ console.log(`不带条目、只筛一章的 changes：10 次中位 ${ms(median(n
 console.log(`以下在旧指标都取完、重新打开以后量（多写了 30 次记账与 20 条性格的变更）：`);
 console.log(`最新一章每发布一次以后（每项 6 次，每次发布只让一项当第一次读）：${afterPublishSummary}`);
 console.log(`稀疏地址（${String(sparseSteps)} 步散在整条时间线上）的来历第一页：10 次中位 ${ms(median(sparseReads))} 毫秒，最大 ${ms(Math.max(...sparseReads))}`);
-console.log(`讲述（${String(chapters * 17)} 条）：不带筛选的第一页，第一次 ${ms(tellingsFirst)} 毫秒，之后中位 ${ms(median(tellingsAll))}；只读一章，中位 ${ms(median(tellingsOneChapter))}；改一章正文后通知 ${ms(textChangedMs)} 毫秒，接着读第一页 ${ms(tellingsAfterEdit)} 毫秒`);
+console.log(`讲述（拍的 ${String(chapters * BEATS)} 条，另有核对点）：不带筛选的第一页，第一次 ${ms(tellingsFirst)} 毫秒，之后中位 ${ms(median(tellingsAll))}；只读一章，中位 ${ms(median(tellingsOneChapter))}；改一章正文后通知 ${ms(textChangedMs)} 毫秒，接着读第一页 ${ms(tellingsAfterEdit)} 毫秒`);
 console.log(`最新一章发布一次记账：中位 ${ms(median(publishes))} 毫秒，最大 ${ms(Math.max(...publishes))}（预算 100）`);
 console.log(`改常出场条目的初值：中位 ${ms(median(initial))} 毫秒（预算 1000）`);
 console.log(`待处理：${String(pendingCount)} 条，嫌疑记录共 ${String(suspectCount)} 条`);
 console.log(`时间（${String(datedIds.length)} 条带说法的变更）：打开后第一次查询（冷建网）${ms(timeColdMs)} 毫秒（预算 1000），之后中位 ${ms(median(timeReads))}、最大 ${ms(Math.max(...timeReads))}（预算 20）；年龄 ${ms(ageMs)} 毫秒（${JSON.stringify((age as {answer: {text?: string}}).answer.text)}）；读待处理 ${ms(pendingMs)} 毫秒，时间的项 ${String(timeItemCount)} 条（第一页里）`);
 if (fork) {
+    console.log(`世界线：${lineShape}`);
     console.log(`世界线（中间那章开回溯分叉，子线上另有 ${String(chapters - Math.floor(chapters / 2))} 章的记账）：建子线的视图并第一次读 ${ms(lineBuildMs)} 毫秒（预算 2000）；在已建的线上随机读，中位 ${ms(median(lineReads))}、最大 ${ms(Math.max(...lineReads))}（预算 20）`);
     console.log(`世界线：在子线上发布一次记账（子线已建、增量更新）：中位 ${ms(median(childPublishes))} 毫秒，最大 ${ms(Math.max(...childPublishes))}（预算 100）`);
     console.log(`世界线：主线最新一章发布记账、子线已建时子线不更新（见上面的断言）；写一条落在继承区间里的记录（子线没建，当场建改前改后各一份）：预览 ${ms(rangePreviewMs)} 毫秒，发布 ${ms(rangePublishMs)} 毫秒`);

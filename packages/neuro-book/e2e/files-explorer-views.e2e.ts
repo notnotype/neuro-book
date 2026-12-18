@@ -19,7 +19,7 @@ import type {LayoutDoc} from "@notnotype/nb-workbench-layout";
 
 import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 import {collapseAllButton, EXPLORER_VIEWS, expandRow, expandSection, explorerRow, rootsOf, sectionTitle, selectedIn, viewHead, viewRoot, viewTree} from "./support/explorer";
 import type {ExplorerView} from "./support/explorer";
@@ -70,6 +70,7 @@ async function ready(page: Page): Promise<void> {
 
 async function open(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await ready(page);
 }
 
@@ -106,6 +107,7 @@ async function expectDefaultSections(page: Page): Promise<void> {
 
 test("打开作品：侧栏“项目”从上到下是文件、会话、Agent 设定、参考资料四个分节；前两个展开、高度约 3 比 2，后两个收起", async ({page}) => {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await ready(page);
     await expectDefaultSections(page);
     // 缺省侧栏宽度下文件视图的五个标题动作都画得出，没有哪个收进“⋯”。
@@ -200,6 +202,7 @@ test("老布局：记录里资源管理器只有 nbook.explorer 一个分节，�
         db.close();
     }
     await page.reload();
+    await enterIdeMode(page);
     await ready(page);
     await expectDefaultSections(page);
 });

@@ -16,7 +16,7 @@ import {expect, test} from "@playwright/test";
 import type {Locator, Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import {markFirstRunSeen} from "./support/desktop-shell";
 import {sectionTitle} from "./support/explorer";
 import type {ProductServer} from "./fixtures";
@@ -95,6 +95,7 @@ const prose = (page: Page) => page.locator("[data-editor-group-active] .markdown
 async function openNote(page: Page): Promise<void> {
     await page.setViewportSize({width: 1400, height: 900});
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await item(page, "project://note.md").dblclick();
     await expect(prose(page)).toContainText("正文一段");

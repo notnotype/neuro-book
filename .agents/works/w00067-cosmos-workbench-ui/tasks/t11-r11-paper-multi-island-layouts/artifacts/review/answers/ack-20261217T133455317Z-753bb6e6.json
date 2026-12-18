@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t11-r11-paper-multi-island-layouts",
+    "artifactId": "review",
+    "ackId": "20261217T133455317Z-753bb6e6",
+    "answers": [
+        "20261217T125706816Z-558951fc"
+    ],
+    "through": "20261217T125706816Z-558951fc",
+    "included": [
+        ".agents/works/w00067-cosmos-workbench-ui/tasks/t11-r11-paper-multi-island-layouts/README.md"
+    ],
+    "ackedAt": "2026-12-17T13:34:55.317Z"
+}

@@ -69,8 +69,8 @@ export const cosmosOnboardingKey: ServiceKey<CosmosOnboardingService> = defineSe
 export const Stage1BodySchema = Type.Object({
     profile: Type.Object({
         domains: Type.Array(Type.String({minLength: 1, maxLength: 40}), {minItems: 1, maxItems: 12}),
-        sourceTypes: Type.Array(Type.Union(SOURCE_TYPES.map((name) => Type.Literal(name))), {minItems: 1, maxItems: 4}),
-        microApps: Type.Array(Type.Union(MICRO_APPS.map((name) => Type.Literal(name))), {maxItems: 4}),
+        sourceTypes: Type.Array(Type.Enum([...SOURCE_TYPES]), {minItems: 1, maxItems: 4}),
+        microApps: Type.Array(Type.Enum([...MICRO_APPS]), {maxItems: 4}),
     }, {additionalProperties: false}),
     model: Type.Optional(Type.Object({
         baseUrl: Type.String({minLength: 1, maxLength: 512}),

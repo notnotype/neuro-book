@@ -20,9 +20,7 @@ const props = defineProps<{
 provideCosmosText(props.locale);
 provide(LAYOUT_TEXT_KEY, layoutCatalogTranslate(props.locale));
 
-// 在这里补发而不是等 `pagehide`：宿主的 `pagehide` 监听挂得更早，到我们这里时应用可能已经在拆了。
 function onBeforeUnload(event: BeforeUnloadEvent): void {
-    props.workbench.flushMutes();
     // 没保存的记忆草稿只在页面里：让浏览器问一声。
     if (props.workbench.memoryEditor.dirty.value) event.preventDefault();
 }

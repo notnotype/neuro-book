@@ -1,0 +1,1085 @@
+<script setup lang="ts">
+/**
+ * 章节编排的单张讲述卡（w00039 t54 第十段之三）。
+ *
+ * 外观承袭旧版场景卡片（白底圆角卡、跨章续讲细条），内容按新模型改为一行一拍：
+ * - 归场卡有卡头（场名、地点、整卡补叙、世界线、右端视角浅底胶囊），没归场单拍卡无卡头（视角放行右端）；
+ * - 选中分两级（行、整卡），采用定稿方案 A（与因果网同款同心实框），
+ *   绝不压暗或点亮别的卡，左侧标签色条与行尾已写勾、次行小标均不被遮挡；键盘焦点仅在键盘模式下显露外圈淡光；
+ * - 拖动落位空框只画一层虚线（整卡落位画在卡外框，单行落位画在行上），避免双层虚线；
+ * - 卡底按需展开“本场另有 N 拍没讲”，展开的行带 `data-ba-pool-row` 与“讲进”，与侧栏共用拖动管线。
+ */
+import {computed} from "vue";
+
+import {Button, IconButton, Tooltip} from "@notnotype/nb-ui/components";
+
+import type {CardDecor, CrossChapterLink, RowDecor} from "../../beats/story-beat-arrange-model";
+import type {Beat} from "../../beats/story-beat-model";
+import type {TellCard} from "../../beats/story-beat-telling";
+
+const props = withDefaults(
+    defineProps<{
+        card: TellCard;
+        decor: CardDecor;
+        rowDecors: ReadonlyMap<string, RowDecor>;
+        indexInChapter: number;
+        selectedKind: "telling" | "card" | null;
+        selectedId: string | null;
+        kbdMode?: boolean;
+        tabStopKind: "telling" | "card" | null;
+        tabStopId: string | null;
+        holeIds: ReadonlySet<string>;
+        liftedIds: ReadonlySet<string>;
+        recentIds: ReadonlySet<string>;
+        prevLink: CrossChapterLink | null;
+        nextLink: CrossChapterLink | null;
+        sceneUntold: readonly Beat[];
+        untoldExpanded: boolean;
+        /** 横向多视角道内渲染：隐藏纵向卡间分场条，支持缺省收起与展开。 */
+        inLaneMode?: boolean;
+        /** 多视角道内是否收起为紧凑卡头。 */
+        collapsed?: boolean;
+        /** 道头已唯一标明视角时隐藏卡内重复视角胶囊。 */
+        hidePov?: boolean;
+        /** 按标签穿线命中或淡出态。 */
+        threadMatched?: boolean;
+        threadDimmed?: boolean;
+        threadHue?: string | null;
+        /** 视角聚焦时的淡出态。 */
+        povDimmed?: boolean;
+    }>(),
+    {
+        kbdMode: false,
+        inLaneMode: false,
+        collapsed: false,
+        hidePov: false,
+        threadMatched: false,
+        threadDimmed: false,
+        threadHue: null,
+        povDimmed: false,
+    },
+);
+
+const emit = defineEmits<{
+    (event: "select-card", tellingId: string): void;
+    (event: "select-row", tellingId: string): void;
+    (event: "open-edit", tellingId: string, asCard: boolean): void;
+    (event: "context-card", payload: {event: MouseEvent; tellingId: string}): void;
+    (event: "context-row", payload: {event: MouseEvent; tellingId: string}): void;
+    (event: "toggle-written", tellingId: string): void;
+    (event: "toggle-break", tellingId: string): void;
+    (event: "go-elsewhere", tellingId: string): void;
+    (event: "jump-link", link: CrossChapterLink): void;
+    (event: "toggle-untold", cardKey: string): void;
+    (event: "tell-untold", payload: {beatId: string; card: TellCard}): void;
+    (event: "toggle-expand", cardKey: string): void;
+}>();
+
+const firstId = computed(() => props.card.rows[0]?.telling.id ?? "");
+const hasHead = computed(() => props.card.sceneId !== null);
+const isCardSelected = computed(() => props.selectedKind === "card" && props.selectedId === firstId.value);
+const hasSelectedRow = computed(() => props.selectedKind === "telling" && props.selectedId !== null && props.card.rows.some((r) => r.telling.id === props.selectedId));
+const isEffectiveSelected = computed(() => isCardSelected.value || (props.collapsed && hasSelectedRow.value));
+const isCardHole = computed(() => props.card.rows.length > 0 && props.card.rows.every((r) => props.holeIds.has(r.telling.id)));
+const isCardLifted = computed(() => props.card.rows.length > 0 && props.card.rows.every((r) => props.liftedIds.has(r.telling.id)));
+const isCardRecent = computed(() => props.card.rows.length > 0 && props.card.rows.every((r) => props.recentIds.has(r.telling.id)));
+const showGap = computed(() => !props.inLaneMode && props.indexInChapter > 0);
+const showUntoldFoot = computed(() => !props.collapsed && hasHead.value && props.sceneUntold.length > 0);
+const writtenCount = computed(() => props.card.rows.filter((r) => r.telling.written).length);
+const allWritten = computed(() => props.card.rows.length > 0 && writtenCount.value === props.card.rows.length);
+const foldedTitle = computed(() => props.decor.title || props.card.rows[0]?.beat.text || "");
+const hasAnyFlashback = computed(() => props.decor.allFlashback || props.card.rows.some((r) => props.rowDecors.get(r.telling.id)?.flashback));
+
+function rowDecorOf(tellingId: string): RowDecor | undefined {
+    return props.rowDecors.get(tellingId);
+}
+function isRowSelected(tellingId: string): boolean {
+    return props.selectedKind === "telling" && props.selectedId === tellingId;
+}
+function isRowHole(tellingId: string): boolean {
+    // 整张卡都是落位空框时，虚线只画在卡外框，行上不再叠第二层虚线
+    return !isCardHole.value && props.holeIds.has(tellingId);
+}
+function isRowLifted(tellingId: string): boolean {
+    return !isCardLifted.value && props.liftedIds.has(tellingId);
+}
+function isRowRecent(tellingId: string): boolean {
+    return !isCardRecent.value && props.recentIds.has(tellingId);
+}
+function rowTabIndex(tellingId: string): number {
+    return props.tabStopKind === "telling" && props.tabStopId === tellingId ? 0 : -1;
+}
+const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.tabStopId === firstId.value ? 0 : -1));
+</script>
+
+<template>
+    <div class="sbac-wrap" :data-ba-card-wrap="card.key">
+        <!-- 卡与卡之间：有分场画细短线，悬停或聚焦出加/去分场开关 -->
+        <div v-if="showGap" class="sbac-gap" :class="{'is-break': card.breakBefore}" :data-ba-gap="firstId">
+            <span v-if="card.breakBefore" class="sbac-gap-line" aria-hidden="true" />
+            <Button
+                size="xs"
+                variant="ghost"
+                focus-ring="inset"
+                class="sbac-gap-btn"
+                tabindex="-1"
+                :icon-class="card.breakBefore ? 'i-lucide-minus' : 'i-lucide-plus'"
+                :title="card.breakBefore ? '去掉这里的分场 (S)' : '在这里分场 (S)'"
+                data-ba-nodrag
+                :data-ba-gap-toggle="firstId"
+                @click.stop="emit('toggle-break', firstId)"
+                >{{ card.breakBefore ? "去掉分场" : "分场" }}</Button
+            >
+        </div>
+
+        <article
+            class="sbac"
+            :class="{
+                'is-selected': isEffectiveSelected,
+                'is-kbd': kbdMode && isEffectiveSelected,
+                'is-kbd-mode': kbdMode,
+                'is-hole': isCardHole,
+                'is-lifted': isCardLifted,
+                'is-recent': isCardRecent,
+                'is-loose': !hasHead,
+                'is-collapsed': collapsed,
+                'is-in-lane': inLaneMode,
+                'is-thread-match': threadMatched,
+                'is-thread-dim': threadDimmed,
+                'is-pov-dim': povDimmed,
+                'has-top-strip': !collapsed && Boolean(prevLink),
+                'has-bottom-strip': !collapsed && Boolean(nextLink),
+            }"
+            :style="{'--thread-hue': threadHue ?? undefined, '--card-tag-hue': decor.tagHue ?? undefined}"
+            :data-ba-card="card.key"
+            :data-ba-card-scene="card.sceneId ?? undefined"
+            :data-ba-card-chapter="card.chapterId"
+            :data-ba-card-collapsed="collapsed ? 'true' : undefined"
+        >
+            <!-- 多视角收起态：紧凑等宽卡头，点选整卡、按住拖整卡、点右端箭头展开 -->
+            <template v-if="collapsed">
+                <div
+                    class="sbac-folded"
+                    role="button"
+                    :tabindex="cardHeadTabIndex === 0 || (hasSelectedRow && tabStopKind === 'telling') ? 0 : -1"
+                    :aria-label="`${foldedTitle}，${card.rows.length} 拍，已收起`"
+                    :aria-pressed="isEffectiveSelected"
+                    :title="`${foldedTitle}：拖整张卡换章或换视角`"
+                    :data-ba-card-head="card.key"
+                    :data-ba-card-first="firstId"
+                    data-ba-lane-folded
+                    @click="emit('select-card', firstId)"
+                    @dblclick="emit('open-edit', firstId, true)"
+                    @contextmenu="emit('context-card', {event: $event, tellingId: firstId})"
+                >
+                    <span v-if="decor.tagHue" class="sbac-fold-stripe" aria-hidden="true" />
+                    <div class="sbac-fold-top">
+                        <span class="sbac-fold-title">{{ foldedTitle }}</span>
+                        <IconButton
+                            size="xs"
+                            focus-ring="inset"
+                            class="sbac-fold-btn"
+                            icon-class="i-lucide-chevron-down"
+                            aria-label="展开卡片"
+                            title="展开卡片"
+                            tabindex="-1"
+                            data-ba-nodrag
+                            :data-ba-card-expand-toggle="card.key"
+                            @click.stop="emit('toggle-expand', card.key)"
+                        />
+                    </div>
+                    <div class="sbac-fold-meta">
+                        <span class="sbac-fold-cnt">{{ card.rows.length }} 拍</span>
+                        <span v-if="decor.place" class="sbac-fold-place">{{ decor.place }}</span>
+                        <span v-if="hasAnyFlashback" class="sbac-tag is-flashback" data-ba-flashback="card">补叙</span>
+                        <span v-if="prevLink" class="sbac-fold-cont" :title="`接${prevLink.label}`">接{{ prevLink.shortLabel }}</span>
+                        <span v-else-if="nextLink" class="sbac-fold-cont" :title="`续${nextLink.label}`">续{{ nextLink.shortLabel }}</span>
+                        <span v-if="!hidePov && decor.pov" class="sbac-fold-pov" :style="{'--pov-hue': decor.povHue ?? 'var(--text-muted)'}">
+                            <span class="sbac-pov-dot" aria-hidden="true" />
+                            <span>{{ decor.pov }}</span>
+                        </span>
+                        <span class="sbac-fold-right">
+                            <span
+                                v-if="allWritten"
+                                class="i-lucide-circle-check sbac-fold-done"
+                                title="本卡已全部写完"
+                                aria-hidden="true"
+                            />
+                            <span v-else-if="writtenCount > 0" class="sbac-fold-prog">{{ writtenCount }}/{{ card.rows.length }}</span>
+                        </span>
+                    </div>
+                </div>
+            </template>
+
+            <template v-else>
+            <!-- 上章末卡同一场续讲而来：顶边细条 -->
+            <div v-if="prevLink" class="sbac-edge-strip is-top" data-ba-nodrag :data-ba-continue-prev="prevLink.chapterId">
+                <Tooltip :text="`同一场戏「${prevLink.sceneTitle}」接着${prevLink.label}讲；点了跳过去`" side="top">
+                    <Button
+                        size="xs"
+                        variant="ghost"
+                        focus-ring="inset"
+                        class="sbac-edge-btn"
+                        tabindex="-1"
+                        icon-class="i-lucide-corner-up-left"
+                        @click.stop="emit('jump-link', prevLink)"
+                        >接{{ prevLink.label }}</Button
+                    >
+                </Tooltip>
+            </div>
+
+            <!-- 归场卡头：场名、地点、整卡补叙、世界线，右端视角胶囊（多视角展开时带收起按钮） -->
+            <div
+                v-if="hasHead"
+                class="sbac-head"
+                role="button"
+                :tabindex="cardHeadTabIndex"
+                :aria-label="`一场戏：${decor.title}，${card.rows.length} 拍`"
+                :aria-pressed="isCardSelected"
+                :title="`${decor.title}：拖卡头挪整张卡`"
+                :data-ba-card-head="card.key"
+                :data-ba-card-first="firstId"
+                @click="emit('select-card', firstId)"
+                @dblclick="emit('open-edit', firstId, true)"
+                @contextmenu="emit('context-card', {event: $event, tellingId: firstId})"
+            >
+                <div class="sbac-head-left">
+                    <span class="sbac-title">{{ decor.title }}</span>
+                    <span v-if="decor.place" class="sbac-place">{{ decor.place }}</span>
+                    <Tooltip v-if="decor.allFlashback" :text="decor.flashbackText" side="top">
+                        <span class="sbac-tag is-flashback" data-ba-flashback="card">补叙</span>
+                    </Tooltip>
+                    <Tooltip v-if="decor.world" :text="`世界线：${decor.world}`" side="top">
+                        <span class="sbac-tag is-world" data-ba-world="card"><span class="i-lucide-git-branch sbac-tag-ico" aria-hidden="true" />{{ decor.world }}</span>
+                    </Tooltip>
+                </div>
+                <div class="sbac-head-right">
+                    <span v-if="!hidePov && decor.pov" class="sbac-pov" :style="{'--pov-hue': decor.povHue ?? 'var(--text-muted)'}" :title="`视角：${decor.pov}`" data-ba-pov>
+                        <span class="sbac-pov-dot" aria-hidden="true" />
+                        <span class="sbac-pov-name">{{ decor.pov }}</span>
+                    </span>
+                    <IconButton
+                        v-if="inLaneMode"
+                        size="xs"
+                        focus-ring="inset"
+                        class="sbac-fold-btn"
+                        icon-class="i-lucide-chevron-up"
+                        aria-label="收起卡片"
+                        title="收起卡片"
+                        tabindex="-1"
+                        data-ba-nodrag
+                        :data-ba-card-expand-toggle="card.key"
+                        @click.stop="emit('toggle-expand', card.key)"
+                    />
+                </div>
+            </div>
+
+            <!-- 行：一行一拍 -->
+            <div class="sbac-rows">
+                <div
+                    v-for="(r, ri) in card.rows"
+                    :key="r.telling.id"
+                    class="sbac-row"
+                    :class="{
+                        'is-selected': isRowSelected(r.telling.id),
+                        'is-kbd': kbdMode && isRowSelected(r.telling.id),
+                        'is-hole': isRowHole(r.telling.id),
+                        'is-lifted': isRowLifted(r.telling.id),
+                        'is-recent': isRowRecent(r.telling.id),
+                        'is-idea': rowDecorOf(r.telling.id)?.idea,
+                        'is-written': r.telling.written,
+                        'is-first': ri === 0,
+                        'is-last': ri === card.rows.length - 1,
+                    }"
+                    :style="{'--row-tag-hue': rowDecorOf(r.telling.id)?.tagHue ?? undefined}"
+                    role="button"
+                    :tabindex="rowTabIndex(r.telling.id)"
+                    :aria-label="r.beat.text"
+                    :aria-pressed="isRowSelected(r.telling.id)"
+                    :title="r.beat.text"
+                    :data-ba-row="r.telling.id"
+                    :data-ba-beat="r.beat.id"
+                    :data-ba-row-chapter="r.telling.chapterId"
+                    :data-ba-written="r.telling.written ? 'true' : 'false'"
+                    @click.stop="emit('select-row', r.telling.id)"
+                    @dblclick.stop="emit('open-edit', r.telling.id, false)"
+                    @contextmenu.stop="emit('context-row', {event: $event, tellingId: r.telling.id})"
+                >
+                    <span
+                        v-if="rowDecorOf(r.telling.id)?.tagHue"
+                        class="sbac-stripe"
+                        :class="{
+                            'is-cont-top': rowDecorOf(r.telling.id)?.stripeContTop,
+                            'is-cont-bottom': rowDecorOf(r.telling.id)?.stripeContBottom,
+                        }"
+                        aria-hidden="true"
+                    />
+                    <div class="sbac-row-body">
+                        <div class="sbac-row-main">
+                            <span class="sbac-row-text">{{ r.beat.text }}</span>
+                            <span class="sbac-row-right">
+                                <span
+                                    v-if="!hasHead && !hidePov && decor.pov"
+                                    class="sbac-pov is-inline"
+                                    :style="{'--pov-hue': decor.povHue ?? 'var(--text-muted)'}"
+                                    :title="`视角：${decor.pov}`"
+                                    data-ba-pov
+                                >
+                                    <span class="sbac-pov-dot" aria-hidden="true" />
+                                    <span class="sbac-pov-name">{{ decor.pov }}</span>
+                                </span>
+                                <IconButton
+                                    v-if="!hasHead && inLaneMode && ri === 0"
+                                    size="xs"
+                                    focus-ring="inset"
+                                    class="sbac-fold-btn"
+                                    icon-class="i-lucide-chevron-up"
+                                    aria-label="收起卡片"
+                                    title="收起卡片"
+                                    tabindex="-1"
+                                    data-ba-nodrag
+                                    :data-ba-card-expand-toggle="card.key"
+                                    @click.stop="emit('toggle-expand', card.key)"
+                                />
+                                <span
+                                    class="sbac-written"
+                                    :class="{'is-done': r.telling.written, 'is-lost': Boolean(r.telling.lostReason)}"
+                                    :aria-label="r.telling.written ? '已写进正文' : (r.telling.lostReason ?? '未写')"
+                                    :title="r.telling.written ? '已写进正文' : (r.telling.lostReason ?? '未写')"
+                                    :data-ba-written-mark="r.telling.id"
+                                    :data-ba-lost="r.telling.lostReason ? 'true' : undefined"
+                                >
+                                    <span
+                                        class="sbac-written-ico"
+                                        :class="r.telling.written ? 'i-lucide-circle-check' : r.telling.lostReason ? 'i-lucide-circle-alert' : 'i-lucide-circle'"
+                                        aria-hidden="true"
+                                    />
+                                </span>
+                            </span>
+                        </div>
+                        <div v-if="rowDecorOf(r.telling.id)?.hasMeta" class="sbac-row-meta">
+                            <Tooltip v-if="rowDecorOf(r.telling.id)?.flashback" :text="rowDecorOf(r.telling.id)!.flashbackText" side="top">
+                                <span class="sbac-tag is-flashback" data-ba-flashback="row">补叙</span>
+                            </Tooltip>
+                            <Tooltip v-if="rowDecorOf(r.telling.id)?.world" :text="`世界线：${rowDecorOf(r.telling.id)!.world}`" side="top">
+                                <span class="sbac-tag is-world" data-ba-world="row"><span class="i-lucide-git-branch sbac-tag-ico" aria-hidden="true" />{{ rowDecorOf(r.telling.id)!.world }}</span>
+                            </Tooltip>
+                            <span v-if="rowDecorOf(r.telling.id)?.idea" class="sbac-meta-word">设想</span>
+                            <span v-if="rowDecorOf(r.telling.id)?.time" class="sbac-meta-time" data-ba-time>{{ rowDecorOf(r.telling.id)!.time }}</span>
+                            <Tooltip v-if="rowDecorOf(r.telling.id)?.elsewhere" :text="rowDecorOf(r.telling.id)!.elsewhereTitle" side="top">
+                                <Button
+                                    size="xs"
+                                    variant="ghost"
+                                    focus-ring="inset"
+                                    class="sbac-elsewhere"
+                                    icon-class="i-lucide-corner-down-right"
+                                    tabindex="-1"
+                                    data-ba-nodrag
+                                    :data-ba-elsewhere="r.telling.id"
+                                    @click.stop="emit('go-elsewhere', r.telling.id)"
+                                    >{{ rowDecorOf(r.telling.id)!.elsewhere }}</Button
+                                >
+                            </Tooltip>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 卡底：本场另有 N 拍没讲 · 展开（只展开这一张卡） -->
+            <div v-if="showUntoldFoot" class="sbac-untold" :class="{'is-open': untoldExpanded}" data-ba-nodrag :data-ba-untold-box="card.key">
+                <Button
+                    size="xs"
+                    variant="ghost"
+                    focus-ring="inset"
+                    class="sbac-untold-toggle"
+                    tabindex="-1"
+                    :icon-class="untoldExpanded ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+                    :aria-expanded="untoldExpanded"
+                    :data-ba-untold-toggle="card.key"
+                    @click.stop="emit('toggle-untold', card.key)"
+                    >本场另有 {{ sceneUntold.length }} 拍没讲 · {{ untoldExpanded ? "收起" : "展开" }}</Button
+                >
+                <Transition name="sbac-untold-slide">
+                    <div v-if="untoldExpanded" class="sbac-untold-list" data-ba-untold-list>
+                        <div
+                            v-for="b in sceneUntold"
+                            :key="b.id"
+                            class="sbac-untold-row"
+                            :data-ba-pool-row="b.id"
+                            :data-ba-card-untold-row="b.id"
+                            :data-ba-card-untold-pov="card.perspectiveId"
+                        >
+                            <span class="i-lucide-grip-vertical sbac-untold-grip" aria-hidden="true" />
+                            <span class="sbac-untold-text" :class="{'is-idea': b.certainty === 'idea'}">{{ b.text }}</span>
+                            <Button
+                                size="xs"
+                                variant="ghost"
+                                focus-ring="inset"
+                                class="sbac-untold-tell"
+                                icon-class="i-lucide-plus"
+                                tabindex="-1"
+                                title="讲进这一张卡后面"
+                                data-ba-nodrag
+                                :data-ba-untold-tell="b.id"
+                                @click.stop="emit('tell-untold', {beatId: b.id, card})"
+                                >讲进</Button
+                            >
+                        </div>
+                    </div>
+                </Transition>
+            </div>
+
+            <!-- 续讲到下一章：底边细条 -->
+            <div v-if="nextLink" class="sbac-edge-strip is-bottom" data-ba-nodrag :data-ba-continue-next="nextLink.chapterId">
+                <Tooltip :text="`同一场戏「${nextLink.sceneTitle}」续讲到${nextLink.label}；点了跳过去`" side="bottom">
+                    <Button
+                        size="xs"
+                        variant="ghost"
+                        focus-ring="inset"
+                        class="sbac-edge-btn is-bottom"
+                        tabindex="-1"
+                        icon-class="i-lucide-corner-down-right"
+                        @click.stop="emit('jump-link', nextLink)"
+                        >续{{ nextLink.label }}</Button
+                    >
+                </Tooltip>
+            </div>
+            </template>
+        </article>
+    </div>
+</template>
+
+<style scoped>
+.sbac-wrap {
+    display: flex;
+    flex-direction: column;
+}
+
+/* ---- 卡间分场：定高不抖，悬停或聚焦出开关 ---- */
+.sbac-gap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 10px;
+    margin: 2px 0;
+}
+.sbac-gap.is-break {
+    height: 16px;
+    margin: 3px 0;
+}
+.sbac-gap-line {
+    width: 44%;
+    height: 1px;
+    border-radius: var(--radius-pill);
+    background: var(--border-color);
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+.sbac-gap-btn {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+.sbac-gap:hover .sbac-gap-btn,
+.sbac-gap:focus-within .sbac-gap-btn {
+    opacity: 1;
+    pointer-events: auto;
+}
+.sbac-gap:hover .sbac-gap-line,
+.sbac-gap:focus-within .sbac-gap-line {
+    opacity: 0.2;
+}
+
+/* ---- 白底圆角卡片（承袭旧版 .sac） ---- */
+.sbac {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-panel);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent);
+    transition:
+        border-color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout),
+        background-color var(--motion-fast) var(--ease-layout),
+        opacity var(--motion-fast) var(--ease-layout);
+}
+.sbac:hover:not(.is-selected):not(.is-hole) {
+    border-color: var(--border-strong);
+}
+/* 整卡选中覆层常驻以支持平滑过渡；使用 inset box-shadow 与同圆角，消除双框叠边与圆角粗细不匀 */
+.sbac::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 0 transparent;
+    pointer-events: none;
+    z-index: 4;
+    transition: box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+/* 整卡选中（方案 A，因果网同款）：2px 同心内嵌强调实框 + 卡头微着色 */
+.sbac.is-selected:not(.is-hole) {
+    border-color: var(--accent-main);
+    box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--accent-main) 18%, transparent);
+}
+.sbac.is-selected:not(.is-hole)::after {
+    box-shadow: inset 0 0 0 2px var(--accent-main);
+}
+.sbac.is-selected:not(.is-hole) .sbac-head {
+    background: color-mix(in srgb, var(--accent-main) 7%, var(--bg-panel));
+    border-bottom-color: color-mix(in srgb, var(--accent-main) 20%, var(--divider));
+}
+.sbac.is-selected.is-kbd:not(.is-hole)::after,
+.sbac.is-kbd-mode:not(.is-hole):has(.sbac-head:focus-visible)::after {
+    box-shadow:
+        inset 0 0 0 2px var(--accent-main),
+        0 0 0 3px color-mix(in srgb, var(--accent-main) 26%, transparent);
+}
+
+.sbac.is-hole {
+    border: 1.5px dashed var(--accent-main);
+    background: color-mix(in srgb, var(--accent-main) 6%, var(--bg-panel));
+    box-shadow: none;
+}
+.sbac.is-hole::after {
+    box-shadow: none;
+}
+.sbac.is-lifted {
+    opacity: 0.45;
+}
+.sbac.is-recent {
+    border-color: var(--accent-main);
+    background: color-mix(in srgb, var(--accent-main) 5%, var(--bg-panel));
+}
+.sbac.is-thread-match:not(.is-selected):not(.is-hole) {
+    border-color: color-mix(in srgb, var(--thread-hue, var(--accent-main)) 62%, var(--border-strong));
+    box-shadow: 0 1px 4px color-mix(in srgb, var(--thread-hue, var(--accent-main)) 14%, transparent);
+}
+.sbac.is-thread-dim:not(.is-selected):not(.is-hole),
+.sbac.is-pov-dim:not(.is-selected):not(.is-hole) {
+    opacity: 0.44;
+}
+
+/* ---- 多视角收起态卡片（等宽紧凑） ---- */
+.sbac-folded {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 5px;
+    min-height: 58px;
+    padding: 7px 8px 7px 12px;
+    border-radius: calc(var(--radius-panel) - 1px);
+    cursor: grab;
+    outline: none;
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.sbac-folded:hover {
+    background: color-mix(in srgb, var(--text-main) 2.5%, transparent);
+}
+.sbac.is-selected:not(.is-hole) .sbac-folded {
+    background: color-mix(in srgb, var(--accent-main) 6%, var(--bg-panel));
+}
+.sbac-fold-stripe {
+    position: absolute;
+    left: 3px;
+    top: 6px;
+    bottom: 6px;
+    width: 3px;
+    border-radius: var(--radius-pill);
+    background: var(--card-tag-hue);
+    pointer-events: none;
+    z-index: 3;
+}
+.sbac-fold-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    min-width: 0;
+}
+.sbac-fold-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    line-height: 1.3;
+    color: var(--text-main);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.sbac-fold-btn {
+    flex-shrink: 0;
+    color: var(--text-muted);
+}
+.sbac-fold-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+    line-height: 1.25;
+}
+.sbac-fold-cnt {
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+}
+.sbac-fold-place {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.sbac-fold-cont {
+    flex-shrink: 0;
+    color: var(--accent-main);
+    font-variant-numeric: tabular-nums;
+}
+.sbac-fold-pov {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+    max-width: 72px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-secondary);
+}
+.sbac-fold-right {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+.sbac-fold-done {
+    width: 13px;
+    height: 13px;
+    color: var(--status-success);
+}
+.sbac-fold-prog {
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+}
+.sbac-head-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+/* ---- 跨章续讲细条（承袭旧版 .sac-edge-strip） ---- */
+.sbac-edge-strip {
+    display: flex;
+    align-items: center;
+    background: color-mix(in srgb, var(--accent-main) 8%, var(--bg-panel));
+}
+.sbac-edge-strip.is-top {
+    border-bottom: 1px solid color-mix(in srgb, var(--accent-main) 20%, transparent);
+    border-radius: calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px) 0 0;
+}
+.sbac-edge-strip.is-bottom {
+    border-top: 1px solid color-mix(in srgb, var(--accent-main) 20%, transparent);
+    border-radius: 0 0 calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px);
+    justify-content: flex-end;
+}
+.sbac-edge-btn {
+    width: 100%;
+    justify-content: flex-start;
+    color: var(--accent-main);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-medium);
+}
+.sbac-edge-btn.is-bottom {
+    justify-content: flex-end;
+}
+
+/* ---- 卡头 ---- */
+.sbac-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px 6px;
+    border-bottom: 1px solid var(--divider);
+    cursor: grab;
+    outline: none;
+    border-radius: calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px) 0 0;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout);
+}
+.sbac.has-top-strip .sbac-head {
+    border-radius: 0;
+}
+.sbac-head:hover {
+    background: color-mix(in srgb, var(--text-main) 3%, transparent);
+}
+.sbac-head-left {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.sbac-title {
+    font-family: var(--font-display);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    line-height: 1.3;
+    color: var(--text-main);
+}
+.sbac-place {
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+    line-height: 1.25;
+}
+
+/* ---- 视角浅底胶囊 ---- */
+.sbac-pov {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 4px;
+    max-width: 96px;
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
+    border: 1px solid color-mix(in srgb, var(--pov-hue) 24%, transparent);
+    background: color-mix(in srgb, var(--pov-hue) 11%, var(--bg-panel));
+    color: var(--text-secondary);
+    font-size: var(--text-2xs);
+    line-height: 1.45;
+}
+.sbac-pov-dot {
+    flex-shrink: 0;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--pov-hue);
+}
+.sbac-pov-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ---- 标签（补叙琥珀、世界线） ---- */
+.sbac-tag {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 3px;
+    padding: 0 5px;
+    height: 17px;
+    border-radius: var(--radius-inline);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-medium);
+    line-height: 1;
+    white-space: nowrap;
+}
+.sbac-tag.is-flashback {
+    color: var(--status-warning);
+    background: color-mix(in srgb, var(--status-warning) 13%, transparent);
+    border: 1px solid color-mix(in srgb, var(--status-warning) 28%, transparent);
+}
+.sbac-tag.is-world {
+    color: var(--text-secondary);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+}
+.sbac-tag-ico {
+    width: 11px;
+    height: 11px;
+    opacity: 0.78;
+}
+
+/* ---- 行列表 ---- */
+.sbac-rows {
+    display: flex;
+    flex-direction: column;
+}
+.sbac-row {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    padding: 6px 10px 6px 15px;
+    cursor: grab;
+    outline: none;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout),
+        opacity var(--motion-fast) var(--ease-layout);
+}
+.sbac-row + .sbac-row {
+    border-top: 1px solid color-mix(in srgb, var(--divider) 70%, transparent);
+}
+.sbac-row.is-selected,
+.sbac-row.is-selected + .sbac-row {
+    border-top-color: transparent;
+}
+.sbac.is-loose .sbac-row.is-first {
+    border-top-left-radius: calc(var(--radius-panel) - 1px);
+    border-top-right-radius: calc(var(--radius-panel) - 1px);
+}
+.sbac:not(.has-bottom-strip) .sbac-row.is-last {
+    border-bottom-left-radius: calc(var(--radius-panel) - 1px);
+    border-bottom-right-radius: calc(var(--radius-panel) - 1px);
+}
+.sbac-row:hover:not(.is-selected):not(.is-hole) {
+    background: color-mix(in srgb, var(--text-main) 2.5%, transparent);
+}
+
+/* 行选中覆层：常驻以平滑过渡，左侧留 9px 让开 3px 标签色条与呼吸缝，圆角与卡边同心 */
+.sbac-row::after {
+    content: "";
+    position: absolute;
+    inset: 2px 4px 2px 9px;
+    border-radius: calc(var(--radius-panel) - 3px);
+    background: transparent;
+    box-shadow: inset 0 0 0 0 transparent;
+    pointer-events: none;
+    z-index: 2;
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+/* 行选中（方案 A，因果网行同款）：内缩 1.5px 强调实框 + 6% 轻底，外圈不抢整卡 */
+.sbac .sbac-row.is-selected:not(.is-hole)::after {
+    background: color-mix(in srgb, var(--accent-main) 6%, transparent);
+    box-shadow: inset 0 0 0 1.5px var(--accent-main);
+}
+.sbac .sbac-row.is-selected.is-kbd:not(.is-hole)::after,
+.sbac.is-kbd-mode .sbac-row:focus-visible:not(.is-hole)::after {
+    background: color-mix(in srgb, var(--accent-main) 6%, transparent);
+    box-shadow:
+        inset 0 0 0 2px var(--accent-main),
+        0 0 0 3px color-mix(in srgb, var(--accent-main) 26%, transparent);
+}
+
+.sbac-row.is-hole {
+    background: color-mix(in srgb, var(--accent-main) 7%, var(--bg-panel));
+    outline: 1.5px dashed var(--accent-main);
+    outline-offset: -2px;
+    border-radius: var(--radius-inline);
+}
+.sbac-row.is-hole::after {
+    background: transparent;
+    box-shadow: none;
+}
+.sbac-row.is-lifted {
+    opacity: 0.42;
+}
+.sbac-row.is-recent {
+    background: color-mix(in srgb, var(--accent-main) 9%, var(--bg-panel));
+}
+
+/* 左缘 3px 标签色条：相邻同行同色时上下无缝连接；层级高于行选中覆层绝不被遮挡 */
+.sbac-stripe {
+    position: absolute;
+    left: 3px;
+    top: 4px;
+    bottom: 4px;
+    width: 3px;
+    z-index: 3;
+    border-radius: var(--radius-pill);
+    background: var(--row-tag-hue);
+    pointer-events: none;
+}
+.sbac-stripe.is-cont-top {
+    top: -1px;
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+}
+.sbac-stripe.is-cont-bottom {
+    bottom: -1px;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.sbac-row-body {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.sbac-row-main {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 4px;
+}
+.sbac-row-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-top: 2px;
+    font-family: var(--font-display);
+    font-size: var(--text-sm);
+    line-height: 1.42;
+    color: var(--text-main);
+    word-break: break-word;
+    transition: color var(--motion-fast) var(--ease-layout);
+}
+.sbac-row.is-idea .sbac-row-text {
+    color: var(--text-secondary);
+}
+.sbac-row-right {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 2px;
+}
+
+/* 写没写（只显示，不能点了切换；plot.chapter-arrange 输出 5）：未写常驻浅空圈，失联带警告色空圈与悬停原因，已写平时隐藏、悬停/选中/聚焦出勾 */
+.sbac-written {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    color: var(--text-muted);
+    transition:
+        opacity var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
+}
+.sbac-written-ico {
+    width: 13px;
+    height: 13px;
+}
+.sbac-written.is-lost {
+    color: var(--status-warning);
+}
+.sbac-written.is-done {
+    color: var(--status-success);
+    opacity: 0;
+}
+.sbac-row:hover .sbac-written.is-done,
+.sbac-row:focus-within .sbac-written.is-done,
+.sbac-row.is-selected .sbac-written.is-done {
+    opacity: 1;
+}
+
+/* 次行小字：有内容才渲染 */
+.sbac-row-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+    line-height: 1.3;
+}
+.sbac-meta-word {
+    color: var(--text-muted);
+}
+.sbac-meta-time {
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+}
+.sbac-elsewhere {
+    padding: 0 5px;
+    color: var(--accent-main);
+    font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---- 卡底未讲拍展开区 ---- */
+.sbac-untold {
+    border-top: 1px dashed var(--divider);
+    background: color-mix(in srgb, var(--bg-subtle) 55%, var(--bg-panel));
+    border-radius: 0 0 calc(var(--radius-panel) - 1px) calc(var(--radius-panel) - 1px);
+}
+.sbac.has-bottom-strip .sbac-untold {
+    border-radius: 0;
+}
+.sbac-untold-toggle {
+    width: 100%;
+    justify-content: flex-start;
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums;
+}
+.sbac-untold-list {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid color-mix(in srgb, var(--divider) 70%, transparent);
+    padding: 3px 6px 5px;
+    gap: 2px;
+}
+.sbac-untold-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 4px;
+    border-radius: var(--radius-inline);
+    cursor: grab;
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.sbac-untold-row:hover {
+    background: color-mix(in srgb, var(--text-main) 4%, transparent);
+}
+.sbac-untold-grip {
+    flex-shrink: 0;
+    width: 12px;
+    height: 12px;
+    color: var(--text-muted);
+    opacity: 0.65;
+}
+.sbac-untold-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-family: var(--font-display);
+    font-size: var(--text-xs);
+    line-height: 1.38;
+    color: var(--text-secondary);
+}
+.sbac-untold-text.is-idea {
+    color: var(--text-muted);
+}
+.sbac-untold-tell {
+    flex-shrink: 0;
+    color: var(--accent-main);
+}
+
+.sbac-untold-slide-enter-active,
+.sbac-untold-slide-leave-active {
+    transition:
+        opacity var(--motion-fast) var(--ease-layout),
+        transform var(--motion-fast) var(--ease-layout);
+}
+.sbac-untold-slide-enter-from,
+.sbac-untold-slide-leave-to {
+    opacity: 0;
+    transform: translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sbac,
+    .sbac::after,
+    .sbac-head,
+    .sbac-row,
+    .sbac-row::after,
+    .sbac-row-text,
+    .sbac-gap-line,
+    .sbac-gap-btn,
+    .sbac-written,
+    .sbac-untold-row,
+    .sbac-untold-slide-enter-active,
+    .sbac-untold-slide-leave-active {
+        transition: none;
+    }
+}
+</style>

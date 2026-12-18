@@ -5,7 +5,7 @@
  * 诊断随给出计算的那一片声明：声明了却没登记计算的诊断会让每次读待处理都标“不完整”（canon.model 输出 34）。
  */
 
-import type {ComponentDeclaration, DiagnosticDeclaration, MarkDeclaration} from "@notnotype/nb-canon/schema";
+import type {ComponentDeclaration, DiagnosticDeclaration, MarkDeclaration, RecordDeclaration} from "@notnotype/nb-canon/schema";
 import type {TagDeclaration} from "@notnotype/nb-canon/grammar";
 
 export const PLOT_PLUGIN_ID = "nbook.plot";
@@ -120,7 +120,110 @@ export const PLOT_VIEW_TAGS: readonly {readonly id: string; readonly declaration
     viewTag("PointBoard", "谁知道", COMPONENT_IDS.point, "这个秘密的保密档、谁知道与读者知道多少", "保密档一行，下面是知道它的人、其余人数、读者，以及和它有关的伏笔、目标与态度。"),
 ];
 
-export const MARK_IDS = {reveal: `${PLOT_PLUGIN_ID}.reveal`, presentLearns: `${PLOT_PLUGIN_ID}.presentLearns`, node: `${PLOT_PLUGIN_ID}.node`, guardAddress: `${PLOT_PLUGIN_ID}.guard.address`, guardReader: `${PLOT_PLUGIN_ID}.guard.reader`, scene: `${PLOT_PLUGIN_ID}.scene`} as const;
+/** 视角与标签共用的调色板八格（docs/specs/plot/beats.md 输入与前置条件）：记录里存格名，只加不改名。 */
+export const PALETTE_COLORS = ["indigo", "jade", "ochre", "plum", "terracotta", "teal", "olive", "rose"] as const;
+export type PaletteColor = (typeof PALETTE_COLORS)[number];
+
+/** 插件记录种类 id（docs/specs/plot/beats.md 输入表）。 */
+export const RECORD_IDS = {
+    beatScene: `${PLOT_PLUGIN_ID}.beatScene`,
+    perspective: `${PLOT_PLUGIN_ID}.perspective`,
+    label: `${PLOT_PLUGIN_ID}.label`,
+} as const;
+
+/** 地点载荷（一场戏的 `place` 与拍的 `where` 共用）：条目引用或没建条目的文字二者之一；顶层显式写 `properties` 供 `refs` 静态寻址。 */
+const PLACE_SCHEMA = {
+    type: "object",
+    properties: {
+        entry: {type: "string", minLength: 1},
+        label: {type: "string", minLength: 1, maxLength: 200},
+    },
+    additionalProperties: false,
+    anyOf: [
+        {type: "object", properties: {entry: {type: "string", minLength: 1}}, required: ["entry"], additionalProperties: false},
+        {type: "object", properties: {label: {type: "string", minLength: 1, maxLength: 200}}, required: ["label"], additionalProperties: false},
+    ],
+} as const;
+
+export const PLOT_RECORDS: readonly RecordDeclaration[] = [
+    {
+        id: RECORD_IDS.beatScene,
+        version: 1,
+        label: "一场戏",
+        schema: {
+            type: "object",
+            properties: {
+                title: {type: "string", minLength: 1, maxLength: 200},
+                place: PLACE_SCHEMA,
+            },
+            required: ["title"],
+            additionalProperties: false,
+        },
+        refs: [{path: "place.entry", kind: "entry"}],
+    },
+    {
+        id: RECORD_IDS.perspective,
+        version: 1,
+        label: "视角",
+        schema: {
+            type: "object",
+            properties: {
+                name: {type: "string", minLength: 1, maxLength: 100},
+                color: {type: "string", minLength: 1},
+                order: {type: "integer", minimum: 0},
+                link: {
+                    type: "object",
+                    properties: {
+                        kind: {enum: ["person", "place", "theme"]},
+                        entry: {type: "string", minLength: 1},
+                        text: {type: "string", minLength: 1, maxLength: 200},
+                    },
+                    additionalProperties: false,
+                    anyOf: [
+                        {type: "object", properties: {kind: {enum: ["person", "place"]}, entry: {type: "string", minLength: 1}}, required: ["kind", "entry"], additionalProperties: false},
+                        {type: "object", properties: {kind: {const: "theme"}, text: {type: "string", minLength: 1, maxLength: 200}}, required: ["kind", "text"], additionalProperties: false},
+                    ],
+                },
+                start: {type: "string", minLength: 1},
+                retired: {type: "string", minLength: 1},
+            },
+            required: ["name", "color", "order"],
+            additionalProperties: false,
+        },
+        refs: [{path: "link.entry", kind: "entry"}],
+    },
+    {
+        id: RECORD_IDS.label,
+        version: 1,
+        label: "标签",
+        schema: {
+            type: "object",
+            properties: {
+                name: {type: "string", minLength: 1, maxLength: 100},
+                color: {type: "string", minLength: 1},
+                hidden: {type: "boolean"},
+            },
+            required: ["name", "color", "hidden"],
+            additionalProperties: false,
+        },
+    },
+];
+
+export const MARK_IDS = {
+    reveal: `${PLOT_PLUGIN_ID}.reveal`,
+    presentLearns: `${PLOT_PLUGIN_ID}.presentLearns`,
+    node: `${PLOT_PLUGIN_ID}.node`,
+    guardAddress: `${PLOT_PLUGIN_ID}.guard.address`,
+    guardReader: `${PLOT_PLUGIN_ID}.guard.reader`,
+    scene: `${PLOT_PLUGIN_ID}.scene`,
+    inScene: `${PLOT_PLUGIN_ID}.inScene`,
+    where: `${PLOT_PLUGIN_ID}.where`,
+    labels: `${PLOT_PLUGIN_ID}.labels`,
+    opening: `${PLOT_PLUGIN_ID}.opening`,
+    ending: `${PLOT_PLUGIN_ID}.ending`,
+    tellingPerspective: `${PLOT_PLUGIN_ID}.tellingPerspective`,
+    sceneBreak: `${PLOT_PLUGIN_ID}.sceneBreak`,
+} as const;
 
 export const PLOT_MARKS: readonly MarkDeclaration[] = [
     {
@@ -184,6 +287,59 @@ export const PLOT_MARKS: readonly MarkDeclaration[] = [
         attachTo: ["change"],
         schema: {type: "object", properties: {lines: {type: "array", items: {type: "string"}}}, required: ["lines"], additionalProperties: false},
     },
+    {
+        id: MARK_IDS.inScene,
+        version: 1,
+        label: "所属一场戏",
+        attachTo: ["change"],
+        schema: {type: "object", properties: {scene: {type: "string", minLength: 1}}, required: ["scene"], additionalProperties: false},
+        refs: [{path: "scene", kind: "record", recordKinds: [RECORD_IDS.beatScene]}],
+    },
+    {
+        id: MARK_IDS.where,
+        version: 1,
+        label: "地点",
+        attachTo: ["change"],
+        schema: PLACE_SCHEMA,
+        refs: [{path: "entry", kind: "entry"}],
+    },
+    {
+        id: MARK_IDS.labels,
+        version: 1,
+        label: "标签",
+        attachTo: ["change"],
+        schema: {type: "object", properties: {labels: {type: "array", items: {type: "string", minLength: 1}}}, required: ["labels"], additionalProperties: false},
+        refs: [{path: "labels[]", kind: "record", recordKinds: [RECORD_IDS.label]}],
+    },
+    {
+        id: MARK_IDS.opening,
+        version: 1,
+        label: "开端",
+        attachTo: ["change"],
+        schema: {type: "object", properties: {}, additionalProperties: false},
+    },
+    {
+        id: MARK_IDS.ending,
+        version: 1,
+        label: "结尾",
+        attachTo: ["change"],
+        schema: {type: "object", properties: {}, additionalProperties: false},
+    },
+    {
+        id: MARK_IDS.tellingPerspective,
+        version: 1,
+        label: "讲述的视角",
+        attachTo: ["telling"],
+        schema: {type: "object", properties: {perspective: {type: "string", minLength: 1}}, required: ["perspective"], additionalProperties: false},
+        refs: [{path: "perspective", kind: "record", recordKinds: [RECORD_IDS.perspective]}],
+    },
+    {
+        id: MARK_IDS.sceneBreak,
+        version: 1,
+        label: "分场",
+        attachTo: ["telling"],
+        schema: {type: "object", properties: {before: {type: "boolean"}}, required: ["before"], additionalProperties: false},
+    },
 ];
 
 export const DIAGNOSTIC_IDS = {relayBroken: `${PLOT_PLUGIN_ID}.relayBroken`, knowingIncomplete: `${PLOT_PLUGIN_ID}.knowingIncomplete`} as const;
@@ -199,7 +355,6 @@ export const FS_DIAGNOSTIC_IDS = {
     orphanHint: `${PLOT_PLUGIN_ID}.fs.orphanHint`,
     objectTouched: `${PLOT_PLUGIN_ID}.fs.objectTouched`,
     sharedAnswer: `${PLOT_PLUGIN_ID}.fs.sharedAnswer`,
-    nodeWithoutTelling: `${PLOT_PLUGIN_ID}.fs.nodeWithoutTelling`,
     payoffWithoutReveal: `${PLOT_PLUGIN_ID}.fs.payoffWithoutReveal`,
     objectTouchedInText: `${PLOT_PLUGIN_ID}.fs.objectTouchedInText`,
 } as const;
@@ -243,6 +398,23 @@ export const INSTRUCTION_DIAGNOSTIC_IDS = {
     repeated: `${PLOT_PLUGIN_ID}.instruction.repeated`,
 } as const;
 
+/** 拍、一场戏、视角与标签的检查及不变量诊断（plot/beats.md 输出 19、20，提示）。 */
+export const BEAT_DIAGNOSTIC_IDS = {
+    isolated: `${PLOT_PLUGIN_ID}.beat.isolated`,
+    danglingWritten: `${PLOT_PLUGIN_ID}.beat.danglingWritten`,
+    rootless: `${PLOT_PLUGIN_ID}.beat.rootless`,
+    unordered: `${PLOT_PLUGIN_ID}.beat.unordered`,
+    sceneSpanBroken: `${PLOT_PLUGIN_ID}.scene.spanBroken`,
+    sceneLineMixed: `${PLOT_PLUGIN_ID}.scene.lineMixed`,
+    sceneSingle: `${PLOT_PLUGIN_ID}.scene.single`,
+    simultaneousApart: `${PLOT_PLUGIN_ID}.beat.simultaneousApart`,
+    unreachableCause: `${PLOT_PLUGIN_ID}.beat.unreachableCause`,
+    discardedCause: `${PLOT_PLUGIN_ID}.beat.discardedCause`,
+    perspectiveAfterRetired: `${PLOT_PLUGIN_ID}.perspective.afterRetired`,
+    tellingPerspectiveDeleted: `${PLOT_PLUGIN_ID}.telling.perspectiveDeleted`,
+    beatSceneDeleted: `${PLOT_PLUGIN_ID}.beat.sceneDeleted`,
+} as const;
+
 /** 已经给出计算的诊断（knowledge.md 的诊断表）；伏笔、目标、决策、写作指示与检查的随各自的那一片加。 */
 const CHECK_INPUTS = "检查记录、世界与正文（记录过期时只报要重跑）";
 
@@ -260,7 +432,7 @@ export const PLOT_DIAGNOSTICS: readonly DiagnosticDeclaration[] = [
     {id: DECISION_DIAGNOSTIC_IDS.overdue, version: 1, level: "pending", label: "到期没定", key: ["objects"], inputs: "待定决策的到期章与读取位置"},
     {id: DECISION_DIAGNOSTIC_IDS.dangling, version: 1, level: "hint", label: "悬空", key: ["objects"], inputs: "已定决策挂的对象"},
     {id: FS_DIAGNOSTIC_IDS.payoffBeforePlant, version: 1, level: "pending", label: "没埋就回收", key: ["objects", "telling"]},
-    {id: FS_DIAGNOSTIC_IDS.plannedNodeMissing, version: 1, level: "pending", label: "计划的节点没写", key: ["objects", "line"]},
+    {id: FS_DIAGNOSTIC_IDS.plannedNodeMissing, version: 1, level: "pending", label: "计划的节点没写", key: ["objects", "line", "telling"]},
     {id: FS_DIAGNOSTIC_IDS.replantAfterPayoff, version: 1, level: "pending", label: "回收以后又埋", key: ["objects", "telling"]},
     {id: FS_DIAGNOSTIC_IDS.noPayoffPlanned, version: 1, level: "hint", label: "没排回收", key: ["objects", "line"]},
     {id: FS_DIAGNOSTIC_IDS.longSilence, version: 1, level: "hint", label: "太久没提", key: ["objects"]},
@@ -268,7 +440,6 @@ export const PLOT_DIAGNOSTICS: readonly DiagnosticDeclaration[] = [
     {id: FS_DIAGNOSTIC_IDS.orphanHint, version: 1, level: "hint", label: "没有悬念认领的暗示", key: ["objects", "telling"]},
     {id: FS_DIAGNOSTIC_IDS.objectTouched, version: 1, level: "hint", label: "物件在回收之前被动过（记了变更）", key: ["objects", "line"]},
     {id: FS_DIAGNOSTIC_IDS.sharedAnswer, version: 1, level: "hint", label: "几个悬念同一个答案", key: ["objects"]},
-    {id: FS_DIAGNOSTIC_IDS.nodeWithoutTelling, version: 1, level: "hint", label: "继承的节点没有位置", key: ["objects", "line"]},
     {id: FS_DIAGNOSTIC_IDS.payoffWithoutReveal, version: 1, level: "hint", label: "悬念回收了却没揭示答案", key: ["objects", "telling"]},
     {id: FS_DIAGNOSTIC_IDS.objectTouchedInText, version: 1, level: "hint", label: "正文里动了物件、世界里没记", key: ["objects", "line", "range", "detail"], inputs: CHECK_INPUTS},
     {id: DECISION_DIAGNOSTIC_IDS.constraintViolated, version: 1, level: "pending", label: "违反了已定的约束", key: ["objects", "range"], inputs: CHECK_INPUTS},
@@ -284,4 +455,17 @@ export const PLOT_DIAGNOSTICS: readonly DiagnosticDeclaration[] = [
     {id: CHECK_DIAGNOSTIC_IDS.noReaderQuestion, version: 1, level: "hint", label: "试读缺问题", key: ["objects"], inputs: CHECK_INPUTS},
     {id: CHECK_DIAGNOSTIC_IDS.badQuote, version: 1, level: "hint", label: "引文对不上", key: ["range"], inputs: CHECK_INPUTS},
     {id: CHECK_DIAGNOSTIC_IDS.stale, version: 1, level: "hint", label: "检查要重跑", key: ["range"], inputs: CHECK_INPUTS},
+    {id: BEAT_DIAGNOSTIC_IDS.isolated, version: 1, level: "hint", label: "孤立的拍", key: ["objects", "line"], inputs: "生效拍的前因、后果与日常标记"},
+    {id: BEAT_DIAGNOSTIC_IDS.danglingWritten, version: 1, level: "hint", label: "写了没下文", key: ["objects", "line"], inputs: "已写拍的前因、后果与结尾标记"},
+    {id: BEAT_DIAGNOSTIC_IDS.rootless, version: 1, level: "hint", label: "没有起因", key: ["objects", "line"], inputs: "生效拍的前因、后果、开端标记与性质"},
+    {id: BEAT_DIAGNOSTIC_IDS.unordered, version: 1, level: "hint", label: "没排先后", key: ["objects", "line"], inputs: "生效拍的先后键"},
+    {id: BEAT_DIAGNOSTIC_IDS.sceneSpanBroken, version: 1, level: "hint", label: "一场戏的跨度夹进了别的拍", key: ["objects"], inputs: "一场戏的成员、同时组与线上拍的先后"},
+    {id: BEAT_DIAGNOSTIC_IDS.sceneLineMixed, version: 1, level: "hint", label: "一场戏的成员不在同一条线上", key: ["objects"], inputs: "一场戏的成员所在世界线"},
+    {id: BEAT_DIAGNOSTIC_IDS.sceneSingle, version: 1, level: "hint", label: "一场戏的成员少于两拍", key: ["objects"], inputs: "一场戏的成员数量"},
+    {id: BEAT_DIAGNOSTIC_IDS.simultaneousApart, version: 1, level: "hint", label: "同时组在先后上不挨着", key: ["objects", "line"], inputs: "同时组与线上拍的先后"},
+    {id: BEAT_DIAGNOSTIC_IDS.unreachableCause, version: 1, level: "hint", label: "前因在够不着的线上", key: ["objects"], inputs: "拍的前因与世界线树"},
+    {id: BEAT_DIAGNOSTIC_IDS.discardedCause, version: 1, level: "hint", label: "前因是落选的备选", key: ["objects"], inputs: "拍的前因与决策的候选组"},
+    {id: BEAT_DIAGNOSTIC_IDS.perspectiveAfterRetired, version: 1, level: "hint", label: "讲述排在视角退役之后", key: ["telling"], inputs: "讲述的视角、章序与视角退役章"},
+    {id: BEAT_DIAGNOSTIC_IDS.tellingPerspectiveDeleted, version: 1, level: "hint", label: "讲述的视角已删除", key: ["telling"], inputs: "讲述的视角标注与视角记录"},
+    {id: BEAT_DIAGNOSTIC_IDS.beatSceneDeleted, version: 1, level: "hint", label: "拍所属的一场戏已删除", key: ["objects"], inputs: "拍的所属场标注与一场戏记录"},
 ];

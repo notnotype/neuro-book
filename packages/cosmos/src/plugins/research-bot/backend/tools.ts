@@ -46,7 +46,7 @@ const WriteMemoryArgs = Type.Object({
     file: Type.Union(BOT_MEMORY_FILES.map((name) => Type.Literal(name))),
     content: Type.String({maxLength: 20_000}),
     mode: Type.Optional(Type.Union([Type.Literal("replace"), Type.Literal("append")])),
-    expectedHash: Type.Optional(Type.String({description: "读到的哈希；文件已被别处改过时写入会失败"})),
+    expectedHash: Type.Optional(Type.String({description: "read_memory 读到的哈希。replace 已有文件时必须给，不给只能新建；文件已被别处改过时写入会失败"})),
 });
 
 function declare(id: string, description: string, parameters: object, effect: "read" | "write"): ToolDeclaration {
@@ -85,7 +85,7 @@ export function createResearchBotTools(deps: ToolDeps): ContributedToolProvider[
 
     /**
      * 按文件串行写入：同一份工具实例里的“读、拼、写”互相排队，否则并发追加都读到同一份旧内容、后写者覆盖先写者。
-     * 其他写者（词表维护）不经这条队列，只能靠写入时的基线哈希核对缩小窗口；`localFiles` 的核对与改名不是原子的，残留窗口接受。
+     * 其他写者（词表维护、用户编辑）不经这条队列，靠写入条件（基线哈希，或“仅当不存在”）发现并重读。
      */
     const writeTails = new Map<string, Promise<unknown>>();
     const serialized = <T>(file: string, task: () => Promise<T>): Promise<T> => {
@@ -116,7 +116,8 @@ export function createResearchBotTools(deps: ToolDeps): ContributedToolProvider[
         // 仍冲突才报给模型。
         for (let attempt = 0; attempt < (append ? APPEND_ATTEMPTS : 1); attempt += 1) {
             let next = content;
-            let baseline = expectedHash;
+            // `null` 是只许新建：模型没读过就整体替换时，不能盖掉别人写下的内容。
+            let baseline: string | null = expectedHash ?? null;
             if (append) {
                 const existing = await deps.memory.read(file);
                 // 只有“文件不存在”才算空文件；读失败（超大、权限、I/O）若当空文件处理，追加会变成整体替换而丢掉原内容。
@@ -125,7 +126,7 @@ export function createResearchBotTools(deps: ToolDeps): ContributedToolProvider[
                 }
                 const base = existing.ok ? existing.value.content : "";
                 next = base === "" || base.endsWith("\n") ? `${base}${content}` : `${base}\n${content}`;
-                baseline = existing.ok ? existing.value.hash : undefined;
+                baseline = existing.ok ? existing.value.hash : null;
                 // 模型给了读到的哈希，说明它基于那一版内容决定追加；文件已变就让它重读，不替它重试。
                 if (attempt === 0 && expectedHash !== undefined && baseline !== expectedHash) {
                     return failed(sessionId, BOT_TOOL_IDS.writeMemory, file, "文件已被修改，请先重新读取再写入。");
@@ -134,10 +135,13 @@ export function createResearchBotTools(deps: ToolDeps): ContributedToolProvider[
             if (next.length > MEMORY_FILE_LIMIT) {
                 return failed(sessionId, BOT_TOOL_IDS.writeMemory, file, `写入后将超过 ${String(MEMORY_FILE_LIMIT)} 字符上限，请先精简后用 replace 整体重写。`);
             }
-            const written = await deps.memory.write(file, next, {...(baseline === undefined ? {} : {expectedHash: baseline}), createParents: true});
+            const written = await deps.memory.write(file, next, {expectedHash: baseline, createParents: true});
             if (written.ok) return done(sessionId, BOT_TOOL_IDS.writeMemory, file, `已写入 ${file}，hash=${written.value.hash}`);
             if (written.code !== "conflict" || !append || attempt === APPEND_ATTEMPTS - 1) {
-                return failed(sessionId, BOT_TOOL_IDS.writeMemory, file, written.code === "conflict" ? "文件已被修改，请先重新读取再写入。" : `写入失败（${written.code}）。`);
+                const conflict = !append && expectedHash === undefined
+                    ? "文件已经存在。整体替换前请先读取，再把读到的哈希作为 expectedHash 传入。"
+                    : "文件已被修改，请先重新读取再写入。";
+                return failed(sessionId, BOT_TOOL_IDS.writeMemory, file, written.code === "conflict" ? conflict : `写入失败（${written.code}）。`);
             }
         }
         return failed(sessionId, BOT_TOOL_IDS.writeMemory, file, "写入失败。");
@@ -196,7 +200,7 @@ export function createResearchBotTools(deps: ToolDeps): ContributedToolProvider[
             },
         ),
         tool(
-            declare(BOT_TOOL_IDS.writeMemory, "写入长期记忆文件：replace 整体替换，append 追加到末尾。不要写入密钥、账号或真实群号。", WriteMemoryArgs, "write"),
+            declare(BOT_TOOL_IDS.writeMemory, "写入长期记忆文件：replace 整体替换（已有文件要带读到的哈希），append 追加到末尾。不要写入密钥、账号或真实群号。", WriteMemoryArgs, "write"),
             async (args, context) => {
                 const file = args["file"];
                 if (!isMemoryFile(file)) return failed(context.sessionId, BOT_TOOL_IDS.writeMemory, String(file), "只能写入 PROFILE.md、vocab.md、notes.md。");

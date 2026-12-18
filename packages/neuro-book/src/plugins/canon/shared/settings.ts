@@ -1,5 +1,5 @@
 /**
- * 世界引擎的作品设置（docs/specs/canon/time.md 输入表的“历法”“模糊词表”）：只允许项目层（历法是一部作品的）。schema 放宽为对象，
+ * 世界引擎的作品设置（docs/specs/canon/time.md 输入表的“历法”“模糊词表”“第 1 天”）：只允许项目层（历法是一部作品的）。schema 放宽为对象，
  * 合法性由 nb-time 按输出 13 查：这样不合法时才能沿用最近一次合法的历法，而不是在设置这一层就被拒掉。
  */
 
@@ -15,6 +15,13 @@ export const canonSettings = defineSettings("nbook.canon", {
         default: null,
         title: {"zh-CN": "历法", "en-US": "Calendar"},
         description: {"zh-CN": "这部作品的时间单位、各月、闰年规则、纪年与时段；不填时用公历。", "en-US": "This work's time unit, months, leap rules, eras and periods; the Gregorian calendar when empty."},
+        layers: ["project"],
+    },
+    dayOne: {
+        schema: Loose,
+        default: null,
+        title: {"zh-CN": "第 1 天", "en-US": "Day one"},
+        description: {"zh-CN": "故事的第 1 天是哪一天（写法同时间说法里的日期，至少到日）；填了以后“第 N 天”才读得出；不填时不读。", "en-US": "Which date is day one of the story (written like the date of a time statement, at least to the day); “day N” is only understood when set."},
         layers: ["project"],
     },
     fuzzyWords: {

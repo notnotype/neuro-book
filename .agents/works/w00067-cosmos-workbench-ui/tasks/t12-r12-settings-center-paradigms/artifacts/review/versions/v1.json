@@ -1,0 +1,110 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t12-r12-settings-center-paradigms",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "R12 统一设置中心 3 方案：大浮岛弹窗 / 主浮岛全幅页 / Bento总览×检视浮岛",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "d4d505957f1982cb89dffb5f3281275c6ad769969541568adfc2c2015aae3d1d",
+    "files": [
+        "img/r12a-dark.webp",
+        "img/r12a-default.webp",
+        "img/r12a-qr.webp",
+        "img/r12b-default.webp",
+        "img/r12b-models.webp",
+        "img/r12b-rss.webp",
+        "img/r12c-dark.webp",
+        "img/r12c-default.webp",
+        "img/r12c-rss.webp",
+        "index.html",
+        "r12/r12a-modal-settings.html",
+        "r12/r12b-in-island-settings.html",
+        "r12/r12c-hub-inspector-settings.html"
+    ],
+    "questions": [
+        {
+            "id": "settings-paradigm-choice",
+            "type": "single",
+            "label": "选定 Cosmos 统一设置中心交互形态：大浮岛弹窗（A）/ 主浮岛全幅页（B）/ Bento 总览 × 检视浮岛（C）？",
+            "options": [
+                {
+                    "value": "scheme-a-modal",
+                    "label": "方案 A：大浮岛分栏设置弹窗"
+                },
+                {
+                    "value": "scheme-b-in-island",
+                    "label": "方案 B：主浮岛全幅设置工作区"
+                },
+                {
+                    "value": "scheme-c-hub-inspector",
+                    "label": "方案 C：Bento 总览中枢 × 右侧独立检视浮岛"
+                },
+                {
+                    "value": "hybrid-mix",
+                    "label": "混搭组合（在备注说明）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "channels-and-rss-ux-check",
+            "type": "single",
+            "label": "B 站扫码、X/QQ 与 RSS 网页增删操作体验验收：渠道入口清晰度与页内配置流是否达标？",
+            "options": [
+                {
+                    "value": "channels-ux-approved",
+                    "label": "渠道入口清晰度与配置体验达标，直接按此落地"
+                },
+                {
+                    "value": "channels-ux-tweak",
+                    "label": "还需微调局部字段或顺序（在备注说明）"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "channels-ux-approved"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "models-dark-and-launch",
+            "type": "single",
+            "label": "模型/值守/暗夜质感 & 正式落地升级 packages/cosmos 真实前端：是否立即落地并刷新 4600？",
+            "options": [
+                {
+                    "value": "launch-cosmos-settings-now",
+                    "label": "拍板定案，立即落成 packages/cosmos 真实 Vue 3 设置中心（顺修首页头图裁切）、自动合入并刷新 4600"
+                },
+                {
+                    "value": "hold-for-iteration",
+                    "label": "暂缓落地，先按备注再微调一轮"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "launch-cosmos-settings-now"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-18T04:04:30.293Z"
+}

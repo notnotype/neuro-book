@@ -12,7 +12,7 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import {markFirstRunSeen} from "./support/desktop-shell";
 import type {ProductServer} from "./fixtures";
 
@@ -74,6 +74,7 @@ const userLayer = async (): Promise<Record<string, unknown>> => JSON.parse(await
 
 async function openWorkbench(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     // 工作台的键位随标题栏所在的外壳装好；按快捷键之前等它出现。
     await expect(page.locator("[data-workbench-titlebar]")).toBeVisible();

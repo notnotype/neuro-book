@@ -7,9 +7,8 @@ import {addRow, chapter, drafts, end, PlotWorld} from "../testing/world";
 import {dangling, involvedDecisions, NO_REASON, overdue} from "./decisions";
 
 const CHAPTERS = Array.from({length: 20}, (_, index) => `ch${String(index + 1)}`);
-const plotLine = (w: PlotWorld, name: string) => w.entry({type: "剧情线", parent: null, folder: "", order: 0, init: {name, aliases: [], summary: "", text: [], data: {}}});
 
-describe("plot.decisions 输出 7、9：涉及本章的决策", () => {
+describe("plot.decisions 输出 7：涉及本章的决策", () => {
     test("挂的对象与本章涉及的条目相交（entry、address）、挂在本章（chapter、change）、范围包含本章：涉及；已定在前、待定在后；被放弃的不列；没给理由写“作者没说理由”", () => {
         const w = new PlotWorld(CHAPTERS);
         const [jin, brother] = [w.person("星瑾"), w.person("哥哥")];
@@ -34,20 +33,13 @@ describe("plot.decisions 输出 7、9：涉及本章的决策", () => {
         expect([other, outside]).not.toEqual(expect.arrayContaining(involved.map((decision) => decision.id)));
     });
 
-    test("未写的章只有计划：实际模式没有涉及的条目，按计划模式有；挂在剧情线条目上的决策看这条线上本章有没有剧情变更（不是 involves）", () => {
+    test("未写的章只有定了没记账的拍：实际模式没有涉及的条目，按计划模式有", () => {
         const w = new PlotWorld(CHAPTERS);
         const jin = w.person("星瑾");
-        const arc = plotLine(w, "找哥哥");
         const plan = w.change(chapter("ch9"), {kind: "plan", patches: [{op: "set", at: {entry: jin, path: "know.听过的说法"}, value: null}]});
         const byEntry = w.decision("星瑾", {about: [{kind: "entry", id: jin}], conclusion: "x"});
-        const byLine = w.decision("这条线上的", {about: [{kind: "entry", id: arc}], conclusion: "y"});
         expect(involvedDecisions(w.view(), "ch9", "actual").map((decision) => decision.id)).toEqual([]);
         expect(involvedDecisions(w.view(), "ch9", "planned").map((decision) => decision.id)).toEqual([byEntry]);
-        // 剧情线上第 12 章有一条变更（`lines` 含它、`involves` 与补丁都不含）：第 12 章涉及这条决策，第 11 章不涉及。
-        const id = "tmp:onLine";
-        w.publish([{ref: {kind: "change", id}, after: {id, kind: "written", text: "线上的事", at: chapter("ch12"), told: [], involves: [], lines: [arc], links: [], patches: [], status: "active", by: {kind: "author"}}}]);
-        expect(involvedDecisions(w.view(), "ch12", "actual").map((decision) => decision.id)).toEqual([byLine]);
-        expect(involvedDecisions(w.view(), "ch11", "actual").map((decision) => decision.id)).toEqual([]);
         expect(plan).toBeDefined();
     });
 });
@@ -95,21 +87,21 @@ describe("plot.decisions 输出 5、验收 3：到期没定与悬空", () => {
 });
 
 describe("plot.decisions 输出 2：地址守卫没法检查时在决策视图里标 unchecked", () => {
-    test("守卫写明的线在这个模式下读不到（只由计划分叉定义的线，读实际模式）：标 line-unavailable；能检查的不标", () => {
+    test("守卫写明的线不可用（分叉被撤销后线不存在）：标 line-unavailable；能检查的不标", () => {
         const w = new PlotWorld(CHAPTERS);
         const thing = w.thing("身份");
         const cut = w.change(chapter("ch2"));
-        const ids = w.publish([{ref: {kind: "change", id: "tmp:if"}, after: {...drafts.change("tmp:if", chapter("ch2", 50), {kind: "plan"}), nature: "fork", fork: {line: "tmp:if1", name: "如果", parent: "main", cut, type: "if"}}}]);
+        const ids = w.publish([{ref: {kind: "change", id: "tmp:if"}, after: {...drafts.change("tmp:if", chapter("ch2", 50)), nature: "fork", fork: {line: "tmp:if1", name: "如果", parent: "main", cut, type: "if"}}}]);
         const mark = (extra: Record<string, unknown>) => ({kind: MARK_IDS.guardAddress, version: 1, at: {entry: thing, path: "character.状态"}, notIn: ["暴露"], ...extra});
         const fine = w.decision("可检查", {about: [{kind: "entry", id: thing}], conclusion: "x", marks: [mark({})]});
         const gone = w.decision("线不可用", {about: [{kind: "entry", id: thing}], conclusion: "y", marks: [mark({lines: [ids["tmp:if1"]!]})]});
         w.change(chapter("ch5"), {text: "动身份", patches: [{op: "set", at: {entry: thing, path: "character.状态"}, value: "x"}]});
+        // 撤销定义分叉的那条变更，线不再存在。
+        const forkChange = structuredClone(w.world.data.changes.get(ids["tmp:if"]!)!);
+        w.publish([{ref: {kind: "change", id: forkChange.id}, after: {...forkChange, status: "undone", undoneReason: "删线"}}]);
         const actual = involvedDecisions(w.view(), "ch5", "actual");
         expect(actual.find((decision) => decision.id === fine)?.guards.map((guard) => guard.unchecked)).toEqual([undefined]);
         expect(actual.find((decision) => decision.id === gone)?.guards.map((guard) => guard.unchecked)).toEqual(["line-unavailable"]);
-        // 按计划模式这条线存在：能检查。
-        const planned = involvedDecisions(w.view(), "ch5", "planned");
-        expect(planned.find((decision) => decision.id === gone)?.guards.map((guard) => guard.unchecked)).toEqual([undefined]);
     });
 });
 

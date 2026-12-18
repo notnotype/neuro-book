@@ -26,7 +26,7 @@ import {editorCatalogs} from "nbook/plugins/editor/web/text";
 
 import {holdSelection, listComments, markdownEditingActions} from "@notnotype/nb-markdown/editor";
 
-import {EDITING_ACTIONS, editorMenusKey, markdownEditorOptionsKey, MARKDOWN_EDITOR} from "nbook/plugins/editor/shared/contracts";
+import {EDITING_ACTIONS, editorImmersiveKey, editorMenusKey, markdownEditorOptionsKey, MARKDOWN_EDITOR} from "nbook/plugins/editor/shared/contracts";
 import type {EditorControlHandle, EditorMenus, MarkdownEditorOptions, TextEditorBinding} from "nbook/plugins/editor/shared/contracts";
 import {createEditorArea} from "nbook/plugins/editor/web/area";
 import {createMemoryEditorPanels} from "nbook/plugins/workbench/shared/editor-panels";
@@ -71,7 +71,7 @@ interface Opened {
 }
 
 /** 打开 `a.md`（正文 `text`），挂一个 Markdown 控件到活动组。 */
-async function opened(text: string, area?: {readonly area: EditorArea; readonly memory: ReturnType<typeof createMemoryFiles>}, onError?: (error: unknown) => void, options: {readonly menus?: boolean; readonly margin?: boolean; readonly media?: MarkdownMedia; readonly wrapMenus?: (menus: EditorMenus) => EditorMenus; readonly paper?: Ref<MarkdownEditorOptions>; readonly stickers?: StickerResolver} = {}): Promise<Opened> {
+async function opened(text: string, area?: {readonly area: EditorArea; readonly memory: ReturnType<typeof createMemoryFiles>}, onError?: (error: unknown) => void, options: {readonly immersive?: Ref<boolean>; readonly menus?: boolean; readonly margin?: boolean; readonly media?: MarkdownMedia; readonly wrapMenus?: (menus: EditorMenus) => EditorMenus; readonly paper?: Ref<MarkdownEditorOptions>; readonly stickers?: StickerResolver} = {}): Promise<Opened> {
     const memory = area?.memory ?? createMemoryFiles({project: [["a.md", text]], user: []});
     const editorArea = area?.area ?? createEditorArea({files: memory.files, clock: systemClock, panels: createMemoryEditorPanels(), workspaceKey: "test", generation: 1, initial: null, report: (error) => {
         throw error;
@@ -98,7 +98,7 @@ async function opened(text: string, area?: {readonly area: EditorArea; readonly 
     const wrapper = mount(MarkdownControl, {props: {binding, host, readonly: false, visible: true, label: "a.md", onReady: (ready: EditorControlHandle | null) => {
         handle = ready;
         editorArea.registerTabHandle(tabId, MARKDOWN_EDITOR, ready);
-    }}, attachTo: document.body, global: {provide: {[syntaxCatalogKey as symbol]: catalog, [markdownAssetsKey as symbol]: assets, [TEXT_PORT_KEY as symbol]: windowText.port, [markdownPropertiesOpenKey as symbol]: propertiesOpen, ...(options.menus === true ? {[editorMenusKey as symbol]: ((menus) => (options.wrapMenus === undefined ? menus : options.wrapMenus(menus)))(options.margin === true ? {...createLabEditorMenus(editorArea, windowText.port), commentMargin: ref(true)} : createLabEditorMenus(editorArea, windowText.port))} : {}), ...(options.media === undefined ? {} : {[markdownMediaKey as symbol]: options.media}), ...(options.paper === undefined ? {} : {[markdownEditorOptionsKey as symbol]: options.paper}), ...(options.stickers === undefined ? {} : {[markdownStickersKey as symbol]: options.stickers})}, ...(onError === undefined ? {} : {config: {errorHandler: onError}})}});
+    }}, attachTo: document.body, global: {provide: {[syntaxCatalogKey as symbol]: catalog, [markdownAssetsKey as symbol]: assets, [TEXT_PORT_KEY as symbol]: windowText.port, [markdownPropertiesOpenKey as symbol]: propertiesOpen, ...(options.menus === true ? {[editorMenusKey as symbol]: ((menus) => (options.wrapMenus === undefined ? menus : options.wrapMenus(menus)))(options.margin === true ? {...createLabEditorMenus(editorArea, windowText.port), commentMargin: ref(true)} : createLabEditorMenus(editorArea, windowText.port))} : {}), ...(options.media === undefined ? {} : {[markdownMediaKey as symbol]: options.media}), ...(options.immersive === undefined ? {} : {[editorImmersiveKey as symbol]: options.immersive}), ...(options.paper === undefined ? {} : {[markdownEditorOptionsKey as symbol]: options.paper}), ...(options.stickers === undefined ? {} : {[markdownStickersKey as symbol]: options.stickers})}, ...(onError === undefined ? {} : {config: {errorHandler: onError}})}});
     cleanups.push(() => wrapper.unmount());
     const editor = (host.state as {editor: Editor}).editor;
     return {area: editorArea, memory, binding, editor, handle: handle as unknown as EditorControlHandle, groupId, text: windowText, wrapper, propertiesOpen};
@@ -117,6 +117,17 @@ function endOfBlock(editor: Editor, index: number): number {
     });
     return end;
 }
+
+describe("沉浸写作（workbench-shell 输出 46）", () => {
+    it("沉浸时不画工具条，退出沉浸后画回来", async () => {
+        const immersive = ref(true);
+        await opened("甲\n", undefined, undefined, {menus: true, immersive});
+        expect(document.querySelector(".markdown-toolbar")).toBeNull();
+        immersive.value = false;
+        await nextTick();
+        expect(document.querySelector(".markdown-toolbar")).not.toBeNull();
+    });
+});
 
 describe("交出（方言 Spec 输出 1–3）", () => {
     it("打开不编辑、结算：正文不变；只改一块：只有那一块重新写出，其余字节不变", async () => {

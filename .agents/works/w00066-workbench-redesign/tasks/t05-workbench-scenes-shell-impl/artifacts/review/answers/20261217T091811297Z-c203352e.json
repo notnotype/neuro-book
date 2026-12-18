@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t05-workbench-scenes-shell-impl",
+    "artifactId": "review",
+    "answerId": "20261217T091811297Z-c203352e",
+    "artifactVersion": 2,
+    "contentHash": "349cb8a74f7b27c39d531885e25012b9cf9827573c0d971899c974b28d6d45be",
+    "submittedAt": "2026-12-17T09:18:05.015Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t05-v2-action": "opus-polish-then-merge"
+    },
+    "comments": {},
+    "note": null
+}

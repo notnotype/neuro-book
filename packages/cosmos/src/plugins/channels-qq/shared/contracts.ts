@@ -122,6 +122,12 @@ export interface CosmosQqService {
     removeRule(id: string): Promise<boolean>;
     /** 按规则推送文字：幂等键去重、冷却窗口、结果写 `delivery_logs`。`force` 跳过冷却（手动测试消息用）。 */
     deliver(input: {readonly ruleId: string; readonly text: string; readonly idempotencyKey: string; readonly storyId?: string; readonly briefId?: string; readonly force?: boolean}): Promise<QqDeliveryResult>;
+    /**
+     * 用户手动把一条内容推到某个推送规则的目标：同一 `contentKey` 在同一推送规则下只发一次（指向同一个号的两条规则各算各的）。
+     * 冷却时长取规则的设置，但只计手动推送之间的间隔，不读写 `deliver` 用的 `lastSentAt`：
+     * 手动推送不能让随后的告警通知因为“冷却中”发不出去。
+     */
+    push(input: {readonly ruleId: string; readonly contentKey: string; readonly text: string; readonly storyId?: string; readonly briefId?: string}): Promise<QqDeliveryResult>;
     /** 直接向某个监听群发文字（Watchdog 回推用），不走推送规则；结果同样写 `delivery_logs` 之外由调用方记账。 */
     sendToGroup(sourceId: string, text: string): Promise<{readonly ok: boolean; readonly errorCode: string | null}>;
 

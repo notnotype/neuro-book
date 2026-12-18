@@ -13,6 +13,7 @@ import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
+import type {FeedbackScope} from "cosmos/plugins/digest/shared/contracts";
 import {SamplePayloadSchema} from "./dto";
 import type {FeedCard, VocabReviewChoice, VocabTodayView} from "./dto";
 
@@ -51,6 +52,12 @@ export type FeedLayoutEmits = {
     open: [card: FeedCard, origin: {left: number; top: number; width: number; height: number} | null];
     mute: [card: FeedCard];
     boost: [card: FeedCard];
+    /** 透明理由调教弹层发出的多维度反馈（主题 / 作者 / 来源）。 */
+    tune: [payload: {readonly card: FeedCard; readonly signal: "more" | "less"; readonly scope: FeedbackScope; readonly targetValue?: string}];
+    /** 一键把主题写入 memory/PROFILE.md 关注领域。 */
+    addProfileTopic: [topic: string];
+    /** 列表渲染出的文章条目曝光上报。 */
+    impressions: [itemIds: string[]];
     vocabFlip: [flipped: boolean];
     vocabNext: [];
     vocabReview: [choice: VocabReviewChoice];

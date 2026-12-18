@@ -35,6 +35,8 @@ type AgentMessagesProps = {
     botQuery?: string;
     /** 区域隐藏或拖到零：“当前”退成弱描边。默认 false。 */
     weak?: boolean;
+    /** 仅展示 bot 联系人：隐藏视图段里的会话列表与底部“Bot / 会话”切换导航（Agent 景主舞台用）。默认 false。 */
+    botsOnly?: boolean;
     now: number;
     locale?: AgentLocale;
 };

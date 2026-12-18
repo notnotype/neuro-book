@@ -1,0 +1,181 @@
+/**
+ * 因果网图界面与共用编辑一拍窗口（docs/specs/plot/causal-net.md、beat-editor.md、beats.md 输出 22）
+ * 在真实 Chrome 与生产构建上的端到端验收：使用 `scripts/canon-sample.ts --plot` 生成真实星瑕样本，
+ * 覆盖从「故事」侧栏进入因果网、加载真实拍图、选中与打开编辑一拍、建拍并接前因、拖拽摆放持久化与刷新恢复。
+ */
+
+import {execFile} from "node:child_process";
+import {mkdir, rm, writeFile} from "node:fs/promises";
+import {join} from "node:path";
+import {promisify} from "node:util";
+
+import {expect, test} from "@playwright/test";
+import type {Page} from "@playwright/test";
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+
+import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
+import type {ProductServer} from "./fixtures";
+
+test.describe.configure({mode: "serial"});
+test.use({viewport: {width: 1600, height: 900}});
+
+let tmp = "";
+let server: ProductServer;
+
+test.beforeAll(async () => {
+    tmp = await createTestTmpRoot("neuro-book-e2e", "plot-causal-net");
+    const projectDir = join(tmp, "Book");
+    const stateRoot = join(tmp, "state");
+    const {stdout} = await promisify(execFile)("bun", [join("scripts", "canon-sample.ts"), "--plot", projectDir], {cwd: PACKAGE_ROOT});
+    const {projectId} = JSON.parse(stdout) as {projectId: string};
+    await mkdir(join(stateRoot, "user"), {recursive: true});
+    await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id: projectId, name: "book", path: projectDir}]}));
+    server = await startProductServer(stateRoot);
+});
+
+test.afterAll(async () => {
+    expect(await server.stop()).toBe(0);
+    if (tmp !== "") await rm(tmp, {recursive: true, force: true});
+});
+
+let errors: string[] = [];
+test.beforeEach(({page}) => {
+    errors = [];
+    page.on("pageerror", (error) => errors.push(`${error.name}: ${error.message}`));
+    page.on("console", (message) => {
+        if (message.type() === "error") errors.push(message.text());
+    });
+});
+test.afterEach(() => {
+    expect(errors).toEqual([]);
+});
+
+const storyEntry = (page: Page) => page.locator('[data-tool-view="nbook.canon.entries"]');
+const sidebarNav = (page: Page) => page.locator("[data-sidebar-items]");
+const activeTabLabel = (page: Page) => page.locator('[data-editor-tab][aria-selected="true"] [data-editor-tab-label]');
+const beatNet = (page: Page) => page.locator("[data-beat-net]");
+
+async function openCausalNet(page: Page): Promise<void> {
+    await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
+    await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
+    if (!(await sidebarNav(page).isVisible())) await storyEntry(page).click();
+    await expect(sidebarNav(page)).toBeVisible();
+    await sidebarNav(page).getByRole("button", {name: "因果网", exact: true}).click();
+    await expect(activeTabLabel(page)).toHaveText("因果网");
+    await expect(beatNet(page)).toBeVisible();
+    await expect(beatNet(page)).toHaveAttribute("data-layout-ready", "true", {timeout: 20_000});
+}
+
+test("星瑕样本加载因果网图，选中并经编辑一拍修改，Tab 建后果拍与自由摆放后刷新仍持久化", async ({page}) => {
+    await openCausalNet(page);
+
+    // 1. 确认真实星瑕样本拍已排版上屏，且画布撑满编辑区高度
+    const placedCount = Number(await beatNet(page).getAttribute("data-placed-count"));
+    const unplacedCount = Number(await beatNet(page).getAttribute("data-unplaced-count"));
+    expect(placedCount).toBeGreaterThan(0);
+    const canvas = page.locator("[data-bn-canvas]");
+    const box = await canvas.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.height).toBeGreaterThan(300);
+
+    // 挑一张中心真正落在画布可见区域内的拍卡（避免选到 CULL_MARGIN 里被画布裁掉的节点）
+    const cards = page.locator("[data-node-id] article, [data-scene-row]");
+    const cardCount = await cards.count();
+    expect(cardCount).toBeGreaterThan(0);
+    let visibleIdx = -1;
+    for (let i = 0; i < cardCount; i += 1) {
+        const cb = await cards.nth(i).boundingBox();
+        if (!cb) continue;
+        const cx = cb.x + cb.width / 2;
+        const cy = cb.y + cb.height / 2;
+        if (cx > box!.x + 40 && cx < box!.x + box!.width - 40 && cy > box!.y + 40 && cy < box!.y + box!.height - 90) {
+            visibleIdx = i;
+            break;
+        }
+    }
+    expect(visibleIdx).toBeGreaterThanOrEqual(0);
+    const firstCard = cards.nth(visibleIdx);
+    await expect(firstCard).toBeVisible();
+
+    // 2. 选中一拍并双击打开「编辑这一拍」窗口修改一句话
+    await firstCard.click();
+    const selectedId = await beatNet(page).getAttribute("data-selected");
+    expect(selectedId).toBeTruthy();
+
+    await firstCard.dblclick();
+    const editWindow = page.locator("[data-bn-edit]");
+    await expect(editWindow).toBeVisible();
+
+    const textInput = editWindow.locator("[data-bn-edit-text] input, input[data-bn-edit-text]").first();
+    const originalText = await textInput.inputValue();
+    const updatedText = `${originalText}（已校对）`;
+    await textInput.fill(updatedText);
+    await textInput.press("Enter");
+    await expect(page.locator("[data-bn-selbar-text]")).toHaveText(updatedText, {timeout: 10_000});
+
+    // 关闭编辑窗口，焦点回到选中拍
+    await editWindow.getByRole("button", {name: "关闭"}).click();
+    await expect(editWindow).toBeHidden();
+
+    // 3. 选中拍后按 Tab 建一条带前因关系的后果拍
+    const selectedCard = page.locator(`[data-beat-id="${selectedId}"] article, [data-scene-row="${selectedId}"]`).first();
+    await selectedCard.click();
+    await page.keyboard.press("Tab");
+    const inlineInput = page.locator("[data-bn-typing] input, [data-bn-typing] textarea").first();
+    await expect(inlineInput).toBeVisible();
+    const newBeatText = "星瑕临时记下的后续线索";
+    await inlineInput.fill(newBeatText);
+    await inlineInput.press("Enter");
+
+    await expect(beatNet(page)).toHaveAttribute("data-placed-count", String(placedCount + 1), {timeout: 15_000});
+    await expect(beatNet(page)).toHaveAttribute("data-layout-ready", "true", {timeout: 20_000});
+    await expect(page.locator("[data-bn-selbar-text]")).toHaveText(newBeatText);
+
+    // 4. 在画布空白处双击建一条无先后拍（写自由坐标到后端摆放存储），并测试拖动摆放
+    // 在画布右上偏空区域双击创建无先后拍（避开标尺与底部选中栏）
+    const freeX = box!.x + box!.width - 140;
+    const freeY = box!.y + 90;
+    await page.mouse.dblclick(freeX, freeY);
+    const freeInput = page.locator("[data-bn-typing] input, [data-bn-typing] textarea").first();
+    await expect(freeInput).toBeVisible();
+    await freeInput.fill("未排先后的伏笔灵感");
+    await freeInput.press("Enter");
+    await expect(beatNet(page)).toHaveAttribute("data-unplaced-count", String(unplacedCount + 1), {timeout: 15_000});
+    await expect(beatNet(page)).toHaveAttribute("data-layout-ready", "true", {timeout: 20_000});
+
+    // 拖拽这条无先后拍到稍微偏下位置（拖进列定先后，或拖到自由区写 nbook.plot/beats 私有摆放）
+    const freeSlot = page.locator('[data-node-id]:has-text("未排先后的伏笔灵感")').first();
+    await expect(freeSlot).toBeVisible();
+    const slotBox = await freeSlot.boundingBox();
+    expect(slotBox).not.toBeNull();
+    await page.mouse.move(slotBox!.x + slotBox!.width / 2, slotBox!.y + slotBox!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(slotBox!.x + slotBox!.width / 2 + 12, slotBox!.y + slotBox!.height / 2 + 48, {steps: 8});
+    await page.mouse.up();
+    await expect(beatNet(page)).toHaveAttribute("data-layout-ready", "true", {timeout: 20_000});
+
+    const expectedTotal = placedCount + unplacedCount + 2;
+    await expect.poll(async () => {
+        const p = Number(await beatNet(page).getAttribute("data-placed-count"));
+        const u = Number(await beatNet(page).getAttribute("data-unplaced-count"));
+        return p + u;
+    }).toBe(expectedTotal);
+    const placedBeforeReload = await beatNet(page).getAttribute("data-placed-count");
+    const unplacedBeforeReload = await beatNet(page).getAttribute("data-unplaced-count");
+
+    // 5. 刷新整个页面，确认因果网自动恢复，已改文字、新建拍与拖拽结果均持久化落盘
+    await page.reload();
+    await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
+    await expect(beatNet(page)).toBeVisible();
+    await expect(beatNet(page)).toHaveAttribute("data-layout-ready", "true", {timeout: 20_000});
+    await expect(beatNet(page)).toHaveAttribute("data-placed-count", placedBeforeReload!);
+    await expect(beatNet(page)).toHaveAttribute("data-unplaced-count", unplacedBeforeReload!);
+
+    // 通过顶部查找框搜索两条新建拍，验证持久数据与查找跳转闭环
+    const findInput = page.locator("[data-bn-find] input").first();
+    await findInput.fill("后续线索");
+    await expect(beatNet(page)).toHaveAttribute("data-find-count", "1", {timeout: 10_000});
+    await findInput.fill("伏笔灵感");
+    await expect(beatNet(page)).toHaveAttribute("data-find-count", "1", {timeout: 10_000});
+});

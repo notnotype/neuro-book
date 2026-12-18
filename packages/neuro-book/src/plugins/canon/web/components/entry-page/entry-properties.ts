@@ -10,12 +10,18 @@ export interface PlaceDraft {
     kind: string;
     /** `keep` 不动同层的顺序，`first` 放在这一层最前。换了上级时排在新的一层最后（内核）。 */
     order: "keep" | "first";
-    /** 从哪一章开头出场；null 是一开始就在。 */
+    /**
+     * 出场：null 是一开始就在，章 id 是那一章的开头，`APPEARS_KEEP` 是原来存着的点不动（它不是某一章的开头，例如是 Agent 写的
+     * “某一拍之后”）；保存时章按开头现在的换算取点（`chapterStartPoint`），`APPEARS_KEEP` 不写。
+     */
     appears: string | null;
     /** 是谁的马甲（本体）；null 是不是马甲。 */
     sameAs: string | null;
     sameAsName: string;
 }
+
+/** `PlaceDraft.appears` 的一个保留值：保持原来存着的出场点。不是章 id（章 id 不会以冒号开头）。 */
+export const APPEARS_KEEP = ":keep";
 
 export interface PropertiesDraft {
     readonly place: PlaceDraft;

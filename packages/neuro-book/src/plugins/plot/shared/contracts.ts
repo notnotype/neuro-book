@@ -64,6 +64,17 @@ const methods = {
     viewpointLookup: {input: Type.Object({handle: Type.String(), names: Type.Array(Type.String(), {maxItems: 200})}), output: Out, effect: "read", errors},
     viewpointExperience: {input: Type.Object({handle: Type.String(), ...Page}), output: Out, effect: "read", errors},
     viewpointKnowing: {input: Type.Object({handle: Type.String(), who: Type.String(), ...Page}), output: Out, effect: "read", errors},
+    /** 因果检查筛选（canon.agent-tools 输出 23b、plot.beats 输出 19）：由剧情服务端入口代 `canon.changes({causal})` 调用。 */
+    causalCheck: {
+        input: Type.Object({
+            kind: Type.Union([Type.Literal("isolated"), Type.Literal("rootless"), Type.Literal("danglingWritten")]),
+            line: Type.String(),
+            position: ReadPositionSchema,
+        }),
+        output: Out,
+        effect: "read",
+        errors,
+    },
 } as const;
 
 export const plotWorldContract = defineRemoteService({id: "nbook.plot/world", version: 1, provider: "project", callers: ["browser", "tui", "server"], methods, events: {}});

@@ -14,7 +14,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 const paragraphs = (count: number): string => `${Array.from({length: count}, (_, index) => `第 ${String(index + 1)} 段。山路上没有别的行人。`).join("\n\n")}\n`;
@@ -59,6 +59,7 @@ const code = (page: Page) => page.locator("[data-editor-kind=\"nbook.editor.code
 
 async function open(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(page.locator("[data-editor-group]").first()).toBeVisible();
     await expect(async () => {
@@ -181,6 +182,7 @@ test("富文本：拆分出的组和刷新后恢复的标签照旧滚到记下�
         return saved !== null && Number(saved[2]) > 100 && (await record(page, "workbench.layout")).includes(saved[1] ?? "-");
     }).toBe(true);
     await page.reload();
+    await enterIdeMode(page);
     await expect(prose(page).getByText("第 60 段。")).toBeInViewport();
     await expect(page.locator("[data-editor-group]")).toHaveCount(2);
 });
@@ -211,6 +213,7 @@ test("源码编辑器（场景 55）：关掉标签、刷新页面后重新打�
     await expect.poll(async () => (await record(page, "editor.positions")).includes("notes/long.txt")).toBe(true);
     await expect.poll(async () => (await record(page, "workbench.layout")).includes(closed) || (await record(page, "editor.tabs")).includes(closed)).toBe(false);
     await page.reload();
+    await enterIdeMode(page);
     await expect(item(page, "project://notes/long.txt")).toBeVisible();
     await item(page, "project://notes/long.txt").dblclick();
     await expect.poll(() => topLine(page)).toBe(seen);

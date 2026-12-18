@@ -125,7 +125,7 @@ describe("eval canon 编排方法（5 内核 + 6 剧情）", () => {
         const allTools: Record<string, ToolImplementation> = {};
         const session = {sessionId: "s1", profile: "writer", project: "book"} as ToolSessionContext;
         const defs = {
-            ...canonOrchestrationMethods({projects, remote, entryKinds: () => []}),
+            ...canonOrchestrationMethods({projects, remote, entryKinds: () => [], causalChecks: async () => null}),
             ...plotObjectMethods({projects, remote}),
         };
         for (const [id, def] of Object.entries(defs)) {
@@ -179,10 +179,10 @@ describe("eval canon 编排方法（5 内核 + 6 剧情）", () => {
             version: chDetails.version,
             requestId: "req-causal-1",
             ops: [
-                {op: "create", id: "tmp:bg", kind: "written", at: {kind: "prehistory", order: 0}, text: "旧约"},
-                {op: "create", id: "tmp:c2", kind: "plan", at: {kind: "chapter", chapter: "2", key: 0}, text: "第 2 章承接", causedBy: ["tmp:bg"]},
-                {op: "create", id: "tmp:daily", kind: "plan", at: {kind: "chapter", chapter: "1", key: 0}, text: "晨练", standalone: true},
-                {op: "create", id: "tmp:pool", kind: "plan", at: {kind: "unscheduled"}, text: "灵感"},
+                {op: "create", id: "tmp:bg", booked: true, at: {edge: "start"}, text: "旧约"},
+                {op: "create", id: "tmp:c2", at: {after: "tmp:bg"}, text: "第 2 章承接", causedBy: [{change: "tmp:bg"}], told: [{source: "outline", chapter: "2", anchor: "承接"}]},
+                {op: "create", id: "tmp:daily", at: {after: "tmp:bg"}, text: "晨练", standalone: true, told: [{source: "outline", chapter: "1", anchor: "晨练"}]},
+                {op: "create", id: "tmp:pool", certainty: "idea", text: "灵感"},
             ],
         };
         const wrote = await runTool(ORCHESTRATION_TOOL_IDS.writeChanges, reqArgs);
@@ -207,11 +207,11 @@ describe("eval canon 编排方法（5 内核 + 6 剧情）", () => {
         expect(reused.status).toBe("error");
         expect(reused.code).toBe("request-id-reused");
 
-        // 因果筛选：standalone 日常拍不进 unlinked，未排章灵感进 unlinked
-        const unlinked = await runTool(ORCHESTRATION_TOOL_IDS.changes, {causal: "unlinked"});
-        const uItems = (unlinked.details as {items: Array<{id: string}>}).items.map((item) => item.id);
-        expect(uItems).toContain(wroteDetails.idMap["tmp:pool"]!);
-        expect(uItems).not.toContain(wroteDetails.idMap["tmp:daily"]!);
+        // 筛选：不传 causalChecks 提供方时传 causal 得 bad-edit；普通筛选按 certainty 过滤正常
+        const ideas = await runTool(ORCHESTRATION_TOOL_IDS.changes, {certainty: "idea"});
+        const ideaItems = (ideas.details as {items: Array<{id: string}>}).items.map((item) => item.id);
+        expect(ideaItems).toContain(wroteDetails.idMap["tmp:pool"]!);
+        expect(ideaItems).not.toContain(wroteDetails.idMap["tmp:daily"]!);
 
         // 注入 write-unknown：返回带 requestId 的可恢复错误
         injectWriteUnknown = true;
@@ -219,7 +219,7 @@ describe("eval canon 编排方法（5 内核 + 6 剧情）", () => {
             title: "结局不明写入",
             version: wroteDetails.version,
             requestId: "req-unk-1",
-            ops: [{op: "create", id: "tmp:x", kind: "plan", at: {kind: "unscheduled"}, text: "悬而未决"}],
+            ops: [{op: "create", id: "tmp:x", certainty: "idea", text: "悬而未决"}],
         });
         expect(unknown.status).toBe("error");
         expect(unknown.code).toBe("write-unknown");
@@ -298,38 +298,65 @@ describe("eval canon 编排方法（5 内核 + 6 剧情）", () => {
         expect(gRead.status).toBeUndefined();
         expect(JSON.stringify(gRead.details)).toContain("找到旧友");
 
-        // 2. writeForeshadow create（含敏感物件 + 一般关联相关）+ addNode（未排章计划）
-        const fsWrote = await runTool(PLOT_OBJECT_TOOL_IDS.writeForeshadow, {
-            title: "建伏笔与未排章节点",
+        // 2. writeForeshadow create（含敏感物件 + 一般关联相关）+ addNode（挂章节补细纲讲述；无章无讲述拒收）
+        const darkBeat = await runTool(ORCHESTRATION_TOOL_IDS.writeChanges, {
+            title: "建无讲述拍",
             version: gDetails.version,
+            ops: [{op: "create", id: "tmp:dark", booked: true, at: {edge: "start"}, text: "银戒往事"}],
+        });
+        expect(darkBeat.status).toBeUndefined();
+        const darkId = (darkBeat.details as {idMap: Record<string, string>; version: string}).idMap["tmp:dark"]!;
+        const vAfterDark = (darkBeat.details as {version: string}).version;
+
+        const fsCreate = await runTool(PLOT_OBJECT_TOOL_IDS.writeForeshadow, {
+            title: "建伏笔与章节节点",
+            version: vAfterDark,
             ops: [
                 {op: "create", key: "f1", name: "银戒来源", 物件: [ring], 相关: [{id: hero, 说明: "持有者"}]},
-                {op: "addNode", foreshadow: "$f1", role: "payoff", at: {kind: "unscheduled"}, text: "日后揭开银戒来历"},
+                {op: "addNode", foreshadow: "$f1", role: "payoff", chapter: "2", text: "第 2 章揭开银戒来历"},
             ],
         });
-        expect(fsWrote.status).toBeUndefined();
-        const fsDetails = fsWrote.details as {version: string; ids: Record<string, string>};
+        expect(fsCreate.status).toBeUndefined();
+        const fsDetails = fsCreate.details as {version: string; ids: Record<string, string>};
 
-        const fsRead = await runTool(PLOT_OBJECT_TOOL_IDS.foreshadowing, {});
+        // 既没给章又没有可挂的讲述 -> 拒收并说明
+        const rejectedNode = await runTool(PLOT_OBJECT_TOOL_IDS.writeForeshadow, {
+            title: "无讲述挂节点应拒收",
+            version: fsDetails.version,
+            ops: [{op: "addNode", foreshadow: fsDetails.ids.f1!, role: "echo", change: darkId}],
+        });
+        expect(rejectedNode.status).toBe("error");
+        expect(rejectedNode.code).toBe("bad-edit");
+
+        // 指定拍且给了章（该拍在 ch1 没有讲述）-> 同批补一条细纲讲述
+        const attachedWithChapter = await runTool(PLOT_OBJECT_TOOL_IDS.writeForeshadow, {
+            title: "同批补细纲讲述并挂节点",
+            version: fsDetails.version,
+            ops: [{op: "addNode", foreshadow: fsDetails.ids.f1!, role: "plant", change: darkId, chapter: "1", anchor: "初见银戒"}],
+        });
+        expect(attachedWithChapter.status).toBeUndefined();
+        const vAfterAttach = (attachedWithChapter.details as {version: string}).version;
+
+        const fsRead = await runTool(PLOT_OBJECT_TOOL_IDS.foreshadowing, {at: {after: darkId}});
         expect(fsRead.status).toBeUndefined();
-        const fsItems = (fsRead.details as {items: Array<{id: string; related: Array<{id: string}>; objects: string[]; unscheduledNodes: unknown[]}>}).items;
+        const fsItems = (fsRead.details as {items: Array<{id: string; related: Array<{id: string}>; objects: string[]; nodes: Array<{role: string; chapter: string}>}>}).items;
         const row = fsItems.find((item) => item.id === fsDetails.ids.f1!)!;
         expect(row.objects).toEqual([ring]);
         expect(row.related.map((r) => r.id)).toEqual([hero]);
-        expect(row.unscheduledNodes).toHaveLength(1);
+        expect(row.nodes.map((n) => [n.role, n.chapter])).toEqual([["plant", "1"], ["payoff", "2"]]);
 
-        // 3. writeSecret createPoint + setKnowing（人物原本没有 know 模块，原子启用）
+        // 3. writeSecret createPoint + setKnowing（人物原本没有 know 模块，原子启用）+ addReveal（无章无讲述拒收，给章同批补细纲）
         const secWrote = await runTool(PLOT_OBJECT_TOOL_IDS.writeSecret, {
             title: "建秘密并懒启用知情",
-            version: fsDetails.version,
+            version: vAfterAttach,
             ops: [
                 {op: "createPoint", key: "k1", name: "真实身世", subject: hero, 保密: "secret"},
                 {op: "setKnowing", person: hero, point: "$k1", 程度: "suspects", 备注: "隐约怀疑"},
+                {op: "addReveal", point: "$k1", chapter: "2", mode: "explicit", anchor: "揭露身世"},
             ],
         });
         expect(secWrote.status).toBeUndefined();
-
-        const secRead = await runTool(PLOT_OBJECT_TOOL_IDS.secrets, {person: hero});
+        const secRead = await runTool(PLOT_OBJECT_TOOL_IDS.secrets, {person: hero, at: {before: darkId}});
         expect(secRead.status).toBeUndefined();
         expect(JSON.stringify(secRead.details)).toContain("suspects");
 

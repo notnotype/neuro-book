@@ -1,0 +1,15 @@
+---
+标签: [state:local, env:global, env:timer, env:portal]
+---
+
+# StoryBeatArrange
+
+章节编排主画布组件（对应 `docs/specs/plot/chapter-arrange.md`、`docs/specs/plot/beat-editor.md`、`docs/specs/plot/beats.md` 输出 12–18）。承袭 26 轮评审定稿的整列面板、横向多视角矩阵、纵向视角线、按标签穿线、停靠式编辑一拍/编辑视角窗口与实时 FLIP 让位手感，底层全部接入真实 `PlotBeatsSharedStore`、`plot/core/beats/` 与活页夹章卷成对写接口。
+
+## 布局与能力
+
+- **顶栏三组**：左组（返回键、`< 当前章 >`、`Ctrl+G` 挑章、章段计数）；中组（方向、单轴/多视角、全部展开/收起、纵向视角线、按标签穿线、`?` 图例；窄于 1080px 收进“视图”浮层）；右组（撤销/重做、「因果网」按钮、新建章/卷、固定侧栏开关）。
+- **画布与子组件**：横向单轴（304px 整列面板，按水平可视区虚拟化）、横向多视角（`StoryBeatArrangeHLanes`）、纵向单流与视角线（`StoryBeatArrangeRailGutter`）、按标签穿线（`StoryBeatArrangeThreadOverlay`）、全书章号条（`StoryBeatArrangeRuler`）、底部因果浮条（`StoryBeatArrangeDock`）、右侧分区侧栏（`StoryBeatArrangeSide`）。
+- **停靠窗口**：画布右缘/底缘停靠槽 `.sba-edit-dock` 互斥停靠「编辑一拍」共用窗口（`StoryBeatNetEdit`）与「编辑视角」窗口（`StoryBeatArrangePovEdit`）。
+- **成对写与非空保护**：章与卷的新建/改名/调序走活页夹写入并同步世界服务；删章先检正文与生效正文讲述（`chapter-not-empty`）、先删世界细纲/失联讲述再删活页夹；删非空卷拒收 `volume-not-empty`；一边失败在画布顶上显示可关闭横幅，撤销按相反顺序补偿。
+- **双页联动**：挂载时登记 `store.setArrangeOpen(true)`，卸载时复位 `false`；讲述修改与章卷写均标记 `shapeSafe: true` 不触发因果网重排；选中拍与因果网双向跟随但不抢焦点、不污染返回栈。

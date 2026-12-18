@@ -1,6 +1,7 @@
 /**
- * 剧情变更因果边（`causedBy`）、独立拍（`standalone`）、补偿还原 DAG 护栏、多 `replaces` 判环与受限视图裁剪
+ * 剧情变更因果边（`causedBy`）、独立拍（`standalone`）、补偿还原 DAG 护栏与受限视图裁剪
  * （docs/specs/canon/model.md 输出 39 与验收 11、components.md 输出 18、revisions.md 输出 3）。
+ * “因只能早于果”的写入拒收（`causal-inverted`）与作者显式的“接前因并调整”见 `causal-order.test.ts`。
  */
 
 import {createHash} from "node:crypto";
@@ -9,10 +10,12 @@ import {join} from "node:path";
 import {afterEach, beforeEach, describe, expect, test} from "bun:test";
 import {createTestTmpRoot, removeMarkedTmpRoot, TMP_MARKER_FILE} from "@notnotype/neuro-book-test-support/tmp";
 
-import {buildRegistry, ChapterOrder, World, type Entry, type Placement, type StoryChange, type WriteRequest} from "../src/index";
+import {buildRegistry, ChapterOrder, World, type Entry, type StoryChange, type WriteRequest} from "../src/index";
 import {nodeFiles, WorldService} from "../src/node/index";
+import {changeItem} from "../src/service/reads";
+import {TellingLocator} from "../src/world/tellings";
 import {memoryLock} from "./fixtures/faulty-files";
-import {PANEL, PERSON} from "./fixtures/world";
+import {chapter, PANEL, PERSON, placedFields, type Placed} from "./fixtures/world";
 
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
 const registry = buildRegistry([PANEL, PERSON]);
@@ -27,25 +30,22 @@ function req(baseVersion: number, puts: WriteRequest["puts"], title = "改动"):
     return {requestId: `causal-${String(++seq)}`, by: {kind: "author"}, what: "edit", title, baseVersion, puts};
 }
 
-function makeChange(id: string, at: Placement, extra: Partial<StoryChange> = {}): StoryChange {
+/** 定了、已记账的变更；位置写成“第几章、章内序号”，换成先后键与这一章的细纲讲述（读取位置“这一章末尾”靠讲述换算）。 */
+function makeChange(id: string, at: Placed, extra: Partial<StoryChange> = {}): StoryChange {
+    const placed = placedFields(id, at);
     return {
         id,
-        kind: "written",
         text: id,
-        at,
-        told: [],
+        booked: true,
+        ...placed,
+        // 新讲述不带 id，写入时发。
+        told: placed.told.map(({id: _told, ...told}) => told) as StoryChange["told"],
         involves: [],
-        lines: [],
-        links: [],
         patches: [],
         status: "active",
         by: {kind: "author"},
         ...extra,
     };
-}
-
-function makePlan(id: string, at: Placement, extra: Partial<StoryChange> = {}): StoryChange {
-    return makeChange(id, at, {kind: "plan", ...extra});
 }
 
 function mustPublish(world: World, request: WriteRequest) {
@@ -54,26 +54,25 @@ function mustPublish(world: World, request: WriteRequest) {
     return result;
 }
 
-describe("canon.model 输出 39 / 验收 11(a)：同批 tmp: 互引与倒置允许", () => {
-    test("同一请求新建前因与后果，tmp: 自动替换为正式 id；时间倒置允许写入", () => {
+describe("canon.model 输出 39 / 验收 11(a)：同批 tmp: 互引", () => {
+    test("同一请求新建前因与后果，tmp: 自动替换为正式 id，“为什么”照存", () => {
         const w0 = freshWorld();
-        // 后果安放在第 1 章，前因安放在第 3 章（时间倒置，不阻断写入）。
         const r = mustPublish(w0, req(0, [
-            {ref: {kind: "change", id: "tmp:cause"}, after: makeChange("tmp:cause", {kind: "chapter", chapter: "ch3", key: 10})},
-            {ref: {kind: "change", id: "tmp:effect"}, after: makeChange("tmp:effect", {kind: "chapter", chapter: "ch1", key: 10}, {causedBy: ["tmp:cause"]})},
+            {ref: {kind: "change", id: "tmp:cause"}, after: makeChange("tmp:cause", {kind: "chapter", chapter: "ch1", key: 10})},
+            {ref: {kind: "change", id: "tmp:effect"}, after: makeChange("tmp:effect", {kind: "chapter", chapter: "ch3", key: 10}, {causedBy: [{change: "tmp:cause", note: "因为她丢了钥匙"}]})},
         ]));
         const causeId = r.ids["tmp:cause"]!;
         const effectId = r.ids["tmp:effect"]!;
         const stored = r.world.object({kind: "change", id: effectId}) as StoryChange;
-        expect(stored.causedBy).toEqual([causeId]);
-        expect(r.revision.refs).toContainEqual({path: "causedBy[0]", target: {kind: "change", id: causeId}});
+        expect(stored.causedBy).toEqual([{change: causeId, note: "因为她丢了钥匙"}]);
+        expect(r.revision.refs).toContainEqual({path: "causedBy[0].change", target: {kind: "change", id: causeId}});
     });
 
     test("同批 tmp: 互引成环被拒收，报错码 invalid-causal 且带 ref 与 path", () => {
         const w0 = freshWorld();
         const r = w0.publish(req(0, [
-            {ref: {kind: "change", id: "tmp:a"}, after: makeChange("tmp:a", {kind: "chapter", chapter: "ch1", key: 1}, {causedBy: ["tmp:b"]})},
-            {ref: {kind: "change", id: "tmp:b"}, after: makeChange("tmp:b", {kind: "chapter", chapter: "ch2", key: 1}, {causedBy: ["tmp:a"]})},
+            {ref: {kind: "change", id: "tmp:a"}, after: makeChange("tmp:a", chapter("ch1", 1), {causedBy: [{change: "tmp:b"}]})},
+            {ref: {kind: "change", id: "tmp:b"}, after: makeChange("tmp:b", {kind: "chapter", chapter: "ch2", key: 1}, {causedBy: [{change: "tmp:a"}]})},
         ]), "2026-12-07T00:00:00.000Z");
         expect(r.ok).toBe(false);
         if (r.ok) return;
@@ -85,9 +84,9 @@ describe("canon.model 输出 39 / 验收 11(a)：同批 tmp: 互引与倒置允�
 
 describe("canon.model 验收 11(b)：跨修订依赖与补偿还原 DAG 护栏", () => {
     test("单独还原被 causedBy 引用的前因修订报 has-dependents；withDependents: true 一起还原", () => {
-        const r1 = mustPublish(freshWorld(), req(0, [{ref: {kind: "change", id: "tmp:a"}, after: makeChange("tmp:a", {kind: "chapter", chapter: "ch1", key: 1})}]));
+        const r1 = mustPublish(freshWorld(), req(0, [{ref: {kind: "change", id: "tmp:a"}, after: makeChange("tmp:a", chapter("ch1", 1))}]));
         const aId = r1.ids["tmp:a"]!;
-        const r2 = mustPublish(r1.world, req(r1.world.version, [{ref: {kind: "change", id: "tmp:b"}, after: makeChange("tmp:b", {kind: "chapter", chapter: "ch2", key: 1}, {causedBy: [aId]})}]));
+        const r2 = mustPublish(r1.world, req(r1.world.version, [{ref: {kind: "change", id: "tmp:b"}, after: makeChange("tmp:b", {kind: "chapter", chapter: "ch2", key: 1}, {causedBy: [{change: aId}]})}]));
         const blocked = r2.world.revert(r1.revision.id, false, {requestId: "rev-block", by: {kind: "author"}}, "2026-12-07T00:00:01.000Z");
         expect(blocked).toEqual({ok: false, failure: {code: "has-dependents", dependents: [r2.revision.id]}});
 
@@ -100,17 +99,17 @@ describe("canon.model 验收 11(b)：跨修订依赖与补偿还原 DAG 护栏",
 
     test("A→B 被修订 R 移除，后续修订 S 加 B→A，单独还原 R 恢复 A→B 会成环：previewRevert 与 revert 均拒收 invalid-causal", () => {
         const r0 = mustPublish(freshWorld(), req(0, [
-            {ref: {kind: "change", id: "tmp:a"}, after: makeChange("tmp:a", {kind: "chapter", chapter: "ch1", key: 1})},
-            {ref: {kind: "change", id: "tmp:b"}, after: makeChange("tmp:b", {kind: "chapter", chapter: "ch2", key: 1}, {causedBy: ["tmp:a"]})},
+            {ref: {kind: "change", id: "tmp:a"}, after: makeChange("tmp:a", chapter("ch1", 1))},
+            {ref: {kind: "change", id: "tmp:b"}, after: makeChange("tmp:b", {kind: "chapter", chapter: "ch2", key: 1}, {causedBy: [{change: "tmp:a"}]})},
         ]));
         const aId = r0.ids["tmp:a"]!;
         const bId = r0.ids["tmp:b"]!;
         const a0 = r0.world.object({kind: "change", id: aId}) as StoryChange;
         const b0 = r0.world.object({kind: "change", id: bId}) as StoryChange;
-        // 修订 R：去掉 B 的 causedBy: [A]。
+        // 修订 R：去掉 B 的前因 A。
         const rDrop = mustPublish(r0.world, req(r0.world.version, [{ref: {kind: "change", id: bId}, after: {...b0, causedBy: []}}]));
-        // 修订 S：只改 A，让 A.causedBy = [B]（与 R 不共享修改对象，R 无后续依赖）。
-        const rFlip = mustPublish(rDrop.world, req(rDrop.world.version, [{ref: {kind: "change", id: aId}, after: {...a0, causedBy: [bId]}}]));
+        // 修订 S：只改 A，让 A.causedBy = [B]（与 R 不共享修改对象，R 无后续依赖）。B 排在 A 后面，所以带 `adjust` 把 A 挪到 B 之后（输出 28）。
+        const rFlip = mustPublish(rDrop.world, {...req(rDrop.world.version, [{ref: {kind: "change", id: aId}, after: {...a0, causedBy: [{change: bId}]}}]), adjust: {moves: [aId]}});
 
         const preview = rFlip.world.previewRevert(rDrop.revision.id, false, {requestId: "prev-cyc", by: {kind: "author"}}, "2026-12-07T00:00:03.000Z");
         expect("ok" in preview && preview.ok === false && preview.failure.code === "validation-failed").toBe(true);
@@ -127,35 +126,35 @@ describe("canon.model 验收 11(b)：跨修订依赖与补偿还原 DAG 护栏",
     });
 });
 
-describe("canon.model 验收 11(c)：差分校验、保留边、互斥与多 replaces 判环", () => {
-    test("自环、重复前因、standalone 与非空 causedBy 互斥均报 invalid-causal", () => {
-        const r0 = mustPublish(freshWorld(), req(0, [{ref: {kind: "change", id: "tmp:a"}, after: makeChange("tmp:a", {kind: "chapter", chapter: "ch1", key: 1})}]));
+describe("canon.model 验收 11(c)：差分校验、保留边与互斥", () => {
+    test("自环、重复前因报 invalid-causal；standalone 与非空 causedBy 不互斥", () => {
+        const r0 = mustPublish(freshWorld(), req(0, [{ref: {kind: "change", id: "tmp:a"}, after: makeChange("tmp:a", chapter("ch1", 1))}]));
         const aId = r0.ids["tmp:a"]!;
         const a0 = r0.world.object({kind: "change", id: aId}) as StoryChange;
 
-        const selfLoop = r0.world.publish(req(r0.world.version, [{ref: {kind: "change", id: aId}, after: {...a0, causedBy: [aId]}}]), "2026-12-07T00:00:00.000Z");
+        const selfLoop = r0.world.publish(req(r0.world.version, [{ref: {kind: "change", id: aId}, after: {...a0, causedBy: [{change: aId}]}}]), "2026-12-07T00:00:00.000Z");
         expect(selfLoop.ok).toBe(false);
         if (!selfLoop.ok && selfLoop.failure.code === "validation-failed") {
             expect(selfLoop.failure.problems[0]).toMatchObject({code: "invalid-causal", ref: {kind: "change", id: aId}, path: "causedBy[0]"});
         }
 
-        const dup = r0.world.publish(req(r0.world.version, [{ref: {kind: "change", id: "tmp:b"}, after: makeChange("tmp:b", {kind: "chapter", chapter: "ch2", key: 1}, {causedBy: [aId, aId]})}]), "2026-12-07T00:00:00.000Z");
+        const dup = r0.world.publish(req(r0.world.version, [{ref: {kind: "change", id: "tmp:b"}, after: makeChange("tmp:b", {kind: "chapter", chapter: "ch2", key: 1}, {causedBy: [{change: aId}, {change: aId}]})}]), "2026-12-07T00:00:00.000Z");
         expect(dup.ok).toBe(false);
         if (!dup.ok && dup.failure.code === "validation-failed") {
             expect(dup.failure.problems).toContainEqual(expect.objectContaining({code: "invalid-causal", path: "causedBy[1]"}));
         }
 
-        const both = r0.world.publish(req(r0.world.version, [{ref: {kind: "change", id: "tmp:c"}, after: makeChange("tmp:c", {kind: "chapter", chapter: "ch2", key: 2}, {standalone: true, causedBy: [aId]})}]), "2026-12-07T00:00:00.000Z");
-        expect(both.ok).toBe(false);
-        if (!both.ok && both.failure.code === "validation-failed") {
-            expect(both.failure.problems).toContainEqual(expect.objectContaining({code: "invalid-causal", path: "standalone"}));
-        }
+        // 日常拍与前因不互斥：带着前因的日常拍照常通过，也能再当别人的前因。
+        const standalone = mustPublish(r0.world, req(r0.world.version, [{ref: {kind: "change", id: "tmp:c"}, after: makeChange("tmp:c", {kind: "chapter", chapter: "ch2", key: 2}, {standalone: true, causedBy: [{change: aId}]})}]));
+        const cId = standalone.ids["tmp:c"]!;
+        const downstream = standalone.world.publish(req(standalone.world.version, [{ref: {kind: "change", id: "tmp:d"}, after: makeChange("tmp:d", {kind: "chapter", chapter: "ch3", key: 1}, {causedBy: [{change: cId}]})}]), "2026-12-07T00:00:01.000Z");
+        expect(downstream.ok).toBe(true);
     });
 
     test("前因已撤销后：下游改无关字段且原样保留旧边放行；新增指向 undone 或不存在目标的边拒收", () => {
         const r0 = mustPublish(freshWorld(), req(0, [
-            {ref: {kind: "change", id: "tmp:a"}, after: makeChange("tmp:a", {kind: "chapter", chapter: "ch1", key: 1})},
-            {ref: {kind: "change", id: "tmp:b"}, after: makeChange("tmp:b", {kind: "chapter", chapter: "ch2", key: 1}, {causedBy: ["tmp:a"]})},
+            {ref: {kind: "change", id: "tmp:a"}, after: makeChange("tmp:a", chapter("ch1", 1))},
+            {ref: {kind: "change", id: "tmp:b"}, after: makeChange("tmp:b", {kind: "chapter", chapter: "ch2", key: 1}, {causedBy: [{change: "tmp:a"}]})},
         ]));
         const aId = r0.ids["tmp:a"]!;
         const bId = r0.ids["tmp:b"]!;
@@ -168,33 +167,17 @@ describe("canon.model 验收 11(c)：差分校验、保留边、互斥与多 rep
         expect(keepOld.ok).toBe(true);
 
         // 新增一条指向 undone 的边：必须拒收。
-        const addUndone = rUndone.world.publish(req(rUndone.world.version, [{ref: {kind: "change", id: "tmp:c"}, after: makeChange("tmp:c", {kind: "chapter", chapter: "ch3", key: 1}, {causedBy: [aId]})}]), "2026-12-07T00:00:02.000Z");
+        const addUndone = rUndone.world.publish(req(rUndone.world.version, [{ref: {kind: "change", id: "tmp:c"}, after: makeChange("tmp:c", {kind: "chapter", chapter: "ch3", key: 1}, {causedBy: [{change: aId}]})}]), "2026-12-07T00:00:02.000Z");
         expect(addUndone.ok).toBe(false);
         if (!addUndone.ok && addUndone.failure.code === "validation-failed") {
             expect(addUndone.failure.problems).toContainEqual(expect.objectContaining({code: "invalid-causal", path: "causedBy[0]"}));
         }
 
         // 新增一条指向不存在变更的边：必须拒收。
-        const addMissing = rUndone.world.publish(req(rUndone.world.version, [{ref: {kind: "change", id: "tmp:d"}, after: makeChange("tmp:d", {kind: "chapter", chapter: "ch3", key: 2}, {causedBy: ["ch-missing"]})}]), "2026-12-07T00:00:03.000Z");
+        const addMissing = rUndone.world.publish(req(rUndone.world.version, [{ref: {kind: "change", id: "tmp:d"}, after: makeChange("tmp:d", {kind: "chapter", chapter: "ch3", key: 2}, {causedBy: [{change: "ch-missing"}]})}]), "2026-12-07T00:00:03.000Z");
         expect(addMissing.ok).toBe(false);
         if (!addMissing.ok && addMissing.failure.code === "validation-failed") {
             expect(addMissing.failure.problems).toContainEqual(expect.objectContaining({code: "invalid-causal", path: "causedBy[0]"}));
-        }
-    });
-
-    test("多 replaces 合并时：沿第二条 replaces 边形成的环也会被检出拒收", () => {
-        const r0 = mustPublish(freshWorld(), req(0, [
-            {ref: {kind: "change", id: "tmp:dead"}, after: makePlan("tmp:dead", {kind: "chapter", chapter: "ch1", key: 1})},
-            {ref: {kind: "change", id: "tmp:p1"}, after: makePlan("tmp:p1", {kind: "chapter", chapter: "ch2", key: 1})},
-            {ref: {kind: "change", id: "tmp:p2"}, after: makePlan("tmp:p2", {kind: "chapter", chapter: "ch3", key: 1}, {links: [{kind: "replaces", plan: "tmp:dead"}, {kind: "replaces", plan: "tmp:p1"}]})},
-        ]));
-        const p1Id = r0.ids["tmp:p1"]!;
-        const p2Id = r0.ids["tmp:p2"]!;
-        const p1 = r0.world.object({kind: "change", id: p1Id}) as StoryChange;
-        const cycle = r0.world.publish(req(r0.world.version, [{ref: {kind: "change", id: p1Id}, after: {...p1, links: [{kind: "replaces", plan: p2Id}]}}]), "2026-12-07T00:00:01.000Z");
-        expect(cycle.ok).toBe(false);
-        if (!cycle.ok && cycle.failure.code === "validation-failed") {
-            expect(cycle.failure.problems).toContainEqual(expect.objectContaining({code: "invalid-link", message: "replaces forms a cycle"}));
         }
     });
 });
@@ -229,9 +212,9 @@ describe("canon.model 输出 39：受限视图裁剪 causedBy 不可见端点", 
         const person: Entry = {id: "tmp:p", type: "人物", parent: null, folder: "", order: 0, init: {name: "星瑕", aliases: [], summary: "", text: [], data: {}}};
         const pub = await service.publish(req(service.status().version, [
             {ref: {kind: "entry", id: "tmp:p"}, after: person},
-            {ref: {kind: "change", id: "tmp:past"}, after: makeChange("tmp:past", {kind: "chapter", chapter: "ch1", key: 1})},
-            {ref: {kind: "change", id: "tmp:future"}, after: makeChange("tmp:future", {kind: "chapter", chapter: "ch3", key: 1})},
-            {ref: {kind: "change", id: "tmp:now"}, after: makeChange("tmp:now", {kind: "chapter", chapter: "ch1", key: 2}, {causedBy: ["tmp:past", "tmp:future"], cast: [{who: "tmp:p", role: "present"}]})},
+            {ref: {kind: "change", id: "tmp:past"}, after: makeChange("tmp:past", chapter("ch1", 1))},
+            {ref: {kind: "change", id: "tmp:future"}, after: makeChange("tmp:future", {kind: "unscheduled"})},
+            {ref: {kind: "change", id: "tmp:now"}, after: makeChange("tmp:now", {kind: "chapter", chapter: "ch1", key: 2}, {causedBy: [{change: "tmp:past"}, {change: "tmp:future"}], cast: [{who: "tmp:p", role: "present"}]})},
         ]));
         if (!pub.ok) throw new Error(JSON.stringify(pub.failure));
         const pastId = pub.ids["tmp:past"]!;
@@ -245,10 +228,43 @@ describe("canon.model 输出 39：受限视图裁剪 causedBy 不可见端点", 
         const changesRead = viewed.changes();
         if (typeof changesRead === "string") throw new Error(changesRead);
         const nowItem = changesRead.items.find((item) => item.change.id === nowId);
-        expect(nowItem?.change.causedBy).toEqual([pastId]);
+        expect(nowItem?.change.causedBy).toEqual([{change: pastId}]);
 
         const presenceRead = viewed.presence(personId);
         if (typeof presenceRead === "string") throw new Error(presenceRead);
-        expect(presenceRead.items[0]?.change.causedBy).toEqual([pastId]);
+        expect(presenceRead.items[0]?.change.causedBy).toEqual([{change: pastId}]);
+    });
+});
+
+describe("canon.model 输出 39：读取时前因的分类", () => {
+    /** 主线 M1、M2（M2 在第 3 章）；从 M1 分出的分支上，X 以 M1 与 M2 为前因：M1 在分支的视图里是普通前因，M2 在切口之后、是祖先线上跨世界线的。 */
+    function branched() {
+        const base = mustPublish(freshWorld(), req(0, [
+            {ref: {kind: "change", id: "tmp:m1"}, after: makeChange("tmp:m1", chapter("ch1", 1))},
+            {ref: {kind: "change", id: "tmp:m2"}, after: makeChange("tmp:m2", chapter("ch3", 1))},
+            {ref: {kind: "change", id: "tmp:q"}, after: makeChange("tmp:q", chapter("ch3", 5), {causedBy: [{change: "tmp:m2"}]})},
+        ]));
+        const [m1, m2, q] = [base.ids["tmp:m1"]!, base.ids["tmp:m2"]!, base.ids["tmp:q"]!];
+        const forked = mustPublish(base.world, req(base.world.version, [
+            {ref: {kind: "change", id: "tmp:f"}, after: makeChange("tmp:f", chapter("ch1", 5), {nature: "fork", fork: {line: "tmp:l", name: "分支", parent: "main", cut: m1, type: "branch"}})},
+            {ref: {kind: "change", id: "tmp:x"}, after: makeChange("tmp:x", chapter("ch2", 1), {line: "tmp:l", causedBy: [{change: m1}, {change: m2}]})},
+        ]));
+        return {world: forked.world, m1, m2, q, x: forked.ids["tmp:x"]!, line: forked.ids["tmp:l"]!};
+    }
+    const locator = (world: World) => new TellingLocator(() => "", () => world.options.order);
+    const kinds = (world: World, id: string) => changeItem(world, world.data.changes.get(id)!, "main", locator(world)).causes?.map((cause) => [cause.change, cause.kind]);
+
+    test("同线或在视图里的前因是普通的；在祖先线上、切口之后的是跨世界线的；没有前因的变更不带这一项", () => {
+        const {world, m1, m2, q, x} = branched();
+        expect(kinds(world, x)).toEqual([[m1, "ordinary"], [m2, "cross-line"]]);
+        expect(kinds(world, q)).toEqual([[m2, "ordinary"]]);
+        expect(kinds(world, m1)).toBeUndefined();
+    });
+
+    test("在子孙线或旁支线上的前因（旧数据里才有，写入时已拒收）是够不着的；按当前的线树算，改线树后分类跟着变", () => {
+        const {world, m2, q, line} = branched();
+        // 把 M2 移到分支线上：主线上的 Q 的前因成了子孙线上的变更。
+        const moved = World.replay([...world.revisions, {...world.revisions.at(-1)!, id: "r99", version: world.version + 1, requestId: "legacy", ops: [{ref: {kind: "change" as const, id: m2}, kind: "modify" as const, fields: [{path: "line", after: line}]}]} as never], world.options);
+        expect(kinds(moved, q)).toEqual([[m2, "unreachable"]]);
     });
 });

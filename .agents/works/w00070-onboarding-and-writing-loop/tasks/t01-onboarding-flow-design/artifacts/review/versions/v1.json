@@ -1,0 +1,74 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00070-onboarding-and-writing-loop",
+    "taskId": "t01-onboarding-flow-design",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "入口引导与模板开书台 · R1 双方案盲评",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "f15e222432b5d8e661289448c12ffc7188adcce1e9932e40719b4b5e391f7783",
+    "files": [
+        "index.html",
+        "r1/ob-r1-a-atelier.html",
+        "r1/ob-r1-b-studio.html"
+    ],
+    "questions": [
+        {
+            "id": "ob-r1-direction",
+            "type": "single",
+            "label": "1. 视觉美学与开书台结构选哪一路？",
+            "options": [
+                {
+                    "value": "scheme-a",
+                    "label": "选方案 A：宣纸书斋·器物仪式感"
+                },
+                {
+                    "value": "scheme-b",
+                    "label": "选方案 B：静谧玻璃·现代创作室"
+                },
+                {
+                    "value": "hybrid",
+                    "label": "融合两案优点做一轮定稿（见备注）"
+                },
+                {
+                    "value": "redo",
+                    "label": "方向需大改（见备注）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "ob-r1-flow",
+            "type": "single",
+            "label": "2. 引导步骤与模板开书闭环的节奏如何？",
+            "options": [
+                {
+                    "value": "flow-ok",
+                    "label": "节奏顺手，信息量刚好"
+                },
+                {
+                    "value": "flow-adjust",
+                    "label": "需要增减或合并步骤（见备注）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-17T09:52:43.034Z"
+}

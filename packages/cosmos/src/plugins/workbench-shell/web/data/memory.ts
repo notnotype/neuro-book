@@ -18,8 +18,11 @@ export interface MemoryFile {
 export interface MemoryPort {
     /** 文件不存在时返回 null；其它失败抛错。 */
     read(path: string): Promise<MemoryFile | null>;
-    /** `expectedHash` 是读到时的哈希，新建文件时不给。内容已被别人改过返回 `conflict`；其它失败抛错。 */
-    write(path: string, content: string, expectedHash?: string): Promise<{readonly status: "ok"; readonly hash: string} | {readonly status: "conflict"}>;
+    /**
+     * `expectedHash` 是读到时的哈希；读的时候文件还不存在就给 `null`，只在它仍不存在时写。
+     * 条件不成立（别人改过或刚建出来）返回 `conflict`；其它失败抛错。
+     */
+    write(path: string, content: string, expectedHash: string | null): Promise<{readonly status: "ok"; readonly hash: string} | {readonly status: "conflict"}>;
 }
 
 export class MemoryConflictError extends Error {
@@ -31,10 +34,7 @@ export class MemoryConflictError extends Error {
 
 const queues = new WeakMap<MemoryPort, Promise<unknown>>();
 
-/**
- * 页面里对 `memory/` 的“读了再写”一次只跑一件。文件还不存在时写入不带哈希、会直接盖掉已有内容，
- * 两次摘录并发会丢一段；别的页面或研究机器人在读与写之间新建文件仍然挡不住。
- */
+/** 页面里对 `memory/` 的“读了再写”一次只跑一件：页面自己的两次修改不靠写入冲突来发现彼此。 */
 export function serializeMemoryChange<T>(memory: MemoryPort, change: () => Promise<T>): Promise<T> {
     const result = (queues.get(memory) ?? Promise.resolve()).then(change);
     queues.set(memory, result.catch(() => {}));
@@ -45,7 +45,7 @@ function update(memory: MemoryPort, path: string, change: (content: string | nul
     return serializeMemoryChange(memory, async () => {
         for (let attempt = 0; attempt < 2; attempt += 1) {
             const file = await memory.read(path);
-            const outcome = await memory.write(path, change(file?.content ?? null), file?.hash);
+            const outcome = await memory.write(path, change(file?.content ?? null), file?.hash ?? null);
             if (outcome.status === "ok") return;
         }
         throw new MemoryConflictError(path);

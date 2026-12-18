@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>IDE 全书因果网与章节编排展示载体 · 3 方案对比（F-1 / F-2 / F-3 · v2）</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
+<script src="/_nbdev/libs/tailwind.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0;
+    background: var(--bg-main, #ece8df);
+    color: var(--text-main, #2b2620);
+    font-family: var(--font-ui, -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif);
+    -webkit-font-smoothing: antialiased;
+  }
+  .serif { font-family: var(--font-display, "Songti SC", "Noto Serif CJK SC", Georgia, serif); }
+  .panel {
+    background: var(--bg-panel, #fffcf5);
+    border: 1px solid var(--divider, rgba(43,38,32,0.1));
+    border-radius: 14px;
+  }
+  .shot-card {
+    background: var(--bg-panel, #fffcf5);
+    border: 1px solid var(--divider, rgba(43,38,32,0.1));
+    border-radius: 10px;
+    overflow: hidden;
+    transition: transform .18s ease, box-shadow .18s ease;
+  }
+  .shot-card:hover { transform: translateY(-2px); box-shadow: 0 10px 26px rgba(0,0,0,0.08); }
+  .choice-card {
+    background: var(--bg-panel, #fffcf5);
+    border: 1.5px solid var(--divider, rgba(43,38,32,0.12));
+    border-radius: 12px;
+    padding: 14px 16px;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .15s ease, background-color .15s ease;
+  }
+  .choice-card:hover { border-color: color-mix(in srgb, var(--accent-main, #076ce1) 50%, transparent); }
+  .choice-card[data-selected="true"] {
+    border-color: var(--accent-main, #076ce1);
+    background: color-mix(in srgb, var(--accent-main, #076ce1) 6%, var(--bg-panel, #fffcf5));
+  }
+  .btn-quiet {
+    border: 1px solid var(--divider, rgba(43,38,32,0.14));
+    background: var(--bg-panel, #fffcf5);
+    color: var(--text-main, #2b2620);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .modal-img-bg {
+    position: fixed; inset: 0; z-index: 60;
+    background: rgba(18,16,14,0.82);
+    backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center; padding: 24px;
+  }
+  .modal-img-bg.open { display: flex; }
+</style>
+</head>
+<body data-nbdev-ui="custom">
+<main class="max-w-[1400px] mx-auto px-5 py-7 space-y-8">
+  <header class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
+    <div>
+      <h1 class="serif text-2xl font-semibold tracking-tight">IDE 全书因果网与章节编排展示载体 · 3 方案对比（v2）</h1>
+      <p class="text-sm mt-1 opacity-70">已按 v1 共识将单章「本章小抄」收归 1 个原生 <code>nb-layout</code> 视图（自由停靠/底栏/浮动）；本轮专注对比全书级大组件（因果网 + 章节编排）在 IDE 中的 3 种展示载体：F-1 准全屏沉浸大画布浮层 / F-2 编辑器置顶标签+分屏 / F-3 100% 满屏双视图联动舞台</p>
+    </div>
+    <div class="flex flex-wrap gap-2 text-xs opacity-75">
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">F-1 / F-2 / F-3 秒切</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">真实《星瑕》4 章 12 拍</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">0 AI Slop / 4 主题</span>
+    </div>
+  </header>
+
+  <!-- 1. 活原型直接试玩 -->
+  <section class="panel overflow-hidden">
+    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs opacity-75 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
+      <span>试玩路径：点顶栏切 <strong>F-1 / F-2 / F-3</strong> → 在 F-1 点正文顶栏「剧情画布」呼出 92%×88% 大浮层，切换「因果网 / 章节编排」，按 <strong>Esc</strong> 瞬间退回光标行，或切单章小抄停靠/浮动 → 在 F-2 点置顶标签与「右分屏对照」 → 在 F-3 点左侧活动栏「全书剧情」进 100% 双视图联动舞台并双击任意拍卡编辑</span>
+      <button class="btn-quiet" onclick="openFs('r2/ide-fullbook-carriers-v2.html', 'IDE 全书因果网与章节编排载体 3 方案对比（v2）')" data-nbdev-skip>全屏试玩</button>
+    </div>
+    <div data-nbdev-embed="r2/ide-fullbook-carriers-v2.html" data-height="800"></div>
+  </section>
+
+  <!-- 2. 6 态实景对比 -->
+  <section class="space-y-3">
+    <h2 class="text-base font-semibold">3 方案 6 态实机验收图（点图放大）</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/f1-overlay-causal.webp','方案 F-1（推荐）：92vw × 88vh 准全屏沉浸大画布浮层展示全书因果网（3 视角泳道 + 11 条 SVG 因果连线 + 底部迷你地图），不打乱底下正文标签与分屏，Esc 秒回写正文')">
+        <img src="r2/shots/f1-overlay-causal.webp" alt="F-1 准全屏因果网浮层" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">F-1 · 准全屏大画布浮层（全书因果网，Esc 秒回正文）</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/f1-overlay-arrange.webp','方案 F-1：大浮层顶栏一键切到「全书章节编排」，四章横排拍卡 + 未挂拍池清晰完整，右下支持一键「移至独立标签页」')">
+        <img src="r2/shots/f1-overlay-arrange.webp" alt="F-1 准全屏章节编排浮层" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">F-1 · 浮层内秒切「全书章节编排」与未挂拍池</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/f2-pinned-tabs-split.webp','方案 F-2：编辑器区置顶固定标签（因果网 / 章节编排），一键左右分屏让第 3 章正文与全书编排并排对照，遵循原生 IDE 范式')">
+        <img src="r2/shots/f2-pinned-tabs-split.webp" alt="F-2 置顶标签与右分屏" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">F-2 · 编辑器置顶标签 + 一键左右分屏对照正文</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/f3-fullstage-dual.webp','方案 F-3：点活动栏「全书剧情」收起两侧栏，100% 铺满展示因果网 + 章节编排双视图联动舞台（点一侧拍卡，另一侧同步高亮定位）')">
+        <img src="r2/shots/f3-fullstage-dual.webp" alt="F-3 100% 满屏双视图舞台" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">F-3 · 100% 满屏双视图联动舞台（因果网 + 编排同屏）</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/f1-writing-nb-layout.webp','退回写作态：IDE 保留 1 个原生 nb-layout「本章小抄」视图（支持停靠右侧 / 拖到底部 / 浮动悬浮），顶栏常驻「剧情画布」直达全书大画布')">
+        <img src="r2/shots/f1-writing-nb-layout.webp" alt="F-1 写作态与 nb-layout 本章小抄" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">写作态 · 原生 nb-layout「本章小抄」+ 顶栏「剧情画布」</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/f1-dark-overlay.webp','纸墨夜暗色主题下的 F-1 准全屏因果网浮层（全部由 L1 语义令牌自动切换，零硬编码色）')">
+        <img src="r2/shots/f1-dark-overlay.webp" alt="纸墨夜暗色 F-1 大画布" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">纸墨夜 · 暗色全书因果网准全屏大画布</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- 3. 拍板 -->
+  <section class="panel p-5 space-y-4">
+    <div id="q-t62-v2-pick" data-nbdev-question="t62-fullbook-carrier-pick" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+      <div class="mb-3">
+        <h2 class="text-base font-semibold">全书级「因果网」与「章节编排」在 IDE 模式下，选哪套展示载体定案？</h2>
+        <p class="text-xs opacity-70 mt-0.5"><strong>推荐：方案 F-1（92%×88% 准全屏沉浸大画布浮层）</strong>——写正文时零成本呼出超大画布、不破坏任何分屏与标签、<code>Esc</code> 瞬间回光标行；需要长期对照时点右下「移至独立标签页」即可退回常规 Tab，同时搭配 1 个原生 <code>nb-layout</code>「本章小抄」视图。</p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+        <button type="button" class="choice-card"
+          data-nbdev-option="pick-f1"
+          data-nbdev-label="定方案 F-1：92%×88% 准全屏沉浸大画布浮层（内置因果网/编排秒切 + Esc 回正文 + 可移至独立标签）+ nb-layout 本章小抄（推荐）"
+          data-nbdev-recommend
+          onclick="pick('t62-fullbook-carrier-pick','pick-f1')">
+          <div class="font-medium text-sm">定方案 F-1（推荐）</div>
+          <div class="text-xs opacity-65 mt-1">92%×88% 准全屏大浮层，不打乱正文布局、画布极宽敞、Esc 秒回光标，并可一键移至独立标签页。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="pick-f2"
+          data-nbdev-label="定方案 F-2：编辑器区置顶固定标签 + 一键右分屏对照 + nb-layout 本章小抄"
+          onclick="pick('t62-fullbook-carrier-pick','pick-f2')">
+          <div class="font-medium text-sm">定方案 F-2</div>
+          <div class="text-xs opacity-65 mt-1">常规 IDE 编辑器置顶 Tab，支持一键右分屏与正文并排长驻，习惯最接近 VS Code。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="pick-f3"
+          data-nbdev-label="定方案 F-3：活动栏切入 100% 满屏全书剧情双视图联动舞台 + nb-layout 本章小抄"
+          onclick="pick('t62-fullbook-carrier-pick','pick-f3')">
+          <div class="font-medium text-sm">定方案 F-3</div>
+          <div class="text-xs opacity-65 mt-1">点左侧「全书剧情」临时收起两侧栏，100% 满屏同时看因果网 + 章节编排联动。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="hybrid-f"
+          data-nbdev-label="融合或继续微调（见下方说明）"
+          onclick="pick('t62-fullbook-carrier-pick','hybrid-f')">
+          <div class="font-medium text-sm">融合 / 微调</div>
+          <div class="text-xs opacity-65 mt-1">例如日常用 F-1 大浮层，同时在浮层内提供 F-3 双视图并排开关，下方写明。</div>
+        </button>
+      </div>
+      <input type="text" class="mt-3 w-full px-3 py-2 text-sm rounded-lg border border-[var(--divider,rgba(0,0,0,0.14))] bg-transparent"
+        placeholder="补充偏好、快捷键想法或融合细节（可选）…"
+        oninput="setNote('t62-fullbook-carrier-pick', this.value)" />
+    </div>
+  </section>
+</main>
+
+<div id="zoom-modal" class="modal-img-bg" onclick="this.classList.remove('open')">
+  <figure class="max-w-[92vw] max-h-[90vh] flex flex-col items-center gap-2">
+    <img id="zoom-img" src="" alt="" class="max-w-full max-h-[84vh] rounded-xl shadow-2xl" />
+    <figcaption id="zoom-cap" class="text-xs text-white/85"></figcaption>
+  </figure>
+</div>
+
+<script>
+function openFs(path, title) {
+  if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) {
+    window.nbdev.stage.openFullscreen(path, title);
+  } else {
+    window.open(path, '_blank');
+  }
+}
+function zoomShot(src, cap) {
+  document.getElementById('zoom-img').src = src;
+  document.getElementById('zoom-cap').textContent = cap;
+  document.getElementById('zoom-modal').classList.add('open');
+}
+function renderVal(val) {
+  document.querySelectorAll('#q-t62-v2-pick .choice-card').forEach(btn => {
+    btn.dataset.selected = String(btn.getAttribute('data-nbdev-option') === val);
+  });
+}
+function pick(qid, val) {
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(qid, val);
+  renderVal(val);
+}
+function setNote(qid, text) {
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(qid, text);
+}
+function syncTheme(theme) {
+  if (!theme) return;
+  document.documentElement.dataset.theme = theme;
+  document.querySelectorAll('iframe').forEach(f => {
+    try { f.contentWindow.postMessage({ type: 'nbdev:theme', theme }, '*'); } catch {}
+  });
+}
+window.addEventListener('DOMContentLoaded', () => {
+  if (window.nbdev) {
+    if (window.nbdev.context && window.nbdev.context.theme) syncTheme(window.nbdev.context.theme);
+    if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
+    if (window.nbdev.draft && window.nbdev.draft.onChange) {
+      window.nbdev.draft.onChange(state => {
+        if (state && state.answers) renderVal(state.answers['t62-fullbook-carrier-pick']);
+      });
+    }
+  }
+});
+</script>
+</body>
+</html>

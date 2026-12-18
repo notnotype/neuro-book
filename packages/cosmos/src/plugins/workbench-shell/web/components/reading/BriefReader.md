@@ -12,6 +12,7 @@
 interface Props {
     view: BriefView;
     appearance: "light" | "dark";
+    themeId?: CosmosThemeId;
 }
 type Emits = {
     excerpt: [quote: string, source: string];

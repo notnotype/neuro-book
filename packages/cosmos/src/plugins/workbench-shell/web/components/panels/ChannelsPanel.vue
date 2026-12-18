@@ -1,9 +1,18 @@
 <script setup lang="ts">
 import {Button, IconButton} from "@notnotype/nb-ui/components";
 
+import type {
+    BilibiliConfigPatch,
+    BilibiliQrCodeView,
+    BilibiliQrPollView,
+} from "cosmos/plugins/collectors-bilibili/shared/contracts";
+import type {XConfigPatch, XCredentialsInput} from "cosmos/plugins/collectors-x/shared/contracts";
+
 import type {ChannelsSnapshot} from "../../data/source";
 import type {ProbeState} from "../../state/workbench";
 import {useCosmosText} from "../../text";
+import BilibiliChannelCard from "./BilibiliChannelCard.vue";
+import XChannelCard from "./XChannelCard.vue";
 
 const props = defineProps<{
     snapshot: ChannelsSnapshot | null;
@@ -11,6 +20,8 @@ const props = defineProps<{
     probes: Readonly<Record<string, ProbeState>>;
     syncing: boolean;
     now: number;
+    requestBilibiliQr?: () => Promise<BilibiliQrCodeView>;
+    pollBilibiliQr?: (qrcodeKey: string) => Promise<BilibiliQrPollView>;
 }>();
 
 const emit = defineEmits<{
@@ -18,6 +29,15 @@ const emit = defineEmits<{
     sync: [];
     close: [];
     retry: [];
+    bilibiliConfig: [patch: BilibiliConfigPatch];
+    bilibiliProbe: [];
+    bilibiliCollect: [];
+    bilibiliLogout: [];
+    xSaveCredentials: [input: XCredentialsInput];
+    xConfig: [patch: XConfigPatch];
+    xProbe: [];
+    xCollect: [];
+    xClear: [];
 }>();
 
 const text = useCosmosText();
@@ -35,6 +55,13 @@ function probeClass(state: ProbeState): string {
 function lastRun(at: number | null): string {
     return at === null ? text.t("channels.never") : text.t("channels.lastRun", {time: text.ago(at, props.now)});
 }
+
+const fallbackRequestQr = async (): Promise<BilibiliQrCodeView> => {
+    throw new Error("B 站渠道未安装");
+};
+const fallbackPollQr = async (): Promise<BilibiliQrPollView> => {
+    throw new Error("B 站渠道未安装");
+};
 </script>
 
 <template>
@@ -65,6 +92,43 @@ function lastRun(at: number | null): string {
                     </div>
                     <p class="truncate text-[length:var(--text-2xs)]" style="color: var(--text-muted);">{{ lastRun(source.lastRunAt) }}<template v-if="source.lastError"> · {{ source.lastError }}</template></p>
                 </article>
+            </section>
+
+            <section class="flex flex-col gap-2">
+                <div class="flex items-center gap-2">
+                    <h3 class="text-xs font-semibold" style="color: var(--text-muted);">{{ text.t("channels.bilibili") }}</h3>
+                    <span v-if="props.snapshot.bilibili === null" class="cosmos-pill">{{ text.t("channels.absent") }}</span>
+                </div>
+                <BilibiliChannelCard
+                    v-if="props.snapshot.bilibili !== null"
+                    :status="props.snapshot.bilibili"
+                    :probe="props.probes['bilibili']"
+                    :now="props.now"
+                    :request-qr="props.requestBilibiliQr ?? fallbackRequestQr"
+                    :poll-qr="props.pollBilibiliQr ?? fallbackPollQr"
+                    @update-config="(patch) => emit('bilibiliConfig', patch)"
+                    @probe="emit('bilibiliProbe')"
+                    @collect="emit('bilibiliCollect')"
+                    @logout="emit('bilibiliLogout')"
+                />
+            </section>
+
+            <section class="flex flex-col gap-2">
+                <div class="flex items-center gap-2">
+                    <h3 class="text-xs font-semibold" style="color: var(--text-muted);">{{ text.t("channels.x") }}</h3>
+                    <span v-if="props.snapshot.x === null" class="cosmos-pill">{{ text.t("channels.absent") }}</span>
+                </div>
+                <XChannelCard
+                    v-if="props.snapshot.x !== null"
+                    :status="props.snapshot.x"
+                    :probe="props.probes['x']"
+                    :now="props.now"
+                    @save-credentials="(input) => emit('xSaveCredentials', input)"
+                    @update-config="(patch) => emit('xConfig', patch)"
+                    @probe="emit('xProbe')"
+                    @collect="emit('xCollect')"
+                    @clear="emit('xClear')"
+                />
             </section>
 
             <section class="flex flex-col gap-2">

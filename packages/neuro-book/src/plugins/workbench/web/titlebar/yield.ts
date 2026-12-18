@@ -31,6 +31,8 @@ export interface TitlebarWidths {
     readonly layout: number;
     /** 条目区收到最少时的宽度（只剩“更多”）；没有条目为 0。 */
     readonly items: number;
+    /** 右侧“场景 | IDE”双维切换控件与分隔线的宽度；未启用场景维度时为 0。 */
+    readonly modeSwitch?: number;
     /** 组内相邻两项的间距。 */
     readonly gap: number;
     /** 标题栏左右内边距与三栏之间的间距之和。 */
@@ -42,7 +44,7 @@ export interface TitlebarWidths {
 /** 这一档要的宽度。 */
 export function titlebarRequired(widths: TitlebarWidths, level: number): number {
     const start = [level < 1 ? widths.lockup : widths.mark, level < 5 ? widths.project : widths.projectIcon, widths.divider, level < 2 ? widths.menubar : widths.menuIcon];
-    const end = [...(level < 4 ? [widths.layout] : []), ...(widths.items > 0 ? [widths.items] : [])];
+    const end = [...(level < 4 ? [widths.layout] : []), ...(widths.items > 0 ? [widths.items] : []), ...((widths.modeSwitch ?? 0) > 0 ? [widths.modeSwitch as number] : [])];
     const sum = (parts: ReadonlyArray<number>): number => parts.reduce((total, part) => total + part, 0) + widths.gap * Math.max(0, parts.length - 1);
     const search = widths.search + (level < 3 ? widths.shortcut : 0);
     return widths.chrome + sum(start) + search + sum(end);

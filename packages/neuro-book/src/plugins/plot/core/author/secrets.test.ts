@@ -5,7 +5,7 @@
 
 import {describe, expect, test} from "bun:test";
 
-import {compareIds} from "@notnotype/nb-canon";
+import {compareIds} from "@notnotype/nb-canon/schema";
 
 import {MARK_IDS} from "../../shared/declarations";
 import {addRow, chapter, end, PlotWorld, setSub} from "../../testing/world";
@@ -56,7 +56,7 @@ describe("保密表（输出 14）", () => {
         // 读者第 1 章就怀疑“没主体的秘密”，第 2 章知道“哥哥就是星瑕”；揭示软禁的计划在第 3 章。
         w.change(chapter("ch1", 9), {told: [{source: "chapter", chapter: "ch1", quote: "哥哥的手机里有个女孩", marks: [reveal(loose, "hint")]}]});
         w.change(chapter("ch2", 9), {told: [{source: "chapter", chapter: "ch2", quote: "原来那个女孩就是哥哥", marks: [reveal(brother, "explicit")]}]});
-        const plan = w.change(chapter("ch3"), {kind: "plan", told: [{source: "outline", chapter: "ch3", anchor: "细纲", marks: [reveal(prisoned, "explicit")]}]});
+        const plan = w.change(chapter("ch3"), {booked: false, told: [{source: "outline", chapter: "ch3", anchor: "细纲", marks: [reveal(prisoned, "explicit")]}]});
         const view = w.view();
         const all = secretsTable(view, "actual", end("ch2"), [xia]);
         expect(all.counts).toEqual({all: 4, readerOnly: 1, readerUnaware: 2, noPlan: 2});
@@ -66,19 +66,18 @@ describe("保密表（输出 14）", () => {
         expect(all.rows.find((row) => row.point === brother)!.reader).toEqual({degree: "knows", suspects: {chapter: "ch2", paragraph: 1}, knows: {chapter: "ch2", paragraph: 1}});
     });
 
-    test("失效拆出的揭示计划不列：拆出它的那条兑现撤销以后，这一行没有打算", () => {
+    test("设想拍与落选备选拍的揭示不列，撤销后不列；定了的未写细纲讲述上的揭示照常列", () => {
         const w = new PlotWorld(["ch1", "ch2", "ch3", "ch4", "ch5"]);
         const xia = w.person("星瑕");
         const point = w.point("那几年是被软禁", xia);
         const reveal = {kind: MARK_IDS.reveal, version: 1, point, mode: "explicit"};
-        const original = w.change(chapter("ch2", 20), {kind: "plan", text: "原来的计划"});
-        const fulfilled = w.change(chapter("ch2", 10), {text: "兑现了一半", links: [{kind: "fulfills", plan: original}]});
-        const split = w.change(chapter("ch4"), {kind: "plan", text: "拆出来的后一半", links: [{kind: "splitFrom", plan: original, by: fulfilled}], told: [{source: "outline", chapter: "ch4", anchor: "揭开", marks: [reveal]}]});
+        w.change(chapter("ch2"), {certainty: "idea", booked: false, text: "设想揭示", told: [{source: "outline", chapter: "ch2", anchor: "设想", marks: [reveal]}]});
+        const settled = w.change(chapter("ch4"), {booked: false, text: "定下的揭示", told: [{source: "outline", chapter: "ch4", anchor: "揭开", marks: [reveal]}]});
         const reveals = () => secretsTable(w.view(), "actual", end("ch3"), []).rows[0]!.reveals;
-        expect(reveals()).toEqual([{plan: split, chapter: "ch4", mode: "explicit", done: false}]);
+        expect(reveals()).toEqual([{plan: settled, chapter: "ch4", mode: "explicit", done: false}]);
 
-        const stored = structuredClone(w.world.data.changes.get(fulfilled)!);
-        w.publish([{ref: {kind: "change", id: fulfilled}, after: {...stored, status: "undone" as const}}]);
+        const stored = structuredClone(w.world.data.changes.get(settled)!);
+        w.publish([{ref: {kind: "change", id: settled}, after: {...stored, status: "undone" as const}}]);
         expect(reveals()).toEqual([]);
     });
 
@@ -107,7 +106,8 @@ describe("主要角色（goals.md 输出 6）", () => {
 
     test("持有者要在作者用的人群里：还没出场、删了的人持有的目标不让他成为主要角色", () => {
         const {w, xia} = world();
-        const late = w.person("第 3 章才出场的", {appears: chapter("ch3")});
+        const ch3 = w.change(chapter("ch3"));
+        const late = w.person("第 3 章才出场的", {appears: {kind: "before", change: ch3}});
         const gone = w.person("删了的人");
         w.goal("不让妹妹发现", xia);
         w.goal("先有的目标", late);

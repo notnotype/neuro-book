@@ -1,0 +1,4 @@
+$ (nb-reader，埋错) exit=1
+$ tsc-native --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && vue-tsc --noEmit -p tsconfig.vue.json --incremental --tsBuildInfoFile node_modules/.cache/
+src/w00054-probe.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.
+$ (nb-reader，删掉后) exit=0

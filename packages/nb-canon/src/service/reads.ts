@@ -7,6 +7,7 @@
  */
 
 import {EMPTY_MARK_REGISTRY, markStatus, type MarkRegistry, type MarkType} from "../components/marks";
+import {EMPTY_RECORD_REGISTRY} from "../components/records";
 import {EMPTY_TAG_REGISTRY} from "../grammar/registry";
 import {effectiveFields} from "../components/registry";
 import {parsePath} from "../core/address";
@@ -14,16 +15,19 @@ import {deepFreeze} from "../core/freeze";
 import {DEFAULT_TIME} from "../time/network";
 import {answerTime, type TimeAnswer, type TimeQuery} from "../time/queries";
 import {compareIds} from "../core/ids";
-import {compareRanks, compareTie, defaultPosition, placementRank, positionRank, rankBefore, type ChapterOrder} from "../core/position";
-import type {BinderNode, Check, Address, Decision, Entry, FieldDeclaration, ObjectRef, Placement, ReadPosition, StoryChange, Telling} from "../core/schema";
+import {changeRank, compareRanks, defaultPosition, type ChapterOrder, type Rank} from "../core/position";
+import type {BinderNode, Check, Address, Decision, Entry, FieldDeclaration, ObjectRef, Point, PluginRecord, ReadPosition, StoryChange, Telling} from "../core/schema";
 import {canonicalJson, stableStringify} from "../core/stable-json";
-import type {ChangeOutcome, EntryView, EventKey, Mode, OriginsPage, OriginStep, PlanProgress, WorldData} from "../engine/types";
+import type {ChangeOutcome, EntryView, EventKey, Mode, OriginsPage, OriginStep, PositionFailure, WorldData} from "../engine/types";
 import {renderEntryForAgent, renderEntryPlain, type PlainOptions} from "../render/entry";
 import {aboutMatches} from "../world/decisions";
-import {compareOccurrences, readBy, TellingLocator, type Located, type TellingPosition} from "../world/tellings";
+import {discardedBy} from "../world/certainty";
+import {compareOccurrences, readBy, TellingLocator, type Located, type Occurrence, type TellingPosition} from "../world/tellings";
 import type {World} from "../world/world";
-import {compareOrder, effectiveLine, lineOf, lineTable, MAIN_LINE} from "../lines/table";
+import {changeLine, effectiveLine, lineTable, MAIN_LINE} from "../lines/table";
 import type {LineView} from "../lines/set";
+import {isLost, resolvePoint, type PointLost} from "../order/points";
+import type {TellingClass} from "../order/main-order";
 
 export interface ChangeFilter {
     readonly chapter?: string;
@@ -33,22 +37,32 @@ export interface ChangeFilter {
      * 只经参与、`involves` 涉及条目而没改它的变更不列。
      */
     readonly namespace?: string;
-    readonly line?: string;
-    readonly kind?: "written" | "plan";
     readonly status?: "active" | "held" | "undone";
     readonly nature?: "event" | "narration";
-    readonly progress?: PlanProgress;
-    /** 安放在哪条世界线（canon.worldlines 输出 5）。 */
+    /** 确定度：定了（`settled`）或设想（`idea`）（project.md 输出 37）。 */
+    readonly certainty?: "settled" | "idea";
+    /** 已记账与否。 */
+    readonly booked?: boolean;
+    /** 有没有先后键。 */
+    readonly ordered?: boolean;
+    /**
+     * 讲述：`none` 没有正文或细纲讲述（读取位置的讲述不算，model.md 输出 43）；`unwritten` 有正文或细纲讲述而没写；`written` 写了
+     * （至少一条来源是正文的讲述在当前正文里能定位，输出 46）。
+     */
+    readonly told?: "none" | "unwritten" | "written";
+    /** 落选与否（model.md 输出 48）。 */
+    readonly discarded?: boolean;
+    /** 所在的世界线（canon.worldlines 输出 5）。 */
     readonly placedOn?: string;
     /** 只列这条线视图里的（输出 2、3）。 */
     readonly inView?: string;
-    /** 安放的范围：变更 id，按安放的全序，`after` 不含、`through` 含（输出 5 的“被抹掉的那段”）。 */
+    /** 先后的范围：变更 id，按先后键的全序，`after` 不含、`through` 含；两头要是有先后的变更，没有先后的变更不在任何范围里（project.md 输出 37）。 */
     readonly range?: {readonly after?: string; readonly through?: string};
-    /** 套没套上与计划进展按哪条世界线算；缺省当前线（project.md 方法表 `changes`）。 */
+    /** 套没套上按哪条世界线算；缺省当前线（project.md 方法表 `changes`）。 */
     readonly worldline?: string;
     /**
-     * 只列安放在这个读取位置之前、这个位置的线视图里的（project.md 输出 31）。已写的不论生效状态；计划只在按计划模式时列，
-     * 生效的计划只列这个位置计入的（已兑现、被取代的不算，model.md 输出 5）。位置的章或线读不到时一条也不列，由调用方先查。
+     * 只列先后在这个读取位置之前、这个位置的线视图里的（project.md 输出 31）。不论生效状态；设想只在筛选写了 `certainty` 时列，
+     * 没记账的只在按计划模式时列；没有先后的不列。位置的章或线读不到时一条也不列，由调用方先查。
      */
     readonly before?: {readonly position: ReadPosition; readonly mode: Mode};
     /** `desc` 从新到旧；缺省从旧到新。 */
@@ -62,11 +76,17 @@ export interface TellingFilter {
     readonly effective?: boolean;
     readonly until?: TellingPosition;
     readonly mark?: string;
+    /** 候选讲述的“主序、补叙、预叙”按哪条线的视图算；缺省主线（model.md 输出 43）。 */
+    readonly line?: string;
 }
 
+/**
+ * 在场的一段（project.md 方法表 `presence`、model.md 输出 29）：先后上的两点，前一点不含、后一点含。每一点写成章（`from` 是这章的开头、
+ * `to` 是这章的末尾，按这条线的讲述主序换算）或先后上的点（初值、某一拍之前、某一拍之后）；不写 `from` 从头，不写 `to` 到尾。
+ */
 export interface PresenceFilter {
-    readonly from?: string;
-    readonly to?: string;
+    readonly from?: string | Point;
+    readonly to?: string | Point;
     readonly mode?: Mode;
     /** 在哪条线的视图里算；缺省是当前线（project.md 方法表 `presence`）。 */
     readonly line?: string;
@@ -77,9 +97,12 @@ export interface DecisionFilter {
     readonly about?: ObjectRef | {readonly kind: "chapter"; readonly id: string};
 }
 
-/** 一条讲述的提示（model.md 输出 24、26、28、34）：失联、原句出现几次而没给 `nth`、带的标注只读（`mark` 是它在 `marks` 里的下标）。 */
+/**
+ * 一条讲述的提示（model.md 输出 24、26、28、34）：失联、原句出现几次而没给 `nth`、带的标注只读（`mark` 是它在 `marks` 里的下标）；
+ * 细纲讲述所在的章不在章序里（`telling-chapter-missing`）；同一章里章里第几与正文先后相反的后一条（`telling-order-mismatch`）。
+ */
 export interface TellingHint {
-    readonly code: "telling-lost" | "duplicate-quote" | "mark-kind-unknown" | "mark-version-unsupported";
+    readonly code: "telling-lost" | "duplicate-quote" | "mark-kind-unknown" | "mark-version-unsupported" | "telling-chapter-missing" | "telling-order-mismatch";
     readonly detail: string;
     readonly mark?: number;
 }
@@ -90,6 +113,13 @@ export interface TellingItem {
     /** 讲述在对象里的位置：`told`，或条目的 `retold["地址"]`。 */
     readonly path: string;
     readonly located: Located;
+    /**
+     * 这条讲述在这条线视图里的类别（model.md 输出 43）：候选讲述是主序、补叙或预叙，读取位置的讲述是并入主序还是没并入；
+     * 其余的讲述（核对点、条目重述、来源不是正文与细纲的）没有这一项。章里第几就是 `telling.order`。
+     */
+    readonly class?: TellingClass;
+    /** 细纲讲述所在的章已不在宿主给的章序里（输出 26）；不参与主序的换算。 */
+    readonly chapterMissing?: true;
     readonly hints?: readonly TellingHint[];
 }
 
@@ -118,17 +148,16 @@ export interface CanonReadView {
     /** 世界线的树（project 方法表的 `lines`）。 */
     lines(): readonly LineSummary[];
     /**
-     * 同一份世界与读取输入上另一条线的视图（同一条线同一个对象）；线在这个模式下不存在或不可建时给 `line-not-found`，不可建的带原因。
-     * 不写模式按实际模式判（计划线只在按计划模式下存在）。
+     * 同一份世界与读取输入上另一条线的视图（同一条线同一个对象）；线不存在或不可建时给 `line-not-found`，不可建的带原因。
      */
-    onLine(line: string, mode?: Mode): CanonReadView | {readonly code: "line-not-found"; readonly reason?: string};
+    onLine(line: string): CanonReadView | {readonly code: "line-not-found"; readonly reason?: string};
     /** 读取位置的线：位置写了线用写的，不写取那一章讲的线（活页夹，worldlines 输出 12）。 */
-    positionLine(position: ReadPosition, mode?: Mode): string;
-    /** 活页夹写的线实际读到的线（worldlines 输出 12、13）：这个模式下不存在的计划线按最近的祖先线，两种模式下都不存在的按主线。 */
-    readingLine(line: string, mode: Mode): string;
+    positionLine(position: ReadPosition): string;
+    /** 活页夹写的线实际读到的线（worldlines 输出 12、13）：不存在的线按主线。 */
+    readingLine(line: string): string;
     /** 章序。 */
     readonly chapters: readonly string[];
-    entry(id: string, position: ReadPosition, mode: Mode): EntryView | null | "chapter-not-found";
+    entry(id: string, position: ReadPosition, mode: Mode): EntryView | null | PositionFailure;
     /** 存下来的对象，没有时为 undefined。 */
     object(ref: ObjectRef): unknown;
     /** 存下来的全部条目（含墓碑）。 */
@@ -139,8 +168,10 @@ export interface CanonReadView {
     /** 存下来的全部核对点（它们的讲述也算读者读过，比较时点也决定本章涉及的条目）。 */
     allChecks(): readonly Check[];
     tellings(filter?: TellingFilter): readonly TellingItem[];
-    presence(person: string, filter?: PresenceFilter): {readonly changes: readonly StoryChange[]; readonly uncast: number} | "chapter-not-found" | "line-not-found";
+    presence(person: string, filter?: PresenceFilter): {readonly changes: readonly StoryChange[]; readonly uncast: number} | PositionFailure | "line-not-found";
     decisions(filter?: DecisionFilter): readonly Decision[];
+    /** 一个种类的插件记录，按 id 的数值排；`includeDeleted` 不写时不含墓碑（model.md 输出 47）。种类不在或版本不对的记录照给，登记的状态用 `recordStatus` 查。 */
+    records(kind: string, includeDeleted?: boolean): readonly PluginRecord[];
     /** 某一章涉及的条目（model.md 输出 20）。 */
     chapterEntries(chapter: string, mode?: Mode): readonly string[];
     /** 这一章活页夹分的段（没有分段时只有章开头那条线一段）：读者读到的正文按段落号落在哪条线上（canon.worldlines 输出 12、13）。 */
@@ -156,23 +187,20 @@ export interface CanonReadView {
     /** 纯文字的渲染（canon.rendering 输出 15）：不回写的读者用，每块给出文字、读了谁、写了谁的名字与写不干净的地方；名字可由调用方给。 */
     renderPlain(entry: string, position: ReadPosition, mode: Mode, options?: PlainOptions): ReturnType<typeof renderEntryPlain>;
     /** 一个地址的来历（model.md 输出 15）：每一步是哪条变更、改后的值。列表的地址给出整个列表在每一步之后的值。 */
-    origins(address: Address, position: ReadPosition, mode: Mode): readonly OriginStep[] | "chapter-not-found";
+    origins(address: Address, position: ReadPosition, mode: Mode): readonly OriginStep[] | PositionFailure;
     /** 一条剧情变更这次套没套上；不在实际模式的事件里时为 undefined。 */
     outcome(change: string): ChangeOutcome | undefined;
-    /** 计划在一个读取位置上的进展（model.md 输出 13）。 */
-    progress(plan: string, position: ReadPosition): PlanProgress | "chapter-not-found";
-    /** 一条剧情变更在这个模式的先后里的排序键（与计算用的先后相同）；不进这个模式的为 null。 */
+    /** 一条剧情变更在这个模式的先后里的位置（与计算用的先后相同）；不进这个模式、没有先后的为 null。 */
     eventKey(change: string, mode: Mode): EventKey | null;
-    /** 一个安放的排序键（例如条目的出场）：同一安放上排在任何变更之前。未排章与不在章序里的为 null。 */
-    placementKey(placement: Placement): EventKey | null;
+    /** 先后上的点（核对点的 `place`、条目的 `appears`）在这条线视图里的位置；所指的变更没有先后或不在视图里时点落空，给原因。 */
+    pointKey(point: Point): EventKey | PointLost;
     /**
-     * 一个读取位置的排序键：键比它小的事件在这个位置之前（初值在一切之前，章首在这一章的事件之前，章末在之后）。章不在章序里时为 null。
+     * 一个读取位置的先后：键比它小的事件在这个位置之前（初值在一切之前，章首、章末由这一章的讲述换算，某一拍之前、之后在那一拍旁）。
+     * 章不在章序里是 `chapter-not-found`，某一拍之前、之后所指的变更没有先后或不在视图里是 `position-invalid`。
      */
-    positionKey(position: ReadPosition): EventKey | null;
-    /** 两个排序键的先后。 */
+    positionKey(position: ReadPosition): EventKey | PositionFailure;
+    /** 两个先后的比较。 */
     compareKeys(a: EventKey, b: EventKey): number;
-    /** 按计划模式在这个位置计入的计划，按先后排（model.md 输出 5）。 */
-    plannedAt(position: ReadPosition): readonly string[] | "chapter-not-found";
     /** 一个条目在一个命名空间上的字段声明（类型固定的加实例上的）；类型不可用时为 undefined。 */
     fields(entry: string, namespace: string): readonly FieldDeclaration[] | undefined;
     /** 登记的标注种类（引用路径在 `refs`）；没登记时为 undefined。 */
@@ -192,7 +220,7 @@ export interface LineSummary {
     readonly who?: string;
     readonly cut: string;
     readonly trigger?: string;
-    readonly exists: {readonly actual: boolean; readonly planned: boolean};
+    readonly exists: boolean;
     /** 不可建的原因（canon/worldlines.md 输出 18）；可建时为 null。 */
     readonly unbuildable: string | null;
 }
@@ -220,20 +248,21 @@ export function createReadView(world: World, locator: TellingLocator, stamp: Rea
         line,
         lines: () => deepFreeze(lineSummaries(world)),
         onLine,
-        positionLine: (position, mode = "actual") => world.positionLine(position, mode),
-        readingLine: (other, mode) => effectiveLine(lineTable(world.data, order), other, mode),
+        positionLine: (position) => world.positionLine(position),
+        readingLine: (other) => effectiveLine(lineTable(world.data, order), other),
         chapters: deepFreeze([...order.ids]),
         // 引擎算出的结果可能与引擎的快照共用对象：交出去之前深冻结（core/freeze.ts）。存下来的对象在世界表里已经冻过。
         entry: (id, position, mode) => deepFreeze(lineView().engine.entry(id, position, mode)),
         object: (ref) => world.object(ref),
         entries: () => [...world.data.entries.values()],
         // 这张视图是一条线的视图：默认只列这条线看得到的变更与讲述，套没套上与计划进展也按这条线算；要看别的线显式写筛选。
-        changes: (filter = {}) => listChanges(world, {inView: line, worldline: line, ...filter}),
+        changes: (filter = {}) => listChanges(world, {inView: line, worldline: line, ...filter}, locator),
         allChanges: () => [...world.data.changes.values()],
         allChecks: () => [...world.data.checks.values()],
-        tellings: (filter = {}) => deepFreeze(listTellings(world, locator, filter).filter((item) => tellingInLine(world, line, item))),
+        tellings: (filter = {}) => deepFreeze(listTellings(world, locator, {line, ...filter}).filter((item) => tellingInLine(world, line, item))),
         presence: (person, filter = {}) => listPresence(world, person, filter, undefined, line),
         decisions: (filter = {}) => listDecisions(world, filter),
+        records: (kind, includeDeleted = false) => listRecords(world.data, kind, includeDeleted),
         chapterEntries: (chapter, mode = "actual") => deepFreeze(lineView().engine.chapterEntries(chapter, mode)),
         chapterLines: (chapter) => {
             const segments = world.options.chapterLines?.get(chapter);
@@ -247,22 +276,14 @@ export function createReadView(world: World, locator: TellingLocator, stamp: Rea
         renderPlain: (entry, position, mode, options) => deepFreeze(renderEntryPlain(world, entry, position.line === undefined ? {...position, line} : position, mode, options)),
         origins: (address, position, mode) => {
             const steps = lineView().engine.origins(address, position, mode);
-            return deepFreeze(steps === "chapter-not-found" ? steps : carriedSteps(world, line, steps));
+            return deepFreeze(typeof steps === "string" ? steps : carriedSteps(world, line, steps));
         },
         outcome: (change) => deepFreeze(lineView().engine.outcome(change)),
-        progress: (plan, position) => lineView().engine.progress(plan, position),
-        // 排序键与下面两个键一样每次新算、不与引擎的快照共用对象，不冻结：剧情建知情索引时对每条变更取一次，冻结是这一步最大的开销。
+        // 先后每次新算、不与引擎的快照共用对象，不冻结：剧情建知情索引时对每条变更取一次，冻结是这一步最大的开销。
         eventKey: (change, mode) => lineView().engine.eventKey(change, mode),
-        placementKey: (placement) => {
-            const rank = placementRank(order, placement);
-            return rank === null ? null : {rank, tie: {version: -1, id: ""}};
-        },
-        positionKey: (position) => {
-            const rank = positionRank(order, position);
-            return rank === null ? null : {rank, tie: {version: Number.POSITIVE_INFINITY, id: ""}};
-        },
-        compareKeys: (a, b) => compareRanks(a.rank, b.rank) || compareTie(a.tie, b.tie),
-        plannedAt: (position) => deepFreeze(lineView().engine.plannedAt(position)),
+        pointKey: (point) => resolvePoint(lineView().records.changes, point),
+        positionKey: (position) => lineView().engine.resolve(position),
+        compareKeys: (a, b) => compareRanks(a, b),
         fields: (entry, namespace) => {
             const data = world.data.entries.get(entry)?.init.data[namespace];
             const type = world.options.registry.byNamespace(namespace);
@@ -289,10 +310,10 @@ function carriedSteps(world: World, line: string, steps: readonly OriginStep[]):
  * 一条线上一个地址的来历的一页（服务的 `origins`）：引擎只为这一页取值，`carried` 与冻结也只做这一页。`line` 必须是这份世界上
  * 可建的线。
  */
-export function originsPageOn(world: World, line: string, address: Address, position: ReadPosition, mode: Mode, offset: number, limit: number): OriginsPage | "chapter-not-found" {
+export function originsPageOn(world: World, line: string, address: Address, position: ReadPosition, mode: Mode, offset: number, limit: number): OriginsPage | PositionFailure {
     const page = world.line(line)!.engine.originsPage(address, position, mode, offset, limit);
     // 初值与归纳两步不是补丁，`carried` 不换它们。
-    return deepFreeze(page === "chapter-not-found" ? page : {...page, steps: carriedSteps(world, line, page.steps)});
+    return deepFreeze(typeof page === "string" ? page : {...page, steps: carriedSteps(world, line, page.steps)});
 }
 
 /**
@@ -315,9 +336,9 @@ export function createWorldReadView(world: World, texts: ReadonlyMap<string, str
         }
         return view;
     };
-    const onLine: CanonReadView["onLine"] = (other, mode = "actual") => {
+    const onLine: CanonReadView["onLine"] = (other) => {
         const entry = lineTable(world.data, order).lines.get(other);
-        if (other !== MAIN_LINE && (entry === undefined || !entry.exists[mode])) return {code: "line-not-found"};
+        if (other !== MAIN_LINE && (entry === undefined || !entry.exists)) return {code: "line-not-found"};
         if (entry?.unbuildable !== null && entry !== undefined) return {code: "line-not-found", reason: entry.unbuildable};
         return viewOn(other);
     };
@@ -351,20 +372,28 @@ export function readStampOf(world: World, chapterDigest: (chapter: string) => st
 /** 读取输入里登记与历法那一部分（model.md 输出 36）。 */
 function declarationsInput(world: World) {
     const digest = world.options.digest;
+    const time = world.options.time ?? DEFAULT_TIME;
     return {
         registry: {
             components: world.options.registry.versions.map(([id, version]) => [id, version]),
             // 没存版式的模块按类型此刻的默认版式画：默认版式变了，同一份世界的读取结果跟着变（t08）。
             layouts: world.options.registry.layouts.map(([id, layout]) => [id, digest(layout)]),
             marks: (world.options.marks ?? EMPTY_MARK_REGISTRY).versions.map(([id, version]) => [id, version]),
+            records: (world.options.records ?? EMPTY_RECORD_REGISTRY).versions.map(([id, version]) => [id, version]),
             diagnostics: [...(world.options.diagnostics?.versions ?? [])].map(([id, version]) => [id, version]),
         },
         // 历法与词表按内容取摘要：作者改了历法没加版本号，缓存与游标照样作废。没给时用内置的那一份。
-        calendar: digest(canonicalJson((world.options.time ?? DEFAULT_TIME).calendar)),
-        fuzzy: digest(canonicalJson((world.options.time ?? DEFAULT_TIME).fuzzy)),
+        // 第 1 天（canon.time 输出 20）算历法的一部分：换了它，“第 N 天”的读法与写法就变了。没有第 1 天时摘要与只有历法时相同。
+        calendar: digest(canonicalJson(time.dayOne === undefined ? time.calendar : {calendar: time.calendar, dayOne: time.dayOne})),
+        fuzzy: digest(canonicalJson(time.fuzzy)),
         // 登记的标签没有版本号，按登记表的摘要（tags.md 输出 4，含属性的先后）再取一次摘要，免得整份声明进每一次读取的摘要输入。
         tags: digest((world.options.tags ?? EMPTY_TAG_REGISTRY).digest),
     };
+}
+
+/** 一个种类的插件记录，按 id 的数值排（project.md 方法表 `records`）。 */
+export function listRecords(data: Pick<WorldData, "records">, kind: string, includeDeleted: boolean): PluginRecord[] {
+    return [...data.records.values()].filter((record) => record.kind === kind && (includeDeleted || record.deleted !== true)).sort((a, b) => compareIds(a.id, b.id));
 }
 
 /**
@@ -398,53 +427,63 @@ export function concerns(change: StoryChange, entry: string): boolean {
     return change.involves.includes(entry) || (change.cast ?? []).some((member) => member.who === entry || member.as === entry) || change.patches.some((patch) => patch.at.entry === entry);
 }
 
-/** 按安放的先后排（前史、各章按章序与排序键），同一位置按 id；未排章的排在最后。每条的排序键只算一次（几千条时比较里重算很贵）。 */
-function sortByPlacement(order: ChapterOrder, changes: StoryChange[]): void {
-    const ranked = changes.map((change) => ({change, rank: placementRank(order, change.at)}));
-    ranked.sort((a, b) => {
-        if (a.rank === null || b.rank === null) return a.rank === b.rank ? compareIds(a.change.id, b.change.id) : a.rank === null ? 1 : -1;
-        return compareRanks(a.rank, b.rank) || compareIds(a.change.id, b.change.id);
+/** 按先后键排（同一个键按 id）；没有先后键的排在最后，按 id。 */
+function sortByOrder(changes: StoryChange[]): void {
+    changes.sort((a, b) => {
+        if (a.at === undefined || b.at === undefined) return a.at === b.at ? compareIds(a.id, b.id) : a.at === undefined ? 1 : -1;
+        return a.at < b.at ? -1 : a.at > b.at ? 1 : compareIds(a.id, b.id);
     });
-    for (const [index, item] of ranked.entries()) changes[index] = item.change;
 }
 
 /**
- * 剧情变更（方法表 `changes`）：`entry` 筛涉及它的；`nature` 筛性质（没写的是 `event`）；`progress` 筛计划在全书当前
- * 进展上的进展（model.md 输出 13，只有计划有进展）。按安放的先后排。
+ * 剧情变更（方法表 `changes`）：`entry` 筛涉及它的；`nature` 筛性质（没写的是 `event`）。按先后键排，没有先后的排在最后。
  */
-export function listChanges(world: World, filter: ChangeFilter, progressAt?: ReadPosition): StoryChange[] {
-    const order = world.options.order;
-    const latest = progressAt ?? defaultPosition(order);
-    const table = lineTable(world.data, order);
-    const bounds = {after: filter.range?.after === undefined ? undefined : table.point(filter.range.after), through: filter.range?.through === undefined ? undefined : table.point(filter.range.through)};
-    const within = (change: StoryChange) => {
-        if (bounds.after === undefined && bounds.through === undefined && filter.range?.after === undefined && filter.range?.through === undefined) return true;
-        const point = table.point(change.id);
-        // 范围的两头要是已排章的记录；没排章的记录不在任何范围里。
-        if (point === null || (filter.range?.after !== undefined && (bounds.after === undefined || bounds.after === null || compareOrder(point, bounds.after) <= 0))) return false;
-        return filter.range?.through === undefined || (bounds.through !== undefined && bounds.through !== null && compareOrder(point, bounds.through) <= 0);
-    };
-    const worldline = filter.worldline ?? world.positionLine(latest);
-    const before = filter.before === undefined ? undefined : beforeFilter(world, table, filter.before);
+export function listChanges(world: World, filter: ChangeFilter, locator: TellingLocator): StoryChange[] {
+    const bounds = rangeBounds(world, filter.range);
+    const before = filter.before === undefined ? undefined : beforeFilter(world, filter.before, filter.certainty !== undefined);
+    const table = lineTable(world.data, world.options.order);
     // 按条目筛时从这个条目的、已按安放排好的那一组起筛（条目页的情节分页每次发布后都要读，全书有上万条），筛完仍是有序的；
     // 不按条目筛的照旧先筛后排：按章筛这类窄查询只排筛出来的几条。
     const candidates = filter.entry === undefined ? world.data.changes.values() : changesOfEntry(world, filter.entry);
     const matching = [...candidates].filter((change) =>
         (before === undefined || before(change)) &&
-        (filter.placedOn === undefined || lineOf(change.at) === filter.placedOn) &&
+        (filter.placedOn === undefined || changeLine(change) === filter.placedOn) &&
         (filter.inView === undefined || table.visible(filter.inView, change.id)) &&
-        within(change) &&
-        (filter.chapter === undefined || (change.at.kind === "chapter" && change.at.chapter === filter.chapter)) &&
+        (bounds === undefined || bounds(change)) &&
+        (filter.chapter === undefined || change.told.some((telling) => telling.chapter === filter.chapter)) &&
         (filter.namespace === undefined || touchesNamespace(change, filter.namespace, filter.entry)) &&
-        (filter.line === undefined || change.lines.includes(filter.line)) &&
-        (filter.kind === undefined || change.kind === filter.kind) &&
         (filter.status === undefined || change.status === filter.status) &&
         (filter.nature === undefined || (change.nature ?? "event") === filter.nature) &&
-        (filter.progress === undefined || (change.kind === "plan" && table.visible(worldline, change.id) && world.line(worldline)?.engine.progress(change.id, latest) === filter.progress)),
+        (filter.certainty === undefined || (change.certainty ?? "settled") === filter.certainty) &&
+        (filter.booked === undefined || (change.booked === true) === filter.booked) &&
+        (filter.ordered === undefined || (change.at !== undefined) === filter.ordered) &&
+        (filter.told === undefined || toldState(change, locator) === filter.told) &&
+        (filter.discarded === undefined || (discardedBy(world.data.decisions, change.id) !== undefined) === filter.discarded),
     );
-    if (filter.entry === undefined) sortByPlacement(order, matching);
+    if (filter.entry === undefined) sortByOrder(matching);
     if (filter.order === "desc") matching.reverse();
     return matching;
+}
+
+/** `told` 筛选的口径：只看来源是正文或细纲的讲述；写了是至少一条正文讲述在当前正文里能定位。 */
+function toldState(change: StoryChange, locator: TellingLocator): "none" | "unwritten" | "written" {
+    if (isWritten(change, locator)) return "written";
+    return change.told.some((telling) => telling.source === "chapter" || telling.source === "outline") ? "unwritten" : "none";
+}
+
+/** 写了（model.md 输出 46）：至少一条来源是正文的讲述在当前正文里能定位。 */
+export function isWritten(change: StoryChange, locator: TellingLocator): boolean {
+    return change.told.some((telling) => telling.source === "chapter" && locator.locate(telling).kind === "found");
+}
+
+/** `range` 筛选：两头是有先后键的变更，按键比；两头写了而对不上有先后的变更时一条也不在范围里。 */
+function rangeBounds(world: World, range: ChangeFilter["range"]): ((change: StoryChange) => boolean) | undefined {
+    if (range === undefined || (range.after === undefined && range.through === undefined)) return undefined;
+    const keyOf = (id: string | undefined) => (id === undefined ? undefined : world.data.changes.get(id)?.at ?? null);
+    const after = keyOf(range.after);
+    const through = keyOf(range.through);
+    if (after === null || through === null) return () => false;
+    return (change) => change.at !== undefined && (after === undefined || change.at > after) && (through === undefined || change.at <= through);
 }
 
 /** `namespace` 筛选（见 `ChangeFilter.namespace`）：变更里有一处改动落在这个命名空间下（给了条目时只看这个条目上的改动）。 */
@@ -470,7 +509,7 @@ function concernedEntries(change: StoryChange): readonly string[] {
 }
 
 /**
- * 每个条目涉及的剧情变更，按安放的先后排好（同 `sortByPlacement`）。按世界数据与章序缓存（世界每前进一个版本就是一份新的数据，
+ * 每个条目涉及的剧情变更，按安放的先后排好（同 `sortByOrder`）。按世界数据与章序缓存（世界每前进一个版本就是一份新的数据，
  * 章序调整换一个章序对象），分组一次建好，每个条目的那一组第一次用到时才排。调用方不得改返回的数组。
  */
 const entryChanges = new WeakMap<WorldData, WeakMap<ChapterOrder, {readonly grouped: Map<string, StoryChange[]>; readonly sorted: Set<string>}>>();
@@ -497,28 +536,22 @@ function changesOfEntry(world: World, entry: string): readonly StoryChange[] {
     if (list === undefined) return NO_CHANGES;
     // 这一组只在这里用：第一次用到时原地排序，不另留一份副本。
     if (!index.sorted.has(entry)) {
-        sortByPlacement(order, list);
+        sortByOrder(list);
         index.sorted.add(entry);
     }
     return list;
 }
 
-/** `before` 筛选（见 `ChangeFilter.before`）：返回“这条变更安放在这个位置之前、在这条线视图里”的判断。 */
-function beforeFilter(world: World, table: ReturnType<typeof lineTable>, before: NonNullable<ChangeFilter["before"]>): (change: StoryChange) => boolean {
-    const order = world.options.order;
-    const at = positionRank(order, before.position);
-    const line = world.positionLine(before.position, before.mode);
-    const included = before.mode === "planned" ? world.lineAt(before.position, "planned")?.engine.plannedAt(before.position) : [];
-    if (at === null || included === undefined || included === "chapter-not-found") return () => false;
-    const counted = new Set(included);
+/** `before` 筛选（见 `ChangeFilter.before`）：返回“这条变更的先后在这个位置之前、在这条线视图里”的判断。 */
+function beforeFilter(world: World, before: NonNullable<ChangeFilter["before"]>, withIdeas: boolean): (change: StoryChange) => boolean {
+    const view = world.lineAt(before.position);
+    const at = view?.engine.resolve(before.position);
+    if (view === undefined || at === undefined || typeof at === "string") return () => false;
+    const visible = view.records.changes;
     return (change) => {
-        if (!table.visible(line, change.id)) return false;
-        if (change.kind === "plan") {
-            if (before.mode !== "planned") return false;
-            if (change.status === "active") return counted.has(change.id);
-        }
-        const rank = placementRank(order, change.at);
-        return rank !== null && rankBefore(rank, at);
+        if (change.at === undefined || (change.certainty === "idea" && !withIdeas) || visible.get(change.id) === undefined) return false;
+        if (change.certainty !== "idea" && before.mode !== "planned" && change.booked !== true) return false;
+        return compareRanks(changeRank(change.id, change.at), at) < 0;
     };
 }
 
@@ -536,6 +569,8 @@ export function listTellings(world: World, locator: TellingLocator, filter: Tell
         if (index === undefined) return false;
         return (filter.from === undefined || index >= (order.index(filter.from) ?? Infinity)) && (filter.to === undefined || index <= (order.index(filter.to) ?? -Infinity));
     };
+    const classify = world.line(filter.line ?? MAIN_LINE)?.engine.classify;
+    const mismatched = orderMismatches(world, locator);
     const items: TellingItem[] = [];
     const collect = (owner: ObjectRef, path: string, tellings: readonly Telling[], matches: boolean) => {
         if (filter.entry !== undefined && !matches) return;
@@ -545,8 +580,12 @@ export function listTellings(world: World, locator: TellingLocator, filter: Tell
             const located = locator.locate(telling);
             if (filter.effective !== undefined && filter.effective !== (located.kind === "found")) continue;
             if (filter.until !== undefined && (located.kind !== "found" || !readBy(order, located.occurrence, filter.until))) continue;
+            const chapterMissing = owner.kind === "change" && telling.source === "outline" && telling.edge === undefined && telling.chapter !== undefined && order.index(telling.chapter) === undefined;
             const hints = tellingHints(marks, telling, located);
-            items.push({telling, owner, path, located, ...(hints.length === 0 ? {} : {hints})});
+            if (chapterMissing) hints.push({code: "telling-chapter-missing", detail: telling.chapter!});
+            if (mismatched.has(telling.id)) hints.push({code: "telling-order-mismatch", detail: telling.chapter!});
+            const tellingClass = owner.kind === "change" ? classify?.(telling.id) : undefined;
+            items.push({telling, owner, path, located, ...(tellingClass === undefined ? {} : {class: tellingClass}), ...(chapterMissing ? {chapterMissing: true as const} : {}), ...(hints.length === 0 ? {} : {hints})});
         }
     };
     for (const change of world.data.changes.values()) collect({kind: "change", id: change.id}, "told", change.told, filter.entry === undefined || concerns(change, filter.entry));
@@ -561,6 +600,35 @@ export function listTellings(world: World, locator: TellingLocator, filter: Tell
     return items;
 }
 
+/**
+ * 同一章里能定位的正文讲述，章里第几（`order`，再按讲述 id）的先后与发生点的先后相反时，给后一条（model.md 输出 26）：
+ * 后一条的发生点在它前面某条的发生点之前。不看筛选与线，只看写下的讲述；不自动改章里第几。
+ */
+function orderMismatches(world: World, locator: TellingLocator): ReadonlySet<string> {
+    const byChapter = new Map<string, {telling: Telling; occurrence: Occurrence}[]>();
+    for (const change of world.data.changes.values()) {
+        for (const telling of change.told) {
+            if (telling.source !== "chapter" || telling.order === undefined || telling.chapter === undefined) continue;
+            const located = locator.locate(telling);
+            if (located.kind !== "found") continue;
+            const list = byChapter.get(telling.chapter) ?? [];
+            list.push({telling, occurrence: located.occurrence});
+            byChapter.set(telling.chapter, list);
+        }
+    }
+    const order = world.options.order;
+    const mismatched = new Set<string>();
+    for (const list of byChapter.values()) {
+        list.sort((a, b) => a.telling.order! - b.telling.order! || compareIds(a.telling.id, b.telling.id));
+        let latest: Occurrence | undefined;
+        for (const {telling, occurrence} of list) {
+            if (latest !== undefined && compareOccurrences(order, occurrence, latest) < 0) mismatched.add(telling.id);
+            else latest = occurrence;
+        }
+    }
+    return mismatched;
+}
+
 function tellingHints(marks: MarkRegistry, telling: Telling, located: Located): TellingHint[] {
     const hints: TellingHint[] = [];
     if (located.kind === "lost") hints.push({code: "telling-lost", detail: located.reason});
@@ -573,43 +641,41 @@ function tellingHints(marks: MarkRegistry, telling: Telling, located: Located): 
 }
 
 /**
- * 某人在场的剧情变更（model.md 输出 29）：`from`、`to` 是安放所在章的范围（含两头；不写 `from` 时含前史）。实际模式取
- * 已写、生效、套上的变更；按计划模式再加上在 `to` 的章末（没写时在缺省读取位置）计入的计划。参与者里 `who` 或 `as` 是他、
+ * 某人在场的剧情变更（model.md 输出 29）：`from`、`to` 是章的范围（含两头；不写 `from` 时从头，不写 `to` 时到尾），换成先后上的两点：
+ * 前一点是 `from` 的开头、后一点是 `to` 的末尾，变更先后在 [前一点, 后一点) 里的算在这一段里（前一点不含、后一点含，输出 44 的取法），
+ * 没有先后的不算。实际模式取已记账、生效、套上的变更；按计划模式再加上定了而没记账的。参与者里 `who` 或 `as` 是他、
  * `role` 为 `present` 的算在场；没记参与者的变更不算，只计数（`uncast`）。
  */
-export function listPresence(world: World, person: string, filter: PresenceFilter, until?: ReadPosition, line: string = filter.line ?? MAIN_LINE): {readonly changes: StoryChange[]; readonly uncast: number} | "chapter-not-found" | "line-not-found" {
+export function listPresence(world: World, person: string, filter: PresenceFilter, until?: ReadPosition, line: string = filter.line ?? MAIN_LINE): {readonly changes: StoryChange[]; readonly uncast: number} | PositionFailure | "line-not-found" {
     const order = world.options.order;
-    const from = filter.from === undefined ? undefined : order.index(filter.from);
-    const to = filter.to === undefined ? undefined : order.index(filter.to);
-    if ((filter.from !== undefined && from === undefined) || (filter.to !== undefined && to === undefined)) return "chapter-not-found";
-    // `until`（带视图令牌时是上限）：只算安放在它之前的，按计划模式计入的计划也按它算；没给时按 `to` 那一章的末尾。
-    const bound = until === undefined ? null : positionRank(order, until);
-    const inRange = (change: StoryChange) => {
-        const rank = placementRank(order, change.at);
-        if (rank === null) return false;
-        if (bound !== null && !rankBefore(rank, bound)) return false;
-        if (from !== undefined && (rank[0] !== 1 || rank[1] < from)) return false;
-        return to === undefined || rank[0] !== 1 || rank[1] <= to;
-    };
-    // 在场按线视图算：这条线看得到的记录与它的引擎。
+    for (const end of [filter.from, filter.to]) if (typeof end === "string" && order.index(end) === undefined) return "chapter-not-found";
+    // `until`（带视图令牌时是上限）：只算先后在它之前的；没给时不设上限。
     const lineView = world.line(line);
     if (lineView === undefined) return "line-not-found";
     const {records, engine} = lineView;
+    const bound = until === undefined ? null : engine.resolve(until);
+    if (typeof bound === "string") return bound;
+    // 点写在这条线上：不写线的“某一拍之前、之后”取那一拍所在的线，不在这条线的视图里时换算失败（`position-invalid`）。
+    const at = (end: string | Point, edge: "start" | "end"): ReadPosition => (typeof end === "string" ? {kind: "chapter", chapter: end, edge, line} : {...end, line: end.line ?? (end.kind === "initial" ? line : undefined)});
+    const lower = filter.from === undefined ? null : engine.resolve(at(filter.from, "start"));
+    if (typeof lower === "string") return lower;
+    const upper = filter.to === undefined ? null : engine.resolve(at(filter.to, "end"));
+    if (typeof upper === "string") return upper;
+    const inRange = (change: StoryChange) => {
+        if (change.at === undefined) return false;
+        const rank = changeRank(change.id, change.at);
+        if (bound !== null && compareRanks(rank, bound) >= 0) return false;
+        if (lower !== null && compareRanks(rank, lower) < 0) return false;
+        return upper === null || compareRanks(rank, upper) < 0;
+    };
     const counted: StoryChange[] = [];
     for (const change of records.changes.values()) {
-        if (change.kind !== "written" || change.status !== "active" || !inRange(change)) continue;
+        if (change.status !== "active" || change.certainty === "idea" || !inRange(change)) continue;
+        if (filter.mode !== "planned" && change.booked !== true) continue;
         if (change.patches.length === 0 || engine.outcome(change.id)?.applied === true) counted.push(change);
     }
-    if (filter.mode === "planned") {
-        const planned = engine.plannedAt(until ?? (filter.to === undefined ? defaultPosition(order) : {kind: "chapter", chapter: filter.to, edge: "end"}));
-        if (planned === "chapter-not-found") return planned;
-        for (const id of planned) {
-            const plan = records.changes.get(id);
-            if (plan !== undefined && inRange(plan)) counted.push(plan);
-        }
-    }
     const present = counted.filter((change) => (change.cast ?? []).some((member) => member.role === "present" && (member.who === person || member.as === person)));
-    sortByPlacement(order, present);
+    sortByOrder(present);
     return {changes: present, uncast: counted.filter((change) => change.cast === undefined).length};
 }
 
@@ -621,14 +687,62 @@ export function listDecisions(world: World, filter: DecisionFilter): Decision[] 
         .sort((a, b) => compareIds(a.id, b.id));
 }
 
-/**
- * `changes` 每条带的“这次套没套上”与安放的线：套没套上按 `worldline` 那条线算，不在它视图里的为 null（worldlines 输出 2、project.md 方法表）。
- */
-export function changeItem(world: World, change: StoryChange, worldline: string) {
-    const view = lineTable(world.data, world.options.order).visible(worldline, change.id) ? world.line(worldline) : undefined;
-    return {change, outcome: view?.engine.outcome(change.id) ?? null, placedOn: lineOf(change.at)};
+/** 一条前因对这条变更是哪一类（model.md 输出 39）：普通、跨世界线（在祖先线上）、够不着（在子孙线或旁支线上，或已不存在）。 */
+export type CauseKind = "ordinary" | "cross-line" | "unreachable";
+
+export interface ChangeItem {
+    readonly change: StoryChange;
+    readonly outcome: ChangeOutcome | null;
+    readonly placedOn: string;
+    /**
+     * 一拍的章：这条变更在 `worldline` 那条线的讲述主序（含并入的读取位置讲述）上第一次讲到的那一章的 id（model.md 输出 43）；主序上没讲过
+     * （没讲述、只有补叙或预叙、章不在章序里）、不在这条线视图里时没有这一项。受限视图里讲到的章晚于上限时也不带，不泄露上限之后的章。
+     */
+    readonly chapter?: string;
+    /** 写了：至少一条来源是正文的讲述在当前正文里能定位（model.md 输出 46）；不存，不决定模式的成员。 */
+    readonly written: boolean;
+    /** 落选的备选：所属决策与组（输出 48）。 */
+    readonly discarded?: {readonly decision: string; readonly group: string};
+    /** `causedBy` 里每一项的分类，下标对应；没有前因时没有这一项。 */
+    readonly causes?: readonly {readonly change: string; readonly kind: CauseKind}[];
 }
 
+/**
+ * `changes` 每条带的“这次套没套上”与安放的线：套没套上按 `worldline` 那条线算，不在它视图里的为 null（worldlines 输出 2、project.md 方法表）；
+ * 另带写没写、落选与前因的分类（确定度与已记账在 `change` 上）。`chapterVisible` 给了时一拍的章只在它认可时才带（受限视图）；`discarded: false` 时不带落选：受限视图读不到决策，不能泄露决策 id。
+ */
+export function changeItem(world: World, change: StoryChange, worldline: string, locator: TellingLocator, options: {readonly discarded?: boolean; readonly chapterVisible?: (chapter: string) => boolean} = {}): ChangeItem {
+    const view = lineTable(world.data, world.options.order).visible(worldline, change.id) ? world.line(worldline) : undefined;
+    const told = view?.engine.mainOrder().chapterOf(change.id);
+    const chapter = told !== undefined && (options.chapterVisible === undefined || options.chapterVisible(told)) ? told : undefined;
+    const written = isWritten(change, locator);
+    const discarded = options.discarded === false ? undefined : discardedBy(world.data.decisions, change.id);
+    const causes = classifyCauses(world, change);
+    return {
+        change,
+        outcome: view?.engine.outcome(change.id) ?? null,
+        placedOn: changeLine(change),
+        ...(chapter === undefined ? {} : {chapter}),
+        written,
+        ...(discarded === undefined ? {} : {discarded}),
+        ...(causes.length === 0 ? {} : {causes}),
+    };
+}
+
+/** 前因在后果所在那条线的视图里是普通前因；不在视图里而在它的某条祖先线上是跨世界线的；在子孙线或旁支线上（或已不存在）是够不着的。按当前的线树算，不存。 */
+function classifyCauses(world: World, change: StoryChange): {change: string; kind: CauseKind}[] {
+    const causes = change.causedBy ?? [];
+    if (causes.length === 0) return [];
+    const table = lineTable(world.data, world.options.order);
+    const line = changeLine(change);
+    return causes.map((cause) => {
+        const target = world.data.changes.get(cause.change);
+        if (target === undefined) return {change: cause.change, kind: "unreachable" as const};
+        const causeLine = changeLine(target);
+        if (causeLine === line || table.visible(line, cause.change)) return {change: cause.change, kind: "ordinary" as const};
+        return {change: cause.change, kind: table.ancestors(line).includes(causeLine) ? ("cross-line" as const) : ("unreachable" as const)};
+    });
+}
 
 /** 一条讲述的属主在这条线的视图里吗：变更与核对点按线表的成员规则；条目的重述是条目共用的，各条线都有。 */
 export function tellingInLine(world: World, line: string, item: TellingItem): boolean {

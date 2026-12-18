@@ -24,9 +24,11 @@ export function parseStamp(text: string): {readonly version: number; readonly in
 /** 读取位置写成一句话：“最初”“第 3 章（ch3）末尾”。章的序号与标题由调用方查好给。 */
 export function positionText(position: ReadPosition, chapter?: {readonly index: number; readonly title: string | null}): string {
     if (position.kind === "initial") return "最初";
+    const line = position.line === undefined || position.line === "main" ? "" : `，线 ${position.line}`;
+    // 第二版的读取位置还能落在某条变更之前或之后（第 8 片起 Agent 工具直接用它）。
+    if (position.kind !== "chapter") return `变更 ${position.change}${position.kind === "before" ? "之前" : "之后"}${line}`;
     // 章表的 `index` 从 1 数。
     const label = chapter === undefined ? position.chapter : `第 ${String(chapter.index)} 章${chapter.title === null ? "" : `「${chapter.title}」`}（${position.chapter}）`;
-    const line = position.line === undefined || position.line === "main" ? "" : `，线 ${position.line}`;
     return `${label}${position.edge === "start" ? "开头" : "末尾"}${line}`;
 }
 
@@ -122,20 +124,41 @@ export function failureText(failure: {readonly code: string} & Record<string, un
         case "result-mismatch":
             return `${at}result-mismatch：写进去以后读到的不是你要的值（读到 ${valueText(failure.got)}）。看一下这个字段的来历再改。`;
         case "validation-failed": {
-            const problems = ((failure.problems as Array<{code: string; path?: string; op?: number; message: string; reason?: string}> | undefined) ?? []).slice(0, 5);
-            return `validation-failed：${problems.map((problem) => `${problemAt(problem.path, problem.op)}${problem.code}（${problemHint(problem.code, voice) ?? problem.message}）`).join("；")}`;
+            const all = (failure.problems as Array<{code: string; path?: string; op?: number; message: string; reason?: string; detail?: unknown}> | undefined) ?? [];
+            const problems = all.slice(0, 5);
+            const listed = `validation-failed：${problems.map((problem) => `${problemAt(problem.path, problem.op)}${problem.code}（${problemHint(problem.code, voice) ?? problem.message}）`).join("；")}`;
+            return `${listed}${inversionText(all.find((problem) => problem.code === "causal-inverted")?.detail)}`;
         }
+        case "position-invalid":
+            return "position-invalid：这个位置读不到：at 的 {before}、{after} 指的变更不存在、没有先后（还没排先后的拍没有位置），或不在 line 指的世界线上。换一个位置，或用 canon.changes 找有先后的拍。";
         case "busy":
             return "busy：有人正在独占写入。稍后再试，不要重复发。";
         case "world-read-only":
         case "write-unknown":
             return `${failure.code}：世界现在只读。告诉作者。`;
+        case "world-format-outdated":
+            return "world-format-outdated：这部作品的世界日志是旧格式，要先用转换命令转换才能打开。告诉作者。";
         case "cursor-stale":
             return `cursor-stale：一页页读的中途世界变了。${voice.reread}。`;
         // 读与写都会走到这里，不说“写入”。
         default:
             return `${failure.code}：${typeof failure.detail === "string" ? failure.detail : "没有成功"}`;
     }
+}
+
+/**
+ * 因晚于果（revisions.md 输出 28）：列出倒置的边与按规则要往后挪的拍。边的两端写变更 id，让模型能照着改前因的先后或去掉前因；
+ * 挪动由作者在界面上“接前因并调整”时做，Agent 不带 `adjust`，所以只列不挪。
+ */
+function inversionText(detail: unknown): string {
+    if (typeof detail !== "object" || detail === null) return "";
+    const {inversions, moves} = detail as {inversions?: Array<{cause?: unknown; effect?: unknown}>; moves?: unknown[]};
+    const edges = (inversions ?? []).filter((edge) => typeof edge.cause === "string" && typeof edge.effect === "string").map((edge) => `${String(edge.cause)} → ${String(edge.effect)}`);
+    if (edges.length === 0) return "";
+    const shown = edges.slice(0, 10);
+    const more = edges.length > shown.length ? `（另有 ${String(edges.length - shown.length)} 条）` : "";
+    const moving = (moves ?? []).filter((id): id is string => typeof id === "string");
+    return `。倒置的因果边（前因 → 后果，前因要早于后果）：${shown.join("、")}${more}${moving.length === 0 ? "" : `；要往后挪的拍：${moving.slice(0, 10).join("、")}${moving.length > 10 ? `等 ${String(moving.length)} 条` : ""}`}。整批没有写入：改前因的先后（at 写 {after}、{before}），或去掉这条前因；要连后果一起挪由作者在界面上接前因并调整`;
 }
 
 /** 问题出在第几项：定方案时的问题路径就是 `ops[N]`，发布前校验的问题对得上哪一项时带 `op`。 */
@@ -170,6 +193,15 @@ const PROBLEM_HINTS: Readonly<Record<string, string>> = {
     "number-without-basis": "每个数都要有依据（原文、推出的差额、作者给的或估计）",
     "basis-mismatch": "数的依据对不上：引的原文里没有这个数，或推出它的核对点不在同一处",
     "quote-not-found": "依据引的原文在正文与讲述里都找不到",
+    "causal-inverted": "前因的先后不早于后果",
+    "invalid-at": "先后写错了：{after}、{before} 指向的变更要存在且有先后，不能成环；不收先后键本身",
+    "invalid-certainty": "设想的变更不能记账，已记账的不能改成设想",
+    "invalid-causal": "前因指向不存在的变更、自己，或几条前因连成了环",
+    "invalid-telling": "讲述写错了：来源、章与章里第几要合规则，细纲转正文写原来那条讲述的 id",
+    "telling-ambiguous": "这条变更在这一章有几条细纲讲述，转正文要写原来那条的 id",
+    "record-kind-unknown": "没有登记这个记录种类（插件没启用或写错了）",
+    "record-version-unsupported": "记录的 version 不是登记的版本（失败说明里有登记的版本）",
+    "record-invalid": "记录的载荷或合并目标不合规则",
 };
 
 /**

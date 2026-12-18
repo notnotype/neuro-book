@@ -1,0 +1,80 @@
+---
+标签: [state:inject, env:global]
+别名: ["写作搭子", "AI 搭子", "Writing Companion"]
+---
+
+# WritingCompanion
+
+场景模式里写作景的 AI 搭子：角落里的轻浮层，聊天、bot 切换与收起时的呼吸胶囊都在这里。由 `nbook.agent` 贡献到工作台的 `workbench.companions`（`nbook.agent.companion`），工作台只给三态与位置并负责保存、停靠时让主画布让位、标题栏的开合入口；外壳是 nb-ui 的 [`FloatingShell`](../../../../../../nb-ui/src/components/feedback/FloatingShell.md)，三态之间的位移与缩放归它。
+
+它是 `view` 位置对话的第三种画法（另两种：停靠的消息视图 `MessagesHost.vue`、编辑区页面）：宿主、联系人打开流程与消息状态（`messages-model.ts`）和消息视图是同一份。`focus-session`、引用到对话、状态栏的“打开消息视图”都经 `OPEN_VIEW_COMMAND` 选 `view` 位置的会话，搭子若另用宿主，这些流程会把会话开在看不见的对话里。写作景里右栏是隐藏的，所以不会与停靠的消息视图同时可见；`reveal` 在写作景里由工作台处理成展开搭子。搭子是按 bot 聊天的入口：不画会话列表与最近会话，不画“新对话”。
+
+## 布局
+
+- 根是 `FloatingShell`：`float` 宽约 400px、高 `min(640px, calc(100vh - 96px))`，小视口不溢出（外壳按 `min(宽, 100vw - 边距 * 2)` 收窄）；`dock` 宽 380px、贴右缘。外观是 `.nb-surface-glass-elevated`，读屏名是当前 bot 的名字。
+- **头**（`#header`，`float` 时整条可拖，按钮与头像除外）：左边一排圆形头像 chip，右边两个图标按钮，一条 `--divider` 分隔线收尾。
+  - chip 是消息视图 bot 页的联系人（同一个显示次序：置顶、最近有话的在前）：26px 圆；联系人有 `avatar` 用图，读不出来或没有时取名字首字、底色 `--accent-main` 混透明。宿主此刻开着的联系人的 chip 带底色并向右展开显示名字（最宽 9rem，超出截断），其余只有头像。bot 多到放不下时这一排横向滚动（不画滚动条），选中的 chip 换人时滚进可见范围，不撑宽浮窗。
+  - 未读：头像右上角的小圆点，计数用 `tabular-nums`（超过 99 写 99+）；等你处理（含子代理在等）换警示色的“!”。徽标只画在头像上，名字后不重复。
+  - 右端按钮：停靠或浮动（`float` 时是“停靠到右侧”，`dock` 时是“浮动显示”）与“收起”，都是 `IconButton`，带 `title` 与 `aria-label`。
+- **正文**：`view` 位置的对话（`ConversationHost`，不带 `head` 之外的会话列表与“新建”），铺满头以下的高度，背景透明（透出外壳的毛玻璃）。对话自己画头，但不画“关闭”：搭子头里已有“收起”，两个按钮做同一件事只会让人犹豫（传 `escape` 不传 `close`），输入框里的 Esc 同样收起。盖层 `ContactCover` 盖在对话上，逻辑同 `MessagesHost`：点联系人到聊天出现之间（没有模型、正在打开、打不开）、联系人不能用、没有打开任何会话停在 bot 页时的“选一个 bot”（它的按钮把焦点交给头里的 bot 切换条，搭子里没有 bot 列表页）；盖着时下面的对话 `inert`。
+- **收起态**（`#collapsed` 插槽）：右下角一颗圆润的毛玻璃胶囊（`.nb-surface-glass-elevated`，自带 `--shadow-float`），里面是代表的 bot（选中的，没有时第一个）的头像和徽标：任何 bot 在等你处理是警示色“!”，否则是各 bot 未读之和；外圈一层缓慢的呼吸光晕（`--accent-main` 混透明）。这个插槽同时是未来 `nb-pet` 插件的挂载点：精灵接管这个角落时替换胶囊，不改外壳。
+- **空态**：没有联系人、也没有打开的会话，而且没有模型（`hasModel === false`）或联系人读不到时，正文是能操作的东西：“添加服务商”按钮（`openModelSettings`）；联系人读不到写原因（`conversation.messages.contactsFailed`）与“重试”（`provider.reload`）。有模型又没有 bot 时对话照常画（可以直接新开会话）。收起态在没有联系人时不画胶囊。
+
+## 交互
+
+- 点 chip：`model.openContact(key)`（与消息视图同一个联系人打开流程），换到这个 bot 的主对话，再走揭示通道（`reveal`）并把焦点放进输入框。选中态不是组件自己记的，读宿主此刻开着的联系人：别处选会话（`focus-session`、命令）后 chip 的选中跟着变。`tablist` 语义：选中的 chip `aria-selected="true"`，roving tabindex（没有选中的时第一个可 Tab），左右方向键与 Home、End 在 chip 之间移焦点，Enter 或空格切换。
+- **看到**：展开（`float`、`dock`）且窗口有焦点、没有盖层时，把已应用的 seq 交给归属插件（`model.watchSeen`）；收起时不算看到。
+- 正文里画对话的组件缺省是真的 `ConversationHost`，`conversationView` 可换成占位（Lab 与组件测试用）。
+- 对话组件不随收起卸载（保留输入框与滚动位置，引用到对话也要有地方插），收起时 `FloatingShell` 把它置为 `inert`。`insertIntoComposer` 经 `defineExpose` 给插件的引用流程。
+- 从收起展开之后焦点落进输入框（等盖层撤掉再给，打开失败时不抢）；页面一加载就是展开的浮窗时不抢焦点。
+- 点胶囊：发 `update:mode("float")`。停靠按钮在 `float` 与 `dock` 之间切换，“收起”发 `update:mode("collapsed")`。`update:position`、`update:dockedWidth` 原样转自外壳。
+
+## 状态
+
+- 过渡一律取令牌，不用 `transition-all`，首次挂载不播入场：
+  - chip 的名字展开与收起：`grid-template-columns` 在 `--motion-base` 与 `--ease-layout` 上过渡，同时背景色换；
+  - 未读徽标出现与消失：`opacity` 与 `scale` 在 `--motion-base`、`--ease-spring`（离开取 `--motion-fast`、`--ease-dialog-leave`）；
+  - 盖层淡入淡出见 `ContactCover.md` 的“状态”；
+  - 三态之间的位移与缩放是 `FloatingShell` 的（`--motion-move`、`--ease-spring`），这里不重写；
+  - 胶囊的呼吸光晕：`box-shadow` 的 4 秒循环（`--ease-loop`，`@keyframes` 写在本组件），不随用户操作变化。
+- 减弱动效（`prefers-reduced-motion: reduce`）：呼吸光晕关掉，chip 与徽标的过渡留 `opacity` 与背景色。
+- 联系人不能用、打开失败、正在打开、没有模型：由盖层表达（`ContactCover.md`）；联系人读不到、没有模型且没有联系人：空态。
+- 加载：联系人还在读时对话照常画，读完且读不到才换成空态，不闪。
+
+## 数据
+
+```ts
+type WritingCompanionProps = {
+    /** 交给 `ConversationHost` 的全部属性（不含 `head` 与 `titleAction`），同 `MessagesHost`。 */
+    conversation: Omit<ConversationHostProps, "head" | "titleAction">;
+    /** 画对话的组件，缺省 `ConversationHost`。 */
+    conversationView?: Component;
+    /** `view` 位置的宿主与它的联系人打开流程（插件级，同消息视图）。 */
+    host: SessionHost;
+    opener: ContactOpener;
+    providers: readonly {plugin: string; provider: OwnerProvider}[];
+    /** 有没有可用的模型：没有为 false，还没读到为 null。 */
+    hasModel: boolean | null;
+    openModelSettings: () => void;
+    /** 揭示通道：确保搭子展开（`revealMessages`）。 */
+    reveal: () => Promise<boolean>;
+    report: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
+    notify: (message: string) => void;
+    /** 来自工作台（`CompanionHostProps`）。 */
+    mode: CompanionMode;
+    position: CompanionPosition | null;
+    topInset: number;
+};
+
+type WritingCompanionEmits = {
+    "update:mode": [mode: CompanionMode];
+    "update:position": [position: CompanionPosition];
+    "update:dockedWidth": [width: number];
+};
+```
+
+暴露 `insertIntoComposer(text): boolean`：对话被盖住或没有对话时交回 false。
+
+## 隐藏通道理由
+
+`state:inject`：文字经 `useAgentPageText()` 取 agent 插件的翻译。`env:global`：窗口有没有焦点（“看到”的条件）由 `useWindowFocus()` 在 `window` 上听 `focus`、`blur`，卸载时摘掉。

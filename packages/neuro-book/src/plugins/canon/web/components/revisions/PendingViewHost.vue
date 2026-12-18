@@ -14,7 +14,8 @@ import {useObjectHeads} from "../../object-heads";
 import {cannotApplyRoot, pendingDetail, pendingDetailNeeds, pendingKey, pendingNeeds, pendingRow} from "../../pending";
 import type {PendingGroup, PendingItem, PendingLookups, PendingTarget} from "../../pending";
 import type {PendingViewState} from "../../pending-view";
-import {defaultPosition, placementLabel} from "../../positions";
+import {useChangePlaces} from "../../change-places";
+import {defaultPosition} from "../../positions";
 import type {ChapterRef} from "../../positions";
 import {useCanonText} from "../../text";
 import {useKeptRead, useWorldList, useWorldRead} from "../../use-reads";
@@ -142,11 +143,12 @@ const chapterText = (id: string): string => {
     return chapter.title === null || chapter.title === "" ? text("place.chapter", {index: chapter.index}) : text("receipt.chapterTitled", {index: chapter.index, title: chapter.title});
 };
 
+const places = useChangePlaces(world, () => chapters.value, text);
 const lookups: PendingLookups = {
     object: (ref) => objects(ref),
     entryName: (id) => heads.name(id),
     address: (at) => heads.address(at),
-    place: (at) => placementLabel(at, chapters.value, text),
+    place: places.place,
     chapter: chapterText,
     label: (id) => labels.value[id],
     outcome: (id) => {

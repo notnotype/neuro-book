@@ -1,0 +1,4759 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="xuan-light" data-mode="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NeuroBook · 宣纸书斋入口引导与模板开书台</title>
+  <style>
+    /* ==========================================================================
+       NeuroBook · 方案 A（宣纸书斋 · 器物仪式感）
+       全站硬约束：零左边框装饰条、零中文斜体、零双层顶栏、100% 离线自包含
+       ========================================================================== */
+
+    :root {
+      --font-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+      --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-kai: "LXGW WenKai", "Kaiti SC", "STKaiti", "BiauKai", "AR PL UKai CN", "KaiTi", "FangSong", serif;
+      --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+      --radius-xs: 3px;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+
+      --topbar-h: 54px;
+      --ease-paper: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Theme 1: 宣纸暖白 (Default Light) */
+    [data-theme="xuan-light"] {
+      --bg-canvas: #F7F4EE;
+      --bg-sheet: #FDFBF7;
+      --bg-inset: #EFEAE0;
+      --bg-hover: #EAE4D8;
+      --bg-topbar: rgba(247, 244, 238, 0.92);
+
+      --ink-1: #1F1D1A;
+      --ink-2: #575148;
+      --ink-3: #877F73;
+      --ink-inverse: #FAF7F2;
+
+      --rule: rgba(31, 29, 26, 0.11);
+      --rule-strong: rgba(31, 29, 26, 0.24);
+
+      --accent-cinnabar: #9E3B2E;
+      --accent-cinnabar-soft: rgba(158, 59, 46, 0.09);
+      --accent-indigo: #2F4A5C;
+      --accent-indigo-soft: rgba(47, 74, 92, 0.09);
+      --accent-ochre: #96683C;
+      --accent-ochre-soft: rgba(150, 104, 60, 0.11);
+      --accent-pine: #36664D;
+      --accent-pine-soft: rgba(54, 102, 77, 0.10);
+
+      --shadow-sheet: 0 1px 2px rgba(31, 29, 26, 0.04), 0 10px 28px rgba(31, 29, 26, 0.05);
+      --shadow-card: 0 1px 2px rgba(31, 29, 26, 0.05), 0 4px 12px rgba(31, 29, 26, 0.04);
+      --shadow-book: -6px 14px 28px rgba(31, 29, 26, 0.18), -2px 4px 8px rgba(31, 29, 26, 0.12);
+      --paper-grain-opacity: 0.032;
+    }
+
+    /* Theme 2: 竹笺素青 (Secondary Light) */
+    [data-theme="bamboo-light"] {
+      --bg-canvas: #F1F3EE;
+      --bg-sheet: #F9FAF7;
+      --bg-inset: #E6EAE2;
+      --bg-hover: #DFE5DA;
+      --bg-topbar: rgba(241, 243, 238, 0.92);
+
+      --ink-1: #1D221E;
+      --ink-2: #4E5650;
+      --ink-3: #7D867F;
+      --ink-inverse: #F7F9F5;
+
+      --rule: rgba(29, 34, 30, 0.11);
+      --rule-strong: rgba(29, 34, 30, 0.24);
+
+      --accent-cinnabar: #9A3F34;
+      --accent-cinnabar-soft: rgba(154, 63, 52, 0.09);
+      --accent-indigo: #2C5058;
+      --accent-indigo-soft: rgba(44, 80, 88, 0.10);
+      --accent-ochre: #8C6A3E;
+      --accent-ochre-soft: rgba(140, 106, 62, 0.11);
+      --accent-pine: #32644D;
+      --accent-pine-soft: rgba(50, 100, 77, 0.10);
+
+      --shadow-sheet: 0 1px 2px rgba(29, 34, 30, 0.04), 0 10px 28px rgba(29, 34, 30, 0.05);
+      --shadow-card: 0 1px 2px rgba(29, 34, 30, 0.05), 0 4px 12px rgba(29, 34, 30, 0.04);
+      --shadow-book: -6px 14px 28px rgba(29, 34, 30, 0.17), -2px 4px 8px rgba(29, 34, 30, 0.12);
+      --paper-grain-opacity: 0.03;
+    }
+
+    /* Theme 3: 深焙书房 (Default Dark) */
+    [data-theme="roast-dark"] {
+      --bg-canvas: #181614;
+      --bg-sheet: #211E1B;
+      --bg-inset: #13110F;
+      --bg-hover: #2A2622;
+      --bg-topbar: rgba(24, 22, 20, 0.92);
+
+      --ink-1: #EAE4DA;
+      --ink-2: #B5ACA0;
+      --ink-3: #837A6E;
+      --ink-inverse: #181614;
+
+      --rule: rgba(234, 228, 218, 0.10);
+      --rule-strong: rgba(234, 228, 218, 0.24);
+
+      --accent-cinnabar: #CC6857;
+      --accent-cinnabar-soft: rgba(204, 104, 87, 0.15);
+      --accent-indigo: #729BB3;
+      --accent-indigo-soft: rgba(114, 155, 179, 0.14);
+      --accent-ochre: #C89B67;
+      --accent-ochre-soft: rgba(200, 155, 103, 0.15);
+      --accent-pine: #67A382;
+      --accent-pine-soft: rgba(103, 163, 130, 0.14);
+
+      --shadow-sheet: 0 1px 0 rgba(255, 255, 255, 0.03), 0 14px 36px rgba(0, 0, 0, 0.42);
+      --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.30);
+      --shadow-book: -8px 18px 34px rgba(0, 0, 0, 0.58), -2px 6px 12px rgba(0, 0, 0, 0.42);
+      --paper-grain-opacity: 0.04;
+    }
+
+    /* Theme 4: 松烟墨夜 (Secondary Dark) */
+    [data-theme="pine-dark"] {
+      --bg-canvas: #14181B;
+      --bg-sheet: #1B2125;
+      --bg-inset: #101417;
+      --bg-hover: #232B30;
+      --bg-topbar: rgba(20, 24, 27, 0.92);
+
+      --ink-1: #E6E8E9;
+      --ink-2: #A6B0B6;
+      --ink-3: #76828A;
+      --ink-inverse: #14181B;
+
+      --rule: rgba(230, 232, 233, 0.10);
+      --rule-strong: rgba(230, 232, 233, 0.24);
+
+      --accent-cinnabar: #CF6D5E;
+      --accent-cinnabar-soft: rgba(207, 109, 94, 0.15);
+      --accent-indigo: #7EA9C2;
+      --accent-indigo-soft: rgba(126, 169, 194, 0.15);
+      --accent-ochre: #C7A06E;
+      --accent-ochre-soft: rgba(199, 160, 110, 0.15);
+      --accent-pine: #6DA88B;
+      --accent-pine-soft: rgba(109, 168, 139, 0.15);
+
+      --shadow-sheet: 0 1px 0 rgba(255, 255, 255, 0.03), 0 14px 36px rgba(0, 0, 0, 0.45);
+      --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.32);
+      --shadow-book: -8px 18px 34px rgba(0, 0, 0, 0.62), -2px 6px 12px rgba(0, 0, 0, 0.44);
+      --paper-grain-opacity: 0.035;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    /* Strictly forbid Chinese italics globally */
+    em, i, cite, blockquote {
+      font-style: normal;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: var(--bg-canvas);
+      color: var(--ink-1);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: clip;
+      transition: background-color 0.24s var(--ease-paper), color 0.24s var(--ease-paper);
+    }
+
+    /* Subtle Xuan paper fiber grain layer */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      opacity: var(--paper-grain-opacity);
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    button, input, select, textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      background: none;
+      border: none;
+      padding: 0;
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible,
+    summary:focus-visible {
+      outline: 2px solid var(--accent-indigo);
+      outline-offset: 2px;
+    }
+
+    .kai {
+      font-family: var(--font-kai);
+      font-style: normal;
+    }
+
+    .serif {
+      font-family: var(--font-serif);
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+    }
+
+    /* ==========================================================================
+       Single Restrained Top Bar (No double-stacked bars)
+       ========================================================================== */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      height: var(--topbar-h);
+      background: var(--bg-topbar);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--rule);
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 16px;
+      padding: 0 24px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      color: var(--ink-1);
+      flex-shrink: 0;
+    }
+
+    .brand-name {
+      font-family: var(--font-serif);
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .brand-edition {
+      font-family: var(--font-kai);
+      font-size: 12px;
+      color: var(--ink-3);
+      padding: 1px 6px;
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-xs);
+      white-space: nowrap;
+    }
+
+    /* Restrained Stage Jump Switcher */
+    .stage-nav {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .stage-tab {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: var(--topbar-h);
+      padding: 0 12px;
+      font-size: 13px;
+      color: var(--ink-3);
+      white-space: nowrap;
+      transition: color 0.18s ease;
+    }
+
+    .stage-tab:hover {
+      color: var(--ink-1);
+    }
+
+    .stage-tab.active {
+      color: var(--ink-1);
+      font-weight: 500;
+    }
+
+    .stage-tab.active::after {
+      content: "";
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 0;
+      height: 2px;
+      background: var(--accent-cinnabar);
+      border-radius: 2px 2px 0 0;
+    }
+
+    .stage-num {
+      font-family: var(--font-serif);
+      font-size: 11px;
+      color: var(--ink-3);
+    }
+
+    .stage-tab.active .stage-num {
+      color: var(--accent-cinnabar);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 30px;
+      padding: 0 9px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--rule);
+      background: var(--bg-sheet);
+      color: var(--ink-2);
+      font-size: 12px;
+      white-space: nowrap;
+      transition: border-color 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+    }
+
+    .icon-btn:hover {
+      border-color: var(--rule-strong);
+      color: var(--ink-1);
+      background: var(--bg-hover);
+    }
+
+    .account-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 30px;
+      padding: 0 10px 0 5px;
+      border-radius: 999px;
+      border: 1px solid var(--rule);
+      background: var(--bg-sheet);
+      font-size: 12px;
+      color: var(--ink-2);
+      white-space: nowrap;
+      transition: border-color 0.16s ease, background-color 0.16s ease;
+    }
+
+    .account-chip:hover {
+      border-color: var(--rule-strong);
+      color: var(--ink-1);
+    }
+
+    .account-chip.signed-in {
+      border-color: var(--accent-indigo);
+      color: var(--ink-1);
+    }
+
+    .avatar-dot {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-serif);
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--bg-inset);
+      color: var(--ink-2);
+    }
+
+    .account-chip.signed-in .avatar-dot {
+      background: var(--accent-indigo);
+      color: #F7F4EE;
+    }
+
+    /* ==========================================================================
+       Main Viewport Container
+       ========================================================================== */
+    .app-main {
+      position: relative;
+      z-index: 1;
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 20px 28px 48px;
+    }
+
+    .view-section {
+      display: none;
+    }
+
+    .view-section.active {
+      display: block;
+    }
+
+    /* ==========================================================================
+       Buttons & Shared Primitives
+       ========================================================================== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 38px;
+      padding: 0 18px;
+      border-radius: var(--radius-sm);
+      font-size: 13.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: var(--ink-1);
+      color: var(--ink-inverse);
+      border: 1px solid var(--ink-1);
+    }
+
+    .btn-primary:hover {
+      opacity: 0.9;
+    }
+
+    .btn-cinnabar {
+      background: var(--accent-cinnabar);
+      color: #FAF7F2;
+      border: 1px solid var(--accent-cinnabar);
+    }
+
+    .btn-cinnabar:hover {
+      filter: brightness(1.06);
+    }
+
+    .btn-secondary {
+      background: var(--bg-sheet);
+      color: var(--ink-1);
+      border: 1px solid var(--rule-strong);
+    }
+
+    .btn-secondary:hover {
+      background: var(--bg-hover);
+      border-color: var(--ink-2);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--ink-2);
+      border: 1px solid transparent;
+      padding: 0 12px;
+    }
+
+    .btn-ghost:hover {
+      color: var(--ink-1);
+      background: var(--bg-hover);
+    }
+
+    .btn-sm {
+      height: 32px;
+      padding: 0 12px;
+      font-size: 12.5px;
+    }
+
+    .btn:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* Ink stamp tag — restrained, never noisy rainbow pills */
+    .stamp {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: var(--radius-xs);
+      font-size: 11.5px;
+      line-height: 1.4;
+      border: 1px solid var(--rule-strong);
+      color: var(--ink-2);
+      background: transparent;
+      white-space: nowrap;
+    }
+
+    .stamp-cinnabar {
+      border-color: var(--accent-cinnabar);
+      color: var(--accent-cinnabar);
+      background: var(--accent-cinnabar-soft);
+    }
+
+    .stamp-indigo {
+      border-color: var(--accent-indigo);
+      color: var(--accent-indigo);
+      background: var(--accent-indigo-soft);
+    }
+
+    .stamp-pine {
+      border-color: var(--accent-pine);
+      color: var(--accent-pine);
+      background: var(--accent-pine-soft);
+    }
+
+    .stamp-ochre {
+      border-color: var(--accent-ochre);
+      color: var(--accent-ochre);
+      background: var(--accent-ochre-soft);
+    }
+
+    /* Quiet paper note (NO left border stripe!) */
+    .paper-note {
+      padding: 12px 16px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-inset);
+      border: 1px solid var(--rule);
+      font-size: 13px;
+      color: var(--ink-2);
+      line-height: 1.65;
+    }
+
+    /* ==========================================================================
+       STAGE 1: Application First-Run Onboarding
+       ========================================================================== */
+    .onboarding-shell {
+      display: grid;
+      grid-template-columns: 236px minmax(0, 1fr);
+      gap: 28px;
+      align-items: start;
+    }
+
+    .step-ledger {
+      padding: 18px 0;
+      position: sticky;
+      top: calc(var(--topbar-h) + 20px);
+    }
+
+    .ledger-intro {
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .ledger-title {
+      font-family: var(--font-serif);
+      font-size: 20px;
+      font-weight: 600;
+      margin: 0 0 6px;
+      letter-spacing: 0.02em;
+    }
+
+    .ledger-quote {
+      margin: 0;
+      font-family: var(--font-kai);
+      font-size: 13.5px;
+      color: var(--ink-2);
+      line-height: 1.6;
+    }
+
+    .step-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .step-item-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      text-align: left;
+      border: 1px solid transparent;
+      color: var(--ink-2);
+      transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    }
+
+    .step-item-btn:hover {
+      background: var(--bg-hover);
+      color: var(--ink-1);
+    }
+
+    .step-item-btn.active {
+      background: var(--bg-sheet);
+      border-color: var(--rule-strong);
+      color: var(--ink-1);
+      box-shadow: var(--shadow-card);
+    }
+
+    .step-num-badge {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 1px solid var(--rule-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-serif);
+      font-size: 12px;
+      flex-shrink: 0;
+      color: var(--ink-3);
+      transition: all 0.18s ease;
+    }
+
+    .step-item-btn.active .step-num-badge {
+      background: var(--accent-cinnabar);
+      border-color: var(--accent-cinnabar);
+      color: #FAF7F2;
+    }
+
+    .step-item-btn.done .step-num-badge {
+      border-color: var(--accent-pine);
+      color: var(--accent-pine);
+    }
+
+    .step-item-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .step-item-label {
+      font-size: 13.5px;
+      font-weight: 500;
+      line-height: 1.3;
+    }
+
+    .step-item-sub {
+      font-size: 11.5px;
+      color: var(--ink-3);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .ledger-skip-wrap {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--rule);
+    }
+
+    .ledger-skip-btn {
+      font-size: 12.5px;
+      color: var(--ink-3);
+      padding: 6px 2px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: color 0.16s ease;
+    }
+
+    .ledger-skip-btn:hover {
+      color: var(--ink-1);
+    }
+
+    /* Right Paper Sheet */
+    .folio-sheet {
+      background: var(--bg-sheet);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sheet);
+      padding: 32px 36px 26px;
+      min-height: 560px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .sheet-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 20px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .sheet-title {
+      font-family: var(--font-serif);
+      font-size: 23px;
+      font-weight: 600;
+      margin: 0 0 6px;
+      letter-spacing: 0.015em;
+    }
+
+    .sheet-desc {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--ink-2);
+    }
+
+    .sheet-body {
+      flex: 1;
+    }
+
+    .sheet-foot {
+      margin-top: 28px;
+      padding-top: 18px;
+      border-top: 1px solid var(--rule);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .sheet-foot-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    /* Form Controls inside Onboarding */
+    .field-block {
+      margin-bottom: 22px;
+    }
+
+    .field-block:last-child {
+      margin-bottom: 0;
+    }
+
+    .field-label {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-1);
+      margin-bottom: 10px;
+    }
+
+    .field-hint {
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--ink-3);
+    }
+
+    .segment-group {
+      display: inline-grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      background: var(--bg-inset);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-sm);
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .segment-btn {
+      padding: 7px 18px;
+      border-radius: 4px;
+      font-size: 13px;
+      color: var(--ink-2);
+      transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .segment-btn:hover {
+      color: var(--ink-1);
+    }
+
+    .segment-btn.active {
+      background: var(--bg-sheet);
+      color: var(--ink-1);
+      font-weight: 500;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+
+    .two-col-inline {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    /* Paper Theme Swatches (Step 1) */
+    .theme-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .theme-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      text-align: left;
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-md);
+      padding: 10px;
+      background: var(--bg-canvas);
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .theme-card:hover {
+      border-color: var(--rule-strong);
+    }
+
+    .theme-card.selected {
+      border-color: var(--accent-cinnabar);
+      box-shadow: 0 0 0 1px var(--accent-cinnabar);
+    }
+
+    .theme-preview {
+      height: 68px;
+      border-radius: 5px;
+      padding: 9px 10px;
+      margin-bottom: 9px;
+      border: 1px solid rgba(128, 120, 110, 0.18);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .theme-preview-line {
+      height: 4px;
+      border-radius: 2px;
+      opacity: 0.72;
+    }
+
+    .theme-preview-dots {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+    }
+
+    .theme-preview-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+    }
+
+    .theme-card-name {
+      font-family: var(--font-serif);
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink-1);
+    }
+
+    .theme-card-note {
+      font-size: 11.5px;
+      color: var(--ink-3);
+      margin-top: 2px;
+    }
+
+    /* Step 2: Account OIDC Card */
+    .auth-panel {
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-md);
+      padding: 26px 28px;
+      background: var(--bg-canvas);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .auth-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .auth-identity {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .auth-avatar-lg {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: var(--bg-sheet);
+      border: 1px solid var(--rule-strong);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-serif);
+      font-size: 19px;
+      font-weight: 600;
+      color: var(--ink-1);
+      flex-shrink: 0;
+    }
+
+    .auth-avatar-lg.logged {
+      background: var(--accent-indigo);
+      border-color: var(--accent-indigo);
+      color: #FAF7F2;
+    }
+
+    .auth-benefits {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      padding-top: 14px;
+      border-top: 1px solid var(--rule);
+    }
+
+    .auth-benefit-item {
+      font-size: 12.5px;
+      color: var(--ink-2);
+    }
+
+    .auth-benefit-title {
+      font-weight: 500;
+      color: var(--ink-1);
+      margin-bottom: 3px;
+    }
+
+    .oidc-progress {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--accent-indigo-soft);
+      border: 1px solid var(--accent-indigo);
+      color: var(--ink-1);
+      font-size: 13px;
+    }
+
+    /* Step 3: Preferences Cards */
+    .choice-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .choice-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .choice-card {
+      position: relative;
+      text-align: left;
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      background: var(--bg-canvas);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .choice-card:hover {
+      border-color: var(--rule-strong);
+      background: var(--bg-sheet);
+    }
+
+    .choice-card.selected {
+      background: var(--bg-sheet);
+      border-color: var(--accent-indigo);
+      box-shadow: 0 0 0 1px var(--accent-indigo);
+    }
+
+    .choice-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .choice-card-title {
+      font-family: var(--font-serif);
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink-1);
+    }
+
+    .choice-card-desc {
+      font-size: 12.5px;
+      color: var(--ink-2);
+      line-height: 1.55;
+      margin: 0;
+    }
+
+    .layout-sketch {
+      width: 100%;
+      height: 62px;
+      border-radius: 5px;
+      background: var(--bg-inset);
+      border: 1px solid var(--rule);
+      padding: 7px;
+      display: flex;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .sketch-pane {
+      border-radius: 3px;
+      background: var(--bg-sheet);
+      border: 1px solid var(--rule);
+    }
+
+    /* Step 4: AI Configuration */
+    .guide-link-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--accent-indigo);
+      color: var(--accent-indigo);
+      background: var(--accent-indigo-soft);
+      font-size: 12.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: filter 0.15s ease;
+    }
+
+    .guide-link-btn:hover {
+      filter: brightness(0.95);
+    }
+
+    .byok-card {
+      border: 1px solid var(--rule-strong);
+      border-radius: var(--radius-md);
+      padding: 20px 22px;
+      background: var(--bg-canvas);
+      margin-bottom: 16px;
+    }
+
+    .provider-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin: 12px 0 16px;
+    }
+
+    .provider-chip {
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--rule);
+      background: var(--bg-sheet);
+      font-size: 12.5px;
+      color: var(--ink-2);
+      transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .provider-chip:hover {
+      border-color: var(--rule-strong);
+      color: var(--ink-1);
+    }
+
+    .provider-chip.selected {
+      border-color: var(--ink-1);
+      background: var(--ink-1);
+      color: var(--ink-inverse);
+    }
+
+    .text-input {
+      width: 100%;
+      height: 38px;
+      padding: 0 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--rule-strong);
+      background: var(--bg-sheet);
+      color: var(--ink-1);
+      font-size: 13.5px;
+      transition: border-color 0.15s ease;
+    }
+
+    .text-input:focus {
+      border-color: var(--accent-indigo);
+      outline: none;
+    }
+
+    .text-input::placeholder {
+      color: var(--ink-3);
+    }
+
+    .textarea-input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--rule-strong);
+      background: var(--bg-sheet);
+      color: var(--ink-1);
+      font-size: 13.5px;
+      line-height: 1.6;
+      resize: vertical;
+    }
+
+    .textarea-input:focus {
+      border-color: var(--accent-indigo);
+      outline: none;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .api-status-bar {
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 12.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border: 1px solid var(--rule);
+      background: var(--bg-sheet);
+    }
+
+    .api-status-bar.ok {
+      border-color: var(--accent-pine);
+      background: var(--accent-pine-soft);
+      color: var(--ink-1);
+    }
+
+    .api-status-bar.testing {
+      border-color: var(--accent-indigo);
+      background: var(--accent-indigo-soft);
+    }
+
+    .api-status-bar.warn {
+      border-color: var(--accent-cinnabar);
+      background: var(--accent-cinnabar-soft);
+    }
+
+    .secondary-slots {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .reserved-card {
+      border: 1px dashed var(--rule-strong);
+      border-radius: var(--radius-md);
+      padding: 15px 16px;
+      background: transparent;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .reserved-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .reserved-title {
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--ink-1);
+    }
+
+    .reserved-desc {
+      font-size: 12.5px;
+      color: var(--ink-2);
+      margin: 0;
+      line-height: 1.55;
+    }
+
+    /* Folded Pure-Handcraft AI state */
+    .handcraft-fold {
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-md);
+      padding: 28px 26px;
+      background: var(--bg-canvas);
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* Step 5: Summary Folio */
+    .summary-slip {
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-md);
+      background: var(--bg-canvas);
+      padding: 20px 24px;
+      margin-bottom: 18px;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px 24px;
+    }
+
+    .summary-kv {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .summary-kv:nth-last-child(-n+2) {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .summary-k {
+      font-size: 12px;
+      color: var(--ink-3);
+    }
+
+    .summary-v {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink-1);
+    }
+
+    .desktop-details {
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-sm);
+      padding: 12px 16px;
+      background: var(--bg-sheet);
+    }
+
+    .desktop-details summary {
+      cursor: pointer;
+      font-size: 13px;
+      color: var(--ink-2);
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .desktop-details summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .checkbox-list {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--rule);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      font-size: 13px;
+      color: var(--ink-2);
+      cursor: pointer;
+    }
+
+    .check-row input[type="checkbox"] {
+      margin-top: 3px;
+      accent-color: var(--accent-indigo);
+    }
+
+    /* ==========================================================================
+       STAGE 2A: Bookshelf (Empty State & Populated State)
+       ========================================================================== */
+    .shelf-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 18px;
+      margin-bottom: 28px;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .shelf-title {
+      font-family: var(--font-serif);
+      font-size: 26px;
+      font-weight: 600;
+      margin: 0 0 4px;
+    }
+
+    .shelf-subtitle {
+      margin: 0;
+      font-family: var(--font-kai);
+      font-size: 14px;
+      color: var(--ink-2);
+    }
+
+    .shelf-empty-stage {
+      background: var(--bg-sheet);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sheet);
+      padding: 52px 36px 44px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 16px;
+    }
+
+    .shelf-empty-art {
+      width: 148px;
+      height: 102px;
+      color: var(--ink-2);
+      margin-bottom: 4px;
+    }
+
+    .shelf-empty-title {
+      font-family: var(--font-serif);
+      font-size: 22px;
+      font-weight: 600;
+      margin: 0;
+    }
+
+    .shelf-empty-quote {
+      font-family: var(--font-kai);
+      font-size: 15px;
+      color: var(--ink-2);
+      max-width: 460px;
+      margin: 0;
+      line-height: 1.7;
+    }
+
+    .shelf-cta-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+
+    .shelf-sample-strip {
+      margin-top: 24px;
+      padding-top: 20px;
+      border-top: 1px solid var(--rule);
+      width: 100%;
+      max-width: 560px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      text-align: left;
+    }
+
+    /* Populated Bookshelf Grid */
+    .shelf-books-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 22px;
+    }
+
+    .shelf-book-card {
+      background: var(--bg-sheet);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-md);
+      padding: 20px 18px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 14px;
+      box-shadow: var(--shadow-card);
+      transition: border-color 0.16s ease, transform 0.18s var(--ease-paper);
+    }
+
+    .shelf-book-card:hover {
+      border-color: var(--rule-strong);
+      transform: translateY(-2px);
+    }
+
+    .shelf-add-card {
+      border: 1px dashed var(--rule-strong);
+      background: transparent;
+      box-shadow: none;
+      justify-content: center;
+      min-height: 280px;
+      cursor: pointer;
+      color: var(--ink-2);
+    }
+
+    .shelf-add-card:hover {
+      background: var(--bg-sheet);
+      color: var(--ink-1);
+    }
+
+    /* ==========================================================================
+       3D Physical Hardcover Book Artifact (Small & Large Ritual Size)
+       ========================================================================== */
+    .book-3d {
+      position: relative;
+      border-radius: 3px 8px 8px 3px;
+      overflow: visible;
+      box-shadow: var(--shadow-book);
+      transition: background-color 0.25s ease, color 0.25s ease, transform 0.28s var(--ease-paper);
+      user-select: none;
+    }
+
+    /* Fore-edge stacked paper pages */
+    .book-3d::after {
+      content: "";
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      right: -6px;
+      width: 6px;
+      border-radius: 0 3px 3px 0;
+      background:
+        repeating-linear-gradient(
+          90deg,
+          #EAE3D5 0px,
+          #EAE3D5 1px,
+          #D7CEBC 1px,
+          #D7CEBC 2px
+        );
+      box-shadow: inset 1px 0 2px rgba(0, 0, 0, 0.18), 1px 1px 3px rgba(0, 0, 0, 0.12);
+      z-index: -1;
+    }
+
+    /* Woven linen + paper cover surface */
+    .book-cover-surface {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 3px 8px 8px 3px;
+      overflow: hidden;
+      background: var(--book-bg, #282A2C);
+      color: var(--book-fg, #EFE7D8);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    /* Pressed cloth texture + light sheen */
+    .book-cover-surface::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(115deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0) 42%, rgba(0, 0, 0, 0.14) 100%),
+        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px),
+        repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.025) 0 1px, transparent 1px 3px);
+    }
+
+    /* Spine groove / hinge shadow */
+    .book-spine-groove {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 16px;
+      background: linear-gradient(
+        90deg,
+        rgba(0, 0, 0, 0.28) 0%,
+        rgba(255, 255, 255, 0.08) 42%,
+        rgba(0, 0, 0, 0.22) 72%,
+        rgba(255, 255, 255, 0.08) 86%,
+        transparent 100%
+      );
+      pointer-events: none;
+    }
+
+    /* Ribbon bookmark peeking from bottom */
+    .book-ribbon {
+      position: absolute;
+      bottom: -15px;
+      right: 34px;
+      width: 13px;
+      height: 20px;
+      background: var(--book-ribbon, #9E3B2E);
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+      z-index: -2;
+      filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.25));
+    }
+
+    /* Debossed inner border frame */
+    .book-inner-frame {
+      position: absolute;
+      inset: 14px 14px 14px 26px;
+      border: 1px solid var(--book-rule, rgba(239, 231, 216, 0.34));
+      border-radius: 2px;
+      padding: 18px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* Horizontal Cover Layout */
+    .book-3d.layout-horizontal .book-inner-frame {
+      text-align: left;
+    }
+
+    .book-3d.layout-horizontal .book-title-live {
+      font-family: var(--font-serif);
+      font-size: 26px;
+      font-weight: 600;
+      line-height: 1.32;
+      letter-spacing: 0.06em;
+      margin: 10px 0 10px;
+      word-break: break-word;
+    }
+
+    .book-3d.layout-horizontal .book-sub-live {
+      font-family: var(--font-kai);
+      font-size: 13px;
+      line-height: 1.6;
+      opacity: 0.84;
+      margin: 0;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* Vertical Traditional Layout (竖排线装) */
+    .book-3d.layout-vertical .book-inner-frame {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      grid-template-rows: 1fr auto;
+      gap: 10px;
+      padding: 18px 16px;
+    }
+
+    .book-3d.layout-vertical .book-vertical-main {
+      grid-column: 2;
+      grid-row: 1 / span 2;
+      writing-mode: vertical-rl;
+      text-orientation: upright;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 12px;
+      justify-self: end;
+      padding-right: 4px;
+      max-height: 100%;
+      overflow: hidden;
+    }
+
+    .book-3d.layout-vertical .book-title-live {
+      font-family: var(--font-serif);
+      font-size: 25px;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      line-height: 1.3;
+      margin: 0;
+      padding: 6px 8px;
+      border: 1px solid var(--book-rule, rgba(239, 231, 216, 0.42));
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .book-3d.layout-vertical .book-sub-live {
+      font-family: var(--font-kai);
+      font-size: 12.5px;
+      letter-spacing: 0.1em;
+      line-height: 1.5;
+      opacity: 0.84;
+      margin: 0;
+      max-height: 220px;
+      overflow: hidden;
+    }
+
+    .book-3d.layout-vertical .book-meta-col {
+      grid-column: 1;
+      grid-row: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+      align-self: end;
+    }
+
+    .book-chop-seal {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border: 1.5px solid var(--book-seal, #B84233);
+      color: var(--book-seal, #B84233);
+      border-radius: 2px;
+      font-family: var(--font-serif);
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1;
+      background: rgba(184, 66, 51, 0.08);
+      flex-shrink: 0;
+    }
+
+    .book-author-line {
+      font-family: var(--font-kai);
+      font-size: 12px;
+      opacity: 0.78;
+      letter-spacing: 0.06em;
+    }
+
+    .book-series-tag {
+      font-size: 10.5px;
+      letter-spacing: 0.12em;
+      opacity: 0.68;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* Sizes */
+    .book-3d.size-lg {
+      width: 244px;
+      height: 344px;
+    }
+
+    .book-3d.size-md {
+      width: 176px;
+      height: 250px;
+    }
+
+    .book-3d.size-md .book-inner-frame {
+      inset: 10px 10px 10px 20px;
+      padding: 12px 11px;
+    }
+
+    .book-3d.size-md .book-title-live {
+      font-size: 18px !important;
+    }
+
+    .book-3d.size-md .book-sub-live {
+      font-size: 11px !important;
+    }
+
+    .book-3d.size-md .book-author-line {
+      font-size: 10.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .book-3d.size-sm {
+      width: 68px;
+      height: 96px;
+      box-shadow: -3px 6px 14px rgba(31, 29, 26, 0.16);
+    }
+
+    .book-3d.size-sm::after {
+      right: -4px;
+      width: 4px;
+      top: 3px;
+      bottom: 3px;
+    }
+
+    .book-3d.size-sm .book-spine-groove {
+      width: 9px;
+    }
+
+    .book-3d.size-sm .book-inner-frame {
+      inset: 6px 6px 6px 12px;
+      padding: 6px 5px;
+    }
+
+    .book-3d.size-sm .book-title-mini {
+      font-family: var(--font-serif);
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.25;
+      letter-spacing: 0.04em;
+    }
+
+    .book-3d.size-sm .book-chop-seal {
+      width: 16px;
+      height: 16px;
+      font-size: 9px;
+      border-width: 1px;
+    }
+
+    /* ==========================================================================
+       STAGE 2B: Ritual Bookmaking Studio (开书台)
+       ========================================================================== */
+    .studio-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--rule);
+      flex-wrap: wrap;
+    }
+
+    .studio-steps {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .studio-step-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      font-size: 13px;
+      color: var(--ink-3);
+      transition: all 0.16s ease;
+    }
+
+    .studio-step-pill:hover {
+      color: var(--ink-1);
+      background: var(--bg-hover);
+    }
+
+    .studio-step-pill.active {
+      color: var(--ink-1);
+      background: var(--bg-sheet);
+      border-color: var(--rule-strong);
+      font-weight: 500;
+    }
+
+    .studio-step-pill.done {
+      color: var(--ink-2);
+    }
+
+    .studio-step-idx {
+      font-family: var(--font-serif);
+      font-size: 12px;
+      color: var(--accent-cinnabar);
+    }
+
+    .studio-step-sep {
+      color: var(--rule-strong);
+      font-size: 12px;
+    }
+
+    /* Studio Step 1: Template Gallery + Archival Packing Slip */
+    .studio-s1-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.38fr) minmax(320px, 0.92fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    .filter-tabs {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      border-bottom: 1px solid var(--rule);
+      margin-bottom: 18px;
+    }
+
+    .filter-tab {
+      position: relative;
+      padding: 8px 2px 10px;
+      font-size: 13.5px;
+      color: var(--ink-3);
+      transition: color 0.16s ease;
+    }
+
+    .filter-tab:hover {
+      color: var(--ink-1);
+    }
+
+    .filter-tab.active {
+      color: var(--ink-1);
+      font-weight: 500;
+    }
+
+    .filter-tab.active::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -1px;
+      height: 2px;
+      background: var(--ink-1);
+    }
+
+    .template-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .template-card {
+      text-align: left;
+      background: var(--bg-sheet);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-md);
+      padding: 15px 16px;
+      display: grid;
+      grid-template-columns: 74px minmax(0, 1fr);
+      gap: 16px;
+      align-items: center;
+      box-shadow: var(--shadow-card);
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+    }
+
+    .template-card:hover {
+      border-color: var(--rule-strong);
+      transform: translateY(-1px);
+    }
+
+    .template-card.selected {
+      border-color: var(--accent-cinnabar);
+      box-shadow: 0 0 0 1px var(--accent-cinnabar), var(--shadow-card);
+    }
+
+    .template-card-meta {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .template-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .template-card-name {
+      font-family: var(--font-serif);
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--ink-1);
+    }
+
+    .template-card-tagline {
+      font-family: var(--font-kai);
+      font-size: 12.5px;
+      color: var(--ink-2);
+      margin: 0;
+      line-height: 1.5;
+    }
+
+    .template-card-source {
+      font-size: 11.5px;
+      color: var(--ink-3);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 2px;
+    }
+
+    /* Archival Paper Packing Slip ("开箱包含") */
+    .packing-slip {
+      background: var(--bg-sheet);
+      border: 1px solid var(--rule-strong);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-sheet);
+      padding: 22px 24px;
+      position: sticky;
+      top: calc(var(--topbar-h) + 18px);
+    }
+
+    .slip-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+      border-bottom: 1px dashed var(--rule-strong);
+    }
+
+    .slip-title {
+      font-family: var(--font-serif);
+      font-size: 18px;
+      font-weight: 600;
+      margin: 0 0 4px;
+    }
+
+    .slip-sub {
+      font-family: var(--font-kai);
+      font-size: 13px;
+      color: var(--ink-2);
+      margin: 0;
+    }
+
+    .slip-section {
+      margin-bottom: 16px;
+    }
+
+    .slip-section-label {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--ink-3);
+      margin-bottom: 7px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .slip-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .slip-char-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .slip-char-card {
+      padding: 9px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-canvas);
+      border: 1px solid var(--rule);
+    }
+
+    .slip-char-name {
+      font-family: var(--font-serif);
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink-1);
+    }
+
+    .slip-char-role {
+      font-size: 11.5px;
+      color: var(--ink-3);
+      margin-left: 6px;
+    }
+
+    .slip-char-desc {
+      font-size: 12px;
+      color: var(--ink-2);
+      margin: 3px 0 0;
+      line-height: 1.5;
+    }
+
+    .chapter-tree {
+      margin: 0;
+      padding: 10px 12px;
+      list-style: none;
+      border-radius: var(--radius-sm);
+      background: var(--bg-canvas);
+      border: 1px solid var(--rule);
+      font-size: 12.5px;
+      color: var(--ink-2);
+    }
+
+    .chapter-tree li {
+      padding: 3px 0;
+    }
+
+    .chapter-tree .vol-row {
+      font-family: var(--font-serif);
+      font-weight: 600;
+      color: var(--ink-1);
+    }
+
+    .chapter-tree .ch-row {
+      padding-left: 16px;
+      color: var(--ink-2);
+    }
+
+    .slip-actions {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px dashed var(--rule-strong);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* Studio Step 2: Cover Ritual & Title */
+    .studio-s2-grid {
+      display: grid;
+      grid-template-columns: minmax(340px, 0.92fr) minmax(0, 1.08fr);
+      gap: 28px;
+      align-items: start;
+    }
+
+    .book-atelier-stage {
+      background: var(--bg-inset);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-lg);
+      padding: 26px 24px 22px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .book-pedestal {
+      position: relative;
+      padding: 8px 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .swatch-controls {
+      width: 100%;
+      max-width: 340px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .cover-swatches {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .cloth-swatch {
+      position: relative;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      padding: 2px;
+      transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+
+    .cloth-swatch:hover {
+      transform: scale(1.07);
+    }
+
+    .cloth-swatch.selected {
+      border-color: var(--ink-1);
+    }
+
+    .cloth-swatch-fill {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      border: 1px solid rgba(128, 120, 110, 0.35);
+    }
+
+    .swatch-caption {
+      font-family: var(--font-kai);
+      font-size: 12.5px;
+      color: var(--ink-2);
+    }
+
+    .studio-form-sheet {
+      background: var(--bg-sheet);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sheet);
+      padding: 22px 28px 20px;
+    }
+
+    .studio-form-sheet .field-block {
+      margin-bottom: 14px;
+    }
+
+    .title-input-lg {
+      width: 100%;
+      height: 46px;
+      padding: 0 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--rule-strong);
+      background: var(--bg-canvas);
+      font-family: var(--font-serif);
+      font-size: 19px;
+      font-weight: 600;
+      color: var(--ink-1);
+    }
+
+    .title-input-lg:focus {
+      border-color: var(--accent-indigo);
+      outline: none;
+      background: var(--bg-sheet);
+    }
+
+    .template-options-box {
+      padding: 16px 18px;
+      border-radius: var(--radius-md);
+      background: var(--bg-canvas);
+      border: 1px solid var(--rule);
+      margin-bottom: 18px;
+    }
+
+    .template-options-title {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-2);
+      margin: 0 0 12px;
+    }
+
+    .select-input {
+      width: 100%;
+      height: 38px;
+      padding: 0 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--rule-strong);
+      background: var(--bg-sheet);
+      color: var(--ink-1);
+      font-size: 13.5px;
+    }
+
+    /* Studio Step 3: Launch Paths */
+    .launch-shell {
+      background: var(--bg-sheet);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sheet);
+      padding: 30px 34px 28px;
+    }
+
+    .launch-book-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      padding: 16px 20px;
+      border-radius: var(--radius-md);
+      background: var(--bg-canvas);
+      border: 1px solid var(--rule);
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .launch-book-left {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .launch-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .launch-card {
+      text-align: left;
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-md);
+      padding: 20px 20px 18px;
+      background: var(--bg-canvas);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+    }
+
+    .launch-card:hover {
+      border-color: var(--rule-strong);
+      background: var(--bg-sheet);
+    }
+
+    .launch-card.recommended {
+      background: var(--bg-sheet);
+      border-color: var(--accent-cinnabar);
+      box-shadow: 0 0 0 1px var(--accent-cinnabar), var(--shadow-card);
+    }
+
+    .launch-card.active-choice {
+      background: var(--bg-sheet);
+      border-color: var(--accent-indigo);
+      box-shadow: 0 0 0 1px var(--accent-indigo), var(--shadow-card);
+    }
+
+    .launch-card-title {
+      font-family: var(--font-serif);
+      font-size: 17px;
+      font-weight: 600;
+      margin: 8px 0 6px;
+      color: var(--ink-1);
+    }
+
+    .launch-card-desc {
+      font-size: 13px;
+      color: var(--ink-2);
+      margin: 0;
+      line-height: 1.6;
+    }
+
+    .cocreate-box {
+      border: 1px solid var(--rule-strong);
+      border-radius: var(--radius-md);
+      background: var(--bg-canvas);
+      padding: 18px 20px;
+      margin-bottom: 20px;
+    }
+
+    /* ==========================================================================
+       STAGE 3: Book Created / Entering Workbench Arrival View
+       ========================================================================== */
+    .arrival-sheet {
+      background: var(--bg-sheet);
+      border: 1px solid var(--rule);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sheet);
+      padding: 36px 40px 32px;
+    }
+
+    .arrival-grid {
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      gap: 36px;
+      align-items: start;
+    }
+
+    .arrival-left {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .arrival-colophon {
+      width: 100%;
+      padding: 14px 16px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-canvas);
+      border: 1px solid var(--rule);
+      font-size: 12.5px;
+      color: var(--ink-2);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .arrival-colophon-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .arrival-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding-bottom: 18px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--rule);
+      flex-wrap: wrap;
+    }
+
+    .arrival-panels {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .arrival-card {
+      padding: 16px 18px;
+      border-radius: var(--radius-md);
+      background: var(--bg-canvas);
+      border: 1px solid var(--rule);
+    }
+
+    .arrival-card h4 {
+      font-family: var(--font-serif);
+      font-size: 15px;
+      font-weight: 600;
+      margin: 0 0 10px;
+    }
+
+    .arrival-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 20px;
+      border-top: 1px solid var(--rule);
+      flex-wrap: wrap;
+    }
+
+    /* ==========================================================================
+       Modal / Reference Drawer (API Guide Preview)
+       ========================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(18, 16, 14, 0.52);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-paper {
+      width: 100%;
+      max-width: 560px;
+      background: var(--bg-sheet);
+      border: 1px solid var(--rule-strong);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+      padding: 26px 28px;
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .modal-title {
+      font-family: var(--font-serif);
+      font-size: 18px;
+      font-weight: 600;
+      margin: 0;
+    }
+
+    .guide-steps {
+      margin: 0 0 18px;
+      padding-left: 18px;
+      color: var(--ink-2);
+      font-size: 13.5px;
+      line-height: 1.75;
+    }
+
+    /* Toast feedback */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(14px);
+      z-index: 120;
+      background: var(--ink-1);
+      color: var(--ink-inverse);
+      padding: 10px 18px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.22s var(--ease-paper);
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.25);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Spinner */
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid currentColor;
+      border-top-color: transparent;
+      animation: spin 0.7s linear infinite;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    /* Responsive safety for 1024–1280px & smaller */
+    @media (max-width: 1080px) {
+      .onboarding-shell {
+        grid-template-columns: 200px minmax(0, 1fr);
+        gap: 20px;
+      }
+      .studio-s1-grid {
+        grid-template-columns: 1fr;
+      }
+      .packing-slip {
+        position: static;
+      }
+      .studio-s2-grid {
+        grid-template-columns: 1fr;
+      }
+      .arrival-grid {
+        grid-template-columns: 1fr;
+      }
+      .theme-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 860px) {
+      .topbar {
+        padding: 0 14px;
+        gap: 8px;
+      }
+      .brand-edition {
+        display: none;
+      }
+      .onboarding-shell {
+        grid-template-columns: 1fr;
+      }
+      .step-ledger {
+        position: static;
+        padding: 0;
+      }
+      .choice-grid-3,
+      .launch-cards-grid,
+      .secondary-slots,
+      .arrival-panels,
+      .template-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Single Restrained Top Bar -->
+  <header class="topbar" role="banner">
+    <div class="brand">
+      <svg class="brand-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90.7 90.7" role="img" aria-label="NeuroBook">
+        <path d="M9.48 54.8 Q10.75 37.84 13.71 16.89 A3.2 3.2 0 0 1 18.96 14.92 L30.66 25 A2.8 2.8 0 0 0 32.69 25.67 C35.02 25.51 37.38 25.45 39.73 25.45 C42.09 25.45 44.45 25.51 46.78 25.67 A2.8 2.8 0 0 0 48.8 25 L60.5 14.92 A3.2 3.2 0 0 1 65.75 16.89 Q68.72 37.84 69.98 54.8 C58.89 54.14 48.05 55.41 39.73 58.87 C31.41 55.41 20.59 54.14 9.48 54.8 Z M23.13 48.82 A4.1 4.1 0 1 0 31.34 48.82 A4.1 4.1 0 1 0 23.13 48.82 Z M48.13 48.82 A4.1 4.1 0 1 0 56.33 48.82 A4.1 4.1 0 1 0 48.13 48.82 Z M16.5 20.7 A1.8 1.8 0 0 1 19.46 19.57 L23.95 23.43 A1.8 1.8 0 0 1 23.62 26.38 L18.27 29.26 A1.8 1.8 0 0 1 15.62 27.44 Z M63.84 27.44 A1.8 1.8 0 0 1 61.2 29.26 L55.86 26.38 A1.8 1.8 0 0 1 55.53 23.43 L60 19.57 A1.8 1.8 0 0 1 62.97 20.7 Z" fill="currentColor" fill-rule="evenodd"/>
+        <path d="M39.73 61.7 C30.26 57.43 17.18 56.31 3.91 57.91 Q1.73 58.2 1.73 60.4 L1.73 85.5 Q1.73 87.7 3.91 87.41 C17.18 85.81 30.26 86.91 39.73 90.7 C49.21 86.91 62.3 85.81 75.55 87.41 Q77.73 87.7 77.73 85.5 L77.73 60.4 Q77.73 58.2 75.55 57.91 C62.3 56.31 49.21 57.43 39.73 61.7 Z M38.44 66.2 A1.3 1.3 0 0 1 41.03 66.2 L41.03 86.2 A1.3 1.3 0 0 1 38.44 86.2 Z M59.33 63.06 Q61.19 70.45 68.58 72.3 Q61.19 74.15 59.33 81.54 Q57.48 74.15 50.09 72.3 Q57.48 70.45 59.33 63.06 Z" fill="currentColor" fill-rule="evenodd"/>
+        <path d="M80.33 72.63 C80.89 71.8 81.3 70.88 81.67 69.72 C82.23 67.88 82.45 66.09 82.33 63.86 C82.28 62.62 82.22 61.46 82.14 60.36 C82.06 59.27 81.98 58.29 81.86 57.35 C81.75 56.41 81.62 55.64 81.45 54.86 C81.28 54.09 81.11 53.53 80.88 52.93 A3.3 3.3 0 0 1 87 50.47 C87.36 51.37 87.67 52.43 87.89 53.42 C88.11 54.39 88.28 55.49 88.42 56.55 C88.55 57.61 88.64 58.76 88.72 59.91 C88.8 61.06 88.86 62.28 88.94 63.54 C89.06 66.31 88.72 69.27 87.97 71.68 C87.19 74.14 85.78 76.66 84.11 78.46 C83.08 79.54 81.78 80.55 80.33 81.35 Z" fill="currentColor"/>
+        <path d="M58.03 6.59 L58.02 6.32 L57.94 5.95 L57.84 5.59 L57.67 5.17 L57.5 4.86 L57.3 4.58 L57.08 4.31 L56.69 3.89 L56.06 3.39 L55.53 3.03 L55.16 2.81 L54.17 2.32 L52.99 1.86 L51.7 1.45 L50.31 1.09 L48.81 0.78 L47.21 0.51 L45.56 0.3 L43.28 0.11 L41.52 0.03 L39.73 0 L37.38 0.05 L35.62 0.15 L33.91 0.3 L32.26 0.51 L30.66 0.78 L29.16 1.09 L27.77 1.45 L26.48 1.86 L25.3 2.32 L24.31 2.81 L23.94 3.03 L23.41 3.39 L22.78 3.89 L22.38 4.31 L22.17 4.58 L21.98 4.86 L21.8 5.17 L21.62 5.59 L21.52 5.95 L21.45 6.32 L21.43 6.7 L21.45 7.08 L21.52 7.45 L21.62 7.81 L21.8 8.23 L21.98 8.54 L22.17 8.82 L22.38 9.09 L22.78 9.51 L23.41 10.01 L23.94 10.37 L24.31 10.59 L25.3 11.08 L26.48 11.54 L27.77 11.95 L29.16 12.31 L30.66 12.62 L32.26 12.89 L33.91 13.1 L36.19 13.29 L37.95 13.37 L39.74 13.4 L42.09 13.35 L43.84 13.25 L45.59 13.09 L47.23 12.88 L49.3 12.53 L50.77 12.2 L52.12 11.83 L53.35 11.41 L54.47 10.93 L55.47 10.4 L56.14 9.96 L56.61 9.58 L56.84 9.34 L57.17 8.99 L57.39 8.7 L57.58 8.4 L57.73 8.07 L57.88 7.72 L57.97 7.35 L58.03 6.98 Z M25.09 6.7 L25.37 6.42 L25.84 6.09 L26.52 5.73 L27.06 5.49 L28.03 5.13 L28.77 4.91 L30.41 4.5 L31.78 4.23 L32.76 4.08 L34.8 3.83 L36.41 3.7 L37.52 3.65 L39.73 3.6 L41.95 3.65 L43.05 3.7 L44.66 3.83 L46.71 4.08 L47.69 4.23 L49.05 4.5 L50.7 4.91 L51.44 5.13 L52.41 5.49 L52.95 5.73 L53.62 6.09 L54.11 6.42 L54.39 6.7 L54.11 6.98 L53.62 7.31 L52.95 7.67 L52.41 7.91 L51.44 8.27 L50.7 8.49 L49.05 8.9 L47.69 9.17 L46.71 9.32 L44.66 9.57 L43.05 9.7 L41.95 9.75 L39.73 9.8 L37.52 9.75 L36.41 9.7 L34.8 9.57 L32.76 9.32 L31.78 9.17 L30.41 8.9 L28.77 8.49 L28.03 8.27 L27.06 7.91 L26.52 7.67 L25.84 7.31 L25.37 6.98 Z" fill="currentColor" fill-rule="evenodd"/>
+      </svg>
+      <span class="brand-name">NeuroBook</span>
+      <span class="brand-edition" data-i18n="editionTag">宣纸书斋</span>
+    </div>
+
+    <nav class="stage-nav" aria-label="阶段直达切换器">
+      <button class="stage-tab active" data-stage="onboarding" id="nav-onboarding">
+        <span class="stage-num">一</span>
+        <span data-i18n="navOnboarding">首次引导</span>
+      </button>
+      <button class="stage-tab" data-stage="bookshelf" id="nav-bookshelf">
+        <span class="stage-num">二</span>
+        <span data-i18n="navBookshelf">书架</span>
+      </button>
+      <button class="stage-tab" data-stage="studio" id="nav-studio">
+        <span class="stage-num">三</span>
+        <span data-i18n="navStudio">模板开书台</span>
+      </button>
+      <button class="stage-tab" data-stage="arrival" id="nav-arrival">
+        <span class="stage-num">四</span>
+        <span data-i18n="navArrival">启程工作台</span>
+      </button>
+    </nav>
+
+    <div class="topbar-actions">
+      <button class="icon-btn" id="quick-lang-btn" title="切换语言">简 / EN</button>
+      <button class="icon-btn" id="quick-mode-btn" title="切换明暗主题">
+        <svg id="mode-icon-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></svg>
+        <span id="quick-mode-label">深焙书房</span>
+      </button>
+      <button class="account-chip" id="topbar-account-btn" title="账号状态">
+        <span class="avatar-dot" id="topbar-avatar">本</span>
+        <span id="topbar-account-name">仅本地使用</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <!-- ======================================================================
+         STAGE 1: 应用级首次引导
+         ====================================================================== -->
+    <section class="view-section active" id="stage-onboarding" aria-label="应用级首次引导">
+      <div class="onboarding-shell">
+        <aside class="step-ledger">
+          <div class="ledger-intro">
+            <h1 class="ledger-title" data-i18n="obHeading">整理你的书案</h1>
+            <p class="ledger-quote" data-i18n="obEpigraph">每一部长篇，都从一张合手的书桌开始。下列步骤皆可跳过，随时更改。</p>
+          </div>
+          <ol class="step-list" id="ob-step-list"></ol>
+          <div class="ledger-skip-wrap">
+            <button class="ledger-skip-btn" id="ob-skip-all-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+              <span data-i18n="skipAll">跳过全部引导，直入书架</span>
+            </button>
+          </div>
+        </aside>
+
+        <div class="folio-sheet">
+          <div id="ob-sheet-content"></div>
+          <div class="sheet-foot">
+            <div>
+              <button class="btn btn-ghost" id="ob-prev-btn">上一步</button>
+            </div>
+            <div class="sheet-foot-right">
+              <button class="btn btn-ghost" id="ob-skip-step-btn">跳过此步</button>
+              <button class="btn btn-primary" id="ob-next-btn">下一步</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         STAGE 2A: 书架（空态与已装入状态）
+         ====================================================================== -->
+    <section class="view-section" id="stage-bookshelf" aria-label="书架">
+      <div class="shelf-header">
+        <div>
+          <h1 class="shelf-title" data-i18n="shelfTitle">书架</h1>
+          <p class="shelf-subtitle" id="shelf-subtitle">本地作品库 · 所有书稿与设定均以明文文件保存在你的设备中</p>
+        </div>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <button class="btn btn-secondary btn-sm" id="shelf-quick-blank-btn">快速新建空书</button>
+          <button class="btn btn-cinnabar btn-sm" id="shelf-open-studio-btn">打开模板开书台</button>
+        </div>
+      </div>
+
+      <div id="shelf-body"></div>
+    </section>
+
+    <!-- ======================================================================
+         STAGE 2B: 仪式感模板开书台（3 步）
+         ====================================================================== -->
+    <section class="view-section" id="stage-studio" aria-label="模板开书台">
+      <div class="studio-header">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <button class="btn btn-ghost btn-sm" id="studio-back-shelf-btn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>
+            <span data-i18n="backToShelf">返回书架</span>
+          </button>
+          <span style="color:var(--rule-strong);">|</span>
+          <span class="serif" style="font-size:16px; font-weight:600;" data-i18n="studioName">模板开书台</span>
+        </div>
+
+        <div class="studio-steps" id="studio-step-nav">
+          <button class="studio-step-pill active" data-studio-step="1"><span class="studio-step-idx">一</span><span data-i18n="studioS1">择书格</span></button>
+          <span class="studio-step-sep">/</span>
+          <button class="studio-step-pill" data-studio-step="2"><span class="studio-step-idx">二</span><span data-i18n="studioS2">题书名与定装帧</span></button>
+          <span class="studio-step-sep">/</span>
+          <button class="studio-step-pill" data-studio-step="3"><span class="studio-step-idx">三</span><span data-i18n="studioS3">择启程方式</span></button>
+        </div>
+      </div>
+
+      <!-- Studio Step 1 Container -->
+      <div id="studio-panel-1"></div>
+      <!-- Studio Step 2 Container (kept mounted cleanly so live input never loses focus) -->
+      <div id="studio-panel-2" style="display:none;"></div>
+      <!-- Studio Step 3 Container -->
+      <div id="studio-panel-3" style="display:none;"></div>
+    </section>
+
+    <!-- ======================================================================
+         STAGE 3: 开书完成 / 进入工作台确认视图
+         ====================================================================== -->
+    <section class="view-section" id="stage-arrival" aria-label="开书完成与工作台启程">
+      <div id="arrival-body"></div>
+    </section>
+  </main>
+
+  <!-- API Guide Modal (Offline Self-Contained Reference) -->
+  <div class="modal-backdrop" id="api-guide-modal" role="dialog" aria-modal="true" aria-labelledby="api-guide-title">
+    <div class="modal-paper">
+      <div class="modal-head">
+        <h3 class="modal-title" id="api-guide-title">API 配置图文指南</h3>
+        <button class="icon-btn" id="close-guide-modal-btn">关闭</button>
+      </div>
+      <p class="kai" style="margin:0 0 14px; color:var(--ink-2); font-size:13.5px;">
+        密钥仅保存在你本机的系统钥匙串与工作区配置中，NeuroBook 不会经由第三方中转你的书稿。
+      </p>
+      <ol class="guide-steps">
+        <li><strong>获取密钥</strong>：在所选服务商控制台（如 DeepSeek、OpenAI、Anthropic 或 Gemini）新建一枚专用 API Key，建议设置月度消费上限。</li>
+        <li><strong>选择主力模型</strong>：日常续写与设定整理推荐使用推理稳定、长上下文友好的主力对话模型；若在本机运行 Ollama，则无需填写密钥。</li>
+        <li><strong>连通检测</strong>：点击「检测并绑定主力模型」会发起一次极小的握手请求，确认地址与权限有效后即自动绑定。</li>
+      </ol>
+      <div class="paper-note" style="margin-bottom:18px;">
+        正式应用中，此处将直接打开官方文档站 <span class="mono">docs.neurobook.app/guides/api-setup</span> 的图文步骤页。
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:10px;">
+        <button class="btn btn-primary btn-sm" id="confirm-guide-modal-btn">知道了，回到配置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ======================================================================
+         Data Models: Themes, Providers, Cover Palettes, Templates
+         ====================================================================== */
+      const PAPER_THEMES = [
+        {
+          id: 'xuan-light',
+          mode: 'light',
+          name: '宣纸暖白',
+          enName: 'Xuan Paper',
+          note: '温润米白 · 昼间长写',
+          bg: '#F7F4EE',
+          sheet: '#FDFBF7',
+          ink: '#1F1D1A',
+          accents: ['#9E3B2E', '#2F4A5C', '#96683C']
+        },
+        {
+          id: 'bamboo-light',
+          mode: 'light',
+          name: '竹笺素青',
+          enName: 'Bamboo Rag',
+          note: '清雅淡青 · 舒目澄明',
+          bg: '#F1F3EE',
+          sheet: '#F9FAF7',
+          ink: '#1D221E',
+          accents: ['#9A3F34', '#2C5058', '#32644D']
+        },
+        {
+          id: 'roast-dark',
+          mode: 'dark',
+          name: '深焙书房',
+          enName: 'Roast Study',
+          note: '暖炭象牙 · 深夜秉烛',
+          bg: '#181614',
+          sheet: '#211E1B',
+          ink: '#EAE4DA',
+          accents: ['#CC6857', '#729BB3', '#C89B67']
+        },
+        {
+          id: 'pine-dark',
+          mode: 'dark',
+          name: '松烟墨夜',
+          enName: 'Pine Ink Night',
+          note: '静谧墨青 · 沉心构思',
+          bg: '#14181B',
+          sheet: '#1B2125',
+          ink: '#E6E8E9',
+          accents: ['#CF6D5E', '#7EA9C2', '#6DA88B']
+        }
+      ];
+
+      const API_PROVIDERS = [
+        { id: 'deepseek', name: 'DeepSeek', model: 'deepseek-chat', endpoint: 'https://api.deepseek.com/v1', placeholder: 'sk-xxxxxxxxxxxxxxxxxxxxxxxx', needsKey: true, demoKey: 'sk-nb-demo-deepseek-9a4f2c' },
+        { id: 'openai', name: 'OpenAI', model: 'gpt-5.4', endpoint: 'https://api.openai.com/v1', placeholder: 'sk-proj-xxxxxxxxxxxxxxxx', needsKey: true, demoKey: 'sk-proj-nb-demo-openai-7e1b' },
+        { id: 'anthropic', name: 'Anthropic', model: 'claude-sonnet-4', endpoint: 'https://api.anthropic.com/v1', placeholder: 'sk-ant-xxxxxxxxxxxxxxxx', needsKey: true, demoKey: 'sk-ant-nb-demo-claude-3c8a' },
+        { id: 'gemini', name: 'Gemini', model: 'gemini-2.5-pro', endpoint: 'https://generativelanguage.googleapis.com/v1beta', placeholder: 'AIzaSyxxxxxxxxxxxxxxxx', needsKey: true, demoKey: 'AIzaSy-nb-demo-gemini-5d2e' },
+        { id: 'custom', name: '自定义中转站', model: 'deepseek-r1 / claude-sonnet', endpoint: 'https://your-relay.example.com/v1', placeholder: 'sk-relay-xxxxxxxxxxxxxxxx', needsKey: true, demoKey: 'sk-relay-nb-demo-8821' },
+        { id: 'ollama', name: '本机 Ollama', model: 'qwen3:14b', endpoint: 'http://127.0.0.1:11434/v1', placeholder: '本机免密钥（可选填）', needsKey: false, demoKey: '' }
+      ];
+
+      const COVER_PALETTES = [
+        { id: 'pine-ink', name: '松烟墨', bg: '#26282A', fg: '#EFE7D8', rule: 'rgba(218, 193, 146, 0.42)', seal: '#D26B59', ribbon: '#9E3B2E' },
+        { id: 'xuan-raw', name: '宣纸素', bg: '#F2ECE0', fg: '#231F1B', rule: 'rgba(35, 31, 27, 0.28)', seal: '#A33A2C', ribbon: '#2F4A5C' },
+        { id: 'indigo-cloth', name: '黛青布', bg: '#273D4C', fg: '#ECE7DC', rule: 'rgba(222, 212, 192, 0.36)', seal: '#D67B66', ribbon: '#B7884E' },
+        { id: 'cinnabar-silk', name: '朱砂锦', bg: '#7A3128', fg: '#F6EDE0', rule: 'rgba(241, 215, 168, 0.40)', seal: '#F0CFA0', ribbon: '#2A2724' },
+        { id: 'ochre-linen', name: '赭石笺', bg: '#845E3B', fg: '#F8F1E4', rule: 'rgba(248, 241, 228, 0.38)', seal: '#F5DFB8', ribbon: '#3C2D22' },
+        { id: 'moss-cloth', name: '苔绿绸', bg: '#30483C', fg: '#EFEAE0', rule: 'rgba(226, 214, 187, 0.36)', seal: '#D78A68', ribbon: '#9E3B2E' }
+      ];
+
+      const TEMPLATES = [
+        {
+          id: 'blank',
+          category: 'genre',
+          categoryLabel: '题材模板',
+          sourceLabel: '内置基础',
+          seal: '稿',
+          name: '空白手稿',
+          tagline: '一叠未落墨的素纸，无预设字段与干扰。',
+          defaultTitle: '无题手稿',
+          inspoTitles: ['长夜微尘', '冬日来信', '南窗旧事', '无题手稿'],
+          defaultSubtitle: '从第一段正文直接开始书写',
+          defaultCover: 'xuan-raw',
+          defaultLayout: 'horizontal',
+          calendar: '不预设历法（随写补充）',
+          canonGroups: ['人物', '地点', '笔记'],
+          characters: [],
+          chapters: [
+            { vol: '正文', items: ['第一章'] }
+          ],
+          options: []
+        },
+        {
+          id: 'xianxia',
+          category: 'genre',
+          categoryLabel: '题材模板',
+          sourceLabel: '内置题材',
+          seal: '仙',
+          name: '东方仙侠',
+          tagline: '太初纪年、境界宗门与法宝脉络一应齐备。',
+          defaultTitle: '青冥问道录',
+          inspoTitles: ['青冥问道录', '山海剑心', '太初长生劫', '云深归鹤'],
+          defaultSubtitle: '一剑破开云海日，方知身在太初年',
+          defaultCover: 'indigo-cloth',
+          defaultLayout: 'vertical',
+          calendar: '太初历（甲子纪年 · 节气）',
+          canonGroups: ['修士人物', '境界体系', '宗门势力', '法宝丹药', '洞天福地'],
+          characters: [
+            { name: '沈清秋', role: '外门执剑弟子', desc: '出身寒微，佩一柄缺口古铁剑，性情沉静克制。' },
+            { name: '青云剑宗', role: '东洲名门', desc: '立于云海七峰之上，近年因灵脉衰减而暗流涌动。' }
+          ],
+          chapters: [
+            { vol: '第一卷 · 问剑山门', items: ['第一章 · 试剑石前', '第二章 · 残卷引气'] }
+          ],
+          options: [
+            { key: 'calendarName', label: '历法名称', type: 'text', defaultVal: '太初历', placeholder: '例如：太初历、大衍纪年' },
+            { key: 'realmSystem', label: '境界体系预设', type: 'select', defaultVal: '传统九境（炼气至渡劫）', choices: ['传统九境（炼气至渡劫）', '武道先天与陆地神仙', '暂不预设，随写自定'] }
+          ]
+        },
+        {
+          id: 'fantasy',
+          category: 'genre',
+          categoryLabel: '题材模板',
+          sourceLabel: '内置题材',
+          seal: '幻',
+          name: '西方奇幻',
+          tagline: '纪年历法、魔力源流与王国阵营结构化建档。',
+          defaultTitle: '灰烬王座与星雾',
+          inspoTitles: ['灰烬王座与星雾', '霜冠编年史', '苍白塔的学徒', '银槲之盟'],
+          defaultSubtitle: '旧神沉眠后的第三百年，星雾重新漫过边境',
+          defaultCover: 'pine-ink',
+          defaultLayout: 'horizontal',
+          calendar: '辉光纪元（十二月历）',
+          canonGroups: ['角色档案', '魔力与法则', '王国阵营', '地理版图', '圣遗物'],
+          characters: [
+            { name: '艾琳娜·晨星', role: '流亡测绘师', desc: '随身携带能感知魔网裂隙的黄铜星盘。' },
+            { name: '白塔议会', role: '法师联盟', desc: '掌控北境贸易航道与高环法术许可。' }
+          ],
+          chapters: [
+            { vol: '第一部 · 边境雾起', items: ['第一章 · 熄灭的灯塔', '第二章 · 裂隙测绘稿'] }
+          ],
+          options: [
+            { key: 'eraName', label: '纪年名称', type: 'text', defaultVal: '辉光纪元', placeholder: '例如：辉光纪元、旧日历' },
+            { key: 'magicSystem', label: '魔力体系', type: 'select', defaultVal: '元素魔网与环位法术', choices: ['元素魔网与环位法术', '古老血脉与真名契约', '低魔写实政治奇幻'] }
+          ]
+        },
+        {
+          id: 'urban',
+          category: 'genre',
+          categoryLabel: '题材模板',
+          sourceLabel: '内置题材',
+          seal: '都',
+          name: '现代都市',
+          tagline: '公历日程、人物关系网与行业组织清晰排布。',
+          defaultTitle: '梅雨季的第七封信',
+          inspoTitles: ['梅雨季的第七封信', '城南旧书店', '深夜电台与白昼', '玻璃幕墙之外'],
+          defaultSubtitle: '在两千万人的城市里，打捞一段被折叠的记忆',
+          defaultCover: 'ochre-linen',
+          defaultLayout: 'horizontal',
+          calendar: '公历（精确至年月日）',
+          canonGroups: ['人物与关系', '公司与组织', '城市地标', '事件线索'],
+          characters: [
+            { name: '顾言', role: '旧书修复师', desc: '在老街巷尾经营修复工作室，擅长从纸页细节读出往事。' },
+            { name: '清河书局', role: '独立出版机构', desc: '曾在上世纪九十年代出版过一套下落不明的绝版丛书。' }
+          ],
+          chapters: [
+            { vol: '第一卷 · 入梅', items: ['第一章 · 夹在书页里的车票', '第二章 · 失约的采访'] }
+          ],
+          options: [
+            { key: 'eraYear', label: '时代坐标', type: 'select', defaultVal: '当代都市（2026）', choices: ['当代都市（2026）', '千禧复古（2000）', '近未来都会（2038）'] },
+            { key: 'stageCity', label: '核心舞台', type: 'text', defaultVal: '临海一线都会', placeholder: '例如：江城、临海都会、雪国小城' }
+          ]
+        },
+        {
+          id: 'xingxia',
+          category: 'sample',
+          categoryLabel: '官方样书',
+          sourceLabel: '官方示例 · 含完整三章与世界引擎状态',
+          seal: '星',
+          name: '示例书 · 星瑕',
+          tagline: '前最强魔法少女隐退，以哥哥身份接妹妹回家住。',
+          defaultTitle: '星瑕',
+          inspoTitles: ['星瑕'],
+          defaultSubtitle: '蓝星表层联邦与里层超凡世界的日常物语',
+          defaultCover: 'cinnabar-silk',
+          defaultLayout: 'horizontal',
+          isOfficialSample: true,
+          calendar: '蓝星联邦历（含前史与分章变更轴）',
+          canonGroups: ['人物与马甲', '状态面板（存款/魔力）', '官方与里层组织', '认知滤镜规则', '未决伏笔'],
+          characters: [
+            { name: '星瑕', role: '隐退魔法少女 / “哥哥”', desc: '前蓝星最强魔法少女，维持认知滤镜以哥哥形象照顾妹妹，手头存款四万。' },
+            { name: '星瑾', role: '妹妹', desc: '只认识“哥哥”，还在因为当年失联而生他的气。' },
+            { name: '彗', role: '挚友', desc: '制作魔偶替身，协助星瑕逃离魔法少女部的软禁。' }
+          ],
+          chapters: [
+            { vol: '第一卷 · 好哥哥实习期', items: ['第 1 章 · 好哥哥真难当', '第 2 章 · 用钱说话', '第 3 章 · 魔力回流与余波'] }
+          ],
+          options: []
+        },
+        {
+          id: 'rp-theater',
+          category: 'plugin',
+          categoryLabel: '插件扩展',
+          sourceLabel: '插件提供 · projects.templates / nb-rp-theater',
+          seal: '剧',
+          name: 'RP 纯文字剧场',
+          tagline: '多角色对话戏本、视角切换与场景幕布卡片。',
+          defaultTitle: '雾港酒馆幕间戏',
+          inspoTitles: ['雾港酒馆幕间戏', '雪夜列车对谈录', '无名剧团排演稿'],
+          defaultSubtitle: '双人或群像纯文字对戏的轻量剧场工作区',
+          defaultCover: 'moss-cloth',
+          defaultLayout: 'horizontal',
+          pluginId: 'nb-rp-theater@0.4.2',
+          calendar: '幕次与场记编号',
+          canonGroups: ['出场角色卡', '场景幕布', '秘密台本', '对戏规则'],
+          characters: [
+            { name: '旅人甲', role: '持旧怀表的来客', desc: '推开酒馆木门时，怀表正停在十一点五十五分。' }
+          ],
+          chapters: [
+            { vol: '第一幕 · 落座', items: ['第一场 · 雨声与门铃', '第二场 · 桌下交换的纸条'] }
+          ],
+          options: [
+            { key: 'rpPov', label: '叙事人称', type: 'select', defaultVal: '第一人称沉浸对戏', choices: ['第一人称沉浸对戏', '第三人称文学群像'] },
+            { key: 'rpDice', label: '检定机制', type: 'select', defaultVal: '纯文字自由演绎', choices: ['纯文字自由演绎', '启用轻量化暗骰检定'] }
+          ]
+        },
+        {
+          id: 'cthulhu',
+          category: 'plugin',
+          categoryLabel: '插件扩展',
+          sourceLabel: '社区插件 · projects.templates / mythos-investigator',
+          seal: '秘',
+          name: '克苏鲁悬疑',
+          tagline: '调查员档案、理智波动追踪与实证线索链板。',
+          defaultTitle: '潮汐钟楼调查笔记',
+          inspoTitles: ['潮汐钟楼调查笔记', '阿卡姆雨雾档案', '寂静灯塔的回声'],
+          defaultSubtitle: '不可名状之物藏匿于泛黄报纸与褪色海图之间',
+          defaultCover: 'pine-ink',
+          defaultLayout: 'vertical',
+          pluginId: 'mythos-investigator@1.1.0',
+          calendar: '1926 年档案日志历',
+          canonGroups: ['调查员与理智', '物证与剪报', '密教线索', '异界典籍'],
+          characters: [
+            { name: '陆沉舟', role: '民俗学讲师', desc: '因一封寄自废弃灯塔的挂号信踏上潮汐镇。' }
+          ],
+          chapters: [
+            { vol: '案卷一 · 退潮之时', items: ['第一日 · 挂号信与湿盐味', '第二日 · 镇志里被撕去的一页'] }
+          ],
+          options: [
+            { key: 'eraSetting', label: '调查年代', type: 'select', defaultVal: '1920s 复古海港', choices: ['1920s 复古海港', '当代都市怪谈', '民国旧沪谜案'] },
+            { key: 'clueTrack', label: '案卷模式', type: 'select', defaultVal: '理智值与证据链双轨', choices: ['理智值与证据链双轨', '纯推理悬疑无数值'] }
+          ]
+        }
+      ];
+
+      /* ======================================================================
+         i18n Copy Dictionary (Core Chrome & Interactive Labels)
+         ====================================================================== */
+      const I18N = {
+        zh: {
+          editionTag: '宣纸书斋',
+          navOnboarding: '首次引导',
+          navBookshelf: '书架',
+          navStudio: '模板开书台',
+          navArrival: '启程工作台',
+          obHeading: '整理你的书案',
+          obEpigraph: '每一部长篇，都从一张合手的书桌开始。下列步骤皆可跳过，随时更改。',
+          skipAll: '跳过全部引导，直入书架',
+          shelfTitle: '书架',
+          backToShelf: '返回书架',
+          studioName: '模板开书台',
+          studioS1: '择书格',
+          studioS2: '题书名与定装帧',
+          studioS3: '择启程方式',
+          prev: '上一步',
+          skipStep: '跳过此步',
+          next: '下一步',
+          enterShelf: '步入书架'
+        },
+        en: {
+          editionTag: 'Xuan Atelier',
+          navOnboarding: 'Onboarding',
+          navBookshelf: 'Bookshelf',
+          navStudio: 'Book Studio',
+          navArrival: 'Workbench',
+          obHeading: 'Prepare Your Desk',
+          obEpigraph: 'Every long-form novel starts with a desk that feels right. Every step is optional and changeable anytime.',
+          skipAll: 'Skip setup, go to Bookshelf',
+          shelfTitle: 'Bookshelf',
+          backToShelf: 'Back to Shelf',
+          studioName: 'Bookmaking Studio',
+          studioS1: 'Choose Template',
+          studioS2: 'Title & Binding',
+          studioS3: 'Choose Launch',
+          prev: 'Back',
+          skipStep: 'Skip Step',
+          next: 'Continue',
+          enterShelf: 'Enter Bookshelf'
+        }
+      };
+
+      /* ======================================================================
+         Application State
+         ====================================================================== */
+      const state = {
+        stage: 'onboarding', // 'onboarding' | 'bookshelf' | 'studio' | 'arrival'
+        lang: 'zh',          // 'zh' | 'en'
+        theme: 'xuan-light', // 'xuan-light' | 'bamboo-light' | 'roast-dark' | 'pine-dark'
+        mode: 'light',       // 'light' | 'dark'
+
+        // Onboarding
+        obStep: 1,           // 1..5
+        account: {
+          signedIn: false,
+          authenticating: false,
+          name: '林见微',
+          email: 'linjianwei@neurobook.app',
+          initials: '林'
+        },
+        workbenchMode: 'scene', // 'scene' | 'ide'
+        aiLevel: 'light',       // 'handcraft' | 'light' | 'cocreate'
+        forceExpandAi: false,
+
+        api: {
+          provider: 'deepseek',
+          key: '',
+          endpoint: 'https://api.deepseek.com/v1',
+          showKey: false,
+          status: 'idle', // 'idle' | 'testing' | 'connected' | 'error'
+          boundModel: '',
+          latencyMs: 0,
+          message: ''
+        },
+
+        desktopPrefs: {
+          shortcut: true,
+          tray: false,
+          telemetry: false
+        },
+
+        // Bookshelf & Studio
+        books: [], // created/loaded books in this session
+        studioStep: 1, // 1..3
+        templateFilter: 'all', // 'all' | 'genre' | 'sample' | 'plugin'
+        selectedTemplateId: 'xianxia',
+
+        draft: {
+          title: '青冥问道录',
+          subtitle: '一剑破开云海日，方知身在太初年',
+          author: '',
+          coverId: 'indigo-cloth',
+          layout: 'vertical', // 'vertical' | 'horizontal'
+          saveDir: '~/NeuroBook/作品',
+          options: {
+            calendarName: '太初历',
+            realmSystem: '传统九境（炼气至渡劫）'
+          },
+          launchChoice: 'write', // 'write' | 'canon' | 'cocreate'
+          cocreateIdea: ''
+        },
+
+        activeBook: null // last created/opened book for Stage 3 arrival view
+      };
+
+      /* ======================================================================
+         Helpers
+         ====================================================================== */
+      const $ = (sel) => document.querySelector(sel);
+      const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function getTemplate(id) {
+        return TEMPLATES.find((t) => t.id === id) || TEMPLATES[0];
+      }
+
+      function getCover(id) {
+        return COVER_PALETTES.find((c) => c.id === id) || COVER_PALETTES[0];
+      }
+
+      function getProvider(id) {
+        return API_PROVIDERS.find((p) => p.id === id) || API_PROVIDERS[0];
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = $('#toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+      }
+
+      function setTheme(themeId) {
+        const t = PAPER_THEMES.find((x) => x.id === themeId) || PAPER_THEMES[0];
+        state.theme = t.id;
+        state.mode = t.mode;
+        document.documentElement.setAttribute('data-theme', t.id);
+        document.documentElement.setAttribute('data-mode', t.mode);
+        updateTopbar();
+        if (state.stage === 'onboarding' && (state.obStep === 1 || state.obStep === 5)) {
+          renderOnboarding();
+        }
+      }
+
+      function toggleLightDark(targetMode) {
+        const nextMode = targetMode || (state.mode === 'light' ? 'dark' : 'light');
+        if (nextMode === 'light') {
+          setTheme(state.theme === 'bamboo-light' ? 'bamboo-light' : 'xuan-light');
+        } else {
+          setTheme(state.theme === 'pine-dark' ? 'pine-dark' : 'roast-dark');
+        }
+      }
+
+      function setLang(lang) {
+        state.lang = lang;
+        document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+        applyI18n();
+        renderAllActive();
+      }
+
+      function applyI18n() {
+        const dict = I18N[state.lang] || I18N.zh;
+        $$('[data-i18n]').forEach((el) => {
+          const key = el.getAttribute('data-i18n');
+          if (dict[key]) el.textContent = dict[key];
+        });
+        updateTopbar();
+      }
+
+      function updateTopbar() {
+        // Stage tabs
+        $$('.stage-tab').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.stage === state.stage);
+        });
+
+        // Quick mode button
+        const modeLabel = $('#quick-mode-label');
+        const modeIcon = $('#mode-icon-svg');
+        if (state.mode === 'light') {
+          modeLabel.textContent = state.lang === 'en' ? 'Roast Dark' : '深焙书房';
+          modeIcon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+        } else {
+          modeLabel.textContent = state.lang === 'en' ? 'Xuan Light' : '宣纸暖白';
+          modeIcon.innerHTML = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>';
+        }
+
+        // Quick lang button
+        $('#quick-lang-btn').textContent = state.lang === 'zh' ? '简 / EN' : 'EN / 简';
+
+        // Account chip
+        const chip = $('#topbar-account-btn');
+        const avatar = $('#topbar-avatar');
+        const nameEl = $('#topbar-account-name');
+        if (state.account.signedIn) {
+          chip.classList.add('signed-in');
+          avatar.textContent = state.account.initials;
+          nameEl.textContent = state.account.name;
+        } else {
+          chip.classList.remove('signed-in');
+          avatar.textContent = state.lang === 'en' ? 'L' : '本';
+          nameEl.textContent = state.lang === 'en' ? 'Local · Sign in' : '仅本地 · 登录';
+        }
+      }
+
+      function goToStage(stage) {
+        state.stage = stage;
+        $$('.view-section').forEach((s) => s.classList.remove('active'));
+        const target = $('#stage-' + stage);
+        if (target) target.classList.add('active');
+        updateTopbar();
+        renderAllActive();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+
+      function renderAllActive() {
+        if (state.stage === 'onboarding') renderOnboarding();
+        if (state.stage === 'bookshelf') renderBookshelf();
+        if (state.stage === 'studio') renderStudio();
+        if (state.stage === 'arrival') renderArrival();
+      }
+
+      function syncDraftToTemplate(templateId) {
+        const tpl = getTemplate(templateId);
+        state.selectedTemplateId = tpl.id;
+        state.draft.title = tpl.defaultTitle;
+        state.draft.subtitle = tpl.defaultSubtitle;
+        state.draft.coverId = tpl.defaultCover;
+        state.draft.layout = tpl.defaultLayout;
+        const opts = {};
+        tpl.options.forEach((o) => { opts[o.key] = o.defaultVal; });
+        state.draft.options = opts;
+      }
+
+      function getRecommendedLaunch() {
+        if (state.aiLevel === 'cocreate') return 'cocreate';
+        return 'write';
+      }
+
+      function triggerOidcLogin(onDone) {
+        if (state.account.authenticating) return;
+        state.account.authenticating = true;
+        renderAllActive();
+        setTimeout(() => {
+          state.account.authenticating = false;
+          state.account.signedIn = true;
+          updateTopbar();
+          showToast(state.lang === 'en' ? 'Signed in as Lin Jianwei' : '已通过浏览器回环登录：林见微');
+          renderAllActive();
+          if (onDone) onDone();
+        }, 720);
+      }
+
+      /* ======================================================================
+         Reusable 3D Physical Hardcover Book Renderer
+         ====================================================================== */
+      function renderBook3DMarkup({ title, subtitle, author, coverId, layout, seal, seriesTag, size = 'lg', idPrefix = '' }) {
+        const cov = getCover(coverId);
+        const displayTitle = (title || '').trim() || '未命名手稿';
+        const displaySub = (subtitle || '').trim() || '落笔成章，藏之名山';
+        const displayAuthor = (author || '').trim() || (state.account.signedIn ? state.account.name : '执笔人');
+        const styleVars = `--book-bg:${cov.bg}; --book-fg:${cov.fg}; --book-rule:${cov.rule}; --book-seal:${cov.seal}; --book-ribbon:${cov.ribbon};`;
+
+        if (size === 'sm') {
+          return `
+            <div class="book-3d size-sm" style="${styleVars}">
+              <div class="book-cover-surface">
+                <div class="book-spine-groove"></div>
+                <div class="book-inner-frame">
+                  <div class="book-title-mini">${escapeHtml(displayTitle)}</div>
+                  <div style="display:flex; justify-content:flex-end;">
+                    <span class="book-chop-seal">${escapeHtml(seal || '书')}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        const isVert = layout === 'vertical';
+        const innerHtml = isVert
+          ? `
+            <div class="book-vertical-main">
+              <div class="book-title-live" ${idPrefix ? `id="${idPrefix}-title"` : ''}>${escapeHtml(displayTitle)}</div>
+              <p class="book-sub-live" ${idPrefix ? `id="${idPrefix}-sub"` : ''}>${escapeHtml(displaySub)}</p>
+            </div>
+            <div class="book-meta-col">
+              <span class="book-chop-seal">${escapeHtml(seal || '书')}</span>
+              <span class="book-author-line" ${idPrefix ? `id="${idPrefix}-author"` : ''}>${escapeHtml(displayAuthor)} 著</span>
+            </div>
+          `
+          : `
+            <div>
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                <span class="book-series-tag">${escapeHtml(seriesTag || 'NEUROBOOK PRESS')}</span>
+                <span class="book-chop-seal">${escapeHtml(seal || '书')}</span>
+              </div>
+              <div class="book-title-live" ${idPrefix ? `id="${idPrefix}-title"` : ''}>${escapeHtml(displayTitle)}</div>
+              <p class="book-sub-live" ${idPrefix ? `id="${idPrefix}-sub"` : ''}>${escapeHtml(displaySub)}</p>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between; padding-top:10px; border-top:1px solid var(--book-rule);">
+              <span class="book-author-line" ${idPrefix ? `id="${idPrefix}-author"` : ''}>${escapeHtml(displayAuthor)} 著</span>
+              <span class="book-series-tag">初版</span>
+            </div>
+          `;
+
+        return `
+          <div class="book-3d size-${size} layout-${isVert ? 'vertical' : 'horizontal'}" ${idPrefix ? `id="${idPrefix}-book"` : ''} style="${styleVars}">
+            <div class="book-ribbon"></div>
+            <div class="book-cover-surface">
+              <div class="book-spine-groove"></div>
+              <div class="book-inner-frame" ${idPrefix ? `id="${idPrefix}-frame"` : ''}>
+                ${innerHtml}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      /* ======================================================================
+         STAGE 1: Onboarding Renderer (5 Steps)
+         ====================================================================== */
+      function getOnboardingStepsMeta() {
+        const isHandcraft = state.aiLevel === 'handcraft';
+        const curTheme = PAPER_THEMES.find((t) => t.id === state.theme);
+        const aiLabels = { handcraft: '纯手搓', light: '轻量协作', cocreate: '深度共创' };
+        const wbLabels = { scene: '场景模式', ide: 'IDE 模式' };
+        return [
+          {
+            step: 1,
+            num: '壹',
+            label: state.lang === 'en' ? 'Appearance & Language' : '外观与语言',
+            sub: `${state.lang === 'zh' ? '简体中文' : 'English'} · ${curTheme.name}`
+          },
+          {
+            step: 2,
+            num: '贰',
+            label: state.lang === 'en' ? 'Sign in (Optional)' : '登录账号（可选）',
+            sub: state.account.signedIn ? `已登录 · ${state.account.name}` : '仅本地使用'
+          },
+          {
+            step: 3,
+            num: '叁',
+            label: state.lang === 'en' ? 'Writing Preferences' : '偏好选择',
+            sub: `${wbLabels[state.workbenchMode]} · ${aiLabels[state.aiLevel]}`
+          },
+          {
+            step: 4,
+            num: '肆',
+            label: state.lang === 'en' ? 'AI Capability' : '配置 AI 能力',
+            sub: isHandcraft && !state.forceExpandAi
+              ? '已随纯手搓折叠'
+              : (state.api.status === 'connected' ? `已绑定 · ${state.api.boundModel}` : '待配置或跳过')
+          },
+          {
+            step: 5,
+            num: '伍',
+            label: state.lang === 'en' ? 'Enter Bookshelf' : '完成进入书架',
+            sub: '核对书案并启程'
+          }
+        ];
+      }
+
+      function renderOnboarding() {
+        const steps = getOnboardingStepsMeta();
+        const listEl = $('#ob-step-list');
+        listEl.innerHTML = steps.map((s) => `
+          <li>
+            <button class="step-item-btn ${s.step === state.obStep ? 'active' : ''} ${s.step < state.obStep ? 'done' : ''}" data-ob-jump="${s.step}">
+              <span class="step-num-badge">${s.step < state.obStep ? '✓' : s.num}</span>
+              <span class="step-item-text">
+                <span class="step-item-label">${escapeHtml(s.label)}</span>
+                <span class="step-item-sub">${escapeHtml(s.sub)}</span>
+              </span>
+            </button>
+          </li>
+        `).join('');
+
+        $$('[data-ob-jump]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.obStep = Number(btn.dataset.obJump);
+            renderOnboarding();
+          });
+        });
+
+        const contentEl = $('#ob-sheet-content');
+        if (state.obStep === 1) renderObStep1(contentEl);
+        else if (state.obStep === 2) renderObStep2(contentEl);
+        else if (state.obStep === 3) renderObStep3(contentEl);
+        else if (state.obStep === 4) renderObStep4(contentEl);
+        else renderObStep5(contentEl);
+
+        // Footer buttons
+        const dict = I18N[state.lang];
+        const prevBtn = $('#ob-prev-btn');
+        const skipStepBtn = $('#ob-skip-step-btn');
+        const nextBtn = $('#ob-next-btn');
+
+        prevBtn.style.visibility = state.obStep === 1 ? 'hidden' : 'visible';
+        prevBtn.textContent = dict.prev;
+
+        if (state.obStep === 5) {
+          skipStepBtn.style.display = 'none';
+          nextBtn.textContent = dict.enterShelf;
+          nextBtn.className = 'btn btn-cinnabar';
+        } else {
+          skipStepBtn.style.display = 'inline-flex';
+          skipStepBtn.textContent = state.obStep === 2
+            ? (state.lang === 'en' ? 'Skip, Local Only' : '跳过，仅本地使用')
+            : (state.obStep === 4 && state.aiLevel === 'handcraft' && !state.forceExpandAi
+              ? '跳过，以后再配'
+              : dict.skipStep);
+          nextBtn.textContent = (state.obStep === 4 && state.aiLevel === 'handcraft' && !state.forceExpandAi)
+            ? '继续下一步'
+            : dict.next;
+          nextBtn.className = 'btn btn-primary';
+        }
+      }
+
+      function renderObStep1(container) {
+        container.innerHTML = `
+          <div class="sheet-head">
+            <div>
+              <h2 class="sheet-title">${state.lang === 'en' ? 'Appearance & Language' : '外观与语言'}</h2>
+              <p class="sheet-desc">${state.lang === 'en' ? 'Set the reading tone of your studio. Changes take effect immediately.' : '选择界面语言与纸墨明暗，所有调整实时呈现在当前书案上。'}</p>
+            </div>
+            <span class="stamp">第 1 / 5 步</span>
+          </div>
+          <div class="sheet-body">
+            <div class="two-col-inline field-block">
+              <div>
+                <div class="field-label"><span>界面语言</span><span class="field-hint">Language</span></div>
+                <div class="segment-group" style="width:100%;">
+                  <button class="segment-btn ${state.lang === 'zh' ? 'active' : ''}" data-set-lang="zh">简体中文</button>
+                  <button class="segment-btn ${state.lang === 'en' ? 'active' : ''}" data-set-lang="en">English</button>
+                </div>
+              </div>
+              <div>
+                <div class="field-label"><span>明暗基调</span><span class="field-hint">实时切换整页</span></div>
+                <div class="segment-group" style="width:100%;">
+                  <button class="segment-btn ${state.mode === 'light' ? 'active' : ''}" data-set-mode="light">宣纸暖白</button>
+                  <button class="segment-btn ${state.mode === 'dark' ? 'active' : ''}" data-set-mode="dark">深焙书房</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="field-block">
+              <div class="field-label">
+                <span>纸墨与书房主题</span>
+                <span class="field-hint">点击任意纸卡预览整页质感</span>
+              </div>
+              <div class="theme-grid">
+                ${PAPER_THEMES.map((t) => `
+                  <button class="theme-card ${state.theme === t.id ? 'selected' : ''}" data-pick-theme="${t.id}">
+                    <div class="theme-preview" style="background:${t.bg};">
+                      <div style="background:${t.sheet}; border-radius:3px; padding:6px 7px; border:1px solid rgba(128,120,110,0.16);">
+                        <div class="theme-preview-line" style="width:58%; background:${t.ink}; margin-bottom:5px;"></div>
+                        <div class="theme-preview-line" style="width:86%; background:${t.ink}; opacity:0.35;"></div>
+                      </div>
+                      <div class="theme-preview-dots">
+                        ${t.accents.map((c) => `<span class="theme-preview-dot" style="background:${c};"></span>`).join('')}
+                      </div>
+                    </div>
+                    <span class="theme-card-name">${t.name}</span>
+                    <span class="theme-card-note">${t.note}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="paper-note kai">
+              「纸墨合宜，久视不倦。」后续也可以在右上角一键切换昼夜纸色，或跟随操作系统自动变更。
+            </div>
+          </div>
+        `;
+
+        $$('[data-set-lang]').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.setLang)));
+        $$('[data-set-mode]').forEach((b) => b.addEventListener('click', () => toggleLightDark(b.dataset.setMode)));
+        $$('[data-pick-theme]').forEach((b) => b.addEventListener('click', () => setTheme(b.dataset.pickTheme)));
+      }
+
+      function renderObStep2(container) {
+        const acc = state.account;
+        container.innerHTML = `
+          <div class="sheet-head">
+            <div>
+              <h2 class="sheet-title">${state.lang === 'en' ? 'Sign in to NeuroBook' : '登录 NeuroBook 账号'}</h2>
+              <p class="sheet-desc">完全可选。NeuroBook 是本地优先写作工具，不登录也能使用全部写作与本地模型功能。</p>
+            </div>
+            <span class="stamp">可选步骤</span>
+          </div>
+          <div class="sheet-body">
+            <div class="auth-panel">
+              <div class="auth-top">
+                <div class="auth-identity">
+                  <div class="auth-avatar-lg ${acc.signedIn ? 'logged' : ''}">
+                    ${acc.signedIn ? escapeHtml(acc.initials) : '墨'}
+                  </div>
+                  <div>
+                    <div class="serif" style="font-size:17px; font-weight:600;">
+                      ${acc.signedIn ? escapeHtml(acc.name) : 'NeuroBook 官方账号'}
+                    </div>
+                    <div style="font-size:12.5px; color:var(--ink-2); margin-top:2px;">
+                      ${acc.signedIn ? `${escapeHtml(acc.email)} · OIDC 回环认证已建立` : '通过浏览器安全回环（OIDC）完成登录，无需在应用内输入密码'}
+                    </div>
+                  </div>
+                </div>
+
+                <div style="display:flex; gap:8px; align-items:center;">
+                  ${acc.signedIn ? `
+                    <span class="stamp stamp-pine">已登录</span>
+                    <button class="btn btn-secondary btn-sm" id="ob-logout-btn">退出登录</button>
+                  ` : `
+                    <button class="btn btn-cinnabar" id="ob-oidc-login-btn" ${acc.authenticating ? 'disabled' : ''}>
+                      ${acc.authenticating ? '<span class="spinner"></span>等待浏览器授权…' : '通过浏览器登录'}
+                    </button>
+                  `}
+                </div>
+              </div>
+
+              ${acc.authenticating ? `
+                <div class="oidc-progress">
+                  <span class="spinner"></span>
+                  <span>正在监听本地 OIDC 回环地址 <span class="mono">127.0.0.1:48291/callback</span>，模拟授权返回中…</span>
+                </div>
+              ` : ''}
+
+              <div class="auth-benefits">
+                <div class="auth-benefit-item">
+                  <div class="auth-benefit-title">跨端账号与偏好同步</div>
+                  <div>在多台设备间同步主题、快捷键与作品目录索引。</div>
+                </div>
+                <div class="auth-benefit-item">
+                  <div class="auth-benefit-title">后续官方免费试用额度</div>
+                  <div>开放后可直接体验官方托管模型，无需自行折腾密钥。</div>
+                </div>
+                <div class="auth-benefit-item">
+                  <div class="auth-benefit-title">作品始终留存本机</div>
+                  <div>正文、设定与修改记录均保存在本地文件夹，随时可离线带走。</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="paper-note" style="margin-top:16px; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;">
+              <span>登录后可用于账号同步与后续官方免费试用额度；你也可以先以纯本地方式开始写作。</span>
+              ${!acc.signedIn ? '<button class="btn btn-secondary btn-sm" id="ob-local-only-btn">跳过，仅本地使用</button>' : ''}
+            </div>
+          </div>
+        `;
+
+        const loginBtn = $('#ob-oidc-login-btn');
+        if (loginBtn) loginBtn.addEventListener('click', () => triggerOidcLogin());
+
+        const logoutBtn = $('#ob-logout-btn');
+        if (logoutBtn) {
+          logoutBtn.addEventListener('click', () => {
+            state.account.signedIn = false;
+            updateTopbar();
+            showToast('已切换回仅本地使用');
+            renderOnboarding();
+          });
+        }
+
+        const localBtn = $('#ob-local-only-btn');
+        if (localBtn) {
+          localBtn.addEventListener('click', () => {
+            state.obStep = 3;
+            renderOnboarding();
+          });
+        }
+      }
+
+      function renderObStep3(container) {
+        const aiOptions = [
+          {
+            id: 'handcraft',
+            title: '纯手搓',
+            badge: '静默无扰',
+            desc: '默认隐藏所有 AI 面板，保留纸面专注写作，仅留随时可呼出的轻浮窗。选中后下一步自动折叠为跳过。'
+          },
+          {
+            id: 'light',
+            title: '轻量协作',
+            badge: '推荐',
+            desc: '随写搭子轻浮窗常驻边角，需要时随手叫 AI 帮记设定、核对前后文细节，不打断行文节奏。'
+          },
+          {
+            id: 'cocreate',
+            title: '深度共创',
+            badge: '创世引擎',
+            desc: '默认展开 AI 创世、大纲推演与章节协作面板，从灵感种子到分章细纲一路同行。'
+          }
+        ];
+
+        container.innerHTML = `
+          <div class="sheet-head">
+            <div>
+              <h2 class="sheet-title">${state.lang === 'en' ? 'Writing & AI Preferences' : '偏好选择'}</h2>
+              <p class="sheet-desc kai">仅决定你的初始默认体验，绝不锁死任何功能；进入工作台后随时可以切换。</p>
+            </div>
+            <span class="stamp">第 3 / 5 步</span>
+          </div>
+          <div class="sheet-body">
+            <div class="field-block">
+              <div class="field-label">
+                <span>工作台模式</span>
+                <span class="field-hint">决定界面空间排布方式</span>
+              </div>
+              <div class="choice-grid-2">
+                <button class="choice-card ${state.workbenchMode === 'scene' ? 'selected' : ''}" data-wb-mode="scene">
+                  <div class="layout-sketch">
+                    <div class="sketch-pane" style="width:18%; opacity:0.65;"></div>
+                    <div class="sketch-pane" style="flex:1; display:flex; align-items:center; justify-content:center; font-family:var(--font-serif); font-size:11px; color:var(--ink-3);">写作 / 设定 / 助手 · 分景</div>
+                  </div>
+                  <div class="choice-card-head">
+                    <span class="choice-card-title">场景模式</span>
+                    <span class="stamp stamp-cinnabar">推荐</span>
+                  </div>
+                  <p class="choice-card-desc">按「写作 / 设定 / Agent」分景切换，每一景只呈当下所需，纸面清朗专注。</p>
+                </button>
+
+                <button class="choice-card ${state.workbenchMode === 'ide' ? 'selected' : ''}" data-wb-mode="ide">
+                  <div class="layout-sketch">
+                    <div class="sketch-pane" style="width:20%;"></div>
+                    <div class="sketch-pane" style="width:46%;"></div>
+                    <div class="sketch-pane" style="flex:1;"></div>
+                  </div>
+                  <div class="choice-card-head">
+                    <span class="choice-card-title">IDE 模式</span>
+                    <span class="stamp">多栏自由排布</span>
+                  </div>
+                  <p class="choice-card-desc">经典多栏自由拆分与拖拽停靠，同屏对照目录、正文、设定档案与对话面板。</p>
+                </button>
+              </div>
+            </div>
+
+            <div class="field-block">
+              <div class="field-label">
+                <span>AI 辅助程度</span>
+                <span class="field-hint">将同步影响下一步配置与开书启程推荐</span>
+              </div>
+              <div class="choice-grid-3">
+                ${aiOptions.map((o) => `
+                  <button class="choice-card ${state.aiLevel === o.id ? 'selected' : ''}" data-ai-level="${o.id}">
+                    <div class="choice-card-head">
+                      <span class="choice-card-title">${o.title}</span>
+                      <span class="stamp ${o.id === 'light' ? 'stamp-indigo' : ''}">${o.badge}</span>
+                    </div>
+                    <p class="choice-card-desc">${o.desc}</p>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+
+        $$('[data-wb-mode]').forEach((b) => b.addEventListener('click', () => {
+          state.workbenchMode = b.dataset.wbMode;
+          renderOnboarding();
+        }));
+        $$('[data-ai-level]').forEach((b) => b.addEventListener('click', () => {
+          state.aiLevel = b.dataset.aiLevel;
+          state.forceExpandAi = false;
+          state.draft.launchChoice = getRecommendedLaunch();
+          renderOnboarding();
+        }));
+      }
+
+      function renderObStep4(container) {
+        const isFolded = state.aiLevel === 'handcraft' && !state.forceExpandAi;
+        const prov = getProvider(state.api.provider);
+
+        container.innerHTML = `
+          <div class="sheet-head">
+            <div>
+              <h2 class="sheet-title">${state.lang === 'en' ? 'Configure AI Capability' : '配置 AI 能力'}</h2>
+              <p class="sheet-desc">${isFolded ? '已顺应你的「纯手搓」偏好保持静默，无需配置任何密钥。' : '接入自有模型密钥即可启用设定整理与写作协作，也可跳过稍后再配。'}</p>
+            </div>
+            <button class="guide-link-btn" id="open-api-guide-btn">
+              <span>API 配置图文指南</span>
+              <span aria-hidden="true">↗</span>
+            </button>
+          </div>
+
+          <div class="sheet-body">
+            ${isFolded ? `
+              <div class="handcraft-fold">
+                <span class="stamp">纯手搓模式已生效</span>
+                <h3 class="serif" style="margin:2px 0 0; font-size:19px;">跳过，以后再配</h3>
+                <p class="kai" style="margin:0; max-width:440px; color:var(--ink-2); font-size:14px;">
+                  你的工作台将以纯粹纸面打开。日后若想尝试让 AI 帮忙核对人物设定，随时可在设置中填写密钥。
+                </p>
+                <div style="display:flex; gap:10px; margin-top:8px;">
+                  <button class="btn btn-primary" id="fold-continue-btn">确认跳过，继续</button>
+                  <button class="btn btn-secondary" id="fold-expand-ai-btn">现在也顺手配置模型</button>
+                </div>
+              </div>
+            ` : `
+              <div class="byok-card">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+                  <div>
+                    <div class="serif" style="font-size:16px; font-weight:600;">自带 API 模型（推荐）</div>
+                    <div style="font-size:12.5px; color:var(--ink-2); margin-top:2px;">密钥仅存本机，直连服务商接口</div>
+                  </div>
+                  ${state.api.status === 'connected' ? `<span class="stamp stamp-pine">已连通 · ${escapeHtml(state.api.boundModel)}</span>` : `<span class="stamp stamp-indigo">主力模型：${escapeHtml(prov.model)}</span>`}
+                </div>
+
+                <div class="provider-row">
+                  ${API_PROVIDERS.map((p) => `
+                    <button class="provider-chip ${state.api.provider === p.id ? 'selected' : ''}" data-provider="${p.id}">${p.name}</button>
+                  `).join('')}
+                </div>
+
+                ${(prov.id === 'custom' || prov.id === 'ollama') ? `
+                  <div style="margin-bottom:12px;">
+                    <div class="field-label" style="margin-bottom:6px;">
+                      <span>接口地址（Base URL）</span>
+                      <span class="field-hint">兼容 OpenAI 格式</span>
+                    </div>
+                    <input class="text-input mono" id="api-endpoint-input" type="text" value="${escapeHtml(state.api.endpoint)}" placeholder="${escapeHtml(prov.endpoint)}" />
+                  </div>
+                ` : ''}
+
+                <div>
+                  <div class="field-label" style="margin-bottom:6px;">
+                    <span>${prov.needsKey ? `${prov.name} API 密钥` : '本机服务密钥（Ollama 默认留空即可）'}</span>
+                    ${prov.needsKey ? '<button class="btn-ghost" id="fill-demo-key-btn" style="font-size:12px; padding:2px 6px; text-decoration:underline;">填入演示密钥</button>' : ''}
+                  </div>
+                  <div class="input-row">
+                    <input
+                      class="text-input mono"
+                      id="api-key-input"
+                      type="${state.api.showKey ? 'text' : 'password'}"
+                      value="${escapeHtml(state.api.key)}"
+                      placeholder="${escapeHtml(prov.placeholder)}"
+                      autocomplete="off"
+                    />
+                    <button class="btn btn-secondary btn-sm" id="toggle-key-vis-btn" style="height:38px;">${state.api.showKey ? '隐藏' : '显示'}</button>
+                    <button class="btn btn-cinnabar" id="test-api-btn" ${state.api.status === 'testing' ? 'disabled' : ''}>
+                      ${state.api.status === 'testing' ? '<span class="spinner"></span>检测中…' : '检测并绑定主力模型'}
+                    </button>
+                  </div>
+                </div>
+
+                ${state.api.status !== 'idle' ? `
+                  <div class="api-status-bar ${state.api.status === 'connected' ? 'ok' : (state.api.status === 'testing' ? 'testing' : 'warn')}">
+                    <span style="display:flex; align-items:center; gap:8px;">
+                      ${state.api.status === 'testing' ? '<span class="spinner"></span>' : ''}
+                      <span>${escapeHtml(state.api.message)}</span>
+                    </span>
+                    ${state.api.status === 'connected' ? `<span class="mono" style="font-size:11.5px; color:var(--accent-pine);">${state.api.latencyMs} ms</span>` : ''}
+                  </div>
+                ` : ''}
+              </div>
+
+              <div class="secondary-slots">
+                <div class="reserved-card">
+                  <div class="reserved-head">
+                    <span class="reserved-title">登录后免费额度</span>
+                    <span class="stamp">即将开放</span>
+                  </div>
+                  <p class="reserved-desc">
+                    ${state.account.signedIn
+                      ? `已关联账号 ${escapeHtml(state.account.name)}，官方新书试用额度开放后将自动启用。`
+                      : '登录 NeuroBook 官方账号即可领取新书体验额度，开箱即用，无需自备密钥。'}
+                  </p>
+                </div>
+
+                <div class="reserved-card">
+                  <div class="reserved-head">
+                    <span class="reserved-title">外部 Agent 接入 via MCP</span>
+                    <span class="stamp">即将开放</span>
+                  </div>
+                  <p class="reserved-desc">
+                    未来支持像 IDE 一样通过 MCP 协议直连本机 Codex / Antigravity / Claude Code，让外部 Agent 直接协助整理设定与润色章节。
+                  </p>
+                </div>
+              </div>
+            `}
+          </div>
+        `;
+
+        const guideBtn = $('#open-api-guide-btn');
+        if (guideBtn) guideBtn.addEventListener('click', () => $('#api-guide-modal').classList.add('open'));
+
+        const foldContinue = $('#fold-continue-btn');
+        if (foldContinue) foldContinue.addEventListener('click', () => { state.obStep = 5; renderOnboarding(); });
+
+        const foldExpand = $('#fold-expand-ai-btn');
+        if (foldExpand) foldExpand.addEventListener('click', () => { state.forceExpandAi = true; renderOnboarding(); });
+
+        $$('[data-provider]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const p = getProvider(btn.dataset.provider);
+            state.api.provider = p.id;
+            state.api.endpoint = p.endpoint;
+            state.api.status = 'idle';
+            state.api.message = '';
+            renderOnboarding();
+          });
+        });
+
+        const epInput = $('#api-endpoint-input');
+        if (epInput) epInput.addEventListener('input', (e) => { state.api.endpoint = e.target.value; });
+
+        const keyInput = $('#api-key-input');
+        if (keyInput) keyInput.addEventListener('input', (e) => { state.api.key = e.target.value; });
+
+        const visBtn = $('#toggle-key-vis-btn');
+        if (visBtn) visBtn.addEventListener('click', () => { state.api.showKey = !state.api.showKey; renderOnboarding(); });
+
+        const demoBtn = $('#fill-demo-key-btn');
+        if (demoBtn) {
+          demoBtn.addEventListener('click', () => {
+            state.api.key = prov.demoKey;
+            state.api.showKey = true;
+            renderOnboarding();
+            showToast(`已填入 ${prov.name} 演示密钥`);
+          });
+        }
+
+        const testBtn = $('#test-api-btn');
+        if (testBtn) {
+          testBtn.addEventListener('click', () => {
+            if (prov.needsKey && !state.api.key.trim()) {
+              state.api.status = 'error';
+              state.api.message = `请先输入 ${prov.name} API 密钥，或点击上方「填入演示密钥」体验连通流程。`;
+              renderOnboarding();
+              return;
+            }
+            state.api.status = 'testing';
+            state.api.message = `正在连接 ${prov.name} 并验证主力模型 ${prov.model}…`;
+            renderOnboarding();
+            setTimeout(() => {
+              state.api.status = 'connected';
+              state.api.boundModel = `${prov.name} · ${prov.model}`;
+              state.api.latencyMs = prov.id === 'ollama' ? 38 : 146;
+              state.api.message = `连通成功，已绑定主力模型：${prov.model}（支持长上下文与设定核验）`;
+              renderOnboarding();
+              showToast(`已绑定主力模型：${prov.model}`);
+            }, 680);
+          });
+        }
+      }
+
+      function renderObStep5(container) {
+        const curTheme = PAPER_THEMES.find((t) => t.id === state.theme);
+        const aiText = {
+          handcraft: '纯手搓（默认隐藏 AI，保留随时可呼出的轻浮窗）',
+          light: '轻量协作（随写搭子轻浮窗 + 随手记设定）',
+          cocreate: '深度共创（开启 AI 创世、大纲与章节协作）'
+        }[state.aiLevel];
+
+        const modelText = state.api.status === 'connected'
+          ? state.api.boundModel
+          : (state.aiLevel === 'handcraft' ? '未配置（纯手搓静默）' : '暂未绑定，可随时在设置补配');
+
+        container.innerHTML = `
+          <div class="sheet-head">
+            <div>
+              <h2 class="sheet-title">${state.lang === 'en' ? 'Your Desk Is Ready' : '书案已妥，准备步入书架'}</h2>
+              <p class="sheet-desc kai">纸墨、偏好与协作方式已就绪，现在可以开启你的第一部作品。</p>
+            </div>
+            <span class="stamp stamp-pine">全部就绪</span>
+          </div>
+          <div class="sheet-body">
+            <div class="summary-slip">
+              <div class="summary-grid">
+                <div class="summary-kv">
+                  <span class="summary-k">外观与语言</span>
+                  <span class="summary-v">${curTheme.name} · ${state.lang === 'zh' ? '简体中文' : 'English'}</span>
+                </div>
+                <div class="summary-kv">
+                  <span class="summary-k">账号状态</span>
+                  <span class="summary-v">${state.account.signedIn ? `${escapeHtml(state.account.name)}（已登录同步）` : '仅本地使用（可随时登录）'}</span>
+                </div>
+                <div class="summary-kv">
+                  <span class="summary-k">工作台模式</span>
+                  <span class="summary-v">${state.workbenchMode === 'scene' ? '场景模式（写作 / 设定 / 助手）' : 'IDE 模式（经典多栏自由排布）'}</span>
+                </div>
+                <div class="summary-kv">
+                  <span class="summary-k">AI 辅助与模型</span>
+                  <span class="summary-v">${escapeHtml(modelText)}</span>
+                </div>
+              </div>
+              <div style="margin-top:12px; padding-top:10px; border-top:1px dashed var(--rule-strong); font-size:12.5px; color:var(--ink-2);">
+                协作档位：${aiText}
+              </div>
+            </div>
+
+            <details class="desktop-details">
+              <summary>
+                <span>桌面端专属偏好（可选折叠项：快捷方式 / 托盘 / 遥测说明）</span>
+                <span style="font-size:12px; color:var(--ink-3);">展开查看</span>
+              </summary>
+              <div class="checkbox-list">
+                <label class="check-row">
+                  <input type="checkbox" id="pref-shortcut" ${state.desktopPrefs.shortcut ? 'checked' : ''} />
+                  <span>在桌面创建 NeuroBook 快捷方式</span>
+                </label>
+                <label class="check-row">
+                  <input type="checkbox" id="pref-tray" ${state.desktopPrefs.tray ? 'checked' : ''} />
+                  <span>关闭主窗口时常驻系统托盘，方便随时速记灵感</span>
+                </label>
+                <label class="check-row">
+                  <input type="checkbox" id="pref-telemetry" ${state.desktopPrefs.telemetry ? 'checked' : ''} />
+                  <span>仅发送匿名崩溃日志与启动耗时（绝不采集任何书稿、角色设定或模型提示词）</span>
+                </label>
+              </div>
+            </details>
+          </div>
+        `;
+
+        $('#pref-shortcut').addEventListener('change', (e) => { state.desktopPrefs.shortcut = e.target.checked; });
+        $('#pref-tray').addEventListener('change', (e) => { state.desktopPrefs.tray = e.target.checked; });
+        $('#pref-telemetry').addEventListener('change', (e) => { state.desktopPrefs.telemetry = e.target.checked; });
+      }
+
+      /* ======================================================================
+         STAGE 2A: Bookshelf Renderer (Empty State & Populated State)
+         ====================================================================== */
+      function renderBookshelf() {
+        const sub = $('#shelf-subtitle');
+        sub.textContent = state.account.signedIn
+          ? `本地作品库 · 已关联账号 ${state.account.name} · 书稿明文保存于本机`
+          : '本地作品库（仅本地模式）· 所有书稿与设定均以明文文件保存在你的设备中';
+
+        const body = $('#shelf-body');
+
+        if (state.books.length === 0) {
+          body.innerHTML = `
+            <div class="shelf-empty-stage">
+              <svg class="shelf-empty-art" viewBox="0 0 180 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <!-- Minimalist wooden reading desk & empty bookstand -->
+                <line x1="18" y1="96" x2="162" y2="96" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                <line x1="34" y1="104" x2="146" y2="104" stroke="currentColor" stroke-width="1" opacity="0.38" stroke-linecap="round"/>
+                <!-- Open blank manuscript resting on stand -->
+                <path d="M44 82 C62 76, 76 76, 90 84 C104 76, 118 76, 136 82 L132 34 C116 29, 102 30, 90 38 C78 30, 64 29, 48 34 Z" stroke="currentColor" stroke-width="1.5" fill="var(--bg-canvas)"/>
+                <line x1="90" y1="38" x2="90" y2="84" stroke="currentColor" stroke-width="1.2" opacity="0.55"/>
+                <line x1="58" y1="49" x2="80" y2="51" stroke="currentColor" stroke-width="1.1" opacity="0.32" stroke-linecap="round"/>
+                <line x1="58" y1="59" x2="77" y2="61" stroke="currentColor" stroke-width="1.1" opacity="0.24" stroke-linecap="round"/>
+                <!-- Quiet seal square on right page -->
+                <rect x="108" y="54" width="12" height="12" rx="1.5" stroke="var(--accent-cinnabar)" stroke-width="1.3"/>
+              </svg>
+
+              <h2 class="shelf-empty-title">案头尚空，待开第一卷</h2>
+              <p class="shelf-empty-quote">
+                你可以在「模板开书台」中挑选书格、题写书名与装帧配色，或直接装入官方样书《星瑕》体验世界引擎。
+              </p>
+
+              <div class="shelf-cta-row">
+                <button class="btn btn-cinnabar" id="empty-open-studio-btn">进入模板开书台</button>
+                <button class="btn btn-secondary" id="empty-quick-blank-btn">快速新建空白手稿</button>
+              </div>
+
+              <div class="shelf-sample-strip">
+                <div>
+                  <div class="serif" style="font-size:15px; font-weight:600;">想先看看成型作品长什么样？</div>
+                  <div class="kai" style="font-size:13px; color:var(--ink-2); margin-top:2px;">
+                    官方样书《星瑕》包含三章正文、人物设定与分章状态面板，零表单一键装入。
+                  </div>
+                </div>
+                <button class="btn btn-secondary btn-sm" id="empty-instant-xingxia-btn">一键装入《星瑕》</button>
+              </div>
+            </div>
+          `;
+
+          $('#empty-open-studio-btn').addEventListener('click', () => openStudioAt(1));
+          $('#empty-quick-blank-btn').addEventListener('click', () => quickCreateBlankBook());
+          $('#empty-instant-xingxia-btn').addEventListener('click', () => loadOfficialXingxiaInstant());
+          return;
+        }
+
+        // Populated bookshelf showing bound hardcover books
+        body.innerHTML = `
+          <div class="shelf-books-grid">
+            ${state.books.map((bk, idx) => `
+              <div class="shelf-book-card">
+                <div style="cursor:pointer;" data-open-book-idx="${idx}">
+                  ${renderBook3DMarkup({
+                    title: bk.title,
+                    subtitle: bk.subtitle,
+                    author: bk.author,
+                    coverId: bk.coverId,
+                    layout: bk.layout,
+                    seal: bk.seal,
+                    seriesTag: bk.templateName,
+                    size: 'md'
+                  })}
+                </div>
+                <div style="width:100%;">
+                  <div class="serif" style="font-size:16px; font-weight:600; margin-bottom:4px;">${escapeHtml(bk.title)}</div>
+                  <div style="font-size:12px; color:var(--ink-3); margin-bottom:10px;">
+                    ${escapeHtml(bk.templateName)} · ${bk.chaptersCount} 章 · ${escapeHtml(bk.entrySceneLabel)}
+                  </div>
+                  <button class="btn btn-secondary btn-sm" style="width:100%;" data-open-book-idx="${idx}">翻开此书</button>
+                </div>
+              </div>
+            `).join('')}
+
+            <button class="shelf-book-card shelf-add-card" id="shelf-add-book-slot">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+              <span class="serif" style="font-size:15px; font-weight:600;">开启一部新书</span>
+              <span class="kai" style="font-size:12.5px; color:var(--ink-3);">进入仪式感模板开书台</span>
+            </button>
+          </div>
+        `;
+
+        $$('[data-open-book-idx]').forEach((el) => {
+          el.addEventListener('click', () => {
+            const idx = Number(el.dataset.openBookIdx);
+            state.activeBook = state.books[idx];
+            goToStage('arrival');
+          });
+        });
+
+        $('#shelf-add-book-slot').addEventListener('click', () => openStudioAt(1));
+      }
+
+      function openStudioAt(step) {
+        state.studioStep = step;
+        goToStage('studio');
+      }
+
+      function quickCreateBlankBook() {
+        syncDraftToTemplate('blank');
+        state.studioStep = 2;
+        goToStage('studio');
+        showToast('已选定空白手稿，题写书名即可落笔');
+      }
+
+      function loadOfficialXingxiaInstant() {
+        const tpl = getTemplate('xingxia');
+        const book = {
+          id: 'xingxia-' + Date.now(),
+          title: tpl.defaultTitle,
+          subtitle: tpl.defaultSubtitle,
+          author: '官方样书',
+          coverId: tpl.defaultCover,
+          layout: tpl.defaultLayout,
+          seal: tpl.seal,
+          templateId: tpl.id,
+          templateName: tpl.name,
+          calendar: tpl.calendar,
+          canonGroups: tpl.canonGroups,
+          characters: tpl.characters,
+          chapters: tpl.chapters,
+          chaptersCount: 3,
+          options: {},
+          savePath: '~/NeuroBook/作品/星瑕.nbook',
+          launchChoice: 'canon',
+          entrySceneLabel: '官方样书 · 设定与三章已就绪',
+          cocreateIdea: '',
+          isSample: true
+        };
+        if (!state.books.some((b) => b.templateId === 'xingxia')) {
+          state.books.unshift(book);
+        }
+        state.activeBook = book;
+        showToast('已将官方样书《星瑕》装入书架');
+        goToStage('arrival');
+      }
+
+      /* ======================================================================
+         STAGE 2B: Ritual Bookmaking Studio (3 Steps)
+         ====================================================================== */
+      function renderStudio() {
+        // Step pills
+        $$('[data-studio-step]').forEach((pill) => {
+          const s = Number(pill.dataset.studioStep);
+          pill.classList.toggle('active', s === state.studioStep);
+          pill.classList.toggle('done', s < state.studioStep);
+        });
+
+        $('#studio-panel-1').style.display = state.studioStep === 1 ? 'block' : 'none';
+        $('#studio-panel-2').style.display = state.studioStep === 2 ? 'block' : 'none';
+        $('#studio-panel-3').style.display = state.studioStep === 3 ? 'block' : 'none';
+
+        if (state.studioStep === 1) renderStudioStep1();
+        if (state.studioStep === 2) renderStudioStep2();
+        if (state.studioStep === 3) renderStudioStep3();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+
+      function renderStudioStep1() {
+        const panel = $('#studio-panel-1');
+        const filtered = state.templateFilter === 'all'
+          ? TEMPLATES
+          : TEMPLATES.filter((t) => t.category === state.templateFilter);
+
+        // Ensure selected template exists; keep current selection in right slip even if filtered
+        const selectedTpl = getTemplate(state.selectedTemplateId);
+
+        const counts = {
+          all: TEMPLATES.length,
+          genre: TEMPLATES.filter((t) => t.category === 'genre').length,
+          sample: TEMPLATES.filter((t) => t.category === 'sample').length,
+          plugin: TEMPLATES.filter((t) => t.category === 'plugin').length
+        };
+
+        panel.innerHTML = `
+          <div class="studio-s1-grid">
+            <div>
+              <div class="filter-tabs" role="tablist" aria-label="模板分类">
+                <button class="filter-tab ${state.templateFilter === 'all' ? 'active' : ''}" data-tpl-filter="all">全部 (${counts.all})</button>
+                <button class="filter-tab ${state.templateFilter === 'genre' ? 'active' : ''}" data-tpl-filter="genre">题材模板 (${counts.genre})</button>
+                <button class="filter-tab ${state.templateFilter === 'sample' ? 'active' : ''}" data-tpl-filter="sample">官方样书 (${counts.sample})</button>
+                <button class="filter-tab ${state.templateFilter === 'plugin' ? 'active' : ''}" data-tpl-filter="plugin">插件扩展 (${counts.plugin})</button>
+              </div>
+
+              <div class="template-grid">
+                ${filtered.map((t) => `
+                  <button class="template-card ${t.id === state.selectedTemplateId ? 'selected' : ''}" data-pick-tpl="${t.id}">
+                    ${renderBook3DMarkup({
+                      title: t.name.replace('示例书 · ', ''),
+                      coverId: t.defaultCover,
+                      seal: t.seal,
+                      size: 'sm'
+                    })}
+                    <div class="template-card-meta">
+                      <div class="template-card-top">
+                        <span class="template-card-name">${escapeHtml(t.name)}</span>
+                        ${t.isOfficialSample ? '<span class="stamp stamp-cinnabar">零表单直达</span>' : (t.category === 'plugin' ? '<span class="stamp stamp-indigo">插件</span>' : '')}
+                      </div>
+                      <p class="template-card-tagline">${escapeHtml(t.tagline)}</p>
+                      <div class="template-card-source">
+                        <span>${escapeHtml(t.sourceLabel)}</span>
+                      </div>
+                    </div>
+                  </button>
+                `).join('')}
+              </div>
+
+              <div class="paper-note" style="margin-top:16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+                <span>模板由可扩展接口 <span class="mono">projects.templates</span> 登记，内置题材与社区插件共用同一套开箱清单。</span>
+              </div>
+            </div>
+
+            <!-- Right: Archival Paper Packing Slip ("开箱包含") -->
+            <aside class="packing-slip" aria-label="开箱包含纸质清单">
+              <div class="slip-header">
+                <div>
+                  <div style="font-size:11.5px; color:var(--ink-3); margin-bottom:3px;">开箱包含 · 纸质清单</div>
+                  <h3 class="slip-title">${escapeHtml(selectedTpl.name)}</h3>
+                  <p class="slip-sub">${escapeHtml(selectedTpl.tagline)}</p>
+                </div>
+                <span class="book-chop-seal" style="border-color:var(--accent-cinnabar); color:var(--accent-cinnabar);">${escapeHtml(selectedTpl.seal)}</span>
+              </div>
+
+              <div class="slip-section">
+                <div class="slip-section-label">
+                  <span>时间与历法</span>
+                  <span class="stamp">${escapeHtml(selectedTpl.categoryLabel)}</span>
+                </div>
+                <div style="font-size:13px; color:var(--ink-1);">${escapeHtml(selectedTpl.calendar)}</div>
+              </div>
+
+              <div class="slip-section">
+                <div class="slip-section-label"><span>预设设定组</span><span>${selectedTpl.canonGroups.length} 项</span></div>
+                <div class="slip-tags">
+                  ${selectedTpl.canonGroups.map((g) => `<span class="stamp">${escapeHtml(g)}</span>`).join('')}
+                </div>
+              </div>
+
+              <div class="slip-section">
+                <div class="slip-section-label"><span>示例角色 / 势力卡</span></div>
+                ${selectedTpl.characters.length > 0 ? `
+                  <div class="slip-char-list">
+                    ${selectedTpl.characters.map((c) => `
+                      <div class="slip-char-card">
+                        <div>
+                          <span class="slip-char-name">${escapeHtml(c.name)}</span>
+                          <span class="slip-char-role">${escapeHtml(c.role)}</span>
+                        </div>
+                        <p class="slip-char-desc">${escapeHtml(c.desc)}</p>
+                      </div>
+                    `).join('')}
+                  </div>
+                ` : `
+                  <div class="paper-note kai" style="padding:10px 12px; font-size:12.5px;">
+                    不预置任何角色与条目，留出完全洁净的空白书卷。
+                  </div>
+                `}
+              </div>
+
+              <div class="slip-section" style="margin-bottom:0;">
+                <div class="slip-section-label"><span>初始卷章结构</span></div>
+                <ul class="chapter-tree">
+                  ${selectedTpl.chapters.map((v) => `
+                    <li class="vol-row">${escapeHtml(v.vol)}</li>
+                    ${v.items.map((ch) => `<li class="ch-row">${escapeHtml(ch)}</li>`).join('')}
+                  `).join('')}
+                </ul>
+              </div>
+
+              <div class="slip-actions">
+                ${selectedTpl.isOfficialSample ? `
+                  <button class="btn btn-cinnabar" id="slip-instant-xingxia-btn" style="width:100%;">一键装入书架并体验</button>
+                  <button class="btn btn-ghost btn-sm" id="slip-customize-sample-btn" style="width:100%;">或者以此为底本改名新建</button>
+                ` : `
+                  <button class="btn btn-primary" id="slip-next-s2-btn" style="width:100%;">选用「${escapeHtml(selectedTpl.name)}」，题写书名</button>
+                `}
+              </div>
+            </aside>
+          </div>
+        `;
+
+        $$('[data-tpl-filter]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.templateFilter = btn.dataset.tplFilter;
+            const list = state.templateFilter === 'all'
+              ? TEMPLATES
+              : TEMPLATES.filter((t) => t.category === state.templateFilter);
+            if (list.length && !list.some((t) => t.id === state.selectedTemplateId)) {
+              syncDraftToTemplate(list[0].id);
+            }
+            renderStudioStep1();
+          });
+        });
+
+        $$('[data-pick-tpl]').forEach((card) => {
+          card.addEventListener('click', () => {
+            syncDraftToTemplate(card.dataset.pickTpl);
+            renderStudioStep1();
+          });
+        });
+
+        const nextS2 = $('#slip-next-s2-btn');
+        if (nextS2) nextS2.addEventListener('click', () => { state.studioStep = 2; renderStudio(); });
+
+        const instantXingxia = $('#slip-instant-xingxia-btn');
+        if (instantXingxia) instantXingxia.addEventListener('click', () => loadOfficialXingxiaInstant());
+
+        const customSample = $('#slip-customize-sample-btn');
+        if (customSample) customSample.addEventListener('click', () => { state.studioStep = 2; renderStudio(); });
+      }
+
+      function renderStudioStep2() {
+        const panel = $('#studio-panel-2');
+        const tpl = getTemplate(state.selectedTemplateId);
+        const curCov = getCover(state.draft.coverId);
+        const authorVal = state.draft.author || (state.account.signedIn ? state.account.name : '执笔人');
+        const slugTitle = (state.draft.title || '未命名手稿').trim().replace(/[\\/:*?"<>|]/g, '_');
+
+        panel.innerHTML = `
+          <div class="studio-s2-grid">
+            <!-- Left: Live 3D Physical Book Binding Stage -->
+            <div class="book-atelier-stage">
+              <div class="book-pedestal" id="live-book-mount">
+                ${renderBook3DMarkup({
+                  title: state.draft.title,
+                  subtitle: state.draft.subtitle,
+                  author: authorVal,
+                  coverId: state.draft.coverId,
+                  layout: state.draft.layout,
+                  seal: tpl.seal,
+                  seriesTag: tpl.name,
+                  size: 'lg',
+                  idPrefix: 'live'
+                })}
+              </div>
+
+              <div class="swatch-controls">
+                <div class="cover-swatches" role="radiogroup" aria-label="书封布面配色">
+                  ${COVER_PALETTES.map((c) => `
+                    <button
+                      class="cloth-swatch ${c.id === state.draft.coverId ? 'selected' : ''}"
+                      data-cover-id="${c.id}"
+                      title="${c.name}"
+                      aria-label="${c.name}"
+                    >
+                      <span class="cloth-swatch-fill" style="background:${c.bg};"></span>
+                    </button>
+                  `).join('')}
+                </div>
+                <div class="swatch-caption" id="swatch-caption-label">
+                  布面装帧：${curCov.name} · ${state.draft.layout === 'vertical' ? '竖排传统线装' : '横排现代精装'}
+                </div>
+
+                <div class="segment-group" style="width:236px;">
+                  <button class="segment-btn ${state.draft.layout === 'vertical' ? 'active' : ''}" data-book-layout="vertical">竖排装帧</button>
+                  <button class="segment-btn ${state.draft.layout === 'horizontal' ? 'active' : ''}" data-book-layout="horizontal">横排装帧</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Title, Logline, Template-Specific Options -->
+            <div class="studio-form-sheet">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:18px; padding-bottom:14px; border-bottom:1px solid var(--rule);">
+                <div>
+                  <h2 class="serif" style="font-size:21px; font-weight:600; margin:0 0 3px;">题写书名与定装帧</h2>
+                  <div style="font-size:12.5px; color:var(--ink-2);">当前书格：${escapeHtml(tpl.name)}（右侧修改将实时映于左侧实体书封）</div>
+                </div>
+                <span class="stamp">${escapeHtml(tpl.categoryLabel)}</span>
+              </div>
+
+              <div class="field-block">
+                <div class="field-label">
+                  <span>书名</span>
+                  <button class="btn-ghost" id="cycle-inspo-title-btn" style="font-size:12px; padding:2px 6px; color:var(--accent-indigo);">换个灵感书名</button>
+                </div>
+                <input
+                  class="title-input-lg"
+                  id="draft-title-input"
+                  type="text"
+                  maxlength="28"
+                  value="${escapeHtml(state.draft.title)}"
+                  placeholder="为你的作品题写书名…"
+                />
+              </div>
+
+              <div class="field-block">
+                <div class="field-label">
+                  <span>一句话简介 / 书封副题</span>
+                  <span class="field-hint">选填 · 将以楷体印于封面</span>
+                </div>
+                <input
+                  class="text-input kai"
+                  id="draft-subtitle-input"
+                  type="text"
+                  maxlength="48"
+                  value="${escapeHtml(state.draft.subtitle)}"
+                  placeholder="一句话点出故事的气质或核心悬念…"
+                />
+              </div>
+
+              <div class="field-block">
+                <div class="field-label">
+                  <span>署名</span>
+                  <span class="field-hint">笔名</span>
+                </div>
+                <input
+                  class="text-input"
+                  id="draft-author-input"
+                  type="text"
+                  maxlength="20"
+                  value="${escapeHtml(authorVal)}"
+                  placeholder="执笔人"
+                />
+              </div>
+
+              ${tpl.options.length > 0 ? `
+                <div class="template-options-box">
+                  <div class="template-options-title">${escapeHtml(tpl.name)} · 专属轻量预设</div>
+                  <div class="two-col-inline">
+                    ${tpl.options.map((opt) => `
+                      <div>
+                        <div class="field-label" style="margin-bottom:6px; font-size:12.5px;"><span>${escapeHtml(opt.label)}</span></div>
+                        ${opt.type === 'select' ? `
+                          <select class="select-input" data-tpl-opt="${opt.key}">
+                            ${opt.choices.map((ch) => `<option value="${escapeHtml(ch)}" ${(state.draft.options[opt.key] || opt.defaultVal) === ch ? 'selected' : ''}>${escapeHtml(ch)}</option>`).join('')}
+                          </select>
+                        ` : `
+                          <input class="text-input" type="text" data-tpl-opt="${opt.key}" value="${escapeHtml(state.draft.options[opt.key] ?? opt.defaultVal)}" placeholder="${escapeHtml(opt.placeholder || '')}" />
+                        `}
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : `
+                <div class="paper-note kai" style="margin-bottom:18px;">
+                  「空白手稿」不附加任何题材选项，保持书卷轻盈，随时开始动笔。
+                </div>
+              `}
+
+              <details class="desktop-details" style="margin-bottom:22px;">
+                <summary>
+                  <span>保存位置：<span class="mono" id="save-path-preview" style="font-size:12px;">${escapeHtml(state.draft.saveDir)}/${escapeHtml(slugTitle)}.nbook</span></span>
+                  <span style="font-size:12px; color:var(--ink-3);">本地目录</span>
+                </summary>
+                <div style="margin-top:10px; padding-top:10px; border-top:1px solid var(--rule); display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                  <span style="font-size:12.5px; color:var(--ink-2);">采用明文 Markdown + SQLite 索引结构，随时可用 Git 或网盘备份。</span>
+                  <button class="btn btn-secondary btn-sm" id="mock-change-dir-btn">更改目录</button>
+                </div>
+              </details>
+
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; padding-top:14px; border-top:1px solid var(--rule);">
+                <button class="btn btn-ghost" id="s2-back-btn">返回择书格</button>
+                <button class="btn btn-cinnabar" id="s2-next-btn">装帧妥当，择启程方式</button>
+              </div>
+            </div>
+          </div>
+        `;
+
+        // Live cover reactive updates (NO full re-render on typing, preserving caret!)
+        const updateLiveText = () => {
+          const tEl = $('#live-title');
+          const sEl = $('#live-sub');
+          const aEl = $('#live-author');
+          const pEl = $('#save-path-preview');
+          const cleanTitle = state.draft.title.trim() || '未命名手稿';
+          const cleanSub = state.draft.subtitle.trim() || '落笔成章，藏之名山';
+          const cleanAuthor = (state.draft.author || (state.account.signedIn ? state.account.name : '执笔人')).trim() || '执笔人';
+          if (tEl) tEl.textContent = cleanTitle;
+          if (sEl) sEl.textContent = cleanSub;
+          if (aEl) aEl.textContent = `${cleanAuthor} 著`;
+          if (pEl) pEl.textContent = `${state.draft.saveDir}/${cleanTitle.replace(/[\\/:*?"<>|]/g, '_')}.nbook`;
+        };
+
+        const remountLiveBook = () => {
+          const mount = $('#live-book-mount');
+          const cov = getCover(state.draft.coverId);
+          mount.innerHTML = renderBook3DMarkup({
+            title: state.draft.title,
+            subtitle: state.draft.subtitle,
+            author: state.draft.author || (state.account.signedIn ? state.account.name : '执笔人'),
+            coverId: state.draft.coverId,
+            layout: state.draft.layout,
+            seal: tpl.seal,
+            seriesTag: tpl.name,
+            size: 'lg',
+            idPrefix: 'live'
+          });
+          $('#swatch-caption-label').textContent = `布面装帧：${cov.name} · ${state.draft.layout === 'vertical' ? '竖排传统线装' : '横排现代精装'}`;
+          $$('[data-cover-id]').forEach((b) => b.classList.toggle('selected', b.dataset.coverId === state.draft.coverId));
+          $$('[data-book-layout]').forEach((b) => b.classList.toggle('active', b.dataset.bookLayout === state.draft.layout));
+        };
+
+        $('#draft-title-input').addEventListener('input', (e) => {
+          state.draft.title = e.target.value;
+          updateLiveText();
+        });
+
+        $('#draft-subtitle-input').addEventListener('input', (e) => {
+          state.draft.subtitle = e.target.value;
+          updateLiveText();
+        });
+
+        $('#draft-author-input').addEventListener('input', (e) => {
+          state.draft.author = e.target.value;
+          updateLiveText();
+        });
+
+        $('#cycle-inspo-title-btn').addEventListener('click', () => {
+          const list = tpl.inspoTitles || [tpl.defaultTitle];
+          const curIdx = list.indexOf(state.draft.title);
+          const nextTitle = list[(curIdx + 1) % list.length];
+          state.draft.title = nextTitle;
+          $('#draft-title-input').value = nextTitle;
+          updateLiveText();
+        });
+
+        $$('[data-cover-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.draft.coverId = btn.dataset.coverId;
+            remountLiveBook();
+          });
+        });
+
+        $$('[data-book-layout]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.draft.layout = btn.dataset.bookLayout;
+            remountLiveBook();
+          });
+        });
+
+        $$('[data-tpl-opt]').forEach((el) => {
+          el.addEventListener('input', (e) => { state.draft.options[el.dataset.tplOpt] = e.target.value; });
+          el.addEventListener('change', (e) => { state.draft.options[el.dataset.tplOpt] = e.target.value; });
+        });
+
+        $('#mock-change-dir-btn').addEventListener('click', () => {
+          state.draft.saveDir = state.draft.saveDir === '~/NeuroBook/作品' ? '~/Documents/小说手稿' : '~/NeuroBook/作品';
+          updateLiveText();
+          showToast(`已切换本地目录至 ${state.draft.saveDir}`);
+        });
+
+        $('#s2-back-btn').addEventListener('click', () => { state.studioStep = 1; renderStudio(); });
+        $('#s2-next-btn').addEventListener('click', () => {
+          if (!state.draft.title.trim()) state.draft.title = tpl.defaultTitle;
+          state.draft.launchChoice = getRecommendedLaunch();
+          state.studioStep = 3;
+          renderStudio();
+        });
+      }
+
+      function renderStudioStep3() {
+        const panel = $('#studio-panel-3');
+        const tpl = getTemplate(state.selectedTemplateId);
+        const rec = getRecommendedLaunch();
+        const aiDescMap = {
+          handcraft: '你当前选择的是「纯手搓」档位，已为你高亮「直接落笔」',
+          light: '你当前选择的是「轻量协作」档位，写作景将附带随手可唤的轻量搭子',
+          cocreate: '你当前选择的是「深度共创」档位，已为你高亮「和 AI 一起创世开书」'
+        };
+
+        const launchOptions = [
+          {
+            id: 'write',
+            scene: '写作景',
+            title: '直接落笔',
+            desc: state.aiLevel === 'handcraft'
+              ? '直达纯净纸面正文编辑器，AI 默认隐身，零干扰写下第一章第一句。'
+              : '进入专注写作景，右侧保留随时可唤出的轻浮窗，边写边请 AI 帮记设定。',
+            cta: '执笔进写作景'
+          },
+          {
+            id: 'canon',
+            scene: '设定景',
+            title: '先逛设定',
+            desc: '先翻阅模板为你备好的历法、设定分组与示例人物卡，亲手雕琢世界脉络再开篇。',
+            cta: '先入设定景'
+          },
+          {
+            id: 'cocreate',
+            scene: 'AI 创世共创',
+            title: '和 AI 一起创世开书',
+            desc: state.aiLevel === 'handcraft'
+              ? '即使选了纯手搓，仍可在此临时呼出创世助手，输入核心点子推演开篇大纲。'
+              : '写下你的核心灵感点子，由 AI 协助孵化世界观、主角档案与前三章细纲。',
+            cta: '启动创世共创'
+          }
+        ];
+
+        const activeChoice = state.draft.launchChoice || rec;
+        const calDisplay = state.draft.options.calendarName || state.draft.options.eraName || tpl.calendar;
+
+        panel.innerHTML = `
+          <div class="launch-shell">
+            <div class="launch-book-banner">
+              <div class="launch-book-left">
+                ${renderBook3DMarkup({
+                  title: state.draft.title,
+                  coverId: state.draft.coverId,
+                  seal: tpl.seal,
+                  size: 'sm'
+                })}
+                <div>
+                  <div class="serif" style="font-size:19px; font-weight:600;">《${escapeHtml(state.draft.title || tpl.defaultTitle)}》</div>
+                  <div class="kai" style="font-size:13.5px; color:var(--ink-2); margin-top:2px;">${escapeHtml(state.draft.subtitle || tpl.defaultSubtitle)}</div>
+                  <div style="font-size:12px; color:var(--ink-3); margin-top:5px;">
+                    书格：${escapeHtml(tpl.name)} · 历法：${escapeHtml(calDisplay)} · 装帧：${escapeHtml(getCover(state.draft.coverId).name)}
+                  </div>
+                </div>
+              </div>
+              <button class="btn btn-secondary btn-sm" id="s3-edit-cover-btn">修改书名与装帧</button>
+            </div>
+
+            <div style="display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:14px; flex-wrap:wrap;">
+              <h2 class="serif" style="font-size:20px; font-weight:600; margin:0;">择启程方式</h2>
+              <span class="kai" style="font-size:13px; color:var(--ink-2);">${aiDescMap[state.aiLevel]}</span>
+            </div>
+
+            <div class="launch-cards-grid">
+              ${launchOptions.map((opt) => {
+                const isRec = opt.id === rec;
+                const isActive = opt.id === activeChoice;
+                return `
+                  <div class="launch-card ${isRec ? 'recommended' : ''} ${isActive && !isRec ? 'active-choice' : ''}" data-select-launch="${opt.id}" style="cursor:pointer;">
+                    <div>
+                      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                        <span class="stamp">${opt.scene}</span>
+                        ${isRec ? '<span class="stamp stamp-cinnabar">依偏好推荐</span>' : ''}
+                      </div>
+                      <h3 class="launch-card-title">${opt.title}</h3>
+                      <p class="launch-card-desc">${opt.desc}</p>
+                    </div>
+                    <div>
+                      <button class="btn ${isRec || isActive ? 'btn-cinnabar' : 'btn-secondary'} btn-sm" style="width:100%;" data-launch-go="${opt.id}">
+                        ${opt.cta}
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            ${(activeChoice === 'cocreate' || state.aiLevel === 'cocreate') ? `
+              <div class="cocreate-box">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px; flex-wrap:wrap;">
+                  <span class="serif" style="font-size:15px; font-weight:600;">创世灵感种子（可选填，带入开书共创）</span>
+                  <span class="stamp ${state.api.status === 'connected' ? 'stamp-pine' : ''}">
+                    ${state.api.status === 'connected' ? `已就绪 · ${escapeHtml(state.api.boundModel)}` : '演示推演引擎就绪'}
+                  </span>
+                </div>
+                <textarea
+                  class="textarea-input kai"
+                  id="cocreate-idea-input"
+                  rows="2"
+                  placeholder="例如：一位隐退的剑修在边城开了一家旧书铺，却在雨夜收到徒弟寄来的断剑…"
+                >${escapeHtml(state.draft.cocreateIdea)}</textarea>
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-top:10px; flex-wrap:wrap; gap:10px;">
+                  <span style="font-size:12px; color:var(--ink-3);">生成后的世界设定与卷章仍由你逐条确认入库。</span>
+                  <button class="btn btn-cinnabar btn-sm" id="cocreate-submit-btn">携此灵感启程开书</button>
+                </div>
+              </div>
+            ` : ''}
+
+            <div style="display:flex; align-items:center; justify-content:space-between; padding-top:14px; border-top:1px solid var(--rule);">
+              <button class="btn btn-ghost" id="s3-back-btn">上一步</button>
+              <span style="font-size:12.5px; color:var(--ink-3);">点击上方任意启程按钮即可正式成书并进入工作台</span>
+            </div>
+          </div>
+        `;
+
+        $('#s3-edit-cover-btn').addEventListener('click', () => { state.studioStep = 2; renderStudio(); });
+        $('#s3-back-btn').addEventListener('click', () => { state.studioStep = 2; renderStudio(); });
+
+        $$('[data-select-launch]').forEach((card) => {
+          card.addEventListener('click', (e) => {
+            if (e.target.closest('[data-launch-go]')) return;
+            state.draft.launchChoice = card.dataset.selectLaunch;
+            renderStudioStep3();
+          });
+        });
+
+        const ideaEl = $('#cocreate-idea-input');
+        if (ideaEl) {
+          ideaEl.addEventListener('input', (e) => { state.draft.cocreateIdea = e.target.value; });
+        }
+
+        $$('[data-launch-go]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            finalizeBookCreation(btn.dataset.launchGo);
+          });
+        });
+
+        const coBtn = $('#cocreate-submit-btn');
+        if (coBtn) coBtn.addEventListener('click', () => finalizeBookCreation('cocreate'));
+      }
+
+      function finalizeBookCreation(launchChoice) {
+        const tpl = getTemplate(state.selectedTemplateId);
+        const cleanTitle = (state.draft.title || tpl.defaultTitle).trim();
+        const sceneLabels = {
+          write: '写作景 · 直接落笔',
+          canon: '设定景 · 梳理世界',
+          cocreate: 'AI 创世共创景'
+        };
+        const calVal = state.draft.options.calendarName || state.draft.options.eraName || tpl.calendar;
+        const chCount = tpl.chapters.reduce((acc, v) => acc + v.items.length, 0);
+
+        const book = {
+          id: 'book-' + Date.now(),
+          title: cleanTitle,
+          subtitle: (state.draft.subtitle || tpl.defaultSubtitle).trim(),
+          author: (state.draft.author || (state.account.signedIn ? state.account.name : '执笔人')).trim(),
+          coverId: state.draft.coverId,
+          layout: state.draft.layout,
+          seal: tpl.seal,
+          templateId: tpl.id,
+          templateName: tpl.name,
+          calendar: calVal,
+          canonGroups: tpl.canonGroups,
+          characters: tpl.characters,
+          chapters: tpl.chapters,
+          chaptersCount: chCount,
+          options: { ...state.draft.options },
+          savePath: `${state.draft.saveDir}/${cleanTitle.replace(/[\\/:*?"<>|]/g, '_')}.nbook`,
+          launchChoice,
+          entrySceneLabel: sceneLabels[launchChoice] || '写作景',
+          cocreateIdea: state.draft.cocreateIdea.trim(),
+          isSample: Boolean(tpl.isOfficialSample)
+        };
+
+        state.books.unshift(book);
+        state.activeBook = book;
+        showToast(`《${cleanTitle}》已装帧入架`);
+        goToStage('arrival');
+      }
+
+      /* ======================================================================
+         STAGE 3: Book Created / Entering Workbench Arrival View
+         ====================================================================== */
+      function renderArrival() {
+        const body = $('#arrival-body');
+
+        if (!state.activeBook) {
+          body.innerHTML = `
+            <div class="shelf-empty-stage">
+              <h2 class="shelf-empty-title">尚未生成新书</h2>
+              <p class="shelf-empty-quote">先前往「模板开书台」择一书格、题写书名，或一键装入官方样书《星瑕》即可预览成书工作台。</p>
+              <div class="shelf-cta-row">
+                <button class="btn btn-cinnabar" id="arrival-go-studio-btn">前往模板开书台</button>
+                <button class="btn btn-secondary" id="arrival-load-xingxia-btn">一键体验《星瑕》</button>
+              </div>
+            </div>
+          `;
+          $('#arrival-go-studio-btn').addEventListener('click', () => openStudioAt(1));
+          $('#arrival-load-xingxia-btn').addEventListener('click', () => loadOfficialXingxiaInstant());
+          return;
+        }
+
+        const bk = state.activeBook;
+        const tplMeta = getTemplate(bk.templateId);
+        const wbLabel = state.workbenchMode === 'scene' ? '场景模式' : 'IDE 模式';
+        const aiLabel = { handcraft: '纯手搓', light: '轻量协作', cocreate: '深度共创' }[state.aiLevel];
+        const optionPairs = Object.entries(bk.options || {}).map(([k, v]) => {
+          const found = (tplMeta.options || []).find((o) => o.key === k);
+          return [found ? found.label : k, v];
+        });
+
+        body.innerHTML = `
+          <div class="arrival-sheet">
+            <div class="arrival-banner">
+              <div>
+                <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
+                  <span class="stamp stamp-pine">开书完成 · 工作台已就绪</span>
+                  <span class="stamp">${escapeHtml(bk.entrySceneLabel)}</span>
+                </div>
+                <h1 class="serif" style="font-size:25px; font-weight:600; margin:0;">《${escapeHtml(bk.title)}》已置案头</h1>
+              </div>
+              <div style="display:flex; gap:10px; align-items:center;">
+                <button class="btn btn-secondary btn-sm" id="arrival-replay-btn">重新体验开书</button>
+                <button class="btn btn-primary btn-sm" id="arrival-go-shelf-btn">返回书架查看</button>
+              </div>
+            </div>
+
+            <div class="arrival-grid">
+              <div class="arrival-left">
+                ${renderBook3DMarkup({
+                  title: bk.title,
+                  subtitle: bk.subtitle,
+                  author: bk.author,
+                  coverId: bk.coverId,
+                  layout: bk.layout,
+                  seal: bk.seal,
+                  seriesTag: bk.templateName,
+                  size: 'lg'
+                })}
+
+                <div class="arrival-colophon">
+                  <div class="arrival-colophon-row"><span>工作台</span><strong>${wbLabel}</strong></div>
+                  <div class="arrival-colophon-row"><span>协作档位</span><strong>${aiLabel}</strong></div>
+                  <div class="arrival-colophon-row"><span>历法坐标</span><strong>${escapeHtml(bk.calendar)}</strong></div>
+                  <div class="arrival-colophon-row"><span>装帧布面</span><strong>${escapeHtml(getCover(bk.coverId).name)}</strong></div>
+                  <div style="padding-top:6px; border-top:1px solid var(--rule); font-size:11.5px; color:var(--ink-3); word-break:break-all;" class="mono">
+                    ${escapeHtml(bk.savePath)}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                ${bk.launchChoice === 'cocreate' ? `
+                  <div class="paper-note" style="margin-bottom:16px; border-color:var(--accent-indigo); background:var(--accent-indigo-soft);">
+                    <div class="serif" style="font-weight:600; color:var(--ink-1); margin-bottom:4px;">AI 创世共创会话已就位</div>
+                    <div class="kai" style="color:var(--ink-1);">
+                      ${bk.cocreateIdea
+                        ? `已接住你的核心灵感：「${escapeHtml(bk.cocreateIdea)}」，正在基于「${escapeHtml(bk.templateName)}」书格拟定世界种子与前三章提纲草案。`
+                        : `已就绪于「${escapeHtml(bk.templateName)}」书格，进入后可直接与共创助手对谈确定主角冲突与开篇场景。`}
+                    </div>
+                  </div>
+                ` : ''}
+
+                <div class="arrival-panels">
+                  <div class="arrival-card">
+                    <h4>已生成卷章结构</h4>
+                    <ul class="chapter-tree" style="background:var(--bg-sheet);">
+                      ${bk.chapters.map((v) => `
+                        <li class="vol-row">${escapeHtml(v.vol)}</li>
+                        ${v.items.map((ch) => `<li class="ch-row">${escapeHtml(ch)}</li>`).join('')}
+                      `).join('')}
+                    </ul>
+                    ${optionPairs.length > 0 ? `
+                      <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--rule); font-size:12.5px; color:var(--ink-2); display:flex; flex-direction:column; gap:3px;">
+                        ${optionPairs.map(([label, v]) => `<div>${escapeHtml(label)}：<strong>${escapeHtml(v)}</strong></div>`).join('')}
+                      </div>
+                    ` : ''}
+                  </div>
+
+                  <div class="arrival-card">
+                    <h4>世界设定摘要</h4>
+                    <div class="slip-tags" style="margin-bottom:12px;">
+                      ${bk.canonGroups.map((g) => `<span class="stamp">${escapeHtml(g)}</span>`).join('')}
+                    </div>
+                    ${bk.characters.length > 0 ? `
+                      <div class="slip-char-list">
+                        ${bk.characters.map((c) => `
+                          <div class="slip-char-card" style="background:var(--bg-sheet);">
+                            <span class="slip-char-name">${escapeHtml(c.name)}</span>
+                            <span class="slip-char-role">${escapeHtml(c.role)}</span>
+                            <p class="slip-char-desc">${escapeHtml(c.desc)}</p>
+                          </div>
+                        `).join('')}
+                      </div>
+                    ` : `
+                      <p class="kai" style="margin:0; font-size:13px; color:var(--ink-2);">
+                        空白手稿已创建完成，正文第一章已自动打开，随时可从左侧大纲新建人物或设定条目。
+                      </p>
+                    `}
+                  </div>
+                </div>
+
+                <div class="paper-note kai">
+                  「新卷初展，笔墨已备。」此视图演示开书仪式完成后的平滑交接；实际应用中将无缝切入 NeuroBook ${wbLabel}（${escapeHtml(bk.entrySceneLabel)}）。
+                </div>
+
+                <div class="arrival-actions">
+                  <span style="font-size:12.5px; color:var(--ink-3);">当前书架共藏书 ${state.books.length} 部</span>
+                  <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <button class="btn btn-secondary" id="arrival-replay-btn-2">再开一本新书</button>
+                    <button class="btn btn-cinnabar" id="arrival-go-shelf-btn-2">回到书架</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        const replay = () => {
+          state.draft.cocreateIdea = '';
+          openStudioAt(1);
+        };
+        const toShelf = () => goToStage('bookshelf');
+
+        $('#arrival-replay-btn').addEventListener('click', replay);
+        $('#arrival-replay-btn-2').addEventListener('click', replay);
+        $('#arrival-go-shelf-btn').addEventListener('click', toShelf);
+        $('#arrival-go-shelf-btn-2').addEventListener('click', toShelf);
+      }
+
+      /* ======================================================================
+         Global Navigation & Event Bindings
+         ====================================================================== */
+      $$('.stage-tab').forEach((tab) => {
+        tab.addEventListener('click', () => goToStage(tab.dataset.stage));
+      });
+
+      $('#quick-mode-btn').addEventListener('click', () => toggleLightDark());
+      $('#quick-lang-btn').addEventListener('click', () => setLang(state.lang === 'zh' ? 'en' : 'zh'));
+
+      $('#topbar-account-btn').addEventListener('click', () => {
+        if (state.account.signedIn) {
+          showToast(`当前已登录：${state.account.name}（${state.account.email}）`);
+        } else {
+          triggerOidcLogin();
+        }
+      });
+
+      // Onboarding footer controls
+      $('#ob-skip-all-btn').addEventListener('click', () => {
+        showToast('已跳过引导，直接进入书架');
+        goToStage('bookshelf');
+      });
+
+      $('#ob-prev-btn').addEventListener('click', () => {
+        if (state.obStep > 1) {
+          state.obStep -= 1;
+          renderOnboarding();
+        }
+      });
+
+      $('#ob-skip-step-btn').addEventListener('click', () => {
+        if (state.obStep < 5) {
+          state.obStep += 1;
+          renderOnboarding();
+        } else {
+          goToStage('bookshelf');
+        }
+      });
+
+      $('#ob-next-btn').addEventListener('click', () => {
+        if (state.obStep < 5) {
+          state.obStep += 1;
+          renderOnboarding();
+        } else {
+          goToStage('bookshelf');
+        }
+      });
+
+      // Bookshelf header buttons
+      $('#shelf-open-studio-btn').addEventListener('click', () => openStudioAt(1));
+      $('#shelf-quick-blank-btn').addEventListener('click', () => quickCreateBlankBook());
+
+      // Studio header navigation
+      $('#studio-back-shelf-btn').addEventListener('click', () => goToStage('bookshelf'));
+      $$('[data-studio-step]').forEach((pill) => {
+        pill.addEventListener('click', () => {
+          state.studioStep = Number(pill.dataset.studioStep);
+          renderStudio();
+        });
+      });
+
+      // API Guide Modal close handlers
+      const closeModal = () => $('#api-guide-modal').classList.remove('open');
+      $('#close-guide-modal-btn').addEventListener('click', closeModal);
+      $('#confirm-guide-modal-btn').addEventListener('click', closeModal);
+      $('#api-guide-modal').addEventListener('click', (e) => {
+        if (e.target === $('#api-guide-modal')) closeModal();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeModal();
+      });
+
+      // Initialize
+      applyI18n();
+      renderOnboarding();
+    })();
+  </script>
+</body>
+</html>

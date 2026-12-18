@@ -16,7 +16,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 /** 3×2 的红色 PNG 与 5×4 的半透明蓝色 PNG。 */
@@ -102,6 +102,7 @@ const activeHead = (page: Page) => page.locator("[data-editor-group-head-active]
 
 async function open(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(page.locator("[data-editor-group]").first()).toBeVisible();
 }
@@ -266,6 +267,7 @@ test("HTML 预览：标题栏打开预览；相对引用的样式、图片、字
 
     // 刷新：旧窗口断开，它申请的令牌作废；恢复出的预览视图重新申请。
     await page.reload();
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect.poll(async () => (await fetch(new URL("data.json", sideBase))).status).toBe(404);
     frame = await previewFrame(page);
@@ -313,6 +315,7 @@ test("语言：py、html 里的 script、Markdown 的 ts 代码块都有着色�
     await expect.poll(async () => Object.values((await editorTabs(page))?.tabs ?? {}).find((tab) => tab.address === "project://code/a.py")?.language).toBe("plaintext");
 
     await page.reload();
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(status(page, "nbook.editor.language")).toHaveText("纯文本");
     await expect(token(page, "def\\shello\\(\\):")).toHaveClass(/\bmtk1\b/u);

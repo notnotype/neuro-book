@@ -158,9 +158,10 @@ function violationsOf(uses: ReadonlyArray<ImportUse>): string[] {
         const web = has(use.file, "web") || use.file.startsWith("ui/");
         const server = isBackend(use.file);
         const neutral = use.file.startsWith("shared/") || has(use.file, "shared") || /^(?:\.\.\/plugin-sdk\/examples\/)?plugins\/[^/]+\/plugin\.ts$/u.test(use.file) || use.file === "manifest.ts" || use.file === "development-manifest.ts";
+        const plotBeatsCore = use.file.startsWith("plugins/plot/core/beats/");
         const side = packageSide(use.specifier);
-        if (web && (isPlatformModule(use.specifier) || (target !== null && isBackend(target)) || side === "backend")) found.push(`前端引用了后端或运行平台：${where}`);
-        if ((web || neutral) && !use.typeOnly && isCanonKernelEntry(use.specifier)) found.push(`浏览器代码在运行时引用了 nb-canon 的主入口或 node 子路径（改用 @notnotype/nb-canon/schema）：${where}`);
+        if ((web || plotBeatsCore) && (isPlatformModule(use.specifier) || (target !== null && isBackend(target)) || side === "backend")) found.push(`前端引用了后端或运行平台：${where}`);
+        if ((web || neutral || plotBeatsCore) && !use.typeOnly && isCanonKernelEntry(use.specifier)) found.push(`浏览器代码在运行时引用了 nb-canon 的主入口或 node 子路径（改用 @notnotype/nb-canon/schema）：${where}`);
         if (server && (isFrontendPackage(use.specifier) || (target !== null && has(target, "web")) || side === "web")) found.push(`后端引用了前端：${where}`);
         if (neutral && ((target !== null && (isBackend(target) || has(target, "web"))) || side === "backend" || side === "web")) found.push(`共用代码引用了一侧的实现：${where}`);
         const from = pluginOf(use.file);
@@ -329,6 +330,9 @@ describe("包内依赖方向", () => {
             use("../plugin-sdk/examples/plugins/notes/web/plugin.ts", "@notnotype/nb-ui/composables"),
             use("plugins/canon/web/rows.ts", "@notnotype/nb-canon"),
             use("plugins/canon/shared/components.ts", "@notnotype/nb-canon/node"),
+            use("plugins/plot/core/beats/read.ts", "@notnotype/nb-canon"),
+            use("plugins/plot/core/beats/beats.ts", "@notnotype/nb-canon/node"),
+            use("plugins/plot/core/beats/helpers.ts", "node:crypto"),
             use("web/host/window.ts", "@notnotype/nb-file-lock"),
             use("plugins/files/shared/contracts.ts", "@notnotype/nb-file-lock", true),
             use("web/host/window.ts", "@notnotype/nb-host/server"),
@@ -366,6 +370,8 @@ describe("包内依赖方向", () => {
             use("../plugin-sdk/examples/plugins/notes/web/plugin.ts", "../shared/contracts"),
             use("plugins/canon/web/rows.ts", "@notnotype/nb-canon", true),
             use("plugins/canon/web/rows.ts", "@notnotype/nb-canon/schema"),
+            use("plugins/plot/core/beats/read.ts", "@notnotype/nb-canon", true),
+            use("plugins/plot/core/beats/read.ts", "@notnotype/nb-canon/schema"),
             use("plugins/canon/web/components/entry-text.ts", "@notnotype/nb-canon/grammar"),
             use("plugins/canon/backend/remote.ts", "@notnotype/nb-canon"),
             use("plugins/files/backend/rooted.ts", "@notnotype/nb-file-lock"),

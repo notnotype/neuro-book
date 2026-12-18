@@ -9,18 +9,18 @@ import type {DelegatedRemoteAccess} from "@notnotype/nb-runtime/plugins";
 import {canonWorldContract, fromRemote} from "nbook/plugins/canon/shared/contracts";
 import type {CanonInput, CanonOutputs, CanonResult, RemoteRaw} from "nbook/plugins/canon/shared/contracts";
 
-import type {BinderNode, ChapterItem} from "@notnotype/nb-canon/schema";
-
+import type {BeforeWriting} from "../core/before-writing";
 import type {AuthorDecisionCounts, AuthorDecisionItem} from "../core/author/decisions";
 import type {AuthorExperienceItem} from "../core/author/experience";
 import type {AuthorAttitude, AuthorGoal, AuthorHolder} from "../core/author/goals";
 import type {AuthorKnowing, AuthorName, PointRelated} from "../core/author/knowing";
 import type {AuthorLedgerRow, LedgerSegment} from "../core/author/ledger";
-import type {PlotLineSummary} from "../core/author/lines";
 import type {SecretRow, SecretSegment} from "../core/author/secrets";
-import type {WorkshopBeat, WorkshopCounts} from "../core/author/workshop";
 import {plotAuthorContract} from "../shared/author";
 import type {PlotAuthorInput, PlotAuthorMethod} from "../shared/author";
+import {plotBeatsContract} from "../shared/beats";
+import type {PlotBeatsInput, PlotBeatsMethod, PlotBeatsOutput} from "../shared/beats";
+import {plotWorldContract} from "../shared/contracts";
 /** 每个结果都带的：读取输入、实际读的线、名字表。 */
 export interface AuthorStamp {
     readonly version: number;
@@ -36,14 +36,6 @@ export interface AuthorPage<Item> extends AuthorStamp {
 }
 
 export interface AuthorOutputs {
-    readonly workshop: AuthorPage<WorkshopBeat> & {
-        readonly chapters: readonly ChapterItem[];
-        readonly groups: readonly BinderNode[];
-        readonly counts: WorkshopCounts;
-        readonly orphanedChapters: readonly {readonly chapter: string; readonly count: number}[];
-        readonly plotLines: readonly PlotLineSummary[];
-        readonly total: number;
-    };
     readonly person: AuthorStamp & {readonly person: string; readonly secrets: readonly AuthorKnowing[]; readonly others: readonly AuthorKnowing[]; readonly goals: readonly AuthorGoal[]; readonly attitudes: readonly AuthorAttitude[]};
     readonly point: AuthorStamp & {
         readonly point: string;
@@ -57,7 +49,6 @@ export interface AuthorOutputs {
         readonly relatedTotals: Readonly<Record<keyof PointRelated, number>>;
     };
     readonly secrets: AuthorPage<SecretRow & {readonly plansMore: number}> & {readonly counts: Readonly<Record<SecretSegment, number>>; readonly candidates: readonly string[]; readonly main: readonly string[]; readonly people: readonly string[]};
-    readonly plotLines: AuthorStamp & {readonly items: readonly string[]; readonly details: readonly PlotLineSummary[]};
     readonly goals: AuthorPage<AuthorHolder>;
     readonly ledger: AuthorPage<AuthorLedgerRow> & {readonly counts: Readonly<Record<LedgerSegment, number>>};
     readonly decisions: AuthorPage<AuthorDecisionItem> & {readonly counts: AuthorDecisionCounts};
@@ -65,11 +56,33 @@ export interface AuthorOutputs {
 }
 
 /** 仅允许只读的 canon 远程方法（所有写入一律经 `CanonReads.write` 走窗口协调层）。 */
-export type CanonReadOnlyMethod = "object" | "entry" | "findEntries" | "status" | "preview" | "changes";
+export type CanonReadOnlyMethod =
+    | "object"
+    | "entry"
+    | "entries"
+    | "findEntries"
+    | "status"
+    | "preview"
+    | "changes"
+    | "tellings"
+    | "records"
+    | "decisions"
+    | "lines"
+    | "chapters"
+    | "time"
+    | "revision";
+
+export type BeforeWritingOutput = BeforeWriting & {
+    readonly version: number;
+    readonly inputDigest: string;
+};
 
 export interface PlotAuthorClient {
     call<M extends PlotAuthorMethod>(method: M, input: PlotAuthorInput<M>): Promise<CanonResult<AuthorOutputs[M]>>;
     canonRead<M extends CanonReadOnlyMethod>(method: M, input: CanonInput<M>): Promise<CanonResult<CanonOutputs[M]>>;
+    beats<M extends PlotBeatsMethod>(method: M, input: PlotBeatsInput<M>): Promise<CanonResult<PlotBeatsOutput<M>>>;
+    /** 开写前提醒（到期决策、目标前提变化、地址守卫）；经 `nbook.plot/world` 读取。 */
+    beforeWriting?(chapter: string): Promise<CanonResult<BeforeWritingOutput>>;
 }
 
 type Raw = {readonly ok: true; readonly value: unknown} | {readonly ok: false; readonly code: string; readonly detail?: unknown};
@@ -88,6 +101,20 @@ export function createPlotAuthorClient(access: () => DelegatedRemoteAccess): Plo
             const invoke = access().use(canonWorldContract)[method] as (input: unknown) => Promise<RemoteRaw>;
             const raw = await invoke(input);
             return fromRemote<CanonOutputs[typeof method]>(raw);
+        },
+        beats: async (method, input) => {
+            const invoke = access().use(plotBeatsContract)[method] as (input: unknown) => Promise<Raw>;
+            const raw = await invoke(input);
+            if (raw.ok) return {ok: true, value: raw.value as never};
+            const inner = (raw.detail as {readonly code?: unknown} | undefined)?.code;
+            return {ok: false, failure: {code: typeof inner === "string" ? inner : raw.code, ...(raw.detail === undefined ? {} : {detail: raw.detail})}};
+        },
+        beforeWriting: async (chapter) => {
+            const invoke = access().use(plotWorldContract).beforeWriting as (input: {readonly chapter: string}) => Promise<Raw>;
+            const raw = await invoke({chapter});
+            if (raw.ok) return {ok: true, value: raw.value as BeforeWritingOutput};
+            const inner = (raw.detail as {readonly code?: unknown} | undefined)?.code;
+            return {ok: false, failure: {code: typeof inner === "string" ? inner : raw.code, ...(raw.detail === undefined ? {} : {detail: raw.detail})}};
         },
     };
 }

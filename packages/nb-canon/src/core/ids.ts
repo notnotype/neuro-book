@@ -6,9 +6,9 @@
  */
 
 /** `telling` 是讲述（在讲述所在的对象里，但全局分配、不复用）；`line` 留给世界线（canon/worldlines.md），避开修订的 `r`。 */
-export const ID_PREFIX = {entry: "e", change: "c", check: "k", decision: "d", suggestion: "s", revision: "r", telling: "t", line: "l"} as const;
+export const ID_PREFIX = {entry: "e", change: "c", check: "k", decision: "d", suggestion: "s", record: "p", revision: "r", telling: "t", line: "l"} as const;
 
-export type ObjectKind = "entry" | "change" | "check" | "decision" | "suggestion";
+export type ObjectKind = "entry" | "change" | "check" | "decision" | "suggestion" | "record";
 
 /** 块与列表元素的 id 在各自的列表里分配，前缀固定。 */
 export const LOCAL_ID_PREFIX = {block: "b", item: "i"} as const;

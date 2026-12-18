@@ -3,7 +3,7 @@ import {createHash} from "node:crypto";
 
 import type {SelfReport} from "../../shared/checks";
 import type {InstructionSnapshot} from "../../shared/instructions";
-import {addRow, chapter, PlotWorld, present} from "../../testing/world";
+import {addRow, afterBeat, chapter, PlotWorld, present} from "../../testing/world";
 import {namesOfSegments, planCheck, type CheckPlan, type PlanInput} from "./plan";
 
 const CHAPTERS = Array.from({length: 12}, (_, index) => `ch${String(index + 1)}`);
@@ -23,7 +23,7 @@ function guardScene() {
     const guard = w.person("卫兵");
     const k = w.point("勇者左手有星形的疤", hero, {保密: "secret"});
     w.texts.set("ch4", "卫兵盯着旅人的左手，说：你是勇者吧。\n");
-    w.change(chapter("ch4"), {cast: [present(guard)]});
+    w.change(chapter("ch4"), {cast: [present(guard)], told: [{source: "chapter", chapter: "ch4", quote: "卫兵盯着旅人的左手"}]});
     return {w, hero, guard, k};
 }
 
@@ -53,7 +53,7 @@ describe("planCheck", () => {
         expect(withReport.calls.find((call) => call.layer === "presence")!.digest).toBe(first.calls.find((call) => call.layer === "presence")!.digest);
         const withInstruction = plan(w, "ch4", {instruction: instruction("ch4", {ending: "他走了"})});
         expect(fixed(withInstruction).digest).not.toBe(fixed(first).digest);
-        w.texts.set("ch4", "卫兵例行盘问，放勇者进了城。\n");
+        w.texts.set("ch4", "卫兵盯着旅人的左手，放勇者进了城。\n");
         const edited = plan(w, "ch4");
         expect(edited.calls.find((call) => call.id === `presence:main#1:${k}:${guard}`)!.digest).not.toBe(first.calls.find((call) => call.id === `presence:main#1:${k}:${guard}`)!.digest);
     });
@@ -63,9 +63,9 @@ describe("planCheck", () => {
         const first = plan(w, "ch4");
         const signature = (found: CheckPlan) => found.calls.map((call) => [call.id, call.digest]);
         const later = w.person("后来者");
-        w.change(chapter("ch9"), {cast: [present(later), present(guard)], patches: [addRow(guard, k, {程度: "knows", 怎么知道: "witnessed"})]});
+        const ch9Beat = w.change(chapter("ch9"), {cast: [present(later), present(guard)], patches: [addRow(guard, k, {程度: "knows", 怎么知道: "witnessed"})]});
         const lateK = w.point("后来才有的秘密", hero, {保密: "secret"});
-        w.publish([{ref: {kind: "entry", id: lateK}, after: {...w.world.data.entries.get(lateK)!, appears: chapter("ch9")}}]);
+        w.publish([{ref: {kind: "entry", id: lateK}, after: {...w.world.data.entries.get(lateK)!, appears: afterBeat(ch9Beat)}}]);
         expect(signature(plan(w, "ch4"))).toEqual(signature(first));
         w.change(chapter("ch2"), {patches: [addRow(guard, k, {程度: "knows", 怎么知道: "witnessed"})]});
         expect(plan(w, "ch4").calls.map((call) => call.layer)).toEqual(["time", "fixed"]);
@@ -96,10 +96,11 @@ describe("planCheck", () => {
         const w = new PlotWorld(CHAPTERS);
         const guard = w.person("卫兵", {init: {name: "卫兵", aliases: ["老王"], summary: "", text: [], data: {}}} as never);
         const late = w.person("后来者");
-        w.publish([{ref: {kind: "entry", id: late}, after: {...w.world.data.entries.get(late)!, appears: chapter("ch9")}}]);
+        const ch9Beat = w.change(chapter("ch9"));
+        w.publish([{ref: {kind: "entry", id: late}, after: {...w.world.data.entries.get(late)!, appears: afterBeat(ch9Beat)}}]);
         w.texts.set("ch4", "天黑了。\n");
-        w.change(chapter("ch4"), {});
-        w.change(chapter("ch4", 1), {cast: []});
+        w.change(chapter("ch4"), {told: [{source: "chapter", chapter: "ch4", quote: "天黑了"}]});
+        w.change(chapter("ch4", 1), {cast: [], told: [{source: "chapter", chapter: "ch4", quote: "天黑了"}]});
         const found = plan(w, "ch4");
         expect(found.uncast).toBe(1);
         const names = namesOfSegments(w.view(), "ch4", undefined).get("main#1")!;
@@ -114,7 +115,7 @@ describe("planCheck", () => {
         const people = Array.from({length: 22}, (_, index) => w.person(`人${String(index)}`));
         w.point("保密的事", hero, {保密: "secret"});
         w.texts.set("ch7", "勇者走进客栈。\n");
-        w.change(chapter("ch7"), {cast: people.map(present)});
+        w.change(chapter("ch7"), {cast: people.map(present), told: [{source: "chapter", chapter: "ch7", quote: "勇者走进客栈"}]});
         const first = plan(w, "ch7");
         expect(first.unasked.length).toBe(3);
         const named = first.unasked[0]!.id;

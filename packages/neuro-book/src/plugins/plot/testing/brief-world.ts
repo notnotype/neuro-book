@@ -10,7 +10,7 @@ import type {ComponentDeclaration, Entry, Mark, Patch} from "@notnotype/nb-canon
 import {COMPONENT_IDS, MARK_IDS} from "../shared/declarations";
 import type {InstructionSnapshot} from "../shared/instructions";
 import {seeded} from "./random-edits";
-import {addRow, chapter, drafts, PlotWorld} from "./world";
+import {addRow, afterBeat, chapter, drafts, PlotWorld} from "./world";
 
 /** 测试用的 Component：一个引用字段、一张作者写的带 id 列表、一个图片字段、一张以引用为键的列表。 */
 export const EXTRA: ComponentDeclaration = {
@@ -79,9 +79,16 @@ export function secrecyBook(seed: number): SecrecyBook {
         persons.push(id);
         names.set(id, name);
     }
+    // 供出场点与补叙指向的锚点拍。
+    const anchorCh3 = w.change(chapter("ch3", 0), {text: "第三章锚点"});
+    const anchorCh6 = w.change(chapter("ch6", 0), {text: "第六章锚点"});
+    const anchorCh8 = w.change(chapter("ch8", 0), {text: "第八章锚点"});
+    const anchorCh9 = w.change(chapter("ch9", 0), {text: "第九章锚点"});
+    const anchorOf: Readonly<Record<string, string>> = {ch6: anchorCh6, ch8: anchorCh8, ch9: anchorCh9};
+
     // 之后才出场的人：不进任何一份的参与者。
     const lateName = `后来者${String(next())}号`;
-    const late = put(drafts.person(`tmp:late`, lateName, {appears: chapter("ch9")}));
+    const late = put(drafts.person(`tmp:late`, lateName, {appears: afterBeat(anchorCh9)}));
     names.set(late, lateName);
 
     // 马甲与揭穿：揭穿的档位随机，可以两条；一半的揭穿名字里含本名。
@@ -141,7 +148,7 @@ export function secrecyBook(seed: number): SecrecyBook {
         const name = `目标${String(next())}号`;
         const hidden = chance(60) ? pick(points) : null;
         const appears = pick([null, "ch6", "ch8"]);
-        const id = put(drafts.goal(`tmp:g${name}`, name, pick(persons), hidden === null ? {} : {隐秘: {ref: hidden}}, appears === null ? {} : {appears: chapter(appears, 1)}));
+        const id = put(drafts.goal(`tmp:g${name}`, name, pick(persons), hidden === null ? {} : {隐秘: {ref: hidden}}, appears === null ? {} : {appears: afterBeat(anchorOf[appears]!)}));
         names.set(id, name);
         goals.push(id);
         if (appears === "ch8") lateGoals.push(name);
@@ -281,13 +288,18 @@ export function secrecyBook(seed: number): SecrecyBook {
     if (twoParts) w.world = w.world.withOptions({...w.world.options, chapterLines: new Map([[TARGET, [{line: "main", from: 1}, {line: lines[1]!, from: 30}]]])});
 
     const pov = plans[0]!.cast[0]!.who;
-    const timeMode = pick<InstructionSnapshot["timeMode"]>(["follow", {parallel: "ch3"}, ...(twoParts ? [] : [{flashback: {kind: "chapter" as const, chapter: "ch3", key: 0}}])]);
+    const timeMode = pick<InstructionSnapshot["timeMode"]>(["follow", {parallel: "ch3"}, ...(twoParts ? [] : [{flashback: anchorCh3}])]);
     const instruction: InstructionSnapshot = {chapter: TARGET, version: "v1", pov: {kind: "entry", id: pov}, povMode: "limited", ...(timeMode === undefined ? {} : {timeMode})};
 
     // 真值：每一份按 Spec 直接写（不调简报的代码）。
-    const parts: PartTruth[] = plans.map((plan) => {
+    const parts: PartTruth[] = plans.map((plan, partIndex) => {
         const requires = new Map<string, string[]>();
         const hidden = new Set<string>();
+        // 主线上按锚点记在第六章之后出场的条目：只对主线那一份算“之后才出场”（子线切口在第五章，主线后续锚点在子线上落空）。
+        if (partIndex === 0) {
+            hidden.add(lateName);
+            for (const name of lateGoals) hidden.add(name);
+        }
         const lv = (point: string): Level => (plan.raised.has(point) ? "topSecret" : level.get(point)!);
         const secretPlus = (point: string) => lv(point) !== "common";
         /** 知识点给内容的前提：这一份的秘密里有它的真相。绝密而这一份不揭示的，永远不给。 */
@@ -344,5 +356,5 @@ export function secrecyBook(seed: number): SecrecyBook {
     });
 
     const ids = [...w.world.data.entries.keys(), ...w.world.data.changes.keys(), ...w.world.data.decisions.keys(), ...lines.filter((line) => line !== "main"), ...CHAPTERS];
-    return {w, instruction, parts, never: [...deletedNames, lateName, ...lateGoals], ids};
+    return {w, instruction, parts, never: [...deletedNames, ...(twoParts ? [] : [lateName, ...lateGoals])], ids};
 }

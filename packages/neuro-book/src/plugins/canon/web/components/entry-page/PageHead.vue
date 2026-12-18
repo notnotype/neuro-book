@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 别的浏览器入口的页面用的页头（docs/specs/canon/author-ui.md 输出 35）：世界状态槽、标题与“在看”（`ViewPointPicker`：故事线、
- * 时间点与“算上计划中的情节”，输出 7、34），与条目页的页头同一个控件、同样的出现条件。受控：位置的值与“按计划”由页面给（存在它的
+ * 时间点与“算上还没发生的情节”，输出 7、34），与条目页的页头同一个控件、同样的出现条件。受控：位置的值与“按计划”由页面给（存在它的
  * 标签状态里），交互时发出新值；窗口的线直接改窗口的。
  * 位置的值是 `positions.ts` 的写法，空串是缺省位置。
  */
@@ -53,7 +53,7 @@ const chosen = computed<ReadPosition>(() => (picked.value !== null && exists.val
  */
 const gone = computed(() => props.position !== "" && chaptersRead.value?.data !== undefined && !exists.value);
 // 同条目页：作品里有计划（或这一页正算着计划，好让作者关掉）才有开关；没有章、没有计划又只有主线时不出“在看”。
-const plans = useWorldList(props.world, "changes", () => ({filter: {kind: "plan" as const}}), 1);
+const plans = useWorldList(props.world, "changes", () => ({filter: {certainty: "settled" as const, booked: false}}), 1);
 const canPlan = computed(() => (plans.state.value?.data?.total ?? 0) > 0 || props.planned);
 const showPicker = computed(() => rows.value.length > 0 || canPlan.value || props.windowLine.options.value.length > 1);
 const resolved = computed(() => chapterLine(props.windowLine.line.value === "" ? chosen.value : {...chosen.value, line: props.windowLine.line.value}, chapters.value));

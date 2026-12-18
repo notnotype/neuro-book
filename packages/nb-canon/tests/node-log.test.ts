@@ -61,14 +61,14 @@ describe("文件操作的契约：注入失败的实现在没有注入时与 nod
 });
 
 describe("canon.project 输出 2、3：行格式与分段", () => {
-    test("一行一次修订，带 format: 2；段名是第一行的版本号；写满 256 KiB 开新段，打开后重放得到全部修订", async () => {
+    test("一行一次修订，带 format: 3；段名是第一行的版本号；写满 256 KiB 开新段，打开后重放得到全部修订", async () => {
         await write(12, nodeFiles, 40 * 1024);
         const names = (await readdir(dir)).sort();
         expect(names[0]).toBe("000001.jsonl");
         expect(names.length).toBeGreaterThan(1);
         for (const name of names) expect((await readFile(join(dir, name))).length).toBeLessThan(SEGMENT_LIMIT + 50 * 1024);
         const first = (await readFile(join(dir, "000001.jsonl"), "utf8")).split("\n")[0]!;
-        expect(JSON.parse(first)).toMatchObject({format: 2, version: 1});
+        expect(JSON.parse(first)).toMatchObject({format: 3, version: 1});
         const opened = await open();
         expect("revisions" in opened && opened.revisions.map((item) => item.version)).toEqual(Array.from({length: 12}, (_, index) => index + 1));
     });
@@ -87,14 +87,14 @@ describe("canon.project 输出 2、3：行格式与分段", () => {
 describe("canon.project 输出 4、20、场景 2、3：打开与恢复", () => {
     test("最后一段末尾写了一半：另存、截掉、诊断 torn-tail，照常可写", async () => {
         await write(3);
-        await writeFile(join(dir, "000001.jsonl"), `${await readFile(join(dir, "000001.jsonl"), "utf8")}{"format":2,"versi`);
+        await writeFile(join(dir, "000001.jsonl"), `${await readFile(join(dir, "000001.jsonl"), "utf8")}{"format":3,"versi`);
         const opened = await open();
         if (!("revisions" in opened)) throw new Error("locked");
         expect(opened.revisions).toHaveLength(3);
         expect(opened.readOnly).toBeNull();
         const torn = opened.diagnostics.find((item) => item.code === "torn-tail");
         expect(torn).toMatchObject({code: "torn-tail", segment: "000001.jsonl", bytes: 18});
-        expect(await readFile((torn as {savedAs: string}).savedAs, "utf8")).toBe('{"format":2,"versi');
+        expect(await readFile((torn as {savedAs: string}).savedAs, "utf8")).toBe('{"format":3,"versi');
         expect("tail" in (await appendRevision(nodeFiles, dir, opened.tail, revision(4), lock))).toBe(true);
     });
 
@@ -102,7 +102,8 @@ describe("canon.project 输出 4、20、场景 2、3：打开与恢复", () => {
         ["中间一行坏了", (text: string) => text.replace('"version":2', '"version":2,}')],
         ["最后一行以换行结尾但坏了", (text: string) => text.replace(/\{[^\n]*"version":3[^\n]*\}\n$/u, "{oops}\n")],
         ["版本不连续", (text: string) => text.replace('"version":2', '"version":7')],
-        ["不认识的格式（格式 1 的行也是）", (text: string) => text.replace('{"format":2,"id":"r2"', '{"format":1,"id":"r2"')],
+        ["比 3 大的格式", (text: string) => text.replace('{"format":3,"id":"r2"', '{"format":4,"id":"r2"')],
+        ["不是整数的格式", (text: string) => text.replace('{"format":3,"id":"r2"', '{"format":"2","id":"r2"')],
     ])("%s：只读到坏行之前，文件不改写", async (_name, corrupt) => {
         await write(3);
         const path = join(dir, "000001.jsonl");
@@ -113,6 +114,71 @@ describe("canon.project 输出 4、20、场景 2、3：打开与恢复", () => {
         expect(opened.readOnly).not.toBeNull();
         expect(opened.revisions.length).toBeLessThan(3);
         expect(await readFile(path, "utf8")).toBe(corrupted);
+    });
+
+    describe("输出 36：旧格式（1、2）不重放，进入“需要转换”", () => {
+        const snapshot = async () => {
+            const names = await readdir(dir);
+            return {names, bytes: await Promise.all(names.map((name) => readFile(join(dir, name), "utf8")))};
+        };
+
+        test.each([1, 2] as const)("格式 %i：不重放、报第一处的段与行，日志与目录一个字节不变，锁已放", async (format) => {
+            await write(3);
+            const path = join(dir, "000001.jsonl");
+            // 第 2 行开始是旧格式，第 3 行也是：报的是第一处。
+            await writeFile(path, (await readFile(path, "utf8")).replaceAll('{"format":3,"id":"r2"', `{"format":${String(format)},"id":"r2"`).replaceAll('{"format":3,"id":"r3"', `{"format":${String(format)},"id":"r3"`));
+            const before = await snapshot();
+            const opened = await open();
+            if (!("revisions" in opened)) throw new Error("locked");
+            expect(opened.revisions).toEqual([]);
+            expect(opened.readOnly).toBeNull();
+            expect(opened.outdated).toEqual({format, segment: "000001.jsonl", line: 2});
+            expect(await snapshot()).toEqual(before);
+            expect(lock.held()).toBe(false);
+        });
+
+        test("旧格式在第二段：报那一段的名字与段内的行号，前一段的行不重放", async () => {
+            await write(6, nodeFiles, SEGMENT_LIMIT / 2 + 1);
+            const names = await readdir(dir);
+            expect(names.length).toBeGreaterThan(1);
+            const second = join(dir, names[1]!);
+            const text = await readFile(second, "utf8");
+            await writeFile(second, text.replace('{"format":3,', '{"format":2,'));
+            const opened = await open();
+            if (!("revisions" in opened)) throw new Error("locked");
+            expect(opened.revisions).toEqual([]);
+            expect(opened.outdated).toEqual({format: 2, segment: names[1]!, line: 1});
+        });
+
+        test("旧格式的最后一段末尾还有写了一半的行：也不截、不另存", async () => {
+            await write(2);
+            const path = join(dir, "000001.jsonl");
+            const text = (await readFile(path, "utf8")).replace('{"format":3,"id":"r1"', '{"format":2,"id":"r1"');
+            await writeFile(path, `${text}{"format":2,"hal`);
+            const before = await snapshot();
+            const opened = await open();
+            if (!("revisions" in opened)) throw new Error("locked");
+            expect(opened.outdated).toEqual({format: 2, segment: "000001.jsonl", line: 1});
+            expect(opened.diagnostics.some((item) => item.code === "torn-tail")).toBe(false);
+            expect(await snapshot()).toEqual(before);
+            await expect(readdir(side)).resolves.toEqual(["log"]);
+        });
+
+        test("坏行在旧格式的行之前：先到的算数，只读而不是需要转换", async () => {
+            await write(3);
+            const path = join(dir, "000001.jsonl");
+            await writeFile(path, (await readFile(path, "utf8")).replace('"version":2', '"version":2,}').replace('{"format":3,"id":"r3"', '{"format":2,"id":"r3"'));
+            const opened = await open();
+            if (!("revisions" in opened)) throw new Error("locked");
+            expect(opened.outdated).toBeNull();
+            expect(opened.readOnly).toMatchObject({line: 2});
+        });
+
+        test("运行中别的进程追加了旧格式的行：读进时按 external-change 处理", async () => {
+            const tail = await write(1);
+            await writeFile(join(dir, "000001.jsonl"), `${await readFile(join(dir, "000001.jsonl"), "utf8")}{"format":2,"id":"r2"}\n`);
+            expect(await readNew(nodeFiles, dir, tail, lock)).toMatchObject({code: "external-change"});
+        });
     });
 
     test("日志目录里不符合命名的文件不读、写诊断", async () => {

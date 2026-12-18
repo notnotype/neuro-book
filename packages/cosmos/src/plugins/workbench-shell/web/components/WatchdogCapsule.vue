@@ -43,9 +43,9 @@ const label = computed(() => {
     }
 });
 const tone = computed(() => {
-    if (mood.value === "clear") return {background: "var(--status-success-bg)", color: "var(--status-success)"};
-    if (mood.value === "absent") return {background: "var(--bg-subtle)", color: "var(--text-muted)"};
-    return {background: "var(--cosmos-clay-bg)", color: "var(--cosmos-clay)"};
+    if (mood.value === "clear") return {background: "var(--status-success-bg)", color: "var(--status-success)", borderColor: "var(--border-accent)"};
+    if (mood.value === "absent") return {background: "var(--bg-subtle)", color: "var(--text-muted)", borderColor: "transparent"};
+    return {background: "var(--cosmos-clay-bg)", color: "var(--cosmos-clay)", borderColor: "transparent"};
 });
 
 const CHANNEL_STATUS = {healthy: "watchdog.healthy", standby: "watchdog.standby", degraded: "watchdog.down"} as const;
@@ -56,7 +56,7 @@ const CHANNEL_STATUS = {healthy: "watchdog.healthy", standby: "watchdog.standby"
         <template #trigger>
             <button
                 type="button"
-                class="flex h-8 items-center gap-2 rounded-[var(--radius-pill)] px-3 text-xs font-medium transition-colors duration-[var(--motion-move)] ease-[var(--ease-layout)] disabled:cursor-default"
+                class="flex h-8 items-center gap-2 rounded-[var(--radius-pill)] border px-3 text-xs font-medium transition-colors duration-[var(--motion-move)] ease-[var(--ease-layout)] disabled:cursor-default"
                 :style="tone"
                 :disabled="props.status === null"
                 :data-cosmos-watchdog="mood"

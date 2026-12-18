@@ -5,9 +5,11 @@ import {join} from "node:path";
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 
 import {makeCosmosTempDir} from "cosmos/server/testing/temp-dir";
+import {startTestApp} from "cosmos/server/testing/test-app";
 
 import {createCosmosMemoryService} from "./backend/memory";
 import {createCosmosAgentRuntime} from "./backend/plugin";
+import type {AgentModelConnectionView} from "./shared/contracts";
 
 const createdDirs: string[] = [];
 
@@ -71,6 +73,27 @@ describe("cosmos.agent", () => {
         if (!escapeWrite.ok) expect(escapeWrite.code).toBe("outside-root");
     });
 
+    test("expectedHash 为 null 只在文件不存在时写；同时新建同一个文件只有一个成功，不互相覆盖", async () => {
+        const memory = await createCosmosMemoryService(createTempDir());
+        const contents = Array.from({length: 8}, (_, index) => `第 ${String(index)} 个写者\n`);
+
+        const results = await Promise.all(contents.map((content) => memory.write("notes.md", content, {expectedHash: null})));
+
+        const winners = contents.filter((_, index) => results[index]!.ok);
+        expect(winners).toHaveLength(1);
+        expect(results.filter((result) => !result.ok && result.code === "conflict")).toHaveLength(contents.length - 1);
+        const stored = await memory.read("notes.md");
+        expect(stored.ok && stored.value.content).toBe(winners[0]!);
+
+        const again = await memory.write("notes.md", "覆盖", {expectedHash: null});
+        expect(again.ok ? "ok" : again.code).toBe("conflict");
+
+        // 同一基线的条件写同样只有一个成功
+        const hash = stored.ok ? stored.value.hash : "";
+        const updates = await Promise.all(["甲", "乙", "丙"].map((content) => memory.write("notes.md", content, {expectedHash: hash})));
+        expect(updates.filter((result) => result.ok)).toHaveLength(1);
+    });
+
     test("createCosmosAgentRuntime 正确装配 nb-harness/kernel AgentHost 与 SessionTable 并可创建会话", async () => {
         const dir = createTempDir();
         const runtime = await createCosmosAgentRuntime({
@@ -91,6 +114,46 @@ describe("cosmos.agent", () => {
             expect(sessions[0]?.profile).toBe("cosmos.research");
         } finally {
             await runtime.stop();
+        }
+    });
+
+    test("模型连接 HTTP 路由支持读写与清除密钥，且密钥加密落盘永不回显明文", async () => {
+        const app = await startTestApp();
+        try {
+            const initial = await app.api<AgentModelConnectionView>("cosmos.agent", "GET", "/model");
+            expect(initial.status).toBe(200);
+            expect(initial.body).toEqual({configured: false, baseUrl: null, modelId: null, keyless: false, hasKey: false});
+
+            const secret = "sk-cosmos-live-secret-9876543210";
+            const saved = await app.api<AgentModelConnectionView>("cosmos.agent", "PUT", "/model", {
+                baseUrl: "https://api.example.test/v1",
+                modelId: "deepseek-chat",
+                apiKey: secret,
+            });
+            expect(saved.status).toBe(200);
+            expect(saved.body).toEqual({
+                configured: true,
+                baseUrl: "https://api.example.test/v1",
+                modelId: "deepseek-chat",
+                keyless: false,
+                hasKey: true,
+            });
+            expect(JSON.stringify(saved.body)).not.toContain(secret);
+            expect(app.filesContaining(secret)).toEqual([]);
+
+            const bad = await app.api<{error: {code: string}}>("cosmos.agent", "PUT", "/model", {
+                baseUrl: "ftp://bad.example.test",
+                modelId: "m1",
+            });
+            expect(bad.status).toBe(400);
+            expect(bad.body.error.code).toBe("invalid-connection");
+
+            const cleared = await app.api<AgentModelConnectionView>("cosmos.agent", "POST", "/model/clear-key");
+            expect(cleared.status).toBe(200);
+            expect(cleared.body.hasKey).toBe(false);
+            expect(cleared.body.configured).toBe(true);
+        } finally {
+            await app.stop();
         }
     });
 });

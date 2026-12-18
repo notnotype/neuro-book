@@ -15,7 +15,7 @@ import {createTestTmpRoot, removeMarkedTmpRoot, TMP_MARKER_FILE} from "@notnotyp
 import {buildRegistry, type ReadPosition} from "../src/index";
 import {WorldService} from "../src/node/index";
 import {componentDeclarations, loadXingxiaSample, type PrototypeSample} from "../src/sample/index";
-import {DIFFERENCES} from "./sample/differences";
+import {DIFFERENCES, RECEIPT_EXTRA_LABELS} from "./sample/differences";
 import {differences, ports, replay} from "./sample/replay";
 
 const sample = (await loadXingxiaSample()) as PrototypeSample & {readonly receipts: ReadonlyArray<{readonly id: string; readonly impact: {readonly resolved: readonly string[]; readonly added: readonly string[]; readonly values: ReadonlyArray<{readonly label: string}>}}>};
@@ -57,7 +57,7 @@ describe("canon.project 场景 1：星瑕的一周", () => {
             const impact = revisions[index]!.impact;
             const fields = impact.values.filter((value) => !value.at.path.startsWith("text["));
             expect({revision: index + 1, labels: fields.map((value) => label(value.at)).sort(), added: impact.pendingAdded.length, resolved: impact.pendingResolved.length})
-                .toEqual({revision: index + 1, labels: receipt.impact.values.map((value) => value.label).sort(), added: receipt.impact.added.length, resolved: receipt.impact.resolved.length});
+                .toEqual({revision: index + 1, labels: [...receipt.impact.values.map((value) => value.label), ...(RECEIPT_EXTRA_LABELS.get(index + 1) ?? [])].sort(), added: receipt.impact.added.length, resolved: receipt.impact.resolved.length});
         }
         await service.stop();
     });

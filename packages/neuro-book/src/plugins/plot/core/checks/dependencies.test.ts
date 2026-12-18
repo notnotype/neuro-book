@@ -10,7 +10,7 @@ import type {Mark, TellingDraft} from "@notnotype/nb-canon/schema";
 import type {SelfReport} from "../../shared/checks";
 import {ENTRY_TYPES, MARK_IDS} from "../../shared/declarations";
 import type {InstructionSnapshot} from "../../shared/instructions";
-import {addRow, chapter, drafts, learns, PlotWorld, present, setSub} from "../../testing/world";
+import {addRow, afterBeat, chapter, drafts, learns, placementKey, PlotWorld, present, setSub} from "../../testing/world";
 import {randomBook, seeded} from "../../testing/random-edits";
 import {dependenciesOf, entriesRead, identityEntries} from "./dependencies";
 import {planCheck} from "./plan";
@@ -48,7 +48,7 @@ function book() {
     const fs = w.foreshadow("星形的疤", {种类: "mystery", 答案: {ref: k}});
     w.change(chapter("ch3"), {told: [inText(w, "ch3", "旅人总戴着左手的手套", [node(fs, "plant")])]});
     w.texts.set("ch8", "勇者走进客栈，卫兵盘问。\n");
-    w.change(chapter("ch8"), {cast: [present(guard)]});
+    w.change(chapter("ch8"), {cast: [present(guard)], told: [{source: "chapter", chapter: "ch8", quote: "卫兵盘问"}]});
     w.change(chapter("ch20"), {kind: "plan", told: [{source: "outline", chapter: "ch20", anchor: "细纲", marks: [reveal(k, "explicit")]}]});
     return {w, hero, guard, k, fs};
 }
@@ -110,13 +110,12 @@ describe("改了这一样，结论变了，摘要也变", () => {
         mustChange(w, () => w.change({kind: "chapter", chapter: "ch5", key: 0, line: r1}, {told: [{source: "chapter", chapter: "ch5", quote: "勇者摊开左手", marks: [reveal(k, "explicit")]}]}));
     });
 
-    test("被前面已写变更兑现的、安放在后面的计划：去掉它的节点，继承的节点没了，试读的材料少了一段", () => {
+    test("细纲转正文后的节点修改：去掉第 5 章讲述上的节点，试读的材料少了一段", () => {
         const {w, fs} = book();
-        const plan = w.change(chapter("ch18"), {kind: "plan", told: [{source: "outline", chapter: "ch18", anchor: "细纲", marks: [node(fs, "echo")]}]});
-        w.change(chapter("ch5"), {told: [inText(w, "ch5", "手套又出现了")], links: [{kind: "fulfills", plan}]});
+        const beat = w.change(chapter("ch5"), {told: [inText(w, "ch5", "手套又出现了", [node(fs, "echo")])]});
         mustChange(w, () => {
-            const stored = w.world.data.changes.get(plan)!;
-            w.publish([{ref: {kind: "change", id: plan}, after: {...stored, told: stored.told.map((telling) => ({...telling, marks: []}))}}]);
+            const stored = w.world.data.changes.get(beat)!;
+            w.publish([{ref: {kind: "change", id: beat}, after: {...stored, told: stored.told.map((telling) => ({...telling, marks: []}))}}]);
         });
     });
 
@@ -159,7 +158,7 @@ describe("改了这一样，结论变了，摘要也变", () => {
 
     test("后面的揭示：撤掉第 20 章的揭示计划，试读就不做了", () => {
         const {w} = book();
-        const plan = [...w.world.data.changes.values()].find((change) => change.kind === "plan")!;
+        const plan = [...w.world.data.changes.values()].find((change) => change.booked !== true)!;
         mustChange(w, () => w.publish([{ref: {kind: "change", id: plan.id}, after: {...plan, status: "undone", undoneReason: "不要了"}}]));
     });
 
@@ -206,15 +205,17 @@ describe("审查找到的漏算（各是一个真实的反例）", () => {
     test("核对点带明说揭示：读者知道了，试读没了", () => {
         const {w, k} = book();
         const thing = w.foreshadow("钟的伏笔");
+        const ch5Beat = w.change(chapter("ch5", 10));
         w.texts.set("ch5", "勇者的手套滑落。\n");
-        mustChange(w, () => w.publish([{ref: {kind: "check", id: "tmp:check"}, after: {id: "tmp:check", at: {entry: thing, path: "fs.参考间隔"}, value: 3, told: {source: "chapter", chapter: "ch5", quote: "勇者的手套滑落", marks: [reveal(k, "explicit")]}, place: {kind: "chapter", chapter: "ch5", key: 20}}}]));
+        mustChange(w, () => w.publish([{ref: {kind: "check", id: "tmp:check"}, after: {id: "tmp:check", at: {entry: thing, path: "fs.参考间隔"}, value: 3, told: {source: "chapter", chapter: "ch5", quote: "勇者的手套滑落", marks: [reveal(k, "explicit")]}, place: afterBeat(ch5Beat)}}]));
     });
 
     test("核对点的比较时点在本章：涉及本章的条目多了一个，它名下的秘密成了候选", () => {
         const {w} = book();
         const thing = w.foreshadow("钟的伏笔");
         w.point("钟里藏着信", thing, {保密: "secret"});
-        mustChange(w, () => w.publish([{ref: {kind: "check", id: "tmp:check"}, after: {id: "tmp:check", at: {entry: thing, path: "fs.参考间隔"}, value: 3, told: {source: "note"}, place: {kind: "chapter", chapter: "ch8", key: 20}}}]));
+        const ch8Beat = w.change(chapter("ch8", 10));
+        mustChange(w, () => w.publish([{ref: {kind: "check", id: "tmp:check"}, after: {id: "tmp:check", at: {entry: thing, path: "fs.参考间隔"}, value: 3, told: {source: "note", chapter: "ch8"}, place: afterBeat(ch8Beat)}}]));
     });
 
     test("出场更晚的伏笔：本章讲述上的节点读它的答案", () => {
@@ -222,7 +223,8 @@ describe("审查找到的漏算（各是一个真实的反例）", () => {
         const guard = w.person("卫兵");
         const k1 = w.point("疤", null, {保密: "secret"});
         const k2 = w.point("信", null, {保密: "secret"});
-        const fs = w.publish([{ref: {kind: "entry", id: "tmp:lf"}, after: {...drafts.foreshadow("tmp:lf", "晚出场的悬念", {种类: "mystery", 答案: {ref: k1}}), appears: chapter("ch15")}}])["tmp:lf"]!;
+        const ch15Beat = w.change(chapter("ch15"));
+        const fs = w.publish([{ref: {kind: "entry", id: "tmp:lf"}, after: {...drafts.foreshadow("tmp:lf", "晚出场的悬念", {种类: "mystery", 答案: {ref: k1}}), appears: afterBeat(ch15Beat)}}])["tmp:lf"]!;
         w.texts.set("ch8", "勇者走进客栈，卫兵盘问。\n");
         w.change(chapter("ch8"), {cast: [present(guard)], told: [{source: "chapter", chapter: "ch8", quote: "勇者走进客栈", marks: [node(fs, "plant")]}]});
         mustChange(w, () => {
@@ -233,7 +235,8 @@ describe("审查找到的漏算（各是一个真实的反例）", () => {
 
     test("写作指示的视角人物写了更晚的出场：没出场不读他，改他的初值不影响计划", () => {
         const {w, k} = book();
-        const late = w.publish([{ref: {kind: "entry", id: "tmp:lp"}, after: {...drafts.person("tmp:lp", "后来者"), appears: chapter("ch15")}}])["tmp:lp"]!;
+        const ch15Beat = w.change(chapter("ch15"));
+        const late = w.publish([{ref: {kind: "entry", id: "tmp:lp"}, after: {...drafts.person("tmp:lp", "后来者"), appears: afterBeat(ch15Beat)}}])["tmp:lp"]!;
         const instruction: InstructionSnapshot = {chapter: "ch8", version: "v1", pov: {kind: "entry", id: late}, povMode: "first"};
         mustStay(w, () => {
             const stored = w.world.data.entries.get(late)!;
@@ -243,7 +246,8 @@ describe("审查找到的漏算（各是一个真实的反例）", () => {
 
     test("出场更晚的条目的 retold 带明说揭示", () => {
         const {w, k} = book();
-        const late = w.publish([{ref: {kind: "entry", id: "tmp:lr"}, after: {...drafts.thing("tmp:lr", "后来的钟"), appears: chapter("ch15")}}])["tmp:lr"]!;
+        const ch15Beat = w.change(chapter("ch15"));
+        const late = w.publish([{ref: {kind: "entry", id: "tmp:lr"}, after: {...drafts.thing("tmp:lr", "后来的钟"), appears: afterBeat(ch15Beat)}}])["tmp:lr"]!;
         w.texts.set("ch5", "勇者的手套滑落。\n");
         mustChange(w, () => w.publish([{ref: {kind: "entry", id: late}, after: {...w.world.data.entries.get(late)!, retold: {"character.状态": [{source: "chapter", chapter: "ch5", quote: "勇者的手套滑落", marks: [reveal(k, "explicit")]}]}}}]));
     });
@@ -252,13 +256,14 @@ describe("审查找到的漏算（各是一个真实的反例）", () => {
 describe("本章之后的世界变了，结论与摘要都不变", () => {
     test("后面的变更、后面的正文、出场更晚的条目、后面的知识点、只挂诊断的决策", () => {
         const {w, hero, guard} = book();
+        const ch15Anchor = w.change(chapter("ch15", 0));
         mustStay(w, () => w.change(chapter("ch9"), {cast: [present(guard)]}));
         mustStay(w, () => w.texts.set("ch9", "第二天。\n"));
         mustStay(w, () => {
-            const late = w.person("后来者", {appears: chapter("ch15")});
-            w.change(chapter("ch15"), {cast: [present(late)]});
+            const late = w.person("后来者", {appears: afterBeat(ch15Anchor)});
+            w.change(chapter("ch15", 5), {cast: [present(late)]});
         });
-        mustStay(w, () => w.publish([{ref: {kind: "entry", id: "tmp:k2"}, after: {...drafts.point("tmp:k2", "后来才有的秘密", hero, {保密: "secret"}), appears: chapter("ch15")}}]));
+        mustStay(w, () => w.publish([{ref: {kind: "entry", id: "tmp:k2"}, after: {...drafts.point("tmp:k2", "后来才有的秘密", hero, {保密: "secret"}), appears: afterBeat(ch15Anchor)}}]));
         mustStay(w, () => w.decision("这条发现有意为之", {about: [{kind: "diagnostic", id: "nbook.plot.check.stale", key: {range: {from: "ch9", to: "ch9"}}, version: 1}]}));
     });
 
@@ -273,16 +278,17 @@ describe("本章之后的世界变了，结论与摘要都不变", () => {
 
     test("改后面才出场的条目：摘要不变，因为计划读不到它", () => {
         const {w} = book();
-        const late = w.person("后来者", {appears: chapter("ch15")});
+        const ch15Anchor = w.change(chapter("ch15", 0));
+        const late = w.person("后来者", {appears: afterBeat(ch15Anchor)});
         mustStay(w, () => w.publish([{ref: {kind: "entry", id: late}, after: {...w.world.data.entries.get(late)!, folder: "别处"}}]));
     });
 });
 
 describe("补叙章", () => {
-    test("安放晚于这一章时，依赖的边界到安放那一章", () => {
+    test("补叙的那一拍晚于这一章时，依赖的边界到那一拍所在章", () => {
         const {w, guard, k} = book();
-        const instruction: InstructionSnapshot = {chapter: "ch8", version: "v1", timeMode: {flashback: {kind: "chapter", chapter: "ch12", key: 0}}};
-        w.change(chapter("ch8", 1), {cast: [present(guard)], told: []});
+        const ch12Beat = w.change(chapter("ch12", 0));
+        const instruction: InstructionSnapshot = {chapter: "ch8", version: "v1", timeMode: {flashback: ch12Beat}};
         mustChange(w, () => w.change(chapter("ch10"), {patches: [addRow(guard, k, {程度: "knows", 怎么知道: "witnessed"})]}), {instruction});
     });
 });
@@ -321,18 +327,19 @@ describe("跨条目的间接影响、身份与讲述", () => {
         mustChange(second.w, () => second.w.texts.set("ch2", "别的话。\n"));
     });
 
-    test("安放在后面的计划被前面的变更兑现：改计划上节点的角色，继承过来的阶段变了（计划的桶跟着兑现它的变更）", () => {
+    test("改第 5 章讲述上节点的角色：阶段变了", () => {
         const {w, fs} = keyBook();
-        const plan = w.change(chapter("ch12"), {kind: "plan", told: [{source: "outline", chapter: "ch12", anchor: "细纲", marks: [node(fs, "echo")]}]});
-        w.change(chapter("ch5"), {links: [{kind: "fulfills", plan}], told: [inText(w, "ch5", "钥匙的事说开了")]});
-        const stored = w.world.data.changes.get(plan)!;
-        mustChange(w, () => w.publish([{ref: {kind: "change", id: plan}, after: {...stored, told: stored.told.map((telling) => ({...telling, marks: [node(fs, "payoff")]}))}}]));
+        const beat = w.change(chapter("ch5"), {told: [inText(w, "ch5", "钥匙的事说开了", [node(fs, "echo")])]});
+        const stored = w.world.data.changes.get(beat)!;
+        mustChange(w, () => w.publish([{ref: {kind: "change", id: beat}, after: {...stored, told: stored.told.map((telling) => ({...telling, marks: [node(fs, "payoff")]}))}}]));
     });
 
-    test("新写一条兑现带回收节点的计划的变更：它不提到伏笔，继承节点，阶段变成已回收", () => {
+    test("细纲讲述转成正文讲述带回收节点：阶段变成已回收", () => {
         const {w, fs} = keyBook();
-        const plan = w.change(chapter("ch5"), {kind: "plan", told: [{source: "outline", chapter: "ch5", anchor: "细纲", marks: [node(fs, "payoff")]}]});
-        mustChange(w, () => w.change(chapter("ch5", 1), {links: [{kind: "fulfills", plan}], told: [inText(w, "ch5", "钥匙的事说开了")]}));
+        const beat = w.change(chapter("ch5"), {kind: "plan", told: [{source: "outline", chapter: "ch5", anchor: "细纲", marks: [node(fs, "payoff")]}]});
+        w.texts.set("ch5", "钥匙的事说开了。\n");
+        const stored = w.world.data.changes.get(beat)!;
+        mustChange(w, () => w.publish([{ref: {kind: "change", id: beat}, after: {...stored, booked: true, told: stored.told.map((telling) => ({id: telling.id, source: "chapter" as const, chapter: "ch5", quote: "钥匙的事说开了", marks: telling.marks}))}}]));
     });
 
     test("撤销 D，给伏笔加物件的 C 才套上：D 只提到路人，物件层候选出现", () => {
@@ -356,7 +363,7 @@ describe("跨条目的间接影响、身份与讲述", () => {
         w.change(chapter("ch4"), {patches: [{op: "set", at: {entry: holder, path: "entry.name"}, value: "周掌柜"}, touch]});
         const d = breaker();
         addText(w, "ch8", "周掌柜在柜台后面");
-        w.change(chapter("ch8"), {cast: [present(watcher)]});
+        w.change(chapter("ch8"), {cast: [present(watcher)], told: [{source: "chapter", chapter: "ch8", quote: "周掌柜在柜台后面"}]});
         mustChange(w, () => undo(w, d));
 
         const other = new PlotWorld(CHAPTERS);
@@ -380,7 +387,7 @@ describe("跨条目的间接影响、身份与讲述", () => {
         w.change(chapter("ch4"), {cast: [present(guard)], marks: [learns(k)], patches: [touch]});
         const d = breaker();
         addText(w, "ch8", "勇者走进客栈");
-        w.change(chapter("ch8"), {cast: [present(guard)]});
+        w.change(chapter("ch8"), {cast: [present(guard)], told: [{source: "chapter", chapter: "ch8", quote: "勇者走进客栈"}]});
         mustChange(w, () => undo(w, d));
     });
 
@@ -408,7 +415,7 @@ describe("跨条目的间接影响、身份与讲述", () => {
         const k = w.point("黑衣人是谁", null, {保密: "secret"});
         w.change(chapter("ch3"), {patches: [{op: "set", at: {entry: k, path: "point.揭穿"}, value: {ref: mask}}]});
         addText(w, "ch8", "灰袍客走过");
-        w.change(chapter("ch8"), {cast: [present(watcher)]});
+        w.change(chapter("ch8"), {cast: [present(watcher)], told: [{source: "chapter", chapter: "ch8", quote: "灰袍客走过"}]});
         const stored = w.world.data.entries.get(mask)!;
         mustChange(w, () => w.publish([{ref: {kind: "entry", id: mask}, after: {...stored, init: {...stored.init, name: "灰袍客"}}}]));
 
@@ -429,7 +436,7 @@ describe("跨条目的间接影响、身份与讲述", () => {
         const k = w.point("勇者的秘密", hero, {保密: "secret"});
         w.change(chapter("ch2"), {patches: [addRow(guard, k, {程度: "misbelieves", 他以为的: "疤在右手", 怎么知道: "told", 谁告诉的: {ref: teller}})]});
         addText(w, "ch8", "勇者走进客栈，卫兵盘问");
-        w.change(chapter("ch8"), {cast: [present(guard)]});
+        w.change(chapter("ch8"), {cast: [present(guard)], told: [{source: "chapter", chapter: "ch8", quote: "卫兵盘问"}]});
         const stored = w.world.data.entries.get(teller)!;
         mustChange(w, () => w.publish([{ref: {kind: "entry", id: teller}, after: {...stored, init: {...stored.init, name: "周掌柜"}}}]));
     });
@@ -442,9 +449,10 @@ describe("跨条目的间接影响、身份与讲述", () => {
         const k = w.point("勇者的秘密", hero, {保密: "secret"});
         w.change(chapter("ch2"), {patches: [addRow(guard, k, {程度: "misbelieves", 他以为的: "疤在右手", 怎么知道: "told", 谁告诉的: {ref: teller}})]});
         addText(w, "ch8", "勇者走进客栈，卫兵盘问");
-        w.change(chapter("ch8"), {cast: [present(guard)]});
+        w.change(chapter("ch8"), {cast: [present(guard)], told: [{source: "chapter", chapter: "ch8", quote: "卫兵盘问"}]});
+        const ch15Beat = w.change(chapter("ch15"));
         const stored = w.world.data.entries.get(teller)!;
-        mustChange(w, () => w.publish([{ref: {kind: "entry", id: teller}, after: {...stored, appears: chapter("ch15")}}]));
+        mustChange(w, () => w.publish([{ref: {kind: "entry", id: teller}, after: {...stored, appears: afterBeat(ch15Beat)}}]));
     });
 
     test("目标改父条目：它原来不在本章读的条目里，改到本章涉及的人名下，隐秘的知识点进本章", () => {
@@ -453,7 +461,7 @@ describe("跨条目的间接影响、身份与讲述", () => {
         const k = w.point("暗藏的事", null, {保密: "secret"});
         const goal = w.goal("藏起来", zhou, {状态: "active", 隐秘: {ref: k}});
         addText(w, "ch8", "这里没有写到人名");
-        w.change(chapter("ch8"), {cast: [present(hero), present(guard)]});
+        w.change(chapter("ch8"), {cast: [present(hero), present(guard)], told: [{source: "chapter", chapter: "ch8", quote: "这里没有写到人名"}]});
         const stored = w.world.data.entries.get(goal)!;
         mustChange(w, () => w.publish([{ref: {kind: "entry", id: goal}, after: {...stored, parent: hero}}]));
     });
@@ -461,7 +469,7 @@ describe("跨条目的间接影响、身份与讲述", () => {
     test("只有 `label` 的在场的人：变更不提到任何条目，候选多了一个", () => {
         const {w, k} = book();
         expect(k).toBeDefined();
-        mustChange(w, () => w.change(chapter("ch8", 1), {cast: [{label: "路过的货郎", role: "present"}]}));
+        mustChange(w, () => w.change(chapter("ch8", 1), {cast: [{label: "路过的货郎", role: "present"}], told: [{source: "chapter", chapter: "ch8", quote: "卫兵盘问"}]}));
     });
 
     test("改 `揭穿` 的补丁：知识点不在本章，马甲的名字在正文里，它进本章", () => {
@@ -470,7 +478,7 @@ describe("跨条目的间接影响、身份与讲述", () => {
         const watcher = w.person("卫兵");
         const k = w.point("黑衣人是谁", null, {保密: "secret"});
         addText(w, "ch8", "黑衣人走过");
-        w.change(chapter("ch8"), {cast: [present(watcher)]});
+        w.change(chapter("ch8"), {cast: [present(watcher)], told: [{source: "chapter", chapter: "ch8", quote: "黑衣人走过"}]});
         mustChange(w, () => w.change(chapter("ch3"), {patches: [{op: "set", at: {entry: k, path: "point.揭穿"}, value: {ref: mask}}]}));
     });
 
@@ -487,7 +495,7 @@ describe("跨条目的间接影响、身份与讲述", () => {
         const fork = ids["tmp:f"]!;
         w.world = w.world.withOptions({...w.world.options, chapterLines: new Map([["ch8", [{line, from: 1}]]])});
         addText(w, "ch8", "勇者走进客栈，卫兵盘问");
-        w.change({kind: "chapter", chapter: "ch8", key: 0, line}, {cast: [present(guard)]});
+        w.change({kind: "chapter", chapter: "ch8", key: 0, line}, {cast: [present(guard)], told: [{source: "chapter", chapter: "ch8", quote: "卫兵盘问"}]});
         const stored = w.world.data.changes.get(fork)!;
         mustChange(w, () => w.publish([{ref: {kind: "change", id: fork}, after: {...stored, fork: {...stored.fork!, cut: early}}}]));
     });
@@ -516,24 +524,27 @@ describe("跨条目的间接影响、身份与讲述", () => {
         const k = w.point("这个人是谁", null, {保密: "secret", 揭穿: {ref: first}});
         w.point("那个人是谁", null, {保密: "common", 揭穿: {ref: second}});
         addText(w, "ch8", "灰袍客走过");
-        w.change(chapter("ch8"), {cast: [present(watcher)]});
+        w.change(chapter("ch8"), {cast: [present(watcher)], told: [{source: "chapter", chapter: "ch8", quote: "灰袍客走过"}]});
         mustChange(w, () => w.change(chapter("ch3"), {patches: [{op: "set", at: {entry: k, path: "point.揭穿"}, value: {ref: second}}]}));
     });
 
-    test("核对点挂在早先的变更上：放在第 10 章，比较时点在第 3 章，第 3 章涉及的条目多了一个", () => {
+    test("核对点的讲述在本章：第 3 章涉及的条目多了一个", () => {
         const w = new PlotWorld(CHAPTERS);
         const ledger = w.thing("账房");
         const hero = w.person("勇者");
         w.point("账房的秘密", ledger, {保密: "secret"});
         const anchor = w.change(chapter("ch3"), {cast: [present(hero)], told: [inText(w, "ch3", "勇者数钱")]});
-        addText(w, "ch10", "账上一文");
-        mustChange(w, () => w.publish([{ref: {kind: "check", id: "tmp:k"}, after: {id: "tmp:k", at: {entry: ledger, path: "character.状态"}, value: 1, told: {source: "chapter", chapter: "ch10", quote: "账上一文"}, place: chapter("ch10"), anchor: {change: anchor, side: "after"}}}]), {}, "ch3");
+        addText(w, "ch3", "账上一文");
+        mustChange(w, () => w.publish([{ref: {kind: "check", id: "tmp:k"}, after: {id: "tmp:k", at: {entry: ledger, path: "character.状态"}, value: 1, told: {source: "chapter", chapter: "ch3", quote: "账上一文"}, place: afterBeat(anchor), anchor: {change: anchor, side: "after"}}}]), {}, "ch3");
     });
 });
 
 describe("线与挂靠（都是真实的反例）", () => {
     const undo = (w: PlotWorld, id: string) => w.publish([{ref: {kind: "change", id}, after: {...w.world.data.changes.get(id)!, status: "undone", undoneReason: "不要了"}}]);
-    const moveTo = (w: PlotWorld, id: string, at: string) => w.publish([{ref: {kind: "change", id}, after: {...w.world.data.changes.get(id)!, at: chapter(at)}}]);
+    const moveTo = (w: PlotWorld, id: string, at: string) => {
+        const stored = w.world.data.changes.get(id)!;
+        w.publish([{ref: {kind: "change", id}, after: {...stored, at: placementKey(chapter(at, 50))!, told: stored.told.map((telling) => (telling.source === "outline" ? {...telling, chapter: at} : telling))}}]);
+    };
     function bystander(w: PlotWorld) {
         const by = w.person("路人");
         const trifle = w.point("无关的事", null, {保密: "common"});
@@ -550,7 +561,7 @@ describe("线与挂靠（都是真实的反例）", () => {
         const line = w.publish([{ref: {kind: "change", id: "tmp:f"}, after: {...drafts.change("tmp:f", chapter("ch5")), nature: "fork", fork: {line: "tmp:r", name: "支线", parent: "main", cut, type: "branch"}}}])["tmp:r"]!;
         w.world = w.world.withOptions({...w.world.options, chapterLines: new Map([["ch8", [{line, from: 1}]]])});
         w.texts.set("ch8", "卫兵走进客栈，勇者也在。\n");
-        w.change({kind: "chapter", chapter: "ch8", key: 0, line}, {cast: [present(guard)]});
+        w.change({kind: "chapter", chapter: "ch8", key: 0, line}, {cast: [present(guard)], told: [{source: "chapter", chapter: "ch8", quote: "卫兵走进客栈"}]});
         mustChange(w, () => moveTo(w, cut, "ch4"));
     });
 
@@ -564,39 +575,8 @@ describe("线与挂靠（都是真实的反例）", () => {
         const line = w.publish([{ref: {kind: "change", id: "tmp:f"}, after: {...drafts.change("tmp:f", chapter("ch5")), nature: "fork", fork: {line: "tmp:r", name: "回溯", parent: "main", cut, trigger, type: "rollback", who: guard}}}])["tmp:r"]!;
         w.world = w.world.withOptions({...w.world.options, chapterLines: new Map([["ch8", [{line, from: 1}]]])});
         w.texts.set("ch8", "卫兵走进客栈，勇者也在。\n");
-        w.change({kind: "chapter", chapter: "ch8", key: 0, line}, {cast: [present(guard)]});
+        w.change({kind: "chapter", chapter: "ch8", key: 0, line}, {cast: [present(guard)], told: [{source: "chapter", chapter: "ch8", quote: "卫兵走进客栈"}]});
         mustChange(w, () => moveTo(w, trigger, "ch4"));
-    });
-
-    test("挂靠的变更撤销或套不上：比较时点回到安放那一章，那一章涉及的条目多了一个", () => {
-        const scene = () => {
-            const w = new PlotWorld(CHAPTERS);
-            const {by, trifle, touch, removeRow} = bystander(w);
-            const guard = w.person("卫兵");
-            const key = w.thing("铜钥匙");
-            w.point("钥匙的秘密", key, {保密: "secret"});
-            const anchor = w.change(chapter("ch3"), {patches: [touch]});
-            w.texts.set("ch10", "卫兵走进客栈。\n账目对不上。\n");
-            w.change(chapter("ch10"), {cast: [present(guard)]});
-            w.publish([{ref: {kind: "check", id: "tmp:k"}, after: {id: "tmp:k", at: {entry: key, path: "character.状态"}, value: 1, told: {source: "chapter", chapter: "ch10", quote: "账目对不上"}, place: chapter("ch10"), anchor: {change: anchor, side: "after"}}}]);
-            return {w, by, trifle, anchor, removeRow};
-        };
-        const first = scene();
-        mustChange(first.w, () => undo(first.w, first.anchor), {}, "ch10");
-        const second = scene();
-        mustChange(second.w, () => second.w.change(chapter("ch2"), {patches: [second.removeRow]}), {}, "ch10");
-    });
-
-    test("挂靠的变更没有补丁，撤销了：比较时点同样回到安放那一章", () => {
-        const w = new PlotWorld(CHAPTERS);
-        const guard = w.person("卫兵");
-        const key = w.thing("铜钥匙");
-        w.point("钥匙的秘密", key, {保密: "secret"});
-        const anchor = w.change(chapter("ch3"), {text: "没有补丁的一场"});
-        w.texts.set("ch10", "卫兵走进客栈。\n账目对不上。\n");
-        w.change(chapter("ch10"), {cast: [present(guard)]});
-        w.publish([{ref: {kind: "check", id: "tmp:k"}, after: {id: "tmp:k", at: {entry: key, path: "character.状态"}, value: 1, told: {source: "chapter", chapter: "ch10", quote: "账目对不上"}, place: chapter("ch10"), anchor: {change: anchor, side: "after"}}}]);
-        mustChange(w, () => undo(w, anchor), {}, "ch10");
     });
 
     test("更早的章讲一条分叉安放在后面的回溯线、又带过去伏笔的答案：第 8 章之后的改动改变第 8 章的试读材料", () => {
@@ -630,7 +610,7 @@ describe("线与挂靠（都是真实的反例）", () => {
         const trigger = w.change(chapter("ch9", 5), {told: [{source: "chapter", chapter: "ch9", quote: "卫兵走进客栈"}]});
         const line = w.publish([{ref: {kind: "change", id: "tmp:f"}, after: {...drafts.change("tmp:f", chapter("ch10", 5)), nature: "fork", fork: {line: "tmp:r", name: "回溯", parent: "main", cut, trigger, type: "rollback", who: guard}}}])["tmp:r"]!;
         w.world = w.world.withOptions({...w.world.options, chapterLines: new Map([["ch8", [{line, from: 1}]]])});
-        w.change({kind: "chapter", chapter: "ch8", key: 1, line}, {cast: [present(guard)]});
+        w.change({kind: "chapter", chapter: "ch8", key: 1, line}, {cast: [present(guard)], told: [{source: "chapter", chapter: "ch8", quote: "卫兵走进客栈"}]});
         const order = w.world.options.order.ids.filter((id) => id !== "ch10");
         w.world = w.world.withOptions({...w.world.options, order: new (w.world.options.order.constructor as new (ids: readonly string[]) => typeof w.world.options.order)(order)});
         mustChange(w, () => w.change(chapter("ch9", 1), {patches: [addRow(guard, k, {程度: "knows"})]}));
@@ -691,7 +671,7 @@ describe("线与挂靠（都是真实的反例）", () => {
             const stored = w.world.data.entries.get(k)!;
             w.publish([{ref: {kind: "entry", id: k}, after: {...stored, init: {...stored.init, data: {...stored.init.data, point: {...stored.init.data.point!, enabled: false}}}}}]);
             w.texts.set("ch8", "卫兵看见灰袍客走进客栈。\n");
-            w.change(chapter("ch8"), {cast: [present(guard)]});
+            w.change(chapter("ch8"), {cast: [present(guard)], told: [{source: "chapter", chapter: "ch8", quote: "灰袍客走进客栈"}]});
             return {w, k};
         };
         const first = scene();
@@ -751,7 +731,7 @@ describe("线与挂靠（都是真实的反例）", () => {
         w.change(chapter("ch4", 10), {kind: "plan", patches: [{op: "set", at: {entry: k, path: "point.保密"}, value: "common"}]});
         w.change(chapter("ch4", 5), {kind: "plan", patches: [{op: "set", at: {entry: k, path: "point.保密"}, value: "secret"}]});
         w.texts.set("ch8", "卫兵走进客栈。\n");
-        w.change(chapter("ch8"), {cast: [present(guard)]});
+        w.change(chapter("ch8"), {cast: [present(guard)], told: [{source: "chapter", chapter: "ch8", quote: "卫兵走进客栈"}]});
         w.change(chapter("ch8", 1), {kind: "plan", cast: [present(zhou)]});
         mustStay(w, () => w.change(chapter("ch4", 1), {text: "第四章写了"}));
     });
@@ -825,8 +805,8 @@ function readsOfPlan(w: PlotWorld, chapterId: string, scene: Scene) {
         const copy: Record<string, unknown> = {...view};
         wrapped.set(view, copy);
         copy.entry = (id: string, position: never, mode: never) => watch(id, view.entry(id, position, mode));
-        copy.onLine = (line: string, mode: never) => {
-            const on = view.onLine(line, mode);
+        copy.onLine = (line: string) => {
+            const on = view.onLine(line);
             return "code" in on ? on : wrap(on);
         };
         copy.origins = (at: {entry: string}, position: never, mode: never) => {
@@ -863,7 +843,7 @@ function expectReadsCovered(w: PlotWorld, chapterId: string, scene: Scene) {
         if (stored?.type === ENTRY_TYPES.goal && [...names].every((name) => IDENTITY_FIELDS.has(name) || name === "goal.隐秘" || name === "ns:goal")) continue;
         // 还没出场的知识点：写之前的集合先读它的保密档，最后按出场筛掉（`pointsAfterWriting` 末尾），出场在身份那一项里。
         const atEnd = w.view().entry(id, {kind: "chapter", chapter: chapterId, edge: "end"}, "actual");
-        if (stored?.type === ENTRY_TYPES.point && atEnd !== null && atEnd !== "chapter-not-found" && !atEnd.appeared) continue;
+        if (stored?.type === ENTRY_TYPES.point && atEnd !== null && typeof atEnd !== "string" && !atEnd.appeared) continue;
         const covered = identity.has(id);
         const beyond = [...names].filter((name) => !covered || !IDENTITY_FIELDS.has(name));
         if (beyond.length > 0) throw new Error(`${chapterId} 的计划读了 ${id}（${stored?.type ?? "?"}）的 ${beyond.join("、")}，它不在摘要覆盖的条目里`);

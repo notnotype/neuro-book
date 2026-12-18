@@ -7,7 +7,7 @@ import {buildDiagnosticRegistry, buildMarkRegistry, buildRegistry, buildTagRegis
 import type {Finding, GroupItem, WorldService} from "../src/node/index";
 import {PROJECT, sign, verify} from "./fixtures/authorization";
 import {openTestService} from "./fixtures/service";
-import {PANEL, PERSON} from "./fixtures/world";
+import {chapter as at, keyAt, PANEL, PERSON, written} from "./fixtures/world";
 import {STAT_BAR, testTags} from "./fixtures/tags";
 
 let root = "";
@@ -145,7 +145,7 @@ describe("canon.model 输出 34：一次计算的结果怎样处理", () => {
     });
 });
 
-const change = (chapter: string, extra: Partial<StoryChangeDraft> = {}, key = 0): StoryChangeDraft => ({id: "tmp:c", kind: "written", text: "一件事", at: {kind: "chapter", chapter, key}, told: [], involves: [], lines: [], links: [], patches: [], status: "active", by: {kind: "author"}, ...extra});
+const change = (chapter: string, extra: Partial<StoryChangeDraft> = {}, key = 0): StoryChangeDraft => written("tmp:c", at(chapter, key), [], {text: "一件事", ...extra});
 
 describe("canon.project 方法表 pending：一页带这一页提到的诊断的显示名", () => {
     test("发现、重复键的提示、没算出、被截断的诊断带声明的 label；别的组里的不带；声明已经不在的（停用）不带", async () => {
@@ -219,28 +219,47 @@ describe("canon.model 输出 16：三组的全序", () => {
         const made = await write(service, [{ref: {kind: "entry", id: "tmp:x"}, after: {id: "tmp:x", type: "人物", parent: null, folder: "", order: 0, init: {name: "星瑕", aliases: [], summary: "", text: [], data: {panel: {type: PANEL.id, version: 1, enabled: true, fields: {存款: 0, 魔力上限: null, 魔力: null, 物品: []}}}}}}]);
         const entry = made.ids["tmp:x"]!;
         const held = await write(service, [{ref: {kind: "change", id: "tmp:c"}, after: change("ch1", {status: "held", held: {reason: "unsure", note: "没把握"}}, 10)}]);
-        const check = (id: string, chapter: string, quote: string, extra: object = {}) => ({ref: {kind: "check" as const, id}, after: {id, at: {entry, path: "panel.存款"}, value: 100, told: {source: "chapter" as const, chapter, quote}, place: {kind: "chapter" as const, chapter, key: 1}, by: {kind: "author" as const}, ...extra}});
+        // 两个核对点各落在一条已记账的变更之后：第 2 章的“钟停了”在 c2 之后，第 3 章的“雨”在 c3 之后。
+        const bases = await write(service, [
+            {ref: {kind: "change", id: "tmp:c2"}, after: written("tmp:c2", at("ch2", 1), [])},
+            {ref: {kind: "change", id: "tmp:c3"}, after: written("tmp:c3", at("ch3", 1), [])},
+        ]);
+        const check = (id: string, chapter: string, quote: string, base: string, extra: object = {}) => ({ref: {kind: "check" as const, id}, after: {id, at: {entry, path: "panel.存款"}, value: 100, told: {source: "chapter" as const, chapter, quote}, place: {kind: "after" as const, change: bases.ids[base]!}, by: {kind: "author" as const}, ...extra}});
         await write(service, [
-            check("tmp:anchored", "ch3", "雨", {anchor: {change: held.ids["tmp:c"]!, side: "after"}}),
-            check("tmp:plain", "ch2", "钟停了"),
+            check("tmp:anchored", "ch3", "雨", "tmp:c3", {anchor: {change: held.ids["tmp:c"]!, side: "after"}}),
+            check("tmp:plain", "ch2", "钟停了", "tmp:c2"),
         ]);
         const quotes = pageOf(service, {position: {kind: "chapter", chapter: "ch3", edge: "end"}}).items.flatMap((item) => (item.kind === "canon" && item.item.kind === "check-mismatch" ? [service.world.data.checks.get(item.item.check)!.told.quote] : []));
         expect(quotes).toEqual(["钟停了", "雨"]);
     });
 
-    test("前史在前；同一章里带安放的按排序键、带讲述发生点的在后；同一位置内核的在插件的前面；没有位置的最后", async () => {
+    test("带先后的在前（按先后键，前史也在其中）、带讲述发生点的其后、没有位置的最后", async () => {
         const order = declaration("order");
         const service = await open([order]);
-        const held = await write(service, [{ref: {kind: "change", id: "tmp:c"}, after: change("ch2", {status: "held", held: {reason: "unsure", note: "没把握"}, told: [{source: "chapter", chapter: "ch2", quote: "钟停了"}]}, 10)}]);
-        const telling = (held.world.data.changes.get(held.ids["tmp:c"]!)!.told[0]!).id;
+        const held = {status: "held" as const, held: {reason: "unsure" as const, note: "没把握"}};
+        // 两条待定的变更：前史一条、第 2 章一条；写入的先后与它们的先后相反。
+        const second = await write(service, [{ref: {kind: "change", id: "tmp:c"}, after: change("ch2", {...held, told: [{source: "chapter", chapter: "ch2", quote: "钟停了"}]}, 10)}]);
+        const prehistory = await write(service, [{ref: {kind: "change", id: "tmp:p"}, after: written("tmp:p", {kind: "prehistory", order: 1}, [], {...held, text: "前史"})}]);
+        const telling = (second.world.data.changes.get(second.ids["tmp:c"]!)!.told[0]!).id;
         service.registerDiagnostics(PLUGIN, {dataVersion: "1", compute: {[order.id]: () => [
             finding("没有位置"),
             finding("讲述", {at: {kind: "telling", telling}}),
-            finding("同一位置", {at: {kind: "placement", placement: {kind: "chapter", chapter: "ch2", key: 10}}}),
-            finding("排序键 3", {at: {kind: "placement", placement: {kind: "chapter", chapter: "ch2", key: 3}}}),
-            finding("前史", {at: {kind: "placement", placement: {kind: "prehistory", order: 1}}}),
         ]}});
-        expect(pageOf(service).items.map(describeItem)).toEqual(["order:前史", "order:排序键 3", "held", "order:同一位置", "order:讲述", "order:没有位置"]);
+        expect(pageOf(service).items.map(describeItem)).toEqual(["held", "held", "order:讲述", "order:没有位置"]);
+        const heldChanges = pageOf(service).items.flatMap((item) => (item.kind === "canon" && item.item.kind === "held" ? [item.item.change] : []));
+        expect(heldChanges).toEqual([prehistory.ids["tmp:p"]!, second.ids["tmp:c"]!]);
+    });
+
+    // 发现的 `at` 写成先后上的点（model.md 输出 31 的“发现”）：落在某条变更的键上时与它同一位置，内核的项排在前面。
+    test("发现落在先后上的位置：与同一位置的待处理按先后排，内核的在插件的前面", async () => {
+        const order = declaration("order-placement");
+        const service = await open([order]);
+        await write(service, [{ref: {kind: "change", id: "tmp:c"}, after: change("ch2", {status: "held", held: {reason: "unsure", note: "没把握"}}, 10)}]);
+        service.registerDiagnostics(PLUGIN, {dataVersion: "1", compute: {[order.id]: () => [
+            finding("同一位置", {at: {kind: "placement", placement: keyAt(2, 10)}}),
+            finding("更早", {at: {kind: "placement", placement: keyAt(2, 3)}}),
+        ]}});
+        expect(pageOf(service).items.map(describeItem)).toEqual(["order-placement:更早", "held", "order-placement:同一位置"]);
     });
 
     test("提示组里有内核自己的提示：讲述失联、原句重复、类型不在的 Component；各组总数与待定决策、未处理建议的条数", async () => {

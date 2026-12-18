@@ -29,7 +29,7 @@ const LAYOUT_MODES: Readonly<Record<string, {readonly view: TagViewSlot["status"
     "layout-fallback": {view: "none", loaded: true, module: true, blocked: null},
     "layout-pending": {view: "loading", loaded: false, module: true, blocked: null},
     "layout-no-module": {view: "ready", loaded: true, module: false, blocked: null},
-    "layout-blocked": {view: "ready", loaded: true, module: true, blocked: "先不算计划"},
+    "layout-blocked": {view: "ready", loaded: true, module: true, blocked: "先不算还没发生的情节"},
 };
 const mode = computed(() => LAYOUT_MODES[props.scene] ?? null);
 

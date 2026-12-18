@@ -56,6 +56,7 @@ export interface SecretModelPort {
     readonly port: ModelPort;
     view(): Promise<AgentModelConnectionView>;
     save(connection: AgentModelConnection): Promise<void>;
+    clearKey(): Promise<void>;
 }
 
 export function createSecretModelPort(deps: {
@@ -140,6 +141,9 @@ export function createSecretModelPort(deps: {
             }
             const result = await deps.settings.set(AGENT_MODEL_SETTING_KEY, next);
             if (!result.ok) throw new Error(`save model connection failed: ${result.detail}`);
+        },
+        async clearKey() {
+            await deps.secrets.delete(AGENT_MODEL_SECRET_REF);
         },
     };
 }

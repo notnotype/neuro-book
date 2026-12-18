@@ -101,7 +101,7 @@ describe("设定视图", () => {
         await publish(other.canon, [person("哥哥", {parent: ids[star.id]!})]);
 
         const wrapper = view();
-        // 首次打开默认展开“人物”与“剧情线”，“地点”保持收起（author-ui.md 输出 2）。
+        // 首次打开默认展开“人物”，“地点”保持收起（author-ui.md 输出 2）。
         await waitUntil("根这一层", () => rowTexts(wrapper).join("|") === "人物|星瑕|地点");
         state.expanded.value = ["folder:人物", "folder:地点"];
         await waitUntil("分组展开", () => rowTexts(wrapper).join("|") === "人物|星瑕|地点|学院");
@@ -269,7 +269,7 @@ describe("设定视图", () => {
         expect(kind!.value).toBe("人物");
         expect(dialog().textContent).toContain("新建人物");
         // 种类的候选：登记的四个在前。
-        expect([...dialog().querySelectorAll("[data-new-entry-kinds] button")].map((button) => button.textContent?.trim())).toEqual(["人物", "剧情线", "组织", "地点", "物品", "物种"]);
+        expect([...dialog().querySelectorAll("[data-new-entry-kinds] button")].map((button) => button.textContent?.trim())).toEqual(["人物", "组织", "地点", "物品", "物种"]);
         name!.value = "星瑾";
         name!.dispatchEvent(new Event("input", {bubbles: true}));
         const create = (): HTMLButtonElement => [...dialog().querySelectorAll("button")].find((button) => button.textContent?.trim() === "新建")!;
@@ -361,6 +361,6 @@ describe("设定视图", () => {
         await waitUntil("条目出现", () => rowTexts(wrapper).includes("魔杖") && rowTexts(wrapper).includes("短剑"));
         startNewEntry(state, null);
         await waitUntil("对话框", () => document.body.querySelector("[data-new-entry-kinds]") !== null);
-        expect([...document.body.querySelectorAll("[data-new-entry-kinds] button")].map((button) => button.textContent?.trim())).toEqual(["人物", "剧情线", "组织", "地点", "物品", "物种", "法器"]);
+        expect([...document.body.querySelectorAll("[data-new-entry-kinds] button")].map((button) => button.textContent?.trim())).toEqual(["人物", "组织", "地点", "物品", "物种", "法器"]);
     });
 });

@@ -14,7 +14,7 @@ import {Compile} from "typebox/schema";
 import {admitDeclarations, sortedVersions, type PluginContribution} from "./declarations";
 
 export type MarkTarget = "telling" | "change" | "decision";
-export type MarkRefKind = "entry" | "change" | "line" | "decision";
+export type MarkRefKind = "entry" | "change" | "line" | "decision" | "record";
 
 /** 贡献点 `canon.marks` 的一条声明。 */
 export interface MarkDeclaration {
@@ -24,13 +24,23 @@ export interface MarkDeclaration {
     readonly attachTo: readonly MarkTarget[];
     /** 载荷的 JSON Schema，不含 `kind`、`version` 两个键。 */
     readonly schema: Readonly<Record<string, unknown>>;
-    readonly refs?: readonly {readonly path: string; readonly kind?: MarkRefKind; readonly targets?: readonly string[]}[];
+    readonly refs?: readonly RefDeclaration[];
+}
+
+/** 载荷里一条引用路径的声明（标注种类与插件记录种类共用，components.md 输出 17、26）。 */
+export interface RefDeclaration {
+    readonly path: string;
+    readonly kind?: MarkRefKind;
+    readonly targets?: readonly string[];
+    /** 只与 `kind: "record"` 同用：允许的记录种类；没写时任何种类都行。 */
+    readonly recordKinds?: readonly string[];
 }
 
 export interface MarkRef {
     readonly path: string;
     readonly kind: MarkRefKind;
     readonly targets?: readonly string[];
+    readonly recordKinds?: readonly string[];
 }
 
 /** 登记成功、可用的标注种类。 */
@@ -60,7 +70,7 @@ export interface MarkRegistry {
 }
 
 const TARGETS: readonly MarkTarget[] = ["telling", "change", "decision"];
-const REF_KINDS: readonly MarkRefKind[] = ["entry", "change", "line", "decision"];
+const REF_KINDS: readonly MarkRefKind[] = ["entry", "change", "line", "decision", "record"];
 const JSON_TYPES = new Set(["string", "number", "integer", "boolean", "object", "array", "null"]);
 /** 注释类的关键字照收、不起作用（components.md 输出 17）。 */
 const ANNOTATIONS = new Set(["description", "title", "$id", "default", "examples"]);
@@ -76,25 +86,35 @@ export function buildMarkRegistry(contributions: readonly PluginContribution<Mar
             diagnostics.push({code: "mark-declaration-invalid", kind: id, plugin, ...problem});
             continue;
         }
-        const validator = Compile(declaration.schema as never);
         available.set(id, {
             id,
             version: declaration.version,
             label: declaration.label,
             attachTo: [...declaration.attachTo],
-            refs: (declaration.refs ?? []).map((ref) => ({path: ref.path, kind: ref.kind ?? "entry", ...(ref.targets === undefined ? {} : {targets: [...ref.targets]})})),
-            payloadProblem: (payload) => {
-                if (validator.Check(payload)) return null;
-                const [, errors] = validator.Errors(payload);
-                const first = errors[0];
-                return first === undefined ? "payload does not match the schema" : `${first.instancePath === "" ? "payload" : first.instancePath} ${first.message}`;
-            },
+            refs: normalizedRefs(declaration.refs),
+            payloadProblem: payloadChecker(declaration.schema),
         });
     }
     return {byKind: (kind) => available.get(kind), diagnostics, versions: sortedVersions(available.values())};
 }
 
 export const EMPTY_MARK_REGISTRY: MarkRegistry = buildMarkRegistry([]);
+
+/** 登记时把载荷的 schema 编译一次：之后每次校验给出第一处问题，合格时为 null（标注与插件记录共用）。 */
+export function payloadChecker(schema: Readonly<Record<string, unknown>>): (payload: unknown) => string | null {
+    const validator = Compile(schema as never);
+    return (payload) => {
+        if (validator.Check(payload)) return null;
+        const [, errors] = validator.Errors(payload);
+        const first = errors[0];
+        return first === undefined ? "payload does not match the schema" : `${first.instancePath === "" ? "payload" : first.instancePath} ${first.message}`;
+    };
+}
+
+/** 声明里的 `refs` 补上缺省的 `kind`（条目）。 */
+export function normalizedRefs(refs: readonly RefDeclaration[] | undefined): MarkRef[] {
+    return (refs ?? []).map((ref) => ({path: ref.path, kind: ref.kind ?? "entry", ...(ref.targets === undefined ? {} : {targets: [...ref.targets]}), ...(ref.recordKinds === undefined ? {} : {recordKinds: [...ref.recordKinds]})}));
+}
 
 function declarationProblem(declaration: MarkDeclaration): {path: string; message: string} | null {
     const value = declaration as unknown as Record<string, unknown>;
@@ -112,7 +132,15 @@ function declarationProblem(declaration: MarkDeclaration): {path: string; messag
     if (keyword !== null) return keyword;
     const properties = isRecord(schema.properties) ? schema.properties : {};
     for (const reserved of ["kind", "version"]) if (reserved in properties) return {path: `schema.properties.${reserved}`, message: `the payload schema must not declare "${reserved}"`};
-    const refs = value.refs;
+    return refsProblem(schema, value.refs);
+}
+
+/**
+ * 一组 `refs` 声明的问题（components.md 输出 17、26）：每条路径只经过 `properties` 与 `items`、指到 `type: string` 的位置、同一路径只出现一次；
+ * `kind` 是 `entry`、`change`、`line`、`decision`、`record` 之一，`targets` 只与 `entry` 同用，`recordKinds` 只与 `record` 同用。
+ * 合格返回 null。标注种类与插件记录种类共用。
+ */
+export function refsProblem(schema: Readonly<Record<string, unknown>>, refs: unknown): {path: string; message: string} | null {
     if (refs === undefined) return null;
     if (!Array.isArray(refs)) return {path: "refs", message: "refs must be a list"};
     const seen = new Set<string>();
@@ -124,6 +152,7 @@ function declarationProblem(declaration: MarkDeclaration): {path: string; messag
         const kind = ref.kind ?? "entry";
         if (!REF_KINDS.includes(kind as MarkRefKind)) return {path: `${path}.kind`, message: `"${String(kind)}" is not one of ${REF_KINDS.join(", ")}`};
         if (ref.targets !== undefined && (kind !== "entry" || !Array.isArray(ref.targets) || ref.targets.some((target) => typeof target !== "string"))) return {path: `${path}.targets`, message: "targets is a list of entry types and only applies to kind entry"};
+        if (ref.recordKinds !== undefined && (kind !== "record" || !Array.isArray(ref.recordKinds) || ref.recordKinds.some((recordKind) => typeof recordKind !== "string"))) return {path: `${path}.recordKinds`, message: "recordKinds is a list of record kinds and only applies to kind record"};
         const reached = schemaAt(schema, ref.path);
         if (reached === null) return {path: `${path}.path`, message: `path "${ref.path}" does not reach a property through properties and items`};
         if (reached.type !== "string") return {path: `${path}.path`, message: `path "${ref.path}" must point at a string`};
@@ -132,7 +161,7 @@ function declarationProblem(declaration: MarkDeclaration): {path: string; messag
 }
 
 /** schema 里只许白名单关键字，沿 `properties`、`items`、`anyOf` 逐层查。 */
-function keywordProblem(schema: Readonly<Record<string, unknown>>, path: string): {path: string; message: string} | null {
+export function keywordProblem(schema: Readonly<Record<string, unknown>>, path: string): {path: string; message: string} | null {
     for (const [keyword, value] of Object.entries(schema)) {
         const at = `${path}.${keyword}`;
         if (ANNOTATIONS.has(keyword)) continue;
@@ -217,12 +246,22 @@ function schemaAt(schema: Readonly<Record<string, unknown>>, path: string): Read
     return current;
 }
 
+/** 载荷里的一个引用位置：值在 `holder[key]`（替换临时 id 时就地改它）。 */
+export interface PayloadReference {
+    readonly path: string;
+    readonly kind: MarkRefKind;
+    readonly holder: unknown;
+    readonly key: string | number;
+    readonly targets?: readonly string[];
+    readonly recordKinds?: readonly string[];
+}
+
 /**
  * 一条标注载荷里的引用（components.md 输出 18 的“标注种类 `refs`”）：按声明的路径在载荷里展开，`[]` 换成元素的下标。
  * 载荷里没有这个属性就没有引用。`base` 是这条标注在对象里的位置；值在 `holder[key]`（替换临时 id 时就地改它）。
  */
-export function markReferences(type: MarkType, mark: Readonly<Record<string, unknown>>, base: string): {readonly path: string; readonly kind: MarkRefKind; readonly holder: unknown; readonly key: string | number; readonly targets?: readonly string[]}[] {
-    const found: {path: string; kind: MarkRefKind; holder: unknown; key: string | number; targets?: readonly string[]}[] = [];
+export function markReferences(type: {readonly refs: readonly MarkRef[]}, mark: unknown, base: string): PayloadReference[] {
+    const found: PayloadReference[] = [];
     for (const ref of type.refs) {
         const steps = pathSteps(ref.path);
         if (steps === null) continue;
@@ -230,7 +269,7 @@ export function markReferences(type: MarkType, mark: Readonly<Record<string, unk
         const walk = (holder: unknown, key: string | number, at: string, index: number) => {
             const value = (holder as Record<string | number, unknown>)[key];
             if (index === steps.length) {
-                found.push({path: at, kind: ref.kind, holder, key, ...(ref.targets === undefined ? {} : {targets: ref.targets})});
+                found.push({path: at, kind: ref.kind, holder, key, ...(ref.targets === undefined ? {} : {targets: ref.targets}), ...(ref.recordKinds === undefined ? {} : {recordKinds: ref.recordKinds})});
                 return;
             }
             const step = steps[index]!;
@@ -263,6 +302,6 @@ export function markProblem(registry: MarkRegistry, owner: MarkTarget, mark: Rea
     return problem === null ? null : {code: "mark-invalid", message: problem};
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
     return value !== null && typeof value === "object" && !Array.isArray(value);
 }

@@ -1,0 +1,110 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t10-r10-rounded-island-styles",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "R10 悬浮圆角岛屿工作台 3 方案：纸墨浮岛 / 云白气泡 / 绒感暗岛",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "6335527a20088e3640735fa4e104189628b24336f486f7db7e2e73732c1a0279",
+    "files": [
+        "img/r10a-drag.webp",
+        "img/r10a-home.webp",
+        "img/r10a-sheet.webp",
+        "img/r10b-drag.webp",
+        "img/r10b-home.webp",
+        "img/r10b-sheet.webp",
+        "img/r10c-drag.webp",
+        "img/r10c-home.webp",
+        "img/r10c-sheet.webp",
+        "index.html",
+        "r10/r10a-paper-islands.html",
+        "r10/r10b-arc-soft-islands.html",
+        "r10/r10c-obsidian-bento-islands.html"
+    ],
+    "questions": [
+        {
+            "id": "island-style-choice",
+            "type": "single",
+            "label": "选定悬浮圆角岛屿主风格：纸墨浮岛（A）/ 云白气泡（B）/ 绒感暗岛（C），拍板哪一套作为主皮肤与空间骨架？",
+            "options": [
+                {
+                    "value": "scheme-a-paper-islands",
+                    "label": "方案 A：纸墨浮岛（NeuroBook Sister 16–18px 温润双浮岛）"
+                },
+                {
+                    "value": "scheme-b-arc-soft-islands",
+                    "label": "方案 B：云白气泡（Arc × Apple 20–22px 高圆角冷白双岛）"
+                },
+                {
+                    "value": "scheme-c-obsidian-bento-islands",
+                    "label": "方案 C：绒感暗岛（20px 暗/浅双生三浮岛，带可折叠右岛）"
+                },
+                {
+                    "value": "hybrid-mix",
+                    "label": "混搭组合（在备注说明）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "sidebar-gap-resizer-feel",
+            "type": "single",
+            "label": "侧栏展开、窗口微缝与岛间胶囊拖拽把手手感验收：收起不可拖、展开居中柔光胶囊拖拽是否满意？",
+            "options": [
+                {
+                    "value": "approve-island-geometry",
+                    "label": "圆角曲率、外框微缝与岛间拖拽手感满意，直接定案"
+                },
+                {
+                    "value": "tweak-gap-radius-handle",
+                    "label": "微调缝隙宽度、圆角大小或把手样式（在备注说明）"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "approve-island-geometry"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "sheet-and-cosmos-upgrade",
+            "type": "single",
+            "label": "92vw 圆角精读浮岛验收 & 是否立即将 packages/cosmos 真实前端升级为所选浮岛风格？",
+            "options": [
+                {
+                    "value": "upgrade-cosmos-now",
+                    "label": "正式定案，立即升级 packages/cosmos 真实 Vue 3 前端并自动合入刷新 4600"
+                },
+                {
+                    "value": "hold-one-more-polish",
+                    "label": "暂缓落地，先按备注再微调一轮"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "upgrade-cosmos-now"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-17T12:12:48.790Z"
+}

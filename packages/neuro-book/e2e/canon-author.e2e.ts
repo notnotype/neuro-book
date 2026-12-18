@@ -14,7 +14,7 @@ import {expect, test} from "@playwright/test";
 import type {Locator, Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {PACKAGE_ROOT, startProductServer} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 import {selectTab} from "./support/entry-page";
 
@@ -55,6 +55,7 @@ test.afterEach(() => {
 
 async function open(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
 }
 
@@ -177,7 +178,7 @@ test("设定树（输出 2、3）：内容比侧栏高时在树自己里面滚�
     // 根下的分组全展开，让树明显比侧栏高。
     const closed = page.locator("[data-tree-id^=\"folder:\"][aria-expanded=\"false\"]");
     while ((await closed.count()) > 0) await closed.first().locator("[data-tree-toggle]").click();
-    const rows = page.locator("[data-tree-id]");
+    const rows = page.locator("[data-tree-id]:visible");
     const first = rows.first();
     const last = rows.last();
     const before = (await first.boundingBox())!.y;
@@ -231,6 +232,7 @@ test("验收 2：两个条目页各有各的位置、展开的来历与填了一
     await inlineEditor(page, "character.性格").getByRole("button", {name: "取消"}).click();
 
     await page.reload();
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     const labels = page.locator("[data-editor-tab-label]");
     await expect(labels.filter({hasText: /^星瑕$/u})).toHaveCount(1);

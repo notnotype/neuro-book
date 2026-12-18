@@ -29,7 +29,7 @@ import type {CanonReads} from "../shared/reads";
 import {canonNodeWorld} from "../testing/node-world";
 import type {CanonNodeWorld} from "../testing/node-world";
 import {pageStandIn} from "../testing/page-stand-in";
-import {change, person, publish} from "../testing/world-fixtures";
+import {change, keyOf, person, publish} from "../testing/world-fixtures";
 import {ENTRY_PAGE} from "./commands";
 import type {EntryPageState} from "./entry-page";
 import {LINE_ITEM} from "./plugin";
@@ -76,7 +76,7 @@ function services(): {readonly plugin: PluginDefinition; readonly state: (key: s
 
 /** 一条没有补丁的变更，用来做分叉。 */
 function bare(id: string, chapter: string, key: number): StoryChangeDraft {
-    return {id, kind: "written", text: "分叉", at: {kind: "chapter", chapter, key}, told: [], involves: [], lines: [], links: [], status: "active", by: {kind: "author"}, patches: []};
+    return {id, booked: true, text: "分叉", at: keyOf(chapter, key), told: [{source: "outline", chapter, anchor: "测试"}], involves: [], status: "active", by: {kind: "author"}, patches: []};
 }
 
 describe("窗口在看的线", () => {
@@ -97,7 +97,7 @@ describe("窗口在看的线", () => {
         const subAfter = sub.after as StoryChangeDraft;
         const forked: WriteRequest["puts"] = [
             {ref: {kind: "change", id: "tmp:fork"}, after: {...bare("tmp:fork", "1", 900), nature: "fork", fork: {line: "tmp:line", name: "回溯以后", parent: "main", cut: cutId, type: "branch"}}},
-            {ref: sub.ref, after: {...subAfter, at: {kind: "chapter", chapter: "2", key: 1, line: "tmp:line"}, patches: [...subAfter.patches, {op: "set", at: {entry: starId, path: "entry.name"}, value: "星瑾（回溯）"}]}},
+            {ref: sub.ref, after: {...subAfter, line: "tmp:line", at: keyOf("2", 1), patches: [...subAfter.patches, {op: "set", at: {entry: starId, path: "entry.name"}, value: "星瑾（回溯）"}]}},
             change(starId, "2", "主线上花掉", -100),
         ];
         const ids = await publish(other.canon, forked);

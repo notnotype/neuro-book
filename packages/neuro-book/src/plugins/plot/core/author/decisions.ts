@@ -28,6 +28,12 @@ export interface AuthorDecisionSuggestion {
     readonly by: string | null;
 }
 
+export interface AuthorDecisionGroup {
+    readonly id: string;
+    readonly label: string;
+    readonly changes: readonly string[];
+}
+
 export interface AuthorDecisionItem {
     readonly id: string;
     readonly text: string;
@@ -37,6 +43,9 @@ export interface AuthorDecisionItem {
     readonly overdue: boolean;
     readonly scope: {readonly from: string | null; readonly to: string | null} | null;
     readonly candidates: readonly string[];
+    /** 几组设想拍的候选（与 `candidates` 二选一；在因果网里管，待定与约束页只读列出）。 */
+    readonly groups: readonly AuthorDecisionGroup[];
+    readonly chosen: string | null;
     readonly suggestion: AuthorDecisionSuggestion | null;
     readonly conclusion: string | null;
     readonly reason: string | null;
@@ -134,6 +143,8 @@ export function authorDecisions(
                 overdue,
                 scope: decision.scope === undefined ? null : {from: decision.scope.from ?? null, to: decision.scope.to ?? null},
                 candidates: [...(decision.candidates ?? [])],
+                groups: (decision.groups ?? []).map((group) => ({id: group.id, label: group.label, changes: [...group.changes]})),
+                chosen: decision.chosen ?? null,
                 suggestion,
                 conclusion: decision.conclusion ?? null,
                 reason: decision.reason ?? null,

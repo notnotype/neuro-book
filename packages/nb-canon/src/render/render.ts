@@ -12,9 +12,9 @@ import {parsePath} from "../core/address";
 import {displayText} from "../core/display";
 
 export {displayText};
-import type {ChapterOrder} from "../core/position";
+import {changeRank, compareRanks, type ChapterOrder, type Rank} from "../core/position";
 import type {ReadPosition} from "../core/schema";
-import type {Engine, EntryView, IncompleteMark, Mode} from "../engine/types";
+import type {Engine, EntryView, IncompleteMark, Mode, PositionFailure} from "../engine/types";
 import {agentJson, BUILTIN_TAGS, decorateEntryText, escapeDecoration, evaluate as evaluateExpression, integerValue, parseAddress, type Decoration, type EntryTag, type FieldReference, type ParsedExpression, type RegisteredMismatch, type RegisteredTag, type TagRegistry} from "../grammar/index";
 import {describeSegments, joinDescription} from "./describe";
 import {analyzeBlock, bindTags, type BlockAnalysis, type Condition, type SyntaxProblem, type TagMeaning} from "./syntax";
@@ -47,17 +47,17 @@ export function evaluate(expression: ParsedExpression, resolve: Resolve): Evalua
  * 那是上限之后的事，canon.project 输出 24）。
  */
 export function resolverFor(engine: Engine, registry: ComponentRegistry, order: ChapterOrder, self: string, position: ReadPosition, mode: Mode, hideUpcoming = false): Resolve {
-    const views = new Map<string, EntryView | null | "chapter-not-found">();
+    const views = new Map<string, EntryView | null | PositionFailure>();
     const viewOf = (id: string) => {
         if (!views.has(id)) {
             const view = engine.entry(id, position, mode);
-            views.set(id, hideUpcoming && view !== null && view !== "chapter-not-found" ? {...view, upcoming: []} : view);
+            views.set(id, hideUpcoming && view !== null && typeof view !== "string" ? {...view, upcoming: []} : view);
         }
         return views.get(id)!;
     };
     return (reference) => {
         const view = viewOf(reference.entry ?? self);
-        if (view === null || view === "chapter-not-found") return {value: null, unavailable: "条目不存在"};
+        if (view === null || typeof view === "string") return {value: null, unavailable: "条目不存在"};
         if (view.deleted) return {value: null, unavailable: "已删除"};
         if (!view.appeared && reference.entry !== null) return {value: null, unavailable: "尚未出场"};
         const path = reference.path;
@@ -73,10 +73,10 @@ export function resolverFor(engine: Engine, registry: ComponentRegistry, order: 
         const nsView = view.namespaces[namespace];
         if (nsView === undefined) {
             const upcoming = view.upcoming.find((candidate) => candidate.namespace === namespace);
-            if (upcoming !== undefined && upcoming.from.kind === "chapter") {
+            if (upcoming !== undefined) {
                 const label = registry.byNamespace(namespace)?.label ?? namespace;
-                const index = order.index(upcoming.from.chapter);
-                return {value: null, unavailable: `${label}第 ${String((index ?? 0) + 1)} 章起生效`};
+                const chapter = firstChapterAfter(engine, order, changeRank(upcoming.from.change, upcoming.from.key));
+                return {value: null, unavailable: chapter === undefined ? `${label}稍后才生效` : `${label}第 ${String(chapter)} 章起生效`};
             }
             return {value: null, unavailable: "未启用"};
         }
@@ -92,6 +92,24 @@ export function resolverFor(engine: Engine, registry: ComponentRegistry, order: 
         if (item === undefined) return {value: null, unavailable: "没有这一项", ...base};
         return {value: structuredClone(element[2] === undefined ? item : (item[element[2]] ?? null)), ...base};
     };
+}
+
+/**
+ * 第一个章末尾已在这个先后之后的章是第几章（从 1 起；components.md 输出 6 的“第 N 章起生效”）。主序下章末尾随章序不降，
+ * 所以对章序二分；没有这样的章（启用的变更没有讲述、落在最后一章末尾之后）时没有答案，调用方写“稍后才生效”。
+ */
+function firstChapterAfter(engine: Engine, order: ChapterOrder, rank: Rank): number | undefined {
+    const covers = (index: number): boolean => {
+        const end = engine.resolve({kind: "chapter", chapter: order.ids[index]!, edge: "end"});
+        return typeof end !== "string" && compareRanks(rank, end) < 0;
+    };
+    let [low, high] = [0, order.ids.length];
+    while (low < high) {
+        const middle = (low + high) >> 1;
+        if (covers(middle)) high = middle;
+        else low = middle + 1;
+    }
+    return low === order.ids.length ? undefined : low + 1;
 }
 
 export interface RenderContext {

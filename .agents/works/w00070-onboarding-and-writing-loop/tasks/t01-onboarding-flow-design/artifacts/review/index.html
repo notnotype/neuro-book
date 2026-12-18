@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>入口引导与模板开书台 · R3（步骤 4 连接 AI 新手友好重做）</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
+<script src="/_nbdev/libs/tailwind.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0;
+    background: var(--bg-main, #ece8df);
+    color: var(--text-main, #2b2620);
+    font-family: var(--font-ui, -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif);
+    -webkit-font-smoothing: antialiased;
+  }
+  .serif { font-family: var(--font-display, "Songti SC", "Noto Serif CJK SC", Georgia, serif); }
+  .panel {
+    background: var(--bg-panel, #fffcf5);
+    border: 1px solid var(--divider, rgba(43,38,32,0.1));
+    border-radius: 14px;
+  }
+  .shot-card {
+    background: var(--bg-panel, #fffcf5);
+    border: 1px solid var(--divider, rgba(43,38,32,0.1));
+    border-radius: 10px;
+    overflow: hidden;
+    transition: transform .18s ease, box-shadow .18s ease;
+  }
+  .shot-card:hover { transform: translateY(-2px); box-shadow: 0 10px 26px rgba(0,0,0,0.08); }
+  .choice-card {
+    background: var(--bg-panel, #fffcf5);
+    border: 1.5px solid var(--divider, rgba(43,38,32,0.12));
+    border-radius: 12px;
+    padding: 14px 16px;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .15s ease, background-color .15s ease;
+  }
+  .choice-card:hover { border-color: color-mix(in srgb, var(--accent-main, #076ce1) 50%, transparent); }
+  .choice-card[data-selected="true"] {
+    border-color: var(--accent-main, #076ce1);
+    background: color-mix(in srgb, var(--accent-main, #076ce1) 6%, var(--bg-panel, #fffcf5));
+  }
+  .btn-quiet {
+    border: 1px solid var(--divider, rgba(43,38,32,0.14));
+    background: var(--bg-panel, #fffcf5);
+    color: var(--text-main, #2b2620);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .modal-img-bg {
+    position: fixed; inset: 0; z-index: 60;
+    background: rgba(18,16,14,0.82);
+    backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center; padding: 24px;
+  }
+  .modal-img-bg.open { display: flex; }
+</style>
+</head>
+<body data-nbdev-ui="custom">
+<main class="max-w-[1440px] mx-auto px-5 py-7 space-y-7">
+  <header class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
+    <div>
+      <h1 class="serif text-2xl font-semibold tracking-tight">入口引导与模板开书台 · R3（步骤 4 连接 AI 新手友好重做）</h1>
+      <p class="text-sm mt-1 opacity-70">彻底清零黑话 · 3 张纸墨图标选卡渐进披露 · 6 格带图标服务商快选 + 3 分钟图文教程扶手 · 12 态外框恒定 860×616（0px 抖动）</p>
+    </div>
+    <div class="flex flex-wrap gap-2 text-xs opacity-75">
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">小白零黑话</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">12 态 0px 抖动</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">左边框违规 0</span>
+    </div>
+  </header>
+
+  <!-- 1. 活原型直接试玩 -->
+  <section class="panel overflow-hidden">
+    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs opacity-80 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
+      <span>推荐体验：点进步骤 4 看极简 3 选卡 → 点中间「填写我自己的 AI 密钥」切入 6 格图标服务商快选与「本机 Ollama」自动藏密钥框 → 点「3 分钟图文教程」→ 切回步骤 3 选「纯手搓」看纯净收起态</span>
+      <button class="btn-quiet" onclick="openFs('r3/ob-r3-b-neurobook.html', '入口引导与模板开书台 · R3')" data-nbdev-skip>全屏试玩</button>
+    </div>
+    <div data-nbdev-embed="r3/ob-r3-b-neurobook.html" data-height="800"></div>
+  </section>
+
+  <!-- 2. 步骤 4 重做核心实景（点图放大） -->
+  <section class="space-y-3">
+    <h2 class="text-base font-semibold">步骤 4「连接你的 AI 帮手」6 态实景（点图放大）</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/shots/r3-step4-choose-light.webp','步骤 4 首屏 · 3 张纸墨图标选卡（零黑话、可随时跳过、底部附「什么是 AI 密钥？」）')">
+        <img src="r3/shots/r3-step4-choose-light.webp" alt="步骤4三选卡浅色" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">步骤 4 首屏 · 3 选卡（浅色 · 零黑话）</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/shots/r3-step4-byok-light.webp','渐进披露 · 6 格带图标服务商快选 + 单行粘贴框 + 3 分钟图文教程扶手（恒定 860×616）')">
+        <img src="r3/shots/r3-step4-byok-light.webp" alt="自带密钥6格快选" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">点开卡 2 · 6 格图标服务商快选 + 教程扶手</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/shots/r3-step4-ollama-light.webp','选本机 Ollama 自动隐藏密钥框，直接展示本机地址与检测')">
+        <img src="r3/shots/r3-step4-ollama-light.webp" alt="本机Ollama态" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">本机 Ollama · 自动隐藏密钥框</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/shots/r3-step4-choose-dark.webp','深焙书房暗色 · 步骤 4 三选卡')">
+        <img src="r3/shots/r3-step4-choose-dark.webp" alt="步骤4三选卡暗色" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">深焙书房暗色 · 3 选卡</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/shots/r3-step4-guide-modal.webp','新手扶手 · 「什么是 AI 密钥 / 3 分钟图文教程」轻量引导')">
+        <img src="r3/shots/r3-step4-guide-modal.webp" alt="3分钟新手教程" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">新手扶手 · 3 分钟图文教程指引</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/shots/r3-step4-manual-skip.webp','纯手搓模式 · 钢笔徽标纯净收起态（同框 860×616）')">
+        <img src="r3/shots/r3-step4-manual-skip.webp" alt="纯手搓跳过态" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">纯手搓模式 · 纯净无打扰收起态</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- 3. R3 拍板 -->
+  <section class="panel p-5 space-y-4">
+    <div id="q-r3-signoff" data-nbdev-question="ob-r3-signoff" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+      <div class="mb-3">
+        <h2 class="text-base font-semibold">R3 版本（含重做后的步骤 4「连接你的 AI 帮手」）是否可以定稿进入实装？</h2>
+        <p class="text-xs opacity-70 mt-0.5"><strong>推荐：定稿</strong>，等 `w00070` 模板与登录后端合入 `master` 后直接按本稿 1:1 实装进 NeuroBook 真实界面。</p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <button type="button" class="choice-card"
+          data-nbdev-option="approve-r3"
+          data-nbdev-label="定稿，按 R3 进入实装（推荐）"
+          data-nbdev-recommend
+          onclick="pick('ob-r3-signoff','approve-r3')">
+          <div class="font-medium text-sm">定稿进入实装（推荐）</div>
+          <div class="text-xs opacity-65 mt-1">锁定全套 5 步首次引导 + 3 步插件化模板开书台视觉与交互基线。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="tweak-r3"
+          data-nbdev-label="整体很好，再微调局部细节（见备注）"
+          onclick="pick('ob-r3-signoff','tweak-r3')">
+          <div class="font-medium text-sm">再微调局部细节</div>
+          <div class="text-xs opacity-65 mt-1">请在下方写明具体要改哪一处。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="rework-r3"
+          data-nbdev-label="还需继续重做（见备注）"
+          onclick="pick('ob-r3-signoff','rework-r3')">
+          <div class="font-medium text-sm">继续重做</div>
+          <div class="text-xs opacity-65 mt-1">请在下方指出关键不满意项。</div>
+        </button>
+      </div>
+      <input type="text" class="mt-3 w-full px-3 py-2 text-sm rounded-lg border border-[var(--divider,rgba(0,0,0,0.14))] bg-transparent"
+        placeholder="补充细调或验收意见（可选）…"
+        oninput="setNote('ob-r3-signoff', this.value)" />
+    </div>
+  </section>
+</main>
+
+<div id="zoom-modal" class="modal-img-bg" onclick="this.classList.remove('open')">
+  <figure class="max-w-[92vw] max-h-[90vh] flex flex-col items-center gap-2">
+    <img id="zoom-img" src="" alt="" class="max-w-full max-h-[84vh] rounded-xl shadow-2xl" />
+    <figcaption id="zoom-cap" class="text-xs text-white/85"></figcaption>
+  </figure>
+</div>
+
+<script>
+function openFs(path, title) {
+  if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) {
+    window.nbdev.stage.openFullscreen(path, title);
+  } else {
+    window.open(path, '_blank');
+  }
+}
+function zoomShot(src, cap) {
+  document.getElementById('zoom-img').src = src;
+  document.getElementById('zoom-cap').textContent = cap;
+  document.getElementById('zoom-modal').classList.add('open');
+}
+function renderVal(val) {
+  document.querySelectorAll('#q-r3-signoff .choice-card').forEach(btn => {
+    btn.dataset.selected = String(btn.getAttribute('data-nbdev-option') === val);
+  });
+}
+function pick(qid, val) {
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(qid, val);
+  renderVal(val);
+}
+function setNote(qid, text) {
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(qid, text);
+}
+function syncTheme(theme) {
+  if (!theme) return;
+  document.documentElement.dataset.theme = theme;
+  document.querySelectorAll('iframe').forEach(f => {
+    try { f.contentWindow.postMessage({ type: 'nbdev:theme', theme }, '*'); } catch {}
+  });
+}
+window.addEventListener('DOMContentLoaded', () => {
+  if (window.nbdev) {
+    if (window.nbdev.context && window.nbdev.context.theme) syncTheme(window.nbdev.context.theme);
+    if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
+    if (window.nbdev.draft && window.nbdev.draft.onChange) {
+      window.nbdev.draft.onChange(state => {
+        if (state && state.answers) renderVal(state.answers['ob-r3-signoff']);
+      });
+    }
+  }
+});
+</script>
+</body>
+</html>

@@ -9,6 +9,8 @@ import {join} from "node:path";
 import {expect} from "@playwright/test";
 import type {Page} from "@playwright/test";
 
+import {enterIdeMode} from "./fixtures";
+
 /** 本机模型端点的控制接口：排脚本回复、读请求（`e2e/support/agent-endpoint.ts`）。 */
 export function endpointControl(controlUrl: string): {script: (...replies: unknown[]) => Promise<unknown>} {
     const post = async (path: string, body: unknown): Promise<unknown> => {
@@ -23,6 +25,7 @@ export const chatInput = (page: Page) => page.getByRole("textbox", {name: "消�
 /** 打开作品，经命令面板把对话带到前面。 */
 export async function openConversationAt(page: Page, serverUrl: string): Promise<void> {
     await page.goto(new URL("/?project=book", serverUrl).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
     await page.keyboard.press("Control+Shift+P");
     await page.keyboard.type("打开对话");

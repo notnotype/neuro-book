@@ -1,0 +1,2 @@
+nb-ui  nuxt prepare playground  wall=5.8s exit=0 load=67.32
+nb-layout  bun scripts/examples.ts typecheck  wall=38.3s exit=0 load=48.99

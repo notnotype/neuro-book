@@ -71,7 +71,6 @@ async function setup() {
         {ref: {kind: "entry", id: "tmp:prisoned"}, after: drafts.point("tmp:prisoned", "那几年是被软禁", "tmp:xia")},
         {ref: {kind: "entry", id: "tmp:alive"}, after: drafts.point("tmp:alive", "父母没有死", "tmp:parents", {保密: "topSecret"})},
         {ref: {kind: "entry", id: "tmp:goal"}, after: drafts.goal("tmp:goal", "不让妹妹发现", "tmp:xia")},
-        {ref: {kind: "entry", id: "tmp:line"}, after: {...drafts.person("tmp:line", "做个好哥哥"), type: "剧情线"}},
     ]);
     await publish(other.canon, [{ref: {kind: "change", id: "tmp:c1"}, after: drafts.change("tmp:c1", {kind: "chapter", chapter: "1", key: 1}, {patches: [
         addRow(ids["tmp:xia"]!, ids["tmp:brother"]!, {程度: "knows"}),
@@ -115,14 +114,14 @@ describe("谁知道什么", () => {
         expect(page.breadcrumbs!(undefined)?.[0]?.command).toEqual({id: "nbook.view.open", args: {viewId: CANON_ENTRIES_VIEW_ID}});
     });
 
-    it("统一「故事」侧栏：顶部 4 个总览入口与默认展开的剧情线（独立剧情侧栏已退役）", async () => {
+    it("统一「故事」侧栏：顶部 5 个总览入口（含因果网与章节编排）与默认展开的人物分组", async () => {
         const {standIn} = await setup();
         const view = standIn.view(CANON_ENTRIES_VIEW_ID);
         expect(view.declaration).toMatchObject({location: "sidebar"});
         const wrapper = mount(await view.implementation.load(), {global: {provide: provideText(port)}, attachTo: document.body});
         cleanups.push(() => wrapper.unmount());
-        await waitUntil("剧情线出来", () => wrapper.text().includes("做个好哥哥"), {timeoutMs: 10_000});
-        expect(wrapper.findAll("[data-sidebar-item]").map((button) => button.text().trim())).toEqual(["故事编排", "伏笔账本", "谁知道什么", "待定与约束"]);
+        await waitUntil("人物出来", () => wrapper.text().includes("星瑕"), {timeoutMs: 10_000});
+        expect(wrapper.findAll("[data-sidebar-item]").map((button) => button.text().trim())).toEqual(["因果网", "章节编排", "伏笔账本", "谁知道什么", "待定与约束"]);
         // 目标条目在默认条目树中隐藏（hiddenInTree: true）。
         expect(wrapper.text()).not.toContain("不让妹妹发现");
     });

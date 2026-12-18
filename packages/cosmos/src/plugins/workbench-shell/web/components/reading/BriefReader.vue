@@ -2,6 +2,7 @@
 import {IconButton} from "@notnotype/nb-ui/components";
 
 import type {BriefView} from "cosmos/plugins/workbench-shell/shared/dto";
+import type {CosmosThemeId} from "cosmos/shared/palette";
 
 import {useCosmosText} from "../../text";
 import SafeHtmlBriefFrame from "../SafeHtmlBriefFrame.vue";
@@ -9,6 +10,7 @@ import SafeHtmlBriefFrame from "../SafeHtmlBriefFrame.vue";
 const props = defineProps<{
     view: BriefView;
     appearance: "light" | "dark";
+    themeId?: CosmosThemeId;
 }>();
 
 const emit = defineEmits<{
@@ -28,7 +30,7 @@ const text = useCosmosText();
         </header>
 
         <section data-toc-section="brief">
-            <SafeHtmlBriefFrame :headline="props.view.headline" :html="props.view.html" :appearance="props.appearance" @escape="emit('escape')" />
+            <SafeHtmlBriefFrame :headline="props.view.headline" :html="props.view.html" :appearance="props.appearance" :theme-id="props.themeId" @escape="emit('escape')" />
         </section>
 
         <section class="flex flex-col gap-3" data-toc-section="evidence">

@@ -9,18 +9,19 @@
  */
 
 import {RPC_MAX_MESSAGE_BYTES} from "@notnotype/nb-host/socket";
+import type {ContributionPointDefinition} from "@notnotype/nb-runtime/plugins";
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
-import {ActorSchema, AddressSchema, AuthorizationSchema, EntryEditsSchema, ObjectRefSchema, ReadPositionSchema, WriteRequestSchema} from "@notnotype/nb-canon/schema";
-import type {BinderNode, CanonReadView, ChapterItem, ComponentType, DecisionView, EditRoute, FieldDeclaration, OriginStep, Placement, TreeItem, TreeItemAt, DiagnosticCompute, EntryView, NeededAuthorization, ObjectRef, PendingPage, ReadPosition, ReadStamp, Revision, StoryChange, Suggestion, TellingItem, TextBlocksRead, ViewDenial, ViewedReads, ViewGrant, WriteRequest} from "@notnotype/nb-canon/schema";
+import {ActorSchema, AddressSchema, AuthorizationSchema, EntryEditsSchema, ObjectRefSchema, PointSchema, ReadPositionSchema, WriteRequestSchema} from "@notnotype/nb-canon/schema";
+import type {BinderNode, CanonReadView, ChapterItem, ComponentType, DecisionView, EditRoute, FieldDeclaration, OriginStep, Point, TreeItem, TreeItemAt, DiagnosticCompute, EntryView, NeededAuthorization, ObjectRef, PendingPage, PluginRecord, ReadPosition, ReadStamp, Revision, StoryChange, Suggestion, TellingItem, TextBlocksRead, ViewDenial, ViewedReads, ViewGrant, WriteRequest} from "@notnotype/nb-canon/schema";
 import type {RegisteredTag, TagRegistryDiagnostic} from "@notnotype/nb-canon/grammar";
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
 import type {CanonReads} from "./reads";
 
-export {BUILTIN_COMPONENTS, CANON_COMPONENTS_POINT, CANON_DIAGNOSTICS_POINT, CANON_MARKS_POINT, ORG_MAIN_PRESET, PERSON_COMPONENT, PERSON_MAIN_PRESET, PLOTLINE_COMPONENT, REL_COMPONENT} from "./components";
+export {BUILTIN_COMPONENTS, CANON_COMPONENTS_POINT, CANON_DIAGNOSTICS_POINT, CANON_MARKS_POINT, CANON_RECORDS_POINT, ORG_MAIN_PRESET, PERSON_COMPONENT, PERSON_MAIN_PRESET, REL_COMPONENT} from "./components";
 // 作者界面的贡献点（author-ui.md 输出 1、36，tags.md 的视图标签）：别的插件交界面时从这里取 id（跨插件只引对方的 shared/contracts.ts）。
 export {CANON_ENTRY_TABS_POINT} from "./entry-tabs";
 export {CANON_SIDEBAR_ITEMS_POINT} from "./sidebar-items";
@@ -37,13 +38,13 @@ export const OPEN_ENTRY_COMMAND = "nbook.canon.open-entry";
 export const CANON_OPEN_CHAPTER_COMMAND = "nbook.canon.open-chapter";
 /** 统一「故事」侧栏视图 id（原设定视图）；供剧情页面面包屑引用。 */
 export const CANON_ENTRIES_VIEW_ID = "nbook.canon.entries";
+/** 侧栏“章节”视图的 id（目录：卷与章，点一章打开正文）。 */
+export const CANON_CHAPTERS_VIEW_ID = "nbook.canon.chapters";
 export type {EntryTabDeclaration} from "./entry-tabs";
 export type {ComponentContribution} from "./components";
 // 主线的 id 与剧情线选项：剧情插件的页面按它们写“在哪条线”。
 export {MAIN_LINE} from "./reads";
 export type {LineOption} from "./reads";
-export {computeCausalHints} from "./causal";
-export type {CausalChangeHint, CausalHintsResult, CausalInboxKind, CausalInversion, RevisionOrder} from "./causal";
 
 /** 请求与读取结果经 JSON 编码后的上限：远程消息上限减 64 KiB，留给帧包络（输出 18）。 */
 export const CANON_BUDGET_BYTES = RPC_MAX_MESSAGE_BYTES - 64 * 1024;
@@ -105,6 +106,8 @@ const TimeQuerySchema = Type.Union([
     Type.Object({kind: Type.Literal("calendar")}, {additionalProperties: false}),
 ]);
 const ChapterRange = {from: Type.Optional(Type.String()), to: Type.Optional(Type.String())};
+/** 在场的一端：章（`from` 取它的开头、`to` 取它的末尾）或先后上的点（canon.model 输出 29）。 */
+const ChapterOrPoint = Type.Union([Type.String(), PointSchema]);
 const TellingPositionSchema = Type.Union([
     Type.Object({chapter: Type.String(), paragraph: Type.Integer({minimum: 1})}),
     Type.Object({chapter: Type.String(), edge: Type.Union([Type.Literal("start"), Type.Literal("end")])}),
@@ -138,6 +141,11 @@ const methods = {
     tree: {input: Type.Object({parent: Type.Union([Type.String(), Type.Null()]), position: Type.Optional(ReadPositionSchema), mode: Type.Optional(Mode), excludeKinds: Type.Optional(Type.Array(Type.String(), {maxItems: 50})), cursor: Cursor, limit: Limit, view: View}), output: Out, effect: "read", errors},
     /** 一个地址的来历的一页，从最近一步往前（canon.model 输出 37）；带视图令牌拒。 */
     origins: {input: Type.Object({at: AddressSchema, position: Type.Optional(ReadPositionSchema), mode: Mode, cursor: Cursor, limit: Limit, view: View}), output: Out, effect: "read", errors},
+    /**
+     * 读取位置换算成先后上的点（canon.project 方法表 `pointAt`，canon.model 输出 44、45）：作者界面把“第 N 章开头”存成条目的出场点时用。
+     * 与模式无关；带视图令牌一律拒（点会说出先后，不属于视图里能问的）。
+     */
+    pointAt: {input: Type.Object({position: ReadPositionSchema, view: View}), output: Out, effect: "read", errors},
     lookup: {input: Type.Object({names: Type.Array(Type.String(), {maxItems: 200}), position: Type.Optional(ReadPositionSchema), view: View}), output: Out, effect: "read", errors},
     /**
      * 按名字或别名的片段找条目（project.md 的 `findEntries`）：引用的选择器与 Agent 查名字的兜底用。带视图令牌一律拒（防剧透的
@@ -187,12 +195,17 @@ const methods = {
                 entry: Type.Optional(Type.String()),
                 /** 只列有改动落在这个命名空间下的；给了 `entry` 时只算这个条目上的改动（project.md 方法表 `changes`）。 */
                 namespace: Type.Optional(Type.String()),
-                line: Type.Optional(Type.String()),
-                kind: Type.Optional(Type.Union([Type.Literal("written"), Type.Literal("plan")])),
                 status: Type.Optional(Type.Union([Type.Literal("active"), Type.Literal("held"), Type.Literal("undone")])),
                 nature: Type.Optional(Type.Union([Type.Literal("event"), Type.Literal("narration")])),
-                progress: Type.Optional(Type.Union([Type.Literal("unfulfilled"), Type.Literal("fulfilled"), Type.Literal("cancelled"), Type.Literal("replaced")])),
-                /** 安放在哪条世界线；只列某条线视图里的；安放的范围（变更 id，`after` 不含、`through` 含）；套没套上按哪条线算（缺省当前线）。 */
+                /** 确定度（定了是 `settled`、设想是 `idea`）、是否已记账、有没有先后键（project.md 输出 37）。 */
+                certainty: Type.Optional(Type.Union([Type.Literal("settled"), Type.Literal("idea")])),
+                booked: Type.Optional(Type.Boolean()),
+                ordered: Type.Optional(Type.Boolean()),
+                /** 讲述：`none` 没有正文或细纲讲述、`unwritten` 有讲述但没写、`written` 写了（model.md 输出 46）。 */
+                told: Type.Optional(Type.Union([Type.Literal("none"), Type.Literal("unwritten"), Type.Literal("written")])),
+                /** 只列落选的备选（`true`）或只列没落选的（`false`；model.md 输出 48）。 */
+                discarded: Type.Optional(Type.Boolean()),
+                /** 安放在哪条世界线；只列某条线视图里的；先后的范围（变更 id，按先后键，`after` 不含、`through` 含）；套没套上按哪条线算（缺省当前线）。 */
                 placedOn: Type.Optional(Type.String()),
                 inView: Type.Optional(Type.String()),
                 range: Type.Optional(Type.Object({after: Type.Optional(Type.String()), through: Type.Optional(Type.String())}, {additionalProperties: false})),
@@ -211,7 +224,7 @@ const methods = {
     },
     tellings: {
         input: Type.Object({
-            filter: Type.Optional(Type.Object({...ChapterRange, entry: Type.Optional(Type.String()), effective: Type.Optional(Type.Boolean()), until: Type.Optional(TellingPositionSchema), mark: Type.Optional(Type.String())}, {additionalProperties: false})),
+            filter: Type.Optional(Type.Object({...ChapterRange, entry: Type.Optional(Type.String()), effective: Type.Optional(Type.Boolean()), until: Type.Optional(TellingPositionSchema), mark: Type.Optional(Type.String()), line: Type.Optional(Type.String())}, {additionalProperties: false})),
             cursor: Cursor,
             limit: Limit,
             view: View,
@@ -228,12 +241,14 @@ const methods = {
         errors,
     },
     presence: {
-        input: Type.Object({person: Type.String(), filter: Type.Optional(Type.Object({...ChapterRange, mode: Type.Optional(Mode), line: Type.Optional(Type.String())}, {additionalProperties: false})), cursor: Cursor, limit: Limit, view: View}),
+        input: Type.Object({person: Type.String(), filter: Type.Optional(Type.Object({from: Type.Optional(ChapterOrPoint), to: Type.Optional(ChapterOrPoint), mode: Type.Optional(Mode), line: Type.Optional(Type.String())}, {additionalProperties: false})), cursor: Cursor, limit: Limit, view: View}),
         output: Out,
         effect: "read",
         errors,
     },
     object: {input: Type.Object({ref: ObjectRefSchema, view: View}), output: Out, effect: "read", errors},
+    /** 一个种类的插件记录（canon.project 方法表 `records`、canon.model 输出 47）：不含已删除的，`includeDeleted` 为真时含；带视图令牌拒绝。 */
+    records: {input: Type.Object({kind: Type.String(), includeDeleted: Type.Optional(Type.Boolean()), cursor: Cursor, limit: Limit, view: View}), output: Out, effect: "read", errors},
     /** 世界线的树（canon.project 方法表 `lines`）：每条线的定义、两种模式下存不存在、能不能建、是否已建。 */
     lines: {input: Type.Object({}), output: Out, effect: "read", errors},
     pending: {input: Type.Object({position: Type.Optional(ReadPositionSchema), mode: Type.Optional(Mode), group: Type.Optional(Type.Union([Type.Literal("pending"), Type.Literal("hints"), Type.Literal("handled")])), cursor: Cursor, limit: Limit, view: View}), output: Out, effect: "read", errors},
@@ -340,7 +355,7 @@ const events = {
     /** 宿主通知某一章（或全部）的正文变了，版本不变（输出 25）。 */
     textChanged: {filter: Type.Object({}), payload: Type.Object({chapter: Type.Optional(Type.String())})},
     /** 章表或登记的类型变了，版本不变（输出 34）。 */
-    inputChanged: {filter: Type.Object({}), payload: Type.Object({what: Type.Union([Type.Literal("chapters"), Type.Literal("components"), Type.Literal("diagnostics"), Type.Literal("marks"), Type.Literal("tags")])})},
+    inputChanged: {filter: Type.Object({}), payload: Type.Object({what: Type.Union([Type.Literal("chapters"), Type.Literal("components"), Type.Literal("diagnostics"), Type.Literal("marks"), Type.Literal("records"), Type.Literal("tags")])})},
     /**
      * 独占的租约订阅（输出 10）：申请到令牌的调用方订阅它；订阅结束（连接断开、调用方实例失效、退订）即结束独占。
      * 推一次 `held`，独占结束时推 `ended`。
@@ -350,7 +365,7 @@ const events = {
 
 /** 项目实例提供；浏览器、TUI 与服务端都能调。 */
 // 版本 2：作者的渲染从语法树换成源文加值表，删掉 `writeBack`（w00055 t02）。
-export const canonWorldContract = defineRemoteService({id: "nbook.canon/world", version: 2, provider: "project", callers: ["browser", "tui", "server"], methods, events});
+export const canonWorldContract = defineRemoteService({id: "nbook.canon/world", version: 3, provider: "project", callers: ["browser", "tui", "server"], methods, events});
 
 export type CanonMethod = keyof typeof methods;
 export type CanonInput<M extends CanonMethod> = Static<(typeof methods)[M]["input"]>;
@@ -378,8 +393,10 @@ export interface CanonStatus {
     /** 正文快照与整份读取输入的摘要（model.md 输出 36）。 */
     readonly textDigest: string;
     readonly inputDigest: string;
-    readonly state: "writable" | "read-only" | "stopped";
+    readonly state: "writable" | "read-only" | "needs-conversion" | "stopped";
     readonly reason?: string;
+    /** `needs-conversion` 时日志里第一处旧格式（1 或 2）的格式、段与行（project.md 输出 36）；作者界面的显示在第 8 片。 */
+    readonly outdated?: {readonly format: 1 | 2; readonly segment: string; readonly line: number};
     readonly exclusive: {readonly label: string; readonly since: number} | null;
     readonly diagnostics: readonly unknown[];
     readonly recomputed: unknown;
@@ -402,7 +419,7 @@ export interface EntryName {
 }
 
 /** 来历的一步（canon.model 输出 37）：剧情变更的一步带安放与文字，核对点的一步带安放。 */
-export type OriginItem = Exclude<OriginStep, {kind: "init"} | {kind: "reduce"}> & {readonly at?: Placement; readonly text?: string};
+export type OriginItem = Exclude<OriginStep, {kind: "init"} | {kind: "reduce"}> & {readonly at?: string; readonly text?: string};
 
 /** 一次修订能不能还原（revisions.md 输出 14）：章序调整不能；有后面的修订依赖它时列出它们。 */
 export type Revertable = {readonly ok: true} | {readonly ok: false; readonly reason: "not-revertable"} | {readonly ok: false; readonly reason: "has-dependents"; readonly dependents: readonly string[]};
@@ -442,7 +459,7 @@ export interface Page<T> {
 export interface CanonOutputs {
     readonly status: CanonStatus;
     /** 条目存在时另带上级链（从最上面一级到直接上级）、本体与分组（输出 33）；带视图令牌读时没有这三项。 */
-    readonly entry: {readonly version: number; readonly view: EntryView | null; readonly origins?: Readonly<Record<string, unknown>>; readonly ancestors?: readonly EntryName[]; readonly sameAs?: EntryName | null; readonly folder?: string; readonly kind?: string; readonly appears?: Placement | null; readonly declarations?: Readonly<Record<string, readonly FieldDeclaration[]>>; readonly removedFields?: Readonly<Record<string, readonly {readonly id: string; readonly label: string}[]>>; readonly refNames?: Readonly<Record<string, string>>};
+    readonly entry: {readonly version: number; readonly view: EntryView | null; readonly origins?: Readonly<Record<string, unknown>>; readonly ancestors?: readonly EntryName[]; readonly sameAs?: EntryName | null; readonly folder?: string; readonly kind?: string; readonly appears?: Point | null; readonly declarations?: Readonly<Record<string, readonly FieldDeclaration[]>>; readonly removedFields?: Readonly<Record<string, readonly {readonly id: string; readonly label: string}[]>>; readonly refNames?: Readonly<Record<string, string>>};
     /** 条目不存在或已删除为 null；`inputDigest` 与 `version` 合起来就是写入时带的读取戳，`at` 是解析后的位置（写明线）。 */
     readonly textBlocks: ({readonly version: number; readonly inputDigest: string} & TextBlocksRead) | null;
     /** 给了位置时每项是 `TreeItemAt`；`remaining` 是这一层在这一页之后还会列出几项。 */
@@ -456,13 +473,27 @@ export interface CanonOutputs {
     /** 指向这个条目的条目的一页（树序）；`detail` 是请求的副信息字段的值。 */
     readonly referrers: Page<{readonly id: string; readonly name: string; readonly kind: string; readonly detail?: string}> & {readonly total: number};
     /** `total` 是符合筛选的总条数（输出 31）。 */
-    readonly changes: Page<{readonly change: StoryChange; readonly outcome: unknown; readonly placedOn: string}> & {readonly total: number};
+    readonly changes: Page<{
+        readonly change: StoryChange;
+        readonly outcome: unknown;
+        readonly placedOn: string;
+        /** 一拍的章：这条变更在 `worldline` 那条线的讲述主序上第一次讲到的章 id（canon.model 输出 43）；主序上没讲过时没有；受限视图里晚于上限的章不带。 */
+        readonly chapter?: string;
+        /** 写了：至少一条正文讲述在当前正文里能定位（model.md 输出 46）。 */
+        readonly written: boolean;
+        /** 落选的备选所属的决策与组（model.md 输出 48）；视图令牌下不带。 */
+        readonly discarded?: {readonly decision: string; readonly group: string};
+        /** `causedBy` 每一项的分类，下标对应：普通、跨世界线、够不着（model.md 输出 39）。 */
+        readonly causes?: readonly {readonly change: string; readonly kind: "ordinary" | "cross-line" | "unreachable"}[];
+    }> & {readonly total: number};
     readonly tellings: Page<TellingItem>;
     /** 时间的回答（形状见 nb-canon 的 time/queries.ts）；一段时间里的事分页时带游标。 */
     readonly time: {readonly version: number; readonly inputDigest: string; readonly answer: Readonly<Record<string, unknown>>; readonly cursor?: string};
     readonly presence: Page<{readonly change: StoryChange}> & {readonly uncast: number};
     readonly pending: PendingPage;
     readonly decisions: Page<DecisionView>;
+    /** 每项是存下的记录，种类不在或版本对不上时另带 `diagnostic`（只读）。 */
+    readonly records: Page<{readonly record: PluginRecord; readonly diagnostic?: "record-kind-unknown" | "record-version-unsupported"}>;
     readonly suggestions: Page<Suggestion>;
     readonly revisions: Page<{readonly id: string; readonly version: number; readonly by: Revision["by"]; readonly what: string; readonly title: string; readonly time: string; readonly chapter?: string; readonly impact: Revision["impact"]; readonly revertable: Revertable}>;
     /** 一次修订的全部；没有这次修订时 `revision` 是 null，也没有 `revertable`。 */
@@ -491,8 +522,10 @@ export interface CanonOutputs {
     /** 同 `render` 给作者的形状，`blocks` 只有一块（id 为 `source`）。 */
     readonly renderSource: {readonly version: number; readonly position: ReadPosition; readonly mode: "actual" | "planned"; readonly blocks: readonly unknown[]} | null;
     /** 存下来的对象；不存在时 `object` 为 null。 */
-    readonly object: {readonly version: number; readonly object: unknown};
-    readonly lines: {readonly version: number; readonly lines: readonly {readonly id: string; readonly name: string; readonly parent: string; readonly fork: string; readonly type: string; readonly who?: string; readonly cut: string; readonly trigger?: string; readonly exists: {readonly actual: boolean; readonly planned: boolean}; readonly unbuildable: string | null; readonly built: boolean; readonly resident: boolean}[]};
+    readonly object: {readonly version: number; readonly object: unknown; readonly chapter?: string};
+    /** 读取位置换算出的点（存得下的写法：线与缺省相同时省略）。 */
+    readonly pointAt: ReadStamp & {readonly point: Point};
+    readonly lines: {readonly version: number; readonly lines: readonly {readonly id: string; readonly name: string; readonly parent: string; readonly fork: string; readonly type: string; readonly who?: string; readonly cut: string; readonly trigger?: string; readonly exists: boolean; readonly unbuildable: string | null; readonly built: boolean; readonly resident: boolean}[]};
     /** 写入请求的预览；还原请求的预览另给需要的作者授权（宿主照它签发）。 */
     readonly preview: {
         readonly revision: Revision;
@@ -501,8 +534,9 @@ export interface CanonOutputs {
         /** 改了世界线的结构时的波及面（canon.worldlines 输出 10）。 */
         readonly blast?: {
             readonly outOfBounds: readonly {readonly line: string; readonly ref: {readonly kind: string; readonly id: string}}[];
-            readonly plans: readonly {readonly plan: string; readonly line: string; readonly visible: boolean}[];
-            readonly progress: readonly {readonly line: string; readonly plan: string; readonly before: string | null; readonly after: string | null}[];
+            readonly sharedPast: readonly {readonly line: string; readonly change: string; readonly now: "in" | "out"}[];
+            readonly unreachable: readonly {readonly change: string; readonly cause: string}[];
+            readonly untold: readonly {readonly line: string; readonly changes: readonly string[]}[];
             readonly chapters: readonly string[];
         };
     };
@@ -532,7 +566,7 @@ export type CanonEvent =
     | {readonly kind: "reduced"}
     | {readonly kind: "textChanged"; readonly chapter?: string}
     /** 章表、登记的类型、插件诊断的登记或标注种类变了，世界版本没动：重读依赖它们的读取（输出 34）。 */
-    | {readonly kind: "inputChanged"; readonly what: "chapters" | "components" | "diagnostics" | "marks" | "tags"}
+    | {readonly kind: "inputChanged"; readonly what: "chapters" | "components" | "diagnostics" | "marks" | "records" | "tags"}
     /** 同一项目代次内重连后订阅已重建：中间可能漏了事件，先读一次 `status` 拿当前版本再重读（Spec project“时序与寿命”）。 */
     | {readonly kind: "resync"}
     /** 订阅被提供方结束（项目实例停止、链路关闭）；之后不再有事件。调用方自己 `release` 时不发。 */
@@ -591,13 +625,38 @@ export interface CanonProject {
     /** 插件的数据变了：之后的读取按新数据算。 */
     reportDataVersion(dataVersion: string): void;
     /** 当前这份世界的快照；世界打不开时是失败。 */
-    snapshot(): Promise<CanonSnapshot | {readonly code: "world-locked" | "stopping"}>;
+    snapshot(): Promise<CanonSnapshot | {readonly code: "world-locked" | "stopping" | "world-format-outdated"}>;
     openView(grant: ViewGrant): Promise<{readonly token: string} | {readonly code: string}>;
     closeView(token: string): Promise<void>;
     /** 在一张视图之上又挡掉了什么（换成占位）：记进内核的视图审计。 */
     audit(token: string, entry: {readonly method: string; readonly blocked?: readonly ObjectRef[]; readonly position?: ReadPosition}): Promise<void>;
     /** 建在视图之上的一层拒了一次读取（例如视角句柄已经关了）：记一条拒绝；看的人与用途不知道时为 null 与空串。 */
     deny(who: {readonly viewer: string | null; readonly purpose: string}, method: string): Promise<void>;
+    /** 立刻重读活页夹清单与章节标题并同步给世界服务（供剧情插件修改活页夹后即时对齐，避免等文件监视去抖）。 */
+    reloadBinder?(): Promise<void>;
 }
 
 export const canonProjectKey: ServiceKey<CanonProject> = defineServiceKey<CanonProject>("nbook.canon/project");
+
+/**
+ * 剧情插件给 Agent 的 `canon.changes({causal})` 筛选的判断入口（docs/specs/canon/agent-tools.md 输出 23b）：因果检查的判据在剧情插件
+ * （plot.beats 输出 19），canon 在服务端拥有贡献点 `canon.causal-checks` 并按需触发 `onCanonCausalChecks:query`，由剧情插件的服务端入口
+ * 贡献实现并转发到对应作品的项目实例。没有人提供（剧情插件没启用）时 `causal` 筛选得 `bad-edit`。
+ */
+export type CausalCheckKind = "isolated" | "rootless" | "danglingWritten";
+
+export const CANON_CAUSAL_CHECKS_POINT = "canon.causal-checks";
+export const CANON_CAUSAL_CHECKS_PREFIX = "onCanonCausalChecks";
+export const ON_CANON_CAUSAL_CHECKS = `${CANON_CAUSAL_CHECKS_PREFIX}:query`;
+const CausalChecksDeclarationSchema = Type.Object({}, {additionalProperties: false});
+export const causalChecksPoint: ContributionPointDefinition<Record<string, never>> = {
+    id: CANON_CAUSAL_CHECKS_POINT,
+    implementation: "required",
+    idPrefix: "plugin",
+    schema: CausalChecksDeclarationSchema,
+};
+
+export interface CausalChecks {
+    /** 在这部作品、这条线、这个读取位置上符合 `kind` 的变更 id；世界侧失败时返回失败对象。 */
+    matching(kind: CausalCheckKind, scope: {readonly project: string; readonly line: string; readonly position: ReadPosition}): Promise<ReadonlySet<string> | CanonFailure>;
+}

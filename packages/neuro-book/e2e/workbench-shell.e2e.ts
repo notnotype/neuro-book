@@ -25,7 +25,7 @@ import type {LayoutDoc, PanelName} from "@notnotype/nb-workbench-layout";
 
 import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 
-import {startDevSession, startProbeServer} from "./fixtures";
+import {enterIdeMode, startDevSession, startProbeServer} from "./fixtures";
 import {PROJECT_TEST_VIEW} from "nbook/shared/testing/project-view-contract";
 import type {DevSession, ProductServer} from "./fixtures";
 import {parkExplorerExtras} from "./support/explorer";
@@ -76,6 +76,7 @@ const leafRects = (page: Page): Promise<Record<string, number[]>> => page.evalua
 const SESSIONS = PROJECT_TEST_VIEW;
 const EXPLORER = "nbook.explorer";
 const CONVERSATION = "nbook.agent.conversation";
+const CHAPTER_CHEAT = "nbook.plot.chapter-cheat";
 /** 内置容器“项目”：资源管理器与测试视图声明在它里面，活动栏上是一个入口（输出 22、41）。 */
 const PROJECT_CONTAINER = "nbook.workbench.project";
 
@@ -187,6 +188,7 @@ test.describe("产品页", () => {
     async function open(page: Page): Promise<void> {
         await page.goto(new URL("/workbench", server.url).href);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
+        await enterIdeMode(page);
         // 记录读完前状态栏的面板按钮不可用：等按钮可用。
         await expect(panelToggle(page)).toBeEnabled();
     }
@@ -289,6 +291,16 @@ test.describe("产品页", () => {
         await expect(leaf(page, "sidebar")).toHaveCount(0);
         await expect(leaf(page, "auxiliarybar")).toHaveCount(0);
         const toggle = regionToggle(page, "auxiliarybar");
+        // 剧情插件的“本章小抄”默认也在右栏：先把它挪去底部面板并收起底部面板，让右栏只剩消息视图，再测拖空右栏。
+        const cheatEntry = page.locator(`[data-rail="auxiliarybar"] [data-tool-entry="view:${CHAPTER_CHEAT}"]`);
+        if (await cheatEntry.isVisible()) {
+            await cheatEntry.click();
+            await expect(page.locator(`[data-panel-tab="view:${CHAPTER_CHEAT}"]`)).toBeVisible();
+            await moveViaMenu(page, CHAPTER_CHEAT, "新容器（底部面板）");
+            const panelBtn = regionToggle(page, "panel");
+            if (await panelBtn.getAttribute("aria-pressed") === "true") await panelBtn.click();
+            await expect(content(page, CONVERSATION)).toBeVisible();
+        }
         // 消息视图只能停右栏或浮动（views 输出 22）：把右栏拖空用“浮动打开”，不能搬进侧栏。
         const containerBefore = (await saved(page))?.doc.panels[await sectionOf(page, CONVERSATION)]?.container ?? null;
         await moveViaMenu(page, CONVERSATION, "浮动");
@@ -519,7 +531,8 @@ test.describe("产品页", () => {
         // 编辑组不动：列收起不是整行变矮。
         expect(await box(page, "g0")).toEqual(editor);
         // 这一列两节之间的分隔线拖不动（展开靠点标题），线照画。
-        const panes = page.locator('[data-workbench-surface] [data-sash-kind="panes"]').first();
+        // 按键指名侧栏这一列：分隔线的 DOM 顺序随分节出现的先后变（从场景模式切进来时底部面板的那条在前）。
+        const panes = page.locator('[data-workbench-surface] [data-sash-kind="panes"][data-sash="region:sidebar:0"]');
         await expect(panes).toHaveAttribute("aria-disabled", "true");
         const [upperBefore, lowerBefore] = [await box(page, upper), await box(page, lower)];
         const line = (await panes.boundingBox())!;

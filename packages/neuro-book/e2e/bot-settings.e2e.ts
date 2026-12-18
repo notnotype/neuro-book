@@ -19,7 +19,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
-import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 import {sectionTitle} from "./support/explorer";
 
@@ -163,6 +163,7 @@ const headerAvatar = (page: Page) => handle(page).locator("[data-header-avatar]"
  */
 async function openBot(page: Page, name?: string | RegExp): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
     await contact(page).click();
     await expect(headerTitle(page)).toHaveText(name ?? /^(?!正在加载)\S+/u);
@@ -343,6 +344,7 @@ test("验收 3：审批模式在页面与对话两边互相跟随（两个窗口
     const settingsPage = await context.newPage();
     await openBot(chatPage);
     await settingsPage.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(settingsPage);
     await expect(settingsPage.locator("[data-explorer-row]").first()).toBeVisible();
     await openBotSettings(settingsPage);
 
@@ -518,6 +520,7 @@ test("view.md 验收 5：两个窗口，一个停在她的主对话，另一个�
     const settingsPage = await context.newPage();
     await openBot(viewPage);
     await settingsPage.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(settingsPage);
     await expect(settingsPage.locator("[data-explorer-row]").first()).toBeVisible();
     await openBotSettings(settingsPage);
 

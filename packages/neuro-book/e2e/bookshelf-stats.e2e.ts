@@ -15,7 +15,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 
-import {startProbeServer} from "./fixtures";
+import {enterIdeMode, startProbeServer} from "./fixtures";
 import type {ProbeServer} from "./fixtures";
 
 const GRACE_MS = 1500;
@@ -56,6 +56,7 @@ const activeTab = (page: Page) => page.locator("[data-editor-tab][aria-selected=
 
 async function openBook(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(root(page)).toHaveAttribute("data-rpc-state", "online");
     await expect(page.locator("[data-workbench-project]")).toHaveAttribute("data-workbench-project", "book");
 }

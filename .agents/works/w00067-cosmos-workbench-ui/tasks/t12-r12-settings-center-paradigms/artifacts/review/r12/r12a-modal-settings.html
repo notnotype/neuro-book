@@ -1,0 +1,4084 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cosmos · 方案 A 大浮岛分栏设置弹窗</title>
+<style>
+  :root {
+    --frame-bg: #EBE8E1;
+    --nav-bg: #F6F4EE;
+    --gallery-bg: #FDFCFA;
+    --card-bg: #FFFFFF;
+    --inset-bg: #F4F1EA;
+    --inset-hover: #ECE7DD;
+    --pill-bg: rgba(253, 252, 250, 0.88);
+    --pill-border: rgba(28, 26, 23, 0.085);
+
+    --modal-nav-bg: #F5F2EB;
+    --modal-body-bg: #FDFCFA;
+    --modal-surface: #FFFFFF;
+    --modal-subtle: #F4F1EA;
+    --modal-pill-active: #FFFFFF;
+
+    --ink: #1C1A17;
+    --ink-2: #57524A;
+    --ink-3: #867F74;
+    --border-soft: rgba(28, 26, 23, 0.072);
+    --border-med: rgba(28, 26, 23, 0.12);
+
+    --pine: #1F513F;
+    --pine-hover: #174032;
+    --pine-soft: #E8F1EC;
+    --pine-border: rgba(31, 81, 63, 0.2);
+
+    --clay: #B85A34;
+    --clay-soft: #F7EAE4;
+    --clay-border: rgba(184, 90, 52, 0.24);
+
+    --amber: #9A671F;
+    --amber-soft: #F6EFE2;
+
+    --shadow-island: 0 1px 2px rgba(28, 26, 23, 0.035), 0 10px 30px -14px rgba(28, 26, 23, 0.09);
+    --shadow-pill: 0 2px 6px rgba(28, 26, 23, 0.045), 0 12px 32px -10px rgba(28, 26, 23, 0.12);
+    --shadow-card: 0 1px 2px rgba(28, 26, 23, 0.03), 0 6px 18px -10px rgba(28, 26, 23, 0.07);
+    --shadow-card-hover: 0 3px 10px rgba(28, 26, 23, 0.06), 0 16px 34px -14px rgba(28, 26, 23, 0.13);
+    --shadow-modal: 0 30px 90px -20px rgba(20, 18, 14, 0.32), 0 4px 16px -4px rgba(20, 18, 14, 0.09);
+    --shadow-nav-pill: 0 1px 3px rgba(28, 26, 23, 0.06), 0 4px 12px -4px rgba(28, 26, 23, 0.08);
+
+    --frame-gap: 10px;
+    --radius-nav: 20px;
+    --radius-gallery: 22px;
+    --radius-card: 18px;
+    --radius-modal: 24px;
+
+    --sidebar-w: 56px;
+
+    --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+    --font-serif: "New York", "Iowan Old Style", "Georgia", "Songti SC", "Noto Serif CJK SC", serif;
+    --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+
+    --backdrop-scrim: rgba(24, 21, 17, 0.28);
+  }
+
+  html[data-theme="dark"] {
+    --frame-bg: #0D0E11;
+    --nav-bg: #15161B;
+    --gallery-bg: #1A1B20;
+    --card-bg: #222329;
+    --inset-bg: #292B32;
+    --inset-hover: #32343D;
+    --pill-bg: rgba(29, 31, 38, 0.88);
+    --pill-border: rgba(242, 238, 230, 0.1);
+
+    --modal-nav-bg: #141519;
+    --modal-body-bg: #1A1B20;
+    --modal-surface: #22242B;
+    --modal-subtle: #292B33;
+    --modal-pill-active: #25272F;
+
+    --ink: #F2EEE6;
+    --ink-2: #B9B2A6;
+    --ink-3: #837E75;
+    --border-soft: rgba(242, 238, 230, 0.075);
+    --border-med: rgba(242, 238, 230, 0.13);
+
+    --pine: #58AD8D;
+    --pine-hover: #6BC0A0;
+    --pine-soft: rgba(88, 173, 141, 0.16);
+    --pine-border: rgba(88, 173, 141, 0.3);
+
+    --clay: #DF825C;
+    --clay-soft: rgba(223, 130, 92, 0.17);
+    --clay-border: rgba(223, 130, 92, 0.3);
+
+    --amber: #D8A458;
+    --amber-soft: rgba(216, 164, 88, 0.15);
+
+    --shadow-island: 0 1px 2px rgba(0, 0, 0, 0.4), 0 14px 36px -14px rgba(0, 0, 0, 0.62);
+    --shadow-pill: 0 4px 12px rgba(0, 0, 0, 0.42), 0 14px 34px -10px rgba(0, 0, 0, 0.58);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28), 0 8px 22px -12px rgba(0, 0, 0, 0.48);
+    --shadow-card-hover: 0 4px 14px rgba(0, 0, 0, 0.38), 0 18px 36px -14px rgba(0, 0, 0, 0.62);
+    --shadow-modal: 0 36px 100px -16px rgba(0, 0, 0, 0.78), 0 2px 10px rgba(0, 0, 0, 0.42);
+    --shadow-nav-pill: 0 1px 3px rgba(0, 0, 0, 0.32), 0 6px 16px -6px rgba(0, 0, 0, 0.45);
+
+    --backdrop-scrim: rgba(6, 7, 10, 0.62);
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--frame-bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    transition: background 240ms ease, color 240ms ease;
+  }
+
+  button, input, textarea, select {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: none;
+    outline: none;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+    box-shadow: 0 0 0 2px var(--gallery-bg), 0 0 0 4px var(--pine);
+  }
+
+  /* =====================================================================
+     R11-B Elevated Paper Studio Backdrop (Scales smoothly when modal open)
+     ===================================================================== */
+  .app-frame {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    padding: var(--frame-gap);
+    display: flex;
+    align-items: stretch;
+    gap: var(--frame-gap);
+    background: var(--frame-bg);
+    overflow: hidden;
+    transform-origin: center center;
+    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+                filter 320ms ease,
+                background 240ms ease;
+  }
+
+  body.modal-open .app-frame {
+    transform: scale(0.985);
+    filter: saturate(0.92);
+  }
+
+  /* Left Navigation Island (20px rounded) */
+  .nav-island {
+    position: relative;
+    flex: 0 0 auto;
+    width: var(--sidebar-w);
+    height: 100%;
+    background: var(--nav-bg);
+    border-radius: var(--radius-nav);
+    border: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-island);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    padding: 12px 9px;
+    transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+                background 240ms ease,
+                border-color 240ms ease;
+    user-select: none;
+    z-index: 10;
+  }
+
+  .app-frame.sidebar-expanded .nav-island {
+    width: 224px;
+  }
+
+  .nav-brand-row, .nav-toggle-row {
+    height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .nav-toggle-row {
+    margin-top: 8px;
+  }
+
+  .brand-mark {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    border-radius: 12px;
+    background: var(--pine);
+    color: #FDFCFA;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 4px 12px -4px rgba(31, 81, 63, 0.45);
+  }
+
+  html[data-theme="dark"] .brand-mark {
+    color: #0D0E11;
+  }
+
+  .brand-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    opacity: 0;
+    transform: translateX(-4px);
+    pointer-events: none;
+    transition: opacity 180ms ease, transform 200ms ease;
+    white-space: nowrap;
+  }
+
+  .app-frame.sidebar-expanded .brand-copy {
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+
+  .brand-name {
+    font-family: var(--font-serif);
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+    color: var(--ink);
+  }
+
+  .brand-sub {
+    font-size: 11px;
+    color: var(--ink-3);
+    line-height: 1.2;
+  }
+
+  .sidebar-toggle-btn {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    color: var(--ink-2);
+    border: 1px solid transparent;
+    transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+  }
+
+  .sidebar-toggle-btn:hover {
+    background: var(--inset-bg);
+    color: var(--ink);
+    border-color: var(--border-soft);
+  }
+
+  .toggle-inline-hint {
+    font-size: 12px;
+    color: var(--ink-3);
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateX(-4px);
+    pointer-events: none;
+    transition: opacity 180ms ease, transform 200ms ease, color 160ms ease;
+  }
+
+  .app-frame.sidebar-expanded .toggle-inline-hint {
+    opacity: 1;
+    transform: translateX(0);
+    pointer-events: auto;
+    cursor: pointer;
+  }
+
+  .nav-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overflow-x: hidden;
+    margin-top: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    scrollbar-width: none;
+  }
+
+  .nav-body::-webkit-scrollbar { display: none; }
+
+  .nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .nav-group-label {
+    height: 20px;
+    padding-left: 10px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ink-3);
+    display: flex;
+    align-items: center;
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 160ms ease;
+  }
+
+  .app-frame.sidebar-expanded .nav-group-label {
+    opacity: 1;
+  }
+
+  .nav-item {
+    height: 36px;
+    width: 100%;
+    border-radius: 11px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--ink-2);
+    transition: background 160ms ease, color 160ms ease;
+    position: relative;
+  }
+
+  .nav-item:hover {
+    background: var(--inset-bg);
+    color: var(--ink);
+  }
+
+  .nav-item.active {
+    background: var(--pine-soft);
+    color: var(--pine);
+    font-weight: 500;
+  }
+
+  .nav-icon-slot {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    display: grid;
+    place-items: center;
+    position: relative;
+  }
+
+  .nav-label {
+    font-size: 13px;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateX(-4px);
+    transition: opacity 160ms ease, transform 180ms ease;
+    flex: 1 1 auto;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .app-frame.sidebar-expanded .nav-label {
+    opacity: 1;
+    transform: translateX(0);
+  }
+
+  .nav-count {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-3);
+    padding-right: 10px;
+    opacity: 0;
+    transition: opacity 160ms ease;
+  }
+
+  .app-frame.sidebar-expanded .nav-count {
+    opacity: 1;
+  }
+
+  /* Nav Footer: Prominent Settings Entry at Bottom-Left */
+  .nav-footer {
+    margin-top: auto;
+    padding-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .nav-settings-entry {
+    position: relative;
+    height: 44px;
+    width: 100%;
+    border-radius: 13px;
+    background: var(--inset-bg);
+    border: 1px solid var(--border-soft);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-right: 10px;
+    color: var(--ink);
+    transition: background 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+    overflow: hidden;
+  }
+
+  .nav-settings-entry:hover {
+    background: var(--inset-hover);
+    border-color: var(--border-med);
+  }
+
+  .nav-settings-entry.is-open {
+    background: var(--pine-soft);
+    border-color: var(--pine-border);
+    color: var(--pine);
+  }
+
+  .nav-settings-dot {
+    position: absolute;
+    top: 7px;
+    right: 7px;
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--clay);
+    box-shadow: 0 0 0 2px var(--inset-bg);
+    transition: background 200ms ease;
+  }
+
+  .nav-settings-dot.is-healthy {
+    background: var(--pine);
+  }
+
+  .nav-settings-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    opacity: 0;
+    transition: opacity 160ms ease;
+    white-space: nowrap;
+    text-align: left;
+  }
+
+  .app-frame.sidebar-expanded .nav-settings-meta {
+    opacity: 1;
+  }
+
+  .nav-settings-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1.2;
+  }
+
+  .nav-settings-sub {
+    font-size: 11px;
+    color: var(--ink-3);
+    line-height: 1.25;
+  }
+
+  /* Custom tooltip for collapsed nav settings button */
+  .nav-tooltip-wrap {
+    position: relative;
+  }
+
+  /* Right Main Gallery Island (22px rounded) */
+  .gallery-island {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    background: var(--gallery-bg);
+    border-radius: var(--radius-gallery);
+    border: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-island);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: background 240ms ease, border-color 240ms ease;
+  }
+
+  .gallery-scroll {
+    flex: 1 1 auto;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 0 28px 44px;
+    scroll-behavior: smooth;
+  }
+
+  .gallery-scroll::-webkit-scrollbar,
+  .modal-body-scroll::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .gallery-scroll::-webkit-scrollbar-track,
+  .modal-body-scroll::-webkit-scrollbar-track {
+    background: transparent;
+    margin: 14px 0;
+  }
+
+  .gallery-scroll::-webkit-scrollbar-thumb,
+  .modal-body-scroll::-webkit-scrollbar-thumb {
+    background: rgba(134, 127, 116, 0.24);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  .gallery-scroll::-webkit-scrollbar-thumb:hover,
+  .modal-body-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(134, 127, 116, 0.42);
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  /* Centered Floating Pill Control Island */
+  .pill-dock {
+    position: sticky;
+    top: 14px;
+    z-index: 30;
+    display: flex;
+    justify-content: center;
+    padding-top: 14px;
+    margin-bottom: 18px;
+    pointer-events: none;
+  }
+
+  .floating-pill-bar {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 7px;
+    max-width: 100%;
+    border-radius: 999px;
+    background: var(--pill-bg);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border: 1px solid var(--pill-border);
+    box-shadow: var(--shadow-pill);
+  }
+
+  .pill-segments {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--inset-bg);
+  }
+
+  .seg-btn {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink-2);
+    white-space: nowrap;
+    transition: background 180ms ease, color 180ms ease;
+  }
+
+  .seg-btn:hover { color: var(--ink); }
+
+  .seg-btn.active {
+    background: var(--pine);
+    color: #FDFCFA;
+    box-shadow: 0 2px 8px -2px rgba(31, 81, 63, 0.42);
+  }
+
+  html[data-theme="dark"] .seg-btn.active { color: #0D0E11; }
+
+  .pill-sep {
+    width: 1px;
+    height: 18px;
+    background: var(--border-soft);
+    margin: 0 2px;
+    flex-shrink: 0;
+  }
+
+  .search-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--inset-bg);
+    border: 1px solid transparent;
+    color: var(--ink-2);
+    width: 118px;
+    transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms ease, background 160ms ease;
+  }
+
+  .search-pill:focus-within {
+    width: 176px;
+    background: var(--card-bg);
+    border-color: var(--pine-border);
+    color: var(--ink);
+  }
+
+  .search-pill input {
+    width: 100%;
+    min-width: 0;
+    font-size: 12.5px;
+  }
+
+  .search-pill input::placeholder { color: var(--ink-3); }
+
+  .pill-chip {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink-2);
+    border: 1px solid transparent;
+    white-space: nowrap;
+    transition: background 180ms ease, color 180ms ease, border-color 180ms ease;
+  }
+
+  .pill-chip:hover {
+    background: var(--inset-bg);
+    color: var(--ink);
+  }
+
+  .pill-chip.is-watchdog {
+    background: var(--pine-soft);
+    color: var(--pine);
+    border-color: var(--pine-border);
+  }
+
+  .pill-chip.is-settings-trigger {
+    background: var(--inset-bg);
+    color: var(--ink);
+    border-color: var(--border-soft);
+  }
+
+  .pill-chip.is-settings-trigger:hover,
+  .pill-chip.is-settings-trigger.is-open {
+    background: var(--pine);
+    color: #FDFCFA;
+    border-color: transparent;
+  }
+
+  html[data-theme="dark"] .pill-chip.is-settings-trigger:hover,
+  html[data-theme="dark"] .pill-chip.is-settings-trigger.is-open {
+    color: #0D0E11;
+  }
+
+  .pill-badge-mini {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(28, 26, 23, 0.08);
+    color: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pill-chip.is-settings-trigger.is-open .pill-badge-mini,
+  .pill-chip.is-settings-trigger:hover .pill-badge-mini {
+    background: rgba(255, 255, 255, 0.22);
+  }
+
+  .pulse-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--pine);
+    flex-shrink: 0;
+  }
+
+  .pill-icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    color: var(--ink-2);
+    transition: background 160ms ease, color 160ms ease;
+    flex-shrink: 0;
+  }
+
+  .pill-icon-btn:hover {
+    background: var(--inset-bg);
+    color: var(--ink);
+  }
+
+  /* =====================================================================
+     R11-B Home Gallery Content (Clean & Authentic Behind Modal)
+     ===================================================================== */
+  .gallery-inner {
+    max-width: 1220px;
+    margin: 0 auto;
+  }
+
+  .gallery-intro {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+    padding: 0 2px;
+  }
+
+  .gallery-heading-group {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .gallery-title {
+    font-family: var(--font-serif);
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  .gallery-subtitle {
+    font-size: 13px;
+    color: var(--ink-3);
+  }
+
+  .gallery-meta-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: var(--inset-bg);
+    color: var(--ink-2);
+    font-size: 12px;
+    transition: background 160ms ease, color 160ms ease;
+  }
+
+  .gallery-meta-pill:hover {
+    background: var(--inset-hover);
+    color: var(--ink);
+  }
+
+  .status-dot-sm {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--pine);
+  }
+
+  .status-dot-sm.is-warn { background: var(--clay); }
+
+  .hero-duo {
+    display: grid;
+    grid-template-columns: minmax(0, 1.44fr) minmax(0, 1fr);
+    gap: 18px;
+    align-items: stretch;
+    margin-bottom: 20px;
+  }
+
+  .hero-right-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .studio-card {
+    background: var(--card-bg);
+    border-radius: var(--radius-card);
+    border: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-card);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: box-shadow 200ms ease, border-color 200ms ease;
+  }
+
+  .studio-card:hover {
+    box-shadow: var(--shadow-card-hover);
+    border-color: var(--border-med);
+  }
+
+  .media-frame {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 7.8;
+    overflow: hidden;
+    background: var(--inset-bg);
+  }
+
+  .media-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .media-badge-tl {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgba(24, 21, 18, 0.72);
+    color: #F7F5F0;
+    font-size: 11.5px;
+    font-weight: 500;
+  }
+
+  .media-duration-br {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    padding: 4px 9px;
+    border-radius: 8px;
+    background: rgba(20, 18, 16, 0.78);
+    color: #FDFCFA;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+  }
+
+  .hero-body {
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+  }
+
+  .source-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .author-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .avatar-circle {
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    font-size: 11px;
+    font-weight: 600;
+    flex-shrink: 0;
+    background: var(--inset-bg);
+    color: var(--ink);
+  }
+
+  .avatar-circle.is-pine { background: var(--pine-soft); color: var(--pine); }
+  .avatar-circle.is-clay { background: var(--clay-soft); color: var(--clay); }
+
+  .author-name { font-size: 12.5px; font-weight: 500; color: var(--ink); }
+  .author-sub { font-size: 12px; color: var(--ink-3); }
+
+  .tag-pill {
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 500;
+    background: var(--inset-bg);
+    color: var(--ink-2);
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .tag-pill.is-pine { background: var(--pine-soft); color: var(--pine); }
+  .tag-pill.is-clay { background: var(--clay-soft); color: var(--clay); }
+  .tag-pill.is-amber { background: var(--amber-soft); color: var(--amber); }
+
+  .hero-title {
+    font-family: var(--font-serif);
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.32;
+    letter-spacing: -0.015em;
+    color: var(--ink);
+  }
+
+  .ai-chapters-box {
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--inset-bg);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .chapter-line {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+
+  .timecode {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: var(--card-bg);
+    color: var(--pine);
+    border: 1px solid var(--border-soft);
+    flex-shrink: 0;
+  }
+
+  .vocab-card-mini {
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .vocab-word {
+    font-family: var(--font-serif);
+    font-size: 26px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+
+  .x-brief-card {
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+  }
+
+  .feed-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .feed-card-body {
+    padding: 14px 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+  }
+
+  .feed-card-title {
+    font-family: var(--font-serif);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--ink);
+  }
+
+  .feed-card-excerpt {
+    font-size: 12.5px;
+    color: var(--ink-2);
+    line-height: 1.52;
+  }
+
+  /* =====================================================================
+     SCHEME A: Floating Settings Modal (Linear x macOS Paper Island)
+     88vw (max 1080px) x 82vh, 24px TRUE Rounded Corners, ZERO hard lines,
+     ZERO asymmetric decorative borders!
+     ===================================================================== */
+  .settings-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 120;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: var(--backdrop-scrim);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 240ms ease;
+  }
+
+  .settings-backdrop.open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .settings-modal {
+    position: relative;
+    width: min(88vw, 1080px);
+    height: min(82vh, 760px);
+    background: var(--modal-body-bg);
+    border-radius: var(--radius-modal);
+    border: 1px solid var(--border-med);
+    box-shadow: var(--shadow-modal);
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: 224px minmax(0, 1fr);
+    transform: translateY(12px) scale(0.975);
+    opacity: 0;
+    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+                opacity 220ms ease,
+                background 240ms ease,
+                border-color 240ms ease;
+  }
+
+  .settings-backdrop.open .settings-modal {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+
+  /* Floating Close Button (Top-right inside modal, no top divider bar) */
+  .modal-close-btn {
+    position: absolute;
+    top: 16px;
+    right: 18px;
+    z-index: 25;
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    background: var(--modal-subtle);
+    border: 1px solid var(--border-soft);
+    color: var(--ink-2);
+    display: grid;
+    place-items: center;
+    transition: background 160ms ease, color 160ms ease, transform 160ms ease;
+  }
+
+  .modal-close-btn:hover {
+    background: var(--inset-hover);
+    color: var(--ink);
+    transform: scale(1.04);
+  }
+
+  /* Left 224px Settings Group Navigation */
+  .settings-sidebar {
+    background: var(--modal-nav-bg);
+    padding: 20px 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    min-width: 0;
+    overflow: hidden;
+    transition: background 240ms ease;
+  }
+
+  .settings-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 2px 6px;
+  }
+
+  .settings-brand-badge {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: var(--pine);
+    color: #FDFCFA;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px -4px rgba(31, 81, 63, 0.42);
+  }
+
+  html[data-theme="dark"] .settings-brand-badge { color: #0D0E11; }
+
+  .settings-brand-title {
+    font-family: var(--font-serif);
+    font-size: 16.5px;
+    font-weight: 600;
+    line-height: 1.15;
+    color: var(--ink);
+  }
+
+  .settings-brand-sub {
+    font-size: 11px;
+    color: var(--ink-3);
+    line-height: 1.25;
+    margin-top: 1px;
+  }
+
+  /* Vertical Sliding Capsule Nav List (ZERO border-left!) */
+  .settings-nav-list {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .settings-nav-pill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 40px;
+    border-radius: 13px;
+    background: var(--modal-pill-active);
+    border: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-nav-pill);
+    pointer-events: none;
+    z-index: 0;
+    transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+                height 240ms cubic-bezier(0.22, 1, 0.36, 1),
+                background 220ms ease;
+  }
+
+  .settings-nav-btn {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    height: 40px;
+    padding: 0 10px 0 11px;
+    border-radius: 13px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--ink-2);
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+    transition: color 180ms ease;
+  }
+
+  .settings-nav-btn:hover {
+    color: var(--ink);
+  }
+
+  .settings-nav-btn.active {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .settings-nav-btn.active .snav-icon {
+    color: var(--pine);
+  }
+
+  .snav-icon {
+    width: 18px;
+    height: 18px;
+    display: grid;
+    place-items: center;
+    color: var(--ink-3);
+    flex-shrink: 0;
+    transition: color 180ms ease;
+  }
+
+  .snav-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .snav-badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--inset-hover);
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+    transition: background 180ms ease, color 180ms ease;
+  }
+
+  .settings-nav-btn.active .snav-badge {
+    background: var(--pine-soft);
+    color: var(--pine);
+  }
+
+  .settings-sidebar-foot {
+    margin-top: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .sidebar-mini-surface {
+    padding: 10px 11px;
+    border-radius: 14px;
+    background: var(--modal-surface);
+    border: 1px solid var(--border-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .theme-switch-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+
+  .segmented-mini {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--modal-subtle);
+    gap: 2px;
+    flex-shrink: 0;
+  }
+
+  .segmented-mini button {
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ink-2);
+    white-space: nowrap;
+    transition: background 160ms ease, color 160ms ease;
+  }
+
+  .segmented-mini button.active {
+    background: var(--modal-surface);
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+
+  .vault-badge-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    color: var(--ink-3);
+  }
+
+  .vault-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--pine);
+    flex-shrink: 0;
+  }
+
+  /* Right Spacious Content Area */
+  .modal-body-scroll {
+    position: relative;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 22px 26px 32px;
+    background: var(--modal-body-bg);
+    transition: background 240ms ease;
+  }
+
+  .settings-panel {
+    display: none;
+    flex-direction: column;
+    gap: 18px;
+    animation: panelFadeIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .settings-panel.active {
+    display: flex;
+  }
+
+  @keyframes panelFadeIn {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  /* Panel Header (Clean breathing space, ZERO bottom border line!) */
+  .panel-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding-right: 44px; /* leave clean space for floating close btn */
+  }
+
+  .panel-title {
+    font-family: var(--font-serif);
+    font-size: 21px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+    color: var(--ink);
+  }
+
+  .panel-desc {
+    font-size: 12.5px;
+    color: var(--ink-3);
+    margin-top: 3px;
+  }
+
+  .panel-head-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  /* =====================================================================
+     Shared Buttons, Inputs, Toggles & Status Pills
+     ===================================================================== */
+  .btn-primary {
+    height: 32px;
+    padding: 0 13px;
+    border-radius: 10px;
+    background: var(--pine);
+    color: #FDFCFA;
+    font-size: 12.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+    transition: background 160ms ease, transform 140ms ease, opacity 160ms ease;
+  }
+
+  html[data-theme="dark"] .btn-primary { color: #0D0E11; }
+
+  .btn-primary:hover { background: var(--pine-hover); }
+  .btn-primary:active { transform: scale(0.98); }
+
+  .btn-soft {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 10px;
+    background: var(--modal-subtle);
+    border: 1px solid var(--border-soft);
+    color: var(--ink-2);
+    font-size: 12.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+    transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+  }
+
+  .btn-soft:hover {
+    background: var(--inset-hover);
+    color: var(--ink);
+    border-color: var(--border-med);
+  }
+
+  .btn-danger-soft {
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink-3);
+    font-size: 12px;
+    font-weight: 500;
+    transition: background 150ms ease, color 150ms ease;
+  }
+
+  .btn-danger-soft:hover {
+    background: var(--clay-soft);
+    color: var(--clay);
+  }
+
+  .btn-sm {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 9px;
+    font-size: 12px;
+  }
+
+  .field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .field-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .field-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-2);
+  }
+
+  .field-hint {
+    font-size: 11px;
+    color: var(--ink-3);
+  }
+
+  .field-input, .field-select {
+    width: 100%;
+    height: 34px;
+    padding: 0 11px;
+    border-radius: 10px;
+    background: var(--modal-subtle);
+    border: 1px solid var(--border-soft);
+    color: var(--ink);
+    font-size: 12.5px;
+    transition: background 160ms ease, border-color 160ms ease;
+  }
+
+  .field-input.is-mono {
+    font-family: var(--font-mono);
+    font-size: 11.8px;
+  }
+
+  .field-input:focus, .field-select:focus {
+    background: var(--modal-surface);
+    border-color: var(--pine-border);
+  }
+
+  .field-input::placeholder { color: var(--ink-3); }
+
+  /* Tactile Toggle Switch */
+  .toggle-switch {
+    position: relative;
+    width: 36px;
+    height: 20px;
+    border-radius: 999px;
+    background: var(--inset-hover);
+    border: 1px solid var(--border-soft);
+    flex-shrink: 0;
+    transition: background 180ms ease, border-color 180ms ease;
+  }
+
+  .toggle-switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 999px;
+    background: #FFFFFF;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .toggle-switch.on {
+    background: var(--pine);
+    border-color: transparent;
+  }
+
+  .toggle-switch.on::after {
+    transform: translateX(16px);
+  }
+
+  html[data-theme="dark"] .toggle-switch.on::after {
+    background: #0D0E11;
+  }
+
+  /* Tactile Checkbox Pill */
+  .check-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border-radius: 8px;
+    background: var(--modal-subtle);
+    border: 1px solid var(--border-soft);
+    font-size: 11.5px;
+    color: var(--ink-2);
+    cursor: pointer;
+    user-select: none;
+    transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+  }
+
+  .check-chip input {
+    accent-color: var(--pine);
+    width: 13px;
+    height: 13px;
+    cursor: pointer;
+  }
+
+  .check-chip.checked {
+    background: var(--pine-soft);
+    border-color: var(--pine-border);
+    color: var(--pine);
+    font-weight: 500;
+  }
+
+  /* Status Badge */
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .status-pill .s-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: currentColor;
+  }
+
+  .status-pill.is-online {
+    background: var(--pine-soft);
+    color: var(--pine);
+  }
+
+  .status-pill.is-pending {
+    background: var(--clay-soft);
+    color: var(--clay);
+  }
+
+  .status-pill.is-idle {
+    background: var(--modal-subtle);
+    color: var(--ink-2);
+  }
+
+  .secret-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 8px;
+    background: var(--pine-soft);
+    color: var(--pine);
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  /* =====================================================================
+     TAB 1: CHANNELS (Top 3 Core Auth Cards Above the Fold + RSS Manager)
+     ===================================================================== */
+  .section-kicker {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: -8px;
+  }
+
+  .kicker-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-2);
+    letter-spacing: 0.01em;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .kicker-sub {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    font-weight: 400;
+  }
+
+  /* 3 Core Login Channels Grid (All 3 Visible Immediately Above the Fold!) */
+  .core-channels-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    align-items: stretch;
+  }
+
+  .channel-card {
+    background: var(--modal-surface);
+    border-radius: 18px;
+    border: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-card);
+    padding: 14px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    min-width: 0;
+    transition: border-color 180ms ease, box-shadow 180ms ease, background 220ms ease;
+  }
+
+  .channel-card:hover {
+    border-color: var(--border-med);
+  }
+
+  .channel-card.is-connected {
+    border-color: var(--pine-border);
+  }
+
+  .channel-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .channel-id {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+  }
+
+  .channel-glyph {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+
+  .channel-glyph.is-bili {
+    background: var(--clay-soft);
+    color: var(--clay);
+  }
+
+  .channel-glyph.is-x {
+    background: var(--modal-subtle);
+    color: var(--ink);
+  }
+
+  .channel-glyph.is-qq {
+    background: var(--pine-soft);
+    color: var(--pine);
+  }
+
+  .channel-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .channel-proto {
+    font-size: 11px;
+    color: var(--ink-3);
+    line-height: 1.25;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .channel-info-strip {
+    padding: 9px 10px;
+    border-radius: 11px;
+    background: var(--modal-subtle);
+    font-size: 11.5px;
+    color: var(--ink-2);
+    line-height: 1.45;
+  }
+
+  .channel-info-strip strong {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .channel-checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .channel-actions {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  /* Secret Stored Masked Summary Box */
+  .secret-masked-box {
+    padding: 9px 10px;
+    border-radius: 11px;
+    background: var(--pine-soft);
+    border: 1px solid var(--pine-border);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .secret-masked-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--pine);
+  }
+
+  .secret-masked-code {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-2);
+    line-height: 1.45;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .secret-masked-code span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .risk-note {
+    font-size: 11px;
+    color: var(--ink-3);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    line-height: 1.35;
+  }
+
+  /* QQ Targets Compact List */
+  .qq-targets-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .qq-target-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 5px 8px;
+    border-radius: 9px;
+    background: var(--modal-subtle);
+    font-size: 11.5px;
+    color: var(--ink-2);
+  }
+
+  .qq-target-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Bilibili Expanded In-Page WBI QR Workspace Panel */
+  .bili-qr-drawer {
+    display: none;
+    background: var(--modal-surface);
+    border-radius: 18px;
+    border: 1px solid var(--clay-border);
+    box-shadow: var(--shadow-card);
+    padding: 16px 18px;
+    gap: 18px;
+    align-items: center;
+    animation: qrReveal 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .bili-qr-drawer.open {
+    display: flex;
+  }
+
+  @keyframes qrReveal {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.99);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  .qr-canvas-frame {
+    width: 136px;
+    height: 136px;
+    flex: 0 0 136px;
+    border-radius: 16px;
+    background: #FFFFFF;
+    padding: 10px;
+    border: 1px solid rgba(28, 26, 23, 0.1);
+    display: grid;
+    place-items: center;
+    box-shadow: 0 4px 16px -6px rgba(28, 26, 23, 0.14);
+  }
+
+  .qr-details {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .qr-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .qr-title {
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .qr-countdown {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--clay-soft);
+    color: var(--clay);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .qr-steps {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+
+  .qr-step-chip {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--modal-subtle);
+    color: var(--ink-2);
+    font-size: 11.5px;
+  }
+
+  .qr-step-chip.is-active {
+    background: var(--pine-soft);
+    color: var(--pine);
+    font-weight: 500;
+  }
+
+  /* RSS / RSSHub Subscription Manager Surface */
+  .surface-card {
+    background: var(--modal-surface);
+    border-radius: 18px;
+    border: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-card);
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .surface-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .surface-title {
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .surface-sub {
+    font-size: 12px;
+    color: var(--ink-3);
+    margin-top: 2px;
+  }
+
+  .rss-add-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.9fr) auto;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 13px;
+    background: var(--modal-subtle);
+  }
+
+  .rss-add-bar .field-input {
+    background: var(--modal-surface);
+  }
+
+  .rss-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .rss-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 13px;
+    background: var(--modal-subtle);
+    border: 1px solid transparent;
+    transition: background 160ms ease, border-color 160ms ease, opacity 160ms ease;
+  }
+
+  .rss-row:hover {
+    background: var(--inset-hover);
+    border-color: var(--border-soft);
+  }
+
+  .rss-row.is-disabled {
+    opacity: 0.58;
+  }
+
+  .rss-row.is-fresh {
+    border-color: var(--pine-border);
+    background: var(--pine-soft);
+  }
+
+  .rss-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 2px;
+  }
+
+  .rss-name-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .rss-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .rss-url {
+    font-family: var(--font-mono);
+    font-size: 11.2px;
+    color: var(--ink-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .rss-row-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .latency-tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--pine);
+    background: var(--pine-soft);
+    padding: 2px 7px;
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* =====================================================================
+     TAB 2: MODELS & KEYS
+     ===================================================================== */
+  .form-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .preset-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .preset-chip {
+    height: 27px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--modal-subtle);
+    border: 1px solid var(--border-soft);
+    font-size: 11.5px;
+    color: var(--ink-2);
+    transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+  }
+
+  .preset-chip:hover {
+    color: var(--ink);
+    background: var(--inset-hover);
+  }
+
+  .preset-chip.active {
+    background: var(--pine-soft);
+    border-color: var(--pine-border);
+    color: var(--pine);
+    font-weight: 500;
+  }
+
+  .result-banner {
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--modal-subtle);
+    font-size: 12px;
+    color: var(--ink-2);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .result-banner.is-ok {
+    background: var(--pine-soft);
+    color: var(--pine);
+  }
+
+  .role-routing-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .role-card {
+    padding: 12px 13px;
+    border-radius: 14px;
+    background: var(--modal-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .role-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .role-desc {
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  /* =====================================================================
+     TAB 3: WATCHDOG & SMTP ALERTS
+     ===================================================================== */
+  .rule-add-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) 118px 118px auto;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 13px;
+    background: var(--modal-subtle);
+  }
+
+  .rule-add-bar .field-input,
+  .rule-add-bar .field-select {
+    background: var(--modal-surface);
+  }
+
+  .rule-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .rule-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: var(--modal-subtle);
+    transition: opacity 160ms ease;
+  }
+
+  .rule-row.is-disabled { opacity: 0.56; }
+
+  .rule-keyword {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .rule-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 3px;
+    flex-wrap: wrap;
+  }
+
+  /* =====================================================================
+     TAB 4: PROFILE & APPEARANCE
+     ===================================================================== */
+  .profile-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+    gap: 14px;
+    align-items: stretch;
+  }
+
+  .topic-chip-cloud {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .topic-chip {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: var(--modal-subtle);
+    border: 1px solid var(--border-soft);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-2);
+    transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+  }
+
+  .topic-chip:hover {
+    background: var(--inset-hover);
+    color: var(--ink);
+  }
+
+  .topic-chip.selected {
+    background: var(--pine);
+    border-color: transparent;
+    color: #FDFCFA;
+  }
+
+  html[data-theme="dark"] .topic-chip.selected {
+    color: #0D0E11;
+  }
+
+  .profile-md-box {
+    border-radius: 14px;
+    background: var(--modal-subtle);
+    border: 1px solid var(--border-soft);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 196px;
+  }
+
+  .profile-md-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .profile-md-pre {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.6;
+    color: var(--ink);
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 0;
+  }
+
+  .theme-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .theme-option-card {
+    padding: 12px;
+    border-radius: 15px;
+    background: var(--modal-subtle);
+    border: 1px solid var(--border-soft);
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: border-color 180ms ease, background 180ms ease;
+  }
+
+  .theme-option-card.active {
+    background: var(--pine-soft);
+    border-color: var(--pine-border);
+  }
+
+  .theme-preview-swatch {
+    height: 62px;
+    border-radius: 10px;
+    padding: 7px;
+    display: flex;
+    gap: 6px;
+    border: 1px solid rgba(28, 26, 23, 0.08);
+  }
+
+  .theme-preview-swatch.is-light { background: #EBE8E1; }
+  .theme-preview-swatch.is-dark { background: #0D0E11; border-color: rgba(242, 238, 230, 0.12); }
+
+  .swatch-nav {
+    width: 18px;
+    height: 100%;
+    border-radius: 6px;
+  }
+
+  .swatch-main {
+    flex: 1;
+    height: 100%;
+    border-radius: 7px;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .swatch-bar {
+    width: 46%;
+    height: 6px;
+    border-radius: 999px;
+    margin: 0 auto;
+  }
+
+  .swatch-cards {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 5px;
+    flex: 1;
+  }
+
+  .swatch-card {
+    border-radius: 5px;
+  }
+
+  .pref-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--modal-subtle);
+  }
+
+  /* Two-step Onboarding Replay Inline Panel */
+  .onboarding-banner {
+    display: none;
+    padding: 14px 16px;
+    border-radius: 15px;
+    background: var(--pine-soft);
+    border: 1px solid var(--pine-border);
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .onboarding-banner.open {
+    display: flex;
+  }
+
+  /* Subtle Floating Toast (Never blocks modal action buttons) */
+  .studio-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%) translateY(14px);
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--gallery-bg);
+    font-size: 12.5px;
+    font-weight: 500;
+    box-shadow: var(--shadow-pill);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 220;
+    transition: opacity 180ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .studio-toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* =====================================================================
+     Compact Viewport Adaptation (1180x800)
+     ===================================================================== */
+  @media (max-width: 1240px) {
+    .gallery-scroll {
+      padding: 0 20px 36px;
+    }
+    .settings-modal {
+      width: min(92vw, 1060px);
+      height: min(86vh, 720px);
+      grid-template-columns: 212px minmax(0, 1fr);
+    }
+    .modal-body-scroll {
+      padding: 18px 20px 26px;
+    }
+    .core-channels-grid {
+      gap: 10px;
+    }
+    .channel-card {
+      padding: 12px 13px;
+      gap: 9px;
+    }
+    .rss-add-bar {
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.85fr) auto;
+    }
+    .profile-split {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .hero-duo {
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    }
+    .feed-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>
+</head>
+<body class="modal-open">
+  <div class="app-frame" id="app-frame">
+    <!-- Left Navigation Island (20px rounded) -->
+    <aside class="nav-island" id="nav-island" aria-label="主导航浮岛">
+      <div class="nav-brand-row">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="8.5"></circle>
+            <ellipse cx="12" cy="12" rx="8.5" ry="3.2" transform="rotate(-28 12 12)"></ellipse>
+            <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"></circle>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <span class="brand-name">Cosmos</span>
+          <span class="brand-sub">Elevated Paper Studio</span>
+        </div>
+      </div>
+
+      <div class="nav-toggle-row">
+        <button type="button" class="sidebar-toggle-btn" id="sidebar-toggle-btn" aria-expanded="false" aria-label="展开或收起侧栏" title="展开侧栏">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="3.5"></rect>
+            <line x1="9" y1="4" x2="9" y2="20"></line>
+            <polyline points="13 9 16 12 13 15"></polyline>
+          </svg>
+        </button>
+        <span class="toggle-inline-hint" id="sidebar-toggle-hint">收起导航</span>
+      </div>
+
+      <nav class="nav-body">
+        <div class="nav-group">
+          <div class="nav-group-label">阅读视图</div>
+          <button type="button" class="nav-item active" data-nav-view="today" title="今日画廊">
+            <span class="nav-icon-slot">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7" height="9" rx="2"></rect>
+                <rect x="14" y="3" width="7" height="5" rx="2"></rect>
+                <rect x="14" y="12" width="7" height="9" rx="2"></rect>
+                <rect x="3" y="16" width="7" height="5" rx="2"></rect>
+              </svg>
+            </span>
+            <span class="nav-label">今日画廊</span>
+            <span class="nav-count">8</span>
+          </button>
+          <button type="button" class="nav-item" data-nav-view="saved" title="稍后再看">
+            <span class="nav-icon-slot">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 4h12a1 1 0 0 1 1 1v16l-7-4-7 4V5a1 1 0 0 1 1-1z"></path>
+              </svg>
+            </span>
+            <span class="nav-label">稍后再看</span>
+            <span class="nav-count">2</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">订阅频道</div>
+          <button type="button" class="nav-item" data-nav-channel="bilibili" title="B 站视频">
+            <span class="nav-icon-slot">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="6" width="18" height="13" rx="3"></rect>
+                <path d="M8 3l3 3M16 3l-3 3"></path>
+                <polygon points="10.5 10 15 12.5 10.5 15" fill="currentColor" stroke="none"></polygon>
+              </svg>
+            </span>
+            <span class="nav-label">B 站深度视频</span>
+            <span class="nav-count">3</span>
+          </button>
+          <button type="button" class="nav-item" data-nav-channel="x" title="X 动态">
+            <span class="nav-icon-slot">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                <path d="M4 4l16 16M20 4L4 20"></path>
+              </svg>
+            </span>
+            <span class="nav-label">X 关注精选</span>
+            <span class="nav-count">3</span>
+          </button>
+          <button type="button" class="nav-item" data-nav-channel="rss" title="RSS 长文">
+            <span class="nav-icon-slot">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v18H6.5A2.5 2.5 0 0 1 4 18.5z"></path>
+                <line x1="9" y1="8" x2="16" y2="8"></line>
+                <line x1="9" y1="12" x2="16" y2="12"></line>
+              </svg>
+            </span>
+            <span class="nav-label">RSS 精选长文</span>
+            <span class="nav-count" id="nav-rss-count">4</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- Prominent Bottom-Left Settings Entry -->
+      <div class="nav-footer">
+        <button type="button" class="nav-settings-entry is-open" id="nav-settings-btn" title="设置与渠道（B站扫码 / X / QQ / RSS / 模型）" aria-label="打开设置与渠道">
+          <span class="nav-icon-slot">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3.2"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            <span class="nav-settings-dot" id="nav-settings-dot"></span>
+          </span>
+          <span class="nav-settings-meta">
+            <span class="nav-settings-title">设置与渠道</span>
+            <span class="nav-settings-sub" id="nav-settings-sub">1/4 渠道在线 · 点击配置</span>
+          </span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Right Main Gallery Island (22px rounded) -->
+    <main class="gallery-island" id="gallery-island" aria-label="主画廊浮岛">
+      <div class="gallery-scroll">
+        <!-- Centered Floating Pill Control Island -->
+        <div class="pill-dock">
+          <div class="floating-pill-bar" role="toolbar" aria-label="灵动控制岛">
+            <div class="pill-segments" role="tablist" aria-label="频道切换">
+              <button type="button" class="seg-btn active" data-channel="all" role="tab" aria-selected="true">全部</button>
+              <button type="button" class="seg-btn" data-channel="bilibili" role="tab" aria-selected="false">B站</button>
+              <button type="button" class="seg-btn" data-channel="x" role="tab" aria-selected="false">X</button>
+              <button type="button" class="seg-btn" data-channel="rss" role="tab" aria-selected="false">RSS</button>
+            </div>
+
+            <span class="pill-sep" aria-hidden="true"></span>
+
+            <label class="search-pill">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <circle cx="11" cy="11" r="7"></circle>
+                <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+              </svg>
+              <input type="text" id="home-search-input" placeholder="检索画廊" aria-label="检索画廊" />
+            </label>
+
+            <span class="pill-sep" aria-hidden="true"></span>
+
+            <button type="button" class="pill-chip is-watchdog" id="pill-watchdog-shortcut" title="打开值守与邮件告警设置">
+              <span class="pulse-dot"></span>
+              <span id="pill-watchdog-text">值守 · 3 条规则</span>
+            </button>
+
+            <!-- Top Pill Quick Settings Entry -->
+            <button type="button" class="pill-chip is-settings-trigger is-open" id="pill-settings-btn" title="打开 Cosmos 统一设置中心">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .66.39 1.26 1 1.51.22.09.46.14.71.14H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+              <span>设置</span>
+              <span class="pill-badge-mini" id="pill-channel-ratio">1/4</span>
+            </button>
+
+            <button type="button" class="pill-icon-btn" id="pill-theme-btn" aria-label="切换昼夜模式" title="切换昼夜模式">
+              <svg id="theme-icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                <circle cx="12" cy="12" r="4"></circle>
+                <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
+              </svg>
+              <svg id="theme-icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" style="display:none">
+                <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- R11-B Authentic Home Gallery Canvas -->
+        <div class="gallery-inner">
+          <div class="gallery-intro">
+            <div class="gallery-heading-group">
+              <h1 class="gallery-title">今日晨读画廊</h1>
+              <span class="gallery-subtitle">12 月 18 日 · 本地优先多渠道聚合</span>
+            </div>
+            <button type="button" class="gallery-meta-pill" id="home-channel-status-pill">
+              <span class="status-dot-sm is-warn" id="home-status-dot"></span>
+              <span id="home-status-text">1/4 渠道在线 · 点此配置 B 站扫码与 X</span>
+            </button>
+          </div>
+
+          <section class="hero-duo">
+            <article class="studio-card">
+              <div class="media-frame">
+                <img id="hero-cover-img" alt="视频封面" />
+                <span class="media-badge-tl">B站 · 官方 AI 章节就绪</span>
+                <span class="media-duration-br">26:48</span>
+              </div>
+              <div class="hero-body">
+                <div class="source-row">
+                  <div class="author-chip">
+                    <span class="avatar-circle is-clay">林</span>
+                    <span class="author-name">林亦 LYi</span>
+                    <span class="author-sub">今天 08:15</span>
+                  </div>
+                  <span class="tag-pill is-pine">科技硬件</span>
+                </div>
+                <h2 class="hero-title">拆解统一内存与端侧带宽墙：为什么 32B 模型在桌面工作台迎来了拐点</h2>
+                <div class="ai-chapters-box">
+                  <div class="chapter-line"><span class="timecode">04:15</span><span>统一内存架构如何在 32K 长上下文中绕开 PCIe 拷贝瓶颈</span></div>
+                  <div class="chapter-line"><span class="timecode">14:32</span><span>Q4_K_M 与 Q8_0 量化在本地研究助手上的实测吞吐与首字延迟</span></div>
+                </div>
+              </div>
+            </article>
+
+            <div class="hero-right-stack">
+              <article class="studio-card vocab-card-mini" id="home-vocab-card">
+                <div class="source-row">
+                  <span class="tag-pill is-pine">每日背单词微应用</span>
+                  <span class="author-sub">1 / 5</span>
+                </div>
+                <div>
+                  <div class="vocab-word">concentric</div>
+                  <div class="author-sub" style="margin-top:4px">/kənˈsen.trɪk/ · adj. 同心的；同心圆的</div>
+                </div>
+                <p class="feed-card-excerpt">Concentric radii give nested floating islands quiet optical calm.</p>
+              </article>
+
+              <article class="studio-card x-brief-card">
+                <div class="source-row">
+                  <div class="author-chip">
+                    <span class="avatar-circle is-pine">AK</span>
+                    <span class="author-name">Andrej Karpathy</span>
+                    <span class="author-sub">@karpathy</span>
+                  </div>
+                  <span class="tag-pill">X 精选</span>
+                </div>
+                <h3 class="feed-card-title">把信息流改成「本地晨读 + 定时巡检」后，信息焦虑直接掉了一半</h3>
+                <p class="feed-card-excerpt">每天只看经过自己规则筛出的视频章节与长文，把经过整理的上下文留给本地研究助手，而不是把注意力交给算法推荐流。</p>
+              </article>
+            </div>
+          </section>
+
+          <section class="feed-grid">
+            <article class="studio-card">
+              <div class="feed-card-body">
+                <div class="source-row">
+                  <span class="tag-pill is-pine">少数派 RSS</span>
+                  <span class="author-sub">昨天 21:10</span>
+                </div>
+                <h3 class="feed-card-title">把信息流收进纸墨工作台：一套本地优先的慢阅读秩序</h3>
+                <p class="feed-card-excerpt">用统一画廊、独立浮岛与纯文本 memory/ 重建能坚持三年的每日晨读习惯。</p>
+              </div>
+            </article>
+            <article class="studio-card">
+              <div class="feed-card-body">
+                <div class="source-row">
+                  <span class="tag-pill">Simon Willison</span>
+                  <span class="author-sub">昨天 19:24</span>
+                </div>
+                <h3 class="feed-card-title">SQLite WAL + FTS5 在单机个人知识库中的百万级毫秒检索</h3>
+                <p class="feed-card-excerpt">零运维单文件即可支撑多渠道增量入库与毫秒级全文过滤，随时整库备份带走。</p>
+              </div>
+            </article>
+            <article class="studio-card">
+              <div class="feed-card-body">
+                <div class="source-row">
+                  <span class="tag-pill is-clay">Cloudflare Blog</span>
+                  <span class="author-sub">昨天 16:40</span>
+                </div>
+                <h3 class="feed-card-title">低频退避与熔断器：面向个人聚合器的轻量反风控工程实践</h3>
+                <p class="feed-card-excerpt">≥30 分钟采样节流结合 412/429 瞬时熔断，避免本地凭据被远端风控误伤。</p>
+              </div>
+            </article>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- =====================================================================
+       SCHEME A: Linear x macOS Floating Settings Modal (Default Open)
+       ===================================================================== -->
+  <div class="settings-backdrop open" id="settings-backdrop" aria-hidden="false">
+    <section class="settings-modal" id="settings-modal" role="dialog" aria-modal="true" aria-label="Cosmos 统一设置中心">
+      <button type="button" class="modal-close-btn" id="modal-close-btn" aria-label="关闭设置中心" title="关闭设置并返回画廊 (Esc)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M6 6l12 12M18 6L6 18"></path>
+        </svg>
+      </button>
+
+      <!-- Left 224px Group Navigation -->
+      <aside class="settings-sidebar" aria-label="设置分组导航">
+        <div class="settings-brand">
+          <div class="settings-brand-badge" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3.2"></circle>
+              <path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"></path>
+            </svg>
+          </div>
+          <div>
+            <div class="settings-brand-title">设置中心</div>
+            <div class="settings-brand-sub">Cosmos 本地工作台</div>
+          </div>
+        </div>
+
+        <nav class="settings-nav-list" id="settings-nav-list" role="tablist" aria-orientation="vertical">
+          <div class="settings-nav-pill" id="settings-nav-pill" aria-hidden="true"></div>
+
+          <button type="button" class="settings-nav-btn active" data-tab="channels" role="tab" aria-selected="true">
+            <span class="snav-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.4M19.1 4.9c3.9 3.9 3.9 10.3 0 14.2M16.2 7.8c2.3 2.3 2.3 6.1 0 8.4"></path>
+                <circle cx="12" cy="12" r="2"></circle>
+              </svg>
+            </span>
+            <span class="snav-label">渠道接入</span>
+            <span class="snav-badge" id="nav-online-badge">1/4</span>
+          </button>
+
+          <button type="button" class="settings-nav-btn" data-tab="models" role="tab" aria-selected="false">
+            <span class="snav-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path>
+              </svg>
+            </span>
+            <span class="snav-label">模型与密钥</span>
+            <span class="snav-badge">GCM</span>
+          </button>
+
+          <button type="button" class="settings-nav-btn" data-tab="watchdog" role="tab" aria-selected="false">
+            <span class="snav-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+              </svg>
+            </span>
+            <span class="snav-label">值守与邮件告警</span>
+            <span class="snav-badge" id="nav-rules-badge">3</span>
+          </button>
+
+          <button type="button" class="settings-nav-btn" data-tab="profile" role="tab" aria-selected="false">
+            <span class="snav-icon">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="8" r="4"></circle>
+                <path d="M5 20a7 7 0 0 1 14 0"></path>
+              </svg>
+            </span>
+            <span class="snav-label">偏好画像与外观</span>
+          </button>
+        </nav>
+
+        <div class="settings-sidebar-foot">
+          <div class="sidebar-mini-surface">
+            <div class="theme-switch-row">
+              <span>色温</span>
+              <div class="segmented-mini" role="group" aria-label="快捷切换主题">
+                <button type="button" class="active" data-set-theme="light">纸墨昼</button>
+                <button type="button" data-set-theme="dark">黑曜夜</button>
+              </div>
+            </div>
+            <div class="vault-badge-row">
+              <span class="vault-dot"></span>
+              <span>SecretStore · 本机加密</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right Scrollable Content Area -->
+      <div class="modal-body-scroll" id="modal-body-scroll">
+        <!-- ===============================================================
+             PANEL 1: CHANNELS (B站 / X / QQ Top 3 Cards + RSS Manager)
+             =============================================================== -->
+        <div class="settings-panel active" id="panel-channels" role="tabpanel">
+          <header class="panel-header">
+            <div>
+              <h2 class="panel-title">渠道接入</h2>
+              <p class="panel-desc">核心登录态渠道置顶管理，下方统一维护 RSS / RSSHub 订阅源。</p>
+            </div>
+            <div class="panel-head-actions">
+              <button type="button" class="btn-soft btn-sm" id="probe-all-channels-btn">全量探活</button>
+              <button type="button" class="btn-primary btn-sm" id="sync-all-channels-btn">立即采集全部</button>
+            </div>
+          </header>
+
+          <div class="section-kicker">
+            <span class="kicker-label">核心登录态渠道 <span class="kicker-sub">· 本地直连 · 凭据绝不离机</span></span>
+            <span class="kicker-sub" id="core-summary-text">B站待扫码 · X待配置 · QQ待探活</span>
+          </div>
+
+          <!-- Top 3 Core Login Channel Cards (All Visible Above the Fold!) -->
+          <div class="core-channels-grid">
+            <!-- Card 1: Bilibili (WBI Pure HTTP QR) -->
+            <article class="channel-card" id="card-bilibili">
+              <div class="channel-card-head">
+                <div class="channel-id">
+                  <div class="channel-glyph is-bili">B</div>
+                  <div style="min-width:0">
+                    <div class="channel-name">B 站</div>
+                    <div class="channel-proto">WBI 纯 HTTP 扫码</div>
+                  </div>
+                </div>
+                <span class="status-pill is-pending" id="bili-status-pill">
+                  <span class="s-dot"></span>
+                  <span id="bili-status-text">待扫码</span>
+                </span>
+              </div>
+
+              <!-- Logged-out summary -->
+              <div id="bili-loggedout-view" style="display:flex; flex-direction:column; gap:9px; flex:1;">
+                <div class="channel-info-strip">
+                  免无头浏览器，页内直接生成 <strong>WBI 扫码登录凭证</strong>，扫码后即时解锁以下内容源：
+                </div>
+                <div class="channel-checks" aria-label="登录后解锁范围">
+                  <span class="check-chip">首页推荐 rcmd</span>
+                  <span class="check-chip">关注动态</span>
+                  <span class="check-chip">官方 AI 导读</span>
+                </div>
+                <div class="risk-note">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0">
+                    <rect x="4" y="11" width="16" height="10" rx="2"></rect>
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+                  </svg>
+                  <span>SESSDATA 仅存于本机加密仓</span>
+                </div>
+                <div class="channel-actions">
+                  <button type="button" class="btn-primary btn-sm" id="bili-gen-qr-btn" style="flex:1">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                      <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                      <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                      <path d="M14 14h3v3h-3zM19 19h2v2h-2zM14 19h2"></path>
+                    </svg>
+                    <span>生成扫码二维码</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Logged-in healthy state -->
+              <div id="bili-loggedin-view" style="display:none; flex-direction:column; gap:9px; flex:1;">
+                <div class="secret-masked-box">
+                  <div class="secret-masked-head">
+                    <span>已登录 · 健康态</span>
+                    <span>WBI 已签名</span>
+                  </div>
+                  <div class="secret-masked-code" id="bili-account-line">@notnotype · UID ***842</div>
+                </div>
+                <div class="channel-checks" id="bili-scope-checks">
+                  <label class="check-chip checked"><input type="checkbox" checked data-bili-opt="rcmd" />首页推荐 rcmd</label>
+                  <label class="check-chip checked"><input type="checkbox" checked data-bili-opt="dynamic" />关注动态</label>
+                  <label class="check-chip checked"><input type="checkbox" checked data-bili-opt="aiGuide" />官方 AI 导读</label>
+                </div>
+                <div class="channel-actions">
+                  <button type="button" class="btn-primary btn-sm" id="bili-collect-btn" style="flex:1">立即采集</button>
+                  <button type="button" class="btn-soft btn-sm" id="bili-logout-btn">切换账号</button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Card 2: X (Twitter) Pure HTTP GraphQL -->
+            <article class="channel-card" id="card-x">
+              <div class="channel-card-head">
+                <div class="channel-id">
+                  <div class="channel-glyph is-x">X</div>
+                  <div style="min-width:0">
+                    <div class="channel-name">X (Twitter)</div>
+                    <div class="channel-proto">纯 HTTP GraphQL</div>
+                  </div>
+                </div>
+                <span class="status-pill is-pending" id="x-status-pill">
+                  <span class="s-dot"></span>
+                  <span id="x-status-text">待配置</span>
+                </span>
+              </div>
+
+              <!-- Credential Input Form -->
+              <div id="x-form-view" style="display:flex; flex-direction:column; gap:7px;">
+                <input type="password" class="field-input is-mono" id="x-auth-token-input" placeholder="auth_token（仅加密入库）" autocomplete="off" />
+                <input type="password" class="field-input is-mono" id="x-ct0-input" placeholder="ct0（CSRF Token）" autocomplete="off" />
+              </div>
+
+              <!-- Encrypted Masked State (Never echoes plaintext!) -->
+              <div id="x-saved-view" style="display:none; flex-direction:column; gap:7px;">
+                <div class="secret-masked-box">
+                  <div class="secret-masked-head">
+                    <span>已加密存入 SecretStore</span>
+                    <button type="button" id="x-edit-cred-btn" style="font-size:11px; color:var(--pine); text-decoration:underline;">更新</button>
+                  </div>
+                  <div class="secret-masked-code" id="x-masked-summary">
+                    <span>auth_token: ••••••••</span>
+                    <span>ct0: ••••••••</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="channel-checks" id="x-scope-checks">
+                <label class="check-chip checked"><input type="checkbox" checked data-x-opt="forYou" />For You</label>
+                <label class="check-chip checked"><input type="checkbox" checked data-x-opt="following" />Following</label>
+              </div>
+
+              <div class="risk-note">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                </svg>
+                <span>≥30 分钟低频防风控 · 异常自动熔断</span>
+              </div>
+
+              <div class="channel-actions">
+                <button type="button" class="btn-primary btn-sm" id="x-save-btn">加密保存</button>
+                <button type="button" class="btn-soft btn-sm" id="x-probe-btn" style="flex:1">探活</button>
+                <button type="button" class="btn-soft btn-sm" id="x-collect-btn" style="flex:1">立即采集</button>
+              </div>
+            </article>
+
+            <!-- Card 3: QQ (Local LLBot 127.0.0.1:3000) -->
+            <article class="channel-card" id="card-qq">
+              <div class="channel-card-head">
+                <div class="channel-id">
+                  <div class="channel-glyph is-qq">Q</div>
+                  <div style="min-width:0">
+                    <div class="channel-name">QQ (LLBot)</div>
+                    <div class="channel-proto" id="qq-proto-sub">本机回环 · 127.0.0.1</div>
+                  </div>
+                </div>
+                <span class="status-pill is-idle" id="qq-status-pill">
+                  <span class="s-dot"></span>
+                  <span id="qq-status-text">待探活</span>
+                </span>
+              </div>
+
+              <div style="display:flex; flex-direction:column; gap:7px;">
+                <input type="text" class="field-input is-mono" id="qq-endpoint-input" value="http://127.0.0.1:3000" aria-label="LLBot 本机地址" />
+                <div id="qq-token-wrap">
+                  <input type="password" class="field-input is-mono" id="qq-token-input" placeholder="Access Token（选填 · 加密存储）" autocomplete="off" />
+                </div>
+              </div>
+
+              <div class="qq-targets-list" id="qq-targets-list">
+                <div class="qq-target-row">
+                  <span class="qq-target-name">监听群 · 核心研发群 (***4821)</span>
+                  <button type="button" class="toggle-switch on" data-qq-target="0" aria-label="切换监听群"></button>
+                </div>
+                <div class="qq-target-row">
+                  <span class="qq-target-name">推送目标 · 日报私聊 (***903)</span>
+                  <button type="button" class="toggle-switch on" data-qq-target="1" aria-label="切换推送目标"></button>
+                </div>
+              </div>
+
+              <div class="channel-actions">
+                <button type="button" class="btn-primary btn-sm" id="qq-probe-btn" style="flex:1">探活直连</button>
+                <button type="button" class="btn-soft btn-sm" id="qq-save-token-btn">保存 Token</button>
+              </div>
+            </article>
+          </div>
+
+          <!-- Bilibili In-Page WBI QR Stage (Expands cleanly right below the 3 core cards!) -->
+          <section class="bili-qr-drawer" id="bili-qr-drawer" aria-label="B站 WBI 扫码认证面板">
+            <div class="qr-canvas-frame" id="bili-qr-svg" aria-label="B站登录矢量二维码"></div>
+            <div class="qr-details">
+              <div class="qr-title-row">
+                <span class="qr-title">打开哔哩哔哩 App 扫一扫（WBI 纯 HTTP 登录）</span>
+                <span class="qr-countdown" id="bili-qr-countdown">有效倒计时 · 180s</span>
+              </div>
+              <p style="font-size:12.5px; color:var(--ink-2); line-height:1.5;">
+                扫码后 SESSDATA 与 bili_jct 仅写入本机 AES-256-GCM SecretStore，绝不上传第三方；支持首页推荐 <code>rcmd</code>、关注动态与官方 AI 导读同步。
+              </p>
+              <div class="qr-steps">
+                <span class="qr-step-chip is-active" id="qr-step-1">1. 已生成离线矢量二维码</span>
+                <span class="qr-step-chip" id="qr-step-2">2. 等待手机扫码确认</span>
+                <span class="qr-step-chip" id="qr-step-3">3. 写入本地加密会话</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:2px;">
+                <button type="button" class="btn-primary btn-sm" id="bili-sim-confirm-btn">模拟手机扫码确认</button>
+                <button type="button" class="btn-soft btn-sm" id="bili-refresh-qr-btn">刷新二维码</button>
+                <button type="button" class="btn-danger-soft" id="bili-close-qr-btn">收起面板</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Below Core Cards: RSS / RSSHub Subscription Manager -->
+          <section class="surface-card" id="rss-manager-card">
+            <div class="surface-head">
+              <div>
+                <div class="surface-title">RSS / RSSHub 订阅管理</div>
+                <div class="surface-sub" id="rss-summary-sub">4 / 4 源在线 · 全文抓取与自动去重</div>
+              </div>
+              <div style="display:flex; gap:8px;">
+                <button type="button" class="btn-soft btn-sm" id="rss-probe-all-btn">全量探活</button>
+              </div>
+            </div>
+
+            <!-- Inline Add RSS Form -->
+            <form class="rss-add-bar" id="rss-add-form">
+              <input type="url" class="field-input is-mono" id="rss-url-input" placeholder="粘贴 RSS 或 RSSHub URL（如 https://rsshub.app/...）" required />
+              <input type="text" class="field-input" id="rss-name-input" placeholder="订阅名称（可选）" />
+              <button type="submit" class="btn-primary" id="rss-add-submit-btn">测试并添加</button>
+            </form>
+
+            <!-- Active Subscriptions List -->
+            <div class="rss-list" id="rss-list"></div>
+          </section>
+        </div>
+
+        <!-- ===============================================================
+             PANEL 2: MODELS & API KEYS
+             =============================================================== -->
+        <div class="settings-panel" id="panel-models" role="tabpanel">
+          <header class="panel-header">
+            <div>
+              <h2 class="panel-title">模型与密钥</h2>
+              <p class="panel-desc">所有 API Key 经本机 AES-256-GCM SecretStore 加密落盘，前端永不回显明文。</p>
+            </div>
+            <span class="secret-badge">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <rect x="4" y="11" width="16" height="10" rx="2"></rect>
+                <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+              </svg>
+              <span>AES-256-GCM 已保护</span>
+            </span>
+          </header>
+
+          <section class="surface-card">
+            <div class="surface-head">
+              <div>
+                <div class="surface-title">主推理与总结模型</div>
+                <div class="surface-sub">兼容 OpenAI / Anthropic / 本机 Ollama 协议接口</div>
+              </div>
+              <div class="preset-chips" id="model-presets">
+                <button type="button" class="preset-chip active" data-preset="openai">OpenAI 兼容</button>
+                <button type="button" class="preset-chip" data-preset="anthropic">Anthropic</button>
+                <button type="button" class="preset-chip" data-preset="ollama">本机 Ollama</button>
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="field-group">
+                <label class="field-label" for="model-base-url">Base URL</label>
+                <input type="url" class="field-input is-mono" id="model-base-url" value="https://api.openai.com/v1" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="model-id-input">Model ID</label>
+                <input type="text" class="field-input is-mono" id="model-id-input" value="gpt-4.1-mini" />
+              </div>
+            </div>
+
+            <div class="field-group">
+              <div class="field-label-row">
+                <label class="field-label" for="model-apikey-input">API Key</label>
+                <span class="secret-badge" id="model-key-status">AES-256-GCM 已加密 · sk-••••8f2a</span>
+              </div>
+              <input type="password" class="field-input is-mono" id="model-apikey-input" placeholder="输入新密钥以覆盖当前已加密凭据（保存后立即脱敏清空）" autocomplete="off" />
+            </div>
+
+            <div class="result-banner" id="model-test-banner">
+              <span id="model-test-text">上次握手成功 · TTFB 218ms · 上下文窗口 128K</span>
+              <div style="display:flex; gap:8px;">
+                <button type="button" class="btn-soft btn-sm" id="model-test-btn">连通测试</button>
+                <button type="button" class="btn-primary btn-sm" id="model-save-btn">加密保存</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="surface-card">
+            <div class="surface-head">
+              <div>
+                <div class="surface-title">任务分流策略</div>
+                <div class="surface-sub">按频次与隐私敏感度为不同工作流指派模型</div>
+              </div>
+            </div>
+            <div class="role-routing-grid">
+              <div class="role-card">
+                <div class="role-title">长文与视频摘要</div>
+                <div class="role-desc">自动提炼 3 点章节导读</div>
+                <select class="field-select" aria-label="摘要模型">
+                  <option selected>跟随主模型</option>
+                  <option>qwen3-32b-local</option>
+                </select>
+              </div>
+              <div class="role-card">
+                <div class="role-title">Watchdog 信号初筛</div>
+                <div class="role-desc">低成本高频分类与去重</div>
+                <select class="field-select" aria-label="初筛模型">
+                  <option selected>qwen3-8b-local (0 成本)</option>
+                  <option>跟随主模型</option>
+                </select>
+              </div>
+              <div class="role-card">
+                <div class="role-title">词卡词源与例句</div>
+                <div class="role-desc">每日背单词微应用生成</div>
+                <select class="field-select" aria-label="词卡模型">
+                  <option selected>跟随主模型</option>
+                  <option>gpt-4.1-nano</option>
+                </select>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- ===============================================================
+             PANEL 3: WATCHDOG & SMTP EMAIL ALERTS
+             =============================================================== -->
+        <div class="settings-panel" id="panel-watchdog" role="tabpanel">
+          <header class="panel-header">
+            <div>
+              <h2 class="panel-title">值守与邮件告警</h2>
+              <p class="panel-desc">命中关键词或关键作者更新时自动高亮入栏，并按规则发送 SMTP 告警邮件。</p>
+            </div>
+            <div class="segmented-mini" id="watchdog-interval-seg" role="group" aria-label="巡检频率">
+              <button type="button" data-interval="15m">15m</button>
+              <button type="button" class="active" data-interval="30m">30m</button>
+              <button type="button" data-interval="60m">60m</button>
+            </div>
+          </header>
+
+          <!-- Watchdog Rules Surface -->
+          <section class="surface-card">
+            <div class="surface-head">
+              <div>
+                <div class="surface-title">Watchdog 关键词 / @ 规则</div>
+                <div class="surface-sub" id="rules-summary-sub">3 条活跃规则 · 实时作用于全渠道采集流</div>
+              </div>
+            </div>
+
+            <form class="rule-add-bar" id="rule-add-form">
+              <input type="text" class="field-input" id="rule-keyword-input" placeholder="输入关键词或 @作者（如 @karpathy 或 SQLite）" required />
+              <select class="field-select" id="rule-scope-select" aria-label="来源范围">
+                <option value="全渠道">全渠道</option>
+                <option value="B站">仅 B 站</option>
+                <option value="X">仅 X</option>
+                <option value="QQ">仅 QQ</option>
+                <option value="RSS">仅 RSS</option>
+              </select>
+              <select class="field-select" id="rule-action-select" aria-label="触发动作">
+                <option value="邮件告警">邮件告警</option>
+                <option value="置顶晨读">置顶晨读</option>
+              </select>
+              <button type="submit" class="btn-primary" id="rule-add-btn">新增规则</button>
+            </form>
+
+            <div class="rule-list" id="rule-list"></div>
+          </section>
+
+          <!-- SMTP Mail Config Surface -->
+          <section class="surface-card">
+            <div class="surface-head">
+              <div>
+                <div class="surface-title">SMTP 邮件告警通道</div>
+                <div class="surface-sub">支持 TLS/SSL 加密发信 · 授权码存入 SecretStore</div>
+              </div>
+              <span class="secret-badge" id="smtp-secret-badge">授权码已加密</span>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="field-group">
+                <label class="field-label" for="smtp-host">SMTP 服务器</label>
+                <input type="text" class="field-input is-mono" id="smtp-host" value="smtp.qq.com:465" />
+              </div>
+              <div class="field-group">
+                <label class="field-label" for="smtp-from">发件人 / 接收邮箱</label>
+                <input type="email" class="field-input is-mono" id="smtp-from" value="cosmos-alert@example.com" />
+              </div>
+            </div>
+
+            <div class="field-group">
+              <div class="field-label-row">
+                <label class="field-label" for="smtp-pass">SMTP 授权码</label>
+                <span class="field-hint">留空则保持当前加密授权码不变</span>
+              </div>
+              <input type="password" class="field-input is-mono" id="smtp-pass" placeholder="输入新授权码以更新加密凭据" autocomplete="off" />
+            </div>
+
+            <div class="result-banner" id="smtp-result-banner">
+              <span id="smtp-result-text">SMTP 通道就绪 · 支持立即发送一封告警验证邮件</span>
+              <div style="display:flex; gap:8px;">
+                <button type="button" class="btn-soft btn-sm" id="smtp-test-btn">发送测试邮件</button>
+                <button type="button" class="btn-primary btn-sm" id="smtp-save-btn">保存 SMTP</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- ===============================================================
+             PANEL 4: PROFILE & APPEARANCE
+             =============================================================== -->
+        <div class="settings-panel" id="panel-profile" role="tabpanel">
+          <header class="panel-header">
+            <div>
+              <h2 class="panel-title">偏好画像与外观</h2>
+              <p class="panel-desc">点选关注领域实时生成本地 memory/PROFILE.md，随时切换纸墨昼夜与微应用。</p>
+            </div>
+          </header>
+
+          <!-- Interest Topics + Live memory/PROFILE.md Preview -->
+          <section class="surface-card">
+            <div class="surface-head">
+              <div>
+                <div class="surface-title">关注领域画像</div>
+                <div class="surface-sub">点击标签即刻同步至 <code>memory/PROFILE.md</code>，用于每日晨读排序与去噪</div>
+              </div>
+              <span class="tag-pill is-pine" id="profile-topic-count">已选 5 项</span>
+            </div>
+
+            <div class="profile-split">
+              <div style="display:flex; flex-direction:column; gap:12px;">
+                <div class="topic-chip-cloud" id="topic-chip-cloud"></div>
+                <div class="field-group">
+                  <label class="field-label" for="profile-mute-input">降噪屏蔽词（逗号分隔）</label>
+                  <input type="text" class="field-input" id="profile-mute-input" value="标题党, 情绪宣泄, 搬运水文" />
+                </div>
+              </div>
+
+              <div class="profile-md-box">
+                <div class="profile-md-head">
+                  <span>memory/PROFILE.md</span>
+                  <span style="color:var(--pine);">实时同步</span>
+                </div>
+                <pre class="profile-md-pre" id="profile-md-preview"></pre>
+              </div>
+            </div>
+          </section>
+
+          <!-- Appearance Theme Cards -->
+          <section class="surface-card">
+            <div class="surface-head">
+              <div>
+                <div class="surface-title">工作台色温与外观</div>
+                <div class="surface-sub">日间温润亚麻纸墨，夜间沉静暖黑曜石</div>
+              </div>
+            </div>
+
+            <div class="theme-cards-grid">
+              <button type="button" class="theme-option-card active" data-theme-card="light">
+                <div class="theme-preview-swatch is-light">
+                  <div class="swatch-nav" style="background:#F6F4EE;"></div>
+                  <div class="swatch-main" style="background:#FDFCFA;">
+                    <div class="swatch-bar" style="background:#E8F1EC;"></div>
+                    <div class="swatch-cards">
+                      <div class="swatch-card" style="background:#F4F1EA;"></div>
+                      <div class="swatch-card" style="background:#EFECE4;"></div>
+                    </div>
+                  </div>
+                </div>
+                <div style="display:flex; align-items:center; justify-content:space-between;">
+                  <div>
+                    <div style="font-size:13px; font-weight:600; color:var(--ink);">温润纸墨 · 昼</div>
+                    <div style="font-size:11.5px; color:var(--ink-3);">#EBE8E1 外框 · 宣纸白画廊</div>
+                  </div>
+                  <span class="status-pill is-online" data-theme-badge="light">当前使用</span>
+                </div>
+              </button>
+
+              <button type="button" class="theme-option-card" data-theme-card="dark">
+                <div class="theme-preview-swatch is-dark">
+                  <div class="swatch-nav" style="background:#15161B;"></div>
+                  <div class="swatch-main" style="background:#1A1B20;">
+                    <div class="swatch-bar" style="background:rgba(88,173,141,0.28);"></div>
+                    <div class="swatch-cards">
+                      <div class="swatch-card" style="background:#262830;"></div>
+                      <div class="swatch-card" style="background:#2B2D36;"></div>
+                    </div>
+                  </div>
+                </div>
+                <div style="display:flex; align-items:center; justify-content:space-between;">
+                  <div>
+                    <div style="font-size:13px; font-weight:600; color:var(--ink);">暖黑曜石 · 暗夜</div>
+                    <div style="font-size:11.5px; color:var(--ink-3);">#0D0E11 外框 · 柔松绿点缀</div>
+                  </div>
+                  <span class="status-pill is-idle" data-theme-badge="dark">点击切换</span>
+                </div>
+              </button>
+            </div>
+          </section>
+
+          <!-- Micro-apps & Onboarding Replay -->
+          <section class="surface-card">
+            <div class="pref-row">
+              <div>
+                <div style="font-size:13.5px; font-weight:600; color:var(--ink);">每日背单词微应用（3D 词卡）</div>
+                <div style="font-size:12px; color:var(--ink-3);">在今日晨读画廊右上角展示 5 张语境词卡，翻面可写入 memory/vocab.md</div>
+              </div>
+              <button type="button" class="toggle-switch on" id="toggle-vocab-app" aria-pressed="true" aria-label="开关每日背单词微应用"></button>
+            </div>
+
+            <div class="pref-row">
+              <div>
+                <div style="font-size:13.5px; font-weight:600; color:var(--ink);">两段开箱引导</div>
+                <div style="font-size:12px; color:var(--ink-3);">重新引导「① 渠道与模型快速连通 → ② 兴趣画像初始化」</div>
+              </div>
+              <button type="button" class="btn-soft btn-sm" id="replay-onboarding-btn">重跑两段开箱引导</button>
+            </div>
+
+            <div class="onboarding-banner" id="onboarding-banner">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+                <strong style="font-size:13px; color:var(--pine);" id="onboarding-step-title">引导第 1 / 2 段：检查核心渠道与模型连通</strong>
+                <button type="button" class="btn-danger-soft" id="onboarding-close-btn">结束引导</button>
+              </div>
+              <p style="font-size:12px; color:var(--ink-2);" id="onboarding-step-desc">
+                已确认本机 SecretStore 与 RSS 源就绪。你可以随时切回「渠道接入」完成 B 站扫码或 X 凭据录入，再进入第 2 段确认兴趣标签。
+              </p>
+              <div style="display:flex; gap:8px;">
+                <button type="button" class="btn-primary btn-sm" id="onboarding-next-btn">进入第 2 段：确认画像</button>
+                <button type="button" class="btn-soft btn-sm" id="onboarding-jump-channels-btn">去渠道接入</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Subtle Floating Studio Toast -->
+  <div class="studio-toast" id="studio-toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  // =========================================================================
+  // Offline Inline Editorial Artwork SVG (Zero external network requests!)
+  // =========================================================================
+  function makeHeroSvg() {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="390" viewBox="0 0 800 390">
+      <defs>
+        <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#22352D"/>
+          <stop offset="55%" stop-color="#1A2622"/>
+          <stop offset="100%" stop-color="#31241D"/>
+        </linearGradient>
+        <radialGradient id="g2" cx="72%" cy="32%" r="54%">
+          <stop offset="0%" stop-color="#B85A34" stop-opacity="0.34"/>
+          <stop offset="100%" stop-color="#B85A34" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="800" height="390" fill="url(#g1)"/>
+      <rect width="800" height="390" fill="url(#g2)"/>
+      <g fill="none" stroke="#F4EFE6" stroke-opacity="0.16" stroke-width="1.2">
+        <rect x="64" y="54" width="248" height="164" rx="18"/>
+        <rect x="336" y="54" width="396" height="110" rx="18"/>
+        <rect x="336" y="182" width="188" height="148" rx="18"/>
+        <rect x="544" y="182" width="188" height="148" rx="18"/>
+        <circle cx="188" cy="136" r="46"/>
+        <circle cx="188" cy="136" r="24"/>
+      </g>
+      <g fill="#E8F1EC" fill-opacity="0.18">
+        <rect x="364" y="84" width="144" height="12" rx="6"/>
+        <rect x="364" y="110" width="290" height="8" rx="4"/>
+        <rect x="364" y="130" width="220" height="8" rx="4"/>
+        <rect x="364" y="214" width="128" height="10" rx="5"/>
+        <rect x="364" y="240" width="112" height="58" rx="10"/>
+        <rect x="572" y="214" width="128" height="10" rx="5"/>
+        <rect x="572" y="240" width="112" height="58" rx="10"/>
+      </g>
+      <text x="68" y="312" fill="#F2EEE6" fill-opacity="0.72" font-family="-apple-system, sans-serif" font-size="14" letter-spacing="2">UNIFIED MEMORY · 400GB/S BANDWIDTH</text>
+    </svg>`;
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
+  document.getElementById('hero-cover-img').src = makeHeroSvg();
+
+  // =========================================================================
+  // Deterministic Offline Vector QR SVG Generator
+  // =========================================================================
+  function buildQrSvg(seed) {
+    const size = 21;
+    const cells = [];
+    const isFinder = (r, c) =>
+      (r < 7 && c < 7) || (r < 7 && c >= size - 7) || (r >= size - 7 && c < 7);
+
+    let x = (seed * 2654435761) >>> 0;
+    const nextBit = () => {
+      x ^= x << 13;
+      x ^= x >>> 17;
+      x ^= x << 5;
+      return (x >>> 0) & 1;
+    };
+
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (isFinder(r, c)) continue;
+        if (r === 6 || c === 6) {
+          if ((r + c) % 2 === 0) cells.push(`<rect x="${c}" y="${r}" width="1" height="1" rx="0.18"/>`);
+          continue;
+        }
+        if (r >= 8 && r <= 12 && c >= 8 && c <= 12) continue;
+        if (nextBit()) {
+          cells.push(`<rect x="${c}" y="${r}" width="1" height="1" rx="0.18"/>`);
+        }
+      }
+    }
+
+    const finder = (ox, oy) => `
+      <rect x="${ox}" y="${oy}" width="7" height="7" rx="1.4" fill="none" stroke="#1C1A17" stroke-width="1"/>
+      <rect x="${ox + 2}" y="${oy + 2}" width="3" height="3" rx="0.7" fill="#1C1A17"/>
+    `;
+
+    return `<svg viewBox="-1 -1 23 23" width="114" height="114" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="B站 WBI 登录二维码">
+      <g fill="#1C1A17">${cells.join('')}</g>
+      ${finder(0, 0)}
+      ${finder(14, 0)}
+      ${finder(0, 14)}
+      <rect x="8.2" y="8.2" width="4.6" height="4.6" rx="1.2" fill="#B85A34"/>
+      <text x="10.5" y="11.6" text-anchor="middle" fill="#FDFCFA" font-family="-apple-system, sans-serif" font-weight="700" font-size="3.1">B</text>
+    </svg>`;
+  }
+
+  // =========================================================================
+  // Application State
+  // =========================================================================
+  const state = {
+    modalOpen: true,
+    activeTab: 'channels',
+    theme: 'light',
+    sidebarExpanded: false,
+    channels: {
+      bili: { loggedIn: false, qrOpen: false, qrSeed: 1, countdown: 180, timerId: null },
+      x: { saved: false, authMask: '', ct0Mask: '' },
+      qq: { online: false, latency: null, tokenSaved: false, targets: [true, true] },
+      rss: [
+        { id: 'rss-1', name: '少数派', url: 'https://sspai.com/feed', enabled: true, latency: '92ms', lastSync: '6 分钟前' },
+        { id: 'rss-2', name: '阮一峰的网络日志', url: 'https://www.ruanyifeng.com/blog/atom.xml', enabled: true, latency: '118ms', lastSync: '14 分钟前' },
+        { id: 'rss-3', name: "Simon Willison's Weblog", url: 'https://simonwillison.net/atom/everything/', enabled: true, latency: '164ms', lastSync: '22 分钟前' },
+        { id: 'rss-4', name: 'Cloudflare Blog', url: 'https://blog.cloudflare.com/rss/', enabled: true, latency: '138ms', lastSync: '31 分钟前' }
+      ]
+    },
+    model: {
+      preset: 'openai',
+      baseUrl: 'https://api.openai.com/v1',
+      modelId: 'gpt-4.1-mini',
+      keyMask: 'sk-••••8f2a'
+    },
+    watchdog: {
+      interval: '30m',
+      rules: [
+        { id: 'r-1', keyword: '@karpathy OR 统一内存', scope: '全渠道', action: '邮件告警', enabled: true },
+        { id: 'r-2', keyword: 'B站 WBI 412 风控异常', scope: 'B站', action: '邮件告警', enabled: true },
+        { id: 'r-3', keyword: 'SQLite FTS5 / Cloudflare 重大发布', scope: 'RSS', action: '置顶晨读', enabled: true }
+      ]
+    },
+    profile: {
+      allTopics: ['端侧 AI', '系统架构', '交互动效', '字体排印', 'SQLite / Rust', '芯片硬件', '开源产品', '独立开发', '影像光学', '英语精读'],
+      selectedTopics: new Set(['端侧 AI', '系统架构', '交互动效', 'SQLite / Rust', '英语精读']),
+      muteWords: '标题党, 情绪宣泄, 搬运水文',
+      vocabEnabled: true,
+      onboardingStep: 0
+    }
+  };
+
+  // =========================================================================
+  // Toast Helper
+  // =========================================================================
+  let toastTimer = null;
+  const toastEl = document.getElementById('studio-toast');
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+  }
+
+  // =========================================================================
+  // Online Channel Ratio Sync (1/4 -> 2/4 -> 3/4 -> 4/4)
+  // =========================================================================
+  function getOnlineCount() {
+    let n = 0;
+    if (state.channels.bili.loggedIn) n++;
+    if (state.channels.x.saved) n++;
+    if (state.channels.qq.online) n++;
+    if (state.channels.rss.some(r => r.enabled)) n++;
+    return n;
+  }
+
+  function syncChannelCounters() {
+    const online = getOnlineCount();
+    const ratio = `${online}/4`;
+    document.getElementById('nav-online-badge').textContent = ratio;
+    document.getElementById('pill-channel-ratio').textContent = ratio;
+    document.getElementById('nav-settings-sub').textContent = `${ratio} 渠道在线 · 点击配置`;
+
+    const navDot = document.getElementById('nav-settings-dot');
+    const homeDot = document.getElementById('home-status-dot');
+    navDot.classList.toggle('is-healthy', online >= 3);
+    homeDot.classList.toggle('is-warn', online < 3);
+
+    const parts = [
+      state.channels.bili.loggedIn ? 'B站已登录' : 'B站待扫码',
+      state.channels.x.saved ? 'X已加密连通' : 'X待配置',
+      state.channels.qq.online ? 'QQ已直连' : 'QQ待探活'
+    ];
+    document.getElementById('core-summary-text').textContent = parts.join(' · ');
+    document.getElementById('home-status-text').textContent =
+      online >= 3 ? `${ratio} 渠道在线 · 全部核心渠道就绪` : `${ratio} 渠道在线 · ${parts.slice(0, 2).join(' · ')}`;
+
+    const enabledRss = state.channels.rss.filter(r => r.enabled).length;
+    document.getElementById('nav-rss-count').textContent = String(enabledRss);
+    document.getElementById('rss-summary-sub').textContent = `${enabledRss} / ${state.channels.rss.length} 源在线 · 全文抓取与自动去重`;
+  }
+
+  // =========================================================================
+  // Modal Open / Close & Sliding Left Nav Capsule
+  // =========================================================================
+  const backdrop = document.getElementById('settings-backdrop');
+  const navSettingsBtn = document.getElementById('nav-settings-btn');
+  const pillSettingsBtn = document.getElementById('pill-settings-btn');
+  const navPill = document.getElementById('settings-nav-pill');
+  const navList = document.getElementById('settings-nav-list');
+  const navBtns = Array.from(navList.querySelectorAll('.settings-nav-btn'));
+  const modalBodyScroll = document.getElementById('modal-body-scroll');
+
+  function positionNavPill() {
+    const activeBtn = navBtns.find(b => b.dataset.tab === state.activeTab);
+    if (!activeBtn) return;
+    navPill.style.transform = `translateY(${activeBtn.offsetTop}px)`;
+    navPill.style.height = `${activeBtn.offsetHeight}px`;
+  }
+
+  function switchTab(tabId) {
+    state.activeTab = tabId;
+    navBtns.forEach(btn => {
+      const isAct = btn.dataset.tab === tabId;
+      btn.classList.toggle('active', isAct);
+      btn.setAttribute('aria-selected', String(isAct));
+    });
+    document.querySelectorAll('.settings-panel').forEach(p => {
+      p.classList.toggle('active', p.id === `panel-${tabId}`);
+    });
+    modalBodyScroll.scrollTop = 0;
+    positionNavPill();
+  }
+
+  function openSettingsModal(tabId) {
+    if (tabId) switchTab(tabId);
+    state.modalOpen = true;
+    document.body.classList.add('modal-open');
+    backdrop.classList.add('open');
+    backdrop.setAttribute('aria-hidden', 'false');
+    navSettingsBtn.classList.add('is-open');
+    pillSettingsBtn.classList.add('is-open');
+    requestAnimationFrame(positionNavPill);
+  }
+
+  function closeSettingsModal() {
+    state.modalOpen = false;
+    document.body.classList.remove('modal-open');
+    backdrop.classList.remove('open');
+    backdrop.setAttribute('aria-hidden', 'true');
+    navSettingsBtn.classList.remove('is-open');
+    pillSettingsBtn.classList.remove('is-open');
+  }
+
+  navBtns.forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+  navSettingsBtn.addEventListener('click', () => openSettingsModal());
+  pillSettingsBtn.addEventListener('click', () => openSettingsModal());
+  document.getElementById('home-channel-status-pill').addEventListener('click', () => openSettingsModal('channels'));
+  document.getElementById('pill-watchdog-shortcut').addEventListener('click', () => openSettingsModal('watchdog'));
+  document.getElementById('modal-close-btn').addEventListener('click', closeSettingsModal);
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) closeSettingsModal();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.modalOpen) closeSettingsModal();
+  });
+  window.addEventListener('resize', positionNavPill);
+
+  // Sidebar Expand/Collapse
+  const appFrame = document.getElementById('app-frame');
+  const sidebarToggleBtn = document.getElementById('sidebar-toggle-btn');
+  function toggleSidebar() {
+    state.sidebarExpanded = !state.sidebarExpanded;
+    appFrame.classList.toggle('sidebar-expanded', state.sidebarExpanded);
+    sidebarToggleBtn.setAttribute('aria-expanded', String(state.sidebarExpanded));
+  }
+  sidebarToggleBtn.addEventListener('click', toggleSidebar);
+  document.getElementById('sidebar-toggle-hint').addEventListener('click', toggleSidebar);
+
+  // =========================================================================
+  // Theme Switcher (Synchronized Across Pill, Modal Sidebar, Appearance Tab)
+  // =========================================================================
+  function applyTheme(theme) {
+    state.theme = theme;
+    document.documentElement.setAttribute('data-theme', theme);
+    document.getElementById('theme-icon-sun').style.display = theme === 'light' ? 'block' : 'none';
+    document.getElementById('theme-icon-moon').style.display = theme === 'dark' ? 'block' : 'none';
+
+    document.querySelectorAll('[data-set-theme]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.setTheme === theme);
+    });
+    document.querySelectorAll('[data-theme-card]').forEach(card => {
+      const active = card.dataset.themeCard === theme;
+      card.classList.toggle('active', active);
+      const badge = card.querySelector('[data-theme-badge]');
+      if (badge) {
+        badge.className = active ? 'status-pill is-online' : 'status-pill is-idle';
+        badge.textContent = active ? '当前使用' : '点击切换';
+      }
+    });
+  }
+
+  document.getElementById('pill-theme-btn').addEventListener('click', () => {
+    applyTheme(state.theme === 'light' ? 'dark' : 'light');
+    showToast(state.theme === 'dark' ? '已切换至暖黑曜石暗夜' : '已切换至温润纸墨日间');
+  });
+  document.querySelectorAll('[data-set-theme]').forEach(btn => {
+    btn.addEventListener('click', () => applyTheme(btn.dataset.setTheme));
+  });
+  document.querySelectorAll('[data-theme-card]').forEach(card => {
+    card.addEventListener('click', () => {
+      applyTheme(card.dataset.themeCard);
+      showToast(state.theme === 'dark' ? '已应用暖黑曜石暗夜 (#0D0E11)' : '已应用温润纸墨昼 (#EBE8E1)');
+    });
+  });
+
+  // =========================================================================
+  // TAB 1-A: Bilibili WBI QR Login Interactive Flow
+  // =========================================================================
+  const biliQrDrawer = document.getElementById('bili-qr-drawer');
+  const biliQrSvg = document.getElementById('bili-qr-svg');
+  const biliCountdownEl = document.getElementById('bili-qr-countdown');
+  const biliCard = document.getElementById('card-bilibili');
+  const biliStatusPill = document.getElementById('bili-status-pill');
+  const biliStatusText = document.getElementById('bili-status-text');
+  const biliLoggedOutView = document.getElementById('bili-loggedout-view');
+  const biliLoggedInView = document.getElementById('bili-loggedin-view');
+
+  function startBiliQrCountdown() {
+    clearInterval(state.channels.bili.timerId);
+    state.channels.bili.countdown = 180;
+    biliCountdownEl.textContent = `有效倒计时 · ${state.channels.bili.countdown}s`;
+    state.channels.bili.timerId = setInterval(() => {
+      if (!state.channels.bili.qrOpen) {
+        clearInterval(state.channels.bili.timerId);
+        return;
+      }
+      state.channels.bili.countdown = Math.max(0, state.channels.bili.countdown - 1);
+      biliCountdownEl.textContent = state.channels.bili.countdown > 0
+        ? `有效倒计时 · ${state.channels.bili.countdown}s`
+        : '二维码已过期 · 请刷新';
+    }, 1000);
+  }
+
+  function openBiliQr() {
+    state.channels.bili.qrOpen = true;
+    state.channels.bili.qrSeed += 1;
+    biliQrSvg.innerHTML = buildQrSvg(state.channels.bili.qrSeed);
+    biliQrDrawer.classList.add('open');
+    document.getElementById('qr-step-2').classList.add('is-active');
+    document.getElementById('qr-step-3').classList.remove('is-active');
+    startBiliQrCountdown();
+    showToast('已通过 WBI 纯 HTTP 接口生成离线二维码');
+  }
+
+  function closeBiliQr() {
+    state.channels.bili.qrOpen = false;
+    biliQrDrawer.classList.remove('open');
+    clearInterval(state.channels.bili.timerId);
+  }
+
+  function setBiliLoggedIn(loggedIn) {
+    state.channels.bili.loggedIn = loggedIn;
+    biliCard.classList.toggle('is-connected', loggedIn);
+    biliLoggedOutView.style.display = loggedIn ? 'none' : 'flex';
+    biliLoggedInView.style.display = loggedIn ? 'flex' : 'none';
+    biliStatusPill.className = loggedIn ? 'status-pill is-online' : 'status-pill is-pending';
+    biliStatusText.textContent = loggedIn ? '已登录' : '待扫码';
+    if (loggedIn) closeBiliQr();
+    syncChannelCounters();
+  }
+
+  document.getElementById('bili-gen-qr-btn').addEventListener('click', openBiliQr);
+  document.getElementById('bili-refresh-qr-btn').addEventListener('click', () => {
+    state.channels.bili.qrSeed += 1;
+    biliQrSvg.innerHTML = buildQrSvg(state.channels.bili.qrSeed);
+    startBiliQrCountdown();
+    showToast('二维码已刷新，倒计时重置为 180s');
+  });
+  document.getElementById('bili-close-qr-btn').addEventListener('click', closeBiliQr);
+  document.getElementById('bili-sim-confirm-btn').addEventListener('click', () => {
+    document.getElementById('qr-step-3').classList.add('is-active');
+    setBiliLoggedIn(true);
+    showToast('B 站登录成功：@notnotype · UID ***842（已写入 SecretStore）');
+  });
+  document.getElementById('bili-logout-btn').addEventListener('click', () => {
+    setBiliLoggedIn(false);
+    showToast('已清除当前 B 站会话，可重新扫码');
+  });
+  document.getElementById('bili-collect-btn').addEventListener('click', () => {
+    const activeScopes = Array.from(document.querySelectorAll('#bili-scope-checks input:checked')).length;
+    showToast(`B 站立即采集完成：同步 ${activeScopes} 项源，新增 6 条带 AI 导读视频`);
+  });
+
+  // Checkbox visual pill highlight helper
+  document.querySelectorAll('.check-chip input').forEach(inp => {
+    inp.addEventListener('change', () => {
+      inp.closest('.check-chip').classList.toggle('checked', inp.checked);
+    });
+  });
+
+  // =========================================================================
+  // TAB 1-B: X (Twitter) SecretStore Masked Credential Flow
+  // =========================================================================
+  const xAuthInput = document.getElementById('x-auth-token-input');
+  const xCt0Input = document.getElementById('x-ct0-input');
+  const xFormView = document.getElementById('x-form-view');
+  const xSavedView = document.getElementById('x-saved-view');
+  const xMaskedSummary = document.getElementById('x-masked-summary');
+  const xCard = document.getElementById('card-x');
+  const xStatusPill = document.getElementById('x-status-pill');
+  const xStatusText = document.getElementById('x-status-text');
+
+  function maskTail(val) {
+    const clean = val.trim();
+    if (clean.length <= 4) return '••••';
+    return '••••' + clean.slice(-4);
+  }
+
+  document.getElementById('x-save-btn').addEventListener('click', () => {
+    const rawAuth = xAuthInput.value.trim();
+    const rawCt0 = xCt0Input.value.trim();
+    if (!rawAuth || !rawCt0) {
+      showToast('请同时输入 auth_token 与 ct0 后再加密保存');
+      xAuthInput.focus();
+      return;
+    }
+    state.channels.x.saved = true;
+    state.channels.x.authMask = maskTail(rawAuth);
+    state.channels.x.ct0Mask = maskTail(rawCt0);
+    // Security rule: clear plaintext input values immediately, never echo plaintext!
+    xAuthInput.value = '';
+    xCt0Input.value = '';
+    xMaskedSummary.innerHTML = `<span>auth_token: ${escapeHtml(state.channels.x.authMask)}</span><span>ct0: ${escapeHtml(state.channels.x.ct0Mask)}</span>`;
+    xFormView.style.display = 'none';
+    xSavedView.style.display = 'flex';
+    document.getElementById('x-save-btn').style.display = 'none';
+    xCard.classList.add('is-connected');
+    xStatusPill.className = 'status-pill is-online';
+    xStatusText.textContent = '已连通';
+    syncChannelCounters();
+    showToast('X 凭据已加密存入 SecretStore，前端已清除明文');
+  });
+
+  document.getElementById('x-edit-cred-btn').addEventListener('click', () => {
+    xFormView.style.display = 'flex';
+    xSavedView.style.display = 'none';
+    document.getElementById('x-save-btn').style.display = 'inline-flex';
+    xAuthInput.focus();
+  });
+
+  document.getElementById('x-probe-btn').addEventListener('click', () => {
+    if (!state.channels.x.saved) {
+      showToast('请先加密保存 auth_token 与 ct0 再执行 GraphQL 探活');
+      return;
+    }
+    showToast('X GraphQL 探活正常 · 142ms · 低频熔断器处于关闭（健康）态');
+  });
+
+  document.getElementById('x-collect-btn').addEventListener('click', () => {
+    if (!state.channels.x.saved) {
+      showToast('请先配置 X 凭据后再执行采集');
+      return;
+    }
+    showToast('X 立即采集完成：新增 4 条高信噪比推文线程（下次自动拉取 ≥30 分钟后）');
+  });
+
+  // =========================================================================
+  // TAB 1-C: QQ (Local LLBot 127.0.0.1:3000)
+  // =========================================================================
+  const qqCard = document.getElementById('card-qq');
+  const qqStatusPill = document.getElementById('qq-status-pill');
+  const qqStatusText = document.getElementById('qq-status-text');
+  const qqTokenInput = document.getElementById('qq-token-input');
+
+  document.getElementById('qq-probe-btn').addEventListener('click', () => {
+    const endpoint = document.getElementById('qq-endpoint-input').value.trim() || 'http://127.0.0.1:3000';
+    state.channels.qq.online = true;
+    state.channels.qq.latency = 12;
+    qqCard.classList.add('is-connected');
+    qqStatusPill.className = 'status-pill is-online';
+    qqStatusText.textContent = '已直连';
+    document.getElementById('qq-proto-sub').textContent = '回环正常 · 12ms';
+    syncChannelCounters();
+    showToast(`本机 LLBot 探活成功 (${endpoint}) · 延迟 12ms`);
+  });
+
+  document.getElementById('qq-save-token-btn').addEventListener('click', () => {
+    const tok = qqTokenInput.value.trim();
+    if (!tok) {
+      showToast('Access Token 为空；若本机未开启鉴权可直接点击探活');
+      return;
+    }
+    state.channels.qq.tokenSaved = true;
+    qqTokenInput.value = '';
+    qqTokenInput.placeholder = `已加密存入 SecretStore (${maskTail(tok)})`;
+    showToast('QQ LLBot Access Token 已加密保存，明文已清空');
+  });
+
+  document.querySelectorAll('[data-qq-target]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.qqTarget);
+      state.channels.qq.targets[idx] = !state.channels.qq.targets[idx];
+      btn.classList.toggle('on', state.channels.qq.targets[idx]);
+      showToast(state.channels.qq.targets[idx] ? '已启用该 QQ 脱敏目标' : '已暂停该 QQ 脱敏目标');
+    });
+  });
+
+  // Top Header Bulk Actions
+  document.getElementById('probe-all-channels-btn').addEventListener('click', () => {
+    state.channels.rss.forEach((r, i) => {
+      r.latency = `${84 + i * 19}ms`;
+    });
+    renderRssList();
+    showToast(`全量探活完成：当前 ${getOnlineCount()}/4 渠道在线，RSS 延迟已刷新`);
+  });
+
+  document.getElementById('sync-all-channels-btn').addEventListener('click', () => {
+    showToast(`已触发全量增量采集（${getOnlineCount()}/4 活跃渠道）`);
+  });
+
+  // =========================================================================
+  // TAB 1-D: RSS / RSSHub Inline Add, Toggle, Collect, Delete
+  // =========================================================================
+  const rssListEl = document.getElementById('rss-list');
+
+  function renderRssList(highlightId = null) {
+    rssListEl.innerHTML = '';
+    state.channels.rss.forEach(feed => {
+      const row = document.createElement('div');
+      row.className = `rss-row${feed.enabled ? '' : ' is-disabled'}${feed.id === highlightId ? ' is-fresh' : ''}`;
+      row.dataset.rssId = feed.id;
+      row.innerHTML = `
+        <div class="rss-meta">
+          <div class="rss-name-line">
+            <span class="rss-name">${escapeHtml(feed.name)}</span>
+            <span class="latency-tag">${escapeHtml(feed.latency)}</span>
+            <span style="font-size:11px; color:var(--ink-3);">上次同步 ${escapeHtml(feed.lastSync)}</span>
+          </div>
+          <div class="rss-url">${escapeHtml(feed.url)}</div>
+        </div>
+        <div class="rss-row-actions">
+          <button type="button" class="btn-soft btn-sm" data-rss-sync="${feed.id}">立即采集</button>
+          <button type="button" class="toggle-switch ${feed.enabled ? 'on' : ''}" data-rss-toggle="${feed.id}" aria-label="开关 ${escapeHtml(feed.name)}"></button>
+          <button type="button" class="btn-danger-soft" data-rss-del="${feed.id}">删除</button>
+        </div>
+      `;
+      rssListEl.appendChild(row);
+    });
+    syncChannelCounters();
+  }
+
+  rssListEl.addEventListener('click', (e) => {
+    const toggleBtn = e.target.closest('[data-rss-toggle]');
+    if (toggleBtn) {
+      const item = state.channels.rss.find(r => r.id === toggleBtn.dataset.rssToggle);
+      if (item) {
+        item.enabled = !item.enabled;
+        renderRssList();
+        showToast(`${item.name} 已${item.enabled ? '开启' : '暂停'}自动抓取`);
+      }
+      return;
+    }
+    const syncBtn = e.target.closest('[data-rss-sync]');
+    if (syncBtn) {
+      const item = state.channels.rss.find(r => r.id === syncBtn.dataset.rssSync);
+      if (item) {
+        item.lastSync = '刚刚';
+        renderRssList(item.id);
+        showToast(`已采集「${item.name}」：拉取 3 篇最新文章`);
+      }
+      return;
+    }
+    const delBtn = e.target.closest('[data-rss-del]');
+    if (delBtn) {
+      const id = delBtn.dataset.rssDel;
+      const item = state.channels.rss.find(r => r.id === id);
+      state.channels.rss = state.channels.rss.filter(r => r.id !== id);
+      renderRssList();
+      if (item) showToast(`已移除订阅源「${item.name}」`);
+    }
+  });
+
+  document.getElementById('rss-add-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const urlInput = document.getElementById('rss-url-input');
+    const nameInput = document.getElementById('rss-name-input');
+    const url = urlInput.value.trim();
+    if (!url) return;
+    let name = nameInput.value.trim();
+    if (!name) {
+      try {
+        name = new URL(url).hostname.replace(/^www\./, '');
+      } catch {
+        name = '自定义 RSS 源';
+      }
+    }
+    const newId = 'rss-' + Date.now();
+    state.channels.rss.unshift({
+      id: newId,
+      name,
+      url,
+      enabled: true,
+      latency: '104ms',
+      lastSync: '刚刚验证'
+    });
+    urlInput.value = '';
+    nameInput.value = '';
+    renderRssList(newId);
+    showToast(`探活通过（104ms）：已添加订阅源「${name}」`);
+  });
+
+  document.getElementById('rss-probe-all-btn').addEventListener('click', () => {
+    state.channels.rss.forEach((r, idx) => {
+      r.latency = `${76 + idx * 21}ms`;
+    });
+    renderRssList();
+    showToast(`RSS 全量探活完成：${state.channels.rss.length} 条源全部 HTTP 200`);
+  });
+
+  // =========================================================================
+  // TAB 2: Models & Keys Interactions
+  // =========================================================================
+  const MODEL_PRESETS = {
+    openai: { baseUrl: 'https://api.openai.com/v1', modelId: 'gpt-4.1-mini' },
+    anthropic: { baseUrl: 'https://api.anthropic.com/v1', modelId: 'claude-sonnet-4-20250514' },
+    ollama: { baseUrl: 'http://127.0.0.1:11434/v1', modelId: 'qwen3:32b-q4_K_M' }
+  };
+
+  document.querySelectorAll('#model-presets .preset-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const p = MODEL_PRESETS[btn.dataset.preset];
+      if (!p) return;
+      document.querySelectorAll('#model-presets .preset-chip').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('model-base-url').value = p.baseUrl;
+      document.getElementById('model-id-input').value = p.modelId;
+    });
+  });
+
+  document.getElementById('model-save-btn').addEventListener('click', () => {
+    const keyInput = document.getElementById('model-apikey-input');
+    const rawKey = keyInput.value.trim();
+    if (rawKey) {
+      state.model.keyMask = `sk-${maskTail(rawKey)}`;
+      keyInput.value = '';
+      document.getElementById('model-key-status').textContent = `AES-256-GCM 已加密 · ${state.model.keyMask}`;
+    }
+    showToast('模型配置已保存，密钥经 AES-256-GCM 加密存储');
+  });
+
+  document.getElementById('model-test-btn').addEventListener('click', () => {
+    const modelId = document.getElementById('model-id-input').value.trim() || 'gpt-4.1-mini';
+    const banner = document.getElementById('model-test-banner');
+    const text = document.getElementById('model-test-text');
+    banner.classList.add('is-ok');
+    text.textContent = `连通测试通过 · ${modelId} · TTFB 186ms · HTTP 200`;
+    showToast(`模型 ${modelId} 连通测试成功 (186ms)`);
+  });
+
+  // =========================================================================
+  // TAB 3: Watchdog Rules & SMTP Alerts
+  // =========================================================================
+  const ruleListEl = document.getElementById('rule-list');
+
+  function renderWatchdogRules() {
+    ruleListEl.innerHTML = '';
+    state.watchdog.rules.forEach(rule => {
+      const row = document.createElement('div');
+      row.className = `rule-row${rule.enabled ? '' : ' is-disabled'}`;
+      row.innerHTML = `
+        <div style="min-width:0;">
+          <div class="rule-keyword">${escapeHtml(rule.keyword)}</div>
+          <div class="rule-meta">
+            <span class="tag-pill">${escapeHtml(rule.scope)}</span>
+            <span class="tag-pill is-pine">${escapeHtml(rule.action)}</span>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+          <button type="button" class="toggle-switch ${rule.enabled ? 'on' : ''}" data-rule-toggle="${rule.id}" aria-label="开关规则"></button>
+          <button type="button" class="btn-danger-soft" data-rule-del="${rule.id}">删除</button>
+        </div>
+      `;
+      ruleListEl.appendChild(row);
+    });
+    const activeCount = state.watchdog.rules.filter(r => r.enabled).length;
+    document.getElementById('nav-rules-badge').textContent = String(activeCount);
+    document.getElementById('rules-summary-sub').textContent = `${activeCount} 条活跃规则 · 实时作用于全渠道采集流`;
+    document.getElementById('pill-watchdog-text').textContent = `值守 · ${activeCount} 条规则`;
+  }
+
+  ruleListEl.addEventListener('click', (e) => {
+    const tBtn = e.target.closest('[data-rule-toggle]');
+    if (tBtn) {
+      const r = state.watchdog.rules.find(x => x.id === tBtn.dataset.ruleToggle);
+      if (r) {
+        r.enabled = !r.enabled;
+        renderWatchdogRules();
+      }
+      return;
+    }
+    const dBtn = e.target.closest('[data-rule-del]');
+    if (dBtn) {
+      state.watchdog.rules = state.watchdog.rules.filter(x => x.id !== dBtn.dataset.ruleDel);
+      renderWatchdogRules();
+      showToast('已删除该条值守规则');
+    }
+  });
+
+  document.getElementById('rule-add-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const kwInput = document.getElementById('rule-keyword-input');
+    const keyword = kwInput.value.trim();
+    if (!keyword) return;
+    state.watchdog.rules.unshift({
+      id: 'r-' + Date.now(),
+      keyword,
+      scope: document.getElementById('rule-scope-select').value,
+      action: document.getElementById('rule-action-select').value,
+      enabled: true
+    });
+    kwInput.value = '';
+    renderWatchdogRules();
+    showToast(`已新增值守规则「${keyword}」`);
+  });
+
+  document.querySelectorAll('#watchdog-interval-seg button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#watchdog-interval-seg button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.watchdog.interval = btn.dataset.interval;
+      showToast(`Watchdog 巡检频率已调整为每 ${state.watchdog.interval}`);
+    });
+  });
+
+  document.getElementById('smtp-save-btn').addEventListener('click', () => {
+    const passInput = document.getElementById('smtp-pass');
+    if (passInput.value.trim()) {
+      const m = maskTail(passInput.value.trim());
+      passInput.value = '';
+      document.getElementById('smtp-secret-badge').textContent = `授权码已加密 (${m})`;
+    }
+    showToast('SMTP 邮件告警配置已加密保存');
+  });
+
+  document.getElementById('smtp-test-btn').addEventListener('click', () => {
+    const addr = document.getElementById('smtp-from').value.trim() || 'cosmos-alert@example.com';
+    const banner = document.getElementById('smtp-result-banner');
+    banner.classList.add('is-ok');
+    document.getElementById('smtp-result-text').textContent = `测试邮件已投递至 ${addr} · 294ms · TLS 1.3`;
+    showToast(`已向 ${addr} 发送测试告警邮件`);
+  });
+
+  // =========================================================================
+  // TAB 4: Profile & Appearance (Live memory/PROFILE.md Sync)
+  // =========================================================================
+  const topicCloud = document.getElementById('topic-chip-cloud');
+  const profileMdPreview = document.getElementById('profile-md-preview');
+  const muteInput = document.getElementById('profile-mute-input');
+
+  function renderProfile() {
+    topicCloud.innerHTML = '';
+    state.profile.allTopics.forEach(topic => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      const selected = state.profile.selectedTopics.has(topic);
+      btn.className = `topic-chip${selected ? ' selected' : ''}`;
+      btn.textContent = topic;
+      btn.addEventListener('click', () => {
+        if (state.profile.selectedTopics.has(topic)) {
+          state.profile.selectedTopics.delete(topic);
+        } else {
+          state.profile.selectedTopics.add(topic);
+        }
+        renderProfile();
+      });
+      topicCloud.appendChild(btn);
+    });
+
+    const chosen = Array.from(state.profile.selectedTopics);
+    document.getElementById('profile-topic-count').textContent = `已选 ${chosen.length} 项`;
+    const mutes = muteInput.value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+
+    profileMdPreview.textContent = [
+      '# Cosmos 偏好画像 (memory/PROFILE.md)',
+      '',
+      '## 重点关注领域',
+      ...(chosen.length ? chosen.map(t => `- ${t}`) : ['- （暂未选择领域）']),
+      '',
+      '## 降噪与屏蔽边界',
+      ...(mutes.length ? mutes.map(m => `- mute: ${m}`) : ['- 无']),
+      '',
+      '## 微应用偏好',
+      `- daily_vocab_cards: ${state.profile.vocabEnabled ? 'enabled' : 'disabled'}`,
+      `- theme_preference: ${state.theme}`
+    ].join('\n');
+  }
+
+  muteInput.addEventListener('input', renderProfile);
+
+  const vocabToggle = document.getElementById('toggle-vocab-app');
+  vocabToggle.addEventListener('click', () => {
+    state.profile.vocabEnabled = !state.profile.vocabEnabled;
+    vocabToggle.classList.toggle('on', state.profile.vocabEnabled);
+    vocabToggle.setAttribute('aria-pressed', String(state.profile.vocabEnabled));
+    document.getElementById('home-vocab-card').style.display = state.profile.vocabEnabled ? 'flex' : 'none';
+    renderProfile();
+    showToast(state.profile.vocabEnabled ? '已开启每日背单词微应用' : '已隐藏每日背单词微应用');
+  });
+
+  // Two-step Onboarding Replay
+  const onboardingBanner = document.getElementById('onboarding-banner');
+  const onboardingTitle = document.getElementById('onboarding-step-title');
+  const onboardingDesc = document.getElementById('onboarding-step-desc');
+  const onboardingNextBtn = document.getElementById('onboarding-next-btn');
+
+  document.getElementById('replay-onboarding-btn').addEventListener('click', () => {
+    state.profile.onboardingStep = 1;
+    onboardingBanner.classList.add('open');
+    onboardingTitle.textContent = '引导第 1 / 2 段：检查核心渠道与模型连通';
+    onboardingDesc.textContent = '已确认本机 SecretStore 与 RSS 源就绪。可点击右侧前往「渠道接入」完成 B 站扫码或 X 凭据录入，再进入第 2 段确认兴趣标签。';
+    onboardingNextBtn.textContent = '进入第 2 段：确认画像';
+  });
+
+  onboardingNextBtn.addEventListener('click', () => {
+    if (state.profile.onboardingStep === 1) {
+      state.profile.onboardingStep = 2;
+      onboardingTitle.textContent = '引导第 2 / 2 段：确认兴趣画像与晨读偏好';
+      onboardingDesc.textContent = `当前已选 ${state.profile.selectedTopics.size} 个关注领域并实时写入 memory/PROFILE.md。确认无误即可完成开箱引导。`;
+      onboardingNextBtn.textContent = '完成引导并保存';
+    } else {
+      state.profile.onboardingStep = 0;
+      onboardingBanner.classList.remove('open');
+      showToast('两段开箱引导已完成，偏好已写入本地工作区');
+    }
+  });
+
+  document.getElementById('onboarding-jump-channels-btn').addEventListener('click', () => switchTab('channels'));
+  document.getElementById('onboarding-close-btn').addEventListener('click', () => {
+    state.profile.onboardingStep = 0;
+    onboardingBanner.classList.remove('open');
+  });
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // Initial Render
+  renderRssList();
+  renderWatchdogRules();
+  renderProfile();
+  applyTheme('light');
+  syncChannelCounters();
+  requestAnimationFrame(positionNavPill);
+})();
+</script>
+</body>
+</html>

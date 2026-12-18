@@ -13,6 +13,7 @@ import type {QuickPick} from "../../shared/contracts";
 import {workbenchText} from "../../shared/text";
 import type {LayoutDocStore} from "../state/layout-doc-store";
 import {workbenchState} from "../state/public-state";
+import type {SceneStore} from "../state/scene-store";
 
 export const SET_PART_HIDDEN_COMMAND = "nbook.view.set-part-hidden";
 
@@ -50,7 +51,11 @@ const TEXT = {
 
 const DONE: CommandResult<null> = {ok: true, value: null};
 
-export function partCommands(layout: () => LayoutDocStore | null, quickPick: QuickPick): {readonly [SET_PART_HIDDEN_COMMAND]: CommandImplementation} {
+export function partCommands(
+    layout: () => LayoutDocStore | null,
+    quickPick: QuickPick,
+    scenes?: SceneStore | null,
+): {readonly [SET_PART_HIDDEN_COMMAND]: CommandImplementation} {
     return {
         [SET_PART_HIDDEN_COMMAND]: {
             run: async (args) => {
@@ -69,8 +74,21 @@ export function partCommands(layout: () => LayoutDocStore | null, quickPick: Qui
                     part = TOGGLEABLE_PARTS.find((id) => id === picked.id);
                     if (part === undefined) return DONE;
                 }
+                const nextHidden = given.hidden ?? store.actions.partVisible(part);
+                // 场景模式下，用户点状态栏“显示/隐藏面板”或切换侧栏时，改场景内的临时覆写而不破坏底层 IDE 布局记录。
+                if (scenes != null && scenes.state.mode === "scene") {
+                    const sceneId = scenes.state.activeSceneId;
+                    if (part === "panel") {
+                        scenes.actions.setScenePanelOpen(sceneId, !nextHidden);
+                        return DONE;
+                    }
+                    if (part === "sidebar") {
+                        scenes.actions.setSceneSidebarHidden(sceneId, nextHidden);
+                        return DONE;
+                    }
+                }
                 // 选择期间布局可能换了：按执行这一刻的可见性切换。
-                store.actions.setPartHidden(part, given.hidden ?? store.actions.partVisible(part));
+                store.actions.setPartHidden(part, nextHidden);
                 return DONE;
             },
         },

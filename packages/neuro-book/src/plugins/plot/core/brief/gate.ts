@@ -10,6 +10,7 @@
 import type {CanonReadView, ReadPosition, StoryChange} from "@notnotype/nb-canon/schema";
 
 import {DEFAULT_SECRECY, ENTRY_TYPES, SECRECY, type Secrecy} from "../../shared/declarations";
+import {isPositionFailure, positionKeyOf} from "../change-index";
 import {conflictsOf} from "../goals";
 import {bodyOf, knowingIndex} from "../knowledge";
 import {isSecretPlus, type Frame, type Participant} from "./context";
@@ -98,7 +99,7 @@ export const chapterEnd = (chapter: string): ReadPosition => ({kind: "chapter", 
 
 function readAt(view: CanonReadView, id: string, position: ReadPosition) {
     const read = view.entry(id, position, "planned");
-    return read === null || read === "chapter-not-found" ? null : read;
+    return read === null || isPositionFailure(read) ? null : read;
 }
 
 /** 目标在章首与章末的 `隐秘` 的并集（本章计划把隐秘改指另一个知识点时两个都算）。 */
@@ -381,14 +382,14 @@ export function makeGate(input: GateInput): Gate {
         return [...masks].some((mask) => unmasks(mask).some((point) => index.effective(x, point)?.程度 === "knows"));
     };
 
-    // 称谓表要的“之前一起在场过”：视角人物在本章之前的已写变更，按先后。只在生成称谓表时算一次。
+    // 称谓表要的“之前一起在场过”：视角人物在本章之前的已记账变更，按先后。只在生成称谓表时算一次。
     let earlier: readonly StoryChange[] | null = null;
     const earlierChanges = () => {
         if (earlier === null) {
-            const startKey = view.positionKey(frame.position);
-            earlier = view.changes({kind: "written"}).filter((change) => {
+            const startKey = positionKeyOf(view, frame.position);
+            earlier = view.changes({booked: true, status: "active", discarded: false}).filter((change) => {
                 const key = view.eventKey(change.id, "planned");
-                return change.status === "active" && key !== null && startKey !== null && view.compareKeys(key, startKey) < 0;
+                return key !== null && startKey !== null && view.compareKeys(key, startKey) < 0;
             }).sort((a, b) => view.compareKeys(view.eventKey(a.id, "planned")!, view.eventKey(b.id, "planned")!));
         }
         return earlier;

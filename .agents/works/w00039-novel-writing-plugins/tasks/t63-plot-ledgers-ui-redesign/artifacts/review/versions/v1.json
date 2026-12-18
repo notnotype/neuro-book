@@ -1,0 +1,64 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t63-plot-ledgers-ui-redesign",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "剧情三张总览账本 UI 重设计盲评（伏笔账本 / 谁知道什么 / 待定与约束 · L-A vs L-B）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "a377b8f9d1ff03c51e33fc27e0fbd704e7a9bbb5526ec9d2de98bb7bcbd6088a",
+    "files": [
+        "index.html",
+        "r1/la-editorial-ledgers.html",
+        "r1/lb-continuity-desk.html",
+        "r1/shots/la-dark-ledger.webp",
+        "r1/shots/la-dark-secrets.webp",
+        "r1/shots/la-decisions-guards.webp",
+        "r1/shots/la-ledger-drawer.webp",
+        "r1/shots/la-ledger-list.webp",
+        "r1/shots/la-secrets-matrix.webp",
+        "r1/shots/lb-dark-dossier.webp",
+        "r1/shots/lb-decisions-guard.webp",
+        "r1/shots/lb-decisions-vote.webp",
+        "r1/shots/lb-ledger-dossier.webp",
+        "r1/shots/lb-secrets-dossier.webp",
+        "r1/shots/lb-secrets-matrix.webp"
+    ],
+    "questions": [
+        {
+            "id": "t63-ledgers-pick",
+            "type": "single",
+            "label": "「伏笔账本 / 谁知道什么 / 待定与约束」三页重设计，选哪套范式定案？",
+            "options": [
+                {
+                    "value": "pick-lb",
+                    "label": "定方案 L-B：防穿帮连续性工作台（主从双栏 + 风险雷达 + 零弹窗直编，推荐）"
+                },
+                {
+                    "value": "pick-la",
+                    "label": "定方案 L-A：编目索引台（出版级全宽总览表 + 右滑无框纸笺）"
+                },
+                {
+                    "value": "hybrid-t63",
+                    "label": "融合两家之长（在下方写明哪页用 L-A / 哪页用 L-B）"
+                },
+                {
+                    "value": "iterate-t63",
+                    "label": "再微调一轮细节（见下方说明）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-18T11:24:45.891Z"
+}

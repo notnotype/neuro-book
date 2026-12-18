@@ -1,4 +1,5 @@
 import {afterEach, describe, expect, test} from "bun:test";
+import {Database} from "bun:sqlite";
 import {rmSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 
@@ -6,7 +7,7 @@ import {makeCosmosTempDir} from "cosmos/server/testing/temp-dir";
 
 import {CosmosDatabaseLockError, openCosmosDatabase, SQLITE_PRAGMA_SEQUENCE} from "./backend/database";
 import {computeContentFingerprint, deriveExternalKey, toFtsMatchQuery} from "./backend/keys";
-import {COSMOS_BUSINESS_TABLES, COSMOS_FTS_TABLE} from "./backend/schema";
+import {COSMOS_BUSINESS_TABLES, COSMOS_FTS_TABLE, COSMOS_SCHEMA_VERSION} from "./backend/schema";
 
 const createdDirs: string[] = [];
 
@@ -57,9 +58,191 @@ describe("cosmos.storage", () => {
         const second = openCosmosDatabase({dbPath});
         try {
             const versionRow = second.db.query<{version: number}, []>("SELECT MAX(version) AS version FROM schema_migrations").get();
-            expect(versionRow?.version).toBe(2);
+            expect(versionRow?.version).toBe(COSMOS_SCHEMA_VERSION);
         } finally {
             second.close();
+        }
+    });
+
+    test("v2 已有库平滑升级到 v3：保留原有外键与行数据，新增 bilibili/x 类型、platform_meta_json 与 media_assets", () => {
+        const dir = createTempDir();
+        const dbPath = join(dir, "legacy-v2.sqlite");
+        const legacy = new Database(dbPath, {create: true});
+        legacy.exec("PRAGMA foreign_keys = ON");
+        legacy.exec(`
+            CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+            CREATE TABLE sources (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL,
+                kind TEXT NOT NULL CHECK (kind IN ('rss', 'qq_group', 'manual')),
+                enabled INTEGER NOT NULL DEFAULT 1, config_json TEXT NOT NULL DEFAULT '{}',
+                secret_ref TEXT, schedule_interval_ms INTEGER, cursor TEXT,
+                last_run_at INTEGER, last_error TEXT, revision INTEGER NOT NULL DEFAULT 1,
+                deleted_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+            );
+            CREATE TABLE stories (
+                id TEXT PRIMARY KEY, title TEXT NOT NULL, summary TEXT,
+                kind TEXT NOT NULL DEFAULT 'event', producer TEXT NOT NULL DEFAULT 'system',
+                signal_level TEXT NOT NULL DEFAULT 'normal', status TEXT NOT NULL DEFAULT 'active',
+                read_state TEXT NOT NULL DEFAULT 'unread', is_starred INTEGER NOT NULL DEFAULT 0,
+                revision INTEGER NOT NULL DEFAULT 1, last_seen_revision INTEGER NOT NULL DEFAULT 0,
+                primary_item_id TEXT, item_count INTEGER NOT NULL DEFAULT 1,
+                latest_activity_at INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+            );
+            CREATE TABLE items (
+                id TEXT PRIMARY KEY, source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE RESTRICT,
+                story_id TEXT REFERENCES stories(id) ON DELETE SET NULL,
+                external_key TEXT NOT NULL, content_fingerprint TEXT NOT NULL,
+                source_kind TEXT NOT NULL CHECK (source_kind IN ('rss', 'qq_group', 'manual')),
+                content_kind TEXT NOT NULL DEFAULT 'article', title TEXT NOT NULL, summary TEXT,
+                content_text TEXT NOT NULL, content_blocks_json TEXT, web_url TEXT,
+                author_name TEXT, author_handle TEXT, media_json TEXT,
+                signal_score REAL NOT NULL DEFAULT 0, signal_flags_json TEXT NOT NULL DEFAULT '[]',
+                published_at INTEGER, captured_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+                UNIQUE (source_id, external_key)
+            );
+            CREATE TABLE raw_items (
+                id TEXT PRIMARY KEY, source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE RESTRICT,
+                external_key TEXT NOT NULL, idempotency_key TEXT UNIQUE,
+                payload_ref TEXT, raw_excerpt TEXT, captured_at INTEGER NOT NULL
+            );
+            INSERT INTO schema_migrations VALUES (1, 1000), (2, 1000);
+            INSERT INTO sources (id, name, kind, created_at, updated_at) VALUES ('src_rss_legacy', '少数派', 'rss', 1000, 1000);
+            INSERT INTO stories (id, title, latest_activity_at, created_at, updated_at) VALUES ('story_legacy', '旧文', 1000, 1000, 1000);
+            INSERT INTO items (id, source_id, story_id, external_key, content_fingerprint, source_kind, title, content_text, captured_at, updated_at)
+                VALUES ('item_legacy', 'src_rss_legacy', 'story_legacy', 'external:1', 'fp-1', 'rss', '旧文', '短摘要', 1000, 1000);
+            INSERT INTO raw_items (id, source_id, external_key, idempotency_key, raw_excerpt, captured_at)
+                VALUES ('raw_legacy', 'src_rss_legacy', 'external:1', 'idem-1', '短摘要', 1000);
+        `);
+        legacy.close();
+
+        const upgraded = openCosmosDatabase({dbPath});
+        try {
+            expect(upgraded.db.query<{version: number}, []>("SELECT MAX(version) AS version FROM schema_migrations").get()?.version).toBe(COSMOS_SCHEMA_VERSION);
+            expect(upgraded.db.query<Record<string, unknown>, []>("PRAGMA foreign_key_check").all()).toEqual([]);
+            expect(upgraded.db.query<{title: string}, [string]>("SELECT title FROM items WHERE id = ?").get("item_legacy")?.title).toBe("旧文");
+
+            // 升级后可正常写入 bilibili 与 x 源及条目、platform_meta_json 与 media_assets
+            upgraded.db.query("INSERT INTO sources (id, name, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run("src_bili", "B站推荐", "bilibili", 2000, 2000);
+            upgraded.db.query("INSERT INTO sources (id, name, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run("src_x", "X Following", "x", 2000, 2000);
+            upgraded.upsertItemWithFts({
+                id: "item_bili_1",
+                sourceId: "src_bili",
+                externalKey: "bvid:BV1xx411c7mD",
+                contentFingerprint: "fp-bili",
+                sourceKind: "bilibili",
+                contentKind: "video",
+                title: "B站测试视频",
+                contentText: "视频简介",
+                platformMetaJson: JSON.stringify({platform: "bilibili", feedType: "rcmd", bvid: "BV1xx411c7mD"}),
+                capturedAt: 2000,
+                updatedAt: 2000,
+            });
+            const row = upgraded.db.query<{platform_meta_json: string | null}, [string]>("SELECT platform_meta_json FROM items WHERE id = ?").get("item_bili_1");
+            expect(row?.platform_meta_json).toContain("BV1xx411c7mD");
+        } finally {
+            upgraded.close();
+        }
+    });
+
+    test("v3 已有库无损升级到 v4：放宽 stories.kind 容纳 cross_source_cluster、建齐推荐四表并守住级联外键", () => {
+        const dir = createTempDir();
+        const dbPath = join(dir, "legacy-v3.sqlite");
+        const legacy = new Database(dbPath, {create: true});
+        legacy.exec("PRAGMA foreign_keys = ON");
+        legacy.exec(`
+            CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+            CREATE TABLE sources (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL,
+                kind TEXT NOT NULL CHECK (kind IN ('rss', 'qq_group', 'manual', 'bilibili', 'x')),
+                enabled INTEGER NOT NULL DEFAULT 1, config_json TEXT NOT NULL DEFAULT '{}',
+                secret_ref TEXT, schedule_interval_ms INTEGER, cursor TEXT,
+                last_run_at INTEGER, last_error TEXT, revision INTEGER NOT NULL DEFAULT 1,
+                deleted_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+            );
+            CREATE TABLE stories (
+                id TEXT PRIMARY KEY, title TEXT NOT NULL, summary TEXT,
+                kind TEXT NOT NULL DEFAULT 'event' CHECK (kind IN ('event', 'document', 'thread', 'topic_pulse')),
+                producer TEXT NOT NULL DEFAULT 'system',
+                signal_level TEXT NOT NULL DEFAULT 'normal', status TEXT NOT NULL DEFAULT 'active',
+                read_state TEXT NOT NULL DEFAULT 'unread', is_starred INTEGER NOT NULL DEFAULT 0,
+                revision INTEGER NOT NULL DEFAULT 1, last_seen_revision INTEGER NOT NULL DEFAULT 0,
+                primary_item_id TEXT, item_count INTEGER NOT NULL DEFAULT 1,
+                latest_activity_at INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+            );
+            CREATE TABLE items (
+                id TEXT PRIMARY KEY, source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE RESTRICT,
+                story_id TEXT REFERENCES stories(id) ON DELETE SET NULL,
+                external_key TEXT NOT NULL, content_fingerprint TEXT NOT NULL,
+                source_kind TEXT NOT NULL CHECK (source_kind IN ('rss', 'qq_group', 'manual', 'bilibili', 'x')),
+                content_kind TEXT NOT NULL DEFAULT 'article', title TEXT NOT NULL, summary TEXT,
+                content_text TEXT NOT NULL, content_blocks_json TEXT, web_url TEXT,
+                author_name TEXT, author_handle TEXT, media_json TEXT, platform_meta_json TEXT,
+                signal_score REAL NOT NULL DEFAULT 0, signal_flags_json TEXT NOT NULL DEFAULT '[]',
+                published_at INTEGER, captured_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+                UNIQUE (source_id, external_key)
+            );
+            CREATE TABLE media_assets (
+                id TEXT PRIMARY KEY, source_url TEXT NOT NULL UNIQUE, sha256 TEXT NOT NULL,
+                mime_type TEXT NOT NULL, byte_size INTEGER NOT NULL, file_name TEXT NOT NULL,
+                referer TEXT, created_at INTEGER NOT NULL, last_accessed_at INTEGER NOT NULL
+            );
+            INSERT INTO schema_migrations VALUES (1, 1000), (2, 1000), (3, 1000);
+            INSERT INTO sources (id, name, kind, created_at, updated_at) VALUES ('src_v3', '少数派', 'rss', 1000, 1000);
+            INSERT INTO stories (id, title, kind, latest_activity_at, created_at, updated_at)
+                VALUES ('topic_v3', '旧群聊热议', 'topic_pulse', 1000, 1000, 1000);
+            INSERT INTO items (id, source_id, story_id, external_key, content_fingerprint, source_kind, title, content_text, captured_at, updated_at)
+                VALUES ('item_v3', 'src_v3', 'topic_v3', 'ext:v3', 'fp-v3', 'rss', '旧条目', '完整内容', 1000, 1000);
+        `);
+        legacy.close();
+
+        const upgraded = openCosmosDatabase({dbPath});
+        try {
+            expect(upgraded.db.query<{version: number}, []>("SELECT MAX(version) AS version FROM schema_migrations").get()?.version).toBe(4);
+            expect(upgraded.db.query<Record<string, unknown>, []>("PRAGMA foreign_key_check").all()).toEqual([]);
+            expect(upgraded.db.query<{kind: string}, [string]>("SELECT kind FROM stories WHERE id = ?").get("topic_v3")?.kind).toBe("topic_pulse");
+
+            // 可写入 cross_source_cluster、item_enrichments、user_events、interest_weights、story_clusters 与 story_members
+            upgraded.db.query(
+                `INSERT INTO stories (id, title, kind, primary_item_id, item_count, latest_activity_at, created_at, updated_at)
+                 VALUES ('cluster_1', '跨源事件', 'cross_source_cluster', 'item_v3', 1, 2000, 2000, 2000)`,
+            ).run();
+            upgraded.db.query(
+                `INSERT INTO story_clusters (story_id, lead_item_id, source_kinds_json, confidence, updated_at)
+                 VALUES ('cluster_1', 'item_v3', '["rss","x"]', 0.92, 2000)`,
+            ).run();
+            upgraded.db.query(
+                `INSERT INTO story_members (story_id, item_id, role, confidence, added_at)
+                 VALUES ('cluster_1', 'item_v3', 'lead', 1.0, 2000)`,
+            ).run();
+            upgraded.db.query(
+                `INSERT INTO item_enrichments (item_id, content_fingerprint, profile_hash, topics_json, entities_json, content_format, density_score, semantic_score, reason_text, model_id, enriched_at)
+                 VALUES ('item_v3', 'fp-v3', 'prof_1', '["AI"]', '["Blackwell"]', 'deep_article', 8.5, 88, '高密度长文', 'heuristic', 2000)`,
+            ).run();
+            upgraded.db.query(
+                `INSERT INTO user_events (id, item_id, source_id, producer_id, event_type, scope, dwell_ms, scroll_ratio, weight_delta, created_at)
+                 VALUES ('evt_1', 'item_v3', 'src_v3', 'src_v3', 'read_progress', 'item', 52000, 0.85, 2.5, 2000)`,
+            ).run();
+            upgraded.db.query(
+                `INSERT INTO interest_weights (kind, key, label, long_score, short_score, muted, updated_at)
+                 VALUES ('topic', 'ai', 'AI', 4.5, 4.5, 0, 2000)`,
+            ).run();
+
+            // 删除 item_v3 应自动级联清理 item_enrichments、user_events 与 story_members
+            upgraded.db.query("DELETE FROM items WHERE id = ?").run("item_v3");
+            expect(upgraded.db.query<{n: number}, []>("SELECT COUNT(*) AS n FROM item_enrichments").get()?.n).toBe(0);
+            expect(upgraded.db.query<{n: number}, []>("SELECT COUNT(*) AS n FROM user_events").get()?.n).toBe(0);
+            expect(upgraded.db.query<{n: number}, []>("SELECT COUNT(*) AS n FROM story_members").get()?.n).toBe(0);
+            expect(upgraded.db.query<Record<string, unknown>, []>("PRAGMA foreign_key_check").all()).toEqual([]);
+        } finally {
+            upgraded.close();
+        }
+
+        // 幂等二次重启
+        const again = openCosmosDatabase({dbPath});
+        try {
+            expect(again.db.query<{version: number}, []>("SELECT MAX(version) AS version FROM schema_migrations").get()?.version).toBe(4);
+        } finally {
+            again.close();
         }
     });
 

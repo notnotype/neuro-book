@@ -44,7 +44,7 @@ const chapterItems = computed(() => chaptersRead.value?.data?.items ?? []);
 const chapters = computed(() => chapterIndex(chapterItems.value));
 const now = computed(() => {
     const at = position.value?.position;
-    return at === undefined || at.kind === "initial" ? 0 : (chapters.value.get(at.chapter) ?? 0);
+    return at === undefined || at.kind !== "chapter" ? 0 : (chapters.value.get(at.chapter) ?? 0);
 });
 const mode = computed(() => (state.planned ? "planned" as const : "actual" as const));
 
@@ -122,7 +122,7 @@ const popover = useBoundPopover<ForeshadowPopoverTarget>(
         if (row === undefined) return false;
         if (target.kind !== "edit-node") return true;
         const loc = target.node.editableTarget;
-        return [...row.nodes, ...row.unscheduledNodes].some((n) => n.editableTarget.ownerId === loc.ownerId && n.editableTarget.tellingId === loc.tellingId && n.editableTarget.markIndex === loc.markIndex);
+        return row.nodes.some((n) => n.editableTarget.ownerId === loc.ownerId && n.editableTarget.tellingId === loc.tellingId && n.editableTarget.markIndex === loc.markIndex);
     },
 );
 
@@ -153,7 +153,7 @@ const recheckPopover = (): void => {
     }
     if (prev.kind === "edit-node") {
         const loc = prev.node.editableTarget;
-        const node = [...row.nodes, ...row.unscheduledNodes].find((n) => n.editableTarget.ownerId === loc.ownerId && n.editableTarget.tellingId === loc.tellingId && n.editableTarget.markIndex === loc.markIndex);
+        const node = row.nodes.find((n) => n.editableTarget.ownerId === loc.ownerId && n.editableTarget.tellingId === loc.tellingId && n.editableTarget.markIndex === loc.markIndex);
         if (node === undefined) {
             popover.close();
             return;
@@ -312,7 +312,6 @@ const submitCreate = async (): Promise<void> => {
                             <NodeBand
                                 class="mt-2"
                                 :nodes="row.nodes"
-                                :unscheduled="row.unscheduledNodes"
                                 :chapters="chapters"
                                 :now="now"
                                 interactive
@@ -363,7 +362,6 @@ const submitCreate = async (): Promise<void> => {
                                     <td class="py-2 pr-4">
                                         <NodeBand
                                             :nodes="row.nodes"
-                                            :unscheduled="row.unscheduledNodes"
                                             :chapters="chapters"
                                             :now="now"
                                             interactive

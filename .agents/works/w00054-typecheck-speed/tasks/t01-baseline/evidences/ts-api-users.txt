@@ -1,0 +1,8 @@
+neuro-book   bun test src/architecture.test.ts                      12.5s exit=1 load=26.39
+nb-harness   bun test src/app-neutral.test.ts src/kernel/architecture.test.ts src/kit/architecture.test.ts    3.7s exit=0 load=26.04
+nb-host      bun test src/architecture.test.ts                       1.1s exit=0 load=26.04
+nb-models    bun test src/boundary.test.ts                           2.6s exit=0 load=57.67
+nb-layout    bun test src/boundary.test.ts scripts/api-surface.test.ts    1.9s exit=0 load=57.67
+nb-layout    bun run api:check                                      24.8s exit=0 load=41.38
+exit=0 wall=8.410764217376709s load=54.76
+说明：上面 neuro-book 那行 exit=1 是“包内依赖方向”用例在负载下超过 5000ms 超时；放宽 --timeout 60000 重跑 15 项全过（末行）。

@@ -7,8 +7,8 @@ import {displayText} from "@notnotype/nb-canon/schema";
 import type {FieldDeclaration, FieldState, OriginStep, StoryChange} from "@notnotype/nb-canon";
 
 import type {CanonOutputs, OriginItem} from "../shared/contracts";
-import {changedMark} from "./positions";
-import type {CanonBoundText, PlaceLabel} from "./positions";
+import {beatLabel, changedMark} from "./positions";
+import type {CanonBoundText, ChapterRef, PlaceLabel} from "./positions";
 
 /** 来历的一行（输出 11、14）。 */
 export interface OriginRow {
@@ -56,7 +56,8 @@ export interface PlotRow {
     readonly id: string;
     readonly where: string;
     readonly text: string;
-    readonly flags: readonly ("plan" | "held" | "undone")[];
+    /** 设想、未发生（定了、还没记账）、待定、已撤销各一个文字标记。 */
+    readonly flags: readonly ("idea" | "unbooked" | "held" | "undone")[];
     /** 它对这个条目的改动：“存款 −300”“样子 → 哥哥”。 */
     readonly patches: readonly string[];
 }
@@ -129,7 +130,7 @@ export function originRows(page: Pick<CanonOutputs["origins"], "items" | "initia
         if (step.kind === "init") {
             return {key: "init", where: "", what: text("origin.initial"), result: show(step.value), ...(basisRow(step.basis, text) === undefined ? {} : {basis: basisRow(step.basis, text)!})};
         }
-        const where = step.at === undefined ? "" : place(step.at);
+        const where = place(step.kind === "check" ? step.point : step.change);
         if (step.kind === "check") {
             const verdict = step.result === "mismatch" ? "mismatch" : "ok";
             const what = `${text("origin.check", {written: show(step.written)})}${step.result === "anchor" || step.result === "skipped" ? "" : `，${text(verdict === "ok" ? "origin.checkOk" : "origin.checkMismatch")}`}`;
@@ -190,7 +191,7 @@ export function isSemantic(declaration: FieldDeclaration | undefined): boolean {
 /** 语义档一个字段的各句：来历里从旧到新，起点（核对点）写“起点：…”，记下的每一句写那条变更的文字。 */
 export function semanticNotes(page: Pick<CanonOutputs["origins"], "items">, place: PlaceLabel, text: CanonBoundText): FieldRow["notes"] {
     return [...page.items].reverse().flatMap((step) => {
-        const where = step.at === undefined ? "" : place(step.at);
+        const where = place(step.kind === "check" ? step.point : step.change);
         if (step.kind === "check" && step.result === "anchor") return [{where, text: text("fields.anchor", {value: displayText(step.written)})}];
         if (step.kind === "patch" && step.op === "note") return [{where, text: step.text ?? ""}];
         return [];
@@ -222,13 +223,13 @@ export function patchLine(patch: StoryChange["patches"][number], label: string, 
     }
 }
 
-/** 情节分页的各行：只写对这个条目的改动；标记按种类与生效状态。 */
-export function plotRows(items: CanonOutputs["changes"]["items"], entry: string, labelOf: (path: string) => string, place: PlaceLabel, text: CanonBoundText): PlotRow[] {
-    return items.map(({change}): PlotRow => ({
+/** 情节分页的各行：只写对这个条目的改动；位置写一拍的章，标记按确定度、有没有记账与生效状态。 */
+export function plotRows(items: CanonOutputs["changes"]["items"], entry: string, labelOf: (path: string) => string, chapters: readonly ChapterRef[], text: CanonBoundText): PlotRow[] {
+    return items.map(({change, chapter}): PlotRow => ({
         id: change.id,
-        where: place(change.at),
+        where: beatLabel(change, chapter, chapters, text),
         text: change.text,
-        flags: [...(change.kind === "plan" ? ["plan" as const] : []), ...(change.status === "held" ? ["held" as const] : []), ...(change.status === "undone" ? ["undone" as const] : [])],
+        flags: [...(change.certainty === "idea" ? ["idea" as const] : change.booked === true ? [] : ["unbooked" as const]), ...(change.status === "held" ? ["held" as const] : []), ...(change.status === "undone" ? ["undone" as const] : [])],
         patches: change.patches.filter((patch) => patch.at.entry === entry).map((patch) => patchLine(patch, labelOf(patch.at.path), text)),
     }));
 }

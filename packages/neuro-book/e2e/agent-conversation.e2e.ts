@@ -19,7 +19,7 @@ import {NO_INSTALLED_PLUGINS} from "nbook/plugin-platform/backend/startup";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 
 import {approvedByOf, choosePickedProfile, newAgentSession} from "./agent-chat";
-import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 
 let tmp = "";
@@ -67,6 +67,7 @@ const input = (page: Page) => page.getByRole("textbox", {name: "消息输入框"
 /** 打开作品，经命令面板把对话带到前面。 */
 async function openConversation(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
     await page.keyboard.press("Control+Shift+P");
     await page.keyboard.type("打开对话");
@@ -378,6 +379,7 @@ test("验收 1：发一条，看到回复与状态栏；刷新后回到同一会
     if (process.env.T17_SHOTS !== undefined) await page.screenshot({path: join(process.env.T17_SHOTS, "reply.png")});
     await expect(page.locator("[data-status-usage]")).toBeVisible();
     await page.reload();
+    await enterIdeMode(page);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
     await expect(page.getByText("这是回复。")).toBeVisible();
     await expect(page.getByRole("article").getByText("你好", {exact: true})).toBeVisible();
@@ -518,6 +520,7 @@ test("验收 5：服务端在运行中重启：重新加载后回到这个会话
     server = await startProductServer(stateRoot, port);
     await control("/hold/release");
     await page.reload();
+    await enterIdeMode(page);
     await expect(page.getByText("写一章", {exact: true})).toBeVisible();
     const resume = page.locator("[data-composer-action='resume']");
     await expect(resume).toBeVisible();
@@ -601,6 +604,7 @@ async function checkWorkingScene(page: Page, options: {readonly theme: string; r
     const sceneVar = (): Promise<string> => page.evaluate(() => document.documentElement.style.getPropertyValue("--skin-scene"));
     try {
         await page.goto(new URL("/?project=book", themed.url).href);
+        await enterIdeMode(page);
         await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
         await expect.poll(sceneVar).toMatch(options.idle);
         await page.keyboard.press("Control+Shift+P");
@@ -933,6 +937,8 @@ test("附件：选图片上传，消息里显示；模型不能看图时请求�
     await openConversation(page);
     await newAgentSession(page);
     await page.locator("[data-composer-action='plus']").waitFor();
+    // 场景模式首屏加载的资源比纯 IDE 多，先清空 ResourceTiming 缓冲避免 250 条上限丢掉本次附件请求记录。
+    await page.evaluate(() => performance.clearResourceTimings());
     await page.locator(".acv-composer__file-input").setInputFiles({name: "封面.png", mimeType: "image/png", buffer: PNG});
     await expect(page.getByRole("list", {name: "附件"}).getByRole("listitem")).toHaveCount(1);
     await input(page).click();

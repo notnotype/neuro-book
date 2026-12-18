@@ -63,8 +63,12 @@ const OPEN_ARGS = Type.Object({
     group: Type.Optional(Type.String({minLength: 1})),
 }, {additionalProperties: false});
 
-/** `arg`：带参数的页面（声明了 `instances`）必须给，别的页面不能给；长度在这里查，要不要给在执行时对着声明查。 */
-const OPEN_PAGE_ARGS = Type.Object({id: Type.String({minLength: 1}), arg: Type.Optional(Type.String({minLength: 1, maxLength: PAGE_ARG_MAX_LENGTH}))}, {additionalProperties: false});
+/** `arg`：带参数的页面（声明了 `instances`）必须给，别的页面不能给；`group` 可选组 id 或 `side`（活动组右侧）。 */
+const OPEN_PAGE_ARGS = Type.Object({
+    id: Type.String({minLength: 1}),
+    arg: Type.Optional(Type.String({minLength: 1, maxLength: PAGE_ARG_MAX_LENGTH})),
+    group: Type.Optional(Type.String({minLength: 1})),
+}, {additionalProperties: false});
 /** 作用于哪个标签：标签的右键菜单给被右击的那个（docs/specs/workbench/editor.md 输出 57），缺省活动组的活动标签。 */
 const TAB_ARGS = Type.Object({tabId: Type.Optional(Type.String({minLength: 1}))}, {additionalProperties: false});
 
@@ -217,11 +221,11 @@ export function editorCommands(area: Readonly<ShallowRef<EditorArea | null>>, so
             return fromAction(current.open(address, {mode, ...(editor === undefined ? {} : {editor}), ...(reveal === undefined ? {} : {reveal}), ...(group === undefined ? {} : {group})}));
         }),
         [OPEN_PAGE_COMMAND]: run((current, args) => {
-            const {id, arg} = args as Static<typeof OPEN_PAGE_ARGS>;
+            const {id, arg, group} = args as Static<typeof OPEN_PAGE_ARGS>;
             if (!pages.available(id)) return unavailable(editorText("refusal.noPage", {id}));
             const declaration = pages.declaration(id);
             if ((declaration?.instances === true) !== (arg !== undefined)) return invalidArgs(editorText(arg === undefined ? "refusal.pageArgRequired" : "refusal.pageArgUnexpected", {id}));
-            return fromAction(current.openPage(id, {...(arg === undefined ? {} : {arg}), restore: declaration?.restore === true}));
+            return fromAction(current.openPage(id, {...(arg === undefined ? {} : {arg}), ...(group === undefined ? {} : {group}), restore: declaration?.restore === true}));
         }),
         [SAVE_COMMAND]: run(async (current) => fromAction(await current.save())),
         [SAVE_ALL_COMMAND]: run(async (current) => fromAction(await current.saveAll())),

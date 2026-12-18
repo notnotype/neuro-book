@@ -13,7 +13,7 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 import {PLUGIN_SOURCES_TEST_ENV, startFakeGithub, writeDemoPlugin, writeMirrorSettings} from "./support/fake-github";
 import type {FakeGithub} from "./support/fake-github";
@@ -74,6 +74,7 @@ async function deliver(page: Page, link: string): Promise<void> {
 async function openDesktop(page: Page): Promise<void> {
     await installFakeShell(page, null);
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(page.locator("[data-workbench-titlebar]")).toBeVisible();
 }
@@ -279,6 +280,7 @@ test("框已开着（空）时来添加市场链接：焦点移到“取消”�
 
 test("浏览器里（没有壳）：页面上派发同名事件不打开设置窗口，也不发通知", async ({page}) => {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await deliver(page, `nbook://install?source=${REPO}`);
     await deliver(page, "nbook://install?source=%2Fetc");

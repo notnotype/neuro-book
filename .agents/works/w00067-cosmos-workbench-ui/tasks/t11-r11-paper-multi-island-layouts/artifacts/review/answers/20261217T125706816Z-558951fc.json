@@ -1,0 +1,23 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t11-r11-paper-multi-island-layouts",
+    "artifactId": "review",
+    "answerId": "20261217T125706816Z-558951fc",
+    "artifactVersion": 1,
+    "contentHash": "7f416270633c367dfde7353246fe00d102eff4f53738da08ecfc656414ab2a97",
+    "submittedAt": "2026-12-17T12:57:04.355Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "multi-island-layout-choice": "hybrid-mix",
+        "corners-anchor-resizer-check": "approve-all-details",
+        "sheet-and-cosmos-upgrade": "upgrade-cosmos-now"
+    },
+    "comments": {
+        "multi-island-layout-choice": "方案B的侧边栏更加好看，还用方案B吧？以方案B为主，吸取一下其他方案的优秀设计吧"
+    },
+    "note": null
+}

@@ -10,6 +10,7 @@ import type {CanonReadView, DiagnosticCompute, Finding, ObjectRef, ReadPosition,
 
 import type {CheckRecord, FixedAnswer, JudgeAnswer, ObjectAnswer, TrialAnswer, YesNoAnswer} from "../../shared/checks";
 import {CHECK_DIAGNOSTIC_IDS, DECISION_DIAGNOSTIC_IDS, FS_DIAGNOSTIC_IDS} from "../../shared/declarations";
+import {chapterOfBeat, chapterOfPosition} from "../change-index";
 import {decisionHangsOn} from "../decisions";
 import type {Digest} from "../guards";
 import {perViewCache} from "../view-cache";
@@ -68,11 +69,12 @@ function decisionsOn(view: CanonReadView, chapter: string, ids: readonly string[
         .map((decision) => ({kind: "decision" as const, id: decision.id}));
 }
 
-/** 本章有没有分叉（时间层答“有”，而本章没有分叉，才算疑似回溯没记）。分叉安放在父线上，回溯段的子线视图看不到它，所以不按线读。 */
-const hasFork = (view: CanonReadView, chapter: string) => view.allChanges().some((change: StoryChange) => change.nature === "fork" && change.status === "active" && change.at.kind === "chapter" && change.at.chapter === chapter);
+/** 本章有没有分叉（时间层答“有”，而本章没有分叉，才算疑似回溯没记）。分叉在父线上，回溯段的子线视图看不到它，所以不按线读。 */
+const hasFork = (view: CanonReadView, chapter: string) =>
+    view.allChanges().some((change: StoryChange) => change.nature === "fork" && change.status === "active" && (change.told.some((telling) => telling.chapter === chapter) || chapterOfBeat(view, change, "actual") === chapter));
 
-/** 本章有没有改了这个物件的已写变更（有就是 `objectTouched` 的事，不算“世界里没记”）。 */
-const touchedInWorld = (view: CanonReadView, chapter: string, object: string) => view.changes({chapter, kind: "written", status: "active"}).some((change: StoryChange) => change.patches.some((patch) => patch.at.entry === object));
+/** 本章有没有改了这个物件的已记账变更（有就是 `objectTouched` 的事，不算“世界里没记”）。 */
+const touchedInWorld = (view: CanonReadView, chapter: string, object: string) => view.changes({chapter, booked: true, status: "active", discarded: false}).some((change: StoryChange) => change.patches.some((patch) => patch.at.entry === object));
 
 function validFindings(view: CanonReadView, record: CheckRecord, digest: Digest, out: Collector): void {
     const {chapter} = record;
@@ -152,11 +154,13 @@ function findingsAt(view: CanonReadView, at: ReadPosition, source: CheckSource, 
     return results(view, JSON.stringify(at), () => {
         const out = new Collector();
         // 章首还没读到这一章，它的检查结果从章末起才算。
-        const now = at.kind === "chapter" ? view.chapters.indexOf(at.chapter) - (at.edge === "start" ? 1 : 0) : -1;
+        const posChapter = chapterOfPosition(view, at, "actual");
+        const posIndex = posChapter === null ? -1 : view.chapters.indexOf(posChapter);
+        const now = at.kind === "chapter" && at.edge === "start" ? posIndex - 1 : posIndex;
         for (const record of source.all()) {
             const index = view.chapters.indexOf(record.chapter);
             if (index === -1 || index > now) continue;
-            if (!view.chapterLines(record.chapter).some((segment) => view.readingLine(segment.line, "planned") === view.line)) continue;
+            if (!view.chapterLines(record.chapter).some((segment) => view.readingLine(segment.line) === view.line)) continue;
             if (source.valid(view, record)) validFindings(view, record, digest, out);
             else out.add(CHECK_DIAGNOSTIC_IDS.stale, {key: {range: range(record.chapter)}, objects: [], params: {chapter: record.chapter}});
         }

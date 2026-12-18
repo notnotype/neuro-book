@@ -17,7 +17,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
-import {PACKAGE_ROOT, startProbeServer, track} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProbeServer, track} from "./fixtures";
 import type {ProbeServer, ProcessHandle} from "./fixtures";
 
 const GRACE_MS = 1500;
@@ -88,6 +88,7 @@ test("作品开着时打开统计：今天的格子、关键数、状态栏的�
 
     // 写一天的字：在作品里打字、保存。
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(root(page)).toHaveAttribute("data-rpc-state", "online");
     const notes = page.locator('[data-explorer-row="project://notes"]');
     if (await notes.getAttribute("aria-expanded") !== "true") await notes.click();
@@ -181,6 +182,7 @@ test("作品开着时打开统计：今天的格子、关键数、状态栏的�
 test("窄窗口：热力图按宽度少画几周、不横向滚动，今天看得见；从设置里的“打开统计”进来，设置窗口随之关上", async ({page}) => {
     await page.setViewportSize({width: 1024, height: 800});
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(root(page)).toHaveAttribute("data-rpc-state", "online");
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
 

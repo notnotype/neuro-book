@@ -113,6 +113,8 @@ export function createQqService(deps: QqServiceDeps): CosmosQqService & {initial
     /** 真实值到掩码：群号、推送目标、令牌。只在内存里，用来 `redact`。 */
     const sensitive = new Map<string, string>();
     const pollInFlight = new Map<string, Promise<QqPollResult>>();
+    /** 每个推送目标的手动推送队尾。 */
+    const pushTails = new Map<string, Promise<unknown>>();
     let selfId: string | null = null;
 
     const client = createOneBotClient({
@@ -463,7 +465,28 @@ export function createQqService(deps: QqServiceDeps): CosmosQqService & {initial
         return true;
     };
 
-    const deliver: CosmosQqService["deliver"] = async (input): Promise<QqDeliveryResult> => {
+    /** 决定这次发送受哪种冷却约束、送达后记在哪里。 */
+    interface CooldownPolicy {
+        cooling(rule: RuleRow, now: number): boolean;
+        sent(rule: RuleRow): void;
+    }
+
+    const ruleCooldown: CooldownPolicy = {
+        cooling: (rule, now) => rule.last_sent_at !== null && now - rule.last_sent_at < rule.cooldown_seconds * 1000,
+        sent: (rule) => {
+            db.query("UPDATE delivery_rules SET last_sent_at = ?, updated_at = ? WHERE id = ?").run(clock.now(), clock.now(), rule.id);
+        },
+    };
+
+    const manualCooldown: CooldownPolicy = {
+        cooling: (rule, now) => db.query<{id: string}, [string, number]>(
+            "SELECT id FROM delivery_logs WHERE rule_id = ? AND idempotency_key LIKE 'push:%' AND status = 'sent' AND sent_at > ? LIMIT 1",
+        ).get(rule.id, now - rule.cooldown_seconds * 1000) !== null,
+        // 送达时间已经在账本行上
+        sent: () => undefined,
+    };
+
+    const dispatch = async (input: Parameters<CosmosQqService["deliver"]>[0], cooldown: CooldownPolicy): Promise<QqDeliveryResult> => {
         const rule = selectRule.get(input.ruleId);
         if (rule === null) return {status: "failed", logId: null, errorCode: "rule_not_found"};
         if (rule.enabled !== 1) return {status: "skipped", logId: null, errorCode: "rule_disabled"};
@@ -488,19 +511,28 @@ export function createQqService(deps: QqServiceDeps): CosmosQqService & {initial
         }
         // queued 之后的任何步骤抛错（密钥库不可读等）都要收尾成 failed：停在 queued 会让同一幂等键永远被当作“正在发送”。
         try {
-            if (input.force !== true && rule.last_sent_at !== null && now - rule.last_sent_at < rule.cooldown_seconds * 1000) {
-                return settle("skipped", "cooldown");
-            }
+            if (input.force !== true && cooldown.cooling(rule, now)) return settle("skipped", "cooldown");
             const target = await readTarget(rule.target_secret_ref);
             if (target === null) return settle("failed", "target_secret_missing");
             const sent = await send(target, input.text);
             if (!sent.ok) return settle("failed", sent.errorCode);
-            db.query("UPDATE delivery_rules SET last_sent_at = ?, updated_at = ? WHERE id = ?").run(clock.now(), clock.now(), rule.id);
+            cooldown.sent(rule);
             return settle("sent", null);
         } catch (error) {
             deps.report("cosmos.qq.deliver-failed", "QQ delivery step threw", {error: error instanceof Error ? error.name : "unknown"});
             return settle("failed", "deliver_error");
         }
+    };
+
+    const deliver: CosmosQqService["deliver"] = (input) => dispatch(input, ruleCooldown);
+
+    // 冷却靠读已送达的账本行判断，发送还在途时看不到：同一目标的手动推送排队执行，后一次能看到前一次的结果。
+    const push: CosmosQqService["push"] = ({ruleId, contentKey, ...content}) => {
+        const run = (pushTails.get(ruleId) ?? Promise.resolve()).then(
+            () => dispatch({...content, ruleId, idempotencyKey: `push:${ruleId}:${contentKey}`}, manualCooldown),
+        );
+        pushTails.set(ruleId, run.catch(() => undefined));
+        return run;
     };
 
     const acceptEvent: CosmosQqService["acceptEvent"] = async (rawBody, headers) => {
@@ -547,6 +579,7 @@ export function createQqService(deps: QqServiceDeps): CosmosQqService & {initial
         addRule,
         removeRule,
         deliver,
+        push,
         sendToGroup,
         acceptEvent,
         onMessages: (listener) => {
@@ -560,6 +593,9 @@ export function createQqService(deps: QqServiceDeps): CosmosQqService & {initial
         async initialize() {
             tokenPresent = await secrets.has(LLBOT_TOKEN_SECRET_REF);
             await loadSensitive();
+            // 启动时还停在 queued 的，是上个进程没等到结果就退出了。不改成 failed，同一幂等键会一直被当作“正在发送”。
+            // 那次请求可能已经到了 LLBot，重试会再发一条；宁可重发，也不让这条内容永远推不出去。
+            db.query("UPDATE delivery_logs SET status = 'failed', error_code = 'interrupted', error_message = 'interrupted' WHERE status = 'queued'").run();
         },
     };
 }

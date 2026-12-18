@@ -1,8 +1,26 @@
 {
     "commands": {
         "category": "剧情",
-        "open-workshop": {
-            "title": "打开故事编排"
+        "open-canvas": {
+            "title": "打开剧情画布"
+        },
+        "open-chapter-cheat": {
+            "title": "打开本章小抄"
+        },
+        "open-dual-view": {
+            "title": "打开全书剧情双视图"
+        },
+        "reveal-in-arrange": {
+            "title": "在章节编排中查看本章"
+        },
+        "reveal-in-causal-net": {
+            "title": "在因果网中查看本章"
+        },
+        "open-causal-net": {
+            "title": "打开因果网"
+        },
+        "open-arrange": {
+            "title": "打开章节编排"
         },
         "open-secrets": {
             "title": "打开谁知道什么"
@@ -17,9 +35,62 @@
             "title": "打开目标表"
         }
     },
+    "views": {
+        "chapter-cheat": {
+            "title": "本章小抄"
+        }
+    },
+    "titleItems": {
+        "canvas": "剧情画布",
+        "cheat": "本章小抄",
+        "dualView": "全书剧情双视图"
+    },
+    "explorerItems": {
+        "arrange": "在章节编排中查看本章",
+        "causalNet": "在因果网中查看本章"
+    },
+    "overlay": {
+        "title": "剧情画布",
+        "modeSwitch": "切换视图",
+        "modeCausalNet": "因果网",
+        "modeArrange": "章节编排",
+        "modeDual": "双视图对照",
+        "moveToTab": "移至标签页",
+        "splitRight": "右分屏对照",
+        "close": "关闭",
+        "closeHint": "关闭 (Esc)",
+        "offlineReadonly": "世界服务暂不可用，当前只读",
+        "staleSnapshot": "读取最新世界数据失败，当前显示上一次快照"
+    },
+    "cheat": {
+        "beatCount": "已写 {{written}} / {{total}} 拍",
+        "pinnedHint": "当前标签不是正文，保留展示最近查看的章节",
+        "noChapterTitle": "尚未打开章节正文",
+        "noChapterHint": "打开任意一章正文后，这里会自动跟随显示本章拍卡与防穿帮提醒。",
+        "beatsHeading": "本章拍卡",
+        "noBeats": "这一章还没有安排拍卡",
+        "statusWritten": "已写",
+        "statusPlanned": "计划",
+        "statusLost": "失联",
+        "flashback": "插叙",
+        "editBeat": "编辑这一拍",
+        "locateNet": "在因果网中查看",
+        "locateArrange": "在章节编排中查看",
+        "causedBy": "承接：{{text}}",
+        "remindersHeading": "伏笔与防穿帮提醒",
+        "reminderOverdue": "到期未定",
+        "reminderPremise": "前提已变",
+        "reminderGuard": "守卫提醒",
+        "openCanvas": "展开大画布",
+        "splitArrange": "右分屏编排",
+        "notChapterFile": "所选文件不是活页夹里的章节正文"
+    },
     "sidebarItems": {
-        "workshop": {
-            "title": "故事编排"
+        "causal-net": {
+            "title": "因果网"
+        },
+        "arrange": {
+            "title": "章节编排"
         },
         "ledger": {
             "title": "伏笔账本"
@@ -32,8 +103,11 @@
         }
     },
     "editorPages": {
-        "workshop": {
-            "title": "故事编排"
+        "causal-net": {
+            "title": "因果网"
+        },
+        "arrange": {
+            "title": "章节编排"
         },
         "secrets": {
             "title": "谁知道什么"
@@ -105,8 +179,7 @@
     "chapter": {
         "of": "第 {{index}} 章",
         "paragraph": "第 {{index}} 章第 {{paragraph}} 段",
-        "prehistory": "前史",
-        "unscheduled": "还没排章"
+        "untold": "未讲"
     },
     "edit": {
         "edit": "编辑",
@@ -160,9 +233,9 @@
         "rulesLabel": "行内规则",
         "manifestLabel": "人前表现",
         "editCellLabel": "编辑{{person}}对「{{secret}}」的知情",
-        "editPlanLabel": "编辑「{{secret}}」的揭示计划与决策",
+        "editPlanLabel": "编辑「{{secret}}」的揭示与决策",
         "scopeLabel": "写入方式",
-        "scopeStory": "按当前章记变化（{{chapter}}）",
+        "scopeStory": "在当前位置记变化（{{chapter}}）",
         "scopeInitial": "改初始知情",
         "degreeLabel": "知情程度",
         "beliefLabel": "他以为的",
@@ -175,8 +248,8 @@
         "notePlaceholder": "补充说明（可选）",
         "derivedHint": "当前值由在场推导得出，保存后将写入显式知情行。",
         "lazyEnableHint": "该角色尚未启用「知道什么」模块，保存时将原子自动启用。",
-        "plannedReadOnly": "计划预览中不能修改知情或揭示，请切回实际视图",
-        "planTabReveal": "新建揭示计划",
+        "plannedReadOnly": "按计划视图下不能修改知情或揭示，请切回实际视图",
+        "planTabReveal": "新建揭示",
         "planTabDecision": "挂接待定决策",
         "revealChapterLabel": "揭示章节",
         "revealModeLabel": "揭示方式",
@@ -191,7 +264,7 @@
         "decisionCandidatesLabel": "候选项（每行一条）",
         "createdTitle": "新建秘密「{{name}}」",
         "knowingUpdatedTitle": "更新{{person}}对「{{secret}}」的知情",
-        "revealCreatedTitle": "为「{{secret}}」添加揭示计划",
+        "revealCreatedTitle": "为「{{secret}}」添加揭示",
         "decisionCreatedTitle": "为「{{secret}}」挂接待定决策"
     },
     "ledger": {
@@ -250,14 +323,12 @@
         "tableLabel": "伏笔账本",
         "legend": "{{written}}：■　{{planned}}：□　{{roles}}",
         "nodeLabel": "{{chapter}}{{role}}，{{state}}",
-        "unscheduledShort": "未排",
-        "unscheduledNodeLabel": "未排章{{role}}，打算写",
         "addNode": "添加节点",
         "create": "新建伏笔",
         "createTitle": "新建伏笔",
         "editEntry": "编辑伏笔属性",
         "editNode": "编辑伏笔节点",
-        "addNodeTitle": "添加计划节点",
+        "addNodeTitle": "添加伏笔节点",
         "nameLabel": "名称",
         "namePlaceholder": "写下伏笔或悬念名称",
         "nameRequired": "请填写伏笔名称",
@@ -288,16 +359,18 @@
         "entryPickerPlaceholder": "选择条目",
         "removeLink": "移除",
         "chapterLabel": "章节",
-        "unscheduledOption": "未排章",
+        "beatLabel": "所属拍",
+        "beatNew": "新建一拍",
+        "tellingLabel": "挂在讲述",
+        "tellingNewOutline": "在本章补一条细纲讲述",
         "roleLabel": "角色",
         "noteLabel": "写手提示",
         "notePlaceholder": "锚点或提示（可选）",
         "deleteNode": "删除节点",
         "derivedNoticeReveal": "此节点派生自悬念答案的揭示标注，请到源对象编辑。",
-        "derivedNoticeInherited": "此节点继承自已兑现的计划，请到源计划编辑。",
         "openSource": "打开源对象",
-        "sourceChangeHint": "源对象为变更 {{id}}",
-        "plannedReadOnly": "计划预览中不能修改伏笔，请切回实际视图",
+        "sourceChangeHint": "源对象为拍 {{id}}",
+        "plannedReadOnly": "按计划视图下不能修改伏笔，请切回实际视图",
         "createdTitle": "新建伏笔「{{name}}」",
         "updatedTitle": "编辑伏笔「{{name}}」",
         "nodeAddedTitle": "伏笔「{{name}}」添加{{role}}节点",
@@ -420,13 +493,13 @@
         "with": "同时在场：{{names}}",
         "earlier": "再显示更早的",
         "empty": "还没有经历",
-        "addPrehistory": "添加前史",
-        "prehistoryTitle": "添加前史",
-        "prehistoryLabel": "发生了什么",
-        "prehistoryPlaceholder": "该人物将自动记为在场",
-        "prehistorySave": "添加",
-        "prehistoryRequired": "请填写前史内容",
-        "prehistoryCreated": "添加前史：{{text}}"
+        "addDarkBeat": "添加暗线拍",
+        "darkBeatTitle": "添加暗线拍",
+        "darkBeatLabel": "发生了什么",
+        "darkBeatPlaceholder": "排在当前线最前（未讲、定了、已记账），该人物自动记为在场",
+        "darkBeatSave": "添加",
+        "darkBeatRequired": "请填写内容",
+        "darkBeatCreated": "添加暗线拍：{{text}}"
     },
     "decisions": {
         "segments": {
@@ -454,6 +527,11 @@
         "overdueAt": "{{chapter}}到期（已到期）",
         "candidatesLabel": "候选项（每行一条）",
         "candidatesHeading": "候选：",
+        "groupsHeading": "候选方案：",
+        "groupsReadOnly": "候选由几组设想拍构成，在因果网里管理；此处只读。",
+        "groupBeats": "{{label}}（{{count}} 拍）",
+        "chosenGroupLabel": "选中方案",
+        "chosenGroupRequired": "请选择要拍板的候选方案",
         "aboutLabel": "关联条目",
         "aboutNone": "不关联",
         "aboutAdd": "添加关联",
@@ -490,105 +568,5 @@
         "droppedTitle": "放弃待定：{{text}}",
         "reopenedTitle": "重开决策：{{text}}",
         "supersededTitle": "以新决策取代：{{text}}"
-    },
-    "workshop": {
-        "empty": "还没有节拍",
-        "modeLabel": "编排模式",
-        "modeCarrier": "写章编排",
-        "modeCausal": "因果梳理",
-        "viewLabel": "因果视图",
-        "viewOutline": "缩进大纲",
-        "viewCanvas": "连线画布",
-        "allLines": "全部剧情线",
-        "lineFilterLabel": "按剧情线筛选",
-        "newBeat": "新建拍",
-        "newLine": "新建剧情线",
-        "carrierTree": "承载树",
-        "prehistory": "前史",
-        "unscheduled": "未排章灵感池",
-        "orphaned": "原章已移出",
-        "orphanedChapter": "已移出章 {{id}}",
-        "allCarriers": "全部拍",
-        "openChapter": "打开章节正文",
-        "openChapterNoFile": "该章尚无正文文件",
-        "localCausal": "局部因果",
-        "toggleLocalCausal": "切换局部因果栏",
-        "toggleLeftDrawer": "切换导航抽屉",
-        "localCrossCauses": "跨章前因",
-        "localCrossEffects": "跨章后果",
-        "localUnlinked": "本章未接因",
-        "localEmpty": "当前没有需要关注的局部因果",
-        "beatKindWritten": "已写",
-        "beatKindPlan": "计划",
-        "standalone": "日常独立拍",
-        "markStandalone": "标为日常",
-        "unmarkStandalone": "取消日常",
-        "unlinked": "未接因",
-        "inverted": "早于前因",
-        "invertedWith": "早于前因：{{cause}}",
-        "causesLabel": "前因",
-        "effectsLabel": "后果",
-        "alsoFrom": "↳ 另源于 {{name}}",
-        "addCause": "接前因",
-        "addEffect": "生后果",
-        "removeCause": "解除前因",
-        "pickCause": "选择前因拍",
-        "pickTarget": "选择目标拍",
-        "editBeat": "编辑拍",
-        "saveBeat": "保存",
-        "textLabel": "节拍内容",
-        "textPlaceholder": "发生了什么，或打算写什么",
-        "textRequired": "请填写节拍内容",
-        "kindLabel": "类型",
-        "placementLabel": "安放位置",
-        "orderLabel": "顺序键",
-        "linesLabel": "所属剧情线",
-        "castLabel": "在场人物",
-        "moveBeat": "移拍",
-        "moveWrittenWarning": "此拍包含正文讲述，直接跨章移动需保留正文讲述或改由正文修订处理。仍仅调整安放坐标？",
-        "splitPlan": "拆分计划",
-        "splitSecondLabel": "拆出的后半段计划",
-        "splitPlaceholder": "输入拆出拍的内容",
-        "splitConfirm": "原子拆分",
-        "mergePlan": "合并计划",
-        "mergeWithLabel": "与另一条计划合并",
-        "mergeResultLabel": "合并后的新计划内容",
-        "mergeConfirm": "原子合并",
-        "inboxTitle": "待收编",
-        "inboxUnlinked": "未接因",
-        "inboxRootless": "无根拍",
-        "inboxDangling": "悬尾未接",
-        "inboxEmpty": "该分类暂无待梳理拍",
-        "markConcluded": "标完结",
-        "concludedText": "完结收束：{{text}}",
-        "quickAddPlaceholder": "输入新拍内容，Enter 提交，Esc 取消",
-        "outlineShortcuts": "Enter 同级新建 · Tab 生后果 · Shift+Tab 补前因 · Esc 退出编辑",
-        "canvasEmpty": "暂无可绘制的因果节点",
-        "fixInversion": "修正时间倒置",
-        "fixMoveSelfAfter": "把本拍挪到前因之后",
-        "fixMoveCauseBefore": "把前因挪到本拍之前",
-        "fixRemoveEdge": "解除该因果边",
-        "newLineTitle": "新建剧情线",
-        "lineNameLabel": "剧情线名称",
-        "lineNamePlaceholder": "例如：兄妹的心结",
-        "lineNameRequired": "请填写剧情线名称",
-        "lineTierLabel": "层级",
-        "lineTierMain": "主线",
-        "lineTierSide": "支线",
-        "lineThemeLabel": "主题",
-        "lineThemePlaceholder": "这条线探讨什么（可选）",
-        "lineBriefLabel": "简介",
-        "plannedReadOnly": "计划预览中不能编排节拍，请切回实际视图",
-        "queuePending": "正在保存 {{count}} 项改动…",
-        "patchCount": "{{count}} 处设定改动",
-        "noCauses": "无前因",
-        "noEffects": "无后果",
-        "beatCreatedTitle": "新建拍：{{text}}",
-        "beatUpdatedTitle": "更新拍：{{text}}",
-        "beatMovedTitle": "移拍：{{text}}",
-        "beatSplitTitle": "拆分计划：{{text}}",
-        "beatMergedTitle": "合并计划：{{text}}",
-        "causalUpdatedTitle": "调整因果：{{text}}",
-        "lineCreatedTitle": "新建剧情线「{{name}}」"
     }
 }

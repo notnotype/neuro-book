@@ -1,0 +1,3862 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="xuanzhi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>《星瑕》· 剧情总览账本</title>
+<style>
+/* ==========================================================================
+   LAYER 1 — ATOMIC COLOR PALETTES (ONLY PLACE LITERAL COLORS EXIST)
+   Four paper-and-ink themes: 宣纸白 / 素笺暖 / 月影灰 / 纸墨夜
+   ========================================================================== */
+:root[data-theme="xuanzhi"] {
+  color-scheme: light;
+  --l1-bg-desk: #edeae3;
+  --l1-bg-sidebar: #f4f1ea;
+  --l1-bg-paper: #fdfcf9;
+  --l1-bg-elevated: #ffffff;
+  --l1-bg-subtle: #f5f2eb;
+  --l1-bg-hover: #eeeae0;
+  --l1-bg-active: #e6e1d6;
+  --l1-bg-reader-col: #f7f4ed;
+  --l1-ink-primary: #1e1c18;
+  --l1-ink-secondary: #524e47;
+  --l1-ink-muted: #767168;
+  --l1-ink-faint: #9e988d;
+  --l1-ink-inverse: #fdfcf9;
+  --l1-hairline: #e5e0d6;
+  --l1-hairline-strong: #cfc8bc;
+  --l1-accent: #1c5ec2;
+  --l1-accent-text: #154ca3;
+  --l1-accent-tint: rgba(28, 94, 194, 0.08);
+  --l1-accent-ring: rgba(28, 94, 194, 0.24);
+  --l1-success: #246e42;
+  --l1-success-tint: rgba(36, 110, 66, 0.09);
+  --l1-warning: #9a5a12;
+  --l1-warning-tint: rgba(154, 90, 18, 0.10);
+  --l1-danger: #b5382f;
+  --l1-danger-tint: rgba(181, 56, 47, 0.09);
+  --l1-info: #176c85;
+  --l1-info-tint: rgba(23, 108, 133, 0.09);
+  --l1-plum: #6d4b7d;
+  --l1-plum-tint: rgba(109, 75, 125, 0.09);
+  --l1-shadow-soft: rgba(36, 31, 23, 0.06);
+  --l1-shadow-mid: rgba(36, 31, 23, 0.11);
+  --l1-shadow-deep: rgba(36, 31, 23, 0.16);
+  --l1-glass-drawer: rgba(253, 252, 249, 0.92);
+  --l1-glass-popover: rgba(255, 254, 252, 0.96);
+  --l1-swatch-xuanzhi: #fdfcf9;
+  --l1-swatch-sujian: #f5ebd8;
+  --l1-swatch-yueying: #e3e7ed;
+  --l1-swatch-zhimoye: #2a2622;
+}
+
+:root[data-theme="sujian"] {
+  color-scheme: light;
+  --l1-bg-desk: #e5dfd1;
+  --l1-bg-sidebar: #efe9dc;
+  --l1-bg-paper: #faf5e9;
+  --l1-bg-elevated: #fffcf4;
+  --l1-bg-subtle: #f1eadb;
+  --l1-bg-hover: #e8e0cf;
+  --l1-bg-active: #dfd6c3;
+  --l1-bg-reader-col: #f3ecdd;
+  --l1-ink-primary: #252019;
+  --l1-ink-secondary: #5a5145;
+  --l1-ink-muted: #7d7263;
+  --l1-ink-faint: #a49888;
+  --l1-ink-inverse: #faf5e9;
+  --l1-hairline: #dfd7c6;
+  --l1-hairline-strong: #c7bca7;
+  --l1-accent: #185ab8;
+  --l1-accent-text: #124896;
+  --l1-accent-tint: rgba(24, 90, 184, 0.09);
+  --l1-accent-ring: rgba(24, 90, 184, 0.24);
+  --l1-success: #296d3d;
+  --l1-success-tint: rgba(41, 109, 61, 0.10);
+  --l1-warning: #92540d;
+  --l1-warning-tint: rgba(146, 84, 13, 0.11);
+  --l1-danger: #ad372b;
+  --l1-danger-tint: rgba(173, 55, 43, 0.10);
+  --l1-info: #17677c;
+  --l1-info-tint: rgba(23, 103, 124, 0.10);
+  --l1-plum: #6b4875;
+  --l1-plum-tint: rgba(107, 72, 117, 0.10);
+  --l1-shadow-soft: rgba(54, 42, 26, 0.07);
+  --l1-shadow-mid: rgba(54, 42, 26, 0.13);
+  --l1-shadow-deep: rgba(54, 42, 26, 0.18);
+  --l1-glass-drawer: rgba(250, 245, 233, 0.92);
+  --l1-glass-popover: rgba(255, 252, 244, 0.96);
+  --l1-swatch-xuanzhi: #fdfcf9;
+  --l1-swatch-sujian: #f5ebd8;
+  --l1-swatch-yueying: #e3e7ed;
+  --l1-swatch-zhimoye: #2a2622;
+}
+
+:root[data-theme="yueying"] {
+  color-scheme: light;
+  --l1-bg-desk: #dce0e6;
+  --l1-bg-sidebar: #e6e9ef;
+  --l1-bg-paper: #f1f3f6;
+  --l1-bg-elevated: #f8f9fb;
+  --l1-bg-subtle: #e7eaf0;
+  --l1-bg-hover: #dde2ea;
+  --l1-bg-active: #d3d9e3;
+  --l1-bg-reader-col: #eaeef4;
+  --l1-ink-primary: #1a2028;
+  --l1-ink-secondary: #495361;
+  --l1-ink-muted: #6b7584;
+  --l1-ink-faint: #929ca9;
+  --l1-ink-inverse: #f8f9fb;
+  --l1-hairline: #d4dae2;
+  --l1-hairline-strong: #bac3ce;
+  --l1-accent: #1d64cc;
+  --l1-accent-text: #1551ab;
+  --l1-accent-tint: rgba(29, 100, 204, 0.09);
+  --l1-accent-ring: rgba(29, 100, 204, 0.25);
+  --l1-success: #1f6f45;
+  --l1-success-tint: rgba(31, 111, 69, 0.10);
+  --l1-warning: #925b13;
+  --l1-warning-tint: rgba(146, 91, 19, 0.11);
+  --l1-danger: #b43933;
+  --l1-danger-tint: rgba(180, 57, 51, 0.10);
+  --l1-info: #136b89;
+  --l1-info-tint: rgba(19, 107, 137, 0.10);
+  --l1-plum: #65497f;
+  --l1-plum-tint: rgba(101, 73, 127, 0.10);
+  --l1-shadow-soft: rgba(22, 30, 44, 0.07);
+  --l1-shadow-mid: rgba(22, 30, 44, 0.12);
+  --l1-shadow-deep: rgba(22, 30, 44, 0.18);
+  --l1-glass-drawer: rgba(241, 243, 246, 0.92);
+  --l1-glass-popover: rgba(248, 249, 251, 0.96);
+  --l1-swatch-xuanzhi: #fdfcf9;
+  --l1-swatch-sujian: #f5ebd8;
+  --l1-swatch-yueying: #e3e7ed;
+  --l1-swatch-zhimoye: #2a2622;
+}
+
+:root[data-theme="zhimoye"] {
+  color-scheme: dark;
+  --l1-bg-desk: #1c1916;
+  --l1-bg-sidebar: #23201c;
+  --l1-bg-paper: #2b2723;
+  --l1-bg-elevated: #35302a;
+  --l1-bg-subtle: #312c27;
+  --l1-bg-hover: #3a342e;
+  --l1-bg-active: #443d36;
+  --l1-bg-reader-col: #26221e;
+  --l1-ink-primary: #efe9df;
+  --l1-ink-secondary: #c4bdb0;
+  --l1-ink-muted: #9c9487;
+  --l1-ink-faint: #6f685e;
+  --l1-ink-inverse: #1c1916;
+  --l1-hairline: #3d3731;
+  --l1-hairline-strong: #514a42;
+  --l1-accent: #449aff;
+  --l1-accent-text: #74b7ff;
+  --l1-accent-tint: rgba(68, 154, 255, 0.16);
+  --l1-accent-ring: rgba(68, 154, 255, 0.34);
+  --l1-success: #48c470;
+  --l1-success-tint: rgba(72, 196, 112, 0.15);
+  --l1-warning: #f0a53c;
+  --l1-warning-tint: rgba(240, 165, 60, 0.16);
+  --l1-danger: #f07d70;
+  --l1-danger-tint: rgba(240, 125, 112, 0.15);
+  --l1-info: #62cce8;
+  --l1-info-tint: rgba(98, 204, 232, 0.15);
+  --l1-plum: #c298d8;
+  --l1-plum-tint: rgba(194, 152, 216, 0.16);
+  --l1-shadow-soft: rgba(0, 0, 0, 0.24);
+  --l1-shadow-mid: rgba(0, 0, 0, 0.42);
+  --l1-shadow-deep: rgba(0, 0, 0, 0.56);
+  --l1-glass-drawer: rgba(43, 39, 35, 0.93);
+  --l1-glass-popover: rgba(53, 48, 42, 0.97);
+  --l1-swatch-xuanzhi: #fdfcf9;
+  --l1-swatch-sujian: #f5ebd8;
+  --l1-swatch-yueying: #e3e7ed;
+  --l1-swatch-zhimoye: #2a2622;
+}
+
+/* ==========================================================================
+   LAYER 2 — SEMANTIC & DESIGN TOKENS (ZERO LITERAL COLOR VALUES)
+   ========================================================================== */
+:root {
+  --surface-desk: var(--l1-bg-desk);
+  --surface-sidebar: var(--l1-bg-sidebar);
+  --surface-paper: var(--l1-bg-paper);
+  --surface-elevated: var(--l1-bg-elevated);
+  --surface-subtle: var(--l1-bg-subtle);
+  --surface-hover: var(--l1-bg-hover);
+  --surface-active: var(--l1-bg-active);
+  --surface-reader-col: var(--l1-bg-reader-col);
+  --surface-glass-drawer: var(--l1-glass-drawer);
+  --surface-glass-popover: var(--l1-glass-popover);
+
+  --ink-primary: var(--l1-ink-primary);
+  --ink-secondary: var(--l1-ink-secondary);
+  --ink-muted: var(--l1-ink-muted);
+  --ink-faint: var(--l1-ink-faint);
+  --ink-inverse: var(--l1-ink-inverse);
+
+  --border-hairline: var(--l1-hairline);
+  --border-strong: var(--l1-hairline-strong);
+
+  --tone-accent: var(--l1-accent);
+  --tone-accent-text: var(--l1-accent-text);
+  --tone-accent-tint: var(--l1-accent-tint);
+  --tone-accent-ring: var(--l1-accent-ring);
+
+  --tone-success: var(--l1-success);
+  --tone-success-tint: var(--l1-success-tint);
+  --tone-warning: var(--l1-warning);
+  --tone-warning-tint: var(--l1-warning-tint);
+  --tone-danger: var(--l1-danger);
+  --tone-danger-tint: var(--l1-danger-tint);
+  --tone-info: var(--l1-info);
+  --tone-info-tint: var(--l1-info-tint);
+  --tone-plum: var(--l1-plum);
+  --tone-plum-tint: var(--l1-plum-tint);
+
+  --shadow-popover: 0 2px 6px var(--l1-shadow-soft), 0 14px 36px -4px var(--l1-shadow-mid), 0 0 0 1px var(--border-hairline);
+  --shadow-drawer: -1px 0 0 var(--border-hairline), -12px 0 40px -6px var(--l1-shadow-mid), -2px 0 12px var(--l1-shadow-soft);
+  --shadow-pill: 0 1px 2px var(--l1-shadow-soft);
+
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-display: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+  --font-emphasis: "Kaiti SC", "STKaiti", "KaiTi", "FangSong", "Noto Serif CJK SC", serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  --ease-editorial: cubic-bezier(0.23, 1, 0.32, 1);
+  --motion-fast: 130ms;
+  --motion-base: 200ms;
+  --motion-drawer: 280ms;
+}
+
+/* ==========================================================================
+   LAYER 3 — COMPONENTS (100% TOKEN DRIVEN, ZERO LEFT-BORDER DECORATIONS)
+   ========================================================================== */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--surface-desk);
+  color: var(--ink-primary);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--tone-accent);
+  outline-offset: 1px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.quote-kai {
+  font-family: var(--font-emphasis);
+  font-style: normal;
+}
+
+/* Workspace Shell */
+.app-shell {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1fr);
+  height: 100vh;
+  width: 100%;
+  overflow: hidden;
+  background: var(--surface-desk);
+}
+
+/* Left Unified "故事" Sidebar */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-sidebar);
+  border-right: 1px solid var(--border-hairline);
+  padding: 14px 10px 14px 12px;
+  overflow-y: auto;
+  user-select: none;
+}
+
+.book-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 8px 14px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.book-seal {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-paper);
+  box-shadow: 0 0 0 1px var(--border-hairline), var(--shadow-pill);
+  display: grid;
+  place-items: center;
+  color: var(--ink-primary);
+  flex-shrink: 0;
+}
+
+.book-meta {
+  min-width: 0;
+}
+
+.book-title {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink-primary);
+  line-height: 1.25;
+}
+
+.book-vol {
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-top: 1px;
+}
+
+.side-section-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  letter-spacing: 0.04em;
+  padding: 8px 10px 4px;
+}
+
+.side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.side-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--ink-secondary);
+  font-size: 13px;
+  text-align: left;
+  transition: background var(--motion-fast) var(--ease-editorial), color var(--motion-fast) var(--ease-editorial);
+}
+
+.side-nav-item:hover {
+  background: var(--surface-hover);
+  color: var(--ink-primary);
+}
+
+.side-nav-item.active {
+  background: var(--surface-paper);
+  color: var(--ink-primary);
+  font-weight: 500;
+  box-shadow: 0 0 0 1px var(--border-hairline), var(--shadow-pill);
+}
+
+.side-nav-item.peer {
+  color: var(--ink-muted);
+}
+
+.side-nav-item svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  opacity: 0.78;
+}
+
+.side-nav-item.active svg {
+  color: var(--tone-accent-text);
+  opacity: 1;
+}
+
+.side-nav-count {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.side-nav-item.active .side-nav-count {
+  color: var(--tone-accent-text);
+  font-weight: 500;
+}
+
+.side-divider {
+  height: 1px;
+  background: var(--border-hairline);
+  margin: 12px 8px 8px;
+}
+
+.tree-group {
+  margin-bottom: 6px;
+}
+
+.tree-folder {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.tree-entry {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px 4px 24px;
+  border-radius: var(--radius-xs);
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  width: 100%;
+  text-align: left;
+  transition: background var(--motion-fast) var(--ease-editorial);
+}
+
+.tree-entry:hover {
+  background: var(--surface-hover);
+  color: var(--ink-primary);
+}
+
+.tree-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--ink-faint);
+  flex-shrink: 0;
+}
+
+.tree-entry-tag {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: var(--ink-faint);
+}
+
+/* Main Workspace Column */
+.workspace-main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100vh;
+  background: var(--surface-paper);
+  overflow: hidden;
+}
+
+/* Top Utility Bar */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 48px;
+  padding: 0 28px;
+  background: var(--surface-paper);
+  border-bottom: 1px solid var(--border-hairline);
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.crumb-root {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.crumb-sep {
+  color: var(--ink-faint);
+  font-size: 12px;
+}
+
+.crumb-current {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  letter-spacing: 0.01em;
+}
+
+.topbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.control-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.control-caption {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.seg-pill-bar {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+  gap: 1px;
+}
+
+.seg-pill-btn {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background var(--motion-fast) var(--ease-editorial), color var(--motion-fast) var(--ease-editorial), box-shadow var(--motion-fast) var(--ease-editorial);
+}
+
+.seg-pill-btn:hover {
+  color: var(--ink-primary);
+}
+
+.seg-pill-btn.active {
+  background: var(--surface-elevated);
+  color: var(--ink-primary);
+  font-weight: 500;
+  box-shadow: var(--shadow-pill), 0 0 0 1px var(--border-hairline);
+}
+
+.theme-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  flex-shrink: 0;
+}
+
+.swatch-xuanzhi { background: var(--l1-swatch-xuanzhi); }
+.swatch-sujian { background: var(--l1-swatch-sujian); }
+.swatch-yueying { background: var(--l1-swatch-yueying); }
+.swatch-zhimoye { background: var(--l1-swatch-zhimoye); }
+
+/* Scrollable Page Canvas */
+.page-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 18px 28px 40px;
+}
+
+.page-container {
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+/* Sub-toolbar (Filters + Search + Primary Action) */
+.filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 13px;
+  flex-wrap: wrap;
+}
+
+.filter-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 1px solid var(--border-hairline);
+  padding-bottom: 0;
+}
+
+.filter-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px 2px;
+  font-size: 13px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  transition: color var(--motion-fast) var(--ease-editorial);
+}
+
+.filter-tab:hover {
+  color: var(--ink-primary);
+}
+
+.filter-tab.active {
+  color: var(--ink-primary);
+  font-weight: 500;
+}
+
+.filter-tab.active::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--ink-primary);
+}
+
+.tab-count {
+  font-size: 11.5px;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.filter-tab.active .tab-count {
+  color: var(--ink-secondary);
+}
+
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+  width: 196px;
+  transition: box-shadow var(--motion-fast) var(--ease-editorial), background var(--motion-fast) var(--ease-editorial);
+}
+
+.search-box:focus-within {
+  background: var(--surface-elevated);
+  box-shadow: inset 0 0 0 1px var(--tone-accent), 0 0 0 3px var(--tone-accent-tint);
+}
+
+.search-box svg {
+  width: 13.5px;
+  height: 13.5px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.search-box input {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--ink-primary);
+}
+
+.search-box input::placeholder {
+  color: var(--ink-faint);
+}
+
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  background: var(--ink-primary);
+  color: var(--ink-inverse);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: opacity var(--motion-fast) var(--ease-editorial), transform var(--motion-fast) var(--ease-editorial);
+}
+
+.btn-primary:hover {
+  opacity: 0.88;
+}
+
+.btn-primary:active {
+  transform: scale(0.985);
+}
+
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+  white-space: nowrap;
+  transition: background var(--motion-fast) var(--ease-editorial), color var(--motion-fast) var(--ease-editorial);
+}
+
+.btn-ghost:hover {
+  background: var(--surface-hover);
+  color: var(--ink-primary);
+}
+
+.btn-accent-soft {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  background: var(--tone-accent-tint);
+  color: var(--tone-accent-text);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background var(--motion-fast) var(--ease-editorial);
+}
+
+.btn-accent-soft:hover {
+  background: var(--tone-accent-ring);
+}
+
+/* ==========================================================================
+   PAGE 1 — FORESHADOWING LEDGER (EDITORIAL INDEX + SVG CHAPTER RAIL)
+   ========================================================================== */
+.ledger-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px 8px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.legend-items {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ledger-head {
+  display: grid;
+  grid-template-columns: minmax(210px, 1.35fr) 92px minmax(260px, 1.55fr) 150px 136px;
+  gap: 12px;
+  align-items: center;
+  padding: 7px 12px;
+  border-top: 1px solid var(--border-hairline);
+  border-bottom: 1px solid var(--border-hairline);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  user-select: none;
+}
+
+.ledger-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.ledger-row {
+  display: grid;
+  grid-template-columns: minmax(210px, 1.35fr) 92px minmax(260px, 1.55fr) 150px 136px;
+  gap: 12px;
+  align-items: center;
+  padding: 13px 12px;
+  border-bottom: 1px solid var(--border-hairline);
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--ease-editorial);
+}
+
+.ledger-row:hover {
+  background: var(--surface-subtle);
+}
+
+.ledger-row.selected {
+  background: var(--tone-accent-tint);
+}
+
+.fs-title-cell {
+  min-width: 0;
+}
+
+.fs-title-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.imp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+}
+
+.imp-main { background: var(--tone-accent); }
+.imp-side { background: var(--ink-muted); }
+.imp-minor { background: var(--ink-faint); }
+
+.fs-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fs-row-dropped .fs-name {
+  color: var(--ink-muted);
+  text-decoration: line-through;
+}
+
+.kind-tag {
+  font-size: 11px;
+  color: var(--ink-muted);
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.fs-sub-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding-left: 13px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.touch-notice {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--tone-warning);
+  background: var(--tone-warning-tint);
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.stage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  width: fit-content;
+}
+
+.stage-unplanted { background: var(--surface-subtle); color: var(--ink-muted); }
+.stage-planted { background: var(--tone-info-tint); color: var(--tone-info); }
+.stage-echoing { background: var(--tone-accent-tint); color: var(--tone-accent-text); }
+.stage-partial { background: var(--tone-plum-tint); color: var(--tone-plum); }
+.stage-paidOff { background: var(--tone-success-tint); color: var(--tone-success); }
+.stage-dropped { background: var(--surface-subtle); color: var(--ink-faint); }
+
+.rail-cell {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rail-svg {
+  width: 100%;
+  height: 36px;
+  display: block;
+  overflow: visible;
+}
+
+.silence-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12.5px;
+}
+
+.silence-main {
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.silence-warn {
+  color: var(--tone-warning);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.silence-sub {
+  color: var(--ink-muted);
+  font-size: 11.5px;
+}
+
+.next-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.next-plan {
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.unplanned-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  font-size: 11px;
+  color: var(--tone-warning);
+  background: var(--tone-warning-tint);
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+}
+
+.quiet-ok {
+  font-size: 11.5px;
+  color: var(--ink-faint);
+}
+
+/* ==========================================================================
+   PAGE 2 — SECRETS MATRIX (KNOWLEDGE GAP + READER COLUMN)
+   ========================================================================== */
+.cast-picker-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  flex-wrap: wrap;
+}
+
+.cast-picker-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.cast-label {
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-right: 2px;
+}
+
+.cast-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  color: var(--ink-muted);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+  transition: background var(--motion-fast) var(--ease-editorial), color var(--motion-fast) var(--ease-editorial), box-shadow var(--motion-fast) var(--ease-editorial);
+}
+
+.cast-chip:hover {
+  color: var(--ink-primary);
+  background: var(--surface-hover);
+}
+
+.cast-chip.selected {
+  background: var(--surface-elevated);
+  color: var(--ink-primary);
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--border-strong), var(--shadow-pill);
+}
+
+.cast-chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--ink-faint);
+}
+
+.cast-chip.selected .cast-chip-dot {
+  background: var(--tone-accent);
+}
+
+.matrix-hint {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.matrix-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.secrets-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.secrets-table th {
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border-hairline);
+  user-select: none;
+  vertical-align: middle;
+}
+
+.secrets-table th.col-secret {
+  width: 224px;
+}
+
+.secrets-table th.col-reader {
+  width: 218px;
+  background: var(--surface-reader-col);
+  box-shadow: inset 1px 0 0 var(--border-hairline);
+  color: var(--ink-secondary);
+}
+
+.secrets-table td {
+  padding: 12px 10px;
+  border-bottom: 1px solid var(--border-hairline);
+  vertical-align: top;
+}
+
+.secrets-table td.reader-cell {
+  background: var(--surface-reader-col);
+  box-shadow: inset 1px 0 0 var(--border-hairline);
+}
+
+.secret-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.secret-title {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink-primary);
+}
+
+.secrecy-pill {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  white-space: nowrap;
+}
+
+.secrecy-topSecret {
+  background: var(--tone-plum-tint);
+  color: var(--tone-plum);
+}
+
+.secrecy-secret {
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+}
+
+.secrecy-trade {
+  background: var(--tone-info-tint);
+  color: var(--tone-info);
+}
+
+.secret-subject {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  margin-top: 3px;
+}
+
+.know-cell-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  min-height: 44px;
+  padding: 5px 7px;
+  margin: -5px -7px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+  transition: background var(--motion-fast) var(--ease-editorial), box-shadow var(--motion-fast) var(--ease-editorial);
+}
+
+.know-cell-btn:hover {
+  background: var(--surface-subtle);
+}
+
+.know-cell-btn.editing {
+  background: var(--tone-accent-tint);
+  box-shadow: inset 0 0 0 1px var(--tone-accent-ring);
+}
+
+.know-status-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.know-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  flex-shrink: 0;
+}
+
+.deg-knows .know-dot { background: var(--tone-success); }
+.deg-knows .know-word { color: var(--ink-primary); font-weight: 500; }
+
+.deg-misbelieves .know-dot { background: var(--tone-plum); }
+.deg-misbelieves .know-word { color: var(--tone-plum); font-weight: 500; }
+
+.deg-suspects .know-dot { background: var(--tone-info); }
+.deg-suspects .know-word { color: var(--tone-info); font-weight: 500; }
+
+.deg-forgot .know-dot { background: var(--ink-faint); }
+.deg-forgot .know-word { color: var(--ink-muted); }
+
+.deg-unaware .know-dot { background: transparent; box-shadow: inset 0 0 0 1.2px var(--border-strong); }
+.deg-unaware .know-word { color: var(--ink-faint); }
+
+.know-meta {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  line-height: 1.4;
+}
+
+.know-belief {
+  font-family: var(--font-emphasis);
+  font-style: normal;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  line-height: 1.4;
+}
+
+.relay-warn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: var(--radius-xs);
+  background: var(--tone-warning-tint);
+  color: var(--tone-warning);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.reader-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.reader-place {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  margin-top: 3px;
+}
+
+.reader-plan {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+  margin-top: 4px;
+}
+
+.reader-unplanned {
+  color: var(--tone-warning);
+}
+
+/* ==========================================================================
+   PAGE 3 — DECISIONS & GUARDS (PENDING BOARD + GUARD CAPSULE RAILS)
+   ========================================================================== */
+.section-block {
+  margin-bottom: 14px;
+}
+
+.section-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.section-heading {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.section-badge {
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.section-right-hint {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.decision-row {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border-hairline);
+  transition: background var(--motion-fast) var(--ease-editorial);
+}
+
+.decision-row:hover {
+  background: var(--surface-subtle);
+}
+
+.dec-top-line {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.dec-title-wrap {
+  min-width: 0;
+  flex: 1;
+}
+
+.dec-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-primary);
+  line-height: 1.45;
+}
+
+.dec-meta-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.due-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.due-overdue {
+  background: var(--tone-warning-tint);
+  color: var(--tone-warning);
+  font-weight: 500;
+}
+
+.due-normal {
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+}
+
+.ref-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+}
+
+.candidate-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.candidate-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-paper);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+  text-align: left;
+  transition: background var(--motion-fast) var(--ease-editorial), box-shadow var(--motion-fast) var(--ease-editorial);
+}
+
+.candidate-opt:hover {
+  background: var(--surface-elevated);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+
+.candidate-opt.picked {
+  background: var(--tone-accent-tint);
+  box-shadow: inset 0 0 0 1px var(--tone-accent);
+}
+
+.cand-radio {
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1.4px var(--border-strong);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.candidate-opt.picked .cand-radio {
+  box-shadow: inset 0 0 0 1.4px var(--tone-accent);
+}
+
+.cand-radio-inner {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: transparent;
+}
+
+.candidate-opt.picked .cand-radio-inner {
+  background: var(--tone-accent);
+}
+
+.cand-text-title {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-primary);
+}
+
+.cand-text-desc {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.dec-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Decided Rule + Guard Capsule Rail */
+.dec-conclusion {
+  font-size: 13px;
+  color: var(--ink-primary);
+  margin-top: 4px;
+}
+
+.dec-reason {
+  font-family: var(--font-emphasis);
+  font-style: normal;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  margin-top: 3px;
+}
+
+.guard-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.guard-capsule-row {
+  display: grid;
+  grid-template-columns: 74px minmax(190px, 1fr) 210px 108px;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+}
+
+.guard-kind {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.guard-kind-reader {
+  background: var(--tone-info-tint);
+  color: var(--tone-info);
+}
+
+.guard-kind-address {
+  background: var(--tone-plum-tint);
+  color: var(--tone-plum);
+}
+
+.guard-rule-text {
+  font-size: 12px;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.guard-track-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.guard-track-bar {
+  position: relative;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-paper);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+  overflow: visible;
+}
+
+.guard-track-fill {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  border-radius: var(--radius-pill);
+  background: var(--tone-accent);
+  opacity: 0.72;
+}
+
+.guard-track-fill.violated {
+  background: var(--tone-danger);
+  opacity: 0.85;
+}
+
+.guard-cursor-tick {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--ink-primary);
+}
+
+.guard-track-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.guard-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.guard-ok { color: var(--tone-success); }
+.guard-bad { color: var(--tone-danger); }
+
+/* ==========================================================================
+   FRAMELESS RIGHT-SLIDE PAPER DRAWER (ZERO LEFT-BORDER)
+   ========================================================================== */
+.drawer-panel {
+  position: fixed;
+  top: 48px;
+  right: 0;
+  bottom: 0;
+  width: 412px;
+  max-width: calc(100vw - 240px);
+  background: var(--surface-glass-drawer);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  box-shadow: var(--shadow-drawer);
+  display: flex;
+  flex-direction: column;
+  z-index: 40;
+  transform: translateX(104%);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform var(--motion-drawer) var(--ease-editorial), opacity var(--motion-base) var(--ease-editorial);
+}
+
+.drawer-panel.open {
+  transform: translateX(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.drawer-kicker {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.drawer-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  margin-top: 2px;
+}
+
+.icon-close-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+  color: var(--ink-muted);
+  transition: background var(--motion-fast) var(--ease-editorial), color var(--motion-fast) var(--ease-editorial);
+}
+
+.icon-close-btn:hover {
+  background: var(--surface-hover);
+  color: var(--ink-primary);
+}
+
+.drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.field-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.field-row-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+}
+
+.field-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.field-input,
+.field-select,
+.field-textarea {
+  width: 100%;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+  padding: 6px 9px;
+  font-size: 13px;
+  color: var(--ink-primary);
+  transition: box-shadow var(--motion-fast) var(--ease-editorial);
+}
+
+.field-input,
+.field-select {
+  height: 32px;
+}
+
+.field-textarea {
+  min-height: 64px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.field-input:focus,
+.field-select:focus,
+.field-textarea:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--tone-accent), 0 0 0 3px var(--tone-accent-tint);
+}
+
+.drawer-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  padding-top: 8px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.node-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.node-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+}
+
+.node-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.node-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.node-ch-pill {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.node-source-tag {
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+}
+
+.node-del-btn {
+  font-size: 11px;
+  color: var(--ink-muted);
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+}
+
+.node-del-btn:hover {
+  background: var(--tone-danger-tint);
+  color: var(--tone-danger);
+}
+
+.node-note-text {
+  font-family: var(--font-emphasis);
+  font-style: normal;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.add-node-box {
+  padding: 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.drawer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border-hairline);
+  background: var(--surface-glass-drawer);
+}
+
+/* ==========================================================================
+   APPLE-FOOTNOTE ANCHORED POPOVER (SECRETS CELL EDITOR)
+   ========================================================================== */
+.cell-popover {
+  position: fixed;
+  width: 304px;
+  background: var(--surface-glass-popover);
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-popover);
+  padding: 12px 14px;
+  z-index: 60;
+  display: none;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.cell-popover.open {
+  display: flex;
+}
+
+.pop-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.pop-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.pop-sub {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  margin-top: 1px;
+}
+
+.degree-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.degree-opt {
+  height: 27px;
+  border-radius: var(--radius-xs);
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+  background: var(--surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+  transition: background var(--motion-fast) var(--ease-editorial), color var(--motion-fast) var(--ease-editorial);
+}
+
+.degree-opt:hover {
+  background: var(--surface-hover);
+  color: var(--ink-primary);
+}
+
+.degree-opt.active {
+  background: var(--tone-accent-tint);
+  color: var(--tone-accent-text);
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--tone-accent);
+}
+
+.pop-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+/* Status Toast (Non-blocking, bottom-right) */
+.status-toast {
+  position: fixed;
+  right: 22px;
+  bottom: 18px;
+  padding: 8px 13px;
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  color: var(--ink-primary);
+  font-size: 12.5px;
+  box-shadow: var(--shadow-popover);
+  z-index: 80;
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition: opacity var(--motion-base) var(--ease-editorial), transform var(--motion-base) var(--ease-editorial);
+}
+
+.status-toast.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.empty-state {
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+@media (max-width: 960px) {
+  .app-shell {
+    grid-template-columns: 188px minmax(0, 1fr);
+  }
+  .ledger-head,
+  .ledger-row {
+    grid-template-columns: minmax(160px, 1.3fr) 82px minmax(180px, 1.4fr) 118px 110px;
+    gap: 8px;
+  }
+  .guard-capsule-row {
+    grid-template-columns: 68px 1fr 140px 84px;
+  }
+}
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- LEFT UNIFIED "故事" SIDEBAR -->
+  <aside class="sidebar" aria-label="故事侧栏">
+    <div class="book-brand">
+      <div class="book-seal" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/>
+        </svg>
+      </div>
+      <div class="book-meta">
+        <div class="book-title">星瑕</div>
+        <div class="book-vol">第一卷 · 伪装日常</div>
+      </div>
+    </div>
+
+    <div class="side-section-label">故事总览</div>
+    <nav class="side-nav" id="sideNav">
+      <button type="button" class="side-nav-item peer" data-peer="causal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="12" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8.5 7.2 15.5 10.8M8.5 16.8l7-3.6"/></svg>
+        <span>因果网</span>
+      </button>
+      <button type="button" class="side-nav-item peer" data-peer="arrange">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="12" height="4" rx="1"/><rect x="3" y="16" width="15" height="4" rx="1"/></svg>
+        <span>章节编排</span>
+      </button>
+      <button type="button" class="side-nav-item active" data-page="ledger" aria-current="page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+        <span>伏笔账本</span>
+        <span class="side-nav-count" id="navCountLedger">4</span>
+      </button>
+      <button type="button" class="side-nav-item" data-page="secrets">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.06 12.35a1 1 0 0 1 0-.7C3.42 7.5 7.36 4.5 12 4.5c4.64 0 8.58 3 9.94 7.15a1 1 0 0 1 0 .7C20.58 16.5 16.64 19.5 12 19.5c-4.64 0-8.58-3-9.94-7.15"/><circle cx="12" cy="12" r="3"/></svg>
+        <span>谁知道什么</span>
+        <span class="side-nav-count" id="navCountSecrets">5</span>
+      </button>
+      <button type="button" class="side-nav-item" data-page="decisions">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 8 4-8 4-8-4 8-4Z"/><path d="M4 12l8 4 8-4"/><path d="M4 17l8 4 8-4"/></svg>
+        <span>待定与约束</span>
+        <span class="side-nav-count" id="navCountDecisions">3</span>
+      </button>
+    </nav>
+
+    <div class="side-divider"></div>
+    <div class="side-section-label">设定条目</div>
+    <div class="tree-group">
+      <div class="tree-folder">人物</div>
+      <button type="button" class="tree-entry" data-entry="星瑕"><span class="tree-dot"></span><span>星瑕</span><span class="tree-entry-tag">主角</span></button>
+      <button type="button" class="tree-entry" data-entry="星瑾"><span class="tree-dot"></span><span>星瑾</span><span class="tree-entry-tag">妹妹</span></button>
+      <button type="button" class="tree-entry" data-entry="彗"><span class="tree-dot"></span><span>彗</span><span class="tree-entry-tag">挚友</span></button>
+      <button type="button" class="tree-entry" data-entry="父母"><span class="tree-dot"></span><span>父母</span><span class="tree-entry-tag">伏线</span></button>
+      <button type="button" class="tree-entry" data-entry="魔法精灵"><span class="tree-dot"></span><span>魔法精灵</span><span class="tree-entry-tag">知情</span></button>
+    </div>
+    <div class="tree-group">
+      <div class="tree-folder">物件与地点</div>
+      <button type="button" class="tree-entry" data-entry="替身魔偶"><span class="tree-dot"></span><span>替身魔偶</span><span class="tree-entry-tag">敏感</span></button>
+      <button type="button" class="tree-entry" data-entry="两万元银行卡"><span class="tree-dot"></span><span>两万元银行卡</span></button>
+      <button type="button" class="tree-entry" data-entry="软禁旧址"><span class="tree-dot"></span><span>软禁旧址</span></button>
+    </div>
+  </aside>
+
+  <!-- MAIN EDITORIAL WORKSPACE -->
+  <main class="workspace-main">
+    <header class="topbar">
+      <div class="breadcrumb">
+        <span class="crumb-root">故事</span>
+        <span class="crumb-sep" aria-hidden="true">›</span>
+        <h1 class="crumb-current" id="pageTitle" style="margin:0;">伏笔账本</h1>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="control-group">
+          <span class="control-caption">读到</span>
+          <div class="seg-pill-bar" id="chapterSwitcher" role="group" aria-label="阅读位置切换">
+            <button type="button" class="seg-pill-btn num" data-pos="1">第 1 章</button>
+            <button type="button" class="seg-pill-btn num" data-pos="2">第 2 章</button>
+            <button type="button" class="seg-pill-btn num" data-pos="3">第 3 章</button>
+            <button type="button" class="seg-pill-btn active" data-pos="latest">全书最新</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="seg-pill-bar" id="themeSwitcher" role="group" aria-label="主题切换">
+            <button type="button" class="seg-pill-btn active" data-theme-pick="xuanzhi"><span class="theme-swatch swatch-xuanzhi"></span>宣纸白</button>
+            <button type="button" class="seg-pill-btn" data-theme-pick="sujian"><span class="theme-swatch swatch-sujian"></span>素笺暖</button>
+            <button type="button" class="seg-pill-btn" data-theme-pick="yueying"><span class="theme-swatch swatch-yueying"></span>月影灰</button>
+            <button type="button" class="seg-pill-btn" data-theme-pick="zhimoye"><span class="theme-swatch swatch-zhimoye"></span>纸墨夜</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="page-scroll" id="pageScroll">
+      <div class="page-container" id="pageRoot"></div>
+    </div>
+
+    <!-- FRAMELESS RIGHT-SLIDE PAPER DRAWER -->
+    <aside class="drawer-panel" id="drawerPanel" aria-label="右侧纸笺编辑抽屉" aria-hidden="true">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-kicker" id="drawerKicker">伏笔笺</div>
+          <div class="drawer-title" id="drawerTitle">详情</div>
+        </div>
+        <button type="button" class="icon-close-btn" id="drawerCloseBtn" aria-label="关闭抽屉">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="drawer-body" id="drawerBody"></div>
+      <div class="drawer-footer" id="drawerFooter"></div>
+    </aside>
+  </main>
+</div>
+
+<!-- APPLE-FOOTNOTE ANCHORED POPOVER FOR SECRETS MATRIX CELLS -->
+<div class="cell-popover" id="cellPopover" role="dialog" aria-label="编辑知情状态"></div>
+
+<!-- NON-BLOCKING STATUS TOAST -->
+<div class="status-toast" id="statusToast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  /* ========================================================================
+     AUTHENTIC 《星瑕》 DATA MODEL (ALIGNED WITH PLOT SPECS)
+     ======================================================================== */
+  const CHAPTERS = [
+    { ch: 1, title: "第 1 章 认知滤镜", written: true },
+    { ch: 2, title: "第 2 章 草莓蛋糕与那张卡", written: true },
+    { ch: 3, title: "第 3 章 推回来的卡", written: true },
+    { ch: 4, title: "第 4 章 家长会与旧账", written: false },
+    { ch: 5, title: "第 5 章 暗流初动", written: false },
+    { ch: 8, title: "第 8 章 裂隙", written: false },
+    { ch: 12, title: "第 12 章 穹顶之下", written: false }
+  ];
+
+  const CHARACTERS = [
+    { id: "xia", name: "星瑕", role: "主角" },
+    { id: "jin", name: "星瑾", role: "妹妹" },
+    { id: "parents", name: "父母", role: "伏线" },
+    { id: "sprite", name: "魔法精灵", role: "知情" },
+    { id: "hui", name: "彗", role: "挚友" }
+  ];
+
+  const KIND_LABELS = {
+    setupPayoff: "埋设回收",
+    mystery: "悬念",
+    motif: "意象",
+    prophecy: "预言"
+  };
+
+  const IMP_LABELS = {
+    main: "主线",
+    side: "支线",
+    minor: "次要"
+  };
+
+  const ROLE_LABELS = {
+    plant: "埋下",
+    echo: "呼应",
+    mislead: "误导",
+    partial: "部分回收",
+    payoff: "回收"
+  };
+
+  const STAGE_LABELS = {
+    unplanted: "未埋",
+    planted: "已埋",
+    echoing: "呼应中",
+    partial: "部分回收",
+    payoff: "已回收",
+    dropped: "已放弃"
+  };
+
+  const SECRECY_LABELS = {
+    topSecret: "绝密",
+    secret: "保密",
+    trade: "行内"
+  };
+
+  const DEGREE_LABELS = {
+    knows: "知道",
+    misbelieves: "误信",
+    suspects: "怀疑",
+    unaware: "未知",
+    forgot: "忘了"
+  };
+
+  const HOW_LABELS = {
+    witnessed: "亲历",
+    told: "听说",
+    read: "读到",
+    inferred: "推断",
+    other: "其他"
+  };
+
+  const state = {
+    page: "ledger", // ledger | secrets | decisions
+    position: "latest", // "1" | "2" | "3" | "latest" (latest = ch 3 written horizon)
+    theme: "xuanzhi",
+
+    // Page 1 filters
+    ledgerFilter: "open", // open | silent | unplanned | dropped | all
+    ledgerQuery: "",
+    selectedFsId: null,
+
+    // Page 2 filters
+    secretsFilter: "all", // all | readerOnly | misbelieved | suspecting | noPlan
+    selectedCast: ["xia", "jin", "parents", "sprite"],
+    activeCell: null, // { secretId, charId }
+
+    // Page 3 filters
+    decisionsFilter: "all", // pending | decided | all
+    pickedCandidates: {
+      d0: 0,
+      d1: 0,
+      d2: 1
+    },
+
+    // Drawer state
+    drawerMode: null, // null | "edit-fs" | "new-fs" | "new-decision" | "add-guard" | "decide"
+    drawerTargetId: null,
+
+    // Foreshadowing dataset (6 authentic entries)
+    foreshadowings: [
+      {
+        id: "fs-card",
+        title: "那张卡",
+        kind: "setupPayoff",
+        importance: "main",
+        intent: "active",
+        refGap: 2,
+        summary: "第 3 章由星瑾把银行卡推回来，逼出星瑕第一次正面回应缺席的那几年。",
+        related: ["星瑾", "草莓蛋糕"],
+        sensitiveObjects: ["两万元银行卡"],
+        objectTouch: null,
+        nodes: [
+          { id: "n1", ch: 2, source: "written", role: "plant", note: "压在草莓蛋糕旁边的那张银行卡" },
+          { id: "n2", ch: 2, source: "written", role: "echo", note: "星瑾没去碰那张卡，冷冷回房" },
+          { id: "n3", ch: 3, source: "planned", role: "payoff", note: "星瑾把卡推回来，质问那几年去了哪" }
+        ]
+      },
+      {
+        id: "fs-doll",
+        title: "彗做的魔偶",
+        kind: "mystery",
+        importance: "main",
+        intent: "active",
+        refGap: 1,
+        answerSecret: "软禁处留着的是魔偶",
+        summary: "第 5 章魔法少女部巡检组重查旧址时魔偶破绽暴露，引出软禁逃脱的真相。",
+        related: ["彗（制作者）", "软禁旧址"],
+        sensitiveObjects: ["替身魔偶"],
+        objectTouch: { ch: 3, text: "那只魔偶在第 3 章被挪动" },
+        nodes: [
+          { id: "n4", ch: 1, source: "written", role: "plant", note: "阁楼箱角露出半截素白瓷节" },
+          { id: "n5", ch: 3, source: "planned", role: "echo", note: "星瑾在自己房间发现那只魔偶" },
+          { id: "n6", ch: 5, source: "planned", role: "payoff", note: "巡检组重查旧址，替身破绽败露" }
+        ]
+      },
+      {
+        id: "fs-egg",
+        title: "星瑾不吃煎蛋",
+        kind: "motif",
+        importance: "minor",
+        intent: "active",
+        refGap: 1,
+        summary: "兄妹真正和解那天由星瑾把煎蛋留给哥哥，反衬寄养那几年的倔强。",
+        related: ["星瑾", "早餐日常"],
+        sensitiveObjects: [],
+        objectTouch: null,
+        nodes: [
+          { id: "n7", ch: 1, source: "written", role: "plant", note: "早餐桌前，星瑾说“我说过不吃煎蛋”" },
+          { id: "n8", ch: 4, source: "planned", role: "echo", note: "家长会后路过便利店，聊起小时候挑食" }
+        ]
+      },
+      {
+        id: "fs-hair",
+        title: "淡金色的头发",
+        kind: "mystery",
+        importance: "side",
+        intent: "active",
+        refGap: 3,
+        answerSecret: "星瑕做过魔法少女",
+        summary: "第 4 章走廊撞见旧部下时发丝露出一缕淡金，第 8 章滤镜失效彻底显露原身。",
+        related: ["认知滤镜", "星瑕"],
+        sensitiveObjects: [],
+        objectTouch: null,
+        nodes: [
+          { id: "n9", ch: 2, source: "written", role: "plant", note: "回家前把淡金色的长发拢进帽子" },
+          { id: "n10", ch: 4, source: "planned", role: "partial", note: "旧部下瞥见帽檐下的一缕发色起疑" },
+          { id: "n11", ch: 8, source: "planned", role: "payoff", note: "危急关头滤镜散开，显露魔法少女原身" }
+        ]
+      },
+      {
+        id: "fs-advice",
+        title: "彗的五条建议",
+        kind: "setupPayoff",
+        importance: "side",
+        intent: "active",
+        refGap: 3,
+        summary: "按建议送卡与蛋糕接连碰壁，星瑕自省“第二条好像也不太对”，回收日常铺垫。",
+        related: ["彗", "《如何做个好哥哥》"],
+        sensitiveObjects: [],
+        objectTouch: null,
+        nodes: [
+          { id: "n12", ch: 1, source: "written", role: "plant", note: "“用钱说话，用行动办事”五条清单" },
+          { id: "n13", ch: 2, source: "written", role: "payoff", note: "“第二条，好像也不太对”" }
+        ]
+      },
+      {
+        id: "fs-fifth",
+        title: "被划掉的第五条",
+        kind: "motif",
+        importance: "minor",
+        intent: "dropped",
+        refGap: 2,
+        summary: "原拟留作后半卷情感反杀，现决定删去此线、保留纸面留白。",
+        related: ["彗的五条建议"],
+        sensitiveObjects: [],
+        objectTouch: null,
+        nodes: [
+          { id: "n14", ch: 1, source: "written", role: "plant", note: "星瑕盯着第五条看了很久，把它划掉了" }
+        ]
+      }
+    ],
+
+    // Secrets dataset (5 authentic entries with chapter-indexed events)
+    secrets: [
+      {
+        id: "s-identity",
+        title: "哥哥就是星瑕",
+        subject: "星瑕",
+        secrecy: "secret",
+        demeanor: "在星瑾面前维持瘦高少年的模样",
+        readerEvents: [
+          { ch: 1, para: 8, mode: "explicit", quote: "镜子里那个瘦高的少年像水面一样晃了晃，散开了" }
+        ],
+        revealPlan: { ch: 1, mode: "explicit", text: "已在第 1 章第 8 段向读者明说", done: true },
+        knowingEvents: [
+          { charId: "xia", ch: 0, degree: "knows", how: "witnessed", from: null, belief: "" },
+          { charId: "sprite", ch: 0, degree: "knows", how: "witnessed", from: null, belief: "" },
+          { charId: "hui", ch: 0, degree: "knows", how: "witnessed", from: null, belief: "" },
+          { charId: "jin", ch: 3, degree: "suspects", how: "inferred", from: null, belief: "哥哥衣领沾着陌生发香与淡金发丝" }
+        ]
+      },
+      {
+        id: "s-magical",
+        title: "星瑕做过魔法少女",
+        subject: "星瑕",
+        secrecy: "trade",
+        demeanor: "官方明面上仍维持她的魔法少女身份",
+        readerEvents: [
+          { ch: 1, para: 13, mode: "explicit", quote: "银行月度提醒里提到做魔法少女那几年赚的钱" }
+        ],
+        revealPlan: { ch: 1, mode: "explicit", text: "已在第 1 章第 13 段向读者明说", done: true },
+        knowingEvents: [
+          { charId: "xia", ch: 0, degree: "knows", how: "witnessed", from: null, belief: "" },
+          { charId: "jin", ch: 0, degree: "forgot", how: "witnessed", from: null, belief: "六岁见过变身，后来忘了" },
+          { charId: "sprite", ch: 0, degree: "knows", how: "witnessed", from: null, belief: "" },
+          { charId: "hui", ch: 0, degree: "knows", how: "witnessed", from: null, belief: "" }
+        ]
+      },
+      {
+        id: "s-detained",
+        title: "那几年哥哥是被软禁",
+        subject: "星瑕",
+        secrecy: "secret",
+        demeanor: "回避缺席那几年的话题",
+        readerEvents: [
+          { ch: 2, para: 10, mode: "hint", quote: "你走的那几年，一个电话都没有" }
+        ],
+        revealPlan: { ch: 4, mode: "explicit", text: "挂接待定决策：何时向星瑾挑明（第 3 章到期）", done: false },
+        knowingEvents: [
+          { charId: "xia", ch: 0, degree: "knows", how: "witnessed", from: null, belief: "" },
+          { charId: "hui", ch: 0, degree: "knows", how: "witnessed", from: null, belief: "" },
+          { charId: "jin", ch: 2, degree: "misbelieves", how: "inferred", from: null, belief: "哥哥那几年不想回家，也不想管她" },
+          { charId: "sprite", ch: 2, degree: "knows", how: "told", from: "parents", belief: "" }
+        ]
+      },
+      {
+        id: "s-parents",
+        title: "父母没有死",
+        subject: "父母",
+        secrecy: "topSecret",
+        demeanor: "表面按旧案尘封处理",
+        readerEvents: [
+          { ch: 3, para: 2, mode: "hint", quote: "灾后卷宗封底留着一道未干透的旧印" }
+        ],
+        revealPlan: { ch: 12, mode: "explicit", text: "第 12 章 · 计划明说父母下落", done: false },
+        knowingEvents: [
+          { charId: "parents", ch: 0, degree: "forgot", how: "other", from: null, belief: "暂按失忆线：不记得旧日死讯" },
+          { charId: "sprite", ch: 2, degree: "suspects", how: "inferred", from: null, belief: "当年灾场结界残留不合常理" }
+        ]
+      },
+      {
+        id: "s-doll",
+        title: "软禁处留着的是魔偶",
+        subject: "星瑕",
+        secrecy: "secret",
+        demeanor: "官方以为她仍在旧址关押",
+        readerEvents: [],
+        revealPlan: null,
+        knowingEvents: [
+          { charId: "xia", ch: 0, degree: "knows", how: "witnessed", from: null, belief: "" },
+          { charId: "hui", ch: 0, degree: "knows", how: "witnessed", from: null, belief: "" }
+        ]
+      }
+    ],
+
+    // Decisions & Guards dataset (3 pending + 4 decided)
+    decisions: [
+      {
+        id: "d0",
+        status: "pending",
+        title: "第 3 章晚间：星瑕给卡还是藏卡先聊往事",
+        dueCh: 3,
+        about: ["那张卡", "那几年哥哥是被软禁"],
+        candidates: [
+          { title: "给卡后被推回，保留隔阂悬念", desc: "维持日常摩擦，把软禁往事留到第 4 章家长会之后再松口" },
+          { title: "藏起银行卡，先坦白那几年的事", desc: "回溯线走向：即刻破冰，星瑾由误信转为知道" }
+        ],
+        conclusion: "",
+        reason: "",
+        guards: []
+      },
+      {
+        id: "d1",
+        status: "pending",
+        title: "什么时候让星瑾知道那几年的事",
+        dueCh: 3,
+        about: ["那几年哥哥是被软禁", "星瑾"],
+        candidates: [
+          { title: "第 4 章家长会撞见旧部下后被迫挑明", desc: "借助外部旧识打破沉默，制造强冲突转折" },
+          { title: "第 8 章危机前夜由星瑕主动开口", desc: "让兄妹信任先靠日常修复，再主动交代真相" }
+        ],
+        conclusion: "",
+        reason: "",
+        guards: []
+      },
+      {
+        id: "d2",
+        status: "pending",
+        title: "父母以什么身份回来",
+        dueCh: 6,
+        about: ["父母没有死", "父母"],
+        candidates: [
+          { title: "以双王身份暗中归来", desc: "保留全部旧日记忆与权柄，直接拉升第二卷格局" },
+          { title: "以失忆的普通人身份重逢", desc: "先以温和路人身份接近星瑾，延长悬念弧光" }
+        ],
+        conclusion: "",
+        reason: "",
+        guards: []
+      },
+      {
+        id: "d3",
+        status: "decided",
+        title: "前 12 章不向读者挑明父母生还真相",
+        dueCh: null,
+        about: ["父母没有死", "父母"],
+        conclusion: "第 12 章之前仅允许埋下零星疑点，绝不正面揭示父母仍健在。",
+        reason: "维持星瑕独自背负家庭的心理压迫，过早翻牌会削弱前半卷的孤独感。",
+        guards: [
+          { id: "g1", kind: "reader", target: "父母没有死", condition: "读者至多「怀疑」", fromCh: 1, toCh: 12, violatedAtCh: null }
+        ]
+      },
+      {
+        id: "d5",
+        status: "decided",
+        title: "第 5 章前替身魔偶不得被外人察觉并挪动",
+        dueCh: null,
+        about: ["彗做的魔偶", "替身魔偶"],
+        conclusion: "在巡检组第 5 章重查之前，替身魔偶须保持在旧址原位。",
+        reason: "确保第 5 章暗流初动时的突发危机具有说服力。",
+        guards: [
+          { id: "g3", kind: "address", target: "替身魔偶·位置", condition: "不得为「被挪动」", fromCh: 1, toCh: 5, violatedAtCh: 3, violationText: "第 3 章违规 · 星瑾房间发现魔偶" }
+        ]
+      },
+      {
+        id: "d4",
+        status: "decided",
+        title: "第 10 章前星瑕的魔法少女身份不公开",
+        dueCh: null,
+        about: ["星瑕", "哥哥就是星瑕"],
+        conclusion: "对策委员会与校园日常两条线均不得曝光星瑕本体身份。",
+        reason: "身份保密是日常伪装喜剧与暗线悬疑成立的前提。",
+        guards: [
+          { id: "g2", kind: "address", target: "星瑕·身份公开", condition: "不得为「已公开」", fromCh: 1, toCh: 10, violatedAtCh: null }
+        ]
+      },
+      {
+        id: "d6",
+        status: "decided",
+        title: "第 8 章前不向读者揭露软禁处的魔偶替身",
+        dueCh: null,
+        about: ["软禁处留着的是魔偶", "星瑕"],
+        conclusion: "魔偶作为星瑕脱身底牌，前 8 章对读者保持完全未知。",
+        reason: "把“为何官方以为她仍在关押”的反转留到中盘一次性兑现。",
+        guards: [
+          { id: "g4", kind: "reader", target: "软禁处留着的是魔偶", condition: "读者至多「未知」", fromCh: 1, toCh: 8, violatedAtCh: null }
+        ]
+      }
+    ]
+  };
+
+  /* ========================================================================
+     PURE COMPUTED SELECTORS (LIVE WITH READING POSITION & EDITS)
+     ======================================================================== */
+  function currentChNum() {
+    return state.position === "latest" ? 3 : Number(state.position);
+  }
+
+  const WARN_ICON = `<svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 8v4.5"/><path d="M12 16.5h.01"/></svg>`;
+  const OK_ICON = `<svg width="11.5" height="11.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="m8.8 12.4 2.2 2.2 4.5-4.8"/></svg>`;
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function computeFsRow(fs) {
+    const pos = currentChNum();
+    const effectiveNodes = fs.nodes.filter(n => n.source === "written" && n.ch <= pos);
+    const futurePlanned = fs.nodes
+      .filter(n => n.source === "planned" && n.ch >= pos)
+      .sort((a, b) => a.ch - b.ch);
+
+    const rankMap = { plant: 1, echo: 2, mislead: 2, partial: 3, payoff: 4 };
+    let maxRank = 0;
+    for (const n of effectiveNodes) {
+      if ((rankMap[n.role] || 0) > maxRank) maxRank = rankMap[n.role];
+    }
+
+    let stage = "unplanted";
+    if (maxRank === 1) stage = "planted";
+    else if (maxRank === 2) stage = "echoing";
+    else if (maxRank === 3) stage = "partial";
+    else if (maxRank === 4) stage = "payoff";
+
+    const dropped = fs.intent === "dropped";
+    const displayStage = dropped ? "dropped" : stage;
+
+    const lastMentionCh = effectiveNodes.length > 0
+      ? Math.max(...effectiveNodes.map(n => n.ch))
+      : null;
+
+    const gap = lastMentionCh !== null ? Math.max(0, pos - lastMentionCh) : null;
+    const defaultThreshold = fs.importance === "main" ? 3 : fs.importance === "side" ? 2 : 1;
+    const threshold = fs.refGap ?? defaultThreshold;
+    const isLongSilence = !dropped && stage !== "payoff" && stage !== "unplanted" && gap !== null && gap > threshold;
+
+    const hasPayoffPlan = futurePlanned.some(n => n.role === "payoff");
+    const isUnplanned = !dropped && stage !== "payoff" && !hasPayoffPlan && (stage !== "unplanted" || futurePlanned.length > 0);
+    const isOpen = !dropped && stage !== "payoff";
+    const nextPlan = futurePlanned[0] || null;
+    const touchActive = fs.objectTouch && fs.objectTouch.ch <= pos && stage !== "payoff" ? fs.objectTouch : null;
+    const droppedButPlanted = dropped && effectiveNodes.length > 0;
+
+    return {
+      fs,
+      stage,
+      displayStage,
+      dropped,
+      effectiveNodes,
+      futurePlanned,
+      lastMentionCh,
+      gap,
+      isLongSilence,
+      isUnplanned,
+      isOpen,
+      nextPlan,
+      touchActive,
+      droppedButPlanted
+    };
+  }
+
+  function computeCharKnowing(secret, charId, atCh) {
+    const matching = secret.knowingEvents
+      .filter(e => e.charId === charId && e.ch <= atCh)
+      .sort((a, b) => a.ch - b.ch);
+    if (matching.length === 0) {
+      return { degree: "unaware", how: null, from: null, belief: "", ch: null, implicit: true };
+    }
+    const latest = matching[matching.length - 1];
+    return { ...latest, implicit: false };
+  }
+
+  function computeRelayBroken(secret, knowing, atCh) {
+    if (!knowing || knowing.how !== "told" || !knowing.from) return null;
+    const tellerBefore = computeCharKnowing(secret, knowing.from, Math.max(0, (knowing.ch ?? atCh) - 1));
+    const valid = tellerBefore.degree === "knows" || tellerBefore.degree === "misbelieves" || tellerBefore.degree === "suspects";
+    if (valid) return null;
+    const tellerObj = CHARACTERS.find(c => c.id === knowing.from);
+    const tellerName = tellerObj ? tellerObj.name : knowing.from;
+    return `传话链断了：${tellerName}彼时尚${DEGREE_LABELS[tellerBefore.degree]}`;
+  }
+
+  function computeReaderStatus(secret, atCh) {
+    const seen = secret.readerEvents.filter(e => e.ch <= atCh).sort((a, b) => a.ch - b.ch);
+    const explicit = seen.find(e => e.mode === "explicit");
+    const hint = seen.find(e => e.mode === "hint");
+    if (explicit) return { degree: "knows", firstEvent: explicit };
+    if (hint) return { degree: "suspects", firstEvent: hint };
+    return { degree: "unaware", firstEvent: null };
+  }
+
+  function computeSecretRow(secret) {
+    const pos = currentChNum();
+    const reader = computeReaderStatus(secret, pos);
+    const allKnowings = {};
+    for (const c of CHARACTERS) {
+      const k = computeCharKnowing(secret, c.id, pos);
+      const relayWarn = computeRelayBroken(secret, k, pos);
+      allKnowings[c.id] = { ...k, relayWarn };
+    }
+    const someoneKnows = CHARACTERS.some(c => allKnowings[c.id].degree === "knows");
+    const readerOnly = (reader.degree === "knows" || reader.degree === "suspects") && !someoneKnows;
+    const hasMisbelieves = CHARACTERS.some(c => allKnowings[c.id].degree === "misbelieves");
+    const hasSuspects = CHARACTERS.some(c => allKnowings[c.id].degree === "suspects");
+    const noPlan = reader.degree !== "knows" && !secret.revealPlan;
+    return {
+      secret,
+      reader,
+      allKnowings,
+      readerOnly,
+      hasMisbelieves,
+      hasSuspects,
+      noPlan
+    };
+  }
+
+  function computeDecisionRow(d) {
+    const pos = currentChNum();
+    const overdue = d.status === "pending" && d.dueCh !== null && pos >= d.dueCh;
+    const guards = (d.guards || []).map(g => {
+      const violated = g.violatedAtCh !== null && g.violatedAtCh <= pos;
+      return { ...g, violated };
+    });
+    return { ...d, overdue, guards };
+  }
+
+  /* ========================================================================
+     INLINE SVG CHAPTER TRAJECTORY RAIL (PAGE 1)
+     ======================================================================== */
+  function buildRailSvg(fsRow) {
+    const pos = currentChNum();
+    const nodes = [...fsRow.fs.nodes].sort((a, b) => a.ch - b.ch);
+    const maxCh = Math.max(5, ...nodes.map(n => n.ch));
+    const W = 250;
+    const padL = 16;
+    const padR = 16;
+    const span = W - padL - padR;
+    const y = 15;
+    const xOf = (ch) => padL + ((ch - 1) / Math.max(1, maxCh - 1)) * span;
+    const posX = xOf(Math.min(pos, maxCh));
+
+    let segments = "";
+    // Base hairline
+    segments += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border-hairline)" stroke-width="1.2"/>`;
+
+    // Active progress line between first and last node
+    if (nodes.length >= 2) {
+      for (let i = 0; i < nodes.length - 1; i++) {
+        const a = nodes[i];
+        const b = nodes[i + 1];
+        const x1 = xOf(a.ch);
+        const x2 = xOf(b.ch);
+        const isPlannedSeg = b.source === "planned" || b.ch > pos;
+        segments += `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="${isPlannedSeg ? 'var(--border-strong)' : 'var(--tone-accent)'}" stroke-width="1.5" ${isPlannedSeg ? 'stroke-dasharray="3 3"' : ''}/>`;
+      }
+    }
+
+    // Current reading-position subtle vertical tick
+    segments += `<line x1="${posX}" y1="5" x2="${posX}" y2="25" stroke="var(--ink-faint)" stroke-width="1" stroke-dasharray="2 2"/>`;
+
+    // Nodes (handle same-chapter offset cleanly with generous 28px label spacing)
+    const chOffsets = new Map();
+    for (const n of nodes) {
+      const count = chOffsets.get(n.ch) || 0;
+      chOffsets.set(n.ch, count + 1);
+    }
+    const chSeen = new Map();
+
+    const placedCoords = nodes.map(n => {
+      const idx = chSeen.get(n.ch) || 0;
+      chSeen.set(n.ch, idx + 1);
+      const total = chOffsets.get(n.ch) || 1;
+      const dx = total > 1 ? (idx - (total - 1) / 2) * 28 : 0;
+      const cx = Math.max(padL, Math.min(W - padR, xOf(n.ch) + dx));
+      return { n, cx };
+    });
+
+    // Re-draw active connecting lines using placedCoords so same-ch segments align with dots
+    segments = `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border-hairline)" stroke-width="1.2"/>`;
+    if (placedCoords.length >= 2) {
+      for (let i = 0; i < placedCoords.length - 1; i++) {
+        const a = placedCoords[i];
+        const b = placedCoords[i + 1];
+        const isPlannedSeg = b.n.source === "planned" || b.n.ch > pos;
+        segments += `<line x1="${a.cx}" y1="${y}" x2="${b.cx}" y2="${y}" stroke="${isPlannedSeg ? 'var(--border-strong)' : 'var(--tone-accent)'}" stroke-width="1.5" ${isPlannedSeg ? 'stroke-dasharray="3 3"' : ''}/>`;
+      }
+    }
+    segments += `<line x1="${posX}" y1="5" x2="${posX}" y2="25" stroke="var(--ink-faint)" stroke-width="1" stroke-dasharray="2 2"/>`;
+
+    for (const { n, cx } of placedCoords) {
+      const isWritten = n.source === "written" && n.ch <= pos;
+      const titleText = `第 ${n.ch} 章 · ${isWritten ? "已写" : "计划"}${ROLE_LABELS[n.role]}：${n.note}`;
+
+      let mark = "";
+      const strokeTone = fsRow.dropped
+        ? "var(--ink-faint)"
+        : n.role === "payoff"
+          ? "var(--tone-success)"
+          : n.role === "mislead"
+            ? "var(--tone-warning)"
+            : "var(--tone-accent)";
+
+      if (isWritten) {
+        if (n.role === "plant") {
+          mark = `<circle cx="${cx}" cy="${y}" r="4.2" fill="${strokeTone}"><title>${escapeHtml(titleText)}</title></circle>`;
+        } else if (n.role === "payoff") {
+          mark = `<circle cx="${cx}" cy="${y}" r="5.2" fill="var(--surface-paper)" stroke="${strokeTone}" stroke-width="1.6"/><circle cx="${cx}" cy="${y}" r="2.4" fill="${strokeTone}"><title>${escapeHtml(titleText)}</title></circle>`;
+        } else if (n.role === "partial") {
+          mark = `<circle cx="${cx}" cy="${y}" r="4.4" fill="var(--surface-paper)" stroke="${strokeTone}" stroke-width="1.6"/><path d="M ${cx} ${y - 4.4} A 4.4 4.4 0 0 1 ${cx} ${y + 4.4} Z" fill="${strokeTone}"><title>${escapeHtml(titleText)}</title></path>`;
+        } else {
+          mark = `<circle cx="${cx}" cy="${y}" r="4.2" fill="var(--surface-paper)" stroke="${strokeTone}" stroke-width="1.8"><title>${escapeHtml(titleText)}</title></circle>`;
+        }
+      } else {
+        // Planned or future node: dashed hollow circle
+        mark = `<circle cx="${cx}" cy="${y}" r="4.4" fill="var(--surface-paper)" stroke="${strokeTone}" stroke-width="1.4" stroke-dasharray="2.2 1.6"><title>${escapeHtml(titleText)}</title></circle>`;
+      }
+
+      const shortRole = n.role === "plant" ? "埋" : n.role === "echo" ? "呼" : n.role === "mislead" ? "误" : n.role === "partial" ? "半收" : "收";
+      const labelTxt = `${isWritten ? "" : "计"}${shortRole}·${n.ch}`;
+      segments += mark;
+      segments += `<text x="${cx}" y="33" text-anchor="middle" font-size="9.5" fill="${isWritten ? 'var(--ink-secondary)' : 'var(--ink-muted)'}" font-variant-numeric="tabular-nums">${labelTxt}</text>`;
+    }
+
+    return `<svg class="rail-svg" viewBox="0 0 ${W} 36" preserveAspectRatio="xMidYMid meet" aria-label="伏笔章程轨">${segments}</svg>`;
+  }
+
+  /* ========================================================================
+     RENDERING: PAGE 1 — FORESHADOWING LEDGER
+     ======================================================================== */
+  function renderLedgerPage() {
+    const computed = state.foreshadowings.map(computeFsRow);
+    const counts = {
+      open: computed.filter(r => r.isOpen).length,
+      silent: computed.filter(r => r.isLongSilence).length,
+      unplanned: computed.filter(r => r.isUnplanned).length,
+      dropped: computed.filter(r => r.dropped).length,
+      all: computed.length
+    };
+
+    const q = state.ledgerQuery.trim().toLowerCase();
+    const filtered = computed.filter(r => {
+      if (state.ledgerFilter === "open" && !r.isOpen) return false;
+      if (state.ledgerFilter === "silent" && !r.isLongSilence) return false;
+      if (state.ledgerFilter === "unplanned" && !r.isUnplanned) return false;
+      if (state.ledgerFilter === "dropped" && !r.dropped) return false;
+      if (q) {
+        const hay = `${r.fs.title} ${r.fs.summary} ${r.fs.related.join(" ")} ${r.fs.sensitiveObjects.join(" ")}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const tabs = [
+      { key: "open", label: "还没收", count: counts.open },
+      { key: "silent", label: "久没提", count: counts.silent },
+      { key: "unplanned", label: "待排回收", count: counts.unplanned },
+      { key: "dropped", label: "已放弃", count: counts.dropped },
+      { key: "all", label: "全部", count: counts.all }
+    ];
+
+    const rowsHtml = filtered.length === 0
+      ? `<div class="empty-state">当前筛选下没有伏笔条目。</div>`
+      : filtered.map(r => {
+          const selected = state.drawerMode === "edit-fs" && state.drawerTargetId === r.fs.id;
+          const impCls = r.fs.importance === "main" ? "imp-main" : r.fs.importance === "side" ? "imp-side" : "imp-minor";
+          const stageCls = `stage-${r.displayStage === "payoff" ? "paidOff" : r.displayStage}`;
+
+          const silenceHtml = r.lastMentionCh === null
+            ? `<span class="silence-sub">尚未落正文</span>`
+            : `<span class="silence-main">第 ${r.lastMentionCh} 章</span>
+               ${r.isLongSilence
+                  ? `<span class="silence-warn">已隔 ${r.gap} 章未提</span>`
+                  : `<span class="silence-sub">${r.gap === 0 ? "本章提及" : `隔 ${r.gap} 章`}</span>`}`;
+
+          let nextHtml = "";
+          if (r.dropped) {
+            nextHtml = r.droppedButPlanted
+              ? `<span class="unplanned-badge">放弃了还留着</span>`
+              : `<span class="quiet-ok">已收尾归档</span>`;
+          } else if (r.stage === "payoff") {
+            nextHtml = `<span class="quiet-ok">已回收闭环</span>`;
+          } else {
+            if (r.nextPlan) {
+              nextHtml += `<span class="next-plan num">第 ${r.nextPlan.ch} 章 · ${ROLE_LABELS[r.nextPlan.role]}</span>`;
+            }
+            if (r.isUnplanned) {
+              nextHtml += `<span class="unplanned-badge">待排回收</span>`;
+            }
+          }
+
+          const relatedSummary = [...r.fs.sensitiveObjects.map(o => `物件:${o}`), ...r.fs.related.slice(0, 2)].join(" · ");
+
+          return `
+            <div class="ledger-row ${selected ? "selected" : ""} ${r.dropped ? "fs-row-dropped" : ""}" data-fs-id="${r.fs.id}" tabindex="0" role="button" aria-label="编辑伏笔 ${escapeHtml(r.fs.title)}">
+              <div class="fs-title-cell">
+                <div class="fs-title-line">
+                  <span class="imp-dot ${impCls}" title="${IMP_LABELS[r.fs.importance]}"></span>
+                  <span class="fs-name">${escapeHtml(r.fs.title)}</span>
+                  <span class="kind-tag">${KIND_LABELS[r.fs.kind]}</span>
+                </div>
+                <div class="fs-sub-line">
+                  ${r.touchActive ? `<span class="touch-notice">${WARN_ICON}${escapeHtml(r.touchActive.text)}</span>` : ""}
+                  ${relatedSummary ? `<span>${escapeHtml(relatedSummary)}</span>` : ""}
+                </div>
+              </div>
+              <div>
+                <span class="stage-pill ${stageCls}">${STAGE_LABELS[r.displayStage]}</span>
+              </div>
+              <div class="rail-cell">
+                ${buildRailSvg(r)}
+              </div>
+              <div class="silence-cell">
+                ${silenceHtml}
+              </div>
+              <div class="next-cell">
+                ${nextHtml}
+              </div>
+            </div>
+          `;
+        }).join("");
+
+    return `
+      <div class="filter-bar">
+        <div class="filter-tabs" role="tablist" aria-label="伏笔筛选">
+          ${tabs.map(t => `
+            <button type="button" role="tab" aria-selected="${state.ledgerFilter === t.key}" class="filter-tab ${state.ledgerFilter === t.key ? "active" : ""}" data-ledger-filter="${t.key}">
+              <span>${t.label}</span>
+              <span class="tab-count">${t.count}</span>
+            </button>
+          `).join("")}
+        </div>
+        <div class="toolbar-right">
+          <label class="search-box" aria-label="搜索伏笔">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="search" id="ledgerSearchInput" placeholder="搜索伏笔或物件…" value="${escapeHtml(state.ledgerQuery)}" />
+          </label>
+          <button type="button" class="btn-primary" id="newFsBtn">+ 新建伏笔</button>
+        </div>
+      </div>
+
+      <div class="ledger-legend">
+        <div class="legend-items">
+          <span class="legend-item"><svg width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3.6" fill="var(--tone-accent)"/></svg>埋下</span>
+          <span class="legend-item"><svg width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3.4" fill="none" stroke="var(--tone-accent)" stroke-width="1.6"/></svg>呼应</span>
+          <span class="legend-item"><svg width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3.6" fill="none" stroke="var(--tone-success)" stroke-width="1.4" stroke-dasharray="2 1.4"/></svg>计划节点</span>
+          <span class="legend-item"><svg width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3.8" fill="none" stroke="var(--tone-success)" stroke-width="1.4"/><circle cx="5" cy="5" r="1.8" fill="var(--tone-success)"/></svg>已回收</span>
+        </div>
+        <span>点任意行在右侧笺纸编辑</span>
+      </div>
+
+      <div class="ledger-head">
+        <div>伏笔与关联</div>
+        <div>阶段</div>
+        <div>章程轨迹（当前读至第 ${currentChNum()} 章）</div>
+        <div>上次提及</div>
+        <div>下一步</div>
+      </div>
+      <div class="ledger-list">
+        ${rowsHtml}
+      </div>
+    `;
+  }
+
+  /* ========================================================================
+     RENDERING: PAGE 2 — SECRETS MATRIX
+     ======================================================================== */
+  function renderSecretsPage() {
+    const computed = state.secrets.map(computeSecretRow);
+    const counts = {
+      all: computed.length,
+      readerOnly: computed.filter(r => r.readerOnly).length,
+      misbelieved: computed.filter(r => r.hasMisbelieves).length,
+      suspecting: computed.filter(r => r.hasSuspects).length,
+      noPlan: computed.filter(r => r.noPlan).length
+    };
+
+    const filtered = computed.filter(r => {
+      if (state.secretsFilter === "readerOnly" && !r.readerOnly) return false;
+      if (state.secretsFilter === "misbelieved" && !r.hasMisbelieves) return false;
+      if (state.secretsFilter === "suspecting" && !r.hasSuspects) return false;
+      if (state.secretsFilter === "noPlan" && !r.noPlan) return false;
+      return true;
+    });
+
+    const tabs = [
+      { key: "all", label: "全部", count: counts.all },
+      { key: "readerOnly", label: "只有读者知道", count: counts.readerOnly },
+      { key: "misbelieved", label: "有人信错了", count: counts.misbelieved },
+      { key: "suspecting", label: "怀疑中", count: counts.suspecting },
+      { key: "noPlan", label: "没打算怎么揭", count: counts.noPlan }
+    ];
+
+    const visibleCast = CHARACTERS.filter(c => state.selectedCast.includes(c.id));
+
+    const rowsHtml = filtered.length === 0
+      ? `<tr><td colspan="${visibleCast.length + 2}" class="empty-state">当前筛选下没有秘密条目。</td></tr>`
+      : filtered.map(row => {
+          const s = row.secret;
+          const cellsHtml = visibleCast.map(c => {
+            const k = row.allKnowings[c.id];
+            const isEditing = state.activeCell && state.activeCell.secretId === s.id && state.activeCell.charId === c.id;
+            const howLine = k.degree === "unaware"
+              ? ""
+              : k.how === "told" && k.from
+                ? `听${CHARACTERS.find(x => x.id === k.from)?.name || k.from}说`
+                : (k.how ? HOW_LABELS[k.how] : "");
+
+            return `
+              <td>
+                <button type="button" class="know-cell-btn deg-${k.degree} ${isEditing ? "editing" : ""}" data-cell-secret="${s.id}" data-cell-char="${c.id}">
+                  <span class="know-status-line">
+                    <span class="know-dot"></span>
+                    <span class="know-word">${DEGREE_LABELS[k.degree]}</span>
+                    ${howLine ? `<span class="know-meta">· ${escapeHtml(howLine)}</span>` : ""}
+                  </span>
+                  ${k.degree === "misbelieves" && k.belief ? `<span class="know-belief">「${escapeHtml(k.belief)}」</span>` : ""}
+                  ${k.degree === "suspects" && k.belief ? `<span class="know-meta">${escapeHtml(k.belief)}</span>` : ""}
+                  ${k.degree === "forgot" && k.belief ? `<span class="know-meta">${escapeHtml(k.belief)}</span>` : ""}
+                  ${k.relayWarn ? `<span class="relay-warn">${WARN_ICON}${escapeHtml(k.relayWarn)}</span>` : ""}
+                </button>
+              </td>
+            `;
+          }).join("");
+
+          const r = row.reader;
+          const firstPlace = r.firstEvent
+            ? `第 ${r.firstEvent.ch} 章第 ${r.firstEvent.para} 段${r.firstEvent.mode === "explicit" ? "明说" : "暗示"}`
+            : "正文尚未提及";
+          const planLine = s.revealPlan
+            ? `<div class="reader-plan">${escapeHtml(s.revealPlan.text)}</div>`
+            : `<div class="reader-plan reader-unplanned">暂未排揭示计划</div>`;
+
+          return `
+            <tr>
+              <td>
+                <div class="secret-name-row">
+                  <span class="secret-title">${escapeHtml(s.title)}</span>
+                  <span class="secrecy-pill secrecy-${s.secrecy}">${SECRECY_LABELS[s.secrecy]}</span>
+                </div>
+                <div class="secret-subject">归属：${escapeHtml(s.subject)}</div>
+              </td>
+              ${cellsHtml}
+              <td class="reader-cell">
+                <div class="reader-top deg-${r.degree}">
+                  <span class="know-dot"></span>
+                  <span class="know-word">${DEGREE_LABELS[r.degree]}</span>
+                </div>
+                <div class="reader-place num">${escapeHtml(firstPlace)}</div>
+                ${planLine}
+              </td>
+            </tr>
+          `;
+        }).join("");
+
+    return `
+      <div class="filter-bar">
+        <div class="filter-tabs" role="tablist" aria-label="秘密筛选">
+          ${tabs.map(t => `
+            <button type="button" role="tab" aria-selected="${state.secretsFilter === t.key}" class="filter-tab ${state.secretsFilter === t.key ? "active" : ""}" data-secrets-filter="${t.key}">
+              <span>${t.label}</span>
+              <span class="tab-count">${t.count}</span>
+            </button>
+          `).join("")}
+        </div>
+      </div>
+
+      <div class="cast-picker-bar">
+        <div class="cast-picker-left">
+          <span class="cast-label">对照人物</span>
+          ${CHARACTERS.map(c => {
+            const on = state.selectedCast.includes(c.id);
+            return `<button type="button" class="cast-chip ${on ? "selected" : ""}" data-toggle-cast="${c.id}"><span class="cast-chip-dot"></span>${escapeHtml(c.name)}</button>`;
+          }).join("")}
+        </div>
+        <span class="matrix-hint">点击任意格子修改知情与来源</span>
+      </div>
+
+      <div class="matrix-wrap">
+        <table class="secrets-table">
+          <thead>
+            <tr>
+              <th class="col-secret">秘密与保密档</th>
+              ${visibleCast.map(c => `<th>${escapeHtml(c.name)}</th>`).join("")}
+              <th class="col-reader">读者视角（独立对照）</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  /* ========================================================================
+     RENDERING: PAGE 3 — DECISIONS & GUARDS
+     ======================================================================== */
+  function renderGuardTrack(g) {
+    const horizon = 15;
+    const leftPct = ((Math.max(1, g.fromCh) - 1) / (horizon - 1)) * 100;
+    const rightPct = ((Math.min(horizon, g.toCh) - 1) / (horizon - 1)) * 100;
+    const widthPct = Math.max(6, rightPct - leftPct);
+    const curPct = ((Math.min(horizon, currentChNum()) - 1) / (horizon - 1)) * 100;
+
+    return `
+      <div class="guard-capsule-row">
+        <span class="guard-kind ${g.kind === "reader" ? "guard-kind-reader" : "guard-kind-address"}">${g.kind === "reader" ? "读者守卫" : "地址守卫"}</span>
+        <div class="guard-rule-text" title="${escapeHtml(`${g.target} · ${g.condition}`)}">
+          <strong>第 ${g.fromCh}–${g.toCh} 章</strong> · ${escapeHtml(g.target)} · ${escapeHtml(g.condition)}
+        </div>
+        <div class="guard-track-wrap">
+          <div class="guard-track-bar" aria-label="生效章区间 第 ${g.fromCh} 至 ${g.toCh} 章">
+            <div class="guard-track-fill ${g.violated ? "violated" : ""}" style="left:${leftPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%;"></div>
+            <div class="guard-cursor-tick" style="left:${curPct.toFixed(1)}%;" title="当前阅读位置：第 ${currentChNum()} 章"></div>
+          </div>
+          <div class="guard-track-ticks">
+            <span>第 1 章</span>
+            <span>第 ${currentChNum()} 章</span>
+            <span>第 15 章</span>
+          </div>
+        </div>
+        <div class="guard-status ${g.violated ? "guard-bad" : "guard-ok"}">
+          ${g.violated ? `${WARN_ICON}第 ${g.violatedAtCh} 章违规` : `${OK_ICON}合规`}
+        </div>
+      </div>
+    `;
+  }
+
+  function renderDecisionsPage() {
+    const computed = state.decisions.map(computeDecisionRow);
+    const pendingList = computed.filter(d => d.status === "pending");
+    const decidedList = computed.filter(d => d.status === "decided");
+
+    const tabs = [
+      { key: "pending", label: "待拍板", count: pendingList.length },
+      { key: "decided", label: "已定铁律与守卫", count: decidedList.length },
+      { key: "all", label: "全部", count: computed.length }
+    ];
+
+    const showPending = state.decisionsFilter === "all" || state.decisionsFilter === "pending";
+    const showDecided = state.decisionsFilter === "all" || state.decisionsFilter === "decided";
+
+    const pendingHtml = !showPending ? "" : `
+      <section class="section-block" aria-label="待拍板决策">
+        <div class="section-header">
+          <h2 class="section-heading" style="margin:0;">待拍板清单 <span class="section-badge">${pendingList.length}</span></h2>
+          <span class="section-right-hint">点选互斥候选后即可一键拍板定案</span>
+        </div>
+        ${pendingList.length === 0 ? `<div class="empty-state">当前没有待拍板的剧情决策。</div>` : pendingList.map(d => {
+          const pickedIdx = state.pickedCandidates[d.id] ?? 0;
+          return `
+            <div class="decision-row" data-decision-id="${d.id}">
+              <div class="dec-top-line">
+                <div class="dec-title-wrap">
+                  <div class="dec-title">${escapeHtml(d.title)}</div>
+                  <div class="dec-meta-line">
+                    ${d.dueCh !== null
+                      ? `<span class="due-pill ${d.overdue ? "due-overdue" : "due-normal"}">${d.overdue ? `第 ${d.dueCh} 章到期没定` : `截止第 ${d.dueCh} 章`}</span>`
+                      : ""}
+                    ${d.about.map(a => `<span class="ref-chip">${escapeHtml(a)}</span>`).join("")}
+                  </div>
+                </div>
+                <div class="dec-actions">
+                  <button type="button" class="btn-ghost" data-open-decide="${d.id}">写理由拍板</button>
+                  <button type="button" class="btn-accent-soft" data-quick-decide="${d.id}">一键拍板定案</button>
+                </div>
+              </div>
+              ${d.candidates && d.candidates.length > 0 ? `
+                <div class="candidate-grid">
+                  ${d.candidates.map((cand, idx) => `
+                    <button type="button" class="candidate-opt ${pickedIdx === idx ? "picked" : ""}" data-pick-dec="${d.id}" data-pick-idx="${idx}">
+                      <span class="cand-radio"><span class="cand-radio-inner"></span></span>
+                      <span>
+                        <span class="cand-text-title" style="display:block;">${escapeHtml(cand.title)}</span>
+                        <span class="cand-text-desc" style="display:block;">${escapeHtml(cand.desc)}</span>
+                      </span>
+                    </button>
+                  `).join("")}
+                </div>
+              ` : ""}
+            </div>
+          `;
+        }).join("")}
+      </section>
+    `;
+
+    const decidedHtml = !showDecided ? "" : `
+      <section class="section-block" aria-label="已定铁律与守卫">
+        <div class="section-header">
+          <h2 class="section-heading" style="margin:0;">已定铁律与守卫 <span class="section-badge">${decidedList.length}</span></h2>
+          <span class="section-right-hint">竖标为当前读至第 ${currentChNum()} 章</span>
+        </div>
+        ${decidedList.length === 0 ? `<div class="empty-state">尚未定下铁律。</div>` : decidedList.map(d => `
+          <div class="decision-row" data-decision-id="${d.id}">
+            <div class="dec-top-line">
+              <div class="dec-title-wrap">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span class="dec-title">${escapeHtml(d.title)}</span>
+                  ${d.about.map(a => `<span class="ref-chip">${escapeHtml(a)}</span>`).join("")}
+                </div>
+                <div class="dec-conclusion">${escapeHtml(d.conclusion)}</div>
+                ${d.reason ? `<div class="dec-reason">理由：${escapeHtml(d.reason)}</div>` : ""}
+              </div>
+              <div class="dec-actions">
+                <button type="button" class="btn-ghost" data-add-guard="${d.id}">+ 新增守卫</button>
+                <button type="button" class="btn-ghost" data-reopen-dec="${d.id}">重新打开</button>
+              </div>
+            </div>
+            ${d.guards.length > 0 ? `<div class="guard-list">${d.guards.map(renderGuardTrack).join("")}</div>` : ""}
+          </div>
+        `).join("")}
+      </section>
+    `;
+
+    return `
+      <div class="filter-bar">
+        <div class="filter-tabs" role="tablist" aria-label="决策筛选">
+          ${tabs.map(t => `
+            <button type="button" role="tab" aria-selected="${state.decisionsFilter === t.key}" class="filter-tab ${state.decisionsFilter === t.key ? "active" : ""}" data-dec-filter="${t.key}">
+              <span>${t.label}</span>
+              <span class="tab-count">${t.count}</span>
+            </button>
+          `).join("")}
+        </div>
+        <div class="toolbar-right">
+          <button type="button" class="btn-primary" id="newDecisionBtn">+ 新建决策与约束</button>
+        </div>
+      </div>
+      ${pendingHtml}
+      ${decidedHtml}
+    `;
+  }
+
+  /* ========================================================================
+     RIGHT-SLIDE FRAMELESS PAPER DRAWER RENDERERS
+     ======================================================================== */
+  function renderDrawer() {
+    const panel = document.getElementById("drawerPanel");
+    const kicker = document.getElementById("drawerKicker");
+    const title = document.getElementById("drawerTitle");
+    const body = document.getElementById("drawerBody");
+    const footer = document.getElementById("drawerFooter");
+
+    if (!state.drawerMode) {
+      panel.classList.remove("open");
+      panel.setAttribute("aria-hidden", "true");
+      return;
+    }
+
+    panel.classList.add("open");
+    panel.setAttribute("aria-hidden", "false");
+
+    if (state.drawerMode === "edit-fs") {
+      const fs = state.foreshadowings.find(x => x.id === state.drawerTargetId);
+      if (!fs) {
+        closeDrawer();
+        return;
+      }
+      const fsRow = computeFsRow(fs);
+      kicker.textContent = `伏笔笺 · ${STAGE_LABELS[fsRow.displayStage]}`;
+      title.textContent = fs.title;
+
+      body.innerHTML = `
+        ${fsRow.touchActive ? `<div class="touch-notice" style="padding:6px 10px;border-radius:var(--radius-sm);">${WARN_ICON}敏感物件提醒：${escapeHtml(fsRow.touchActive.text)}</div>` : ""}
+
+        <div class="field-group">
+          <label class="field-label" for="fsTitleInput">伏笔标题</label>
+          <input class="field-input" id="fsTitleInput" value="${escapeHtml(fs.title)}" />
+        </div>
+
+        <div class="field-row-3">
+          <div class="field-group">
+            <label class="field-label" for="fsKindSelect">种类</label>
+            <select class="field-select" id="fsKindSelect">
+              ${Object.entries(KIND_LABELS).map(([k, v]) => `<option value="${k}" ${fs.kind === k ? "selected" : ""}>${v}</option>`).join("")}
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="fsImpSelect">主次</label>
+            <select class="field-select" id="fsImpSelect">
+              ${Object.entries(IMP_LABELS).map(([k, v]) => `<option value="${k}" ${fs.importance === k ? "selected" : ""}>${v}</option>`).join("")}
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="fsIntentSelect">意图</label>
+            <select class="field-select" id="fsIntentSelect">
+              <option value="active" ${fs.intent === "active" ? "selected" : ""}>进行</option>
+              <option value="dropped" ${fs.intent === "dropped" ? "selected" : ""}>放弃</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="field-label" for="fsGapInput">参考间隔（章）</label>
+            <input class="field-input num" id="fsGapInput" type="number" min="1" max="30" value="${fs.refGap ?? 2}" />
+          </div>
+          <div class="field-group">
+            <label class="field-label">敏感物件与关联</label>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;padding-top:4px;">
+              ${fs.sensitiveObjects.map(o => `<span class="ref-chip">物件 · ${escapeHtml(o)}</span>`).join("")}
+              ${fs.related.map(r => `<span class="ref-chip">${escapeHtml(r)}</span>`).join("")}
+            </div>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="fsSummaryInput">打算怎么回收</label>
+          <textarea class="field-textarea" id="fsSummaryInput">${escapeHtml(fs.summary)}</textarea>
+        </div>
+
+        <div class="drawer-section-title">
+          <span>各章讲述节点（${fs.nodes.length}）</span>
+          <span style="font-weight:400;color:var(--ink-muted);">实时同步回章程轨</span>
+        </div>
+
+        <div class="node-list">
+          ${[...fs.nodes].sort((a, b) => a.ch - b.ch).map(n => `
+            <div class="node-item">
+              <div class="node-item-head">
+                <div class="node-badges">
+                  <span class="node-ch-pill">第 ${n.ch} 章</span>
+                  <span class="stage-pill stage-${n.role === "payoff" ? "paidOff" : n.role === "plant" ? "planted" : "echoing"}" style="padding:1px 7px;font-size:11px;">${ROLE_LABELS[n.role]}</span>
+                  <span class="node-source-tag">${n.source === "written" ? "已写正文" : "细纲计划"}</span>
+                </div>
+                <button type="button" class="node-del-btn" data-del-node="${n.id}">移除</button>
+              </div>
+              <div class="node-note-text">「${escapeHtml(n.note)}」</div>
+            </div>
+          `).join("")}
+        </div>
+
+        <div class="add-node-box">
+          <div class="field-label">新增讲述节点</div>
+          <div class="field-row-3">
+            <select class="field-select num" id="newNodeCh">
+              ${[1,2,3,4,5,6,8,10,12].map(c => `<option value="${c}" ${c === 4 ? "selected" : ""}>第 ${c} 章</option>`).join("")}
+            </select>
+            <select class="field-select" id="newNodeRole">
+              ${Object.entries(ROLE_LABELS).map(([k, v]) => `<option value="${k}" ${k === "echo" ? "selected" : ""}>${v}</option>`).join("")}
+            </select>
+            <select class="field-select" id="newNodeSource">
+              <option value="planned">细纲计划</option>
+              <option value="written">已写正文</option>
+            </select>
+          </div>
+          <input class="field-input" id="newNodeNote" placeholder="写给正文或写手的提示句…" />
+          <div style="display:flex;justify-content:flex-end;">
+            <button type="button" class="btn-accent-soft" id="addNodeSubmitBtn">+ 加入章程轨</button>
+          </div>
+        </div>
+      `;
+
+      footer.innerHTML = `
+        <button type="button" class="btn-ghost" id="drawerCancelBtn">收起纸笺</button>
+        <button type="button" class="btn-primary" id="saveFsBtn">保存改动</button>
+      `;
+
+      // Bind live edit actions
+      document.getElementById("saveFsBtn").addEventListener("click", () => {
+        fs.title = document.getElementById("fsTitleInput").value.trim() || fs.title;
+        fs.kind = document.getElementById("fsKindSelect").value;
+        fs.importance = document.getElementById("fsImpSelect").value;
+        fs.intent = document.getElementById("fsIntentSelect").value;
+        fs.refGap = Math.max(1, Number(document.getElementById("fsGapInput").value) || 2);
+        fs.summary = document.getElementById("fsSummaryInput").value.trim();
+        renderAll();
+        showToast(`已更新伏笔「${fs.title}」`);
+      });
+
+      document.getElementById("addNodeSubmitBtn").addEventListener("click", () => {
+        const ch = Number(document.getElementById("newNodeCh").value);
+        const role = document.getElementById("newNodeRole").value;
+        const source = document.getElementById("newNodeSource").value;
+        const note = document.getElementById("newNodeNote").value.trim() || `第 ${ch} 章${ROLE_LABELS[role]}`;
+        fs.nodes.push({ id: `n-${Date.now()}`, ch, role, source, note });
+        renderAll();
+        showToast(`已为「${fs.title}」添入第 ${ch} 章${ROLE_LABELS[role]}节点`);
+      });
+
+      body.querySelectorAll("[data-del-node]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const nid = btn.getAttribute("data-del-node");
+          fs.nodes = fs.nodes.filter(n => n.id !== nid);
+          renderAll();
+          showToast("已移除该讲述节点");
+        });
+      });
+
+      document.getElementById("drawerCancelBtn").addEventListener("click", closeDrawer);
+    } else if (state.drawerMode === "new-fs") {
+      kicker.textContent = "新建条目";
+      title.textContent = "新建伏笔";
+      body.innerHTML = `
+        <div class="field-group">
+          <label class="field-label" for="createFsTitle">许了读者什么</label>
+          <input class="field-input" id="createFsTitle" placeholder="例：阁楼里的旧怀表停在七点一刻" />
+        </div>
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="field-label" for="createFsKind">种类</label>
+            <select class="field-select" id="createFsKind">
+              ${Object.entries(KIND_LABELS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="createFsImp">主次</label>
+            <select class="field-select" id="createFsImp">
+              <option value="main">主线</option>
+              <option value="side" selected>支线</option>
+              <option value="minor">次要</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="field-label" for="createFsCh">首埋章节</label>
+            <select class="field-select num" id="createFsCh">
+              <option value="1">第 1 章</option>
+              <option value="2">第 2 章</option>
+              <option value="3" selected>第 3 章</option>
+              <option value="4">第 4 章</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="createFsObj">敏感物件（可选）</label>
+            <input class="field-input" id="createFsObj" placeholder="例：旧怀表" />
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="createFsSummary">打算怎么回收</label>
+          <textarea class="field-textarea" id="createFsSummary" placeholder="写明预期回收时机与情绪落点…"></textarea>
+        </div>
+      `;
+      footer.innerHTML = `
+        <button type="button" class="btn-ghost" id="drawerCancelBtn">取消</button>
+        <button type="button" class="btn-primary" id="createFsSubmitBtn">记入账本</button>
+      `;
+      document.getElementById("drawerCancelBtn").addEventListener("click", closeDrawer);
+      document.getElementById("createFsSubmitBtn").addEventListener("click", () => {
+        const name = document.getElementById("createFsTitle").value.trim();
+        if (!name) return;
+        const ch = Number(document.getElementById("createFsCh").value);
+        const obj = document.getElementById("createFsObj").value.trim();
+        const newId = `fs-${Date.now()}`;
+        state.foreshadowings.unshift({
+          id: newId,
+          title: name,
+          kind: document.getElementById("createFsKind").value,
+          importance: document.getElementById("createFsImp").value,
+          intent: "active",
+          refGap: 2,
+          summary: document.getElementById("createFsSummary").value.trim() || "待补充回收方案。",
+          related: ["星瑕"],
+          sensitiveObjects: obj ? [obj] : [],
+          objectTouch: null,
+          nodes: [{ id: `n-${Date.now()}`, ch, source: ch <= 3 ? "written" : "planned", role: "plant", note: "初次埋下" }]
+        });
+        state.drawerMode = "edit-fs";
+        state.drawerTargetId = newId;
+        renderAll();
+        showToast(`已记入新伏笔「${name}」`);
+      });
+    } else if (state.drawerMode === "decide") {
+      const dec = state.decisions.find(x => x.id === state.drawerTargetId);
+      if (!dec) { closeDrawer(); return; }
+      const pickedIdx = state.pickedCandidates[dec.id] ?? 0;
+      const defaultConc = dec.candidates?.[pickedIdx]?.title || "";
+      kicker.textContent = "拍板定案";
+      title.textContent = dec.title;
+      body.innerHTML = `
+        <div class="field-group">
+          <label class="field-label" for="decConcInput">最终结论</label>
+          <textarea class="field-textarea" id="decConcInput">${escapeHtml(defaultConc)}</textarea>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="decReasonInput">作者理由</label>
+          <textarea class="field-textarea" id="decReasonInput" placeholder="记录为什么这样取舍，方便后续写章与检查参照…"></textarea>
+        </div>
+      `;
+      footer.innerHTML = `
+        <button type="button" class="btn-ghost" id="drawerCancelBtn">取消</button>
+        <button type="button" class="btn-primary" id="confirmDecideBtn">确认拍板</button>
+      `;
+      document.getElementById("drawerCancelBtn").addEventListener("click", closeDrawer);
+      document.getElementById("confirmDecideBtn").addEventListener("click", () => {
+        dec.status = "decided";
+        dec.conclusion = document.getElementById("decConcInput").value.trim() || defaultConc;
+        dec.reason = document.getElementById("decReasonInput").value.trim() || "作者拍板定案。";
+        closeDrawer();
+        renderAll();
+        showToast(`已拍板定案：「${dec.title}」`);
+      });
+    } else if (state.drawerMode === "add-guard") {
+      const dec = state.decisions.find(x => x.id === state.drawerTargetId);
+      if (!dec) { closeDrawer(); return; }
+      kicker.textContent = "新增守卫红线";
+      title.textContent = dec.title;
+      body.innerHTML = `
+        <div class="field-group">
+          <label class="field-label" for="guardKindSelect">守卫类型</label>
+          <select class="field-select" id="guardKindSelect">
+            <option value="reader">读者守卫（限制读者知情上限）</option>
+            <option value="address">地址守卫（限制设定状态取值）</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="guardTargetInput">守卫对象</label>
+          <input class="field-input" id="guardTargetInput" value="${escapeHtml(dec.about[0] || "星瑕")}" />
+        </div>
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="field-label" for="guardFromCh">生效起章</label>
+            <input class="field-input num" id="guardFromCh" type="number" min="1" max="15" value="1" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="guardToCh">截止章</label>
+            <input class="field-input num" id="guardToCh" type="number" min="1" max="15" value="10" />
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="guardCondInput">红线条件</label>
+          <input class="field-input" id="guardCondInput" value="读者至多「怀疑」" />
+        </div>
+      `;
+      footer.innerHTML = `
+        <button type="button" class="btn-ghost" id="drawerCancelBtn">取消</button>
+        <button type="button" class="btn-primary" id="confirmAddGuardBtn">挂接守卫</button>
+      `;
+      document.getElementById("drawerCancelBtn").addEventListener("click", closeDrawer);
+      document.getElementById("confirmAddGuardBtn").addEventListener("click", () => {
+        const fromCh = Math.max(1, Math.min(15, Number(document.getElementById("guardFromCh").value) || 1));
+        const toCh = Math.max(fromCh, Math.min(15, Number(document.getElementById("guardToCh").value) || 10));
+        dec.guards.push({
+          id: `g-${Date.now()}`,
+          kind: document.getElementById("guardKindSelect").value,
+          target: document.getElementById("guardTargetInput").value.trim() || dec.about[0] || "星瑕",
+          condition: document.getElementById("guardCondInput").value.trim() || "读者至多「怀疑」",
+          fromCh,
+          toCh,
+          violatedAtCh: null
+        });
+        closeDrawer();
+        renderAll();
+        showToast("已为该铁律挂接新守卫");
+      });
+    } else if (state.drawerMode === "new-decision") {
+      kicker.textContent = "新建条目";
+      title.textContent = "新建待定决策";
+      body.innerHTML = `
+        <div class="field-group">
+          <label class="field-label" for="newDecTitle">要决定的问题</label>
+          <input class="field-input" id="newDecTitle" placeholder="例：第 5 章巡检组是否带走魔偶" />
+        </div>
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="field-label" for="newDecDue">到期章</label>
+            <input class="field-input num" id="newDecDue" type="number" min="1" max="30" value="5" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="newDecAbout">挂接对象</label>
+            <input class="field-input" id="newDecAbout" value="彗做的魔偶" />
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="newDecCandA">候选方案一</label>
+          <input class="field-input" id="newDecCandA" placeholder="例：当场封存带走，迫使星瑕露面" />
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="newDecCandB">候选方案二</label>
+          <input class="field-input" id="newDecCandB" placeholder="例：仅拍照留档，延长暗中博弈" />
+        </div>
+      `;
+      footer.innerHTML = `
+        <button type="button" class="btn-ghost" id="drawerCancelBtn">取消</button>
+        <button type="button" class="btn-primary" id="confirmNewDecBtn">加入待拍板</button>
+      `;
+      document.getElementById("drawerCancelBtn").addEventListener("click", closeDrawer);
+      document.getElementById("confirmNewDecBtn").addEventListener("click", () => {
+        const titleVal = document.getElementById("newDecTitle").value.trim();
+        if (!titleVal) return;
+        const candA = document.getElementById("newDecCandA").value.trim();
+        const candB = document.getElementById("newDecCandB").value.trim();
+        const cands = [];
+        if (candA) cands.push({ title: candA, desc: "候选方案一" });
+        if (candB) cands.push({ title: candB, desc: "候选方案二" });
+        const newId = `d-${Date.now()}`;
+        state.decisions.unshift({
+          id: newId,
+          status: "pending",
+          title: titleVal,
+          dueCh: Number(document.getElementById("newDecDue").value) || null,
+          about: [document.getElementById("newDecAbout").value.trim() || "星瑕"],
+          candidates: cands,
+          conclusion: "",
+          reason: "",
+          guards: []
+        });
+        state.pickedCandidates[newId] = 0;
+        closeDrawer();
+        renderAll();
+        showToast(`已新建待定决策「${titleVal}」`);
+      });
+    }
+  }
+
+  function closeDrawer() {
+    state.drawerMode = null;
+    state.drawerTargetId = null;
+    renderDrawer();
+    // Refresh selection state in main table
+    document.querySelectorAll(".ledger-row.selected").forEach(el => el.classList.remove("selected"));
+  }
+
+  /* ========================================================================
+     SECRETS MATRIX CELL ANCHORED POPOVER
+     ======================================================================== */
+  function openCellPopover(secretId, charId, anchorEl) {
+    const secret = state.secrets.find(s => s.id === secretId);
+    const ch = CHARACTERS.find(c => c.id === charId);
+    if (!secret || !ch) return;
+
+    state.activeCell = { secretId, charId };
+    const pos = currentChNum();
+    const current = computeCharKnowing(secret, charId, pos);
+
+    const pop = document.getElementById("cellPopover");
+    let draftDegree = current.degree;
+    let draftHow = current.how || "witnessed";
+    let draftFrom = current.from || "xia";
+    let draftBelief = current.belief || "";
+
+    function positionPopover() {
+      const rect = anchorEl.getBoundingClientRect();
+      const popW = pop.offsetWidth || 304;
+      const popH = pop.offsetHeight || 248;
+      let left = rect.left;
+      if (left + popW > window.innerWidth - 16) left = window.innerWidth - popW - 16;
+      if (left < 16) left = 16;
+      let top = rect.bottom + 8;
+      if (top + popH > window.innerHeight - 14) {
+        if (rect.right + 10 + popW <= window.innerWidth - 14) {
+          left = rect.right + 10;
+          top = Math.min(window.innerHeight - popH - 14, Math.max(58, rect.top - 12));
+        } else {
+          top = Math.max(58, rect.top - popH - 8);
+        }
+      }
+      top = Math.max(56, Math.min(window.innerHeight - popH - 14, top));
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.top = `${Math.round(top)}px`;
+    }
+
+    function renderPopInner() {
+      const showHow = draftDegree !== "unaware";
+      const showFrom = showHow && draftHow === "told";
+      const showBelief = draftDegree === "misbelieves" || draftDegree === "suspects" || draftDegree === "forgot";
+
+      pop.innerHTML = `
+        <div class="pop-head">
+          <div>
+            <div class="pop-title">${escapeHtml(ch.name)} · ${escapeHtml(secret.title)}</div>
+            <div class="pop-sub">在第 ${pos} 章记录知情状态</div>
+          </div>
+          <button type="button" class="icon-close-btn" id="popCloseBtn" aria-label="关闭浮层" style="width:24px;height:24px;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <div class="field-group">
+          <div class="field-label">知情状态</div>
+          <div class="degree-grid">
+            ${["knows", "misbelieves", "suspects", "unaware", "forgot"].map(deg => `
+              <button type="button" class="degree-opt ${draftDegree === deg ? "active" : ""}" data-pop-deg="${deg}">${DEGREE_LABELS[deg]}</button>
+            `).join("")}
+          </div>
+        </div>
+
+        ${showHow ? `
+          <div class="field-row-2">
+            <div class="field-group">
+              <label class="field-label" for="popHowSelect">怎么知道</label>
+              <select class="field-select" id="popHowSelect">
+                ${Object.entries(HOW_LABELS).map(([k, v]) => `<option value="${k}" ${draftHow === k ? "selected" : ""}>${v}</option>`).join("")}
+              </select>
+            </div>
+            ${showFrom ? `
+              <div class="field-group">
+                <label class="field-label" for="popFromSelect">谁告诉的</label>
+                <select class="field-select" id="popFromSelect">
+                  ${CHARACTERS.filter(x => x.id !== charId).map(x => `<option value="${x.id}" ${draftFrom === x.id ? "selected" : ""}>${escapeHtml(x.name)}</option>`).join("")}
+                </select>
+              </div>
+            ` : `<div></div>`}
+          </div>
+        ` : ""}
+
+        ${showBelief ? `
+          <div class="field-group">
+            <label class="field-label" for="popBeliefInput">${draftDegree === "misbelieves" ? "他以为的" : "备注线索"}</label>
+            <input class="field-input quote-kai" id="popBeliefInput" value="${escapeHtml(draftBelief)}" placeholder="${draftDegree === "misbelieves" ? "写下角色信错的版本…" : "写下怀疑依据或遗忘原因…"}" />
+          </div>
+        ` : ""}
+
+        <div class="pop-foot">
+          <button type="button" class="btn-ghost" id="popCancelBtn">取消</button>
+          <button type="button" class="btn-primary" id="popSaveBtn">更新知情</button>
+        </div>
+      `;
+
+      pop.querySelectorAll("[data-pop-deg]").forEach(b => {
+        b.addEventListener("click", () => {
+          draftDegree = b.getAttribute("data-pop-deg");
+          renderPopInner();
+        });
+      });
+
+      const howEl = document.getElementById("popHowSelect");
+      if (howEl) {
+        howEl.addEventListener("change", () => {
+          draftHow = howEl.value;
+          renderPopInner();
+        });
+      }
+      const fromEl = document.getElementById("popFromSelect");
+      if (fromEl) {
+        fromEl.addEventListener("change", () => { draftFrom = fromEl.value; });
+      }
+      const beliefEl = document.getElementById("popBeliefInput");
+      if (beliefEl) {
+        beliefEl.addEventListener("input", () => { draftBelief = beliefEl.value; });
+      }
+
+      document.getElementById("popCloseBtn").addEventListener("click", closeCellPopover);
+      document.getElementById("popCancelBtn").addEventListener("click", closeCellPopover);
+      document.getElementById("popSaveBtn").addEventListener("click", () => {
+        const existingIdx = secret.knowingEvents.findIndex(e => e.charId === charId && e.ch === pos);
+        const record = {
+          charId,
+          ch: pos,
+          degree: draftDegree,
+          how: draftDegree === "unaware" ? null : draftHow,
+          from: draftDegree !== "unaware" && draftHow === "told" ? draftFrom : null,
+          belief: showBelief ? draftBelief.trim() : ""
+        };
+        if (existingIdx >= 0) secret.knowingEvents[existingIdx] = record;
+        else secret.knowingEvents.push(record);
+        closeCellPopover();
+        renderAll();
+        showToast(`已更新「${ch.name}」对「${secret.title}」的知情`);
+      });
+
+      positionPopover();
+    }
+
+    pop.classList.add("open");
+    renderPopInner();
+
+    // Highlight active cell
+    document.querySelectorAll(".know-cell-btn.editing").forEach(el => el.classList.remove("editing"));
+    anchorEl.classList.add("editing");
+  }
+
+  function closeCellPopover() {
+    state.activeCell = null;
+    const pop = document.getElementById("cellPopover");
+    pop.classList.remove("open");
+    document.querySelectorAll(".know-cell-btn.editing").forEach(el => el.classList.remove("editing"));
+  }
+
+  /* ========================================================================
+     MASTER RENDER & EVENT BINDING
+     ======================================================================== */
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById("statusToast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2400);
+  }
+
+  function updateSidebarCounts() {
+    const openFs = state.foreshadowings.map(computeFsRow).filter(r => r.isOpen).length;
+    const pendingDec = state.decisions.filter(d => d.status === "pending").length;
+    document.getElementById("navCountLedger").textContent = String(openFs);
+    document.getElementById("navCountSecrets").textContent = String(state.secrets.length);
+    document.getElementById("navCountDecisions").textContent = String(pendingDec);
+  }
+
+  function renderAll() {
+    updateSidebarCounts();
+
+    const pageTitles = {
+      ledger: "伏笔账本",
+      secrets: "谁知道什么",
+      decisions: "待定与约束"
+    };
+    document.getElementById("pageTitle").textContent = pageTitles[state.page];
+
+    document.querySelectorAll("#sideNav .side-nav-item[data-page]").forEach(btn => {
+      const active = btn.getAttribute("data-page") === state.page;
+      btn.classList.toggle("active", active);
+      if (active) btn.setAttribute("aria-current", "page");
+      else btn.removeAttribute("aria-current");
+    });
+
+    const root = document.getElementById("pageRoot");
+    if (state.page === "ledger") {
+      root.innerHTML = renderLedgerPage();
+      bindLedgerEvents();
+    } else if (state.page === "secrets") {
+      root.innerHTML = renderSecretsPage();
+      bindSecretsEvents();
+    } else {
+      root.innerHTML = renderDecisionsPage();
+      bindDecisionsEvents();
+    }
+
+    renderDrawer();
+  }
+
+  function bindLedgerEvents() {
+    document.querySelectorAll("[data-ledger-filter]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.ledgerFilter = btn.getAttribute("data-ledger-filter");
+        renderAll();
+      });
+    });
+
+    const searchInput = document.getElementById("ledgerSearchInput");
+    if (searchInput) {
+      searchInput.addEventListener("input", () => {
+        state.ledgerQuery = searchInput.value;
+        renderAll();
+        const nextInput = document.getElementById("ledgerSearchInput");
+        if (nextInput) {
+          nextInput.focus();
+          nextInput.setSelectionRange(nextInput.value.length, nextInput.value.length);
+        }
+      });
+    }
+
+    const newFsBtn = document.getElementById("newFsBtn");
+    if (newFsBtn) {
+      newFsBtn.addEventListener("click", () => {
+        state.drawerMode = "new-fs";
+        state.drawerTargetId = null;
+        renderAll();
+      });
+    }
+
+    document.querySelectorAll(".ledger-row[data-fs-id]").forEach(row => {
+      const openIt = () => {
+        state.drawerMode = "edit-fs";
+        state.drawerTargetId = row.getAttribute("data-fs-id");
+        renderAll();
+      };
+      row.addEventListener("click", openIt);
+      row.addEventListener("keydown", e => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openIt();
+        }
+      });
+    });
+  }
+
+  function bindSecretsEvents() {
+    document.querySelectorAll("[data-secrets-filter]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        closeCellPopover();
+        state.secretsFilter = btn.getAttribute("data-secrets-filter");
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll("[data-toggle-cast]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        closeCellPopover();
+        const id = btn.getAttribute("data-toggle-cast");
+        if (state.selectedCast.includes(id)) {
+          if (state.selectedCast.length > 1) {
+            state.selectedCast = state.selectedCast.filter(x => x !== id);
+          }
+        } else {
+          state.selectedCast.push(id);
+        }
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll(".know-cell-btn").forEach(btn => {
+      btn.addEventListener("click", e => {
+        e.stopPropagation();
+        const secretId = btn.getAttribute("data-cell-secret");
+        const charId = btn.getAttribute("data-cell-char");
+        openCellPopover(secretId, charId, btn);
+      });
+    });
+  }
+
+  function bindDecisionsEvents() {
+    document.querySelectorAll("[data-dec-filter]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.decisionsFilter = btn.getAttribute("data-dec-filter");
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll("[data-pick-dec]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const decId = btn.getAttribute("data-pick-dec");
+        const idx = Number(btn.getAttribute("data-pick-idx"));
+        state.pickedCandidates[decId] = idx;
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll("[data-quick-decide]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const decId = btn.getAttribute("data-quick-decide");
+        const dec = state.decisions.find(d => d.id === decId);
+        if (!dec) return;
+        const picked = dec.candidates?.[state.pickedCandidates[decId] ?? 0];
+        dec.status = "decided";
+        dec.conclusion = picked ? picked.title : dec.title;
+        dec.reason = picked ? picked.desc : "作者已拍板定案。";
+        renderAll();
+        showToast(`已拍板定案：「${dec.title}」`);
+      });
+    });
+
+    document.querySelectorAll("[data-open-decide]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.drawerMode = "decide";
+        state.drawerTargetId = btn.getAttribute("data-open-decide");
+        renderDrawer();
+      });
+    });
+
+    document.querySelectorAll("[data-add-guard]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.drawerMode = "add-guard";
+        state.drawerTargetId = btn.getAttribute("data-add-guard");
+        renderDrawer();
+      });
+    });
+
+    document.querySelectorAll("[data-reopen-dec]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const dec = state.decisions.find(d => d.id === btn.getAttribute("data-reopen-dec"));
+        if (!dec) return;
+        dec.status = "pending";
+        if (!dec.candidates || dec.candidates.length === 0) {
+          dec.candidates = [
+            { title: dec.conclusion || "维持原结论", desc: "沿用先前定下的方案" },
+            { title: "调整既有设定", desc: "按新章需要重新定稿" }
+          ];
+        }
+        renderAll();
+        showToast(`已重新打开：「${dec.title}」`);
+      });
+    });
+
+    const newDecBtn = document.getElementById("newDecisionBtn");
+    if (newDecBtn) {
+      newDecBtn.addEventListener("click", () => {
+        state.drawerMode = "new-decision";
+        state.drawerTargetId = null;
+        renderDrawer();
+      });
+    }
+  }
+
+  /* ========================================================================
+     GLOBAL CONTROLS (SIDEBAR, READING POSITION, 4 L1 THEMES, ESC / OUTSIDE)
+     ======================================================================== */
+  document.querySelectorAll("#sideNav .side-nav-item[data-page]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      closeCellPopover();
+      closeDrawer();
+      state.page = btn.getAttribute("data-page");
+      renderAll();
+    });
+  });
+
+  document.querySelectorAll("#sideNav .side-nav-item[data-peer]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const name = btn.textContent.trim();
+      showToast(`「${name}」为同级工作区入口，本页聚焦三张总览账本`);
+    });
+  });
+
+  document.querySelectorAll(".tree-entry[data-entry]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const name = btn.getAttribute("data-entry");
+      showToast(`已定位条目「${name}」`);
+    });
+  });
+
+  document.querySelectorAll("#chapterSwitcher [data-pos]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      closeCellPopover();
+      state.position = btn.getAttribute("data-pos");
+      document.querySelectorAll("#chapterSwitcher [data-pos]").forEach(b => b.classList.toggle("active", b === btn));
+      renderAll();
+    });
+  });
+
+  document.querySelectorAll("#themeSwitcher [data-theme-pick]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const theme = btn.getAttribute("data-theme-pick");
+      state.theme = theme;
+      document.documentElement.setAttribute("data-theme", theme);
+      document.querySelectorAll("#themeSwitcher [data-theme-pick]").forEach(b => b.classList.toggle("active", b === btn));
+    });
+  });
+
+  document.getElementById("drawerCloseBtn").addEventListener("click", closeDrawer);
+
+  document.getElementById("cellPopover").addEventListener("click", e => {
+    e.stopPropagation();
+  });
+
+  document.addEventListener("click", e => {
+    const pop = document.getElementById("cellPopover");
+    if (pop.classList.contains("open") && !pop.contains(e.target) && !e.target.closest(".know-cell-btn")) {
+      closeCellPopover();
+    }
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") {
+      if (document.getElementById("cellPopover").classList.contains("open")) {
+        closeCellPopover();
+      } else if (state.drawerMode) {
+        closeDrawer();
+      }
+    }
+  });
+
+  // Initial render
+  renderAll();
+})();
+</script>
+</body>
+</html>

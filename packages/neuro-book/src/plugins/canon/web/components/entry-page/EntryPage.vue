@@ -30,7 +30,7 @@ const props = withDefaults(defineProps<{
     /** 位置选择的值（`positions.ts` 的 `positionValue`）。 */
     position?: string;
     planned?: boolean;
-    /** 作品里有计划中的情节：时间点里才出“算上计划中的情节”，没有章时也要出时间点（输出 7）。默认 false。 */
+    /** 作品里有还没发生的情节：时间点里才出“算上还没发生的情节”，没有章时也要出时间点（输出 7）。默认 false。 */
     canPlan?: boolean;
     /** 页头的写入在途：别名的加与去暂不可用（不吞掉点击）。默认 false。 */
     busy?: boolean;
@@ -66,13 +66,15 @@ const props = withDefaults(defineProps<{
     kind?: string;
     /** 出场，写好的文字（“一开始就在”“第 N 章开头”）：页头右栏写它（输出 6）。默认空。 */
     appears?: string;
+    /** 出场点落空（所指的那一拍不在了或没有先后，输出 6）：出场用警告色。默认 false。 */
+    appearsLost?: boolean;
     /** 形象模块在这个位置上的立绘：有图时页头左栏最前面放头像（输出 6）；没有时为 null。 */
     portrait?: {readonly path: string; readonly alt: string} | null;
     /** 模块分页的几种看法（输出 54），第一个是缺省；空时分页上没有看法菜单。默认空。 */
     looks?: readonly {readonly value: string; readonly label: string}[];
     /** 选中的那一页现在的看法（`looks` 里的值）。默认空串（缺省的那个）。 */
     look?: string;
-}>(), {kind: "", appears: "", portrait: null, looks: () => [], look: "", positionLocked: "", deletable: false, name: "", summary: "", sameAs: null, chapters: () => [], position: "", planned: false, notAppeared: false, positionGone: false, disconnected: false, readOnly: "", tabs: () => [], tab: "", lineOptions: () => [], line: "", resolvedLine: "main", canPlan: false, busy: false, addable: () => [], editable: false, editReason: "", aliases: () => []});
+}>(), {kind: "", appears: "", appearsLost: false, portrait: null, looks: () => [], look: "", positionLocked: "", deletable: false, name: "", summary: "", sameAs: null, chapters: () => [], position: "", planned: false, notAppeared: false, positionGone: false, disconnected: false, readOnly: "", tabs: () => [], tab: "", lineOptions: () => [], line: "", resolvedLine: "main", canPlan: false, busy: false, addable: () => [], editable: false, editReason: "", aliases: () => []});
 
 const emit = defineEmits<{
     (event: "update:position", value: string): void;
@@ -409,8 +411,8 @@ watch(rail, async () => {
                                     </dd>
                                     <dt>{{ text("entry.appearsLabel") }}</dt>
                                     <dd>
-                                        <button v-if="props.editable" type="button" class="entry-editable entry-head__fact" :disabled="blockedReason !== undefined" :title="blockedReason ?? text('properties.menu')" data-entry-fact="appears" @click="emit('properties', 'appears')">{{ props.appears }}</button>
-                                        <span v-else>{{ props.appears }}</span>
+                                        <button v-if="props.editable" type="button" class="entry-editable entry-head__fact" :class="props.appearsLost ? 'text-[var(--status-warning)]' : ''" :disabled="blockedReason !== undefined" :title="blockedReason ?? text('properties.menu')" data-entry-fact="appears" @click="emit('properties', 'appears')">{{ props.appears }}</button>
+                                        <span v-else :class="props.appearsLost ? 'text-[var(--status-warning)]' : ''">{{ props.appears }}</span>
                                     </dd>
                                 </dl>
                                 <!-- 条目自己的“更多”，与名字同一行靠右。 -->

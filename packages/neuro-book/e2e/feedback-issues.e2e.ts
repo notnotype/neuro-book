@@ -28,6 +28,7 @@ import {
 import {modelCalls, startFeedbackWorld} from "./support/feedback-world";
 import type {FeedbackWorld} from "./support/feedback-world";
 import {closeSettingsWindow, openPrivacyPage, privacySwitch} from "./support/telemetry";
+import {enterIdeMode} from "./fixtures";
 
 // 窗口、通知栈与对话同屏：默认 1280 宽时工作台落到窄版，1440 起版式稳定。
 test.use({viewport: {width: 1440, height: 900}});
@@ -214,6 +215,7 @@ test("验收 4（输出 8、10）：询问交给窗口一之后，在窗口二�
     const second = await page.context().newPage();
     await second.setViewportSize({width: 1440, height: 900});
     await second.goto(new URL("/?project=book", world.url).href);
+    await enterIdeMode(second);
     await expect(second.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await page.bringToFront();
     await activateWindow(page);

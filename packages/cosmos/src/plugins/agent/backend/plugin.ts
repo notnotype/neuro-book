@@ -10,6 +10,11 @@
 import {mkdir} from "node:fs/promises";
 import {join} from "node:path";
 
+import {Hono} from "hono";
+
+import {HTTP_ROUTES_POINT, rethrowRouteError} from "@notnotype/nb-host/http/contracts";
+import type {HttpRouteEnv} from "@notnotype/nb-host/http/contracts";
+
 import {
     complete as kernelComplete,
     createAgentHost,
@@ -38,6 +43,7 @@ import {cosmosNetworkKey} from "cosmos/plugins/network/shared/contracts";
 import {cosmosSecretsKey} from "cosmos/plugins/secrets/shared/contracts";
 import {cosmosSettingsKey} from "cosmos/plugins/settings/shared/contracts";
 import {clockKey, stateRootKey} from "cosmos/shared/host";
+import {apiError, readBody} from "cosmos/shared/http";
 
 import {descriptor} from "../plugin";
 import {
@@ -45,6 +51,7 @@ import {
     AGENT_PROFILES_POINT,
     AGENT_TOOLS_POINT,
     agentExtensionsPoint,
+    AgentModelConnectionBodySchema,
     agentProfilesPoint,
     agentToolsPoint,
     cosmosAgentContract,
@@ -67,7 +74,7 @@ export interface CreateCosmosAgentRuntimeOptions {
     readonly stateRoot: string;
     readonly modelPort: ModelPort;
     /** 兜底模型口的读写；测试不关心模型连接时可不给。 */
-    readonly modelConnection?: Pick<SecretModelPort, "view" | "save">;
+    readonly modelConnection?: Pick<SecretModelPort, "view" | "save" | "clearKey">;
     readonly clock: {schedule(cb: () => void, ms: number): () => void; now(): number};
     readonly report: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 }
@@ -150,16 +157,30 @@ export async function createCosmosAgentRuntime(options: CreateCosmosAgentRuntime
         host,
         sessions: sessionTable,
         memory,
-        complete: (completeOptions: Parameters<Complete>[1]) =>
-            kernelComplete(
+        complete: (completeOptions: Parameters<Complete>[1] & {readonly role?: string}) => {
+            const {role, ...rest} = completeOptions;
+            const rolePort: ModelPort = role === undefined
+                ? options.modelPort
+                : {resolve: (query) => options.modelPort.resolve({...query, role})};
+            return kernelComplete(
                 {
-                    models: options.modelPort,
+                    models: rolePort,
                     resources: resourcesFor,
                     clock: kernelSystemClock,
                     profiles: {resolve: resolveProfile},
                 },
-                completeOptions,
-            ),
+                rest,
+            );
+        },
+        resolveModel: (role?: string) => {
+            const resolved = options.modelPort.resolve({
+                settings: {model: null, effort: null, approvalMode: "ask", readOnly: false},
+                purpose: "background",
+                profile: DEFAULT_RESEARCH_PROFILE.id,
+                ...(role === undefined ? {} : {role}),
+            });
+            return resolved.ok ? {ok: true, modelId: resolved.info.id} : {ok: false, code: resolved.code};
+        },
         listSessions: async () => {
             const listed = await store.list();
             if (!listed.ok) return [];
@@ -175,6 +196,7 @@ export async function createCosmosAgentRuntime(options: CreateCosmosAgentRuntime
             save: async () => {
                 throw new Error("model connection is not available in this runtime");
             },
+            clearKey: async () => undefined,
         },
     };
 
@@ -234,6 +256,37 @@ export async function createCosmosAgentRuntime(options: CreateCosmosAgentRuntime
     };
 }
 
+function createAgentRoutes(modelConnection: Pick<SecretModelPort, "view" | "save" | "clearKey">): Hono<{Bindings: HttpRouteEnv}> {
+    const app = new Hono<{Bindings: HttpRouteEnv}>().onError(rethrowRouteError);
+
+    app.get("/model", async (c) => c.json(await modelConnection.view()));
+
+    app.put("/model", async (c) => {
+        const body = await readBody(c, AgentModelConnectionBodySchema);
+        try {
+            await modelConnection.save({
+                baseUrl: body.baseUrl,
+                modelId: body.modelId,
+                ...(body.apiKey === undefined ? {} : {apiKey: body.apiKey}),
+                ...(body.keyless === true ? {keyless: true} : {}),
+            });
+            return c.json(await modelConnection.view());
+        } catch (error) {
+            if (error instanceof Error && error.name === "InvalidConnectionError") {
+                throw apiError(400, "invalid-connection", error.message);
+            }
+            throw error;
+        }
+    });
+
+    app.post("/model/clear-key", async (c) => {
+        await modelConnection.clearKey();
+        return c.json(await modelConnection.view());
+    });
+
+    return app;
+}
+
 export const agentBackendPlugin: PluginDefinition = {
     id: descriptor.id,
     contributionPoints: [agentProfilesPoint, agentToolsPoint, agentExtensionsPoint],
@@ -251,6 +304,7 @@ export const agentBackendPlugin: PluginDefinition = {
         ],
         provides: [cosmosAgentKey],
         remoteProvides: [cosmosAgentContract],
+        contributions: [{capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}],
         receives: [AGENT_PROFILES_POINT, AGENT_TOOLS_POINT, AGENT_EXTENSIONS_POINT],
         activate: async (context) => {
             const diagnostics = context.services.require(diagnosticsKey);
@@ -286,6 +340,7 @@ export const agentBackendPlugin: PluginDefinition = {
 
             return {
                 services: [provideService(cosmosAgentKey, runtime.service)],
+                contributions: {[HTTP_ROUTES_POINT]: {[descriptor.id]: createAgentRoutes(secretModel)}},
                 receivers: {
                     [AGENT_PROFILES_POINT]: runtime.profilesReceiver,
                     [AGENT_TOOLS_POINT]: runtime.toolsReceiver,

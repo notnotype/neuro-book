@@ -41,24 +41,30 @@ export function revisionLines(revisions: readonly Revision[]): RevisionLines {
     return result;
 }
 
-const placementPaths = new Set(["at", "place"]);
-
-/** 操作之后对象所在的线：新建看它的安放，改动看安放的线字段，删除时不变。 */
+/**
+ * 操作之后对象所在的线：新建看对象自己的 `line` 字段（变更）或安放点的 `line`（核对点），改动看这两处字段，删除时不变。
+ * 第二版的变更不再有 `at.line`：先后键是全书的，所在的线是单独的 `line` 字段（docs/specs/canon/worldlines.md）。
+ */
 function lineAfter(op: Exclude<Op, {kind: "chapters"}>, current: string): string {
-    if (op.kind === "create") return placementLine(op.after) ?? MAIN_LINE;
+    if (op.kind === "create") return lineOf(op.ref.kind, op.after) ?? MAIN_LINE;
     if (op.kind === "delete") return current;
     let line = current;
     for (const field of op.fields) {
-        if (placementPaths.has(field.path)) line = (field.after !== null && typeof field.after === "object" ? (field.after as {line?: string}).line : undefined) ?? MAIN_LINE;
-        else if (field.path === "at.line" || field.path === "place.line") line = typeof field.after === "string" ? field.after : MAIN_LINE;
+        if (op.ref.kind === "change") {
+            if (field.path === "line") line = typeof field.after === "string" ? field.after : MAIN_LINE;
+        } else if (field.path === "place") {
+            line = (field.after !== null && typeof field.after === "object" ? (field.after as {line?: string}).line : undefined) ?? MAIN_LINE;
+        } else if (field.path === "place.line") {
+            line = typeof field.after === "string" ? field.after : MAIN_LINE;
+        }
     }
     return line;
 }
 
-function placementLine(value: unknown): string | undefined {
+function lineOf(kind: string, value: unknown): string | undefined {
     if (value === null || typeof value !== "object") return undefined;
-    const object = value as {at?: {line?: string}; place?: {line?: string}};
-    return (object.at ?? object.place)?.line;
+    const object = value as {line?: string; place?: {line?: string}};
+    return kind === "change" ? object.line : object.place?.line;
 }
 
 /** 这个操作新建了定义哪条线的分叉（新建变更，或把分叉写到已有变更上）。 */

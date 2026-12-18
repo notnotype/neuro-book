@@ -17,7 +17,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {SAMPLE_VIEWS_RUN_EVENT} from "nbook/shared/testing/sample-views-contract";
 
-import {startProbeServer} from "./fixtures";
+import {enterIdeMode, startProbeServer} from "./fixtures";
 import type {ProbeServer} from "./fixtures";
 import {boxOf, centerOf, layoutWrites, rail, railEntryOfView, savedDoc, sectionOf, settledWrites} from "./support/side-rail";
 
@@ -75,6 +75,7 @@ const runCommand = (page: Page, command: string, args: Readonly<Record<string, u
 /** 每个用例一个新的浏览器上下文：客户端身份不同，布局记录互不影响。 */
 async function open(page: Page): Promise<void> {
     await page.goto(new URL("/workbench", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
     await expect(rail(page).locator('[data-rail-segment="main"] [data-messages-segment]')).toBeVisible();
 }
@@ -322,6 +323,7 @@ test("记住矩形：调过的窗归位后再浮出，位置与大小是调过�
     await expect(page.locator("[data-float-chrome]")).toHaveCount(0);
     await expect.poll(async () => JSON.stringify((await saved(page))?.floatRects ?? null)).toContain(`"width":${Math.round(adjusted.width)}`);
     await page.reload();
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
     const reloaded = await floatConversation(page);
     expectSameBox(await windowBox(page, reloaded), adjusted, "刷新后再浮出");
@@ -420,6 +422,7 @@ test("浮动窗轨宽：展开后往左拖手柄 40 像素，窗的右边不动�
     await expect.poll(async () => (await floatRecord(page)).rail).toMatchObject({expanded: true, width: DEFAULT_RAIL + 40});
     const recorded = await floatRecord(page);
     await page.reload();
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
     await expect(handle).toHaveAttribute("aria-valuenow", String(DEFAULT_RAIL + 40));
     expectSameBox(await windowBox(page, id), during, "刷新之后");

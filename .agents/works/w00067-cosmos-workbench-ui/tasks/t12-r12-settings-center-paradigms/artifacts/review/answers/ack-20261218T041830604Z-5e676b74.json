@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t12-r12-settings-center-paradigms",
+    "artifactId": "review",
+    "ackId": "20261218T041830604Z-5e676b74",
+    "answers": [
+        "20261218T041135281Z-79d2e348"
+    ],
+    "through": "20261218T041135281Z-79d2e348",
+    "included": [
+        ".agents/works/w00067-cosmos-workbench-ui/tasks/t12-r12-settings-center-paradigms/README.md"
+    ],
+    "ackedAt": "2026-12-18T04:18:30.604Z"
+}

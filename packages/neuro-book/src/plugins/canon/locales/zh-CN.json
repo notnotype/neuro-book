@@ -43,6 +43,9 @@
         "pending": {
             "title": "待处理"
         },
+        "chapters": {
+            "title": "章节"
+        },
         "revisions": {
             "title": "改动记录"
         }
@@ -52,6 +55,20 @@
         "disconnected": "世界已断开",
         "retry": "重试",
         "failed": "没有读出来"
+    },
+    "chapterOutline": {
+        "title": "目录",
+        "label": "章节目录",
+        "count_other": "{{count}} 章",
+        "untitled": "第 {{index}} 章",
+        "words_other": "{{value}} 字",
+        "wordsUnavailable": "字数没有读到",
+        "loading": "读取中…",
+        "empty": "这本书还没有章节",
+        "failed": "章节目录没有读出来",
+        "failedNext": "检查作品是否还开着，再点重试",
+        "openFailed": "没能打开这一章",
+        "openFailedHint": "没有找到这一章的正文文件，检查它是否还在活页夹里"
     },
     "entries": {
         "label": "条目树",
@@ -154,9 +171,6 @@
         },
         "HeldItems": {
             "title": "名下物品"
-        },
-        "PlotlineCard": {
-            "title": "剧情线资料"
         }
     },
     "entry": {
@@ -165,7 +179,7 @@
         "notAppeared": "这时还没出场",
         "positionGone": "原来选的那一章已经不在了",
         "sameAs": "是谁：",
-        "planned": "算上计划中的情节",
+        "planned": "算上还没发生的情节",
         "tabs": {
             "label": "条目的分页",
             "text": "文字",
@@ -234,7 +248,8 @@
         "portrait": "看形象",
         "kindLabel": "种类",
         "kindNone": "未定",
-        "appearsLabel": "出场"
+        "appearsLabel": "出场",
+        "appearsLost": "出场点不在了"
     },
     "position": {
         "initial": "最初",
@@ -245,8 +260,11 @@
     },
     "place": {
         "chapter": "第 {{index}} 章",
-        "prehistory": "前史",
-        "unscheduled": "未安放"
+        "unscheduled": "未安放",
+        "sentence": "「{{text}}」",
+        "before": "{{sentence}}之前",
+        "after": "{{sentence}}之后",
+        "chapterPoint": "{{chapter}} · {{point}}"
     },
     "mark": {
         "changed": "{{place}}改过",
@@ -312,17 +330,20 @@
     },
     "plot": {
         "empty": "还没有涉及它的情节",
-        "plan": "计划",
         "held": "待定",
-        "undone": "已撤销"
+        "undone": "已撤销",
+        "idea": "设想",
+        "unbooked": "未发生"
     },
     "blocked": {
         "readOnly": "世界只读：{{reason}}",
         "unknown": "不确定世界里写进去了什么，先不能写",
         "busy": "{{holder}}正在写，写完以后才能改",
         "disconnected": "世界已断开",
-        "planned": "先不算计划",
-        "initial": "先选一章"
+        "planned": "先不算还没发生的情节",
+        "initial": "先选一章",
+        "needsConversion": "世界日志还是旧格式，转换以后才能用：{{reason}}",
+        "needsConversionAt": "世界日志还是旧格式（格式 {{format}}，{{segment}} 第 {{line}} 行），转换以后才能用：{{reason}}"
     },
     "failure": {
         "valueConflict": "这个值刚刚变了",
@@ -495,14 +516,16 @@
             "other": "别的设置",
             "changeText": "文字",
             "at": "安放",
-            "kind": "已写还是计划",
             "status": "生效状态",
             "held": "待定的原因",
             "undoneReason": "撤销的原因",
             "patches": "改动",
             "involves": "涉及的条目",
             "told": "原句",
-            "layout": "版式"
+            "layout": "版式",
+            "description": "说明",
+            "certainty": "确定与否",
+            "booked": "是否已发生"
         },
         "by": {
             "author": "作者",
@@ -522,7 +545,10 @@
             "reorder": "调整章序",
             "other": "改动"
         },
-        "changed": "改了"
+        "changed": "改了",
+        "ordered": "已排先后",
+        "unordered": "没排先后",
+        "settled": "定了"
     },
     "change": {
         "missing": "找不到这条情节",
@@ -550,7 +576,8 @@
             "ui": "界面上写的",
             "note": "笔记"
         },
-        "patchGone": "这一处已经不在了：这条情节刚被改过，关掉再点一次“改”"
+        "patchGone": "这一处已经不在了：这条情节刚被改过，关掉再点一次“改”",
+        "booked": "已发生"
     },
     "patch": {
         "anItem": "一项",
@@ -647,24 +674,25 @@
             "check-mismatch": "{{address}}对不上：正文写 {{written}}，算出来是 {{computed}}",
             "cannot-apply": "{{what}}套不上了",
             "held": "{{what}}待定",
-            "chapter-deleted": "{{what}}安放的那一章已经删除",
             "time-conflict": "{{count}} 条情节的时间说法互相矛盾",
             "time-invalid": "{{what}}的时间说法有问题",
             "time-placement-mismatch": "{{what}}的时间与安放的先后对不上",
             "fork-time-mismatch": "回溯分叉的时间对不上：{{what}}",
             "line-out-of-bounds": "{{what}}安放在世界线的范围之外",
             "line-missing": "{{what}}所在的世界线不存在",
-            "line-planned": "{{what}}写在一条还只是计划的世界线上",
             "telling-lost": "{{what}}的一句原句在正文里找不到了",
             "duplicate-quote": "{{what}}的原句在这一章出现了 {{count}} 次",
             "mark-kind-unknown": "{{what}}里有不认识的标记",
             "mark-version-unsupported": "{{what}}里的标记版本太新",
+            "record-kind-unknown": "有一条“{{kind}}”记录的种类没有登记，只读",
+            "record-version-unsupported": "有一条“{{kind}}”记录的版本对不上当前的登记，只读",
             "component-unknown": "{{entry}}用了没有登记的数据类型",
             "component-version-unsupported": "{{entry}}的数据类型版本太新",
             "diagnostic-duplicate-key": "{{label}}在同一处报了两次",
-            "binder-line-planned": "{{chapter}}有一段讲的是还只是计划的世界线",
             "binder-line-ended": "{{chapter}}有一段讲的是已经结束的世界线",
-            "telling-line-mismatch": "{{what}}的原句所在的段讲的是另一条世界线"
+            "telling-line-mismatch": "{{what}}的原句所在的段讲的是另一条世界线",
+            "point-lost-entry": "{{what}}出场的那一拍已经不在了",
+            "point-lost-check": "{{what}}核对的那一拍已经不在了"
         },
         "heldReasons": {
             "conflict": "与设定冲突",
@@ -698,6 +726,10 @@
             "revision": "“{{title}}”",
             "someRevision": "一次改动",
             "openRoot": "看那次改动的回执"
+        },
+        "pointReasons": {
+            "unordered": "那一拍还没排先后",
+            "not-in-view": "那一拍不在现在看的这条线上"
         }
     },
     "line": {
@@ -710,7 +742,7 @@
     "viewPoint": {
         "label": "在看",
         "aria": "在看：{{summary}}",
-        "withPlans": "含计划",
+        "withPlans": "含未发生",
         "lines": "故事线",
         "linesTip": "作品里平行发展的几条剧情：主线，以及从主线某一处分出去的另一种发展。同一个人在不同的线上可以不一样。“按章节自动”是哪一章讲哪条线，就看哪条线。",
         "progress": "剧情进度",
@@ -1061,29 +1093,6 @@
         "empty": "还没有",
         "retry": "重试",
         "more": "再显示更多"
-    },
-    "plotline": {
-        "level": {
-            "main": "主线",
-            "side": "支线",
-            "unset": "未设层级"
-        },
-        "status": {
-            "active": "进行中",
-            "paused": "暂停",
-            "resolved": "已收束",
-            "abandoned": "已放弃",
-            "unset": "未设状态"
-        },
-        "themeLabel": "主题",
-        "summaryLabel": "简介",
-        "summaryEmpty": "写一句这条剧情线的核心走向…",
-        "fillPlaceholder": "填写",
-        "corePeopleLabel": "核心人物",
-        "corePeopleEmpty": "还没有核心人物",
-        "roleEmpty": "担当角色",
-        "addPerson": "添加核心人物",
-        "openInWorkshop": "在故事编排中按此线查看"
     },
     "virtualTab": {
         "relEmpty": "还没有记下关系",

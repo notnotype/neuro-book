@@ -1,0 +1,93 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00069-ai-reading-companion",
+    "taskId": "t03-study-book-reading-mode",
+    "artifactId": "review",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "学习类书籍精读态 · 第 2 轮突破方案（S2-A 横向叠页书桌 vs S2-B 单滚页边+兔子洞纸笺）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "c64e3d05f04043e9742c3ed0770f6c8641d36b897b3c0ba5bfb7b75a7f80a526",
+    "files": [
+        "index.html",
+        "r1/shots/s-cards-review.webp",
+        "r1/shots/s-dark.webp",
+        "r1/shots/s-glass-pure.webp",
+        "r1/shots/s-light-default.webp",
+        "r1/shots/s-mindmap.webp",
+        "r1/shots/s-selection-popover.webp",
+        "r1/study-book-reading.html",
+        "r2/s2a-sliding-sheets.html",
+        "r2/s2b-single-scroll-rabbit-hole.html",
+        "r2/shots/s2a-context.webp",
+        "r2/shots/s2a-origin.webp",
+        "r2/shots/s2a-spines.webp",
+        "r2/shots/s2a-trail.webp",
+        "r2/shots/s2b-analogy.webp",
+        "r2/shots/s2b-pow.webp",
+        "r2/shots/s2b-sidenotes.webp",
+        "r2/shots/s2b-trail.webp"
+    ],
+    "questions": [
+        {
+            "id": "t03-study-signoff",
+            "type": "single",
+            "label": "这套学习类书籍精读态的交互与视觉美学定稿吗？",
+            "options": [
+                {
+                    "value": "approve-study-v1",
+                    "label": "定稿通过，排入 w00069 精读态落地（推荐）"
+                },
+                {
+                    "value": "tweak-study",
+                    "label": "大方向可以，再微调一轮局部细节"
+                },
+                {
+                    "value": "hold-study",
+                    "label": "先归档原型，延后再排期"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t03-r2-paradigm-pick",
+            "type": "single",
+            "label": "学习精读态定哪套兔子洞探索范式为基线？",
+            "options": [
+                {
+                    "value": "s2b-primary",
+                    "label": "定 S2-B 单滚页边挂笺 + 沉浸兔子洞纸笺（推荐）"
+                },
+                {
+                    "value": "s2a-primary",
+                    "label": "定 S2-A 横向叠页书桌（竖排书脊 + 多页并排）"
+                },
+                {
+                    "value": "hybrid-s2b-with-s2a",
+                    "label": "融合版：默认 S2-B 单滚页边，兔子洞内支持一键切 S2-A 并排对照"
+                },
+                {
+                    "value": "iterate-s2",
+                    "label": "还需继续微调（见下方说明）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-17T09:02:53.971Z"
+}

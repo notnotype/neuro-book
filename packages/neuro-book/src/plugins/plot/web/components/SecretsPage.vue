@@ -60,7 +60,7 @@ const SEGMENT_LABELS = {all: "secrets.segments.all", readerOnly: "secrets.segmen
 const segments = computed(() => (["all", "readerOnly", "readerUnaware", "noPlan"] as const).map((value) => ({value, label: text(SEGMENT_LABELS[value]), count: data.value?.counts[value] ?? 0})));
 const now = computed(() => {
     const at = position.value?.position;
-    return at === undefined || at.kind === "initial" ? 0 : (chapters.value.get(at.chapter) ?? 0);
+    return at === undefined || at.kind !== "chapter" ? 0 : (chapters.value.get(at.chapter) ?? 0);
 });
 const failure = computed(() => list.state.value?.error ?? null);
 const remaining = computed(() => {

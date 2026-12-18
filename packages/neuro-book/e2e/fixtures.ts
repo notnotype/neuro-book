@@ -8,8 +8,25 @@ import type {ChildProcessWithoutNullStreams} from "node:child_process";
 import {join, resolve} from "node:path";
 
 import {expect} from "@playwright/test";
+import type {Page} from "@playwright/test";
 
 export const PACKAGE_ROOT = resolve(import.meta.dirname, "..");
+
+/**
+ * 窗口默认进场景模式（写作景，workbench-shell 输出 46）：要活动栏、状态栏、资源管理器、右栏与面板的用例先切到 IDE 模式。
+ * 选择存在本客户端的记录里（每个用例是新的浏览器上下文，所以每个用例第一次打开都要切）；已经是 IDE 时直接返回，打开、重载之后都可以调。
+ * 先等外壳读完场景记录（`data-workbench-mode-ready`）：读完之前外壳按缺省的场景模式画，这时读到的模式不算数。
+ */
+export async function enterIdeMode(page: Page): Promise<void> {
+    const shell = page.locator("[data-workbench-shell]");
+    await expect(shell).toHaveAttribute("data-workbench-mode-ready", "true");
+    if (await shell.getAttribute("data-workbench-mode") === "ide") return;
+    const bar = page.locator("[data-workbench-titlebar]");
+    await bar.locator('[data-titlebar-mode-switch] [data-value="ide"], button[data-titlebar-mode-switch]').first().click();
+    await expect(shell).toHaveAttribute("data-workbench-mode", "ide");
+    // 焦点还给页面：后面按焦点走的步骤与刚打开时一样。
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+}
 
 export interface ProcessHandle {
     readonly child: ChildProcessWithoutNullStreams;

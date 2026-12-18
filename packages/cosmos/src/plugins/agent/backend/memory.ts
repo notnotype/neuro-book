@@ -58,6 +58,19 @@ export async function createCosmosMemoryService(stateRoot: string): Promise<Cosm
 
     const decoder = new TextDecoder("utf-8", {fatal: false});
 
+    // `localFiles` 的写入是“核对基线、写临时文件、改名”三步，中间插进另一次写入时两边都会核对通过。
+    // 同一文件的写入在这里排队，条件写（基线哈希、仅当不存在）才对本进程里的写者成立；
+    // 进程外直接改磁盘的编辑器不受它约束。
+    const writeTails = new Map<string, Promise<unknown>>();
+    const inTurn = <T>(address: string, task: () => Promise<T>): Promise<T> => {
+        const run = (writeTails.get(address) ?? Promise.resolve()).then(task);
+        const settled = run.catch(() => undefined).then(() => {
+            if (writeTails.get(address) === settled) writeTails.delete(address);
+        });
+        writeTails.set(address, settled);
+        return run;
+    };
+
     return {
         rootDir: memoryRoot,
         sessionFiles: local.files,
@@ -100,17 +113,18 @@ export async function createCosmosMemoryService(stateRoot: string): Promise<Cosm
         async write(
             relativePath: string,
             content: string,
-            options?: {readonly expectedHash?: string; readonly createParents?: boolean},
+            options?: {readonly expectedHash?: string | null; readonly createParents?: boolean},
         ): Promise<MemoryOpResult<{readonly path: string; readonly hash: string}>> {
             const addr = toMemoryAddress(relativePath);
             if (!addr.ok) return addr;
             if (addr.value === "memory://") {
                 return {ok: false, code: "permission-denied", detail: "不能覆写 memory 根目录"};
             }
-            const result = await local.files.write(addr.value, content, {
-                expect: options?.expectedHash ? {hash: options.expectedHash} : "any",
+            const expected = options?.expectedHash;
+            const result = await inTurn(addr.value, () => local.files.write(addr.value, content, {
+                expect: expected === undefined ? "any" : expected === null ? "absent" : {hash: expected},
                 createParents: options?.createParents ?? true,
-            });
+            }));
             if (!result.ok) return result;
             return {
                 ok: true,

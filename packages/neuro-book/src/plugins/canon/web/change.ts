@@ -1,10 +1,10 @@
 /**
- * 变更详情（docs/specs/canon/author-ui.md 输出 21）：一条剧情变更折成页面上的几块：文字、安放、已写还是计划、生效状态（待定时
+ * 变更详情（docs/specs/canon/author-ui.md 输出 21）：一条剧情变更折成页面上的几块：文字、一拍的章、设想与已发生与否、生效状态（待定时
  * 写原因）、讲到它的原句（每句写出处）、涉及的条目、每一处改动（“星瑕的存款 −300”与依据）。名字经调用方给的查找取，这里都是
  * 纯函数。
  */
 
-import type {Placement, StoryChange} from "@notnotype/nb-canon";
+import type {StoryChange} from "@notnotype/nb-canon";
 
 import type {CanonBoundText} from "./positions";
 import {basisRow, patchLine} from "./rows";
@@ -14,7 +14,10 @@ export interface ChangeLookups {
     /** “星瑕的存款”这样的一句。 */
     address(at: {readonly entry: string; readonly path: string}): string;
     entryName(id: string): string | undefined;
-    place(at: Placement): string;
+    /** 这条变更一拍的章：“第 N 章”，没讲过的写“「一句话」”。 */
+    place(change: StoryChange): string;
+    /** 一章写成“第 N 章”（讲到它的原句的出处）。 */
+    chapter(id: string): string;
 }
 
 export interface ChangeQuote {
@@ -58,7 +61,7 @@ export function editablePatch(patch: StoryChange["patches"][number] | undefined)
 
 function sourceText(telling: StoryChange["told"][number], lookups: ChangeLookups, text: CanonBoundText): string {
     switch (telling.source) {
-        case "chapter": return telling.chapter === undefined ? text("change.sources.chapterUnknown") : text("change.sources.chapter", {place: lookups.place({kind: "chapter", chapter: telling.chapter, key: 0})});
+        case "chapter": return telling.chapter === undefined ? text("change.sources.chapterUnknown") : text("change.sources.chapter", {place: lookups.chapter(telling.chapter)});
         case "outline": return text("change.sources.outline");
         case "seed": return text("change.sources.seed");
         case "message": return text("change.sources.message");
@@ -74,8 +77,8 @@ export function changeModel(change: StoryChange, lookups: ChangeLookups, text: C
         : "";
     return {
         text: change.text,
-        place: lookups.place(change.at),
-        kind: text(change.kind === "plan" ? "plot.plan" : "receipt.written"),
+        place: lookups.place(change),
+        kind: text(change.certainty === "idea" ? "plot.idea" : change.booked === true ? "change.booked" : "plot.unbooked"),
         status: change.status,
         statusText,
         heldReason,

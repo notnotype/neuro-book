@@ -8,8 +8,9 @@ import {describe, expect, test} from "bun:test";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {buildRegistry, type ComponentDeclaration, type Entry, type StoryChange, type WriteRequest} from "../src/index";
+import {buildRegistry, type ComponentDeclaration, type Entry, type WriteRequest} from "../src/index";
 import {openTestService} from "./fixtures/service";
+import {chapter as at, planned as unbooked, written} from "./fixtures/world";
 
 const CHAPTERS = ["ch1", "ch2", "ch3"];
 const PEOPLE: ComponentDeclaration = {
@@ -48,10 +49,15 @@ const person = (tmp: string, name: string, at: string | null, extra: Partial<Ent
 const place = (tmp: string, name: string, extra: Partial<Entry> = {}): Entry => entry(tmp, name, "地点", {}, extra);
 const put = (value: Entry): NonNullable<WriteRequest["puts"]>[number] => ({ref: {kind: "entry", id: value.id}, after: value});
 
-function moved(tmp: string, who: string, to: string, chapter: string, kind: StoryChange["kind"] = "written"): NonNullable<WriteRequest["puts"]>[number] {
-    const change: StoryChange = {id: tmp, kind, text: "搬走", at: {kind: "chapter", chapter, key: 10}, told: [], involves: [who], lines: [], links: [], patches: [{op: "set", at: {entry: who, path: "character.现在在哪"}, value: {ref: to}}], status: "active", by: author};
-    return {ref: {kind: "change", id: tmp}, after: change};
+function moved(tmp: string, who: string, to: string, chapter: string, booked = true): NonNullable<WriteRequest["puts"]>[number] {
+    const patches = [{op: "set" as const, at: {entry: who, path: "character.现在在哪"}, value: {ref: to}}];
+    const draft = booked ? written(tmp, at(chapter, 10), patches, {text: "搬走", involves: [who]}) : unbooked(tmp, at(chapter, 10), patches, {text: "搬走", involves: [who]});
+    return {ref: {kind: "change", id: tmp}, after: draft};
 }
+
+/** 第 3 章开头的一拍：阿七在它之前出场，所以第 3 章末尾读得到、第 1 章末尾读不到。 */
+const gate = (): NonNullable<WriteRequest["puts"]>[number] => ({ref: {kind: "change", id: "tmp:gate"}, after: written("tmp:gate", at("ch3", 0), [], {text: "阿七到场"})});
+const AT_GATE = {kind: "before", change: "tmp:gate"} as const;
 
 async function service(label: string) {
     const root = await createTestTmpRoot("nb-canon-referrers", label);
@@ -74,9 +80,10 @@ describe("反查读取（project.md 的 referrers）", () => {
             const ids = await publish(world, [put(place("tmp:home", "星家")), put(place("tmp:school", "学院"))]);
             const [home, school] = [ids["tmp:home"]!, ids["tmp:school"]!];
             const people = await publish(world, [
+                gate(),
                 put(person("tmp:xia", "星瑕", home, {order: 0}, "高中生")),
                 put(person("tmp:jin", "星瑾", home, {order: 1})),
-                put(person("tmp:qi", "阿七", home, {order: 2, appears: {kind: "chapter", chapter: "ch3", key: 0}})),
+                put(person("tmp:qi", "阿七", home, {order: 2, appears: AT_GATE})),
                 put(person("tmp:gone", "星屑", home, {order: 3, deleted: true})),
                 put(person("tmp:far", "白灵", school, {order: 4})),
             ]);
@@ -117,7 +124,7 @@ describe("反查读取（project.md 的 referrers）", () => {
             const ids = await publish(world, [put(place("tmp:home", "星家")), put(place("tmp:school", "学院"))]);
             const [home, school] = [ids["tmp:home"]!, ids["tmp:school"]!];
             const xia = (await publish(world, [put(person("tmp:xia", "星瑕", home))]))["tmp:xia"]!;
-            await publish(world, [moved("tmp:p", xia, school, "ch2", "plan")]);
+            await publish(world, [moved("tmp:p", xia, school, "ch2", false)]);
             expect(names(world.referrers({entry: school, via: "character.现在在哪", position: end("ch3")}))).toEqual([]);
             expect(names(world.referrers({entry: school, via: "character.现在在哪", position: end("ch3"), mode: "planned"}))).toEqual(["星瑕"]);
             expect(names(world.referrers({entry: home, via: "character.现在在哪", position: end("ch3"), mode: "planned"}))).toEqual([]);
@@ -161,9 +168,10 @@ describe("反查读取（project.md 的 referrers）", () => {
             const home = (await publish(world, [put(place("tmp:home", "星家"))]))["tmp:home"]!;
             // 删除的与这时还没出场的夹在中间：先筛掉再分页，第一页仍是两个能列的。
             await publish(world, [
+                gate(),
                 ...["甲", "乙", "丙"].map((name, index) => put(person(`tmp:${String(index)}`, name, home, {order: index * 2}))),
                 put(person("tmp:gone", "星屑", home, {order: 1, deleted: true})),
-                put(person("tmp:late", "阿七", home, {order: 3, appears: {kind: "chapter", chapter: "ch3", key: 0}})),
+                put(person("tmp:late", "阿七", home, {order: 3, appears: AT_GATE})),
             ]);
             const first = world.referrers({entry: home, via: "character.现在在哪", position: end("ch1")}, undefined, 2);
             if (typeof first === "string") throw new Error(first);
@@ -208,8 +216,8 @@ describe("名字按读取位置取、副信息截到 200 个字", () => {
             const home = (await publish(world, [put(place("tmp:home", "老宅"))]))["tmp:home"]!;
             const long = "😀".repeat(210);
             const xia = (await publish(world, [put(person("tmp:xia", "小瑕", home, {}, long))]))["tmp:xia"]!;
-            const rename = (tmp: string, who: string, name: string): NonNullable<WriteRequest["puts"]>[number] => ({ref: {kind: "change", id: tmp}, after: {id: tmp, kind: "written", text: "改名", at: {kind: "chapter", chapter: "ch2", key: 10}, told: [], involves: [who], lines: [], links: [], patches: [{op: "set", at: {entry: who, path: "entry.name"}, value: name}], status: "active", by: author} as StoryChange});
-            await publish(world, [rename("tmp:r1", xia, "星瑕"), rename("tmp:r2", home, "星家")]);
+            const rename = (tmp: string, who: string, name: string, key: number): NonNullable<WriteRequest["puts"]>[number] => ({ref: {kind: "change", id: tmp}, after: written(tmp, at("ch2", key), [{op: "set", at: {entry: who, path: "entry.name"}, value: name}], {text: "改名", involves: [who]})});
+            await publish(world, [rename("tmp:r1", xia, "星瑕", 10), rename("tmp:r2", home, "星家", 11)]);
             const page = (chapter: string) => {
                 const read = world.referrers({entry: home, via: "character.现在在哪", detail: "character.身份", position: end(chapter)});
                 if (typeof read === "string") throw new Error(read);

@@ -12,7 +12,7 @@ import EntryPicker from "../entries/EntryPicker.vue";
 import type {EntryResults} from "../entries/entry-picker";
 import ComponentChecklist from "./ComponentChecklist.vue";
 import type {ChecklistItem, ChecklistPreset} from "./component-checklist";
-import {placeMoved, propertiesChanged} from "./entry-properties";
+import {APPEARS_KEEP, placeMoved, propertiesChanged} from "./entry-properties";
 import type {PlaceDraft, PropertiesDraft, PropertiesFocus} from "./entry-properties";
 
 const props = withDefaults(defineProps<{
@@ -32,6 +32,8 @@ const props = withDefaults(defineProps<{
     sameAsResults?: EntryResults;
     /** 章表：出场的选项。 */
     chapters?: readonly {readonly id: string; readonly index: number}[];
+    /** 原来存着的出场点不是某一章的开头时（`APPEARS_KEEP`），选项里写它的样子，例如“「银行提醒」之后”。 */
+    appearsCurrent?: string;
     /** 打开时焦点落在哪。 */
     focus?: PropertiesFocus;
     saving?: boolean;
@@ -86,10 +88,11 @@ const summary = computed(() => {
 const ready = computed(() => changed.value && !props.saving);
 
 const appearsLabel = (appears: string | null): string => {
+    if (appears === APPEARS_KEEP) return props.appearsCurrent ?? "";
     const chapter = props.chapters.find((item) => item.id === appears);
     return chapter === undefined ? text("newEntry.fromStart") : text("newEntry.chapterStart", {index: chapter.index});
 };
-const appearsOptions = computed(() => [{value: START, label: text("newEntry.fromStart")}, ...props.chapters.map((chapter) => ({value: chapter.id, label: text("newEntry.chapterStart", {index: chapter.index})}))]);
+const appearsOptions = computed(() => [{value: START, label: text("newEntry.fromStart")}, ...(props.from.appears === APPEARS_KEEP ? [{value: APPEARS_KEEP, label: appearsLabel(APPEARS_KEEP)}] : []), ...props.chapters.map((chapter) => ({value: chapter.id, label: text("newEntry.chapterStart", {index: chapter.index})}))]);
 /** 收起时段头写的现在的值：分组、马甲或上级。 */
 const placeSummary = computed(() => {
     const draft = props.draft.place;

@@ -20,6 +20,7 @@
         "@notnotype/nb-markdown-core": "workspace:*",
         "@notnotype/nb-time": "workspace:*",
         "acorn": "^8.15.0",
+        "fractional-indexing": "4.0.0",
         "marked": "17.0.6",
         "typebox": "^1.3.6"
     },

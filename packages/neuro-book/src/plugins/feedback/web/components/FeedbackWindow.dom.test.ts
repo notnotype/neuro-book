@@ -321,10 +321,10 @@ describe("FeedbackWindow 编辑一步", () => {
         expect(activeIs("[data-feedback-body]")).toBe(true);
     });
 
-    it("Agent 起草的草稿带“AI 助手起草”徽标，用户自己的没有", async () => {
+    it("Agent 起草的草稿带“写作助手起草”徽标，用户自己的没有", async () => {
         await render({scene: "from-card-review"});
         expect($("[data-feedback-ai-badge]")).not.toBeNull();
-        expect(textOf("[data-feedback-ai-badge]")).toBe("AI 助手起草");
+        expect(textOf("[data-feedback-ai-badge]")).toBe("写作助手起草");
         await click("[data-feedback-tab='drafts']");
         await click("[data-feedback-draft='d-user-1']");
         expect($("[data-feedback-ai-badge]")).toBeNull();

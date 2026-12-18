@@ -14,7 +14,7 @@ import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 import {SHELL_PANEL_MIN_WIDTH} from "nbook/plugins/workbench/web/shell/sizes";
 import {SAMPLE_VIEWS_RUN_EVENT} from "nbook/shared/testing/sample-views-contract";
 
-import {startProbeServer} from "./fixtures";
+import {enterIdeMode, startProbeServer} from "./fixtures";
 import type {ProbeServer} from "./fixtures";
 
 const A = "test.sample-views.alpha";
@@ -151,6 +151,7 @@ test.describe("应用内浮动", () => {
 
     async function open(page: Page): Promise<void> {
         await page.goto(new URL("/workbench", server.url).href);
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         await expect(page.locator("[data-shell-focus-target=\"panel-toggle\"]")).toBeEnabled();
     }
@@ -176,6 +177,7 @@ test.describe("应用内浮动", () => {
         expect(target.x).toBeGreaterThan(box.x);
         expect(box.y).toBeGreaterThan(target.y);
         await page.reload();
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         await expect(windows(page)).toHaveCount(1);
         expect(await boxOf(page, panel)).toEqual(box);

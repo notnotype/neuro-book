@@ -15,7 +15,7 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {PACKAGE_ROOT, track} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, track} from "./fixtures";
 import type {ProcessHandle} from "./fixtures";
 
 const PLUGIN = join(PACKAGE_ROOT, "plugin-sdk", "examples", "external", "declarative");
@@ -100,6 +100,7 @@ test("从 npm 包装上的 nbook：打开作品（项目子进程）、装插件
 
     const server = await start();
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     const root = page.locator("[data-workbench-root]");
     await expect(root).toHaveAttribute("data-rpc-state", "online");
     // 绑定作品成功：项目子进程（包里的 project.js）起来了。
@@ -148,6 +149,7 @@ test("立即重启时另一个页面有未保存的正文：没有未保存内�
     const writer = await context.newPage();
     for (const each of [idle, writer]) {
         await each.goto(new URL("/?project=book", server.url).href);
+        await enterIdeMode(each);
         await expect(each.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     }
     const before = await idle.locator("[data-workbench-root]").getAttribute("data-window-instance");

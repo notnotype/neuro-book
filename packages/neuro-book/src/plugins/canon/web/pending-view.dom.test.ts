@@ -23,7 +23,7 @@ import {canonNodeWorld} from "../testing/node-world";
 import type {CanonNodeWindow, CanonNodeWorld} from "../testing/node-world";
 import {pageStandIn} from "../testing/page-stand-in";
 import type {PageStandIn} from "../testing/page-stand-in";
-import {change, check, person, publish, publishWith} from "../testing/world-fixtures";
+import {change, check, keyOf, person, publish, publishWith} from "../testing/world-fixtures";
 import {PENDING_VIEW} from "./commands";
 import {createPendingView, pendingViewState, pickFirstPending} from "./pending-view";
 import type {PendingTarget} from "./pending";
@@ -98,7 +98,8 @@ describe("待处理视图", () => {
         const view = await open();
         await waitUntil("一行", () => rows(view).length === 1);
         expect(rows(view)).toEqual(["星瑕的存款对不上：正文写 500，算出来是 1,200"]);
-        expect(view.get("[data-pending-row-place]").text()).toBe("第 2 章");
+        // 核对点没给位置时落在第 2 章讲到它的地方：第 2 章还没有别的拍，就是第 1 章那一笔之后。
+        expect(view.get("[data-pending-row-place]").text()).toBe("第 1 章 · 「星瑕领了工资」之后");
         expect(view.get("[data-pending-group='pending'] [data-pending-count]").text()).toBe("1");
 
         await waitUntil("选中第一条", () => selectedText(view) !== null && view.find("[data-suspect]").exists() && view.get("[data-suspect]").text().includes("领了工资"));
@@ -248,12 +249,12 @@ describe("待处理视图", () => {
         const star = person("星瑕");
         const id = (await publish(other.canon, [star]))[star.id]!;
         const heldId = `tmp:held`;
-        await publish(other.canon, [{ref: {kind: "change", id: heldId}, after: {id: heldId, kind: "written", text: "她把存款都取了出来", at: {kind: "chapter", chapter: "1", key: 1}, told: [{source: "note", quote: "取光了"}], involves: [id], lines: [], links: [], status: "held", held: {reason: "unsure", note: "不知道取了多少"}, by: {kind: "author"}, patches: []}}]);
+        await publish(other.canon, [{ref: {kind: "change", id: heldId}, after: {id: heldId, booked: true, text: "她把存款都取了出来", at: keyOf("1", 1), told: [{source: "outline", chapter: "1", anchor: "测试"}], involves: [id], status: "held", held: {reason: "unsure", note: "不知道取了多少"}, by: {kind: "author"}, patches: []}}]);
         // 第 2 章加两百亿（套得上）；之后在第 1 章把存款设成九百亿：第 2 章那条加完超出精确档的范围，套不上了。
         const brokenId = `tmp:broken`;
-        await publish(other.canon, [{ref: {kind: "change", id: brokenId}, after: {id: brokenId, kind: "written", text: "中了两百亿", at: {kind: "chapter", chapter: "2", key: 1}, told: [], involves: [id], lines: [], links: [], status: "active", by: {kind: "author"}, patches: [{op: "add", at: {entry: id, path: "panel.存款"}, value: 2e10}]}}]);
+        await publish(other.canon, [{ref: {kind: "change", id: brokenId}, after: {id: brokenId, booked: true, text: "中了两百亿", at: keyOf("2", 1), told: [{source: "outline", chapter: "2", anchor: "测试"}], involves: [id], status: "active", by: {kind: "author"}, patches: [{op: "add", at: {entry: id, path: "panel.存款"}, value: 2e10}]}}]);
         const richId = `tmp:rich`;
-        await publishWith(other.canon, [{ref: {kind: "change", id: richId}, after: {id: richId, kind: "written", text: "继承了一大笔遗产", at: {kind: "chapter", chapter: "1", key: 2}, told: [], involves: [id], lines: [], links: [], status: "active", by: {kind: "author"}, patches: [{op: "set", at: {entry: id, path: "panel.存款"}, value: 9e10}]}}], "继承了遗产");
+        await publishWith(other.canon, [{ref: {kind: "change", id: richId}, after: {id: richId, booked: true, text: "继承了一大笔遗产", at: keyOf("1", 2), told: [{source: "outline", chapter: "1", anchor: "测试"}], involves: [id], status: "active", by: {kind: "author"}, patches: [{op: "set", at: {entry: id, path: "panel.存款"}, value: 9e10}]}}], "继承了遗产");
 
         const world = createCanonWorld(mine.canon);
         cleanups.push(() => world.dispose());

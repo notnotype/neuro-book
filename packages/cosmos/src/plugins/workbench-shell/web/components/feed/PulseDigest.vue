@@ -28,7 +28,7 @@ const text = useCosmosText();
             @click="(event) => emit('open', card, event)"
         >
             <span class="cosmos-pill shrink-0" :class="card.kind === 'qq_topic' ? 'cosmos-pill-clay' : 'cosmos-pill-pine'">{{ text.t(`tab.${card.kind}`) }}</span>
-            <span class="min-w-0 flex-1 truncate text-[13px]">{{ feedCardTitle(card) }}</span>
+            <span class="min-w-0 flex-1 truncate text-[length:var(--cosmos-body-sm)]">{{ feedCardTitle(card) }}</span>
         </button>
     </section>
 </template>

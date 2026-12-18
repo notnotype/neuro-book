@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00070-onboarding-and-writing-loop",
+    "taskId": "t01-onboarding-flow-design",
+    "artifactId": "review",
+    "answerId": "20261217T101032846Z-674971ac",
+    "artifactVersion": 1,
+    "contentHash": "f15e222432b5d8e661289448c12ffc7188adcce1e9932e40719b4b5e391f7783",
+    "submittedAt": "2026-12-17T10:10:29.464Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "ob-r1-direction": "scheme-b"
+    },
+    "comments": {
+        "ob-r1-direction": "我喜欢方案 B，外壳比较好。方案 B 组件的整体 UI 风格要贴近 NB UI 的 Neural Book 风格，继续往后面优化。\n\n目前主要发现以下问题：\n1. 点击“下一步”会导致整个模态框的宽高发生变化，这是违反 UI 规范的，有点低级。\n2. 场景模式和 ID 模式那两个绿色图看不出什么区别，却让我做选择，这还需要打磨一下。\n\n后续工作要求：\n1. 重点打磨：可以去看那些 Skill（我记得装了很多 Skill），还有 UI 规范之类的，做一下深度调研和审查检查。\n2. 设计风格：要做到简洁、克制，有设计感和高级感，让人填写这个表单没有负担。我不是让你去学习苹果那种设计，因为我们并不是同一种设计语言，但它是一种设计理念，你可以去参考一下。"
+    },
+    "note": null
+}

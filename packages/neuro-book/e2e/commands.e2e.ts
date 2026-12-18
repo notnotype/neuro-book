@@ -9,7 +9,7 @@ import {join} from "node:path";
 import {expect, test} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 let tmp = "";
@@ -32,6 +32,7 @@ test("`/` 页按 Ctrl+Shift+P 打开命令面板，Escape 关闭并把焦点还�
     });
     page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
     await page.goto(new URL("/workbench", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
 
     const combobox = page.getByRole("combobox", {name: "输入命令，或输入 : 跳到某一行"});

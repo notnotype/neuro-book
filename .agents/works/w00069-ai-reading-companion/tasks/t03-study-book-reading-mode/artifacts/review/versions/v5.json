@@ -1,0 +1,191 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00069-ai-reading-companion",
+    "taskId": "t03-study-book-reading-mode",
+    "artifactId": "review",
+    "version": 5,
+    "supersedes": 4,
+    "action": "publish",
+    "kind": "review",
+    "title": "学习精读态 · 固定居中知识卡 × 仅卡内滚动（v5 终稿精修）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "5a5d6788fd23fbf7c4a58724b58831c01ee21b90de5bea4bcfe26509a022d2d8",
+    "files": [
+        "index.html",
+        "r1/shots/s-cards-review.webp",
+        "r1/shots/s-dark.webp",
+        "r1/shots/s-glass-pure.webp",
+        "r1/shots/s-light-default.webp",
+        "r1/shots/s-mindmap.webp",
+        "r1/shots/s-selection-popover.webp",
+        "r1/study-book-reading.html",
+        "r2/s2a-sliding-sheets.html",
+        "r2/s2b-single-scroll-rabbit-hole.html",
+        "r2/shots/s2a-context.webp",
+        "r2/shots/s2a-origin.webp",
+        "r2/shots/s2a-spines.webp",
+        "r2/shots/s2a-trail.webp",
+        "r2/shots/s2b-analogy.webp",
+        "r2/shots/s2b-pow.webp",
+        "r2/shots/s2b-sidenotes.webp",
+        "r2/shots/s2b-trail.webp",
+        "r3/s3-knowledge-web-studio.html",
+        "r3/shots/s3-book-sidenotes.webp",
+        "r3/shots/s3-card-4part-pow.webp",
+        "r3/shots/s3-dark-mode.webp",
+        "r3/shots/s3-distill-to-vault.webp",
+        "r3/shots/s3-floating-card.webp",
+        "r3/shots/s3-knowledge-web.webp",
+        "r4/s4-knowledge-web-final.html",
+        "r4/shots/s4-compact-ear-pow.webp",
+        "r4/shots/s4-dark-compact.webp",
+        "r4/shots/s4-ear-hover-popover.webp",
+        "r4/shots/s4-flip-mid-transition.webp",
+        "r4/shots/s4-knowledge-web.webp",
+        "r4/shots/s4-multi-anno-deck.webp",
+        "r5/s5-knowledge-web-final.html",
+        "r5/shots/s5-centered-card-scrolled.webp",
+        "r5/shots/s5-centered-card-top.webp",
+        "r5/shots/s5-dark-centered.webp",
+        "r5/shots/s5-flip-mid-transition.webp",
+        "r5/shots/s5-floating-card-scrolled.webp"
+    ],
+    "questions": [
+        {
+            "id": "t03-study-signoff",
+            "type": "single",
+            "label": "这套学习类书籍精读态的交互与视觉美学定稿吗？",
+            "options": [
+                {
+                    "value": "approve-study-v1",
+                    "label": "定稿通过，排入 w00069 精读态落地（推荐）"
+                },
+                {
+                    "value": "tweak-study",
+                    "label": "大方向可以，再微调一轮局部细节"
+                },
+                {
+                    "value": "hold-study",
+                    "label": "先归档原型，延后再排期"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t03-r2-paradigm-pick",
+            "type": "single",
+            "label": "学习精读态定哪套兔子洞探索范式为基线？",
+            "options": [
+                {
+                    "value": "s2b-primary",
+                    "label": "定 S2-B 单滚页边挂笺 + 沉浸兔子洞纸笺（推荐）"
+                },
+                {
+                    "value": "s2a-primary",
+                    "label": "定 S2-A 横向叠页书桌（竖排书脊 + 多页并排）"
+                },
+                {
+                    "value": "hybrid-s2b-with-s2a",
+                    "label": "融合版：默认 S2-B 单滚页边，兔子洞内支持一键切 S2-A 并排对照"
+                },
+                {
+                    "value": "iterate-s2",
+                    "label": "还需继续微调（见下方说明）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "t03-r3-signoff",
+            "type": "single",
+            "label": "这套「个人活知识网 × 4 段式知识卡 × 临时聊天蒸馏沉淀」定稿吗？",
+            "options": [
+                {
+                    "value": "approve-s3-final",
+                    "label": "定稿结项 t03，记入架构与视觉基线（推荐）"
+                },
+                {
+                    "value": "tweak-s3",
+                    "label": "大方向很赞，再微调局部细节（见下方说明）"
+                },
+                {
+                    "value": "hold-s3",
+                    "label": "先归档本方案，延后再排期"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 3,
+            "outcome": null
+        },
+        {
+            "id": "t03-r4-signoff",
+            "type": "single",
+            "label": "这版 v4 终稿微调（同段叠卡 + 真双向 FLIP + 24px 叠层纸耳）满意定稿吗？",
+            "options": [
+                {
+                    "value": "approve-s4-final",
+                    "label": "满意，定稿结项 t03（推荐）"
+                },
+                {
+                    "value": "tweak-s4",
+                    "label": "还差一处小细节，再微调（见下方说明）"
+                },
+                {
+                    "value": "hold-s4",
+                    "label": "先归档本方案，延后再排期"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 4,
+            "outcome": null
+        },
+        {
+            "id": "t03-r5-signoff",
+            "type": "single",
+            "label": "修复固定居中与卡内独立滚动后，v5 终稿满意定稿结项 t03 吗？",
+            "options": [
+                {
+                    "value": "approve-s5-final",
+                    "label": "满意，定稿结项 t03（推荐）"
+                },
+                {
+                    "value": "tweak-s5",
+                    "label": "还需微调局部细节（见下方说明）"
+                },
+                {
+                    "value": "hold-s5",
+                    "label": "先归档本方案，延后再排期"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 5,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-17T10:32:10.367Z"
+}

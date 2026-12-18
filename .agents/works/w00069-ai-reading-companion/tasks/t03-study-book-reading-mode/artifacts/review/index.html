@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>学习类书籍精读态 · 第 1 轮高保真活原型（知识脉络 + 划选答疑 + 费曼卡片）</title>
+<title>学习类书籍精读态 · 第 5 轮精修（固定居中知识卡 + 仅卡内独立滚动）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
@@ -65,88 +65,87 @@
 <main class="max-w-[1400px] mx-auto px-5 py-7 space-y-8">
   <header class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
     <div>
-      <h1 class="serif text-2xl font-semibold tracking-tight">学习类书籍精读态 · 高保真活原型</h1>
-      <p class="text-sm mt-1 opacity-70">同源 V4 书籍美学：左侧大纲/SVG 概念导图 · 中间学术书页与划选轻玻璃条 · 右侧去框化答疑与费曼自测卡片</p>
+      <h1 class="serif text-2xl font-semibold tracking-tight">学习精读态 · 固定居中知识卡 × 仅卡内滚动（v5 终稿精修）</h1>
+      <p class="text-sm mt-1 opacity-70">外层遮罩彻底锁定零滚动（`overflow: hidden`），居中专注卡与拖拽浮窗均采用「固定顶栏 + 独立内滚内容区 + 固定底部输入栏」三段式布局，完整保留同段叠卡、双向 FLIP 与 24px 书页耳</p>
     </div>
     <div class="flex flex-wrap gap-2 text-xs opacity-75">
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">外层零滚动</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">上下 24px 对称居中</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">仅卡内独立滚动</span>
       <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">左边框违规 0</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">中文斜体 0</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">顶栏 44px</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">L2/L3 硬编码色 0</span>
     </div>
   </header>
 
+  <!-- 1. 活原型直接试玩 -->
   <section class="panel overflow-hidden">
     <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs opacity-75 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
-      <span>可切左侧「结构大纲 / 概念导图」、点正文句子弹出轻玻璃操作条、用生活例子讲/出自测题、并一键沉淀到右侧「卡片」做费曼翻转自测</span>
-      <button class="btn-quiet" onclick="openFs('r1/study-book-reading.html', '学习类书籍精读态')" data-nbdev-skip>全屏试玩</button>
+      <span>验证路径：① 点开任意知识卡并上下滚轮——整张卡片与顶部操作条/底部追问框完全静止居中，只有卡片内部内容区丝滑滚动且绝不带动底层原文 → ② 切「浮窗对照」同样仅浮窗内滚 → ③ 按 Esc 看反向 FLIP 精准缩回原页边卡</span>
+      <button class="btn-quiet" onclick="openFs('r5/s5-knowledge-web-final.html', '学习精读 · 固定居中内滚 v5')" data-nbdev-skip>全屏试玩</button>
     </div>
-    <div data-nbdev-embed="r1/study-book-reading.html" data-height="740"></div>
+    <div data-nbdev-embed="r5/s5-knowledge-web-final.html" data-height="780"></div>
   </section>
 
+  <!-- 2. 5 态实测对比 -->
   <section class="space-y-3">
-    <h2 class="text-base font-semibold">6 态实景速览（点图放大）</h2>
+    <h2 class="text-base font-semibold">5 态实测验证（点图放大）</h2>
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/s-light-default.webp','纸墨昼 · 大纲 + 学术书页 + 伴学答疑')">
-        <img src="r1/shots/s-light-default.webp" alt="纸墨昼精读" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">纸墨昼 · 大纲 + 学术书页 + 答疑</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r5/shots/s5-centered-card-top.webp','居中固定卡片初始态：上下精确各留 24px，顶栏操作条与底栏输入框双端固定')">
+        <img src="r5/shots/s5-centered-card-top.webp" alt="居中固定卡片初始态" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">① 居中固定卡片初始态（上下对称 24px 留白）</figcaption>
       </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/s-mindmap.webp','左侧概念导图 SVG 与正文联动')">
-        <img src="r1/shots/s-mindmap.webp" alt="概念导图" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">SVG 概念导图与正文联动</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r5/shots/s5-centered-card-scrolled.webp','卡内滚动至底部：外框、顶栏与底部输入框 0px 偏移纹丝不动，仅中间内容区滚动露出临时对谈与沉淀按钮')">
+        <img src="r5/shots/s5-centered-card-scrolled.webp" alt="卡内滚动外框纹丝不动" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">② 卡内滚到底部（外框/顶栏/底栏 0px 偏移）</figcaption>
       </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/s-selection-popover.webp','划选句子弹出轻玻璃操作条')">
-        <img src="r1/shots/s-selection-popover.webp" alt="划选浮条" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">划选轻玻璃条（解释/举例/存卡）</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r5/shots/s5-floating-card-scrolled.webp','浮窗对照模式内滚：右侧 468×600 毛玻璃浮窗顶底固定，仅内容区独立滚动，与左侧原文清晰对照')">
+        <img src="r5/shots/s5-floating-card-scrolled.webp" alt="浮窗对照内滚态" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">③ 浮窗对照同步内滚（外框固定不乱滚）</figcaption>
       </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/s-cards-review.webp','右侧费曼自测卡片册')">
-        <img src="r1/shots/s-cards-review.webp" alt="费曼卡片" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">右侧费曼自测卡片册</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r5/shots/s5-flip-mid-transition.webp','固定高度三段式卡片的双向 FLIP 过渡中帧，从页边卡顺滑放大居中零裁切')">
+        <img src="r5/shots/s5-flip-mid-transition.webp" alt="双向 FLIP 中帧" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">④ 真双向 FLIP 过渡中帧（零抖动零裁切）</figcaption>
       </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/s-dark.webp','纸墨夜 · 深夜书房精读')">
-        <img src="r1/shots/s-dark.webp" alt="纸墨夜" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">纸墨夜 · 深夜书房精读</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/s-glass-pure.webp','宣纸毛玻璃 · 纯静读 + 右下光灵')">
-        <img src="r1/shots/s-glass-pure.webp" alt="宣纸毛玻璃纯静读" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">宣纸毛玻璃 · 纯静读 + 光灵</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r5/shots/s5-dark-centered.webp','纸墨夜暗色主题居中固定卡片 + 24px 暗色书页耳')">
+        <img src="r5/shots/s5-dark-centered.webp" alt="纸墨夜居中固定卡片" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">⑤ 纸墨夜 · 暗色居中固定内滚态</figcaption>
       </figure>
     </div>
   </section>
 
+  <!-- 3. 拍板 -->
   <section class="panel p-5 space-y-4">
-    <div id="q-study" data-nbdev-question="t03-study-signoff" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <div id="q-s5-signoff" data-nbdev-question="t03-r5-signoff" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
       <div class="mb-3">
-        <h2 class="text-base font-semibold">这套学习类书籍精读态的交互与视觉美学定稿吗？</h2>
-        <p class="text-xs opacity-70 mt-0.5"><strong>推荐：定稿作为 w00069 二期精读态基线</strong>（待 PC 小说阅读景落地后，按排期交 Opus 终端会话实现）。</p>
+        <h2 class="text-base font-semibold">修复固定居中与卡内独立滚动后，v5 终稿满意定稿结项 t03 吗？</h2>
+        <p class="text-xs opacity-70 mt-0.5"><strong>推荐：满意，定稿结项 t03</strong>，锁定本版为学习精读态交互与视觉基线，写入 Task 决定文档。</p>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         <button type="button" class="choice-card"
-          data-nbdev-option="approve-study-v1"
-          data-nbdev-label="定稿通过，排入 w00069 精读态落地（推荐）"
+          data-nbdev-option="approve-s5-final"
+          data-nbdev-label="满意，定稿结项 t03（推荐）"
           data-nbdev-recommend
-          onclick="pick('t03-study-signoff','approve-study-v1')">
-          <div class="font-medium text-sm">定稿通过，排入落地（推荐）</div>
-          <div class="text-xs opacity-65 mt-1">锁定左侧大纲/导图 + 划选轻玻璃条 + 右侧答疑与费曼自测卡。</div>
+          onclick="pick('t03-r5-signoff','approve-s5-final')">
+          <div class="font-medium text-sm">满意，定稿结项 t03（推荐）</div>
+          <div class="text-xs opacity-65 mt-1">锁定固定居中内滚知识卡、同段叠卡、双向 FLIP、24px 纸耳与个人活知识网闭环。</div>
         </button>
         <button type="button" class="choice-card"
-          data-nbdev-option="tweak-study"
-          data-nbdev-label="大方向可以，再微调一轮局部细节"
-          onclick="pick('t03-study-signoff','tweak-study')">
-          <div class="font-medium text-sm">再微调一轮局部细节</div>
-          <div class="text-xs opacity-65 mt-1">在下方写明导图、划选条或卡片交互的调整意见。</div>
+          data-nbdev-option="tweak-s5"
+          data-nbdev-label="还需微调局部细节（见下方说明）"
+          onclick="pick('t03-r5-signoff','tweak-s5')">
+          <div class="font-medium text-sm">再微调一处细节</div>
+          <div class="text-xs opacity-65 mt-1">请在下方写明具体要改的地方。</div>
         </button>
         <button type="button" class="choice-card"
-          data-nbdev-option="hold-study"
-          data-nbdev-label="先归档原型，延后再排期"
-          onclick="pick('t03-study-signoff','hold-study')">
+          data-nbdev-option="hold-s5"
+          data-nbdev-label="先归档本方案，延后再排期"
+          onclick="pick('t03-r5-signoff','hold-s5')">
           <div class="font-medium text-sm">先归档，延后排期</div>
-          <div class="text-xs opacity-65 mt-1">保留本设计稿待后续启动。</div>
+          <div class="text-xs opacity-65 mt-1">保留本版设计资产待后续启动。</div>
         </button>
       </div>
       <input type="text" class="mt-3 w-full px-3 py-2 text-sm rounded-lg border border-[var(--divider,rgba(0,0,0,0.14))] bg-transparent"
-        placeholder="补充对学习精读态的细调要求（可选）…"
-        oninput="setNote('t03-study-signoff', this.value)" />
+        placeholder="补充细调意见（可选）…"
+        oninput="setNote('t03-r5-signoff', this.value)" />
     </div>
   </section>
 </main>
@@ -172,7 +171,7 @@ function zoomShot(src, cap) {
   document.getElementById('zoom-modal').classList.add('open');
 }
 function renderVal(val) {
-  document.querySelectorAll('#q-study .choice-card').forEach(btn => {
+  document.querySelectorAll('#q-s5-signoff .choice-card').forEach(btn => {
     btn.dataset.selected = String(btn.getAttribute('data-nbdev-option') === val);
   });
 }
@@ -196,7 +195,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
     if (window.nbdev.draft && window.nbdev.draft.onChange) {
       window.nbdev.draft.onChange(state => {
-        if (state && state.answers) renderVal(state.answers['t03-study-signoff']);
+        if (state && state.answers) renderVal(state.answers['t03-r5-signoff']);
       });
     }
   }

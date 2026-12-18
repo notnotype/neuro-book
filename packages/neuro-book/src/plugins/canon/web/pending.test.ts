@@ -14,23 +14,23 @@ import {canonCatalogs} from "./text";
 
 const text = boundText<typeof zhCN>(testTextPort("zh-CN", {"nbook.canon": canonCatalogs}), "nbook.canon");
 
-const chapter = (id: string) => ({kind: "chapter" as const, chapter: id, key: 1});
-const storyChange = (id: string, extra: Partial<StoryChange> = {}): StoryChange => ({id, kind: "written", text: `情节${id}`, at: chapter("2"), told: [{id: "t", source: "chapter", chapter: "2", quote: "她数了数钱"}], involves: [], lines: [], links: [], patches: [], status: "active", by: {kind: "author"}, ...extra} as StoryChange);
-const check: Check = {id: "k1", at: {entry: "e1", path: "panel.存款"}, value: 500, told: {id: "t1", source: "chapter", chapter: "2", quote: "余额 500"}, place: chapter("2")};
+const storyChange = (id: string, extra: Partial<StoryChange> = {}): StoryChange => ({id, booked: true, text: `情节${id}`, at: "a1", told: [{id: "t", source: "chapter", chapter: "2", quote: "她数了数钱"}], involves: [], patches: [], status: "active", by: {kind: "author"}, ...extra} as StoryChange);
+const check: Check = {id: "k1", at: {entry: "e1", path: "panel.存款"}, value: 500, told: {id: "t1", source: "chapter", chapter: "2", quote: "余额 500"}, place: {kind: "after", change: "c1"}};
 const decision: Decision = {id: "d1", text: "看过了", status: "decided", conclusion: "有意为之", about: [], hints: []} as Decision;
 
 /** 读到了哪些对象：键是 `kind:id`。 */
 function lookups(objects: readonly unknown[] = [], extra: Partial<PendingLookups> = {}): PendingLookups {
     const known = new Map(objects.map((object) => {
         const value = object as {id: string; at?: unknown; told?: unknown; status?: unknown};
-        const kind = "about" in value ? "decision" : "kind" in value && "patches" in value ? "change" : "check";
+        const kind = "about" in value ? "decision" : "patches" in value ? "change" : "check";
         return [`${kind}:${value.id}`, object];
     }));
     return {
         object: (ref: ObjectRef) => known.get(`${ref.kind}:${ref.id}`),
         entryName: (id) => (id === "e1" ? "星瑕" : undefined),
         address: (at) => `${at.entry === "e1" ? "星瑕" : "一个条目"}的存款`,
-        place: (at) => (at.kind === "chapter" ? `第 ${at.chapter} 章` : "前史"),
+        // 变更与核对点所在的拍都算第 2 章，初值写“最初”。
+        place: (at) => (typeof at !== "string" && at.kind === "initial" ? "最初" : "第 2 章"),
         chapter: (id) => `第 ${id} 章`,
         label: () => undefined,
         outcome: () => undefined,
@@ -63,9 +63,10 @@ describe("pendingRow", () => {
         expect(pendingRow({kind: "hint", hint: {code: "component-unknown", entry: "e1", namespace: "x"}}, lookups(), text).text).toBe("星瑕用了没有登记的数据类型");
     });
 
-    it("对象还没读到或超出上限时只写种类，不写位置；章已删除的没有位置", () => {
+    it("对象还没读到或超出上限时只写种类，不写位置；出场点或核对点所指的那一拍不在了，写成那一拍不在了", () => {
         expect(pendingRow({kind: "canon", item: {kind: "cannot-apply", root: "c1", changes: ["c1"]}}, lookups(), text)).toMatchObject({text: "一条情节套不上了", place: ""});
-        expect(pendingRow({kind: "canon", item: {kind: "chapter-deleted", ref: {kind: "change", id: "c1"}}}, lookups([storyChange("c1")]), text)).toMatchObject({text: "“情节c1”安放的那一章已经删除", place: ""});
+        expect(pendingRow({kind: "canon", item: {kind: "point-lost", ref: {kind: "check", id: "k1"}, reason: "unordered"}}, lookups([check]), text)).toMatchObject({text: "一个核对点核对的那一拍已经不在了", place: ""});
+        expect(pendingRow({kind: "canon", item: {kind: "point-lost", ref: {kind: "entry", id: "e1"}, reason: "not-in-view"}}, lookups(), text)).toMatchObject({text: "星瑕出场的那一拍已经不在了", place: ""});
     });
 });
 

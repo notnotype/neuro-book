@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t01-migrate
-status: planned
-updated: 2026-11-16
+status: active
+updated: 2026-12-17
 ---
 
 # 迁新内核与问答日志迁移
@@ -25,8 +25,12 @@ nb-story 与 nb-agent-ui 的旧适配器改用 nb-harness 新内核，升级书�
 
 ## 当前状态
 
-2026-11-16 从 w00032 t31 移来，尚未开工。
+2026-12-17 开工（Orca 协调派发，任务 `task_f0d3317d602f`）。执行位置：`.worktree/w00047-t01-migrate`，分支 `refactor/w00047-t01-migrate`（从 master `b6ccbf7cb`）。
+
+- 计划：[`plan.md`](plan.md) 第二稿。Opus 计划审查 r1 25 条（阻断 3、重要 12、建议 10）全部采纳，处置见 [`evidences/plan-review-r1-disposition.md`](evidences/plan-review-r1-disposition.md)。
+- 第 0 片完成（`e907a45f0`）：旧格式问答日志样本 6 个场景入库（`packages/nb-story/tests/fixtures/legacy-qa-logs/`）。
+- 待开发者追认的决定见计划“决定”：旧运行时整套删除、`kernel/` 不上移；`story.qa` 版本 5，升级后既有对话全部只能查看；日志存内核格式 1 单文件；迁移命令缺省只报告、`--apply` 才写；发布清单不动。
 
 ## 下一步
 
-开工时按 implementation-planning 写计划。
+第 1 片（只加新符号）→ 第 2 片（换引擎、服务、合同、网页）→ 第 3 片（迁移命令）→ 第 4、5 片（nb-agent-ui、nb-harness 清理，可并行）→ 第 6 片（Spec 与文档）→ 收口门禁与实现审查。

@@ -15,11 +15,11 @@ owners:
 
 不承诺：
 
-- 剧情侧的写手简报、写完后的检查、记账流程、故事时间/世界线分叉编辑界面与正文建议面板（剧情侧的总览页、故事编排与人物分页见 [`plot.author-ui`](../plot/author-ui.md)，planned；planned：故事编排由因果网图 [`plot.causal-net`](../plot/causal-net.md) 与章节编排 [`plot.chapter-arrange`](../plot/chapter-arrange.md) 取代）。
+- 剧情侧的写手简报、写完后的检查、记账流程、故事时间/世界线分叉编辑界面与正文建议面板（剧情侧的总览页与人物分页见 [`plot.author-ui`](../plot/author-ui.md)，因果网图见 [`plot.causal-net`](../plot/causal-net.md)，章节编排见 [`plot.chapter-arrange`](../plot/chapter-arrange.md)）。
 - 待处理与改动记录两个视图跟窗口在看的线（输出 34）：它们仍按缺省位置读。
 - 富文本里跨行的条件不能改，只能在源文字里改；从外面粘进来的含标签的纯文字按文字处理，不读成标签（输出 48）。
 - 主文字分节与主文字的剧情变化：第一版界面把主文字当一整篇（输出 39）。
-- 在设定侧条目页里直接新建或重写整条剧情变更（完整事件/计划与因果编排见 [`plot.author-ui`](../plot/author-ui.md) 的故事编排页，planned；planned：改为“建拍、改拍与因果编排见 [`plot.causal-net`](../plot/causal-net.md) 与 [`plot.chapter-arrange`](../plot/chapter-arrange.md)”；设定侧条目页保持就地改、改已有变更的值、待定转生效、记一笔）。
+- 在设定侧条目页里直接新建或重写整条剧情变更（建拍、改拍与因果编排见 [`plot.causal-net`](../plot/causal-net.md) 与 [`plot.chapter-arrange`](../plot/chapter-arrange.md)；设定侧条目页保持就地改、改已有变更的值、待定转生效、记一笔）。
 - 待处理的一键处理（“按正文改设定”这一类）。
 - 人物、面板以外的 Component 类型的专门界面；内置类型的完整字段清单。
 - 语义档归纳以后的显示（产品里还没有接归纳用的模型；只保证“还没归纳”的写法）。
@@ -31,9 +31,9 @@ owners:
 
 ## 术语与参与者
 
-- **位置**：[`canon.model`](model.md) 的读取位置；界面上写成“最初”（模型里的初值：什么都没套，前史也没套；planned：去掉“前史也没套”）“第 N 章开头”“第 N 章末尾”（planned：章的位置按讲述主序换算成先后上的点，[`canon.model`](model.md) 输出 44；“某一拍之前、之后”界面上写“「一句话」之前”“「一句话」之后”，条目页的“在看”不提供这两种）。**缺省位置**见同一 Spec 输出 21。
-- **按计划**：按计划模式读（同一 Spec 输出 5）；界面上叫“算上计划中的情节”。（planned：按计划模式是定了、生效的拍都算，实际模式只算已记账的，[`canon.model`](model.md) 输出 40；界面上改叫“算上还没发生的情节”，全文的“算上计划中的情节”同改，按钮上的“· 含计划”改成“· 含未发生”）
-- **一拍的章**（planned）：界面上把一条剧情变更写成一章时，取它在所读那条线的讲述主序（含并入的读取位置讲述，[`canon.model`](model.md) 输出 43）上第一次讲到的那一章，写“第 N 章”；主序上没讲过的写“「一句话」”（截断），不写章。全文“前史”“第 N 章”这类写一条变更在哪的地方，都按这一条写。
+- **位置**：[`canon.model`](model.md) 的读取位置；界面上写成“最初”（模型里的初值：什么都没套）“第 N 章开头”“第 N 章末尾”（章的位置按讲述主序换算成先后上的点，[`canon.model`](model.md) 输出 44；“某一拍之前、之后”界面上写“「一句话」之前”“「一句话」之后”，条目页的“在看”不提供这两种）。**缺省位置**见同一 Spec 输出 21。
+- **按计划**：按计划模式读（同一 Spec 输出 5、40：按计划模式是定了、生效的拍都算，实际模式只算已记账的）；界面上叫“算上还没发生的情节”，按钮上写“· 含未发生”。
+- **一拍的章**：界面上把一条剧情变更写成一章时，取它在所读那条线的讲述主序（含并入的读取位置讲述，[`canon.model`](model.md) 输出 43）上第一次讲到的那一章，写“第 N 章”；主序上没讲过的写“「一句话」”（截断），不写章。
 - **条目页、回执页、变更详情页**：编辑区的三种带参数的页面标签（[`workbench.editor`](../workbench/editor.md) 输出 33）。
 - **数据分页**：条目页里一个启用的命名空间对应的分页。
 
@@ -45,7 +45,7 @@ owners:
 
 | 种类 | id | 说明 |
 |---|---|---|
-| 视图（[`workbench.views`](../workbench/views.md)） | `nbook.canon.entries` | 侧栏，“设定”（planned：统一改名为“故事”，顶部接总览区、下方接条目树）；`order: 10`（排在文件资源管理器之后），图标是一本书 |
+| 视图（[`workbench.views`](../workbench/views.md)） | `nbook.canon.entries` | 侧栏，“故事”（顶部接总览区、下方接条目树）；`order: 10`（排在文件资源管理器之后），图标是一本书 |
 | 视图 | `nbook.canon.pending` | 底部面板，“待处理”，`order: 5`，`revealRegion: false`；不写容器；交 `badge`（输出 25） |
 | 视图 | `nbook.canon.revisions` | 底部面板，“改动记录”，`order: 6`，`revealRegion: false`；不写容器 |
 | 页面（[`workbench.editor`](../workbench/editor.md) 输出 33） | `nbook.canon.entry` | 条目页，参数是条目 id，刷新后恢复 |
@@ -55,9 +55,9 @@ owners:
 | 公开状态（布尔） | `nbook.canon/hasPending` | 待处理一组的条数大于 0 |
 | 状态栏条目 | `nbook.canon.line` | 右侧，“故事线：……”（输出 34） |
 | 公开状态（字符串） | `nbook.canon/line` | 窗口在看的线的 id，空串是按章节自动（输出 34） |
-| 公开状态（布尔，planned） | `nbook.canon/lineReady` | 窗口绑定了项目、线表已经读到（输出 34） |
+| 公开状态（布尔） | `nbook.canon/lineReady` | 窗口绑定了项目、线表已经读到（输出 34） |
 | 贡献点 | `canon.entry-tabs` | 条目页的附加分页（输出 36） |
-| 贡献点（planned） | `canon.sidebar-items` | 统一“故事”侧栏顶部的总览入口（只有声明，写在贡献方插件描述的顶层贡献里；只有窗口有这个贡献点，输出 1） |
+| 贡献点 | `canon.sidebar-items` | 统一“故事”侧栏顶部的总览入口（只有声明，写在贡献方插件描述的顶层贡献里；只有窗口有这个贡献点，输出 1） |
 | 贡献点 | `canon.tag-views` | 登记的标签在作者界面里的样子（[`canon.tags`](tags.md)，输出 10、48） |
 | 服务 | `canonReadsKey` | 窗口的读取层与页头，给别的浏览器入口（输出 35） |
 

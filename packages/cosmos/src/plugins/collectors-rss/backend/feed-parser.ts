@@ -22,6 +22,8 @@ export interface ParsedFeedItem {
     readonly authorName: string | null;
     readonly publishedAt: number | null;
     readonly tags: readonly string[];
+    /** 订阅源条目里自带的候选图片地址（enclosure / media:thumbnail / media:content / JSON Feed image）。 */
+    readonly imageUrls?: readonly string[];
 }
 
 export interface ParsedFeed {
@@ -130,11 +132,41 @@ function collectTags(...sources: unknown[]): string[] {
     return [...tags].slice(0, 10);
 }
 
+function collectMediaUrls(...sources: unknown[]): string[] {
+    const urls = new Set<string>();
+    const add = (candidate: string | null): void => {
+        if (candidate === null) return;
+        const trimmed = candidate.trim();
+        if (trimmed !== "" && !trimmed.startsWith("data:")) urls.add(trimmed);
+    };
+    for (const source of sources) {
+        for (const entry of asArray(source)) {
+            if (typeof entry === "string") {
+                add(entry);
+                continue;
+            }
+            if (!isNode(entry)) continue;
+            const type = (text(entry["@_type"]) ?? text(entry["mime_type"]) ?? "").toLowerCase();
+            const medium = (text(entry["@_medium"]) ?? "").toLowerCase();
+            const rel = (text(entry["@_rel"]) ?? "").toLowerCase();
+            const href = text(entry["@_url"]) ?? text(entry["@_href"]) ?? text(entry["url"]);
+            if (href === null) continue;
+            const looksImage = type.startsWith("image/") || medium === "image"
+                || /\.(?:jpe?g|png|webp|gif|avif)(?:\?|$)/iu.test(href);
+            if (rel === "" || rel === "enclosure") {
+                if (looksImage || (type === "" && medium === "")) add(href);
+            }
+        }
+    }
+    return [...urls].slice(0, 6);
+}
+
 function parseRss2(channel: Node): ParsedFeed {
     const items = asArray(channel["item"]).filter(isNode).slice(0, MAX_ITEMS).map((item): ParsedFeedItem => {
         const guid = text(item["guid"]);
         const description = text(item["description"]);
         const encoded = text(item["content:encoded"]);
+        const imageUrls = collectMediaUrls(item["media:thumbnail"], item["media:content"], item["enclosure"]);
         return {
             externalId: guid,
             title: text(item["title"]) ?? "",
@@ -144,6 +176,7 @@ function parseRss2(channel: Node): ParsedFeed {
             authorName: text(item["dc:creator"]) ?? text(item["author"]),
             publishedAt: parseDate(text(item["pubDate"]) ?? text(item["dc:date"])),
             tags: collectTags(item["category"]),
+            ...(imageUrls.length > 0 ? {imageUrls} : {}),
         };
     });
     return {format: "rss2", title: text(channel["title"]) ?? "", items};
@@ -153,6 +186,7 @@ function parseRss1(rdf: Node): ParsedFeed {
     const channel = isNode(rdf["channel"]) ? rdf["channel"] : {};
     const items = asArray(rdf["item"]).filter(isNode).slice(0, MAX_ITEMS).map((item): ParsedFeedItem => {
         const description = text(item["description"]);
+        const imageUrls = collectMediaUrls(item["media:thumbnail"], item["media:content"]);
         return {
             externalId: text(item["@_rdf:about"]),
             title: text(item["title"]) ?? "",
@@ -162,6 +196,7 @@ function parseRss1(rdf: Node): ParsedFeed {
             authorName: text(item["dc:creator"]),
             publishedAt: parseDate(text(item["dc:date"])),
             tags: collectTags(item["dc:subject"]),
+            ...(imageUrls.length > 0 ? {imageUrls} : {}),
         };
     });
     return {format: "rss1", title: text(channel["title"]) ?? "", items};
@@ -186,6 +221,7 @@ function parseAtom(feed: Node, rawFeed: Node | null): ParsedFeed {
         const field = (name: string): string | null =>
             isXhtml(entry[name]) && rawEntry !== undefined ? text(rawEntry[name]) : text(entry[name]);
         const summary = field("summary");
+        const imageUrls = collectMediaUrls(entry["media:thumbnail"], entry["media:content"], entry["link"]);
         return {
             externalId: text(entry["id"]),
             title: text(entry["title"]) ?? "",
@@ -195,6 +231,7 @@ function parseAtom(feed: Node, rawFeed: Node | null): ParsedFeed {
             authorName: author === undefined ? null : text(author["name"]),
             publishedAt: parseDate(text(entry["published"]) ?? text(entry["updated"])),
             tags: collectTags(entry["category"]),
+            ...(imageUrls.length > 0 ? {imageUrls} : {}),
         };
     });
     return {format: "atom", title: text(feed["title"]) ?? "", items};
@@ -205,6 +242,7 @@ function parseJsonFeed(doc: Node): ParsedFeed {
         const authors = asArray(item["authors"] ?? item["author"]).filter(isNode);
         const html = text(item["content_html"]);
         const plain = text(item["content_text"]);
+        const imageUrls = collectMediaUrls(item["image"], item["banner_image"], item["attachments"]);
         return {
             externalId: text(item["id"]),
             title: text(item["title"]) ?? "",
@@ -214,6 +252,7 @@ function parseJsonFeed(doc: Node): ParsedFeed {
             authorName: authors.length === 0 ? null : text(authors[0]!["name"]),
             publishedAt: parseDate(text(item["date_published"]) ?? text(item["date_modified"])),
             tags: collectTags(item["tags"]),
+            ...(imageUrls.length > 0 ? {imageUrls} : {}),
         };
     });
     return {format: "jsonfeed", title: text(doc["title"]) ?? "", items};
