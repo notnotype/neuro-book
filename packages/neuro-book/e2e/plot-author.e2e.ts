@@ -180,7 +180,7 @@ test("验收 3：星瑾的条目页固定五个核心分页（人物/关系/目�
     await selectTab(entryTab(page, "经历"));
     const experience = entryPage(page).locator("[data-experience]");
     await expect(experience.locator("[data-experience-item]").first()).toBeVisible();
-    await expect(experience.locator("h3")).toHaveText(["第 1 章", "前史"]);
+    await expect(experience.locator("h3")).toHaveText(["第 1 章", "未讲"]);
 });
 
 test("验收 4：秘密“那几年哥哥是被软禁”的条目页有“知识点”分页（原来叫“谁知道”）：顶上写保密，读者写怀疑与从哪一段起，和它有关的里有到期的决策且不可点", async ({page}) => {
@@ -269,19 +269,19 @@ test("验收 5 的页头：作品有两条线时，在“在看”里选一条�
     await expect(lineItem(page)).toHaveText("故事线：按章节自动");
 });
 
-test("验收 5 的页头：作品里有计划中的情节时，“在看”菜单里有“算上计划中的情节”开关，拨开时菜单不关、按钮写“含计划”，拨回去不再写", async ({page}) => {
+test("验收 5 的页头：作品里有还没发生的情节时，“在看”菜单里有“算上还没发生的情节”开关，拨开时菜单不关、按钮写“含未发生”，拨回去不再写", async ({page}) => {
     await open(page);
     await openEntry(page, "星瑾", ["人物"]);
     const view = viewPoint(page);
-    await expect(view).not.toContainText("含计划");
+    await expect(view).not.toContainText("含未发生");
     await view.click();
     const plan = viewMenu(page).locator("[data-view-point-plan]");
     await expect(plan).toBeVisible();
     await plan.getByRole("switch").click();
-    await expect(view).toContainText("含计划");
+    await expect(view).toContainText("含未发生");
     await expect(viewMenu(page)).toBeVisible();
     await plan.getByRole("switch").click();
-    await expect(view).not.toContainText("含计划");
+    await expect(view).not.toContainText("含未发生");
     await expect(viewMenu(page)).toBeVisible();
 });
 
