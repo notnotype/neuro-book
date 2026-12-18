@@ -3,9 +3,10 @@
  * 都在读取位置上按读取的模式算，只查这个位置上的有效行（不查已经被覆盖的历史行）。剧情插件不拦写入，只报。
  */
 
-import type {CanonReadView, DiagnosticCompute, Finding, Mode, ReadPosition, StoryChange} from "@notnotype/nb-canon/schema";
+import type {CanonReadView, DiagnosticCompute, Finding} from "@notnotype/nb-canon/schema";
 
 import {COMPONENT_IDS, DIAGNOSTIC_IDS, ENTRY_TYPES} from "../shared/declarations";
+import {findingAtOf, isPositionFailure} from "./change-index";
 import {bodyOf, knowingIndex} from "./knowledge";
 
 /** 剧情插件登记给 canon 的知情诊断的计算，按诊断 id。 */
@@ -19,9 +20,7 @@ function knowers(view: CanonReadView): string[] {
 }
 
 function placementOf(view: CanonReadView, change: string | undefined): Finding["at"] | undefined {
-    if (change === undefined) return undefined;
-    const stored = view.object({kind: "change", id: change}) as StoryChange | undefined;
-    return stored === undefined ? undefined : {kind: "placement", placement: stored.at};
+    return findingAtOf(view, change);
 }
 
 /**
@@ -66,7 +65,7 @@ export const knowingIncomplete: DiagnosticCompute = (view, at, mode) => {
     for (const point of view.entries()) {
         if (point.deleted === true || point.type !== ENTRY_TYPES.point || point.parent === null) continue;
         const read = view.entry(point.id, at, mode);
-        if (read === null || read === "chapter-not-found" || read.deleted) continue;
+        if (read === null || isPositionFailure(read) || read.deleted) continue;
         const unmasks = (read.namespaces.point?.fields.揭穿?.value as {ref?: unknown} | null | undefined)?.ref;
         if (typeof unmasks !== "string") continue;
         const alias = view.object({kind: "entry", id: unmasks}) as {sameAs?: string} | undefined;

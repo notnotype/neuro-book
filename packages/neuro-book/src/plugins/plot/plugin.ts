@@ -1,9 +1,9 @@
 import type {PluginDescriptor} from "nbook/manifest";
 import {PRODUCT_VERSION} from "nbook/shared/product";
 
-import {CANON_COMPONENTS_POINT, CANON_DIAGNOSTICS_POINT, CANON_ENTRY_KINDS_POINT, CANON_MARKS_POINT, CANON_SIDEBAR_ITEMS_POINT, CANON_TAGS_POINT, ORG_MAIN_PRESET, PERSON_MAIN_PRESET} from "nbook/plugins/canon/shared/contracts";
+import {CANON_COMPONENTS_POINT, CANON_DIAGNOSTICS_POINT, CANON_ENTRY_KINDS_POINT, CANON_MARKS_POINT, CANON_RECORDS_POINT, CANON_SIDEBAR_ITEMS_POINT, CANON_TAGS_POINT, ORG_MAIN_PRESET, PERSON_MAIN_PRESET} from "nbook/plugins/canon/shared/contracts";
 
-import {COMPONENT_IDS, ENTRY_TYPES, PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID, PLOT_VIEW_TAGS} from "./shared/declarations";
+import {COMPONENT_IDS, ENTRY_TYPES, PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID, PLOT_RECORDS, PLOT_VIEW_TAGS} from "./shared/declarations";
 import {SIDEBAR_ITEMS} from "./shared/sidebar";
 
 /**
@@ -18,6 +18,7 @@ export const descriptor: PluginDescriptor = {
     contributions: [
         ...PLOT_COMPONENTS.map(({id, ...declaration}) => ({capability: CANON_COMPONENTS_POINT, id, declaration})),
         ...PLOT_MARKS.map(({id, ...declaration}) => ({capability: CANON_MARKS_POINT, id, declaration})),
+        ...PLOT_RECORDS.map(({id, ...declaration}) => ({capability: CANON_RECORDS_POINT, id, declaration})),
         ...PLOT_DIAGNOSTICS.map(({id, ...declaration}) => ({capability: CANON_DIAGNOSTICS_POINT, id, declaration})),
         ...PLOT_VIEW_TAGS.map(({id, declaration}) => ({capability: CANON_TAGS_POINT, id, declaration})),
         ...Object.entries(SIDEBAR_ITEMS).map(([id, declaration]) => ({capability: CANON_SIDEBAR_ITEMS_POINT, id, declaration})),

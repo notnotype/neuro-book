@@ -1,7 +1,7 @@
 import {describe, expect, test} from "bun:test";
 
 import {COMPONENT_IDS, MARK_IDS} from "../shared/declarations";
-import {addRow, chapter, drafts, end, learns, PlotWorld, present, setSub, start} from "../testing/world";
+import {addRow, afterBeat, chapter, drafts, end, learns, PlotWorld, present, setSub, start} from "../testing/world";
 import {experienceChanges, firstReveal, KnowingIndex, knowingIndex, presentChanges, readerKnowing} from "./knowledge";
 import {knowingIncomplete, relayBroken} from "./knowledge-checks";
 
@@ -61,7 +61,8 @@ describe("plot.knowledge 输出 3、验收场景 3：显式的行与推出的行
         const w = new PlotWorld(CHAPTERS);
         const brother = w.person("哥哥");
         const secret = w.point("哥哥想把妹妹送走", brother);
-        w.entry({type: "目标", parent: brother, folder: "", order: 0, appears: {kind: "chapter", chapter: "ch3", key: 0}, init: {name: "送走妹妹", aliases: [], summary: "", text: [], data: {goal: {type: COMPONENT_IDS.goal, version: 1, enabled: true, fields: {状态: "active", 轻重: "major", 层次: "want", 为什么: null, 基于: [], 冲突: [], 后继: null, 隐秘: {ref: secret}}}}}});
+        const ch3Beat = w.change(chapter("ch3"));
+        w.entry({type: "目标", parent: brother, folder: "", order: 0, appears: afterBeat(ch3Beat), init: {name: "送走妹妹", aliases: [], summary: "", text: [], data: {goal: {type: COMPONENT_IDS.goal, version: 1, enabled: true, fields: {状态: "active", 轻重: "major", 层次: "want", 为什么: null, 基于: [], 冲突: [], 后继: null, 隐秘: {ref: secret}}}}}});
         expect(new KnowingIndex(w.view(), "actual", end("ch2")).effective(brother, secret)).toBeNull();
         expect(new KnowingIndex(w.view(), "actual", end("ch3")).effective(brother, secret)).toMatchObject({程度: "knows", 怎么知道: "other", source: "secretGoal"});
 

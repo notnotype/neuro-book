@@ -6,12 +6,12 @@
 import {createHash} from "node:crypto";
 import {join} from "node:path";
 
-import type {Decision, Entry, Placement, WriteRequest} from "@notnotype/nb-canon";
+import type {Decision, Entry, WriteRequest} from "@notnotype/nb-canon";
 import {nodeFiles, WorldService} from "@notnotype/nb-canon/node";
 
 import {Viewpoint, type ViewpointGrant} from "../core/viewpoint";
 import {signAuthorization, TEST_PROJECT, verifyTestSource} from "./authorization";
-import {drafts, plotRegistries, type ChangeOptions} from "./world";
+import {drafts, placementKey, plotRegistries, type ChangeOptions, type Placed} from "./world";
 
 export class PlotService {
     #sequence = 0;
@@ -65,9 +65,18 @@ export class PlotService {
         return (await this.publish([{ref: {kind: "entry", id}, after: {...entry, id}}]))[id]!;
     }
 
-    async change(at: Placement, options: ChangeOptions = {}): Promise<string> {
+    async change(placed: Placed, options: ChangeOptions = {}): Promise<string> {
         const id = `tmp:c${String(++this.#sequence)}`;
-        return (await this.publish([{ref: {kind: "change", id}, after: drafts.change(id, at, options)}]))[id]!;
+        let bump = 0;
+        if (options.at === undefined && placed.kind !== "unscheduled") {
+            const line = options.line ?? placed.line ?? "main";
+            const used = new Set<string>();
+            for (const existing of this.service.world.data.changes.values()) {
+                if ((existing.line ?? "main") === line && existing.at !== undefined) used.add(existing.at);
+            }
+            while (bump < 99 && used.has(placementKey(placed, bump)!)) bump += 1;
+        }
+        return (await this.publish([{ref: {kind: "change", id}, after: drafts.change(id, placed, options, bump)}]))[id]!;
     }
 
     /** 一条决策：待定建好，有 `conclusion` 时再由作者来源转成已定（结论、理由、约束、标注只在已定时起作用）。返回正式 id。 */

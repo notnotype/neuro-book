@@ -755,4 +755,47 @@ describe("canon.revisions 输出 30：讲述的写入", () => {
         expect(stale.failure.objects.filter((object) => object.changed).map((object) => object.ref.id)).toEqual([late]);
         expect(stale.failure.objects.filter((object) => !object.changed)).toHaveLength(1);
     });
+
+    test("给了 order 且与同章已有讲述撞号：未动 order 的讲述从撞处依次顺延并记进 impact.shifted（插在前面、挪到前面、跨章挪入、多条插入、不撞号不顺延）", () => {
+        // 先放两条细纲讲述 order 1、2，再插一条 order 5（中间留空隙）。
+        const r1 = ok(start().publish(request([
+            {ref: {kind: "change", id: "tmp:a"}, after: written("tmp:a", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "甲", order: 1}]})},
+            {ref: {kind: "change", id: "tmp:b"}, after: written("tmp:b", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "乙", order: 2}]})},
+            {ref: {kind: "change", id: "tmp:c"}, after: written("tmp:c", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "丙", order: 5}]})},
+        ], {baseVersion: 1}), "t2"));
+        const [a, b, c] = [r1.ids["tmp:a"]!, r1.ids["tmp:b"]!, r1.ids["tmp:c"]!];
+        expect([a, b, c].map((id) => orderOf(r1.world, id))).toEqual([1, 2, 5]);
+
+        // 新建一条给 order 1：a、b 依次顺延成 2、3 进 impact.shifted，隔着空隙的 c 留在 5 不动。
+        const r2 = ok(r1.world.publish(request([
+            {ref: {kind: "change", id: "tmp:x"}, after: written("tmp:x", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "插", order: 1}]})},
+        ], {baseVersion: 2}), "t3"));
+        const x = r2.ids["tmp:x"]!;
+        expect([x, a, b, c].map((id) => orderOf(r2.world, id))).toEqual([1, 2, 3, 5]);
+        expect([...(r2.revision.impact.shifted ?? [])].sort()).toEqual([a, b].sort());
+
+        // 把 c 挪到 order 2：a(2)→3、b(3)→4，x(1) 不受影响。
+        const curC = structuredClone(r2.world.data.changes.get(c)!);
+        const r3 = ok(r2.world.publish(request([
+            {ref: {kind: "change", id: c}, after: {...curC, told: curC.told.map((t) => ({...t, order: 2}))}},
+        ], {baseVersion: 3}), "t4"));
+        expect([x, c, a, b].map((id) => orderOf(r3.world, id))).toEqual([1, 2, 3, 4]);
+        expect([...(r3.revision.impact.shifted ?? [])].sort()).toEqual([a, b].sort());
+
+        // 同章里不撞号的 order（如 10）：不顺延任何讲述。
+        const r4 = ok(r3.world.publish(request([
+            {ref: {kind: "change", id: "tmp:y"}, after: written("tmp:y", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "末", order: 10}]})},
+        ], {baseVersion: 4}), "t5"));
+        expect(r4.revision.impact.shifted).toBeUndefined();
+        expect(orderOf(r4.world, r4.ids["tmp:y"]!)).toBe(10);
+
+        // 顺延超过 MAX_TELLING_ORDER 仍被拒（order-out-of-range）。
+        const rMax = ok(start().publish(request([
+            {ref: {kind: "change", id: "tmp:m"}, after: written("tmp:m", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "满", order: 1_000_000}]})},
+        ], {baseVersion: 1}), "t2"));
+        const overflow = rMax.world.publish(request([
+            {ref: {kind: "change", id: "tmp:n"}, after: written("tmp:n", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "撞", order: 1_000_000}]})},
+        ], {baseVersion: 2}), "t3");
+        expect(overflow.ok === false && overflow.failure.code === "validation-failed" && overflow.failure.problems.map((p) => [p.code, p.reason])).toEqual([["invalid-telling", "order-out-of-range"]]);
+    });
 });

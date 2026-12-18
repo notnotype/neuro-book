@@ -43,7 +43,7 @@ describe("plot.knowledge 验收场景 1：卫兵的视图", () => {
         const experience = viewpoint.experience();
         if (experience === "no-viewer") throw new Error("no viewer");
         expect(experience.items.map((item) => item.id)).toEqual([talk, meet]);
-        expect(experience.items[0]).toEqual({id: talk, at: {kind: "chapter", chapter: "ch3", key: 0}, text: "国王与贤者谈勇者的特征", cast: [{who: king}], knowing: []});
+        expect(experience.items[0]).toEqual({id: talk, at: expect.any(String), line: "main", text: "国王与贤者谈勇者的特征", cast: [{who: king}], knowing: []});
         // 写入时 `who` 写成马甲的存成本体加 `as`：卫兵不知道揭穿它的知识点，只给马甲。
         expect(experience.items[1]!.cast).toEqual([{who: traveler}]);
         expect(viewpoint.knowing(king)).toEqual([]);

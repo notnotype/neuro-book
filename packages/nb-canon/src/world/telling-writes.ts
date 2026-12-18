@@ -50,6 +50,7 @@ export function writeTellings(data: WorldData, order: ChapterOrder, locator: Tel
     // 请求里写变更的 put 的副本：就地改，不动调用方的对象。
     const puts = request.puts.map((put) => (put.ref.kind === "change" && isRecord(put.after) && Array.isArray(put.after.told) ? {...put, after: structuredClone(put.after)} : put));
     const wanted: {change: string; telling: Draft; path: string}[] = [];
+    const placed: {change: string; telling: Draft; path: string}[] = [];
 
     for (const put of puts) {
         if (put.ref.kind !== "change" || !isRecord(put.after) || !Array.isArray(put.after.told)) continue;
@@ -94,11 +95,19 @@ export function writeTellings(data: WorldData, order: ChapterOrder, locator: Tel
             index -= 1;
         }
         for (const [index, telling] of told.entries()) {
-            if (isRecord(telling) && telling.id === undefined && telling.order === undefined && typeof telling.chapter === "string" && (telling.edge === undefined || readingTellings)) wanted.push({change: put.ref.id, telling, path: `told[${String(index)}]`});
+            if (!isRecord(telling) || typeof telling.chapter !== "string") continue;
+            if (telling.id === undefined && telling.order === undefined && (telling.edge === undefined || readingTellings)) {
+                wanted.push({change: put.ref.id, telling, path: `told[${String(index)}]`});
+            } else if (typeof telling.order === "number" && Number.isInteger(telling.order) && telling.order >= 1 && telling.order <= MAX_TELLING_ORDER) {
+                const old = telling.id === undefined ? undefined : before.get(telling.id);
+                if (old === undefined || old.chapter !== telling.chapter || old.order !== telling.order) {
+                    placed.push({change: put.ref.id, telling, path: `told[${String(index)}]`});
+                }
+            }
         }
     }
     if (problems.length > 0) return {problems};
-    if (wanted.length === 0) return {request: {...request, puts}, shifts: new Map()};
+    if (wanted.length === 0 && placed.length === 0) return {request: {...request, puts}, shifts: new Map()};
 
     // 每章的现有讲述（含读取位置的讲述：它们与正文、细纲同在一条章里第几的序列上），请求里写的变更用请求里的那一份。
     const written = new Map<string, readonly Draft[]>();
@@ -138,6 +147,38 @@ export function writeTellings(data: WorldData, order: ChapterOrder, locator: Tel
     };
 
     const touched = new Set<string>();
+    // 这次请求显式给了 `order`（新建、换章或改了 `order`）与同章没动 `order` 的讲述撞号时，后者从撞处起依次后移并保持彼此先后。
+    if (placed.length > 0) {
+        const placedSet = new Set<Draft>(placed.map((item) => item.telling));
+        const byChapter = new Map<string, typeof placed>();
+        for (const item of placed) {
+            const chapter = item.telling.chapter!;
+            const group = byChapter.get(chapter);
+            if (group === undefined) byChapter.set(chapter, [item]);
+            else group.push(item);
+        }
+        for (const [chapter, group] of byChapter) {
+            const explicitOrders = new Set<number>(group.map((item) => item.telling.order!));
+            const unmoved = membersOf(chapter).filter((member) => !placedSet.has(member.telling)).sort((a, b) => a.order - b.order);
+            let floor = -Infinity;
+            for (const member of unmoved) {
+                if (!explicitOrders.has(member.order) && member.order >= floor) {
+                    floor = -Infinity;
+                    continue;
+                }
+                let next = Math.max(member.order, floor);
+                while (explicitOrders.has(next)) next += 1;
+                member.order = next;
+                member.telling.order = next;
+                touched.add(member.change);
+                floor = next + 1;
+                if (next > MAX_TELLING_ORDER) {
+                    const cause = group[0]!;
+                    problems.push({code: "invalid-telling", ref: {kind: "change", id: cause.change}, path: cause.path, message: `order ${String(next)} is above ${String(MAX_TELLING_ORDER)}`, reason: "order-out-of-range"});
+                }
+            }
+        }
+    }
     for (const item of wanted) {
         const chapter = item.telling.chapter!;
         const list = membersOf(chapter);

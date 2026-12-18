@@ -3,11 +3,11 @@
  * 在读取位置上按读取的模式算、按这条线的视图算；只看这个位置上已出场、状态为进行或受挫的目标。
  */
 
-import type {CanonReadView, DiagnosticCompute, EventKey, Finding, Mode, ReadPosition, StoryChange} from "@notnotype/nb-canon/schema";
+import {INITIAL_RANK} from "@notnotype/nb-canon/schema";
+import type {CanonReadView, DiagnosticCompute, Entry, EventKey, Finding, Mode, ReadPosition, StoryChange} from "@notnotype/nb-canon/schema";
 
 import {GOAL_DIAGNOSTIC_IDS} from "../shared/declarations";
-import {changeIndex} from "./change-index";
-import {planStillIntended} from "./plans";
+import {changeIndex, chapterOfBeat, chapterOfPoint, chapterOfPosition, findingAtOf, isModeMember, isPositionFailure, positionKeyOf} from "./change-index";
 import {readGoal, type GoalRead} from "./goals";
 import {perViewCache} from "./view-cache";
 import {knowingIndex} from "./knowledge";
@@ -15,8 +15,8 @@ import {knowingIndex} from "./knowledge";
 /** “停滞”：状态为进行的目标从最后一次被改到读取位置所在章超过这么多章（Spec：缺省值，用样本书量过以后再定）。 */
 export const STALLED_AFTER_CHAPTERS = 30;
 
-/** 比任何安放都早的键：初值。 */
-const INITIAL_KEY: EventKey = {rank: [Number.NEGATIVE_INFINITY, 0, 0], tie: {version: -1, id: ""}};
+/** 比任何先后都早的键：初值。 */
+const INITIAL_KEY: EventKey = INITIAL_RANK;
 
 export function goalDiagnostics(): Readonly<Record<string, DiagnosticCompute>> {
     return {
@@ -42,15 +42,14 @@ function liveGoals(view: CanonReadView, at: ReadPosition, mode: Mode): GoalRead[
 }
 
 /**
- * 改过目标 `goal` 命名空间的、在这条线这个模式里生效、不晚于读取位置的剧情变更，按先后。计划只在读取位置上还是打算时算
- * （`planStillIntended`：已兑现的由兑现它的已写变更代表，被取代、取消、失效拆出的不算），同引擎计入计划的规则。
+ * 改过目标 `goal` 命名空间的、在这条线这个模式里是成员、不晚于读取位置的剧情变更，按先后（goals.md 输出 6）。
  */
 function touchesOf(view: CanonReadView, goal: string, mode: Mode, at: ReadPosition): {readonly change: StoryChange; readonly key: EventKey}[] {
     const touches: {change: StoryChange; key: EventKey}[] = [];
     // 只算读取位置为止的改动：读较早的位置时，之后才写的改动不能让该报的不报。
-    const limit = view.positionKey(at);
+    const limit = positionKeyOf(view, at);
     for (const change of changeIndex(view).goalTouches.get(goal) ?? []) {
-        if (change.kind === "plan" && !planStillIntended(view, change, at)) continue;
+        if (!isModeMember(change, mode)) continue;
         const key = view.eventKey(change.id, mode);
         if (key !== null && (limit === null || view.compareKeys(key, limit) <= 0)) touches.push({change, key});
     }
@@ -72,12 +71,12 @@ const premiseChanged: DiagnosticCompute = (view, at, mode) => {
             if (last === undefined) continue;
             if (touches.some((touch) => view.compareKeys(touch.key, last.key) >= 0)) continue;
             const change = (last.change ?? last.via)!;
-            const stored = view.object({kind: "change", id: change}) as StoryChange | undefined;
+            const where = findingAtOf(view, change);
             findings.push({
                 key: {objects: [{kind: "entry", id: goal.id}, {kind: "entry", id: point}, {kind: "change", id: change}], line: view.line},
                 objects: [{kind: "entry", id: goal.id}, {kind: "entry", id: point}, {kind: "change", id: change}, {kind: "entry", id: goal.holder}],
                 params: {holder: goal.holder},
-                ...(stored === undefined ? {} : {at: {kind: "placement" as const, placement: stored.at}}),
+                ...(where === undefined ? {} : {at: where}),
             });
         }
     }
@@ -85,23 +84,26 @@ const premiseChanged: DiagnosticCompute = (view, at, mode) => {
 };
 
 /** 读取位置所在章在章序里的下标；初值是 0。 */
-function chapterIndexOf(view: CanonReadView, position: ReadPosition): number {
-    return position.kind === "chapter" ? Math.max(0, view.chapters.indexOf(position.chapter)) : 0;
+function chapterIndexOf(view: CanonReadView, position: ReadPosition, mode: Mode): number {
+    const chapter = chapterOfPosition(view, position, mode);
+    return chapter === null ? 0 : Math.max(0, view.chapters.indexOf(chapter));
 }
 
 /**
- * 目标最近一次动过与没动过的章数（goals.md 输出 6，停滞与作者的目标表共用）：动过只算改到 `goal` 命名空间、在这个位置与模式下计入、
- * 补丁套上的剧情变更；`last` 是最近一次那条变更安放的章（前史为 null），从没动过为 null；没动过的章数从最近一次（没有时从出场）
- * 算到读取位置所在的章。
+ * 目标最近一次动过与没动过的章数（goals.md 输出 6，停滞与作者的目标表共用）：动过只算改到 `goal` 命名空间、在这个位置与模式下
+ * 是成员、补丁套上的剧情变更；`last` 是最近一次那条变更在讲述主序上讲到的章（暗线拍取落进的章，早于第一章为 null），从没动过为 null；
+ * 没动过的章数从最近一次（没有时从出场）算到读取位置所在的章。
  *
- * 已知的近似（读取视图只给实际模式的套用结论）：按计划模式计入的计划算动过（套不上的也算）；已写变更按实际模式套没套上算，只在按计划
- * 模式下才套得上的（前提由计划补上）不算。
+ * 已知的近似（读取视图只给实际模式的套用结论）：按计划模式计入的未记账拍算动过（套不上的也算）；已记账拍按实际模式套没套上算，
+ * 只在按计划模式下才套得上的（前提由未记账拍补上）不算。
  */
 export function goalQuiet(view: CanonReadView, goal: string, mode: Mode, at: ReadPosition): {readonly last: {readonly chapter: string | null} | null; readonly quiet: number} {
-    const moved = touchesOf(view, goal, mode, at).filter((touch) => view.outcome(touch.change.id)?.applied !== false).at(-1)?.change;
-    const since = moved?.at ?? (view.object({kind: "entry", id: goal}) as {appears?: StoryChange["at"]} | undefined)?.appears;
-    const from = since === undefined || since.kind !== "chapter" ? 0 : Math.max(0, view.chapters.indexOf(since.chapter));
-    return {last: moved === undefined ? null : {chapter: moved.at.kind === "chapter" ? moved.at.chapter : null}, quiet: chapterIndexOf(view, at) - from};
+    const moved = touchesOf(view, goal, mode, at).filter((touch) => touch.change.booked !== true || view.outcome(touch.change.id)?.applied !== false).at(-1)?.change;
+    const movedChapter = moved === undefined ? null : chapterOfBeat(view, moved, mode);
+    const appears = (view.object({kind: "entry", id: goal}) as Entry | undefined)?.appears;
+    const fromChapter = moved !== undefined ? movedChapter : chapterOfPoint(view, appears);
+    const from = fromChapter === null ? 0 : Math.max(0, view.chapters.indexOf(fromChapter));
+    return {last: moved === undefined ? null : {chapter: movedChapter}, quiet: chapterIndexOf(view, at, mode) - from};
 }
 
 /** 停滞（输出 4）：状态为进行的目标，最后一次动过（从没动过是出场）到读取位置所在章超过 `STALLED_AFTER_CHAPTERS` 章。 */
@@ -130,7 +132,7 @@ const skippedStep: DiagnosticCompute = (view, at, mode) => {
     const findings: Finding[] = [];
     for (const goal of liveGoals(view, at, mode).concat(achievedGoals(view, at, mode))) {
         const steps = view.origins({entry: goal.id, path: "goal.状态"}, at, mode);
-        if (steps === "chapter-not-found") continue;
+        if (isPositionFailure(steps)) continue;
         const states: StateStep[] = [];
         for (const step of steps) {
             if (step.kind === "init") states.push({state: step.value, key: INITIAL_KEY});
