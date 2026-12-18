@@ -72,14 +72,12 @@ describe("在线与离线", () => {
         expect(await filter.event(raw[0]!, INTERNAL, context)).toBe(raw[0]!);
     });
 
-    test("阅读位置在能到达的最后一段（没有可剧透的内容）：参数与结果原样，只有回复里的思考块照旧去掉", async () => {
+    test("阅读位置在能到达的最后一段（没有可剧透的内容）：整份日志原样，思考块也留着（qa.md 输出 43）", async () => {
         const question = await openQuestion(book, {at: {chapter: 100}});
         const {session, raw} = await leakyRun(question);
         await using _ = session;
         const offline = await spoilerFilterEvents(createVisibility(question.state.book, question.reach), raw);
-        // 参数、结果原样；唯一的差别是回复里的思考块照旧被去掉（思考没有出处核对，一律不给人看）。
-        const withoutThinking = raw.map(event => (event.type === "assistant" ? {...event, data: {...(event.data as object), content: (event.data as {content: {kind: string}[]}).content.filter(block => block.kind !== "thinking")}} : event));
-        expect(offline).toEqual(withoutThinking);
+        expect(offline).toEqual(raw);
         expect(JSON.stringify(offline)).toContain(LATER);
     });
 });
@@ -95,6 +93,25 @@ describe("流式增量", () => {
         expect(await filter.delta!(delta("toolArgs"), {kind: "user"}, context)).toBeNull();
         expect(await filter.delta!(delta("text"), {kind: "user"}, context)).toEqual(delta("text"));
         expect(await filter.delta!(delta("thinking"), INTERNAL, context)).toEqual(delta("thinking"));
+    });
+
+    test("阅读位置在书末时没有词要藏：思考与工具参数的增量照推（同旧版）", async () => {
+        const question = await openQuestion(book, {at: {chapter: 100, paragraph: 94}});
+        const visibility = createVisibility(question.state.book, question.reach);
+        expect(visibility.bounded).toBe(false);
+        const filter = spoilerFilter(visibility);
+        expect(await filter.delta!(delta("thinking"), {kind: "user"}, context)).toEqual(delta("thinking"));
+        expect(await filter.delta!(delta("toolArgs"), {kind: "user"}, context)).toEqual(delta("toolArgs"));
+    });
+
+    test("阅读位置在书末时，日志里的思考块留着；在中间时去掉", async () => {
+        const thinking = {id: "e1", seq: 1, at: "2026-12-18T00:00:00.000Z", parent: null, scope: "path", kind: "log", type: "assistant", version: 1, source: {kind: "session"}, data: {request: 1, content: [{kind: "thinking", text: `想${LATER}`}, {kind: "text", text: "好"}], toolCalls: []}} as unknown as LogEvent;
+        const atEnd = createVisibility((await openQuestion(book, {at: {chapter: 100, paragraph: 94}})).state.book, (await openQuestion(book, {at: {chapter: 100, paragraph: 94}})).reach);
+        const middle = await openQuestion(book);
+        const [kept] = await spoilerFilterEvents(atEnd, [thinking]);
+        const [dropped] = await spoilerFilterEvents(createVisibility(middle.state.book, middle.reach), [thinking]);
+        expect((kept!.data as {content: {kind: string}[]}).content.map(block => block.kind)).toEqual(["thinking", "text"]);
+        expect((dropped!.data as {content: {kind: string}[]}).content.map(block => block.kind)).toEqual(["text"]);
     });
 });
 

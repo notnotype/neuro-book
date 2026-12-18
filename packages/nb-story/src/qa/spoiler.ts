@@ -24,6 +24,8 @@ const SUBJECT_KEYS = ["entity", "other", "query", "track", "perspective"] as con
 const ID_LIKE = /^(?:[a-z]\d+(?:-\d+)?|\d+(?:\.\d+)?)$/u;
 
 export interface Visibility {
+    /** 阅读位置在这本书的最后：整本书都读过了，没有位置之后的词要藏，思考与参数都原样给人看。 */
+    readonly bounded: boolean;
     /** 工具参数：显示给人的词里有阅读位置之前搜不到的，整个值换成 `HIDDEN_VALUE`。`callId` 给了就记下被隐藏的词，供 `result` 用。 */
     args(args: Record<string, unknown>, callId?: string): Promise<Record<string, unknown>>;
     /** 工具结果文字里回显了这次调用被隐藏的词时，把词换掉。 */
@@ -74,7 +76,7 @@ export function createVisibility(book: Pick<BookSession, "call">, reach: Reach):
         return hidden === undefined ? text : hidden.reduce((shown, token) => shown.split(token).join(HIDDEN_WORD), text);
     }
 
-    return {args, result};
+    return {bounded, args, result};
 }
 
 /** 查一次工具调用实际执行的参数（`OutboundContext.toolCall` 的形状）。 */
@@ -86,7 +88,7 @@ type ToolCallOf = OutboundContext["toolCall"];
  * - 带参数与结果的字段由 `mapEventContent` 走遍（回复里的调用、`toolStarted` 实际执行的参数、收尾结果……），这里只写怎么换。
  * - 工具结果要知道这次调用隐藏了哪些词：按 `toolCall` 查这次调用实际执行的参数、现算一遍，所以从中途读起（重连、重启、
  *   离线读整份日志）也查得到，不依赖前面事件经过过滤器时记下的。
- * - 思考整块去掉（回复与失败时留下的半截）：思考里常有位置之后的词，又没有出处核对。
+ * - 阅读位置在书的中间时，思考整块去掉（回复与失败时留下的半截）：思考里常有位置之后的词，又没有出处核对；位置在书末时没有词要藏，原样给人看（同旧版）。
  */
 async function filterEvent(visibility: Visibility, event: LogEvent, reader: Issuer, toolCall: ToolCallOf): Promise<LogEvent> {
     if (reader.kind !== "user") return event;
@@ -97,7 +99,7 @@ async function filterEvent(visibility: Visibility, event: LogEvent, reader: Issu
         text: (text, where) => (callId !== null && where.type === "toolResult" ? visibility.result(callId, text) : text),
         args: async (args, where) => (await visibility.args({...args}, where.callId ?? undefined)) as typeof args,
     });
-    const withoutThinking = <T extends {kind: string}>(blocks: readonly T[]): T[] => blocks.filter(block => block.kind !== "thinking");
+    const withoutThinking = <T extends {kind: string}>(blocks: readonly T[]): T[] => (visibility.bounded ? blocks.filter(block => block.kind !== "thinking") : [...blocks]);
     if (shown.type === "assistant") {
         const data = shown.data as {content: {kind: string}[]; toolCalls: {args: unknown; provider?: unknown}[]};
         const original = (event.data as {toolCalls: {args: unknown}[]}).toolCalls;
@@ -117,14 +119,14 @@ async function filterEvent(visibility: Visibility, event: LogEvent, reader: Issu
 }
 
 /**
- * 交给内核的出站过滤（`createSession` 的 env）：`event` 见 `filterEvent`；`delta` 里思考与工具参数的增量整类不推，一个词可能
+ * 交给内核的出站过滤（`createSession` 的 env）：`event` 见 `filterEvent`；`delta` 里思考与工具参数的增量（阅读位置在书中间时）整类不推，一个词可能
  * 拆在两块里、逐块查不出来，完整的内容随事件过滤后到达；文字增量照推：答案由校验把关，日志里的文字同样不过滤
  * （docs/specs/story/qa.md 输出 43）。
  */
 export function spoilerFilter(visibility: Visibility): OutboundFilter {
     return {
         event: (event, reader, context) => filterEvent(visibility, event, reader, context.toolCall),
-        delta: (frame: DeltaFrame, reader) => (reader.kind === "user" && (frame.part === "thinking" || frame.part === "toolArgs") ? null : frame),
+        delta: (frame: DeltaFrame, reader) => (reader.kind === "user" && visibility.bounded && (frame.part === "thinking" || frame.part === "toolArgs") ? null : frame),
     };
 }
 

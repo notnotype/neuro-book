@@ -53,6 +53,7 @@ nbstory skill install
 - 书库默认在 `$XDG_DATA_HOME/nbstory`（没设时 `~/.local/share/nbstory`），换位置加 `--library <目录>`。
 - 配置里只写存密钥的环境变量名，密钥本身不进配置、书库、日志与网页；模型可以选内置目录（随 OMP 的模型库打包）里的服务商，也可以写自己的 OpenAI 兼容地址（`nbstory config init --base-url <地址> --model <模型名> --api-key-env <变量名>`）；nbstory 与 OMP 等工具互相独立，不读它们的配置文件，所以在别的工具里配好的服务商要在这里再写一次。
 - 密钥只认启动 nbstory 时的环境变量（`export`，或当前目录的 `.env`，后者是 Bun 启动时加载的）；放在家目录 `.env` 里的不算，`config show`、`ask`、`ingest` 对此的结论一致。
+- 升级前留下的问答对话只能查看，不能续问；它们的过程要先转换才看得到：`nbstory qa migrate` 只预演，加 `--apply` 才转换，原日志先备份到书目录 `qa/legacy-logs/`（`nbstory qa rm <记录>` 会连备份一起删）。
 - 要结构化结果时所有命令都加 `--json`，标准输出只有一份 `{"ok": …}`。
 - 全部命令与选项见 `nbstory --help`（版本号 `nbstory --version`）与 `nbstory <命令> --help`；`config` 各动作的用法见 `nbstory config <动作> --help`。
 - 自己的服务商没写 `maxTokens` 时，每次回答的输出上限取 32768（OpenAI 系请求发往远端时最多 64000，本机端点按模型写的上限），网关报错说上限太大时在配置里把该模型的 `maxTokens` 调小。
