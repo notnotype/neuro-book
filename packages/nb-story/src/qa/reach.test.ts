@@ -7,13 +7,12 @@ import {afterAll, beforeAll, describe, expect, test} from "bun:test";
 import {mkdir, readFile, rename, stat, utimes, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
-import {toolCall} from "@notnotype/nb-harness/testing";
-
 import {openTestBook, type TestBook} from "../../testing/api";
-import {askScripted, toolResults} from "../../testing/qa";
+import {askScripted, call, messageText, toolResults} from "../../testing/qa";
 import {sampleDataset, smallDataset} from "../../testing/sample";
 import {QaRecords} from "../core/qa-records";
-import {changePosition, POSITION_META_KEY, staleGraphOf} from "./engine";
+import {changePosition, staleGraphOf} from "./engine";
+import {STORY_QA_POSITION_EVENT} from "./story-qa.profile";
 
 const COMMITTED = 20;
 const TOTAL = 25;
@@ -37,8 +36,8 @@ afterAll(async () => {
     await book.close();
 });
 
-const read = (id: string, from: object, to?: object) => toolCall(id, "read", to === undefined ? {from} : {from, to});
-const answer = (evidence: string[]) => [toolCall("a", "answer", {conclusion: "结论", conclusionType: "推断", explanation: "说明", evidence, coverage: "尾部", })];
+const read = (from: object, to?: object) => call("read", to === undefined ? {from} : {from, to});
+const answer = (evidence: string[]) => [call("answer", {conclusion: "结论", conclusionType: "推断", explanation: "说明", evidence, coverage: "尾部"})];
 
 describe("book.info 的未抽取尾部", () => {
     test("给出尾部各章的段数，toc 里列出尾部各章（标题 null）；段数表和章数仍只含已提交的章", async () => {
@@ -97,11 +96,11 @@ describe("问答读尾部（输出 42）", () => {
             book,
             [
                 [
-                    read("r1", {chapter: 20, paragraph: 88}, {chapter: 22, paragraph: 2}),
-                    toolCall("c1", "card", {entity: "苏天晴"}),
-                    toolCall("c2", "chapter", {chapter: 22}),
-                    toolCall("c3", "para", {chapter: 22, paragraph: 1}),
-                    toolCall("c4", "search", {query: "苏天晴", kinds: ["source"]}),
+                    read({chapter: 20, paragraph: 88}, {chapter: 22, paragraph: 2}),
+                    call("card", {entity: "苏天晴"}),
+                    call("chapter", {chapter: 22}),
+                    call("para", {chapter: 22, paragraph: 1}),
+                    call("search", {query: "苏天晴", kinds: ["source"]}),
                 ],
                 answer(["22.1"]),
             ],
@@ -120,13 +119,13 @@ describe("问答读尾部（输出 42）", () => {
     });
 
     test("位置在抽取进度之内时不带提示；位置超出尾部是 position_out_of_range", async () => {
-        const {model} = await askScripted(book, [[toolCall("c1", "card", {entity: "苏天晴"}), read("r1", {chapter: 19, paragraph: 1}, {chapter: 19, paragraph: 2})], answer(["19.1"])], {at: {chapter: 20}});
+        const {model} = await askScripted(book, [[call("card", {entity: "苏天晴"}), read({chapter: 19, paragraph: 1}, {chapter: 19, paragraph: 2})], answer(["19.1"])], {at: {chapter: 20}});
         expect(toolResults(model, 1)[0]!.text).not.toContain("图只抽到");
         await expect(askScripted(book, [], {at: {chapter: TOTAL + 1}})).rejects.toMatchObject({code: "position_out_of_range"});
     });
 
     test("读尾部之后往回调到抽取进度之内：尾部章读不了，提醒写“第 N 章”并说明图只到抽取进度", async () => {
-        const first = await askScripted(book, [[read("r1", {chapter: 22, paragraph: 1}, {chapter: 22, paragraph: 1})], answer(["22.1"])], {at: {chapter: 22}});
+        const first = await askScripted(book, [[read({chapter: 22, paragraph: 1}, {chapter: 22, paragraph: 1})], answer(["22.1"])], {at: {chapter: 22}});
         const id = first.outcome.result.id;
         const back = await changePosition({api: book.api, book: undefined, conversation: id, at: {chapter: 20}});
         expect(back.changed).toBe(true);
@@ -134,12 +133,12 @@ describe("问答读尾部（输出 42）", () => {
         expect(forward.conversation.currentAt).toMatchObject({chapter: 24});
         const stored = await new QaRecords(book.api.library, "fox").getWithLog(id, (await book.api.library.readMeta("fox")).generation);
         expect((stored.log as {jsonl: string}).jsonl).toContain("阅读位置从第 20 章改为第 24 章。你可以访问第 24 章及之前的内容了。图只抽到第 20 章，第 21 章之后只能用 read 读原文。");
-        const next = await askScripted(book, [[read("r1", {chapter: 24, paragraph: 1}, {chapter: 24, paragraph: 1})], answer(["24.1"])], {continueFrom: id, question: "再问"});
+        const next = await askScripted(book, [[read({chapter: 24, paragraph: 1}, {chapter: 24, paragraph: 1})], answer(["24.1"])], {continueFrom: id, question: "再问"});
         expect(next.outcome.result.status).toBe("answered");
     });
 
     test("尾部章之外：全书之后的章 chapter、para 仍报范围错误，不提示可以 read；尾部最后一章才给“只能用 read”", async () => {
-        const {model} = await askScripted(book, [[toolCall("c1", "chapter", {chapter: TOTAL + 1}), toolCall("c2", "para", {chapter: TOTAL, paragraph: 1})], answer(["22.1"])], {at: {chapter: 23}});
+        const {model} = await askScripted(book, [[call("chapter", {chapter: TOTAL + 1}), call("para", {chapter: TOTAL, paragraph: 1})], answer(["22.1"])], {at: {chapter: 23}});
         const [beyond, last] = toolResults(model, 1);
         expect(beyond).toMatchObject({isError: true});
         expect(beyond!.text).toContain("position_out_of_range");
@@ -148,18 +147,18 @@ describe("问答读尾部（输出 42）", () => {
     });
 
     test("会话里最近一条位置提醒写的图进度与现在不同：给出前后两个数；相同或没写时没有", () => {
-        const meta = (graphThrough?: number) => ({kind: "meta", seq: 5, at: "2026-10-27T00:00:00.000Z", key: POSITION_META_KEY, value: {chapter: 24, paragraph: 3, from: {chapter: 20, paragraph: 1}, ...(graphThrough === undefined ? {} : {graphThrough})}}) as never;
-        expect(staleGraphOf([meta(20)], 24)).toEqual({was: 20, now: 24});
-        expect(staleGraphOf([meta(20)], 20)).toBeNull();
-        expect(staleGraphOf([meta()], 24)).toBeNull();
-        // 只看最近一条：较早的旧提醒不管。
-        expect(staleGraphOf([meta(20), meta(24)], 24)).toBeNull();
+        const position = (graphThrough?: number) => ({type: STORY_QA_POSITION_EVENT, data: {chapter: 24, paragraph: 3, from: {chapter: 20, paragraph: 1}, text: "提醒", ...(graphThrough === undefined ? {} : {graphThrough})}});
+        expect(staleGraphOf([position(20)], 24)).toEqual({was: 20, now: 24});
+        expect(staleGraphOf([position(20)], 20)).toBeNull();
+        expect(staleGraphOf([position()], 24)).toBeNull();
+        // 只看最近一条：较早的旧提醒不管；别的事件不管。
+        expect(staleGraphOf([position(20), position(24)], 24)).toBeNull();
+        expect(staleGraphOf([position(20), {type: "input", data: {}}], 24)).toEqual({was: 20, now: 24});
         expect(staleGraphOf(null, 24)).toBeNull();
     });
 
     test("全读对话把尾部原文一起交给模型", async () => {
-        const {model} = await askScripted(book, [[toolCall("c1", "info", {})], answer(["21.1"])], {at: {chapter: 21}, mode: "full"});
-        const first = model.requests[0]!.messages[0] as {content: unknown};
-        expect(JSON.stringify(first.content)).toContain(chapters[20]!.paragraphs[0]!.slice(0, 10));
+        const {model} = await askScripted(book, [[call("info", {})], answer(["21.1"])], {at: {chapter: 21}, mode: "full"});
+        expect(messageText(model.requests[0]!.messages[0]!)).toContain(chapters[20]!.paragraphs[0]!.slice(0, 10));
     });
 });

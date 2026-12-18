@@ -13,29 +13,31 @@
  *   请求、不写记录。
  * - 结束的运行留在表里，直到这个对话下一轮开始、对话或书被删、或服务停止：保存失败时它是这一轮唯一的来源。
  *
- * 推送：每个运行有自己的订阅者；引擎的回调同步地把日志条目与事件按发生顺序转成帧送出，`message_update` 合并成
- * 每个间隔最多一帧（其它帧之前先送出积着的那一帧，顺序不乱）。送帧抛错只退订那一个订阅者。
+ * 推送：每个运行有自己的订阅者；引擎的回调同步地把过了防剧透过滤的日志事件与不进日志的内核帧（增量、状态、工具执行完）
+ * 按发生顺序转成 `QaFrame` 送出，增量帧不合并、逐块转发。每个订阅者各自记着已经收到的日志 seq（重复的事件不再送），
+ * 增量帧的 `n` 也按订阅者重编：中途加入的从它收到的第一块起算 1，丢了块的订阅者从 `n` 不连续看得出来。送帧抛错只退订
+ * 那一个订阅者。
  */
 
 import {randomUUID} from "node:crypto";
 
-import {parseEntryLine, type SessionEntry} from "@notnotype/nb-session";
+import {catalogModel, discoverModels, listCatalog, providerKeyReady} from "@notnotype/nb-harness";
+import type {LogEvent, ModelPort} from "@notnotype/nb-harness/kernel/contracts";
 
 import {schemaProblems, type StoryApi} from "../core/api";
 import {StoryError, type StoryErrorCode} from "../core/errors";
 import {answerModeOf, currentPosition, highestPosition, QaRecords, newQaRecordId, type QaConversation, type QaTurn} from "../core/qa-records";
-import {QA_FIRST_TURN_RUNNING, QA_FIRST_TURN_UNSAVED, QA_METHODS, type QaFrame, type QaMethod, type QaRunView, type ViewerParams, type ViewerResult} from "../contract/contract";
+import {QA_FIRST_TURN_RUNNING, QA_FIRST_TURN_UNSAVED, QA_METHODS, type QaFrame, type QaKernelFrame, type QaMethod, type QaRunView, type ViewerParams, type ViewerResult} from "../contract/contract";
 import {ABSENT_CONFIG, currentConfigDigest, defaultConfigPath, readQaConfigFile, readQaConfigShape, saveQaConfig, type Effort, type QaConfig} from "../qa/config";
-import {createVisibility} from "../qa/spoiler";
+import {createVisibility, spoilerFilterEvents} from "../qa/spoiler";
+import {parseSessionLog} from "../qa/session-log";
 import {resolveReach} from "../qa/reach";
-import {changePosition, continuationProblem, prepareQuestion, withoutFullText, type AskInput, type PreparedQuestion, type QaOutcome} from "../qa/engine";
+import {changePosition, continuationProblem, prepareQuestion, withoutFullText, type PreparedQuestion, type QaOutcome} from "../qa/engine";
 import {QaError, type QaErrorCode} from "../qa/errors";
-import {catalogModel, discoverModels, listCatalog, providerKeyReady} from "@notnotype/nb-harness";
 import {envHas, startupEnv, startupKeyReady} from "../platform/startup-env";
 
 import {configCatalog, modelOf, resolveQaModel} from "../qa/harness-model";
 import {probeModel} from "../qa/probe";
-import type {QaAgentEvent} from "../qa/web-events";
 
 export type QaServiceOutcome<M extends QaMethod> = {ok: true; value: ViewerResult<M>} | {ok: false; error: {code: StoryErrorCode | QaErrorCode; message: string}};
 
@@ -61,10 +63,8 @@ export interface QaServiceOptions {
     configPath?: string;
     /** 密钥环境变量有没有值按它看；不给时是服务进程的环境。 */
     env?: NodeJS.ProcessEnv;
-    /** 换掉发给模型的请求（nb-harness 的 `streamFn`，问答与测试连接都用）；脚本化模型的测试用它。 */
-    streamFn?: AskInput["streamFn"];
-    /** 同一条消息的 `message_update` 至少隔多久推一次，默认 100 毫秒。 */
-    updateIntervalMs?: number;
+    /** 换掉按配置选出的模型端口（问答与测试连接都用）；脚本化模型的测试用它。 */
+    models?: ModelPort;
     /** 测试连接最多等多久，默认 60 秒。 */
     probeTimeoutMs?: number;
 }
@@ -83,31 +83,36 @@ interface Run {
     state: "running" | "ended";
     result: QaTurn | null;
     saved: RunSaved;
-    /** 这一轮写下的日志条目（全读的原文已去掉）。保存成功后清空：记录里有了。 */
-    entries: SessionEntry[];
+    /** 这一轮写下的日志事件（过了防剧透过滤，全读的原文已去掉）。保存成功后清空：记录里有了。 */
+    events: LogEvent[];
     /** 运行与保存都结束时 settle（不会 reject）。 */
     done: Promise<void>;
-    readonly subscribers: Set<(frame: QaFrame) => void>;
-    pendingUpdate: QaFrame | null;
-    lastUpdate: number;
-    timer: ReturnType<typeof setTimeout> | null;
+    readonly subscribers: Set<Subscriber>;
+}
+
+/** 一个推送订阅者：送帧的函数，加上它已经收到的日志 seq 与各次请求的增量块数（见文件头）。 */
+interface Subscriber {
+    readonly send: (frame: QaFrame) => void;
+    /** 已经送出的最大日志 seq；快照里的事件也算。 */
+    through: number;
+    /** 每次模型请求（`request`）已送出的增量块数。 */
+    readonly sent: Map<number, number>;
 }
 
 const keyOf = (book: string, conversation: string): string => `${book}\u0000${conversation}`;
 const busy = (message: string): QaError => new QaError("qa_busy", message);
 
-/** 网页拿到的日志条目：只有全读对话第一轮的用户消息要去掉原文（engine.ts 的 `withoutFullText`）。 */
-function projection(mode: string, turn: number, question: string): (entry: SessionEntry) => SessionEntry {
-    return mode === "full" && turn === 1 ? entry => withoutFullText(entry, question) : entry => entry;
+/** 网页拿到的日志事件：只有全读对话第一轮的用户输入要去掉原文（engine.ts 的 `withoutFullText`）。 */
+function projection(mode: string, turn: number, question: string): (event: LogEvent) => LogEvent {
+    return mode === "full" && turn === 1 ? event => withoutFullText(event, question) : event => event;
 }
 
 export function createQaService(options: QaServiceOptions): QaService {
     const {api} = options;
     const configPath = options.configPath ?? defaultConfigPath();
     const env = options.env ?? startupEnv;
-    const updateInterval = options.updateIntervalMs ?? 100;
     const probeTimeout = options.probeTimeoutMs ?? 60_000;
-    const streamFn = options.streamFn === undefined ? {} : {streamFn: options.streamFn};
+    const models = options.models === undefined ? {} : {models: options.models};
     // 目录服务商的密钥有没有值：服务启动时取一次（OMP 的取法读进程环境与 .env，不收注入的 env；qa.md 的 models.catalog）。
     // 启动环境里一个相关变量都没有时按没有算：OMP 导入时读进来的 .env 不算（adr 0032）。
     const catalogKeys = new Map(listCatalog().map(provider => [provider.id, providerKeyReady(provider.id) && startupKeyReady(provider.keyEnvs, env)]));
@@ -137,57 +142,45 @@ export function createQaService(options: QaServiceOptions): QaService {
         return {...run.fixed, state: run.state, result: run.result, saved: run.saved};
     }
 
-    function broadcast(run: Run, frame: QaFrame): void {
-        for (const send of run.subscribers) {
+    /** 逐个订阅者送帧；`frameFor` 按订阅者的状态做出要送的帧（没有要送的返回 null）。送帧抛错只退订那一个订阅者。 */
+    function broadcast(run: Run, frameFor: (subscriber: Subscriber) => QaFrame | null): void {
+        for (const subscriber of run.subscribers) {
             try {
-                send(frame);
+                const frame = frameFor(subscriber);
+                if (frame !== null) subscriber.send(frame);
             } catch (error) {
-                run.subscribers.delete(send);
+                run.subscribers.delete(subscriber);
                 console.warn({error, conversation: run.fixed.conversation}, "问答推送失败，已退订这个订阅者");
             }
         }
     }
 
-    function flushUpdate(run: Run): void {
-        if (run.timer !== null) {
-            clearTimeout(run.timer);
-            run.timer = null;
-        }
-        if (run.pendingUpdate === null) return;
-        const frame = run.pendingUpdate;
-        run.pendingUpdate = null;
-        run.lastUpdate = Date.now();
-        broadcast(run, frame);
+    function pushFrame(run: Run, frame: QaKernelFrame): void {
+        broadcast(run, subscriber => {
+            if (frame.type !== "delta") return {type: "frame", runId: run.fixed.runId, frame};
+            const n = (subscriber.sent.get(frame.request) ?? 0) + 1;
+            subscriber.sent.set(frame.request, n);
+            return {type: "frame", runId: run.fixed.runId, frame: {...frame, n}};
+        });
     }
 
-    function pushEvent(run: Run, event: QaAgentEvent): void {
-        const frame: QaFrame = {type: "event", runId: run.fixed.runId, event};
-        if (event.type !== "message_update") {
-            flushUpdate(run);
-            broadcast(run, frame);
-            return;
-        }
-        // 流式的半截消息每个 token 一次：只留最新的一帧，按间隔送。
-        run.pendingUpdate = frame;
-        const wait = run.lastUpdate + updateInterval - Date.now();
-        if (wait <= 0) flushUpdate(run);
-        else run.timer ??= setTimeout(() => flushUpdate(run), wait);
-    }
-
-    function pushLog(run: Run, entries: readonly SessionEntry[]): void {
-        const stripped = entries.map(projection(run.fixed.mode, run.fixed.turn, run.fixed.question));
-        run.entries.push(...stripped);
-        flushUpdate(run);
-        broadcast(run, {type: "log", runId: run.fixed.runId, entries: stripped});
+    function pushLog(run: Run, events: readonly LogEvent[]): void {
+        const shown = events.map(projection(run.fixed.mode, run.fixed.turn, run.fixed.question));
+        run.events.push(...shown);
+        broadcast(run, subscriber => {
+            const fresh = shown.filter(event => event.seq > subscriber.through);
+            if (fresh.length === 0) return null;
+            subscriber.through = fresh.at(-1)!.seq;
+            return {type: "log", runId: run.fixed.runId, events: fresh};
+        });
     }
 
     function end(run: Run, result: QaTurn | null, saved: NonNullable<RunSaved>): void {
-        flushUpdate(run);
         run.state = "ended";
         run.result = result;
         run.saved = saved;
-        if (saved.ok) run.entries = [];
-        broadcast(run, {type: "ended", run: viewOf(run)});
+        if (saved.ok) run.events = [];
+        broadcast(run, () => ({type: "ended", run: viewOf(run)}));
         run.subscribers.clear();
     }
 
@@ -221,8 +214,8 @@ export function createQaService(options: QaServiceOptions): QaService {
 
         const controller = new AbortController();
         let run: Run | null = null;
-        /** 准备期间写下的日志条目（建 harness 时写的会话快照）：登记运行时交给它。 */
-        const early: SessionEntry[] = [];
+        /** 准备期间写下的日志事件（新对话的建会话事件、续问带的位置事件）：登记运行时交给它。 */
+        const early: LogEvent[] = [];
         if (params.conversation !== undefined && (params.mode !== undefined || params.answer !== undefined)) {
             throw new StoryError("invalid_params", "续问时做法与作答方式取对话开始时的，不能再给 mode 或 answer；阅读位置可以用 at 改");
         }
@@ -238,15 +231,15 @@ export function createQaService(options: QaServiceOptions): QaService {
                 ...(choice === null ? {} : {model: choice}),
                 ...(params.conversation === undefined ? {conversationId: id, mode: params.mode ?? "graph", ...(params.at === undefined ? {} : {at: params.at}), ...(params.answer === undefined ? {} : {answer: params.answer})} : {continueFrom: id, ...(params.at === undefined ? {} : {at: params.at})}),
                 signal: controller.signal,
-                // 事件只在运行时有；日志条目在准备时就有一条（会话快照），先留着。
-                onAgentEvent: event => {
-                    if (run !== null) pushEvent(run, event);
+                // 不进日志的帧只在运行时有；日志事件在准备时就有（建会话、位置事件），先留着。
+                onFrame: frame => {
+                    if (run !== null && (frame.type === "delta" || frame.type === "status" || frame.type === "tool")) pushFrame(run, frame);
                 },
-                onLogEntries: entries => {
-                    if (run !== null) pushLog(run, entries);
-                    else early.push(...entries);
+                onLogEvents: events => {
+                    if (run !== null) pushLog(run, events);
+                    else early.push(...events);
                 },
-                ...streamFn,
+                ...models,
             });
         })();
         let registered!: () => void;
@@ -284,12 +277,9 @@ export function createQaService(options: QaServiceOptions): QaService {
                 state: "running",
                 result: null,
                 saved: null,
-                entries: early.map(projection(prepared.mode, prepared.turn, params.question)),
+                events: early.map(projection(prepared.mode, prepared.turn, params.question)),
                 done: Promise.resolve(),
                 subscribers: new Set(),
-                pendingUpdate: null,
-                lastUpdate: 0,
-                timer: null,
             };
             run = current;
             runs.set(key, current);
@@ -399,18 +389,6 @@ export function createQaService(options: QaServiceOptions): QaService {
         return {conversations: rows, broken: listed.broken};
     }
 
-    function parseLog(jsonl: string, conversation: QaConversation): ViewerResult<"qa.get">["log"] {
-        const project = projection(conversation.mode, 1, conversation.turns[0]!.question);
-        const entries: SessionEntry[] = [];
-        for (const line of jsonl.split("\n")) {
-            if (line === "") continue;
-            const entry = parseEntryLine(line);
-            if (entry === null) return {ok: false, problem: "会话日志有读不成的行"};
-            entries.push(project(entry));
-        }
-        return {ok: true, entries};
-    }
-
     /**
      * 读记录要 await，期间这一轮可能刚保存完，读到的记录与运行状态不是同一时刻的：
      * - 运行已结束并保存，记录却是保存前的：再读一次记录；
@@ -430,51 +408,48 @@ export function createQaService(options: QaServiceOptions): QaService {
         }
     }
 
-    /** 会话日志的第一条（快照）；读不成时为 undefined。 */
-    function firstEntry(read: {log: {ok: true; jsonl: string} | {ok: false}}): SessionEntry | undefined {
-        if (!read.log.ok) return undefined;
-        const line = read.log.jsonl.split("\n", 1)[0] ?? "";
-        return parseEntryLine(line) ?? undefined;
-    }
-
     /**
-     * 网页拿到的日志里，工具参数与结果里阅读位置之前搜不到的词不显示，思考块去掉（qa/spoiler.ts）。位置取对话现在的位置：
-     * 往回调之后，旧回合里原本能看的词也跟着收起来。位置落不到这本书里（书被改过）时按第 1 章第 1 段算，宁可多隐藏。
+     * 网页拿到的日志事件：工具参数与结果里阅读位置之前搜不到的词不显示，思考块去掉（qa/spoiler.ts）；全读对话第一轮的输入
+     * 去掉原文（按各轮的 `logFrom` 划出第一轮）。位置取对话现在的位置：往回调之后，旧回合里原本能看的词也跟着收起来。位置
+     * 落不到这本书里（书被改过）时按第 1 章第 1 段算，宁可多隐藏。
      */
-    async function withoutSpoilers(bookId: string, conversation: QaConversation, entries: SessionEntry[]): Promise<SessionEntry[]> {
+    async function readableEvents(bookId: string, conversation: QaConversation, events: readonly LogEvent[]): Promise<LogEvent[]> {
         const book = await api.openBook(bookId);
         const reach = await resolveReach(book, currentPosition(conversation)).catch(() => resolveReach(book, {chapter: 1, paragraph: 1}));
-        const visibility = createVisibility(book, reach);
-        const safe: SessionEntry[] = [];
-        for (const entry of entries) safe.push(await visibility.entry(entry));
-        return safe;
+        const safe = await spoilerFilterEvents(createVisibility(book, reach), events);
+        if (conversation.mode !== "full") return safe;
+        const firstEnd = conversation.turns[1]?.logFrom ?? Number.POSITIVE_INFINITY;
+        const question = conversation.turns[0]!.question;
+        return safe.map(event => (event.seq < firstEnd ? withoutFullText(event, question) : event));
     }
 
     async function getOnce(params: ViewerParams<"qa.get">): Promise<{result: ViewerResult<"qa.get">; generation: string}> {
         const {records, generation} = await openRecords(params.book);
         const run = runOf(params.book, params.id, generation);
         let conversation: QaConversation;
-        let log: ViewerResult<"qa.get">["log"];
-        let read: Awaited<ReturnType<typeof records.getWithLog>> | undefined;
+        /** 日志文件读不到的原因（记录里没有日志、文件没了）；读到了为 null。 */
+        let unread: string | null = null;
+        let parsed: ReturnType<typeof parseSessionLog> | null = null;
         try {
-            read = await records.getWithLog(params.id, generation);
+            const read = await records.getWithLog(params.id, generation);
             conversation = read.conversation;
-            log = read.log.ok ? parseLog(read.log.jsonl, read.conversation) : {ok: false, problem: read.log.problem};
+            if (read.log.ok) parsed = parseSessionLog(read.log.jsonl);
+            else unread = read.log.problem;
         } catch (error) {
             if (run === undefined || !(error instanceof StoryError && error.code === "qa_record_not_found")) throw error;
             const reason = run.state === "running" ? QA_FIRST_TURN_RUNNING : QA_FIRST_TURN_UNSAVED;
-            return {result: {record: null, log: {ok: true, entries: []}, continuable: {ok: false, reason}, run: viewOf(run)}, generation};
+            return {result: {record: null, log: {ok: true, events: []}, continuable: {ok: false, reason}, run: viewOf(run)}, generation};
         }
-        if (log.ok) log = {ok: true, entries: await withoutSpoilers(params.book, conversation, log.entries as unknown as SessionEntry[])};
-        // 早先版本的 Profile 开始的对话在这里就报不能续问（同续问时的检查），不等到恢复会话才失败。
-        const problem = log.ok && read !== undefined ? continuationProblem(firstEntry(read)) : null;
-        const continuable: ViewerResult<"qa.get">["continuable"] = conversation.log === null
-            ? {ok: false, reason: "这是旧形状的记录，只能查看，不能续问"}
-            : !log.ok
-              ? {ok: false, reason: log.problem}
-              : problem === null
-                ? {ok: true}
-                : {ok: false, reason: problem};
+        const log: ViewerResult<"qa.get">["log"] = parsed === null ? {ok: false, problem: unread!} : parsed.ok ? {ok: true, events: await readableEvents(params.book, conversation, parsed.events)} : {ok: false, problem: parsed.problem};
+        // 续问不了的原因：早先版本的 Profile 或旧格式的日志同样报“早先版本，只能查看”（不提迁移，迁移是看过程用的），不等到恢复会话才失败。
+        let continuable: ViewerResult<"qa.get">["continuable"];
+        if (conversation.log === null) continuable = {ok: false, reason: "这是旧形状的记录，只能查看，不能续问"};
+        else if (parsed === null) continuable = {ok: false, reason: unread!};
+        else if (!parsed.ok && !parsed.legacy) continuable = {ok: false, reason: parsed.problem};
+        else {
+            const problem = continuationProblem(parsed.ok ? parsed.events : null);
+            continuable = problem === null ? {ok: true} : {ok: false, reason: problem};
+        }
         const {id, at, mode, maxChapters, turns, startedAt, currentAt, positionChanges} = conversation;
         return {result: {record: {id, at, mode, answer: answerModeOf(conversation), maxChapters, turns, ...(currentAt === undefined ? {} : {currentAt}), ...(positionChanges === undefined ? {} : {positionChanges}), startedAt}, log, continuable, run: run === undefined ? null : viewOf(run)}, generation};
     }
@@ -574,7 +549,7 @@ export function createQaService(options: QaServiceOptions): QaService {
         const started = Date.now();
         let result: Awaited<ReturnType<typeof probeModel>>;
         try {
-            result = await probeModel(config, {signal: AbortSignal.timeout(probeTimeout), keyEnv: env, ...streamFn});
+            result = await probeModel(config, {signal: AbortSignal.timeout(probeTimeout), keyEnv: env, ...models});
         } catch (error) {
             return {...fixed, ok: false, ms: Date.now() - started, error: {kind: "local", message: `本机错误：${error instanceof Error ? error.message : String(error)}`}};
         }
@@ -617,13 +592,15 @@ export function createQaService(options: QaServiceOptions): QaService {
             const run = runs.get(keyOf(book, conversation));
             const live = run?.state === "running";
             try {
-                send({type: "snapshot", run: run === undefined ? null : viewOf(run), entries: run?.entries ?? []});
+                // 复制一份：进程内的订阅者会留着这一帧，而 `run.events` 之后还要接着追加。
+                send({type: "snapshot", run: run === undefined ? null : viewOf(run), events: run === undefined ? [] : [...run.events]});
             } catch {
                 return {live: false, close() {}};
             }
             if (!live) return {live: false, close() {}};
-            run!.subscribers.add(send);
-            return {live: true, close: () => void run!.subscribers.delete(send)};
+            const subscriber: Subscriber = {send, through: run!.events.at(-1)?.seq ?? 0, sent: new Map()};
+            run!.subscribers.add(subscriber);
+            return {live: true, close: () => void run!.subscribers.delete(subscriber)};
         },
         async exclusive(book, task) {
             const reopen = shut(closedBooks, book);

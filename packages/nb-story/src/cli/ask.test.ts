@@ -10,6 +10,7 @@ import {chmod, mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {createStoryApi} from "../core/api";
+import {parseSessionLog} from "../qa/session-log";
 import {startEndpoint, type Endpoint, type EndpointReply} from "../../testing/openai-endpoint";
 import {CLI} from "../../testing/processes";
 import {makeSampleRoot} from "../../testing/sample";
@@ -118,11 +119,16 @@ describe("nbstory ask", () => {
         ]);
         const dir = join(library, "fox", "qa");
         const logs = (await readdir(dir)).filter(name => name.endsWith(".session.jsonl"));
-        const lines = (await Promise.all(logs.map(name => readFile(join(dir, name), "utf8")))).join("").split("\n").filter(line => line !== "");
-        const thinking = lines.flatMap(line => {
-            const entry = JSON.parse(line) as {kind?: string; message?: {role?: string; content?: {type: string; thinking?: string}[]}};
-            return entry.kind === "agent_message" && entry.message?.role === "assistant" ? (entry.message.content ?? []).filter(block => block.type === "thinking").map(block => block.thinking?.trim()) : [];
-        });
+        // 书库在几个用例间共用：别的用例留下的日志里没有思考。
+        const thinking = (
+            await Promise.all(
+                logs.map(async name => {
+                    const parsed = parseSessionLog(await readFile(join(dir, name), "utf8"));
+                    if (!parsed.ok) throw new Error(parsed.problem);
+                    return parsed.events.flatMap(event => (event.type === "assistant" ? (event.data as {content: {kind: string; text: string}[]}).content.filter(block => block.kind === "thinking").map(block => block.text.trim()) : []));
+                }),
+            )
+        ).flat();
         expect(thinking).toEqual(["先想第 1 步", "先想第 2 步"]);
     });
 

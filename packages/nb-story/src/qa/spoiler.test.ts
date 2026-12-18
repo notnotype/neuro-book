@@ -110,3 +110,22 @@ describe("模型失败时留下的半截内容", () => {
         expect((shown!.data as {partial: unknown[]}).partial).toEqual([{kind: "text", text: "半截回答"}]);
     });
 });
+
+describe("适配器随调用存的元数据", () => {
+    test("参数被换掉的调用不带 provider（里面有拼参数时的原始 JSON）；没换过的原样", async () => {
+        const question = await openQuestion(book);
+        const visibility = createVisibility(question.state.book, question.reach);
+        const call = (id: string, query: string) => ({id, tool: "story.search", args: {query}, provider: {partialArgs: JSON.stringify({query}), streamIndex: 0}});
+        const assistant = {
+            id: "e1", seq: 5, at: 0, parent: null, scope: "path", kind: "conv", type: "assistant", version: 1, source: "kernel",
+            data: {request: 1, content: [], toolCalls: [call("c1", LATER), call("c2", "苏天晴")], stopReason: "tool"},
+        } as unknown as LogEvent;
+        const online = await spoilerFilter(visibility).event(assistant, {kind: "user"}, {sessionId: "x", toolCall: () => undefined});
+        const [offline] = await spoilerFilterEvents(visibility, [assistant]);
+        expect(offline).toEqual(online!);
+        expect(JSON.stringify(online)).not.toContain(LATER);
+        const calls = (online!.data as {toolCalls: unknown[]}).toolCalls;
+        expect(calls[0]).toEqual({id: "c1", tool: "story.search", args: {query: HIDDEN_VALUE}});
+        expect(calls[1]).toEqual(call("c2", "苏天晴"));
+    });
+});

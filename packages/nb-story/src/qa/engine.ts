@@ -658,11 +658,13 @@ export async function prepareQuestion(input: AskInput): Promise<PreparedQuestion
         const result: QaTurnResult = {id, book: conversation.book, generation: conversation.generation, at, mode, turn: conversation.turns.length, ...turn};
         const unsaved = (message: string): QaOutcome => ({result, conversation: {...conversation, log: null}, recordSaved: false, notSaved: {reason: "write_failed", message}});
         if (exportProblem !== null) return unsaved(exportProblem);
+        // 会话没建起来就没有日志：存一份空日志会被当成旧格式，`qa.get` 给出错的原因，所以这一轮只返回结果、不保存。
+        if (log === null) return unsaved("会话没有建起来，没有会话日志可存");
         // 记录写上了新位置，日志里就必须有那条位置事件：两者对不上的不保存。
         if (start.position !== null && !turnEvents.some(event => event.type === STORY_QA_POSITION_EVENT)) return unsaved("阅读位置的改动没有写进会话日志");
         let saved: Awaited<ReturnType<QaRecords["save"]>>;
         try {
-            saved = await new QaRecords(input.api.library, book.id).save(conversation, log === null ? "" : sessionLogJsonl(log.header, log.events), {expectTurns: previous?.turns.length ?? 0, expectChanges: start.positionChanges});
+            saved = await new QaRecords(input.api.library, book.id).save(conversation, sessionLogJsonl(log.header, log.events), {expectTurns: previous?.turns.length ?? 0, expectChanges: start.positionChanges});
         } catch (error) {
             return unsaved(error instanceof Error ? error.message : String(error));
         }

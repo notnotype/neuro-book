@@ -99,8 +99,15 @@ async function filterEvent(visibility: Visibility, event: LogEvent, reader: Issu
     });
     const withoutThinking = <T extends {kind: string}>(blocks: readonly T[]): T[] => blocks.filter(block => block.kind !== "thinking");
     if (shown.type === "assistant") {
-        const data = shown.data as {content: {kind: string}[]};
-        return {...shown, data: {...data, content: withoutThinking(data.content)} as JsonValue};
+        const data = shown.data as {content: {kind: string}[]; toolCalls: {args: unknown; provider?: unknown}[]};
+        const original = (event.data as {toolCalls: {args: unknown}[]}).toolCalls;
+        // 适配器随调用存的 `provider`（例如流式拼参数时的原始 JSON `partialArgs`）带着换掉之前的词：参数被换过的调用整块去掉它，没换过的原样。
+        const toolCalls = data.toolCalls.map((call, index) => {
+            if (call.provider === undefined || JSON.stringify(call.args) === JSON.stringify(original[index]!.args)) return call;
+            const {provider: _provider, ...rest} = call;
+            return rest;
+        });
+        return {...shown, data: {...data, content: withoutThinking(data.content), toolCalls} as JsonValue};
     }
     if (shown.type === "modelFailed") {
         const data = shown.data as {partial?: {kind: string}[]};
