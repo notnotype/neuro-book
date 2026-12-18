@@ -57,6 +57,7 @@ export const HOST_FEATURES: ReadonlyArray<string> = [
     "agent.toolCards",
     "agent.tools",
     "bots.presets",
+    "canon.causal-checks",
     "canon.components",
     "canon.diagnostics",
     "canon.entry-kinds",
