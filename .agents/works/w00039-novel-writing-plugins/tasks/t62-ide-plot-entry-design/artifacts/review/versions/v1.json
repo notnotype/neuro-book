@@ -1,0 +1,57 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t62-ide-plot-entry-design",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "IDE 写正文时的剧情入口与载体 · 3 方案同屏对比（v1）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "69ad12be94680ce0302a15e5c145341b30ebe7afd95488c7eaffdd51da3170aa",
+    "files": [
+        "index.html",
+        "r1/ide-plot-entry-review.html",
+        "r1/shots/e-a-dark-mode.webp",
+        "r1/shots/e-a-floating-cheat.webp",
+        "r1/shots/e-a-split-arrange.webp",
+        "r1/shots/e-b-right-inspector.webp",
+        "r1/shots/e-c-bottom-dock.webp",
+        "r1/shots/e-c-collapsed-rail.webp"
+    ],
+    "questions": [
+        {
+            "id": "t62-ide-entry-pick",
+            "type": "single",
+            "label": "IDE 模式下写正文时，选哪套「剧情入口与载体」定案落地？",
+            "options": [
+                {
+                    "value": "pick-ea",
+                    "label": "定方案 E-A：顶栏直达 + 分屏编排 + 可拖拽本章小抄浮窗（推荐）"
+                },
+                {
+                    "value": "pick-eb",
+                    "label": "定方案 E-B：右侧常驻「本章剧情」伴写辅栏 + 一键展开整页"
+                },
+                {
+                    "value": "pick-ec",
+                    "label": "定方案 E-C：底缘剧情轻轨 + 半高三栏玻璃浮岛工作台"
+                },
+                {
+                    "value": "hybrid-t62",
+                    "label": "融合或继续微调（见下方说明）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-18T11:20:12.602Z"
+}

@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>IDE 模式下写正文时的剧情入口与载体评审（E-A / E-B / E-C 三方案对比）</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
+<script src="/_nbdev/libs/tailwind.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0;
+    background: var(--bg-main, #ece8df);
+    color: var(--text-main, #2b2620);
+    font-family: var(--font-ui, -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif);
+    -webkit-font-smoothing: antialiased;
+  }
+  .serif { font-family: var(--font-display, "Songti SC", "Noto Serif CJK SC", Georgia, serif); }
+  .panel {
+    background: var(--bg-panel, #fffcf5);
+    border: 1px solid var(--divider, rgba(43,38,32,0.1));
+    border-radius: 14px;
+  }
+  .shot-card {
+    background: var(--bg-panel, #fffcf5);
+    border: 1px solid var(--divider, rgba(43,38,32,0.1));
+    border-radius: 10px;
+    overflow: hidden;
+    transition: transform .18s ease, box-shadow .18s ease;
+  }
+  .shot-card:hover { transform: translateY(-2px); box-shadow: 0 10px 26px rgba(0,0,0,0.08); }
+  .choice-card {
+    background: var(--bg-panel, #fffcf5);
+    border: 1.5px solid var(--divider, rgba(43,38,32,0.12));
+    border-radius: 12px;
+    padding: 14px 16px;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .15s ease, background-color .15s ease;
+  }
+  .choice-card:hover { border-color: color-mix(in srgb, var(--accent-main, #076ce1) 50%, transparent); }
+  .choice-card[data-selected="true"] {
+    border-color: var(--accent-main, #076ce1);
+    background: color-mix(in srgb, var(--accent-main, #076ce1) 6%, var(--bg-panel, #fffcf5));
+  }
+  .btn-quiet {
+    border: 1px solid var(--divider, rgba(43,38,32,0.14));
+    background: var(--bg-panel, #fffcf5);
+    color: var(--text-main, #2b2620);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .modal-img-bg {
+    position: fixed; inset: 0; z-index: 60;
+    background: rgba(18,16,14,0.82);
+    backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center; padding: 24px;
+  }
+  .modal-img-bg.open { display: flex; }
+</style>
+</head>
+<body data-nbdev-ui="custom">
+<main class="max-w-[1400px] mx-auto px-5 py-7 space-y-8">
+  <header class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
+    <div>
+      <h1 class="serif text-2xl font-semibold tracking-tight">IDE 写正文时的剧情入口与载体 · 3 方案同屏对比（v1）</h1>
+      <p class="text-sm mt-1 opacity-70">在《星瑕》第 3 章真实写正文场景里，一键秒切体验 E-A（顶栏直达+分屏+轻浮窗小抄）/ E-B（右侧常驻伴写辅栏）/ E-C（底部剧情轻轨+半高浮岛工作台）</p>
+    </div>
+    <div class="flex flex-wrap gap-2 text-xs opacity-75">
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">3 方案同屏秒切</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">支持右键章节直达</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">左边框违规 0</span>
+    </div>
+  </header>
+
+  <!-- 1. 活原型直接试玩 -->
+  <section class="panel overflow-hidden">
+    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs opacity-75 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
+      <span>试玩路径：点顶栏切换 <strong>E-A / E-B / E-C</strong> → 在 E-A 拖动毛玻璃小抄浮窗、点「分屏编排」、右键左侧第 3 章 → 在 E-B 切换第 1/2/3 章看右侧辅栏同步 → 在 E-C 点底缘微轨或按 Ctrl+J/Esc 升降半高剧情台</span>
+      <button class="btn-quiet" onclick="openFs('r1/ide-plot-entry-review.html', 'IDE 写正文剧情入口 3 方案对比')" data-nbdev-skip>全屏试玩</button>
+    </div>
+    <div data-nbdev-embed="r1/ide-plot-entry-review.html" data-height="780"></div>
+  </section>
+
+  <!-- 2. 6 态实景对比 -->
+  <section class="space-y-3">
+    <h2 class="text-base font-semibold">3 方案 6 态实景对比（点图放大）</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/e-a-floating-cheat.webp','方案 E-A：编辑器顶栏直达（本章小抄 / 分屏编排 / 因果网）+ 毛玻璃可拖拽本章小抄轻浮窗，正文平滑让位零遮挡')">
+        <img src="r1/shots/e-a-floating-cheat.webp" alt="E-A 小抄浮窗" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">E-A · 顶栏直达 + 毛玻璃可拖拽「本章小抄」</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/e-a-split-arrange.webp','方案 E-A：一键左右分屏对照（左写第 3 章正文，右看本章编排 / 因果网实时同步）')">
+        <img src="r1/shots/e-a-split-arrange.webp" alt="E-A 左右分屏" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">E-A · 一键右侧分屏对照章节编排 / 因果网</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/e-b-right-inspector.webp','方案 E-B：右侧常驻「本章剧情」伴写辅栏，切章自动同步、零浮窗管理成本，顶上直达完整编排与因果网')">
+        <img src="r1/shots/e-b-right-inspector.webp" alt="E-B 右侧伴写辅栏" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">E-B · 右侧常驻「本章剧情」伴写辅栏</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/e-c-bottom-dock.webp','方案 E-C：底部展开 320px 半高玻璃剧情浮岛（左拍卡流 / 中迷你因果链 / 右伏笔与保密红线）')">
+        <img src="r1/shots/e-c-bottom-dock.webp" alt="E-C 底部浮岛工作台" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">E-C · 底部平滑展开半高三栏剧情浮岛</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/e-c-collapsed-rail.webp','方案 E-C：收起态仅在底缘留一条光学玻璃胶囊轻轨，把全部水平净宽留给写正文')">
+        <img src="r1/shots/e-c-collapsed-rail.webp" alt="E-C 收起态底轨" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">E-C · 收起态极轻底轨（最大水平净宽）</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/e-a-dark-mode.webp','纸墨夜暗色主题实机效果（全部 L1 令牌驱动）')">
+        <img src="r1/shots/e-a-dark-mode.webp" alt="纸墨夜暗色主题" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">纸墨夜 · 深夜写作与剧情小抄</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- 3. 拍板 -->
+  <section class="panel p-5 space-y-4">
+    <div id="q-t62-pick" data-nbdev-question="t62-ide-entry-pick" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+      <div class="mb-3">
+        <h2 class="text-base font-semibold">IDE 模式下写正文时，选哪套「剧情入口与载体」定案落地？</h2>
+        <p class="text-xs opacity-70 mt-0.5"><strong>推荐：方案 E-A（顶栏直达 + 右侧分屏 + 可拖拽本章小抄浮窗）</strong>，兼顾随手查本章拍/禁忌与一键分屏对照完整编排，同时保留活页夹章节右键入口。</p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+        <button type="button" class="choice-card"
+          data-nbdev-option="pick-ea"
+          data-nbdev-label="定方案 E-A：顶栏直达 + 分屏编排 + 可拖拽本章小抄浮窗（推荐）"
+          data-nbdev-recommend
+          onclick="pick('t62-ide-entry-pick','pick-ea')">
+          <div class="font-medium text-sm">定方案 E-A（推荐）</div>
+          <div class="text-xs opacity-65 mt-1">编辑器顶栏直达 + 一键右分屏 + 可拖拽/可停靠「本章剧情小抄」轻浮窗。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="pick-eb"
+          data-nbdev-label="定方案 E-B：右侧常驻「本章剧情」伴写辅栏 + 一键展开整页"
+          onclick="pick('t62-ide-entry-pick','pick-eb')">
+          <div class="font-medium text-sm">定方案 E-B</div>
+          <div class="text-xs opacity-65 mt-1">稳重 IDE 右侧 Inspector，切章自动同步，零浮窗管理成本。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="pick-ec"
+          data-nbdev-label="定方案 E-C：底缘剧情轻轨 + 半高三栏玻璃浮岛工作台"
+          onclick="pick('t62-ide-entry-pick','pick-ec')">
+          <div class="font-medium text-sm">定方案 E-C</div>
+          <div class="text-xs opacity-65 mt-1">收起态最大水平净宽，Ctrl+J 展开半高拍流/因果链/红线三栏台。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="hybrid-t62"
+          data-nbdev-label="融合或继续微调（见下方说明）"
+          onclick="pick('t62-ide-entry-pick','hybrid-t62')">
+          <div class="font-medium text-sm">融合 / 微调</div>
+          <div class="text-xs opacity-65 mt-1">例如 E-A 顶栏分屏 + E-C 底部轻轨，在下方写明想法。</div>
+        </button>
+      </div>
+      <input type="text" class="mt-3 w-full px-3 py-2 text-sm rounded-lg border border-[var(--divider,rgba(0,0,0,0.14))] bg-transparent"
+        placeholder="补充偏好或融合想法（可选）…"
+        oninput="setNote('t62-ide-entry-pick', this.value)" />
+    </div>
+  </section>
+</main>
+
+<div id="zoom-modal" class="modal-img-bg" onclick="this.classList.remove('open')">
+  <figure class="max-w-[92vw] max-h-[90vh] flex flex-col items-center gap-2">
+    <img id="zoom-img" src="" alt="" class="max-w-full max-h-[84vh] rounded-xl shadow-2xl" />
+    <figcaption id="zoom-cap" class="text-xs text-white/85"></figcaption>
+  </figure>
+</div>
+
+<script>
+function openFs(path, title) {
+  if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) {
+    window.nbdev.stage.openFullscreen(path, title);
+  } else {
+    window.open(path, '_blank');
+  }
+}
+function zoomShot(src, cap) {
+  document.getElementById('zoom-img').src = src;
+  document.getElementById('zoom-cap').textContent = cap;
+  document.getElementById('zoom-modal').classList.add('open');
+}
+function renderVal(val) {
+  document.querySelectorAll('#q-t62-pick .choice-card').forEach(btn => {
+    btn.dataset.selected = String(btn.getAttribute('data-nbdev-option') === val);
+  });
+}
+function pick(qid, val) {
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(qid, val);
+  renderVal(val);
+}
+function setNote(qid, text) {
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(qid, text);
+}
+function syncTheme(theme) {
+  if (!theme) return;
+  document.documentElement.dataset.theme = theme;
+  document.querySelectorAll('iframe').forEach(f => {
+    try { f.contentWindow.postMessage({ type: 'nbdev:theme', theme }, '*'); } catch {}
+  });
+}
+window.addEventListener('DOMContentLoaded', () => {
+  if (window.nbdev) {
+    if (window.nbdev.context && window.nbdev.context.theme) syncTheme(window.nbdev.context.theme);
+    if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
+    if (window.nbdev.draft && window.nbdev.draft.onChange) {
+      window.nbdev.draft.onChange(state => {
+        if (state && state.answers) renderVal(state.answers['t62-ide-entry-pick']);
+      });
+    }
+  }
+});
+</script>
+</body>
+</html>
