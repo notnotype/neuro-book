@@ -1,0 +1,4115 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="xuan">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>星瑕 · 活故事星图与光学滤镜</title>
+<style>
+/* ============================================================================
+   L1 纸墨色彩与排版基元（全文件唯一允许出现原始色值的区域）
+   ============================================================================ */
+:root,
+[data-theme="xuan"] {
+  --paper-canvas: #F8F7F4;
+  --paper-dot: #D6D1C6;
+  --paper-island: #F0EDE6;
+  --paper-island-border: #DCD6CA;
+  --paper-card: #FFFFFF;
+  --paper-card-hover: #FCFBF8;
+  --paper-elevated: #FFFFFF;
+  --paper-sheet: #FCFBF8;
+  --paper-inset: #F3F0E9;
+  --paper-dial-face: #F5F2EB;
+  --paper-dial-ring: #DDD6C9;
+
+  --ink-primary: #1F2328;
+  --ink-secondary: #525963;
+  --ink-muted: #7C838D;
+  --ink-faint: #A3A9B0;
+  --ink-inverse: #FAF9F6;
+
+  --jade-accent: #246A66;
+  --jade-soft: #E5F1EF;
+  --amber-warn: #B06D18;
+  --amber-soft: #F9EFE0;
+  --cinnabar-alert: #B83A3A;
+  --cinnabar-soft: #FAE8E8;
+  --indigo-aux: #38588A;
+  --indigo-soft: #E7EEF8;
+  --ochre-aux: #8A5A32;
+  --ochre-soft: #F5EBE1;
+
+  --shadow-base: #1D2126;
+
+  --font-ui: "Noto Sans CJK SC", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  --font-serif: "FZShuSong-Z01", "Noto Serif CJK SC", "FangSong", serif;
+  --font-kai: "FZKai-Z03S", "KaiTi", "AR PL UKai CN", serif;
+
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-theme="sujian"] {
+  --paper-canvas: #F3ECE0;
+  --paper-dot: #CFC2AC;
+  --paper-island: #EAE0CE;
+  --paper-island-border: #D4C6AF;
+  --paper-card: #FAF6EE;
+  --paper-card-hover: #FDFBF6;
+  --paper-elevated: #FBF8F1;
+  --paper-sheet: #FBF7EF;
+  --paper-inset: #EFE6D6;
+  --paper-dial-face: #EFE5D4;
+  --paper-dial-ring: #CFC0A7;
+
+  --ink-primary: #2B231A;
+  --ink-secondary: #5E5142;
+  --ink-muted: #847564;
+  --ink-faint: #AA9B89;
+  --ink-inverse: #FAF5EC;
+
+  --jade-accent: #23615A;
+  --jade-soft: #E2EFEA;
+  --amber-warn: #A56414;
+  --amber-soft: #F5E7CF;
+  --cinnabar-alert: #AD3834;
+  --cinnabar-soft: #F6E2DF;
+  --indigo-aux: #3A547D;
+  --indigo-soft: #E4EAF3;
+  --ochre-aux: #855228;
+  --ochre-soft: #F1E3D3;
+
+  --shadow-base: #2B2015;
+}
+
+[data-theme="yueying"] {
+  --paper-canvas: #ECEFF3;
+  --paper-dot: #C4CCD6;
+  --paper-island: #E2E7ED;
+  --paper-island-border: #CCD4DF;
+  --paper-card: #F8FAFC;
+  --paper-card-hover: #FFFFFF;
+  --paper-elevated: #F9FBFD;
+  --paper-sheet: #F8FAFC;
+  --paper-inset: #E7ECF2;
+  --paper-dial-face: #E8EDF3;
+  --paper-dial-ring: #C7D0DC;
+
+  --ink-primary: #1B232C;
+  --ink-secondary: #4D5866;
+  --ink-muted: #727E8E;
+  --ink-faint: #98A3B2;
+  --ink-inverse: #F7F9FB;
+
+  --jade-accent: #1F626B;
+  --jade-soft: #E0EFF2;
+  --amber-warn: #A26918;
+  --amber-soft: #F4EBDB;
+  --cinnabar-alert: #B03940;
+  --cinnabar-soft: #F6E4E6;
+  --indigo-aux: #35548A;
+  --indigo-soft: #E3EBF7;
+  --ochre-aux: #7E5634;
+  --ochre-soft: #EFE6DC;
+
+  --shadow-base: #161F2B;
+}
+
+[data-theme="night"] {
+  --paper-canvas: #15181C;
+  --paper-dot: #2B323B;
+  --paper-island: #1C2127;
+  --paper-island-border: #2E3640;
+  --paper-card: #222830;
+  --paper-card-hover: #28303A;
+  --paper-elevated: #272E37;
+  --paper-sheet: #1C2128;
+  --paper-inset: #191E24;
+  --paper-dial-face: #212730;
+  --paper-dial-ring: #38424F;
+
+  --ink-primary: #E7E3D9;
+  --ink-secondary: #ABA69B;
+  --ink-muted: #7F7C74;
+  --ink-faint: #575856;
+  --ink-inverse: #15181C;
+
+  --jade-accent: #5CB7B0;
+  --jade-soft: #1E3436;
+  --amber-warn: #E2A84E;
+  --amber-soft: #352B1C;
+  --cinnabar-alert: #E56F69;
+  --cinnabar-soft: #392224;
+  --indigo-aux: #7FA8E0;
+  --indigo-soft: #212E42;
+  --ochre-aux: #CC9566;
+  --ochre-soft: #33271E;
+
+  --shadow-base: #06080A;
+}
+
+/* ============================================================================
+   L2 语义映射与全局排版纪律（零硬编码颜色、零中文斜体、零左装饰色条）
+   ============================================================================ */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--paper-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+em, i, blockquote, .kai-voice {
+  font-style: normal;
+  font-family: var(--font-kai);
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+   顶栏：极简轻浮墨条（高 52px，零臃肿工具栏感）
+   ============================================================================ */
+.top-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 52px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: color-mix(in srgb, var(--paper-canvas) 90%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--paper-island-border);
+  z-index: 60;
+}
+
+.brand-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.book-seal {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.book-seal-mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--jade-accent);
+  color: var(--ink-inverse);
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: 0.04em;
+}
+
+.book-title {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ink-primary);
+}
+
+.worldline-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--paper-inset);
+  border: 1px solid var(--paper-island-border);
+  gap: 2px;
+}
+
+.worldline-btn {
+  border: none;
+  background: transparent;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background 180ms var(--ease-smooth), color 180ms var(--ease-smooth);
+  white-space: nowrap;
+}
+
+.worldline-btn.active {
+  background: var(--paper-card);
+  color: var(--ink-primary);
+  font-weight: 500;
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--shadow-base) 10%, transparent);
+}
+
+.worldline-btn .wl-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--jade-accent);
+}
+
+.worldline-btn[data-line="rollback"] .wl-dot {
+  background: var(--indigo-aux);
+}
+
+/* 角色与物件地图浮标带 */
+.buoy-rail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+  justify-content: center;
+}
+
+.buoy-rail-label {
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-right: 2px;
+  white-space: nowrap;
+}
+
+.buoy-chip {
+  border: 1px solid var(--paper-island-border);
+  background: var(--paper-card);
+  color: var(--ink-secondary);
+  padding: 4px 10px 4px 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 180ms var(--ease-smooth), background 180ms var(--ease-smooth), color 180ms var(--ease-smooth), transform 180ms var(--ease-smooth);
+}
+
+.buoy-chip:hover {
+  border-color: var(--jade-accent);
+  color: var(--ink-primary);
+}
+
+.buoy-chip.active {
+  background: var(--jade-soft);
+  border-color: var(--jade-accent);
+  color: var(--jade-accent);
+  font-weight: 500;
+}
+
+.buoy-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.buoy-dot.c-xia { background: var(--jade-accent); }
+.buoy-dot.c-jin { background: var(--amber-warn); }
+.buoy-dot.c-hui { background: var(--indigo-aux); }
+.buoy-dot.c-lu  { background: var(--ochre-aux); }
+.buoy-dot.c-rel { background: var(--cinnabar-alert); }
+.buoy-dot.c-doll {
+  background: transparent;
+  border: 2px solid var(--cinnabar-alert);
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+
+/* 右侧操作与四主题切换 */
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.write-cta {
+  border: 1px solid var(--jade-accent);
+  background: var(--jade-accent);
+  color: var(--ink-inverse);
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: opacity 160ms ease, transform 160ms var(--ease-smooth);
+}
+
+.write-cta:hover {
+  opacity: 0.92;
+}
+
+.write-cta.is-open {
+  background: var(--paper-card);
+  color: var(--jade-accent);
+}
+
+.theme-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px;
+  border-radius: 999px;
+  background: var(--paper-inset);
+  border: 1px solid var(--paper-island-border);
+}
+
+.theme-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 3px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--ink-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.theme-btn.active {
+  background: var(--paper-card);
+  color: var(--ink-primary);
+  border-color: var(--paper-island-border);
+  font-weight: 500;
+}
+
+/* ============================================================================
+   主工作区：全书活地图 + 右侧宣纸写作抽屉（64%）
+   ============================================================================ */
+.workspace {
+  position: fixed;
+  top: 52px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.atlas-stage {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--paper-canvas);
+  background-image:
+    radial-gradient(circle, color-mix(in srgb, var(--paper-dot) 68%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px;
+  cursor: grab;
+  transition: width 360ms var(--ease-smooth), flex-basis 360ms var(--ease-smooth);
+}
+
+.atlas-stage.is-panning {
+  cursor: grabbing;
+}
+
+.workspace.drawer-open .atlas-stage {
+  flex: 0 0 36%;
+  width: 36%;
+  border-right: 1px solid var(--paper-island-border);
+}
+
+/* 极淡纸纹测绘等高线背景 */
+.atlas-contours {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.42;
+}
+
+.atlas-contours path {
+  fill: none;
+  stroke: var(--paper-island-border);
+  stroke-width: 1;
+}
+
+/* 地图可平移缩放世界层 */
+.atlas-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1280px;
+  height: 748px;
+  transform-origin: 0 0;
+  transition: transform 340ms var(--ease-smooth), opacity 280ms ease;
+}
+
+.atlas-stage.is-panning .atlas-world {
+  transition: none;
+}
+
+/* 在秘密传播网滤镜下，地理卷岛退隐为柔和底图，隐藏其他滤镜的矢量线 */
+.atlas-stage[data-lens="secret"] .atlas-world {
+  opacity: 0.11;
+  pointer-events: none;
+  filter: saturate(0.4);
+}
+
+.atlas-stage[data-lens="secret"] .atlas-svg-overlay {
+  opacity: 0;
+}
+
+/* ============================================================================
+   前史源头纸带（上方极轻横带）
+   ============================================================================ */
+.prehistory-strip {
+  position: absolute;
+  left: 28px;
+  top: 10px;
+  width: 942px;
+  height: 54px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--paper-island) 72%, var(--paper-canvas));
+  border: 1px dashed var(--paper-island-border);
+  padding: 7px 13px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  transition: opacity 240ms ease;
+}
+
+.strip-tag {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-right: 12px;
+  border-right: 1px solid var(--paper-island-border);
+}
+
+.strip-tag-title {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.strip-tag-sub {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.prehistory-pebbles {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.pre-pebble {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--paper-card);
+  border: 1px solid var(--paper-island-border);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: border-color 180ms ease, opacity 220ms ease, box-shadow 180ms ease;
+}
+
+.pre-pebble:hover {
+  border-color: var(--jade-accent);
+}
+
+.pre-pebble-text {
+  font-size: 11.5px;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ============================================================================
+   两卷温润纸域群岛
+   ============================================================================ */
+.volume-archipelago {
+  position: absolute;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--paper-island) 84%, transparent);
+  border: 1px solid var(--paper-island-border);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--paper-card) 55%, transparent),
+    0 8px 28px color-mix(in srgb, var(--shadow-base) 5%, transparent);
+  transition: opacity 260ms ease;
+}
+
+.vol-1 {
+  left: 28px;
+  top: 74px;
+  width: 696px;
+  height: 492px;
+}
+
+.vol-2 {
+  left: 744px;
+  top: 204px;
+  width: 508px;
+  height: 320px;
+}
+
+.volume-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 10px 18px 6px;
+}
+
+.volume-name {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  letter-spacing: 0.04em;
+}
+
+.volume-meta {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+/* ============================================================================
+   章岛卡与事件石子（支持跨章拖拽编排与原地新建）
+   ============================================================================ */
+.chapter-island {
+  position: absolute;
+  border-radius: 15px;
+  background: var(--paper-card);
+  border: 1px solid var(--paper-island-border);
+  box-shadow:
+    0 2px 6px color-mix(in srgb, var(--shadow-base) 5%, transparent),
+    0 10px 24px color-mix(in srgb, var(--shadow-base) 4%, transparent);
+  padding: 9px 11px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 200ms var(--ease-smooth), box-shadow 220ms var(--ease-smooth), opacity 240ms ease, transform 220ms var(--ease-smooth);
+}
+
+.chapter-island:hover {
+  border-color: color-mix(in srgb, var(--jade-accent) 55%, var(--paper-island-border));
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow-base) 9%, transparent);
+}
+
+.chapter-island.is-writing {
+  border-color: var(--jade-accent);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--jade-accent) 14%, transparent),
+    0 10px 26px color-mix(in srgb, var(--jade-accent) 12%, transparent);
+}
+
+.chapter-island.is-planned {
+  background: color-mix(in srgb, var(--paper-card) 82%, var(--paper-island));
+  border-style: dashed;
+}
+
+.chapter-island.drag-over {
+  border-color: var(--jade-accent);
+  border-style: solid;
+  background: color-mix(in srgb, var(--jade-soft) 55%, var(--paper-card));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--jade-accent) 22%, transparent);
+}
+
+.chapter-island.is-dimmed {
+  opacity: 0.36;
+}
+
+.chapter-island.is-char-match {
+  border-color: var(--jade-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--jade-accent) 22%, transparent);
+}
+
+/* 5 张章岛精确坐标（1280×748 零重叠，底部留足纯净航道） */
+.chapter-island[data-ch="ch1"] { left: 44px;  top: 114px; width: 212px; min-height: 296px; }
+.chapter-island[data-ch="ch2"] { left: 270px; top: 114px; width: 212px; min-height: 296px; }
+.chapter-island[data-ch="ch3"] { left: 496px; top: 114px; width: 212px; min-height: 296px; }
+.chapter-island[data-ch="ch4"] { left: 762px; top: 238px; width: 228px; min-height: 266px; }
+.chapter-island[data-ch="ch5"] { left: 1006px; top: 238px; width: 228px; min-height: 266px; }
+
+.ch-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ch-num-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ch-num {
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
+.ch-badge {
+  font-size: 10.5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--paper-inset);
+  color: var(--ink-secondary);
+}
+
+.ch-badge.writing {
+  background: var(--jade-soft);
+  color: var(--jade-accent);
+  font-weight: 500;
+}
+
+.ch-badge.planned {
+  background: var(--paper-inset);
+  color: var(--ink-muted);
+}
+
+.ch-title {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+.ch-open-btn {
+  border: 1px solid var(--paper-island-border);
+  background: var(--paper-inset);
+  color: var(--ink-secondary);
+  border-radius: 8px;
+  padding: 3px 7px;
+  font-size: 11px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+
+.ch-open-btn:hover {
+  background: var(--jade-soft);
+  color: var(--jade-accent);
+  border-color: var(--jade-accent);
+}
+
+/* 石子列表 */
+.pebble-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+}
+
+.beat-pebble {
+  position: relative;
+  padding: 5px 8px;
+  border-radius: 9px;
+  background: var(--paper-inset);
+  border: 1px solid transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: grab;
+  transition: background 160ms ease, border-color 160ms ease, opacity 220ms ease, box-shadow 180ms ease;
+}
+
+.beat-pebble:hover {
+  background: var(--paper-card-hover);
+  border-color: var(--paper-island-border);
+}
+
+.beat-pebble.is-dragging {
+  opacity: 0.4;
+}
+
+.beat-pebble.is-dimmed {
+  opacity: 0.28;
+}
+
+.beat-pebble.is-highlighted {
+  background: var(--jade-soft);
+  border-color: var(--jade-accent);
+}
+
+.beat-pebble.is-warn-pulse {
+  background: var(--amber-soft);
+  border-color: var(--amber-warn);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber-warn) 18%, transparent);
+}
+
+.beat-pebble.is-alert-pulse {
+  background: var(--cinnabar-soft);
+  border-color: var(--cinnabar-alert);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--cinnabar-alert) 20%, transparent);
+}
+
+.beat-pebble.is-payoff-glow {
+  background: var(--jade-soft);
+  border-color: var(--jade-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--jade-accent) 16%, transparent);
+}
+
+.pebble-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pov-stone {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.pov-xia { background: var(--jade-accent); }
+.pov-jin { background: var(--amber-warn); }
+.pov-hui { background: var(--indigo-aux); }
+.pov-lu  { background: var(--ochre-aux); }
+.pov-all { background: var(--ink-muted); }
+
+.pebble-title {
+  font-size: 11.5px;
+  color: var(--ink-primary);
+  line-height: 1.32;
+  flex: 1;
+}
+
+.pebble-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-left: 13px;
+}
+
+.pebble-pill {
+  font-size: 10px;
+  line-height: 1.3;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--paper-card);
+  color: var(--ink-muted);
+  border: 1px solid var(--paper-island-border);
+}
+
+.pebble-pill.jade {
+  background: var(--jade-soft);
+  color: var(--jade-accent);
+  border-color: color-mix(in srgb, var(--jade-accent) 35%, transparent);
+}
+
+.pebble-pill.amber {
+  background: var(--amber-soft);
+  color: var(--amber-warn);
+  border-color: color-mix(in srgb, var(--amber-warn) 38%, transparent);
+}
+
+.pebble-pill.cinnabar {
+  background: var(--cinnabar-soft);
+  color: var(--cinnabar-alert);
+  border-color: color-mix(in srgb, var(--cinnabar-alert) 42%, transparent);
+}
+
+.pebble-pill.indigo {
+  background: var(--indigo-soft);
+  color: var(--indigo-aux);
+  border-color: color-mix(in srgb, var(--indigo-aux) 35%, transparent);
+}
+
+.ch-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 4px;
+  border-top: 1px solid color-mix(in srgb, var(--paper-island-border) 65%, transparent);
+}
+
+.ch-words {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.add-pebble-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.add-pebble-btn:hover {
+  background: var(--paper-inset);
+  color: var(--jade-accent);
+}
+
+.inline-add-box {
+  display: flex;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.inline-add-input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--jade-accent);
+  background: var(--paper-card);
+  border-radius: 8px;
+  padding: 4px 7px;
+  font-size: 11.5px;
+  outline: none;
+}
+
+/* ============================================================================
+   因果引力专属层：回溯分叉岛 & 父母归来二选一沙盒分支
+   ============================================================================ */
+.rollback-island {
+  position: absolute;
+  left: 270px;
+  top: 448px;
+  width: 438px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--indigo-soft) 55%, var(--paper-card));
+  border: 1.5px dashed var(--indigo-aux);
+  padding: 9px 13px;
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow-base) 8%, transparent);
+  z-index: 18;
+}
+
+.atlas-stage[data-lens="causal"] .rollback-island {
+  display: flex;
+}
+
+.rollback-island.is-active-line {
+  border-style: solid;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--indigo-aux) 18%, transparent);
+}
+
+.rollback-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rollback-title {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--indigo-aux);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rollback-toggle-btn {
+  border: 1px solid color-mix(in srgb, var(--indigo-aux) 40%, transparent);
+  background: var(--paper-card);
+  color: var(--indigo-aux);
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.rollback-toggle-btn:hover {
+  background: var(--indigo-aux);
+  color: var(--ink-inverse);
+}
+
+.rollback-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--ink-primary);
+}
+
+.rollback-note {
+  font-size: 11px;
+  color: var(--ink-secondary);
+}
+
+/* 父母归来二选一沙盒分支卡 */
+.whatif-sandbox {
+  position: absolute;
+  left: 744px;
+  top: 546px;
+  width: 508px;
+  border-radius: 15px;
+  background: var(--paper-card);
+  border: 1.5px dashed var(--amber-warn);
+  padding: 10px 13px;
+  display: none;
+  flex-direction: column;
+  gap: 7px;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow-base) 8%, transparent);
+  z-index: 18;
+}
+
+.atlas-stage[data-lens="causal"] .whatif-sandbox {
+  display: flex;
+}
+
+.whatif-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.whatif-title {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--amber-warn);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.whatif-status {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.whatif-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.whatif-choice {
+  text-align: left;
+  border: 1px solid var(--paper-island-border);
+  background: var(--paper-inset);
+  border-radius: 11px;
+  padding: 8px 10px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: border-color 180ms ease, background 180ms ease, opacity 180ms ease;
+}
+
+.whatif-choice:hover {
+  border-color: var(--amber-warn);
+}
+
+.whatif-choice.selected {
+  background: var(--jade-soft);
+  border-color: var(--jade-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--jade-accent) 16%, transparent);
+}
+
+.whatif-choice.faded {
+  opacity: 0.45;
+}
+
+.whatif-choice-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.whatif-choice-desc {
+  font-size: 11px;
+  color: var(--ink-secondary);
+  line-height: 1.35;
+}
+
+/* ============================================================================
+   全画布矢量流线层（因果流线 + 伏笔脉冲曲线）
+   ============================================================================ */
+.atlas-svg-overlay {
+  position: absolute;
+  inset: 0;
+  width: 1280px;
+  height: 748px;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 15;
+}
+
+.causal-path {
+  fill: none;
+  stroke: var(--jade-accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  opacity: 0.72;
+}
+
+.causal-path.rollback-arc {
+  stroke: var(--indigo-aux);
+  stroke-dasharray: 5 4;
+  stroke-width: 2;
+  opacity: 0.9;
+}
+
+.causal-path.whatif-arc {
+  stroke: var(--amber-warn);
+  stroke-dasharray: 4 4;
+  stroke-width: 1.8;
+  opacity: 0.85;
+}
+
+.causal-path.whatif-arc.active {
+  stroke: var(--jade-accent);
+  stroke-dasharray: none;
+  stroke-width: 2.4;
+  opacity: 1;
+}
+
+.causal-label-bg {
+  fill: var(--paper-card);
+  stroke: var(--paper-island-border);
+  stroke-width: 1;
+}
+
+.causal-label-text {
+  fill: var(--ink-secondary);
+  font-size: 10.5px;
+  font-family: var(--font-ui);
+}
+
+/* 伏笔脉冲弧线 */
+.fs-arc {
+  fill: none;
+  stroke-linecap: round;
+  transition: opacity 220ms ease, stroke-width 200ms ease;
+}
+
+.fs-arc.resolved {
+  stroke: var(--jade-accent);
+  stroke-width: 2.2;
+}
+
+.fs-arc.planned {
+  stroke: var(--jade-accent);
+  stroke-width: 2.2;
+  stroke-dasharray: 6 4;
+}
+
+.fs-arc.silent {
+  stroke: var(--amber-warn);
+  stroke-width: 2.4;
+}
+
+.fs-arc.touched {
+  stroke: var(--cinnabar-alert);
+  stroke-width: 2.5;
+  stroke-dasharray: 7 4;
+}
+
+.fs-arc.dimmed {
+  opacity: 0.14;
+}
+
+.fs-pulse-ring {
+  fill: none;
+  stroke-width: 1.6;
+  animation: gentle-pulse 2.6s ease-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.fs-pulse-ring.amber { stroke: var(--amber-warn); }
+.fs-pulse-ring.cinnabar { stroke: var(--cinnabar-alert); }
+.fs-pulse-ring.jade { stroke: var(--jade-accent); }
+
+@keyframes gentle-pulse {
+  0% { transform: scale(0.8); opacity: 0.85; }
+  100% { transform: scale(2.15); opacity: 0; }
+}
+
+/* ============================================================================
+   右上角「构想星云」（悬浮未埋伏笔与灵感星尘）
+   ============================================================================ */
+.idea-nebula {
+  position: absolute;
+  top: 10px;
+  right: 18px;
+  width: 266px;
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--paper-elevated) 92%, transparent);
+  backdrop-filter: blur(8px);
+  border: 1px dashed var(--paper-island-border);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow-base) 6%, transparent);
+  z-index: 30;
+  transition: border-color 220ms ease, opacity 220ms ease, transform 220ms var(--ease-smooth);
+}
+
+.atlas-stage[data-lens="foreshadow"] .idea-nebula {
+  border-color: var(--jade-accent);
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--jade-accent) 14%, transparent);
+}
+
+.atlas-stage[data-lens="secret"] .idea-nebula,
+.workspace.drawer-open .idea-nebula {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-8px);
+}
+
+.nebula-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.nebula-title {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nebula-hint {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+
+.nebula-stars {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.star-dust {
+  padding: 4.5px 8px;
+  border-radius: 9px;
+  background: var(--paper-inset);
+  border: 1px solid var(--paper-island-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: grab;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.star-dust:hover {
+  border-color: var(--jade-accent);
+  background: var(--paper-card);
+}
+
+.star-dust-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.star-dust-name {
+  font-size: 11.5px;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.star-dust-meta {
+  font-size: 10px;
+  color: var(--ink-muted);
+}
+
+.star-drop-btn {
+  border: 1px solid color-mix(in srgb, var(--jade-accent) 40%, transparent);
+  background: var(--paper-card);
+  color: var(--jade-accent);
+  font-size: 10.5px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.star-drop-btn:hover {
+  background: var(--jade-accent);
+  color: var(--ink-inverse);
+}
+
+/* ============================================================================
+   伏笔脉冲专属悬浮图例条（紧凑不挡图，位于第二卷上方左侧留白）
+   ============================================================================ */
+.foreshadow-hud {
+  position: absolute;
+  left: 382px;
+  bottom: 18px;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--paper-elevated) 95%, transparent);
+  border: 1px solid var(--paper-island-border);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow-base) 8%, transparent);
+  z-index: 32;
+}
+
+.atlas-stage[data-lens="foreshadow"] .foreshadow-hud {
+  display: flex;
+}
+
+.workspace.drawer-open .foreshadow-hud {
+  display: none;
+}
+
+.fs-filter-chip {
+  border: 1px solid var(--paper-island-border);
+  background: var(--paper-inset);
+  color: var(--ink-secondary);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.fs-filter-chip.active {
+  background: var(--paper-card);
+  border-color: var(--jade-accent);
+  color: var(--ink-primary);
+  font-weight: 500;
+}
+
+.fs-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.fs-swatch.jade { background: var(--jade-accent); }
+.fs-swatch.amber { background: var(--amber-warn); }
+.fs-swatch.cinnabar { background: var(--cinnabar-alert); }
+
+/* 敏感物件第 5 章变动浮标 */
+.object-alert-anchor {
+  position: absolute;
+  left: 1006px;
+  top: 544px;
+  width: 244px;
+  border-radius: 13px;
+  background: var(--cinnabar-soft);
+  border: 1px solid var(--cinnabar-alert);
+  padding: 9px 12px;
+  display: none;
+  flex-direction: column;
+  gap: 3px;
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--cinnabar-alert) 14%, transparent);
+  z-index: 22;
+}
+
+.atlas-stage[data-lens="foreshadow"] .object-alert-anchor {
+  display: flex;
+}
+
+.object-alert-head {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--cinnabar-alert);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.object-alert-desc {
+  font-size: 11px;
+  color: var(--ink-primary);
+  line-height: 1.4;
+}
+
+/* ============================================================================
+   因果引力图例胶囊（置于底部中间，与左下拨盘齐平）
+   ============================================================================ */
+.causal-hud {
+  position: absolute;
+  left: 382px;
+  bottom: 18px;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--paper-elevated) 95%, transparent);
+  border: 1px solid var(--paper-island-border);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow-base) 8%, transparent);
+  z-index: 32;
+}
+
+.atlas-stage[data-lens="causal"] .causal-hud {
+  display: flex;
+}
+
+.workspace.drawer-open .causal-hud {
+  display: none;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.legend-line {
+  width: 18px;
+  height: 2px;
+  background: var(--jade-accent);
+  border-radius: 2px;
+}
+
+.legend-line.dashed {
+  background: transparent;
+  border-top: 2px dashed var(--indigo-aux);
+}
+
+.legend-line.amber {
+  background: transparent;
+  border-top: 2px dashed var(--amber-warn);
+}
+
+/* ============================================================================
+   王牌大杀器：秘密传播网专属拓扑舞台（拨盘第 4 档）
+   ============================================================================ */
+.secret-stage {
+  position: absolute;
+  inset: 0;
+  display: none;
+  flex-direction: column;
+  pointer-events: auto;
+  z-index: 25;
+}
+
+.atlas-stage[data-lens="secret"] .secret-stage {
+  display: flex;
+}
+
+.workspace.drawer-open .secret-stage {
+  display: none;
+}
+
+/* 顶部秘密选择条与回溯线对比开关 */
+.secret-selector-bar {
+  position: absolute;
+  top: 16px;
+  left: 28px;
+  right: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--paper-elevated) 96%, transparent);
+  border: 1px solid var(--paper-island-border);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow-base) 7%, transparent);
+}
+
+.secret-tabs {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.secret-tab {
+  border: 1px solid var(--paper-island-border);
+  background: var(--paper-inset);
+  color: var(--ink-secondary);
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 160ms ease;
+}
+
+.secret-tab.active {
+  background: var(--paper-card);
+  border-color: var(--jade-accent);
+  color: var(--ink-primary);
+  font-weight: 600;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--jade-accent) 14%, transparent);
+}
+
+.secret-level {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--paper-island);
+  color: var(--ink-muted);
+}
+
+.secret-level.top {
+  background: var(--cinnabar-soft);
+  color: var(--cinnabar-alert);
+}
+
+.secret-line-compare {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.compare-toggle-btn {
+  border: 1px solid var(--indigo-aux);
+  background: var(--indigo-soft);
+  color: var(--indigo-aux);
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 180ms ease;
+}
+
+.compare-toggle-btn.is-rollback {
+  background: var(--jade-accent);
+  border-color: var(--jade-accent);
+  color: var(--ink-inverse);
+}
+
+/* 中央传播拓扑 SVG 与节点卡片区 */
+.secret-graph-canvas {
+  position: absolute;
+  top: 84px;
+  left: 28px;
+  right: 28px;
+  height: 468px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--paper-card) 92%, transparent);
+  border: 1px solid var(--paper-island-border);
+  box-shadow: 0 12px 34px color-mix(in srgb, var(--shadow-base) 7%, transparent);
+  overflow: hidden;
+}
+
+.secret-graph-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.secret-edge {
+  fill: none;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  transition: opacity 280ms ease, stroke 240ms ease;
+}
+
+.secret-edge.truth { stroke: var(--jade-accent); }
+.secret-edge.rumor { stroke: var(--cinnabar-alert); stroke-dasharray: 7 5; }
+.secret-edge.confess { stroke: var(--jade-accent); stroke-width: 3; }
+.secret-edge.faded { opacity: 0.18; }
+
+.secret-node {
+  position: absolute;
+  border-radius: 15px;
+  background: var(--paper-card);
+  border: 1.5px solid var(--paper-island-border);
+  padding: 11px 14px;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--shadow-base) 7%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: all 260ms var(--ease-smooth);
+}
+
+.secret-node.origin {
+  background: var(--paper-inset);
+  border-color: var(--ink-primary);
+}
+
+.secret-node.knows {
+  border-color: var(--jade-accent);
+  background: color-mix(in srgb, var(--jade-soft) 42%, var(--paper-card));
+}
+
+.secret-node.broken {
+  border-color: var(--cinnabar-alert);
+  border-style: dashed;
+  background: color-mix(in srgb, var(--cinnabar-soft) 55%, var(--paper-card));
+}
+
+.secret-node.misbelieves {
+  border-color: var(--cinnabar-alert);
+  background: color-mix(in srgb, var(--cinnabar-soft) 45%, var(--paper-card));
+}
+
+.secret-node.suspects {
+  border-color: var(--amber-warn);
+  background: color-mix(in srgb, var(--amber-soft) 45%, var(--paper-card));
+}
+
+.secret-node.unaware {
+  border-color: var(--paper-island-border);
+  border-style: dashed;
+  opacity: 0.8;
+}
+
+.secret-node.faded {
+  opacity: 0.34;
+}
+
+.snode-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.snode-name {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.snode-badge {
+  font-size: 10.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.snode-badge.origin { background: var(--ink-primary); color: var(--ink-inverse); }
+.snode-badge.knows { background: var(--jade-soft); color: var(--jade-accent); }
+.snode-badge.broken { background: var(--cinnabar-alert); color: var(--ink-inverse); }
+.snode-badge.misbelieves { background: var(--cinnabar-soft); color: var(--cinnabar-alert); }
+.snode-badge.suspects { background: var(--amber-soft); color: var(--amber-warn); }
+.snode-badge.unaware { background: var(--paper-inset); color: var(--ink-muted); }
+
+.snode-detail {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.snode-quote {
+  font-family: var(--font-kai);
+  font-size: 12px;
+  color: var(--ink-primary);
+  margin-top: 2px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--paper-canvas) 75%, transparent);
+}
+
+/* 传话边上清晰标签气泡（不遮字） */
+.edge-pill {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--paper-card);
+  border: 1px solid var(--paper-island-border);
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-base) 8%, transparent);
+}
+
+.edge-pill.truth {
+  border-color: color-mix(in srgb, var(--jade-accent) 45%, transparent);
+  color: var(--jade-accent);
+}
+
+.edge-pill.rumor {
+  border-color: var(--cinnabar-alert);
+  background: var(--cinnabar-soft);
+  color: var(--cinnabar-alert);
+}
+
+.edge-pill.confess {
+  border-color: var(--jade-accent);
+  background: var(--jade-soft);
+  color: var(--jade-accent);
+}
+
+.edge-pill.faded {
+  opacity: 0.25;
+}
+
+/* 底部并列：读者视角进度条（避开左下拨盘，位于 x: 382..1252, bottom: 18px） */
+.reader-progress-panel {
+  position: absolute;
+  left: 382px;
+  right: 28px;
+  bottom: 18px;
+  height: 148px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--paper-elevated) 96%, transparent);
+  border: 1px solid var(--paper-island-border);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--shadow-base) 8%, transparent);
+  padding: 13px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.reader-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.reader-title {
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reader-summary {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+
+.reader-track {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.reader-track-line {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: 21px;
+  height: 2px;
+  background: var(--paper-island-border);
+  z-index: 0;
+}
+
+.reader-step {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 5px;
+}
+
+.reader-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--paper-card);
+  border: 2px solid var(--paper-island-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.reader-step.hint .reader-dot {
+  border-color: var(--amber-warn);
+  background: var(--amber-soft);
+}
+
+.reader-step.explicit .reader-dot {
+  border-color: var(--jade-accent);
+  background: var(--jade-accent);
+}
+
+.reader-step.planned .reader-dot {
+  border-color: var(--indigo-aux);
+  border-style: dashed;
+  background: var(--indigo-soft);
+}
+
+.reader-step-ch {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.reader-step-desc {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  line-height: 1.3;
+  max-width: 130px;
+}
+
+.reader-step.hint .reader-step-desc { color: var(--amber-warn); font-weight: 500; }
+.reader-step.explicit .reader-step-desc { color: var(--jade-accent); font-weight: 500; }
+.reader-step.planned .reader-step-desc { color: var(--indigo-aux); }
+
+/* ============================================================================
+   王牌器物：左下角「光学滤镜拨盘（Optical Lens Dial）」
+   ============================================================================ */
+.optical-dial-dock {
+  position: absolute;
+  left: 20px;
+  bottom: 18px;
+  width: 344px;
+  height: 148px;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--paper-elevated) 96%, transparent);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--paper-island-border);
+  box-shadow:
+    0 4px 12px color-mix(in srgb, var(--shadow-base) 7%, transparent),
+    0 18px 40px color-mix(in srgb, var(--shadow-base) 12%, transparent);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  z-index: 45;
+  transition: transform 280ms var(--ease-smooth), width 280ms var(--ease-smooth);
+}
+
+.workspace.drawer-open .optical-dial-dock {
+  width: 318px;
+  height: 128px;
+  padding: 10px 12px;
+  left: 14px;
+  bottom: 14px;
+}
+
+/* 左侧精密物理光学旋转盘 */
+.dial-wheel-wrap {
+  position: relative;
+  width: 116px;
+  height: 116px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.workspace.drawer-open .dial-wheel-wrap {
+  width: 98px;
+  height: 98px;
+}
+
+.dial-outer-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--paper-dial-face);
+  border: 1.5px solid var(--paper-dial-ring);
+  box-shadow:
+    inset 0 2px 6px color-mix(in srgb, var(--shadow-base) 8%, transparent),
+    0 1px 0 color-mix(in srgb, var(--paper-card) 70%, transparent);
+}
+
+.dial-ticks-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.dial-ticks-svg circle.track {
+  fill: none;
+  stroke: var(--paper-dial-ring);
+  stroke-width: 1;
+  stroke-dasharray: 2 5;
+}
+
+.dial-ticks-svg line.tick {
+  stroke: var(--ink-muted);
+  stroke-width: 1.3;
+  stroke-linecap: round;
+}
+
+.dial-ticks-svg line.tick.major {
+  stroke: var(--jade-accent);
+  stroke-width: 2;
+}
+
+.dial-rotor {
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  background: var(--paper-card);
+  border: 1.5px solid var(--jade-accent);
+  box-shadow:
+    0 4px 12px color-mix(in srgb, var(--shadow-base) 12%, transparent),
+    inset 0 1px 2px color-mix(in srgb, var(--jade-accent) 18%, transparent);
+  transition: transform 380ms var(--ease-smooth);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dial-rotor::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: var(--jade-accent);
+}
+
+.dial-lens-core {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, var(--jade-soft), color-mix(in srgb, var(--jade-accent) 20%, var(--paper-card)));
+  border: 1px solid color-mix(in srgb, var(--jade-accent) 35%, transparent);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.dial-center-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+}
+
+.dial-center-sub {
+  font-size: 9.5px;
+  color: var(--ink-muted);
+  letter-spacing: 0.08em;
+}
+
+.dial-center-val {
+  font-family: var(--font-serif);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--jade-accent);
+  line-height: 1.2;
+}
+
+/* 右侧 4 档清晰滤镜槽 */
+.dial-slots {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.lens-slot {
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 5px 9px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.lens-slot:hover {
+  background: var(--paper-inset);
+}
+
+.lens-slot.active {
+  background: var(--jade-soft);
+  border-color: color-mix(in srgb, var(--jade-accent) 45%, transparent);
+  color: var(--jade-accent);
+  font-weight: 600;
+}
+
+.lens-slot-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.lens-index {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--paper-inset);
+  color: var(--ink-muted);
+  font-size: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lens-slot.active .lens-index {
+  background: var(--jade-accent);
+  color: var(--ink-inverse);
+}
+
+.lens-slot-tag {
+  font-size: 10px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.lens-slot.active .lens-slot-tag {
+  color: var(--jade-accent);
+}
+
+/* ============================================================================
+   右下角：极简测绘缩放与归位仪
+   ============================================================================ */
+.compass-controls {
+  position: absolute;
+  right: 20px;
+  bottom: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--paper-elevated) 95%, transparent);
+  border: 1px solid var(--paper-island-border);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--shadow-base) 8%, transparent);
+  z-index: 42;
+}
+
+.atlas-stage[data-lens="secret"] .compass-controls,
+.workspace.drawer-open .compass-controls {
+  display: none;
+}
+
+.compass-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.compass-btn:hover {
+  background: var(--paper-inset);
+  color: var(--ink-primary);
+}
+
+.compass-zoom {
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+  min-width: 42px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.compass-reset {
+  border: none;
+  background: var(--paper-inset);
+  color: var(--ink-secondary);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.compass-reset:hover {
+  background: var(--jade-soft);
+  color: var(--jade-accent);
+}
+
+/* ============================================================================
+   人物/物件无框档案签（点击顶部浮标就地浮现，零表单后台感）
+   ============================================================================ */
+.buoy-dossier {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 420px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--paper-elevated) 97%, transparent);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--paper-island-border);
+  box-shadow: 0 18px 46px color-mix(in srgb, var(--shadow-base) 14%, transparent);
+  padding: 15px 17px;
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 55;
+}
+
+.buoy-dossier.open {
+  display: flex;
+}
+
+.dossier-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dossier-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dossier-name {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.dossier-role {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--paper-inset);
+  color: var(--ink-secondary);
+}
+
+.dossier-close {
+  border: none;
+  background: var(--paper-inset);
+  color: var(--ink-secondary);
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.dossier-note {
+  font-family: var(--font-kai);
+  font-size: 13px;
+  color: var(--ink-secondary);
+  line-height: 1.5;
+}
+
+.dossier-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dossier-field-label {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.dossier-state-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.dossier-state-btn {
+  border: 1px solid var(--paper-island-border);
+  background: var(--paper-inset);
+  color: var(--ink-secondary);
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.dossier-state-btn.active {
+  background: var(--jade-soft);
+  border-color: var(--jade-accent);
+  color: var(--jade-accent);
+  font-weight: 500;
+}
+
+.dossier-input {
+  width: 100%;
+  border: 1px solid var(--paper-island-border);
+  background: var(--paper-card);
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 12px;
+  color: var(--ink-primary);
+  outline: none;
+}
+
+.dossier-input:focus {
+  border-color: var(--jade-accent);
+}
+
+/* ============================================================================
+   左侧 36% 伴写感知浮卡（仅在右侧写作抽屉展开时出现）
+   ============================================================================ */
+.companion-panel {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 14px;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 35;
+}
+
+.workspace.drawer-open .companion-panel {
+  display: flex;
+}
+
+.companion-banner {
+  pointer-events: auto;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--paper-elevated) 95%, transparent);
+  border: 1px solid var(--paper-island-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--shadow-base) 7%, transparent);
+}
+
+.companion-banner-title {
+  font-family: var(--font-serif);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--jade-accent);
+}
+
+.companion-banner-sub {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.companion-alerts {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 152px;
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 36;
+}
+
+.workspace.drawer-open .companion-alerts {
+  display: flex;
+}
+
+.companion-card {
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--paper-elevated) 96%, transparent);
+  border: 1px solid var(--paper-island-border);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--shadow-base) 7%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.companion-card.warn {
+  border-color: color-mix(in srgb, var(--cinnabar-alert) 50%, var(--paper-island-border));
+  background: color-mix(in srgb, var(--cinnabar-soft) 52%, var(--paper-elevated));
+}
+
+.companion-card.pulse {
+  border-color: color-mix(in srgb, var(--jade-accent) 48%, var(--paper-island-border));
+  background: color-mix(in srgb, var(--jade-soft) 45%, var(--paper-elevated));
+}
+
+.companion-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.companion-card.warn .companion-card-head { color: var(--cinnabar-alert); }
+.companion-card.pulse .companion-card-head { color: var(--jade-accent); }
+
+.companion-card-body {
+  font-size: 11px;
+  color: var(--ink-secondary);
+  line-height: 1.4;
+}
+
+/* ============================================================================
+   王牌交互 2：右侧 64% 宣纸纯净写作抽屉
+   ============================================================================ */
+.writing-drawer {
+  flex: 0 0 0%;
+  width: 0;
+  height: 100%;
+  background: var(--paper-sheet);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  transition: width 360ms var(--ease-smooth), flex-basis 360ms var(--ease-smooth), opacity 260ms ease;
+  z-index: 40;
+}
+
+.workspace.drawer-open .writing-drawer {
+  flex: 0 0 64%;
+  width: 64%;
+  opacity: 1;
+}
+
+.drawer-topbar {
+  padding: 14px 28px;
+  border-bottom: 1px solid var(--paper-island-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--paper-sheet);
+  flex-shrink: 0;
+}
+
+.drawer-ch-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.drawer-vol-tag {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.drawer-ch-title {
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.drawer-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.drawer-stat {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.drawer-close-btn {
+  border: 1px solid var(--paper-island-border);
+  background: var(--paper-card);
+  color: var(--ink-secondary);
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.drawer-close-btn:hover {
+  border-color: var(--jade-accent);
+  color: var(--jade-accent);
+}
+
+.drawer-beat-ribbon {
+  padding: 9px 28px;
+  background: color-mix(in srgb, var(--paper-inset) 65%, var(--paper-sheet));
+  border-bottom: 1px solid color-mix(in srgb, var(--paper-island-border) 65%, transparent);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.ribbon-label {
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-right: 2px;
+}
+
+.ribbon-chip {
+  border: 1px solid var(--paper-island-border);
+  background: var(--paper-card);
+  color: var(--ink-secondary);
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ribbon-chip:hover,
+.ribbon-chip.active {
+  border-color: var(--jade-accent);
+  background: var(--jade-soft);
+  color: var(--jade-accent);
+}
+
+.drawer-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 34px 48px 56px;
+  user-select: text;
+}
+
+.paper-page {
+  max-width: 610px;
+  margin: 0 auto;
+}
+
+.paper-chapter-heading {
+  font-family: var(--font-serif);
+  font-size: 23px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  letter-spacing: 0.05em;
+  margin-bottom: 8px;
+}
+
+.paper-chapter-epigraph {
+  font-family: var(--font-kai);
+  font-size: 13.5px;
+  color: var(--ink-muted);
+  margin-bottom: 26px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--paper-island-border) 70%, transparent);
+}
+
+.prose-editor {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 2.02;
+  color: var(--ink-primary);
+  outline: none;
+  min-height: 360px;
+  letter-spacing: 0.02em;
+}
+
+.prose-editor p {
+  text-indent: 2em;
+  margin-bottom: 14px;
+}
+
+.prose-editor p.kai-thought {
+  font-family: var(--font-kai);
+  color: var(--ink-secondary);
+}
+
+.prose-editor p.beat-flash {
+  background: color-mix(in srgb, var(--jade-soft) 72%, transparent);
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+
+/* 轻提示浮条 */
+.atlas-toast {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-10px);
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: var(--ink-primary);
+  color: var(--ink-inverse);
+  font-size: 12px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease, transform 200ms var(--ease-smooth);
+  z-index: 90;
+}
+
+.atlas-toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+</style>
+</head>
+<body>
+
+<!-- 顶栏：书印 + 世界线切换 + 角色物件地图浮标 + 执笔与四纸墨主题 -->
+<header class="top-bar">
+  <div class="brand-group">
+    <div class="book-seal" id="resetViewBrand" title="归位到全书活地图">
+      <span class="book-seal-mark">瑕</span>
+      <span class="book-title">星瑕</span>
+    </div>
+    <div class="worldline-switch" role="tablist" aria-label="世界线切换">
+      <button class="worldline-btn active" data-line="main" type="button">
+        <span class="wl-dot"></span>主线
+      </button>
+      <button class="worldline-btn" data-line="rollback" type="button">
+        <span class="wl-dot"></span>回溯线 · 重来的那晚
+      </button>
+    </div>
+  </div>
+
+  <nav class="buoy-rail" aria-label="人物与物件地图浮标">
+    <span class="buoy-rail-label">浮标</span>
+    <button class="buoy-chip" data-buoy="xia" type="button"><span class="buoy-dot c-xia"></span>星瑕</button>
+    <button class="buoy-chip" data-buoy="jin" type="button"><span class="buoy-dot c-jin"></span>星瑾</button>
+    <button class="buoy-chip" data-buoy="hui" type="button"><span class="buoy-dot c-hui"></span>彗</button>
+    <button class="buoy-chip" data-buoy="lu" type="button"><span class="buoy-dot c-lu"></span>陆临川</button>
+    <button class="buoy-chip" data-buoy="relatives" type="button"><span class="buoy-dot c-rel"></span>刻薄亲戚</button>
+    <button class="buoy-chip" data-buoy="doll" type="button"><span class="buoy-dot c-doll"></span>魔偶</button>
+  </nav>
+
+  <div class="top-actions">
+    <button class="write-cta" id="toggleWriteDrawer" type="button">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M11.6 2.4L13.6 4.4L5.2 12.8L2.2 13.8L3.2 10.8L11.6 2.4Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+      </svg>
+      <span id="writeCtaText">执笔第 3 章</span>
+    </button>
+    <div class="theme-pills" role="group" aria-label="纸墨主题">
+      <button class="theme-btn active" data-theme-set="xuan" type="button">宣纸白</button>
+      <button class="theme-btn" data-theme-set="sujian" type="button">素笺暖</button>
+      <button class="theme-btn" data-theme-set="yueying" type="button">月影灰</button>
+      <button class="theme-btn" data-theme-set="night" type="button">纸墨夜</button>
+    </div>
+  </div>
+</header>
+
+<!-- 主工作区：左侧全书活地图（抽屉展开时自动缩为 36% 微缩伴写视窗） + 右侧 64% 纯净宣纸写作抽屉 -->
+<main class="workspace" id="workspace">
+  <section class="atlas-stage" id="atlasStage" data-lens="overview" aria-label="全书活故事星图">
+    <!-- 纸面极淡测绘等高线 -->
+    <svg class="atlas-contours" viewBox="0 0 1280 748" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M -40 160 C 240 110, 480 240, 780 175 C 990 130, 1140 185, 1320 140" />
+      <path d="M -40 420 C 290 365, 560 490, 860 410 C 1060 358, 1180 440, 1320 390" />
+      <path d="M -40 620 C 310 570, 620 660, 960 585 C 1110 552, 1210 610, 1320 575" />
+    </svg>
+
+    <!-- 左侧 36% 伴写模式顶栏提示 -->
+    <div class="companion-panel">
+      <div class="companion-banner">
+        <div>
+          <div class="companion-banner-title" id="companionFocusTitle">活地图微缩伴写 · 聚焦第 3 章</div>
+          <div class="companion-banner-sub">拖动可浏览前后章岛，写完轻推右侧即可回全景</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 伴写模式底部第 3 章实时感知签 -->
+    <div class="companion-alerts" id="companionAlerts">
+      <div class="companion-card pulse">
+        <div class="companion-card-head">
+          <span>伏笔脉冲 · 那张卡</span>
+          <span>本章计划回收</span>
+        </div>
+        <div class="companion-card-body">第 2 章埋下「两万联邦币的卡」，本章须落笔「星瑾把卡推回来」。</div>
+      </div>
+      <div class="companion-card warn">
+        <div class="companion-card-head">
+          <span>秘密警报 · 那几年哥哥是被软禁</span>
+          <span id="companionLineTag">主线 · 星瑾信错了</span>
+        </div>
+        <div class="companion-card-body" id="companionSecretBody">刻薄亲戚误传致星瑾以为哥哥主动抛弃；切到回溯线可见星瑕亲口坦白。</div>
+      </div>
+    </div>
+
+    <!-- 可平移缩放的世界画布层 -->
+    <div class="atlas-world" id="atlasWorld">
+      <!-- 全画布跨岛连线层（因果流线 / 伏笔脉冲曲线） -->
+      <svg class="atlas-svg-overlay" id="atlasSvg" viewBox="0 0 1280 748" aria-hidden="true"></svg>
+
+      <!-- 前史源头纸带 -->
+      <div class="prehistory-strip" id="prehistoryStrip">
+        <div class="strip-tag">
+          <span class="strip-tag-title">前史源头</span>
+          <span class="strip-tag-sub">六岁那年至北塔脱身</span>
+        </div>
+        <div class="prehistory-pebbles" id="prehistoryPebbles"></div>
+      </div>
+
+      <!-- 第一卷纸域群岛 -->
+      <div class="volume-archipelago vol-1" data-volume="vol1">
+        <div class="volume-header">
+          <span class="volume-name">第一卷 · 伪装日常</span>
+          <span class="volume-meta tabular">3 章 · 已写 2 章 · 第 3 章执笔中</span>
+        </div>
+      </div>
+
+      <!-- 第二卷纸域群岛 -->
+      <div class="volume-archipelago vol-2" data-volume="vol2">
+        <div class="volume-header">
+          <span class="volume-name">第二卷 · 穹顶之下</span>
+          <span class="volume-meta tabular">2 章 · 计划编排中</span>
+        </div>
+      </div>
+
+      <!-- 5 张章岛卡由脚本依据真实《星瑕》数据渲染 -->
+      <div id="chapterIslandsLayer"></div>
+
+      <!-- 因果引力专属：虚线「回溯线 · 重来的那晚」分叉岛 -->
+      <div class="rollback-island" id="rollbackIsland">
+        <div class="rollback-head">
+          <span class="rollback-title">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M3 7.5A5 5 0 1 1 5.3 11.7M3 3.5V7.5H7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            回溯分叉岛 · 重来的那晚
+          </span>
+          <button class="rollback-toggle-btn" id="toggleRollbackFromIsland" type="button">切入回溯线预览</button>
+        </div>
+        <div class="rollback-body">
+          <span>切口：第 2 章回家前变回哥哥 → 触发：星瑾冷言关门</span>
+        </div>
+        <div class="rollback-note">分叉第 3 章：这一次星瑕没拿出卡，先亲口说了北塔软禁那几年的事（星瑾转为知道真相）。</div>
+      </div>
+
+      <!-- 因果引力专属：「父母归来 · 二选一」沙盒分支 -->
+      <div class="whatif-sandbox" id="whatifSandbox">
+        <div class="whatif-head">
+          <span class="whatif-title">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M3 13V8.5C3 6.5 4.8 5 7 5H13M10.5 2.5L13 5L10.5 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            沙盒分支 · 父母归来（二选一）
+          </span>
+          <span class="whatif-status" id="whatifStatusText">点击任一方案模拟拍板预览</span>
+        </div>
+        <div class="whatif-options">
+          <button class="whatif-choice" data-whatif="kings" type="button">
+            <span class="whatif-choice-name">
+              <span>方案甲 · 双王归来</span>
+              <span class="pebble-pill jade">点亮 3 拍</span>
+            </span>
+            <span class="whatif-choice-desc">牵动第 4 章陆临川旧档与第 5 章巡检组高压围堵，冲突骤升。</span>
+          </button>
+          <button class="whatif-choice" data-whatif="amnesia" type="button">
+            <span class="whatif-choice-name">
+              <span>方案乙 · 失忆的普通人</span>
+              <span class="pebble-pill amber">点亮 2 拍</span>
+            </span>
+            <span class="whatif-choice-desc">收束回第 3 章家庭和解线与第 4 章日常温情，魔偶线退为暗流。</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 伏笔脉冲专属：第 5 章敏感物件变动警示锚 -->
+      <div class="object-alert-anchor" id="objectAlertAnchor">
+        <div class="object-alert-head">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 2L14.5 13.5H1.5L8 2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+            <path d="M8 6.5V9.5M8 11.4V11.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          敏感物件在第 5 章被动过
+        </div>
+        <div class="object-alert-desc">伏笔「彗做的魔偶」依赖物件「魔偶」尚未回收，第 5 章巡检组重查旧址触发状态变动。</div>
+      </div>
+    </div>
+
+    <!-- 右上角「构想星云」：未埋伏笔与灵感星尘 -->
+    <aside class="idea-nebula" id="ideaNebula" aria-label="构想星云">
+      <div class="nebula-head">
+        <span class="nebula-title">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 1.5L9.6 6.4L14.5 8L9.6 9.6L8 14.5L6.4 9.6L1.5 8L6.4 6.4L8 1.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+          </svg>
+          构想星云
+        </span>
+        <span class="nebula-hint">拖入章岛或一键落章</span>
+      </div>
+      <div class="nebula-stars" id="nebulaStars"></div>
+    </aside>
+
+    <!-- 因果引力底部紧凑图例 -->
+    <div class="causal-hud" aria-label="因果图例">
+      <span class="legend-item"><span class="legend-line"></span>主线因果</span>
+      <span class="legend-item"><span class="legend-line dashed"></span>回溯时光弧</span>
+      <span class="legend-item"><span class="legend-line amber"></span>待定沙盒推演</span>
+      <span class="legend-item"><span class="pov-stone pov-xia"></span>星瑕</span>
+      <span class="legend-item"><span class="pov-stone pov-jin"></span>星瑾</span>
+      <span class="legend-item"><span class="pov-stone pov-hui"></span>彗</span>
+      <span class="legend-item"><span class="pov-stone pov-lu"></span>陆临川</span>
+    </div>
+
+    <!-- 伏笔脉冲底部筛选胶囊 -->
+    <div class="foreshadow-hud" id="foreshadowHud" aria-label="伏笔状态筛选">
+      <button class="fs-filter-chip active" data-fs-filter="all" type="button">全部脉冲 <span class="tabular">5</span></button>
+      <button class="fs-filter-chip" data-fs-filter="resolved" type="button"><span class="fs-swatch jade"></span>已回收 / 计划收</button>
+      <button class="fs-filter-chip" data-fs-filter="silent" type="button"><span class="fs-swatch amber"></span>久未提 · 缺回收</button>
+      <button class="fs-filter-chip" data-fs-filter="touched" type="button"><span class="fs-swatch cinnabar"></span>物件变动警示</button>
+    </div>
+
+    <!-- 秘密传播网专属舞台（拨盘第 4 档） -->
+    <div class="secret-stage" id="secretStage" aria-label="秘密传播拓扑网">
+      <div class="secret-selector-bar">
+        <div class="secret-tabs" id="secretTabs"></div>
+        <div class="secret-line-compare">
+          <button class="compare-toggle-btn" id="secretRollbackBtn" type="button">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M3 7.5A5 5 0 1 1 5.3 11.7M3 3.5V7.5H7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span id="secretRollbackText">切到回溯线 · 查看星瑕亲口坦白</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="secret-graph-canvas" id="secretGraphCanvas">
+        <svg class="secret-graph-svg" id="secretGraphSvg" viewBox="0 0 1224 468" preserveAspectRatio="none"></svg>
+        <div id="secretNodesLayer"></div>
+        <div id="secretEdgePillsLayer"></div>
+      </div>
+
+      <!-- 下方并列：读者视角进度条 -->
+      <div class="reader-progress-panel" id="readerProgressPanel">
+        <div class="reader-head">
+          <span class="reader-title">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M1.5 8C3.2 4.8 5.4 3.5 8 3.5C10.6 3.5 12.8 4.8 14.5 8C12.8 11.2 10.6 12.5 8 12.5C5.4 12.5 3.2 11.2 1.5 8Z" stroke="currentColor" stroke-width="1.4"/>
+              <circle cx="8" cy="8" r="2.1" stroke="currentColor" stroke-width="1.4"/>
+            </svg>
+            读者视角进度条（与角色知情独立核算）
+          </span>
+          <span class="reader-summary" id="readerSummaryText">当前秘密：第 2 章第 10 段埋下暗示，读者开始怀疑</span>
+        </div>
+        <div class="reader-track" id="readerTrack"></div>
+      </div>
+    </div>
+
+    <!-- 人物/物件无框档案签浮层 -->
+    <div class="buoy-dossier" id="buoyDossier" role="dialog" aria-label="人物与物件无框档案"></div>
+
+    <!-- 左下角王牌器物：光学滤镜拨盘 -->
+    <aside class="optical-dial-dock" aria-label="光学滤镜拨盘">
+      <div class="dial-wheel-wrap" id="dialWheel" title="点击旋转切换下一光学滤镜（快捷键 1–4）">
+        <div class="dial-outer-ring"></div>
+        <svg class="dial-ticks-svg" viewBox="0 0 116 116" aria-hidden="true">
+          <circle class="track" cx="58" cy="58" r="51" />
+          <line class="tick major" x1="58" y1="3" x2="58" y2="10" />
+          <line class="tick major" x1="113" y1="58" x2="106" y2="58" />
+          <line class="tick major" x1="58" y1="113" x2="58" y2="106" />
+          <line class="tick major" x1="3" y1="58" x2="10" y2="58" />
+          <line class="tick" x1="97" y1="19" x2="93" y2="23" />
+          <line class="tick" x1="97" y1="97" x2="93" y2="93" />
+          <line class="tick" x1="19" y1="97" x2="23" y2="93" />
+          <line class="tick" x1="19" y1="19" x2="23" y2="23" />
+        </svg>
+        <div class="dial-rotor" id="dialRotor">
+          <div class="dial-lens-core"></div>
+        </div>
+        <div class="dial-center-label">
+          <span class="dial-center-sub">滤镜</span>
+          <span class="dial-center-val" id="dialCenterVal">全貌</span>
+        </div>
+      </div>
+
+      <div class="dial-slots" role="radiogroup" aria-label="选择光学滤镜">
+        <button class="lens-slot active" data-lens-set="overview" type="button">
+          <span class="lens-slot-left"><span class="lens-index tabular">1</span>叙事全貌</span>
+          <span class="lens-slot-tag">群岛章拍</span>
+        </button>
+        <button class="lens-slot" data-lens-set="causal" type="button">
+          <span class="lens-slot-left"><span class="lens-index tabular">2</span>因果引力</span>
+          <span class="lens-slot-tag">回溯与沙盒</span>
+        </button>
+        <button class="lens-slot" data-lens-set="foreshadow" type="button">
+          <span class="lens-slot-left"><span class="lens-index tabular">3</span>伏笔脉冲</span>
+          <span class="lens-slot-tag">星轨警示</span>
+        </button>
+        <button class="lens-slot" data-lens-set="secret" type="button">
+          <span class="lens-slot-left"><span class="lens-index tabular">4</span>秘密传播网</span>
+          <span class="lens-slot-tag">断链拓扑</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- 右下角测绘缩放与归位仪 -->
+    <div class="compass-controls" aria-label="画布缩放与归位">
+      <button class="compass-btn" id="zoomOutBtn" type="button" title="缩小">−</button>
+      <span class="compass-zoom tabular" id="zoomReadout" title="恢复原比例">100%</span>
+      <button class="compass-btn" id="zoomInBtn" type="button" title="放大">+</button>
+      <button class="compass-reset" id="resetViewBtn" type="button">归位</button>
+    </div>
+  </section>
+
+  <!-- 右侧 64% 宣纸纯净写作抽屉 -->
+  <aside class="writing-drawer" id="writingDrawer" aria-label="宣纸写作页">
+    <div class="drawer-topbar">
+      <div class="drawer-ch-meta">
+        <span class="drawer-vol-tag" id="drawerVolTag">第一卷 · 伪装日常</span>
+        <span class="drawer-ch-title" id="drawerChTitle">第 3 章 · 卡与沉默</span>
+      </div>
+      <div class="drawer-controls">
+        <span class="drawer-stat tabular" id="drawerWordCount">正文字数 542 字 · 已自动保存</span>
+        <button class="drawer-close-btn" id="closeDrawerBtn" type="button">
+          收起回全景星图
+        </button>
+      </div>
+    </div>
+
+    <div class="drawer-beat-ribbon" id="drawerBeatRibbon"></div>
+
+    <div class="drawer-scroll">
+      <article class="paper-page">
+        <h1 class="paper-chapter-heading" id="paperHeading">第 3 章 卡与沉默</h1>
+        <p class="paper-chapter-epigraph" id="paperEpigraph">晨光落在餐桌那张未动过的银行卡上，两万联邦币买不回缺席的三年。</p>
+        <div class="prose-editor" id="proseEditor" contenteditable="true" spellcheck="false" aria-label="章节正文编辑区"></div>
+      </article>
+    </div>
+  </aside>
+</main>
+
+<div class="atlas-toast" id="atlasToast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  /* ==========================================================================
+     真实《星瑕》故事数据模型（纯作者中文自然语言）
+     ========================================================================== */
+  const PREHISTORY = [
+    { key: "p1", text: "六岁大灾难 · 父母失踪", pov: "xia", chars: ["xia", "jin"] },
+    { key: "p2", text: "觉醒回溯救星瑾 · 入少女部", pov: "xia", chars: ["xia", "jin"] },
+    { key: "p3", text: "北塔软禁 · 彗造魔偶脱身", pov: "hui", chars: ["xia", "hui", "lu", "doll"] },
+    { key: "p4", text: "伪装哥哥回家 · 接星瑾同住", pov: "xia", chars: ["xia", "jin", "relatives"] }
+  ];
+
+  const CHAPTERS = [
+    {
+      key: "ch1",
+      vol: "第一卷 · 伪装日常",
+      num: "第 1 章",
+      title: "好哥哥真难当",
+      status: "written",
+      statusLabel: "已写",
+      words: 2480,
+      epigraph: "维持哥哥的样子不难，难在一刻也不能松。",
+      pebbles: [
+        { key: "b1", text: "早餐煎蛋：星瑾冷脸拒吃", pov: "jin", chars: ["xia", "jin"], pills: [{ text: "伏笔·久未提", tone: "amber", fs: "fs-egg" }] },
+        { key: "b2", text: "反锁房门散开滤镜现原身", pov: "xia", chars: ["xia"], pills: [{ text: "明说·星瑕真身", tone: "jade" }] },
+        { key: "b3", text: "阳台读手册与银行提醒", pov: "xia", chars: ["xia"], pills: [] },
+        { key: "b4", text: "问彗五条建议 · 划掉第五条", pov: "hui", chars: ["xia", "hui"], pills: [{ text: "伏笔·已回收", tone: "jade", fs: "fs-five" }] }
+      ],
+      prose: [
+        { beat: "b1", text: "锅里的蛋煎得有点焦。星瑕把边上那圈黑的切掉，装进星瑾的盘子，又倒了一杯热牛奶放在旁边。“吃完再走，今天降温。”星瑾坐下来，看了一眼盘子，没动筷子。“我说过不吃煎蛋。”" },
+        { beat: "b2", text: "等楼道里的脚步声走远，星瑕回到自己房间，反锁上门，松开了维持一早上的认知滤镜。镜子里那个瘦高的少年像水面一样晃了晃，散开了。银白的长发垂到腰际，肩膀窄了一圈，睡衣的袖子长出一截。" },
+        { beat: "b3", thought: true, text: "维持哥哥的样子不难，难在一刻也不能松。书桌上放着一本《如何做个好哥哥》，她翻到折了角的那一页：不要和青春期的妹妹讲道理。……已经讲过了。" },
+        { beat: "b4", text: "她点开和彗的对话框：“怎么做一个好姐姐？”彗很快发来五条建议，星瑕盯着第五条看了很久，终究把它划掉了。" }
+      ]
+    },
+    {
+      key: "ch2",
+      vol: "第一卷 · 伪装日常",
+      num: "第 2 章",
+      title: "用钱说话",
+      status: "written",
+      statusLabel: "已写",
+      words: 2620,
+      epigraph: "草莓蛋糕放到半夜，奶油塌了一角，第二条好像也不太对。",
+      pebbles: [
+        { key: "b5", text: "办卡存两万 · 订草莓蛋糕", pov: "xia", chars: ["xia"], pills: [{ text: "埋下·那张卡", tone: "jade", fs: "fs-card" }] },
+        { key: "b6", text: "楼道镜前把淡金长发拢进帽", pov: "xia", chars: ["xia"], pills: [{ text: "悬念·缺回收", tone: "amber", fs: "fs-hair" }] },
+        { key: "b7", text: "星瑾未碰卡：一个电话没有", pov: "jin", chars: ["xia", "jin", "relatives"], pills: [{ text: "误信·传话断链", tone: "cinnabar" }] },
+        { key: "b8", text: "切口 · 星瑕倒回那个晚上", pov: "xia", chars: ["xia"], pills: [{ text: "回溯分叉点", tone: "indigo" }] }
+      ],
+      prose: [
+        { beat: "b5", text: "星瑕决定从第二条开始。用钱说话，这条最简单。先去银行办了一张卡，存进两万联邦币，又绕到街角那家草莓蛋糕店，想了半天，让店员在牌子上写了“给星瑾”。" },
+        { beat: "b6", text: "回家前，她在楼道的镜子里把淡金色的长发拢进帽子，重新罩上滤镜。哥哥的样子回来了。" },
+        { beat: "b7", text: "晚上七点，星瑾看着蛋糕旁边的卡，声音很平：“你走的那几年，一个电话都没有。现在回来了，给我两万块，就当什么都没发生过？”她回了房间，门又关上了。" },
+        { beat: "b8", thought: true, text: "如果把今晚倒回十分钟前，在进门前先收起那张卡呢？指尖的魔力微微发烫，时间线在寂静里裂开了一道细缝。" }
+      ]
+    },
+    {
+      key: "ch3",
+      vol: "第一卷 · 伪装日常",
+      num: "第 3 章",
+      title: "卡与沉默",
+      status: "writing",
+      statusLabel: "执笔中",
+      words: 304,
+      epigraph: "晨光落在餐桌那张未动过的银行卡上，两万联邦币买不回缺席的三年。",
+      pebbles: [
+        { key: "b9", text: "星瑾清晨把两万卡推回来", pov: "jin", chars: ["xia", "jin"], pills: [{ text: "计划回收·那张卡", tone: "jade", fs: "fs-card" }] },
+        { key: "b10", text: "星瑾房内发现备用魔偶", pov: "jin", chars: ["jin", "hui", "doll"], pills: [{ text: "埋下·魔偶", tone: "cinnabar", fs: "fs-doll" }] },
+        { key: "b11", text: "待定：说或瞒北塔那几年", pov: "xia", chars: ["xia", "jin"], pills: [{ text: "第 3 章到期", tone: "amber" }] },
+        { key: "b12", text: "旧相册背面露出父母线头", pov: "xia", chars: ["xia"], pills: [{ text: "绝密预告", tone: "indigo" }] }
+      ],
+      prose: [
+        { beat: "b9", text: "天亮时餐桌上的蛋糕已经收进冰箱，只剩那张银灰色的卡孤零零压在杯垫下。星瑾背好书包走过桌边，停了一秒，用指背把卡往星瑕面前推了两寸。" },
+        { beat: "b9", text: "“拿回去。”她垂着眼，没有看星瑕的脸，“在姑妈家那三年，我没缺过零花钱，也不需要你现在补。”" },
+        { beat: "b11", thought: true, text: "话到嘴边又卡住了。亲戚嘴里那句“你哥嫌你是拖油瓶才跑了”，星瑕听得出来她信了三年。可北塔软禁的真相一旦说出口，妹妹就会被卷进对策委员会的视线里。" },
+        { beat: "b10", text: "星瑾转身回屋拿忘带的校牌，弯腰去捡滚进床底的笔时，指尖却碰到了一个微凉的硬盒——那是彗替她留的备用魔偶，指节处还带着极细的魔法纹路。" },
+        { beat: "b12", text: "同一刻，星瑕低头翻开昨晚收起来的旧相册，相纸背面一行被水渍晕开的小字映入眼帘，落款日期竟在大灾难之后整整一年。" }
+      ]
+    },
+    {
+      key: "ch4",
+      vol: "第二卷 · 穹顶之下",
+      num: "第 4 章",
+      title: "家长会与旧账",
+      status: "planned",
+      statusLabel: "计划",
+      words: 0,
+      epigraph: "走廊尽头一声熟悉的称呼，差点掀开维持了一整月的伪装。",
+      pebbles: [
+        { key: "b13", text: "替星瑾开家长会 · 签哥哥名", pov: "xia", chars: ["xia", "jin"], pills: [{ text: "双王线相关", tone: "indigo", whatif: "kings" }] },
+        { key: "b14", text: "走廊撞见旧部下陆临川", pov: "lu", chars: ["xia", "lu"], pills: [{ text: "知情者碰面", tone: "jade", whatif: "kings" }] },
+        { key: "b15", text: "便利店挑创可贴与暖贴", pov: "jin", chars: ["xia", "jin"], pills: [{ text: "日常缓和", tone: "amber", whatif: "amnesia" }] }
+      ],
+      prose: [
+        { beat: "b13", text: "（本章尚在细纲构思中，可直接在此起笔试写。）" },
+        { beat: "b14", text: "高二教室外的走廊飘着细雨，星瑕刚在签到表上写完哥哥的名字，拐角处走来一个穿灰风衣的男人——当年经手北塔交接档案的旧部下陆临川，目光在她帽檐下停了三秒。" }
+      ]
+    },
+    {
+      key: "ch5",
+      vol: "第二卷 · 穹顶之下",
+      num: "第 5 章",
+      title: "暗流初动",
+      status: "planned",
+      statusLabel: "计划",
+      words: 0,
+      epigraph: "北塔旧址的钟响了一次，巡检组的封条贴到了门外。",
+      pebbles: [
+        { key: "b16", text: "巡检组重查北塔旧址魔偶", pov: "lu", chars: ["lu", "hui", "doll"], pills: [{ text: "物件变动警示", tone: "cinnabar", fs: "fs-doll" }] },
+        { key: "b17", text: "彗远程切断魔偶共鸣", pov: "hui", chars: ["hui", "xia", "doll"], pills: [{ text: "旧账汇合", tone: "indigo", whatif: "kings" }] },
+        { key: "b18", text: "门铃响：父母归来悬口", pov: "xia", chars: ["xia", "jin"], pills: [{ text: "待定二选一", tone: "amber", whatif: "both" }] }
+      ],
+      prose: [
+        { beat: "b16", text: "（本章尚在计划中。注意：此处巡检组动了旧址魔偶，已触发伏笔「彗做的魔偶」的敏感物件状态变动提醒。）" }
+      ]
+    }
+  ];
+
+  /* 构想星云：未埋伏笔与可落章灵感 */
+  const NEBULA_STARS = [
+    { key: "n1", name: "北塔钟楼慢了一刻", meta: "未埋伏笔 · 悬念", pov: "xia", tone: "amber" },
+    { key: "n2", name: "被划掉的第五条建议", meta: "已弃伏笔 · 可重拾", pov: "hui", tone: "indigo" },
+    { key: "n3", name: "星瑾六岁模糊变身记忆", meta: "待唤醒 · 亲情线", pov: "jin", tone: "jade" }
+  ];
+
+  /* 秘密传播拓扑网数据（支持 4 个秘密切换 + 主线/回溯线实时对比） */
+  const SECRETS = [
+    {
+      key: "s-imprisoned",
+      title: "那几年哥哥是被软禁",
+      level: "保密",
+      topSecret: false,
+      readerSummary: "第 2 章第 10 段「一个电话都没有」埋下暗示，读者开始怀疑；第 3 章待定是否明说。",
+      readerSteps: [
+        { ch: "前史", state: "none", desc: "尚未向读者揭示" },
+        { ch: "第 1 章", state: "none", desc: "只见疏离日常" },
+        { ch: "第 2 章", state: "hint", desc: "第 10 段暗示 · 读者起疑" },
+        { ch: "第 3 章", state: "planned", desc: "待定：是否在此章明说" },
+        { ch: "第 4 章", state: "none", desc: "旧部下陆临川侧面印证" },
+        { ch: "第 5 章", state: "none", desc: "巡检组重查引爆真相" }
+      ],
+      origin: { name: "真实事件 · 北塔软禁", sub: "前史 · 灾难平息后被官方软禁，靠彗造魔偶脱身" },
+      hasRollbackContrast: true
+    },
+    {
+      key: "s-identity",
+      title: "哥哥就是星瑕",
+      level: "保密",
+      topSecret: false,
+      readerSummary: "第 1 章第 8 段松开认知滤镜即向读者明说，形成强烈的读者知情与妹妹不知情的戏剧张力。",
+      readerSteps: [
+        { ch: "前史", state: "none", desc: "六岁觉醒变身" },
+        { ch: "第 1 章", state: "explicit", desc: "第 8 段明说 · 读者已知" },
+        { ch: "第 2 章", state: "explicit", desc: "楼道镜前戴帽伪装" },
+        { ch: "第 3 章", state: "explicit", desc: "继续以哥哥身份面对星瑾" },
+        { ch: "第 4 章", state: "explicit", desc: "家长会签名险些撞破" },
+        { ch: "第 5 章", state: "explicit", desc: "读者紧盯伪装何时失效" }
+      ],
+      origin: { name: "真实事件 · 认知滤镜伪装", sub: "前史 · 隐退后以哥哥外貌回家照料星瑾" },
+      hasRollbackContrast: false
+    },
+    {
+      key: "s-parents",
+      title: "父母没有死",
+      level: "绝密",
+      topSecret: true,
+      readerSummary: "全书最高机密：目前所有主角尚不知全貌，计划在第 3 章旧相册处埋下首个明示线索。",
+      readerSteps: [
+        { ch: "前史", state: "none", desc: "官方通报父母身亡" },
+        { ch: "第 1 章", state: "none", desc: "读者以为父母已故" },
+        { ch: "第 2 章", state: "none", desc: "未提及" },
+        { ch: "第 3 章", state: "planned", desc: "计划揭示 · 相册背面日期" },
+        { ch: "第 4 章", state: "planned", desc: "陆临川档案线索跟进" },
+        { ch: "第 5 章", state: "planned", desc: "二选一归来悬口" }
+      ],
+      origin: { name: "真实事件 · 大灾难当夜失踪", sub: "前史 · 父母并非身亡，下落牵动二选一分支" },
+      hasRollbackContrast: false
+    },
+    {
+      key: "s-doll",
+      title: "软禁处留着的是魔偶",
+      level: "保密",
+      topSecret: false,
+      readerSummary: "目前读者尚未得知魔偶替身真相，待第 3 章发现备用魔偶与第 5 章巡检组重查时收网。",
+      readerSteps: [
+        { ch: "前史", state: "none", desc: "彗秘制替身魔偶" },
+        { ch: "第 1 章", state: "none", desc: "未向读者提及" },
+        { ch: "第 2 章", state: "none", desc: "未向读者提及" },
+        { ch: "第 3 章", state: "hint", desc: "床底备用魔偶暗示" },
+        { ch: "第 4 章", state: "none", desc: "暗线潜伏" },
+        { ch: "第 5 章", state: "planned", desc: "巡检组重查旧址触发警报" }
+      ],
+      origin: { name: "真实事件 · 魔偶替身脱逃", sub: "前史 · 官方至今以为星瑕仍被困在北塔内" },
+      hasRollbackContrast: false
+    }
+  ];
+
+  /* 人物/物件无框档案数据 */
+  const BUOYS = {
+    xia: {
+      name: "星瑕",
+      role: "主角 · 伪装中的哥哥",
+      dotClass: "c-xia",
+      quote: "“想补偿缺席的那三年，却连最简单的煎蛋都搞砸了。”",
+      secretBelief: "知道真相（亲历北塔软禁）",
+      stance: "宁可被误会，也暂时不愿把星瑾拖进魔法少女部的风波。",
+      states: ["知道真相（亲历）", "动念坦白（第 3 章）", "已亲口坦白（回溯线）"]
+    },
+    jin: {
+      name: "星瑾",
+      role: "妹妹 · 青春期防备中",
+      dotClass: "c-jin",
+      quote: "“你走的那几年，一个电话都没有。两万块就能买断吗？”",
+      secretBelief: "信错了（以为哥哥主动抛弃）",
+      stance: "仍在生气，不肯领情，暗中想弄清哥哥那几年究竟去了哪。",
+      states: ["信错了（以为哥哥主动抛弃）", "开始怀疑", "知道真相（回溯线）"]
+    },
+    hui: {
+      name: "彗",
+      role: "挚友 · 魔偶制作者",
+      dotClass: "c-hui",
+      quote: "“嘴上看热闹，真出事第一个替她把魔偶共鸣掐断。”",
+      secretBelief: "知道真相（前史同场救出）",
+      stance: "一边出馊主意帮星瑕当好姐姐，一边盯着北塔旧址动静。",
+      states: ["知道真相（同场救出）", "暗中戒备巡检组"]
+    },
+    lu: {
+      name: "陆临川",
+      role: "旧部下 · 北塔档案经手人",
+      dotClass: "c-lu",
+      quote: "“当年那份移交签字，墨水还没干透。”",
+      secretBelief: "知道真相（经手官方档案）",
+      stance: "立场晦暗，第 4 章家长会走廊重逢是第二卷引信。",
+      states: ["知道真相（档案经手）", "怀疑魔偶替身", "保持沉默观察"]
+    },
+    relatives: {
+      name: "刻薄亲戚",
+      role: "前史寄养人 · 谣言源头",
+      dotClass: "c-rel",
+      quote: "“你哥早就嫌你累赘跑远啦，不然怎么连个信儿都没有？”",
+      secretBelief: "未曾知情（传话断链！）",
+      stance: "根本不知道北塔软禁，凭臆测反复向星瑾灌输抛弃论。",
+      states: ["未曾知情（传话断链！）", "仅听过官方片面口径"]
+    },
+    doll: {
+      name: "魔偶",
+      role: "敏感依赖物件 · 替身核心",
+      dotClass: "c-doll",
+      quote: "“只要北塔里的替身不被拆穿，伪装的日常就能多撑一天。”",
+      secretBelief: "第 5 章巡检组重查触发状态变动警示",
+      stance: "绑定伏笔「彗做的魔偶」，回收前已被第 5 章剧情触动。",
+      states: ["正常潜伏（第 1–4 章）", "第 5 章被动过（警示）"]
+    }
+  };
+
+  /* ==========================================================================
+     应用状态
+     ========================================================================== */
+  const state = {
+    lens: "overview",       // overview | causal | foreshadow | secret
+    worldline: "main",      // main | rollback
+    theme: "xuan",          // xuan | sujian | yueying | night
+    activeBuoy: null,
+    activeSecret: "s-imprisoned",
+    fsFilter: "all",        // all | resolved | silent | touched
+    whatif: null,           // null | kings | amnesia
+    drawerOpen: false,
+    activeChapter: "ch3",
+    zoom: 1,
+    panX: 0,
+    panY: 0,
+    addingInChapter: null
+  };
+
+  /* ==========================================================================
+     DOM 引用
+     ========================================================================== */
+  const workspaceEl = document.getElementById("workspace");
+  const atlasStageEl = document.getElementById("atlasStage");
+  const atlasWorldEl = document.getElementById("atlasWorld");
+  const atlasSvgEl = document.getElementById("atlasSvg");
+  const prehistoryEl = document.getElementById("prehistoryPebbles");
+  const islandsLayerEl = document.getElementById("chapterIslandsLayer");
+  const nebulaStarsEl = document.getElementById("nebulaStars");
+  const dialRotorEl = document.getElementById("dialRotor");
+  const dialCenterValEl = document.getElementById("dialCenterVal");
+  const zoomReadoutEl = document.getElementById("zoomReadout");
+  const buoyDossierEl = document.getElementById("buoyDossier");
+  const secretTabsEl = document.getElementById("secretTabs");
+  const secretGraphSvgEl = document.getElementById("secretGraphSvg");
+  const secretNodesLayerEl = document.getElementById("secretNodesLayer");
+  const secretEdgePillsLayerEl = document.getElementById("secretEdgePillsLayer");
+  const readerTrackEl = document.getElementById("readerTrack");
+  const readerSummaryEl = document.getElementById("readerSummaryText");
+  const secretRollbackBtn = document.getElementById("secretRollbackBtn");
+  const secretRollbackText = document.getElementById("secretRollbackText");
+  const proseEditorEl = document.getElementById("proseEditor");
+  const drawerVolTagEl = document.getElementById("drawerVolTag");
+  const drawerChTitleEl = document.getElementById("drawerChTitle");
+  const paperHeadingEl = document.getElementById("paperHeading");
+  const paperEpigraphEl = document.getElementById("paperEpigraph");
+  const drawerWordCountEl = document.getElementById("drawerWordCount");
+  const drawerBeatRibbonEl = document.getElementById("drawerBeatRibbon");
+  const writeCtaBtn = document.getElementById("toggleWriteDrawer");
+  const writeCtaText = document.getElementById("writeCtaText");
+  const toastEl = document.getElementById("atlasToast");
+
+  let toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
+  }
+
+  /* ==========================================================================
+     渲染前史源头石子
+     ========================================================================== */
+  function renderPrehistory() {
+    prehistoryEl.innerHTML = "";
+    PREHISTORY.forEach((p) => {
+      const el = document.createElement("div");
+      el.className = "pre-pebble";
+      el.dataset.pebble = p.key;
+      if (state.activeBuoy && !p.chars.includes(state.activeBuoy)) {
+        el.style.opacity = "0.32";
+      }
+      el.innerHTML = `<span class="pov-stone pov-${p.pov}"></span><span class="pre-pebble-text">${p.text}</span>`;
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        showToast(`前史锚点：${p.text}`);
+      });
+      prehistoryEl.appendChild(el);
+    });
+  }
+
+  /* ==========================================================================
+     渲染 5 张章岛卡与事件石子（含跨章拖拽编排与原地新建）
+     ========================================================================== */
+  function renderChapters() {
+    islandsLayerEl.innerHTML = "";
+    CHAPTERS.forEach((ch) => {
+      const card = document.createElement("article");
+      card.className = "chapter-island";
+      card.dataset.ch = ch.key;
+      if (ch.status === "writing") card.classList.add("is-writing");
+      if (ch.status === "planned") card.classList.add("is-planned");
+
+      // 人物浮标高亮筛选
+      const hasBuoy = !state.activeBuoy || ch.pebbles.some((b) => b.chars.includes(state.activeBuoy));
+      if (state.activeBuoy) {
+        card.classList.add(hasBuoy ? "is-char-match" : "is-dimmed");
+      }
+
+      // 沙盒二选一影响高亮
+      if (state.lens === "causal" && state.whatif) {
+        if (state.whatif === "kings" && (ch.key === "ch4" || ch.key === "ch5")) {
+          card.classList.add("is-char-match");
+        } else if (state.whatif === "amnesia" && ch.key === "ch5") {
+          card.classList.add("is-dimmed");
+        } else if (state.whatif === "amnesia" && (ch.key === "ch3" || ch.key === "ch4")) {
+          card.classList.add("is-char-match");
+        }
+      }
+
+      const head = document.createElement("div");
+      head.className = "ch-head";
+      head.innerHTML = `
+        <div>
+          <div class="ch-num-row">
+            <span class="ch-num">${ch.num}</span>
+            <span class="ch-badge ${ch.status}">${ch.statusLabel}</span>
+          </div>
+          <h2 class="ch-title">${ch.title}</h2>
+        </div>
+        <button class="ch-open-btn" type="button" title="展开宣纸写作页">执笔</button>
+      `;
+      head.querySelector(".ch-open-btn").addEventListener("click", (e) => {
+        e.stopPropagation();
+        openDrawer(ch.key);
+      });
+
+      const list = document.createElement("div");
+      list.className = "pebble-list";
+
+      ch.pebbles.forEach((b) => {
+        const pb = document.createElement("div");
+        pb.className = "beat-pebble";
+        pb.draggable = true;
+        pb.dataset.beat = b.key;
+        pb.dataset.ch = ch.key;
+
+        // 按浮标或光学滤镜决定石子态
+        if (state.activeBuoy && !b.chars.includes(state.activeBuoy)) {
+          pb.classList.add("is-dimmed");
+        }
+        if (state.lens === "foreshadow") {
+          const fsPill = b.pills.find((x) => x.fs);
+          if (!fsPill) {
+            pb.classList.add("is-dimmed");
+          } else {
+            const matchFilter =
+              state.fsFilter === "all" ||
+              (state.fsFilter === "resolved" && (fsPill.fs === "fs-five" || fsPill.fs === "fs-card")) ||
+              (state.fsFilter === "silent" && (fsPill.fs === "fs-egg" || fsPill.fs === "fs-hair")) ||
+              (state.fsFilter === "touched" && fsPill.fs === "fs-doll");
+            if (!matchFilter) {
+              pb.classList.add("is-dimmed");
+            } else if (fsPill.tone === "amber") {
+              pb.classList.add("is-warn-pulse");
+            } else if (fsPill.tone === "cinnabar") {
+              pb.classList.add("is-alert-pulse");
+            } else {
+              pb.classList.add("is-payoff-glow");
+            }
+          }
+        }
+        if (state.lens === "causal" && state.whatif) {
+          const wf = b.pills.find((x) => x.whatif);
+          if (wf && (wf.whatif === state.whatif || wf.whatif === "both")) {
+            pb.classList.add("is-highlighted");
+          }
+        }
+
+        // 回溯线下第 3 章第 1 拍文字实时变化
+        let displayText = b.text;
+        let displayPills = b.pills;
+        if (state.worldline === "rollback" && b.key === "b9") {
+          displayText = "没拿出卡，先说出北塔软禁那几年";
+          displayPills = [{ text: "回溯线 · 星瑾知情", tone: "jade" }];
+        }
+
+        const pillsHtml = displayPills.length
+          ? `<div class="pebble-tags">${displayPills.map((pl) => `<span class="pebble-pill ${pl.tone}">${pl.text}</span>`).join("")}</div>`
+          : "";
+
+        pb.innerHTML = `
+          <div class="pebble-top">
+            <span class="pov-stone pov-${b.pov}"></span>
+            <span class="pebble-title">${displayText}</span>
+          </div>
+          ${pillsHtml}
+        `;
+
+        // 拖拽事件石子跨章编排
+        pb.addEventListener("dragstart", (e) => {
+          e.stopPropagation();
+          pb.classList.add("is-dragging");
+          e.dataTransfer.setData("text/plain", JSON.stringify({ kind: "beat", fromCh: ch.key, beatKey: b.key }));
+          e.dataTransfer.effectAllowed = "move";
+        });
+        pb.addEventListener("dragend", () => pb.classList.remove("is-dragging"));
+
+        list.appendChild(pb);
+      });
+
+      // 原地新建石子输入框
+      if (state.addingInChapter === ch.key) {
+        const box = document.createElement("div");
+        box.className = "inline-add-box";
+        box.innerHTML = `<input class="inline-add-input" type="text" placeholder="输入一拍事件，回车落岛…" />`;
+        const inp = box.querySelector("input");
+        inp.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && inp.value.trim()) {
+            ch.pebbles.push({
+              key: "u" + Date.now(),
+              text: inp.value.trim(),
+              pov: "xia",
+              chars: ["xia"],
+              pills: [{ text: "新记一拍", tone: "jade" }]
+            });
+            state.addingInChapter = null;
+            renderAll();
+            showToast(`已将新事件石子落入${ch.num}`);
+          } else if (e.key === "Escape") {
+            state.addingInChapter = null;
+            renderChapters();
+          }
+        });
+        inp.addEventListener("blur", () => {
+          if (!inp.value.trim()) {
+            state.addingInChapter = null;
+            renderChapters();
+          }
+        });
+        list.appendChild(box);
+        setTimeout(() => inp.focus(), 10);
+      }
+
+      const footer = document.createElement("div");
+      footer.className = "ch-footer";
+      const wordsStr = ch.words > 0 ? `${ch.words.toLocaleString("zh-CN")} 字` : "待起笔";
+      footer.innerHTML = `
+        <span class="ch-words tabular">${ch.pebbles.length} 拍 · ${wordsStr}</span>
+        <button class="add-pebble-btn" type="button">+ 记一拍</button>
+      `;
+      footer.querySelector(".add-pebble-btn").addEventListener("click", (e) => {
+        e.stopPropagation();
+        state.addingInChapter = ch.key;
+        renderChapters();
+      });
+
+      // 接收跨章拖拽石子或构想星云星尘
+      card.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        card.classList.add("drag-over");
+      });
+      card.addEventListener("dragleave", () => card.classList.remove("drag-over"));
+      card.addEventListener("drop", (e) => {
+        e.preventDefault();
+        card.classList.remove("drag-over");
+        try {
+          const payload = JSON.parse(e.dataTransfer.getData("text/plain"));
+          if (payload.kind === "beat" && payload.fromCh !== ch.key) {
+            const srcCh = CHAPTERS.find((c) => c.key === payload.fromCh);
+            const idx = srcCh.pebbles.findIndex((p) => p.key === payload.beatKey);
+            if (idx >= 0) {
+              const [moved] = srcCh.pebbles.splice(idx, 1);
+              ch.pebbles.push(moved);
+              renderAll();
+              showToast(`已将「${moved.text}」移入${ch.num}`);
+            }
+          } else if (payload.kind === "star") {
+            dropStarIntoChapter(payload.starKey, ch.key);
+          }
+        } catch {
+          // 忽略非本页拖拽
+        }
+      });
+
+      card.addEventListener("dblclick", (e) => {
+        e.stopPropagation();
+        openDrawer(ch.key);
+      });
+
+      card.appendChild(head);
+      card.appendChild(list);
+      card.appendChild(footer);
+      islandsLayerEl.appendChild(card);
+    });
+  }
+
+  /* ==========================================================================
+     渲染右上角「构想星云」
+     ========================================================================== */
+  function dropStarIntoChapter(starKey, targetChKey) {
+    const idx = NEBULA_STARS.findIndex((s) => s.key === starKey);
+    if (idx < 0) return;
+    const [star] = NEBULA_STARS.splice(idx, 1);
+    const ch = CHAPTERS.find((c) => c.key === targetChKey);
+    if (!ch) return;
+    ch.pebbles.push({
+      key: "fs-" + Date.now(),
+      text: star.name,
+      pov: star.pov,
+      chars: ["xia"],
+      pills: [{ text: "新埋伏笔", tone: star.tone, fs: "fs-custom" }]
+    });
+    renderAll();
+    showToast(`已将「${star.name}」落入${ch.num}`);
+  }
+
+  function renderNebula() {
+    nebulaStarsEl.innerHTML = "";
+    if (NEBULA_STARS.length === 0) {
+      nebulaStarsEl.innerHTML = `<div class="star-dust-meta">构想星尘均已落入章岛。</div>`;
+      return;
+    }
+    NEBULA_STARS.forEach((s) => {
+      const row = document.createElement("div");
+      row.className = "star-dust";
+      row.draggable = true;
+      row.innerHTML = `
+        <div class="star-dust-info">
+          <span class="star-dust-name">${s.name}</span>
+          <span class="star-dust-meta">${s.meta}</span>
+        </div>
+        <button class="star-drop-btn" type="button">入第 3 章</button>
+      `;
+      row.addEventListener("dragstart", (e) => {
+        e.dataTransfer.setData("text/plain", JSON.stringify({ kind: "star", starKey: s.key }));
+      });
+      row.querySelector(".star-drop-btn").addEventListener("click", (e) => {
+        e.stopPropagation();
+        dropStarIntoChapter(s.key, "ch3");
+      });
+      nebulaStarsEl.appendChild(row);
+    });
+  }
+
+  /* ==========================================================================
+     绘制全画布跨岛连线（因果引力流线 & 伏笔脉冲星轨）
+     ========================================================================== */
+  function renderAtlasOverlaySvg() {
+    atlasSvgEl.innerHTML = "";
+
+    // 复用箭头标记定义（完全消费 CSS 变量）
+    const defs = `
+      <defs>
+        <marker id="arr-jade" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--jade-accent)" />
+        </marker>
+        <marker id="arr-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--indigo-aux)" />
+        </marker>
+        <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--amber-warn)" />
+        </marker>
+        <marker id="arr-cinnabar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--cinnabar-alert)" />
+        </marker>
+      </defs>
+    `;
+
+    if (state.lens === "overview") {
+      // 叙事全貌只画两条极轻柔的卷间承接虚弧，保持纸面呼吸
+      atlasSvgEl.innerHTML = defs + `
+        <path d="M 708 265 C 734 265, 734 316, 760 316" fill="none" stroke="var(--paper-island-border)" stroke-width="1.6" stroke-dasharray="4 4" marker-end="url(#arr-jade)" opacity="0.7" />
+      `;
+      return;
+    }
+
+    if (state.lens === "causal") {
+      const kingsActive = state.whatif === "kings";
+      const amnesiaActive = state.whatif === "amnesia";
+
+      atlasSvgEl.innerHTML = defs + `
+        <!-- 前史 → 第 3 章 主因果 -->
+        <path class="causal-path" d="M 596 64 C 596 86, 602 90, 602 112" marker-end="url(#arr-jade)" />
+        <!-- 卷内章间因果 -->
+        <path class="causal-path" d="M 256 320 C 263 320, 263 186, 268 186" marker-end="url(#arr-jade)" />
+        <path class="causal-path" d="M 482 284 C 489 284, 489 182, 494 182" marker-end="url(#arr-jade)" />
+        <!-- 第一卷 → 第二卷 跨卷因果（高弧避开第 4 章顶栏按钮） -->
+        <path class="causal-path" d="M 708 242 C 734 242, 734 294, 760 294" marker-end="url(#arr-jade)" />
+        <path class="causal-path" d="M 708 190 C 790 190, 996 176, 1084 234" marker-end="url(#arr-jade)" opacity="0.7" />
+        <path class="causal-path" d="M 990 340 C 998 340, 998 296, 1004 296" marker-end="url(#arr-jade)" />
+
+        <!-- 第 2 章切口 → 回溯分叉岛 虚线时光弧（位于章岛下方纯净航道） -->
+        <path class="causal-path rollback-arc" d="M 374 422 C 374 436, 374 440, 374 446" marker-end="url(#arr-indigo)" />
+        <path class="causal-path rollback-arc" d="M 602 446 C 602 436, 602 432, 602 424" marker-end="url(#arr-indigo)" />
+
+        <!-- 第二卷 → 父母归来二选一沙盒推演线 -->
+        <path class="causal-path whatif-arc ${kingsActive ? "active" : ""}" d="M 874 506 C 874 526, 874 532, 874 544" marker-end="url(#${kingsActive ? "arr-jade" : "arr-amber"})" />
+        <path class="causal-path whatif-arc ${amnesiaActive ? "active" : ""}" d="M 1118 506 C 1118 526, 1118 532, 1118 544" marker-end="url(#${amnesiaActive ? "arr-jade" : "arr-amber"})" />
+
+        <!-- 清晰因果短签（落在两卷之间空白走廊，零遮字） -->
+        <rect class="causal-label-bg" x="742" y="168" width="94" height="20" rx="10" />
+        <text class="causal-label-text" x="789" y="182" text-anchor="middle">魔偶跨卷引信</text>
+      `;
+      return;
+    }
+
+    if (state.lens === "foreshadow") {
+      const f = state.fsFilter;
+      const showResolved = f === "all" || f === "resolved";
+      const showSilent = f === "all" || f === "silent";
+      const showTouched = f === "all" || f === "touched";
+
+      atlasSvgEl.innerHTML = defs + `
+        <!-- 1. 已回收：彗的五条建议（第 1 章 → 第 2 章，底部纯净航道青玉实弧） -->
+        <path class="fs-arc resolved ${showResolved ? "" : "dimmed"}" d="M 150 422 C 176 462, 304 462, 330 422" marker-end="url(#arr-jade)" />
+        <g opacity="${showResolved ? 1 : 0.14}">
+          <rect class="causal-label-bg" x="174" y="452" width="132" height="21" rx="10.5" />
+          <text class="causal-label-text" x="240" y="466" text-anchor="middle">五条建议 · 已回收</text>
+        </g>
+
+        <!-- 2. 计划回收：那张卡（第 2 章 → 第 3 章，避开卷头统计文字的左侧高弧） -->
+        <path class="fs-arc planned ${showResolved ? "" : "dimmed"}" d="M 358 112 C 390 78, 482 78, 514 112" marker-end="url(#arr-jade)" />
+        <g opacity="${showResolved ? 1 : 0.14}">
+          <circle class="fs-pulse-ring jade" cx="514" cy="112" r="6" />
+          <rect class="causal-label-bg" x="372" y="73" width="126" height="20" rx="10" />
+          <text class="causal-label-text" x="435" y="87" text-anchor="middle">那张卡 · 第 3 章收</text>
+        </g>
+
+        <!-- 3. 久未提及：星瑾不吃煎蛋（第 1 章左侧外缘引入纯净底部航道） -->
+        <g opacity="${showSilent ? 1 : 0.14}">
+          <circle class="fs-pulse-ring amber" cx="56" cy="186" r="8" />
+          <circle cx="56" cy="186" r="3.5" fill="var(--amber-warn)" />
+          <path class="fs-arc silent" d="M 52 194 C 24 318, 24 442, 74 510" />
+          <rect class="causal-label-bg" x="46" y="502" width="166" height="22" rx="11" />
+          <text class="causal-label-text" x="129" y="517" text-anchor="middle">不吃煎蛋 · 久未提 / 缺回收</text>
+        </g>
+
+        <!-- 4. 缺回收悬念：淡金色的头发（第 2 章底部纯净航道琥珀脉冲） -->
+        <g opacity="${showSilent ? 1 : 0.14}">
+          <path class="fs-arc silent" d="M 392 422 C 392 466, 392 486, 392 504" />
+          <circle class="fs-pulse-ring amber" cx="392" cy="512" r="7" />
+          <circle cx="392" cy="512" r="3.5" fill="var(--amber-warn)" />
+          <rect class="causal-label-bg" x="408" y="502" width="138" height="22" rx="11" />
+          <text class="causal-label-text" x="477" y="517" text-anchor="middle">淡金长发 · 尚未排回收</text>
+        </g>
+
+        <!-- 5. 敏感物件变动警示：彗做的魔偶（从第 3 章底边经下方纯净走廊连往第 5 章，零压字） -->
+        <path class="fs-arc touched ${showTouched ? "" : "dimmed"}" d="M 606 422 C 620 556, 868 574, 1002 574" marker-end="url(#arr-cinnabar)" />
+        <g opacity="${showTouched ? 1 : 0.14}">
+          <circle class="fs-pulse-ring cinnabar" cx="1214" cy="316" r="8" />
+          <circle cx="1214" cy="316" r="3.8" fill="var(--cinnabar-alert)" />
+          <rect class="causal-label-bg" x="720" y="544" width="180" height="22" rx="11" />
+          <text class="causal-label-text" x="810" y="559" text-anchor="middle">彗做的魔偶 · 敏感物件变动</text>
+        </g>
+      `;
+    }
+  }
+
+  /* ==========================================================================
+     渲染王牌大杀器：秘密传播网（有方向拓扑 + 传话断链 + 回溯线切换 + 读者进度条）
+     ========================================================================== */
+  function renderSecretNetwork() {
+    const sec = SECRETS.find((s) => s.key === state.activeSecret) || SECRETS[0];
+    const isRollback = state.worldline === "rollback";
+
+    // 1. 顶部秘密标签
+    secretTabsEl.innerHTML = "";
+    SECRETS.forEach((s) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "secret-tab" + (s.key === sec.key ? " active" : "");
+      btn.innerHTML = `${s.title}<span class="secret-level ${s.topSecret ? "top" : ""}">${s.level}</span>`;
+      btn.addEventListener("click", () => {
+        state.activeSecret = s.key;
+        renderSecretNetwork();
+      });
+      secretTabsEl.appendChild(btn);
+    });
+
+    // 2. 回溯线切换按钮状态
+    if (sec.hasRollbackContrast) {
+      secretRollbackBtn.style.display = "inline-flex";
+      secretRollbackBtn.classList.toggle("is-rollback", isRollback);
+      secretRollbackText.textContent = isRollback
+        ? "当前：回溯线 · 星瑕已亲口坦白（点此回主线）"
+        : "切到回溯线 · 查看星瑕亲口坦白";
+    } else {
+      secretRollbackBtn.style.display = "none";
+    }
+
+    // 3. 构建有方向传播拓扑（坐标精确落于 1224×468 内，绝不重叠遮字）
+    secretNodesLayerEl.innerHTML = "";
+    secretEdgePillsLayerEl.innerHTML = "";
+
+    const defs = `
+      <defs>
+        <marker id="s-arr-jade" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--jade-accent)" />
+        </marker>
+        <marker id="s-arr-cinnabar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+          <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--cinnabar-alert)" />
+        </marker>
+      </defs>
+    `;
+
+    let nodes = [];
+    let edges = [];
+
+    if (sec.key === "s-imprisoned") {
+      // 核心大戏：北塔软禁真相支流 vs 刻薄亲戚误传断链 vs 回溯线坦白替代
+      nodes = [
+        {
+          x: 34, y: 122, w: 256,
+          cls: "origin",
+          name: sec.origin.name,
+          badge: "事实源头", badgeCls: "origin",
+          detail: sec.origin.sub,
+          quote: "「官方安了莫须有的罪名，将她软禁于北塔。」"
+        },
+        {
+          x: 446, y: 26, w: 246,
+          cls: "knows",
+          name: "星瑕",
+          badge: "知道真相", badgeCls: "knows",
+          detail: "前史亲历 · 为了保护妹妹一直瞒着没说"
+        },
+        {
+          x: 446, y: 140, w: 246,
+          cls: "knows",
+          name: "彗",
+          badge: "知道真相", badgeCls: "knows",
+          detail: "前史同场救出 · 亲手制作替身魔偶"
+        },
+        {
+          x: 446, y: 254, w: 246,
+          cls: "knows",
+          name: "陆临川",
+          badge: "知道真相", badgeCls: "knows",
+          detail: "前史经手官方软禁与移交档案"
+        },
+        {
+          x: 360, y: 356, w: 332,
+          cls: "broken" + (isRollback ? " faded" : ""),
+          name: "刻薄亲戚",
+          badge: "未曾知情 · 传话断链", badgeCls: "broken",
+          detail: "此人在更早时间点从未得知真相，缺乏合法上游来源却向星瑾传话"
+        },
+        isRollback
+          ? {
+              x: 856, y: 130, w: 328,
+              cls: "knows",
+              name: "星瑾",
+              badge: "知道真相 · 回溯线", badgeCls: "knows",
+              detail: "第 3 章听哥哥亲口坦白北塔往事，三年心结松动",
+              quote: "「原来那几年你不是不想回家……而是根本回不来。」"
+            }
+          : {
+              x: 856, y: 280, w: 328,
+              cls: "misbelieves",
+              name: "星瑾",
+              badge: "信错了 · 主线", badgeCls: "misbelieves",
+              detail: "她以为的：哥哥那几年嫌弃自己，主动抛弃不想回家",
+              quote: "「你走的那几年，一个电话都没有。」"
+            }
+      ];
+
+      edges = [
+        { d: "M 290 164 C 362 164, 370 68, 442 68", cls: "truth", marker: "s-arr-jade", lx: 368, ly: 96, label: "亲历" },
+        { d: "M 290 182 C 360 182, 376 182, 442 182", cls: "truth", marker: "s-arr-jade", lx: 368, ly: 170, label: "同场救出" },
+        { d: "M 290 202 C 362 202, 370 296, 442 296", cls: "truth", marker: "s-arr-jade", lx: 368, ly: 256, label: "档案知情" },
+        // 谣言误传断链
+        {
+          d: "M 692 404 C 770 404, 782 362, 852 362",
+          cls: "rumor" + (isRollback ? " faded" : ""),
+          marker: "s-arr-cinnabar",
+          lx: 772, ly: 398,
+          label: "误传「主动抛弃」"
+        }
+      ];
+
+      if (isRollback) {
+        edges.push({
+          d: "M 692 68 C 776 68, 780 184, 852 184",
+          cls: "confess",
+          marker: "s-arr-jade",
+          lx: 774, ly: 120,
+          label: "第 3 章 · 亲口坦白"
+        });
+      }
+    } else if (sec.key === "s-identity") {
+      nodes = [
+        { x: 40, y: 158, w: 260, cls: "origin", name: sec.origin.name, badge: "事实源头", badgeCls: "origin", detail: sec.origin.sub },
+        { x: 452, y: 66, w: 254, cls: "knows", name: "星瑕", badge: "知道真相", badgeCls: "knows", detail: "本人维持认知滤镜，仅在反锁房门后松开" },
+        { x: 452, y: 196, w: 254, cls: "knows", name: "彗", badge: "知道真相", badgeCls: "knows", detail: "前史亲见星瑕变身，戏称其「好姐姐」" },
+        { x: 860, y: 132, w: 316, cls: "unaware", name: "星瑾", badge: "已遗忘 · 不知道", badgeCls: "unaware", detail: "六岁曾见过变身但已淡忘，如今只认作普通哥哥" }
+      ];
+      edges = [
+        { d: "M 300 188 C 370 188, 380 108, 448 108", cls: "truth", marker: "s-arr-jade", lx: 374, ly: 134, label: "本人亲历" },
+        { d: "M 300 212 C 370 212, 380 236, 448 236", cls: "truth", marker: "s-arr-jade", lx: 374, ly: 238, label: "亲眼见证" }
+      ];
+    } else if (sec.key === "s-parents") {
+      nodes = [
+        { x: 40, y: 158, w: 264, cls: "origin", name: sec.origin.name, badge: "绝密源头", badgeCls: "origin", detail: sec.origin.sub },
+        { x: 456, y: 74, w: 256, cls: "knows", name: "父母本人", badge: "知道真相", badgeCls: "knows", detail: "尚在暗处，第 5 章按二选一沙盒决定归来身份" },
+        { x: 456, y: 214, w: 256, cls: "suspects", name: "魔法精灵（未命名）", badge: "有所怀疑", badgeCls: "suspects", detail: "察觉当年灾变气息有异，尚未向星瑕明言" },
+        { x: 862, y: 138, w: 312, cls: "unaware", name: "星瑕与星瑾", badge: "尚不知道", badgeCls: "unaware", detail: "均以为父母已于六岁灾变身亡，第 3 章旧相册初露端倪" }
+      ];
+      edges = [
+        { d: "M 304 186 C 374 186, 384 114, 452 114", cls: "truth", marker: "s-arr-jade", lx: 378, ly: 136, label: "亲历真相" },
+        { d: "M 304 214 C 374 214, 384 252, 452 252", cls: "rumor", marker: "s-arr-cinnabar", lx: 378, ly: 248, label: "察觉异样" }
+      ];
+    } else {
+      nodes = [
+        { x: 40, y: 158, w: 260, cls: "origin", name: sec.origin.name, badge: "事实源头", badgeCls: "origin", detail: sec.origin.sub },
+        { x: 456, y: 66, w: 254, cls: "knows", name: "星瑕", badge: "知道真相", badgeCls: "knows", detail: "与彗合谋留下替身，隐退归家" },
+        { x: 456, y: 196, w: 254, cls: "knows", name: "彗", badge: "知道真相", badgeCls: "knows", detail: "魔偶制作者，第 5 章需远程切断共鸣" },
+        { x: 862, y: 130, w: 314, cls: "misbelieves", name: "对策委员会 · 巡检组", badge: "信错了 · 被瞒过", badgeCls: "misbelieves", detail: "一直以为星瑕仍在北塔内；第 5 章重查旧址触发物件变动" }
+      ];
+      edges = [
+        { d: "M 300 186 C 372 186, 382 108, 452 108", cls: "truth", marker: "s-arr-jade", lx: 376, ly: 132, label: "亲历脱身" },
+        { d: "M 300 212 C 372 212, 382 238, 452 238", cls: "truth", marker: "s-arr-jade", lx: 376, ly: 238, label: "亲手制作" },
+        { d: "M 710 238 C 782 238, 792 178, 858 178", cls: "rumor", marker: "s-arr-cinnabar", lx: 784, ly: 196, label: "替身误导" }
+      ];
+    }
+
+    secretGraphSvgEl.innerHTML = defs + edges.map((e) =>
+      `<path class="secret-edge ${e.cls}" d="${e.d}" marker-end="url(#${e.marker})" />`
+    ).join("");
+
+    nodes.forEach((n) => {
+      const card = document.createElement("div");
+      card.className = `secret-node ${n.cls}`;
+      card.style.left = `${n.x}px`;
+      card.style.top = `${n.y}px`;
+      card.style.width = `${n.w}px`;
+      card.innerHTML = `
+        <div class="snode-head">
+          <span class="snode-name">${n.name}</span>
+          <span class="snode-badge ${n.badgeCls}">${n.badge}</span>
+        </div>
+        <div class="snode-detail">${n.detail}</div>
+        ${n.quote ? `<div class="snode-quote">${n.quote}</div>` : ""}
+      `;
+      secretNodesLayerEl.appendChild(card);
+    });
+
+    edges.forEach((e) => {
+      const pill = document.createElement("div");
+      pill.className = `edge-pill ${e.cls}`;
+      pill.style.left = `${e.lx}px`;
+      pill.style.top = `${e.ly}px`;
+      pill.textContent = e.label;
+      secretEdgePillsLayerEl.appendChild(pill);
+    });
+
+    // 4. 读者视角进度条
+    readerSummaryEl.textContent = sec.readerSummary;
+    readerTrackEl.innerHTML = `<div class="reader-track-line"></div>` + sec.readerSteps.map((st) => `
+      <div class="reader-step ${st.state}">
+        <span class="reader-dot"></span>
+        <span class="reader-step-ch">${st.ch}</span>
+        <span class="reader-step-desc">${st.desc}</span>
+      </div>
+    `).join("");
+  }
+
+  /* ==========================================================================
+     渲染人物/物件无框档案签
+     ========================================================================== */
+  function renderBuoyDossier() {
+    document.querySelectorAll(".buoy-chip").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.buoy === state.activeBuoy);
+    });
+
+    if (!state.activeBuoy) {
+      buoyDossierEl.classList.remove("open");
+      return;
+    }
+
+    const b = BUOYS[state.activeBuoy];
+    buoyDossierEl.classList.add("open");
+    buoyDossierEl.innerHTML = `
+      <div class="dossier-head">
+        <div class="dossier-name-row">
+          <span class="buoy-dot ${b.dotClass}"></span>
+          <span class="dossier-name">${b.name}</span>
+          <span class="dossier-role">${b.role}</span>
+        </div>
+        <button class="dossier-close" type="button" aria-label="关闭档案">×</button>
+      </div>
+      <div class="dossier-note">${b.quote}</div>
+      <div class="dossier-field">
+        <span class="dossier-field-label">对核心秘密的当前认知（点选即改）</span>
+        <div class="dossier-state-pills">
+          ${b.states.map((st) => `<button class="dossier-state-btn ${b.secretBelief === st ? "active" : ""}" data-st="${st}" type="button">${st}</button>`).join("")}
+        </div>
+      </div>
+      <div class="dossier-field">
+        <span class="dossier-field-label">当前人物态度与状态随记</span>
+        <input class="dossier-input" type="text" value="${b.stance}" />
+      </div>
+    `;
+
+    buoyDossierEl.querySelector(".dossier-close").addEventListener("click", () => {
+      state.activeBuoy = null;
+      renderAll();
+    });
+
+    buoyDossierEl.querySelectorAll(".dossier-state-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        b.secretBelief = btn.dataset.st;
+        if (state.activeBuoy === "jin" && btn.dataset.st.includes("回溯线")) {
+          setWorldline("rollback");
+        } else if (state.activeBuoy === "jin" && btn.dataset.st.includes("信错了")) {
+          setWorldline("main");
+        }
+        renderBuoyDossier();
+        showToast(`已更新「${b.name}」的认知状态`);
+      });
+    });
+
+    buoyDossierEl.querySelector(".dossier-input").addEventListener("change", (e) => {
+      b.stance = e.target.value;
+      showToast(`已记下「${b.name}」的态度修订`);
+    });
+  }
+
+  /* ==========================================================================
+     宣纸写作抽屉（64%）与左侧微缩伴写（36%）
+     ========================================================================== */
+  function openDrawer(chKey) {
+    state.activeChapter = chKey || "ch3";
+    state.drawerOpen = true;
+    state.activeBuoy = null;
+    if (state.lens === "secret") {
+      setLens("overview");
+    }
+    workspaceEl.classList.add("drawer-open");
+    writeCtaBtn.classList.add("is-open");
+    writeCtaText.textContent = "收起写作页";
+
+    const ch = CHAPTERS.find((c) => c.key === state.activeChapter) || CHAPTERS[2];
+    drawerVolTagEl.textContent = ch.vol;
+    drawerChTitleEl.textContent = `${ch.num} · ${ch.title}`;
+    paperHeadingEl.textContent = `${ch.num} ${ch.title}`;
+    paperEpigraphEl.textContent = ch.epigraph;
+    document.getElementById("companionFocusTitle").textContent = `活地图微缩伴写 · 聚焦${ch.num}`;
+
+    // 本章事件拍锚点带
+    drawerBeatRibbonEl.innerHTML = `<span class="ribbon-label">本章事件拍</span>`;
+    ch.pebbles.forEach((p, idx) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "ribbon-chip" + (idx === 0 ? " active" : "");
+      chip.innerHTML = `<span class="pov-stone pov-${p.pov}"></span>${p.text}`;
+      chip.addEventListener("click", () => {
+        drawerBeatRibbonEl.querySelectorAll(".ribbon-chip").forEach((c) => c.classList.remove("active"));
+        chip.classList.add("active");
+        proseEditorEl.querySelectorAll("p").forEach((para) => {
+          para.classList.toggle("beat-flash", para.dataset.beat === p.key);
+        });
+      });
+      drawerBeatRibbonEl.appendChild(chip);
+    });
+
+    // 填充宣纸正文（真实可编辑）
+    proseEditorEl.innerHTML = ch.prose.map((seg) =>
+      `<p data-beat="${seg.beat}" class="${seg.thought ? "kai-thought" : ""}">${seg.text}</p>`
+    ).join("");
+    updateDrawerWordCount();
+
+    // 左侧 36% 自动平滑聚焦当前章岛（居中避开顶部横幅与底部感知签）
+    const focusMap = {
+      ch1: { x: 24,   y: 8,   z: 0.86 },
+      ch2: { x: -154, y: 8,   z: 0.86 },
+      ch3: { x: -332, y: 10,  z: 0.84 },
+      ch4: { x: -570, y: -96, z: 0.84 },
+      ch5: { x: -780, y: -96, z: 0.84 }
+    };
+    const target = focusMap[ch.key] || focusMap.ch3;
+    state.panX = target.x;
+    state.panY = target.y;
+    state.zoom = target.z;
+    applyTransform();
+    renderAll();
+  }
+
+  function closeDrawer() {
+    state.drawerOpen = false;
+    workspaceEl.classList.remove("drawer-open");
+    writeCtaBtn.classList.remove("is-open");
+    writeCtaText.textContent = "执笔第 3 章";
+    resetViewport();
+    renderAll();
+  }
+
+  function updateDrawerWordCount() {
+    const raw = (proseEditorEl.innerText || "").replace(/\s+/g, "");
+    const ch = CHAPTERS.find((c) => c.key === state.activeChapter);
+    if (ch) ch.words = raw.length;
+    drawerWordCountEl.textContent = `正文字数 ${raw.length.toLocaleString("zh-CN")} 字 · 已自动保存`;
+  }
+
+  proseEditorEl.addEventListener("input", () => {
+    updateDrawerWordCount();
+  });
+
+  /* ==========================================================================
+     光学滤镜拨盘切换（一图四透视）
+     ========================================================================== */
+  const LENS_META = {
+    overview:   { angle: 0,   short: "全貌", label: "叙事全貌" },
+    causal:     { angle: 90,  short: "因果", label: "因果引力" },
+    foreshadow: { angle: 180, short: "伏笔", label: "伏笔脉冲" },
+    secret:     { angle: 270, short: "秘密", label: "秘密传播网" }
+  };
+  const LENS_ORDER = ["overview", "causal", "foreshadow", "secret"];
+
+  function setLens(lens) {
+    if (!LENS_META[lens]) return;
+    if (lens === "secret" && state.drawerOpen) {
+      closeDrawer();
+    }
+    state.lens = lens;
+    atlasStageEl.dataset.lens = lens;
+
+    const meta = LENS_META[lens];
+    dialRotorEl.style.transform = `rotate(${meta.angle}deg)`;
+    dialCenterValEl.textContent = meta.short;
+
+    document.querySelectorAll(".lens-slot").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.lensSet === lens);
+    });
+
+    if (lens !== "secret") {
+      renderAll();
+    } else {
+      renderSecretNetwork();
+    }
+  }
+
+  function setWorldline(line) {
+    state.worldline = line;
+    document.querySelectorAll(".worldline-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.line === line);
+    });
+
+    const rbIsland = document.getElementById("rollbackIsland");
+    const rbBtn = document.getElementById("toggleRollbackFromIsland");
+    rbIsland.classList.toggle("is-active-line", line === "rollback");
+    rbBtn.textContent = line === "rollback" ? "回到主线" : "切入回溯线预览";
+
+    document.getElementById("companionLineTag").textContent =
+      line === "rollback" ? "回溯线 · 星瑾已知道真相" : "主线 · 星瑾信错了";
+    document.getElementById("companionSecretBody").textContent =
+      line === "rollback"
+        ? "星瑕在重来的那晚收起银行卡并亲口坦白，星瑾对软禁真相已由误信转为知情。"
+        : "刻薄亲戚误传致星瑾以为哥哥主动抛弃；切到回溯线可见星瑕亲口坦白。";
+
+    renderAll();
+    if (state.lens === "secret") renderSecretNetwork();
+  }
+
+  function setTheme(theme) {
+    state.theme = theme;
+    document.documentElement.setAttribute("data-theme", theme);
+    document.querySelectorAll(".theme-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.themeSet === theme);
+    });
+  }
+
+  /* ==========================================================================
+     画布平移与缩放
+     ========================================================================== */
+  function applyTransform() {
+    atlasWorldEl.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+    zoomReadoutEl.textContent = `${Math.round(state.zoom * 100)}%`;
+  }
+
+  function resetViewport() {
+    state.zoom = 1;
+    state.panX = 0;
+    state.panY = 0;
+    applyTransform();
+  }
+
+  let panStart = null;
+  atlasStageEl.addEventListener("mousedown", (e) => {
+    if (state.lens === "secret") return;
+    if (e.target.closest("button, input, .beat-pebble, .optical-dial-dock, .idea-nebula, .buoy-dossier, .whatif-sandbox, .rollback-island, .compass-controls")) return;
+    panStart = { x: e.clientX - state.panX, y: e.clientY - state.panY };
+    atlasStageEl.classList.add("is-panning");
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    if (!panStart) return;
+    state.panX = e.clientX - panStart.x;
+    state.panY = e.clientY - panStart.y;
+    applyTransform();
+  });
+
+  window.addEventListener("mouseup", () => {
+    panStart = null;
+    atlasStageEl.classList.remove("is-panning");
+  });
+
+  atlasStageEl.addEventListener("wheel", (e) => {
+    if (state.lens === "secret") return;
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.07 : 0.93;
+    state.zoom = Math.min(1.5, Math.max(0.65, state.zoom * factor));
+    applyTransform();
+  }, { passive: false });
+
+  /* ==========================================================================
+     统一交互绑定
+     ========================================================================== */
+  document.querySelectorAll(".lens-slot").forEach((btn) => {
+    btn.addEventListener("click", () => setLens(btn.dataset.lensSet));
+  });
+
+  document.getElementById("dialWheel").addEventListener("click", () => {
+    const idx = LENS_ORDER.indexOf(state.lens);
+    const next = LENS_ORDER[(idx + 1) % LENS_ORDER.length];
+    setLens(next);
+  });
+
+  document.querySelectorAll(".worldline-btn").forEach((btn) => {
+    btn.addEventListener("click", () => setWorldline(btn.dataset.line));
+  });
+
+  document.getElementById("toggleRollbackFromIsland").addEventListener("click", () => {
+    setWorldline(state.worldline === "rollback" ? "main" : "rollback");
+  });
+
+  secretRollbackBtn.addEventListener("click", () => {
+    setWorldline(state.worldline === "rollback" ? "main" : "rollback");
+  });
+
+  document.querySelectorAll(".theme-btn").forEach((btn) => {
+    btn.addEventListener("click", () => setTheme(btn.dataset.themeSet));
+  });
+
+  document.querySelectorAll(".buoy-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const key = btn.dataset.buoy;
+      state.activeBuoy = state.activeBuoy === key ? null : key;
+      renderAll();
+    });
+  });
+
+  document.querySelectorAll(".fs-filter-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.fsFilter = btn.dataset.fsFilter;
+      document.querySelectorAll(".fs-filter-chip").forEach((c) => c.classList.toggle("active", c === btn));
+      renderAll();
+    });
+  });
+
+  document.querySelectorAll(".whatif-choice").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const choice = btn.dataset.whatif;
+      state.whatif = state.whatif === choice ? null : choice;
+      document.querySelectorAll(".whatif-choice").forEach((c) => {
+        c.classList.toggle("selected", state.whatif === c.dataset.whatif);
+        c.classList.toggle("faded", Boolean(state.whatif && state.whatif !== c.dataset.whatif));
+      });
+      const stEl = document.getElementById("whatifStatusText");
+      if (state.whatif === "kings") {
+        stEl.textContent = "模拟拍板：双王归来（第 4–5 章 3 处冲突拍已亮起）";
+      } else if (state.whatif === "amnesia") {
+        stEl.textContent = "模拟拍板：失忆普通人（家庭缓和拍亮起，暗流退隐）";
+      } else {
+        stEl.textContent = "点击任一方案模拟拍板预览";
+      }
+      renderAll();
+    });
+  });
+
+  writeCtaBtn.addEventListener("click", () => {
+    if (state.drawerOpen) closeDrawer();
+    else openDrawer("ch3");
+  });
+
+  document.getElementById("closeDrawerBtn").addEventListener("click", closeDrawer);
+
+  document.getElementById("zoomInBtn").addEventListener("click", () => {
+    state.zoom = Math.min(1.5, state.zoom + 0.1);
+    applyTransform();
+  });
+
+  document.getElementById("zoomOutBtn").addEventListener("click", () => {
+    state.zoom = Math.max(0.65, state.zoom - 0.1);
+    applyTransform();
+  });
+
+  zoomReadoutEl.addEventListener("click", resetViewport);
+  document.getElementById("resetViewBtn").addEventListener("click", resetViewport);
+  document.getElementById("resetViewBrand").addEventListener("click", () => {
+    if (state.drawerOpen) closeDrawer();
+    setLens("overview");
+    resetViewport();
+  });
+
+  // 快捷键 1-4 快速拨动光学滤镜（聚焦在正文输入时不抢键）
+  window.addEventListener("keydown", (e) => {
+    if (e.target.isContentEditable || e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+    if (e.key === "1") setLens("overview");
+    else if (e.key === "2") setLens("causal");
+    else if (e.key === "3") setLens("foreshadow");
+    else if (e.key === "4") setLens("secret");
+    else if (e.key === "Escape") {
+      if (state.activeBuoy) { state.activeBuoy = null; renderAll(); }
+      else if (state.drawerOpen) closeDrawer();
+    }
+  });
+
+  function renderAll() {
+    renderPrehistory();
+    renderChapters();
+    renderNebula();
+    renderAtlasOverlaySvg();
+    renderBuoyDossier();
+  }
+
+  // 初始启动
+  applyTransform();
+  renderAll();
+  renderSecretNetwork();
+})();
+</script>
+</body>
+</html>
