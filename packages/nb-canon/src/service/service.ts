@@ -10,23 +10,24 @@
  *   所以补上以后不必重建引擎。
  */
 
-import {GREGORIAN, resolveFuzzy, validateCalendar, type Calendar, type CalendarProblem, type FuzzyProblem} from "@notnotype/nb-time";
+import {dayOneProblem, GREGORIAN, resolveFuzzy, validateCalendar, type Calendar, type CalendarProblem, type DayOne, type FuzzyProblem} from "@notnotype/nb-time";
 
 import {EMPTY_DIAGNOSTIC_REGISTRY, type DiagnosticRegistry} from "../components/diagnostics-registry";
 import {EMPTY_MARK_REGISTRY, markStatus, type MarkRegistry} from "../components/marks";
+import {EMPTY_RECORD_REGISTRY, recordStatus, type RecordRegistry} from "../components/records";
 import {effectiveFields, type ComponentRegistry, type ComponentType} from "../components/registry";
 import {EMPTY_TAG_REGISTRY, type RegisteredTag, type TagRegistry, type TagRegistryDiagnostic} from "../grammar/registry";
 import {deepFreeze} from "../core/freeze";
 import {compareIds} from "../core/ids";
-import {ChapterOrder, compareRanks, defaultPosition, placementRank, positionRank} from "../core/position";
+import {ChapterOrder, compareRanks, defaultPosition} from "../core/position";
 import {parsePath} from "../core/address";
-import type {Address, Authorization, AuthorSource, BinderNode, Decision, Entry, FieldDeclaration, ObjectRef, ReadPosition, Revision, StoryChange, Telling, WriteRequest} from "../core/schema";
+import type {Address, Authorization, AuthorSource, BinderNode, Decision, Entry, FieldDeclaration, ObjectRef, PluginRecord, ReadPosition, Revision, StoryChange, Telling, WriteRequest} from "../core/schema";
 import {canonicalJson, stableStringify} from "../core/stable-json";
 import {fieldOf} from "../engine/reference";
-import type {ChangedAt, EntryView, FieldState, Mode, NamespaceView, OriginStep, PendingItem, PlanProgress, ReductionInput, TouchedBy} from "../engine/types";
+import type {ChangedAt, EntryView, FieldState, Mode, NamespaceView, OriginStep, PendingItem, PositionFailure, ReductionInput, TouchedBy} from "../engine/types";
 import {DELETED_ENTRY_LABEL} from "../engine/views";
 import type {LogFiles} from "../node/files";
-import {appendRevision, openLog, readNew, type LogDiagnostic, type LogLock, type Tail} from "../node/log";
+import {appendRevision, openLog, readNew, type LogDiagnostic, type LogLock, type OutdatedLog, type Tail} from "../node/log";
 import {appendReduction, loadReductions} from "../node/cache";
 import {renderEntryForAgent, renderEntryForAuthor, layoutSourceOf, renderLayoutForAuthor, renderLayoutSourceForAuthor, renderSourceForAuthor, type RenderOptions} from "../render/entry";
 import {editInPlace, previewEdit, recordDelta, recordNote, type DeltaRecord, type EditPreview, type EditPreviewInput, type EditResult, type InPlaceEdit, type NoteRecord} from "../world/edits";
@@ -35,14 +36,15 @@ import {fieldEntryTargets, marksIn} from "../world/references";
 import {textBlocks} from "../world/text-blocks";
 import {TellingLocator, type Occurrence} from "../world/tellings";
 import {processFindings, type DiagnosticCompute, type Finding} from "./diagnostics";
-import {canonHints, HINT_GROUP_ORDER, occurrencePosition, PENDING_GROUP_ORDER, placementPosition, sortableCanonItem, sortGroup, type GroupItem, type PendingPage, type Sortable, type SortPosition} from "./pending-groups";
-import {boundRank, chapterWithin, placementWithin, positionWithin, projectViewedChange, pruneBinderGroups, tellingPositionWithin, tellingWithin, ViewAudit, type ChapterItem, type TreeItem, type TreeItemAt, type TreePage, type ViewedReads, type ViewGrant} from "./views";
-import {DEFAULT_TIME} from "../time/network";
+import {canonHints, changePosition, HINT_GROUP_ORDER, occurrencePosition, PENDING_GROUP_ORDER, sortableCanonItem, sortGroup, type GroupItem, type PendingPage, type Sortable, type SortPosition} from "./pending-groups";
+import {boundRank, chapterWithin, changeWithin, positionWithin, projectViewedChange, pruneBinderGroups, tellingPositionWithin, tellingWithin, ViewAudit, type ChapterItem, type TreeItem, type TreeItemAt, type TreePage, type ResolvePosition, type ViewedReads, type ViewGrant} from "./views";
+import {compiledOf, DEFAULT_TIME} from "../time/network";
 import {answerTime, type TimeAnswer, type TimeQuery} from "../time/queries";
 import {timeState, type TimeState} from "../time/state";
 import type {LineView} from "../lines/set";
 import {lineTable, MAIN_LINE} from "../lines/table";
-import {changeItem, createReadView, cursorPaging, lineSummaries, originsPageOn, pageOf, readStampOf, type CanonReadView, type ReadStamp, listChanges, listDecisions, listPresence, listTellings, tellingInLine, type ChangeFilter, type DecisionFilter, type PresenceFilter, type TellingFilter} from "./reads";
+import {pointOfRank} from "../order/points";
+import {changeItem, createReadView, cursorPaging, lineSummaries, originsPageOn, pageOf, readStampOf, type CanonReadView, type ReadStamp, listChanges, listDecisions, listPresence, listRecords, listTellings, tellingInLine, type ChangeFilter, type DecisionFilter, type PresenceFilter, type TellingFilter} from "./reads";
 import type {NeededAuthorization, RevertRequest} from "../world/authorization";
 import {decisionView} from "../world/decisions";
 import {World, type ChapterLine, type RevertMeta, type WriteResult} from "../world/world";
@@ -79,7 +81,7 @@ export type ServiceEvent =
     /** 宿主通知某一章（`null` 是全部）的正文变了，正文快照随之更新，版本不变（project.md 输出 25）。 */
     | {readonly kind: "textChanged"; readonly chapter: string | null}
     /** 章表、登记的 Component 类型、插件诊断的登记、标注种类或登记的标签变了，而世界版本没有前进（project.md 输出 34、tags.md 输出 4）。 */
-    | {readonly kind: "inputChanged"; readonly what: "chapters" | "components" | "diagnostics" | "marks" | "tags"};
+    | {readonly kind: "inputChanged"; readonly what: "chapters" | "components" | "diagnostics" | "marks" | "records" | "tags"};
 
 /** 诊断声明的完整内容（按 id 排，含所属插件、版本、级别、显示名、键与输入），比较登记前后是否变了用。 */
 function diagnosticDeclarations(registry: DiagnosticRegistry | undefined): string {
@@ -93,15 +95,59 @@ function markTypes(registry: MarkRegistry | undefined): string {
     return stableStringify(current.versions.map(([id]) => current.byKind(id)));
 }
 
+/** 可用的插件记录种类（同 `markTypes`）。 */
+function recordTypes(registry: RecordRegistry | undefined): string {
+    const current = registry ?? EMPTY_RECORD_REGISTRY;
+    return stableStringify(current.versions.map(([id]) => current.byKind(id)));
+}
+
 export type {ReadStamp} from "./reads";
 export type {ViewedReads} from "./views";
 
-export type ServiceState = "writable" | "read-only" | "stopped";
+/**
+ * `needs-conversion`：日志里有格式 1 或 2 的行，世界没有重放，也没有动任何文件（project.md 输出 36）。除 `status` 与下面
+ * `OUTDATED_STATE_METHODS` 里的几类以外，读写都得到 `world-format-outdated`。
+ */
+export type ServiceState = "writable" | "read-only" | "needs-conversion" | "stopped";
+
+/** 旧格式日志的失败对象：写入以失败结果返回，读取抛 `WorldFormatOutdatedError`（带同一个对象）。 */
+export type WorldFormatOutdated = {readonly code: "world-format-outdated"} & OutdatedLog;
+
+/** “需要转换”状态里的读取抛出它。读取的返回类型里没有失败的位置，所以走异常；宿主在入口处把它转成 `failure`。 */
+export class WorldFormatOutdatedError extends Error {
+    readonly failure: WorldFormatOutdated;
+    constructor(failure: WorldFormatOutdated) {
+        super(`world-format-outdated: format ${String(failure.format)} at ${failure.segment}:${String(failure.line)}`);
+        this.name = "WorldFormatOutdatedError";
+        this.failure = failure;
+    }
+}
+
+/**
+ * “需要转换”状态下各个方法怎么办（project.md 输出 36）：服务在这个状态里是一份空世界，所以每个公开方法都要有归属，
+ * 新加的方法没归类，`tests/service.test.ts` 的清单核对就会失败。
+ * - `reads`：抛 `WorldFormatOutdatedError`；
+ * - `writes`：同步的返回、异步的 resolve `{ok: false, failure}`；
+ * - `codes`：返回 `{code: "world-format-outdated", …}`（原本返回失败码对象的方法）；
+ * - `passive`：照常或什么也不做（`status` 带状态与详情；宿主通知章序、正文与登记变了时不发修订、不读文件；停止与订阅照常）。
+ */
+export const OUTDATED_STATE_METHODS = {
+    reads: ["lines", "textBlocks", "entry", "origins", "object", "records", "pending", "time", "snapshot", "openView", "viewAudit", "viewed", "chapters", "components", "tags", "revision", "tree", "lookup", "pointAt", "changes", "tellings", "presence", "decisions", "suggestions", "revisions", "render", "renderSource", "layout", "layoutSource", "layoutPreview", "findEntries", "entries", "referrers"],
+    writes: {sync: ["preview", "previewEntries", "previewEdit"], async: ["publish", "editInPlace", "recordDelta", "recordNote", "editEntries", "revert"]},
+    codes: ["outcome", "acquireExclusive"],
+    passive: ["world", "outdated", "status", "subscribe", "closeView", "denyView", "auditView", "registerDiagnostics", "reportDataVersion", "externalChanged", "textChanged", "setChapters", "setTime", "setRegistries", "renewExclusive", "releaseExclusive", "breakExclusive", "idle", "stop"],
+} as const satisfies {
+    readonly reads: readonly (keyof WorldService)[];
+    readonly writes: {readonly sync: readonly (keyof WorldService)[]; readonly async: readonly (keyof WorldService)[]};
+    readonly codes: readonly (keyof WorldService)[];
+    readonly passive: readonly (keyof WorldService)[];
+};
 
 export type ServiceFailure =
     | {readonly code: "busy"; readonly holder: string; readonly since: number}
     | {readonly code: "exclusive-lost"}
     | {readonly code: "world-read-only"; readonly reason: string}
+    | WorldFormatOutdated
     | {readonly code: "write-unknown"}
     | {readonly code: "world-locked"}
     | {readonly code: "write-failed"; readonly message: string}
@@ -124,8 +170,11 @@ export type ServiceDiagnostic =
     | {readonly code: "duplicate-version"}
     | {readonly code: "external-change"; readonly message: string}
     | {readonly code: "reduction-cache-bad-line"; readonly line: number}
-    /** 作品设置里的历法不合法（canon.time 输出 13、16）：`using` 是现在用的那一份。 */
-    | {readonly code: "calendar-invalid"; readonly problems: readonly CalendarProblem[]; readonly using: "previous" | "builtin"}
+    /**
+     * 作品设置里的历法或第 1 天不合法（canon.time 输出 13、16、20）：`using` 是现在用的那一份历法；`current` 是设置里的历法本身
+     * 合法、只有第 1 天不合（第 1 天作废，按没给算）。
+     */
+    | {readonly code: "calendar-invalid"; readonly problems: readonly CalendarProblem[]; readonly using: "previous" | "builtin" | "current"}
     /** 模糊词表里某一项不合法，作废（canon.time 输入表）。 */
     | {readonly code: "fuzzy-word-invalid"; readonly problems: readonly FuzzyProblem[]}
     | {readonly code: "reduce-failed"; readonly message: string};
@@ -174,6 +223,9 @@ function tellingsById(world: World): Map<string, Telling> {
     for (const entry of world.data.entries.values()) for (const tellings of Object.values(entry.retold ?? {})) for (const telling of tellings) found.set(telling.id, telling);
     return found;
 }
+
+/** 一条插件记录现在只读的原因（model.md 输出 47）。 */
+export type RecordDiagnostic = "record-kind-unknown" | "record-version-unsupported";
 
 /** 对象上一条只读的标注（model.md 输出 28）：在对象里的位置、种类与原因。 */
 export interface MarkHint {
@@ -257,6 +309,8 @@ export class WorldService {
     #tail: Tail;
     #state: ServiceState;
     #readOnlyReason: string | null;
+    /** 日志是旧格式、世界没有重放时的详情（`needs-conversion` 状态，project.md 输出 36）。 */
+    readonly #outdated: WorldFormatOutdated | null;
     #lease: Lease | null = null;
     readonly #work: {open: {readonly recomputed: number; readonly ms: number} | null; publish: {readonly recomputed: number; readonly ms: number} | null} = {open: null, publish: null};
     #queue: Promise<unknown> = Promise.resolve();
@@ -310,25 +364,48 @@ export class WorldService {
     #lastValidCalendar: Calendar | null = null;
     readonly #ports: ServicePorts;
 
-    private constructor(ports: ServicePorts, world: World, tail: Tail, readOnly: string | null, diagnostics: ServiceDiagnostic[], reductions: Map<string, string>) {
+    private constructor(ports: ServicePorts, world: World, tail: Tail, readOnly: string | null, diagnostics: ServiceDiagnostic[], reductions: Map<string, string>, outdated: OutdatedLog | null) {
         this.#ports = ports;
         this.#world = world;
         this.#tail = tail;
-        this.#state = readOnly === null ? "writable" : "read-only";
-        this.#readOnlyReason = readOnly;
+        this.#outdated = outdated === null ? null : {code: "world-format-outdated", ...outdated};
+        this.#state = outdated !== null ? "needs-conversion" : readOnly === null ? "writable" : "read-only";
+        this.#readOnlyReason = outdated === null ? readOnly : `日志格式 ${String(outdated.format)}（${outdated.segment} 第 ${String(outdated.line)} 行）：用转换命令转换后再打开`;
         this.diagnostics = diagnostics;
         this.#reductions = reductions;
+        if (this.#outdated !== null) this.#refuseOutdated(this.#outdated);
+    }
+
+    /**
+     * 进入“需要转换”状态：把 `OUTDATED_STATE_METHODS` 里要拒绝的方法在这个实例上换成拒绝的实现。放在实例上而不是每个方法开头
+     * 判断，是因为读取的热路径不该多一次判断，而且整个状态的行为集中在上面那张表里，一眼核对得完。
+     */
+    #refuseOutdated(failure: WorldFormatOutdated): void {
+        const methods = OUTDATED_STATE_METHODS;
+        const replace = (names: readonly string[], value: () => unknown) => {
+            for (const name of names) Object.defineProperty(this, name, {value, configurable: true});
+        };
+        replace(methods.reads, () => {
+            throw new WorldFormatOutdatedError(failure);
+        });
+        replace(methods.writes.sync, () => ({ok: false, failure}));
+        replace(methods.writes.async, () => Promise.resolve({ok: false, failure}));
+        replace(methods.codes, () => failure);
+        // 宿主通知章序、正文与外部日志变了：没有世界可调，不发章序调整、不读正文。
+        replace(["externalChanged", "setChapters"], () => Promise.resolve(null));
+        replace(["textChanged"], () => undefined);
     }
 
     /**
      * 打开世界（输出 4）；章序与登记的类型由宿主给。打开后章序与记下的不同就发布章序调整（输出 9）。宿主读不出活页夹清单
      * 时给 `invalid`：按日志里最近一次记下的章序计算，不发布章序调整，写诊断（输出 23）。
      */
-    static async open(ports: ServicePorts, initial: {readonly chapters: readonly string[] | "invalid"; readonly chapterLines?: ReadonlyMap<string, readonly ChapterLine[]>; readonly chapterTitles?: ReadonlyMap<string, string>; readonly groups?: readonly BinderNode[]; readonly registry: ComponentRegistry; readonly marks?: MarkRegistry; readonly diagnostics?: DiagnosticRegistry; readonly tags?: TagRegistry}): Promise<WorldService | {readonly code: "world-locked"}> {
+    static async open(ports: ServicePorts, initial: {readonly chapters: readonly string[] | "invalid"; readonly chapterLines?: ReadonlyMap<string, readonly ChapterLine[]>; readonly chapterTitles?: ReadonlyMap<string, string>; readonly groups?: readonly BinderNode[]; readonly registry: ComponentRegistry; readonly marks?: MarkRegistry; readonly records?: RecordRegistry; readonly diagnostics?: DiagnosticRegistry; readonly tags?: TagRegistry}): Promise<WorldService | {readonly code: "world-locked"}> {
         const started = performance.now();
         const opened = await openLog(ports.files, ports.logDir, {lock: ports.lock, sideDir: ports.sideDir, now: ports.now});
         if ("code" in opened) return opened;
-        const cache = await loadReductions(ports.files, ports.cachePath);
+        // 旧格式的日志：世界是空的，不读归纳缓存、正文，不发章序调整，什么也不写（输出 36）。
+        const cache = opened.outdated === null ? await loadReductions(ports.files, ports.cachePath) : {entries: new Map<string, string>(), badLines: [] as number[]};
         let service!: WorldService;
         const reductions = cache.entries;
         // 清单坏了：用日志里最后一次章序调整记下的章序。
@@ -339,6 +416,7 @@ export class WorldService {
             order: new ChapterOrder(chapters),
             registry: initial.registry,
             ...(initial.marks === undefined ? {} : {marks: initial.marks}),
+            ...(initial.records === undefined ? {} : {records: initial.records}),
             ...(initial.diagnostics === undefined ? {} : {diagnostics: initial.diagnostics}),
             ...(initial.tags === undefined ? {} : {tags: initial.tags}),
             reductions: (input: ReductionInput) => service.#lookup(input),
@@ -350,10 +428,12 @@ export class WorldService {
         const world = World.replay(opened.revisions, options);
         const readOnly = opened.readOnly === null ? null : `${opened.readOnly.segment}:${String(opened.readOnly.line)} ${opened.readOnly.message}`;
         const diagnostics: ServiceDiagnostic[] = [...opened.diagnostics, ...cache.badLines.map((line) => ({code: "reduction-cache-bad-line" as const, line}))];
-        service = new WorldService(ports, world, opened.tail, readOnly, diagnostics, reductions);
-        service.#syncTexts(chapters);
+        service = new WorldService(ports, world, opened.tail, readOnly, diagnostics, reductions, opened.outdated);
         service.#noteDiagnostics(initial.diagnostics);
-        await service.setChapters(initial.chapters, initial.chapterLines, initial.chapterTitles, initial.groups);
+        if (opened.outdated === null) {
+            service.#syncTexts(chapters);
+            await service.setChapters(initial.chapters, initial.chapterLines, initial.chapterTitles, initial.groups);
+        }
         service.#work.open = {recomputed: recomputedOn(service.#world), ms: performance.now() - started};
         return service;
     }
@@ -364,6 +444,11 @@ export class WorldService {
      */
     get world(): WorldSnapshot {
         return this.#world;
+    }
+
+    /** 日志是旧格式、世界没有打开时的失败对象（project.md 输出 36）；否则为 null。其他插件的入口用它认出这个状态。 */
+    get outdated(): WorldFormatOutdated | null {
+        return this.#outdated;
     }
 
     subscribe(listener: (event: ServiceEvent) => void): () => void {
@@ -383,8 +468,9 @@ export class WorldService {
             ...this.#stamp(),
             state: this.#state,
             ...(this.#readOnlyReason === null ? {} : {reason: this.#readOnlyReason}),
+            ...(this.#outdated === null ? {} : {outdated: {format: this.#outdated.format, segment: this.#outdated.segment, line: this.#outdated.line}}),
             exclusive: this.#lease === null ? null : {label: this.#lease.label, since: this.#lease.since},
-            diagnostics: [...this.diagnostics, ...this.#timeDiagnostics, ...this.#binderLineDiagnostics(), ...this.#world.options.registry.diagnostics, ...(this.#world.options.marks ?? EMPTY_MARK_REGISTRY).diagnostics, ...(this.#world.options.diagnostics ?? EMPTY_DIAGNOSTIC_REGISTRY).diagnostics, ...(this.#world.options.tags ?? EMPTY_TAG_REGISTRY).diagnostics],
+            diagnostics: [...this.diagnostics, ...this.#timeDiagnostics, ...this.#binderLineDiagnostics(), ...this.#world.options.registry.diagnostics, ...(this.#world.options.marks ?? EMPTY_MARK_REGISTRY).diagnostics, ...(this.#world.options.records ?? EMPTY_RECORD_REGISTRY).diagnostics, ...(this.#world.options.diagnostics ?? EMPTY_DIAGNOSTIC_REGISTRY).diagnostics, ...(this.#world.options.tags ?? EMPTY_TAG_REGISTRY).diagnostics],
             /** 最近几次插件诊断的计算耗时，超过 200 毫秒的标 `slow`（project.md 输出 26）。 */
             diagnosticTimings: this.#timings.map((timing) => ({...timing, ...(timing.ms > SLOW_DIAGNOSTIC_MS ? {slow: true as const} : {})})),
             /** 当前打开的视图数（project.md 输出 26）：看令牌有没有随调用方收口。 */
@@ -412,7 +498,7 @@ export class WorldService {
         for (const [chapter, segments] of world.options.chapterLines ?? []) {
             for (const segment of segments) {
                 const entry = table.lines.get(segment.line);
-                if (segment.line !== MAIN_LINE && (entry === undefined || (!entry.exists.actual && !entry.exists.planned))) found.push({code: "binder-line-unknown", chapter, from: segment.from, line: segment.line});
+                if (segment.line !== MAIN_LINE && (entry === undefined || !entry.exists)) found.push({code: "binder-line-unknown", chapter, from: segment.from, line: segment.line});
             }
         }
         return found;
@@ -436,10 +522,10 @@ export class WorldService {
         const world = this.#world;
         const read = this.#entryOn(world, id, position, mode, withOrigins);
         if (typeof read === "string" || read.view === null) return read;
-        const line = world.lineAt(position, mode)!;
+        const line = world.lineAt(position)!;
         const named = (other: string): {readonly id: string; readonly name: string} => {
             const view = line.engine.entry(other, position, mode);
-            return {id: other, name: (view === null || view === "chapter-not-found" ? undefined : view.name) ?? world.data.entries.get(other)?.init.name ?? ""};
+            return {id: other, name: (view === null || typeof view === "string" ? undefined : view.name) ?? world.data.entries.get(other)?.init.name ?? ""};
         };
         const stored = world.data.entries.get(id)!;
         const ancestors: {readonly id: string; readonly name: string}[] = [];
@@ -473,7 +559,7 @@ export class WorldService {
                 const target = typeof value === "object" && value !== null ? (value as {readonly ref?: unknown}).ref : undefined;
                 if (typeof target !== "string" || target in refNames) continue;
                 const other = line.engine.entry(target, position, mode);
-                refNames[target] = other !== null && other !== "chapter-not-found" && other.deleted ? DELETED_ENTRY_LABEL : named(target).name;
+                refNames[target] = other !== null && typeof other !== "string" && other.deleted ? DELETED_ENTRY_LABEL : named(target).name;
             }
         }
         return {...read, view, ancestors, sameAs: stored.sameAs === undefined ? null : named(stored.sameAs), folder: stored.folder, kind: stored.type, appears: stored.appears ?? null, declarations, ...(Object.keys(removedFields).length === 0 ? {} : {removedFields}), ...(Object.keys(refNames).length === 0 ? {} : {refNames})};
@@ -482,7 +568,7 @@ export class WorldService {
     /** 给每个字段状态补上最近一次改动（输出 32）。引擎给的视图可能与它的快照共用对象，这里只新建要改的那几层。 */
     #withChangedAt(world: World, line: LineView, view: EntryView, position: ReadPosition, mode: Mode): EntryView {
         const touched = line.engine.lastTouched(view.id, position, mode);
-        if (touched === "chapter-not-found") return view;
+        if (typeof touched === "string") return view;
         const namespaces: Record<string, NamespaceView> = {};
         for (const [namespace, data] of Object.entries(view.namespaces)) {
             const fields: Record<string, FieldState> = {};
@@ -517,10 +603,10 @@ export class WorldService {
         if (step === undefined) return null;
         if (step.kind === "check") {
             const check = world.data.checks.get(step.check);
-            return check === undefined ? null : {by: "check", id: check.id, at: check.place};
+            return check === undefined ? null : {by: "check", id: check.id, place: check.place};
         }
         const change = world.data.changes.get(step.change);
-        return change === undefined ? null : {by: "change", id: change.id, at: change.at};
+        return change === undefined ? null : {by: "change", id: change.id, key: change.at ?? null, ...(change.line === undefined ? {} : {line: change.line})};
     }
 
     /**
@@ -529,26 +615,22 @@ export class WorldService {
      */
     origins(address: Address, position: ReadPosition, mode: Mode, cursor?: string, limit = 20) {
         const world = this.#world;
-        if (positionRank(world.options.order, position) === null) return "chapter-not-found" as const;
-        if (world.lineAt(position, mode) === undefined) return "line-not-found" as const;
+        if (position.kind === "chapter" && !world.options.order.has(position.chapter)) return "chapter-not-found" as const;
+        if (world.lineAt(position) === undefined) return "line-not-found" as const;
         const stamp = this.#stampOf(world);
         const paging = cursorPaging(stamp, cursor, {method: "origins", address, position, mode}, this.#ports.digest);
         if (paging === "cursor-stale") return paging;
         const entry = world.data.entries.get(address.entry);
-        const page = entry === undefined || !addressDeclared(world, entry, address) ? {steps: [], total: 0, initial: null, reduced: null} : originsPageOn(world, world.positionLine(position, mode), address, position, mode, paging.offset, limit);
-        if (page === "chapter-not-found") return page;
+        const page = entry === undefined || !addressDeclared(world, entry, address) ? {steps: [], total: 0, initial: null, reduced: null} : originsPageOn(world, world.positionLine(position), address, position, mode, paging.offset, limit);
+        if (typeof page === "string") return page;
         const next = paging.next(limit, page.total);
         return {
             ...stamp,
             items: page.steps.map((step) => {
-                // 界面一行一步要写“在哪、发生了什么”：变更给安放与文字，核对点给安放。
+                // 界面一行一步要写“在哪、发生了什么”：引擎给的步已带先后键与线（变更）或点（核对点），这里补变更的一句话。
                 if (step.kind === "patch") {
                     const change = world.data.changes.get(step.change);
-                    return change === undefined ? step : {...step, at: change.at, text: change.text};
-                }
-                if (step.kind === "check") {
-                    const check = world.data.checks.get(step.check);
-                    return check === undefined ? step : {...step, at: check.place};
+                    return change === undefined ? step : {...step, text: change.text};
                 }
                 return step;
             }),
@@ -562,10 +644,10 @@ export class WorldService {
     #entryOn(world: World, id: string, position: ReadPosition, mode: Mode, withOrigins = false) {
         const stamp = this.#stampOf(world);
         // 读取位置的线（worldlines 输出 12）：经那条线的读取视图读，来历里带过去的那一步才换成 carried。
-        if (world.lineAt(position, mode) === undefined) return "line-not-found" as const;
-        const lineRead = this.#readViewOf(world, world.positionLine(position, mode));
+        if (world.lineAt(position) === undefined) return "line-not-found" as const;
+        const lineRead = this.#readViewOf(world, world.positionLine(position));
         const view = lineRead.entry(id, position, mode);
-        if (view === "chapter-not-found" || view === null || !withOrigins) return view === "chapter-not-found" ? view : {...stamp, view};
+        if (typeof view === "string" || view === null || !withOrigins) return typeof view === "string" ? view : {...stamp, view};
         const origins: Record<string, unknown> = {};
         for (const [namespace, data] of Object.entries(view.namespaces)) {
             for (const field of Object.keys(data.fields)) origins[`${namespace}.${field}`] = lineRead.origins({entry: id, path: `${namespace}.${field}`}, position, mode);
@@ -573,22 +655,63 @@ export class WorldService {
         return {...stamp, view, origins};
     }
 
+    /** 一条变更在它自己所在那条线的讲述主序上第一次讲到的章（`ChangeItem.chapter`）；线上没有这条变更时为 undefined。 */
+    #chapterOf(change: StoryChange): string | undefined {
+        const world = this.#world;
+        const line = change.line ?? MAIN_LINE;
+        return lineTable(world.data, world.options.order).visible(line, change.id) ? world.line(line)?.engine.mainOrder().chapterOf(change.id) : undefined;
+    }
+
     /**
-     * 按 id 读一个存下来的对象（条目、剧情变更、核对点、决策、正文建议）；不存在时为 null（方法表 `object`）。
+     * 读取位置换算成先后上的点（方法表 `pointAt`，model.md 输出 44、45）：作者界面把“第 N 章开头”存成条目的出场点时用，存下的点不再随
+     * 章序与讲述重算。线按读取位置取（输出 12）；章不在宿主当前的章序里得 `chapter-not-found`，某一拍之前、之后所指的那一拍没有先后或不在
+     * 这条线的视图里得 `position-invalid`，线不存在得 `line-not-found`。与模式无关；不含子线上带过去的抬升（那只给读值用）。
+     */
+    pointAt(position: ReadPosition) {
+        const world = this.#world;
+        if (position.kind === "chapter" && !world.options.order.has(position.chapter)) return "chapter-not-found" as const;
+        const view = world.lineAt(position);
+        if (view === undefined) return "line-not-found" as const;
+        const rank = view.engine.mainOrder().resolve(position);
+        if (typeof rank === "string") return rank;
+        return {...this.#stamp(), point: pointOfRank(rank, world.positionLine(position), view.records.changes)};
+    }
+
+    /**
+     * 按 id 读一个存下来的对象（条目、剧情变更、核对点、决策、正文建议、插件记录）；不存在时为 null（方法表 `object`）。
      * 对象上只读的标注（种类不在、版本对不上）列在 `markHints` 里（model.md 输出 28）。
      */
-    object(ref: ObjectRef): ReadStamp & {readonly object: unknown; readonly markHints?: readonly MarkHint[]} {
+    object(ref: ObjectRef): ReadStamp & {readonly object: unknown; readonly chapter?: string; readonly markHints?: readonly MarkHint[]; readonly diagnostic?: RecordDiagnostic} {
         const world = this.#world;
         const object = world.object(ref) ?? null;
         const hints = markHintsOf(world.options.marks ?? EMPTY_MARK_REGISTRY, ref.kind, object);
-        return {...this.#stamp(), object, ...(hints.length === 0 ? {} : {markHints: hints})};
+        const diagnostic = ref.kind === "record" && object !== null ? recordStatus(world.options.records ?? EMPTY_RECORD_REGISTRY, object as PluginRecord) : null;
+        // 剧情变更另带一拍的章：按它自己所在的线读（`object` 没有读取位置）。
+        const chapter = ref.kind === "change" && object !== null ? this.#chapterOf(object as StoryChange) : undefined;
+        return {...this.#stamp(), object, ...(chapter === undefined ? {} : {chapter}), ...(hints.length === 0 ? {} : {markHints: hints}), ...(diagnostic === null ? {} : {diagnostic})};
+    }
+
+    /**
+     * 一个种类的插件记录，按 id 的数值排，游标分页（方法表 `records`，model.md 输出 47）；`includeDeleted` 不写时不含墓碑。
+     * 种类不在或版本对不上时照常列出存下的，每条带 `diagnostic`（`record-kind-unknown` 或 `record-version-unsupported`），它们只读。
+     */
+    records(kind: string, includeDeleted = false, cursor?: string, limit = 50): (ReadStamp & {readonly items: readonly {readonly record: PluginRecord; readonly diagnostic?: RecordDiagnostic}[]; readonly cursor?: string}) | "cursor-stale" {
+        const world = this.#world;
+        const stamp = this.#stamp();
+        const page = this.#page(stamp, listRecords(world.data, kind, includeDeleted), cursor, limit, {method: "records", kind, includeDeleted});
+        if (page === "cursor-stale") return page;
+        const registry = world.options.records ?? EMPTY_RECORD_REGISTRY;
+        return {...stamp, items: page.items.map((record) => {
+            const diagnostic = recordStatus(registry, record);
+            return diagnostic === null ? {record} : {record, diagnostic};
+        }), ...(page.next === undefined ? {} : {cursor: page.next})};
     }
 
     /**
      * 待处理、提示或已处理的一页（方法表 `pending`，model.md 输出 16、34、35）：内核自己的与插件诊断的按同一个全序排。
      * 每页都带完整与否、没算出与被截断的诊断、因插件停用而未计算的诊断、各组的总数，以及待定的决策与未处理的正文建议各有几条。
      */
-    pending(query: {readonly position?: ReadPosition; readonly mode?: Mode; readonly group?: PendingGroupName} = {}, cursor?: string, limit = 50): PendingPage | "chapter-not-found" | "line-not-found" | "cursor-stale" {
+    pending(query: {readonly position?: ReadPosition; readonly mode?: Mode; readonly group?: PendingGroupName} = {}, cursor?: string, limit = 50): PendingPage | PositionFailure | "line-not-found" | "cursor-stale" {
         const world = this.#world;
         const position = query.position ?? defaultPosition(world.options.order);
         const mode = query.mode ?? "actual";
@@ -615,7 +738,7 @@ export class WorldService {
     }
 
     /** 三组的计算：内核的待处理与提示，再调每个登记了的诊断（输出 34 的处理顺序见 diagnostics.ts）。按读取输入缓存。 */
-    #groups(world: World, position: ReadPosition, mode: Mode): PendingGroups | "chapter-not-found" | "line-not-found" {
+    #groups(world: World, position: ReadPosition, mode: Mode): PendingGroups | PositionFailure | "line-not-found" {
         const key = `${this.#stamp().inputDigest}|${String(this.#diagnosticsEpoch)}|${mode}|${stableStringify(position)}`;
         const cached = this.#groupsCache.get(key);
         if (cached !== undefined) return cached;
@@ -629,11 +752,18 @@ export class WorldService {
         const truncated: string[] = [];
         const registry = world.options.diagnostics ?? EMPTY_DIAGNOSTIC_REGISTRY;
         // 插件诊断按读取位置的线的视图算（DS：与内核的待处理同一条线）；线在上面已查过存在。
-        const view = this.#readViewOf(world, world.positionLine(position, mode));
+        const view = this.#readViewOf(world, world.positionLine(position));
         let tellings: Map<string, Telling> | undefined;
+        let holders: Map<string, string> | undefined;
         const findingPosition = (finding: Finding): {position: SortPosition; occurrence?: Occurrence} => {
             if (finding.at === undefined) return {position: null};
-            if (finding.at.kind === "placement") return {position: placementPosition(order, finding.at.placement)};
+            if (finding.at.kind === "placement") {
+                // 先后上的点（model.md 输出 31 的“发现”）：同一个键上已有变更时与它同一位置，让内核的项排在插件的发现前面；
+                // 没有变更用这个键时排在这个键所有位置的最前。
+                holders ??= keyHolders(world);
+                const holder = holders.get(finding.at.placement);
+                return {position: holder === undefined ? {layer: 0, rank: [finding.at.placement, "", 0, ""]} : changePosition(world, holder)};
+            }
             tellings ??= tellingsById(world);
             const telling = tellings.get(finding.at.telling);
             const located = telling === undefined ? undefined : this.#locator.locate(telling);
@@ -700,8 +830,8 @@ export class WorldService {
     time(query: TimeQuery, mode: Mode = "actual", cursor?: string, limit = 50, line?: string): (ReadStamp & {readonly answer: TimeAnswer; readonly cursor?: string}) | "cursor-stale" | "line-not-found" {
         const world = this.#world;
         // 线缺省取当前线（最新一章讲的线）；这条线在这个模式下读不到得 `line-not-found`（project.md 方法表 `time`）。
-        const on = line ?? world.positionLine(defaultPosition(world.options.order), mode);
-        if (world.lineAt({...defaultPosition(world.options.order), line: on}, mode) === undefined) return "line-not-found";
+        const on = line ?? world.positionLine(defaultPosition(world.options.order));
+        if (world.lineAt({...defaultPosition(world.options.order), line: on}) === undefined) return "line-not-found";
         return this.#pagedTime(this.#stampOf(world), answerTime(world.time(mode, on), world.options.time ?? DEFAULT_TIME, world.data, query), cursor, limit, {method: "time", query, mode, line: on});
     }
 
@@ -731,16 +861,14 @@ export class WorldService {
         const key = `${mode}|${grant.line}|${stableStringify(grant.until)}`;
         let state = byWorld.get(key);
         if (state === undefined) {
-            const order = world.options.order;
             const lineView = world.line(grant.line);
-            if (lineView === undefined) return timeState(new Map(), {changes: new Map(), entries: world.data.entries, order, createdAt: world.data.createdAt}, world.options.time ?? DEFAULT_TIME, mode, []);
+            if (lineView === undefined) return timeState(new Map(), {changes: new Map(), entries: world.data.entries}, world.options.time ?? DEFAULT_TIME, mode);
             const {records, engine} = lineView;
-            const visible = new Map([...records.changes].filter(([, change]) => placementWithin(order, grant, change.at)));
-            const plans = mode === "planned" ? [...visible.values()].filter((change) => change.kind === "plan" && change.status === "active" && engine.progress(change.id, grant.until) === "unfulfilled").map((change) => change.id) : [];
+            const visible = new Map([...records.changes].filter(([, change]) => changeWithin(engine.resolve, grant, change)));
             const settings = world.options.time ?? DEFAULT_TIME;
             // 回溯到的那一刻（输出 6）照样进网络；父线也按同一上限截，上限之后的说法不能收窄切口与触发处的差。
             const rollback = world.rollbackOf(grant.line, (parent) => this.#boundedTime(world, {...grant, line: parent}, mode));
-            state = timeState(visible, {changes: visible, entries: world.data.entries, order, createdAt: world.data.createdAt}, settings, mode, plans, rollback);
+            state = timeState(visible, {changes: visible, entries: world.data.entries}, settings, mode, rollback);
             byWorld.set(key, state);
             if (byWorld.size > 8) byWorld.delete(byWorld.keys().next().value!);
         }
@@ -781,9 +909,9 @@ export class WorldService {
         }
         let view = cached.views.get(line);
         if (view === undefined) {
-            const onLine: CanonReadView["onLine"] = (other, mode = "actual") => {
+            const onLine: CanonReadView["onLine"] = (other) => {
                 const entry = lineTable(world.data, world.options.order).lines.get(other);
-                if (other !== MAIN_LINE && (entry === undefined || !entry.exists[mode])) return {code: "line-not-found"};
+                if (other !== MAIN_LINE && (entry === undefined || !entry.exists)) return {code: "line-not-found"};
                 if (entry?.unbuildable !== null && entry !== undefined) return {code: "line-not-found", reason: entry.unbuildable};
                 return this.#readViewOf(world, other);
             };
@@ -812,10 +940,11 @@ export class WorldService {
 
     /** 打开一张视图：上限要在章序里；阶段 D 之前只有主线。 */
     openView(grant: ViewGrant): {readonly token: string} | "chapter-not-found" | {readonly code: "line-not-found"} {
-        // 线要存在（至少按计划模式）且可建（worldlines 输出 1、18）。
+        // 线要存在且可建（worldlines 输出 1、18）。
         const entry = lineTable(this.#world.data, this.#world.options.order).lines.get(grant.line);
-        if (grant.line !== MAIN_LINE && (entry === undefined || !entry.exists.planned || entry.unbuildable !== null)) return {code: "line-not-found"};
-        if (boundRank(this.#world.options.order, grant) === null) return "chapter-not-found";
+        if (grant.line !== MAIN_LINE && (entry === undefined || !entry.exists || entry.unbuildable !== null)) return {code: "line-not-found"};
+        const bound = this.#world.line(grant.line)?.engine.resolve(grant.until);
+        if (bound === undefined || typeof bound === "string") return "chapter-not-found";
         // 令牌不可预测：拿着它的读取在服务里只按令牌认，可猜的连续编号会让别的调用方冒用（远程门面另外只认调用方自己开的）。
         const token = `view-${globalThis.crypto.randomUUID()}`;
         this.#views.set(token, {...grant});
@@ -869,10 +998,12 @@ export class WorldService {
             return found;
         };
         const order = () => world.options.order;
+        /** 一张视图读取位置、变更先后时用的换算：令牌那条线的引擎。 */
+        const resolveOn = (found: ViewGrant): ResolvePosition => (position) => world.line(found.line)?.engine.resolve(position) ?? "chapter-not-found";
         const within = (method: string, position: ReadPosition | undefined): {grant: ViewGrant; position: ReadPosition} | "view-denied" => {
             const found = grant(method, position);
             if (found === "view-denied") return found;
-            if (position !== undefined && !positionWithin(order(), found, position)) return this.#deny(found, method, position);
+            if (position !== undefined && !positionWithin(resolveOn(found), order(), found, position)) return this.#deny(found, method, position);
             // 令牌只读它那条线（project 输出 24）：位置写了别的线拒，没写补上令牌的线。
             if (position?.line !== undefined && position.line !== found.line) return this.#deny(found, method, position);
             return {grant: found, position: {...(position ?? found.until), line: found.line}};
@@ -900,12 +1031,16 @@ export class WorldService {
                 return ok === "view-denied" ? ok : this.#lookupOn(world, names, ok.position);
             },
             presence: (person, filter = {}, cursor, limit = 50) => {
-                const found = chapters("presence", filter.from, filter.to);
+                // 一段的两头：章写成章 id，也可以写先后上的点；点晚于上限的拒（输出 45），章晚于上限所在的章的拒。
+                const found = chapters("presence", ...[filter.from, filter.to].map((end) => (typeof end === "string" ? end : undefined)));
                 if (found === "view-denied") return found;
+                for (const end of [filter.from, filter.to]) {
+                    if (end !== undefined && typeof end !== "string" && ((end.line !== undefined && end.line !== found.line) || !positionWithin(resolveOn(found), order(), found, end))) return this.#deny(found, "presence", filter);
+                }
                 // 按计划模式计入的计划按这次读到的位置算：给了更早的 `to` 就是那一章的末尾，否则是上限（上限是章首时，这一章里
                 // 已写的兑现还没发生）。上限只截、不替换调用方给的更早的范围。
-                const toEnd = filter.to === undefined ? undefined : ({kind: "chapter", chapter: filter.to, edge: "end"} as const);
-                const upTo = toEnd !== undefined && positionWithin(order(), found, toEnd) ? toEnd : found.until;
+                const toEnd: ReadPosition | undefined = filter.to === undefined ? undefined : typeof filter.to === "string" ? {kind: "chapter", chapter: filter.to, edge: "end"} : filter.to;
+                const upTo = toEnd !== undefined && positionWithin(resolveOn(found), order(), found, toEnd) ? toEnd : found.until;
                 // 令牌只读它那条线：筛选里写了别的线拒，没写补上令牌的线。
                 if (filter.line !== undefined && filter.line !== found.line) return this.#deny(found, "presence", filter);
                 const listed = listPresence(world, person, {...filter, ...(filter.to === undefined && found.until.kind === "chapter" ? {to: found.until.chapter} : {})}, upTo, found.line);
@@ -914,9 +1049,9 @@ export class WorldService {
                 const table = lineTable(world.data, order());
                 const visibleCause = (id: string): boolean => {
                     const target = world.data.changes.get(id);
-                    return target !== undefined && table.visible(found.line, id) && placementWithin(order(), found, target.at);
+                    return target !== undefined && table.visible(found.line, id) && changeWithin(resolveOn(found), found, target);
                 };
-                const page = this.#page(stamp, listed.changes.filter((change) => placementWithin(order(), found, change.at)), cursor, limit, {method: "presence", view: token, person, ...filter});
+                const page = this.#page(stamp, listed.changes.filter((change) => changeWithin(resolveOn(found), found, change)), cursor, limit, {method: "presence", view: token, person, ...filter});
                 if (page === "cursor-stale") return page;
                 return {...stamp, items: page.items.map((change) => ({change: projectViewedChange(change, visibleCause)})), uncast: listed.uncast, ...(page.next === undefined ? {} : {cursor: page.next})};
             },
@@ -931,15 +1066,15 @@ export class WorldService {
                 const stamp = this.#stampOf(world);
                 const scoped = {...filter, worldline: found.line, inView: found.line, ...(before === undefined ? {} : {before: {position: before.position, mode: filter.before!.mode}})};
                 // 计划的进展按上限算，不按全书：上限之后才兑现的计划在视图里是未兑现。
-                const matching = listChanges(world, scoped, found.until).filter((change) => placementWithin(order(), found, change.at));
+                const matching = listChanges(world, scoped, this.#locator).filter((change) => changeWithin(resolveOn(found), found, change));
                 const page = this.#page(stamp, matching, cursor, limit, {method: "changes", view: token, ...scoped});
                 if (page === "cursor-stale") return page;
                 const table = lineTable(world.data, order());
                 const visibleCause = (id: string): boolean => {
                     const target = world.data.changes.get(id);
-                    return target !== undefined && table.visible(found.line, id) && placementWithin(order(), found, target.at);
+                    return target !== undefined && table.visible(found.line, id) && changeWithin(resolveOn(found), found, target);
                 };
-                return {...stamp, items: page.items.map((change) => changeItem(world, projectViewedChange(change, visibleCause), found.line)), total: matching.length, ...(page.next === undefined ? {} : {cursor: page.next})};
+                return {...stamp, items: page.items.map((change) => changeItem(world, projectViewedChange(change, visibleCause), found.line, this.#locator, {discarded: false, chapterVisible: (chapter) => chapterWithin(order(), found, chapter)})), total: matching.length, ...(page.next === undefined ? {} : {cursor: page.next})};
             },
             chapters: () => {
                 const found = grant("chapters");
@@ -954,8 +1089,8 @@ export class WorldService {
                 // 点名的事、章晚于上限：拒（上限之后的事在这张视图里不存在）。
                 const named = query.kind === "event" ? [query.change] : query.kind === "between" ? [query.a, query.b] : query.kind === "age" ? [query.at] : [];
                 for (const id of named) {
-                    const at = world.data.changes.get(id)?.at;
-                    if (at !== undefined && !placementWithin(order(), found, at)) return this.#deny(found, "time", query);
+                    const target = world.data.changes.get(id);
+                    if (target !== undefined && !changeWithin(resolveOn(found), found, target)) return this.#deny(found, "time", query);
                 }
                 if (query.kind === "chapter" && !chapterWithin(order(), found, query.chapter)) return this.#deny(found, "time", query);
                 const state = this.#boundedTime(world, found, mode);
@@ -965,8 +1100,10 @@ export class WorldService {
                 const found = chapters("tellings", filter.from, filter.to, filter.until?.chapter);
                 if (found === "view-denied") return found;
                 if (filter.until !== undefined && !tellingPositionWithin(order(), found, filter.until)) return this.#deny(found, "tellings", filter.until);
+                // 令牌只读它那条线：筛选里写了别的线拒，没写补上令牌的线。
+                if (filter.line !== undefined && filter.line !== found.line) return this.#deny(found, "tellings", filter);
                 const stamp = this.#stampOf(world);
-                const page = this.#page(stamp, listTellings(world, this.#locator, filter).filter((item) => tellingWithin(order(), found, item) && tellingInLine(world, found.line, item)), cursor, limit, {method: "tellings", view: token, ...filter});
+                const page = this.#page(stamp, listTellings(world, this.#locator, {...filter, line: found.line}).filter((item) => tellingWithin(order(), found, item) && tellingInLine(world, found.line, item)), cursor, limit, {method: "tellings", view: token, ...filter});
                 if (page === "cursor-stale") return page;
                 return {...stamp, items: page.items, ...(page.next === undefined ? {} : {cursor: page.next})};
             },
@@ -1067,8 +1204,8 @@ export class WorldService {
     tree(parent: string | null, cursor: string | undefined, limit: number | undefined, at: {readonly position: ReadPosition; readonly mode: Mode}, excludeKinds?: readonly string[]): (ReadStamp & TreePage<TreeItemAt>) | "cursor-stale" | "chapter-not-found" | "line-not-found";
     tree(parent: string | null, cursor?: string, limit = 50, at?: {readonly position: ReadPosition; readonly mode: Mode}, excludeKinds?: readonly string[]): (ReadStamp & TreePage<TreeItem | TreeItemAt>) | "cursor-stale" | "chapter-not-found" | "line-not-found" {
         const world = this.#world;
-        if (at !== undefined && positionRank(world.options.order, at.position) === null) return "chapter-not-found" as const;
-        const engine = at === undefined ? undefined : world.lineAt(at.position, at.mode)?.engine;
+        if (at !== undefined && at.position.kind === "chapter" && !world.options.order.has(at.position.chapter)) return "chapter-not-found" as const;
+        const engine = at === undefined ? undefined : world.lineAt(at.position)?.engine;
         if (at !== undefined && engine === undefined) return "line-not-found" as const;
         const excluded = excludeKinds === undefined ? [] : [...new Set(excludeKinds)].sort();
         const excludedSet = new Set(excluded);
@@ -1134,7 +1271,7 @@ export class WorldService {
                 const item = {id: entry.id, name: entry.init.name, type: entry.type, folder: entry.folder, deleted: entry.deleted === true, hasChildren: visibleChildrenOf(entry.id).length > 0};
                 if (engine === undefined || at === undefined) return item;
                 const view = engine.entry(entry.id, at.position, at.mode);
-                const found = view === null || view === "chapter-not-found" ? undefined : view;
+                const found = view === null || typeof view === "string" ? undefined : view;
                 return {...item, nameAt: found?.name ?? entry.init.name, appeared: found?.appeared ?? false, sameAs: entry.sameAs ?? null};
             }),
             remaining: last === undefined ? 0 : children.length - children.indexOf(last) - 1,
@@ -1156,7 +1293,7 @@ export class WorldService {
         for (const entry of world.data.entries.values()) {
             if (entry.deleted === true) continue;
             const view = engine.entry(entry.id, position, "actual");
-            if (view === "chapter-not-found") return view;
+            if (typeof view === "string") return view;
             if (view === null || view.deleted || !view.appeared) continue;
             for (const name of names) if (view.name === name || view.aliases.includes(name)) found[name]!.push(entry.id);
         }
@@ -1168,24 +1305,26 @@ export class WorldService {
         const world = this.#world;
         // 套没套上与计划进展按 `worldline` 算，缺省当前线（活页夹最新一章末尾讲的线）。线不存在得 `line-not-found`。
         // 给了 `before` 而没写 `worldline`：按这个位置的线算（输出 31），不然子线上的变更套没套上会按最新一章讲的线判成 null。
-        const worldline = filter.worldline ?? (filter.before === undefined ? world.positionLine(defaultPosition(world.options.order)) : world.positionLine(filter.before.position, filter.before.mode));
+        const worldline = filter.worldline ?? (filter.before === undefined ? world.positionLine(defaultPosition(world.options.order)) : world.positionLine(filter.before.position));
         for (const line of [worldline, filter.inView]) if (line !== undefined && world.line(line) === undefined) return "line-not-found" as const;
         if (filter.before !== undefined) {
-            if (positionRank(world.options.order, filter.before.position) === null) return "chapter-not-found" as const;
-            if (world.lineAt(filter.before.position, filter.before.mode) === undefined) return "line-not-found" as const;
+            if (filter.before.position.kind === "chapter" && !world.options.order.has(filter.before.position.chapter)) return "chapter-not-found" as const;
+            if (world.lineAt(filter.before.position) === undefined) return "line-not-found" as const;
         }
         const stamp = this.#stamp();
-        const matching = listChanges(world, {...filter, worldline});
+        const matching = listChanges(world, {...filter, worldline}, this.#locator);
         // `before` 与 `order` 在 filter 里，随它进游标的读取参数（输出 19、31）：换了位置或顺序，旧游标作废。
         const page = this.#page(stamp, matching, cursor, limit, {method: "changes", ...filter, worldline});
         if (page === "cursor-stale") return page;
-        return {...stamp, items: page.items.map((change) => changeItem(world, change, worldline)), total: matching.length, ...(page.next === undefined ? {} : {cursor: page.next})};
+        return {...stamp, items: page.items.map((change) => changeItem(world, change, worldline, this.#locator)), total: matching.length, ...(page.next === undefined ? {} : {cursor: page.next})};
     }
 
     /** 讲述（方法表 `tellings`，model.md 输出 24 到 27；筛选与先后见 reads.ts）。 */
     tellings(filter: TellingFilter = {}, cursor?: string, limit = 50) {
         const stamp = this.#stamp();
-        const page = this.#page(stamp, listTellings(this.#world, this.#locator, filter), cursor, limit, {method: "tellings", ...filter});
+        // 给了线时只列这条线视图里的，类别（主序、补叙、预叙）也按它算；没给时列全部，类别按主线（reads.ts）。
+        const listed = listTellings(this.#world, this.#locator, filter);
+        const page = this.#page(stamp, filter.line === undefined ? listed : listed.filter((item) => tellingInLine(this.#world, filter.line!, item)), cursor, limit, {method: "tellings", ...filter});
         if (page === "cursor-stale") return page;
         return {...stamp, items: page.items, ...(page.next === undefined ? {} : {cursor: page.next})};
     }
@@ -1290,7 +1429,7 @@ export class WorldService {
     }
 
     /** 按请求 id 查结局（输出 16）。 */
-    outcome(requestId: string): {readonly published: true; readonly revision: string; readonly version: number} | {readonly published: false} | {readonly code: "write-unknown"} {
+    outcome(requestId: string): {readonly published: true; readonly revision: string; readonly version: number} | {readonly published: false} | {readonly code: "write-unknown"} | WorldFormatOutdated {
         const revision = this.#world.requested(requestId);
         if (revision !== undefined) return {published: true, revision: revision.id, version: revision.version};
         // 只读时日志可能没读全（坏行、外部改动）：内存里没有这个请求不等于没发布。
@@ -1366,7 +1505,7 @@ export class WorldService {
             if (query.kinds !== undefined && query.kinds.length > 0 && !query.kinds.includes(entry.type)) continue;
             if (query.types !== undefined && query.types.length > 0 && !query.types.some((type) => Object.values(entry.init.data).some((data) => data.type === type && data.removed !== true) || (entry.init.components ?? []).includes(type))) continue;
             const view = engine.entry(entry.id, position, "actual");
-            if (view === "chapter-not-found") return view;
+            if (typeof view === "string") return view;
             if (view === null || view.deleted) continue;
             const rankOf = (text: string): number | null => {
                 const lower = text.toLocaleLowerCase();
@@ -1404,7 +1543,7 @@ export class WorldService {
         const last = world.options.order.ids.at(-1);
         const position: ReadPosition = query.position ?? (last === undefined ? {kind: "initial"} : {kind: "chapter", chapter: last, edge: "end"});
         const mode = query.mode ?? "actual";
-        const line = world.lineAt(position, mode);
+        const line = world.lineAt(position);
         if (line === undefined) return "line-not-found" as const;
         let within: Set<string> | null = null;
         if (query.under !== undefined) {
@@ -1429,7 +1568,7 @@ export class WorldService {
             if (query.kinds !== undefined && query.kinds.length > 0 && !query.kinds.includes(entry.type)) continue;
             if (query.types !== undefined && query.types.length > 0 && !query.types.some((type) => Object.values(entry.init.data).some((data) => data.type === type && data.removed !== true) || (entry.init.components ?? []).includes(type))) continue;
             const view = line.engine.entry(entry.id, position, mode);
-            if (view === "chapter-not-found") return view;
+            if (typeof view === "string") return view;
             if (view === null || view.deleted) continue;
             if (needle !== "" && !view.name.toLocaleLowerCase().includes(needle) && !view.aliases.some((alias) => alias.toLocaleLowerCase().includes(needle))) continue;
             matched.push({entry, view});
@@ -1479,7 +1618,7 @@ export class WorldService {
         const last = world.options.order.ids.at(-1);
         const position: ReadPosition = query.position ?? (last === undefined ? {kind: "initial"} : {kind: "chapter", chapter: last, edge: "end"});
         const mode = query.mode ?? "actual";
-        if (world.lineAt(position, mode) === undefined) return "line-not-found" as const;
+        if (world.lineAt(position) === undefined) return "line-not-found" as const;
         const target = world.data.entries.get(query.entry);
         if (target === undefined || target.deleted === true) return "not-found" as const;
         const fixedField = (address: string, accept: (field: FieldDeclaration) => boolean): {readonly namespace: string; readonly field: FieldDeclaration} | null => {
@@ -1493,12 +1632,12 @@ export class WorldService {
         const detail = query.detail === undefined ? null : fixedField(query.detail, (field) => field.kind === "text");
         if (via === null || (query.detail !== undefined && detail === null)) return "invalid-input" as const;
         // 直接读引擎（同 `findEntries`），不经读取视图：读取视图每条都深冻结一份，逐条目扫时多三到四成（实现审查实测）。
-        const engine = world.lineAt(position, mode)!.engine;
+        const engine = world.lineAt(position)!.engine;
         const found: {readonly entry: Entry; readonly name: string; readonly detail?: string}[] = [];
         for (const entry of world.data.entries.values()) {
             if (entry.deleted === true) continue;
             const view = engine.entry(entry.id, position, mode);
-            if (view === "chapter-not-found") return view;
+            if (typeof view === "string") return view;
             if (view === null || view.deleted || !view.appeared) continue;
             const value = view.namespaces[via.namespace]?.fields[via.field.id]?.value;
             if (value === undefined || value === null || !fieldEntryTargets(via.field, value).includes(query.entry)) continue;
@@ -1674,7 +1813,7 @@ export class WorldService {
      * 从来没有合法的用内置公历，诊断写明用的是哪一份。词表不合法的项作废。诊断每次整份重算，设置修好以后消失。范围、打架与依据都按
      * 新的重算（换一份世界，读取输入的摘要随之变）。`previous` 是宿主存下的最近一次合法的历法（输出 16 的持久化由宿主做）。
      */
-    setTime(raw: {readonly calendar?: unknown; readonly fuzzy?: unknown; readonly previous?: Calendar}): Promise<{readonly calendar: Calendar; readonly valid: boolean}> {
+    setTime(raw: {readonly calendar?: unknown; readonly fuzzy?: unknown; readonly dayOne?: unknown; readonly previous?: Calendar}): Promise<{readonly calendar: Calendar; readonly valid: boolean}> {
         const run = () => {
             const checked = raw.calendar === undefined ? null : validateCalendar(raw.calendar);
             const diagnostics: ServiceDiagnostic[] = [];
@@ -1691,10 +1830,17 @@ export class WorldService {
                 calendar = this.#lastValidCalendar ?? GREGORIAN;
                 diagnostics.push({code: "calendar-invalid", problems: checked.problems, using: this.#lastValidCalendar === null ? "builtin" : "previous"});
             }
+            // 第 1 天按生效的那份历法校验（设置里的历法不合法时是上一份合法的）；不合法就作废、按没给算（canon.time 输出 20）。
+            let dayOne: DayOne | undefined;
+            if (raw.dayOne !== undefined && raw.dayOne !== null) {
+                const problem = dayOneProblem(compiledOf(calendar), raw.dayOne);
+                if (problem === null) dayOne = deepFreeze(structuredClone(raw.dayOne as DayOne));
+                else diagnostics.push({code: "calendar-invalid", problems: [problem], using: checked === null || checked.ok ? "current" : this.#lastValidCalendar === null ? "builtin" : "previous"});
+            }
             const fuzzy = resolveFuzzy(raw.fuzzy, calendar);
             if (fuzzy.problems.length > 0) diagnostics.push({code: "fuzzy-word-invalid", problems: fuzzy.problems});
             this.#timeDiagnostics = diagnostics;
-            this.#world = this.#world.withOptions({...this.#world.options, time: {calendar, fuzzy: fuzzy.table}});
+            this.#world = this.#world.withOptions({...this.#world.options, time: {calendar, fuzzy: fuzzy.table, ...(dayOne === undefined ? {} : {dayOne})}});
             return {calendar, valid: checked === null || checked.ok};
         };
         const next = this.#queue.then(run, run);
@@ -1702,7 +1848,7 @@ export class WorldService {
         return next;
     }
 
-    setRegistries(registries: {readonly registry?: ComponentRegistry; readonly marks?: MarkRegistry; readonly diagnostics?: DiagnosticRegistry; readonly tags?: TagRegistry}): Promise<void> {
+    setRegistries(registries: {readonly registry?: ComponentRegistry; readonly marks?: MarkRegistry; readonly records?: RecordRegistry; readonly diagnostics?: DiagnosticRegistry; readonly tags?: TagRegistry}): Promise<void> {
         const run = () => {
             this.#noteDiagnostics(registries.diagnostics);
             const before = this.#world.options;
@@ -1713,6 +1859,8 @@ export class WorldService {
             // 类型或字段声明变了（输出 34）。`digest` 不含显示名与给 Agent 的说明，所以另比整份类型。
             const after = this.#world.options;
             const components = after.registry !== before.registry && stableStringify(after.registry.types) !== stableStringify(before.registry.types);
+            // 插件记录种类的登记变了（读取输入的摘要里的 `registry.records`）：project.md 输出 34 没有单列，按 207 行“给已有事件加种类不升版本”加 `records`。
+            const records = recordTypes(after.records) !== recordTypes(before.records);
             // 诊断声明与标注种类也比完整的内容：读取输入的摘要只含 `[id, 版本]`，级别、显示名这些改了而版本没改，摘要不变。
             const diagnostics = diagnosticDeclarations(after.diagnostics) !== diagnosticDeclarations(before.diagnostics);
             const marks = markTypes(after.marks) !== markTypes(before.marks);
@@ -1721,6 +1869,7 @@ export class WorldService {
             if (components) this.#emit({kind: "inputChanged", what: "components"});
             if (diagnostics) this.#emit({kind: "inputChanged", what: "diagnostics"});
             if (marks) this.#emit({kind: "inputChanged", what: "marks"});
+            if (records) this.#emit({kind: "inputChanged", what: "records"});
             if (tagsChanged) this.#emit({kind: "inputChanged", what: "tags"});
         };
         const next = this.#queue.then(run, run);
@@ -1730,7 +1879,7 @@ export class WorldService {
 
     /* ---------- 独占写入（输出 10） ---------- */
 
-    acquireExclusive(label: string): {readonly token: string; readonly expires: number} | {readonly code: "busy"; readonly holder: string; readonly since: number} {
+    acquireExclusive(label: string): {readonly token: string; readonly expires: number} | {readonly code: "busy"; readonly holder: string; readonly since: number} | WorldFormatOutdated {
         this.#expireLease();
         if (this.#lease !== null) return {code: "busy", holder: this.#lease.label, since: this.#lease.since};
         const now = this.#ports.clock();
@@ -1911,4 +2060,15 @@ export class WorldService {
     #page<T>(stamp: ReadStamp, items: readonly T[], cursor: string | undefined, limit: number, params: {readonly method: string} & Readonly<Record<string, unknown>>): {readonly items: readonly T[]; readonly next?: string} | "cursor-stale" {
         return pageOf(stamp, items, cursor, limit, params, this.#ports.digest);
     }
+}
+
+/** 每个先后键上 id 最小的那条变更（发现落在先后键上时，与它排在同一位置）。 */
+function keyHolders(world: World): Map<string, string> {
+    const holders = new Map<string, string>();
+    for (const change of world.data.changes.values()) {
+        if (change.at === undefined) continue;
+        const held = holders.get(change.at);
+        if (held === undefined || compareIds(change.id, held) < 0) holders.set(change.at, change.id);
+    }
+    return holders;
 }

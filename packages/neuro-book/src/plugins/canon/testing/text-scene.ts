@@ -166,11 +166,13 @@ export async function textScene(root: string): Promise<TextScene> {
         ready: async () => world,
         setComponents: () => undefined,
         setMarks: () => undefined,
+        setRecords: () => undefined,
         setDiagnostics: () => undefined,
         setTags: () => undefined,
         registerDiagnostics: () => () => undefined,
         reportDataVersion: () => undefined,
         setTime: () => undefined,
+        reloadBinder: async () => undefined,
         stop: async () => undefined,
     };
     await field.project(1, [{id: "test.canon-world", entries: [{id: "project", location: "project", activationEvents: ["onStartup"], remoteProvides: [canonWorldContract], activate: () => ({

@@ -110,7 +110,7 @@ defineExpose({clearOwn: () => (own.value = "")});
                         <span class="character-card__portrait-action"><span class="i-lucide-image-up size-3.5" aria-hidden="true" />{{ text("card.changeImage") }}</span>
                     </button>
                     <slot name="editor" :id="props.image.field" :anchor="anchors[props.image.field] ?? null" />
-                    <button v-if="props.image.mark !== undefined" type="button" class="character-card__mark character-card__mark--button nb-ui-focus-ring self-start" :data-origins="props.image.field" @click="emit('origins', props.image!.field, $event.currentTarget as HTMLElement)">{{ props.image.mark }}</button>
+                    <button v-if="props.image.mark !== undefined" type="button" class="character-card__mark character-card__mark--button character-card__mark--under nb-ui-focus-ring self-start" :title="props.image.mark" :data-origins="props.image.field" @click="emit('origins', props.image!.field, $event.currentTarget as HTMLElement)">{{ props.image.mark }}</button>
                 </div>
             </Transition>
             <div v-if="props.image === null && props.portrait.status !== 'unavailable'" class="character-card__portrait-slot">
@@ -153,7 +153,7 @@ defineExpose({clearOwn: () => (own.value = "")});
                                 <Transition name="nb-ui-switch" mode="out-in"><span :key="fact.text ?? ''">{{ fact.text ?? text("card.fill") }}</span></Transition>
                             </button>
                             <slot name="editor" :id="fact.id" :anchor="anchors[fact.id] ?? null" />
-                            <button v-if="fact.mark !== undefined && fact.text !== null" type="button" class="character-card__mark character-card__mark--button nb-ui-focus-ring" :data-origins="fact.id" @click="emit('origins', fact.id, $event.currentTarget as HTMLElement)">{{ fact.mark }}</button>
+                            <button v-if="fact.mark !== undefined && fact.text !== null" type="button" class="character-card__mark character-card__mark--button nb-ui-focus-ring" :title="fact.mark" :data-origins="fact.id" @click="emit('origins', fact.id, $event.currentTarget as HTMLElement)">{{ fact.mark }}</button>
                             <DropdownMenu
                                 v-if="fact.own === true"
                                 :items="[{id: 'rename', label: text('card.rename')}, {id: 'remove', label: text('card.remove'), tone: 'danger'}]"
@@ -211,7 +211,7 @@ defineExpose({clearOwn: () => (own.value = "")});
                         <slot name="passage-editor" :id="props.condition.id" :anchor="anchors[props.condition.id] ?? null" />
                     </div>
                     <!-- 语义档的来历就在它的细节里（起点与之后记下的各句）：“第 N 章改过”展开细节。 -->
-                    <button v-if="props.condition.mark !== undefined && props.condition.text !== null" type="button" class="character-card__mark character-card__mark--button nb-ui-focus-ring" :aria-expanded="props.conditionOpen" :data-origins="props.condition.id" @click="emit('toggle-condition')">{{ props.condition.mark }}</button>
+                    <button v-if="props.condition.mark !== undefined && props.condition.text !== null" type="button" class="character-card__mark character-card__mark--button character-card__mark--aside nb-ui-focus-ring" :title="props.condition.mark" :aria-expanded="props.conditionOpen" :data-origins="props.condition.id" @click="emit('toggle-condition')">{{ props.condition.mark }}</button>
                     <Transition name="character-card-lift">
                         <div v-if="props.conditionOpen" class="character-card__detail" data-condition-detail>
                             <slot name="condition-detail" :id="props.condition.id" />
@@ -224,7 +224,7 @@ defineExpose({clearOwn: () => (own.value = "")});
         <section v-for="passage in props.passages" :key="passage.id" class="character-card__section" :data-passage="passage.id">
             <header>
                 <h3>{{ passage.label }}</h3>
-                <button v-if="passage.mark !== undefined && passage.text !== null" type="button" class="character-card__mark character-card__mark--button nb-ui-focus-ring" :data-origins="passage.id" @click="emit('origins', passage.id, $event.currentTarget as HTMLElement)">{{ passage.mark }}</button>
+                <button v-if="passage.mark !== undefined && passage.text !== null" type="button" class="character-card__mark character-card__mark--button nb-ui-focus-ring" :title="passage.mark" :data-origins="passage.id" @click="emit('origins', passage.id, $event.currentTarget as HTMLElement)">{{ passage.mark }}</button>
             </header>
             <button
                 :ref="keep(passage.id)"
@@ -393,10 +393,25 @@ defineExpose({clearOwn: () => (own.value = "")});
     font-size: var(--text-xs);
     color: var(--status-danger);
 }
+/* 标记可以是“「一句话」改过”（一句话最多 16 字），在 390 宽的条目页放不下：它比值、标题更愿意让出宽度（flex-shrink 大），放不下时单行截断，全文在悬停提示与按钮读屏名里。 */
 .character-card__mark {
-    flex-shrink: 0;
+    flex: 0 100 auto;
+    min-width: 3rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: var(--text-xs);
     color: var(--text-muted);
+}
+/* 立绘下面的标记：宽度跟立绘（0 宽进内容宽度的计算、再撑满），不能把立绘这一栏撑宽。 */
+.character-card__mark--under {
+    width: 0;
+    min-width: 100%;
+    text-align: left;
+}
+/* 语义档行尾那一格是 auto 列，标记的内容宽度会撑大这一列：封顶让它收缩。 */
+.character-card__mark--aside {
+    max-width: 45cqw;
 }
 .character-card__mark--button {
     padding: 0 0.25rem;

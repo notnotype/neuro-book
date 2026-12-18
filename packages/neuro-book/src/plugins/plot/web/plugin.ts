@@ -12,7 +12,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {defineComponent, h} from "vue";
 import type {PropType} from "vue";
 
-import {CANON_ENTRIES_VIEW_ID, CANON_ENTRY_TABS_POINT, CANON_OPEN_CHAPTER_COMMAND, CANON_TAG_VIEWS_POINT, canonReadsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT} from "nbook/plugins/canon/shared/contracts";
+import {CANON_ENTRIES_VIEW_ID, CANON_ENTRY_TABS_POINT, CANON_TAG_VIEWS_POINT, canonReadsKey, OPEN_ENTRY_COMMAND, PERSON_COMPONENT, REL_COMPONENT} from "nbook/plugins/canon/shared/contracts";
 import type {EntryTabDeclaration} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {ComponentViewContext, EntryTabContext} from "nbook/plugins/canon/web/component-views";
@@ -27,15 +27,26 @@ import {OPEN_VIEW_COMMAND} from "nbook/plugins/workbench/shared/contracts";
 
 import {descriptor} from "../plugin";
 import {VIEW_TAG_IDS} from "../shared/declarations";
-import {DECISIONS_PAGE, LEDGER_PAGE, OPEN_DECISIONS_COMMAND, OPEN_LEDGER_COMMAND, OPEN_SECRETS_COMMAND, OPEN_WORKSHOP_COMMAND, SECRETS_PAGE, WORKSHOP_PAGE} from "../shared/sidebar";
+import {
+    CAUSAL_NET_PAGE,
+    CHAPTER_ARRANGE_PAGE,
+    DECISIONS_PAGE,
+    LEDGER_PAGE,
+    OPEN_ARRANGE_COMMAND,
+    OPEN_CAUSAL_NET_COMMAND,
+    OPEN_DECISIONS_COMMAND,
+    OPEN_LEDGER_COMMAND,
+    OPEN_SECRETS_COMMAND,
+    SECRETS_PAGE,
+} from "../shared/sidebar";
 import {plotText} from "../shared/text";
 import {createPlotAuthorClient} from "./author";
 import type {PlotAuthorClient} from "./author";
+import {createPlotBeatsSharedStore} from "./beats/shared-store";
 import {tableTitle} from "./pages";
-import type {DecisionsPageState, GoalsPageState, LedgerPageState, PlotTable, SecretsPageState, WorkshopPageState} from "./pages";
-import {setPendingWorkshopLine} from "./workshop-intent";
+import type {CausalNetPageState, ChapterArrangePageState, DecisionsPageState, GoalsPageState, LedgerPageState, PlotTable, SecretsPageState} from "./pages";
 
-export {DECISIONS_PAGE, LEDGER_PAGE, OPEN_DECISIONS_COMMAND, OPEN_LEDGER_COMMAND, OPEN_SECRETS_COMMAND, OPEN_WORKSHOP_COMMAND, SECRETS_PAGE, WORKSHOP_PAGE};
+export {CAUSAL_NET_PAGE, CHAPTER_ARRANGE_PAGE, DECISIONS_PAGE, LEDGER_PAGE, OPEN_ARRANGE_COMMAND, OPEN_CAUSAL_NET_COMMAND, OPEN_DECISIONS_COMMAND, OPEN_LEDGER_COMMAND, OPEN_SECRETS_COMMAND, SECRETS_PAGE};
 export const GOALS_PAGE = "nbook.plot.goals";
 export const OPEN_GOALS_COMMAND = "nbook.plot.open-goals";
 /** 人物页的附加分页“目标”（紧跟 `rel`，输出 17）。 */
@@ -45,7 +56,8 @@ export const EXPERIENCE_TAB = "nbook.plot.experience";
 
 /** 无参数的单例页面，刷新后恢复；标题由约定键补（`editorPages.<本地 id>.title`）。 */
 const TABLE_PAGE: Omit<EditorPageDeclaration, "title"> = {icon: "i-lucide-table-2", restore: true};
-const WORKSHOP_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {icon: "i-lucide-git-branch", restore: true};
+const CAUSAL_NET_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {icon: "i-lucide-network", restore: true};
+const CHAPTER_ARRANGE_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {icon: "i-lucide-columns-3", restore: true};
 const DECISIONS_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> = {icon: "i-lucide-circle-help", restore: true};
 
 /** 人物页“目标”分页：紧跟 `nbook.canon.rel`（含空态分页）。 */
@@ -54,10 +66,12 @@ const GOALS_DECLARATION: EntryTabDeclaration = {requires: PERSON_COMPONENT, afte
 const EXPERIENCE_DECLARATION: EntryTabDeclaration = {requires: PERSON_COMPONENT, icon: "i-lucide-footprints"};
 
 const NO_ARGS = Type.Object({}, {additionalProperties: false});
-const WORKSHOP_ARGS = Type.Object({line: Type.Optional(Type.String({minLength: 1}))}, {additionalProperties: false});
+const OPEN_CAUSAL_NET_ARGS = Type.Object({beat: Type.Optional(Type.String())}, {additionalProperties: false});
+const OPEN_ARRANGE_ARGS = Type.Object({chapter: Type.Optional(Type.String())}, {additionalProperties: false});
 /** 都只改这个窗口的布局（打开页面），不改作品；Agent 读剧情走 `canon.*` eval 方法。 */
 const COMMAND_DECLARATIONS: Readonly<Record<string, WrittenCommandDeclaration>> = {
-    [OPEN_WORKSHOP_COMMAND]: {category: plotText("commands.category"), description: "Open the Story Workshop dual-tree view, optionally focusing one plotline.", args: WORKSHOP_ARGS, effect: "write", expose: {agent: "never"}},
+    [OPEN_CAUSAL_NET_COMMAND]: {category: plotText("commands.category"), description: "Open the Causal Net canvas of story beats, scenes, causes and worldlines.", args: OPEN_CAUSAL_NET_ARGS, effect: "write", expose: {agent: "never"}},
+    [OPEN_ARRANGE_COMMAND]: {category: plotText("commands.category"), description: "Open the Chapter Arrange canvas to place story beats into chapters, volumes and perspectives.", args: OPEN_ARRANGE_ARGS, effect: "write", expose: {agent: "never"}},
     [OPEN_SECRETS_COMMAND]: {category: plotText("commands.category"), description: "Open the Who Knows What table: each secret, who knows it, what the reader knows, and how it will be revealed.", args: NO_ARGS, effect: "write", expose: {agent: "never"}},
     [OPEN_LEDGER_COMMAND]: {category: plotText("commands.category"), description: "Open the foreshadowing ledger: each foreshadowing thread, its stage, when it was last mentioned and what is planned next.", args: NO_ARGS, effect: "write", expose: {agent: "never"}},
     [OPEN_DECISIONS_COMMAND]: {category: plotText("commands.category"), description: "Open the pending decisions and constraints table.", args: NO_ARGS, effect: "write", expose: {agent: "never"}},
@@ -120,7 +134,8 @@ export const plotBrowserPlugin: PluginDefinition = {
         // 命令服务可选：只装读取层的测试窗口没有工作台，也没有命令。
         dependencies: [{key: canonReadsKey}, {key: commandServiceKey, required: false}],
         contributions: [
-            {capability: EDITOR_PAGES_POINT, id: WORKSHOP_PAGE, declaration: WORKSHOP_PAGE_DECLARATION},
+            {capability: EDITOR_PAGES_POINT, id: CAUSAL_NET_PAGE, declaration: CAUSAL_NET_PAGE_DECLARATION},
+            {capability: EDITOR_PAGES_POINT, id: CHAPTER_ARRANGE_PAGE, declaration: CHAPTER_ARRANGE_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: SECRETS_PAGE, declaration: TABLE_PAGE},
             {capability: EDITOR_PAGES_POINT, id: LEDGER_PAGE, declaration: TABLE_PAGE},
             {capability: EDITOR_PAGES_POINT, id: DECISIONS_PAGE, declaration: DECISIONS_PAGE_DECLARATION},
@@ -138,21 +153,31 @@ export const plotBrowserPlugin: PluginDefinition = {
             const client = createPlotAuthorClient(() => context.remote);
             const execute = (id: string, args: unknown): void => void commands?.execute(id, args);
             const open = (id: string): void => execute(OPEN_ENTRY_COMMAND, {id});
-            const openChapter = async (chapter: string): Promise<{readonly opened: boolean; readonly reason?: string}> => {
-                if (commands === null) return {opened: false, reason: "no-file"};
-                const res = await commands.execute(CANON_OPEN_CHAPTER_COMMAND, {chapter});
-                if (res.ok && typeof res.value === "object" && res.value !== null && "opened" in res.value) {
-                    return res.value as {readonly opened: boolean; readonly reason?: string};
-                }
-                return {opened: false, reason: "no-file"};
-            };
+            // 窗口级共用拍商店（因果网图 t59 与章节编排 t60 共用此单实例，负责共用选中、串行写队列与真修订撤销栈）
+            const beatsStore = createPlotBeatsSharedStore(reads, client, {
+                openRevision: (revision) => execute("nbook.canon.open-receipt", {revision}),
+            });
+            context.scope.register({kind: "plot-beats-store", label: `${descriptor.id} beats store`, value: beatsStore, release: (value) => value.dispose()});
             const missing: CommandResult<unknown> = {ok: false, code: "unavailable", reason: "no command service in this window"};
             const commandImplementations: Record<string, CommandImplementation> = {
-                [OPEN_WORKSHOP_COMMAND]: {
-                    run: async (args) => {
-                        const line = typeof (args as {line?: unknown} | undefined)?.line === "string" ? (args as {line: string}).line : null;
-                        if (line !== null) setPendingWorkshopLine(line);
-                        return commands === null ? missing : commands.execute(OPEN_PAGE_COMMAND, {id: WORKSHOP_PAGE});
+                [OPEN_CAUSAL_NET_COMMAND]: {
+                    run: async (rawArgs) => {
+                        if (commands === null) return missing;
+                        const args = rawArgs as {readonly beat?: string} | undefined;
+                        if (typeof args?.beat === "string" && args.beat.trim() !== "") {
+                            beatsStore.requestBeatJump(args.beat);
+                        }
+                        return commands.execute(OPEN_PAGE_COMMAND, {id: CAUSAL_NET_PAGE});
+                    },
+                },
+                [OPEN_ARRANGE_COMMAND]: {
+                    run: async (rawArgs) => {
+                        if (commands === null) return missing;
+                        const args = rawArgs as {readonly chapter?: string} | undefined;
+                        if (typeof args?.chapter === "string" && args.chapter.trim() !== "") {
+                            beatsStore.requestChapterJump(args.chapter);
+                        }
+                        return commands.execute(OPEN_PAGE_COMMAND, {id: CHAPTER_ARRANGE_PAGE});
                     },
                 },
                 [OPEN_SECRETS_COMMAND]: {run: async () => (commands === null ? missing : commands.execute(OPEN_PAGE_COMMAND, {id: SECRETS_PAGE}))},
@@ -163,7 +188,16 @@ export const plotBrowserPlugin: PluginDefinition = {
             return {
                 contributions: {
                     [EDITOR_PAGES_POINT]: {
-                        [WORKSHOP_PAGE]: tablePage<WorkshopPageState>("workshop", () => import("./components/workshop/StoryWorkshopPage.vue"), () => ({position: "", planned: false, mode: "carrier", causalView: "outline", line: null, carrier: null, selected: null, localCausalManual: null}), {reads, client, open, openChapter}),
+                        [CAUSAL_NET_PAGE]: tablePage<CausalNetPageState>("causalNet", () => import("./components/beats/CausalNetPage.vue"), () => ({worldId: "", direction: "auto"}), {
+                            reads,
+                            beatsStore,
+                            openArrange: (chapterId?: string) => execute(OPEN_ARRANGE_COMMAND, chapterId ? {chapter: chapterId} : {}),
+                        }),
+                        [CHAPTER_ARRANGE_PAGE]: tablePage<ChapterArrangePageState>("arrange", () => import("./components/beats/ChapterArrangePage.vue"), () => ({direction: "auto", layout: "single"}), {
+                            reads,
+                            beatsStore,
+                            openCausalNet: (beatId: string | null) => execute(OPEN_CAUSAL_NET_COMMAND, beatId ? {beat: beatId} : {}),
+                        }),
                         [SECRETS_PAGE]: tablePage<SecretsPageState>("secrets", () => import("./components/SecretsPage.vue"), () => ({position: "", planned: false, segment: "all", people: null}), {reads, client, open}),
                         [LEDGER_PAGE]: tablePage<LedgerPageState>("ledger", () => import("./components/LedgerPage.vue"), () => ({position: "", planned: false, segment: "unpaid"}), {reads, client, open}),
                         [DECISIONS_PAGE]: tablePage<DecisionsPageState>("decisions", () => import("./components/DecisionsPage.vue"), () => ({position: "", planned: false, segment: "pending"}), {reads, client, open}),

@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
 
-import {addRow, chapter, end, PlotWorld, present} from "../testing/world";
+import {addRow, afterBeat, chapter, end, PlotWorld, present} from "../testing/world";
 import {GOAL_DIAGNOSTIC_IDS} from "../shared/declarations";
 import {goalDiagnostics, STALLED_AFTER_CHAPTERS} from "./goal-checks";
 
@@ -51,7 +51,8 @@ describe("plot.goals 输出 3、验收 1：前提变了", () => {
         expect(run(w, GOAL_DIAGNOSTIC_IDS.premiseChanged, end("ch5"))).toHaveLength(1);
         // 目标的 `隐秘` 指向的知识点：持有者从目标出场起 knows，不是哪条变更造成的。
         const hidden = w.point("星瑾想查哥哥", jin);
-        w.goal("别让人知道她在查", jin, {隐秘: {ref: hidden}, 基于: [{id: hidden}]}, {appears: chapter("ch2")});
+        const ch2Beat = w.change(chapter("ch2"));
+        w.goal("别让人知道她在查", jin, {隐秘: {ref: hidden}, 基于: [{id: hidden}]}, {appears: afterBeat(ch2Beat)});
         expect(run(w, GOAL_DIAGNOSTIC_IDS.premiseChanged, end("ch5")).map((finding) => finding.key.objects)).not.toContainEqual(expect.arrayContaining([{kind: "entry", id: hidden}]));
         expect(find).toBeDefined();
     });

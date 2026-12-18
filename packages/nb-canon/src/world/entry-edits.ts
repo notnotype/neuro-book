@@ -15,14 +15,16 @@
 
 import {parsePath} from "../core/address";
 import {addExact, exactProblem, subtractExact} from "../core/decimal";
-import {chapterEnd, compareRanks, positionRank} from "../core/position";
+import {chapterEnd, compareRanks} from "../core/position";
 import {sameJson, stableStringify} from "../core/stable-json";
 import {valueAt, type ViewValue} from "../core/view-value";
 import {effectiveFields, generateFieldId, type ComponentType} from "../components/registry";
-import type {Actor, Address, Entry, EntryEdits, EntryOp, FieldDeclaration, FieldDraft, NamespaceData, NewEntry, Patch, Placement, ReadPosition, StoryChange, WriteRequest} from "../core/schema";
-import {LOCAL_ID_PREFIX} from "../core/ids";
+import type {Actor, Address, Entry, EntryEdits, EntryOp, FieldDeclaration, FieldDraft, NamespaceData, NewEntry, Patch, ReadPosition, RelativeAt, StoryChange, StoryChangeDraft, WriteRequest} from "../core/schema";
+import {compareIds, LOCAL_ID_PREFIX} from "../core/ids";
 import {fieldOf} from "../engine/reference";
-import type {OriginStep} from "../engine/types";
+import {eventRank} from "../engine/events";
+import type {OriginStep, PositionFailure} from "../engine/types";
+import {landingAt} from "./landing";
 import {MAIN_LINE} from "../lines/table";
 import {defaultLayout, normalizeBlockSource, normalizeLayout} from "../render/syntax";
 import {replaceTextTempIds} from "./references";
@@ -36,13 +38,14 @@ import type {Problem, World, WriteFailure, WriteResult} from "./world";
 export type EditRoute =
     | {readonly kind: "init"}
     | {readonly kind: "patch"; readonly change: string; readonly patch: number}
-    | {readonly kind: "change"; readonly at: Placement}
+    | {readonly kind: "change"; readonly at: string; readonly line: string}
     | {readonly kind: "entry"};
 
 /** 就地改与批量编辑共用的失败；批量编辑里带 `op`（第几项，从 0 起）。 */
 export type EditFailure =
     | WriteFailure
     | {readonly code: "chapter-not-found"}
+    | {readonly code: "position-invalid"}
     | {readonly code: "line-not-found"}
     | {readonly code: "value-conflict"; readonly current: unknown; readonly op?: number}
     | {readonly code: "accumulated-value"; readonly origins: readonly OriginStep[]; readonly op?: number}
@@ -64,8 +67,8 @@ export const STORY_CHANGE_TMP = "tmp:edit";
 
 /** 读回核对：发布后这一项该看到什么。剧情变化在新变更之后的那一点读（输出 25），改设定在读取位置读。 */
 type Expect =
-    | {readonly op: number; readonly at: Address; readonly story: boolean; readonly value: unknown}
-    | {readonly op: number; readonly at: Address; readonly story: boolean; readonly has: string; readonly present: boolean};
+    | {readonly op: number; readonly at: Address; readonly value: unknown}
+    | {readonly op: number; readonly at: Address; readonly has: string; readonly present: boolean};
 
 /**
  * 一项操作写下的东西在候选对象里的位置：发布前的校验按对象与路径报问题，靠它对回是第几项（输出 25）。`under` 时这个位置下面的
@@ -120,42 +123,32 @@ function defaultPosition(world: World): ReadPosition {
 }
 
 /** 一个地址在某个位置上的值、是否不完整、所在命名空间是否可写。 */
-export function currentAt(world: World, position: ReadPosition, at: Address): ViewValue | "chapter-not-found" | "line-not-found" {
+export function currentAt(world: World, position: ReadPosition, at: Address): ViewValue | PositionFailure | "line-not-found" {
     const line = world.lineAt(position);
     if (line === undefined) return "line-not-found";
     const view = line.engine.entry(at.entry, position, "actual");
-    return view === "chapter-not-found" ? view : valueAt(view, at.path);
+    return typeof view === "string" ? view : valueAt(view, at.path);
+}
+
+/** 路由里新变更的键与线要等候选世界发布出来才有（键由预解析生成，可能还带局部重键）：`checkPlan` 补上。 */
+function storyRoute(position: ReadPosition): EditRoute {
+    return {kind: "change", at: "", line: position.line ?? MAIN_LINE};
 }
 
 /**
- * 剧情变化在读取位置的排序键：开头落在本章最前（最小键减一），末尾落在本章最后（最大键加一）（输出 18）。只看读取位置那条线视图里的
- * 记录（worldlines 输出 19）：切口在本章时它在视图里，所以末尾的键必然晚于切口；开头落在切口之前的写入由线的规则拒收。
+ * 在读取位置新记的一条定了、已记账的变更，带这一批的补丁与一条读取位置的讲述（revisions.md 输出 8）：作者写的来源是界面 `ui`，Agent
+ * 与后台任务写的是手记 `note`，`anchor` 是这次写入的请求 id，章与 `edge` 取自读取位置；章里第几由写入时排（`telling-writes.ts`）。
+ * `at` 写成相对读取位置换算出的点的位置，键由预解析生成。主线的 `line` 不存（存下来的形状）。
  */
-function keyAt(world: World, position: ReadPosition & {readonly kind: "chapter"}): number {
-    const {records} = world.lineAt(position)!;
-    const keys: number[] = [];
-    for (const change of records.changes.values()) if (change.at.kind === "chapter" && change.at.chapter === position.chapter) keys.push(change.at.key);
-    for (const check of records.checks.values()) if (check.place.kind === "chapter" && check.place.chapter === position.chapter) keys.push(check.place.key);
-    if (keys.length === 0) return 0;
-    return position.edge === "start" ? Math.min(...keys) - 1 : Math.max(...keys) + 1;
-}
-
-/** 剧情变化落在哪：读取位置那一章的最前或最后。安放里省略主线（存下来的形状），别的线照写。 */
-function storyPlacement(world: World, position: ReadPosition & {readonly kind: "chapter"}): Placement {
-    return {kind: "chapter", chapter: position.chapter, key: keyAt(world, position), ...(position.line === undefined || position.line === MAIN_LINE ? {} : {line: position.line})};
-}
-
-/** 在读取位置新记的一条已写变更，带这一批的补丁。 */
-function storyChange(world: World, position: ReadPosition & {readonly kind: "chapter"}, by: Actor, text: string, patches: readonly Patch[]): StoryChange {
+function storyChange(position: ReadPosition & {readonly kind: "chapter"}, at: RelativeAt, requestId: string, by: Actor, text: string, patches: readonly Patch[]): StoryChangeDraft {
     return {
         id: STORY_CHANGE_TMP,
-        kind: "written",
+        booked: true,
         text,
-        at: storyPlacement(world, position),
-        told: [],
+        at,
+        ...(position.line === undefined || position.line === MAIN_LINE ? {} : {line: position.line}),
+        told: [{source: by.kind === "author" ? "ui" : "note", anchor: requestId, chapter: position.chapter, edge: position.edge}],
         involves: [...new Set(patches.map((patch) => patch.at.entry))],
-        lines: [],
-        links: [],
         patches: [...patches],
         status: "active",
         by,
@@ -207,19 +200,19 @@ function writeInit(entry: Entry, path: string, value: unknown): boolean {
 
 /** 后面改过同一地址的记录（输出 8 的结果另外列出）。 */
 export function laterRecords(world: World, position: ReadPosition, at: Address): string[] {
-    const rank = positionRank(world.options.order, position);
-    if (rank === null) return [];
-    const ids: string[] = [];
+    const view = world.lineAt(position);
+    if (view === undefined) return [];
+    const rank = view.engine.resolve(position);
     const last = world.options.order.ids.at(-1);
-    if (last === undefined) return ids;
-    const origins = world.lineAt(position)?.engine.origins(at, {...chapterEnd(last), ...(position.line === undefined ? {} : {line: position.line})}, "actual");
-    if (origins === undefined || origins === "chapter-not-found") return ids;
+    if (typeof rank === "string" || last === undefined) return [];
+    const origins = view.engine.origins(at, {...chapterEnd(last), ...(position.line === undefined ? {} : {line: position.line})}, "actual");
+    if (typeof origins === "string") return [];
+    const ids: string[] = [];
     for (const step of origins) {
         if (step.kind !== "patch") continue;
-        const change = world.data.changes.get(step.change);
-        if (change === undefined || change.at.kind !== "chapter") continue;
-        const index = world.options.order.index(change.at.chapter);
-        if (index !== undefined && compareRanks([1, index, change.at.key], rank) > 0) ids.push(step.change);
+        const change = view.records.changes.get(step.change);
+        const placed = change === undefined ? null : eventRank(view.records, change);
+        if (placed !== null && compareRanks(placed, rank) > 0) ids.push(step.change);
     }
     return [...new Set(ids)];
 }
@@ -236,7 +229,8 @@ function touchedBy(world: World, position: ReadPosition, entry: string, matches:
         if (change.status === "undone") continue;
         if (change.patches.some((patch) => patch.at.entry === entry && matches(patch))) ids.push(change.id);
     }
-    return ids;
+    // 变更表的遍历顺序随线的建法（增量或重建）而变；结果进拒收原因，按 id 排才不随之变。
+    return ids.sort(compareIds);
 }
 
 /** 列表元素被碰过：增删这个 id、整表赋值、改它下面的地址；子线上从父线带过来的（来历里有带过去的一步）也算。 */
@@ -539,7 +533,10 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
     const position = resolveLine(world, input.position ?? defaultPosition(world));
     const line = world.lineAt(position);
     if (line === undefined) return {ok: false, failure: {code: "line-not-found"}};
-    if (positionRank(world.options.order, position) === null && position.kind === "chapter") return {ok: false, failure: {code: "chapter-not-found"}};
+    if (position.kind === "chapter" && !world.options.order.has(position.chapter)) return {ok: false, failure: {code: "chapter-not-found"}};
+    // 剧情变化落在读取位置换算出的点上：换算不出的先拒收；键空间用尽在发布时的预解析里报（`order-exhausted`）。
+    const landed = landingAt(world, position);
+    if (landed === "chapter-not-found" || landed === "position-invalid") return {ok: false, failure: {code: landed}};
     const storyAt = position.kind === "chapter" ? position : null;
     if (intent === "story" && storyAt === null) return {ok: false, failure: {code: "intent-not-allowed"}};
     const allCreate = input.ops.every((op) => op.op === "create");
@@ -565,7 +562,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
 
     const current = (at: Address, index: number): ViewValue | {readonly ok: false; readonly failure: EntryEditFailure} => {
         const value = currentAt(world, position, at);
-        if (value === "chapter-not-found" || value === "line-not-found") return {ok: false, failure: {code: value}};
+        if (typeof value === "string") return {ok: false, failure: {code: value}};
         if (!value.available) return {ok: false, failure: {code: "field-unavailable", op: index}};
         return value;
     };
@@ -639,7 +636,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                 if (routed.patch !== undefined) story.push(routed.patch);
                 routes.push(routed.route);
                 locate(index, routed.route, op.at);
-                expects.push({op: index, at: op.at, story: intent === "story", value: next});
+                expects.push({op: index, at: op.at, value: next});
                 addresses.push(op.at);
                 break;
             }
@@ -651,8 +648,8 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                 const sum = exactProblem(op.delta) === null ? addExact(value.value, op.delta) : null;
                 if (sum === null) return problem(index, "number-out-of-range", "delta is out of range or has more than 4 decimals");
                 story.push({op: "add", at: op.at, value: op.delta, basis: {kind: "author"}});
-                routes.push({kind: "change", at: storyPlacement(world, storyAt!)});
-                expects.push({op: index, at: op.at, story: true, value: sum});
+                routes.push(storyRoute(storyAt!));
+                expects.push({op: index, at: op.at, value: sum});
                 addresses.push(op.at);
                 break;
             }
@@ -663,7 +660,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                 if (declarationAt(world, entry, op.at)?.precision !== "semantic") return problem(index, "type-mismatch", "the field is not a semantic field; record a delta or edit it in place");
                 if (op.read !== undefined && !sameRead(value.value, op.read)) return {ok: false, failure: {code: "value-conflict", current: value.value, op: index}};
                 story.push({op: "note", at: op.at, value: op.text});
-                routes.push({kind: "change", at: storyPlacement(world, storyAt!)});
+                routes.push(storyRoute(storyAt!));
                 addresses.push(op.at);
                 break;
             }
@@ -685,7 +682,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                 draft.fresh.add(`${op.at.entry}/${parsed.namespace}.${parsed.field}[${element.id as string}]`);
                 if (intent === "story") {
                     story.push({op: "listAdd", at: op.at, value: element as never});
-                    routes.push({kind: "change", at: storyPlacement(world, storyAt!)});
+                    routes.push(storyRoute(storyAt!));
                 } else {
                     const data = entry.init.data[parsed.namespace];
                     if (data === undefined || data.removed === true) return {ok: false, failure: {code: "field-unavailable", op: index}};
@@ -693,7 +690,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                     data.fields[parsed.field] = [...list, element];
                     routes.push({kind: "init"});
                 }
-                expects.push({op: index, at: op.at, story: intent === "story", has: element.id as string, present: true});
+                expects.push({op: index, at: op.at, has: element.id as string, present: true});
                 addresses.push(op.at);
                 break;
             }
@@ -706,7 +703,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                 if (!Array.isArray(value.value) || !(value.value as Array<{id?: unknown}>).some((item) => item.id === parsed.element)) return problem(index, "element-missing", "the element is not in the list at this position");
                 if (intent === "story") {
                     story.push({op: "listRemove", at: list, value: parsed.element});
-                    routes.push({kind: "change", at: storyPlacement(world, storyAt!)});
+                    routes.push(storyRoute(storyAt!));
                 } else {
                     const touched = elementTouchedBy(world, position, op.at.entry, list.path, parsed.element);
                     const entry = draft.entry(op.at.entry)!;
@@ -716,7 +713,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                     entry.init.data[parsed.namespace]!.fields[parsed.field] = (initList as Array<{id?: unknown}>).filter((item) => item.id !== parsed.element);
                     routes.push({kind: "init"});
                 }
-                expects.push({op: index, at: list, story: intent === "story", has: parsed.element, present: false});
+                expects.push({op: index, at: list, has: parsed.element, present: false});
                 addresses.push(op.at);
                 break;
             }
@@ -727,7 +724,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                 if (intent === "story") {
                     for (const alias of op.add ?? []) story.push({op: "aliasAdd", at, value: alias});
                     for (const alias of op.remove ?? []) story.push({op: "aliasRemove", at, value: alias});
-                    routes.push({kind: "change", at: storyPlacement(world, storyAt!)});
+                    routes.push(storyRoute(storyAt!));
                 } else {
                     for (const alias of op.remove ?? []) {
                         const touched = touchedBy(world, position, op.entry, (patch) => patch.at.path === "entry.aliases" && (patch.op === "set" || patch.value === alias));
@@ -736,8 +733,8 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                     entry.init.aliases = [...entry.init.aliases.filter((alias) => !(op.remove ?? []).includes(alias)), ...(op.add ?? []).filter((alias) => !entry.init.aliases.includes(alias))];
                     routes.push({kind: "init"});
                 }
-                for (const alias of op.add ?? []) expects.push({op: index, at, story: intent === "story", has: alias, present: true});
-                for (const alias of op.remove ?? []) expects.push({op: index, at, story: intent === "story", has: alias, present: false});
+                for (const alias of op.add ?? []) expects.push({op: index, at, has: alias, present: true});
+                for (const alias of op.remove ?? []) expects.push({op: index, at, has: alias, present: false});
                 addresses.push(at);
                 break;
             }
@@ -754,7 +751,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                     // 补丁里不写 `after` 是插在最前（apply.ts）。操作里不写是放在这个位置上最后一块之后，写 `null` 才是最前。
                     if (!tails.has(op.entry)) {
                         const view = line.engine.entry(op.entry, position, "actual");
-                        tails.set(op.entry, view !== null && view !== "chapter-not-found" ? view.text.at(-1)?.id ?? null : null);
+                        tails.set(op.entry, view !== null && typeof view !== "string" ? view.text.at(-1)?.id ?? null : null);
                     }
                     const tail = tails.get(op.entry)!;
                     // 补丁照旧一条条套、每条都插在自己的锚点正后面，所以要排成写的先后，后一项得挂在这一批里上一项后面：不写 `after`
@@ -768,7 +765,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                     }
                     story.push({op: "addBlock", at, value: {source: op.source, after: anchor} as never});
                     if (anchor === tail) tails.set(op.entry, id);
-                    routes.push({kind: "change", at: storyPlacement(world, storyAt!)});
+                    routes.push(storyRoute(storyAt!));
                     targets.push({op: index, ref: {kind: "change", id: STORY_CHANGE_TMP}, path: `patches[${String(story.length - 1)}]`});
                 } else if (op.after === undefined) {
                     entry.init.text.push({id, source: op.source});
@@ -784,7 +781,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                     routes.push({kind: "init"});
                     targets.push({op: index, ref: {kind: "entry", id: op.entry}, path: `init.${at.path}`});
                 }
-                expects.push({op: index, at, story: intent === "story", value: op.source});
+                expects.push({op: index, at, value: op.source});
                 addresses.push(at);
                 break;
             }
@@ -795,7 +792,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                 if (entry.deleted === true) return {ok: false, failure: {code: "field-unavailable", op: index}};
                 if (intent === "story") {
                     story.push({op: "removeBlock", at: op.at, value: null as never});
-                    routes.push({kind: "change", at: storyPlacement(world, storyAt!)});
+                    routes.push(storyRoute(storyAt!));
                 } else {
                     // 被碰过也包括被当作锚点：有变更把新块挂在它后面时删它，那条变更就套不上（`textTouches`）。
                     const touched = textTouches(world, op.at.entry).get(block) ?? [];
@@ -803,7 +800,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
                     entry.init.text = entry.init.text.filter((candidate) => candidate.id !== block);
                     routes.push({kind: "init"});
                 }
-                expects.push({op: index, at: op.at, story: intent === "story", value: undefined});
+                expects.push({op: index, at: op.at, value: undefined});
                 addresses.push(op.at);
                 break;
             }
@@ -946,7 +943,7 @@ export function planEntries(world: World, raw: EntryEdits): EntryPlanned {
     for (const id of draft.created) puts.push({ref: {kind: "entry", id}, after: draft.entries.get(id)!});
     for (const [id, entry] of draft.entries) if (!draft.created.has(id)) puts.push({ref: {kind: "entry", id}, after: entry});
     for (const [id, change] of draft.changes) puts.push({ref: {kind: "change", id}, after: change});
-    if (story.length > 0) puts.push({ref: {kind: "change", id: STORY_CHANGE_TMP}, after: storyChange(world, storyAt!, input.by, input.title, story)});
+    if (story.length > 0) puts.push({ref: {kind: "change", id: STORY_CHANGE_TMP}, after: storyChange(storyAt!, landed as RelativeAt, input.requestId, input.by, input.title, story)});
     const request: WriteRequest = {
         requestId: input.requestId,
         by: input.by,
@@ -993,7 +990,7 @@ function routeSet(world: World, draft: Draft, position: ReadPosition, intent: "c
             if (delta === null || exactProblem(next) !== null) return problem(index, "number-out-of-range", "value is out of range");
             patch = {op: "add", at, value: delta, basis: {kind: "author"}};
         } else patch = {op: at.path.startsWith("text[") ? "replaceBlock" : "set", at, value: structuredClone(next) as never, ...(typeof next === "number" ? {basis: {kind: "author"} as const} : {})};
-        return {route: {kind: "change", at: storyPlacement(world, position as ReadPosition & {kind: "chapter"})}, patch};
+        return {route: storyRoute(position), patch};
     }
     if (value.incomplete) return {ok: false, failure: {code: "incomplete-field", op: index}};
     const parsed = parsePath(at.path);
@@ -1005,7 +1002,7 @@ function routeSet(world: World, draft: Draft, position: ReadPosition, intent: "c
         return {route: {kind: "init"}};
     }
     const back = writeBack(world, position, at);
-    if (back.kind === "chapter-not-found" || back.kind === "line-not-found") return {ok: false, failure: {code: back.kind}};
+    if (back.kind === "chapter-not-found" || back.kind === "position-invalid" || back.kind === "line-not-found") return {ok: false, failure: {code: back.kind}};
     // 带过去的值不是哪条记录写的：要改它，在这条线上记一条剧情变化（worldlines 输出 19）。
     if (back.kind === "carried") return {ok: false, failure: {code: "validation-failed", problems: [{code: "carried-value", path: `ops[${String(index)}]`, message: "the value was carried over from another world line; record a story change on this line instead"}]}};
     if (back.kind === "accumulated") return {ok: false, failure: {code: "accumulated-value", origins: back.origins, op: index}};
@@ -1050,20 +1047,15 @@ export function checkPlan(plan: EntryPlan, result: WriteResult, before: World): 
     }
     const changeId = result.ids[STORY_CHANGE_TMP];
     for (const expect of plan.expects) {
-        let got: unknown;
-        if (expect.story) {
-            const slot = changeId === undefined ? null : result.world.lineAt(plan.position)?.engine.slotAfter(changeId, expect.at) ?? null;
-            got = slot?.value;
-        } else {
-            const after = currentAt(result.world, plan.position, expect.at);
-            got = after === "chapter-not-found" || after === "line-not-found" ? undefined : after.value;
-        }
+        // 剧情变化的新变更带一条读取位置的讲述并入主序（model.md 输出 43），所以与创作修改一样在读取位置读回。
+        const read = currentAt(result.world, plan.position, expect.at);
+        const got: unknown = typeof read === "string" ? undefined : read.value;
         // 写进主文字的临时 id 发布时换成了正式 id（components.md 输出 18）：期望的文字照同一份换法算。只有与旧块相同的文字是原样
         // 留着的、不换（`replaceRequestTempIds` 只换新写的）：这时期望的是没换的原文。
         const text = "value" in expect && typeof expect.value === "string" && expect.at.path.startsWith("text[") ? expect.value : undefined;
         const kept = text !== undefined && (() => {
             const old = currentAt(before, plan.position, expect.at);
-            return old !== "chapter-not-found" && old !== "line-not-found" && old.value === text;
+            return typeof old !== "string" && old.value === text;
         })();
         const wanted = !("value" in expect) ? undefined : text !== undefined && !kept ? replaceTextTempIds(text, result.ids, result.world.options.tags ?? null) : expect.value;
         const matches = "value" in expect
@@ -1072,7 +1064,10 @@ export function checkPlan(plan: EntryPlan, result: WriteResult, before: World): 
         if (!matches) return {ok: false, failure: {code: "result-mismatch", got, op: expect.op}};
     }
     const later = [...new Set(plan.addresses.flatMap((at) => laterRecords(result.world, plan.position, at)))];
-    return {...result, routes: plan.routes, laterRecords: later};
+    // 新变更的键与线在候选世界里才定下来（预解析生成，可能带局部重键）。
+    const created = changeId === undefined ? undefined : result.world.data.changes.get(changeId);
+    const routes = plan.routes.map((route) => (route.kind === "change" && created?.at !== undefined ? {...route, at: created.at} : route));
+    return {...result, routes, laterRecords: later};
 }
 
 export type EntryEditResult = (Extract<WriteResult, {ok: true}> & {readonly routes: readonly EditRoute[]; readonly laterRecords: readonly string[]}) | {readonly ok: false; readonly failure: EntryEditFailure};
@@ -1118,7 +1113,7 @@ export function editEntries(world: World, input: EntryEdits, time: string, optio
     }
     const planned = planEntries(world, input);
     if (!planned.ok) return planned;
-    return checkPlan(planned, world.publish(planned.request, time, digest), world);
+    return checkPlan(planned, world.publish(planned.request, time, digest, {readingTellings: true}), world);
 }
 
 /** 只算不发布（输出 25 与 22）：与写入同一份方案；用一个没人用过的请求 id 去算，返回时写回调用方的请求 id。 */
@@ -1127,6 +1122,6 @@ export function previewEntries(world: World, input: EntryEdits, time: string): E
     if (!planned.ok) return planned;
     let requestId = `preview:${planned.request.requestId}`;
     while (world.requested(requestId) !== undefined) requestId = `preview:${requestId}`;
-    const result = checkPlan(planned, world.preview({...planned.request, requestId}, time), world);
+    const result = checkPlan(planned, world.preview({...planned.request, requestId}, time, {readingTellings: true}), world);
     return result.ok ? {...result, revision: {...result.revision, requestId: planned.request.requestId}} : result;
 }

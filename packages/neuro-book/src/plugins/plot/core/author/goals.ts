@@ -9,6 +9,7 @@
 import type {CanonReadView, Mode, ReadPosition} from "@notnotype/nb-canon/schema";
 
 import {ENTRY_TYPES} from "../../shared/declarations";
+import {isPositionFailure} from "../change-index";
 import {goalQuiet, STALLED_AFTER_CHAPTERS} from "../goal-checks";
 import {conflictsOf, readGoal} from "../goals";
 import type {GoalConflict, GoalRead} from "../goals";
@@ -69,7 +70,7 @@ function authorGoal(view: CanonReadView, goal: GoalRead, position: ReadPosition,
 /** 一个人的态度表（他身上 `rel.关系` 的每一行）。 */
 export function attitudesOf(view: CanonReadView, person: string, position: ReadPosition, mode: Mode): AuthorAttitude[] {
     const read = view.entry(person, position, mode);
-    if (read === null || read === "chapter-not-found") return [];
+    if (read === null || isPositionFailure(read)) return [];
     const field = read.namespaces.rel?.fields.关系;
     const rows = Array.isArray(field?.value) ? (field.value as Array<Record<string, unknown>>) : [];
     // 没归纳的只是内核列出的那几行（components.md 输出 20），不是整张表。

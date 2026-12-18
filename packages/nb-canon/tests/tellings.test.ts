@@ -6,7 +6,7 @@ import {createTestTmpRoot, removeMarkedTmpRoot, TMP_MARKER_FILE} from "@notnotyp
 import {buildRegistry, type StoryChange, type TellingDraft, type WriteRequest} from "../src/index";
 import type {WorldService} from "../src/node/index";
 import {openTestService} from "./fixtures/service";
-import {PERSON} from "./fixtures/world";
+import {chapter, PERSON, written} from "./fixtures/world";
 
 let root = "";
 let services: WorldService[] = [];
@@ -27,8 +27,10 @@ async function open(texts: Map<string, string>): Promise<WorldService> {
 }
 
 let sequence = 0;
+/** 同一章里的变更各占一个章内序号（先后键相同的两条写不进去）；变更放在它第一条讲述所在的章。 */
 function change(told: TellingDraft[], extra: Partial<StoryChange> = {}): StoryChange {
-    return {id: "tmp:c", kind: "written", text: "讲到", at: {kind: "chapter", chapter: told.find((telling) => telling.chapter !== undefined)?.chapter ?? "ch1", key: 0}, told: told as StoryChange["told"], involves: [], lines: [], links: [], patches: [], status: "active", by: {kind: "author"}, ...extra};
+    const home = told.find((telling) => telling.chapter !== undefined)?.chapter ?? "ch1";
+    return {...written("tmp:c", chapter(home, ++sequence), [], {text: "讲到", told: told as StoryChange["told"], ...extra}), told: told as StoryChange["told"]} as StoryChange;
 }
 
 /** 写一条新的剧情变更，返回它的 id。 */

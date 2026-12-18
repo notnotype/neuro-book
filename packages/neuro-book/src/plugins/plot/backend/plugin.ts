@@ -16,7 +16,10 @@ import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {CANON_BUDGET_BYTES, canonProjectKey, encodedBytes} from "nbook/plugins/canon/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import type {CanonProject} from "nbook/plugins/canon/shared/contracts";
+import {currentProjectKey} from "nbook/shared/projects";
 
+import {isPositionFailure} from "../core/change-index";
+import {beatCheckDiagnostics, causalCheckMatches} from "../core/beats/checks";
 import {foreshadowDiagnostics, ledger} from "../core/foreshadowing";
 import {beforeWriting} from "../core/before-writing";
 import {composeBrief} from "../core/brief";
@@ -33,6 +36,7 @@ import {remoteAuthor} from "./author";
 import {digest, fail, fitted, latest, lineViewOf, pagedList} from "./results";
 import type {Failure, Ok} from "./results";
 import {plotAuthorContract} from "../shared/author";
+import {plotBeatsContract} from "../shared/beats";
 import {plotWorldContract} from "../shared/contracts";
 import {checkDiagnostics} from "../core/checks/diagnostics";
 import {readerKnown, revealDependencies, secretLedger} from "../core/checks/ledgers";
@@ -42,6 +46,8 @@ import {plotModelContract} from "../shared/model";
 import {InstructionSnapshotSchema, plotInstructionsContract, type InstructionSnapshot} from "../shared/instructions";
 import {remoteCheckModels} from "./check-models";
 import {createChecks, writeBackDependencies} from "./checks";
+import {BinderManager} from "./binder";
+import {PlacementStore, remoteBeatsPlacement} from "./placement";
 import {PlotStore, type ChapterTable} from "./store";
 
 
@@ -86,7 +92,8 @@ function remotePlot(canon: CanonProject, viewpoints: Viewpoints, instructions: C
                 const mode = input.mode ?? "actual";
                 const view = lineViewOf(main, position, mode);
                 if ("ok" in view) return view;
-                if (view.positionKey(position) === null) return fail("chapter-not-found");
+                const pk = view.positionKey(position);
+                if (isPositionFailure(pk)) return fail(pk);
                 const index = knowingIndex(view, input.mode ?? "actual", position);
                 const rows = input.point === undefined ? index.all(input.person) : [index.effective(input.person, input.point)].filter((row) => row !== null);
                 return pagedList(view, rows, input, {method: "knowing", person: input.person, point: input.point ?? null, position, mode: input.mode ?? "actual"});
@@ -96,7 +103,8 @@ function remotePlot(canon: CanonProject, viewpoints: Viewpoints, instructions: C
                 const mode = input.mode ?? "actual";
                 const view = lineViewOf(main, position, mode);
                 if ("ok" in view) return view;
-                if (view.positionKey(position) === null) return fail("chapter-not-found");
+                const pk = view.positionKey(position);
+                if (isPositionFailure(pk)) return fail(pk);
                 const present = experienceChanges(view, input.mode ?? "actual", position, input.person);
                 return pagedList(view, present.changes, input, {method: "experience", person: input.person, position, mode: input.mode ?? "actual"}, {uncast: present.uncast});
             }),
@@ -104,7 +112,8 @@ function remotePlot(canon: CanonProject, viewpoints: Viewpoints, instructions: C
                 const position = input.position ?? latest(main);
                 const view = lineViewOf(main, position, input.mode ?? "actual");
                 if ("ok" in view) return view;
-                if (view.positionKey(position) === null) return fail("chapter-not-found");
+                const pk = view.positionKey(position);
+                if (isPositionFailure(pk)) return fail(pk);
                 const conflicts = conflictsOf(view, input.goal, position, input.mode ?? "actual");
                 // 目标不存在、已删或在这个位置还没出场：同 canon 的 `not-found`（canon.project 的失败码）。
                 if (conflicts === null) return fail("not-found");
@@ -115,7 +124,8 @@ function remotePlot(canon: CanonProject, viewpoints: Viewpoints, instructions: C
                 const position = input.position ?? latest(main);
                 const view = lineViewOf(main, position, input.mode ?? "actual");
                 if ("ok" in view) return view;
-                if (view.positionKey(position) === null) return fail("chapter-not-found");
+                const pk = view.positionKey(position);
+                if (isPositionFailure(pk)) return fail(pk);
                 return pagedList(view, ledger(view, position, input.mode ?? "actual", input.filter ?? {}), input, {method: "ledger", position, mode: input.mode ?? "actual", filter: input.filter ?? {}});
             }),
             goals: (input) => withView((main) => {
@@ -123,7 +133,8 @@ function remotePlot(canon: CanonProject, viewpoints: Viewpoints, instructions: C
                 const mode = input.mode ?? "actual";
                 const view = lineViewOf(main, position, mode);
                 if ("ok" in view) return view;
-                if (view.positionKey(position) === null) return fail("chapter-not-found");
+                const pk = view.positionKey(position);
+                if (isPositionFailure(pk)) return fail(pk);
                 return pagedList(view, goalTable(view, position, mode, input.filter ?? {}), input, {method: "goals", position, mode, filter: input.filter ?? {}});
             }),
             decisionsFor: (input) => withView((main) => {
@@ -131,7 +142,7 @@ function remotePlot(canon: CanonProject, viewpoints: Viewpoints, instructions: C
                 // 只取这一章讲的线（分段的取各段的线）：每条线一份。
                 const mode = input.mode ?? "actual";
                 const lines = [...new Set(main.chapterLines(input.chapter).map((segment) => segment.line))];
-                const views = lines.map((line) => (line === main.line ? main : main.onLine(line, "planned")));
+                const views = lines.map((line) => (line === main.line ? main : main.onLine(line)));
                 const failed = views.find((found) => "code" in found);
                 if (failed !== undefined && "code" in failed) return fail(failed.code);
                 const rows = (views as CanonReadView[]).flatMap((view, index) => involvedDecisions(view, input.chapter, mode).map((decision) => ({line: lines[index]!, ...decision})));
@@ -170,6 +181,13 @@ function remotePlot(canon: CanonProject, viewpoints: Viewpoints, instructions: C
             viewpointLookup: (input) => withViewpoint(input.handle, "viewpoint.lookup", (viewpoint) => viewpoint.lookup(input.names)),
             viewpointExperience: (input) => withViewpoint(input.handle, "viewpoint.experience", (viewpoint) => viewpoint.experience(), (viewpoint, experience) => pagedList(viewpoint.view, experience.items, input, {method: "viewpoint.experience", handle: input.handle}, {uncast: experience.uncast})),
             viewpointKnowing: (input) => withViewpoint(input.handle, "viewpoint.knowing", (viewpoint) => viewpoint.knowing(input.who), (viewpoint, rows) => pagedList(viewpoint.view, rows, input, {method: "viewpoint.knowing", handle: input.handle, who: input.who})),
+            causalCheck: (input) => withView((main) => {
+                const lineView = input.line === main.line ? main : main.onLine(input.line);
+                if ("code" in lineView) return fail(lineView.code);
+                const pk = lineView.positionKey(input.position);
+                if (isPositionFailure(pk)) return fail(pk);
+                return {ok: true as const, value: [...causalCheckMatches(lineView, input.kind, input.position)]};
+            }),
         },
         events: {},
     };
@@ -181,20 +199,24 @@ export const plotProjectPlugin: PluginDefinition = {
         id: "project",
         location: "project",
         activationEvents: ["onStartup"],
-        dependencies: [{key: canonProjectKey}, {key: storageKey}, {key: diagnosticsKey}],
-        remoteProvides: [plotWorldContract, plotInstructionsContract, plotChecksContract, plotAuthorContract],
+        dependencies: [{key: canonProjectKey}, {key: storageKey}, {key: diagnosticsKey}, {key: currentProjectKey}],
+        remoteProvides: [plotWorldContract, plotInstructionsContract, plotChecksContract, plotAuthorContract, plotBeatsContract],
         activate: async (context) => {
             const canon = context.services.require(canonProjectKey);
             const diagnostics = context.services.require(diagnosticsKey);
+            const currentProject = context.services.require(currentProjectKey);
             const warn = (event: string, detail: string) => void diagnostics.record({level: "warn", event, message: detail, source: {plugin: descriptor.id}});
             // 落盘的表（这个项目实例的所有调用方与诊断计算共用，放在闭包里，不放模块级：同一进程里可以有几个项目）。读完才登记：读完之前
             // 剧情的诊断是“不完整”，不是“查过，没有发现”。读不出来时依赖这几张表的诊断不登记，一直标“不完整”。
-            const store = new PlotStore(context.services.require(storageKey), warn);
+            const storage = context.services.require(storageKey);
+            const store = new PlotStore(storage, warn);
+            const placementStore = new PlacementStore(storage, warn);
+            const binderManager = new BinderManager(currentProject.root, canon, warn);
             const instructions = store.table<InstructionSnapshot>({key: "plot-instruction", shape: 1, schema: InstructionSnapshotSchema});
             const selfReports = store.table<SelfReport>({key: "plot-self-report", shape: 1, schema: SelfReportSchema});
             const records = store.table<CheckRecord>({key: "plot-check", shape: 2, schema: CheckRecordSchema});
             const dependencyTable = store.table<CheckDependencies>({key: "plot-check-deps", shape: 1, schema: CheckDependenciesSchema, cache: true});
-            const failed = await store.load(context.signal);
+            const [failed] = await Promise.all([store.load(context.signal), placementStore.load()]);
             const usable = failed === null;
             if (!usable) warn("plot.store.unavailable", `${failed.code}: ${failed.detail}`);
             const report = () => canon.reportDataVersion(store.dataVersion);
@@ -210,7 +232,7 @@ export const plotProjectPlugin: PluginDefinition = {
                 writeBack: writeBackDependencies(store, records, dependencyTable, warn),
                 warn,
             });
-            canon.register({compute: {...knowingDiagnostics(), ...foreshadowDiagnostics(), ...goalDiagnostics(), ...decisionDiagnostics(), ...guardDiagnostics(digest), ...(usable ? {...instructionDiagnostics(instructions), ...checkDiagnostics(source, digest)} : {})}, dataVersion: store.dataVersion});
+            canon.register({compute: {...knowingDiagnostics(), ...foreshadowDiagnostics(), ...goalDiagnostics(), ...decisionDiagnostics(), ...guardDiagnostics(digest), ...beatCheckDiagnostics(), ...(usable ? {...instructionDiagnostics(instructions), ...checkDiagnostics(source, digest)} : {})}, dataVersion: store.dataVersion});
             const checks = createChecks({canon, store, instructions, selfReports, checks: records, dependencies: dependencyTable, models: remoteCheckModels(context.remote.use(plotModelContract)), digest, pluginVersion: descriptor.version, dependenciesOf: (view, chapter, followUps, concerned) => source.dependencies(view, chapter, followUps, concerned) ?? "", changed: report, stop: context.signal, warn});
             context.scope.register({kind: "plot-checks", label: `${descriptor.id} checks`, value: checks, release: (value) => value.release()});
             // 每个调用方一份：它打开的视角记在这里，调用方实例失效时关掉对应的内核视图。
@@ -291,7 +313,8 @@ export const plotProjectPlugin: PluginDefinition = {
                         const mode = input.mode ?? "actual";
                         const view = lineViewOf(snapshot.view, position, mode);
                         if ("ok" in view) return view;
-                        if (view.positionKey(position) === null) return fail("chapter-not-found");
+                        const pk = view.positionKey(position);
+                        if (isPositionFailure(pk)) return fail(pk);
                         return pagedList(view, secretLedger(view, position, mode), input, {method: "secretLedger", position, mode});
                     },
                     readerKnown: async (input) => {
@@ -308,7 +331,8 @@ export const plotProjectPlugin: PluginDefinition = {
                 events: {},
             }));
             const authorRemote = provideRemote(plotAuthorContract, () => remoteAuthor(canon));
-            return {remote: [remote, instructionsRemote, checksRemote, authorRemote]};
+            const beatsRemote = provideRemote(plotBeatsContract, () => remoteBeatsPlacement(placementStore, binderManager));
+            return {remote: [remote, instructionsRemote, checksRemote, authorRemote, beatsRemote]};
         },
     })],
 };

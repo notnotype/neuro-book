@@ -172,7 +172,7 @@ export const fixtures: LabFixture[] = [
             const model = {
                 text: "被扒手偷了",
                 place: "第 3 章",
-                kind: "已写",
+                kind: "已发生",
                 status: "active" as const,
                 statusText: "生效",
                 heldReason: "",
@@ -193,7 +193,7 @@ export const fixtures: LabFixture[] = [
                 {id: "activation-invalid", label: "改成生效：校验不过", input: {props: {status: "normal" as const, model: held, activation: {preview: null, previewing: false, error: "没有通过检查：quote does not contain 300", recheck: false, saving: false, locked: true}}}},
                 {id: "blocked", label: "写不了：“改”不可用，章节文件没找到", input: {props: {status: "normal" as const, model, blocked: "第 3 章记账正在写，写完以后才能改", chapterMissing: "3"}}},
                 {id: "missing", label: "找不到", input: {props: {status: "missing" as const}}},
-                {id: "active-english", label: "英文界面", input: {props: {status: "normal" as const, model: {...model, text: "Pickpocketed", place: "Chapter 3", kind: "written", statusText: "in effect", quotes: [{key: "t1", quote: "Her wallet was gone", source: "Chapter 3 text", chapter: "3"}], involved: [{id: "xingxia", name: "Xingxia"}], patches: [{index: 0, line: "Xingxia's Savings −300", basis: {text: "estimate: about 300", estimate: true}, editable: true, label: "Xingxia's Savings"}]}}}},
+                {id: "active-english", label: "英文界面", input: {props: {status: "normal" as const, model: {...model, text: "Pickpocketed", place: "Chapter 3", kind: "happened", statusText: "in effect", quotes: [{key: "t1", quote: "Her wallet was gone", source: "Chapter 3 text", chapter: "3"}], involved: [{id: "xingxia", name: "Xingxia"}], patches: [{index: 0, line: "Xingxia's Savings −300", basis: {text: "estimate: about 300", estimate: true}, editable: true, label: "Xingxia's Savings"}]}}}},
             ];
         })(),
         load: async () => (await import("./ChangePageFixture.vue")).default,

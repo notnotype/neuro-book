@@ -12,7 +12,7 @@ import {afterEach, beforeEach, describe, expect, it} from "vitest";
 import {defineComponent, h, nextTick, reactive, ref} from "vue";
 import type {Component, PropType} from "vue";
 
-import type {Entry, StoryChangeDraft} from "@notnotype/nb-canon";
+import type {Entry, StoryChangeDraft, WriteRequest} from "@notnotype/nb-canon";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -21,9 +21,10 @@ import type {EditorPageContext, EditorPageImplementation} from "nbook/plugins/ed
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import {CANON_BUDGET_BYTES} from "../shared/contracts";
+import {chapterStartPoint} from "./appears-point";
 import {countedClient} from "../testing/counted-client";
 import {pageStandIn} from "../testing/page-stand-in";
-import {change, nextId, person, publish} from "../testing/world-fixtures";
+import {change, endOf, keyOf, nextId, person, publish, startOf} from "../testing/world-fixtures";
 import {canonNodeWorld} from "../testing/node-world";
 import type {CanonNodeWindow, CanonNodeWorld} from "../testing/node-world";
 import {CANON_COMPONENTS_POINT} from "../shared/contracts";
@@ -257,7 +258,7 @@ describe("条目页", () => {
         const star = person("星瑕");
         const id = (await publish(other.canon, [star]))[star.id]!;
         const renamed = `tmp:${nextId()}`;
-        await publish(other.canon, [{ref: {kind: "change", id: renamed}, after: {id: renamed, kind: "written", text: "改了名", at: {kind: "chapter", chapter: "2", key: 1}, told: [], involves: [id], lines: [], links: [], status: "active", by: {kind: "author"}, patches: [{op: "set", at: {entry: id, path: "entry.name"}, value: "星瑕（新名）"}]} satisfies StoryChangeDraft}]);
+        await publish(other.canon, [{ref: {kind: "change", id: renamed}, after: {id: renamed, booked: true, text: "改了名", at: keyOf("2", 1), told: [{source: "outline", chapter: "2", anchor: "测试"}], involves: [id], status: "active", by: {kind: "author"}, patches: [{op: "set", at: {entry: id, path: "entry.name"}, value: "星瑕（新名）"}]} satisfies StoryChangeDraft}]);
         const {wrapper, state} = await open(id);
         await waitUntil("缺省位置上的名字", () => wrapper.find("h1").exists() && wrapper.find("h1").text() === "星瑕（新名）");
         expect(page.title!(id)).toBe("星瑕（新名）");
@@ -358,6 +359,35 @@ describe("条目页", () => {
         expect(wrapper.get("[data-card='panel.存款']").text()).toContain("900 元");
     });
 
+    it("情节分页的位置按内核给的一拍的章：先在第 1 章预叙、主序上在第 2 章讲到的那一拍写第 2 章；第 2 章开头的出场点是内核换算出的点", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const beat = (text: string, chapter: string, key: number, told: readonly [string, number][], delta: number): WriteRequest["puts"][number] => {
+            const draft = {id: `tmp:${nextId()}`, booked: true, text, at: keyOf(chapter, key), told: told.map(([where, order]) => ({source: "outline" as const, chapter: where, order, anchor: "测试"})), involves: [id], status: "active" as const, by: {kind: "author" as const}, patches: [{op: "add" as const, at: {entry: id, path: "panel.存款"}, value: delta}]};
+            return {ref: {kind: "change", id: draft.id}, after: draft};
+        };
+        // 讲述顺序：开场（第 1 章）、楔子（第 1 章，预叙）、后事（第 2 章）、楔子（第 2 章）；键依次变大，主序是开场、后事、第 2 章的楔子。
+        const opening = beat("开场", "1", 1, [["1", 1]], 10);
+        const wedge = beat("楔子", "2", 9, [["1", 2], ["2", 2]], 20);
+        const later = beat("后事", "2", 1, [["2", 1]], 30);
+        await publish(other.canon, [opening, wedge, later]);
+
+        const {wrapper, state} = await open(id);
+        await waitUntil("情节的条数", () => wrapper.findAll("[role='tab']").some((tab) => tab.text().replace(/\s+/gu, "") === "情节3"));
+        state.tab = "plot";
+        await waitUntil("情节", () => wrapper.findAll("[data-change]").length === 3);
+        const rows = wrapper.findAll("[data-change]").map((row) => row.text().replace(/\s+/gu, ""));
+        expect(rows.find((row) => row.includes("楔子"))).toMatch(/^第2章楔子/u);
+        expect(rows.find((row) => row.includes("开场"))).toMatch(/^第1章开场/u);
+
+        // 第 2 章开头：本章主序上第一条讲述所讲的拍之前（后事之前），不是第 1 章预叙那条的位置。
+        const resolved = await chapterStartPoint(other.canon.call, "2");
+        expect(resolved.ok && resolved.value.kind).toBe("before");
+        const target = resolved.ok && resolved.value.kind === "before" ? await other.canon.call("object", {ref: {kind: "change", id: resolved.value.change}}) : null;
+        expect(target !== null && target.ok && (target.value.object as {text: string}).text).toBe("后事");
+    });
+
     it("模块分页能换着看（选中的分页再点开看法菜单）：“AI视图”是按“在看”读到的这个模块那一节，“原始视图”是初值与改过这个模块的变更，分页上写着现在的看法；换分页回到用户视图（输出 9、54）", async () => {
         const {other, open} = await setup();
         const star = person("星瑕");
@@ -419,7 +449,7 @@ describe("条目页", () => {
         // “＋”里能加的：适用于人物的（形象、境界、技能、物品栏、关系，按类型登记的先后）在前，其余（徽章、物品、组织、地点、物种，同样按类型登记的先后）接在后面。
         const addable = () => (wrapper.findComponent(EntryPage).props("addable") as readonly {label: string}[]).map((item) => item.label);
         await waitUntil("能加的模块", () => addable().includes("徽章"));
-        expect(addable()).toEqual(["物品栏", "形象", "境界", "关系", "技能", "徽章", "物品", "组织", "地点", "剧情线", "物种"]);
+        expect(addable()).toEqual(["物品栏", "形象", "境界", "关系", "技能", "徽章", "物品", "组织", "地点", "物种"]);
         // 点“＋”开条目属性，焦点在模块一栏的搜索框：登记了的全部类型，按登记它的插件分组（别的插件的徽章归“插件”），标出条目上已经有的；
         // 人物的三个模板（输出 41）。
         const body = new DOMWrapper(document.body);
@@ -511,7 +541,7 @@ describe("条目页", () => {
     it("别处发布以后原地更新，不出加载占位；找不到、已删除、未出场", async () => {
         const {other, open} = await setup();
         const star = person("星瑕");
-        const late = person("彗", {appears: {kind: "chapter", chapter: "2", key: 0}});
+        const late = person("彗", {appears: await startOf(other.canon, "2")});
         const ids = await publish(other.canon, [star, late]);
         const id = ids[star.id]!;
 
@@ -603,7 +633,8 @@ describe("读取次数", () => {
         const reads = counted.calls.slice(before).map((call) => call.method).sort();
         // 树两层、条目页的章表、登记的类型、条目、渲染、情节第一页、作品里有没有计划（时间点的勾选项，输出 7）、有没有剧情变更
         // （“情节”出不出，输出 9），加上读取层自己的 status：每个一次，不多读。
-        expect(reads).toEqual(["changes", "changes", "changes", "chapters", "components", "entry", "render", "status", "tree", "tree"]);
+        // 字段旁“改过”标记写的位置要读那一拍（`object`，按用到的变更 id 惰性读）：别处发布后最近一次改动换了，读它一次。
+        expect(reads).toEqual(["changes", "changes", "changes", "chapters", "components", "entry", "object", "render", "status", "tree", "tree"]);
     });
 
     it("换过的读取不再占着：换到读过的位置、离开文字分页以后，一次发布只重读在用的", async () => {
@@ -688,7 +719,7 @@ describe("写入", () => {
 
         state.planned = true;
         await waitUntil("按计划时不可用", () => wrapper.get("[data-edit='character.性格']").attributes("disabled") !== undefined);
-        expect(wrapper.get("[data-edit='character.性格']").attributes("title")).toBe("先不算计划");
+        expect(wrapper.get("[data-edit='character.性格']").attributes("title")).toBe("先不算还没发生的情节");
     });
 
     it("确认条开着时换了时间点：预览按新的位置重取，保存后的提示写新的那一章", async () => {
@@ -768,7 +799,7 @@ describe("写入", () => {
         panel.declared.push({id: "好感", label: "好感", kind: "number", precision: "semantic"});
         const id = (await publish(other.canon, [moon]))[moon.id]!;
         const checkId = `tmp:${nextId()}`;
-        await publish(other.canon, [{ref: {kind: "check", id: checkId}, after: {id: checkId, at: {entry: id, path: "panel.好感"}, value: 50, told: {source: "note", quote: "好感 50"}, place: {kind: "chapter", chapter: "1", key: Number(nextId())}}}]);
+        await publish(other.canon, [{ref: {kind: "check", id: checkId}, after: {id: checkId, at: {entry: id, path: "panel.好感"}, value: 50, told: {source: "note", quote: "好感 50"}, place: await startOf(other.canon, "1")}}]);
         const {wrapper, state} = await open(id);
         await waitUntil("值", () => wrapper.find("[data-entry-text] [data-value]").exists());
         state.tab = "data:panel";
@@ -957,8 +988,9 @@ describe("写入", () => {
         const first = person("甲", {type: "人物"});
         const second = person("乙", {type: "人物"});
         const star = person("星瑕", {type: "人物"});
-        // 出场是第 2 章里第 5 个位置：不动出场时它要原样留着（重写会把位置写成 0）。
-        const late = person("彗", {type: "人物", folder: "旁人", appears: {kind: "chapter", chapter: "2", key: 5}});
+        // 出场是第 2 章开头的点：不动出场时它要原样留着（重写会把它换成保存时那一章开头的换算）。
+        const lateAppears = await startOf(other.canon, "2");
+        const late = person("彗", {type: "人物", folder: "旁人", appears: lateAppears});
         const ids = await publish(other.canon, [first, second, star, late]);
 
         // 出场改成第 1 章开头、顺序放在这一层最前：一次写入。
@@ -972,7 +1004,8 @@ describe("写入", () => {
         propertiesSave().click();
         await waitUntil("对话框关上", () => document.body.querySelector("[data-entry-properties]") === null);
         const moved = await storedEntry(other, ids[star.id]!);
-        expect(moved.appears).toEqual({kind: "chapter", chapter: "1", key: 0});
+        // 第 1 章开头之前没有任何一拍，换算出来是初值。
+        expect(moved.appears).toEqual({kind: "initial"});
         const siblings = await Promise.all([first, second].map((entry) => storedEntry(other, ids[entry.id]!)));
         expect(moved.order).toBeLessThan(Math.min(...siblings.map((sibling) => sibling.order)));
         expect(moved).toMatchObject({type: "人物", folder: "人物"});
@@ -989,7 +1022,7 @@ describe("写入", () => {
         await waitUntil("汇总只写种类", () => document.body.querySelector("[data-entry-properties-summary]")?.textContent === "种类改成“配角”");
         propertiesSave().click();
         await waitUntil("对话框关上", () => document.body.querySelector("[data-entry-properties]") === null);
-        expect(await storedEntry(other, ids[late.id]!)).toMatchObject({type: "配角", folder: "旁人", appears: {kind: "chapter", chapter: "2", key: 5}});
+        expect(await storedEntry(other, ids[late.id]!)).toMatchObject({type: "配角", folder: "旁人", appears: lateAppears});
     });
 
     it("条目属性里清掉上级：保存后这个条目回到最上层（输出 41）", async () => {
@@ -1743,6 +1776,26 @@ describe("写入", () => {
     });
 });
 
+describe("世界日志是旧格式（project.md 输出 36）", () => {
+    it("日志里有格式 2 的一行：页面顶上的横幅写要先转换、原因与那一行的位置，条目读不出来", async () => {
+        venue = await canonNodeWorld(tmp);
+        const writer = await venue.window("writer");
+        const star = person("星瑕");
+        const id = (await publish(writer.canon, [star]))[star.id]!;
+        const status = await writer.canon.call("status", {});
+        if (!status.ok) throw new Error(JSON.stringify(status.failure));
+        await venue.close();
+        const logDir = join(tmp, "Book", ".nbook", "world", "log");
+        const segment = (await readdir(logDir)).filter((name) => name.endsWith(".jsonl")).sort().at(-1)!;
+        await appendFile(join(logDir, segment), `${JSON.stringify({format: 2, version: status.value.version + 1})}\n`);
+
+        const {open} = await setup();
+        const {wrapper} = await open(id);
+        await waitUntil("横幅写旧格式与那一行的位置", () => /世界日志还是旧格式（格式 2，.+ 第 \d+ 行），转换以后才能用/u.test(wrapper.text()));
+        expect(wrapper.text()).not.toContain("世界只读");
+    });
+});
+
 describe("世界只读（验收 8 的前一半）", () => {
     it("日志里有一行认不出的格式：重新打开以后页面顶上有横幅，“改”与“记一笔”都不可用", async () => {
         venue = await canonNodeWorld(tmp);
@@ -1752,10 +1805,10 @@ describe("世界只读（验收 8 的前一半）", () => {
         const status = await writer.canon.call("status", {});
         if (!status.ok) throw new Error(JSON.stringify(status.failure));
         await venue.close();
-        // 接在最后一段末尾写一行格式 1 的修订：重放读到它就停，世界只读（canon.project 输出 2、4）。
+        // 接在最后一段末尾写一行认不出的格式（比现在的新）：重放读到它就停，世界只读（canon.project 输出 2、4）。
         const logDir = join(tmp, "Book", ".nbook", "world", "log");
         const segment = (await readdir(logDir)).filter((name) => name.endsWith(".jsonl")).sort().at(-1)!;
-        await appendFile(join(logDir, segment), `${JSON.stringify({format: 1, version: status.value.version + 1})}\n`);
+        await appendFile(join(logDir, segment), `${JSON.stringify({format: 99, version: status.value.version + 1})}\n`);
 
         const {open} = await setup();
         const {wrapper, state} = await open(id);
@@ -2068,7 +2121,7 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         const id = (await publish(other.canon, [star]))[star.id]!;
         // 第 2 章正文写身高 160：现在对得上，改成别的数就多一条“核对点不符”。
         const checkId = `tmp:${nextId()}`;
-        await publish(other.canon, [{ref: {kind: "check", id: checkId}, after: {id: checkId, at: {entry: id, path: "character.身高"}, value: 160, told: {source: "note", quote: "身高 160"}, place: {kind: "chapter", chapter: "2", key: 1}}}]);
+        await publish(other.canon, [{ref: {kind: "check", id: checkId}, after: {id: checkId, at: {entry: id, path: "character.身高"}, value: 160, told: {source: "note", quote: "身高 160"}, place: await endOf(other.canon, "2")}}]);
         const {wrapper, state} = await open(id);
         state.tab = "data:character";
         const editorOf = (path: string): Element | null => document.body.querySelector(`[data-field-editor='${path}']`);
@@ -2110,7 +2163,7 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         withLook.init.data.look = structuredClone(LOOK);
         const without = person("星瑾");
         // 有形象模块、立绘没有图，第 2 章开头出场：页头不画头像，右栏写“第 2 章开头”。
-        const blankLook = person("哥哥", {appears: {kind: "chapter", chapter: "2", key: 0}});
+        const blankLook = person("哥哥", {appears: await startOf(other.canon, "2")});
         blankLook.init.data.look = {...structuredClone(LOOK), fields: {...structuredClone(LOOK.fields), 立绘: null}};
         const ids = await publish(other.canon, [withLook, without, blankLook]);
         const first = await open(ids[withLook.id]!);
@@ -2131,7 +2184,7 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         expect(second.wrapper.find("[data-entry-portrait]").exists()).toBe(false);
 
         const third = await open(ids[blankLook.id]!);
-        await waitUntil("右栏写第 2 章开头", () => third.wrapper.find("[data-entry-facts]").exists() && third.wrapper.get("[data-entry-facts]").text().includes("第 2 章开头"));
+        await waitUntil("右栏写第 2 章 · 那一拍之前", () => third.wrapper.find("[data-entry-facts]").exists() && third.wrapper.get("[data-entry-facts]").text().includes("第 2 章 · 「第 2 章的开头」之前"));
         expect(third.wrapper.find("[data-entry-portrait]").exists()).toBe(false);
         await second.wrapper.get("[data-portrait]").trigger("click");
         // 一次到位：加上形象、等它的分页出现后切过去，立绘的选图（锚在立绘上的就地改浮层）已经开着。
@@ -2487,7 +2540,7 @@ describe("成员与反查（输出 60）", () => {
 
         // 换位置跟着变：第 2 章才出场的人，在第 1 章末尾读不列。
         const late = withModules("彗", "人物", character({现在在哪: {ref: homeId}}));
-        const lateId = (await publish(other.canon, [{...late, appears: {kind: "chapter", chapter: "2", key: 0}}]))[late.id]!;
+        const lateId = (await publish(other.canon, [{...late, appears: await startOf(other.canon, "2")}]))[late.id]!;
         await waitUntil("最后一章读得到彗", () => wrapper.find(`[data-referrers='PeopleHere'] [data-referrer='${lateId}']`).exists());
         state.position = "1:end";
         await waitUntil("第 1 章末尾没有彗", () => wrapper.findAll("[data-referrers='PeopleHere'] [data-referrer]").length === 2 && !wrapper.find(`[data-referrers='PeopleHere'] [data-referrer='${lateId}']`).exists());

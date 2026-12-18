@@ -11,11 +11,12 @@
  * 同一个人只做投影（plot/author-ui.md 输出 20 的“再读与下一页 100 毫秒”）。返回的对象共用，调用方不改它。
  */
 
-import {paragraphsOf} from "@notnotype/nb-canon/schema";
-import type {CanonReadView, Decision, Entry, Mode, ReadPosition, StoryChange, TellingPosition} from "@notnotype/nb-canon/schema";
+import {isLost, paragraphsOf} from "@notnotype/nb-canon/schema";
+import type {CanonReadView, Decision, Entry, Mode, ReadPosition, TellingPosition} from "@notnotype/nb-canon/schema";
 
 import {ENTRY_TYPES, DEFAULT_SECRECY, MARK_IDS} from "../../shared/declarations";
 import type {Degree, How, Secrecy} from "../../shared/declarations";
+import {beatChapters, chapterOfPoint, isPositionFailure} from "../change-index";
 import {foreshadowIndex, tellingPositionOf} from "../foreshadowing";
 import {firstReveal, knowingIndex, readerKnowing} from "../knowledge";
 import {perViewCache} from "../view-cache";
@@ -72,7 +73,7 @@ export class NameTable {
         for (const id of this.#ids) {
             const read = this.view.entry(id, this.position, this.mode);
             const stored = this.view.object({kind: "entry", id}) as Entry | undefined;
-            const readable = read !== null && read !== "chapter-not-found";
+            const readable = read !== null && !isPositionFailure(read);
             const name = readable ? read.name : stored?.init.name;
             const deleted = stored?.deleted === true || (readable && read.deleted);
             if (name !== undefined) names[id] = {name, type: stored?.type ?? "", ...(deleted ? {deleted: true as const} : {})};
@@ -97,12 +98,13 @@ export function bodyOf(view: CanonReadView, id: string): string {
 /** 人群（输出 13）：已出场、未删除的人物与组织的本体，按 id 排。 */
 export function authorPeople(view: CanonReadView, position: ReadPosition): string[] {
     const limit = view.positionKey(position);
+    if (isPositionFailure(limit)) return [];
     const people = new Set<string>();
     for (const entry of view.entries()) {
         if (entry.deleted === true || (entry.type !== ENTRY_TYPES.person && entry.type !== ENTRY_TYPES.organization)) continue;
         if (entry.appears !== undefined) {
-            const key = view.placementKey(entry.appears);
-            if (key === null || limit === null || view.compareKeys(key, limit) >= 0) continue;
+            const key = view.pointKey(entry.appears);
+            if (!isLost(key) && view.compareKeys(key, limit) >= 0) continue;
         }
         const body = bodyOf(view, entry.id);
         const stored = view.object({kind: "entry", id: body}) as Entry | undefined;
@@ -114,7 +116,7 @@ export function authorPeople(view: CanonReadView, position: ReadPosition): strin
 /** 知识点在这个位置上的保密档；读不到时按缺省（保密）。 */
 export function secrecyOf(view: CanonReadView, point: string, position: ReadPosition, mode: Mode): Secrecy {
     const read = view.entry(point, position, mode);
-    const value = read === null || read === "chapter-not-found" ? null : read.namespaces.point?.fields.保密?.value;
+    const value = read === null || isPositionFailure(read) ? null : read.namespaces.point?.fields.保密?.value;
     return typeof value === "string" ? (value as Secrecy) : DEFAULT_SECRECY;
 }
 
@@ -125,18 +127,17 @@ export function pointsAt(view: CanonReadView, position: ReadPosition, mode: Mode
     return view.entries().filter((entry) => {
         if (entry.type !== ENTRY_TYPES.point || entry.deleted === true) return false;
         const read = view.entry(entry.id, position, mode);
-        return read !== null && read !== "chapter-not-found" && !read.deleted && read.appeared;
+        return read !== null && !isPositionFailure(read) && !read.deleted && read.appeared;
     });
 }
 
 /**
- * 一条变更在它安放的那一章里第一处生效讲述的段；前史、没有讲述时为 null。`view` 要是这条变更所在那条线的视图（子线的视图看不到
- * 父线在切口之后的讲述）。一次读取里同一条线的同一章只取一次讲述（`cache`，键带线）。
+ * 一拍在讲述主序上第一次讲到的那一章里第一处生效讲述的段；没讲过（暗线拍）或没有正文讲述时段为 null。`view` 要是这一拍所在
+ * 那条线的视图（子线的视图看不到父线在切口之后的讲述）。一次读取里同一条线的同一章只取一次讲述（`cache`，键带线）。
  */
 function placeOfChange(view: CanonReadView, change: string, cache: Map<string, ReturnType<CanonReadView["tellings"]>>): AuthorPlace {
-    const stored = view.object({kind: "change", id: change}) as StoryChange | undefined;
-    if (stored === undefined || stored.at.kind !== "chapter") return {chapter: null, paragraph: null};
-    const chapter = stored.at.chapter;
+    const chapter = beatChapters(view).get(change) ?? null;
+    if (chapter === null) return {chapter: null, paragraph: null};
     const key = `${view.line}|${chapter}`;
     let tellings = cache.get(key);
     if (tellings === undefined) {
@@ -155,14 +156,14 @@ function placeOfChange(view: CanonReadView, change: string, cache: Map<string, R
 export function originOf(view: CanonReadView, mode: Mode, winner: KnowingWinner, cache: Map<string, ReturnType<CanonReadView["tellings"]>>): KnowingOrigin {
     if (winner.goal !== undefined) {
         const goal = view.object({kind: "entry", id: winner.goal}) as Entry | undefined;
-        return {kind: "goal", goal: winner.goal, chapter: goal?.appears?.kind === "chapter" ? goal.appears.chapter : null};
+        return {kind: "goal", goal: winner.goal, chapter: goal?.appears === undefined ? null : chapterOfPoint(view, goal.appears)};
     }
     if (winner.fork !== undefined) {
-        const fork = view.object({kind: "change", id: winner.fork.id}) as StoryChange | undefined;
         // 带过去的行原样取自父线：它的 `change` 是父线上的原证据（推出的行也带着那条变更），段号按父线的视图定。
-        const parent = view.onLine(winner.fork.parent, mode);
-        const evidence = winner.row.change === undefined ? null : {change: winner.row.change, ...placeOfChange("code" in parent ? view : parent, winner.row.change, cache)};
-        return {kind: "carried", fork: winner.fork.id, chapter: fork?.at.kind === "chapter" ? fork.at.chapter : null, line: winner.fork.parent, evidence};
+        const parent = view.onLine(winner.fork.parent);
+        const parentView = "code" in parent ? view : parent;
+        const evidence = winner.row.change === undefined ? null : {change: winner.row.change, ...placeOfChange(parentView, winner.row.change, cache)};
+        return {kind: "carried", fork: winner.fork.id, chapter: beatChapters(parentView).get(winner.fork.id) ?? null, line: winner.fork.parent, evidence};
     }
     if (winner.change !== undefined) return {kind: "event", change: winner.change, ...placeOfChange(view, winner.change, cache)};
     return {kind: "initial"};
@@ -265,18 +266,18 @@ export function pointRelated(view: CanonReadView, mode: Mode, position: ReadPosi
         if (entry.deleted === true) continue;
         if (entry.type === ENTRY_TYPES.foreshadow) {
             const read = view.entry(entry.id, position, mode);
-            const answer = read === null || read === "chapter-not-found" ? null : (read.namespaces.fs?.fields.答案?.value as {ref?: unknown} | null | undefined)?.ref;
+            const answer = read === null || isPositionFailure(read) ? null : (read.namespaces.fs?.fields.答案?.value as {ref?: unknown} | null | undefined)?.ref;
             if (answer === point) foreshadows.push({id: entry.id, ...foreshadowsIndex.stage(entry.id, stageAt)});
             continue;
         }
         if (entry.type === ENTRY_TYPES.goal) {
             const read = view.entry(entry.id, position, mode);
-            const secret = read === null || read === "chapter-not-found" ? null : (read.namespaces.goal?.fields.隐秘?.value as {ref?: unknown} | null | undefined)?.ref;
+            const secret = read === null || isPositionFailure(read) ? null : (read.namespaces.goal?.fields.隐秘?.value as {ref?: unknown} | null | undefined)?.ref;
             if (secret === point) goals.push(entry.id);
             continue;
         }
         const read = view.entry(entry.id, position, mode);
-        const list = read === null || read === "chapter-not-found" ? null : read.namespaces.rel?.fields.关系?.value;
+        const list = read === null || isPositionFailure(read) ? null : read.namespaces.rel?.fields.关系?.value;
         if (!Array.isArray(list)) continue;
         for (const element of list as Array<Record<string, unknown>>) {
             if ((element.起因 as {ref?: unknown} | null | undefined)?.ref === point) attitudes.push({holder: entry.id, object: String(element.id)});

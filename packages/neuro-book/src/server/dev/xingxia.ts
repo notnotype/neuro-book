@@ -30,7 +30,7 @@ import {BINDER_DIR, BINDER_MANIFEST} from "../../plugins/canon/backend/binder";
 import {createWorldHost} from "../../plugins/canon/backend/world-host";
 import {BUILTIN_COMPONENTS, LOOK_COMPONENT, PANEL_COMPONENT, PERSON_COMPONENT} from "../../plugins/canon/shared/components";
 import {BUILTIN_TAG_DECLARATIONS} from "../../plugins/canon/shared/tags";
-import {PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID} from "../../plugins/plot/shared/declarations";
+import {PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID, PLOT_RECORDS} from "../../plugins/plot/shared/declarations";
 import {uniqueOrders} from "./sample-orders";
 import {writePlotSample} from "./xingxia-plot";
 import {STORY_CHAPTERS, storyBinderManifest, writeStorySample} from "./xingxia-story";
@@ -218,12 +218,12 @@ export async function writeCanonSample(target: string, options: CanonSampleOptio
         if (options.tags === true) host.setTags(BUILTIN_TAG_DECLARATIONS.map(({id, declaration}) => ({plugin: "nbook.canon", declaration: {...declaration, id}})));
         if (options.plot === true) {
             host.setMarks(PLOT_MARKS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})));
+            host.setRecords(PLOT_RECORDS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})));
             host.setDiagnostics(PLOT_DIAGNOSTICS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})));
         }
         const service = await host.ready();
         if ("code" in service) throw new Error(`世界没有打开：${service.code}`);
         const ids = new IdMap();
-        const written = new Map<string, string>();
         for (const [index, item] of sample.items.entries()) {
             for (const [chapter, file] of Object.entries(item.files ?? {})) {
                 if (file.text === undefined) continue;
@@ -237,7 +237,7 @@ export async function writeCanonSample(target: string, options: CanonSampleOptio
             const requestId = `xingxia-${String(index + 1)}`;
             const result = draft.reverts !== undefined
                 ? await service.revert(ids.revision(draft.reverts), false, {requestId, by: draft.by, title: draft.title})
-                : await service.publish(withUniqueOrders(service, toRequest(draft, index, ids, sample, service.status().version, written, types)));
+                : await service.publish(withUniqueOrders(service, toRequest(draft, index, ids, sample, service.status().version, types)));
             if (!result.ok) throw new Error(`样本第 ${String(index + 1)} 项“${item.label}”发布失败：${JSON.stringify(result.failure)}`);
             ids.learn(result.ids, result.revision.id);
         }

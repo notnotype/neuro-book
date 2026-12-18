@@ -136,6 +136,44 @@ describe("待定与约束可写页", () => {
             expect(dec.source).toBeTruthy();
         }
     });
+
+    it("带 groups（几组设想拍）的决策列出并在编辑浮层中候选只读，编辑标题不写 candidates", async () => {
+        const {other, open} = await setup();
+        const ids = await publish(other.canon, [
+            {ref: {kind: "change", id: "tmp:a"}, after: drafts.change("tmp:a", {kind: "chapter", chapter: "2", key: 1}, {certainty: "idea", booked: false, text: "方案甲的拍"})},
+            {ref: {kind: "change", id: "tmp:b"}, after: drafts.change("tmp:b", {kind: "chapter", chapter: "2", key: 2}, {certainty: "idea", booked: false, text: "方案乙的拍"})},
+            {ref: {kind: "decision", id: "tmp:dg"}, after: {
+                id: "tmp:dg",
+                text: "第二章走哪条走向",
+                status: "pending",
+                about: [],
+                groups: [
+                    {id: "g1", label: "先瞒住", changes: ["tmp:a"]},
+                    {id: "g2", label: "直接摊牌", changes: ["tmp:b"]},
+                ],
+                hints: [],
+            }},
+        ]);
+        const decId = ids["tmp:dg"]!;
+        const {wrapper} = await open<DecisionsPageState>(DECISIONS_PAGE);
+        await waitUntil("带 groups 决策列出", () => wrapper.find(`[data-decision-row="${decId}"] [data-decision-groups]`).exists(), {timeoutMs: 10_000});
+        expect(wrapper.find(`[data-decision-row="${decId}"] [data-decision-groups]`).text()).toContain("先瞒住");
+
+        await wrapper.find(`[data-decision-manage="${decId}"]`).trigger("click");
+        await waitUntil("编辑浮层显示只读分组", () => document.querySelector("[data-decision-groups-readonly]") !== null);
+        const textInput = document.querySelector<HTMLInputElement>("[data-decision-edit-text] input, input[data-decision-edit-text]")!;
+        setInputValue(textInput, "第二章最终走向");
+        document.querySelector<HTMLButtonElement>("[data-decision-submit]")!.click();
+        await waitUntil("保存后浮层关闭", () => document.querySelector("[data-decision-popover]") === null, {timeoutMs: 10_000});
+        const stored = await other.canon.call("object", {ref: {kind: "decision", id: decId}});
+        expect(stored.ok).toBe(true);
+        if (stored.ok) {
+            const dec = stored.value.object as {text: string; candidates?: unknown; groups?: unknown[]};
+            expect(dec.text).toBe("第二章最终走向");
+            expect(dec.candidates).toBeUndefined();
+            expect(dec.groups).toHaveLength(2);
+        }
+    });
 });
 
 describe("伏笔账本与秘密矩阵写入", () => {

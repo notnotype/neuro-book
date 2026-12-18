@@ -12,7 +12,7 @@
 import {computed, onScopeDispose, shallowRef, watch} from "vue";
 import type {ComputedRef} from "vue";
 
-import type {FieldDeclaration, FieldState, Placement, ReadPosition} from "@notnotype/nb-canon";
+import type {FieldDeclaration, FieldState, ReadPosition, StoryChange} from "@notnotype/nb-canon";
 import type {Text} from "@notnotype/nb-ui/text";
 
 import type {CanonClient, CanonOutputs, Published} from "../shared/contracts";
@@ -76,7 +76,10 @@ export interface InPlaceEditOptions {
     /** 世界版本（条目读取的版本）。 */
     readonly version: () => number;
     readonly field: (path: string) => {readonly state: FieldState | undefined; readonly declaration: FieldDeclaration | undefined};
-    readonly place: (at: Placement) => string;
+    /** 一条变更写成它一拍的章（按 id，还没读到时为空串）。 */
+    readonly place: (change: string) => string;
+    /** 同上，已经读到了变更本身时用。 */
+    readonly beat: (change: StoryChange, chapter: string | undefined) => string;
     /** 一章写在界面上（“第 3 章”）：二选一里“从第 3 章起”的那一章。 */
     readonly chapter: (id: string) => string;
     /** 写入不可用的原因（`writable.ts`）；可以写时为 null。 */
@@ -164,21 +167,22 @@ export function useInPlaceEdit(options: InPlaceEditOptions): InPlaceEdit {
     };
 
     /**
-     * 二选一的写法（输出 16）：改设定写“从<来源>起”，来源是这个值最近一次定下的地方（某一章、前史，没有就是最初）；剧情里变了写
-     * “从<所选位置那一章>起”。来源就是所选的那一章时两项会同名，改写成“改第 3 章那一笔”“第 3 章里又变了”。来源只在计划里（未安放）
-     * 时说不出从哪起，退回“改设定”。来源是核对点时同样退回“改设定”：核对点定下的值按改设定写不回去（内核报 accumulated-value），
+     * 二选一的写法（输出 16）：改设定写“从<来源>起”，来源是这个值最近一次定下的那一拍的章（一拍的章，没讲过的写“「一句话」”，
+     * 没有就是最初）；剧情里变了写“从<所选位置那一章>起”。来源就是所选的那一章时两项会同名，改写成“改第 3 章那一笔”“第 3 章里
+     * 又变了”。来源还没排先后、或它的位置还没读到时说不出从哪起，退回“改设定”。来源是核对点时同样退回“改设定”：核对点定下的值按改设定写不回去（内核报 accumulated-value），
      * 写“从第 2 章起”会许诺一个做不到的落点。看最初时只有改设定，这一行不出，写法无所谓。
      */
     const intentLabelsOf = (path: string): {creative: string; story: string} => {
         const position = options.position();
         const changed = options.field(path).state?.changedAt;
         const here = position.kind === "chapter" ? options.chapter(position.chapter) : null;
-        if (changed?.by === "change" && changed.at.kind === "chapter" && position.kind === "chapter" && changed.at.chapter === position.chapter) {
+        const since = changed?.by === "change" ? options.place(changed.id) : "";
+        if (changed?.by === "change" && position.kind === "chapter" && since === here) {
             return {creative: text("edit.patchHere", {place: here!}), story: text("edit.storyAgain", {place: here!})};
         }
         // 列表一项的子字段（物品栏的数量）没有自己的最近改动（来历按元素算），说不出从哪起，写“改设定”，由内核按来历写回。
         const element = path.includes("[");
-        const creative = element ? text("edit.creative") : changed === undefined ? text("edit.since", {place: text("position.initial")}) : changed.by === "check" || changed.at.kind === "unscheduled" ? text("edit.creative") : text("edit.since", {place: options.place(changed.at)});
+        const creative = element ? text("edit.creative") : changed === undefined ? text("edit.since", {place: text("position.initial")}) : changed.by === "check" || changed.key === null || since === "" ? text("edit.creative") : text("edit.since", {place: since});
         return {creative, story: here === null ? text("edit.story") : text("edit.since", {place: here})};
     };
     /** 不写“发生了什么”时剧情里变了的标题：值短就写“年龄变成 18 岁”，长的、引用、图片、是否写“性格变了”。 */
@@ -221,13 +225,15 @@ export function useInPlaceEdit(options: InPlaceEditOptions): InPlaceEdit {
             where = text("position.initial");
         } else if (route.kind === "patch") {
             const read = await options.call("object", {ref: {kind: "change", id: route.change}});
-            const change = read.ok ? (read.value.object as {readonly text?: string; readonly at?: Placement} | null) : null;
-            const place = change?.at === undefined ? "" : options.place(change.at);
-            // 没安放的（只在计划里的）那一笔不说记在哪：“记在未安放”读不通。
-            where = change?.at === undefined || change.at.kind === "unscheduled" ? undefined : place;
+            const change = read.ok ? (read.value.object as StoryChange | null) : null;
+            const place = change === null ? "" : options.beat(change, read.ok ? read.value.chapter : undefined);
+            // 没排先后的那一笔不说记在哪。
+            where = change?.at === undefined ? undefined : place;
             routeText = text("edit.routePatch", {place, text: change?.text ?? ""});
         } else if (route.kind === "change") {
-            where = options.place(route.at);
+            // 新记的一笔落在所选的读取位置：写那一章（最初时写“最初”）。
+            const at = options.position();
+            where = at.kind === "chapter" ? options.chapter(at.chapter) : text("position.initial");
             routeText = text("edit.routeChange", {position: where});
         }
         // 就地改不会给出这一种（它改的是一个字段）；路由是会再加种类的联合，不认识的也要有一句话。

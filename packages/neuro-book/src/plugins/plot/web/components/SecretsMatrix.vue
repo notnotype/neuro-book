@@ -64,7 +64,7 @@ interface PlanLine {
 }
 const plan = (row: SecretRow & {readonly plansMore?: number}): PlanLine[] => {
     const lines: PlanLine[] = row.reveals.map((reveal) => {
-        const chapter = reveal.chapter === null ? text("chapter.unscheduled") : chapterLabel(reveal.chapter, props.chapters, text);
+        const chapter = chapterLabel(reveal.chapter, props.chapters, text);
         const said = text(reveal.mode === "explicit" ? "secrets.revealExplicit" : "secrets.revealHint", {chapter});
         return {text: reveal.done ? text("fmt.withNote", {text: said, note: text("secrets.written")}) : said, warning: false};
     });

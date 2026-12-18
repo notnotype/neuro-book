@@ -13,8 +13,8 @@ import {createConsoleExporterFactory, createConsoleFallback} from "@notnotype/nb
 import {replaceLocked} from "@notnotype/nb-file-lock";
 import {createDiagnosticsPlugin, createDiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
-import type {ContributionDescriptor} from "@notnotype/nb-runtime/plugins";
-import {createRemoteNode} from "@notnotype/nb-runtime/remote";
+import type {ActivationContext, ContributionDescriptor} from "@notnotype/nb-runtime/plugins";
+import {createRemoteNode, defineRemoteService} from "@notnotype/nb-runtime/remote";
 import type {Entry, WriteRequest} from "@notnotype/nb-canon";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
@@ -27,10 +27,10 @@ import {canonProjectPlugin} from "./backend/plugin";
 import {createWorldHost} from "./backend/world-host";
 import {BAG_COMPONENT, BUILTIN_COMPONENTS, componentsPoint, ITEM_COMPONENT, ORG_COMPONENT, PANEL_COMPONENT, PERSON_COMPONENT, PLACE_COMPONENT, REALM_COMPONENT, REL_COMPONENT, SKILL_COMPONENT, SPECIES_COMPONENT, type ComponentContribution} from "./shared/components";
 import {BUILTIN_VIEW_TAGS, tagsPoint, tagViewsPoint} from "./shared/tags";
-import {CANON_BUDGET_BYTES, canonClientKey, canonProjectKey, RENDER_SOURCE_MAX} from "./shared/contracts";
+import {CANON_BUDGET_BYTES, canonClientKey, canonProjectKey, canonWorldContract, RENDER_SOURCE_MAX} from "./shared/contracts";
 import type {CanonClient, CanonEvent, CanonProject} from "./shared/contracts";
 import {publish, serverPlugins, until, version, windowOf} from "./testing/harness";
-import {CANON_PROBE_ID, createCanonProbeProjectPlugin, PROBE_BROKEN_TAG, PROBE_DIAGNOSTIC, PROBE_MARK, PROBE_TAG} from "./testing/probe-plugin";
+import {CANON_PROBE_ID, createCanonProbeProjectPlugin, PROBE_BROKEN_TAG, PROBE_DIAGNOSTIC, PROBE_MARK, PROBE_RECORD, PROBE_TAG} from "./testing/probe-plugin";
 import {venueScenario} from "./testing/venue-scenario";
 import {canonBrowserPlugin} from "./web/plugin";
 
@@ -193,11 +193,11 @@ describe("canon.project：世界服务在项目子进程里", () => {
 
         // 语义档的记一笔：预览的路由是在这一章新记一条变更；写入后字段多一条事件。
         const note = {requestId: "note-1", by, position: at, at: {entry: star, path: "character.现在的状态"}, text: "把卡推了回去", read: {value: null, version: renamed.value.version}};
-        expect(await author.canon.call("previewEdit", {input: {kind: "note", ...note}})).toMatchObject({ok: true, value: {route: {kind: "change", at: {kind: "chapter", chapter: "1", key: 0}}}});
+        expect(await author.canon.call("previewEdit", {input: {kind: "note", ...note}})).toMatchObject({ok: true, value: {route: {kind: "change", line: "main"}}});
         const noted = await author.canon.call("recordNote", note);
         if (!noted.ok) throw new Error(JSON.stringify(noted.failure));
         const origins = await author.canon.call("origins", {at: note.at, position: at, mode: "actual"});
-        expect(origins).toMatchObject({ok: true, value: {total: 1, items: [{kind: "patch", op: "note", text: "把卡推了回去", at: {kind: "chapter", chapter: "1", key: 0}}]}});
+        expect(origins).toMatchObject({ok: true, value: {total: 1, items: [{kind: "patch", op: "note", text: "把卡推了回去", change: "c1", at: expect.any(String)}]}});
         expect(await author.canon.call("recordNote", {...note, requestId: "note-2", at: {entry: star, path: "character.性格"}})).toMatchObject({ok: false, failure: {code: "validation-failed", problems: [{code: "type-mismatch"}]}});
 
         // 有事件的语义档不能直接改：链路上的失败只带步数，不带整份来历（来历用分页的 origins 读）。
@@ -592,7 +592,7 @@ describe("canon.time 输出 4、8、16：作品设置里的历法", () => {
             return read.ok ? ((read.value.answer as {eras?: {id: string}[]}).eras ?? []).map((era) => era.id) : [];
         };
         await until(async () => (await eras()).includes("royal"));
-        const created = await publish(window.canon, {requestId: "dated", by: {kind: "author"}, what: "edit", title: "定日子", baseVersion: await version(window.canon), puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", kind: "written", text: "那一天", at: {kind: "chapter", chapter: "1", key: 0}, told: [], involves: [], lines: [], links: [], patches: [], status: "active", by: {kind: "author"}, when: [{kind: "date", era: "royal", year: 612, month: "frost", day: 5, basis: {kind: "author"}}]}}]});
+        const created = await publish(window.canon, {requestId: "dated", by: {kind: "author"}, what: "edit", title: "定日子", baseVersion: await version(window.canon), puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", text: "那一天", booked: true, at: {edge: "end"}, told: [], involves: [], patches: [], status: "active", by: {kind: "author"}, when: [{kind: "date", era: "royal", year: 612, month: "frost", day: 5, basis: {kind: "author"}}]}}]});
         if (!created.ok) throw new Error(JSON.stringify(created.failure));
         const event = await window.canon.call("time", {query: {kind: "event", change: created.value.ids["tmp:c"]!}});
         expect(event.ok && (event.value.answer as {start: {text: string}}).start.text).toBe("王历612年霜月5日");
@@ -609,6 +609,75 @@ describe("canon.time 输出 4、8、16：作品设置里的历法", () => {
         await writeFile(join(book, ".nbook", "settings.json"), JSON.stringify({}));
         await until(async () => !existsSync(stored));
         expect(await eras()).toEqual(["ad"]);
+        await window.close();
+        keep.release();
+    }, 30_000);
+});
+
+describe("canon.project 输出 15：远程合同的版本", () => {
+    it("按旧版本（1、2）调用得 version-changed：第二版的先后键与读取位置是新形状，没刷新的旧窗口不能当新的用；当前版本照常", async () => {
+        const h = await projectHarness(tmp, {plugins: serverPlugins()});
+        const keep = leaseOf(await h.manager.acquire("book", "test"));
+        await h.ready(1);
+        let captured: ActivationContext | null = null;
+        const probe = {id: "test.canon-contract-probe", entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
+            captured = context;
+            return {};
+        }})]};
+        const window = await windowOf(h, "browser-1", "profile-1", [probe]);
+        expect(canonWorldContract.version).toBe(3);
+        for (const version of [1, 2]) {
+            const old = (captured as unknown as ActivationContext).remote.use(defineRemoteService({...canonWorldContract, version}));
+            expect([version, await old.status({})]).toMatchObject([version, {ok: false, code: "version-changed"}]);
+        }
+        expect((await window.canon.call("status", {})).ok).toBe(true);
+        await window.close();
+        keep.release();
+    }, 30_000);
+});
+
+describe("canon.time 输出 20：作品设置里的第 1 天", () => {
+    it("第 1 天写在项目层设置里：读取输入的摘要跟着它变；改成历法里没有的日子后作废并写 calendar-invalid 指出这一项；清空后诊断消失、摘要回到没给时", async () => {
+        const royal = {version: 1, unit: "day", hoursPerDay: 24, minutesPerHour: 60, months: [{id: "frost", name: "霜月", days: 30}], eras: [{id: "royal", name: "王历", start: 1}]};
+        let book = "";
+        const h = await projectHarness(tmp, {plugins: serverPlugins(), prepare: async (paths) => {
+            book = paths.project.path;
+            await threeChapters(paths);
+            await mkdir(join(paths.project.path, ".nbook"), {recursive: true});
+            await writeFile(join(paths.project.path, ".nbook", "settings.json"), JSON.stringify({"nbook.canon/calendar": royal}));
+        }});
+        const keep = leaseOf(await h.manager.acquire("book", "test"));
+        await h.ready(1);
+        const window = await windowOf(h, "browser-1", "profile-1");
+        const settings = (dayOne?: unknown) => writeFile(join(book, ".nbook", "settings.json"), JSON.stringify({"nbook.canon/calendar": royal, ...(dayOne === undefined ? {} : {"nbook.canon/dayOne": dayOne})}));
+        const digest = async () => {
+            const read = await window.canon.call("time", {query: {kind: "calendar"}});
+            return read.ok ? read.value.inputDigest : "";
+        };
+        const dayOneProblems = async () => {
+            const status = await window.canon.call("status", {});
+            return status.ok ? status.value.diagnostics.filter((item) => (item as {code: string}).code === "calendar-invalid").length : -1;
+        };
+        // 历法已按设置生效以后再取“没给第 1 天”的摘要。
+        await until(async () => {
+            const read = await window.canon.call("time", {query: {kind: "calendar"}});
+            return read.ok && ((read.value.answer as {eras?: {id: string}[]}).eras ?? []).some((era) => era.id === "royal");
+        });
+        const without = await digest();
+
+        await settings({era: "royal", year: 612, month: "frost", day: 1});
+        await until(async () => (await digest()) !== without);
+        expect(await dayOneProblems()).toBe(0);
+        const valid = await digest();
+
+        await settings({era: "royal", year: 612, month: "frost", day: 31});
+        await until(async () => (await dayOneProblems()) === 1);
+        expect(await digest()).toBe(without);
+
+        await settings();
+        await until(async () => (await dayOneProblems()) === 0);
+        expect(await digest()).toBe(without);
+        expect(valid).not.toBe(without);
         await window.close();
         keep.release();
     }, 30_000);
@@ -652,10 +721,10 @@ async function threeChapters(paths: {readonly project: {readonly path: string}})
     await writeFile(join(dir, "00003-三.md"), "天亮了。\n");
 }
 
-/** 一条安放在第 1 章、讲述“她把钟拨慢了一刻”的剧情变更；`marks` 给讲述带标注。 */
+/** 一条放在先后末尾、在第 1 章讲述“她把钟拨慢了一刻”的剧情变更；`marks` 给讲述带标注。 */
 function told(baseVersion: number, marks?: readonly unknown[]): WriteRequest {
     const id = `tmp:c${String(++sequence)}`;
-    return {requestId: `req-${String(sequence)}`, by: {kind: "author"}, what: "edit", title: "讲述", baseVersion, puts: [{ref: {kind: "change", id}, after: {id, kind: "written", text: "拨钟", at: {kind: "chapter", chapter: "1", key: 0}, told: [{source: "chapter", chapter: "1", quote: "她把钟拨慢了一刻", ...(marks === undefined ? {} : {marks})}], involves: [], lines: [], links: [], patches: [], status: "active", by: {kind: "author"}}}]};
+    return {requestId: `req-${String(sequence)}`, by: {kind: "author"}, what: "edit", title: "讲述", baseVersion, puts: [{ref: {kind: "change", id}, after: {id, text: "拨钟", booked: true, at: {edge: "end"}, told: [{source: "chapter", chapter: "1", quote: "她把钟拨慢了一刻", ...(marks === undefined ? {} : {marks})}], involves: [], patches: [], status: "active", by: {kind: "author"}}}]};
 }
 
 async function rewriteChapter(h: ProjectHarness, file: string, text: string): Promise<void> {
@@ -751,6 +820,35 @@ describe("canon.project：正文快照、视图与插件的登记", () => {
         });
         const page = await window.canon.call("pending", {});
         expect(page.ok && page.value.complete).toBe(true);
+        expect(page.ok && page.value.unavailable).toEqual([]);
+
+        await window.close();
+        keep.release();
+    }, 30_000);
+});
+
+describe("canon.components 输出 26：插件记录种类经贡献点登记", () => {
+    it("登记了的种类：载荷不合 schema 拒收，合的收下，records 读到、带读取戳；删除只能是墓碑；带视图令牌拒绝", async () => {
+        const h = await projectHarness(tmp, {plugins: serverPlugins(), prepare: threeChapters, env: {NBOOK_TEST_PLUGINS: CANON_PROBE_ID}});
+        const keep = leaseOf(await h.manager.acquire("book", "test"));
+        await h.ready(1);
+        const window = await windowOf(h, "browser-1", "profile-1");
+        await until(async () => (await reorders(window.canon)) === 1);
+        const write = async (after: unknown, id = "tmp:n", baseVersion?: number) => window.canon.publish({requestId: `req-${String(++sequence)}`, by: {kind: "author"}, what: "edit", title: "笔记", baseVersion: baseVersion ?? (await version(window.canon)), puts: [{ref: {kind: "record", id}, after}]} as WriteRequest);
+
+        expect(await write({id: "tmp:n", kind: PROBE_RECORD, version: 1, data: {}})).toMatchObject({ok: false, failure: {code: "validation-failed"}});
+        const created = await write({id: "tmp:n", kind: PROBE_RECORD, version: 1, data: {text: "钟要拨慢"}});
+        if (!created.ok) throw new Error(created.failure.code);
+        const id = created.value.ids["tmp:n"]!;
+
+        const listed = await window.canon.call("records", {kind: PROBE_RECORD});
+        expect(listed.ok && listed.value.items).toEqual([{record: {id, kind: PROBE_RECORD, version: 1, data: {text: "钟要拨慢"}}}]);
+        expect(await write(null, id)).toMatchObject({ok: false, failure: {code: "not-deletable"}});
+        expect((await write({id, kind: PROBE_RECORD, version: 1, data: {text: "钟要拨慢"}, deleted: true}, id)).ok).toBe(true);
+        const gone = await window.canon.call("records", {kind: PROBE_RECORD});
+        expect(gone.ok && gone.value.items).toEqual([]);
+        const all = await window.canon.call("records", {kind: PROBE_RECORD, includeDeleted: true});
+        expect(all.ok && all.value.items.map((item) => item.record.deleted)).toEqual([true]);
 
         await window.close();
         keep.release();
@@ -770,8 +868,8 @@ describe("canon.tags 输出 1、4、7：登记的标签经贡献点交进世界"
         });
         const read = await window.canon.call("tags", {});
         if (!read.ok) throw new Error(read.failure.code);
-        // canon 内置的：进度条、次数点，模块的视图标签（含 t49 资料卡/成员/反查块与 t48 PlotlineCard）与通用字段表；剧情插件的两个视图标签（KnowingBoard / PointBoard，AttitudeBoard 已随 att 并入 rel 撤除）。
-        expect(read.value.items.map((item) => [item.name, item.id])).toEqual([["Fields", "nbook.canon.Fields"], ["Gauge", PROBE_TAG], ["HeldItems", "nbook.canon.HeldItems"], ["Inventory", "nbook.canon.Inventory"], ["ItemFacts", "nbook.canon.ItemFacts"], ["ItemsHere", "nbook.canon.ItemsHere"], ["KnowingBoard", "nbook.plot.KnowingBoard"], ["LookFacts", "nbook.canon.LookFacts"], ["Members", "nbook.canon.Members"], ["OrgFacts", "nbook.canon.OrgFacts"], ["PanelBoard", "nbook.canon.PanelBoard"], ["PeopleHere", "nbook.canon.PeopleHere"], ["PersonFacts", "nbook.canon.PersonFacts"], ["Pips", "nbook.canon.Pips"], ["PlaceFacts", "nbook.canon.PlaceFacts"], ["PlotlineCard", "nbook.canon.PlotlineCard"], ["PointBoard", "nbook.plot.PointBoard"], ["Relations", "nbook.canon.Relations"], ["Skills", "nbook.canon.Skills"], ["SpeciesFacts", "nbook.canon.SpeciesFacts"], ["StatBar", "nbook.canon.StatBar"], ["Territory", "nbook.canon.Territory"], ["Wardrobe", "nbook.canon.Wardrobe"]]);
+        // canon 内置的：进度条、次数点，模块的视图标签（含 t49 资料卡/成员/反查块）与通用字段表；剧情插件的两个视图标签（KnowingBoard / PointBoard，AttitudeBoard 已随 att 并入 rel 撤除）。
+        expect(read.value.items.map((item) => [item.name, item.id])).toEqual([["Fields", "nbook.canon.Fields"], ["Gauge", PROBE_TAG], ["HeldItems", "nbook.canon.HeldItems"], ["Inventory", "nbook.canon.Inventory"], ["ItemFacts", "nbook.canon.ItemFacts"], ["ItemsHere", "nbook.canon.ItemsHere"], ["KnowingBoard", "nbook.plot.KnowingBoard"], ["LookFacts", "nbook.canon.LookFacts"], ["Members", "nbook.canon.Members"], ["OrgFacts", "nbook.canon.OrgFacts"], ["PanelBoard", "nbook.canon.PanelBoard"], ["PeopleHere", "nbook.canon.PeopleHere"], ["PersonFacts", "nbook.canon.PersonFacts"], ["Pips", "nbook.canon.Pips"], ["PlaceFacts", "nbook.canon.PlaceFacts"], ["PointBoard", "nbook.plot.PointBoard"], ["Relations", "nbook.canon.Relations"], ["Skills", "nbook.canon.Skills"], ["SpeciesFacts", "nbook.canon.SpeciesFacts"], ["StatBar", "nbook.canon.StatBar"], ["Territory", "nbook.canon.Territory"], ["Wardrobe", "nbook.canon.Wardrobe"]]);
         expect(read.value.diagnostics.map((item) => [item.code, item.id])).toEqual([["canon.tags.declaration-invalid", PROBE_BROKEN_TAG]]);
         const status = await window.canon.call("status", {});
         expect(status.ok && status.value.diagnostics.some((item) => (item as {code?: string; id?: string}).code === "canon.tags.declaration-invalid" && (item as {id?: string}).id === PROBE_BROKEN_TAG)).toBe(true);

@@ -9,6 +9,7 @@
 import type {CanonReadView, Mode, ReadPosition} from "@notnotype/nb-canon/schema";
 
 import {ENTRY_TYPES} from "../shared/declarations";
+import {isPositionFailure} from "./change-index";
 
 export type GoalStatus = "active" | "blocked" | "achieved" | "abandoned";
 
@@ -40,7 +41,7 @@ export function readGoal(view: CanonReadView, id: string, position: ReadPosition
     const stored = view.object({kind: "entry", id}) as {type?: string; parent?: string | null; deleted?: boolean} | undefined;
     if (stored === undefined || stored.type !== ENTRY_TYPES.goal || stored.deleted === true || typeof stored.parent !== "string") return null;
     const read = view.entry(id, position, mode);
-    if (read === null || read === "chapter-not-found" || read.deleted || !read.appeared) return null;
+    if (read === null || isPositionFailure(read) || read.deleted || !read.appeared) return null;
     const fields = read.namespaces.goal?.fields ?? {};
     const text = (field: string) => (typeof fields[field]?.value === "string" ? (fields[field]!.value as string) : null);
     const ref = (field: string) => {
@@ -119,7 +120,7 @@ export function goalTable(view: CanonReadView, position: ReadPosition, mode: Mod
     return holders.map((holder) => {
         const goals = all.filter((goal) => goal.holder === holder && (filter.status === undefined || goal.状态 === filter.status)).map((goal) => ({...goal, conflicts: conflictsOf(view, goal.id, position, mode) ?? []}));
         const read = view.entry(holder, position, mode);
-        const rows = read === null || read === "chapter-not-found" ? [] : ((read.namespaces.rel?.fields.关系?.value as Array<Record<string, unknown>> | undefined) ?? []);
+        const rows = read === null || isPositionFailure(read) ? [] : ((read.namespaces.rel?.fields.关系?.value as Array<Record<string, unknown>> | undefined) ?? []);
         const text = (value: unknown) => (typeof value === "string" ? value : null);
         const ref = (value: unknown) => {
             const id = (value as {ref?: unknown} | null | undefined)?.ref;

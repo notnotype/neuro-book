@@ -4,7 +4,7 @@ import {createIncrementalEngine} from "../src/engine/incremental";
 import {createReferenceEngine} from "../src/engine/reference";
 import type {Engine, EngineInputs} from "../src/engine/types";
 import type {Patch} from "../src/index";
-import {add, chapter, end, note, set, start, WorldBuilder} from "./fixtures/world";
+import {add, after, chapter, end, note, placementKey, set, start, WorldBuilder} from "./fixtures/world";
 
 /** 两种引擎对同一份输入的回答必须相同。 */
 const ENGINES: ReadonlyArray<[string, (inputs: EngineInputs) => Engine]> = [
@@ -14,17 +14,30 @@ const ENGINES: ReadonlyArray<[string, (inputs: EngineInputs) => Engine]> = [
 
 const panelOf = (engine: Engine, id: string, position: Parameters<Engine["entry"]>[1], mode: "actual" | "planned" = "actual") => {
     const view = engine.entry(id, position, mode);
-    if (view === null || view === "chapter-not-found") throw new Error(`no view: ${String(view)}`);
+    if (view === null || typeof view === "string") throw new Error(`no view: ${String(view)}`);
     return view;
 };
 
 describe.each(ENGINES)("%s", (_name, createEngine) => {
     describe("canon.model 场景 4：前史与初值", () => {
+        // 前史是先后早于第 1 章所讲的拍、自己没有讲述的暗线拍：读第 1 章开头是它前面的点，所以已套上它（输出 44）。
+        const world = () =>
+            new WorldBuilder()
+                .entry("e1", "父母", {character: {状态: "在家"}})
+                .change("c1", {kind: "prehistory", order: 1}, [set("e1", "character.状态", "失踪")])
+                .change("c2", chapter("ch1"), []);
+
         test("读初值是原来的值，读第 1 章开头已套上前史", () => {
-            const world = new WorldBuilder().entry("e1", "父母", {character: {状态: "在家"}}).change("c1", {kind: "prehistory", order: 1}, [set("e1", "character.状态", "失踪")]);
-            const engine = createEngine(world.inputs());
+            const engine = createEngine(world().inputs());
             expect(panelOf(engine, "e1", {kind: "initial"}).namespaces.character!.fields.状态!.value).toBe("在家");
             expect(panelOf(engine, "e1", start("ch1")).namespaces.character!.fields.状态!.value).toBe("失踪");
+        });
+
+        test("前史没记账时，实际模式读第 1 章开头是原来的值，按计划模式是失踪", () => {
+            const unbooked = world().plan("c1", {kind: "prehistory", order: 1}, [set("e1", "character.状态", "失踪")]);
+            const engine = createEngine(unbooked.inputs());
+            expect(panelOf(engine, "e1", start("ch1")).namespaces.character!.fields.状态!.value).toBe("在家");
+            expect(panelOf(engine, "e1", start("ch1"), "planned").namespaces.character!.fields.状态!.value).toBe("失踪");
         });
     });
 
@@ -73,7 +86,8 @@ describe.each(ENGINES)("%s", (_name, createEngine) => {
         });
 
         test("改对以后待处理消失；挂在变更之前的核对点比它之前的值，那条变更待定时回到 place 上比较", () => {
-            const fixed = world(-200).check("k2", "xia", "panel.存款", 39800, chapter("ch3", 95), {anchor: {change: "c3", side: "before"}});
+            // c4 在 c3 之后讲到，第 6 章末尾才读得到 c3 之后的点（c3 待定后不在讲述主序里）。
+            const fixed = world(-200).change("c4", chapter("ch4"), []).check("k2", "xia", "panel.存款", 39800, chapter("ch3", 95), {anchor: {change: "c3", side: "before"}});
             let engine = createEngine(fixed.inputs());
             expect(engine.pending(end("ch6"))).toEqual([]);
             fixed.changes.set("c3", {...fixed.changes.get("c3")!, status: "held", held: {reason: "unsure", note: "不确定"}});
@@ -82,7 +96,7 @@ describe.each(ENGINES)("%s", (_name, createEngine) => {
             expect(pending).toContainEqual({kind: "held", change: "c3", reason: "unsure"});
             // c3 待定后存款停在 39800：k1（41800）对不上，k2 在 place 上比较 39800，对得上。
             expect(pending).toContainEqual(expect.objectContaining({kind: "check-mismatch", check: "k1", computed: 39800}));
-            if (pending === "chapter-not-found") throw new Error("unexpected");
+            if (typeof pending === "string") throw new Error("unexpected");
             expect(pending.some((item) => item.kind === "check-mismatch" && item.check === "k2")).toBe(false);
         });
 
@@ -118,6 +132,7 @@ describe.each(ENGINES)("%s", (_name, createEngine) => {
                 .entry("jin", "星瑾", {character: {态度: "冷淡"}})
                 .change("c1", chapter("ch1"), [note("jin", "character.态度", "第 1 章：软了一点")])
                 .change("c2", chapter("ch2"), [note("jin", "character.态度", "第 2 章：叫了一声哥")])
+                .change("c3", chapter("ch3", 10), [])
                 .check("k3", "jin", "character.态度", 1, chapter("ch3"));
 
         test("缓存里有归纳时读到归纳，没有时读到起点加事件并标未归纳", () => {
@@ -178,7 +193,7 @@ describe.each(ENGINES)("%s", (_name, createEngine) => {
             const ch2 = panelOf(engine, "xia", end("ch2"));
             expect(ch2.namespaces.panel).toBeUndefined();
             expect(ch2.namespaces.character!.fields.状态!.value).toBe("出门");
-            expect(ch2.upcoming).toEqual([{namespace: "panel", from: chapter("ch3"), fields: {存款: 110, 魔力上限: null, 魔力: null, 物品: []}}]);
+            expect(ch2.upcoming).toEqual([{namespace: "panel", from: {change: "c3", key: placementKey(chapter("ch3"))!}, fields: {存款: 110, 魔力上限: null, 魔力: null, 物品: []}}]);
             expect(panelOf(engine, "xia", end("ch3")).namespaces.panel!.fields.存款!.value).toBe(110);
         });
 
@@ -191,44 +206,48 @@ describe.each(ENGINES)("%s", (_name, createEngine) => {
         });
     });
 
-    describe("canon.model 输出 5、13：计划进展与按计划模式", () => {
+    describe("canon.model 输出 5、40：两种模式的成员", () => {
         const world = () =>
             new WorldBuilder()
                 .entry("xia", "星瑕", {panel: {存款: 1000}, character: {状态: "平常"}})
                 .plan("p4", chapter("ch4"), [add("xia", "panel.存款", -300), set("xia", "character.状态", "救下风信子")]);
 
-        test("没兑现的计划按计划读才算；安放在已写章节上的计划从下一章开头起算", () => {
-            const noWritten = createEngine(world().inputs());
-            expect(panelOf(noWritten, "xia", end("ch4"), "planned").namespaces.panel!.fields.存款!.value).toBe(700);
-            expect(panelOf(noWritten, "xia", end("ch4")).namespaces.panel!.fields.存款!.value).toBe(1000);
-            const written = createEngine(world().change("w4", chapter("ch4", 10), [set("xia", "character.状态", "出门")]).inputs());
-            expect(panelOf(written, "xia", end("ch4"), "planned").namespaces.panel!.fields.存款!.value).toBe(1000);
-            expect(panelOf(written, "xia", start("ch5"), "planned").namespaces.panel!.fields.存款!.value).toBe(700);
-        });
-
-        test("canon.model 场景 3：部分兑现与拆出；撤销兑现后原计划回来、拆出的一起不生效", () => {
-            const base = world()
-                .change("w4", chapter("ch4", 10), [add("xia", "panel.存款", -50)], {links: [{kind: "fulfills", plan: "p4"}]})
-                .plan("p5", chapter("ch5", 0), [set("xia", "character.状态", "救下风信子")], {links: [{kind: "splitFrom", plan: "p4", by: "w4"}]});
+        test("定了、没记账的变更只在按计划模式里；设想不在任何模式里", () => {
+            const base = world().plan("i5", chapter("ch5"), [add("xia", "panel.存款", -100)], {certainty: "idea"});
             const engine = createEngine(base.inputs());
-            expect(engine.progress("p4", end("ch4"))).toBe("fulfilled");
-            expect(engine.progress("p4", start("ch4"))).toBe("unfulfilled");
-            const ch5 = panelOf(engine, "xia", end("ch5"), "planned");
-            expect(ch5.namespaces.panel!.fields.存款!.value).toBe(950);
-            expect(ch5.namespaces.character!.fields.状态!.value).toBe("救下风信子");
-            base.changes.set("w4", {...base.changes.get("w4")!, status: "undone", undoneReason: "撤销"});
-            const undone = createEngine(base.inputs());
-            expect(undone.progress("p4", end("ch6"))).toBe("unfulfilled");
-            const after = panelOf(undone, "xia", end("ch5"), "planned");
-            expect(after.namespaces.panel!.fields.存款!.value).toBe(700);
-            expect(after.namespaces.character!.fields.状态!.value).toBe("救下风信子");
+            expect(panelOf(engine, "xia", end("ch4"), "planned").namespaces.panel!.fields.存款!.value).toBe(700);
+            expect(panelOf(engine, "xia", end("ch4")).namespaces.panel!.fields.存款!.value).toBe(1000);
+            expect(panelOf(engine, "xia", end("ch5"), "planned").namespaces.panel!.fields.存款!.value).toBe(700);
+            expect(panelOf(engine, "xia", end("ch5")).namespaces.panel!.fields.存款!.value).toBe(1000);
         });
 
-        test("取消与被替代与位置无关", () => {
-            const base = world().plan("p6", chapter("ch6"), [], {links: [{kind: "replaces", plan: "p4"}]});
-            expect(createEngine(base.inputs()).progress("p4", start("ch1"))).toBe("replaced");
-            base.changes.set("p4", {...base.changes.get("p4")!, status: "undone"});
-            expect(createEngine(base.inputs()).progress("p4", start("ch1"))).toBe("cancelled");
+        test("同一章里已记账与没记账的变更按键排：不随这一章有没有已记账的变更翻转", () => {
+            // 同一章里两条变更的讲述顺序要和先后一致，主序才把两条都排进去（输出 43）：给讲述写上章里第几。
+            const told = (order: number) => [{id: `t${String(order)}`, source: "outline" as const, chapter: "ch4", anchor: "测试", order}];
+            const base = world().change("w4", chapter("ch4", 10), [set("xia", "panel.存款", 500)], {told: told(1)});
+            base.changes.set("p4", {...base.changes.get("p4")!, told: told(2)});
+            const engine = createEngine(base.inputs());
+            // w4 的键在 p4 之前：先赋 500、再减 300。
+            expect(panelOf(engine, "xia", end("ch4"), "planned").namespaces.panel!.fields.存款!.value).toBe(200);
+            expect(panelOf(engine, "xia", end("ch4")).namespaces.panel!.fields.存款!.value).toBe(500);
+
+            // w4 的键在 p4 之后：先减 300、再赋 500。
+            const reversed = world().change("w4", chapter("ch4", 90), [set("xia", "panel.存款", 500)], {told: told(2)});
+            reversed.changes.set("p4", {...reversed.changes.get("p4")!, told: told(1)});
+            expect(panelOf(createEngine(reversed.inputs()), "xia", end("ch4"), "planned").namespaces.panel!.fields.存款!.value).toBe(500);
+        });
+
+        test("撤销的、待定的变更不是任何模式的成员；没有先后的成员不进折叠", () => {
+            const undone = world();
+            undone.changes.set("p4", {...undone.changes.get("p4")!, status: "undone"});
+            expect(panelOf(createEngine(undone.inputs()), "xia", end("ch6"), "planned").namespaces.panel!.fields.存款!.value).toBe(1000);
+
+            const held = world();
+            held.changes.set("p4", {...held.changes.get("p4")!, status: "held", held: {reason: "unsure", note: "不确定"}});
+            expect(panelOf(createEngine(held.inputs()), "xia", end("ch6"), "planned").namespaces.panel!.fields.存款!.value).toBe(1000);
+
+            const unordered = world().plan("u1", {kind: "unscheduled"}, [add("xia", "panel.存款", -1)]);
+            expect(panelOf(createEngine(unordered.inputs()), "xia", end("ch6"), "planned").namespaces.panel!.fields.存款!.value).toBe(700);
         });
     });
 
@@ -301,7 +320,7 @@ describe.each(ENGINES)("%s", (_name, createEngine) => {
             expect(engine.pending(end("ch3"))).toEqual([{kind: "cannot-apply", root: "c1", changes: ["c1"]}]);
             expect(engine.origins({entry: "xia", path: "panel.存款"}, end("ch3"), "actual")).toEqual([
                 {kind: "init", value: 1000},
-                {kind: "check", check: "k1", written: 777, result: "skipped"},
+                {kind: "check", check: "k1", written: 777, result: "skipped", point: {kind: "after", change: "c1"}},
             ]);
         });
 
@@ -317,43 +336,45 @@ describe.each(ENGINES)("%s", (_name, createEngine) => {
         });
     });
 
-    describe("canon.model 验收场景 6：删章", () => {
+    describe("canon.model 验收场景 6：删章与调章序（输出 41、44）", () => {
         const world = () =>
             new WorldBuilder()
                 .entry("xia", "星瑕", {panel: {存款: 1000}})
                 .change("c2", chapter("ch2"), [add("xia", "panel.存款", 200)])
                 .change("c3", chapter("ch3"), [add("xia", "panel.存款", 30)]);
-        const withoutCh2 = (builder: WorldBuilder) => {
-            builder.chapters = builder.chapters.filter((id) => id !== "ch2");
-            return builder;
-        };
 
-        test("安放在被删章上的变更不再套用，各成一条“章已删除”；第 3 章以后的值相应变化；读被删章得 chapter-not-found", () => {
+        test("删掉第 2 章不改变更的先后，也不让它们不再套用：第 3 章末尾的值不变，没有待处理；读被删的章得 chapter-not-found", () => {
             const before = createEngine(world().inputs());
             expect(panelOf(before, "xia", end("ch3")).namespaces.panel!.fields.存款).toEqual({value: 1230});
             expect(before.pending(end("ch6"))).toEqual([]);
 
-            const engine = createEngine(withoutCh2(world()).inputs());
-            expect(panelOf(engine, "xia", end("ch3")).namespaces.panel!.fields.存款).toEqual({value: 1030});
-            expect(engine.pending(end("ch6"))).toEqual([{kind: "chapter-deleted", ref: {kind: "change", id: "c2"}}]);
+            const removed = world();
+            removed.chapters = removed.chapters.filter((id) => id !== "ch2");
+            const engine = createEngine(removed.inputs());
+            expect(panelOf(engine, "xia", end("ch3")).namespaces.panel!.fields.存款).toEqual({value: 1230});
+            expect(engine.pending(end("ch6"))).toEqual([]);
             expect(engine.entry("xia", start("ch2"), "actual")).toBe("chapter-not-found");
         });
 
-        test("把它们挪到第 3 章后，待处理消失，值回来", () => {
-            const moved = withoutCh2(world());
-            moved.changes.set("c2", {...moved.changes.get("c2")!, at: chapter("ch3", 90)});
-            const engine = createEngine(moved.inputs());
-            expect(engine.pending(end("ch6"))).toEqual([]);
-            expect(panelOf(engine, "xia", end("ch3")).namespaces.panel!.fields.存款).toEqual({value: 1230});
+        test("调换第 2、3 章的次序不改任何变更的键：同一个读取位置读到的值随章序变化", () => {
+            const swapped = world();
+            swapped.chapters = ["ch1", "ch3", "ch2", "ch4", "ch5", "ch6"];
+            const engine = createEngine(swapped.inputs());
+            // 讲述顺序是 c3、c2，先后却是 c2、c3：最长不降的一串里先后较小的优先，主序上只有 c2，c3 成了补叙（输出 43），
+            // 所以第 3 章末尾（章序里在第 2 章之前）一条也没有，第 2 章末尾只到 c2。
+            expect(panelOf(engine, "xia", end("ch3")).namespaces.panel!.fields.存款).toEqual({value: 1000});
+            expect(panelOf(engine, "xia", end("ch2")).namespaces.panel!.fields.存款).toEqual({value: 1200});
+            expect(world().changes.get("c2")!.at).toBe(swapped.changes.get("c2")!.at);
         });
     });
 
     describe("canon.model 输出 14、15、16、20", () => {
         test("出场之前标尚未出场；删除的条目读到墓碑、对它的补丁套不上", () => {
             const world = new WorldBuilder()
-                .entry("bai", "白灵", {}, {appears: chapter("ch3", 10)})
+                .entry("bai", "白灵", {}, {appears: after("c3a")})
                 .entry("old", "旧人", {panel: {存款: 1}}, {deleted: true})
-                .change("c1", chapter("ch1"), [add("old", "panel.存款", 1)]);
+                .change("c1", chapter("ch1"), [add("old", "panel.存款", 1)])
+                .change("c3a", chapter("ch3", 10), []);
             const engine = createEngine(world.inputs());
             expect(panelOf(engine, "bai", start("ch3")).appeared).toBe(false);
             expect(panelOf(engine, "bai", end("ch3")).appeared).toBe(true);
@@ -369,8 +390,8 @@ describe.each(ENGINES)("%s", (_name, createEngine) => {
             const origins = createEngine(world.inputs()).origins({entry: "xia", path: "panel.存款"}, end("ch3"), "actual");
             expect(origins).toEqual([
                 {kind: "init", value: 40000, basis: {kind: "quote", quote: "四万"}},
-                {kind: "patch", change: "c2", op: "add", result: 39700, basis: {kind: "estimate", note: "估"}},
-                {kind: "check", check: "k3", written: 39700, result: "ok"},
+                {kind: "patch", change: "c2", op: "add", result: 39700, basis: {kind: "estimate", note: "估"}, at: placementKey(chapter("ch2"))},
+                {kind: "check", check: "k3", written: 39700, result: "ok", point: {kind: "after", change: "c2"}},
             ]);
         });
 
@@ -388,17 +409,17 @@ describe.each(ENGINES)("%s", (_name, createEngine) => {
             const engine = createEngine(world.inputs());
             expect(engine.origins({entry: "xia", path: "entry.aliases"}, end("ch2"), "actual")).toEqual([
                 {kind: "init", value: []},
-                {kind: "patch", change: "c1", op: "aliasAdd", result: ["夜王"]},
-                {kind: "patch", change: "c2", op: "aliasAdd", result: ["夜王", "阿瑕"]},
+                {kind: "patch", change: "c1", op: "aliasAdd", result: ["夜王"], at: placementKey(chapter("ch1"))},
+                {kind: "patch", change: "c2", op: "aliasAdd", result: ["夜王", "阿瑕"], at: placementKey(chapter("ch2"))},
             ]);
             expect(engine.origins({entry: "xia", path: "panel.物品"}, end("ch2"), "actual")).toEqual([
                 {kind: "init", value: [{id: "i0", label: "灯", 数量: 1}]},
-                {kind: "patch", change: "c1", op: "listAdd", result: [{id: "i0", label: "灯", 数量: 1}, {id: "i1", label: "药", 数量: 2}]},
-                {kind: "patch", change: "c2", op: "listRemove", result: [{id: "i1", label: "药", 数量: 2}]},
+                {kind: "patch", change: "c1", op: "listAdd", result: [{id: "i0", label: "灯", 数量: 1}, {id: "i1", label: "药", 数量: 2}], at: placementKey(chapter("ch1"))},
+                {kind: "patch", change: "c2", op: "listRemove", result: [{id: "i1", label: "药", 数量: 2}], at: placementKey(chapter("ch2"))},
             ]);
         });
 
-        test("待处理的排序：按位置，同一位置按种类，章已删除的排最后；读取位置指向不在章序里的章得到 chapter-not-found", () => {
+        test("待处理的排序：按先后，同一位置按种类；删了的章不产生待处理；读取位置指向不在章序里的章得到 chapter-not-found", () => {
             const world = new WorldBuilder()
                 .entry("xia", "星瑕", {panel: {存款: 0}})
                 .change("c1", chapter("ch1"), [add("xia", "panel.存款", -1)])
@@ -408,7 +429,6 @@ describe.each(ENGINES)("%s", (_name, createEngine) => {
             expect(engine.pending(end("ch6"))).toEqual([
                 {kind: "cannot-apply", root: "c1", changes: ["c1"]},
                 {kind: "held", change: "c3", reason: "conflict"},
-                {kind: "chapter-deleted", ref: {kind: "change", id: "c2"}},
             ]);
             expect(engine.pending(start("gone"))).toBe("chapter-not-found");
             expect(engine.chapterEntries("ch1")).toEqual(["xia"]);

@@ -13,7 +13,7 @@ import {createHash} from "node:crypto";
 import {buildRegistry, type ComponentDeclaration, type Entry, type OriginStep, type ReadPosition, type StoryChange, type WriteRequest} from "../src/index";
 import {nodeFiles, WorldService, type ServiceEvent} from "../src/node/index";
 import {memoryLock} from "./fixtures/faulty-files";
-import {PANEL, PERSON} from "./fixtures/world";
+import {chapter as chapterAt, PANEL, PERSON, written as draftOf} from "./fixtures/world";
 import {componentDeclarations, loadXingxiaSample, type PrototypeSample} from "../src/sample/index";
 import {replay, type Replayed} from "./sample/replay";
 
@@ -37,18 +37,27 @@ function stored(entry: string, where: (change: StoryChange) => boolean): StoryCh
         (change.involves.includes(entry) || (change.cast ?? []).some((member) => member.who === entry || member.as === entry) || change.patches.some((patch) => patch.at.entry === entry)) && where(change));
 }
 
+/** 这些章里被讲到的变更中先后最晚的一个键：“这些章中最后一章的末尾”读取位置换算出的点就落在它之后（canon.model 输出 44）。 */
+function lastKeyTold(chapters: readonly string[]): string {
+    const keys = [...replayed.service.world.data.changes.values()].filter((change) => change.at !== undefined && change.told.some((telling) => telling.chapter !== undefined && chapters.includes(telling.chapter))).map((change) => change.at!);
+    return keys.sort().at(-1)!;
+}
+
 describe("canon.project 输出 31：剧情变更的筛选与顺序", () => {
     test("筛“涉及星瑕、第 1 章末尾之前、从新到旧”：第一项是第 1 章最后一条，total 是前史加第 1 章涉及她的条数", () => {
         const xingxia = replayed.ids.get("xingxia");
         const {service} = replayed;
         const page = service.changes({entry: xingxia, before: {position: end("ch1"), mode: "actual"}, order: "desc"}, undefined, 2);
         if (typeof page === "string") throw new Error(page);
-        const expected = stored(xingxia, (change) => change.kind === "written" && (change.at.kind === "prehistory" || (change.at.kind === "chapter" && change.at.chapter === "ch1")));
+        // 已记账的、先后不晚于第 1 章末尾那一点的：前史加第 1 章讲到的。
+        const ch1End = lastKeyTold(["ch1"]);
+        const expected = stored(xingxia, (change) => change.booked === true && change.at !== undefined && change.at <= ch1End);
         expect(expected.length).toBeGreaterThan(2);
         expect(page.total).toBe(expected.length);
         expect(page.items).toHaveLength(2);
-        const lastOfCh1 = expected.filter((change) => change.at.kind === "chapter").sort((a, b) => (b.at as {key: number}).key - (a.at as {key: number}).key)[0]!;
+        const lastOfCh1 = [...expected].sort((a, b) => (a.at! < b.at! ? 1 : -1))[0]!;
         expect(page.items[0]!.change.id).toBe(lastOfCh1.id);
+        expect(lastOfCh1.told.some((telling) => telling.chapter === "ch1")).toBe(true);
 
         // 翻到底：从新到旧正好是从旧到新倒过来。
         const all = service.changes({entry: xingxia, before: {position: end("ch1"), mode: "actual"}, order: "desc"}, undefined, 1000);
@@ -68,15 +77,14 @@ describe("canon.project 输出 31：剧情变更的筛选与顺序", () => {
         const actual = service.changes({entry: xingxia, before: {position: end("ch3"), mode: "actual"}}, undefined, 1000);
         const planned = service.changes({entry: xingxia, before: {position: end("ch3"), mode: "planned"}}, undefined, 1000);
         if (typeof actual === "string" || typeof planned === "string") throw new Error("读取失败");
-        expect(actual.items.every((item) => item.change.kind === "written")).toBe(true);
-        // 最新一章末尾计入的计划：排了章、生效、到这里还没兑现的（已兑现、被取代的不算，model.md 输出 5）。
-        const unfulfilled = service.changes({entry: xingxia, kind: "plan", status: "active", progress: "unfulfilled"}, undefined, 1000);
-        if (typeof unfulfilled === "string") throw new Error(unfulfilled);
-        const counted = unfulfilled.items.filter((item) => item.change.at.kind !== "unscheduled").map((item) => item.change.id);
+        expect(actual.items.every((item) => item.change.booked === true)).toBe(true);
+        // 最新一章末尾计入的计划：定了、没记账、有先后、生效（没有先后的计划列不出来，model.md 输出 40）。
+        const ch3End = lastKeyTold(["ch1", "ch2", "ch3"]);
+        const counted = stored(xingxia, (change) => change.booked !== true && change.certainty !== "idea" && change.status === "active" && change.at !== undefined && change.at <= ch3End).map((change) => change.id);
         expect(counted.length).toBeGreaterThan(0);
-        const plans = planned.items.filter((item) => item.change.kind === "plan" && item.change.status === "active").map((item) => item.change.id);
+        const plans = planned.items.filter((item) => item.change.booked !== true).map((item) => item.change.id);
         expect(plans.sort()).toEqual(counted.sort());
-        expect(planned.total).toBe(actual.total + planned.items.filter((item) => item.change.kind === "plan").length);
+        expect(planned.total).toBe(actual.total + plans.length);
     });
 
     test("位置与顺序属于游标的读取参数：换了顺序拿旧游标得到 cursor-stale；章不存在得到 chapter-not-found", () => {
@@ -238,7 +246,7 @@ describe("canon.project 输出 30、32、33 与 canon.model 输出 37：条目�
         expect("changedAt" in first.view.namespaces.panel!.fields["存款"]!).toBe(false);
         // 样本最后一项“记一笔：工资到账”新建的那条变更。
         const salary = service.world.revisions.at(-1)!.ops.find((op) => op.kind === "create" && op.ref.kind === "change") as {ref: {id: string}};
-        expect(second.view.namespaces.panel!.fields["存款"]!.changedAt).toEqual({by: "change", id: salary.ref.id, at: (service.object({kind: "change", id: salary.ref.id}).object as StoryChange).at});
+        expect(second.view.namespaces.panel!.fields["存款"]!.changedAt).toEqual({by: "change", id: salary.ref.id, key: (service.object({kind: "change", id: salary.ref.id}).object as StoryChange).at!});
         // 不要的时候与要的时候，别的内容一样。
         expect({...second.view.namespaces.panel!.fields["存款"]!, changedAt: undefined}).toEqual({...plain.view.namespaces.panel!.fields["存款"]!, changedAt: undefined});
         expect(second).toMatchObject({ancestors: [], sameAs: null, folder: "人物", kind: "人物", appears: null});
@@ -246,10 +254,10 @@ describe("canon.project 输出 30、32、33 与 canon.model 输出 37：条目�
         const brother = service.entry(ids.get("brother"), end("ch2"), "actual");
         if (typeof brother === "string") throw new Error(brother);
         expect(brother).toMatchObject({ancestors: [{id: xingxia, name: second.view.name}], sameAs: {id: xingxia, name: second.view.name}, folder: "人物"});
-        // 出场存的原样（安放）：样本里的书从第 1 章出场。
+        // 出场存的原样（先后上的点）：样本里的书从第 1 章第 30 序（c12）那一拍出场。
         const book = service.entry(ids.get("book"), end("ch2"), "actual");
         if (typeof book === "string") throw new Error(book);
-        expect(book).toMatchObject({appears: {kind: "chapter", key: 30}});
+        expect(book).toMatchObject({appears: {change: ids.get("c12")}});
     });
 
     test("带视图令牌读条目：没有上级、本体与 changedAt", () => {
@@ -269,8 +277,8 @@ describe("canon.project 输出 30、32、33 与 canon.model 输出 37：条目�
         if (typeof whole === "string" || !("origins" in whole) || whole.origins === undefined) throw new Error("读不到整份来历");
         const steps = whole.origins["panel.存款"] as readonly OriginStep[];
         const between = steps.filter((step) => step.kind !== "init" && step.kind !== "reduce").reverse();
-        // 步数从样本数出来：最后留在世界里、安放在第 2 章末尾之前、改存款的已写变更，加核对存款的核对点。
-        const patched = [...service.world.data.changes.values()].filter((change) => change.kind === "written" && change.status === "active" && change.patches.some((patch) => patch.at.entry === address.entry && patch.at.path === "panel.存款"));
+        // 步数从样本数出来：最后留在世界里、先后在第 2 章末尾之前、改存款的已记账变更，加核对存款的核对点。
+        const patched = [...service.world.data.changes.values()].filter((change) => change.booked === true && change.status === "active" && change.patches.some((patch) => patch.at.entry === address.entry && patch.at.path === "panel.存款"));
         const checked = [...service.world.data.checks.values()].filter((check) => check.at.entry === address.entry && check.at.path === "panel.存款");
         expect(between.length).toBe(patched.length + checked.length);
         expect(between.length).toBeGreaterThan(3);
@@ -295,7 +303,7 @@ describe("canon.project 输出 30、32、33 与 canon.model 输出 37：条目�
         expect(rest.cursor).toBeUndefined();
         // 一页一步翻到底：每一步（含改完的值与核对的结果）与整条来历的对应位置一样，安放与文字是页上另加的。
         const bare = (item: object): unknown => {
-            const {at: _at, text: _text, ...step} = item as Record<string, unknown>;
+            const {text: _text, ...step} = item as Record<string, unknown>;
             return step;
         };
         const paged: unknown[] = [];
@@ -307,9 +315,9 @@ describe("canon.project 输出 30、32、33 与 canon.model 输出 37：条目�
             cursor = page.cursor;
         } while (cursor !== undefined);
         expect(paged).toEqual(between);
-        // 核对点的一步带它的安放。
-        const check = [...first.items, ...rest.items].find((step) => step.kind === "check") as {check: string; at: unknown} | undefined;
-        expect(check?.at).toEqual((service.object({kind: "check", id: check!.check}).object as {place: unknown}).place);
+        // 核对点的一步带它的点。
+        const check = [...first.items, ...rest.items].find((step) => step.kind === "check") as {check: string; point: unknown} | undefined;
+        expect(check?.point).toEqual((service.object({kind: "check", id: check!.check}).object as {place: unknown}).place);
 
         const empty = {items: [], total: 0, initial: null, reduced: null};
         expect(service.origins({entry: "e999999", path: "panel.存款"}, end("ch2"), "actual")).toMatchObject(empty);
@@ -330,8 +338,8 @@ describe("canon.project 输出 30 到 33、canon.model 输出 37、canon.revisio
     let dir = "";
     let service: WorldService;
     let sequence = 0;
-    const at = (chapter: string, key: number, line?: string) => ({kind: "chapter" as const, chapter, key, ...(line === undefined ? {} : {line})});
-    const written = (id: string, placement: unknown, patches: unknown[] = [], extra: object = {}) => ({ref: {kind: "change" as const, id}, after: {id, kind: "written", text: id.replace("tmp:", ""), at: placement, told: [], involves: [], lines: [], links: [], patches, status: "active", by: {kind: "author"}, ...extra}});
+    const at = (chapter: string, key: number, line?: string) => ({...chapterAt(chapter, key), ...(line === undefined ? {} : {line})});
+    const written = (id: string, placed: ReturnType<typeof at>, patches: unknown[] = [], extra: object = {}) => ({ref: {kind: "change" as const, id}, after: draftOf(id, placed, patches as never, extra)});
     const entry = (id: string, name: string, extra: Partial<Entry> = {}, data: Entry["init"]["data"] = {}) => ({ref: {kind: "entry" as const, id}, after: {id, type: "人物", parent: null, folder: "人物", order: 0, init: {name, aliases: [], summary: "", text: [], data}, ...extra}});
     const publish = async (puts: unknown[]): Promise<Readonly<Record<string, string>>> => {
         const result = await service.publish({requestId: `small-${String(++sequence)}`, by: {kind: "author"}, what: "edit", title: "写入", baseVersion: service.status().version, puts} as WriteRequest);
@@ -386,19 +394,24 @@ describe("canon.project 输出 30 到 33、canon.model 输出 37、canon.revisio
     test("changedAt：列表元素子字段的改动算在列表字段上；子线上带过去而本线没再改的值给原线上的那一条，不给分叉", async () => {
         const {xia, story, line} = await withLine();
         const main = service.entry(xia, end("ch1"), "actual", false, true);
-        expect(fields(main, "panel")["物品"]!.changedAt).toEqual({by: "change", id: story["tmp:item"]!, at: stored(story["tmp:item"]!).at});
-        expect(fields(main, "rb")["次数"]!.changedAt).toEqual({by: "change", id: story["tmp:c0"]!, at: stored(story["tmp:c0"]!).at});
+        expect(fields(main, "panel")["物品"]!.changedAt).toEqual({by: "change", id: story["tmp:item"]!, key: stored(story["tmp:item"]!).at!});
+        expect(fields(main, "rb")["次数"]!.changedAt).toEqual({by: "change", id: story["tmp:c0"]!, key: stored(story["tmp:c0"]!).at!});
         expect("changedAt" in fields(main, "panel")["存款"]!).toBe(false);
 
+        // 第 N 章末尾落在这一章主序上最后被讲到的那一拍之后；带过去的值挂在切口之后，所以子线要有一条自己的、讲到第 3 章的记录，
+        // 第 3 章末尾才读得到它（线上没有自己的记录时，章末尾停在切口那一拍，读不到带过去的值）。
+        await publish([written("tmp:own", at("ch3", 5, line), [{op: "add", at: {entry: xia, path: "panel.存款"}, value: -1}])]);
         const child = service.entry(xia, {...end("ch3"), line}, "actual", false, true);
-        expect(fields(child, "rb")["次数"]).toMatchObject({value: 0, changedAt: {by: "change", id: story["tmp:c3"]!, at: stored(story["tmp:c3"]!).at}});
+        expect(fields(child, "rb")["次数"]).toMatchObject({value: 0, changedAt: {by: "change", id: story["tmp:c3"]!, key: stored(story["tmp:c3"]!).at}});
     });
 
     test("changedAt：语义档的起点由核对点给出时给那个核对点与它的安放", async () => {
-        const {xia} = await withLine();
-        const ids = await publish([{ref: {kind: "check", id: "tmp:k"}, after: {id: "tmp:k", at: {entry: xia, path: "character.态度"}, value: 3, told: {source: "note"}, place: at("ch1", 40), by: {kind: "author"}}}]);
+        const {xia, story} = await withLine();
+        // 核对点落在第 1 章第二拍（tmp:item）之后。
+        const place = {kind: "after" as const, change: story["tmp:item"]!};
+        const ids = await publish([{ref: {kind: "check", id: "tmp:k"}, after: {id: "tmp:k", at: {entry: xia, path: "character.态度"}, value: 3, told: {source: "note"}, place, by: {kind: "author"}}}]);
         const read = service.entry(xia, end("ch1"), "actual", false, true);
-        expect(fields(read, "character")["态度"]!.changedAt).toEqual({by: "check", id: ids["tmp:k"]!, at: at("ch1", 40)});
+        expect(fields(read, "character")["态度"]!.changedAt).toEqual({by: "check", id: ids["tmp:k"]!, place});
         // 核对点之前的位置没有。
         expect("changedAt" in fields(service.entry(xia, {kind: "chapter", chapter: "ch1", edge: "start"}, "actual", false, true), "character")["态度"]!).toBe(false);
     });

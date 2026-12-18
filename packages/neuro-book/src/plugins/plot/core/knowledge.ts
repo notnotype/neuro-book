@@ -12,11 +12,11 @@
  * 同一条变更里显式的与推出的都有时显式的优先；显式去掉一行回到“没有行”。
  */
 
-import {sameJson} from "@notnotype/nb-canon/schema";
+import {INITIAL_RANK, isLost, sameJson} from "@notnotype/nb-canon/schema";
 import type {CanonReadView, Entry, EventKey, Mark, Mode, OriginStep, ReadPosition, StoryChange, TellingPosition} from "@notnotype/nb-canon/schema";
 
 import {ENTRY_TYPES, MARK_IDS, type Degree, type How} from "../shared/declarations";
-import {effectiveTellings} from "./change-index";
+import {effectiveTellings, isPositionFailure, positionKeyOf} from "./change-index";
 import {perViewCache} from "./view-cache";
 
 /** 一行知情（`know.知情` 的元素，加上它从哪来）。 */
@@ -53,8 +53,8 @@ function knowingFields(row: KnowingRow | null): unknown {
  */
 export type KnowingAt = ReadPosition | {readonly before: string} | {readonly after: string};
 
-/** 比任何安放都早的键：初值。 */
-const INITIAL_KEY: EventKey = {rank: [Number.NEGATIVE_INFINITY, 0, 0], tie: {version: -1, id: ""}};
+/** 比任何先后都早的键：初值。 */
+const INITIAL_KEY: EventKey = INITIAL_RANK;
 
 interface Candidate {
     readonly key: EventKey;
@@ -108,7 +108,7 @@ export class KnowingIndex {
         position: ReadPosition,
     ) {
         this.#position = position;
-        this.#positionKey = view.positionKey(position);
+        this.#positionKey = positionKeyOf(view, position);
     }
 
     get position(): ReadPosition {
@@ -129,7 +129,7 @@ export class KnowingIndex {
 
     #pick(person: string, point: string, at: KnowingAt): Candidate | null {
         const inclusive = "after" in at;
-        const limit = "before" in at ? this.view.eventKey(at.before, this.mode) : "after" in at ? this.view.eventKey(at.after, this.mode) : at === this.#position ? this.#positionKey : this.view.positionKey(at);
+        const limit = "before" in at ? this.view.eventKey(at.before, this.mode) : "after" in at ? this.view.eventKey(at.after, this.mode) : at === this.#position ? this.#positionKey : positionKeyOf(this.view, at);
         if (limit === null) return null;
         let best: Candidate | null = null;
         for (const candidate of [...(this.#explicitOf(person).get(point) ?? []), ...(this.#derivedOf().get(person)?.get(point) ?? [])]) {
@@ -221,7 +221,8 @@ export class KnowingIndex {
         const cached = this.#explicit.get(person);
         if (cached !== undefined) return cached;
         const last = this.view.chapters.at(-1);
-        const shared = this.mode === "actual" && this.view.line === "main" && last !== undefined ? sharedHistories(this.view, "") : null;
+        const canShare = this.mode === "actual" && this.view.line === "main" && last !== undefined && (this.#position.kind === "initial" || this.#position.kind === "chapter");
+        const shared = canShare ? sharedHistories(this.view, "") : null;
         const known = shared?.get(person);
         if (known !== undefined) {
             this.#explicit.set(person, known);
@@ -232,7 +233,7 @@ export class KnowingIndex {
         shared?.set(person, rows);
         const reading: ReadPosition = shared === null ? this.#position : {kind: "chapter", chapter: last!, edge: "end"};
         const steps = this.view.origins({entry: person, path: "know.知情"}, reading, this.mode);
-        if (steps === "chapter-not-found") return rows;
+        if (isPositionFailure(steps)) return rows;
         let previous = new Map<string, Record<string, unknown>>();
         const seenChanges = new Set<string>();
         for (const step of steps) {
@@ -270,12 +271,11 @@ export class KnowingIndex {
 
     /** 带过去的那一步上，父线在触发处（没有时切口）这个人全部有效的知情行。父线不在（线不可建）时没有。 */
     #parentRows(person: string, step: Extract<OriginStep, {kind: "carried"}>): Map<string, KnowingRow> {
-        // 带过去的值只按实际模式取（worldlines 输出 6）：父线上切口与触发处之间的计划不带过去，计划模式读子线也一样。
-        const parent = this.view.onLine(step.line, "actual");
+        // 带过去的值只按实际模式取（worldlines 输出 6）：父线上切口与触发处之间的未记账拍不带过去，计划模式读子线也一样。
+        const parent = this.view.onLine(step.line);
         if ("code" in parent) return new Map();
-        // 按触发处（没有时切口）所在章读，不按最新一章：之后父线上的改动不该改变这一刻带过去的东西，写完以后的检查也靠这一条才能按前缀判断依赖。
-        const at = (parent.object({kind: "change", id: step.change}) as StoryChange | undefined)?.at;
-        const index = knowingIndex(parent, "actual", at?.kind === "chapter" ? {kind: "chapter", chapter: at.chapter, edge: "end"} : {kind: "initial"});
+        const at: ReadPosition = positionKeyOf(parent, {kind: "after", change: step.change}) !== null ? {kind: "after", change: step.change} : {kind: "initial"};
+        const index = knowingIndex(parent, "actual", at);
         return new Map(index.all(person, {after: step.change}).map((row) => [row.point, row]));
     }
 
@@ -302,11 +302,12 @@ export class KnowingIndex {
         for (const goal of goalsWithSecret(this.view)) {
             if (goal.parent === null) continue;
             const read = this.view.entry(goal.id, this.#position, this.mode);
-            if (read === null || read === "chapter-not-found" || read.deleted || !read.appeared) continue;
+            if (read === null || isPositionFailure(read) || read.deleted || !read.appeared) continue;
             const secret = (read.namespaces.goal?.fields.隐秘?.value as {ref?: unknown} | null | undefined)?.ref;
             if (typeof secret !== "string") continue;
-            const key = goal.appears === undefined ? INITIAL_KEY : (this.view.placementKey(goal.appears) ?? INITIAL_KEY);
-            add(goal.parent, secret, {key, explicit: false, goal: goal.id, row: {point: secret, 程度: "knows", 怎么知道: "other", source: "secretGoal"}});
+            const resolved = goal.appears === undefined ? INITIAL_KEY : this.view.pointKey(goal.appears);
+            if (isLost(resolved)) continue;
+            add(goal.parent, secret, {key: resolved, explicit: false, goal: goal.id, row: {point: secret, 程度: "knows", 怎么知道: "other", source: "secretGoal"}});
         }
         this.#derived = derived;
         return derived;
@@ -345,22 +346,15 @@ const marksOfLearning = (change: StoryChange) => (change.marks ?? []).filter((ma
 
 const learningCache = perViewCache<readonly LearningChange[]>();
 /**
- * 带在场得知标注、计入的变更。实际模式下计入与否与位置无关（已写、生效、套上），只差安放先后：一张视图扫一遍，每个位置按键筛，写完以后的检查要在每一章各建一个索引。
- * 按计划模式计入的计划随位置变，走 `countedChanges`。
+ * 带在场得知标注、计入的变更（knowledge.md 输出 3）：没有先后的变更不推出。按视图与模式扫一遍，每个读取位置按键筛。
  */
-function learningChanges(view: CanonReadView, mode: Mode, position: ReadPosition, limit: EventKey | null): readonly LearningChange[] {
-    if (mode !== "actual") {
-        return countedChanges(view, mode, position).flatMap((change) => {
-            const learns = marksOfLearning(change);
-            const key = learns.length === 0 ? null : view.eventKey(change.id, mode);
-            return key === null ? [] : [{change, key, learns}];
-        });
-    }
+function learningChanges(view: CanonReadView, mode: Mode, _position: ReadPosition, limit: EventKey | null): readonly LearningChange[] {
     if (limit === null) return [];
-    const all = learningCache(view, "", () => view.changes({kind: "written", status: "active"}).flatMap((change) => {
+    const all = learningCache(view, mode, () => view.changes({status: "active", certainty: "settled", discarded: false, ...(mode === "actual" ? {booked: true} : {})}).flatMap((change) => {
         const learns = marksOfLearning(change);
-        if (learns.length === 0 || (change.patches.length > 0 && view.outcome(change.id)?.applied !== true)) return [];
-        const key = view.eventKey(change.id, "actual");
+        if (learns.length === 0) return [];
+        if (change.booked === true && change.patches.length > 0 && view.outcome(change.id)?.applied !== true) return [];
+        const key = view.eventKey(change.id, mode);
         return key === null ? [] : [{change, key, learns}];
     }));
     return all.filter((item) => view.compareKeys(item.key, limit) < 0);
@@ -392,18 +386,13 @@ export function countedChanges(view: CanonReadView, mode: Mode, position: ReadPo
 }
 
 function computeCounted(view: CanonReadView, mode: Mode, position: ReadPosition): readonly StoryChange[] {
-    const limit = view.positionKey(position);
+    const limit = positionKeyOf(view, position);
     if (limit === null) return [];
-    const counted = view.changes({kind: "written", status: "active"}).filter((change) => {
+    return view.changes({status: "active", certainty: "settled", discarded: false, ...(mode === "actual" ? {booked: true} : {})}).filter((change) => {
         const key = view.eventKey(change.id, mode);
         if (key === null || view.compareKeys(key, limit) >= 0) return false;
-        return change.patches.length === 0 || view.outcome(change.id)?.applied === true;
+        return change.booked !== true || change.patches.length === 0 || view.outcome(change.id)?.applied === true;
     });
-    if (mode !== "planned") return counted;
-    const planned = view.plannedAt(position);
-    if (planned === "chapter-not-found") return counted;
-    const plans = new Set(planned);
-    return [...counted, ...view.changes({kind: "plan", status: "active"}).filter((plan) => plans.has(plan.id))];
 }
 
 /**
@@ -434,11 +423,11 @@ export function experienceChanges(view: CanonReadView, mode: Mode, position: Rea
     const present = presentChanges(view, mode, position, person);
     const fork = view.lines().find((line) => line.id === view.line);
     if (fork === undefined || fork.type !== "rollback" || fork.trigger === undefined || fork.who === undefined || bodyOf(view, fork.who) !== bodyOf(view, person)) return {...present, remembered: new Set(), parent: null};
-    const parent = view.onLine(fork.parent, mode);
+    const parent = view.onLine(fork.parent);
     if ("code" in parent) return {...present, remembered: new Set(), parent: null};
     const [cutOnParent, triggerOnParent, cutHere] = [parent.eventKey(fork.cut, mode), parent.eventKey(fork.trigger, mode), view.eventKey(fork.cut, mode)];
     if (cutOnParent === null || triggerOnParent === null || cutHere === null) return {...present, remembered: new Set(), parent: null};
-    const remembered = presentChanges(parent, mode, endOf(parent), person).changes.filter((change) => {
+    const remembered = presentChanges(parent, mode, {kind: "after", change: fork.trigger}, person).changes.filter((change) => {
         const key = parent.eventKey(change.id, mode);
         return key !== null && parent.compareKeys(key, cutOnParent) > 0 && parent.compareKeys(key, triggerOnParent) <= 0;
     });
@@ -452,7 +441,8 @@ export function experienceChanges(view: CanonReadView, mode: Mode, position: Rea
 
 /** 一条变更让某人的有效知情起的变化，在 `view` 那条线上算（记得原线上的变更用父线的视图）。 */
 export function knowingChangesOf(view: CanonReadView, mode: Mode, person: string, change: string): KnowingChange[] {
-    return knowingIndex(view, mode, endOf(view)).changedBy(person, change);
+    const at: ReadPosition = positionKeyOf(view, {kind: "after", change}) !== null ? {kind: "after", change} : endOf(view);
+    return knowingIndex(view, mode, at).changedBy(person, change);
 }
 
 /** 一个人是不是马甲：是就归到本体（传话人按本体算，knowledge.md 输出 5）。 */
@@ -469,7 +459,7 @@ type ReaderItem = ReturnType<CanonReadView["tellings"]>[number];
  * 所以只按实际模式。
  */
 export function toldSegments(view: CanonReadView, chapter: string): readonly {readonly line: string; readonly from: number}[] {
-    return view.chapterLines(chapter).map((segment) => ({line: view.readingLine(segment.line, "actual"), from: segment.from}));
+    return view.chapterLines(chapter).map((segment) => ({line: view.readingLine(segment.line), from: segment.from}));
 }
 
 const readerBaseCache = perViewCache<readonly ReaderItem[]>();
@@ -484,7 +474,7 @@ function readerBase(view: CanonReadView): readonly ReaderItem[] {
         const lines = new Set([...segmentsOf.values()].flatMap((segments) => segments.map((segment) => segment.line)));
         const taken: ReaderItem[] = [];
         for (const line of lines) {
-            const on = line === view.line ? view : view.onLine(line, "actual");
+            const on = line === view.line ? view : view.onLine(line);
             if ("code" in on) continue;
             for (const item of effectiveTellings(on)) {
                 if (item.located.kind !== "found") continue;

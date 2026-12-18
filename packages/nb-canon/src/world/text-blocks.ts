@@ -9,7 +9,7 @@
  */
 
 import type {Address, Patch, ReadPosition} from "../core/schema";
-import type {OriginStep} from "../engine/types";
+import type {OriginStep, PositionFailure} from "../engine/types";
 import type {World} from "./world";
 
 /**
@@ -26,13 +26,14 @@ export type WriteBack =
     | {readonly kind: "carried"}
     | {readonly kind: "accumulated"; readonly origins: readonly OriginStep[]}
     | {readonly kind: "chapter-not-found"}
+    | {readonly kind: "position-invalid"}
     | {readonly kind: "line-not-found"};
 
 export function writeBack(world: World, position: ReadPosition, at: Address): WriteBack {
     const view = world.lineAt(position);
     if (view === undefined) return {kind: "line-not-found"};
     const origins = view.engine.origins(at, position, "actual");
-    if (origins === "chapter-not-found") return {kind: "chapter-not-found"};
+    if (typeof origins === "string") return {kind: origins};
     return routeFrom(view.synthetic, origins);
 }
 
@@ -112,12 +113,12 @@ export interface TextBlocksRead {
 }
 
 /** 条目不存在或已删除为 null。 */
-export function textBlocks(world: World, entry: string, position: ReadPosition): TextBlocksRead | null | "chapter-not-found" | "line-not-found" {
+export function textBlocks(world: World, entry: string, position: ReadPosition): TextBlocksRead | null | PositionFailure | "line-not-found" {
     const at: ReadPosition = {...position, line: world.positionLine(position)};
     const line = world.lineAt(at);
     if (line === undefined) return "line-not-found";
     const view = line.engine.entry(entry, at, "actual");
-    if (view === "chapter-not-found") return view;
+    if (typeof view === "string") return view;
     if (view === null || view.deleted) return null;
     const initIndex = new Map((world.data.entries.get(entry)?.init.text ?? []).map((block, index) => [block.id, index] as const));
     const touched = textTouches(world, entry);
@@ -130,7 +131,7 @@ export function textBlocks(world: World, entry: string, position: ReadPosition):
         let found = originsMemo.get(block);
         if (found === undefined) {
             const read = line.engine.origins({entry, path: `text[${block}]`}, at, "actual");
-            found = read === "chapter-not-found" ? null : read;
+            found = typeof read === "string" ? null : read;
             originsMemo.set(block, found);
         }
         return found;

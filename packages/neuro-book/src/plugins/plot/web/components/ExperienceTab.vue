@@ -1,14 +1,15 @@
 <script setup lang="ts">
 /**
- * 人物页的“经历”（docs/specs/plot/author-ui.md 输出 18）：canon 的附加分页。他在场的剧情变更从新到旧，按章分段；每条写文字与同时在场
- * 的人，“记得原线上的”另带标记；点一条打开变更详情页。数据来自 `experience` 外部列表（一页 50 条）。
+ * 人物页的“经历”（docs/specs/plot/author-ui.md 输出 20）：canon 的附加分页。他在场的剧情变更从晚到早，按一拍的章分段；每条写文字与
+ * 同时在场的人，“记得原线上的”另带标记；点一条打开变更详情页。数据来自 `experience` 外部列表（一页 50 条）。
  */
 import {computed, shallowRef} from "vue";
 
-import type {StoryChange} from "@notnotype/nb-canon/schema";
+import type {StoryChangeDraft} from "@notnotype/nb-canon/schema";
 import {Button, Field, Input, Popover} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
+import {MAIN_LINE} from "nbook/plugins/canon/shared/contracts";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 import type {EntryTabContext} from "nbook/plugins/canon/web/component-views";
 
@@ -28,11 +29,10 @@ const props = defineProps<{
 const text = usePlotText();
 const port = useText();
 const chaptersRead = props.reads.useRead("chapters", () => ({}));
-const hasNoChapters = computed(() => chaptersRead.value?.data !== undefined && chaptersRead.value.data.items.length === 0);
 type Page = AuthorOutputs["experience"];
-const list = props.reads.useExternalList<{readonly person: string; readonly position: EntryTabContext["position"]; readonly mode: "actual" | "planned"; readonly includePrehistory?: boolean}, Page>(
+const list = props.reads.useExternalList<{readonly person: string; readonly position: EntryTabContext["position"]; readonly mode: "actual" | "planned"}, Page>(
     "experience",
-    () => ({person: props.context.entry, position: props.context.position, mode: props.context.mode, ...(hasNoChapters.value ? {includePrehistory: true} : {})}),
+    () => ({person: props.context.entry, position: props.context.position, mode: props.context.mode}),
     (input, cursor, limit) => props.client.call("experience", {...input, ...(cursor === undefined ? {} : {cursor}), limit}),
     50,
 );
@@ -40,7 +40,7 @@ const chapters = computed(() => chapterIndex(chaptersRead.value?.data?.items));
 const data = computed(() => list.state.value?.data);
 const names = computed(() => pagedNames(list.state.value));
 const nameOf = (id: string): string => names.value[id]?.name ?? id;
-/** 同一章挨着的几条是一段（服务已经从新到旧排好）。 */
+/** 同一章挨着的几条是一段（服务已经从晚到早排好）。 */
 const sections = computed(() => {
     const result: {chapter: string | null; items: AuthorExperienceItem[]}[] = [];
     for (const item of list.state.value?.items ?? []) {
@@ -52,24 +52,24 @@ const sections = computed(() => {
 });
 const cast = (item: AuthorExperienceItem): string => listOf(item.cast.map((member) => ("who" in member ? nameOf(member.who) : member.label)), text);
 
-/* ---------- 添加前史（自动把该人物以 role: "present" 写入 cast） ---------- */
+/* ---------- 添加暗线拍（没讲、定了、已记账、排在当前线最前，自动把该人物以 role: "present" 写入 cast） ---------- */
 
 const blockedReason = computed(() => {
     if (props.context.mode === "planned") return port.t(text("charGoals.plannedReadOnly"));
     const reason = props.reads.writeBlocked.value;
     return reason === null ? "" : port.t(reason);
 });
-const canAddPrehistory = computed(() => blockedReason.value === "");
+const canAddDarkBeat = computed(() => blockedReason.value === "");
 const dialogOpen = shallowRef(false);
-const prehistoryText = shallowRef("");
+const beatText = shallowRef("");
 const saving = shallowRef(false);
 const formError = shallowRef("");
 
 /** 点触发按钮切换浮层；打开时清掉上次的文字与错误，保存进行中不因点外面而关。 */
 const onPopoverOpen = (value: boolean): void => {
     if (value) {
-        if (!canAddPrehistory.value) return;
-        prehistoryText.value = "";
+        if (!canAddDarkBeat.value) return;
+        beatText.value = "";
         formError.value = "";
     } else if (saving.value) {
         return;
@@ -77,39 +77,38 @@ const onPopoverOpen = (value: boolean): void => {
     dialogOpen.value = value;
 };
 
-const savePrehistory = async (): Promise<void> => {
+const saveDarkBeat = async (): Promise<void> => {
     if (saving.value) return;
-    const trimmed = prehistoryText.value.trim();
+    const trimmed = beatText.value.trim();
     if (trimmed === "") {
-        formError.value = port.t(text("experience.prehistoryRequired"));
+        formError.value = port.t(text("experience.darkBeatRequired"));
         return;
     }
     saving.value = true;
     formError.value = "";
     try {
-        const existingPrehistory = (list.state.value?.items ?? []).filter((item) => item.chapter === null).length;
-        const change: StoryChange = {
-            id: "tmp:pre",
-            kind: "written",
+        const line = data.value?.line ?? props.context.position.line ?? MAIN_LINE;
+        const change: StoryChangeDraft = {
+            id: "tmp:dark",
+            booked: true,
             text: trimmed,
-            at: {kind: "prehistory", order: existingPrehistory + 1},
+            at: {edge: "start"},
+            ...(line !== MAIN_LINE ? {line} : {}),
             told: [],
             involves: [props.context.entry],
             cast: [{who: props.context.entry, role: "present"}],
-            lines: [],
-            links: [],
             patches: [],
             status: "active",
             by: {kind: "author"},
         };
         const res = await props.reads.write("publish", {
             request: {
-                requestId: `exp-pre-${crypto.randomUUID()}`,
+                requestId: `exp-dark-${crypto.randomUUID()}`,
                 by: {kind: "author"},
                 what: "creative",
                 baseVersion: props.reads.version.value ?? props.context.version,
-                title: port.t(text("experience.prehistoryCreated", {text: trimmed.slice(0, 24)})),
-                puts: [{ref: {kind: "change", id: "tmp:pre"}, after: change}],
+                title: port.t(text("experience.darkBeatCreated", {text: trimmed.slice(0, 24)})),
+                puts: [{ref: {kind: "change", id: "tmp:dark"}, after: change}],
             },
         });
         if (!res.ok) {
@@ -130,31 +129,31 @@ const savePrehistory = async (): Promise<void> => {
                 :open="dialogOpen"
                 side="bottom"
                 align="end"
-                :label="text('experience.prehistoryTitle')"
+                :label="text('experience.darkBeatTitle')"
                 content-class="w-80 select-text"
                 @update:open="onPopoverOpen"
             >
                 <template #trigger>
-                    <Button size="sm" variant="ghost" :disabled="!canAddPrehistory" :title="blockedReason || undefined" data-experience-add-prehistory>
+                    <Button size="sm" variant="ghost" :disabled="!canAddDarkBeat" :title="blockedReason || undefined" data-experience-add-prehistory>
                         <span class="i-lucide-plus size-3.5" aria-hidden="true" />
-                        {{ text("experience.addPrehistory") }}
+                        {{ text("experience.addDarkBeat") }}
                     </Button>
                 </template>
                 <div class="flex flex-col gap-2 text-[length:var(--text-xs)]" data-experience-prehistory-dialog>
-                    <Field :label="text('experience.prehistoryLabel')">
+                    <Field :label="text('experience.darkBeatLabel')">
                         <Input
                             size="sm"
-                            :model-value="prehistoryText"
+                            :model-value="beatText"
                             :disabled="saving"
-                            :placeholder="text('experience.prehistoryPlaceholder')"
+                            :placeholder="text('experience.darkBeatPlaceholder')"
                             data-experience-prehistory-input
-                            @update:model-value="(value: string) => (prehistoryText = value)"
+                            @update:model-value="(value: string) => (beatText = value)"
                         />
                     </Field>
                     <p v-if="formError !== ''" role="alert" class="text-[var(--status-danger)]">{{ formError }}</p>
                     <div class="flex items-center justify-end gap-1.5">
                         <Button size="sm" variant="ghost" :disabled="saving" @click="dialogOpen = false">{{ text("charGoals.cancel") }}</Button>
-                        <Button size="sm" :disabled="saving" data-experience-prehistory-save @click="savePrehistory">{{ text("experience.prehistorySave") }}</Button>
+                        <Button size="sm" :disabled="saving" data-experience-prehistory-save @click="saveDarkBeat">{{ text("experience.darkBeatSave") }}</Button>
                     </div>
                 </div>
             </Popover>
@@ -164,7 +163,7 @@ const savePrehistory = async (): Promise<void> => {
         <p v-if="list.state.value === null || list.state.value.loading" role="status" aria-busy="true" class="text-[var(--text-muted)]">{{ text("page.loading") }}</p>
         <template v-else-if="list.state.value.data !== undefined">
             <p v-if="sections.length === 0" class="text-[var(--text-muted)]">{{ text("experience.empty") }}</p>
-            <section v-for="(section, index) in sections" :key="`${section.chapter ?? 'prehistory'}-${index}`">
+            <section v-for="(section, index) in sections" :key="`${section.chapter ?? 'untold'}-${index}`">
                 <h3 class="mb-1 text-[length:var(--text-xs)] font-semibold text-[var(--text-muted)]">{{ chapterLabel(section.chapter, chapters, text) }}</h3>
                 <ul class="divide-y divide-[var(--divider)]">
                     <li v-for="item in section.items" :key="item.change" class="py-1.5" data-experience-item>

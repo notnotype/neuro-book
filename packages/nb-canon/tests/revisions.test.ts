@@ -4,7 +4,7 @@ import {describe, expect, test} from "bun:test";
 
 import {buildRegistry, ChapterOrder, type Entry, type Patch, type StoryChange, type StoryChangeDraft, type TellingDraft, type WriteRequest} from "../src/index";
 import {World, type WorldOptions, type WriteResult} from "../src/world/world";
-import {PANEL, PERSON} from "./fixtures/world";
+import {chapter as chapterOf, keyAt, PANEL, PERSON, planned, written} from "./fixtures/world";
 
 const TEXT: Record<string, string> = {
     ch1: "星瑕把卡插进机器，余额显示四万。",
@@ -35,8 +35,10 @@ function entry(id: string, name: string, panel: Record<string, unknown> = {}, ex
     };
 }
 
+/** 每次取一个新的章内序号：同一个世界里先后键不能重（`order-taken`），测试里的变更也不靠“同一位置”判先后。 */
+let slot = 0;
 function change(id: string, chapter: string, patches: Patch[], extra: Partial<StoryChangeDraft> = {}): StoryChangeDraft {
-    return {id, kind: "written", text: id, at: {kind: "chapter", chapter, key: 10}, told: [], involves: [], lines: [], links: [], patches, status: "active", by: {kind: "author"}, ...extra};
+    return written(id, chapterOf(chapter, ++slot), patches, extra);
 }
 
 const add = (entryId: string, value: number, extra: Partial<Patch> = {}): Patch => ({op: "add", at: {entry: entryId, path: "panel.存款"}, value, ...extra});
@@ -123,11 +125,16 @@ describe("canon.revisions 输出 3、17：写入时校验", () => {
         ["entry-missing", (world) => world.publish(request([{ref: {kind: "change", id: "tmp:c"}, after: change("tmp:c", "ch2", [add("e9", 1)])}], {baseVersion: 1}), "t")],
         ["constraint-violated", (world) => world.publish(request([{ref: {kind: "change", id: "tmp:c"}, after: change("tmp:c", "ch2", [add("e1", -50000)])}], {baseVersion: 1}), "t")],
         ["unknown-field", (world) => world.publish(request([{ref: {kind: "change", id: "tmp:c"}, after: change("tmp:c", "ch2", [{op: "set", at: {entry: "e1", path: "panel.不存在"}, value: 1}])}], {baseVersion: 1}), "t")],
-        ["invalid-line", (world) => world.publish(request([{ref: {kind: "change", id: "tmp:c"}, after: change("tmp:c", "ch2", [], {lines: ["e2"]})}], {baseVersion: 1}), "t")],
-        ["invalid-link", (world) => world.publish(request([{ref: {kind: "change", id: "tmp:c"}, after: change("tmp:c", "ch2", [], {links: [{kind: "fulfills", plan: "e1"}]})}], {baseVersion: 1}), "t")],
+        ["invalid-at", (world) => world.publish(request([{ref: {kind: "change", id: "tmp:c"}, after: change("tmp:c", "ch2", [], {at: "!!"})}], {baseVersion: 1}), "t")],
+        ["invalid-certainty", (world) => world.publish(request([{ref: {kind: "change", id: "tmp:c"}, after: change("tmp:c", "ch2", [], {certainty: "idea", booked: true})}], {baseVersion: 1}), "t")],
+        // 先后键全书一个：同一请求里两条变更用同一个键，后写的被拒。
+        ["order-taken", (world) => world.publish(request([
+            {ref: {kind: "change", id: "tmp:a"}, after: change("tmp:a", "ch2", [], {at: keyAt(2, 5)})},
+            {ref: {kind: "change", id: "tmp:b"}, after: change("tmp:b", "ch2", [], {at: keyAt(2, 5)})},
+        ], {baseVersion: 1}), "t")],
         ["quote-not-found", (world) => world.publish(request([{ref: {kind: "change", id: "tmp:c"}, after: change("tmp:c", "ch2", [], {told: [{source: "chapter", chapter: "ch2", quote: "根本没有这句"}]})}], {baseVersion: 1}), "t")],
         // 形状不对的列表（项是 null、列表是字符串）：报 type-mismatch，不在补缺省值或换临时 id 时抛错。
-        ...(["when", "cast", "links", "told", "patches"] as const).flatMap((field): [string, (world: World) => WriteResult][] => [
+        ...(["when", "cast", "causedBy", "told", "patches"] as const).flatMap((field): [string, (world: World) => WriteResult][] => [
             ["type-mismatch", (world) => world.publish(request([{ref: {kind: "change", id: "tmp:c"}, after: {...change("tmp:c", "ch2", []), [field]: [null]}}], {baseVersion: 1}), "t")],
             ["type-mismatch", (world) => world.publish(request([{ref: {kind: "change", id: "tmp:c"}, after: {...change("tmp:c", "ch2", []), [field]: "x"}}], {baseVersion: 1}), "t")],
         ]),
@@ -162,7 +169,7 @@ describe("canon.revisions 输出 3、17：写入时校验", () => {
             next.initBasis = {"panel.存款": {kind: "derived", check}};
             return next;
         };
-        const check = {id: "tmp:k", at: {entry: "e1", path: "panel.存款"}, value: 40000, told: {source: "chapter" as const, chapter: "ch1", quote: "余额显示四万"}, place: {kind: "chapter" as const, chapter: "ch1", key: 20}};
+        const check = {id: "tmp:k", at: {entry: "e1", path: "panel.存款"}, value: 40000, told: {source: "chapter" as const, chapter: "ch1", quote: "余额显示四万"}, place: {kind: "initial" as const}};
         fails(world.publish(request([{ref: {kind: "entry", id: "e1"}, after: withBasis("k404")}], {baseVersion: 1}), "t"), "basis-mismatch");
         fails(world.publish(request([{ref: {kind: "check", id: "tmp:k"}, after: {...check, at: {entry: "e2", path: "panel.存款"}}}, {ref: {kind: "entry", id: "e1"}, after: withBasis("tmp:k")}], {baseVersion: 1}), "t"), "basis-mismatch");
         const based = ok(world.publish(request([{ref: {kind: "check", id: "tmp:k"}, after: check}, {ref: {kind: "entry", id: "e1"}, after: withBasis("tmp:k")}], {baseVersion: 1}), "t"));
@@ -196,8 +203,12 @@ describe("canon.revisions 输出 3、17：写入时校验", () => {
 
     test("出场之前的安放上记它的变化被拒（not-appeared）", () => {
         const world = start();
-        const next = {...structuredClone(world.data.entries.get("e2")!), appears: {kind: "chapter" as const, chapter: "ch3", key: 0}};
-        const later = ok(world.publish(request([{ref: {kind: "entry", id: "e2"}, after: next}], {baseVersion: 1}), "t")).world;
+        // 星瑾在第 3 章那一拍之前出场：比这一拍更早的先后上，记她的变化被拒。
+        const next = {...structuredClone(world.data.entries.get("e2")!), appears: {kind: "before" as const, change: "tmp:gate"}};
+        const later = ok(world.publish(request([
+            {ref: {kind: "change", id: "tmp:gate"}, after: change("tmp:gate", "ch3", [])},
+            {ref: {kind: "entry", id: "e2"}, after: next},
+        ], {baseVersion: 1}), "t")).world;
         fails(later.publish(request([{ref: {kind: "change", id: "tmp:c"}, after: change("tmp:c", "ch2", [add("e2", 1)])}], {baseVersion: 2}), "t"), "not-appeared");
     });
 
@@ -259,12 +270,10 @@ describe("canon.revisions 输出 7、18、20 与场景 1", () => {
         expect(ok(v2.publish(request([{ref: {kind: "entry", id: "e2"}, after: other}], {baseVersion: 1}), "t")).revision.version).toBe(3);
     });
 
-    test("没给排序键时按讲述的原句在本章第一次出现的位置算", () => {
-        const world = start();
-        const draft = change("tmp:c", "ch2", [], {told: [{source: "chapter", chapter: "ch2", quote: "又花了三千五"}]});
-        delete (draft.at as {key?: number}).key;
-        const result = ok(world.publish(request([{ref: {kind: "change", id: "tmp:c"}, after: draft}], {baseVersion: 1}), "t"));
-        expect(result.world.data.changes.get(result.ids["tmp:c"]!)!.at).toEqual({kind: "chapter", chapter: "ch2", key: TEXT.ch2!.indexOf("又花了三千五")});
+    test("没给先后键的变更照常写入：没有先后（at 缺省），第一次讲到时才排先后属另一个能力（输出 27）", () => {
+        const {at: _at, ...draft} = change("tmp:c", "ch2", []);
+        const result = ok(start().publish(request([{ref: {kind: "change", id: "tmp:c"}, after: {...draft, told: []}}], {baseVersion: 1}), "t"));
+        expect(result.world.data.changes.get(result.ids["tmp:c"]!)!.at).toBeUndefined();
     });
 
     test("条目与剧情变更不能删除（not-deletable）", () => {
@@ -286,6 +295,24 @@ describe("canon.revisions 输出 13：章序调整", () => {
     });
 });
 
+describe("canon.revisions 输出 13（新模型）：章序调整只改读取位置的换算", () => {
+    test("章序调整不改任何变更的先后键；同一个读取位置读到的值随之变", () => {
+        const base = ok(start().publish(request([{ref: {kind: "change", id: "tmp:c"}, after: change("tmp:c", "ch2", [add("e1", -2000)])}], {baseVersion: 1}), "t")).world;
+        const keys = [...base.data.changes.values()].map((item) => [item.id, item.at]);
+        const savings = (world: World, chapter: string) => {
+            const view = world.line().engine.entry("e1", {kind: "chapter", chapter, edge: "end"}, "actual");
+            return view !== null && typeof view !== "string" && view.namespaces.panel!.fields.存款!.value;
+        };
+        // 记下的章序是 ch1、ch2、ch3：第 2 章那一笔在第 1 章末尾之后。
+        expect([savings(base, "ch1"), savings(base, "ch2")]).toEqual([40000, 38000]);
+        const result = base.reorder(new ChapterOrder(["ch2", "ch1", "ch3"]), "t", "reorder-keys");
+        if (result === null || !result.ok) throw new Error("no reorder");
+        expect([...result.world.data.changes.values()].map((item) => [item.id, item.at])).toEqual(keys);
+        // 第 2 章排到第 1 章前面：键没动，第 1 章末尾换算出的点在第 2 章那一笔之后，读到扣过之后的值。
+        expect([savings(result.world, "ch1"), savings(result.world, "ch2")]).toEqual([38000, 38000]);
+    });
+});
+
 describe("canon.revisions 输出 11、12：还原与依赖（场景 3）", () => {
     test("还原新建条目的修订：后面引用了它的修订是依赖，不单独还原；连同依赖一起还原后都消失，再还原补偿又回来", () => {
         const base = start();
@@ -304,7 +331,7 @@ describe("canon.revisions 输出 11、12：还原与依赖（场景 3）", () =>
     });
 
     test("只往列表末尾追加的修改互不依赖（讲述是有 id 的列表，各加各的）；补偿只移除本次加的元素", () => {
-        const base = ok(start().publish(request([{ref: {kind: "change", id: "tmp:c"}, after: change("tmp:c", "ch2", [add("e1", -2000)])}], {baseVersion: 1}), "t"));
+        const base = ok(start().publish(request([{ref: {kind: "change", id: "tmp:c"}, after: change("tmp:c", "ch2", [add("e1", -2000)], {told: []})}], {baseVersion: 1}), "t"));
         const id = base.ids["tmp:c"]!;
         const tell = (world: World, quote: string, version: number) => {
             const current = world.data.changes.get(id)!;
@@ -367,19 +394,6 @@ describe("canon.revisions 输出 6、12 与 canon.components 输出 10：带来�
         // 之后把这个元素去掉，同样是依赖。
         const removed = ok(added.world.publish(request([{ref: {kind: "change", id: "tmp:r"}, after: change("tmp:r", "ch3", [{op: "listRemove", at: {entry: "e1", path: "panel.物品"}, value: "药"}])}], {baseVersion: 3}), "t"));
         expect(removed.world.dependents(added.revision.id)).toEqual([added.revision.id, removed.revision.id]);
-    });
-
-    test("兑现组：之后改了组里另一条记录的修订依赖它；被兑现的计划不在组里（model.md 输出 13）", () => {
-        const plan = ok(start().publish(request([{ref: {kind: "change", id: "tmp:p"}, after: change("tmp:p", "ch3", [], {kind: "plan", text: "去买药"})}], {baseVersion: 1}), "t"));
-        const p = plan.ids["tmp:p"]!;
-        const written = ok(plan.world.publish(request([{ref: {kind: "change", id: "tmp:w"}, after: change("tmp:w", "ch3", [], {links: [{kind: "fulfills", plan: p}]})}], {baseVersion: 2}), "t"));
-        const w = written.ids["tmp:w"]!;
-        const split = ok(written.world.publish(request([{ref: {kind: "change", id: "tmp:s"}, after: change("tmp:s", "ch3", [], {kind: "plan", text: "药没买全，下次再去", links: [{kind: "splitFrom", plan: p, by: w}]})}], {baseVersion: 3}), "t"));
-        const editW = ok(split.world.publish(request([{ref: {kind: "change", id: w}, after: {...split.world.data.changes.get(w)!, text: "只买到一半"}}], {baseVersion: 4}), "t"));
-        const editP = ok(editW.world.publish(request([{ref: {kind: "change", id: p}, after: {...editW.world.data.changes.get(p)!, text: "去买两种药"}}], {baseVersion: 5}), "t"));
-        expect(editP.world.dependents(split.revision.id)).toEqual([split.revision.id, editW.revision.id]);
-        // 还原兑现变更：拆出的计划（引用了它）与改它的修订一起还原；改被兑现的计划不受影响，不算依赖。
-        expect(editP.world.dependents(written.revision.id)).toEqual([written.revision.id, split.revision.id, editW.revision.id]);
     });
 
     test("对命名空间的补丁记上写入时登记的类型版本（components.md 输出 10）", () => {
@@ -485,13 +499,7 @@ describe("canon.components 失败码 unknown-field：地址指到没声明的字
     });
 });
 
-describe("canon.revisions 输出 3、18：id 与排序键", () => {
-    const keyOf = (world: World, id: string) => (world.data.changes.get(id)!.at as {key: number}).key;
-    const draft = (id: string, chapter: string, extra: Partial<StoryChangeDraft> = {}) => {
-        const {at: _at, ...rest} = change(id, chapter, []);
-        return {...rest, at: {kind: "chapter", chapter}, ...extra} as unknown as StoryChangeDraft;
-    };
-
+describe("canon.revisions 输出 3、26：id 与先后键", () => {
     test("同一请求里两个 put 写同一个对象：id-taken，不让后一个悄悄盖掉前一个", () => {
         const result = start().publish(request([
             {ref: {kind: "change", id: "tmp:a"}, after: change("tmp:a", "ch1", [])},
@@ -500,46 +508,13 @@ describe("canon.revisions 输出 3、18：id 与排序键", () => {
         expect(result.ok === false && result.failure.code === "validation-failed" && result.failure.problems.map((problem) => problem.code)).toEqual(["id-taken"]);
     });
 
-    test("没给键、没有正文讲述：排在本章最后；空章从 0 起；同一请求里按写的先后", () => {
-        const world = start();
-        const first = ok(world.publish(request([{ref: {kind: "change", id: "tmp:a"}, after: draft("tmp:a", "ch1")}], {baseVersion: 1}), "t"));
-        expect(keyOf(first.world, first.ids["tmp:a"]!)).toBe(0);
-        const keyed = ok(first.world.publish(request([{ref: {kind: "change", id: "tmp:b"}, after: change("tmp:b", "ch1", [])}], {baseVersion: 2}), "t"));
-        expect(keyOf(keyed.world, keyed.ids["tmp:b"]!)).toBe(10);
-        const next = ok(keyed.world.publish(request([
-            {ref: {kind: "change", id: "tmp:c"}, after: draft("tmp:c", "ch1")},
-            {ref: {kind: "change", id: "tmp:d"}, after: draft("tmp:d", "ch1")},
-            {ref: {kind: "change", id: "tmp:e"}, after: change("tmp:e", "ch1", [], {at: {kind: "chapter", chapter: "ch1", key: 50}})},
-        ], {baseVersion: 3}), "t"));
-        expect([keyOf(next.world, next.ids["tmp:c"]!), keyOf(next.world, next.ids["tmp:d"]!)]).toEqual([51, 52]);
-    });
-
-    test("没给键、有正文讲述：按原句在本章第一次出现的位置", () => {
-        const written = ok(start().publish(request([{ref: {kind: "change", id: "tmp:a"}, after: draft("tmp:a", "ch2", {told: [{source: "chapter", chapter: "ch2", quote: "又花了三千五"}]})}], {baseVersion: 1}), "t"));
-        expect(keyOf(written.world, written.ids["tmp:a"]!)).toBe(TEXT.ch2!.indexOf("又花了三千五"));
-    });
-
-    test("给已有记录补上第一条正文讲述：键改成这处讲述的位置，写进带来的变化；已有正文讲述的或写的人改了键的不动", () => {
-        const written = ok(start().publish(request([{ref: {kind: "change", id: "tmp:a"}, after: change("tmp:a", "ch2", [])}], {baseVersion: 1}), "t"));
-        const id = written.ids["tmp:a"]!;
-        const stored = written.world.data.changes.get(id)!;
-        const told = ok(written.world.publish(request([{ref: {kind: "change", id}, after: {...structuredClone(stored), told: [{source: "chapter", chapter: "ch2", quote: "又花了三千五"}]}}], {baseVersion: 2}), "t"));
-        const position = TEXT.ch2!.indexOf("又花了三千五");
-        expect(keyOf(told.world, id)).toBe(position);
-        expect(told.revision.impact.rekeyed).toEqual([{change: id, from: 10, to: position}]);
-
-        const again = told.world.data.changes.get(id)!;
-        const second = ok(told.world.publish(request([{ref: {kind: "change", id}, after: {...structuredClone(again), told: [...structuredClone(again.told), {source: "chapter", chapter: "ch2", quote: "她花了两千买药"}]}}], {baseVersion: 3}), "t"));
-        expect(keyOf(second.world, id)).toBe(position);
-        expect(second.revision.impact.rekeyed).toBeUndefined();
-
-        const manual = ok(written.world.publish(request([{ref: {kind: "change", id}, after: {...structuredClone(stored), at: {kind: "chapter", chapter: "ch2", key: 99}, told: [{source: "chapter", chapter: "ch2", quote: "又花了三千五"}]}}], {baseVersion: 2}), "t"));
-        expect(keyOf(manual.world, id)).toBe(99);
-    });
-
-    test("前史里的先后也比：出场在前史 5 的条目，不能被安放在前史 2 的变更引用", () => {
-        const world = ok(World.empty(options()).publish(request([{ref: {kind: "entry", id: "tmp:x"}, after: entry("tmp:x", "星瑕", {}, {appears: {kind: "prehistory", order: 5}})}], {what: "opening"}), "t")).world;
-        const write = (order: number) => world.publish(request([{ref: {kind: "change", id: "tmp:a"}, after: {...change("tmp:a", "ch1", [add("e1", 1)]), at: {kind: "prehistory", order}}}], {baseVersion: 1}), "t");
+    test("先后键上的前后也比：出场在“前史 5 那一拍之后”的条目，不能被排在前史 2 的变更引用", () => {
+        const prehistory = (order: number) => ({kind: "prehistory" as const, order});
+        const world = ok(World.empty(options()).publish(request([
+            {ref: {kind: "change", id: "tmp:p5"}, after: written("tmp:p5", prehistory(5), [])},
+            {ref: {kind: "entry", id: "tmp:x"}, after: entry("tmp:x", "星瑕", {}, {appears: {kind: "after", change: "tmp:p5"}})},
+        ], {what: "opening"}), "t")).world;
+        const write = (order: number) => world.publish(request([{ref: {kind: "change", id: "tmp:a"}, after: written("tmp:a", prehistory(order), [add("e1", 1)])}], {baseVersion: 1}), "t");
         const early = write(2);
         expect(early.ok === false && early.failure.code === "validation-failed" && early.failure.problems.map((problem) => problem.code)).toContain("not-appeared");
         expect(write(7).ok).toBe(true);
@@ -617,74 +592,6 @@ describe("canon.project 失败码 not-found（补）：对象、修订不存在"
     });
 });
 
-describe("canon.revisions 输出 18：排序键与同一请求、补偿修订", () => {
-    const keyOf = (world: World, id: string) => (world.data.changes.get(id)!.at as {key: number}).key;
-    const told = (chapter: string, quote: string) => [{source: "chapter" as const, chapter, quote}];
-    const keyless = (id: string, chapter: string, extra: Partial<StoryChangeDraft> = {}) => {
-        const {at: _at, ...rest} = change(id, chapter, []);
-        return {...rest, at: {kind: "chapter", chapter}, ...extra} as unknown as StoryChangeDraft;
-    };
-
-    test("同一请求里给已有记录补第一条讲述、又新建没给键的记录：新记录排在重新算键的那条后面", () => {
-        const written = ok(start().publish(request([{ref: {kind: "change", id: "tmp:a"}, after: change("tmp:a", "ch2", [], {at: {kind: "chapter", chapter: "ch2", key: 1}})}], {baseVersion: 1}), "t"));
-        const id = written.ids["tmp:a"]!;
-        const position = TEXT.ch2!.indexOf("又花了三千五");
-        const next = ok(written.world.publish(request([
-            {ref: {kind: "change", id: "tmp:n"}, after: keyless("tmp:n", "ch2")},
-            {ref: {kind: "change", id}, after: {...structuredClone(written.world.data.changes.get(id)!), told: told("ch2", "又花了三千五")}},
-        ], {baseVersion: 2}), "t"));
-        expect(keyOf(next.world, id)).toBe(position);
-        expect(keyOf(next.world, next.ids["tmp:n"]!)).toBe(position + 1);
-    });
-
-    test("同一请求里另一条按讲述算出键：没给键也没有讲述的记录排在它后面", () => {
-        const next = ok(start().publish(request([
-            {ref: {kind: "change", id: "tmp:n"}, after: keyless("tmp:n", "ch2")},
-            {ref: {kind: "change", id: "tmp:q"}, after: keyless("tmp:q", "ch2", {told: told("ch2", "又花了三千五")})},
-        ], {baseVersion: 1}), "t"));
-        expect(keyOf(next.world, next.ids["tmp:n"]!)).toBeGreaterThan(keyOf(next.world, next.ids["tmp:q"]!));
-    });
-
-    test("还原去掉讲述的修订：讲述回来，键按原样，不当成补第一条讲述", () => {
-        const written = ok(start().publish(request([{ref: {kind: "change", id: "tmp:a"}, after: change("tmp:a", "ch2", [], {at: {kind: "chapter", chapter: "ch2", key: 100}, told: told("ch2", "又花了三千五")})}], {baseVersion: 1}), "t"));
-        const id = written.ids["tmp:a"]!;
-        const removed = ok(written.world.publish(request([{ref: {kind: "change", id}, after: {...structuredClone(written.world.data.changes.get(id)!), told: []}}], {baseVersion: 2}), "t"));
-        const undone = removed.world.revert(removed.revision.id, false, {requestId: "undo-told", by: {kind: "author"}}, "t");
-        if (!undone.ok) throw new Error(JSON.stringify(undone.failure));
-        expect(keyOf(undone.world, id)).toBe(100);
-        expect(undone.world.data.changes.get(id)!.told).toHaveLength(1);
-        expect(undone.revision.impact.rekeyed).toBeUndefined();
-    });
-});
-
-describe("canon.revisions 输出 18、canon.worldlines 输出 19：没给键的记录看线视图", () => {
-    test("别的线上同一章的键更大：不算进这条线的“本章最后”；切口在这一章时排在切口之后", () => {
-        const base = start();
-        const cut = ok(base.publish(request([{ref: {kind: "change", id: "tmp:c"}, after: change("tmp:c", "ch2", [], {at: {kind: "chapter", chapter: "ch2", key: 5}})}], {baseVersion: 1}), "t"));
-        const c = cut.ids["tmp:c"]!;
-        const forked = ok(cut.world.publish(request([
-            {ref: {kind: "change", id: "tmp:f"}, after: {...change("tmp:f", "ch2", [], {at: {kind: "chapter", chapter: "ch2", key: 6}}), nature: "fork", fork: {line: "tmp:l", name: "支线", parent: "main", cut: c, type: "branch"}} as never},
-            {ref: {kind: "change", id: "tmp:later"}, after: change("tmp:later", "ch2", [], {at: {kind: "chapter", chapter: "ch2", key: 500}})},
-        ], {baseVersion: 2}), "t"));
-        const line = forked.ids["tmp:l"]!;
-        const {at: _at, ...rest} = change("tmp:n", "ch2", []);
-        const onLine = ok(forked.world.publish(request([{ref: {kind: "change", id: "tmp:n"}, after: {...rest, at: {kind: "chapter", chapter: "ch2", line}} as unknown as StoryChangeDraft}], {baseVersion: 3}), "t"));
-        const key = (onLine.world.data.changes.get(onLine.ids["tmp:n"]!)!.at as {key: number}).key;
-        expect(key).toBeGreaterThan(5);
-        expect(key).toBeLessThan(500);
-    });
-
-    test("同一请求里带引文、没给键的核对点也算：没讲述的记录排在它后面", () => {
-        const quote = "又花了三千五";
-        const {at: _at, ...rest} = change("tmp:n", "ch2", []);
-        const written = ok(start().publish(request([
-            {ref: {kind: "change", id: "tmp:n"}, after: {...rest, at: {kind: "chapter", chapter: "ch2"}} as unknown as StoryChangeDraft},
-            {ref: {kind: "check", id: "tmp:k"}, after: {id: "tmp:k", at: {entry: "e1", path: "panel.存款"}, value: 40000, told: {source: "chapter", chapter: "ch2", quote}, place: {kind: "chapter", chapter: "ch2"}, by: {kind: "author"}}},
-        ], {baseVersion: 1}), "t"));
-        expect((written.world.data.changes.get(written.ids["tmp:n"]!)!.at as {key: number}).key).toBeGreaterThan(TEXT.ch2!.indexOf(quote));
-    });
-});
-
 describe("canon.components 输出 14（审查补）：列表元素子字段的差额", () => {
     test("元素子字段的加减也不悄悄舍掉", () => {
         const LIST = {id: "test.bag", label: "包", namespace: "bag", version: 1, fields: [{id: "物", label: "物", kind: "list", item: [{id: "数", label: "数", kind: "number"}]}]};
@@ -704,5 +611,191 @@ describe("canon.model 输出 23（审查补）：只要求直接的父条目没�
         const gone = ok(nested.world.publish(request([{ref: {kind: "entry", id: "e1"}, after: {...structuredClone(nested.world.data.entries.get("e1")!), deleted: true}}], {baseVersion: 3}), "t"));
         const newId = third.ids["tmp:y"]!;
         expect(gone.world.publish(request([{ref: {kind: "entry", id: newId}, after: {...structuredClone(gone.world.data.entries.get(newId)!), parent: "e2"}}], {baseVersion: 4}), "t").ok).toBe(true);
+    });
+});
+
+describe("canon.revisions 输出 26、33：相对位置与上限", () => {
+    const at = (world: World, id: string): string => world.data.changes.get(id)!.at!;
+    /** 一条已在 ch1 排好键的变更（世界 `start()` 之上），后面的用例在它们的空隙里放别的。 */
+    function twoBeats(): {world: World; a: string; b: string} {
+        const first = ok(start().publish(request([
+            {ref: {kind: "change", id: "tmp:a"}, after: change("tmp:a", "ch1", [add("e1", -1)])},
+            {ref: {kind: "change", id: "tmp:b"}, after: change("tmp:b", "ch1", [add("e1", -1)])},
+        ], {baseVersion: 1}), "t2"));
+        return {world: first.world, a: first.ids["tmp:a"]!, b: first.ids["tmp:b"]!};
+    }
+    const relative = (id: string, spec: Record<string, unknown>) => ({ref: {kind: "change" as const, id}, after: change(id, "ch1", [add("e1", -1)], {at: spec as never})});
+    const keysOf = (world: World, ids: readonly string[]) => ids.map((id) => at(world, id));
+
+    test("同请求里新建的拍用临时 id 指：换成键后先后与写的一致", () => {
+        const {world, a, b} = twoBeats();
+        const result = ok(world.publish(request([relative("tmp:x", {after: a}), relative("tmp:y", {after: "tmp:x"}), relative("tmp:z", {before: "tmp:x"})], {baseVersion: 2}), "t3"));
+        const [x, y, z] = ["tmp:x", "tmp:y", "tmp:z"].map((id) => result.ids[id]!) as [string, string, string];
+        const sequence = [a, z, x, y, b].map((id) => at(result.world, id));
+        expect(sequence).toEqual([...sequence].sort());
+        expect(new Set(sequence).size).toBe(5);
+    });
+
+    test("同一空隙几项按 puts 先后：两项 after 先写的在前，两项 before 先写的在前，after 与 before 混写也一样", () => {
+        const {world, a, b} = twoBeats();
+        const afters = ok(world.publish(request([relative("tmp:p", {after: a}), relative("tmp:q", {after: a})], {baseVersion: 2}), "t3"));
+        expect(keysOf(afters.world, [a, afters.ids["tmp:p"]!, afters.ids["tmp:q"]!, b]).every((key, position, list) => position === 0 || list[position - 1]! < key)).toBe(true);
+        const befores = ok(world.publish(request([relative("tmp:p", {before: b}), relative("tmp:q", {before: b})], {baseVersion: 2}), "t3"));
+        expect(keysOf(befores.world, [a, befores.ids["tmp:p"]!, befores.ids["tmp:q"]!, b]).every((key, position, list) => position === 0 || list[position - 1]! < key)).toBe(true);
+        // `{after: a}` 与 `{before: b}` 落在同一空隙：按 puts 先后，q 写在前面所以在 p 之前。
+        const mixed = ok(world.publish(request([relative("tmp:q", {before: b}), relative("tmp:p", {after: a})], {baseVersion: 2}), "t3"));
+        expect(keysOf(mixed.world, [a, mixed.ids["tmp:q"]!, mixed.ids["tmp:p"]!, b]).every((key, position, list) => position === 0 || list[position - 1]! < key)).toBe(true);
+    });
+
+    test("edge 取所在线视图的最前与最后", () => {
+        const {world, a, b} = twoBeats();
+        const result = ok(world.publish(request([relative("tmp:first", {edge: "start"}), relative("tmp:last", {edge: "end"})], {baseVersion: 2}), "t3"));
+        const [first, last] = [result.ids["tmp:first"]!, result.ids["tmp:last"]!];
+        const all = [first, a, b, last].map((id) => at(result.world, id));
+        expect(all).toEqual([...all].sort());
+    });
+
+    test("相对位置的拒收：互相指的成环、锚点没有先后、锚点不存在、写法不对", () => {
+        const {world, a} = twoBeats();
+        const codes = (puts: WriteRequest["puts"]) => {
+            const result = world.publish(request(puts, {baseVersion: 2}), "t3");
+            if (result.ok || result.failure.code !== "validation-failed") throw new Error("expected validation failure");
+            return result.failure.problems.map((problem) => problem.code);
+        };
+        expect(codes([relative("tmp:x", {after: "tmp:y"}), relative("tmp:y", {after: "tmp:x"})])).toEqual(["invalid-at"]);
+        // 没有先后的锚点：同请求里没写 `at` 的拍要等第一次讲到时才有先后，不能当锚点。
+        const unplaced = {ref: {kind: "change" as const, id: "tmp:u"}, after: written("tmp:u", {kind: "unscheduled"}, [add("e1", -1)])};
+        expect(codes([unplaced, relative("tmp:x", {after: "tmp:u"})])).toEqual(["invalid-at"]);
+        expect(codes([relative("tmp:x", {after: "c999"})])).toEqual(["invalid-at"]);
+        expect(codes([relative("tmp:x", {after: a, before: a})])).toEqual(["invalid-at"]);
+        expect(codes([relative("tmp:x", {edge: "middle"})])).toEqual(["invalid-at"]);
+    });
+
+    test("一次请求写的对象超过 2000：too-large，不发布", () => {
+        const puts = Array.from({length: 2001}, (_, index) => relative(`tmp:n${String(index)}`, {edge: "end"}));
+        expect(start().publish(request(puts, {baseVersion: 1}), "t2")).toEqual({ok: false, failure: {code: "too-large", objects: 2001, limit: 2000}});
+    });
+});
+
+describe("canon.revisions 输出 30：讲述的写入", () => {
+    // ch2 的正文是“她花了两千买药。又花了三千五。”：下面的原句在这一章里的先后是 买药 < 三千五 之前的“她花了”……
+    const FIRST = "她花了两千买药";
+    const SECOND = "又花了三千五";
+    const MIDDLE = "两千";
+
+    const told = (id: string, source: "chapter" | "outline", extra: Record<string, unknown> = {}) => ({id, source, chapter: "ch2", ...(source === "chapter" ? {quote: FIRST} : {anchor: "测试"}), ...extra});
+    /** 一条只有正文讲述的变更（没有先后键、不写 `order`）。 */
+    function spoken(id: string, quote: string, extra: Partial<StoryChangeDraft> = {}) {
+        return {ref: {kind: "change" as const, id}, after: written(id, {kind: "unscheduled"}, [], {told: [{source: "chapter", chapter: "ch2", quote}], ...extra})};
+    }
+    const orderOf = (world: World, id: string, position = 0) => world.data.changes.get(id)!.told[position]!.order;
+
+    test("没给 order：正文讲述排在发生点在它前面的最后一条之后，没有时排最前，后面的各加一；细纲排在已有之后", () => {
+        const first = ok(start().publish(request([spoken("tmp:late", SECOND)], {baseVersion: 1}), "t2"));
+        const late = first.ids["tmp:late"]!;
+        expect(orderOf(first.world, late)).toBe(1);
+        // 发生点更靠前：排在最前，原来那条顺延成 2（不在请求里，走派生）。
+        const second = ok(first.world.publish(request([spoken("tmp:early", FIRST)], {baseVersion: 2}), "t3"));
+        const early = second.ids["tmp:early"]!;
+        expect([orderOf(second.world, early), orderOf(second.world, late)]).toEqual([1, 2]);
+        expect(second.revision.ops.map((op) => (op.kind === "chapters" ? "chapters" : `${op.kind}:${op.ref.id}`)).sort()).toEqual([`create:${early}`, `modify:${late}`].sort());
+        // 发生点在两条之间：排在前一条之后，后一条顺延。
+        const third = ok(second.world.publish(request([spoken("tmp:mid", MIDDLE)], {baseVersion: 3}), "t4"));
+        const mid = third.ids["tmp:mid"]!;
+        expect([early, mid, late].map((id) => orderOf(third.world, id))).toEqual([1, 2, 3]);
+        // 细纲讲述排在本章已有之后。
+        const outline = ok(third.world.publish(request([{ref: {kind: "change", id: "tmp:o"}, after: written("tmp:o", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "纲"}]})}], {baseVersion: 4}), "t5"));
+        expect(orderOf(outline.world, outline.ids["tmp:o"]!)).toBe(4);
+    });
+
+    test("order 超过 1 000 000：写入者给的与顺延以后的都拒收（order-out-of-range）", () => {
+        const reasons = (result: WriteResult) => (result.ok || result.failure.code !== "validation-failed" ? [] : result.failure.problems.map((problem) => [problem.code, problem.reason]));
+        expect(reasons(start().publish(request([spoken("tmp:x", FIRST, {told: [{source: "chapter", chapter: "ch2", quote: FIRST, order: 1_000_001}] as never})], {baseVersion: 1}), "t2"))).toEqual([["invalid-telling", "order-out-of-range"]]);
+        const full = ok(start().publish(request([spoken("tmp:late", SECOND, {told: [{source: "chapter", chapter: "ch2", quote: SECOND, order: 1_000_000}] as never})], {baseVersion: 1}), "t2"));
+        expect(reasons(full.world.publish(request([spoken("tmp:early", FIRST)], {baseVersion: 2}), "t3"))).toEqual([["invalid-telling", "order-out-of-range"]]);
+    });
+
+    test("来源只能从细纲转正文且同章同 id；正文讲述不换章", () => {
+        const base = ok(start().publish(request([{ref: {kind: "change", id: "tmp:c"}, after: written("tmp:c", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "纲"}, {source: "chapter", chapter: "ch2", quote: FIRST}]})}], {baseVersion: 1}), "t2"));
+        const id = base.ids["tmp:c"]!;
+        const current = base.world.data.changes.get(id)!;
+        const [outline, chapterTelling] = current.told as [(typeof current.told)[number], (typeof current.told)[number]];
+        const edit = (nextTold: unknown[]) => base.world.publish(request([{ref: {kind: "change", id}, after: {...structuredClone(current), told: nextTold} as never}], {baseVersion: 2}), "t3");
+        const reasons = (result: WriteResult) => (result.ok || result.failure.code !== "validation-failed" ? ["ok"] : result.failure.problems.map((problem) => String(problem.reason)));
+        expect(reasons(edit([{...outline, source: "chapter", quote: SECOND}, chapterTelling]))).toEqual(["ok"]);
+        expect(reasons(edit([{...outline, source: "chapter", chapter: "ch3", quote: "风信子来了"}, chapterTelling]))).toEqual(["source-change"]);
+        expect(reasons(edit([outline, {...chapterTelling, source: "outline", anchor: "x"}]))).toEqual(["source-change"]);
+        expect(reasons(edit([outline, {...chapterTelling, chapter: "ch3", quote: "风信子来了"}]))).toEqual(["written-telling-moved"]);
+        // 同一章里只改 order 照常。
+        expect(reasons(edit([outline, {...chapterTelling, order: 7}]))).toEqual(["ok"]);
+    });
+
+    test("不给 id 的转正文：并入同章恰好一条原样留着的细纲讲述；几条时 telling-ambiguous；没有时新建", () => {
+        const base = ok(start().publish(request([{ref: {kind: "change", id: "tmp:c"}, after: written("tmp:c", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "纲"}]})}, {ref: {kind: "change", id: "tmp:d"}, after: written("tmp:d", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "甲"}, {source: "outline", chapter: "ch2", anchor: "乙"}]})}], {baseVersion: 1}), "t2"));
+        const [c, d] = [base.ids["tmp:c"]!, base.ids["tmp:d"]!];
+        const put = (id: string, extraTold: unknown) => base.world.publish(request([{ref: {kind: "change", id}, after: {...structuredClone(base.world.data.changes.get(id)!), told: [...base.world.data.changes.get(id)!.told, extraTold]} as never}], {baseVersion: 2}), "t3");
+        const outlineOf = base.world.data.changes.get(c)!.told[0]!;
+        const merged = ok(put(c, {source: "chapter", chapter: "ch2", quote: FIRST}));
+        expect(merged.world.data.changes.get(c)!.told).toEqual([{id: outlineOf.id, source: "chapter", chapter: "ch2", order: outlineOf.order, quote: FIRST}]);
+        const ambiguous = put(d, {source: "chapter", chapter: "ch2", quote: FIRST});
+        expect(ambiguous.ok === false && ambiguous.failure.code === "validation-failed" && ambiguous.failure.problems.map((problem) => [problem.code, problem.detail])).toEqual([["telling-ambiguous", base.world.data.changes.get(d)!.told.map((telling) => telling.id)]]);
+        // 别的章的细纲不算候选：新建。
+        const elsewhere = ok(put(c, {source: "chapter", chapter: "ch3", quote: "风信子来了"}));
+        expect(elsewhere.world.data.changes.get(c)!.told).toHaveLength(2);
+    });
+
+    test("派生对象的版本冲突：别的修订改过同章别的拍之后，带旧 baseVersion 往章首插一条正文讲述得 version-conflict，列出被顺延的拍", () => {
+        const first = ok(start().publish(request([spoken("tmp:late", SECOND)], {baseVersion: 1}), "t2"));
+        const late = first.ids["tmp:late"]!;
+        const touched = structuredClone(first.world.data.changes.get(late)!);
+        const second = ok(first.world.publish(request([{ref: {kind: "change", id: late}, after: {...touched, text: "改过"}}], {baseVersion: 2}), "t3"));
+        const stale = second.world.publish(request([spoken("tmp:early", FIRST)], {baseVersion: 2}), "t4");
+        expect(stale.ok).toBe(false);
+        if (stale.ok || stale.failure.code !== "version-conflict") throw new Error("expected version-conflict");
+        expect(stale.failure.objects.filter((object) => object.changed).map((object) => object.ref.id)).toEqual([late]);
+        expect(stale.failure.objects.filter((object) => !object.changed)).toHaveLength(1);
+    });
+
+    test("给了 order 且与同章已有讲述撞号：未动 order 的讲述从撞处依次顺延并记进 impact.shifted（插在前面、挪到前面、跨章挪入、多条插入、不撞号不顺延）", () => {
+        // 先放两条细纲讲述 order 1、2，再插一条 order 5（中间留空隙）。
+        const r1 = ok(start().publish(request([
+            {ref: {kind: "change", id: "tmp:a"}, after: written("tmp:a", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "甲", order: 1}]})},
+            {ref: {kind: "change", id: "tmp:b"}, after: written("tmp:b", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "乙", order: 2}]})},
+            {ref: {kind: "change", id: "tmp:c"}, after: written("tmp:c", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "丙", order: 5}]})},
+        ], {baseVersion: 1}), "t2"));
+        const [a, b, c] = [r1.ids["tmp:a"]!, r1.ids["tmp:b"]!, r1.ids["tmp:c"]!];
+        expect([a, b, c].map((id) => orderOf(r1.world, id))).toEqual([1, 2, 5]);
+
+        // 新建一条给 order 1：a、b 依次顺延成 2、3 进 impact.shifted，隔着空隙的 c 留在 5 不动。
+        const r2 = ok(r1.world.publish(request([
+            {ref: {kind: "change", id: "tmp:x"}, after: written("tmp:x", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "插", order: 1}]})},
+        ], {baseVersion: 2}), "t3"));
+        const x = r2.ids["tmp:x"]!;
+        expect([x, a, b, c].map((id) => orderOf(r2.world, id))).toEqual([1, 2, 3, 5]);
+        expect([...(r2.revision.impact.shifted ?? [])].sort()).toEqual([a, b].sort());
+
+        // 把 c 挪到 order 2：a(2)→3、b(3)→4，x(1) 不受影响。
+        const curC = structuredClone(r2.world.data.changes.get(c)!);
+        const r3 = ok(r2.world.publish(request([
+            {ref: {kind: "change", id: c}, after: {...curC, told: curC.told.map((t) => ({...t, order: 2}))}},
+        ], {baseVersion: 3}), "t4"));
+        expect([x, c, a, b].map((id) => orderOf(r3.world, id))).toEqual([1, 2, 3, 4]);
+        expect([...(r3.revision.impact.shifted ?? [])].sort()).toEqual([a, b].sort());
+
+        // 同章里不撞号的 order（如 10）：不顺延任何讲述。
+        const r4 = ok(r3.world.publish(request([
+            {ref: {kind: "change", id: "tmp:y"}, after: written("tmp:y", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "末", order: 10}]})},
+        ], {baseVersion: 4}), "t5"));
+        expect(r4.revision.impact.shifted).toBeUndefined();
+        expect(orderOf(r4.world, r4.ids["tmp:y"]!)).toBe(10);
+
+        // 顺延超过 MAX_TELLING_ORDER 仍被拒（order-out-of-range）。
+        const rMax = ok(start().publish(request([
+            {ref: {kind: "change", id: "tmp:m"}, after: written("tmp:m", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "满", order: 1_000_000}]})},
+        ], {baseVersion: 1}), "t2"));
+        const overflow = rMax.world.publish(request([
+            {ref: {kind: "change", id: "tmp:n"}, after: written("tmp:n", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "撞", order: 1_000_000}]})},
+        ], {baseVersion: 2}), "t3");
+        expect(overflow.ok === false && overflow.failure.code === "validation-failed" && overflow.failure.problems.map((p) => [p.code, p.reason])).toEqual([["invalid-telling", "order-out-of-range"]]);
     });
 });

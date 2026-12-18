@@ -29,7 +29,7 @@ function guardScene() {
     const guard = w.person("卫兵");
     const k = w.point("勇者左手有星形的疤", hero, {保密: "secret"});
     w.texts.set("ch4", `${SLIP}。\n`);
-    w.change(chapter("ch4"), {cast: [present(guard)]});
+    w.change(chapter("ch4"), {cast: [present(guard)], told: [{source: "chapter", chapter: "ch4", quote: SLIP}]});
     return {w, hero, guard, k};
 }
 const presenceYes = (request: {user: string; answer: string}) => (request.answer === "yesNo" && request.user.includes("把这件事当真") ? {answer: "yes", quotes: [SLIP]} : undefined);
@@ -88,7 +88,7 @@ describe("验收 1：卫兵认出勇者", () => {
         const k = w.point("勇者左手有星形的疤", hero, {保密: "secret"});
         w.change(chapter("ch1"), {patches: [addRow(liar, k, {程度: "misbelieves", 他以为的: "疤在右手"})]});
         w.texts.set("ch4", `${SLIP}。\n`);
-        w.change(chapter("ch4"), {cast: [present(guard), present(maid), present(liar), present(hero)]});
+        w.change(chapter("ch4"), {cast: [present(guard), present(maid), present(liar), present(hero)], told: [{source: "chapter", chapter: "ch4", quote: SLIP}]});
         const record = await runOk(w, "ch4", scripted((_, request) => (request.answer === "yesNo" && !request.user.includes("时间") ? {answer: "yes", quotes: [SLIP]} : undefined)).models);
         expect(record.calls.filter((call) => call.layer === "presence").length).toBe(5);
         expect(record.calls.filter((call) => call.contradicts === true).length).toBe(1);
@@ -170,7 +170,7 @@ describe("验收 3：预算", () => {
         const people = Array.from({length: 25}, (_, index) => w.person(`人${String(index)}`));
         w.point("保密的事", hero, {保密: "secret"});
         w.texts.set("ch7", "勇者走进客栈。\n");
-        w.change(chapter("ch7"), {cast: people.map(present)});
+        w.change(chapter("ch7"), {cast: people.map(present), told: [{source: "chapter", chapter: "ch7", quote: "勇者走进客栈"}]});
         const record = await runOk(w, "ch7", scripted().models);
         expect(record.usage.narrow).toBe(20);
         expect(record.usage.fixed).toBe(1);
@@ -347,7 +347,7 @@ describe("失败与重试", () => {
         const people = Array.from({length: 18}, (_, index) => w.person(`人${String(index)}`));
         w.point("保密的事", hero, {保密: "secret"});
         w.texts.set("ch7", "勇者走进客栈。\n");
-        w.change(chapter("ch7"), {cast: people.map(present)});
+        w.change(chapter("ch7"), {cast: people.map(present), told: [{source: "chapter", chapter: "ch7", quote: "勇者走进客栈"}]});
         const {models, asked} = scripted(() => failure("fatal", "auth"));
         const result = await run(w, "ch7", models);
         expect(result).toMatchObject({ok: false, code: "plot-check-failed", kind: "auth"});
@@ -434,7 +434,7 @@ describe("审查找到的（各是一个真实的反例）", () => {
         const people = Array.from({length: 18}, (_, index) => w.person(`人${String(index)}`));
         w.point("保密的事", hero, {保密: "secret"});
         w.texts.set("ch7", "勇者走进客栈。\n");
-        w.change(chapter("ch7"), {cast: people.map(present)});
+        w.change(chapter("ch7"), {cast: people.map(present), told: [{source: "chapter", chapter: "ch7", quote: "勇者走进客栈"}]});
         let calls = 0;
         const signals: AbortSignal[] = [];
         const result = await run(w, "ch7", {available: () => Promise.resolve(null), ask: (_role, _request, signal) => {
@@ -522,7 +522,7 @@ describe("审查找到的（各是一个真实的反例）", () => {
         const people = Array.from({length: 22}, (_, index) => w.person(`人${String(index)}`));
         w.point("保密的事", hero, {保密: "secret"});
         w.texts.set("ch7", "勇者走进客栈。\n");
-        w.change(chapter("ch7"), {cast: people.map(present)});
+        w.change(chapter("ch7"), {cast: people.map(present), told: [{source: "chapter", chapter: "ch7", quote: "勇者走进客栈"}]});
         const first = await runOk(w, "ch7", scripted((_, request) => (request.answer === "yesNo" && request.user.includes("把这件事当真") ? {answer: "yes", quotes: ["没有这句话的引文"]} : undefined)).models);
         expect(badQuotesOf(first)).toBeGreaterThan(0);
         const second = await runOk(w, "ch7", scripted().models, {followUps: [first.unasked[0]!.id], reuse: first});
@@ -557,14 +557,15 @@ describe("审查找到的（各是一个真实的反例）", () => {
         expect(reported(w, [record])[FS.objectTouchedInText]!.map((item) => (item.key.objects as {id: string}[])[0]!.id)).toEqual([open]);
     });
 
-    test("被替代的揭示计划不算后面的揭示", () => {
+    test("撤销或设想的揭示拍不算后面的揭示", () => {
         const w = new PlotWorld(CHAPTERS);
         const butler = w.person("管家");
         const k = w.point("管家是凶手", butler, {保密: "secret", 读者问题: "谁杀了男爵"});
         w.texts.set("ch8", "管家端着茶。\n");
         const old = w.change(chapter("ch20"), {kind: "plan", told: [{source: "outline", chapter: "ch20", anchor: "细纲", marks: [reveal(k, "explicit")]}]});
         expect(planOf(w, "ch8").trials.length).toBe(1);
-        w.change(chapter("ch21"), {kind: "plan", links: [{kind: "replaces", plan: old}]});
+        const stored = structuredClone(w.world.data.changes.get(old)!);
+        w.publish([{ref: {kind: "change", id: old}, after: {...stored, certainty: "idea"}}]);
         expect(planOf(w, "ch8").trials).toEqual([]);
     });
 
@@ -586,7 +587,7 @@ describe("补问与费用", () => {
         const people = Array.from({length: 22}, (_, index) => w.person(`人${String(index)}`));
         w.point("保密的事", hero, {保密: "secret"});
         w.texts.set("ch7", "勇者走进客栈。\n");
-        w.change(chapter("ch7"), {cast: people.map(present)});
+        w.change(chapter("ch7"), {cast: people.map(present), told: [{source: "chapter", chapter: "ch7", quote: "勇者走进客栈"}]});
         const first = await runOk(w, "ch7", scripted().models);
         expect(first.usage).toMatchObject({narrow: 20, fixed: 1, reused: 0});
         const named = first.unasked[0]!.id;

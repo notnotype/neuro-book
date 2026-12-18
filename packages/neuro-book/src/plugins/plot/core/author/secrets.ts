@@ -6,15 +6,15 @@
  * 同一个人只做投影（plot/author-ui.md 输出 20 的“再读与下一页 100 毫秒”）。返回的对象共用，调用方不改它。
  */
 
-import {compareIds} from "@notnotype/nb-canon";
+import {compareIds} from "@notnotype/nb-canon/schema";
 import type {CanonReadView, Entry, Mode, ReadPosition, StoryChange} from "@notnotype/nb-canon/schema";
 
 import {ENTRY_TYPES, MARK_IDS} from "../../shared/declarations";
 import type {Secrecy} from "../../shared/declarations";
+import {effectiveTellings, isPositionFailure, isStoryTelling} from "../change-index";
 import {knowingIndex} from "../knowledge";
 import {perViewCache} from "../view-cache";
 import {authorDecision, authorPeople, bodyOf, firstReveals, isSecret, pointsAt, readerAt, secrecyOf} from "./knowing";
-import {splitStillHolds} from "../plans";
 import type {AuthorDecision, AuthorDegree, AuthorPlace} from "./knowing";
 
 export const SECRET_SEGMENTS = ["all", "readerOnly", "readerUnaware", "noPlan"] as const;
@@ -25,10 +25,10 @@ export const OTHERS_MAX = 12;
 
 export interface SecretReveal {
     readonly plan: string;
-    /** 安放的章；未排章时为 null。 */
+    /** 这条讲述所在的章。 */
     readonly chapter: string | null;
     readonly mode: "hint" | "explicit";
-    /** 在所选位置已经兑现。 */
+    /** 在所选位置之前已经落到正文并定位。 */
     readonly done: boolean;
 }
 
@@ -73,7 +73,7 @@ export const DEFAULT_PEOPLE = 3;
 export function defaultPeople(view: CanonReadView, position: ReadPosition, mode: Mode, table: Pick<SecretsTable, "main" | "candidates" | "appearances">): string[] {
     const nameOf = (id: string): string => {
         const read = view.entry(id, position, mode);
-        return read === null || read === "chapter-not-found" ? id : read.name;
+        return read === null || isPositionFailure(read) ? id : read.name;
     };
     const byName = (a: string, b: string) => (nameOf(a) < nameOf(b) ? -1 : nameOf(a) > nameOf(b) ? 1 : a < b ? -1 : 1);
     if (table.main.length > 0) return [...table.main].sort(byName).slice(0, DEFAULT_PEOPLE);
@@ -90,7 +90,7 @@ export function mainCharacters(view: CanonReadView, position: ReadPosition, mode
     for (const entry of view.entries()) {
         if (entry.type !== ENTRY_TYPES.goal || entry.deleted === true || entry.parent === null) continue;
         const read = view.entry(entry.id, position, mode);
-        if (read === null || read === "chapter-not-found" || read.deleted || !read.appeared) continue;
+        if (read === null || isPositionFailure(read) || read.deleted || !read.appeared) continue;
         const status = read.namespaces.goal?.fields.状态?.value;
         const holder = bodyOf(view, entry.parent);
         if ((status === "active" || status === "blocked") && people.has(holder)) holders.add(holder);
@@ -124,17 +124,24 @@ export function compareKeys(a: readonly (string | number)[], b: readonly (string
     return a.length - b.length;
 }
 
-/** 所选线上看得到、生效的揭示计划（未来的也列；取消、被取代、失效拆出的不列），按知识点分组。 */
-function revealsByPoint(view: CanonReadView, position: ReadPosition): Map<string, SecretReveal[]> {
+/** 所选线上看得到、生效、定了、没落选的拍里带揭示标注、还没落到正文的故事讲述（knowledge.md 输出 14），按知识点分组。 */
+function revealsByPoint(view: CanonReadView): Map<string, SecretReveal[]> {
     const found = new Map<string, SecretReveal[]>();
-    for (const plan of view.changes({kind: "plan", status: "active", inView: view.line}) as readonly StoryChange[]) {
-        const progress = view.progress(plan.id, position);
-        if (progress === "cancelled" || progress === "replaced" || progress === "chapter-not-found" || !splitStillHolds(view, plan)) continue;
-        for (const telling of plan.told) {
+    const written = new Set<string>();
+    for (const item of effectiveTellings(view)) {
+        if (item.owner.kind === "change" && item.located.kind === "found") {
+            written.add(`${item.owner.id}:${item.telling.id}`);
+        }
+    }
+    for (const beat of view.changes({status: "active", inView: view.line, discarded: false}) as readonly StoryChange[]) {
+        if (beat.certainty === "idea") continue;
+        for (const telling of beat.told) {
+            if (!isStoryTelling(telling)) continue;
+            if (telling.source === "chapter" && written.has(`${beat.id}:${telling.id}`)) continue;
             for (const mark of telling.marks ?? []) {
                 if (mark.kind !== MARK_IDS.reveal || mark.version !== 1 || typeof mark.point !== "string") continue;
                 const list = found.get(mark.point) ?? [];
-                list.push({plan: plan.id, chapter: plan.at.kind === "chapter" ? plan.at.chapter : null, mode: mark.mode === "explicit" ? "explicit" : "hint", done: progress === "fulfilled"});
+                list.push({plan: beat.id, chapter: telling.chapter ?? null, mode: mark.mode === "explicit" ? "explicit" : "hint", done: false});
                 found.set(mark.point, list);
             }
         }
@@ -156,7 +163,7 @@ function buildSecretsTable(view: CanonReadView, mode: Mode, position: ReadPositi
     const everyone = authorPeople(view, position);
     const named = new Set(people.map((person) => bodyOf(view, person)));
     const main = mainCharacters(view, position, mode);
-    const reveals = revealsByPoint(view, position);
+    const reveals = revealsByPoint(view);
     const live = view.decisions().filter((decision) => decision.status === "pending" || decision.status === "decided");
     const candidates = new Set(main);
     const appearances = new Map<string, number>();
@@ -198,7 +205,7 @@ function buildSecretsTable(view: CanonReadView, mode: Mode, position: ReadPositi
                 decisions: live.filter((decision) => hangs(decision, point.id)).map(authorDecision),
                 guards: live.filter((decision) => guards(decision, point.id)).map(authorDecision),
             },
-            name: read === null || read === "chapter-not-found" ? point.init.name : read.name,
+            name: read === null || isPositionFailure(read) ? point.init.name : read.name,
             order: treeKey(view, point.parent),
             aware,
         });

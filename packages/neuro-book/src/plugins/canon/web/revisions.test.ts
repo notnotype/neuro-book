@@ -60,7 +60,7 @@ describe("impactIsQuiet", () => {
             {...none, pendingResolved: ["p1"]},
             {...none, broken: ["c1"]},
             {...none, brokenOn: [{line: "l1", change: "c1"}]},
-            {...none, rekeyed: [{change: "c1", from: 1, to: 2}]},
+            {...none, rekeyed: [{change: "c1", from: "a1", to: "a2"}]},
             {...none, layouts: [{entry: "a", namespace: "character"}]},
         ];
         const quietLines = [text("edit.noImpact")];

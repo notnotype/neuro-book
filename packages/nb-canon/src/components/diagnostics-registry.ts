@@ -77,7 +77,7 @@ function declarationProblem(declaration: DiagnosticDeclaration): {path: string; 
     return null;
 }
 
-const OBJECT_KINDS = new Set(["entry", "change", "check", "decision"]);
+const OBJECT_KINDS = new Set(["entry", "change", "check", "decision", "record"]);
 
 /**
  * 稳定键的形状（model.md “诊断的计算”的稳定键）：只含声明的组成部分，每部分形状固定，声明了的必须有值。`declared` 没给时

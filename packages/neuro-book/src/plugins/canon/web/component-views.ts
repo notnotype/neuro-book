@@ -5,7 +5,7 @@
 
 import type {Component, ComputedRef, InjectionKey} from "vue";
 
-import type {FieldDeclaration, FieldDraft, FieldState, Placement, ReadPosition} from "@notnotype/nb-canon";
+import type {FieldDeclaration, FieldDraft, FieldState, Point, ReadPosition} from "@notnotype/nb-canon";
 import type {Text} from "@notnotype/nb-ui/text";
 
 import type {CanonOutputs} from "../shared/contracts";
@@ -66,8 +66,8 @@ export interface ComponentViewContext {
     readonly state: Record<string, unknown>;
     /** 写入入口不可用时的原因；可以写时为 null。 */
     readonly blocked: Text | null;
-    /** 把一次安放写成界面上的“第 N 章”“前史”。 */
-    place(at: Placement): string;
+    /** 把一条剧情变更写成它一拍的章（“第 N 章”，没讲过的写“「一句话」”），先后上的点写成“「一句话」之后”；还没读到时为空串。 */
+    place(at: string | Point): string;
     /** 一个地址的来历的一页，从最近一步往前；`path` 是这个命名空间里的路径。失败时 reject。 */
     origins(path: string, cursor?: string): Promise<OriginsPage>;
     /**
@@ -146,7 +146,7 @@ export interface EntryTabContext {
     readonly version: number;
     /** 这个分页在标签上的状态（按贡献 id），寿命同输出 7。 */
     readonly state: Record<string, unknown>;
-    place(at: Placement): string;
+    place(at: string | Point): string;
     open(ref: {readonly kind: "entry" | "change"; readonly id: string}): void;
 }
 

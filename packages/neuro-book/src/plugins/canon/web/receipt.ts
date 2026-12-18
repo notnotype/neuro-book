@@ -5,7 +5,7 @@
  * 名字与显示名经调用方给的 `ReceiptLookups` 取（回执页按需读），这里都是纯函数。
  */
 
-import type {Placement, Revision, StoryChange} from "@notnotype/nb-canon";
+import type {Point, Revision, StoryChange} from "@notnotype/nb-canon";
 
 import {impactLines} from "./impact";
 import type {CanonBoundText} from "./positions";
@@ -20,7 +20,8 @@ export interface ReceiptLookups {
     label(path: string, entry: string): string;
     /** 剧情变更现在的文字；读不到时为 undefined。 */
     changeText(id: string): string | undefined;
-    place(at: Placement): string;
+    /** 先后上的点写成“「一句话」之后”；所指的变更还没读到时为空串。 */
+    place(at: Point): string;
     /** 一章写成“第 N 章：标题”；章表里没有时写“已删除的一章”。 */
     chapter(id: string): string;
 }
@@ -197,7 +198,7 @@ function entryField(entry: string, path: string, before: unknown, after: unknown
         case "order": return both(shown, text("receipt.fields.order"));
         case "parent": return both((value) => (value === null ? text("newEntry.root") : named(value)), text("receipt.fields.parent"));
         case "sameAs": return both(named, text("receipt.fields.sameAs"));
-        case "appears": return both((value) => (value === undefined ? text("newEntry.fromStart") : lookups.place(value as Placement)), text("receipt.fields.appears"));
+        case "appears": return both((value) => (value === undefined || (value as Point).kind === "initial" ? text("newEntry.fromStart") : lookups.place(value as Point)), text("receipt.fields.appears"));
         case "deleted": return both((value) => shownValue(value === true, text), text("receipt.fields.deleted"));
         case "initBasis": return unshown(text("receipt.fields.initBasis"), text);
         default: return unshown(text("receipt.fields.other"), text);
@@ -211,8 +212,11 @@ function changeField(path: string, before: unknown, after: unknown, lookups: Rec
     const shown = (value: unknown): string => plain(value, text);
     switch (head) {
         case "text": return both(shown, text("receipt.fields.changeText"));
-        case "at": return both((value) => (value === undefined ? text("receipt.absent") : lookups.place(value as Placement)), text("receipt.fields.at"));
-        case "kind": return both((value) => text(value === "plan" ? "plot.plan" : "receipt.written"), text("receipt.fields.kind"));
+        // 先后键本身不给作者看，只写排没排。
+        case "at": return both((value) => text(value === undefined ? "receipt.unordered" : "receipt.ordered"), text("receipt.fields.at"));
+        case "description": return both(shown, text("receipt.fields.description"));
+        case "certainty": return both((value) => text(value === "idea" ? "plot.idea" : "receipt.settled"), text("receipt.fields.certainty"));
+        case "booked": return both((value) => text(value === true ? "change.booked" : "plot.unbooked"), text("receipt.fields.booked"));
         case "status": return both((value) => text(value === "held" ? "plot.held" : value === "undone" ? "plot.undone" : "receipt.active"), text("receipt.fields.status"));
         case "held": return both((value) => (typeof value === "object" && value !== null ? String((value as {note?: unknown}).note ?? "") : text("receipt.absent")), text("receipt.fields.held"));
         case "undoneReason": return both(shown, text("receipt.fields.undoneReason"));

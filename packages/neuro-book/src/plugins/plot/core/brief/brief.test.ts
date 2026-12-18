@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
 
-import {COMPONENT_IDS, MARK_IDS} from "../../shared/declarations";
+import {COMPONENT_IDS, MARK_IDS, RECORD_IDS} from "../../shared/declarations";
 import type {InstructionSnapshot} from "../../shared/instructions";
 import {addRow, chapter, drafts, PlotWorld, present} from "../../testing/world";
 import {composeBrief, type BriefInput, type BriefResult} from "./index";
@@ -169,6 +169,7 @@ describe("plot.brief 验收 5：回溯章", () => {
         w.change(chapter("ch7", 20), {patches: [setState(thing, "停了")]});
         w.change(chapter("ch8"), {kind: "plan", text: "星瑾看表", cast: [{who: jin, role: "present"}], patches: [setState(thing, "又被拨动了")]});
         const ids = w.publish([{ref: {kind: "change", id: "tmp:f"}, after: {...drafts.change("tmp:f", chapter("ch7", 90)), nature: "fork", fork: {line: "tmp:r1", name: "回溯", parent: "main", cut, type: "branch"}}}]);
+        w.change({...chapter("ch8"), line: ids["tmp:r1"]!}, {kind: "plan", text: "星瑾在回溯线看表", cast: [{who: jin, role: "present"}], patches: [setState(thing, "又被拨动了")]});
         w.world = w.world.withOptions({...w.world.options, chapterLines: new Map([["ch8", [{line: "main", from: 1}, {line: ids["tmp:r1"]!, from: 30}]]])});
         w.texts.set("ch7", "上一章的末尾。");
         const result = brief(w, "ch8", {instruction: instruction("ch8", {tone: "冷"})});
@@ -375,6 +376,7 @@ describe("plot.brief I5 审查之后：绝密不泄、知情变化、渲染同�
         w.change(chapter("ch7", 20), {patches: [setState(thing, "停了")]});
         w.change(chapter("ch8"), {kind: "plan", text: "星瑾看表", cast: [{who: jin, role: "present"}], patches: [setState(thing, "又被拨动了")]});
         const ids = w.publish([{ref: {kind: "change", id: "tmp:f"}, after: {...drafts.change("tmp:f", chapter("ch7", 90)), nature: "fork", fork: {line: "tmp:r1", name: "回溯", parent: "main", cut, type: "branch"}}}]);
+        w.change({...chapter("ch8"), line: ids["tmp:r1"]!}, {kind: "plan", text: "回溯线看表", cast: [{who: jin, role: "present"}], patches: [setState(thing, "又被拨动了")]});
         w.world = w.world.withOptions({...w.world.options, chapterLines: new Map([["ch8", [{line: "main", from: 1}, {line: ids["tmp:r1"]!, from: 30}]]])});
         const result = brief(w, "ch8");
         expect(section(result, "appearance", 1)).toContain("走得很慢");
@@ -492,18 +494,49 @@ describe("plot.brief 晋升前补的用例：读哪个位置、在场的人、�
         return w.publish([{ref: {kind: "entry", id: draft.id}, after: {...draft, init: {...draft.init, data: {...draft.init.data, rel: {type: "nbook.canon.rel", version: 1, enabled: true, fields: {关系: []}}}}}}])[draft.id]!;
     };
 
-    test("输出 2、14：写作指示的时间方式是补叙某处安放时，涉及条目的样子读那一章章首，不读本章", () => {
+    test("输出 2、14：写作指示的时间方式是补叙某一拍时，涉及条目的样子读那一拍之前，不读本章；拍读不出时退回本章开头并提示", () => {
         const w = new PlotWorld(CHAPTERS);
         const jin = w.person("星瑾");
         const thing = w.thing("怀表");
         w.change(chapter("ch3"), {patches: [setState(thing, "走得很慢")]});
+        const target = w.change(chapter("ch5"), {patches: [setState(thing, "在第五章动过")]});
         w.change(chapter("ch6"), {patches: [setState(thing, "停了")]});
         w.change(chapter("ch10"), {kind: "plan", text: "星瑾看表", cast: [{who: jin, role: "present"}], patches: [setState(thing, "又被拨动了")]});
         const now = brief(w, "ch10");
         expect(section(now, "appearance")).toContain("停了");
-        const back = brief(w, "ch10", {instruction: instruction("ch10", {timeMode: {flashback: {kind: "chapter", chapter: "ch5", key: 0}}})});
+        const back = brief(w, "ch10", {instruction: instruction("ch10", {timeMode: {flashback: target}})});
         expect(section(back, "appearance")).toContain("走得很慢");
         expect(section(back, "appearance")).not.toContain("停了");
+        expect(back.common.find((s) => s.key === "instruction")!.items.map((item) => item.text).join("\n")).toContain("补叙第 5 章讲到的事");
+        // 拍不存在时退回本章开头并在 hints 里报 flashbackMismatch。
+        const missing = brief(w, "ch10", {instruction: instruction("ch10", {timeMode: {flashback: "c9999"}})});
+        expect(section(missing, "appearance")).toContain("停了");
+        expect(missing.hints).toContainEqual({code: "nbook.plot.instruction.flashbackMismatch", range: {from: "ch10", to: "ch10"}});
+        expect(missing.common.find((s) => s.key === "instruction")!.items.map((item) => item.text).join("\n")).toContain("补叙一段还没讲过的事");
+    });
+
+    test("术语：写作指示没写 pov 时，取本章按章里第几排第一条带视角且视角关联了人物的讲述的那个人物作缺省", () => {
+        const w = new PlotWorld(CHAPTERS);
+        const [jin, brother] = [w.person("星瑾"), w.person("哥哥")];
+        const ids = w.publish([
+            {ref: {kind: "record", id: "tmp:pvTheme"}, after: {id: "tmp:pvTheme", kind: RECORD_IDS.perspective, version: 1, data: {name: "线索", color: "jade", order: 0, link: {kind: "theme", text: "秘密"}}}},
+            {ref: {kind: "record", id: "tmp:pvJin"}, after: {id: "tmp:pvJin", kind: RECORD_IDS.perspective, version: 1, data: {name: "星瑾", color: "indigo", order: 1, link: {kind: "person", entry: jin}}}},
+        ]);
+        w.change(chapter("ch4", 1), {
+            kind: "plan",
+            text: "第一拍",
+            cast: [{who: brother, role: "present"}, {who: jin, role: "present"}],
+            told: [{source: "outline", chapter: "ch4", anchor: "a", order: 1, marks: [{kind: MARK_IDS.tellingPerspective, version: 1, perspective: ids["tmp:pvTheme"]!}]}],
+        });
+        w.change(chapter("ch4", 2), {
+            kind: "plan",
+            text: "第二拍",
+            cast: [{who: brother, role: "present"}, {who: jin, role: "present"}],
+            told: [{source: "outline", chapter: "ch4", anchor: "b", order: 2, marks: [{kind: MARK_IDS.tellingPerspective, version: 1, perspective: ids["tmp:pvJin"]!}]}],
+        });
+        const result = brief(w, "ch4", {instruction: instruction("ch4", {povMode: "limited"})});
+        expect(section(result, "people").split("\n")[1]).toBe("星瑾");
+        expect(section(result, "address")).toContain("哥哥");
     });
 
     test("验收 5：回溯后那份里，没有带过去的值是切口处的，带过去的值是父线在触发处的；回溯前那份读父线", () => {
@@ -517,6 +550,7 @@ describe("plot.brief 晋升前补的用例：读哪个位置、在场的人、�
         const trigger = w.change(chapter("ch7", 50));
         w.change(chapter("ch8"), {kind: "plan", text: "星瑾看账", cast: [{who: jin, role: "present"}], patches: [setState(savings, "13000"), setState(counter, "剩 0 次，又被用掉")]});
         const ids = w.publish([{ref: {kind: "change", id: "tmp:f"}, after: {...drafts.change("tmp:f", chapter("ch7", 90)), nature: "fork", fork: {line: "tmp:r1", name: "回溯", parent: "main", cut, trigger, type: "rollback", who: xia, carry: [{entry: counter, path: "character.状态"}]}}}]);
+        w.change({...chapter("ch8"), line: ids["tmp:r1"]!}, {kind: "plan", text: "回溯线看账", cast: [{who: jin, role: "present"}], patches: [setState(savings, "13000"), setState(counter, "剩 0 次，又被用掉")]});
         w.world = w.world.withOptions({...w.world.options, chapterLines: new Map([["ch8", [{line: "main", from: 1}, {line: ids["tmp:r1"]!, from: 30}]]])});
         const result = brief(w, "ch8");
         const [before, after] = [section(result, "appearance", 0), section(result, "appearance", 1)];

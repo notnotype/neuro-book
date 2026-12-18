@@ -1,15 +1,15 @@
 /**
- * 位置：存在对象上的“安放”与读取用的“读取位置”，以及它们的先后（docs/specs/canon/model.md 输出 2）。
+ * 先后上的点与读取位置（docs/specs/canon/model.md 输出 41、44、45）。
  *
- * 全序：前史按 `order`，之后各章按宿主给的章序，章内按排序键；键相同按写入它的修订的版本，再按 id 的数值部分。
- * 未排章与安放在章序里没有的章（已删除）上的对象不在序里。读取位置：初值在一切之前（前史也不套）；
- * 第 N 章开头在第 N 章的所有安放之前；第 N 章末尾在它们之后。
+ * 先后是全书一个键空间里每条剧情变更一个字符串键，不挂章。引擎内部把变更、核对点与读取用的点都换成同一种可比较的四元组
+ * `Rank`：`[键, 所指变更 id, 侧, 自己的 id]`。章只属于讲述：“第 N 章开头、末尾”这类读取位置由 `order/main-order.ts`
+ * 换算成点，本文件不认章序以外的章信息。
  */
 
 import {compareIds} from "./ids";
-import type {Placement, ReadPosition} from "./schema";
+import type {Point, ReadPosition} from "./schema";
 
-export type {Placement, ReadPosition};
+export type {Point, ReadPosition};
 
 /** 宿主给的章序；`index` 对不在序里的章返回 undefined。 */
 export class ChapterOrder {
@@ -31,43 +31,29 @@ export class ChapterOrder {
 }
 
 /**
- * 一个安放在全序里的键：`[段, 主序, 次序]`。前史段 0，章段 1；不在序里（未排章、章已删除）返回 null。
- * 读取位置用同一种键比较：章开头的次序是 −∞，末尾是 +∞。
+ * 全序里的一个位置 `[键, 所指变更 id, 侧, 自己的 id]`。
+ * 侧：“之前”−1，变更自身 0，“之后”+1，带过去的合成事件 +2（在切口之后，也在“切口之后”的核对点之后；核对点与合成事件的 id
+ * 不在同一个编号空间，不能靠第四项分先后）。初值点的键是空串，比任何合法键都小。
+ * 比较：键按 UTF-16 码元；键相同时（只作兜底）按所指变更 id 的数值部分，再按侧，再按自己的 id。
  */
-export type Rank = readonly [number, number, number];
+export type Rank = readonly [key: string, change: string, side: number, self: string];
 
-export function placementRank(order: ChapterOrder, placement: Placement): Rank | null {
-    if (placement.kind === "prehistory") return [0, placement.order, 0];
-    if (placement.kind === "unscheduled") return null;
-    const index = order.index(placement.chapter);
-    return index === undefined ? null : [1, index, placement.key];
-}
-
-/** 读取位置的键；章不在序里返回 null（调用方报 `chapter-not-found`）。初值返回 −∞ 的键。 */
-export function positionRank(order: ChapterOrder, position: ReadPosition): Rank | null {
-    if (position.kind === "initial") return [-1, 0, 0];
-    const index = order.index(position.chapter);
-    if (index === undefined) return null;
-    return [1, index, position.edge === "start" ? -Infinity : Infinity];
-}
+/** 初值点：什么都不套。也是“从头起算”的标记。 */
+export const INITIAL_RANK: Rank = ["", "", -1, ""];
 
 export function compareRanks(a: Rank, b: Rank): number {
-    return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+    if (a[0] !== b[0]) return a[0] < b[0] ? -1 : 1;
+    return compareIds(a[1], b[1]) || a[2] - b[2] || compareIds(a[3], b[3]);
 }
 
-/** 安放在读取位置之前（这个位置要套上它）。 */
+/** 排在 `position` 之前（这个位置要套上它）。 */
 export function rankBefore(placement: Rank, position: Rank): boolean {
     return compareRanks(placement, position) < 0;
 }
 
-/** 同一键上的次序：写入它的修订的版本，再按 id 的数值部分（model.md 输出 2）。 */
-export interface OrderTie {
-    readonly version: number;
-    readonly id: string;
-}
-
-export function compareTie(a: OrderTie, b: OrderTie): number {
-    return a.version - b.version || compareIds(a.id, b.id);
+/** 一条有键的变更自己的位置。 */
+export function changeRank(id: string, key: string): Rank {
+    return [key, id, 0, id];
 }
 
 /** 一章的开头位置与末尾位置。 */
@@ -85,7 +71,7 @@ export function defaultPosition(order: ChapterOrder): ReadPosition {
     return last === undefined ? {kind: "initial"} : chapterEnd(last);
 }
 
-/** 按全序列出所有读取位置：初值、每章开头与末尾。差分测试与规模测量用。 */
+/** 按章序列出读取位置：初值、每章开头与末尾。差分测试与规模测量用。 */
 export function allPositions(order: ChapterOrder): ReadPosition[] {
     const positions: ReadPosition[] = [{kind: "initial"}];
     for (const chapter of order.ids) positions.push(chapterStart(chapter), chapterEnd(chapter));

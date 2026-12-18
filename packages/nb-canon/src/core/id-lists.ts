@@ -19,7 +19,7 @@ const ENTRY: IdListMatcher = (keys) => {
 
 const CHANGE: IdListMatcher = (keys) => keys.length === 1 && keys[0] === "told";
 
-const BY_KIND: Readonly<Record<ObjectKind, IdListMatcher>> = {entry: ENTRY, change: CHANGE, check: NEVER, decision: NEVER, suggestion: NEVER};
+const BY_KIND: Readonly<Record<ObjectKind, IdListMatcher>> = {entry: ENTRY, change: CHANGE, check: NEVER, decision: NEVER, suggestion: NEVER, record: NEVER};
 
 export function idListsOf(kind: ObjectKind): IdListMatcher {
     return BY_KIND[kind];

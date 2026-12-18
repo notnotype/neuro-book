@@ -34,8 +34,9 @@ const cards = [
     row("panel.物品", "随身物品", "", {items: ["魔杖", "旧课本"]}),
 ];
 const plot = [
-    {id: "c4", where: "第 4 章", text: "她会离开学院", flags: ["plan" as const], patches: []},
-    {id: "c3", where: "第 3 章", text: "被扒手偷了", flags: [] as ("plan" | "held" | "undone")[], patches: ["存款 −300"]},
+    {id: "c5", where: "「她也许会回来」", text: "她也许会回来", flags: ["idea" as const], patches: []},
+    {id: "c4", where: "第 4 章", text: "她会离开学院", flags: ["unbooked" as const], patches: []},
+    {id: "c3", where: "第 3 章", text: "被扒手偷了", flags: [] as ("idea" | "unbooked" | "held" | "undone")[], patches: ["存款 −300"]},
     {id: "c2", where: "第 2 章", text: "领了打工的工资", flags: ["held" as const], patches: ["存款 +3,000"]},
     {id: "c1", where: "第 1 章", text: "交了学费", flags: ["undone" as const], patches: ["存款 −800", "状态 → 入学"]},
 ];
@@ -82,13 +83,13 @@ export const fixtures: LabFixture[] = [
                 {id: "add-field", label: "添加一项资料", input: {props: filled, model: {addOpen: true}}},
                 {id: "add-refused", label: "自己写的名字被拒", input: {props: {...filled, addError: "这个模块里已经有叫“喜好”的一项"}, model: {addOpen: true}}},
                 {id: "condition-open", label: "现在的状态展开着", input: {props: {...filled, conditionOpen: true}, model: {addOpen: false}}},
-                {id: "blocked", label: "写不了：值按钮与“恢复形象”不可用", input: {props: {...filled, editReason: "先不算计划", portrait: {status: "removed" as const}}, model: {addOpen: false}}},
+                {id: "blocked", label: "写不了：值按钮与“恢复形象”不可用", input: {props: {...filled, editReason: "先不算还没发生的情节", portrait: {status: "removed" as const}}, model: {addOpen: false}}},
                 {id: "filled-english", label: "英文界面", input: {props: filled, model: {addOpen: false}}},
                 // 组织、地点、物品、物种的资料卡（author-ui 输出 59）：图在本模块里，没有图时只有“添加图片”。
                 {id: "org-empty", label: "刚新建的组织：没有徽记", input: {props: org({image: {status: "empty" as const, field: "徽记", label: "徽记"}}), model: {addOpen: false}}},
                 {id: "org-filled", label: "有徽记的组织（方形）", input: {props: org({image: {status: "image" as const, field: "徽记", label: "徽记", path: "插图/星瑾-立绘.png", alt: "徽记", mark: "第 2 章改过"}}), model: {addOpen: false}}},
                 {id: "place-wide", label: "有图的地点（横版）", input: {props: {...org({image: {status: "image" as const, field: "图片", label: "图片", path: "插图/星瑕-便服.png", alt: "星家"}}), namespace: "place", imageShape: "wide" as const, facts: [{id: "性质", label: "性质", text: "建筑"}, {id: "归属", label: "归属", text: "星瑕", link: true}], condition: {id: "现状", label: "现状", text: null, hint: "此刻的样子：被占领、在办庙会、封锁着……"}}, model: {addOpen: false}}},
-                {id: "org-blocked", label: "写不了：“添加图片”不可用", input: {props: {...org({image: {status: "empty" as const, field: "徽记", label: "徽记"}}), editReason: "先不算计划"}, model: {addOpen: false}}},
+                {id: "org-blocked", label: "写不了：“添加图片”不可用", input: {props: {...org({image: {status: "empty" as const, field: "徽记", label: "徽记"}}), editReason: "先不算还没发生的情节"}, model: {addOpen: false}}},
                 {id: "species-english", label: "物种：英文界面、标签较长", input: {props: {...org({image: {status: "empty" as const, field: "图片", label: "图片"}}), namespace: "species", facts: [{id: "类别", label: "类别", text: "智慧种族"}, {id: "栖息地", label: "栖息地", text: null, link: true}], condition: {id: "族群现状", label: "族群现状", text: null, hint: "繁盛、衰落、濒临灭绝、刚刚复苏……"}}, model: {addOpen: false}}},
             ];
         })(),
@@ -127,7 +128,7 @@ export const fixtures: LabFixture[] = [
             return [
                 {id: "filled", label: "填好的形象", input: {props: filled}},
                 {id: "empty", label: "刚加上、还空着", input: {props: empty}},
-                {id: "blocked", label: "写不了", input: {props: {...filled, editReason: "先不算计划"}}},
+                {id: "blocked", label: "写不了", input: {props: {...filled, editReason: "先不算还没发生的情节"}}},
                 {id: "filled-english", label: "英文界面", input: {props: filled}},
                 // 版式里的两个视图标签各画一部分（`<LookFacts />`、`<Wardrobe />`）。
                 {id: "part-facts", label: "只画立绘与外貌、现在穿的（<LookFacts />）", input: {props: {...filled, part: "facts" as const}}},
@@ -163,7 +164,7 @@ export const fixtures: LabFixture[] = [
                 {id: "bag", label: "物品栏：数量 1 与未知不写，指着那一行时淡出", input: {props: {shape: "bag" as const, rows: bag}}},
                 {id: "rel", label: "关系：对象是链接，关系空着写“什么关系”", input: {props: {shape: "rel" as const, rows: relations}}},
                 {id: "empty", label: "还空着", input: {props: {shape: "skill" as const, rows: []}}},
-                {id: "blocked", label: "写不了：按钮不可用，对象链接照旧能点", input: {props: {shape: "rel" as const, rows: relations, editReason: "先不算计划"}}},
+                {id: "blocked", label: "写不了：按钮不可用，对象链接照旧能点", input: {props: {shape: "rel" as const, rows: relations, editReason: "先不算还没发生的情节"}}},
                 {id: "bag-english", label: "英文界面", input: {props: {shape: "bag" as const, rows: bag}}},
             ];
         })(),
@@ -230,7 +231,7 @@ export const fixtures: LabFixture[] = [
             return [
                 {id: "menu", label: "菜单开着：预设、含上限、带单位的、恢复去掉过的", input: {props: {presets, removed: [{id: "回溯", label: "回溯"}], caps}, model: {open: true}}},
                 {id: "refused", label: "被拒：原因写在自己写的一栏下面", input: {props: {presets, caps, error: "这个模块里已经有同名的一项，换个名字，或者用已有的那一项"}, model: {open: true}}},
-                {id: "closed", label: "关着；写不了时按钮不可用", input: {props: {presets, caps, editReason: "先不算计划"}, model: {open: false}}},
+                {id: "closed", label: "关着；写不了时按钮不可用", input: {props: {presets, caps, editReason: "先不算还没发生的情节"}, model: {open: false}}},
                 {id: "menu-english", label: "英文界面", input: {props: {presets, caps}, model: {open: true}}},
             ];
         })(),
@@ -239,7 +240,7 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof PlotList>({
         component: "PlotList",
         scenes: [
-            {id: "sample", label: "计划、待定、已撤销与改动", input: {props: {rows: plot, remaining: 8}}},
+            {id: "sample", label: "设想、未发生、待定、已撤销与改动", input: {props: {rows: plot, remaining: 8}}},
             {id: "loading", label: "读取中", input: {props: {rows: [], loading: true}}},
             {id: "empty", label: "还没有情节", input: {props: {rows: []}}},
             {id: "sample-english", label: "英文界面", input: {props: {rows: plot}}},
@@ -260,7 +261,7 @@ export const fixtures: LabFixture[] = [
         component: "ComponentRawView",
         scenes: (() => {
             const initial = {type: "nbook.canon.panel", version: 1, enabled: true, fields: {存款: 1000}, declared: [{id: "存款", label: "存款", kind: "number", unit: "元"}]};
-            const step = (id: string, chapter: string, text: string, value: number) => ({id, kind: "written", text, at: {kind: "chapter", chapter, key: 10}, status: "active", patches: [{op: "add", at: {entry: "xingxia", path: "panel.存款"}, value}]});
+            const step = (id: string, chapter: string, text: string, value: number) => ({id, booked: true, text, at: `a${chapter}`, told: [{source: "chapter", chapter}], status: "active", patches: [{op: "add", at: {entry: "xingxia", path: "panel.存款"}, value}]});
             const changes = [step("c1", "1", "领了工资", 200), step("c2", "2", "买了书", -300)];
             return [
                 {id: "panel", label: "数值：初值与两条变更", input: {props: {initial, changes, total: 2, remaining: 0, initialLoading: false, changesLoading: false, failed: null}}},

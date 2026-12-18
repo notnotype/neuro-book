@@ -77,7 +77,7 @@ describe("伏笔账本", () => {
             {ref: {kind: "entry", id: "tmp:gone"}, after: drafts.foreshadow("tmp:gone", "放弃的线", {意图: "dropped"})},
         ]);
         const node = {kind: MARK_IDS.node, version: 1, foreshadow: ids["tmp:doll"]!, role: "plant"};
-        await publish(other.canon, [{ref: {kind: "change", id: "tmp:plan"}, after: drafts.change("tmp:plan", {kind: "chapter", chapter: "2", key: 1}, {kind: "plan", told: [{source: "outline", chapter: "2", anchor: "埋下魔偶", marks: [node]}]})}]);
+        await publish(other.canon, [{ref: {kind: "change", id: "tmp:plan"}, after: drafts.change("tmp:plan", {kind: "chapter", chapter: "2", key: 1}, {booked: false, told: [{source: "outline", chapter: "2", anchor: "埋下魔偶", marks: [node]}]})}]);
         const {wrapper, state} = await open<LedgerPageState>(LEDGER_PAGE);
         // 缺省位置是最新一章（第 3 章）末尾：第 2 章的计划在它之前，按位置之前的位置读才有“接下来”。
         state.position = "1:end";

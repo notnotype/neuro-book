@@ -1,13 +1,13 @@
 <script setup lang="ts">
 /**
  * “谁知道什么”矩阵的锚定浮层（docs/specs/plot/author-ui.md 输出 12–13）：
- * - `cell`：就地设置角色对某秘密的初始知情或按所选章新增知情变更；
- *   若角色尚未启用 `nbook.plot.knowing` 模块或缺少显式行，保存时原子补建模块/行（经 `publish` 同修订落盘）；
- * - `plan`：为该秘密新建揭示计划（已排章 `outline` / 未排章 `ui`）或挂接待定决策。
+ * - `cell`：就地设置角色对某秘密的初始知情或在所选读取位置上新增知情变更；
+ *   若角色尚未启用 `nbook.plot.knowing` 模块或缺少显式行，保存时原子补建模块/行（经 `editEntries` 同修订落盘）；
+ * - `plan`：为该秘密新建揭示讲述（细纲讲述）或挂接待定决策。
  */
 import {computed, shallowRef, watch} from "vue";
 
-import type {ChapterItem, Decision, Entry, Mark, Placement, ReadPosition, StoryChangeDraft, TellingDraft, WriteRequest} from "@notnotype/nb-canon/schema";
+import type {ChapterItem, Decision, Entry, EntryOp, Mark, ReadPosition, StoryChangeDraft, TellingDraft, WriteRequest} from "@notnotype/nb-canon/schema";
 import {Button, Field, Input, Popover, SegmentedControl, Select} from "@notnotype/nb-ui/components";
 
 import {MAIN_LINE} from "nbook/plugins/canon/shared/contracts";
@@ -53,12 +53,12 @@ const emit = defineEmits<{
 
 const text = usePlotText();
 const NONE = "__none__";
-const UNSCHEDULED = "__unscheduled__";
 
 const saving = shallowRef(false);
 const error = shallowRef("");
 const needsLazyEnable = shallowRef(false);
 const isDerived = shallowRef(false);
+const hasExplicitRow = shallowRef(false);
 
 /* ---------- 知情格表单 ---------- */
 const writeScope = shallowRef<"story" | "initial">("story");
@@ -70,7 +70,7 @@ const note = shallowRef("");
 
 /* ---------- 揭示 / 决策表单 ---------- */
 const planTab = shallowRef<"reveal" | "decision">("reveal");
-const revealChapter = shallowRef(UNSCHEDULED);
+const revealChapter = shallowRef("");
 const revealMode = shallowRef<"hint" | "explicit">("hint");
 const revealAnchor = shallowRef("");
 const decisionText = shallowRef("");
@@ -91,6 +91,7 @@ const syncFromTarget = async (): Promise<void> => {
     error.value = "";
     needsLazyEnable.value = false;
     isDerived.value = false;
+    hasExplicitRow.value = false;
     const target = props.target;
     if (target === null) return;
     if (target.kind === "cell") {
@@ -119,6 +120,7 @@ const syncFromTarget = async (): Promise<void> => {
                 ? (rows as readonly Record<string, unknown>[]).find((item) => item.id === target.row.point)
                 : undefined;
             if (found !== undefined) {
+                hasExplicitRow.value = true;
                 if (typeof found["他以为的"] === "string") belief.value = found["他以为的"];
                 if (typeof found["怎么知道"] === "string" && (HOW as readonly string[]).includes(found["怎么知道"])) how.value = found["怎么知道"];
                 const who = (found["谁告诉的"] as {ref?: unknown} | null | undefined)?.ref;
@@ -130,7 +132,7 @@ const syncFromTarget = async (): Promise<void> => {
         }
     } else {
         planTab.value = "reveal";
-        revealChapter.value = props.position.kind === "chapter" ? props.position.chapter : (props.chapters[0]?.id ?? UNSCHEDULED);
+        revealChapter.value = props.position.kind === "chapter" ? props.position.chapter : (props.chapters[0]?.id ?? "");
         revealMode.value = "hint";
         revealAnchor.value = "";
         decisionText.value = "";
@@ -178,10 +180,9 @@ const toldByOptions = computed(() => [
     {value: NONE, label: text("secrets.toldByNone")},
     ...props.candidates.filter((c) => props.target?.kind !== "cell" || c.id !== props.target.person).map((c) => ({value: c.id, label: c.name})),
 ]);
-const chapterOptions = computed(() => [
-    {value: UNSCHEDULED, label: text("ledger.unscheduledOption")},
-    ...props.chapters.map((ch) => ({value: ch.id, label: ch.title ? `${text("chapter.of", {index: ch.index})} · ${ch.title}` : text("chapter.of", {index: ch.index})})),
-]);
+const chapterOptions = computed(() =>
+    props.chapters.map((ch) => ({value: ch.id, label: ch.title ? `${text("chapter.of", {index: ch.index})} · ${ch.title}` : text("chapter.of", {index: ch.index})})),
+);
 const dueOptions = computed(() => [
     {value: NONE, label: text("secrets.decisionDueNone")},
     ...props.chapters.map((ch) => ({value: ch.id, label: ch.title ? `${text("chapter.of", {index: ch.index})} · ${ch.title}` : text("chapter.of", {index: ch.index})})),
@@ -242,56 +243,65 @@ const saveCell = async (): Promise<void> => {
         const asStory = writeScope.value === "story" && props.position.kind === "chapter";
 
         if (asStory && props.position.kind === "chapter") {
-            // 若角色尚未启用 know 模块，在同一修订里原子启用。
-            if (existingKnow === undefined || existingKnow.enabled !== true) {
-                entry.init = {
-                    ...entry.init,
-                    data: {
-                        ...entry.init.data,
-                        know: {type: COMPONENT_IDS.knowing, version: 1, enabled: true, fields: {知情: prevRows, 听过的说法: existingKnow?.fields?.["听过的说法"] ?? null}},
-                    },
-                };
-                puts.push({ref: {kind: "entry", id: person}, after: entry});
+            const ops: EntryOp[] = [];
+            if (existingKnow === undefined || existingKnow.removed === true) {
+                ops.push({op: "component", entry: person, type: COMPONENT_IDS.knowing, action: "add", fields: {知情: prevRows, 听过的说法: existingKnow?.fields?.["听过的说法"] ?? null}});
             }
-            const change: StoryChangeDraft = {
-                id: "tmp:know",
-                kind: "written",
-                text: `${nameOf(person)}${degreeLabel(degree.value, isSecretRow.value, text)}「${nameOf(row.point)}」`,
-                at: {kind: "chapter", chapter: props.position.chapter, key: Date.now() % 1_000_000, ...(props.line !== MAIN_LINE ? {line: props.line} : {})},
-                told: [],
-                involves: [person, row.point],
-                cast: [{who: person, role: "present"}],
-                lines: [],
-                links: [],
-                patches: [{op: "listAdd", at: {entry: person, path: "know.知情"}, value: newRow}],
-                status: "active",
-                by: {kind: "author"},
-            };
-            puts.push({ref: {kind: "change", id: "tmp:know"}, after: change});
-        } else {
-            const idx = prevRows.findIndex((item) => item.id === row.point);
-            if (idx >= 0) prevRows[idx] = newRow;
-            else prevRows.push(newRow);
-            entry.init = {
-                ...entry.init,
-                data: {
-                    ...entry.init.data,
-                    know: {
-                        type: COMPONENT_IDS.knowing,
-                        version: 1,
-                        enabled: true,
-                        fields: {知情: prevRows, 听过的说法: existingKnow?.fields?.["听过的说法"] ?? null},
-                    },
+            if (hasExplicitRow.value) {
+                const prefix = `know.知情[${row.point}]`;
+                ops.push({op: "set", at: {entry: person, path: `${prefix}.程度`}, value: degree.value});
+                if (degree.value === "misbelieves") {
+                    const trimmedBelief = belief.value.trim();
+                    ops.push({op: "set", at: {entry: person, path: `${prefix}.他以为的`}, value: trimmedBelief === "" ? null : trimmedBelief});
+                }
+                if (how.value !== NONE) ops.push({op: "set", at: {entry: person, path: `${prefix}.怎么知道`}, value: how.value});
+                if (how.value === "told" && toldBy.value !== NONE) ops.push({op: "set", at: {entry: person, path: `${prefix}.谁告诉的`}, value: {ref: toldBy.value}});
+                const trimmedNote = note.value.trim();
+                if (trimmedNote !== "") ops.push({op: "set", at: {entry: person, path: `${prefix}.备注`}, value: trimmedNote});
+            } else {
+                ops.push({op: "listAdd", at: {entry: person, path: "know.知情"}, element: newRow});
+            }
+            const res = await props.reads.write("editEntries", {
+                input: {
+                    requestId: `secret-know-${crypto.randomUUID()}`,
+                    by: {kind: "author"},
+                    what: "edit",
+                    baseVersion,
+                    title: text("secrets.knowingUpdatedTitle", {person: nameOf(person), secret: nameOf(row.point)}),
+                    intent: "story",
+                    position: props.position,
+                    ops,
                 },
-            };
-            puts.push({ref: {kind: "entry", id: person}, after: entry});
+            });
+            if (!res.ok) {
+                error.value = formatCanonFailure(res.failure);
+                return;
+            }
+            emit("update:open", false);
+            return;
         }
+        const idx = prevRows.findIndex((item) => item.id === row.point);
+        if (idx >= 0) prevRows[idx] = newRow;
+        else prevRows.push(newRow);
+        entry.init = {
+            ...entry.init,
+            data: {
+                ...entry.init.data,
+                know: {
+                    type: COMPONENT_IDS.knowing,
+                    version: 1,
+                    enabled: true,
+                    fields: {知情: prevRows, 听过的说法: existingKnow?.fields?.["听过的说法"] ?? null},
+                },
+            },
+        };
+        puts.push({ref: {kind: "entry", id: person}, after: entry});
 
         const res = await props.reads.write("publish", {
             request: {
                 requestId: `secret-know-${crypto.randomUUID()}`,
                 by: {kind: "author"},
-                what: asStory ? "edit" : "creative",
+                what: "creative",
                 baseVersion,
                 title: text("secrets.knowingUpdatedTitle", {person: nameOf(person), secret: nameOf(row.point)}),
                 puts,
@@ -316,25 +326,20 @@ const savePlan = async (): Promise<void> => {
     error.value = "";
     try {
         if (planTab.value === "reveal") {
-            const isUnscheduled = revealChapter.value === UNSCHEDULED;
+            if (revealChapter.value === "") {
+                error.value = text("secrets.revealChapterLabel");
+                return;
+            }
             const modeLabel = text(revealMode.value === "explicit" ? "secrets.revealModeExplicit" : "secrets.revealModeHint");
             const anchorText = revealAnchor.value.trim() || `${modeLabel}「${nameOf(row.point)}」`;
             const mark: Mark = {kind: MARK_IDS.reveal, version: 1, point: row.point, mode: revealMode.value};
-            const at: Placement = isUnscheduled
-                ? {kind: "unscheduled"}
-                : {kind: "chapter", chapter: revealChapter.value, key: Date.now() % 1_000_000, ...(props.line !== MAIN_LINE ? {line: props.line} : {})};
-            const telling: TellingDraft = isUnscheduled
-                ? {source: "ui", anchor: anchorText, marks: [mark]}
-                : {source: "outline", chapter: revealChapter.value, anchor: anchorText, marks: [mark]};
+            const telling: TellingDraft = {source: "outline", chapter: revealChapter.value, anchor: anchorText, marks: [mark]};
             const draft: StoryChangeDraft = {
                 id: "tmp:reveal",
-                kind: "plan",
                 text: anchorText,
-                at,
+                ...(props.line !== MAIN_LINE ? {line: props.line} : {}),
                 told: [telling],
                 involves: [row.point],
-                lines: [],
-                links: [],
                 patches: [],
                 status: "active",
                 by: {kind: "author"},

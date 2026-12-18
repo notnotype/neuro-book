@@ -9,9 +9,15 @@ import {describe, expect, test} from "bun:test";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {buildRegistry, type Entry, type EntryEdits, type WriteRequest} from "../src/index";
+import {buildRegistry, type Entry, type EntryEdits, type WriteRequest, type StoryChangeDraft} from "../src/index";
 import {openTestService} from "./fixtures/service";
-import {PANEL, PERSON} from "./fixtures/world";
+import {chapter as chapterOf, PANEL, PERSON, written as writtenDraft} from "./fixtures/world";
+
+/** 位置换成先后键与这一章的细纲讲述：键由章号与章内序号合成，同一章里的几条变更要用不同的序号（同键写入拒收 order-taken）。 */
+const placed = (chapterId: string, key: number): Pick<StoryChangeDraft, "at" | "told"> => {
+    const {at, told} = writtenDraft("tmp:placed", chapterOf(chapterId, key));
+    return {at, told};
+};
 
 const CHAPTERS = ["ch1", "ch2", "ch3"];
 const registry = buildRegistry([PANEL, PERSON]);
@@ -43,7 +49,7 @@ describe("一次改几处：读取戳（revisions.md 输出 25）", () => {
             const xia = (await publish(world, [{ref: {kind: "entry", id: "tmp:xia"}, after: person("tmp:xia", "星瑕")}]))["tmp:xia"]!;
             const read = world.snapshot().stamp;
             const stamp = {version: read.version, input: read.inputDigest.slice(0, 12)};
-            await publish(world, [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", kind: "written", text: "染发", at: {kind: "chapter", chapter: "ch2", key: 10}, told: [], involves: [xia], lines: [], links: [], patches: [{op: "set", at: {entry: xia, path: "character.外观"}, value: "黑色"}], status: "active", by: author}}]);
+            await publish(world, [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", booked: true, text: "染发", ...placed("ch2", 10), involves: [xia], patches: [{op: "set", at: {entry: xia, path: "character.外观"}, value: "黑色"}], status: "active", by: author}}]);
             const before = world.status().version;
             const refused = await world.editEntries({requestId: id(), by: agent, what: "creative", baseVersion: read.version, readStamp: stamp, title: "改外观", intent: "story", position: end("ch3"), ops: [{op: "set", at: {entry: xia, path: "character.外观"}, value: "金色"}]});
             expect(refused.ok === false && refused.failure).toMatchObject({code: "stale-read", inputChanged: false, revisions: [{title: "写"}]});
@@ -84,9 +90,9 @@ describe("一次改几处：读取戳（revisions.md 输出 25）", () => {
         try {
             const xia = (await publish(world, [{ref: {kind: "entry", id: "tmp:xia"}, after: person("tmp:xia", "星瑕")}]))["tmp:xia"]!;
             const ids = await publish(world, [
-                {ref: {kind: "change", id: "tmp:c1"}, after: {id: "tmp:c1", kind: "written", text: "起点", at: {kind: "chapter", chapter: "ch1", key: 10}, told: [], involves: [xia], lines: [], links: [], patches: [], status: "active", by: author}},
+                {ref: {kind: "change", id: "tmp:c1"}, after: {id: "tmp:c1", booked: true, text: "起点", ...placed("ch1", 10), involves: [xia], patches: [], status: "active", by: author}},
             ]);
-            await publish(world, [{ref: {kind: "change", id: "tmp:f"}, after: {id: "tmp:f", kind: "written", text: "分叉", at: {kind: "chapter", chapter: "ch1", key: 20}, told: [], involves: [], lines: [], links: [], patches: [], status: "active", by: author, nature: "fork", fork: {line: "tmp:l", name: "支线", parent: "main", cut: ids["tmp:c1"]!, type: "branch"}} as never}]);
+            await publish(world, [{ref: {kind: "change", id: "tmp:f"}, after: {id: "tmp:f", booked: true, text: "分叉", ...placed("ch1", 20), involves: [], patches: [], status: "active", by: author, nature: "fork", fork: {line: "tmp:l", name: "支线", parent: "main", cut: ids["tmp:c1"]!, type: "branch"}} as never}]);
             const read = world.snapshot().stamp;
             const line = world.snapshot().view.lines()[0]!.id;
             await world.setChapters(CHAPTERS, new Map([["ch3", [{from: 1, line}]]]));
@@ -103,15 +109,17 @@ describe("按名字找条目（project.md 的 findEntries）", () => {
     test("名字与别名按读取位置取；不列删除的；还没出场的列出、标出；全等、前缀、包含依次排；可按种类筛；翻页", async () => {
         const world = await service("find");
         try {
+            // 星瑾在第 3 章开头那一拍之前出场：第 1 章末尾还没有，第 3 章末尾有了。
             const ids = await publish(world, [
+                {ref: {kind: "change", id: "tmp:gate"}, after: {id: "tmp:gate", booked: true, text: "星瑾到场", ...placed("ch3", 0), involves: [], patches: [], status: "active", by: author}},
                 {ref: {kind: "entry", id: "tmp:a"}, after: person("tmp:a", "星瑕", {order: 2}, ["小瑕"])},
                 {ref: {kind: "entry", id: "tmp:b"}, after: person("tmp:b", "星", {order: 1})},
                 {ref: {kind: "entry", id: "tmp:c"}, after: person("tmp:c", "流星雨", {order: 0})},
                 {ref: {kind: "entry", id: "tmp:d"}, after: person("tmp:d", "星辰议会", {type: "组织", order: 3})},
-                {ref: {kind: "entry", id: "tmp:e"}, after: person("tmp:e", "星瑾", {order: 4, appears: {kind: "chapter", chapter: "ch3", key: 0}})},
+                {ref: {kind: "entry", id: "tmp:e"}, after: person("tmp:e", "星瑾", {order: 4, appears: {kind: "before", change: "tmp:gate"}})},
                 {ref: {kind: "entry", id: "tmp:gone"}, after: person("tmp:gone", "星屑", {order: 5, deleted: true})},
             ]);
-            await publish(world, [{ref: {kind: "change", id: "tmp:n"}, after: {id: "tmp:n", kind: "written", text: "改名", at: {kind: "chapter", chapter: "ch2", key: 10}, told: [], involves: [ids["tmp:a"]!], lines: [], links: [], patches: [{op: "set", at: {entry: ids["tmp:a"]!, path: "entry.name"}, value: "夜王"}], status: "active", by: author}}]);
+            await publish(world, [{ref: {kind: "change", id: "tmp:n"}, after: {id: "tmp:n", booked: true, text: "改名", ...placed("ch2", 10), involves: [ids["tmp:a"]!], patches: [{op: "set", at: {entry: ids["tmp:a"]!, path: "entry.name"}, value: "夜王"}], status: "active", by: author}}]);
 
             const atEnd = world.findEntries({query: "星", position: end("ch3")});
             if (typeof atEnd === "string") throw new Error(atEnd);
@@ -166,10 +174,11 @@ describe("一次读一批条目（project.md 的 entries）", () => {
             const panel = (fields: Record<string, unknown>, declared: Entry["init"]["data"][string]["declared"] = []) => ({panel: {type: PANEL.id, version: 1, enabled: true, fields: {存款: null, 魔力上限: null, 魔力: null, 物品: [], ...fields}, declared}});
             // 先放“路人”：存下的先后与树序不同，排序要按树来。
             const ids = await publish(world, [
+                {ref: {kind: "change", id: "tmp:gate"}, after: {id: "tmp:gate", booked: true, text: "星瑾到场", ...placed("ch3", 0), involves: [], patches: [], status: "active", by: author}},
                 {ref: {kind: "entry", id: "tmp:out"}, after: person("tmp:out", "路人", {order: 1})},
                 {ref: {kind: "entry", id: "tmp:hall"}, after: person("tmp:hall", "学院", {type: "组织", order: 0})},
                 {ref: {kind: "entry", id: "tmp:xia"}, after: {...person("tmp:xia", "星瑕", {parent: "tmp:hall", order: 1}, ["小瑕"]), init: {...person("tmp:xia", "星瑕").init, aliases: ["小瑕"], text: [{id: "b1", source: "她有 <V of=\"panel.存款\" /> 存款。"}], data: panel({存款: 300, 幸运: 7}, [{id: "幸运", label: "幸运", kind: "number"}])}}},
-                {ref: {kind: "entry", id: "tmp:jin"}, after: person("tmp:jin", "星瑾", {parent: "tmp:xia", order: 0, appears: {kind: "chapter", chapter: "ch3", key: 0}})},
+                {ref: {kind: "entry", id: "tmp:jin"}, after: person("tmp:jin", "星瑾", {parent: "tmp:xia", order: 0, appears: {kind: "before", change: "tmp:gate"}})},
                 {ref: {kind: "entry", id: "tmp:gone"}, after: person("tmp:gone", "星屑", {parent: "tmp:hall", order: 2})},
                 {ref: {kind: "entry", id: "tmp:bit"}, after: person("tmp:bit", "碎片", {parent: "tmp:gone", order: 0})},
             ]);

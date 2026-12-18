@@ -6,8 +6,14 @@
 export * from "./core/schema";
 export {buildRegistry, generateFieldId, type ComponentDeclaration, type ComponentRegistry, type ComponentType, type RegistryDiagnostic} from "./components/registry";
 export {compareIds} from "./core/ids";
-export {ChapterOrder, compareRanks, compareTie, placementRank, type OrderTie, type Rank} from "./core/position";
-export type {ChangedAt, ChangeOutcome, EntryView, EventKey, FieldState, Mode, NamespaceView, OriginStep, PendingItem, PlanProgress} from "./engine/types";
+export {ChapterOrder, compareRanks, INITIAL_RANK, type Rank} from "./core/position";
+export {isLost, type PointLost} from "./order/points";
+export {compareOrdinals, timeGroups, type Ordinal, type TimeGroups} from "./order/groups";
+export {mainOrder, type MainOrder, type TellingClass} from "./order/main-order";
+export {MAIN_LINE, changeLine} from "./lines/table";
+export {MAX_MERGE_STEPS, resolveRecord, type ResolvedRecord} from "./world/records";
+export {isValidKey} from "./order/key-format";
+export type {ChangedAt, ChangeOutcome, EntryView, EventKey, FieldState, Mode, NamespaceView, OriginStep, PendingItem, PositionFailure} from "./engine/types";
 export {paragraphsOf, type Occurrence, type TellingPosition} from "./world/tellings";
 export {valueAt, type ViewValue} from "./core/view-value";
 export {displayText} from "./core/display";
@@ -27,5 +33,6 @@ export type {ChapterItem, TreeItem, TreeItemAt, TreePage, ViewDenial, ViewedPage
 export type {EditRoute} from "./world/edits";
 export type {DiagnosticDeclaration, DiagnosticKeyPart} from "./components/diagnostics-registry";
 export type {MarkDeclaration, MarkRefKind, MarkTarget} from "./components/marks";
+export type {RecordDeclaration} from "./components/records";
 /** 规范的 JSON 与按它比较（键排序）：插件比较存下来的值时用，不按对象键的插入顺序。 */
 export {canonicalJson, sameJson} from "./core/stable-json";

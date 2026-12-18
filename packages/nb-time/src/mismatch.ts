@@ -37,8 +37,15 @@ class Fenwick {
     }
 }
 
-/** `network.events` 是按安放排好的事件；`constraints` 是组好的约束（判据 b 用）。 */
-export function placementMismatches(network: TimeNetwork, constraints: readonly NetworkConstraint[]): PlacementMismatch[] {
+/**
+ * `network.events` 是按先后排好的事件；`constraints` 是组好的约束（判据 b 用）。`groupOf` 给出事件所在的同时组（没有组时返回
+ * undefined）：同一组的两件不比（time.md 输出 5）。
+ */
+export function placementMismatches(network: TimeNetwork, constraints: readonly NetworkConstraint[], groupOf: (id: string) => string | undefined = () => undefined): PlacementMismatch[] {
+    const sameGroup = (a: string, b: string): boolean => {
+        const group = groupOf(a);
+        return group !== undefined && group === groupOf(b);
+    };
     const placement = new Map(network.events.map((id, index) => [id, index]));
     const ranges = new Map<string, Extract<EventBounds, {state: "ok"}>>();
     for (const id of network.events) {
@@ -59,18 +66,30 @@ export function placementMismatches(network: TimeNetwork, constraints: readonly 
         const earliest = [...new Set(ids.map((id) => ranges.get(id)!.lo))].sort((a, b) => a - b);
         const rank = new Map(earliest.map((value, index) => [value, index]));
         const tree = new Fenwick(earliest.length);
+        // 代表 A 不能与 B 同组：留最早时间最晚的一件，另留一件与它不同组的里最晚的。
         let best: string | null = null;
+        let bestOutside: string | null = null;
         let seen = 0;
+        const earlierOfGroup = new Map<string, string[]>();
         for (const id of ids) {
             const range = ranges.get(id)!;
-            if (best !== null && range.hi < ranges.get(best)!.lo) {
-                // 之前安放的事里最早时间严格晚于 B 的最晚的件数：总数减去最早时间不晚于它的。
+            const group = groupOf(id);
+            const partner = best !== null && sameGroup(best, id) ? bestOutside : best;
+            if (partner !== null && range.hi < ranges.get(partner)!.lo) {
+                // 之前安放的事里最早时间严格晚于 B 的最晚的件数：总数减去最早时间不晚于它的，再减去同组的。
                 const upTo = upperIndex(earliest, range.hi);
-                found.set(id, {partner: best, count: seen - (upTo < 0 ? 0 : tree.prefix(upTo)), criterion: "range", partners: new Set()});
+                const mates = group === undefined ? 0 : (earlierOfGroup.get(group) ?? []).filter((mate) => ranges.get(mate)!.lo > range.hi).length;
+                found.set(id, {partner, count: seen - (upTo < 0 ? 0 : tree.prefix(upTo)) - mates, criterion: "range", partners: new Set()});
             }
-            if (Number.isFinite(range.lo) && (best === null || range.lo > ranges.get(best)!.lo)) best = id;
+            if (Number.isFinite(range.lo)) {
+                if (best === null || range.lo > ranges.get(best)!.lo) {
+                    if (best !== null && !sameGroup(best, id)) bestOutside = best;
+                    best = id;
+                } else if (!sameGroup(best, id) && (bestOutside === null || range.lo > ranges.get(bestOutside)!.lo)) bestOutside = id;
+            }
             tree.add(rank.get(range.lo)!);
             seen += 1;
+            if (group !== undefined) earlierOfGroup.set(group, [...(earlierOfGroup.get(group) ?? []), id]);
         }
     }
 
@@ -78,7 +97,7 @@ export function placementMismatches(network: TimeNetwork, constraints: readonly 
     for (const constraint of constraints) {
         if (!(constraint.lo > 0) || constraint.from.kind !== "event" || constraint.to.kind !== "event" || constraint.to.edge !== "start") continue;
         const [earlierInTime, laterInTime] = [constraint.from.id, constraint.to.id];
-        if (earlierInTime === laterInTime || !ranges.has(earlierInTime) || !ranges.has(laterInTime)) continue;
+        if (earlierInTime === laterInTime || !ranges.has(earlierInTime) || !ranges.has(laterInTime) || sameGroup(earlierInTime, laterInTime)) continue;
         // 时间上晚的那件安放在前：时间上早的那件（B）安放得太晚。
         if (placement.get(laterInTime)! > placement.get(earlierInTime)!) continue;
         const item = found.get(earlierInTime);

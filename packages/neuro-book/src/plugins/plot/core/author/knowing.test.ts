@@ -18,7 +18,8 @@ describe("人群（输出 13）", () => {
         const brother = w.person("哥哥", {sameAs: xia});
         const committee = w.person("对策委员会", {type: "组织"});
         w.person("学校", {type: "地点"});
-        w.person("新同学", {appears: chapter("ch3")});
+        const ch3 = w.change(chapter("ch3"));
+        w.person("新同学", {appears: {kind: "before", change: ch3}});
         const gone = w.person("走了的人");
         w.publish([{ref: {kind: "entry", id: gone}, after: {...drafts.person(gone, "走了的人"), deleted: true}}]);
         expect(authorPeople(w.view(), end("ch2"))).toEqual([xia, committee].sort());
@@ -58,7 +59,8 @@ describe("人物的知情与来处（输出 11、16）", () => {
         const k = w.point("K", xia);
         const hidden = w.point("要瞒的事", xia);
         const witnessed = w.change(chapter("ch1"), {cast: [present(jin)], marks: [learns(k)]});
-        const goal = w.goal("不让妹妹发现", xia, {隐秘: {ref: hidden}}, {appears: chapter("ch2")});
+        const ch2 = w.change(chapter("ch2"));
+        const goal = w.goal("不让妹妹发现", xia, {隐秘: {ref: hidden}}, {appears: {kind: "before", change: ch2}});
         const view = w.view();
         expect(personKnowing(view, "actual", end("ch2"), jin).secrets.find((row) => row.point === k)?.origin).toEqual({kind: "event", change: witnessed, chapter: "ch1", paragraph: null});
         expect(personKnowing(view, "actual", end("ch2"), xia).secrets.find((row) => row.point === hidden)?.origin).toEqual({kind: "goal", goal, chapter: "ch2"});
@@ -77,7 +79,8 @@ describe("人物的知情与来处（输出 11、16）", () => {
         const w = new PlotWorld(CHAPTERS);
         const xia = w.person("星瑕");
         const gone = w.point("删掉的秘密", xia);
-        const later = w.entry({...drafts.point("tmp:later", "第 3 章才出场的", xia), appears: chapter("ch3")});
+        const ch3 = w.change(chapter("ch3"));
+        const later = w.entry({...drafts.point("tmp:later", "第 3 章才出场的", xia), appears: {kind: "before", change: ch3}});
         w.change(chapter("ch1"), {patches: [addRow(xia, gone, {程度: "forgot"}), addRow(xia, later, {程度: "knows"})]});
         const stored = structuredClone(w.world.data.entries.get(gone)!);
         w.publish([{ref: {kind: "entry", id: gone}, after: {...stored, deleted: true}}]);

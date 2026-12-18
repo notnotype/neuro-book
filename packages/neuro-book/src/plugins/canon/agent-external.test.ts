@@ -270,7 +270,7 @@ describe("canon 与剧情的对象方法对外开放（canon/agent-tools 输出 
         const {session} = ok(await external.open({client: {name: "claude-code"}, cwd: null, project: book.name, session: null}));
         const {items} = ok(await external.tools({session}));
         const effects = new Map(items.map((item) => [item.name, item.effect]));
-        for (const method of ["query", "get", "schema", "history", "chapters", "changes", "decisions", "foreshadowing", "secrets", "goals"]) expect(effects.get(`canon.${method}`), method).toBe("read");
+        for (const method of ["query", "get", "schema", "history", "chapters", "changes", "records", "decisions", "foreshadowing", "secrets", "goals"]) expect(effects.get(`canon.${method}`), method).toBe("read");
         for (const method of ["edit", "revert", "writeChanges", "writeDecisions", "writeGoal", "writeForeshadow", "writeSecret"]) expect(effects.get(`canon.${method}`), method).toBe("write");
         // 四个 canon_* 工具也在；内置的文件、命令工具没有声明 external，不列出。
         expect(effects.has("canon_write")).toBe(true);

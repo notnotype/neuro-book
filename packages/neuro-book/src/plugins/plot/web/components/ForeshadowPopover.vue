@@ -2,14 +2,14 @@
 /**
  * 伏笔账本锚定编辑浮层（docs/specs/plot/author-ui.md 输出 10–11；foreshadowing.md 输出 9）：
  * - `entry`：就地编辑伏笔属性（种类、重要程度、意图、参考间隔、答案知识点、敏感 `物件`、一般关联 `相关`）；
- * - `add-node`：新增已排章（`source: "outline"`）或未排章（`source: "ui"`）计划节点；
- * - `edit-node`：按 `{ownerKind, ownerId, tellingId, markIndex}` 精准编辑/删除直接节点；派生节点（`reveal`/`inherited`）提示并跳源。
+ * - `add-node`：把节点挂在已有拍的一条故事讲述上（或同批补一条细纲讲述），或选章新建一拍带细纲讲述；
+ * - `edit-node`：按 `{ownerKind, ownerId, tellingId, markIndex}` 精准编辑/删除直接节点；派生节点（`reveal`）提示并跳源。
  *
  * 所有写入均经 `CanonReads.write`（窗口 `world.write` 协调层）提交；编辑/删除节点前重读最新对象并核对基线。
  */
 import {computed, shallowRef, watch} from "vue";
 
-import type {ChapterItem, EntryOp, Mark, Placement, ReadPosition, StoryChange, StoryChangeDraft, TellingDraft} from "@notnotype/nb-canon/schema";
+import type {ChapterItem, EntryOp, Mark, ReadPosition, StoryChange, StoryChangeDraft, Telling, TellingDraft} from "@notnotype/nb-canon/schema";
 import {Badge, Button, Field, Input, Popover, Select} from "@notnotype/nb-ui/components";
 
 import {MAIN_LINE} from "nbook/plugins/canon/shared/contracts";
@@ -60,7 +60,8 @@ const emit = defineEmits<{
 
 const text = usePlotText();
 const NONE = "__none__";
-const UNSCHEDULED = "__unscheduled__";
+const NEW_BEAT = "__new_beat__";
+const NEW_OUTLINE = "__new_outline__";
 
 const saving = shallowRef(false);
 const error = shallowRef("");
@@ -78,9 +79,23 @@ const pickRelated = shallowRef(NONE);
 const pickRelatedNote = shallowRef("");
 
 /* ---------- 节点表单 ---------- */
-const nodeChapter = shallowRef(UNSCHEDULED);
+const nodeBeat = shallowRef(NEW_BEAT);
+const nodeTelling = shallowRef(NEW_OUTLINE);
+const nodeChapter = shallowRef("");
 const nodeRole = shallowRef<Role>("echo");
 const nodeNote = shallowRef("");
+const beatOptionsList = shallowRef<readonly StoryChange[]>([]);
+
+const isStoryTelling = (telling: Telling): boolean =>
+    telling.edge === undefined && (telling.source === "chapter" || telling.source === "outline");
+
+const loadBeats = async (): Promise<void> => {
+    const res = await props.client.canonRead("changes", {
+        filter: {status: "active", certainty: "settled"},
+        limit: 200,
+    });
+    if (res.ok) beatOptionsList.value = res.value.items.map((item) => item.change);
+};
 
 const setSaving = (value: boolean): void => {
     saving.value = value;
@@ -104,12 +119,15 @@ const syncFromTarget = (): void => {
         pickRelated.value = NONE;
         pickRelatedNote.value = "";
     } else if (target.kind === "add-node") {
-        const defaultChapter = props.position.kind === "chapter" ? props.position.chapter : (props.chapters[0]?.id ?? UNSCHEDULED);
+        const defaultChapter = props.position.kind === "chapter" ? props.position.chapter : (props.chapters[0]?.id ?? "");
+        nodeBeat.value = NEW_BEAT;
+        nodeTelling.value = NEW_OUTLINE;
         nodeChapter.value = defaultChapter;
         nodeRole.value = row.stage === "unplanted" ? "plant" : "echo";
         nodeNote.value = "";
+        void loadBeats();
     } else {
-        nodeChapter.value = target.node.chapter ?? UNSCHEDULED;
+        nodeChapter.value = target.node.chapter;
         nodeRole.value = target.node.role;
         nodeNote.value = target.node.note ?? "";
     }
@@ -134,16 +152,43 @@ const labelOf = (id: string): string =>
 
 const readOnly = computed(() => props.blockedReason !== "");
 const isDerivedNode = computed(() => props.target?.kind === "edit-node" && props.target.node.source !== "node");
-const canEditChapter = computed(() => props.target?.kind === "add-node" || (props.target?.kind === "edit-node" && !props.target.node.written && props.target.node.source === "node"));
+const canEditChapter = computed(() => {
+    if (props.target?.kind === "add-node") return nodeBeat.value === NEW_BEAT || nodeTelling.value === NEW_OUTLINE;
+    return props.target?.kind === "edit-node" && !props.target.node.written && props.target.node.source === "node";
+});
 
 const kindOptions = computed(() => (["setupPayoff", "mystery", "prophecy", "motif"] as const).map((value) => ({value, label: text(`ledger.kind.${value}`)})));
 const importanceOptions = computed(() => (["main", "side", "minor"] as const).map((value) => ({value, label: text(`ledger.importance.${value}`)})));
 const intentOptions = computed(() => (["active", "dropped"] as const).map((value) => ({value, label: text(`ledger.intent.${value}`)})));
 const roleOptions = computed(() => (["plant", "echo", "mislead", "partial", "payoff"] as const).map((value) => ({value, label: text(`ledger.role.${value}`).trim()})));
-const chapterOptions = computed(() => [
-    {value: UNSCHEDULED, label: text("ledger.unscheduledOption")},
-    ...props.chapters.map((ch) => ({value: ch.id, label: ch.title ? `${text("chapter.of", {index: ch.index})} · ${ch.title}` : text("chapter.of", {index: ch.index})})),
+const chapterOptions = computed(() =>
+    props.chapters.map((ch) => ({value: ch.id, label: ch.title ? `${text("chapter.of", {index: ch.index})} · ${ch.title}` : text("chapter.of", {index: ch.index})})),
+);
+const beatOptions = computed(() => [
+    {value: NEW_BEAT, label: text("ledger.beatNew")},
+    ...beatOptionsList.value.map((beat) => ({value: beat.id, label: beat.text.slice(0, 32)})),
 ]);
+const selectedBeat = computed(() => beatOptionsList.value.find((beat) => beat.id === nodeBeat.value) ?? null);
+const tellingOptions = computed(() => {
+    const beat = selectedBeat.value;
+    if (beat === null) return [];
+    const existing = beat.told.filter(isStoryTelling).map((telling) => {
+        const ch = props.chapters.find((c) => c.id === telling.chapter);
+        const chText = ch === undefined ? (telling.chapter ?? "") : text("chapter.of", {index: ch.index});
+        const detail = telling.source === "chapter" ? (telling.quote ?? "").slice(0, 18) : (telling.anchor ?? "").slice(0, 18);
+        return {value: telling.id, label: detail === "" ? chText : `${chText} · ${detail}`};
+    });
+    return [...existing, {value: NEW_OUTLINE, label: text("ledger.tellingNewOutline")}];
+});
+watch(nodeBeat, () => {
+    const beat = selectedBeat.value;
+    if (beat === null) {
+        nodeTelling.value = NEW_OUTLINE;
+        return;
+    }
+    const first = beat.told.find(isStoryTelling);
+    nodeTelling.value = first?.id ?? NEW_OUTLINE;
+});
 const pointOptions = computed(() => [
     {value: NONE, label: text("ledger.answerNone")},
     ...props.entries.filter((item) => item.kind === "知识点").map((item) => ({value: item.id, label: item.name})),
@@ -264,24 +309,57 @@ const addNode = async (): Promise<void> => {
         role: nodeRole.value,
         ...(note === "" ? {} : {note}),
     };
-    const isUnscheduled = nodeChapter.value === UNSCHEDULED;
-    const at: Placement = isUnscheduled
-        ? {kind: "unscheduled"}
-        : {kind: "chapter", chapter: nodeChapter.value, key: Date.now() % 1_000_000, ...(props.line !== MAIN_LINE ? {line: props.line} : {})};
     const anchorText = note !== "" ? note : `${labelOf(row.id)}：${roleLabel}`;
-    // 未排章计划节点使用 source: "ui"（outline 讲述要求必有 chapter 与 anchor）。
-    const telling: TellingDraft = isUnscheduled
-        ? {source: "ui", anchor: anchorText, marks: [mark]}
-        : {source: "outline", chapter: nodeChapter.value, anchor: anchorText, marks: [mark]};
+    if (nodeBeat.value !== NEW_BEAT) {
+        const beatId = nodeBeat.value;
+        const targetTellingId = nodeTelling.value;
+        if (targetTellingId === NEW_OUTLINE && nodeChapter.value === "") {
+            error.value = text("ledger.chapterLabel");
+            return;
+        }
+        setSaving(true);
+        error.value = "";
+        try {
+            const res = await rebuildAndPublish<StoryChange>({
+                reads: props.reads,
+                client: props.client,
+                ref: {kind: "change", id: beatId},
+                title: text("ledger.nodeAddedTitle", {name: labelOf(row.id), role: roleLabel}),
+                apply: (latest) => {
+                    const next = cloneJson(latest) as StoryChange & {told: TellingDraft[]};
+                    if (targetTellingId !== NEW_OUTLINE) {
+                        const idx = next.told.findIndex((t) => t.id === targetTellingId);
+                        if (idx >= 0) {
+                            const prev = next.told[idx]!;
+                            next.told[idx] = {...prev, marks: [...(prev.marks ?? []), mark]};
+                            return {after: next};
+                        }
+                    }
+                    next.told.push({source: "outline", chapter: nodeChapter.value, anchor: anchorText, marks: [mark]});
+                    return {after: next};
+                },
+            });
+            if (!res.ok) {
+                error.value = formatCanonFailure(res.failure);
+                return;
+            }
+            emit("update:open", false);
+        } finally {
+            setSaving(false);
+        }
+        return;
+    }
+    if (nodeChapter.value === "") {
+        error.value = text("ledger.chapterLabel");
+        return;
+    }
+    const telling: TellingDraft = {source: "outline", chapter: nodeChapter.value, anchor: anchorText, marks: [mark]};
     const draft: StoryChangeDraft = {
         id: "tmp:fs-node",
-        kind: "plan",
         text: anchorText,
-        at,
+        ...(props.line !== MAIN_LINE ? {line: props.line} : {}),
         told: [telling],
         involves: [row.id],
-        lines: [],
-        links: [],
         patches: [],
         status: "active",
         by: {kind: "author"},
@@ -346,18 +424,17 @@ const saveNode = async (): Promise<void> => {
                 };
                 const nextMarks = [...(telling.marks ?? [])];
                 nextMarks[loc.markIndex] = updatedMark;
-                const isSingleMarkPlan = next.kind === "plan" && next.told.length === 1 && nextMarks.length === 1;
-                if (canEditChapter.value && isSingleMarkPlan) {
-                    const isUnscheduled = nodeChapter.value === UNSCHEDULED;
+                if (canEditChapter.value && telling.source === "outline" && nodeChapter.value !== "") {
                     const anchorText = note !== "" ? note : (telling.anchor ?? next.text);
-                    if (isUnscheduled) {
-                        next.at = {kind: "unscheduled"};
-                        next.told[tIndex] = {id: telling.id, source: "ui", anchor: anchorText, marks: nextMarks} as StoredTelling;
-                    } else {
-                        const prevKey = next.at.kind === "chapter" ? next.at.key : (Date.now() % 1_000_000);
-                        next.at = {kind: "chapter", chapter: nodeChapter.value, key: prevKey, ...(props.line !== MAIN_LINE ? {line: props.line} : {})};
-                        next.told[tIndex] = {id: telling.id, source: "outline", chapter: nodeChapter.value, anchor: anchorText, marks: nextMarks} as StoredTelling;
-                    }
+                    const movedChapter = telling.chapter !== nodeChapter.value;
+                    const updated: StoredTelling = {
+                        ...telling,
+                        chapter: nodeChapter.value,
+                        anchor: anchorText,
+                        marks: nextMarks,
+                    };
+                    if (movedChapter) delete (updated as {order?: number}).order;
+                    next.told[tIndex] = updated;
                 } else {
                     next.told[tIndex] = {...telling, marks: nextMarks};
                 }
@@ -493,7 +570,7 @@ const deleteNode = async (): Promise<void> => {
 
             <template v-else-if="isDerivedNode && props.target.kind === 'edit-node'">
                 <p class="text-[var(--text-secondary)]" data-fs-derived-notice>
-                    {{ text(props.target.node.source === "reveal" ? "ledger.derivedNoticeReveal" : "ledger.derivedNoticeInherited") }}
+                    {{ text("ledger.derivedNoticeReveal") }}
                 </p>
                 <p v-if="props.target.node.editableTarget.ownerKind === 'change'" class="text-[var(--text-muted)]">
                     {{ text("ledger.sourceChangeHint", {id: props.target.node.editableTarget.ownerId}) }}
@@ -511,6 +588,12 @@ const deleteNode = async (): Promise<void> => {
             </template>
 
             <template v-else>
+                <Field v-if="props.target.kind === 'add-node' && beatOptionsList.length > 0" :label="text('ledger.beatLabel')">
+                    <Select size="sm" :disabled="readOnly || saving" :options="beatOptions" :model-value="nodeBeat" data-fs-node-beat @update:model-value="(v: string) => (nodeBeat = v)" />
+                </Field>
+                <Field v-if="props.target.kind === 'add-node' && nodeBeat !== NEW_BEAT" :label="text('ledger.tellingLabel')">
+                    <Select size="sm" :disabled="readOnly || saving" :options="tellingOptions" :model-value="nodeTelling" data-fs-node-telling @update:model-value="(v: string) => (nodeTelling = v)" />
+                </Field>
                 <Field v-if="canEditChapter" :label="text('ledger.chapterLabel')">
                     <Select size="sm" :disabled="readOnly || saving" :options="chapterOptions" :model-value="nodeChapter" data-fs-node-chapter @update:model-value="(v: string) => (nodeChapter = v)" />
                 </Field>

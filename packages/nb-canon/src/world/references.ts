@@ -8,13 +8,14 @@
  */
 
 import {markReferences, type MarkRegistry, type MarkTarget} from "../components/marks";
+import {EMPTY_RECORD_REGISTRY, type RecordRegistry} from "../components/records";
 import {effectiveFields, retainedFields, type ComponentRegistry} from "../components/registry";
 import {parsePath} from "../core/address";
 import {rewriteEntryIds, type TagRegistry} from "../grammar/index";
 import {MAX_BLOCK_LENGTH} from "../render/syntax";
-import type {Check, Decision, Entry, FieldDeclaration, Mark, ObjectKind, ObjectRef, Patch, StoryChange, Telling, WriteRequest} from "../core/schema";
+import type {Check, Decision, Entry, FieldDeclaration, Mark, ObjectKind, ObjectRef, Patch, PluginRecord, StoryChange, Telling, WriteRequest} from "../core/schema";
 
-export type RefTargetKind = "entry" | "change" | "line" | "decision" | "check";
+export type RefTargetKind = "entry" | "change" | "line" | "decision" | "check" | "record";
 
 export interface Reference {
     /** 对象里的位置，给诊断与作者看；同一对象里同一位置、同一目标是同一条引用。 */
@@ -27,6 +28,8 @@ export interface Reference {
     readonly checked: boolean;
     /** 允许的条目种类（只对指向条目的位置）；没有时任何种类都行。 */
     readonly targets?: readonly string[];
+    /** 允许的记录种类（只对指向插件记录的位置）；没有时任何种类都行。 */
+    readonly recordKinds?: readonly string[];
 }
 
 /** 请求里哪些主文字是新写的：条目初值里的块（按请求里写的条目 id 与块 id），变更的补丁（按请求里写的变更 id 与序号）。 */
@@ -41,6 +44,8 @@ export interface ReferenceContext {
     readonly registry: ComponentRegistry;
     /** 标注种类的登记：标注载荷里哪些路径是引用由它声明（components.md 输出 17）。 */
     readonly marks: MarkRegistry;
+    /** 插件记录种类的登记：记录载荷里哪些路径是引用由它声明（components.md 输出 26）；没给时没有登记。 */
+    readonly records?: RecordRegistry;
     /** 登记的标签：主文字里哪个属性是条目 id 由它声明（tags.md）；null 时只认内置标签。 */
     readonly tags: TagRegistry | null;
     /** 写入以后的世界里的条目；补丁指到的字段声明从它取。 */
@@ -55,6 +60,7 @@ interface Slot {
     readonly target: RefTargetKind;
     readonly checked: boolean;
     readonly targets?: readonly string[];
+    readonly recordKinds?: readonly string[];
     readonly holder: Record<string | number, unknown>;
     readonly key: string | number;
 }
@@ -67,10 +73,10 @@ type Visit = (slot: Slot) => void;
  */
 function walkReferences(kind: ObjectKind, value: unknown, context: ReferenceContext, visit: Visit): void {
     if (value === null || typeof value !== "object") return;
-    const add = (path: string, target: RefTargetKind, holder: unknown, key: string | number, checked: boolean, targets?: readonly string[]) => {
+    const add = (path: string, target: RefTargetKind, holder: unknown, key: string | number, checked: boolean, targets?: readonly string[], recordKinds?: readonly string[]) => {
         if (holder === null || typeof holder !== "object") return;
         const id = (holder as Record<string | number, unknown>)[key];
-        if (typeof id === "string" && id !== "") visit({path, target, checked, ...(targets === undefined ? {} : {targets}), holder: holder as Record<string | number, unknown>, key});
+        if (typeof id === "string" && id !== "") visit({path, target, checked, ...(targets === undefined ? {} : {targets}), ...(recordKinds === undefined ? {} : {recordKinds}), holder: holder as Record<string | number, unknown>, key});
     };
     const list = (path: string, target: RefTargetKind, items: unknown, checked: boolean) => {
         if (Array.isArray(items)) for (const index of items.keys()) add(`${path}[${String(index)}]`, target, items, index, checked);
@@ -80,6 +86,8 @@ function walkReferences(kind: ObjectKind, value: unknown, context: ReferenceCont
         const entry = value as Entry;
         add("parent", "entry", entry, "parent", false);
         add("sameAs", "entry", entry, "sameAs", false);
+        // 出场的点所指的变更：不存在时报 ref-invalid（revisions.md 输出 3）；有没有先后、在不在线视图里由 `invalid-point` 报。
+        add("appears.change", "change", entry.appears, "change", true);
         for (const [address, basis] of Object.entries(entry.initBasis ?? {})) if (basis.kind === "derived") add(`initBasis[${JSON.stringify(address)}].check`, "check", basis, "check", false);
         for (const [namespace, data] of Object.entries(entry.init?.data ?? {})) {
             const fields = retainedFieldsOf(context.registry, entry, namespace);
@@ -88,8 +96,8 @@ function walkReferences(kind: ObjectKind, value: unknown, context: ReferenceCont
         }
     }
     if (kind === "change") {
-        // 安放的线（canon/worldlines.md）：要存在；分叉的父线、切口、触发处、结束点与带过去的人由分叉的校验报 invalid-fork。
-        add("at.line", "line", record.at, "line", true);
+        // 所在的线（canon/worldlines.md）：要存在；分叉的父线、切口、触发处、结束点与带过去的人由分叉的校验报 invalid-fork。
+        add("line", "line", record, "line", true);
         const fork = record.fork as Record<string, unknown> | undefined;
         add("fork.parent", "line", fork, "parent", false);
         add("fork.cut", "change", fork, "cut", false);
@@ -98,15 +106,10 @@ function walkReferences(kind: ObjectKind, value: unknown, context: ReferenceCont
         add("fork.who", "entry", fork, "who", false);
         for (const [index, address] of objectItems(fork?.carry)) add(`fork.carry[${String(index)}].entry`, "entry", address, "entry", false);
         list("involves", "entry", record.involves, true);
-        list("lines", "entry", record.lines, false);
-        list("causedBy", "change", record.causedBy, false);
+        for (const [index, cause] of objectItems(record.causedBy)) add(`causedBy[${String(index)}].change`, "change", cause, "change", false);
         for (const [index, member] of objectItems(record.cast)) {
             add(`cast[${String(index)}].who`, "entry", member, "who", true);
             add(`cast[${String(index)}].as`, "entry", member, "as", true);
-        }
-        for (const [index, link] of objectItems(record.links)) {
-            add(`links[${String(index)}].plan`, "change", link, "plan", false);
-            add(`links[${String(index)}].by`, "change", link, "by", false);
         }
         // 时间说法指的变更与人（canon.time 输出 9）：存在与否由时间的校验报 invalid-time，这里不另报 ref-invalid。
         for (const [index, statement] of objectItems(record.when)) {
@@ -125,6 +128,7 @@ function walkReferences(kind: ObjectKind, value: unknown, context: ReferenceCont
     }
     if (kind === "check") {
         add("place.line", "line", record.place, "line", true);
+        add("place.change", "change", record.place, "change", true);
         add("at.entry", "entry", record.at, "entry", false);
         add("anchor.change", "change", record.anchor, "change", false);
     }
@@ -137,17 +141,29 @@ function walkReferences(kind: ObjectKind, value: unknown, context: ReferenceCont
             if (about.kind === "decision") add(`${path}.id`, "decision", about, "id", false);
         }
         add("supersededBy", "decision", record, "supersededBy", false);
+        // 几组拍里的变更（components.md 输出 18）：不存在的拒收；依赖与按变更筛选照引用位置算。
+        for (const [index, group] of objectItems(record.groups)) list(`groups[${String(index)}].changes`, "change", group.changes, true);
     }
     if (kind === "suggestion") {
         const target = record.target as {kind?: unknown} | undefined;
         if (target?.kind === "entryText") add("target.entry", "entry", target, "entry", true);
+    }
+    if (kind === "record") {
+        // 合并到哪条记录：存在、同种类、没删除由记录的校验报 `record-invalid`（revisions.md 输出 32），这里只算引用位置（依赖、替换临时 id）。
+        add("mergedInto", "record", record, "mergedInto", false);
+        // 载荷里的引用：只认种类登记着、版本对得上的记录；只读的记录不会是新写的，它的引用在写入它的那次修订里存过（components.md 输出 27）。
+        const stored = value as PluginRecord;
+        const type = (context.records ?? EMPTY_RECORD_REGISTRY).byKind(stored.kind);
+        if (type !== undefined && type.version === stored.version) {
+            for (const reference of markReferences(type, stored.data, "data")) add(reference.path, reference.kind, reference.holder, reference.key, true, reference.targets, reference.recordKinds);
+        }
     }
     // 标注载荷里的引用：只认种类登记着、版本对得上的标注；只读的标注不会是新写的，它的引用在写入它的那次修订里存过。
     for (const location of marksIn(kind, value)) {
         for (const [index, mark] of location.marks.entries()) {
             const type = context.marks.byKind(mark.kind);
             if (type === undefined || type.version !== mark.version) continue;
-            for (const reference of markReferences(type, mark, `${location.path}[${String(index)}]`)) add(reference.path, reference.kind, reference.holder, reference.key, true, reference.targets);
+            for (const reference of markReferences(type, mark, `${location.path}[${String(index)}]`)) add(reference.path, reference.kind, reference.holder, reference.key, true, reference.targets, reference.recordKinds);
         }
     }
 }
@@ -156,7 +172,7 @@ function walkReferences(kind: ObjectKind, value: unknown, context: ReferenceCont
 export function referencesOf(kind: ObjectKind, value: unknown, context: ReferenceContext): Reference[] {
     const found: Reference[] = [];
     walkReferences(kind, value, context, (slot) => {
-        found.push({path: slot.path, target: {kind: slot.target, id: slot.holder[slot.key] as string}, checked: slot.checked, ...(slot.targets === undefined ? {} : {targets: slot.targets})});
+        found.push({path: slot.path, target: {kind: slot.target, id: slot.holder[slot.key] as string}, checked: slot.checked, ...(slot.targets === undefined ? {} : {targets: slot.targets}), ...(slot.recordKinds === undefined ? {} : {recordKinds: slot.recordKinds})});
     });
     return found;
 }
@@ -195,7 +211,7 @@ export function marksIn(kind: ObjectKind, value: unknown): MarkLocation[] {
     return found;
 }
 
-type Add = (path: string, target: RefTargetKind, holder: unknown, key: string | number, checked: boolean, targets?: readonly string[]) => void;
+type Add = (path: string, target: RefTargetKind, holder: unknown, key: string | number, checked: boolean, targets?: readonly string[], recordKinds?: readonly string[]) => void;
 
 /**
  * 一个字段的值指向哪些条目（读取一侧的反查用，project.md 的 `referrers`）：与发布时列引用是同一个规则（`fieldReferences`），
@@ -364,7 +380,7 @@ function replacePathSegments(path: string, ids: Readonly<Record<string, string>>
 }
 
 /** 写入时校验一条新写或改过的、由本模块负责的引用（components.md 输出 18 的 `ref-invalid`）；合格返回 null。 */
-export function referenceProblem(reference: Reference, exists: {readonly entry: (id: string) => Entry | undefined; readonly change: (id: string) => boolean; readonly decision: (id: string) => boolean; readonly check: (id: string) => boolean; readonly line: (id: string) => boolean}): string | null {
+export function referenceProblem(reference: Reference, exists: {readonly entry: (id: string) => Entry | undefined; readonly change: (id: string) => boolean; readonly decision: (id: string) => boolean; readonly check: (id: string) => boolean; readonly line: (id: string) => boolean; readonly record: (id: string) => PluginRecord | undefined}): string | null {
     const {kind, id} = reference.target;
     if (kind === "entry") {
         const entry = exists.entry(id);
@@ -376,7 +392,14 @@ export function referenceProblem(reference: Reference, exists: {readonly entry: 
     if (kind === "change") return exists.change(id) ? null : "change-missing";
     if (kind === "decision") return exists.decision(id) ? null : "decision-missing";
     if (kind === "check") return exists.check(id) ? null : "check-missing";
-    // 线至少在按计划模式下存在（components.md 输出 18）；已写的记录落在计划线上另由线的规则报 line-planned。
+    if (kind === "record") {
+        const record = exists.record(id);
+        if (record === undefined) return "record-missing";
+        if (record.deleted === true) return "record-deleted";
+        if (reference.recordKinds !== undefined && !reference.recordKinds.includes(record.kind)) return "record-kind-mismatch";
+        return null;
+    }
+    // 线要存在（components.md 输出 18）。
     return exists.line(id) ? null : "line-not-found";
 }
 
