@@ -1,0 +1,111 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00070-onboarding-and-writing-loop",
+    "taskId": "t01-onboarding-flow-design",
+    "artifactId": "review",
+    "version": 3,
+    "supersedes": 2,
+    "action": "publish",
+    "kind": "review",
+    "title": "入口引导与模板开书台 · R2（方案 B 贴合 nb-ui 纸墨精修版）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "90b74bbf37e821ab75061f6dae75d92273da1c989e70627dd164d7ef7be91380",
+    "files": [
+        "index.html",
+        "r1/ob-r1-a-atelier.html",
+        "r1/ob-r1-b-studio.html",
+        "r2/ob-r2-b-neurobook.html",
+        "r2/shots/r2-dark-mode-step3.webp",
+        "r2/shots/r2-dark-mode-studio.webp",
+        "r2/shots/r2-shelf-empty.webp",
+        "r2/shots/r2-step3-mode-comparison.webp",
+        "r2/shots/r2-step4-api-config.webp",
+        "r2/shots/r2-studio-step2-cover.webp"
+    ],
+    "questions": [
+        {
+            "id": "ob-r1-direction",
+            "type": "single",
+            "label": "1. 视觉美学与开书台结构选哪一路？",
+            "options": [
+                {
+                    "value": "scheme-a",
+                    "label": "选方案 A：宣纸书斋·器物仪式感"
+                },
+                {
+                    "value": "scheme-b",
+                    "label": "选方案 B：静谧玻璃·现代创作室"
+                },
+                {
+                    "value": "hybrid",
+                    "label": "融合两案优点做一轮定稿（见备注）"
+                },
+                {
+                    "value": "redo",
+                    "label": "方向需大改（见备注）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "ob-r1-flow",
+            "type": "single",
+            "label": "2. 引导步骤与模板开书闭环的节奏如何？",
+            "options": [
+                {
+                    "value": "flow-ok",
+                    "label": "节奏顺手，信息量刚好"
+                },
+                {
+                    "value": "flow-adjust",
+                    "label": "需要增减或合并步骤（见备注）"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 2,
+                "by": null
+            }
+        },
+        {
+            "id": "ob-r2-signoff",
+            "type": "single",
+            "label": "R2 精修版（方案 B × nb-ui 纸墨书房）是否可以定稿进入实装？",
+            "options": [
+                {
+                    "value": "approve-r2",
+                    "label": "定稿，按 R2 方案进入实装（推荐）"
+                },
+                {
+                    "value": "tweak-r2",
+                    "label": "整体满意，再微调局部细节（见备注）"
+                },
+                {
+                    "value": "rework-r2",
+                    "label": "还不够满意，继续重修（见备注）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-18T14:29:12.752Z"
+}
