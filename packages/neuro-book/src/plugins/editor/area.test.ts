@@ -820,6 +820,38 @@ describe("Spec workbench.editor 输出 33：页面标签", () => {
         expect(await at.area.close(tab.id)).toBe("closed");
         expect(at.area.groups.groups.value.flatMap((group) => group.tabs).some((candidate) => candidate.kind === "page")).toBe(false);
     });
+
+    it("打开页面支持 group: 'side' 在右侧分屏打开，已开在原组的页面随之移至右侧组并激活；无效组 id 被拒", async () => {
+        const at = await world();
+        at.area.open("project://a.md", {mode: "permanent"});
+        await ready(at);
+        const leftGroup = at.area.groups.activeGroup.value;
+
+        const opened = at.area.openPage("nbook.test.welcome", {group: "side"});
+        expect(opened).toMatchObject({ok: true});
+        if (!opened.ok) throw new Error("右侧分屏打开页面失败");
+        expect(at.area.groups.groups.value.length).toBe(2);
+        const rightGroup = at.area.groups.activeGroup.value;
+        expect(rightGroup).not.toBe(leftGroup);
+        expect(at.area.groups.find(opened.tabId)?.group.id).toBe(rightGroup);
+        expect(at.area.groups.groups.value.find((g) => g.id === leftGroup)?.tabs.map((t) => t.address)).toEqual(["project://a.md"]);
+
+        // 再在左侧组打开一个页面后，要求用 group: 'side' 移到右侧组
+        at.area.focusGroup(leftGroup);
+        const leftPage = at.area.openPage("nbook.test.entry", {arg: "x"});
+        expect(leftPage).toMatchObject({ok: true});
+        if (!leftPage.ok) throw new Error("左侧组打开页面失败");
+        expect(at.area.groups.find(leftPage.tabId)?.group.id).toBe(leftGroup);
+
+        const movedSide = at.area.openPage("nbook.test.entry", {arg: "x", group: "side"});
+        expect(movedSide).toEqual({ok: true, tabId: leftPage.tabId});
+        expect(at.area.groups.find(leftPage.tabId)?.group.id).toBe(rightGroup);
+        expect(at.area.groups.activeGroup.value).toBe(rightGroup);
+
+        // 不存在的组 id 拒绝
+        const bad = at.area.openPage("nbook.test.welcome", {group: "g-missing"});
+        expect(bad).toMatchObject({ok: false});
+    });
 });
 
 describe("Spec workbench.editor 输出 4、13：关闭时的结算", () => {
