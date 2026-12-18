@@ -9,7 +9,7 @@
 import {Button, Field, Input, ModalDialog, SegmentedControl, Select, Switch} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import ColorSwatches from "nbook/ui/color/ColorSwatches.vue";
-import {computed, ref, useId, watch} from "vue";
+import {computed, nextTick, ref, useId, watch} from "vue";
 
 import {textOf} from "nbook/shared/localized-text";
 
@@ -17,7 +17,7 @@ import {PROJECT_COLOR_PATTERN, PROJECT_DESCRIPTION_MAX_LENGTH, PROJECT_TITLE_MAX
 import type {TemplateInfo} from "../../shared/contracts";
 import {projectDirectoryName} from "../../shared/directory-name";
 import {coverFileProblem} from "../cover-file";
-import type {LaunchScene, ProjectCoverChange, ProjectTemplateChoice} from "../shelf-page";
+import type {LaunchScene, ProjectCoverChange, ProjectInfoField, ProjectTemplateChoice} from "../shelf-page";
 import {availableFilters, changedOptionValues, defaultStartMode, filterTemplates, initialOptionValues, sampleBookTitle, START_MODES, studioDirty, studioSwatches} from "../studio-model";
 import type {StudioFilter} from "../studio-model";
 import {useProjectsText} from "../text";
@@ -47,7 +47,9 @@ const props = withDefaults(defineProps<{
     location?: string;
     /** 宿主交回的提交失败原因，写在页脚状态行。 */
     status?: string;
-}>(), {templatesError: "", busy: false, location: "", status: ""});
+    /** 服务端针对某个字段的拒绝（同名目录、书名或父目录不合规），已按当前语言写好：建书台回到第二步、标红并聚焦那个字段。 */
+    fieldErrors?: Partial<Record<ProjectInfoField, string>>;
+}>(), {templatesError: "", busy: false, location: "", status: "", fieldErrors: () => ({})});
 
 const emit = defineEmits<{
     (event: "submit", values: StudioSubmit): void;
@@ -141,7 +143,43 @@ const dirty = computed(() => studioDirty({
     optionsChanged: selected.value !== null && changedOptionValues(selected.value, optionValues.value) !== undefined,
     locationChanged: props.location !== opened.value.location,
 }));
-const status = computed(() => coverProblem.value || props.status);
+/**
+ * 宿主交回的失败原因与字段错误各留一份本地的：用户改了书名、简介或位置，旧的拒绝就不再成立，当场收掉；宿主那边要等下一次提交
+ * 才会清，期间界面不能一直挂着过期的红字。
+ */
+const serverStatus = ref(props.status);
+const serverErrors = ref<Partial<Record<ProjectInfoField, string>>>(props.fieldErrors);
+const status = computed(() => coverProblem.value || serverStatus.value);
+const errorOf = (field: ProjectInfoField): string => serverErrors.value[field] ?? "";
+const FIELD_CONTROLS: Record<ProjectInfoField, string> = {
+    title: "input[data-project-title], [data-project-title] input",
+    description: "input[data-project-description], [data-project-description] input",
+    location: "input[data-project-location-input], [data-project-location-input] input",
+};
+
+watch([() => props.status, () => props.fieldErrors], ([message, errors]) => {
+    serverStatus.value = message;
+    serverErrors.value = errors;
+    const field = (["title", "location", "description"] as const).find((name) => errors[name] !== undefined);
+    if (field === undefined) return;
+    // 字段在第二步：人在第三步（创建时才被服务端拒绝）时退回去，别让用户对着看不到的字段猜。
+    if (field === "location") locationOpen.value = true;
+    if (step.value === 2) void nextTick(() => focusField(field));
+    else {
+        pendingFocus = field;
+        step.value = 2;
+    }
+});
+watch([title, description, () => props.location], () => {
+    serverStatus.value = "";
+    serverErrors.value = {};
+});
+
+/** 退回第二步之后要聚焦的字段；内容进场（`onPaneEntered`）时交出。 */
+let pendingFocus: ProjectInfoField | null = null;
+function focusField(field: ProjectInfoField): void {
+    rootRef.value?.querySelector<HTMLElement>(FIELD_CONTROLS[field])?.focus();
+}
 
 // 每次打开按初值重置：上次的输入不带到下一次。
 watch(() => props.open, (open) => {
@@ -204,7 +242,10 @@ async function go(next: 1 | 2 | 3): Promise<void> {
 
 /** 新一步的内容进场之后（`out-in`：旧的先退场）把焦点交给它的第一个输入：第二步是书名。 */
 function onPaneEntered(): void {
-    if (step.value === 2) rootRef.value?.querySelector<HTMLElement>("input[data-project-title], [data-project-title] input")?.focus();
+    if (step.value !== 2) return;
+    const field = pendingFocus ?? "title";
+    pendingFocus = null;
+    focusField(field);
 }
 
 function chooseCover(): void {
@@ -360,10 +401,10 @@ const canNext = computed(() => {
                         </div>
 
                         <form v-else-if="step === 2" key="compose" class="studio__pane" data-studio-pane="compose" @submit.prevent="onNext">
-                            <Field :for="`${uid}-title`" :label="text('studio.compose.title')" required>
+                            <Field :for="`${uid}-title`" :label="text('studio.compose.title')" required :error="errorOf('title')">
                                 <Input v-model="title" :maxlength="PROJECT_TITLE_MAX_LENGTH" :disabled="busy" data-project-title />
                             </Field>
-                            <Field :label="text('studio.compose.description')">
+                            <Field :label="text('studio.compose.description')" :error="errorOf('description')">
                                 <Input v-model="description" :maxlength="PROJECT_DESCRIPTION_MAX_LENGTH" :placeholder="text('studio.compose.descriptionPlaceholder')" :disabled="busy" data-project-description />
                             </Field>
                             <div class="studio__field">
@@ -416,7 +457,7 @@ const canNext = computed(() => {
                                     <span class="studio__path" data-project-folder>{{ locationValue }}{{ folderName === '' ? '' : `/${folderName}` }}</span>
                                     <span class="i-lucide-chevron-down" aria-hidden="true"></span>
                                 </button>
-                                <Field v-else :label="text('studio.compose.location')">
+                                <Field v-else :label="text('studio.compose.location')" :error="errorOf('location')">
                                     <div class="studio__location-edit">
                                         <Input :model-value="location" :disabled="busy" class="studio__path-input" data-project-location-input @update:model-value="emit('update:location', $event)">
                                             <template #suffix>

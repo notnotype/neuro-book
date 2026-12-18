@@ -154,6 +154,18 @@ describe("BookshelfHost 的新建", () => {
         expect(wrapper.findComponent(TemplateStudioDialog).props("status")).toBe("模板初始化失败，没有建出作品：磁盘已满");
     });
 
+    it("建书台提交时服务端拒绝了书名：字段错误交回建书台，不打开作品", async () => {
+        const {page, calls} = fakePage({cover: true, library: true}, {ok: false, field: "title", message: "同名目录已存在"});
+        const wrapper = await mountHost(page);
+        wrapper.findComponent(BookshelfPage).vm.$emit("create");
+        await flushPromises();
+        wrapper.findComponent(TemplateStudioDialog).vm.$emit("submit", studioSubmit());
+        await flushPromises();
+        expect(calls).toEqual(["create:nbook.projects.xianxia"]);
+        expect(wrapper.findComponent(TemplateStudioDialog).props("fieldErrors")).toEqual({title: "同名目录已存在"});
+        expect(wrapper.findComponent(TemplateStudioDialog).props("status")).toBe("同名目录已存在");
+    });
+
     it("空书架的样书卡：零表单带示例模板新建并打开；已经装过（同名目录已在）时发通知、留在书架上", async () => {
         const {page, calls} = fakePage({cover: true, library: true});
         const wrapper = await mountHost(page);

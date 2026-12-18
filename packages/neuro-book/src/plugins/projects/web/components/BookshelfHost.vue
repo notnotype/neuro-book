@@ -61,6 +61,7 @@ const templatesError = ref("");
 const studioOpen = ref(false);
 const studioBusy = ref(false);
 const studioStatus = ref("");
+const studioFieldErrors = ref<Partial<Record<ProjectInfoField, string>>>({});
 /** 一键装入示例书在进行中：空书架的样书卡据此停用。 */
 const sampleBusy = ref(false);
 const sampleTemplate = computed(() => templates.value?.find((template) => template.group === "sample") ?? null);
@@ -113,6 +114,7 @@ async function startCreate(): Promise<void> {
     const current = await loadLibrary();
     infoLocation.value = current?.path ?? library.value?.path ?? "";
     studioStatus.value = "";
+    studioFieldErrors.value = {};
     studioOpen.value = true;
     if (templates.value === null) void loadTemplates();
 }
@@ -167,10 +169,12 @@ async function submitStudio(values: StudioSubmit): Promise<void> {
     if (studioBusy.value) return;
     studioBusy.value = true;
     studioStatus.value = "";
+    studioFieldErrors.value = {};
     try {
         const outcome = await props.page.create({title: values.title, description: values.description, color: values.color}, values.parent, values.template);
         if (!outcome.ok) {
             studioStatus.value = outcome.message;
+            if (outcome.field !== null) studioFieldErrors.value = {[outcome.field]: outcome.message};
             return;
         }
         studioOpen.value = false;
@@ -300,6 +304,7 @@ async function confirmRemove(): Promise<void> {
         :templates-error="templatesError"
         :busy="studioBusy"
         :status="studioStatus"
+        :field-errors="studioFieldErrors"
         @submit="submitStudio"
         @install-sample="onStudioSample"
         @cancel="studioOpen = false"

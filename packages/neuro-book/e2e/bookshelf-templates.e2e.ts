@@ -177,7 +177,17 @@ test("按题材模板建书：作品里有模板的世界底稿与主题色，�
     await page.locator("[data-shelf-create]").first().click();
     await page.locator("[data-studio-template='nbook.projects.xianxia']").click();
     await page.locator("[data-studio-next]").click();
-    await page.locator("input[data-project-title], [data-project-title] input").fill("青冥问剑录");
+    // 先用已被《星瑕》占着的书名走到第三步：创建时服务端拒绝，建书台退回第二步，书名标红并得到焦点，原因在页脚。
+    const title = page.locator("input[data-project-title], [data-project-title] input");
+    await title.fill("星瑕");
+    await page.locator("[data-studio-next]").click();
+    await page.locator("[data-project-confirm]").click();
+    await expect(page.locator("[data-studio-pane='compose']")).toBeVisible();
+    await expect(title).toHaveAttribute("aria-invalid", "true");
+    await expect(title).toBeFocused();
+    await expect(page.locator("[data-dialog-status]")).toContainText("同名目录已存在");
+    await title.fill("青冥问剑录");
+    await expect(title).not.toHaveAttribute("aria-invalid", "true");
     await page.locator("input[data-project-description], [data-project-description] input").fill("太虚历三百载，剑冢初鸣。");
     await page.locator("[data-studio-next]").click();
     // 仙侠模板声明的起始场景是设定景：缺省选中“先逛设定”。

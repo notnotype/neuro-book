@@ -172,6 +172,36 @@ describe("TemplateStudioDialog", () => {
         expect(document.body.textContent).toContain("同名目录已存在");
     });
 
+    it("第三步创建时被服务端拒绝了书名（同名目录）：退回第二步、书名标红并聚焦、原因写在页脚；改了书名红字当场收掉", async () => {
+        const wrapper = open();
+        await flushPromises();
+        await click("[data-studio-next]");
+        await type("input[data-project-title], [data-project-title] input", "长夜行");
+        await click("[data-studio-next]");
+        expect(pane()).toBe("start");
+        await wrapper.setProps({status: "同名目录已存在", fieldErrors: {title: "同名目录已存在"}});
+        await flushPromises();
+        expect(pane()).toBe("compose");
+        const title = query<HTMLInputElement>("input[data-project-title], [data-project-title] input");
+        expect(title.getAttribute("aria-invalid")).toBe("true");
+        expect(document.body.textContent).toContain("同名目录已存在");
+        await type("input[data-project-title], [data-project-title] input", "长夜行二");
+        expect(title.getAttribute("aria-invalid")).not.toBe("true");
+        expect(document.body.textContent).not.toContain("同名目录已存在");
+    });
+
+    it("保存位置被拒：退回第二步并展开保存位置，位置输入框标红", async () => {
+        const wrapper = open();
+        await flushPromises();
+        await click("[data-studio-next]");
+        await type("input[data-project-title], [data-project-title] input", "长夜行");
+        await click("[data-studio-next]");
+        await wrapper.setProps({status: "作品目录不可用", fieldErrors: {location: "作品目录不可用"}});
+        await flushPromises();
+        expect(pane()).toBe("compose");
+        expect(query<HTMLInputElement>("input[data-project-location-input], [data-project-location-input] input").getAttribute("aria-invalid")).toBe("true");
+    });
+
     it("没改过时点遮罩直接关；选过模板走到下一步后点遮罩先问放弃", async () => {
         const wrapper = open();
         await flushPromises();
