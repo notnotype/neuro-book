@@ -502,7 +502,8 @@ test("Lab 不受主题影响", async ({page}) => {
     const dev = await startDevSession(devRoot);
     try {
         await page.goto(`${dev.pageUrl}lab`);
-        await expect(page.locator(".lab-root")).toBeVisible();
+        // Vite 开发服务冷加载裸 `/lab` 需按需编译 2000+ 夹具模块，高负载下可能超过默认 15s。
+        await expect(page.locator(".lab-root")).toBeVisible({timeout: 45_000});
         await expect(page.locator("html")).not.toHaveAttribute("data-nb-skin-scene");
         expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--skin-activitybar-surface"))).toBe("");
     } finally {
@@ -612,7 +613,7 @@ test.describe("可读性", () => {
         test(`书房 ${appearance} ${state}：欢迎页、活动栏、侧栏、正文的文字不低于 4.5`, async ({page}) => {
             await writeFile(join(projectDir, "notes/contrast.md"), DOCUMENT);
             for (const index of Array.from({length: 40}, (_, i) => i)) await writeFile(join(projectDir, `notes/章节 ${String(index).padStart(2, "0")}.md`), "x\n");
-            await writeSettings({[THEME]: STUDY, [APPEARANCE]: appearance});
+            await writeSettings({[THEME]: STUDY, [APPEARANCE]: appearance, "nbook.editor/markdownToolbar": true});
             await openProject(page);
             await page.addStyleTag({content: HIDE_TEXT});
             await page.mouse.move(1100, 900);
@@ -637,7 +638,6 @@ test.describe("可读性", () => {
             for (const selector of ["[data-welcome-stats]", ".welcome-page__description", "[data-welcome-shelf]", "[data-activity-item=\"nbook.settings\"]", "[data-explorer-row=\"project://notes\"] [data-explorer-label]", "[data-status-project]", "[data-titlebar-menu-entry]"]) await check(selector);
             await openFile(page, "contrast.md");
             await expect(prose(page)).toBeVisible();
-            await activeHead(page).locator("[data-editor-toolbar-toggle]").click();
             for (const selector of ["[data-editor-group-active] [data-editor-prose] p", "[data-editor-group-active] [data-editor-prose] blockquote p", "[data-editor-group-active] [data-editor-prose] a", "[data-editor-group-active] [data-editor-prose] mark", "[data-editor-breadcrumbs] .editor-crumbs__label"]) await check(selector);
             // 侧栏下角：文件多到列表压在图上时，压在图上的那几行也读得动。收起会话分节，让文件树伸到下面。
             await collapseSection(page, "sessions");
