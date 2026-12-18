@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>w00070/t05 · 模板建书台与书架空态等宽卡 · 真机实装验收</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
+<script src="/_nbdev/libs/tailwind.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0;
+    background: var(--bg-main, #ece8df);
+    color: var(--text-main, #2b2620);
+    font-family: var(--font-ui, -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif);
+    -webkit-font-smoothing: antialiased;
+  }
+  .serif { font-family: var(--font-display, "Songti SC", "Noto Serif CJK SC", Georgia, serif); }
+  .panel {
+    background: var(--bg-panel, #fffcf5);
+    border: 1px solid var(--divider, rgba(43,38,32,0.1));
+    border-radius: 14px;
+  }
+  .shot-card {
+    background: var(--bg-panel, #fffcf5);
+    border: 1px solid var(--divider, rgba(43,38,32,0.1));
+    border-radius: 10px;
+    overflow: hidden;
+    transition: transform .18s ease, box-shadow .18s ease;
+  }
+  .shot-card:hover { transform: translateY(-2px); box-shadow: 0 10px 26px rgba(0,0,0,0.08); }
+  .choice-card {
+    background: var(--bg-panel, #fffcf5);
+    border: 1.5px solid var(--divider, rgba(43,38,32,0.12));
+    border-radius: 12px;
+    padding: 14px 16px;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .15s ease, background-color .15s ease;
+  }
+  .choice-card:hover { border-color: color-mix(in srgb, var(--accent-main, #076ce1) 50%, transparent); }
+  .choice-card[data-selected="true"] {
+    border-color: var(--accent-main, #076ce1);
+    background: color-mix(in srgb, var(--accent-main, #076ce1) 6%, var(--bg-panel, #fffcf5));
+  }
+  .modal-img-bg {
+    position: fixed; inset: 0; z-index: 60;
+    background: rgba(18,16,14,0.82);
+    backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center; padding: 24px;
+  }
+  .modal-img-bg.open { display: flex; }
+</style>
+</head>
+<body data-nbdev-ui="custom">
+<main class="max-w-[1440px] mx-auto px-5 py-7 space-y-7">
+  <header class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
+    <div>
+      <h1 class="serif text-2xl font-semibold tracking-tight">w00070/t05 · 模板建书台与书架空态等宽卡（真实应用实机验收）</h1>
+      <p class="text-sm mt-1 opacity-70">分支 feat/w00070-t05-templates-studio-ui · 3 步固定外框 0px 跳动 · 直连 nbook.projects v6 真实模板后端 · 全套 typecheck / 330 单测 / 21 条 e2e 全绿</p>
+    </div>
+    <div class="flex flex-wrap gap-2 text-xs opacity-75">
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">空态三卡严格等宽</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">3 步 0px 抖动</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">《星瑕》一键装入直达</span>
+    </div>
+  </header>
+
+  <section class="space-y-3">
+    <h2 class="text-base font-semibold">真实 NeuroBook 应用 6 态实机截图（点图放大）</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('shots/shelf-empty-light.webp','空态书架 · 新建作品 / 体验样书《星瑕》 / 打开已有作品 严格等宽等高三列卡')">
+        <img src="shots/shelf-empty-light.webp" alt="空态书架三卡" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">空态书架 · 严格等宽等高三卡</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('shots/studio-step1-light.webp','步骤 1 · 择书格（真实模板分类筛选 + 立体书封与开箱预置 + 页脚快速新建空白）')">
+        <img src="shots/studio-step1-light.webp" alt="步骤1择书格" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">步骤 1 · 择书格（题材/样书筛选 + 开箱预置）</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('shots/studio-step2-light.webp','步骤 2 · 题书名（实时立体书封 + 主题色板 + 上传封面 + 折叠保存位置）')">
+        <img src="shots/studio-step2-light.webp" alt="步骤2题书名" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">步骤 2 · 题书名与实时立体书封（浅色）</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('shots/studio-step3-light.webp','步骤 3 · 启程方式（直接落笔写作景 / 先逛设定景 / 和 AI 一起开书，经 scene 参数直达）')">
+        <img src="shots/studio-step3-light.webp" alt="步骤3启程" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">步骤 3 · 启程方式（三景直达 · 0px 跳动）</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('shots/studio-step2-dark.webp','暗色模式 · 模板建书台步骤 2（原生 nb-ui 深色令牌）')">
+        <img src="shots/studio-step2-dark.webp" alt="步骤2暗色" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">暗色模式 · 模板建书台</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('shots/sample-installed-light.webp','《星瑕》一键装入成功 · 自动打开进入真实场景模式工作台（3 章正文 + 完整 Canon）')">
+        <img src="shots/sample-installed-light.webp" alt="星瑕一键打开" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">《星瑕》一键装入并直达工作台</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="panel p-5 space-y-4">
+    <div id="q-t05-accept" data-nbdev-question="t05-accept" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+      <div class="mb-3">
+        <h2 class="text-base font-semibold">w00070/t05 模板建书台实装是否通过验收并合入 master？</h2>
+        <p class="text-xs opacity-70 mt-0.5"><strong>推荐：合入 master，随即启动「5 步应用首次引导 + OIDC 登录」真实前端实装</strong>（横/竖排书脊切换因需扩身份文件字段，建议另作小增强不卡本次合入）。</p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <button type="button" class="choice-card"
+          data-nbdev-option="merge-and-next"
+          data-nbdev-label="验收通过：合入 master 并紧接实装 5 步首次引导 + OIDC 登录（推荐）"
+          data-nbdev-recommend
+          onclick="pick('t05-accept','merge-and-next')">
+          <div class="font-medium text-sm">合入 master 并推下一步（推荐）</div>
+          <div class="text-xs opacity-65 mt-1">合入模板建书台与 Spec，清理 worktree，紧接实装 5 步首次引导 + OIDC 登录。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="polish-first"
+          data-nbdev-label="需先微调再合入（见备注）"
+          onclick="pick('t05-accept','polish-first')">
+          <div class="font-medium text-sm">先微调再合入</div>
+          <div class="text-xs opacity-65 mt-1">请在下方写明希望本轮补改的细节（如加书脊版式或视觉细修）。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="hold"
+          data-nbdev-label="先保留分支，暂不合入"
+          onclick="pick('t05-accept','hold')">
+          <div class="font-medium text-sm">暂不合入</div>
+          <div class="text-xs opacity-65 mt-1">保留分支稍后处理。</div>
+        </button>
+      </div>
+      <input type="text" class="mt-3 w-full px-3 py-2 text-sm rounded-lg border border-[var(--divider,rgba(0,0,0,0.14))] bg-transparent"
+        placeholder="补充验收意见（可选）…"
+        oninput="setNote('t05-accept', this.value)" />
+    </div>
+  </section>
+</main>
+
+<div id="zoom-modal" class="modal-img-bg" onclick="this.classList.remove('open')">
+  <figure class="max-w-[92vw] max-h-[90vh] flex flex-col items-center gap-2">
+    <img id="zoom-img" src="" alt="" class="max-w-full max-h-[84vh] rounded-xl shadow-2xl" />
+    <figcaption id="zoom-cap" class="text-xs text-white/85"></figcaption>
+  </figure>
+</div>
+
+<script>
+function zoomShot(src, cap) {
+  document.getElementById('zoom-img').src = src;
+  document.getElementById('zoom-cap').textContent = cap;
+  document.getElementById('zoom-modal').classList.add('open');
+}
+function renderVal(val) {
+  document.querySelectorAll('#q-t05-accept .choice-card').forEach(btn => {
+    btn.dataset.selected = String(btn.getAttribute('data-nbdev-option') === val);
+  });
+}
+function pick(qid, val) {
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(qid, val);
+  renderVal(val);
+}
+function setNote(qid, text) {
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(qid, text);
+}
+function syncTheme(theme) {
+  if (!theme) return;
+  document.documentElement.dataset.theme = theme;
+}
+window.addEventListener('DOMContentLoaded', () => {
+  if (window.nbdev) {
+    if (window.nbdev.context && window.nbdev.context.theme) syncTheme(window.nbdev.context.theme);
+    if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
+    if (window.nbdev.draft && window.nbdev.draft.onChange) {
+      window.nbdev.draft.onChange(state => {
+        if (state && state.answers) renderVal(state.answers['t05-accept']);
+      });
+    }
+  }
+});
+</script>
+</body>
+</html>

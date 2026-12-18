@@ -323,7 +323,6 @@ const onRowAction = (goal: AuthorGoal, action: string): void => {
         </div>
 
         <p v-if="formError !== '' && !dialogOpen" role="alert" class="text-[length:var(--text-xs)] text-[var(--status-danger)]">{{ formError }}</p>
-        <ReadFailure v-if="list.state.value?.error" :failure="list.state.value.error" @retry="props.reads.retry()" />
         <p v-if="list.state.value === null || list.state.value.loading" role="status" aria-busy="true" class="text-[var(--text-muted)]">{{ text("page.loading") }}</p>
         <template v-else-if="list.state.value.data !== undefined">
             <p v-if="goals.length === 0" class="text-[var(--text-muted)]" data-char-goals-empty>{{ text("charGoals.empty") }}</p>
@@ -355,6 +354,8 @@ const onRowAction = (goal: AuthorGoal, action: string): void => {
                 </li>
             </ul>
         </template>
+        <!-- 失败的那一条放在内容后面、吸在视口底部：出现时已经画出的内容不移动（canon/author-ui.md 输出 26）；没读到过时它就在内容的位置上。 -->
+        <ReadFailure v-if="list.state.value?.error" :failure="list.state.value.error" @retry="props.reads.retry()" />
 
         <FloatingWindow
             v-if="draft !== null"

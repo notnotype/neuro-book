@@ -1,7 +1,7 @@
 /**
  * 宿主套件 `src/kit/` 的边界（w00032 t32 计划“总体”一节）。类型检查与打包都拦不住这些，所以用 TypeScript 语法树读出导入逐条查：
  *
- * - 单元之间按表单向依赖；对内核只经公开入口（`kernel/index.js`、`kernel/contracts.js`），不引旧 harness、`src/models/`；
+ * - 单元之间按表单向依赖；对内核只经公开入口（`kernel/index.js`、`kernel/contracts.js`），不引 `src/model.ts`、`src/models/`；
  *   kit 内只用相对导入。
  * - 浏览器会加载的入口（`./kit/shapes`、`./kit/files`、`./kit/requests/types`）顺着相对导入走完整条链：值导入只许 `typebox`，类型只许
  *   `import type` 自 `kernel/contracts.js`。
@@ -308,7 +308,7 @@ describe("nb-harness 宿主套件的边界", () => {
         expect(unitViolation(use("shapes.ts", "../kernel/contracts.js"))).toContain("只许 import type");
         expect(unitViolation(use("shapes.ts", "../kernel/contracts.js", {typeOnly: true}))).toBeNull();
         expect(unitViolation(use("shapes.ts", "../kernel/api/basics.js", {typeOnly: true}))).toContain("不是内核公开入口");
-        expect(unitViolation(use("shapes.ts", "../harness.js"))).toContain("不是内核公开入口");
+        expect(unitViolation(use("shapes.ts", "../model.js"))).toContain("不是内核公开入口");
         expect(unitViolation(use("shapes.ts", "node:fs"))).toContain("内置模块");
         expect(unitViolation(use("shapes.ts", "@oh-my-pi/pi-natives"))).toContain("未登记的包");
         expect(unitViolation(use("shapes.ts", "@notnotype/nb-harness/kernel"))).toContain("经包名引用了本包");

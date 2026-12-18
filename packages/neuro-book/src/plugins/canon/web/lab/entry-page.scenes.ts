@@ -5,7 +5,7 @@ import type ComponentChecklist from "nbook/plugins/canon/web/components/entry-pa
 import type EntryPropertiesDialog from "nbook/plugins/canon/web/components/entry-page/EntryPropertiesDialog.vue";
 import type ViewPointPicker from "nbook/plugins/canon/web/components/entry-page/ViewPointPicker.vue";
 import type PageNotices from "nbook/plugins/canon/web/components/entry-page/PageNotices.vue";
-import type WorldBanners from "nbook/plugins/canon/web/components/entry-page/WorldBanners.vue";
+import type WorldStatus from "nbook/plugins/canon/web/components/entry-page/WorldStatus.vue";
 
 const value = (path: string, label: string, display: string, extra: Record<string, unknown> = {}) => ({path, entry: null, label, raw: display, display, ...extra});
 const chapters = [{chapter: "1", index: 1, title: "雨夜的来客", start: "1:start", end: "1:end"}, {chapter: "2", index: 2, title: null, start: "2:start", end: "2:end"}];
@@ -178,12 +178,13 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => (await import("./PageNoticesFixture.vue")).default,
     }),
-    defineLabFixture<typeof WorldBanners>({
-        component: "WorldBanners",
+    defineLabFixture<typeof WorldStatus>({
+        component: "WorldStatus",
         scenes: [
+            {id: "normal", label: "没有要说的（只占位）", input: {props: {}}},
             {id: "disconnected", label: "世界已断开", input: {props: {disconnected: true}}},
             {id: "read-only", label: "世界只读", input: {props: {readOnly: "世界只读：日志的版本号重复了"}}},
         ],
-        load: async () => (await import("./WorldBannersFixture.vue")).default,
+        load: async () => (await import("./WorldStatusFixture.vue")).default,
     }),
 ];

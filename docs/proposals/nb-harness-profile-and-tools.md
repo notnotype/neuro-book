@@ -6,7 +6,7 @@ decided: 2026-10-15
 supersedes: []
 superseded-by: null
 specs:
-  - docs/specs/agent/harness.md
+  - docs/specs/harness/runtime.md
 adrs: []
 ---
 

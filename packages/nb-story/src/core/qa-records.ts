@@ -5,6 +5,7 @@
  *   <书目录>/qa/<对话 id>.json                          QaConversation（旧的一问一条记录也在这个名字下）
  *   <书目录>/qa/<对话 id>.<第几轮>-<随机>.session.jsonl  记录的 `log.file` 指向的会话日志
  *   <书目录>/qa/<对话 id>.session.jsonl                  旧记录的会话日志（`log` 为 null）
+ *   <书目录>/qa/legacy-logs/<原文件名>                   `nbstory qa migrate --apply` 换成内核格式前的旧日志（备份）
  *
  * 一轮运行期间书库里不写任何东西（会话日志在内存里），结束时 save 写下一对文件。记录与日志要成对：每轮的日志写成
  * 新文件、不覆盖旧的，再把指向它的记录用一次改名发布；读者只认 `.json`，看到的记录总指向已经写好的日志。发布前
@@ -34,6 +35,9 @@ import {currentPosition, highestPosition, AnswerSchema, ChaptersSchema, QaAnswer
 import type {Position} from "./dataset";
 import {StoryError, systemErrorCode} from "./errors";
 import type {Library} from "./library";
+
+/** 迁移前的旧会话日志的备份目录（在 `qa/` 下），由 `nbstory qa migrate --apply` 写、`remove` 删。 */
+export const LEGACY_LOGS_DIR = "legacy-logs";
 
 export {AnswerSchema, currentPosition, highestPosition, type Answer};
 
@@ -315,7 +319,21 @@ export class QaRecords {
         }
         const names = await readdir(this.#dir());
         await Promise.all(names.filter(name => name.startsWith(`${id}.`) && name.endsWith(".session.jsonl")).map(name => rm(join(this.#dir(), name), {force: true})));
+        await this.#removeLegacyLogs(id);
         await rm(join(this.#dir(), `${id}.json`), {force: true});
+    }
+
+    /** `nbstory qa migrate --apply` 换格式前留下的旧日志（`qa/legacy-logs/<原文件名>`）随对话一起删；没迁移过的没有这个目录。 */
+    async #removeLegacyLogs(id: string): Promise<void> {
+        const dir = join(this.#dir(), LEGACY_LOGS_DIR);
+        let names: string[];
+        try {
+            names = await readdir(dir);
+        } catch (error) {
+            if (systemErrorCode(error) === "ENOENT") return;
+            throw error;
+        }
+        await Promise.all(names.filter(name => name.startsWith(`${id}.`)).map(name => rm(join(dir, name), {force: true})));
     }
 
     async #read(id: string): Promise<{kind: "conversation"; conversation: QaConversation} | {kind: "broken"; problem: string} | {kind: "missing"}> {

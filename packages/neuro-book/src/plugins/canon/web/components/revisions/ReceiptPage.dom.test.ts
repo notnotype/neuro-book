@@ -1,4 +1,4 @@
-/** ReceiptPage（同名 .md，docs/specs/canon/author-ui.md 输出 20、27、28）与 WorldBanners：各节怎么写、点了发什么、还原按钮什么时候不可用。 */
+/** ReceiptPage（同名 .md，docs/specs/canon/author-ui.md 输出 20、27、28）与 WorldStatus：各节怎么写、点了发什么、还原按钮什么时候不可用。 */
 
 import {mount} from "@vue/test-utils";
 import {describe, expect, it} from "vitest";
@@ -8,7 +8,7 @@ import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 import type {ReceiptModel} from "../../receipt";
 import {canonCatalogs} from "../../text";
 import ReceiptPage from "./ReceiptPage.vue";
-import WorldBanners from "../entry-page/WorldBanners.vue";
+import WorldStatus from "../entry-page/WorldStatus.vue";
 
 const port = testTextPort("zh-CN", {"nbook.canon": canonCatalogs});
 const global = {provide: provideText(port)};
@@ -65,14 +65,18 @@ describe("ReceiptPage", () => {
     });
 });
 
-describe("WorldBanners", () => {
-    it("断开时写“世界已断开”与“重试”，只读时写原因；都是 status；都没有时什么也不画", async () => {
-        const wrapper = mount(WorldBanners, {props: {disconnected: true, readOnly: "世界只读：日志的版本号重复了"}, global});
-        const banners = wrapper.findAll("[role='status']");
-        expect(banners.map((banner) => banner.text())).toEqual([expect.stringContaining("世界已断开"), expect.stringContaining("世界只读：日志的版本号重复了")]);
+describe("WorldStatus", () => {
+    it("断开时写“世界已断开”与“重试”，只读时写原因，都在同一个 status 区；都没有时只占着位置、播报区还在", async () => {
+        const wrapper = mount(WorldStatus, {props: {disconnected: true, readOnly: "世界只读：日志的版本号重复了"}, global});
+        const region = wrapper.get("[role='status']");
+        expect(region.text()).toContain("世界已断开");
+        expect(region.get("[data-read-only]").text()).toBe("世界只读：日志的版本号重复了");
         await wrapper.get("button").trigger("click");
         expect(wrapper.emitted("retry")).toHaveLength(1);
         await wrapper.setProps({disconnected: false, readOnly: ""});
-        expect(wrapper.find("[role='status']").exists()).toBe(false);
+        // 同一个元素：出现与消失都发生在它里面，读屏念得到，周围不移动。
+        expect(wrapper.get("[role='status']").element).toBe(region.element);
+        expect(wrapper.text()).toBe("");
+        expect(wrapper.find("button").exists()).toBe(false);
     });
 });

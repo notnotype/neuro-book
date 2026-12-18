@@ -9,7 +9,7 @@ import {join} from "node:path";
 import {createStoryApi} from "./api";
 import {StoryError} from "./errors";
 import {Library} from "./library";
-import {currentPosition, highestPosition, newQaRecordId, QaRecords, type QaConversation, type QaTurn} from "./qa-records";
+import {currentPosition, highestPosition, LEGACY_LOGS_DIR, newQaRecordId, QaRecords, type QaConversation, type QaTurn} from "./qa-records";
 import {makeSampleRoot, smallDataset} from "../../testing/sample";
 
 const roots: string[] = [];
@@ -102,6 +102,22 @@ describe("问答记录", () => {
         expect(await readdir(join(lib.bookDir("fox"), "qa"))).toEqual([]);
         expect(await codeOf(records.get(item.id, generation))).toBe("qa_record_not_found");
         expect(await codeOf(records.remove(item.id, generation))).toBe("qa_record_not_found");
+    });
+
+    test("删除对话也删除迁移时留下的旧日志备份，别的对话的备份不动", async () => {
+        const {lib, records, generation} = await setup("qa-remove-backup");
+        const item = record(generation);
+        const other = record(generation, {id: newQaRecordId(new Date("2026-10-16T09:00:00Z"))});
+        await records.save(item, "{}\n", {expectTurns: 0});
+        await records.save(other, "{}\n", {expectTurns: 0});
+        const backups = join(lib.bookDir("fox"), "qa", LEGACY_LOGS_DIR);
+        await mkdir(backups);
+        await writeFile(join(backups, `${item.id}.2-abcdef.session.jsonl`), "旧\n");
+        await writeFile(join(backups, `${other.id}.1-abcdef.session.jsonl`), "旧\n");
+        await records.remove(item.id, generation);
+        expect(await readdir(backups)).toEqual([`${other.id}.1-abcdef.session.jsonl`]);
+        // 备份目录不算记录：列表照常。
+        expect((await records.list(generation)).records.map(conversation => conversation.id)).toEqual([other.id]);
     });
 
     test("不合法的记录 id 不拼进路径", async () => {

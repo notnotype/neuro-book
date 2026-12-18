@@ -10,7 +10,7 @@ import type {PendingDetailModel, PendingGroup, PendingRow, PendingTarget} from "
 import {rovingKeydown, tabbableRow} from "../../roving";
 import {useCanonText} from "../../text";
 import PendingDetail from "./PendingDetail.vue";
-import WorldBanners from "../entry-page/WorldBanners.vue";
+import WorldStatus from "../entry-page/WorldStatus.vue";
 
 export interface PendingGroupState {
     readonly rows: readonly PendingRow[];
@@ -77,7 +77,7 @@ function toggle(group: PendingGroup): void {
 
 <template>
     <div class="pending-view" data-pending-view>
-        <WorldBanners :disconnected="props.disconnected" :read-only="props.readOnly" @retry="emit('retry')" />
+        <WorldStatus class="px-2" :disconnected="props.disconnected" :read-only="props.readOnly" @retry="emit('retry')" />
         <div v-if="props.holder !== ''" class="pending-view__note pending-view__busy" data-pending-busy>
             <span role="status">{{ text("pending.busy", {holder: props.holder}) }}</span>
             <Button size="sm" variant="ghost" data-pending-break @click="emit('break-exclusive')">{{ text("pending.breakExclusive.action") }}</Button>

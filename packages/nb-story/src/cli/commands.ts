@@ -203,13 +203,14 @@ export const COMMANDS: readonly CommandSpec[] = [
     command({
         name: "qa",
         method: null,
-        summary: "问答记录（一个对话一条）：列出、显示（qa <id>）、删除（qa rm <id>）",
+        summary: "问答记录（一个对话一条）：列出、显示（qa <id>）、删除（qa rm <id>）、把旧格式的会话日志换成新格式（qa migrate [--apply]）",
         book: true,
         paged: false,
         positionals: [
-            {name: "记录 id 或 rm", decode: value => ({first: value}), optional: true},
+            {name: "记录 id、rm 或 migrate", decode: value => ({first: value}), optional: true},
             {name: "记录 id", decode: value => ({second: value}), optional: true},
         ],
+        options: {apply: {decode: () => true}},
     }),
     command({
         name: "revisions",
@@ -283,7 +284,7 @@ export const COMMANDS: readonly CommandSpec[] = [
 /** 所有命令都接受的选项（不进方法参数）。 */
 export const GLOBAL_OPTIONS = new Set(["library", "json", "help"]);
 /** 不带值的开关。 */
-export const FLAGS = new Set(["json", "help", "open", "force", "preview", "status", "ingest", "no-ledger", "no-secrets", "structured", "tiers"]);
+export const FLAGS = new Set(["json", "help", "open", "force", "preview", "status", "ingest", "no-ledger", "no-secrets", "structured", "tiers", "apply"]);
 
 /** 选项在 `--help` 里的说明；同名选项在各命令里含义相同，所以按名字写一份。 */
 export const OPTION_HELP: Record<string, string> = {
@@ -372,6 +373,7 @@ export function usage(): string {
         "通用选项：--library <目录>、--json；书级命令另有 --book <书>、--at <章或章.段>；列表命令另有 --limit、--cursor。",
         "ask 另有 --mode graph|full（图当目录或全读，默认 graph）、--config <配置文件>、--continue <对话 id>（追问）、--model <服务商/模型名>、--thinking <档>（只对这一问）、--structured（新对话结构化作答）。",
         "config 的动作：init（交互；或 --model <服务商/模型名> 用内置目录里的模型，--base-url --model --api-key-env 用自定义地址）、show、set <字段> <值>（抽取模型也可写 set ingest.model --base-url --model --api-key-env）、unset <字段>、test（加 --ingest 检查抽取模型）；nbstory config <动作> --help 看这个动作的用法。",
+        "qa migrate 不带 --book 时处理书库里的每本书；只报告，加 --apply 才迁移（旧日志备份在书目录的 qa/legacy-logs/ 下）。",
         "nbstory --version 显示版本。",
         "ingest 另有 --title、--id、--preview、--book <书 id>（用保存的原文接着抽）、--status、--config、--auto-resume <次数>；新建时可加 --no-ledger（不记数值）、--no-secrets（不记秘密）。",
         "skill install 另有 --agent claude|codex（装进 ~/.claude/skills 或 ~/.agents/skills，默认 claude）、--dir <目录>、--force（换掉内容不同的已装目录）。",

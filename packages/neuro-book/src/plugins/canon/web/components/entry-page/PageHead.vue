@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 别的浏览器入口的页面用的页头（docs/specs/canon/author-ui.md 输出 35）：世界横幅、标题与“在看”（`ViewPointPicker`：故事线、
+ * 别的浏览器入口的页面用的页头（docs/specs/canon/author-ui.md 输出 35）：世界状态槽、标题与“在看”（`ViewPointPicker`：故事线、
  * 时间点与“算上还没发生的情节”，输出 7、34），与条目页的页头同一个控件、同样的出现条件。受控：位置的值与“按计划”由页面给（存在它的
  * 标签状态里），交互时发出新值；窗口的线直接改窗口的。
  * 位置的值是 `positions.ts` 的写法，空串是缺省位置。
@@ -14,10 +14,10 @@ import type {PageLine} from "../../entry-page";
 import {chapterLine, defaultPosition, positionChapters, positionExists, positionFromValue, positionValue} from "../../positions";
 import type {ChapterRef} from "../../positions";
 import {useWorldList, useWorldRead} from "../../use-reads";
-import {readOnlyBanner} from "../../writable";
+import {readOnlyNotice} from "../../writable";
 import type {CanonWorld} from "../../world";
 import ViewPointPicker from "./ViewPointPicker.vue";
-import WorldBanners from "./WorldBanners.vue";
+import WorldStatus from "./WorldStatus.vue";
 
 const props = withDefaults(defineProps<{
     world: CanonWorld;
@@ -57,12 +57,14 @@ const plans = useWorldList(props.world, "changes", () => ({filter: {certainty: "
 const canPlan = computed(() => (plans.state.value?.data?.total ?? 0) > 0 || props.planned);
 const showPicker = computed(() => rows.value.length > 0 || canPlan.value || props.windowLine.options.value.length > 1);
 const resolved = computed(() => chapterLine(props.windowLine.line.value === "" ? chosen.value : {...chosen.value, line: props.windowLine.line.value}, chapters.value));
-const readOnly = computed(() => readOnlyBanner(props.world));
+const readOnly = computed(() => readOnlyNotice(props.world));
 </script>
 
 <template>
-    <WorldBanners :disconnected="props.world.connection.value === 'ended'" :read-only="readOnly === null ? '' : port.t(readOnly)" @retry="props.world.retry()" />
-    <header class="border-b border-[var(--divider)] bg-[var(--panel-surface)] px-8 py-4 max-[480px]:px-4" data-page-head>
+    <header class="border-b border-[var(--divider)] bg-[var(--panel-surface)] px-8 pb-4 max-[480px]:px-4" data-page-head>
+        <div class="mx-auto" :class="props.wide ? 'max-w-[1100px]' : 'max-w-[760px]'">
+            <WorldStatus :disconnected="props.world.connection.value === 'ended'" :read-only="readOnly === null ? '' : port.t(readOnly)" @retry="props.world.retry()" />
+        </div>
         <div class="mx-auto flex flex-wrap items-start gap-x-4 gap-y-2" :class="props.wide ? 'max-w-[1100px]' : 'max-w-[760px]'">
             <div class="min-w-0 flex-1 basis-64">
                 <h1 class="text-[length:var(--text-xl)] font-semibold text-[var(--text-main)]">{{ props.title }}</h1>

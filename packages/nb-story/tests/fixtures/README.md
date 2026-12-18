@@ -12,3 +12,5 @@
   - `requests-t10.json`：不同于上面几份，它不是 t34 录下的：是 w00024 t10 合入时的代码回放前 10 章（`replay-ch001-010`）与挑选开着抽第 10 章（`recall-ch010`）实际发出的每个请求的 SHA-256（系统提示词加用户消息，原样，不换回全量已有记录），由 `chapter.test.ts` 的同一段回放算出。t11 起两项开关都开时，请求必须与它逐字相同；有意改动请求文字时要重新生成。w00024 t20 收紧规则里 `identity` 的写法后重新生成过一次（只有系统提示词变）；对照 t34 的 `recorded-requests` 时，`chapter.test.ts` 先把这两处文字换回当时的写法，其余部分仍须逐字相同。
   - `requests-t12.json`：w00024 t12 的增量整理：前 10 章回放（`replay-ch001-010`）强制走增量（`fullLimit: 0`，第 10 章的整理换成 `chapter.test.ts` 里手写的增量回复）时两次整理请求的 SHA-256，算法同 `requests-t10.json`。普通章与全量整理的请求仍对照 `requests-t10.json`；有意改动增量整理请求的文字时重新生成这一份。
   - `compile-t11.json`：t12 开工前（`1d4ad1ffa`）的编译程序把 `run-med-100-final` 的草稿与 20 批整批整理稿编到第 5、10、…、100 章，每个前缀的 SHA-256（去掉归纳的 `entity` 后）与最终那份归纳的 `entity` 列表，由 t12 Task 目录下的 `scripts/compile-baseline.ts` 生成。`compile.test.ts` 用它证明旧整理稿编出的书不变（只有被合并掉的对象名下的归纳改记到合并后的对象）。
+- `legacy-qa-logs/`：旧格式（nb-session 线性条目）的问答日志样本，`nbstory qa migrate` 的测试输入，说明见目录里的 README。
+- `story-qa-system-v4.json`：旧 nb-profile 的 `story-qa` 版本 4 在 6 种初始输入下渲染出的系统提示词（每个 `<System>` 一段），w00047 t01 第 2a 片删旧 Profile 之前由旧渲染器生成。新内核的 `story.qa` 版本 5 必须与它逐字相同（`src/qa/story-qa.profile.test.ts`）；有意改提示词时连同版本号一起改，再改这份。

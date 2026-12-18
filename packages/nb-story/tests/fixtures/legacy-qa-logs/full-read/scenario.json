@@ -1,0 +1,48 @@
+{
+    "scenario": "full-read",
+    "description": "全读做法：第一条用户消息带阅读位置以前的全部原文再接问题，不调查询工具直接 answer 交卷；第二轮追问，引用原文里任意一段。阅读位置选靠前的第 3 章末尾，原文较小。",
+    "original": {
+        "conversation": "20261217085210995-ffc8fe",
+        "book": "fox",
+        "generation": "f7dfe372-77c1-4a7a-ae18-462c328de1a6",
+        "recordFile": "20261217085210995-ffc8fe.json",
+        "logFile": "20261217085210995-ffc8fe.2-79aca9.session.jsonl"
+    },
+    "at": {
+        "chapter": 3,
+        "paragraph": 87
+    },
+    "mode": "full",
+    "answer": "structured",
+    "positionChanges": 0,
+    "turnCount": 2,
+    "turns": [
+        {
+            "question": "全读的问题",
+            "status": "answered",
+            "logFrom": 1,
+            "at": {
+                "chapter": 3,
+                "paragraph": 87
+            }
+        },
+        {
+            "question": "全读的追问",
+            "status": "answered",
+            "logFrom": 6,
+            "at": {
+                "chapter": 3,
+                "paragraph": 87
+            }
+        }
+    ],
+    "logLines": 9,
+    "kinds": [
+        "agent_message",
+        "agent_message/assistant",
+        "agent_message/toolResult",
+        "agent_message/user",
+        "session_snapshot",
+        "usage"
+    ]
+}

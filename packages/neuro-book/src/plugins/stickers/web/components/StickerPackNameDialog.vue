@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {Banner, Field, FloatingWindow, Input} from "@notnotype/nb-ui/components";
+import {Field, FloatingWindow, Input} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, watch} from "vue";
 
 import {FOLDER_NAME} from "../../shared/contracts";
@@ -94,7 +94,11 @@ function submit(): void {
             </Field>
             <p v-if="mode === 'create'" class="name-dialog__hint">{{ text("dialog.create.hint", {syntax: `:${trimmed || "cat"}/…:`}) }}</p>
             <template v-else>
-                <Banner tone="warning" :title="text('dialog.rename.warnTitle')" :message="text('dialog.rename.warnMessage', {example: `:${current}/…:`})" />
+                <!-- 改名模式下从打开起就在，不随状态插拔。 -->
+                <p class="name-dialog__warn" role="note">
+                    <span class="name-dialog__warn-icon i-lucide-alert-triangle" aria-hidden="true" />
+                    <span><strong>{{ text("dialog.rename.warnTitle") }}</strong> {{ text("dialog.rename.warnMessage", {example: `:${current}/…:`}) }}</span>
+                </p>
                 <p v-if="usageText !== ''" class="name-dialog__hint" data-sticker-usage>{{ usageText }}</p>
             </template>
         </div>
@@ -106,6 +110,26 @@ function submit(): void {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
+}
+
+.name-dialog__warn {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-control);
+    background: var(--status-warning-bg);
+    font-size: var(--text-xs);
+    color: var(--text-main);
+}
+
+.name-dialog__warn-icon {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin-top: 1px;
+    color: var(--status-warning);
 }
 
 .name-dialog__hint {

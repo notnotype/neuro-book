@@ -408,7 +408,7 @@ test.describe("对话视图的消息流", () => {
         expect(whiteSpace).toBe("nowrap");
     });
 
-    test("harness 记录回放：真实 harness 的日志画成一轮，过程摘要计入两次工具调用，最终回复是 Markdown", async ({page}) => {
+    test("内核日志回放：真实内核的日志画成一轮，过程摘要计入两次工具调用，最终回复是 Markdown", async ({page}) => {
         await openScene(page, "AgentConversationView", "harness-replay", "1400x900");
         await expect(stage(page).locator(".acv-turn")).toHaveCount(1);
         await expect(stage(page).locator("[data-turn-summary]")).toContainText("2 次操作");

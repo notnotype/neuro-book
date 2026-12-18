@@ -1,0 +1,106 @@
+{
+  "id": "20261217085210529-dd2eb9",
+  "book": "fox",
+  "generation": "f7dfe372-77c1-4a7a-ae18-462c328de1a6",
+  "at": {
+    "chapter": 38,
+    "paragraph": 57
+  },
+  "mode": "graph",
+  "maxChapters": 3,
+  "answer": "structured",
+  "read": [
+    [
+      26,
+      1,
+      3
+    ],
+    [
+      40,
+      1,
+      1
+    ]
+  ],
+  "turns": [
+    {
+      "question": "第一问",
+      "status": "answered",
+      "answer": {
+        "conclusion": "结论",
+        "conclusionType": "推断",
+        "explanation": "说明",
+        "evidence": [
+          "26.1"
+        ],
+        "coverage": "第 38 章"
+      },
+      "reply": null,
+      "error": null,
+      "chaptersRead": [
+        26
+      ],
+      "rejections": 0,
+      "usage": {
+        "input": 2200,
+        "output": 140,
+        "cacheRead": 4400,
+        "cacheWrite": 0,
+        "cost": null,
+        "complete": true
+      },
+      "ms": 96,
+      "model": "test/scripted",
+      "startedAt": "2026-12-17T08:52:10.529Z",
+      "logFrom": 1,
+      "at": {
+        "chapter": 38,
+        "paragraph": 57
+      }
+    },
+    {
+      "question": "第二问",
+      "status": "answered",
+      "answer": {
+        "conclusion": "结论",
+        "conclusionType": "推断",
+        "explanation": "说明",
+        "evidence": [
+          "40.1"
+        ],
+        "coverage": "第 38 章"
+      },
+      "reply": null,
+      "error": null,
+      "chaptersRead": [
+        40
+      ],
+      "rejections": 0,
+      "usage": {
+        "input": 3400,
+        "output": 130,
+        "cacheRead": 6800,
+        "cacheWrite": 0,
+        "cost": null,
+        "complete": true
+      },
+      "ms": 44,
+      "model": "test/scripted",
+      "startedAt": "2026-12-17T08:52:10.680Z",
+      "logFrom": 11,
+      "at": {
+        "chapter": 40,
+        "paragraph": 99
+      }
+    }
+  ],
+  "currentAt": {
+    "chapter": 40,
+    "paragraph": 99
+  },
+  "positionChanges": 1,
+  "startedAt": "2026-12-17T08:52:10.529Z",
+  "log": {
+    "file": "20261217085210529-dd2eb9.2-9668d2.session.jsonl",
+    "sha256": "2448bf517b1cd703e94842df68b4c3ab3ebe9c0c2ed28765d02e3c9729ed27cd"
+  }
+}

@@ -15,7 +15,7 @@
 import type {SashGestureCancelReason as CancelReason, SashGestureSource as Source} from "@notnotype/nb-layout";
 
 export {
-    AlertDialog, AnchoredPopover, Badge, Banner, Button, Checkbox,
+    AlertDialog, AnchoredPopover, Badge, Button, Checkbox,
     CheckboxGroup, CodeBlock, Collapsible, CollapsibleCard, CollapsibleRow,
     ContextMenu, CopyButton, DataTable, DateInput, Drawer, FloatingShell, FloatingWindow, DropdownMenu,
     EmptyState, Field, IconButton, InfoTip, Input, Kbd, Link,
@@ -27,7 +27,7 @@ export {
 } from "@notnotype/nb-ui/components";
 
 export type {
-    Align, AlertDialogSize, AlertDialogTone, BadgeSize, BadgeTone, BadgeVariant, BannerTone,
+    Align, AlertDialogSize, AlertDialogTone, BadgeSize, BadgeTone, BadgeVariant,
     ButtonSize, ButtonVariant, CheckboxOption, CodeBlockLine,
     CollapsibleCardStatus, CollapsibleRowStatus, ControlSize, ContextMenuCloseReason, ContextMenuItem, CopyButtonState,
     DateInputSize, DateInputVariant,

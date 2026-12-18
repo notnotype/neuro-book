@@ -33,9 +33,7 @@
         "@clack/prompts": "^1.0.0",
         "@notnotype/nb-flock": "workspace:^",
         "@notnotype/nb-harness": "workspace:^",
-        "@notnotype/nb-profile": "workspace:^",
         "@notnotype/nb-runtime": "workspace:^",
-        "@notnotype/nb-session": "workspace:^",
         "commander": "^14.0.2",
         "openai": "^6.26.0",
         "typebox": "^1.3.6"

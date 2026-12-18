@@ -19,7 +19,7 @@ import {defaultPosition} from "../../positions";
 import type {ChapterRef} from "../../positions";
 import {useCanonText} from "../../text";
 import {useKeptRead, useWorldList, useWorldRead} from "../../use-reads";
-import {readOnlyBanner} from "../../writable";
+import {readOnlyNotice} from "../../writable";
 import type {CanonWorld} from "../../world";
 import BreakExclusiveDialog from "./BreakExclusiveDialog.vue";
 import PendingView from "./PendingView.vue";
@@ -190,8 +190,8 @@ const notes = computed(() => {
 });
 
 const readOnly = computed(() => {
-    const banner = readOnlyBanner(world);
-    return banner === null ? "" : port.t(banner);
+    const notice = readOnlyNotice(world);
+    return notice === null ? "" : port.t(notice);
 });
 
 /* ---------- 强行解除 ---------- */

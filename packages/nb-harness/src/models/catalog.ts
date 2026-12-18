@@ -1,5 +1,5 @@
 /**
- * OMP 内置模型目录的只读视图（docs/specs/agent/harness.md “模型目录”）：给宿主画选模型的界面、给自定义模型补参数。
+ * OMP 内置模型目录的只读视图（docs/specs/harness/models.md “宿主侧的模型与目录（根入口）”的模型目录）：给宿主画选模型的界面、给自定义模型补参数。
  *
  * 认证分类读 `pi-catalog/compat/auth` 与 `compat/providers` 的编译元数据。这两个子路径靠包的 `"./*"` 通配导出，
  * 结构随 OMP 版本变，`tests/catalog.test.ts` 对全部服务商的分类做了快照，升级 OMP 时先看它。

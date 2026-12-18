@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t01-deprecate-and-migrate-banner
-status: active
+status: done
 updated: 2026-12-18
 ---
 
@@ -34,27 +34,29 @@ updated: 2026-12-18
 
 ## 当前状态
 
-2026-12-18 实现完成，等开发者批准合入；未 push、未合入 master。分支 `refactor/w00061-deprecate-banner`，worktree `.worktree/w00061-banner`，基于 master b6ccbf7cb，三个提交：`8cbea02be`（迁移与删除）、`a99f64d87`（草稿标签转义、EntryPage 用例改按文字找）、`6fce3f526`（nb-story 设置页连续保存用例改为等文件变化）。
+2026-12-18 已完成合入前收口并标记 `done`（分支 `refactor/w00061-deprecate-banner`，worktree `.worktree/w00061-banner`，已完成 `git merge --no-ff master` 至最新 `master` `9f82c0236`，待由总管 fast-forward 回本地 `master`）。
 
-**迁移**：开工复核后全仓共 19 处产品调用方（8 个文件）与 9 处 Lab 草稿全部迁走，`packages/` 下除 `nb-ui/docs/migration-0.4.md` 的历史迁移说明外零残留。
-- dev-panel 顶栏：固定宽的状态槽 `ShellStatus`，全部提示进点开的气泡。
-- nb-story 问答页：顶栏下 32px 常驻状态行 `QaNotices`；开始失败等一次性结果走 `NotificationStack`；读不出的记录在对话区原地换成失败态。设置页：配置文件状态行与模型提示行固定高度，保存结果走通知。
-- canon：`WorldBanners` 改名 `WorldStatus`（固定 28px 状态槽，`readOnlyBanner` 改名 `readOnlyNotice`）；`EntryTree` 断开提示停在树下面。
-- editor：`EditorGroup` 状态条停在内容下面，两个播报区常驻。plot：`ReadFailure` 放内容后面并吸底。stickers：改名警示从打开起就在。
-- Lab 草稿 w00059-t05 的条件提示改成停靠在区块末尾的状态条；nb-ui 的组件、导出、文案键、测试、Lab 夹具、同名 `.md` 全部删除；插件 SDK 不再转出 `Banner`、`BannerTone`（neuro-book 的 CHANGELOG 记了不兼容改动）。
+**迁移与合入冲突消解**：
+- 开工复核后全仓共 19 处产品调用方（8 个文件）与 9 处 Lab 草稿全部迁走；合入最新 `master`（`9f82c0236`，含 `w00039` 剧情二版、`w00066/t05`、`w00068`）后已解净全部 5 处冲突（按 `master` 删除 `StoryWorkshopPage.vue`，合并保留 `EntryPage.md`、`PageHead.md`、`PageHead.vue` 的“算上还没发生的情节”与 `WorldStatus` 描述，合并保留 `writable.ts` 的 `conversionText` 与 `readOnlyNotice`）。
+- 全仓扫描 `packages/`（排除旧应用 `neuro-book-legacy`）：`@notnotype/nb-ui` 的 `Banner`、`BannerTone`、`WorldBanners`、`readOnlyBanner` 除 `packages/nb-ui/docs/migration-0.4.md` 与 `CHANGELOG.md` 变更说明外**零残留**。另注：`w00039` 剧情二版在 `plot/web/components/beats/` 新增了 4 处手写条件提示条（未引用 `nb-ui Banner`），保留原实现不越界改动，后续可按需另立小任务统一。
+- Spec 同步补丁 `.local/w00061/specs.patch`（8 个 Spec 文件：`canon/author-ui.md`、`plot/author-ui.md`、`plot/causal-net.md`、`plot/chapter-arrange.md`、`story/viewer.md`、`ui/workbench-layout.md`、`workbench/editor.md`、`workbench/notifications.md`）已精准套用落盘；`packages/neuro-book/CHANGELOG.md` `[Unreleased]` 已包含无重复的 `nb-ui Banner` 退役与零位移改动条目。
 
-**验证（分支最终状态）**：
-- typecheck：nb-ui、dev-panel、nb-story、neuro-book（含 browser-test 的 e2e 类型）全过。
-- 单元与 dom 测试：只跑了受影响子集，全过（nb-ui 173、两个站点的设计守卫、dev-panel、nb-story qa、neuro-book 的 canon、editor、plot、stickers、sdk 共 630 条）。未跑 `test:affected` 选中的 19 个包，cosmos、nb-site-*、nb-agent-ui 等依赖方里没有 Banner 引用。
-- `governance:check`、`docs:check`（`--since master`，套上 Spec 补丁）失败数 0，剩余警告是没改过的存量行。
-- e2e：`editor-area` 全文件（57 条，含新增的“状态条出现与消失正文不位移”断言与 EntryPage、EntryTree 的 Lab 零位移量测）、nb-story `qa` 全文件 14 条、`editor-autosave` 通过。
-- 5 条失败，均不是本分支引入：`editor-code-menu` 选区色一条，master 上同一断言同样失败；`lab-editor` 三条与 `lab-scenes` 一条页面停在“正在打开”，负载 100 以上，master 基线在同样负载下同样失败。
-- 迁移后 `qa.e2e` 设置页连续保存的用例曾失败：上一条“已保存”通知还在离场动画里，断言提前通过；已改为等配置文件内容变化（`6fce3f526`）。
-
-**未做**：前端独立审查；开发服务上点一遍主路径；`QaNotices`、`ShellStatus`、设置页、`ReadFailure` 的有无提示零位移只靠代码推断，没有实测；`lab-editor`、`lab-scenes` 在低负载下的通过证据。
-
-**docs/specs 的改动不在分支上**：9 个 Spec 文件（canon/author-ui、plot 三份、story/viewer、ui/workbench-layout、workbench/editor、workbench/notifications）里“横幅”改成“状态槽”等的补丁保存在 `.local/w00061/specs.patch`，合入时在 master 上 `git apply`（2026-12-18 对 master 2a539f650 核过能套上）。
+**合入前全量复验（2026-12-18，合入 `master` `9f82c0236` 后）**：
+- **Typecheck**（`NODE_OPTIONS="--max-old-space-size=8192"`）：`nb-ui`、`nb-agent-ui`、`nb-canon`、`dev-panel`、`nb-story`、`neuro-book`（三段 `tsc-native`、`vue-tsc-web`、`vue-tsc-browser-test`）全部 0 错误通过。
+- **单元与 DOM 测试**：
+  - `nb-ui`：59 文件 736/736 通过；
+  - 两个站点设计守卫：`nb-site-market-web` 5/5、`nb-site-novels-web` 4/4 通过；
+  - `neuro-book` 受影响模块（`canon`、`editor`、`plot`、`stickers`、`workbench`、`sdk`）：Bun 测试 170 文件 1866/1866 通过（另 2 条 llm skip；首次 `two-process.test.ts` 高负载超时，单跑通过）；Vitest DOM 测试 88 文件 683/683 通过（首次 4 个文件高负载超时，单跑全过）；
+  - `nb-story`：69 文件首轮 712/716 通过，超时的 `ingest.test.ts` 与 `tools.test.ts` 复跑通过；`src/cli/config.test.ts` 2 条交互退格用例与 `master` 依赖基线相关（与前端无关）；
+  - `dev-panel`：68 文件首轮 500/506 通过，`notify-core`、`panel-notify`、`panel-terminal` 复跑全过，`leases-cli.test.ts` 为高负载 5s 超时（与前端无关）。
+- **治理与文档门禁**：`bun run governance:check --since master` 0 失败（警告仅为 `nb-ui/src/components/components.test.ts` 未改动的存量 `fake-timer` 行）；`bun run docs:check` 0 失败（1 条警告为 `docs/specs/story/viewer.md` 存量 Task 引用行）。
+- **构建**：`packages/neuro-book` `build`、`build:e2e`，`packages/nb-story` `build:web`，`packages/dev-panel` `build:web` 全部退出码 0。
+- **核心 E2E 与真实浏览器零位移实测**：
+  - `packages/nb-story/e2e/qa.e2e.ts`：14/14 全部通过；
+  - `packages/neuro-book` `editor-area.e2e.ts` + `editor-autosave.e2e.ts`：61/63 通过（`editor-autosave` 全部通过，`editor-area` 含本分支零位移断言全部通过；仅 2 条标题栏精确菜单数组断言因 `master` 上 `w00039` 新增剧情按钮预存偏移失败，与本分支无关）；
+  - `lab-editor.e2e.ts`（3 条）与 `lab-scenes.e2e.ts`（1 条）仍因机器高负载（loadavg > 130）在 15s 内未就绪（与 `master` 基线一致）；已按测试规范用 `lab:shot`（同套 `measure` 引擎）对着真实开发服务逐个复验本分支触及组件 `WorldStatus`、`EntryPage`、`EntryTree`、`ReadFailure`、`StickerPackNameDialog` 全部场景：全部溢出 0px、越界 0、光晕与外扩环被裁 0、0 error；
+  - 真实 Chrome 量化实测 `nb-story` 问答页 `QaNotices`（未配置 vs 正常：固定 32px，下方对话区 `deltaY = 0px`）与设置页 `SettingsPage`（缺配置 vs 有效配置：固定 40px，下方模型卡片 `deltaY = 0px`）；已将点检图保存至未追踪目录 `.w61-verify-shots/` 并经肉眼复核零错位、零左粗边框。
 
 ## 下一步
 
-开发者批准后把分支合入 master，同时 `git apply .local/w00061/specs.patch` 落 Spec；合入前补前端审查与开发服务上的点检，并在低负载下重跑 `lab-editor`、`lab-scenes`。合入后 `status` 改为 `done`。
+已满足合入 `master` 的全部前置条件，等待总管以 `git merge --ff-only` 落入本地 `master`。

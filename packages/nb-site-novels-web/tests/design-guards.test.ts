@@ -1,7 +1,7 @@
 /**
  * 官方小说站前端静态与架构守卫（t06 计划 I1、I5、I13）：
  * 1. 只允许从 `@notnotype/nb-site-novels-contract/constants` 导入，绝不导入带 TypeBox 运行时的主入口或后端包；
- * 2. 组件与样式中零字面 hex（`#rgb`/`#rrggbb`）、零 `cubic-bezier(`、零 `<Banner`；
+ * 2. 组件与样式中零字面 hex（`#rgb`/`#rrggbb`）、零 `cubic-bezier(`；
  * 3. 全包零 `v-html`：块 HTML 的渲染只在 `@notnotype/nb-reader` 的 `ReaderBlockHtml.vue`（它有自己的守卫）；
  * 4. 站点图标是共用外壳包原件的逐字节副本。
  */
@@ -47,11 +47,10 @@ describe("nb-site-novels-web 静态与边界守卫", () => {
         expect(vHtmlFiles).toEqual([]);
     });
 
-    it("组件与 CSS 零字面 hex、零 cubic-bezier、零 Banner 组件", () => {
+    it("组件与 CSS 零字面 hex、零 cubic-bezier", () => {
         const files = walkFiles(SRC_ROOT, [".vue", ".css"]);
         const hexViolations: string[] = [];
         const bezierViolations: string[] = [];
-        const bannerViolations: string[] = [];
 
         for (const file of files) {
             const rel = relative(SRC_ROOT, file);
@@ -66,13 +65,9 @@ describe("nb-site-novels-web 静态与边界守卫", () => {
             if (/cubic-bezier\(/iu.test(text)) {
                 bezierViolations.push(rel);
             }
-            if (/<Banner\b|\bBanner\b.*@notnotype\/nb-ui/u.test(text)) {
-                bannerViolations.push(rel);
-            }
         }
         expect(hexViolations).toEqual([]);
         expect(bezierViolations).toEqual([]);
-        expect(bannerViolations).toEqual([]);
     });
 
     it("站点图标与共用外壳包的原件逐字节相同", () => {

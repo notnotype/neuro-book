@@ -3,15 +3,16 @@
  * 对话视图的消息。一个对话一个：换对话时调用方 `dispose()` 旧的、建新的；每个异步回调先核对自己还是当前这一次加载。
  *
  * 状态从哪来：
- * - 记录与它的日志是权威。运行中这一轮的日志条目（推送的快照与 `log` 帧）接在后面，事件只画正在生成的那条（适配器
- *   `createHarnessTranscript` 的分工）。每一轮各用一份适配器（`turn-transcripts.ts`）。
+ * - 记录与它的日志是权威。运行中这一轮的日志事件（推送的快照与 `log` 帧）接在后面，不进日志的内核帧（`frame` 帧：增量、
+ *   状态、工具执行完）只画正在生成的那条（适配器 `createKernelTranscript` 的分工）。整份日志一份适配器（`turn-transcripts.ts`），
+ *   分轮按记录各轮的 `logFrom`（`turns.ts`）。
  * - 运行开始时的记录轮数（`baseTurns`）或位置改动次数（`baseChanges`）与读到的记录对不上（命令行同时续问并先保存了，或位置被别处改了）：这一轮不接进来，只给
  *   `detached`，页面写明它不会保存。
  * - 运行已经结束并且保存了：它就在记录里，不再管它。结束了但没保存：订阅一次拿它的条目（服务端的快照带着），接在
  *   记录后面显示，页面写明没保存的原因。
  * - 看着运行结束（`ended` 帧）：重新 `qa.get`，换一份新的转录（适配器只进不退，结束后以记录为准）。
  * - 推送断开、或服务端因为积压断开：按 1、2、4…最多 15 秒退避，重新 `qa.get`；还是同一个运行在跑，就把新快照喂给
- *   原来的转录（条目按 seq 去重，已画的消息不闪），否则换新的。
+ *   原来的转录（事件按 seq 去重，已画的消息不闪；增量帧的 `n` 重新从 1 编，半截文字由适配器清掉重来），否则换新的。
  */
 
 import type {MessageView} from "@notnotype/nb-agent-ui";
@@ -19,8 +20,8 @@ import type {MessageView} from "@notnotype/nb-agent-ui";
 import {QA_FIRST_TURN_RUNNING, QA_FIRST_TURN_UNSAVED, type QaRecordView, type QaRunView, type ViewerResult} from "../../contract/contract";
 import {StoryCallError, type StoryClient, type SubscriptionEnd} from "../host/client";
 import {messagesFromRecord} from "./record-messages";
-import {createTurnTranscripts, type TurnTranscripts} from "./turn-transcripts";
-import {composeMessages, createMessageCache, replyCheckOf, type MessageCache, type TurnInfo} from "./turns";
+import {createQaTranscript, type QaTranscript} from "./turn-transcripts";
+import {composeMessages, createMessageCache, type MessageCache, type TurnInfo} from "./turns";
 
 export interface QaSourceState {
     readonly phase: "loading" | "ready" | "failed";
@@ -63,17 +64,6 @@ export function retryDelay(attempt: number): number {
     return Math.min(MAX_RETRY_MS, 1000 * 2 ** attempt);
 }
 
-/** 各轮在日志里的起点：记录的各轮加上接在后面的运行；有一轮没有 `logFrom`（旧记录）时为 null。 */
-function turnStarts(record: QaRecordView | null, run: QaRunView | null): number[] | null {
-    const starts: number[] = [];
-    for (const turn of record?.turns ?? []) {
-        if (turn.logFrom === undefined) return null;
-        starts.push(turn.logFrom);
-    }
-    if (run !== null && !starts.includes(run.logFrom)) starts.push(run.logFrom);
-    return starts.sort((a, b) => a - b);
-}
-
 /**
  * 看着运行结束时的 `continuable`。首轮运行中读到的是“第一轮还在运行”，而重读（`qa.get`，要带上剧透过滤）回来之前页面
  * 还会画这句，与实际相反（issue 269），所以结束帧一到就按结果换掉：保存了就能续问，没保存换成没保存的原因。
@@ -100,15 +90,8 @@ export function createQaSource(options: QaSourceOptions): QaSource {
     let disposed = false;
     /** 每次加载加一；回调核对它，过期的直接丢掉。 */
     let generation = 0;
-    let transcript: TurnTranscripts = createTurnTranscripts(null);
+    let transcript: QaTranscript = createQaTranscript();
     let cache: MessageCache = createMessageCache();
-    /** 日志里的出处复查元数据（`seq` → 没读过的出处），随转录一起换。 */
-    let replyChecks = new Map<number, readonly string[]>();
-    function applyLogEntry(entry: unknown): void {
-        const check = replyCheckOf(entry);
-        if (check !== null) replyChecks.set(check.seq, check.refs);
-        transcript.applyLogEntry(entry);
-    }
     let subscription: {close(): void} | null = null;
     let cancelRetry: (() => void) | null = null;
     /** 连续重连了几次：订阅收到快照才清零（qa.get 成功而推送一连就断时，间隔照样变长）。 */
@@ -138,7 +121,7 @@ export function createQaSource(options: QaSourceOptions): QaSource {
         const info: TurnInfo[] = turns.map(turn => ({question: turn.question, startedAt: turn.startedAt, unverifiedRefs: turn.reply?.unverifiedRefs ?? [], ...(turn.reply?.ungrounded === true ? {ungrounded: true} : {}), ...(turn.logFrom === undefined ? {} : {logFrom: turn.logFrom})}));
         const run = attachedRun(next.record, next.run);
         const running = run === null ? null : {question: run.question, startedAt: run.startedAt, logFrom: run.logFrom, unverifiedRefs: run.result?.reply?.unverifiedRefs ?? [], ...(run.result?.reply?.ungrounded === true ? {ungrounded: true} : {})};
-        return composeMessages(transcript.messages(), {conversationId: conversation, turns: info, running, replyChecks}, cache);
+        return composeMessages(transcript.messages(), {conversationId: conversation, turns: info, running, seqOf: transcript.seqOf, replyChecks: transcript.replyChecks()}, cache);
     }
 
     function update(patch: Partial<QaSourceState>): void {
@@ -191,18 +174,18 @@ export function createQaSource(options: QaSourceOptions): QaSource {
                             return;
                         }
                         attempts = 0;
-                        for (const entry of frame.entries) applyLogEntry(entry);
+                        for (const event of frame.events) transcript.applyEvent(event);
                         wasRunning = frame.run.state === "running";
                         sawEnd = !wasRunning;
                         state = {...state, run: frame.run};
                         break;
                     case "log":
                         if (frame.runId !== run.runId) return;
-                        for (const entry of frame.entries) applyLogEntry(entry);
+                        for (const event of frame.events) transcript.applyEvent(event);
                         break;
-                    case "event":
+                    case "frame":
                         if (frame.runId !== run.runId) return;
-                        transcript.applyEvent(frame.event);
+                        transcript.applyFrame(frame.frame);
                         break;
                     case "ended":
                         sawEnd = true;
@@ -249,10 +232,9 @@ export function createQaSource(options: QaSourceOptions): QaSource {
         const sameRun = keep && got.run !== null && got.run.state === "running" && got.run.runId === state.run?.runId;
         const attached = attachedRun(got.record, got.run);
         if (!sameRun) {
-            transcript = createTurnTranscripts(turnStarts(got.record, attached));
+            transcript = createQaTranscript();
             cache = createMessageCache();
-            replyChecks = new Map();
-            if (got.log.ok) for (const entry of got.log.entries) applyLogEntry(entry);
+            if (got.log.ok) for (const event of got.log.events) transcript.applyEvent(event);
         }
         update({phase: "ready", error: null, record: got.record, run: got.run, continuable: got.continuable, logProblem: got.log.ok ? null : got.log.problem, detached: got.run !== null && attached === null && !(got.run.state === "ended" && got.run.saved?.ok === true)});
         emit();

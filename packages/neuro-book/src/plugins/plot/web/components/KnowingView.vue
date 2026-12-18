@@ -52,8 +52,6 @@ const groups = computed(() => [
                 {{ text("knowing.add") }}
             </Button>
         </div>
-        <!-- 读到过的留着旧内容，失败的那一条放在上面；没读到过时只有它（canon/author-ui.md 输出 26）。 -->
-        <ReadFailure v-if="read?.error" :failure="read.error" @retry="props.reads.retry()" />
         <p v-if="read === null || read.loading" role="status" aria-busy="true" class="text-[var(--text-muted)]">{{ text("page.loading") }}</p>
         <template v-else-if="data !== undefined">
             <p v-if="groups.length === 0" class="text-[var(--text-muted)]">{{ text("knowing.empty") }}</p>
@@ -85,5 +83,7 @@ const groups = computed(() => [
             <h3 class="mb-1 text-[length:var(--text-xs)] font-semibold text-[var(--text-muted)]">{{ text("knowing.heard") }}</h3>
             <component :is="props.context.FieldTable" :fields="HEARD_FIELDS" />
         </section>
+        <!-- 失败的那一条放在内容后面、吸在视口底部：出现时已经画出的内容不移动（canon/author-ui.md 输出 26）；没读到过时它就在内容的位置上。 -->
+        <ReadFailure v-if="read?.error" :failure="read.error" @retry="props.reads.retry()" />
     </div>
 </template>

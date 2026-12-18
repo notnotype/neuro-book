@@ -52,7 +52,7 @@ import type {EntryField} from "../../entry-chip";
 import {useTextTab} from "../../text-tab";
 import {useWorldList, useWorldRead} from "../../use-reads";
 import type {RevertRequests} from "../../revert";
-import {readOnlyBanner, writeBlocked} from "../../writable";
+import {readOnlyNotice, writeBlocked} from "../../writable";
 import {failureText} from "../../failures";
 import type {CanonWorld} from "../../world";
 import ConfirmBar from "../editing/ConfirmBar.vue";
@@ -434,7 +434,7 @@ const openChangeFromOrigin = (id: string): void => {
 
 // 写不了的原因（输出 27、28）；就地改另外只在实际模式下可用（输出 16）。
 const blocked = computed(() => writeBlocked(world));
-const readOnly = computed(() => readOnlyBanner(world));
+const readOnly = computed(() => readOnlyNotice(world));
 // 有稿时这一页按实际读（见 `mode`），“按计划”的开关不作数。
 const editBlocked = computed(() => (mode.value === "planned" ? canonText("blocked.planned") : blocked.value));
 /** 条目自己的名字与简介当作两个文字字段，确认条照字段的写法改它们（输出 16、页头的改名）。 */

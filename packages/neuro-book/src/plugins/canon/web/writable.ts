@@ -34,8 +34,8 @@ function conversionText(status: {readonly reason?: string; readonly outdated?: {
     return canonText("blocked.needsConversionAt", {reason, format: status.outdated.format, segment: status.outdated.segment, line: status.outdated.line});
 }
 
-/** 三种页面顶上的只读横幅（输出 28）：世界只读或日志要先转换时是原因，否则为 null。独占与断开不在这里：独占只让写入入口不可用，断开另有横幅。 */
-export function readOnlyBanner(world: CanonWorld): Text | null {
+/** 三种页面顶上状态槽里的只读原因（输出 28）：世界只读或日志要先转换时是原因，否则为 null。独占与断开不在这里：独占只让写入入口不可用，断开另写。 */
+export function readOnlyNotice(world: CanonWorld): Text | null {
     const status = world.status.value.data;
     if (status?.state === "needs-conversion") return conversionText(status);
     return status?.state === "read-only" ? readOnlyText(status.reason) : null;

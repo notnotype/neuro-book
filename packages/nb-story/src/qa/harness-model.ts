@@ -3,7 +3,8 @@
  * 接管中断信号），只有问答的路径（engine.ts、probe.ts、服务端）才该加载它，读配置的地方（例如 `nbstory ingest`）不该。
  */
 
-import {clampEffort, defineModel, listCatalog, MissingModelKeyError, resolveModel, suggestFromCatalog, supportedEfforts, type HarnessOptions, type ResolvedModel} from "@notnotype/nb-harness";
+import {ompCall, ompModelInfo, type ModelPort} from "@notnotype/nb-harness/kernel";
+import {clampEffort, defineModel, listCatalog, MissingModelKeyError, resolveModel, suggestFromCatalog, supportedEfforts, type ResolvedModel} from "@notnotype/nb-harness";
 
 import {envHas, type KeyEnv} from "../platform/startup-env";
 import {parseModelRef, type ConfigCatalog, type Effort, type QaConfig} from "./config";
@@ -112,7 +113,15 @@ export function onlyKeysIn(resolved: ResolvedModel, variables: readonly string[]
     }};
 }
 
-/** 实际发出的推理档 → `createHarness` 的选项；不发就不传，请求里没有推理参数。 */
-export function thinkingOption(model: QaModel): Pick<HarnessOptions, "thinkingLevel"> {
-    return model.thinking === undefined ? {} : {thinkingLevel: model.thinking};
+/**
+ * 这一轮的模型端口（nb-harness 新内核，docs/specs/harness/models.md）：不论内核按什么用途、角色来问，都交这一轮选定的模型，
+ * 问答没有角色与用户设置，选择已经在 `resolveQaModel` 里做完。`defaultEffort` 是夹过的推理档，请求带上它；不发推理档（`thinking`
+ * 为 undefined）时不给，请求里没有推理参数。密钥限定由调用方在传入前套好：`chosen.resolved` 经过 `onlyKeysIn` 的，取不到
+ * 密钥时适配器在发请求前以 `auth` 失败（码 `missing-key`），不发请求。
+ */
+export function qaModelPort(chosen: QaModel): ModelPort {
+    const {model, apiKey, priceKnown} = chosen.resolved;
+    const info = ompModelInfo(model, chosen.ref);
+    const call = ompCall({model, name: chosen.ref, apiKey, priceKnown});
+    return {resolve: () => ({ok: true, info, call, ...(chosen.thinking === undefined ? {} : {defaultEffort: chosen.thinking})})};
 }

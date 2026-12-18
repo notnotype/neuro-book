@@ -12,11 +12,13 @@ import {chmod, mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import {connect} from "node:net";
 import {join} from "node:path";
 
+import type {LogEvent} from "@notnotype/nb-harness/kernel/contracts";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {createParser} from "eventsource-parser";
 
 import type {QaFrame, QaRunView} from "../contract/contract";
 import {createStoryApi} from "../core/api";
+import {LEGACY_LOG_PROBLEM} from "../qa/session-log";
 import {QaRecords} from "../core/qa-records";
 import {startEndpoint, type Endpoint, type EndpointReply} from "../../testing/openai-endpoint";
 import {CLI, loginCookie, rpc, startServe, type ServeProcess} from "../../testing/processes";
@@ -160,18 +162,21 @@ describe("一轮问答在服务里跑，进展经推送到页面", () => {
         expect(snapshot).toMatchObject({type: "snapshot", run: {runId, conversation, turn: 1, baseTurns: 0, logFrom: 1, state: "running", result: null, saved: null}});
         const ended = rest.at(-1)!;
         expect(ended).toMatchObject({type: "ended", run: {runId, state: "ended", saved: {ok: true}, result: {status: "answered", answer: {evidence: ["37.8"]}}}});
-        expect(rest.slice(0, -1).every(frame => (frame.type === "log" || frame.type === "event") && frame.runId === runId)).toBe(true);
-        expect(rest.some(frame => frame.type === "event" && (frame.event as {type: string}).type === "tool_execution_end")).toBe(true);
-        // 合并的 message_update 不越过结算：最后一帧更新在 agent_end 之前，且不在它所属消息的日志之后。
-        const eventType = (frame: QaFrame) => (frame.type === "event" ? (frame.event as {type: string}).type : frame.type);
-        expect(rest.findLastIndex(frame => eventType(frame) === "message_update")).toBeLessThan(rest.findIndex(frame => eventType(frame) === "agent_end"));
+        expect(rest.slice(0, -1).every(frame => (frame.type === "log" || frame.type === "frame") && frame.runId === runId)).toBe(true);
+        // 不进日志的帧只有增量、运行状态与工具执行完这三类；这一轮调了工具，所以至少有工具帧。
+        const kernelFrames = rest.flatMap(frame => (frame.type === "frame" ? [frame.frame] : []));
+        expect(kernelFrames.every(frame => ["delta", "status", "tool"].includes(frame.type))).toBe(true);
+        expect(kernelFrames.some(frame => frame.type === "tool")).toBe(true);
 
-        // 快照里已有的条目加上之后的日志帧，正好是存下来的日志：页面据此拼出完整的这一轮。
-        const pushed = [...((snapshot as Extract<QaFrame, {type: "snapshot"}>).entries as {seq: number}[]), ...rest.flatMap(frame => (frame.type === "log" ? (frame.entries as {seq: number}[]) : []))].map(entry => entry.seq);
+        // 快照里已有的事件加上之后的日志帧，正好是存下来的日志：页面据此拼出完整的这一轮。
+        const pushed = [...(snapshot as Extract<QaFrame, {type: "snapshot"}>).events, ...rest.flatMap(frame => (frame.type === "log" ? frame.events : []))].map(event => event.seq);
         const got = await env.call("qa.get", {book: "fox", id: conversation});
         expect(got.status).toBe(200);
         expect(got.body).toMatchObject({record: {id: conversation, turns: [{status: "answered", logFrom: 1}]}, log: {ok: true}, continuable: {ok: true}, run: {runId, state: "ended"}});
-        expect(pushed).toEqual((got.body.log.entries as {seq: number}[]).map(entry => entry.seq));
+        const storedSeqs = (got.body.log.events as {seq: number}[]).map(event => event.seq);
+        expect(pushed).toEqual(storedSeqs);
+        // 事件序号从内核日志的 1 起连续，没有重复也没有空洞。
+        expect(storedSeqs).toEqual(storedSeqs.map((_, index) => index + 1));
 
         const listed = await env.call("qa.list", {book: "fox"});
         expect(listed.body).toMatchObject({conversations: [{id: conversation, question: "地狱猫是谁？", turns: 1, status: "answered", run: {runId, state: "ended", saved: true}}], broken: []});
@@ -192,7 +197,7 @@ describe("一轮问答在服务里跑，进展经推送到页面", () => {
         // 问题文字是用户自己写的，不算；模型的调用与结果里不能有。
         expect(pushed.replaceAll("夏桃桃是谁？", "")).not.toContain(later);
         const got = await env.call("qa.get", {book: "fox", id: conversation});
-        expect(JSON.stringify(got.body.log.entries).replaceAll("夏桃桃是谁？", "")).not.toContain(later);
+        expect(JSON.stringify(got.body.log.events).replaceAll("夏桃桃是谁？", "")).not.toContain(later);
         const api = createStoryApi({library: env.library});
         const stored = await new QaRecords(api.library, "fox").getWithLog(conversation, (await api.openBook("fox")).generation);
         expect(stored.log.ok && stored.log.jsonl.includes(`"query":"${later}"`)).toBe(true);
@@ -214,7 +219,7 @@ describe("一轮问答在服务里跑，进展经推送到页面", () => {
         const env = await setup([]);
         const stream = env.events("20261023000000000-abcdef");
         await stream.closed;
-        expect(stream.frames).toEqual([{type: "snapshot", run: null, entries: []}]);
+        expect(stream.frames).toEqual([{type: "snapshot", run: null, events: []}]);
     });
 
     test("同一个对话同时只跑一轮：再开始得到 qa_busy；停下的一轮记为中断并保存，之后可以续问", async () => {
@@ -258,10 +263,10 @@ describe("一轮问答在服务里跑，进展经推送到页面", () => {
         // 对话在第 38 章开始，位置往回调到 30：当前位置 30，整个对话出现过的最高位置仍是 38。
         expect(row).toMatchObject({at: {chapter: 38}, currentAt: {chapter: 30}, highestAt: {chapter: 38}});
         expect((await env.call("qa.position", {book: "fox", conversation, at: {chapter: 30}})).body).toMatchObject({changed: false});
-        // qa.get 的日志里有提醒消息与紧跟的 qa.position meta（网页靠它认出提醒）。
+        // qa.get 的日志末尾是位置事件（网页靠它的类型认出提醒），带“系统提醒”的显示标签。
         const got = await env.call("qa.get", {book: "fox", id: conversation});
-        const kinds = (got.body.log.entries as {kind: string; key?: string}[]).slice(-2).map(entry => [entry.kind, entry.key]);
-        expect(kinds).toEqual([["agent_message", undefined], ["meta", "qa.position"]]);
+        const last = (got.body.log.events as {type: string; data: {chapter: number}; display?: {label: string}}[]).at(-1)!;
+        expect(last).toMatchObject({type: "story.qa/position", data: {chapter: 30}, display: {label: "系统提醒"}});
         expect(got.body.record).toMatchObject({currentAt: {chapter: 30}, positionChanges: 1});
 
         // 续问带 at：先改位置再运行；全读对话改位置是 qa_position_fixed。
@@ -304,8 +309,8 @@ describe("一轮问答在服务里跑，进展经推送到页面", () => {
         expect(JSON.stringify(stream.frames)).toContain("全读的问题");
         expect(JSON.stringify(stream.frames)).not.toContain("以下是阅读位置以前的全部原文");
         const got = await env.call("qa.get", {book: "fox", id: conversation});
-        const firstUser = (got.body.log.entries as {kind: string; message?: {role: string; content: {text: string}[]}}[]).find(entry => entry.kind === "agent_message" && entry.message?.role === "user")!;
-        expect(firstUser.message!.content[0]!.text).toMatch(/^全读的问题\n\n（已附阅读位置以前的全部原文，共 \d+ 段，这里不显示）$/u);
+        const firstInput = (got.body.log.events as {type: string; data: {text: string}}[]).find(event => event.type === "input")!;
+        expect(firstInput.data.text).toMatch(/^全读的问题\n\n（已附阅读位置以前的全部原文，共 \d+ 段，这里不显示）$/u);
         const stored = (await Promise.all((await qaFiles(env.library)).filter(name => name.endsWith(".session.jsonl")).map(name => readFile(join(env.library, "fox", "qa", name), "utf8")))).join("");
         expect(stored).toContain("以下是阅读位置以前的全部原文");
         expect(JSON.stringify(got.body)).not.toContain("以下是阅读位置以前的全部原文");
@@ -328,7 +333,7 @@ describe("没保存的一轮与别的一代", () => {
         const stream = env.events(conversation);
         await stream.closed;
         expect(stream.frames).toMatchObject([{type: "snapshot", run: {saved: {ok: false}}}]);
-        expect((stream.frames[0] as Extract<QaFrame, {type: "snapshot"}>).entries.length).toBeGreaterThan(0);
+        expect((stream.frames[0] as Extract<QaFrame, {type: "snapshot"}>).events.length).toBeGreaterThan(0);
     });
 
     test("命令行在网页这一轮期间先续问并保存：网页这一轮报冲突、不保存，记录是命令行写的两轮", async () => {
@@ -488,7 +493,7 @@ describe("推送的积压上限", () => {
                 const id = (next += 1);
                 const subscriber = {send, closed: false};
                 subscribers.set(id, subscriber);
-                send({type: "snapshot", run: null, entries: []});
+                send({type: "snapshot", run: null, events: []});
                 return {live: true, close: () => void (subscriber.closed = true)};
             },
             exclusive: (_book, task) => task(),
@@ -512,7 +517,7 @@ describe("推送的积压上限", () => {
         await waitUntil("快的一方订阅上", () => subscribers.has(2));
 
         // 每轮给两边各推一帧，快的一方读完这一帧再推下一轮；慢的一方不读，积压到上限被断开。
-        const frame: QaFrame = {type: "event", runId: "r", event: {type: "message_update", text: big}};
+        const frame: QaFrame = {type: "log", runId: "r", events: [{seq: 1, type: "assistant", data: {text: big}} as unknown as LogEvent]};
         let rounds = 0;
         while (!subscribers.get(1)!.closed) {
             for (const subscriber of subscribers.values()) if (!subscriber.closed) subscriber.send(frame);
@@ -572,6 +577,7 @@ describe("选模型的接口（t16）", () => {
         expect(saved.saved).toBe(true);
         const got = (await env.call("qa.get", {book: "fox", id})).body;
         expect(got.record).toMatchObject({answer: "structured", turns: [{question: "旧问题"}]});
+        expect(got.log).toEqual({ok: false, problem: LEGACY_LOG_PROBLEM});
         expect(got.continuable).toMatchObject({ok: false, reason: expect.stringContaining("早先版本")});
     });
 

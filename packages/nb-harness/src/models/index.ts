@@ -1,6 +1,6 @@
 /**
  * `@notnotype/nb-harness/models`：模型目录与在线目录、模型列表请求、按配置建出模型端口的解析结果、凭据库与 `env:` 引用。给宿主实现
- * 模型端口用（应用的模型服务），不随旧 harness 退役（docs/specs/models/service.md）。
+ * 模型端口用（应用的模型服务）（docs/specs/models/service.md）。
  */
 
 export type {CatalogModel, CatalogProvider, CatalogRow, CatalogSuggestion, CatalogView, ModelPrice, ProviderAccess, ThinkingEffort, WireApi} from "./catalog.js";

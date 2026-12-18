@@ -269,6 +269,12 @@ owners:
 140. **快照里的命令。** 快照带 `slashCommands: {name, extension, plugin, description?, argsHint?}[]`：此刻命令表里的命令，已按 `sessions` 过滤、去重，顺序同输出 135；宿主命令的 `extension` 为 null、没有文字。
 141. **工具执行的三个纯函数公开。** 入口 `@notnotype/nb-harness/kernel/tool-call` 公开内核执行工具时用的三件事，让不经运行循环的调用方（外部调用，[`agent.external`](../agent/external.md)）与应用内 Agent 的判定一致，行为引用既有输出、不另写一份：`toolArgumentProblems(声明, 参数)` 按声明的 schema 校验，合格得空、不合格得列出前几处位置与原因的文字（输出 18 的 `invalid-arguments`）；`toolEffect(声明, 参数)` 求这次调用的等级，按参数求值的函数抛错时按 `exec`（输出 18）；`normalizeToolResult(返回值, 说明)` 把工具的返回值整理成工具结果：字符串当作只有文字的结果，有文字字段的对象原样（冻结），其它抛 `TypeError`（输出 18 对执行中抛出的结果的归类）。内核自己的执行也用这三个函数，行为不变。
 
+进程收尾与新建会话（宿主侧入口）：
+
+142. **进程中断时的收尾。** 导入 nb-harness 的进程收到 SIGINT 时，经 `onProcessInterrupt(callback)` 登记的回调都会被调用，进程等它们返回的 Promise 完成（最多约 10 秒）后以 130 退出；宿主自己注册的 SIGINT 处理拦不住这次退出。宿主在回调里对每个打开的会话调用 `closeSession(session, {reason: "interrupted"})`（输出 53，重开后的结算见 [`session.md`](session.md) 输出 16）。正常退出时不调用回调；返回的函数解除登记。
+143. **终止时由宿主收尾。** 长驻的宿主经 `onProcessTermination(callback)` 登记：进程收到 SIGINT、SIGTERM 或 SIGHUP 时调用 `callback(信号)`，它返回的 Promise 完成后进程以它给的退出码退出（不再以 128 加信号号退出）。同一次清理里别的登记与它同时开始，它完成时还没完成的会被截断，所以只在进程里只有这一处要慢慢收尾时用。正常退出时不调用；返回的函数解除登记。
+144. **建会话的初始输入。** 新建会话时，`initial`（不给时按 `{}`）不合 Profile 声明的 `initial` schema 得 `invalid-initial`，不建会话、不写日志；Profile 没声明 `initial` schema 时不校验。
+
 ## 状态与转换
 
 | 运行状态 | 事件 | 下一状态 |
@@ -305,6 +311,7 @@ owners:
 | 码 | 含义 | 调用方怎么办 |
 |---|---|---|
 | `empty-input` | 输入为空 | 不发 |
+| `invalid-initial` | 新建会话时初始输入不合 Profile 声明的 schema（输出 144） | 按 schema 改正初始输入再建 |
 | `already-running` | 有运行在进行 | 等它结束，或先 `abort` |
 | `nothing-to-continue` | 没有可继续的 | 发一条新的话 |
 | `read-only` | 会话只读 | 换一个能用的 Profile 或新建会话 |
@@ -383,3 +390,4 @@ Smoke：`packages/nb-harness/tests/kernel/kernel.llm.test.ts`（`bun run test:ll
 - 批准依据：出错后继续（输出 62、65、104、106、107、114、验收 24–26 与边界与兼容里的三条；实现在 [`kernel/run/commands.ts`](../../../packages/nb-harness/src/kernel/run/commands.ts)、[`kernel/api/codes.ts`](../../../packages/nb-harness/src/kernel/api/codes.ts)、[`kernel/run/retry.ts`](../../../packages/nb-harness/src/kernel/run/retry.ts)，测试在 [`kernel/run/buffer.test.ts`](../../../packages/nb-harness/src/kernel/run/buffer.test.ts)、[`kernel/run/retry.test.ts`](../../../packages/nb-harness/src/kernel/run/retry.test.ts)、[`kernel/run/wake.test.ts`](../../../packages/nb-harness/src/kernel/run/wake.test.ts)）依据开发者 2026-12-12 在 [w00043 t35](../../../.agents/works/w00043-neurobot/tasks/t35-error-continue/README.md) 的决定（方向、五项待确认与两项审查引出的调整），逐句核对见 [`promotion-check.txt`](../../../.agents/works/w00043-neurobot/tasks/t35-error-continue/evidences/promotion-check.txt)。
 - 批准依据：停止的清空按各次受理累加（输出 30、验收 27、状态与转换里的受理一条；实现在 [`kernel/run/control.ts`](../../../packages/nb-harness/src/kernel/run/control.ts)、[`kernel/run/settle.ts`](../../../packages/nb-harness/src/kernel/run/settle.ts)，测试在 [`kernel/run/buffer.test.ts`](../../../packages/nb-harness/src/kernel/run/buffer.test.ts)“两次停止同一次运行”一组、[`kernel/run/control.test.ts`](../../../packages/nb-harness/src/kernel/run/control.test.ts)“崩溃与恢复”里恢复批时间戳一例）依据开发者 2026-12-14 在 [w00043 t39](../../../.agents/works/w00043-neurobot/tasks/t39-bot-ux-odds/README.md) 的决定（先保留后清空按清空处理），逐句核对见 [`promotion-check.txt`](../../../.agents/works/w00043-neurobot/tasks/t39-bot-ux-odds/evidences/promotion-check.txt)。
 - 批准依据：输出 141（`kernel/tool-call` 三个纯函数公开；实现在 [`kernel/tool-call.ts`](../../../packages/nb-harness/src/kernel/tool-call.ts)、[`kernel/run/tool-call.ts`](../../../packages/nb-harness/src/kernel/run/tool-call.ts)，测试在 [`kernel/tool-call.test.ts`](../../../packages/nb-harness/src/kernel/tool-call.test.ts)）依据开发者 2026-12-15 的决定（[w00035 Work 决定 7 到 9](../../../.agents/works/w00035-nbook-cli/README.md)、[t01 决定 1 到 6](../../../.agents/works/w00035-nbook-cli/tasks/t01-design/README.md)）与已接受的 [t01 计划](../../../.agents/works/w00035-nbook-cli/tasks/t01-design/plan.md)。
+- 批准依据：输出 142、143（进程收尾；实现在 [`kernel/model/process.ts`](../../../packages/nb-harness/src/kernel/model/process.ts)，经 `@notnotype/nb-harness` 与 `/kernel` 导出，测试在宿主 [`nb-story 的 ask.test.ts`](../../../packages/nb-story/src/cli/ask.test.ts)（收到中断信号以 130 退出）与 [`server.test.ts`](../../../packages/nb-story/src/server/server.test.ts)（SIGTERM 后以回调给的退出码退出））与输出 144（实现在 [`kernel/session/session.ts`](../../../packages/nb-harness/src/kernel/session/session.ts)，测试在 [`builtin-profiles.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-profiles.test.ts)）；提案 [nb-harness：Profile 定义、工具三层与一次运行的结果](../../proposals/nb-harness-profile-and-tools.md)（accepted，2026-10-15）。

@@ -3,7 +3,7 @@
  *
  * ANSWER_RULES 是 w00005 t34 第四轮的作答规则 v5 定稿（t20 `system.ts` 的 `ANSWER_RULES_V4` 套上 `ANSWER_RULES_V5`
  * 的替换），原样抄过来，不再依赖评测代码；回归门槛就是在这份规则下测出来的。QA_RULES 是本产品加的几条。
- * 改动任何一条规则时，把 `story-qa.profile.tsx` 的 manifest.version 加一，会话快照与回归记录才分得清。
+ * 改动任何一条规则时，把 `story-qa.profile.ts` 的 `STORY_QA_PROFILE_VERSION` 加一，会话快照与回归记录才分得清。
  * QA_RULES 的版本 2（t08）：`answer` 可选、可以直接用文字回复、可以追问；版本 1 回归时的那份见 git 历史。
  * 版本 3（t15）：问题里可以带指定对象、章与段的引用。
  * 版本 4（t16）：作答方式分两种，`STRUCTURED_RULES`（用 answer 交卷，即原来的交卷与文字回复两节）与 `MARKDOWN_RULES`

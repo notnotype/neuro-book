@@ -1,0 +1,94 @@
+{
+  "id": "20261217085209545-a5a435",
+  "book": "fox",
+  "generation": "f7dfe372-77c1-4a7a-ae18-462c328de1a6",
+  "at": {
+    "chapter": 38,
+    "paragraph": 57
+  },
+  "mode": "graph",
+  "maxChapters": 3,
+  "answer": "structured",
+  "read": [
+    [
+      38,
+      55,
+      56
+    ]
+  ],
+  "turns": [
+    {
+      "question": "苏天晴和南嘉鱼是什么关系？",
+      "status": "answered",
+      "answer": {
+        "conclusion": "第一轮的结论",
+        "conclusionType": "推断",
+        "explanation": "说明",
+        "evidence": [
+          "38.55—38.56"
+        ],
+        "coverage": "第 38 章"
+      },
+      "reply": null,
+      "error": null,
+      "chaptersRead": [
+        38
+      ],
+      "rejections": 0,
+      "usage": {
+        "input": 4500,
+        "output": 290,
+        "cacheRead": 9000,
+        "cacheWrite": 0,
+        "cost": null,
+        "complete": true
+      },
+      "ms": 813,
+      "model": "test/scripted",
+      "startedAt": "2026-12-17T08:52:09.545Z",
+      "logFrom": 1,
+      "at": {
+        "chapter": 38,
+        "paragraph": 57
+      }
+    },
+    {
+      "question": "她后来呢？",
+      "status": "answered",
+      "answer": {
+        "conclusion": "第二轮的结论",
+        "conclusionType": "推断",
+        "explanation": "说明",
+        "evidence": [
+          "38.55"
+        ],
+        "coverage": "第 38 章"
+      },
+      "reply": null,
+      "error": null,
+      "chaptersRead": [],
+      "rejections": 0,
+      "usage": {
+        "input": 2400,
+        "output": 120,
+        "cacheRead": 4800,
+        "cacheWrite": 0,
+        "cost": null,
+        "complete": true
+      },
+      "ms": 42,
+      "model": "test/scripted",
+      "startedAt": "2026-12-17T08:52:10.371Z",
+      "logFrom": 13,
+      "at": {
+        "chapter": 38,
+        "paragraph": 57
+      }
+    }
+  ],
+  "startedAt": "2026-12-17T08:52:09.545Z",
+  "log": {
+    "file": "20261217085209545-a5a435.2-37d94c.session.jsonl",
+    "sha256": "85e8a3a7e973f5af9d52ddd92c33e4dc63b3302da707ae06bd2e9612ce31106d"
+  }
+}

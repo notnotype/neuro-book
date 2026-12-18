@@ -1,9 +1,9 @@
 import type {AgentConversationView} from "@notnotype/nb-agent-ui/vue";
-import {createHarnessTranscript} from "@notnotype/nb-agent-ui";
+import {createKernelTranscript} from "@notnotype/nb-agent-ui";
 import {agentRef} from "@notnotype/nb-agent-ui";
 import type {AgentConversationContext, MessageView, PendingInputView, ToolCallView} from "@notnotype/nb-agent-ui";
 import type {LabFixtureDefinition} from "../define";
-import {harnessReplayLog} from "./harness-replay";
+import {harnessReplayEvents} from "./harness-replay";
 import {
     answerMessages,
     longConversationMessages,
@@ -24,10 +24,10 @@ import {
 
 type Scene = LabFixtureDefinition<typeof AgentConversationView>["scenes"][number];
 
-/** 真实 harness 日志经适配器画成的消息。 */
+/** 真实内核日志的事件按先后交给适配器画成的消息（宿主在会话打开后跟着 log 帧走的做法）。 */
 function replayMessages() {
-    const transcript = createHarnessTranscript();
-    for (const entry of harnessReplayLog) transcript.applyLogEntry(entry);
+    const transcript = createKernelTranscript({toolName: (tool) => tool.slice(tool.lastIndexOf(".") + 1)});
+    for (const event of harnessReplayEvents) transcript.applyEvent(event);
     return [...transcript.messages()];
 }
 
@@ -571,7 +571,7 @@ export const agentConversationViewScenes: Scene[] = [
     },
     {
         id: "harness-replay",
-        label: "harness 记录回放",
+        label: "内核日志回放",
         input: {props: {ctx: conversationContext({messages: replayMessages()}), teleportTarget: false, locale: "zh-CN"}, model: {viewMode: "turns"}},
     },
     {

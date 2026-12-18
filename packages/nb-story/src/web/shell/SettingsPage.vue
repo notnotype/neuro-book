@@ -3,9 +3,10 @@
 // 是同一份文件。“模型”一节手写（候选、默认与推理档、服务商，选模型用 nb-agent-ui 的模型目录）；问答的限额与抽取按配置
 // 的 schema 画表单（nb-form）。密钥本身不显示、不能填，只写服务启动时那个环境变量有没有值。保存带上读到时的摘要，别处
 // 改过就报冲突、提示重新载入。
-import {computed, ref, shallowRef} from "vue";
+import {computed, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 import {useRouter} from "vue-router";
-import {AlertDialog, Badge, Banner, Button, IconButton, Select, type BannerTone} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, IconButton, NotificationStack, Popover, Select} from "@notnotype/nb-ui/components";
+import {createNotificationQueue} from "@notnotype/nb-ui/composables";
 import {SchemaForm} from "@notnotype/nb-form/vue";
 import type {FormIssue} from "@notnotype/nb-form";
 import {AgentModelCatalog} from "@notnotype/nb-agent-ui/vue";
@@ -54,7 +55,22 @@ const revision = ref(0);
 const drafts = ref<ReadonlyMap<string, "dirty" | "unparseable">>(new Map());
 const drafting = computed(() => drafts.value.size > 0);
 const saving = ref(false);
-const notice = ref<{tone: BannerTone; text: string; conflict?: boolean} | null>(null);
+/** 最近一次操作的结果，一次只有一条，画成通知。 */
+const notice = ref<{tone: "info" | "success" | "warning" | "danger"; text: string; conflict?: boolean} | null>(null);
+const toasts = createNotificationQueue();
+let noticeToast: string | null = null;
+watch(notice, next => {
+    if (noticeToast !== null) toasts.remove(noticeToast);
+    noticeToast = next === null ? null : toasts.notify({
+        tone: next.tone,
+        message: next.text,
+        // 成功的自己消失；别的要人看到、还可能要接着做事。
+        ...(next.tone === "success" ? {} : {duration: 0}),
+        ...(next.conflict ? {action: {label: "重新载入", run: () => void load()}} : {}),
+        onDismiss: () => (notice.value = null),
+    });
+});
+onBeforeUnmount(() => toasts.clearAll());
 const testing = ref(false);
 const tested = shallowRef<ViewerResult<"config.test"> | null>(null);
 
@@ -71,7 +87,10 @@ async function load(): Promise<void> {
         notice.value = null;
         tested.value = null;
     } catch (error) {
-        loadError.value = error instanceof Error ? error.message : String(error);
+        const message = error instanceof Error ? error.message : String(error);
+        // 读到过一次的页面留着内容，重新载入失败只报一条；没读到过时原因占内容的位置。
+        if (loaded.value === null) loadError.value = message;
+        else notice.value = {tone: "danger", text: `读不到配置：${message}`};
     }
 }
 void load();
@@ -242,6 +261,14 @@ const issues = computed<FormIssue[]>(() => KEY_PATHS.flatMap(path => {
     return [];
 }));
 
+const stateText = computed(() => {
+    const current = loaded.value;
+    if (current === null) return "";
+    if (current.state === "absent") return "还没有配置文件：先添加一个模型，保存后会新建它。";
+    if (current.state === "invalid") return `配置文件有问题：${current.problem}。下面从一份空的配置开始，保存会整份覆盖它。`;
+    return "";
+});
+
 /** 没写抽取模型时，问答的默认模型能不能给抽取用（qa.md 输出 23；规则同 src/qa/config.ts 的 defaultIngestFallback）。 */
 const ingestNote = computed(() => {
     if (value.value.ingest?.model !== undefined || defaultRef.value === "") return null;
@@ -328,16 +355,32 @@ function contextText(window: number | null): string {
                 <h1 class="settings-title"><span class="i-lucide-settings" />设置</h1>
                 <ThemeMenu class="ml-auto" />
             </div>
-            <p v-if="loaded" class="settings-path">配置文件 <code>{{ loaded.path }}</code>，与命令行 <code>nbstory config</code> 改的是同一份。</p>
-
-            <Banner v-if="loadError" tone="danger" :message="`读不到配置：${loadError}`" />
-            <Banner v-if="loaded?.state === 'absent'" tone="info" message="还没有配置文件：先添加一个模型，保存后会新建它。" data-testid="settings-absent" />
-            <Banner v-if="loaded?.state === 'invalid'" tone="danger" :message="`配置文件有问题：${loaded.problem}。下面从一份空的配置开始，保存会整份覆盖它。`" data-testid="settings-invalid" />
+            <!-- 配置文件此刻的情况。行高固定两行：新建、修好以后换字，下面的内容不移动。 -->
+            <div v-if="loaded" class="settings-state" :class="`is-${loaded.state}`">
+                <span v-if="loaded.state !== 'valid'" class="settings-state-icon" :class="loaded.state === 'invalid' ? 'i-lucide-circle-x' : 'i-lucide-info'" aria-hidden="true" />
+                <p class="settings-path" :title="loaded.state === 'valid' ? loaded.path : stateText">
+                    <template v-if="loaded.state === 'valid'">配置文件 <code>{{ loaded.path }}</code>，与命令行 <code>nbstory config</code> 改的是同一份。</template>
+                    <template v-else><span :data-testid="`settings-${loaded.state}`">{{ stateText }}</span> <code>{{ loaded.path }}</code></template>
+                </p>
+                <Popover v-if="loaded.state === 'invalid'" align="end" content-class="w-[min(420px,92vw)] text-[length:var(--text-sm)] break-words">
+                    <template #trigger>
+                        <IconButton size="sm" icon-class="i-lucide-info" aria-label="配置文件的问题详情" />
+                    </template>
+                    <p>{{ stateText }}</p>
+                </Popover>
+            </div>
+            <div v-else-if="loadError" class="settings-failure" role="alert" data-testid="settings-load-error">
+                <p>读不到配置：{{ loadError }}</p>
+                <Button size="sm" variant="secondary" @click="load()">重新载入</Button>
+            </div>
 
             <section v-if="loaded" class="models" data-settings-models>
                 <header>
                     <h2 class="models-title">模型</h2>
-                    <p class="models-note">问答用打勾的默认模型；问答页的输入框里可以在这几个之间换。</p>
+                    <!-- 默认模型不能给抽取用时换成那句提醒。高度固定：换默认模型时下面的列表与表单不移动。 -->
+                    <p class="models-note models-hint" :class="{'is-warning': ingestNote !== null}" role="status" :title="ingestNote ?? undefined">
+                        <span :data-testid="ingestNote === null ? undefined : 'settings-ingest-note'">{{ ingestNote ?? "问答用打勾的默认模型；问答页的输入框里可以在这几个之间换。" }}</span>
+                    </p>
                 </header>
                 <ul v-if="value.models.length > 0" class="models-list">
                     <li v-for="ref in value.models" :key="ref" class="models-row" :class="{'is-default': ref === defaultRef}" :data-settings-candidate="ref">
@@ -381,8 +424,6 @@ function contextText(window: number | null): string {
                 </div>
             </section>
 
-            <Banner v-if="loaded && ingestNote" tone="info" :message="ingestNote" data-testid="settings-ingest-note" />
-
             <SchemaForm
                 v-if="loaded"
                 ref="form"
@@ -395,9 +436,6 @@ function contextText(window: number | null): string {
                 @draft-state="onDraftState"
             />
 
-            <Banner v-if="notice" :tone="notice.tone" :message="notice.text" data-testid="settings-notice">
-                <template v-if="notice.conflict" #actions><Button variant="secondary" size="sm" @click="load()">重新载入</Button></template>
-            </Banner>
             <div v-if="loaded" class="settings-actions">
                 <Button variant="primary" :disabled="!dirty || saving" data-testid="settings-save" @click="save()">{{ saving ? "保存中…" : "保存" }}</Button>
                 <Button variant="secondary" :disabled="dirty || testing || loaded.state !== 'valid'" :title="dirty ? '先保存，测试的是保存下来的配置' : undefined" data-testid="settings-test" @click="test()">{{ testing ? "测试中…" : "测试连接" }}</Button>
@@ -411,6 +449,7 @@ function contextText(window: number | null): string {
 
         <div class="settings-page"><SkillInstall /></div>
 
+        <NotificationStack :queue="toasts" position="top-right" />
         <AgentModelCatalog v-model:open="catalogOpen" :providers="providers as readonly CatalogProviderView[]" :chosen="value.models" locale="zh-CN" @pick="addCandidates" @add-provider="openProvider(null)" />
         <ProviderDialog ref="providerWindow" v-model:open="providerOpen" :provider="editing" :taken-ids="[...catalogIds, ...Object.keys(value.providers ?? {}).filter(id => id !== editing?.id)]" :keys="keys" :discover="discover" :suggest="suggest" @save="saveProvider" />
         <AlertDialog
@@ -428,7 +467,13 @@ function contextText(window: number | null): string {
 .settings-page { max-width: 760px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .settings-head { display: flex; align-items: center; gap: 8px; }
 .settings-title { display: flex; align-items: center; gap: 8px; font-size: var(--text-lg); font-weight: var(--weight-strong); }
-.settings-path { color: var(--text-muted); font-size: var(--text-xs); }
+.settings-state { display: flex; align-items: center; gap: 8px; height: 40px; }
+.settings-state-icon { width: 14px; height: 14px; flex: none; }
+.settings-state.is-absent .settings-state-icon { color: var(--status-info); }
+.settings-state.is-invalid .settings-state-icon { color: var(--status-danger); }
+.settings-path { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-width: 0; flex: 1; color: var(--text-muted); font-size: var(--text-xs); line-height: 18px; overflow-wrap: anywhere; }
+.settings-state.is-absent .settings-path, .settings-state.is-invalid .settings-path { color: var(--text-main); }
+.settings-failure { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px 0; font-size: var(--text-sm); }
 .settings-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .settings-hint { color: var(--text-muted); font-size: var(--text-xs); }
 .settings-tested { border-radius: var(--radius-control); padding: 8px 10px; font-size: var(--text-sm); }
@@ -438,6 +483,9 @@ function contextText(window: number | null): string {
 .models-title { font-size: var(--text-md, 15px); font-weight: var(--weight-strong); }
 .models-subtitle { margin-top: 8px; font-size: var(--text-sm); font-weight: var(--weight-strong); }
 .models-note { color: var(--text-muted); font-size: var(--text-xs); line-height: 1.5; }
+.models-hint { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; height: 3em; }
+.models-hint.is-warning { color: var(--status-warning); }
+@media (max-width: 480px) { .models-hint { -webkit-line-clamp: 4; height: 6em; } }
 .models-list { display: flex; flex-direction: column; border: 1px solid var(--divider); border-radius: var(--radius-control); }
 /* 窄了推理档换到下一行：模型名至少留 12em，不被挤成几行。 */
 .models-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; min-width: 0; }

@@ -1,0 +1,58 @@
+{
+    "scenario": "aborted",
+    "description": "三轮：第一轮读原文后交卷；第二轮模型收到请求时被 AbortSignal 中断（run_end aborted，没有回复）；第三轮在同一对话里继续，文字回复。",
+    "original": {
+        "conversation": "20261217085210736-6bb3c4",
+        "book": "fox",
+        "generation": "f7dfe372-77c1-4a7a-ae18-462c328de1a6",
+        "recordFile": "20261217085210736-6bb3c4.json",
+        "logFile": "20261217085210736-6bb3c4.3-c960e8.session.jsonl"
+    },
+    "at": {
+        "chapter": 38,
+        "paragraph": 57
+    },
+    "mode": "graph",
+    "answer": "structured",
+    "positionChanges": 0,
+    "turnCount": 3,
+    "turns": [
+        {
+            "question": "第一问",
+            "status": "answered",
+            "logFrom": 1,
+            "at": {
+                "chapter": 38,
+                "paragraph": 57
+            }
+        },
+        {
+            "question": "第二问（会被中断）",
+            "status": "interrupted",
+            "logFrom": 9,
+            "at": {
+                "chapter": 38,
+                "paragraph": 57
+            }
+        },
+        {
+            "question": "第三问",
+            "status": "answered",
+            "logFrom": 13,
+            "at": {
+                "chapter": 38,
+                "paragraph": 57
+            }
+        }
+    ],
+    "logLines": 15,
+    "kinds": [
+        "agent_message",
+        "agent_message/assistant",
+        "agent_message/toolResult",
+        "agent_message/user",
+        "run_end",
+        "session_snapshot",
+        "usage"
+    ]
+}

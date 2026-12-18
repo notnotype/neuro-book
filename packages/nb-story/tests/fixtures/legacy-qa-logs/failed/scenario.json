@@ -1,0 +1,40 @@
+{
+    "scenario": "failed",
+    "description": "一轮里模型先读原文，下一次请求报 503（run_end error，kind network）；对话以失败轮结束。",
+    "original": {
+        "conversation": "20261217085210901-eefb82",
+        "book": "fox",
+        "generation": "f7dfe372-77c1-4a7a-ae18-462c328de1a6",
+        "recordFile": "20261217085210901-eefb82.json",
+        "logFile": "20261217085210901-eefb82.1-f60b1f.session.jsonl"
+    },
+    "at": {
+        "chapter": 38,
+        "paragraph": 57
+    },
+    "mode": "graph",
+    "answer": "structured",
+    "positionChanges": 0,
+    "turnCount": 1,
+    "turns": [
+        {
+            "question": "会失败的一问",
+            "status": "failed",
+            "logFrom": 1,
+            "at": {
+                "chapter": 38,
+                "paragraph": 57
+            }
+        }
+    ],
+    "logLines": 8,
+    "kinds": [
+        "agent_message",
+        "agent_message/assistant",
+        "agent_message/toolResult",
+        "agent_message/user",
+        "run_end",
+        "session_snapshot",
+        "usage"
+    ]
+}

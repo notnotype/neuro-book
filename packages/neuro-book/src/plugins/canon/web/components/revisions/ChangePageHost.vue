@@ -21,7 +21,7 @@ import type {ChapterRef} from "../../positions";
 import type {RevertRequests} from "../../revert";
 import {useCanonText} from "../../text";
 import {useWorldRead} from "../../use-reads";
-import {readOnlyBanner, writeBlocked} from "../../writable";
+import {readOnlyNotice, writeBlocked} from "../../writable";
 import type {CanonWorld} from "../../world";
 import ChangePage from "./ChangePage.vue";
 import type {ChangePageStatus} from "./ChangePage.vue";
@@ -71,7 +71,7 @@ watch(model, (found) => {
 }, {immediate: true});
 
 const blocked = computed(() => writeBlocked(world));
-const readOnly = computed(() => readOnlyBanner(world));
+const readOnly = computed(() => readOnlyNotice(world));
 const write = useChangeWrite({
     world,
     call: props.client.call,

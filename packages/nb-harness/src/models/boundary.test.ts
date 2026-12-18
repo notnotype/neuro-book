@@ -1,6 +1,6 @@
 /**
- * `./models` 的依赖边界：只依赖内核的公开入口与 OMP 的 pi-ai、pi-catalog、pi-utils（同内核 `model/` 的约束），不引用旧
- * harness 的文件，旧 harness 退役时它原样留下。内核不碰文件系统，所以删 `pi-ai` 落盘的请求全文放在这里，要 `node:fs/promises`、`node:path`；解在线目录的 zstd 要 `node:zlib`（带输出上限的同步解压）。
+ * `./models` 的依赖边界：只依赖内核的公开入口与 OMP 的 pi-ai、pi-catalog、pi-utils（同内核 `model/` 的约束），不引用 `src/model.ts` 等
+ * 根入口的文件。内核不碰文件系统，所以删 `pi-ai` 落盘的请求全文放在这里，要 `node:fs/promises`、`node:path`；解在线目录的 zstd 要 `node:zlib`（带输出上限的同步解压）。
  */
 
 import {describe, expect, test} from "bun:test";

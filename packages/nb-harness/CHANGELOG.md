@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+### 不兼容的改动
+
+旧运行时整套删除，会话运行时只在 `@notnotype/nb-harness/kernel`（行为合同见 [`harness/runtime.md`](../../docs/specs/harness/runtime.md)）。迁移路径：用 `createSession`、`openSession` 与会话指令取代 `createHarness`，`./kernel` 另有同名但形状不同的 `complete`（单次请求）；Profile 用 `./kernel/contracts` 的 `defineProfile`，不再用 `@notnotype/nb-profile`；会话日志用 `./kernel` 的 `createJsonlStore`、`createMemoryStore`，不再用 `@notnotype/nb-session`；工具由 Profile 声明、宿主经工具端口提供，内置的读、写、改文件工具用 `./kit/tools`；测试替身用 `./kernel/testing` 的 `createTestModel`、`createTestSession`。
+
+- 根入口 `@notnotype/nb-harness` 删除下列导出（值）：`createHarness`、`complete`、`HarnessError`、`serializeAgentEvent`、`serializeSseComment`、`serializeSseEvent`、`serializeSseJsonEvent`、`writeSseStream`、`truncateText`、`PLUGIN_UNAVAILABLE`、`registerBuiltinTools`、`createReadTool`、`createEditTool`、`defineTool`、`createToolRegistry`、`registerPlugin`。
+- 根入口删除下列类型：`Harness`、`HarnessOptions`、`CompleteOptions`、`HarnessErrorCode`、`CompleteResult`、`ErrorKind`、`RunError`、`StopReason`、`TurnResult`、`Usage`、`SseEventInput`、`SseFrame`、`SseResponse`、`SseSubscription`、`TextBudgetOptions`、`TextBudgetResult`、`BuiltinToolsOptions`、`EditToolMode`、`EditToolOptions`、`LocalToolDefinition`、`ToolPolicy`、`ReadFormat`、`ReadToolOptions`、`HarnessPlugin`、`PluginToolDeclaration`、`RegisteredTool`、`ToolDeclaration`、`ToolExecutionContext`、`ToolHandle`、`ToolImpl`、`ToolRegistry`。对应的类型改从 `@notnotype/nb-harness/kernel` 取，名字相同的 `StopReason`、`Usage`、`ToolDeclaration` 形状已不同于旧的，旧的 `ErrorKind` 对应 `ModelErrorKind`。
+- 根入口保留：`defineModel`、`resolveModel`、`listProviders`、`MissingModelKeyError`、`DefineModelOptions`、`ResolvedModel`；模型目录 `catalogModel`、`clampEffort`、`discoverModels`、`listCatalog`、`providerKeyReady`、`suggestFromCatalog`、`supportedEfforts`、`THINKING_EFFORTS` 与它们的类型；`onProcessInterrupt`、`onProcessTermination`、`TerminationSignal`；`REDACTED_KEY`。
+- 子路径 `@notnotype/nb-harness/testing`（`scriptedModel`、`toolCall`、`ScriptedInput`、`ScriptedModel`、`ScriptedStep`）删除，改用 `@notnotype/nb-harness/kernel/testing` 的 `createTestModel` 与 `createTestSession`。
+- 依赖去掉 `@notnotype/nb-profile`、`@notnotype/nb-session`、`@oh-my-pi/pi-agent-core`。
+
 ### 新增
 
 - 新入口 `@notnotype/nb-harness/kernel/tool-call`：`toolArgumentProblems`（按工具声明校验参数）、`toolEffect`（算一次调用的读写等级）、`normalizeToolResult`（把工具返回值归一成工具结果）。与内核执行工具时用的是同一份实现，宿主在模型循环之外执行工具时用它们保持与内核一致。

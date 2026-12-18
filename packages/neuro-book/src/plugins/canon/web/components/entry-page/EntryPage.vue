@@ -15,7 +15,7 @@ import EntryPageNav from "./EntryPageNav.vue";
 import type {EntryTab} from "./entry-tabs";
 import ViewPointPicker from "./ViewPointPicker.vue";
 import CanonImage from "../groups/CanonImage.vue";
-import WorldBanners from "./WorldBanners.vue";
+import WorldStatus from "./WorldStatus.vue";
 
 export type EntryPageStatus = "loading" | "failed" | "missing" | "deleted" | "normal";
 
@@ -279,6 +279,8 @@ watch(() => sticky.value.width, (width) => {
 }, {immediate: true});
 const rail = computed(() => railOn.value && props.tabs.length > 0);
 const column = computed(() => ["entry-page__column", ...(rail.value ? ["entry-page__column--rail"] : [])]);
+/** 画得出页头：与模板里 `v-else` 那一支同一判断。 */
+const headed = computed(() => !["loading", "failed", "missing", "deleted"].includes(props.status));
 
 const text = useCanonText();
 // 同一窗口里可能挂着几个条目页（拆分以后），id 要各不相同。
@@ -322,7 +324,8 @@ watch(rail, async () => {
 
 <template>
     <article ref="root" class="min-h-full" :style="stickyStyle" data-entry-page>
-        <WorldBanners :disconnected="props.disconnected" :read-only="props.readOnly" @retry="emit('retry')" />
+        <!-- 有页头时状态槽在页头里（跟着吸顶）；没有页头的几种状态单独占顶上一行。 -->
+        <WorldStatus v-if="!headed" class="px-8" :disconnected="props.disconnected" :read-only="props.readOnly" @retry="emit('retry')" />
         <p v-if="props.status === 'loading'" class="px-8 py-6 text-[length:var(--text-sm)] text-[var(--text-muted)]" role="status" aria-busy="true">{{ text("entries.loading") }}</p>
         <p v-else-if="props.status === 'failed'" class="px-8 py-6 text-[length:var(--text-sm)] text-[var(--status-danger)]" role="alert">{{ text("world.failed") }}</p>
         <p v-else-if="props.status === 'missing'" class="px-8 py-6 text-[length:var(--text-sm)] text-[var(--text-secondary)]">{{ text("entry.missing") }}</p>
@@ -334,7 +337,10 @@ watch(rail, async () => {
         </div>
         <template v-else>
             <!-- 窄屏上页头换成几行，吸顶会占掉大半个视口，只在宽屏吸顶。 -->
-            <header ref="header" class="z-[1] border-b border-[var(--divider)] bg-[var(--panel-surface)] pt-5 min-[481px]:sticky min-[481px]:top-0">
+            <header ref="header" class="z-[1] border-b border-[var(--divider)] bg-[var(--panel-surface)] min-[481px]:sticky min-[481px]:top-0">
+                <div class="mx-auto" :class="column">
+                    <WorldStatus :disconnected="props.disconnected" :read-only="props.readOnly" @retry="emit('retry')" />
+                </div>
                 <!--
                     页头两栏（输出 6）：左栏是条目是谁（头像、名字、简介、别名），右栏是它在故事里的坐标（种类、出场，名字那一行右端“更多”，
                     下端“在看”，仍贴着内容）。分组与上级在面包屑里，不在这里写。编辑区窄到放不下两栏时右栏折到下面成一行（容器查询）。

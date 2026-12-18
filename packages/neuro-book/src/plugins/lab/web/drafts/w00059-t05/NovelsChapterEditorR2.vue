@@ -7,7 +7,6 @@
 
 import {
     Badge,
-    Banner,
     Button,
     Checkbox,
     Collapsible,
@@ -40,9 +39,9 @@ const props = withDefaults(
     defineProps<{
         /** 页面形态："a1-workbench" 一体化左树右编 | "a2-toc" 作品目录页 | "a2-editor" 独立专注编辑页。 */
         mode?: "a1-workbench" | "a2-toc" | "a2-editor";
-        /** 编辑器顶部异常横幅："none" | "draft-conflict" | "malformed-comment"。 */
+        /** 编辑器异常提示："none" | "draft-conflict" | "malformed-comment"。 */
         editorAlert?: "none" | "draft-conflict" | "malformed-comment";
-        /** 目录页 409 toc_conflict 横幅开关。 */
+        /** 目录页 409 toc_conflict 提示开关。 */
         tocConflict?: boolean;
         /** 初始展开的弹窗/历史面板。 */
         overlay?: "none" | "publish" | "history-dialog" | "history-sidepanel";
@@ -240,16 +239,6 @@ function selectChapter(ch: StudioTocChapter): void {
             </div>
 
             <section class="ne-toc-panel" aria-label="卷章目录">
-                <Banner
-                    v-if="tocConflictVisible"
-                    tone="warning"
-                    title="目录顺序已在其他位置更新"
-                    message="刷新目录即可同步最新卷章顺序，再继续调整。"
-                >
-                    <template #actions>
-                        <Button variant="secondary" size="sm" @click="tocConflictVisible = false">刷新目录</Button>
-                    </template>
-                </Banner>
 
                 <div class="ne-toc-head-bar">
                     <span class="ne-toc-head-bar__col ne-col-title">章节</span>
@@ -322,6 +311,12 @@ function selectChapter(ch: StudioTocChapter): void {
                                 </li>
                             </ul>
                         </Collapsible>
+                    </div>
+                </div>
+                <div v-if="tocConflictVisible" class="r2-notice r2-notice--warning" role="status">
+                    <p class="r2-notice__text"><strong>目录顺序已在其他位置更新</strong> 刷新目录即可同步最新卷章顺序，再继续调整。</p>
+                    <div class="r2-notice__actions">
+                        <Button variant="secondary" size="sm" @click="tocConflictVisible = false">刷新目录</Button>
                     </div>
                 </div>
             </section>
@@ -449,43 +444,6 @@ function selectChapter(ch: StudioTocChapter): void {
 
                 <div class="ne-editor-workspace">
                     <div class="ne-paper-main">
-                        <!-- 异常原地恢复横幅（严禁清掉或覆盖本地正文） -->
-                        <Banner
-                            v-if="editorAlert === 'draft-conflict'"
-                            tone="danger"
-                            title="草稿已在其他位置更新（14:35）"
-                            message="当前输入已保留。可查看线上最新版本、放弃本地载入最新草稿，或以当前内容覆盖保存。"
-                        >
-                            <template #actions>
-                                <Button variant="ghost" size="sm" @click="historyDialogOpen = true">查看线上最新</Button>
-                                <Button variant="secondary" size="sm">放弃本地并载入</Button>
-                                <Button variant="danger" size="sm">覆盖线上草稿</Button>
-                            </template>
-                        </Banner>
-
-                        <Banner
-                            v-else-if="editorAlert === 'malformed-comment'"
-                            tone="danger"
-                            title="第 2 段存在未闭合的 <comment> 批注标签，无法发布"
-                            message="请补全闭合标签或移除残缺标签后重试。"
-                        >
-                            <template #actions>
-                                <Button variant="secondary" size="sm" @click="highlightMalformed = true">定位到问题段落</Button>
-                            </template>
-                        </Banner>
-
-                        <!-- 备选 C1：打开右侧版本历史栏时的只读回放提示条 -->
-                        <Banner
-                            v-else-if="historySidePanelOpen && !selectedRevision.isCurrent"
-                            tone="info"
-                            :title="`正在只读浏览第 ${selectedRevision.versionNo} 版（${selectedRevision.createdLabel}）`"
-                            :message="selectedRevision.changeNote"
-                        >
-                            <template #actions>
-                                <Button variant="secondary" size="sm" @click="historySidePanelOpen = false">返回草稿编辑</Button>
-                                <Button variant="primary" size="sm" @click="rollbackConfirmRev = selectedRevision">回滚到此版本</Button>
-                            </template>
-                        </Banner>
 
                         <!-- 正文纸面滚动区 -->
                         <div class="ne-paper-scroll">
@@ -562,6 +520,28 @@ function selectChapter(ch: StudioTocChapter): void {
                             </Collapsible>
                         </template>
                     </article>
+                        </div>
+                        <!-- 异常原地恢复提示（严禁清掉或覆盖本地正文） -->
+                        <div v-if="editorAlert === 'draft-conflict'" class="r2-notice r2-notice--danger" role="status">
+                            <p class="r2-notice__text"><strong>草稿已在其他位置更新（14:35）</strong> 当前输入已保留。可查看线上最新版本、放弃本地载入最新草稿，或以当前内容覆盖保存。</p>
+                            <div class="r2-notice__actions">
+                                <Button variant="ghost" size="sm" @click="historyDialogOpen = true">查看线上最新</Button>
+                                <Button variant="secondary" size="sm">放弃本地并载入</Button>
+                                <Button variant="danger" size="sm">覆盖线上草稿</Button>
+                            </div>
+                        </div>
+                        <div v-else-if="editorAlert === 'malformed-comment'" class="r2-notice r2-notice--danger" role="status">
+                            <p class="r2-notice__text"><strong>第 2 段存在未闭合的 &lt;comment&gt; 批注标签，无法发布</strong> 请补全闭合标签或移除残缺标签后重试。</p>
+                            <div class="r2-notice__actions">
+                                <Button variant="secondary" size="sm" @click="highlightMalformed = true">定位到问题段落</Button>
+                            </div>
+                        </div>
+                        <div v-else-if="historySidePanelOpen && !selectedRevision.isCurrent" class="r2-notice r2-notice--info" role="status">
+                            <p class="r2-notice__text"><strong>{{ `正在只读浏览第 ${selectedRevision.versionNo} 版（${selectedRevision.createdLabel}）` }}</strong> {{ selectedRevision.changeNote }}</p>
+                            <div class="r2-notice__actions">
+                                <Button variant="secondary" size="sm" @click="historySidePanelOpen = false">返回草稿编辑</Button>
+                                <Button variant="primary" size="sm" @click="rollbackConfirmRev = selectedRevision">回滚到此版本</Button>
+                            </div>
                         </div>
                     </div>
 
@@ -1796,4 +1776,12 @@ function selectChapter(ch: StudioTocChapter): void {
         width: 112px;
     }
 }
+
+/* 状态条停在所在区块末尾：出现时上面的内容不移动。 */
+.r2-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 12px; border-top: 1px solid var(--divider); font-size: var(--text-xs); color: var(--text-main); }
+.r2-notice--warning { background: var(--status-warning-bg); }
+.r2-notice--danger { background: var(--status-danger-bg); }
+.r2-notice--info { background: var(--status-info-bg); }
+.r2-notice__text { flex: 1; min-width: min(12em, 100%); }
+.r2-notice__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 </style>

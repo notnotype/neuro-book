@@ -351,12 +351,12 @@ test.describe("输入框与模型", () => {
         await page.getByTestId("qa-position-chapter").click();
         await page.getByRole("option", {name: "第 30 章"}).click();
         await page.getByTestId("qa-position-confirm").click();
-        // 位置立刻写进会话：对话里出现系统提醒，页头写新位置。
-        await expect(page.locator(".acv-notice__text")).toContainText("阅读位置从");
-        await expect(page.locator(".acv-notice__text")).toContainText("第 30 章");
+        // 位置立刻写进会话：对话里出现系统提醒（Profile 事件 `story.qa/position` 带 display，视图画成插进来的一行），页头写新位置。
+        await expect(page.locator("[data-inserted] .acv-inserted__preview")).toContainText("阅读位置从");
+        await expect(page.locator("[data-inserted] .acv-inserted__preview")).toContainText("第 30 章");
         await expect(position).toContainText("第 30 章");
         await page.reload();
-        await expect(page.locator(".acv-notice__text")).toContainText("第 30 章");
+        await expect(page.locator("[data-inserted] .acv-inserted__preview")).toContainText("第 30 章");
         await expect(page.getByTestId("qa-position")).toContainText("第 30 章");
 
         const before = (await endpoint.bodies()).length;
@@ -385,7 +385,7 @@ test.describe("输入框与模型", () => {
         await expect(page).toHaveURL(/\/settings$/u);
         await page.locator("[data-settings-candidate='custom/gpt-5.6-sol'] [data-settings-remove-candidate]").click();
         await page.getByTestId("settings-save").click();
-        await expect(page.getByTestId("settings-notice")).toContainText("已保存");
+        await expect(page.locator("[data-notification-stack]")).toContainText("已保存");
         await page.goBack();
         await expect(page.getByRole("textbox", {name: "消息输入框"})).toHaveText("没发出去的草稿");
         await expect(page.locator("[data-model-picker]")).toContainText("qa-model");
@@ -462,7 +462,7 @@ test.describe("设置页", () => {
         await expect(added).toContainText("推理档保存后才知道");
         await expect(page.getByTestId("settings-test")).toBeDisabled();
         await page.getByTestId("settings-save").click();
-        await expect(page.getByTestId("settings-notice")).toContainText("已保存");
+        await expect(page.locator("[data-notification-stack]")).toContainText("已保存");
         let written = JSON.parse(await readFile(configFile, "utf8"));
         expect(written).toMatchObject({providers: {custom: {models: [{id: "qa-model"}, {id: "gpt-5.6-sol"}]}}, models: ["custom/qa-model", "custom/gpt-5.6-sol"], model: {use: "custom/gpt-5.6-sol"}, qa: {answer: "structured"}});
         expect(written).not.toHaveProperty("model.baseUrl");
@@ -473,9 +473,9 @@ test.describe("设置页", () => {
         await page.locator("[data-settings-thinking]").click();
         await page.getByRole("option", {name: "推理档：高"}).click();
         await page.getByTestId("settings-save").click();
-        await expect(page.getByTestId("settings-notice")).toContainText("已保存");
-        written = JSON.parse(await readFile(configFile, "utf8"));
-        expect(written.model).toEqual({use: "custom/gpt-5.6-sol", thinking: "high"});
+        // 上一次保存的“已保存”通知还在离场动画里，文字上等不出这一次保存完成：等文件本身变。
+        await expect.poll(async () => JSON.parse(await readFile(configFile, "utf8")).model).toEqual({use: "custom/gpt-5.6-sol", thinking: "high"});
+        await expect(page.locator("[data-notification-stack]")).toContainText("已保存");
     });
 
     test("别处改过再保存：报冲突，重新载入后是别处写的内容；服务商表单里误贴的密钥不收、文件不变", async ({page}) => {
@@ -483,14 +483,14 @@ test.describe("设置页", () => {
         await expect(page.locator("[data-settings-candidate='custom/qa-model']")).toBeVisible();
         await writeFile(configFile, JSON.stringify({model: {...baseConfig().model, id: "changed-by-cli"}}));
         await page.locator("[data-settings-candidate='custom/qa-model'] [data-settings-remove-candidate]").click();
-        await expect(page.getByTestId("settings-notice")).toContainText("去掉了默认模型");
+        await expect(page.locator("[data-notification-stack]")).toContainText("去掉了默认模型");
         await page.locator("[data-settings-add-model]").click();
         await page.locator("[data-catalog-search] input").fill("deepseek-flash");
         await expect(page.locator("[data-catalog-model='deepseek/deepseek-flash']"), "OMP 目录里没有 deepseek/deepseek-flash（目录升级改了名？）").toBeVisible();
         await page.locator("[data-catalog-model='deepseek/deepseek-flash']").click();
         await page.locator("[data-catalog-confirm]").click();
         await page.getByTestId("settings-save").click();
-        await expect(page.getByTestId("settings-notice")).toContainText("别处");
+        await expect(page.locator("[data-notification-stack]")).toContainText("别处");
         await page.getByRole("button", {name: "重新载入"}).click();
         await expect(page.locator("[data-settings-candidate='custom/changed-by-cli']")).toBeVisible();
 
@@ -517,7 +517,7 @@ test.describe("设置页", () => {
         await page.locator("[data-catalog-confirm]").click();
         await expect(page.getByTestId("settings-ingest-note")).toContainText("抽取要单独写模型");
         await page.getByTestId("settings-save").click();
-        await expect(page.getByTestId("settings-notice")).toContainText("已保存");
+        await expect(page.locator("[data-notification-stack]")).toContainText("已保存");
         expect(JSON.parse(await readFile(configFile, "utf8"))).toEqual({models: ["deepseek/deepseek-flash"], model: {use: "deepseek/deepseek-flash"}});
     });
 
@@ -545,7 +545,7 @@ test.describe("设置页", () => {
         await page.getByRole("alertdialog").getByRole("button", {name: "删除"}).click();
         await expect(page.locator("[data-settings-provider='custom']")).toHaveCount(0);
         await page.getByTestId("settings-save").click();
-        await expect(page.getByTestId("settings-notice")).toContainText("已保存");
+        await expect(page.locator("[data-notification-stack]")).toContainText("已保存");
         expect(JSON.parse(await readFile(configFile, "utf8"))).toMatchObject({providers: {relay: {api: "openai-completions", baseUrl: endpoint.url, apiKeyEnv: KEY_ENV, models: [{id: "m-a"}]}}, models: ["relay/m-a"], model: {use: "relay/m-a"}});
     });
 });

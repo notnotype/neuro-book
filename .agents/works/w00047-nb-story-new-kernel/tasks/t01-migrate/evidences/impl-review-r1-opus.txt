@@ -1,0 +1,55 @@
+w00047 t01 实现审查 r1（Opus，只读）
+审查对象：.worktree/w00047-t01-migrate，分支 refactor/w00047-t01-migrate 相对 master（73f3bc88f）
+方法：按风险顺序读代码；跑得动的用真实代码在 /tmp/w47-review-r1o/ 的探针脚本里验证（不改 worktree）。负载 70+，未跑整包测试。
+
+## 1. 重要 迁移：复查在开口前被取消时，第一次运行被改标成“中断”、复查信息静默丢失
+位置：packages/nb-story/src/migrate/qa-logs.ts:435-449（run_end 分支）、472-477（reply-check meta）、485（结尾只查 reminder 不查 recheck）
+问题：旧引擎（master 的 nb-harness/src/harness.ts:337）在 signal 已中止时，turn() 不写用户消息、只写一条 run_end aborted。旧问答在第一次回复之后、复查 turn() 之前取消（master engine.ts:509-521），旧日志就是 “… assistant stop、usage、meta nb-story.reply-check、run_end aborted”，记录里 recheck.outcome = "aborted"、状态 answered（保留第一次回复）。转换器在 run_end 分支里 startsTurn 返回 false（allHaveLogFrom 时 turnStarts 不含这一行），于是 closeRun(line) 把“已经正常说完”的第一次运行收口成 turnEnded/runEnded aborted（stoppedBy user）；`recheck` 变量留着没用，结尾没有“复查标记后面没有复查运行”的检查，语义层也不拦，转换成功。
+复现（真实代码，/tmp/w47-review-r1o/probe1.ts）：取 markdown-recheck 样本前 8 行，追加 {kind:"run_end",seq:9,stopReason:"aborted",error:null}，记录改为第一次回复 + recheck.outcome aborted。输出 ok=true，事件 9 assistant(stop) 后紧跟 10 turnEnded{reason:"aborted"}、11 runEnded{reason:"aborted",stoppedBy:user}，checkConvertedLog 返回 null。与新引擎同一情形（第一次 runEnded completed，第二次运行 input 带 payload.check、随即 aborted）不一致；网页会把第一次回复所在运行画成“已停止”，且看不出发生过复查。
+建议修法：run_end 分支里 recheck !== null 时把它当复查运行的开口前结束：先 closeRun(null) 正常收口第一次运行，再 startRun(line, {text: recheckMessage(refs), payload:{check: refs}}, false) 后 closeRun(line)；结尾加 `if (recheck !== null) fail(...)`。补一条手造样本（同探针）进 qa-logs.test.ts。
+
+（第 1 条补证据：新引擎在两次运行之间取消时，engine.ts:598 在 send 之后看到 signal 已中止就 abort，614 的复查输入照样带 payload.check 写进日志，所以新引擎同一情形是“第一次运行 completed + 第二次运行 input{payload.check} 随即 aborted”，与迁移结果对不上。）
+
+## 2. 重要 一问一条的旧记录：qa.get 提示“运行 nbstory qa migrate --apply 后可以在网页上看过程”，但迁移对它报 no-log、永远不转
+位置：packages/nb-story/src/server/qa-service.ts:434-447；src/core/qa-records.ts:368-370（logFileOf 对 log===null 读 `<id>.session.jsonl`）；src/qa/session-log.ts:14、34；src/migrate/qa-logs.ts:643-644
+问题：log === null 的“一问一条”旧记录在旧引擎下确有 `<id>.session.jsonl`（`git show 5d47c119f~1:packages/nb-story/src/core/qa-records.ts` 第 6、141 行）。getWithLog 照读这份文件，parseSessionLog 判为 legacy，qa.get 的 `log` 于是是 {ok:false, problem: LEGACY_LOG_PROBLEM}，原文叫用户去跑 `nbstory qa migrate --apply`；而 migrateOne 对 log===null 直接返回 no-log，qa.md 输出 44 与“落点”也写明这类旧格式日志不迁移。用户照提示跑完迁移，网页仍是同一句提示，形成死循环。（推断，未验证：master 上 qa.get 经 parseLog 读这类日志，能否显示过程取决于 v1 时代日志的形状，没跑过。）
+复现（真实代码，在 /tmp 的包副本里跑的一次性用例，未改 worktree）：照 cli/qa.test.ts:79-82 的写法放一条 log:null 的一问一条记录，旁边放旧格式 `<id>.session.jsonl`（取 graph-structured 样本日志），createQaService 后 qa.get → log = {ok:false, problem:"这份会话日志是早先的格式，运行 nbstory qa migrate --apply 后可以在网页上看过程"}；migrateQaLogs({apply:true}) 对它报 status "no-log"；再 qa.get 仍是同一句。死循环实测成立。
+建议修法：getOnce 里 conversation.log === null 时不读日志或给专门的原因（如“对话之前的一问一条记录，只按记录显示”），不出现迁移提示；在 server/qa.test.ts 或 qa-service.test.ts 补一条断言。若想让这类过程仍可看，另议是否把它们也纳入迁移（records.save 需要从 log:null 改成有日志，轮数不变）。
+
+## 3. 建议 迁移与 qa rm 赛跑可能留下孤儿备份；书在迁移中途被删整条命令中断
+位置：src/migrate/qa-logs.ts:655-661、669-691；src/core/qa-records.ts:310-324；qa-logs.ts:623-627
+问题：旧格式对话不能续问、不能改位置，唯一并发写者是 qa rm。rm 的 #removeLegacyLogs 若先于 backUp 的 rename 执行，备份落盘后 save 报 conflict（报告 failed），备份 `legacy-logs/<id>.*` 没有记录可再 rm，永远留着。另外 listBooks 之后某本书被删，readMeta 抛 book_not_found，qaCommand 只能整体报错退出，前面已 --apply 的书已改、报告不打印。另外 backUp 在 save 之前直接 mkdir/copyFile，没有经过 writableBook 的书库格式检查（library.ts:475 assertWritable 只查 library.json 格式）：格式不认识的书库会先写下备份、再由 save 报 unsupported_format。均为低概率边角。
+建议修法：conflict 且记录已不在时顺手删掉刚写的备份；migrateQaLogs 对单本书的 book_not_found 记成该书的报告项而不是抛出。
+
+## 4. 重要 qa.md 输出 43 自相矛盾：前文说位置在最后一段时思考原样给，末句又说“思考块照旧不给”
+位置：分支上的 docs/specs/story/qa.md 输出 43（`sed -n '/^43\. /p' docs/specs/story/qa.md`）；代码 src/qa/spoiler.ts:102、129
+问题：同一条里先写“位置在最后一段时没有可剧透的内容，思考与增量原样给”，末句写“位置就是最后一段（没设位置的默认）时没有可剧透的词，参数与结果一律原样（思考块照旧不给）”。代码按前者：bounded 为 false 时 withoutThinking 原样返回、delta 不拦（与提交 73f3bc88f 的说明一致）。末句的括号是旧稿残留，读者按它写测试或改代码会把行为改回去。
+建议修法：末句括号改成“（思考块也原样给）”或删掉括号；测试已按代码写：spoiler.test.ts:75 用例名即“阅读位置在能到达的最后一段：整份日志原样，思考块也留着（qa.md 输出 43）”，107-113 断言书末保留 thinking 块。即代码与测试一致，只有 Spec 末句与它自己引用的测试相矛盾。
+
+## 5. 重要 迁移的语义层校验实际不拦“标错收口”，且没有任何反例测试证明它会拦
+位置：src/migrate/qa-logs.ts:507-551（checkSemantics）；src/migrate/qa-logs.test.ts:252-268（反例只覆盖 parse/convert 阶段的 fail）
+问题：checkSemantics 只查调用与结果一一对应、runStarted/runEnded 配对、run 内有 turnStarted+input、位置事件带 display。不查 turnEnded 是否成对、turnEnded.reason 与 runEnded.reason 是否一致、runEnded.reason 与运行内容是否自洽（例如最后一条 assistant stopReason 为 stop 却收成 aborted，或带 payload.check 的复查标记没有对应运行）；turnStarted 落在运行外（open===null）时静默忽略（行 520-521）。第 1 条就是一份错的转换同时通过结构层（checkConvertedLog）与语义层的实例。测试里没有一条把“坏事件序列”喂给 checkSemantics 的用例：它是模块私有函数，转换器的输出按构造总满足它，所以把 checkSemantics 里任意一个 fail 删掉（或整个函数体清空）现有测试都不会失败（从代码推断，未实际变异；负载 70+ 未跑 qa-logs.test.ts）。计划“校验两层”的第二层因此等于没有被验证。
+建议修法：导出 checkSemantics（或经 `checkConvertedLog` 收一份手写的坏事件数组），补 3-4 条反例：同一运行内调用无结果、runEnded 缺 input、turnStarted 在运行外、复查标记悬空；并加上 turnEnded 成对与 reason 一致的检查。
+
+## 6. 建议 followLog 的补读失败在 abandon 路径上成为未处理的 rejection
+位置：src/qa/engine.ts:452-470、712-716
+问题：`ready = readAll().finally(...)` 只在 catchUp 里被 await。准备成功后服务端因门已关调用 abandon()（qa-service.ts:256-258），catchUp 不会被调用；若此时 api.log 补读 reject（内存存储上极少见），`ready` 无人处理，成为 unhandled rejection（Bun/Node 缺省会打印并可能使进程退出）。从代码推断，未复现。
+建议修法：创建时 `ready.catch(() => undefined)` 留一份已处理的引用，catchUp 仍 await 原 promise。
+
+## 7. 建议 变异验证结果：迁移的“交卷收口”与语义层没有测试守住，其余抽查的关键行为有
+位置：src/migrate/qa-logs.ts:420-424、369-371、507-551；src/qa/spoiler.ts:107-111
+做法：把 nb-story 的 src、testing、tests 复制到 /tmp/w47-review-r1o/mut/（node_modules 软链回 worktree，未改 worktree），逐个变异后跑 src/migrate/qa-logs.test.ts、src/cli/qa.test.ts、src/qa/spoiler.test.ts（基线：worktree 原样 20/20 通过）。
+- M1 checkSemantics 函数体直接 return：20 pass 0 fail（证实第 5 条）。
+- M2 不记交卷（run.answered 恒 null，交过卷的运行收成 completed、没有 result）：20 pass 0 fail。drawn() 比的是 createKernelTranscript 的消息，transcript 对 finished/completed 画法相同（nb-agent-ui kernel-transcript.ts:824 之后只区分 aborted/error），所以收口种类与 result.value 没有任何断言。当前没有消费方读它，影响小；但计划把它列为合成规则之一，建议在 qa-logs.test.ts 直接断言 graph-structured 两次运行的 runEnded{reason:"finished", result.value} 与原 answer 参数相同。
+- M3 位置事件 display.modelVisible 改 false：1 fail（有守）。
+- M4 spoiler 恒保留被换参数调用的 provider：1 fail（有守）。
+- M5 modelFailed 丢 HTTP 状态：1 fail（有守）。
+
+## 8. 建议 Lab 回放 fixture 的 `--check` 没接进任何测试或 CI
+位置：packages/neuro-book/scripts/record-lab-agent-replay.ts:1-12
+问题：脚本自带 `--check`（内核日志格式变了而 fixture 没重录时退出 1），本次实测 exit=0；但 package.json 与 .github 里都没有调用它，内核事件形状再变时只能靠 lab-agent-ui.e2e 的回放用例间接发现。低收益，可在 neuro-book 的某个单测里调 recordReplayEvents() 与 fixture 比对。
+
+## 9. 已核对、未发现问题的范围（不计入条数）
+第 5 面（删除的完整性）全仓 grep 被删符号与包名，除历史 ADR、提案、调研文档的叙述外没有残留引用；nb-harness CHANGELOG 删除清单与 `git show master:packages/nb-harness/src/index.ts` 的全部导出逐个对上，无漏项；bun.lock 与三个 package.json 的依赖删除一致。第 6 面 qa.md、models.md、runtime.md 证据链接的文件全部存在，runtime.md 142–144 引用的 ask.test.ts（130 退出，197 行）、server.test.ts（SIGTERM，159 行）、builtin-profiles.test.ts（invalid-initial，292 行），models.md 输出 24 的 omp.test.ts:336，qa.md 点名的“同一对话来回换接口”（engine.test.ts:907）、“不能续问（F8）”（583）均存在。第 3 面 spoiler 字段覆盖（toolCalls.args、toolStarted.args、toolResult 的 text/raw/details、modelFailed.partial、provider、thinking 与增量）未见泄漏，离线 calls 表按 callId 覆盖在调用 id 跨运行重复时只会多藏、不会少藏。v1–3 旧 Profile（initial 无 answer）的日志经探针 probe2.ts 转换与结构校验均通过。
+
+结论：阻断 0 / 重要 4（第 1、2、4、5 条）/ 建议 4（第 3、6、7、8 条）

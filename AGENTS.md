@@ -89,8 +89,8 @@ neuro-book/
 │   ├── neuro-book-legacy/          # 旧应用（Nuxt），只作参照；依赖照装，不检查不修改
 │   ├── nb-runtime/                 # 内核：生命周期、服务装配、插件、应用门禁、诊断；运行时依赖只有 TypeBox，前后端共用
 │   ├── nb-harness/                 # NeuroBook Agent harness 重构（w00002），将作为内置插件的基础
-│   ├── nb-profile/                 # Profile 加载与 JSX 渲染（w00002）
-│   ├── nb-session/                 # 会话日志（w00002）
+│   ├── nb-profile/                 # Profile 加载与 JSX 渲染（w00002；已停更，没有使用方）
+│   ├── nb-session/                 # 会话日志（w00002；已停更，没有使用方）
 │   ├── neuro-book-contracts/       # 跨包类型与合同（旧包依赖，交付链出口不再维护）
 │   ├── nb-memory/                  # episode、facts 与主体注册表
 │   ├── nb-history/                 # 操作日志、事件溯源与内容寻址快照
@@ -98,7 +98,7 @@ neuro-book/
 │   ├── nb-ui/                      # 共享 Vue UI 基础组件
 │   ├── nb-form/                    # 按数据 schema 画表单：核心只依赖 TypeBox，Vue 层用 nb-ui（w00027）
 │   ├── nb-layout/                  # 布局工具：核心纯 TS（布局树、尺寸求解、落点），Vue 层用 nb-ui（w00026）
-│   ├── nb-agent-ui/                # Agent 对话视图：核心纯 TS（含 harness 适配器），Vue 层用 nb-ui，Markdown 与编辑器由宿主注入（w00019）
+│   ├── nb-agent-ui/                # Agent 对话视图：核心纯 TS（含内核适配器），Vue 层用 nb-ui，Markdown 与编辑器由宿主注入（w00019）
 │   ├── nb-reader/                  # 章节阅读器：核心纯 TS（分页、手势判定、偏好），Vue 层用 nb-ui；小说站与应用的作者预览共用，不发布（w00062）
 │   ├── nb-markdown-core/           # Markdown 方言纯 TS 底座：判据、侧翼、颜色白名单、内置方言声明、写作字数与 marked 词法（零 Vue/TipTap/DOM，w00059）
 │   ├── nb-markdown/                # Markdown 的语言、编解码器与组件：只读显示、行内小块、提示词编辑器、编辑器扩展；建在 nb-ui 之上，宿主给目标分类（w00025）

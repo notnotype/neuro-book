@@ -11,9 +11,9 @@
 
 import type {BookSession} from "../core/api";
 import {searchTerms} from "../core/queries/search";
-import type {JsonValue, SessionEntry} from "@notnotype/nb-session";
+import {mapEventContent} from "@notnotype/nb-harness/kernel/helpers";
+import type {DeltaFrame, Issuer, JsonValue, LogEvent, OutboundContext, OutboundFilter} from "@notnotype/nb-harness/kernel/contracts";
 import type {Reach} from "./reach";
-import type {QaAgentEvent} from "./web-events";
 
 /** 整个值换成它：这个词在阅读位置之前没有结果。 */
 export const HIDDEN_VALUE = "（阅读位置之前没有结果）";
@@ -23,20 +23,13 @@ const HIDDEN_WORD = "（…）";
 const SUBJECT_KEYS = ["entity", "other", "query", "track", "perspective"] as const;
 const ID_LIKE = /^(?:[a-z]\d+(?:-\d+)?|\d+(?:\.\d+)?)$/u;
 
-type Loose = Readonly<Record<string, unknown>>;
-const isRecord = (value: unknown): value is Loose => typeof value === "object" && value !== null && !Array.isArray(value);
-
 export interface Visibility {
+    /** 阅读位置在这本书的最后：整本书都读过了，没有位置之后的词要藏，思考与参数都原样给人看。 */
+    readonly bounded: boolean;
     /** 工具参数：显示给人的词里有阅读位置之前搜不到的，整个值换成 `HIDDEN_VALUE`。`callId` 给了就记下被隐藏的词，供 `result` 用。 */
     args(args: Record<string, unknown>, callId?: string): Promise<Record<string, unknown>>;
-    /** 一条模型消息（assistant）：工具调用的参数同 `args`，思考块去掉；其它消息原样。 */
-    message<T>(message: T): Promise<T>;
     /** 工具结果文字里回显了这次调用被隐藏的词时，把词换掉。 */
     result(callId: string, text: string): string;
-    /** 会话日志条目：assistant 消息同 `message`，工具结果同 `result`。要按日志的先后顺序逐条传，工具结果依赖前面记下的词。 */
-    entry(entry: SessionEntry): Promise<SessionEntry>;
-    /** 推给网页的运行事件。 */
-    event(event: QaAgentEvent): Promise<QaAgentEvent>;
 }
 
 /** 阅读位置之前能不能搜到每个词的判断；`reach` 是这一问能到达的范围。 */
@@ -78,47 +71,81 @@ export function createVisibility(book: Pick<BookSession, "call">, reach: Reach):
         return output;
     }
 
-    async function messageOf<T>(input: T): Promise<T> {
-        if (!bounded || !isRecord(input) || input.role !== "assistant" || !Array.isArray(input.content)) return input;
-        const content: unknown[] = [];
-        for (const block of input.content) {
-            if (isRecord(block) && block.type === "thinking") continue;
-            if (isRecord(block) && block.type === "toolCall" && isRecord(block.arguments)) {
-                const callId = typeof block.id === "string" ? block.id : undefined;
-                // 流式的半截调用还带着一份原始的参数文字（`partialArgs`），换不掉就不带：只留视图用得到的几项。
-                content.push({type: block.type, id: block.id, name: block.name, arguments: await args({...block.arguments}, callId)});
-                continue;
-            }
-            content.push(block);
-        }
-        return {...input, content} as T;
-    }
-
     function result(callId: string, text: string): string {
         const hidden = hiddenByCall.get(callId);
         return hidden === undefined ? text : hidden.reduce((shown, token) => shown.split(token).join(HIDDEN_WORD), text);
     }
 
-    function scrubContent(callId: string, content: unknown): unknown {
-        if (!Array.isArray(content)) return content;
-        return content.map(block => (isRecord(block) && typeof block.text === "string" ? {...block, text: result(callId, block.text)} : block));
-    }
+    return {bounded, args, result};
+}
 
-    async function entry(input: SessionEntry): Promise<SessionEntry> {
-        if (!bounded || input.kind !== "agent_message" || !isRecord(input.message)) return input;
-        const message = input.message as Loose;
-        if (message.role === "assistant") return {...input, message: (await messageOf(message)) as JsonValue} as SessionEntry;
-        if (message.role === "toolResult" && typeof message.toolCallId === "string") {
-            return {...input, message: {...message, content: scrubContent(message.toolCallId, message.content)} as unknown as JsonValue} as SessionEntry;
+/** 查一次工具调用实际执行的参数（`OutboundContext.toolCall` 的形状）。 */
+type ToolCallOf = OutboundContext["toolCall"];
+
+/**
+ * 一条日志事件给人看的样子。只有读者是用户时才过滤（父会话、宿主读到的是原样）；会话日志本身与交给模型的内容不改。
+ *
+ * - 带参数与结果的字段由 `mapEventContent` 走遍（回复里的调用、`toolStarted` 实际执行的参数、收尾结果……），这里只写怎么换。
+ * - 工具结果要知道这次调用隐藏了哪些词：按 `toolCall` 查这次调用实际执行的参数、现算一遍，所以从中途读起（重连、重启、
+ *   离线读整份日志）也查得到，不依赖前面事件经过过滤器时记下的。
+ * - 阅读位置在书的中间时，思考整块去掉（回复与失败时留下的半截）：思考里常有位置之后的词，又没有出处核对；位置在书末时没有词要藏，原样给人看（同旧版）。
+ */
+async function filterEvent(visibility: Visibility, event: LogEvent, reader: Issuer, toolCall: ToolCallOf): Promise<LogEvent> {
+    if (reader.kind !== "user") return event;
+    const callId = event.type === "toolResult" ? (event.data as {callId: string}).callId : null;
+    const call = callId === null ? undefined : toolCall(callId);
+    if (callId !== null && call !== undefined) await visibility.args({...call.args}, callId);
+    const shown = await mapEventContent(event, {
+        text: (text, where) => (callId !== null && where.type === "toolResult" ? visibility.result(callId, text) : text),
+        args: async (args, where) => (await visibility.args({...args}, where.callId ?? undefined)) as typeof args,
+    });
+    const withoutThinking = <T extends {kind: string}>(blocks: readonly T[]): T[] => (visibility.bounded ? blocks.filter(block => block.kind !== "thinking") : [...blocks]);
+    if (shown.type === "assistant") {
+        const data = shown.data as {content: {kind: string}[]; toolCalls: {args: unknown; provider?: unknown}[]};
+        const original = (event.data as {toolCalls: {args: unknown}[]}).toolCalls;
+        // 适配器随调用存的 `provider`（例如流式拼参数时的原始 JSON `partialArgs`）带着换掉之前的词：参数被换过的调用整块去掉它，没换过的原样。
+        const toolCalls = data.toolCalls.map((call, index) => {
+            if (call.provider === undefined || JSON.stringify(call.args) === JSON.stringify(original[index]!.args)) return call;
+            const {provider: _provider, ...rest} = call;
+            return rest;
+        });
+        return {...shown, data: {...data, content: withoutThinking(data.content), toolCalls} as JsonValue};
+    }
+    if (shown.type === "modelFailed") {
+        const data = shown.data as {partial?: {kind: string}[]};
+        return data.partial === undefined ? shown : {...shown, data: {...data, partial: withoutThinking(data.partial)} as JsonValue};
+    }
+    return shown;
+}
+
+/**
+ * 交给内核的出站过滤（`createSession` 的 env）：`event` 见 `filterEvent`；`delta` 里思考与工具参数的增量（阅读位置在书中间时）整类不推，一个词可能
+ * 拆在两块里、逐块查不出来，完整的内容随事件过滤后到达；文字增量照推：答案由校验把关，日志里的文字同样不过滤
+ * （docs/specs/story/qa.md 输出 43）。
+ */
+export function spoilerFilter(visibility: Visibility): OutboundFilter {
+    return {
+        event: (event, reader, context) => filterEvent(visibility, event, reader, context.toolCall),
+        delta: (frame: DeltaFrame, reader) => (reader.kind === "user" && visibility.bounded && (frame.part === "thinking" || frame.part === "toolArgs") ? null : frame),
+    };
+}
+
+/**
+ * 离线版本（`qa.get` 读存下的整份会话日志给网页）：输入整份事件，交回给用户看的样子，次序与条数不变。工具参数从数组里查：
+ * 先扫一遍，回复里的调用记一份，`toolStarted` 的实际执行参数盖过它，与在线时 `OutboundContext.toolCall` 同一个口径。
+ */
+export async function spoilerFilterEvents(visibility: Visibility, events: readonly LogEvent[], reader: Issuer = {kind: "user"}): Promise<LogEvent[]> {
+    const calls = new Map<string, {tool: string; args: Readonly<Record<string, JsonValue>>}>();
+    for (const event of events) {
+        if (event.type === "assistant") {
+            for (const call of (event.data as {toolCalls: {id: string; tool: string; args: Readonly<Record<string, JsonValue>>}[]}).toolCalls) if (!calls.has(call.id)) calls.set(call.id, {tool: call.tool, args: call.args});
+        } else if (event.type === "toolStarted") {
+            const {callId, tool, args} = event.data as {callId: string; tool: string; args: Readonly<Record<string, JsonValue>>};
+            calls.set(callId, {tool, args});
         }
-        return input;
     }
-    async function event(input: QaAgentEvent): Promise<QaAgentEvent> {
-        if (!bounded) return input;
-        if (input.type === "message_start" || input.type === "message_update") return {...input, message: await messageOf(input.message)};
-        if (input.type === "tool_execution_end") return {...input, result: {content: scrubContent(input.toolCallId, input.result.content) as typeof input.result.content}};
-        return input;
-    }
-
-    return {args, message: messageOf, result, entry, event};
+    const shown: LogEvent[] = [];
+    // 逐条依次过：工具结果依赖前面的调用记下的词，不能并行。
+    for (const event of events) shown.push(await filterEvent(visibility, event, reader, callId => calls.get(callId)));
+    return shown;
 }

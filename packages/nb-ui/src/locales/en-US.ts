@@ -7,9 +7,6 @@ export default {
         cancel: "Cancel",
         failed: "That didn't work. You can try again.",
     },
-    banner: {
-        close: "Close",
-    },
     breadcrumb: {
         label: "Breadcrumb",
     },

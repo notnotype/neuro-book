@@ -4,6 +4,27 @@
 
 ## [Unreleased]
 
+### 不兼容的改动
+
+- 内置问答换到 nb-harness 新内核，会话日志改成内核格式：一场对话一个文件，第一行是会话头，其后每行一个事件。升级前留下的对话只能查看，不能续问；没有日志的旧记录照旧可看，不能续问。
+- `./contract` 里日志条目 `LogEntrySchema` 改名为 `LogEventSchema`，条目改成内核事件；`QaFrame` 的帧改成 `snapshot`（带 `events`）、`log`、`frame`（内核增量帧，不再合并）与 `ended`；`qa.get` 返回的 `log` 由条目数组改成 `{ok: true, events}` 或 `{ok: false, problem}`。
+- 问答记录里 `logFrom` 的含义改成这一轮第一个事件的序号（新对话的第一轮是 1）。
+- 问答的 Profile 改名 `story.qa`、版本 5，随问题发出的位置提醒成了事件 `story.qa/position`。
+
+### 新增
+
+- `nbstory qa migrate [--book <书>] [--apply] [--json]`：把升级前的问答日志转换成新格式，让网页上能看过程；缺省只预演，`--apply` 才写入，原日志先备份到书目录 `qa/legacy-logs/`。转换后的对话仍只能查看。
+
+### 改动
+
+- 给读者看的问答过程里，思考块一律不显示，设没设阅读位置都一样。
+- `nbstory qa rm <记录>` 会连 `qa/legacy-logs/` 里的备份一起删。
+- 问答页与设置页的提示出现、消失时不再推动页面内容：问答页顶栏下是固定高度的状态行（点开看全文），操作失败与保存结果用通知，读不出来的记录在对话区里说明；设置页的配置文件情况、抽取模型提醒写在固定高度的位置。
+
+### 移除
+
+- 不再依赖 `@notnotype/nb-profile` 与 `@notnotype/nb-session`。
+
 ## [0.3.0] - 2026-12-15
 
 ### 新增
