@@ -473,9 +473,9 @@ test.describe("设置页", () => {
         await page.locator("[data-settings-thinking]").click();
         await page.getByRole("option", {name: "推理档：高"}).click();
         await page.getByTestId("settings-save").click();
+        // 上一次保存的“已保存”通知还在离场动画里，文字上等不出这一次保存完成：等文件本身变。
+        await expect.poll(async () => JSON.parse(await readFile(configFile, "utf8")).model).toEqual({use: "custom/gpt-5.6-sol", thinking: "high"});
         await expect(page.locator("[data-notification-stack]")).toContainText("已保存");
-        written = JSON.parse(await readFile(configFile, "utf8"));
-        expect(written.model).toEqual({use: "custom/gpt-5.6-sol", thinking: "high"});
     });
 
     test("别处改过再保存：报冲突，重新载入后是别处写的内容；服务商表单里误贴的密钥不收、文件不变", async ({page}) => {
