@@ -154,9 +154,6 @@
         },
         "HeldItems": {
             "title": "Owned items"
-        },
-        "PlotlineCard": {
-            "title": "Plotline facts"
         }
     },
     "entry": {
@@ -1079,29 +1076,6 @@
         "empty": "Nothing yet",
         "retry": "Retry",
         "more": "Show more"
-    },
-    "plotline": {
-        "level": {
-            "main": "Main",
-            "side": "Side",
-            "unset": "Unset tier"
-        },
-        "status": {
-            "active": "Active",
-            "paused": "Paused",
-            "resolved": "Resolved",
-            "abandoned": "Abandoned",
-            "unset": "Unset status"
-        },
-        "themeLabel": "Theme",
-        "summaryLabel": "Summary",
-        "summaryEmpty": "Write a brief arc summary…",
-        "fillPlaceholder": "Fill in",
-        "corePeopleLabel": "Core characters",
-        "corePeopleEmpty": "No core characters yet",
-        "roleEmpty": "Role",
-        "addPerson": "Add core character",
-        "openInWorkshop": "View in Story Workshop"
     },
     "virtualTab": {
         "relEmpty": "No relationships recorded yet",

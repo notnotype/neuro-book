@@ -20,7 +20,7 @@ import type {Static} from "typebox";
 
 import type {CanonReads} from "./reads";
 
-export {BUILTIN_COMPONENTS, CANON_COMPONENTS_POINT, CANON_DIAGNOSTICS_POINT, CANON_MARKS_POINT, ORG_MAIN_PRESET, PERSON_COMPONENT, PERSON_MAIN_PRESET, PLOTLINE_COMPONENT, REL_COMPONENT} from "./components";
+export {BUILTIN_COMPONENTS, CANON_COMPONENTS_POINT, CANON_DIAGNOSTICS_POINT, CANON_MARKS_POINT, ORG_MAIN_PRESET, PERSON_COMPONENT, PERSON_MAIN_PRESET, REL_COMPONENT} from "./components";
 // 作者界面的贡献点（author-ui.md 输出 1、36，tags.md 的视图标签）：别的插件交界面时从这里取 id（跨插件只引对方的 shared/contracts.ts）。
 export {CANON_ENTRY_TABS_POINT} from "./entry-tabs";
 export {CANON_SIDEBAR_ITEMS_POINT} from "./sidebar-items";

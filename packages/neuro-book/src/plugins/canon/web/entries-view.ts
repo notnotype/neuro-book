@@ -43,7 +43,7 @@ const ROOT = "";
 /** 随窗口的视图状态。 */
 export interface EntriesViewState {
     readonly expanded: ShallowRef<readonly string[]>;
-    /** 作者是否已手动改动过展开状态，或已完成首次默认展开（人物/剧情线）。 */
+    /** 作者是否已手动改动过展开状态，或已完成首次默认展开（人物）。 */
     readonly expandedTouched?: ShallowRef<boolean>;
     /** 最后打开的条目；不在树里了就不显示选中。 */
     readonly selected: ShallowRef<string | undefined>;
@@ -71,8 +71,8 @@ export interface SidebarOverviewItem {
     readonly pageType?: string;
 }
 
-/** 首次打开侧栏时默认展开的两个分组（author-ui.md 输出 2）。 */
-const DEFAULT_EXPANDED_FOLDERS: readonly string[] = [ENTRY_KINDS.person, ENTRY_KINDS.plotline];
+/** 首次打开侧栏时默认展开的分组（author-ui.md 输出 2）。 */
+const DEFAULT_EXPANDED_FOLDERS: readonly string[] = [ENTRY_KINDS.person];
 
 export interface EntriesViewHostOptions {
     /** 窗口没有绑定项目时为 null。 */
@@ -167,7 +167,7 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                 handles.value = next;
             };
             watch([() => state.expanded.value, queryKey, visible], sync, {immediate: true});
-            // 首次打开（无作者手动收起记录时）默认展开「人物」与「剧情线」两个分组（author-ui.md 输出 2）。
+            // 首次打开（无作者手动收起记录时）默认展开「人物」分组（author-ui.md 输出 2）。
             let localTouched = state.expandedTouched?.value === true || state.expanded.value.length > 0;
             const markExpandedTouched = (): void => {
                 localTouched = true;

@@ -449,7 +449,7 @@ describe("条目页", () => {
         // “＋”里能加的：适用于人物的（形象、境界、技能、物品栏、关系，按类型登记的先后）在前，其余（徽章、物品、组织、地点、物种，同样按类型登记的先后）接在后面。
         const addable = () => (wrapper.findComponent(EntryPage).props("addable") as readonly {label: string}[]).map((item) => item.label);
         await waitUntil("能加的模块", () => addable().includes("徽章"));
-        expect(addable()).toEqual(["物品栏", "形象", "境界", "关系", "技能", "徽章", "物品", "组织", "地点", "剧情线", "物种"]);
+        expect(addable()).toEqual(["物品栏", "形象", "境界", "关系", "技能", "徽章", "物品", "组织", "地点", "物种"]);
         // 点“＋”开条目属性，焦点在模块一栏的搜索框：登记了的全部类型，按登记它的插件分组（别的插件的徽章归“插件”），标出条目上已经有的；
         // 人物的三个模板（输出 41）。
         const body = new DOMWrapper(document.body);

@@ -154,9 +154,6 @@
         },
         "HeldItems": {
             "title": "名下物品"
-        },
-        "PlotlineCard": {
-            "title": "剧情线资料"
         }
     },
     "entry": {
@@ -1079,29 +1076,6 @@
         "empty": "还没有",
         "retry": "重试",
         "more": "再显示更多"
-    },
-    "plotline": {
-        "level": {
-            "main": "主线",
-            "side": "支线",
-            "unset": "未设层级"
-        },
-        "status": {
-            "active": "进行中",
-            "paused": "暂停",
-            "resolved": "已收束",
-            "abandoned": "已放弃",
-            "unset": "未设状态"
-        },
-        "themeLabel": "主题",
-        "summaryLabel": "简介",
-        "summaryEmpty": "写一句这条剧情线的核心走向…",
-        "fillPlaceholder": "填写",
-        "corePeopleLabel": "核心人物",
-        "corePeopleEmpty": "还没有核心人物",
-        "roleEmpty": "担当角色",
-        "addPerson": "添加核心人物",
-        "openInWorkshop": "在故事编排中按此线查看"
     },
     "virtualTab": {
         "relEmpty": "还没有记下关系",

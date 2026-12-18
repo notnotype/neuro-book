@@ -60,7 +60,7 @@ async function open(page: Page): Promise<void> {
 const storyEntry = (page: Page) => page.locator("[data-tool-view=\"nbook.canon.entries\"]");
 const legacyPlotEntry = (page: Page) => page.locator("[data-tool-view=\"nbook.plot.sidebar\"]");
 const sidebarNav = (page: Page) => page.locator("[data-sidebar-items]");
-const plotPage = (page: Page, table: "workshop" | "secrets" | "ledger" | "decisions" | "goals") => page.locator(`[data-plot-page="${table}"]`);
+const plotPage = (page: Page, table: "secrets" | "ledger" | "decisions" | "goals") => page.locator(`[data-plot-page="${table}"]`);
 const entryPage = (page: Page) => page.locator("[data-entry-page]");
 const activeTabLabel = (page: Page) => page.locator("[data-editor-tab][aria-selected=\"true\"] [data-editor-tab-label]");
 const statusBar = (page: Page) => page.locator("[data-workbench-surface] > [data-grid-scope] > [data-leaf='statusbar']");
@@ -104,12 +104,12 @@ async function openEntry(page: Page, name: string, parents: readonly string[]): 
 
 const entryTab = (page: Page, name: string) => entryPage(page).getByRole("tab", {name: new RegExp(`^${name}`, "u")});
 
-test("验收 1：旧“剧情”活动栏入口已退役，统一“故事”侧栏列四项无框总览；谁知道什么按主体分组，哥哥就是星瑕一行写星瑕知道、星瑾不知道、读者从第 1 章第 8 段起知道；“没打算怎么揭”只剩条数那么多行", async ({page}) => {
+test("验收 1：旧“剧情”活动栏入口已退役，统一“故事”侧栏列三项无框总览；谁知道什么按主体分组，哥哥就是星瑕一行写星瑕知道、星瑾不知道、读者从第 1 章第 8 段起知道；“没打算怎么揭”只剩条数那么多行", async ({page}) => {
     await open(page);
     await expect(legacyPlotEntry(page)).toHaveCount(0);
     await expect(storyEntry(page)).toBeVisible();
     await openTable(page, "谁知道什么");
-    await expect(sidebarNav(page).getByRole("button")).toHaveText(["故事编排", "伏笔账本", "谁知道什么", "待定与约束"]);
+    await expect(sidebarNav(page).getByRole("button")).toHaveText(["伏笔账本", "谁知道什么", "待定与约束"]);
     await expect(sidebarNav(page).getByRole("button", {name: "谁知道什么", exact: true})).toHaveAttribute("data-active", "true");
     const table = plotPage(page, "secrets");
     await expect(table.locator("[data-secret-row]")).toHaveCount(5);
@@ -315,26 +315,8 @@ async function segmentsReadable(root: Locator): Promise<void> {
 }
 
 // 侧栏不在这里量：390 宽时工作台把侧栏让给编辑区。
-test("验收 6：故事编排双模式（写章编排 / 因果梳理）与待定与约束页可打开切换；390 与 600 像素宽时总览页与人物/秘密分页均无横向滚动", async ({page}) => {
+test("验收 6：待定与约束页可打开；390 与 600 像素宽时总览页与人物/秘密分页均无横向滚动", async ({page}) => {
     await open(page);
-    await openTable(page, "故事编排");
-    const workshop = plotPage(page, "workshop");
-    await expect(workshop).toHaveAttribute("data-workshop-mode", "write");
-    await workshop.locator("[data-workshop-mode-switch]").getByRole("radio", {name: "因果梳理"}).click();
-    await expect(workshop).toHaveAttribute("data-workshop-mode", "causal");
-    // 1600 宽下双侧栏开着时编辑区约 752px（略低于 NARROW_WORKSHOP=760），待收编收在抽屉按钮里。
-    if ((await workshop.getAttribute("data-workshop-narrow")) === "true") {
-        await workshop.locator("[data-toggle-left-drawer]").click();
-        await expect(workshop.locator("[data-causal-inbox]")).toBeVisible();
-        await workshop.locator("[data-toggle-left-drawer]").click();
-    } else {
-        await expect(workshop.locator("[data-causal-inbox]")).toBeVisible();
-    }
-    await workshop.locator("[data-causal-view-switch]").getByRole("radio", {name: "连线画布"}).click();
-    await expect(workshop.locator("[data-causal-canvas] svg")).toBeVisible();
-    await workshop.locator("[data-workshop-mode-switch]").getByRole("radio", {name: "写章编排"}).click();
-    await expect(workshop).toHaveAttribute("data-workshop-mode", "write");
-
     await openTable(page, "待定与约束");
     const decisions = plotPage(page, "decisions");
     await expect(decisions.locator("[data-decision-row]").first()).toBeVisible();
@@ -348,8 +330,6 @@ test("验收 6：故事编排双模式（写章编排 / 因果梳理）与待定
         }
         await page.setViewportSize({width: 1600, height: 900});
     };
-    await openTable(page, "故事编排");
-    await narrow(plotPage(page, "workshop"));
     await openTable(page, "待定与约束");
     await narrow(plotPage(page, "decisions"));
     await openTable(page, "谁知道什么");

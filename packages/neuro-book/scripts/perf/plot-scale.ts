@@ -277,7 +277,6 @@ const methodCases: readonly {readonly label: string; readonly method: string; re
     {label: "goals", method: "goals", input: {position: until, limit: 10}, paged: true},
     {label: "ledger", method: "ledger", input: {position: until, segment: "all", limit: 5}, paged: true},
     {label: "experience", method: "experience", input: {position: until, person: person(1), limit: 50}, paged: true},
-    {label: "plotLines", method: "plotLines", input: {position: until}, paged: false},
 ];
 const succeeded = async (label: string, reply: Promise<{readonly ok: boolean; readonly value?: {readonly cursor?: string}}>) => {
     const value = await reply;

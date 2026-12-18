@@ -18,7 +18,7 @@
 import type {Mark, StoryChangeDraft, TellingDraft, WriteRequest} from "@notnotype/nb-canon";
 import type {WorldService} from "@notnotype/nb-canon/node";
 
-import {PLOTLINE_COMPONENT, REL_COMPONENT} from "../../plugins/canon/shared/components";
+import {REL_COMPONENT} from "../../plugins/canon/shared/components";
 import {COMPONENT_IDS, MARK_IDS} from "../../plugins/plot/shared/declarations";
 import {uniqueOrders} from "./sample-orders";
 
@@ -122,21 +122,6 @@ export async function writePlotSample(service: WorldService, idOf: NameIndex, ch
         withPlot(sprite, [{id: k2, 程度: "knows"}, {id: k4, 程度: "suspects"}], []),
         withPlot(relatives, [], []),
     ]);
-
-    // 样本自带的剧情线条目补上内置剧情线模块（w00039 t48）。
-    const linePut = (name: string, fields: Record<string, unknown>): Puts[number] | null => {
-        try {
-            const id = idOf(name);
-            const entry = stored<StoredEntry>(service, {kind: "entry", id});
-            return {ref: {kind: "entry", id}, after: {...entry, init: {...entry.init, data: {...entry.init.data, plotline: {type: PLOTLINE_COMPONENT, version: 1, enabled: true, fields}}}}} as Puts[number];
-        } catch {
-            return null;
-        }
-    };
-    const linePuts = [
-        linePut("做个好哥哥", {层级: "main", 状态: "active", 主题: "弥补缺席的那几年", 核心人物: [{id: xia, 角色: "主角"}, {id: jin, 角色: "妹妹"}], 简介: "星瑕隐瞒身份照顾星瑾的日常与和解主线"}),
-    ].filter((item): item is Puts[number] => item !== null);
-    if (linePuts.length > 0) await publish(service, "剧情线属性", linePuts);
 
     // 已有的剧情变更补记谁在场；前史的逃脱另带“揭示给在场的人”，彗因此知道那几年是被软禁（在场推出）。
     type StoredChange = StoryChangeDraft & Record<string, unknown>;
