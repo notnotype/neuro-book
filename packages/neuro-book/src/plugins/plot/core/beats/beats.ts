@@ -5,7 +5,7 @@
  */
 
 import {changeLine, MAIN_LINE, resolveRecord, timeGroups} from "@notnotype/nb-canon/schema";
-import type {CanonReadView, Mark, RelativeAt, StoryChange, StoryChangeDraft, WriteRequest} from "@notnotype/nb-canon/schema";
+import type {CanonReadView, Mark, Patch, PluginRecord, RelativeAt, StoryChange, StoryChangeDraft, WriteRequest} from "@notnotype/nb-canon/schema";
 
 import {MARK_IDS, RECORD_IDS} from "../../shared/declarations";
 import {beatSceneIdOf, discardedBeatIds} from "./checks";
@@ -23,9 +23,12 @@ import {
     getChange,
     isForkAnchorBeat,
     isLiveEntry,
+    isRecordNameTaken,
+    isSimultaneousStatement,
     lineCutKey,
     lineForNewBeat,
     liveViewBeats,
+    nextPaletteColor,
     orderBlockedBy,
     ordinaryNeighbors,
     replaceMark,
@@ -35,7 +38,7 @@ import {
     truncateUtf16,
     WriteStage,
 } from "./helpers";
-import {compareBeats, findOuterChain, recordMapOf, sceneSpansOnLine, writtenBeatIdSet} from "./read";
+import {compareBeats, findOuterChain, listLabels, rawBeatLabelIdsOf, recordMapOf, sceneSpansOnLine, writtenBeatIdSet} from "./read";
 import type {SceneSpan} from "./read";
 import {buildPreviewRequest, normalizePreview} from "./types";
 import type {
@@ -270,6 +273,110 @@ export function composeSetBeatLabels(ctx: BeatWriteContext, beatId: string, labe
     const marks = replaceMark(draft.marks, MARK_IDS.labels, checked.labels.length === 0 ? null : {kind: MARK_IDS.labels, version: 1, labels: checked.labels});
     setDraftMarks(draft, marks);
     return {ok: true, puts: stage.puts(), receipt: {}};
+}
+
+/** 改一拍的一句话（1 到 200 UTF-16 码元；空串拒收）。 */
+export function composeSetBeatText(ctx: BeatWriteContext, beatId: string, text: string): BeatComposeResult {
+    const trimmed = text.trim();
+    if (trimmed === "" || trimmed.length > 200) {
+        return failCompose("invalid-input", {field: "text", max: 200});
+    }
+    const stage = new WriteStage(ctx.view);
+    const draft = stage.change(beatId);
+    if (draft === null) return failCompose("not-found", {change: beatId});
+    if (draft.text === trimmed) return {ok: true, puts: [], receipt: {noop: true}};
+    draft.text = trimmed;
+    return {ok: true, puts: stage.puts(), receipt: {}};
+}
+
+/** 改一拍的描述（可空，不超过 20 000 UTF-16 码元）。 */
+export function composeSetBeatDescription(ctx: BeatWriteContext, beatId: string, description: string): BeatComposeResult {
+    if (description.length > 20_000) {
+        return failCompose("invalid-input", {field: "description", max: 20_000});
+    }
+    const stage = new WriteStage(ctx.view);
+    const draft = stage.change(beatId);
+    if (draft === null) return failCompose("not-found", {change: beatId});
+    const next = description.trim() === "" ? undefined : description;
+    if (draft.description === next) return {ok: true, puts: [], receipt: {noop: true}};
+    if (next === undefined) delete draft.description;
+    else draft.description = next;
+    return {ok: true, puts: stage.puts(), receipt: {}};
+}
+
+/** 改一拍的参与者。 */
+export function composeSetBeatCast(ctx: BeatWriteContext, beatId: string, cast: NonNullable<StoryChangeDraft["cast"]>): BeatComposeResult {
+    const stage = new WriteStage(ctx.view);
+    const draft = stage.change(beatId);
+    if (draft === null) return failCompose("not-found", {change: beatId});
+    if (cast.length === 0) delete draft.cast;
+    else draft.cast = clone([...cast]);
+    return {ok: true, puts: stage.puts(), receipt: {}};
+}
+
+/**
+ * 改一拍的非“同时”时间说法（plot.beat-editor 输出 8）：默认保留已有的“同时”说法以免误拆同时组。
+ */
+export function composeSetBeatWhen(
+    ctx: BeatWriteContext,
+    beatId: string,
+    ownStatements: readonly BeatStatement[],
+    options: {readonly keepSimultaneous?: boolean} = {},
+): BeatComposeResult {
+    const stage = new WriteStage(ctx.view);
+    const draft = stage.change(beatId);
+    if (draft === null) return failCompose("not-found", {change: beatId});
+    const keepSim = options.keepSimultaneous !== false;
+    const existingSim = keepSim ? (draft.when ?? []).filter((stmt) => isSimultaneousStatement(stmt)) : [];
+    const merged = [...existingSim, ...ownStatements.map((stmt) => clone(stmt))];
+    if (merged.length === 0) delete draft.when;
+    else draft.when = merged;
+    return {ok: true, puts: stage.puts(), receipt: {}};
+}
+
+/** 改一拍的设定变化补丁列表（plot.beat-editor 输出 6）。 */
+export function composeSetBeatPatches(ctx: BeatWriteContext, beatId: string, patches: readonly Patch[]): BeatComposeResult {
+    const stage = new WriteStage(ctx.view);
+    const draft = stage.change(beatId);
+    if (draft === null) return failCompose("not-found", {change: beatId});
+    draft.patches = clone([...patches]);
+    return {ok: true, puts: stage.puts(), receipt: {}};
+}
+
+/** 一次写入新建标签并加到这一拍上（plot.beat-editor 输出 13：撤销一次两样都回去）。 */
+export function composeCreateLabelAndAttach(
+    ctx: BeatWriteContext,
+    beatId: string,
+    name: string,
+    options: {readonly id?: string; readonly color?: string} = {},
+): BeatComposeResult {
+    const trimmed = name.trim();
+    if (trimmed === "" || trimmed.length > 100) {
+        return failCompose("invalid-input", {field: "name", max: 100});
+    }
+    if (isRecordNameTaken(ctx.view, RECORD_IDS.label, trimmed)) {
+        return failCompose("name-taken", {kind: "label", name: trimmed});
+    }
+    const stored = getChange(ctx.view, beatId);
+    if (stored === null) return failCompose("not-found", {change: beatId});
+    const currentLabels = cleanLabelIdsForWrite(ctx.view, rawBeatLabelIdsOf(stored));
+    if (currentLabels.length >= 20) {
+        return failCompose("invalid-input", {field: "labels", max: 20});
+    }
+    const usedColors = new Set(listLabels(ctx.view).map((item) => item.data.color));
+    const color = options.color !== undefined && options.color.trim() !== "" ? options.color.trim() : nextPaletteColor(usedColors);
+    const labelId = options.id === undefined ? "tmp:label" : options.id.startsWith("tmp:") ? options.id : `tmp:${options.id}`;
+    const labelRecord: PluginRecord = {
+        id: labelId,
+        kind: RECORD_IDS.label,
+        version: 1,
+        data: {name: trimmed, color, hidden: false},
+    };
+    const stage = new WriteStage(ctx.view);
+    stage.putRecord(labelId, labelRecord);
+    const draft = stage.change(beatId)!;
+    setDraftMarks(draft, replaceMark(draft.marks, MARK_IDS.labels, {kind: MARK_IDS.labels, version: 1, labels: [...currentLabels, labelId]}));
+    return {ok: true, createdId: labelId, puts: stage.puts(), receipt: {}};
 }
 
 /* ---------- 输出 5：删一拍 ---------- */

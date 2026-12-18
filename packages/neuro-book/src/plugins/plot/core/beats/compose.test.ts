@@ -15,15 +15,21 @@ import {
     composeAddCause,
     composeCreateBeat,
     composeCreateFork,
+    composeCreateLabelAndAttach,
     composeDeleteBeat,
     composeRemoveCause,
     composeReorderBeat,
     composeReorderScene,
     composeSetBeatBooked,
+    composeSetBeatCast,
     composeSetBeatCertainty,
+    composeSetBeatDescription,
     composeSetBeatFlags,
     composeSetBeatLabels,
+    composeSetBeatPatches,
     composeSetBeatPlace,
+    composeSetBeatText,
+    composeSetBeatWhen,
     composeSetCauseNote,
     composeSetSimultaneous,
     previewForkUntold,
@@ -573,5 +579,42 @@ describe("plot.beats 失败码、整场拖动、标签/视角管理与建分叉�
         expect(composeJoinScene(ctxOf(w), {beatIds: [a]})).toMatchObject({ok: false, code: "scene-join", params: {reason: "too-few"}});
         expect(composeJoinScene(ctxOf(w), {beatIds: [a, u]})).toMatchObject({ok: false, code: "scene-join", params: {reason: "unordered"}});
         expect(composeJoinScene(ctxOf(w), {beatIds: [a, b]})).toMatchObject({ok: false, code: "scene-join", params: {reason: "not-linear-chain"}});
+    });
+
+    it("编辑一拍各字段组合与新建并附加标签一次写入、撤销一次全回", () => {
+        const w = new PlotWorld(["1"]);
+        const xia = w.person("星瑕");
+        const a = w.change({kind: "chapter", chapter: "1", key: 1}, {text: "拍 A"});
+        const b = w.change({kind: "chapter", chapter: "1", key: 2}, {text: "拍 B"});
+
+        // 建立同时组
+        apply(w, composeSetSimultaneous(ctxOf(w), b, a));
+        expect(getBeat(w, b).when?.length).toBe(1);
+
+        // 改一句话（空串拒收、相同 noop、合法写入）
+        expect(composeSetBeatText(ctxOf(w), b, "   ")).toMatchObject({ok: false, code: "invalid-input"});
+        expect(mustOk(composeSetBeatText(ctxOf(w), b, "拍 B")).receipt.noop).toBe(true);
+        apply(w, composeSetBeatText(ctxOf(w), b, "拍 B（改）"));
+        expect(getBeat(w, b).text).toBe("拍 B（改）");
+
+        // 改描述、参与者、时间（保留原有同时说法）、设定变化
+        apply(w, composeSetBeatDescription(ctxOf(w), b, "补充描述"));
+        apply(w, composeSetBeatCast(ctxOf(w), b, [{who: xia, role: "present"}]));
+        apply(w, composeSetBeatWhen(ctxOf(w), b, [{kind: "quote", quote: "傍晚", basis: {kind: "author"}}]));
+        apply(w, composeSetBeatPatches(ctxOf(w), b, []));
+        const updated = getBeat(w, b);
+        expect(updated.description).toBe("补充描述");
+        expect(updated.cast).toEqual([{who: xia, role: "present"}]);
+        expect(updated.when?.length).toBe(2);
+        expect(updated.when?.some((stmt) => stmt.kind === "quote" && stmt.quote === "傍晚")).toBe(true);
+
+        // 新建标签并加到这一拍上：一次修订同时建标签并挂标注，撤销一次两样都回去
+        const attached = apply(w, composeCreateLabelAndAttach(ctxOf(w), b, "暗线"));
+        const labelId = attached.ids[attached.ok.createdId!]!;
+        expect(beatLabels(w.view(), getBeat(w, b)).map((item) => item.id)).toEqual([labelId]);
+        expect(composeCreateLabelAndAttach(ctxOf(w), b, "暗线")).toMatchObject({ok: false, code: "name-taken"});
+
+        revert(w, attached.revision);
+        expect(beatLabels(w.view(), getBeat(w, b))).toEqual([]);
     });
 });

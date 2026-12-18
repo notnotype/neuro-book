@@ -35,6 +35,7 @@ import {remoteAuthor} from "./author";
 import {digest, fail, fitted, latest, lineViewOf, pagedList} from "./results";
 import type {Failure, Ok} from "./results";
 import {plotAuthorContract} from "../shared/author";
+import {plotBeatsContract} from "../shared/beats";
 import {plotWorldContract} from "../shared/contracts";
 import {checkDiagnostics} from "../core/checks/diagnostics";
 import {readerKnown, revealDependencies, secretLedger} from "../core/checks/ledgers";
@@ -44,6 +45,7 @@ import {plotModelContract} from "../shared/model";
 import {InstructionSnapshotSchema, plotInstructionsContract, type InstructionSnapshot} from "../shared/instructions";
 import {remoteCheckModels} from "./check-models";
 import {createChecks, writeBackDependencies} from "./checks";
+import {PlacementStore, remoteBeatsPlacement} from "./placement";
 import {PlotStore, type ChapterTable} from "./store";
 
 
@@ -196,19 +198,21 @@ export const plotProjectPlugin: PluginDefinition = {
         location: "project",
         activationEvents: ["onStartup"],
         dependencies: [{key: canonProjectKey}, {key: storageKey}, {key: diagnosticsKey}],
-        remoteProvides: [plotWorldContract, plotInstructionsContract, plotChecksContract, plotAuthorContract],
+        remoteProvides: [plotWorldContract, plotInstructionsContract, plotChecksContract, plotAuthorContract, plotBeatsContract],
         activate: async (context) => {
             const canon = context.services.require(canonProjectKey);
             const diagnostics = context.services.require(diagnosticsKey);
             const warn = (event: string, detail: string) => void diagnostics.record({level: "warn", event, message: detail, source: {plugin: descriptor.id}});
             // 落盘的表（这个项目实例的所有调用方与诊断计算共用，放在闭包里，不放模块级：同一进程里可以有几个项目）。读完才登记：读完之前
             // 剧情的诊断是“不完整”，不是“查过，没有发现”。读不出来时依赖这几张表的诊断不登记，一直标“不完整”。
-            const store = new PlotStore(context.services.require(storageKey), warn);
+            const storage = context.services.require(storageKey);
+            const store = new PlotStore(storage, warn);
+            const placementStore = new PlacementStore(storage, warn);
             const instructions = store.table<InstructionSnapshot>({key: "plot-instruction", shape: 1, schema: InstructionSnapshotSchema});
             const selfReports = store.table<SelfReport>({key: "plot-self-report", shape: 1, schema: SelfReportSchema});
             const records = store.table<CheckRecord>({key: "plot-check", shape: 2, schema: CheckRecordSchema});
             const dependencyTable = store.table<CheckDependencies>({key: "plot-check-deps", shape: 1, schema: CheckDependenciesSchema, cache: true});
-            const failed = await store.load(context.signal);
+            const [failed] = await Promise.all([store.load(context.signal), placementStore.load()]);
             const usable = failed === null;
             if (!usable) warn("plot.store.unavailable", `${failed.code}: ${failed.detail}`);
             const report = () => canon.reportDataVersion(store.dataVersion);
@@ -323,7 +327,8 @@ export const plotProjectPlugin: PluginDefinition = {
                 events: {},
             }));
             const authorRemote = provideRemote(plotAuthorContract, () => remoteAuthor(canon));
-            return {remote: [remote, instructionsRemote, checksRemote, authorRemote]};
+            const beatsRemote = provideRemote(plotBeatsContract, () => remoteBeatsPlacement(placementStore));
+            return {remote: [remote, instructionsRemote, checksRemote, authorRemote, beatsRemote]};
         },
     })],
 };

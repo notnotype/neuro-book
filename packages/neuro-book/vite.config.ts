@@ -75,6 +75,8 @@ export default defineConfig({
             "dom-accessibility-api",
             // 页面引擎的截图入口（@notnotype/nb-page-agent/capture）。
             "@zumer/snapdom",
+            // 因果网图分层排版引擎（在 Worker 中运行）。
+            "elkjs/lib/elk.bundled.js",
         ],
     },
     // 第三方许可清单（JSON）：应用的 npm 包据此生成 THIRD-PARTY-NOTICES.md（scripts/pack-app.ts），它不随页面发出去。
