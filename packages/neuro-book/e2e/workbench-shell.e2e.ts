@@ -76,6 +76,7 @@ const leafRects = (page: Page): Promise<Record<string, number[]>> => page.evalua
 const SESSIONS = PROJECT_TEST_VIEW;
 const EXPLORER = "nbook.explorer";
 const CONVERSATION = "nbook.agent.conversation";
+const CHAPTER_CHEAT = "nbook.plot.chapter-cheat";
 /** 内置容器“项目”：资源管理器与测试视图声明在它里面，活动栏上是一个入口（输出 22、41）。 */
 const PROJECT_CONTAINER = "nbook.workbench.project";
 
@@ -290,6 +291,16 @@ test.describe("产品页", () => {
         await expect(leaf(page, "sidebar")).toHaveCount(0);
         await expect(leaf(page, "auxiliarybar")).toHaveCount(0);
         const toggle = regionToggle(page, "auxiliarybar");
+        // 剧情插件的“本章小抄”默认也在右栏：先把它挪去底部面板并收起底部面板，让右栏只剩消息视图，再测拖空右栏。
+        const cheatEntry = page.locator(`[data-rail="auxiliarybar"] [data-tool-entry="view:${CHAPTER_CHEAT}"]`);
+        if (await cheatEntry.isVisible()) {
+            await cheatEntry.click();
+            await expect(page.locator(`[data-panel-tab="view:${CHAPTER_CHEAT}"]`)).toBeVisible();
+            await moveViaMenu(page, CHAPTER_CHEAT, "新容器（底部面板）");
+            const panelBtn = regionToggle(page, "panel");
+            if (await panelBtn.getAttribute("aria-pressed") === "true") await panelBtn.click();
+            await expect(content(page, CONVERSATION)).toBeVisible();
+        }
         // 消息视图只能停右栏或浮动（views 输出 22）：把右栏拖空用“浮动打开”，不能搬进侧栏。
         const containerBefore = (await saved(page))?.doc.panels[await sectionOf(page, CONVERSATION)]?.container ?? null;
         await moveViaMenu(page, CONVERSATION, "浮动");

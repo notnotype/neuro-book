@@ -1,6 +1,21 @@
 {
     "commands": {
         "category": "Plot",
+        "open-canvas": {
+            "title": "Open Plot Canvas"
+        },
+        "open-chapter-cheat": {
+            "title": "Open Chapter Sheet"
+        },
+        "open-dual-view": {
+            "title": "Open Dual Plot View"
+        },
+        "reveal-in-arrange": {
+            "title": "Reveal Chapter in Arrange"
+        },
+        "reveal-in-causal-net": {
+            "title": "Reveal Chapter in Causal Net"
+        },
         "open-causal-net": {
             "title": "Open Causal Net"
         },
@@ -19,6 +34,56 @@
         "open-goals": {
             "title": "Open Goals"
         }
+    },
+    "views": {
+        "chapter-cheat": {
+            "title": "Chapter Sheet"
+        }
+    },
+    "titleItems": {
+        "canvas": "Plot Canvas",
+        "cheat": "Chapter Sheet",
+        "dualView": "Dual Plot View"
+    },
+    "explorerItems": {
+        "arrange": "Reveal in Chapter Arrange",
+        "causalNet": "Reveal in Causal Net"
+    },
+    "overlay": {
+        "title": "Plot Canvas",
+        "modeSwitch": "Switch view",
+        "modeCausalNet": "Causal Net",
+        "modeArrange": "Chapter Arrange",
+        "modeDual": "Dual View",
+        "moveToTab": "Move to Tab",
+        "splitRight": "Split Right",
+        "close": "Close",
+        "closeHint": "Close (Esc)",
+        "offlineReadonly": "World service unavailable; read-only",
+        "staleSnapshot": "Failed to fetch latest world data; showing last snapshot"
+    },
+    "cheat": {
+        "beatCount": "{{written}} / {{total}} written",
+        "pinnedHint": "Active tab is not a chapter; showing last viewed chapter",
+        "noChapterTitle": "No chapter open",
+        "noChapterHint": "Open any chapter to automatically follow its beats and writing reminders here.",
+        "beatsHeading": "Chapter Beats",
+        "noBeats": "No beats arranged in this chapter yet",
+        "statusWritten": "Written",
+        "statusPlanned": "Planned",
+        "statusLost": "Unlinked",
+        "flashback": "Flashback",
+        "editBeat": "Edit beat",
+        "locateNet": "Locate in Causal Net",
+        "locateArrange": "Locate in Chapter Arrange",
+        "causedBy": "From: {{text}}",
+        "remindersHeading": "Foreshadowing & Guard Reminders",
+        "reminderOverdue": "Overdue decision",
+        "reminderPremise": "Premise changed",
+        "reminderGuard": "Guard alert",
+        "openCanvas": "Open Full Canvas",
+        "splitArrange": "Split Arrange Right",
+        "notChapterFile": "Selected file is not a binder chapter"
     },
     "sidebarItems": {
         "causal-net": {

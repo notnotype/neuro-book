@@ -287,6 +287,7 @@ function togglePinPov(povId: string) {
 }
 
 const narrow = computed(() => rootW.value < 760);
+const ultraNarrow = computed(() => rootW.value > 0 && rootW.value < 380);
 const narrowTopbar = computed(() => rootW.value < 1080);
 const sideOpen = ref<boolean>(props.initialSideOpen ?? true);
 const splitMotion = ref(false);
@@ -3559,7 +3560,7 @@ function onChapterHeadClick(chapterId: string) {
         class="sba"
         :class="[
             `is-${dir}`,
-            {'is-narrow': narrow, 'is-dragging': Boolean(drag), 'is-kbd-mode': kbdMode},
+            {'is-narrow': narrow, 'is-ultra-narrow': ultraNarrow, 'is-dragging': Boolean(drag), 'is-kbd-mode': kbdMode},
         ]"
         tabindex="-1"
         data-story-beat-arrange
@@ -4784,6 +4785,7 @@ function onChapterHeadClick(chapterId: string) {
     gap: 10px;
     height: 44px;
     padding: 0 12px;
+    overflow: hidden;
     background: var(--bg-panel);
     border-bottom: 1px solid var(--divider);
     z-index: 10;
@@ -4803,6 +4805,38 @@ function onChapterHeadClick(chapterId: string) {
 .sba-head-group.is-actions {
     flex: 1 1 0;
     justify-content: flex-end;
+}
+.sba.is-narrow .sba-head {
+    gap: 6px;
+    padding: 0 8px;
+}
+.sba.is-narrow .sba-head-group.is-context {
+    flex: 1 1 auto;
+    overflow: hidden;
+}
+.sba.is-narrow .sba-head-group.is-actions {
+    flex: 0 0 auto;
+    gap: 3px;
+}
+.sba.is-narrow .sba-ch-nav {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+}
+.sba.is-narrow .sba-ch-jump {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+}
+.sba.is-ultra-narrow .sba-head {
+    gap: 4px;
+    padding: 0 6px;
+}
+.sba.is-ultra-narrow .sba-ch-jump-t,
+.sba.is-ultra-narrow [data-ba-undo],
+.sba.is-ultra-narrow [data-ba-redo] {
+    display: none;
 }
 
 .sba-return-btn {

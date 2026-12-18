@@ -185,11 +185,12 @@ export interface EditorArea {
      */
     open(address: string, options: {readonly mode: "preview" | "permanent"; readonly editor?: string; readonly reveal?: "end" | "cursor"; readonly group?: string}): OpenResult;
     /**
-     * 打开一个页面（输出 33）：窗口里已经开着就切过去（连同它所在的组），否则在活动组开一个正式标签。带参数的页面给
-     * `arg`：标签的身份是页面 id 加参数，同一个参数已经开着才算开着。`restore` 抄到标签上，决定它刷新后恢不恢复。
+     * 打开一个页面（输出 33）：不指定 `group` 时窗口里已经开着就切过去（连同它所在的组），否则在活动组开一个正式标签。
+     * 指定 `group`（组 id 或 `"side"` 表示活动组右侧，没有就向右新建）时在目标组打开或将已打开的该页面移至目标组激活。
+     * 带参数的页面给 `arg`：标签的身份是页面 id 加参数，同一个参数已经开着才算开着。`restore` 抄到标签上，决定它刷新后恢不恢复。
      * 参数合不合页面的声明由调用方（命令）先查，这里不认识声明。
      */
-    openPage(id: string, options?: {readonly arg?: string; readonly restore?: boolean}): OpenResult;
+    openPage(id: string, options?: {readonly arg?: string; readonly restore?: boolean; readonly group?: string}): OpenResult;
     /** 记下页面标签最近一次得到的标题（输出 33），给恢复后还没点开的标签显示。 */
     rememberPageTitle(tabId: string, title: string): void;
     /** 记下页面标签此刻的图标（输出 53），刷新后先显示它。 */
@@ -1097,17 +1098,52 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         },
         openPage: (id, pageOptions = {}) => {
             if (disposed) return {ok: false, reason: editorText("refusal.disposed")};
+            if (pageOptions.group !== undefined && pageOptions.group !== "side" && !groups.groups.value.some((candidate) => candidate.id === pageOptions.group)) {
+                return {ok: false, reason: editorText("refusal.groupClosed")};
+            }
             const address = pageAddress(id, pageOptions.arg);
             const existing = groups.groups.value.flatMap((group) => group.tabs).find((tab) => tab.address === address);
+            if (pageOptions.group === undefined) {
+                if (existing !== undefined) {
+                    const found = groups.find(existing.id);
+                    if (found !== null && found.group.active !== existing.id && !leave(found.group.id)) return {ok: false, reason: refusal(found.group.id, "current")};
+                    groups.activate(existing.id);
+                    return {ok: true, tabId: existing.id};
+                }
+                if (!leave(groups.activeGroup.value)) return {ok: false, reason: refusal(groups.activeGroup.value, "current")};
+                pendingReveal.value = null;
+                const tab = groups.openPage(address, {restore: pageOptions.restore === true});
+                return {ok: true, tabId: tab.id};
+            }
+            const target = pageOptions.group === "side" ? groups.rightOf(groups.activeGroup.value) : pageOptions.group;
             if (existing !== undefined) {
                 const found = groups.find(existing.id);
-                if (found !== null && found.group.active !== existing.id && !leave(found.group.id)) return {ok: false, reason: refusal(found.group.id, "current")};
-                groups.activate(existing.id);
-                return {ok: true, tabId: existing.id};
+                if (found !== null) {
+                    if (target !== null && found.group.id === target) {
+                        if (found.group.active !== existing.id && !leave(found.group.id)) return {ok: false, reason: refusal(found.group.id, "target")};
+                        groups.activate(existing.id);
+                        return {ok: true, tabId: existing.id};
+                    }
+                    // 源组仅剩这一个页面标签且要求放到右侧空位时，不自己拆出空源组，保持原地激活。
+                    if (target === null && pageOptions.group === "side" && found.group.id === groups.activeGroup.value && found.group.tabs.length === 1) {
+                        groups.activate(existing.id);
+                        return {ok: true, tabId: existing.id};
+                    }
+                    if (found.group.active === existing.id && !leave(found.group.id)) return {ok: false, reason: refusal(found.group.id, "current")};
+                    if (target !== null && !leave(target)) return {ok: false, reason: refusal(target, target === groups.activeGroup.value ? "current" : "target")};
+                    const dest = target ?? groups.sideGroup();
+                    if (dest === found.group.id) {
+                        groups.activate(existing.id);
+                    } else {
+                        groups.moveTab(existing.id, {group: dest, partition: "normal", before: null});
+                    }
+                    return {ok: true, tabId: existing.id};
+                }
             }
-            if (!leave(groups.activeGroup.value)) return {ok: false, reason: refusal(groups.activeGroup.value, "current")};
+            if (target !== null && !leave(target)) return {ok: false, reason: refusal(target, target === groups.activeGroup.value ? "current" : "target")};
             pendingReveal.value = null;
-            const tab = groups.openPage(address, {restore: pageOptions.restore === true});
+            const dest = target ?? groups.sideGroup();
+            const tab = groups.openPage(address, {restore: pageOptions.restore === true, group: dest});
             return {ok: true, tabId: tab.id};
         },
         activate: (tabId, activateOptions = {}) => {
