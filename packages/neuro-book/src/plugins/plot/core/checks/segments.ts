@@ -1,14 +1,14 @@
 /**
  * 检查的单位：章里的一段线（docs/specs/plot/checks.md 输出 11）。一章按活页夹分段，段的身份是“这条线在本章里第几次出现”（`main#2`），
- * 只在本章段的线序变了时才变。候选读段的故事位置（输出 2）：普通章是章末，补叙段是声明的安放，与写手上下文同一个口径（`framesOf`）。
+ * 只在本章段的线序变了时才变。候选读段的故事位置（输出 2）：普通章是章末，补叙段是声明的那一拍之前（读不出时退回本章开头），与写手上下文同一个口径（`framesOf`）。
  */
 
 import {paragraphsOf} from "@notnotype/nb-canon/schema";
-import type {CanonReadView, EntryView, Mode, Placement, ReadPosition, StoryChange} from "@notnotype/nb-canon/schema";
+import type {CanonReadView, EntryView, Mode, ReadPosition, StoryChange} from "@notnotype/nb-canon/schema";
 
 import type {InstructionSnapshot} from "../../shared/instructions";
 import {framesOf, type Frame} from "../brief/context";
-import {changeIndex, effectiveTellingsByChapter} from "../change-index";
+import {effectiveTellingsByChapter, isPositionFailure} from "../change-index";
 
 export interface CheckSegment {
     /** 段的身份，例如 `main#2`。 */
@@ -22,7 +22,7 @@ export interface CheckSegment {
     readonly paragraphs: readonly string[];
     /** 候选读有效知情的位置。 */
     readonly position: ReadPosition;
-    /** 拼“写之前的集合”用的框架（章首或补叙的安放；写完以后条目的值按实际模式读）。 */
+    /** 拼“写之前的集合”用的框架（章首或补叙的那一拍之前；写完以后条目的值按实际模式读）。 */
     readonly frame: Frame;
 }
 
@@ -53,10 +53,16 @@ export function segmentsOf(view: CanonReadView, chapter: string, instruction: In
     });
 }
 
-/** 补叙的安放（依赖摘要要算到它那一章）；不是补叙时没有。 */
-export function flashbackOf(instruction: InstructionSnapshot | undefined): Placement | undefined {
+/** 补叙的那一拍 id（依赖摘要要算到它所在章）；不是补叙时没有。 */
+export function flashbackOf(instruction: InstructionSnapshot | undefined): string | undefined {
     const timeMode = instruction?.timeMode;
-    return timeMode !== undefined && typeof timeMode !== "string" && "flashback" in timeMode ? (timeMode.flashback as Placement) : undefined;
+    return timeMode !== undefined && typeof timeMode !== "string" && "flashback" in timeMode ? timeMode.flashback : undefined;
+}
+
+function positionKeyText(position: ReadPosition): string {
+    if (position.kind === "chapter") return `chapter|${position.chapter}|${position.edge}`;
+    if (position.kind === "before" || position.kind === "after") return `${position.kind}|${position.change}`;
+    return "initial";
 }
 
 /**
@@ -69,7 +75,7 @@ export function readAppeared(view: CanonReadView, id: string, position: ReadPosi
         positions = new Map();
         readCache.set(view, positions);
     }
-    const key = `${mode}|${position.kind === "chapter" ? `${position.chapter}|${position.edge}` : position.kind}`;
+    const key = `${mode}|${positionKeyText(position)}`;
     let reads = positions.get(key);
     if (reads === undefined) {
         reads = new Map();
@@ -79,7 +85,7 @@ export function readAppeared(view: CanonReadView, id: string, position: ReadPosi
     const known = reads.get(id);
     if (known !== undefined) return known;
     const read = view.entry(id, position, mode);
-    const found = read === null || read === "chapter-not-found" || read.deleted || !read.appeared ? null : read;
+    const found = read === null || isPositionFailure(read) || read.deleted || !read.appeared ? null : read;
     reads.set(id, found);
     return found;
 }
@@ -109,7 +115,10 @@ export function segmentOfQuote<S extends {readonly paragraphs: readonly string[]
     return first === undefined ? undefined : segments.find((segment) => segment.paragraphs.some((paragraph) => paragraph.includes(first)));
 }
 
-/** 这一段涉及的已写变更（输出 2）：讲述的发生点落在这一段的（包括安放在别处的补叙），加安放在本章、本章没有发生点的。 */
+/**
+ * 这一段涉及的已记账的拍（checks.md 输出 2）：正文讲述的发生点落在这一段的（含补叙讲述），
+ * 加在本章只有读取位置讲述（`edge !== undefined`）、没有正文讲述发生点的已记账的拍。
+ */
 export function writtenIn(segment: CheckSegment, chapter: string): StoryChange[] {
     const view = segment.view;
     const told = new Map<string, number[]>();
@@ -117,18 +126,19 @@ export function writtenIn(segment: CheckSegment, chapter: string): StoryChange[]
         if (item.owner.kind !== "change" || item.located.kind !== "found") continue;
         told.set(item.owner.id, [...(told.get(item.owner.id) ?? []), item.located.occurrence.paragraph]);
     }
-    const counts = (change: StoryChange | undefined): change is StoryChange => change !== undefined && change.kind === "written" && change.status === "active" && change.nature !== "fork" && (change.patches.length === 0 || view.outcome(change.id)?.applied === true);
+    const visible = new Map(view.changes({booked: true, status: "active", discarded: false}).map((change) => [change.id, change] as const));
+    const counts = (change: StoryChange | undefined): change is StoryChange =>
+        change !== undefined && change.booked === true && change.certainty !== "idea" && change.status === "active" && change.nature !== "fork" && (change.patches.length === 0 || view.outcome(change.id)?.applied === true);
     const inHere = (paragraphs: readonly number[]) => paragraphs.some((paragraph) => paragraph >= segment.from && paragraph <= segment.to);
     const found = new Map<string, StoryChange>();
-    for (const change of changeIndex(view).byChapter.get(chapter) ?? []) {
+    for (const change of visible.values()) {
         if (!counts(change)) continue;
         const paragraphs = told.get(change.id);
-        if (paragraphs === undefined || inHere(paragraphs)) found.set(change.id, change);
-    }
-    for (const [id, paragraphs] of told) {
-        if (!inHere(paragraphs) || found.has(id)) continue;
-        const change = view.object({kind: "change", id}) as StoryChange | undefined;
-        if (counts(change)) found.set(id, change);
+        if (paragraphs !== undefined) {
+            if (inHere(paragraphs)) found.set(change.id, change);
+            continue;
+        }
+        if (change.told.some((telling) => telling.edge !== undefined && telling.chapter === chapter)) found.set(change.id, change);
     }
     return [...found.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }

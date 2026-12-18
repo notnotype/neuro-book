@@ -12,7 +12,7 @@ import {dirname} from "node:path";
 import {tryLock} from "@notnotype/nb-flock";
 import type {FileLock} from "@notnotype/nb-flock";
 
-import type {CosmosFtsSearchHit, CosmosItemUpsertInput, CosmosStorageService} from "../shared/contracts";
+import type {CosmosFtsSearchHit, CosmosItemUpsertedEvent, CosmosItemUpsertInput, CosmosStorageService} from "../shared/contracts";
 import {toFtsMatchQuery} from "./keys";
 import {applyCosmosMigrations} from "./schema";
 
@@ -75,23 +75,24 @@ export function openCosmosDatabase(options: OpenCosmosDatabaseOptions): CosmosDa
         `INSERT INTO items (
             id, source_id, story_id, external_key, content_fingerprint,
             source_kind, content_kind, title, summary, content_text,
-            content_blocks_json, web_url, author_name, author_handle, media_json,
+            content_blocks_json, web_url, author_name, author_handle, media_json, platform_meta_json,
             signal_score, signal_flags_json, published_at, captured_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     const updateItem = db.query(
         `UPDATE items SET
             story_id = ?, content_fingerprint = ?, content_kind = ?,
             title = ?, summary = ?, content_text = ?, content_blocks_json = ?,
-            web_url = ?, author_name = ?, author_handle = ?, media_json = ?,
+            web_url = ?, author_name = ?, author_handle = ?, media_json = ?, platform_meta_json = ?,
             signal_score = ?, signal_flags_json = ?, published_at = ?, updated_at = ?
         WHERE id = ?`,
     );
-    // 指纹不含附件与作者账号（它们不是“内容修订”），指纹相同时仍要把这两列刷新到最新值。
+    // 指纹不含附件、作者账号与平台扩展元数据（它们不是“内容修订”），指纹相同时仍要把这三列刷新到最新值。
     const refreshMetadata = db.query(
         `UPDATE items SET
             media_json = COALESCE(?, media_json),
-            author_handle = COALESCE(?, author_handle)
+            author_handle = COALESCE(?, author_handle),
+            platform_meta_json = COALESCE(?, platform_meta_json)
         WHERE id = ?`,
     );
     const deleteFts = db.query("DELETE FROM items_fts WHERE item_id = ?");
@@ -113,11 +114,23 @@ export function openCosmosDatabase(options: OpenCosmosDatabaseOptions): CosmosDa
     );
 
     let closed = false;
+    const itemUpsertedListeners = new Set<(event: CosmosItemUpsertedEvent) => void>();
+
+    const notifyItemUpserted = (event: CosmosItemUpsertedEvent): void => {
+        if (!event.created && !event.changed) return;
+        for (const listener of [...itemUpsertedListeners]) {
+            try {
+                listener(event);
+            } catch {
+                // 监听方异常不阻断采集主事务结果。
+            }
+        }
+    };
 
     const transaction = <T>(fn: (database: Database) => T): T => db.transaction(() => fn(db))();
 
-    const upsertItemWithFts = (input: CosmosItemUpsertInput): {readonly id: string; readonly created: boolean; readonly changed: boolean} =>
-        transaction(() => {
+    const upsertItemWithFts = (input: CosmosItemUpsertInput): {readonly id: string; readonly created: boolean; readonly changed: boolean} => {
+        const outcome = transaction(() => {
             const existing = selectExisting.get(input.sourceId, input.externalKey);
             if (existing === null) {
                 insertItem.run(
@@ -136,6 +149,7 @@ export function openCosmosDatabase(options: OpenCosmosDatabaseOptions): CosmosDa
                     input.authorName ?? null,
                     input.authorHandle ?? null,
                     input.mediaJson ?? null,
+                    input.platformMetaJson ?? null,
                     input.signalScore ?? 0,
                     input.signalFlagsJson ?? "[]",
                     input.publishedAt ?? null,
@@ -154,7 +168,7 @@ export function openCosmosDatabase(options: OpenCosmosDatabaseOptions): CosmosDa
             }
 
             if (existing.content_fingerprint === input.contentFingerprint) {
-                refreshMetadata.run(input.mediaJson ?? null, input.authorHandle ?? null, existing.id);
+                refreshMetadata.run(input.mediaJson ?? null, input.authorHandle ?? null, input.platformMetaJson ?? null, existing.id);
                 return {id: existing.id, created: false, changed: false};
             }
 
@@ -170,6 +184,7 @@ export function openCosmosDatabase(options: OpenCosmosDatabaseOptions): CosmosDa
                 input.authorName ?? null,
                 input.authorHandle ?? null,
                 input.mediaJson ?? null,
+                input.platformMetaJson ?? null,
                 input.signalScore ?? 0,
                 input.signalFlagsJson ?? "[]",
                 input.publishedAt ?? null,
@@ -186,6 +201,9 @@ export function openCosmosDatabase(options: OpenCosmosDatabaseOptions): CosmosDa
             );
             return {id: existing.id, created: false, changed: true};
         });
+        notifyItemUpserted({...outcome, sourceKind: input.sourceKind});
+        return outcome;
+    };
 
     const searchItemsFts = (query: string, limit = 20): CosmosFtsSearchHit[] => {
         const safeMatch = toFtsMatchQuery(query);
@@ -206,9 +224,16 @@ export function openCosmosDatabase(options: OpenCosmosDatabaseOptions): CosmosDa
         transaction,
         upsertItemWithFts,
         searchItemsFts,
+        onItemUpserted(listener) {
+            itemUpsertedListeners.add(listener);
+            return () => {
+                itemUpsertedListeners.delete(listener);
+            };
+        },
         close() {
             if (closed) return;
             closed = true;
+            itemUpsertedListeners.clear();
             try {
                 db.close(false);
             } finally {

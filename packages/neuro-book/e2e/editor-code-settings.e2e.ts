@@ -12,7 +12,7 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 let tmp = "";
@@ -88,6 +88,7 @@ async function setUserSettings(page: Page, values: Readonly<Record<string, unkno
 
 test("缺省推测缩进：两格、四格与制表符的文件里 Tab 各插入自己的缩进；关掉推测后当前与停放的文件都按 Tab 宽度插空格，再打开推测时重新推测", async ({page}) => {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
 
     await openFile(page, "code/two.py");
@@ -119,6 +120,7 @@ test("缺省推测缩进：两格、四格与制表符的文件里 Tab 各插入
 
 test("字号、行号、缩略图、换行即时生效，编辑器不重建", async ({page}) => {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await openFile(page, "code/four.py");
     await setUserSettings(page, {}, 14);

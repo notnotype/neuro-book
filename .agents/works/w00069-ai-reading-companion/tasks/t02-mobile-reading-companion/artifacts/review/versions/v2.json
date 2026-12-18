@@ -1,0 +1,84 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00069-ai-reading-companion",
+    "taskId": "t02-mobile-reading-companion",
+    "artifactId": "review",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "移动端沉浸陪读阅读器 · 第 2 轮精修（重做防剧透设定轻卡 + 陪读聊天美学）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "bfac7327b22fa521a421ab603f0086dec35e934d8a9eb68b3403daed27fe65d3",
+    "files": [
+        "index.html",
+        "r1/mobile-reading-companion.html",
+        "r1/shots/m-chrome-open.webp",
+        "r1/shots/m-dark-sheet.webp",
+        "r1/shots/m-light-immersive.webp",
+        "r1/shots/m-settings-and-ch2.webp",
+        "r1/shots/m-sheet-cast-and-canon.webp",
+        "r1/shots/m-sheet-companion.webp",
+        "r2/mobile-reading-companion-v2.html",
+        "r2/shots/m2-canon-card-dark.webp",
+        "r2/shots/m2-canon-card-light.webp",
+        "r2/shots/m2-chat-dark.webp",
+        "r2/shots/m2-chat-light.webp"
+    ],
+    "questions": [
+        {
+            "id": "t02-mobile-signoff",
+            "type": "single",
+            "label": "这套移动端沉浸陪读形态与美学手感定稿吗？",
+            "options": [
+                {
+                    "value": "approve-mobile-v1",
+                    "label": "定稿通过，排入 w00069 编码落地（推荐）"
+                },
+                {
+                    "value": "tweak-mobile",
+                    "label": "大方向可以，再微调一轮局部细节"
+                },
+                {
+                    "value": "hold-mobile",
+                    "label": "暂缓移动端，先集中做 PC 端"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t02-mobile-v2-signoff",
+            "type": "single",
+            "label": "重做后的防剧透设定轻卡与陪读聊天抽屉满意吗？",
+            "options": [
+                {
+                    "value": "approve-mobile-v2",
+                    "label": "满意，定稿收口并排入编码（推荐）"
+                },
+                {
+                    "value": "tweak-mobile-v2",
+                    "label": "还需继续微调（见下方说明）"
+                },
+                {
+                    "value": "hold-mobile-v2",
+                    "label": "先归档延后排期"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-17T08:50:53.785Z"
+}

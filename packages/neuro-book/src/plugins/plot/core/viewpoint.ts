@@ -12,9 +12,11 @@
  * 每次返回了占位就经 `audit` 记一条（被挡的对象），与内核视图的拒绝记在同一份审计里。
  */
 
+import {changeLine} from "@notnotype/nb-canon/schema";
 import type {CanonReadView, EntryView, ReadPosition, StoryChange, ViewedReads} from "@notnotype/nb-canon/schema";
 
 import {DEFAULT_SECRECY, ENTRY_TYPES, type Secrecy} from "../shared/declarations";
+import {isPositionFailure} from "./change-index";
 import {experienceChanges, knowingChangesOf, knowingIndex, type KnowingChange, type KnowingIndex, type KnowingRow} from "./knowledge";
 
 export interface ViewpointGrant {
@@ -34,7 +36,9 @@ export type ViewpointEntry =
 export interface ExperienceItem {
     readonly id: string;
     readonly at: StoryChange["at"];
+    readonly line: string;
     readonly text: string;
+    readonly description?: string;
     /** 同时在场的人：没建条目的给 `label`；用了马甲而 V 不知道揭穿它的知识点时只给马甲（`who` 是马甲）。 */
     readonly cast: readonly ({readonly label: string} | {readonly who: string; readonly as?: string})[];
     /** 这条变更让 V 的有效知情起的变化（含去掉一行）。 */
@@ -71,7 +75,7 @@ export class Viewpoint {
 
     #computeReadability(entry: string): Readability {
         const read = this.view.entry(entry, this.grant.until, "actual");
-        if (read === null || read === "chapter-not-found") return {kind: "content"};
+        if (read === null || isPositionFailure(read)) return {kind: "content"};
         const stored = this.view.object({kind: "entry", id: entry}) as {type?: string; init?: {data?: Record<string, {fields?: Record<string, unknown>}>}} | undefined;
         if (stored?.type === ENTRY_TYPES.goal) {
             // 删掉的目标读出来是墓碑（没有命名空间、留着名字）：按存下来的初值找它的“隐秘”，删除不等于对谁都解密。
@@ -96,7 +100,7 @@ export class Viewpoint {
 
     #nameOf(entry: string): string | null {
         const read = this.view.entry(entry, this.grant.until, "actual");
-        return read === null || read === "chapter-not-found" || read.deleted ? null : read.name;
+        return read === null || isPositionFailure(read) || read.deleted ? null : read.name;
     }
 
     /** 读一个条目（输出 9 的前两条）。 */
@@ -112,7 +116,7 @@ export class Viewpoint {
         }
         const read = this.viewed.entry(id, undefined, "actual");
         if (read === "view-denied") return read;
-        if (read === "chapter-not-found" || read === "line-not-found" || read.view === null) return "not-found";
+        if (typeof read === "string" || read.view === null) return "not-found";
         const blocked = new Set<string>();
         const filtered = this.#filterEntry(read.view, blocked);
         const children = this.view.entries()
@@ -123,7 +127,7 @@ export class Viewpoint {
                     return [];
                 }
                 const childView = this.view.entry(child.id, this.grant.until, "actual");
-                if (childView === null || childView === "chapter-not-found" || !childView.appeared) return [];
+                if (childView === null || isPositionFailure(childView) || !childView.appeared) return [];
                 return [{id: child.id, name: childView.name, type: child.type}];
             });
         if (blocked.size > 0) this.audit("viewpoint.entry", [...blocked]);
@@ -200,7 +204,9 @@ export class Viewpoint {
         const items = present.changes.map((change): ExperienceItem => ({
             id: change.id,
             at: change.at,
+            line: changeLine(change),
             text: change.text,
+            ...(change.description === undefined ? {} : {description: change.description}),
             // 只给同时在场的人：只被提到的（`mentioned`）不在场，给出来就漏了“他也在”这件没发生的事（model.md 输出 29）。
             cast: (change.cast ?? []).filter((member) => member.role === "present" && member.who !== viewer && member.as !== viewer).map((member) => {
                 if (member.who === undefined) return {label: member.label ?? ""};
@@ -220,7 +226,7 @@ export class Viewpoint {
         for (const point of this.view.entries()) {
             if (point.deleted === true || point.type !== ENTRY_TYPES.point) continue;
             const read = this.view.entry(point.id, this.grant.until, "actual");
-            if (read === null || read === "chapter-not-found") continue;
+            if (read === null || isPositionFailure(read)) continue;
             const unmasks = (read.namespaces.point?.fields.揭穿?.value as {ref?: unknown} | null | undefined)?.ref;
             if (unmasks !== alias) continue;
             const row = this.#index.effective(this.grant.viewer, point.id);
@@ -240,7 +246,7 @@ export class Viewpoint {
             const own = this.#index.effective(viewer, row.point);
             if (own?.程度 !== "knows" && own?.程度 !== "suspects") return false;
             const read = this.view.entry(row.point, this.grant.until, "actual");
-            const secrecy = read === null || read === "chapter-not-found" ? DEFAULT_SECRECY : ((read.namespaces.point?.fields.保密?.value as Secrecy | null | undefined) ?? DEFAULT_SECRECY);
+            const secrecy = read === null || isPositionFailure(read) ? DEFAULT_SECRECY : ((read.namespaces.point?.fields.保密?.value as Secrecy | null | undefined) ?? DEFAULT_SECRECY);
             return secrecy === "common" || secrecy === "trade";
         });
     }

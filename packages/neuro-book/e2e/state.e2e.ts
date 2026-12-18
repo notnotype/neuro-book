@@ -16,7 +16,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 // 同时带来 `window.__nbRemoteProbe` 的全局类型。
 import type {StateProbeDebug} from "nbook/web/testing/remote-probe";
 
-import {startDevSession, startProbeServer} from "./fixtures";
+import {enterIdeMode, startDevSession, startProbeServer} from "./fixtures";
 import type {ProbeServer} from "./fixtures";
 
 let tmp = "";
@@ -38,6 +38,7 @@ async function twoTabs(browser: Browser): Promise<readonly [Page, Page]> {
     const pages = [await context.newPage(), await context.newPage()] as const;
     for (const page of pages) {
         await page.goto(new URL("/workbench", server.url).href);
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
         await expect.poll(() => page.evaluate(() => window.__nbRemoteProbe?.state.pair().ready ?? false)).toBe(true);
     }

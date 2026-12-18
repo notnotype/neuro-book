@@ -10,6 +10,8 @@ import type {ConsumerIdentity} from "@notnotype/nb-runtime/services";
 import type {CoreSettings, JsonValue, ModelPort, ModelRequest, ModelResponse, ToolDeclaration} from "@notnotype/nb-harness/kernel/contracts";
 
 import {TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
+import {CANON_CAUSAL_CHECKS_POINT, ON_CANON_CAUSAL_CHECKS} from "nbook/plugins/canon/shared/contracts";
+import type {CanonFailure, CausalChecks} from "nbook/plugins/canon/shared/contracts";
 import {modelsKey} from "nbook/plugins/models/shared/contracts";
 import {projectsKey} from "nbook/shared/projects";
 
@@ -17,6 +19,7 @@ import {descriptor} from "../plugin";
 import {PLOT_OBJECT_ACTIVATION, PLOT_OBJECT_CONTRIBUTIONS, plotObjectMethods} from "./agent-plot";
 import {ANSWER_SCHEMAS, ZERO_USAGE} from "../shared/checks";
 import type {AnswerKind, CheckRole, CheckUsage} from "../shared/checks";
+import {plotWorldContract} from "../shared/contracts";
 import {plotModelContract} from "../shared/model";
 import type {AskOutcome} from "../shared/model";
 const ROLES: Readonly<Record<CheckRole, string>> = {ledger: "main", reader: "fast"};
@@ -92,22 +95,39 @@ export function plotModelImplementation(port: ModelPort | null, consumer: Pick<C
     };
 }
 
+const CAUSAL_CHECKS_ID = `${descriptor.id}.causal-checks`;
+
 export const plotServerPlugin: PluginDefinition = {
     id: descriptor.id,
     entries: [defineEntry({
         id: "server",
         location: "server",
-        activationEvents: [...PLOT_OBJECT_ACTIVATION],
+        activationEvents: [...PLOT_OBJECT_ACTIVATION, ON_CANON_CAUSAL_CHECKS],
         dependencies: [{key: modelsKey, required: false}, {key: projectsKey, required: false}],
-        contributions: [...PLOT_OBJECT_CONTRIBUTIONS],
+        contributions: [...PLOT_OBJECT_CONTRIBUTIONS, {capability: CANON_CAUSAL_CHECKS_POINT, id: CAUSAL_CHECKS_ID, declaration: {}}],
         remoteProvides: [plotModelContract],
         activate: async (context) => {
             const [models, projects] = await Promise.all([context.services.resolve(modelsKey), context.services.resolve(projectsKey)]);
             const port = models.status === "resolved" ? models.instance.port() : null;
             const agentServices = {projects: projects.status === "resolved" ? projects.instance : null, remote: context.remote};
+            const causalChecks: CausalChecks = {
+                matching: async (kind, scope) => {
+                    const result = await context.remote.use(plotWorldContract).at({project: scope.project}).causalCheck({kind, line: scope.line, position: scope.position});
+                    if (!result.ok) {
+                        if (result.code === "plot" && typeof result.detail === "object" && result.detail !== null && "code" in result.detail) {
+                            return result.detail as CanonFailure;
+                        }
+                        return {code: result.code, ...(result.detail === undefined ? {} : {detail: result.detail})};
+                    }
+                    return new Set(result.value as readonly string[]);
+                },
+            };
             return {
                 remote: [provideRemote(plotModelContract, (consumer) => plotModelImplementation(port, consumer))],
-                contributions: {[TOOLS_POINT]: plotObjectMethods(agentServices)},
+                contributions: {
+                    [TOOLS_POINT]: plotObjectMethods(agentServices),
+                    [CANON_CAUSAL_CHECKS_POINT]: {[CAUSAL_CHECKS_ID]: causalChecks},
+                },
             };
         },
     })],

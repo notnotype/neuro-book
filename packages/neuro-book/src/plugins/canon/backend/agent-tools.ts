@@ -7,7 +7,7 @@
  */
 
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
-import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import type {ContributionHandle, ContributionReceiver, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {agentTool, TOOLS_POINT} from "@notnotype/nb-plugin-sdk/agent";
 import type {AgentToolImplementation} from "@notnotype/nb-plugin-sdk/agent";
 import type {ToolResult} from "@notnotype/nb-harness/kernel/contracts";
@@ -19,20 +19,26 @@ import {descriptor} from "../plugin";
 import {CANON_ENTRY_KINDS_POINT, entryKindsPoint, mergeEntryKinds} from "../shared/entry-kinds";
 import type {EntryKindDeclaration} from "../shared/entry-kinds";
 import {fieldsText} from "../shared/agent-fields";
+import {CANON_CAUSAL_CHECKS_POINT, CANON_CAUSAL_CHECKS_PREFIX, causalChecksPoint, ON_CANON_CAUSAL_CHECKS} from "../shared/contracts";
+import type {CausalChecks} from "../shared/contracts";
 import {BLOCK_PAGE, candidateText, contextOf, entryOf, failed, head, publishEdits, resolveEntry, withWorld, worldFailed} from "./agent-core";
 import type {Call, CanonAgentServices} from "./agent-core";
 import {CANON_OBJECT_ACTIVATION, CANON_OBJECT_CONTRIBUTIONS, canonObjectMethods} from "./agent-object";
 import {resolveField} from "./agent-names";
 import {clip, impactText, WRITE_OPS} from "./agent-text";
+import {ON_PROJECT_TEMPLATE_SECTIONS, PROJECT_TEMPLATE_SECTIONS_POINT} from "nbook/plugins/projects/shared/contracts";
+import {canonTemplateSections, CANON_TEMPLATE_SECTION_CONTRIBUTIONS} from "./template-sections";
 
 export const AGENT_TOOL_IDS = {lookup: "nbook.canon.lookup", tree: "nbook.canon.tree", read: "nbook.canon.read", write: "nbook.canon.write"} as const;
 
 /** 读取位置的参数：初值，或某一章（章 id 或从 1 数的序号）的开头、末尾；不给时是最后一章末尾。 */
 const AT = {
-    description: "读取位置。\"initial\" 是最初：什么都没套，连前史也没套；{chapter, edge} 是某一章的开头（start）或末尾（end，缺省），chapter 写章 id 或从 1 数的序号。不给时是最后一章末尾。",
+    description: "读取位置。\"initial\" 是最初：什么剧情都没套；{chapter, edge} 是某一章的开头（start）或末尾（end，缺省），chapter 写章 id 或从 1 数的序号；{before: 变更 id}、{after: 变更 id} 是某一拍之前、之后（拍要有先后；可另写 line 指世界线，缺省是那一拍所在的线）。不给时是最后一章末尾。",
     anyOf: [
         {type: "string", enum: ["initial"]},
         {type: "object", properties: {chapter: {type: ["string", "integer"]}, edge: {type: "string", enum: ["start", "end"]}}, required: ["chapter"], additionalProperties: false},
+        {type: "object", properties: {before: {type: "string"}, line: {type: "string"}}, required: ["before"], additionalProperties: false},
+        {type: "object", properties: {after: {type: "string"}, line: {type: "string"}}, required: ["after"], additionalProperties: false},
     ],
 } as const;
 
@@ -347,21 +353,41 @@ export const CANON_AGENT_TOOL_CONTRIBUTIONS = [lookup.contribution, tree.contrib
 export const canonServerPlugin: PluginDefinition = {
     id: descriptor.id,
     // 种类的登记是顶层声明，服务端实例里也要定义贡献点才登记（plugin-manifest.md 输出 10、11）。
-    contributionPoints: [entryKindsPoint],
+    contributionPoints: [entryKindsPoint, causalChecksPoint],
+    activationEventPrefixes: [CANON_CAUSAL_CHECKS_PREFIX],
     entries: [defineEntry({
         id: "server",
         location: "server",
-        activationEvents: [lookup.activationEvent, tree.activationEvent, read.activationEvent, write.activationEvent, ...CANON_OBJECT_ACTIVATION],
+        activationEvents: [lookup.activationEvent, tree.activationEvent, read.activationEvent, write.activationEvent, ...CANON_OBJECT_ACTIVATION, ON_PROJECT_TEMPLATE_SECTIONS],
         dependencies: [{key: projectsKey, required: false}],
-        contributions: [...CANON_AGENT_TOOL_CONTRIBUTIONS, ...CANON_OBJECT_CONTRIBUTIONS],
+        receives: [CANON_CAUSAL_CHECKS_POINT],
+        contributions: [...CANON_AGENT_TOOL_CONTRIBUTIONS, ...CANON_OBJECT_CONTRIBUTIONS, ...CANON_TEMPLATE_SECTION_CONTRIBUTIONS],
         activate: async (context) => {
             const projects = await context.services.resolve(projectsKey);
+            const causalProviders = new Map<ContributionHandle<Record<string, never>, CausalChecks>, CausalChecks>();
+            const causalReceiver: ContributionReceiver<Record<string, never>, CausalChecks> = {
+                published: (handle) => {
+                    causalProviders.set(handle, handle.implementation());
+                },
+                revoke: (handle) => {
+                    causalProviders.delete(handle);
+                },
+            };
             const services: Services = {
                 projects: projects.status === "resolved" ? projects.instance : null,
                 remote: context.remote,
                 entryKinds: () => mergeEntryKinds(context.declarations.list<EntryKindDeclaration>(CANON_ENTRY_KINDS_POINT)),
+                causalChecks: async () => {
+                    if (causalProviders.size === 0 && context.declarations.list(CANON_CAUSAL_CHECKS_POINT).length > 0) {
+                        await context.activation.trigger(ON_CANON_CAUSAL_CHECKS, {signal: context.signal});
+                    }
+                    return causalProviders.values().next().value ?? null;
+                },
             };
-            return {contributions: {[TOOLS_POINT]: {...canonAgentTools(services), ...canonObjectMethods(services)}}};
+            return {
+                receivers: {[CANON_CAUSAL_CHECKS_POINT]: causalReceiver},
+                contributions: {[TOOLS_POINT]: {...canonAgentTools(services), ...canonObjectMethods(services)}, [PROJECT_TEMPLATE_SECTIONS_POINT]: canonTemplateSections},
+            };
         },
     })],
 };

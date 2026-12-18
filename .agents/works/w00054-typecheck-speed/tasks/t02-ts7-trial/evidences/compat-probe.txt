@@ -1,0 +1,16 @@
+== 显式 strict 的常见错误
+  ts6 exit=2 1:TS2322 2:TS7006 3:TS18047 4:TS2353 5:TS2564 6:TS2307 7:TS2322 8:TS18046 10:TS2345 12:TS2322
+  ts7 exit=1 1:TS2322 2:TS7006 3:TS18047 4:TS2353 5:TS2564 6:TS2307 7:TS2322 8:TS18046 10:TS2345 12:TS2322
+  一致
+== 不写 strict
+  ts6 exit=2 1:TS7006 2:TS18047
+  ts7 exit=1 1:TS7006 2:TS18047
+  一致
+== 写了 baseUrl
+  ts6 exit=2 1:TS5101
+  ts7 exit=1 1:TS5102
+  不一致
+== 不写 types 时的全局类型
+  ts6 exit=2 1:TS2868 2:TS2591
+  ts7 exit=1 1:TS2868 2:TS2591
+  一致

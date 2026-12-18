@@ -1,7 +1,7 @@
 import {describe, expect, test} from "bun:test";
 
 import {COMPONENT_IDS} from "../shared/declarations";
-import {chapter, end, PlotWorld, start} from "../testing/world";
+import {afterBeat, chapter, end, PlotWorld, start} from "../testing/world";
 import {conflictsOf, goalsOf, goalTable} from "./goals";
 
 const CHAPTERS = Array.from({length: 8}, (_, index) => `ch${String(index + 1)}`);
@@ -11,7 +11,8 @@ describe("plot.goals 输出 1：某人在一个位置上的目标", () => {
     test("挂在他下面、已出场、状态为进行或受挫的；出场之前不算，改成达成以后不算，别人的不算", () => {
         const w = new PlotWorld(CHAPTERS);
         const [jin, brother] = [w.person("星瑾"), w.person("哥哥")];
-        const find = w.goal("查出哥哥在瞒什么", jin, {}, {appears: chapter("ch3")});
+        const ch3Beat = w.change(chapter("ch3"));
+        const find = w.goal("查出哥哥在瞒什么", jin, {}, {appears: afterBeat(ch3Beat)});
         const hide = w.goal("躲开哥哥", jin, {状态: "blocked"});
         w.goal("不让妹妹卷进来", brother);
         const ids = (at: Parameters<typeof goalsOf>[2]) => goalsOf(w.view(), jin, at, "actual").map((goal) => goal.id);
@@ -37,7 +38,8 @@ describe("plot.goals 输出 2、验收场景 3：冲突是对称的读取", () =
         expect(conflictsOf(view(), keep, end("ch1"), "actual")).toEqual([{id: find, writtenOn: "this"}]);
 
         // 贤者的目标第 6 章才出场：第 6 章之前，读星瑾的目标不列它；它写在星瑾的冲突里也不列。
-        const late = w.goal("让星瑾自己发现", sage, {冲突: [{id: keep}]}, {appears: chapter("ch6")});
+        const ch6Beat = w.change(chapter("ch6"));
+        const late = w.goal("让星瑾自己发现", sage, {冲突: [{id: keep}]}, {appears: afterBeat(ch6Beat)});
         w.change(chapter("ch2"), {patches: [{op: "listAdd", at: {entry: find, path: "goal.冲突"}, value: {id: keep}}, {op: "listAdd", at: {entry: find, path: "goal.冲突"}, value: {id: late}}]});
         expect(conflictsOf(view(), find, end("ch3"), "actual")).toEqual([{id: keep, writtenOn: "both"}]);
         expect(conflictsOf(view(), keep, end("ch3"), "actual")).toEqual([{id: find, writtenOn: "both"}]);

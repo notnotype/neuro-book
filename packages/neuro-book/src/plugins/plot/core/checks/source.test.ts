@@ -106,12 +106,12 @@ describe("备忘要认记录", () => {
         const zhou = w.person("老周");
         const secret = w.point("老周的秘密", zhou, {保密: "secret"});
         w.texts.set("ch8", "勇者走进客栈。\n");
-        w.change(chapter("ch8"), {cast: [present(hero)]});
+        w.change(chapter("ch8"), {cast: [present(hero)], told: [{source: "chapter", chapter: "ch8", quote: "勇者走进客栈"}]});
         const {records, source, check} = harness();
         await check(w, "ch8");
         const record = records.get("ch8")!;
         // 本章多一条变更让老周在场：他名下的秘密进本章，记录过期。
-        w.change(chapter("ch8", 1), {cast: [present(zhou)]});
+        w.change(chapter("ch8", 1), {cast: [present(zhou)], told: [{source: "chapter", chapter: "ch8", quote: "勇者走进客栈"}]});
         expect(source.valid(w.view(), record)).toBe(false);
         // 把这个秘密改成不保密：候选没了，调用集合回到记录那样。它不在记录涉及的条目里，只在重拼的计划里。
         const stored = w.world.data.entries.get(secret)!;
@@ -127,7 +127,7 @@ describe("备忘要认记录", () => {
         const guard = w.person("卫兵");
         const k = w.point("勇者左手有星形的疤", hero, {保密: "secret"});
         w.texts.set("ch4", "勇者走进客栈，卫兵盘问。\n");
-        w.change(chapter("ch4"), {cast: [present(guard)]});
+        w.change(chapter("ch4"), {cast: [present(guard)], told: [{source: "chapter", chapter: "ch4", quote: "卫兵盘问"}]});
         const {records, source, check} = harness();
         await check(w, "ch4");
         const first = records.get("ch4")!;
@@ -153,7 +153,7 @@ describe("抽样复核：摘要漏了也不会一直错下去", () => {
         const k = w.point("勇者左手有星形的疤", hero, {保密: "secret"});
         for (const id of chapters) {
             w.texts.set(id, "勇者走进客栈，卫兵盘问。\n");
-            w.change(chapter(id), {cast: [present(guard)]});
+            w.change(chapter(id), {cast: [present(guard)], told: [{source: "chapter", chapter: id, quote: "卫兵盘问"}]});
         }
         const scene = harness();
         for (const id of chapters) await scene.check(w, id);
@@ -224,7 +224,7 @@ describe("随机序列", () => {
                     stale += 1;
                     // 一半重跑，一半留着过期的：过期以后再改回去，结论要跟着回来。活页夹讲的线这时建不出来的章，检查回 `line-not-found`，也只能留着。
                     const view = w.view();
-                    const readable = view.chapterLines(id).every((segment) => !("code" in view.onLine(view.readingLine(segment.line, "planned"), "planned")));
+                    const readable = view.chapterLines(id).every((segment) => !("code" in view.onLine(view.readingLine(segment.line))));
                     if (step % 2 === 0 && readable) await check(w, id);
                 }
             }

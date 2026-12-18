@@ -4,7 +4,7 @@ import {describe, expect, test} from "bun:test";
 
 import {buildRegistry, ChapterOrder, type ComponentDeclaration, type Entry, type Patch, type StoryChangeDraft, type WriteRequest} from "../src/index";
 import {World, type WorldOptions, type WriteResult} from "../src/world/world";
-import {PERSON} from "./fixtures/world";
+import {chapter, PERSON, written} from "./fixtures/world";
 
 /** 一个以引用为键的列表（一人一点一行）与一个 ref 字段，形状仿照剧情插件的知情。 */
 const KNOWING: ComponentDeclaration = {
@@ -50,9 +50,17 @@ function point(id: string, name: string): Entry {
     return {id, type: "知识点", parent: null, folder: "", order: 0, init: {name, aliases: [], summary: name, text: [], data: {}}};
 }
 
+// 同一章里的变更各占一个章内序号：先后键相同的两条变更写不进去（order-taken）。
+let slot = 0;
 function change(id: string, patches: Patch[], extra: Partial<StoryChangeDraft> = {}): StoryChangeDraft {
-    return {id, kind: "written", text: "知道了", at: {kind: "chapter", chapter: "ch1", key: 1}, told: [], involves: [], lines: [], links: [], patches, status: "active", by: {kind: "author"}, ...extra};
+    return written(id, chapter("ch1", ++slot), patches, {text: "知道了", ...extra});
 }
+
+/** 指定章与章内序号的先后键与这一章的讲述（覆盖 `change` 的缺省位置）。 */
+const placed = (chapterId: string, key: number): Pick<StoryChangeDraft, "at" | "told"> => {
+    const {at, told} = written("tmp:placed", chapter(chapterId, key));
+    return {at, told};
+};
 
 /** 星瑾（e1）与星瑕（e2），版本 1。 */
 function start(declarations?: readonly ComponentDeclaration[]): World {
@@ -79,7 +87,7 @@ describe("canon.components 输出 18、19、场景 5：引用与以引用为键�
         expect(stored.patches.map((patch) => [patch.at.path, (patch.value as {id?: string}).id ?? patch.value])).toEqual([["know.知情", k], [`know.知情[${k}].程度`, "knows"]]);
         expect(result.revision.refs?.filter((reference) => reference.target.id === k).map((reference) => reference.path)).toEqual(["patches[0].value"]);
         const view = result.world.line().engine.entry("e1", {kind: "chapter", chapter: "ch1", edge: "end"}, "actual");
-        expect(view !== null && view !== "chapter-not-found" && view.namespaces.know!.fields.知情!.value).toEqual([{id: k, 程度: "knows", label: "哥哥能回溯"}]);
+        expect(view !== null && typeof view !== "string" && view.namespaces.know!.fields.知情!.value).toEqual([{id: k, 程度: "knows", label: "哥哥能回溯"}]);
     });
 
     test("不在引用位置上的 tmp: 文字原样存下：描述、摘要、语义档的文字、决策的要定的事等于临时 id 也不换", () => {
@@ -113,7 +121,7 @@ describe("canon.components 输出 18、19、场景 5：引用与以引用为键�
         const row = ok(created.world.publish(request([{ref: {kind: "change", id: "tmp:c"}, after: change("tmp:c", [{op: "listAdd", at: {entry: "e1", path: "know.知情"}, value: {id: k, 程度: "knows"}}])}], 2), "t"));
         const deleted = ok(row.world.publish(request([{ref: {kind: "entry", id: k}, after: {...row.world.data.entries.get(k)!, deleted: true}}], 3), "t"));
         const view = deleted.world.line().engine.entry("e1", {kind: "chapter", chapter: "ch1", edge: "end"}, "actual");
-        expect(view !== null && view !== "chapter-not-found" && view.namespaces.know!.fields.知情!.value).toEqual([{id: k, 程度: "knows", label: "已删除的条目"}]);
+        expect(view !== null && typeof view !== "string" && view.namespaces.know!.fields.知情!.value).toEqual([{id: k, 程度: "knows", label: "已删除的条目"}]);
         expect(row.world.dependents(created.revision.id)).toEqual([created.revision.id, row.revision.id]);
     });
 
@@ -137,7 +145,7 @@ describe("canon.components 输出 20：列表元素的语义档", () => {
     const end = {kind: "chapter", chapter: "ch2", edge: "end"} as const;
     const knowing = (world: World) => {
         const view = world.line().engine.entry("e1", end, "actual");
-        if (view === null || view === "chapter-not-found") throw new Error("no view");
+        if (view === null || typeof view === "string") throw new Error("no view");
         return view.namespaces.know!.fields.知情!;
     };
     const setup = () => {
@@ -147,7 +155,7 @@ describe("canon.components 输出 20：列表元素的语义档", () => {
         return {world: row.world, k};
     };
     const note = (world: World, k: string, value: string, version: number, op: Patch["op"] = "note") =>
-        ok(world.publish(request([{ref: {kind: "change", id: "tmp:n"}, after: change("tmp:n", [{op, at: {entry: "e1", path: `know.知情[${k}].看法`}, value}], {at: {kind: "chapter", chapter: "ch2", key: version}})}], version), "t")).world;
+        ok(world.publish(request([{ref: {kind: "change", id: "tmp:n"}, after: change("tmp:n", [{op, at: {entry: "e1", path: `know.知情[${k}].看法`}, value}], placed("ch2", version))}], version), "t")).world;
 
     test("元素子字段的事件按它自己的地址记：没有归纳时写成“起点；之后：……”并标未归纳；赋值是新的起点", () => {
         const {world, k} = setup();
@@ -163,7 +171,7 @@ describe("canon.components 输出 20：列表元素的语义档", () => {
         const removed = ok(noted.publish(request([{ref: {kind: "change", id: "tmp:r"}, after: change("tmp:r", [
             {op: "listRemove", at: {entry: "e1", path: "know.知情"}, value: k},
             {op: "listAdd", at: {entry: "e1", path: "know.知情"}, value: {id: k, 程度: "unaware", 看法: "没听说过"}},
-        ], {at: {kind: "chapter", chapter: "ch2", key: 9}})}], 4), "t")).world;
+        ], placed("ch2", 9))}], 4), "t")).world;
         expect(knowing(removed)).toEqual({value: [{id: k, 程度: "unaware", 看法: "没听说过", label: "哥哥能回溯"}]});
     });
 });
@@ -173,7 +181,7 @@ describe("canon.components 输出 18、19：引用已删除的条目、保存引
     const ch1End = {kind: "chapter", chapter: "ch1", edge: "end"} as const;
     const rowsOf = (world: World) => {
         const view = world.line().engine.entry("e1", ch1End, "actual");
-        if (view === null || view === "chapter-not-found") throw new Error("no view");
+        if (view === null || typeof view === "string") throw new Error("no view");
         return view.namespaces.know!.fields.知情!.value;
     };
 

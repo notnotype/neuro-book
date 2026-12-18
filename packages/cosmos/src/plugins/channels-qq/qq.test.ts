@@ -321,6 +321,18 @@ describe("QQ 推送文字与脱敏表（真实 SQLite、真实 SecretStore，假
         expect(llbot.sent.at(-1)).toEqual({kind: "private", targetId: USER_ID, text: hostile, segmentTypes: ["text"]});
     });
 
+    test("上个进程没等到结果就退出、停在 queued 的记录，启动后同一内容可以重发", async () => {
+        const {llbot, db, service} = await bootService();
+        const rule = await service.addRule({name: "r", target: {kind: "group", groupId: String(GROUP_ID), alias: "推送群"}, cooldownSeconds: 0});
+        db.db.query("INSERT INTO delivery_logs (id, rule_id, idempotency_key, status, created_at) VALUES ('dlv_stuck', ?, ?, 'queued', ?)")
+            .run(rule.id, `push:${rule.id}:deep_article:x`, START);
+
+        await service.initialize();
+
+        expect(await service.push({ruleId: rule.id, contentKey: "deep_article:x", text: "正文"})).toMatchObject({status: "sent", logId: "dlv_stuck"});
+        expect(llbot.sent).toHaveLength(1);
+    });
+
     test("删除监听群后，仍被推送规则当目标的群号继续被脱敏", async () => {
         const {service} = await bootService();
         const group = await service.addGroup({alias: "半导体群", groupId: String(GROUP_ID)});

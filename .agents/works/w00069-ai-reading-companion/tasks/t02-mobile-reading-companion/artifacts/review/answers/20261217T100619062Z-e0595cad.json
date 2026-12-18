@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00069-ai-reading-companion",
+    "taskId": "t02-mobile-reading-companion",
+    "artifactId": "review",
+    "answerId": "20261217T100619062Z-e0595cad",
+    "artifactVersion": 4,
+    "contentHash": "354256edb82e76497505c4c9b12158becaac89638eb03970146e99be70450717",
+    "submittedAt": "2026-12-17T10:06:14.016Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t02-mobile-v4-signoff": "approve-mobile-v4"
+    },
+    "comments": {},
+    "note": null
+}

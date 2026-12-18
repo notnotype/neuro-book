@@ -15,7 +15,7 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import {markFirstRunSeen} from "./support/desktop-shell";
 import type {ProductServer} from "./fixtures";
 
@@ -77,6 +77,7 @@ const titlebar = (page: Page) => page.locator("[data-workbench-titlebar]");
 
 async function openWorkbench(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(titlebar(page)).toBeVisible();
 }
@@ -324,6 +325,7 @@ test("磨砂窗口（<html data-window-backdrop>）：窗体底只罩淡淡的�
 test("没有能力标记（普通浏览器）：不画外框，`<html>` 不带属性，工作台占满视口", async ({page}) => {
     await page.setViewportSize({width: 1280, height: 800});
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(controls(page)).toHaveCount(0);
     await expect(fallbackBar(page)).toHaveCount(0);

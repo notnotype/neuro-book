@@ -4,11 +4,13 @@
  * 还原的是哪几次；“改了什么”按新建、修改、删除、章序分节；“带来的变化”。受控：内容由宿主折好（`receipt.ts`），点了什么发出
  * 什么。回执页不改别的东西。
  */
+import {computed} from "vue";
+
 import {Button} from "@notnotype/nb-ui/components";
 
 import type {ReceiptModel} from "../../receipt";
 import {useCanonText} from "../../text";
-import WorldBanners from "../entry-page/WorldBanners.vue";
+import WorldStatus from "../entry-page/WorldStatus.vue";
 
 export type ReceiptPageStatus = "loading" | "failed" | "missing" | "normal";
 
@@ -34,16 +36,20 @@ const emit = defineEmits<{
 }>();
 
 const text = useCanonText();
+/** 画得出内容：这时世界状态槽放在内容列里。 */
+const ready = computed(() => props.status === "normal" && props.model !== null);
 const sectionTitle = (kind: string): string => text(kind === "create" ? "receipt.created" : kind === "modify" ? "receipt.modified" : kind === "delete" ? "receipt.deleted" : "receipt.chapters");
 </script>
 
 <template>
     <article class="min-h-full" data-receipt-page>
-        <WorldBanners :disconnected="props.disconnected" :read-only="props.readOnly" @retry="emit('retry')" />
+        <!-- 有内容时状态槽在内容列里；没有内容的几种状态单独占顶上一行。 -->
+        <WorldStatus v-if="!ready" class="px-8 max-[480px]:px-4" :disconnected="props.disconnected" :read-only="props.readOnly" @retry="emit('retry')" />
         <p v-if="props.status === 'loading'" class="px-8 py-6 text-[length:var(--text-sm)] text-[var(--text-muted)]" role="status" aria-busy="true">{{ text("entries.loading") }}</p>
         <p v-else-if="props.status === 'failed'" class="px-8 py-6 text-[length:var(--text-sm)] text-[var(--status-danger)]" role="alert">{{ text("world.failed") }}</p>
         <p v-else-if="props.status === 'missing'" class="px-8 py-6 text-[length:var(--text-sm)] text-[var(--text-secondary)]">{{ text("receipt.missing") }}</p>
-        <div v-else-if="props.model !== null" class="mx-auto max-w-[760px] px-8 py-5 max-[480px]:px-4">
+        <div v-else-if="props.model !== null" class="mx-auto max-w-[760px] px-8 pb-5 max-[480px]:px-4">
+            <WorldStatus :disconnected="props.disconnected" :read-only="props.readOnly" @retry="emit('retry')" />
             <header class="flex flex-wrap items-start gap-x-4 gap-y-2 border-b border-[var(--divider)] pb-4">
                 <div class="min-w-0 flex-1 basis-64">
                     <h1 class="text-[length:var(--text-xl)] font-semibold text-[var(--text-main)]">{{ props.model.title }}</h1>

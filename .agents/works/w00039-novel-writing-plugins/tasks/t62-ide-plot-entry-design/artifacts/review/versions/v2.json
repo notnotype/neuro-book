@@ -1,0 +1,94 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t62-ide-plot-entry-design",
+    "artifactId": "review",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "review",
+    "title": "IDE 全书因果网与章节编排展示载体 · 3 方案对比（F-1 / F-2 / F-3 · v2）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "712899eafa2e2c8d68c7eed490795dcbcf4b0117aa13ce4850b1c8bdffa256f9",
+    "files": [
+        "index.html",
+        "r1/ide-plot-entry-review.html",
+        "r1/shots/e-a-dark-mode.webp",
+        "r1/shots/e-a-floating-cheat.webp",
+        "r1/shots/e-a-split-arrange.webp",
+        "r1/shots/e-b-right-inspector.webp",
+        "r1/shots/e-c-bottom-dock.webp",
+        "r1/shots/e-c-collapsed-rail.webp",
+        "r2/ide-fullbook-carriers-v2.html",
+        "r2/shots/f1-dark-overlay.webp",
+        "r2/shots/f1-overlay-arrange.webp",
+        "r2/shots/f1-overlay-causal.webp",
+        "r2/shots/f1-writing-nb-layout.webp",
+        "r2/shots/f2-pinned-tabs-split.webp",
+        "r2/shots/f3-fullstage-dual.webp"
+    ],
+    "questions": [
+        {
+            "id": "t62-ide-entry-pick",
+            "type": "single",
+            "label": "IDE 模式下写正文时，选哪套「剧情入口与载体」定案落地？",
+            "options": [
+                {
+                    "value": "pick-ea",
+                    "label": "定方案 E-A：顶栏直达 + 分屏编排 + 可拖拽本章小抄浮窗（推荐）"
+                },
+                {
+                    "value": "pick-eb",
+                    "label": "定方案 E-B：右侧常驻「本章剧情」伴写辅栏 + 一键展开整页"
+                },
+                {
+                    "value": "pick-ec",
+                    "label": "定方案 E-C：底缘剧情轻轨 + 半高三栏玻璃浮岛工作台"
+                },
+                {
+                    "value": "hybrid-t62",
+                    "label": "融合或继续微调（见下方说明）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t62-fullbook-carrier-pick",
+            "type": "single",
+            "label": "全书级「因果网」与「章节编排」在 IDE 模式下，选哪套展示载体定案？",
+            "options": [
+                {
+                    "value": "pick-f1",
+                    "label": "定方案 F-1：92%×88% 准全屏沉浸大画布浮层（内置因果网/编排秒切 + Esc 回正文 + 可移至独立标签）+ nb-layout 本章小抄（推荐）"
+                },
+                {
+                    "value": "pick-f2",
+                    "label": "定方案 F-2：编辑器区置顶固定标签 + 一键右分屏对照 + nb-layout 本章小抄"
+                },
+                {
+                    "value": "pick-f3",
+                    "label": "定方案 F-3：活动栏切入 100% 满屏全书剧情双视图联动舞台 + nb-layout 本章小抄"
+                },
+                {
+                    "value": "hybrid-f",
+                    "label": "融合或继续微调（见下方说明）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-18T11:53:04.737Z"
+}

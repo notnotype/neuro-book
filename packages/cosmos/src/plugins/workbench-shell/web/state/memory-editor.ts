@@ -83,11 +83,9 @@ export function createMemoryEditor(memory: MemoryPort): MemoryEditor {
             patch(name, {saving: true});
             try {
                 return await serializeMemoryChange(memory, async () => {
-                    // 读的时候文件还不存在：合同没有“只在不存在时写”，写之前再看一眼，别盖掉刚建出来的内容。
-                    const appeared = hash === undefined ? await memory.read(name) : null;
-                    const outcome = appeared === null ? await memory.write(name, text, hash) : ({status: "conflict"} as const);
+                    const outcome = await memory.write(name, text, hash ?? null);
                     if (outcome.status === "conflict") {
-                        const latest = appeared ?? (await memory.read(name));
+                        const latest = await memory.read(name);
                         // 记下磁盘上的新版本：再点一次保存就是明确覆盖它。
                         patch(name, {base: latest?.content ?? "", hash: latest?.hash, conflict: true});
                         return "conflict" as const;

@@ -1,0 +1,9 @@
+合并程序 exit=0 wall=414.8s cpu=429.4s maxrss=5079MB load=66.08 报错 0 条
+指标	web	browser-test	合并
+Files	3887	4255	4779
+Types	1401511	1457199	1705147
+Instantiations	8542378	8012972	9439850
+Memory used	4232562K	4094867K	5251004K
+Check time	167.58s	156.00s	328.42s
+Total time	207.56s	186.93s	411.46s
+cpu	319.18	237.81	429.4

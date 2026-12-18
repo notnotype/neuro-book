@@ -5,6 +5,7 @@
  * 子组件与嵌套的共享组件（nb-ui、nb-markdown）拿同一个。
  */
 
+import {NB_MARKDOWN_CATALOGS, NB_MARKDOWN_NAMESPACE, NB_MARKDOWN_SOURCE_LOCALE} from "@notnotype/nb-markdown/locales";
 import type {TextParams, TextRef} from "@notnotype/nb-ui/text";
 import {provideDefaultText, registerDefaultCatalog, useText} from "@notnotype/nb-ui/text-port";
 import type {TextPort} from "@notnotype/nb-ui/text-port";
@@ -15,6 +16,7 @@ import zhCN from "./locales/zh-CN.json";
 const NAMESPACE = "cosmos.workbench-shell";
 
 registerDefaultCatalog(NAMESPACE, {"zh-CN": zhCN, "en-US": enUS});
+registerDefaultCatalog(NB_MARKDOWN_NAMESPACE, NB_MARKDOWN_CATALOGS, NB_MARKDOWN_SOURCE_LOCALE);
 
 export type CosmosLocale = "zh-CN" | "en-US";
 

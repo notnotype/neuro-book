@@ -14,6 +14,7 @@ export function writeBlocked(world: CanonWorld): Text | null {
     // 还没读到状态时不判断：第一次读取还没回来，界面上本来就没有写入入口。
     if (status === undefined) return null;
     if (status.state === "read-only") return readOnlyText(status.reason);
+    if (status.state === "needs-conversion") return conversionText(status);
     if (status.state === "stopped") return canonText("blocked.disconnected");
     if (status.exclusive !== null) return canonText("blocked.busy", {holder: status.exclusive.label});
     return null;
@@ -24,8 +25,18 @@ function readOnlyText(reason: string | undefined): Text {
     return reason === "write-unknown" ? canonText("blocked.unknown") : canonText("blocked.readOnly", {reason: reason ?? ""});
 }
 
-/** 三种页面顶上的只读横幅（输出 28）：世界只读时是原因，否则为 null。独占与断开不在这里：独占只让写入入口不可用，断开另有横幅。 */
-export function readOnlyBanner(world: CanonWorld): Text | null {
+/**
+ * 世界日志还是旧格式（`needs-conversion`，project.md 输出 36）：除状态外什么都不能读写，要先转换。写出原因，有第一处旧格式的位置时一并写。
+ */
+function conversionText(status: {readonly reason?: string; readonly outdated?: {readonly format: 1 | 2; readonly segment: string; readonly line: number}}): Text {
+    const reason = status.reason ?? "";
+    if (status.outdated === undefined) return canonText("blocked.needsConversion", {reason});
+    return canonText("blocked.needsConversionAt", {reason, format: status.outdated.format, segment: status.outdated.segment, line: status.outdated.line});
+}
+
+/** 三种页面顶上状态槽里的只读原因（输出 28）：世界只读或日志要先转换时是原因，否则为 null。独占与断开不在这里：独占只让写入入口不可用，断开另写。 */
+export function readOnlyNotice(world: CanonWorld): Text | null {
     const status = world.status.value.data;
+    if (status?.state === "needs-conversion") return conversionText(status);
     return status?.state === "read-only" ? readOnlyText(status.reason) : null;
 }

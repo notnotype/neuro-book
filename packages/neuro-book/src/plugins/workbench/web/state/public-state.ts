@@ -11,6 +11,7 @@ import type {PublicBindings} from "nbook/shared/store/public";
 
 import {workbenchText} from "../../shared/text";
 import type {LayoutDocStore} from "./layout-doc-store";
+import type {SceneStore} from "./scene-store";
 
 export const workbenchState = definePublicState("nbook.workbench", {
     layoutReady: {type: "boolean", unready: false, reason: workbenchText("state.layoutReady.reason")},
@@ -23,9 +24,16 @@ export const workbenchState = definePublicState("nbook.workbench", {
     auxiliaryBarVisible: {type: "boolean", unready: false, reason: workbenchText("state.auxiliaryBarVisible.reason")},
     activityBarVisible: {type: "boolean", unready: false, reason: workbenchText("state.activityBarVisible.reason")},
     focusedPart: {type: "string", unready: "editor"},
+    /** 当前工作台维度（`"scene"` 或 `"ide"`）。 */
+    mode: {type: "string", unready: "scene"},
+    /** 当前激活的场景 id。 */
+    activeScene: {type: "string", unready: ""},
 });
 
-export function workbenchStateBindings(layout: Readonly<ShallowRef<LayoutDocStore | null>>): PublicBindings<typeof workbenchState.declarations> {
+export function workbenchStateBindings(
+    layout: Readonly<ShallowRef<LayoutDocStore | null>>,
+    scenes?: SceneStore | null,
+): PublicBindings<typeof workbenchState.declarations> {
     const ready = computed(() => layout.value?.state.ready ?? false);
     const current = computed(() => {
         const store = layout.value;
@@ -54,5 +62,7 @@ export function workbenchStateBindings(layout: Readonly<ShallowRef<LayoutDocStor
         activityBarVisible: computed(() => layout.value?.actions.partVisible("activitybar") ?? false),
         // 当前面板所在区域的名字（输出 36）；浮动的是 `float`，编辑组是 `editor`。不在区域里又不浮动的工具面板骨架里放不下，留着 `tool` 只是不把它说成编辑组。
         focusedPart: computed(() => (panelIsFloating.value ? "float" : (region.value ?? (current.value?.role === "tool" ? "tool" : "editor")))),
+        mode: computed(() => scenes?.state.mode ?? "ide"),
+        activeScene: computed(() => scenes?.state.activeSceneId ?? ""),
     };
 }

@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t62-ide-plot-entry-design",
+    "artifactId": "review",
+    "answerId": "20261218T112814459Z-daed2b8d",
+    "artifactVersion": 1,
+    "contentHash": "69ad12be94680ce0302a15e5c145341b30ebe7afd95488c7eaffdd51da3170aa",
+    "submittedAt": "2026-12-18T11:28:12.581Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t62-ide-entry-pick": "hybrid-t62"
+    },
+    "comments": {
+        "t62-ide-entry-pick": "这三种方案其实都可以融合一下。\n\n因为 E-a 和 E-b 这两种方案其实说的是一种方案，nb layout 是支持把一个视图变成浮动的。而 E-c 虽然我觉得可能没有之前的那么好，之前的两个已经够了，但 E-c 确实也行。因为这三种都是基于 nb layout 的，所以其实都可以合成一种方案。\n\n你现在画的这个，如果是写单章剧情的工作台，展示当前章的剧情和因果，我觉得是可以加的，因为它就像是一个“剧情小抄”。\n\n但是，我们是要看全书剧情的。全书的剧情编排和因果网应该怎么展示出来？入口就是我们刚刚做的那两个组件：一个是因果网，另一个是剧情编排。\n\n所以我主要想问的是，你做的全书剧情编排和因果网具体该如何展示？"
+    },
+    "note": null
+}

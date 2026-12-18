@@ -58,6 +58,7 @@ const confirmStale = shallowRef(false);
 const editText = shallowRef("");
 const editDue = shallowRef(NONE);
 const editCandidates = shallowRef("");
+const chosenGroup = shallowRef(NONE);
 const conclusion = shallowRef("");
 const reason = shallowRef("");
 const risks = shallowRef("");
@@ -93,6 +94,11 @@ const availableActions = computed<{value: DecisionAction; label: string}[]>(() =
 });
 
 const needsAuthorConfirm = computed(() => action.value !== "edit-pending");
+const hasGroups = computed(() => (props.target?.item.groups.length ?? 0) > 0);
+const groupOptions = computed(() => [
+    {value: NONE, label: text("decisions.chosenGroupRequired")},
+    ...(props.target?.item.groups ?? []).map((g) => ({value: g.id, label: text("decisions.groupBeats", {label: g.label, count: g.changes.length})})),
+]);
 const readOnly = computed(() => props.blockedReason !== "");
 const isStale = computed(() => props.stale || confirmStale.value);
 
@@ -110,6 +116,7 @@ const syncFromTarget = (): void => {
     editText.value = item.text;
     editDue.value = item.due ?? NONE;
     editCandidates.value = item.candidates.join("\n");
+    chosenGroup.value = item.chosen ?? item.groups[0]?.id ?? NONE;
     conclusion.value = item.conclusion ?? item.suggestion?.conclusion ?? "";
     reason.value = item.reason ?? item.suggestion?.reason ?? "";
     risks.value = item.risks ?? "";
@@ -168,6 +175,10 @@ const submit = async (): Promise<void> => {
         error.value = text("decisions.conclusionRequired");
         return;
     }
+    if (currentAction === "decide" && hasGroups.value && chosenGroup.value === NONE) {
+        error.value = text("decisions.chosenGroupRequired");
+        return;
+    }
     if (currentAction === "supersede" && (newText.value.trim() === "" || newConclusion.value.trim() === "")) {
         error.value = text(newText.value.trim() === "" ? "decisions.textRequired" : "decisions.conclusionRequired");
         return;
@@ -199,13 +210,19 @@ const submit = async (): Promise<void> => {
                     next.text = editText.value.trim();
                     if (editDue.value === NONE) delete next.due;
                     else next.due = editDue.value;
-                    const cands = splitLines(editCandidates.value);
-                    if (cands.length === 0) delete next.candidates;
-                    else next.candidates = cands;
+                    // 带 groups（几组设想拍）的决策候选只读，不写 candidates（内核拒收同时写 candidates 与 groups）。
+                    if (latest.groups === undefined || latest.groups.length === 0) {
+                        const cands = splitLines(editCandidates.value);
+                        if (cands.length === 0) delete next.candidates;
+                        else next.candidates = cands;
+                    }
                     return {after: next};
                 }
                 if (currentAction === "decide" || currentAction === "edit-decided") {
                     next.status = "decided";
+                    if (latest.groups !== undefined && latest.groups.length > 0 && chosenGroup.value !== NONE) {
+                        next.chosen = chosenGroup.value;
+                    }
                     next.conclusion = conclusion.value.trim();
                     const r = reason.value.trim();
                     if (r === "") delete next.reason;
@@ -298,7 +315,13 @@ const submit = async (): Promise<void> => {
                 <Field :label="text('decisions.dueLabel')">
                     <Select size="sm" :disabled="readOnly || saving" :options="dueOptions" :model-value="editDue" @update:model-value="(v: string) => (editDue = v)" />
                 </Field>
-                <Field :label="text('decisions.candidatesLabel')">
+                <Field v-if="hasGroups" :label="text('decisions.groupsHeading')">
+                    <div class="flex flex-col gap-1 rounded-[var(--radius-control)] bg-[var(--bg-subtle)] px-2 py-1.5 text-[var(--text-secondary)]" data-decision-groups-readonly>
+                        <p v-for="group in props.target.item.groups" :key="group.id">{{ text("decisions.groupBeats", {label: group.label, count: group.changes.length}) }}</p>
+                        <p class="text-[var(--text-muted)]">{{ text("decisions.groupsReadOnly") }}</p>
+                    </div>
+                </Field>
+                <Field v-else :label="text('decisions.candidatesLabel')">
                     <textarea
                         v-model="editCandidates"
                         rows="3"
@@ -309,6 +332,9 @@ const submit = async (): Promise<void> => {
             </template>
 
             <template v-else-if="action === 'decide' || action === 'edit-decided'">
+                <Field v-if="hasGroups && action === 'decide'" :label="text('decisions.chosenGroupLabel')">
+                    <Select size="sm" :disabled="readOnly || saving" :options="groupOptions" :model-value="chosenGroup" data-decision-chosen-group @update:model-value="(v: string) => (chosenGroup = v)" />
+                </Field>
                 <Field :label="text('decisions.conclusionLabel')">
                     <Input size="sm" :disabled="readOnly || saving" :placeholder="text('decisions.conclusionPlaceholder')" :model-value="conclusion" data-decision-conclusion @update:model-value="(v: string) => (conclusion = v)" />
                 </Field>

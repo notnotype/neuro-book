@@ -8,11 +8,12 @@ import type {LedgerSegment} from "../core/author/ledger";
 import type {SecretSegment} from "../core/author/secrets";
 import {plotText} from "../shared/text";
 
-export type PlotTable = "workshop" | "secrets" | "ledger" | "decisions" | "goals";
+export type PlotTable = "causalNet" | "arrange" | "secrets" | "ledger" | "decisions" | "goals";
 
 /** 剧情总览页标题（约定键），面包屑共用。 */
 export const TABLE_TITLES = {
-    workshop: "editorPages.workshop.title",
+    causalNet: "editorPages.causal-net.title",
+    arrange: "editorPages.arrange.title",
     secrets: "editorPages.secrets.title",
     ledger: "editorPages.ledger.title",
     decisions: "editorPages.decisions.title",
@@ -48,25 +49,25 @@ export interface GoalsPageState {
     collapsed: string[];
 }
 
-/** 故事编排工作台标签的状态。 */
-export interface WorkshopPageState {
-    position: string;
-    planned: boolean;
-    mode: "carrier" | "causal";
-    causalView: "outline" | "canvas";
-    /** 按剧情线筛选；null 为全部。 */
-    line: string | null;
-    /** 选中的承载分组键（`prehistory` / `unscheduled` / `orphaned` / `chapter:<id>`）。 */
-    carrier: string | null;
-    /** 选中的节拍 id。 */
-    selected: string | null;
-    /** 作者手动开关右侧局部因果栏的记忆；null 表示按自动规则。 */
-    localCausalManual: boolean | null;
-}
-
 /** 待定与约束标签的状态。 */
 export interface DecisionsPageState {
     position: string;
     planned: boolean;
     segment: AuthorDecisionSegment;
+}
+
+/** 因果网图标签的状态（docs/specs/plot/causal-net.md）。 */
+export interface CausalNetPageState {
+    /** 当前查看的世界线；空串表示首次打开时采用窗口当前线。 */
+    worldId: string;
+    /** 排法方向（自动 / 横向 / 纵向）。 */
+    direction: "auto" | "horizontal" | "vertical";
+}
+
+/** 章节编排标签的状态（docs/specs/plot/chapter-arrange.md）。 */
+export interface ChapterArrangePageState {
+    /** 排法方向（自动 / 横向 / 纵向）。 */
+    direction: "auto" | "horizontal" | "vertical";
+    /** 横排单轴或多视角矩阵。 */
+    layout: "single" | "lanes";
 }

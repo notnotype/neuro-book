@@ -8,9 +8,15 @@ import {createHash} from "node:crypto";
 
 import {describe, expect, test} from "bun:test";
 
-import {buildRegistry, ChapterOrder, type ComponentDeclaration, type Entry, type InstanceFieldDeclaration, type Patch, type StoryChange, type WriteRequest} from "../src/index";
+import {buildRegistry, ChapterOrder, type ComponentDeclaration, type Entry, type InstanceFieldDeclaration, type Patch, type StoryChange, type WriteRequest, type StoryChangeDraft} from "../src/index";
 import {World, type WriteResult} from "../src/world/world";
-import {PANEL, PERSON} from "./fixtures/world";
+import {chapter as chapterOf, PANEL, PERSON, written as writtenDraft} from "./fixtures/world";
+
+/** 位置换成先后键与这一章的细纲讲述：键由章号与章内序号合成，同一章里的几条变更要用不同的序号（同键写入拒收 order-taken）。 */
+const placed = (chapterId: string, key: number): Pick<StoryChangeDraft, "at" | "told"> => {
+    const {at, told} = writtenDraft("tmp:placed", chapterOf(chapterId, key));
+    return {at, told};
+};
 
 const options = (declarations: ComponentDeclaration[] = [PANEL, PERSON]) => ({
     order: new ChapterOrder(["ch44", "ch45", "ch50"]),
@@ -59,9 +65,9 @@ const mark = (base: World, field: string, removed: boolean) => put(base, (entry)
     else delete found.removed;
 });
 
-/** 在第 `chapter` 章记一条已写的剧情变更；返回新世界与它的 id。 */
-function record(base: World, chapter: string, patches: Patch[], extra: Partial<StoryChange> = {}): {world: World; change: string} {
-    const done = ok(base.publish({requestId: id(), by: author, what: "bookkeeping", title: "记账", baseVersion: base.version, puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", kind: "written", text: "发生了一件事", at: {kind: "chapter", chapter, key: 10}, told: [], involves: ["e1"], lines: [], links: [], patches, status: "active", by: author, ...extra}}]} as WriteRequest, "t"));
+/** 在第 `chapter` 章记一条定了的剧情变更（`booked` 为假时没记账）；返回新世界与它的 id。 */
+function record(base: World, chapter: string, patches: Patch[], extra: Partial<StoryChange> = {}, booked = true): {world: World; change: string} {
+    const done = ok(base.publish({requestId: id(), by: author, what: booked ? "bookkeeping" : "plan", title: "记账", baseVersion: base.version, puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", ...(booked ? {booked: true} : {}), text: "发生了一件事", ...placed(chapter, 10), involves: ["e1"], patches, status: "active", by: author, ...extra}}]} as WriteRequest, "t"));
     return {world: done.world, change: done.ids["tmp:c"]!};
 }
 function rewrite(base: World, change: string, mutate: (change: StoryChange) => void): WriteResult {
@@ -73,7 +79,7 @@ const retitle = (base: World, change: string) => rewrite(base, change, (copy) =>
 
 function fields(base: World, namespace = "panel"): Record<string, unknown> {
     const view = base.line().engine.entry("e1", end, "actual");
-    if (view === null || view === "chapter-not-found") return {};
+    if (view === null || typeof view === "string") return {};
     return Object.fromEntries(Object.entries(view.namespaces[namespace]?.fields ?? {}).map(([key, state]) => [key, state.value]));
 }
 const add = (path: string, value: number): Patch => ({op: "add", at: {entry: "e1", path}, value, basis: {kind: "author"}});
@@ -348,7 +354,7 @@ describe("canon.revisions 输出 3：原样留着的补丁不因为不适用拒�
         const {world: base, change} = stale();
         expect(refused(rewrite(base, change, (copy) => void copy.patches.push(add("panel.幸运", 3))))).toEqual(["unknown-field:patches[2]"]);
         expect(refused(rewrite(base, change, (copy) => void copy.patches.push(add("panel.幸运", 2))))).toEqual(["unknown-field:patches[2]"]);
-        expect(refused(rewrite(base, change, (copy) => void (copy.at = {kind: "chapter", chapter: "ch45", key: 10})))).toEqual(["unknown-field:patches[0]"]);
+        expect(refused(rewrite(base, change, (copy) => void (copy.at = placed("ch45", 10).at as string)))).toEqual(["unknown-field:patches[0]"]);
     });
 
     test("只放过那三种不适用：模块的类型没登记了（贡献它的插件停用）时，改旧变更照新写的查", () => {
@@ -364,8 +370,8 @@ describe("canon.revisions 输出 3：原样留着的补丁不因为不适用拒�
             copy.status = "active";
             delete copy.held;
         }))).toEqual(["unknown-field:patches[0]"]);
-        const plan = record(start, "ch44", [add("panel.幸运", 2)], {kind: "plan"});
-        expect(refused(rewrite(plan.world, plan.change, (copy) => void (copy.kind = "written")))).toEqual(["unknown-field:patches[0]"]);
+        const plan = record(start, "ch44", [add("panel.幸运", 2)], {}, false);
+        expect(refused(rewrite(plan.world, plan.change, (copy) => void (copy.booked = true)))).toEqual(["unknown-field:patches[0]"]);
     });
 
     test("带“由核对点推出”依据的数：字段去掉以后旧变更照样能改文字", () => {
@@ -374,9 +380,9 @@ describe("canon.revisions 输出 3：原样留着的补丁不因为不适用拒�
             entry.init.data.panel!.fields.金币 = 100;
         })).world;
         const told = ok(start.publish({requestId: id(), by: author, what: "bookkeeping", title: "记账", baseVersion: start.version, puts: [
-            {ref: {kind: "check", id: "tmp:k"}, after: {id: "tmp:k", at: {entry: "e1", path: "panel.金币"}, value: 70, told: {source: "note"}, place: {kind: "chapter", chapter: "ch45", key: 20}, by: author}},
-            {ref: {kind: "change", id: "tmp:a"}, after: {id: "tmp:a", kind: "written", text: "花了十个", at: {kind: "chapter", chapter: "ch44", key: 10}, told: [], involves: ["e1"], lines: [], links: [], status: "active", by: author, patches: [add("panel.金币", -10)]}},
-            {ref: {kind: "change", id: "tmp:b"}, after: {id: "tmp:b", kind: "written", text: "又花了二十", at: {kind: "chapter", chapter: "ch45", key: 10}, told: [], involves: ["e1"], lines: [], links: [], status: "active", by: author, patches: [{op: "add", at: {entry: "e1", path: "panel.金币"}, value: -20, basis: {kind: "derived", check: "tmp:k"}}]}},
+            {ref: {kind: "check", id: "tmp:k"}, after: {id: "tmp:k", at: {entry: "e1", path: "panel.金币"}, value: 70, told: {source: "note"}, place: {kind: "after", change: "tmp:b"}, by: author}},
+            {ref: {kind: "change", id: "tmp:a"}, after: {id: "tmp:a", booked: true, text: "花了十个", ...placed("ch44", 10), involves: ["e1"], status: "active", by: author, patches: [add("panel.金币", -10)]}},
+            {ref: {kind: "change", id: "tmp:b"}, after: {id: "tmp:b", booked: true, text: "又花了二十", ...placed("ch45", 10), involves: ["e1"], status: "active", by: author, patches: [{op: "add", at: {entry: "e1", path: "panel.金币"}, value: -20, basis: {kind: "derived", check: "tmp:k"}}]}},
         ]} as WriteRequest, "t"));
         const later = told.ids["tmp:b"]!;
         expect(refused(retitle(told.world, later))).toEqual(["ok"]);

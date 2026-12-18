@@ -12,7 +12,7 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 let tmp = "";
@@ -46,6 +46,7 @@ async function openFile(page: Page, path: string, text: string): Promise<void> {
     await mkdir(dirname(join(projectDir, path)), {recursive: true});
     await writeFile(join(projectDir, path), text);
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     // 恢复会话时文件夹的展开状态还在变：读到“收起”再点，可能正好把刚展开的收起来。要等到活动标签真是这个文件。
     const name = path.split("/").at(-1) as string;

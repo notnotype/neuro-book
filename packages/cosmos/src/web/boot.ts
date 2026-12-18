@@ -15,12 +15,16 @@ import {readClientIdentity} from "@notnotype/nb-host/web";
 
 import type {WindowNavigation} from "cosmos/shared/host";
 
+import {applyCosmosPreferencesToDocument, readCachedCosmosPreferences} from "./apply-preferences";
 import {createCosmosBrowserWindow} from "./host/window";
 import {browserPluginDefinitions, builtinBrowserPlugins} from "./plugins";
 
 const CLIENT_IDENTITY_KEY = "cosmos.client-id";
 
 export async function bootCosmosWindow(): Promise<void> {
+    // 挂载前先应用上次缓存的主题与字体排版变量，杜绝首屏配色/字号闪烁。
+    applyCosmosPreferencesToDocument(readCachedCosmosPreferences());
+
     const container = document.querySelector("#app");
     if (container === null) throw new Error("index.html 缺少 #app 容器");
 

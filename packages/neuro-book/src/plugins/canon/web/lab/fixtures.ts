@@ -3,6 +3,7 @@
  */
 import type {LabFixture} from "nbook/plugins/lab/web/scene-kit";
 import {fixtures as agentCards} from "./agent-cards.scenes";
+import {fixtures as chapters} from "./chapters.scenes";
 import {fixtures as editing} from "./editing.scenes";
 import {fixtures as entries} from "./entries.scenes";
 import {fixtures as entryPage} from "./entry-page.scenes";
@@ -11,4 +12,4 @@ import {fixtures as revisions} from "./revisions.scenes";
 import {fixtures as tags} from "./tags.scenes";
 import {fixtures as text} from "./text.scenes";
 
-export const fixtures: LabFixture[] = [...entries, ...entryPage, ...groups, ...editing, ...text, ...revisions, ...tags, ...agentCards];
+export const fixtures: LabFixture[] = [...entries, ...chapters, ...entryPage, ...groups, ...editing, ...text, ...revisions, ...tags, ...agentCards];

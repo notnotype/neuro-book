@@ -1,0 +1,21 @@
+== log-49512890916.txt：100 步，合计 2868s；类型检查 379s（13%），测试 2490s
+     905s  test      neuro-book                   bun run test:bun
+     432s  test      nb-site-contract-tests       bun run test
+     327s  test      dev-panel                    bun run test
+     218s  test      neuro-book                   bun run test:vitest
+     184s  test      nb-story                     bun run test
+     154s  typecheck neuro-book                   bun run typecheck
+      68s  test      nb-site-identity             bun run test
+      42s  test      nb-site-web                  bun run test
+      35s  test      nb-canon                     bun run test
+      34s  test      nb-harness                   bun run test
+      30s  test      nb-ui                        bun run test
+== log-49494191514.txt：100 步，合计 2124s；类型检查 255s（12%），测试 1869s
+     660s  test      neuro-book                   bun run test:bun
+     318s  test      nb-site-contract-tests       bun run test
+     305s  test      dev-panel                    bun run test
+     146s  test      neuro-book                   bun run test:vitest
+     133s  test      nb-story                     bun run test
+     106s  typecheck neuro-book                   bun run typecheck
+      49s  test      nb-site-identity             bun run test
+      32s  test      nb-site-web                  bun run test

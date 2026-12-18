@@ -12,20 +12,21 @@ import {validateStatements, type Statement} from "@notnotype/nb-time";
 
 import {EMPTY_DIAGNOSTIC_REGISTRY, stableKeyProblem, type DiagnosticRegistry} from "../components/diagnostics-registry";
 import {EMPTY_MARK_REGISTRY, markProblem, type MarkRegistry} from "../components/marks";
+import {EMPTY_RECORD_REGISTRY, type RecordRegistry} from "../components/records";
+import {recordProblems} from "./records";
 import {effectiveFields, fieldShapeProblem, type ComponentRegistry, type ComponentType} from "../components/registry";
 import {namespaceFields, type ChangeResult} from "../model/apply";
 import {valueProblem} from "../components/values";
 import {addressKey, parsePath} from "../core/address";
 import {deepFreeze} from "../core/freeze";
 import {DEFAULT_TIME, type TimeSettings} from "../time/network";
-import {placePrehistory} from "../time/prehistory";
 import {timeItemKey, timeState, truncateTime, type RollbackLine, type TimePendingItem, type TimeState} from "../time/state";
 import {RESERVED_ROOTS} from "../core/identifiers";
 import {idListsOf} from "../core/id-lists";
 import {compareIds, ID_PREFIX, IdAllocator} from "../core/ids";
 import {readNumbers} from "../core/numerals";
 import {applyChanges, diffValues, parseSegments, type FieldChange} from "../core/paths";
-import {chapterEnd, defaultPosition, type ChapterOrder} from "../core/position";
+import {chapterEnd, changeRank, compareRanks, defaultPosition, INITIAL_RANK, type ChapterOrder, type Rank} from "../core/position";
 import {
     OBJECT_SCHEMAS,
     schemaProblems,
@@ -41,6 +42,8 @@ import {
     type ObjectRef,
     type Op,
     type Patch,
+    type PluginRecord,
+    type Point,
     type FieldDeclaration,
     type InstanceFieldDeclaration,
     type ReadPosition,
@@ -51,13 +54,13 @@ import {
 } from "../core/schema";
 import {sameJson, stableStringify} from "../core/stable-json";
 import type {ChangedRefs, IncrementalEngine} from "../engine/incremental";
-import type {EngineInputs, Mode, PendingItem, ReductionLookup, WorldData} from "../engine/types";
+import type {EngineInputs, Mode, PendingItem, PositionFailure, ReductionLookup, WorldData} from "../engine/types";
 import {readEntryAddress} from "../engine/views";
 import {LineSet, type LineView} from "../lines/set";
 import {affectedLines, touchedOf} from "../lines/affected";
 import {revisionLines} from "./revision-lines";
 import {blastRadius, type Blast} from "./blast";
-import {effectiveLine, lineOf, lineTable, MAIN_LINE} from "../lines/table";
+import {changeLine, effectiveLine, lineTable, MAIN_LINE, recordLine, unreachableCause, type LineTable} from "../lines/table";
 import {defaultCarry, forkProblems, keptAsWritten} from "./forks";
 import {lineRuleProblems} from "./line-rules";
 import {linePending, type LinePendingItem} from "../lines/pending";
@@ -66,7 +69,20 @@ import {blockProblem, defaultLayout, existingCustomTags, layoutBlocks, MAX_BLOCK
 import {marksIn, newReferences, objectItems, referenceProblem, referencesOf, replaceRequestTempIds, type ReferenceContext, type WrittenText} from "./references";
 import {authorizationBinds, checkAuthorizations, fieldsDigest, requestDigest as requestDigestOf, type AuthorizationProblem, type NeededAuthorization, type RevertRequest} from "./authorization";
 import {classifyDecisionWrite, missingFields, revertNeedsSource, type Classified} from "./decisions";
-import {countOccurrences} from "./tellings";
+import {compareOccurrences, countOccurrences, TellingLocator} from "./tellings";
+import {MAX_CAUSE_NOTE, MAX_CAUSES, MAX_CHANGE_DESCRIPTION, MAX_CHANGE_TEXT, MAX_REQUEST_OBJECTS} from "../core/limits";
+import type {Rekeyed} from "../order/rekey";
+import {preresolveOrder} from "./ordering";
+import {writeTellings} from "./telling-writes";
+import {firstToldPending, placeFirstTold} from "./first-told";
+import {planCausalOrder} from "./causal-order";
+import {eventRank, isMember, pointOf} from "../engine/events";
+import {timeGroups} from "../order/groups";
+import {isValidKey} from "../order/keys";
+import {isLost, pointLine} from "../order/points";
+import {defaultPlace} from "./default-place";
+import {guardCompensation} from "./revert-guard";
+import {autoBookings, bookNewChange, deriveGroupCertainty, dropShadowedCertainty, groupProblems} from "./certainty";
 
 /** 宿主提供的、计算要用的东西（project.md 输入与前置条件）。 */
 export interface WorldOptions {
@@ -74,6 +90,8 @@ export interface WorldOptions {
     readonly registry: ComponentRegistry;
     /** 标注种类的登记（components.md 输出 17）；没给时是空的登记：没有插件登记标注种类。 */
     readonly marks?: MarkRegistry;
+    /** 插件记录种类的登记（components.md 输出 26）；没给时是空的登记：没有插件登记记录种类。 */
+    readonly records?: RecordRegistry;
     /** 诊断的登记（model.md 输入的“诊断的登记”）；没给时是空的登记。 */
     readonly diagnostics?: DiagnosticRegistry;
     /** 登记的标签（tags.md 输出 4）：写入检查、渲染、换条目 id 都用这一张；没给时只认内置标签。 */
@@ -101,6 +119,14 @@ export interface ChapterLine {
     readonly line: string;
 }
 
+/**
+ * 发布的内部选项。`readingTellings`：这次请求是就地改、记一笔、一次改几处合成的（`entry-edits.ts`），可以新写读取位置的讲述
+ * （model.md 术语表“读取位置的讲述”）；别的写入带 `edge` 的新讲述都拒收（`invalid-telling`）。只在进程内由内核的编辑入口传，不经远程。
+ */
+export interface PublishOptions {
+    readonly readingTellings?: boolean;
+}
+
 export interface Problem {
     readonly code: string;
     readonly ref?: ObjectRef;
@@ -112,6 +138,10 @@ export interface Problem {
     readonly op?: number;
     /** 主文字的问题出在哪个标签上（标签名，rendering.md 输出 19）。 */
     readonly tagName?: string;
+    /** 还原被后来的写入挡住时（输出 11），挡着的修订 id，从新到旧。 */
+    readonly blockedBy?: readonly string[];
+    /** 有细节清单的码带它（`telling-ambiguous` 的候选讲述 id、`causal-inverted` 的边……）。 */
+    readonly detail?: unknown;
 }
 
 export interface ConflictDetail {
@@ -124,7 +154,11 @@ export type WriteFailure =
     | {readonly code: "validation-failed"; readonly problems: readonly Problem[]}
     | {readonly code: "version-conflict"; readonly objects: readonly ConflictDetail[]}
     | {readonly code: "request-id-reused"}
+    /** 修订改的对象（含派生）超过 2000（revisions.md 输出 33）。 */
+    | {readonly code: "too-large"; readonly objects: number; readonly limit: number}
     | {readonly code: "not-deletable"; readonly ref: ObjectRef}
+    /** `adjust.moves` 与本能力按当前版本重算的“要挪的变更”不是同一批（revisions.md 输出 28）：要重新预览。 */
+    | {readonly code: "adjust-mismatch"; readonly moves: readonly string[]; readonly inversions: readonly {readonly cause: string; readonly effect: string}[]; readonly moved: readonly {readonly change: string; readonly from?: string; readonly to: string}[]}
     /** 改了决策上存的出处（revisions.md 输出 21）。 */
     | {readonly code: "source-not-writable"; readonly ref: ObjectRef}
     | {readonly code: "author-source-invalid"; readonly problems: readonly Extract<AuthorizationProblem, {code: "author-source-invalid"}>[]}
@@ -136,8 +170,8 @@ export type WriteResult =
     | {readonly ok: false; readonly failure: WriteFailure};
 
 const TEMP = "tmp:";
-const KIND_OF_PREFIX: Readonly<Record<ObjectKind, string>> = {entry: ID_PREFIX.entry, change: ID_PREFIX.change, check: ID_PREFIX.check, decision: ID_PREFIX.decision, suggestion: ID_PREFIX.suggestion};
-const TABLE = {entry: "entries", change: "changes", check: "checks", decision: "decisions", suggestion: "suggestions"} as const;
+const KIND_OF_PREFIX: Readonly<Record<ObjectKind, string>> = {entry: ID_PREFIX.entry, change: ID_PREFIX.change, check: ID_PREFIX.check, decision: ID_PREFIX.decision, suggestion: ID_PREFIX.suggestion, record: ID_PREFIX.record};
+const TABLE = {entry: "entries", change: "changes", check: "checks", decision: "decisions", suggestion: "suggestions", record: "records"} as const;
 
 interface Indexes {
     readonly requests: ReadonlyMap<string, {readonly revision: Revision}>;
@@ -155,6 +189,7 @@ type Tables = {
     checks: Map<string, Check>;
     decisions: Map<string, WorldData["decisions"] extends ReadonlyMap<string, infer V> ? V : never>;
     suggestions: Map<string, WorldData["suggestions"] extends ReadonlyMap<string, infer V> ? V : never>;
+    records: Map<string, PluginRecord>;
 };
 
 const refKey = (ref: ObjectRef) => `${ref.kind}:${ref.id}`;
@@ -171,7 +206,7 @@ export class World {
         // 当前线 = 活页夹最新一章的最后一段讲的线（实际模式下的有效线）：它与祖先线常驻，不占名额（worldlines 输出 9）。
         const last = options.order.ids.at(-1);
         const told = last === undefined ? undefined : options.chapterLines?.get(last)?.at(-1)?.line;
-        lines.setCurrent(told === undefined ? MAIN_LINE : effectiveLine(lineTable(data, options.order), told, "actual"));
+        lines.setCurrent(told === undefined ? MAIN_LINE : effectiveLine(lineTable(data, options.order), told));
     }
 
     /** 空世界。 */
@@ -181,7 +216,7 @@ export class World {
 
     /** 重放日志里的修订（已由存储层校验过形状与版本连续）。不做写入时的校验：日志里的就是事实。 */
     static replay(revisions: readonly Revision[], options: WorldOptions): World {
-        const tables: Tables = {entries: new Map(), changes: new Map(), checks: new Map(), decisions: new Map(), suggestions: new Map()};
+        const tables: Tables = {entries: new Map(), changes: new Map(), checks: new Map(), decisions: new Map(), suggestions: new Map(), records: new Map()};
         const createdAt = new Map<string, number>();
         const requests = new Map<string, {revision: Revision}>();
         const touched = new Map<string, number>();
@@ -215,23 +250,22 @@ export class World {
     }
 
     /** 读取位置的线的线视图（worldlines 输出 12；活页夹章讲的线随后接上，现在不写线就是主线）；线不存在或不可建时为 undefined。 */
-    lineAt(position: ReadPosition, mode: Mode = "actual"): LineView | undefined {
-        const line = this.positionLine(position, mode);
-        // 位置显式写了计划线、读的又是实际模式时，计划线在这个模式下不存在（worldlines 输出 1）；活页夹给的线已经按模式换成了祖先线。
-        if (!lineTable(this.data, this.options.order).exists(line, mode)) return undefined;
+    lineAt(position: ReadPosition): LineView | undefined {
+        const line = this.positionLine(position);
+        if (!lineTable(this.data, this.options.order).exists(line)) return undefined;
         return this.lines.get(line);
     }
 
     /**
      * 读取位置的线（worldlines 输出 12）：写了线用写的；不写取那一章讲的线（开头取第一段讲的，末尾取最后一段讲的；初值取主线）。
-     * 讲的线两种模式下都不存在时这一段按主线算；只在按计划模式下存在（计划线）时，实际模式里按它最近的实际祖先线算。
+     * 讲的线不存在时这一段按主线算（诊断 `binder-line-unknown`）。
      */
-    positionLine(position: ReadPosition, mode: Mode = "actual"): string {
+    positionLine(position: ReadPosition): string {
         if (position.line !== undefined) return position.line;
         if (position.kind !== "chapter") return MAIN_LINE;
         const segments = this.options.chapterLines?.get(position.chapter);
         const told = segments === undefined || segments.length === 0 ? MAIN_LINE : (position.edge === "start" ? segments[0]! : segments.at(-1)!).line;
-        return effectiveLine(lineTable(this.data, this.options.order), told, mode);
+        return effectiveLine(lineTable(this.data, this.options.order), told);
     }
 
     get version(): number {
@@ -245,8 +279,10 @@ export class World {
 
     /** 宿主的输入变了（章序、登记的类型、归纳缓存、正文）：换上新输入重算，版本不变。 */
     withOptions(options: WorldOptions): World {
-        const structural = !sameJson(options.order.ids, this.options.order.ids) || options.registry.digest !== this.options.registry.digest || options.reductions !== this.options.reductions;
-        const lines = structural ? this.lines.advance(engineInputs(this.data, options), {structural: true}) : this.lines;
+        const structural = options.registry.digest !== this.options.registry.digest || options.reductions !== this.options.reductions;
+        // 章序变了只换读取位置的换算（revisions.md 输出 13）：线集把各条线的引擎换上新的章序，结果沿用。
+        const orderChanged = !sameJson(options.order.ids, this.options.order.ids);
+        const lines = structural ? this.lines.advance(engineInputs(this.data, options), {structural: true}) : orderChanged ? this.lines.advance(engineInputs(this.data, options), {}) : this.lines;
         return new World(this.data, lines, this.revisions, this.index, options);
     }
 
@@ -256,11 +292,9 @@ export class World {
      * 调用方先判过线。
      */
     time(mode: Mode = "actual", line: string = MAIN_LINE): TimeState {
-        const order = this.options.order;
         const view = this.line(line) ?? this.line();
-        const {records, engine} = view;
-        const plans = mode === "planned" ? [...records.changes.values()].filter((change) => change.kind === "plan" && change.status === "active" && engine.progress(change.id, defaultPosition(order)) === "unfulfilled").map((change) => change.id) : [];
-        return timeState(records, {...timeInputOf(records, order), known: this.data.changes}, this.options.time ?? DEFAULT_TIME, mode, plans, view.line === MAIN_LINE ? undefined : this.#rollbackOf(view.line, mode));
+        const {records} = view;
+        return timeState(records, {...timeInputOf(records), known: this.data.changes}, this.options.time ?? DEFAULT_TIME, mode, view.line === MAIN_LINE ? undefined : this.#rollbackOf(view.line, mode));
     }
 
     /** 换上写入之后的数据、还没有新修订的世界：算“带来的变化”时读它，读到的缓存与发布之后共用。 */
@@ -282,12 +316,13 @@ export class World {
     }
 
     /** 待处理，套不上的按根因合并（model.md 输出 16、22）。 */
-    pending(position: ReadPosition, mode: Mode = "actual"): readonly (PendingItem | TimePendingItem | LinePendingItem)[] | "chapter-not-found" | "line-not-found" {
-        const view = this.lineAt(position, mode);
+    pending(position: ReadPosition, mode: Mode = "actual"): readonly (PendingItem | TimePendingItem | LinePendingItem)[] | PositionFailure | "line-not-found" {
+        const view = this.lineAt(position);
         if (view === undefined) return "line-not-found";
         const {records, engine} = view;
         const items = engine.pending(position, mode);
-        if (items === "chapter-not-found") return items;
+        if (typeof items === "string") return items;
+        const limit = engine.resolve(position) as Rank;
         const grouped: PendingItem[] = [];
         const groups = new Map<string, {root: string; changes: string[]}>();
         for (const item of items) {
@@ -307,10 +342,13 @@ export class World {
         }
         const canon = grouped.map((item) => (item.kind === "cannot-apply" ? {...item, changes: [...item.changes].sort(compareIds)} : item));
         // 时间的几种（canon.time 输出 2、3、5）：整条线算一次，随读取位置截取（输出 14）。
-        return [...canon, ...linePending(this.data, this.options.order, view.line).map((item) => (item.kind === "line-planned" ? {...item, root: this.#lineRoot(item.line)} : item)), ...truncateTime(this.time(mode, view.line).items, (id) => records.changes.get(id)?.at, this.options.order, position)];
+        return [...canon, ...linePending(this.data, this.options.order, view.line).map((item) => (item.kind === "line-missing" ? {...item, root: this.#lineRoot(item.line)} : item)), ...truncateTime(this.time(mode, view.line).items, (id) => {
+            const change = records.changes.get(id);
+            return change === undefined ? null : eventRank(records, change);
+        }, limit)];
     }
 
-    /** 最近一次动了定义这条线的分叉的修订（计划线上留下已写记录的根因，worldlines 输出 1）；没有时为 undefined。 */
+    /** 最近一次动了定义这条线的分叉的修订（线不存在的待处理的根因，worldlines 输出 1）；没有时为 undefined。 */
     #lineRoot(line: string): string | undefined {
         const forks = new Set([...this.data.changes.values()].filter((change) => change.fork?.line === line).map((change) => change.id));
         for (let index = this.revisions.length - 1; index >= 0; index -= 1) {
@@ -320,8 +358,8 @@ export class World {
     }
 
     /** 预览：做发布的全部计算，不发布（输出 5）。 */
-    preview(request: WriteRequest, time: string): WriteResult {
-        const result = this.publish(request, time);
+    preview(request: WriteRequest, time: string, options: PublishOptions = {}): WriteResult {
+        const result = this.publish(request, time, undefined, options);
         // 改了线的结构时另给波及面（worldlines 输出 10）。
         const blast = result.ok ? blastRadius(this, result.world, result.revision.ops) : null;
         return blast === null || !result.ok ? result : {...result, blast};
@@ -329,8 +367,8 @@ export class World {
 
     /** 发布一个写入请求；成功时返回新的世界与修订（本世界不变）。 */
     /** `requestDigest`：这次写入由别的请求合成（回写）时存那个请求的摘要，同一个请求 id 重试按它比。 */
-    publish(input: WriteRequest, time: string, requestDigest?: string): WriteResult {
-        return this.#publish(input, time, false, {}, requestDigest);
+    publish(input: WriteRequest, time: string, requestDigest?: string, options: PublishOptions = {}): WriteResult {
+        return this.#publish(input, time, false, {}, requestDigest, options.readingTellings === true);
     }
 
     /**
@@ -382,23 +420,25 @@ export class World {
                 if (op.kind === "chapters") continue;
                 if (op.kind === "create") working.set(refKey(op.ref), {ref: op.ref, value: undefined});
                 else if (op.kind === "delete") working.set(refKey(op.ref), {ref: op.ref, value: structuredClone(op.before)});
-                else working.set(refKey(op.ref), {ref: op.ref, value: compensate(current(op.ref), op.fields)});
+                else {
+                    // 只因局部重键改了键的变更：键的值是新的、先后没变，还原这次修订不把它换回去（revisions.md 输出 26）。
+                    const fields = restorableFields(revision, op);
+                    if (fields.length > 0) working.set(refKey(op.ref), {ref: op.ref, value: compensate(current(op.ref), fields)});
+                }
             }
         }
         const puts = [...working.values()].map(({ref, value}) => ({ref, after: value === undefined ? null : value}));
         const request: WriteRequest = {requestId: meta.requestId, by: meta.by, what: "revert", title: meta.title ?? `还原 ${target}`, baseVersion: this.version, puts};
-        const changedChangeIds: string[] = [];
-        for (const put of puts) if (put.ref.kind === "change") changedChangeIds.push(put.ref.id);
-        if (changedChangeIds.length > 0) {
-            const candidateChanges = new Map(this.data.changes);
-            for (const put of puts) {
-                if (put.ref.kind !== "change") continue;
-                if (put.after === null) candidateChanges.delete(put.ref.id);
-                else candidateChanges.set(put.ref.id, put.after as StoryChange);
-            }
-            const causal = causalProblems(this, {...this.data, changes: candidateChanges}, changedChangeIds, true);
-            if (causal.length > 0) return {failure: {code: "validation-failed", problems: causal}};
-        }
+        // 补偿守住的规则按整次补偿后的世界查（输出 11）；不过的在这里拒收，不等授权，签了也还原不了。
+        const guarded = guardCompensation({
+            before: this.data,
+            order: this.options.order,
+            puts,
+            revisions: this.revisions,
+            reverted: [...set],
+            rules: {causal: (data, ids) => causalProblems(this, data, ids, true), order: (data, ids) => orderProblems(this, data, ids, true)},
+        });
+        if (guarded.length > 0) return {failure: {code: "validation-failed", problems: guarded}};
         const needed: NeededAuthorization[] = [];
         for (const put of puts) {
             if (put.ref.kind !== "decision") continue;
@@ -417,7 +457,6 @@ export class World {
         if (root.ops.some((op) => op.kind === "chapters")) return "not-revertable";
         const set = [root];
         const indexes = [start];
-        const groups = fulfillmentGroups(this.data);
         const lines = revisionLines(this.revisions);
         for (const [offset, later] of this.revisions.slice(start + 1).entries()) {
             const index = start + 1 + offset;
@@ -427,7 +466,7 @@ export class World {
                 const definer = (lines.created.get(line) ?? []).filter((candidate) => candidate < index).at(-1);
                 if (definer !== undefined) definers.add(definer);
             }
-            if (set.some((earlier, position) => definers.has(indexes[position]!) || dependsOn(later, earlier, groups))) {
+            if (set.some((earlier, position) => definers.has(indexes[position]!) || dependsOn(later, earlier))) {
                 if (later.ops.some((op) => op.kind === "chapters")) continue;
                 set.push(later);
                 indexes.push(index);
@@ -476,7 +515,7 @@ export class World {
     }
 
     /** `digestOverride`：还原时存还原请求本身的摘要（见 `revert`），不存补偿请求的。 */
-    #publish(input: WriteRequest, time: string, compensation: boolean, extra: Pick<Revision, "reverts" | "authorizations"> = {}, digestOverride?: string): WriteResult {
+    #publish(input: WriteRequest, time: string, compensation: boolean, extra: Pick<Revision, "reverts" | "authorizations"> = {}, digestOverride?: string, readingTellings = false): WriteResult {
         const shape = schemaProblems(WriteRequestSchema, input);
         if (shape !== null) return invalid(shape.map((problem) => ({code: "type-mismatch", path: problem.path, message: problem.message})));
         // 修订存的请求摘要与授权的 `binds.request` 同一种算法（不含基于的版本与授权本身）：存下的授权事后能核对绑的就是这次。
@@ -506,7 +545,7 @@ export class World {
         // 临时 id 只在引用位置上换（components.md 输出 18）；补丁的值是不是引用要看它指到的条目的字段声明，同一请求里
         // 新建的条目按请求里写的临时 id 找。
         const requestEntries = new Map(input.puts.filter((put) => put.ref.kind === "entry" && put.after !== null && typeof put.after === "object").map((put) => [put.ref.id, put.after as Entry]));
-        const request = replaceRequestTempIds(input, ids, {registry: this.options.registry, marks: this.options.marks ?? EMPTY_MARK_REGISTRY, tags: this.options.tags ?? null, entry: (id) => requestEntries.get(id) ?? this.data.entries.get(id)}, newText);
+        let request = replaceRequestTempIds(input, ids, {registry: this.options.registry, marks: this.options.marks ?? EMPTY_MARK_REGISTRY, records: this.options.records ?? EMPTY_RECORD_REGISTRY, tags: this.options.tags ?? null, entry: (id) => requestEntries.get(id) ?? this.data.entries.get(id)}, newText);
 
         const problems: Problem[] = [];
         const conflicts: ConflictDetail[] = [];
@@ -519,7 +558,7 @@ export class World {
             const isNew = Object.values(ids).includes(put.ref.id);
             // 补偿修订会按原来的 id 建回被还原删掉的对象（id 不复用，所以不会撞）。
             if (!isNew && existing === undefined && !compensation) problems.push({code: "not-found", ref: put.ref, message: "object does not exist; new objects need a tmp: id"});
-            if (!compensation && put.after === null && (put.ref.kind === "entry" || put.ref.kind === "change" || put.ref.kind === "decision")) return {ok: false, failure: {code: "not-deletable", ref: put.ref}};
+            if (!compensation && put.after === null && (put.ref.kind === "entry" || put.ref.kind === "change" || put.ref.kind === "decision" || put.ref.kind === "record")) return {ok: false, failure: {code: "not-deletable", ref: put.ref}};
             if (!compensation && put.after !== null) {
                 const known = new Set(tellingsOf(put.ref.kind, existing).map((telling) => telling.id));
                 for (const telling of tellingsOf(put.ref.kind, put.after)) {
@@ -535,6 +574,22 @@ export class World {
             return {ok: false, failure: {code: "version-conflict", objects: conflicts}};
         }
         if (problems.length > 0) return invalid(problems);
+        if (request.puts.length > MAX_REQUEST_OBJECTS) return {ok: false, failure: {code: "too-large", objects: request.puts.length, limit: MAX_REQUEST_OBJECTS}};
+        // 相对位置先换成键（revisions.md 输出 26）：局部重键让别的变更换键时，请求里写的那些直接换在请求里，其余的记在 `rekeyedOthers`。
+        let rekeyedOthers: Rekeyed[] = [];
+        let toldShifts: ReadonlyMap<string, readonly Telling[]> = new Map();
+        if (!compensation) {
+            // 讲述的写入先于先后（输出 30）：并入细纲、排章里第几；顺延别的变更的讲述记在 `toldShifts`。
+            const told = writeTellings(this.data, this.options.order, new TellingLocator(this.options.chapterText, () => this.options.order), request, readingTellings);
+            if ("problems" in told) return invalid(told.problems);
+            request = told.request;
+            toldShifts = told.shifts;
+
+            const resolved = preresolveOrder(this.data, this.options.order, request, ids);
+            if ("problems" in resolved) return invalid(resolved.problems);
+            request = resolved.request;
+            rekeyedOthers = [...resolved.rekeyed];
+        }
 
         const version = this.version + 1;
         const tables = thaw(this.data);
@@ -546,11 +601,12 @@ export class World {
         // 写入以后的条目：同一请求里写的优先（马甲归一要看它的 sameAs）。
         const written = new Map(request.puts.filter((put) => put.ref.kind === "entry" && put.after !== null).map((put) => [put.ref.id, put.after as Entry]));
         const entryOf = (id: string) => written.get(id) ?? this.data.entries.get(id);
-        let prehistoryEnd = Math.max(-1, ...[...this.data.changes.values()].flatMap((change) => (change.at.kind === "prehistory" ? [change.at.order] : [])));
-        const prehistory: PrehistoryPending = {ids: new Set(), next: () => ++prehistoryEnd};
-        const tailKey = tailKeys(this, request, this.options);
+        // 没写 `place` 的核对点：先放占位，整份请求套上以后按缺省位置补上（model.md 输出 45）。
+        const placeholders = new Set<string>();
         for (const put of request.puts) {
-            const after = put.after === null ? undefined : fillDefaults(put.ref.kind, structuredClone(put.after), request, this.options, allocator, entryOf, prehistory, tailKey, compensation ? undefined : this.object(put.ref));
+            const after = put.after === null ? undefined : fillDefaults(put.ref.kind, structuredClone(put.after), request, this.options, allocator, entryOf, placeholders);
+            // 新建的定了的变更：开局与记账写下的缺省记账（revisions.md 输出 29）。补偿恢复原值，不补。
+            if (after !== undefined && put.ref.kind === "change" && !compensation && this.object(put.ref) === undefined && after !== null && typeof after === "object") bookNewChange(after as StoryChange, request.what);
             if (after !== undefined) {
                 const shapeProblems = schemaProblems(OBJECT_SCHEMAS[put.ref.kind], after);
                 if (shapeProblems !== null) {
@@ -580,14 +636,133 @@ export class World {
             if (put.ref.kind === "check") changed.checks.push(put.ref.id);
         }
         if (problems.length > 0) return invalid(problems);
-        // 没给 `order` 的前史变更：整份请求都套上以后按时间补上，再改写它的对象与操作（canon.time 输出 7）。
-        if (prehistory.ids.size > 0) {
-            const placed = placePrehistory({changes: tables.changes, entries: tables.entries, checks: tables.checks, order: this.options.order, createdAt}, this.options.time ?? DEFAULT_TIME, [...prehistory.ids]);
-            if ("problem" in placed) return invalid([{code: "invalid-time", ref: {kind: "change", id: placed.problem.change}, path: "at.order", message: placed.problem.message}]);
-            for (const [id, order] of placed.orders) this.#rewriteChange(ops, tables, {...structuredClone(tables.changes.get(id)!), at: {kind: "prehistory" as const, order}});
+        // 只因局部重键换了键、或讲述的 `order` 被顺延的已有变更：不算“改过”（不查套上、不查依赖），但引擎要重算。
+        const rekeyOnly = new Set<string>();
+        for (const item of rekeyedOthers) {
+            const current = tables.changes.get(item.id);
+            if (current === undefined) continue;
+            this.#derive(ops, tables, {kind: "change", id: item.id}, {...structuredClone(current), at: item.to});
+            changed.changes.push(item.id);
+            rekeyOnly.add(item.id);
         }
-
+        // 派生改动涉及的、不在请求里的变更：版本冲突要看它们（输出 7）；只因重键换了键的不算。
+        const derived = new Set<string>();
+        for (const [id, told] of toldShifts) {
+            const current = tables.changes.get(id);
+            if (current === undefined) continue;
+            this.#derive(ops, tables, {kind: "change", id}, {...structuredClone(current), told: structuredClone([...told])});
+            changed.changes.push(id);
+            // 只顺延了 `order` 的变更不重新校验（原样留着的旧讲述不因正文改过而被拒）。
+            rekeyOnly.add(id);
+            derived.add(id);
+        }
+        // 拍板与重新打开决策：本能力改候选拍的确定度（输出 31）。改的变更不在请求里时版本冲突要看它们（输出 7）；
+        // 它们的确定度变了，要像请求写的一样过校验，所以不算“只因重键、顺延改过”。
+        const requestChanges = new Set(request.puts.flatMap((put) => (put.ref.kind === "change" ? [put.ref.id] : [])));
+        const derivedTouch = (id: string): void => {
+            if (!changed.changes.includes(id)) changed.changes.push(id);
+            rekeyOnly.delete(id);
+            if (!requestChanges.has(id)) derived.add(id);
+        };
+        if (!compensation) {
+            const groups = deriveGroupCertainty({before: this.data.decisions, decisions: tables.decisions, changes: tables.changes, written: request.puts.flatMap((put) => (put.ref.kind === "decision" ? [put.ref.id] : []))});
+            if (groups.problems.length > 0) return invalid([...groups.problems]);
+            for (const [id, target] of groups.certainty) {
+                const {certainty: _certainty, ...rest} = structuredClone(tables.changes.get(id)!);
+                this.#derive(ops, tables, {kind: "change", id}, target === "idea" ? {...rest, certainty: "idea"} : rest);
+                derivedTouch(id);
+            }
+            for (const id of groups.cleared) {
+                const {chosen: _chosen, ...rest} = structuredClone(tables.decisions.get(id)!);
+                this.#derive(ops, tables, {kind: "decision", id}, rest);
+            }
+        }
         let data = freeze(tables, createdAt, version);
+        // 第一次讲到时排先后（输出 27）：这次请求让它有了第一条正文或细纲讲述、而没有先后的变更。
+        const unplaced: {change: string; reason: "no-legal-position" | "chapter-not-in-order"}[] = [];
+        if (!compensation) {
+            const pending = firstToldPending(this.data, data, request);
+            if (pending.length > 0) {
+                const outcome = placeFirstTold({data, order: this.options.order, pending, changed: ops.length});
+                if (outcome.exhausted !== null) return invalid([{code: "order-exhausted", ref: {kind: "change", id: pending[0]!}, path: "at", message: outcome.exhausted}]);
+                const written = new Set(request.puts.map((put) => (put.ref.kind === "change" ? put.ref.id : "")));
+                for (const [id, key] of outcome.keys) {
+                    this.#derive(ops, tables, {kind: "change", id}, {...structuredClone(tables.changes.get(id)!), at: key});
+                }
+                for (const item of outcome.rekeyed) {
+                    this.#derive(ops, tables, {kind: "change", id: item.id}, {...structuredClone(tables.changes.get(item.id)!), at: item.to});
+                    // 这次请求写的变更换键是它自己的事；别的变更换键进 `impact.rekeyed`，同一条被几批换过的只留最早的旧键与最后的新键。
+                    if (written.has(item.id)) continue;
+                    changed.changes.push(item.id);
+                    rekeyOnly.add(item.id);
+                    const known = rekeyedOthers.findIndex((other) => other.id === item.id);
+                    if (known === -1) rekeyedOthers.push(item);
+                    else rekeyedOthers[known] = {id: item.id, from: rekeyedOthers[known]!.from, to: item.to};
+                }
+                unplaced.push(...outcome.unplaced);
+                data = freeze(tables, createdAt, version);
+            }
+        }
+        // 因只能早于果（输出 28）：倒置的边由本能力挪后果、再按 `adjust.follow` 挪、再挪一遍；要挪的与 `adjust.moves` 对得上才写。
+        let movedOthers: {change: string; from?: string; to: string}[] = [];
+        if (!compensation) {
+            const candidates = changed.changes.filter((id) => !rekeyOnly.has(id));
+            let plan = planCausalOrder({data, before: this.data, order: this.options.order, candidates, changed: ops.length, adjust: request.adjust});
+            // 前因自指、重复、指向不存在或成环的，由后面的校验照 `invalid-causal` 报；成环的边怎么挪都是倒置，不在这里当倒置拒收。
+            if (plan.inversions.length > 0 && causalProblems(this, data, candidates, false).length > 0) plan = {...plan, inversions: [], auto: [], moved: [], rekeyed: [], problems: [], forkAnchors: [], exhausted: null};
+            if (plan.problems.length > 0) return invalid([...plan.problems]);
+            if (plan.exhausted !== null) return invalid([{code: "order-exhausted", ref: {kind: "change", id: plan.inversions[0]?.effect ?? candidates[0] ?? ""}, path: "at", message: plan.exhausted}]);
+            const asMoved = plan.moved.map((item) => ({change: item.change, ...(this.data.changes.get(item.change)?.at === undefined ? {} : {from: this.data.changes.get(item.change)!.at!}), to: item.to}));
+            const detail = {inversions: plan.inversions, moves: plan.auto, moved: asMoved};
+            if (plan.forkAnchors.length > 0) return invalid(plan.forkAnchors.map((id) => ({code: "causal-inverted", reason: "fork-anchor", ref: {kind: "change" as const, id}, path: "at", message: `change "${id}" is the cut, trigger or end of a fork and cannot be moved`, detail})));
+            if (request.adjust === undefined && plan.auto.length > 0) return invalid(plan.inversions.map((edge) => ({code: "causal-inverted", ref: {kind: "change" as const, id: edge.effect}, path: "causedBy", message: `cause "${edge.cause}" is not earlier than its effect "${edge.effect}"`, detail})));
+            if (request.adjust !== undefined && !sameJson([...request.adjust.moves].sort(), [...plan.auto].sort())) return {ok: false, failure: {code: "adjust-mismatch", moves: plan.auto, inversions: plan.inversions, moved: asMoved}};
+            const written = new Set(request.puts.map((put) => (put.ref.kind === "change" ? put.ref.id : "")));
+            const final = new Map(plan.moved.map((item) => [item.change, item.to]));
+            for (const item of plan.rekeyed) final.set(item.id, item.to);
+            for (const [id, key] of final) {
+                const current = tables.changes.get(id);
+                if (current === undefined) continue;
+                this.#derive(ops, tables, {kind: "change", id}, {...structuredClone(current), at: key});
+                if (!changed.changes.includes(id)) changed.changes.push(id);
+            }
+            for (const item of plan.moved) {
+                if (written.has(item.change)) continue;
+                // 挪过的不算改过：不查套上、不查依赖，但版本冲突要看（输出 7、28）。
+                rekeyOnly.add(item.change);
+                derived.add(item.change);
+            }
+            for (const item of plan.rekeyed) {
+                if (written.has(item.id)) continue;
+                rekeyOnly.add(item.id);
+                const known = rekeyedOthers.findIndex((other) => other.id === item.id);
+                if (known === -1) rekeyedOthers.push(item);
+                else rekeyedOthers[known] = {id: item.id, from: rekeyedOthers[known]!.from, to: item.to};
+            }
+            movedOthers = asMoved;
+            if (final.size > 0) data = freeze(tables, createdAt, version);
+        }
+        if (placeholders.size > 0) {
+            const locator = new TellingLocator(this.options.chapterText, () => this.options.order);
+            const mainChanges = new Map([...data.changes].filter(([, change]) => change.line === undefined));
+            for (const id of placeholders) {
+                const check = tables.checks.get(id)!;
+                const place = defaultPlace(mainChanges, this.options.order, locator, check);
+                if ("problem" in place) problems.push({code: "invalid-point", ref: {kind: "check", id}, path: "place", message: place.problem});
+                else this.#derive(ops, tables, {kind: "check", id}, {...structuredClone(check), place});
+            }
+            if (problems.length > 0) return invalid(problems);
+            data = freeze(tables, createdAt, version);
+        }
+        // 自动记账（输出 29）：放在所有先后都定下以后；记上账的变更成了实际模式的成员，下面的校验要查它套不套得上。
+        if (!compensation) {
+            const booked = autoBookings(this.data.changes, tables.changes, changed.changes);
+            for (const id of booked) {
+                this.#derive(ops, tables, {kind: "change", id}, {...structuredClone(tables.changes.get(id)!), booked: true});
+                derivedTouch(id);
+            }
+            if (booked.length > 0) data = freeze(tables, createdAt, version);
+        }
         let lines = this.lines.advance(engineInputs(data, this.options), changed);
         // 分叉没给 `carry` 的，按切口处的状态补上并存下（canon/worldlines.md 输出 7），改写对象与操作以后再推进一次。
         // 带过去的地址在不在切口处，问父线的引擎（父线不存在或不可建时不查，由分叉的校验另报）。
@@ -597,30 +772,51 @@ export class World {
                 const change = tables.changes.get(id);
                 return change?.fork !== undefined && change.fork.carry === undefined ? [change as StoryChange & {fork: Fork}] : [];
             });
-            for (const change of missing) this.#rewriteChange(ops, tables, {...structuredClone(change), fork: {...structuredClone(change.fork), carry: defaultCarry(change.fork, data, this.options.registry, slotOn)}});
+            for (const change of missing) this.#derive(ops, tables, {kind: "change", id: change.id}, {...structuredClone(change), fork: {...structuredClone(change.fork), carry: defaultCarry(change.fork, data, this.options.registry, slotOn)}});
             if (missing.length > 0) {
                 data = freeze(tables, createdAt, version);
                 lines = this.lines.advance(engineInputs(data, this.options), changed);
             }
         }
+        const derivedConflicts = [...derived].filter((id) => (this.index.touched.get(refKey({kind: "change", id})) ?? 0) > request.baseVersion);
+        if (derivedConflicts.length > 0) {
+            const objects: ConflictDetail[] = derivedConflicts.map((id) => ({ref: {kind: "change", id}, changed: true, current: structuredClone(this.object({kind: "change", id}) ?? null)}));
+            for (const put of request.puts) if (!objects.some((conflict) => refKey(conflict.ref) === refKey(put.ref))) objects.push({ref: put.ref, changed: false, current: structuredClone(this.object(put.ref) ?? null)});
+            return {ok: false, failure: {code: "version-conflict", objects}};
+        }
         const engine = lines.main.engine;
-        // 补偿修订只恢复旧值：恢复出来的记录套不上时不拒收，进待处理（输出 11）；
-        // 但因果 DAG 属于全局图不变量，普通发布与补偿还原都要守住（model.md 输出 39）。
-        if (!compensation) problems.push(...validate(this, data, lines, request, changed));
-        if (compensation && changed.changes.length > 0) problems.push(...causalProblems(this, data, changed.changes, true));
-        if (!compensation) problems.push(...lineRuleProblems(data, this.options.order, changed));
-        if (!compensation) problems.push(...forkProblems({before: this.data, after: data, order: this.options.order, registry: this.options.registry, calendar: (this.options.time ?? DEFAULT_TIME).calendar, changed: changed.changes, issuedLines: new Set(Object.values(ids).filter((id) => id.startsWith(ID_PREFIX.line))), slotAfter: slotOn}));
+        // 校验看的是请求写到的与派生挪过的变更；只因重键换了键的不查。
+        const validated = {entries: changed.entries, changes: changed.changes.filter((id) => !rekeyOnly.has(id)), checks: changed.checks};
+        // 补偿修订只恢复旧值：恢复出来的记录套不上时不拒收，进待处理；补偿守住的规则在 `#revertPlan` 里按 `guardCompensation` 查（输出 11）。
+        if (!compensation) problems.push(...validate(this, data, lines, request, validated));
+        // 挪过先后的变更不查套上，但越界、已结束的线与分叉的规则照查（输出 28）。
+        const movedIds = new Set(movedOthers.map((item) => item.change));
+        const lineChanged = {...validated, changes: changed.changes.filter((id) => !rekeyOnly.has(id) || movedIds.has(id))};
+        if (!compensation) problems.push(...lineRuleProblems(data, this.options.order, lineChanged));
+        if (!compensation) problems.push(...forkProblems({before: this.data, after: data, order: this.options.order, registry: this.options.registry, calendar: (this.options.time ?? DEFAULT_TIME).calendar, changed: lineChanged.changes, issuedLines: new Set(Object.values(ids).filter((id) => id.startsWith(ID_PREFIX.line))), slotAfter: slotOn}));
         const refs = writtenReferences(this, data, ops);
-        if (!compensation) problems.push(...markProblems(this, data, ops), ...referenceProblems(data, this.options.order, refs));
+        if (!compensation) problems.push(...markProblems(this, data, ops), ...recordProblems(this.options.records, this.data, data, ops), ...referenceProblems(data, this.options.order, refs));
         if (decisions !== null) problems.push(...decisionProblems(this, data, request, decisions.classified));
-        if (problems.length > 0) return invalid(problems);
+        if (!compensation) {
+            const touched = [...new Set([...changed.changes, ...requestChanges])];
+            problems.push(...groupProblems({before: this.data.decisions, decisions: data.decisions, changes: data.changes, written: request.puts.flatMap((put) => (put.ref.kind === "decision" ? [put.ref.id] : [])), touched}));
+        }
+        if (problems.length > 0) return invalid(dropShadowedCertainty(problems));
         // 缺来源排在校验之后报：校验不过的请求，签了也发布不了。
         if (decisions !== null && decisions.required.length > 0) return {ok: false, failure: {code: "author-source-required", needed: decisions.required}};
 
         // 写到的线建不出来（已存的记录留在不可建的线上、这次只改了它的别处）时，带来的变化按主线读。
         const writtenLine = requestLine(data, ops);
         const where = whereOf(request.chapter, this.options.order, lines.ensure(writtenLine) === undefined ? MAIN_LINE : writtenLine);
-        const impact = computeImpact(this, data, lines, where, ops, this.options, affectedLines({data: this.data, order: this.options.order}, {data, order: this.options.order}, touchedOf(ops, false)));
+        // 修订改的对象（含派生）上限（输出 33）；重键造成的超限在预解析里已按 `order-exhausted` 拒收。
+        if (ops.length > MAX_REQUEST_OBJECTS) return {ok: false, failure: {code: "too-large", objects: ops.length, limit: MAX_REQUEST_OBJECTS}};
+        const impact: Revision["impact"] = {
+            ...computeImpact(this, data, lines, where, ops, this.options, affectedLines({data: this.data, order: this.options.order}, {data, order: this.options.order}, touchedOf(ops, false))),
+            ...(unplaced.length === 0 ? {} : {unplaced}),
+            ...(movedOthers.length === 0 ? {} : {moved: movedOthers}),
+            ...(toldShifts.size === 0 ? {} : {shifted: [...toldShifts.keys()]}),
+            ...(rekeyedOthers.length === 0 ? {} : {rekeyed: rekeyedOthers.map((item) => ({change: item.id, from: item.from, to: item.to}))}),
+        };
         const revision: Revision = {
             id: allocator.next(ID_PREFIX.revision),
             version,
@@ -646,15 +842,22 @@ export class World {
         return {ok: true, world: this.next(data, lines, revision), revision, ids, repeated: false};
     }
 
-    /** 写入路径套完以后改写一条这次写到的剧情变更（前史补位、缺省 `carry`）：表里换成新对象，操作按改前改后重算。 */
-    #rewriteChange(ops: Op[], tables: Tables, after: StoryChange): void {
-        const ref = {kind: "change" as const, id: after.id};
+    /**
+     * 派生改动的出口（revisions.md 输出 7）：写入路径套完请求以后，再改写一个对象（缺省 `carry`、核对点的缺省位置、重键、挪动、
+     * 讲述顺延……）。表里换成新对象；对象已在 `ops` 里时按改前改后重算那一项，不在时追加一项 `modify`；改前改后相同的，去掉它自己那一项。
+     * 登记进 `changed` 由调用方做：这里不知道这个对象要不要进校验。
+     */
+    #derive(ops: Op[], tables: Tables, ref: ObjectRef, after: unknown): void {
         const before = this.object(ref);
-        const index = ops.findIndex((op) => op.kind !== "chapters" && op.ref.kind === "change" && op.ref.id === after.id);
-        const fields = before === undefined ? [] : diffValues(before, after, idListsOf("change"));
-        if (before !== undefined && fields.length === 0) ops.splice(index, 1);
-        else ops[index] = before === undefined ? {ref, kind: "create", after} : {ref, kind: "modify", fields};
-        tables.changes.set(after.id, deepFreeze(structuredClone(after)));
+        const index = ops.findIndex((op) => op.kind !== "chapters" && op.ref.kind === ref.kind && op.ref.id === ref.id);
+        const written = before === undefined ? ({ref, kind: "create", after} as const) : null;
+        const fields = before === undefined ? [] : diffValues(before, after, idListsOf(ref.kind));
+        const next: Op | null = written ?? (fields.length === 0 ? null : {ref, kind: "modify", fields});
+        if (next === null) {
+            if (index !== -1) ops.splice(index, 1);
+        } else if (index === -1) ops.push(next);
+        else ops[index] = next;
+        (tables[TABLE[ref.kind]] as Map<string, unknown>).set(ref.id, deepFreeze(structuredClone(after)));
     }
 
     /** 章序调整（model.md 输出 3，revisions.md 输出 13）：宿主给的章序与记下的不同时，返回发布它的写入结果。 */
@@ -890,22 +1093,6 @@ function readPath(value: unknown, path: string): unknown {
  * 同一个没有 id 的数组追加时不算）；改了 `earlier` 新建的对象；引用了 `earlier` 新建的对象 id；补丁指到 `earlier` 的
  * 补丁加进列表的元素。
  */
-/**
- * 兑现组（model.md 输出 13）：`splitFrom` 指向某个计划、`by` 是某条兑现变更的拆出计划，与那条兑现变更是一组。按剧情变更 id
- * 给出它所在组的键（那条兑现变更的 id）；不在任何组里的不列。
- */
-function fulfillmentGroups(data: WorldData): ReadonlyMap<string, string> {
-    const groups = new Map<string, string>();
-    for (const change of data.changes.values()) {
-        for (const link of change.links) {
-            if (link.kind !== "splitFrom") continue;
-            groups.set(change.id, link.by);
-            groups.set(link.by, link.by);
-        }
-    }
-    return groups;
-}
-
 /** 一次操作里新加的列表元素（`listAdd` 补丁），写成“条目、路径[元素 id]”：新建的变更取它的全部，修改取补丁列表里新多出来的。 */
 function addedElements(op: Exclude<Op, {kind: "chapters"}>): string[] {
     if (op.ref.kind !== "change" || op.kind === "delete") return [];
@@ -928,31 +1115,41 @@ function addedInitBlocks(op: Exclude<Op, {kind: "chapters"}>): string[] {
     });
 }
 
-function dependsOn(later: Revision, earlier: Revision, groups: ReadonlyMap<string, string>): boolean {
+/**
+ * 一次修订对一个对象的改动里，不是本能力替别的变更改的那些字段：局部重键写的 `at`（`impact.rekeyed`，输出 26），
+ * 排章里第几顺延的 `order`（`impact.shifted`，输出 30）。它们不是写入者的意图，还原时保持现状，也不让别的修订依赖它。
+ */
+function restorableFields(revision: Revision, op: Extract<Op, {kind: "modify"}>): readonly FieldChange[] {
+    if (op.ref.kind !== "change") return op.fields;
+    const id = op.ref.id;
+    const rekeyed = (revision.impact.rekeyed ?? []).some((item) => item.change === id);
+    const shifted = (revision.impact.shifted ?? []).includes(id);
+    if (!rekeyed && !shifted) return op.fields;
+    return op.fields.filter((field) => !(rekeyed && field.path === "at") && !(shifted && /^told\[[^\]]+\]\.order$/u.test(field.path)));
+}
+
+function dependsOn(later: Revision, earlier: Revision): boolean {
     const created = new Set<string>();
     const elements: string[] = [];
     const paths = new Map<string, FieldChange[]>();
-    // 被还原的修订写过的剧情变更所在的兑现组，与它写过的是哪几条（同一条变更按地址判，不按组）。
-    const earlierGroups = new Set<string>();
-    const earlierChanges = new Set<string>();
     for (const op of earlier.ops) {
         if (op.kind === "chapters") continue;
         if (op.kind === "create") created.add(refKey(op.ref));
-        if (op.kind === "modify") paths.set(refKey(op.ref), [...op.fields]);
-        elements.push(...addedElements(op), ...addedInitBlocks(op));
-        if (op.ref.kind === "change") {
-            earlierChanges.add(op.ref.id);
-            const group = groups.get(op.ref.id);
-            if (group !== undefined) earlierGroups.add(group);
+        if (op.kind === "modify") {
+            const fields = restorableFields(earlier, op);
+            if (fields.length > 0) paths.set(refKey(op.ref), [...fields]);
         }
+        elements.push(...addedElements(op), ...addedInitBlocks(op));
     }
     const createdIds = new Set([...created].map((key) => key.slice(key.indexOf(":") + 1)));
     if ((later.refs ?? []).some((reference) => createdIds.has(reference.target.id))) return true;
-    for (const op of later.ops) {
-        if (op.kind === "chapters") continue;
+    for (const laterOp of later.ops) {
+        if (laterOp.kind === "chapters") continue;
+        // 只因局部重键改了键的变更不算它碰过：那一项的 `at` 是重键造成的（输出 26）。
+        const op = laterOp.kind === "modify" ? {...laterOp, fields: restorableFields(later, laterOp)} : laterOp;
+        if (op.kind === "modify" && op.fields.length === 0) continue;
         const key = refKey(op.ref);
         if (created.has(key)) return true;
-        if (op.ref.kind === "change" && !earlierChanges.has(op.ref.id) && earlierGroups.has(groups.get(op.ref.id) ?? "")) return true;
         const earlierFields = paths.get(key);
         if (earlierFields !== undefined && op.kind === "modify") {
             for (const field of op.fields) {
@@ -1015,6 +1212,8 @@ function cloneAllocator(source: IdAllocator, extra: readonly Revision[]): IdAllo
  */
 function observeIds(allocator: IdAllocator, op: Exclude<Op, {kind: "chapters"}>): void {
     allocator.observe(op.ref.id);
+    // 插件记录的载荷是插件自己的数据，里面叫 `id`、`line` 的键不是程序发的号。
+    if (op.ref.kind === "record") return;
     const walk = (value: unknown): void => {
         if (Array.isArray(value)) for (const item of value) walk(item);
         else if (value !== null && typeof value === "object") {
@@ -1043,11 +1242,12 @@ function thaw(data: WorldData): Tables {
         checks: new Map(data.checks),
         decisions: new Map(data.decisions),
         suggestions: new Map(data.suggestions),
+        records: new Map(data.records),
     };
 }
 
 function freeze(tables: Tables, createdAt: Map<string, number>, version: number): WorldData {
-    return {version, entries: tables.entries, changes: tables.changes, checks: tables.checks, decisions: tables.decisions, suggestions: tables.suggestions, createdAt};
+    return {version, entries: tables.entries, changes: tables.changes, checks: tables.checks, decisions: tables.decisions, suggestions: tables.suggestions, records: tables.records, createdAt};
 }
 
 function applyOp(tables: Tables, op: Exclude<Op, {kind: "chapters"}>, createdAt: Map<string, number>, version: number): void {
@@ -1063,7 +1263,7 @@ function applyOp(tables: Tables, op: Exclude<Op, {kind: "chapters"}>, createdAt:
 /** 这次修订新写或改过的引用（revisions.md 的“存下来的修订”里的 `refs`），连同它所在的对象。 */
 function writtenReferences(before: World, data: WorldData, ops: readonly Op[]): {readonly ref: ObjectRef; readonly reference: ReturnType<typeof referencesOf>[number]}[] {
     const marks = before.options.marks ?? EMPTY_MARK_REGISTRY;
-    const contextOf = (world: WorldData): ReferenceContext => ({registry: before.options.registry, marks, tags: before.options.tags ?? null, entry: (id) => world.entries.get(id)});
+    const contextOf = (world: WorldData): ReferenceContext => ({registry: before.options.registry, marks, records: before.options.records ?? EMPTY_RECORD_REGISTRY, tags: before.options.tags ?? null, entry: (id) => world.entries.get(id)});
     const old = contextOf(before.data);
     const now = contextOf(data);
     const found: {ref: ObjectRef; reference: ReturnType<typeof referencesOf>[number]}[] = [];
@@ -1112,8 +1312,9 @@ function referenceProblems(data: WorldData, order: ChapterOrder, refs: ReturnTyp
         change: (id: string) => data.changes.has(id),
         decision: (id: string) => data.decisions.has(id),
         check: (id: string) => data.checks.has(id),
-        // 至少在按计划模式下存在，且建得出来：不可建的线上不收记录（worldlines 状态表）。
-        line: (id: string) => lines.exists(id, "planned") && (id === MAIN_LINE || lines.lines.get(id)?.unbuildable === null),
+        record: (id: string) => data.records.get(id),
+        // 线要存在、且建得出来：不可建的线上不收记录（worldlines 状态表）。
+        line: (id: string) => lines.exists(id) && (id === MAIN_LINE || lines.lines.get(id)?.unbuildable === null),
     };
     const problems: Problem[] = [];
     for (const {ref, reference} of refs) {
@@ -1124,87 +1325,21 @@ function referenceProblems(data: WorldData, order: ChapterOrder, refs: ReturnTyp
     return problems;
 }
 
-/** 没给 `order` 的前史变更：先放一个占位的 `order`（排在前史最后），整份请求套上以后再按时间补（time/prehistory.ts）。 */
-interface PrehistoryPending {
-    readonly ids: Set<string>;
-    next(): number;
-}
-
-/**
- * 一条安放在章上的变更存下时的排序键（revisions.md 输出 18）；要排到本章最后时返回 null。`previous` 是它写之前的样子（新建、补偿修订没有）：
- * 补偿修订按原样恢复，不重新算键。
- */
-function changeKey(change: StoryChange & {at: {key?: number}}, previous: StoryChange | undefined, options: WorldOptions): number | null {
-    const at = change.at as {kind: "chapter"; chapter: string; key?: number};
-    const bodyQuote = (tellings: unknown) => (objectItems(tellings).map(([, telling]) => telling) as Telling[]).find((telling) => telling.source === "chapter" && telling.chapter === at.chapter && telling.quote !== undefined)?.quote;
-    const quote = bodyQuote(change.told);
-    const index = quote === undefined ? -1 : (options.chapterText(at.chapter) ?? "").indexOf(quote);
-    if (typeof at.key !== "number") return index >= 0 ? index : null;
-    // 给已有记录补上第一条正文讲述：它现在按正文排。写的人同时改了键的，按写的。
-    if (index >= 0 && previous?.at.kind === "chapter" && previous.at.chapter === at.chapter && previous.at.key === at.key && bodyQuote(previous.told) === undefined) return index;
-    return at.key;
-}
-
-/**
- * 没给排序键、也没有正文讲述的记录排在这条线这一章的最后（revisions.md 输出 18）；同一请求里几条按写的先后。看线视图里的记录（worldlines 输出 19）：
- * 切口在这一章时它在视图里，所以键必然晚于切口。这条线是这次新开的（还没有视图）时看全部记录。
- */
-function tailKeys(world: World, request: WriteRequest, options: WorldOptions): (chapter: string, line: string) => number {
-    const last = new Map<string, number>();
-    return (chapter, line) => {
-        const key = `${line}\u0000${chapter}`;
-        let top = last.get(key);
-        if (top === undefined) {
-            const records = world.line(line)?.records ?? world.data;
-            top = -1;
-            for (const change of records.changes.values()) if (change.at.kind === "chapter" && change.at.chapter === chapter) top = Math.max(top, change.at.key);
-            for (const check of records.checks.values()) if (check.place.kind === "chapter" && check.place.chapter === chapter) top = Math.max(top, check.place.key);
-            // 同一请求里键已定的记录也算（显式给的、按正文讲述算出来的）：没给键的记录要排在它们后面。
-            for (const put of request.puts) {
-                if (put.after === null || typeof put.after !== "object") continue;
-                if (put.ref.kind === "change") {
-                    const written = put.after as StoryChange & {at: {key?: number}};
-                    if (written.at?.kind !== "chapter" || written.at.chapter !== chapter || (written.at.line ?? MAIN_LINE) !== line) continue;
-                    const key = changeKey(written, world.object(put.ref) as StoryChange | undefined, options);
-                    if (key !== null) top = Math.max(top, key);
-                } else if (put.ref.kind === "check") {
-                    const check = put.after as {place?: {kind?: unknown; chapter?: unknown; key?: unknown; line?: unknown}; told?: {quote?: string}};
-                    const place = check.place;
-                    if (place?.kind !== "chapter" || place.chapter !== chapter || (place.line ?? MAIN_LINE) !== line) continue;
-                    const key = typeof place.key === "number" ? place.key : (options.chapterText(chapter) ?? "").indexOf(check.told?.quote ?? "\u0000");
-                    if (key >= 0) top = Math.max(top, key);
-                }
-            }
-        }
-        last.set(key, top + 1);
-        return top + 1;
-    };
-}
-
 /**
  * 写入时补上的缺省值：新讲述的 id（model.md 输出 25）；章内排序键（revisions.md 输出 18）；作者与系统写的数没给依据时记成“作者给的”
  * （Agent 与后台任务必须自己给，输出 3）；对命名空间的补丁记上写入时登记的类型版本（components.md 输出 10）；参与者的 `who`
  * 写成马甲的，存成本体加 `as`（model.md 输出 29；同时给了 `as` 的不动，由校验报 `invalid-cast`）。在形状校验之前跑：列表里不是对象的项
  * 跳过，留给形状校验报错。
  */
-function fillDefaults(kind: ObjectKind, after: unknown, request: WriteRequest, options: WorldOptions, allocator: IdAllocator, entryOf: (id: string) => Entry | undefined, prehistory: PrehistoryPending, tailKey: (chapter: string, line: string) => number, previous: unknown): unknown {
+function fillDefaults(kind: ObjectKind, after: unknown, request: WriteRequest, options: WorldOptions, allocator: IdAllocator, entryOf: (id: string) => Entry | undefined, placeholders: Set<string>): unknown {
     const authored = request.by.kind === "author" || request.by.kind === "system";
     // 新的讲述不带 id，在这里发（model.md 输出 25）。带了 id 的照留，是不是这个对象原有的由校验查。
     for (const telling of tellingsOf(kind, after)) if ((telling as {id?: unknown}).id === undefined) (telling as {id: string}).id = allocator.next(ID_PREFIX.telling);
     if (kind === "change") {
-        const change = after as StoryChange & {at: {key?: number}};
-        const at = change.at;
+        const change = after as StoryChange;
         // 主线的 `line` 不存（canon/worldlines.md“边界与兼容”）：只有主线的作品日志逐字节不变。
-        if (at !== null && typeof at === "object" && at.line === MAIN_LINE) delete (at as {line?: string}).line;
-        if (at?.kind === "chapter") {
-            const key = changeKey(change, previous as StoryChange | undefined, options);
-            (change.at as {key: number}).key = key ?? tailKey(at.chapter, at.line ?? MAIN_LINE);
-        }
+        if (change.line === MAIN_LINE) delete (change as {line?: string}).line;
         if (authored) for (const [, patch] of objectItems(change.patches)) if (patch.basis === undefined && typeof patch.value === "number") patch.basis = {kind: "author"};
-        if (at?.kind === "prehistory" && typeof (at as {order?: unknown}).order !== "number") {
-            (change.at as {order: number}).order = prehistory.next();
-            prehistory.ids.add(change.id);
-        }
         // 说法的依据按这次请求里 `told` 的下标写的，换成那条讲述的 id（讲述的 id 在上面才发）；下标越界的留着，形状校验报错。
         for (const [, statement] of objectItems(change.when)) {
             const basis = statement.basis as {kind?: unknown; told?: unknown} | null | undefined;
@@ -1230,13 +1365,13 @@ function fillDefaults(kind: ObjectKind, after: unknown, request: WriteRequest, o
         }
     }
     if (kind === "check") {
-        const check = after as Check & {place: {key?: number}};
-        if (check.place !== null && typeof check.place === "object" && check.place.line === MAIN_LINE) delete (check.place as {line?: string}).line;
-        if (check.place?.kind === "chapter" && typeof check.place.key !== "number") {
-            const text = options.chapterText(check.place.chapter) ?? "";
-            const index = text.indexOf(check.told?.quote ?? "\u0000");
-            (check.place as {key: number}).key = index >= 0 ? index : tailKey(check.place.chapter, check.place.line ?? MAIN_LINE);
-        }
+        const check = after as Check;
+        if (check.place === undefined) {
+            (check as {place: Point}).place = {kind: "initial"};
+            placeholders.add(check.id);
+        // 主线的 `line` 只在 `initial` 上省略（它的缺省就是主线）：`before`、`after` 不写时取所指变更的线，所指的在别的线上时，
+        // 写成主线要原样存下，省掉就变成指向那条线了（model.md 输出 45）。
+        } else if (check.place !== null && typeof check.place === "object" && check.place.kind === "initial" && check.place.line === MAIN_LINE) delete (check.place as {line?: string}).line;
     }
     return after;
 }
@@ -1250,8 +1385,8 @@ function whereOf(chapter: string | undefined, order: ChapterOrder, line: string 
 function requestLine(data: WorldData, ops: readonly Op[]): string {
     for (const op of ops) {
         if (op.kind === "chapters") continue;
-        const placement = op.ref.kind === "change" ? data.changes.get(op.ref.id)?.at : op.ref.kind === "check" ? data.checks.get(op.ref.id)?.place : undefined;
-        if (placement !== undefined) return lineOf(placement);
+        const line = op.ref.kind === "change" || op.ref.kind === "check" ? recordLine(data, op.ref.id) : undefined;
+        if (line !== undefined) return line;
     }
     return MAIN_LINE;
 }
@@ -1287,6 +1422,7 @@ function tellingsOf(kind: ObjectKind, value: unknown): Telling[] {
  */
 function tellingProblem(telling: Telling, chapterText: (chapter: string) => string | undefined): Omit<Problem, "ref" | "path"> | null {
     const invalid = (message: string) => ({code: "invalid-telling", message});
+    if (telling.edge !== undefined && ((telling.source !== "ui" && telling.source !== "note") || telling.chapter === undefined || telling.order === undefined)) return invalid("a telling with an edge needs source ui or note, a chapter and an order");
     if (telling.nth !== undefined && telling.source !== "chapter") return invalid("nth is only for chapter tellings");
     if (telling.source === "outline" && (telling.chapter === undefined || telling.anchor === undefined)) return invalid("an outline telling needs a chapter and an anchor");
     if ((telling.source === "message" || telling.source === "ui") && telling.anchor === undefined) return invalid(`a ${telling.source} telling needs an anchor`);
@@ -1688,47 +1824,13 @@ function validate(world: World, data: WorldData, lines: LineSet, request: WriteR
         for (const [path, tellings] of Object.entries(entry.retold ?? {})) problems.push(...tellingProblems(ref, `retold["${path}"]`, tellings, previousRetold[path] ?? []));
     }
 
-    const replacements = new Map<string, string[]>();
-    for (const change of data.changes.values()) {
-        if (change.kind !== "plan" || change.status !== "active") continue;
-        for (const link of change.links) if (link.kind === "replaces") replacements.set(link.plan, [...(replacements.get(link.plan) ?? []), change.id]);
-    }
-
     for (const id of changed.changes) {
         const change = data.changes.get(id);
         if (change === undefined || change.status === "undone") continue;
         const ref: ObjectRef = {kind: "change", id};
         // 套得上、依据复算都在记录所在的那条线的视图里问（子线上的数与主线不同）；线不存在或不可建时没有引擎，由线的规则另报。
-        const placedLine = lineOf(change.at);
+        const placedLine = changeLine(change);
         const engineOfChange = lines.get(placedLine)?.engine;
-        for (const line of change.lines) if (data.entries.get(line)?.type !== "剧情线") problems.push({code: "invalid-line", ref, path: "lines", message: `"${line}" is not a plot line entry`});
-        for (const link of change.links) {
-            const plan = data.changes.get(link.plan);
-            const ok = plan !== undefined && plan.kind === "plan" && link.plan !== id && (link.kind === "fulfills" ? change.kind === "written" : change.kind === "plan");
-            if (!ok) problems.push({code: "invalid-link", ref, path: "links", message: `${link.kind} must point from ${link.kind === "fulfills" ? "a written change" : "a plan"} to another plan`});
-            if (link.kind === "splitFrom") {
-                const by = data.changes.get(link.by);
-                if (by === undefined || by.kind !== "written" || !by.links.some((other) => other.kind === "fulfills" && other.plan === link.plan)) problems.push({code: "invalid-link", ref, path: "links", message: "splitFrom.by must be a written change that fulfills the same plan"});
-            }
-            if (link.kind === "replaces" && change.kind === "plan" && change.status === "active") {
-                if ((replacements.get(link.plan) ?? []).length > 1) problems.push({code: "invalid-link", ref, path: "links", message: "a plan can be replaced by at most one active plan"});
-                // 多计划合并时一条计划可带多条 replaces 边，必须遍历全部 replaces 边判环。
-                const stack: string[] = [link.plan];
-                const seen = new Set<string>([id]);
-                while (stack.length > 0) {
-                    const cursor = stack.pop()!;
-                    if (cursor === id) {
-                        problems.push({code: "invalid-link", ref, path: "links", message: "replaces forms a cycle"});
-                        break;
-                    }
-                    if (seen.has(cursor)) continue;
-                    seen.add(cursor);
-                    const next = data.changes.get(cursor);
-                    if (next?.status !== "active") continue;
-                    for (const other of next.links) if (other.kind === "replaces") stack.push(other.plan);
-                }
-            }
-        }
         problems.push(...tellingProblems(ref, "told", change.told, (world.object(ref) as StoryChange | undefined)?.told ?? []));
         problems.push(...castProblems(ref, change, data));
         problems.push(...statementProblems(ref, change, (world.object(ref) as StoryChange | undefined)?.when ?? [], data, world.options.time ?? DEFAULT_TIME, (of) => lineTable(data, world.options.order).visible(placedLine, of)));
@@ -1736,7 +1838,7 @@ function validate(world: World, data: WorldData, lines: LineSet, request: WriteR
             if (change.patches.length > 0) problems.push({code: "narration-with-patches", ref, path: "patches", message: "a narration only tells; it cannot change the world"});
             if (change.told.length === 0) problems.push({code: "narration-without-telling", ref, path: "told", message: "a narration needs at least one telling"});
         }
-        const detail = change.kind === "written" && change.status === "active" ? engineOfChange?.detail(id) : undefined;
+        const detail = isMember(change, "actual") ? engineOfChange?.detail(id) : undefined;
         const tolerated = toleratedPatches(world.object(ref) as StoryChange | undefined, change, detail, () => world.line(placedLine)?.engine.detail(id), (at) => {
             const parsed = parsePath(at.path);
             if (parsed?.root !== "namespace") return false;
@@ -1761,19 +1863,15 @@ function validate(world: World, data: WorldData, lines: LineSet, request: WriteR
                 if (basisProblem !== null) problems.push({...basisProblem, ref, path: `patches[${String(index)}]`});
             }
         }
-        if (change.kind !== "written" || change.status !== "active") continue;
+        if (!isMember(change, "actual")) continue;
         // 补丁、涉及与参与者里的条目都要在安放上已出场（model.md 输出 14、29）。
         const castEntries = (change.cast ?? []).flatMap((member) => [member.who, member.as]).filter((id): id is string => id !== undefined);
         for (const entryId of new Set([...change.patches.map((patch) => patch.at.entry), ...change.involves, ...castEntries])) {
-            const target = data.entries.get(entryId);
-            if (target?.appears === undefined) continue;
-            const appears = target.appears;
-            const appearsRank = appears.kind === "chapter" ? world.options.order.index(appears.chapter) : -1;
-            const changeRank = change.at.kind === "chapter" ? world.options.order.index(change.at.chapter) : -1;
-            const earlierInPrehistory = change.at.kind === "prehistory" && appears.kind === "prehistory" && change.at.order < appears.order;
-            if (appearsRank !== undefined && changeRank !== undefined && (earlierInPrehistory || changeRank < appearsRank || (changeRank === appearsRank && change.at.kind === "chapter" && appears.kind === "chapter" && change.at.key < appears.key))) {
-                problems.push({code: "not-appeared", ref, message: `entry "${entryId}" has not appeared at this placement`});
-            }
+            const appears = data.entries.get(entryId)?.appears;
+            if (appears === undefined || change.at === undefined) continue;
+            const appearsRank = pointOf(data, appears);
+            // 点落空的出场不挡写入（输出 45）：按从头就有算。
+            if (!isLost(appearsRank) && compareRanks(changeRank(change.id, change.at), appearsRank) < 0) problems.push({code: "not-appeared", ref, message: `entry "${entryId}" has not appeared at this placement`});
         }
         if (detail === undefined) continue;
         if (!detail.applied) {
@@ -1796,7 +1894,67 @@ function validate(world: World, data: WorldData, lines: LineSet, request: WriteR
         if (!data.entries.has(check.at.entry)) problems.push({code: "entry-missing", ref, message: "entry does not exist"});
         const previousCheck = world.object(ref) as Check | undefined;
         problems.push(...tellingProblems(ref, "told", [check.told], previousCheck === undefined ? [] : [previousCheck.told]));
-        if (check.anchor !== undefined && !data.changes.has(check.anchor.change)) problems.push({code: "invalid-link", ref, path: "anchor", message: "anchor change does not exist"});
+        if (check.anchor !== undefined && !data.changes.has(check.anchor.change)) problems.push({code: "ref-invalid", ref, path: "anchor", reason: "change-missing", message: "anchor change does not exist"});
+        // 新写或改过的点：所指的变更有先后、在点那条线的视图里（revisions.md 输出 3）；所指的不存在归引用的校验。
+        if (previousCheck === undefined || !sameJson(previousCheck.place, check.place)) problems.push(...pointProblems(ref, "place", check.place, data, world.options.order));
+    }
+    for (const id of changed.entries) {
+        const appears = data.entries.get(id)?.appears;
+        if (appears === undefined || sameJson((world.object({kind: "entry", id}) as Entry | undefined)?.appears, appears)) continue;
+        problems.push(...pointProblems({kind: "entry", id}, "appears", appears, data, world.options.order));
+    }
+    problems.push(...orderProblems(world, data, changed.changes, false));
+    return problems;
+}
+
+/** 一个点的写入校验：所指的变更要有先后，且在点那条线的视图里；所指的变更不存在不在这里报（`ref-invalid`）。 */
+function pointProblems(ref: ObjectRef, path: string, point: Point, data: WorldData, order: ChapterOrder): Problem[] {
+    if (point.kind === "initial") return [];
+    const target = data.changes.get(point.change);
+    if (target === undefined) return [];
+    if (target.at === undefined) return [{code: "invalid-point", ref, path, message: `change "${point.change}" has no order yet`}];
+    if (!lineTable(data, order).visible(pointLine(data.changes, point), point.change)) return [{code: "invalid-point", ref, path, message: `change "${point.change}" is not in the view of the point's line`}];
+    return [];
+}
+
+/**
+ * 剧情变更自己的字段规则（revisions.md 输出 3 与 26）：先后键的格式与唯一、设想不已记账、文字上界。补偿还原也守键唯一与设想不已记账
+ * （输出 12 的“补偿守住的规则”），文字上界不查：补偿只恢复旧值。文字上界只查这次改过的字段，原样留着的不查。
+ */
+function orderProblems(world: World, data: WorldData, changedIds: readonly string[], compensation: boolean): Problem[] {
+    const problems: Problem[] = [];
+    let holders: Map<string, string[]> | undefined;
+    const holdersOf = (): Map<string, string[]> => {
+        if (holders === undefined) {
+            holders = new Map();
+            for (const change of data.changes.values()) if (change.at !== undefined) holders.set(change.at, [...(holders.get(change.at) ?? []), change.id]);
+        }
+        return holders;
+    };
+    for (const id of changedIds) {
+        const change = data.changes.get(id);
+        if (change === undefined) continue;
+        const ref: ObjectRef = {kind: "change", id};
+        const previous = world.object(ref) as StoryChange | undefined;
+        if (change.at !== undefined) {
+            if (!compensation && change.at !== previous?.at && !isValidKey(change.at)) problems.push({code: "invalid-at", ref, path: "at", message: `"${change.at}" is not a valid order key`});
+            else if ((holdersOf().get(change.at) ?? []).some((other) => other !== id)) problems.push({code: "order-taken", ref, path: "at", message: `order key "${change.at}" is held by another change`, detail: {holders: (holdersOf().get(change.at) ?? []).filter((other) => other !== id)}});
+        }
+        if (change.certainty === "idea" && change.booked === true) problems.push({code: "invalid-certainty", ref, path: "booked", message: "an idea cannot be booked"});
+        if (compensation) continue;
+        const changeProblem = (path: string, message: string) => problems.push({code: "invalid-change", ref, path, message});
+        if (change.text !== previous?.text) {
+            if (change.text === "") changeProblem("text", "text must not be empty");
+            else if (/[\r\n]/u.test(change.text)) changeProblem("text", "text must be a single line");
+            else if (change.text.length > MAX_CHANGE_TEXT) changeProblem("text", `text is longer than ${String(MAX_CHANGE_TEXT)} code units`);
+        }
+        if (change.description !== previous?.description && (change.description?.length ?? 0) > MAX_CHANGE_DESCRIPTION) changeProblem("description", `description is longer than ${String(MAX_CHANGE_DESCRIPTION)} code units`);
+        const causes = change.causedBy ?? [];
+        if (!sameJson(causes, previous?.causedBy) && causes.length > MAX_CAUSES) changeProblem("causedBy", `more than ${String(MAX_CAUSES)} causes`);
+        const before = new Map((previous?.causedBy ?? []).map((cause) => [cause.change, cause.note]));
+        for (const [index, cause] of causes.entries()) {
+            if (cause.note !== undefined && cause.note !== before.get(cause.change) && cause.note.length > MAX_CAUSE_NOTE) changeProblem(`causedBy[${String(index)}].note`, `note is longer than ${String(MAX_CAUSE_NOTE)} code units`);
+        }
     }
     return problems;
 }
@@ -1804,80 +1962,98 @@ function validate(world: World, data: WorldData, lines: LineSet, request: WriteR
 /**
  * 因果边与独立拍校验（model.md 输出 39、revisions.md 输出 3）：
  * - 普通发布按改前/改后边集合差分，只对新增或改绑的边查“目标存在且非 undone”；原样留着指向已撤销前因的旧边放行。
- * - `standalone: true` 与非空 `causedBy` 互斥；不允许自环与重复前因。
+ * - 不允许自环与重复前因；`standalone` 与 `causedBy` 不互斥（model.md 输出 39）。
  * - 普通发布与补偿还原都必须在完整候选图上守住无有向环（DAG）。
  */
 function causalProblems(world: World, data: WorldData, changedIds: readonly string[], compensation: boolean): Problem[] {
     const problems: Problem[] = [];
+    let table: LineTable | undefined;
     for (const id of changedIds) {
         const change = data.changes.get(id);
         if (change === undefined) continue;
         const ref: ObjectRef = {kind: "change", id};
         const causes = change.causedBy ?? [];
-        if (change.standalone === true && causes.length > 0) {
-            problems.push({code: "invalid-causal", ref, path: "standalone", message: "standalone change cannot have causedBy edges"});
-        }
         const previous = world.object(ref) as StoryChange | undefined;
-        const beforeSet = new Set(previous?.causedBy ?? []);
+        const beforeSet = new Set((previous?.causedBy ?? []).map((cause) => cause.change));
         const seen = new Set<string>();
-        for (const [index, targetId] of causes.entries()) {
+        for (const [index, cause] of causes.entries()) {
+            const targetId = cause.change;
             const path = `causedBy[${String(index)}]`;
             if (targetId === id) {
-                problems.push({code: "invalid-causal", ref, path, message: "causedBy cannot reference itself"});
+                problems.push({code: "invalid-causal", ref, path, reason: "self", message: "causedBy cannot reference itself"});
                 continue;
             }
             if (seen.has(targetId)) {
-                problems.push({code: "invalid-causal", ref, path, message: `duplicate causedBy target "${targetId}"`});
+                problems.push({code: "invalid-causal", ref, path, reason: "duplicate", message: `duplicate causedBy target "${targetId}"`});
                 continue;
             }
             seen.add(targetId);
             if (compensation) {
                 if (!data.changes.has(targetId)) {
-                    problems.push({code: "invalid-causal", ref, path, message: `causedBy target "${targetId}" does not exist`});
+                    problems.push({code: "invalid-causal", ref, path, reason: "missing", message: `causedBy target "${targetId}" does not exist`});
                 }
                 continue;
             }
             // 原样留着的旧边不因前因已被撤销而误拒；只有新增或改绑的边要求目标存在且非 undone。
             if (!beforeSet.has(targetId)) {
                 const target = data.changes.get(targetId);
-                if (target === undefined || target.status === "undone") {
-                    problems.push({code: "invalid-causal", ref, path, message: `causedBy target "${targetId}" does not exist or is undone`});
+                if (target === undefined) problems.push({code: "invalid-causal", ref, path, reason: "missing", message: `causedBy target "${targetId}" does not exist`});
+                else if (target.status === "undone") problems.push({code: "invalid-causal", ref, path, reason: "undone", message: `causedBy target "${targetId}" is undone`});
+                else {
+                    // 前因在后果所在线的视图里是普通前因，在它的祖先线上是跨世界线的；在子孙线或旁支线上够不着（model.md 输出 39）。
+                    table ??= lineTable(data, world.options.order);
+                    const line = changeLine(change);
+                    const causeLine = changeLine(target);
+                    if (unreachableCause(table, line, causeLine, targetId)) {
+                        problems.push({code: "invalid-causal", ref, path, reason: "line-unreachable", message: `causedBy target "${targetId}" is on a descendant or side line of this change's line`});
+                    }
                 }
             }
         }
     }
-    // 三色 DFS 判环（undefined 未访问，1 在当前栈中，2 已确认无环）。
+    // 判环：同一同时组的变更算一个点，缩点后出现自环（组内两拍之间有因果路径）也算环。三色 DFS（undefined 未访问，1 在当前栈中，2 已确认无环）。
+    const groups = timeGroups(data.changes);
+    const nodeOf = (id: string): string => groups.groupOf(id) ?? id;
+    const members = new Map<string, string[]>();
+    for (const id of data.changes.keys()) {
+        const node = nodeOf(id);
+        const list = members.get(node);
+        if (list === undefined) members.set(node, [id]);
+        else list.push(id);
+    }
     const color = new Map<string, 1 | 2>();
     const inCycle = new Set<string>();
     const stack: string[] = [];
-    const dfs = (nodeId: string) => {
-        color.set(nodeId, 1);
-        stack.push(nodeId);
-        const node = data.changes.get(nodeId);
-        for (const causeId of node?.causedBy ?? []) {
-            if (!data.changes.has(causeId)) continue;
-            const state = color.get(causeId);
-            if (state === 1) {
-                const at = stack.indexOf(causeId);
-                for (let i = at; i < stack.length; i += 1) inCycle.add(stack[i]!);
-            } else if (state === undefined) {
-                dfs(causeId);
+    const dfs = (node: string) => {
+        color.set(node, 1);
+        stack.push(node);
+        for (const member of members.get(node) ?? []) {
+            for (const {change: causeId} of data.changes.get(member)?.causedBy ?? []) {
+                if (!data.changes.has(causeId) || causeId === member) continue;
+                const next = nodeOf(causeId);
+                const state = color.get(next);
+                if (state === 1) {
+                    const at = stack.indexOf(next);
+                    for (let i = at; i < stack.length; i += 1) inCycle.add(stack[i]!);
+                } else if (state === undefined) dfs(next);
             }
         }
         stack.pop();
-        color.set(nodeId, 2);
+        color.set(node, 2);
     };
-    for (const id of data.changes.keys()) if (color.get(id) === undefined) dfs(id);
+    for (const node of members.keys()) if (color.get(node) === undefined) dfs(node);
     if (inCycle.size > 0) {
-        const reported = changedIds.filter((id) => inCycle.has(id));
-        const targets = reported.length > 0 ? reported : [[...inCycle][0]!];
+        const inside = (id: string) => inCycle.has(nodeOf(id));
+        const reported = changedIds.filter(inside);
+        const targets = reported.length > 0 ? reported : [[...inCycle].flatMap((node) => members.get(node) ?? [])[0]!];
         for (const id of targets) {
             const causes = data.changes.get(id)?.causedBy ?? [];
-            const badIndex = causes.findIndex((causeId) => inCycle.has(causeId));
+            const badIndex = causes.findIndex((cause) => cause.change !== id && inside(cause.change));
             problems.push({
                 code: "invalid-causal",
                 ref: {kind: "change", id},
                 path: badIndex >= 0 ? `causedBy[${String(badIndex)}]` : "causedBy",
+                reason: "cycle",
                 message: "causedBy forms a cycle",
             });
         }
@@ -1917,7 +2093,8 @@ function checkBasis(patch: Patch, change: StoryChange, engine: IncrementalEngine
     if (basis.kind === "quote") {
         const wanted = patch.op === "add" ? Math.abs(value) : value;
         if (!readNumbers(basis.quote).includes(wanted)) return {code: "basis-mismatch", message: `quote does not contain ${String(wanted)}`};
-        const inText = change.at.kind === "chapter" ? (chapterText(change.at.chapter) ?? "").includes(basis.quote) : false;
+        // 正文讲述所在章的正文里有这句，或讲述自己带着这句。
+        const inText = change.told.some((telling) => telling.source === "chapter" && telling.chapter !== undefined && (chapterText(telling.chapter) ?? "").includes(basis.quote));
         const inTold = change.told.some((telling) => telling.quote?.includes(basis.quote) === true);
         return inText || inTold ? null : {code: "quote-not-found", message: "basis quote is not in the chapter text or the tellings"};
     }
@@ -1963,8 +2140,8 @@ function statementProblems(ref: ObjectRef, change: StoryChange, previous: readon
 }
 
 /** 时间层的输入（canon.time）。 */
-function timeInputOf(data: WorldData, order: ChapterOrder) {
-    return {changes: data.changes, entries: data.entries, order, createdAt: data.createdAt};
+function timeInputOf(data: WorldData) {
+    return {changes: data.changes, entries: data.entries};
 }
 
 const timeReferences = new WeakMap<WorldData, {readonly changes: ReadonlySet<string>; readonly entries: ReadonlySet<string>}>();
@@ -2007,11 +2184,11 @@ function computeImpact(before: World, data: WorldData, lines: LineSet, where: Re
     const line = where.line ?? MAIN_LINE;
     const engine = lines.get(line)!.engine;
     const oldEngine = before.line(line)?.engine;
-    const key = (item: PendingItem) => (item.kind === "check-mismatch" ? `check:${item.check}` : item.kind === "cannot-apply" ? `cannot:${item.changes[0]!}` : item.kind === "held" ? `held:${item.change}` : `deleted:${item.ref.kind}:${item.ref.id}`);
+    const key = (item: PendingItem) => (item.kind === "check-mismatch" ? `check:${item.check}` : item.kind === "cannot-apply" ? `cannot:${item.changes[0]!}` : item.kind === "held" ? `held:${item.change}` : `point-lost:${item.ref.kind}:${item.ref.id}`);
     const was = oldEngine?.pending(where) ?? [];
     const now = engine.pending(where);
-    const wasKeys = new Set(was === "chapter-not-found" ? [] : was.map(key));
-    const nowKeys = new Set(now === "chapter-not-found" ? [] : now.map(key));
+    const wasKeys = new Set(typeof was === "string" ? [] : was.map(key));
+    const nowKeys = new Set(typeof now === "string" ? [] : now.map(key));
     const addresses = new Map<string, Address>();
     for (const op of ops) {
         if (op.kind === "chapters") continue;
@@ -2038,7 +2215,7 @@ function computeImpact(before: World, data: WorldData, lines: LineSet, where: Re
     }
     const read = (target: IncrementalEngine, at: Address) => {
         const view = target.entry(at.entry, where, "actual");
-        if (view === null || view === "chapter-not-found" || view.deleted) return undefined;
+        if (view === null || typeof view === "string" || view.deleted) return undefined;
         const block = /^text\[([^\]]+)\]$/u.exec(at.path);
         if (block !== null) return view.text.find((candidate) => candidate.id === block[1])?.source;
         const namespace = at.path.split(".")[0]!;
@@ -2078,12 +2255,12 @@ function computeImpact(before: World, data: WorldData, lines: LineSet, where: Re
         if (before.line().engine.outcome(change.id)?.applied === true && mainEngine.outcome(change.id)?.applied === false) broken.push(change.id);
     }
     const brokenOn: {line: string; change: string}[] = [];
-    // 只由计划分叉定义的线（实际模式下不存在）没有实际结果可比，也不为它当场建。
+    // 改前或改后不存在的线（定义它的分叉刚写下或刚去掉）没有两边可比，也不为它当场建。
     const [oldTable, newTable] = [lineTable(before.data, before.options.order), lineTable(data, options.order)];
     // 已建的线先算：先去建没建的线会按名额把还没轮到的已建线淘汰，下一轮又从头建一遍（它们刚刚才增量更新过）。
     const order = [...affected].sort((a, b) => Number(lines.isBuilt(b)) - Number(lines.isBuilt(a)) || compareIds(a, b));
     for (const id of order) {
-        if (oldTable.lines.get(id)?.exists.actual !== true || newTable.lines.get(id)?.exists.actual !== true) continue;
+        if (oldTable.lines.get(id)?.exists !== true || newTable.lines.get(id)?.exists !== true) continue;
         const [was, now] = [before.line(id), lines.ensure(id)];
         if (was === undefined || now === undefined) continue;
         for (const change of now.records.changes.keys()) {
@@ -2091,15 +2268,8 @@ function computeImpact(before: World, data: WorldData, lines: LineSet, where: Re
         }
     }
     brokenOn.sort((a, b) => compareIds(a.line, b.line) || compareIds(a.change, b.change));
-    const rekeyed: {change: string; from: number; to: number}[] = [];
-    for (const op of ops) {
-        if (op.kind !== "modify" || op.ref.kind !== "change") continue;
-        const was = before.data.changes.get(op.ref.id)?.at;
-        const now = data.changes.get(op.ref.id)?.at;
-        if (was?.kind === "chapter" && now?.kind === "chapter" && was.chapter === now.chapter && was.key !== now.key) rekeyed.push({change: op.ref.id, from: was.key, to: now.key});
-    }
     // 时间的几种按整条线算、不截取（canon.time 输出 14）；只在这次碰到与时间相关的对象或调整了章序时为新数据建网。
-    if (options.order !== before.options.order || touchesTime(before.data, data, ops)) {
+    if (!sameJson(options.order.ids, before.options.order.ids) || touchesTime(before.data, data, ops)) {
         // 与上面的待处理同样按请求所写的线算；这条线是这次新开的（改前没有）时，改前视为什么都没有。子线要接父线的状态，所以经 `World.time()`，
         // 缓存与之后的读取共用。
         if (before.line(line) !== undefined) for (const item of before.time("actual", line).items) wasKeys.add(timeItemKey(item));
@@ -2112,7 +2282,6 @@ function computeImpact(before: World, data: WorldData, lines: LineSet, where: Re
         values,
         broken: broken.sort(compareIds),
         ...(brokenOn.length === 0 ? {} : {brokenOn}),
-        ...(rekeyed.length === 0 ? {} : {rekeyed}),
         ...(layouts.length === 0 ? {} : {layouts: layouts.sort((a, b) => compareIds(a.entry, b.entry) || compareIds(a.namespace, b.namespace))}),
     };
 }

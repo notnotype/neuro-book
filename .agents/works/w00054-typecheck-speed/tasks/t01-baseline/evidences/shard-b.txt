@@ -1,0 +1,11 @@
+等重任务槽：w00054:dev-panel:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:cosmos:ts7（pid 1118269）
+等重任务槽：w00054:dev-panel:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:cosmos:vue-tsc（pid 1119297）
+等重任务槽：w00054:dev-panel:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:cosmos:vue-tsc（pid 1130928）
+等重任务槽：w00054:dev-panel:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:cosmos:vue-tsc（pid 1130928）
+等重任务槽：w00054:dev-panel:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:nb-ui:vue-tsc（pid 1139162）
+等重任务槽：w00054:dev-panel:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:ts7（pid 1148405）
+等重任务槽：w00054:dev-panel:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1153288）
+等重任务槽：w00054:dev-panel:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1153288）
+等重任务槽：w00054:dev-panel:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1153288）
+等重任务槽：w00054:dev-panel:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1153288）
+等重任务槽：w00054:dev-panel:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1153288）

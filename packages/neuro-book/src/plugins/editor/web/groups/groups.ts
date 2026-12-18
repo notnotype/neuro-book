@@ -148,8 +148,8 @@ export interface EditorGroups {
      * 的；`preview` 替换本组已有的 preview 标签；否则插在活动标签之后。`replaced` 是被替换掉的 preview 标签。
      */
     open(address: string, options: {readonly mode: "preview" | "permanent"; readonly editor: string; readonly group?: string; readonly reuse?: (tab: FileTab) => boolean}): {readonly tab: FileTab; readonly replaced: EditorTab | null};
-    /** 在活动组以正式标签打开页面；窗口里已开着的由调用方先找（同一页面只开一个）。 */
-    openPage(address: string, options?: {readonly restore?: boolean}): PageTab;
+    /** 在组里（缺省活动组）以正式标签打开页面；窗口里已开着的由调用方先找（同一页面只开一个）。 */
+    openPage(address: string, options?: {readonly restore?: boolean; readonly group?: string}): PageTab;
     /** 记下页面标签最近一次得到的标题（输出 33）；标签不在或不是页面标签时什么也不做。 */
     rememberPageTitle(tabId: string, title: string): void;
     /** 记下页面此刻给的图标（同 `rememberPageTitle`）。 */
@@ -333,7 +333,8 @@ export function createEditorGroups(panels: EditorPanels, initial: TabsSnapshot |
             return {tab, replaced: null};
         },
         openPage: (address, options = {}) => {
-            const group = groupOf(tree.current.value) ?? (groups.value[0] as EditorGroup);
+            const group = groupOf(options.group ?? tree.current.value) ?? (groups.value[0] as EditorGroup);
+            tree.setCurrent(group.id);
             const tab: PageTab = {kind: "page", id: newTabId(), address, preview: false, ...(options.restore === true ? {restore: true as const} : {})};
             insert(group, tab);
             return tab;

@@ -1,7 +1,7 @@
 /**
  * 市场网页静态与架构守卫：
  * 1. 只允许从 `@notnotype/nb-site-market-contract/constants` 导入，绝不导入带 TypeBox 运行时的主入口或后端包；
- * 2. 组件与样式中零字面 hex、零 `cubic-bezier(`、零 `<Banner`；
+ * 2. 组件与样式中零字面 hex、零 `cubic-bezier(`；
  * 3. 全包零 `v-html`：插件的说明文字一律按纯文本显示；
  * 4. 零外站地址：内容安全策略只放行本站的图片、字体与脚本，页面里写死的外站地址在线上都是坏的；
  * 5. 站点图标是共用外壳包原件的逐字节副本。
@@ -43,18 +43,16 @@ describe("nb-site-market-web 静态与边界守卫", () => {
         expect(found).toEqual([]);
     });
 
-    it("组件与 CSS 零字面 hex、零 cubic-bezier、零 Banner 组件", () => {
+    it("组件与 CSS 零字面 hex、零 cubic-bezier", () => {
         const hex: string[] = [];
         const bezier: string[] = [];
-        const banner: string[] = [];
         for (const file of walkFiles(SRC_ROOT, [".vue", ".css"])) {
             const rel = relative(SRC_ROOT, file);
             const text = readFileSync(file, "utf8");
             if (/#[0-9a-fA-F]{3,8}\b/u.test(text)) hex.push(rel);
             if (/cubic-bezier\(/iu.test(text)) bezier.push(rel);
-            if (/<Banner\b|\bBanner\b.*@notnotype\/nb-ui/u.test(text)) banner.push(rel);
         }
-        expect({hex, bezier, banner}).toEqual({hex: [], bezier: [], banner: []});
+        expect({hex, bezier}).toEqual({hex: [], bezier: []});
     });
 
     it("源码里没有写死的外站地址（图片、字体、脚本都只能来自本站）", () => {

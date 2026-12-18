@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t63-plot-ledgers-ui-redesign",
+    "artifactId": "review",
+    "answerId": "20261218T113042418Z-1841ce3c",
+    "artifactVersion": 1,
+    "contentHash": "a377b8f9d1ff03c51e33fc27e0fbd704e7a9bbb5526ec9d2de98bb7bcbd6088a",
+    "submittedAt": "2026-12-18T11:30:40.539Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t63-ledgers-pick": "__other__"
+    },
+    "comments": {
+        "t63-ledgers-pick": "我感觉不太对劲啊：\n\n首先，这三个东西是什么？你给我讲一讲。我感觉“伏笔账本”和“待定与约束”看起来很像是同一个东西啊，“待定与约束”到底是个什么东西啊？\n\n其次，我看的话，其实是 L-A 做得比较好一些。\n\n关于“谁知道什么”，这个不应该放到人物那边去吗？为什么要在这里来一个“谁知道什么”的总览界面？如果设计总览界面，我觉得直接打一张表并不是很好看啊。\n\n所以，这个总览界面到底有没有必要？还是说直接把“谁知道什么”融到设定里面去？\n\n最后是“伏笔账本”，这个用户应该用得比较多。\n\n还有“待定与约束”，这个是什么机制啊？我记得在剧情编排和因果网里面已经做过了吧。"
+    },
+    "note": null
+}

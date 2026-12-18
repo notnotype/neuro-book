@@ -20,7 +20,9 @@ const props = withDefaults(defineProps<{
     weak?: boolean;
     now: number;
     locale?: AgentLocale;
-}>(), {weak: false, locale: undefined});
+    /** 仅展示 bot 联系人：隐藏视图段里的会话列表与底部“Bot / 会话”切换导航（Agent 景主舞台用）。默认 false。 */
+    botsOnly?: boolean;
+}>(), {weak: false, locale: undefined, botsOnly: false});
 
 const emit = defineEmits<{
     "update:tab": [tab: "bot" | "sessions"];
@@ -163,6 +165,7 @@ defineExpose({focusSearch: (page: "bot" | "sessions") => segmentRef.value?.focus
                     :width="props.placement.kind === 'none' ? null : props.placement.width"
                     :now="props.now"
                     :locale="props.locale"
+                    :bots-only="props.botsOnly"
                     @update:tab="emit('update:tab', $event)"
                     @open-contact="emit('open-contact', $event)"
                     @open-session="emit('open-session', $event)"

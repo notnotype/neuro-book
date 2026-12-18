@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
 
-import {INSTRUCTION_DIAGNOSTIC_IDS} from "../shared/declarations";
+import {INSTRUCTION_DIAGNOSTIC_IDS, MARK_IDS, RECORD_IDS} from "../shared/declarations";
 import type {InstructionSnapshot} from "../shared/instructions";
 import {chapter, drafts, end, PlotWorld, present} from "../testing/world";
 import {instructionDiagnostics} from "./instruction-checks";
@@ -41,27 +41,43 @@ describe("plot.decisions 输出 8、验收 4：写作指示的检查", () => {
         expect(run3(w3, "povAbsent", end("ch5"))).toEqual([]);
     });
 
-    test("补叙的安放对不上：补叙某一章，本章的变更（安放在本章或在本章讲述）都不在那一章：提示；有一条在那一章（在本章讲述）：对得上；补叙前史时看前史里它的前后各一条", () => {
+    test("补叙的那一拍对不上：补叙某一拍 X，本章补叙讲述里没有 X、同场拍或同时拍时提示；X 不存在或没有先后也报", () => {
         const w = new PlotWorld(CHAPTERS);
-        const run = setup([snap("ch6", {timeMode: {flashback: {kind: "chapter", chapter: "ch2", key: 0}}})]);
-        w.change(chapter("ch6"));
+        w.texts.set("ch2", "第二章的事。\n");
+        w.texts.set("ch6", "第六章当下。第六章推进。回忆起老屋。\n");
+        const target = w.change(chapter("ch2", 1), {told: [{source: "chapter", chapter: "ch2", quote: "第二章的事"}]});
+        // 第 6 章已有两条主序拍，随后讲早期拍的讲述因先后早于前面主序被判为补叙（class === "flashback"）。
+        w.change(chapter("ch6", 1), {told: [{source: "chapter", chapter: "ch6", quote: "第六章当下"}]});
+        w.change(chapter("ch6", 2), {told: [{source: "chapter", chapter: "ch6", quote: "第六章推进"}]});
+        const run = setup([snap("ch6", {timeMode: {flashback: target}})]);
         expect(run(w, "flashbackMismatch").map((finding) => finding.key)).toEqual([{range: {from: "ch6", to: "ch6"}}]);
-        // 补叙的事安放在第 2 章、在第 6 章讲述：对得上。
-        w.texts.set("ch6", "那年在老屋里。");
-        w.change(chapter("ch2", 3), {told: [{source: "chapter", chapter: "ch6", quote: "那年在老屋里"}]});
+
+        // 同属一场戏的另一拍在第 6 章补叙讲述：对得上。
+        const sceneIds = w.publish([{ref: {kind: "record", id: "tmp:sc"}, after: {id: "tmp:sc", kind: RECORD_IDS.beatScene, version: 1, data: {title: "老屋"}}}]);
+        const scene = sceneIds["tmp:sc"]!;
+        const storedTarget = structuredClone(w.world.data.changes.get(target)!);
+        w.publish([{ref: {kind: "change", id: target}, after: {...storedTarget, marks: [{kind: MARK_IDS.inScene, version: 1, scene}]}}]);
+        w.change(chapter("ch2", 2), {marks: [{kind: MARK_IDS.inScene, version: 1, scene}], told: [{source: "chapter", chapter: "ch6", quote: "回忆起老屋"}]});
         expect(run(w, "flashbackMismatch")).toEqual([]);
-        // 本章没有变更：不报。
-        const w3 = new PlotWorld(CHAPTERS);
-        expect(setup([snap("ch6", {timeMode: {flashback: {kind: "prehistory", order: 5}}})])(w3, "flashbackMismatch")).toEqual([]);
-        // 补叙前史第 5 处：前史里它前后各一条（第 3、第 7 处）算附近，更远的第 1 处不算。
-        const w4 = new PlotWorld(CHAPTERS);
-        const run4 = setup([snap("ch6", {timeMode: {flashback: {kind: "prehistory", order: 5}}})]);
-        w4.texts.set("ch6", "老事一。老事二。");
-        for (const order of [1, 3, 7]) w4.change({kind: "prehistory", order});
-        w4.change({kind: "prehistory", order: 1}, {told: [{source: "chapter", chapter: "ch6", quote: "老事一"}]});
-        expect(run4(w4, "flashbackMismatch")).toHaveLength(1);
-        w4.change({kind: "prehistory", order: 7}, {told: [{source: "chapter", chapter: "ch6", quote: "老事二"}]});
-        expect(run4(w4, "flashbackMismatch")).toEqual([]);
+
+        // 与 X 同时的拍在第 6 章补叙讲述：也对得上。
+        const wSim = new PlotWorld(CHAPTERS);
+        wSim.texts.set("ch2", "甲。\n");
+        wSim.texts.set("ch6", "当下。推进。同时乙。\n");
+        const x = wSim.change(chapter("ch2", 1), {told: [{source: "chapter", chapter: "ch2", quote: "甲"}]});
+        wSim.change(chapter("ch6", 1), {told: [{source: "chapter", chapter: "ch6", quote: "当下"}]});
+        wSim.change(chapter("ch6", 2), {told: [{source: "chapter", chapter: "ch6", quote: "推进"}]});
+        wSim.change(chapter("ch2", 2), {
+            when: [{kind: "after", of: x, edge: "start", gap: {min: 0, max: 0, unit: "minute"}, basis: {kind: "author"}}],
+            told: [{source: "chapter", chapter: "ch6", quote: "同时乙"}],
+        });
+        expect(setup([snap("ch6", {timeMode: {flashback: x}})])(wSim, "flashbackMismatch")).toEqual([]);
+
+        // X 不存在或没有先后：报。
+        const wBad = new PlotWorld(CHAPTERS);
+        const unordered = wBad.change({kind: "unscheduled"});
+        expect(setup([snap("ch6", {timeMode: {flashback: "c9999"}})])(wBad, "flashbackMismatch")).toHaveLength(1);
+        expect(setup([snap("ch6", {timeMode: {flashback: unordered}})])(wBad, "flashbackMismatch")).toHaveLength(1);
     });
 
     test("写作指示反复出现：同一句“不写的”连续出现在 3 章以上相邻的快照里：一条，范围是第一章到最后一章；中间隔着没有快照的章就断开", () => {

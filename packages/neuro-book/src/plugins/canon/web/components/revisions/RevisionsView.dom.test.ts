@@ -44,7 +44,7 @@ describe("RevisionsView", () => {
         expect(wrapper.emitted("revert")).toEqual([["r1", "新建“星瑕”"]]);
     });
 
-    it("世界写不了时还原都不可用：别人在独占写时列表顶上写原因；断开、只读另有横幅，不再写一遍", async () => {
+    it("世界写不了时还原都不可用：别人在独占写时列表顶上写原因；断开、只读另写在状态槽里，不再写一遍", async () => {
         const wrapper = mount(RevisionsView, {props: {status: "normal", rows, ...filters, revertBlocked: "第 3 章记账正在写，写完以后才能改"}, global});
         expect(wrapper.findAll("[data-revision-revert]").every((button) => button.attributes("disabled") !== undefined)).toBe(true);
         expect(wrapper.findAll("[data-revision-receipt]").every((button) => button.attributes("disabled") === undefined)).toBe(true);

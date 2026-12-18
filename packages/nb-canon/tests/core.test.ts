@@ -6,20 +6,19 @@ import {
     allPositions,
     applyChanges,
     canonicalJson,
+    changeRank,
     ChapterOrder,
     compareIds,
     compareRanks,
-    compareTie,
     defaultPosition,
     idListsOf,
     diffValues,
     exactProblem,
     formatPath,
     IdAllocator,
+    INITIAL_RANK,
     parseChineseNumber,
     parsePath,
-    placementRank,
-    positionRank,
     rankBefore,
     readNumbers,
     stableStringify,
@@ -167,31 +166,27 @@ describe("修订路径与只存变了的叶子（canon.revisions 输入与前置
     });
 });
 
-describe("位置与先后（canon.model 输出 2、21）", () => {
+describe("位置与先后（canon.model 输出 2、41、21）", () => {
     const order = new ChapterOrder(["ch1", "ch2", "ch3"]);
 
-    test("初值 < 前史 < 第 1 章开头 < 第 1 章的安放 < 第 1 章末尾 < 第 2 章开头", () => {
-        const initial = positionRank(order, {kind: "initial"})!;
-        const prehistory = placementRank(order, {kind: "prehistory", order: 5})!;
-        const start1 = positionRank(order, {kind: "chapter", chapter: "ch1", edge: "start"})!;
-        const inside1 = placementRank(order, {kind: "chapter", chapter: "ch1", key: 30})!;
-        const end1 = positionRank(order, {kind: "chapter", chapter: "ch1", edge: "end"})!;
-        const start2 = positionRank(order, {kind: "chapter", chapter: "ch2", edge: "start"})!;
-        const ranks = [initial, prehistory, start1, inside1, end1, start2];
-        for (let index = 1; index < ranks.length; index += 1) expect(compareRanks(ranks[index - 1]!, ranks[index]!)).toBeLessThan(0);
-        expect(rankBefore(prehistory, initial)).toBe(false);
-        expect(rankBefore(prehistory, start1)).toBe(true);
+    test("初值点比任何有键的变更都靠前，变更按键的码元序排", () => {
+        const first = changeRank("c1", "a0");
+        const second = changeRank("c2", "a1");
+        expect(compareRanks(INITIAL_RANK, first)).toBeLessThan(0);
+        expect(compareRanks(first, second)).toBeLessThan(0);
+        expect(compareRanks(second, first)).toBeGreaterThan(0);
+        expect(rankBefore(first, INITIAL_RANK)).toBe(false);
+        expect(rankBefore(first, second)).toBe(true);
+        expect(rankBefore(first, first)).toBe(false);
     });
 
-    test("未排章与已删除章上的安放不在序里；指向不存在的章的读取位置没有键", () => {
-        expect(placementRank(order, {kind: "unscheduled"})).toBeNull();
-        expect(placementRank(order, {kind: "chapter", chapter: "gone", key: 0})).toBeNull();
-        expect(positionRank(order, {kind: "chapter", chapter: "gone", edge: "start"})).toBeNull();
+    test("键相同时按变更 id 的数值部分，c9 在 c10 之前", () => {
+        expect(compareRanks(changeRank("c10", "a5"), changeRank("c9", "a5"))).toBeGreaterThan(0);
+        expect(compareRanks(changeRank("c9", "a5"), changeRank("c10", "a5"))).toBeLessThan(0);
     });
 
-    test("排序键相同时按写入版本、再按 id 的数值部分", () => {
-        expect(compareTie({version: 3, id: "c10"}, {version: 3, id: "c9"})).toBeGreaterThan(0);
-        expect(compareTie({version: 2, id: "c10"}, {version: 3, id: "c9"})).toBeLessThan(0);
+    test("键按 UTF-16 码元比较，大写在小写之前，不按字典序里的大小写折叠", () => {
+        expect(compareRanks(changeRank("c1", "Zz"), changeRank("c2", "a0"))).toBeLessThan(0);
     });
 
     test("缺省位置：有章时是最新一章末尾，没有章时是初值", () => {
@@ -210,8 +205,8 @@ describe("修订路径：哪些数组按 id 拆（canon.revisions 输入的“�
         expect(applyChanges(before, changes, "after")).toEqual(after);
     });
 
-    test("讲述按 id 拆，加一条讲述记成新元素与顺序两个叶子；连接这类数组整体一个叶子", () => {
-        const before = {id: "c1", told: [{id: "t1", source: "chapter", chapter: "ch1", quote: "甲"}], links: [{kind: "fulfills", plan: "c2"}]};
+    test("讲述按 id 拆，加一条讲述记成新元素与顺序两个叶子；前因这类数组整体一个叶子", () => {
+        const before = {id: "c1", told: [{id: "t1", source: "chapter", chapter: "ch1", quote: "甲"}], causedBy: [{change: "c2"}]};
         const after = {...before, told: [...before.told, {id: "t2", source: "chapter", chapter: "ch1", quote: "乙"}]};
         const changes = diffValues(before, after, idListsOf("change"));
         expect(changes.map((change) => change.path)).toEqual(["told[t2]", "told#order"]);

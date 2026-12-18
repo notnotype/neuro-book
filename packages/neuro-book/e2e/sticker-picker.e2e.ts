@@ -14,7 +14,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
-import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 
 /** 64×64 的 PNG（透明底上一个圆）：行内小图按字高缩放，量竖直中心要有个像样的图。 */
@@ -76,6 +76,7 @@ async function expectImage(scope: Page | Locator, raw: string): Promise<Locator>
 
 async function openFile(page: Page): Promise<Locator> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await page.locator("[data-explorer-row=\"project://表情.md\"]").dblclick();
     const prose = page.locator("[data-editor-group-active] [data-editor-kind=\"nbook.editor.markdown\"]:visible [data-editor-prose]");
@@ -117,6 +118,7 @@ test("验收 11：编辑器里打 `:开` 回车插入表情；工具栏的“表
 
     // 最近用过记在本机：重开窗口后第一组是“最近用过”，新的在前。
     await page.reload();
+    await enterIdeMode(page);
     await openFile(page);
     await editorStickerButton(page).click();
     const recent = page.locator("[data-state='open'] [data-sticker-group='recent'] [data-sticker-cell]");
@@ -129,6 +131,7 @@ test("验收 11：编辑器里打 `:开` 回车插入表情；工具栏的“表
 test("验收 12：输入框里打 `:kx` 选“开心”发出去是写法原文、消息里是行内小图且与文字对齐；只发一个表情的消息没有气泡、是大图", async ({page}) => {
     await script("收到", "好");
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
     await page.keyboard.press("Control+Shift+P");
     await page.keyboard.type("打开对话");

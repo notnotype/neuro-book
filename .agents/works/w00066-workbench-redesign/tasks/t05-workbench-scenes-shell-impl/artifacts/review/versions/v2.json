@@ -1,0 +1,109 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t05-workbench-scenes-shell-impl",
+    "artifactId": "review",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "w00066/t05 真实工作台精装验收（v2 · 8 张真机实景 + 5 项尾项拍板）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "349cb8a74f7b27c39d531885e25012b9cf9827573c0d971899c974b28d6d45be",
+    "files": [
+        "index.html",
+        "r1/shots/real-agent-light.webp",
+        "r1/shots/real-canon-light.webp",
+        "r1/shots/real-ide-light.webp",
+        "r1/shots/real-mobile.webp",
+        "r1/shots/real-writing-dark.webp",
+        "r1/shots/real-writing-float.webp",
+        "r1/shots/real-writing-light.webp",
+        "r2/shots/agent-light.webp",
+        "r2/shots/canon-light.webp",
+        "r2/shots/ide-light.webp",
+        "r2/shots/mobile-390.webp",
+        "r2/shots/writing-dark.webp",
+        "r2/shots/writing-light-dock.webp",
+        "r2/shots/writing-light-float.webp",
+        "r2/shots/writing-light-pet.webp"
+    ],
+    "questions": [
+        {
+            "id": "t05-accept",
+            "type": "single",
+            "label": "真实工作台第一步效果看完了，下一步怎么走？",
+            "options": [
+                {
+                    "value": "start-live-dev",
+                    "label": "先拉起该分支实时 dev 服务让我亲自点一遍再拍板"
+                },
+                {
+                    "value": "merge-and-continue",
+                    "label": "直接合入 master（补齐旧 e2e 默认启动假设）并开第二步"
+                },
+                {
+                    "value": "polish-first",
+                    "label": "先在本分支按图钉/意见微调一轮再合入"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "start-live-dev"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t05-default-mode",
+            "type": "single",
+            "label": "打开作品默认进「场景模式（写作景）」还是「IDE 模式」？",
+            "options": [
+                {
+                    "value": "scene-default",
+                    "label": "默认进场景模式（写作景）"
+                },
+                {
+                    "value": "ide-default",
+                    "label": "默认进 IDE 模式（右上角一键切场景）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "scene-default"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t05-v2-action",
+            "type": "single",
+            "label": "怎么收口 notnotype/wb-t05-polish？",
+            "options": [
+                {
+                    "value": "opus-polish-then-merge",
+                    "label": "派 Opus 5.5 终端修净 5 项尾项 + 补齐旧 e2e 后再合入 master（推荐）"
+                },
+                {
+                    "value": "merge-now-start-reading",
+                    "label": "先按现状合入 master，立刻派 Opus 5.5 落地 w00069 PC 阅读景"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-17T09:07:25.973Z"
+}

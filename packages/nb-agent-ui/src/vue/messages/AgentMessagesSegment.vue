@@ -32,7 +32,9 @@ const props = withDefaults(defineProps<{
     now: number;
     locale?: AgentLocale;
     tooltipSide?: "left" | "right";
-}>(), {targets: null, weak: false, tooNarrow: false, width: null, locale: undefined, tooltipSide: "left"});
+    /** 仅展示 bot 联系人：收起时隐藏“新对话”与最近会话，展开时隐藏底部“Bot / 会话”切换导航（Agent 景主舞台用）。默认 false。 */
+    botsOnly?: boolean;
+}>(), {targets: null, weak: false, tooNarrow: false, width: null, locale: undefined, tooltipSide: "left", botsOnly: false});
 
 const emit = defineEmits<{
     "update:tab": [tab: "bot" | "sessions"];
@@ -65,10 +67,10 @@ const currentBot = computed(() => (props.selected?.kind === "contact" ? props.se
 const currentSession = computed(() => (props.selected?.kind === "session" ? props.selected.id : null));
 const fit = computed(() => fitSegment({
     height: extent.value?.height ?? null,
-    // “新对话”与展开按钮。
-    fixed: 2,
+    // “新对话”与展开按钮（botsOnly 时只有展开按钮）。
+    fixed: props.botsOnly ? 1 : 2,
     bots: contacts.value,
-    sessions: props.recentSessions,
+    sessions: props.botsOnly ? [] : props.recentSessions,
     isCurrentBot: (contact) => contact.key === currentBot.value,
     isCurrentSession: (session) => session.id === currentSession.value,
 }));
@@ -455,27 +457,29 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                             <button type="button" class="acv-segment__item acv-segment__item--more nb-ui-focus-ring" :aria-label="t('messages.moreBots', {count: fit.more})" data-strip-more data-rail-item @click="openPage('bot')">+{{ fit.more }}</button>
                         </Tooltip>
                     </div>
-                    <span class="acv-segment__divider" aria-hidden="true" />
-                    <div class="acv-segment__row">
-                        <Tooltip :text="t('messages.newSession')" :side="props.tooltipSide">
-                            <button type="button" class="acv-segment__item nb-ui-focus-ring" :aria-label="t('messages.newSession')" data-messages-new-session data-rail-item @click="emit('new-session')">
-                                <span class="i-lucide-square-pen acv-segment__icon" aria-hidden="true" />
-                            </button>
-                        </Tooltip>
-                    </div>
-                    <div v-for="session in fit.sessions" :key="session.id" class="acv-segment__row">
-                        <Tooltip :text="session.title" :side="props.tooltipSide">
-                            <button
-                                type="button"
-                                class="acv-segment__item acv-segment__item--session nb-ui-focus-ring"
-                                :aria-label="session.title"
-                                :aria-current="session.id === currentSession ? 'true' : undefined"
-                                :data-strip-session="session.id"
-                                data-rail-item
-                                @click="emit('open-session', session.id)"
-                            >{{ initial(session.title) }}</button>
-                        </Tooltip>
-                    </div>
+                    <template v-if="!props.botsOnly">
+                        <span class="acv-segment__divider" aria-hidden="true" />
+                        <div class="acv-segment__row">
+                            <Tooltip :text="t('messages.newSession')" :side="props.tooltipSide">
+                                <button type="button" class="acv-segment__item nb-ui-focus-ring" :aria-label="t('messages.newSession')" data-messages-new-session data-rail-item @click="emit('new-session')">
+                                    <span class="i-lucide-square-pen acv-segment__icon" aria-hidden="true" />
+                                </button>
+                            </Tooltip>
+                        </div>
+                        <div v-for="session in fit.sessions" :key="session.id" class="acv-segment__row">
+                            <Tooltip :text="session.title" :side="props.tooltipSide">
+                                <button
+                                    type="button"
+                                    class="acv-segment__item acv-segment__item--session nb-ui-focus-ring"
+                                    :aria-label="session.title"
+                                    :aria-current="session.id === currentSession ? 'true' : undefined"
+                                    :data-strip-session="session.id"
+                                    data-rail-item
+                                    @click="emit('open-session', session.id)"
+                                >{{ initial(session.title) }}</button>
+                            </Tooltip>
+                        </div>
+                    </template>
                 </div>
                 </Transition>
                 <Transition name="acv-list" @before-leave="holdInPlace" @after-leave="leaveDone" @leave-cancelled="leaveDone">
@@ -488,6 +492,7 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                         :selected-contact="currentBot"
                         :now="props.now"
                         :locale="props.locale"
+                        :bots-only="props.botsOnly"
                         @update:tab="emit('update:tab', $event)"
                         @open-contact="emit('open-contact', $event)"
                         @retry-contacts="emit('retry-contacts', $event)"
@@ -523,7 +528,7 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                         <span v-else-if="anyWaiting" class="acv-segment__dot" data-messages-summary data-messages-summary-waiting aria-hidden="true" />
                     </button>
                 </Tooltip>
-                <Tooltip :text="t('messages.history')" :side="props.tooltipSide">
+                <Tooltip v-if="!props.botsOnly" :text="t('messages.history')" :side="props.tooltipSide">
                     <button
                         type="button"
                         class="acv-segment__item nb-ui-focus-ring"

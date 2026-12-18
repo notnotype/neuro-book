@@ -1,0 +1,310 @@
+/**
+ * 章节编排完整页面（`ChapterArrangePage` + `StoryBeatArrange` + `StoryBeatArrangePovEdit` + 活页夹章卷成对写）
+ * 在真实进程内世界服务、真实 `BinderManager` 与共用 `PlotBeatsSharedStore` 上的合同测试。
+ */
+
+import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
+import {join} from "node:path";
+
+import {mount} from "@vue/test-utils";
+import {afterEach, beforeEach, describe, expect, it} from "vitest";
+import {nextTick, reactive} from "vue";
+
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
+import {MAIN_LINE} from "@notnotype/nb-canon/schema";
+
+import {definitionAt} from "nbook/manifest";
+import {canonReadsKey} from "nbook/plugins/canon/shared/contracts";
+import type {CanonReads} from "nbook/plugins/canon/shared/reads";
+import {canonNodeWorld} from "nbook/plugins/canon/testing/node-world";
+import type {CanonNodeWorld} from "nbook/plugins/canon/testing/node-world";
+import {publish} from "nbook/plugins/canon/testing/world-fixtures";
+import {canonCatalogs} from "nbook/plugins/canon/web/text";
+import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
+import {descriptor as storageDescriptor} from "nbook/plugins/storage/plugin";
+import {provideText, testTextPort} from "nbook/shared/testing/text-port";
+
+import {plotProjectPlugin} from "../../backend/plugin";
+import {descriptor} from "../../plugin";
+import {MARK_IDS, RECORD_IDS} from "../../shared/declarations";
+import {drafts} from "../../testing/world";
+import {createPlotAuthorClient} from "../author";
+import type {PlotAuthorClient} from "../author";
+import type {ChapterArrangePageState} from "../pages";
+import {plotCatalogs} from "../text";
+import ChapterArrangePage from "../components/beats/ChapterArrangePage.vue";
+import {createPlotBeatsSharedStore} from "./shared-store";
+
+const port = testTextPort("zh-CN", {"nbook.canon": canonCatalogs, "nbook.plot": plotCatalogs});
+
+let tmp = "";
+let venue: CanonNodeWorld | null = null;
+const cleanups: Array<() => void> = [];
+
+beforeEach(async () => {
+    tmp = await createTestTmpRoot("neuro-book-plot", "chapter-arrange");
+});
+
+afterEach(async () => {
+    for (const cleanup of cleanups.splice(0)) cleanup();
+    await venue?.close();
+    venue = null;
+    await rm(tmp, {recursive: true, force: true});
+    document.body.innerHTML = "";
+});
+
+async function setupWorld(): Promise<{
+    readonly reads: CanonReads;
+    readonly client: PlotAuthorClient;
+    readonly other: Awaited<ReturnType<CanonNodeWorld["window"]>>;
+}> {
+    venue = await canonNodeWorld(tmp, {
+        project: [
+            definitionAt("project", storageDescriptor, storageBackendPlugin),
+            definitionAt("project", descriptor, plotProjectPlugin),
+        ],
+    });
+    let capturedReads: CanonReads | null = null;
+    let capturedClient: PlotAuthorClient | null = null;
+    await venue.window("mine", [{
+        id: "test.chapter-arrange-probe",
+        entries: [{
+            id: "browser",
+            location: "browser",
+            activationEvents: ["onStartup"],
+            dependencies: [{key: canonReadsKey}],
+            activate: (ctx) => {
+                capturedReads = ctx.services.require(canonReadsKey);
+                capturedClient = createPlotAuthorClient(() => ctx.remote);
+                return {};
+            },
+        }],
+    }]);
+    const other = await venue.window("other");
+    if (!capturedReads || !capturedClient) throw new Error("failed to capture canon reads / plot client");
+    return {reads: capturedReads, client: capturedClient, other};
+}
+
+describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () => {
+    it("空书显示建第 1 章引导，点击后经真实活页夹写盘并同步世界，支持撤销补偿且维护 arrangeOpen", async () => {
+        await mkdir(join(tmp, "Book", "manuscripts.binder"), {recursive: true});
+        await writeFile(join(tmp, "Book", "manuscripts.binder", "binder.xml"), '<binder nextId="1"/>');
+
+        const {reads, client} = await setupWorld();
+        const store = createPlotBeatsSharedStore(reads, client);
+        cleanups.push(() => store.dispose());
+        expect(store.arrangeOpen.value).toBe(false);
+
+        const state = reactive<ChapterArrangePageState>({direction: "horizontal", layout: "single"});
+        const wrapper = mount(ChapterArrangePage, {
+            props: {reads, beatsStore: store, state},
+            global: {provide: provideText(port)},
+            attachTo: document.body,
+        });
+        cleanups.push(() => wrapper.unmount());
+
+        await waitUntil("空书建章按钮出现", () => wrapper.find("[data-ba-first-chapter]").exists(), {timeoutMs: 10_000});
+        expect(store.arrangeOpen.value).toBe(true);
+
+        await wrapper.find("[data-ba-first-chapter]").trigger("click");
+        await waitUntil("活页夹新增第一章并同步到画布与撤销栈", () => wrapper.findAll("[data-ba-chapter-col]").length === 1 && store.past.value.length === 1, {timeoutMs: 10_000});
+        const xmlAfterCreate = await readFile(join(tmp, "Book", "manuscripts.binder", "binder.xml"), "utf8");
+        expect(xmlAfterCreate).toContain('<chapter id="1"');
+
+        // 撤销回到空书
+        expect(await store.undo("chapter-arrange")).toBe(true);
+        await waitUntil("撤销后回到空书", () => wrapper.find("[data-ba-emptybook]").exists(), {timeoutMs: 10_000});
+
+        wrapper.unmount();
+        expect(store.arrangeOpen.value).toBe(false);
+    });
+
+    it("未讲拍讲进章不触发因果网重排、编辑一拍与视角新建/删除拒收并进、整卡置空共用选中、非空删章拒收与成对删章撤销", async () => {
+        await mkdir(join(tmp, "Book", "manuscripts.binder"), {recursive: true});
+        await writeFile(
+            join(tmp, "Book", "manuscripts.binder", "binder.xml"),
+            '<binder nextId="3"><chapter id="1" title="雨夜初见"/><chapter id="2" title="旧宅密谈"/></binder>',
+        );
+        await writeFile(join(tmp, "Book", "manuscripts.binder", "00001-雨夜初见.md"), "第 1 章已有正文内容，不可直接删除。\n");
+        await writeFile(join(tmp, "Book", "manuscripts.binder", "00002-旧宅密谈.md"), "");
+
+        const {reads, client, other} = await setupWorld();
+        const povIds = await publish(other.canon, [
+            {
+                ref: {kind: "record", id: "tmp:pov1"},
+                after: {
+                    id: "tmp:pov1",
+                    kind: RECORD_IDS.perspective,
+                    version: 1,
+                    data: {name: "星瑕", color: "sky", order: 1},
+                },
+            },
+            {
+                ref: {kind: "record", id: "tmp:pov2"},
+                after: {
+                    id: "tmp:pov2",
+                    kind: RECORD_IDS.perspective,
+                    version: 1,
+                    data: {name: "星瑾", color: "amber", order: 2},
+                },
+            },
+        ]);
+        const pov1 = povIds["tmp:pov1"]!;
+
+        const ids = await publish(other.canon, [
+            {
+                ref: {kind: "record", id: "tmp:scene1"},
+                after: {
+                    id: "tmp:scene1",
+                    kind: RECORD_IDS.beatScene,
+                    version: 1,
+                    data: {title: "檐下重逢", place: {label: "老宅廊下"}},
+                },
+            },
+            {
+                ref: {kind: "change", id: "tmp:b1"},
+                after: drafts.change("tmp:b1", {kind: "chapter", chapter: "1", key: 1}, {
+                    text: "星瑕在檐下收伞",
+                    booked: false,
+                    marks: [{kind: MARK_IDS.inScene, version: 1, scene: "tmp:scene1"}],
+                    told: [{
+                        source: "outline",
+                        chapter: "1",
+                        anchor: "星瑕在檐下收伞",
+                        order: 1,
+                        marks: [{kind: MARK_IDS.tellingPerspective, version: 1, perspective: pov1}],
+                    }],
+                }),
+            },
+            {
+                ref: {kind: "change", id: "tmp:b2"},
+                after: drafts.change("tmp:b2", {kind: "chapter", chapter: "2", key: 1}, {
+                    text: "星瑾偷听门后脚步声",
+                    booked: false,
+                    causedBy: [{change: "tmp:b1"}],
+                    told: [],
+                }),
+            },
+        ]);
+        const b1 = ids["tmp:b1"]!;
+        const b2 = ids["tmp:b2"]!;
+
+        const store = createPlotBeatsSharedStore(reads, client);
+        cleanups.push(() => store.dispose());
+
+        const openedCausalNet: Array<string | null> = [];
+        const state = reactive<ChapterArrangePageState>({direction: "horizontal", layout: "single"});
+        const wrapper = mount(ChapterArrangePage, {
+            props: {
+                reads,
+                beatsStore: store,
+                state,
+                openCausalNet: (beatId: string | null) => {
+                    openedCausalNet.push(beatId);
+                },
+            },
+            global: {provide: provideText(port)},
+            attachTo: document.body,
+        });
+        cleanups.push(() => wrapper.unmount());
+
+        await waitUntil(
+            "两章与初始讲述渲染就绪",
+            () => wrapper.findAll("[data-ba-chapter-col]").length === 2 && wrapper.findAll("[data-ba-row]").length === 1,
+            {timeoutMs: 10_000},
+        );
+
+        // 1. 从侧栏「还没讲的拍」把 b2 讲进第 2 章：讲述修改 shapeSafe=true，不触发因果网重排（shapeVersion 不变）
+        const shapeBefore = store.shapeVersion.value;
+        await wrapper.find(`[data-ba-chapter-head="2"]`).trigger("click");
+        const poolRow = wrapper.find(`[data-ba-pool-row="${b2}"]`);
+        expect(poolRow.exists()).toBe(true);
+        await poolRow.trigger("click");
+        const quickTellBtn = wrapper.find(`[data-ba-pool-quick-tell="${b2}"]`);
+        expect(quickTellBtn.exists()).toBe(true);
+        await quickTellBtn.trigger("click");
+
+        await waitUntil(
+            "b2 讲进第 2 章落盘",
+            () => (store.beatState(MAIN_LINE)?.tellings.some((t) => t.beatId === b2 && t.chapterId === "2") ?? false),
+            {timeoutMs: 10_000},
+        );
+        expect(store.shapeVersion.value).toBe(shapeBefore);
+
+        // 2. 选中讲述行并点击顶栏「因果网」按钮：把当前选中拍传给因果网跳转
+        const b1Row = wrapper.find(`[data-ba-beat="${b1}"]`);
+        await b1Row.trigger("click");
+        expect(store.selection.value?.beatId).toBe(b1);
+        await wrapper.find("[data-ba-open-net]").trigger("click");
+        expect(openedCausalNet).toEqual([b1]);
+
+        // 3. 双击讲述行打开「编辑这一拍」窗口，核对「再讲一次到…」可见并修改一句话
+        await b1Row.trigger("dblclick");
+        await waitUntil("编辑一拍窗口打开", () => document.querySelector("[data-bn-edit]") !== null, {timeoutMs: 8000});
+        expect(document.querySelector("[data-edit-telling-add]")).not.toBeNull();
+        const textInput = document.querySelector<HTMLInputElement>("[data-bn-edit-text] input, input[data-bn-edit-text]");
+        expect(textInput).not.toBeNull();
+        textInput!.value = "星瑕在雨檐下收拢油纸伞";
+        textInput!.dispatchEvent(new Event("input", {bubbles: true}));
+        textInput!.dispatchEvent(new Event("blur", {bubbles: true}));
+        await waitUntil(
+            "修改一句话落盘",
+            () => store.beatState(MAIN_LINE)?.beats.find((b) => b.id === b1)?.text === "星瑕在雨檐下收拢油纸伞",
+            {timeoutMs: 10_000},
+        );
+
+        // 4. 选中整张卡片的卡头：按 plot.beat-editor 输出 9 / 验收 5，共用选中置空且编辑一拍窗口关闭
+        const cardHead = wrapper.find("[data-ba-card-head]");
+        expect(cardHead.exists()).toBe(true);
+        await cardHead.trigger("click");
+        await waitUntil("选整卡后共用选中置空且关窗", () => store.selection.value.beatId === null && document.querySelector("[data-bn-edit]") === null, {timeoutMs: 8000});
+
+        // 5. 「编辑视角」窗口：新建视角 + 尝试删除在用视角 pov1 触发 perspective-in-use 并展开并进 + 合并成功
+        await wrapper.find("[data-ba-pov-new]").trigger("click");
+        await waitUntil("编辑视角窗口打开（新建）", () => document.querySelector("[data-ba-pov-win]") !== null, {timeoutMs: 8000});
+        const povNameInput = document.querySelector<HTMLInputElement>("[data-pov-name-input] input, input[data-pov-name-input]");
+        expect(povNameInput).not.toBeNull();
+        povNameInput!.value = "旁白";
+        povNameInput!.dispatchEvent(new Event("input", {bubbles: true}));
+        await nextTick();
+        const createBtn = [...document.querySelectorAll<HTMLButtonElement>("[data-ba-pov-win] button")].find((btn) => btn.textContent?.trim() === "新建");
+        expect(createBtn).toBeDefined();
+        expect(createBtn!.disabled).toBe(false);
+        createBtn!.click();
+        await waitUntil(
+            "新视角落盘",
+            () => (store.beatState(MAIN_LINE)?.perspectives.some((p) => p.name === "旁白") ?? false),
+            {timeoutMs: 10_000},
+        );
+
+        // 打开在用视角 pov1 的编辑窗口，点「删除视角」应拒收并展开合并区
+        await wrapper.find(`[data-ba-pov-edit="${pov1}"]`).trigger("click");
+        await waitUntil("编辑视角窗口打开（编辑 pov1）", () => document.querySelector("[data-pov-delete-btn]") !== null, {timeoutMs: 8000});
+        document.querySelector<HTMLButtonElement>("[data-pov-delete-btn]")!.click();
+        await waitUntil("在用视角删除被拒并展示原因", () => document.querySelector("[data-pov-delete-refusal]") !== null, {timeoutMs: 8000});
+        expect(document.querySelector("[data-pov-delete-refusal]")?.textContent).toContain("用着这个视角");
+        expect(document.querySelector("[data-pov-merge-panel]")).not.toBeNull();
+
+        // 确认合并并删除 pov1
+        document.querySelector<HTMLButtonElement>("[data-pov-merge-confirm]")!.click();
+        await waitUntil(
+            "合并 pov1 后视角数减少且不再含 pov1",
+            () => !(store.beatState(MAIN_LINE)?.perspectives.some((p) => p.id === pov1) ?? true),
+            {timeoutMs: 10_000},
+        );
+
+        // 6. 章删除安全门禁与成对删章撤销：第 1 章有正文拒收 chapter-not-empty；第 2 章仅有细纲讲述可成对删除并撤销还原
+        const failDel1 = await store.deleteChapterPaired("1", "chapter-arrange");
+        expect(failDel1.ok).toBe(false);
+        if (!failDel1.ok) expect(failDel1.reason).toContain("正文");
+
+        const okDel2 = await store.deleteChapterPaired("2", "chapter-arrange");
+        expect(okDel2.ok).toBe(true);
+        await waitUntil("第 2 章与其中细纲讲述一并删除", () => (store.beatState(MAIN_LINE)?.chapters.length ?? 0) === 1 && !(store.beatState(MAIN_LINE)?.tellings.some((t) => t.chapterId === "2") ?? true), {timeoutMs: 10_000});
+
+        // 撤销成对删章：相反顺序恢复活页夹与细纲讲述
+        expect(await store.undo("chapter-arrange")).toBe(true);
+        await waitUntil("撤销后第 2 章与细纲讲述一并回来", () => (store.beatState(MAIN_LINE)?.chapters.length ?? 0) === 2 && (store.beatState(MAIN_LINE)?.tellings.some((t) => t.beatId === b2 && t.chapterId === "2") ?? false), {timeoutMs: 10_000});
+    });
+});

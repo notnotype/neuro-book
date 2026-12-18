@@ -4,7 +4,7 @@ import {computed, reactive, ref, watch} from "vue";
 import {Button, Input, ModalDialog} from "@notnotype/nb-ui/components";
 
 import {RouteMissingError} from "../api/http";
-import type {CosmosServices, OnboardingRunLog, OnboardingStage1} from "../api/services";
+import type {CosmosServices, OnboardingRunLog, Stage1Input} from "../api/services";
 import {useCosmosText} from "../text";
 import type {CosmosTextKey} from "../text";
 
@@ -96,7 +96,7 @@ function set<K extends keyof typeof form>(key: K, value: (typeof form)[K]): void
     dirty.value = true;
 }
 
-function stage1(): OnboardingStage1 {
+function stage1(): Stage1Input {
     const trimmed = {baseUrl: form.baseUrl.trim(), modelId: form.modelId.trim(), apiKey: form.apiKey.trim(), llbotUrl: form.llbotUrl.trim(), llbotToken: form.llbotToken.trim()};
     return {
         profile: {domains: form.domains, sourceTypes: [...(form.rss ? ["rss" as const] : []), ...(form.qq ? ["qq" as const] : [])], microApps: form.vocab ? ["vocab"] : []},

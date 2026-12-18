@@ -67,7 +67,7 @@ const text = useCanonText();
                     :aria-label="text('edit.label', {label: row.label})"
                     @click="emit('edit', row.path)"
                 >{{ text("edit.button") }}</Button>
-                <span v-if="row.mark !== null" class="shrink-0 text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ row.mark }}</span>
+                <span v-if="row.mark !== null" class="min-w-0 max-w-full truncate text-[length:var(--text-xs)] text-[var(--text-muted)]" :title="row.mark">{{ row.mark }}</span>
             </div>
             <!-- 小缩进、不跟值那一列对齐：专门分页把字段表嵌在很窄的格子里，按视口算的 8rem 缩进会把“添加一项”挤出格子。 -->
             <ul v-if="props.editing && row.elementIds !== undefined" class="m-0 mt-1 list-none pl-4" :aria-label="text('list.elements', {label: row.label})" data-list-elements>

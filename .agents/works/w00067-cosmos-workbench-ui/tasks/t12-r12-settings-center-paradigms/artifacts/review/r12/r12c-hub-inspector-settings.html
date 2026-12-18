@@ -1,0 +1,3641 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cosmos · 设置总览中枢 × 独立检视浮岛</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%231F513F'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23FDFCFA' stroke-width='2'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%23FDFCFA'/%3E%3C/svg%3E" />
+<style>
+  :root {
+    --frame-bg: #EBE8E1;
+    --nav-bg: #F6F4EE;
+    --gallery-bg: #FDFCFA;
+    --inspector-bg: #F9F7F2;
+    --card-bg: #FFFFFF;
+    --inset-bg: #F3EFE7;
+    --inset-hover: #EAE4D9;
+    --pill-bg: rgba(253, 252, 250, 0.88);
+    --pill-border: rgba(28, 26, 23, 0.085);
+
+    --ink: #1C1A17;
+    --ink-2: #57524A;
+    --ink-3: #867F74;
+    --border-soft: rgba(28, 26, 23, 0.075);
+    --border-med: rgba(28, 26, 23, 0.13);
+
+    --pine: #1F513F;
+    --pine-hover: #174032;
+    --pine-soft: #E8F1EC;
+    --pine-border: rgba(31, 81, 63, 0.28);
+
+    --clay: #B85A34;
+    --clay-soft: #F7EAE4;
+    --clay-border: rgba(184, 90, 52, 0.25);
+
+    --slate-soft: rgba(134, 127, 116, 0.14);
+    --danger: #A63C34;
+    --danger-soft: #F8E8E6;
+
+    --shadow-island: 0 1px 2px rgba(28, 26, 23, 0.035), 0 10px 30px -14px rgba(28, 26, 23, 0.09);
+    --shadow-pill: 0 2px 6px rgba(28, 26, 23, 0.045), 0 12px 32px -10px rgba(28, 26, 23, 0.12);
+    --shadow-card: 0 1px 2px rgba(28, 26, 23, 0.03), 0 6px 18px -10px rgba(28, 26, 23, 0.07);
+    --shadow-card-hover: 0 4px 12px rgba(28, 26, 23, 0.06), 0 16px 34px -14px rgba(28, 26, 23, 0.13);
+    --shadow-selected: 0 0 0 3px rgba(31, 81, 63, 0.12), 0 8px 24px -10px rgba(31, 81, 63, 0.18);
+
+    --frame-gap: 10px;
+    --radius-nav: 20px;
+    --radius-gallery: 22px;
+    --radius-inspector: 20px;
+    --radius-card: 18px;
+    --radius-control: 12px;
+
+    --sidebar-w: 212px;
+    --inspector-w: 430px;
+
+    --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Segoe UI", sans-serif;
+    --font-serif: "New York", "Iowan Old Style", "Georgia", "Songti SC", "Noto Serif CJK SC", serif;
+    --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+  }
+
+  html[data-theme="dark"] {
+    --frame-bg: #11100E;
+    --nav-bg: #1A1815;
+    --gallery-bg: #1F1D1A;
+    --inspector-bg: #1B1916;
+    --card-bg: #26231F;
+    --inset-bg: #2E2A25;
+    --inset-hover: #37322C;
+    --pill-bg: rgba(36, 33, 29, 0.88);
+    --pill-border: rgba(242, 238, 230, 0.11);
+
+    --ink: #F2EEE6;
+    --ink-2: #B7B0A4;
+    --ink-3: #867F74;
+    --border-soft: rgba(242, 238, 230, 0.08);
+    --border-med: rgba(242, 238, 230, 0.15);
+
+    --pine: #58AD8D;
+    --pine-hover: #6BC0A0;
+    --pine-soft: rgba(88, 173, 141, 0.16);
+    --pine-border: rgba(88, 173, 141, 0.36);
+
+    --clay: #DF825C;
+    --clay-soft: rgba(223, 130, 92, 0.16);
+    --clay-border: rgba(223, 130, 92, 0.32);
+
+    --slate-soft: rgba(183, 176, 164, 0.12);
+    --danger: #E07A72;
+    --danger-soft: rgba(224, 122, 114, 0.16);
+
+    --shadow-island: 0 1px 2px rgba(0, 0, 0, 0.35), 0 14px 36px -14px rgba(0, 0, 0, 0.55);
+    --shadow-pill: 0 4px 12px rgba(0, 0, 0, 0.35), 0 14px 34px -10px rgba(0, 0, 0, 0.52);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.24), 0 8px 22px -12px rgba(0, 0, 0, 0.42);
+    --shadow-card-hover: 0 4px 14px rgba(0, 0, 0, 0.34), 0 18px 36px -14px rgba(0, 0, 0, 0.56);
+    --shadow-selected: 0 0 0 3px rgba(88, 173, 141, 0.18), 0 10px 26px -10px rgba(0, 0, 0, 0.55);
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--frame-bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    transition: background 240ms ease, color 240ms ease;
+  }
+
+  button, input, textarea, select {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: none;
+    outline: none;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+    box-shadow: 0 0 0 2px var(--gallery-bg), 0 0 0 4px var(--pine);
+  }
+
+  /* =====================================================================
+     App Frame: 10px Uniform Linen Frame + Three Independent Rounded Islands
+     ===================================================================== */
+  .app-frame {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    padding: var(--frame-gap);
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    background: var(--frame-bg);
+    overflow: hidden;
+  }
+
+  /* =====================================================================
+     Island 1: Left Navigation Island (20px all 4 corners)
+     ===================================================================== */
+  .nav-island {
+    position: relative;
+    flex: 0 0 auto;
+    width: var(--sidebar-w);
+    height: 100%;
+    background: var(--nav-bg);
+    border-radius: var(--radius-nav);
+    border: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-island);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    padding: 12px 10px;
+    transition: width 260ms cubic-bezier(0.22, 1, 0.36, 1), background 240ms ease, border-color 240ms ease;
+    user-select: none;
+    z-index: 10;
+  }
+
+  .app-frame.sidebar-collapsed .nav-island {
+    width: 58px;
+    padding: 12px 10px;
+  }
+
+  .nav-brand-row {
+    height: 36px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .brand-mark {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    border-radius: 12px;
+    background: var(--pine);
+    color: #FDFCFA;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 4px 12px -4px rgba(31, 81, 63, 0.45);
+  }
+
+  html[data-theme="dark"] .brand-mark {
+    color: #11100E;
+  }
+
+  .brand-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    white-space: nowrap;
+    transition: opacity 180ms ease, transform 200ms ease;
+  }
+
+  .app-frame.sidebar-collapsed .brand-copy,
+  .app-frame.sidebar-collapsed .toggle-inline-hint,
+  .app-frame.sidebar-collapsed .nav-group-label,
+  .app-frame.sidebar-collapsed .nav-label,
+  .app-frame.sidebar-collapsed .nav-count,
+  .app-frame.sidebar-collapsed .settings-entry-copy {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(-4px);
+  }
+
+  .brand-name {
+    font-family: var(--font-serif);
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+    color: var(--ink);
+  }
+
+  .brand-sub {
+    font-size: 11px;
+    color: var(--ink-3);
+    line-height: 1.2;
+  }
+
+  .nav-toggle-row {
+    height: 36px;
+    margin-top: 8px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .sidebar-toggle-btn {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    color: var(--ink-2);
+    background: transparent;
+    border: 1px solid transparent;
+    transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+  }
+
+  .sidebar-toggle-btn:hover {
+    background: var(--inset-bg);
+    color: var(--ink);
+    border-color: var(--border-soft);
+  }
+
+  .toggle-inline-hint {
+    font-size: 12px;
+    color: var(--ink-3);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: opacity 180ms ease, color 160ms ease;
+  }
+
+  .toggle-inline-hint:hover {
+    color: var(--ink);
+  }
+
+  .nav-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overflow-x: hidden;
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    scrollbar-width: none;
+  }
+
+  .nav-body::-webkit-scrollbar { display: none; }
+
+  .nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .nav-group-label {
+    height: 20px;
+    padding-left: 10px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ink-3);
+    display: flex;
+    align-items: center;
+    white-space: nowrap;
+    transition: opacity 160ms ease;
+  }
+
+  .nav-item {
+    height: 36px;
+    width: 100%;
+    border-radius: 11px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--ink-2);
+    transition: background 160ms ease, color 160ms ease;
+    position: relative;
+  }
+
+  .nav-item:hover {
+    background: var(--inset-bg);
+    color: var(--ink);
+  }
+
+  .nav-item.active {
+    background: var(--pine-soft);
+    color: var(--pine);
+    font-weight: 500;
+  }
+
+  .nav-icon-slot {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    display: grid;
+    place-items: center;
+    position: relative;
+  }
+
+  .nav-label {
+    font-size: 13px;
+    white-space: nowrap;
+    flex: 1 1 auto;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: opacity 160ms ease, transform 180ms ease;
+  }
+
+  .nav-count {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-3);
+    padding-right: 10px;
+    transition: opacity 160ms ease;
+  }
+
+  .nav-item.active .nav-count {
+    color: var(--pine);
+  }
+
+  /* Prominent Bottom-Left Settings Entry (Eliminates Hidden Entry Problem) */
+  .nav-footer {
+    margin-top: auto;
+    padding-top: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .settings-entry-btn {
+    width: 100%;
+    min-height: 48px;
+    border-radius: 14px;
+    background: var(--card-bg);
+    border: 1px solid var(--border-med);
+    box-shadow: var(--shadow-card);
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding-right: 10px;
+    overflow: hidden;
+    transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+  }
+
+  .settings-entry-btn:hover {
+    background: var(--inset-bg);
+    border-color: var(--pine-border);
+  }
+
+  .settings-entry-btn.active {
+    background: var(--pine-soft);
+    border-color: var(--pine-border);
+    box-shadow: 0 0 0 2px rgba(31, 81, 63, 0.08);
+  }
+
+  html[data-theme="dark"] .settings-entry-btn.active {
+    box-shadow: 0 0 0 2px rgba(88, 173, 141, 0.14);
+  }
+
+  .settings-entry-btn .nav-icon-slot {
+    width: 36px;
+    height: 46px;
+    color: var(--pine);
+  }
+
+  .settings-status-dot {
+    position: absolute;
+    top: 10px;
+    right: 6px;
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--clay);
+    box-shadow: 0 0 0 2px var(--card-bg);
+  }
+
+  .settings-status-dot.is-ready {
+    background: var(--pine);
+  }
+
+  .settings-entry-btn.active .settings-status-dot {
+    box-shadow: 0 0 0 2px var(--pine-soft);
+  }
+
+  .settings-entry-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    text-align: left;
+    white-space: nowrap;
+    transition: opacity 160ms ease, transform 180ms ease;
+  }
+
+  .settings-entry-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.25;
+  }
+
+  .settings-entry-btn.active .settings-entry-title {
+    color: var(--pine);
+  }
+
+  .settings-entry-sub {
+    font-size: 11px;
+    color: var(--ink-3);
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 10px Uniform Linen Gutter Between Islands */
+  .island-gap {
+    flex: 0 0 var(--frame-gap);
+    width: var(--frame-gap);
+    height: 100%;
+    transition: flex-basis 260ms cubic-bezier(0.22, 1, 0.36, 1), width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .island-gap.is-collapsed {
+    flex-basis: 0px;
+    width: 0px;
+  }
+
+  /* =====================================================================
+     Island 2: Center Main Gallery / Settings Hub Island (22px all 4 corners)
+     ===================================================================== */
+  .gallery-island {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    background: var(--gallery-bg);
+    border-radius: var(--radius-gallery);
+    border: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-island);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: background 240ms ease, border-color 240ms ease;
+  }
+
+  .gallery-scroll {
+    flex: 1 1 auto;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 0 24px 36px;
+    scroll-behavior: smooth;
+  }
+
+  .gallery-scroll::-webkit-scrollbar,
+  .inspector-scroll::-webkit-scrollbar {
+    width: 7px;
+  }
+
+  .gallery-scroll::-webkit-scrollbar-track,
+  .inspector-scroll::-webkit-scrollbar-track {
+    background: transparent;
+    margin: 16px 0;
+  }
+
+  .gallery-scroll::-webkit-scrollbar-thumb,
+  .inspector-scroll::-webkit-scrollbar-thumb {
+    background: rgba(134, 127, 116, 0.24);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  /* Centered Floating Pill Control Island */
+  .pill-dock {
+    position: sticky;
+    top: 12px;
+    z-index: 30;
+    display: flex;
+    justify-content: center;
+    padding-top: 12px;
+    margin-bottom: 14px;
+    pointer-events: none;
+  }
+
+  .floating-pill-bar {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 7px;
+    max-width: 100%;
+    border-radius: 999px;
+    background: var(--pill-bg);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border: 1px solid var(--pill-border);
+    box-shadow: var(--shadow-pill);
+  }
+
+  .pill-segments {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--inset-bg);
+  }
+
+  .seg-btn {
+    height: 29px;
+    padding: 0 12px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink-2);
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 180ms ease, color 180ms ease;
+  }
+
+  .seg-btn:hover {
+    color: var(--ink);
+  }
+
+  .seg-btn.active {
+    background: var(--pine);
+    color: #FDFCFA;
+    box-shadow: 0 2px 8px -2px rgba(31, 81, 63, 0.42);
+  }
+
+  html[data-theme="dark"] .seg-btn.active {
+    color: #11100E;
+  }
+
+  .pill-chip {
+    height: 31px;
+    padding: 0 11px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-2);
+    background: transparent;
+    border: 1px solid transparent;
+    white-space: nowrap;
+    transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+  }
+
+  .pill-chip:hover {
+    background: var(--inset-bg);
+    color: var(--ink);
+  }
+
+  .pill-chip.is-pine {
+    background: var(--pine-soft);
+    color: var(--pine);
+    border-color: var(--pine-border);
+  }
+
+  .pill-chip.is-clay {
+    background: var(--clay-soft);
+    color: var(--clay);
+    border-color: var(--clay-border);
+  }
+
+  .pill-icon-btn {
+    width: 31px;
+    height: 31px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    color: var(--ink-2);
+    background: var(--inset-bg);
+    transition: background 160ms ease, color 160ms ease;
+    flex-shrink: 0;
+  }
+
+  .pill-icon-btn:hover {
+    background: var(--inset-hover);
+    color: var(--ink);
+  }
+
+  .pulse-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: var(--pine);
+    flex-shrink: 0;
+  }
+
+  /* =====================================================================
+     Settings Hub View inside Center Island
+     ===================================================================== */
+  .hub-container {
+    max-width: 920px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 17px;
+    animation: gentleFadeIn 220ms ease;
+  }
+
+  @keyframes gentleFadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .hub-header {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .hub-topbar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .hub-title-block {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .back-home-btn {
+    height: 31px;
+    padding: 0 12px 0 9px;
+    border-radius: 999px;
+    background: var(--inset-bg);
+    border: 1px solid var(--border-soft);
+    color: var(--ink-2);
+    font-size: 12.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+  }
+
+  .back-home-btn:hover {
+    background: var(--inset-hover);
+    color: var(--ink);
+    border-color: var(--border-med);
+  }
+
+  .hub-title {
+    font-family: var(--font-serif);
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    color: var(--ink);
+  }
+
+  .hub-subtitle {
+    font-size: 12.5px;
+    color: var(--ink-2);
+    line-height: 1.45;
+  }
+
+  .hub-header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .health-pill {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: var(--inset-bg);
+    border: 1px solid var(--border-soft);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+
+  .health-pill strong {
+    color: var(--ink);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .inspector-toggle-btn {
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 999px;
+    background: var(--card-bg);
+    border: 1px solid var(--border-med);
+    color: var(--ink);
+    font-size: 12px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: var(--shadow-card);
+    transition: background 160ms ease, border-color 160ms ease;
+    white-space: nowrap;
+  }
+
+  .inspector-toggle-btn:hover {
+    background: var(--inset-bg);
+    border-color: var(--pine-border);
+  }
+
+  /* Section Group (Spaced cleanly, 0 hard horizontal lines) */
+  .hub-section {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+
+  .hub-section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 2px;
+  }
+
+  .hub-section-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--ink);
+    letter-spacing: -0.01em;
+  }
+
+  .hub-section-hint {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  /* Bento Grids */
+  .channels-bento {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .infra-bento {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  /* Bento Status Card (No asymmetric borders, uniform 4-sided border, soft elevation on select) */
+  .bento-card {
+    position: relative;
+    width: 100%;
+    text-align: left;
+    padding: 16px 17px;
+    border-radius: var(--radius-card);
+    background: var(--card-bg);
+    border: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 200ms ease,
+                border-color 180ms ease,
+                background 180ms ease;
+    overflow: hidden;
+  }
+
+  .bento-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card-hover);
+    border-color: var(--border-med);
+  }
+
+  .bento-card.is-selected {
+    border-color: var(--pine-border);
+    box-shadow: var(--shadow-selected);
+    transform: translateY(-1px);
+  }
+
+  .bento-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .bento-identity {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .module-icon {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 36px;
+    border-radius: 11px;
+    background: var(--inset-bg);
+    color: var(--ink);
+    display: grid;
+    place-items: center;
+    font-weight: 600;
+    font-size: 13px;
+    transition: background 180ms ease, color 180ms ease;
+  }
+
+  .bento-card.is-selected .module-icon {
+    background: var(--pine-soft);
+    color: var(--pine);
+  }
+
+  .bento-name-wrap {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .bento-name {
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bento-sub {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bento-badges {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .status-pill {
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+    background: var(--slate-soft);
+    color: var(--ink-2);
+  }
+
+  .status-pill.is-online {
+    background: var(--pine-soft);
+    color: var(--pine);
+  }
+
+  .status-pill.is-warn {
+    background: var(--clay-soft);
+    color: var(--clay);
+  }
+
+  .status-dot {
+    width: 6.5px;
+    height: 6.5px;
+    border-radius: 999px;
+    background: var(--ink-3);
+    flex-shrink: 0;
+  }
+
+  .status-pill.is-online .status-dot {
+    background: var(--pine);
+  }
+
+  .status-pill.is-warn .status-dot {
+    background: var(--clay);
+  }
+
+  .bento-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .meta-chip {
+    padding: 4px 9px;
+    border-radius: 8px;
+    background: var(--inset-bg);
+    font-size: 11.5px;
+    color: var(--ink-2);
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+
+  .meta-chip.is-highlight {
+    background: var(--pine-soft);
+    color: var(--pine);
+    font-weight: 500;
+  }
+
+  .bento-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: auto;
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .sync-time {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .active-indicator {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--pine);
+    color: #FDFCFA;
+    font-size: 10.5px;
+    font-weight: 500;
+    opacity: 0;
+    transform: scale(0.92);
+    transition: opacity 160ms ease, transform 180ms ease;
+    flex-shrink: 0;
+  }
+
+  html[data-theme="dark"] .active-indicator {
+    color: #11100E;
+  }
+
+  .bento-card.is-selected .active-indicator {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  /* Compact Infra Card tweaks */
+  .bento-card.is-infra {
+    padding: 15px 15px;
+    gap: 10px;
+  }
+
+  .bento-card.is-infra .bento-name {
+    font-size: 13.5px;
+  }
+
+  .infra-summary-text {
+    font-size: 12px;
+    color: var(--ink-2);
+    line-height: 1.48;
+  }
+
+  /* =====================================================================
+     Island 3: Right Independent Inspector Island (430px, 20px all 4 corners)
+     ===================================================================== */
+  .inspector-island {
+    position: relative;
+    flex: 0 0 var(--inspector-w);
+    width: var(--inspector-w);
+    height: 100%;
+    background: var(--inspector-bg);
+    border-radius: var(--radius-inspector);
+    border: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-island);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: flex-basis 280ms cubic-bezier(0.22, 1, 0.36, 1),
+                width 280ms cubic-bezier(0.22, 1, 0.36, 1),
+                opacity 200ms ease,
+                border-color 240ms ease,
+                background 240ms ease;
+    z-index: 12;
+  }
+
+  .inspector-island.is-collapsed {
+    flex-basis: 0px;
+    width: 0px;
+    opacity: 0;
+    border-width: 0;
+    pointer-events: none;
+  }
+
+  .inspector-head {
+    padding: 16px 18px 14px;
+    background: var(--nav-bg);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .inspector-head-id {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    min-width: 0;
+  }
+
+  .inspector-head-icon {
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    border-radius: 12px;
+    background: var(--pine-soft);
+    color: var(--pine);
+    display: grid;
+    place-items: center;
+  }
+
+  .inspector-title {
+    font-family: var(--font-serif);
+    font-size: 17.5px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.25;
+  }
+
+  .inspector-desc {
+    font-size: 12px;
+    color: var(--ink-3);
+    line-height: 1.35;
+    margin-top: 2px;
+  }
+
+  .inspector-close-btn {
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--inset-bg);
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    transition: background 150ms ease, color 150ms ease;
+  }
+
+  .inspector-close-btn:hover {
+    background: var(--inset-hover);
+    color: var(--ink);
+  }
+
+  .inspector-scroll {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 14px 18px 24px;
+  }
+
+  .inspector-pane {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    animation: inspectorSwap 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes inspectorSwap {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Inspector Sub-Cards (Soft paper blocks, 0 hard lines) */
+  .panel-block {
+    padding: 15px 16px;
+    border-radius: 16px;
+    background: var(--card-bg);
+    border: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .panel-block.is-muted {
+    background: var(--inset-bg);
+    box-shadow: none;
+  }
+
+  .panel-block-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .panel-block-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .panel-block-sub {
+    font-size: 12px;
+    color: var(--ink-2);
+    line-height: 1.5;
+  }
+
+  /* Bilibili QR Stage */
+  .qr-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    border-radius: 15px;
+    background: var(--inset-bg);
+    text-align: center;
+  }
+
+  .qr-frame {
+    width: 164px;
+    height: 164px;
+    border-radius: 16px;
+    background: #FFFFFF;
+    padding: 12px;
+    border: 1px solid rgba(28, 26, 23, 0.08);
+    box-shadow: var(--shadow-card);
+    display: grid;
+    place-items: center;
+    position: relative;
+    transition: transform 220ms ease;
+  }
+
+  .qr-frame svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .qr-caption {
+    font-size: 12.5px;
+    color: var(--ink-2);
+    line-height: 1.5;
+  }
+
+  .qr-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+
+  .bili-user-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 14px;
+    border-radius: 14px;
+    background: var(--pine-soft);
+    border: 1px solid var(--pine-border);
+  }
+
+  .bili-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--pine);
+    color: #FDFCFA;
+    font-weight: 600;
+    font-size: 15px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  html[data-theme="dark"] .bili-avatar {
+    color: #11100E;
+  }
+
+  /* Form Controls */
+  .field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .field-label-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .field-label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-2);
+  }
+
+  .field-hint {
+    font-size: 11px;
+    color: var(--ink-3);
+  }
+
+  .studio-input, .studio-select {
+    width: 100%;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: var(--radius-control);
+    background: var(--inset-bg);
+    border: 1px solid var(--border-soft);
+    font-size: 12.5px;
+    color: var(--ink);
+    transition: background 150ms ease, border-color 150ms ease;
+  }
+
+  .studio-select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 32px;
+    cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2357524A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    background-size: 14px 14px;
+  }
+
+  html[data-theme="dark"] .studio-select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23B7B0A4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  }
+
+  .studio-input.is-mono {
+    font-family: var(--font-mono);
+    font-size: 12px;
+  }
+
+  .studio-input:focus, .studio-select:focus {
+    background: var(--card-bg);
+    border-color: var(--pine-border);
+  }
+
+  .studio-input::placeholder {
+    color: var(--ink-3);
+  }
+
+  .input-with-btn {
+    display: flex;
+    gap: 7px;
+    align-items: center;
+  }
+
+  .input-with-btn .studio-input {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .grid-2col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  /* Buttons */
+  .btn-primary {
+    height: 35px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: var(--pine);
+    color: #FDFCFA;
+    font-size: 12.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+    transition: background 160ms ease, transform 140ms ease;
+  }
+
+  html[data-theme="dark"] .btn-primary {
+    color: #11100E;
+  }
+
+  .btn-primary:hover {
+    background: var(--pine-hover);
+  }
+
+  .btn-primary:active {
+    transform: scale(0.98);
+  }
+
+  .btn-secondary {
+    height: 35px;
+    padding: 0 13px;
+    border-radius: 999px;
+    background: var(--inset-bg);
+    border: 1px solid var(--border-soft);
+    color: var(--ink);
+    font-size: 12.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+    transition: background 160ms ease, border-color 160ms ease;
+  }
+
+  .btn-secondary:hover {
+    background: var(--inset-hover);
+    border-color: var(--border-med);
+  }
+
+  .btn-ghost-danger {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--danger-soft);
+    color: var(--danger);
+    font-size: 11.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    transition: opacity 150ms ease;
+  }
+
+  .btn-ghost-danger:hover {
+    opacity: 0.85;
+  }
+
+  .action-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .action-row-end {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* Toggle Switch Rows */
+  .toggle-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .toggle-row {
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--inset-bg);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .toggle-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .toggle-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink);
+    line-height: 1.3;
+  }
+
+  .toggle-sub {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    line-height: 1.35;
+  }
+
+  .switch-btn {
+    width: 40px;
+    height: 23px;
+    flex: 0 0 40px;
+    border-radius: 999px;
+    background: rgba(134, 127, 116, 0.34);
+    padding: 2.5px;
+    display: flex;
+    align-items: center;
+    transition: background 180ms ease;
+  }
+
+  .switch-btn[aria-checked="true"] {
+    background: var(--pine);
+  }
+
+  .switch-thumb {
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    background: #FFFFFF;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+    transform: translateX(0);
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .switch-btn[aria-checked="true"] .switch-thumb {
+    transform: translateX(17px);
+  }
+
+  /* List Rows (RSS / QQ Groups / Watchdog Rules) */
+  .item-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .feed-row {
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: var(--inset-bg);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .feed-row-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .feed-row-name {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .feed-row-url {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .feed-row-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  /* Tag Cloud */
+  .tag-cloud {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .topic-tag {
+    height: 29px;
+    padding: 0 10px 0 11px;
+    border-radius: 999px;
+    background: var(--pine-soft);
+    color: var(--pine);
+    border: 1px solid var(--pine-border);
+    font-size: 12px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .topic-tag-remove {
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
+    color: var(--pine);
+    font-size: 13px;
+    line-height: 1;
+  }
+
+  .topic-tag-remove:hover {
+    background: rgba(31, 81, 63, 0.16);
+  }
+
+  /* Theme Choice Cards */
+  .theme-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .theme-choice {
+    padding: 12px;
+    border-radius: 14px;
+    background: var(--inset-bg);
+    border: 1px solid var(--border-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    text-align: left;
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+  }
+
+  .theme-choice.active {
+    border-color: var(--pine-border);
+    box-shadow: 0 0 0 2px var(--pine-soft);
+    background: var(--card-bg);
+  }
+
+  .theme-swatch {
+    height: 38px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px;
+  }
+
+  .theme-swatch.is-light {
+    background: #EBE8E1;
+  }
+
+  .theme-swatch.is-dark {
+    background: #11100E;
+  }
+
+  .theme-swatch-island {
+    flex: 1;
+    height: 100%;
+    border-radius: 6px;
+  }
+
+  /* =====================================================================
+     Home Frontpage View (R11-B Editorial Paper Gallery)
+     ===================================================================== */
+  .home-view {
+    max-width: 980px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    animation: gentleFadeIn 220ms ease;
+  }
+
+  .home-banner {
+    padding: 16px 20px;
+    border-radius: 18px;
+    background: var(--inset-bg);
+    border: 1px solid var(--border-soft);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .home-banner-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .home-banner-title {
+    font-family: var(--font-serif);
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .home-banner-sub {
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+
+  .home-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .story-card {
+    padding: 18px 20px;
+    border-radius: 18px;
+    background: var(--card-bg);
+    border: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: transform 180ms ease, box-shadow 180ms ease;
+  }
+
+  .story-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-card-hover);
+  }
+
+  .story-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .story-source {
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--inset-bg);
+    color: var(--ink-2);
+    font-weight: 500;
+  }
+
+  .story-title {
+    font-family: var(--font-serif);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.38;
+    color: var(--ink);
+  }
+
+  .story-excerpt {
+    font-size: 13px;
+    color: var(--ink-2);
+    line-height: 1.6;
+  }
+
+  /* Floating Toast */
+  .studio-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+    transform: translate(-50%, 16px);
+    padding: 9px 16px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--gallery-bg);
+    font-size: 12.5px;
+    font-weight: 500;
+    box-shadow: var(--shadow-pill);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 120;
+    white-space: nowrap;
+  }
+
+  .studio-toast.show {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+
+  /* =====================================================================
+     Compact Desktop Adaptation (1180x800 and narrower)
+     ===================================================================== */
+  @media (max-width: 1260px) {
+    :root {
+      --sidebar-w: 58px;
+      --inspector-w: 388px;
+    }
+
+    .nav-island .brand-copy,
+    .nav-island .toggle-inline-hint,
+    .nav-island .nav-group-label,
+    .nav-island .nav-label,
+    .nav-island .nav-count,
+    .nav-island .settings-entry-copy {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .app-frame.sidebar-force-open .nav-island {
+      width: 204px;
+    }
+
+    .app-frame.sidebar-force-open .nav-island .brand-copy,
+    .app-frame.sidebar-force-open .nav-island .toggle-inline-hint,
+    .app-frame.sidebar-force-open .nav-island .nav-group-label,
+    .app-frame.sidebar-force-open .nav-island .nav-label,
+    .app-frame.sidebar-force-open .nav-island .nav-count,
+    .app-frame.sidebar-force-open .nav-island .settings-entry-copy {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .gallery-scroll {
+      padding: 0 18px 22px;
+    }
+
+    .pill-dock {
+      padding-top: 10px;
+      margin-bottom: 10px;
+    }
+
+    .hub-container {
+      gap: 14px;
+    }
+
+    .hub-title {
+      font-size: 21px;
+    }
+
+    .hub-section {
+      gap: 9px;
+    }
+
+    .bento-card {
+      padding: 13px 14px;
+      gap: 10px;
+    }
+
+    .infra-bento {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .bento-card.is-infra {
+      padding: 12px 12px;
+      gap: 8px;
+    }
+
+    .inspector-head {
+      padding: 13px 16px 11px;
+    }
+
+    .inspector-scroll {
+      padding: 12px 16px 18px;
+    }
+
+    .inspector-pane {
+      gap: 11px;
+    }
+
+    .panel-block {
+      padding: 13px 14px;
+      gap: 10px;
+    }
+
+    .qr-card {
+      padding: 12px;
+      gap: 9px;
+    }
+
+    .qr-frame {
+      width: 136px;
+      height: 136px;
+      padding: 9px;
+    }
+
+    .toggle-row {
+      padding: 8px 10px;
+    }
+
+    .floating-pill-bar {
+      gap: 4px;
+      padding: 4px 6px;
+    }
+
+    .seg-btn {
+      padding: 0 10px;
+      font-size: 12px;
+    }
+
+    .pill-chip {
+      padding: 0 9px;
+      font-size: 11.5px;
+    }
+  }
+</style>
+</head>
+<body>
+  <div class="app-frame" id="app-frame">
+    <!-- Island 1: Left Navigation Island -->
+    <aside class="nav-island" id="nav-island" aria-label="主导航浮岛">
+      <div class="nav-brand-row">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="8.5"></circle>
+            <ellipse cx="12" cy="12" rx="8.5" ry="3.2" transform="rotate(-28 12 12)"></ellipse>
+            <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"></circle>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <span class="brand-name">Cosmos</span>
+          <span class="brand-sub">纸墨信息工作台</span>
+        </div>
+      </div>
+
+      <div class="nav-toggle-row">
+        <button type="button" class="sidebar-toggle-btn" id="sidebar-toggle-btn" aria-label="展开或收起导航栏" title="展开或收起导航栏">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="3.5"></rect>
+            <line x1="9" y1="4" x2="9" y2="20"></line>
+            <polyline points="14 9 11 12 14 15"></polyline>
+          </svg>
+        </button>
+        <span class="toggle-inline-hint" id="sidebar-toggle-hint">收起导航</span>
+      </div>
+
+      <nav class="nav-body">
+        <div class="nav-group">
+          <div class="nav-group-label">阅读工作区</div>
+          <button type="button" class="nav-item" id="nav-home-btn" title="今日头版">
+            <span class="nav-icon-slot">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="7" height="9" rx="2"></rect>
+                <rect x="14" y="3" width="7" height="5" rx="2"></rect>
+                <rect x="14" y="12" width="7" height="9" rx="2"></rect>
+                <rect x="3" y="16" width="7" height="5" rx="2"></rect>
+              </svg>
+            </span>
+            <span class="nav-label">今日头版</span>
+            <span class="nav-count">8</span>
+          </button>
+          <button type="button" class="nav-item" id="nav-saved-btn" title="稍后再看">
+            <span class="nav-icon-slot">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 4h12a1 1 0 0 1 1 1v16l-7-4-7 4V5a1 1 0 0 1 1-1z"></path>
+              </svg>
+            </span>
+            <span class="nav-label">稍后再看</span>
+            <span class="nav-count">3</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <div class="nav-group-label">快捷频道</div>
+          <button type="button" class="nav-item" data-jump-module="bilibili" title="B 站视频渠道">
+            <span class="nav-icon-slot">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="6" width="18" height="13" rx="3"></rect>
+                <path d="M8 3l3 3M16 3l-3 3"></path>
+                <polygon points="10.5 10 15 12.5 10.5 15" fill="currentColor" stroke="none"></polygon>
+              </svg>
+            </span>
+            <span class="nav-label">B 站 (WBI)</span>
+            <span class="nav-count" id="nav-bili-tag">待扫码</span>
+          </button>
+          <button type="button" class="nav-item" data-jump-module="x" title="X 动态渠道">
+            <span class="nav-icon-slot">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 4l16 16M20 4L4 20"></path>
+              </svg>
+            </span>
+            <span class="nav-label">X (Twitter)</span>
+            <span class="nav-count" id="nav-x-tag">已连通</span>
+          </button>
+          <button type="button" class="nav-item" data-jump-module="rss" title="RSS / RSSHub 订阅源">
+            <span class="nav-icon-slot">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 11a9 9 0 0 1 9 9"></path>
+                <path d="M4 4a16 16 0 0 1 16 16"></path>
+                <circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"></circle>
+              </svg>
+            </span>
+            <span class="nav-label">RSS 订阅</span>
+            <span class="nav-count" id="nav-rss-count">7 源</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- Prominent Bottom-Left Settings Entry -->
+      <div class="nav-footer">
+        <button type="button" class="settings-entry-btn active" id="nav-settings-btn" title="打开 Cosmos 设置总览中枢">
+          <span class="nav-icon-slot">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            <span class="settings-status-dot" id="nav-settings-dot"></span>
+          </span>
+          <span class="settings-entry-copy">
+            <span class="settings-entry-title">设置中心</span>
+            <span class="settings-entry-sub" id="nav-settings-sub">B 站待扫码 · 7 源在线</span>
+          </span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- 10px Linen Gap -->
+    <div class="island-gap" aria-hidden="true"></div>
+
+    <!-- Island 2: Center Main Gallery / Settings Hub Island -->
+    <main class="gallery-island" id="gallery-island" aria-label="主工作区浮岛">
+      <div class="gallery-scroll" id="gallery-scroll">
+        <!-- Centered Floating Pill Control Island -->
+        <div class="pill-dock">
+          <div class="floating-pill-bar" role="toolbar" aria-label="居中灵动控制岛">
+            <div class="pill-segments" role="tablist" aria-label="工作区切换">
+              <button type="button" class="seg-btn" id="pill-home-btn" role="tab" aria-selected="false">今日头版</button>
+              <button type="button" class="seg-btn active" id="pill-settings-btn" role="tab" aria-selected="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="3"></circle>
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                </svg>
+                <span>设置中枢</span>
+              </button>
+            </div>
+
+            <button type="button" class="pill-chip is-pine" id="pill-watchdog-chip" title="查看 Watchdog 规则">
+              <span class="pulse-dot"></span>
+              <span id="pill-watchdog-text">值守 3 规则</span>
+            </button>
+
+            <button type="button" class="pill-chip" id="pill-bili-quick" title="快速前往 B 站扫码">
+              <span id="pill-bili-quick-text">B 站扫码</span>
+            </button>
+
+            <button type="button" class="pill-icon-btn" id="theme-toggle-btn" aria-label="切换昼夜主题" title="切换昼夜主题">
+              <svg id="theme-icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="4"></circle>
+                <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
+              </svg>
+              <svg id="theme-icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+                <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Center Stage: Settings Hub OR Home Frontpage -->
+        <div id="center-stage"></div>
+      </div>
+    </main>
+
+    <!-- 10px Linen Gap Before Inspector Island -->
+    <div class="island-gap" id="inspector-gap" aria-hidden="true"></div>
+
+    <!-- Island 3: Right Independent 430px Inspector Island (20px all 4 corners) -->
+    <aside class="inspector-island" id="inspector-island" aria-label="右侧即时配置浮岛">
+      <header class="inspector-head" id="inspector-head"></header>
+      <div class="inspector-scroll" id="inspector-scroll"></div>
+    </aside>
+  </div>
+
+  <div class="studio-toast" id="studio-toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  /* =====================================================================
+     Reactive Application State (Hub <-> Inspector Live Sync)
+     ===================================================================== */
+  const state = {
+    view: 'settings', // 'settings' | 'home'
+    theme: 'light',   // 'light' | 'dark'
+    activeModule: 'bilibili',
+    inspectorOpen: true,
+    sidebarCollapsed: false,
+
+    bilibili: {
+      loggedIn: false,
+      qrState: 'ready', // 'ready' | 'scanning' | 'logged_in'
+      qrSeed: 1042,
+      qrExpiresText: '有效期 178 秒',
+      userName: '林深见鹿',
+      uid: '38492017',
+      recommendStream: true,
+      dynamicStream: true,
+      watchLaterSync: true,
+      aiSubtitle: true,
+      pollInterval: '30m',
+      lastSync: '尚未登录同步'
+    },
+
+    x: {
+      connected: true,
+      encrypted: true,
+      authToken: '9f4c82e1a0b7c34890d841c2f7e90a1b',
+      ct0: 'e72a4f09c13d88ab6b819e42a10cf321',
+      showSecrets: false,
+      followingSync: true,
+      bookmarkSync: true,
+      antiRiskDelay: true,
+      latencyMs: 118,
+      lastSync: '4 分钟前'
+    },
+
+    qq: {
+      status: 'idle', // 'idle' | 'probing' | 'online'
+      endpoint: 'http://127.0.0.1:3000',
+      token: 'llbot_local_7c9a2e',
+      latencyMs: null,
+      version: 'LLBot v3.12',
+      lastSync: '尚未探活',
+      groups: [
+        { id: '748291035', name: '独立开发与工具链讨论', enabled: true },
+        { id: '619402814', name: '大模型前沿论文共读', enabled: true },
+        { id: '802514992', name: '本地优先架构实践群', enabled: true },
+        { id: '530918447', name: '硬件与端侧推理折腾群', enabled: false }
+      ]
+    },
+
+    rss: {
+      rsshubBase: 'https://rsshub.app',
+      lastSync: '2 分钟前',
+      feeds: [
+        { id: 'f1', name: '少数派 · 编辑部精选', url: 'https://sspai.com/feed', enabled: true, updated: '12 分钟前' },
+        { id: 'f2', name: '阮一峰的网络日志', url: 'https://www.ruanyifeng.com/blog/atom.xml', enabled: true, updated: '今日 08:04' },
+        { id: 'f3', name: 'Hacker News 精选', url: 'https://hnrss.org/frontpage?points=150', enabled: true, updated: '5 分钟前' },
+        { id: 'f4', name: 'Simon Willison Blog', url: 'https://simonwillison.net/atom/everything/', enabled: true, updated: '1 小时前' },
+        { id: 'f5', name: '机器之心精选', url: 'rsshub://jiqizhixin/almosthuman2014', enabled: true, updated: '28 分钟前' },
+        { id: 'f6', name: 'V2EX 创意工坊', url: 'rsshub://v2ex/topics/hot', enabled: true, updated: '19 分钟前' },
+        { id: 'f7', name: '美团技术团队', url: 'https://tech.meituan.com/feed/', enabled: true, updated: '昨日 19:20' }
+      ]
+    },
+
+    model: {
+      configured: true,
+      encrypted: true,
+      provider: 'Anthropic 兼容',
+      summaryModel: 'claude-sonnet-4-20250514',
+      deepModel: 'claude-opus-4-20250514',
+      apiBase: 'https://api.anthropic.com/v1',
+      apiKey: 'sk-ant-api03-9a8f2c7e11d4b5802f7a',
+      showKey: false,
+      lastCheck: '今日 08:30 校验通过'
+    },
+
+    watchdog: {
+      rules: [
+        { id: 'w1', name: '核心开源模型发布突发预警', channel: 'X + RSS', enabled: true },
+        { id: 'w2', name: 'B 站关注 UP 发布 30 分钟以上深度视频', channel: 'B 站', enabled: true },
+        { id: 'w3', name: 'RSS 订阅源连续 3 次抓取超时提醒', channel: '系统诊断', enabled: true }
+      ],
+      smtpConfigured: true,
+      smtpHost: 'smtp.exmail.qq.com',
+      smtpPort: '465',
+      smtpFrom: 'cosmos-digest@studio.local',
+      smtpTo: 'owner@studio.local',
+      smtpPass: 'app_smtp_92k8x1q4',
+      lastMailTest: '昨日 21:15 测试送达'
+    },
+
+    profile: {
+      topics: ['AI 工程', '端侧硬件', '独立开发', '信息设计', '认知科学'],
+      vocabEnabled: true,
+      vocabDeck: '技术文献高频词',
+      vocabDailyCount: 10
+    }
+  };
+
+  const HOME_STORIES = [
+    {
+      source: 'B 站深度视频',
+      time: '今日 08:40',
+      title: '端侧大内存统一架构实测：本地运行 70B 量化模型的真实功耗与吞吐曲线',
+      excerpt: '已通过 WBI 字幕轨提炼 4 处基准测试节点，核心结论指向带宽仍是长上下文生成的首要瓶颈。'
+    },
+    {
+      source: 'X 关注精选',
+      time: '今日 08:12',
+      title: '关于本地优先应用同步引擎的 7 条工程取舍：为什么离线优先比实时协作更难做对',
+      excerpt: '汇总 14 条引用讨论，重点对比 CRDT 与操作日志重放方案在个人知识库中的迁移成本。'
+    },
+    {
+      source: 'RSS · 少数派',
+      time: '今日 07:35',
+      title: '信息过载时代的“慢读工作台”：如何用固定巡检节律替代无休止的算法信息流',
+      excerpt: '将全天阅读压缩为晨间头版与晚间精读两段，保留手工挑选信号的主导权。'
+    },
+    {
+      source: 'QQ 群聊摘要',
+      time: '昨日 23:18',
+      title: '独立开发群精华整理：本地加密存储凭据时 OS Keychain 与 AES-256-GCM 的组合实践',
+      excerpt: '从 168 条晚间群聊中剔除闲聊，提炼 3 份可复用配置清单与 2 个常见避坑记录。'
+    }
+  ];
+
+  const MODULE_META = {
+    bilibili: {
+      title: 'B 站 (WBI 扫码)',
+      desc: '扫码登录、WBI 签名校验与双流采集控制',
+      shortIcon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="3"></rect><path d="M8 3l3 3M16 3l-3 3"></path><polygon points="10.5 10 15 12.5 10.5 15" fill="currentColor" stroke="none"></polygon></svg>`
+    },
+    x: {
+      title: 'X (Twitter)',
+      desc: 'AES-256 加密凭据、关注同步与低频防风控',
+      shortIcon: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l16 16M20 4L4 20"></path></svg>`
+    },
+    qq: {
+      title: 'QQ (LLBot)',
+      desc: 'OneBot v11 端点探活与群聊精华监听',
+      shortIcon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>`
+    },
+    rss: {
+      title: 'RSS / RSSHub',
+      desc: '粘贴链接即加源、单源开关与路由镜像',
+      shortIcon: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a9 9 0 0 1 9 9"></path><path d="M4 4a16 16 0 0 1 16 16"></path><circle cx="5" cy="19" r="1.6" fill="currentColor" stroke="none"></circle></svg>`
+    },
+    model: {
+      title: '模型与加密密钥',
+      desc: '推理模型路由与 AES-256-GCM 本地金库',
+      shortIcon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="3"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path><circle cx="12" cy="16" r="1.3" fill="currentColor" stroke="none"></circle></svg>`
+    },
+    watchdog: {
+      title: 'Watchdog 与 SMTP 邮件',
+      desc: '信号监控规则与异常/晨报邮件通道',
+      shortIcon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="M9 12l2 2 4-4"></path></svg>`
+    },
+    profile: {
+      title: '偏好画像与外观',
+      desc: '关注领域标签、每日背单词与昼夜纸墨主题',
+      shortIcon: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none" opacity="0.22"></path><circle cx="12" cy="12" r="3"></circle></svg>`
+    }
+  };
+
+  /* =====================================================================
+     DOM References
+     ===================================================================== */
+  const appFrame = document.getElementById('app-frame');
+  const centerStage = document.getElementById('center-stage');
+  const inspectorIsland = document.getElementById('inspector-island');
+  const inspectorGap = document.getElementById('inspector-gap');
+  const inspectorHead = document.getElementById('inspector-head');
+  const inspectorScroll = document.getElementById('inspector-scroll');
+  const toastEl = document.getElementById('studio-toast');
+
+  const navHomeBtn = document.getElementById('nav-home-btn');
+  const navSavedBtn = document.getElementById('nav-saved-btn');
+  const navSettingsBtn = document.getElementById('nav-settings-btn');
+  const navSettingsDot = document.getElementById('nav-settings-dot');
+  const navSettingsSub = document.getElementById('nav-settings-sub');
+  const navBiliTag = document.getElementById('nav-bili-tag');
+  const navXTag = document.getElementById('nav-x-tag');
+  const navRssCount = document.getElementById('nav-rss-count');
+
+  const pillHomeBtn = document.getElementById('pill-home-btn');
+  const pillSettingsBtn = document.getElementById('pill-settings-btn');
+  const pillWatchdogChip = document.getElementById('pill-watchdog-chip');
+  const pillWatchdogText = document.getElementById('pill-watchdog-text');
+  const pillBiliQuick = document.getElementById('pill-bili-quick');
+  const pillBiliQuickText = document.getElementById('pill-bili-quick-text');
+  const themeToggleBtn = document.getElementById('theme-toggle-btn');
+  const themeIconSun = document.getElementById('theme-icon-sun');
+  const themeIconMoon = document.getElementById('theme-icon-moon');
+  const sidebarToggleBtn = document.getElementById('sidebar-toggle-btn');
+  const sidebarToggleHint = document.getElementById('sidebar-toggle-hint');
+
+  let toastTimer = null;
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastEl.classList.remove('show');
+    }, 2400);
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function maskSecret(str) {
+    if (!str) return '';
+    if (str.length <= 10) return '••••••••';
+    return str.slice(0, 8) + '••••••' + str.slice(-4);
+  }
+
+  function buildQrSvg(seed) {
+    const size = 21;
+    let rects = '';
+    const isFinder = (r, c) =>
+      (r < 7 && c < 7) || (r < 7 && c >= size - 7) || (r >= size - 7 && c < 7);
+
+    const drawFinder = (ox, oy) => {
+      let out = `<rect x="${ox}" y="${oy}" width="7" height="7" rx="1.2" fill="#1C1A17"/>`;
+      out += `<rect x="${ox + 1}" y="${oy + 1}" width="5" height="5" rx="0.7" fill="#FFFFFF"/>`;
+      out += `<rect x="${ox + 2}" y="${oy + 2}" width="3" height="3" rx="0.5" fill="#1F513F"/>`;
+      return out;
+    };
+
+    rects += drawFinder(0, 0);
+    rects += drawFinder(size - 7, 0);
+    rects += drawFinder(0, size - 7);
+
+    let s = seed >>> 0;
+    const nextBit = () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return (s >>> 29) & 1;
+    };
+
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (isFinder(r, c)) continue;
+        if ((r === 7 && c < 8) || (c === 7 && r < 8) || (r === 7 && c >= size - 8) || (c === size - 8 && r < 8) || (r === size - 8 && c < 8) || (c === 7 && r >= size - 8)) {
+          continue;
+        }
+        if (r >= 8 && r <= 12 && c >= 8 && c <= 12) continue; // Center brand slot
+        if (nextBit() === 1) {
+          rects += `<rect x="${c}" y="${r}" width="0.92" height="0.92" rx="0.22" fill="#1C1A17"/>`;
+        }
+      }
+    }
+
+    // Center Cosmos emblem inside QR
+    rects += `<rect x="8.3" y="8.3" width="4.4" height="4.4" rx="1.1" fill="#1F513F"/>`;
+    rects += `<circle cx="10.5" cy="10.5" r="1.2" fill="none" stroke="#FDFCFA" stroke-width="0.45"/>`;
+    rects += `<circle cx="10.5" cy="10.5" r="0.35" fill="#FDFCFA"/>`;
+
+    return `<svg viewBox="-0.5 -0.5 ${size + 1} ${size + 1}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="B 站 WBI 登录二维码">${rects}</svg>`;
+  }
+
+  function getOnlineChannelCount() {
+    let n = 0;
+    if (state.bilibili.loggedIn) n++;
+    if (state.x.connected) n++;
+    if (state.qq.status === 'online') n++;
+    if (state.rss.feeds.some(f => f.enabled)) n++;
+    return n;
+  }
+
+  function getEnabledFeedCount() {
+    return state.rss.feeds.filter(f => f.enabled).length;
+  }
+
+  function getEnabledGroupCount() {
+    return state.qq.groups.filter(g => g.enabled).length;
+  }
+
+  function getEnabledRuleCount() {
+    return state.watchdog.rules.filter(r => r.enabled).length;
+  }
+
+  /* =====================================================================
+     Sync Chrome (Nav Island + Centered Floating Pill + Inspector Shell)
+     ===================================================================== */
+  function syncChrome() {
+    document.documentElement.setAttribute('data-theme', state.theme);
+    const isDark = state.theme === 'dark';
+    themeIconSun.style.display = isDark ? 'none' : 'block';
+    themeIconMoon.style.display = isDark ? 'block' : 'none';
+
+    const inSettings = state.view === 'settings';
+    navHomeBtn.classList.toggle('active', !inSettings);
+    navSettingsBtn.classList.toggle('active', inSettings);
+    pillHomeBtn.classList.toggle('active', !inSettings);
+    pillHomeBtn.setAttribute('aria-selected', String(!inSettings));
+    pillSettingsBtn.classList.toggle('active', inSettings);
+    pillSettingsBtn.setAttribute('aria-selected', String(inSettings));
+
+    const feedCount = getEnabledFeedCount();
+    const biliLabel = state.bilibili.loggedIn ? '已登录' : '待扫码';
+    navBiliTag.textContent = biliLabel;
+    navXTag.textContent = state.x.connected ? '已连通' : '未配置';
+    navRssCount.textContent = `${feedCount} 源`;
+
+    navSettingsSub.textContent = `${state.bilibili.loggedIn ? 'B 站已登录' : 'B 站待扫码'} · ${feedCount} 源在线`;
+    navSettingsDot.classList.toggle('is-ready', state.bilibili.loggedIn && state.x.connected);
+
+    pillWatchdogText.textContent = `值守 ${getEnabledRuleCount()} 规则`;
+    pillBiliQuickText.textContent = state.bilibili.loggedIn ? 'B 站已登录' : 'B 站扫码';
+    pillBiliQuick.classList.toggle('is-clay', !state.bilibili.loggedIn);
+    pillBiliQuick.classList.toggle('is-pine', state.bilibili.loggedIn);
+
+    const showInspector = inSettings && state.inspectorOpen;
+    inspectorIsland.classList.toggle('is-collapsed', !showInspector);
+    inspectorGap.classList.toggle('is-collapsed', !showInspector);
+    inspectorIsland.setAttribute('aria-hidden', String(!showInspector));
+
+    // Highlight quick nav item if in settings
+    document.querySelectorAll('[data-jump-module]').forEach(btn => {
+      const m = btn.getAttribute('data-jump-module');
+      btn.classList.toggle('active', inSettings && state.activeModule === m);
+    });
+  }
+
+  /* =====================================================================
+     Render Center Island (Settings Hub OR Home Frontpage)
+     ===================================================================== */
+  function renderCenter() {
+    if (state.view === 'home') {
+      renderHomeFrontpage();
+      return;
+    }
+
+    const onlineCount = getOnlineChannelCount();
+    const feedCount = getEnabledFeedCount();
+    const groupCount = getEnabledGroupCount();
+    const ruleCount = getEnabledRuleCount();
+    const sel = (id) => (state.activeModule === id && state.inspectorOpen ? 'is-selected' : '');
+
+    const biliStatusClass = state.bilibili.loggedIn ? 'is-online' : 'is-warn';
+    const biliStatusText = state.bilibili.loggedIn ? '已登录 · WBI 有效' : '待扫码登录';
+    const biliMeta1 = state.bilibili.recommendStream ? '首页推荐流 开' : '首页推荐流 关';
+    const biliMeta2 = state.bilibili.dynamicStream ? '关注动态流 开' : '关注动态流 关';
+
+    const xStatusClass = state.x.connected ? 'is-online' : 'is-warn';
+    const xStatusText = state.x.connected ? '已连通' : '待录入凭据';
+
+    const qqStatusClass = state.qq.status === 'online' ? 'is-online' : '';
+    const qqStatusText = state.qq.status === 'online'
+      ? `在线 · ${state.qq.latencyMs}ms`
+      : state.qq.status === 'probing' ? '探测中…' : '待探活';
+
+    const rssStatusClass = feedCount > 0 ? 'is-online' : 'is-warn';
+    const rssStatusText = `${feedCount} 源在线`;
+    const topFeedNames = state.rss.feeds.filter(f => f.enabled).slice(0, 2).map(f => f.name.split(' · ')[0]).join(' / ') || '暂无启用源';
+
+    const modelStatusClass = state.model.configured ? 'is-online' : 'is-warn';
+    const modelStatusText = state.model.configured ? '已配置' : '未配置';
+
+    const wdStatusClass = ruleCount > 0 && state.watchdog.smtpConfigured ? 'is-online' : 'is-warn';
+    const wdStatusText = state.watchdog.smtpConfigured ? '通道就绪' : 'SMTP 未配';
+
+    const themeLabel = state.theme === 'dark' ? '炭黑暗夜' : '温润昼间';
+
+    centerStage.innerHTML = `
+      <div class="hub-container">
+        <header class="hub-header">
+          <div class="hub-topbar-row">
+            <button type="button" class="back-home-btn" id="back-to-home-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6"></polyline>
+              </svg>
+              <span>返回今日头版</span>
+            </button>
+
+            <div class="hub-header-right">
+              <div class="health-pill" id="hub-health-pill">
+                <span class="pulse-dot"></span>
+                <span><strong>${onlineCount}/4</strong> 渠道就绪 · 本地 AES-256 加密</span>
+              </div>
+              <button type="button" class="inspector-toggle-btn" id="hub-toggle-inspector-btn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="4" width="18" height="16" rx="3"></rect>
+                  <line x1="15" y1="4" x2="15" y2="20"></line>
+                </svg>
+                <span>${state.inspectorOpen ? '收起右侧浮岛' : '展开检视浮岛'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="hub-title-block">
+            <h1 class="hub-title">Cosmos 设置总览中枢</h1>
+            <p class="hub-subtitle">一屏掌握采集渠道与本地基础设施状态；点选任意卡片，在右侧独立浮岛即时调整。</p>
+          </div>
+        </header>
+
+        <!-- Section 1: Four Major Channels (2x2 Bento Matrix) -->
+        <section class="hub-section" aria-label="四大渠道矩阵">
+          <div class="hub-section-head">
+            <h2 class="hub-section-title">四大采集渠道</h2>
+            <span class="hub-section-hint">点击卡片切换右侧配置浮岛</span>
+          </div>
+
+          <div class="channels-bento">
+            <!-- Card 1: Bilibili -->
+            <button type="button" class="bento-card ${sel('bilibili')}" data-module-card="bilibili">
+              <div class="bento-card-top">
+                <div class="bento-identity">
+                  <span class="module-icon">${MODULE_META.bilibili.shortIcon}</span>
+                  <div class="bento-name-wrap">
+                    <span class="bento-name">B 站 (WBI 扫码)</span>
+                    <span class="bento-sub">${state.bilibili.loggedIn ? `已登录 · ${escapeHtml(state.bilibili.userName)}` : '扫码登录以同步双流与字幕'}</span>
+                  </div>
+                </div>
+                <div class="bento-badges">
+                  <span class="status-pill ${biliStatusClass}" id="hub-bili-status">
+                    <span class="status-dot"></span>
+                    <span>${biliStatusText}</span>
+                  </span>
+                </div>
+              </div>
+
+              <div class="bento-chips">
+                <span class="meta-chip ${state.bilibili.recommendStream ? 'is-highlight' : ''}">${biliMeta1}</span>
+                <span class="meta-chip ${state.bilibili.dynamicStream ? 'is-highlight' : ''}">${biliMeta2}</span>
+                <span class="meta-chip">${state.bilibili.aiSubtitle ? 'AI 字幕提炼' : '仅元信息'}</span>
+              </div>
+
+              <div class="bento-foot">
+                <span class="sync-time">最近同步：${escapeHtml(state.bilibili.lastSync)}</span>
+                <span class="active-indicator">正在配置</span>
+              </div>
+            </button>
+
+            <!-- Card 2: X (Twitter) -->
+            <button type="button" class="bento-card ${sel('x')}" data-module-card="x">
+              <div class="bento-card-top">
+                <div class="bento-identity">
+                  <span class="module-icon">${MODULE_META.x.shortIcon}</span>
+                  <div class="bento-name-wrap">
+                    <span class="bento-name">X (Twitter)</span>
+                    <span class="bento-sub">${state.x.encrypted ? 'auth_token / ct0 已本地加密存储' : '尚未保存加密凭据'}</span>
+                  </div>
+                </div>
+                <div class="bento-badges">
+                  <span class="status-pill ${xStatusClass}" id="hub-x-status">
+                    <span class="status-dot"></span>
+                    <span>${xStatusText}</span>
+                  </span>
+                </div>
+              </div>
+
+              <div class="bento-chips">
+                <span class="meta-chip ${state.x.followingSync ? 'is-highlight' : ''}">${state.x.followingSync ? '关注流 开' : '关注流 关'}</span>
+                <span class="meta-chip">${state.x.antiRiskDelay ? '防风控随机退避' : '标准轮询'}</span>
+                <span class="meta-chip">延迟 ${state.x.latencyMs}ms</span>
+              </div>
+
+              <div class="bento-foot">
+                <span class="sync-time">最近同步：${escapeHtml(state.x.lastSync)}</span>
+                <span class="active-indicator">正在配置</span>
+              </div>
+            </button>
+
+            <!-- Card 3: QQ (LLBot) -->
+            <button type="button" class="bento-card ${sel('qq')}" data-module-card="qq">
+              <div class="bento-card-top">
+                <div class="bento-identity">
+                  <span class="module-icon">${MODULE_META.qq.shortIcon}</span>
+                  <div class="bento-name-wrap">
+                    <span class="bento-name">QQ (LLBot)</span>
+                    <span class="bento-sub">${escapeHtml(state.qq.endpoint.replace(/^https?:\/\//, ''))} · OneBot v11</span>
+                  </div>
+                </div>
+                <div class="bento-badges">
+                  <span class="status-pill ${qqStatusClass}" id="hub-qq-status">
+                    <span class="status-dot"></span>
+                    <span>${qqStatusText}</span>
+                  </span>
+                </div>
+              </div>
+
+              <div class="bento-chips">
+                <span class="meta-chip ${groupCount > 0 ? 'is-highlight' : ''}">已监听 ${groupCount} 个群聊</span>
+                <span class="meta-chip">共登记 ${state.qq.groups.length} 群</span>
+              </div>
+
+              <div class="bento-foot">
+                <span class="sync-time">最近探测：${escapeHtml(state.qq.lastSync)}</span>
+                <span class="active-indicator">正在配置</span>
+              </div>
+            </button>
+
+            <!-- Card 4: RSS / RSSHub -->
+            <button type="button" class="bento-card ${sel('rss')}" data-module-card="rss">
+              <div class="bento-card-top">
+                <div class="bento-identity">
+                  <span class="module-icon">${MODULE_META.rss.shortIcon}</span>
+                  <div class="bento-name-wrap">
+                    <span class="bento-name">RSS / RSSHub</span>
+                    <span class="bento-sub">${escapeHtml(topFeedNames)} 等 ${state.rss.feeds.length} 项</span>
+                  </div>
+                </div>
+                <div class="bento-badges">
+                  <span class="status-pill ${rssStatusClass}" id="hub-rss-status">
+                    <span class="status-dot"></span>
+                    <span>${rssStatusText}</span>
+                  </span>
+                </div>
+              </div>
+
+              <div class="bento-chips">
+                <span class="meta-chip is-highlight">内联粘贴即加源</span>
+                <span class="meta-chip">RSSHub 路由就绪</span>
+              </div>
+
+              <div class="bento-foot">
+                <span class="sync-time">最近轮询：${escapeHtml(state.rss.lastSync)}</span>
+                <span class="active-indicator">正在配置</span>
+              </div>
+            </button>
+          </div>
+        </section>
+
+        <!-- Section 2: Core Infrastructure (3 Summary Bento Cards) -->
+        <section class="hub-section" aria-label="核心基础设施">
+          <div class="hub-section-head">
+            <h2 class="hub-section-title">核心基础设施</h2>
+            <span class="hub-section-hint">密钥均留在本地，不经第三方中转</span>
+          </div>
+
+          <div class="infra-bento">
+            <!-- Infra 1: Model & Encryption -->
+            <button type="button" class="bento-card is-infra ${sel('model')}" data-module-card="model">
+              <div class="bento-card-top">
+                <span class="module-icon">${MODULE_META.model.shortIcon}</span>
+                <span class="status-pill ${modelStatusClass}" id="hub-model-status">
+                  <span class="status-dot"></span>
+                  <span>${modelStatusText}</span>
+                </span>
+              </div>
+              <div class="bento-name-wrap">
+                <span class="bento-name">模型与加密密钥</span>
+                <span class="bento-sub">${escapeHtml(state.model.summaryModel)}</span>
+              </div>
+              <div class="bento-chips">
+                <span class="meta-chip is-highlight">AES-256 加密</span>
+                <span class="meta-chip">${escapeHtml(state.model.provider)}</span>
+              </div>
+              <div class="bento-foot">
+                <span class="sync-time">${escapeHtml(state.model.lastCheck)}</span>
+                <span class="active-indicator">配置中</span>
+              </div>
+            </button>
+
+            <!-- Infra 2: Watchdog & SMTP -->
+            <button type="button" class="bento-card is-infra ${sel('watchdog')}" data-module-card="watchdog">
+              <div class="bento-card-top">
+                <span class="module-icon">${MODULE_META.watchdog.shortIcon}</span>
+                <span class="status-pill ${wdStatusClass}" id="hub-wd-status">
+                  <span class="status-dot"></span>
+                  <span>${wdStatusText}</span>
+                </span>
+              </div>
+              <div class="bento-name-wrap">
+                <span class="bento-name">Watchdog 与 SMTP 邮件</span>
+                <span class="bento-sub">${ruleCount} 条规则运行 · ${escapeHtml(state.watchdog.smtpHost)}</span>
+              </div>
+              <div class="bento-chips">
+                <span class="meta-chip is-highlight">${ruleCount} 规则启用</span>
+                <span class="meta-chip">${state.watchdog.smtpConfigured ? 'SMTP 已连通' : '未配发信'}</span>
+              </div>
+              <div class="bento-foot">
+                <span class="sync-time">${escapeHtml(state.watchdog.lastMailTest)}</span>
+                <span class="active-indicator">配置中</span>
+              </div>
+            </button>
+
+            <!-- Infra 3: Profile & Appearance -->
+            <button type="button" class="bento-card is-infra ${sel('profile')}" data-module-card="profile">
+              <div class="bento-card-top">
+                <span class="module-icon">${MODULE_META.profile.shortIcon}</span>
+                <span class="status-pill is-online" id="hub-profile-status">
+                  <span class="status-dot"></span>
+                  <span>${themeLabel}</span>
+                </span>
+              </div>
+              <div class="bento-name-wrap">
+                <span class="bento-name">偏好画像与外观</span>
+                <span class="bento-sub">${state.profile.topics.length} 个关注领域 · 背单词${state.profile.vocabEnabled ? '开' : '关'}</span>
+              </div>
+              <div class="bento-chips">
+                <span class="meta-chip is-highlight">${state.profile.vocabEnabled ? `每日 ${state.profile.vocabDailyCount} 词` : '背单词暂停'}</span>
+                <span class="meta-chip">${escapeHtml(state.profile.topics.slice(0, 2).join(' · ') || '未设领域')}</span>
+              </div>
+              <div class="bento-foot">
+                <span class="sync-time">实时同步阅读排序</span>
+                <span class="active-indicator">配置中</span>
+              </div>
+            </button>
+          </div>
+        </section>
+      </div>
+    `;
+
+    // Bind center hub events
+    document.getElementById('back-to-home-btn').addEventListener('click', () => {
+      state.view = 'home';
+      renderAll();
+    });
+
+    document.getElementById('hub-toggle-inspector-btn').addEventListener('click', () => {
+      state.inspectorOpen = !state.inspectorOpen;
+      renderAll();
+    });
+
+    centerStage.querySelectorAll('[data-module-card]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mod = btn.getAttribute('data-module-card');
+        state.activeModule = mod;
+        state.inspectorOpen = true;
+        renderAll();
+      });
+    });
+  }
+
+  function renderHomeFrontpage() {
+    const feedCount = getEnabledFeedCount();
+    centerStage.innerHTML = `
+      <div class="home-view">
+        <div class="home-banner">
+          <div class="home-banner-copy">
+            <h1 class="home-banner-title">今日晨读头版</h1>
+            <p class="home-banner-sub">${state.bilibili.loggedIn ? `B 站已同步 (${escapeHtml(state.bilibili.userName)})` : 'B 站尚未扫码登录'} · X 已连通 · ${feedCount} 个 RSS 源在线运行</p>
+          </div>
+          <div class="action-row-end">
+            <button type="button" class="btn-primary" id="home-open-bili-settings-btn">前往设置中心 · B 站扫码</button>
+          </div>
+        </div>
+
+        <div class="home-grid">
+          ${HOME_STORIES.map(s => `
+            <article class="story-card">
+              <div class="story-meta">
+                <span class="story-source">${escapeHtml(s.source)}</span>
+                <span>${escapeHtml(s.time)}</span>
+              </div>
+              <h2 class="story-title">${escapeHtml(s.title)}</h2>
+              <p class="story-excerpt">${escapeHtml(s.excerpt)}</p>
+            </article>
+          `).join('')}
+        </div>
+      </div>
+    `;
+
+    document.getElementById('home-open-bili-settings-btn').addEventListener('click', () => {
+      state.view = 'settings';
+      state.activeModule = 'bilibili';
+      state.inspectorOpen = true;
+      renderAll();
+    });
+  }
+
+  /* =====================================================================
+     Render Right Independent Inspector Island (7 Complete Module Panels)
+     ===================================================================== */
+  function renderInspector() {
+    const mod = state.activeModule;
+    const meta = MODULE_META[mod];
+
+    inspectorHead.innerHTML = `
+      <div class="inspector-head-id">
+        <span class="inspector-head-icon">${meta.shortIcon}</span>
+        <div style="min-width:0;">
+          <h2 class="inspector-title" id="inspector-title">${meta.title}</h2>
+          <p class="inspector-desc">${meta.desc}</p>
+        </div>
+      </div>
+      <button type="button" class="inspector-close-btn" id="inspector-collapse-btn" aria-label="收起检视浮岛" title="收起检视浮岛">
+        <span>收起</span>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="9 18 15 12 9 6"></polyline>
+        </svg>
+      </button>
+    `;
+
+    document.getElementById('inspector-collapse-btn').addEventListener('click', () => {
+      state.inspectorOpen = false;
+      renderAll();
+    });
+
+    if (mod === 'bilibili') renderBiliInspector();
+    else if (mod === 'x') renderXInspector();
+    else if (mod === 'qq') renderQQInspector();
+    else if (mod === 'rss') renderRssInspector();
+    else if (mod === 'model') renderModelInspector();
+    else if (mod === 'watchdog') renderWatchdogInspector();
+    else if (mod === 'profile') renderProfileInspector();
+  }
+
+  function renderSwitch(id, checked, label) {
+    return `<button type="button" class="switch-btn" role="switch" id="${id}" aria-checked="${checked}" aria-label="${escapeHtml(label)}"><span class="switch-thumb"></span></button>`;
+  }
+
+  /* 1. Bilibili Inspector */
+  function renderBiliInspector() {
+    const b = state.bilibili;
+    const authBlock = b.loggedIn ? `
+      <div class="bili-user-banner">
+        <div style="display:flex; align-items:center; gap:11px; min-width:0;">
+          <span class="bili-avatar">林</span>
+          <div style="min-width:0;">
+            <div style="font-size:13.5px; font-weight:600; color:var(--ink);">${escapeHtml(b.userName)}</div>
+            <div style="font-size:11.5px; color:var(--pine);">UID ${b.uid} · WBI 签名已激活</div>
+          </div>
+        </div>
+        <button type="button" class="btn-secondary" style="height:30px; font-size:12px;" id="bili-logout-btn">退出登录</button>
+      </div>
+    ` : `
+      <div class="qr-card">
+        <div class="qr-frame" id="bili-qr-frame">${buildQrSvg(b.qrSeed)}</div>
+        <div class="qr-caption" id="bili-qr-caption">
+          ${b.qrState === 'scanning'
+            ? '<strong style="color:var(--pine);">已在手机端识别，等待确认授权…</strong>'
+            : `打开哔哩哔哩 App 扫一扫登录（${escapeHtml(b.qrExpiresText)}）`}
+        </div>
+        <div class="qr-actions">
+          <button type="button" class="btn-primary" id="bili-simulate-scan-btn">
+            ${b.qrState === 'scanning' ? '确认登录中…' : '模拟扫码成功登录'}
+          </button>
+          <button type="button" class="btn-secondary" id="bili-refresh-qr-btn">生成新二维码</button>
+        </div>
+      </div>
+    `;
+
+    inspectorScroll.innerHTML = `
+      <div class="inspector-pane" data-inspector-pane="bilibili">
+        <section class="panel-block">
+          <div class="panel-block-head">
+            <span class="panel-block-title">WBI 扫码登录态</span>
+            <span class="status-pill ${b.loggedIn ? 'is-online' : 'is-warn'}" id="bili-inspector-badge">
+              <span class="status-dot"></span>
+              <span>${b.loggedIn ? '已登录' : '待扫码'}</span>
+            </span>
+          </div>
+          ${authBlock}
+        </section>
+
+        <section class="panel-block">
+          <div class="panel-block-head">
+            <span class="panel-block-title">双流采集开关</span>
+            <span class="field-hint">修改后即时生效</span>
+          </div>
+          <div class="toggle-list">
+            <div class="toggle-row">
+              <div class="toggle-copy">
+                <span class="toggle-title">首页推荐流</span>
+                <span class="toggle-sub">过滤短平快切片，仅保留高信息密度长视频</span>
+              </div>
+              ${renderSwitch('sw-bili-rec', b.recommendStream, '首页推荐流开关')}
+            </div>
+            <div class="toggle-row">
+              <div class="toggle-copy">
+                <span class="toggle-title">关注动态流</span>
+                <span class="toggle-sub">同步已关注 UP 主的新稿件与长专栏</span>
+              </div>
+              ${renderSwitch('sw-bili-dyn', b.dynamicStream, '关注动态流开关')}
+            </div>
+            <div class="toggle-row">
+              <div class="toggle-copy">
+                <span class="toggle-title">稍后再看同步</span>
+                <span class="toggle-sub">自动将收藏夹待看视频纳入精读摘要</span>
+              </div>
+              ${renderSwitch('sw-bili-wl', b.watchLaterSync, '稍后再看开关')}
+            </div>
+            <div class="toggle-row">
+              <div class="toggle-copy">
+                <span class="toggle-title">AI 字幕与章节提炼</span>
+                <span class="toggle-sub">拉取官方字幕轨生成结构化时间轴</span>
+              </div>
+              ${renderSwitch('sw-bili-sub', b.aiSubtitle, 'AI 字幕开关')}
+            </div>
+          </div>
+
+          <div class="field-group" style="margin-top:2px;">
+            <label class="field-label" for="bili-poll-select">自动拉取节律</label>
+            <select class="studio-select" id="bili-poll-select">
+              <option value="15m" ${b.pollInterval === '15m' ? 'selected' : ''}>每 15 分钟检查一次</option>
+              <option value="30m" ${b.pollInterval === '30m' ? 'selected' : ''}>每 30 分钟检查一次（推荐）</option>
+              <option value="60m" ${b.pollInterval === '60m' ? 'selected' : ''}>每小时检查一次</option>
+            </select>
+          </div>
+        </section>
+      </div>
+    `;
+
+    if (b.loggedIn) {
+      document.getElementById('bili-logout-btn').addEventListener('click', () => {
+        b.loggedIn = false;
+        b.qrState = 'ready';
+        b.qrSeed += 17;
+        b.lastSync = '已退出登录';
+        showToast('已退出 B 站账号并清除本地会话');
+        renderAll();
+      });
+    } else {
+      document.getElementById('bili-refresh-qr-btn').addEventListener('click', () => {
+        b.qrSeed += 37;
+        b.qrState = 'ready';
+        b.qrExpiresText = '刚刚刷新 · 有效期 180 秒';
+        showToast('已生成新的 WBI 登录二维码');
+        renderInspector();
+      });
+
+      document.getElementById('bili-simulate-scan-btn').addEventListener('click', () => {
+        if (b.qrState === 'scanning') return;
+        b.qrState = 'scanning';
+        renderInspector();
+        setTimeout(() => {
+          b.loggedIn = true;
+          b.qrState = 'logged_in';
+          b.lastSync = '刚刚（WBI 已校验）';
+          showToast('B 站扫码登录成功，已开始同步双流');
+          renderAll();
+        }, 260);
+      });
+    }
+
+    const bindSwitch = (id, key, name) => {
+      document.getElementById(id).addEventListener('click', () => {
+        b[key] = !b[key];
+        showToast(`${name}已${b[key] ? '开启' : '关闭'}`);
+        renderAll();
+      });
+    };
+
+    bindSwitch('sw-bili-rec', 'recommendStream', '首页推荐流');
+    bindSwitch('sw-bili-dyn', 'dynamicStream', '关注动态流');
+    bindSwitch('sw-bili-wl', 'watchLaterSync', '稍后再看同步');
+    bindSwitch('sw-bili-sub', 'aiSubtitle', 'AI 字幕提炼');
+
+    document.getElementById('bili-poll-select').addEventListener('change', (e) => {
+      b.pollInterval = e.target.value;
+      showToast('已更新 B 站拉取节律');
+    });
+  }
+
+  /* 2. X (Twitter) Inspector */
+  function renderXInspector() {
+    const x = state.x;
+    inspectorScroll.innerHTML = `
+      <div class="inspector-pane" data-inspector-pane="x">
+        <section class="panel-block">
+          <div class="panel-block-head">
+            <span class="panel-block-title">本地加密凭据</span>
+            <span class="status-pill ${x.connected ? 'is-online' : 'is-warn'}" id="x-inspector-badge">
+              <span class="status-dot"></span>
+              <span>${x.encrypted ? 'AES-256 已加密' : '未加密'}</span>
+            </span>
+          </div>
+
+          <div class="field-group">
+            <div class="field-label-row">
+              <label class="field-label" for="input-x-auth">auth_token</label>
+              <button type="button" class="field-hint" id="x-toggle-secret-btn" style="color:var(--pine); font-weight:500;">
+                ${x.showSecrets ? '隐藏明文' : '显示明文'}
+              </button>
+            </div>
+            <input type="text" class="studio-input is-mono" id="input-x-auth" value="${escapeHtml(x.showSecrets ? x.authToken : maskSecret(x.authToken))}" placeholder="粘贴浏览器 Cookie 中的 auth_token" />
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="input-x-ct0">ct0 (CSRF Token)</label>
+            <input type="text" class="studio-input is-mono" id="input-x-ct0" value="${escapeHtml(x.showSecrets ? x.ct0 : maskSecret(x.ct0))}" placeholder="粘贴浏览器 Cookie 中的 ct0" />
+          </div>
+
+          <div class="action-row">
+            <span class="field-hint" id="x-save-status">延迟 ${x.latencyMs}ms · 上次同步 ${escapeHtml(x.lastSync)}</span>
+            <div class="action-row-end">
+              <button type="button" class="btn-secondary" id="x-test-ping-btn">测试连通</button>
+              <button type="button" class="btn-primary" id="x-save-cred-btn">加密并保存</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel-block is-muted">
+          <div class="panel-block-head">
+            <span class="panel-block-title">防风控与只读保护说明</span>
+            <span class="meta-chip is-highlight">安全模式</span>
+          </div>
+          <p class="panel-block-sub">
+            Cosmos 仅执行只读时间线抓取，绝不发起点赞、转发或高频翻页；每次请求自动叠加 12–45 秒随机抖动退避，避免触发 X 账号异常风控。所有凭据使用本机 AES-256-GCM 密文落盘。
+          </p>
+        </section>
+
+        <section class="panel-block">
+          <div class="panel-block-head">
+            <span class="panel-block-title">同步范围</span>
+          </div>
+          <div class="toggle-list">
+            <div class="toggle-row">
+              <div class="toggle-copy">
+                <span class="toggle-title">关注列表时间线</span>
+                <span class="toggle-sub">自动合并长推文与作者自回复线程</span>
+              </div>
+              ${renderSwitch('sw-x-follow', x.followingSync, '关注列表开关')}
+            </div>
+            <div class="toggle-row">
+              <div class="toggle-copy">
+                <span class="toggle-title">书签自动入库</span>
+                <span class="toggle-sub">将 X 书签同步到 Cosmos 稍后再看</span>
+              </div>
+              ${renderSwitch('sw-x-bm', x.bookmarkSync, '书签同步开关')}
+            </div>
+            <div class="toggle-row">
+              <div class="toggle-copy">
+                <span class="toggle-title">防风控随机退避</span>
+                <span class="toggle-sub">遇 429 限速自动指数退避并跳过本轮</span>
+              </div>
+              ${renderSwitch('sw-x-risk', x.antiRiskDelay, '防风控开关')}
+            </div>
+          </div>
+        </section>
+      </div>
+    `;
+
+    document.getElementById('x-toggle-secret-btn').addEventListener('click', () => {
+      x.showSecrets = !x.showSecrets;
+      renderInspector();
+    });
+
+    document.getElementById('x-save-cred-btn').addEventListener('click', () => {
+      const aVal = document.getElementById('input-x-auth').value.trim();
+      const cVal = document.getElementById('input-x-ct0').value.trim();
+      if (aVal && !aVal.includes('••••')) x.authToken = aVal;
+      if (cVal && !cVal.includes('••••')) x.ct0 = cVal;
+      x.connected = true;
+      x.encrypted = true;
+      x.showSecrets = false;
+      x.lastSync = '刚刚（加密已更新）';
+      x.latencyMs = 96;
+      showToast('X 凭据已使用 AES-256-GCM 加密保存');
+      renderAll();
+    });
+
+    document.getElementById('x-test-ping-btn').addEventListener('click', () => {
+      x.latencyMs = 88 + Math.floor(Math.random() * 45);
+      x.connected = true;
+      x.lastSync = '刚刚连通校验通过';
+      showToast(`X 通道连通正常（${x.latencyMs}ms）`);
+      renderAll();
+    });
+
+    const bindX = (id, key, label) => {
+      document.getElementById(id).addEventListener('click', () => {
+        x[key] = !x[key];
+        showToast(`${label}已${x[key] ? '开启' : '关闭'}`);
+        renderAll();
+      });
+    };
+    bindX('sw-x-follow', 'followingSync', '关注列表同步');
+    bindX('sw-x-bm', 'bookmarkSync', '书签自动入库');
+    bindX('sw-x-risk', 'antiRiskDelay', '防风控随机退避');
+  }
+
+  /* 3. QQ (LLBot) Inspector */
+  function renderQQInspector() {
+    const q = state.qq;
+    inspectorScroll.innerHTML = `
+      <div class="inspector-pane" data-inspector-pane="qq">
+        <section class="panel-block">
+          <div class="panel-block-head">
+            <span class="panel-block-title">OneBot v11 连接与探活</span>
+            <span class="status-pill ${q.status === 'online' ? 'is-online' : ''}" id="qq-inspector-badge">
+              <span class="status-dot"></span>
+              <span>${q.status === 'online' ? `在线 · ${q.latencyMs}ms` : q.status === 'probing' ? '探测中…' : '待探活'}</span>
+            </span>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="input-qq-endpoint">LLBot HTTP 服务地址</label>
+            <input type="text" class="studio-input is-mono" id="input-qq-endpoint" value="${escapeHtml(q.endpoint)}" />
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="input-qq-token">Access Token</label>
+            <input type="text" class="studio-input is-mono" id="input-qq-token" value="${escapeHtml(q.token)}" />
+          </div>
+
+          <div class="action-row">
+            <span class="field-hint">${q.status === 'online' ? `${q.version} · 已握手` : '本地回环直连'}</span>
+            <button type="button" class="btn-primary" id="qq-probe-btn">立即探活</button>
+          </div>
+        </section>
+
+        <section class="panel-block">
+          <div class="panel-block-head">
+            <span class="panel-block-title">群聊监听管理</span>
+            <span class="field-hint">已启用 ${getEnabledGroupCount()}/${q.groups.length} 个群</span>
+          </div>
+
+          <div class="input-with-btn">
+            <input type="text" class="studio-input" id="input-qq-new-group" placeholder="输入群号或群名，回车新增监听…" />
+            <button type="button" class="btn-secondary" id="qq-add-group-btn" style="height:36px;">加入</button>
+          </div>
+
+          <div class="item-stack">
+            ${q.groups.map(g => `
+              <div class="feed-row">
+                <div class="feed-row-main">
+                  <span class="feed-row-name">${escapeHtml(g.name)}</span>
+                  <span class="feed-row-url">群号 ${escapeHtml(g.id)}</span>
+                </div>
+                <div class="feed-row-actions">
+                  ${renderSwitch(`sw-qq-grp-${g.id}`, g.enabled, `切换群 ${g.name}`)}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+      </div>
+    `;
+
+    document.getElementById('qq-probe-btn').addEventListener('click', () => {
+      q.endpoint = document.getElementById('input-qq-endpoint').value.trim() || q.endpoint;
+      q.token = document.getElementById('input-qq-token').value.trim();
+      q.status = 'probing';
+      renderAll();
+      setTimeout(() => {
+        q.status = 'online';
+        q.latencyMs = 26;
+        q.lastSync = '刚刚探活在线';
+        showToast('LLBot 探活成功（26ms · OneBot v11）');
+        renderAll();
+      }, 220);
+    });
+
+    const addGroup = () => {
+      const inp = document.getElementById('input-qq-new-group');
+      const raw = inp.value.trim();
+      if (!raw) return;
+      const isDigits = /^\d{5,}$/.test(raw);
+      q.groups.unshift({
+        id: isDigits ? raw : String(900000000 + Math.floor(Math.random() * 89999999)),
+        name: isDigits ? `技术交流群 ${raw.slice(-4)}` : raw,
+        enabled: true
+      });
+      showToast('已添加 QQ 监听群聊');
+      renderAll();
+    };
+
+    document.getElementById('qq-add-group-btn').addEventListener('click', addGroup);
+    document.getElementById('input-qq-new-group').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') addGroup();
+    });
+
+    q.groups.forEach(g => {
+      const el = document.getElementById(`sw-qq-grp-${g.id}`);
+      if (el) {
+        el.addEventListener('click', () => {
+          g.enabled = !g.enabled;
+          showToast(`${g.name}监听已${g.enabled ? '开启' : '暂停'}`);
+          renderAll();
+        });
+      }
+    });
+  }
+
+  /* 4. RSS / RSSHub Inspector */
+  function renderRssInspector() {
+    const r = state.rss;
+    inspectorScroll.innerHTML = `
+      <div class="inspector-pane" data-inspector-pane="rss">
+        <section class="panel-block">
+          <div class="panel-block-head">
+            <span class="panel-block-title">粘贴链接即加源</span>
+            <span class="status-pill is-online" id="rss-inspector-count">
+              <span class="status-dot"></span>
+              <span>${getEnabledFeedCount()} 源在线</span>
+            </span>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="input-rss-url">订阅 URL 或 RSSHub 路由</label>
+            <input type="text" class="studio-input is-mono" id="input-rss-url" placeholder="https://example.com/feed.xml 或 rsshub://..." />
+          </div>
+
+          <div class="input-with-btn">
+            <input type="text" class="studio-input" id="input-rss-name" placeholder="显示名称（选填，留空自动识别）" />
+            <button type="button" class="btn-primary" id="rss-add-btn" style="height:36px;">添加订阅</button>
+          </div>
+        </section>
+
+        <section class="panel-block">
+          <div class="panel-block-head">
+            <span class="panel-block-title">已管理订阅源 (${r.feeds.length})</span>
+            <span class="field-hint">支持单源启停与移除</span>
+          </div>
+
+          <div class="item-stack" id="rss-feed-list">
+            ${r.feeds.map(f => `
+              <div class="feed-row" data-feed-id="${f.id}">
+                <div class="feed-row-main">
+                  <span class="feed-row-name">${escapeHtml(f.name)}</span>
+                  <span class="feed-row-url">${escapeHtml(f.url)}</span>
+                </div>
+                <div class="feed-row-actions">
+                  ${renderSwitch(`sw-rss-${f.id}`, f.enabled, `切换 ${f.name}`)}
+                  <button type="button" class="btn-ghost-danger" data-delete-feed="${f.id}" aria-label="删除 ${escapeHtml(f.name)}">删除</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+
+        <section class="panel-block is-muted">
+          <div class="field-group">
+            <label class="field-label" for="input-rsshub-base">RSSHub 实例地址</label>
+            <div class="input-with-btn">
+              <input type="text" class="studio-input is-mono" id="input-rsshub-base" value="${escapeHtml(r.rsshubBase)}" />
+              <button type="button" class="btn-secondary" id="rsshub-save-btn" style="height:36px;">保存</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    `;
+
+    const addFeed = () => {
+      const urlInp = document.getElementById('input-rss-url');
+      const nameInp = document.getElementById('input-rss-name');
+      const url = urlInp.value.trim();
+      if (!url) {
+        showToast('请先粘贴 RSS 链接或 RSSHub 路由');
+        urlInp.focus();
+        return;
+      }
+      let derivedName = nameInp.value.trim();
+      if (!derivedName) {
+        derivedName = url.replace(/^https?:\/\//, '').replace(/^rsshub:\/\//, 'RSSHub · ').split('/')[0];
+      }
+      const newId = 'f_' + Date.now();
+      r.feeds.unshift({
+        id: newId,
+        name: derivedName,
+        url,
+        enabled: true,
+        updated: '刚刚添加'
+      });
+      r.lastSync = '刚刚新增订阅源';
+      showToast(`已添加订阅源「${derivedName}」`);
+      renderAll();
+    };
+
+    document.getElementById('rss-add-btn').addEventListener('click', addFeed);
+    document.getElementById('input-rss-url').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') addFeed();
+    });
+
+    r.feeds.forEach(f => {
+      const sw = document.getElementById(`sw-rss-${f.id}`);
+      if (sw) {
+        sw.addEventListener('click', () => {
+          f.enabled = !f.enabled;
+          showToast(`已${f.enabled ? '启用' : '暂停'}「${f.name}」`);
+          renderAll();
+        });
+      }
+    });
+
+    inspectorScroll.querySelectorAll('[data-delete-feed]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const fid = btn.getAttribute('data-delete-feed');
+        const target = r.feeds.find(x => x.id === fid);
+        r.feeds = r.feeds.filter(x => x.id !== fid);
+        r.lastSync = '刚刚更新源列表';
+        showToast(`已删除「${target ? target.name : '订阅源'}」`);
+        renderAll();
+      });
+    });
+
+    document.getElementById('rsshub-save-btn').addEventListener('click', () => {
+      const v = document.getElementById('input-rsshub-base').value.trim();
+      if (v) r.rsshubBase = v;
+      showToast('已更新 RSSHub 实例地址');
+      renderAll();
+    });
+  }
+
+  /* 5. Model & Encryption Keys Inspector */
+  function renderModelInspector() {
+    const m = state.model;
+    inspectorScroll.innerHTML = `
+      <div class="inspector-pane" data-inspector-pane="model">
+        <section class="panel-block is-muted">
+          <div class="panel-block-head">
+            <span class="panel-block-title">本地 AES-256-GCM 密钥金库</span>
+            <span class="status-pill is-online">
+              <span class="status-dot"></span>
+              <span>加密保护中</span>
+            </span>
+          </div>
+          <p class="panel-block-sub">
+            模型 API Key 与渠道凭据统一使用本机主密钥加密保存，仅在发起本地模型请求时于内存中解密。
+          </p>
+        </section>
+
+        <section class="panel-block">
+          <div class="panel-block-head">
+            <span class="panel-block-title">模型路由配置</span>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="sel-model-provider">服务协议</label>
+            <select class="studio-select" id="sel-model-provider">
+              <option value="Anthropic 兼容" ${m.provider === 'Anthropic 兼容' ? 'selected' : ''}>Anthropic 兼容</option>
+              <option value="OpenAI 兼容" ${m.provider === 'OpenAI 兼容' ? 'selected' : ''}>OpenAI 兼容</option>
+              <option value="本地 Ollama" ${m.provider === '本地 Ollama' ? 'selected' : ''}>本地 Ollama</option>
+            </select>
+          </div>
+
+          <div class="grid-2col">
+            <div class="field-group">
+              <label class="field-label" for="sel-summary-model">主摘要模型</label>
+              <select class="studio-select" id="sel-summary-model">
+                <option value="claude-sonnet-4-20250514" ${m.summaryModel === 'claude-sonnet-4-20250514' ? 'selected' : ''}>claude-sonnet-4</option>
+                <option value="gpt-4.1-mini" ${m.summaryModel === 'gpt-4.1-mini' ? 'selected' : ''}>gpt-4.1-mini</option>
+                <option value="qwen3-32b-local" ${m.summaryModel === 'qwen3-32b-local' ? 'selected' : ''}>qwen3-32b-local</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="sel-deep-model">深度精读模型</label>
+              <select class="studio-select" id="sel-deep-model">
+                <option value="claude-opus-4-20250514" ${m.deepModel === 'claude-opus-4-20250514' ? 'selected' : ''}>claude-opus-4</option>
+                <option value="gpt-4.1" ${m.deepModel === 'gpt-4.1' ? 'selected' : ''}>gpt-4.1</option>
+                <option value="deepseek-r1" ${m.deepModel === 'deepseek-r1' ? 'selected' : ''}>deepseek-r1</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label class="field-label" for="input-model-base">API Base URL</label>
+            <input type="text" class="studio-input is-mono" id="input-model-base" value="${escapeHtml(m.apiBase)}" />
+          </div>
+
+          <div class="field-group">
+            <div class="field-label-row">
+              <label class="field-label" for="input-model-key">API Key</label>
+              <button type="button" class="field-hint" id="model-toggle-key-btn" style="color:var(--pine); font-weight:500;">
+                ${m.showKey ? '隐藏密钥' : '查看明文'}
+              </button>
+            </div>
+            <input type="text" class="studio-input is-mono" id="input-model-key" value="${escapeHtml(m.showKey ? m.apiKey : maskSecret(m.apiKey))}" />
+          </div>
+
+          <div class="action-row">
+            <span class="field-hint">${escapeHtml(m.lastCheck)}</span>
+            <div class="action-row-end">
+              <button type="button" class="btn-secondary" id="model-test-btn">测试连通</button>
+              <button type="button" class="btn-primary" id="model-save-btn">加密保存</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    `;
+
+    document.getElementById('model-toggle-key-btn').addEventListener('click', () => {
+      m.showKey = !m.showKey;
+      renderInspector();
+    });
+
+    document.getElementById('model-test-btn').addEventListener('click', () => {
+      m.configured = true;
+      m.lastCheck = '刚刚校验通过 (340ms)';
+      showToast('模型推理端点连通正常');
+      renderAll();
+    });
+
+    document.getElementById('model-save-btn').addEventListener('click', () => {
+      m.provider = document.getElementById('sel-model-provider').value;
+      m.summaryModel = document.getElementById('sel-summary-model').value;
+      m.deepModel = document.getElementById('sel-deep-model').value;
+      m.apiBase = document.getElementById('input-model-base').value.trim() || m.apiBase;
+      const k = document.getElementById('input-model-key').value.trim();
+      if (k && !k.includes('••••')) m.apiKey = k;
+      m.configured = true;
+      m.showKey = false;
+      m.lastCheck = '刚刚加密保存';
+      showToast('模型路由与 AES-256 密钥已保存');
+      renderAll();
+    });
+  }
+
+  /* 6. Watchdog & SMTP Inspector */
+  function renderWatchdogInspector() {
+    const w = state.watchdog;
+    inspectorScroll.innerHTML = `
+      <div class="inspector-pane" data-inspector-pane="watchdog">
+        <section class="panel-block">
+          <div class="panel-block-head">
+            <span class="panel-block-title">Watchdog 信号监控规则</span>
+            <span class="status-pill is-online">
+              <span class="status-dot"></span>
+              <span>${getEnabledRuleCount()} 条运行中</span>
+            </span>
+          </div>
+
+          <div class="input-with-btn">
+            <input type="text" class="studio-input" id="input-wd-new-rule" placeholder="输入关键词或监控条件，回车添加规则…" />
+            <button type="button" class="btn-secondary" id="wd-add-rule-btn" style="height:36px;">添加</button>
+          </div>
+
+          <div class="item-stack">
+            ${w.rules.map(rule => `
+              <div class="feed-row">
+                <div class="feed-row-main">
+                  <span class="feed-row-name">${escapeHtml(rule.name)}</span>
+                  <span class="feed-row-url">作用范围：${escapeHtml(rule.channel)}</span>
+                </div>
+                <div class="feed-row-actions">
+                  ${renderSwitch(`sw-wd-${rule.id}`, rule.enabled, `切换规则 ${rule.name}`)}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+
+        <section class="panel-block">
+          <div class="panel-block-head">
+            <span class="panel-block-title">SMTP 邮件通知通道</span>
+            <span class="status-pill ${w.smtpConfigured ? 'is-online' : 'is-warn'}">
+              <span class="status-dot"></span>
+              <span>${w.smtpConfigured ? '已就绪' : '未配置'}</span>
+            </span>
+          </div>
+
+          <div class="grid-2col">
+            <div class="field-group">
+              <label class="field-label" for="input-smtp-host">SMTP 主机</label>
+              <input type="text" class="studio-input is-mono" id="input-smtp-host" value="${escapeHtml(w.smtpHost)}" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="input-smtp-port">TLS 端口</label>
+              <input type="text" class="studio-input is-mono" id="input-smtp-port" value="${escapeHtml(w.smtpPort)}" />
+            </div>
+          </div>
+
+          <div class="grid-2col">
+            <div class="field-group">
+              <label class="field-label" for="input-smtp-from">发件地址</label>
+              <input type="text" class="studio-input is-mono" id="input-smtp-from" value="${escapeHtml(w.smtpFrom)}" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="input-smtp-to">接收邮箱</label>
+              <input type="text" class="studio-input is-mono" id="input-smtp-to" value="${escapeHtml(w.smtpTo)}" />
+            </div>
+          </div>
+
+          <div class="action-row">
+            <span class="field-hint">${escapeHtml(w.lastMailTest)}</span>
+            <div class="action-row-end">
+              <button type="button" class="btn-secondary" id="smtp-test-btn">发送测试邮件</button>
+              <button type="button" class="btn-primary" id="smtp-save-btn">保存通道</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    `;
+
+    const addRule = () => {
+      const inp = document.getElementById('input-wd-new-rule');
+      const v = inp.value.trim();
+      if (!v) return;
+      w.rules.unshift({ id: 'w_' + Date.now(), name: v, channel: '全渠道', enabled: true });
+      showToast('已新增 Watchdog 监控规则');
+      renderAll();
+    };
+
+    document.getElementById('wd-add-rule-btn').addEventListener('click', addRule);
+    document.getElementById('input-wd-new-rule').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') addRule();
+    });
+
+    w.rules.forEach(rule => {
+      const sw = document.getElementById(`sw-wd-${rule.id}`);
+      if (sw) {
+        sw.addEventListener('click', () => {
+          rule.enabled = !rule.enabled;
+          showToast(`规则已${rule.enabled ? '启用' : '暂停'}`);
+          renderAll();
+        });
+      }
+    });
+
+    document.getElementById('smtp-test-btn').addEventListener('click', () => {
+      w.lastMailTest = '刚刚测试邮件已送达';
+      showToast(`测试邮件已发送至 ${w.smtpTo}`);
+      renderAll();
+    });
+
+    document.getElementById('smtp-save-btn').addEventListener('click', () => {
+      w.smtpHost = document.getElementById('input-smtp-host').value.trim() || w.smtpHost;
+      w.smtpPort = document.getElementById('input-smtp-port').value.trim() || w.smtpPort;
+      w.smtpFrom = document.getElementById('input-smtp-from').value.trim() || w.smtpFrom;
+      w.smtpTo = document.getElementById('input-smtp-to').value.trim() || w.smtpTo;
+      w.smtpConfigured = true;
+      showToast('SMTP 邮件通道已保存');
+      renderAll();
+    });
+  }
+
+  /* 7. Profile & Appearance Inspector */
+  function renderProfileInspector() {
+    const p = state.profile;
+    inspectorScroll.innerHTML = `
+      <div class="inspector-pane" data-inspector-pane="profile">
+        <section class="panel-block">
+          <div class="panel-block-head">
+            <span class="panel-block-title">关注领域标签</span>
+            <span class="field-hint">${p.topics.length} 个标签生效</span>
+          </div>
+
+          <div class="tag-cloud" id="profile-topic-cloud">
+            ${p.topics.map((t, idx) => `
+              <span class="topic-tag">
+                <span>${escapeHtml(t)}</span>
+                <button type="button" class="topic-tag-remove" data-remove-topic="${idx}" aria-label="移除 ${escapeHtml(t)}">×</button>
+              </span>
+            `).join('')}
+          </div>
+
+          <div class="input-with-btn">
+            <input type="text" class="studio-input" id="input-new-topic" placeholder="新增关注领域，回车确认…" />
+            <button type="button" class="btn-secondary" id="add-topic-btn" style="height:36px;">添加</button>
+          </div>
+        </section>
+
+        <section class="panel-block">
+          <div class="panel-block-head">
+            <span class="panel-block-title">每日英语背单词</span>
+          </div>
+          <div class="toggle-row">
+            <div class="toggle-copy">
+              <span class="toggle-title">在晨读头版穿插 3D 词卡</span>
+              <span class="toggle-sub">从当日阅读的英文长文与推文中提取生词</span>
+            </div>
+            ${renderSwitch('sw-vocab-enabled', p.vocabEnabled, '背单词总开关')}
+          </div>
+
+          <div class="grid-2col">
+            <div class="field-group">
+              <label class="field-label" for="sel-vocab-deck">词库方向</label>
+              <select class="studio-select" id="sel-vocab-deck">
+                <option value="技术文献高频词" ${p.vocabDeck === '技术文献高频词' ? 'selected' : ''}>技术文献高频词</option>
+                <option value="经济学人精读" ${p.vocabDeck === '经济学人精读' ? 'selected' : ''}>经济学人精读</option>
+                <option value="GRE 核心词" ${p.vocabDeck === 'GRE 核心词' ? 'selected' : ''}>GRE 核心词</option>
+              </select>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="sel-vocab-count">每日词数</label>
+              <select class="studio-select" id="sel-vocab-count">
+                <option value="5" ${p.vocabDailyCount === 5 ? 'selected' : ''}>5 词 / 天</option>
+                <option value="10" ${p.vocabDailyCount === 10 ? 'selected' : ''}>10 词 / 天</option>
+                <option value="15" ${p.vocabDailyCount === 15 ? 'selected' : ''}>15 词 / 天</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel-block">
+          <div class="panel-block-head">
+            <span class="panel-block-title">昼 / 夜纸墨外观</span>
+            <span class="field-hint">实时作用于全部三座浮岛</span>
+          </div>
+          <div class="theme-grid">
+            <button type="button" class="theme-choice ${state.theme === 'light' ? 'active' : ''}" data-pick-theme="light">
+              <div class="theme-swatch is-light">
+                <span class="theme-swatch-island" style="background:#F6F4EE; flex:0.45;"></span>
+                <span class="theme-swatch-island" style="background:#FDFCFA;"></span>
+                <span class="theme-swatch-island" style="background:#F9F7F2; flex:0.7;"></span>
+              </div>
+              <span style="font-size:12.5px; font-weight:600; color:var(--ink);">温润纸墨 · 昼间</span>
+            </button>
+            <button type="button" class="theme-choice ${state.theme === 'dark' ? 'active' : ''}" data-pick-theme="dark">
+              <div class="theme-swatch is-dark">
+                <span class="theme-swatch-island" style="background:#26231F; flex:0.45;"></span>
+                <span class="theme-swatch-island" style="background:#302C27;"></span>
+                <span class="theme-swatch-island" style="background:#292622; flex:0.7;"></span>
+              </div>
+              <span style="font-size:12.5px; font-weight:600; color:var(--ink);">炭黑温墨 · 暗夜</span>
+            </button>
+          </div>
+        </section>
+      </div>
+    `;
+
+    const addTopic = () => {
+      const inp = document.getElementById('input-new-topic');
+      const v = inp.value.trim();
+      if (!v) return;
+      if (!p.topics.includes(v)) p.topics.push(v);
+      showToast(`已添加领域标签「${v}」`);
+      renderAll();
+    };
+
+    document.getElementById('add-topic-btn').addEventListener('click', addTopic);
+    document.getElementById('input-new-topic').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') addTopic();
+    });
+
+    inspectorScroll.querySelectorAll('[data-remove-topic]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-remove-topic'));
+        p.topics.splice(idx, 1);
+        renderAll();
+      });
+    });
+
+    document.getElementById('sw-vocab-enabled').addEventListener('click', () => {
+      p.vocabEnabled = !p.vocabEnabled;
+      showToast(`每日背单词已${p.vocabEnabled ? '开启' : '关闭'}`);
+      renderAll();
+    });
+
+    document.getElementById('sel-vocab-deck').addEventListener('change', (e) => {
+      p.vocabDeck = e.target.value;
+      showToast(`词库已切换为「${p.vocabDeck}」`);
+    });
+
+    document.getElementById('sel-vocab-count').addEventListener('change', (e) => {
+      p.vocabDailyCount = Number(e.target.value);
+      renderAll();
+    });
+
+    inspectorScroll.querySelectorAll('[data-pick-theme]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.theme = btn.getAttribute('data-pick-theme');
+        showToast(state.theme === 'dark' ? '已切换至炭黑暗夜模式' : '已切换至温润纸墨昼间模式');
+        renderAll();
+      });
+    });
+  }
+
+  function renderAll() {
+    syncChrome();
+    renderCenter();
+    if (state.view === 'settings') {
+      renderInspector();
+    }
+  }
+
+  /* =====================================================================
+     Global Navigation & Control Bindings
+     ===================================================================== */
+  navHomeBtn.addEventListener('click', () => {
+    state.view = 'home';
+    renderAll();
+  });
+
+  navSavedBtn.addEventListener('click', () => {
+    state.view = 'home';
+    showToast('已切换至今日阅读工作区');
+    renderAll();
+  });
+
+  navSettingsBtn.addEventListener('click', () => {
+    state.view = 'settings';
+    state.inspectorOpen = true;
+    renderAll();
+  });
+
+  pillHomeBtn.addEventListener('click', () => {
+    state.view = 'home';
+    renderAll();
+  });
+
+  pillSettingsBtn.addEventListener('click', () => {
+    state.view = 'settings';
+    state.inspectorOpen = true;
+    renderAll();
+  });
+
+  pillWatchdogChip.addEventListener('click', () => {
+    state.view = 'settings';
+    state.activeModule = 'watchdog';
+    state.inspectorOpen = true;
+    renderAll();
+  });
+
+  pillBiliQuick.addEventListener('click', () => {
+    state.view = 'settings';
+    state.activeModule = 'bilibili';
+    state.inspectorOpen = true;
+    renderAll();
+  });
+
+  document.querySelectorAll('[data-jump-module]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.view = 'settings';
+      state.activeModule = btn.getAttribute('data-jump-module');
+      state.inspectorOpen = true;
+      renderAll();
+    });
+  });
+
+  themeToggleBtn.addEventListener('click', () => {
+    state.theme = state.theme === 'light' ? 'dark' : 'light';
+    showToast(state.theme === 'dark' ? '已切换至炭黑暗夜模式' : '已切换至温润纸墨昼间模式');
+    renderAll();
+  });
+
+  const toggleSidebar = () => {
+    const isNarrow = window.innerWidth <= 1260;
+    if (isNarrow) {
+      appFrame.classList.toggle('sidebar-force-open');
+    } else {
+      state.sidebarCollapsed = !state.sidebarCollapsed;
+      appFrame.classList.toggle('sidebar-collapsed', state.sidebarCollapsed);
+      sidebarToggleHint.textContent = state.sidebarCollapsed ? '展开导航' : '收起导航';
+    }
+  };
+
+  sidebarToggleBtn.addEventListener('click', toggleSidebar);
+  sidebarToggleHint.addEventListener('click', toggleSidebar);
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

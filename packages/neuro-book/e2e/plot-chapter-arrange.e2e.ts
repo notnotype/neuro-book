@@ -1,0 +1,199 @@
+/**
+ * 章节编排界面、编辑视角窗口、章卷成对写与因果网双页联动（docs/specs/plot/chapter-arrange.md、beat-editor.md、beats.md 输出 17）
+ * 在真实 Chrome 与生产构建上的端到端验收：使用 `scripts/canon-sample.ts --plot` 生成真实星瑕样本，
+ * 覆盖从统一「故事」侧栏进入章节编排、未讲拍讲进某章、编辑一拍与新建/切换视角、横纵排与多视角切换、
+ * 章新建/改名/非空删章保护与空章删除撤销、跳转因果网与全页刷新持久化（0 console error / 0 page error）。
+ */
+
+import {execFile} from "node:child_process";
+import {mkdir, rm, writeFile} from "node:fs/promises";
+import {join} from "node:path";
+import {promisify} from "node:util";
+
+import {expect, test} from "@playwright/test";
+import type {Page} from "@playwright/test";
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+
+import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
+import type {ProductServer} from "./fixtures";
+
+test.describe.configure({mode: "serial"});
+test.use({viewport: {width: 1600, height: 900}});
+
+let tmp = "";
+let server: ProductServer;
+
+test.beforeAll(async () => {
+    tmp = await createTestTmpRoot("neuro-book-e2e", "plot-chapter-arrange");
+    const projectDir = join(tmp, "Book");
+    const stateRoot = join(tmp, "state");
+    const {stdout} = await promisify(execFile)("bun", [join("scripts", "canon-sample.ts"), "--plot", projectDir], {cwd: PACKAGE_ROOT});
+    const {projectId} = JSON.parse(stdout) as {projectId: string};
+    await mkdir(join(stateRoot, "user"), {recursive: true});
+    await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id: projectId, name: "book", path: projectDir}]}));
+    server = await startProductServer(stateRoot);
+});
+
+test.afterAll(async () => {
+    expect(await server.stop()).toBe(0);
+    if (tmp !== "") await rm(tmp, {recursive: true, force: true});
+});
+
+let errors: string[] = [];
+test.beforeEach(({page}) => {
+    errors = [];
+    page.on("pageerror", (error) => errors.push(`${error.name}: ${error.message}`));
+    page.on("console", (message) => {
+        if (message.type() === "error") errors.push(message.text());
+    });
+});
+test.afterEach(() => {
+    expect(errors).toEqual([]);
+});
+
+const storyEntry = (page: Page) => page.locator('[data-tool-view="nbook.canon.entries"]');
+const sidebarNav = (page: Page) => page.locator("[data-sidebar-items]");
+const activeTabLabel = (page: Page) => page.locator('[data-editor-tab][aria-selected="true"] [data-editor-tab-label]');
+const arrangeRoot = (page: Page) => page.locator("[data-story-beat-arrange]");
+
+async function openChapterArrange(page: Page): Promise<void> {
+    await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
+    await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
+    if (!(await sidebarNav(page).isVisible())) await storyEntry(page).click();
+    await expect(sidebarNav(page)).toBeVisible();
+    await expect(sidebarNav(page).getByRole("button")).toHaveText(["因果网", "章节编排", "伏笔账本", "谁知道什么", "待定与约束"]);
+    await sidebarNav(page).getByRole("button", {name: "章节编排", exact: true}).click();
+    await expect(activeTabLabel(page)).toHaveText("章节编排");
+    await expect(arrangeRoot(page)).toBeVisible();
+    await expect(arrangeRoot(page)).toHaveAttribute("data-ba-ready", "true", {timeout: 15_000});
+}
+
+test("星瑕样本完整章节编排流程：未讲拍讲进章、编辑一拍与新建视角、多视角与纵排切换、章新建与非空删章保护、因果网联动与刷新恢复", async ({page}) => {
+    await openChapterArrange(page);
+
+    // 1. 确认星瑕真实样本章节列与讲述渲染完整
+    const initialChapters = Number(await arrangeRoot(page).getAttribute("data-ba-chapters"));
+    expect(initialChapters).toBeGreaterThanOrEqual(2);
+    await expect(page.locator("[data-ba-chapter-col]").first()).toBeVisible();
+    const firstRow = page.locator("[data-ba-row]").first();
+    await expect(firstRow).toBeVisible();
+
+    // 2. 从侧栏「还没讲的拍」选一条未讲拍讲进第 1 章（若侧栏收起先展开）
+    const sidePool = page.locator("[data-ba-pool]");
+    if (!(await sidePool.isVisible())) {
+        await page.locator('[data-ba-region="head"] [data-ba-side-toggle]').click();
+        await expect(sidePool).toBeVisible();
+    }
+    const poolRows = page.locator("[data-ba-pool-row]");
+    const initialPoolCount = await poolRows.count();
+    expect(initialPoolCount).toBeGreaterThan(0);
+
+    const ch1CountBadge = page.locator('[data-ba-ch-count="1"]');
+    const ch1CountBefore = Number((await ch1CountBadge.innerText()).replace(/\D/gu, ""));
+    await page.locator('[data-ba-chapter-head="1"]').click();
+    const firstPoolBeatId = await poolRows.first().getAttribute("data-ba-pool-row");
+    expect(firstPoolBeatId).toBeTruthy();
+    await poolRows.first().click();
+    await page.locator(`[data-ba-pool-quick-tell="${firstPoolBeatId}"]`).click();
+    await expect(ch1CountBadge).toHaveText(`${ch1CountBefore + 1} 段`, {timeout: 10_000});
+
+    // 3. 打开刚讲进的那条讲述的「编辑这一拍」窗口，修改一句话并验证「再讲一次到…」
+    const toldRow = page.locator(`[data-ba-beat="${firstPoolBeatId}"]`).first();
+    await expect(toldRow).toBeVisible();
+    await toldRow.dblclick();
+    const editWindow = page.locator("[data-bn-edit]");
+    await expect(editWindow).toBeVisible();
+    await expect(editWindow.locator("[data-edit-telling-add]")).toBeVisible();
+
+    const textInput = editWindow.locator("[data-bn-edit-text] input, input[data-bn-edit-text]").first();
+    const origBeatText = await textInput.inputValue();
+    const editedBeatText = `${origBeatText}（编排校对）`;
+    await textInput.fill(editedBeatText);
+    await textInput.press("Enter");
+    await expect(toldRow).toContainText("编排校对", {timeout: 10_000});
+    await editWindow.getByRole("button", {name: "关闭"}).click();
+    await expect(editWindow).toBeHidden();
+
+    // 4. 在侧栏「视角」区打开「编辑视角」窗口新建一个视角，并在编辑一拍里切给该视角，再测试横向多视角与纵向排布切换
+    await page.locator("[data-ba-pov-new]").click();
+    const povWin = page.locator("[data-ba-pov-win]");
+    await expect(povWin).toBeVisible();
+    const povNameInput = povWin.locator("[data-pov-name-input] input, input[data-pov-name-input]").first();
+    await povNameInput.fill("星瑾视角");
+    await povWin.getByRole("button", {name: "新建", exact: true}).click();
+    await expect(povWin).toBeHidden({timeout: 10_000});
+    await expect(page.locator("[data-ba-pov-sec]")).toContainText("星瑾视角");
+
+    // 横排多视角与纵排切换（顶栏折叠进「视图」浮层时先点开浮层）
+    const viewBtn = page.locator("[data-ba-view-btn]");
+    const ensureViewControlsVisible = async () => {
+        if (!(await page.locator("[data-ba-dir-choice]").isVisible()) && (await viewBtn.isVisible())) {
+            await viewBtn.click();
+            await expect(page.locator("[data-ba-view-popover]")).toBeVisible();
+        }
+    };
+    await ensureViewControlsVisible();
+    const layoutSwitch = page.locator("[data-ba-layout-choice]");
+    await expect(layoutSwitch).toBeVisible();
+    await layoutSwitch.getByRole("radio", {name: "多视角"}).click();
+    await expect(arrangeRoot(page)).toHaveAttribute("data-ba-layout", "lanes");
+    await ensureViewControlsVisible();
+    await layoutSwitch.getByRole("radio", {name: "单轴"}).click();
+    await expect(arrangeRoot(page)).toHaveAttribute("data-ba-layout", "single");
+
+    // 纵排切换再切回横排
+    await ensureViewControlsVisible();
+    const dirSwitch = page.locator("[data-ba-dir-choice]");
+    await expect(dirSwitch).toBeVisible();
+    await dirSwitch.getByRole("radio", {name: "纵向"}).click();
+    await expect(arrangeRoot(page)).toHaveAttribute("data-ba-dir", "vertical");
+    await expect(page.locator("[data-ba-v-stream]")).toBeVisible();
+    await ensureViewControlsVisible();
+    await dirSwitch.getByRole("radio", {name: "横向"}).click();
+    await expect(arrangeRoot(page)).toHaveAttribute("data-ba-dir", "horizontal");
+    if (await page.locator("[data-ba-view-popover]").isVisible()) {
+        await page.keyboard.press("Escape");
+    }
+
+    // 5. 章新建、改名与非空删章保护：
+    // 先试删第 1 章（已有正文）：从章头「⋯」菜单点「删掉这一章」应被拒收，章数不变
+    await page.locator('[data-ba-ch-more="1"]').click();
+    await page.getByRole("menuitem", {name: "删掉这一章"}).click();
+    await expect(page.locator("[data-ba-refusal]")).toContainText("正文", {timeout: 8000});
+    await expect(arrangeRoot(page)).toHaveAttribute("data-ba-chapters", String(initialChapters));
+
+    // 在第 1 章之后新建一章（经章菜单「在后面加一章」）并起名，确保新增落盘且可删可撤
+    await page.locator('[data-ba-ch-more="1"]').click();
+    await page.getByRole("menuitem", {name: "在后面加一章"}).click();
+    await expect(arrangeRoot(page)).toHaveAttribute("data-ba-chapters", String(initialChapters + 1), {timeout: 10_000});
+    const renameInput = page.locator("[data-ba-rename] input, input[data-ba-rename]").first();
+    await expect(renameInput).toBeVisible();
+    await renameInput.fill("临时插章");
+    await renameInput.press("Enter");
+    await expect(page.locator("[data-ba-chapter-head]", {hasText: "临时插章"})).toBeVisible({timeout: 10_000});
+
+    // 6. 与因果网联动：选中修改过的那条讲述后点顶栏「因果网」，应切到因果网并同步选中该拍
+    await toldRow.click();
+    await page.locator("[data-ba-open-net]").click();
+    await expect(activeTabLabel(page)).toHaveText("因果网");
+    const beatNet = page.locator("[data-beat-net]");
+    await expect(beatNet).toBeVisible();
+    await expect(beatNet).toHaveAttribute("data-layout-ready", "true", {timeout: 20_000});
+    await expect(beatNet).toHaveAttribute("data-selected", firstPoolBeatId!);
+
+    // 在因果网打开该拍的「编辑这一拍」，点讲述章号跳回章节编排
+    await sidebarNav(page).getByRole("button", {name: "章节编排", exact: true}).click();
+    await expect(activeTabLabel(page)).toHaveText("章节编排");
+    await expect(arrangeRoot(page)).toBeVisible();
+
+    // 7. 刷新整页：验证章节编排页签自动恢复、新章「临时插章」、新视角「星瑾视角」与已改拍文字全部持久化
+    await page.reload();
+    await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
+    await expect(activeTabLabel(page)).toHaveText("章节编排");
+    await expect(arrangeRoot(page)).toHaveAttribute("data-ba-ready", "true", {timeout: 15_000});
+    await expect(arrangeRoot(page)).toHaveAttribute("data-ba-chapters", String(initialChapters + 1));
+    await expect(page.locator("[data-ba-chapter-head]", {hasText: "临时插章"})).toBeVisible();
+    await expect(page.locator(`[data-ba-beat="${firstPoolBeatId}"]`).first()).toContainText("编排校对");
+    await expect(page.locator("[data-ba-pov-sec]")).toContainText("星瑾视角");
+});

@@ -9,7 +9,7 @@ import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry, provideServicePerConsumer} from "@notnotype/nb-runtime/plugins";
 import type {ContributionHandle, ContributionReceiver, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {provideRemote} from "@notnotype/nb-runtime/remote";
-import type {ComponentDeclaration, DiagnosticDeclaration, MarkDeclaration, PluginContribution} from "@notnotype/nb-canon";
+import type {ComponentDeclaration, DiagnosticDeclaration, MarkDeclaration, PluginContribution, RecordDeclaration} from "@notnotype/nb-canon";
 
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {currentProjectKey} from "nbook/shared/projects";
@@ -23,8 +23,8 @@ import type {ComponentContribution} from "../shared/components";
 import {CANON_COMPONENTS_POINT, canonWorldContract} from "../shared/contracts";
 import {canonProjectKey} from "../shared/contracts";
 import type {CanonProject} from "../shared/contracts";
-import {CANON_DIAGNOSTICS_POINT, CANON_MARKS_POINT, diagnosticsPoint, marksPoint} from "./points";
-import type {DiagnosticContribution, MarkContribution} from "./points";
+import {CANON_DIAGNOSTICS_POINT, CANON_MARKS_POINT, CANON_RECORDS_POINT, diagnosticsPoint, marksPoint, recordsPoint} from "./points";
+import type {DiagnosticContribution, MarkContribution, RecordContribution} from "./points";
 import {remoteWorld} from "./remote";
 import type {CallerHoldings} from "./remote";
 import {createWorldHost} from "./world-host";
@@ -32,13 +32,13 @@ import {CANON_TAGS_POINT, tagsPoint, type TagContribution} from "../shared/tags"
 
 export const canonProjectPlugin: PluginDefinition = {
     id: descriptor.id,
-    contributionPoints: [componentsPoint, marksPoint, diagnosticsPoint, entryKindsPoint, tagsPoint],
+    contributionPoints: [componentsPoint, marksPoint, recordsPoint, diagnosticsPoint, entryKindsPoint, tagsPoint],
     entries: [defineEntry({
         id: "project",
         location: "project",
         activationEvents: ["onStartup"],
         dependencies: [{key: diagnosticsKey}, {key: currentProjectKey}, {key: settingsKey, required: false}],
-        receives: [CANON_COMPONENTS_POINT, CANON_MARKS_POINT, CANON_DIAGNOSTICS_POINT, CANON_TAGS_POINT],
+        receives: [CANON_COMPONENTS_POINT, CANON_MARKS_POINT, CANON_RECORDS_POINT, CANON_DIAGNOSTICS_POINT, CANON_TAGS_POINT],
         provides: [canonProjectKey],
         remoteProvides: [canonWorldContract],
         activate: (context) => {
@@ -51,8 +51,8 @@ export const canonProjectPlugin: PluginDefinition = {
             void context.services.resolve(settingsKey, {signal: context.signal}).then((resolved) => {
                 if (resolved.status !== "resolved" || context.signal.aborted) return;
                 const settings = resolved.instance;
-                const keys = new Set([canonSettings.settings.calendar.key, canonSettings.settings.fuzzyWords.key]);
-                const sendTime = () => host.setTime({calendar: settings.get(canonSettings.settings.calendar), fuzzy: settings.get(canonSettings.settings.fuzzyWords)});
+                const keys = new Set([canonSettings.settings.calendar.key, canonSettings.settings.fuzzyWords.key, canonSettings.settings.dayOne.key]);
+                const sendTime = () => host.setTime({calendar: settings.get(canonSettings.settings.calendar), fuzzy: settings.get(canonSettings.settings.fuzzyWords), dayOne: settings.get(canonSettings.settings.dayOne)});
                 sendTime();
                 const stop = settings.onDidChange((changed) => {
                     if ([...changed].some((key) => keys.has(key))) sendTime();
@@ -125,6 +125,16 @@ export const canonProjectPlugin: PluginDefinition = {
                     if (declaredMarks.delete(handle)) host.setMarks([...declaredMarks.values()]);
                 },
             };
+            const declaredRecords = new Map<ContributionHandle<RecordContribution>, PluginContribution<RecordDeclaration>>();
+            const recordsReceiver: ContributionReceiver<RecordContribution, unknown, null> = {
+                published: (handle) => {
+                    declaredRecords.set(handle, {plugin: handle.plugin, declaration: {...handle.declaration, id: handle.id}});
+                    host.setRecords([...declaredRecords.values()]);
+                },
+                revoke: (handle) => {
+                    if (declaredRecords.delete(handle)) host.setRecords([...declaredRecords.values()]);
+                },
+            };
             const diagnosticsReceiver: ContributionReceiver<DiagnosticContribution, unknown, null> = {
                 published: (handle) => {
                     declaredDiagnostics.set(handle, {plugin: handle.plugin, declaration: {...handle.declaration, id: handle.id}});
@@ -161,11 +171,14 @@ export const canonProjectPlugin: PluginDefinition = {
                         reportDataVersion: (dataVersion) => host.reportDataVersion(plugin, dataVersion),
                         snapshot: async () => {
                             const service = await host.ready();
-                            return "code" in service ? service : service.snapshot();
+                            if ("code" in service) return service;
+                            // 旧格式的世界（需要转换）：其他插件拿不到快照，失败码原样给。
+                            return service.outdated ?? service.snapshot();
                         },
                         openView: async (grant) => {
                             const service = await host.ready();
                             if ("code" in service) return service;
+                            if (service.outdated !== null) return service.outdated;
                             const opened = service.openView(grant);
                             if (typeof opened === "string") return {code: opened};
                             if ("token" in opened) holdings.views.add(opened.token);
@@ -185,6 +198,7 @@ export const canonProjectPlugin: PluginDefinition = {
                             const service = await host.ready();
                             if (!("code" in service)) service.denyView(who, method);
                         },
+                        reloadBinder: () => host.reloadBinder(),
                     };
                     owned.set(facade, holdings);
                     return facade;
@@ -227,7 +241,7 @@ export const canonProjectPlugin: PluginDefinition = {
                     },
                 },
             );
-            return {remote: [remote], services: [projectService], receivers: {[CANON_COMPONENTS_POINT]: receiver, [CANON_MARKS_POINT]: marksReceiver, [CANON_DIAGNOSTICS_POINT]: diagnosticsReceiver, [CANON_TAGS_POINT]: tagsReceiver}};
+            return {remote: [remote], services: [projectService], receivers: {[CANON_COMPONENTS_POINT]: receiver, [CANON_MARKS_POINT]: marksReceiver, [CANON_RECORDS_POINT]: recordsReceiver, [CANON_DIAGNOSTICS_POINT]: diagnosticsReceiver, [CANON_TAGS_POINT]: tagsReceiver}};
         },
     })],
 };

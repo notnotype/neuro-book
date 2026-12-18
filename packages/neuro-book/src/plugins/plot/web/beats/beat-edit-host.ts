@@ -1,0 +1,591 @@
+/**
+ * 「编辑一拍」共用窗口宿主（docs/specs/plot/beat-editor.md 输出 5、6、8、13）：
+ *
+ * 供 `t59` 因果网图与 `t60` 章节编排共同复用。所有数据读取基于 `PlotBeatsSharedStore` 的真实世界快照，
+ * 所有写入均通过 `plot/core/beats/` 组合函数生成 `WriteRequest` 并经 `sharedStore.runWorldWrite` 排队发布与入撤销栈。
+ */
+
+import {computed, ref, shallowRef, type ComputedRef, type Ref} from "vue";
+
+import {MAIN_LINE} from "@notnotype/nb-canon/schema";
+import type {StoryChangeDraft} from "@notnotype/nb-canon/schema";
+
+import {
+    composeAddCause,
+    composeCreateLabelAndAttach,
+    composeRemoveCause,
+    composeReorderBeat,
+    composeSetBeatBooked,
+    composeSetBeatCast,
+    composeSetBeatCertainty,
+    composeSetBeatDescription,
+    composeSetBeatFlags,
+    composeSetBeatLabels,
+    composeSetBeatPlace,
+    composeSetBeatText,
+    composeSetBeatWhen,
+    composeSetCauseNote,
+    composeSetSimultaneous,
+} from "../../core/beats/beats";
+import {composeDeleteLabel, composeUpdateLabel} from "../../core/beats/catalog";
+import {composeAddToScene, composeRemoveFromScene, previewRemoveFromScene} from "../../core/beats/scenes";
+import {composeSetTellingPerspective, composeUntell} from "../../core/beats/tellings";
+import type {BeatPlace, BeatStatement} from "../../core/beats/types";
+import {ENTRY_TYPES} from "../../shared/declarations";
+import type {EditPanel, EditTagChip, EditTelling, OrderAction} from "../components/beats/StoryBeatNetEdit.vue";
+import type {TimePreview, TimeResult, TimeRow} from "../components/beats/StoryBeatNetTimeField.vue";
+import {paletteHueOf} from "./canon-bridge";
+import type {BeatSurfaceOrigin, PlotBeatsSharedStore} from "./shared-store";
+import {
+    BEAT_LOOK_LABEL,
+    beatLook,
+    buildBeatIndex,
+    buildWorldView,
+    compareBeatAt,
+    isSimultaneityStatement,
+    setBeatWhen,
+    solveBeatTimes,
+    tellingNote,
+    tellingsOf,
+    timeOrderIssues,
+    type Beat,
+    type BeatCertainty,
+    type BeatIndex,
+    type BeatState,
+    type BeatTime,
+    type BeatTimes,
+    type BeatWorldView,
+} from "./story-beat-model";
+import {parseTimeInput, readTime, type TimeCandidate} from "./story-beat-time-input";
+
+export interface RealBeatEditHostOptions {
+    readonly store: PlotBeatsSharedStore;
+    readonly origin: BeatSurfaceOrigin;
+    /** 当前查看的世界线（因果网传其当前线；章节编排可传拍自身所属线）。 */
+    readonly worldId: Readonly<Ref<string>>;
+    /** 当前打开窗口编辑的拍 id（窗口关闭时可为 null）。 */
+    readonly beatId: Readonly<Ref<string | null>>;
+    /** 投影后的 `BeatState`、`BeatIndex`、`BeatWorldView`、`BeatTimes`（由宿主页面共享，避免重复计算）。 */
+    readonly state: Readonly<Ref<BeatState | null>>;
+    readonly idx: Readonly<Ref<BeatIndex | null>>;
+    readonly view: Readonly<Ref<BeatWorldView | null>>;
+    readonly times: Readonly<Ref<BeatTimes | null>>;
+    /** 开始挑一拍（由因果网或章节编排按自己的挑拍框接管）。 */
+    readonly onStartPick: (kind: "cause" | "effect" | "scene" | "after" | "before" | "same", beatId: string) => void;
+    /** 跳转到另一拍（点前因/后果卡片时）。 */
+    readonly onGoBeat: (beatId: string) => void;
+    /** 写回原字段草稿（换拍或关窗时写入被拒，作者点状态行“回去”时恢复）。 */
+    readonly onRestoreDraft?: (field: "text" | "description" | "place", value: string) => void;
+    /** 章节编排扩展：“讲进…/再讲一次到…”按钮触发。 */
+    readonly onTellingAdd?: (beatId: string) => void;
+}
+
+function toKernelStatement(t: BeatTime): BeatStatement {
+    if (t.kind === "quote") return {kind: "quote", quote: t.quote, basis: {kind: "author"}};
+    return t as unknown as BeatStatement;
+}
+
+export function useRealBeatEditHost(options: RealBeatEditHostOptions) {
+    const fieldErrors = ref<Record<string, string>>({});
+
+    const beat: ComputedRef<Beat | null> = computed(() => {
+        const id = options.beatId.value;
+        const idx = options.idx.value;
+        if (!id || !idx) return null;
+        return idx.beatById.get(id) ?? null;
+    });
+
+    function clearFieldError(field: string) {
+        if (field in fieldErrors.value) {
+            const copy = {...fieldErrors.value};
+            delete copy[field];
+            fieldErrors.value = copy;
+        }
+    }
+
+    function setFieldError(field: string, reason: string) {
+        fieldErrors.value = {...fieldErrors.value, [field]: reason};
+    }
+
+    const textOf = (id: string) => options.idx.value?.beatById.get(id)?.text ?? id;
+    const sceneTitleOf = (b: Beat) => {
+        const sc = b.sceneId ? options.idx.value?.sceneById.get(b.sceneId) : undefined;
+        return sc ? [sc.title, sc.place].filter(Boolean).join(" · ") : "";
+    };
+    const timeLabelOf = (id: string) => options.times.value?.byBeat.get(id)?.label ?? null;
+
+    function orderSummary(b: Beat): EditPanel["order"] {
+        const V = options.view.value;
+        if (!V) return {text: "没先后（虚线框）", placed: false, canFirst: false};
+        if (b.at === null) return {text: "没先后（虚线框）", placed: false, canFirst: V.placed.length === 0};
+        const same = b.when.find((t) => isSimultaneityStatement(t));
+        const time = timeLabelOf(b.id);
+        if (same && same.kind === "after") return {text: `和「${textOf(same.of)}」同时${time ? ` · ${time}` : ""}`, placed: true, canFirst: false};
+        const i = V.rank.get(b.id) ?? 0;
+        const prev = V.placed[i - 1];
+        const next = V.placed[i + 1];
+        const where = prev ? `在「${prev.text}」之后` : next ? `在「${next.text}」之前，排在最前` : "只有它排了先后";
+        return {text: `${where}${time ? ` · ${time}` : ""}`, placed: true, canFirst: false};
+    }
+
+    function takeOutLabel(beatId: string): string | null {
+        const idx = options.idx.value;
+        const b = idx?.beatById.get(beatId);
+        const scene = b?.sceneId ? idx?.sceneById.get(b.sceneId) : undefined;
+        if (!scene) return null;
+        const canonView = options.store.canonView(options.worldId.value);
+        if (canonView) {
+            const plan = previewRemoveFromScene({view: canonView}, beatId);
+            if (plan?.mode === "split") return `拿出来，「${scene.title}」在这里断开`;
+            if (plan?.mode === "after") return `拿出「${scene.title}」，挪到这一场之后`;
+            if (plan?.mode === "before") return `拿出「${scene.title}」，挪到这一场之前`;
+        }
+        return `拿出「${scene.title}」`;
+    }
+
+    function timeIssueTexts(V: BeatWorldView, T: BeatTimes, beatId: string): string[] {
+        const out = timeOrderIssues(V, T, beatId).map((x) => {
+            const t = `「${V.byId.get(x.otherId)?.text ?? x.otherId}」`;
+            if (x.relation === "cause") return `比前因${t}早`;
+            if (x.relation === "effect") return `比后果${t}晚`;
+            if (x.relation === "earlier") return `排在${t}后面，时间却比它早`;
+            return `排在${t}前面，时间却比它晚`;
+        });
+        for (const c of T.conflicts) {
+            if (c.beatIds.includes(beatId)) {
+                for (const other of c.beatIds) if (other !== beatId) out.push(`和「${V.byId.get(other)?.text ?? other}」打架`);
+            }
+        }
+        return [...new Set(out)];
+    }
+
+    const allPeople = computed(() => {
+        const set = new Set<string>();
+        const snap = options.store.snapshot.value;
+        if (snap) {
+            for (const e of snap.entries) {
+                if (e.kind === ENTRY_TYPES.person || e.kind === "人物") set.add(e.name);
+            }
+        }
+        for (const b of options.state.value?.beats ?? []) {
+            for (const p of b.participants) set.add(p);
+        }
+        return [...set];
+    });
+
+    const allPlaces = computed(() => {
+        const set = new Set<string>();
+        const snap = options.store.snapshot.value;
+        if (snap) {
+            for (const e of snap.entries) {
+                if (e.kind === "地点") set.add(e.name);
+            }
+        }
+        for (const s of options.state.value?.scenes ?? []) if (s.place) set.add(s.place);
+        for (const b of options.state.value?.beats ?? []) if (b.place) set.add(b.place);
+        return [...set];
+    });
+
+    const panel = computed<EditPanel | null>(() => {
+        const b = beat.value;
+        const I = options.idx.value;
+        const V = options.view.value;
+        const T = options.times.value;
+        const S = options.state.value;
+        if (!b || !I || !V || !T || !S) return null;
+
+        const scene = b.sceneId ? I.sceneById.get(b.sceneId) : undefined;
+        const linkMeta = (x: Beat | undefined, cross: boolean) =>
+            !x ? "" : cross ? `在「${I.worldById.get(x.worldId)?.name ?? x.worldId}」` : [sceneTitleOf(x), timeLabelOf(x.id) ?? ""].filter(Boolean).join(" · ");
+        const effects = S.beats.filter((x) => x.causes.some((c) => c.beatId === b.id));
+        const snap = options.store.snapshot.value;
+        const rawLabelById = new Map(
+            (snap?.recordsByKind["nbook.plot.label"] ?? []).map((r) => [r.id, r] as const),
+        );
+
+        const tagChips: EditTagChip[] = b.tags.map((tagId) => {
+            const t = I.tagById.get(tagId);
+            const raw = rawLabelById.get(tagId)?.data as {readonly color?: string; readonly hidden?: boolean} | undefined;
+            const color = raw?.color ?? "indigo";
+            return {
+                id: tagId,
+                name: t?.name ?? tagId,
+                color,
+                hue: t?.hue ?? paletteHueOf(color),
+                hidden: t?.hidden ?? Boolean(raw?.hidden),
+            };
+        });
+
+        const timeInfo = T.byBeat.get(b.id);
+        const timeResult: TimeResult = {
+            label: timeInfo?.label ?? null,
+            state: timeInfo?.state ?? "none",
+            issues: timeIssueTexts(V, T, b.id),
+        };
+
+        return {
+            beatId: b.id,
+            text: b.text,
+            description: b.description ?? "",
+            certainty: b.certainty,
+            booked: Boolean(b.booked),
+            opening: Boolean(b.opening),
+            ending: Boolean(b.ending),
+            standalone: Boolean(b.standalone),
+            status: [BEAT_LOOK_LABEL[beatLook(I, b)], tellingNote(I, b.id) || "讲过一次"].join(" · "),
+            order: orderSummary(b),
+            scene: {title: scene ? [scene.title, scene.place].filter(Boolean).join(" · ") : null, takeOut: scene ? takeOutLabel(b.id) : null},
+            timeRows: b.when.flatMap((w, i): TimeRow[] =>
+                isSimultaneityStatement(w) ? [] : [{index: i, reading: readTime(I, w), quote: w.kind === "quote" ? null : (w.quote ?? null), edge: w.kind === "after" || w.kind === "before" ? (w.edge ?? "start") : null}],
+            ),
+            timeResult,
+            participants: b.participants,
+            people: allPeople.value,
+            place: b.place ?? "",
+            placeHint: scene?.place ?? "",
+            places: allPlaces.value,
+            tags: tagChips.map((c) => c.name),
+            tagChips,
+            tagNames: S.tags.map((t) => t.name),
+            canon: b.canonChanges,
+            causes: b.causes.map((c) => ({beatId: c.beatId, text: textOf(c.beatId), why: c.note ?? "", meta: linkMeta(I.beatById.get(c.beatId), Boolean(c.crossWorld)), cross: Boolean(c.crossWorld)})),
+            effects: effects.map((e) => {
+                const c = e.causes.find((x) => x.beatId === b.id)!;
+                return {beatId: e.id, text: e.text, why: c.note ?? "", meta: linkMeta(e, Boolean(c.crossWorld)), cross: Boolean(c.crossWorld)};
+            }),
+        };
+    });
+
+    const tellings = computed<readonly EditTelling[]>(() => {
+        const b = beat.value;
+        const I = options.idx.value;
+        if (!b || !I) return [];
+        const curTelling = options.store.selection.value.beatId === b.id ? options.store.selection.value.tellingId : null;
+        return tellingsOf(I, b.id).map((t) => {
+            const ch = I.chapterById.get(t.chapterId);
+            return {
+                id: t.id,
+                chapter: ch?.label ?? t.chapterId,
+                title: ch?.title ?? "",
+                perspectiveId: t.perspectiveId,
+                written: t.written,
+                writtenEffective: t.writtenEffective === true,
+                flashback: Boolean(t.flashback),
+                current: t.id === curTelling,
+            };
+        });
+    });
+
+    const perspectives = computed(() => (options.state.value?.perspectives ?? []).map((p) => ({id: p.id, name: p.name})));
+
+    function parse(input: string): readonly TimeCandidate[] {
+        const b = beat.value;
+        const I = options.idx.value;
+        const V = options.view.value;
+        if (!b || !I || !V) return [];
+        let refBeat: Beat | null = null;
+        for (const c of b.causes) {
+            const src = V.byId.get(c.beatId);
+            if (src && (!refBeat || compareBeatAt(src, refBeat) > 0)) refBeat = src;
+        }
+        const prev = V.placed[(V.rank.get(b.id) ?? 0) - 1];
+        return parseTimeInput(input, {
+            idx: I,
+            selfId: b.id,
+            beats: [...V.placed, ...V.unplaced],
+            defaultRef: refBeat?.id ?? prev?.id ?? null,
+            people: b.participants.length > 0 ? b.participants : allPeople.value.slice(0, 1),
+        });
+    }
+
+    const previewMemo = shallowRef<{readonly state: BeatState; readonly id: string; readonly map: Map<string, TimePreview>} | null>(null);
+    function preview(statement: BeatTime): TimePreview {
+        const b = beat.value;
+        const S = options.state.value;
+        if (!b || !S) return {label: null, issues: [], error: null};
+        if (!previewMemo.value || previewMemo.value.state !== S || previewMemo.value.id !== b.id) {
+            previewMemo.value = {state: S, id: b.id, map: new Map()};
+        }
+        const key = JSON.stringify(statement);
+        const memo = previewMemo.value.map.get(key);
+        if (memo) return memo;
+        const own = b.when.filter((t) => !isSimultaneityStatement(t));
+        const res = setBeatWhen(S, b.id, [...own, statement]);
+        let out: TimePreview;
+        if (!res.ok) out = {label: null, issues: [], error: res.reason};
+        else {
+            const I2 = buildBeatIndex(res.state);
+            const V2 = buildWorldView(I2, options.worldId.value);
+            const T2 = solveBeatTimes(I2, V2);
+            const info = T2.byBeat.get(b.id);
+            out = {
+                label: info?.state === "conflict" ? `时间打架（自己写的是 ${info.label ?? "原话"}）` : (info?.label ?? null),
+                issues: timeIssueTexts(V2, T2, b.id),
+                error: null,
+            };
+        }
+        previewMemo.value.map.set(key, out);
+        return out;
+    }
+
+    async function runFieldWrite(
+        field: string,
+        label: string,
+        targetBeatId: string,
+        shapeSafe: boolean,
+        compose: Parameters<PlotBeatsSharedStore["runWorldWrite"]>[0]["compose"],
+        fallbackDraft?: {readonly field: "text" | "description" | "place"; readonly value: string},
+    ) {
+        clearFieldError(field);
+        const outcome = await options.store.runWorldWrite({
+            label,
+            origin: options.origin,
+            line: options.worldId.value || MAIN_LINE,
+            shapeSafe,
+            detail: {worldId: options.worldId.value || MAIN_LINE, selectedId: targetBeatId},
+            compose,
+        });
+        if (!outcome.ok) {
+            // 若用户已经切走或关窗，按 plot.beat-editor 输出 6 在状态行发带“回去”操作的提示
+            const stillSameBeat = options.beatId.value === targetBeatId && options.store.editWindow.value.open;
+            if (stillSameBeat) {
+                setFieldError(field, outcome.reason);
+            } else if (fallbackDraft) {
+                const title = textOf(targetBeatId);
+                const fieldCn = fallbackDraft.field === "text" ? "一句话" : fallbackDraft.field === "description" ? "描述" : "地点";
+                options.store.showNotice(`「${title}」的${fieldCn}没写进去：${outcome.reason}`, {
+                    tone: "warn",
+                    action: {
+                        label: "回去",
+                        run: () => {
+                            options.store.openBeatEditor(options.origin, targetBeatId, "text");
+                            options.onRestoreDraft?.(fallbackDraft.field, fallbackDraft.value);
+                        },
+                    },
+                });
+            } else {
+                options.store.showNotice(outcome.reason, {tone: "warn"});
+            }
+        }
+        return outcome;
+    }
+
+    function resolvePlaceInput(raw: string): BeatPlace | null {
+        const trimmed = raw.trim();
+        if (!trimmed) return null;
+        const snap = options.store.snapshot.value;
+        const matched = snap?.entries.find((e) => e.name === trimmed && (e.kind === "地点" || e.kind === "place"));
+        return matched ? {entry: matched.id} : {label: trimmed};
+    }
+
+    function resolveCastInput(names: readonly string[]): NonNullable<StoryChangeDraft["cast"]> {
+        const snap = options.store.snapshot.value;
+        return names.map((name) => {
+            const matched = snap?.entries.find((e) => e.name === name && (e.kind === ENTRY_TYPES.person || e.kind === "人物" || e.kind === ENTRY_TYPES.organization));
+            return matched ? {who: matched.id, role: "present" as const} : {label: name, role: "present" as const};
+        });
+    }
+
+    const handlers = {
+        text: (v: string, targetBeatId: string) =>
+            void runFieldWrite("text", "改一句话", targetBeatId, true, (ctx) => composeSetBeatText(ctx, targetBeatId, v), {field: "text", value: v}),
+
+        description: (v: string, targetBeatId: string) =>
+            void runFieldWrite("description", "改描述", targetBeatId, true, (ctx) => composeSetBeatDescription(ctx, targetBeatId, v), {field: "description", value: v}),
+
+        certainty: (v: BeatCertainty) => {
+            const b = beat.value;
+            if (!b) return;
+            void runFieldWrite("certainty", v === "idea" ? "改成设想" : "改成定了", b.id, true, (ctx) => composeSetBeatCertainty(ctx, b.id, v));
+        },
+
+        booked: (v: boolean) => {
+            const b = beat.value;
+            if (!b) return;
+            void runFieldWrite("certainty", v ? "记为已发生" : "撤回已发生", b.id, true, (ctx) => composeSetBeatBooked(ctx, b.id, v));
+        },
+
+        opening: () => {
+            const b = beat.value;
+            if (!b) return;
+            void runFieldWrite("certainty", b.opening ? "去掉开端" : "标为开端", b.id, true, (ctx) => composeSetBeatFlags(ctx, b.id, {opening: !b.opening}));
+        },
+
+        ending: () => {
+            const b = beat.value;
+            if (!b) return;
+            void runFieldWrite("certainty", b.ending ? "去掉结尾" : "标为结尾", b.id, true, (ctx) => composeSetBeatFlags(ctx, b.id, {ending: !b.ending}));
+        },
+
+        standalone: () => {
+            const b = beat.value;
+            if (!b) return;
+            void runFieldWrite("certainty", b.standalone ? "取消日常" : "标为日常", b.id, true, (ctx) => composeSetBeatFlags(ctx, b.id, {standalone: !b.standalone}));
+        },
+
+        order: (action: OrderAction) => {
+            const b = beat.value;
+            if (!b) return;
+            if (action === "after" || action === "before" || action === "same") {
+                options.onStartPick(action, b.id);
+                return;
+            }
+            const target = action === "first" ? ({kind: "start"} as const) : ({kind: "unplaced"} as const);
+            void runFieldWrite("order", action === "first" ? "排进先后" : "去掉先后", b.id, false, (ctx) => composeReorderBeat(ctx, b.id, target));
+        },
+
+        takeOut: () => {
+            const b = beat.value;
+            if (!b) return;
+            void runFieldWrite("scene", "拿出这一场", b.id, false, (ctx) => composeRemoveFromScene(ctx, b.id));
+        },
+
+        joinScene: () => {
+            const b = beat.value;
+            if (b) options.onStartPick("scene", b.id);
+        },
+
+        participants: (names: string[]) => {
+            const b = beat.value;
+            if (!b) return;
+            void runFieldWrite("participants", "改参与者", b.id, true, (ctx) => composeSetBeatCast(ctx, b.id, resolveCastInput(names)));
+        },
+
+        place: (v: string, targetBeatId: string) =>
+            void runFieldWrite("place", "改地点", targetBeatId, true, (ctx) => composeSetBeatPlace(ctx, targetBeatId, resolvePlaceInput(v)), {field: "place", value: v}),
+
+        tags: (names: string[]) => {
+            const b = beat.value;
+            const S = options.state.value;
+            if (!b || !S) return;
+            const byName = new Map(S.tags.map((t) => [t.name, t.id] as const));
+            const ids: string[] = [];
+            for (const name of names) {
+                const id = byName.get(name);
+                if (!id) {
+                    setFieldError("tags", `没有「${name}」这个标签`);
+                    return;
+                }
+                ids.push(id);
+            }
+            void runFieldWrite("tags", "改标签", b.id, true, (ctx) => composeSetBeatLabels(ctx, b.id, ids));
+        },
+
+        tagCreateAttach: (name: string) => {
+            const b = beat.value;
+            if (!b) return;
+            void runFieldWrite("tags", `新建标签「${name}」`, b.id, true, (ctx) => composeCreateLabelAndAttach(ctx, b.id, name));
+        },
+
+        tagUpdate: (labelId: string, patch: {readonly name?: string; readonly color?: string; readonly hidden?: boolean}) => {
+            const b = beat.value;
+            if (!b) return;
+            void runFieldWrite("tags", "修改标签", b.id, true, (ctx) => composeUpdateLabel(ctx, labelId, patch));
+        },
+
+        tagDelete: (labelId: string) => {
+            const b = beat.value;
+            if (!b) return;
+            void runFieldWrite("tags", "删除标签", b.id, true, (ctx) => composeDeleteLabel(ctx, labelId));
+        },
+
+        timeAdd: (statement: BeatTime) => {
+            const b = beat.value;
+            if (!b) return;
+            const own = b.when.filter((t) => !isSimultaneityStatement(t)).map(toKernelStatement);
+            void runFieldWrite("time", "写时间", b.id, true, (ctx) => composeSetBeatWhen(ctx, b.id, [...own, toKernelStatement(statement)]));
+        },
+
+        timeRemove: (index: number) => {
+            const b = beat.value;
+            if (!b) return;
+            const nextOwn = b.when
+                .filter((t, i) => i !== index && !isSimultaneityStatement(t))
+                .map(toKernelStatement);
+            void runFieldWrite("time", "去掉一条时间", b.id, true, (ctx) => composeSetBeatWhen(ctx, b.id, nextOwn));
+        },
+
+        timeEdge: (index: number, edge: "start" | "end") => {
+            const b = beat.value;
+            if (!b) return;
+            const nextOwn = b.when.flatMap((t, i): BeatStatement[] => {
+                if (isSimultaneityStatement(t)) return [];
+                if (i !== index || (t.kind !== "after" && t.kind !== "before")) return [toKernelStatement(t)];
+                const base = toKernelStatement(t) as Extract<BeatStatement, {readonly kind: "after" | "before"}>;
+                if (edge === "end") return [{...base, edge: "end"}];
+                const copy = {...base};
+                delete (copy as {edge?: string}).edge;
+                return [copy];
+            });
+            void runFieldWrite("time", "改时间参照端", b.id, true, (ctx) => composeSetBeatWhen(ctx, b.id, nextOwn));
+        },
+
+        pick: (kind: "cause" | "effect") => {
+            const b = beat.value;
+            if (b) options.onStartPick(kind, b.id);
+        },
+
+        why: (causeId: string, effectId: string, text: string) =>
+            void runFieldWrite("cause", "写为什么", effectId, true, (ctx) => composeSetCauseNote(ctx, effectId, causeId, text.trim() || null)),
+
+        unlink: (causeId: string, effectId: string) =>
+            void runFieldWrite("cause", "解除前因", effectId, false, (ctx) => composeRemoveCause(ctx, effectId, causeId)),
+
+        go: (targetBeatId: string) => options.onGoBeat(targetBeatId),
+
+        tellingGo: (tellingId: string) => {
+            const b = beat.value;
+            if (b) options.store.select(b.id, options.origin, tellingId, true);
+        },
+
+        tellingPerspective: (tellingId: string, perspectiveId: string) => {
+            const b = beat.value;
+            if (!b) return;
+            void runFieldWrite("tellings", "换讲述视角", b.id, true, (ctx) => composeSetTellingPerspective(ctx, b.id, tellingId, perspectiveId || null));
+        },
+
+        tellingRemove: (tellingId: string) => {
+            const b = beat.value;
+            if (!b) return;
+            void runFieldWrite("tellings", "不讲了", b.id, true, (ctx) => composeUntell(ctx, b.id, tellingId));
+        },
+
+        tellingAdd: () => {
+            const b = beat.value;
+            if (b) options.onTellingAdd?.(b.id);
+        },
+
+        /** 就地挑一拍选中后执行的真实写入（供因果网和章节编排统一调用）。 */
+        commitPick: async (kind: "cause" | "effect" | "scene" | "after" | "before" | "same", sourceBeatId: string, targetBeatId: string) => {
+            if (kind === "scene") {
+                return runFieldWrite("scene", "加进一场", sourceBeatId, false, (ctx, previewer) => {
+                    const target = options.idx.value?.beatById.get(targetBeatId);
+                    if (!target?.sceneId) return {ok: false, code: "scene-line"};
+                    return composeAddToScene(ctx, {beatId: sourceBeatId, sceneId: target.sceneId, position: {after: targetBeatId}}, previewer);
+                });
+            }
+            if (kind === "same") {
+                return runFieldWrite("order", "设为同时", sourceBeatId, false, (ctx) => composeSetSimultaneous(ctx, sourceBeatId, targetBeatId));
+            }
+            if (kind === "after" || kind === "before") {
+                return runFieldWrite("order", "改先后", sourceBeatId, false, (ctx) =>
+                    composeReorderBeat(ctx, sourceBeatId, kind === "after" ? {kind: "after", beatId: targetBeatId} : {kind: "before", beatId: targetBeatId}),
+                );
+            }
+            const [causeId, effectId] = kind === "cause" ? [targetBeatId, sourceBeatId] : [sourceBeatId, targetBeatId];
+            return runFieldWrite(kind, "接前因", effectId, false, (ctx, previewer) => composeAddCause(ctx, {effectId, causeId}, previewer));
+        },
+    };
+
+    return {
+        panel,
+        tellings,
+        perspectives,
+        fieldErrors,
+        parse,
+        preview,
+        handlers,
+        clearFieldError,
+        setFieldError,
+    };
+}

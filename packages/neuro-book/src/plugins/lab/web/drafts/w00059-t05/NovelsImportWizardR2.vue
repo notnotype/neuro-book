@@ -7,7 +7,6 @@
 
 import {
     Badge,
-    Banner,
     Button,
     Checkbox,
     ModalDialog,
@@ -276,28 +275,6 @@ function splitGarbledSegments(text: string): Array<{text: string; garbled: boole
                 <span class="ni-b1-file-tag">白雾港全本.txt</span>
             </div>
 
-            <Banner
-                v-if="tocConflictVisible"
-                tone="danger"
-                title="目录顺序已在其他位置更新"
-                message="你在本次导入中完成的改名、合并与剔除均已保留，刷新目录版本后即可重新导入。"
-            >
-                <template #actions>
-                    <Button variant="primary" size="sm" @click="tocConflictVisible = false">刷新目录版本并重试</Button>
-                </template>
-            </Banner>
-
-            <Banner
-                v-if="encodingWarning"
-                tone="warning"
-                title="检测到 3 处无法识别的字符（已按 GB18030 解码）"
-                message="请核对标有「乱码」的章节，或在本地转为 UTF-8 后重新上传。"
-            >
-                <template #actions>
-                    <Button variant="secondary" size="sm">重新上传文件</Button>
-                </template>
-            </Banner>
-
             <!-- 窄屏列表/预览切换条 -->
             <div class="ni-mobile-switch">
                 <SegmentedControl v-model="mobileTab" :options="mobileTabOptions" size="sm" full-width />
@@ -461,6 +438,18 @@ function splitGarbledSegments(text: string): Array<{text: string; garbled: boole
                     </Button>
                 </div>
             </footer>
+            <div v-if="tocConflictVisible" class="r2-notice r2-notice--danger" role="status">
+                <p class="r2-notice__text"><strong>目录顺序已在其他位置更新</strong> 你在本次导入中完成的改名、合并与剔除均已保留，刷新目录版本后即可重新导入。</p>
+                <div class="r2-notice__actions">
+                    <Button variant="primary" size="sm" @click="tocConflictVisible = false">刷新目录版本并重试</Button>
+                </div>
+            </div>
+            <div v-if="encodingWarning" class="r2-notice r2-notice--warning" role="status">
+                <p class="r2-notice__text"><strong>检测到 3 处无法识别的字符（已按 GB18030 解码）</strong> 请核对标有「乱码」的章节，或在本地转为 UTF-8 后重新上传。</p>
+                <div class="r2-notice__actions">
+                    <Button variant="secondary" size="sm">重新上传文件</Button>
+                </div>
+            </div>
         </div>
 
         <!-- ==================== 候选 B2（备选）：宽屏 Dialog 承载导入核对 ==================== -->
@@ -479,28 +468,6 @@ function splitGarbledSegments(text: string): Array<{text: string; garbled: boole
                 body-class="!p-0"
             >
                 <div class="ni-b2-dialog-body">
-                    <Banner
-                        v-if="tocConflictVisible"
-                        tone="danger"
-                        title="目录顺序已在其他位置更新"
-                        message="你在本次导入中完成的改名、合并与剔除均已保留，刷新目录版本后即可重新导入。"
-                    >
-                        <template #actions>
-                            <Button variant="primary" size="sm" @click="tocConflictVisible = false">刷新目录版本并重试</Button>
-                        </template>
-                    </Banner>
-
-                    <Banner
-                        v-if="encodingWarning"
-                        tone="warning"
-                        title="检测到 3 处无法识别的字符（已按 GB18030 解码）"
-                        message="请核对标有「乱码」的章节，或在本地转为 UTF-8 后重新上传。"
-                    >
-                        <template #actions>
-                            <Button variant="secondary" size="sm">重新上传</Button>
-                        </template>
-                    </Banner>
-
                     <div class="ni-split ni-split--dialog">
                         <section class="ni-list-pane" aria-label="待导入章节清单">
                             <div class="ni-pane-head">
@@ -617,6 +584,18 @@ function splitGarbledSegments(text: string): Array<{text: string; garbled: boole
                                 <p v-else class="ni-preview-empty">本章正文为空，默认已取消勾选；如确需保留空章可在左侧重新勾选。</p>
                             </div>
                         </section>
+                    </div>
+                    <div v-if="tocConflictVisible" class="r2-notice r2-notice--danger" role="status">
+                        <p class="r2-notice__text"><strong>目录顺序已在其他位置更新</strong> 你在本次导入中完成的改名、合并与剔除均已保留，刷新目录版本后即可重新导入。</p>
+                        <div class="r2-notice__actions">
+                            <Button variant="primary" size="sm" @click="tocConflictVisible = false">刷新目录版本并重试</Button>
+                        </div>
+                    </div>
+                    <div v-if="encodingWarning" class="r2-notice r2-notice--warning" role="status">
+                        <p class="r2-notice__text"><strong>检测到 3 处无法识别的字符（已按 GB18030 解码）</strong> 请核对标有「乱码」的章节，或在本地转为 UTF-8 后重新上传。</p>
+                        <div class="r2-notice__actions">
+                            <Button variant="secondary" size="sm">重新上传</Button>
+                        </div>
                     </div>
                 </div>
 
@@ -1439,4 +1418,12 @@ function splitGarbledSegments(text: string): Array<{text: string; garbled: boole
         width: 100%;
     }
 }
+
+/* 状态条停在所在区块末尾：出现时上面的内容不移动。 */
+.r2-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 12px; border-top: 1px solid var(--divider); font-size: var(--text-xs); color: var(--text-main); }
+.r2-notice--warning { background: var(--status-warning-bg); }
+.r2-notice--danger { background: var(--status-danger-bg); }
+.r2-notice--info { background: var(--status-info-bg); }
+.r2-notice__text { flex: 1; min-width: min(12em, 100%); }
+.r2-notice__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 </style>

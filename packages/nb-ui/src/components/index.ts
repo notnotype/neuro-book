@@ -39,7 +39,6 @@ export {default as SidePanel} from "./feedback/SidePanel.vue";
 /** @deprecated 新页面直接组合 L2 `Tooltip` + 图标按钮或说明角标，不再使用封闭组合壳。 */
 export {default as InfoTip} from "./feedback/InfoTip.vue";
 /** @deprecated 新页面直接用 L1 `--status-*-bg` / `--status-*-border` 令牌 + Tailwind 原子类实现场景化提示条。 */
-export {default as Banner} from "./feedback/Banner.vue";
 export {default as Notification} from "./feedback/Notification.vue";
 export {default as NotificationStack} from "./feedback/NotificationStack.vue";
 export {default as Popover} from "./feedback/Popover.vue";
@@ -98,7 +97,6 @@ export type {FloatingShellCorner, FloatingShellMode, FloatingShellPosition} from
 export type {FloatingWindowCloseReason} from "./feedback/FloatingWindow.vue";
 export type {DrawerCloseSize, DrawerDirection} from "./feedback/Drawer.vue";
 export type {SuggestionMenuAnchor, SuggestionMenuGroup, SuggestionMenuItem, SuggestionMenuStatus, SuggestionSide} from "./popup/suggestion-menu";
-export type {BannerTone} from "./feedback/Banner.vue";
 export type {NotificationTone} from "../composables/useNotification";
 export type {QuickPickCloseReason, QuickPickItem, QuickPickProps} from "./popup/QuickPick.vue";
 export type {NotificationPosition} from "./feedback/NotificationStack.vue";

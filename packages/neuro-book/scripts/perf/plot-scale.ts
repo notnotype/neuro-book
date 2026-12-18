@@ -24,6 +24,7 @@ import type {Mark, ReadPosition, TellingDraft, WriteRequest} from "@notnotype/nb
 
 import type {InstructionSnapshot} from "nbook/plugins/plot/shared/instructions";
 import {beforeWriting} from "nbook/plugins/plot/core/before-writing";
+import {beatCheckDiagnostics} from "nbook/plugins/plot/core/beats/checks";
 import {composeBrief} from "nbook/plugins/plot/core/brief";
 import {decisionDiagnostics} from "nbook/plugins/plot/core/decisions";
 import {foreshadowDiagnostics, ledger} from "nbook/plugins/plot/core/foreshadowing";
@@ -146,7 +147,7 @@ const forkPuts: WriteRequest["puts"] = forkCuts.map((cut, index) => ({ref: {kind
 await plot.publish(forkPuts);
 const instructions = new Map<string, InstructionSnapshot>();
 for (let n = 1; n <= Math.min(100, chapters); n += 1) instructions.set(chapterIds[n - 1]!, {chapter: chapterIds[n - 1]!, version: "v1", pov: {kind: "entry", id: person(n)}, avoid: ["别写天气"], other: n % 2 === 0 ? "语气冷一点" : "语气暖一点"});
-const allCompute = {...knowingDiagnostics(), ...foreshadowDiagnostics(), ...goalDiagnostics(), ...decisionDiagnostics(), ...guardDiagnostics((text) => new Bun.CryptoHasher("sha256").update(text).digest("hex")), ...instructionDiagnostics({all: () => [...instructions.values()]})};
+const allCompute = {...knowingDiagnostics(), ...foreshadowDiagnostics(), ...goalDiagnostics(), ...decisionDiagnostics(), ...guardDiagnostics((text) => new Bun.CryptoHasher("sha256").update(text).digest("hex")), ...beatCheckDiagnostics(), ...instructionDiagnostics({all: () => [...instructions.values()]})};
 
 // ---------- 读待处理时剧情插件全部诊断 ----------
 // 产品里剧情插件的项目入口经 canon 的项目内接口登记；这里直接在服务上登记同一组计算。
@@ -277,7 +278,6 @@ const methodCases: readonly {readonly label: string; readonly method: string; re
     {label: "goals", method: "goals", input: {position: until, limit: 10}, paged: true},
     {label: "ledger", method: "ledger", input: {position: until, segment: "all", limit: 5}, paged: true},
     {label: "experience", method: "experience", input: {position: until, person: person(1), limit: 50}, paged: true},
-    {label: "plotLines", method: "plotLines", input: {position: until}, paged: false},
 ];
 const succeeded = async (label: string, reply: Promise<{readonly ok: boolean; readonly value?: {readonly cursor?: string}}>) => {
     const value = await reply;
@@ -462,7 +462,8 @@ checkReports.push(await scenario("(f) 改第 500 章的正文（段落与引文�
 checkReports.push(await scenario("(g) 第 500 章加一条变更，两个人在场", () => plot.change({kind: "chapter", chapter: fifth, key: 5_004}, {cast: [present(person(3)), present(person(4))]})));
 checkReports.push(await scenario("(h) 第 500 章加一个伏笔节点", () => plot.change({kind: "chapter", chapter: fifth, key: 5_005}, {told: [{source: "chapter", chapter: fifth, quote: `第${String(Math.floor(chapterIds.length / 2) + 1)}章第0句`, marks: [{kind: MARK_IDS.node, version: 1, foreshadow: mystery(1), role: "echo"}]}]})));
 checkReports.push(await scenario("(i) 新建一个知识点，没写出场", () => plot.point("新的秘密", person(5), {保密: "secret"})));
-checkReports.push(await scenario("(j) 新建一个知识点，出场在最新一章", () => plot.entry({...drafts.point("tmp:latest", "最新的秘密", person(5), {保密: "secret"}), appears: {kind: "chapter", chapter: last, key: 0}})));
+const lastBeat = service.snapshot().view.changes({}).find((change) => change.told.some((telling) => telling.chapter === last));
+checkReports.push(await scenario("(j) 新建一个知识点，出场在最新一章", () => plot.entry({...drafts.point("tmp:latest", "最新的秘密", person(5), {保密: "secret"}), ...(lastBeat === undefined ? {} : {appears: {kind: "before", change: lastBeat.id}})})));
 // (d) 重启后第一次读：对象摘要的缓存是空的（换一个摘要函数），结论的缓存也是空的。
 const coldDigest = (text: string) => sha(text);
 const coldSource = createCheckSource({records: {all: () => [...recordsByChapter.values()]}, recordDigest, dependencies: {get: (chapter) => dependenciesByChapter.get(chapter)}, instructions: checkInstructions, selfReports: emptySelf, pluginVersion: "scale", digest: coldDigest, warn: (event, detail) => { throw new Error(`${event} ${detail}`); }, writeBack: () => undefined});

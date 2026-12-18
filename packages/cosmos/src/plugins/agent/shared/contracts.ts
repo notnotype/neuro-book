@@ -75,7 +75,11 @@ export interface CosmosMemoryService {
     readonly sessionFiles: SessionFiles;
     list(relativeDir?: string): Promise<MemoryOpResult<readonly MemoryFileEntry[]>>;
     read(relativePath: string): Promise<MemoryOpResult<{readonly path: string; readonly content: string; readonly hash: string}>>;
-    write(relativePath: string, content: string, options?: {readonly expectedHash?: string; readonly createParents?: boolean}): Promise<MemoryOpResult<{readonly path: string; readonly hash: string}>>;
+    /**
+     * `expectedHash` 是写入的条件：字符串表示文件仍是读到时的版本才写，`null` 表示文件还不存在才写，不给表示无条件覆盖。
+     * 条件不成立返回 `conflict`。
+     */
+    write(relativePath: string, content: string, options?: {readonly expectedHash?: string | null; readonly createParents?: boolean}): Promise<MemoryOpResult<{readonly path: string; readonly hash: string}>>;
 }
 
 /** 兜底模型口的设置键与密钥引用；密钥永远只在 `cosmos.secrets` 里。 */
@@ -101,17 +105,27 @@ export interface AgentModelConnectionView {
     readonly hasKey: boolean;
 }
 
+export const AgentModelConnectionBodySchema = Type.Object({
+    baseUrl: Type.String({minLength: 1, maxLength: 512}),
+    modelId: Type.String({minLength: 1, maxLength: 200}),
+    apiKey: Type.Optional(Type.String({minLength: 1, maxLength: 1024})),
+    keyless: Type.Optional(Type.Boolean()),
+}, {additionalProperties: false});
+
 export interface CosmosAgentService {
     readonly host: AgentHost;
     readonly sessions: SessionTable;
     readonly memory: CosmosMemoryService;
-    readonly complete: (options: Parameters<Complete>[1]) => ReturnType<Complete>;
+    readonly complete: (options: Parameters<Complete>[1] & {readonly role?: string}) => ReturnType<Complete>;
+    /** 同步检查某个角色（或默认链路）当前能解析出的模型标识；不会发起网络请求。 */
+    resolveModel?(role?: string): {readonly ok: true; readonly modelId: string} | {readonly ok: false; readonly code: string};
     listSessions(): Promise<readonly {readonly id: string; readonly profile: string; readonly createdAt: number}[]>;
     listProfiles(): readonly string[];
     /** `cosmos.models` 之外的兜底模型口：地址写设置，密钥写 `cosmos.secrets`。 */
     readonly modelConnection: {
         view(): Promise<AgentModelConnectionView>;
         save(connection: AgentModelConnection): Promise<void>;
+        clearKey(): Promise<void>;
     };
 }
 
@@ -178,7 +192,8 @@ export const cosmosAgentContract = defineRemoteService({
             input: Type.Object({
                 path: Type.String({minLength: 1}),
                 content: Type.String(),
-                expectedHash: Type.Optional(Type.String()),
+                /** 同 `CosmosMemoryService.write`：`null` 表示仅当文件不存在时写。 */
+                expectedHash: Type.Optional(Type.Union([Type.String(), Type.Null()])),
             }),
             output: Type.Object({
                 path: Type.String(),

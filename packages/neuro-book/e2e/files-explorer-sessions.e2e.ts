@@ -17,7 +17,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
 import {choosePickedProfile, endpointControl, newAgentSession, openConversationAt, sendMessage, sessionIdsIn} from "./agent-chat";
-import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 import {collapseAllButton, collapseSection, expandRow, explorerRow, sectionTitle, viewTree} from "./support/explorer";
 import type {SeededSession} from "./support/seed-sessions";
@@ -56,6 +56,7 @@ async function buildState(root: string, sessions: (book: string, other: string) 
 /** 打开作品，等会话视图画出来。 */
 async function openBook(page: Page, url: string): Promise<void> {
     await page.goto(new URL("/?project=book", url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(viewTree(page, "files")).toBeVisible();
     await expect(sessionsView(page)).toHaveAttribute("data-session-scope", /^(open|all)$/u);
@@ -67,6 +68,7 @@ async function openAtOpenScope(page: Page, url: string): Promise<void> {
     if (await sessionsView(page).getAttribute("data-session-scope") === "open") return;
     await setSessionScope(page, "open");
     await page.reload();
+    await enterIdeMode(page);
     await expect(sessionsView(page)).toHaveAttribute("data-session-scope", "open");
 }
 
@@ -234,6 +236,7 @@ test.describe("全部会话：范围、分批、搜索、失败与重试", () =>
         await setSessionScope(page, "all");
         await setSessionLog(page, true);
         await page.reload();
+        await enterIdeMode(page);
         await expect(sessionsView(page)).toHaveAttribute("data-session-scope", "all");
         await expect(sessionsAction(page, "toggle-all-sessions")).toHaveAttribute("aria-pressed", "true");
         await expect(sessionsAction(page, "toggle-session-log")).toHaveAttribute("aria-pressed", "true");
@@ -242,6 +245,7 @@ test.describe("全部会话：范围、分批、搜索、失败与重试", () =>
         await setSessionLog(page, false);
         await setSessionScope(page, "open");
         await page.reload();
+        await enterIdeMode(page);
         await expect(sessionsView(page)).toHaveAttribute("data-session-scope", "open");
         await expect(sessionsAction(page, "toggle-session-log")).toHaveAttribute("aria-pressed", "false");
     });

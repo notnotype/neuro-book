@@ -2,7 +2,7 @@
  * w00059 t05（官方小说站前端设计评审）第 1、2、3 轮静态稿登记：
  * - 第 1 轮：读者端三页（书库首页、作品详情、沉浸阅读与段评抽屉）；
  * - 第 2 轮：创作中心与作品设置、卷章管理与章节编辑器/版本历史、`.txt`/`.md` 两步导入向导；
- * - 第 3 轮：阅读页精修与可选横排分页、A1/A2 融合工作台、彻底去 Banner 的宽屏导入 Dialog。
+ * - 第 3 轮：阅读页精修与可选横排分页、A1/A2 融合工作台、彻底去掉条件插拔横幅的宽屏导入 Dialog。
  * 评审板在 .agents/works/w00059-site-novels/tasks/t05-novels-web-design-review/artifacts/review/。
  */
 import {defineLabFixture} from "../../scene-kit";

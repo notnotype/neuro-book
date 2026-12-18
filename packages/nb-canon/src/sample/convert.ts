@@ -6,7 +6,9 @@
  * - 条目的数据块要带类型与版本；`initTold` 改名 `retold`；未决问题挂在字段上时 `about.kind` 是 `address`。
  * - 新建对象用 `tmp:<原型 id>`，发布后按 id 对照记下原型 id 对应的世界 id；之后的写入、对象里的 id 字段与主文字里的
  *   `V` 的 `entry`、`Ref` 的 `id` 与式子里的 `ref('…')` 都换成世界 id。正文建议的 `cause` 是修订 id，按原型修订的先后换成世界的修订 id。
- * - `splitFrom` 要带 `by`（兑现原计划的那条已写变更），原型没有，按“哪条已写变更兑现了原计划”补上。
+ * - 剧情变更换成第二版形状（canon.model 的“剧情变更”表）：已写的是定了、已记账；计划是定了、没记账；没有安放的计划没有先后键。
+ *   原型的前史顺序与“章、章内序号”安放换成全书的先后键：所有出现过的变更放在一起排好，一次分配单调的键（`layoutOf`）。
+ *   兑现与拆分的链接、剧情线不再有对应物，丢掉；核对点的安放与条目的出场换成先后上的点：落在安放不晚于它的最后一条变更之后。
  * - 原型的还原是一次普通写入（把对象改回去）；这里交给世界服务的 `revert`，由 `reverts` 认出。
  * 不含断言。
  */
@@ -14,6 +16,7 @@
 import type {ComponentDeclaration} from "../components/registry";
 import type {FieldDeclaration, WriteRequest} from "../core/schema";
 import {rewriteEntryIds} from "../grammar/index";
+import {keysBetween} from "../order/keys";
 
 export interface PrototypeSample {
     readonly componentTypes: ReadonlyArray<{readonly ns: string; readonly label: string; readonly version: number; readonly fields: ReadonlyArray<Record<string, unknown>>}>;
@@ -108,8 +111,8 @@ export class IdMap {
     }
 }
 
-/** 值是对象 id 的键（条目、计划、兑现变更、核对点）；`id` 不在其中：列表元素与块的 id 是局部的，不换。 */
-const ENTRY_KEYS = ["parent", "sameAs", "entry", "plan", "by", "check"] as const;
+/** 值是对象 id 的键（条目、变更、核对点）；`id` 不在其中：列表元素与块的 id 是局部的，不换。 */
+const ENTRY_KEYS = ["parent", "sameAs", "entry", "by", "check", "change"] as const;
 
 /** 换掉一个对象里所有指向别的对象的 id，与主文字里的条目引用（只动活的标签，见 `rewriteEntryIds`）。 */
 function remap(value: unknown, map: (id: string) => string, key?: string): unknown {
@@ -134,10 +137,101 @@ function anchored(telling: {source: string; chapter?: string; anchor?: string}, 
     return {...telling, ...withChapter, anchor: `sample:${telling.source}`};
 }
 
+/**
+ * 原型里讲述的先后只靠写入次序（没有“章里第几”）：按样本项、写入项与讲述的先后给每章的讲述编单调的 `order`（1, 2, 3, …），
+ * 不留给世界按正文发生点重排，也不全写 1 触发显式 `order` 顺延把旧细纲推到新正文之后，保持主序与原型一致。
+ */
+function numbered(telling: {source: string; chapter?: string; order?: number}, assigned: number | undefined): unknown {
+    if (telling.order !== undefined || telling.chapter === undefined || (telling.source !== "chapter" && telling.source !== "outline")) return telling;
+    return {...telling, order: assigned ?? 1};
+}
+
+/** 原型里的一处安放：前史第几条，或某一章里的章内序号；`unscheduled` 没有位置。 */
+type PrototypePlacement = {readonly kind: "prehistory"; readonly order: number} | {readonly kind: "chapter"; readonly chapter: string; readonly key: number} | {readonly kind: "unscheduled"};
+
+/** 全书先后上的一个位置：前史在所有章之前，章按章序，章内按序号，再按出现的先后。 */
+type Slot = readonly [layer: number, chapter: number, key: number];
+
+function slotOf(sample: PrototypeSample, placement: PrototypePlacement): Slot | null {
+    if (placement.kind === "prehistory") return [0, 0, placement.order];
+    if (placement.kind === "unscheduled") return null;
+    return [1, sample.chapters.findIndex((chapter) => chapter.id === placement.chapter), placement.key];
+}
+
+function compareSlots(a: Slot, b: Slot): number {
+    return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+}
+
+/** 样本里每条有安放的变更的先后键（原型 id → 键）、按先后排好的变更（给点换算用）与每条讲述的 `order`。 */
+interface Layout {
+    readonly keys: ReadonlyMap<string, string>;
+    readonly slots: ReadonlyArray<{readonly id: string; readonly slot: Slot}>;
+    readonly tellingOrders: ReadonlyMap<string, number>;
+}
+
+const layouts = new WeakMap<PrototypeSample, Layout>();
+const tellingKey = (itemIndex: number, changeId: string, tellingIndex: number): string => `${String(itemIndex)}|${changeId}|${String(tellingIndex)}`;
+
+function layoutOf(sample: PrototypeSample): Layout {
+    const cached = layouts.get(sample);
+    if (cached !== undefined) return cached;
+    // 同一条变更在几次写入里都出现时以最后一次的安放为准（还原、改写文字不挪它，样本里没有挪的）。
+    const placed = new Map<string, Slot>();
+    const chapterOrders = new Map<string, number>();
+    const tellingOrders = new Map<string, number>();
+    for (const [itemIndex, item] of sample.items.entries()) {
+        for (const put of item.draft.puts) {
+            if (put.ref.kind !== "change" || put.after === null) continue;
+            const change = put.after as {id: string; at: PrototypePlacement; told?: Array<{source: string; chapter?: string; order?: number}>};
+            const slot = slotOf(sample, change.at);
+            if (slot !== null) placed.set(change.id, slot);
+            const fallbackChapter = change.at.kind === "chapter" ? change.at.chapter : undefined;
+            for (const [tellingIndex, telling] of (change.told ?? []).entries()) {
+                if (telling.order !== undefined || (telling.source !== "chapter" && telling.source !== "outline")) continue;
+                const chapter = telling.chapter ?? (telling.source === "outline" ? fallbackChapter : undefined);
+                if (chapter === undefined) continue;
+                const next = (chapterOrders.get(chapter) ?? 0) + 1;
+                chapterOrders.set(chapter, next);
+                tellingOrders.set(tellingKey(itemIndex, change.id, tellingIndex), next);
+            }
+        }
+    }
+    // 同一个位置的按 id 排，让键的先后不依赖写入的先后。
+    const slots = [...placed].map(([id, slot]) => ({id, slot})).sort((a, b) => compareSlots(a.slot, b.slot) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const made = keysBetween(null, null, slots.length);
+    if (made === "order-exhausted") throw new Error("样本的变更太多，先后键分配不下");
+    const layout: Layout = {keys: new Map(slots.map((item, index) => [item.id, made[index]!])), slots, tellingOrders};
+    layouts.set(sample, layout);
+    return layout;
+}
+
+/** 原型的安放换成先后上的点：落在安放不晚于它的最后一条变更之后；前面没有变更就是最初。 */
+function pointOf(sample: PrototypeSample, placement: PrototypePlacement): unknown {
+    const slot = slotOf(sample, placement);
+    if (slot === null) throw new Error("未安放的位置换不成先后上的点");
+    let last: string | undefined;
+    for (const item of layoutOf(sample).slots) if (compareSlots(item.slot, slot) <= 0) last = item.id;
+    return last === undefined ? {kind: "initial"} : {kind: "after", change: last};
+}
+
+/**
+ * 条目的出场位置换成点：落在第一条不早于它的变更之前（原型里同一位置的变更不早于出场，所以它们都能涉及这个条目）；
+ * 后面没有变更就是最后一条之后，一条也没有就是最初。
+ */
+function appearsOf(sample: PrototypeSample, placement: PrototypePlacement): unknown {
+    const slot = slotOf(sample, placement);
+    if (slot === null) throw new Error("未安放的位置换不成先后上的点");
+    const slots = layoutOf(sample).slots;
+    const next = slots.find((item) => compareSlots(item.slot, slot) >= 0);
+    if (next !== undefined) return {kind: "before", change: next.id};
+    const last = slots.at(-1);
+    return last === undefined ? {kind: "initial"} : {kind: "after", change: last.id};
+}
+
 /** 原型对象换成 Spec 第三版的形状（不含 id 的替换）。 */
-function reshape(kind: Draft["puts"][number]["ref"]["kind"], after: Record<string, unknown>, types: SampleTypes, written: ReadonlyMap<string, string>): Record<string, unknown> {
+function reshape(kind: Draft["puts"][number]["ref"]["kind"], after: Record<string, unknown>, types: SampleTypes, sample: PrototypeSample, itemIndex: number): Record<string, unknown> {
     if (kind === "entry") {
-        const {initTold, init, ...rest} = after as {initTold?: unknown; init: PrototypeState};
+        const {initTold, init, appears, ...rest} = after as {initTold?: unknown; init: PrototypeState; appears?: PrototypePlacement};
         const data: Record<string, unknown> = {};
         for (const [ns, block] of Object.entries(init.data)) {
             const type = types(ns);
@@ -147,7 +241,11 @@ function reshape(kind: Draft["puts"][number]["ref"]["kind"], after: Record<strin
             const declared = block.declared ?? type.declared;
             data[type.namespace] = {type: type.type, version: type.version, enabled: block.enabled, fields: {...previous?.fields, ...block.fields}, ...(declared === undefined ? {} : {declared})};
         }
-        return {...rest, init: {...init, data}, ...(initTold === undefined ? {} : {retold: initTold})};
+        return {...rest, init: {...init, data}, ...(initTold === undefined ? {} : {retold: initTold}), ...(appears === undefined ? {} : {appears: appearsOf(sample, appears)})};
+    }
+    if (kind === "check") {
+        const {place, ...rest} = after as {place: PrototypePlacement};
+        return {...rest, place: pointOf(sample, place)};
     }
     if (kind === "question") {
         // 原型的未决问题 → 决策（canon.model 输出 31、32）：挂的对象改成列表；样本里答过的问题都是 Agent 答的，
@@ -159,34 +257,26 @@ function reshape(kind: Draft["puts"][number]["ref"]["kind"], after: Record<strin
         return {...rest, about, status: "pending", ...suggestion};
     }
     if (kind === "change") {
-        const links = (after.links as Array<{kind: string; plan: string; by?: string}>).map((link) => {
-            if (link.kind !== "splitFrom" || link.by !== undefined) return link;
-            const by = written.get(link.plan);
-            if (by === undefined) throw new Error(`拆出的计划 ${String(after.id)} 找不到兑现原计划 ${link.plan} 的已写变更`);
-            return {...link, by};
-        });
-        const at = after.at as {kind: string; chapter?: string};
-        const told = (after.told as Array<{source: string; chapter?: string}>).map((telling) => anchored(telling, at.chapter));
-        return {...after, links, told};
+        const {kind: changeKind, links: _links, lines: _lines, at: placement, ...rest} = after as {kind: "written" | "plan"; links: unknown; lines: unknown; at: PrototypePlacement; id: string; told: Array<{source: string; chapter?: string}>};
+        const chapter = placement.kind === "chapter" ? placement.chapter : undefined;
+        const layout = layoutOf(sample);
+        const told = rest.told.map((telling, tellingIndex) => numbered(anchored(telling, chapter) as {source: string; chapter?: string; order?: number}, layout.tellingOrders.get(tellingKey(itemIndex, rest.id, tellingIndex))));
+        const key = layout.keys.get(rest.id);
+        return {...rest, told, ...(changeKind === "written" ? {booked: true} : {}), ...(key === undefined ? {} : {at: key})};
     }
     return after;
 }
 
 /**
- * 原型草稿 → 写入请求。`written` 是“计划 id → 兑现它的已写变更的原型 id”，由调用方随发布维护（本次草稿里的也算）。
+ * 原型草稿 → 写入请求。
  */
-export function toRequest(draft: Draft, index: number, ids: IdMap, sample: PrototypeSample, baseVersion: number, written: Map<string, string>, types: SampleTypes = prototypeTypes(sample)): WriteRequest {
+export function toRequest(draft: Draft, index: number, ids: IdMap, sample: PrototypeSample, baseVersion: number, types: SampleTypes = prototypeTypes(sample)): WriteRequest {
     const creating = new Set(draft.puts.filter((put) => !ids.has(put.ref.id)).map((put) => put.ref.id));
-    for (const put of draft.puts) {
-        if (put.ref.kind !== "change" || put.after === null) continue;
-        const change = put.after as {id: string; kind: string; links: Array<{kind: string; plan: string}>};
-        if (change.kind === "written") for (const link of change.links) if (link.kind === "fulfills") written.set(link.plan, change.id);
-    }
     const map = (id: string) => ids.ref(id, creating);
     const puts = draft.puts.map((put) => {
         const id = map(put.ref.id);
         if (put.after === null) return {ref: {kind: put.ref.kind, id}, after: null};
-        const shaped = reshape(put.ref.kind, put.after as Record<string, unknown>, types, written);
+        const shaped = reshape(put.ref.kind, put.after as Record<string, unknown>, types, sample, index);
         const remapped = remap(shaped, map) as Record<string, unknown>;
         const cause = put.ref.kind === "suggestion" ? {cause: ids.revision(String(shaped.cause))} : {};
         // 决策挂在条目或变更上时，`about[].id` 是对象 id。

@@ -16,7 +16,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
-import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 
 /** 1×1 的 PNG：取图路由按字节判类型、按宽高核对，显示时按格子缩放。 */
@@ -83,6 +83,7 @@ const rail = (page: Page, id: string): Locator => page.locator(`[data-sticker-ra
 /** 打开作品和设置窗口的“表情包”分区。 */
 async function openPacks(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
     await expect(async () => {
         await page.keyboard.press("Control+,");

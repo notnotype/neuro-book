@@ -15,7 +15,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
-import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 
 /** 64×64 的 PNG（透明底上一个圆），同 sticker-picker.e2e.ts。 */
@@ -84,6 +84,7 @@ async function previewWidth(page: Page): Promise<number> {
 
 async function openConversation(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
     await page.keyboard.press("Control+Shift+P");
     await page.keyboard.type("打开对话");
@@ -93,6 +94,7 @@ async function openConversation(page: Page): Promise<void> {
 
 async function openFile(page: Page): Promise<Locator> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await page.locator("[data-explorer-row=\"project://表情.md\"]").dblclick();
     const prose = page.locator("[data-editor-group-active] [data-editor-kind=\"nbook.editor.markdown\"]:visible [data-editor-prose]");

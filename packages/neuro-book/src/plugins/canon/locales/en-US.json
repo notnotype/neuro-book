@@ -43,6 +43,9 @@
         "pending": {
             "title": "Pending"
         },
+        "chapters": {
+            "title": "Chapters"
+        },
         "revisions": {
             "title": "Change History"
         }
@@ -52,6 +55,22 @@
         "disconnected": "The world is disconnected",
         "retry": "Retry",
         "failed": "Could not read this"
+    },
+    "chapterOutline": {
+        "title": "Contents",
+        "label": "Chapter outline",
+        "count_one": "{{count}} chapter",
+        "count_other": "{{count}} chapters",
+        "untitled": "Chapter {{index}}",
+        "words_one": "{{value}} word",
+        "words_other": "{{value}} words",
+        "wordsUnavailable": "Word count unavailable",
+        "loading": "Reading…",
+        "empty": "This book has no chapters yet",
+        "failed": "Could not read the chapter outline",
+        "failedNext": "Check that the work is still open, then retry",
+        "openFailed": "Could not open this chapter",
+        "openFailedHint": "The chapter's text file was not found; check that it is still in the binder"
     },
     "entries": {
         "label": "Entry tree",
@@ -154,9 +173,6 @@
         },
         "HeldItems": {
             "title": "Owned items"
-        },
-        "PlotlineCard": {
-            "title": "Plotline facts"
         }
     },
     "entry": {
@@ -165,7 +181,7 @@
         "notAppeared": "Not on stage yet",
         "positionGone": "The chapter you picked is gone",
         "sameAs": "Really: ",
-        "planned": "Include planned events",
+        "planned": "Include events that haven’t happened yet",
         "tabs": {
             "label": "Entry tabs",
             "text": "Text",
@@ -234,7 +250,8 @@
         "portrait": "Open look",
         "kindLabel": "Kind",
         "kindNone": "Not set",
-        "appearsLabel": "First appears"
+        "appearsLabel": "First appears",
+        "appearsLost": "Appearance point is gone"
     },
     "position": {
         "initial": "Initial state",
@@ -245,8 +262,11 @@
     },
     "place": {
         "chapter": "Chapter {{index}}",
-        "prehistory": "Backstory",
-        "unscheduled": "Unplaced"
+        "unscheduled": "Unplaced",
+        "sentence": "“{{text}}”",
+        "before": "before {{sentence}}",
+        "after": "after {{sentence}}",
+        "chapterPoint": "{{chapter}} · {{point}}"
     },
     "mark": {
         "changed": "changed in {{place}}",
@@ -312,17 +332,20 @@
     },
     "plot": {
         "empty": "No plot touches it yet",
-        "plan": "plan",
         "held": "on hold",
-        "undone": "undone"
+        "undone": "undone",
+        "idea": "idea",
+        "unbooked": "not yet happened"
     },
     "blocked": {
         "readOnly": "The world is read-only: {{reason}}",
         "unknown": "Unsure what reached the world; writing is paused",
         "busy": "{{holder}} is writing; edits resume when it finishes",
         "disconnected": "The world is disconnected",
-        "planned": "Leave out planned events first",
-        "initial": "Pick a chapter first"
+        "planned": "Not while including events that haven’t happened yet",
+        "initial": "Pick a chapter first",
+        "needsConversion": "The world log is in an old format; convert it before use: {{reason}}",
+        "needsConversionAt": "The world log is in an old format (format {{format}}, {{segment}} line {{line}}); convert it before use: {{reason}}"
     },
     "failure": {
         "valueConflict": "This value just changed",
@@ -495,14 +518,16 @@
             "other": "Other settings",
             "changeText": "Text",
             "at": "Placement",
-            "kind": "Written or planned",
             "status": "Status",
             "held": "Why it is on hold",
             "undoneReason": "Why it was undone",
             "patches": "Changes",
             "involves": "Entries involved",
             "told": "Quotes",
-            "layout": "Layout"
+            "layout": "Layout",
+            "description": "Description",
+            "certainty": "Certainty",
+            "booked": "Happened"
         },
         "by": {
             "author": "Author",
@@ -522,7 +547,10 @@
             "reorder": "Chapter reorder",
             "other": "Change"
         },
-        "changed": "changed"
+        "changed": "changed",
+        "ordered": "Ordered",
+        "unordered": "Not ordered",
+        "settled": "Settled"
     },
     "change": {
         "missing": "This story change was not found",
@@ -550,7 +578,8 @@
             "ui": "written in the app",
             "note": "note"
         },
-        "patchGone": "This change is no longer there: the story change was just edited. Close and click Edit again"
+        "patchGone": "This change is no longer there: the story change was just edited. Close and click Edit again",
+        "booked": "Happened"
     },
     "patch": {
         "anItem": "an item",
@@ -647,24 +676,25 @@
             "check-mismatch": "{{address}} does not match: the text says {{written}}, computed {{computed}}",
             "cannot-apply": "{{what}} no longer applies",
             "held": "{{what}} is on hold",
-            "chapter-deleted": "The chapter of {{what}} was deleted",
             "time-conflict": "The times of {{count}} story changes contradict each other",
             "time-invalid": "The time of {{what}} has a problem",
             "time-placement-mismatch": "The time of {{what}} does not match its placement order",
             "fork-time-mismatch": "The times of a rollback fork do not match: {{what}}",
             "line-out-of-bounds": "{{what}} is placed outside its worldline",
             "line-missing": "The worldline of {{what}} does not exist",
-            "line-planned": "{{what}} is written on a worldline that is only planned",
             "telling-lost": "A quote of {{what}} can no longer be found in the text",
             "duplicate-quote": "The quote of {{what}} appears {{count}} times in this chapter",
             "mark-kind-unknown": "{{what}} has a mark of an unknown kind",
             "mark-version-unsupported": "{{what}} has a mark of a newer version",
+            "record-kind-unknown": "A record of kind \"{{kind}}\" is not registered and read-only",
+            "record-version-unsupported": "A record of kind \"{{kind}}\" has a version the registry does not match and is read-only",
             "component-unknown": "{{entry}} uses an unregistered data type",
             "component-version-unsupported": "{{entry}} uses a newer version of a data type",
             "diagnostic-duplicate-key": "{{label}} reported the same place twice",
-            "binder-line-planned": "{{chapter}} has a part on a worldline that is only planned",
             "binder-line-ended": "{{chapter}} has a part on a worldline that has ended",
-            "telling-line-mismatch": "The quote of {{what}} is in a part about another worldline"
+            "telling-line-mismatch": "The quote of {{what}} is in a part about another worldline",
+            "point-lost-entry": "The beat where {{what}} appears is gone",
+            "point-lost-check": "The beat {{what}} checks against is gone"
         },
         "heldReasons": {
             "conflict": "Conflicts with the setting",
@@ -698,6 +728,10 @@
             "revision": "“{{title}}”",
             "someRevision": "A change",
             "openRoot": "View that change's receipt"
+        },
+        "pointReasons": {
+            "unordered": "That beat has no order yet",
+            "not-in-view": "That beat is not on the line being viewed"
         }
     },
     "line": {
@@ -710,7 +744,7 @@
     "viewPoint": {
         "label": "Viewing",
         "aria": "Viewing: {{summary}}",
-        "withPlans": "with plans",
+        "withPlans": "incl. not yet happened",
         "lines": "Story lines",
         "linesTip": "Parallel threads of the story: the main line, and other developments that branch off it at some point. A character can differ between lines. \"By chapter\" reads whichever line each chapter tells.",
         "progress": "Story progress",
@@ -1061,29 +1095,6 @@
         "empty": "Nothing yet",
         "retry": "Retry",
         "more": "Show more"
-    },
-    "plotline": {
-        "level": {
-            "main": "Main",
-            "side": "Side",
-            "unset": "Unset tier"
-        },
-        "status": {
-            "active": "Active",
-            "paused": "Paused",
-            "resolved": "Resolved",
-            "abandoned": "Abandoned",
-            "unset": "Unset status"
-        },
-        "themeLabel": "Theme",
-        "summaryLabel": "Summary",
-        "summaryEmpty": "Write a brief arc summary…",
-        "fillPlaceholder": "Fill in",
-        "corePeopleLabel": "Core characters",
-        "corePeopleEmpty": "No core characters yet",
-        "roleEmpty": "Role",
-        "addPerson": "Add core character",
-        "openInWorkshop": "View in Story Workshop"
     },
     "virtualTab": {
         "relEmpty": "No relationships recorded yet",

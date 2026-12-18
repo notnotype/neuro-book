@@ -24,7 +24,7 @@ export const descriptor: PluginDescriptor = {
         // eval 的全局对象（canon/agent-tools.md 的“eval 里的 canon 对象”）：只有声明，方法是服务端入口贡献的带 `global` 的工具。
         evalObject("nbook.canon.canon", {
             name: "canon",
-            summary: "读写这部作品的设定与故事编排：设定条目（query/get/schema/history/edit/revert）、章序与卷分组（chapters）、剧情变更与因果（changes/writeChanges）、轻决策（decisions/writeDecisions），以及剧情插件追加的伏笔/秘密/目标高阶方法",
+            summary: "读写这部作品的设定与故事编排：设定条目（query/get/schema/history/edit/revert）、章序与卷分组（chapters）、剧情变更、因果与插件记录（changes/writeChanges/records）、轻决策（decisions/writeDecisions），以及剧情插件追加的伏笔/秘密/目标高阶方法",
             description: {"zh-CN": "在代码里批量读写设定、剧情编排、因果连线与决策。", "en-US": "Read and edit settings, plot orchestration, causality, and decisions in batches from code."},
             docs: CANON_OBJECT_DOCS,
             extensible: true,

@@ -1,0 +1,184 @@
+/**
+ * “章节”视图行尾的字数：只读看得见的章，读到的结果缓存，文件变了再读。
+ *
+ * 一本书可以有几百章、每章几万字，开视图就把全部正文读一遍既慢又占带宽，所以字数是按需的：视图告诉这里“现在看得见哪几章”
+ * （`want`），只有这几章没缓存、也没在读的才去读；滚出视野的章留着缓存，滚回来不再读。字数用编辑器状态栏同一个 `countWords`，
+ * 数的是磁盘上的文件，编辑器里还没保存的改动不在里面（保存后文件变了，订阅会补上）。
+ *
+ * 章 id 到文件的对应与“打开这一章”（`web/plugin.ts` 的 `openChapter`）认同一个规则：列活页夹目录，按编号找 `<五位编号>-…md`。
+ * 目录列表缓存着，文件的增删改名（`created`、`deleted`、`renamed`）作废它。读不出来的章（没有文件、读失败）记成 `unavailable`，
+ * 行尾写占位，不报错；文件出现或目录变了时再试一次。
+ */
+
+import {shallowRef} from "vue";
+import type {ShallowRef} from "vue";
+
+import type {DialectTable} from "@notnotype/nb-markdown-core";
+import {countWords} from "@notnotype/nb-markdown-core";
+
+import {formatResource} from "nbook/plugins/files/shared/contracts";
+import type {FilesService, WatchMessage} from "nbook/plugins/files/shared/contracts";
+
+import {BINDER_DIR, chapterFileName, chapterOfFile} from "../shared/binder-files";
+
+export type WordCount = {readonly kind: "ready"; readonly words: number} | {readonly kind: "unavailable"};
+
+/** 同时在读的文件数上限：滚动一下带进来十几章时不一口气全发出去。 */
+const CONCURRENCY = 4;
+
+export interface ChapterWordsOptions {
+    readonly files: Pick<FilesService, "list" | "read" | "watch">;
+    readonly dialects: DialectTable;
+}
+
+export interface ChapterWords {
+    /** 按章 id；没有这一项就是还没读过（读着或不在 `want` 里）。 */
+    readonly counts: Readonly<ShallowRef<ReadonlyMap<string, WordCount>>>;
+    /** 现在看得见的章；替换上一次给的。没缓存的开始读。 */
+    want(chapters: readonly string[]): void;
+    /** 作者点“重试”：把读不出来的章再试一次。 */
+    retry(): void;
+    dispose(): void;
+}
+
+/** 活页夹下的变化路径：返回文件名；不在活页夹里的路径是 null，活页夹目录自己（整个被删、被改名）是空串。 */
+function binderEntry(path: string): string | null {
+    if (path === BINDER_DIR) return "";
+    const prefix = `${BINDER_DIR}/`;
+    if (!path.startsWith(prefix)) return null;
+    const name = path.slice(prefix.length);
+    return name.includes("/") ? null : name;
+}
+
+export function createChapterWords(options: ChapterWordsOptions): ChapterWords {
+    const counts = shallowRef<ReadonlyMap<string, WordCount>>(new Map());
+    let wanted: ReadonlySet<string> = new Set();
+    /** 在读的章与读它的那一次：读的途中文件又变了，旧的那次作废（结果回来时对不上）。 */
+    const inflight = new Map<string, number>();
+    /** 缓存里有但已过期、要重读的章（重读期间仍显示旧值）。 */
+    const stale = new Set<string>();
+    let sequence = 0;
+    let running = 0;
+    let names: Promise<readonly string[] | null> | null = null;
+    let disposed = false;
+
+    const put = (chapter: string, count: WordCount | null): void => {
+        const next = new Map(counts.value);
+        if (count === null) next.delete(chapter);
+        else next.set(chapter, count);
+        counts.value = next;
+    };
+
+    const directory = (): Promise<readonly string[] | null> => {
+        if (names === null) {
+            const listing = options.files.list(formatResource({scheme: "project", path: BINDER_DIR})).then((listed) => {
+                if (listed.ok) return listed.value.entries.filter((entry) => entry.kind === "file").map((entry) => entry.name);
+                // 没列出来的不缓存：下一次读再试。
+                if (names === listing) names = null;
+                return null;
+            });
+            names = listing;
+        }
+        return names;
+    };
+
+    const load = async (chapter: string): Promise<WordCount> => {
+        const listed = await directory();
+        const name = listed === null ? undefined : chapterFileName(listed, chapter);
+        if (name === undefined) return {kind: "unavailable"};
+        const read = await options.files.read(formatResource({scheme: "project", path: `${BINDER_DIR}/${name}`}));
+        return read.ok ? {kind: "ready", words: countWords(read.value.text, options.dialects)} : {kind: "unavailable"};
+    };
+
+    const schedule = (): void => {
+        if (disposed) return;
+        for (const chapter of wanted) {
+            if (running >= CONCURRENCY) return;
+            if (inflight.has(chapter) || (counts.value.has(chapter) && !stale.has(chapter))) continue;
+            const ticket = ++sequence;
+            inflight.set(chapter, ticket);
+            stale.delete(chapter);
+            running += 1;
+            void load(chapter).then((count) => {
+                running -= 1;
+                if (!disposed && inflight.get(chapter) === ticket) {
+                    inflight.delete(chapter);
+                    put(chapter, count);
+                }
+                schedule();
+            });
+        }
+    };
+
+    /**
+     * 这一章的文件变了：在看的重读（旧值先留着），没在看的丢掉缓存，下次看到再读。外部新建的文件也只报 `changed`（路径现在
+     * 存在，见 Files 合同的变更消息），所以没读到过字数的章变了，目录列表也作废：新文件可能就是它。
+     */
+    const touch = (chapter: string): void => {
+        if (counts.value.get(chapter)?.kind !== "ready") names = null;
+        inflight.delete(chapter);
+        if (wanted.has(chapter)) {
+            stale.add(chapter);
+        } else {
+            stale.delete(chapter);
+            if (counts.value.has(chapter)) put(chapter, null);
+        }
+    };
+
+    /** 目录结构变了（增删改名）或可能漏了事件：目录列表作废，读不出来的再试，读到的核对一遍。 */
+    const touchAll = (): void => {
+        names = null;
+        for (const [chapter, count] of counts.value) {
+            if (count.kind === "unavailable") {
+                if (wanted.has(chapter)) stale.add(chapter);
+                else put(chapter, null);
+            } else touch(chapter);
+        }
+        for (const chapter of inflight.keys()) touch(chapter);
+    };
+
+    const onChange = (message: WatchMessage): void => {
+        if (message.kind === "resync") {
+            touchAll();
+        } else if (message.kind === "batch") {
+            let structural = false;
+            const changed = new Set<string>();
+            for (const event of message.events) {
+                const entry = binderEntry(event.path);
+                const from = event.type === "renamed" ? binderEntry(event.from) : null;
+                if (entry === null && from === null) continue;
+                if (event.type === "changed" && entry !== null && entry !== "") {
+                    const chapter = chapterOfFile(entry);
+                    if (chapter !== null) changed.add(chapter);
+                } else {
+                    structural = true;
+                }
+            }
+            if (structural) touchAll();
+            else for (const chapter of changed) touch(chapter);
+        } else return;
+        schedule();
+    };
+    const unwatch = options.files.watch({kind: "local", scheme: "project"}, onChange);
+
+    return {
+        counts,
+        want(chapters) {
+            wanted = new Set(chapters);
+            schedule();
+        },
+        retry() {
+            names = null;
+            for (const [chapter, count] of counts.value) {
+                if (count.kind !== "unavailable") continue;
+                if (wanted.has(chapter)) stale.add(chapter);
+                else put(chapter, null);
+            }
+            schedule();
+        },
+        dispose() {
+            disposed = true;
+            unwatch();
+        },
+    };
+}

@@ -209,6 +209,34 @@ describe("FloatingShell", () => {
         expect(positions.at(-1)).toEqual({x: 428, y: 188});
     });
 
+    it("挂上时与宿主换位置时，视口外的位置收回视口里", async () => {
+        const position = ref<FloatingShellPosition>({x: 3000, y: 2000});
+        const updates: FloatingShellPosition[] = [];
+        const Host = defineComponent({
+            setup: () => () => h(FloatingShell, {
+                mode: "float",
+                width: 372,
+                height: 420,
+                position: position.value,
+                "onUpdate:position": (next: FloatingShellPosition) => {
+                    updates.push(next);
+                    position.value = next;
+                },
+            }),
+        });
+        mounted.push(mount(Host, {attachTo: document.body}));
+        await nextTick();
+        expect(position.value.x).toBeLessThanOrEqual(1280 - 372);
+        expect(position.value.y).toBeLessThanOrEqual(760 - 420);
+
+        position.value = {x: -500, y: 9000};
+        await nextTick();
+        await nextTick();
+        expect(position.value.x).toBeGreaterThanOrEqual(0);
+        expect(position.value.y).toBeLessThanOrEqual(760 - 420);
+        expect(updates.length).toBe(2);
+    });
+
     it("支持正文内自定义 [data-floating-drag-handle] 拖拽，且在 dock 模式下停用拖拽", async () => {
         const wrapper = mount(FloatingShell, {
             props: {mode: "float", width: 320, height: 300},

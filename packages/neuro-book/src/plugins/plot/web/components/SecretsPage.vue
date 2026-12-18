@@ -60,7 +60,7 @@ const SEGMENT_LABELS = {all: "secrets.segments.all", readerOnly: "secrets.segmen
 const segments = computed(() => (["all", "readerOnly", "readerUnaware", "noPlan"] as const).map((value) => ({value, label: text(SEGMENT_LABELS[value]), count: data.value?.counts[value] ?? 0})));
 const now = computed(() => {
     const at = position.value?.position;
-    return at === undefined || at.kind === "initial" ? 0 : (chapters.value.get(at.chapter) ?? 0);
+    return at === undefined || at.kind !== "chapter" ? 0 : (chapters.value.get(at.chapter) ?? 0);
 });
 const failure = computed(() => list.state.value?.error ?? null);
 const remaining = computed(() => {
@@ -222,7 +222,6 @@ const submitCreate = async (): Promise<void> => {
         <div class="mx-auto max-w-[1100px] px-8 py-5 max-[480px]:px-4">
             <p v-if="props.reads.connection.value === 'no-project'" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("page.unbound") }}</p>
             <template v-else>
-                <ReadFailure v-if="failure !== null" class="mb-4" :failure="failure" @retry="props.reads.retry()" />
                 <p v-if="list.state.value === null || list.state.value.loading" role="status" aria-busy="true" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("page.loading") }}</p>
                 <template v-else-if="list.state.value.data !== undefined">
                     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -251,6 +250,8 @@ const submitCreate = async (): Promise<void> => {
                     />
                     <Button v-if="list.state.value.more" class="mt-3" size="sm" variant="ghost" @click="list.more()">{{ remaining === null ? text("page.moreUnknown") : text("page.more", {count: remaining}) }}</Button>
                 </template>
+                <!-- 失败的那一条放在内容后面、吸在视口底部：出现时已经画出的内容不移动（canon/author-ui.md 输出 26）；没读到过时它就在内容的位置上。 -->
+                <ReadFailure v-if="failure !== null" class="mt-4" :failure="failure" @retry="props.reads.retry()" />
             </template>
         </div>
 

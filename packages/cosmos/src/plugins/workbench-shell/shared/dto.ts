@@ -14,8 +14,48 @@ import type {QqConnectionView as ChannelConnection, QqGroupView as ChannelGroup}
 import type {RssSourceView as CollectorSource} from "cosmos/plugins/collectors-rss/shared/contracts";
 import type * as Digest from "cosmos/plugins/digest/shared/contracts";
 import type {WatchdogAlertView as GuardAlert, WatchdogStatusView as GuardStatus} from "cosmos/plugins/watchdog/shared/contracts";
+import {ItemMediaRefSchema, ItemPlatformMetaSchema} from "cosmos/shared/item-meta";
 
 const Nullable = <T extends ReturnType<typeof Type.String> | ReturnType<typeof Type.Number>>(schema: T) => Type.Union([schema, Type.Null()]);
+const SourceKindSchema = Type.Union([
+    Type.Literal("rss"),
+    Type.Literal("qq_group"),
+    Type.Literal("manual"),
+    Type.Literal("bilibili"),
+    Type.Literal("x"),
+]);
+
+export const FeedSortModeSchema = Type.Union([
+    Type.Literal("recommended"),
+    Type.Literal("latest"),
+    Type.Literal("deep"),
+    Type.Literal("hot"),
+]);
+
+export const ScoreBreakdownSchema = Type.Object({
+    semantic: Type.Number(),
+    shortTerm: Type.Number(),
+    densityAndCluster: Type.Number(),
+    freshness: Type.Number(),
+    affinity: Type.Number(),
+    penalty: Type.Number(),
+});
+
+export const ClusterSiblingSummarySchema = Type.Object({
+    itemId: Type.String(),
+    title: Type.String(),
+    sourceName: Type.String(),
+    sourceKind: SourceKindSchema,
+    publishedAt: Nullable(Type.Number()),
+    readMinutes: Type.Number(),
+});
+
+export const ArticleClusterSummarySchema = Type.Object({
+    storyId: Type.String(),
+    count: Type.Number(),
+    sourceKinds: Type.Array(SourceKindSchema),
+    siblings: Type.Array(ClusterSiblingSummarySchema),
+});
 
 export const DeepArticleCardSchema = Type.Object({
     kind: Type.Literal("deep_article"),
@@ -27,7 +67,18 @@ export const DeepArticleCardSchema = Type.Object({
     readMinutes: Type.Number(),
     score: Type.Number(),
     reasons: Type.Array(Type.String()),
-    /** 只有示例数据带封面；真实条目没有图，界面画水印版面。 */
+    sourceKind: Type.Optional(SourceKindSchema),
+    authorName: Type.Optional(Nullable(Type.String())),
+    authorHandle: Type.Optional(Nullable(Type.String())),
+    coverUrl: Type.Optional(Nullable(Type.String())),
+    mediaUrls: Type.Optional(Type.Array(Type.String())),
+    platformMeta: Type.Optional(Type.Union([ItemPlatformMetaSchema, Type.Null()])),
+    scoreBreakdown: Type.Optional(ScoreBreakdownSchema),
+    topics: Type.Optional(Type.Array(Type.String())),
+    isRead: Type.Optional(Type.Boolean()),
+    isExploration: Type.Optional(Type.Boolean()),
+    cluster: Type.Optional(Type.Union([ArticleClusterSummarySchema, Type.Null()])),
+    /** 示例数据自带的静态封面标识；真实条目经 `coverUrl`（`/api/cosmos.media/assets/...`）渲染。 */
     cover: Type.Optional(Type.Literal("rust")),
 });
 
@@ -67,6 +118,9 @@ export const FeedViewSchema = Type.Object({
     cards: Type.Array(FeedCardSchema),
     generatedAt: Type.Number(),
     domains: Type.Array(Type.String()),
+    mode: Type.Optional(FeedSortModeSchema),
+    hideRead: Type.Optional(Type.Boolean()),
+    refreshSeed: Type.Optional(Type.Number()),
 });
 
 export const DeepReadViewSchema = Type.Object({
@@ -74,9 +128,16 @@ export const DeepReadViewSchema = Type.Object({
     title: Type.String(),
     guide: Type.Object({summary: Type.String(), keyPoints: Type.Array(Type.String())}),
     paragraphs: Type.Array(Type.String()),
+    media: Type.Optional(Type.Array(ItemMediaRefSchema)),
+    platformMeta: Type.Optional(Type.Union([ItemPlatformMetaSchema, Type.Null()])),
+    topics: Type.Optional(Type.Array(Type.String())),
+    isRead: Type.Optional(Type.Boolean()),
+    cluster: Type.Optional(Type.Union([ArticleClusterSummarySchema, Type.Null()])),
     provenance: Type.Object({
-        kind: Type.Union([Type.Literal("rss"), Type.Literal("qq")]),
+        kind: Type.Union([Type.Literal("rss"), Type.Literal("qq"), Type.Literal("bilibili"), Type.Literal("x")]),
         sourceName: Type.String(),
+        authorName: Type.Optional(Nullable(Type.String())),
+        authorHandle: Type.Optional(Nullable(Type.String())),
         webUrl: Nullable(Type.String()),
         publishedAt: Nullable(Type.Number()),
         capturedAt: Type.Number(),
@@ -155,6 +216,7 @@ export const RssSourceViewSchema = Type.Object({
     name: Type.String(),
     enabled: Type.Boolean(),
     url: Type.String(),
+    intervalMinutes: Type.Number(),
     lastRunAt: Nullable(Type.Number()),
     lastError: Nullable(Type.String()),
 });
@@ -186,6 +248,10 @@ export const SamplePayloadSchema = Type.Object({
     qqConnection: QqConnectionViewSchema,
 });
 
+export type FeedSortMode = Static<typeof FeedSortModeSchema>;
+export type ScoreBreakdown = Static<typeof ScoreBreakdownSchema>;
+export type ClusterSiblingSummary = Static<typeof ClusterSiblingSummarySchema>;
+export type ArticleClusterSummary = Static<typeof ArticleClusterSummarySchema>;
 export type DeepArticleCard = Static<typeof DeepArticleCardSchema>;
 export type InteractiveBriefCard = Static<typeof InteractiveBriefCardSchema>;
 export type QqTopicCard = Static<typeof QqTopicCardSchema>;
@@ -206,6 +272,59 @@ export type SamplePayload = Static<typeof SamplePayloadSchema>;
 export type SampleMode = SamplePayload["mode"];
 
 export type VocabReviewChoice = "know" | "unsure" | "forgot";
+
+export interface SyncHistoryEntryView {
+    readonly id: string;
+    readonly sourceId: string;
+    readonly sourceName: string;
+    readonly sourceKind: string;
+    readonly triggerKind: string;
+    readonly status: string;
+    readonly fetchedCount: number;
+    readonly createdCount: number;
+    readonly updatedCount: number;
+    readonly duplicateCount: number;
+    readonly errorCode: string | null;
+    readonly errorSummary: string | null;
+    readonly startedAt: number;
+    readonly finishedAt: number | null;
+}
+
+export interface MaintenanceMemoryFileView {
+    readonly path: string;
+    readonly byteSize: number;
+    readonly hash: string;
+}
+
+export interface MaintenanceOverviewView {
+    readonly stateRoot: string;
+    readonly database: {
+        readonly path: string;
+        readonly byteSize: number;
+        readonly walByteSize: number;
+        readonly counts: {
+            readonly items: number;
+            readonly sources: number;
+            readonly stories: number;
+            readonly briefs: number;
+            readonly mediaAssets: number;
+            readonly ingestRuns: number;
+        };
+    };
+    readonly media: {
+        readonly cacheDir: string;
+        readonly entryCount: number;
+        readonly totalBytes: number;
+        readonly diskFileCount: number;
+        readonly diskBytes: number;
+        readonly oldestAccessedAt: number | null;
+    };
+    readonly memory: {
+        readonly rootDir: string;
+        readonly files: ReadonlyArray<MaintenanceMemoryFileView>;
+    };
+    readonly recentRuns: ReadonlyArray<SyncHistoryEntryView>;
+}
 
 /** 卡片在本应用里的稳定身份：四类卡片各用各的 id 字段。 */
 export function feedCardKey(card: FeedCard): string {

@@ -18,8 +18,8 @@ import type {FSWatcher} from "node:fs";
 import {mkdir, readFile, rename, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
-import {buildDiagnosticRegistry, buildMarkRegistry, buildRegistry, buildTagRegistry} from "@notnotype/nb-canon";
-import type {Authorization, ComponentDeclaration, DiagnosticDeclaration, MarkDeclaration, PluginContribution} from "@notnotype/nb-canon";
+import {buildDiagnosticRegistry, buildMarkRegistry, buildRecordRegistry, buildRegistry, buildTagRegistry} from "@notnotype/nb-canon";
+import type {Authorization, ComponentDeclaration, DiagnosticDeclaration, MarkDeclaration, PluginContribution, RecordDeclaration} from "@notnotype/nb-canon";
 import {nodeFiles, WorldService} from "@notnotype/nb-canon/node";
 import {holdLock} from "@notnotype/nb-file-lock";
 import type {Calendar} from "@notnotype/nb-time";
@@ -42,6 +42,8 @@ export interface WorldHost {
     setComponents(declarations: readonly ComponentDeclaration[]): void;
     /** 登记的标注种类与诊断变了（贡献点接收者调用，带声明它的插件 id）。 */
     setMarks(contributions: readonly PluginContribution<MarkDeclaration>[]): void;
+    /** 登记的插件记录种类变了（贡献点接收者调用，带声明它的插件 id）。 */
+    setRecords(contributions: readonly PluginContribution<RecordDeclaration>[]): void;
     setDiagnostics(contributions: readonly PluginContribution<DiagnosticDeclaration>[]): void;
     /** 登记的标签变了（贡献点接收者调用，带声明它的插件 id；声明里带贡献 id，canon/tags.md 输出 4）。 */
     setTags(contributions: readonly PluginContribution<unknown>[]): void;
@@ -49,9 +51,11 @@ export interface WorldHost {
     registerDiagnostics(plugin: string, registration: {readonly compute: Readonly<Record<string, DiagnosticCompute>>; readonly dataVersion: string}): () => void;
     reportDataVersion(plugin: string, dataVersion: string): void;
     /** 作品设置里的历法与模糊词表变了（canon.time 输出 4、16）：交给世界服务；合法的历法记成最近一次合法的，存进 `.nbook`。 */
-    setTime(raw: {readonly calendar: unknown; readonly fuzzy: unknown}): void;
+    setTime(raw: {readonly calendar: unknown; readonly fuzzy: unknown; readonly dayOne?: unknown}): void;
     /** 用宿主进程内临时密钥签发浏览器 `via: "confirm"` 授权；未配置 `projectId` 时未提供。 */
     readonly signBrowserConfirm?: (input: BrowserConfirmSignInput) => readonly Authorization[];
+    /** 立刻重读活页夹清单与章节标题并同步给世界服务（剧情插件修改活页夹后调用）。 */
+    reloadBinder(): Promise<void>;
     stop(): Promise<void>;
 }
 
@@ -77,10 +81,11 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
 
     let components: readonly ComponentDeclaration[] = [];
     let marks: readonly PluginContribution<MarkDeclaration>[] = [];
+    let records: readonly PluginContribution<RecordDeclaration>[] = [];
     let diagnostics: readonly PluginContribution<DiagnosticDeclaration>[] = [];
     let tags: readonly PluginContribution<unknown>[] = [];
     /** 作品设置里的历法与词表（原样）；打开前送来的先记下，打开后交给服务。 */
-    let timeSettings: {readonly calendar: unknown; readonly fuzzy: unknown} | null = null;
+    let timeSettings: {readonly calendar: unknown; readonly fuzzy: unknown; readonly dayOne?: unknown} | null = null;
     /**
      * 最近一次合法的历法存在这里（canon.time 输出 16）：重启与别的进程里，设置不合法时照样用它。打开以后第一次交设置时读一次，
      * 之后由宿主自己记着；设置里清空历法时删掉（不填时用公历）。
@@ -101,7 +106,7 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
             }
         }
         const calendar = sent.calendar ?? undefined;
-        const result = await target.setTime({calendar, fuzzy: sent.fuzzy ?? undefined, ...(remembered === undefined ? {} : {previous: remembered})});
+        const result = await target.setTime({calendar, fuzzy: sent.fuzzy ?? undefined, dayOne: sent.dayOne ?? undefined, ...(remembered === undefined ? {} : {previous: remembered})});
         if (calendar === undefined) {
             remembered = undefined;
             try {
@@ -171,12 +176,14 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
         return schedule;
     };
 
-    const reloadBinder = settled(async (current) => {
+    const syncBinderNow = async (current: WorldService) => {
+        if (binderWatcher === null) watchBinder();
         const read = await readBinder(root);
         if (!read.ok) record("warn", "canon.binder.invalid", `活页夹清单坏了，保持原来的章序：${read.detail}`);
         // 标题取自章节文件名：改名也走这里（活页夹目录里任何变化都会重读清单），标题变了由世界服务发 `inputChanged`。
         await current.setChapters(read.ok ? read.chapters : "invalid", read.ok ? read.lines : undefined, chapterTitles(root), read.ok ? read.groups : undefined);
-    });
+    };
+    const reloadBinder = settled(syncBinderNow);
     const absorb = settled((current) => current.externalChanged());
 
     // 章节文件变了：通知世界服务重读那一章的正文（canon.project 输出 25）。文件名认不出章（或平台不给文件名）时重读全部。
@@ -227,7 +234,7 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
         const binder = await readBinder(root);
         if (!binder.ok) record("warn", "canon.binder.invalid", `活页夹清单坏了，按日志里记下的章序打开：${binder.detail}`);
         // 打开要等日志重放（规模上一两秒）；这期间贡献点送来的登记变化排进的微任务看不到 `service`，打开后按这份比对补上。
-        const usedAtOpen = {components, marks, diagnostics, tags};
+        const usedAtOpen = {components, marks, records, diagnostics, tags};
         const opened = await WorldService.open(
             {
                 files: nodeFiles,
@@ -250,7 +257,7 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
                 },
                 ...(signer === null ? {} : {project: signer.project, verifyAuthorSource: signer.verify}),
             },
-            {chapters: binder.ok ? binder.chapters : "invalid", ...(binder.ok ? {chapterLines: binder.lines, groups: binder.groups} : {}), chapterTitles: chapterTitles(root), registry: buildRegistry(components), marks: buildMarkRegistry(marks), diagnostics: buildDiagnosticRegistry(diagnostics), tags: buildTagRegistry(tags)},
+            {chapters: binder.ok ? binder.chapters : "invalid", ...(binder.ok ? {chapterLines: binder.lines, groups: binder.groups} : {}), chapterTitles: chapterTitles(root), registry: buildRegistry(components), marks: buildMarkRegistry(marks), records: buildRecordRegistry(records), diagnostics: buildDiagnosticRegistry(diagnostics), tags: buildTagRegistry(tags)},
         );
         if ("code" in opened) {
             record("warn", "canon.open.locked", "打开世界时世界日志的锁一直被占着，下一次调用再试");
@@ -264,6 +271,7 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
         const missed = {
             ...(components !== usedAtOpen.components ? {registry: buildRegistry(components)} : {}),
             ...(marks !== usedAtOpen.marks ? {marks: buildMarkRegistry(marks)} : {}),
+            ...(records !== usedAtOpen.records ? {records: buildRecordRegistry(records)} : {}),
             ...(diagnostics !== usedAtOpen.diagnostics ? {diagnostics: buildDiagnosticRegistry(diagnostics)} : {}),
             ...(tags !== usedAtOpen.tags ? {tags: buildTagRegistry(tags)} : {}),
         };
@@ -274,6 +282,7 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
         const status = opened.status();
         // 打开的耗时与规模（Spec project 输出 14 的“打开到可以读”；measure-project.ts 等这一条再量常驻内存）。
         record("info", "canon.world.opened", "世界已打开", undefined, {durationMs: Math.round(performance.now() - began), version: status.version, entries: opened.world.data.entries.size});
+        if (status.state === "needs-conversion") record("warn", "canon.open.needs-conversion", `世界日志是旧格式，不打开：${status.reason ?? ""}`);
         if (status.state === "read-only") record("error", "canon.open.read-only", `世界只读：${status.reason ?? ""}`, undefined, {diagnostics: status.diagnostics});
         watchDir(logDir, () => absorb());
         watchDir(root, (name) => {
@@ -301,8 +310,8 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
     };
 
     // 同一个微任务里的几次变化合并成一次；只换变了的那几张登记（Component 的变了才整本重算）。
-    const dirty = new Set<"components" | "marks" | "diagnostics" | "tags">();
-    const queueRegistries = (which: "components" | "marks" | "diagnostics" | "tags") => {
+    const dirty = new Set<"components" | "marks" | "records" | "diagnostics" | "tags">();
+    const queueRegistries = (which: "components" | "marks" | "records" | "diagnostics" | "tags") => {
         const first = dirty.size === 0;
         dirty.add(which);
         if (!first) return;
@@ -312,6 +321,7 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
             service?.setRegistries({
                 ...(changed.has("components") ? {registry: buildRegistry(components)} : {}),
                 ...(changed.has("marks") ? {marks: buildMarkRegistry(marks)} : {}),
+                ...(changed.has("records") ? {records: buildRecordRegistry(records)} : {}),
                 ...(changed.has("diagnostics") ? {diagnostics: buildDiagnosticRegistry(diagnostics)} : {}),
                 ...(changed.has("tags") ? {tags: buildTagRegistry(tags)} : {}),
             });
@@ -326,6 +336,10 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
         setMarks: (contributions) => {
             marks = contributions;
             queueRegistries("marks");
+        },
+        setRecords: (contributions) => {
+            records = contributions;
+            queueRegistries("records");
         },
         setDiagnostics: (contributions) => {
             diagnostics = contributions;
@@ -356,6 +370,11 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
             service?.reportDataVersion(plugin, dataVersion);
         },
         ...(signer === null ? {} : {signBrowserConfirm: signer.signBrowserConfirm}),
+        reloadBinder: async () => {
+            const current = await ready();
+            if ("code" in current || stopped) return;
+            await syncBinderNow(current);
+        },
         stop: async () => {
             for (const timer of timers) clearTimeout(timer);
             timers.clear();

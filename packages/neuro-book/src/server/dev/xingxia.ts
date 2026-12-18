@@ -30,7 +30,7 @@ import {BINDER_DIR, BINDER_MANIFEST} from "../../plugins/canon/backend/binder";
 import {createWorldHost} from "../../plugins/canon/backend/world-host";
 import {BUILTIN_COMPONENTS, LOOK_COMPONENT, PANEL_COMPONENT, PERSON_COMPONENT} from "../../plugins/canon/shared/components";
 import {BUILTIN_TAG_DECLARATIONS} from "../../plugins/canon/shared/tags";
-import {PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID} from "../../plugins/plot/shared/declarations";
+import {PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID, PLOT_RECORDS} from "../../plugins/plot/shared/declarations";
 import {uniqueOrders} from "./sample-orders";
 import {writePlotSample} from "./xingxia-plot";
 import {STORY_CHAPTERS, storyBinderManifest, writeStorySample} from "./xingxia-story";
@@ -182,11 +182,17 @@ export interface CanonSampleOptions {
     readonly modules?: boolean;
     /** 作品 id；不给时新生成。开发样例的目录被删以后按登记表里的 id 重建，用它。 */
     readonly projectId?: string;
+    /**
+     * 写进已经建好的作品目录（作品模板的 `sample-xingxia` 段，docs/specs/runtime/projects.md 输出 33）：目录里只许有身份文件
+     * （`.nbook/project.json`），不判空、不改写身份文件（书名与 id 沿用新建时写的）；`projectId` 不起作用。
+     */
+    readonly adopt?: boolean;
 }
 
 export async function writeCanonSample(target: string, options: CanonSampleOptions = {}): Promise<CanonSampleResult> {
     await mkdir(target, {recursive: true});
-    if ((await readdir(target)).length > 0) throw new Error(`目标目录不是空的：${target}`);
+    const present = await readdir(target);
+    if (options.adopt === true ? present.some((name) => name !== ".nbook") : present.length > 0) throw new Error(`目标目录不是空的：${target}`);
     const original = await loadXingxiaSample();
     const renumbered = renumber(toBuiltin(original)) as PrototypeSample;
     const sample: PrototypeSample = {...renumbered, chapters: renumbered.chapters.map((chapter) => ({...chapter, id: chapterId(chapter.id)}))};
@@ -194,7 +200,7 @@ export async function writeCanonSample(target: string, options: CanonSampleOptio
 
     const projectId = options.projectId ?? crypto.randomUUID();
     await mkdir(join(target, ".nbook"), {recursive: true});
-    await writeFile(join(target, ".nbook", "project.json"), `${JSON.stringify({schema: 1, id: projectId, title: "星瑕"})}\n`);
+    if (options.adopt !== true) await writeFile(join(target, ".nbook", "project.json"), `${JSON.stringify({schema: 1, id: projectId, title: "星瑕"})}\n`);
     const binder = join(target, BINDER_DIR);
     await mkdir(binder, {recursive: true});
     const fileOf = (chapter: {readonly id: string; readonly title: string}): string => join(binder, `${chapter.id.padStart(5, "0")}-${titleOf(chapter.title)}.md`);
@@ -218,12 +224,12 @@ export async function writeCanonSample(target: string, options: CanonSampleOptio
         if (options.tags === true) host.setTags(BUILTIN_TAG_DECLARATIONS.map(({id, declaration}) => ({plugin: "nbook.canon", declaration: {...declaration, id}})));
         if (options.plot === true) {
             host.setMarks(PLOT_MARKS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})));
+            host.setRecords(PLOT_RECORDS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})));
             host.setDiagnostics(PLOT_DIAGNOSTICS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})));
         }
         const service = await host.ready();
         if ("code" in service) throw new Error(`世界没有打开：${service.code}`);
         const ids = new IdMap();
-        const written = new Map<string, string>();
         for (const [index, item] of sample.items.entries()) {
             for (const [chapter, file] of Object.entries(item.files ?? {})) {
                 if (file.text === undefined) continue;
@@ -237,7 +243,7 @@ export async function writeCanonSample(target: string, options: CanonSampleOptio
             const requestId = `xingxia-${String(index + 1)}`;
             const result = draft.reverts !== undefined
                 ? await service.revert(ids.revision(draft.reverts), false, {requestId, by: draft.by, title: draft.title})
-                : await service.publish(withUniqueOrders(service, toRequest(draft, index, ids, sample, service.status().version, written, types)));
+                : await service.publish(withUniqueOrders(service, toRequest(draft, index, ids, sample, service.status().version, types)));
             if (!result.ok) throw new Error(`样本第 ${String(index + 1)} 项“${item.label}”发布失败：${JSON.stringify(result.failure)}`);
             ids.learn(result.ids, result.revision.id);
         }

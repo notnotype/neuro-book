@@ -25,7 +25,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 
-import {startProbeServer} from "./fixtures";
+import {enterIdeMode, startProbeServer} from "./fixtures";
 import {pressEntry} from "./support/press-entry";
 import type {ProbeServer} from "./fixtures";
 
@@ -246,6 +246,7 @@ test.describe("产品页：拖放", () => {
 
     async function open(page: Page): Promise<void> {
         await page.goto(new URL("/workbench", server.url).href);
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         await expect(page.locator("[data-shell-focus-target=\"panel-toggle\"]")).toBeEnabled();
     }
@@ -922,6 +923,7 @@ test.describe("产品页：拖放", () => {
         await expect(sample(page, A)).toBeVisible();
         await expect.poll(() => writesOf(page)).toBeGreaterThan(writes);
         await page.reload();
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         expect(await sectionOf(page, A)).toBe(created);
         await expect(sample(page, A)).toBeVisible();

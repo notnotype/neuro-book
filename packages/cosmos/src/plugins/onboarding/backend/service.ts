@@ -247,7 +247,7 @@ export function createOnboardingService(deps: OnboardingDeps): CosmosOnboardingS
                     sourceTypes: input.profile.sourceTypes.map((type) => SOURCE_LABEL[type] ?? type),
                     microApps: input.profile.microApps.map((app) => (app === "vocab" ? "每日词汇" : app)),
                     configSummary: summary,
-                }), {...(current.hash === null ? {} : {expectedHash: current.hash}), createParents: true});
+                }), {expectedHash: current.hash, createParents: true});
                 if (!written.ok) return {ok: false, code: "save_failed", message: `Could not write ${PROFILE_PATH} (${written.code}).`};
                 await saveStored({stage1At: clock.now()});
             } catch (error) {

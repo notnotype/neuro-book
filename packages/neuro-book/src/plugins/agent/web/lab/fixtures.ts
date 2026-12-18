@@ -10,6 +10,7 @@ import {sampleProps, CARD_SAMPLES, ENTRY_PROFILES, COMMAND_SAMPLES} from "./suba
 import type SubagentsEntry from "nbook/plugins/agent/web/components/SubagentsEntry.vue";
 import type ContactCover from "nbook/plugins/agent/web/components/ContactCover.vue";
 import type DeskCompanion from "nbook/plugins/agent/web/components/DeskCompanion.vue";
+import type WritingCompanion from "nbook/plugins/agent/web/components/WritingCompanion.vue";
 import type BackgroundCommandCard from "nbook/plugins/agent/web/components/BackgroundCommandCard.vue";
 import type ProfileRail from "nbook/plugins/agent/web/components/ProfileRail.vue";
 import type ProfileDetail from "nbook/plugins/agent/web/components/ProfileDetail.vue";
@@ -146,6 +147,21 @@ export const fixtures: LabFixture[] = [
             {id: "unavailable", label: "联系人不能用：点开是原因与重试", input: {props: {providers: [], activity: [], hasModel: true, conversation: {}}}},
         ],
         load: async () => withAgentPageText((await import("./DeskCompanionFixture.vue")).default),
+    }),
+    defineLabFixture<typeof WritingCompanion>({
+        component: "WritingCompanion",
+        // 宿主、联系人打开流程与面板里的对话是运行时对象，不进场景输入：夹具按场景 id 自己造（见 WritingCompanionFixture.vue），这里只占位。
+        scenes: [
+            {id: "float", label: "轻浮窗：两个 bot，织女有未读", input: {props: {hasModel: true, topInset: 0, conversation: {} as never, providers: [] as never}, model: {mode: "float", position: null}}},
+            {id: "waiting", label: "等你处理：织女头像上警示色的“!”", input: {props: {hasModel: true, topInset: 0, conversation: {} as never, providers: [] as never}, model: {mode: "float", position: null}}},
+            {id: "dock", label: "停靠到右缘", input: {props: {hasModel: true, topInset: 0, conversation: {} as never, providers: [] as never}, model: {mode: "dock", position: null}}},
+            {id: "collapsed", label: "收起：右下角的呼吸胶囊，带未读", input: {props: {hasModel: true, topInset: 0, conversation: {} as never, providers: [] as never}, model: {mode: "collapsed", position: null}}},
+            {id: "none", label: "没有联系人又没有模型：添加模型", input: {props: {hasModel: false, topInset: 0, conversation: {} as never, providers: [] as never}, model: {mode: "float", position: null}}},
+            {id: "failed", label: "联系人读不到：原因与重试", input: {props: {hasModel: true, topInset: 0, conversation: {} as never, providers: [] as never}, model: {mode: "float", position: null}}},
+            {id: "english", label: "英文界面：名字很长、三个 bot（用 390 宽看溢出）", input: {props: {hasModel: true, topInset: 0, conversation: {} as never, providers: [] as never}, model: {mode: "float", position: null}}},
+            {id: "narrow", label: "390px 宽：外壳收窄、头像横向滚动", input: {props: {hasModel: true, topInset: 0, conversation: {} as never, providers: [] as never}, model: {mode: "float", position: null}}},
+        ],
+        load: async () => withAgentPageText((await import("./WritingCompanionFixture.vue")).default),
     }),
     defineLabFixture<typeof BackgroundCommandCard>({
         component: "BackgroundCommandCard",

@@ -1,0 +1,22 @@
+等重任务槽：w00054:neuro-book:vue-tsc，占着的：neuro-book:test-bun（pid 942212）、cosmos：bun run typecheck（pid 1241926）
+等重任务槽：w00054:neuro-book:vue-tsc，占着的：neuro-book:test-bun（pid 942212）、cosmos：bun run typecheck（pid 1241926）
+等重任务槽：w00054:neuro-book:vue-tsc，占着的：neuro-book:test-bun（pid 942212）、cosmos：bun run typecheck（pid 1241926）
+等重任务槽：w00054:neuro-book:vue-tsc，占着的：neuro-book:test-bun（pid 942212）、cosmos：bun run test:vitest（pid 1265473）
+等重任务槽：w00054:neuro-book:vue-tsc，占着的：neuro-book:test-bun（pid 942212）、dev-panel：bun run test（pid 1273956）
+等重任务槽：w00054:neuro-book:vue-tsc，占着的：neuro-book:test-bun（pid 942212）、dev-panel：bun run test（pid 1273956）
+等重任务槽：w00054:neuro-book:vue-tsc，占着的：neuro-book:test-bun（pid 942212）、dev-panel：bun run test（pid 1273956）
+等重任务槽：w00054:neuro-book:vue-tsc，占着的：neuro-book:test-bun（pid 942212）、dev-panel：bun run test（pid 1273956）
+neuro-book                   tsconfig.web.json          vue-tsc cold exit=0 wall= 212.8s cpu= 319.2s rss= 4139MB err=0 load=18.4
+neuro-book                   tsconfig.web.json          vue-tsc warm exit=0 wall=  49.0s cpu=  54.8s rss= 2593MB err=0 load=157.45
+neuro-book                   tsconfig.web.json          vue6    cold exit=0 wall= 230.4s cpu= 334.6s rss= 4153MB err=0 load=88.74
+neuro-book                   tsconfig.web.json          vue6    warm exit=0 wall=  35.2s cpu=  48.9s rss= 2594MB err=0 load=57.18
+neuro-book                   tsconfig.browser-test.json vue-tsc cold exit=0 wall= 189.3s cpu= 237.8s rss= 4092MB err=0 load=74.01
+neuro-book                   tsconfig.browser-test.json vue-tsc warm exit=0 wall=  29.0s cpu=  42.8s rss= 2341MB err=0 load=52.98
+neuro-book                   tsconfig.browser-test.json vue6    cold exit=0 wall= 277.8s cpu= 312.6s rss= 4109MB err=0 load=40.73
+neuro-book                   tsconfig.browser-test.json vue6    warm exit=0 wall=  44.1s cpu=  50.2s rss= 2274MB err=0 load=74.08
+MEASURE-DONE
+等重任务槽：w00054:neuro-book:ts6，占着的：w00054:nb-story:ts6（pid 1583548）、w00068:cosmos-test（pid 1550856）
+等重任务槽：w00054:neuro-book:ts6，占着的：w00054:nb-story:ts7（pid 1596558）、w00068:cosmos-test（pid 1550856）
+neuro-book                   tsconfig.json              ts6     cold exit=0 wall=  87.1s cpu= 112.8s rss= 2894MB err=0 load=47.03
+neuro-book                   tsconfig.json              ts6     warm exit=0 wall=  14.1s cpu=  19.2s rss= 1376MB err=0 load=28.02
+MEASURE-DONE

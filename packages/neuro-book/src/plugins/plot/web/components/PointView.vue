@@ -53,8 +53,6 @@ const relatedMore = computed(() => {
 
 <template>
     <div class="flex flex-col gap-5 text-[length:var(--text-sm)]" data-point-view>
-        <!-- 读到过的留着旧内容，失败的那一条放在上面；没读到过时只有它（canon/author-ui.md 输出 26）。 -->
-        <ReadFailure v-if="read?.error" :failure="read.error" @retry="props.reads.retry()" />
         <p v-if="read === null || read.loading" role="status" aria-busy="true" class="text-[var(--text-muted)]">{{ text("page.loading") }}</p>
         <template v-else-if="data !== undefined">
             <div><Badge size="sm">{{ secrecyLabel(data.secrecy, text) }}</Badge></div>
@@ -96,5 +94,7 @@ const relatedMore = computed(() => {
                 <component :is="props.context.FieldTable" />
             </section>
         </template>
+        <!-- 失败的那一条放在内容后面、吸在视口底部：出现时已经画出的内容不移动（canon/author-ui.md 输出 26）；没读到过时它就在内容的位置上。 -->
+        <ReadFailure v-if="read?.error" :failure="read.error" @retry="props.reads.retry()" />
     </div>
 </template>

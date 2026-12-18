@@ -7,7 +7,7 @@
 import {computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, provide, shallowReactive, shallowRef, watch} from "vue";
 import type {Component, PropType} from "vue";
 
-import type {Entry, EntryOp, FieldDeclaration, FieldDraft, FieldState, Placement, ReadPosition} from "@notnotype/nb-canon";
+import type {Entry, EntryOp, FieldDeclaration, FieldDraft, FieldState, Point, ReadPosition} from "@notnotype/nb-canon";
 import {displayText} from "@notnotype/nb-canon/schema";
 import {AlertDialog, Button, DropdownMenu, IconButton, Popover, SegmentedControl} from "@notnotype/nb-ui/components";
 import type {PopoverReference} from "@notnotype/nb-ui/components";
@@ -35,8 +35,10 @@ import {usePageNotice} from "../../notices";
 import type {CanonNotices} from "../../notices";
 import {useOriginPagesMap} from "../../origin-pages";
 import type {OriginsPage} from "../../origin-pages";
-import {chapterLabel, chapterLine, changedMark, defaultPosition, placementLabel, positionChapters, positionExists, positionFromValue, positionLabel, positionValue} from "../../positions";
+import {chapterLabel, chapterLine, changedMark, beatLabel, defaultPosition, positionChapters, positionExists, positionFromValue, positionLabel, positionValue} from "../../positions";
 import type {ChapterRef} from "../../positions";
+import {chapterStartPoint} from "../../appears-point";
+import {useChangePlaces} from "../../change-places";
 import {fieldValueText, originRows, plotRows} from "../../rows";
 import {useCanonText} from "../../text";
 import type {TextDraftSession} from "../../text-drafts";
@@ -50,7 +52,7 @@ import type {EntryField} from "../../entry-chip";
 import {useTextTab} from "../../text-tab";
 import {useWorldList, useWorldRead} from "../../use-reads";
 import type {RevertRequests} from "../../revert";
-import {readOnlyBanner, writeBlocked} from "../../writable";
+import {readOnlyNotice, writeBlocked} from "../../writable";
 import {failureText} from "../../failures";
 import type {CanonWorld} from "../../world";
 import ConfirmBar from "../editing/ConfirmBar.vue";
@@ -76,6 +78,7 @@ import EntryPropertiesDialog from "./EntryPropertiesDialog.vue";
 import ElementDialog from "../editing/ElementDialog.vue";
 import type {ElementField} from "../editing/element-dialog";
 import type {EditIntent} from "../editing/confirm-bar";
+import {APPEARS_KEEP} from "./entry-properties";
 import type {PlaceDraft, PropertiesDraft, PropertiesFocus} from "./entry-properties";
 import {foundCandidate, useEntryFind} from "../entries/entry-picker";
 import {portraitImage} from "../groups/character-card";
@@ -173,7 +176,9 @@ const lockedAt = computed(() => {
 });
 const position = computed<ReadPosition>(() => lockedAt.value ?? ownPosition.value);
 const mode = computed(() => (lockedAt.value === null && state.planned ? "planned" as const : "actual" as const));
-const place = (at: Placement): string => placementLabel(at, chapters.value, text);
+/** 一拍、一个点写成的先后位置（“一拍的章”或“「一句话」之后”，author-ui 输出 33）：要读的拍按用到的 id 惰性读。 */
+const places = useChangePlaces(world, () => chapters.value, text);
+const place = places.place;
 
 /* ---------- 条目 ---------- */
 
@@ -204,8 +209,8 @@ watch(headSource, (read) => {
 
 const namespaces = computed(() => Object.keys(view.value?.namespaces ?? {}));
 const componentsRead = useWorldRead(world, "components", () => ({}));
-/** 作品里有没有计划中的情节：没有时时间点里不出“算上计划中的情节”（输出 7）。只要总数，读一条。 */
-const plans = useWorldList(world, "changes", () => ({filter: {kind: "plan" as const}}), 1);
+/** 作品里有没有还没发生的情节（定了、没记账的）：没有时时间点里不出“算上还没发生的情节”（输出 7）。只要总数，读一条。 */
+const plans = useWorldList(world, "changes", () => ({filter: {certainty: "settled" as const, booked: false}}), 1);
 /** 作品里有没有剧情变更：没有时“情节”与声明了 `needsChanges` 的附加分页不出（输出 9）。 */
 const anyChanges = useWorldList(world, "changes", () => ({}), 1);
 const storyStarted = computed(() => (anyChanges.state.value?.data?.total ?? 0) > 0);
@@ -429,7 +434,7 @@ const openChangeFromOrigin = (id: string): void => {
 
 // 写不了的原因（输出 27、28）；就地改另外只在实际模式下可用（输出 16）。
 const blocked = computed(() => writeBlocked(world));
-const readOnly = computed(() => readOnlyBanner(world));
+const readOnly = computed(() => readOnlyNotice(world));
 // 有稿时这一页按实际读（见 `mode`），“按计划”的开关不作数。
 const editBlocked = computed(() => (mode.value === "planned" ? canonText("blocked.planned") : blocked.value));
 /** 条目自己的名字与简介当作两个文字字段，确认条照字段的写法改它们（输出 16、页头的改名）。 */
@@ -468,7 +473,8 @@ const edit = useInPlaceEdit({
     position: () => position.value,
     version,
     field: fieldAt,
-    place,
+    place: places.place,
+    beat: (change, chapter) => beatLabel(change, chapter, chapters.value, text),
     chapter: (id) => chapterLabel(id, chapters.value, text),
     blocked: () => editBlocked.value,
     text,
@@ -497,7 +503,7 @@ const record = async (path: string, input: {readonly text: string; readonly delt
     // 写回的位置在发请求时定下：请求在途时作者换了位置，提示仍写这一笔落在哪。
     const at = position.value;
     if (mode.value === "planned") return {ok: false, reason: canonText("blocked.planned")};
-    if (at.kind === "initial") return {ok: false, reason: canonText("blocked.initial")};
+    if (at.kind !== "chapter") return {ok: false, reason: canonText("blocked.initial")};
     if (blocked.value !== null) return {ok: false, reason: blocked.value};
     const field = fieldAt(path);
     const common = {requestId: `record-${crypto.randomUUID()}`, by: {kind: "author" as const}, position: at, at: {entry: props.id, path}, read: {value: field.state?.value ?? null, version: version()}};
@@ -750,7 +756,7 @@ const openProperties = async (focus: PropertiesFocus): Promise<void> => {
         return;
     }
     openDialog();
-    propertiesFrom.value = {parent: raw.parent, parentName: entry.value?.ancestors?.at(-1)?.name ?? "", folder: raw.folder, kind: raw.type, order: "keep", appears: raw.appears?.kind === "chapter" ? raw.appears.chapter : null, sameAs: raw.sameAs ?? null, sameAsName: entry.value?.sameAs?.name ?? ""};
+    propertiesFrom.value = {parent: raw.parent, parentName: entry.value?.ancestors?.at(-1)?.name ?? "", folder: raw.folder, kind: raw.type, order: "keep", appears: raw.appears === undefined || raw.appears === null || raw.appears.kind === "initial" ? null : APPEARS_KEEP, sameAs: raw.sameAs ?? null, sameAsName: entry.value?.sameAs?.name ?? ""};
     propertiesDraft.value = {place: propertiesFrom.value, adding: [], removing: []};
     propertiesFocus.value = focus;
     propertiesOpen.value = true;
@@ -764,6 +770,19 @@ const confirmProperties = async (): Promise<void> => {
     const from = propertiesFrom.value;
     if (draft === null || from === null) return;
     const next = draft.place;
+    // 出场：选了某一章就按那一章开头现在的换算取点；选“一开始就在”写初值；保持原样不写。
+    let appearsPoint: Point | undefined;
+    if (next.appears !== from.appears && next.appears !== APPEARS_KEEP) {
+        if (next.appears === null) appearsPoint = {kind: "initial"};
+        else {
+            const resolved = await chapterStartPoint(props.client.call, next.appears);
+            if (!resolved.ok) {
+                actionError.value = port.t(failureText(resolved.failure).text);
+                return;
+            }
+            appearsPoint = resolved.value;
+        }
+    }
     // 种类、分组按去掉首尾空白比、写（内核存的是 trim 过的）：只多了一个空格不算改。
     const place: Extract<EntryOp, {op: "place"}> = {
         op: "place",
@@ -772,7 +791,7 @@ const confirmProperties = async (): Promise<void> => {
         ...(next.folder.trim() === from.folder.trim() ? {} : {folder: next.folder.trim()}),
         ...(next.kind.trim() === from.kind.trim() ? {} : {kind: next.kind.trim()}),
         ...(next.order === "first" ? {after: null} : {}),
-        ...(next.appears === from.appears ? {} : {appears: next.appears === null ? null : {kind: "chapter" as const, chapter: next.appears, key: 0}}),
+        ...(appearsPoint === undefined ? {} : {appears: appearsPoint}),
         ...(next.sameAs === from.sameAs ? {} : {sameAs: next.sameAs}),
     };
     const moved = Object.keys(place).length > 2;
@@ -1363,7 +1382,7 @@ const otherFor = (namespace: string, type: string): OtherComponent => {
     if (present !== undefined) return {status: "present", peer: peerFor(present)};
     const registered = componentsRead.value?.data?.items.find((item) => item.id === type);
     const later = registered === undefined ? undefined : view.value?.upcoming.find((item) => item.namespace === registered.namespace);
-    if (later !== undefined) return {status: "later", from: place(later.from)};
+    if (later !== undefined) return {status: "later", from: place(later.from.change)};
     if ((view.value?.removedComponents ?? []).some((item) => item.type === type)) return {status: "removed"};
     if (componentsRead.value?.data !== undefined && registered === undefined) return {status: "unavailable"};
     return {status: "absent"};
@@ -1759,14 +1778,19 @@ const rawView = computed(() => {
 const rows = computed(() => positionChapters(chapters.value));
 const notAppeared = computed(() => view.value !== null && !view.value.appeared);
 /**
- * 页头右栏的出场（输出 6）：存的是安放。没有时写“一开始就在”，章表里的一章写“第 N 章开头”；前史、未安放与已不在章表里的章照
- * 安放的叫法写（“前史”“未安放”），不说成“一开始就在”，免得与“在看”上“这时还没出场”的标记对不上。
+ * 页头右栏的出场（输出 6）：存的是一个点。没有或是初始时写“一开始就在”，指着一拍的写那一拍的位置（一拍的章，或“「一句话」之后”）；
+ * 那一拍不在了或没排先后写“出场点不在了”，不说成“一开始就在”，免得与“在看”上“这时还没出场”的标记对不上。
  */
 const appearsText = computed(() => {
     const appears = entry.value?.appears ?? null;
-    if (appears === null) return text("newEntry.fromStart");
-    const index = appears.kind === "chapter" ? chapters.value.find((chapter) => chapter.id === appears.chapter)?.index : undefined;
-    return index === undefined ? place(appears) : text("newEntry.chapterStart", {index});
+    if (appears === null || appears.kind === "initial") return text("newEntry.fromStart");
+    if (places.lost(appears)) return text("entry.appearsLost");
+    return place(appears);
+});
+/** 出场点上的那一拍不在了或没排先后：页头的出场写成警示色（输出 6）。 */
+const appearsLost = computed(() => {
+    const appears = entry.value?.appears ?? null;
+    return appears !== null && appears.kind !== "initial" && places.lost(appears);
 });
 /** 页头的头像（输出 6）：形象模块在这个位置上的立绘，有图才给（与人物分页的立绘那一格同一个读法 `portraitImage`）。 */
 const lookNamespace = computed(() => Object.entries(view.value?.namespaces ?? {}).find(([, data]) => data.type === LOOK_COMPONENT)?.[0] ?? null);
@@ -1788,6 +1812,7 @@ const setPosition = (value: string): void => {
             :same-as="entry?.sameAs ?? null"
             :kind="entry?.kind ?? ''"
             :appears="appearsText"
+            :appears-lost="appearsLost"
             :portrait="portrait"
             :chapters="rows"
             :position="positionValue(position)"
@@ -1909,7 +1934,7 @@ const setPosition = (value: string): void => {
             </Transition>
             <PlotList
                 v-else-if="tab === 'plot'"
-                :rows="plotRows(plotState?.items ?? [], props.id, labelOfPath, place, text)"
+                :rows="plotRows(plotState?.items ?? [], props.id, labelOfPath, chapters, text)"
                 :remaining="Math.max(0, (plotState?.data?.total ?? 0) - (plotState?.items.length ?? 0))"
                 :loading="plotState?.loading ?? true"
                 :failed="(plotState?.error ?? null) !== null"
@@ -2113,6 +2138,7 @@ const setPosition = (value: string): void => {
             :parent-results="parentFind.results.value"
             :same-as-results="sameAsFind.results.value"
             :chapters="chapters"
+            :appears-current="appearsText"
             :focus="propertiesFocus"
             :saving="acting"
             :error="dialogError"

@@ -23,7 +23,7 @@ import type {ProbeRead} from "nbook/shared/testing/probe-storage";
 // 同时带来 `window.__nbRemoteProbe` 的全局类型。
 import type {ProbeRecordName} from "nbook/web/testing/remote-probe";
 
-import {startProbeServer} from "./fixtures";
+import {enterIdeMode, startProbeServer} from "./fixtures";
 import type {ProbeServer} from "./fixtures";
 
 const GRACE_MS = 1500;
@@ -61,6 +61,7 @@ async function client(browser: Browser): Promise<Page> {
 
 async function open(page: Page, bound = true): Promise<void> {
     await page.goto(bound ? new URL("/?project=book", server.url).href : server.url);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect.poll(() => page.evaluate(() => window.__nbRemoteProbe !== undefined)).toBe(true);
 }

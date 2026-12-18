@@ -9,29 +9,24 @@
  * 输出 5）；同一份线集上同一条线只建一次。“最近使用”是跨版本共用的小对象，只决定留谁，不影响结果。
  */
 
-import {placementRank} from "../core/position";
-import type {Patch, StoryChange} from "../core/schema";
+import {pointLine} from "../order/points";
+import type {Check, Patch, StoryChange} from "../core/schema";
 import {createIncrementalEngine, type ChangedRefs, type IncrementalEngine} from "../engine/incremental";
 import type {EngineInputs, WorldData} from "../engine/types";
+import {eventRank} from "../engine/events";
 import {carryPatch} from "../model/apply";
 import {sameJson} from "../core/stable-json";
 import {definitionKey} from "./affected";
-import {compareOrder, lineOf, lineTable, MAIN_LINE, type OrderPoint} from "./table";
+import {changeLine, compareOrder, lineTable, MAIN_LINE, type OrderPoint} from "./table";
 
 export {MAIN_LINE};
-
-/**
- * 合成事件（带过去的值）的写入版本：比任何真实的版本都大，排在切口的安放键上所有继承来的记录之后（DS 2）。远小于 2^53，比较
- * 不丢精度。
- */
-export const CARRY_VERSION = 2 ** 40;
 
 export interface LineView {
     readonly line: string;
     /** 这条线视图里作者的记录（`WorldData` 形状；条目、决策、建议与世界共用）；不含合成事件。 */
     readonly records: WorldData;
     readonly engine: IncrementalEngine;
-    /** 引擎输入里合成事件的 id（本线与看得到的祖先线的分叉 id）。 */
+    /** 引擎输入里合成事件的 id（本线与看得到的祖先线的分叉 id）；各自挂靠的切口在引擎输入的 `carryCut` 里。 */
     readonly synthetic: ReadonlySet<string>;
 }
 
@@ -81,7 +76,9 @@ export class LineSet {
     advance(inputs: EngineInputs, changed: ChangedRefs): LineSet {
         const records = this.#mainRecordsFor(inputs.world, changed);
         const main: LineView = {line: MAIN_LINE, records, engine: this.main.engine.update({...inputs, world: records}, changed), synthetic: new Set()};
-        const structural = changed.structural === true || inputs.registry.digest !== this.inputs.registry.digest || !sameOrder(inputs.order.ids, this.inputs.order.ids);
+        // 章序变了不算结构性变化：先后是全书键，与章序无关；只有读取位置的换算变，引擎实例各带一份章序，所以子线引擎也要换上新的。
+        const structural = changed.structural === true || inputs.registry.digest !== this.inputs.registry.digest;
+        const orderChanged = !sameOrder(inputs.order.ids, this.inputs.order.ids);
         const next = new LineSet(inputs, main, this.use);
         if (structural) {
             const dropped = [...this.#children].filter(([, view]) => view !== null).map(([line]) => ({line, reasons: ["structural"] as const}));
@@ -102,7 +99,7 @@ export class LineSet {
                 updates.push({line, reasons: ["structural"]});
                 continue;
             }
-            const result = next.#advanceLine(line, previous, parent, table, changed);
+            const result = next.#advanceLine(line, previous, parent, table, changed, orderChanged);
             next.#children.set(line, result.view);
             if (result.reasons.length > 0) updates.push({line, reasons: result.reasons});
         }
@@ -121,7 +118,7 @@ export class LineSet {
         let checks = previous.checks;
         for (const id of changed.changes ?? []) {
             const now = data.changes.get(id);
-            const keep = now !== undefined && lineOf(now.at) === MAIN_LINE ? now : undefined;
+            const keep = now !== undefined && changeLine(now) === MAIN_LINE ? now : undefined;
             if (changes.get(id) === keep) continue;
             if (changes === previous.changes) changes = new Map(changes);
             if (keep === undefined) (changes as Map<string, StoryChange>).delete(id);
@@ -129,17 +126,18 @@ export class LineSet {
         }
         for (const id of changed.checks ?? []) {
             const now = data.checks.get(id);
-            const keep = now !== undefined && lineOf(now.place) === MAIN_LINE ? now : undefined;
+            // 核对点的线是它的 `place` 的线，随所指变更的线走；变更换线极少见（线在新建时定下），不为它重扫全部核对点。
+            const keep = now !== undefined && pointLine(data.changes, now.place) === MAIN_LINE ? now : undefined;
             if (checks.get(id) === keep) continue;
             if (checks === previous.checks) checks = new Map(checks);
-            if (keep === undefined) (checks as Map<string, import("../core/schema").Check>).delete(id);
-            else (checks as Map<string, import("../core/schema").Check>).set(id, keep);
+            if (keep === undefined) (checks as Map<string, Check>).delete(id);
+            else (checks as Map<string, Check>).set(id, keep);
         }
         return {...data, changes, checks};
     }
 
     /** 一条建好的线推进到新输入；返回新的视图（没变时就是旧的）与原因。 */
-    #advanceLine(line: string, previous: LineView, parent: LineView, table: ReturnType<typeof lineTable>, changed: ChangedRefs): {view: LineView; reasons: UpdateReason[]} {
+    #advanceLine(line: string, previous: LineView, parent: LineView, table: ReturnType<typeof lineTable>, changed: ChangedRefs, orderChanged: boolean): {view: LineView; reasons: UpdateReason[]} {
         const {world} = this.inputs;
         const entry = table.lines.get(line)!;
         const reasons: UpdateReason[] = [];
@@ -162,8 +160,8 @@ export class LineSet {
             const now = table.visible(line, id) ? world.checks.get(id) : undefined;
             if (was === now) continue;
             if (checks === previous.records.checks) checks = new Map(checks);
-            if (now === undefined) (checks as Map<string, import("../core/schema").Check>).delete(id);
-            else (checks as Map<string, import("../core/schema").Check>).set(id, now);
+            if (now === undefined) (checks as Map<string, Check>).delete(id);
+            else (checks as Map<string, Check>).set(id, now);
             changedChecks.push(id);
         }
         const records: WorldData = {...world, changes, checks};
@@ -171,18 +169,22 @@ export class LineSet {
         // 合成事件里换了的：带过去的值变了，或继承来的祖线合成事件换了。先只算合成事件（几条），都没变时不复制整张表。
         const synthetic = this.#syntheticEvents(entry, parent, before.changes.get(entry.fork.id));
         const inputChanges: string[] = [];
-        for (const id of new Set([...previous.synthetic, ...synthetic.keys()])) {
-            if (before.changes.get(id) !== synthetic.get(id)) inputChanges.push(id);
+        for (const id of new Set([...previous.synthetic, ...synthetic.changes.keys()])) {
+            if (before.changes.get(id) !== synthetic.changes.get(id)) inputChanges.push(id);
         }
         if (changedChanges.length > 0 || changedChecks.length > 0) reasons.push("records");
         if (inputChanges.length > 0) reasons.push("carry");
         const entries = [...(changed.entries ?? [])];
         if (entries.length > 0) reasons.push("entries");
-        if (reasons.length === 0) return {view: previous, reasons};
+        if (reasons.length === 0) {
+            if (!orderChanged) return {view: previous, reasons};
+            // 只有章序变了：记录与结果都沿用，引擎换上新的章序（不算这条线“更新”了）。
+            return {view: {...previous, engine: previous.engine.update({...this.inputs, world: before}, {})}, reasons};
+        }
         // 只有条目变了：记录与合成事件都沿用，引擎输入的表不用重新复制。
-        const input: WorldData = reasons.length === 1 && reasons[0] === "entries" ? {...records, changes: before.changes, createdAt: before.createdAt} : this.#inputWorld(records, synthetic);
+        const input: WorldData = reasons.length === 1 && reasons[0] === "entries" ? {...records, changes: before.changes, createdAt: before.createdAt, ...(before.carryCut === undefined ? {} : {carryCut: before.carryCut})} : this.#inputWorld(records, synthetic);
         const engine = previous.engine.update({...this.inputs, world: input}, {entries, changes: [...changedChanges, ...inputChanges], checks: changedChecks});
-        return {view: {line, records, engine, synthetic: new Set(synthetic.keys())}, reasons};
+        return {view: {line, records, engine, synthetic: new Set(synthetic.changes.keys())}, reasons};
     }
 
     /**
@@ -190,18 +192,20 @@ export class LineSet {
      * 触发处、没有时切口那条变更套完之后；切口处不存在的地址跳过）。`previous` 是上一次的本线合成事件，带过去的值没变时沿用它
      * （同一个对象，更新时据此知道它没变）。
      */
-    #syntheticEvents(entry: NonNullable<ReturnType<ReturnType<typeof lineTable>["lines"]["get"]>>, parent: LineView, previous?: StoryChange): Map<string, StoryChange> {
+    #syntheticEvents(entry: NonNullable<ReturnType<ReturnType<typeof lineTable>["lines"]["get"]>>, parent: LineView, previous?: StoryChange): SyntheticEvents {
         const {world, order} = this.inputs;
         const {fork} = entry.fork;
         const cut = lineTable(world, order).point(fork.cut)!;
         const parentInput = parent.engine.inputs.world;
         const found = new Map<string, StoryChange>();
+        const cuts = new Map<string, string>();
         for (const id of parent.synthetic) {
             const inherited = parentInput.changes.get(id)!;
-            const rank = placementRank(order, inherited.at);
-            const point: OrderPoint | null = rank === null ? null : {rank, version: CARRY_VERSION, id};
+            const rank = eventRank(parentInput, inherited);
+            const point: OrderPoint | null = rank === null ? null : {rank, id};
             if (point === null || compareOrder(point, cut) > 0) continue;
             found.set(id, inherited);
+            cuts.set(id, parentInput.carryCut!.get(id)!);
         }
         const from = fork.trigger ?? fork.cut;
         const patches: Patch[] = [];
@@ -209,21 +213,19 @@ export class LineSet {
             const slot = parent.engine.slotAfter(from, address);
             if (slot !== null) patches.push(carryPatch(address, slot));
         }
-        const {line: _line, ...at} = world.changes.get(fork.cut)!.at as StoryChange["at"] & {line?: string};
-        const carried: StoryChange = previous !== undefined && sameJson(previous.patches, patches) && sameJson(previous.at, at) ? previous : {id: entry.fork.id, kind: "written", text: `从 ${entry.parent} 带过来`, at, told: [], involves: [], lines: [], links: [], patches, status: "active", by: {kind: "system"}};
+        // 合成事件的键取切口的键，位置在切口之后（侧 +2，`carryCut` 记它挂靠的切口）。
+        const at = world.changes.get(fork.cut)!.at!;
+        const carried: StoryChange = previous !== undefined && sameJson(previous.patches, patches) && previous.at === at ? previous : {id: entry.fork.id, booked: true, text: `从 ${entry.parent} 带过来`, at, told: [], involves: [], patches, status: "active", by: {kind: "system"}};
         found.set(carried.id, carried);
-        return found;
+        cuts.set(carried.id, fork.cut);
+        return {changes: found, cuts};
     }
 
-    /** 作者的记录加合成事件，合成事件的写入版本是 `CARRY_VERSION`。 */
-    #inputWorld(records: WorldData, synthetic: ReadonlyMap<string, StoryChange>): WorldData {
+    /** 作者的记录加合成事件；合成事件挂靠的切口记在 `carryCut` 里，引擎据此把它排在切口之后。 */
+    #inputWorld(records: WorldData, synthetic: SyntheticEvents): WorldData {
         const changes = new Map(records.changes);
-        const createdAt = new Map(this.inputs.world.createdAt);
-        for (const [id, change] of synthetic) {
-            changes.set(id, change);
-            createdAt.set(id, CARRY_VERSION);
-        }
-        return {...records, changes, createdAt};
+        for (const [id, change] of synthetic.changes) changes.set(id, change);
+        return {...records, changes, carryCut: synthetic.cuts};
     }
 
     /** 一条线的线视图：主线总在；子线存在且可建时第一次读到才建；不存在或不可建时为 undefined。读到一次就算用过一次（输出 9）。 */
@@ -309,8 +311,14 @@ export class LineSet {
         const checks = new Map([...world.checks].filter(([id]) => table.visible(line, id)));
         const records: WorldData = {...world, changes, checks};
         const synthetic = this.#syntheticEvents(entry, parent);
-        return {line, records, engine: createIncrementalEngine({...this.inputs, world: this.#inputWorld(records, synthetic)}), synthetic: new Set(synthetic.keys())};
+        return {line, records, engine: createIncrementalEngine({...this.inputs, world: this.#inputWorld(records, synthetic)}), synthetic: new Set(synthetic.changes.keys())};
     }
+}
+
+/** 一条线引擎输入里的合成事件，与各自挂靠的切口变更。 */
+interface SyntheticEvents {
+    readonly changes: Map<string, StoryChange>;
+    readonly cuts: Map<string, string>;
 }
 
 function sameOrder(a: readonly string[], b: readonly string[]): boolean {
@@ -319,10 +327,10 @@ function sameOrder(a: readonly string[], b: readonly string[]): boolean {
 
 /** 主线视图里的记录：安放在主线上的变更与核对点。没有一条记录带线时就是世界的数据本身（只有主线的作品不多一份表）。 */
 function mainRecords(data: WorldData): WorldData {
-    const onMain = (placement: {readonly line?: string}) => lineOf(placement as Parameters<typeof lineOf>[0]) === MAIN_LINE;
+    const checkOnMain = (check: Check) => pointLine(data.changes, check.place) === MAIN_LINE;
     let elsewhere = false;
-    for (const change of data.changes.values()) if (!onMain(change.at)) elsewhere = true;
-    for (const check of data.checks.values()) if (!onMain(check.place)) elsewhere = true;
+    for (const change of data.changes.values()) if (changeLine(change) !== MAIN_LINE) elsewhere = true;
+    for (const check of data.checks.values()) if (!checkOnMain(check)) elsewhere = true;
     if (!elsewhere) return data;
-    return {...data, changes: new Map([...data.changes].filter(([, change]) => onMain(change.at))), checks: new Map([...data.checks].filter(([, check]) => onMain(check.place)))};
+    return {...data, changes: new Map([...data.changes].filter(([, change]) => changeLine(change) === MAIN_LINE)), checks: new Map([...data.checks].filter(([, check]) => checkOnMain(check)))};
 }

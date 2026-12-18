@@ -11,7 +11,7 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 let tmp = "";
@@ -47,6 +47,7 @@ async function open(page: Page, project = true): Promise<void> {
     await page.goto(new URL(project ? "/?project=book" : "/", server.url).href);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(titlebar(page)).toBeVisible();
+    await enterIdeMode(page);
 }
 
 /** 打开 notes/a.md 并在正文末尾输入。 */

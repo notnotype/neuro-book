@@ -9,6 +9,7 @@ import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import type {JsonValue} from "@notnotype/nb-workflow";
 
+import {cosmosMediaKey} from "cosmos/plugins/media/shared/contracts";
 import {cosmosNetworkKey} from "cosmos/plugins/network/shared/contracts";
 import {cosmosSafeHtmlKey} from "cosmos/plugins/safe-html/shared/contracts";
 import {cosmosSecretsKey} from "cosmos/plugins/secrets/shared/contracts";
@@ -114,6 +115,7 @@ export const rssBackendPlugin: PluginDefinition = {
             {key: cosmosStorageKey},
             {key: cosmosSecretsKey},
             {key: cosmosNetworkKey},
+            {key: cosmosMediaKey},
             {key: cosmosSafeHtmlKey},
             {key: cosmosSettingsKey},
             {key: cosmosWorkflowsKey},
@@ -132,6 +134,7 @@ export const rssBackendPlugin: PluginDefinition = {
                 storage,
                 secrets: context.services.require(cosmosSecretsKey),
                 network: context.services.require(cosmosNetworkKey),
+                media: context.services.require(cosmosMediaKey),
                 safeHtml: context.services.require(cosmosSafeHtmlKey),
                 settings,
                 clock,

@@ -26,11 +26,11 @@ const plot = (props: Record<string, unknown>) => {
 describe("PlotList", () => {
     it("每行写位置、文字、标记与对这个条目的改动；点文字发 open，“再显示”发 more", async () => {
         const wrapper = plot({remaining: 4, rows: [
-            {id: "c2", where: "第 3 章", text: "她会离开学院", flags: ["plan"], patches: []},
+            {id: "c2", where: "第 3 章", text: "她会离开学院", flags: ["unbooked"], patches: []},
             {id: "c1", where: "第 2 章", text: "买了书", flags: ["held"], patches: ["存款 −300"]},
         ]});
         const rows = wrapper.findAll("[data-change]");
-        expect(rows.map((row) => row.text())).toEqual(["第 3 章她会离开学院计划", "第 2 章买了书待定存款 −300"]);
+        expect(rows.map((row) => row.text())).toEqual(["第 3 章她会离开学院未发生", "第 2 章买了书待定存款 −300"]);
         await rows[1]!.get("button").trigger("click");
         expect(wrapper.emitted("open")).toEqual([["c1"]]);
         await wrapper.findAll("button").at(-1)!.trigger("click");

@@ -68,7 +68,7 @@ export const fixtures: LabFixture[] = [
         component: "FeedbackWindow",
         scenes: [
             {id: "from-help", label: "从帮助菜单打开：新的空白草稿，光标落正文", input: {props: {issueCount: 0}, model: {open: true}}},
-            {id: "from-card-review", label: "从卡片“审阅”打开：Agent 起草的草稿，带“AI 助手起草”", input: {props: {issueCount: 0}, model: {open: true}}},
+            {id: "from-card-review", label: "从卡片“审阅”打开：Agent 起草的草稿，带“写作助手起草”", input: {props: {issueCount: 0}, model: {open: true}}},
             {id: "preview", label: "发送前确认：对照板、可折叠原文、可勾环境", input: {props: {issueCount: 0}, model: {open: true}}},
             {id: "preview-uncertain", label: "发送前确认，点“发送”回“结果不明”（控件里可改结局）", input: {props: {issueCount: 0}, model: {open: true}}},
             {id: "preview-returned", label: "发送前确认，点“发送”被退回：回编辑页、页脚写原因", input: {props: {issueCount: 0}, model: {open: true}}},

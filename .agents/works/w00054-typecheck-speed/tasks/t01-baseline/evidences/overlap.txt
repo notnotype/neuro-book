@@ -1,0 +1,114 @@
+程序	本包源码	其它工作区包源码	依赖声明
+cosmos tsconfig.json	134	252	1696
+cosmos tsconfig.web.json	90	420	1044
+cosmos tsconfig.browser-test.json	145	487	1211
+dev-panel tsconfig.json	147	4	316
+dev-panel tsconfig.core.json	43	0	244
+dev-panel tsconfig.web.json	103	188	134
+dev-panel tsconfig.web-tests.json	52	7	297
+file-snapshot-cache tsconfig.json	10	0	820
+nb-agent-ui tsconfig.json	61	154	1063
+nb-agent-ui tsconfig.vue.json	138	183	340
+nb-canon tsconfig.json	114	22	724
+nb-file-lock tsconfig.json	4	4	243
+nb-flock tsconfig.json	3	3	242
+nb-form tsconfig.json	22	3	639
+nb-form tsconfig.vue.json	52	112	720
+nb-harness tsconfig.json	265	28	1080
+nb-history tsconfig.json	24	0	276
+nb-host tsconfig.json	51	44	660
+nb-host tsconfig.browser.json	10	38	485
+nb-layout tsconfig.json	70	2	461
+nb-layout tsconfig.vue.json	93	0	165
+nb-layout e2e/tsconfig.json	6	1	300
+nb-markdown tsconfig.json	19	9	249
+nb-markdown tsconfig.vue.json	128	293	457
+nb-markdown-core tsconfig.json	15	1	251
+nb-memory tsconfig.json	25	0	258
+nb-models tsconfig.json	31	126	956
+nb-models tsconfig.browser.json	9	45	485
+nb-page-agent tsconfig.json	23	0	697
+nb-page-agent e2e/tsconfig.json	29	1	663
+nb-plugin-format tsconfig.json	35	38	682
+nb-profile tsconfig.json	12	3	655
+nb-reader tsconfig.json	17	7	252
+nb-reader tsconfig.vue.json	62	107	197
+nb-runtime tsconfig.json	75	0	680
+nb-runtime tsconfig.browser.json	47	0	485
+nb-session tsconfig.json	5	3	258
+nb-site-bff tsconfig.json	10	16	688
+nb-site-contract-tests tsconfig.json	53	64	640
+nb-site-feedback tsconfig.json	18	15	613
+nb-site-feedback-contract tsconfig.json	15	0	639
+nb-site-identity tsconfig.json	108	21	1340
+nb-site-identity-contract tsconfig.json	20	0	639
+nb-site-market tsconfig.json	73	93	732
+nb-site-market-contract tsconfig.json	10	0	639
+nb-site-market-web tsconfig.json	73	208	510
+nb-site-market-web tsconfig.tests.json	27	11	1236
+nb-site-market-web e2e/tsconfig.json	24	9	697
+nb-site-novels tsconfig.json	32	47	705
+nb-site-novels-contract tsconfig.json	12	0	639
+nb-site-novels-web tsconfig.json	98	268	608
+nb-site-novels-web tsconfig.tests.json	15	19	1242
+nb-site-novels-web e2e/tsconfig.json	9	11	697
+nb-site-rate-limit tsconfig.json	2	0	242
+nb-site-server tsconfig.json	48	300	1500
+nb-site-shell tsconfig.json	26	99	176
+nb-site-shell tsconfig.tests.json	2	1	884
+nb-site-telemetry tsconfig.json	32	17	756
+nb-site-telemetry-contract tsconfig.json	19	0	639
+nb-site-web tsconfig.json	131	170	519
+nb-site-web tsconfig.tests.json	41	52	1298
+nb-site-web e2e/tsconfig.json	25	50	697
+nb-story tsconfig.json	162	160	1334
+nb-story tsconfig.core.json	39	19	692
+nb-story tsconfig.web.json	106	434	731
+nb-story tsconfig.web-test.json	50	110	858
+nb-story e2e/tsconfig.json	9	3	300
+nb-time tsconfig.json	16	0	258
+nb-tree tsconfig.json	10	1	242
+nb-tree tsconfig.vue.json	11	166	195
+nb-ui tsconfig.json	190	1	1312
+nb-ui playground	141	0	817
+nb-workbench-layout tsconfig.json	17	24	243
+nb-workbench-layout tsconfig.vue.json	12	168	198
+neuro-book tsconfig.json	1802	569	2060
+neuro-book tsconfig.web.json	1747	822	1318
+neuro-book tsconfig.browser-test.json	1846	869	1540
+neuro-book-contracts tsconfig.json	29	0	1327
+neuro-book-test-support tsconfig.json	20	0	793
+owned-process tsconfig.json	19	2	849
+scripts scripts/tsconfig.json	27	4	422
+
+全仓：工作区源码文件 6549 个，各程序合计装入 16753 次，平均每个文件查 2.6 遍
+  查 1 遍的文件 3573 个
+  查 2 遍的文件 1156 个
+  查 3 遍的文件 850 个
+  查 4 遍的文件 258 个
+  查 5 遍的文件 143 个
+  查 6 遍的文件 68 个
+  查 7 遍的文件 46 个
+  查 8 遍的文件 74 个
+  查 9 遍的文件 7 个
+  查 10 遍的文件 120 个
+  查 11 遍的文件 25 个
+  查 12 遍的文件 42 个
+  查 13 遍的文件 32 个
+  查 14 遍的文件 7 个
+  查 15 遍的文件 2 个
+  查 16 遍的文件 26 个
+  查 17 遍的文件 2 个
+  查 18 遍的文件 89 个
+  查 19 遍的文件 20 个
+  查 22 遍的文件 4 个
+  查 25 遍的文件 1 个
+  查 27 遍的文件 1 个
+  查 28 遍的文件 2 个
+  查 35 遍的文件 1 个
+
+neuro-book 三个程序的工作区源码：tsconfig.json 2371，tsconfig.web.json 2569，tsconfig.browser-test.json 2715
+  tsconfig.json 与 tsconfig.web.json 重叠 1148
+  tsconfig.json 与 tsconfig.browser-test.json 重叠 1298
+  tsconfig.web.json 与 tsconfig.browser-test.json 重叠 2045
+  三个并集 4274，合计 7655

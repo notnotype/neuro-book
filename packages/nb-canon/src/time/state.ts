@@ -12,9 +12,9 @@
 import {placementMismatches} from "@notnotype/nb-time";
 
 import {compareIds} from "../core/ids";
-import {placementRank, positionRank, rankBefore, type ChapterOrder} from "../core/position";
-import type {ReadPosition} from "../core/schema";
+import {rankBefore, type Rank} from "../core/position";
 import {canonicalJson} from "../core/stable-json";
+import {timeGroups} from "../order/groups";
 import {buildNetwork, type BuiltNetwork, type TimeInput, type TimeSettings} from "./network";
 import {ROLLBACK_POINT, type RollbackMismatch, type RollbackSpec} from "./rollback";
 
@@ -56,10 +56,10 @@ export interface RollbackLine {
 }
 
 /**
- * 一份数据在一份设置与一个模式上的时间状态。`data` 是缓存的身份：同一版本的世界（含只换了选项的）共用它；`plans` 是按计划模式
- * 加进来的计划，由调用方按全书当前进展算好（同一份数据上它也一样）。
+ * 一份数据在一份设置与一个模式上的时间状态。`data` 是缓存的身份：同一版本的世界（含只换了选项的）共用它。先后是全书键，
+ * 与章序无关，所以缓存键里没有章序。
  */
-export function timeState(data: object, input: TimeInput, settings: TimeSettings, mode: "actual" | "planned", plans: readonly string[], rollback?: RollbackLine): TimeState {
+export function timeState(data: object, input: TimeInput, settings: TimeSettings, mode: "actual" | "planned", rollback?: RollbackLine): TimeState {
     let bySettings = states.get(data);
     if (bySettings === undefined) {
         bySettings = new WeakMap();
@@ -70,18 +70,18 @@ export function timeState(data: object, input: TimeInput, settings: TimeSettings
         byMode = new Map();
         bySettings.set(settings, byMode);
     }
-    // 对不上要看章序：章序调整以后数据没变、章序变了，键里带上章序。按计划模式的事件集还看计划的进展（引擎随登记重建时会变），
-    // 键里带上计入的计划。
-    const key = `${mode}|${input.order.ids.join("\u0000")}|${plans.join("\u0000")}${rollback === undefined ? "" : `|${rollback.line}|${rollback.fork}|${String(idOfState(rollback.parent))}`}`;
+    const key = `${mode}${rollback === undefined ? "" : `|${rollback.line}|${rollback.fork}|${String(idOfState(rollback.parent))}`}`;
     let state = byMode.get(key);
     if (state === undefined) {
-        const built = buildNetwork(input, settings, mode === "planned" ? plans : [], rollback === undefined ? undefined : {line: rollback.line, spec: {fork: rollback.fork, cut: rollback.cut, trigger: rollback.trigger, back: rollback.back, parent: rollback.parent.built.network}});
+        const built = buildNetwork(input, settings, mode, rollback === undefined ? undefined : {line: rollback.line, spec: {fork: rollback.fork, cut: rollback.cut, trigger: rollback.trigger, back: rollback.back, parent: rollback.parent.built.network}});
+        // 同一个同时组里的两件事不比先后（输出 5）。
+        const {groupOf} = timeGroups(input.changes);
         const changeOf = (ref: string) => ref.slice(0, ref.indexOf("|"));
         const items: TimePendingItem[] = [
             // 所涉的事：说法所在的变更，加环经过的事（被 `of` 指到的事也在环上，截取要看它们，输出 14）。
             ...built.network.conflicts.map((conflict): TimePendingItem => ({kind: "time-conflict", statements: [...new Set(conflict.refs)].sort(), changes: [...new Set([...conflict.refs.map(changeOf), ...conflict.events.map((event) => (event === ROLLBACK_POINT && rollback !== undefined ? rollback.cut : event))])].sort(compareIds)})),
             ...built.assembled.invalid.map((invalid): TimePendingItem => ({kind: "time-invalid", change: invalid.event, statement: invalid.ref, reason: invalid.reason, ...(invalid.involves === undefined ? {} : {involves: invalid.involves})})),
-            ...placementMismatches(built.network, built.assembled.constraints).map((item): TimePendingItem => ({kind: "time-placement-mismatch", change: item.event, partner: item.partner, count: item.count, criterion: item.criterion})),
+            ...placementMismatches(built.network, built.assembled.constraints, groupOf).map((item): TimePendingItem => ({kind: "time-placement-mismatch", change: item.event, partner: item.partner, count: item.count, criterion: item.criterion})),
         ];
         if (rollback !== undefined) {
             const item = (reason: RollbackMismatch | "cut-after-back"): TimePendingItem => ({kind: "fork-time-mismatch", line: rollback.line, fork: rollback.fork, change: rollback.cut, reason});
@@ -108,13 +108,10 @@ export function timeItemKey(item: TimePendingItem): string {
     return item.kind === "time-conflict" ? `time-conflict:${canonicalJson(item.statements)}` : item.kind === "time-invalid" ? `time-invalid:${item.statement}|${item.reason}` : item.kind === "fork-time-mismatch" ? `fork-time-mismatch:${item.fork}|${item.reason}` : `time-mismatch:${item.change}`;
 }
 
-/** 随读取位置截取（输出 14）：所涉的事都安放在读取位置之前的才列。未排章的计划没有安放，不列。 */
-export function truncateTime(items: readonly TimePendingItem[], placementOf: (change: string) => Parameters<typeof placementRank>[1] | undefined, order: ChapterOrder, position: ReadPosition): TimePendingItem[] {
-    const limit = positionRank(order, position);
-    if (limit === null) return [];
+/** 随读取位置截取（输出 14）：所涉的事都在读取位置之前的才列；没有先后键的事没有位置，不列。 */
+export function truncateTime(items: readonly TimePendingItem[], rankOf: (change: string) => Rank | null, limit: Rank): TimePendingItem[] {
     return items.filter((item) => timeItemChanges(item).every((change) => {
-        const at = placementOf(change);
-        const rank = at === undefined ? null : placementRank(order, at);
+        const rank = rankOf(change);
         return rank !== null && rankBefore(rank, limit);
     }));
 }

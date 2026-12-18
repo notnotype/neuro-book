@@ -6,6 +6,7 @@ import type {CanonReadView, Mode, ReadPosition, StoryChange} from "@notnotype/nb
 
 import {DEFAULT_SECRECY, ENTRY_TYPES, MARK_IDS, type Secrecy} from "../../shared/declarations";
 import type {InstructionSnapshot} from "../../shared/instructions";
+import {allTellings, isPositionFailure} from "../change-index";
 import {decisionHangsOn} from "../decisions";
 import {foreshadowIndex} from "../foreshadowing";
 import {firstReveal, knowingIndex, readerKnowing, type KnowingRow} from "../knowledge";
@@ -79,11 +80,22 @@ export interface RevealDependencies {
     readonly instructions: readonly string[];
 }
 
-/** 改揭晓章的依赖：对知识点 K，哪些计划带指向 K 的揭示、哪些悬念以 K 为答案（连同节点）、哪些决策挂在 K 上（含读者守卫）、哪些章的写作指示文字里出现了 K 的名字。 */
+/** 改揭晓章的依赖：对知识点 K，哪些定了没写的拍带指向 K 的揭示（带讲述所在的章）、哪些悬念以 K 为答案（连同节点）、哪些决策挂在 K 上（含读者守卫）、哪些章的写作指示文字里出现了 K 的名字。 */
 export function revealDependencies(view: CanonReadView, point: string, instructions: readonly InstructionSnapshot[]): RevealDependencies {
     const last = view.chapters.at(-1);
     const position: ReadPosition = last === undefined ? {kind: "initial"} : {kind: "chapter", chapter: last, edge: "end"};
-    const plans = (view.changes({kind: "plan", status: "active"}) as readonly StoryChange[]).flatMap((plan) => plan.told.flatMap((telling) => (telling.marks ?? []).filter((mark) => mark.kind === MARK_IDS.reveal && mark.version === 1 && mark.point === point).map((mark) => ({plan: plan.id, chapter: plan.at.kind === "chapter" ? plan.at.chapter : null, mode: String(mark.mode)}))));
+    const settled = new Set(view.changes({certainty: "settled", status: "active", discarded: false}).map((change: StoryChange) => change.id));
+    const plans: {plan: string; chapter: string | null; mode: string}[] = [];
+    for (const item of allTellings(view)) {
+        if (item.owner.kind !== "change" || item.telling.edge !== undefined || !settled.has(item.owner.id)) continue;
+        const unwritten = item.telling.source === "outline" || (item.telling.source === "chapter" && item.located.kind === "lost");
+        if (!unwritten) continue;
+        for (const mark of item.telling.marks ?? []) {
+            if (mark.kind === MARK_IDS.reveal && mark.version === 1 && mark.point === point) {
+                plans.push({plan: item.owner.id, chapter: item.telling.chapter ?? null, mode: String(mark.mode)});
+            }
+        }
+    }
     const index = foreshadowIndex(view, position, "actual");
     const until = last === undefined ? null : ({chapter: last, edge: "end"} as const);
     const foreshadows = (index.answeredBy.get(point) ?? []).map((foreshadow) => ({
@@ -93,7 +105,7 @@ export function revealDependencies(view: CanonReadView, point: string, instructi
     }));
     const decisions = view.decisions().filter((decision) => decisionHangsOn(decision, point)).map((decision) => decision.id);
     const read = view.entry(point, position, "actual");
-    const name = read === null || read === "chapter-not-found" ? null : read.name;
+    const name = read === null || isPositionFailure(read) ? null : read.name;
     const inText = (snapshot: InstructionSnapshot) => name !== null && [snapshot.readerChange, snapshot.tone, snapshot.opening, snapshot.ending, snapshot.other, ...(snapshot.avoid ?? [])].some((text) => text?.includes(name) === true);
     return {plans, foreshadows, decisions, instructions: instructions.filter(inText).map((snapshot) => snapshot.chapter)};
 }

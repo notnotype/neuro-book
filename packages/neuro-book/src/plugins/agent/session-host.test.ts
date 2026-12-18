@@ -327,6 +327,16 @@ describe("打开会话（输出 5）", () => {
     }, 40_000);
 });
 
+describe("输入框的草稿跨实例（workbench-shell 输出 47：搭子与消息视图轮流画同一会话）", () => {
+    test("打进去的字留在交给新输入框的草稿里，版本不变（已挂着的不重载）", async () => {
+        const w = await world();
+        const h = await started(w);
+        const before = h.ctx().composer.draft.version;
+        h.host.act({type: "composer.draftChanged", text: "写了一半"});
+        expect(h.ctx().composer.draft).toEqual({text: "写了一半", version: before});
+    });
+});
+
 describe("发送、稍后发送与停止（输出 6）", () => {
     test("明确被拒：撤掉，文字放回输入框，说明原因", async () => {
         const w = await world();

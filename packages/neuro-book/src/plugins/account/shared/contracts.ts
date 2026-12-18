@@ -1,0 +1,120 @@
+/**
+ * `nbook.account` 的合同（docs/specs/runtime/account-login.md）：两项设置、登录状态的记录与远程服务 `nbook.account/account`。
+ * 两端共用，不碰 DOM、Bun 与 Node API。
+ */
+
+import {Type} from "typebox";
+import type {Static} from "typebox";
+
+import {defineRemoteService} from "@notnotype/nb-runtime/remote";
+
+import {defineSetting} from "nbook/shared/settings";
+import {defineRecord} from "nbook/shared/storage";
+
+/** 官方站上登记的 NeuroBook 公开客户端 id（不是密钥，写在代码里没有问题）。 */
+export const OFFICIAL_CLIENT_ID = "qAbNwwsdhosZMIXZBinXMGDYjjZLfeAE";
+
+/** 官方站账号服务的签发者地址（origin）；缺省是生产站。 */
+export const issuerSetting = defineSetting({
+    plugin: "nbook.account",
+    name: "issuer",
+    schema: Type.String(),
+    default: "https://account.neurobook.net",
+    title: {"zh-CN": "账号服务地址", "en-US": "Account service address"},
+    description: {"zh-CN": "官方站账号服务的地址（只写到域名与端口）；登录与退出都找它。", "en-US": "Address of the official account service (host and port only); sign-in and sign-out go through it."},
+    layers: ["user"],
+});
+
+/**
+ * 登记在官方站的公开客户端 id（公开客户端：没有密钥，走 PKCE；回调 `http://127.0.0.1/api/nbook.account/callback`）。
+ * 缺省是正式站上登记的那个；用户层可覆盖（切到测试站时换成测试站的），显式写成空串表示关掉登录，登录按钮不可用。
+ */
+export const clientIdSetting = defineSetting({
+    plugin: "nbook.account",
+    name: "clientId",
+    schema: Type.String(),
+    default: OFFICIAL_CLIENT_ID,
+    title: {"zh-CN": "账号客户端 id", "en-US": "Account client id"},
+    description: {"zh-CN": "本应用在官方站登记的客户端 id；写成空串则不能登录。", "en-US": "The client id this app is registered under at the official site; sign-in is unavailable when set to an empty string."},
+    layers: ["user"],
+});
+
+const Profile = Type.Object({sub: Type.String({minLength: 1}), username: Type.Union([Type.String(), Type.Null()]), name: Type.Union([Type.String(), Type.Null()])}, {additionalProperties: false});
+
+/**
+ * 持久化的登录状态：用户 user 分区的一条记录（服务端入口独占读写，令牌不进作品目录、不发往浏览器）。官方站不发刷新令牌，
+ * 访问令牌 1 小时后过期，过期后保留资料、要求重新登录。
+ */
+export const SessionSchema = Type.Object({
+    profile: Profile,
+    accessToken: Type.String({minLength: 1}),
+    /** 访问令牌过期的时刻（毫秒时间戳）。 */
+    expiresAt: Type.Number(),
+    signedInAt: Type.Number(),
+    /** 是哪个签发者与客户端发的：设置改了就当作没有登录（别的站发的令牌不能拿去问新站）。 */
+    issuer: Type.String(),
+    clientId: Type.String(),
+}, {additionalProperties: false});
+export type Session = Static<typeof SessionSchema>;
+
+export const ACCOUNT_RECORD = defineRecord({
+    key: "account.state",
+    scope: "user",
+    locality: "shared",
+    version: 1,
+    schema: Type.Object({
+        /** 用户在引导里选了“先不登录”；登录成功后清掉。 */
+        skipped: Type.Boolean(),
+        session: Type.Union([SessionSchema, Type.Null()]),
+    }, {additionalProperties: false}),
+});
+
+export type AccountPhase = "signed-out" | "pending" | "signed-in" | "expired";
+
+export const AccountStatusSchema = Type.Object({
+    phase: Type.Union([Type.Literal("signed-out"), Type.Literal("pending"), Type.Literal("signed-in"), Type.Literal("expired")]),
+    /** 这个版本配置了登录（客户端 id 非空且签发者地址合格）；没有时界面不给登录入口。 */
+    configured: Type.Boolean(),
+    skipped: Type.Boolean(),
+    /** `signed-in` 与 `expired` 时有；`expired` 保留上次的资料，让界面写“某某，请重新登录”。 */
+    account: Type.Union([Profile, Type.Null()]),
+    expiresAt: Type.Union([Type.Number(), Type.Null()]),
+    /** 最近一次登录失败的原因码；开始新的登录、成功或退出时清掉。 */
+    lastError: Type.Union([Type.String(), Type.Null()]),
+    /** 免费额度位：额度服务上线前恒为 null，界面按“没有额度信息”处理。 */
+    quota: Type.Null(),
+}, {additionalProperties: false});
+export type AccountStatus = Static<typeof AccountStatusSchema>;
+
+const Empty = Type.Object({}, {additionalProperties: false});
+
+export const accountRemoteContract = defineRemoteService({
+    id: "nbook.account/account",
+    version: 1,
+    provider: "server",
+    callers: ["browser", "tui"],
+    methods: {
+        status: {input: Empty, output: AccountStatusSchema, effect: "read"},
+        /**
+         * 开始登录：返回要在浏览器里打开的授权地址。`origin` 是发起页面的 origin（回调要回到这个服务端，端口取它的）。
+         * 之后界面轮询 `status`：`pending` 变成 `signed-in` 或带 `lastError` 的 `signed-out`。
+         */
+        login: {
+            input: Type.Object({origin: Type.String({minLength: 1})}, {additionalProperties: false}),
+            output: Type.Object({url: Type.String()}, {additionalProperties: false}),
+            effect: "write",
+            errors: {
+                "not-configured": Empty,
+                "invalid-origin": Empty,
+                "invalid-issuer": Empty,
+                "discovery-failed": Type.Object({detail: Type.String()}, {additionalProperties: false}),
+            },
+        },
+        /** 放弃进行中的登录。 */
+        cancel: {input: Empty, output: Empty, effect: "write"},
+        /** 退出：先清本地，再向官方站撤销令牌（失败只记诊断，不影响退出）。 */
+        logout: {input: Empty, output: Type.Object({revoked: Type.Boolean()}, {additionalProperties: false}), effect: "write"},
+        /** 记下“先不登录”（引导里的跳过）；`skipped: false` 取消。 */
+        skip: {input: Type.Object({skipped: Type.Boolean()}, {additionalProperties: false}), output: Empty, effect: "write"},
+    },
+});

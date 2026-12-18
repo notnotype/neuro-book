@@ -5,13 +5,16 @@
  *
  * 有意留下的几种样子（docs/specs/canon/model.md 的因果边与 plot/author-ui.md 的待收编）：
  * - 前史一条主链，中间两处多因汇合（被安排到亲戚家、回家接星瑾）；
- * - 一处时序倒置：第 1 章的银行提醒以第 2 章办的那张卡为前因；
+ * - 没有时序倒置：因只能早于果（revisions.md 输出 28），原先“第 1 章的银行提醒以第 2 章办的那张卡为前因”的边写不进去（不带
+ *   `adjust` 会被拒收 `causal-inverted`），样本里不连这条边，银行提醒是一条没有前因的已写拍；
  * - 一条独立日常（工资到账）；
- * - 未排章里一条无根拍（适度示弱，后面接着“给面子”）与一条未接因（说心里话）；第 4 章一条计划也是未接因（便利店）；
+ * - 未排章里一条无根拍（适度示弱，后面接着“给面子”）与一条未接因（说心里话）；第 4 章一条没发生的情节也是未接因（便利店）；
  * - 已写、有前因、没有后果的几拍（悬尾未接）。
+ *
+ * 第 4、5 章的三拍是“定了、没记账”（还没发生）的情节，讲述是细纲，先后由第一次讲到时排；前因里的 `tmp:` 是同一次写入里新建的拍。
  */
 
-import type {Placement, StoryChangeDraft, WriteRequest} from "@notnotype/nb-canon";
+import type {StoryChangeDraft, WriteRequest} from "@notnotype/nb-canon";
 import type {WorldService} from "@notnotype/nb-canon/node";
 
 import {uniqueOrders} from "./sample-orders";
@@ -39,15 +42,16 @@ export async function writeStorySample(service: WorldService, changeOf: (text: s
     const link = (text: string, causes: readonly string[]): Puts[number] => {
         const id = changeOf(text);
         const before = service.object({kind: "change", id}).object as Stored;
-        return {ref: {kind: "change", id}, after: {...before, causedBy: causes.map(changeOf)}};
+        return {ref: {kind: "change", id}, after: {...before, causedBy: causes.map((cause) => ({change: changeOf(cause)}))}};
     };
     const mark = (text: string): Puts[number] => {
         const id = changeOf(text);
         const before = service.object({kind: "change", id}).object as Stored;
         return {ref: {kind: "change", id}, after: {...before, standalone: true}};
     };
-    const plan = (id: string, at: Placement, text: string, causedBy: readonly string[]): Puts[number] => {
-        const draft: StoryChangeDraft = {id, kind: "plan", text, at, told: [], involves: [], lines: [], links: [], patches: [], status: "active", by: {kind: "author"}, causedBy: causedBy.map((cause) => (cause.startsWith("tmp:") ? cause : changeOf(cause)))};
+    /** 还没发生的情节：定了、没记账，讲述是那一章的细纲。 */
+    const plan = (id: string, chapter: string, anchor: string, text: string, causedBy: readonly string[]): Puts[number] => {
+        const draft: StoryChangeDraft = {id, text, told: [{source: "outline", chapter, anchor}], involves: [], patches: [], status: "active", by: {kind: "author"}, causedBy: causedBy.map((cause) => ({change: cause.startsWith("tmp:") ? cause : changeOf(cause)}))};
         return {ref: {kind: "change", id}, after: draft};
     };
 
@@ -87,8 +91,6 @@ export async function writeStorySample(service: WorldService, changeOf: (text: s
         link("滤镜散开，镜子里是银白长发的女孩", [filterOff]),
         link(reading, [breakfast]),
         link(askHui, [reading]),
-        // 倒置：第 1 章的提醒以第 2 章办的卡为前因。
-        link("银行的月度提醒里提到做魔法少女那几年", [card]),
         link(card, [askHui]),
         link(cake, [askHui]),
         link(disguise, [cake]),
@@ -102,9 +104,9 @@ export async function writeStorySample(service: WorldService, changeOf: (text: s
         link("星瑾在自己房间发现那只魔偶", [escaped]),
         link("给面子，但别惯", ["适度示弱，搞砸"]),
         mark("工资到账，三千左右"),
-        plan("tmp:p4a", {kind: "chapter", chapter: "4", key: 10}, "星瑕替星瑾开家长会，走廊撞见当年经手档案的旧部下", ["星瑾把卡推回来"]),
-        plan("tmp:p4b", {kind: "chapter", chapter: "4", key: 20}, "放学顺路在便利店帮星瑾挑创可贴与暖贴", []),
-        plan("tmp:p5a", {kind: "chapter", chapter: "5", key: 10}, "魔法少女部巡检组突然下令重查旧址魔偶", ["tmp:p4a", "星瑾在自己房间发现那只魔偶"]),
+        plan("tmp:p4a", "4", "家长会", "星瑕替星瑾开家长会，走廊撞见当年经手档案的旧部下", ["星瑾把卡推回来"]),
+        plan("tmp:p4b", "4", "便利店", "放学顺路在便利店帮星瑾挑创可贴与暖贴", []),
+        plan("tmp:p5a", "5", "巡检组", "魔法少女部巡检组突然下令重查旧址魔偶", ["tmp:p4a", "星瑾在自己房间发现那只魔偶"]),
     ];
     const result = await service.publish({requestId: "xingxia-story-因果", by: {kind: "author"}, what: "edit", title: "因果与分卷", baseVersion: service.status().version, puts: uniqueOrders(service, puts)});
     if (!result.ok) throw new Error(`因果样本发布失败：${JSON.stringify(result.failure)}`);

@@ -28,7 +28,12 @@ export interface Replayed {
     readonly texts: ReadonlyMap<string, string>;
 }
 
-const label = (position: ReadPosition): string => (position.kind === "initial" ? "初值" : `${position.chapter} ${position.edge === "start" ? "开头" : "末尾"}`);
+const label = (position: ReadPosition): string => {
+    if (position.kind === "initial") return "初值";
+    // 样本只在章的开头与末尾读；点只是类型上可能出现，写出来不会与章的标签混。
+    if (position.kind !== "chapter") return `${position.kind === "before" ? "之前" : "之后"} ${position.change}`;
+    return `${position.chapter} ${position.edge === "start" ? "开头" : "末尾"}`;
+};
 
 export function ports(root: string, sample: PrototypeSample, texts: Map<string, string>): ServicePorts {
     // 原型的小模型是查表：同样的起点与事件给同样的一句话；表里没有的，原型把事件拼起来。
@@ -53,7 +58,6 @@ export async function replay(root: string, sample: PrototypeSample): Promise<Rep
     if ("code" in opened) throw new Error(opened.code);
     const ids = new IdMap();
     // 章序调整是第 1 次修订；原型的修订从样本的第一项算起。
-    const written = new Map<string, string>();
     for (const [index, item] of sample.items.entries()) {
         for (const [chapter, file] of Object.entries(item.files ?? {})) {
             if (file.text === undefined) continue;
@@ -64,7 +68,7 @@ export async function replay(root: string, sample: PrototypeSample): Promise<Rep
         const draft = item.draft as Parameters<typeof toRequest>[0];
         const result = draft.reverts !== undefined
             ? await opened.revert(ids.revision(draft.reverts), false, {requestId: `xingxia-${String(index + 1)}`, by: draft.by, title: draft.title})
-            : await opened.publish(toRequest(draft, index, ids, sample, opened.status().version, written));
+            : await opened.publish(toRequest(draft, index, ids, sample, opened.status().version));
         if (!result.ok) throw new Error(`样本第 ${String(index + 1)} 项“${item.label}”发布失败：${JSON.stringify(result.failure)}`);
         ids.learn(result.ids, result.revision.id);
     }

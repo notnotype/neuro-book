@@ -5,7 +5,7 @@
  */
 import {computed, onBeforeUnmount, shallowRef, watch} from "vue";
 
-import {Banner, Button, ContextMenu, EmptyState} from "@notnotype/nb-ui/components";
+import {Button, ContextMenu, EmptyState} from "@notnotype/nb-ui/components";
 import {findByPrefix, navigate, prune, rowIndent, TYPEAHEAD_RESET} from "@notnotype/nb-tree";
 import type {MotionNote, TreeKey} from "@notnotype/nb-tree";
 import {VirtualTree} from "@notnotype/nb-tree/vue";
@@ -252,9 +252,6 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
 
 <template>
     <div class="flex h-full min-h-0 min-w-0 flex-col">
-        <Banner v-if="props.disconnected" tone="warning" role="status" :message="text('world.disconnected')">
-            <template #actions><Button variant="primary" size="sm" @click="emit('retry')">{{ text("world.retry") }}</Button></template>
-        </Banner>
         <!-- 空状态与读取占位不进树：给它们一个自己的滚动层，矮侧栏里新建按钮不被裁掉（视图 layout: "fill"，外壳不替它滚）。 -->
         <div v-if="rootState !== 'tree'" class="min-h-0 flex-1 overflow-y-auto">
             <p v-if="rootState === 'loading'" class="px-3 py-2 text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.loading") }}</p>
@@ -274,7 +271,6 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
             </EmptyState>
             <p v-else-if="rootState === 'empty'" class="px-3 py-2 text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("entries.empty") }}</p>
         </div>
-        <!-- 树自己是滚动层（叠加滚动条在共用树里）：断开的横幅留在它上面、不跟着滚。 -->
         <VirtualTree
             v-else
             class="min-h-0 flex-1"
@@ -329,6 +325,14 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
                 </div>
             </template>
         </VirtualTree>
+        <!-- 停在树下面：出现时只缩短树的视口，行不移动。播报区一直挂着。 -->
+        <div role="status" class="shrink-0">
+            <div v-if="props.disconnected" class="flex flex-wrap items-center gap-2 border-t border-[var(--divider)] bg-[var(--status-warning-bg)] px-2 py-1.5 text-[length:var(--text-xs)] text-[var(--text-main)]" data-entries-disconnected>
+                <span class="i-lucide-alert-triangle size-3.5 shrink-0 text-[var(--status-warning)]" aria-hidden="true" />
+                <span class="min-w-0 flex-1">{{ text("world.disconnected") }}</span>
+                <Button variant="primary" size="sm" @click="emit('retry')">{{ text("world.retry") }}</Button>
+            </div>
+        </div>
         <ContextMenu v-if="menu !== null" :open="true" :x="menu.x" :y="menu.y" :items="menuItems" @request-close="menu = null" />
     </div>
 </template>

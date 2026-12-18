@@ -3,17 +3,18 @@
  * 对某个知识点不得到某个程度）。只对已定的决策查；挂在决策上的标注 `nbook.plot.guard.*`。
  */
 
-import {canonicalJson} from "@notnotype/nb-canon/schema";
-import type {CanonReadView, Decision, DiagnosticCompute, EventKey, Finding, Mark, Mode, ReadPosition, StoryChange} from "@notnotype/nb-canon/schema";
+import {canonicalJson, INITIAL_RANK} from "@notnotype/nb-canon/schema";
+import type {CanonReadView, Decision, DiagnosticCompute, EventKey, Finding, Mark, Mode, ReadPosition} from "@notnotype/nb-canon/schema";
 
 import {DECISION_DIAGNOSTIC_IDS, MARK_IDS} from "../shared/declarations";
+import {findingAtOf, isPositionFailure, positionKeyOf} from "./change-index";
 import {tellingPositionOf} from "./foreshadowing";
 import {readerTellings} from "./knowledge";
 
 /** 摘要端口：由宿主注入（核心不导入 Node 的 crypto）。 */
 export type Digest = (text: string) => string;
 
-const INITIAL_KEY: EventKey = {rank: [Number.NEGATIVE_INFINITY, 0, 0], tie: {version: -1, id: ""}};
+const INITIAL_KEY: EventKey = INITIAL_RANK;
 
 interface AddressGuard {
     readonly at: {readonly entry: string; readonly path: string};
@@ -50,7 +51,7 @@ function incompleteAt(view: CanonReadView, entry: string, path: string, position
     const dot = path.indexOf(".");
     if (dot === -1) return null;
     const read = view.entry(entry, position, mode);
-    if (read === null || read === "chapter-not-found") return null;
+    if (read === null || isPositionFailure(read)) return null;
     const field = read.namespaces[path.slice(0, dot)]?.fields[path.slice(dot + 1)];
     return field === undefined ? null : field.incomplete !== undefined;
 }
@@ -70,8 +71,8 @@ function addressGuards(view: CanonReadView, at: ReadPosition, mode: Mode, digest
             const detail = digest(payloadOf(mark));
             for (const violation of result) {
                 const objects = [{kind: "decision" as const, id: decision.id}, ...(violation === null ? [] : [{kind: "change" as const, id: violation}])];
-                const stored = violation === null ? undefined : (view.object({kind: "change", id: violation}) as StoryChange | undefined);
-                findings.push({key: {objects, line: view.line, detail}, objects: [...objects, {kind: "entry", id: payload.at.entry}], params: {path: payload.at.path}, ...(stored === undefined ? {} : {at: {kind: "placement" as const, placement: stored.at}})});
+                const where = findingAtOf(view, violation ?? undefined);
+                findings.push({key: {objects, line: view.line, detail}, objects: [...objects, {kind: "entry", id: payload.at.entry}], params: {path: payload.at.path}, ...(where === undefined ? {} : {at: where})});
             }
         }
     }
@@ -88,11 +89,11 @@ export function checkAddressGuard(view: CanonReadView, mode: Mode, guard: Addres
     if (low === -1 || high === -1 || low > high || view.chapters.length === 0) return [];
     const start = guard.from === undefined ? ({kind: "initial"} as const) : ({kind: "chapter", chapter: guard.from, edge: "start"} as const);
     let endPosition: ReadPosition = {kind: "chapter", chapter: view.chapters[high]!, edge: "end"};
-    const startKey = guard.from === undefined ? INITIAL_KEY : view.positionKey(start);
-    let endKey = view.positionKey(endPosition);
+    const startKey = guard.from === undefined ? INITIAL_KEY : positionKeyOf(view, start);
+    let endKey = positionKeyOf(view, endPosition);
     if (startKey === null || endKey === null) return [];
     // 读取位置在范围里或之前时只看到读取位置为止（还没写到的违反不报）。
-    const atKey = at === undefined ? null : view.positionKey(at);
+    const atKey = at === undefined ? null : positionKeyOf(view, at);
     if (atKey !== null && at !== undefined) {
         if (view.compareKeys(atKey, startKey) < 0) return [];
         if (view.compareKeys(atKey, endKey) < 0) {
@@ -103,7 +104,7 @@ export function checkAddressGuard(view: CanonReadView, mode: Mode, guard: Addres
     const [startIncomplete, endIncomplete] = [incompleteAt(view, guard.at.entry, guard.at.path, start, mode), incompleteAt(view, guard.at.entry, guard.at.path, endPosition, mode)];
     if (startIncomplete === true || endIncomplete === true) return "unchecked";
     const steps = view.origins(guard.at, endPosition, mode);
-    if (steps === "chapter-not-found") return [];
+    if (isPositionFailure(steps)) return [];
     const bad = (value: unknown) => guard.notIn.some((candidate) => canonicalJson(candidate) === canonicalJson(value));
     // 每一步之后的值（`check`、`reduce` 没有值）：初值、套上的补丁的结果、带过去的值。
     const states: {value: unknown; key: EventKey; change?: string}[] = [];
@@ -134,7 +135,7 @@ export function checkAddressGuard(view: CanonReadView, mode: Mode, guard: Addres
  */
 function readerGuards(view: CanonReadView, at: ReadPosition, digest: Digest): Finding[] {
     // 读取位置之后的讲述读者还没读到（初值位置什么都没读）。
-    const readUntil = tellingPositionOf(at);
+    const readUntil = tellingPositionOf(at, view);
     if (readUntil === null) return [];
     const findings: Finding[] = [];
     for (const decision of view.decisions({status: "decided"})) {

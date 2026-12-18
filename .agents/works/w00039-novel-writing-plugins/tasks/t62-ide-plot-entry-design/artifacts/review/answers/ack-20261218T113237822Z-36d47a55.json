@@ -1,0 +1,13 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t62-ide-plot-entry-design",
+    "artifactId": "review",
+    "ackId": "20261218T113237822Z-36d47a55",
+    "answers": [
+        "20261218T112814459Z-daed2b8d"
+    ],
+    "through": "20261218T112814459Z-daed2b8d",
+    "included": [],
+    "ackedAt": "2026-12-18T11:32:37.822Z"
+}

@@ -30,16 +30,20 @@ describe("plot.foreshadowing 验收场景 1：钟", () => {
         expect(stageAt(w, fs)).toBe("echoing");
 
         w.change(chapter("ch15"), {told: [inText(w, "ch15", "天黑了")]});
-        expect(run(w, FS_DIAGNOSTIC_IDS.plannedNodeMissing)).toMatchObject([{key: {objects: [{id: fs}, {id: plan}]}, params: {reason: "plan-unfulfilled"}}]);
+        const outlineId = w.world.data.changes.get(plan)!.told[0]!.id;
+        expect(run(w, FS_DIAGNOSTIC_IDS.plannedNodeMissing)).toMatchObject([{key: {objects: [{id: fs}, {id: plan}], telling: outlineId}, params: {chapter: "ch15", telling: outlineId}}]);
 
-        const written = w.change(chapter("ch15", 5), {told: [inText(w, "ch15", "钟停在三点", [node(fs, "payoff")])], links: [{kind: "fulfills", plan}]});
+        // 细纲讲述转成正文讲述（同一条讲述 id、节点标注随走）：阶段变已回收，plannedNodeMissing 消失。
+        const currentPlan = structuredClone(w.world.data.changes.get(plan)!);
+        const chapterTelling = inText(w, "ch15", "钟停在三点");
+        w.publish([{ref: {kind: "change", id: plan}, after: {...currentPlan, booked: true, told: [...currentPlan.told, chapterTelling]}}]);
         expect(stageAt(w, fs)).toBe("paidOff");
         expect(run(w, FS_DIAGNOSTIC_IDS.plannedNodeMissing)).toEqual([]);
-        expect(written).toBeDefined();
 
+        // 作者改稿删掉第 15 章那句：正文讲述失联（成为没写的讲述），阶段退回呼应中、plannedNodeMissing 回来。
         w.texts.set("ch15", "天黑了。\n");
         expect(stageAt(w, fs)).toBe("echoing");
-        expect(run(w, FS_DIAGNOSTIC_IDS.plannedNodeMissing)).toMatchObject([{params: {reason: "no-node-in-chapter"}}]);
+        expect(run(w, FS_DIAGNOSTIC_IDS.plannedNodeMissing)).toMatchObject([{key: {objects: [{id: fs}, {id: plan}], telling: outlineId}, params: {chapter: "ch15", telling: outlineId}}]);
     });
 });
 
@@ -56,19 +60,17 @@ describe("plot.foreshadowing 验收场景 2：悬念与答案", () => {
     });
 });
 
-describe("plot.foreshadowing 验收场景 3、输出 4：继承", () => {
-    test("计划带呼应节点，兑现它的已写变更自己没标：节点继承到它第一处正文讲述上；它没有正文讲述时提示没有位置", () => {
+describe("plot.foreshadowing 验收场景 3、输出 4：细纲讲述转正文", () => {
+    test("第 9 章细纲讲述带伏笔呼应节点，记账转成正文讲述后节点在发生点上算数，没有 plannedNodeMissing", () => {
         const w = new PlotWorld(CHAPTERS);
         const letter = w.foreshadow("信");
         w.change(chapter("ch2"), {told: [inText(w, "ch2", "桌上有封信", [node(letter, "plant")])]});
-        const plan = w.change(chapter("ch9"), {kind: "plan", told: [{source: "outline", chapter: "ch9", anchor: "提一次那封信", marks: [node(letter, "echo")]}]});
-        w.change(chapter("ch9"), {told: [inText(w, "ch9", "她又想起那封信")], links: [{kind: "fulfills", plan}]});
+        const beat = w.change(chapter("ch9"), {kind: "plan", told: [{source: "outline", chapter: "ch9", anchor: "提一次那封信", marks: [node(letter, "echo")]}]});
+        const stored = structuredClone(w.world.data.changes.get(beat)!);
+        w.publish([{ref: {kind: "change", id: beat}, after: {...stored, booked: true, told: [...stored.told, inText(w, "ch9", "她又想起那封信")]}}]);
         const index = new ForeshadowIndex(w.view(), end("ch20"), "actual");
-        expect(index.nodes.filter((item) => item.foreshadow === letter).map((item) => [item.role, item.source, item.occurrence.chapter])).toEqual([["plant", "node", "ch2"], ["echo", "inherited", "ch9"]]);
-
-        const other = w.change(chapter("ch12"), {kind: "plan", told: [{source: "outline", chapter: "ch12", anchor: "再提", marks: [node(letter, "echo")]}]});
-        const silent = w.change(chapter("ch12"), {links: [{kind: "fulfills", plan: other}]});
-        expect(run(w, FS_DIAGNOSTIC_IDS.nodeWithoutTelling).map((finding) => finding.key.objects)).toEqual([[{kind: "entry", id: letter}, {kind: "change", id: silent}]]);
+        expect(index.nodes.filter((item) => item.foreshadow === letter).map((item) => [item.role, item.source, item.occurrence.chapter])).toEqual([["plant", "node", "ch2"], ["echo", "node", "ch9"]]);
+        expect(run(w, FS_DIAGNOSTIC_IDS.plannedNodeMissing)).toEqual([]);
     });
 });
 
@@ -118,36 +120,13 @@ describe("plot.foreshadowing 验收场景 4、输出 6、7：其余检查", () =
     });
 });
 
-describe("plot.foreshadowing 输出 3、4、6 到 8：继承、截取与模式", () => {
-    test("兑现计划的已写变更自己只标了答案的暗示：不继承计划的回收，阶段停在呼应中", () => {
-        const w = new PlotWorld(CHAPTERS);
-        const k = w.point("管家是凶手", null);
-        const mystery = w.foreshadow("谁杀了男爵", {种类: "mystery", 答案: {ref: k}});
-        w.change(chapter("ch2"), {told: [inText(w, "ch2", "男爵死了", [node(mystery, "plant")])]});
-        const plan = w.change(chapter("ch9"), {kind: "plan", told: [{source: "outline", chapter: "ch9", anchor: "揭开", marks: [node(mystery, "payoff")]}]});
-        w.change(chapter("ch9"), {told: [inText(w, "ch9", "管家的手在抖", [reveal(k, "hint")])], links: [{kind: "fulfills", plan}]});
-        expect(stageAt(w, mystery)).toBe("echoing");
-    });
-
-    test("兑现变更套不上（改的物件删了）：计划回到未兑现，不继承它的节点", () => {
-        const w = new PlotWorld(CHAPTERS);
-        const clock = w.thing("那座钟");
-        const fs = w.foreshadow("那座钟慢了一刻");
-        w.change(chapter("ch3"), {told: [inText(w, "ch3", "钟慢了一刻", [node(fs, "plant")])]});
-        const plan = w.change(chapter("ch15"), {kind: "plan", told: [{source: "outline", chapter: "ch15", anchor: "回收", marks: [node(fs, "payoff")]}]});
-        w.change(chapter("ch15"), {told: [inText(w, "ch15", "钟停在三点")], links: [{kind: "fulfills", plan}], patches: [{op: "set", at: {entry: clock, path: "character.状态"}, value: "停了"}]});
-        expect(stageAt(w, fs)).toBe("paidOff");
-        w.publish([{ref: {kind: "entry", id: clock}, after: {...structuredClone(w.world.data.entries.get(clock)!), deleted: true}}]);
-        expect(stageAt(w, fs)).toBe("planted");
-    });
-
-    test("同一句上继承来的埋下（讲述 id 小）排在显式的回收（讲述 id 大）前面，不报没埋就回收", () => {
+describe("plot.foreshadowing 输出 3、4、6 到 8：同句先后、截取与模式", () => {
+    test("同一句上埋下（讲述 id 小）排在回收（讲述 id 大）前面，不报没埋就回收", () => {
         const w = new PlotWorld(CHAPTERS);
         const fs = w.foreshadow("钟");
-        const plan = w.change(chapter("ch3"), {kind: "plan", told: [{source: "outline", chapter: "ch3", anchor: "埋", marks: [node(fs, "plant")]}]});
-        w.change(chapter("ch3"), {told: [inText(w, "ch3", "钟慢了一刻")], links: [{kind: "fulfills", plan}]});
+        w.change(chapter("ch3"), {told: [inText(w, "ch3", "钟慢了一刻", [node(fs, "plant")])]});
         w.change(chapter("ch3", 5), {told: [{source: "chapter", chapter: "ch3", quote: "钟慢了一刻", marks: [node(fs, "payoff")]}]});
-        expect(new ForeshadowIndex(w.view(), end("ch20"), "actual").nodes.map((item) => [item.role, item.source])).toEqual([["plant", "inherited"], ["payoff", "node"]]);
+        expect(new ForeshadowIndex(w.view(), end("ch20"), "actual").nodes.map((item) => [item.role, item.source])).toEqual([["plant", "node"], ["payoff", "node"]]);
         expect(run(w, FS_DIAGNOSTIC_IDS.payoffBeforePlant)).toEqual([]);
     });
 
@@ -184,7 +163,7 @@ describe("输出 5：读者那一边的阶段按活页夹正文算，不分线",
             fork("tmp:f", "tmp:r1", 60),
             fork("tmp:g", "tmp:r2", 70),
             {ref: {kind: "change", id: "tmp:own"}, after: drafts.change("tmp:own", {...chapter("ch9", 1), line: "tmp:r1"}, {told: [telling]})},
-            {ref: {kind: "change", id: "tmp:other"}, after: drafts.change("tmp:other", {...chapter("ch9", 1), line: "tmp:r2"}, {told: [{...telling, marks: [node(fs, "payoff")]}]})},
+            {ref: {kind: "change", id: "tmp:other"}, after: drafts.change("tmp:other", {...chapter("ch9", 2), line: "tmp:r2"}, {told: [{...telling, marks: [node(fs, "payoff")]}]})},
         ]);
         w.world = w.world.withOptions({...w.world.options, chapterLines: new Map([["ch9", [{line: ids["tmp:r1"]!, from: 1}]]])});
         // 活页夹讲的是 r1：r1 上的埋下算数，同一句写在没讲到的 r2 上的回收不算。
@@ -251,40 +230,41 @@ describe("输出 5（审查补）：按线的诊断与读者的阶段各算各�
         return ids["tmp:r"]!;
     }
     const onLine = (w: PlotWorld, line: string) => {
-        const view = w.view().onLine(line, "actual");
+        const view = w.view().onLine(line);
         if ("code" in view) throw new Error(view.code);
         return view;
     };
 
-    test("子线的计划与兑现都标好了，活页夹还讲主线：子线视图上不报“计划的节点没写”，读者的阶段仍是未埋", () => {
+    test("子线的节点已落到正文，活页夹还讲主线：子线视图上不报“计划的节点没写”，读者的阶段仍是未埋", () => {
         const w = new PlotWorld(CHAPTERS);
         const fs = w.foreshadow("钟");
         w.texts.set("ch9", "第一段。\n原来如此。");
         const line = branched(w);
-        const plan = w.change({...chapter("ch9", 1), line}, {kind: "plan", told: [{source: "outline", chapter: "ch9", anchor: "细纲", marks: [node(fs, "plant")]}]});
-        w.change({...chapter("ch9", 2), line}, {links: [{kind: "fulfills", plan}], told: [{source: "chapter", chapter: "ch9", quote: "原来如此"}]});
+        const beat = w.change({...chapter("ch9", 1), line}, {kind: "plan", told: [{source: "outline", chapter: "ch9", anchor: "细纲", marks: [node(fs, "plant")]}]});
+        const stored = structuredClone(w.world.data.changes.get(beat)!);
+        w.publish([{ref: {kind: "change", id: beat}, after: {...stored, booked: true, told: [...stored.told, {source: "chapter", chapter: "ch9", quote: "原来如此"}]}}]);
         const view = onLine(w, line);
         const at = end("ch9");
         expect((compute[FS_DIAGNOSTIC_IDS.plannedNodeMissing] as DiagnosticCompute)(view, at, "actual")).toEqual([]);
-        expect((compute[FS_DIAGNOSTIC_IDS.nodeWithoutTelling] as DiagnosticCompute)(view, at, "actual")).toEqual([]);
         expect(new ForeshadowIndex(view, at, "actual").stage(fs, tellingPositionOf(at)).stage).toBe("unplanted");
         expect(new ForeshadowIndex(view, at, "actual").lineStage(fs, tellingPositionOf(at))).toBe("planted");
     });
 
-    test("活页夹讲子线：标在计划上、由兑现继承的节点，与自己标的一样算读过", () => {
+    test("活页夹讲子线：子线上细纲转正文的节点算读过，主线视图不报没排回收", () => {
         const w = new PlotWorld(CHAPTERS);
         const fs = w.foreshadow("钟");
         w.texts.set("ch9", "第一段。\n原来如此。");
         const line = branched(w);
-        const plan = w.change({...chapter("ch9", 1), line}, {kind: "plan", told: [{source: "outline", chapter: "ch9", anchor: "细纲", marks: [node(fs, "plant")]}]});
-        w.change({...chapter("ch9", 2), line}, {links: [{kind: "fulfills", plan}], told: [{source: "chapter", chapter: "ch9", quote: "原来如此"}]});
+        const beat = w.change({...chapter("ch9", 1), line}, {kind: "plan", told: [{source: "outline", chapter: "ch9", anchor: "细纲", marks: [node(fs, "plant")]}]});
+        const stored = structuredClone(w.world.data.changes.get(beat)!);
+        w.publish([{ref: {kind: "change", id: beat}, after: {...stored, booked: true, told: [...stored.told, {source: "chapter", chapter: "ch9", quote: "原来如此"}]}}]);
         w.world = w.world.withOptions({...w.world.options, chapterLines: new Map([["ch9", [{line, from: 1}]]])});
         expect(stageAt(w, fs, end("ch10"))).toBe("planted");
         // 主线视图上这条线没有节点，也就不报“没排回收”。
         expect((compute[FS_DIAGNOSTIC_IDS.noPayoffPlanned] as DiagnosticCompute)(w.view(), end("ch10"), "actual")).toEqual([]);
     });
 
-    test("活页夹讲不存在的线、或只在计划里的线：这一段按主线（或最近的实际祖先）算，主线上的节点不消失", () => {
+    test("活页夹讲不存在的线、或设想分叉的线：这一段按主线算，主线上的节点不消失", () => {
         const make = () => {
             const w = new PlotWorld(CHAPTERS);
             const fs = w.foreshadow("钟");
@@ -296,11 +276,11 @@ describe("输出 5（审查补）：按线的诊断与读者的阶段各算各�
         missing.w.world = missing.w.world.withOptions({...missing.w.world.options, chapterLines: new Map([["ch9", [{line: "l404", from: 1}]]])});
         expect(stageAt(missing.w, missing.fs, end("ch10"))).toBe("planted");
 
-        const planned = make();
-        const cut = planned.w.change(chapter("ch7"));
-        const ids = planned.w.publish([{ref: {kind: "change", id: "tmp:p"}, after: {...drafts.change("tmp:p", chapter("ch7", 60), {kind: "plan"}), nature: "fork" as const, fork: {line: "tmp:pl", name: "计划线", parent: "main", cut, type: "branch" as const}}}]);
-        planned.w.world = planned.w.world.withOptions({...planned.w.world.options, chapterLines: new Map([["ch9", [{line: ids["tmp:pl"]!, from: 1}]]])});
-        expect(stageAt(planned.w, planned.fs, end("ch10"))).toBe("planted");
+        const idea = make();
+        const cut = idea.w.change(chapter("ch7"));
+        const ids = idea.w.publish([{ref: {kind: "change", id: "tmp:p"}, after: {...drafts.change("tmp:p", chapter("ch7", 60), {certainty: "idea"}), nature: "fork" as const, fork: {line: "tmp:pl", name: "设想线", parent: "main", cut, type: "branch" as const}}}]);
+        idea.w.world = idea.w.world.withOptions({...idea.w.world.options, chapterLines: new Map([["ch9", [{line: ids["tmp:pl"]!, from: 1}]]])});
+        expect(stageAt(idea.w, idea.fs, end("ch10"))).toBe("planted");
     });
 });
 
@@ -311,7 +291,7 @@ describe("输出 5（审查补二）：按段筛、活页夹讲不存在的线�
         return ids["tmp:r"]!;
     }
     const lineView = (w: PlotWorld, line: string) => {
-        const view = w.view().onLine(line, "actual");
+        const view = w.view().onLine(line);
         if ("code" in view) throw new Error(view.code);
         return view;
     };

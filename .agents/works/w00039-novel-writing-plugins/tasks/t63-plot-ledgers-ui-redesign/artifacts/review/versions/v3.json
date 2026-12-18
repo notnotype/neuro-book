@@ -1,0 +1,148 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t63-plot-ledgers-ui-redesign",
+    "artifactId": "review",
+    "version": 3,
+    "supersedes": 2,
+    "action": "publish",
+    "kind": "review",
+    "title": "抛弃旧 UI · 新一代写作工作台蓝海三盲评（W-1 / W-2 / W-3 · v3）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "8481a57f0287cb1447127f2cd438639df40620167a03b2ecd98965a3340ef050",
+    "files": [
+        "index.html",
+        "r1/la-editorial-ledgers.html",
+        "r1/lb-continuity-desk.html",
+        "r1/shots/la-dark-ledger.webp",
+        "r1/shots/la-dark-secrets.webp",
+        "r1/shots/la-decisions-guards.webp",
+        "r1/shots/la-ledger-drawer.webp",
+        "r1/shots/la-ledger-list.webp",
+        "r1/shots/la-secrets-matrix.webp",
+        "r1/shots/lb-dark-dossier.webp",
+        "r1/shots/lb-decisions-guard.webp",
+        "r1/shots/lb-decisions-vote.webp",
+        "r1/shots/lb-ledger-dossier.webp",
+        "r1/shots/lb-secrets-dossier.webp",
+        "r1/shots/lb-secrets-matrix.webp",
+        "r2/shots/01-foreshadow-ledger-longform.webp",
+        "r2/shots/02-foreshadow-drawer-workbench.webp",
+        "r2/shots/03-character-knowing-tab.webp",
+        "r2/shots/04-knowledge-point-view.webp",
+        "r2/shots/05-secret-audit-checklist.webp",
+        "r2/shots/06-dark-theme-paper-ink.webp",
+        "r2/t63-streamlined-v2.html",
+        "r3/w1/shots/01-prose-sanctuary-inline.webp",
+        "r3/w1/shots/02-chapter-storyboard-zoom.webp",
+        "r3/w1/shots/03-causal-constellation.webp",
+        "r3/w1/shots/04-foreshadow-ribbons.webp",
+        "r3/w1/shots/05-world-entity-and-secrets.webp",
+        "r3/w1/shots/06-dark-paper-ink.webp",
+        "r3/w1/w1-semantic-zoom-studio.html",
+        "r3/w2/shots/01-story-desk-overview.webp",
+        "r3/w2/shots/02-causal-threads-overlay.webp",
+        "r3/w2/shots/03-foreshadow-cords-view.webp",
+        "r3/w2/shots/04-character-mind-lens.webp",
+        "r3/w2/shots/05-unfolded-writing-sheet.webp",
+        "r3/w2/shots/06-dark-desk-theme.webp",
+        "r3/w2/w2-director-story-desk.html",
+        "r3/w3/shots/01-writing-theater-and-score.webp",
+        "r3/w3/shots/02-foreshadow-arc-focus.webp",
+        "r3/w3/shots/03-knowledge-ribbon-diff.webp",
+        "r3/w3/shots/04-causal-loom-stage.webp",
+        "r3/w3/shots/05-world-atlas-visual.webp",
+        "r3/w3/shots/06-dark-loom-theme.webp",
+        "r3/w3/w3-narrative-loom-studio.html"
+    ],
+    "questions": [
+        {
+            "id": "t63-ledgers-pick",
+            "type": "single",
+            "label": "「伏笔账本 / 谁知道什么 / 待定与约束」三页重设计，选哪套范式定案？",
+            "options": [
+                {
+                    "value": "pick-lb",
+                    "label": "定方案 L-B：防穿帮连续性工作台（主从双栏 + 风险雷达 + 零弹窗直编，推荐）"
+                },
+                {
+                    "value": "pick-la",
+                    "label": "定方案 L-A：编目索引台（出版级全宽总览表 + 右滑无框纸笺）"
+                },
+                {
+                    "value": "hybrid-t63",
+                    "label": "融合两家之长（在下方写明哪页用 L-A / 哪页用 L-B）"
+                },
+                {
+                    "value": "iterate-t63",
+                    "label": "再微调一轮细节（见下方说明）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t63-v2-streamlined-approval",
+            "type": "single",
+            "label": "试玩完精简版 v2（长篇 L-A 伏笔 + 人物/知识点知情 + 二级秘密问题清单）后，是否定稿并进入真实 NeuroBook 编码实装？",
+            "options": [
+                {
+                    "value": "approve-t63-v2",
+                    "label": "满意定稿！按 v2 方案直接进入真实 NeuroBook 编码实装（推荐）"
+                },
+                {
+                    "value": "approve-with-tweaks",
+                    "label": "总体定稿，带少量细节微调直接进编码（见下方说明）"
+                },
+                {
+                    "value": "revise-v3",
+                    "label": "仍有明显体验问题，需局部再改一轮原型（见下方说明）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "t63-v3-blueocean-pick",
+            "type": "single",
+            "label": "试玩完 3 套抛弃旧 UI 的蓝海写作工作台（W-1 / W-2 / W-3）后，哪套最对胃口？或怎么吸收融合？",
+            "options": [
+                {
+                    "value": "pick-w1",
+                    "label": "偏爱 W-1：以手稿为中心的「语义缩放写作空间」"
+                },
+                {
+                    "value": "pick-w2",
+                    "label": "偏爱 W-2：导演编剧室「空间故事桌」（故事板+因果合体、伏笔彩绳、同心知情圈层）"
+                },
+                {
+                    "value": "pick-w3",
+                    "label": "偏爱 W-3：「叙事总谱 × 双轨写作剧场」（三轨时间游标 + 伏笔弧线 + 知情变色带）"
+                },
+                {
+                    "value": "hybrid-w",
+                    "label": "融合多套王牌交互（在下方写明保留哪些王牌模块）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-18T12:52:20.152Z"
+}

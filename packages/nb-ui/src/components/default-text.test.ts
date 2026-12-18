@@ -16,7 +16,6 @@ import type {TextPort} from "../text-port";
 import {createMinimalTranslator} from "../text/minimal";
 import CopyButton from "./controls/CopyButton.vue";
 import Spinner from "./display/Spinner.vue";
-import Banner from "./feedback/Banner.vue";
 import ModalDialog from "./feedback/ModalDialog.vue";
 import FloatingWindow from "./feedback/FloatingWindow.vue";
 import AlertDialog from "./feedback/AlertDialog.vue";
@@ -65,7 +64,6 @@ interface Case {
 const queue = createNotificationQueue();
 
 const CASES: readonly Case[] = [
-    {name: "Banner 关闭按钮", component: Banner, props: {dismissible: true, message: "m"}, read: attr("button[aria-label]", "aria-label"), zh: "关闭", en: "Close", override: {props: {closeLabel: "收起横幅"}, expected: "收起横幅"}},
     {name: "Spinner 读屏名", component: Spinner, props: {}, read: attr("[role=status]", "aria-label"), zh: "加载中", en: "Loading", override: {props: {label: "保存中"}, expected: "保存中"}},
     {name: "EmptyState 标题", component: EmptyState, props: {}, read: text("p"), zh: "暂无数据", en: "No data", override: {props: {title: "没有章节"}, expected: "没有章节"}},
     {name: "Table 空态", component: Table, props: {columns: [{key: "a", label: "A"}], rows: []}, read: text("tbody"), zh: "暂无数据", en: "No data", override: {props: {emptyText: "没有行"}, expected: "没有行"}},
@@ -134,14 +132,14 @@ describe("组件缺省文案走翻译端口", () => {
 
     it("端口换语言后文案更新，组件不重新挂载", async () => {
         const {port, locale} = makePort("zh-CN");
-        const wrapper = mount(Banner, {props: {dismissible: true, message: "m"}, attachTo: document.body, global: {provide: {[TEXT_PORT_KEY as symbol]: port}}});
+        const wrapper = mount(Notification, {props: {dismissible: true, message: "m"}, attachTo: document.body, global: {provide: {[TEXT_PORT_KEY as symbol]: port}}});
         mounted.push(wrapper);
         const button = wrapper.get("button[aria-label]").element;
-        expect(button.getAttribute("aria-label")).toBe("关闭");
+        expect(button.getAttribute("aria-label")).toBe("关闭通知");
         locale.value = "en-US";
         await nextTick();
         expect(wrapper.get("button[aria-label]").element).toBe(button);
-        expect(button.getAttribute("aria-label")).toBe("Close");
-        expect(button.getAttribute("title")).toBe("Close");
+        expect(button.getAttribute("aria-label")).toBe("Dismiss notification");
+        expect(button.getAttribute("title")).toBe("Dismiss notification");
     });
 });

@@ -1,0 +1,172 @@
+/**
+ * 场景模式对单棵布局文档的非破坏投影（w00066/t05）：
+ * 在 `mode === "scene"` 时，从底层权威的 `LayoutDoc` 纯函数派生这一刻呈现用的文档视图与隐藏面板集，
+ * 绝不改写底层布局记录，也绝不销毁/重建树上已有面板与编辑器标签。
+ */
+
+import {isFloating, regionNodeOf, setActiveContainer, setBarHidden, setContainerRail, setPanelHidden, treeLeaves} from "@notnotype/nb-workbench-layout";
+import type {LayoutDoc, PanelName} from "@notnotype/nb-workbench-layout";
+
+import {WRITING_SCENE_ID} from "../../shared/scenes";
+import {regionAnchor, regionSections} from "./containers";
+import type {SceneEntry, SceneEphemeralState} from "./scene-store";
+
+const CANON_ENTRIES_CONTAINER = "view:nbook.canon.entries";
+const AGENT_CONVERSATION_CONTAINER = "view:nbook.agent.conversation";
+const EMPTY_SET: ReadonlySet<string> = new Set();
+
+export interface SceneProjectionSpec {
+    readonly scene: SceneEntry;
+    readonly ephemeral: SceneEphemeralState;
+}
+
+export interface ProjectedScene {
+    /** 投影后仅用于呈现的布局文档（不写回存储）。 */
+    readonly doc: LayoutDoc;
+    /** 场景过滤掉的面板 id（合进 `projectLayoutDoc` 的 `removed` 与 `effectiveVisibleTabs`）。 */
+    readonly removedPanels: ReadonlySet<string>;
+    /** 是否放宽右栏最大宽度限制（Agent 主舞台景）。 */
+    readonly unboundedAuxiliaryBar: boolean;
+    /** 是否隐藏右轨（写作/设定景里 Agent 以浮动窗唤出，右侧不留 48px 空轨）。 */
+    readonly hideAuxiliaryRail: boolean;
+    /** 允许无编辑区时由右栏自身为侧轨提供展开预算（Agent 纯舞台模式）。 */
+    readonly allowStageRailFallback: boolean;
+    /** 场景里 Agent 舞台与编辑区并排对照时，给右栏一个宽敞的呈现宽度（不改 IDE 意图）。 */
+    readonly stageAuxiliaryWidth?: number;
+}
+
+/** 根据场景声明与临时覆写，把底层 `LayoutDoc` 投影为当前场景的呈现视图。纯函数，不修改原文档。 */
+export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, viewportWidth: number): ProjectedScene {
+    const {scene, ephemeral} = spec;
+    const decl = scene.declaration;
+    let next = doc;
+
+    // 1. 活动栏与状态栏显隐
+    const wantActivityBar = decl.showActivityBar === true;
+    const wantStatusBar = decl.showStatusBar !== false;
+    next = applyResult(next, setBarHidden(next, "activitybar", !wantActivityBar));
+    next = applyResult(next, setBarHidden(next, "statusbar", !wantStatusBar));
+
+    // 2. 侧栏：按场景声明的容器（写作景打开“设定参考”时临时切到设定条目树；窄屏 < 640px 默认收起以让正文占满视口）
+    const usingWritingReference = scene.id === WRITING_SCENE_ID && ephemeral.referenceOpen;
+    const desiredSidebarContainer = usingWritingReference ? CANON_ENTRIES_CONTAINER : (decl.sidebarContainer ?? null);
+    const sidebarHiddenOverride = ephemeral.sidebarHidden[scene.id];
+    const narrowViewport = viewportWidth > 0 && viewportWidth < 640;
+    const sidebarHidden = sidebarHiddenOverride !== undefined
+        ? sidebarHiddenOverride
+        : (desiredSidebarContainer === null || (narrowViewport && !usingWritingReference));
+    const sidebarAnchor = regionAnchor(next, "sidebar");
+    if (sidebarAnchor !== null) {
+        if (sidebarHidden) {
+            next = applyResult(next, setPanelHidden(next, sidebarAnchor, true));
+        } else {
+            next = applyResult(next, setPanelHidden(next, sidebarAnchor, false));
+            if (desiredSidebarContainer !== null && next.panels[sidebarAnchor]?.entries?.includes(desiredSidebarContainer) === true) {
+                next = applyResult(next, setActiveContainer(next, sidebarAnchor, desiredSidebarContainer));
+            }
+        }
+    }
+
+    // 3. 底部面板：默认隐藏或按需展开，展开时优先切到场景声明的 panelViews
+    const panelOpenOverride = ephemeral.panelOpen[scene.id];
+    const panelOpen = panelOpenOverride !== undefined ? panelOpenOverride : decl.panel === "visible";
+    const panelAnchor = regionAnchor(next, "panel");
+    if (panelAnchor !== null) {
+        if (!panelOpen) {
+            next = applyResult(next, setPanelHidden(next, panelAnchor, true));
+        } else {
+            next = applyResult(next, setPanelHidden(next, panelAnchor, false));
+            const panelEntries = next.panels[panelAnchor]?.entries ?? [];
+            const activePanel = next.panels[panelAnchor]?.activeContainer ?? null;
+            const preferredContainers = (decl.panelViews ?? []).map((viewId) => `view:${viewId}`);
+            if (preferredContainers.length > 0 && (activePanel === null || !preferredContainers.includes(activePanel))) {
+                const match = preferredContainers.find((container) => panelEntries.includes(container));
+                if (match !== undefined) {
+                    next = applyResult(next, setActiveContainer(next, panelAnchor, match));
+                }
+            }
+        }
+    }
+
+    // 4. 右栏（Agent 呈现：floating / stage / docked）
+    const agentMode = decl.agentMode ?? "floating";
+    const auxAnchor = regionAnchor(next, "auxiliarybar");
+    if (auxAnchor !== null) {
+        if (agentMode === "floating") {
+            next = applyResult(next, setPanelHidden(next, auxAnchor, true));
+        } else {
+            next = applyResult(next, setPanelHidden(next, auxAnchor, false));
+            if (agentMode === "stage" && next.panels[auxAnchor]?.entries?.includes(AGENT_CONVERSATION_CONTAINER) === true) {
+                next = applyResult(next, setActiveContainer(next, auxAnchor, AGENT_CONVERSATION_CONTAINER));
+                // Agent 景默认展开右轨（联系人与会话列表），除非用户主动收起。
+                if (!ephemeral.agentRailCollapsed) {
+                    const existing = next.panels[auxAnchor]?.rail?.[AGENT_CONVERSATION_CONTAINER];
+                    next = applyResult(next, setContainerRail(next, {
+                        anchor: auxAnchor,
+                        container: AGENT_CONVERSATION_CONTAINER,
+                        intent: {expanded: true, ...(existing?.width === undefined ? {} : {width: existing.width})},
+                    }));
+                }
+            }
+        }
+    }
+
+    // 5. 收集场景级过滤隐藏的面板
+    const removed = new Set<string>();
+
+    // 5a. 侧栏同容器视图过滤（例如写作景只留 nbook.explorer，隐藏 sessions/agent/reference 分节）
+    if (!sidebarHidden && !usingWritingReference && decl.visibleViews !== undefined && decl.visibleViews.length > 0 && sidebarAnchor !== null) {
+        const activeSidebarContainer = next.panels[sidebarAnchor]?.activeContainer ?? null;
+        if (activeSidebarContainer !== null) {
+            const allowed = new Set(decl.visibleViews);
+            const sections = regionSections(next, "sidebar").filter((section) => section.container === activeSidebarContainer);
+            const hasMatch = sections.some((section) => section.viewId !== null && allowed.has(section.viewId));
+            if (hasMatch) {
+                for (const section of sections) {
+                    if (section.viewId === null || !allowed.has(section.viewId)) {
+                        removed.add(section.panel);
+                    }
+                }
+            }
+        }
+    }
+
+    // 5b. Agent 景主舞台：不打开“对照文档”时把编辑区与隐藏区域从呈现树移除，让真实消息视图自动吸收全部宽度
+    const isStage = decl.primaryRegion === "auxiliarybar";
+    const showEditorWithStage = ephemeral.stageEditorOpen || decl.showEditorWithStage === true;
+    const auxHasSections = auxAnchor !== null && regionSections(next, "auxiliarybar").length > 0;
+    const soloStage = isStage && !showEditorWithStage && auxHasSections;
+    if (soloStage) {
+        for (const [panelId, panel] of Object.entries(next.panels)) {
+            if (panel.role === "editor" && !isFloating(next, panelId)) {
+                removed.add(panelId);
+            }
+        }
+        if (sidebarHidden) addRegionPanels(next, "sidebar", removed);
+        if (!panelOpen) addRegionPanels(next, "panel", removed);
+    }
+
+    // Agent 景打开“对照文档”时，给右栏留出宽敞的 56% 主舞台宽度（同时确保编辑区至少保留 280px）
+    const stageAuxiliaryWidth = isStage && showEditorWithStage && viewportWidth > 0
+        ? Math.max(460, Math.min(Math.round(viewportWidth * 0.56), Math.max(460, viewportWidth - 360)))
+        : undefined;
+
+    return {
+        doc: next,
+        removedPanels: removed.size === 0 ? EMPTY_SET : removed,
+        unboundedAuxiliaryBar: isStage,
+        hideAuxiliaryRail: agentMode === "floating",
+        allowStageRailFallback: soloStage,
+        ...(stageAuxiliaryWidth === undefined ? {} : {stageAuxiliaryWidth}),
+    };
+}
+
+function addRegionPanels(doc: LayoutDoc, region: PanelName, target: Set<string>): void {
+    const hit = regionNodeOf(doc, region);
+    if (hit === null) return;
+    for (const leaf of treeLeaves(hit.node)) target.add(leaf.id);
+}
+
+function applyResult(fallback: LayoutDoc, result: {readonly ok: boolean; readonly doc?: LayoutDoc}): LayoutDoc {
+    return result.ok && result.doc !== undefined ? result.doc : fallback;
+}

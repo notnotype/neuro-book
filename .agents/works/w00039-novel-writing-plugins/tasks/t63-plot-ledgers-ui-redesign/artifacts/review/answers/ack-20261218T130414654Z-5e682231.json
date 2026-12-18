@@ -1,0 +1,13 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t63-plot-ledgers-ui-redesign",
+    "artifactId": "review",
+    "ackId": "20261218T130414654Z-5e682231",
+    "answers": [
+        "20261218T130201338Z-fb61cb4c"
+    ],
+    "through": "20261218T130201338Z-fb61cb4c",
+    "included": [],
+    "ackedAt": "2026-12-18T13:04:14.654Z"
+}

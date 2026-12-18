@@ -22,10 +22,14 @@ import {workbenchText} from "./text";
 
 export {OPEN_VIEW_COMMAND, PROJECT_VIEW_CONTAINER, WORKBENCH_VIEW_CONTAINERS_POINT, WORKBENCH_VIEWS_POINT} from "./views";
 export type {ViewContainerDeclaration, ViewDeclaration, ViewLocation} from "./views";
+export {AGENT_SCENE_ID, CANON_SCENE_ID, DEFAULT_SCENE_ID, WORKBENCH_SCENES_POINT, WRITING_SCENE_ID} from "./scenes";
+export type {SceneAgentMode, SceneDeclaration, ScenePanelMode, ScenePrimaryRegion, WorkbenchMode, WrittenSceneDeclaration} from "./scenes";
 // 条目贡献点（状态栏、标题栏、活动栏底部）、页面浮层与无项目首页贡献点：定义与校验在各自的模块，其它插件只从这里引用（跨插件运行时导入只能指向 shared/contracts）。
 export {WORKBENCH_ACTIVITYBAR_ITEMS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT} from "./items";
 export type {ActivityBarItemDeclaration, ItemDeclaration} from "./items";
 export {WORKBENCH_OVERLAYS_POINT} from "./overlays";
+export {WORKBENCH_COMPANIONS_POINT} from "./companions";
+export type {CompanionMode, CompanionPosition} from "./companions";
 export type {OverlayDeclaration} from "./overlays";
 export {WORKBENCH_HOME_POINT, WORKBENCH_PATH} from "./home";
 export type {HomeDeclaration} from "./home";

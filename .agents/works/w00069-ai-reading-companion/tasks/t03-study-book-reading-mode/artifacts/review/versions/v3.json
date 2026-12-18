@@ -1,0 +1,126 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00069-ai-reading-companion",
+    "taskId": "t03-study-book-reading-mode",
+    "artifactId": "review",
+    "version": 3,
+    "supersedes": 2,
+    "action": "publish",
+    "kind": "design",
+    "title": "学习类书籍精读态 · 第 3 轮终极融合（个人知识网 + 4 段式生成式知识卡 + 拖拽浮窗 + 临时聊天蒸馏入库）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "1b8679510048ab2651efb2d87ff9161b09d09ec5de75c52f1b7108e0dd3fde0f",
+    "files": [
+        "index.html",
+        "r1/shots/s-cards-review.webp",
+        "r1/shots/s-dark.webp",
+        "r1/shots/s-glass-pure.webp",
+        "r1/shots/s-light-default.webp",
+        "r1/shots/s-mindmap.webp",
+        "r1/shots/s-selection-popover.webp",
+        "r1/study-book-reading.html",
+        "r2/s2a-sliding-sheets.html",
+        "r2/s2b-single-scroll-rabbit-hole.html",
+        "r2/shots/s2a-context.webp",
+        "r2/shots/s2a-origin.webp",
+        "r2/shots/s2a-spines.webp",
+        "r2/shots/s2a-trail.webp",
+        "r2/shots/s2b-analogy.webp",
+        "r2/shots/s2b-pow.webp",
+        "r2/shots/s2b-sidenotes.webp",
+        "r2/shots/s2b-trail.webp",
+        "r3/s3-knowledge-web-studio.html",
+        "r3/shots/s3-book-sidenotes.webp",
+        "r3/shots/s3-card-4part-pow.webp",
+        "r3/shots/s3-dark-mode.webp",
+        "r3/shots/s3-distill-to-vault.webp",
+        "r3/shots/s3-floating-card.webp",
+        "r3/shots/s3-knowledge-web.webp"
+    ],
+    "questions": [
+        {
+            "id": "t03-study-signoff",
+            "type": "single",
+            "label": "这套学习类书籍精读态的交互与视觉美学定稿吗？",
+            "options": [
+                {
+                    "value": "approve-study-v1",
+                    "label": "定稿通过，排入 w00069 精读态落地（推荐）"
+                },
+                {
+                    "value": "tweak-study",
+                    "label": "大方向可以，再微调一轮局部细节"
+                },
+                {
+                    "value": "hold-study",
+                    "label": "先归档原型，延后再排期"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t03-r2-paradigm-pick",
+            "type": "single",
+            "label": "学习精读态定哪套兔子洞探索范式为基线？",
+            "options": [
+                {
+                    "value": "s2b-primary",
+                    "label": "定 S2-B 单滚页边挂笺 + 沉浸兔子洞纸笺（推荐）"
+                },
+                {
+                    "value": "s2a-primary",
+                    "label": "定 S2-A 横向叠页书桌（竖排书脊 + 多页并排）"
+                },
+                {
+                    "value": "hybrid-s2b-with-s2a",
+                    "label": "融合版：默认 S2-B 单滚页边，兔子洞内支持一键切 S2-A 并排对照"
+                },
+                {
+                    "value": "iterate-s2",
+                    "label": "还需继续微调（见下方说明）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "t03-r3-signoff",
+            "type": "single",
+            "label": "这套「个人活知识网 × 4 段式知识卡 × 临时聊天蒸馏沉淀」定稿吗？",
+            "options": [
+                {
+                    "value": "approve-s3-final",
+                    "label": "定稿结项 t03，记入架构与视觉基线（推荐）"
+                },
+                {
+                    "value": "tweak-s3",
+                    "label": "大方向很赞，再微调局部细节（见下方说明）"
+                },
+                {
+                    "value": "hold-s3",
+                    "label": "先归档本方案，延后再排期"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-17T09:33:33.891Z"
+}

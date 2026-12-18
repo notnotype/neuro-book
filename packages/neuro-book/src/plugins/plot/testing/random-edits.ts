@@ -7,7 +7,7 @@ import type {Mark, TellingDraft} from "@notnotype/nb-canon/schema";
 
 import {MARK_IDS} from "../shared/declarations";
 import type {InstructionSnapshot} from "../shared/instructions";
-import {addRow, chapter, drafts, learns, PlotWorld, present, setSub} from "./world";
+import {addRow, afterBeat, chapter, drafts, learns, placementKey, PlotWorld, present, setSub} from "./world";
 
 const reveal = (point: string, mode: "hint" | "explicit"): Mark => ({kind: MARK_IDS.reveal, version: 1, point, mode});
 const node = (foreshadow: string, role: string): Mark => ({kind: MARK_IDS.node, version: 1, foreshadow, role});
@@ -59,9 +59,9 @@ export function randomBook(random: (limit: number) => number): RandomBook {
     const touch = setSub(bystander, trifle, "程度", "suspects");
     const place = () => chapters[random(chapters.length)]!;
     // 带 `touch` 的已写变更写入时要套得上：放在把这一行去掉的变更之前。之后再写 `breaker` 或撤销它，才翻转这些变更。
-    const breakers: string[] = [];
+    const breakers: {readonly id: string; readonly chapterIndex: number}[] = [];
     const beforeBreak = () => {
-        const active = breakers.filter((id) => w.world.data.changes.get(id)!.status === "active").map((id) => chapters.indexOf((w.world.data.changes.get(id)!.at as {chapter: string}).chapter));
+        const active = breakers.filter((item) => w.world.data.changes.get(item.id)!.status === "active").map((item) => item.chapterIndex);
         const limit = active.length === 0 ? chapters.length : Math.min(...active);
         return chapter(chapters[1 + random(Math.max(limit - 1, 1))]!, 100 + random(50));
     };
@@ -81,9 +81,9 @@ export function randomBook(random: (limit: number) => number): RandomBook {
     const rollback = w.publish([{ref: {kind: "change", id: "tmp:rollback"}, after: {...drafts.change("tmp:rollback", chapter("ch4")), nature: "fork", fork: {line: "tmp:r2", name: "回溯", parent: "main", cut: rollbackCut, trigger: rollbackTrigger, type: "rollback", who: hero}}}])["tmp:r2"]!;
     w.world = w.world.withOptions({...w.world.options, chapterLines: new Map([["ch6", [{line, from: 1}]], ["ch10", [{line: "main", from: 1}, {line, from: 2}]], ["ch7", [{line: rollback, from: 1}]]])});
 
-    const written: string[] = [cut];
+    const ch4Anchor = w.change(chapter("ch4", 1), {told: [{source: "chapter", chapter: "ch4", quote: "勇者走进客栈"}]});
+    const written: string[] = [cut, ch4Anchor];
     const plans: string[] = [];
-    const fulfillers: {plan: string; by: string}[] = [];
     const change = (at: Parameters<PlotWorld["change"]>[0], options: Parameters<PlotWorld["change"]>[1] = {}) => {
         const id = w.change(at, options);
         (options.kind === "plan" ? plans : written).push(id);
@@ -99,7 +99,13 @@ export function randomBook(random: (limit: number) => number): RandomBook {
         cast: () => change(chapter(place()), {cast: [present(person())]}),
         nodeOnLine: (index) => { const ch = ["ch6","ch10","ch3","ch12"][random(4)]!; change({kind: "chapter", chapter: ch, key: 200 + random(50), line}, {told: [inText(ch, `线上第 ${String(index)} 处线索`, [node(mystery, ["plant", "echo", "payoff"][random(3)]!)])]}); },
         nodeOnRollback: (index) => { const ch = ["ch7","ch9","ch5"][random(3)]!; change({kind: "chapter", chapter: ch, key: 200 + random(50), line: rollback}, {told: [inText(ch, `回溯上第 ${String(index)} 处线索`, [node(mystery, ["plant", "echo", "payoff"][random(3)]!)])]}); },
-        fulfillOnLine: (index) => { const ch = ["ch6","ch10"][random(2)]!; const plan = w.change({kind: "chapter", chapter: ch, key: 300 + random(50), line}, {kind: "plan", told: [{source: "outline", chapter: ch, anchor: "细纲", marks: [node(mystery, ["plant", "echo"][random(2)]!)]}]}); const later = ["ch6","ch10","ch13"][random(3)]!; change({kind: "chapter", chapter: ch, key: 400 + random(50), line}, {links: [{kind: "fulfills", plan}], told: [inText(later, `兑现线上第 ${String(index)} 处`)]}); },
+        fulfillOnLine: (index) => {
+            const ch = ["ch6", "ch10"][random(2)]!;
+            const beat = w.change({kind: "chapter", chapter: ch, key: 300 + random(50), line}, {kind: "plan", told: [{source: "outline", chapter: ch, anchor: "细纲", marks: [node(mystery, ["plant", "echo"][random(2)]!)]}]});
+            const later = ["ch6", "ch10", "ch13"][random(3)]!;
+            const current = stored(beat);
+            w.publish([{ref: {kind: "change", id: beat}, after: {...current, booked: true, told: [...current.told, inText(later, `记账线上第 ${String(index)} 处`)]}}]);
+        },
         rebindMore: () => {
             const opts: [string, {line: string; from: number}[]][][] = [
               [["ch6", [{line, from: 1}]], ["ch10", [{line: "main", from: 1}, {line, from: 2}]], ["ch7", [{line: rollback, from: 1}]]],
@@ -136,7 +142,10 @@ export function randomBook(random: (limit: number) => number): RandomBook {
         linkedPlanEarlyTold: () => change(chapter(chapters[6 + random(8)]!), {kind: "plan", told: [{source: "outline", chapter: chapters[random(4)]!, anchor: "细纲"}], patches: [{op: "set", at: {entry: point(), path: "point.保密"}, value: random(2) === 0 ? "secret" : "common"}, touch]}),
         replaceLinked: () => {
             const plan = pickFrom(plans);
-            if (plan !== undefined) change(chapter(chapters[6 + random(8)]!), {kind: "plan", links: [{kind: "replaces", plan}], patches: [{op: "set", at: {entry: point(), path: "point.保密"}, value: "secret"}, touch]});
+            if (plan !== undefined) {
+                const current = stored(plan);
+                w.publish([{ref: {kind: "change", id: plan}, after: {...current, patches: [{op: "set", at: {entry: point(), path: "point.保密"}, value: "secret"}, touch]}}]);
+            }
         },
         sameChapterPlans: () => {
             const [at, target] = [place(), point()];
@@ -173,18 +182,23 @@ export function randomBook(random: (limit: number) => number): RandomBook {
         decisionOnAddress: (index) => w.decision(`第 ${String(index)} 个挂在地址上的决策`, {about: [{kind: "address", at: {entry: point(), path: "entry.name"}}]}),
         decisionScoped: (index) => w.decision(`第 ${String(index)} 个有范围的决策`, {about: [], scope: {from: "ch2", to: place()}}),
         rowOnRollback: () => change({kind: "chapter", chapter: "ch7", key: 100 + random(50), line: rollback}, {patches: [addRow(person(), point(), {程度: "knows"})]}),
-        breaker: () => breakers.push(change(chapter(chapters[2 + random(chapters.length - 2)]!), {patches: [{op: "listRemove", at: {entry: bystander, path: "know.知情"}, value: trifle}]})),
+        breaker: () => {
+            const idx = 2 + random(chapters.length - 2);
+            breakers.push({id: change(chapter(chapters[idx]!), {patches: [{op: "listRemove", at: {entry: bystander, path: "know.知情"}, value: trifle}]}), chapterIndex: idx});
+        },
         fulfill: (index) => {
             const plan = pickFrom(plans);
-            if (plan !== undefined) fulfillers.push({plan, by: change(stored(plan).at, {links: [{kind: "fulfills", plan}], told: [inText(place(), `第 ${String(index)} 处兑现`)]})});
+            if (plan !== undefined) {
+                const current = stored(plan);
+                w.publish([{ref: {kind: "change", id: plan}, after: {...current, booked: true, told: [...current.told, inText(place(), `第 ${String(index)} 处记账`)]}}]);
+            }
         },
-        replace: () => {
+        toggleIdea: () => {
             const plan = pickFrom(plans);
-            if (plan !== undefined) change(chapter(place()), {kind: "plan", links: [{kind: "replaces", plan}], told: [{source: "outline", chapter: place(), anchor: "细纲", marks: [reveal(point(), "hint")]}]});
-        },
-        split: () => {
-            const pair = fulfillers[random(fulfillers.length)];
-            if (pair !== undefined) change(chapter(place()), {kind: "plan", links: [{kind: "splitFrom", ...pair}], told: [{source: "outline", chapter: place(), anchor: "细纲", marks: [reveal(point(), "hint")]}]});
+            if (plan !== undefined) {
+                const current = stored(plan);
+                if (current.booked !== true) w.publish([{ref: {kind: "change", id: plan}, after: current.certainty === "idea" ? {...current, certainty: undefined} : {...current, certainty: "idea"}}]);
+            }
         },
         undo: () => {
             const id = pickFrom([...written, ...plans]);
@@ -192,11 +206,11 @@ export function randomBook(random: (limit: number) => number): RandomBook {
         },
         move: () => {
             const id = pickFrom([...written, ...plans]);
-            if (id !== undefined) w.publish([{ref: {kind: "change", id}, after: {...stored(id), at: chapter(place(), random(50))}}]);
+            if (id !== undefined) w.publish([{ref: {kind: "change", id}, after: {...stored(id), at: placementKey(chapter(place(), random(50)), random(50))}}]);
         },
         moveLineEdge: () => {
             const id = [cut, rollbackCut, rollbackTrigger][random(3)]!;
-            w.publish([{ref: {kind: "change", id}, after: {...stored(id), at: chapter(chapters[random(4)]!, random(50))}}]);
+            w.publish([{ref: {kind: "change", id}, after: {...stored(id), at: placementKey(chapter(chapters[random(4)]!, random(50)), random(50))}}]);
         },
         renameLine: (index) => {
             const fork = stored(forkId);
@@ -210,11 +224,12 @@ export function randomBook(random: (limit: number) => number): RandomBook {
         learnLinked: () => change(beforeBreak(), {cast: [present(person())], marks: [learns(point())], patches: [touch]}),
         check: (index) => {
             const id = `tmp:check${String(index)}`;
-            w.publish([{ref: {kind: "check", id}, after: {id, at: {entry: thing, path: "character.状态"}, value: index, told: inText(place(), `第 ${String(index)} 处核对`, random(2) === 0 ? [reveal(point(), "explicit")] : []), place: chapter(place())}}]);
+            const anchor = pickFrom(written) ?? cut;
+            w.publish([{ref: {kind: "check", id}, after: {id, at: {entry: thing, path: "character.状态"}, value: index, told: inText(place(), `第 ${String(index)} 处核对`, random(2) === 0 ? [reveal(point(), "explicit")] : []), place: afterBeat(anchor)}}]);
         },
         anchoredCheck: (index) => {
             const [id, anchor] = [`tmp:anchored${String(index)}`, pickFrom(written)];
-            if (anchor !== undefined) w.publish([{ref: {kind: "check", id}, after: {id, at: {entry: thing, path: "character.状态"}, value: index, told: inText(place(), `第 ${String(index)} 处账目`), place: chapter(place()), anchor: {change: anchor, side: "after"}}}]);
+            if (anchor !== undefined) w.publish([{ref: {kind: "check", id}, after: {id, at: {entry: thing, path: "character.状态"}, value: index, told: inText(place(), `第 ${String(index)} 处账目`), place: afterBeat(anchor), anchor: {change: anchor, side: "after"}}}]);
         },
         retold: (index) => w.publish([{ref: {kind: "entry", id: spare}, after: {...entryOf(spare), retold: {"character.状态": [inText(place(), `第 ${String(index)} 处重述`, [reveal(point(), "explicit")])]}}}]),
         renameInit: (index) => editInit(person(), {name: `新名${String(index)}`}),
@@ -237,9 +252,13 @@ export function randomBook(random: (limit: number) => number): RandomBook {
         newPoint: (index) => points.push(w.point(`第 ${String(index)} 个秘密`, person(), {保密: "secret", 读者问题: `第 ${String(index)} 个问题`})),
         latePoint: (index) => {
             const id = `tmp:late${String(index)}`;
-            points.push(w.publish([{ref: {kind: "entry", id}, after: {...drafts.point(id, `后来才有的第 ${String(index)} 件事`, person(), {保密: "secret"}), appears: chapter(place())}}])[id]!);
+            const anchor = pickFrom(written) ?? cut;
+            points.push(w.publish([{ref: {kind: "entry", id}, after: {...drafts.point(id, `后来才有的第 ${String(index)} 件事`, person(), {保密: "secret"}), appears: afterBeat(anchor)}}])[id]!);
         },
-        appears: () => editEntry(point(), (entry) => ({...entry, appears: chapter(place())})),
+        appears: () => {
+            const anchor = pickFrom(written) ?? cut;
+            editEntry(point(), (entry) => ({...entry, appears: afterBeat(anchor)}));
+        },
         newPerson: (index) => people.push(w.person(`第 ${String(index)} 个人`)),
         folder: (index) => editEntry(random(2) === 0 ? person() : mystery, (entry) => ({...entry, folder: `第 ${String(index)} 夹`, order: index})),
         decision: (index) => w.decision(`第 ${String(index)} 个决策`, {about: [random(2) === 0 ? {kind: "chapter", id: place()} : {kind: "entry", id: person()}]}),
@@ -262,7 +281,7 @@ export function randomBook(random: (limit: number) => number): RandomBook {
         chapters,
         instructions: new Map<string, InstructionSnapshot>([
             ["ch9", {chapter: "ch9", version: "v1", pov: {kind: "entry", id: hero}, povMode: "limited"}],
-            ["ch12", {chapter: "ch12", version: "v1", timeMode: {flashback: {kind: "chapter", chapter: "ch4", key: 0}}}],
+            ["ch12", {chapter: "ch12", version: "v1", timeMode: {flashback: ch4Anchor}}],
         ]),
         ops: names,
         step: (index) => {

@@ -1,0 +1,4454 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-paper="xuan" data-accent="indigo">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NeuroBook · 现代创作室原型（方案 B · 静谧玻璃）</title>
+  <style>
+    /* ==========================================================================
+       方案 B · 静谧玻璃 · 现代创作室 (Quiet Glass · Modern Writing Studio)
+       设计原则：柔雾象牙 / 深黑曜石画布 + 光学毛玻璃主舞台 + 克制墨灰与黛蓝/琥珀微点缀
+       硬约束：零左边框装饰色条、零中文斜体、零双层顶栏、零卡片套卡片墙、100% 离线自包含
+       ========================================================================== */
+
+    :root {
+      /* 字体栈 */
+      --font-sans: system-ui, -apple-system, "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --font-literary: "LXGW WenKai", "Kaiti SC", "STKaiti", "KaiTi", "BiauKai", Georgia, serif;
+      --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+      /* 日间画布与光学玻璃材质 */
+      --canvas: #F5F4F1;
+      --canvas-tint: rgba(235, 232, 224, 0.55);
+      --glass-surface: rgba(255, 255, 255, 0.72);
+      --glass-elevated: rgba(255, 255, 255, 0.90);
+      --glass-subtle: rgba(246, 245, 242, 0.65);
+      --glass-topbar: rgba(245, 244, 241, 0.78);
+      --glass-border: rgba(28, 30, 34, 0.085);
+      --glass-border-strong: rgba(28, 30, 34, 0.16);
+      --glass-highlight: rgba(255, 255, 255, 0.88);
+      --hairline: rgba(28, 30, 34, 0.075);
+
+      /* 三层柔阴影 */
+      --shadow-stage:
+        0 1px 2px rgba(24, 26, 30, 0.04),
+        0 12px 32px rgba(24, 26, 30, 0.055),
+        0 32px 64px -22px rgba(24, 26, 30, 0.075);
+      --shadow-float:
+        0 1px 2px rgba(24, 26, 30, 0.04),
+        0 8px 20px rgba(24, 26, 30, 0.06);
+      --shadow-book:
+        0 2px 6px rgba(20, 22, 26, 0.10),
+        0 18px 34px -8px rgba(20, 22, 26, 0.18),
+        0 36px 56px -18px rgba(20, 22, 26, 0.16);
+
+      /* 墨灰字阶 */
+      --ink-1: #1C1E22;
+      --ink-2: #545963;
+      --ink-3: #858B96;
+      --ink-inverse: #F8F8F6;
+
+      /* 点缀色（默认青黛） */
+      --accent: #36577A;
+      --accent-hover: #2C4866;
+      --accent-soft: rgba(54, 87, 122, 0.10);
+      --accent-ring: rgba(54, 87, 122, 0.24);
+      --amber: #9E6E36;
+      --amber-soft: rgba(158, 110, 54, 0.11);
+      --success: #2F7558;
+      --success-soft: rgba(47, 117, 88, 0.11);
+      --danger: #A8443C;
+      --danger-soft: rgba(168, 68, 60, 0.10);
+
+      /* 光晕与网格 */
+      --ambient-1: rgba(54, 87, 122, 0.075);
+      --ambient-2: rgba(166, 115, 56, 0.065);
+      --grid-line: rgba(28, 30, 34, 0.036);
+      --paper-grain-opacity: 0.38;
+
+      /* 尺寸与圆角 */
+      --topbar-h: 50px;
+      --radius-stage: 20px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+      --radius-pill: 999px;
+
+      /* 动效 */
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* 书房点缀主题：松烟 / 暖珀 */
+    :root[data-accent="pine"] {
+      --accent: #35594E;
+      --accent-hover: #29463D;
+      --accent-soft: rgba(53, 89, 78, 0.10);
+      --accent-ring: rgba(53, 89, 78, 0.24);
+      --ambient-1: rgba(53, 89, 78, 0.08);
+    }
+    :root[data-accent="amber"] {
+      --accent: #8C5E32;
+      --accent-hover: #734B26;
+      --accent-soft: rgba(140, 94, 50, 0.11);
+      --accent-ring: rgba(140, 94, 50, 0.24);
+      --ambient-1: rgba(140, 94, 50, 0.085);
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --canvas: #131416;
+      --canvas-tint: rgba(24, 26, 30, 0.65);
+      --glass-surface: rgba(26, 28, 33, 0.76);
+      --glass-elevated: rgba(36, 39, 46, 0.88);
+      --glass-subtle: rgba(20, 22, 26, 0.65);
+      --glass-topbar: rgba(19, 20, 22, 0.80);
+      --glass-border: rgba(255, 255, 255, 0.085);
+      --glass-border-strong: rgba(255, 255, 255, 0.16);
+      --glass-highlight: rgba(255, 255, 255, 0.065);
+      --hairline: rgba(255, 255, 255, 0.075);
+
+      --shadow-stage:
+        0 1px 2px rgba(0, 0, 0, 0.34),
+        0 18px 40px rgba(0, 0, 0, 0.42),
+        0 38px 72px -20px rgba(0, 0, 0, 0.56);
+      --shadow-float:
+        0 1px 2px rgba(0, 0, 0, 0.32),
+        0 10px 26px rgba(0, 0, 0, 0.42);
+      --shadow-book:
+        0 4px 10px rgba(0, 0, 0, 0.36),
+        0 24px 44px -8px rgba(0, 0, 0, 0.58),
+        0 42px 68px -18px rgba(0, 0, 0, 0.64);
+
+      --ink-1: #ECEEF2;
+      --ink-2: #A2A8B4;
+      --ink-3: #6D7380;
+      --ink-inverse: #131416;
+
+      --accent: #7EA6CF;
+      --accent-hover: #96B9DD;
+      --accent-soft: rgba(126, 166, 207, 0.14);
+      --accent-ring: rgba(126, 166, 207, 0.28);
+      --amber: #D2A062;
+      --amber-soft: rgba(210, 160, 98, 0.14);
+      --success: #62B892;
+      --success-soft: rgba(98, 184, 146, 0.14);
+      --danger: #E07A72;
+      --danger-soft: rgba(224, 122, 114, 0.14);
+
+      --ambient-1: rgba(126, 166, 207, 0.09);
+      --ambient-2: rgba(210, 160, 98, 0.065);
+      --grid-line: rgba(255, 255, 255, 0.032);
+      --paper-grain-opacity: 0.20;
+    }
+
+    :root[data-theme="dark"][data-accent="pine"] {
+      --accent: #78B29F;
+      --accent-hover: #8FC4B3;
+      --accent-soft: rgba(120, 178, 159, 0.14);
+      --accent-ring: rgba(120, 178, 159, 0.28);
+      --ambient-1: rgba(120, 178, 159, 0.09);
+    }
+
+    :root[data-theme="dark"][data-accent="amber"] {
+      --accent: #D1A064;
+      --accent-hover: #DFB37B;
+      --accent-soft: rgba(209, 160, 100, 0.15);
+      --accent-ring: rgba(209, 160, 100, 0.28);
+      --ambient-1: rgba(209, 160, 100, 0.09);
+    }
+
+    /* 基础重置（严禁斜体） */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    em, i, cite, q, blockquote {
+      font-style: normal;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow-x: hidden;
+      background-color: var(--canvas);
+      color: var(--ink-1);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      transition: background-color 160ms var(--ease), color 160ms var(--ease);
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    button {
+      background: none;
+      border: none;
+      cursor: pointer;
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .literary {
+      font-family: var(--font-literary);
+      letter-spacing: 0.02em;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+    }
+
+    /* ==========================================================================
+       书房画布背景与底纹层（纯 CSS + SVG Data URI，零外部依赖）
+       ========================================================================== */
+    .studio-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .studio-backdrop::before {
+      content: "";
+      position: absolute;
+      inset: -12%;
+      background:
+        radial-gradient(640px 460px at 18% 16%, var(--ambient-1), transparent 70%),
+        radial-gradient(580px 420px at 84% 82%, var(--ambient-2), transparent 72%);
+      transition: opacity 320ms var(--ease);
+    }
+
+    .studio-backdrop::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      transition: opacity 280ms var(--ease);
+    }
+
+    /* 底纹模式：素宣纸纹 / 细格方笺 / 澄净雾面 */
+    :root[data-paper="xuan"] .studio-backdrop::after {
+      opacity: var(--paper-grain-opacity);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.24'/%3E%3C/svg%3E");
+    }
+
+    :root[data-paper="grid"] .studio-backdrop::after {
+      opacity: 1;
+      background-image:
+        linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+      background-size: 32px 32px;
+      background-position: center top;
+    }
+
+    :root[data-paper="mist"] .studio-backdrop::after {
+      opacity: 0;
+    }
+
+    /* ==========================================================================
+       单一极简顶栏（48-50px，全站唯一顶栏，严禁双层顶栏）
+       ========================================================================== */
+    .topbar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--topbar-h);
+      z-index: 40;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      padding: 0 22px;
+      background: var(--glass-topbar);
+      backdrop-filter: blur(20px) saturate(135%);
+      -webkit-backdrop-filter: blur(20px) saturate(135%);
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .brand-cluster {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      color: var(--ink-1);
+      flex-shrink: 0;
+    }
+
+    .brand-name {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--ink-1);
+    }
+
+    .brand-divider {
+      width: 1px;
+      height: 13px;
+      background: var(--glass-border-strong);
+    }
+
+    .brand-edition {
+      font-size: 12px;
+      color: var(--ink-3);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 中央阶段直达切换器 */
+    .stage-switcher {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px;
+      border-radius: var(--radius-pill);
+      background: var(--glass-subtle);
+      border: 1px solid var(--glass-border);
+      box-shadow: inset 0 1px 0 var(--glass-highlight);
+    }
+
+    .stage-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 12px;
+      border-radius: var(--radius-pill);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-2);
+      transition: background-color 180ms var(--ease), color 180ms var(--ease), box-shadow 180ms var(--ease);
+      white-space: nowrap;
+    }
+
+    .stage-tab:hover {
+      color: var(--ink-1);
+    }
+
+    .stage-tab.active {
+      background: var(--glass-elevated);
+      color: var(--ink-1);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 var(--glass-highlight);
+    }
+
+    .stage-tab-num {
+      font-size: 11px;
+      color: var(--ink-3);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stage-tab.active .stage-tab-num {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* 顶栏右侧工具与登录态 */
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      position: relative;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      height: 30px;
+      padding: 0 9px;
+      border-radius: var(--radius-sm);
+      color: var(--ink-2);
+      font-size: 12px;
+      border: 1px solid transparent;
+      transition: background-color 160ms var(--ease), color 160ms var(--ease), border-color 160ms var(--ease);
+    }
+
+    .icon-btn:hover {
+      background: var(--glass-surface);
+      border-color: var(--glass-border);
+      color: var(--ink-1);
+    }
+
+    .account-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 30px;
+      padding: 0 10px 0 6px;
+      border-radius: var(--radius-pill);
+      background: var(--glass-surface);
+      border: 1px solid var(--glass-border);
+      font-size: 12.5px;
+      color: var(--ink-2);
+      transition: border-color 160ms var(--ease), background-color 160ms var(--ease), color 160ms var(--ease);
+    }
+
+    .account-chip:hover {
+      border-color: var(--glass-border-strong);
+      color: var(--ink-1);
+    }
+
+    .account-avatar {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--glass-subtle);
+      color: var(--ink-3);
+      border: 1px solid var(--glass-border);
+      flex-shrink: 0;
+    }
+
+    .account-chip.logged-in .account-avatar {
+      background: var(--accent);
+      color: var(--ink-inverse);
+      border-color: transparent;
+    }
+
+    .account-chip.logged-in {
+      color: var(--ink-1);
+    }
+
+    .account-popover {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      width: 252px;
+      padding: 14px;
+      border-radius: var(--radius-md);
+      background: var(--glass-elevated);
+      backdrop-filter: blur(22px) saturate(140%);
+      -webkit-backdrop-filter: blur(22px) saturate(140%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--shadow-stage);
+      z-index: 60;
+      display: none;
+    }
+
+    .account-popover.open {
+      display: block;
+      animation: fadeScaleIn 160ms var(--ease);
+    }
+
+    /* ==========================================================================
+       主视口容器（1280x800 与 1440x900 舒适居中、零横向溢出）
+       ========================================================================== */
+    .app-main {
+      position: relative;
+      z-index: 10;
+      min-height: 100vh;
+      padding: calc(var(--topbar-h) + 22px) 28px 26px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .view-panel {
+      display: none;
+      width: 100%;
+      animation: stageEnter 240ms var(--ease);
+    }
+
+    .view-panel.active {
+      display: flex;
+      justify-content: center;
+    }
+
+    @keyframes stageEnter {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes fadeScaleIn {
+      from {
+        opacity: 0;
+        transform: translateY(-4px) scale(0.985);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    /* 光学毛玻璃基座 */
+    .glass-stage {
+      background: var(--glass-surface);
+      backdrop-filter: blur(22px) saturate(135%);
+      -webkit-backdrop-filter: blur(22px) saturate(135%);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-stage);
+      box-shadow: var(--shadow-stage), inset 0 1px 0 var(--glass-highlight);
+    }
+
+    /* ==========================================================================
+       通用按钮与表单控件（静谧克制、零花哨霓虹）
+       ========================================================================== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 36px;
+      padding: 0 16px;
+      border-radius: var(--radius-sm);
+      font-size: 13.5px;
+      font-weight: 500;
+      transition: background-color 160ms var(--ease), border-color 160ms var(--ease), color 160ms var(--ease), transform 120ms var(--ease);
+      white-space: nowrap;
+    }
+
+    .btn:active {
+      transform: translateY(0.5px);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--ink-inverse);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: var(--glass-elevated);
+      color: var(--ink-1);
+      border: 1px solid var(--glass-border-strong);
+      box-shadow: inset 0 1px 0 var(--glass-highlight);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--accent);
+    }
+
+    .btn-ghost {
+      color: var(--ink-2);
+      padding: 0 12px;
+    }
+
+    .btn-ghost:hover {
+      color: var(--ink-1);
+      background: var(--accent-soft);
+    }
+
+    .btn-sm {
+      height: 30px;
+      padding: 0 11px;
+      font-size: 12.5px;
+    }
+
+    .field-input,
+    .field-select,
+    .field-textarea {
+      width: 100%;
+      background: var(--glass-elevated);
+      border: 1px solid var(--glass-border-strong);
+      border-radius: var(--radius-sm);
+      padding: 8px 11px;
+      font-size: 13.5px;
+      color: var(--ink-1);
+      transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
+    }
+
+    .field-input:focus,
+    .field-select:focus,
+    .field-textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-ring);
+    }
+
+    .field-input::placeholder,
+    .field-textarea::placeholder {
+      color: var(--ink-3);
+    }
+
+    .field-label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-2);
+      margin-bottom: 6px;
+    }
+
+    /* 安静的语义标签（不堆砌廉价胶囊） */
+    .tag-quiet {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--ink-2);
+      background: var(--glass-subtle);
+      border: 1px solid var(--glass-border);
+      white-space: nowrap;
+    }
+
+    .tag-accent {
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-color: transparent;
+    }
+
+    .tag-amber {
+      color: var(--amber);
+      background: var(--amber-soft);
+      border-color: transparent;
+    }
+
+    .tag-success {
+      color: var(--success);
+      background: var(--success-soft);
+      border-color: transparent;
+    }
+
+    /* ==========================================================================
+       阶段 1 · 应用级首次引导（居中光学毛玻璃舞台）
+       ========================================================================== */
+    .onboarding-stage {
+      width: 100%;
+      max-width: 780px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* 顶部极细进度点栏 */
+    .ob-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 28px 14px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .ob-dots {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ob-dot-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 2px;
+      color: var(--ink-3);
+      font-size: 12px;
+      transition: color 180ms var(--ease);
+    }
+
+    .ob-dot-btn:hover {
+      color: var(--ink-1);
+    }
+
+    .ob-dot-bar {
+      width: 22px;
+      height: 3px;
+      border-radius: 99px;
+      background: var(--glass-border-strong);
+      transition: width 240ms var(--ease), background-color 200ms var(--ease);
+    }
+
+    .ob-dot-btn.done .ob-dot-bar {
+      background: var(--accent);
+      opacity: 0.45;
+    }
+
+    .ob-dot-btn.active .ob-dot-bar {
+      width: 38px;
+      background: var(--accent);
+    }
+
+    .ob-dot-btn.muted .ob-dot-bar {
+      opacity: 0.28;
+    }
+
+    .ob-step-meta {
+      font-size: 12px;
+      color: var(--ink-3);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ob-body {
+      padding: 26px 32px 24px;
+      min-height: 452px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+    }
+
+    .ob-step {
+      display: none;
+      flex-direction: column;
+      gap: 20px;
+      animation: stageEnter 200ms var(--ease);
+    }
+
+    .ob-step.active {
+      display: flex;
+    }
+
+    .ob-title-group h1 {
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      color: var(--ink-1);
+      margin-bottom: 5px;
+    }
+
+    .ob-title-group p {
+      font-size: 13.5px;
+      color: var(--ink-2);
+      max-width: 58ch;
+    }
+
+    .ob-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 28px;
+      border-top: 1px solid var(--hairline);
+      background: var(--glass-subtle);
+    }
+
+    .ob-footer-left,
+    .ob-footer-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Step 1 · 外观与语言 */
+    .appearance-layout {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    .control-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .segmented-row {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      gap: 6px;
+      padding: 4px;
+      border-radius: 10px;
+      background: var(--glass-subtle);
+      border: 1px solid var(--glass-border);
+    }
+
+    .seg-option {
+      height: 34px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background-color 180ms var(--ease), color 180ms var(--ease), box-shadow 180ms var(--ease);
+    }
+
+    .seg-option:hover {
+      color: var(--ink-1);
+    }
+
+    .seg-option.active {
+      background: var(--glass-elevated);
+      color: var(--ink-1);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), inset 0 1px 0 var(--glass-highlight);
+    }
+
+    .accent-dots {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .accent-swatch {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px 6px 8px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--glass-border);
+      background: var(--glass-subtle);
+      font-size: 12.5px;
+      color: var(--ink-2);
+      transition: border-color 160ms var(--ease), background-color 160ms var(--ease), color 160ms var(--ease);
+    }
+
+    .accent-swatch.active {
+      border-color: var(--accent);
+      background: var(--glass-elevated);
+      color: var(--ink-1);
+    }
+
+    .accent-swatch-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+    }
+
+    /* 右侧书房材质微缩预览 */
+    .studio-preview-pane {
+      border-radius: 14px;
+      padding: 18px;
+      border: 1px solid var(--glass-border);
+      background: var(--canvas);
+      position: relative;
+      overflow: hidden;
+      min-height: 238px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .studio-preview-pane::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(220px 160px at 85% 15%, var(--ambient-1), transparent 75%),
+        radial-gradient(200px 140px at 15% 90%, var(--ambient-2), transparent 75%);
+      pointer-events: none;
+    }
+
+    .preview-glass-sheet {
+      position: relative;
+      z-index: 1;
+      padding: 16px;
+      border-radius: 12px;
+      background: var(--glass-surface);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--shadow-float), inset 0 1px 0 var(--glass-highlight);
+    }
+
+    .preview-quote {
+      font-family: var(--font-literary);
+      font-size: 17px;
+      line-height: 1.7;
+      color: var(--ink-1);
+      margin-bottom: 10px;
+    }
+
+    .preview-caption {
+      font-size: 12px;
+      color: var(--ink-3);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .preview-meta-bar {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 12px;
+      font-size: 12px;
+      color: var(--ink-2);
+    }
+
+    /* Step 2 · 登录 NeuroBook */
+    .auth-center-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 18px 16px 8px;
+      gap: 18px;
+    }
+
+    .auth-box {
+      width: 100%;
+      max-width: 440px;
+      padding: 26px 28px;
+      border-radius: 16px;
+      background: var(--glass-elevated);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--shadow-float), inset 0 1px 0 var(--glass-highlight);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .auth-emblem {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .auth-user-avatar {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: var(--ink-inverse);
+      font-size: 20px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 18px var(--accent-ring);
+    }
+
+    .auth-note {
+      font-size: 12.5px;
+      color: var(--ink-2);
+      max-width: 46ch;
+      line-height: 1.6;
+    }
+
+    .auth-perks {
+      width: 100%;
+      max-width: 440px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      padding-top: 6px;
+      border-top: 1px solid var(--hairline);
+      text-align: center;
+    }
+
+    .auth-perk-item {
+      font-size: 12px;
+      color: var(--ink-2);
+    }
+
+    .auth-perk-item strong {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-1);
+      margin-bottom: 2px;
+    }
+
+    /* Step 3 · 偏好选择（两列视觉化微缩示意图 + AI 3档分段） */
+    .mode-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .mode-card {
+      text-align: left;
+      padding: 14px;
+      border-radius: 14px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: border-color 180ms var(--ease), background-color 180ms var(--ease), box-shadow 180ms var(--ease);
+    }
+
+    .mode-card:hover {
+      border-color: var(--glass-border-strong);
+      background: var(--glass-elevated);
+    }
+
+    .mode-card.active {
+      border-color: var(--accent);
+      background: var(--glass-elevated);
+      box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-float);
+    }
+
+    /* 极简微缩界面示意图 */
+    .mini-ui {
+      height: 108px;
+      border-radius: 9px;
+      background: var(--canvas);
+      border: 1px solid var(--glass-border);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      padding: 7px;
+      gap: 6px;
+    }
+
+    .mini-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 12px;
+    }
+
+    .mini-dots {
+      display: flex;
+      gap: 3px;
+    }
+
+    .mini-dots span {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--glass-border-strong);
+    }
+
+    .mini-tabs {
+      display: flex;
+      gap: 4px;
+    }
+
+    .mini-tabs span {
+      width: 18px;
+      height: 5px;
+      border-radius: 3px;
+      background: var(--glass-border-strong);
+    }
+
+    .mini-tabs span.hi {
+      background: var(--accent);
+    }
+
+    .mini-scene-body {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 28px 1fr;
+      gap: 8px;
+    }
+
+    .mini-rail {
+      border-radius: 5px;
+      background: var(--glass-surface);
+      border: 1px solid var(--hairline);
+      padding: 6px 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .mini-rail i {
+      display: block;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--glass-border-strong);
+    }
+
+    .mini-rail i.hi {
+      background: var(--accent);
+    }
+
+    .mini-paper {
+      border-radius: 6px;
+      background: var(--glass-elevated);
+      border: 1px solid var(--hairline);
+      padding: 10px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      justify-content: center;
+    }
+
+    .mini-line {
+      height: 4px;
+      border-radius: 2px;
+      background: var(--glass-border-strong);
+    }
+
+    .mini-line.title {
+      width: 44%;
+      height: 6px;
+      background: var(--ink-2);
+      opacity: 0.45;
+      margin-bottom: 3px;
+    }
+
+    .mini-ide-body {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 44px 1fr 56px;
+      gap: 5px;
+    }
+
+    .mini-pane {
+      border-radius: 4px;
+      background: var(--glass-elevated);
+      border: 1px solid var(--hairline);
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .mini-pane-split {
+      display: grid;
+      grid-template-rows: 1fr 18px;
+      gap: 4px;
+    }
+
+    .mini-ide-dock {
+      border-radius: 4px;
+      background: var(--glass-subtle);
+      border: 1px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      padding: 0 6px;
+      gap: 6px;
+    }
+
+    .mode-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .mode-head strong {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink-1);
+    }
+
+    .mode-desc {
+      font-size: 12.5px;
+      color: var(--ink-2);
+      line-height: 1.5;
+    }
+
+    /* AI 辅助 3 档分段 */
+    .ai-tier-block {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-top: 4px;
+    }
+
+    .ai-tier-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .tier-btn {
+      text-align: left;
+      padding: 11px 13px;
+      border-radius: 11px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-subtle);
+      transition: border-color 160ms var(--ease), background-color 160ms var(--ease), box-shadow 160ms var(--ease);
+    }
+
+    .tier-btn:hover {
+      background: var(--glass-elevated);
+      border-color: var(--glass-border-strong);
+    }
+
+    .tier-btn.active {
+      border-color: var(--accent);
+      background: var(--glass-elevated);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .tier-btn strong {
+      display: block;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink-1);
+      margin-bottom: 2px;
+    }
+
+    .tier-btn span {
+      display: block;
+      font-size: 12px;
+      color: var(--ink-3);
+    }
+
+    .ai-behavior-note {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 12px;
+      border-radius: 9px;
+      background: var(--accent-soft);
+      font-size: 12.5px;
+      color: var(--ink-1);
+    }
+
+    .ai-behavior-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      flex-shrink: 0;
+    }
+
+    /* Step 4 · AI 能力接入 */
+    .ai-collapsed-banner {
+      padding: 24px;
+      border-radius: 14px;
+      border: 1px dashed var(--glass-border-strong);
+      background: var(--glass-subtle);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 12px;
+      margin: 24px 0;
+    }
+
+    .ai-collapsed-banner h3 {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink-1);
+    }
+
+    .ai-collapsed-banner p {
+      font-size: 13px;
+      color: var(--ink-2);
+      max-width: 46ch;
+    }
+
+    .ai-provider-panel {
+      border-radius: 14px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-elevated);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .ai-panel-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .ai-panel-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ai-panel-title strong {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .doc-link-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--accent);
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-soft);
+      transition: background-color 160ms var(--ease);
+    }
+
+    .doc-link-btn:hover {
+      background: var(--accent-ring);
+    }
+
+    .api-form-rows {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 10px;
+    }
+
+    .api-action-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 2px;
+      flex-wrap: wrap;
+    }
+
+    .api-status-line {
+      font-size: 12.5px;
+      color: var(--ink-2);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .api-status-line.ok {
+      color: var(--success);
+    }
+
+    .api-status-line.err {
+      color: var(--danger);
+    }
+
+    .ai-upcoming-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .ai-upcoming-item {
+      padding: 14px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-subtle);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .ai-upcoming-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .ai-upcoming-head strong {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink-1);
+    }
+
+    .ai-upcoming-item p {
+      font-size: 12.5px;
+      color: var(--ink-2);
+      line-height: 1.5;
+    }
+
+    /* Step 5 · 桌面偏好收尾（细线单行开关，无白卡片套娃） */
+    .pref-list {
+      border-top: 1px solid var(--hairline);
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .pref-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 13px 2px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .pref-row:last-child {
+      border-bottom: none;
+    }
+
+    .pref-row-text strong {
+      display: block;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--ink-1);
+    }
+
+    .pref-row-text span {
+      display: block;
+      font-size: 12px;
+      color: var(--ink-3);
+      margin-top: 1px;
+    }
+
+    /* 精致开关 */
+    .switch {
+      position: relative;
+      width: 38px;
+      height: 22px;
+      border-radius: 999px;
+      background: var(--glass-border-strong);
+      transition: background-color 180ms var(--ease);
+      flex-shrink: 0;
+    }
+
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+      transition: transform 180ms var(--ease);
+    }
+
+    .switch[aria-checked="true"] {
+      background: var(--accent);
+    }
+
+    .switch[aria-checked="true"]::after {
+      transform: translateX(16px);
+    }
+
+    .summary-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      background: var(--glass-subtle);
+      border: 1px solid var(--glass-border);
+      font-size: 12.5px;
+      color: var(--ink-2);
+    }
+
+    /* ==========================================================================
+       阶段 2A · 书架空态 (Quiet Empty Shelf)
+       ========================================================================== */
+    .shelf-stage {
+      width: 100%;
+      max-width: 920px;
+      padding: 40px 44px 36px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 24px;
+    }
+
+    .shelf-visual {
+      width: 280px;
+      height: 118px;
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 10px;
+      padding-bottom: 14px;
+    }
+
+    .shelf-plank {
+      position: absolute;
+      bottom: 6px;
+      left: 0;
+      right: 0;
+      height: 6px;
+      border-radius: 99px;
+      background: linear-gradient(90deg, transparent, var(--glass-border-strong) 15%, var(--glass-border-strong) 85%, transparent);
+    }
+
+    .ghost-book {
+      border-radius: 4px 5px 5px 4px;
+      border: 1px solid var(--glass-border-strong);
+      background: var(--glass-elevated);
+      box-shadow: inset 0 1px 0 var(--glass-highlight);
+      position: relative;
+    }
+
+    .ghost-book.b1 { width: 22px; height: 74px; opacity: 0.42; }
+    .ghost-book.b2 { width: 28px; height: 88px; opacity: 0.62; }
+    .ghost-book.b3 {
+      width: 34px;
+      height: 98px;
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      opacity: 0.95;
+    }
+    .ghost-book.b4 {
+      width: 24px;
+      height: 82px;
+      opacity: 0.48;
+      transform: rotate(9deg) translateY(2px);
+      transform-origin: bottom left;
+    }
+
+    .shelf-heading h1 {
+      font-family: var(--font-literary);
+      font-size: 26px;
+      font-weight: 500;
+      color: var(--ink-1);
+      margin-bottom: 8px;
+    }
+
+    .shelf-heading p {
+      font-size: 13.5px;
+      color: var(--ink-2);
+      max-width: 52ch;
+      margin: 0 auto;
+    }
+
+    .shelf-entries {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1.25fr 1fr 1fr;
+      gap: 14px;
+      text-align: left;
+      margin-top: 6px;
+    }
+
+    .shelf-entry {
+      padding: 20px;
+      border-radius: 15px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-subtle);
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: space-between;
+      text-align: left;
+      gap: 16px;
+      transition: border-color 180ms var(--ease), background-color 180ms var(--ease), transform 180ms var(--ease), box-shadow 180ms var(--ease);
+    }
+
+    .shelf-entry:hover {
+      border-color: var(--glass-border-strong);
+      background: var(--glass-elevated);
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-float);
+    }
+
+    .shelf-entry.primary {
+      background: var(--glass-elevated);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent-soft), var(--shadow-float);
+    }
+
+    .shelf-entry-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--glass-surface);
+      border: 1px solid var(--glass-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink-1);
+    }
+
+    .shelf-entry.primary .shelf-entry-icon {
+      background: var(--accent-soft);
+      border-color: transparent;
+      color: var(--accent);
+    }
+
+    .shelf-entry h3 {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink-1);
+      margin-bottom: 4px;
+    }
+
+    .shelf-entry p {
+      font-size: 12.5px;
+      color: var(--ink-2);
+      line-height: 1.55;
+    }
+
+    .shelf-entry-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--accent);
+    }
+
+    .shelf-status-foot {
+      width: 100%;
+      padding-top: 16px;
+      border-top: 1px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--ink-3);
+    }
+
+    /* ==========================================================================
+       阶段 2B · 现代分镜式模板开书台（左侧呼吸感实体书封舞台 + 右侧克制步骤）
+       ========================================================================== */
+    .studio-split {
+      width: 100%;
+      max-width: 1120px;
+      height: min(692px, calc(100vh - var(--topbar-h) - 34px));
+      min-height: 580px;
+      display: grid;
+      grid-template-columns: 420px 1fr;
+      overflow: hidden;
+    }
+
+    /* 左侧书封预览舞台 */
+    .book-stage {
+      padding: 26px 28px 22px;
+      border-right: 1px solid var(--hairline);
+      background: var(--glass-subtle);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .stage-top-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--ink-3);
+    }
+
+    .book-pedestal {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 0;
+      position: relative;
+    }
+
+    /* 立体实体精装书封 */
+    .physical-book {
+      width: 214px;
+      height: 300px;
+      border-radius: 5px 12px 12px 5px;
+      position: relative;
+      box-shadow: var(--shadow-book);
+      transition: background-color 320ms var(--ease), color 240ms var(--ease), transform 320ms var(--ease);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 22px 20px 18px 26px;
+      user-select: none;
+    }
+
+    /* 书脊压痕与纸张厚度边缘 */
+    .physical-book::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 15px;
+      background: linear-gradient(
+        to right,
+        rgba(0, 0, 0, 0.24) 0%,
+        rgba(255, 255, 255, 0.14) 38%,
+        rgba(0, 0, 0, 0.16) 66%,
+        rgba(255, 255, 255, 0.08) 85%,
+        transparent 100%
+      );
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    /* 书页右侧微微露白（书口质感） */
+    .physical-book::after {
+      content: "";
+      position: absolute;
+      top: 5px;
+      bottom: 5px;
+      right: 0;
+      width: 4px;
+      border-radius: 0 6px 6px 0;
+      background: repeating-linear-gradient(
+        to right,
+        rgba(255, 255, 255, 0.42) 0px,
+        rgba(255, 255, 255, 0.18) 1px,
+        rgba(0, 0, 0, 0.08) 2px
+      );
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    /* 封面题材几何暗纹 */
+    .book-motif {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.16;
+      z-index: 1;
+    }
+
+    .book-inner-frame {
+      position: relative;
+      z-index: 2;
+      height: 100%;
+      border: 1px solid currentColor;
+      border-color: color-mix(in srgb, currentColor 22%, transparent);
+      border-radius: 4px;
+      padding: 16px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .book-badge-top {
+      font-size: 10.5px;
+      letter-spacing: 0.08em;
+      opacity: 0.72;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* 横排典雅封面 */
+    .book-cover-horizontal {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin: auto 0;
+    }
+
+    .book-title-h {
+      font-family: var(--font-literary);
+      font-size: 24px;
+      line-height: 1.3;
+      font-weight: 500;
+      word-break: break-word;
+    }
+
+    .book-sub-h {
+      font-size: 11.5px;
+      line-height: 1.55;
+      opacity: 0.78;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* 竖排书脊封面 */
+    .book-cover-vertical {
+      display: none;
+      flex: 1;
+      align-items: flex-start;
+      justify-content: space-between;
+      padding: 8px 4px;
+    }
+
+    .physical-book.layout-vertical .book-cover-horizontal {
+      display: none;
+    }
+
+    .physical-book.layout-vertical .book-cover-vertical {
+      display: flex;
+    }
+
+    .book-vertical-title-box {
+      writing-mode: vertical-rl;
+      text-orientation: upright;
+      font-family: var(--font-literary);
+      font-size: 22px;
+      letter-spacing: 0.14em;
+      line-height: 1.3;
+      padding: 10px 7px;
+      border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+      border-radius: 2px;
+      max-height: 190px;
+      overflow: hidden;
+    }
+
+    .book-vertical-sub {
+      writing-mode: vertical-rl;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      opacity: 0.74;
+      max-height: 175px;
+      overflow: hidden;
+      padding-top: 6px;
+    }
+
+    .book-foot-mark {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      opacity: 0.72;
+      padding-top: 8px;
+      border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+    }
+
+    /* 左侧下方：将为你预置的资产开箱清单（干净的细线列表，不套卡片墙） */
+    .unbox-list {
+      border-top: 1px solid var(--hairline);
+      padding-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .unbox-title {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-3);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .unbox-row {
+      display: grid;
+      grid-template-columns: 78px 1fr;
+      gap: 10px;
+      font-size: 12.5px;
+      align-items: baseline;
+    }
+
+    .unbox-key {
+      color: var(--ink-3);
+      font-size: 12px;
+    }
+
+    .unbox-val {
+      color: var(--ink-1);
+      line-height: 1.45;
+    }
+
+    /* 右侧步骤控制台 */
+    .wizard-pane {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .wizard-steps-bar {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      padding: 18px 28px 14px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .w-step-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-3);
+      padding-bottom: 2px;
+      transition: color 160ms var(--ease);
+    }
+
+    .w-step-tab:hover {
+      color: var(--ink-1);
+    }
+
+    .w-step-tab.active {
+      color: var(--ink-1);
+    }
+
+    .w-step-num {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 1px solid var(--glass-border-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .w-step-tab.active .w-step-num {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--ink-inverse);
+    }
+
+    .w-step-tab.done .w-step-num {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .wizard-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 26px;
+    }
+
+    .wizard-step {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+      animation: stageEnter 180ms var(--ease);
+    }
+
+    .wizard-step.active {
+      display: flex;
+    }
+
+    .wizard-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 28px;
+      border-top: 1px solid var(--hairline);
+      background: var(--glass-subtle);
+    }
+
+    /* 模板分类过滤与列表 */
+    .filter-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .filter-pill {
+      height: 28px;
+      padding: 0 12px;
+      border-radius: var(--radius-pill);
+      font-size: 12.5px;
+      color: var(--ink-2);
+      border: 1px solid transparent;
+      background: transparent;
+      transition: background-color 150ms var(--ease), color 150ms var(--ease), border-color 150ms var(--ease);
+    }
+
+    .filter-pill:hover {
+      color: var(--ink-1);
+      background: var(--glass-subtle);
+    }
+
+    .filter-pill.active {
+      background: var(--glass-elevated);
+      border-color: var(--glass-border-strong);
+      color: var(--ink-1);
+      font-weight: 500;
+    }
+
+    .template-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+    }
+
+    .tpl-item {
+      text-align: left;
+      padding: 10px 13px;
+      border-radius: 11px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: border-color 160ms var(--ease), background-color 160ms var(--ease), box-shadow 160ms var(--ease);
+    }
+
+    .tpl-item:hover {
+      background: var(--glass-elevated);
+      border-color: var(--glass-border-strong);
+    }
+
+    .tpl-item.active {
+      background: var(--glass-elevated);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .tpl-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .tpl-name {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink-1);
+    }
+
+    .tpl-swatch-mini {
+      width: 10px;
+      height: 14px;
+      border-radius: 2px;
+      flex-shrink: 0;
+      border: 1px solid rgba(0, 0, 0, 0.14);
+    }
+
+    .tpl-desc {
+      font-size: 12px;
+      color: var(--ink-2);
+      line-height: 1.44;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .tpl-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 2px;
+      font-size: 11.5px;
+      color: var(--ink-3);
+    }
+
+    /* 步骤 2 · 书名、色板与题材专属项 */
+    .form-two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .swatch-palette {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .cover-swatch {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      border: 1px solid rgba(0, 0, 0, 0.16);
+      position: relative;
+      transition: transform 150ms var(--ease), box-shadow 150ms var(--ease);
+    }
+
+    .cover-swatch:hover {
+      transform: translateY(-1px);
+    }
+
+    .cover-swatch.active {
+      box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--accent);
+    }
+
+    .genre-extra-box {
+      padding-top: 12px;
+      border-top: 1px solid var(--hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .dir-disclosure {
+      border-top: 1px solid var(--hairline);
+      padding-top: 10px;
+    }
+
+    .dir-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      font-size: 12.5px;
+      color: var(--ink-2);
+      padding: 4px 0;
+    }
+
+    .dir-toggle:hover {
+      color: var(--ink-1);
+    }
+
+    .dir-body {
+      display: none;
+      margin-top: 8px;
+    }
+
+    .dir-body.open {
+      display: flex;
+      gap: 8px;
+    }
+
+    /* 步骤 3 · 启程方式 */
+    .launch-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .launch-option {
+      text-align: left;
+      padding: 15px 16px;
+      border-radius: 13px;
+      border: 1px solid var(--glass-border);
+      background: var(--glass-subtle);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      transition: border-color 160ms var(--ease), background-color 160ms var(--ease), box-shadow 160ms var(--ease);
+    }
+
+    .launch-option:hover {
+      background: var(--glass-elevated);
+      border-color: var(--glass-border-strong);
+    }
+
+    .launch-option.active {
+      background: var(--glass-elevated);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .launch-option strong {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink-1);
+      margin-bottom: 3px;
+    }
+
+    .launch-option p {
+      font-size: 12.5px;
+      color: var(--ink-2);
+      line-height: 1.5;
+    }
+
+    .launch-radio {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 1.5px solid var(--glass-border-strong);
+      margin-top: 2px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .launch-option.active .launch-radio {
+      border-color: var(--accent);
+    }
+
+    .launch-option.active .launch-radio::after {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    .spark-panel {
+      display: none;
+      padding: 12px 14px;
+      border-radius: 11px;
+      background: var(--glass-elevated);
+      border: 1px solid var(--glass-border);
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .spark-panel.open {
+      display: flex;
+      animation: stageEnter 180ms var(--ease);
+    }
+
+    /* ==========================================================================
+       阶段 2C · 新书落架结果预览
+       ========================================================================== */
+    .result-stage {
+      width: 100%;
+      max-width: 1040px;
+      display: grid;
+      grid-template-columns: 350px 1fr;
+      overflow: hidden;
+    }
+
+    .result-left {
+      padding: 30px 28px;
+      background: var(--glass-subtle);
+      border-right: 1px solid var(--hairline);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      text-align: center;
+    }
+
+    .result-right {
+      padding: 28px 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .result-columns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 22px;
+      padding-top: 14px;
+      border-top: 1px solid var(--hairline);
+    }
+
+    .result-col h3 {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-3);
+      margin-bottom: 10px;
+    }
+
+    .tree-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 13px;
+      color: var(--ink-1);
+    }
+
+    .tree-list li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .tree-list li:last-child {
+      border-bottom: none;
+    }
+
+    .tree-list span.sub {
+      font-size: 11.5px;
+      color: var(--ink-3);
+    }
+
+    .result-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 16px;
+      border-top: 1px solid var(--hairline);
+      flex-wrap: wrap;
+    }
+
+    /* ==========================================================================
+       轻量参考指南弹层与底部静谧 Toast
+       ========================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(15, 16, 20, 0.36);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 500px;
+      padding: 24px 26px;
+      border-radius: 18px;
+      background: var(--glass-elevated);
+      border: 1px solid var(--glass-border-strong);
+      box-shadow: var(--shadow-stage);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      animation: fadeScaleIn 180ms var(--ease);
+    }
+
+    .modal-sheet h2 {
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .modal-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--ink-2);
+      border-top: 1px solid var(--hairline);
+      border-bottom: 1px solid var(--hairline);
+      padding: 12px 0;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%) translateY(14px);
+      z-index: 90;
+      padding: 9px 16px;
+      border-radius: var(--radius-pill);
+      background: var(--glass-elevated);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--glass-border-strong);
+      box-shadow: var(--shadow-float);
+      font-size: 13px;
+      color: var(--ink-1);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 200ms var(--ease), transform 200ms var(--ease);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* 视口响应（确保 1280×800 与较小窗口零横向溢出） */
+    @media (max-width: 1080px) {
+      .studio-split {
+        grid-template-columns: 360px 1fr;
+      }
+      .shelf-entries {
+        grid-template-columns: 1fr;
+      }
+      .result-stage {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 860px) {
+      .topbar {
+        grid-template-columns: auto 1fr auto;
+        padding: 0 14px;
+      }
+      .brand-edition, .brand-divider {
+        display: none;
+      }
+      .studio-split {
+        grid-template-columns: 1fr;
+        height: auto;
+      }
+      .appearance-layout,
+      .mode-grid,
+      .template-grid,
+      .ai-upcoming-grid,
+      .result-columns {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- 书房画布与底纹层 -->
+  <div class="studio-backdrop" aria-hidden="true"></div>
+
+  <!-- 单一极简顶栏 -->
+  <header class="topbar">
+    <div class="brand-cluster">
+      <!-- NeuroBook 官方标志（内联 SVG，随主题反色） -->
+      <svg class="brand-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90.7 90.7" role="img" aria-label="NeuroBook">
+        <path d="M9.48 54.8 Q10.75 37.84 13.71 16.89 A3.2 3.2 0 0 1 18.96 14.92 L30.66 25 A2.8 2.8 0 0 0 32.69 25.67 C35.02 25.51 37.38 25.45 39.73 25.45 C42.09 25.45 44.45 25.51 46.78 25.67 A2.8 2.8 0 0 0 48.8 25 L60.5 14.92 A3.2 3.2 0 0 1 65.75 16.89 Q68.72 37.84 69.98 54.8 C58.89 54.14 48.05 55.41 39.73 58.87 C31.41 55.41 20.59 54.14 9.48 54.8 Z M23.13 48.82 A4.1 4.1 0 1 0 31.34 48.82 A4.1 4.1 0 1 0 23.13 48.82 Z M48.13 48.82 A4.1 4.1 0 1 0 56.33 48.82 A4.1 4.1 0 1 0 48.13 48.82 Z M16.5 20.7 A1.8 1.8 0 0 1 19.46 19.57 L23.95 23.43 A1.8 1.8 0 0 1 23.62 26.38 L18.27 29.26 A1.8 1.8 0 0 1 15.62 27.44 Z M63.84 27.44 A1.8 1.8 0 0 1 61.2 29.26 L55.86 26.38 A1.8 1.8 0 0 1 55.53 23.43 L60 19.57 A1.8 1.8 0 0 1 62.97 20.7 Z" fill="currentColor" fill-rule="evenodd"/>
+        <path d="M39.73 61.7 C30.26 57.43 17.18 56.31 3.91 57.91 Q1.73 58.2 1.73 60.4 L1.73 85.5 Q1.73 87.7 3.91 87.41 C17.18 85.81 30.26 86.91 39.73 90.7 C49.21 86.91 62.3 85.81 75.55 87.41 Q77.73 87.7 77.73 85.5 L77.73 60.4 Q77.73 58.2 75.55 57.91 C62.3 56.31 49.21 57.43 39.73 61.7 Z M38.44 66.2 A1.3 1.3 0 0 1 41.03 66.2 L41.03 86.2 A1.3 1.3 0 0 1 38.44 86.2 Z M59.33 63.06 Q61.19 70.45 68.58 72.3 Q61.19 74.15 59.33 81.54 Q57.48 74.15 50.09 72.3 Q57.48 70.45 59.33 63.06 Z" fill="currentColor" fill-rule="evenodd"/>
+        <path d="M80.33 72.63 C80.89 71.8 81.3 70.88 81.67 69.72 C82.23 67.88 82.45 66.09 82.33 63.86 C82.28 62.62 82.22 61.46 82.14 60.36 C82.06 59.27 81.98 58.29 81.86 57.35 C81.75 56.41 81.62 55.64 81.45 54.86 C81.28 54.09 81.11 53.53 80.88 52.93 A3.3 3.3 0 0 1 87 50.47 C87.36 51.37 87.67 52.43 87.89 53.42 C88.11 54.39 88.28 55.49 88.42 56.55 C88.55 57.61 88.64 58.76 88.72 59.91 C88.8 61.06 88.86 62.28 88.94 63.54 C89.06 66.31 88.72 69.27 87.97 71.68 C87.19 74.14 85.78 76.66 84.11 78.46 C83.08 79.54 81.78 80.55 80.33 81.35 Z" fill="currentColor"/>
+        <path d="M58.03 6.59 L58.02 6.32 L57.94 5.95 L57.84 5.59 L57.67 5.17 L57.5 4.86 L57.3 4.58 L57.08 4.31 L56.69 3.89 L56.06 3.39 L55.53 3.03 L55.16 2.81 L54.17 2.32 L52.99 1.86 L51.7 1.45 L50.31 1.09 L48.81 0.78 L47.21 0.51 L45.56 0.3 L43.28 0.11 L41.52 0.03 L39.73 0 L37.38 0.05 L35.62 0.15 L33.91 0.3 L32.26 0.51 L30.66 0.78 L29.16 1.09 L27.77 1.45 L26.48 1.86 L25.3 2.32 L24.31 2.81 L23.94 3.03 L23.41 3.39 L22.78 3.89 L22.38 4.31 L22.17 4.58 L21.98 4.86 L21.8 5.17 L21.62 5.59 L21.52 5.95 L21.45 6.32 L21.43 6.7 L21.45 7.08 L21.52 7.45 L21.62 7.81 L21.8 8.23 L21.98 8.54 L22.17 8.82 L22.38 9.09 L22.78 9.51 L23.41 10.01 L23.94 10.37 L24.31 10.59 L25.3 11.08 L26.48 11.54 L27.77 11.95 L29.16 12.31 L30.66 12.62 L32.26 12.89 L33.91 13.1 L36.19 13.29 L37.95 13.37 L39.74 13.4 L42.09 13.35 L43.84 13.25 L45.59 13.09 L47.23 12.88 L49.3 12.53 L50.77 12.2 L52.12 11.83 L53.35 11.41 L54.47 10.93 L55.47 10.4 L56.14 9.96 L56.61 9.58 L56.84 9.34 L57.17 8.99 L57.39 8.7 L57.58 8.4 L57.73 8.07 L57.88 7.72 L57.97 7.35 L58.03 6.98 Z M25.09 6.7 L25.37 6.42 L25.84 6.09 L26.52 5.73 L27.06 5.49 L28.03 5.13 L28.77 4.91 L30.41 4.5 L31.78 4.23 L32.76 4.08 L34.8 3.83 L36.41 3.7 L37.52 3.65 L39.73 3.6 L41.95 3.65 L43.05 3.7 L44.66 3.83 L46.71 4.08 L47.69 4.23 L49.05 4.5 L50.7 4.91 L51.44 5.13 L52.41 5.49 L52.95 5.73 L53.62 6.09 L54.11 6.42 L54.39 6.7 L54.11 6.98 L53.62 7.31 L52.95 7.67 L52.41 7.91 L51.44 8.27 L50.7 8.49 L49.05 8.9 L47.69 9.17 L46.71 9.32 L44.66 9.57 L43.05 9.7 L41.95 9.75 L39.73 9.8 L37.52 9.75 L36.41 9.7 L34.8 9.57 L32.76 9.32 L31.78 9.17 L30.41 8.9 L28.77 8.49 L28.03 8.27 L27.06 7.91 L26.52 7.67 L25.84 7.31 L25.37 6.98 Z" fill="currentColor" fill-rule="evenodd"/>
+      </svg>
+      <span class="brand-name">NeuroBook</span>
+      <span class="brand-divider"></span>
+      <span class="brand-edition" data-i18n="edition">静谧玻璃 · 现代创作室</span>
+    </div>
+
+    <!-- 评审者阶段直达切换器 -->
+    <nav class="stage-switcher" aria-label="阶段切换">
+      <button type="button" class="stage-tab active" data-stage="onboarding">
+        <span class="stage-tab-num">01</span>
+        <span data-i18n="nav_onboarding">首次引导</span>
+      </button>
+      <button type="button" class="stage-tab" data-stage="shelf">
+        <span class="stage-tab-num">02</span>
+        <span data-i18n="nav_shelf">空态书架</span>
+      </button>
+      <button type="button" class="stage-tab" data-stage="creator">
+        <span class="stage-tab-num">03</span>
+        <span data-i18n="nav_creator">模板开书台</span>
+      </button>
+      <button type="button" class="stage-tab" data-stage="result">
+        <span class="stage-tab-num">04</span>
+        <span data-i18n="nav_result">落架预览</span>
+      </button>
+    </nav>
+
+    <div class="topbar-right">
+      <button type="button" class="icon-btn" id="quick-theme-btn" title="切换明暗外观" aria-label="切换明暗外观">
+        <svg id="theme-icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+        </svg>
+        <svg id="theme-icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" style="display:none;">
+          <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path>
+        </svg>
+      </button>
+
+      <button type="button" class="account-chip" id="topbar-account-btn" aria-expanded="false">
+        <span class="account-avatar" id="topbar-avatar">本</span>
+        <span id="topbar-account-label">本地模式</span>
+      </button>
+
+      <div class="account-popover" id="account-popover">
+        <div id="popover-logged-out">
+          <p style="font-size:13px;font-weight:600;margin-bottom:4px;">当前为纯本地写作模式</p>
+          <p style="font-size:12px;color:var(--ink-2);margin-bottom:12px;">所有作品和设定均保存在本机。需要时可随时登录账号开启云同步。</p>
+          <button type="button" class="btn btn-primary btn-sm" style="width:100%;" id="popover-login-btn">模拟 OIDC 登录</button>
+        </div>
+        <div id="popover-logged-in" style="display:none;">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+            <span class="account-avatar" style="width:32px;height:32px;font-size:13px;background:var(--accent);color:var(--ink-inverse);border:none;">林</span>
+            <div>
+              <div style="font-size:13.5px;font-weight:600;">林砚</div>
+              <div style="font-size:11.5px;color:var(--ink-3);">lin.yan@neurobook.app</div>
+            </div>
+          </div>
+          <div style="font-size:12px;color:var(--success);margin-bottom:12px;">OIDC 会话有效 · 云同步待开启</div>
+          <button type="button" class="btn btn-secondary btn-sm" style="width:100%;" id="popover-logout-btn">退出登录</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主视口 -->
+  <main class="app-main">
+    <!-- ======================================================================
+         阶段 1 · 应用级首次引导
+         ====================================================================== -->
+    <section class="view-panel active" id="view-onboarding" aria-label="首次引导">
+      <div class="glass-stage onboarding-stage">
+        <div class="ob-header">
+          <div class="ob-dots" role="tablist" aria-label="引导步骤">
+            <button type="button" class="ob-dot-btn active" data-ob-jump="1" aria-label="步骤 1 外观与语言">
+              <span class="ob-dot-bar"></span>
+            </button>
+            <button type="button" class="ob-dot-btn" data-ob-jump="2" aria-label="步骤 2 登录账号">
+              <span class="ob-dot-bar"></span>
+            </button>
+            <button type="button" class="ob-dot-btn" data-ob-jump="3" aria-label="步骤 3 偏好选择">
+              <span class="ob-dot-bar"></span>
+            </button>
+            <button type="button" class="ob-dot-btn" data-ob-jump="4" aria-label="步骤 4 AI 能力接入">
+              <span class="ob-dot-bar"></span>
+            </button>
+            <button type="button" class="ob-dot-btn" data-ob-jump="5" aria-label="步骤 5 桌面偏好">
+              <span class="ob-dot-bar"></span>
+            </button>
+          </div>
+          <span class="ob-step-meta tabular" id="ob-step-counter">步骤 1 / 5 · 外观与语言</span>
+        </div>
+
+        <div class="ob-body">
+          <!-- Step 1: 外观与语言 -->
+          <div class="ob-step active" data-ob-step="1">
+            <div class="ob-title-group">
+              <h1 data-i18n="ob1_title">布置你的创作室</h1>
+              <p data-i18n="ob1_sub">挑选最适合长篇书写的语言、光线与纸面气息。所有外观选项随时可改。</p>
+            </div>
+
+            <div class="appearance-layout">
+              <div class="control-stack">
+                <div>
+                  <span class="field-label" data-i18n="ob1_lang">界面语言</span>
+                  <div class="segmented-row" id="lang-control">
+                    <button type="button" class="seg-option active" data-lang="zh-CN">简体中文</button>
+                    <button type="button" class="seg-option" data-lang="en">English</button>
+                  </div>
+                </div>
+
+                <div>
+                  <span class="field-label" data-i18n="ob1_theme">明暗皮肤</span>
+                  <div class="segmented-row" id="theme-control">
+                    <button type="button" class="seg-option active" data-theme-choice="light">
+                      <span data-i18n="theme_light">日间 · 柔雾</span>
+                    </button>
+                    <button type="button" class="seg-option" data-theme-choice="dark">
+                      <span data-i18n="theme_dark">夜间 · 黑曜</span>
+                    </button>
+                    <button type="button" class="seg-option" data-theme-choice="system">
+                      <span data-i18n="theme_sys">跟随系统</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <span class="field-label" data-i18n="ob1_paper">书房底纹</span>
+                  <div class="segmented-row" id="paper-control">
+                    <button type="button" class="seg-option active" data-paper-choice="xuan">素宣纸纹</button>
+                    <button type="button" class="seg-option" data-paper-choice="grid">细格方笺</button>
+                    <button type="button" class="seg-option" data-paper-choice="mist">澄净雾面</button>
+                  </div>
+                </div>
+
+                <div>
+                  <span class="field-label" data-i18n="ob1_accent">器物点缀色</span>
+                  <div class="accent-dots" id="accent-control">
+                    <button type="button" class="accent-swatch active" data-accent-choice="indigo">
+                      <span class="accent-swatch-dot" style="background:#36577A;"></span>青黛
+                    </button>
+                    <button type="button" class="accent-swatch" data-accent-choice="pine">
+                      <span class="accent-swatch-dot" style="background:#35594E;"></span>松烟
+                    </button>
+                    <button type="button" class="accent-swatch" data-accent-choice="amber">
+                      <span class="accent-swatch-dot" style="background:#9E6E36;"></span>暖珀
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 实时材质预览 -->
+              <div class="studio-preview-pane">
+                <div class="preview-glass-sheet">
+                  <div class="preview-quote" id="preview-literary-quote">
+                    「落笔成界，万卷归心。故事在安静处生长。」
+                  </div>
+                  <div class="preview-caption">
+                    <span>《星瑕》· 卷一草稿</span>
+                    <span class="tabular">2,480 字</span>
+                  </div>
+                </div>
+                <div class="preview-meta-bar">
+                  <span id="preview-skin-label">日间柔雾 · 素宣纸纹 · 青黛</span>
+                  <span class="tag-quiet tag-accent">光学毛玻璃</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 2: 登录 NeuroBook（可选 + 跳过） -->
+          <div class="ob-step" data-ob-step="2">
+            <div class="ob-title-group">
+              <h1 data-i18n="ob2_title">登录 NeuroBook 账号（可选）</h1>
+              <p data-i18n="ob2_sub">你的作品、SQLite 世界书与历史修订始终优先保存在本地磁盘。</p>
+            </div>
+
+            <div class="auth-center-wrap">
+              <div class="auth-box" id="auth-card-logged-out">
+                <div class="auth-emblem">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="12" cy="7" r="4"></circle>
+                  </svg>
+                </div>
+                <div>
+                  <div style="font-size:15.5px;font-weight:600;margin-bottom:4px;">通过浏览器完成回环登录</div>
+                  <div class="auth-note">仅本地写作完全无需登录；登录可解锁后续云同步与官方免费试用额度。</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;width:100%;justify-content:center;padding-top:4px;">
+                  <button type="button" class="btn btn-primary" id="oidc-login-btn">打开浏览器登录（OIDC）</button>
+                  <button type="button" class="btn btn-secondary" id="skip-login-inline-btn">先不登录</button>
+                </div>
+                <div id="oidc-status-hint" style="font-size:12px;color:var(--ink-3);min-height:18px;">本地回环回调：127.0.0.1 临时端口，令牌仅存系统钥匙串</div>
+              </div>
+
+              <div class="auth-box" id="auth-card-logged-in" style="display:none;">
+                <div class="auth-user-avatar">林</div>
+                <div>
+                  <div style="font-size:16px;font-weight:600;">林砚</div>
+                  <div style="font-size:12.5px;color:var(--ink-2);margin-top:2px;">lin.yan@neurobook.app · OIDC 回环认证成功</div>
+                </div>
+                <span class="tag-quiet tag-success">已与顶栏和书架同步登录态</span>
+                <button type="button" class="btn btn-ghost btn-sm" id="ob-logout-btn">切换回本地未登录态</button>
+              </div>
+
+              <div class="auth-perks">
+                <div class="auth-perk-item">
+                  <strong>本地优先</strong>
+                  离线即可完整写作
+                </div>
+                <div class="auth-perk-item">
+                  <strong>多端云同步</strong>
+                  登录后按作品开启
+                </div>
+                <div class="auth-perk-item">
+                  <strong>官方免费额度</strong>
+                  上线后自动绑定账号
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 3: 偏好选择（两列视觉化微缩示意图 + AI 3档） -->
+          <div class="ob-step" data-ob-step="3">
+            <div class="ob-title-group">
+              <h1 data-i18n="ob3_title">选择你的写作节奏</h1>
+              <p data-i18n="ob3_sub">决定默认工作台布局和 AI 出现的方式，两项设定都能在工具栏一键切换。</p>
+            </div>
+
+            <div>
+              <span class="field-label">工作台模式</span>
+              <div class="mode-grid" id="workbench-mode-control">
+                <button type="button" class="mode-card active" data-mode="scene">
+                  <div class="mini-ui" aria-hidden="true">
+                    <div class="mini-bar">
+                      <div class="mini-dots"><span></span><span></span><span></span></div>
+                      <div class="mini-tabs">
+                        <span></span><span class="hi"></span><span></span><span></span>
+                      </div>
+                    </div>
+                    <div class="mini-scene-body">
+                      <div class="mini-rail">
+                        <i class="hi"></i><i></i><i></i><i></i>
+                      </div>
+                      <div class="mini-paper">
+                        <div class="mini-line title"></div>
+                        <div class="mini-line" style="width:92%;"></div>
+                        <div class="mini-line" style="width:84%;"></div>
+                        <div class="mini-line" style="width:68%;"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="mode-head">
+                    <strong>场景模式</strong>
+                    <span class="tag-quiet tag-accent">推荐</span>
+                  </div>
+                  <p class="mode-desc">按「大纲 / 写作 / 设定 / 审校」切换纯净单景，隐藏多余面板，让注意力只留在正文。</p>
+                </button>
+
+                <button type="button" class="mode-card" data-mode="ide">
+                  <div class="mini-ui" aria-hidden="true">
+                    <div class="mini-bar">
+                      <div class="mini-dots"><span></span><span></span><span></span></div>
+                      <div class="mini-tabs">
+                        <span class="hi"></span><span></span><span></span>
+                      </div>
+                    </div>
+                    <div class="mini-ide-body">
+                      <div class="mini-pane">
+                        <div class="mini-line" style="width:80%;"></div>
+                        <div class="mini-line" style="width:62%;"></div>
+                        <div class="mini-line" style="width:74%;"></div>
+                        <div class="mini-line" style="width:55%;"></div>
+                      </div>
+                      <div class="mini-pane-split">
+                        <div class="mini-pane">
+                          <div class="mini-line title"></div>
+                          <div class="mini-line" style="width:94%;"></div>
+                          <div class="mini-line" style="width:78%;"></div>
+                        </div>
+                        <div class="mini-ide-dock">
+                          <div class="mini-line" style="width:36%;"></div>
+                          <div class="mini-line" style="width:22%;"></div>
+                        </div>
+                      </div>
+                      <div class="mini-pane">
+                        <div class="mini-line" style="width:70%;"></div>
+                        <div class="mini-line" style="width:88%;"></div>
+                        <div class="mini-line" style="width:60%;"></div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="mode-head">
+                    <strong>IDE 模式</strong>
+                    <span class="tag-quiet">多面板</span>
+                  </div>
+                  <p class="mode-desc">文件树、双栏正文、设定检视与时间线同屏分栏排布，适合高频交叉对照长篇设定。</p>
+                </button>
+              </div>
+            </div>
+
+            <div class="ai-tier-block">
+              <span class="field-label">AI 辅助程度</span>
+              <div class="ai-tier-grid" id="ai-tier-control">
+                <button type="button" class="tier-btn" data-ai-tier="manual">
+                  <strong>纯手搓</strong>
+                  <span>零 AI 干扰，纯粹写作工具</span>
+                </button>
+                <button type="button" class="tier-btn active" data-ai-tier="light">
+                  <strong>轻量协作</strong>
+                  <span>按需唤出查设、润色与核对</span>
+                </button>
+                <button type="button" class="tier-btn" data-ai-tier="deep">
+                  <strong>深度共创</strong>
+                  <span>常驻协作者，参与构思与推演</span>
+                </button>
+              </div>
+              <div class="ai-behavior-note" id="ai-tier-explain">
+                <span class="ai-behavior-dot"></span>
+                <span>默认隐藏对话栏，仅在选中文本或按下快捷键时呼出轻协作；下一步将为你展开模型接入。</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 4: AI 能力接入 -->
+          <div class="ob-step" data-ob-step="4">
+            <div class="ob-title-group">
+              <h1 data-i18n="ob4_title">接入 AI 能力</h1>
+              <p data-i18n="ob4_sub">密钥只保存在本地配置，请求直连你指定的服务商或本机模型。</p>
+            </div>
+
+            <!-- 选“纯手搓”时默认折叠 -->
+            <div class="ai-collapsed-banner" id="ai-manual-collapsed" style="display:none;">
+              <h3>已按「纯手搓」偏好收起 AI 配置</h3>
+              <p>工作台将保持零 AI 入口干扰。你可以直接跳过这一步，日后任何时候都能在设置里重新启用并接入模型。</p>
+              <div style="display:flex;gap:10px;margin-top:4px;">
+                <button type="button" class="btn btn-primary btn-sm" id="collapsed-skip-btn">跳过，继续下一步</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="collapsed-expand-btn">仍要展开配置</button>
+              </div>
+            </div>
+
+            <!-- 完整接入区 -->
+            <div id="ai-full-section" style="display:flex;flex-direction:column;gap:12px;">
+              <!-- 入口 1：自带 API 模型（当前可用） -->
+              <div class="ai-provider-panel">
+                <div class="ai-panel-top">
+                  <div class="ai-panel-title">
+                    <strong>自带 API 模型</strong>
+                    <span class="tag-quiet tag-success">当前可用</span>
+                  </div>
+                  <button type="button" class="doc-link-btn" id="open-api-guide-btn">如何获取与配置 API ↗</button>
+                </div>
+
+                <div class="api-form-rows">
+                  <div>
+                    <label class="field-label" for="api-provider-select">服务商 / 中转站 / 本地引擎</label>
+                    <select class="field-select" id="api-provider-select">
+                      <option value="openai">OpenAI / 兼容中转站</option>
+                      <option value="deepseek">DeepSeek 官方 API</option>
+                      <option value="anthropic">Anthropic Claude</option>
+                      <option value="gemini">Google Gemini</option>
+                      <option value="ollama">本地 Ollama（免 Key）</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="field-label" for="api-key-input" id="api-key-label">API Key</label>
+                    <div style="display:flex;gap:6px;">
+                      <input class="field-input mono" id="api-key-input" type="password" placeholder="sk-...（可点右侧填入演示 Key）" autocomplete="off" />
+                      <button type="button" class="btn btn-secondary btn-sm" id="fill-demo-key-btn" title="填入演示密钥">演示</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="api-action-row">
+                  <span class="api-status-line" id="api-test-status">尚未测试连接，也可先跳过稍后在设置中填写</span>
+                  <button type="button" class="btn btn-primary btn-sm" id="api-test-btn">测试并设为默认</button>
+                </div>
+              </div>
+
+              <!-- 入口 2 & 3：敬请期待 -->
+              <div class="ai-upcoming-grid">
+                <div class="ai-upcoming-item">
+                  <div>
+                    <div class="ai-upcoming-head">
+                      <strong>官方免费额度</strong>
+                      <span class="tag-quiet tag-amber">敬请期待</span>
+                    </div>
+                    <p style="margin-top:6px;">登录 NeuroBook 账号即可获得新作者免费体验额度，免配置密钥开箱使用。</p>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;">
+                    <span style="font-size:11.5px;color:var(--ink-3);" id="quota-account-hint">需登录账号后自动发放</span>
+                    <button type="button" class="btn btn-ghost btn-sm" id="notify-quota-btn">开启提醒</button>
+                  </div>
+                </div>
+
+                <div class="ai-upcoming-item">
+                  <div>
+                    <div class="ai-upcoming-head">
+                      <strong>外部 Agent 接入 · MCP</strong>
+                      <span class="tag-quiet tag-amber">敬请期待</span>
+                    </div>
+                    <p style="margin-top:6px;">通过标准 MCP 协议，将本机 Codex / Antigravity / Claude Code 直接接入 NeuroBook 作品与设定库。</p>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;">
+                    <span class="mono" style="font-size:11px;color:var(--ink-3);">stdio · local bridge</span>
+                    <button type="button" class="btn btn-ghost btn-sm" id="preview-mcp-btn">查看接入方式</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Step 5: 桌面偏好收尾 -->
+          <div class="ob-step" data-ob-step="5">
+            <div class="ob-title-group">
+              <h1 data-i18n="ob5_title">最后几项桌面偏好</h1>
+              <p data-i18n="ob5_sub">保持系统安静整洁。完成后将进入你的本地书架。</p>
+            </div>
+
+            <div class="pref-list">
+              <div class="pref-row">
+                <div class="pref-row-text">
+                  <strong>开机自启动</strong>
+                  <span>登录桌面后在后台静默就绪，随时快速续写</span>
+                </div>
+                <button type="button" class="switch" role="switch" aria-checked="false" data-pref="autostart" aria-label="开机自启动"></button>
+              </div>
+              <div class="pref-row">
+                <div class="pref-row-text">
+                  <strong>创建桌面快捷方式</strong>
+                  <span>在桌面与应用启动器保留 NeuroBook 入口</span>
+                </div>
+                <button type="button" class="switch" role="switch" aria-checked="true" data-pref="shortcut" aria-label="创建桌面快捷方式"></button>
+              </div>
+              <div class="pref-row">
+                <div class="pref-row-text">
+                  <strong>关闭窗口时驻留系统托盘</strong>
+                  <span>关闭主窗口不中断正在进行的模型任务与本地检索</span>
+                </div>
+                <button type="button" class="switch" role="switch" aria-checked="true" data-pref="tray" aria-label="驻留系统托盘"></button>
+              </div>
+              <div class="pref-row">
+                <div class="pref-row-text">
+                  <strong>发送匿名崩溃与性能诊断</strong>
+                  <span>仅包含版本与故障栈，绝不采集任何作品正文、书名或设定内容</span>
+                </div>
+                <button type="button" class="switch" role="switch" aria-checked="false" data-pref="telemetry" aria-label="匿名诊断"></button>
+              </div>
+            </div>
+
+            <div class="summary-strip">
+              <span>当前配置摘要</span>
+              <strong id="ob-summary-text" style="font-weight:500;color:var(--ink-1);">日间 · 场景模式 · 轻量协作 · 本地模式</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="ob-footer">
+          <div class="ob-footer-left">
+            <button type="button" class="btn btn-ghost" id="ob-prev-btn" style="visibility:hidden;">上一步</button>
+          </div>
+          <div class="ob-footer-right">
+            <button type="button" class="btn btn-ghost" id="ob-skip-btn">跳过此步</button>
+            <button type="button" class="btn btn-primary" id="ob-next-btn">继续</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         阶段 2A · 书架空态
+         ====================================================================== -->
+    <section class="view-panel" id="view-shelf" aria-label="空态书架">
+      <div class="glass-stage shelf-stage">
+        <div class="shelf-visual" aria-hidden="true">
+          <div class="ghost-book b1"></div>
+          <div class="ghost-book b2"></div>
+          <div class="ghost-book b3"></div>
+          <div class="ghost-book b4"></div>
+          <div class="shelf-plank"></div>
+        </div>
+
+        <div class="shelf-heading">
+          <h1 data-i18n="shelf_quote">书架尚空，下一卷故事从这里起笔。</h1>
+          <p id="shelf-greeting-sub">本地工作区已就绪。挑一个契合题材的模板开启新书，或先翻阅官方样书了解世界观与写作工作流。</p>
+        </div>
+
+        <div class="shelf-entries">
+          <button type="button" class="shelf-entry primary" id="shelf-create-btn">
+            <div>
+              <div class="shelf-entry-icon" style="margin-bottom:14px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                  <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                  <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                  <path d="M12 7v6M9 10h6"></path>
+                </svg>
+              </div>
+              <h3>用模板开启第一本书</h3>
+              <p>选择小说题材、空白手稿或已安装的插件扩展，实时定制装帧封面与初始设定组。</p>
+            </div>
+            <div class="shelf-entry-foot">
+              <span>进入模板开书台</span>
+              <span>→</span>
+            </div>
+          </button>
+
+          <button type="button" class="shelf-entry" id="shelf-sample-btn">
+            <div>
+              <div class="shelf-entry-icon" style="margin-bottom:14px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                </svg>
+              </div>
+              <h3>一键试读《星瑕》样书</h3>
+              <p>内置官方示范工程，含双线历法、Canon 人物演变记录与示例章节，开箱即看。</p>
+            </div>
+            <div class="shelf-entry-foot">
+              <span>立即展开样书</span>
+              <span>→</span>
+            </div>
+          </button>
+
+          <button type="button" class="shelf-entry" id="shelf-open-dir-btn">
+            <div>
+              <div class="shelf-entry-icon" style="margin-bottom:14px;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                </svg>
+              </div>
+              <h3>打开本地作品目录</h3>
+              <p>载入已有 <span class="mono" style="font-size:11.5px;">.nbook</span> 作品目录，或把旧版草稿文件夹挂载到书架。</p>
+            </div>
+            <div class="shelf-entry-foot">
+              <span style="color:var(--ink-2);">浏览本机目录</span>
+              <span style="color:var(--ink-2);">→</span>
+            </div>
+          </button>
+        </div>
+
+        <div class="shelf-status-foot">
+          <span id="shelf-prefs-meta">当前偏好：场景模式 · 轻量协作 · 本地目录 ~/NeuroBook</span>
+          <span id="shelf-account-meta">未登录（仅本地存储）</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         阶段 2B · 分镜式模板开书台（左侧动态书封舞台 + 右侧克制 3 步）
+         ====================================================================== -->
+    <section class="view-panel" id="view-creator" aria-label="模板开书台">
+      <div class="glass-stage studio-split">
+        <!-- 左侧：常驻动态实体书封与开箱预览 -->
+        <aside class="book-stage" aria-label="新书装帧与预置资产实时预览">
+          <div class="stage-top-meta">
+            <span>装帧实时预览</span>
+            <span class="tag-quiet" id="stage-source-badge">内置题材</span>
+          </div>
+
+          <div class="book-pedestal">
+            <div class="physical-book" id="live-book-cover" style="background-color:#2D4359;color:#F5F2EB;">
+              <svg class="book-motif" id="live-book-motif" viewBox="0 0 220 310" fill="none" xmlns="http://www.w3.org/2000/svg"></svg>
+              <div class="book-inner-frame">
+                <div class="book-badge-top">
+                  <span id="cover-genre-mark">东方仙侠</span>
+                  <span class="tabular" id="cover-vol-mark">卷一</span>
+                </div>
+
+                <div class="book-cover-horizontal">
+                  <div class="book-title-h" id="cover-title-h">青冥问剑录</div>
+                  <div class="book-sub-h" id="cover-sub-h">太虚历三百载，剑冢初鸣，少年踏雪入山门。</div>
+                </div>
+
+                <div class="book-cover-vertical">
+                  <div class="book-vertical-sub" id="cover-sub-v">太虚历三百载，剑冢初鸣</div>
+                  <div class="book-vertical-title-box" id="cover-title-v">青冥问剑录</div>
+                </div>
+
+                <div class="book-foot-mark">
+                  <span id="cover-author-mark">林砚 · 著</span>
+                  <span>NeuroBook</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="unbox-list">
+            <div class="unbox-title">
+              <span>将为你预置的资产</span>
+              <span class="tabular" id="unbox-count-label">3 项就绪</span>
+            </div>
+            <div class="unbox-row">
+              <span class="unbox-key">历法与时间</span>
+              <span class="unbox-val" id="unbox-calendar">太虚纪年 · 四季二十四气</span>
+            </div>
+            <div class="unbox-row">
+              <span class="unbox-key">Canon 设定</span>
+              <span class="unbox-val" id="unbox-canon">人物 · 宗门 · 境界体系（练气→渡劫）· 法宝</span>
+            </div>
+            <div class="unbox-row">
+              <span class="unbox-key">初始卷章</span>
+              <span class="unbox-val" id="unbox-chapters">卷一 · 初入山门（第 1 章草稿）</span>
+            </div>
+          </div>
+        </aside>
+
+        <!-- 右侧：3 步分镜配置 -->
+        <div class="wizard-pane">
+          <div class="wizard-steps-bar" role="tablist" aria-label="开书步骤">
+            <button type="button" class="w-step-tab active" data-w-step="1">
+              <span class="w-step-num">1</span>
+              <span>选题材模板</span>
+            </button>
+            <button type="button" class="w-step-tab" data-w-step="2">
+              <span class="w-step-num">2</span>
+              <span>书名与装帧</span>
+            </button>
+            <button type="button" class="w-step-tab" data-w-step="3">
+              <span class="w-step-num">3</span>
+              <span>选择启程方式</span>
+            </button>
+          </div>
+
+          <div class="wizard-scroll">
+            <!-- 开书步骤 1：选题材模板 -->
+            <div class="wizard-step active" data-wizard-step="1">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                <div>
+                  <h2 style="font-size:17px;font-weight:600;">挑一个贴近故事气质的起点</h2>
+                  <p style="font-size:12.5px;color:var(--ink-2);margin-top:2px;">支持官方题材、示范样书，以及由插件扩展注入的专用创作模板。</p>
+                </div>
+              </div>
+
+              <div class="filter-row" id="template-filter-bar">
+                <button type="button" class="filter-pill active" data-filter="all">全部 <span class="tabular" style="opacity:0.65;">7</span></button>
+                <button type="button" class="filter-pill" data-filter="genre">小说题材 <span class="tabular" style="opacity:0.65;">4</span></button>
+                <button type="button" class="filter-pill" data-filter="sample">官方样书 <span class="tabular" style="opacity:0.65;">1</span></button>
+                <button type="button" class="filter-pill" data-filter="plugin">插件扩展 <span class="tabular" style="opacity:0.65;">2</span></button>
+              </div>
+
+              <div class="template-grid" id="template-grid"></div>
+            </div>
+
+            <!-- 开书步骤 2：书名、装帧与题材微调 -->
+            <div class="wizard-step" data-wizard-step="2">
+              <div>
+                <h2 style="font-size:17px;font-weight:600;">为新书定名与装帧</h2>
+                <p style="font-size:12.5px;color:var(--ink-2);margin-top:2px;">修改立即反映在左侧书封与预置设定上，稍后仍可随时调整。</p>
+              </div>
+
+              <div class="form-two-col">
+                <div>
+                  <label class="field-label" for="book-title-input">书名</label>
+                  <input class="field-input" id="book-title-input" type="text" maxlength="32" placeholder="输入你的书名" />
+                </div>
+                <div>
+                  <label class="field-label">封面排版风格</label>
+                  <div class="segmented-row" id="cover-layout-control">
+                    <button type="button" class="seg-option active" data-cover-layout="horizontal">横排典雅</button>
+                    <button type="button" class="seg-option" data-cover-layout="vertical">竖排书脊</button>
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label class="field-label" for="book-subtitle-input">副题或一句话引子</label>
+                <input class="field-input" id="book-subtitle-input" type="text" maxlength="72" placeholder="留一句给自己的开篇气质语" />
+              </div>
+
+              <div>
+                <span class="field-label">装帧色板（6 档典雅纸布色）</span>
+                <div class="swatch-palette" id="cover-swatch-palette"></div>
+              </div>
+
+              <!-- 题材专属轻量微调项 -->
+              <div class="genre-extra-box" id="genre-extra-box"></div>
+
+              <!-- 保存目录折叠项 -->
+              <div class="dir-disclosure">
+                <button type="button" class="dir-toggle" id="dir-toggle-btn" aria-expanded="false">
+                  <span>保存目录：<span class="mono" id="dir-preview-text" style="font-size:12px;color:var(--ink-1);">~/NeuroBook/青冥问剑录.nbook</span></span>
+                  <span style="color:var(--accent);font-size:12px;">更改位置</span>
+                </button>
+                <div class="dir-body" id="dir-body">
+                  <input class="field-input mono" id="book-dir-input" type="text" value="~/NeuroBook" style="font-size:12.5px;" />
+                  <button type="button" class="btn btn-secondary btn-sm" id="dir-pick-btn">选择目录</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 开书步骤 3：选择启程方式 -->
+            <div class="wizard-step" data-wizard-step="3">
+              <div>
+                <h2 style="font-size:17px;font-weight:600;">落架后，从哪里开始第一分钟？</h2>
+                <p style="font-size:12.5px;color:var(--ink-2);margin-top:2px;" id="launch-ai-context">已根据你的「轻量协作」偏好柔和标出推荐入口，你也可以自由选择任意起点。</p>
+              </div>
+
+              <div class="launch-list" id="launch-options">
+                <button type="button" class="launch-option" data-launch="write">
+                  <div>
+                    <strong>
+                      <span>直接开始写作</span>
+                      <span class="tag-quiet">写作景</span>
+                      <span class="tag-quiet tag-accent launch-rec-badge" data-rec-for="write" style="display:none;">契合偏好</span>
+                    </strong>
+                    <p>打开第一章净白稿纸，先落笔成文；人物与世界设定在写作过程中随手沉淀。</p>
+                  </div>
+                  <span class="launch-radio"></span>
+                </button>
+
+                <button type="button" class="launch-option active" data-launch="canon">
+                  <div>
+                    <strong>
+                      <span>先浏览与编辑设定</span>
+                      <span class="tag-quiet">设定景</span>
+                      <span class="tag-quiet tag-accent launch-rec-badge" data-rec-for="canon" style="display:none;">契合偏好</span>
+                    </strong>
+                    <p>检视模板预置的历法与 Canon 条目组，先确立核心人物与世界规则再开写。</p>
+                  </div>
+                  <span class="launch-radio"></span>
+                </button>
+
+                <button type="button" class="launch-option" data-launch="ai-genesis">
+                  <div>
+                    <strong>
+                      <span>输入点子，和 AI 一起创世</span>
+                      <span class="tag-quiet">AI 辅助</span>
+                      <span class="tag-quiet tag-accent launch-rec-badge" data-rec-for="ai-genesis" style="display:none;">契合偏好</span>
+                    </strong>
+                    <p>抛出一句故事种子，由协作者帮你延展第一批人物、冲突与初始卷纲，所有改动可审可撤。</p>
+                  </div>
+                  <span class="launch-radio"></span>
+                </button>
+              </div>
+
+              <div class="spark-panel" id="spark-panel">
+                <label class="field-label" for="spark-input" style="margin-bottom:0;">输入你的故事种子（选填）</label>
+                <textarea class="field-textarea" id="spark-input" rows="2" placeholder="例如：失去星轨的观星师在旧港遇见了另一个自己，必须赶在潮汐逆流前重写星历……"></textarea>
+                <span id="spark-api-note" style="font-size:12px;color:var(--ink-3);">当前尚未接入 API 模型，落架后将先生成本地创世提纲并保留接入入口。</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="wizard-footer">
+            <button type="button" class="btn btn-ghost" id="w-prev-btn">返回书架</button>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button type="button" class="btn btn-secondary" id="w-starflaw-quick-btn" style="display:none;">一键开卷《星瑕》</button>
+              <button type="button" class="btn btn-primary" id="w-next-btn">下一步：书名与装帧</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================
+         阶段 2C · 新书已落架结果预览
+         ====================================================================== -->
+    <section class="view-panel" id="view-result" aria-label="新书落架结果预览">
+      <div class="glass-stage result-stage">
+        <div class="result-left">
+          <div class="physical-book" id="result-book-cover" style="width:196px;height:274px;background-color:#2D4359;color:#F5F2EB;">
+            <svg class="book-motif" id="result-book-motif" viewBox="0 0 220 310" fill="none" xmlns="http://www.w3.org/2000/svg"></svg>
+            <div class="book-inner-frame">
+              <div class="book-badge-top">
+                <span id="res-genre-mark">东方仙侠</span>
+                <span class="tabular">卷一</span>
+              </div>
+              <div class="book-cover-horizontal">
+                <div class="book-title-h" id="res-title-h" style="font-size:21px;">青冥问剑录</div>
+                <div class="book-sub-h" id="res-sub-h">太虚历三百载，剑冢初鸣</div>
+              </div>
+              <div class="book-cover-vertical">
+                <div class="book-vertical-sub" id="res-sub-v">太虚历三百载</div>
+                <div class="book-vertical-title-box" id="res-title-v" style="font-size:20px;">青冥问剑录</div>
+              </div>
+              <div class="book-foot-mark">
+                <span id="res-author-mark">作者 · 著</span>
+                <span>NeuroBook</span>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+            <span class="tag-quiet tag-success">新书已落架</span>
+            <div class="mono" id="res-path-label" style="font-size:11.5px;color:var(--ink-3);word-break:break-all;">~/NeuroBook/青冥问剑录.nbook</div>
+          </div>
+        </div>
+
+        <div class="result-right">
+          <div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px;">
+              <h1 style="font-size:22px;font-weight:600;letter-spacing:-0.02em;" id="res-headline">《青冥问剑录》已准备就绪</h1>
+              <span class="tag-quiet tag-accent" id="res-launch-badge">启程 · 设定景</span>
+            </div>
+            <p style="font-size:13.5px;color:var(--ink-2);" id="res-summary-desc">作品目录、历法与初始 Canon 设定组已写入本地工作区，接下来将直接进入对应工作台视图。</p>
+
+            <div id="res-spark-box" style="display:none;margin-top:14px;padding:11px 14px;border-radius:10px;background:var(--accent-soft);font-size:12.5px;color:var(--ink-1);">
+              <strong style="font-weight:600;margin-right:6px;">已记下你的创世种子：</strong>
+              <span id="res-spark-text"></span>
+            </div>
+
+            <div class="result-columns" style="margin-top:18px;">
+              <div class="result-col">
+                <h3>预置目录结构</h3>
+                <ul class="tree-list" id="res-chapters-list"></ul>
+              </div>
+              <div class="result-col">
+                <h3>预置 Canon 条目清单</h3>
+                <ul class="tree-list" id="res-canon-list"></ul>
+              </div>
+            </div>
+          </div>
+
+          <div class="result-actions">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-secondary btn-sm" id="res-back-creator-btn">返回模板台调整</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="res-back-shelf-btn">回到空态书架</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="res-restart-all-btn">重走首次引导</button>
+            </div>
+            <button type="button" class="btn btn-primary" id="res-enter-workspace-btn">进入工作台开始创作</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 轻量指南浮层（API 配置帮助 / MCP 预览 / 本地目录浏览） -->
+  <div class="modal-backdrop" id="info-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-sheet">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <h2 id="modal-title">如何获取与配置 API</h2>
+        <button type="button" class="icon-btn" id="modal-close-btn" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-list" id="modal-body"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button type="button" class="btn btn-primary btn-sm" id="modal-ok-btn">知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 静谧提示条 -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ========================================================================
+         1. 双语文案词典（支持外观步骤中英切换实时响应）
+         ======================================================================== */
+      const I18N = {
+        'zh-CN': {
+          edition: '静谧玻璃 · 现代创作室',
+          nav_onboarding: '首次引导',
+          nav_shelf: '空态书架',
+          nav_creator: '模板开书台',
+          nav_result: '落架预览',
+          ob1_title: '布置你的创作室',
+          ob1_sub: '挑选最适合长篇书写的语言、光线与纸面气息。所有外观选项随时可改。',
+          ob1_lang: '界面语言',
+          ob1_theme: '明暗皮肤',
+          ob1_paper: '书房底纹',
+          ob1_accent: '器物点缀色',
+          theme_light: '日间 · 柔雾',
+          theme_dark: '夜间 · 黑曜',
+          theme_sys: '跟随系统',
+          ob2_title: '登录 NeuroBook 账号（可选）',
+          ob2_sub: '你的作品、SQLite 世界书与历史修订始终优先保存在本地磁盘。',
+          ob3_title: '选择你的写作节奏',
+          ob3_sub: '决定默认工作台布局和 AI 出现的方式，两项设定都能在工具栏一键切换。',
+          ob4_title: '接入 AI 能力',
+          ob4_sub: '密钥只保存在本地配置，请求直连你指定的服务商或本机模型。',
+          ob5_title: '最后几项桌面偏好',
+          ob5_sub: '保持系统安静整洁。完成后将进入你的本地书架。',
+          shelf_quote: '书架尚空，下一卷故事从这里起笔。'
+        },
+        en: {
+          edition: 'Quiet Glass · Modern Studio',
+          nav_onboarding: 'Onboarding',
+          nav_shelf: 'Empty Shelf',
+          nav_creator: 'Book Studio',
+          nav_result: 'Book Ready',
+          ob1_title: 'Shape your writing studio',
+          ob1_sub: 'Choose language, light, and paper texture tailored for long-form writing. Everything remains adjustable later.',
+          ob1_lang: 'Interface Language',
+          ob1_theme: 'Appearance',
+          ob1_paper: 'Studio Texture',
+          ob1_accent: 'Accent Ink',
+          theme_light: 'Day · Mist',
+          theme_dark: 'Night · Obsidian',
+          theme_sys: 'System',
+          ob2_title: 'Sign in to NeuroBook (Optional)',
+          ob2_sub: 'Your manuscripts, SQLite worldbook, and revision history stay local-first on your drive.',
+          ob3_title: 'Choose your writing rhythm',
+          ob3_sub: 'Set the default workbench layout and how AI participates. Both can be switched anytime.',
+          ob4_title: 'Connect AI Capabilities',
+          ob4_sub: 'Keys stay in local storage and connect directly to your provider or local runtime.',
+          ob5_title: 'Final desktop preferences',
+          ob5_sub: 'Keep your desktop calm and predictable before entering your bookshelf.',
+          shelf_quote: 'Your shelf is quiet — begin your next volume here.'
+        }
+      };
+
+      /* ========================================================================
+         2. 典雅装帧色板与 7 套模板数据（含官方样书《星瑕》与 2 套插件扩展）
+         ======================================================================== */
+      const COVER_SWATCHES = [
+        { id: 'indigo', name: '靛青', bg: '#2D4359', fg: '#F4F1EA' },
+        { id: 'ink',    name: '松烟墨', bg: '#2B3036', fg: '#F1EFE9' },
+        { id: 'ochre',  name: '陶土赭', bg: '#754738', fg: '#FAF5EE' },
+        { id: 'moss',   name: '苍苔绿', bg: '#324B41', fg: '#F3F2EC' },
+        { id: 'ivory',  name: '月白宣', bg: '#E6E1D5', fg: '#25272C' },
+        { id: 'plum',   name: '暮紫檀', bg: '#48384A', fg: '#F6F2F4' }
+      ];
+
+      const MOTIFS = {
+        blank: '<rect x="34" y="42" width="152" height="226" rx="2" stroke="currentColor" stroke-width="0.9" stroke-dasharray="3 5"/>',
+        xianxia: '<circle cx="110" cy="112" r="56" stroke="currentColor" stroke-width="0.9"/><circle cx="110" cy="112" r="78" stroke="currentColor" stroke-width="0.6" stroke-dasharray="4 6"/><path d="M36 220 Q110 182 184 220" stroke="currentColor" stroke-width="0.9"/><path d="M36 236 Q110 198 184 236" stroke="currentColor" stroke-width="0.6"/>',
+        fantasy: '<polygon points="110,44 172,155 110,266 48,155" stroke="currentColor" stroke-width="0.8"/><circle cx="110" cy="155" r="48" stroke="currentColor" stroke-width="0.8"/><line x1="28" y1="155" x2="192" y2="155" stroke="currentColor" stroke-width="0.6"/>',
+        urban: '<path d="M36 60 H184 M36 112 H184 M36 164 H184 M36 216 H184 M78 36 V274 M142 36 V274" stroke="currentColor" stroke-width="0.6"/>',
+        starflaw: '<circle cx="110" cy="134" r="58" stroke="currentColor" stroke-width="0.9"/><circle cx="132" cy="122" r="34" stroke="currentColor" stroke-width="0.7" stroke-dasharray="2 4"/><path d="M110 52 L116 128 L184 134 L116 140 L110 216 L104 140 L36 134 L104 128 Z" stroke="currentColor" stroke-width="0.75"/>',
+        rp: '<path d="M40 52 Q110 92 180 52 V254 Q110 214 40 254 Z" stroke="currentColor" stroke-width="0.8"/><line x1="110" y1="72" x2="110" y2="234" stroke="currentColor" stroke-width="0.6" stroke-dasharray="3 4"/>',
+        mystery: '<rect x="44" y="64" width="132" height="182" stroke="currentColor" stroke-width="0.75"/><circle cx="88" cy="126" r="24" stroke="currentColor" stroke-width="0.85"/><line x1="106" y1="144" x2="154" y2="192" stroke="currentColor" stroke-width="0.85"/>'
+      };
+
+      const TEMPLATES = [
+        {
+          id: 'blank',
+          category: 'genre',
+          sourceLabel: '内置题材',
+          isPlugin: false,
+          name: '空白手稿',
+          genreMark: '自由手稿',
+          defaultTitle: '未命名手稿',
+          defaultSubtitle: '一张干净的纸，不预设任何规则。',
+          swatch: 'ivory',
+          layout: 'horizontal',
+          motif: 'blank',
+          desc: '零预置设定与历法，保留最轻的卷章骨架，适合随笔或自建体系。',
+          calendar: '不启用特定历法（可随时添加）',
+          canon: ['未预置条目（保持设定库空白）'],
+          chapters: [
+            { name: '正文 · 第一章', meta: '空白草稿' },
+            { name: '灵感便签', meta: '自由笔记' }
+          ],
+          extras: []
+        },
+        {
+          id: 'xianxia',
+          category: 'genre',
+          sourceLabel: '内置题材',
+          isPlugin: false,
+          name: '东方仙侠',
+          genreMark: '东方仙侠',
+          defaultTitle: '青冥问剑录',
+          defaultSubtitle: '太虚历三百载，剑冢初鸣，少年踏雪入山门。',
+          swatch: 'indigo',
+          layout: 'vertical',
+          motif: 'xianxia',
+          desc: '预置修真境界、宗门谱系与古历法，适合长篇修仙与宗门群像。',
+          calendar: '太虚纪年 · 四季二十四气',
+          canon: ['人物卡（含修为/灵根字段）', '宗门势力志', '境界体系（练气→渡劫）', '法宝与功法录'],
+          chapters: [
+            { name: '卷一 · 初入山门', meta: '卷纲' },
+            { name: '第一章 · 剑冢落雪', meta: '正文草稿' },
+            { name: '卷一伏笔与宗门暗线', meta: '大纲便签' }
+          ],
+          extras: [
+            { key: 'calendar', label: '历法体系', options: ['太虚纪年 · 四季二十四气', '天干地支 · 仙朝年号'] },
+            { key: 'realm', label: '境界体系', options: ['练气→筑基→金丹→渡劫九境', '凡胎→通玄→问道三阶'] }
+          ]
+        },
+        {
+          id: 'fantasy',
+          category: 'genre',
+          sourceLabel: '内置题材',
+          isPlugin: false,
+          name: '西方奇幻',
+          genreMark: '西方奇幻',
+          defaultTitle: '灰塔与星潮',
+          defaultSubtitle: '星辉纪元 714 年，北海灯塔熄灭后的第七个冬夜。',
+          swatch: 'moss',
+          layout: 'horizontal',
+          motif: 'fantasy',
+          desc: '预置纪年历、魔力规则与城邦谱系，方便搭建史诗架空大陆。',
+          calendar: '星辉纪元 · 十二星月',
+          canon: ['人物（血统 / 阵营 / 职阶）', '魔力体系（元素环阶）', '城邦与王国档案', '古老盟约与遗物'],
+          chapters: [
+            { name: '序章 · 熄灭的灯塔', meta: '引子草稿' },
+            { name: '第一卷 · 凛冬航路 · 第 1 章', meta: '正文草稿' },
+            { name: '大陆年表与势力关系', meta: '设定索引' }
+          ],
+          extras: [
+            { key: 'calendar', label: '世界纪年', options: ['星辉纪元 · 十二星月', '旧王国历 · 四潮季'] },
+            { key: 'magic', label: '魔力体系', options: ['元素环阶（一至九环）', '契约铭文与代价体系'] }
+          ]
+        },
+        {
+          id: 'urban',
+          category: 'genre',
+          sourceLabel: '内置题材',
+          isPlugin: false,
+          name: '现代都市',
+          genreMark: '现代都市',
+          defaultTitle: '雨季的第七站',
+          defaultSubtitle: '梅雨停在晚高峰的换乘站，两份错拿的旧手账。',
+          swatch: 'ink',
+          layout: 'horizontal',
+          motif: 'urban',
+          desc: '基于公历时间轴，侧重人物关系、现实地标与节奏紧凑的章节视图。',
+          calendar: '当代公历 · 精确至日与时段',
+          canon: ['人物档案（职业 / 社交圈）', '城市地标与常去场景', '事件时间线'],
+          chapters: [
+            { name: '第一幕 · 晚高峰', meta: '正文草稿' },
+            { name: '人物关系速记', meta: '设定便签' }
+          ],
+          extras: [
+            { key: 'calendar', label: '时间基准', options: ['当代公历 · 2026', '近未来都市 · 2040'] },
+            { key: 'pov', label: '叙事结构', options: ['单主角成长线', '双视角交叉群像'] }
+          ]
+        },
+        {
+          id: 'starflaw',
+          category: 'sample',
+          sourceLabel: '官方样书',
+          isPlugin: false,
+          name: '示例书 · 星瑕',
+          genreMark: '官方样书',
+          defaultTitle: '星瑕',
+          defaultSubtitle: '当银白长发的观星者发现星历缺了三日，世界的裂缝悄然显形。',
+          swatch: 'plum',
+          layout: 'horizontal',
+          motif: 'starflaw',
+          desc: '一键体验 NeuroBook 完整示范工程：含星瑕/星瑾人物演变、双线时间与示范章节。',
+          calendar: '星历 412 年 · 观测院双线历',
+          canon: ['人物 · 星瑕（含外观与别名演变）', '人物 · 星瑾（关联血脉）', '地点 · 观测院与旧星港', '规则 · 星轨修订约束'],
+          chapters: [
+            { name: '卷一 · 缺席的三日 · 第 1 章', meta: '示范正文（3,200 字）' },
+            { name: '卷一 · 缺席的三日 · 第 2 章', meta: '含批注与设定引用' },
+            { name: '样书导览：如何查看 Canon 修订', meta: '上手指引' }
+          ],
+          extras: [
+            { key: 'copyMode', label: '样书打开方式', options: ['完整可编辑副本（推荐）', '只读浏览模式'] }
+          ]
+        },
+        {
+          id: 'rp-theater',
+          category: 'plugin',
+          sourceLabel: '来自插件 · rp-theater',
+          pluginId: 'rp-theater',
+          isPlugin: true,
+          name: 'RP 纯文字剧场',
+          genreMark: '文字剧场',
+          defaultTitle: '月台夜话 · 第一幕',
+          defaultSubtitle: '多角色纯文字即兴演绎舞台，记录每一幕台词与状态流转。',
+          swatch: 'ochre',
+          layout: 'horizontal',
+          motif: 'rp',
+          desc: '由插件注入的角色卡、幕次脚本与多视角对话格式，适合语 C 与跑团日志。',
+          calendar: '幕次节拍（Act / Scene）',
+          canon: ['角色卡（声线 / 禁忌 / 持有物）', '舞台布景清单', '幕间状态记录'],
+          chapters: [
+            { name: '序幕 · 角色入场与定调', meta: '剧本格式' },
+            { name: '第一幕 · 深夜月台', meta: '对话体草稿' }
+          ],
+          extras: [
+            { key: 'script', label: '演绎格式', options: ['标准幕次脚本', '书信与日记往来体'] },
+            { key: 'sheet', label: '角色卡模板', options: ['轻量人设卡', '带检定数值卡'] }
+          ]
+        },
+        {
+          id: 'mystery-dossier',
+          category: 'plugin',
+          sourceLabel: '来自插件 · mystery-dossier',
+          pluginId: 'mystery-dossier',
+          isPlugin: true,
+          name: '推理悬疑档案',
+          genreMark: '悬疑档案',
+          defaultTitle: '雾钟庄园卷宗',
+          defaultSubtitle: '七位宾客、三份相互矛盾的证词，与停在十一点四十分的座钟。',
+          swatch: 'ink',
+          layout: 'horizontal',
+          motif: 'mystery',
+          desc: '由插件注入的线索板、证词时间轴与不在场证明对照表，专为推理创作设计。',
+          calendar: '案发精密时间轴（分钟级）',
+          canon: ['嫌疑人与证人档案', '物证与线索条目', '不在场证明矩阵', '诡计与真相密档'],
+          chapters: [
+            { name: '档案 01 · 案发现场勘验', meta: '卷宗正文' },
+            { name: '案发当夜时间轴草表', meta: '时间约束视图' }
+          ],
+          extras: [
+            { key: 'caseStyle', label: '案件类型', options: ['本格密室与暴风雪山庄', '社会派长篇追踪'] },
+            { key: 'clueView', label: '默认线索视图', options: ['分钟级时间轴优先', '证人证词比对优先'] }
+          ]
+        }
+      ];
+
+      /* ========================================================================
+         3. 全局状态（全链路真实联动）
+         ======================================================================== */
+      const state = {
+        stage: 'onboarding', // onboarding | shelf | creator | result
+        obStep: 1,
+        lang: 'zh-CN',
+        themeChoice: 'light', // light | dark | system
+        resolvedTheme: 'light',
+        paper: 'xuan', // xuan | grid | mist
+        accent: 'indigo', // indigo | pine | amber
+        loggedIn: false,
+        user: { name: '林砚', initial: '林', email: 'lin.yan@neurobook.app' },
+        workbenchMode: 'scene', // scene | ide
+        aiTier: 'light', // manual | light | deep
+        aiManualExpanded: false,
+        apiProvider: 'openai',
+        apiKey: '',
+        apiConnected: false,
+        apiLatency: null,
+        quotaNotified: false,
+        prefs: {
+          autostart: false,
+          shortcut: true,
+          tray: true,
+          telemetry: false
+        },
+        /* 开书台状态 */
+        wizardStep: 1,
+        templateFilter: 'all',
+        selectedTemplateId: 'xianxia',
+        bookTitle: '青冥问剑录',
+        bookSubtitle: '太虚历三百载，剑冢初鸣，少年踏雪入山门。',
+        coverSwatch: 'indigo',
+        coverLayout: 'vertical',
+        extraSelections: {},
+        saveDir: '~/NeuroBook',
+        launchMode: 'canon', // write | canon | ai-genesis
+        launchManuallyChosen: false,
+        sparkText: '',
+        bookCreated: false
+      };
+
+      /* ========================================================================
+         4. 工具函数
+         ======================================================================== */
+      const $ = (sel, root = document) => root.querySelector(sel);
+      const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = $('#toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+      }
+
+      function getTemplate(id = state.selectedTemplateId) {
+        return TEMPLATES.find(t => t.id === id) || TEMPLATES[0];
+      }
+
+      function getSwatch(id = state.coverSwatch) {
+        return COVER_SWATCHES.find(s => s.id === id) || COVER_SWATCHES[0];
+      }
+
+      function recommendedLaunchForAiTier(tier) {
+        if (tier === 'manual') return 'write';
+        if (tier === 'deep') return 'ai-genesis';
+        return 'canon';
+      }
+
+      /* ========================================================================
+         5. 外观皮肤与语言同步
+         ======================================================================== */
+      function applyThemeAndSurface() {
+        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const effective = state.themeChoice === 'system' ? (prefersDark ? 'dark' : 'light') : state.themeChoice;
+        state.resolvedTheme = effective;
+
+        document.documentElement.setAttribute('data-theme', effective);
+        document.documentElement.setAttribute('data-paper', state.paper);
+        document.documentElement.setAttribute('data-accent', state.accent);
+        document.documentElement.setAttribute('lang', state.lang);
+
+        $('#theme-icon-sun').style.display = effective === 'light' ? 'block' : 'none';
+        $('#theme-icon-moon').style.display = effective === 'dark' ? 'block' : 'none';
+
+        $$('#theme-control .seg-option').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.themeChoice === state.themeChoice);
+        });
+        $$('#paper-control .seg-option').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.paperChoice === state.paper);
+        });
+        $$('#accent-control .accent-swatch').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.accentChoice === state.accent);
+        });
+        $$('#lang-control .seg-option').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.lang === state.lang);
+        });
+
+        const themeNames = { light: '日间柔雾', dark: '夜间黑曜', system: effective === 'dark' ? '跟随系统（夜）' : '跟随系统（日）' };
+        const paperNames = { xuan: '素宣纸纹', grid: '细格方笺', mist: '澄净雾面' };
+        const accentNames = { indigo: '青黛', pine: '松烟', amber: '暖珀' };
+        $('#preview-skin-label').textContent = `${themeNames[state.themeChoice]} · ${paperNames[state.paper]} · ${accentNames[state.accent]}`;
+
+        /* 双语文案 */
+        const dict = I18N[state.lang] || I18N['zh-CN'];
+        $$('[data-i18n]').forEach(node => {
+          const key = node.dataset.i18n;
+          if (dict[key]) node.textContent = dict[key];
+        });
+
+        updateSummaries();
+      }
+
+      /* ========================================================================
+         6. 登录态全局联动（顶栏 + 引导第 2 步 + 书架 + 封面署名 + 额度提示）
+         ======================================================================== */
+      function syncAuthUI() {
+        const chip = $('#topbar-account-btn');
+        const avatar = $('#topbar-avatar');
+        const label = $('#topbar-account-label');
+
+        if (state.loggedIn) {
+          chip.classList.add('logged-in');
+          avatar.textContent = state.user.initial;
+          label.textContent = state.user.name;
+          $('#popover-logged-out').style.display = 'none';
+          $('#popover-logged-in').style.display = 'block';
+          $('#auth-card-logged-out').style.display = 'none';
+          $('#auth-card-logged-in').style.display = 'flex';
+          $('#quota-account-hint').textContent = `已关联账号 ${state.user.name} · 上线自动发放`;
+          $('#shelf-account-meta').textContent = `已登录：${state.user.name}（本地优先 · 云同步就绪）`;
+        } else {
+          chip.classList.remove('logged-in');
+          avatar.textContent = '本';
+          label.textContent = state.lang === 'en' ? 'Local' : '本地模式';
+          $('#popover-logged-out').style.display = 'block';
+          $('#popover-logged-in').style.display = 'none';
+          $('#auth-card-logged-out').style.display = 'flex';
+          $('#auth-card-logged-in').style.display = 'none';
+          $('#quota-account-hint').textContent = '需登录账号后自动发放';
+          $('#shelf-account-meta').textContent = '未登录（仅本地存储）';
+        }
+
+        renderLiveBookCover();
+        updateSummaries();
+      }
+
+      function simulateOidcLogin() {
+        const btn = $('#oidc-login-btn');
+        const hint = $('#oidc-status-hint');
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = '正在等待浏览器回环回调…';
+        }
+        if (hint) hint.textContent = '监听 127.0.0.1:41820/oidc/callback，等待授权确认…';
+
+        setTimeout(() => {
+          state.loggedIn = true;
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = '打开浏览器登录（OIDC）';
+          }
+          if (hint) hint.textContent = '本地回环回调：127.0.0.1 临时端口，令牌仅存系统钥匙串';
+          $('#account-popover').classList.remove('open');
+          syncAuthUI();
+          showToast(`已通过 OIDC 登录为「${state.user.name}」`);
+        }, 550);
+      }
+
+      /* ========================================================================
+         7. 阶段切换与引导步骤控制
+         ======================================================================== */
+      function setStage(stage) {
+        if (stage === 'result' && !state.bookCreated) {
+          /* 允许评审者直接跳看落架预览：以当前选中模板实时生成预览态 */
+          renderResultPreview();
+        }
+        state.stage = stage;
+        $$('.view-panel').forEach(p => p.classList.toggle('active', p.id === `view-${stage}`));
+        $$('.stage-tab').forEach(t => t.classList.toggle('active', t.dataset.stage === stage));
+
+        if (stage === 'creator') {
+          if (!state.launchManuallyChosen) {
+            state.launchMode = recommendedLaunchForAiTier(state.aiTier);
+          }
+          syncLaunchRecommendation();
+          renderLiveBookCover();
+        }
+        if (stage === 'result') {
+          renderResultPreview();
+        }
+        updateSummaries();
+      }
+
+      const OB_STEP_NAMES = ['', '外观与语言', '账号登录', '写作偏好', 'AI 能力接入', '桌面偏好'];
+
+      function setObStep(step) {
+        state.obStep = Math.max(1, Math.min(5, step));
+
+        $$('.ob-step').forEach(el => {
+          el.classList.toggle('active', Number(el.dataset.obStep) === state.obStep);
+        });
+
+        $$('.ob-dot-btn').forEach(dot => {
+          const n = Number(dot.dataset.obJump);
+          dot.classList.toggle('active', n === state.obStep);
+          dot.classList.toggle('done', n < state.obStep);
+          dot.classList.toggle('muted', n === 4 && state.aiTier === 'manual' && state.obStep !== 4);
+        });
+
+        $('#ob-step-counter').textContent = `步骤 ${state.obStep} / 5 · ${OB_STEP_NAMES[state.obStep]}`;
+        $('#ob-prev-btn').style.visibility = state.obStep > 1 ? 'visible' : 'hidden';
+
+        const skipBtn = $('#ob-skip-btn');
+        const nextBtn = $('#ob-next-btn');
+        if (state.obStep === 5) {
+          skipBtn.style.display = 'none';
+          nextBtn.textContent = '完成设置，进入书架';
+        } else {
+          skipBtn.style.display = 'inline-flex';
+          skipBtn.textContent = state.obStep === 2 ? '跳过登录' : '跳过此步';
+          nextBtn.textContent = '继续';
+        }
+
+        syncAiStepVisibility();
+        updateSummaries();
+      }
+
+      /* ========================================================================
+         8. 偏好与 AI 接入联动
+         ======================================================================== */
+      const AI_TIER_COPY = {
+        manual: '纯手搓模式：隐藏所有 AI 面板与提示入口，下一步 AI 配置将默认折叠收起。',
+        light: '轻量协作模式：默认保持纸面纯净，仅在选中文本或按下快捷键时呼出润色与设定核对；下一步将展开模型配置。',
+        deep: '深度共创模式：工作台常驻侧边协作者，自动感知当前章节与 Canon 条目，并在开书时优先推荐 AI 创世引导。'
+      };
+
+      function syncAiTierUI() {
+        $$('#ai-tier-control .tier-btn').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.aiTier === state.aiTier);
+        });
+        $('#ai-tier-explain').innerHTML = `<span class="ai-behavior-dot"></span><span>${AI_TIER_COPY[state.aiTier]}</span>`;
+
+        /* 若用户尚未手动挑启程方式，则跟随 AI 档位联动推荐 */
+        if (!state.launchManuallyChosen) {
+          state.launchMode = recommendedLaunchForAiTier(state.aiTier);
+        }
+        syncAiStepVisibility();
+        syncLaunchRecommendation();
+        updateSummaries();
+      }
+
+      function syncAiStepVisibility() {
+        const isManualCollapsed = state.aiTier === 'manual' && !state.aiManualExpanded;
+        $('#ai-manual-collapsed').style.display = isManualCollapsed ? 'flex' : 'none';
+        $('#ai-full-section').style.display = isManualCollapsed ? 'none' : 'flex';
+      }
+
+      function syncApiProviderUI() {
+        const provider = $('#api-provider-select').value;
+        state.apiProvider = provider;
+        const keyInput = $('#api-key-input');
+        const keyLabel = $('#api-key-label');
+        if (provider === 'ollama') {
+          keyLabel.textContent = '本地 Ollama 服务地址';
+          keyInput.type = 'text';
+          keyInput.placeholder = 'http://localhost:11434';
+          if (!keyInput.value || keyInput.value.startsWith('sk-')) {
+            keyInput.value = 'http://localhost:11434';
+          }
+        } else {
+          keyLabel.textContent = 'API Key';
+          keyInput.type = 'password';
+          keyInput.placeholder = 'sk-...（可点右侧填入演示 Key）';
+          if (keyInput.value === 'http://localhost:11434') {
+            keyInput.value = '';
+          }
+        }
+        state.apiKey = keyInput.value.trim();
+      }
+
+      function runApiTest() {
+        const statusEl = $('#api-test-status');
+        const btn = $('#api-test-btn');
+        const val = $('#api-key-input').value.trim();
+        state.apiKey = val;
+
+        if (!val) {
+          state.apiConnected = false;
+          statusEl.className = 'api-status-line err';
+          statusEl.textContent = state.apiProvider === 'ollama' ? '请先填写本地 Ollama 服务地址' : '请先填入 API Key（可点击「演示」快速体验）';
+          return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = '正在检测连接…';
+        statusEl.className = 'api-status-line';
+        statusEl.textContent = '正在向端点发送轻量模型列表校验…';
+
+        setTimeout(() => {
+          btn.disabled = false;
+          btn.textContent = '重新测试';
+          state.apiConnected = true;
+          state.apiLatency = state.apiProvider === 'ollama' ? 28 : 138;
+          const providerText = $('#api-provider-select').selectedOptions[0].textContent;
+          statusEl.className = 'api-status-line ok';
+          statusEl.textContent = `连接成功 · ${state.apiLatency} ms · 已将「${providerText}」设为默认模型`;
+          syncLaunchRecommendation();
+          updateSummaries();
+          showToast('模型连通校验通过，已设为默认');
+        }, 520);
+      }
+
+      function updateSummaries() {
+        const themeText = state.resolvedTheme === 'dark' ? '夜间黑曜' : '日间柔雾';
+        const modeText = state.workbenchMode === 'ide' ? 'IDE 模式' : '场景模式';
+        const aiText = { manual: '纯手搓', light: '轻量协作', deep: '深度共创' }[state.aiTier];
+        const authText = state.loggedIn ? `已登录 ${state.user.name}` : '本地模式';
+        const apiText = state.apiConnected ? ' · 模型已连通' : '';
+
+        $('#ob-summary-text').textContent = `${themeText} · ${modeText} · ${aiText} · ${authText}${apiText}`;
+        $('#shelf-prefs-meta').textContent = `当前偏好：${modeText} · ${aiText}${apiText} · 目录 ${state.saveDir}`;
+      }
+
+      /* ========================================================================
+         9. 分镜式模板开书台：渲染模板、书封、题材微调与启程联动
+         ======================================================================== */
+      function selectTemplate(tplId, { resetFields = true } = {}) {
+        const tpl = getTemplate(tplId);
+        state.selectedTemplateId = tpl.id;
+        if (resetFields) {
+          state.bookTitle = tpl.defaultTitle;
+          state.bookSubtitle = tpl.defaultSubtitle;
+          state.coverSwatch = tpl.swatch;
+          state.coverLayout = tpl.layout;
+          state.extraSelections = {};
+          tpl.extras.forEach(ex => {
+            state.extraSelections[ex.key] = ex.options[0];
+          });
+        }
+
+        $('#book-title-input').value = state.bookTitle;
+        $('#book-subtitle-input').value = state.bookSubtitle;
+        $('#w-starflaw-quick-btn').style.display = tpl.id === 'starflaw' && state.wizardStep === 1 ? 'inline-flex' : 'none';
+
+        renderTemplateGrid();
+        renderCoverSwatches();
+        renderGenreExtras();
+        renderLiveBookCover();
+      }
+
+      function renderTemplateGrid() {
+        const grid = $('#template-grid');
+        const list = TEMPLATES.filter(t => state.templateFilter === 'all' || t.category === state.templateFilter);
+
+        grid.innerHTML = list.map(tpl => {
+          const sw = getSwatch(tpl.swatch);
+          const active = tpl.id === state.selectedTemplateId;
+          const badgeHtml = tpl.isPlugin
+            ? `<span class="tag-quiet tag-amber">${tpl.sourceLabel}</span>`
+            : tpl.category === 'sample'
+              ? `<span class="tag-quiet tag-accent">一键体验</span>`
+              : `<span class="tag-quiet">内置题材</span>`;
+          return `
+            <button type="button" class="tpl-item ${active ? 'active' : ''}" data-tpl-id="${tpl.id}">
+              <div class="tpl-head">
+                <span class="tpl-name">
+                  <span class="tpl-swatch-mini" style="background:${sw.bg};"></span>
+                  <span>${tpl.name}</span>
+                </span>
+                ${badgeHtml}
+              </div>
+              <p class="tpl-desc">${tpl.desc}</p>
+              <div class="tpl-meta">
+                <span>${tpl.calendar.split('·')[0].trim()}</span>
+                <span class="tabular">${tpl.canon.length} 组设定</span>
+              </div>
+            </button>
+          `;
+        }).join('');
+
+        $$('.tpl-item', grid).forEach(btn => {
+          btn.addEventListener('click', () => {
+            selectTemplate(btn.dataset.tplId, { resetFields: true });
+          });
+        });
+      }
+
+      function renderCoverSwatches() {
+        const wrap = $('#cover-swatch-palette');
+        wrap.innerHTML = COVER_SWATCHES.map(sw => `
+          <button type="button"
+            class="cover-swatch ${sw.id === state.coverSwatch ? 'active' : ''}"
+            data-swatch-id="${sw.id}"
+            title="${sw.name}"
+            aria-label="封面色板：${sw.name}"
+            style="background:${sw.bg};">
+          </button>
+        `).join('');
+
+        $$('.cover-swatch', wrap).forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.coverSwatch = btn.dataset.swatchId;
+            renderCoverSwatches();
+            renderLiveBookCover();
+          });
+        });
+
+        $$('#cover-layout-control .seg-option').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.coverLayout === state.coverLayout);
+        });
+      }
+
+      function renderGenreExtras() {
+        const tpl = getTemplate();
+        const box = $('#genre-extra-box');
+        if (!tpl.extras || tpl.extras.length === 0) {
+          box.innerHTML = `<p style="font-size:12.5px;color:var(--ink-3);">「${tpl.name}」不附加题材专属配置，开书后可随时按需启用历法或 Canon 条目组。</p>`;
+          return;
+        }
+
+        box.innerHTML = `
+          <div style="font-size:12px;font-weight:600;color:var(--ink-3);">${tpl.name} · 题材轻量微调</div>
+          <div class="form-two-col">
+            ${tpl.extras.map(ex => `
+              <div>
+                <label class="field-label" for="extra-${ex.key}">${ex.label}</label>
+                <select class="field-select extra-select" id="extra-${ex.key}" data-extra-key="${ex.key}">
+                  ${ex.options.map(opt => `<option value="${opt}" ${state.extraSelections[ex.key] === opt ? 'selected' : ''}>${opt}</option>`).join('')}
+                </select>
+              </div>
+            `).join('')}
+          </div>
+        `;
+
+        $$('.extra-select', box).forEach(sel => {
+          sel.addEventListener('change', () => {
+            state.extraSelections[sel.dataset.extraKey] = sel.value;
+            renderLiveBookCover();
+          });
+        });
+      }
+
+      function applyCoverToElement(bookEl, ids) {
+        const tpl = getTemplate();
+        const sw = getSwatch();
+        const title = (state.bookTitle || '').trim() || tpl.defaultTitle;
+        const subtitle = (state.bookSubtitle || '').trim() || tpl.defaultSubtitle;
+        const author = state.loggedIn ? `${state.user.name} · 著` : '本地作者 · 著';
+
+        bookEl.style.backgroundColor = sw.bg;
+        bookEl.style.color = sw.fg;
+        bookEl.classList.toggle('layout-vertical', state.coverLayout === 'vertical');
+
+        $(ids.motif).innerHTML = MOTIFS[tpl.motif] || MOTIFS.blank;
+        $(ids.genre).textContent = tpl.genreMark;
+        $(ids.titleH).textContent = title;
+        $(ids.subH).textContent = subtitle;
+        $(ids.titleV).textContent = title;
+        $(ids.subV).textContent = subtitle.slice(0, 18);
+        $(ids.author).textContent = author;
+      }
+
+      function renderLiveBookCover() {
+        const tpl = getTemplate();
+        applyCoverToElement($('#live-book-cover'), {
+          motif: '#live-book-motif',
+          genre: '#cover-genre-mark',
+          titleH: '#cover-title-h',
+          subH: '#cover-sub-h',
+          titleV: '#cover-title-v',
+          subV: '#cover-sub-v',
+          author: '#cover-author-mark'
+        });
+
+        const badge = $('#stage-source-badge');
+        badge.textContent = tpl.sourceLabel;
+        badge.className = tpl.isPlugin
+          ? 'tag-quiet tag-amber'
+          : tpl.category === 'sample'
+            ? 'tag-quiet tag-accent'
+            : 'tag-quiet';
+
+        /* 同步左侧预置资产开箱清单（受题材专属微调实时影响） */
+        const cal = state.extraSelections.calendar || tpl.calendar;
+        const extraCanon = state.extraSelections.realm || state.extraSelections.magic || state.extraSelections.sheet || state.extraSelections.clueView || '';
+        const canonText = extraCanon ? `${tpl.canon.slice(0, 2).join(' · ')} · ${extraCanon}` : tpl.canon.join(' · ');
+
+        $('#unbox-calendar').textContent = cal;
+        $('#unbox-canon').textContent = canonText;
+        $('#unbox-chapters').textContent = tpl.chapters.map(c => c.name).slice(0, 2).join(' / ');
+        $('#unbox-count-label').textContent = `${tpl.chapters.length + tpl.canon.length} 项预设`;
+
+        const safeName = ((state.bookTitle || '').trim() || tpl.defaultTitle).replace(/[\\/:*?"<>|]/g, '_');
+        $('#dir-preview-text').textContent = `${state.saveDir}/${safeName}.nbook`;
+      }
+
+      function setWizardStep(step) {
+        state.wizardStep = Math.max(1, Math.min(3, step));
+
+        $$('.wizard-step').forEach(el => {
+          el.classList.toggle('active', Number(el.dataset.wizardStep) === state.wizardStep);
+        });
+        $$('.w-step-tab').forEach(tab => {
+          const n = Number(tab.dataset.wStep);
+          tab.classList.toggle('active', n === state.wizardStep);
+          tab.classList.toggle('done', n < state.wizardStep);
+        });
+
+        const prevBtn = $('#w-prev-btn');
+        const nextBtn = $('#w-next-btn');
+        const quickStarBtn = $('#w-starflaw-quick-btn');
+        quickStarBtn.style.display = state.wizardStep === 1 && state.selectedTemplateId === 'starflaw' ? 'inline-flex' : 'none';
+
+        if (state.wizardStep === 1) {
+          prevBtn.textContent = '返回书架';
+          nextBtn.textContent = '下一步：书名与装帧';
+        } else if (state.wizardStep === 2) {
+          prevBtn.textContent = '上一步：重选模板';
+          nextBtn.textContent = '下一步：选择启程方式';
+        } else {
+          prevBtn.textContent = '上一步：书名与装帧';
+          nextBtn.textContent = '落架并启程';
+        }
+
+        if (state.wizardStep === 3) {
+          if (!state.launchManuallyChosen) {
+            state.launchMode = recommendedLaunchForAiTier(state.aiTier);
+          }
+          syncLaunchRecommendation();
+        }
+      }
+
+      function syncLaunchRecommendation() {
+        const rec = recommendedLaunchForAiTier(state.aiTier);
+        const aiName = { manual: '纯手搓', light: '轻量协作', deep: '深度共创' }[state.aiTier];
+        $('#launch-ai-context').textContent = `已根据你选择的「${aiName}」偏好柔和标出推荐入口，随时可以按当下心情切换。`;
+
+        $$('.launch-rec-badge').forEach(b => {
+          b.style.display = b.dataset.recFor === rec ? 'inline-flex' : 'none';
+        });
+
+        $$('#launch-options .launch-option').forEach(opt => {
+          opt.classList.toggle('active', opt.dataset.launch === state.launchMode);
+        });
+
+        $('#spark-panel').classList.toggle('open', state.launchMode === 'ai-genesis');
+        $('#spark-api-note').textContent = state.apiConnected
+          ? `已接入默认模型（${state.apiLatency} ms），落架后将直接启动交互式创世引导。`
+          : '当前尚未接入 API 模型，落架后将先生成本地创世提纲并保留一键接入入口。';
+      }
+
+      /* ========================================================================
+         10. 新书落架结果预览渲染
+         ======================================================================== */
+      function renderResultPreview() {
+        const tpl = getTemplate();
+        const title = (state.bookTitle || '').trim() || tpl.defaultTitle;
+        const safeName = title.replace(/[\\/:*?"<>|]/g, '_');
+
+        applyCoverToElement($('#result-book-cover'), {
+          motif: '#result-book-motif',
+          genre: '#res-genre-mark',
+          titleH: '#res-title-h',
+          subH: '#res-sub-h',
+          titleV: '#res-title-v',
+          subV: '#res-sub-v',
+          author: '#res-author-mark'
+        });
+
+        const launchLabels = {
+          write: '启程 · 写作景',
+          canon: '启程 · 设定景',
+          'ai-genesis': '启程 · AI 创世引导'
+        };
+
+        $('#res-headline').textContent = `《${title}》已落架就绪`;
+        $('#res-launch-badge').textContent = launchLabels[state.launchMode] || '启程 · 写作景';
+        $('#res-path-label').textContent = `${state.saveDir}/${safeName}.nbook`;
+
+        const pluginNote = tpl.isPlugin ? `并已激活「${tpl.sourceLabel}」提供的专用数据结构。` : '所有设定与稿件均存储在本地可审查目录中。';
+        $('#res-summary-desc').textContent = `基于「${tpl.name}」模板初始化完成，历法与初始 Canon 设定组已就绪，${pluginNote}`;
+
+        const spark = (state.sparkText || '').trim();
+        if (state.launchMode === 'ai-genesis' && spark) {
+          $('#res-spark-box').style.display = 'block';
+          $('#res-spark-text').textContent = spark;
+        } else {
+          $('#res-spark-box').style.display = 'none';
+        }
+
+        $('#res-chapters-list').innerHTML = tpl.chapters.map(ch => `
+          <li><span>${ch.name}</span><span class="sub">${ch.meta}</span></li>
+        `).join('');
+
+        const cal = state.extraSelections.calendar || tpl.calendar;
+        const canonItems = [`历法 · ${cal}`, ...tpl.canon];
+        $('#res-canon-list').innerHTML = canonItems.map(item => `
+          <li><span>${item}</span><span class="sub">Canon</span></li>
+        `).join('');
+      }
+
+      /* ========================================================================
+         11. 轻量参考浮层
+         ======================================================================== */
+      function openModal(title, htmlContent) {
+        $('#modal-title').textContent = title;
+        $('#modal-body').innerHTML = htmlContent;
+        $('#info-modal').classList.add('open');
+      }
+
+      function closeModal() {
+        $('#info-modal').classList.remove('open');
+      }
+
+      /* ========================================================================
+         12. 事件绑定
+         ======================================================================== */
+      function bindEvents() {
+        /* 顶部阶段直达切换器 */
+        $$('.stage-tab').forEach(tab => {
+          tab.addEventListener('click', () => setStage(tab.dataset.stage));
+        });
+
+        /* 顶栏明暗一键切 */
+        $('#quick-theme-btn').addEventListener('click', () => {
+          state.themeChoice = state.resolvedTheme === 'dark' ? 'light' : 'dark';
+          applyThemeAndSurface();
+        });
+
+        /* 顶栏账号浮层 */
+        $('#topbar-account-btn').addEventListener('click', e => {
+          e.stopPropagation();
+          const pop = $('#account-popover');
+          const open = !pop.classList.contains('open');
+          pop.classList.toggle('open', open);
+          $('#topbar-account-btn').setAttribute('aria-expanded', String(open));
+        });
+
+        document.addEventListener('click', e => {
+          if (!e.target.closest('#account-popover') && !e.target.closest('#topbar-account-btn')) {
+            $('#account-popover').classList.remove('open');
+            $('#topbar-account-btn').setAttribute('aria-expanded', 'false');
+          }
+        });
+
+        $('#popover-login-btn').addEventListener('click', simulateOidcLogin);
+        $('#popover-logout-btn').addEventListener('click', () => {
+          state.loggedIn = false;
+          $('#account-popover').classList.remove('open');
+          syncAuthUI();
+          showToast('已退出账号，切回纯本地模式');
+        });
+
+        /* 引导进度点直达 */
+        $$('.ob-dot-btn').forEach(dot => {
+          dot.addEventListener('click', () => setObStep(Number(dot.dataset.obJump)));
+        });
+
+        /* 引导底部按钮 */
+        $('#ob-prev-btn').addEventListener('click', () => setObStep(state.obStep - 1));
+        $('#ob-skip-btn').addEventListener('click', () => {
+          if (state.obStep < 5) setObStep(state.obStep + 1);
+          else setStage('shelf');
+        });
+        $('#ob-next-btn').addEventListener('click', () => {
+          if (state.obStep < 5) setObStep(state.obStep + 1);
+          else {
+            setStage('shelf');
+            showToast('创作室偏好已生效，欢迎来到书架');
+          }
+        });
+
+        /* Step 1：语言 / 皮肤 / 底纹 / 点缀色 */
+        $$('#lang-control .seg-option').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.lang = btn.dataset.lang;
+            applyThemeAndSurface();
+            syncAuthUI();
+          });
+        });
+
+        $$('#theme-control .seg-option').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.themeChoice = btn.dataset.themeChoice;
+            applyThemeAndSurface();
+          });
+        });
+
+        $$('#paper-control .seg-option').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.paper = btn.dataset.paperChoice;
+            applyThemeAndSurface();
+          });
+        });
+
+        $$('#accent-control .accent-swatch').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.accent = btn.dataset.accentChoice;
+            applyThemeAndSurface();
+          });
+        });
+
+        /* Step 2：OIDC 模拟登录 */
+        $('#oidc-login-btn').addEventListener('click', simulateOidcLogin);
+        $('#skip-login-inline-btn').addEventListener('click', () => setObStep(3));
+        $('#ob-logout-btn').addEventListener('click', () => {
+          state.loggedIn = false;
+          syncAuthUI();
+          showToast('已切回本地未登录态');
+        });
+
+        /* Step 3：工作台模式 & AI 3 档 */
+        $$('#workbench-mode-control .mode-card').forEach(card => {
+          card.addEventListener('click', () => {
+            state.workbenchMode = card.dataset.mode;
+            $$('#workbench-mode-control .mode-card').forEach(c => c.classList.toggle('active', c === card));
+            updateSummaries();
+          });
+        });
+
+        $$('#ai-tier-control .tier-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.aiTier = btn.dataset.aiTier;
+            if (state.aiTier !== 'manual') state.aiManualExpanded = false;
+            syncAiTierUI();
+          });
+        });
+
+        /* Step 4：AI 折叠 / 展开 / API 测试 / 外链指南 / 提醒 */
+        $('#collapsed-skip-btn').addEventListener('click', () => setObStep(5));
+        $('#collapsed-expand-btn').addEventListener('click', () => {
+          state.aiManualExpanded = true;
+          syncAiStepVisibility();
+        });
+
+        $('#api-provider-select').addEventListener('change', syncApiProviderUI);
+        $('#fill-demo-key-btn').addEventListener('click', () => {
+          if (state.apiProvider === 'ollama') {
+            $('#api-key-input').value = 'http://localhost:11434';
+          } else {
+            $('#api-key-input').value = 'sk-nb-demo-9a7f3c8e21b40d6e';
+          }
+          state.apiKey = $('#api-key-input').value;
+          showToast('已填入演示凭据，可点击「测试并设为默认」');
+        });
+        $('#api-test-btn').addEventListener('click', runApiTest);
+
+        $('#open-api-guide-btn').addEventListener('click', () => {
+          openModal('如何获取与配置 API（文档预览）', `
+            <p><strong>1. 官方直连或兼容中转站：</strong>在 OpenAI、DeepSeek、Anthropic、Gemini 或任意 OpenAI 兼容中转站控制台生成 API Key，粘贴即可使用。</p>
+            <p><strong>2. 本机隐私运行（Ollama）：</strong>在服务商下拉菜单选择「本地 Ollama」，保持 <span class="mono">http://localhost:11434</span>，全程断网零外发。</p>
+            <p><strong>3. 密钥存储边界：</strong>密钥仅保存在本机应用安全目录，NeuroBook 不经由官方服务器转发你的自带密钥与正文。</p>
+          `);
+        });
+
+        $('#notify-quota-btn').addEventListener('click', e => {
+          state.quotaNotified = !state.quotaNotified;
+          e.currentTarget.textContent = state.quotaNotified ? '已开启提醒' : '开启提醒';
+          showToast(state.quotaNotified ? '官方免费额度开放时将第一时间通知你' : '已取消上线提醒');
+        });
+
+        $('#preview-mcp-btn').addEventListener('click', () => {
+          openModal('外部 Agent 接入 · MCP（敬请期待）', `
+            <p>NeuroBook 将开放标准本地 MCP Server，让你习惯的终端与 IDE Agent 安全读写当前作品的章节与 Canon 设定：</p>
+            <div class="mono" style="padding:10px 12px;border-radius:8px;background:var(--canvas);border:1px solid var(--glass-border);font-size:12px;line-height:1.6;">
+              { "mcpServers": { "neurobook": { "command": "nbook", "args": ["mcp", "serve"] } } }
+            </div>
+            <p style="font-size:12px;color:var(--ink-3);">支持本机 Codex、Antigravity 与 Claude Code，每次写入均进入可撤回的历史修订。</p>
+          `);
+        });
+
+        /* Step 5：桌面开关 */
+        $$('.switch').forEach(sw => {
+          sw.addEventListener('click', () => {
+            const key = sw.dataset.pref;
+            state.prefs[key] = !state.prefs[key];
+            sw.setAttribute('aria-checked', String(state.prefs[key]));
+          });
+        });
+
+        /* 书架空态 3 条入口 */
+        $('#shelf-create-btn').addEventListener('click', () => {
+          setStage('creator');
+          setWizardStep(1);
+        });
+
+        $('#shelf-sample-btn').addEventListener('click', () => {
+          selectTemplate('starflaw', { resetFields: true });
+          state.launchMode = 'canon';
+          state.bookCreated = true;
+          setStage('result');
+          showToast('已一键展开官方样书《星瑕》');
+        });
+
+        $('#shelf-open-dir-btn').addEventListener('click', () => {
+          openModal('打开本地作品目录（原型模拟）', `
+            <p>选择本机任意 <span class="mono">.nbook</span> 作品目录即可直接挂载到书架，无需导入或转换格式：</p>
+            <div style="display:flex;flex-direction:column;gap:8px;padding-top:4px;">
+              <button type="button" class="btn btn-secondary btn-sm" style="justify-content:space-between;" id="mock-open-dir-1">
+                <span class="mono">~/Documents/长夜手记.nbook</span>
+                <span style="color:var(--accent);">载入示例</span>
+              </button>
+            </div>
+          `);
+          const pick = $('#mock-open-dir-1');
+          if (pick) {
+            pick.addEventListener('click', () => {
+              closeModal();
+              selectTemplate('urban', { resetFields: true });
+              state.bookTitle = '长夜手记';
+              state.bookSubtitle = '已从本地 ~/Documents/长夜手记.nbook 挂载的作品目录。';
+              state.saveDir = '~/Documents';
+              state.bookCreated = true;
+              setStage('result');
+              showToast('已载入本地目录「长夜手记.nbook」');
+            });
+          }
+        });
+
+        /* 开书台步骤条与过滤 */
+        $$('.w-step-tab').forEach(tab => {
+          tab.addEventListener('click', () => setWizardStep(Number(tab.dataset.wStep)));
+        });
+
+        $$('#template-filter-bar .filter-pill').forEach(pill => {
+          pill.addEventListener('click', () => {
+            state.templateFilter = pill.dataset.filter;
+            $$('#template-filter-bar .filter-pill').forEach(p => p.classList.toggle('active', p === pill));
+            renderTemplateGrid();
+          });
+        });
+
+        $('#book-title-input').addEventListener('input', e => {
+          state.bookTitle = e.target.value;
+          renderLiveBookCover();
+        });
+
+        $('#book-subtitle-input').addEventListener('input', e => {
+          state.bookSubtitle = e.target.value;
+          renderLiveBookCover();
+        });
+
+        $$('#cover-layout-control .seg-option').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.coverLayout = btn.dataset.coverLayout;
+            renderCoverSwatches();
+            renderLiveBookCover();
+          });
+        });
+
+        $('#dir-toggle-btn').addEventListener('click', () => {
+          const body = $('#dir-body');
+          const open = !body.classList.contains('open');
+          body.classList.toggle('open', open);
+          $('#dir-toggle-btn').setAttribute('aria-expanded', String(open));
+        });
+
+        $('#book-dir-input').addEventListener('input', e => {
+          state.saveDir = e.target.value.trim() || '~/NeuroBook';
+          renderLiveBookCover();
+        });
+
+        $('#dir-pick-btn').addEventListener('click', () => {
+          const candidates = ['~/NeuroBook', '~/Documents/Novels', '~/Writing/Works'];
+          const idx = (candidates.indexOf(state.saveDir) + 1) % candidates.length;
+          state.saveDir = candidates[idx];
+          $('#book-dir-input').value = state.saveDir;
+          renderLiveBookCover();
+          showToast(`已切换保存根目录至 ${state.saveDir}`);
+        });
+
+        /* 开书台步骤 3 启程方式 */
+        $$('#launch-options .launch-option').forEach(opt => {
+          opt.addEventListener('click', () => {
+            state.launchMode = opt.dataset.launch;
+            state.launchManuallyChosen = true;
+            syncLaunchRecommendation();
+          });
+        });
+
+        $('#spark-input').addEventListener('input', e => {
+          state.sparkText = e.target.value;
+        });
+
+        /* 开书台底部按钮 */
+        $('#w-prev-btn').addEventListener('click', () => {
+          if (state.wizardStep === 1) setStage('shelf');
+          else setWizardStep(state.wizardStep - 1);
+        });
+
+        $('#w-starflaw-quick-btn').addEventListener('click', () => {
+          state.launchMode = 'canon';
+          state.bookCreated = true;
+          setStage('result');
+          showToast('已一键开启样书《星瑕》');
+        });
+
+        $('#w-next-btn').addEventListener('click', () => {
+          if (state.wizardStep < 3) {
+            setWizardStep(state.wizardStep + 1);
+          } else {
+            state.bookCreated = true;
+            setStage('result');
+            showToast(`《${(state.bookTitle || getTemplate().defaultTitle).trim()}》已落架`);
+          }
+        });
+
+        /* 落架预览页动作 */
+        $('#res-back-creator-btn').addEventListener('click', () => {
+          setStage('creator');
+          setWizardStep(2);
+        });
+        $('#res-back-shelf-btn').addEventListener('click', () => setStage('shelf'));
+        $('#res-restart-all-btn').addEventListener('click', () => {
+          setStage('onboarding');
+          setObStep(1);
+          showToast('已回到首次引导第 1 步');
+        });
+        $('#res-enter-workspace-btn').addEventListener('click', () => {
+          const tpl = getTemplate();
+          const title = (state.bookTitle || '').trim() || tpl.defaultTitle;
+          const sceneLabel = { write: '写作景', canon: '设定景', 'ai-genesis': 'AI 创世引导' }[state.launchMode];
+          showToast(`原型演示闭环完成：即将打开《${title}》· ${sceneLabel}`);
+        });
+
+        /* 模态框关闭 */
+        $('#modal-close-btn').addEventListener('click', closeModal);
+        $('#modal-ok-btn').addEventListener('click', closeModal);
+        $('#info-modal').addEventListener('click', e => {
+          if (e.target === $('#info-modal')) closeModal();
+        });
+        document.addEventListener('keydown', e => {
+          if (e.key === 'Escape') closeModal();
+        });
+      }
+
+      /* ========================================================================
+         13. 初始化
+         ======================================================================== */
+      function init() {
+        bindEvents();
+        applyThemeAndSurface();
+        syncAuthUI();
+        syncAiTierUI();
+        syncApiProviderUI();
+        selectTemplate('xianxia', { resetFields: true });
+        setObStep(1);
+        setWizardStep(1);
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

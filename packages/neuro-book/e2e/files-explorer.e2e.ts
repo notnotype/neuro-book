@@ -16,7 +16,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
 import {approveWrites, chatInput, endpointControl, newAgentSession, openConversationAt, sendMessage, sessionIdsIn} from "./agent-chat";
-import {PACKAGE_ROOT, startProbeServer, startProductServer, track} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProbeServer, startProductServer, track} from "./fixtures";
 import type {ProbeServer, ProcessHandle, ProductServer} from "./fixtures";
 import {collapseAllButton, collapseSection, expandRow, expandSection, explorerRow, selectedIn, viewHead, viewRoot, viewTree} from "./support/explorer";
 import {sessionMark, setSessionLog, setSessionScope, shownSessions, WHEEL_TO_END, wheelSessions} from "./support/sessions-view";
@@ -138,6 +138,7 @@ const dropLive = (page: Page) => page.locator("[data-tree-drop-live]").filter({h
 async function open(page: Page, bound = true): Promise<void> {
     // 没有项目的 `/` 是书架页；外壳（含资源管理器）在 `/workbench`。
     await page.goto(new URL(bound ? "/?project=book" : "/workbench", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(tree(page)).toBeVisible();
     // 这些用例测文件视图：收起会话分节，让文件树占满侧栏的高度（大目录、拖到空白处都靠它的高度）。
@@ -340,6 +341,7 @@ test("显示清单文件与展开记录：重新加载后恢复；收起再展�
     await expect(item(page, "user://notes.md")).toBeVisible();
 
     await page.reload();
+    await enterIdeMode(page);
     await expect(tree(page)).toBeVisible();
     await expect(item(page, "project://lore.content/content.xml")).toBeVisible();
     await expect(item(page, "user://notes.md")).toBeVisible();
@@ -1257,6 +1259,7 @@ test.describe("右键菜单的贡献项（docs/specs/workbench/files-explorer.md
 
     test("贡献项排在固定动作之后、每节前一条分隔线；只对 .md 的项只在右键 .md 时出现，执行时收到选择的地址；多选里有别的后缀时不出现；根行没有贡献项", async ({page}) => {
         await page.goto(new URL("/?project=book", probe.url).href);
+        await enterIdeMode(page);
         await expect(item(page, "project://a.md")).toBeVisible();
 
         await item(page, "project://a.md").click({button: "right"});
@@ -1333,6 +1336,7 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
     const expand = expandRow;
     const openBook = async (page: Page): Promise<void> => {
         await page.goto(new URL("/?project=book", agentServer.url).href);
+        await enterIdeMode(page);
         await expect(tree(page)).toBeVisible();
     };
     /** 新建一个会话并让 Agent 往 `session://` 写一个文件，返回新会话的 id（写会话自己的目录不问，直接等回复）。 */

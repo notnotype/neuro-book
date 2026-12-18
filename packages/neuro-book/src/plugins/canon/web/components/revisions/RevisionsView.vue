@@ -10,7 +10,7 @@ import {ALL} from "../../revisions";
 import type {FilterOption, RevisionRow} from "../../revisions";
 import {rovingKeydown, tabbableRow} from "../../roving";
 import {useCanonText} from "../../text";
-import WorldBanners from "../entry-page/WorldBanners.vue";
+import WorldStatus from "../entry-page/WorldStatus.vue";
 
 export type RevisionsViewStatus = "loading" | "failed" | "normal";
 
@@ -45,7 +45,7 @@ const idBase = useId();
 
 const tabbable = computed(() => tabbableRow(props.rows.map((row) => row.id), props.current));
 const filtered = computed(() => props.chapter !== ALL || props.writer !== ALL);
-// 断开与只读已有横幅；别人在独占写时只有这一句说明为什么不能还原。
+// 断开与只读已写在状态槽里；别人在独占写时只有这一句说明为什么不能还原。
 const blockedNote = computed(() => (props.revertBlocked !== "" && !props.disconnected && props.readOnly === "" ? props.revertBlocked : ""));
 const titleId = (row: RevisionRow): string => `${idBase}-${row.id}`;
 const tabIndex = (row: RevisionRow): number => (row.id === tabbable.value ? 0 : -1);
@@ -53,7 +53,7 @@ const tabIndex = (row: RevisionRow): number => (row.id === tabbable.value ? 0 : 
 
 <template>
     <div class="revisions-view" data-revisions-view>
-        <WorldBanners :disconnected="props.disconnected" :read-only="props.readOnly" @retry="emit('retry')" />
+        <WorldStatus class="px-2" :disconnected="props.disconnected" :read-only="props.readOnly" @retry="emit('retry')" />
         <div class="revisions-view__filters">
             <Select
                 size="sm"

@@ -15,11 +15,11 @@
  * 样本自带的剧情线条目（“做个好哥哥”等四条）原样留着。已有的几条剧情变更补记谁在场（经历要它），工资那条不补，留一条没记谁在场的。
  */
 
-import type {Mark, Placement, StoryChangeDraft, TellingDraft, WriteRequest} from "@notnotype/nb-canon";
+import type {Mark, StoryChangeDraft, TellingDraft, WriteRequest} from "@notnotype/nb-canon";
 import type {WorldService} from "@notnotype/nb-canon/node";
 
-import {PLOTLINE_COMPONENT, REL_COMPONENT} from "../../plugins/canon/shared/components";
-import {COMPONENT_IDS, MARK_IDS} from "../../plugins/plot/shared/declarations";
+import {REL_COMPONENT} from "../../plugins/canon/shared/components";
+import {COMPONENT_IDS, MARK_IDS, RECORD_IDS} from "../../plugins/plot/shared/declarations";
 import {uniqueOrders} from "./sample-orders";
 
 type Puts = WriteRequest["puts"];
@@ -32,11 +32,22 @@ const node = (foreshadow: string, role: string): Mark => ({kind: MARK_IDS.node, 
 const learns = (point: string): Mark => ({kind: MARK_IDS.presentLearns, version: 1, point});
 const present = (who: string) => ({who, role: "present" as const});
 const inChapter = (chapter: string, quote: string, marks: readonly Mark[]): TellingDraft => ({source: "chapter", chapter, quote, marks: [...marks]});
-const chapter = (id: string, key: number, line?: string): Placement => ({kind: "chapter", chapter: id, key, ...(line === undefined ? {} : {line})});
 
-/** 一条作者写的剧情变更。 */
-function change(id: string, at: Placement, text: string, extra: Partial<StoryChangeDraft> = {}): Puts[number] {
-    const draft: StoryChangeDraft = {id, kind: "written", text, at, told: [], involves: [], lines: [], links: [], patches: [], status: "active", by: {kind: "author"}, ...extra};
+/**
+ * 一条作者写的剧情变更：定了、已记账。先后不写 `at`：讲进正文的第一次讲到时由内核排（revisions.md 输出 27），样本里的先后就是
+ * 各条的讲述所在的章与写入的先后；没有讲述的才在 `extra` 里给相对位置。
+ */
+function change(id: string, text: string, extra: Partial<StoryChangeDraft> = {}): Puts[number] {
+    return draftOf(id, text, true, extra);
+}
+
+/** 一条作者写的、还没写进正文的剧情变更：定了、没记账（讲述是细纲）。 */
+function planned(id: string, text: string, extra: Partial<StoryChangeDraft> = {}): Puts[number] {
+    return draftOf(id, text, false, extra);
+}
+
+function draftOf(id: string, text: string, booked: boolean, extra: Partial<StoryChangeDraft>): Puts[number] {
+    const draft: StoryChangeDraft = {id, ...(booked ? {booked: true as const} : {}), text, told: [], involves: [], patches: [], status: "active", by: {kind: "author"}, ...extra};
     return {ref: {kind: "change", id}, after: draft};
 }
 
@@ -112,21 +123,6 @@ export async function writePlotSample(service: WorldService, idOf: NameIndex, ch
         withPlot(relatives, [], []),
     ]);
 
-    // 样本自带的剧情线条目补上内置剧情线模块（w00039 t48）。
-    const linePut = (name: string, fields: Record<string, unknown>): Puts[number] | null => {
-        try {
-            const id = idOf(name);
-            const entry = stored<StoredEntry>(service, {kind: "entry", id});
-            return {ref: {kind: "entry", id}, after: {...entry, init: {...entry.init, data: {...entry.init.data, plotline: {type: PLOTLINE_COMPONENT, version: 1, enabled: true, fields}}}}} as Puts[number];
-        } catch {
-            return null;
-        }
-    };
-    const linePuts = [
-        linePut("做个好哥哥", {层级: "main", 状态: "active", 主题: "弥补缺席的那几年", 核心人物: [{id: xia, 角色: "主角"}, {id: jin, 角色: "妹妹"}], 简介: "星瑕隐瞒身份照顾星瑾的日常与和解主线"}),
-    ].filter((item): item is Puts[number] => item !== null);
-    if (linePuts.length > 0) await publish(service, "剧情线属性", linePuts);
-
     // 已有的剧情变更补记谁在场；前史的逃脱另带“揭示给在场的人”，彗因此知道那几年是被软禁（在场推出）。
     type StoredChange = StoryChangeDraft & Record<string, unknown>;
     const cast = (text: string, members: StoryChangeDraft["cast"], marks?: readonly Mark[]): Puts[number] => {
@@ -148,15 +144,15 @@ export async function writePlotSample(service: WorldService, idOf: NameIndex, ch
     ]);
 
     // 读者读到的揭示，与第 2 章星瑾信错了的那一行。
-    await publish(service, "揭示", [
-        change("tmp:r1", chapter("1", 21), "滤镜散开，镜子里是银白长发的女孩", {told: [inChapter("1", "镜子里那个瘦高的少年像水面一样晃了晃，散开了", [reveal(k1, "explicit")])], cast: [present(xia)]}),
-        change("tmp:r2", chapter("1", 35), "银行的月度提醒里提到做魔法少女那几年", {told: [inChapter("1", "做魔法少女那几年赚的钱", [reveal(k2, "explicit")])], cast: [present(xia)]}),
-        change("tmp:r3", chapter("2", 41), "星瑾以为哥哥那几年是不想回家", {
+    const reveals = await publish(service, "揭示", [
+        change("tmp:r1", "滤镜散开，镜子里是银白长发的女孩", {told: [inChapter("1", "镜子里那个瘦高的少年像水面一样晃了晃，散开了", [reveal(k1, "explicit")])], cast: [present(xia)]}),
+        change("tmp:r2", "银行的月度提醒里提到做魔法少女那几年", {told: [inChapter("1", "做魔法少女那几年赚的钱", [reveal(k2, "explicit")])], cast: [present(xia)]}),
+        change("tmp:r3", "星瑾以为哥哥那几年是不想回家", {
             told: [inChapter("2", "你走的那几年，一个电话都没有", [reveal(k3, "hint")])],
             cast: [present(jin), present(xia)],
             patches: [{op: "listAdd", at: {entry: jin, path: "know.知情"}, value: {id: k3, 程度: "misbelieves", 他以为的: "哥哥那几年不想回家，也不想管她"}}],
         }),
-        change("tmp:r4", chapter("3", 20), "揭开父母的下落", {kind: "plan", told: [{source: "outline", chapter: "3", anchor: "父母的下落", marks: [reveal(k4, "explicit")]}], cast: [present(xia)]}),
+        planned("tmp:r4", "揭开父母的下落", {told: [{source: "outline", chapter: "3", anchor: "父母的下落", marks: [reveal(k4, "explicit")]}], cast: [present(xia)]}),
     ]);
 
     const threads = await publish(service, "伏笔", [
@@ -170,21 +166,22 @@ export async function writePlotSample(service: WorldService, idOf: NameIndex, ch
     const [f1, f2, f3, f4, f5, f6] = ["tmp:f1", "tmp:f2", "tmp:f3", "tmp:f4", "tmp:f5", "tmp:f6"].map((id) => threads[id]!) as [string, string, string, string, string, string];
     const cardPlan = changeOf("星瑾把卡推回来");
     const plan = stored<StoredChange>(service, {kind: "change", id: cardPlan});
-    await publish(service, "伏笔节点", [
-        change("tmp:n1", chapter("1", 11), "星瑾说过不吃煎蛋", {told: [
+    const nodes = await publish(service, "伏笔节点", [
+        // 第 1 章里它讲在“早餐”那一拍之后（先后只看第一次讲到，这一拍有三处讲述都在第 1 章，不写位置会排到章首，前因“早餐”反倒在它后面）。
+        change("tmp:n1", "星瑾说过不吃煎蛋", {at: {after: changeOf("早餐，星瑾还在生气，不吃煎蛋，出门上学")}, told: [
             inChapter("1", "我说过不吃煎蛋", [node(f1, "plant")]),
             inChapter("1", "用钱说话，用行动办事", [node(f3, "plant")]),
             inChapter("1", "星瑕盯着第五条看了很久，把它划掉了", [node(f5, "plant")]),
         ]}),
-        change("tmp:n2", chapter("2", 42), "那张卡与淡金色的头发", {told: [
+        change("tmp:n2", "那张卡与淡金色的头发", {told: [
             inChapter("2", "压在蛋糕旁边的那张卡", [node(f2, "plant")]),
             inChapter("2", "星瑾没去碰那张卡", [node(f2, "echo")]),
             inChapter("2", "淡金色的长发拢进帽子", [node(f6, "plant")]),
             inChapter("2", "第二条，好像也不太对", [node(f3, "payoff")]),
         ]}),
-        // 设定样本里第 3 章“星瑾把卡推回来”的计划：讲述带上那张卡的回收节点。
-        {ref: {kind: "change", id: cardPlan}, after: {...plan, told: plan.told.map((telling, index) => (index === 0 ? {...telling, marks: [node(f2, "payoff")]} : telling))}},
-        change("tmp:n3", chapter("3", 30), "星瑾在自己房间发现那只魔偶", {kind: "plan", told: [{source: "outline", chapter: "3", anchor: "魔偶", marks: [node(f4, "plant")]}], cast: [present(jin)]}),
+        // 设定样本里第 3 章“星瑾把卡推回来”的计划：讲在第 3 章细纲里，带上那张卡的回收节点。
+        {ref: {kind: "change", id: cardPlan}, after: {...plan, told: plan.told.map((telling, index) => (index === 0 ? {...telling, chapter: "3", marks: [node(f2, "payoff")]} : telling))}},
+        planned("tmp:n3", "星瑾在自己房间发现那只魔偶", {told: [{source: "outline", chapter: "3", anchor: "魔偶", marks: [node(f4, "plant")]}], cast: [present(jin)]}),
     ]);
 
     const goals = await publish(service, "目标", [
@@ -195,7 +192,8 @@ export async function writePlotSample(service: WorldService, idOf: NameIndex, ch
     ]);
     const finding = await publish(service, "星瑾的目标", [goal("tmp:g4", "弄清哥哥那几年去了哪", jin, {冲突: [{id: goals["tmp:g2"]!}]})]);
     // 第 2 章星瑾问不出来：她的目标受挫（目标表写“第 2 章动过”）。
-    await publish(service, "目标受挫", [change("tmp:m1", chapter("2", 43), "星瑾问不出来，回了房间", {
+    await publish(service, "目标受挫", [change("tmp:m1", "星瑾问不出来，回了房间", {
+        at: {after: changeOf("星瑾没碰那张卡，说“你走的那几年，一个电话都没有”，回了房间")},
         told: [inChapter("2", "她回了房间，门又关上了", [])],
         cast: [present(jin)],
         patches: [{op: "set", at: {entry: finding["tmp:g4"]!, path: "goal.状态"}, value: "blocked"}],
@@ -208,14 +206,56 @@ export async function writePlotSample(service: WorldService, idOf: NameIndex, ch
 
     // 回溯：切口是变回哥哥的样子（第 2 章），触发处是星瑾那句话；子线第 3 章星瑕先说了那几年的事。
     const fork = await publish(service, "回溯", [
-        change("tmp:fork", chapter("2", 50), "星瑕把那个晚上倒回去重来", {
+        change("tmp:fork", "星瑕把那个晚上倒回去重来", {
+            at: {after: changeOf("星瑾没碰那张卡，说“你走的那几年，一个电话都没有”，回了房间")},
             cast: [present(xia)],
             nature: "fork",
             fork: {line: "tmp:line", name: "重来的那个晚上", parent: "main", cut: changeOf("回家前变回哥哥的样子"), trigger: changeOf("星瑾没碰那张卡，说“你走的那几年，一个电话都没有”，回了房间"), type: "rollback", who: xia},
         } as Partial<StoryChangeDraft>),
     ]);
-    await publish(service, "回溯线上", [change("tmp:told", chapter("3", 10, fork["tmp:line"]!), "这一次星瑕没拿出卡，先说了那几年的事", {
+    await publish(service, "回溯线上", [change("tmp:told", "这一次星瑕没拿出卡，先说了那几年的事", {
+        line: fork["tmp:line"]!,
+        at: {edge: "end"},
+        told: [{source: "outline", chapter: "3", anchor: "先说了那几年的事"}],
         cast: [present(xia), present(jin)],
         patches: [{op: "listAdd", at: {entry: jin, path: "know.知情"}, value: {id: k3, 程度: "knows", 怎么知道: "told", 谁告诉的: {ref: xia}}}],
     })]);
+
+    // 拍的组织（w00039 t58）：视角、标签与一场戏（把第 1 章紧挨着的两拍归进同一场戏，并给讲述标视角、给拍加标签）。
+    const org = await publish(service, "视角标签与一场戏", [
+        {ref: {kind: "record", id: "tmp:p-xia"}, after: {id: "tmp:p-xia", kind: RECORD_IDS.perspective, version: 1, data: {name: "星瑕", color: "blue", order: 0, link: {kind: "person", entry: xia}, start: "1"}}},
+        {ref: {kind: "record", id: "tmp:p-jin"}, after: {id: "tmp:p-jin", kind: RECORD_IDS.perspective, version: 1, data: {name: "星瑾", color: "rose", order: 1, link: {kind: "person", entry: jin}, start: "1"}}},
+        {ref: {kind: "record", id: "tmp:l-daily"}, after: {id: "tmp:l-daily", kind: RECORD_IDS.label, version: 1, data: {name: "日常", color: "teal", hidden: false}}},
+        {ref: {kind: "record", id: "tmp:l-secret"}, after: {id: "tmp:l-secret", kind: RECORD_IDS.label, version: 1, data: {name: "秘密", color: "violet", hidden: false}}},
+        {ref: {kind: "record", id: "tmp:s-morning"}, after: {id: "tmp:s-morning", kind: RECORD_IDS.beatScene, version: 1, data: {title: "第 1 章早餐"}}},
+    ]);
+    const pXia = org["tmp:p-xia"]!;
+    const lDaily = org["tmp:l-daily"]!;
+    const lSecret = org["tmp:l-secret"]!;
+    const sMorning = org["tmp:s-morning"]!;
+    const breakfastId = changeOf("早餐，星瑾还在生气，不吃煎蛋，出门上学");
+    const eggId = nodes["tmp:n1"]!;
+    const breakfast = stored<StoredChange>(service, {kind: "change", id: breakfastId});
+    const egg = stored<StoredChange>(service, {kind: "change", id: eggId});
+    const mirrorId = reveals["tmp:r1"]!;
+    const mirror = stored<StoredChange>(service, {kind: "change", id: mirrorId});
+    const withPerspective = (told: readonly TellingDraft[]): TellingDraft[] =>
+        told.map((telling) => ({...telling, marks: [...(telling.marks ?? []), {kind: MARK_IDS.tellingPerspective, version: 1, perspective: pXia}]}));
+    await publish(service, "归场与标签", [
+        {ref: {kind: "change", id: breakfastId}, after: {
+            ...breakfast,
+            marks: [...(breakfast.marks ?? []), {kind: MARK_IDS.inScene, version: 1, scene: sMorning}, {kind: MARK_IDS.labels, version: 1, labels: [lDaily]}],
+            told: withPerspective(breakfast.told),
+        }},
+        {ref: {kind: "change", id: eggId}, after: {
+            ...egg,
+            marks: [...(egg.marks ?? []), {kind: MARK_IDS.inScene, version: 1, scene: sMorning}, {kind: MARK_IDS.labels, version: 1, labels: [lDaily]}],
+            told: withPerspective(egg.told),
+        }},
+        {ref: {kind: "change", id: mirrorId}, after: {
+            ...mirror,
+            marks: [...(mirror.marks ?? []), {kind: MARK_IDS.labels, version: 1, labels: [lSecret]}],
+            told: withPerspective(mirror.told),
+        }},
+    ]);
 }

@@ -3,8 +3,7 @@
  * 一个标签的内容（同名 .md）：内容层里每个标签一块，空的编辑组一块。标签移到别的组时这块内容不重建，`groupId` 跟着变。面包屑、进度条与状态条只有组此刻显示的那块才画；
  * 其余的只留控件，由内容层停放。提示条与标签条在 `EditorGroupHead`。
  */
-import {Banner, Button, Kbd, OverlayScrollbar} from "@notnotype/nb-ui/components";
-import type {BannerTone} from "@notnotype/nb-ui/components";
+import {Button, Kbd, OverlayScrollbar} from "@notnotype/nb-ui/components";
 import {computed, inject, provide, useTemplateRef} from "vue";
 
 import {useText} from "@notnotype/nb-ui/text-port";
@@ -20,7 +19,7 @@ import {useEditorText} from "../text";
 import {fileIconForName} from "nbook/ui/file-icons/file-icons";
 
 import {schemeTitle} from "nbook/plugins/files/shared/contracts";
-import {CODE_EDITOR, editorToolbarSlotKey, MARKDOWN_EDITOR} from "../../shared/contracts";
+import {CODE_EDITOR, editorImmersiveKey, editorToolbarSlotKey, MARKDOWN_EDITOR} from "../../shared/contracts";
 import {createWheelAccumulator} from "nbook/shared/wheel-steps";
 import {editorWheelZoomKey, wheelZoomTarget} from "../wheel-zoom";
 
@@ -45,9 +44,11 @@ const props = withDefaults(defineProps<{
     emptyTips?: ReadonlyArray<EmptyTip>;
     /** 面包屑（设置 `nbook.editor/breadcrumbs`，输出 60）；缺省开。 */
     breadcrumbs?: boolean;
+    /** 沉浸写作（场景模式的写作景）：收起面包屑与格式工具条这一整条，只留标签与稿面；缺省关。 */
+    focus?: boolean;
     /** 作品名（面包屑的第一段）；未绑定作品时为 null，写“作品”。 */
     workTitle?: string | null;
-}>(), {pages: null, emptyTips: () => [], breadcrumbs: true, workTitle: null});
+}>(), {pages: null, emptyTips: () => [], breadcrumbs: true, focus: false, workTitle: null});
 const port = useText();
 const t = useEditorText();
 
@@ -65,7 +66,7 @@ const root = useEditorGroupRoot({area: () => props.area, groupId: () => ownGroup
 const tab = computed(() => (props.tabId === null ? null : props.area.groups.find(props.tabId)?.tab ?? null));
 /** 这块内容是组此刻显示的那块：它是组的活动标签，或者组是空的。 */
 const current = computed(() => props.tabId === null || props.area.groups.find(props.tabId)?.group.active === props.tabId);
-/** 下面的面包屑、横幅、失败原因都只为组此刻显示的那块算：不活动的标签不读文档状态，也不画。 */
+/** 下面的面包屑、状态条、失败原因都只为组此刻显示的那块算：不活动的标签不读文档状态，也不画。 */
 const activeTab = computed(() => (current.value ? tab.value : null));
 const document = computed(() => (current.value ? props.area.documentOf(ownGroup.value) : null));
 /** 活动文件标签的文件条目：字节标签也有（删除、订阅结束的提示用它）。 */
@@ -113,7 +114,7 @@ const returnFocus = (): void => {
 };
 const crumbFocus = computed(() => (props.area.breadcrumbFocus.value?.group === ownGroup.value ? props.area.breadcrumbFocus.value.seq : 0));
 
-type GroupBanner = {readonly tone: BannerTone; readonly text: string; readonly actions: ReadonlyArray<{readonly id: string; readonly label: string; readonly run: () => void}>};
+type GroupBanner = {readonly tone: "warning" | "danger"; readonly text: string; readonly actions: ReadonlyArray<{readonly id: string; readonly label: string; readonly run: () => void}>};
 
 const banner = computed((): GroupBanner | null => {
     const current = file.value;
@@ -209,6 +210,7 @@ function onWheel(event: WheelEvent): void {
 
 const toolbarSlot = useTemplateRef<HTMLElement>("toolbarSlot");
 provide(editorToolbarSlotKey, toolbarSlot);
+provide(editorImmersiveKey, computed(() => props.focus));
 </script>
 
 <template>
@@ -224,7 +226,8 @@ provide(editorToolbarSlotKey, toolbarSlot);
         @focusout="root.onFocusOut"
         @pointerdown="root.onPointerDown"
     >
-        <div class="flex min-w-0 shrink-0 items-center bg-[var(--panel-surface)]">
+        <!-- 沉浸写作只隐藏不卸载：工具条槽是控件的传送目标，切回 IDE 时面包屑与槽保持原样。控件自己按 `editorImmersiveKey` 不画工具条（行内画法不在这一行里）。 -->
+        <div v-show="!focus" class="flex min-w-0 shrink-0 items-center bg-[var(--panel-surface)]" :data-editor-chrome-hidden="focus ? '' : undefined">
             <EditorBreadcrumbs
                 v-if="crumbs.segments.length > 0"
                 class="min-w-0 flex-[1_1_160px]"
@@ -245,11 +248,6 @@ provide(editorToolbarSlotKey, toolbarSlot);
         </div>
         <!-- 进度条本身只是装饰：同一时刻给读屏一句可播报的“正在读取”。 -->
         <p v-if="current && area.progress(ownGroup)" class="sr-only" role="status">{{ t("area.loading") }}</p>
-        <Banner v-if="banner !== null" class="shrink-0" :tone="banner.tone" :message="banner.text" data-editor-banner>
-            <template v-if="banner.actions.length > 0" #actions>
-                <Button v-for="action in banner.actions" :key="action.id" size="sm" variant="secondary" :data-editor-banner-action="action.id" @click="action.run()">{{ action.label }}</Button>
-            </template>
-        </Banner>
         <div class="relative min-h-7 flex-1" :aria-busy="current && area.progress(ownGroup) ? 'true' : undefined" data-editor-content>
             <div v-if="showsScene" class="editor-group__scene" aria-hidden="true" data-editor-scene></div>
             <div v-if="tabId === null" class="editor-group__empty" data-editor-empty>
@@ -298,6 +296,23 @@ provide(editorToolbarSlotKey, toolbarSlot);
                     @focus="(focused: boolean) => (area.focused.value = focused)"
                     @leave="() => area.viewLeft(item.tabId)"
                 />
+            </div>
+        </div>
+        <!-- 状态条停在内容下面：出现、消失时只改内容区的高度，正文不上下移动。两个播报区一直挂着（出错立即播报）。 -->
+        <div v-for="live in (['alert', 'status'] as const)" :key="live" :role="live" class="shrink-0">
+            <div
+                v-if="banner !== null && (banner.tone === 'danger') === (live === 'alert')"
+                class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--divider)] px-3 py-1.5 text-[length:var(--text-xs)] text-[var(--text-main)]"
+                :class="banner.tone === 'danger' ? 'bg-[var(--status-danger-bg)]' : 'bg-[var(--status-warning-bg)]'"
+                data-editor-banner
+            >
+                <span class="flex min-w-[min(12em,100%)] flex-1 items-start gap-2">
+                    <span class="mt-px size-3.5 shrink-0" :class="banner.tone === 'danger' ? 'i-lucide-circle-x text-[var(--status-danger)]' : 'i-lucide-alert-triangle text-[var(--status-warning)]'" aria-hidden="true" />
+                    <span class="min-w-0 break-words">{{ banner.text }}</span>
+                </span>
+                <span v-if="banner.actions.length > 0" class="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+                    <Button v-for="action in banner.actions" :key="action.id" size="sm" variant="secondary" :data-editor-banner-action="action.id" @click="action.run()">{{ action.label }}</Button>
+                </span>
             </div>
         </div>
     </section>

@@ -1,0 +1,159 @@
+等重任务槽：w00054:file-snapshot-cache:ts7，占着的：neuro-book:test-bun（pid 942212）、cosmos：bun run typecheck（pid 1241926）
+等重任务槽：w00054:file-snapshot-cache:ts7，占着的：neuro-book:test-bun（pid 942212）、cosmos：bun run typecheck（pid 1241926）
+等重任务槽：w00054:file-snapshot-cache:ts7，占着的：neuro-book:test-bun（pid 942212）、cosmos：bun run typecheck（pid 1241926）
+等重任务槽：w00054:file-snapshot-cache:ts7，占着的：neuro-book:test-bun（pid 942212）、cosmos：bun run test:vitest（pid 1265473）
+等重任务槽：w00054:file-snapshot-cache:ts7，占着的：neuro-book:test-bun（pid 942212）、dev-panel：bun run test（pid 1273956）
+等重任务槽：w00054:file-snapshot-cache:ts7，占着的：neuro-book:test-bun（pid 942212）、dev-panel：bun run test（pid 1273956）
+等重任务槽：w00054:file-snapshot-cache:ts7，占着的：neuro-book:test-bun（pid 942212）、dev-panel：bun run test（pid 1273956）
+等重任务槽：w00054:file-snapshot-cache:ts7，占着的：neuro-book:test-bun（pid 942212）、dev-panel：bun run test（pid 1273956）
+等重任务槽：w00054:file-snapshot-cache:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1243569）
+等重任务槽：w00054:file-snapshot-cache:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1243569）
+等重任务槽：w00054:file-snapshot-cache:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1243569）
+等重任务槽：w00054:file-snapshot-cache:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1243569）
+等重任务槽：w00054:file-snapshot-cache:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1243569）
+等重任务槽：w00054:file-snapshot-cache:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1243569）
+等重任务槽：w00054:file-snapshot-cache:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1243569）
+等重任务槽：w00054:file-snapshot-cache:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1243569）
+等重任务槽：w00054:file-snapshot-cache:ts7，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue6（pid 1389350）
+file-snapshot-cache          tsconfig.json              ts7     cold exit=0 wall=   0.5s cpu=   1.5s rss=  160MB err=0 load=65.83
+file-snapshot-cache          tsconfig.json              ts7     warm exit=0 wall=   0.4s cpu=   1.3s rss=  144MB err=0 load=65.83
+nb-agent-ui                  tsconfig.json              ts7     cold exit=0 wall=   3.1s cpu=  11.4s rss=  673MB err=0 load=65.83
+nb-agent-ui                  tsconfig.json              ts7     warm exit=0 wall=   0.5s cpu=   2.1s rss=  217MB err=0 load=61.59
+nb-agent-ui                  tsconfig.vue.json          vue-tsc cold exit=0 wall=  36.7s cpu=  42.0s rss= 1051MB err=0 load=61.59
+nb-agent-ui                  tsconfig.vue.json          vue-tsc warm exit=0 wall=   6.1s cpu=  10.9s rss=  611MB err=0 load=44.68
+nb-file-lock                 tsconfig.json              ts7     cold exit=0 wall=   0.3s cpu=   0.7s rss=   77MB err=0 load=41.42
+nb-file-lock                 tsconfig.json              ts7     warm exit=0 wall=   0.2s cpu=   0.6s rss=   70MB err=0 load=41.42
+nb-flock                     tsconfig.json              ts7     cold exit=0 wall=   0.2s cpu=   0.7s rss=   77MB err=0 load=41.42
+nb-flock                     tsconfig.json              ts7     warm exit=0 wall=   0.2s cpu=   0.6s rss=   69MB err=0 load=41.42
+nb-form                      tsconfig.json              ts7     cold exit=0 wall=   0.5s cpu=   1.5s rss=  130MB err=0 load=41.42
+nb-form                      tsconfig.json              ts7     warm exit=0 wall=   0.8s cpu=   1.0s rss=   99MB err=0 load=41.42
+nb-form                      tsconfig.vue.json          vue-tsc cold exit=0 wall=  25.4s cpu=  27.1s rss=  754MB err=0 load=41.42
+nb-form                      tsconfig.vue.json          vue-tsc warm exit=0 wall=   5.0s cpu=   8.3s rss=  471MB err=0 load=46.89
+nb-history                   tsconfig.json              ts7     cold exit=0 wall=   1.3s cpu=   1.1s rss=   89MB err=0 load=43.94
+nb-history                   tsconfig.json              ts7     warm exit=0 wall=   2.6s cpu=   0.9s rss=   79MB err=0 load=64.04
+nb-markdown                  tsconfig.json              ts7     cold exit=0 wall=   1.0s cpu=   0.9s rss=   89MB err=0 load=64.04
+nb-markdown                  tsconfig.json              ts7     warm exit=0 wall=   0.3s cpu=   0.6s rss=   73MB err=0 load=64.04
+nb-markdown                  tsconfig.vue.json          vue-tsc cold exit=0 wall=  36.7s cpu=  46.4s rss= 1213MB err=0 load=60.19
+nb-markdown                  tsconfig.vue.json          vue-tsc warm exit=0 wall=  10.1s cpu=  15.1s rss=  685MB err=0 load=56.52
+nb-markdown-core             tsconfig.json              ts7     cold exit=0 wall=   0.9s cpu=   1.0s rss=   84MB err=0 load=48.69
+nb-markdown-core             tsconfig.json              ts7     warm exit=0 wall=   0.4s cpu=   0.7s rss=   73MB err=0 load=48.69
+nb-memory                    tsconfig.json              ts7     cold exit=0 wall=   0.3s cpu=   0.9s rss=   94MB err=0 load=48.69
+nb-memory                    tsconfig.json              ts7     warm exit=0 wall=   0.2s cpu=   0.7s rss=   76MB err=0 load=48.69
+nb-models                    tsconfig.json              ts7     cold exit=0 wall=   3.3s cpu=  12.2s rss=  681MB err=0 load=48.69
+nb-models                    tsconfig.json              ts7     warm exit=0 wall=   0.5s cpu=   1.8s rss=  183MB err=0 load=45.59
+nb-models                    tsconfig.browser.json      ts7     cold exit=0 wall=   2.6s cpu=   3.9s rss=  229MB err=0 load=45.59
+nb-models                    tsconfig.browser.json      ts7     warm exit=0 wall=   0.8s cpu=   0.8s rss=   87MB err=0 load=77.66
+nb-page-agent                tsconfig.json              ts7     cold exit=0 wall=   1.4s cpu=   2.0s rss=  160MB err=0 load=77.66
+nb-page-agent                tsconfig.json              ts7     warm exit=0 wall=   0.7s cpu=   1.2s rss=  124MB err=0 load=77.66
+nb-page-agent                e2e/tsconfig.json          ts7     cold exit=0 wall=   1.5s cpu=   2.5s rss=  186MB err=0 load=77.66
+nb-page-agent                e2e/tsconfig.json          ts7     warm exit=0 wall=   0.8s cpu=   1.4s rss=  134MB err=0 load=73.92
+nb-plugin-format             tsconfig.json              ts7     cold exit=0 wall=   2.6s cpu=   6.9s rss=  382MB err=0 load=73.92
+nb-plugin-format             tsconfig.json              ts7     warm exit=0 wall=   0.4s cpu=   1.1s rss=  113MB err=0 load=73.92
+nb-profile                   tsconfig.json              ts7     cold exit=0 wall=   1.7s cpu=   3.2s rss=  215MB err=0 load=73.92
+nb-profile                   tsconfig.json              ts7     warm exit=0 wall=   0.3s cpu=   0.9s rss=  100MB err=0 load=69.04
+nb-reader                    tsconfig.json              ts7     cold exit=0 wall=   0.4s cpu=   1.1s rss=  110MB err=0 load=69.04
+nb-reader                    tsconfig.json              ts7     warm exit=0 wall=   0.4s cpu=   0.9s rss=   94MB err=0 load=69.04
+nb-reader                    tsconfig.vue.json          vue-tsc cold exit=0 wall=  26.4s cpu=  26.5s rss=  671MB err=0 load=69.04
+nb-reader                    tsconfig.vue.json          vue-tsc warm exit=0 wall=   8.2s cpu=   9.2s rss=  421MB err=0 load=73.39
+nb-session                   tsconfig.json              ts7     cold exit=0 wall=   0.3s cpu=   0.8s rss=   79MB err=0 load=65.07
+nb-session                   tsconfig.json              ts7     warm exit=0 wall=   0.4s cpu=   0.6s rss=   74MB err=0 load=65.07
+nb-site-bff                  tsconfig.json              ts7     cold exit=0 wall=   3.3s cpu=   4.0s rss=  238MB err=0 load=65.07
+nb-site-bff                  tsconfig.json              ts7     warm exit=0 wall=   0.6s cpu=   1.0s rss=  104MB err=0 load=60.42
+nb-site-contract-tests       tsconfig.json              ts7     cold exit=0 wall=   4.7s cpu=   7.7s rss=  374MB err=0 load=60.42
+nb-site-contract-tests       tsconfig.json              ts7     warm exit=0 wall=   0.6s cpu=   1.3s rss=  133MB err=0 load=57.18
+nb-site-feedback             tsconfig.json              ts7     cold exit=0 wall=   0.5s cpu=   1.6s rss=  145MB err=0 load=57.18
+nb-site-feedback             tsconfig.json              ts7     warm exit=0 wall=   0.3s cpu=   1.0s rss=  107MB err=0 load=57.18
+等重任务槽：w00054:nb-site-feedback-contract:ts7，占着的：cosmos:tsc（pid 1398795）、w00054:neuro-book:vue6（pid 1389350）
+等重任务槽：w00054:nb-site-feedback-contract:ts7，占着的：cosmos:vue-tsc-browser-test（pid 1398794）、w00054:neuro-book:vue6（pid 1389350）
+等重任务槽：w00054:nb-site-feedback-contract:ts7，占着的：w00054:dev-panel:ts6（pid 1457000）、w00054:neuro-book:vue-tsc（pid 1453413）
+等重任务槽：w00054:nb-site-feedback-contract:ts7，占着的：w00054:dev-panel:vue-tsc（pid 1461096）、w00054:neuro-book:vue-tsc（pid 1453413）
+等重任务槽：w00054:nb-site-feedback-contract:ts7，占着的：w00054:dev-panel:vue-tsc（pid 1461096）、w00054:neuro-book:vue-tsc（pid 1453413）
+等重任务槽：w00054:nb-site-feedback-contract:ts7，占着的：w00054:nb-canon:ts7（pid 1481017）、w00054:neuro-book:vue-tsc（pid 1453413）
+等重任务槽：w00054:nb-site-feedback-contract:ts7，占着的：w00054:nb-canon:ts6（pid 1483913）、w00054:neuro-book:vue-tsc（pid 1453413）
+等重任务槽：w00054:nb-site-feedback-contract:ts7，占着的：w00054:nb-harness:ts6（pid 1493589）、w00054:neuro-book:vue-tsc（pid 1453413）
+等重任务槽：w00054:nb-site-feedback-contract:ts7，占着的：w00054:nb-harness:ts6（pid 1493589）、w00054:neuro-book:vue-tsc（pid 1453413）
+nb-site-feedback-contract    tsconfig.json              ts7     cold exit=0 wall=   0.3s cpu=   1.1s rss=  127MB err=0 load=37.87
+nb-site-feedback-contract    tsconfig.json              ts7     warm exit=0 wall=   0.2s cpu=   0.9s rss=   95MB err=0 load=37.87
+nb-site-identity             tsconfig.json              ts7     cold exit=0 wall=   5.6s cpu=  19.9s rss= 1066MB err=0 load=37.87
+nb-site-identity             tsconfig.json              ts7     warm exit=0 wall=   0.7s cpu=   2.3s rss=  219MB err=0 load=36.11
+等重任务槽：w00054:nb-site-identity-contract:ts7，占着的：w00054:nb-host:ts6（pid 1505627）、w00054:neuro-book:vue6（pid 1505038）
+等重任务槽：w00054:nb-site-identity-contract:ts7，占着的：w00054:nb-host:ts7（pid 1517235）、w00054:neuro-book:vue6（pid 1505038）
+等重任务槽：w00054:nb-site-identity-contract:ts7，占着的：w00054:nb-layout:ts6（pid 1525594）、w00054:neuro-book:vue6（pid 1505038）
+等重任务槽：w00054:nb-site-identity-contract:ts7，占着的：w00054:nb-layout:vue-tsc（pid 1535585）、w00054:neuro-book:vue6（pid 1505038）
+等重任务槽：w00054:nb-site-identity-contract:ts7，占着的：w00054:nb-layout:vue-tsc（pid 1535585）、w00054:neuro-book:vue6（pid 1505038）
+等重任务槽：w00054:nb-site-identity-contract:ts7，占着的：w00054:nb-runtime:ts7（pid 1549628）、w00054:neuro-book:vue6（pid 1505038）
+等重任务槽：w00054:nb-site-identity-contract:ts7，占着的：w00054:nb-runtime:ts6（pid 1554339）、w00054:neuro-book:vue6（pid 1505038）
+等重任务槽：w00054:nb-site-identity-contract:ts7，占着的：w00054:nb-runtime:ts7（pid 1564133）、w00054:neuro-book:vue6（pid 1505038）
+等重任务槽：w00054:nb-site-identity-contract:ts7，占着的：w00054:nb-runtime:ts6（pid 1565557）、w00054:neuro-book:vue6（pid 1505038）
+等重任务槽：w00054:nb-site-identity-contract:ts7，占着的：w00054:nb-story:ts7（pid 1578575）、w00054:neuro-book:vue6（pid 1505038）
+等重任务槽：w00054:nb-site-identity-contract:ts7，占着的：w00054:nb-story:ts6（pid 1583548）、w00054:neuro-book:vue6（pid 1505038）
+等重任务槽：w00054:nb-site-identity-contract:ts7，占着的：w00054:nb-story:ts6（pid 1583548）、w00068:cosmos-test（pid 1550856）
+等重任务槽：w00054:nb-site-identity-contract:ts7，占着的：w00054:nb-story:ts6（pid 1598377）、w00054:neuro-book:ts6（pid 1589608）
+等重任务槽：w00054:nb-site-identity-contract:ts7，占着的：w00054:nb-story:vue-tsc（pid 1604747）、w00054:neuro-book:ts6（pid 1589608）
+等重任务槽：w00054:nb-site-identity-contract:ts7，占着的：w00054:nb-story:vue-tsc（pid 1604747）、w00054:neuro-book:ts6（pid 1589608）
+nb-site-identity-contract    tsconfig.json              ts7     cold exit=0 wall=   0.5s cpu=   1.2s rss=  125MB err=0 load=23.57
+nb-site-identity-contract    tsconfig.json              ts7     warm exit=0 wall=   0.2s cpu=   0.8s rss=   96MB err=0 load=23.57
+nb-site-market               tsconfig.json              ts7     cold exit=0 wall=   3.0s cpu=  10.4s rss=  562MB err=0 load=23.57
+nb-site-market               tsconfig.json              ts7     warm exit=0 wall=   0.4s cpu=   1.2s rss=  130MB err=0 load=22.64
+等重任务槽：w00054:nb-site-market-contract:ts7，占着的：w00054:nb-story:vue-tsc（pid 1604747）、neuro-book:tsc（pid 1578212）
+nb-site-market-contract      tsconfig.json              ts7     cold exit=0 wall=   0.5s cpu=   1.2s rss=  109MB err=0 load=31.8
+nb-site-market-contract      tsconfig.json              ts7     warm exit=0 wall=   0.6s cpu=   0.9s rss=   96MB err=0 load=31.8
+nb-site-market-web           tsconfig.json              vue-tsc cold exit=0 wall=  18.0s cpu=  27.1s rss=  790MB err=0 load=31.8
+nb-site-market-web           tsconfig.json              vue-tsc warm exit=0 wall=   4.8s cpu=   8.9s rss=  507MB err=0 load=45.54
+nb-site-market-web           tsconfig.tests.json        ts7     cold exit=0 wall=   0.6s cpu=   2.1s rss=  218MB err=0 load=42.13
+nb-site-market-web           tsconfig.tests.json        ts7     warm exit=0 wall=   0.5s cpu=   1.6s rss=  174MB err=0 load=39.96
+nb-site-market-web           e2e/tsconfig.json          ts7     cold exit=0 wall=   0.5s cpu=   1.9s rss=  179MB err=0 load=39.96
+nb-site-market-web           e2e/tsconfig.json          ts7     warm exit=0 wall=   0.3s cpu=   1.2s rss=  132MB err=0 load=39.96
+nb-site-novels               tsconfig.json              ts7     cold exit=0 wall=   2.2s cpu=   6.9s rss=  418MB err=0 load=39.96
+nb-site-novels               tsconfig.json              ts7     warm exit=0 wall=   0.3s cpu=   1.1s rss=  118MB err=0 load=39.96
+nb-site-novels-contract      tsconfig.json              ts7     cold exit=0 wall=   0.5s cpu=   1.2s rss=  120MB err=0 load=39.96
+nb-site-novels-contract      tsconfig.json              ts7     warm exit=0 wall=   0.3s cpu=   0.8s rss=   95MB err=0 load=39.96
+nb-site-novels-web           tsconfig.json              vue-tsc cold exit=0 wall=  27.9s cpu=  39.8s rss= 1066MB err=0 load=39.96
+nb-site-novels-web           tsconfig.json              vue-tsc warm exit=0 wall=   8.5s cpu=  13.8s rss=  624MB err=0 load=35.12
+nb-site-novels-web           tsconfig.tests.json        ts7     cold exit=0 wall=   1.3s cpu=   2.6s rss=  239MB err=0 load=31.93
+nb-site-novels-web           tsconfig.tests.json        ts7     warm exit=0 wall=   0.6s cpu=   2.0s rss=  189MB err=0 load=31.93
+nb-site-novels-web           e2e/tsconfig.json          ts7     cold exit=0 wall=   0.6s cpu=   2.0s rss=  179MB err=0 load=31.93
+nb-site-novels-web           e2e/tsconfig.json          ts7     warm exit=0 wall=   0.6s cpu=   1.3s rss=  131MB err=0 load=31.93
+等重任务槽：w00054:nb-site-rate-limit:ts7，占着的：w00054:nb-story:ts6（pid 1650534）、cosmos：bun run test:bun（pid 1599272）
+等重任务槽：w00054:nb-site-rate-limit:ts7，占着的：neuro-book:vue-tsc-web（pid 1634469）、cosmos：bun run test:vitest（pid 1658028）
+nb-site-rate-limit           tsconfig.json              ts7     cold exit=0 wall=   0.3s cpu=   0.7s rss=   74MB err=0 load=26.04
+nb-site-rate-limit           tsconfig.json              ts7     warm exit=0 wall=   0.2s cpu=   0.6s rss=   70MB err=0 load=26.04
+nb-site-server               tsconfig.json              ts7     cold exit=0 wall=  14.9s cpu=  28.4s rss= 1176MB err=0 load=26.04
+nb-site-server               tsconfig.json              ts7     warm exit=0 wall=   1.1s cpu=   3.2s rss=  267MB err=0 load=50.96
+nb-site-shell                tsconfig.json              vue-tsc cold exit=0 wall=  19.8s cpu=  23.8s rss=  636MB err=0 load=50.96
+nb-site-shell                tsconfig.json              vue-tsc warm exit=0 wall=   8.0s cpu=   9.2s rss=  387MB err=0 load=77.07
+nb-site-shell                tsconfig.tests.json        ts7     cold exit=0 wall=   0.6s cpu=   1.7s rss=  156MB err=0 load=67.44
+nb-site-shell                tsconfig.tests.json        ts7     warm exit=0 wall=   0.6s cpu=   1.5s rss=  151MB err=0 load=67.44
+nb-site-telemetry            tsconfig.json              ts7     cold exit=0 wall=   0.6s cpu=   2.1s rss=  163MB err=0 load=67.44
+nb-site-telemetry            tsconfig.json              ts7     warm exit=0 wall=   0.3s cpu=   1.0s rss=  112MB err=0 load=67.44
+nb-site-telemetry-contract   tsconfig.json              ts7     cold exit=0 wall=   0.4s cpu=   1.2s rss=  118MB err=0 load=67.44
+nb-site-telemetry-contract   tsconfig.json              ts7     warm exit=0 wall=   0.3s cpu=   0.9s rss=  100MB err=0 load=63.41
+nb-site-web                  tsconfig.json              vue-tsc cold exit=0 wall=  27.4s cpu=  35.9s rss=  910MB err=0 load=63.41
+nb-site-web                  tsconfig.json              vue-tsc warm exit=0 wall=   6.1s cpu=  10.4s rss=  558MB err=0 load=64.02
+nb-site-web                  tsconfig.tests.json        ts7     cold exit=0 wall=   1.0s cpu=   3.6s rss=  291MB err=0 load=59.45
+nb-site-web                  tsconfig.tests.json        ts7     warm exit=0 wall=   0.5s cpu=   2.1s rss=  203MB err=0 load=55.17
+nb-site-web                  e2e/tsconfig.json          ts7     cold exit=0 wall=   1.1s cpu=   3.6s rss=  279MB err=0 load=55.17
+nb-site-web                  e2e/tsconfig.json          ts7     warm exit=0 wall=   0.4s cpu=   1.4s rss=  140MB err=0 load=55.17
+nb-time                      tsconfig.json              ts7     cold exit=0 wall=   0.3s cpu=   0.9s rss=   93MB err=0 load=55.17
+nb-time                      tsconfig.json              ts7     warm exit=0 wall=   0.2s cpu=   0.6s rss=   77MB err=0 load=55.17
+nb-tree                      tsconfig.json              ts7     cold exit=0 wall=   0.2s cpu=   0.6s rss=   76MB err=0 load=55.17
+nb-tree                      tsconfig.json              ts7     warm exit=0 wall=   0.2s cpu=   0.6s rss=   71MB err=0 load=55.17
+nb-tree                      tsconfig.vue.json          vue-tsc cold exit=0 wall=  29.4s cpu=  26.6s rss=  645MB err=0 load=55.17
+nb-tree                      tsconfig.vue.json          vue-tsc warm exit=0 wall=  11.0s cpu=   9.9s rss=  419MB err=0 load=54.5
+nb-workbench-layout          tsconfig.json              ts7     cold exit=0 wall=   4.5s cpu=   2.1s rss=  130MB err=0 load=49.59
+nb-workbench-layout          tsconfig.json              ts7     warm exit=0 wall=   1.1s cpu=   1.0s rss=   92MB err=0 load=79.73
+nb-workbench-layout          tsconfig.vue.json          vue-tsc cold exit=0 wall=  36.4s cpu=  31.2s rss=  668MB err=0 load=74.79
+nb-workbench-layout          tsconfig.vue.json          vue-tsc warm exit=0 wall=  10.2s cpu=  10.3s rss=  432MB err=0 load=62.73
+neuro-book-contracts         tsconfig.json              ts7     cold exit=0 wall=   1.8s cpu=   2.5s rss=  206MB err=0 load=55.79
+neuro-book-contracts         tsconfig.json              ts7     warm exit=0 wall=   5.3s cpu=   2.2s rss=  178MB err=0 load=55.79
+neuro-book-test-support      tsconfig.json              ts7     cold exit=0 wall=   3.5s cpu=   2.4s rss=  157MB err=0 load=75.58
+neuro-book-test-support      tsconfig.json              ts7     warm exit=0 wall=   3.2s cpu=   1.8s rss=  153MB err=0 load=71.53
+owned-process                tsconfig.json              ts7     cold exit=0 wall=   2.1s cpu=   2.0s rss=  165MB err=0 load=74.45
+owned-process                tsconfig.json              ts7     warm exit=0 wall=   2.0s cpu=   1.6s rss=  150MB err=0 load=74.45
+等重任务槽：w00054:scripts:ts7，占着的：neuro-book:vue-tsc-web（pid 1634469）、neuro-book:vue-tsc-browser-test（pid 1662247）
+等重任务槽：w00054:scripts:ts7，占着的：neuro-book:vue-tsc-web（pid 1634469）、neuro-book:vue-tsc-browser-test（pid 1662247）
+等重任务槽：w00054:scripts:ts7，占着的：neuro-book:vue-tsc-web（pid 1634469）、neuro-book:vue-tsc-browser-test（pid 1662247）
+等重任务槽：w00054:scripts:ts7，占着的：neuro-book:vue-tsc-web（pid 1634469）、neuro-book:vue-tsc-browser-test（pid 1662247）
+scripts                      scripts/tsconfig.json      ts7     cold exit=0 wall=   0.9s cpu=   2.0s rss=  181MB err=0 load=69.35
+scripts                      scripts/tsconfig.json      ts7     warm exit=0 wall=   0.5s cpu=   1.3s rss=  142MB err=0 load=65.32
+MEASURE-DONE

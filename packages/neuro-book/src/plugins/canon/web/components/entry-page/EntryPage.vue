@@ -15,7 +15,7 @@ import EntryPageNav from "./EntryPageNav.vue";
 import type {EntryTab} from "./entry-tabs";
 import ViewPointPicker from "./ViewPointPicker.vue";
 import CanonImage from "../groups/CanonImage.vue";
-import WorldBanners from "./WorldBanners.vue";
+import WorldStatus from "./WorldStatus.vue";
 
 export type EntryPageStatus = "loading" | "failed" | "missing" | "deleted" | "normal";
 
@@ -30,7 +30,7 @@ const props = withDefaults(defineProps<{
     /** 位置选择的值（`positions.ts` 的 `positionValue`）。 */
     position?: string;
     planned?: boolean;
-    /** 作品里有计划中的情节：时间点里才出“算上计划中的情节”，没有章时也要出时间点（输出 7）。默认 false。 */
+    /** 作品里有还没发生的情节：时间点里才出“算上还没发生的情节”，没有章时也要出时间点（输出 7）。默认 false。 */
     canPlan?: boolean;
     /** 页头的写入在途：别名的加与去暂不可用（不吞掉点击）。默认 false。 */
     busy?: boolean;
@@ -66,13 +66,15 @@ const props = withDefaults(defineProps<{
     kind?: string;
     /** 出场，写好的文字（“一开始就在”“第 N 章开头”）：页头右栏写它（输出 6）。默认空。 */
     appears?: string;
+    /** 出场点落空（所指的那一拍不在了或没有先后，输出 6）：出场用警告色。默认 false。 */
+    appearsLost?: boolean;
     /** 形象模块在这个位置上的立绘：有图时页头左栏最前面放头像（输出 6）；没有时为 null。 */
     portrait?: {readonly path: string; readonly alt: string} | null;
     /** 模块分页的几种看法（输出 54），第一个是缺省；空时分页上没有看法菜单。默认空。 */
     looks?: readonly {readonly value: string; readonly label: string}[];
     /** 选中的那一页现在的看法（`looks` 里的值）。默认空串（缺省的那个）。 */
     look?: string;
-}>(), {kind: "", appears: "", portrait: null, looks: () => [], look: "", positionLocked: "", deletable: false, name: "", summary: "", sameAs: null, chapters: () => [], position: "", planned: false, notAppeared: false, positionGone: false, disconnected: false, readOnly: "", tabs: () => [], tab: "", lineOptions: () => [], line: "", resolvedLine: "main", canPlan: false, busy: false, addable: () => [], editable: false, editReason: "", aliases: () => []});
+}>(), {kind: "", appears: "", appearsLost: false, portrait: null, looks: () => [], look: "", positionLocked: "", deletable: false, name: "", summary: "", sameAs: null, chapters: () => [], position: "", planned: false, notAppeared: false, positionGone: false, disconnected: false, readOnly: "", tabs: () => [], tab: "", lineOptions: () => [], line: "", resolvedLine: "main", canPlan: false, busy: false, addable: () => [], editable: false, editReason: "", aliases: () => []});
 
 const emit = defineEmits<{
     (event: "update:position", value: string): void;
@@ -277,6 +279,8 @@ watch(() => sticky.value.width, (width) => {
 }, {immediate: true});
 const rail = computed(() => railOn.value && props.tabs.length > 0);
 const column = computed(() => ["entry-page__column", ...(rail.value ? ["entry-page__column--rail"] : [])]);
+/** 画得出页头：与模板里 `v-else` 那一支同一判断。 */
+const headed = computed(() => !["loading", "failed", "missing", "deleted"].includes(props.status));
 
 const text = useCanonText();
 // 同一窗口里可能挂着几个条目页（拆分以后），id 要各不相同。
@@ -320,7 +324,8 @@ watch(rail, async () => {
 
 <template>
     <article ref="root" class="min-h-full" :style="stickyStyle" data-entry-page>
-        <WorldBanners :disconnected="props.disconnected" :read-only="props.readOnly" @retry="emit('retry')" />
+        <!-- 有页头时状态槽在页头里（跟着吸顶）；没有页头的几种状态单独占顶上一行。 -->
+        <WorldStatus v-if="!headed" class="px-8" :disconnected="props.disconnected" :read-only="props.readOnly" @retry="emit('retry')" />
         <p v-if="props.status === 'loading'" class="px-8 py-6 text-[length:var(--text-sm)] text-[var(--text-muted)]" role="status" aria-busy="true">{{ text("entries.loading") }}</p>
         <p v-else-if="props.status === 'failed'" class="px-8 py-6 text-[length:var(--text-sm)] text-[var(--status-danger)]" role="alert">{{ text("world.failed") }}</p>
         <p v-else-if="props.status === 'missing'" class="px-8 py-6 text-[length:var(--text-sm)] text-[var(--text-secondary)]">{{ text("entry.missing") }}</p>
@@ -332,7 +337,10 @@ watch(rail, async () => {
         </div>
         <template v-else>
             <!-- 窄屏上页头换成几行，吸顶会占掉大半个视口，只在宽屏吸顶。 -->
-            <header ref="header" class="z-[1] border-b border-[var(--divider)] bg-[var(--panel-surface)] pt-5 min-[481px]:sticky min-[481px]:top-0">
+            <header ref="header" class="z-[1] border-b border-[var(--divider)] bg-[var(--panel-surface)] min-[481px]:sticky min-[481px]:top-0">
+                <div class="mx-auto" :class="column">
+                    <WorldStatus :disconnected="props.disconnected" :read-only="props.readOnly" @retry="emit('retry')" />
+                </div>
                 <!--
                     页头两栏（输出 6）：左栏是条目是谁（头像、名字、简介、别名），右栏是它在故事里的坐标（种类、出场，名字那一行右端“更多”，
                     下端“在看”，仍贴着内容）。分组与上级在面包屑里，不在这里写。编辑区窄到放不下两栏时右栏折到下面成一行（容器查询）。
@@ -403,8 +411,8 @@ watch(rail, async () => {
                                     </dd>
                                     <dt>{{ text("entry.appearsLabel") }}</dt>
                                     <dd>
-                                        <button v-if="props.editable" type="button" class="entry-editable entry-head__fact" :disabled="blockedReason !== undefined" :title="blockedReason ?? text('properties.menu')" data-entry-fact="appears" @click="emit('properties', 'appears')">{{ props.appears }}</button>
-                                        <span v-else>{{ props.appears }}</span>
+                                        <button v-if="props.editable" type="button" class="entry-editable entry-head__fact" :class="props.appearsLost ? 'text-[var(--status-warning)]' : ''" :disabled="blockedReason !== undefined" :title="blockedReason ?? text('properties.menu')" data-entry-fact="appears" @click="emit('properties', 'appears')">{{ props.appears }}</button>
+                                        <span v-else :class="props.appearsLost ? 'text-[var(--status-warning)]' : ''">{{ props.appears }}</span>
                                     </dd>
                                 </dl>
                                 <!-- 条目自己的“更多”，与名字同一行靠右。 -->

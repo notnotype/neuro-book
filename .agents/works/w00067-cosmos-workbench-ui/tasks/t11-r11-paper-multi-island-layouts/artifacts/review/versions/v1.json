@@ -1,0 +1,110 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t11-r11-paper-multi-island-layouts",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "R11 纸墨多浮岛 3 套自由布局：独立群岛 / 悬浮画框×灵动岛 / 纸墨三浮岛",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "7f416270633c367dfde7353246fe00d102eff4f53738da08ecfc656414ab2a97",
+    "files": [
+        "img/r11a-home.webp",
+        "img/r11a-sheet.webp",
+        "img/r11a-sidebar.webp",
+        "img/r11b-home.webp",
+        "img/r11b-sheet.webp",
+        "img/r11b-sidebar.webp",
+        "img/r11c-home.webp",
+        "img/r11c-sheet.webp",
+        "img/r11c-sidebar.webp",
+        "index.html",
+        "r11/r11a-archipelago.html",
+        "r11/r11b-elevated-studio.html",
+        "r11/r11c-warm-trio.html"
+    ],
+    "questions": [
+        {
+            "id": "multi-island-layout-choice",
+            "type": "single",
+            "label": "选定纸墨多浮岛空间布局：独立群岛（A）/ 悬浮画框×灵动岛（B）/ 纸墨三浮岛（C），拍板哪一套作为主空间骨架？",
+            "options": [
+                {
+                    "value": "scheme-a-archipelago",
+                    "label": "方案 A：独立纸墨群岛（Modular Paper Archipelago）"
+                },
+                {
+                    "value": "scheme-b-elevated-studio",
+                    "label": "方案 B：悬浮画框双岛 × 居中灵动岛（Elevated Paper Studio）"
+                },
+                {
+                    "value": "scheme-c-warm-trio",
+                    "label": "方案 C：温润纸墨三浮岛（Warm Paper Trio Islands）"
+                },
+                {
+                    "value": "hybrid-mix",
+                    "label": "混搭组合（在备注说明）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "corners-anchor-resizer-check",
+            "type": "single",
+            "label": "四角真圆角 + 原地锚定侧栏展开/收起 + 岛间拖拽手感验收：0 左上直角穿帮与 0px 原地锚定是否满意？",
+            "options": [
+                {
+                    "value": "approve-all-details",
+                    "label": "四角圆角与原地收展/拖拽手感全部满意，直接定案"
+                },
+                {
+                    "value": "tweak-local-details",
+                    "label": "还需微调局部细节（在备注说明）"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "approve-all-details"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "sheet-and-cosmos-upgrade",
+            "type": "single",
+            "label": "92vw 圆角精读浮岛验收 & 正式升级 packages/cosmos 真实前端：是否立即按所选布局落地并刷新 4600？",
+            "options": [
+                {
+                    "value": "upgrade-cosmos-now",
+                    "label": "拍板定案，立即按所选浮岛布局升级 packages/cosmos 真实 Vue 3 前端、自动合入并刷新 4600"
+                },
+                {
+                    "value": "hold-for-polish",
+                    "label": "暂缓落地，先按备注微调"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "upgrade-cosmos-now"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-17T12:42:03.329Z"
+}

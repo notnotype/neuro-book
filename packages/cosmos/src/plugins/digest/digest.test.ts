@@ -106,6 +106,29 @@ describe("cosmos.digest 个性化信息流", () => {
         expect((await app.api(PLUGIN, "POST", "/feedback", {itemId: first[0]!.itemId, signal: "maybe"})).status).toBe(400);
     });
 
+    test("撤回反馈立即恢复排序与权重，重复撤回不出错，只撤这一条", async () => {
+        const {app, feeds, feed} = await boot({profileDomains: ["液冷"]});
+        await seedRssSource(app, feeds, {name: "咖啡日报", path: "/coffee.xml", items: [
+            {guid: "k1", title: "拿铁价格上调", description: "咖啡豆成本上涨导致拿铁涨价。", pubDate: "Wed, 16 Dec 2026 07:30:00 GMT"},
+            {guid: "k2", title: "拿铁新品发布", description: "拿铁新口味上市。", pubDate: "Wed, 16 Dec 2026 07:00:00 GMT"},
+        ]});
+        const before = articles((await feed()).cards);
+        const record = async (itemId: string, signal: "more" | "less") => (await app.api<{feedbackId: string}>(PLUGIN, "POST", "/feedback", {itemId, signal})).body.feedbackId;
+        const boosted = await record(before[1]!.itemId, "more");
+        const boostedFeed = articles((await feed()).cards);
+        const muted = await record(before[0]!.itemId, "less");
+        expect(articles((await feed()).cards).map((card) => card.title)).toEqual(["拿铁新品发布"]);
+
+        const undone = await app.api<{removed: boolean}>(PLUGIN, "DELETE", `/feedback/${muted}`);
+        expect(undone.status).toBe(200);
+        expect(undone.body).toEqual({removed: true});
+        expect(articles((await feed()).cards)).toEqual(boostedFeed);
+
+        expect((await app.api(PLUGIN, "DELETE", `/feedback/${muted}`)).body).toEqual({removed: false});
+        expect((await app.api(PLUGIN, "DELETE", `/feedback/${boosted}`)).body).toEqual({removed: true});
+        expect(articles((await feed()).cards)).toEqual(before);
+    });
+
     test("删除订阅源后，它的条目不再进信息流", async () => {
         const {app, feeds, feed} = await boot();
         const keep = await seedRssSource(app, feeds, {name: "保留来源", path: "/keep.xml", items: [{guid: "k1", title: "保留的条目", description: "仍然有效。"}]});

@@ -33,20 +33,17 @@
  * 改了算法要加 `ALGORITHM`：旧记录的摘要对不上，重拼一次，仍有效就回写。
  */
 
-import {canonicalJson, paragraphsOf} from "@notnotype/nb-canon/schema";
-import type {CanonReadView, Check, Entry, Mark, Placement, StoryChange, Telling} from "@notnotype/nb-canon/schema";
+import {canonicalJson, changeLine, isLost, MAIN_LINE, paragraphsOf} from "@notnotype/nb-canon/schema";
+import type {CanonReadView, Check, Entry, Mark, Point, StoryChange, Telling} from "@notnotype/nb-canon/schema";
 
 import {ENTRY_TYPES, MARK_IDS} from "../../shared/declarations";
-import {effectiveTellings} from "../change-index";
-import {PLOT_LINE_TYPE} from "../decisions";
+import {chapterOfBeat, effectiveTellings, positionKeyOf} from "../change-index";
 import type {Digest} from "../guards";
 import {perViewCache} from "../view-cache";
 import {flashbackOf} from "./segments";
 import {revealTable} from "./trial";
 
-const ALGORITHM = 4;
-
-const MAIN_LINE = "main";
+const ALGORITHM = 5;
 /** 一个条目被提到：规范 JSON 上取 id。路径、引用、标注都覆盖，以后加字段也不漏；误中（引文里恰好有 `e5`）只是多算。 */
 const ENTRY_ID = /\be\d+\b/gu;
 const MODULUS = 2 ** 52;
@@ -169,38 +166,49 @@ interface Thing {
     mentions: readonly string[];
 }
 
-const placementIndex = (view: CanonReadView, placement: Placement | undefined) => (placement === undefined || placement.kind !== "chapter" ? -1 : view.chapters.indexOf(placement.chapter));
-const lineOfChange = (change: StoryChange) => change.at.line ?? MAIN_LINE;
+const lineOfChange = (change: StoryChange) => changeLine(change);
 const marksOf = (telling: Telling): readonly Mark[] => telling.marks ?? [];
 
-/**
- * 全部线上的变更分桶：讲述先于安放的按讲述算（读者读到的），被兑现的计划跟着兑现它的变更（已写变更继承计划的节点，foreshadowing.ts）；未排章的与分叉算全局（-1）。
- * 替代与拆分不用跟：它们只决定按计划模式计入哪些计划，计划的路径不读（`later` 用的 `revealTable` 是全局一张表）。
- */
-function bucketsOfChanges(view: CanonReadView, changes: readonly StoryChange[]): Map<string, number> {
-    const chapterIndex = new Map(view.chapters.map((chapter, index) => [chapter, index] as const));
+/** 一拍所属的章（含全部讲述所在章与一拍的章 / 先后落进的章）。 */
+function chaptersOfChange(view: CanonReadView, change: StoryChange): string[] {
+    const found = new Set<string>();
+    for (const telling of change.told) if (telling.chapter !== undefined) found.add(telling.chapter);
+    const beatChapter = chapterOfBeat(view, change, "actual");
+    if (beatChapter !== null) found.add(beatChapter);
+    return [...found];
+}
+
+/** 一条变更的分桶：最早涉及的章下标；分叉、无先后或早于第一章算全局（-1）。 */
+function bucketOfChange(view: CanonReadView, chapterIndex: ReadonlyMap<string, number>, change: StoryChange): number {
+    if (change.nature === "fork" || change.at === undefined) return -1;
+    let bucket = Infinity;
+    for (const chapter of chaptersOfChange(view, change)) {
+        const index = chapterIndex.get(chapter);
+        if (index !== undefined && index < bucket) bucket = index;
+    }
+    return bucket === Infinity ? -1 : bucket;
+}
+
+/** 先后上的点对应的章下标：在任意可读线上落空、最初或所指拍无章时算全局（-1）。 */
+function pointBucket(view: CanonReadView, lines: ReadonlyMap<string, CanonReadView | null>, chapterIndex: ReadonlyMap<string, number>, point: Point | undefined): number {
+    if (point === undefined || point.kind === "initial") return -1;
+    for (const on of lines.values()) {
+        if (on !== null && isLost(on.pointKey(point))) return -1;
+    }
+    const target = view.object({kind: "change", id: point.change}) as StoryChange | undefined;
+    return target === undefined ? -1 : bucketOfChange(view, chapterIndex, target);
+}
+
+/** 全部线上的变更分桶：讲述与先后所在章取早的；分叉与无先后的算全局（-1）。 */
+function bucketsOfChanges(view: CanonReadView, chapterIndex: ReadonlyMap<string, number>, changes: readonly StoryChange[]): Map<string, number> {
     const buckets = new Map<string, number>();
-    for (const change of changes) {
-        let bucket = change.nature === "fork" || change.at.kind !== "chapter" ? -1 : (chapterIndex.get(change.at.chapter) ?? -1);
-        for (const telling of change.told) {
-            const told = telling.chapter === undefined ? undefined : chapterIndex.get(telling.chapter);
-            if (told !== undefined && told < bucket) bucket = told;
-        }
-        buckets.set(change.id, bucket);
-    }
-    for (const change of changes) {
-        for (const link of change.links) {
-            if (link.kind !== "fulfills") continue;
-            const plan = buckets.get(link.plan);
-            if (plan !== undefined && buckets.get(change.id)! < plan) buckets.set(link.plan, buckets.get(change.id)!);
-        }
-    }
+    for (const change of changes) buckets.set(change.id, bucketOfChange(view, chapterIndex, change));
     return buckets;
 }
 
 /** 决策的摘要按它能涉及什么分开放（与 `involves` 同一个口径，只多不少）：写一条决策，只有它涉及的章要重拼。 */
 interface DecisionFold {
-    /** 判断不了涉及哪一章的（挂在剧情线上，或范围的章不在章序里）：每一章都算。 */
+    /** 判断不了涉及哪一章的（挂在无章的拍上，或范围的章不在章序里）：每一章都算。 */
     readonly everywhere: readonly string[];
     readonly byChapter: ReadonlyMap<string, readonly string[]>;
     readonly byEntry: ReadonlyMap<string, readonly string[]>;
@@ -225,11 +233,12 @@ function decisionFold(view: CanonReadView, digest: Digest): DecisionFold {
             if (about.kind === "chapter") add(byChapter, about.id, content);
             else if (about.kind === "change") {
                 const change = view.object({kind: "change", id: about.id}) as StoryChange | undefined;
-                if (change?.at.kind === "chapter") add(byChapter, change.at.chapter, content);
+                const chapters = change === undefined ? [] : chaptersOfChange(view, change);
+                if (chapters.length === 0) everywhere.push(content);
+                else for (const chapter of chapters) add(byChapter, chapter, content);
             } else if (about.kind === "entry" || about.kind === "address") {
                 const entry = about.kind === "entry" ? about.id : about.at.entry;
-                if ((view.object({kind: "entry", id: entry}) as {type?: string} | undefined)?.type === PLOT_LINE_TYPE) everywhere.push(content);
-                else add(byEntry, entry, content);
+                add(byEntry, entry, content);
             }
             // 只挂诊断、挂别的决策的不涉及任何一章：作者处理检查结果这个主流程就在写这种决策，不能因此重拼全书。
         }
@@ -243,7 +252,7 @@ function readableLines(view: CanonReadView): ReadonlyMap<string, CanonReadView |
     const found = new Map<string, CanonReadView | null>();
     const visit = (line: string | undefined) => {
         for (let current = line; current !== undefined && !found.has(current); current = parents.get(current)) {
-            const on = current === view.line ? view : view.onLine(current, "planned");
+            const on = current === view.line ? view : view.onLine(current);
             found.set(current, "code" in on ? null : on);
         }
     };
@@ -309,63 +318,37 @@ function worldFold(view: CanonReadView, digest: Digest): WorldFold {
         const changes = view.allChanges();
         const chapterIndex = new Map(view.chapters.map((chapter, index) => [chapter, index] as const));
         const toldIndex = (telling: Telling) => (telling.chapter === undefined ? -1 : (chapterIndex.get(telling.chapter) ?? -1));
+        const lines = readableLines(view);
 
         // 对象：变更、核对点、条目上的重述，都走同一个“项”。
-        const changeBuckets = bucketsOfChanges(view, changes);
+        const changeBuckets = bucketsOfChanges(view, chapterIndex, changes);
         const things: Thing[] = changes.map((change) => ({
             value: change,
             change,
             tellings: change.told,
-            placedIn: change.at.kind === "chapter" ? [change.at.chapter] : [],
+            placedIn: chaptersOfChange(view, change),
             bucket: changeBuckets.get(change.id)!,
             mentions: factsOf(change, digest, caches, readableChange).mentions,
         }));
         for (const check of view.allChecks()) {
             const anchor = check.anchor === undefined ? undefined : (view.object({kind: "change", id: check.anchor.change}) as StoryChange | undefined);
-            const anchorAt = anchor?.at;
-            // 讲述算读者读过，所以讲述与安放取早的。比较时点决定那一章涉及的条目（canon.model 输出 20），挂靠了变更时在那条变更上：那一章算本章的对象（`placedIn`），不影响别的章。
-            const known = [toldIndex(check.told), placementIndex(view, check.place)].filter((index) => index !== -1);
-            things.push({value: check, ...(anchor === undefined ? {} : {anchor}), tellings: [check.told], placedIn: [check.place, anchorAt].flatMap((at) => (at?.kind === "chapter" ? [at.chapter] : [])), bucket: known.length === 0 ? -1 : Math.min(...known), mentions: factsOf(check as Check, digest, caches).mentions});
+            const placeIdx = pointBucket(view, lines, chapterIndex, check.place);
+            const placeChapters = check.place.kind === "initial" ? [] : (() => {
+                const target = view.object({kind: "change", id: check.place.change}) as StoryChange | undefined;
+                return target === undefined ? [] : chaptersOfChange(view, target);
+            })();
+            const anchorChapters = anchor === undefined ? [] : chaptersOfChange(view, anchor);
+            const known = [toldIndex(check.told), placeIdx].filter((index) => index !== -1);
+            things.push({value: check, ...(anchor === undefined ? {} : {anchor}), tellings: [check.told], placedIn: [...new Set([...placeChapters, ...anchorChapters])], bucket: known.length === 0 ? -1 : Math.min(...known), mentions: factsOf(check as Check, digest, caches).mentions});
         }
         const entryBuckets = new Map<string, number>();
         for (const entry of entries) {
             const retold = Object.values(entry.retold ?? {}).flat();
             // 重述的讲述也是读者读到的：出场更晚的条目也可能在前面的章被讲到。
             const told = retold.map(toldIndex).filter((index) => index !== -1);
-            const appears = placementIndex(view, entry.appears);
+            const appears = pointBucket(view, lines, chapterIndex, entry.appears);
             entryBuckets.set(entry.id, entry.appears === undefined || appears === -1 ? -1 : Math.min(appears, ...told));
             if (retold.length > 0) things.push({value: entry.retold!, tellings: retold, placedIn: [], bucket: told.length === 0 ? -1 : Math.min(...told), mentions: factsOf(entry.retold!, digest, caches).mentions});
-        }
-
-        // 兑现成组：组里任何一条提到 X，整组都算提到 X（已写变更继承计划的节点）。
-        const groups = new Map<string, string>();
-        const rootOf = (id: string): string => {
-            let root = id;
-            while (groups.get(root) !== undefined && groups.get(root) !== root) root = groups.get(root)!;
-            return root;
-        };
-        const union = (a: string, b: string) => {
-            const [rootA, rootB] = [rootOf(a), rootOf(b)];
-            // 根也要记下：下面按 `groups` 的键收组里每一条提到的。
-            groups.set(rootB, rootB);
-            groups.set(rootA, rootB);
-        };
-        for (const change of changes) {
-            for (const link of change.links) if (link.kind === "fulfills") union(change.id, link.plan);
-        }
-        if (groups.size > 0) {
-            const byRoot = new Map<string, Set<string>>();
-            const thingOf = new Map(things.flatMap((thing) => (thing.change === undefined ? [] : [[thing.change.id, thing] as const])));
-            for (const id of groups.keys()) {
-                const root = rootOf(id);
-                const set = byRoot.get(root) ?? new Set<string>();
-                for (const mention of thingOf.get(id)?.mentions ?? []) set.add(mention);
-                byRoot.set(root, set);
-            }
-            for (const id of groups.keys()) {
-                const thing = thingOf.get(id);
-                if (thing !== undefined) thing.mentions = [...byRoot.get(rootOf(id))!];
-            }
         }
 
         // 伏笔、可能的答案、身份集合。
@@ -396,7 +379,6 @@ function worldFold(view: CanonReadView, digest: Digest): WorldFold {
         const isNameChange = (thing: Thing) => (thing.change?.patches ?? []).some((patch) => isNamePath(patch.at.path) && identitySet.has(patch.at.entry));
 
         // 项的两块：套没套上与发生点。
-        const lines = readableLines(view);
         const chapterSegments = new Map(view.chapters.map((chapter) => [chapter, view.chapterLines(chapter)] as const));
         const located = new Map<string, Found>();
         for (const on of lines.values()) {
@@ -407,10 +389,10 @@ function worldFold(view: CanonReadView, digest: Digest): WorldFold {
         const outcomes = new Map<string, boolean>();
         for (const [line, on] of lines) {
             if (on === null) continue;
-            for (const change of changes) if (change.kind === "written" && lineOfChange(change) === line) outcomes.set(change.id, on.outcome(change.id)?.applied === true);
+            for (const change of changes) if (change.booked === true && change.certainty !== "idea" && lineOfChange(change) === line) outcomes.set(change.id, on.outcome(change.id)?.applied === true);
         }
         const appliedOf = (change: StoryChange | undefined): string => {
-            if (change === undefined || change.kind !== "written" || change.patches.length === 0) return "";
+            if (change === undefined || change.booked !== true || change.certainty === "idea" || change.patches.length === 0) return "";
             const line = lineOfChange(change);
             if (!lines.has(line)) return "";
             return lines.get(line) === null ? "no-line" : String(outcomes.get(change.id) === true);
@@ -543,14 +525,16 @@ function worldFold(view: CanonReadView, digest: Digest): WorldFold {
         const lineDigests = view.lines().map((line) => {
             const edge = (id: string | undefined) => {
                 const stored = id === undefined ? undefined : (view.object({kind: "change", id}) as StoryChange | undefined);
-                return stored === undefined ? null : {at: stored.at, status: stored.status, kind: stored.kind};
+                return stored === undefined ? null : {at: stored.at ?? null, status: stored.status, certainty: stored.certainty ?? null, booked: stored.booked ?? null};
             };
             const fork = view.object({kind: "change", id: line.fork}) as StoryChange | undefined;
             const {name: _forkName, ...forkFields} = fork?.fork ?? {name: ""};
             return {cut: edge(line.cut), trigger: edge(line.trigger), fork: forkFields, at: fork?.at ?? null, status: fork?.status ?? null};
         });
         const order: string[] = [digest(canonicalJson({lines: summaryOf, lineDigests}))];
-        for (const [index, chapter] of view.chapters.entries()) order.push(digest(`${order[index]!}|${chapter}|${JSON.stringify(chapterSegments.get(chapter))}`));
+        for (const [index, chapter] of view.chapters.entries()) {
+            order.push(digest(`${order[index]!}|${chapter}|${JSON.stringify(chapterSegments.get(chapter))}`));
+        }
 
         const summaries = new Map(view.lines().map((summary) => [summary.id, summary]));
         const lineBound = new Map<string, number>();
@@ -559,7 +543,10 @@ function worldFold(view: CanonReadView, digest: Digest): WorldFold {
             // 带过去的值读到切口或触发处：分叉所在章删了以后，分叉没有位置，线仍可建（canon.worldlines 输出 18）。
             for (let line: typeof summary | undefined = summary; line !== undefined; line = summaries.get(line.parent)) {
                 for (const id of [line.fork, line.cut, line.trigger]) {
-                    if (id !== undefined) bound = Math.max(bound, placementIndex(view, (view.object({kind: "change", id}) as StoryChange | undefined)?.at));
+                    if (id === undefined) continue;
+                    const stored = view.object({kind: "change", id}) as StoryChange | undefined;
+                    if (stored === undefined) continue;
+                    for (const chapter of chaptersOfChange(view, stored)) bound = Math.max(bound, chapterIndex.get(chapter) ?? -1);
                 }
             }
             lineBound.set(summary.id, bound);
@@ -590,7 +577,14 @@ export interface DependencyInput {
 
 function boundOf(input: DependencyInput, fold: WorldFold): number {
     const {view, chapter} = input;
-    const flashback = placementIndex(view, flashbackOf(input.instruction?.snapshot));
+    const flashbackId = flashbackOf(input.instruction?.snapshot);
+    let flashback = -1;
+    if (flashbackId !== undefined) {
+        const target = view.object({kind: "change", id: flashbackId}) as StoryChange | undefined;
+        if (target !== undefined) {
+            for (const ch of chaptersOfChange(view, target)) flashback = Math.max(flashback, view.chapters.indexOf(ch));
+        }
+    }
     const here = view.chapters.indexOf(chapter);
     return Math.max(here, flashback, fold.readBound[here] ?? -1);
 }
@@ -627,6 +621,18 @@ export function dependenciesOf(input: DependencyInput): string | null {
     for (const entry of read) for (const content of byEntry.get(entry) ?? []) decisions.add(content);
     for (const range of scoped) if (range.from <= here && here <= range.to) decisions.add(range.digest);
     const previous = view.chapters[here - 1];
+    const chapterBounds = view.chapterLines(chapter).map((segment) => {
+        const line = view.readingLine(segment.line);
+        const on = line === view.line ? view : view.onLine(line);
+        if ("code" in on) return [line, null, null];
+        const flashbackId = flashbackOf(input.instruction?.snapshot);
+        return [
+            line,
+            positionKeyOf(on, {kind: "chapter", chapter, edge: "start"}),
+            positionKeyOf(on, {kind: "chapter", chapter, edge: "end"}),
+            flashbackId === undefined ? null : positionKeyOf(on, {kind: "before", change: flashbackId}),
+        ];
+    });
     // 条目历史的累加里已经有条目本身（全局那一桶，内容带 id）。累加与顺序无关，一千章每次发布各算一遍，不用排序、拼字符串。
     const entries = {a: 0, b: 0, n: 0};
     for (const id of read) fold.histories.get(id)?.addTo(entries, bound);
@@ -639,6 +645,7 @@ export function dependenciesOf(input: DependencyInput): string | null {
         input.selfReport ?? null,
         input.followUps,
         fold.order[bound + 1]!,
+        chapterBounds,
         fold.identity.at(bound),
         fold.foreshadow.at(bound),
         view.chapterTextDigest(chapter) ?? null,

@@ -17,18 +17,24 @@ export {
     chapterEnd,
     chapterStart,
     ChapterOrder,
+    changeRank,
     compareRanks,
-    compareTie,
     defaultPosition,
-    placementRank,
-    positionRank,
+    INITIAL_RANK,
     rankBefore,
-    type OrderTie,
     type Rank,
 } from "./core/position";
+export {isValidKey, keyBetween, keysBetween, type OrderExhausted} from "./order/keys";
+export {KeyIndex} from "./order/key-index";
+export {mainOrder, type MainOrder, type TellingClass} from "./order/main-order";
+export {isLost, pointLine, resolvePoint, type PointLost} from "./order/points";
+export {timeGroups, type TimeGroups} from "./order/groups";
+export {landingAt, keyIndexOf} from "./world/landing";
 export {canonicalJson, sameJson, stableStringify} from "./core/stable-json";
 export {buildRegistry, effectiveFields, fieldsProblem, generateFieldId, type ComponentDeclaration, type ComponentRegistry, type ComponentType, type RegistryDiagnostic} from "./components/registry";
-export {buildMarkRegistry, EMPTY_MARK_REGISTRY, type MarkDeclaration, type MarkRefKind, type MarkRegistry, type MarkRegistryDiagnostic, type MarkTarget, type MarkType} from "./components/marks";
+export {buildRecordRegistry, EMPTY_RECORD_REGISTRY, recordProblem, recordStatus, type RecordDeclaration, type RecordProblemCode, type RecordRegistry, type RecordRegistryDiagnostic, type RecordType} from "./components/records";
+export {MAX_MERGE_STEPS, resolveRecord, type ResolvedRecord} from "./world/records";
+export {buildMarkRegistry, EMPTY_MARK_REGISTRY, type MarkDeclaration, type MarkRefKind, type RefDeclaration, type MarkRegistry, type MarkRegistryDiagnostic, type MarkTarget, type MarkType} from "./components/marks";
 export {buildTagRegistry, tagDeclarationProblem, TagDeclarationSchema} from "./components/tags";
 export type {RegisteredTag, TagAttributeSpec, TagDeclaration, TagRegistry, TagRegistryDiagnostic} from "./grammar/registry";
 export {buildDiagnosticRegistry, EMPTY_DIAGNOSTIC_REGISTRY, stableKeyProblem, type DiagnosticDeclaration, type DiagnosticKeyPart, type DiagnosticRegistry, type DiagnosticRegistryDiagnostic} from "./components/diagnostics-registry";
@@ -36,7 +42,7 @@ export type {PluginContribution} from "./components/declarations";
 export {assetPathProblem, listItemProblem, semanticText, valueProblem, type ValueProblem} from "./components/values";
 export {createIncrementalEngine, type ChangedRefs, type IncrementalEngine} from "./engine/incremental";
 export {createReferenceEngine} from "./engine/reference";
-export type {ChangedAt, ChangeOutcome, Engine, EngineInputs, EntryView, FieldState, Mode, NamespaceView, OriginStep, PendingItem, PlanProgress, ReductionInput, ReductionLookup, TouchedBy, UpcomingNamespace, WorldData} from "./engine/types";
+export type {ChangedAt, ChangeOutcome, Engine, EngineInputs, EntryView, FieldState, Mode, NamespaceView, OriginStep, PendingItem, PositionFailure, ReductionInput, ReductionLookup, TouchedBy, UpcomingNamespace, WorldData} from "./engine/types";
 export {World, type ChapterLine, type ConflictDetail, type Problem, type RevertFailure, type RevertMeta, type WorldOptions, type WriteFailure, type WriteResult} from "./world/world";
 export {authorizationBinds, fieldsDigest, requestDigest, signedContent, type NeededAuthorization, type RevertRequest} from "./world/authorization";
 export {NO_REASON, type DecisionView, type Transition} from "./world/decisions";

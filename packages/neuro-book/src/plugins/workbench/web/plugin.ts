@@ -1,14 +1,14 @@
 /**
  * `nbook.workbench` 浏览器入口：提供窗口挂载的页面表（`/` 与 `/workbench`），定义页面贡献点 `workbench.pages`、视图贡献点
  * `workbench.views`、编辑器槽贡献点 `workbench.editor-area`、三个条目贡献点（状态栏、标题栏、活动栏底部）、页面浮层贡献点
- * `workbench.overlays` 与无项目首页贡献点 `workbench.home`；向活动栏底部贡献头像占位；
+ * `workbench.overlays`、`workbench.companions` 与无项目首页贡献点 `workbench.home`；向活动栏底部贡献头像占位；
  * 向命令系统贡献面板入口命令、切换主题与明暗的命令、五条面板命令，向其它插件提供选择服务（命令面板的选择模式），
  * 公开外壳的布局状态（`state.public`）；`/` 页挂着命令宿主（命令面板与浏览器键位分发）与文档根的设置（界面语言、
  * 产品主题）。布局 store 在外壳页面第一次挂载时才创建（`state/layout-host.ts`）；视图注册表在激活时就建立，接收者从
  * 第一刻起记下交付的句柄（`views/registry.ts`）。
  */
 
-import {computed, defineAsyncComponent, h, watch} from "vue";
+import {computed, defineAsyncComponent, h, shallowRef, watch} from "vue";
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
@@ -35,10 +35,12 @@ import {PANEL_COMMAND_DECLARATIONS, panelCommands} from "./commands/panel-comman
 import {PANE_FOCUS_COMMAND_DECLARATIONS, paneFocusCommands} from "./commands/pane-focus-commands";
 import type {PaneFocusMover} from "./commands/pane-focus-commands";
 import {PART_COMMAND_DECLARATIONS, partCommands} from "./commands/part-commands";
+import {SCENE_COMMAND_DECLARATIONS, sceneCommands} from "./commands/scene-commands";
 import {VIEW_COMMAND_DECLARATIONS, viewCommands} from "./commands/view-commands";
-import {appearanceSetting, dragCardRefreshSetting, dragCardShrinkSetting, dragFeelSetting, dropSectorsSetting, dropSplitSetting, editorPanelsKey, notificationsKey, quickPickKey, THEME_CHOICES_PROVIDER, themeSetting, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_PAGES_POINT, workbenchCatalogKey} from "../shared/contracts";
-import type {EditorPanelsService, EditorSaveGate, NotificationInput} from "../shared/contracts";
+import {appearanceSetting, dragCardRefreshSetting, dragCardShrinkSetting, dragFeelSetting, dropSectorsSetting, dropSplitSetting, editorPanelsKey, notificationsKey, quickPickKey, THEME_CHOICES_PROVIDER, themeSetting, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_PAGES_POINT, WORKBENCH_SCENES_POINT, workbenchCatalogKey} from "../shared/contracts";
+import type {EditorPanelsService, EditorSaveGate, NotificationInput, SceneDeclaration} from "../shared/contracts";
 import {createEditorPanels} from "../shared/editor-panels";
+import {scenesPoint} from "../shared/scenes";
 import {themeScenesPoint, themesPoint, WORKBENCH_THEME_SCENES_POINT, WORKBENCH_THEMES_POINT} from "../shared/themes";
 import type {ThemeDeclaration} from "../shared/themes";
 import {ThemeCatalog, userThemeAssetUrl} from "./themes";
@@ -54,6 +56,7 @@ import {activityBarItemsPoint, statusbarItemsPoint, titlebarItemsPoint, WORKBENC
 import type {ActivityBarItemDeclaration, ItemDeclaration} from "../shared/items";
 import {titlebarMenuPoint, viewTitlePoint, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEW_TITLE_POINT} from "../shared/menus";
 import type {TitlebarMenuItemDeclaration, ViewTitleItemDeclaration} from "../shared/menus";
+import {companionsPoint, WORKBENCH_COMPANIONS_POINT} from "../shared/companions";
 import {overlaysPoint, WORKBENCH_OVERLAYS_POINT} from "../shared/overlays";
 import {viewContainersPoint, viewsPoint, WORKBENCH_VIEW_CONTAINERS_POINT, WORKBENCH_VIEWS_POINT} from "../shared/views";
 import type {ViewContainerDeclaration, ViewDeclaration} from "../shared/views";
@@ -70,6 +73,7 @@ import {CLEAR_NOTIFICATIONS_COMMAND, NOTIFICATION_COMMAND_DECLARATIONS, notifica
 import {viewContribution} from "./view-contribution";
 import {ActivityItemRegistry} from "./items/activity-items";
 import {ItemRegistry} from "./items/registry";
+import {CompanionSlot, createCompanionHost} from "./companions";
 import {createOverlayHost, OverlaySlot} from "./overlays";
 import {WORKBENCH_TITLEBAR_MENU_ITEMS} from "./titlebar/menu-items";
 import {createShellChrome} from "./titlebar/titlebar-source";
@@ -79,6 +83,7 @@ import {createLayoutHost} from "./state/layout-host";
 import {layoutDocStoreFor} from "./state/layout-doc-store";
 import type {LayoutDocStore} from "./state/layout-doc-store";
 import {workbenchState, workbenchStateBindings} from "./state/public-state";
+import {buildSceneCatalog, sceneStoreFor} from "./state/scene-store";
 import {unresolvedContainerRefs} from "./state/containers";
 import {viewContainerCatalog, ViewRegistry} from "./views/registry";
 
@@ -118,11 +123,13 @@ export const workbenchBrowserPlugin: PluginDefinition = {
         {id: WORKBENCH_PAGES_POINT, implementation: "required", validate: validatePageContribution},
         viewsPoint,
         viewContainersPoint,
+        scenesPoint,
         {id: WORKBENCH_EDITOR_AREA_POINT, implementation: "required", validate: validateEditorAreaContribution},
         statusbarItemsPoint,
         titlebarItemsPoint,
         activityBarItemsPoint,
         overlaysPoint,
+        companionsPoint,
         {id: WORKBENCH_HOME_POINT, implementation: "required", complete: completeHomeDeclaration, validate: validateHomeContribution},
         titlebarMenuPoint,
         viewTitlePoint,
@@ -132,7 +139,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
         location: "browser",
         dependencies: [{key: diagnosticsKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: windowNavigationKey}, {key: settingsKey}, {key: storageKey}, {key: publicStateKey}, {key: windowPluginsKey, required: false}, {key: windowPluginFilesKey, required: false}, {key: windowTextKey, required: false}],
         provides: [workbenchRootKey, quickPickKey, notificationsKey, editorPanelsKey, workbenchCatalogKey],
-        receives: [WORKBENCH_THEMES_POINT, WORKBENCH_THEME_SCENES_POINT, WORKBENCH_PAGES_POINT, WORKBENCH_VIEWS_POINT, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT, WORKBENCH_ACTIVITYBAR_ITEMS_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_HOME_POINT, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEW_TITLE_POINT],
+        receives: [WORKBENCH_THEMES_POINT, WORKBENCH_THEME_SCENES_POINT, WORKBENCH_PAGES_POINT, WORKBENCH_VIEWS_POINT, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT, WORKBENCH_ACTIVITYBAR_ITEMS_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_COMPANIONS_POINT, WORKBENCH_HOME_POINT, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEW_TITLE_POINT],
         contributions: [
             {capability: SETTINGS_CHOICES_POINT, id: THEME_CHOICES_PROVIDER, declaration: {}},
             {capability: WORKBENCH_ACTIVITYBAR_ITEMS_POINT, id: PROFILE_ITEM, declaration: PROFILE_DECLARATION},
@@ -146,6 +153,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
             {capability: SETTINGS_PAGES_POINT, id: THEME_SETTINGS_PAGE, declaration: THEME_SETTINGS_PAGE_DECLARATION},
             ...Object.entries(PANEL_COMMAND_DECLARATIONS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
             ...Object.entries(PART_COMMAND_DECLARATIONS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
+            ...Object.entries(SCENE_COMMAND_DECLARATIONS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
             ...Object.entries(PANE_FOCUS_COMMAND_DECLARATIONS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
             ...Object.entries(APP_COMMAND_DECLARATIONS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
             ...Object.entries(VIEW_COMMAND_DECLARATIONS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
@@ -184,8 +192,12 @@ export const workbenchBrowserPlugin: PluginDefinition = {
             const chrome = createShellChrome({commands, state: stateService, statusItems, titleItems, activityItems, titlebarMenu, viewTitle, platform: currentKeyPlatform(), signal: context.signal});
             const overlays = new OverlaySlot(context.signal);
             const OverlayHost = createOverlayHost(overlays, (message) => diagnostics.record({level: "warn", event: "workbench.overlays", message, source: {plugin: descriptor.id}}));
+            const companions = new CompanionSlot(context.signal);
+            const CompanionHost = createCompanionHost(companions, (message) => diagnostics.record({level: "warn", event: "workbench.companions", message, source: {plugin: descriptor.id}}));
             const views = new ViewRegistry(context.declarations.list<ViewDeclaration>(WORKBENCH_VIEWS_POINT), plugins.status === "resolved" ? plugins.instance : null, context.signal, (message) => diagnostics.record({level: "warn", event: "workbench.views", message, source: {plugin: descriptor.id}}));
             const viewContainers = viewContainerCatalog(context.declarations.list<ViewContainerDeclaration>(WORKBENCH_VIEW_CONTAINERS_POINT));
+            const scenes = sceneStoreFor(project !== null).create(context, {storage, diagnostics});
+            scenes.actions.acceptScenes(buildSceneCatalog(context.declarations.list<SceneDeclaration>(WORKBENCH_SCENES_POINT)));
             // 两份目录激活之后都不变，所以只在这里记一次（docs/specs/workbench/views.md 输出 16）；布局每次重算时不再记。
             for (const {viewId, container} of unresolvedContainerRefs(views.catalog, viewContainers)) {
                 diagnostics.record({level: "warn", event: "workbench.views.container-missing", message: `视图 ${viewId} 声明的容器 ${container} 没有已接受的声明，落回它自己的隐式容器`, data: {viewId, container}, source: {plugin: descriptor.id}});
@@ -218,6 +230,16 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                 }, {once: true});
                 return store;
             });
+            // 双维状态（场景 / IDE 与当前场景）实时投影到布局 store，不改写底层布局记录。
+            const stopSceneSync = watch(
+                [() => layout.current.value, () => scenes.state.mode, () => scenes.state.activeScene, () => scenes.state.ephemeral],
+                ([store, mode, activeScene, ephemeral]) => {
+                    if (store === null) return;
+                    store.actions.acceptSceneProjection(mode === "scene" && activeScene !== null ? {scene: activeScene, ephemeral} : null);
+                },
+                {immediate: true},
+            );
+            context.signal.addEventListener("abort", () => stopSceneSync(), {once: true});
             // 编辑器的结构操作只在 `ready` 之后才来，那时 store 已经建好（外壳挂载时 `acquire`）。
             const editorPanels: EditorPanelsService = {
                 ...createEditorPanels({
@@ -279,13 +301,15 @@ export const workbenchBrowserPlugin: PluginDefinition = {
             // 通知队列与入口同寿：入口停止时清空，计时器不留到下一代。
             const notifications = createNotifications((message) => diagnostics.record({level: "warn", event: "workbench.notifications", message, source: {plugin: descriptor.id}}), text);
             context.signal.addEventListener("abort", () => notifications.dispose(), {once: true});
-            const publicState = bindingsOf(workbenchState, workbenchStateBindings(layout.current));
+            const publicState = bindingsOf(workbenchState, workbenchStateBindings(layout.current, scenes));
             const notificationStateBindings = bindingsOf(notificationState, {hasNotifications: computed(() => notifications.center.entries.value.length > 0)});
 
             // 短名只给页面根的标记与“有没有项目”的判断用；界面上显示书名（窗口的显示名，见 nbook/shared/projects）。
             const projectName = project?.name ?? null;
             const projectTitle = project?.title ?? null;
             let movePaneFocus: PaneFocusMover | null = null;
+            /** 收起的写作助手在右下角占的高度（外壳量出来交回），通知整列让到它上面。 */
+            const companionCorner = shallowRef(0);
             const workbenchPages = createWorkbenchPages({
                 // 文档根的设置与外壳由页面自己加载，挂上后页面根才标 `data-page-rendered`（home-page.ts）。
                 document: {load: async () => (await import("./document/WorkbenchDocument.vue")).default, props: () => ({locale, appearance, resolveTheme: (resolved: "light" | "dark") => themes.resolve(themes.preview?.id ?? effectiveTheme(), resolved, themes.preview?.working ?? agentWorking())})},
@@ -295,7 +319,9 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                 shell: {load: async () => {
                     layout.acquire();
                     return (await import("./components/WorkbenchShell.vue")).default;
-                }, props: () => ({layout: layout.acquire(), commands, views, editorArea, chrome, project: projectTitle, dropSectors: settings.get(dropSectorsSetting), dragFeel: settings.get(dragFeelSetting), dragCardShrink: settings.get(dragCardShrinkSetting), dragCardRefresh: settings.get(dragCardRefreshSetting), dropSplit: settings.get(dropSplitSetting), unreadNotifications: notifications.center.unread.value, attachPaneFocus: (move: PaneFocusMover) => {
+                }, props: () => ({layout: layout.acquire(), scenes, commands, views, editorArea, companions, companionHost: CompanionHost, reportCompanionCorner: (reserve: number) => {
+                    companionCorner.value = reserve;
+                }, chrome, project: projectTitle, dropSectors: settings.get(dropSectorsSetting), dragFeel: settings.get(dragFeelSetting), dragCardShrink: settings.get(dragCardShrinkSetting), dragCardRefresh: settings.get(dragCardRefreshSetting), dropSplit: settings.get(dropSplitSetting), unreadNotifications: notifications.center.unread.value, attachPaneFocus: (move: PaneFocusMover) => {
                     movePaneFocus = move;
                     return () => {
                         // 只清自己：外壳重挂的先后可能反过来，不把新外壳交的清掉。
@@ -303,7 +329,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                     };
                 }, reportGridIssues: (issues: readonly WorkbenchGridIssue[]) => recordGridIssues(diagnostics, issues, descriptor.id)})},
                 renderCommandHost: () => h(CommandHost, {commands, report, notify: (input: NotificationInput) => void notifications.notify(input), attach: (host: PaletteHost) => palettes.attach(host)}),
-                renderNotifications: () => h(Notifications, {queue: notifications.queue}),
+                renderNotifications: () => h(Notifications, {queue: notifications.queue, cornerReserve: companionCorner.value}),
                 renderOverlays: () => h(OverlayHost),
                 projectName,
                 home: homeSlot,
@@ -330,7 +356,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                         text: resolverFor(() => displayLocale(settings), text),
                     })),
                 ],
-                receivers: {[WORKBENCH_THEMES_POINT]: themes.receiver(), [WORKBENCH_THEME_SCENES_POINT]: themes.sceneReceiver(), [WORKBENCH_PAGES_POINT]: pages.receiver(), [WORKBENCH_VIEWS_POINT]: views.receiver(), [WORKBENCH_EDITOR_AREA_POINT]: editorArea.receiver(), [WORKBENCH_STATUSBAR_ITEMS_POINT]: statusItems.receiver(), [WORKBENCH_TITLEBAR_ITEMS_POINT]: titleItems.receiver(), [WORKBENCH_ACTIVITYBAR_ITEMS_POINT]: activityItems.receiver(), [WORKBENCH_OVERLAYS_POINT]: overlays.receiver(), [WORKBENCH_HOME_POINT]: homeSlot.receiver(), [WORKBENCH_TITLEBAR_MENU_POINT]: titlebarMenu.receiver(), [WORKBENCH_VIEW_TITLE_POINT]: viewTitle.receiver()},
+                receivers: {[WORKBENCH_THEMES_POINT]: themes.receiver(), [WORKBENCH_THEME_SCENES_POINT]: themes.sceneReceiver(), [WORKBENCH_PAGES_POINT]: pages.receiver(), [WORKBENCH_VIEWS_POINT]: views.receiver(), [WORKBENCH_EDITOR_AREA_POINT]: editorArea.receiver(), [WORKBENCH_STATUSBAR_ITEMS_POINT]: statusItems.receiver(), [WORKBENCH_TITLEBAR_ITEMS_POINT]: titleItems.receiver(), [WORKBENCH_ACTIVITYBAR_ITEMS_POINT]: activityItems.receiver(), [WORKBENCH_OVERLAYS_POINT]: overlays.receiver(), [WORKBENCH_COMPANIONS_POINT]: companions.receiver(), [WORKBENCH_HOME_POINT]: homeSlot.receiver(), [WORKBENCH_TITLEBAR_MENU_POINT]: titlebarMenu.receiver(), [WORKBENCH_VIEW_TITLE_POINT]: viewTitle.receiver()},
                 contributions: {
                     [SETTINGS_CHOICES_POINT]: {[THEME_CHOICES_PROVIDER]: {source: () => computed(() => ({status: "ready" as const, items: themes.list.map((entry) => ({value: entry.id, label: entry.plugin === USER_THEME_PLUGIN ? `${text.t(entry.declaration.title)} · ${text.t(workbenchText("themes.mine"))}` : text.t(entry.declaration.title)}))}))}},
                     [WORKBENCH_ACTIVITYBAR_ITEMS_POINT]: {[PROFILE_ITEM]: NO_IMPLEMENTATION},
@@ -343,7 +369,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                         appearance: resolvedAppearance(),
                         onOpen: (where: "tab" | "floating") => void commands.execute(where === "tab" ? OPEN_THEME_EDITOR_COMMAND : OPEN_THEME_EDITOR_FLOATING_COMMAND, {}, {source: "user"}),
                     }))},
-                    [COMMANDS_POINT]: {[OPEN_COMMANDS_ID]: palettes.command, ...themeCommands(settings, palettes.quickPick, text, themes), ...themeEditorCommands(commands, editorSession), ...panelCommands(() => layout.current.value), ...partCommands(() => layout.current.value, palettes.quickPick), ...paneFocusCommands(() => movePaneFocus), ...viewCommands(() => layout.current.value, palettes.quickPick), ...appCommands(context.services.require(windowNavigationKey)), ...notificationCommands(notifications.center)},
+                    [COMMANDS_POINT]: {[OPEN_COMMANDS_ID]: palettes.command, ...themeCommands(settings, palettes.quickPick, text, themes), ...themeEditorCommands(commands, editorSession), ...panelCommands(() => layout.current.value), ...partCommands(() => layout.current.value, palettes.quickPick, scenes), ...sceneCommands(() => layout.current.value, scenes, palettes.quickPick), ...paneFocusCommands(() => movePaneFocus), ...viewCommands(() => layout.current.value, palettes.quickPick, scenes, () => companions.available()), ...appCommands(context.services.require(windowNavigationKey)), ...notificationCommands(notifications.center)},
                     // 计数读中心的未读数，不加载视图（views.md 输出 17）。
                     [WORKBENCH_VIEWS_POINT]: {[NOTIFICATIONS_VIEW]: {...NOTIFICATIONS_VIEW_CONTRIBUTION.implementation(() => ({center: notifications.center})), badge: () => notifications.center.unread.value}},
                     [PUBLIC_STATE_POINT]: Object.fromEntries([...publicState.bindings, ...notificationStateBindings.bindings]),

@@ -1,14 +1,15 @@
 /**
  * 简报的读取框架（docs/specs/plot/brief.md 输出 2、14）与“本章涉及的知识点”的写之前的集合（knowledge.md 输出 10）。
  *
- * 每份简报读本章开头、本章讲的那条线（按计划模式）；本章分段讲两条线的，每段一份。写作指示的时间方式是补叙某处安放时读那处安放：
- * 读取位置只有初值与章首、章末，所以近似成那处安放所在章的章首（前史读初值），是 Spec 没写清的近似，记待确认。
+ * 每份简报读本章开头、本章讲的那条线（按计划模式）；本章分段讲两条线的，每段一份。写作指示的时间方式是补叙某一拍时，
+ * 读“那一拍之前”（canon.model 输出 44）；那一拍不存在、没有先后或不在本章讲的线的视图里时读不出，退回读本章开头并标 `flashbackMismatch`。
  */
 
-import type {CanonReadView, Mark, Mode, Placement, ReadPosition, StoryChange} from "@notnotype/nb-canon/schema";
+import {compareIds, resolveRecord} from "@notnotype/nb-canon/schema";
+import type {CanonReadView, Mark, Mode, PluginRecord, ReadPosition, StoryChange} from "@notnotype/nb-canon/schema";
 
-import {DEFAULT_SECRECY, ENTRY_TYPES, MARK_IDS, type Secrecy} from "../../shared/declarations";
-import {changeIndex} from "../change-index";
+import {DEFAULT_SECRECY, ENTRY_TYPES, MARK_IDS, RECORD_IDS, type Secrecy} from "../../shared/declarations";
+import {allTellings, isPositionFailure} from "../change-index";
 import type {InstructionSnapshot} from "../../shared/instructions";
 
 /** 一份简报读的框架。 */
@@ -18,11 +19,8 @@ export interface Frame {
     readonly line: string;
     readonly view: CanonReadView;
     readonly position: ReadPosition;
-}
-
-/** 补叙时读的位置：那处安放所在章的章首；前史里的读初值。 */
-function flashbackPosition(placement: Placement): ReadPosition {
-    return placement.kind === "chapter" ? {kind: "chapter", chapter: placement.chapter, edge: "start"} : {kind: "initial"};
+    /** 补叙的那一拍读不出（不存在、没有先后或不在视图里）而退回本章开头。 */
+    readonly flashbackMismatch?: boolean;
 }
 
 /** 本章要拼几份简报、各读哪条线哪个位置。线读不到（不存在、不可建）时 `line-not-found`。 */
@@ -30,15 +28,28 @@ export function framesOf(view: CanonReadView, chapter: string, instruction: Inst
     if (!view.chapters.includes(chapter)) return "chapter-not-found";
     const segments = view.chapterLines(chapter);
     const timeMode = instruction?.timeMode;
-    const flashback = timeMode !== undefined && typeof timeMode !== "string" && "flashback" in timeMode ? (timeMode.flashback as Placement) : undefined;
-    const position = flashback === undefined ? ({kind: "chapter", chapter, edge: "start"} as const) : flashbackPosition(flashback);
+    const flashback = timeMode !== undefined && typeof timeMode !== "string" && "flashback" in timeMode ? timeMode.flashback : undefined;
+    const fallback: ReadPosition = {kind: "chapter", chapter, edge: "start"};
     const frames: Frame[] = [];
     for (const [index, segment] of segments.entries()) {
-        // 简报按计划模式读：计划线照读；两种模式下都不存在的线这一段按主线算（worldlines 输出 13）。
-        const line = view.readingLine(segment.line, "planned");
-        const on = line === view.line ? view : view.onLine(line, "planned");
+        // 不存在的线这一段按主线算（worldlines 输出 13）。
+        const line = view.readingLine(segment.line);
+        const on = line === view.line ? view : view.onLine(line);
         if ("code" in on) return "line-not-found";
-        frames.push({label: segments.length === 1 ? null : segments.length === 2 ? (index === 0 ? "回溯前" : "回溯后") : `第 ${String(index + 1)} 段`, line, view: on, position});
+        let position: ReadPosition = fallback;
+        let flashbackMismatch = false;
+        if (flashback !== undefined) {
+            const candidate: ReadPosition = {kind: "before", change: flashback};
+            if (isPositionFailure(on.positionKey(candidate))) flashbackMismatch = true;
+            else position = candidate;
+        }
+        frames.push({
+            label: segments.length === 1 ? null : segments.length === 2 ? (index === 0 ? "回溯前" : "回溯后") : `第 ${String(index + 1)} 段`,
+            line,
+            view: on,
+            position,
+            ...(flashbackMismatch ? {flashbackMismatch: true} : {}),
+        });
     }
     return frames;
 }
@@ -51,14 +62,54 @@ export interface Participant {
     readonly role: "present" | "mentioned";
 }
 
-/** 本章在这个框架里生效的计划（按计划模式的先后）。 */
+/**
+ * 本章计划（brief.md 术语）：在本章有细纲讲述或失联的正文讲述、在这条线视图里、定了且生效（非设想、非落选、非分叉）的拍，
+ * 按章里第几排；没有先后的也算；读取位置的讲述不算。
+ */
 export function plansOf(frame: Frame, chapter: string): StoryChange[] {
-    const plans = (changeIndex(frame.view).byChapter.get(chapter) ?? []).filter((change) => change.kind === "plan");
-    return plans.sort((a, b) => {
-        const [ka, kb] = [frame.view.eventKey(a.id, "planned"), frame.view.eventKey(b.id, "planned")];
-        if (ka === null || kb === null) return ka === kb ? 0 : ka === null ? 1 : -1;
-        return frame.view.compareKeys(ka, kb);
-    });
+    const view = frame.view;
+    const eligible = new Map(
+        view.changes({discarded: false})
+            .filter((change) => change.status === "active" && change.certainty !== "idea" && change.nature !== "fork")
+            .map((change) => [change.id, change] as const),
+    );
+    const picked = new Map<string, {change: StoryChange; order: number}>();
+    for (const item of allTellings(view)) {
+        if (item.owner.kind !== "change" || item.telling.chapter !== chapter || item.telling.edge !== undefined) continue;
+        const unwritten = item.telling.source === "outline" || (item.telling.source === "chapter" && item.located.kind === "lost");
+        if (!unwritten) continue;
+        const change = eligible.get(item.owner.id);
+        if (change === undefined) continue;
+        const order = item.telling.order ?? Number.MAX_SAFE_INTEGER;
+        const current = picked.get(change.id);
+        if (current === undefined || order < current.order) picked.set(change.id, {change, order});
+    }
+    return [...picked.values()]
+        .sort((a, b) => a.order - b.order || compareIds(a.change.id, b.change.id))
+        .map((item) => item.change);
+}
+
+/**
+ * 缺省视角人物（brief.md 术语）：写作指示没写 `pov` 时，取本章按章里第几排第一条带视角、视角关联了人物的讲述的那个人物；
+ * 视角关联地点或主题、或没有视角时为 null。
+ */
+export function defaultPovOf(view: CanonReadView, chapter: string): string | null {
+    const records = new Map<string, PluginRecord>(view.records(RECORD_IDS.perspective, true).map((record) => [record.id, record]));
+    const tellings = allTellings(view)
+        .filter((item) => item.owner.kind === "change" && item.telling.chapter === chapter && item.telling.edge === undefined)
+        .sort((a, b) => (a.telling.order ?? Number.MAX_SAFE_INTEGER) - (b.telling.order ?? Number.MAX_SAFE_INTEGER) || compareIds(a.telling.id, b.telling.id));
+    for (const item of tellings) {
+        const mark = (item.telling.marks ?? []).find((candidate) => candidate.kind === MARK_IDS.tellingPerspective && candidate.version === 1 && typeof candidate.perspective === "string");
+        if (mark === undefined) continue;
+        const resolved = resolveRecord(records, mark.perspective as string);
+        if (resolved.state === "deleted" || resolved.record.kind !== RECORD_IDS.perspective) continue;
+        const data = resolved.record.data as {link?: {kind?: unknown; entry?: unknown}} | undefined;
+        const link = data?.link;
+        if (link?.kind !== "person" || typeof link.entry !== "string") continue;
+        const stored = view.object({kind: "entry", id: link.entry}) as {deleted?: boolean} | undefined;
+        if (stored !== undefined && stored.deleted !== true) return link.entry;
+    }
+    return null;
 }
 
 /** 本章计划的参与者（去重，同一个人按出现的先后；`who` 与 `as` 都记下）。 */
@@ -80,7 +131,7 @@ const secrecyOf = (frame: Frame, id: string, mode: Mode): Secrecy | null => {
     const stored = frame.view.object({kind: "entry", id}) as {type?: string; deleted?: boolean} | undefined;
     if (stored === undefined || stored.deleted === true || stored.type !== ENTRY_TYPES.point) return null;
     const read = frame.view.entry(id, frame.position, mode);
-    if (read === null || read === "chapter-not-found") return null;
+    if (read === null || isPositionFailure(read)) return null;
     const value = read.namespaces.point?.fields.保密?.value;
     return typeof value === "string" ? (value as Secrecy) : DEFAULT_SECRECY;
 };
@@ -129,7 +180,7 @@ export function pointsReferencedBy(frame: Frame, change: StoryChange, mode: Mode
         for (const mark of marksOf(telling.marks, MARK_IDS.reveal)) if (typeof mark.point === "string") points.push(mark.point);
         for (const mark of marksOf(telling.marks, MARK_IDS.node)) {
             const foreshadow = frame.view.entry(String(mark.foreshadow), frame.position, mode);
-            const answer = foreshadow === null || foreshadow === "chapter-not-found" ? undefined : (foreshadow.namespaces.fs?.fields.答案?.value as {ref?: unknown} | null | undefined)?.ref;
+            const answer = foreshadow === null || isPositionFailure(foreshadow) ? undefined : (foreshadow.namespaces.fs?.fields.答案?.value as {ref?: unknown} | null | undefined)?.ref;
             if (typeof answer === "string") points.push(answer);
         }
     }
@@ -159,7 +210,7 @@ export function pointsBeforeWriting(frame: Frame, chapter: string, plans: readon
         } else if (entry.type === ENTRY_TYPES.goal) {
             // 参与者进行或受挫的目标的隐秘知识点。
             const read = view.entry(entry.id, frame.position, mode);
-            if (read === null || read === "chapter-not-found" || read.deleted || !read.appeared) continue;
+            if (read === null || isPositionFailure(read) || read.deleted || !read.appeared) continue;
             const status = read.namespaces.goal?.fields.状态?.value;
             const secret = (read.namespaces.goal?.fields.隐秘?.value as {ref?: unknown} | null | undefined)?.ref;
             if ((status === "active" || status === "blocked") && typeof secret === "string") points.add(secret);

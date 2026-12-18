@@ -156,6 +156,8 @@
         "@notnotype/nb-workbench-layout": "workspace:*",
         "@notnotype/neuro-book-test-support": "workspace:*",
         "@tailwindcss/vite": "^4.3.3",
+        "@tiptap/core": "3.27.3",
+        "@tiptap/pm": "3.27.3",
         "@types/bun": "^1.3.14",
         "@vitejs/plugin-vue": "^6.0.7",
         "@vue/reactivity": "^3.5.39",
@@ -249,6 +251,7 @@
         "@notnotype/nb-markdown-core": "workspace:*",
         "@notnotype/nb-time": "workspace:*",
         "acorn": "^8.15.0",
+        "fractional-indexing": "4.0.0",
         "marked": "17.0.6",
         "typebox": "^1.3.6",
       },
@@ -1070,6 +1073,7 @@
         "fflate": "^0.8.3",
         "hono": "^4.12.30",
         "i18next": "26.5.11",
+        "jose": "^6.2.3",
         "jsonc-parser": "^3.3.1",
         "open": "^11.0.0",
         "pinyin-pro": "^3.28.1",
@@ -1101,6 +1105,7 @@
         "@vitejs/plugin-vue": "^6.0.7",
         "@vue/test-utils": "^2.4.11",
         "dompurify": "^3.3.3",
+        "elkjs": "^0.12.2",
         "fast-check": "4.10.2",
         "happy-dom": "^20.11.2",
         "json-editor-vue": "^0.18.1",
@@ -3386,6 +3391,8 @@
 
     "electron-to-chromium": ["electron-to-chromium@1.5.389", "", {}, "sha512-cEto7aeOqBfU1D+c5py5pE+ooscKE75JifxLBdFUZsqAxRS6y7kebtxAZvICszSl05gPjYHDTjY+lXpyGvpJbg=="],
 
+    "elkjs": ["elkjs@0.12.2", "", {}, "sha512-YC42gyUwsOeKWB/EVTr1abEnNhDEoz+qeLshCBufNW0qrJPcxk+/s1lih4Sbke4BOgjficJGvJ2D9jL/QTC/ew=="],
+
     "emoji-regex": ["emoji-regex@10.6.0", "", {}, "sha512-toUI84YS5YmxW219erniWD0CIVOo46xGKColeNQRgOzDorgBi1v4D71/OFzgD9GO2UGKIv1C3Sp8DAn0+j5w7A=="],
 
     "empathic": ["empathic@2.0.0", "", {}, "sha512-i6UzDscO/XfAcNYD75CfICkmfLedpyPDdozrLMmQc5ORaQcdMoc21OnlEylMIqI7U8eniKrPMxxtj8k0vhmJhA=="],
@@ -3525,6 +3532,8 @@
     "forwarded": ["forwarded@0.2.0", "", {}, "sha512-buRG0fpBtRHSTCOASe6hD258tEubFoRLb4ZNA6NxMVHNw2gOcwHo9wyablzMzOA5z9xA9L1KNjk/Nt6MT9aYow=="],
 
     "fraction.js": ["fraction.js@5.3.4", "", {}, "sha512-1X1NTtiJphryn/uLQz3whtY6jK3fTqoE3ohKs0tT+Ujr1W59oopxmoEh7Lu5p6vBaPbgoM0bzveAW4Qi5RyWDQ=="],
+
+    "fractional-indexing": ["fractional-indexing@4.0.0", "", {}, "sha512-Nr2P1Yyaj2sy1Qdt/wI3GcByxrUdbSKg5+cGvw8f18hT2SkQt6V72iOjBpk7IO3UkzBsdlGRs2a4z6dLrJprgw=="],
 
     "fresh": ["fresh@2.0.0", "", {}, "sha512-Rx/WycZ60HOaqLKAi6cHRKKI7zxWbJ31MhntmtwMoaTeF7XFH9hhBp8vITaMidfljRQ6eYWCKkaTK+ykVJHP2A=="],
 

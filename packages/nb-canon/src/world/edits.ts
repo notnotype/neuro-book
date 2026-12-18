@@ -11,7 +11,6 @@
  */
 
 import {exactProblem, addExact} from "../core/decimal";
-import {positionRank} from "../core/position";
 import {stableStringify} from "../core/stable-json";
 import type {Actor, Address, ReadPosition} from "../core/schema";
 import {MAIN_LINE} from "../lines/table";
@@ -75,7 +74,7 @@ function onLine(world: World, position: ReadPosition): ReadPosition {
  * 写成 undefined 与不写一样（`stableStringify` 略过它们），不因此抛错或判成另一次请求。
  */
 function inputDigest(world: World, method: string, input: Pick<InPlaceEdit, "position"> & object): string {
-    return world.options.digest(stableStringify({[method]: {...input, position: positionRank(world.options.order, input.position) === null ? input.position : onLine(world, input.position)}}));
+    return world.options.digest(stableStringify({[method]: {...input, position: input.position.kind === "chapter" && !world.options.order.has(input.position.chapter) ? input.position : onLine(world, input.position)}}));
 }
 
 /** 这个请求 id 已经发布过：输入相同返回第一次的结果，不同拒收；没发布过返回 null。 */
@@ -124,7 +123,7 @@ function finish(world: World, batch: EntryEdits | EditFailure, time: string, dig
     if (!("ops" in batch)) return {ok: false, failure: batch};
     const planned = planEntries(world, batch);
     if (!planned.ok) return {ok: false, failure: single(planned.failure)};
-    return unbatch(checkPlan(planned, world.publish(planned.request, time, digest), world));
+    return unbatch(checkPlan(planned, world.publish(planned.request, time, digest, {readingTellings: true}), world));
 }
 
 function unbatch(result: EntryEditResult): EditResult {
@@ -159,7 +158,7 @@ export function previewEdit(world: World, input: EditPreviewInput, time: string)
     if (!planned.ok) return {ok: false, failure: single(planned.failure)};
     let requestId = `preview:${planned.request.requestId}`;
     while (world.requested(requestId) !== undefined) requestId = `preview:${requestId}`;
-    const result = checkPlan(planned, world.preview({...planned.request, requestId}, time), world);
+    const result = checkPlan(planned, world.preview({...planned.request, requestId}, time, {readingTellings: true}), world);
     if (!result.ok) return {ok: false, failure: single(result.failure)};
     const {routes, ...rest} = result;
     // 交出去的修订写回调用方的请求 id：算的时候用的那个只是为了绕开去重。

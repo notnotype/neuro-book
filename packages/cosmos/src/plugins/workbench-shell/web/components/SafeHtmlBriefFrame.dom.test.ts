@@ -144,4 +144,21 @@ describe("SafeHtmlBriefFrame", () => {
         expect(wrapper.find("iframe[data-cosmos-sandbox-iframe]").exists()).toBe(false);
         expect(wrapper.get("[data-cosmos-sandbox-navigated]").text()).toContain("已离开原页面");
     });
+
+    it("五套昼夜纸墨主题切换时同步注入对应配色变量至安全 HTML 沙箱", async () => {
+        const {COSMOS_THEME_IDS, COSMOS_THEMES} = await import("cosmos/shared/palette");
+        const wrapper = mount(SafeHtmlBriefFrame, {
+            props: {headline: "多主题简报", html: "<p>Theme</p>", appearance: "light", themeId: "warm-paper"},
+        });
+        mountedWrappers.push(wrapper);
+
+        for (const themeId of COSMOS_THEME_IDS) {
+            const def = COSMOS_THEMES[themeId];
+            await wrapper.setProps({appearance: def.appearance, themeId});
+            const srcDoc = wrapper.get("iframe[data-cosmos-sandbox-iframe]").attributes("srcdoc") ?? "";
+            expect(srcDoc).toContain(`data-cosmos-theme="${themeId}"`);
+            expect(srcDoc).toContain(`--surface: ${def.palette["--bg-panel"]}`);
+            expect(srcDoc).toContain(`--accent: ${def.palette["--accent-main"]}`);
+        }
+    });
 });

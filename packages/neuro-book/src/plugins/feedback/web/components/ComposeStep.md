@@ -12,7 +12,7 @@
 
 一列，左右留白 20px（窗口的 `--fb-pad-x`），可滚动的正文区里自己撑满高度：
 
-1. **顶行**：左边 `SegmentedControl`（问题、建议、其他，小号），右边“AI 助手起草”徽标（强调色的柔和徽标，带闪光图标；草稿的 `origin` 是 `agent` 时才有，用户改了字之后仍留着，只看来源）。放不下时徽标折到下一行。
+1. **顶行**：左边 `SegmentedControl`（问题、建议、其他，小号），右边“写作助手起草”徽标（强调色的柔和徽标，带闪光图标；草稿的 `origin` 是 `agent` 时才有，用户改了字之后仍留着，只看来源）。放不下时徽标折到下一行。
 2. **标题行**：一个行内样式的 `Input`（大一号、粗），没有可见标签，读屏名“标题”；下沿一条分隔线。字数计数在右端，见下。
 3. **正文**：撑满剩下的高度的 `Textarea`（无框，行高 1.75），没有可见标签，读屏名“正文”；至少 76px 高。
 4. **字数计数行**：右对齐，固定 16px 高，字数出现与消失不推动别的东西。
@@ -46,7 +46,7 @@
 | 属性 | 在哪 |
 |---|---|
 | `data-feedback-category` | 类别的 `SegmentedControl`；选项的值在各选项的 `data-value` 上 |
-| `data-feedback-ai-badge` | “AI 助手起草”徽标 |
+| `data-feedback-ai-badge` | “写作助手起草”徽标 |
 | `data-feedback-title`、`data-feedback-body`、`data-feedback-contact` | 对应的输入控件 |
 | `data-feedback-env-toggle` | “附上应用版本与环境”的勾选 |
 | `data-feedback-title-count`、`data-feedback-body-count` | 字数计数；超限时另带 `data-over` |

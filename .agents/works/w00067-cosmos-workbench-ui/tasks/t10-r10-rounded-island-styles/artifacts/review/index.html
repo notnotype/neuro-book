@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosmos R10 悬浮圆角岛屿工作台 3 方案 · 纸墨浮岛 / 云白气泡 / 绒感暗岛</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+body {
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+}
+.card-surface {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+}
+.card-selected {
+  border-color: var(--accent-main) !important;
+  box-shadow: 0 0 0 2px var(--accent-bg);
+}
+.pick-active {
+  background: var(--accent-main) !important;
+  border-color: var(--accent-main) !important;
+  color: var(--text-inverse) !important;
+}
+.shot-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: calc(var(--radius-panel) - 4px);
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  cursor: zoom-in;
+}
+.shot-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.shot-frame:hover img {
+  transform: scale(1.018);
+}
+.callout-badge {
+  position: absolute;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  background: rgba(18, 21, 27, 0.84);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+.callout-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.dot-a { background: #0E63D1; }
+.dot-b { background: #2563EB; }
+.dot-c { background: #DDA15E; }
+.zoom-btn {
+  position: absolute;
+  z-index: 2;
+  right: 8px;
+  top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(18, 21, 27, 0.78);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(4px);
+  opacity: 0.92;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+.zoom-btn:hover {
+  opacity: 1;
+  background: rgba(18, 21, 27, 0.96);
+}
+.swatch-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  flex-shrink: 0;
+}
+</style>
+</head>
+<body class="min-h-screen antialiased" data-nbdev-ui="custom">
+<main class="mx-auto flex max-w-[1480px] flex-col gap-6 px-5 py-5">
+  <!-- 顶部精炼总结：R10 三套悬浮圆角岛屿共性与差异 -->
+  <header class="flex flex-col gap-4 border-b border-[var(--border-color)] pb-5">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="flex flex-col gap-1.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="rounded-full bg-[var(--accent-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent-text)]">
+            Cosmos · R10 悬浮圆角岛屿工作台 3 方案
+          </span>
+          <span class="rounded-full border border-[var(--border-color)] bg-[var(--bg-sidebar)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+            仿 NeuroBook 悬浮浮岛家族 · 材质 / 圆角曲率 / 双岛与三岛节奏差异化
+          </span>
+        </div>
+        <h1 class="text-xl font-bold tracking-tight">
+          R10 悬浮圆角岛屿工作台定案：纸墨浮岛 / 云白气泡 / 绒感暗岛
+        </h1>
+        <p class="max-w-5xl text-xs leading-relaxed text-[var(--text-secondary)]">
+          围绕您偏爱的仿 NeuroBook 悬浮圆角岛屿卡片风格，本轮提供 3 套同风格家族、但材质质感、圆角曲率与双岛/三岛空间节奏各具性格的完整可交互原型。先在下方 3 风格试玩舞台亲手测试侧栏展开拖拽、顶栏状态预览与 0.4× 慢放，再于下方 3 题对照图题同屏实拍图拍板升级 <code class="rounded bg-[var(--bg-subtle)] px-1 py-0.5 text-[11px]">packages/cosmos</code> 真实前端。
+        </p>
+      </div>
+      <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+        <span data-nb-icon="sparkles" class="text-[var(--accent-main)]"></span>
+        <span id="theme-badge">纸墨 · 昼</span>
+      </div>
+    </div>
+
+    <!-- 3 套共性摘要（3 列语义卡片） -->
+    <div class="grid grid-cols-1 gap-3 lg:grid-cols-3" data-nbdev-skip>
+      <div class="card-surface rounded-[var(--radius-panel)] px-3.5 py-3">
+        <div class="flex items-center gap-1.5 text-xs font-bold">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[10px] text-[var(--accent-text)]">共性 1</span>
+          <span>窗口四周微缝 + 大圆角独立浮岛</span>
+        </div>
+        <p class="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+          抛弃满屏紧贴边缘的 1px 硬切割线，以 8–10px 外框微缝托起 16–22px 饱满大圆角独立浮岛；卡片、封面与 92vw 精读弹层严格遵循同心圆角递减，并全量坚持 0 AI Slop（零左/上装饰彩条、零硬横线）。
+        </p>
+      </div>
+      <div class="card-surface rounded-[var(--radius-panel)] px-3.5 py-3">
+        <div class="flex items-center gap-1.5 text-xs font-bold">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[10px] text-[var(--accent-text)]">共性 2</span>
+          <span>不可拖 Activity Bar + 岛间居中胶囊拖拽</span>
+        </div>
+        <p class="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+          收起态为固定宽度的精简图标 Activity Bar（严禁拖出空白缝）；展开侧栏后，岛与岛缝隙正中浮现柔光垂直胶囊把手，支持平滑实时拖拽调宽并显示像素反馈，双击可一键复位默认宽度。
+        </p>
+      </div>
+      <div class="card-surface rounded-[var(--radius-panel)] px-3.5 py-3">
+        <div class="flex items-center gap-1.5 text-xs font-bold">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[10px] text-[var(--accent-text)]">共性 3</span>
+          <span>B 站 / X 真实图文 + 状态预览与 0.4× 慢放</span>
+        </div>
+        <p class="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+          内置 B 站深度视频 + 官方 AI 分段笔记、X 热点串推、少数派长文与 3D 翻转词卡，以及独立渠道登录/配置抽屉与研究 Bot；顶栏均集成状态预览（正常/骨架/空态等）与 <strong>0.4× 全局慢放</strong>，方便逐帧验手感。
+        </p>
+      </div>
+    </div>
+  </header>
+
+  <!-- 3 风格互动试玩舞台 -->
+  <div class="card-surface overflow-hidden rounded-[var(--radius-panel)]" data-nbdev-skip>
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          id="tab-r10a"
+          class="stage-tab pick-active inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r10a"
+          data-path="r10/r10a-paper-islands.html"
+          data-title="方案 A · 纸墨浮岛（NeuroBook Sister 16–18px 温润双浮岛）"
+          data-caption="方案 A「纸墨浮岛」：暖亚麻外框（#ECE9E2）+ 16–18px 温润侧栏与象牙纸主浮岛，与 NeuroBook 姊妹血统一致；可试玩侧栏展开岛间拖拽、3D 词卡翻面、B 站/X 渠道抽屉与 0.4× 慢放。"
+        >
+          <span class="swatch-dot" style="background:#0E63D1;"></span>方案 A · 纸墨浮岛（16–18px 温润双浮岛）
+        </button>
+        <button
+          type="button"
+          id="tab-r10b"
+          class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r10b"
+          data-path="r10/r10b-arc-soft-islands.html"
+          data-title="方案 B · 云白气泡（Arc × Apple 20–22px 高圆角冷白双岛）"
+          data-caption="方案 B「云白气泡」：清透冷白云感外框（#E9EDF3）+ 20–22px 高圆角纯白双岛 + 漫反射柔影与深海靛蓝点缀；支持侧栏展开实时 px 拖拽提示、24px 大圆角精读浮岛与暗夜切换。"
+        >
+          <span class="swatch-dot" style="background:#2563EB;"></span>方案 B · 云白气泡（20–22px 高圆角冷白双岛）
+        </button>
+        <button
+          type="button"
+          id="tab-r10c"
+          class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r10c"
+          data-path="r10/r10c-obsidian-bento-islands.html"
+          data-title="方案 C · 绒感暗岛（Soft Bento Matte 20px 暗/浅双生三浮岛）"
+          data-caption="方案 C「绒感暗岛」：深黑曜石哑光底板（#090B0E）+ 20px 绒感三浮岛（左导览 + 中主舞台 + 可折叠右伴读/研究 Bot 岛），克制暖琥珀点缀，支持一键切换奶油浅色双生皮肤。"
+        >
+          <span class="swatch-dot" style="background:#DDA15E;"></span>方案 C · 绒感暗岛（20px 暗/浅双生三浮岛）
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          id="btn-fullscreen-active"
+          class="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent-main)] px-3 py-1.5 text-xs font-semibold text-[var(--text-inverse)] transition hover:opacity-90"
+        >
+          <span data-nb-icon="expand"></span>全屏试玩当前方案
+        </button>
+        <a
+          id="link-open-active"
+          href="r10/r10a-paper-islands.html"
+          target="_blank"
+          class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]"
+        >
+          <span data-nb-icon="external-link"></span>新标签打开
+        </a>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-main)] px-4 py-2 text-xs">
+      <p id="stage-caption" class="text-[var(--text-secondary)]">
+        方案 A「纸墨浮岛」：暖亚麻外框（#ECE9E2）+ 16–18px 温润侧栏与象牙纸主浮岛，与 NeuroBook 姊妹血统一致；可试玩侧栏展开岛间拖拽、3D 词卡翻面、B 站/X 渠道抽屉与 0.4× 慢放。
+      </p>
+      <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+        <span>直达独立页：</span>
+        <a href="r10/r10a-paper-islands.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-2 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">方案 A · 纸墨浮岛</a>
+        <a href="r10/r10b-arc-soft-islands.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-2 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">方案 B · 云白气泡</a>
+        <a href="r10/r10c-obsidian-bento-islands.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-2 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">方案 C · 绒感暗岛</a>
+      </div>
+    </div>
+
+    <div
+      id="pane-r10a"
+      data-nbdev-embed="r10/r10a-paper-islands.html"
+      data-height="840"
+      data-title="方案 A · 纸墨浮岛（NeuroBook Sister 16–18px 温润双浮岛）"
+      class="bg-[var(--bg-panel)]"
+    ></div>
+    <div
+      id="pane-r10b"
+      class="hidden bg-[var(--bg-panel)]"
+      data-nbdev-embed="r10/r10b-arc-soft-islands.html"
+      data-height="840"
+      data-title="方案 B · 云白气泡（Arc × Apple 20–22px 高圆角冷白双岛）"
+    ></div>
+    <div
+      id="pane-r10c"
+      class="hidden bg-[var(--bg-panel)]"
+      data-nbdev-embed="r10/r10c-obsidian-bento-islands.html"
+      data-height="840"
+      data-title="方案 C · 绒感暗岛（Soft Bento Matte 20px 暗/浅双生三浮岛）"
+    ></div>
+  </div>
+
+  <!-- 3 道聚焦拍板题（每题内嵌 3 列图题同屏实拍图 + 点击灯箱放大） -->
+  <div class="flex flex-col gap-8 pt-1">
+    <!-- Q1：选定悬浮圆角岛屿主风格 -->
+    <section
+      data-nbdev-question="island-style-choice"
+      data-nbdev-type="single"
+      data-nbdev-required
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q1 · 必答</span>
+          <h2 class="text-base font-bold">选定悬浮圆角岛屿主风格：纸墨浮岛（A）/ 云白气泡（B）/ 绒感暗岛（C），拍板哪一套作为主皮肤与空间骨架？</h2>
+        </div>
+        <span id="status-island-style-choice" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <!-- 3 列并排同屏实拍图：首页浮岛主视觉 -->
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-3" data-nbdev-skip>
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r10a-home.webp"
+            data-zoom-title="方案 A · 纸墨浮岛首页实拍（NeuroBook Sister 16–18px 温润双浮岛）"
+          >
+            <img src="img/r10a-home.webp" alt="方案 A 纸墨浮岛首页实拍：暖亚麻外框、16至18px温润双浮岛、B站与X真实图文卡">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-a"></span>方案 A · 纸墨浮岛</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r10a-home.webp"
+              data-zoom-title="方案 A · 纸墨浮岛首页实拍（NeuroBook Sister 16–18px 温润双浮岛）"
+            >放大</button>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
+            <span><strong class="text-[var(--text-main)]">NeuroBook 姊妹纸墨</strong>：暖亚麻微缝 + 16–18px 象牙纸双岛，久读护眼、书卷气息最贴近 NeuroBook 主站。</span>
+            <button type="button" class="stage-jump shrink-0 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] px-2 py-0.5 font-medium text-[var(--text-main)] hover:bg-[var(--bg-hover)]" data-target-tab="tab-r10a">试玩 A</button>
+          </div>
+        </div>
+
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r10b-home.webp"
+            data-zoom-title="方案 B · 云白气泡首页实拍（Arc × Apple 20–22px 高圆角冷白双岛）"
+          >
+            <img src="img/r10b-home.webp" alt="方案 B 云白气泡首页实拍：冷白云感外框、20至22px高圆角纯白双岛与深海靛蓝胶囊">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-b"></span>方案 B · 云白气泡</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r10b-home.webp"
+              data-zoom-title="方案 B · 云白气泡首页实拍（Arc × Apple 20–22px 高圆角冷白双岛）"
+            >放大</button>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
+            <span><strong class="text-[var(--text-main)]">Arc × Apple 高圆角冷白</strong>：20–22px 饱满大圆角 + 清透云白漫反射柔影，现代通透、图文封面冲击力强。</span>
+            <button type="button" class="stage-jump shrink-0 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] px-2 py-0.5 font-medium text-[var(--text-main)] hover:bg-[var(--bg-hover)]" data-target-tab="tab-r10b">试玩 B</button>
+          </div>
+        </div>
+
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r10c-home.webp"
+            data-zoom-title="方案 C · 绒感暗岛首页实拍（Soft Bento Matte 20px 暗/浅双生三浮岛）"
+          >
+            <img src="img/r10c-home.webp" alt="方案 C 绒感暗岛首页实拍：深黑曜石哑光底板、20px暗色三浮岛与右侧可折叠伴读岛">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-c"></span>方案 C · 绒感暗岛（三岛）</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r10c-home.webp"
+              data-zoom-title="方案 C · 绒感暗岛首页实拍（Soft Bento Matte 20px 暗/浅双生三浮岛）"
+            >放大</button>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
+            <span><strong class="text-[var(--text-main)]">Soft Bento 哑光三浮岛</strong>：20px 绒感黑曜石（可切奶油浅色）+ 右侧独立可折叠伴读/研究 Bot 岛，全屏信息利用率最高。</span>
+            <button type="button" class="stage-jump shrink-0 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] px-2 py-0.5 font-medium text-[var(--text-main)] hover:bg-[var(--bg-hover)]" data-target-tab="tab-r10c">试玩 C</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Q1 4 个选项 -->
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <article
+          data-nbdev-option="scheme-a-paper-islands"
+          data-nbdev-label="方案 A：纸墨浮岛（NeuroBook Sister 16–18px 温润双浮岛）"
+          data-pick-q="island-style-choice"
+          data-pick-v="scheme-a-paper-islands"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">方案 A：纸墨浮岛（NeuroBook Sister 16–18px 温润双浮岛）</h3>
+            <p class="mt-0.5 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              暖亚麻外框与象牙纸双浮岛，16–18px 克制圆角，与 NeuroBook 主工作区视觉浑然一体。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="scheme-b-arc-soft-islands"
+          data-nbdev-label="方案 B：云白气泡（Arc × Apple 20–22px 高圆角冷白双岛）"
+          data-pick-q="island-style-choice"
+          data-pick-v="scheme-b-arc-soft-islands"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">方案 B：云白气泡（Arc × Apple 20–22px 高圆角冷白双岛）</h3>
+            <p class="mt-0.5 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              清透冷白底框、20–22px 饱满气泡大圆角与深海靛蓝微点缀，轻盈通透且现代感最强。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="scheme-c-obsidian-bento-islands"
+          data-nbdev-label="方案 C：绒感暗岛（20px 暗/浅双生三浮岛，带可折叠右岛）"
+          data-pick-q="island-style-choice"
+          data-pick-v="scheme-c-obsidian-bento-islands"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">方案 C：绒感暗岛（20px 暗/浅双生三浮岛，带可折叠右岛）</h3>
+            <p class="mt-0.5 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              20px 哑光黑曜石三浮岛（内置暗/浅双生切换），右侧独立伴读与研究 Bot 岛随时收展。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="hybrid-mix"
+          data-nbdev-label="混搭组合（在备注说明）"
+          data-pick-q="island-style-choice"
+          data-pick-v="hybrid-mix"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">混搭组合（在备注说明）</h3>
+            <p class="mt-0.5 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              例如「A 的纸墨配色 + B 的 20px 高圆角」或「B 的冷白双岛 + C 的可折叠右侧伴读岛」，在下方备注写明。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-island-style-choice"
+          type="text"
+          placeholder="可选：写下主皮肤偏好、默认昼/夜态要求，或混搭组合的具体取舍（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- Q2：侧栏展开、窗口微缝与岛间胶囊拖拽把手手感验收 -->
+    <section
+      data-nbdev-question="sidebar-gap-resizer-feel"
+      data-nbdev-type="single"
+      data-nbdev-required
+      data-nbdev-recommend="approve-island-geometry"
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q2 · 必答</span>
+          <h2 class="text-base font-bold">侧栏展开、窗口微缝与岛间胶囊拖拽把手手感验收：收起不可拖、展开居中柔光胶囊拖拽是否满意？</h2>
+        </div>
+        <span id="status-sidebar-gap-resizer-feel" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <!-- 3 列并排同屏实拍图：侧栏展开与岛间居中胶囊拖拽把手 hover -->
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-3" data-nbdev-skip>
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r10a-drag.webp"
+            data-zoom-title="方案 A · 纸墨浮岛侧栏展开与岛间居中蓝色胶囊拖拽把手 hover 实拍"
+          >
+            <img src="img/r10a-drag.webp" alt="方案 A 侧栏展开与岛间居中胶囊拖拽把手 hover 实拍">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-a"></span>方案 A · 8px 微缝 + 靛蓝胶囊把手</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r10a-drag.webp"
+              data-zoom-title="方案 A · 纸墨浮岛侧栏展开与岛间居中蓝色胶囊拖拽把手 hover 实拍"
+            >放大</button>
+          </div>
+          <p class="text-[11px] text-[var(--text-secondary)]">
+            <strong class="text-[var(--text-main)]">方案 A 展开态</strong>：8px 暖亚麻微缝正中亮起纤细蓝色拖拽胶囊，左侧岛底部常驻渠道登录态与独立研究助手入口。
+          </p>
+        </div>
+
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r10b-drag.webp"
+            data-zoom-title="方案 B · 云白气泡侧栏展开与 12px 岛间胶囊拖拽（含 292px 宽度气泡）实拍"
+          >
+            <img src="img/r10b-drag.webp" alt="方案 B 侧栏展开与 12px 岛间居中胶囊拖拽把手（带像素读数）实拍">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-b"></span>方案 B · 12px 呼吸缝 + px 气泡</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r10b-drag.webp"
+              data-zoom-title="方案 B · 云白气泡侧栏展开与 12px 岛间胶囊拖拽（含 292px 宽度气泡）实拍"
+            >放大</button>
+          </div>
+          <p class="text-[11px] text-[var(--text-secondary)]">
+            <strong class="text-[var(--text-main)]">方案 B 展开态</strong>：10px 外框 + 12px 岛间呼吸缝，悬停/拖拽时显示深海蓝柔光胶囊与实时 <code class="rounded bg-[var(--bg-subtle)] px-1">292px</code> 宽度提示。
+          </p>
+        </div>
+
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r10c-drag.webp"
+            data-zoom-title="方案 C · 绒感暗岛侧栏展开与暖琥珀胶囊拖拽把手（含 278px 宽度气泡）实拍"
+          >
+            <img src="img/r10c-drag.webp" alt="方案 C 侧栏展开与岛间暖琥珀居中胶囊拖拽把手实拍">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-c"></span>方案 C · 8px 暗缝 + 暖琥珀把手</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r10c-drag.webp"
+              data-zoom-title="方案 C · 绒感暗岛侧栏展开与暖琥珀胶囊拖拽把手（含 278px 宽度气泡）实拍"
+            >放大</button>
+          </div>
+          <p class="text-[11px] text-[var(--text-secondary)]">
+            <strong class="text-[var(--text-main)]">方案 C 展开态</strong>：10px 深黑底框 + 8px 岛间暗缝，悬停浮现暖琥珀柔光胶囊与 <code class="rounded bg-[var(--bg-subtle)] px-1">278 px</code> 读数，展开同步推挤中岛且保持右岛稳定。
+          </p>
+        </div>
+      </div>
+
+      <!-- Q2 2 个选项 -->
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <article
+          data-nbdev-option="approve-island-geometry"
+          data-nbdev-label="圆角曲率、外框微缝与岛间拖拽手感满意，直接定案"
+          data-pick-q="sidebar-gap-resizer-feel"
+          data-pick-v="approve-island-geometry"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+              <h3 class="text-sm font-bold">圆角曲率、外框微缝与岛间拖拽手感满意，直接定案</h3>
+            </div>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              确认收起态不可拖 Activity Bar、展开态岛间居中柔光胶囊拖拽以及当前缝宽与圆角比例达标。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="tweak-gap-radius-handle"
+          data-nbdev-label="微调缝隙宽度、圆角大小或把手样式（在备注说明）"
+          data-pick-q="sidebar-gap-resizer-feel"
+          data-pick-v="tweak-gap-radius-handle"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">微调缝隙宽度、圆角大小或把手样式（在备注说明）</h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              在落地时按备注调整外框 padding、岛间距、圆角像素值或拖拽把手的显隐与宽度读数气泡。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-sidebar-gap-resizer-feel"
+          type="text"
+          placeholder="可选：写下对窗口微缝（如 8px vs 10px）、圆角曲率（如 16px vs 20px）或岛间拖拽胶囊把手的微调意见（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- Q3：92vw 圆角精读浮岛 & 是否立即升级 packages/cosmos 真实前端 -->
+    <section
+      data-nbdev-question="sheet-and-cosmos-upgrade"
+      data-nbdev-type="single"
+      data-nbdev-required
+      data-nbdev-recommend="upgrade-cosmos-now"
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q3 · 必答</span>
+          <h2 class="text-base font-bold">92vw 圆角精读浮岛验收 & 是否立即将 packages/cosmos 真实前端升级为所选浮岛风格？</h2>
+        </div>
+        <span id="status-sheet-and-cosmos-upgrade" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <!-- 3 列并排同屏实拍图：92vw 大圆角精读浮岛 -->
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-3" data-nbdev-skip>
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r10a-sheet.webp"
+            data-zoom-title="方案 A · 纸墨浮岛 92vw 圆角精读弹层实拍（TOC 联动 + 底部悬浮操作胶囊）"
+          >
+            <img src="img/r10a-sheet.webp" alt="方案 A 92vw 圆角精读浮岛实拍：左侧阅读进度与章节目录、纸墨正文与底部悬浮操作条">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-a"></span>方案 A · 纸墨 92vw 精读浮岛</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r10a-sheet.webp"
+              data-zoom-title="方案 A · 纸墨浮岛 92vw 圆角精读弹层实拍（TOC 联动 + 底部悬浮操作胶囊）"
+            >放大</button>
+          </div>
+          <p class="text-[11px] text-[var(--text-secondary)]">
+            <strong class="text-[var(--text-main)]">方案 A 精读浮岛</strong>：左侧进度条与章节目录 + B 站官方 AI 分段时间戳总结 + 底部磨砂悬浮操作胶囊（收藏 / 字号 / 复制 / 少看）。
+          </p>
+        </div>
+
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r10b-sheet.webp"
+            data-zoom-title="方案 B · 云白气泡 92vw 24px 大圆角精读浮岛实拍（视频时间轴 + AI 结构化总结）"
+          >
+            <img src="img/r10b-sheet.webp" alt="方案 B 92vw 24px 大圆角精读浮岛实拍：左侧视频时间轴、播放器与结构化总结卡片">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-b"></span>方案 B · 云白 24px 精读浮岛</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r10b-sheet.webp"
+              data-zoom-title="方案 B · 云白气泡 92vw 24px 大圆角精读浮岛实拍（视频时间轴 + AI 结构化总结）"
+            >放大</button>
+          </div>
+          <p class="text-[11px] text-[var(--text-secondary)]">
+            <strong class="text-[var(--text-main)]">方案 B 精读浮岛</strong>：24px 饱满大圆角纯白浮岛，左侧视频时间轴与「发送到研究 Bot」一键联动，正文区嵌宽幅视频封面与 AI 结构化要点。
+          </p>
+        </div>
+
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r10c-sheet.webp"
+            data-zoom-title="方案 C · 绒感暗岛 92vw 22px 暗调护眼精读浮岛实拍（左大纲 + 送入右侧研究 Bot）"
+          >
+            <img src="img/r10c-sheet.webp" alt="方案 C 92vw 22px 暗调护眼精读浮岛实拍：哑光深色阅读区、字号调节与送入右侧研究 Bot">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-c"></span>方案 C · 绒感暗岛 22px 精读</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r10c-sheet.webp"
+              data-zoom-title="方案 C · 绒感暗岛 92vw 22px 暗调护眼精读浮岛实拍（左大纲 + 送入右侧研究 Bot）"
+            >放大</button>
+          </div>
+          <p class="text-[11px] text-[var(--text-secondary)]">
+            <strong class="text-[var(--text-main)]">方案 C 精读浮岛</strong>：22px 哑光黑曜石护眼长读浮岛，无刺眼白边与硬分割线，左下提供三档字号调节与「送入右侧研究 Bot」。
+          </p>
+        </div>
+      </div>
+
+      <!-- Q3 2 个选项 -->
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <article
+          data-nbdev-option="upgrade-cosmos-now"
+          data-nbdev-label="正式定案，立即升级 packages/cosmos 真实 Vue 3 前端并自动合入刷新 4600"
+          data-pick-q="sheet-and-cosmos-upgrade"
+          data-pick-v="upgrade-cosmos-now"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+              <h3 class="text-sm font-bold">正式定案，立即升级 packages/cosmos 真实 Vue 3 前端并自动合入刷新 4600</h3>
+            </div>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              锁定 Q1 选定浮岛风格与 Q2 几何拖拽手感，立即把真实 Vue 3 工作台升级为该悬浮圆角岛屿架构并刷新 4600 实时预览。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="hold-one-more-polish"
+          data-nbdev-label="暂缓落地，先按备注再微调一轮"
+          data-pick-q="sheet-and-cosmos-upgrade"
+          data-pick-v="hold-one-more-polish"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">暂缓落地，先按备注再微调一轮</h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              先吸收 Q1–Q3 备注在原型层微调或融合出一版单一定稿，复核满意后再升级 packages/cosmos。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-sheet-and-cosmos-upgrade"
+          type="text"
+          placeholder="可选：写下对 92vw 精读浮岛或升级 packages/cosmos 真实前端时的特别叮嘱（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- 点击图片灯箱放大浮层 -->
+<div
+  id="img-lightbox"
+  data-nbdev-skip
+  class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+>
+  <div class="card-surface flex max-h-[92vh] max-w-[1180px] flex-col overflow-hidden rounded-[var(--radius-panel)] shadow-2xl">
+    <div class="flex items-center justify-between gap-4 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+      <span id="lightbox-title" class="text-xs font-semibold text-[var(--text-main)]"></span>
+      <button
+        type="button"
+        id="lightbox-close"
+        class="rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+      >关闭 (Esc)</button>
+    </div>
+    <div class="overflow-auto bg-[var(--bg-main)] p-3">
+      <img id="lightbox-img" alt="" class="max-h-[80vh] w-auto rounded">
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const nbdev = window.nbdev;
+  const PANE_IDS = ["pane-r10a", "pane-r10b", "pane-r10c"];
+  let activePath = "r10/r10a-paper-islands.html";
+  let activeTitle = "方案 A · 纸墨浮岛（NeuroBook Sister 16–18px 温润双浮岛）";
+
+  const tabs = document.querySelectorAll(".stage-tab");
+  const btnFull = document.getElementById("btn-fullscreen-active");
+  const linkOpen = document.getElementById("link-open-active");
+  const stageCaption = document.getElementById("stage-caption");
+
+  function activateTab(tab) {
+    if (!tab) return;
+    tabs.forEach((t) => t.classList.toggle("pick-active", t === tab));
+    const targetPane = tab.dataset.pane;
+    for (const id of PANE_IDS) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("hidden", id !== targetPane);
+    }
+    activePath = tab.dataset.path || activePath;
+    activeTitle = tab.dataset.title || activeTitle;
+    if (linkOpen) linkOpen.setAttribute("href", activePath);
+    if (stageCaption && tab.dataset.caption) {
+      stageCaption.textContent = tab.dataset.caption;
+    }
+  }
+
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => activateTab(tab));
+  });
+
+  document.querySelectorAll(".stage-jump").forEach((btn) => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const targetTab = document.getElementById(btn.getAttribute("data-target-tab"));
+      if (targetTab) {
+        activateTab(targetTab);
+        targetTab.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    });
+  });
+
+  btnFull?.addEventListener("click", () => {
+    if (nbdev?.stage?.openFullscreen) {
+      nbdev.stage.openFullscreen(activePath, activeTitle);
+    } else {
+      window.open(activePath, "_blank");
+    }
+  });
+
+  const lightbox = document.getElementById("img-lightbox");
+  const lightboxImg = document.getElementById("lightbox-img");
+  const lightboxTitle = document.getElementById("lightbox-title");
+  const lightboxClose = document.getElementById("lightbox-close");
+
+  function openLightbox(src, title) {
+    if (!lightbox || !lightboxImg || !src) return;
+    lightboxImg.src = src;
+    lightboxImg.alt = title || "大图预览";
+    if (lightboxTitle) {
+      lightboxTitle.textContent = title || "大图预览";
+    }
+    lightbox.classList.remove("hidden");
+    lightbox.classList.add("flex");
+  }
+
+  function closeLightbox() {
+    lightbox?.classList.add("hidden");
+    lightbox?.classList.remove("flex");
+  }
+
+  document.querySelectorAll("[data-zoom-src]").forEach((el) => {
+    el.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      openLightbox(el.getAttribute("data-zoom-src"), el.getAttribute("data-zoom-title"));
+    });
+  });
+
+  lightboxClose?.addEventListener("click", closeLightbox);
+  lightbox?.addEventListener("click", (ev) => {
+    if (ev.target === lightbox) closeLightbox();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeLightbox();
+  });
+
+  const QUESTIONS = [
+    "island-style-choice",
+    "sidebar-gap-resizer-feel",
+    "sheet-and-cosmos-upgrade",
+  ];
+  const LABEL_MAP = {
+    "scheme-a-paper-islands": "方案 A：纸墨浮岛（16–18px 温润双浮岛）",
+    "scheme-b-arc-soft-islands": "方案 B：云白气泡（20–22px 高圆角冷白双岛）",
+    "scheme-c-obsidian-bento-islands": "方案 C：绒感暗岛（20px 暗/浅双生三浮岛）",
+    "hybrid-mix": "混搭组合（在备注说明）",
+    "approve-island-geometry": "圆角曲率、外框微缝与岛间拖拽手感满意，直接定案",
+    "tweak-gap-radius-handle": "微调缝隙宽度、圆角大小或把手样式（在备注说明）",
+    "upgrade-cosmos-now": "正式定案，立即升级 packages/cosmos 真实前端并刷新 4600",
+    "hold-one-more-polish": "暂缓落地，先按备注再微调一轮",
+  };
+
+  document.querySelectorAll("[data-pick-q]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const q = card.getAttribute("data-pick-q");
+      const v = card.getAttribute("data-pick-v");
+      nbdev?.draft.set(q, v);
+    });
+  });
+
+  const commentInputs = {
+    "island-style-choice": document.getElementById("comment-island-style-choice"),
+    "sidebar-gap-resizer-feel": document.getElementById("comment-sidebar-gap-resizer-feel"),
+    "sheet-and-cosmos-upgrade": document.getElementById("comment-sheet-and-cosmos-upgrade"),
+  };
+  for (const [q, input] of Object.entries(commentInputs)) {
+    input?.addEventListener("input", () => {
+      nbdev?.draft.comment(q, input.value);
+    });
+  }
+
+  function syncDraft(state) {
+    if (!state) return;
+    for (const q of QUESTIONS) {
+      const picked = state.values?.[q] ?? null;
+      document.querySelectorAll(`[data-pick-q='${q}']`).forEach((card) => {
+        const active = card.getAttribute("data-pick-v") === picked;
+        card.classList.toggle("card-selected", active);
+        const btn = card.querySelector(".pick-btn");
+        if (btn) btn.classList.toggle("pick-active", active);
+      });
+      const badge = document.getElementById(`status-${q}`);
+      if (badge) {
+        badge.textContent = picked ? `草稿已选：${LABEL_MAP[picked] ?? picked}（侧栏提交）` : "未选";
+      }
+      const commentEl = commentInputs[q];
+      if (commentEl && document.activeElement !== commentEl) {
+        commentEl.value = state.comments?.[q] ?? "";
+      }
+    }
+  }
+
+  function syncContext(ctx) {
+    const badge = document.getElementById("theme-badge");
+    if (badge && ctx) {
+      badge.textContent = ctx.theme === "dark" ? "纸墨 · 夜" : "纸墨 · 昼";
+    }
+  }
+
+  if (nbdev) {
+    syncDraft(nbdev.draft.getState());
+    syncContext(nbdev.context);
+    nbdev.draft.onChange(syncDraft);
+    nbdev.onContextChange(syncContext);
+  }
+});
+</script>
+</body>
+</html>

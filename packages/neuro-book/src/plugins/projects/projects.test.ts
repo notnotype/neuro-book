@@ -6,7 +6,7 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
-import {mkdir, readdir, rm, symlink, writeFile} from "node:fs/promises";
+import {mkdir, readdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
@@ -57,7 +57,11 @@ import {RESUME_PATH} from "nbook/shared/resume-path";
 import {browserHostPlugins, browserPluginDefinitions} from "nbook/web/plugins";
 
 import {projectsBackendPlugin} from "./backend/plugin";
+import {descriptor as canonDescriptor} from "nbook/plugins/canon/plugin";
+import {canonServerPlugin} from "nbook/plugins/canon/backend/agent-tools";
 import {descriptor} from "./plugin";
+import {PROJECT_TEMPLATE_SECTIONS_POINT, PROJECT_TEMPLATES_POINT} from "./shared/templates";
+import type {TemplateDeclaration} from "./shared/templates";
 import {librarySetting, projectsRemoteContract, startupOpenSetting} from "./shared/contracts";
 import {LAST_OPENED_RECORD} from "./shared/last-opened-record";
 import type {ProjectStatsSnapshot} from "./shared/contracts";
@@ -88,7 +92,7 @@ afterAll(async () => {
  * 服务端装着 `nbook.projects` 的服务端入口，连同它依赖的真实 Storage 与配置（按产品清单的装配，带 `nbook.projects` 声明的
  * 作品目录设置）；浏览器是另一个真实内核实例，不绑定项目。`prepare` 在服务端实例起来之前预置状态根（见 `projectHarness`）。
  */
-async function setup(prepare?: (paths: ProjectHarnessPaths) => Promise<void>): Promise<{readonly h: ProjectHarness; readonly projects: RemoteUse<typeof projectsRemoteContract>; readonly store: DiagnosticsStore; readonly get: (path: string) => Promise<Response>}> {
+async function setup(prepare?: (paths: ProjectHarnessPaths) => Promise<void>, extraPlugins: readonly PluginDefinition[] = []): Promise<{readonly h: ProjectHarness; readonly projects: RemoteUse<typeof projectsRemoteContract>; readonly store: DiagnosticsStore; readonly get: (path: string) => Promise<Response>}> {
     // 服务端插件都以诊断为依赖图的根；这里的诊断只进内存，不写文件也不打印。
     const silent = {error: () => undefined};
     const store = createDiagnosticsStore({identity: {location: "server", instanceId: "hub"}});
@@ -97,7 +101,7 @@ async function setup(prepare?: (paths: ProjectHarnessPaths) => Promise<void>): P
     const routes = new RouteTable();
     const http: PluginDefinition = {id: "nbook.http", contributionPoints: [{id: HTTP_ROUTES_POINT, implementation: "required", validate: validateRouteContribution}], entries: [defineEntry({id: "server", location: "server", activationEvents: ["onStartup"], receives: [HTTP_ROUTES_POINT], activate: () => ({receivers: {[HTTP_ROUTES_POINT]: routes.receiver()}})})]};
     const h = await projectHarness(tmp, {
-        plugins: [diagnostics, http, storageBackendPlugin, definitionAt("server", settingsDescriptor, settingsBackendPlugin), definitionAt("server", descriptor, projectsBackendPlugin)],
+        plugins: [diagnostics, http, storageBackendPlugin, definitionAt("server", settingsDescriptor, settingsBackendPlugin), definitionAt("server", descriptor, projectsBackendPlugin), ...extraPlugins],
         ...(prepare === undefined ? {} : {prepare}),
     });
     const admission = new HttpAdmission({productName: "NeuroBook"});
@@ -625,4 +629,111 @@ describe("Spec projects 最近打开与启动时打开：opened 与 resume 路�
         expect(location(await get(RESUME_PATH))).toEqual({status: 302, location: "/"});
         expect(await projects.opened({id: h.project.id})).toMatchObject({ok: false, code: "registry-invalid"});
     });
+});
+
+/**
+ * 一个测试用的模板提供插件：带两个模板（一个全靠自己的段、一个引用没人提供的段）与一个写文件的段；段按需失败。
+ * 段写进作品目录的 `模板写入.txt`，选项原样记下来，测试据此看到段拿到了什么。
+ */
+function templateProvider(behaviour: {fail?: "return" | "throw"; seen?: unknown[]} = {}): PluginDefinition {
+    const declaration = (sections: TemplateDeclaration["sections"], extra: Partial<TemplateDeclaration> = {}): TemplateDeclaration => ({
+        title: {"zh-CN": "测试模板", "en-US": "Test template"},
+        summary: {"zh-CN": "测试", "en-US": "test"},
+        group: "extension",
+        accent: {color: "#123abc", mood: {"zh-CN": "测试", "en-US": "test"}},
+        preview: [],
+        sections,
+        ...extra,
+    });
+    return {
+        id: "test.tpl",
+        contributions: [
+            {capability: PROJECT_TEMPLATES_POINT, id: "test.tpl.good", declaration: declaration([{id: "test.tpl.write", options: {fixed: "模板固定"}}], {options: {mood: {kind: "choice", title: {"zh-CN": "气氛", "en-US": "Mood"}, choices: [{value: "dark", title: {"zh-CN": "暗", "en-US": "Dark"}}, {value: "light", title: {"zh-CN": "亮", "en-US": "Light"}}], default: "dark"}}})},
+            {capability: PROJECT_TEMPLATES_POINT, id: "test.tpl.orphan", declaration: declaration([{id: "test.tpl.missing"}])},
+        ],
+        entries: [defineEntry({
+            id: "server",
+            location: "server",
+            activationEvents: ["onStartup"],
+            contributions: [{capability: PROJECT_TEMPLATE_SECTIONS_POINT, id: "test.tpl.write", declaration: {description: "写一个文件"}}],
+            activate: () => ({
+                contributions: {[PROJECT_TEMPLATE_SECTIONS_POINT]: {"test.tpl.write": {run: async (context: {root: string; options: unknown}) => {
+                    behaviour.seen?.push(context.options);
+                    await writeFile(join(context.root, "模板写入.txt"), JSON.stringify(context.options));
+                    if (behaviour.fail === "throw") throw new Error("写到一半崩了");
+                    if (behaviour.fail === "return") throw new Error("第二步失败");
+                }}}},
+            }),
+        })],
+    };
+}
+
+describe("Spec projects 输出 30 到 34、验收 25 到 29：作品模板", () => {
+    it("templates：只列每一段都有实现的模板，分组与 id 排序；展示声明不含初始化段；内置的空白手稿在列（canon 没装，题材与示例书不在）", async () => {
+        const {projects} = await setup(undefined, [templateProvider()]);
+        const listed = await projects.templates({});
+        expect(listed).toMatchObject({ok: true});
+        const items = listed.ok ? listed.value : [];
+        expect(items.map((item) => item.id)).toEqual(["nbook.projects.blank", "test.tpl.good"]);
+        expect(items[1]).toMatchObject({group: "extension", accent: {color: "#123abc"}});
+        expect(items.every((item) => !("sections" in item))).toBe(true);
+    });
+
+    it("create 带模板：主题色取封面预设，段拿到合并后的选项（模板固定的加用户给的，缺省补齐），文件在登记前写好", async () => {
+        const seen: unknown[] = [];
+        const {h, projects} = await setup(undefined, [templateProvider({seen})]);
+        const parent = join(h.root, "library");
+        await mkdir(parent);
+        const created = await projects.create({title: "带模板", parent, template: {id: "test.tpl.good", options: {mood: "light"}}});
+        expect(created).toMatchObject({ok: true, value: {name: "带模板", path: join(parent, "带模板")}});
+        expect(seen).toEqual([{fixed: "模板固定", mood: "light"}]);
+        expect(await readdir(join(parent, "带模板"))).toEqual(expect.arrayContaining(["模板写入.txt", ".nbook"]));
+        expect(await projects.shelf({})).toMatchObject({ok: true, value: expect.arrayContaining([expect.objectContaining({title: "带模板", color: "#123abc"})])});
+
+        // 缺省补齐：不给 mood 时取声明的缺省。
+        await projects.create({title: "缺省选项", parent, template: {id: "test.tpl.good"}});
+        expect(seen[1]).toEqual({fixed: "模板固定", mood: "dark"});
+    });
+
+    it("未知模板、缺段的模板、不合声明的选项：各自的码，什么也没建", async () => {
+        const {h, projects} = await setup(undefined, [templateProvider()]);
+        const parent = join(h.root, "library");
+        await mkdir(parent);
+        expect(await projects.create({title: "甲", parent, template: {id: "test.tpl.nope"}})).toEqual({ok: false, code: "unknown-template", detail: {id: "test.tpl.nope"}});
+        expect(await projects.create({title: "乙", parent, template: {id: "test.tpl.orphan"}})).toEqual({ok: false, code: "template-unavailable", detail: {missing: ["test.tpl.missing"]}});
+        expect(await projects.create({title: "丙", parent, template: {id: "test.tpl.good", options: {mood: "neon", extra: 1}}})).toEqual({ok: false, code: "invalid-template-options", detail: {problems: expect.arrayContaining([{key: "mood", reason: "invalid-value"}, {key: "extra", reason: "unknown-option"}])}});
+        expect(await readdir(parent)).toEqual([]);
+    });
+
+    it("段失败（抛错）：template-failed，作品目录整个删掉，书架不留半成品，同名可再建", async () => {
+        const {h, projects} = await setup(undefined, [templateProvider({fail: "throw"})]);
+        const parent = join(h.root, "library");
+        await mkdir(parent);
+        const failed = await projects.create({title: "半成品", parent, template: {id: "test.tpl.good"}});
+        expect(failed).toEqual({ok: false, code: "template-failed", detail: {detail: expect.stringContaining("写到一半崩了"), path: join(parent, "半成品")}});
+        expect(await readdir(parent)).toEqual([]);
+        expect(await projects.shelf({})).toMatchObject({ok: true, value: [{name: "book"}]});
+        expect(await projects.create({title: "半成品", parent})).toMatchObject({ok: true});
+    });
+});
+
+describe("Spec projects 输出 33、验收 26、28：内置模板接真实的 canon 段", () => {
+    it("装着 canon 时五个内置模板都可选；选东方仙侠新建：身份文件带主题色、项目层设置有历法、世界里有示例条目；选空白手稿只有身份文件", async () => {
+        const {h, projects} = await setup(undefined, [definitionAt("server", canonDescriptor, canonServerPlugin)]);
+        const parent = join(h.root, "library");
+        await mkdir(parent);
+        const listed = await projects.templates({});
+        expect(listed.ok ? listed.value.map((item) => item.id) : []).toEqual(["nbook.projects.blank", "nbook.projects.fantasy", "nbook.projects.urban", "nbook.projects.xianxia", "nbook.projects.sample-xingxia"]);
+
+        const created = await projects.create({title: "仙侠书", parent, template: {id: "nbook.projects.xianxia"}});
+        expect(created).toMatchObject({ok: true, value: {path: join(parent, "仙侠书")}});
+        const settings = JSON.parse(await readFile(join(parent, "仙侠书", ".nbook", "settings.json"), "utf8")) as Record<string, unknown>;
+        expect(Object.keys(settings)).toEqual(["nbook.canon/calendar"]);
+        expect(await readdir(join(parent, "仙侠书", ".nbook", "world", "log"))).not.toEqual([]);
+        expect(await projects.shelf({})).toMatchObject({ok: true, value: expect.arrayContaining([expect.objectContaining({title: "仙侠书", color: "#2f6f6a"})])});
+
+        expect(await projects.create({title: "空白书", parent, template: {id: "nbook.projects.blank"}})).toMatchObject({ok: true});
+        expect((await readdir(join(parent, "空白书"))).sort()).toEqual([".nbook"]);
+        expect(await readdir(join(parent, "空白书", ".nbook"))).toEqual(["project.json"]);
+    }, 60_000);
 });

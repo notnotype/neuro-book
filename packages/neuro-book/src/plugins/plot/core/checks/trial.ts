@@ -12,6 +12,7 @@ import type {CanonReadView, ReadPosition, TellingPosition} from "@notnotype/nb-c
 
 import type {CheckRequest, TrialAnswer} from "../../shared/checks";
 import {MARK_IDS} from "../../shared/declarations";
+import {allTellings} from "../change-index";
 import {foreshadowIndex} from "../foreshadowing";
 import {readerKnowing, readerTellings} from "../knowledge";
 import {perViewCache} from "../view-cache";
@@ -32,17 +33,17 @@ const JUDGE_SYSTEM = "下面是一件事的真相和一个读者的猜测。判�
 
 /** 活页夹用到的各条线的视图（读不到的跳过）。 */
 function binderLines(view: CanonReadView): CanonReadView[] {
-    const lines = new Set(view.chapters.flatMap((chapter) => view.chapterLines(chapter).map((segment) => view.readingLine(segment.line, "planned"))));
+    const lines = new Set(view.chapters.flatMap((chapter) => view.chapterLines(chapter).map((segment) => view.readingLine(segment.line))));
     return [...lines].flatMap((line) => {
-        const on = line === view.line ? view : view.onLine(line, "planned");
+        const on = line === view.line ? view : view.onLine(line);
         return "code" in on ? [] : [on];
     });
 }
 
 const revealTables = perViewCache<ReadonlyMap<string, number>>();
 /**
- * 每个知识点最晚的明说揭示所在章的下标：生效的计划按安放（兑现与否都算），已写的按读者读到的讲述。试读的前提（输出 4）只看它在第 N 章之后
- * 有没有，依赖摘要也读这一张。
+ * 每个知识点最晚的明说揭示所在章的下标：定了、没写的拍（有细纲讲述或失联正文讲述）按讲述所在的章，已写的按读者读到的讲述。
+ * 试读的前提（checks.md 输出 4）只看它在第 N 章之后有没有，依赖摘要也读这一张。
  */
 export function revealTable(view: CanonReadView): ReadonlyMap<string, number> {
     return revealTables(view, "", () => {
@@ -51,13 +52,13 @@ export function revealTable(view: CanonReadView): ReadonlyMap<string, number> {
             if (typeof point === "string" && index >= (table.get(point) ?? -1)) table.set(point, index);
         };
         for (const on of binderLines(view)) {
-            const plans = on.changes({kind: "plan", status: "active"});
-            // 被替代的计划不进任何模式（canon.model 输出 5）。
-            const replaced = new Set(plans.flatMap((plan) => plan.links.flatMap((link) => (link.kind === "replaces" ? [link.plan] : []))));
-            for (const plan of plans) {
-                if (plan.at.kind !== "chapter" || replaced.has(plan.id)) continue;
-                const index = view.chapters.indexOf(plan.at.chapter);
-                if (index !== -1) for (const telling of plan.told) for (const mark of telling.marks ?? []) if (mark.kind === MARK_IDS.reveal && mark.version === 1 && mark.mode === "explicit") note(mark.point, index);
+            const settled = new Set(on.changes({certainty: "settled", status: "active", discarded: false}).map((change) => change.id));
+            for (const item of allTellings(on)) {
+                if (item.owner.kind !== "change" || item.telling.edge !== undefined || item.telling.chapter === undefined) continue;
+                const unwritten = item.telling.source === "outline" || (item.telling.source === "chapter" && item.located.kind === "lost");
+                if (!unwritten || !settled.has(item.owner.id)) continue;
+                const index = view.chapters.indexOf(item.telling.chapter);
+                if (index !== -1) for (const mark of item.telling.marks ?? []) if (mark.kind === MARK_IDS.reveal && mark.version === 1 && mark.mode === "explicit") note(mark.point, index);
             }
         }
         for (const item of readerTellings(view, {effective: true, mark: MARK_IDS.reveal})) {
@@ -84,7 +85,7 @@ function suspenseParagraphs(view: CanonReadView, point: string, chapter: string)
                 const {chapter: at, paragraph} = node.occurrence;
                 const segments = view.chapterLines(at);
                 const told = segments[Math.max(segments.findLastIndex((segment) => segment.from <= paragraph), 0)]?.line;
-                const toldOn = told === undefined ? undefined : view.readingLine(told, "planned");
+                const toldOn = told === undefined ? undefined : view.readingLine(told);
                 if (toldOn === on.line) found.set(`${at}\u0000${String(paragraph)}`, {chapter: at, paragraph});
             }
         }

@@ -112,11 +112,24 @@ describe("cosmos.research-bot", () => {
 });
 
 describe("研究机器人记忆工具（真实记忆目录）", () => {
-    async function memoryTools() {
+    /** `onMissingRead`：第一次读到“文件不存在”之后、写之前，别处动手。 */
+    async function memoryTools(onMissingRead?: (dir: string) => void) {
         const dir = makeCosmosTempDir("cosmos-bot-memory-");
         const db = openCosmosDatabase({dbPath: join(dir, "cosmos.sqlite")});
         cleanups.push(() => db.close());
-        const memory = await createCosmosMemoryService(dir);
+        const service = await createCosmosMemoryService(dir);
+        let interfere = onMissingRead;
+        const memory: typeof service = {
+            ...service,
+            async read(path) {
+                const result = await service.read(path);
+                if (!result.ok && result.code === "not-found") {
+                    interfere?.(dir);
+                    interfere = undefined;
+                }
+                return result;
+            },
+        };
         const context: ToolContext = {signal: new AbortController().signal, callId: "c", invocation: "i", sessionId: "s", initial: undefined, read: () => undefined, leafMoves: 0};
         const providers = createResearchBotTools({storage: db, memory, redact: (text) => text, trace: () => undefined});
         const call = async (id: string, args: Record<string, unknown>): Promise<ToolResult> => {
@@ -149,6 +162,29 @@ describe("研究机器人记忆工具（真实记忆目录）", () => {
         const refused = await write({file: "vocab.md", content: "新词", mode: "append"});
         expect(refused.status).toBe("error");
         expect(statSync(huge).size).toBe(33 * 1024 * 1024);
+    });
+
+    test("整体替换不带哈希只能新建：没读过原内容的模型盖不掉它", async () => {
+        const {write, read, onDisk} = await memoryTools();
+        expect((await write({file: "PROFILE.md", content: "页面写的画像\n"})).status ?? "ok").toBe("ok");
+
+        const blind = await write({file: "PROFILE.md", content: "模型的版本\n"});
+        expect(blind.status).toBe("error");
+        expect(blind.text).toContain("expectedHash");
+        expect(onDisk("PROFILE.md")).toBe("页面写的画像\n");
+
+        const hash = /hash=(\S+)/u.exec((await read("PROFILE.md")).text)![1]!;
+        expect((await write({file: "PROFILE.md", content: "读过之后改的\n", expectedHash: hash})).status ?? "ok").toBe("ok");
+        expect(onDisk("PROFILE.md")).toBe("读过之后改的\n");
+    });
+
+    test("追加时文件在读之后才被别处建出来：重读再追加，对方写的内容还在", async () => {
+        const {write, onDisk} = await memoryTools((dir) => writeFileSync(join(dir, "memory", "notes.md"), "页面刚写的\n"));
+
+        const appended = await write({file: "notes.md", content: "机器人的结论\n", mode: "append"});
+
+        expect(appended.status ?? "ok").toBe("ok");
+        expect(onDisk("notes.md")).toBe("页面刚写的\n机器人的结论\n");
     });
 
     test("多个会话同时追加同一个文件：报告成功的追加都真的落了盘，不会被后写者覆盖", async () => {

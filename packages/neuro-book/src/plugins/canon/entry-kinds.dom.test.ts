@@ -44,7 +44,7 @@ describe("条目种类的登记", () => {
             {id: "acme.magic.kind", declaration: {kind: "法器", components: ["x.magic"], order: -1}},
             ...BUILTIN_ENTRY_KINDS,
         ]);
-        expect(kinds.map((kind) => kind.kind)).toEqual(["法器", "人物", "剧情线", "组织", "地点", "物品", "物种"]);
+        expect(kinds.map((kind) => kind.kind)).toEqual(["法器", "人物", "组织", "地点", "物品", "物种"]);
         expect(kinds.find((kind) => kind.kind === "人物")).toMatchObject({kind: "人物", components: ["nbook.canon.person", "nbook.canon.look", "x.magic"], order: 0, icon: "i-lucide-user-round"});
         const available = new Set(["nbook.canon.person", "nbook.canon.look"]);
         expect(defaultComponents(kinds, " 人物 ", available)).toEqual(["nbook.canon.person", "nbook.canon.look"]);
@@ -99,7 +99,6 @@ describe("条目种类的登记", () => {
         const power = merged.find((kind) => kind.kind === "组织")?.presets.find((preset) => preset.id === "main");
         expect(power).toEqual({id: "main", label: "主要势力", components: ["nbook.canon.org", "nbook.canon.rel", "nbook.plot.knowing"]});
         expect(merged.find((kind) => kind.kind === "目标")?.hiddenInTree).toBe(true);
-        expect(merged.find((kind) => kind.kind === "剧情线")?.components).toEqual(["nbook.canon.plotline"]);
     });
 
     it("内置的组织、地点、物品、物种：默认各带同名的模块，各有几种模板；内置与剧情插件的类型都在时，全部登记合起来没有一条问题", () => {

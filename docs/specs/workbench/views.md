@@ -70,6 +70,7 @@ interface ViewContext {
     readonly generation: number;
     readonly visible: Readonly<Ref<boolean>>;            // 有效可见；停放与加载中都不算
     readonly location: Readonly<Ref<"sidebar" | "auxiliarybar" | "panel" | null>>; // 所在区域，不在区域里时 null（输出 9）
+    readonly stage?: Readonly<Ref<boolean>>;             // 场景模式把它升格成主舞台（Agent 景的右栏）时为真（ui/workbench-shell.md 输出 48）；不给按假
 }
 
 // （planned）贡献点 workbench.viewContainers：只有声明，没有实现；贡献 id 就是容器 id

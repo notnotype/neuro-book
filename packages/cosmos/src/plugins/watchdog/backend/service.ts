@@ -344,19 +344,70 @@ export function createWatchdogService(deps: WatchdogDeps): CosmosWatchdogService
         const enabledRules = selectRules.all().filter((rule) => rule.enabled === 1).length;
         const failing = groups.filter((group) => group.lastError !== null);
         const open = db.query<{n: number}, []>("SELECT count(*) AS n FROM watchdog_alerts WHERE status = 'open'").get()?.n ?? 0;
-        const state = groups.length === 0 || enabledRules === 0 ? "idle" : failing.length > 0 ? "degraded" : "watching";
         const smtp = readSmtp();
+
+        const channels: Array<{id: string; name: string; status: "healthy" | "standby" | "degraded"; detail: string}> = [
+            {id: "qq", name: "QQ", status: groups.length === 0 ? "standby" : failing.length > 0 ? "degraded" : "healthy", detail: groups.length === 0 ? "未配置监听群" : `${String(groups.length - failing.length)}/${String(groups.length)} 个群正常`},
+            {id: "email", name: "邮件", status: smtp === null ? "standby" : "healthy", detail: smtp === null ? "未配置 SMTP" : `${smtp.host}:${String(smtp.port)}`},
+        ];
+
+        const extraSources = db.query<{kind: string; enabled: number; last_error: string | null}, []>(
+            "SELECT kind, enabled, last_error FROM sources WHERE kind IN ('bilibili', 'x') AND deleted_at IS NULL",
+        ).all();
+        const biliSources = extraSources.filter((row) => row.kind === "bilibili" && row.enabled === 1);
+        if (biliSources.length > 0) {
+            const biliFailing = biliSources.find((row) => row.last_error !== null);
+            channels.push({
+                id: "bilibili",
+                name: "B 站",
+                status: biliFailing ? "degraded" : "healthy",
+                detail: biliFailing?.last_error ?? `${String(biliSources.length)} 条采集流正常`,
+            });
+        }
+
+        const xMetaRow = db.query<{value_json: string}, []>(
+            "SELECT value_json FROM connector_state WHERE namespace = 'x' AND key = 'meta'",
+        ).get();
+        let xPausedReason: string | null = null;
+        if (xMetaRow !== null) {
+            try {
+                const parsed = JSON.parse(xMetaRow.value_json) as {paused?: boolean; pausedReason?: string | null};
+                if (parsed.paused === true) xPausedReason = parsed.pausedReason ?? "登录态失效/触发风控，请重新同步";
+            } catch {
+                // 忽略损坏状态
+            }
+        }
+        const xSources = extraSources.filter((row) => row.kind === "x" && row.enabled === 1);
+        if (xSources.length > 0 || xPausedReason !== null) {
+            const xFailing = xSources.find((row) => row.last_error !== null);
+            channels.push({
+                id: "x",
+                name: "X",
+                status: xPausedReason !== null || xFailing ? "degraded" : "healthy",
+                detail: xPausedReason ?? xFailing?.last_error ?? `${String(xSources.length)} 条采集流正常`,
+            });
+        }
+
+        const extraDegraded = channels.some((entry) => (entry.id === "bilibili" || entry.id === "x") && entry.status === "degraded");
+        const activeCount = groups.length + biliSources.length + xSources.length;
+        const state = (groups.length === 0 || enabledRules === 0) && !extraDegraded
+            ? "idle"
+            : failing.length > 0 || extraDegraded
+                ? "degraded"
+                : "watching";
+
         return {
             state,
-            summary: state === "idle" ? "未启用值守" : `值守中 · ${String(groups.length)} 个群 · ${String(enabledRules)} 条规则`,
-            activeSources: groups.length,
+            summary: state === "idle"
+                ? "未启用值守"
+                : xPausedReason !== null
+                    ? `X 通道已暂停：${xPausedReason}`
+                    : `值守中 · ${String(groups.length)} 个群 · ${String(enabledRules)} 条规则`,
+            activeSources: activeCount,
             lastBeatIso: new Date(clock.now()).toISOString(),
             nextCheckSeconds: deps.pollSeconds(),
             openAlerts: open,
-            channels: [
-                {id: "qq", name: "QQ", status: groups.length === 0 ? "standby" : failing.length > 0 ? "degraded" : "healthy", detail: groups.length === 0 ? "未配置监听群" : `${String(groups.length - failing.length)}/${String(groups.length)} 个群正常`},
-                {id: "email", name: "邮件", status: smtp === null ? "standby" : "healthy", detail: smtp === null ? "未配置 SMTP" : `${smtp.host}:${String(smtp.port)}`},
-            ],
+            channels,
         };
     };
 

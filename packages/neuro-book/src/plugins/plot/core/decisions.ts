@@ -30,7 +30,7 @@ function uncheckedReason(view: CanonReadView, mark: Mark, mode: Mode): "incomple
     if (mark.kind !== MARK_IDS.guardAddress) return undefined;
     const guard = mark as unknown as {at: {entry: string; path: string}; notIn: unknown[]; from?: string; to?: string; lines?: string[]};
     const known = view.lines();
-    if (guard.lines?.some((line) => line !== "main" && !known.some((summary) => summary.id === line && summary.exists[mode] && summary.unbuildable === null)) === true) return "line-unavailable";
+    if (guard.lines?.some((line) => line !== "main" && !known.some((summary) => summary.id === line && summary.exists && summary.unbuildable === null)) === true) return "line-unavailable";
     return checkAddressGuard(view, mode, guard) === "unchecked" ? "incomplete" : undefined;
 }
 
@@ -56,17 +56,13 @@ function chapterIndex(view: CanonReadView, position: ReadPosition): number {
     return position.kind === "chapter" ? view.chapters.indexOf(position.chapter) : -1;
 }
 
-/** 剧情线条目：变更的 `lines` 里挂着它（不是 `involves`），所以判章要用 `changes({line})`。 */
-export const PLOT_LINE_TYPE = "剧情线";
-
 const decisionLists = perViewCache<readonly Decision[]>();
 
 /**
- * 这条决策涉及这一章吗：挂的对象与本章涉及的条目相交（`entry` 与 `address` 的条目）、挂在本章上（`chapter`，或 `change` 安放在
- * 本章）、范围（`scope`，只给一端时按章序比）包含本章；挂的是剧情线条目时，这条线上本章有剧情变更也算（输出 9）。
- * `decision`、`diagnostic` 两种挂点不参与。
+ * 这条决策涉及这一章吗：挂的对象与本章涉及的条目相交（`entry` 与 `address` 的条目）、挂在本章上（`chapter`，或 `change` 在本章有讲述）、
+ * 范围（`scope`，只给一端时按章序比）包含本章。`decision`、`diagnostic` 两种挂点不参与。
  */
-function involves(view: CanonReadView, decision: Decision, chapter: string, index: number, entries: ReadonlySet<string>, mode: Mode): boolean {
+function involves(view: CanonReadView, decision: Decision, chapter: string, index: number, entries: ReadonlySet<string>): boolean {
     const {from, to} = decision.scope ?? {};
     if (from !== undefined || to !== undefined) {
         const [low, high] = [from === undefined ? 0 : view.chapters.indexOf(from), to === undefined ? view.chapters.length - 1 : view.chapters.indexOf(to)];
@@ -78,7 +74,6 @@ function involves(view: CanonReadView, decision: Decision, chapter: string, inde
             case "address": {
                 const entry = about.kind === "entry" ? about.id : about.at.entry;
                 if (entries.has(entry)) return true;
-                if (about.kind === "entry" && (view.object({kind: "entry", id: entry}) as {type?: string} | undefined)?.type === PLOT_LINE_TYPE && view.changes({line: entry, chapter, ...(mode === "planned" ? {} : {kind: "written" as const})}).some((change) => change.status === "active")) return true;
                 break;
             }
             case "chapter":
@@ -86,7 +81,7 @@ function involves(view: CanonReadView, decision: Decision, chapter: string, inde
                 break;
             case "change": {
                 const change = view.object({kind: "change", id: about.id}) as StoryChange | undefined;
-                if (change !== undefined && change.status !== "undone" && change.at.kind === "chapter" && change.at.chapter === chapter) return true;
+                if (change !== undefined && change.status !== "undone" && change.told.some((telling) => telling.chapter === chapter)) return true;
                 break;
             }
             default:
@@ -120,7 +115,7 @@ export function involvedDecisionObjects(view: CanonReadView, chapter: string, mo
     const order = (decision: Decision) => (decision.status === "decided" ? 0 : 1);
     const index = view.chapters.indexOf(chapter);
     return allDecisions(view, "")
-        .filter((decision) => (decision.status === "decided" || decision.status === "pending") && involves(view, decision, chapter, index, entries, mode))
+        .filter((decision) => (decision.status === "decided" || decision.status === "pending") && involves(view, decision, chapter, index, entries))
         .sort((a, b) => order(a) - order(b) || (aboutKey(a) < aboutKey(b) ? -1 : aboutKey(a) > aboutKey(b) ? 1 : 0) || (a.id < b.id ? -1 : 1));
 }
 

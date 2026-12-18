@@ -10,6 +10,7 @@
 import type {CanonReadView, Decision} from "@notnotype/nb-canon/schema";
 
 import {ENTRY_TYPES} from "../../shared/declarations";
+import {isPositionFailure} from "../change-index";
 import {NO_REASON} from "../decisions";
 import {bodyOf, knowingIndex} from "../knowledge";
 import {isSecretPlus, type Participant} from "./context";
@@ -87,7 +88,7 @@ export function buildSecrets(gate: Gate, points: readonly string[], participants
         lines.push(fixed.topSecretOf(gate.subject(point)));
         const knowers = present.filter((person) => index.effective(person, point)?.程度 === "knows");
         const presence = view.entry(point, gate.frame.position, "planned");
-        const shownAs = presence === null || presence === "chapter-not-found" ? null : presence.namespaces.point?.fields.表现?.value;
+        const shownAs = presence === null || isPositionFailure(presence) ? null : presence.namespaces.point?.fields.表现?.value;
         for (const person of knowers) {
             if (typeof shownAs === "string" && shownAs !== "") lines.push(fixed.presenceOf(gate.name(person), shownAs));
             else {

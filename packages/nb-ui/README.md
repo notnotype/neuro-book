@@ -114,7 +114,6 @@ import {cn} from "@notnotype/nb-ui/utils";
 
 - [`Notification`](src/components/feedback/Notification.md)：一条通知。
 - [`NotificationStack`](src/components/feedback/NotificationStack.md)：在屏幕一角排队显示通知；队列从 `@notnotype/nb-ui/notifications` 导入，不碰 DOM。
-- [`Banner`](src/components/feedback/Banner.md)：区域或页面顶部的常驻横幅，不进队列、不自动消失（已弃用）。
 - [`Progress`](src/components/display/Progress.md)：进度条（已弃用）。
 - [`Spinner`](src/components/display/Spinner.md)：转动的加载指示（已弃用）。
 - [`Skeleton`](src/components/display/Skeleton.md)：结构已知时的装饰性占位（已弃用）。
@@ -175,7 +174,7 @@ nb-ui 用 Tailwind v4 写样式，不发预编译的 CSS。宿主的样式入口
 - **字号刻度**：nb-ui 用 `@theme static` 声明 `--text-2xs` 到 `--text-xl`、`--leading-tight|ui|reading` 与 `--font-*`，所以 `text-sm` 取的是 nb-ui 的刻度（数值随主题），`text-md`、`leading-ui` 也能用。Tailwind 的其它刻度不动。
 - **原生滚动条**：在根元素（`<html>`）上挂 `nb-ui-scrollbar-thin`，整个应用的原生滚动条变细、按 `--text-main` 与 `--scrollbar-thumb-mix` 混色。这条规则特异性为 0，`nb-ui-scrollbar-none` 或任何原子类都盖得过。
 
-nb-ui 组件内部的图标不用宿主登记：入口自己生成图标规则（`@iconify/tailwind4`、`i-lucide-*`）。例外是你传进去的图标：`Badge`、`Banner`、`DropdownMenu`、`Tabs`、`SegmentedControl`、`ContextMenu`、`EmptyState` 的 `iconClass` 接收你代码里的任意类名，生成这个类仍是你的构建的事。
+nb-ui 组件内部的图标不用宿主登记：入口自己生成图标规则（`@iconify/tailwind4`、`i-lucide-*`）。例外是你传进去的图标：`Badge`、`DropdownMenu`、`Tabs`、`SegmentedControl`、`ContextMenu`、`EmptyState` 的 `iconClass` 接收你代码里的任意类名，生成这个类仍是你的构建的事。
 
 共用的样式登记处（登记，不抄数值）：
 

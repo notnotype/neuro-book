@@ -11,11 +11,12 @@
 import type {CanonReadView, Decision} from "@notnotype/nb-canon/schema";
 
 import type {InstructionSnapshot} from "../../shared/instructions";
+import {beatChapters} from "../change-index";
 import {involvedDecisions} from "../decisions";
 import type {Digest} from "../guards";
 import {appearanceItems} from "./appearance";
 import {DEFAULT_LIMITS, trim} from "./budget";
-import {framesOf, participantsOf, planReveals, plansOf, pointsBeforeWriting, type Participant} from "./context";
+import {defaultPovOf, framesOf, participantsOf, planReveals, plansOf, pointsBeforeWriting, type Participant} from "./context";
 import * as fixed from "./fixed";
 import {makeGate, participantGoalPoints, type Gate} from "./gate";
 import {addressItems, allowedItems, decisionItems, foreshadowItems, peopleItems, planItems, readerItems, sceneItems, selfReportItems} from "./parts";
@@ -91,11 +92,9 @@ function timeModeText(view: CanonReadView, timeMode: NonNullable<InstructionSnap
         const number = chapterNumber(view, timeMode.parallel);
         return number === null ? "与另一章同时" : `与第 ${String(number)} 章同时`;
     }
-    const placement = timeMode.flashback as {kind?: string; chapter?: string};
-    if (placement.kind === "prehistory") return "补叙前史里的事";
-    if (placement.kind !== "chapter") return "补叙一段还没排进章序的事";
-    const number = typeof placement.chapter === "string" ? chapterNumber(view, placement.chapter) : null;
-    return number === null ? "补叙另一章的事" : `补叙第 ${String(number)} 章的事`;
+    const chapter = beatChapters(view).get(timeMode.flashback);
+    const number = chapter === undefined ? null : chapterNumber(view, chapter);
+    return number === null ? "补叙一段还没讲过的事" : `补叙第 ${String(number)} 章讲到的事`;
 }
 
 function instructionLines(gates: readonly Gate[], instruction: InstructionSnapshot | undefined): BriefItem[] {
@@ -136,11 +135,14 @@ export function composeBrief(input: BriefInput): BriefResult | "chapter-not-foun
         return {frame, plans, participants, reveals, points, gate};
     });
     const gates = framed.map((item) => item.gate);
+    if (frames.some((frame) => frame.flashbackMismatch === true)) {
+        hints.push({code: "nbook.plot.instruction.flashbackMismatch", range: {from: chapter, to: chapter}});
+    }
     const common: BriefSection[] = [
         section("instruction", fixed.TITLES.instruction, instructionLines(gates, instruction)),
         section("outline", fixed.TITLES.outline, lineItems(input.outline)),
     ];
-    const povId = instruction?.pov?.id ?? null;
+    const povId = instruction?.pov?.id ?? defaultPovOf(framed[0]!.frame.view, chapter);
     const parts: BriefPart[] = framed.map(({frame, plans, participants, reveals, gate}, frameIndex) => {
         // 关卡的集合在传进去的集合上并了这一场戴着的马甲的整组揭穿（输出 16）。
         const points = gate.points;

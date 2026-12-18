@@ -22,7 +22,7 @@ import type {CanonClient} from "../shared/contracts";
 import {canonNodeWorld} from "../testing/node-world";
 import type {CanonNodeWindow, CanonNodeWorld} from "../testing/node-world";
 import {pageStandIn} from "../testing/page-stand-in";
-import {nextId, person, publish, publishWith} from "../testing/world-fixtures";
+import {keyOf, nextId, person, publish, publishWith} from "../testing/world-fixtures";
 import {RECEIPT_PAGE} from "./commands";
 import {canonCatalogs} from "./text";
 
@@ -204,7 +204,7 @@ describe("回执页", () => {
 
         // 一条涉及哥哥的情节，改成也涉及星瑕：“涉及的条目”写两个人的名字。
         const changeId = `tmp:${nextId()}`;
-        const base = {id: changeId, kind: "written" as const, text: "兄妹见面", at: {kind: "chapter" as const, chapter: "1", key: 1}, told: [], involves: [ids[brother.id]!], lines: [], links: [], status: "active" as const, by: {kind: "author" as const}, patches: []};
+        const base = {id: changeId, booked: true as const, text: "兄妹见面", at: keyOf("1", 1), told: [{source: "outline" as const, chapter: "1", anchor: "测试"}], involves: [ids[brother.id]!], status: "active" as const, by: {kind: "author" as const}, patches: []};
         const changeReal = (await publish(other.canon, [{ref: {kind: "change", id: changeId}, after: base}]))[changeId]!;
         const involved = await publishWith(other.canon, [{ref: {kind: "change", id: changeReal}, after: {...base, id: changeReal, involves: [ids[brother.id]!, id]}}], "加上星瑕");
         const second = await open(involved.revision);

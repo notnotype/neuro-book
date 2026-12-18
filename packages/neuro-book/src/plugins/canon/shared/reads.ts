@@ -41,7 +41,7 @@ export interface PagedState<T, Item> extends ReadState<T> {
 /** 写入方法：输入都带请求 id（`publish` 的在 `request` 里，`editEntries` 的在 `input` 里）。 */
 export type WriteMethod = "publish" | "editInPlace" | "recordDelta" | "recordNote" | "revert" | "editEntries";
 /** 分页的读取方法：输入有 `cursor`、`limit`，结果有 `items` 与下一页的 `cursor`。 */
-export type ListMethod = "tree" | "origins" | "changes" | "tellings" | "presence" | "pending" | "decisions" | "suggestions" | "revisions" | "referrers";
+export type ListMethod = "tree" | "origins" | "changes" | "tellings" | "presence" | "pending" | "decisions" | "records" | "suggestions" | "revisions" | "referrers";
 export type ReadMethod = Exclude<CanonMethod, WriteMethod | ListMethod>;
 type ListItem<M extends ListMethod> = CanonOutputs[M]["items"][number];
 
@@ -112,6 +112,6 @@ export interface CanonReads {
      * 章表还没读到时为 null。
      */
     usePosition(value: () => string): ComputedRef<{readonly position: ReadPosition; readonly line: string} | null>;
-    /** 页头组件（标题、线、位置、“按计划”、世界横幅），已绑好读取层与窗口的线。 */
+    /** 页头组件（标题、线、位置、“按计划”、世界状态槽），已绑好读取层与窗口的线。 */
     readonly PageHead: Component<PageHeadProps>;
 }

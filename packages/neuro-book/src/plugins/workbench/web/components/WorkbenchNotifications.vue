@@ -10,9 +10,11 @@ defineOptions({name: "WorkbenchNotifications"});
 
 defineProps<{
     queue: NotificationQueue;
+    /** 右下角被常驻浮层（收起的写作助手）占着的高度，整列抬到它上面；没有时 0。 */
+    cornerReserve?: number;
 }>();
 </script>
 
 <template>
-    <NotificationStack :queue="queue" position="bottom-right" />
+    <NotificationStack :queue="queue" position="bottom-right" :edge-inset="cornerReserve ?? 0" />
 </template>

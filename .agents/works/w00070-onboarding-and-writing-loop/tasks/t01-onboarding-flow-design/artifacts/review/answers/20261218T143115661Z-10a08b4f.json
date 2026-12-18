@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00070-onboarding-and-writing-loop",
+    "taskId": "t01-onboarding-flow-design",
+    "artifactId": "review",
+    "answerId": "20261218T143115661Z-10a08b4f",
+    "artifactVersion": 3,
+    "contentHash": "90b74bbf37e821ab75061f6dae75d92273da1c989e70627dd164d7ef7be91380",
+    "submittedAt": "2026-12-18T14:31:10.671Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "ob-r2-signoff": "rework-r2"
+    },
+    "comments": {
+        "ob-r2-signoff": "接入 AI 模型这里太复杂了，不好看。我觉得你可以加点图标，或者是你有什么更好的方法。\n你要假设一个完全没有用过这类 Agent 软件的小白。"
+    },
+    "note": null
+}
