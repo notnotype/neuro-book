@@ -285,5 +285,92 @@
             "title": "总字数",
             "description": "一部作品当天结束时（或关闭时）的总字数；按作品分"
         }
+    },
+    "studio": {
+        "title": "新建作品",
+        "stepsLabel": "新建步骤",
+        "steps": {
+            "pick": "择书格",
+            "compose": "题书名",
+            "start": "启程"
+        },
+        "stepCount": "第 {{step}} 步，共 3 步",
+        "filtersLabel": "模板分类",
+        "filters": {
+            "all": "全部",
+            "novel": "题材模板",
+            "sample": "示例样书",
+            "extension": "插件扩展"
+        },
+        "listLabel": "作品模板",
+        "emptyFilter": "这一类还没有模板",
+        "loading": "正在取模板",
+        "templatesFailed": "取不到作品模板：{{reason}}",
+        "retry": "重试",
+        "preview": "开箱预置",
+        "caption": {
+            "novel": "长篇",
+            "sample": "示例",
+            "extension": "扩展"
+        },
+        "compose": {
+            "title": "书名",
+            "description": "一句话简介",
+            "descriptionPlaceholder": "显示在书卡与列表里",
+            "color": "主题色",
+            "auto": "模板默认",
+            "custom": "自定义",
+            "options": "模板选项",
+            "location": "保存位置",
+            "browse": "浏览…",
+            "uploadCover": "上传封面…",
+            "replaceCover": "换封面…",
+            "removeCover": "移除封面",
+            "coverType": "只收 PNG、JPEG 或 WebP",
+            "coverTooLarge": "封面至多 5 MB",
+            "coverFormat": "封面：PNG、JPEG 或 WebP，至多 5 MB",
+            "coverLabel": "封面"
+        },
+        "start": {
+            "heading": "怎样启程？",
+            "writing": {
+                "title": "直接落笔",
+                "text": "进入写作景，从第一页写起。"
+            },
+            "world": {
+                "title": "先逛设定",
+                "text": "进入设定景，先看历法与示例条目。"
+            },
+            "agent": {
+                "title": "和 AI 一起开书",
+                "text": "进入 Agent 景，让搭子陪你起个头。"
+            }
+        },
+        "next": "下一步",
+        "back": "上一步",
+        "create": "创建并进入",
+        "quickBlank": "快速新建空白作品…",
+        "installSample": "一键装入书架并打开",
+        "createTemplateUnavailable": "这个模板现在用不了，请换一个模板或刷新后再试",
+        "createTemplateOptions": "模板选项不合规，请检查后再试",
+        "createTemplateFailed": "模板初始化失败，没有建出作品：{{reason}}",
+        "sampleInstalling": "正在装入…",
+        "empty": {
+            "create": {
+                "title": "新建作品",
+                "text": "选题材模板、空白手稿或插件扩展，定制装帧与初始设定。",
+                "foot": "打开模板建书台"
+            },
+            "sample": {
+                "title": "体验样书《星瑕》",
+                "text": "官方示例工程：三章正文与完整设定条目，一键装入。",
+                "foot": "一键装入并打开"
+            },
+            "open": {
+                "title": "打开已有作品",
+                "text": "把已经写了一些的作品文件夹加到书架上，无需转换格式。",
+                "foot": "选一个文件夹"
+            }
+        }
     }
 }

@@ -5,7 +5,7 @@
 
 # ProjectInfoDialog
 
-新建作品与编辑作品信息共用的模态对话框（[书架页](../../../../../../../docs/specs/workbench/bookshelf.md) 输出 11、13）：nb-ui [`ModalDialog`](../../../../../../nb-ui/src/components/feedback/ModalDialog.md)，700px 宽（窄容器里收窄），居中、不能拖动。这是书架的例外：新建作品与作品信息保持居中模态，不改成浮动窗口（开发者 2026-10-11 定，2026-12-08 确认）。只收集与校验输入：书名必填、至多 80 个字符；简介至多 500 个字符；主题色是 `#rrggbb` 或自动。提交交给宿主。
+快速新建作品与编辑作品信息共用的模态对话框（[书架页](../../../../../../../docs/specs/workbench/bookshelf.md) 输出 11、13；新建的主入口是 [`TemplateStudioDialog`](TemplateStudioDialog.md)，本对话框的新建模式是它页脚“快速新建空白作品…”的出口，不带模板）：nb-ui [`ModalDialog`](../../../../../../nb-ui/src/components/feedback/ModalDialog.md)，700px 宽（窄容器里收窄），居中、不能拖动。这是书架的例外：新建作品与作品信息保持居中模态，不改成浮动窗口（开发者 2026-10-11 定，2026-12-08 确认）。只收集与校验输入：书名必填、至多 80 个字符；简介至多 500 个字符；主题色是 `#rrggbb` 或自动。提交交给宿主。
 
 ## 布局
 

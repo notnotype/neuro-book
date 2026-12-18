@@ -43,6 +43,9 @@ export const CANON_SCENE_ID = "nbook.scene.canon";
 export const AGENT_SCENE_ID = "nbook.scene.agent";
 export const DEFAULT_SCENE_ID = WRITING_SCENE_ID;
 
+/** 书架建好作品后用来指定打开时先落在哪个场景的地址参数（`web/launch-scene.ts`）；值是名字，不是场景 id。 */
+export const LAUNCH_SCENE_PARAM = "scene";
+
 /** 内置插件的常用视图与隐式容器 id 常量，只作声明引用，不引入运行时跨插件依赖。 */
 const CANON_CHAPTERS_VIEW = "nbook.canon.chapters";
 const CANON_ENTRIES_VIEW = "nbook.canon.entries";

@@ -21,8 +21,8 @@ function item(id: string, title: string): ShelfItem {
     };
 }
 
-function mountCards(items: ShelfItem[], activeId: string | null = null) {
-    return mount(ShelfCards, {global, props: {items, activeId, now: NOW, coverSrc: () => null, library: "/home/writer/Documents/NeuroBook"}, attachTo: document.body});
+function mountCards(items: ShelfItem[], extra: {readonly activeId?: string | null; readonly sample?: boolean} = {}) {
+    return mount(ShelfCards, {global, props: {items, activeId: extra.activeId ?? null, now: NOW, coverSrc: () => null, library: "/home/writer/Documents/NeuroBook", sample: extra.sample ?? false}, attachTo: document.body});
 }
 
 describe("ShelfCards", () => {
@@ -51,7 +51,7 @@ describe("ShelfCards", () => {
     });
 
     it("末尾的“新建作品”占位是列表框的最后一个选项：End 与方向键走得到，回车发 create，不改选中；点它发 create", async () => {
-        const wrapper = mountCards([item("a", "甲"), item("b", "乙")], "b");
+        const wrapper = mountCards([item("a", "甲"), item("b", "乙")], {activeId: "b"});
         const grid = wrapper.get("[role='listbox']");
         const placeholder = wrapper.get("[data-shelf-create-card]");
         expect(placeholder.attributes("role")).toBe("option");
@@ -76,14 +76,24 @@ describe("ShelfCards", () => {
         wrapper.unmount();
     });
 
-    it("空书架：两张待写的书，写明作品目录；点它们发 create 与 add-existing", async () => {
-        const wrapper = mountCards([]);
+    it("空书架：三张待写的书（新建、体验样书、打开已有），点它们发 create、create-sample 与 add-existing；没有样书时只有两张", async () => {
+        const wrapper = mountCards([], {sample: true});
         expect(wrapper.find("[role='listbox']").exists()).toBe(false);
-        expect(wrapper.get("[data-shelf-empty]").text()).toContain("/home/writer/Documents/NeuroBook");
+        expect(wrapper.findAll(".shelf-ghost")).toHaveLength(3);
+        expect(wrapper.get("[data-shelf-empty]").attributes("style")).toContain("--empty-columns: 3");
+        expect(wrapper.get("[data-shelf-sample]").text()).toContain("星瑕");
         await wrapper.get("[data-shelf-create]").trigger("click");
+        await wrapper.get("[data-shelf-sample]").trigger("click");
         await wrapper.get("[data-shelf-add]").trigger("click");
         expect(wrapper.emitted("create")).toHaveLength(1);
+        expect(wrapper.emitted("create-sample")).toHaveLength(1);
         expect(wrapper.emitted("add-existing")).toHaveLength(1);
+        await wrapper.setProps({sampleBusy: true});
+        expect(wrapper.get("[data-shelf-sample]").attributes("disabled")).toBeDefined();
+        await wrapper.setProps({sample: false, sampleBusy: false});
+        expect(wrapper.findAll(".shelf-ghost")).toHaveLength(2);
+        expect(wrapper.find("[data-shelf-sample]").exists()).toBe(false);
+        expect(wrapper.get("[data-shelf-empty]").attributes("style")).toContain("--empty-columns: 2");
         wrapper.unmount();
     });
 });

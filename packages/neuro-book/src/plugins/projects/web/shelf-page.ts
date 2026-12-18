@@ -17,12 +17,14 @@ import type {Text, TextParams} from "@notnotype/nb-ui/text";
 import type {TextPort} from "@notnotype/nb-ui/text-port";
 
 import type {NotificationHandle, Notifications} from "nbook/plugins/workbench/shared/contracts";
+import {LAUNCH_SCENE_PARAM} from "nbook/plugins/workbench/shared/scenes";
 import type {WindowNavigation} from "nbook/shared/host";
 import type {SettingsService} from "nbook/shared/settings";
 
 import {librarySetting, projectsRemoteContract} from "../shared/contracts";
+import type {TemplateInfo} from "../shared/contracts";
 import {projectDirectoryName} from "../shared/directory-name";
-import {projectUrl} from "../shared/project-url";
+import {projectUrl, projectUrlWithScene} from "../shared/project-url";
 import type {ShelfItem} from "../shared/shelf";
 import {projectsText} from "../shared/text";
 import type {ProjectsTextKey} from "../shared/text";
@@ -36,6 +38,9 @@ import type {ShelfView} from "./shelf-preferences";
 /** 页面可见时的刷新间隔。 */
 export const SHELF_REFRESH_MS = 30_000;
 
+/** 打开作品时先落的场景：写作、设定、和 AI 一起（工作台 `web/launch-scene.ts` 认的三个名字）。 */
+export type LaunchScene = "writing" | "world" | "agent";
+
 export type ShelfActionOutcome = {readonly ok: true} | {readonly ok: false; readonly message: string};
 
 export interface ProjectInfoValues {
@@ -45,6 +50,15 @@ export interface ProjectInfoValues {
 }
 
 export type ProjectInfoField = "title" | "description" | "location";
+
+/** 带模板新建时选的模板与选项值（docs/specs/runtime/projects.md 输出 32）。 */
+export interface ProjectTemplateChoice {
+    readonly id: string;
+    readonly options?: Readonly<Record<string, string | boolean>>;
+}
+
+/** 可选模板的列表；取不到时原因已按当前语言写好、通知已发。 */
+export type TemplateListOutcome = {readonly ok: true; readonly templates: ReadonlyArray<TemplateInfo>} | {readonly ok: false; readonly message: string};
 
 /** 新建与修改的结果：失败时能在字段里改的带字段名；`field` 为 null 的失败已经发了通知。 */
 export type ProjectActionOutcome = {readonly ok: true; readonly id: string} | {readonly ok: false; readonly field: ProjectInfoField | null; readonly message: string};
@@ -109,15 +123,23 @@ export interface ShelfPage {
     focused(): void;
     /** 再取一次；在途时合并进在途的那次。`force` 作废在途的响应，等它结束后必定再发一次（写操作之后用）。 */
     refresh(force?: boolean): Promise<void>;
-    open(id: string): void;
+    /** 整页进入作品；给 `scene` 时工作台先落在那个场景（建书台的“启程方式”）。 */
+    open(id: string, scene?: LaunchScene): void;
+    /** 发一条失败通知（建书台这类没有字段可标红的地方，失败原因要让用户看见）。 */
+    announceFailure(message: string): void;
     openInNewWindow(id: string): void;
     continueWriting(id: string): void;
     /** 当前有效的作品目录；取不到时发通知并给 null。 */
     library(): Promise<LibraryInfo | null>;
     /** 列一个目录（null 或空白为作品目录）；失败原因已按当前语言写好，给选择器显示。 */
     browse(path: string | null): Promise<BrowseOutcome>;
-    /** 新建：`parent` 是用户在窗口里给的目录。成功后书架刷新、新作品被选中。 */
-    create(values: ProjectInfoValues, parent: string): Promise<ProjectActionOutcome>;
+    /** 当前可选的作品模板（输出 30、31）；模板建书台打开时取一次。失败时不发通知，由建书台在原位说明。 */
+    templates(): Promise<TemplateListOutcome>;
+    /**
+     * 新建：`parent` 是用户在窗口里给的目录；带 `template` 时服务端按模板初始化（主题色取模板的封面预设，`values.color` 只在用户
+     * 改成别的颜色时给）。成功后书架刷新、新作品被选中。
+     */
+    create(values: ProjectInfoValues, parent: string, template?: ProjectTemplateChoice): Promise<ProjectActionOutcome>;
     update(id: string, values: ProjectInfoValues): Promise<ProjectActionOutcome>;
     /** 上传或移除封面；失败发通知。成功后书架刷新。 */
     setCover(id: string, change: ProjectCoverChange): Promise<boolean>;
@@ -288,7 +310,8 @@ export function createShelfPage(host: ShelfPageHost): ShelfPage {
             if (visible) void refresh();
         },
         refresh,
-        open: (id) => navigateTo(id, (item) => projectUrl(item.name)),
+        open: (id, scene) => navigateTo(id, (item) => (scene === undefined ? projectUrl(item.name) : projectUrlWithScene(item.name, scene, LAUNCH_SCENE_PARAM))),
+        announceFailure: (message) => void host.notifications.notify({tone: "error", message}),
         openInNewWindow: (id) => {
             const item = byId(id);
             if (item === null) return;
@@ -303,8 +326,19 @@ export function createShelfPage(host: ShelfPageHost): ShelfPage {
             return null;
         },
         browse: (path) => browseDirectory(host.remote, path, host.text),
-        create: async (values, parent) => {
-            const result = await host.remote.create({title: values.title, ...(values.description === "" ? {} : {description: values.description}), parent});
+        templates: async () => {
+            const result = await host.remote.templates({});
+            if (result.ok) return {ok: true, templates: result.value};
+            host.report("projects.templates-failed", `取作品模板失败：${result.code}`);
+            return {ok: false, message: t("studio.templatesFailed", {reason: transport(result.code, result.detail)})};
+        },
+        create: async (values, parent, template) => {
+            const result = await host.remote.create({
+                title: values.title,
+                ...(values.description === "" ? {} : {description: values.description}),
+                parent,
+                ...(template === undefined ? {} : {template: {id: template.id, ...(template.options === undefined ? {} : {options: template.options})}}),
+            });
             if (result.ok) {
                 nextActive = result.value.id;
                 activeId.value = result.value.id;
@@ -328,6 +362,15 @@ export function createShelfPage(host: ShelfPageHost): ShelfPage {
                     return {ok: false, field: "title", message: t("shelf.createExists", {path: detail?.path ?? ""})};
                 case "write-failed":
                     return {ok: false, field: "location", message: t("shelf.createWriteFailed", {reason: detail?.detail ?? ""})};
+                case "unknown-template":
+                case "template-unavailable":
+                    return {ok: false, field: null, message: notified("error", "studio.createTemplateUnavailable")};
+                case "invalid-template-options":
+                    return {ok: false, field: null, message: notified("error", "studio.createTemplateOptions")};
+                case "template-failed":
+                    // 目录已由服务端整个删掉，什么也没留下：可以直接再试。
+                    host.report("projects.template-failed", `模板初始化失败：${detail?.detail ?? ""}`);
+                    return {ok: false, field: null, message: notified("error", "studio.createTemplateFailed", {reason: detail?.detail ?? ""})};
                 case "register-failed":
                     return {ok: false, field: null, message: notified("error", "shelf.createRegisterFailed", {path: detail?.path ?? "", reason: registerFailureReason(host.text, detail?.reason ?? "")})};
                 case "unknown-outcome": {

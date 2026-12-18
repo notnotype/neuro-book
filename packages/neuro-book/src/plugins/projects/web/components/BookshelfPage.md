@@ -29,8 +29,11 @@ type Props = {
     view: "cards" | "list";
     sort: "recent" | "title" | "words";
     activeId: string | null;
-    /** 作品目录，空书架的“新建作品”卡上写它。 */
+    /** 作品目录，书架末尾“新建作品”占位上写它。 */
     library: string;
+    /** 空书架里是否有“体验样书”那一张（模板服务列得出示例书），以及它正在装入。原样交给 `ShelfCards`。 */
+    sample?: boolean;
+    sampleBusy?: boolean;
     /** 一部作品的封面图地址；没有封面为 null。 */
     coverSrc: (item: ShelfItem) => string | null;
     /** 本页的设置窗口开着（公开状态 `nbook.settings/windowOpen`）：齿轮画成按下（`aria-pressed`）。缺省 false。 */
@@ -41,7 +44,7 @@ type Props = {
 type Emits = {
     "update:view": [view]; "update:sort": [sort]; "update:activeId": [id: string];
     continue: [id: string]; open: [id: string]; "open-new-window": [id: string]; edit: [id: string]; remove: [id: string];
-    create: []; "add-existing": []; retry: [];
+    create: []; "create-sample": []; "add-existing": []; retry: [];
     /** 点了齿轮。 */
     "open-settings": [];
 };

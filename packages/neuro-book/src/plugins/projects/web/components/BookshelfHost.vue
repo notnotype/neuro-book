@@ -4,6 +4,8 @@
  * 窗口焦点带来的刷新。模型由 `bookshelf-home.ts` 按挂载创建。
  */
 import {AlertDialog} from "@notnotype/nb-ui/components";
+import {useText} from "@notnotype/nb-ui/text-port";
+import {textOf} from "nbook/shared/localized-text";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref} from "vue";
 import type {Component} from "vue";
 
@@ -13,12 +15,16 @@ import {projectCoverUrl} from "../../shared/cover";
 import {projectDisplayName} from "../../shared/shelf";
 import type {ShelfItem} from "../../shared/shelf";
 import {useProjectsText} from "../text";
-import type {LibraryInfo, ProjectInfoField, ShelfPage} from "../shelf-page";
+import type {TemplateInfo} from "../../shared/contracts";
+import type {LaunchScene, LibraryInfo, ProjectActionOutcome, ProjectCoverChange, ProjectInfoField, ProjectTemplateChoice, ShelfPage} from "../shelf-page";
+import {defaultStartMode, sampleBookTitle} from "../studio-model";
 import BookshelfPage from "./BookshelfPage.vue";
 import PathPickerDialog from "./PathPickerDialog.vue";
 import type {PathPickerSource} from "./PathPickerDialog.vue";
 import ProjectInfoDialog from "./ProjectInfoDialog.vue";
 import type {ProjectInfoSubmit} from "./ProjectInfoDialog.vue";
+import TemplateStudioDialog from "./TemplateStudioDialog.vue";
+import type {StudioSubmit} from "./TemplateStudioDialog.vue";
 
 defineOptions({name: "BookshelfHost"});
 
@@ -31,6 +37,7 @@ const props = defineProps<{
 }>();
 
 const text = useProjectsText();
+const port = useText();
 
 const shelf = ref<InstanceType<typeof BookshelfPage> | null>(null);
 /** 最近一次取到的作品目录：空书架的卡上写它，新建窗口从它开始。 */
@@ -47,6 +54,17 @@ const infoInitial = computed(() => {
     if (current === null) return {title: "", description: "", color: null, coverSrc: null};
     return {id: current.id, title: current.title ?? "", description: current.description ?? "", color: current.color, coverSrc: coverSrc(current)};
 });
+
+/** 模板建书台：null 为还没取到。取一次放着，建书台与空书架的“体验样书”共用。 */
+const templates = ref<ReadonlyArray<TemplateInfo> | null>(null);
+const templatesError = ref("");
+const studioOpen = ref(false);
+const studioBusy = ref(false);
+const studioStatus = ref("");
+const studioFieldErrors = ref<Partial<Record<ProjectInfoField, string>>>({});
+/** 一键装入示例书在进行中：空书架的样书卡据此停用。 */
+const sampleBusy = ref(false);
+const sampleTemplate = computed(() => templates.value?.find((template) => template.group === "sample") ?? null);
 
 type PickerState = {readonly mode: "project"} | {readonly mode: "directory"; readonly initialPath: string | null};
 const picker = ref<PickerState | null>(null);
@@ -69,6 +87,7 @@ onMounted(() => {
     window.addEventListener("focus", onFocus);
     onVisibility();
     void loadLibrary();
+    void loadTemplates();
 });
 
 onBeforeUnmount(() => {
@@ -83,9 +102,26 @@ async function loadLibrary(): Promise<LibraryInfo | null> {
     return current;
 }
 
+async function loadTemplates(): Promise<void> {
+    templatesError.value = "";
+    const result = await props.page.templates();
+    if (result.ok) templates.value = result.templates;
+    else templatesError.value = result.message;
+}
+
+/** 所有“新建作品”入口（顶部按钮、网格末尾占位、空书架的卡、键盘）都呼出模板建书台。 */
 async function startCreate(): Promise<void> {
     const current = await loadLibrary();
     infoLocation.value = current?.path ?? library.value?.path ?? "";
+    studioStatus.value = "";
+    studioFieldErrors.value = {};
+    studioOpen.value = true;
+    if (templates.value === null) void loadTemplates();
+}
+
+/** 建书台里的“快速新建空白作品…”：关掉建书台，开只有书名与简介的对话框（熟练作者的出口）。 */
+function startQuickBlank(): void {
+    studioOpen.value = false;
     fieldErrors.value = {};
     info.value = {mode: "create"};
 }
@@ -108,18 +144,79 @@ async function submitInfo(values: ProjectInfoSubmit): Promise<void> {
             return;
         }
         info.value = null;
-        // 封面与作品目录在作品建好之后再写：它们失败不影响作品本身，各自发通知。
-        let settled = values.cover.kind === "keep" || await props.page.setCover(outcome.id, values.cover);
-        if (current.mode === "create" && values.parent !== null && values.parent !== library.value?.path) {
-            settled = await props.page.rememberLibrary(values.parent) && settled;
-            await loadLibrary();
-        }
-        // 新建的作品直接打开（docs/specs/workbench/bookshelf.md 输出 11）。打开是整页离开：封面或作品目录没写成时留在书架上，
-        // 不然它们的失败通知随页面一起没了，用户看不到。
-        if (current.mode === "create" && settled) props.page.open(outcome.id);
+        if (current.mode === "create") await finishCreate(outcome.id, values.cover, values.parent ?? "");
+        else if (values.cover.kind !== "keep") await props.page.setCover(outcome.id, values.cover);
     } finally {
         infoBusy.value = false;
     }
+}
+
+/**
+ * 作品建好之后的收尾：封面与作品目录在作品建好之后再写，它们失败不影响作品本身，各自发通知；两步都成功才打开新作品
+ * （docs/specs/workbench/bookshelf.md 输出 11）。打开是整页离开：有一步没写成时留在书架上，不然它们的失败通知随页面一起没了。
+ */
+async function finishCreate(id: string, cover: ProjectCoverChange, parent: string, scene?: LaunchScene): Promise<void> {
+    let settled = cover.kind === "keep" || await props.page.setCover(id, cover);
+    if (parent !== "" && parent !== library.value?.path) {
+        settled = await props.page.rememberLibrary(parent) && settled;
+        await loadLibrary();
+    }
+    if (settled) props.page.open(id, scene);
+}
+
+/** 建书台提交：带模板新建，成功后收尾并按“启程方式”进入作品；失败留在建书台，原因写在页脚状态行。 */
+async function submitStudio(values: StudioSubmit): Promise<void> {
+    if (studioBusy.value) return;
+    studioBusy.value = true;
+    studioStatus.value = "";
+    studioFieldErrors.value = {};
+    try {
+        const outcome = await props.page.create({title: values.title, description: values.description, color: values.color}, values.parent, values.template);
+        if (!outcome.ok) {
+            studioStatus.value = outcome.message;
+            if (outcome.field !== null) studioFieldErrors.value = {[outcome.field]: outcome.message};
+            return;
+        }
+        studioOpen.value = false;
+        await finishCreate(outcome.id, values.cover, values.parent, values.scene);
+    } finally {
+        studioBusy.value = false;
+    }
+}
+
+/**
+ * 示例书一键装入（零表单）：书名取模板里的书名，建在作品目录下，成功后直接打开。没有字段可标红，所有失败都发通知：
+ * 同名目录已存在（已经装过一次）时通知里说明去处。从建书台与空书架的卡进来共用这条。
+ */
+async function installSample(choice: ProjectTemplateChoice, title: string, template: TemplateInfo | null): Promise<void> {
+    if (sampleBusy.value || studioBusy.value) return;
+    sampleBusy.value = true;
+    studioBusy.value = studioOpen.value;
+    studioStatus.value = "";
+    try {
+        const current = await loadLibrary();
+        const parent = current?.path ?? library.value?.path ?? "";
+        const outcome: ProjectActionOutcome = await props.page.create({title, description: "", color: null}, parent, choice);
+        if (!outcome.ok) {
+            if (outcome.field !== null) props.page.announceFailure(outcome.message);
+            else if (studioOpen.value) studioStatus.value = outcome.message;
+            return;
+        }
+        studioOpen.value = false;
+        props.page.open(outcome.id, defaultStartMode(template));
+    } finally {
+        sampleBusy.value = false;
+        studioBusy.value = false;
+    }
+}
+
+const onStudioSample = (values: {readonly template: ProjectTemplateChoice; readonly title: string}): Promise<void> => installSample(values.template, values.title, templates.value?.find((template) => template.id === values.template.id) ?? null);
+
+/** 空书架的“体验样书”卡：书名取示例模板标题里的书名。 */
+function onSampleCard(): Promise<void> {
+    const template = sampleTemplate.value;
+    if (template === null) return Promise.resolve();
+    return installSample({id: template.id}, sampleBookTitle(textOf(template.title, port.locale.value)), template);
 }
 
 function browseLocation(): void {
@@ -182,6 +279,8 @@ async function confirmRemove(): Promise<void> {
         :sort="page.sort.value"
         :active-id="page.activeId.value"
         :library="library?.path ?? ''"
+        :sample="sampleTemplate !== null"
+        :sample-busy="sampleBusy"
         :cover-src="coverSrc"
         :settings-open="settingsOpen"
         @update:view="page.setView"
@@ -194,8 +293,24 @@ async function confirmRemove(): Promise<void> {
         @remove="askRemove"
         @create="startCreate"
         @add-existing="startAddExisting"
+        @create-sample="onSampleCard"
         @retry="page.refresh(true)"
         @open-settings="page.runCommand(TOGGLE_SETTINGS_COMMAND)"
+    />
+    <TemplateStudioDialog
+        v-model:location="infoLocation"
+        :open="studioOpen"
+        :templates="templates"
+        :templates-error="templatesError"
+        :busy="studioBusy"
+        :status="studioStatus"
+        :field-errors="studioFieldErrors"
+        @submit="submitStudio"
+        @install-sample="onStudioSample"
+        @cancel="studioOpen = false"
+        @browse-location="browseLocation"
+        @retry-templates="loadTemplates"
+        @quick-blank="startQuickBlank"
     />
     <ProjectInfoDialog
         v-model:location="infoLocation"

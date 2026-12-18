@@ -1,5 +1,5 @@
 /**
- * 书架页在真实 Chrome 中的验收（docs/specs/workbench/bookshelf.md 验收 1、3、4、5、7、8、9、13）：生产构建的后端与前端，真实的项目目录、
+ * 书架页在真实 Chrome 中的验收（docs/specs/workbench/bookshelf.md 验收 1、3、4、5、7、8、9、13；模板建书台与空书架在 `bookshelf-templates.e2e.ts`）：生产构建的后端与前端，真实的项目目录、
  * 登记表、用户层配置与封面文件。项目 `book` 先登记好；第二个目录经“打开已有作品”的选择器登记；新作品建在缺省作品目录
  * （场地的 HOME 下的 Documents/NeuroBook）里。等页面上可观察的变化，不按时长等待。
  */
@@ -64,6 +64,17 @@ async function openShelf(page: Page): Promise<void> {
     await expect(page.locator("[data-shelf-cards]")).toBeVisible();
 }
 
+/**
+ * “新建作品”现在先呼出模板建书台；快速新建（只有书名与简介）是它页脚的出口（输出 11、23）。这里经建书台进入快速新建对话框。
+ */
+async function openQuickCreate(page: Page, trigger = "[data-shelf-create]"): Promise<void> {
+    await page.locator(trigger).click();
+    await expect(page.locator("[data-template-studio]")).toBeVisible();
+    await page.locator("[data-studio-quick-blank]").click();
+    await expect(page.locator("[data-template-studio]")).toHaveCount(0);
+    await expect(page.locator("[data-project-info]")).toBeVisible();
+}
+
 /** 卡片右上角的“更多”：悬停后才出现。 */
 async function more(page: Page, title: string, item: string): Promise<void> {
     await card(page, title).hover();
@@ -84,9 +95,9 @@ test("书架列出已登记的作品、尚未统计；案头没有写作记录�
     await expect(root(page)).toHaveAttribute("data-rpc-state", "online");
 });
 
-test("网格末尾与列表末行的“新建作品”打开新建窗口；键盘在网格里 End 再 Enter 同样打开，选中的作品不变（验收 8）", async ({page}) => {
+test("网格末尾与列表末行的“新建作品”打开模板建书台；键盘在网格里 End 再 Enter 同样打开，选中的作品不变（验收 8）", async ({page}) => {
     await openShelf(page);
-    const info = page.locator("[data-project-info]");
+    const info = page.locator("[data-template-studio]");
     await page.locator("[data-shelf-create-card]").click();
     await expect(info).toBeVisible();
     await page.locator("[data-project-cancel]").click();
@@ -100,6 +111,7 @@ test("网格末尾与列表末行的“新建作品”打开新建窗口；键�
     await page.keyboard.press("Enter");
     await expect(info).toBeVisible();
     await page.locator("[data-project-cancel]").click();
+    await expect(info).toHaveCount(0);
     await expect(card(page, "book")).toHaveAttribute("aria-selected", "true");
 
     await page.getByRole("radio", {name: "列表"}).click();
@@ -156,9 +168,8 @@ test("打开已有作品：经选择器输入路径进入并加入；编辑作�
 
 test("新建作品：缺省放进文档目录下的 NeuroBook（建出来）、带封面；同名目录已存在时书名标红、原因在页脚", async ({page}) => {
     await openShelf(page);
-    await page.locator("[data-shelf-create]").click();
+    await openQuickCreate(page);
     const window = page.locator("[data-project-info]");
-    await expect(window).toBeVisible();
     const library = join(home, "Documents", "NeuroBook");
     await expect(window.locator("[data-project-location-input] input")).toHaveValue(library);
     await window.locator("input[data-project-title], [data-project-title] input").fill("长夜行");
@@ -178,8 +189,7 @@ test("新建作品：缺省放进文档目录下的 NeuroBook（建出来）、�
     await expect(card(page, "长夜行")).toContainText("雪线以北的驿站。");
     await expect(card(page, "长夜行").locator("[data-book-cover] img")).toBeVisible();
 
-    await page.locator("[data-shelf-create]").click();
-    await expect(window).toBeVisible();
+    await openQuickCreate(page);
     const title = window.locator("input[data-project-title], [data-project-title] input");
     await title.fill("长夜行");
     await page.locator("[data-project-confirm]").click();
@@ -207,12 +217,12 @@ test("新建作品的对话框：没改过点遮罩关闭、改过先问放弃�
     // 左上角在两个对话框之外，落在最上层的遮罩上。
     const clickOutside = () => page.mouse.click(8, 8);
 
-    await page.locator("[data-shelf-create]").click();
+    await openQuickCreate(page);
     await expect(title).toBeFocused();
     await clickOutside();
     await expect(info).toHaveCount(0);
 
-    await page.locator("[data-shelf-create]").click();
+    await openQuickCreate(page);
     await title.fill("未命名的书");
     await clickOutside();
     // 改过之后点空白不直接关：先问“放弃没保存的修改？”，选“继续编辑”回到表单。

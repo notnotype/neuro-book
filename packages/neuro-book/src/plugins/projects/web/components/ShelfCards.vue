@@ -9,15 +9,19 @@ import BookCard from "./BookCard.vue";
 
 defineOptions({name: "ShelfCards"});
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     items: ReadonlyArray<ShelfItem>;
     activeId: string | null;
     now: string;
     /** 一部作品的封面图地址；没有封面为 null。 */
     coverSrc: (item: ShelfItem) => string | null;
-    /** 空书架时写在“新建作品”卡上的作品目录。 */
+    /** 非空书架末尾“新建作品”占位上写的作品目录。 */
     library: string;
-}>();
+    /** 空书架时是否有“体验样书”那一张（模板服务列得出示例书）。 */
+    sample?: boolean;
+    /** 样书正在装入：那张卡停用。 */
+    sampleBusy?: boolean;
+}>(), {sample: false, sampleBusy: false});
 
 const emit = defineEmits<{
     (event: "update:activeId", id: string): void;
@@ -27,6 +31,7 @@ const emit = defineEmits<{
     (event: "remove", id: string): void;
     (event: "create"): void;
     (event: "add-existing"): void;
+    (event: "create-sample"): void;
 }>();
 
 const text = useProjectsText();
@@ -143,24 +148,34 @@ function onPick(id: string): void {
             </span>
         </div>
     </div>
-    <div v-else class="shelf-cards shelf-cards--empty" data-shelf-cards data-shelf-empty>
-        <!-- 空书架：两张和书卡同样大小的“待写的书”，书架从空到有只是网格里多了几张卡。 -->
-        <button type="button" class="shelf-ghost" data-shelf-create @click="emit('create')">
-            <span class="shelf-ghost__slot" aria-hidden="true"><span class="shelf-ghost__plus">+</span></span>
-            <span class="shelf-ghost__text">
-                <span class="shelf-ghost__title">{{ text('shelfCards.create') }}</span>
-                <span class="shelf-ghost__blurb">{{ text('shelfCards.createText') }}</span>
-                <span class="shelf-ghost__foot">{{ text('shelfCards.createWhere', {library}) }}</span>
-            </span>
-        </button>
-        <button type="button" class="shelf-ghost" data-shelf-add @click="emit('add-existing')">
-            <span class="shelf-ghost__slot" aria-hidden="true"><span class="i-lucide-folder shelf-ghost__folder"></span></span>
-            <span class="shelf-ghost__text">
-                <span class="shelf-ghost__title">{{ text('shelfCards.open') }}</span>
-                <span class="shelf-ghost__blurb">{{ text('shelfCards.openText') }}</span>
-                <span class="shelf-ghost__foot">{{ text('shelfCards.openWhere') }}</span>
-            </span>
-        </button>
+    <div v-else class="shelf-empty">
+        <div class="shelf-cards shelf-cards--empty" :style="{'--empty-columns': String(sample ? 3 : 2)}" data-shelf-cards data-shelf-empty>
+            <!-- 空书架：三张严格等宽等高的“待写的书”（新建、体验样书、打开已有），书架从空到有只是网格里多了几张卡。样书只在模板服务列得出示例书时才有。 -->
+            <button type="button" class="shelf-ghost" data-shelf-create @click="emit('create')">
+                <span class="shelf-ghost__slot" aria-hidden="true"><span class="shelf-ghost__plus">+</span></span>
+                <span class="shelf-ghost__text">
+                    <span class="shelf-ghost__title">{{ text('studio.empty.create.title') }}</span>
+                    <span class="shelf-ghost__blurb">{{ text('studio.empty.create.text') }}</span>
+                    <span class="shelf-ghost__foot">{{ text('studio.empty.create.foot') }}</span>
+                </span>
+            </button>
+            <button v-if="sample" type="button" class="shelf-ghost" :disabled="sampleBusy" :aria-busy="sampleBusy" data-shelf-sample @click="emit('create-sample')">
+                <span class="shelf-ghost__slot" aria-hidden="true"><span class="i-lucide-book-marked shelf-ghost__icon"></span></span>
+                <span class="shelf-ghost__text">
+                    <span class="shelf-ghost__title">{{ text('studio.empty.sample.title') }}</span>
+                    <span class="shelf-ghost__blurb">{{ text('studio.empty.sample.text') }}</span>
+                    <span class="shelf-ghost__foot">{{ text(sampleBusy ? 'studio.sampleInstalling' : 'studio.empty.sample.foot') }}</span>
+                </span>
+            </button>
+            <button type="button" class="shelf-ghost" data-shelf-add @click="emit('add-existing')">
+                <span class="shelf-ghost__slot" aria-hidden="true"><span class="i-lucide-folder shelf-ghost__folder"></span></span>
+                <span class="shelf-ghost__text">
+                    <span class="shelf-ghost__title">{{ text('studio.empty.open.title') }}</span>
+                    <span class="shelf-ghost__blurb">{{ text('studio.empty.open.text') }}</span>
+                    <span class="shelf-ghost__foot">{{ text('studio.empty.open.foot') }}</span>
+                </span>
+            </button>
+        </div>
     </div>
 </template>
 
@@ -192,6 +207,11 @@ function onPick(id: string): void {
     box-shadow: var(--page-lift, var(--elevation-flat));
 }
 
+.shelf-ghost:disabled {
+    cursor: progress;
+    opacity: 0.6;
+}
+
 .shelf-ghost:focus-visible,
 .shelf-ghost--active {
     outline: none;
@@ -206,6 +226,41 @@ function onPick(id: string): void {
     aspect-ratio: 2 / 3;
     border: 1.5px dashed color-mix(in srgb, var(--text-main) 24%, transparent);
     border-radius: 4px;
+    color: var(--text-muted);
+}
+
+/* 空书架：三张卡严格等宽（没有样书时两列）、同一行里等高；所在列宽不足 720px 时压成一列（与书架页的窄屏阈值一致）。
+   卡里是竖排：图标块在上、文字在下，三列在 720px 宽时每张也放得下。 */
+.shelf-empty {
+    container-type: inline-size;
+}
+
+.shelf-cards--empty {
+    grid-template-columns: repeat(var(--empty-columns, 3), minmax(0, 1fr));
+}
+
+@container (max-width: 719px) {
+    .shelf-cards--empty {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.shelf-cards--empty .shelf-ghost {
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.shelf-cards--empty .shelf-ghost__slot {
+    width: 44px;
+    border: var(--border-w) solid color-mix(in srgb, var(--text-main) 14%, transparent);
+    border-radius: 12px;
+    aspect-ratio: 1;
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
+}
+
+.shelf-ghost__icon {
+    width: 26px;
+    height: 26px;
     color: var(--text-muted);
 }
 
