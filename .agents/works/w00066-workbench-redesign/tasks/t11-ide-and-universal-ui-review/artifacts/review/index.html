@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>IDE 工作台 × Bot 去处 × 设置/表单/对话框 · 第 3 轮自由创意盲评（v3）</title>
+<title>IDE 工作台 × 通用设置/表单/对话框 · 第 4 轮终极融合定稿（v4）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
@@ -20,21 +20,6 @@
     background: var(--bg-panel, #fffcf5);
     border: 1px solid var(--divider, rgba(43,38,32,0.1));
     border-radius: 14px;
-  }
-  .tab-btn {
-    border: 1px solid var(--divider, rgba(43,38,32,0.14));
-    background: transparent;
-    color: var(--text-main, #2b2620);
-    border-radius: 10px;
-    padding: 8px 14px;
-    font-size: 13px;
-    cursor: pointer;
-    transition: border-color .15s ease, background-color .15s ease, color .15s ease;
-  }
-  .tab-btn[data-active="true"] {
-    border-color: var(--accent-main, #2b5f7e);
-    background: color-mix(in srgb, var(--accent-main, #2b5f7e) 10%, var(--bg-panel, #fffcf5));
-    font-weight: 600;
   }
   .shot-card {
     background: var(--bg-panel, #fffcf5);
@@ -74,204 +59,95 @@
     display: none; align-items: center; justify-content: center; padding: 24px;
   }
   .modal-img-bg.open { display: flex; }
-  .pane-hidden { display: none; }
 </style>
 </head>
 <body data-nbdev-ui="custom">
 <main class="max-w-[1440px] mx-auto px-5 py-7 space-y-8">
   <header class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
     <div>
-      <h1 class="serif text-2xl font-semibold tracking-tight">IDE 工作台 × Bot（星璃）去处 × 通用设置/弹窗 · 第 3 轮自由创意盲评（v3）</h1>
-      <p class="text-sm mt-1 opacity-70">彻底解绑配色与局部束缚、短提示词放手发散：三位独立主创以真机与方案 D 边界感为基石，全部把设置锚定在左侧 Activity Bar 左下角，并彻底把 Bot 从右侧边栏解放出来</p>
+      <h1 class="serif text-2xl font-semibold tracking-tight">IDE 工作台 × 通用设置 / 表单 / 对话框 · 第 4 轮终极融合定稿（v4）</h1>
+      <p class="text-sm mt-1 opacity-70">全面吸纳你 v3 的 6 条定调：回归暖米黄纸墨主调、严格落回真实 IDE View Container 架构（Bot 归位右侧辅助栏、消灭无根“本章小抄”、稿底彻底留白给未来 Inline AI）、左下角修正为标准齿轮、融合席位 1 设置右侧内容与三类精工弹窗</p>
     </div>
     <div class="flex flex-wrap gap-2 text-xs opacity-75">
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">3 套原创配色体系</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">Bot 不占右侧小抄</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">设置归位左下角</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">15 张 2× 实机图</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">暖米黄纸墨主调</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">真 IDE View Container</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">Bot 归位右侧辅助栏</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">标准齿轮设置入口</span>
     </div>
   </header>
 
-  <!-- 三席位速览 -->
-  <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
-    <div class="panel p-4 space-y-1.5 cursor-pointer" onclick="switchTab('1')">
-      <div class="flex items-center justify-between">
-        <span class="font-semibold text-sm">席位 1 · 松烟瓷 × 星璃三海拔伴写</span>
-        <span class="text-xs opacity-60">松烟瓷 / 霜杏朱砂 / 寒砚夜</span>
-      </div>
-      <p class="text-xs opacity-75 leading-relaxed">青瓷绿底配紫曜星璃色。星璃不占右栏，分<strong>稿底泊位 → 段落行内笺边红绿 Diff → 贴底/浮舟伴写台</strong>三层海拔，自动吸纳右侧认知误信上下文。</p>
-    </div>
-    <div class="panel p-4 space-y-1.5 cursor-pointer" onclick="switchTab('2')">
-      <div class="flex items-center justify-between">
-        <span class="font-semibold text-sm">席位 2 · 青瓷素笺 × 案头三态浮笺</span>
-        <span class="text-xs opacity-60">青瓷素笺 / 霁月霜蓝 / 松烟夜研</span>
-      </div>
-      <p class="text-xs opacity-75 leading-relaxed">沉稳松青墨韵 + 暖赭边注编号。星璃以<strong>静默底缘泊位 / 贴底浮笺 / 可拖拽自由浮窗 + 划词微条</strong>依附稿纸，支持一键写入指定段或存为边注。</p>
-    </div>
-    <div class="panel p-4 space-y-1.5 cursor-pointer" onclick="switchTab('3')">
-      <div class="flex items-center justify-between">
-        <span class="font-semibold text-sm">席位 3 · 天青玉笺 × 栖星锚定伴写</span>
-        <span class="text-xs opacity-60">天青玉笺 / 松烟素笺 / 砚海夜灯</span>
-      </div>
-      <p class="text-xs opacity-75 leading-relaxed">汝瓷天青配星紫微光。星璃栖息稿纸底缘并可在设置里自由选「稿纸底缘 / 仅快捷键」，呼出时精准<strong>锚定当前段</strong>联动右侧误信并支持脱离悬浮。</p>
-    </div>
-  </section>
-
-  <!-- 1. 三套活原型切换试玩 -->
+  <!-- 1. 终极融合活原型试玩 -->
   <section class="panel overflow-hidden">
     <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
-      <div class="flex flex-wrap gap-2">
-        <button type="button" id="btn-1" class="tab-btn" data-active="true" onclick="switchTab('1')" data-nbdev-skip>试玩席位 1 · 松烟瓷 × 三海拔伴写</button>
-        <button type="button" id="btn-2" class="tab-btn" data-active="false" onclick="switchTab('2')" data-nbdev-skip>试玩席位 2 · 青瓷素笺 × 案头浮笺</button>
-        <button type="button" id="btn-3" class="tab-btn" data-active="false" onclick="switchTab('3')" data-nbdev-skip>试玩席位 3 · 天青玉笺 × 栖星锚定</button>
+      <div class="text-xs opacity-75">
+        试玩路径：点最右辅助活动栏在 <strong>AI 助手（星璃）</strong> / <strong>故事辅助（3 折叠有根视图）</strong> / <strong>批注与修订</strong> 间切换 → 点最左 Activity Bar 切 <strong>作品文件 / 故事与大纲 / 全文检索</strong> → 点<strong>左下角标准齿轮</strong>开悬浮设置窗（试切 4 套纸墨与字号样张）→ 点底栏<strong>导出成书 / 接入模型 / 移除章节</strong>体验 3 类弹窗。
       </div>
-      <button type="button" id="btn-fs" class="btn-quiet" onclick="openCurrentFs()" data-nbdev-skip>全屏试玩当前方案</button>
+      <button type="button" class="btn-quiet shrink-0" onclick="openFs()" data-nbdev-skip>全屏试玩终稿</button>
     </div>
-
-    <div id="pane-1">
-      <div class="px-4 py-2 text-xs opacity-70 border-b border-[var(--divider,rgba(0,0,0,0.06))]">
-        席位 1 试玩：点第 2 段右缘紫色星标看<strong>笺边批笺（红绿 Diff 采纳）</strong>→ 点底缘「唤星璃 Ctrl+K」体验<strong>伴写浮舟（浮舟/底栏切换）</strong>→ 点左下角齿轮开设置（切松烟瓷/霜杏朱砂/寒砚夜）→ 试开导出/模型/删除弹窗。
-      </div>
-      <div data-nbdev-embed="r3/1/r3-concept-1.html" data-height="800"></div>
-    </div>
-
-    <div id="pane-2" class="pane-hidden">
-      <div class="px-4 py-2 text-xs opacity-70 border-b border-[var(--divider,rgba(0,0,0,0.06))]">
-        席位 2 试玩：点段落右侧暖赭色 <strong>1</strong> 或底缘 <strong>星璃 ⌘J</strong> 展开案头浮笺，试切「贴底 / 浮窗」并点「写入第 4 段」→ 点左下角齿轮开偏好设置（切青瓷素笺/霁月霜蓝/松烟夜研）→ 试开导出/模型/确认弹窗。
-      </div>
-      <div data-nbdev-embed="r3/2/r3-concept-2.html" data-height="800"></div>
-    </div>
-
-    <div id="pane-3" class="pane-hidden">
-      <div class="px-4 py-2 text-xs opacity-70 border-b border-[var(--divider,rgba(0,0,0,0.06))]">
-        席位 3 试玩：点底缘<strong>星璃栖星胶囊</strong>或 <strong>⌘K</strong> 看段落锚定 + 联动右侧星瑾误信的伴写浮台 → 点左下角齿轮开设置（含「星璃默认栖息位」开关与三套主题）→ 试开导出/模型/确认弹窗。
-      </div>
-      <div data-nbdev-embed="r3/3/r3-concept-3.html" data-height="800"></div>
-    </div>
+    <div data-nbdev-embed="r4/r4-ide-grounded-final.html" data-height="800"></div>
   </section>
 
-  <!-- 2. 三席位 15 张 2× 实机验收图 -->
-  <section class="space-y-6">
-    <div class="space-y-3">
-      <h2 class="text-base font-semibold">席位 1 · 松烟瓷 × 星璃三海拔伴写（5 态实机图，点图放大）</h2>
-      <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3">
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/1/shots/01-ide-light.webp','席位 1：松烟瓷亮色 IDE + 稿底星璃静默泊位')">
-          <img src="r3/1/shots/01-ide-light.webp" alt="席位 1 IDE" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">松烟瓷 · IDE 亮态</figcaption>
-        </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/1/shots/02-bot-interaction.webp','席位 1：行内笺边 Diff 批笺 + 底部伴写浮舟')">
-          <img src="r3/1/shots/02-bot-interaction.webp" alt="席位 1 Bot 交互" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">星璃三海拔伴写交互</figcaption>
-        </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/1/shots/03-settings-forms.webp','席位 1：左下角触发的偏好设置窗（3 原创主题）')">
-          <img src="r3/1/shots/03-settings-forms.webp" alt="席位 1 设置窗" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">左下角设置窗与表单</figcaption>
-        </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/1/shots/04-dialogs.webp','席位 1：高频对话框（导出/模型/确认）')">
-          <img src="r3/1/shots/04-dialogs.webp" alt="席位 1 弹窗" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">通用对话框体系</figcaption>
-        </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/1/shots/05-ide-dark.webp','席位 1：寒砚夜暗色态')">
-          <img src="r3/1/shots/05-ide-dark.webp" alt="席位 1 暗色" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">寒砚夜暗色态</figcaption>
-        </figure>
-      </div>
-    </div>
-
-    <div class="space-y-3">
-      <h2 class="text-base font-semibold">席位 2 · 青瓷素笺 × 星璃案头浮笺（5 态实机图，点图放大）</h2>
-      <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3">
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/2/shots/01-ide-light.webp','席位 2：青瓷素笺亮色 IDE + 底缘泊位')">
-          <img src="r3/2/shots/01-ide-light.webp" alt="席位 2 IDE" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">青瓷素笺 · IDE 亮态</figcaption>
-        </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/2/shots/02-bot-interaction.webp','席位 2：星璃案头浮笺（贴底/浮窗 + 段落 Diff 写入）')">
-          <img src="r3/2/shots/02-bot-interaction.webp" alt="席位 2 Bot 交互" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">星璃三态案头浮笺</figcaption>
-        </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/2/shots/03-settings-forms.webp','席位 2：左下角偏好设置窗')">
-          <img src="r3/2/shots/03-settings-forms.webp" alt="席位 2 设置窗" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">左下角设置窗与表单</figcaption>
-        </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/2/shots/04-dialogs.webp','席位 2：高频对话框')">
-          <img src="r3/2/shots/04-dialogs.webp" alt="席位 2 弹窗" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">通用对话框体系</figcaption>
-        </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/2/shots/05-ide-dark.webp','席位 2：松烟夜研暗色态')">
-          <img src="r3/2/shots/05-ide-dark.webp" alt="席位 2 暗色" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">松烟夜研暗色态</figcaption>
-        </figure>
-      </div>
-    </div>
-
-    <div class="space-y-3">
-      <h2 class="text-base font-semibold">席位 3 · 天青玉笺 × 栖星锚定伴写（5 态实机图，点图放大）</h2>
-      <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3">
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/3/shots/01-ide-light.webp','席位 3：天青玉笺亮色 IDE + 稿底栖星胶囊')">
-          <img src="r3/3/shots/01-ide-light.webp" alt="席位 3 IDE" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">天青玉笺 · IDE 亮态</figcaption>
-        </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/3/shots/02-bot-interaction.webp','席位 3：锚定第 3 段联动误信的伴写浮台')">
-          <img src="r3/3/shots/02-bot-interaction.webp" alt="席位 3 Bot 交互" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">星璃栖星锚定伴写</figcaption>
-        </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/3/shots/03-settings-forms.webp','席位 3：左下角偏好设置窗（含星璃栖息位配置）')">
-          <img src="r3/3/shots/03-settings-forms.webp" alt="席位 3 设置窗" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">左下角设置窗与表单</figcaption>
-        </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/3/shots/04-dialogs.webp','席位 3：高频对话框')">
-          <img src="r3/3/shots/04-dialogs.webp" alt="席位 3 弹窗" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">通用对话框体系</figcaption>
-        </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/3/shots/05-ide-dark.webp','席位 3：砚海夜灯暗色态')">
-          <img src="r3/3/shots/05-ide-dark.webp" alt="席位 3 暗色" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">砚海夜灯暗色态</figcaption>
-        </figure>
-      </div>
+  <!-- 2. 5 张 2× 实机验收图 -->
+  <section class="space-y-3">
+    <h2 class="text-base font-semibold">R4 终极融合定稿 · 5 态 2× 实机验收图（点图放大）</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3">
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/01-ide-bot-container.webp','IDE 暖米黄亮态 · 右侧辅助栏「AI 助手 · 星璃」容器 + 纯净稿纸零底缘胶囊')">
+        <img src="r4/shots/01-ide-bot-container.webp" alt="IDE 右侧 AI 助手容器" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">IDE · 右侧「AI 助手」容器</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/02-ide-story-container.webp','IDE 暖米黄亮态 · 右侧辅助栏「故事辅助」有根容器（3 个可折叠子视图：此刻舞台态势 / 本章拍卡 / 伏笔与红线）')">
+        <img src="r4/shots/02-ide-story-container.webp" alt="IDE 右侧故事辅助容器" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">IDE · 右侧「故事辅助」容器</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/03-settings-forms.webp','左下角标准齿轮唤起悬浮设置窗 · 暖米黄纸墨 × 融合席位 1 右侧分组表单与实时样张')">
+        <img src="r4/shots/03-settings-forms.webp" alt="悬浮设置窗与表单" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">悬浮设置窗与表单</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/04-dialogs.webp','3 类通用对话框：导出与排印成书（含精装封样）、接入自定义 AI 服务、移除章节危险确认')">
+        <img src="r4/shots/04-dialogs.webp" alt="三类通用对话框" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">3 类通用对话框</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/05-ide-zhimoye-dark.webp','纸墨夜暗色态 · 暖炭护眼底色与完整 View Container 层次')">
+        <img src="r4/shots/05-ide-zhimoye-dark.webp" alt="纸墨夜暗色态" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">纸墨夜暗色态</figcaption>
+      </figure>
     </div>
   </section>
 
   <!-- 3. 拍板 -->
   <section class="panel p-5 space-y-4">
-    <div id="q-t11-r3-pick" data-nbdev-question="t11-r3-creative-pick" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <div id="q-t11-r4-final" data-nbdev-question="t11-r4-final-signoff" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
       <div class="mb-3">
-        <h2 class="text-base font-semibold">试玩完第 3 轮自由创意盲评（席位 1 / 2 / 3）后，对配色气质、Bot 去处与设置/弹窗怎么定夺？</h2>
-        <p class="text-xs opacity-70 mt-0.5">三套方案均在独立盲做中不约而同把星璃从右侧边栏解放出来、做成依附稿纸的轻盈伴写体系，并各具独特配色气质；选定方向或写下你要融合的细节即可推进真源码实装。</p>
+        <h2 class="text-base font-semibold">试玩完 R4 终极融合定稿后，是否锁定这套设计基准并推进 NeuroBook 真源码实装？</h2>
+        <p class="text-xs opacity-70 mt-0.5">注：`w00066/t10` 的 2 层极简顶栏与 4 套纸墨底座刚刚已合入本地 `master`（`208e1fe3f`），接下来真源码实装可重点攻克「设置窗口 + 通用表单（`nb-form`）+ 对话框（`ModalDialog`/`AlertDialog`）+ IDE 右侧容器归位」；如还想先专门评审「设置左侧导航列表」也可单开一轮短评审。</p>
       </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         <button type="button" class="choice-card"
-          data-nbdev-option="pick-r3-1"
-          data-nbdev-label="定案席位 1 · 松烟瓷 × 星璃三海拔伴写（稿底泊位 + 行内笺边 Diff + 浮舟/底栏）"
+          data-nbdev-option="approve-impl-now"
+          data-nbdev-label="定稿！直接按 R4 基准进 NeuroBook 真源码分波实装（先改设置窗/表单/对话框 + 右侧容器归位）（推荐）"
           data-nbdev-recommend
-          onclick="pick('t11-r3-creative-pick','pick-r3-1')">
-          <div class="font-medium text-sm">选席位 1 · 松烟瓷 × 三海拔伴写</div>
-          <div class="text-xs opacity-65 mt-1">紫曜星璃色辨识度极高，行内笺边红绿 Diff 与浮舟伴写层次最完整。</div>
+          onclick="pick('t11-r4-final-signoff','approve-impl-now')">
+          <div class="font-medium text-sm">定稿并进真源码实装（推荐）</div>
+          <div class="text-xs opacity-65 mt-1">结项 t11，立即按 R4 基准重构真实设置窗、通用表单、对话框与 IDE 右侧容器。</div>
         </button>
         <button type="button" class="choice-card"
-          data-nbdev-option="pick-r3-2"
-          data-nbdev-label="定案席位 2 · 青瓷素笺 × 星璃三态案头浮笺（静默泊位/贴底/可拖拽浮窗 + 暖赭边注）"
-          onclick="pick('t11-r3-creative-pick','pick-r3-2')">
-          <div class="font-medium text-sm">选席位 2 · 青瓷素笺 × 案头浮笺</div>
-          <div class="text-xs opacity-65 mt-1">松青配色最沉稳耐看，案头浮笺支持贴底/自由拖拽与「存为边注」。</div>
+          data-nbdev-option="review-settings-nav-first"
+          data-nbdev-label="大方向定稿，但先把「设置左侧导航列表」单独出 3 版小评审，再一起进真源码"
+          onclick="pick('t11-r4-final-signoff','review-settings-nav-first')">
+          <div class="font-medium text-sm">先专项评审「设置左侧列表」再实装</div>
+          <div class="text-xs opacity-65 mt-1">按你 v3 提到的，先针对设置窗左侧导航出 3 个方向挑完再动代码。</div>
         </button>
         <button type="button" class="choice-card"
-          data-nbdev-option="pick-r3-3"
-          data-nbdev-label="定案席位 3 · 天青玉笺 × 栖星锚定伴写（段落锚定 + 设置可配栖息位）"
-          onclick="pick('t11-r3-creative-pick','pick-r3-3')">
-          <div class="font-medium text-sm">选席位 3 · 天青玉笺 × 栖星锚定</div>
-          <div class="text-xs opacity-65 mt-1">汝瓷青调温润通透，星璃栖息位可在偏好设置里一键切「稿底 / 仅快捷键」。</div>
-        </button>
-        <button type="button" class="choice-card"
-          data-nbdev-option="r3-hybrid-or-next"
-          data-nbdev-label="吸收亮点组合落地 / 再调整（见下方备注）"
-          onclick="pick('t11-r3-creative-pick','r3-hybrid-or-next')">
-          <div class="font-medium text-sm">融合亮点 / 继续调整</div>
-          <div class="text-xs opacity-65 mt-1">写下你对配色、Bot 位置与设置弹窗的具体取舍。</div>
+          data-nbdev-option="tweak-r4"
+          data-nbdev-label="R4 还有局部细节要微调（见下方备注）"
+          onclick="pick('t11-r4-final-signoff','tweak-r4')">
+          <div class="font-medium text-sm">继续微调 R4 细节</div>
+          <div class="text-xs opacity-65 mt-1">在下方写下要调整的具体位置。</div>
         </button>
       </div>
       <input type="text" class="mt-3 w-full px-3 py-2 text-sm rounded-lg border border-[var(--divider,rgba(0,0,0,0.14))] bg-transparent"
-        placeholder="写下你的感受：喜欢哪套配色、哪种星璃伴写形态、设置与弹窗还差哪一点？"
-        oninput="setNote('t11-r3-creative-pick', this.value)" />
+        placeholder="写下你的意见或实装优先级要求..."
+        oninput="setNote('t11-r4-final-signoff', this.value)" />
     </div>
   </section>
 </main>
@@ -284,25 +160,12 @@
 </div>
 
 <script>
-const META = {
-  '1': { path: 'r3/1/r3-concept-1.html', title: '席位 1 · 松烟瓷 × 星璃三海拔伴写' },
-  '2': { path: 'r3/2/r3-concept-2.html', title: '席位 2 · 青瓷素笺 × 星璃案头浮笺' },
-  '3': { path: 'r3/3/r3-concept-3.html', title: '席位 3 · 天青玉笺 × 栖星锚定伴写' }
-};
-let curTab = '1';
-function switchTab(id) {
-  curTab = id;
-  ['1','2','3'].forEach(k => {
-    document.getElementById('btn-' + k).dataset.active = String(k === id);
-    document.getElementById('pane-' + k).classList.toggle('pane-hidden', k !== id);
-  });
-}
-function openCurrentFs() {
-  const m = META[curTab];
+function openFs() {
+  const p = 'r4/r4-ide-grounded-final.html', t = 'R4 终极融合定稿 · IDE × 设置/表单/对话框';
   if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) {
-    window.nbdev.stage.openFullscreen(m.path, m.title);
+    window.nbdev.stage.openFullscreen(p, t);
   } else {
-    window.open(m.path, '_blank');
+    window.open(p, '_blank');
   }
 }
 function zoomShot(src, cap) {
@@ -311,7 +174,7 @@ function zoomShot(src, cap) {
   document.getElementById('zoom-modal').classList.add('open');
 }
 function renderVal(val) {
-  document.querySelectorAll('#q-t11-r3-pick .choice-card').forEach(btn => {
+  document.querySelectorAll('#q-t11-r4-final .choice-card').forEach(btn => {
     btn.dataset.selected = String(btn.getAttribute('data-nbdev-option') === val);
   });
 }
@@ -335,7 +198,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
     if (window.nbdev.draft && window.nbdev.draft.onChange) {
       window.nbdev.draft.onChange(state => {
-        if (state && state.answers) renderVal(state.answers['t11-r3-creative-pick']);
+        if (state && state.answers) renderVal(state.answers['t11-r4-final-signoff']);
       });
     }
   }
