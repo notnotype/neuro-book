@@ -1,0 +1,68 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t11-ide-and-universal-ui-review",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "IDE 工作台与通用设计（设置 / 表单 / 对话框）3 方案盲评（v1）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "e446f0e87b3f6a143e8b45fe3af8d3ab838e70956853332ac5a364b71fe18f65",
+    "files": [
+        "index.html",
+        "r1/a/option-a-floating-atelier.html",
+        "r1/a/shots/01-ide-xuanzhi.webp",
+        "r1/a/shots/02-settings-forms.webp",
+        "r1/a/shots/03-dialog-export.webp",
+        "r1/a/shots/04-dialog-confirm.webp",
+        "r1/a/shots/05-ide-zhimoye-dark.webp",
+        "r1/b/option-b-swiss-minimal.html",
+        "r1/b/shots/01-ide-xuanzhi.webp",
+        "r1/b/shots/02-settings-forms.webp",
+        "r1/b/shots/03-dialog-export.webp",
+        "r1/b/shots/04-dialog-confirm.webp",
+        "r1/b/shots/05-ide-zhimoye-dark.webp",
+        "r1/c/option-c-editorial-folio.html",
+        "r1/c/shots/01-ide-xuanzhi.webp",
+        "r1/c/shots/02-settings-forms.webp",
+        "r1/c/shots/03-dialog-export.webp",
+        "r1/c/shots/04-dialog-confirm.webp",
+        "r1/c/shots/05-ide-zhimoye-dark.webp"
+    ],
+    "questions": [
+        {
+            "id": "t11-r1-ide-universal-pick",
+            "type": "single",
+            "label": "试玩完 3 套方案（IDE 主工作台 + 设置与表单 + 3 类对话框）后，主方向怎么定？",
+            "options": [
+                {
+                    "value": "pick-a",
+                    "label": "定案方案 A · 温润浮岛书斋（三浮岛 IDE + 圆角分组设置岛 + 柔光浮匣弹窗）"
+                },
+                {
+                    "value": "pick-b",
+                    "label": "定案方案 B · 极简瑞士编排（去盒三阶明度 IDE + 单列呼吸设置流 + 轻浮片弹窗）"
+                },
+                {
+                    "value": "pick-c",
+                    "label": "定案方案 C · 现代精装书案（左书脊 IDE + 带实时预览的三栏设置册 + 纸匣弹窗）"
+                },
+                {
+                    "value": "hybrid-v2",
+                    "label": "混搭融合（在下方备注心仪组合，先合出一版终稿或直接进真机实装）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-18T16:37:39.274Z"
+}
