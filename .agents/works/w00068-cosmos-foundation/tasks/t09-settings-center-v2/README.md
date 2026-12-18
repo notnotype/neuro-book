@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t09-settings-center-v2
-status: planned
+status: done
 updated: 2026-12-18
 ---
 
