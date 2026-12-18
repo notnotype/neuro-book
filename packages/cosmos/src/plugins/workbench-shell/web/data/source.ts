@@ -23,7 +23,18 @@ import type {
     XCredentialsInput,
     XStatusView,
 } from "cosmos/plugins/collectors-x/shared/contracts";
-import type {PushKind, PushView} from "cosmos/plugins/digest/shared/contracts";
+import type {
+    FeedbackOptions,
+    FeedQueryOptions,
+    InterestKind,
+    PushKind,
+    PushView,
+    RecommendationConfig,
+    RecommendationConfigPatch,
+    RecommendationOverviewView,
+    RecommendationRecomputeStats,
+    UserEventInput,
+} from "cosmos/plugins/digest/shared/contracts";
 import type {MediaPruneResult} from "cosmos/plugins/media/shared/contracts";
 import type {
     CosmosNetworkConfigUpdateInput,
@@ -84,7 +95,7 @@ export interface ProbeOutcome {
 
 export interface CosmosDataSource {
     readonly kind: "live" | "sample";
-    feed(): Promise<FeedView>;
+    feed(options?: FeedQueryOptions): Promise<FeedView>;
     watchdog(): Promise<WatchdogSnapshot>;
     /** 值守状态与告警的推送；示例数据没有推送。返回取消订阅。 */
     watch(listener: () => void): () => void;
@@ -95,8 +106,18 @@ export interface CosmosDataSource {
     reviewVocab(card: VocabCardView, choice: VocabReviewChoice): Promise<{level: number; mastered: boolean}>;
     /** 这张卡片能不能记“多看、少看”：后端只按条目记。 */
     canRate(card: FeedCard): boolean;
-    /** 记下反馈，返回撤回这一次的函数。撤回可以重复调用。 */
-    rate(card: FeedCard, signal: "more" | "less"): Promise<() => Promise<void>>;
+    /** 记下反馈（支持条目/主题/作者/来源维度），返回撤回这一次的函数。撤回可以重复调用。 */
+    rate(card: FeedCard, signal: "more" | "less", options?: FeedbackOptions): Promise<() => Promise<void>>;
+    /** 上报曝光、阅读进度、秒关、摘录等行为信号。 */
+    recordEvents?(events: ReadonlyArray<UserEventInput>): Promise<void>;
+    /** 将主题词直接写入 memory/PROFILE.md 关注领域。 */
+    addProfileTopic?(topic: string): Promise<{readonly added: boolean; readonly domains: ReadonlyArray<string>}>;
+    /** 读取推荐引擎配置、双周期兴趣权重、屏蔽账本与重算统计。 */
+    getRecommendationOverview?(): Promise<RecommendationOverviewView | null>;
+    updateRecommendationConfig?(patch: RecommendationConfigPatch): Promise<RecommendationConfig>;
+    recomputeRecommendation?(force?: boolean): Promise<RecommendationRecomputeStats>;
+    deleteInterest?(kind: InterestKind, key: string): Promise<{readonly removed: boolean}>;
+    unmuteInterest?(kind: InterestKind, key: string): Promise<{readonly restored: boolean}>;
     /** 把这张卡片推到 QQ；不给 `ruleId` 时由后端发到唯一的目标。 */
     push(card: FeedCard, ruleId?: string): Promise<PushOutcome>;
     resolveAlerts(ids: ReadonlyArray<string> | "all"): Promise<void>;
@@ -197,12 +218,32 @@ export function createLiveSource(request: ApiRequest, firstFeed: FeedView, event
     }
     const pollPath = (group: QqGroupView): string => `/api/cosmos.channels.qq/groups/${encodeURIComponent(group.id)}/poll`;
 
+    const buildFeedUrl = (options?: FeedQueryOptions): string => {
+        const params = new URLSearchParams();
+        params.set("limit", String(options?.limit ?? 30));
+        if (options?.mode !== undefined && options.mode !== "recommended") params.set("mode", options.mode);
+        if (options?.hideRead === true) params.set("hideRead", "1");
+        if (options?.refreshSeed !== undefined && options.refreshSeed > 0) params.set("refreshSeed", String(options.refreshSeed));
+        return `/api/cosmos.digest/feed?${params.toString()}`;
+    };
+
+    const isDefaultFeedQuery = (options?: FeedQueryOptions): boolean =>
+        (options?.mode === undefined || options.mode === "recommended")
+        && options?.hideRead !== true
+        && (options?.refreshSeed === undefined || options.refreshSeed === 0)
+        && (options?.limit === undefined || options.limit === 30);
+
     return {
         kind: "live",
-        async feed() {
-            const cached = pendingFeed;
-            pendingFeed = null;
-            return cached ?? request<FeedView>("GET", "/api/cosmos.digest/feed?limit=30");
+        async feed(options) {
+            if (isDefaultFeedQuery(options)) {
+                const cached = pendingFeed;
+                pendingFeed = null;
+                if (cached !== null) return cached;
+            } else {
+                pendingFeed = null;
+            }
+            return request<FeedView>("GET", buildFeedUrl(options));
         },
         async watchdog() {
             const status = await optional(request<WatchdogStatusView>("GET", "/api/cosmos.watchdog/status"));
@@ -231,14 +272,33 @@ export function createLiveSource(request: ApiRequest, firstFeed: FeedView, event
             return {level: result.card.level, mastered: result.mastered};
         },
         canRate: (card) => card.kind === "deep_article",
-        async rate(card, signal) {
+        async rate(card, signal, options) {
             if (card.kind !== "deep_article") return async () => {};
             // keepalive：点完马上关页面时请求也要送达
-            const {feedbackId} = await request<{feedbackId: string}>("POST", "/api/cosmos.digest/feedback", {itemId: card.itemId, signal}, {keepalive: true});
+            const payload = {
+                itemId: card.itemId,
+                signal,
+                ...(options?.scope !== undefined && options.scope !== "item" ? {scope: options.scope} : {}),
+                ...(options?.targetValue !== undefined && options.targetValue !== "" ? {targetValue: options.targetValue} : {}),
+            };
+            const {feedbackId} = await request<{feedbackId: string}>("POST", "/api/cosmos.digest/feedback", payload, {keepalive: true});
             return async () => {
                 await request("DELETE", `/api/cosmos.digest/feedback/${encodeURIComponent(feedbackId)}`, undefined, {keepalive: true});
             };
         },
+        async recordEvents(events) {
+            if (events.length === 0) return;
+            await optional(request("POST", "/api/cosmos.digest/events", {events}, {keepalive: true}));
+        },
+        async addProfileTopic(topic) {
+            const res = await request<{added: boolean; domains: string[]}>("POST", "/api/cosmos.digest/profile/topics", {topic});
+            return {added: res.added, domains: res.domains};
+        },
+        getRecommendationOverview: () => optional(request<RecommendationOverviewView>("GET", "/api/cosmos.digest/recommendation/overview")),
+        updateRecommendationConfig: async (patch) => (await request<{config: RecommendationConfig}>("PUT", "/api/cosmos.digest/recommendation/config", patch)).config,
+        recomputeRecommendation: async (force = false) => (await request<{stats: RecommendationRecomputeStats}>("POST", "/api/cosmos.digest/recommendation/recompute", {force})).stats,
+        deleteInterest: (kind, key) => request<{removed: boolean}>("DELETE", `/api/cosmos.digest/recommendation/interests/${encodeURIComponent(kind)}/${encodeURIComponent(key)}`),
+        unmuteInterest: (kind, key) => request<{restored: boolean}>("POST", "/api/cosmos.digest/recommendation/interests/unmute", {kind, key}),
         async push(card, ruleId) {
             const content = pushContent(card);
             if (content === null) return {kind: "unconfigured"};
@@ -355,6 +415,30 @@ export function createLiveSource(request: ApiRequest, firstFeed: FeedView, event
 
 export function createSampleSource(loadSample: () => Promise<SamplePayload>, memory: MemoryPort, now: () => number): CosmosDataSource {
     let payload: SamplePayload | null = null;
+    const readIds = new Set<string>();
+    let sampleConfig: RecommendationConfig = {explorationRatio: 0.12, enrichmentRole: "auto", autoEnrich: true};
+    let sampleOverview: RecommendationOverviewView = {
+        config: sampleConfig,
+        longTermTopics: [
+            {kind: "topic", key: "ai 算力", label: "AI 算力", longScore: 12.5, shortScore: 8.2, muted: false, updatedAt: now()},
+            {kind: "topic", key: "本地优先", label: "本地优先", longScore: 9.4, shortScore: 5.1, muted: false, updatedAt: now()},
+        ],
+        shortTermTopics: [
+            {kind: "topic", key: "液冷", label: "液冷", longScore: 6.2, shortScore: 9.8, muted: false, updatedAt: now()},
+        ],
+        mutedEntries: [],
+        stats: {
+            lastRunAt: now(),
+            enrichedCount: 3,
+            heuristicCount: 3,
+            llmCount: 0,
+            clusteredStories: 1,
+            clusteredItems: 2,
+            totalEligible: 3,
+            modelId: "heuristic",
+            lastError: null,
+        },
+    };
     const load = async (): Promise<SamplePayload> => (payload ??= await loadSample());
     const find = <T>(list: ReadonlyArray<T>, match: (entry: T) => boolean): T => {
         const found = list.find(match);
@@ -363,7 +447,27 @@ export function createSampleSource(loadSample: () => Promise<SamplePayload>, mem
     };
     return {
         kind: "sample",
-        feed: async () => (await load()).feed,
+        async feed(options) {
+            const base = (await load()).feed;
+            const mode = options?.mode ?? "recommended";
+            const hideRead = options?.hideRead === true;
+            const refreshSeed = options?.refreshSeed ?? 0;
+            const articles = base.cards
+                .filter((card): card is Extract<FeedCard, {kind: "deep_article"}> => card.kind === "deep_article")
+                .map((card) => ({...card, isRead: card.isRead === true || readIds.has(card.itemId)}))
+                .filter((card) => !hideRead || !card.isRead);
+            const others = base.cards.filter((card) => card.kind !== "deep_article");
+            const sortedArticles = [...articles];
+            if (mode === "latest") sortedArticles.sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
+            else if (mode === "deep") sortedArticles.sort((a, b) => b.readMinutes - a.readMinutes);
+            else if (mode === "hot") sortedArticles.sort((a, b) => (b.cluster?.count ?? 0) - (a.cluster?.count ?? 0) || b.score - a.score);
+            else if (refreshSeed > 0 && sortedArticles.length > 1) {
+                const shift = refreshSeed % sortedArticles.length;
+                sortedArticles.push(...sortedArticles.splice(0, shift));
+            }
+            const cards: FeedCard[] = [...sortedArticles, ...others];
+            return {...base, cards, mode, hideRead, refreshSeed};
+        },
         async watchdog() {
             const current = await load();
             return {status: current.watchdog, alerts: current.alerts.filter((alert) => alert.status === "open")};
@@ -380,6 +484,49 @@ export function createSampleSource(loadSample: () => Promise<SamplePayload>, mem
         reviewVocab: (card, choice) => writeVocabReview(memory, card, choice, now()),
         canRate: (card) => card.kind !== "vocab_app",
         rate: async () => async () => {},
+        async recordEvents(events) {
+            for (const event of events) {
+                if (
+                    (event.eventType === "read_progress" && ((event.scrollRatio ?? 0) >= 0.6 || (event.dwellMs ?? 0) >= 45_000))
+                    || event.eventType === "bookmark"
+                    || event.eventType === "excerpt"
+                ) {
+                    readIds.add(event.itemId);
+                }
+            }
+        },
+        async addProfileTopic(topic) {
+            return {added: true, domains: [topic]};
+        },
+        async getRecommendationOverview() {
+            return {...sampleOverview, config: sampleConfig};
+        },
+        async updateRecommendationConfig(patch) {
+            sampleConfig = {...sampleConfig, ...patch};
+            sampleOverview = {...sampleOverview, config: sampleConfig};
+            return sampleConfig;
+        },
+        async recomputeRecommendation() {
+            const stats = {...sampleOverview.stats, lastRunAt: now()};
+            sampleOverview = {...sampleOverview, stats};
+            return stats;
+        },
+        async deleteInterest(kind, key) {
+            sampleOverview = {
+                ...sampleOverview,
+                longTermTopics: sampleOverview.longTermTopics.filter((entry) => !(entry.kind === kind && entry.key === key)),
+                shortTermTopics: sampleOverview.shortTermTopics.filter((entry) => !(entry.kind === kind && entry.key === key)),
+                mutedEntries: sampleOverview.mutedEntries.filter((entry) => !(entry.kind === kind && entry.key === key)),
+            };
+            return {removed: true};
+        },
+        async unmuteInterest(kind, key) {
+            sampleOverview = {
+                ...sampleOverview,
+                mutedEntries: sampleOverview.mutedEntries.filter((entry) => !(entry.kind === kind && entry.key === key)),
+            };
+            return {restored: true};
+        },
         push: async () => ({kind: "unconfigured"}),
         async resolveAlerts(ids) {
             const current = await load();

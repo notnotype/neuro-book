@@ -164,7 +164,54 @@
         "feedbackFailed": "Feedback not saved: {{reason}}",
         "saved": "Saved",
         "conflict": "The file changed elsewhere; your edits are kept",
-        "syncPartial": "Sync finished, {{failed}} of {{total}} sources failed"
+        "syncPartial": "Sync finished, {{failed}} of {{total}} sources failed",
+        "topicAddedProfile": "Added “{{topic}}” to PROFILE.md domains",
+        "topicExistsProfile": "“{{topic}}” is already in PROFILE.md domains",
+        "recomputed": "Semantic enrichment & cross-source clustering updated",
+        "interestDeleted": "Interest tag removed",
+        "interestRestored": "Unmuted and restored to recommendations"
+    },
+    "rec": {
+        "sortLabel": "Feed sort view",
+        "sort": {
+            "recommended": "For You",
+            "latest": "Latest",
+            "deep": "Deep Reads",
+            "hot": "Cross-Source Hot"
+        },
+        "hideRead": "Hide read",
+        "shuffle": "Shuffle",
+        "readBadge": "Read",
+        "explorationBadge": "Explore",
+        "defaultReason": "Recently updated",
+        "reasonTriggerHint": "Inspect score breakdown and tune preferences",
+        "popoverTitle": "Why this item",
+        "totalScore": "Score {{score}}",
+        "topicsLabel": "Semantic topics (pick one to tune below)",
+        "factor": {
+            "semantic": "Profile match",
+            "shortTerm": "Recent interest",
+            "densityAndCluster": "Density & buzz",
+            "freshness": "Freshness",
+            "affinity": "Source affinity",
+            "penalty": "Fatigue / shift"
+        },
+        "action": {
+            "moreTopic": "More on topic",
+            "lessTopic": "Less on topic",
+            "lessAuthor": "Less from author",
+            "lessSource": "Less from source",
+            "addToProfile": "Add to PROFILE.md"
+        },
+        "clusterBadge": "{{n}} cross-source views · {{platforms}}",
+        "multiPerspective": "Cross-source views ({{n}})",
+        "platform": {
+            "rss": "RSS",
+            "bilibili": "Bilibili",
+            "x": "X",
+            "qq_group": "QQ Group",
+            "manual": "Manual"
+        }
     },
     "sheet": {
         "label": "Reader",
@@ -333,6 +380,8 @@
             "appearanceDesc": "Pick curated light/dark paper themes, UI scale, font presets, custom local fonts, and reading layout.",
             "profile": "Memory Docs & Profile",
             "profileDesc": "Edit PROFILE.md, notes.md, and vocab.md with the paper-ink dual-mode Markdown editor.",
+            "recommendation": "Recommendations & Interests",
+            "recommendationDesc": "Inspect learned long-term and 72h interest weights, manage muted items, and configure exploration & semantic tagging.",
             "maintenance": "Data & Maintenance",
             "maintenanceDesc": "Inspect local storage usage, prune expired image cache, sync all channels, and export memory backups."
         },
@@ -343,6 +392,8 @@
             "modelsUnset": "No model configured",
             "watchdog": "{{rules}} rules · {{smtp}}",
             "profile": "PROFILE / notes / vocab",
+            "recommendationDefault": "Explore 12% · Hybrid rank",
+            "recommendationSummary": "Explore {{ratio}}% · {{topics}} tags",
             "maintenanceDefault": "Cache · Sync · Backup",
             "maintenanceCounts": "{{items}} items · {{media}} media"
         },
@@ -703,6 +754,53 @@
                     "title": "Media Image Cache",
                     "desc": "Controlled cover and inline image caching"
                 }
+            }
+        },
+        "recommendation": {
+            "engineTitle": "Recommendation Engine & Recompute",
+            "engineSubtitle": "Zero-blocking home feed reads from local SQLite cache; enrichment and cross-source clustering run asynchronously",
+            "recomputeBtn": "Recompute semantics & clusters",
+            "recomputing": "Recomputing…",
+            "explorationTitle": "Exploration Ratio (0%–30%)",
+            "exploreOff": "Exploration disabled; strictly ranks by profile and behavior",
+            "exploreEvery": "Inserts 1 high-density exploration card roughly every {{n}} items",
+            "roleTitle": "Semantic Tagging Model Role",
+            "roleDesc": "Prefers lightweight fast / tiny roles; automatically falls back to local deterministic heuristics when unavailable",
+            "role": {
+                "auto": "Auto (fast / tiny)",
+                "fast": "fast",
+                "tiny": "tiny",
+                "main": "main",
+                "disabled": "Disabled (local)"
+            },
+            "autoEnrichTitle": "Auto-enrich newly collected items in background",
+            "autoEnrichDesc": "Runs debounced incremental enrichment and clustering after collection, cached by content fingerprint & profile hash",
+            "statLastRun": "Last recompute",
+            "neverRun": "Never run",
+            "statEnriched": "Enriched / Eligible",
+            "statEnrichedVal": "{{enriched}} / {{total}} items",
+            "statClusters": "Cross-source clusters",
+            "statClustersVal": "{{stories}} stories ({{items}} items)",
+            "statModel": "Active tagger",
+            "weightsTitle": "Learned Dual-Period Interest Weights",
+            "weightsSubtitle": "Decays continuously from reading completion, excerpts, and explicit feedback; prune any off-track tag with one click",
+            "longTitle": "Long-Term Top Interests",
+            "longHalfLife": "30-day half-life",
+            "shortTitle": "72h Short-Term Hot Topics",
+            "shortHalfLife": "3-day half-life",
+            "emptyLong": "No long-term interest signals yet. Read or boost items to populate this list.",
+            "emptyShort": "No active 72h short-term topic signals yet.",
+            "deleteInterest": "Remove tag",
+            "mutedTitle": "Muted & Downranked List",
+            "mutedSubtitle": "Topics, authors, and sources you asked to see less of appear here and can be restored anytime",
+            "mutedCount": "{{n}} muted",
+            "emptyMuted": "Nothing is currently muted.",
+            "restoreBtn": "Restore",
+            "kind": {
+                "topic": "Topic",
+                "author": "Author",
+                "source": "Source",
+                "producer": "Producer"
             }
         },
         "maintenance": {

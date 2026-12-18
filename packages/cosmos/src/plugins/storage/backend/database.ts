@@ -12,7 +12,7 @@ import {dirname} from "node:path";
 import {tryLock} from "@notnotype/nb-flock";
 import type {FileLock} from "@notnotype/nb-flock";
 
-import type {CosmosFtsSearchHit, CosmosItemUpsertInput, CosmosStorageService} from "../shared/contracts";
+import type {CosmosFtsSearchHit, CosmosItemUpsertedEvent, CosmosItemUpsertInput, CosmosStorageService} from "../shared/contracts";
 import {toFtsMatchQuery} from "./keys";
 import {applyCosmosMigrations} from "./schema";
 
@@ -114,11 +114,23 @@ export function openCosmosDatabase(options: OpenCosmosDatabaseOptions): CosmosDa
     );
 
     let closed = false;
+    const itemUpsertedListeners = new Set<(event: CosmosItemUpsertedEvent) => void>();
+
+    const notifyItemUpserted = (event: CosmosItemUpsertedEvent): void => {
+        if (!event.created && !event.changed) return;
+        for (const listener of [...itemUpsertedListeners]) {
+            try {
+                listener(event);
+            } catch {
+                // 监听方异常不阻断采集主事务结果。
+            }
+        }
+    };
 
     const transaction = <T>(fn: (database: Database) => T): T => db.transaction(() => fn(db))();
 
-    const upsertItemWithFts = (input: CosmosItemUpsertInput): {readonly id: string; readonly created: boolean; readonly changed: boolean} =>
-        transaction(() => {
+    const upsertItemWithFts = (input: CosmosItemUpsertInput): {readonly id: string; readonly created: boolean; readonly changed: boolean} => {
+        const outcome = transaction(() => {
             const existing = selectExisting.get(input.sourceId, input.externalKey);
             if (existing === null) {
                 insertItem.run(
@@ -189,6 +201,9 @@ export function openCosmosDatabase(options: OpenCosmosDatabaseOptions): CosmosDa
             );
             return {id: existing.id, created: false, changed: true};
         });
+        notifyItemUpserted({...outcome, sourceKind: input.sourceKind});
+        return outcome;
+    };
 
     const searchItemsFts = (query: string, limit = 20): CosmosFtsSearchHit[] => {
         const safeMatch = toFtsMatchQuery(query);
@@ -209,9 +224,16 @@ export function openCosmosDatabase(options: OpenCosmosDatabaseOptions): CosmosDa
         transaction,
         upsertItemWithFts,
         searchItemsFts,
+        onItemUpserted(listener) {
+            itemUpsertedListeners.add(listener);
+            return () => {
+                itemUpsertedListeners.delete(listener);
+            };
+        },
         close() {
             if (closed) return;
             closed = true;
+            itemUpsertedListeners.clear();
             try {
                 db.close(false);
             } finally {

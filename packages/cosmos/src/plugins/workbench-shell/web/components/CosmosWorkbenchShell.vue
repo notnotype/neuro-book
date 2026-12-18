@@ -122,6 +122,13 @@ const settingsSummary = computed(() => {
     const maintenanceSub = maint === null
         ? text.t("settings.navSub.maintenanceDefault")
         : text.t("settings.navSub.maintenanceCounts", {items: maint.database.counts.items, media: maint.media.entryCount});
+    const rec = props.workbench.recommendationOverview.value;
+    const recommendationSub = rec === null
+        ? text.t("settings.navSub.recommendationDefault")
+        : text.t("settings.navSub.recommendationSummary", {
+            ratio: Math.round(rec.config.explorationRatio * 100),
+            topics: rec.longTermTopics.length,
+        });
 
     return {
         readyCount,
@@ -133,6 +140,7 @@ const settingsSummary = computed(() => {
             : text.t("settings.navSub.modelsUnset"),
         watchdogSub: text.t("settings.navSub.watchdog", {rules: rulesCount, smtp: smtpLabel}),
         appearanceSub,
+        recommendationSub,
         maintenanceSub,
     };
 });
@@ -216,6 +224,9 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
                         <template v-else>
                             <CosmosMasthead
                                 :channel="props.workbench.channel.value"
+                                :sort-mode="props.workbench.sortMode.value"
+                                :hide-read="props.workbench.hideRead.value"
+                                :feed-loading="props.workbench.feedLoading.value"
                                 :search-query="props.workbench.searchQuery.value"
                                 :counts="props.workbench.counts.value"
                                 :status="props.workbench.watchdog.value"
@@ -228,6 +239,9 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
                                 :research-open="props.workbench.panel.value === 'research'"
                                 :now="now"
                                 @select="(channel) => props.workbench.setChannel(channel)"
+                                @select-sort="(mode) => void props.workbench.setSortMode(mode)"
+                                @toggle-hide-read="void props.workbench.toggleHideRead()"
+                                @shuffle="void props.workbench.shuffleFeed()"
                                 @search="(query) => props.workbench.setSearchQuery(query)"
                                 @resolve="(ids) => props.workbench.resolve(ids)"
                                 @watchdog-opened="props.workbench.pruneTickets()"
@@ -297,6 +311,9 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
                                     @open="props.workbench.open"
                                     @mute="props.workbench.mute"
                                     @boost="props.workbench.boost"
+                                    @tune="(payload: {readonly card: Parameters<Workbench['tuneFeedback']>[0]; readonly signal: 'more' | 'less'; readonly scope: Parameters<Workbench['tuneFeedback']>[2]['scope']; readonly targetValue?: string}) => props.workbench.tuneFeedback(payload.card, payload.signal, {scope: payload.scope, ...(payload.targetValue === undefined ? {} : {targetValue: payload.targetValue})})"
+                                    @add-profile-topic="(topic: string) => void props.workbench.addProfileTopic(topic)"
+                                    @impressions="(ids: string[]) => props.workbench.reportImpressions(ids)"
                                     @vocab-flip="(flipped: boolean) => (props.workbench.vocabFlipped.value = flipped)"
                                     @vocab-next="props.workbench.nextWord()"
                                     @vocab-reload="props.workbench.reloadVocab()"

@@ -1,16 +1,19 @@
 <script setup lang="ts">
 import {onBeforeUnmount, onMounted, ref} from "vue";
 
-import type {WatchdogStatusView} from "cosmos/plugins/workbench-shell/shared/dto";
+import type {FeedSortMode, WatchdogStatusView} from "cosmos/plugins/workbench-shell/shared/dto";
 import type {CosmosAppearance} from "cosmos/shared/palette";
 
-import {CHANNELS} from "../state/workbench";
+import {CHANNELS, FEED_SORT_MODES} from "../state/workbench";
 import type {Channel, Ticket} from "../state/workbench";
 import {useCosmosText} from "../text";
 import WatchdogCapsule from "./WatchdogCapsule.vue";
 
 const props = defineProps<{
     channel: Channel;
+    sortMode: FeedSortMode;
+    hideRead: boolean;
+    feedLoading: boolean;
     searchQuery: string;
     counts: Readonly<Record<Channel, number>>;
     status: WatchdogStatusView | null;
@@ -26,6 +29,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     select: [channel: Channel];
+    selectSort: [mode: FeedSortMode];
+    toggleHideRead: [];
+    shuffle: [];
     search: [query: string];
     resolve: [ids: string[] | "all"];
     refreshWatchdog: [];
@@ -182,6 +188,48 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onGlobalKeydown));
                 @click="emit('toggleAppearance')"
             >
                 <span class="size-4" :class="props.appearance === 'light' ? 'i-lucide-moon' : 'i-lucide-sun'" />
+            </button>
+        </div>
+
+        <!-- 推荐流次级控制胶囊：4 种排序视图 + 隐藏已读 + 换一批（紧凑屏自动舒展防溢出） -->
+        <div class="cosmos-sub-pill" data-cosmos-rec-bar>
+            <div class="cosmos-pill-segments" role="tablist" :aria-label="text.t('rec.sortLabel')" data-cosmos-sort-tabs>
+                <button
+                    v-for="mode in FEED_SORT_MODES"
+                    :key="mode"
+                    type="button"
+                    role="tab"
+                    class="cosmos-seg-btn !h-[26px] !px-2.5 !text-[12px]"
+                    :aria-selected="props.sortMode === mode"
+                    :data-active="props.sortMode === mode"
+                    :data-cosmos-sort="mode"
+                    @click="emit('selectSort', mode)"
+                >{{ text.t(`rec.sort.${mode}`) }}</button>
+            </div>
+
+            <span class="cosmos-pill-sep !h-3.5" aria-hidden="true" />
+
+            <button
+                type="button"
+                class="cosmos-pill-chip !h-[28px] !px-2.5 !text-[12px]"
+                :data-active="props.hideRead"
+                :aria-pressed="props.hideRead"
+                data-cosmos-hide-read
+                @click="emit('toggleHideRead')"
+            >
+                <span class="size-3.5 shrink-0" :class="props.hideRead ? 'i-lucide-eye-off' : 'i-lucide-eye'" aria-hidden="true" />
+                <span>{{ text.t("rec.hideRead") }}</span>
+            </button>
+
+            <button
+                type="button"
+                class="cosmos-pill-chip !h-[28px] !px-2.5 !text-[12px]"
+                :disabled="props.feedLoading"
+                data-cosmos-shuffle
+                @click="emit('shuffle')"
+            >
+                <span class="i-lucide-refresh-cw size-3.5 shrink-0" :class="props.feedLoading ? 'animate-spin motion-reduce:animate-none' : ''" aria-hidden="true" />
+                <span>{{ text.t("rec.shuffle") }}</span>
             </button>
         </div>
     </header>

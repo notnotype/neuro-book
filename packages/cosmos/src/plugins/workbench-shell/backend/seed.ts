@@ -56,6 +56,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 const BLACKWELL_ID = "item-blackwell-cooling";
+const BLACKWELL_X_ID = "item-blackwell-x-thread";
 const SQLITE_ID = "item-sqlite-wal";
 const RUST_ID = "item-rust-matching";
 const BRIEF_ID = "brief-liquid-cooling";
@@ -87,6 +88,36 @@ function sampleBrief(safeHtml: CosmosSafeHtmlService, now: number): BriefView {
 }
 
 function sampleReads(now: number): DeepReadView[] {
+    const blackwellCluster = {
+        storyId: "cluster-sample-blackwell",
+        count: 2,
+        sourceKinds: ["rss" as const, "x" as const],
+        siblings: [
+            {
+                itemId: BLACKWELL_X_ID,
+                title: "现场拆解 GB200 机柜 UQD 快接头二供切换实测笔记",
+                sourceName: "X · @hw_supply",
+                sourceKind: "x" as const,
+                publishedAt: now - 20 * MINUTE,
+                readMinutes: 2,
+            },
+        ],
+    };
+    const blackwellXCluster = {
+        storyId: "cluster-sample-blackwell",
+        count: 2,
+        sourceKinds: ["rss" as const, "x" as const],
+        siblings: [
+            {
+                itemId: BLACKWELL_ID,
+                title: "Blackwell 机柜液冷快接头良率传闻引发供应链异动，双源验证进度成关键分水岭",
+                sourceName: "SemiAnalysis",
+                sourceKind: "rss" as const,
+                publishedAt: now - 12 * MINUTE,
+                readMinutes: 6,
+            },
+        ],
+    };
     return [
         {
             itemId: BLACKWELL_ID,
@@ -104,7 +135,26 @@ function sampleReads(now: number): DeepReadView[] {
                 "## 接下来看什么",
                 "后续观察重心应放在三季度批量交付后的良率爬坡斜率，以及第二供应商认证节点是否按期完成。",
             ],
-            provenance: {kind: "rss", sourceName: "SemiAnalysis", webUrl: "https://example.com/semianalysis/blackwell-cooling", publishedAt: now - 12 * MINUTE, capturedAt: now - 10 * MINUTE},
+            topics: ["AI 算力", "液冷", "Blackwell"],
+            isRead: false,
+            cluster: blackwellCluster,
+            provenance: {kind: "rss", sourceName: "SemiAnalysis", authorName: "Dylan Patel", webUrl: "https://example.com/semianalysis/blackwell-cooling", publishedAt: now - 12 * MINUTE, capturedAt: now - 10 * MINUTE},
+        },
+        {
+            itemId: BLACKWELL_X_ID,
+            title: "现场拆解 GB200 机柜 UQD 快接头二供切换实测笔记",
+            guide: {
+                summary: "来自 X 硬件工程师的一线热插拔实测：二供接头的压降曲线与原厂基本持平。",
+                keyPoints: ["连续 72 小时热循环无微渗漏", "歧管快插阻尼较上一版更稳定"],
+            },
+            paragraphs: [
+                "刚结束 72 小时 GB200 液冷机柜满载烧机复测，第二家 UQD 供应商的密封圈公差已经压到可控区间。",
+                "对比主报道里的供应链传闻，现场更值得关注的是歧管接口装调工时明显缩短，下半年交付瓶颈正在快速收敛。",
+            ],
+            topics: ["AI 算力", "液冷", "GB200"],
+            isRead: false,
+            cluster: blackwellXCluster,
+            provenance: {kind: "x", sourceName: "X · @hw_supply", authorName: "HW Supply", authorHandle: "@hw_supply", webUrl: "https://x.com/hw_supply/status/1", publishedAt: now - 20 * MINUTE, capturedAt: now - 18 * MINUTE},
         },
         {
             itemId: SQLITE_ID,
@@ -187,15 +237,36 @@ function sampleCards(now: number, brief: BriefView, topic: TopicView): FeedCard[
             title: "Blackwell 机柜液冷快接头良率传闻引发供应链异动，双源验证进度成关键分水岭",
             summary: "多方消息确认机柜级液冷歧管与快接头进入第二验证源切换窗口，需区分单批次测试波动与整季出货节奏。",
             sourceName: "SemiAnalysis",
+            authorName: "Dylan Patel",
             publishedAt: now - 12 * MINUTE,
             readMinutes: 6,
-            score: 0.96,
-            reasons: ["关注领域：AI 算力", "跨源印证"],
+            score: 86.4,
+            reasons: ["命中关注领域「AI 算力」", "跨源共鸣（2 篇关联）"],
+            sourceKind: "rss",
+            scoreBreakdown: {semantic: 32, shortTerm: 14.2, densityAndCluster: 14.5, freshness: 14.7, affinity: 6, penalty: 0},
+            topics: ["AI 算力", "液冷", "Blackwell"],
+            isRead: false,
+            isExploration: false,
+            cluster: {
+                storyId: "cluster-sample-blackwell",
+                count: 2,
+                sourceKinds: ["rss", "x"],
+                siblings: [
+                    {
+                        itemId: BLACKWELL_X_ID,
+                        title: "现场拆解 GB200 机柜 UQD 快接头二供切换实测笔记",
+                        sourceName: "X · @hw_supply",
+                        sourceKind: "x",
+                        publishedAt: now - 20 * MINUTE,
+                        readMinutes: 2,
+                    },
+                ],
+            },
             cover: "rust",
         },
-        {kind: "interactive_brief", briefId: brief.id, headline: brief.headline, summary: brief.summary, createdAt: brief.createdAt, score: 0.88},
-        {kind: "vocab_app", dueCount: SAMPLE_VOCAB.dueCount, newCount: SAMPLE_VOCAB.newCount, masteredCount: SAMPLE_VOCAB.masteredCount, preview: SAMPLE_VOCAB.cards.map((card) => card.term), score: 0.82},
-        {kind: "qq_topic", storyId: topic.storyId, title: topic.title, summary: topic.summary, term: topic.term, messageCount: topic.messageCount, participantCount: topic.participantCount, groups: topic.groups, score: 0.74},
+        {kind: "interactive_brief", briefId: brief.id, headline: brief.headline, summary: brief.summary, createdAt: brief.createdAt, score: 82},
+        {kind: "vocab_app", dueCount: SAMPLE_VOCAB.dueCount, newCount: SAMPLE_VOCAB.newCount, masteredCount: SAMPLE_VOCAB.masteredCount, preview: SAMPLE_VOCAB.cards.map((card) => card.term), score: 78},
+        {kind: "qq_topic", storyId: topic.storyId, title: topic.title, summary: topic.summary, term: topic.term, messageCount: topic.messageCount, participantCount: topic.participantCount, groups: topic.groups, score: 74},
         {
             kind: "deep_article",
             itemId: SQLITE_ID,
@@ -204,8 +275,13 @@ function sampleCards(now: number, brief: BriefView, topic: TopicView): FeedCard[
             sourceName: "SQLite Release Notes",
             publishedAt: now - HOUR,
             readMinutes: 4,
-            score: 0.7,
-            reasons: ["关注领域：本地优先"],
+            score: 71.2,
+            reasons: ["命中关注领域「本地优先」"],
+            sourceKind: "rss",
+            scoreBreakdown: {semantic: 28, shortTerm: 8, densityAndCluster: 11.2, freshness: 14, affinity: 4, penalty: 0},
+            topics: ["本地优先", "SQLite", "FTS5"],
+            isRead: false,
+            isExploration: false,
         },
         {
             kind: "deep_article",
@@ -215,8 +291,13 @@ function sampleCards(now: number, brief: BriefView, topic: TopicView): FeedCard[
             sourceName: "系统架构交流群（脱敏）",
             publishedAt: now - 2 * HOUR,
             readMinutes: 5,
-            score: 0.64,
-            reasons: ["关注领域：系统架构"],
+            score: 64.8,
+            reasons: ["高信息密度 · 视野探索", "命中关注领域「系统架构」"],
+            sourceKind: "rss",
+            scoreBreakdown: {semantic: 22, shortTerm: 5, densityAndCluster: 12.8, freshness: 13.5, affinity: 3.5, penalty: 0},
+            topics: ["系统架构", "Rust", "无锁队列"],
+            isRead: false,
+            isExploration: true,
         },
     ];
 }

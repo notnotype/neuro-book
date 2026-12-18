@@ -14,6 +14,13 @@ import type {AgentModelConnection, AgentModelConnectionView} from "cosmos/plugin
 import type {BilibiliConfigPatch, BilibiliQrCodeView, BilibiliQrPollView} from "cosmos/plugins/collectors-bilibili/shared/contracts";
 import type {RssProbeResult, RssSourceInput} from "cosmos/plugins/collectors-rss/shared/contracts";
 import type {XConfigPatch, XCredentialsInput} from "cosmos/plugins/collectors-x/shared/contracts";
+import type {
+    FeedbackScope,
+    InterestKind,
+    RecommendationConfigPatch,
+    RecommendationOverviewView,
+    UserEventInput,
+} from "cosmos/plugins/digest/shared/contracts";
 import type {MediaPruneResult} from "cosmos/plugins/media/shared/contracts";
 import type {
     CosmosNetworkConfigUpdateInput,
@@ -32,7 +39,7 @@ import {
 import type {CosmosUiPreferences} from "cosmos/shared/preferences";
 
 import {feedCardKey, feedCardTitle} from "../../shared/dto";
-import type {FeedCard, MaintenanceOverviewView, VocabReviewChoice, VocabTodayView, WatchdogAlertView, WatchdogStatusView} from "../../shared/dto";
+import type {FeedCard, FeedSortMode, MaintenanceOverviewView, VocabReviewChoice, VocabTodayView, WatchdogAlertView, WatchdogStatusView} from "../../shared/dto";
 import type {CosmosServices} from "../api/services";
 import {appendExcerpt} from "../data/memory";
 import type {MemoryPort} from "../data/memory";
@@ -48,14 +55,15 @@ export const MUTE_UNDO_MS = 5_000;
 
 export type Channel = "all" | FeedCard["kind"];
 export const CHANNELS: ReadonlyArray<Channel> = ["all", "deep_article", "interactive_brief", "qq_topic", "vocab_app"];
+export const FEED_SORT_MODES: ReadonlyArray<FeedSortMode> = ["recommended", "latest", "deep", "hot"];
 
 export type LoadPhase = "loading" | "ready" | "failed";
 export type RecoveryPhase = "hidden" | "down" | "reconnecting" | "recovered" | "failed";
 export type SidePanelKind = "research" | "channels" | "companion";
 export type WorkbenchViewMode = "home" | "settings";
-export type SettingsSection = "channels" | "network" | "models" | "watchdog" | "appearance" | "profile" | "maintenance";
+export type SettingsSection = "channels" | "network" | "models" | "watchdog" | "appearance" | "profile" | "recommendation" | "maintenance";
 export type SettingsPlatform = "bilibili" | "x" | "qq" | "rss";
-export const SETTINGS_SECTIONS: ReadonlyArray<SettingsSection> = ["channels", "network", "models", "watchdog", "appearance", "profile", "maintenance"];
+export const SETTINGS_SECTIONS: ReadonlyArray<SettingsSection> = ["channels", "network", "models", "watchdog", "appearance", "profile", "recommendation", "maintenance"];
 export const SETTINGS_PLATFORMS: ReadonlyArray<SettingsPlatform> = ["bilibili", "x", "qq", "rss"];
 
 /** 打开精读时卡片在视口里的位置；精读弹层从这里展开、关闭时收回这里。 */
@@ -114,6 +122,10 @@ export interface Workbench {
     readonly phase: Ref<LoadPhase>;
     readonly failure: Ref<string>;
     readonly channel: Ref<Channel>;
+    readonly sortMode: Ref<FeedSortMode>;
+    readonly hideRead: Ref<boolean>;
+    readonly refreshSeed: Ref<number>;
+    readonly feedLoading: Ref<boolean>;
     /** 当前灵动岛搜索关键词；为空时不过滤。 */
     readonly searchQuery: Ref<string>;
     /** 当前频道与搜索词下还没被“少看”收起的卡片。 */
@@ -162,14 +174,29 @@ export interface Workbench {
     readonly maintenanceLoading: Ref<boolean>;
     readonly pruneBusy: Ref<boolean>;
     readonly lastPruneResult: ShallowRef<MediaPruneResult | null>;
+    readonly recommendationOverview: ShallowRef<RecommendationOverviewView | null>;
+    readonly recommendationLoading: Ref<boolean>;
+    readonly recomputing: Ref<boolean>;
     start(): Promise<void>;
     reload(): Promise<void>;
     setChannel(channel: Channel): void;
+    setSortMode(mode: FeedSortMode): Promise<void>;
+    toggleHideRead(): Promise<void>;
+    shuffleFeed(): Promise<void>;
     setSearchQuery(query: string): void;
     open(card: FeedCard, origin: SourceRect | null): void;
     close(): void;
     mute(card: FeedCard): void;
     boost(card: FeedCard): Promise<void>;
+    tuneFeedback(card: FeedCard, signal: "more" | "less", options: {readonly scope: FeedbackScope; readonly targetValue?: string}): void;
+    addProfileTopic(topic: string): Promise<void>;
+    reportImpressions(itemIds: ReadonlyArray<string>): void;
+    reportReadingEvent(event: UserEventInput): void;
+    loadRecommendationOverview(): Promise<void>;
+    updateRecommendationConfig(patch: RecommendationConfigPatch): Promise<void>;
+    recomputeRecommendation(force?: boolean): Promise<void>;
+    deleteInterest(kind: InterestKind, key: string): Promise<void>;
+    unmuteInterest(kind: InterestKind, key: string): Promise<void>;
     refreshWatchdog(): Promise<void>;
     resolve(ids: ReadonlyArray<string> | "all"): Promise<void>;
     /** 清掉已经结单的告警行。 */
@@ -246,6 +273,10 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
     const phase = ref<LoadPhase>("loading");
     const failure = ref("");
     const channel = ref<Channel>("all");
+    const sortMode = ref<FeedSortMode>("recommended");
+    const hideRead = ref(false);
+    const refreshSeed = ref(0);
+    const feedLoading = ref(false);
     const searchQuery = ref("");
     const feed = shallowRef<ReadonlyArray<FeedCard>>([]);
     const muted = shallowRef<ReadonlySet<string>>(new Set());
@@ -288,6 +319,10 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
     const maintenanceLoading = ref(false);
     const pruneBusy = ref(false);
     const lastPruneResult = shallowRef<MediaPruneResult | null>(null);
+    const recommendationOverview = shallowRef<RecommendationOverviewView | null>(null);
+    const recommendationLoading = ref(false);
+    const recomputing = ref(false);
+    const sentImpressions = new Set<string>();
 
     const applyPrefs = (next: CosmosUiPreferences): void => {
         if (deps.preferences?.apply !== undefined) {
@@ -445,6 +480,19 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         }
     }
 
+    async function loadRecommendationOverview(): Promise<void> {
+        const current = source.value;
+        if (current?.getRecommendationOverview === undefined) return;
+        recommendationLoading.value = true;
+        try {
+            recommendationOverview.value = await current.getRecommendationOverview();
+        } catch {
+            // 推荐概览读取失败时不阻塞其它设置页
+        } finally {
+            recommendationLoading.value = false;
+        }
+    }
+
     async function loadSettingsExtras(): Promise<void> {
         const current = source.value;
         const tasks: Array<Promise<void>> = [];
@@ -465,6 +513,7 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         }
         tasks.push(loadNetworkConfig());
         tasks.push(loadMaintenance());
+        tasks.push(loadRecommendationOverview());
         tasks.push(deps.services.onboardingStatus().then((status) => {
             profileDomains.value = status.profile.domains;
             profileMicroApps.value = status.profile.microApps;
@@ -489,7 +538,7 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
                 }
             }
             const feedId = ++issuedFeed;
-            const view = await current.feed();
+            const view = await current.feed({mode: sortMode.value, hideRead: hideRead.value, refreshSeed: refreshSeed.value});
             if (loadId !== latestLoad) return;
             await Promise.all([loadVocab(current, loadId), refreshWatchdog()]);
             if (loadId !== latestLoad) return;
@@ -510,7 +559,28 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
 
     async function refreshFeed(current: CosmosDataSource): Promise<void> {
         const feedId = ++issuedFeed;
-        applyFeed(feedId, await current.feed());
+        feedLoading.value = true;
+        try {
+            applyFeed(feedId, await current.feed({mode: sortMode.value, hideRead: hideRead.value, refreshSeed: refreshSeed.value}));
+        } finally {
+            feedLoading.value = false;
+        }
+    }
+
+    function markItemReadLocally(itemId: string): void {
+        let changed = false;
+        const next = feed.value.map((card) => {
+            if (card.kind === "deep_article" && card.itemId === itemId && card.isRead !== true) {
+                changed = true;
+                return {...card, isRead: true};
+            }
+            return card;
+        });
+        if (changed) {
+            feed.value = hideRead.value
+                ? next.filter((card) => !(card.kind === "deep_article" && card.itemId === itemId))
+                : next;
+        }
     }
 
     /** 向后端撤回一次“少看”。撤不掉时把卡片重新收起（后端仍记着它），提示里可以重试。 */
@@ -601,6 +671,10 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         phase,
         failure,
         channel,
+        sortMode,
+        hideRead,
+        refreshSeed,
+        feedLoading,
         searchQuery,
         cards,
         allCards,
@@ -643,10 +717,14 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         maintenanceLoading,
         pruneBusy,
         lastPruneResult,
+        recommendationOverview,
+        recommendationLoading,
+        recomputing,
         loadChannels,
         loadSettingsExtras,
         loadNetworkConfig,
         loadMaintenance,
+        loadRecommendationOverview,
         async reloadVocab() {
             if (source.value !== null) await loadVocab(source.value, latestLoad);
         },
@@ -657,6 +735,38 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         reload: load,
         setChannel(next) {
             channel.value = next;
+        },
+        async setSortMode(next) {
+            if (sortMode.value === next) return;
+            sortMode.value = next;
+            const current = source.value;
+            if (current === null) return;
+            try {
+                await refreshFeed(current);
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async toggleHideRead() {
+            hideRead.value = !hideRead.value;
+            const current = source.value;
+            if (current === null) return;
+            try {
+                await refreshFeed(current);
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async shuffleFeed() {
+            refreshSeed.value += 1;
+            sentImpressions.clear();
+            const current = source.value;
+            if (current === null) return;
+            try {
+                await refreshFeed(current);
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
         },
         setSearchQuery(next) {
             searchQuery.value = next;
@@ -717,6 +827,147 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
                 deps.notifications.notify({tone: "success", message: cosmosRef("toast.boosted")});
             } catch (error) {
                 fail("toast.feedbackFailed", error);
+            }
+        },
+        tuneFeedback(card, signal, options) {
+            const current = source.value;
+            if (current === null || !current.canRate(card)) return;
+            if (signal === "more") {
+                void current.rate(card, "more", options).then(
+                    () => {
+                        deps.notifications.notify({tone: "success", message: cosmosRef("toast.boosted")});
+                        void refreshFeed(current).catch(() => undefined);
+                    },
+                    (error: unknown) => fail("toast.feedbackFailed", error),
+                );
+                return;
+            }
+            const key = feedCardKey(card);
+            muted.value = new Set([...muted.value, key]);
+            const recorded = current.rate(card, "less", options);
+            let undone = false;
+            const toast = deps.notifications.notify({
+                tone: "neutral",
+                message: cosmosRef("toast.muted"),
+                duration: 0,
+                action: {
+                    label: cosmosRef("toast.undo"),
+                    run: () => {
+                        if (undone) return;
+                        undone = true;
+                        close();
+                        unmute(key);
+                        void recorded.then((revert) => retract(current, key, revert), () => undefined);
+                    },
+                },
+            });
+            const cancel = deps.clock.schedule(() => close(), MUTE_UNDO_MS);
+            undoTimers.add(cancel);
+            function close(): void {
+                cancel();
+                undoTimers.delete(cancel);
+                deps.notifications.remove(toast);
+            }
+            recorded.then(
+                () => {
+                    if (!undone && options.scope !== "item") {
+                        void refreshFeed(current).catch(() => undefined);
+                    }
+                },
+                (error: unknown) => {
+                    if (undone) return;
+                    close();
+                    unmute(key);
+                    fail("toast.feedbackFailed", error);
+                },
+            );
+        },
+        async addProfileTopic(topic) {
+            const current = source.value;
+            if (current === null || current.addProfileTopic === undefined) return;
+            try {
+                const res = await current.addProfileTopic(topic);
+                profileDomains.value = res.domains;
+                deps.notifications.notify({
+                    tone: "success",
+                    message: cosmosRef(res.added ? "toast.topicAddedProfile" : "toast.topicExistsProfile", {topic}),
+                });
+                await refreshFeed(current).catch(() => undefined);
+            } catch (error) {
+                fail("toast.feedbackFailed", error);
+            }
+        },
+        reportImpressions(itemIds) {
+            const current = source.value;
+            if (current?.recordEvents === undefined) return;
+            const fresh = itemIds.filter((id) => !sentImpressions.has(id));
+            if (fresh.length === 0) return;
+            for (const id of fresh) sentImpressions.add(id);
+            void current.recordEvents(fresh.map((itemId) => ({itemId, eventType: "impression"}))).catch(() => undefined);
+        },
+        reportReadingEvent(event) {
+            const current = source.value;
+            if (
+                (event.eventType === "read_progress" && ((event.scrollRatio ?? 0) >= 0.6 || (event.dwellMs ?? 0) >= 45_000))
+                || event.eventType === "bookmark"
+                || event.eventType === "excerpt"
+            ) {
+                markItemReadLocally(event.itemId);
+            }
+            if (current?.recordEvents === undefined) return;
+            void current.recordEvents([event]).catch(() => undefined);
+        },
+        async updateRecommendationConfig(patch) {
+            const current = source.value;
+            if (current?.updateRecommendationConfig === undefined) return;
+            try {
+                const config = await current.updateRecommendationConfig(patch);
+                if (recommendationOverview.value !== null) {
+                    recommendationOverview.value = {...recommendationOverview.value, config};
+                }
+                deps.notifications.notify({tone: "success", message: cosmosRef("toast.saved")});
+                await refreshFeed(current).catch(() => undefined);
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async recomputeRecommendation(force = false) {
+            const current = source.value;
+            if (current?.recomputeRecommendation === undefined || recomputing.value) return;
+            recomputing.value = true;
+            try {
+                await current.recomputeRecommendation(force);
+                await loadRecommendationOverview();
+                await refreshFeed(current).catch(() => undefined);
+                deps.notifications.notify({tone: "success", message: cosmosRef("toast.recomputed")});
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            } finally {
+                recomputing.value = false;
+            }
+        },
+        async deleteInterest(kind, key) {
+            const current = source.value;
+            if (current?.deleteInterest === undefined) return;
+            try {
+                await current.deleteInterest(kind, key);
+                await loadRecommendationOverview();
+                await refreshFeed(current).catch(() => undefined);
+                deps.notifications.notify({tone: "info", message: cosmosRef("toast.interestDeleted")});
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async unmuteInterest(kind, key) {
+            const current = source.value;
+            if (current?.unmuteInterest === undefined) return;
+            try {
+                await current.unmuteInterest(kind, key);
+                await loadRecommendationOverview();
+                await refreshFeed(current).catch(() => undefined);
+                deps.notifications.notify({tone: "success", message: cosmosRef("toast.interestRestored")});
+            } catch (error) {
+                fail("toast.syncFailed", error);
             }
         },
         refreshWatchdog,
@@ -786,6 +1037,10 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         async excerpt(quote, title, sourceName) {
             try {
                 await appendExcerpt(deps.memory, {quote, title, source: sourceName}, deps.clock.now());
+                const activeCard = reading.value?.card;
+                if (activeCard?.kind === "deep_article") {
+                    this.reportReadingEvent({itemId: activeCard.itemId, eventType: "excerpt"});
+                }
                 deps.notifications.notify({tone: "success", message: cosmosRef("toast.excerpted")});
             } catch (error) {
                 fail("toast.excerptFailed", error);

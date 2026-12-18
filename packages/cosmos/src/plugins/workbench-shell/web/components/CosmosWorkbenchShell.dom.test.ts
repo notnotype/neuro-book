@@ -667,4 +667,56 @@ describe("CosmosWorkbenchShell", () => {
         expect(inBody("[data-cosmos-rail]")!.getAttribute("data-mode")).toBe("home");
         expect(inBody("[data-cosmos-floating-pill]")).not.toBeNull();
     });
+
+    it("Phase 2 智能推荐流交互：排序视图切换、理由调教弹层、跨源多视角精读与推荐设置页", async () => {
+        const {workbench} = await mountReady();
+
+        // 1. 排序视图切换、隐藏已读与换一批
+        expect(inBody("[data-cosmos-rec-bar]")).not.toBeNull();
+        await click('[data-cosmos-sort="hot"]');
+        expect(workbench.sortMode.value).toBe("hot");
+        await click('[data-cosmos-sort="latest"]');
+        expect(workbench.sortMode.value).toBe("latest");
+        await click('[data-cosmos-sort="recommended"]');
+        expect(workbench.sortMode.value).toBe("recommended");
+        await click("[data-cosmos-hide-read]");
+        expect(workbench.hideRead.value).toBe(true);
+        await click("[data-cosmos-hide-read]");
+        expect(workbench.hideRead.value).toBe(false);
+        await click("[data-cosmos-shuffle]");
+        expect(workbench.refreshSeed.value).toBe(1);
+
+        // 2. 点击焦点卡的推荐理由打开调教 Popover（不误触打开精读），可见得分拆解并可执行写入 PROFILE.md
+        await click("[data-cosmos-hero] [data-cosmos-reason-trigger]");
+        await vi.waitFor(() => expect(inBody("[data-cosmos-reason-popover]")).not.toBeNull());
+        expect(inBody("[data-cosmos-sheet]")).toBeNull();
+        expect(inBody("[data-cosmos-score-breakdown]")).not.toBeNull();
+        await click("[data-cosmos-tune-add-profile]");
+        await vi.waitFor(() => expect(inBody("[data-cosmos-reason-popover]")).toBeNull());
+
+        // 3. 点击跨源聚合胶囊进精读浮岛，并平滑切换到同事件的另一平台视角
+        expect(inBody("[data-cosmos-cluster-badge]")).not.toBeNull();
+        await click("[data-cosmos-cluster-badge]");
+        await vi.waitFor(() => expect(inBody("[data-cosmos-cluster-switcher]")).not.toBeNull());
+        await click('[data-cosmos-cluster-option="item-blackwell-x-thread"]');
+        await vi.waitFor(() => expect(inBody("[data-cosmos-sheet]")?.textContent).toContain("现场拆解 GB200"));
+        await click("[data-cosmos-sheet-close]");
+        await vi.waitFor(() => expect(inBody("[data-cosmos-sheet]")).toBeNull());
+
+        // 4. 设置中心 -> 「推荐与兴趣权重」页：查看双周期兴趣标签、一键删除、改探索滑块与触发重算
+        await click("[data-cosmos-masthead-settings]");
+        await vi.waitFor(() => expect(inBody("[data-cosmos-settings-workspace]")).not.toBeNull());
+        await click('[data-cosmos-settings-nav="recommendation"]');
+        await vi.waitFor(() => expect(inBody('[data-cosmos-settings-section="recommendation"]')).not.toBeNull());
+        await vi.waitFor(() => expect(inBody('[data-cosmos-interest-row="long:ai 算力"]')).not.toBeNull());
+
+        await click('[data-cosmos-rec-delete-interest="topic:ai 算力"]');
+        await vi.waitFor(() => expect(inBody('[data-cosmos-interest-row="long:ai 算力"]')).toBeNull());
+
+        await click('[data-cosmos-rec-role="fast"]');
+        await vi.waitFor(() => expect(workbench.recommendationOverview.value?.config.enrichmentRole).toBe("fast"));
+
+        await click("[data-cosmos-rec-recompute]");
+        await vi.waitFor(() => expect(workbench.recomputing.value).toBe(false));
+    });
 });

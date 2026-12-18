@@ -164,7 +164,54 @@
         "feedbackFailed": "反馈没有记录：{{reason}}",
         "saved": "已保存到本地",
         "conflict": "别处改过这个文件，你的改动还在",
-        "syncPartial": "同步完成，{{total}} 个来源里 {{failed}} 个没拉到"
+        "syncPartial": "同步完成，{{total}} 个来源里 {{failed}} 个没拉到",
+        "topicAddedProfile": "已将「{{topic}}」写入 PROFILE.md 关注领域",
+        "topicExistsProfile": "「{{topic}}」已在 PROFILE.md 关注领域中",
+        "recomputed": "已完成语义富化与跨源聚类重算",
+        "interestDeleted": "已移除该兴趣标签",
+        "interestRestored": "已解除屏蔽并恢复推荐"
+    },
+    "rec": {
+        "sortLabel": "推荐流排序视图",
+        "sort": {
+            "recommended": "为我推荐",
+            "latest": "最新",
+            "deep": "深度精读",
+            "hot": "跨源热点"
+        },
+        "hideRead": "隐藏已读",
+        "shuffle": "换一批",
+        "readBadge": "已读",
+        "explorationBadge": "视野探索",
+        "defaultReason": "最近更新",
+        "reasonTriggerHint": "查看推荐得分拆解与偏好调教",
+        "popoverTitle": "推荐依据与调教",
+        "totalScore": "综合 {{score}} 分",
+        "topicsLabel": "语义标签（点选后用于下方快捷调教）",
+        "factor": {
+            "semantic": "语义画像",
+            "shortTerm": "短期兴趣",
+            "densityAndCluster": "密度热度",
+            "freshness": "时效新鲜",
+            "affinity": "来源偏好",
+            "penalty": "疲劳调整"
+        },
+        "action": {
+            "moreTopic": "多看此主题",
+            "lessTopic": "少看此主题",
+            "lessAuthor": "少看此作者",
+            "lessSource": "少看此来源",
+            "addToProfile": "写入 PROFILE.md"
+        },
+        "clusterBadge": "关联 {{n}} 个跨源视角 · 含 {{platforms}}",
+        "multiPerspective": "跨源多视角（{{n}} 篇）",
+        "platform": {
+            "rss": "RSS",
+            "bilibili": "B 站",
+            "x": "X",
+            "qq_group": "QQ 群",
+            "manual": "手动"
+        }
     },
     "sheet": {
         "label": "精读",
@@ -333,6 +380,8 @@
             "appearanceDesc": "挑选昼夜纸墨主题、全局字号档位、中英字体预设、本机字体与精读排版参数。",
             "profile": "记忆文档与画像",
             "profileDesc": "用纸墨 Markdown 双模编辑器维护 PROFILE.md、notes.md 与 vocab.md，管理微应用与开箱向导。",
+            "recommendation": "推荐与兴趣权重",
+            "recommendationDesc": "查看系统自动学到的双周期兴趣权重、管理屏蔽清单，并调节视野探索比例与语义打标模型角色。",
             "maintenance": "数据与维护",
             "maintenanceDesc": "查看本机数据目录与缓存占用，一键清理图片缓存、触发全渠道同步并导出记忆备份。"
         },
@@ -343,6 +392,8 @@
             "modelsUnset": "未配置默认模型",
             "watchdog": "{{rules}} 条规则 · {{smtp}}",
             "profile": "PROFILE / notes / vocab",
+            "recommendationDefault": "探索 12% · 语义精排",
+            "recommendationSummary": "探索 {{ratio}}% · {{topics}} 项兴趣",
             "maintenanceDefault": "缓存清理 · 同步 · 备份",
             "maintenanceCounts": "{{items}} 条目 · {{media}} 缓存图"
         },
@@ -703,6 +754,53 @@
                     "title": "媒体图片缓存",
                     "desc": "封面与配图受控下载与本机持久化缓存"
                 }
+            }
+        },
+        "recommendation": {
+            "engineTitle": "推荐引擎参数与语义重算",
+            "engineSubtitle": "首页请求 0ms 零阻塞，所有语义打标与跨源聚类均在后台增量执行并缓存至本机 SQLite",
+            "recomputeBtn": "立即重算语义与跨源聚类",
+            "recomputing": "正在重算…",
+            "explorationTitle": "视野探索比例（0%–30%）",
+            "exploreOff": "已关闭视野探索，仅按画像与近期行为排序",
+            "exploreEvery": "约每 {{n}} 条穿插 1 条圈外高信息密度「视野探索」卡",
+            "roleTitle": "后台语义打标模型角色",
+            "roleDesc": "默认优先轻量 fast / tiny 模型；无可用模型或超时时自动无损降级为本机启发式引擎",
+            "role": {
+                "auto": "自动（fast / tiny）",
+                "fast": "fast",
+                "tiny": "tiny",
+                "main": "main",
+                "disabled": "关闭（仅本地）"
+            },
+            "autoEnrichTitle": "新条目入库后自动后台语义打标",
+            "autoEnrichDesc": "采集入库后防抖 3 秒触发增量富化与跨源聚类，按内容指纹与画像哈希去重不重复调用模型",
+            "statLastRun": "上次重算",
+            "neverRun": "尚未重算",
+            "statEnriched": "本次富化 / 候选",
+            "statEnrichedVal": "{{enriched}} / {{total}} 条",
+            "statClusters": "跨源事件聚类",
+            "statClustersVal": "{{stories}} 簇（{{items}} 篇）",
+            "statModel": "当前打标引擎",
+            "weightsTitle": "自动学习的双周期兴趣权重",
+            "weightsSubtitle": "依据你的阅读完成度、摘录、多看/少看实时衰减更新，学偏的标签可一键移除",
+            "longTitle": "长期兴趣 Top 标签",
+            "longHalfLife": "30 天半衰期",
+            "shortTitle": "近 72h 短期热点标签",
+            "shortHalfLife": "3 天半衰期",
+            "emptyLong": "尚未积累足够长期兴趣信号，阅读或点赞后将在此呈现。",
+            "emptyShort": "近 72 小时暂无明显短期热点标签。",
+            "deleteInterest": "移除该标签",
+            "mutedTitle": "已屏蔽 / 强降权清单",
+            "mutedSubtitle": "你在调教弹层中标记“少看”的主题、作者与来源将集中记录在此，随时一键恢复",
+            "mutedCount": "{{n}} 项屏蔽",
+            "emptyMuted": "当前没有任何屏蔽项。",
+            "restoreBtn": "恢复推荐",
+            "kind": {
+                "topic": "主题",
+                "author": "作者",
+                "source": "来源",
+                "producer": "制作者"
             }
         },
         "maintenance": {

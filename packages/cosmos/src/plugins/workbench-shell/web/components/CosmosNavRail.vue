@@ -18,6 +18,7 @@ export interface NavSettingsSummary {
     readonly modelsSub: string;
     readonly watchdogSub: string;
     readonly appearanceSub: string;
+    readonly recommendationSub: string;
     readonly maintenanceSub: string;
 }
 
@@ -61,6 +62,7 @@ const SETTINGS_ICONS: Readonly<Record<SettingsSection, string>> = {
     watchdog: "i-lucide-bell-ring",
     appearance: "i-lucide-palette",
     profile: "i-lucide-book-user",
+    recommendation: "i-lucide-sparkles",
     maintenance: "i-lucide-database",
 };
 
@@ -81,6 +83,8 @@ function settingsSub(section: SettingsSection): string {
             return props.settingsSummary.appearanceSub;
         case "profile":
             return text.t("settings.navSub.profile");
+        case "recommendation":
+            return props.settingsSummary.recommendationSub;
         case "maintenance":
             return props.settingsSummary.maintenanceSub;
     }

@@ -5,6 +5,7 @@ import {Button, IconButton, ModalDialog, SegmentedControl} from "@notnotype/nb-u
 
 import {READING_LINE_HEIGHT_VALUES, READING_WIDTH_VALUES} from "cosmos/shared/preferences";
 import {feedCardKey, feedCardTitle} from "cosmos/plugins/workbench-shell/shared/dto";
+import type {ClusterSiblingSummary} from "cosmos/plugins/workbench-shell/shared/dto";
 
 import type {ReadingRequest, Workbench} from "../../state/workbench";
 import {useCosmosText} from "../../text";
@@ -63,9 +64,46 @@ const content = ref<HTMLElement | null>(null);
 const activeSection = ref("");
 const progress = ref(0);
 const scrolled = ref(false);
+const activeArticleId = ref<string | null>(null);
+
+// 阅读会话埋点状态：打开上报 open，滚动到 >= 60% 即时记深度正反馈并标已读，关闭/切换时收口停留时长与秒关信号。
+let readSessionItemId: string | null = null;
+let readOpenedAt = 0;
+let readMaxRatio = 0;
+let readDeepReported = false;
+
+function flushReadSession(): void {
+    if (readSessionItemId === null) return;
+    const itemId = readSessionItemId;
+    const dwellMs = Math.max(0, Date.now() - readOpenedAt);
+    const scrollRatio = Math.min(1, Math.max(0, readMaxRatio));
+    const alreadyDeep = readDeepReported;
+    readSessionItemId = null;
+    readOpenedAt = 0;
+    readMaxRatio = 0;
+    readDeepReported = false;
+    if (alreadyDeep) return;
+    if (scrollRatio >= 0.6 || dwellMs >= 45_000) {
+        props.workbench.reportReadingEvent({itemId, eventType: "read_progress", dwellMs, scrollRatio});
+    } else if (dwellMs > 0 && dwellMs < 5_000 && scrollRatio < 0.15) {
+        props.workbench.reportReadingEvent({itemId, eventType: "quick_bounce", dwellMs, scrollRatio});
+    }
+}
+
+function beginReadSession(itemId: string): void {
+    flushReadSession();
+    readSessionItemId = itemId;
+    readOpenedAt = Date.now();
+    readMaxRatio = 0;
+    readDeepReported = false;
+    props.workbench.reportReadingEvent({itemId, eventType: "open"});
+}
 
 const card = computed(() => request.value?.card ?? null);
-const title = computed(() => (card.value === null ? "" : card.value.kind === "vocab_app" ? text.t("channel.vocab_app") : feedCardTitle(card.value)));
+const title = computed(() => {
+    if (detail.value?.kind === "deep_article") return detail.value.view.title;
+    return card.value === null ? "" : card.value.kind === "vocab_app" ? text.t("channel.vocab_app") : feedCardTitle(card.value);
+});
 const categoryLabel = computed(() => (card.value === null ? "" : text.t(`card.${card.value.kind}`)));
 const sourceLabel = computed(() => {
     const value = detail.value;
@@ -73,6 +111,32 @@ const sourceLabel = computed(() => {
     if (value?.kind === "qq_topic") return value.view.groups.join(" · ");
     if (value?.kind === "interactive_brief") return value.view.day;
     return "";
+});
+
+// 跨源多视角成员列表（含当前文章本身 + 同簇其余平台视角）
+const clusterPerspectives = computed<ReadonlyArray<ClusterSiblingSummary>>(() => {
+    if (detail.value?.kind !== "deep_article") return [];
+    const view = detail.value.view;
+    const cluster = view.cluster ?? (card.value?.kind === "deep_article" ? card.value.cluster : null);
+    if (!cluster || cluster.count <= 1) return [];
+    const currentKind = view.provenance.kind === "qq" ? "qq_group" : view.provenance.kind;
+    const selfEntry: ClusterSiblingSummary = {
+        itemId: view.itemId,
+        title: view.title,
+        sourceName: view.provenance.sourceName,
+        sourceKind: currentKind,
+        publishedAt: view.provenance.publishedAt,
+        readMinutes: Math.max(1, Math.round(view.paragraphs.join("\n").length / 500)),
+    };
+    const seen = new Set<string>([selfEntry.itemId]);
+    const list: ClusterSiblingSummary[] = [selfEntry];
+    for (const sibling of cluster.siblings) {
+        if (!seen.has(sibling.itemId)) {
+            seen.add(sibling.itemId);
+            list.push(sibling);
+        }
+    }
+    return list;
 });
 // 订阅源抓来的正文是纯文本；只有示例条目按 Markdown 写。
 const plain = computed(() => props.workbench.source.value?.kind === "live");
@@ -92,7 +156,7 @@ const toc = computed<ReadonlyArray<{id: string; label: string}>>(() => {
     }
 });
 
-async function load(): Promise<void> {
+async function load(overrideArticleId?: string): Promise<void> {
     const loadId = ++latestLoad;
     const source = props.workbench.source.value;
     const current = request.value;
@@ -100,19 +164,40 @@ async function load(): Promise<void> {
     detail.value = null;
     failure.value = "";
     try {
-        const result = await loadReadingDetail(source, current.card);
+        const result = overrideArticleId !== undefined
+            ? {kind: "deep_article" as const, view: await source.article(overrideArticleId)}
+            : await loadReadingDetail(source, current.card);
         if (loadId !== latestLoad) return;
         detail.value = result;
+        if (result.kind === "deep_article") {
+            activeArticleId.value = result.view.itemId;
+            beginReadSession(result.view.itemId);
+        } else {
+            activeArticleId.value = null;
+        }
         await nextTick();
+        if (scroller.value !== null) scroller.value.scrollTop = 0;
         measure();
     } catch (error) {
         if (loadId === latestLoad) failure.value = error instanceof Error ? error.message : String(error);
     }
 }
 
+function switchPerspective(itemId: string): void {
+    if (itemId === activeArticleId.value) return;
+    progress.value = 0;
+    scrolled.value = false;
+    activeSection.value = "";
+    void load(itemId);
+}
+
 watch(() => props.workbench.reading.value, (next) => {
-    if (next === null) return;
+    if (next === null) {
+        flushReadSession();
+        return;
+    }
     request.value = next;
+    activeArticleId.value = next.card.kind === "deep_article" ? next.card.itemId : null;
     now.value = Date.now();
     flip.value = next.origin === null ? {} : flipVariables(next.origin, {width: window.innerWidth, height: window.innerHeight});
     researchOpen.value = false;
@@ -136,7 +221,20 @@ function measure(): void {
     if (element === null) return;
     const max = element.scrollHeight - element.clientHeight;
     scrolled.value = element.scrollTop > 4;
-    progress.value = max <= 0 ? 100 : Math.min(100, Math.round((element.scrollTop / max) * 100));
+    const ratio = max <= 0 ? (element.scrollTop > 0 ? 1 : 0) : Math.min(1, Math.max(0, element.scrollTop / max));
+    progress.value = max <= 0 ? 100 : Math.min(100, Math.round(ratio * 100));
+    if (readSessionItemId !== null) {
+        if (ratio > readMaxRatio) readMaxRatio = ratio;
+        if (!readDeepReported && readMaxRatio >= 0.6) {
+            readDeepReported = true;
+            props.workbench.reportReadingEvent({
+                itemId: readSessionItemId,
+                eventType: "read_progress",
+                dwellMs: Math.max(0, Date.now() - readOpenedAt),
+                scrollRatio: Math.round(readMaxRatio * 100) / 100,
+            });
+        }
+    }
     const line = element.scrollTop + 96;
     const marks = [...element.querySelectorAll<HTMLElement>("[data-toc-section]")];
     let current = marks[0];
@@ -157,7 +255,10 @@ watch(content, (element) => {
     observer = new ResizeObserver(() => measure());
     observer.observe(element);
 });
-onBeforeUnmount(() => observer?.disconnect());
+onBeforeUnmount(() => {
+    flushReadSession();
+    observer?.disconnect();
+});
 
 function jump(id: string): void {
     const element = scroller.value;
@@ -248,6 +349,35 @@ function onUpdateOpen(value: boolean): void {
                 </div>
             </header>
 
+            <!-- 跨源多视角切换胶囊：当当前文章属于跨源事件聚类时，可在同一精读浮岛内平滑切换不同平台视角 -->
+            <div
+                v-if="clusterPerspectives.length > 1"
+                class="flex shrink-0 flex-wrap items-center gap-2 px-8 pb-3 max-[1240px]:px-6"
+                data-cosmos-cluster-switcher
+            >
+                <span class="cosmos-pill cosmos-pill-pine font-semibold">
+                    <span class="i-lucide-layers size-3" aria-hidden="true" />
+                    <span>{{ text.t("rec.multiPerspective", {n: clusterPerspectives.length}) }}</span>
+                </span>
+                <div class="flex min-w-0 flex-wrap items-center gap-1.5" role="tablist" :aria-label="text.t('rec.multiPerspective', {n: clusterPerspectives.length})">
+                    <button
+                        v-for="item in clusterPerspectives"
+                        :key="item.itemId"
+                        type="button"
+                        role="tab"
+                        class="cosmos-perspective-btn"
+                        :aria-selected="activeArticleId === item.itemId"
+                        :data-active="activeArticleId === item.itemId"
+                        :data-cosmos-cluster-option="item.itemId"
+                        @click="switchPerspective(item.itemId)"
+                    >
+                        <span class="font-semibold">{{ text.t(`rec.platform.${item.sourceKind}`) }}</span>
+                        <span class="opacity-65">·</span>
+                        <span class="max-w-[200px] truncate">{{ item.sourceName }}</span>
+                    </button>
+                </div>
+            </div>
+
             <div class="relative min-h-0 flex-1">
                 <div
                     ref="scroller"
@@ -258,7 +388,7 @@ function onUpdateOpen(value: boolean): void {
                 >
                     <p v-if="failure !== ''" role="alert" class="mx-auto flex max-w-md flex-col items-center gap-3 py-24 text-center text-sm" data-cosmos-sheet-failed>
                         <span>{{ text.t("sheet.failed", {reason: failure}) }}</span>
-                        <Button variant="primary" @click="load">{{ text.t("state.retry") }}</Button>
+                        <Button variant="primary" @click="() => void load(activeArticleId ?? undefined)">{{ text.t("state.retry") }}</Button>
                     </p>
                     <div v-else-if="detail === null" class="mx-auto flex max-w-[740px] flex-col gap-4 py-4" role="status" aria-busy="true" data-cosmos-sheet-loading>
                         <span class="sr-only">{{ text.t("sheet.loading") }}</span>

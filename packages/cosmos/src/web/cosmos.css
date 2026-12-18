@@ -49,10 +49,29 @@
         top: 14px;
         z-index: 30;
         display: flex;
-        justify-content: center;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
         padding: 14px 20px 0;
         margin-bottom: 12px;
         pointer-events: none;
+    }
+
+    .cosmos-sub-pill {
+        pointer-events: auto;
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        max-width: 100%;
+        padding: 4px 6px;
+        border-radius: var(--radius-pill);
+        background: var(--cosmos-pill-bg);
+        border: 1px solid var(--cosmos-pill-border);
+        box-shadow: var(--shadow-panel);
+        backdrop-filter: blur(16px) saturate(135%);
+        -webkit-backdrop-filter: blur(16px) saturate(135%);
     }
 
     .cosmos-floating-pill {
@@ -326,6 +345,149 @@
         transform: translateY(-2px);
         border-color: var(--border-color);
         box-shadow: var(--cosmos-lift);
+    }
+
+    /* 已读条目柔和降饱和度提示，不刺眼、不影响悬停与调教弹层阅读 */
+    .cosmos-card[data-read="true"] {
+        background: var(--bg-subtle);
+    }
+
+    .cosmos-card[data-read="true"] > h2,
+    .cosmos-card[data-read="true"] > h3,
+    .cosmos-card[data-read="true"] > p {
+        opacity: 0.72;
+    }
+
+    .cosmos-card[data-read="true"] [data-cosmos-cover] {
+        filter: saturate(0.68);
+        opacity: 0.88;
+    }
+
+    .cosmos-pill-explore {
+        background: var(--cosmos-clay-bg);
+        color: var(--cosmos-clay);
+    }
+
+    .cosmos-reason-trigger {
+        border: 1px solid var(--cosmos-line);
+    }
+
+    .cosmos-reason-popover {
+        background: var(--bg-panel);
+        border: 1px solid var(--border-color);
+        box-shadow: var(--cosmos-shadow-sheet);
+    }
+
+    .cosmos-tune-btn {
+        height: 28px;
+        padding: 0 10px;
+        border-radius: var(--radius-pill);
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11.5px;
+        font-weight: 500;
+        background: var(--bg-subtle);
+        color: var(--text-secondary);
+        transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    }
+
+    .cosmos-tune-btn:hover {
+        background: var(--bg-hover);
+        color: var(--text-main);
+    }
+
+    .cosmos-tune-btn-pine {
+        background: var(--accent-bg);
+        color: var(--accent-text);
+    }
+
+    .cosmos-tune-btn-pine:hover {
+        background: var(--accent-main);
+        color: var(--text-inverse);
+    }
+
+    .cosmos-tune-btn-accent {
+        border: 1px solid var(--border-accent);
+        background: var(--bg-panel);
+        color: var(--accent-text);
+    }
+
+    .cosmos-tune-btn-accent:hover {
+        background: var(--accent-bg);
+    }
+
+    .cosmos-cluster-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 11px;
+        border-radius: var(--radius-pill);
+        background: var(--accent-bg);
+        color: var(--accent-text);
+        font-size: 12px;
+        font-weight: 500;
+        max-width: 100%;
+        transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    }
+
+    .cosmos-cluster-pill:hover {
+        background: var(--accent-main);
+        color: var(--text-inverse);
+    }
+
+    .cosmos-perspective-btn {
+        height: 28px;
+        padding: 0 11px;
+        border-radius: var(--radius-pill);
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 12px;
+        background: var(--bg-subtle);
+        color: var(--text-secondary);
+        border: 1px solid transparent;
+        transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
+    }
+
+    .cosmos-perspective-btn:hover:not([data-active="true"]) {
+        background: var(--bg-hover);
+        color: var(--text-main);
+    }
+
+    .cosmos-perspective-btn[data-active="true"] {
+        background: var(--bg-panel);
+        color: var(--accent-text);
+        border-color: var(--border-accent);
+        box-shadow: var(--cosmos-shadow-nav-pill);
+    }
+
+    .cosmos-range-input {
+        -webkit-appearance: none;
+        appearance: none;
+        background: transparent;
+    }
+
+    .cosmos-range-input::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 999px;
+        background: var(--accent-main);
+        border: 2px solid var(--bg-panel);
+        box-shadow: var(--shadow-panel);
+        cursor: pointer;
+    }
+
+    .cosmos-range-input::-moz-range-thumb {
+        width: 16px;
+        height: 16px;
+        border-radius: 999px;
+        background: var(--accent-main);
+        border: 2px solid var(--bg-panel);
+        box-shadow: var(--shadow-panel);
+        cursor: pointer;
     }
 
     .cosmos-pill {
