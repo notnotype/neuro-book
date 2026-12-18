@@ -220,6 +220,35 @@ describe("Spec account-login 验收 5、6：退出与跳过", () => {
     });
 });
 
+describe("Spec account-login 输出 3：对官方站的请求有上限且不跟随重定向", () => {
+    it("发现文档、令牌、公钥、用户信息、撤销的每次请求都带超时信号并拒绝重定向", async () => {
+        const seen: Array<{readonly url: string; readonly redirect: string | undefined; readonly bounded: boolean}> = [];
+        const store = {state: {skipped: false, session: null} as StoredAccount};
+        let counter = 0;
+        const client = new AccountClient({
+            issuer: () => site.origin,
+            clientId: () => CLIENT_ID,
+            load: async () => store.state,
+            save: async (state) => {
+                store.state = state;
+            },
+            fetch: (input, init) => {
+                seen.push({url: new URL(input).pathname, redirect: init?.redirect, bounded: init?.signal !== undefined && init.signal !== null});
+                return fetch(input, init);
+            },
+            now: () => Date.now(),
+            random: (bytes) => new Uint8Array(bytes).fill((counter += 1)),
+            record: () => undefined,
+        });
+        const started = await client.login(ORIGIN);
+        const {code, state} = site.authorize(started.ok ? started.url : "");
+        await client.complete(new URLSearchParams({code, state}));
+        await client.logout();
+        expect(seen.map((entry) => entry.url)).toEqual(expect.arrayContaining(["/.well-known/openid-configuration", "/api/identity/auth/oauth2/token", "/api/identity/auth/jwks", "/api/identity/auth/oauth2/userinfo", "/api/identity/auth/oauth2/revoke"]));
+        for (const entry of seen) expect({url: entry.url, redirect: entry.redirect, bounded: entry.bounded}).toEqual({url: entry.url, redirect: "error", bounded: true});
+    });
+});
+
 describe("Spec account-login：纯函数", () => {
     it("签发者只许 https 或回环 http 的 origin", () => {
         expect(checkIssuer("https://account.neurobook.net")).toEqual({ok: true, issuer: "https://account.neurobook.net"});

@@ -3,6 +3,7 @@
  * 分发器与浏览器一侧的远程调用，对 `testing/fake-site.ts` 的假官方站走完整流程。
  */
 
+import {Database} from "bun:sqlite";
 import {afterAll, beforeAll, describe, expect, it} from "bun:test";
 import {mkdir, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
@@ -29,7 +30,7 @@ import type {ProjectHarness} from "nbook/server/testing/projects";
 
 import {accountBackendPlugin} from "./backend/plugin";
 import {descriptor} from "./plugin";
-import {accountRemoteContract} from "./shared/contracts";
+import {ACCOUNT_RECORD, accountRemoteContract} from "./shared/contracts";
 import {CLIENT_ID, FakeSite} from "./testing/fake-site";
 
 const site = new FakeSite();
@@ -45,7 +46,7 @@ afterAll(async () => {
     if (tmp !== "") await rm(tmp, {recursive: true, force: true});
 });
 
-async function setup(configured: boolean): Promise<{readonly h: ProjectHarness; readonly account: RemoteUse<typeof accountRemoteContract>; readonly get: (path: string) => Promise<Response>}> {
+async function setup(configured: boolean): Promise<{readonly h: ProjectHarness; readonly account: RemoteUse<typeof accountRemoteContract>; readonly get: (path: string) => Promise<Response>; readonly events: () => string[]}> {
     const silent = {error: () => undefined};
     const store = createDiagnosticsStore({identity: {location: "server", instanceId: "hub"}});
     const diagnostics = createDiagnosticsPlugin({location: "server", store, exporter: createConsoleExporterFactory(silent), fallback: createConsoleFallback(silent)});
@@ -80,7 +81,7 @@ async function setup(configured: boolean): Promise<{readonly h: ProjectHarness; 
     h.router.accept(pair.right);
     expect(await node.connect(pair.left)).toEqual({ok: true});
     expect(await app.startup).toMatchObject({status: "available"});
-    return {h, account: remote!.use(accountRemoteContract), get};
+    return {h, account: remote!.use(accountRemoteContract), get, events: () => store.query({}).records.map((record) => record.event)};
 }
 
 describe("Spec account-login 验收 7：服务端入口与回调路由", () => {
@@ -124,5 +125,24 @@ describe("Spec account-login 验收 7：服务端入口与回调路由", () => {
         expect(started.ok).toBe(true);
         expect(await account.cancel({})).toMatchObject({ok: true});
         expect(await account.status({})).toMatchObject({ok: true, value: {phase: "signed-out", skipped: true}});
+    });
+});
+
+describe("Spec account-login 输出 7：记录坏了", () => {
+    it("坏记录按未登录处理并写诊断；之后登录成功以条件 reset 覆盖它，重新读得到登录状态", async () => {
+        const {h, account, get, events} = await setup(true);
+        // 经 Storage 打开一次让库建好，再把记录写成不能解析的文本（版本对、内容坏）。
+        expect(await account.status({})).toMatchObject({ok: true, value: {phase: "signed-out"}});
+        expect(await account.skip({skipped: true})).toMatchObject({ok: true});
+        const db = new Database(join(h.stateRoot, "storage", "user.sqlite"));
+        db.query("UPDATE records SET value = '{broken' WHERE owner = ?1 AND key = ?2").run(descriptor.id, ACCOUNT_RECORD.key);
+        db.close();
+        expect(await account.status({})).toMatchObject({ok: true, value: {phase: "signed-out", skipped: false}});
+        expect(events()).toContain("account.record-damaged");
+
+        const started = await account.login({origin: "http://127.0.0.1:4217"});
+        const {code, state} = site.authorize(started.ok ? started.value.url : "");
+        await get(`/api/nbook.account/callback?code=${code}&state=${state}`);
+        expect(await account.status({})).toMatchObject({ok: true, value: {phase: "signed-in", lastError: null}});
     });
 });

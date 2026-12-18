@@ -55,7 +55,7 @@ NeuroBook 主应用可以用官方站账号登录：可选、可跳过，不登�
    - 令牌不在状态里：界面拿不到访问令牌。
 5. **退出。** `logout()` 先清本地会话（保留 `skipped`、清掉进行中的登录与 `lastError`），再向撤销端点 POST `token` 与 `client_id`；返回 `{revoked}`，撤销成功为真。撤销失败（网络、非 2xx、发现文档取不到）只写诊断 `account.revoke-failed`，仍然是已退出，令牌至多 1 小时后自行过期。没有会话时不向官方站发任何请求。
 6. **取消与跳过。** `cancel()` 放弃进行中的登录；`skip({skipped})` 记下“先不登录”（入口引导里的跳过）。登录成功把 `skipped` 清为假，退出不改它。跳过不影响任何本地功能。
-7. **持久化。** 登录状态存在 user 分区的记录，重启服务端后仍是登录状态；进行中的登录不落盘，重启后作废。记录坏了（`corrupt`、`unsupported-version`）时按未登录处理并写诊断 `account.record-damaged`，下一次保存以条件 `reset` 覆盖；读写出错（`error`）时对应方法失败，不当作未登录。
+7. **持久化。** 登录状态存在 user 分区的记录，重启服务端后仍是登录状态；进行中的登录不落盘，重启后作废。记录坏了（`corrupt`、`unsupported-version`）时按未登录处理并写诊断 `account.record-damaged`，下一次保存以条件 `reset` 覆盖。
 
 ## 状态与转换
 
@@ -91,7 +91,7 @@ NeuroBook 主应用可以用官方站账号登录：可选、可跳过，不登�
 6. 跳过记下来，登录成功后清掉，退出不改它。
 7. 回调路由不论成败都 302 到 `/`，不回显参数；服务端入口随启动激活，远程服务 `nbook.account/account` 的 `status`、`login`、`cancel`、`logout`、`skip` 经真实的 Storage 与配置工作。
 
-Smoke：场景 1–6 由 `account.test.ts` 对一个真实监听本机端口的假官方站（RS256 真实签名）运行；场景 7 由 `plugin.test.ts` 在真实服务端插件装配上运行。官方站真实联调待客户端登记后手测。
+Smoke：场景 1–6 由 `account.test.ts` 对一个真实监听本机端口的假官方站（RS256 真实签名）运行；场景 7 与记录损坏由 `plugin.test.ts` 在真实服务端插件装配（真实 Storage、配置与 `http.routes` 分发器）上运行。官方站真实联调待客户端登记后手测。
 
 ## 实现合同
 

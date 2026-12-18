@@ -199,7 +199,7 @@ export class AccountClient {
     async #verifyIdToken(idToken: string, config: {readonly issuer: string; readonly clientId: string}, pending: Pending): Promise<{readonly sub: string}> {
         let keys = this.#jwks.get(pending.discovery.jwksUri);
         if (keys === undefined) {
-            keys = createRemoteJWKSet(new URL(pending.discovery.jwksUri), {[customFetch]: (url, init) => this.#options.fetch(url, {...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)})});
+            keys = createRemoteJWKSet(new URL(pending.discovery.jwksUri), {[customFetch]: (url, init) => this.#options.fetch(url, {...init, redirect: "error", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)})});
             this.#jwks.set(pending.discovery.jwksUri, keys);
         }
         try {

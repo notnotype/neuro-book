@@ -66,7 +66,7 @@ export const BUILTIN_TEMPLATES: ReadonlyArray<{readonly id: string; readonly dec
         id: "nbook.projects.sample-xingxia",
         declaration: {
             title: {"zh-CN": "示例书《星瑕》", "en-US": "Sample book “Xingxia”"},
-            summary: {"zh-CN": "官方示例书：三章正文与完整的设定、剧情编排，用来熟悉各项功能。", "en-US": "The official sample: three chapters with full settings and plot, for learning the features."},
+            summary: {"zh-CN": "官方示例书：三章正文与完整的设定条目，用来熟悉各项功能。", "en-US": "The official sample: three chapters and a full set of setting entries, for learning the features."},
             group: "sample",
             accent: {color: "#1d4ed8", mood: {"zh-CN": "星海", "en-US": "Starfield"}},
             preview: [preview("三章正文", "Three chapters"), preview("十一次世界修订与全部设定条目", "Eleven world revisions and all setting entries")],
