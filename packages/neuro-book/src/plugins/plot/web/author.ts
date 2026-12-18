@@ -17,6 +17,8 @@ import type {AuthorLedgerRow, LedgerSegment} from "../core/author/ledger";
 import type {SecretRow, SecretSegment} from "../core/author/secrets";
 import {plotAuthorContract} from "../shared/author";
 import type {PlotAuthorInput, PlotAuthorMethod} from "../shared/author";
+import {plotBeatsContract} from "../shared/beats";
+import type {PlotBeatsInput, PlotBeatsMethod, PlotBeatsOutput} from "../shared/beats";
 /** 每个结果都带的：读取输入、实际读的线、名字表。 */
 export interface AuthorStamp {
     readonly version: number;
@@ -52,11 +54,26 @@ export interface AuthorOutputs {
 }
 
 /** 仅允许只读的 canon 远程方法（所有写入一律经 `CanonReads.write` 走窗口协调层）。 */
-export type CanonReadOnlyMethod = "object" | "entry" | "findEntries" | "status" | "preview" | "changes";
+export type CanonReadOnlyMethod =
+    | "object"
+    | "entry"
+    | "entries"
+    | "findEntries"
+    | "status"
+    | "preview"
+    | "changes"
+    | "tellings"
+    | "records"
+    | "decisions"
+    | "lines"
+    | "chapters"
+    | "time"
+    | "revision";
 
 export interface PlotAuthorClient {
     call<M extends PlotAuthorMethod>(method: M, input: PlotAuthorInput<M>): Promise<CanonResult<AuthorOutputs[M]>>;
     canonRead<M extends CanonReadOnlyMethod>(method: M, input: CanonInput<M>): Promise<CanonResult<CanonOutputs[M]>>;
+    beats<M extends PlotBeatsMethod>(method: M, input: PlotBeatsInput<M>): Promise<CanonResult<PlotBeatsOutput<M>>>;
 }
 
 type Raw = {readonly ok: true; readonly value: unknown} | {readonly ok: false; readonly code: string; readonly detail?: unknown};
@@ -75,6 +92,13 @@ export function createPlotAuthorClient(access: () => DelegatedRemoteAccess): Plo
             const invoke = access().use(canonWorldContract)[method] as (input: unknown) => Promise<RemoteRaw>;
             const raw = await invoke(input);
             return fromRemote<CanonOutputs[typeof method]>(raw);
+        },
+        beats: async (method, input) => {
+            const invoke = access().use(plotBeatsContract)[method] as (input: unknown) => Promise<Raw>;
+            const raw = await invoke(input);
+            if (raw.ok) return {ok: true, value: raw.value as never};
+            const inner = (raw.detail as {readonly code?: unknown} | undefined)?.code;
+            return {ok: false, failure: {code: typeof inner === "string" ? inner : raw.code, ...(raw.detail === undefined ? {} : {detail: raw.detail})}};
         },
     };
 }
