@@ -2,7 +2,7 @@
 
 面向后续开发 agent：`@notnotype/nb-harness` 直接以 OMP 包族（`@oh-my-pi/*`，仓库 `github.com/can1357/oh-my-pi`，作者 Can Bölük / Stencil Labs）为底座。本文件记录**实测**的能力面、最小调用样例、编辑引擎语义与踩坑点。数字均为 2026-09-18 在本机（Windows x64，Bun 1.3.14，OMP 18.2.5）测得。
 
-**2026-10-30 升到 18.14.0**（w00032 t20 第 0 片）：本包依赖的 `pi-agent-core`、`pi-ai`、`pi-catalog`、`pi-natives`、`pi-utils` 一起升级；下表的体积与数量仍是 18.2.5 时的实测。本包撞上的变化：
+**2026-10-30 升到 18.14.0**（w00032 t20 第 0 片）：本包依赖的 `pi-ai`、`pi-catalog`、`pi-natives`、`pi-utils` 一起升级；下表的体积与数量仍是 18.2.5 时的实测。本包撞上的变化（w00047 t01 起本包不再依赖 `pi-agent-core`：旧运行时与旧工具已删，下文关于 `Agent`、`agentLoop` 的样例与踩坑只作 OMP 能力的记录）：
 
 - `NO_AUTH_SENTINEL` 从 `pi-ai/providers/openai-shared` 移到 `pi-ai/auth-retry`（18.2.7）。
 - `EditPolicy` 去掉 `localSandboxRoot`、`vaultRoots`，新增必填的 `maxColumns`、`urlSchemes`、`urlAliasSchemes`、`planWritableRoots`；内部 URL 改由 `EditSession` 的 `resolveUrl` 回调解析。
@@ -164,13 +164,8 @@ read omp://sdk.md               # 读某一篇
 | 能力 | 使用点 |
 | --- | --- |
 | 模型（目录与自定义端点 `buildModel`）、绑定在实例上的密钥 | `packages/nb-harness/src/model.ts` |
-| 会话：上下文替换、事件落盘、收尾工具、运行锁 | `packages/nb-harness/src/harness.ts`、`src/context.ts` |
-| 错误归类与用量 | `packages/nb-harness/src/run-result.ts` |
-| 工具登记表、生效工具集、交给 OMP 的桥 | `packages/nb-harness/src/tools/registry.ts`、`effective.ts`、`bridge.ts`、`builtin.ts` |
-| 单次请求 | `packages/nb-harness/src/complete.ts` |
-| read（含 `[path#tag]` 头与快照登记） | `packages/nb-harness/src/tools/read.ts` |
-| edit（`EditSession` 薄层 + 写回 + 写前确认） | `packages/nb-harness/src/tools/edit.ts` |
-| SSE 序列化 / 写入器 | `packages/nb-harness/src/sse.ts`、`src/sse-writer.ts` |
+| 一次模型请求：`streamSimple`、错误归类、用量、密钥遮盖与服务商原文整理 | `packages/nb-harness/src/kernel/model/omp.ts`、`classify.ts`、`redact.ts` |
+| 进程中断与终止的收尾（`postmortem`） | `packages/nb-harness/src/kernel/model/process.ts`（根入口转出 `onProcessInterrupt`、`onProcessTermination`） |
 | 宿主套件的 read、write：`hashlineFormatHeader`、`hashlineFormatNumberedLines`，读过的内容登记进 `EditStore` | `packages/nb-harness/src/kit/tools/read.ts`、`write.ts`、`snapshot.ts` |
 | 宿主套件的 edit：`EditSession`（经宿主的 `SessionFiles` 读写）、`editDescription`、`editGrammar`、`editInspect` | `packages/nb-harness/src/kit/tools/edit.ts` |
 | 宿主套件的 grep、glob：原生 `grep`、`glob` 在宿主 `readPath` 交出的本机目录里搜，命中的文件再逐个经 `readPath` 核对 | `packages/nb-harness/src/kit/tools/search.ts` |

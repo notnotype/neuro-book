@@ -1,21 +1,19 @@
 # @notnotype/nb-harness
 
-NeuroBook 的 Agent harness：只经 Profile 运行的 Agent。按 Profile 与工具登记算出生效工具集、渲染交给模型的上下文、跑一次带工具的循环或一次不带工具的请求，交出停止原因、错误、用量与收尾工具的结果，并写进可以恢复的会话日志（`@notnotype/nb-session`）。模型目录、认证与请求经 [OMP](https://www.npmjs.com/package/@oh-my-pi/pi-ai)（`@oh-my-pi/*`）。
+NeuroBook 的 Agent harness：一台由会话日志驱动的状态机，Profile 与插件都是扩展（[提案](../../docs/proposals/agent-harness-event-model.md)、[ADR 0035](../../docs/adr/0035-harness-log-driven-kernel.md)）。按 Profile 与扩展装出会话、渲染交给模型的请求、跑带工具的循环，并把一切写进可以恢复的会话日志。模型目录、认证与请求经 [OMP](https://www.npmjs.com/package/@oh-my-pi/pi-ai)（`@oh-my-pi/*`）。
 
-行为合同见 [`harness.runtime`](../../docs/specs/harness/runtime.md)、[`harness.models`](../../docs/specs/harness/models.md)；OMP 能力的调研见 [docs/omp-capabilities.md](docs/omp-capabilities.md)。
+行为合同见 [`harness.runtime`](../../docs/specs/harness/runtime.md)、[`harness.session`](../../docs/specs/harness/session.md)、[`harness.models`](../../docs/specs/harness/models.md)；OMP 能力的调研见 [docs/omp-capabilities.md](docs/omp-capabilities.md)。
 
-- `@notnotype/nb-harness`：`createHarness`、`complete`、模型目录与解析（`listCatalog`、`resolveModel`、`discoverModels`）、工具登记与内置工具、SSE 序列化、进程中断与终止信号的收口。
-- `@notnotype/nb-harness/testing`：给宿主测试用的替身。
-
-新内核在开发中（[提案](../../docs/proposals/agent-harness-event-model.md)、[ADR 0035](../../docs/adr/0035-harness-log-driven-kernel.md)、[`harness/session.md`](../../docs/specs/harness/session.md)）：harness 是一台由会话日志驱动的状态机，Profile 与插件都是扩展。完成迁移之前，上面的入口仍是旧实现。
-
-- `@notnotype/nb-harness/kernel`：新内核。
+- `@notnotype/nb-harness/kernel`：会话运行时（建会话、发指令、订阅、关闭）。
 - `@notnotype/nb-harness/kernel/contracts`：公开类型、码表与定义用的构造函数（`defineExtension`、`defineContract`、`defineProfile`、`slice`、`conv`、`ext`），不拖实现。
+- `@notnotype/nb-harness/kernel/testing`：宿主测试用的脚本化模型与会话（`createTestModel`、`createTestSession`）。
 - `@notnotype/nb-harness/prompt`：提示词模板的节点与 JSX 运行时（`jsxImportSource: "@notnotype/nb-harness/prompt"`），以及模板之外拼同样标签时用的属性转义 `escapeAttribute`。
+- `@notnotype/nb-harness`（根入口）：宿主侧的模型与目录，不含会话运行时。`defineModel`、`resolveModel`、`listProviders` 得到可请求的模型；`listCatalog`、`discoverModels`、`providerKeyReady`、`suggestFromCatalog`、`clampEffort` 等给宿主画选模型的界面；`onProcessInterrupt`、`onProcessTermination` 登记进程收到中断与终止信号时的收尾；`REDACTED_KEY` 是遮盖密钥用的固定文字。合同见 [`harness/models.md`](../../docs/specs/harness/models.md) 的“宿主侧的模型与目录（根入口）”。
+- `@notnotype/nb-harness/models`、`@notnotype/nb-harness/process-guard`：应用模型服务用的目录视图、在线目录与凭据库；让宿主保住自己的进程级处理。
 
 ## 宿主套件
 
-把新内核装成一个产品时用的通用件，与具体应用无关：应用专有的地址、说明文字、提示词、扩展 id、原因串与诊断消息都由宿主传入，套件不给缺省值。宿主要给的文件访问接口见 [`harness/host-kit.md`](../../docs/specs/harness/host-kit.md)；各块的行为见 `docs/specs/agent/` 下对应的 Spec。
+把内核装成一个产品时用的通用件，与具体应用无关：应用专有的地址、说明文字、提示词、扩展 id、原因串与诊断消息都由宿主传入，套件不给缺省值。宿主要给的文件访问接口见 [`harness/host-kit.md`](../../docs/specs/harness/host-kit.md)；各块的行为见 `docs/specs/agent/` 下对应的 Spec。
 
 | 子路径 | 内容 |
 | --- | --- |

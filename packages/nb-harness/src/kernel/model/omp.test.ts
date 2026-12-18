@@ -308,6 +308,63 @@ describe("OMP 适配器", () => {
     });
 });
 
+describe("宿主侧模型的密钥来源（models.md 输出 24）", () => {
+    // 服务商用 openai：OMP 对它另认 OPENAI_API_KEY，这是“指定的变量缺失时不回落”要挡住的那个缺省来源；这里设的是假值，只发往本机端点，
+    // 不读取真实凭据（governance 的 llm-credential 规则会对设置它的行报警告）。
+    const base = {provider: "openai", api: "openai-completions" as const, baseUrl: `http://127.0.0.1:${server.port}/v1`, id: "m", contextWindow: 32_000, maxTokens: 4_000};
+    const OTHER_KEY = "someone-elses-key";
+    const VARIABLE = "NB_KERNEL_ADAPTER_SPECIFIED_KEY";
+
+    /** 跑一次 `fn`，期间 `OPENAI_API_KEY` 是别人的密钥、指定变量由 `value` 决定（`undefined` 为不设）；结束后恢复。 */
+    async function withEnv(value: string | undefined, fn: () => Promise<void>) {
+        const saved = {other: process.env.OPENAI_API_KEY, specified: process.env[VARIABLE]};
+        process.env.OPENAI_API_KEY = OTHER_KEY;
+        if (value === undefined) delete process.env[VARIABLE];
+        else process.env[VARIABLE] = value;
+        try {
+            await fn();
+        } finally {
+            for (const [name, old] of [["OPENAI_API_KEY", saved.other], [VARIABLE, saved.specified]] as const) {
+                if (old === undefined) delete process.env[name];
+                else process.env[name] = old;
+            }
+        }
+    }
+
+    const send = (target: ReturnType<typeof defineModel>) => ompCall({model: target.model, apiKey: target.apiKey, priceKnown: false})(request({model: "openai/m"}), new AbortController().signal, () => undefined);
+
+    test("指定的密钥变量缺失或为空：发请求之前以 auth 失败，也不改用同一服务商的 OPENAI_API_KEY", async () => {
+        for (const value of [undefined, ""]) {
+            await withEnv(value, async () => {
+                requestCount = 0;
+                const response = await send(defineModel({...base, apiKeyEnv: VARIABLE}));
+                expect(response.error).toMatchObject({kind: "auth", code: "missing-key"});
+                expect(requestCount).toBe(0);
+            });
+        }
+    });
+
+    test("指定的变量有值：请求带的是它的值，不是 OPENAI_API_KEY", async () => {
+        await withEnv("the-specified-key", async () => {
+            headersSeen.length = 0;
+            replies = [{text: "好"}];
+            const response = await send(defineModel({...base, apiKeyEnv: VARIABLE}));
+            expect(response.stopReason).toBe("stop");
+            expect(headersSeen.map((headers) => headers.get("authorization"))).toEqual(["Bearer the-specified-key"]);
+        });
+    });
+
+    test("apiKey: none 的端点不带认证头，OPENAI_API_KEY 也不会被带上", async () => {
+        await withEnv(undefined, async () => {
+            headersSeen.length = 0;
+            replies = [{text: "无认证"}];
+            const response = await send(defineModel({...base, apiKey: "none"}));
+            expect(response.stopReason).toBe("stop");
+            expect(headersSeen.map((headers) => headers.get("authorization"))).toEqual([null]);
+        });
+    });
+});
+
 describe("签发身份与回放（models.md 输出 22）", () => {
     const identity = {deployment: "dep-1", credential: "cred-1", legacyProvider: "inst"};
     const identified = ompCall({model: resolved.model, apiKey: resolved.apiKey, priceKnown: false, name: "inst/m", identity});

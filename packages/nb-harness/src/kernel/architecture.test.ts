@@ -1,6 +1,6 @@
 /**
  * 新内核的目录边界（t20 计划“分层与依赖”）：目录之间只单向依赖；只用相对导入、不引用 `kernel/` 之外的旧文件
- * （删旧实现后整体上移一层不改导入）；`node:fs` 只在 `log/`，OMP 的包只在 `model/`；产品代码不引用 `testing/`。
+ * （整体上移一层不改导入）；`node:fs` 只在 `log/`，OMP 的包只在 `model/`；产品代码不引用 `testing/`。
  * 类型检查与打包不会拦住这些，所以用 TypeScript 语法树逐个读出导入语句检查。
  *
  * 测试文件与 `testing/` 不受目录表约束（它们要搭真实存储与运行环境），但同样不能引禁止的包、不能用 CommonJS。
@@ -164,7 +164,7 @@ describe("nb-harness 新内核的目录边界", () => {
         expect(probe("api/x.ts", "../log/store.js")).toContain("不允许的目录");
         expect(probe("view/x.ts", "node:fs")).toContain("内置模块");
         expect(probe("run/x.ts", "@oh-my-pi/pi-ai")).toContain("未登记的包");
-        expect(probe("run/x.ts", "../../harness.js")).toContain("kernel/ 之外");
+        expect(probe("run/x.ts", "../../model.js")).toContain("kernel/ 之外");
         expect(probe("session/x.ts", "../testing/session.js")).toContain("测试支持");
         expect(probe("model/x.ts", "@oh-my-pi/pi-ai")).toBeNull();
         expect(universalViolation({file: "model/x.ts", specifier: "@oh-my-pi/pi-agent-core", kind: "static"})).toContain("禁止的包");

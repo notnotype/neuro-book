@@ -57,6 +57,6 @@ describe("nb-harness 与应用无关", () => {
         expect(APP_NAMES.test("harness")).toBe(false);
         for (const specifier of ["nbook/plugins/files/shared/contracts", "@notnotype/neuro-book", "@notnotype/neuro-book/sdk", "@notnotype/neuro-bot", "@notnotype/nb-runtime/plugins"]) expect(forbiddenImport(specifier)).toBe(true);
         expect(forbiddenImport("@notnotype/nb-form")).toBe(false);
-        expect(forbiddenImport("@notnotype/nb-session")).toBe(false);
+        expect(forbiddenImport("@notnotype/nb-flock")).toBe(false);
     });
 });

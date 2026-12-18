@@ -1,30 +1,11 @@
-export type {Harness, HarnessOptions} from "./harness.js";
-export {createHarness} from "./harness.js";
-export type {CompleteOptions} from "./complete.js";
-export {complete} from "./complete.js";
-export type {HarnessErrorCode} from "./errors.js";
-export {HarnessError} from "./errors.js";
+/**
+ * 根入口：宿主侧的模型与目录（docs/specs/harness/models.md 的“宿主侧的模型与目录”一节）。
+ * 会话运行时在 `./kernel`，不在根入口。
+ */
+
 export type {CatalogModel, CatalogProvider, CatalogSuggestion, DiscoveredModel, DiscoverModelsOptions, DiscoveryResult, ModelPrice, ProviderAccess, ThinkingEffort} from "./models/catalog.js";
 export {catalogModel, clampEffort, discoverModels, listCatalog, providerKeyReady, suggestFromCatalog, supportedEfforts, THINKING_EFFORTS} from "./models/catalog.js";
 export type {DefineModelOptions, ResolvedModel} from "./model.js";
 export {defineModel, listProviders, MissingModelKeyError, resolveModel} from "./model.js";
-export type {CompleteResult, ErrorKind, RunError, StopReason, TurnResult, Usage} from "./run-result.js";
-export type {SseEventInput} from "./sse.js";
-export {serializeAgentEvent, serializeSseComment, serializeSseEvent, serializeSseJsonEvent} from "./sse.js";
-export type {SseFrame, SseResponse, SseSubscription} from "./sse-writer.js";
-export {writeSseStream} from "./sse-writer.js";
-export type {TextBudgetOptions, TextBudgetResult} from "./text-budget.js";
-export {truncateText} from "./text-budget.js";
-export {PLUGIN_UNAVAILABLE} from "./tools/bridge.js";
-export type {BuiltinToolsOptions} from "./tools/builtin.js";
-export {registerBuiltinTools} from "./tools/builtin.js";
-export type {EditToolMode, EditToolOptions} from "./tools/edit.js";
-export {createEditTool} from "./tools/edit.js";
-export type {LocalToolDefinition, ToolPolicy} from "./tools/effective.js";
-export {defineTool} from "./tools/effective.js";
-export type {ReadFormat, ReadToolOptions} from "./tools/read.js";
-export {createReadTool} from "./tools/read.js";
-export type {HarnessPlugin, PluginToolDeclaration, RegisteredTool, ToolDeclaration, ToolExecutionContext, ToolHandle, ToolImpl, ToolRegistry} from "./tools/registry.js";
-export {createToolRegistry, registerPlugin} from "./tools/registry.js";
-export {REDACTED_KEY} from "./redact.js";
-export {onProcessInterrupt, onProcessTermination, type TerminationSignal} from "./interrupt.js";
+export {REDACTED_KEY} from "./kernel/model/redact.js";
+export {onProcessInterrupt, onProcessTermination, type TerminationSignal} from "./kernel/model/process.js";

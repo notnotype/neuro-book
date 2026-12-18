@@ -1,9 +1,9 @@
 /**
- * 模型与密钥（docs/specs/agent/harness.md “模型”一节、输出 18）。
+ * 模型与密钥（docs/specs/harness/models.md “宿主侧的模型与目录（根入口）”、输出 24、25）。
  *
  * 密钥绑定在模型实例上，不按 provider 全局取：OMP 的 `getApiKey` 返回空时会退回同一 provider 的默认密钥
  * （设计审查实测，自定义地址下会发出别的 `OPENAI_API_KEY`），所以指定的变量缺失时这里直接抛
- * `MissingModelKeyError`，由 harness 在发请求前归为 `auth`。另注意 OMP 导入时会从项目、agent、配置目录与
+ * `MissingModelKeyError`，由 `kernel/model/omp.ts` 的适配器在发请求前归为 `auth`（码 `missing-key`）。另注意 OMP 导入时会从项目、agent、配置目录与
  * 家目录的 `.env` 补进环境变量，“只读宿主给的变量”在 OMP 进程里不成立。
  */
 
