@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t12-r12-settings-center-paradigms",
+    "artifactId": "review",
+    "answerId": "20261218T041135281Z-79d2e348",
+    "artifactVersion": 1,
+    "contentHash": "d4d505957f1982cb89dffb5f3281275c6ad769969541568adfc2c2015aae3d1d",
+    "submittedAt": "2026-12-18T04:11:32.770Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "settings-paradigm-choice": "scheme-b-in-island",
+        "channels-and-rss-ux-check": "channels-ux-approved",
+        "models-dark-and-launch": "launch-cosmos-settings-now"
+    },
+    "comments": {},
+    "note": null
+}
