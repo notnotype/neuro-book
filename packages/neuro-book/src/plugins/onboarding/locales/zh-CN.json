@@ -1,0 +1,243 @@
+{
+    "commands": {
+        "nbook": {
+            "help": {
+                "onboarding": {
+                    "title": "打开新手引导",
+                    "category": "帮助"
+                }
+            }
+        }
+    },
+    "title": "欢迎使用 NeuroBook",
+    "progress": "第 {{step}} 步，共 {{total}} 步：{{name}}",
+    "progressShort": "{{step}} / {{total}}",
+    "steps": {
+        "appearance": "外观与语言",
+        "account": "登录",
+        "preferences": "写作偏好",
+        "ai": "连接 AI",
+        "finish": "准备好了"
+    },
+    "buttons": {
+        "next": "下一步",
+        "back": "上一步",
+        "finish": "开始写作",
+        "connected": "已连好，继续",
+        "skipGuide": "跳过引导",
+        "skipStep": "跳过此步",
+        "skipAi": "先跳过，以后在设置里配"
+    },
+    "appearance": {
+        "heading": "外观与语言",
+        "theme": "主题",
+        "scheme": "明暗",
+        "locale": "界面语言",
+        "schemes": {
+            "light": "亮色",
+            "dark": "暗色",
+            "system": "跟随系统"
+        }
+    },
+    "account": {
+        "heading": "登录账号（可选）",
+        "none": "这个版本没有开放账号登录，可以直接跳过。"
+    },
+    "preferences": {
+        "heading": "工作台与 AI 协作",
+        "hint": "两项都可以在设置里随时调整",
+        "mode": {
+            "label": "工作台模式",
+            "scene": {
+                "title": "场景模式",
+                "detail": "按“写作 / 设定 / Agent”切换场景，一次只专注一件事。",
+                "badge": "推荐"
+            },
+            "ide": {
+                "title": "IDE 模式",
+                "detail": "文件树、分屏对照与检查器同屏并排，自由掌控布局。",
+                "badge": "多面板"
+            }
+        },
+        "assist": {
+            "label": "AI 辅助程度",
+            "manual": {
+                "title": "纯手搓",
+                "detail": "隐藏全部 AI 入口",
+                "note": "纯手搓：书房里没有 AI 入口，想用的时候随时到设置里打开。"
+            },
+            "light": {
+                "title": "轻量协作",
+                "detail": "按需唤出查设与润色",
+                "note": "轻量协作：稿面保持纯净，AI 收成右下角的一枚胶囊，需要时再展开。"
+            },
+            "deep": {
+                "title": "深度共创",
+                "detail": "常驻协作者参与推演",
+                "note": "深度共创：打开作品时 AI 助手就在旁边，随时一起推演与修改。"
+            }
+        },
+        "sketch": {
+            "write": "写作",
+            "canon": "设定",
+            "agent": "Agent",
+            "toc": "目录",
+            "body": "第一章 · 剑冢落雪",
+            "fileTab": "第一章.md",
+            "inspector": "检查器"
+        }
+    },
+    "ai": {
+        "heading": "连接你的 AI 帮手",
+        "hint": "不确定怎么选？随时可以先跳过",
+        "choose": {
+            "free": {
+                "title": "登录即享免费体验额度",
+                "detail": "注册登录即可开箱写书，不用自己申请密钥。",
+                "meta": "免配置，随账号自动发放",
+                "badge": "即将开放"
+            },
+            "key": {
+                "title": "填写我自己的 AI 密钥",
+                "detail": "支持 DeepSeek、OpenAI、Claude、Gemini 或本机模型。",
+                "meta": "直连服务商，密钥仅存本机",
+                "badge": "立即可用"
+            },
+            "local": {
+                "title": "连接电脑上已有的 AI 助手",
+                "detail": "直接借用本机装好的 Claude Code、Codex 等来帮忙。",
+                "meta": "复用已有助手，改动可审可撤",
+                "badge": "敬请期待"
+            },
+            "whatIsKey": "什么是 AI 密钥？"
+        },
+        "key": {
+            "heading": "填写我自己的 AI 密钥",
+            "change": "换一种方式",
+            "pick": "点选你正在用的服务，密钥仅保存在你的电脑里",
+            "providers": {
+                "deepseek": "DeepSeek",
+                "openai": "OpenAI",
+                "anthropic": "Claude",
+                "google": "Gemini",
+                "ollama": "本机 Ollama",
+                "custom": "自定义"
+            },
+            "secretLabel": "粘贴你的 {{name}} 密钥",
+            "secretHint": "密钥只保存在这台电脑上",
+            "ollamaLabel": "本机 Ollama 地址",
+            "ollamaHint": "不需要密钥，断网也能用",
+            "customName": "服务名称",
+            "customAddress": "接口地址",
+            "customAddressHint": "兼容 OpenAI 的接口地址，例如 https://example.com/v1",
+            "test": "测试连接",
+            "retest": "重新测试",
+            "testing": "正在测试连接",
+            "connected": "已连通（{{ms}} 毫秒）",
+            "boundMain": "{{name}} 已设为默认写作帮手",
+            "keptMain": "原来的默认写作帮手没有换",
+            "bindMain": "设为默认写作帮手",
+            "tutorial": "第一次配密钥？3 分钟图文教程"
+        },
+        "failures": {
+            "auth": "密钥不对或没有权限，检查后再测一次。",
+            "network": "连不上服务商，检查网络后再测一次。",
+            "address": "找不到这个地址，检查接口地址后再测一次。",
+            "quota": "这个密钥的额度用完了，或者请求太频繁，稍后再试。",
+            "noModel": "已连上，但没有找到能用的模型。到设置里的“服务商与模型”添加模型后再设为默认。",
+            "needsWindow": "已连上，但服务商没有说明模型能读多长的文章。到设置里的“服务商与模型”补上后再设为默认。",
+            "address-required": "先填好名称和接口地址。",
+            "unavailable": "暂时连不上本机服务，稍后再试。",
+            "other": "没有连通，稍后再测一次。"
+        },
+        "manual": {
+            "title": "当前为纯手搓模式",
+            "detail": "书房将保持纯净无打扰，随时可在设置中开启 AI。",
+            "action": "看看 AI 连接方式"
+        },
+        "guide": {
+            "title": "3 分钟拿到你的第一个 AI 密钥",
+            "lead": "密钥就像一张借书证，让 NeuroBook 直接替你向 AI 提问。你不需要懂任何代码，照着下面 3 步就能完成。",
+            "steps": {
+                "one": {
+                    "title": "打开官网账号页",
+                    "detail": "前往 DeepSeek、OpenAI 或其他常用 AI 官网，用手机号或邮箱登录。"
+                },
+                "two": {
+                    "title": "新建并复制一串字符",
+                    "detail": "在“API 密钥”或“开放平台”里点“创建”，复制那串以 sk- 开头的文字。"
+                },
+                "three": {
+                    "title": "回来粘贴并测试",
+                    "detail": "粘贴进 NeuroBook 的输入框，点“测试连接”，看到“已连通”就大功告成。"
+                }
+            },
+            "safe": "安全提示：密钥只保存在你自己的电脑里，NeuroBook 不会上传或代管你的密钥，随时可以清空或更换。",
+            "close": "知道了"
+        },
+        "unavailable": "暂时连不上模型服务，之后到设置里的“服务商与模型”再配也行。"
+    },
+    "finish": {
+        "heading": "准备好了",
+        "browserLead": "你的选择都已记下。需要时随时可以在“帮助”菜单里重新打开这份引导。",
+        "summary": {
+            "account": "账号",
+            "ai": "AI 帮手",
+            "mode": "工作台",
+            "accountSignedIn": "已登录 {{name}}",
+            "accountNone": "未登录",
+            "aiConnected": "已设好默认写作帮手",
+            "aiNone": "稍后在设置里配",
+            "modeScene": "场景模式",
+            "modeIde": "IDE 模式"
+        },
+        "desktop": {
+            "heading": "桌面",
+            "desktopShortcut": {
+                "title": "在桌面放快捷方式",
+                "detail": "关掉时删掉桌面上的快捷方式，开始菜单里的不受影响。"
+            },
+            "terminalCommand": {
+                "title": "在终端里使用 nbook",
+                "detail": "之后可以在命令行与 Claude Code、Codex 这类工具里运行 nbook；已打开的终端要重开才生效。"
+            },
+            "openAtLogin": {
+                "title": "登录 Windows 时打开 NeuroBook",
+                "detail": "卸载前先关掉它，卸载程序不会替你清掉。"
+            },
+            "tray": {
+                "title": "关掉最后一个窗口后留在托盘",
+                "detail": "服务继续运行，从托盘图标可以再打开。"
+            },
+            "stateRoot": "数据目录",
+            "library": "作品目录",
+            "open": "打开",
+            "missing": "这个目录还没有建，写下第一部作品时会自动建好。"
+        }
+    },
+    "errors": {
+        "reveal": {
+            "no-desktop": "只能在桌面版里打开文件夹。",
+            "not-directory": "这个位置不是文件夹，到设置的“作品”里改一个。",
+            "not-accessible": "没有权限打开这个文件夹。",
+            "open-failed": "文件夹没能打开，稍后再试。",
+            "unavailable": "暂时连不上本机服务，稍后再试。"
+        },
+        "notSaved": "{{name}}没有保存，回到了原来的值。",
+        "notSavedBecause": "{{name}}没有保存（{{cause}}），回到了原来的值。",
+        "unknownOutcome": "{{name}}可能没有保存，请到设置里核对。",
+        "noticeNotSaved": "“发送哪些数据”的选择没有保存，再按一次“开始写作”试试。",
+        "noticeNotSavedBecause": "“发送哪些数据”的选择没有保存（{{cause}}），再按一次“开始写作”试试。",
+        "causes": {
+            "unavailable": "连不上本机服务",
+            "write-failed": "设置文件写不进去"
+        },
+        "items": {
+            "theme": "主题",
+            "appearance": "明暗",
+            "locale": "界面语言",
+            "defaultMode": "工作台模式",
+            "aiAssist": "AI 辅助程度"
+        }
+    }
+}

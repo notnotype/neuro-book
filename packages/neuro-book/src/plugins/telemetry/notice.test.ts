@@ -205,9 +205,10 @@ const DESKTOP: WindowDesktop = {
 
 /**
  * 起一个装着遥测窗口定义的窗口，另装工作台的通知服务（真实实现）、只记 `execute` 的命令服务，和一个拿到遥测窗口服务的测试页。
- * `desktop` 为 true 时窗口里有桌面壳；`tap` 给出时包住窗口的链路。
+ * `desktop` 为 true 时窗口里有桌面壳；`tap` 给出时包住窗口的链路。首次引导（`nbook.onboarding`）在每个窗口里都会向遥测报结果，
+ * 所以没有桌面壳时窗口建好就报“引导不会打开”；要测“引导还没报”的用例传 `guide: "pending"`，自己调 `noticeSettled`。
  */
-async function noticeWindow(world: TelemetryWorld, id: string, options: {readonly desktop?: boolean; readonly tap?: LinkTap} = {}): Promise<NoticeWindow> {
+async function noticeWindow(world: TelemetryWorld, id: string, options: {readonly desktop?: boolean; readonly guide?: "pending"; readonly tap?: LinkTap} = {}): Promise<NoticeWindow> {
     const notifications = createNotifications(() => undefined, testTextPort("zh-CN", {"nbook.telemetry": telemetryCatalogs}));
     const executed: Array<[string, unknown]> = [];
     const commands = {execute: async (command: string, args?: unknown) => {
@@ -229,6 +230,7 @@ async function noticeWindow(world: TelemetryWorld, id: string, options: {readonl
     const captured = service as TelemetryWindowService | null;
     const capturedRemote = remote as RemoteUse<typeof telemetryContract> | null;
     if (captured === null || capturedRemote === null) throw new Error("the probe did not get the telemetry window service");
+    if (options.desktop !== true && options.guide !== "pending") captured.noticeSettled("wizard-will-not-open");
     return {notifications, executed, service: captured, remote: capturedRemote};
 }
 
@@ -286,15 +288,17 @@ describe("工作台告知（窗口）", () => {
         expect(entries(window)).toHaveLength(0);
     });
 
-    it("桌面里等向导报结果：报之前不发；经过了那一步不发，不会打开或关掉时没经过才发", async () => {
+    it("桌面与浏览器都等引导报结果：报之前不发；经过了那一步不发，不会打开或关掉时没经过才发", async () => {
         const cases: Array<[NoticeOutcome, number]> = [["wizard-showed-notice", 0], ["wizard-will-not-open", 1], ["wizard-closed-without-notice", 1]];
-        for (const [outcome, expected] of cases) {
-            const world = await open();
-            const window = await noticeWindow(world, "w1", {desktop: true});
-            expect(await window.service.wizardStep()).not.toBeNull();
-            expect(entries(window)).toHaveLength(0);
-            window.service.noticeSettled(outcome);
-            expect(entries(window).length, outcome).toBe(expected);
+        for (const desktop of [true, false]) {
+            for (const [outcome, expected] of cases) {
+                const world = await open();
+                const window = await noticeWindow(world, "w1", {desktop, guide: "pending"});
+                expect(await window.service.wizardStep()).not.toBeNull();
+                expect(entries(window)).toHaveLength(0);
+                window.service.noticeSettled(outcome);
+                expect(entries(window).length, `${desktop ? "桌面" : "浏览器"} ${outcome}`).toBe(expected);
+            }
         }
     });
 

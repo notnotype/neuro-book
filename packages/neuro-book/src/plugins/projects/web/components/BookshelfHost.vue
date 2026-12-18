@@ -34,6 +34,8 @@ const props = defineProps<{
     settingsOpen: boolean;
     /** 叠在案头看板娘上的贡献组件（`projects.desk`）；没有为 null。 */
     companion?: Component | null;
+    /** 右上角的头像位（`projects.account`）；没有为 null，画一枚不可点的占位。 */
+    account?: Component | null;
 }>();
 
 const text = useProjectsText();
@@ -276,6 +278,7 @@ async function confirmRemove(): Promise<void> {
         :now="page.now.value"
         :view="page.view.value"
         :companion="props.companion ?? null"
+        :account="props.account ?? null"
         :sort="page.sort.value"
         :active-id="page.activeId.value"
         :library="library?.path ?? ''"

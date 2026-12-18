@@ -1,0 +1,48 @@
+{
+    "avatar": {
+        "label": "账号",
+        "signedOut": "登录 NeuroBook",
+        "signedIn": "账号：{{name}}",
+        "expired": "登录已过期"
+    },
+    "panel": {
+        "signedOut": {
+            "title": "登录 NeuroBook",
+            "detail": "不登录也能使用全部本地功能。官方免费额度开放后，会关联到你的账号。"
+        },
+        "signIn": "登录",
+        "starting": "正在打开登录页",
+        "pending": {
+            "title": "正在等待登录完成",
+            "detail": "在打开的页面里完成登录，这里会自动更新。"
+        },
+        "cancel": "取消登录",
+        "blocked": "浏览器没有自动打开登录页，点此打开",
+        "signedIn": {
+            "title": "已登录"
+        },
+        "username": "@{{username}}",
+        "signOut": "退出登录",
+        "expired": {
+            "title": "登录已过期",
+            "detail": "{{name}}，请重新登录。"
+        },
+        "reSignIn": "重新登录",
+        "notConfigured": "这个版本没有开放账号登录。",
+        "unavailable": "暂时连不上本机服务，稍后再试。"
+    },
+    "errors": {
+        "start": {
+            "not-configured": "这个版本没有开放账号登录。",
+            "invalid-origin": "请在本机地址（127.0.0.1 或 localhost）打开 NeuroBook 后再登录。",
+            "invalid-issuer": "账号服务地址不合格，请到设置里检查。",
+            "discovery-failed": "连不上官方站，检查网络后重试。",
+            "unavailable": "暂时连不上本机服务，稍后再试。"
+        },
+        "last": {
+            "access-denied": "你在官方站取消了授权，需要时可以再登录。",
+            "network": "连不上官方站，检查网络后重试。",
+            "other": "这次登录没有完成，请重新登录。"
+        }
+    }
+}

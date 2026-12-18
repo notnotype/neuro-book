@@ -20,6 +20,7 @@ import {TemplateDeclarationSchema} from "./templates";
 
 /** 书架案头的贡献位（别的插件往看板娘那一格上叠入口），声明在 `./desk`。 */
 export {PROJECTS_DESK_POINT} from "./desk";
+export {PROJECTS_ACCOUNT_POINT} from "./account";
 
 /**
  * 作品检查的贡献点与实现形状（`./check`，runtime.projects 输出 28）：别的插件跨插件只能引用这个文件，所以从这里再交出。

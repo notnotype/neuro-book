@@ -5,6 +5,10 @@
  */
 
 import {Type} from "typebox";
+import type {Ref} from "vue";
+
+import {defineServiceKey} from "@notnotype/nb-runtime/services";
+import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
 import {SETTINGS_SECTIONS_POINT} from "nbook/plugins/settings/shared/contracts";
 import type {WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/contracts";
@@ -112,3 +116,42 @@ export const {settings: desktopSettings, contributions: desktopSettingContributi
 });
 
 export const desktopSectionContribution = {capability: SETTINGS_SECTIONS_POINT, id: DESKTOP_WINDOW_SECTION, declaration: DESKTOP_WINDOW_SECTION_DECLARATION};
+
+// ── 首次引导的收尾步里桌面那几行（docs/specs/onboarding/first-run.md“收尾”）：数据与写入归本插件，因为只有声明者能写设置 ──
+
+export type DesktopOption = "desktopShortcut" | "terminalCommand" | "openAtLogin" | "tray";
+export type RevealOutcome = "ok" | "missing" | "not-directory" | "not-accessible" | "no-desktop" | "open-failed" | "unavailable";
+
+/** 收尾步状态行里的失败：哪一项没写成，或哪个文件夹没打开；文字由引导按码取。 */
+export type DesktopMessage =
+    | {readonly kind: "not-saved"; readonly item: DesktopOption; readonly cause: "unavailable" | "write-failed" | null}
+    | {readonly kind: "unknown-outcome"; readonly item: DesktopOption}
+    | {readonly kind: "reveal"; readonly code: Exclude<RevealOutcome, "ok" | "missing">};
+
+export interface DesktopOnboardingView {
+    readonly options: Readonly<Record<DesktopOption, boolean>>;
+    /** 出现哪几行，按这个顺序：桌面快捷方式与开机自启只对安装版、缺省状态根生效；终端命令另要 Windows 与正式标识。 */
+    readonly shownOptions: ReadonlyArray<DesktopOption>;
+    readonly places: {readonly stateRoot: string | null; readonly library: string | null};
+    readonly libraryMissing: boolean;
+    readonly message: DesktopMessage | null;
+}
+
+/**
+ * 桌面壳里的收尾步：引导打开时 `begin`，进入收尾步时 `loadPlaces`，开关点了就写（终端那一行除外：它的初值在首次启动时是开，只在按“开始写作”
+ * 时一起写，`commit`）。浏览器里提供的是 `available: false` 的占位，引导的收尾步就没有桌面那几行。
+ */
+export interface DesktopOnboarding {
+    /** 窗口在桌面壳里；浏览器里服务照样解析得到（服务键要求提供方恒提供），但引导当它不存在，不画桌面那几行。 */
+    readonly available: boolean;
+    readonly view: Readonly<Ref<DesktopOnboardingView>>;
+    /** 引导打开（含命令重开）：丢掉上一次没写的选择。`firstLaunch` 为真时终端那一行的初值是开。 */
+    begin(firstLaunch: boolean): void;
+    loadPlaces(): Promise<void>;
+    change(key: DesktopOption, value: boolean): void;
+    /** 把终端那一行显示的值写进用户层；写成才算成功，失败时 `view.message` 已写明原因，引导留在这一步。 */
+    commit(): Promise<{readonly ok: boolean}>;
+    openPlace(place: "state-root" | "library"): void;
+}
+
+export const desktopOnboardingKey: ServiceKey<DesktopOnboarding> = defineServiceKey<DesktopOnboarding>("nbook.desktop/onboarding");

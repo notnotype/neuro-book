@@ -33,6 +33,7 @@ import {descriptor as tasks} from "./plugins/tasks/plugin";
 import {descriptor as telemetry} from "./plugins/telemetry/plugin";
 import {descriptor as feedback} from "./plugins/feedback/plugin";
 import {descriptor as account} from "./plugins/account/plugin";
+import {descriptor as onboarding} from "./plugins/onboarding/plugin";
 import {descriptor as storage} from "./plugins/storage/plugin";
 import {descriptor as themeStudy} from "./plugins/theme-study/plugin";
 import {descriptor as web} from "./plugins/web-tools/plugin";
@@ -45,7 +46,7 @@ import {descriptor as workbench} from "./plugins/workbench/plugin";
  */
 export type {PluginDescriptor};
 
-export const productPlugins: ReadonlyArray<PluginDescriptor> = [diagnostics, http, state, settings, commands, storage, stats, network, models, tasks, agent, stickers, bots, web, pageAgent, plugins, workbench, projects, files, explorer, markdown, editor, imageViewer, htmlPreview, canon, plot, themeStudy, desktop, telemetry, feedback, account];
+export const productPlugins: ReadonlyArray<PluginDescriptor> = [diagnostics, http, state, settings, commands, storage, stats, network, models, tasks, agent, stickers, bots, web, pageAgent, plugins, workbench, projects, files, explorer, markdown, editor, imageViewer, htmlPreview, canon, plot, themeStudy, desktop, telemetry, feedback, account, onboarding];
 
 export {definitionAt, pluginsAt, thirdPartyDefinition, thirdPartyDefinitionAt} from "./plugin-platform/shared/definitions";
 export type {EntryLoader} from "./plugin-platform/shared/definitions";
