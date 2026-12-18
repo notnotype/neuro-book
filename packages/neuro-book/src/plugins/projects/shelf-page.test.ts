@@ -114,6 +114,7 @@ function shelfProvider(script: Script): PluginDefinition {
             remoteProvides: [projectsRemoteContract],
             activate: () => ({remote: [provideRemote(projectsRemoteContract, () => ({
                 methods: {
+                    templates: async () => ({ok: true, value: []}),
                     list: async () => ({ok: true, value: script.items.map(({id, name, path, state}) => ({id, name, path, state, generation: null}))}),
                     register: ({path}) => write(() => {
                         if (path.includes("nowhere")) return {ok: false as const, code: "register-failed" as const, detail: {reason: "invalid-path", detail: `目录不存在：${path}`}};

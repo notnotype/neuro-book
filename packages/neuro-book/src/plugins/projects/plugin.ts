@@ -2,6 +2,7 @@ import type {PluginDescriptor} from "nbook/manifest";
 import {PRODUCT_VERSION} from "nbook/shared/product";
 
 import {librarySetting, startupOpenSetting} from "./shared/contracts";
+import {BUILTIN_TEMPLATE_CONTRIBUTIONS} from "./shared/builtin-templates";
 import {wordMetricContributions} from "./shared/word-metrics";
 
 /**
@@ -14,5 +15,5 @@ export const descriptor: PluginDescriptor = {
     id: "nbook.projects",
     version: PRODUCT_VERSION,
     locations: ["server", "browser", "project"],
-    contributions: [librarySetting.contribution, startupOpenSetting.contribution, ...wordMetricContributions],
+    contributions: [librarySetting.contribution, startupOpenSetting.contribution, ...wordMetricContributions, ...BUILTIN_TEMPLATE_CONTRIBUTIONS],
 };

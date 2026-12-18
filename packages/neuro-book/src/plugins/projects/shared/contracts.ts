@@ -16,6 +16,7 @@ import {RESOURCE_PATH_PATTERN} from "nbook/plugins/files/shared/contracts";
 import {defineSetting} from "nbook/shared/settings";
 
 import {projectsText} from "./text";
+import {TemplateDeclarationSchema} from "./templates";
 
 /** 书架案头的贡献位（别的插件往看板娘那一格上叠入口），声明在 `./desk`。 */
 export {PROJECTS_DESK_POINT} from "./desk";
@@ -25,6 +26,13 @@ export {PROJECTS_DESK_POINT} from "./desk";
  */
 export {checksPoint, PROJECT_CHECKS_POINT} from "./check";
 export type {CheckContext, CheckDeclaration, CheckImplementation, CheckIssue, FixContext, FixOutcome} from "./check";
+
+/**
+ * 作品模板的两个贡献点与选项解析（`./templates`，runtime.projects 输出 30 到 34）：别的插件声明模板或提供初始化段时，
+ * 跨插件只能引用这个文件，所以从这里再交出。
+ */
+export {availableTemplates, ON_PROJECT_TEMPLATE_SECTIONS, PROJECT_TEMPLATE_SECTIONS_POINT, PROJECT_TEMPLATE_SECTIONS_PREFIX, PROJECT_TEMPLATES_POINT, resolveTemplateOptions, sectionsPoint, templatesPoint} from "./templates";
+export type {SectionContext, SectionDeclaration, SectionImplementation, TemplateDeclaration, TemplateOption, TemplateOptionValues} from "./templates";
 
 export const OPEN_PROJECT_COMMAND = "nbook.project.open";
 /** 回到书架：本窗口整页导航到 `/`（docs/specs/workbench/commands.md 的“命令目录（项目）”）。 */
@@ -199,9 +207,15 @@ export const BrowseEntrySchema = Type.Object({
 
 export type BrowseEntry = Static<typeof BrowseEntrySchema>;
 
+/** 给界面看的模板：声明去掉“由哪几段组成”（那是后端的事），带上贡献 id。 */
+const {sections: _sections, ...TEMPLATE_SHOWN} = TemplateDeclarationSchema.properties;
+void _sections;
+export const TemplateInfoSchema = Type.Object({id: Type.String(), ...TEMPLATE_SHOWN}, {additionalProperties: false});
+export type TemplateInfo = Static<typeof TemplateInfoSchema>;
+
 export const projectsRemoteContract = defineRemoteService({
     id: "nbook.projects/projects",
-    version: 5,
+    version: 6,
     provider: "server",
     callers: ["browser", "tui"],
     methods: {
@@ -247,12 +261,22 @@ export const projectsRemoteContract = defineRemoteService({
                 "registry-invalid": Detail,
             },
         },
-        /** 新建作品：建目录（不存在就建）、写身份文件、登记。`parent` 省略时用作品目录（设置或缺省）。 */
+        /** 当前可选的作品模板（每一段初始化都有实现的），按分组与 id 排好；输出 30、31。 */
+        templates: {
+            input: Empty,
+            output: Type.Array(TemplateInfoSchema),
+            effect: "read",
+        },
+        /**
+         * 新建作品：建目录（不存在就建）、写身份文件、（有模板时）初始化、登记。`parent` 省略时用作品目录（设置或缺省）。
+         * `template` 缺省为不带模板（与空白手稿的区别只是不写主题色）；带了模板时主题色取模板的封面预设。
+         */
         create: {
             input: Type.Object({
                 title: Type.String(),
                 description: Type.Optional(Type.String()),
                 parent: Type.Optional(Type.String({minLength: 1})),
+                template: Type.Optional(Type.Object({id: Type.String({minLength: 1}), options: Type.Optional(Type.Record(Type.String(), Type.Unknown()))}, {additionalProperties: false})),
             }, {additionalProperties: false}),
             output: Type.Object({id: Type.String(), name: Type.String(), path: Type.String()}, {additionalProperties: false}),
             effect: "write",
@@ -264,6 +288,14 @@ export const projectsRemoteContract = defineRemoteService({
                 "exists": Type.Object({path: Type.String()}, {additionalProperties: false}),
                 /** 身份文件写不进去；只装着本次写的东西的目录已删掉。 */
                 "write-failed": Detail,
+                /** 模板的 id 不是已声明的模板。什么也没建。 */
+                "unknown-template": Type.Object({id: Type.String()}, {additionalProperties: false}),
+                /** 模板的某一段没有实现（提供它的插件没装或停用）；`missing` 是缺的段 id。什么也没建。 */
+                "template-unavailable": Type.Object({missing: Type.Array(Type.String())}, {additionalProperties: false}),
+                /** 选项不合声明：不认识的键或不合规的值。什么也没建。 */
+                "invalid-template-options": Type.Object({problems: Type.Array(Type.Object({key: Type.String(), reason: Type.String()}, {additionalProperties: false}))}, {additionalProperties: false}),
+                /** 初始化中途失败；作品目录已整个删掉。 */
+                "template-failed": Type.Object({detail: Type.String(), path: Type.String()}, {additionalProperties: false}),
                 /** 目录与身份文件已建好，登记失败；可以用“加入已有目录”接着完成。 */
                 "register-failed": Type.Object({reason: Type.String(), detail: Type.String(), path: Type.String()}, {additionalProperties: false}),
             },

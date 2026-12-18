@@ -101,7 +101,8 @@ owners:
 14. **新建。** `create({title, description?, color?, parent?})`（`color` 同第 13 条，写进身份文件）：
     - `parent` 省略时用作品目录（设置里的，或第 19 条的缺省；由 `nbook.projects` 的服务端入口算，宿主能力的 `create` 要求给出父目录）。父目录里的 `~` 按主目录展开；不存在就建出来（含中间目录），再按第 1 条的目录校验，不过为 `invalid-parent`（带原因，`detail` 带解析后的路径；建不出来按 `not-accessible`）。先按字面路径排除状态根，不在状态根里建目录。
     - 目录名由书名生成：`/ \ : * ? " < > |` 与控制字符换成 `-`，去掉首尾空白与句点，至多 80 个字符；结果为空，或是 `.`、`..`、Windows 保留名时用“作品”。同名目录已存在为 `exists`（带路径），不自动加后缀。
-    - 分阶段执行：排他新建目录；写身份文件（含书名、简介与主题色），失败时只装着本次写的东西的目录删掉，结果 `write-failed`；按第 1 条登记，失败保留目录与身份文件，结果 `register-failed`（带路径），再登记该目录按幂等规则接着完成。成功返回 `{id, name, path}`。
+    - 分阶段执行：排他新建目录；写身份文件（含书名、简介与主题色），失败时只装着本次写的东西的目录删掉，结果 `write-failed`；带模板时在此之后、登记之前初始化（第 30 到 34 条），失败时整个目录删掉，结果 `template-failed`；按第 1 条登记，失败保留目录与身份文件，结果 `register-failed`（带路径），再登记该目录按幂等规则接着完成。成功返回 `{id, name, path}`。
+    - 不带模板时没有初始化阶段，行为同旧版。
 15. **移出书架。** `unregister(id)` 只改登记表，不动目录与身份文件。项目管理器按项目 id 把它与打开（第 3 条）串行：写表完成前不接纳同一 id 的打开。项目不在 `stopped`（`starting`、`running`、`idle-grace`、`stopping`）时拒绝为 `project-running`（带状态）；只限本服务端进程管理的代次，不声称全局停止。移出后再登记该目录，按身份文件里的 id 得到同一 id 与新的短名登记。
 16. **统计。** `nbook.projects` 的 `project` 位置入口 `stats`（`onStartup`，项目一打开就开始）在项目实例里统计本项目：
     - **口径**：项目目录里所有非隐藏的 `.md` 文件（扩展名不分大小写；名字以 `.` 开头的目录与文件不计，含 `.nbook/`；只计普通文件，符号链接、FIFO 等不计）；字数用 [workbench.editor](../workbench/editor.md) 输出 27 的算法，frontmatter 不计；“篇”是读得出并计入的文件数。读不出的文件（权限、编码、超过文件服务的正文上限）计入 `unreadable`，不按 0 字计。
@@ -117,7 +118,7 @@ owners:
     - 处于 `idle-grace`、`starting`、`stopping` 或没在运行：读记录，为 `stale`（宽限期里最多比实际旧 30 秒）；没有记录为 `none`；
     - 今天的字数只在快照的 `today.date` 是今天时给出（`words - baseline`，可为负），否则为 null；
     - 一部作品的身份文件或记录读不出只影响它自己：作品信息为 null、统计按 `stale` 或 `none`，并记诊断。
-18. **合同版本与书架页。** `nbook.projects/projects` 现为 `version: 5`：在第 10 条的 `list`、`register` 之外有 `shelf`、`create`、`update`、`unregister`（对应第 13–15、17 条；作品信息的校验在服务端做，失败码带字段名）、`library`、`browse`（第 19、20 条）、`revealLibrary`（[`runtime.desktop-shell`](desktop-shell.md) 输出 34）与 `opened`（第 22 条）；旧页面调用得到 `version-changed`，按浏览器宿主的规则提示刷新。浏览器入口向工作台的 `workbench.home` 贡献书架页（[workbench.bookshelf](../workbench/bookshelf.md)）；“打开项目”的列表改用 `shelf` 的数据：显示名（书名优先，没有时短名）、路径、是否打开。
+18. **合同版本与书架页。** `nbook.projects/projects` 现为 `version: 6`：在第 10 条的 `list`、`register` 之外有 `templates`（第 31 条）、`shelf`、`create`（可带 `template`，第 32 条）、`update`、`unregister`（对应第 13–15、17 条；作品信息的校验在服务端做，失败码带字段名）、`library`、`browse`（第 19、20 条）、`revealLibrary`（[`runtime.desktop-shell`](desktop-shell.md) 输出 34）与 `opened`（第 22 条）；旧页面调用得到 `version-changed`，按浏览器宿主的规则提示刷新。浏览器入口向工作台的 `workbench.home` 贡献书架页（[workbench.bookshelf](../workbench/bookshelf.md)）；“打开项目”的列表改用 `shelf` 的数据：显示名（书名优先，没有时短名）、路径、是否打开。
 19. **作品目录。** `library()` 返回 `{path, source}`：设置 `nbook.projects/library` 非空时 `source` 为 `setting`，`path` 是展开 `~` 后的设置值；否则 `source` 为 `default`，`path` 是 `<文档目录>/NeuroBook`（文档目录解析不到时 `<主目录>/NeuroBook`）。只算路径，不建目录、不校验；新建作品时按第 14 条建出来。
 20. **列目录。** `browse({path?})` 列一个目录的子目录：`{path, parent, entries: [{name, path, kind, title}]}`，`path` 与每个条目的 `path` 都是解析符号链接后的真实路径，`parent` 已是根目录时为 null；`entries` 按名字排序（数字按数值），隐藏目录（名字以 `.` 开头）不列，指向目录的符号链接按目录列（`name` 是链接名，`path` 是它指向的目录），悬空的不列；`kind` 为 `registered`（真实路径已在登记表）、`project`（有可解析的身份文件，`title` 取身份文件里的书名）或 `directory`。`path` 省略为第 19 条的作品目录，它不存在时为它的上一级。`~` 按主目录展开。目录不存在、不是目录、不可读为 `invalid-parent`（`reason` 同第 1 条）。只读，不改登记表与身份文件。
 21. **封面。** 服务端入口向 `http.routes` 贡献路由，挂在 `/api/nbook.projects/`：
@@ -151,6 +152,23 @@ owners:
 27. **检查的合同。** `project_check` 检查整本作品，只读，不经文件服务，直接读磁盘，不取作品实例的租约（作品没有打开也能查）。结果的 `details.issues` 是问题列表，每项 `{code, path, severity, message, fixable}`：`severity` 是 `error`、`warning` 或 `info`，`path` 是作品内的相对路径（作品本身的问题用空串），`fixable` 表示 `project_fix` 能不能修。结果文字按严重度分组列出；有任何 `error` 级问题时工具状态为 `error`、码 `check-failed`（`details` 仍给出全部问题）；只有警告与提示时状态为 `ok`。内置两类检查：一是身份与登记（作品的身份文件是否合法、与登记表是否对得上）；二是内容文件夹的清单（见 [`workspace.folder-kinds`](../workspace/folder-kinds.md)：清单不合法、条目名不合法、目录里有文件但清单没列入、清单列了但文件不存在；活页夹不在这一类里，由剧情插件经输出 28 的贡献点登记自己的检查）。
 28. **检查的贡献点 `projects.checks`。** 别的插件（例如剧情的活页夹）可以向这个贡献点登记自己的检查，声明名字与说明，实现里有“检查”与可选的“修复”。检查看到作品的根目录与只读的文件访问（读、列目录、取状态），没有写入能力；修复另得到一个按会话绑定的文件写入接口，写入的来源是调用它的会话。`project_check` 在作品已登记且应用在运行时汇总全部贡献；贡献的检查抛错时只那一项标为失败，其余照常。
 29. **修复与离线路径。** `project_fix` 只对已登记的作品、只在应用运行时可用：先跑一遍检查，再逐项调各检查的修复，写入经会话绑定的文件接口交给作品，来源是调用它的会话（内部会话或外部会话）；返回修好的与没修好的列表。内置能修的是文件夹清单的“加入未列入的文件”与“移除缺失的条目”，其余 `fixable` 为假。内部会话里用户写的“拒绝改这本书”的规则挡得住 `project_fix`。应用没有运行时命令行直接读磁盘做同一份内置检查（命令行的 `project check`，[`runtime.cli`](cli.md) 输出 23）：登记表能读时按同样的引用解析找到整本作品，找不到而参数是目录时就检查这个目录；其它插件贡献的检查此时标 `skipped`，原因“应用没有运行”（应用连得上却不应答时是“应用没有应答”，目录没有登记时是“目录没有登记”），结果文字比在线多一行“其它插件的检查跳过”；同一份静止目录上，应用在线与离线的内置检查问题逐项相同。
+
+第 30 到 34 条随作品模板实现（w00070 t04）：
+
+30. **模板的两个贡献点。** `nbook.projects` 拥有两个贡献点：
+    - `projects.templates`：只有声明（不接受实现），贡献 id 以提供者的插件 id 为前缀（`nbook.projects.blank`）。声明有书名与一句简介（中英两份）、分组（`novel` 长篇题材、`sample` 示例书、`extension` 扩展）、封面预设（`#rrggbb` 主题色与一句气质）、开箱预览（至多 8 条短句）、按顺序执行的初始化段（段 id 与这个模板固定给段的选项）、可选的起始场景（`writing`、`world`、`plot`，缺省由界面决定）与可选的用户选项（文字、开关、几选一，各带缺省值）。不合声明形状的贡献在登记期被拒，别的贡献照常。
+    - `projects.template-sections`：命名的初始化段，必须带实现；声明只有一句说明，实现是 `run({root, title, options, signal})`，抛错即失败。段由拥有那类数据的插件提供（世界归 canon），模板只引用段 id。
+    - 内置五个模板：`nbook.projects.blank`（空白手稿，无段）、`xianxia`、`fantasy`、`urban`（都用 canon 的 `nbook.canon.world` 段，固定选项 `preset` 区分题材）、`sample-xingxia`（用 `nbook.canon.sample-xingxia` 段，分组 `sample`）。
+31. **可用性。** `templates()` 只列每一段都有实现的模板，按分组（`novel`、`sample`、`extension`）再按 id 排，不随插件登记顺序变；返回的每项是声明去掉“初始化段”，加上贡献 id。段的提供插件停用后，依赖它的模板立即不再列出，已经在跑的初始化不受影响。提供段的入口把激活事件 `onProjectTemplateSections:use` 写进自己的 `activationEvents`（前缀归 `nbook.projects`），`nbook.projects` 在列模板与带模板新建前触发它，入口因此不必随启动激活。
+32. **新建时选模板。** `create` 的 `template` 是 `{id, options?}`：
+    - 先核对再建任何东西：模板不存在为 `unknown-template`（带 `id`）；有段没有实现为 `template-unavailable`（带缺的段 id）；选项里有声明里没有的键、类型不对或不在候选里的值为 `invalid-template-options`（带逐项的键与原因 `unknown-option`、`invalid-value`）。三者都不建目录。
+    - 通过后主题色取模板的封面预设写进身份文件；用户选项补上缺省值，各段的选项是模板固定的与用户的合并，用户的覆盖。
+    - 不带 `template` 的新建与旧版一致（不写主题色）。Agent 工具 `project_create` 不接受模板。
+33. **初始化的执行与内置段。** 在身份文件写完、登记之前，按声明顺序串行执行各段，某段失败即停止；同一次新建里各段共用同一个作品目录，段彼此不通信。canon 提供：
+    - `nbook.canon.world`：按 `preset` 写一份世界底稿。`xianxia` 与 `fantasy` 把一份合法的历法写进作品的项目层设置文件 `.nbook/settings.json` 的 `nbook.canon/calendar`（键平铺，文件此前不存在），`urban` 用内置公历、不写设置；示例条目（人物、组织或地点等，每题材两到三条）经与项目实例里同一份世界宿主一次编辑写入，作者是 `system`。不认识的题材抛错。
+    - `nbook.canon.sample-xingxia`：把官方示例书《星瑕》的三章正文、活页夹与世界日志写进作品目录；目录里除 `.nbook/` 外有别的东西时拒绝；身份文件（书名、id）沿用新建时写的。
+    两段都在服务端进程里跑，用完关闭世界（世界持锁、开监视）。
+34. **失败与清理。** 初始化中任何一步失败（段抛错、段缺实现、取消）：整个作品目录递归删除，不登记，结果 `template-failed`（带 `detail` 与原目录路径；删不净时 `detail` 写明残留）；取消时清理后以取消原因 reject。这是对输出 14“只删空目录”的有意扩大：目录是本次排他新建的，里面只有身份文件与本次初始化写的东西；登记之后绝不再走这条删除。登记失败仍按输出 14 保留目录与身份文件。
 
 ## 状态与转换
 
@@ -233,6 +251,12 @@ owners:
 22. **检查。** 真实作品目录里造出清单不合法、有文件未列入、清单列了的文件缺失三种问题：`project_check` 逐条列出，带 `error` 时状态为 `error`、码 `check-failed`；应用没运行时命令行的离线检查给出同样的内置问题；参数是作品子目录时在线与离线都查整本；测试插件贡献的检查离线时是 `skipped`。
 23. **修复。** `project_fix` 修掉“未列入”与“缺失”两种可修的，剩下的照报；写入的来源是调用它的会话；再跑一次没有新写入；内部会话里用户规则拒绝这本书时 `project_fix` 被拒；对未登记的作品得 `project-not-found`；应用没运行时命令行的 `--fix` 得 `no-instance`。
 24. **登记交出文件访问。** 登记一个目录后，Agent 的文件工具能经 `projects://<短名>/…` 读写它；未登记的目录没有这个地址。
+
+25. **模板可用性。** 内置五个模板在装齐 canon 时都被列出，顺序是长篇题材、示例书；去掉提供某一段的插件后，依赖它的模板不再列出，空白手稿不受影响；贡献 id 不带提供者前缀或声明形状不对的模板在登记期被拒。
+26. **新建选模板。** 选 `xianxia` 新建：目录里有身份文件（主题色取封面预设）、项目层设置里的历法与示例条目；选 `blank` 得到只有身份文件的作品；未知模板、缺段、选项不合各得到对应的码，且没有留下目录；不带模板的新建与旧版一致。
+27. **初始化失败清理。** 某一段在写了一半文件后失败（返回失败、抛错各一次）：整个作品目录不在、登记表不变、同名作品可以再建；初始化期间取消，清理后以取消原因 reject。
+28. **canon 两段。** `world` 段写出的历法通过 `nb-time` 校验、世界里读得到示例条目；`urban` 不写设置文件；示例书段写出三章正文与世界条目、身份文件不变，目录非空时拒绝且不覆盖已有文件。
+29. **远程合同。** `nbook.projects/projects` 为版本 6，`templates` 返回可用模板的展示声明（不含“初始化段”）。
 
 Smoke：场景 1 由登记表与身份的合同测试在真实临时目录上运行；场景 2–10 由服务端宿主的合同测试以真实子进程与真实 WebSocket 运行（宽限期与截止用注入时钟或短参数）；场景 2–6、11 另在本机 Chrome 上由 `e2e/projects.e2e.ts` 运行；场景 12 由 `bun run smoke:server` 运行。场景 13–18 由 `identity.test.ts`、`manager.test.ts`、`registry.test.ts`、`projects-capability.test.ts`、`stats-tracker.test.ts`、`stats-writer.test.ts` 与 `projects.test.ts` 以真实临时目录、真实项目子进程与真实 Storage 运行，另在本机 Chrome 上由 `e2e/bookshelf.e2e.ts`（新建、加入、修改信息、移出）与 `e2e/bookshelf-stats.e2e.ts`（统计与继续写作）运行。
 

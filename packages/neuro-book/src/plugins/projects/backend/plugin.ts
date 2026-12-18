@@ -1,5 +1,5 @@
 /**
- * `nbook.projects` 服务端入口：把宿主能力 `projectsKey` 包成远程服务 `nbook.projects/projects`（版本 5）：列出、登记、
+ * `nbook.projects` 服务端入口：把宿主能力 `projectsKey` 包成远程服务 `nbook.projects/projects`（版本 6）：列出、登记、作品模板（输出 30 到 34）、
  * 书架、新建、修改作品信息、移出书架、作品目录与列目录、记下上次的作品（docs/specs/runtime/projects.md 输出第 10、13 到 15、17 到 20 条）；
  * 封面与启动时打开经 `http.routes` 的路由（第 21 条与“启动时打开”）；作品管理的 Agent 工具经 `agent.tools`（第 24 条，`agent-tools.ts`），作品检查经贡献点 `projects.checks`（第 27、28 条，`check/`）。
  * 不管生命周期：打开项目经客户端握手的绑定，不经这里；书架也不为显示统计打开项目（见 `shelf.ts`）。
@@ -26,6 +26,9 @@ import {PROJECTS_AGENT_TOOL_CONTRIBUTIONS, projectsAgentTools} from "./agent-too
 import {IDENTITY_CHECK_DECLARATION, IDENTITY_CHECK_ID, identityCheck} from "./check/identity";
 import {CheckRegistry} from "./check/registry";
 import {checksPoint, PROJECT_CHECKS_POINT} from "../shared/check";
+import {ON_PROJECT_TEMPLATE_SECTIONS, PROJECT_TEMPLATE_SECTIONS_POINT, PROJECT_TEMPLATE_SECTIONS_PREFIX, PROJECT_TEMPLATES_POINT, sectionsPoint, templatesPoint} from "../shared/templates";
+import type {TemplateDeclaration, TemplateEntry} from "../shared/templates";
+import {TemplateRegistry} from "./templates/registry";
 import {librarySetting, projectStatsRemoteContract, projectsRemoteContract} from "../shared/contracts";
 import {browseDirectory} from "./browse";
 import {createCoverRoutes} from "./cover-routes";
@@ -41,7 +44,8 @@ const LIVE_STATS_TIMEOUT_MS = 2000;
 
 export const projectsBackendPlugin: PluginDefinition = {
     id: descriptor.id,
-    contributionPoints: [checksPoint],
+    contributionPoints: [checksPoint, templatesPoint, sectionsPoint],
+    activationEventPrefixes: [PROJECT_TEMPLATE_SECTIONS_PREFIX],
     entries: [defineEntry({
         id: "server",
         location: "server",
@@ -52,7 +56,7 @@ export const projectsBackendPlugin: PluginDefinition = {
         remoteProvides: [projectsRemoteContract],
         // 作品检查：本插件拥有 `projects.checks`，自己也贡献“身份与登记”一项；别的插件（文件夹清单、以后的活页夹）经同一个点加入。
         contributions: [{capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}, ...PROJECTS_AGENT_TOOL_CONTRIBUTIONS, {capability: PROJECT_CHECKS_POINT, id: IDENTITY_CHECK_ID, declaration: IDENTITY_CHECK_DECLARATION}],
-        receives: [PROJECT_CHECKS_POINT],
+        receives: [PROJECT_CHECKS_POINT, PROJECT_TEMPLATE_SECTIONS_POINT],
         activate: (context) => {
             const projects = context.services.require(projectsKey);
             const settings = context.services.require(settingsKey);
@@ -70,8 +74,14 @@ export const projectsBackendPlugin: PluginDefinition = {
             };
             const library = () => effectiveLibrary(settings.get(librarySetting), directories);
             const lastOpened = {projects, storage: shelfSources.storage, settings, record};
+            // 作品模板（输出 30 到 34）：模板是顶层声明、随时读；初始化段由各插件的服务端入口经 `projects.template-sections` 交实现。
+            const templateRegistry = new TemplateRegistry();
+            // 提供段的入口按需激活：列模板与新建前先触发一次，已激活的入口不受影响（触发失败的入口只是它的段没出现，模板不可选）。
+            const activateSections = () => context.activation.trigger(ON_PROJECT_TEMPLATE_SECTIONS, {signal: context.signal});
+            const declaredTemplates = (): TemplateEntry[] => context.declarations.list<TemplateDeclaration>(PROJECT_TEMPLATES_POINT).map(({id, declaration}) => ({id, declaration}));
             const remote = provideRemote(projectsRemoteContract, () => ({
                 methods: {
+                    templates: async () => (await activateSections(), {ok: true, value: templateRegistry.available(declaredTemplates()).map(({id, declaration: {sections: _sections, ...shown}}) => ({id, ...shown}))}),
                     list: async () => {
                         const listed = await projects.list();
                         if (!listed.ok) return {ok: false, code: "registry-invalid", detail: {detail: listed.detail}};
@@ -108,9 +118,34 @@ export const projectsBackendPlugin: PluginDefinition = {
                         const chosen = !browsed.ok && browsed.reason === "invalid-path" ? await browseDirectory(dirname(current), options) : browsed;
                         return chosen.ok ? {ok: true, value: chosen.value} : {ok: false, code: "invalid-parent", detail: {reason: chosen.reason, detail: chosen.detail}};
                     },
-                    create: async ({title, description, parent}) => {
+                    create: async ({title, description, parent, template}) => {
                         const target = parent ?? library().path;
-                        const created = await projects.create({title, parent: target, ...(description === undefined ? {} : {description})});
+                        // 先核对模板再建任何东西：未知、缺段与选项不合都在这里拒绝，什么也不留（输出 31、32）。
+                        if (template !== undefined) await activateSections();
+                        let setup: {readonly entry: TemplateEntry; readonly options: Readonly<Record<string, string | boolean>>} | null = null;
+                        if (template !== undefined) {
+                            const checked = templateRegistry.check(declaredTemplates(), template.id, template.options);
+                            if (!checked.ok) {
+                                switch (checked.reason) {
+                                    case "unknown-template":
+                                        return {ok: false, code: "unknown-template", detail: {id: template.id}};
+                                    case "template-unavailable":
+                                        return {ok: false, code: "template-unavailable", detail: {missing: [...checked.missing]}};
+                                    case "invalid-template-options":
+                                        return {ok: false, code: "invalid-template-options", detail: {problems: checked.problems.map(({key, reason}) => ({key, reason}))}};
+                                }
+                            }
+                            setup = {entry: checked.template, options: checked.options};
+                        }
+                        const created = await projects.create({
+                            title,
+                            parent: target,
+                            ...(description === undefined ? {} : {description}),
+                            ...(setup === null ? {} : {
+                                color: setup.entry.declaration.accent.color,
+                                initialize: (root, signal) => templateRegistry.run(setup.entry, setup.options, {root, title, signal}),
+                            }),
+                        });
                         if (created.ok) return {ok: true, value: created.project};
                         switch (created.reason) {
                             case "invalid-metadata":
@@ -121,6 +156,8 @@ export const projectsBackendPlugin: PluginDefinition = {
                                 return {ok: false, code: "exists", detail: {path: created.path}};
                             case "write-failed":
                                 return {ok: false, code: "write-failed", detail: {detail: created.detail}};
+                            case "template-failed":
+                                return {ok: false, code: "template-failed", detail: {detail: created.detail, path: created.path}};
                             case "register-failed":
                                 return {ok: false, code: "register-failed", detail: {reason: created.cause, detail: created.detail, path: created.path}};
                         }
@@ -151,7 +188,7 @@ export const projectsBackendPlugin: PluginDefinition = {
             return {
                 remote: [remote],
                 contributions: {[HTTP_ROUTES_POINT]: {[descriptor.id]: routes}, [TOOLS_POINT]: tools, [PROJECT_CHECKS_POINT]: {[IDENTITY_CHECK_ID]: identityCheck}},
-                receivers: {[PROJECT_CHECKS_POINT]: checks.receiver},
+                receivers: {[PROJECT_CHECKS_POINT]: checks.receiver, [PROJECT_TEMPLATE_SECTIONS_POINT]: templateRegistry.receiver},
             };
         },
     })],

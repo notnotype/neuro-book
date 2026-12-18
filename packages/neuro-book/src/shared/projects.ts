@@ -85,6 +85,12 @@ export interface ProjectCreateInput {
     /** 主题色 `#rrggbb`（小写）；和书名、简介一起在新建时写进身份文件，不合规按 `invalid-metadata` 拒绝。 */
     readonly color?: string;
     readonly parent: string;
+    /**
+     * 作品模板的初始化（docs/specs/runtime/projects.md 输出 30 到 34）：身份文件写完之后、登记之前调用，`root` 是刚建好的作品目录。
+     * 返回 `{ok: false}` 或抛错都算失败：整个作品目录被删掉（它是本次排他新建的，里面只有本次写的东西），结果 `template-failed`；
+     * `signal` 已 abort 时同样先清理再以 `signal.reason` reject。不给时没有这一阶段。
+     */
+    readonly initialize?: (root: string, signal: AbortSignal | undefined) => Promise<{readonly ok: true} | {readonly ok: false; readonly detail: string}>;
 }
 
 /**
@@ -92,6 +98,7 @@ export interface ProjectCreateInput {
  * - `invalid-metadata`、`invalid-parent`：什么也没建；
  * - `exists`：由书名生成的目录已存在，不碰它；
  * - `write-failed`：建目录或写身份文件失败，只装着本次写的东西的目录已删掉；
+ * - `template-failed`：模板初始化失败，作品目录已整个删掉（`path` 是它原来的位置；删不掉时 `detail` 写明残留）；
  * - `register-failed`：目录与身份文件已建好、保留，`cause` 是登记的失败码；再登记 `path` 按幂等规则接着完成。
  */
 export type ProjectCreateResult =
@@ -100,6 +107,7 @@ export type ProjectCreateResult =
     | {readonly ok: false; readonly reason: "invalid-parent"; readonly cause: ProjectDirectoryFailure; readonly detail: string}
     | {readonly ok: false; readonly reason: "exists"; readonly path: string; readonly detail: string}
     | {readonly ok: false; readonly reason: "write-failed"; readonly detail: string}
+    | {readonly ok: false; readonly reason: "template-failed"; readonly path: string; readonly detail: string}
     | {readonly ok: false; readonly reason: "register-failed"; readonly cause: ProjectRegisterFailure; readonly path: string; readonly detail: string};
 
 /** 读登记表的结果；登记表无法解析时不覆盖它，读与写都以 `registry-invalid` 失败。 */
