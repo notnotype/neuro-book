@@ -17,5 +17,5 @@
 
 ## 样式与状态
 
-- 透明底色直接落在工具面板材质上，零灰底套白盒、零硬编码色值、零左边框装饰色条、零中文斜体；误信原句使用 `--font-emphasis` 楷体，数字计数使用 `tabular-nums`。
-- 选中态使用 `--accent-bg` 与 `--radius-control`；悬停与显隐过渡遵循 `--motion-fast` 与 `--ease-layout`。
+- 透明底色直接落在工具面板材质上，零灰底套白盒、零硬编码色值、零左边框装饰色条、零中文斜体；误信原句使用 `--font-emphasis` 楷体，数字计数使用 `tabular-nums`；拍状态点以实心圆（已写）、空心圈（计划）与菱形加文字（失联）区分，不只靠颜色。
+- 选中态使用 `--accent-bg` 与 `--radius-control`；行与区段入口具备 `nb-ui-focus-ring` / `nb-ui-focus-ring-inset` 键盘焦点环；悬停与显隐过渡对 `background-color`、`color`、`opacity` 遵循 `--motion-fast` 与 `--ease-layout`。

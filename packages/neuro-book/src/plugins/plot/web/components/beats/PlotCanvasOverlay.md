@@ -14,5 +14,5 @@
 
 ## 状态与过渡
 
-- 遮罩、圆角、外边与阴影统一消费主题令牌 `--overlay-bg`、`--glass-border`、`--radius-dialog` 与 `--elevation-dialog`，亮暗主题均不发白起雾。
-- 打开与关闭经 Vue `Transition` 过渡（透明度与轻微缩放，使用 `--motion-dialog` / `--motion-dialog-leave` 与 `--ease-layout`）；在 `prefers-reduced-motion: reduce` 下取消缩放位移，仅保留显隐切换。
+- 遮罩、圆角、外边与阴影统一消费主题令牌 `--overlay-bg`、`--glass-border`、`--radius-dialog` 与 `--elevation-dialog`，亮暗主题均不发白起雾；在 `prefers-reduced-transparency: reduce` 与 `prefers-contrast: more` 下取消遮罩模糊。
+- 打开与关闭经 Vue `Transition` 过渡：入场对 `opacity`、`transform` 消费 `--motion-dialog` 与 `--ease-layout`，退场消费 `--motion-dialog-leave` 与 `--ease-dialog-leave`；在 `prefers-reduced-motion: reduce` 下取消缩放位移，保留 `--motion-fast` 透明度淡入淡出。

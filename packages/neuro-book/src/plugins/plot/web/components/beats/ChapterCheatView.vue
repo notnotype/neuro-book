@@ -611,7 +611,7 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
                             v-for="ch in quickChapters"
                             :key="ch.id"
                             type="button"
-                            class="ccv-quick-chip"
+                            class="ccv-quick-chip nb-ui-focus-ring"
                             :data-cheat-pick-chapter="ch.id"
                             @click="pickChapter(ch.id)"
                         >
@@ -632,13 +632,12 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
                             <button
                                 v-if="props.onOpenSecrets"
                                 type="button"
-                                class="ccv-section-link"
+                                class="ccv-section-link nb-ui-focus-ring"
                                 data-cheat-open-secrets
                                 @click="openSecretsTable"
                             >
-                                {{ text("cheat.stageSubtitle") }}
+                                {{ text("cheat.stageOpenSecrets") }}
                             </button>
-                            <span v-else class="ccv-section-meta">{{ text("cheat.stageSubtitle") }}</span>
                         </div>
 
                         <div class="ccv-stage-list">
@@ -654,7 +653,7 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
                                         v-for="entry in group.items"
                                         :key="entry.key"
                                         type="button"
-                                        class="ccv-stage-row"
+                                        class="ccv-stage-row nb-ui-focus-ring-inset"
                                         :class="{'is-redline': entry.hasRedline}"
                                         :data-cheat-stage-item="entry.pointId"
                                         :data-cheat-stage-degree="entry.degree"
@@ -709,6 +708,7 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
                                         :title="item.statusKind === 'written' ? text('cheat.statusWritten') : item.statusKind === 'lost' ? text('cheat.statusLost') : text('cheat.statusPlanned')"
                                         :aria-label="item.statusKind === 'written' ? text('cheat.statusWritten') : item.statusKind === 'lost' ? text('cheat.statusLost') : text('cheat.statusPlanned')"
                                     />
+                                    <span v-if="item.statusKind === 'lost'" class="ccv-tag-inline is-warn">{{ text("cheat.statusLost") }}</span>
                                     <span v-if="item.perspectiveName" class="ccv-pov-inline">
                                         <span class="ccv-pov-dot" :style="{background: item.perspectiveHue ?? 'var(--text-muted)'}" aria-hidden="true" />
                                         <span>{{ item.perspectiveName }}</span>
@@ -766,7 +766,7 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
                                 v-for="item in guardReminders"
                                 :key="item.key"
                                 type="button"
-                                class="ccv-reminder-row"
+                                class="ccv-reminder-row nb-ui-focus-ring-inset"
                                 :class="{'is-redline': item.kind === 'guard', 'is-warn': item.kind !== 'guard'}"
                                 data-cheat-reminder="guard"
                                 @click="props.onOpenDecisions()"
@@ -782,7 +782,7 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
                                 v-for="item in foreshadowReminders"
                                 :key="`fs:${item.id}`"
                                 type="button"
-                                class="ccv-reminder-row"
+                                class="ccv-reminder-row nb-ui-focus-ring-inset"
                                 data-cheat-reminder="foreshadow"
                                 @click="props.onOpenLedger()"
                             >
@@ -1048,16 +1048,22 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
 }
 
 .ccv-section-link {
-    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 0 6px;
+    margin-inline-end: -6px;
     border: none;
+    border-radius: var(--radius-control);
     background: transparent;
     color: var(--text-muted);
     font-size: var(--text-xs);
     cursor: pointer;
-    transition: color var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
 .ccv-section-link:hover {
+    background: var(--bg-hover);
     color: var(--accent-text, var(--accent-main));
 }
 
@@ -1286,7 +1292,9 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
 }
 
 .ccv-status-dot.is-lost {
+    border-radius: 1px;
     background: var(--status-warning);
+    transform: rotate(45deg);
 }
 
 .ccv-pov-inline,
@@ -1298,6 +1306,11 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
     font-size: 11px;
     color: var(--text-muted);
     white-space: nowrap;
+}
+
+.ccv-tag-inline.is-warn {
+    color: var(--status-warning);
+    font-weight: var(--weight-medium);
 }
 
 .ccv-pov-dot {

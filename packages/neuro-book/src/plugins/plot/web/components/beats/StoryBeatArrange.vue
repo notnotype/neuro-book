@@ -5516,7 +5516,7 @@ function onChapterHeadClick(chapterId: string) {
 }
 .sba-empty-title {
     margin: 0;
-    font-size: var(--text-base);
+    font-size: var(--text-md);
     color: var(--text-secondary);
 }
 .sba-pair-banner {

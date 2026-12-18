@@ -8149,7 +8149,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
 }
 
 .bn-skel-block {
-    border-radius: var(--radius-card);
+    border-radius: var(--radius-panel);
     background: color-mix(in srgb, var(--text-muted) 12%, var(--bg-panel));
     animation: bn-pulse 1.4s ease-in-out infinite;
 }
@@ -8189,7 +8189,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
 
 .bn-notice {
     position: absolute;
-    top: calc(var(--bn-ruler-h, 28px) + 10px);
+    top: 38px;
     left: 50%;
     transform: translateX(-50%);
     z-index: 18;
@@ -8222,7 +8222,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     margin-left: 4px;
     padding: 0 4px;
     border: var(--border-w) solid var(--border-color);
-    border-radius: var(--radius-xs);
+    border-radius: var(--radius-inline);
     background: var(--bg-main);
     font-family: var(--font-ui);
     font-size: var(--text-2xs);

@@ -827,11 +827,11 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
     background: color-mix(in srgb, var(--text-main) 2.5%, transparent);
 }
 
-/* 行选中覆层：常驻以平滑过渡，左侧留 9px 让开 3px 标签色条与呼吸缝，圆角与卡边同心 */
+/* 行选中覆层：常驻以平滑过渡，圆角与卡边同心 */
 .sbac-row::after {
     content: "";
     position: absolute;
-    inset: 2px 4px 2px 9px;
+    inset: 2px 4px;
     border-radius: calc(var(--radius-panel) - 3px);
     background: transparent;
     box-shadow: inset 0 0 0 0 transparent;

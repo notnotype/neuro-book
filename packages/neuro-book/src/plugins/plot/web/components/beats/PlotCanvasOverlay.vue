@@ -44,13 +44,15 @@ const headLeftRef = ref<HTMLElement | null>(null);
 const headRightRef = ref<HTMLElement | null>(null);
 const fusedStartPad = ref(232);
 const fusedEndPad = ref(108);
+/** 壳宽不足 760px（如窄屏 / 390px）时退出单层悬浮融合，避免左右浮层挤压子视图顶栏。 */
+const shellWide = ref(true);
 
 const isOpen = computed(() => props.controller.open.value);
 const mode = computed(() => props.controller.mode.value);
 const hasBanner = computed(() => props.beatsStore.error.value !== null || readonlyReason.value !== null);
-/** 快照就绪、无提示横幅且处于单视图时，把浮层模式切换与动作以零卸载悬浮层融合进子视图的 44px 顶栏，避免双层 86px 顶栏同时保持切换焦点稳定。 */
+/** 快照就绪、无提示横幅、壳宽足够且处于单视图时，把浮层模式切换与动作以零卸载悬浮层融合进子视图的 44px 顶栏，避免双层 86px 顶栏同时保持切换焦点稳定。 */
 const fusedSingleHead = computed(
-    () => props.reads.connection.value !== "no-project" && props.beatsStore.snapshot.value !== null && mode.value !== "dual" && !hasBanner.value,
+    () => shellWide.value && props.reads.connection.value !== "no-project" && props.beatsStore.snapshot.value !== null && mode.value !== "dual" && !hasBanner.value,
 );
 
 const shellStyle = computed(() => (
@@ -64,6 +66,8 @@ const shellStyle = computed(() => (
 
 let headObserver: ResizeObserver | null = null;
 function measureFusedHead(): void {
+    const shellW = dialogRef.value?.clientWidth ?? 0;
+    if (shellW > 0) shellWide.value = shellW >= 760;
     const leftW = headLeftRef.value?.offsetWidth ?? 0;
     const rightW = headRightRef.value?.offsetWidth ?? 0;
     if (leftW > 0) fusedStartPad.value = Math.ceil(leftW) + 24;
@@ -76,6 +80,7 @@ watch([isOpen, fusedSingleHead], () => {
         headObserver?.disconnect();
         if (typeof ResizeObserver === "function") {
             headObserver = new ResizeObserver(measureFusedHead);
+            if (dialogRef.value) headObserver.observe(dialogRef.value);
             if (headLeftRef.value) headObserver.observe(headLeftRef.value);
             if (headRightRef.value) headObserver.observe(headRightRef.value);
         }
@@ -589,7 +594,7 @@ function handleArrangeOpenNet(beatId: string | null): void {
 }
 
 .pco-fade-leave-active {
-    transition: opacity var(--motion-dialog-leave) var(--ease-layout);
+    transition: opacity var(--motion-dialog-leave) var(--ease-dialog-leave);
 }
 
 .pco-fade-enter-active .pco-shell {
@@ -597,7 +602,7 @@ function handleArrangeOpenNet(beatId: string | null): void {
 }
 
 .pco-fade-leave-active .pco-shell {
-    transition: transform var(--motion-dialog-leave) var(--ease-layout), opacity var(--motion-dialog-leave) var(--ease-layout);
+    transition: transform var(--motion-dialog-leave) var(--ease-dialog-leave), opacity var(--motion-dialog-leave) var(--ease-dialog-leave);
 }
 
 .pco-fade-enter-from,
@@ -611,7 +616,32 @@ function handleArrangeOpenNet(beatId: string | null): void {
     transform: scale(0.985);
 }
 
+@media (max-width: 560px) {
+    .pco-head {
+        gap: var(--space-1);
+        padding-inline: var(--space-2);
+    }
+
+    .pco-title {
+        display: none;
+    }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .pco-scrim {
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
+    .pco-fade-enter-active,
+    .pco-fade-leave-active,
+    .pco-fade-enter-active .pco-shell,
+    .pco-fade-leave-active .pco-shell {
+        transition: opacity var(--motion-fast) var(--ease-layout);
+    }
+
     .pco-fade-enter-from .pco-shell,
     .pco-fade-leave-to .pco-shell {
         transform: none;
