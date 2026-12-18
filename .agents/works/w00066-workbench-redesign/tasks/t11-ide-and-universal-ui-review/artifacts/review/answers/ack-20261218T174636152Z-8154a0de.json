@@ -1,0 +1,13 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t11-ide-and-universal-ui-review",
+    "artifactId": "review",
+    "ackId": "20261218T174636152Z-8154a0de",
+    "answers": [
+        "20261218T174526458Z-57477e0e"
+    ],
+    "through": "20261218T174526458Z-57477e0e",
+    "included": [],
+    "ackedAt": "2026-12-18T17:46:36.152Z"
+}
