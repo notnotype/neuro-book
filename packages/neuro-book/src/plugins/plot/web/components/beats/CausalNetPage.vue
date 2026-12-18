@@ -22,6 +22,7 @@ const props = defineProps<{
     reads: CanonReads;
     beatsStore: PlotBeatsSharedStore;
     state: CausalNetPageState;
+    openArrange?: (chapterId?: string) => void;
 }>();
 
 const text = usePlotText();
@@ -85,6 +86,7 @@ const isReadonly = computed(() => readonlyReason.value !== null);
                     :readonly-reason="readonlyReason"
                     @update:world="(w) => (props.state.worldId = w)"
                     @update:direction="(d) => (props.state.direction = d)"
+                    @open-arrange="(ch) => props.openArrange?.(ch)"
                 />
             </div>
         </template>

@@ -4,6 +4,9 @@
         "open-causal-net": {
             "title": "打开因果网"
         },
+        "open-arrange": {
+            "title": "打开章节编排"
+        },
         "open-secrets": {
             "title": "打开谁知道什么"
         },
@@ -21,6 +24,9 @@
         "causal-net": {
             "title": "因果网"
         },
+        "arrange": {
+            "title": "章节编排"
+        },
         "ledger": {
             "title": "伏笔账本"
         },
@@ -34,6 +40,9 @@
     "editorPages": {
         "causal-net": {
             "title": "因果网"
+        },
+        "arrange": {
+            "title": "章节编排"
         },
         "secrets": {
             "title": "谁知道什么"

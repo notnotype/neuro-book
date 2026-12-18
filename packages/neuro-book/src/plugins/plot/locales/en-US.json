@@ -4,6 +4,9 @@
         "open-causal-net": {
             "title": "Open Causal Net"
         },
+        "open-arrange": {
+            "title": "Open Chapter Arrange"
+        },
         "open-secrets": {
             "title": "Open Who Knows What"
         },
@@ -21,6 +24,9 @@
         "causal-net": {
             "title": "Causal Net"
         },
+        "arrange": {
+            "title": "Chapter Arrange"
+        },
         "ledger": {
             "title": "Foreshadowing Ledger"
         },
@@ -34,6 +40,9 @@
     "editorPages": {
         "causal-net": {
             "title": "Causal Net"
+        },
+        "arrange": {
+            "title": "Chapter Arrange"
         },
         "secrets": {
             "title": "Who Knows What"

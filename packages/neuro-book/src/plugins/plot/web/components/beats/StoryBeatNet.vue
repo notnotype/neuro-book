@@ -248,6 +248,7 @@ const props = withDefaults(
 const emit = defineEmits<{
     (event: "update:world", worldId: string): void;
     (event: "update:direction", dir: DirectionChoice): void;
+    (event: "open-arrange", chapterId?: string): void;
 }>();
 
 /** 横向时标尺贴顶（一行时间），纵向时贴左（一栏）。子世界线另多一行（一栏）写哪一段与哪条线相同（`worldBands`）。 */
@@ -6517,7 +6518,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
             @why="realEditHost.handlers.why"
             @unlink="realEditHost.handlers.unlink"
             @go="realEditHost.handlers.go"
-            @telling-go="realEditHost.handlers.tellingGo"
+            @telling-go="(tid: string) => { realEditHost.handlers.tellingGo(tid); const ch = idx.state.tellings.find((t) => t.id === tid)?.chapterId; emit('open-arrange', ch); }"
             @telling-perspective="realEditHost.handlers.tellingPerspective"
             @telling-remove="realEditHost.handlers.tellingRemove"
         >

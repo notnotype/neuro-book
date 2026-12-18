@@ -12,19 +12,15 @@ import {useText} from "@notnotype/nb-ui/text-port";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
+import type {ChapterArrangePageState} from "../../pages";
 import {usePlotText} from "../../text";
 import ReadFailure from "../ReadFailure.vue";
-import StoryBeatArrange, {type ArrangeLayout} from "./StoryBeatArrange.vue";
-
-export interface ChapterArrangeStateLike {
-    direction: "auto" | "horizontal" | "vertical";
-    layout: ArrangeLayout;
-}
+import StoryBeatArrange from "./StoryBeatArrange.vue";
 
 const props = defineProps<{
     reads: CanonReads;
     beatsStore: PlotBeatsSharedStore;
-    state: ChapterArrangeStateLike;
+    state: ChapterArrangePageState;
     openCausalNet?: (beatId: string | null) => void;
 }>();
 
