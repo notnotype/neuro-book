@@ -8,6 +8,7 @@
 import type {CanonReadView, Finding, ObjectRef} from "@notnotype/nb-canon/schema";
 
 import {DECISION_DIAGNOSTIC_IDS, GOAL_DIAGNOSTIC_IDS} from "../shared/declarations";
+import {plansOf} from "./brief/context";
 import {goalDiagnostics} from "./goal-checks";
 import {guardDiagnostics, type Digest} from "./guards";
 
@@ -29,13 +30,13 @@ export interface BeforeWriting {
 export function beforeWriting(view: CanonReadView, chapter: string, digest: Digest): BeforeWriting | "chapter-not-found" | "line-not-found" {
     const index = view.chapters.indexOf(chapter);
     if (index === -1) return "chapter-not-found";
-    const told = [...new Set(view.chapterLines(chapter).map((segment) => view.readingLine(segment.line, "planned")))];
+    const told = [...new Set(view.chapterLines(chapter).map((segment) => view.readingLine(segment.line)))];
     const lines: BeforeWritingLine[] = [];
     for (const line of told) {
-        const on = line === view.line ? view : view.onLine(line, "planned");
+        const on = line === view.line ? view : view.onLine(line);
         if ("code" in on) return "line-not-found";
         const start = {kind: "chapter", chapter, edge: "start"} as const;
-        const plans = new Set(on.changes({chapter, kind: "plan"}).filter((change) => change.status === "active").map((change) => change.id));
+        const plans = new Set(plansOf({label: null, line, view: on, position: start}, chapter).map((change) => change.id));
         const entries = new Set(on.chapterEntries(chapter, "planned"));
         const overdue = on.decisions({status: "pending"}).filter((decision) => decision.due !== undefined && on.chapters.indexOf(decision.due) !== -1 && on.chapters.indexOf(decision.due) <= index).map((decision) => decision.id);
         const premiseChanged = goalDiagnostics()[GOAL_DIAGNOSTIC_IDS.premiseChanged]!(on, start, "planned").filter((finding) => {

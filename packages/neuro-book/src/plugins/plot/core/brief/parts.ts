@@ -7,6 +7,7 @@ import type {Decision, Patch, StoryChange} from "@notnotype/nb-canon/schema";
 
 import {ENTRY_TYPES, MARK_IDS} from "../../shared/declarations";
 import type {InstructionSnapshot} from "../../shared/instructions";
+import {isPositionFailure} from "../change-index";
 import {foreshadowIndex} from "../foreshadowing";
 import {goalsOf} from "../goals";
 import {bodyOf, knowingIndex, readerKnowing} from "../knowledge";
@@ -25,7 +26,7 @@ const ENTRY_FIELDS: Readonly<Record<string, string>> = {"entry.name": "名字", 
 /** 字段的显示名（字段声明的 label，不是条目的名字）。 */
 const fieldLabel = (gate: Gate, entry: string, namespace: string, field: string): string => {
     const read = gate.frame.view.entry(entry, gate.frame.position, "planned");
-    return (read === null || read === "chapter-not-found" ? undefined : read.namespaces[namespace]?.fields[field]?.label) ?? field;
+    return (read === null || isPositionFailure(read) ? undefined : read.namespaces[namespace]?.fields[field]?.label) ?? field;
 };
 
 const typeOf = (gate: Gate, id: string) => (gate.frame.view.object({kind: "entry", id}) as {type?: string} | undefined)?.type;
@@ -109,7 +110,7 @@ export function planItems(gate: Gate, plans: readonly StoryChange[], chapter: st
                 continue;
             }
             const steps = view.origins(patch.at, end, "planned");
-            if (steps === "chapter-not-found") continue;
+            if (isPositionFailure(steps)) continue;
             const values = steps.flatMap((step) => (step.kind === "init" || step.kind === "carried" ? [{value: step.value, change: undefined as string | undefined}] : step.kind === "patch" ? [{value: step.result, change: step.change}] : []));
             const at = values.findIndex((item) => item.change === plan.id);
             if (at === -1) continue;
@@ -155,7 +156,7 @@ export function peopleItems(gate: Gate, chapter: string, participants: readonly 
             lines.push(`目标：${gate.name(goal.id)}${goal.为什么 === null ? "" : `（${goal.为什么}）`}${goal.状态 === "blocked" ? "，受挫" : ""}`);
         }
         const read = view.entry(who, gate.frame.position, "planned");
-        const rows = read === null || read === "chapter-not-found" ? [] : ((read.namespaces.rel?.fields.关系?.value as Array<Record<string, unknown>> | undefined) ?? []);
+        const rows = read === null || isPositionFailure(read) ? [] : ((read.namespaces.rel?.fields.关系?.value as Array<Record<string, unknown>> | undefined) ?? []);
         for (const row of rows) {
             const object = String(row.id);
             if (object === who || !scene.has(object) || typeof row.态度 !== "string") continue;

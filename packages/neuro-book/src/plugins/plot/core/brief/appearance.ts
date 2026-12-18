@@ -8,6 +8,7 @@
  */
 
 import {ENTRY_TYPES} from "../../shared/declarations";
+import {isPositionFailure} from "../change-index";
 import * as fixed from "./fixed";
 import type {Gate} from "./gate";
 import type {BriefItem} from "./types";
@@ -41,7 +42,7 @@ export function appearanceItems(gate: Gate, chapter: string): BriefItem[] {
         if (stored === undefined || stored.deleted === true || SKIPPED_TYPES.has(stored.type ?? "") || gate.kind(id) !== "plain") continue;
         // 本章才出场的条目照写：章首读时它算没出场，字段值仍读得到（到章末还没出场的由关卡挡在上面）。
         const read = view.entry(id, gate.frame.position, "planned");
-        if (read === null || read === "chapter-not-found" || read.deleted) continue;
+        if (read === null || isPositionFailure(read) || read.deleted) continue;
         const name = gate.name(id);
         const lines = [name];
         const summary = gate.summary(id);

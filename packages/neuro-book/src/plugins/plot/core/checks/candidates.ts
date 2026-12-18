@@ -8,6 +8,7 @@ import type {CanonReadView, EntryView, ReadPosition, StoryChange} from "@notnoty
 
 import {DEFAULT_SECRECY, type Secrecy} from "../../shared/declarations";
 import type {InstructionSnapshot} from "../../shared/instructions";
+import {beatChapters} from "../change-index";
 import {foreshadowIndex, type Stage} from "../foreshadowing";
 import {knowingIndex, type KnowingRow} from "../knowledge";
 import {readAppeared, type CheckSegment} from "./segments";
@@ -164,12 +165,17 @@ function objectCandidates(input: CandidateInput): ObjectCandidate[] {
         if (stage === "unplanted" || stage === "paidOff") continue;
         for (const object of foreshadow.objects) byObject.set(object, [...(byObject.get(object) ?? []), {foreshadow: foreshadow.id, name: foreshadow.name, stage}]);
     }
+    const chapters = beatChapters(view);
     const found: ObjectCandidate[] = [];
     for (const [object, stages] of byObject) {
         const read = readAppeared(view, object, end);
         if (read === null) continue;
         if (!involved.has(object) && ![read.name, ...read.aliases].some((name) => name !== "" && text.includes(name))) continue;
-        const seenBefore = view.changes({entry: object, kind: "written", status: "active"}).some((change) => change.at.kind === "chapter" && view.chapters.indexOf(change.at.chapter) < here && view.chapters.indexOf(change.at.chapter) !== -1);
+        const seenBefore = view.changes({entry: object, booked: true, status: "active", discarded: false}).some((change) => {
+            const toldChapter = chapters.get(change.id);
+            const idx = toldChapter === undefined ? -1 : view.chapters.indexOf(toldChapter);
+            return (idx !== -1 && idx < here) || change.told.some((telling) => telling.chapter !== undefined && view.chapters.indexOf(telling.chapter) !== -1 && view.chapters.indexOf(telling.chapter) < here);
+        });
         found.push({id: `object:${seg}:${object}`, layer: "object", segment: seg, object, objectName: read.name, stages: stages.sort((a, b) => (a.foreshadow < b.foreshadow ? -1 : 1)), seenBefore});
     }
     return found;

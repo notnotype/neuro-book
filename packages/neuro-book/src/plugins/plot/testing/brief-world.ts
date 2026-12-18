@@ -292,9 +292,14 @@ export function secrecyBook(seed: number): SecrecyBook {
     const instruction: InstructionSnapshot = {chapter: TARGET, version: "v1", pov: {kind: "entry", id: pov}, povMode: "limited", ...(timeMode === undefined ? {} : {timeMode})};
 
     // 真值：每一份按 Spec 直接写（不调简报的代码）。
-    const parts: PartTruth[] = plans.map((plan) => {
+    const parts: PartTruth[] = plans.map((plan, partIndex) => {
         const requires = new Map<string, string[]>();
         const hidden = new Set<string>();
+        // 主线上按锚点记在第六章之后出场的条目：只对主线那一份算“之后才出场”（子线切口在第五章，主线后续锚点在子线上落空）。
+        if (partIndex === 0) {
+            hidden.add(lateName);
+            for (const name of lateGoals) hidden.add(name);
+        }
         const lv = (point: string): Level => (plan.raised.has(point) ? "topSecret" : level.get(point)!);
         const secretPlus = (point: string) => lv(point) !== "common";
         /** 知识点给内容的前提：这一份的秘密里有它的真相。绝密而这一份不揭示的，永远不给。 */
@@ -351,5 +356,5 @@ export function secrecyBook(seed: number): SecrecyBook {
     });
 
     const ids = [...w.world.data.entries.keys(), ...w.world.data.changes.keys(), ...w.world.data.decisions.keys(), ...lines.filter((line) => line !== "main"), ...CHAPTERS];
-    return {w, instruction, parts, never: [...deletedNames, lateName, ...lateGoals], ids};
+    return {w, instruction, parts, never: [...deletedNames, ...(twoParts ? [] : [lateName, ...lateGoals])], ids};
 }

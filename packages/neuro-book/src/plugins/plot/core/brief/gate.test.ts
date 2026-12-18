@@ -5,7 +5,7 @@ import {buildTagRegistry, type Entry, type TagDeclaration} from "@notnotype/nb-c
 import {COMPONENT_IDS, MARK_IDS} from "../../shared/declarations";
 import type {InstructionSnapshot} from "../../shared/instructions";
 import {EXTRA} from "../../testing/brief-world";
-import {addRow, chapter, drafts, PlotWorld, present} from "../../testing/world";
+import {addRow, afterBeat, beforeBeat, chapter, drafts, PlotWorld, present} from "../../testing/world";
 import * as fixed from "./fixed";
 import {composeBrief, type BriefInput, type BriefResult} from "./index";
 
@@ -77,11 +77,12 @@ describe("brief 输出 16：名字只经关卡（I12 的各条）", () => {
     });
 
     test("I12 第 2 项：本章、之后才出场的隐秘目标，本章计划改它、引它，都不写它的名字与状态变化", () => {
-        for (const appears of ["ch4", "ch6"]) {
+        for (const appears of ["ch4", "ch6"] as const) {
             const w = new PlotWorld(CHAPTERS);
             const [butler, hero] = [w.person("管家"), w.person("勇者")];
             const k = w.point("管家想继承爵位", butler, {保密: "topSecret"});
-            const goal = w.goal("毒死男爵继承爵位", butler, {隐秘: {ref: k}}, {appears: chapter(appears, 5)});
+            const anchor = w.change(chapter(appears, 5));
+            const goal = w.goal("毒死男爵继承爵位", butler, {隐秘: {ref: k}}, {appears: beforeBeat(anchor)});
             const guard = w.goal("保护男爵", hero);
             w.change(chapter("ch4", 10), {kind: "plan", text: "管家动手", cast: [present(butler), present(hero)], patches: [{op: "set", at: {entry: goal, path: "goal.状态"}, value: "blocked"}, {op: "listAdd", at: {entry: guard, path: "goal.冲突"}, value: {id: goal}}]});
             const result = brief(w, "ch4");
@@ -211,8 +212,10 @@ describe("brief 输出 16：两轮计划审查的复现", () => {
     test("P1 第 10 条：之后才出场的人：引他的那一块扣下，名字不出现；本章才出场的人照写", () => {
         const w = new PlotWorld(CHAPTERS);
         const hero = w.person("勇者");
-        const villain = w.person("幕后黑手魔王", {appears: chapter("ch18")});
-        const newcomer = w.person("新来的书童", {appears: chapter("ch5", 5)});
+        const ch5a = w.change(chapter("ch5", 5));
+        const ch18a = w.change(chapter("ch18", 1));
+        const villain = w.person("幕后黑手魔王", {appears: afterBeat(ch18a)});
+        const newcomer = w.person("新来的书童", {appears: beforeBeat(ch5a)});
         const thing = withText(w, drafts.thing("tmp:t", "怀表"), [`怀表是<Ref id="${villain}" />送的。`, `书童是<Ref id="${newcomer}" />。`]);
         w.change(chapter("ch5", 10), {kind: "plan", text: "书童递上怀表", cast: [present(hero), present(newcomer)], patches: [setState(thing, "停了")]});
         const result = brief(w, "ch5");
@@ -227,8 +230,10 @@ describe("brief 输出 16：两轮计划审查的复现", () => {
         const mention: TagDeclaration & {readonly id: string} = {id: "test.Mention", title: "提到", attributes: {who: {label: "谁", kind: "entry", required: true}}, describe: [{text: '提到 <Ref id="$who" />'}], usage: "提到一个人。", looks: "一个名字。", example: '<Mention who="e1" />'};
         w.world = w.world.withOptions({...w.world.options, tags: buildTagRegistry([{plugin: "test", declaration: mention}])});
         const hero = w.person("勇者");
-        const villain = w.person("幕后黑手魔王", {appears: chapter("ch18")});
-        const newcomer = w.person("新来的书童", {appears: chapter("ch5", 5)});
+        const ch5a = w.change(chapter("ch5", 5));
+        const ch18a = w.change(chapter("ch18", 1));
+        const villain = w.person("幕后黑手魔王", {appears: afterBeat(ch18a)});
+        const newcomer = w.person("新来的书童", {appears: beforeBeat(ch5a)});
         const thing = withText(w, drafts.thing("tmp:t", "怀表"), [`怀表上刻着字：<Mention who="${villain}" />。`, `书童：<Mention who="${newcomer}" />。`]);
         w.change(chapter("ch5", 10), {kind: "plan", text: "书童递上怀表", cast: [present(hero), present(newcomer)], patches: [setState(thing, "停了")]});
         const result = brief(w, "ch5");
@@ -277,7 +282,8 @@ describe("brief 输出 16：两轮计划审查的复现", () => {
     test("P2 第 7 条：计划里在场、出场却记在之后的人：按在场写（这里写马甲），不写成之后才出场", () => {
         const w = new PlotWorld(CHAPTERS);
         const guard = w.person("卫兵");
-        const villain = w.person("魔王", {appears: chapter("ch18")});
+        const ch18a = w.change(chapter("ch18", 1));
+        const villain = w.person("魔王", {appears: afterBeat(ch18a)});
         const mask = w.person("旅人", {sameAs: villain});
         w.point("旅人就是魔王", villain, {保密: "topSecret", 揭穿: {ref: mask}});
         w.change(chapter("ch5"), {kind: "plan", text: "旅人问路", cast: [present(guard), {who: villain, as: mask, role: "present"}]});
@@ -291,9 +297,10 @@ describe("brief 输出 16：两轮计划审查的复现", () => {
         const w = new PlotWorld(CHAPTERS);
         const butler = w.person("管家");
         const k = w.point("管家想继承爵位", butler, {保密: "common"});
+        const target = w.change(chapter("ch2", 1));
         w.change(chapter("ch8"), {kind: "plan", text: "回忆管家", cast: [present(butler)], patches: [{op: "set", at: {entry: k, path: "point.保密"}, value: "topSecret"}, addRow(butler, k, {程度: "knows"})]});
-        const flashback = brief(w, "ch8", {instruction: instruction("ch8", {timeMode: {flashback: {kind: "chapter", chapter: "ch2", key: 0}}})});
-        expect(common(flashback, "instruction")).toContain("补叙第 2 章的事");
+        const flashback = brief(w, "ch8", {instruction: instruction("ch8", {timeMode: {flashback: target}})});
+        expect(common(flashback, "instruction")).toContain("补叙第 2 章讲到的事");
         noLeak(flashback, "管家想继承爵位");
         const parallel = brief(w, "ch8", {instruction: instruction("ch8", {timeMode: {parallel: "ch3"}})});
         expect(common(parallel, "instruction")).toContain("与第 3 章同时");
@@ -326,7 +333,8 @@ describe("brief 输出 16：变异检查补的用例", () => {
         const w = new PlotWorld(CHAPTERS);
         const [butler, baron] = [w.person("管家"), w.person("男爵")];
         const debt = w.point("男爵欠了赌债", baron, {保密: "secret"});
-        w.goal("拿到借据", butler, {隐秘: {ref: debt}, 为什么: "要挟男爵"}, {appears: chapter("ch4", 5)});
+        const ch4a = w.change(chapter("ch4", 5));
+        w.goal("拿到借据", butler, {隐秘: {ref: debt}, 为什么: "要挟男爵"}, {appears: beforeBeat(ch4a)});
         w.change(chapter("ch4", 10), {kind: "plan", text: "翻书房", cast: [present(butler)]});
         const secrets = section(brief(w, "ch4"), "secrets");
         expect(secrets).toContain("真相：男爵欠了赌债");
@@ -462,7 +470,8 @@ describe("brief 输出 16：实现审查（第一轮）的复现", () => {
     test("第 16 条：之后才出场的知识点被本章计划引到：名字写占位，也不给真相", () => {
         const w = new PlotWorld(CHAPTERS);
         const hero = w.person("勇者");
-        const later = w.publish([{ref: {kind: "entry", id: "tmp:k"}, after: {...drafts.point("tmp:k", "密室在钟楼下", hero, {保密: "secret"}), appears: chapter("ch9")}}])["tmp:k"]!;
+        const ch9a = w.change(chapter("ch9", 1));
+        const later = w.publish([{ref: {kind: "entry", id: "tmp:k"}, after: {...drafts.point("tmp:k", "密室在钟楼下", hero, {保密: "secret"}), appears: afterBeat(ch9a)}}])["tmp:k"]!;
         w.change(chapter("ch4"), {kind: "plan", text: "勇者起疑", cast: [present(hero)], patches: [addRow(hero, later, {程度: "suspects"})]});
         noLeak(brief(w, "ch4"), "密室在钟楼下");
     });

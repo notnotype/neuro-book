@@ -1,8 +1,8 @@
 import type {ObjectRef} from "@notnotype/nb-canon/schema";
 
-/** 拼简报时给出的提示（不登记成内核诊断：它们依赖“要写哪一章”，见 brief.md 输入）。 */
+/** 拼简报时给出的提示（不登记成内核诊断：它们依赖“要写哪一章”，见 brief.md 输入与输出 2）。 */
 export interface BriefHint {
-    readonly code: "nbook.plot.brief.noPresentation" | "nbook.plot.brief.noSceneConditions" | "nbook.plot.brief.payoffWithheld";
+    readonly code: "nbook.plot.brief.noPresentation" | "nbook.plot.brief.noSceneConditions" | "nbook.plot.brief.payoffWithheld" | "nbook.plot.instruction.flashbackMismatch";
     readonly objects?: readonly ObjectRef[];
     readonly range?: {readonly from: string; readonly to: string};
     /** `payoffWithheld` 的原因：答案不给内容，或主文字哪一类写不出去（brief.md 输出 8）。 */
