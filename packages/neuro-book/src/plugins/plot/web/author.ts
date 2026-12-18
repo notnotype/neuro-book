@@ -9,6 +9,7 @@ import type {DelegatedRemoteAccess} from "@notnotype/nb-runtime/plugins";
 import {canonWorldContract, fromRemote} from "nbook/plugins/canon/shared/contracts";
 import type {CanonInput, CanonOutputs, CanonResult, RemoteRaw} from "nbook/plugins/canon/shared/contracts";
 
+import type {BeforeWriting} from "../core/before-writing";
 import type {AuthorDecisionCounts, AuthorDecisionItem} from "../core/author/decisions";
 import type {AuthorExperienceItem} from "../core/author/experience";
 import type {AuthorAttitude, AuthorGoal, AuthorHolder} from "../core/author/goals";
@@ -19,6 +20,7 @@ import {plotAuthorContract} from "../shared/author";
 import type {PlotAuthorInput, PlotAuthorMethod} from "../shared/author";
 import {plotBeatsContract} from "../shared/beats";
 import type {PlotBeatsInput, PlotBeatsMethod, PlotBeatsOutput} from "../shared/beats";
+import {plotWorldContract} from "../shared/contracts";
 /** 每个结果都带的：读取输入、实际读的线、名字表。 */
 export interface AuthorStamp {
     readonly version: number;
@@ -70,10 +72,17 @@ export type CanonReadOnlyMethod =
     | "time"
     | "revision";
 
+export type BeforeWritingOutput = BeforeWriting & {
+    readonly version: number;
+    readonly inputDigest: string;
+};
+
 export interface PlotAuthorClient {
     call<M extends PlotAuthorMethod>(method: M, input: PlotAuthorInput<M>): Promise<CanonResult<AuthorOutputs[M]>>;
     canonRead<M extends CanonReadOnlyMethod>(method: M, input: CanonInput<M>): Promise<CanonResult<CanonOutputs[M]>>;
     beats<M extends PlotBeatsMethod>(method: M, input: PlotBeatsInput<M>): Promise<CanonResult<PlotBeatsOutput<M>>>;
+    /** 开写前提醒（到期决策、目标前提变化、地址守卫）；经 `nbook.plot/world` 读取。 */
+    beforeWriting?(chapter: string): Promise<CanonResult<BeforeWritingOutput>>;
 }
 
 type Raw = {readonly ok: true; readonly value: unknown} | {readonly ok: false; readonly code: string; readonly detail?: unknown};
@@ -97,6 +106,13 @@ export function createPlotAuthorClient(access: () => DelegatedRemoteAccess): Plo
             const invoke = access().use(plotBeatsContract)[method] as (input: unknown) => Promise<Raw>;
             const raw = await invoke(input);
             if (raw.ok) return {ok: true, value: raw.value as never};
+            const inner = (raw.detail as {readonly code?: unknown} | undefined)?.code;
+            return {ok: false, failure: {code: typeof inner === "string" ? inner : raw.code, ...(raw.detail === undefined ? {} : {detail: raw.detail})}};
+        },
+        beforeWriting: async (chapter) => {
+            const invoke = access().use(plotWorldContract).beforeWriting as (input: {readonly chapter: string}) => Promise<Raw>;
+            const raw = await invoke({chapter});
+            if (raw.ok) return {ok: true, value: raw.value as BeforeWritingOutput};
             const inner = (raw.detail as {readonly code?: unknown} | undefined)?.code;
             return {ok: false, failure: {code: typeof inner === "string" ? inner : raw.code, ...(raw.detail === undefined ? {} : {detail: raw.detail})}};
         },

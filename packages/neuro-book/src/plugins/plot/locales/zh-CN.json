@@ -1,6 +1,21 @@
 {
     "commands": {
         "category": "剧情",
+        "open-canvas": {
+            "title": "打开剧情画布"
+        },
+        "open-chapter-cheat": {
+            "title": "打开本章小抄"
+        },
+        "open-dual-view": {
+            "title": "打开全书剧情双视图"
+        },
+        "reveal-in-arrange": {
+            "title": "在章节编排中查看本章"
+        },
+        "reveal-in-causal-net": {
+            "title": "在因果网中查看本章"
+        },
         "open-causal-net": {
             "title": "打开因果网"
         },
@@ -19,6 +34,56 @@
         "open-goals": {
             "title": "打开目标表"
         }
+    },
+    "views": {
+        "chapter-cheat": {
+            "title": "本章小抄"
+        }
+    },
+    "titleItems": {
+        "canvas": "剧情画布",
+        "cheat": "本章小抄",
+        "dualView": "全书剧情双视图"
+    },
+    "explorerItems": {
+        "arrange": "在章节编排中查看本章",
+        "causalNet": "在因果网中查看本章"
+    },
+    "overlay": {
+        "title": "剧情画布",
+        "modeSwitch": "切换视图",
+        "modeCausalNet": "因果网",
+        "modeArrange": "章节编排",
+        "modeDual": "双视图对照",
+        "moveToTab": "移至标签页",
+        "splitRight": "右分屏对照",
+        "close": "关闭",
+        "closeHint": "关闭 (Esc)",
+        "offlineReadonly": "世界服务暂不可用，当前只读",
+        "staleSnapshot": "读取最新世界数据失败，当前显示上一次快照"
+    },
+    "cheat": {
+        "beatCount": "已写 {{written}} / {{total}} 拍",
+        "pinnedHint": "当前标签不是正文，保留展示最近查看的章节",
+        "noChapterTitle": "尚未打开章节正文",
+        "noChapterHint": "打开任意一章正文后，这里会自动跟随显示本章拍卡与防穿帮提醒。",
+        "beatsHeading": "本章拍卡",
+        "noBeats": "这一章还没有安排拍卡",
+        "statusWritten": "已写",
+        "statusPlanned": "计划",
+        "statusLost": "失联",
+        "flashback": "插叙",
+        "editBeat": "编辑这一拍",
+        "locateNet": "在因果网中查看",
+        "locateArrange": "在章节编排中查看",
+        "causedBy": "承接：{{text}}",
+        "remindersHeading": "伏笔与防穿帮提醒",
+        "reminderOverdue": "到期未定",
+        "reminderPremise": "前提已变",
+        "reminderGuard": "守卫提醒",
+        "openCanvas": "展开大画布",
+        "splitArrange": "右分屏编排",
+        "notChapterFile": "所选文件不是活页夹里的章节正文"
     },
     "sidebarItems": {
         "causal-net": {

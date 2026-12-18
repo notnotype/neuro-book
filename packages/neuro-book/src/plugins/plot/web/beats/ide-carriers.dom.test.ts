@@ -1,0 +1,331 @@
+/**
+ * IDE 模式全书剧情载体（F-1 准全屏沉浸大画布浮层、F-2/F-3 切换）与原生 `nb-layout`「本章剧情小抄」视图
+ * 在进程内真实世界服务上的 DOM 合同测试。
+ */
+
+import {mkdir, rm, writeFile} from "node:fs/promises";
+import {join} from "node:path";
+
+import {mount} from "@vue/test-utils";
+import {afterEach, beforeEach, describe, expect, it} from "vitest";
+import {nextTick, ref} from "vue";
+
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
+import {MAIN_LINE} from "@notnotype/nb-canon/schema";
+
+import {definitionAt} from "nbook/manifest";
+import {canonReadsKey} from "nbook/plugins/canon/shared/contracts";
+import type {CanonReads} from "nbook/plugins/canon/shared/reads";
+import {canonNodeWorld} from "nbook/plugins/canon/testing/node-world";
+import type {CanonNodeWorld} from "nbook/plugins/canon/testing/node-world";
+import {publish} from "nbook/plugins/canon/testing/world-fixtures";
+import {canonCatalogs} from "nbook/plugins/canon/web/text";
+import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
+import {descriptor as storageDescriptor} from "nbook/plugins/storage/plugin";
+import {provideText, testTextPort} from "nbook/shared/testing/text-port";
+
+import {plotProjectPlugin} from "../../backend/plugin";
+import {descriptor} from "../../plugin";
+import {MARK_IDS, RECORD_IDS} from "../../shared/declarations";
+import {drafts} from "../../testing/world";
+import {createPlotAuthorClient} from "../author";
+import type {PlotAuthorClient} from "../author";
+import {plotCatalogs} from "../text";
+import ChapterCheatView from "../components/beats/ChapterCheatView.vue";
+import PlotCanvasOverlay from "../components/beats/PlotCanvasOverlay.vue";
+import {createPlotCanvasOverlayController, type PlotCanvasMode} from "./canvas-overlay";
+import {firstBinderChapterId, parseBinderChapterId} from "./chapter-address";
+import {createPlotBeatsSharedStore} from "./shared-store";
+
+const port = testTextPort("zh-CN", {"nbook.canon": canonCatalogs, "nbook.plot": plotCatalogs});
+
+let tmp = "";
+let venue: CanonNodeWorld | null = null;
+const cleanups: Array<() => void> = [];
+
+beforeEach(async () => {
+    tmp = await createTestTmpRoot("neuro-book-plot", "ide-carriers");
+    await mkdir(join(tmp, "Book", "manuscripts.binder"), {recursive: true});
+    await writeFile(
+        join(tmp, "Book", "manuscripts.binder", "binder.xml"),
+        '<binder nextId="4"><chapter id="1" title="雨夜初遇"/><chapter id="2" title="旧信浮现"/><chapter id="3" title="钟楼对峙"/></binder>',
+    );
+});
+
+afterEach(async () => {
+    for (const cleanup of cleanups.splice(0)) cleanup();
+    await venue?.close();
+    venue = null;
+    await rm(tmp, {recursive: true, force: true});
+    document.body.innerHTML = "";
+});
+
+async function setupWorld(): Promise<{
+    readonly reads: CanonReads;
+    readonly client: PlotAuthorClient;
+    readonly other: Awaited<ReturnType<CanonNodeWorld["window"]>>;
+}> {
+    venue = await canonNodeWorld(tmp, {
+        project: [
+            definitionAt("project", storageDescriptor, storageBackendPlugin),
+            definitionAt("project", descriptor, plotProjectPlugin),
+        ],
+    });
+    let capturedReads: CanonReads | null = null;
+    let capturedClient: PlotAuthorClient | null = null;
+    await venue.window("mine", [{
+        id: "test.ide-carriers-probe",
+        entries: [{
+            id: "browser",
+            location: "browser",
+            activationEvents: ["onStartup"],
+            dependencies: [{key: canonReadsKey}],
+            activate: (ctx) => {
+                capturedReads = ctx.services.require(canonReadsKey);
+                capturedClient = createPlotAuthorClient(() => ctx.remote);
+                return {};
+            },
+        }],
+    }]);
+    const other = await venue.window("other");
+    if (!capturedReads || !capturedClient) throw new Error("failed to capture canon reads / plot client");
+    return {reads: capturedReads, client: capturedClient, other};
+}
+
+async function seedBeats(other: Awaited<ReturnType<CanonNodeWorld["window"]>>) {
+    return publish(other.canon, [
+        {
+            ref: {kind: "record", id: "tmp:pov1"},
+            after: {id: "tmp:pov1", kind: RECORD_IDS.perspective, version: 1, data: {name: "星瑕", color: "indigo", order: 0}},
+        },
+        {
+            ref: {kind: "entry", id: "tmp:fs1"},
+            after: drafts.foreshadow("tmp:fs1", "星石碎片来历", {种类: "mystery"}),
+        },
+        {
+            ref: {kind: "change", id: "tmp:b1"},
+            after: drafts.change("tmp:b1", {kind: "chapter", chapter: "1", key: 1}, {
+                text: "星瑕在雨夜收到匿名密信",
+                booked: false,
+                told: [{source: "outline", chapter: "1", order: 1, anchor: "雨夜密信", marks: [{kind: MARK_IDS.tellingPerspective, version: 1, perspective: "tmp:pov1"}]}],
+            }),
+        },
+        {
+            ref: {kind: "change", id: "tmp:b2"},
+            after: drafts.change("tmp:b2", {kind: "chapter", chapter: "2", key: 1}, {
+                text: "拆开旧信发现妹妹失踪线索",
+                booked: false,
+                causedBy: [{change: "tmp:b1"}],
+                told: [{source: "outline", chapter: "2", order: 1, anchor: "旧信线索", marks: [{kind: MARK_IDS.tellingPerspective, version: 1, perspective: "tmp:pov1"}]}],
+            }),
+        },
+        {
+            ref: {kind: "change", id: "tmp:b3"},
+            after: drafts.change("tmp:b3", {kind: "chapter", chapter: "2", key: 2}, {
+                text: "在钟楼暗格找到星石碎片",
+                booked: false,
+                causedBy: [{change: "tmp:b2"}],
+                told: [{
+                    source: "outline",
+                    chapter: "2",
+                    order: 2,
+                    anchor: "钟楼星石",
+                    marks: [{kind: MARK_IDS.node, version: 1, foreshadow: "tmp:fs1", role: "payoff", note: "点出碎片暗纹"}],
+                }],
+            }),
+        },
+        {
+            ref: {kind: "decision", id: "tmp:d1"},
+            after: {
+                id: "tmp:d1",
+                status: "pending",
+                text: "第 2 章是否揭露寄信人真实身份",
+                due: "2",
+                candidates: ["先留悬念", "当场揭穿"],
+                about: [],
+                hints: [],
+            },
+        },
+    ]);
+}
+
+describe("活页夹章节地址解析", () => {
+    it("正确解析活页夹章节路径并拒绝普通文件或子目录路径", () => {
+        expect(parseBinderChapterId("project://manuscripts.binder/00001-好哥哥真难当.md")).toBe("1");
+        expect(parseBinderChapterId("project://manuscripts.binder/00012-钟楼.md")).toBe("12");
+        expect(parseBinderChapterId("project://manuscripts.binder/binder.xml")).toBeNull();
+        expect(parseBinderChapterId("project://notes/00001-草稿.md")).toBeNull();
+        expect(parseBinderChapterId("project://manuscripts.binder/sub/00001-嵌套.md")).toBeNull();
+        expect(parseBinderChapterId("")).toBeNull();
+        expect(firstBinderChapterId(["project://notes/a.md", "project://manuscripts.binder/00003-第三章.md"])).toBe("3");
+    });
+});
+
+describe("F-1 准全屏剧情大画布浮层（PlotCanvasOverlay）", () => {
+    it("支持开关、三视图切换、Esc 优先关编辑窗再关大浮层并恢复正文焦点，以及移至标签页与右分屏对照", async () => {
+        const {reads, client, other} = await setupWorld();
+        const ids = await seedBeats(other);
+        const b1 = ids["tmp:b1"]!;
+
+        const store = createPlotBeatsSharedStore(reads, client);
+        cleanups.push(() => store.dispose());
+
+        // 模拟底层的正文编辑器可聚焦元素
+        const proseEl = document.createElement("div");
+        proseEl.tabIndex = 0;
+        proseEl.setAttribute("data-mock-prose", "true");
+        document.body.appendChild(proseEl);
+        proseEl.focus();
+        expect(document.activeElement).toBe(proseEl);
+
+        let fallbackFocusCalls = 0;
+        const controller = createPlotCanvasOverlayController({
+            onRestoreEditorFocus: () => {
+                fallbackFocusCalls += 1;
+            },
+        });
+        const movedTabs: PlotCanvasMode[] = [];
+        const splitRightCalls: PlotCanvasMode[] = [];
+
+        const wrapper = mount(PlotCanvasOverlay, {
+            props: {
+                reads,
+                beatsStore: store,
+                controller,
+                onMoveToTab: (m) => movedTabs.push(m),
+                onOpenSplitRight: (m) => splitRightCalls.push(m),
+            },
+            global: {provide: provideText(port)},
+            attachTo: document.body,
+        });
+        cleanups.push(() => wrapper.unmount());
+
+        // 初始关闭
+        expect(document.querySelector("[data-plot-canvas-overlay]")).toBeNull();
+
+        // 呼出 F-1 浮层（记录 proseEl 焦点）
+        controller.openOverlay({mode: "causal-net"});
+        await waitUntil("F-1 浮层打开并渲染因果网", () => document.querySelector("[data-plot-canvas-stage='causal-net'] [data-beat-net]") !== null, {timeoutMs: 12_000});
+
+        // 切到「章节编排」
+        const modeRadios = document.querySelectorAll<HTMLElement>("[data-plot-canvas-modes] [role='radio']");
+        expect(modeRadios.length).toBe(3);
+        modeRadios[1]!.click();
+        await waitUntil("浮层切换到章节编排", () => document.querySelector("[data-plot-canvas-stage='arrange'] [data-story-beat-arrange]") !== null, {timeoutMs: 12_000});
+
+        // 切到「双视图对照」：两侧同时挂真实因果网与章节编排
+        modeRadios[2]!.click();
+        await waitUntil(
+            "双视图对照同时渲染因果网与章节编排",
+            () => document.querySelector("[data-plot-canvas-pane='causal-net'] [data-beat-net]") !== null
+                && document.querySelector("[data-plot-canvas-pane='arrange'] [data-story-beat-arrange]") !== null,
+            {timeoutMs: 12_000},
+        );
+
+        // 当「编辑这一拍」打开时按 Esc：优先关闭编辑窗口，不误关大浮层
+        store.select(b1, "causal-net");
+        store.openBeatEditor("causal-net", b1, "text");
+        await nextTick();
+        expect(store.editWindow.value.open).toBe(true);
+        // 把焦点放到浮层根（非输入框）按 Esc
+        document.querySelector<HTMLElement>("[data-plot-canvas-overlay] section")?.focus();
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await nextTick();
+        expect(store.editWindow.value.open).toBe(false);
+        expect(controller.open.value).toBe(true);
+
+        // 焦点在输入框内按 Esc：不误关大浮层
+        const tempInput = document.createElement("input");
+        document.querySelector("[data-plot-canvas-overlay]")!.appendChild(tempInput);
+        tempInput.focus();
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await nextTick();
+        expect(controller.open.value).toBe(true);
+        tempInput.remove();
+
+        // 编辑窗已关且焦点不在输入框时按 Esc：关闭大浮层并无痛恢复焦点到 proseEl
+        document.querySelector<HTMLElement>("[data-plot-canvas-overlay] section")?.focus();
+        window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        await waitUntil("Esc 关闭浮层并将焦点交回呼出前的正文元素", () => !controller.open.value && document.activeElement === proseEl, {timeoutMs: 5000});
+        expect(fallbackFocusCalls).toBe(0);
+
+        // 再次打开并点击「移至标签页」
+        controller.openOverlay({mode: "arrange"});
+        await waitUntil("浮层再次打开", () => document.querySelector("[data-plot-canvas-to-tab]") !== null, {timeoutMs: 8000});
+        document.querySelector<HTMLButtonElement>("[data-plot-canvas-to-tab]")!.click();
+        await nextTick();
+        expect(controller.open.value).toBe(false);
+        expect(movedTabs).toEqual(["arrange"]);
+
+        // 再次打开并点击「右分屏对照」
+        controller.openOverlay({mode: "causal-net"});
+        await waitUntil("浮层再次打开", () => document.querySelector("[data-plot-canvas-split-right]") !== null, {timeoutMs: 8000});
+        document.querySelector<HTMLButtonElement>("[data-plot-canvas-split-right]")!.click();
+        await nextTick();
+        expect(controller.open.value).toBe(false);
+        expect(splitRightCalls).toEqual(["causal-net"]);
+    });
+});
+
+describe("原生 nb-layout 视图「本章剧情小抄」（ChapterCheatView）", () => {
+    it("自动跟随活动章节切换同步拍卡与到期决策提醒，支持无正文空态与底条快捷入口", async () => {
+        const {reads, client, other} = await setupWorld();
+        await seedBeats(other);
+
+        const store = createPlotBeatsSharedStore(reads, client);
+        cleanups.push(() => store.dispose());
+
+        const activeDocument = ref("");
+        const canvasCalls: Array<unknown> = [];
+        const splitCalls: Array<string | undefined> = [];
+
+        const wrapper = mount(ChapterCheatView, {
+            props: {
+                reads,
+                client,
+                beatsStore: store,
+                activeDocument,
+                onOpenCanvas: (opts) => canvasCalls.push(opts),
+                onOpenArrangeSplit: (ch) => splitCalls.push(ch),
+                onOpenLedger: () => undefined,
+                onOpenDecisions: () => undefined,
+            },
+            global: {provide: provideText(port)},
+            attachTo: document.body,
+        });
+        cleanups.push(() => wrapper.unmount());
+
+        // 1. 尚未打开正文时显示友好空态与章节快捷选择
+        await waitUntil("小抄空态与快捷章出现", () => wrapper.find("[data-cheat-empty]").exists() && wrapper.find("[data-cheat-pick-chapter='1']").exists(), {timeoutMs: 10_000});
+
+        // 2. 切到第 1 章正文：自动跟随显示第 1 章拍卡
+        activeDocument.value = "project://manuscripts.binder/00001-雨夜初遇.md";
+        await waitUntil(
+            "小抄跟随第 1 章",
+            () => wrapper.find("[data-cheat-head]").exists() && wrapper.text().includes("星瑕在雨夜收到匿名密信"),
+            {timeoutMs: 10_000},
+        );
+        expect(wrapper.find("[data-plot-chapter-cheat]").attributes("data-cheat-chapter")).toBe("1");
+        expect(wrapper.findAll("[data-cheat-beat]").length).toBe(1);
+
+        // 3. 切到第 2 章正文：自动跟随显示第 2 章 2 张拍卡与到期决策提醒
+        activeDocument.value = "project://manuscripts.binder/00002-旧信浮现.md";
+        await waitUntil(
+            "小抄跟随第 2 章并拉出到期决策提醒",
+            () => wrapper.find("[data-plot-chapter-cheat]").attributes("data-cheat-chapter") === "2"
+                && wrapper.findAll("[data-cheat-beat]").length === 2
+                && wrapper.find("[data-cheat-reminders]").exists(),
+            {timeoutMs: 10_000},
+        );
+        expect(wrapper.text()).toContain("拆开旧信发现妹妹失踪线索");
+        expect(wrapper.text()).toContain("在钟楼暗格找到星石碎片");
+        expect(wrapper.text()).toContain("第 2 章是否揭露寄信人真实身份");
+
+        // 4. 快捷底条触发大画布与右分屏编排，并带上当前第 2 章
+        await wrapper.find("[data-cheat-open-canvas]").trigger("click");
+        await wrapper.find("[data-cheat-split-arrange]").trigger("click");
+        expect(canvasCalls).toEqual([{mode: "causal-net", chapterId: "2"}]);
+        expect(splitCalls).toEqual(["2"]);
+    });
+});
