@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>IDE 工作台与通用设计（设置 / 表单 / 对话框）三方案盲评 · v1</title>
+<title>IDE 工作台与通用设计（设置 / 表单 / 对话框）第 2 轮真机收敛评审 · v2</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
@@ -81,12 +81,12 @@
 <main class="max-w-[1440px] mx-auto px-5 py-7 space-y-8">
   <header class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
     <div>
-      <h1 class="serif text-2xl font-semibold tracking-tight">IDE 工作台整体重构 × 设置 / 表单 / 对话框通用设计 · 三方案盲评（v1）</h1>
-      <p class="text-sm mt-1 opacity-70">3 个独立 Agent 均先读完仓库 UI 规范与设计真相源，各自产出一套覆盖 IDE 主工作台、设置中心与通用表单、3 类高频弹窗及四套纸墨实时切换的高保真交互原型</p>
+      <h1 class="serif text-2xl font-semibold tracking-tight">IDE 工作台 × 设置 / 表单 / 对话框 · 第 2 轮真机收敛评审（A-2 / D / E · v2）</h1>
+      <p class="text-sm mt-1 opacity-70">已按你 R1 的要求：淘汰 B/C、保留胜出方案 A 并共享三方案长板，三路全部对照现有 NeuroBook 真机截图收敛克制，100% 对齐现有 nb-layout / nb-ui / FloatingWindow 真源码架构可直接落地</p>
     </div>
     <div class="flex flex-wrap gap-2 text-xs opacity-75">
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">100% 贴真机外壳</span>
       <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">0 Tab 上边框</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">0 左边框色条</span>
       <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">4 套纸墨实切</span>
       <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">15 张 2× 实机图</span>
     </div>
@@ -94,26 +94,26 @@
 
   <!-- 三方案速览 -->
   <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
-    <div class="panel p-4 space-y-1.5 cursor-pointer" onclick="switchTab('a')">
+    <div class="panel p-4 space-y-1.5 cursor-pointer" onclick="switchTab('a2')">
       <div class="flex items-center justify-between">
-        <span class="font-semibold text-sm">方案 A · 温润浮岛书斋</span>
-        <span class="text-xs opacity-60">浮岛 × Craft 圆角分组</span>
+        <span class="font-semibold text-sm">方案 A-2 · 原 A 真机收敛进化</span>
+        <span class="text-xs opacity-60">大浮窗设置 × 悬浮保存条</span>
       </div>
-      <p class="text-xs opacity-75 leading-relaxed">三座圆角纸岛悬浮于暖灰案台，无缝纸面 Tab；设置页采用温润圆角分组岛 + 底部未保存悬浮胶囊；导出/模型/确认弹窗带柔光毛玻璃遮罩。</p>
+      <p class="text-xs opacity-75 leading-relaxed">贴齐真机 36px 顶栏（场景/IDE 胶囊）+ 左右真机浮岛；设置页收敛为叠加于虚化工作台之上的宽舒大浮窗（用户/本作品切换 + 圆角分组岛 + 内嵌实时稿纸样张 + 底部悬浮未保存胶囊）。</p>
     </div>
-    <div class="panel p-4 space-y-1.5 cursor-pointer" onclick="switchTab('b')">
+    <div class="panel p-4 space-y-1.5 cursor-pointer" onclick="switchTab('d')">
       <div class="flex items-center justify-between">
-        <span class="font-semibold text-sm">方案 B · 极简瑞士编排</span>
-        <span class="text-xs opacity-60">去盒 × 空气感单列流</span>
+        <span class="font-semibold text-sm">方案 D · 贴真机渐进精修（新）</span>
+        <span class="text-xs opacity-60">1:1 菜单栏 × 880×620 紧凑浮窗</span>
       </div>
-      <p class="text-xs opacity-75 leading-relaxed">Linear × Things 3 式零噪音明度三阶过渡，超紧凑 68px 顶栏；设置页为黄金 680px 单列无冗余盒排版 + 发丝分隔；弹窗超轻盈精准。</p>
+      <p class="text-xs opacity-75 leading-relaxed">连真机顶栏「文件/编辑/视图/帮助」与命令搜索框都 1:1 保留，落地成本最低；设置窗精准控在 880×620 一屏收齐 3 组表单与实时预览，底栏贴窗内固定操作带，极其克制利落。</p>
     </div>
-    <div class="panel p-4 space-y-1.5 cursor-pointer" onclick="switchTab('c')">
+    <div class="panel p-4 space-y-1.5 cursor-pointer" onclick="switchTab('e')">
       <div class="flex items-center justify-between">
-        <span class="font-semibold text-sm">方案 C · 现代精装书案</span>
-        <span class="text-xs opacity-60">书脊 × 实时预览设置册</span>
+        <span class="font-semibold text-sm">方案 E · 真机纸墨器物融合（新）</span>
+        <span class="text-xs opacity-60">内嵌「偏好设置」Tab × 顶部样张</span>
       </div>
-      <p class="text-xs opacity-75 leading-relaxed">出版编辑部暖棕纸墨风，左缘 44px 低噪书脊图标条；设置页为三栏目录册并带<strong>右侧实时稿纸预览窗</strong>；导出弹窗呈精装书页封样。</p>
+      <p class="text-xs opacity-75 leading-relaxed">同样 1:1 贴真机浮岛外壳，把设置做成 IDE 主编区原生「偏好设置」Tab（保留左侧活动条与底栏、不遮盖顶栏），外观页顶部横幅式实时稿纸样张 + 温润分组表单 + 悬浮保存胶囊。</p>
     </div>
   </section>
 
@@ -121,110 +121,110 @@
   <section class="panel overflow-hidden">
     <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
       <div class="flex flex-wrap gap-2">
-        <button type="button" id="btn-a" class="tab-btn" data-active="true" onclick="switchTab('a')" data-nbdev-skip>试玩方案 A · 温润浮岛书斋</button>
-        <button type="button" id="btn-b" class="tab-btn" data-active="false" onclick="switchTab('b')" data-nbdev-skip>试玩方案 B · 极简瑞士编排</button>
-        <button type="button" id="btn-c" class="tab-btn" data-active="false" onclick="switchTab('c')" data-nbdev-skip>试玩方案 C · 现代精装书案</button>
+        <button type="button" id="btn-a2" class="tab-btn" data-active="true" onclick="switchTab('a2')" data-nbdev-skip>试玩方案 A-2 · 原 A 真机收敛</button>
+        <button type="button" id="btn-d" class="tab-btn" data-active="false" onclick="switchTab('d')" data-nbdev-skip>试玩方案 D · 1:1 真机紧凑浮窗</button>
+        <button type="button" id="btn-e" class="tab-btn" data-active="false" onclick="switchTab('e')" data-nbdev-skip>试玩方案 E · 原生偏好设置 Tab</button>
       </div>
       <button type="button" id="btn-fs" class="btn-quiet" onclick="openCurrentFs()" data-nbdev-skip>全屏试玩当前方案</button>
     </div>
 
-    <div id="pane-a">
+    <div id="pane-a2">
       <div class="px-4 py-2 text-xs opacity-70 border-b border-[var(--divider,rgba(0,0,0,0.06))]">
-        方案 A 试玩：点顶栏切 <strong>主工作台 / 设置与表单 / 弹窗画廊</strong> → 右上圆点切换 4 套纸墨主题 → 点 <strong>Aa</strong> 展开轻格式条，在设置里滑动字号/行距触发底部未保存浮条，试开导出/模型/确认 3 类弹窗。
+        方案 A-2 试玩：点顶栏切 <strong>IDE 工作台 / 设置窗口 / 弹窗演示</strong>，也可直接点左底齿轮开设置、点顶栏「导出成书 / 接入模型 / 移除本章」实测 3 类弹窗，右上四圆点实时切 4 套纸墨。
       </div>
-      <div data-nbdev-embed="r1/a/option-a-floating-atelier.html" data-height="800"></div>
+      <div data-nbdev-embed="r2/a2/option-a2-grounded-atelier.html" data-height="800"></div>
     </div>
 
-    <div id="pane-b" class="pane-hidden">
+    <div id="pane-d" class="pane-hidden">
       <div class="px-4 py-2 text-xs opacity-70 border-b border-[var(--divider,rgba(0,0,0,0.06))]">
-        方案 B 试玩：点顶栏切 <strong>写作台 / 设置与表单 / 弹窗演示</strong> → 右上四圆点切 4 套纸墨 → 感受无重盒的单列呼吸感表单流、AI 密钥连通检测与轻量浮片弹窗。
+        方案 D 试玩：感受 1:1 真实菜单栏与搜索框 → 点左底齿轮或右下角「偏好设置」呼出 880×620 悬浮设置大窗（调字号/行距看内嵌样张）→ 试开右下角「导出成书 / 接入模型 / 移除章节」弹窗。
       </div>
-      <div data-nbdev-embed="r1/b/option-b-swiss-minimal.html" data-height="800"></div>
+      <div data-nbdev-embed="r2/d/option-d-grounded-floating-shell.html" data-height="800"></div>
     </div>
 
-    <div id="pane-c" class="pane-hidden">
+    <div id="pane-e" class="pane-hidden">
       <div class="px-4 py-2 text-xs opacity-70 border-b border-[var(--divider,rgba(0,0,0,0.06))]">
-        方案 C 试玩：点顶栏切 <strong>精装书案 / 设置目录册 / 纸匣弹窗画廊</strong> → 在设置目录册调字号行距或换纸墨主题，看右侧<strong>实时稿纸预览窗</strong>联动 → 点「排印成书」体验双栏书页封样弹窗。
+        方案 E 试玩：点顶栏切 <strong>IDE 工作台 / 偏好设置 / 弹窗演示</strong>，体会「偏好设置」作为编辑器 Tab 打开的自然流畅感与顶部实时稿纸样张，右上圆点实时切 4 套纸墨。
       </div>
-      <div data-nbdev-embed="r1/c/option-c-editorial-folio.html" data-height="800"></div>
+      <div data-nbdev-embed="r2/e/option-e-grounded-warm-craft.html" data-height="800"></div>
     </div>
   </section>
 
   <!-- 2. 三方案 15 张 2× 实机验收图 -->
   <section class="space-y-6">
     <div class="space-y-3">
-      <h2 class="text-base font-semibold">方案 A · 温润浮岛书斋（5 态实机图，点图放大）</h2>
+      <h2 class="text-base font-semibold">方案 A-2 · 原 A 真机收敛进化（5 态实机图，点图放大）</h2>
       <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3">
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/a/shots/01-ide-xuanzhi.webp','方案 A：IDE 宣纸白三座浮岛工作台')">
-          <img src="r1/a/shots/01-ide-xuanzhi.webp" alt="方案 A IDE 宣纸白" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">IDE · 宣纸白三浮岛</figcaption>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/a2/shots/01-ide-xuanzhi.webp','方案 A-2：真机收敛 IDE 宣纸白')">
+          <img src="r2/a2/shots/01-ide-xuanzhi.webp" alt="方案 A-2 IDE" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">IDE · 真机收敛浮岛</figcaption>
         </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/a/shots/02-settings-forms.webp','方案 A：设置中心圆角分组浮岛 + 底部未保存胶囊')">
-          <img src="r1/a/shots/02-settings-forms.webp" alt="方案 A 设置表单" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">设置中心与通用表单</figcaption>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/a2/shots/02-settings-forms.webp','方案 A-2：大浮窗设置 + 悬浮保存胶囊')">
+          <img src="r2/a2/shots/02-settings-forms.webp" alt="方案 A-2 设置窗" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">大浮窗设置与表单</figcaption>
         </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/a/shots/03-dialog-export.webp','方案 A：导出与排印成书复杂表单弹窗')">
-          <img src="r1/a/shots/03-dialog-export.webp" alt="方案 A 导出弹窗" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">复杂表单弹窗（导出）</figcaption>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/a2/shots/03-dialog-export.webp','方案 A-2：导出成书表单 + 章节勾选 + 封样')">
+          <img src="r2/a2/shots/03-dialog-export.webp" alt="方案 A-2 导出弹窗" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">导出成书弹窗</figcaption>
         </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/a/shots/04-dialog-confirm.webp','方案 A：轻量危险确认弹窗')">
-          <img src="r1/a/shots/04-dialog-confirm.webp" alt="方案 A 确认弹窗" class="w-full aspect-[16/10] object-cover" />
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/a2/shots/04-dialog-confirm.webp','方案 A-2：轻量危险确认弹窗')">
+          <img src="r2/a2/shots/04-dialog-confirm.webp" alt="方案 A-2 确认弹窗" class="w-full aspect-[16/10] object-cover" />
           <figcaption class="px-3 py-2 text-xs opacity-80">轻量危险确认弹窗</figcaption>
         </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/a/shots/05-ide-zhimoye-dark.webp','方案 A：纸墨夜暗色态三浮岛工作台')">
-          <img src="r1/a/shots/05-ide-zhimoye-dark.webp" alt="方案 A 纸墨夜" class="w-full aspect-[16/10] object-cover" />
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/a2/shots/05-ide-zhimoye-dark.webp','方案 A-2：纸墨夜暗色态')">
+          <img src="r2/a2/shots/05-ide-zhimoye-dark.webp" alt="方案 A-2 纸墨夜" class="w-full aspect-[16/10] object-cover" />
           <figcaption class="px-3 py-2 text-xs opacity-80">纸墨夜暗色态</figcaption>
         </figure>
       </div>
     </div>
 
     <div class="space-y-3">
-      <h2 class="text-base font-semibold">方案 B · 极简瑞士编排（5 态实机图，点图放大）</h2>
+      <h2 class="text-base font-semibold">方案 D · 1:1 贴真机渐进精修（5 态实机图，点图放大）</h2>
       <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3">
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/b/shots/01-ide-xuanzhi.webp','方案 B：IDE 宣纸白极简瑞士工作台')">
-          <img src="r1/b/shots/01-ide-xuanzhi.webp" alt="方案 B IDE 宣纸白" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">IDE · 极简三阶明度</figcaption>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/d/shots/01-ide-xuanzhi.webp','方案 D：1:1 真实菜单栏与搜索框 IDE')">
+          <img src="r2/d/shots/01-ide-xuanzhi.webp" alt="方案 D IDE" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">IDE · 1:1 原生菜单栏</figcaption>
         </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/b/shots/02-settings-forms.webp','方案 B：无冗余盒单列呼吸感设置中心')">
-          <img src="r1/b/shots/02-settings-forms.webp" alt="方案 B 设置表单" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">单列呼吸感设置表单</figcaption>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/d/shots/02-settings-forms.webp','方案 D：880×620 紧凑一屏 FloatingWindow 设置窗')">
+          <img src="r2/d/shots/02-settings-forms.webp" alt="方案 D 设置窗" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">880×620 紧凑设置窗</figcaption>
         </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/b/shots/03-dialog-export.webp','方案 B：轻盈浮片式导出与排印弹窗')">
-          <img src="r1/b/shots/03-dialog-export.webp" alt="方案 B 导出弹窗" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">复杂表单弹窗（导出）</figcaption>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/d/shots/03-dialog-export.webp','方案 D：导出与排印成书弹窗')">
+          <img src="r2/d/shots/03-dialog-export.webp" alt="方案 D 导出弹窗" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">导出成书弹窗</figcaption>
         </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/b/shots/04-dialog-confirm.webp','方案 B：克制三行式危险确认弹窗')">
-          <img src="r1/b/shots/04-dialog-confirm.webp" alt="方案 B 确认弹窗" class="w-full aspect-[16/10] object-cover" />
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/d/shots/04-dialog-confirm.webp','方案 D：轻量危险确认弹窗')">
+          <img src="r2/d/shots/04-dialog-confirm.webp" alt="方案 D 确认弹窗" class="w-full aspect-[16/10] object-cover" />
           <figcaption class="px-3 py-2 text-xs opacity-80">轻量危险确认弹窗</figcaption>
         </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/b/shots/05-ide-zhimoye-dark.webp','方案 B：纸墨夜暗色态工作台')">
-          <img src="r1/b/shots/05-ide-zhimoye-dark.webp" alt="方案 B 纸墨夜" class="w-full aspect-[16/10] object-cover" />
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/d/shots/05-ide-zhimoye-dark.webp','方案 D：纸墨夜暗色态')">
+          <img src="r2/d/shots/05-ide-zhimoye-dark.webp" alt="方案 D 纸墨夜" class="w-full aspect-[16/10] object-cover" />
           <figcaption class="px-3 py-2 text-xs opacity-80">纸墨夜暗色态</figcaption>
         </figure>
       </div>
     </div>
 
     <div class="space-y-3">
-      <h2 class="text-base font-semibold">方案 C · 现代精装书案（5 态实机图，点图放大）</h2>
+      <h2 class="text-base font-semibold">方案 E · 真机纸墨器物融合（5 态实机图，点图放大）</h2>
       <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3">
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/c/shots/01-ide-xuanzhi.webp','方案 C：IDE 现代精装书案 + 左书脊条')">
-          <img src="r1/c/shots/01-ide-xuanzhi.webp" alt="方案 C IDE 宣纸白" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">IDE · 左书脊精装书案</figcaption>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/e/shots/01-ide-xuanzhi.webp','方案 E：真机浮岛工作台')">
+          <img src="r2/e/shots/01-ide-xuanzhi.webp" alt="方案 E IDE" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">IDE · 真机纸墨浮岛</figcaption>
         </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/c/shots/02-settings-forms.webp','方案 C：三栏设置目录册 + 右侧实时稿纸预览窗')">
-          <img src="r1/c/shots/02-settings-forms.webp" alt="方案 C 设置目录册" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">设置目录册 + 实时预览</figcaption>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/e/shots/02-settings-forms.webp','方案 E：内嵌偏好设置 Tab + 顶部实时稿纸样张')">
+          <img src="r2/e/shots/02-settings-forms.webp" alt="方案 E 设置 Tab" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">内嵌「偏好设置」Tab</figcaption>
         </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/c/shots/03-dialog-export.webp','方案 C：精装纸匣导出弹窗 + 实时书页封样')">
-          <img src="r1/c/shots/03-dialog-export.webp" alt="方案 C 导出弹窗" class="w-full aspect-[16/10] object-cover" />
-          <figcaption class="px-3 py-2 text-xs opacity-80">纸匣导出弹窗 + 封样</figcaption>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/e/shots/03-dialog-export.webp','方案 E：导出与排印成书弹窗')">
+          <img src="r2/e/shots/03-dialog-export.webp" alt="方案 E 导出弹窗" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">导出成书弹窗</figcaption>
         </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/c/shots/04-dialog-confirm.webp','方案 C：克制危险确认弹窗')">
-          <img src="r1/c/shots/04-dialog-confirm.webp" alt="方案 C 确认弹窗" class="w-full aspect-[16/10] object-cover" />
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/e/shots/04-dialog-confirm.webp','方案 E：轻量危险确认弹窗')">
+          <img src="r2/e/shots/04-dialog-confirm.webp" alt="方案 E 确认弹窗" class="w-full aspect-[16/10] object-cover" />
           <figcaption class="px-3 py-2 text-xs opacity-80">轻量危险确认弹窗</figcaption>
         </figure>
-        <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/c/shots/05-ide-zhimoye-dark.webp','方案 C：纸墨夜暗色态精装书案')">
-          <img src="r1/c/shots/05-ide-zhimoye-dark.webp" alt="方案 C 纸墨夜" class="w-full aspect-[16/10] object-cover" />
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/e/shots/05-ide-zhimoye-dark.webp','方案 E：纸墨夜暗色态')">
+          <img src="r2/e/shots/05-ide-zhimoye-dark.webp" alt="方案 E 纸墨夜" class="w-full aspect-[16/10] object-cover" />
           <figcaption class="px-3 py-2 text-xs opacity-80">纸墨夜暗色态</figcaption>
         </figure>
       </div>
@@ -233,45 +233,45 @@
 
   <!-- 3. 拍板 -->
   <section class="panel p-5 space-y-4">
-    <div id="q-t11-r1-pick" data-nbdev-question="t11-r1-ide-universal-pick" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <div id="q-t11-r2-pick" data-nbdev-question="t11-r2-grounded-pick" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
       <div class="mb-3">
-        <h2 class="text-base font-semibold">试玩完 3 套方案（IDE 主工作台 + 设置与表单 + 3 类对话框）后，主方向怎么定？</h2>
-        <p class="text-xs opacity-70 mt-0.5">可直接选定一套作为真机重构基准，也可以选「混搭融合」并在下方写下各模块心仪组合（例如：IDE 用方案 A 的浮岛、设置用方案 B 的无盒单列或方案 C 的实时预览窗）。</p>
+        <h2 class="text-base font-semibold">第 2 轮真机收敛评审（A-2 / D / E）全部可 1:1 落真机代码，选哪套作为最终实装基准？</h2>
+        <p class="text-xs opacity-70 mt-0.5">三套 IDE 外壳已收敛到真实 NeuroBook 架构，核心差异在「设置窗口载体形态（大浮窗 vs 紧凑 880×620 浮窗 vs 内嵌 Tab）」与表单/弹窗的呼吸密度。</p>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
         <button type="button" class="choice-card"
-          data-nbdev-option="pick-a"
-          data-nbdev-label="定案方案 A · 温润浮岛书斋（三浮岛 IDE + 圆角分组设置岛 + 柔光浮匣弹窗）"
+          data-nbdev-option="pick-d"
+          data-nbdev-label="定案方案 D · 1:1 贴真机紧凑悬浮设置窗，直接进 NeuroBook 真源码实装（推荐）"
           data-nbdev-recommend
-          onclick="pick('t11-r1-ide-universal-pick','pick-a')">
-          <div class="font-medium text-sm">选方案 A · 温润浮岛书斋（推荐）</div>
-          <div class="text-xs opacity-65 mt-1">最契合「浮岛 + 柔和圆角边框 + 纸墨质感」审美，设置与弹窗统一度最高。</div>
+          onclick="pick('t11-r2-grounded-pick','pick-d')">
+          <div class="font-medium text-sm">选方案 D · 1:1 真机紧凑浮窗（推荐）</div>
+          <div class="text-xs opacity-65 mt-1">最贴合现有 FloatingWindow 设置架构、改造成本最低，一屏不滚即可操作。</div>
         </button>
         <button type="button" class="choice-card"
-          data-nbdev-option="pick-b"
-          data-nbdev-label="定案方案 B · 极简瑞士编排（去盒三阶明度 IDE + 单列呼吸设置流 + 轻浮片弹窗）"
-          onclick="pick('t11-r1-ide-universal-pick','pick-b')">
-          <div class="font-medium text-sm">选方案 B · 极简瑞士编排</div>
-          <div class="text-xs opacity-65 mt-1">视觉噪音最低、最耐看，表单极干净、弹窗轻盈干脆。</div>
+          data-nbdev-option="pick-a2"
+          data-nbdev-label="定案方案 A-2 · 原 A 真机收敛大浮窗设置 + 悬浮保存胶囊，直接进真源码实装"
+          onclick="pick('t11-r2-grounded-pick','pick-a2')">
+          <div class="font-medium text-sm">选方案 A-2 · 大浮窗 + 悬浮保存胶囊</div>
+          <div class="text-xs opacity-65 mt-1">呼吸感更舒展，底部悬浮未保存操作胶囊精致顺手。</div>
         </button>
         <button type="button" class="choice-card"
-          data-nbdev-option="pick-c"
-          data-nbdev-label="定案方案 C · 现代精装书案（左书脊 IDE + 带实时预览的三栏设置册 + 纸匣弹窗）"
-          onclick="pick('t11-r1-ide-universal-pick','pick-c')">
-          <div class="font-medium text-sm">选方案 C · 现代精装书案</div>
-          <div class="text-xs opacity-65 mt-1">东方出版器物韵味最浓，设置页带实时稿纸预览体验很惊艳。</div>
+          data-nbdev-option="pick-e"
+          data-nbdev-label="定案方案 E · IDE 原生「偏好设置」Tab + 顶部实时稿纸样张，直接进真源码实装"
+          onclick="pick('t11-r2-grounded-pick','pick-e')">
+          <div class="font-medium text-sm">选方案 E · 原生偏好设置 Tab</div>
+          <div class="text-xs opacity-65 mt-1">设置直接以编辑器标签打开，顶部实时稿纸样张直观醒目。</div>
         </button>
         <button type="button" class="choice-card"
-          data-nbdev-option="hybrid-v2"
-          data-nbdev-label="混搭融合（在下方备注心仪组合，先合出一版终稿或直接进真机实装）"
-          onclick="pick('t11-r1-ide-universal-pick','hybrid-v2')">
-          <div class="font-medium text-sm">混搭融合 / 二轮微调</div>
-          <div class="text-xs opacity-65 mt-1">按你在备注里圈出的各模块长板融合定稿，再进真机代码。</div>
+          data-nbdev-option="tweak-r3"
+          data-nbdev-label="还要微调或微混搭（请在下方备注具体调整点）"
+          onclick="pick('t11-r2-grounded-pick','tweak-r3')">
+          <div class="font-medium text-sm">微调 / 混搭后再落代码</div>
+          <div class="text-xs opacity-65 mt-1">在下方写下你想要保留和调整的局部组合。</div>
         </button>
       </div>
       <input type="text" class="mt-3 w-full px-3 py-2 text-sm rounded-lg border border-[var(--divider,rgba(0,0,0,0.14))] bg-transparent"
-        placeholder="写下你的具体感受：IDE 外壳、设置页表单、弹窗最喜欢哪套？有没有要合并或调整的细节？"
-        oninput="setNote('t11-r1-ide-universal-pick', this.value)" />
+        placeholder="写下你的意见：对 A-2 / D / E 的设置窗形态、表单控件、对话框细节还有什么要求？"
+        oninput="setNote('t11-r2-grounded-pick', this.value)" />
     </div>
   </section>
 </main>
@@ -285,14 +285,14 @@
 
 <script>
 const META = {
-  a: { path: 'r1/a/option-a-floating-atelier.html', title: '方案 A · 温润浮岛书斋' },
-  b: { path: 'r1/b/option-b-swiss-minimal.html', title: '方案 B · 极简瑞士编排' },
-  c: { path: 'r1/c/option-c-editorial-folio.html', title: '方案 C · 现代精装书案' }
+  a2: { path: 'r2/a2/option-a2-grounded-atelier.html', title: '方案 A-2 · 原 A 真机收敛进化' },
+  d:  { path: 'r2/d/option-d-grounded-floating-shell.html', title: '方案 D · 1:1 贴真机渐进精修' },
+  e:  { path: 'r2/e/option-e-grounded-warm-craft.html', title: '方案 E · 真机纸墨器物融合' }
 };
-let curTab = 'a';
+let curTab = 'a2';
 function switchTab(id) {
   curTab = id;
-  ['a','b','c'].forEach(k => {
+  ['a2','d','e'].forEach(k => {
     document.getElementById('btn-' + k).dataset.active = String(k === id);
     document.getElementById('pane-' + k).classList.toggle('pane-hidden', k !== id);
   });
@@ -311,7 +311,7 @@ function zoomShot(src, cap) {
   document.getElementById('zoom-modal').classList.add('open');
 }
 function renderVal(val) {
-  document.querySelectorAll('#q-t11-r1-pick .choice-card').forEach(btn => {
+  document.querySelectorAll('#q-t11-r2-pick .choice-card').forEach(btn => {
     btn.dataset.selected = String(btn.getAttribute('data-nbdev-option') === val);
   });
 }
@@ -335,7 +335,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
     if (window.nbdev.draft && window.nbdev.draft.onChange) {
       window.nbdev.draft.onChange(state => {
-        if (state && state.answers) renderVal(state.answers['t11-r1-ide-universal-pick']);
+        if (state && state.answers) renderVal(state.answers['t11-r2-grounded-pick']);
       });
     }
   }
