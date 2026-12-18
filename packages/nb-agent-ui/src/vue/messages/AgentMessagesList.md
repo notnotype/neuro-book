@@ -42,6 +42,8 @@ type AgentMessagesListProps = {
     locale?: AgentLocale;
     /** bot 页的搜索词（`v-model:botQuery`）；不绑时组件自己记。 */
     botQuery?: string;
+    /** 仅展示 bot 联系人页：隐藏底部“Bot / 会话”导航与会话页（Agent 景主舞台用）。默认 false。 */
+    botsOnly?: boolean;
 };
 
 type AgentMessagesListEmits = {

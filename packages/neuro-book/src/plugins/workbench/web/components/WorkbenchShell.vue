@@ -157,8 +157,8 @@ const companionState = computed(() => (companionShown.value ? {available: true, 
  */
 const companionDockedWidth = ref(0);
 const windowWidth = ref(typeof window === "undefined" ? 1440 : window.innerWidth);
-/** 让位之后画布至少这么宽（场景侧栏约 340 加稿面 560），不够时停靠的搭子盖在上面。 */
-const COMPANION_YIELD_MIN_CANVAS = 900;
+/** 让位之后画布至少这么宽（场景侧栏约 280 加稿面 560），不够时停靠的搭子盖在上面。 */
+const COMPANION_YIELD_MIN_CANVAS = 840;
 const companionYield = computed(() => (companionShown.value && windowWidth.value - companionDockedWidth.value >= COMPANION_YIELD_MIN_CANVAS ? companionDockedWidth.value : 0));
 const onWindowResize = (): void => {
     windowWidth.value = window.innerWidth;
@@ -193,6 +193,8 @@ watch([() => props.layout.state.ready, editorActives] as const, ([ready, next], 
 const companionLayer = ref<HTMLElement | null>(null);
 const COMPANION_CORNER_GAP = 8;
 let cornerObserver: ResizeObserver | null = null;
+let cornerMutations: MutationObserver | null = null;
+let observedCornerAnchor: HTMLElement | null = null;
 let reportedCorner = -1;
 function reportCorner(reserve: number): void {
     if (reserve === reportedCorner) return;
@@ -204,27 +206,54 @@ function measureCorner(anchor: HTMLElement): void {
     const bottom = Number.parseFloat(getComputedStyle(anchor).bottom);
     reportCorner(height > 0 && Number.isFinite(bottom) ? Math.ceil(height + bottom + COMPANION_CORNER_GAP) : 0);
 }
-watch([companionShown, companionMode], async () => {
+function stopCornerTracking(): void {
     cornerObserver?.disconnect();
     cornerObserver = null;
+    cornerMutations?.disconnect();
+    cornerMutations = null;
+    observedCornerAnchor = null;
+}
+function syncCornerAnchor(): void {
+    const anchor = companionLayer.value?.querySelector<HTMLElement>("[data-floating-shell-collapsed]") ?? null;
+    if (anchor === null || anchor.dataset.corner?.startsWith("bottom") !== true) {
+        cornerObserver?.disconnect();
+        cornerObserver = null;
+        observedCornerAnchor = null;
+        reportCorner(0);
+        return;
+    }
+    if (anchor !== observedCornerAnchor) {
+        cornerObserver?.disconnect();
+        cornerObserver = null;
+        observedCornerAnchor = anchor;
+        if (typeof ResizeObserver !== "undefined") {
+            cornerObserver = new ResizeObserver(() => measureCorner(anchor));
+            cornerObserver.observe(anchor);
+        }
+    }
+    measureCorner(anchor);
+}
+watch([companionShown, companionMode, companionLayer], async () => {
+    stopCornerTracking();
     if (!companionShown.value || companionMode.value !== "collapsed") {
         reportCorner(0);
         return;
     }
     await nextTick();
-    const anchor = companionLayer.value?.querySelector<HTMLElement>("[data-floating-shell-collapsed]");
-    if (anchor == null || anchor.dataset.corner?.startsWith("bottom") !== true) {
+    const layer = companionLayer.value;
+    if (layer === null) {
         reportCorner(0);
         return;
     }
-    measureCorner(anchor);
-    if (typeof ResizeObserver !== "undefined") {
-        cornerObserver = new ResizeObserver(() => measureCorner(anchor));
-        cornerObserver.observe(anchor);
+    syncCornerAnchor();
+    // 搭子宿主是异步加载的（load()），胶囊里的按钮也要等联系人读完才挂上：监听子树变化，挂上即量并跟尺寸。
+    if (typeof MutationObserver !== "undefined") {
+        cornerMutations = new MutationObserver(() => syncCornerAnchor());
+        cornerMutations.observe(layer, {childList: true, subtree: true, attributes: true, attributeFilter: ["data-corner"]});
     }
 }, {immediate: true, flush: "post"});
 onBeforeUnmount(() => {
-    cornerObserver?.disconnect();
+    stopCornerTracking();
     reportCorner(0);
 });
 /** 窄于这个宽度时浮窗会盖住整页：没有自己展开过的搭子按收起呈现。 */

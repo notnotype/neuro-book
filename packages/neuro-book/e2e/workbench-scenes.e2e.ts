@@ -75,23 +75,26 @@ test("默认进写作景：没有状态栏；写作助手收起成右下角的�
 
     const notice = page.locator("[data-notification-stack] [role='status']").filter({hasText: NOTICE_TITLE});
     await expect(notice).toBeVisible();
-    const noticeBox = await notice.boundingBox();
-    const capsuleBox = await capsule(page).boundingBox();
-    expect(noticeBox).not.toBeNull();
-    expect(capsuleBox).not.toBeNull();
-    expect(noticeBox!.y + noticeBox!.height).toBeLessThanOrEqual(capsuleBox!.y);
+    await expect.poll(async () => {
+        const noticeBox = await notice.boundingBox();
+        const capsuleBox = await capsule(page).boundingBox();
+        if (noticeBox === null || capsuleBox === null) return false;
+        return noticeBox.y + noticeBox.height <= capsuleBox.y;
+    }).toBe(true);
 
     await capsule(page).click();
     await expect(companionToggle(page)).toHaveAttribute("aria-pressed", "true");
     await expect(capsule(page)).toHaveCount(0);
 });
 
-test("Agent 景：没有打开会话时消息视图停在 Bot 页；别处在编辑区打开对话时对照文档自动展开（输出 48）", async ({page}) => {
+test("Agent 景：右栏仅展示 Bot 列表且无底部“Bot / 会话”切换导航、默认直达主 Bot；别处在编辑区打开对话时对照文档自动展开（输出 48）", async ({page}) => {
     await open(page);
     await titlebar(page).locator('[data-titlebar-scene-switch] [data-value="nbook.scene.agent"]').click();
     await expect(shell(page)).toHaveAttribute("data-workbench-scene", "nbook.scene.agent");
     await expect(page.locator("[data-messages-page=bot]")).toBeVisible();
-    await expect(page.locator("[data-messages-pick-bot]")).toBeVisible();
+    await expect(page.locator("[data-messages-nav]")).toHaveCount(0);
+    await expect(page.locator('[data-messages-contact][aria-current="true"]')).toBeVisible();
+    await expect(page.locator("[data-messages-pick-bot]")).toHaveCount(0);
     await expect(stageEditorToggle(page)).toHaveAttribute("aria-pressed", "false");
 
     await runCommand(page, "在编辑区打开对话");
@@ -100,12 +103,12 @@ test("Agent 景：没有打开会话时消息视图停在 Bot 页；别处在编
     await expect(shell(page)).toHaveAttribute("data-workbench-mode", "scene");
 });
 
-test("写作景里用命令打开资源管理器：场景画不出它，换到 IDE 模式后可见（输出 48）", async ({page}) => {
+test("写作景里用命令打开文件视图：场景画不出它，换到 IDE 模式后可见（输出 48）", async ({page}) => {
     await open(page);
     await expect(shell(page)).toHaveAttribute("data-workbench-scene", "nbook.scene.writing");
     await runCommand(page, "打开视图");
-    await page.keyboard.type("资源管理器");
-    await page.getByRole("option", {name: /资源管理器/}).first().click();
+    await page.keyboard.type("文件");
+    await page.getByRole("option", {name: /^文件$/}).first().click();
     await expect(shell(page)).toHaveAttribute("data-workbench-mode", "ide");
     await expect(page.locator('[data-explorer-row="project://notes"]')).toBeVisible();
 });

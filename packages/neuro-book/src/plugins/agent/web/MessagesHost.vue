@@ -108,10 +108,29 @@ const model = createMessagesModel({
     notify: (message) => props.notify(message),
 });
 const {sections, selected, tab, pending, pickBot, recentSessions} = model;
-// 场景把消息视图升格成主舞台（Agent 景）：用户面对的是 bot，没有打开会话时列表停在 Bot 页（首屏是“选一个 bot”），不停在空的会话页。
-// 打开了会话之后页由模型按归属定，这里不再改。
-watch(() => props.context.stage?.value === true, (stage) => {
-    if (stage && props.host.sessionId.value === null && pending.value === null) tab.value = "bot";
+// 场景把消息视图升格成主舞台（Agent 景）：右栏只画 Bot 联系人（无“Bot / 会话”切换导航），且没有打开会话时自动直达第一位主 Bot。
+// 切离 Agent 景回到 IDE 模式时，如果还没有真正进入会话且仅停留在自动打开的无模型盖层上，撤回该盖层并恢复默认会话页，避免 IDE 侧栏卡在选 bot 盖层。
+const isStage = computed(() => props.context.stage?.value === true);
+let stageAutoOpened: string | null = null;
+const firstContactKey = computed(() => sections.value.flatMap((section) => section.contacts)[0]?.key ?? null);
+watch([isStage, firstContactKey] as const, ([stage, first], [wasStage]) => {
+    if (stage) {
+        if (props.host.sessionId.value === null && pending.value === null) {
+            tab.value = "bot";
+            if (first !== null) {
+                stageAutoOpened = first;
+                void model.openContact(first);
+            }
+        }
+        return;
+    }
+    if (wasStage && props.host.sessionId.value === null) {
+        if (pending.value !== null && stageAutoOpened !== null && pending.value.key === stageAutoOpened && pending.value.step === "no-model") {
+            props.opener.cancel();
+        }
+        tab.value = "sessions";
+    }
+    stageAutoOpened = null;
 }, {immediate: true});
 const cover = computed((): ContactCoverState | null => {
     if (pickBot.value) return {kind: "pick-bot"};
@@ -178,6 +197,7 @@ function openSession(id: string): void {
 }
 
 function openContact(key: string): void {
+    stageAutoOpened = null;
     void model.openContact(key);
     void revealAndFocus();
 }
@@ -218,6 +238,7 @@ defineExpose({insertIntoComposer: (text: string): boolean => cover.value === nul
             :placement="placement"
             :expanded="expanded"
             :weak="weak"
+            :bots-only="isStage"
             :sections="sections"
             :selected="selected"
             :recent-sessions="recentSessions"

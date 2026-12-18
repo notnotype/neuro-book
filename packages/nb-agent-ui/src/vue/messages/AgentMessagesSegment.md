@@ -48,6 +48,8 @@ type AgentMessagesSegmentProps = {
     weak?: boolean;
     /** 展开按钮给“窗口太窄”（宿主拒了展开请求、仍放不下）。默认 false。 */
     tooNarrow?: boolean;
+    /** 仅展示 bot 联系人：收起时隐藏“新对话”、最近会话与底部“会话历史”，展开时隐藏底部“Bot / 会话”导航。默认 false。 */
+    botsOnly?: boolean;
     now: number;
     locale?: AgentLocale;
     tooltipSide?: "left" | "right";
