@@ -69,10 +69,9 @@ export class PlotService {
         const id = `tmp:c${String(++this.#sequence)}`;
         let bump = 0;
         if (options.at === undefined && placed.kind !== "unscheduled") {
-            const line = options.line ?? placed.line ?? "main";
             const used = new Set<string>();
             for (const existing of this.service.world.data.changes.values()) {
-                if ((existing.line ?? "main") === line && existing.at !== undefined) used.add(existing.at);
+                if (existing.at !== undefined) used.add(existing.at);
             }
             while (bump < 99 && used.has(placementKey(placed, bump)!)) bump += 1;
         }
