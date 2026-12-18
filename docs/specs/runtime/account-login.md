@@ -24,7 +24,7 @@ NeuroBook 主应用可以用官方站账号登录：可选、可跳过，不登�
 ## 术语与参与者
 
 - **签发者**：官方站账号服务的 origin，用户层设置 `nbook.account/issuer`，缺省 `https://account.neurobook.net`；只许 `https`，或回环地址的 `http`（本机的测试站）。
-- **客户端 id**：登记在官方站的公开客户端，用户层设置 `nbook.account/clientId`，缺省空串；空串表示这个版本没有配置登录。
+- **客户端 id**：登记在官方站的公开客户端，用户层设置 `nbook.account/clientId`，缺省是正式站上登记的 `qAbNwwsdhosZMIXZBinXMGDYjjZLfeAE`（公开客户端，没有密钥，走 PKCE）；用户层可覆盖，切到测试站时换成测试站登记的；显式写成空串表示关掉登录。
 - **登录状态**：user 分区的记录 `account.state`：`{skipped, session}`。`session` 是资料（`sub`、用户名、显示名）、访问令牌、过期时刻、登录时刻与它属于的签发者和客户端。令牌只在服务端进程里读写。
 - **进行中的登录**：一次发起到回调之间的状态（`state`、`nonce`、PKCE 校验值、回调地址、发现文档），只在内存里，一次一个，10 分钟过期。
 
@@ -37,7 +37,7 @@ NeuroBook 主应用可以用官方站账号登录：可选、可跳过，不登�
 ## 输出与可观察行为
 
 1. **发起。** `login({origin})` 先核对配置与来源，再取发现文档，最后返回授权地址，同时记下进行中的登录（顶掉上一个）：
-   - 客户端 id 为空 `not-configured`；签发者不合格 `invalid-issuer`；来源不合格 `invalid-origin`；发现文档取不到或不合格 `discovery-failed`（带原因）。失败都不发起、不改状态。
+   - 客户端 id 被设成空串 `not-configured`；签发者不合格 `invalid-issuer`；来源不合格 `invalid-origin`；发现文档取不到或不合格 `discovery-failed`（带原因）。失败都不发起、不改状态。
    - 发现文档合格的条件：`issuer` 等于配置的签发者；授权、令牌、用户信息、撤销、公钥五个端点都是与签发者同源的地址（文档被篡改时不把授权码交给别的主机）；声明支持 `S256`。
    - 授权地址的参数：`response_type=code`、`client_id`、`redirect_uri`、`scope=openid profile`、`state`、`nonce`、`code_challenge`（`S256`）、`code_challenge_method=S256`；`state`、`nonce` 与校验值都是 32 字节随机数的 base64url，互不相同。
 2. **回调。** `GET /api/nbook.account/callback` 把查询串交给登录客户端，不论成败都 302 到 `/`（应用首页，结果由界面读状态；不回显任何参数）：
@@ -72,24 +72,24 @@ NeuroBook 主应用可以用官方站账号登录：可选、可跳过，不登�
 - 用户在官方站拒绝、授权页被关掉、10 分钟没回来：界面读到 `signed-out`（可带 `access-denied`），再点登录即可。
 - 官方站不可达：发起时 `discovery-failed`；换令牌时 `network`；本地功能不受影响。
 - 令牌过期：`expired`，重新发起；退出时的撤销对已过期的令牌同样发出，失败只记诊断。
-- 客户端 id 未配置：`not-configured`，界面不给登录入口（`configured` 为假）。
+- 客户端 id 被设成空串：`not-configured`，界面不给登录入口（`configured` 为假）。
 
 ## 边界与兼容
 
 - **owner**：`nbook.account`；官方站一侧的协议与客户端登记归 [`site.oauth-provider`](../site/oauth-provider.md)，登记公开客户端（回调 `http://127.0.0.1/api/nbook.account/callback`、免确认关）由管理员做。
-- **待填信息**：生产的客户端 id 在官方站登记后才有，在此之前缺省为空、登录不可用；这不是代码缺陷。
+- **客户端登记**：缺省的客户端 id 已在官方站登记（回调 `http://127.0.0.1/api/nbook.account/callback`，免确认关）；官方站换了登记要同步改缺省值。
 - 状态只在服务端进程里；多个窗口读同一份。浏览器入口与界面不在本能力内。
 - 官方站新增刷新令牌或登出端点时，本能力改成静默续期与 RP 发起的登出；此前的“过期后重新授权”是官方站能力的直接结果。
 
 ## 验收与 Smoke
 
-1. 授权地址带 `S256` 的 PKCE、`state`、`nonce`、固定写 `127.0.0.1` 的回调地址；没配客户端 id、签发者不合格、来源不是回环 `http` 地址、发现文档的 issuer 不符或端点跨源各得到对应的失败码，且没有发起登录。
+1. 授权地址带 `S256` 的 PKCE、`state`、`nonce`、固定写 `127.0.0.1` 的回调地址；客户端 id 设成空串、签发者不合格、来源不是回环 `http` 地址、发现文档的 issuer 不符或端点跨源各得到对应的失败码，且没有发起登录。
 2. 完整流程：授权码换令牌、验 id_token、取用户信息后 `signed-in`，资料与过期时刻正确，`quota` 为空，令牌在记录里、不在状态里。
 3. 令牌过期后 `expired` 且保留资料；换了签发者设置 `signed-out`；重启（新对象、同一份记录）仍是 `signed-in`，进行中的登录不落盘。
 4. 回调：伪造的 `state` 不打断进行中的登录，重放被拒，超过 10 分钟被拒；官方站拒绝、`iss` 不符、没有授权码各有失败码；id_token 的 `nonce`、`aud`、`iss` 不对与用户信息的 `sub` 不一致都不存会话；令牌端点拒绝得 `token-rejected` 并写诊断；授权码只能换一次。
 5. 退出：本地立即清掉并向官方站撤销（带客户端 id）；撤销失败仍是已退出并写诊断；没登录时不发请求。
 6. 跳过记下来，登录成功后清掉，退出不改它。
-7. 回调路由不论成败都 302 到 `/`，不回显参数；服务端入口随启动激活，远程服务 `nbook.account/account` 的 `status`、`login`、`cancel`、`logout`、`skip` 经真实的 Storage 与配置工作。
+7. 没设客户端 id 时用缺省的正式 id，授权地址带它；回调路由不论成败都 302 到 `/`，不回显参数；服务端入口随启动激活，远程服务 `nbook.account/account` 的 `status`、`login`、`cancel`、`logout`、`skip` 经真实的 Storage 与配置工作。
 
 Smoke：场景 1–6 由 `account.test.ts` 对一个真实监听本机端口的假官方站（RS256 真实签名）运行；场景 7 与记录损坏由 `plugin.test.ts` 在真实服务端插件装配（真实 Storage、配置与 `http.routes` 分发器）上运行。官方站真实联调待客户端登记后手测。
 

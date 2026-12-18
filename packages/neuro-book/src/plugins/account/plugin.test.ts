@@ -30,7 +30,7 @@ import type {ProjectHarness} from "nbook/server/testing/projects";
 
 import {accountBackendPlugin} from "./backend/plugin";
 import {descriptor} from "./plugin";
-import {ACCOUNT_RECORD, accountRemoteContract} from "./shared/contracts";
+import {ACCOUNT_RECORD, accountRemoteContract, OFFICIAL_CLIENT_ID} from "./shared/contracts";
 import {CLIENT_ID, FakeSite} from "./testing/fake-site";
 
 const site = new FakeSite();
@@ -46,7 +46,8 @@ afterAll(async () => {
     if (tmp !== "") await rm(tmp, {recursive: true, force: true});
 });
 
-async function setup(configured: boolean): Promise<{readonly h: ProjectHarness; readonly account: RemoteUse<typeof accountRemoteContract>; readonly get: (path: string) => Promise<Response>; readonly events: () => string[]}> {
+/** `clientId` 为 undefined 时设置文件里不写，用缺省值；空串是显式关掉登录。 */
+async function setup(clientId: string | undefined): Promise<{readonly h: ProjectHarness; readonly account: RemoteUse<typeof accountRemoteContract>; readonly get: (path: string) => Promise<Response>; readonly events: () => string[]}> {
     const silent = {error: () => undefined};
     const store = createDiagnosticsStore({identity: {location: "server", instanceId: "hub"}});
     const diagnostics = createDiagnosticsPlugin({location: "server", store, exporter: createConsoleExporterFactory(silent), fallback: createConsoleFallback(silent)});
@@ -54,10 +55,10 @@ async function setup(configured: boolean): Promise<{readonly h: ProjectHarness; 
     const http: PluginDefinition = {id: "nbook.http", contributionPoints: [{id: HTTP_ROUTES_POINT, implementation: "required", validate: validateRouteContribution}], entries: [defineEntry({id: "server", location: "server", activationEvents: ["onStartup"], receives: [HTTP_ROUTES_POINT], activate: () => ({receivers: {[HTTP_ROUTES_POINT]: routes.receiver()}})})]};
     const h = await projectHarness(tmp, {
         plugins: [diagnostics, http, storageBackendPlugin, definitionAt("server", settingsDescriptor, settingsBackendPlugin), definitionAt("server", descriptor, accountBackendPlugin)],
-        // 用户层设置文件：签发者指向假官方站，客户端 id 按场景给或不给。
+        // 用户层设置文件：签发者指向假官方站，客户端 id 按场景给、不给（用缺省）或给空串。
         prepare: async ({stateRoot}) => {
             await mkdir(stateRoot, {recursive: true});
-            await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.account/issuer": site.origin, ...(configured ? {"nbook.account/clientId": CLIENT_ID} : {})}));
+            await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.account/issuer": site.origin, ...(clientId === undefined ? {} : {"nbook.account/clientId": clientId})}));
         },
     });
     const admission = new HttpAdmission({productName: "NeuroBook"});
@@ -85,14 +86,22 @@ async function setup(configured: boolean): Promise<{readonly h: ProjectHarness; 
 }
 
 describe("Spec account-login 验收 7：服务端入口与回调路由", () => {
-    it("没配客户端 id：status 为未配置，login 得 not-configured", async () => {
-        const {account} = await setup(false);
+    it("客户端 id 显式设成空串：status 为未配置，login 得 not-configured", async () => {
+        const {account} = await setup("");
         expect(await account.status({})).toMatchObject({ok: true, value: {phase: "signed-out", configured: false, skipped: false, quota: null}});
         expect(await account.login({origin: "http://127.0.0.1:4217"})).toMatchObject({ok: false, code: "not-configured"});
     });
 
+    it("没设客户端 id 时用缺省的正式客户端 id：已配置，授权地址带它", async () => {
+        const {account} = await setup(undefined);
+        expect(OFFICIAL_CLIENT_ID).toBe("qAbNwwsdhosZMIXZBinXMGDYjjZLfeAE");
+        expect(await account.status({})).toMatchObject({ok: true, value: {configured: true, phase: "signed-out"}});
+        const started = await account.login({origin: "http://127.0.0.1:4217"});
+        expect(started.ok ? new URL(started.value.url).searchParams.get("client_id") : null).toBe(OFFICIAL_CLIENT_ID);
+    });
+
     it("经远程服务发起、回调路由接收、状态轮询：signed-in；回调不论成败都 302 到 /，状态里没有令牌；退出后撤销", async () => {
-        const {account, get} = await setup(true);
+        const {account, get} = await setup(CLIENT_ID);
         const started = await account.login({origin: "http://127.0.0.1:4217"});
         expect(started).toMatchObject({ok: true});
         const url = started.ok ? started.value.url : "";
@@ -118,7 +127,7 @@ describe("Spec account-login 验收 7：服务端入口与回调路由", () => {
     });
 
     it("跳过与取消经远程服务工作；登录状态落在 user 分区，换一个新的连接仍读得到", async () => {
-        const {account} = await setup(true);
+        const {account} = await setup(CLIENT_ID);
         expect(await account.skip({skipped: true})).toMatchObject({ok: true});
         expect(await account.status({})).toMatchObject({ok: true, value: {skipped: true}});
         const started = await account.login({origin: "http://127.0.0.1:4217"});
@@ -130,7 +139,7 @@ describe("Spec account-login 验收 7：服务端入口与回调路由", () => {
 
 describe("Spec account-login 输出 7：记录坏了", () => {
     it("坏记录按未登录处理并写诊断；之后登录成功以条件 reset 覆盖它，重新读得到登录状态", async () => {
-        const {h, account, get, events} = await setup(true);
+        const {h, account, get, events} = await setup(CLIENT_ID);
         // 经 Storage 打开一次让库建好，再把记录写成不能解析的文本（版本对、内容坏）。
         expect(await account.status({})).toMatchObject({ok: true, value: {phase: "signed-out"}});
         expect(await account.skip({skipped: true})).toMatchObject({ok: true});

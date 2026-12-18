@@ -66,7 +66,7 @@ describe("Spec account-login 验收 1：授权请求", () => {
         expect((await r.client.status()).phase).toBe("pending");
     });
 
-    it("没配客户端 id、签发者不合格、页面来源不是回环 http 地址时拒绝，什么也不发起", async () => {
+    it("客户端 id 设成空串、签发者不合格、页面来源不是回环 http 地址时拒绝，什么也不发起", async () => {
         expect(await rig({clientId: ""}).client.login(ORIGIN)).toEqual({ok: false, code: "not-configured"});
         expect(await rig({issuer: "http://account.example.com"}).client.login(ORIGIN)).toEqual({ok: false, code: "invalid-issuer"});
         const r = rig();

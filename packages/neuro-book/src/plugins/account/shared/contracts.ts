@@ -11,6 +11,9 @@ import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {defineSetting} from "nbook/shared/settings";
 import {defineRecord} from "nbook/shared/storage";
 
+/** 官方站上登记的 NeuroBook 公开客户端 id（不是密钥，写在代码里没有问题）。 */
+export const OFFICIAL_CLIENT_ID = "qAbNwwsdhosZMIXZBinXMGDYjjZLfeAE";
+
 /** 官方站账号服务的签发者地址（origin）；缺省是生产站。 */
 export const issuerSetting = defineSetting({
     plugin: "nbook.account",
@@ -22,14 +25,17 @@ export const issuerSetting = defineSetting({
     layers: ["user"],
 });
 
-/** 登记在官方站的公开客户端 id；空串表示这个版本没有配置登录，登录按钮不可用。 */
+/**
+ * 登记在官方站的公开客户端 id（公开客户端：没有密钥，走 PKCE；回调 `http://127.0.0.1/api/nbook.account/callback`）。
+ * 缺省是正式站上登记的那个；用户层可覆盖（切到测试站时换成测试站的），显式写成空串表示关掉登录，登录按钮不可用。
+ */
 export const clientIdSetting = defineSetting({
     plugin: "nbook.account",
     name: "clientId",
     schema: Type.String(),
-    default: "",
+    default: OFFICIAL_CLIENT_ID,
     title: {"zh-CN": "账号客户端 id", "en-US": "Account client id"},
-    description: {"zh-CN": "本应用在官方站登记的客户端 id；没填时不能登录。", "en-US": "The client id this app is registered under at the official site; sign-in is unavailable while empty."},
+    description: {"zh-CN": "本应用在官方站登记的客户端 id；写成空串则不能登录。", "en-US": "The client id this app is registered under at the official site; sign-in is unavailable when set to an empty string."},
     layers: ["user"],
 });
 
