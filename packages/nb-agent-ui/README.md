@@ -113,21 +113,19 @@ engine.register(NB_AGENT_UI_NAMESPACE, NB_AGENT_UI_CATALOGS, NB_AGENT_UI_SOURCE_
 
 ## 跑 harness 的宿主
 
-`createHarnessTranscript()` 把 nb-harness 的会话日志条目与流式事件合成 `ctx.messages`（实现与两条来源的分工见 `src/harness.ts` 的模块头）：
+`createKernelTranscript()` 把 nb-harness 内核的会话日志事件与不进日志的帧合成 `ctx.messages`（实现见 `src/kernel-transcript.ts` 的模块头）：
 
 ```ts
-const transcript = createHarnessTranscript();
-for (const entry of await log.read()) transcript.applyLogEntry(entry);   // 打开会话：先读已有日志
+const transcript = createKernelTranscript({toolName: (tool) => tool.slice(tool.lastIndexOf(".") + 1)});   // 工具 id 缺省原样当工具名
+transcript.applyPath(await session.path());          // 打开会话：先喂当前路径上的事件
 // 运行中：按到达顺序
-transcript.applyEvent(agentEvent);      // harness.subscribe 的事件，或 SSE 帧里的 JSON
-transcript.applyLogEntry(newEntry);     // 新写进日志的条目
+if (frame.type === "log") { if (transcript.applyEvent(frame.event) === "leaf-changed") transcript.applyPath(await session.path()); }
+else transcript.applyFrame(frame);                   // 流式增量、运行状态、工具执行完
 ctx.messages = transcript.messages();
 ```
 
-- **日志是权威**：运行错误（`run_end`）与费用（`usage`，单价未知为 null）只从日志来。只推事件、不推日志的宿主看不到运行错误与费用。
-- **断线重连**：宿主按 `seq` 游标补发日志；适配器忽略重复与更旧的 `seq`。
-- **消息对到日志**：`logSeqOf(message)` 给出日志合成的消息来自哪一条日志（正在生成的临时消息为 null），宿主按它切分轮次等，不自己解析消息 id。
-- **图片**：harness 只给 base64，适配器把它写成 `data:` 定位符，`services.resolveAttachmentUrl` 原样返回即可。
-- **写坏的输入**：跳过并记进 `problems()`，不抛异常。宿主可以把它们写进自己的诊断。
-- **投递方式**：harness 没有 steer 与 followup，宿主把 `interaction.canSteer`、`canQueue` 都给 false，运行中能写不能发。
-- **运行状态**：以宿主服务端的运行状态为准。`transcript.run()` 只按事件推出（`agent_start` 后运行中，`agent_end` 或日志的 `run_end` 后空闲），页面刷新、断线重连后只补日志时得不到“运行中”，只作没有服务端状态时的退路。
+- **日志是权威**：运行错误、费用与用量只从日志事件来；不进日志的帧（`delta`、`status`、`tool`）只补正在生成的临时消息。
+- **断线重连**：适配器按 `seq` 忽略重复与更旧的事件，宿主按游标补发即可。
+- **消息对到日志**：宿主要把消息对到日志事件（例如按每轮第一条事件的 seq 切轮）时，用自己记下的“事件 id 到 seq”表，不自己解析消息 id；nb-story 的 `src/web/qa/turn-transcripts.ts` 是一个写法。
+- **写坏的输入**：跳过并记进 `problems()`，不抛异常；宿主可以把它们写进自己的诊断，测试里断言它为空。
+- **运行状态**：以宿主服务端的会话状态为准；`transcript.run()` 只按日志与帧推出，页面刷新后只补日志时得不到“运行中”，只作没有服务端状态时的退路。

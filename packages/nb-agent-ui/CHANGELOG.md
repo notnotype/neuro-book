@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### 不兼容的改动
+
+- 删除旧适配器：包根不再导出 `createHarnessTranscript`、`logSeqOf`、类型 `HarnessTranscript`、`TranscriptProblem`。它们吃的是 nb-session 的线性日志条目与 OMP 事件，那一套随 nb-harness 的旧运行时一起删了；改用 `createKernelTranscript`（输入内核的 `LogEvent` 与不进日志的帧，`applyEvent`、`applyPath`、`applyFrame`，写坏的输入看 `problems()`）。切轮要把消息对到日志的宿主，自己记“事件 id 到 seq”表。
+- `modelErrorText` 仍从包根导出，实现搬到 `cause.ts`，行为不变。
+
 ## [0.4.0] - 2026-12-15
 
 ### 不兼容的改动
