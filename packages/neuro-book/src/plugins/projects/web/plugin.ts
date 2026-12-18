@@ -28,7 +28,7 @@ import type {HomeDeclaration} from "nbook/plugins/workbench/shared/contracts";
 import type {WorkbenchHomeImplementation} from "nbook/plugins/workbench/web/contracts";
 import type {Written} from "nbook/shared/convention-keys";
 import {clockKey, windowNavigationKey} from "nbook/shared/host";
-import {createComponentSlot} from "nbook/shared/component-slot";
+import {createComponentSlot} from "nbook/web/component-slot";
 import {windowProjectKey} from "nbook/shared/projects";
 
 import {descriptor} from "../plugin";

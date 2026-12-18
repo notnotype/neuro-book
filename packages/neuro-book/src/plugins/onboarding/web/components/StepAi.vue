@@ -297,7 +297,7 @@ const onKeydown = (event: KeyboardEvent): void => {
 .step-ai__card.is-ready {
     cursor: pointer;
     border-color: color-mix(in srgb, var(--accent-main) 50%, transparent);
-    transition: border-color var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);
+    transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
 }
 
 .step-ai__card.is-ready:hover {
@@ -404,7 +404,7 @@ const onKeydown = (event: KeyboardEvent): void => {
     font-size: var(--text-xs);
     color: var(--text-main);
     cursor: pointer;
-    transition: border-color var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);
+    transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
 }
 
 .step-ai__tile[aria-checked="true"] {

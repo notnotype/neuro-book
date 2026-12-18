@@ -23,7 +23,7 @@ import {telemetryWindowKey} from "nbook/plugins/telemetry/shared/contracts";
 import {WORKBENCH_OVERLAYS_POINT, WORKBENCH_THEMES_POINT, WORKBENCH_TITLEBAR_MENU_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {ThemeDeclaration, TitlebarMenuItemDeclaration} from "nbook/plugins/workbench/shared/contracts";
 import type {WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
-import {createComponentSlot} from "nbook/shared/component-slot";
+import {createComponentSlot} from "nbook/web/component-slot";
 import {clockKey} from "nbook/shared/host";
 import {HOST_LOCALES} from "nbook/shared/host-locales";
 import {windowTextPort} from "nbook/shared/window-text";

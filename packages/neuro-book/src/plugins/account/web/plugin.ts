@@ -10,8 +10,8 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {defineComponent, h} from "vue";
 import type {Component} from "vue";
 
-import {accountStepPoint, ONBOARDING_ACCOUNT_POINT} from "nbook/plugins/onboarding/shared/account-step";
-import {PROJECTS_ACCOUNT_POINT} from "nbook/plugins/projects/shared/account";
+import {accountStepPoint, ONBOARDING_ACCOUNT_POINT} from "nbook/plugins/onboarding/shared/contracts";
+import {PROJECTS_ACCOUNT_POINT} from "nbook/plugins/projects/shared/contracts";
 import {clockKey, windowNavigationKey} from "nbook/shared/host";
 import type {ComponentSlotImplementation} from "nbook/shared/component-slot";
 

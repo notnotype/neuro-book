@@ -143,7 +143,7 @@ const ASSISTS: ReadonlyArray<AiAssist> = ["manual", "light", "deep"];
     text-align: left;
     color: var(--text-main);
     cursor: pointer;
-    transition: border-color var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);
+    transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
 }
 
 .step-preferences__choice:hover {

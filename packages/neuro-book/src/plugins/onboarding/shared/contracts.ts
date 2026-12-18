@@ -11,6 +11,9 @@ import {SETTINGS_SECTIONS_POINT} from "nbook/plugins/settings/shared/contracts";
 import type {WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/contracts";
 import {defineSettings} from "nbook/shared/settings";
 
+/** 第二步“登录”的贡献位，声明在 `./account-step`；别的插件跨插件只能引用本文件，所以从这里再交出。 */
+export {accountStepPoint, ONBOARDING_ACCOUNT_POINT} from "./account-step";
+
 export const ONBOARDING_PLUGIN = "nbook.onboarding";
 
 /** “帮助”菜单与命令面板里重开引导的命令。 */

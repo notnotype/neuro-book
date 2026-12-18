@@ -157,7 +157,7 @@ const chooseAppearance = (id: string): void => emit("change", {key: "appearance"
     border-radius: 8px;
     background: color-mix(in srgb, var(--text-main) 6%, transparent);
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 14%, transparent);
-    transition: box-shadow var(--motion-fast) var(--ease-standard);
+    transition: box-shadow var(--motion-fast) var(--ease-layout);
 }
 
 .step-appearance__thumb--theme {
