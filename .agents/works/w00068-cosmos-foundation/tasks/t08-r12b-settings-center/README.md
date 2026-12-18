@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t08-r12b-settings-center
-status: planned
+status: done
 updated: 2026-12-18
 ---
 
