@@ -397,7 +397,7 @@ export function createBrowserCanonReadView(snapshot: WorldBeatsSnapshot, line = 
     return makeView(line);
 }
 
-/** 构造卷表与章表（按活页夹 `groups` 提取卷名；无卷时归到默认卷）。 */
+/** 构造卷表与章表（按活页夹 `groups` 提取真实分卷；无分卷时不虚构假卷，章的 `volumeId` 为空串）。 */
 function projectChaptersAndVolumes(snapshot: WorldBeatsSnapshot): {readonly volumes: readonly BeatVolume[]; readonly chapters: readonly BeatChapter[]} {
     const volumes: BeatVolume[] = [];
     const chapterToVolume = new Map<string, string>();
@@ -408,7 +408,7 @@ function projectChaptersAndVolumes(snapshot: WorldBeatsSnapshot): {readonly volu
             if (node.kind === "group") {
                 volIndex += 1;
                 const volId = `vol-${String(volIndex)}`;
-                volumes.push({id: volId, order: volIndex, label: `卷 ${volIndex}`, title: node.title || `第 ${volIndex} 卷`});
+                volumes.push({id: volId, order: volIndex, label: `卷 ${volIndex}`, title: node.title ?? ""});
                 walk(node.children, volId);
             } else if (node.kind === "chapter") {
                 if (currentVolId !== null) chapterToVolume.set(node.id, currentVolId);
@@ -417,18 +417,13 @@ function projectChaptersAndVolumes(snapshot: WorldBeatsSnapshot): {readonly volu
     };
     walk(snapshot.binderGroups, null);
 
-    if (volumes.length === 0) {
-        volumes.push({id: "vol-1", order: 1, label: "正文", title: "正文"});
-    }
-    const fallbackVolId = volumes[0]!.id;
-
     const chapters: BeatChapter[] = snapshot.chapters.map((ch, idx) => ({
         id: ch.id,
-        volumeId: chapterToVolume.get(ch.id) ?? fallbackVolId,
+        volumeId: chapterToVolume.get(ch.id) ?? "",
         order: idx + 1,
         label: `第 ${idx + 1} 章`,
         shortLabel: `${idx + 1}`,
-        title: ch.title || `第 ${idx + 1} 章`,
+        title: ch.title ?? "",
     }));
 
     return {volumes, chapters};

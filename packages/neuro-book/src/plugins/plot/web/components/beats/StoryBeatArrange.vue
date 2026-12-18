@@ -3362,12 +3362,12 @@ function measureLayout() {
     const root = rootRef.value;
     const canvas = canvasRef.value;
     const sc = scrollRef.value;
-    if (root) rootW.value = root.clientWidth;
-    if (canvas) {
+    if (root && root.clientWidth > 0) rootW.value = root.clientWidth;
+    if (canvas && canvas.clientWidth > 0 && canvas.clientHeight > 0) {
         canvasW.value = canvas.clientWidth;
         canvasH.value = canvas.clientHeight;
     }
-    if (sc) {
+    if (sc && sc.clientWidth > 0 && sc.clientHeight > 0) {
         viewW.value = sc.clientWidth;
         viewH.value = sc.clientHeight;
     }
