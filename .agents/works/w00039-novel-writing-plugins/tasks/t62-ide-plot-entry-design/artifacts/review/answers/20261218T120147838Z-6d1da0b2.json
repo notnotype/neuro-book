@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t62-ide-plot-entry-design",
+    "artifactId": "review",
+    "answerId": "20261218T120147838Z-6d1da0b2",
+    "artifactVersion": 2,
+    "contentHash": "712899eafa2e2c8d68c7eed490795dcbcf4b0117aa13ce4850b1c8bdffa256f9",
+    "submittedAt": "2026-12-18T12:01:45.985Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t62-fullbook-carrier-pick": "pick-f1"
+    },
+    "comments": {
+        "t62-fullbook-carrier-pick": "其实这里我还发现了一个问题：我们觉得这个东西不好看、不好用，其实是 New Book 的 Workbench 设计问题导致的。\n\n所以，等我们做完这次任务之后，我想要再次对 New Book 的主题、主题外观以及工作台外观的使用体验进行优化，也就是对这个 IDE 模式进行一波优化。\n\n这个任务排在场景模式做完之后，我们再整体做一次用户流畅度，或者说是 UI 设计风格方面的美化。\n\n---\n\n其实我想说的是，F1、F2、F3 这三种在这个 IDE 模式下其实都应该是支持的，Nb layout 是支持这三种的。\n\n但是我现在看到你这里好像是自由设计的吧？我感觉你这次别自由设计了，我想看直接的效果，直接放到 Neurobook 里面。主要是自由设计有点脱离了目前 NeuroBook \n\n到时候你还原 UI 的时候，Neurobook 的现状不太对。"
+    },
+    "note": null
+}
