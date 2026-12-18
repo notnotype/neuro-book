@@ -172,7 +172,7 @@ const onKeydown = (event: KeyboardEvent): void => {
             </div>
 
             <button type="button" class="step-ai__link nb-ui-focus-ring" data-ai-tutorial @click="guideOpen = true">
-                <span class="i-lucide-book-open" aria-hidden="true" />{{ text("ai.key.tutorial") }}<span class="i-lucide-arrow-up-right" aria-hidden="true" />
+                <span class="i-lucide-book-open" aria-hidden="true" />{{ text("ai.key.tutorial") }}
             </button>
         </template>
 

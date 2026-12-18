@@ -94,7 +94,7 @@ test("五步走完：外观与偏好写进配置，外框宽高每步每个子�
     await expect.poll(readSettings).toMatchObject({"nbook.workbench/theme": "macos", "nbook.workbench/appearance": "dark"});
     await expect(page.locator("html")).toHaveAttribute("data-nb-appearance", "dark");
     const loaded = await page.locator("[data-theme-card] img").evaluateAll((images) => images.map((image) => (image as HTMLImageElement).naturalWidth > 0));
-    expect(loaded.length).toBe(5);
+    expect(loaded.length).toBe(6);
     expect(loaded.every(Boolean)).toBe(true);
     await measure("第 1 步（暗色）");
 
