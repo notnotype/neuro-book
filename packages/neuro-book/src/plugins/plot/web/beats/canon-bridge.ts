@@ -608,10 +608,10 @@ export function projectToBeatState(
             const isEffectiveWritten = t.source === "chapter" && item?.located.kind === "found";
             const isLostProse = t.source === "chapter" && !isEffectiveWritten;
             const lostReason = isLostProse
-                ? (item?.located.kind === "missing"
-                    ? "正文里找不到原句（已失联）"
-                    : item?.located.kind === "ambiguous"
-                        ? "正文里匹配到多处原句（已失联）"
+                ? (item?.located.kind === "elsewhere"
+                    ? "正文原句已挪去别处（已失联）"
+                    : item?.located.kind === "lost"
+                        ? "正文里找不到原句（已失联）"
                         : "正文原句已失联")
                 : undefined;
             tellings.push({

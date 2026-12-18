@@ -381,6 +381,139 @@ export function composeToggleSceneBreak(
     return {ok: true, puts: stage.puts(), receipt: {}};
 }
 
+/** 批量给同一张卡的几条讲述换视角（一次原子修订、一步撤销；输出 14）。 */
+export function composeSetTellingsPerspective(
+    ctx: BeatWriteContext,
+    items: readonly {readonly changeId: string; readonly tellingId: string}[],
+    perspectiveId: string | null,
+): BeatComposeResult {
+    if (items.length === 0) return {ok: true, puts: [], receipt: {noop: true}};
+    const {view} = ctx;
+    const resolved = perspectiveId === null ? null : resolveLiveRecordId(view, RECORD_IDS.perspective, perspectiveId);
+    const stage = new WriteStage(view);
+    for (const item of items) {
+        const beat = getChange(view, item.changeId);
+        if (beat === null || beat.status === "undone") return failCompose("not-found", {change: item.changeId});
+        const draft = stage.change(item.changeId)!;
+        const idx = draft.told.findIndex((t) => t.id === item.tellingId);
+        if (idx < 0) return failCompose("not-found", {telling: item.tellingId});
+        const orig = draft.told[idx]!;
+        let marks = cleanTellingMarksForWrite(view, orig.marks);
+        marks = replaceMark(
+            marks,
+            MARK_IDS.tellingPerspective,
+            resolved === null ? null : {kind: MARK_IDS.tellingPerspective, version: 1, perspective: resolved},
+        );
+        const updated: TellingDraft = {...orig};
+        if (marks.length === 0) delete updated.marks;
+        else updated.marks = marks;
+        draft.told = draft.told.map((t, j) => (j === idx ? updated : t));
+    }
+    return {ok: true, puts: stage.puts(), receipt: {}};
+}
+
+/** 批量“不讲了”（整张卡一起撤回，一次原子修订；只要含生效正文讲述即整次拒成 `telling-written`）。 */
+export function composeUntellMany(
+    ctx: BeatWriteContext,
+    items: readonly {readonly changeId: string; readonly tellingId: string}[],
+): BeatComposeResult {
+    if (items.length === 0) return {ok: true, puts: [], receipt: {noop: true}};
+    if (items.length === 1) return composeUntell(ctx, items[0]!.changeId, items[0]!.tellingId);
+    const {view} = ctx;
+    const effectiveSet = new Set(
+        effectiveTellings(view)
+            .filter((item) => item.owner.kind === "change" && item.located.kind === "found")
+            .map((item) => `${item.owner.id}:${item.telling.id}`),
+    );
+    const removingKeys = new Set(items.map((i) => `${i.changeId}:${i.tellingId}`));
+    const chapters = new Set<string>();
+    for (const item of items) {
+        const beat = getChange(view, item.changeId);
+        if (beat === null || beat.status === "undone") return failCompose("not-found", {change: item.changeId});
+        const telling = beat.told.find((t) => t.id === item.tellingId);
+        if (telling === undefined) return failCompose("not-found", {telling: item.tellingId});
+        if (telling.source === "chapter" && effectiveSet.has(`${item.changeId}:${item.tellingId}`)) {
+            return failCompose("telling-written", {change: item.changeId, telling: item.tellingId, chapter: telling.chapter ?? null});
+        }
+        if (telling.chapter !== undefined) chapters.add(telling.chapter);
+    }
+
+    const stage = new WriteStage(view);
+    for (const ch of chapters) {
+        const list = chapterTellingsView(view, ch);
+        for (let i = 0; i < list.length; i += 1) {
+            const cur = list[i]!;
+            if (!removingKeys.has(`${cur.changeId}:${cur.telling.id}`)) continue;
+            const next = list[i + 1];
+            if (next !== undefined && !removingKeys.has(`${next.changeId}:${next.telling.id}`)) {
+                clearTellingSceneBreak(stage, next.changeId, next.telling.id);
+            }
+        }
+    }
+    for (const item of items) {
+        const draft = stage.change(item.changeId)!;
+        draft.told = draft.told.filter((t) => t.id !== item.tellingId);
+    }
+    return {ok: true, puts: stage.puts(), receipt: {}};
+}
+
+/** 批量再讲一次（整张卡一次原子复制进目标章，不改先后；输出 12、13）。 */
+export function composeRetellMany(
+    ctx: BeatWriteContext,
+    cmd: {
+        readonly items: readonly {readonly changeId: string; readonly perspectiveId?: string | null}[];
+        readonly chapter: string;
+        readonly insertIndex?: number;
+        readonly perspective?: string | null;
+    },
+): BeatComposeResult {
+    const {view} = ctx;
+    if (cmd.items.length === 0) return {ok: true, puts: [], receipt: {noop: true}};
+    if (!chaptersOf(ctx).includes(cmd.chapter)) return failCompose("not-found", {chapter: cmd.chapter});
+
+    const chapterList = chapterTellingsView(view, cmd.chapter);
+    const insertIndex = cmd.insertIndex === undefined
+        ? chapterList.length
+        : Math.max(0, Math.min(chapterList.length, cmd.insertIndex));
+    const baseOrder = orderForInsert(chapterList, insertIndex);
+    const nextAfterInsert = chapterList[insertIndex];
+
+    const overridePov = cmd.perspective === undefined
+        ? undefined
+        : cmd.perspective === null
+            ? null
+            : resolveLiveRecordId(view, RECORD_IDS.perspective, cmd.perspective);
+
+    const stage = new WriteStage(view);
+    if (nextAfterInsert !== undefined) {
+        clearTellingSceneBreak(stage, nextAfterInsert.changeId, nextAfterInsert.telling.id);
+    }
+
+    for (let i = 0; i < cmd.items.length; i += 1) {
+        const item = cmd.items[i]!;
+        const beat = getChange(view, item.changeId);
+        if (beat === null || beat.status === "undone") return failCompose("not-found", {change: item.changeId});
+        const povId = overridePov !== undefined
+            ? overridePov
+            : item.perspectiveId
+                ? resolveLiveRecordId(view, RECORD_IDS.perspective, item.perspectiveId)
+                : defaultPerspectiveForInsert(ctx, chapterList, insertIndex);
+        const marks: Mark[] = povId === null ? [] : [{kind: MARK_IDS.tellingPerspective, version: 1, perspective: povId}];
+        const draft = stage.change(item.changeId)!;
+        draft.told = [
+            ...draft.told,
+            {
+                source: "outline",
+                chapter: cmd.chapter,
+                order: baseOrder + i,
+                anchor: truncateUtf16(beat.text.trim() || "细纲", 80),
+                ...(marks.length === 0 ? {} : {marks}),
+            },
+        ];
+    }
+    return {ok: true, puts: stage.puts(), receipt: {}};
+}
+
 /**
  * 删章前的世界侧清理（docs/specs/plot/beats.md 输出 17、验收 6、验收 9）：
  * - 只要该章存在任一条生效的正文讲述（`source === "chapter"` 且 `located.kind === "found"`），拒收 `chapter-not-empty`；
@@ -421,7 +554,7 @@ export function composeClearChapterTellings(ctx: BeatWriteContext, chapter: stri
     for (const [changeId, removeIds] of removals) {
         const draft = stage.change(changeId);
         if (draft === null) continue;
-        draft.told = draft.told.filter((t) => !removeIds.has(t.id));
+        draft.told = draft.told.filter((t) => t.id === undefined || !removeIds.has(t.id));
     }
 
     return {ok: true, puts: stage.puts(), receipt: {}};

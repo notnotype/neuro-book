@@ -281,7 +281,7 @@ describe("活页夹章卷读写与安全删除（plot.beats 输出 17）", () =>
         if (!binderDel2.ok) return;
         expect(fx.service.chapters().items.map((c) => c.id)).toEqual(["1", "3"]);
         const p2AfterDel = fx.service.snapshot().view.object({kind: "change", id: pub.ids["tmp:p2"]!});
-        expect(p2AfterDel && "told" in p2AfterDel ? p2AfterDel.told : []).toHaveLength(0);
+        expect(p2AfterDel && typeof p2AfterDel === "object" && "told" in p2AfterDel ? (p2AfterDel as {told: unknown[]}).told : []).toHaveLength(0);
 
         // 相反顺序撤销：先恢活页夹 -> 再还原世界修订，章与细纲讲述都回来
         const restoreCh2 = await fx.manager.restoreBinder(binderDel2.value.beforeXml, binderDel2.value.fileUndo);
@@ -299,7 +299,7 @@ describe("活页夹章卷读写与安全删除（plot.beats 输出 17）", () =>
         expect(revertWorld2.ok).toBe(true);
         expect(fx.service.chapters().items.map((c) => c.id)).toEqual(["1", "2", "3"]);
         const p2Restored = fx.service.snapshot().view.object({kind: "change", id: pub.ids["tmp:p2"]!});
-        expect(p2Restored && "told" in p2Restored ? p2Restored.told : []).toHaveLength(1);
+        expect(p2Restored && typeof p2Restored === "object" && "told" in p2Restored ? (p2Restored as {told: unknown[]}).told : []).toHaveLength(1);
 
         // 3. 验收 9：第 3 章正文已清空、只剩失联正文讲述时，可成对删章并去掉失联讲述
         expect((await fx.manager.checkChapterDeletable("3")).ok).toBe(true);
@@ -320,6 +320,6 @@ describe("活页夹章卷读写与安全删除（plot.beats 输出 17）", () =>
         expect(binderDel3.ok).toBe(true);
         expect(fx.service.chapters().items.map((c) => c.id)).toEqual(["1", "2"]);
         const p3AfterDel = fx.service.snapshot().view.object({kind: "change", id: pub.ids["tmp:p3"]!});
-        expect(p3AfterDel && "told" in p3AfterDel ? p3AfterDel.told : []).toHaveLength(0);
+        expect(p3AfterDel && typeof p3AfterDel === "object" && "told" in p3AfterDel ? (p3AfterDel as {told: unknown[]}).told : []).toHaveLength(0);
     });
 });
