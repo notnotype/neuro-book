@@ -19,7 +19,7 @@ import {createWorldHost} from "../../plugins/canon/backend/world-host";
 import {BUILTIN_COMPONENTS} from "../../plugins/canon/shared/components";
 import {serverPlugins, until, windowOf} from "../../plugins/canon/testing/harness";
 import {plotAuthorContract} from "../../plugins/plot/shared/author";
-import {PLOT_COMPONENTS} from "../../plugins/plot/shared/declarations";
+import {PLOT_COMPONENTS, RECORD_IDS} from "../../plugins/plot/shared/declarations";
 import {killSpawnedProjects, leaseOf, projectHarness} from "../testing/projects";
 import type {ProjectHarness} from "../testing/projects";
 import {writeCanonSample} from "./xingxia";
@@ -305,6 +305,17 @@ describe("带剧情数据的星瑕样本（--plot）", () => {
             type Experience = {readonly items: readonly {readonly text: string; readonly remembered: boolean}[]};
             const remembered = ok<Experience>(await author.experience({person: idOf(secrets, "星瑕"), position: {kind: "chapter", chapter: "3", edge: "end", line: rollback}}));
             expect(remembered.items.filter((item) => item.remembered).map((item) => item.text)).toEqual(["星瑾没碰那张卡，说“你走的那几年，一个电话都没有”，回了房间"]);
+
+            // 拍的组织：一场戏、视角、标签记录都存在，且不变量诊断无报错。
+            const perspectives = await window.canon.call("records", {kind: RECORD_IDS.perspective});
+            const labels = await window.canon.call("records", {kind: RECORD_IDS.label});
+            const scenes = await window.canon.call("records", {kind: RECORD_IDS.beatScene});
+            expect(perspectives.ok && perspectives.value.items.map((item) => (item.record.data as {name: string}).name)).toEqual(["星瑕", "星瑾"]);
+            expect(labels.ok && labels.value.items.map((item) => (item.record.data as {name: string}).name)).toEqual(["日常", "秘密"]);
+            expect(scenes.ok && scenes.value.items.map((item) => (item.record.data as {title: string}).title)).toEqual(["第 1 章早餐"]);
+            const hints = await window.canon.call("pending", {group: "hints"});
+            expect(hints.ok && hints.value.complete).toBe(true);
+            expect(hints.ok && hints.value.items.filter((item) => item.kind === "finding" && item.diagnostic.startsWith("nbook.plot.scene."))).toEqual([]);
         } finally {
             keep.release();
             await window.close();

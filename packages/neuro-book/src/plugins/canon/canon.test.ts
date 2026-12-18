@@ -819,8 +819,8 @@ describe("canon.project：正文快照、视图与插件的登记", () => {
             return page.ok && page.value.items.some((item) => item.kind === "finding" && item.diagnostic === PROBE_DIAGNOSTIC);
         });
         const page = await window.canon.call("pending", {});
-        // 剧情插件的诊断还按第一版的 `links` 算（t58 重做），在第二版的变更上抛错、记成“算不出”；这里只要求测试插件登记的诊断算得出。
-        expect(page.ok && page.value.unavailable.filter((item) => !item.diagnostic.startsWith("nbook.plot."))).toEqual([]);
+        expect(page.ok && page.value.complete).toBe(true);
+        expect(page.ok && page.value.unavailable).toEqual([]);
 
         await window.close();
         keep.release();

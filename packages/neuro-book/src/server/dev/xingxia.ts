@@ -30,7 +30,7 @@ import {BINDER_DIR, BINDER_MANIFEST} from "../../plugins/canon/backend/binder";
 import {createWorldHost} from "../../plugins/canon/backend/world-host";
 import {BUILTIN_COMPONENTS, LOOK_COMPONENT, PANEL_COMPONENT, PERSON_COMPONENT} from "../../plugins/canon/shared/components";
 import {BUILTIN_TAG_DECLARATIONS} from "../../plugins/canon/shared/tags";
-import {PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID} from "../../plugins/plot/shared/declarations";
+import {PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID, PLOT_RECORDS} from "../../plugins/plot/shared/declarations";
 import {uniqueOrders} from "./sample-orders";
 import {writePlotSample} from "./xingxia-plot";
 import {STORY_CHAPTERS, storyBinderManifest, writeStorySample} from "./xingxia-story";
@@ -218,6 +218,7 @@ export async function writeCanonSample(target: string, options: CanonSampleOptio
         if (options.tags === true) host.setTags(BUILTIN_TAG_DECLARATIONS.map(({id, declaration}) => ({plugin: "nbook.canon", declaration: {...declaration, id}})));
         if (options.plot === true) {
             host.setMarks(PLOT_MARKS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})));
+            host.setRecords(PLOT_RECORDS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})));
             host.setDiagnostics(PLOT_DIAGNOSTICS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})));
         }
         const service = await host.ready();

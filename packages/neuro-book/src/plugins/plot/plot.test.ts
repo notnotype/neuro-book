@@ -8,12 +8,18 @@ import {mkdir, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
-import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import type {ContributionHandle, ContributionReceiver, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import type {RemoteUse} from "@notnotype/nb-runtime/remote";
+import type {ToolContext, ToolResult, ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
+import type {AgentToolImplementation} from "@notnotype/nb-plugin-sdk/agent";
+import {Type} from "typebox";
 import {buildMarkRegistry, buildRegistry} from "@notnotype/nb-canon";
 import type {Entry, StoryChangeDraft, WriteRequest} from "@notnotype/nb-canon";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
+import {TOOLS_POINT} from "nbook/plugins/agent/shared/contracts";
+import {canonServerPlugin} from "nbook/plugins/canon/backend/agent-tools";
+import {ORCHESTRATION_TOOL_IDS} from "nbook/plugins/canon/backend/agent-orchestration";
 import {publish, serverPlugins, until, windowOf} from "nbook/plugins/canon/testing/harness";
 import {GRACE_MS, killSpawnedProjects, leaseOf, projectHarness, revoked} from "nbook/server/testing/projects";
 
@@ -31,7 +37,7 @@ import {plotServerPlugin} from "./backend/server";
 import {plotChecksContract} from "./shared/checks";
 import {plotWorldContract} from "./shared/contracts";
 import {plotInstructionsContract} from "./shared/instructions";
-import {CHECK_DIAGNOSTIC_IDS, COMPONENT_IDS, DIAGNOSTIC_IDS, MARK_IDS, PLOT_COMPONENTS, PLOT_MARKS, PLOT_PLUGIN_ID} from "./shared/declarations";
+import {BEAT_DIAGNOSTIC_IDS, CHECK_DIAGNOSTIC_IDS, COMPONENT_IDS, DIAGNOSTIC_IDS, MARK_IDS, PLOT_COMPONENTS, PLOT_MARKS, PLOT_PLUGIN_ID, RECORD_IDS} from "./shared/declarations";
 import {drafts} from "./testing/world";
 
 /** 窗口里的测试插件：拿到剧情插件远程合同的调用入口。 */
@@ -576,4 +582,110 @@ describe("剧情插件的目标表与冲突经远程合同", () => {
         await window.close();
         keep.release();
     }, 30_000);
+});
+
+describe("plot.beats 输出 19、20 与 canon.changes({causal})：真实 server + project 双实例装配", () => {
+    it("canonServerPlugin + plotServerPlugin 经贡献点联动真实项目子进程：causal 三种筛选精准返回、Agent 打破一场戏跨度报 spanBroken", async () => {
+        const publishedTools = new Map<string, AgentToolImplementation>();
+        let triggerTool: ((event: string) => Promise<void>) | null = null;
+        const toolsHost: PluginDefinition = {
+            id: "test.tools-host",
+            contributionPoints: [
+                {id: TOOLS_POINT, implementation: "required", idPrefix: "plugin", schema: Type.Record(Type.String(), Type.Unknown())},
+                {id: "agent.evalObjects", implementation: "none", idPrefix: "plugin", schema: Type.Record(Type.String(), Type.Unknown())},
+            ],
+            activationEventPrefixes: ["onAgentTool"],
+            entries: [defineEntry({
+                id: "server",
+                location: "server",
+                activationEvents: ["onStartup"],
+                receives: [TOOLS_POINT],
+                activate: (context) => {
+                    triggerTool = async (event) => {
+                        await context.activation.trigger(event, {signal: context.signal});
+                    };
+                    const receiver: ContributionReceiver<Record<string, unknown>, AgentToolImplementation> = {
+                        published: (handle: ContributionHandle<Record<string, unknown>, AgentToolImplementation>) => {
+                            publishedTools.set(handle.id, handle.implementation());
+                        },
+                        revoke: (handle) => {
+                            publishedTools.delete(handle.id);
+                        },
+                    };
+                    return {receivers: {[TOOLS_POINT]: receiver}};
+                },
+            })],
+        };
+        const h = await projectHarness(tmp, {
+            plugins: [...serverPlugins(), toolsHost, canonServerPlugin, plotServerPlugin],
+            prepare: async (paths) => {
+                const dir = join(paths.project.path, "manuscripts.binder");
+                await mkdir(dir, {recursive: true});
+                await writeFile(join(dir, "binder.xml"), '<binder nextId="3"><chapter id="1" title="一"/><chapter id="2" title="二"/></binder>');
+                await writeFile(join(dir, "00001-一.md"), "风吹过长街，灯火未灭。\n");
+                await writeFile(join(dir, "00002-二.md"), "夜色沉沉。\n");
+            },
+        });
+        const keep = leaseOf(await h.manager.acquire("book", "test"));
+        await h.ready(1);
+        const window = await windowOf(h, `browser-causal-${String(++windows)}`, "profile-causal");
+        try {
+            await until(async () => {
+                const status = await window.canon.call("status", {});
+                return status.ok && status.value.version >= 1;
+            });
+
+            await triggerTool!(`onAgentTool:${ORCHESTRATION_TOOL_IDS.writeChanges}`);
+            await triggerTool!(`onAgentTool:${ORCHESTRATION_TOOL_IDS.changes}`);
+
+            const session = {sessionId: "s-causal", profile: "p", project: h.project.id} as ToolSessionContext;
+            let seq = 0;
+            const callTool = async (id: string, args: Readonly<Record<string, unknown>>): Promise<ToolResult> => {
+                const impl = publishedTools.get(id);
+                if (impl === undefined) throw new Error(`missing tool ${id}`);
+                const inst = await impl.create(session, {} as never);
+                const ctx = {signal: new AbortController().signal, callId: `c-${String(++seq)}`, invocation: `inv-${String(seq)}`, sessionId: "s-causal", initial: undefined, read: () => undefined} as unknown as ToolContext;
+                return (await inst.execute(args, ctx)) as ToolResult;
+            };
+
+            const status = await window.canon.call("status", {});
+            if (!status.ok) throw new Error(JSON.stringify(status));
+            // 用 Agent 的 canon.writeChanges 一次性写：一场戏（两拍）+ 夹进跨度的孤立拍 + 写了没下文的拍（其前因无起因）
+            const written = await callTool(ORCHESTRATION_TOOL_IDS.writeChanges, {
+                title: "写拍与一场戏",
+                version: status.value.version,
+                ops: [
+                    {op: "createRecord", id: "tmp:sc", kind: RECORD_IDS.beatScene, data: {title: "长街"}},
+                    {op: "create", id: "tmp:root", text: "风起", at: {edge: "start"}, marks: [{kind: MARK_IDS.inScene, version: 1, scene: "tmp:sc"}]},
+                    {op: "create", id: "tmp:lone", text: "夹进来的孤立拍", at: {after: "tmp:root"}},
+                    {op: "create", id: "tmp:dangling", text: "长街灯火", at: {after: "tmp:lone"}, causedBy: [{change: "tmp:root"}], marks: [{kind: MARK_IDS.inScene, version: 1, scene: "tmp:sc"}], told: [{source: "chapter", chapter: "1", quote: "风吹过长街，灯火未灭"}]},
+                ],
+            });
+            expect(written.status, written.text).not.toBe("error");
+            const idMap = (written.details as {idMap: Record<string, string>}).idMap;
+            const [sc, root, lone, dangling] = [idMap["tmp:sc"]!, idMap["tmp:root"]!, idMap["tmp:lone"]!, idMap["tmp:dangling"]!];
+
+            const askCausal = async (causal: "isolated" | "rootless" | "danglingWritten") => {
+                const res = await callTool(ORCHESTRATION_TOOL_IDS.changes, {causal});
+                expect(res.status, res.text).not.toBe("error");
+                return ((res.details as {items: {id: string}[]}).items).map((item) => item.id);
+            };
+            expect(await askCausal("isolated")).toEqual([lone]);
+            expect(await askCausal("rootless")).toEqual([root]);
+            expect(await askCausal("danglingWritten")).toEqual([dangling]);
+
+            // 验收 7：Agent 把一拍挪进一场戏跨度不加进这一场，提示里有 nbook.plot.scene.spanBroken，且 pending 完整。
+            const hints = await window.canon.call("pending", {group: "hints"});
+            if (!hints.ok) throw new Error(JSON.stringify(hints));
+            expect(hints.value.complete).toBe(true);
+            expect(hints.value.unavailable).toEqual([]);
+            const broken = hints.value.items.filter((item) => item.kind === "finding" && item.diagnostic === BEAT_DIAGNOSTIC_IDS.sceneSpanBroken);
+            expect(broken).toHaveLength(1);
+            if (broken[0]!.kind !== "finding") throw new Error("expected finding");
+            expect(broken[0]!.finding.objects.map((o) => o.id)).toEqual([sc, lone]);
+        } finally {
+            await window.close();
+            keep.release();
+        }
+    }, 60_000);
 });

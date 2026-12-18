@@ -36,7 +36,7 @@ const BOOK_TITLE = "长夜";
 const OTHER_TITLE = "雾港";
 
 export interface AgentSceneOptions {
-    /** 剧情插件提供的因果检查（`canonCausalChecksKey`）；不给就是没启用剧情插件。 */
+    /** 剧情插件经 `canon.causal-checks` 贡献点提供的因果检查；不给就是没启用剧情插件。 */
     readonly causalChecks?: CausalChecks;
     /** 交给项目子进程的环境，例如 `NBOOK_TEST_PLUGINS` 装测试插件。 */
     readonly env?: Readonly<Record<string, string>>;

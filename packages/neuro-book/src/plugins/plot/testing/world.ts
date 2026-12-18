@@ -31,14 +31,14 @@ function chapterNumber(id: string): number {
     return found === null ? ((id.codePointAt(0) ?? 0) % 50) + 1 : Math.min(3843, Number(found[1]));
 }
 
-/** 整数部分 `b` + 两位 62 进制（支持 0..3843 章，0 为前史），小数部分三位 62 进制去末尾 0。 */
+/** 整数部分 `b` + 两位 62 进制（支持 0..3843 章，0 为前史），小数部分四位 62 进制去末尾 0（支持 slot 0..14_776_335）。 */
 export function keyAt(head: number, slot: number): string {
     const clampedHead = Math.max(0, Math.min(3843, Math.floor(head)));
     const hi = DIGITS[Math.floor(clampedHead / 62)]!;
     const lo = DIGITS[clampedHead % 62]!;
-    let rest = Math.max(0, Math.min(62 ** 3 - 1, Math.floor(slot)));
+    let rest = Math.max(0, Math.min(62 ** 4 - 1, Math.floor(slot)));
     let fraction = "";
-    for (let width = 0; width < 3; width += 1) {
+    for (let width = 0; width < 4; width += 1) {
         fraction = DIGITS[rest % 62]! + fraction;
         rest = Math.floor(rest / 62);
     }

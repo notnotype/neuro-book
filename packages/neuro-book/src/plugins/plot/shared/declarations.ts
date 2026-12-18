@@ -398,6 +398,23 @@ export const INSTRUCTION_DIAGNOSTIC_IDS = {
     repeated: `${PLOT_PLUGIN_ID}.instruction.repeated`,
 } as const;
 
+/** 拍、一场戏、视角与标签的检查及不变量诊断（plot/beats.md 输出 19、20，提示）。 */
+export const BEAT_DIAGNOSTIC_IDS = {
+    isolated: `${PLOT_PLUGIN_ID}.beat.isolated`,
+    danglingWritten: `${PLOT_PLUGIN_ID}.beat.danglingWritten`,
+    rootless: `${PLOT_PLUGIN_ID}.beat.rootless`,
+    unordered: `${PLOT_PLUGIN_ID}.beat.unordered`,
+    sceneSpanBroken: `${PLOT_PLUGIN_ID}.scene.spanBroken`,
+    sceneLineMixed: `${PLOT_PLUGIN_ID}.scene.lineMixed`,
+    sceneSingle: `${PLOT_PLUGIN_ID}.scene.single`,
+    simultaneousApart: `${PLOT_PLUGIN_ID}.beat.simultaneousApart`,
+    unreachableCause: `${PLOT_PLUGIN_ID}.beat.unreachableCause`,
+    discardedCause: `${PLOT_PLUGIN_ID}.beat.discardedCause`,
+    perspectiveAfterRetired: `${PLOT_PLUGIN_ID}.perspective.afterRetired`,
+    tellingPerspectiveDeleted: `${PLOT_PLUGIN_ID}.telling.perspectiveDeleted`,
+    beatSceneDeleted: `${PLOT_PLUGIN_ID}.beat.sceneDeleted`,
+} as const;
+
 /** 已经给出计算的诊断（knowledge.md 的诊断表）；伏笔、目标、决策、写作指示与检查的随各自的那一片加。 */
 const CHECK_INPUTS = "检查记录、世界与正文（记录过期时只报要重跑）";
 
@@ -438,4 +455,17 @@ export const PLOT_DIAGNOSTICS: readonly DiagnosticDeclaration[] = [
     {id: CHECK_DIAGNOSTIC_IDS.noReaderQuestion, version: 1, level: "hint", label: "试读缺问题", key: ["objects"], inputs: CHECK_INPUTS},
     {id: CHECK_DIAGNOSTIC_IDS.badQuote, version: 1, level: "hint", label: "引文对不上", key: ["range"], inputs: CHECK_INPUTS},
     {id: CHECK_DIAGNOSTIC_IDS.stale, version: 1, level: "hint", label: "检查要重跑", key: ["range"], inputs: CHECK_INPUTS},
+    {id: BEAT_DIAGNOSTIC_IDS.isolated, version: 1, level: "hint", label: "孤立的拍", key: ["objects", "line"], inputs: "生效拍的前因、后果与日常标记"},
+    {id: BEAT_DIAGNOSTIC_IDS.danglingWritten, version: 1, level: "hint", label: "写了没下文", key: ["objects", "line"], inputs: "已写拍的前因、后果与结尾标记"},
+    {id: BEAT_DIAGNOSTIC_IDS.rootless, version: 1, level: "hint", label: "没有起因", key: ["objects", "line"], inputs: "生效拍的前因、后果、开端标记与性质"},
+    {id: BEAT_DIAGNOSTIC_IDS.unordered, version: 1, level: "hint", label: "没排先后", key: ["objects", "line"], inputs: "生效拍的先后键"},
+    {id: BEAT_DIAGNOSTIC_IDS.sceneSpanBroken, version: 1, level: "hint", label: "一场戏的跨度夹进了别的拍", key: ["objects"], inputs: "一场戏的成员、同时组与线上拍的先后"},
+    {id: BEAT_DIAGNOSTIC_IDS.sceneLineMixed, version: 1, level: "hint", label: "一场戏的成员不在同一条线上", key: ["objects"], inputs: "一场戏的成员所在世界线"},
+    {id: BEAT_DIAGNOSTIC_IDS.sceneSingle, version: 1, level: "hint", label: "一场戏的成员少于两拍", key: ["objects"], inputs: "一场戏的成员数量"},
+    {id: BEAT_DIAGNOSTIC_IDS.simultaneousApart, version: 1, level: "hint", label: "同时组在先后上不挨着", key: ["objects", "line"], inputs: "同时组与线上拍的先后"},
+    {id: BEAT_DIAGNOSTIC_IDS.unreachableCause, version: 1, level: "hint", label: "前因在够不着的线上", key: ["objects"], inputs: "拍的前因与世界线树"},
+    {id: BEAT_DIAGNOSTIC_IDS.discardedCause, version: 1, level: "hint", label: "前因是落选的备选", key: ["objects"], inputs: "拍的前因与决策的候选组"},
+    {id: BEAT_DIAGNOSTIC_IDS.perspectiveAfterRetired, version: 1, level: "hint", label: "讲述排在视角退役之后", key: ["telling"], inputs: "讲述的视角、章序与视角退役章"},
+    {id: BEAT_DIAGNOSTIC_IDS.tellingPerspectiveDeleted, version: 1, level: "hint", label: "讲述的视角已删除", key: ["telling"], inputs: "讲述的视角标注与视角记录"},
+    {id: BEAT_DIAGNOSTIC_IDS.beatSceneDeleted, version: 1, level: "hint", label: "拍所属的一场戏已删除", key: ["objects"], inputs: "拍的所属场标注与一场戏记录"},
 ];

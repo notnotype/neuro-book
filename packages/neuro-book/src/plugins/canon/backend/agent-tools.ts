@@ -7,7 +7,7 @@
  */
 
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
-import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import type {ContributionHandle, ContributionReceiver, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {agentTool, TOOLS_POINT} from "@notnotype/nb-plugin-sdk/agent";
 import type {AgentToolImplementation} from "@notnotype/nb-plugin-sdk/agent";
 import type {ToolResult} from "@notnotype/nb-harness/kernel/contracts";
@@ -19,7 +19,8 @@ import {descriptor} from "../plugin";
 import {CANON_ENTRY_KINDS_POINT, entryKindsPoint, mergeEntryKinds} from "../shared/entry-kinds";
 import type {EntryKindDeclaration} from "../shared/entry-kinds";
 import {fieldsText} from "../shared/agent-fields";
-import {canonCausalChecksKey} from "../shared/contracts";
+import {CANON_CAUSAL_CHECKS_POINT, CANON_CAUSAL_CHECKS_PREFIX, causalChecksPoint, ON_CANON_CAUSAL_CHECKS} from "../shared/contracts";
+import type {CausalChecks} from "../shared/contracts";
 import {BLOCK_PAGE, candidateText, contextOf, entryOf, failed, head, publishEdits, resolveEntry, withWorld, worldFailed} from "./agent-core";
 import type {Call, CanonAgentServices} from "./agent-core";
 import {CANON_OBJECT_ACTIVATION, CANON_OBJECT_CONTRIBUTIONS, canonObjectMethods} from "./agent-object";
@@ -350,25 +351,41 @@ export const CANON_AGENT_TOOL_CONTRIBUTIONS = [lookup.contribution, tree.contrib
 export const canonServerPlugin: PluginDefinition = {
     id: descriptor.id,
     // 种类的登记是顶层声明，服务端实例里也要定义贡献点才登记（plugin-manifest.md 输出 10、11）。
-    contributionPoints: [entryKindsPoint],
+    contributionPoints: [entryKindsPoint, causalChecksPoint],
+    activationEventPrefixes: [CANON_CAUSAL_CHECKS_PREFIX],
     entries: [defineEntry({
         id: "server",
         location: "server",
         activationEvents: [lookup.activationEvent, tree.activationEvent, read.activationEvent, write.activationEvent, ...CANON_OBJECT_ACTIVATION],
-        dependencies: [{key: projectsKey, required: false}, {key: canonCausalChecksKey, required: false}],
+        dependencies: [{key: projectsKey, required: false}],
+        receives: [CANON_CAUSAL_CHECKS_POINT],
         contributions: [...CANON_AGENT_TOOL_CONTRIBUTIONS, ...CANON_OBJECT_CONTRIBUTIONS],
         activate: async (context) => {
             const projects = await context.services.resolve(projectsKey);
+            const causalProviders = new Map<ContributionHandle<Record<string, never>, CausalChecks>, CausalChecks>();
+            const causalReceiver: ContributionReceiver<Record<string, never>, CausalChecks> = {
+                published: (handle) => {
+                    causalProviders.set(handle, handle.implementation());
+                },
+                revoke: (handle) => {
+                    causalProviders.delete(handle);
+                },
+            };
             const services: Services = {
                 projects: projects.status === "resolved" ? projects.instance : null,
                 remote: context.remote,
                 entryKinds: () => mergeEntryKinds(context.declarations.list<EntryKindDeclaration>(CANON_ENTRY_KINDS_POINT)),
                 causalChecks: async () => {
-                    const checks = await context.services.resolve(canonCausalChecksKey);
-                    return checks.status === "resolved" ? checks.instance : null;
+                    if (causalProviders.size === 0 && context.declarations.list(CANON_CAUSAL_CHECKS_POINT).length > 0) {
+                        await context.activation.trigger(ON_CANON_CAUSAL_CHECKS, {signal: context.signal});
+                    }
+                    return causalProviders.values().next().value ?? null;
                 },
             };
-            return {contributions: {[TOOLS_POINT]: {...canonAgentTools(services), ...canonObjectMethods(services)}}};
+            return {
+                receivers: {[CANON_CAUSAL_CHECKS_POINT]: causalReceiver},
+                contributions: {[TOOLS_POINT]: {...canonAgentTools(services), ...canonObjectMethods(services)}},
+            };
         },
     })],
 };

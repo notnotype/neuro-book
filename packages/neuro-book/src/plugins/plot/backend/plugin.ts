@@ -18,6 +18,7 @@ import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import type {CanonProject} from "nbook/plugins/canon/shared/contracts";
 
 import {isPositionFailure} from "../core/change-index";
+import {beatCheckDiagnostics, causalCheckMatches} from "../core/beats/checks";
 import {foreshadowDiagnostics, ledger} from "../core/foreshadowing";
 import {beforeWriting} from "../core/before-writing";
 import {composeBrief} from "../core/brief";
@@ -176,6 +177,13 @@ function remotePlot(canon: CanonProject, viewpoints: Viewpoints, instructions: C
             viewpointLookup: (input) => withViewpoint(input.handle, "viewpoint.lookup", (viewpoint) => viewpoint.lookup(input.names)),
             viewpointExperience: (input) => withViewpoint(input.handle, "viewpoint.experience", (viewpoint) => viewpoint.experience(), (viewpoint, experience) => pagedList(viewpoint.view, experience.items, input, {method: "viewpoint.experience", handle: input.handle}, {uncast: experience.uncast})),
             viewpointKnowing: (input) => withViewpoint(input.handle, "viewpoint.knowing", (viewpoint) => viewpoint.knowing(input.who), (viewpoint, rows) => pagedList(viewpoint.view, rows, input, {method: "viewpoint.knowing", handle: input.handle, who: input.who})),
+            causalCheck: (input) => withView((main) => {
+                const lineView = input.line === main.line ? main : main.onLine(input.line);
+                if ("code" in lineView) return fail(lineView.code);
+                const pk = lineView.positionKey(input.position);
+                if (isPositionFailure(pk)) return fail(pk);
+                return {ok: true as const, value: [...causalCheckMatches(lineView, input.kind, input.position)]};
+            }),
         },
         events: {},
     };
@@ -216,7 +224,7 @@ export const plotProjectPlugin: PluginDefinition = {
                 writeBack: writeBackDependencies(store, records, dependencyTable, warn),
                 warn,
             });
-            canon.register({compute: {...knowingDiagnostics(), ...foreshadowDiagnostics(), ...goalDiagnostics(), ...decisionDiagnostics(), ...guardDiagnostics(digest), ...(usable ? {...instructionDiagnostics(instructions), ...checkDiagnostics(source, digest)} : {})}, dataVersion: store.dataVersion});
+            canon.register({compute: {...knowingDiagnostics(), ...foreshadowDiagnostics(), ...goalDiagnostics(), ...decisionDiagnostics(), ...guardDiagnostics(digest), ...beatCheckDiagnostics(), ...(usable ? {...instructionDiagnostics(instructions), ...checkDiagnostics(source, digest)} : {})}, dataVersion: store.dataVersion});
             const checks = createChecks({canon, store, instructions, selfReports, checks: records, dependencies: dependencyTable, models: remoteCheckModels(context.remote.use(plotModelContract)), digest, pluginVersion: descriptor.version, dependenciesOf: (view, chapter, followUps, concerned) => source.dependencies(view, chapter, followUps, concerned) ?? "", changed: report, stop: context.signal, warn});
             context.scope.register({kind: "plot-checks", label: `${descriptor.id} checks`, value: checks, release: (value) => value.release()});
             // 每个调用方一份：它打开的视角记在这里，调用方实例失效时关掉对应的内核视图。

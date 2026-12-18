@@ -19,7 +19,7 @@ import type {Mark, StoryChangeDraft, TellingDraft, WriteRequest} from "@notnotyp
 import type {WorldService} from "@notnotype/nb-canon/node";
 
 import {REL_COMPONENT} from "../../plugins/canon/shared/components";
-import {COMPONENT_IDS, MARK_IDS} from "../../plugins/plot/shared/declarations";
+import {COMPONENT_IDS, MARK_IDS, RECORD_IDS} from "../../plugins/plot/shared/declarations";
 import {uniqueOrders} from "./sample-orders";
 
 type Puts = WriteRequest["puts"];
@@ -144,7 +144,7 @@ export async function writePlotSample(service: WorldService, idOf: NameIndex, ch
     ]);
 
     // 读者读到的揭示，与第 2 章星瑾信错了的那一行。
-    await publish(service, "揭示", [
+    const reveals = await publish(service, "揭示", [
         change("tmp:r1", "滤镜散开，镜子里是银白长发的女孩", {told: [inChapter("1", "镜子里那个瘦高的少年像水面一样晃了晃，散开了", [reveal(k1, "explicit")])], cast: [present(xia)]}),
         change("tmp:r2", "银行的月度提醒里提到做魔法少女那几年", {told: [inChapter("1", "做魔法少女那几年赚的钱", [reveal(k2, "explicit")])], cast: [present(xia)]}),
         change("tmp:r3", "星瑾以为哥哥那几年是不想回家", {
@@ -166,7 +166,7 @@ export async function writePlotSample(service: WorldService, idOf: NameIndex, ch
     const [f1, f2, f3, f4, f5, f6] = ["tmp:f1", "tmp:f2", "tmp:f3", "tmp:f4", "tmp:f5", "tmp:f6"].map((id) => threads[id]!) as [string, string, string, string, string, string];
     const cardPlan = changeOf("星瑾把卡推回来");
     const plan = stored<StoredChange>(service, {kind: "change", id: cardPlan});
-    await publish(service, "伏笔节点", [
+    const nodes = await publish(service, "伏笔节点", [
         // 第 1 章里它讲在“早餐”那一拍之后（先后只看第一次讲到，这一拍有三处讲述都在第 1 章，不写位置会排到章首，前因“早餐”反倒在它后面）。
         change("tmp:n1", "星瑾说过不吃煎蛋", {at: {after: changeOf("早餐，星瑾还在生气，不吃煎蛋，出门上学")}, told: [
             inChapter("1", "我说过不吃煎蛋", [node(f1, "plant")]),
@@ -179,8 +179,8 @@ export async function writePlotSample(service: WorldService, idOf: NameIndex, ch
             inChapter("2", "淡金色的长发拢进帽子", [node(f6, "plant")]),
             inChapter("2", "第二条，好像也不太对", [node(f3, "payoff")]),
         ]}),
-        // 设定样本里第 3 章“星瑾把卡推回来”的计划：讲述带上那张卡的回收节点。
-        {ref: {kind: "change", id: cardPlan}, after: {...plan, told: plan.told.map((telling, index) => (index === 0 ? {...telling, marks: [node(f2, "payoff")]} : telling))}},
+        // 设定样本里第 3 章“星瑾把卡推回来”的计划：讲在第 3 章细纲里，带上那张卡的回收节点。
+        {ref: {kind: "change", id: cardPlan}, after: {...plan, told: plan.told.map((telling, index) => (index === 0 ? {...telling, chapter: "3", marks: [node(f2, "payoff")]} : telling))}},
         planned("tmp:n3", "星瑾在自己房间发现那只魔偶", {told: [{source: "outline", chapter: "3", anchor: "魔偶", marks: [node(f4, "plant")]}], cast: [present(jin)]}),
     ]);
 
@@ -193,6 +193,7 @@ export async function writePlotSample(service: WorldService, idOf: NameIndex, ch
     const finding = await publish(service, "星瑾的目标", [goal("tmp:g4", "弄清哥哥那几年去了哪", jin, {冲突: [{id: goals["tmp:g2"]!}]})]);
     // 第 2 章星瑾问不出来：她的目标受挫（目标表写“第 2 章动过”）。
     await publish(service, "目标受挫", [change("tmp:m1", "星瑾问不出来，回了房间", {
+        at: {after: changeOf("星瑾没碰那张卡，说“你走的那几年，一个电话都没有”，回了房间")},
         told: [inChapter("2", "她回了房间，门又关上了", [])],
         cast: [present(jin)],
         patches: [{op: "set", at: {entry: finding["tmp:g4"]!, path: "goal.状态"}, value: "blocked"}],
@@ -215,7 +216,46 @@ export async function writePlotSample(service: WorldService, idOf: NameIndex, ch
     await publish(service, "回溯线上", [change("tmp:told", "这一次星瑕没拿出卡，先说了那几年的事", {
         line: fork["tmp:line"]!,
         at: {edge: "end"},
+        told: [{source: "outline", chapter: "3", anchor: "先说了那几年的事"}],
         cast: [present(xia), present(jin)],
         patches: [{op: "listAdd", at: {entry: jin, path: "know.知情"}, value: {id: k3, 程度: "knows", 怎么知道: "told", 谁告诉的: {ref: xia}}}],
     })]);
+
+    // 拍的组织（w00039 t58）：视角、标签与一场戏（把第 1 章紧挨着的两拍归进同一场戏，并给讲述标视角、给拍加标签）。
+    const org = await publish(service, "视角标签与一场戏", [
+        {ref: {kind: "record", id: "tmp:p-xia"}, after: {id: "tmp:p-xia", kind: RECORD_IDS.perspective, version: 1, data: {name: "星瑕", color: "blue", order: 0, link: {kind: "person", entry: xia}, start: "1"}}},
+        {ref: {kind: "record", id: "tmp:p-jin"}, after: {id: "tmp:p-jin", kind: RECORD_IDS.perspective, version: 1, data: {name: "星瑾", color: "rose", order: 1, link: {kind: "person", entry: jin}, start: "1"}}},
+        {ref: {kind: "record", id: "tmp:l-daily"}, after: {id: "tmp:l-daily", kind: RECORD_IDS.label, version: 1, data: {name: "日常", color: "teal", hidden: false}}},
+        {ref: {kind: "record", id: "tmp:l-secret"}, after: {id: "tmp:l-secret", kind: RECORD_IDS.label, version: 1, data: {name: "秘密", color: "violet", hidden: false}}},
+        {ref: {kind: "record", id: "tmp:s-morning"}, after: {id: "tmp:s-morning", kind: RECORD_IDS.beatScene, version: 1, data: {title: "第 1 章早餐"}}},
+    ]);
+    const pXia = org["tmp:p-xia"]!;
+    const lDaily = org["tmp:l-daily"]!;
+    const lSecret = org["tmp:l-secret"]!;
+    const sMorning = org["tmp:s-morning"]!;
+    const breakfastId = changeOf("早餐，星瑾还在生气，不吃煎蛋，出门上学");
+    const eggId = nodes["tmp:n1"]!;
+    const breakfast = stored<StoredChange>(service, {kind: "change", id: breakfastId});
+    const egg = stored<StoredChange>(service, {kind: "change", id: eggId});
+    const mirrorId = reveals["tmp:r1"]!;
+    const mirror = stored<StoredChange>(service, {kind: "change", id: mirrorId});
+    const withPerspective = (told: readonly TellingDraft[]): TellingDraft[] =>
+        told.map((telling) => ({...telling, marks: [...(telling.marks ?? []), {kind: MARK_IDS.tellingPerspective, version: 1, perspective: pXia}]}));
+    await publish(service, "归场与标签", [
+        {ref: {kind: "change", id: breakfastId}, after: {
+            ...breakfast,
+            marks: [...(breakfast.marks ?? []), {kind: MARK_IDS.inScene, version: 1, scene: sMorning}, {kind: MARK_IDS.labels, version: 1, labels: [lDaily]}],
+            told: withPerspective(breakfast.told),
+        }},
+        {ref: {kind: "change", id: eggId}, after: {
+            ...egg,
+            marks: [...(egg.marks ?? []), {kind: MARK_IDS.inScene, version: 1, scene: sMorning}, {kind: MARK_IDS.labels, version: 1, labels: [lDaily]}],
+            told: withPerspective(egg.told),
+        }},
+        {ref: {kind: "change", id: mirrorId}, after: {
+            ...mirror,
+            marks: [...(mirror.marks ?? []), {kind: MARK_IDS.labels, version: 1, labels: [lSecret]}],
+            told: withPerspective(mirror.told),
+        }},
+    ]);
 }

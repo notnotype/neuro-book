@@ -58,14 +58,14 @@ export async function withWorld(
     args: Readonly<Record<string, unknown>>,
     signal: AbortSignal,
     effect: "read" | "write",
-    run: (call: Call) => Promise<ToolResult>,
+    run: (call: Call, project: string) => Promise<ToolResult>,
     /** 成功的写入与还原是否在 `details` 里带 `project`（只有对话里的工具要：eval 的 `details` 有声明好的形状，不加字段）。 */
     withProject = false,
 ): Promise<ToolResult> {
     return withBook<ToolResult>(services.projects, session, args["project"], signal, async (book, lease) => {
         const client = services.remote.use(canonWorldContract).at({project: lease.id}) as unknown as Record<string, (input: unknown, options: {signal: AbortSignal}) => Promise<RemoteRaw>>;
         const call: Call = async (method, input) => fromRemote(await client[method]!(input, {signal}));
-        return marked(book, effect, await run(call), withProject);
+        return marked(book, effect, await run(call, lease.id), withProject);
     }, (code, text) => failed(code, text));
 }
 

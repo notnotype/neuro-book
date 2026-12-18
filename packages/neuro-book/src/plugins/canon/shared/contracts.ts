@@ -9,6 +9,7 @@
  */
 
 import {RPC_MAX_MESSAGE_BYTES} from "@notnotype/nb-host/socket";
+import type {ContributionPointDefinition} from "@notnotype/nb-runtime/plugins";
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
@@ -635,13 +636,23 @@ export const canonProjectKey: ServiceKey<CanonProject> = defineServiceKey<CanonP
 
 /**
  * 剧情插件给 Agent 的 `canon.changes({causal})` 筛选的判断入口（docs/specs/canon/agent-tools.md 输出 23b）：因果检查的判据在剧情插件
- * （plot.beats 输出 19），canon 只按这个入口取“这次读的线与位置上符合的拍”。没有人提供（剧情插件没启用）时 `causal` 筛选得 `bad-edit`。
+ * （plot.beats 输出 19），canon 在服务端拥有贡献点 `canon.causal-checks` 并按需触发 `onCanonCausalChecks:query`，由剧情插件的服务端入口
+ * 贡献实现并转发到对应作品的项目实例。没有人提供（剧情插件没启用）时 `causal` 筛选得 `bad-edit`。
  */
 export type CausalCheckKind = "isolated" | "rootless" | "danglingWritten";
 
-export interface CausalChecks {
-    /** 在这条线、这个读取位置上符合 `kind` 的变更 id。 */
-    matching(kind: CausalCheckKind, scope: {readonly line: string; readonly position: ReadPosition}): Promise<ReadonlySet<string>>;
-}
+export const CANON_CAUSAL_CHECKS_POINT = "canon.causal-checks";
+export const CANON_CAUSAL_CHECKS_PREFIX = "onCanonCausalChecks";
+export const ON_CANON_CAUSAL_CHECKS = `${CANON_CAUSAL_CHECKS_PREFIX}:query`;
+const CausalChecksDeclarationSchema = Type.Object({}, {additionalProperties: false});
+export const causalChecksPoint: ContributionPointDefinition<Record<string, never>> = {
+    id: CANON_CAUSAL_CHECKS_POINT,
+    implementation: "required",
+    idPrefix: "plugin",
+    schema: CausalChecksDeclarationSchema,
+};
 
-export const canonCausalChecksKey: ServiceKey<CausalChecks> = defineServiceKey<CausalChecks>("nbook.canon/causal-checks");
+export interface CausalChecks {
+    /** 在这部作品、这条线、这个读取位置上符合 `kind` 的变更 id；世界侧失败时返回失败对象。 */
+    matching(kind: CausalCheckKind, scope: {readonly project: string; readonly line: string; readonly position: ReadPosition}): Promise<ReadonlySet<string> | CanonFailure>;
+}

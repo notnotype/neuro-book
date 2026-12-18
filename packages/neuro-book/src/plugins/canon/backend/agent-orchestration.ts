@@ -74,12 +74,12 @@ function forCode(result: ToolResult): ToolResult {
 function method(
     services: CanonAgentServices,
     effect: "read" | "write",
-    run: (call: Call, args: Readonly<Record<string, unknown>>, session: {readonly sessionId: string}, invocation: string) => Promise<ToolResult>,
+    run: (call: Call, args: Readonly<Record<string, unknown>>, session: {readonly sessionId: string}, invocation: string, project: string) => Promise<ToolResult>,
 ): AgentToolImplementation {
     return {
         subjects: bookSubjects,
         create: (session) => ({
-            execute: async (args, ctx) => forCode(await withWorld(services, session, args, ctx.signal, effect, (call) => run(call, args, session, ctx.invocation))),
+            execute: async (args, ctx) => forCode(await withWorld(services, session, args, ctx.signal, effect, (call, project) => run(call, args, session, ctx.invocation, project))),
         }),
     };
 }
@@ -429,7 +429,7 @@ function chaptersMethod(services: CanonAgentServices): AgentToolImplementation {
 }
 
 /**
- * `changes` 里 `causal` 筛选的入口：剧情插件提供的判断（`canonCausalChecksKey`）没有人提供时是 `bad-edit`，不静默当作没写。
+ * `changes` 里 `causal` 筛选的入口：剧情插件经贡献点（`canon.causal-checks`）提供的判断没有人提供时是 `bad-edit`，不静默当作没写。
  * 单独成函数，免得读取方法里夹着第三个异步分支。
  */
 export async function causalMatches(
@@ -439,11 +439,13 @@ export async function causalMatches(
 ): Promise<ReadonlySet<string> | ToolResult> {
     const checks = await services.causalChecks();
     if (checks === null) return failed("bad-edit", "causal 筛选要启用剧情插件（因果检查的判据在剧情插件里）；现在没有启用，去掉 causal 再读。");
-    return checks.matching(kind, scope);
+    const result = await checks.matching(kind, scope);
+    if ("code" in result) return worldFailed(result, OBJECT_VOICE);
+    return result;
 }
 
 function changesMethod(services: CanonAgentServices): AgentToolImplementation {
-    return method(services, "read", async (call, args) => {
+    return method(services, "read", async (call, args, _session, _invocation, project) => {
         const chaptersRead = await call("chapters", {});
         if (!chaptersRead.ok) return worldFailed(chaptersRead.failure, OBJECT_VOICE);
         const chapterList = chaptersRead.value.items;
@@ -480,7 +482,7 @@ function changesMethod(services: CanonAgentServices): AgentToolImplementation {
         const causal = args.causal === "isolated" || args.causal === "rootless" || args.causal === "danglingWritten" ? args.causal : undefined;
         let matching: ReadonlySet<string> | undefined;
         if (causal !== undefined) {
-            const found = await causalMatches(services, causal, {line: position.line ?? (typeof args.worldline === "string" ? args.worldline : "main"), position});
+            const found = await causalMatches(services, causal, {project, line: position.line ?? (typeof args.worldline === "string" ? args.worldline : "main"), position});
             if ("text" in found) return found;
             matching = found;
         }
