@@ -12,7 +12,7 @@ export type PlotTable = "causalNet" | "secrets" | "ledger" | "decisions" | "goal
 
 /** 剧情总览页标题（约定键），面包屑共用。 */
 export const TABLE_TITLES = {
-    causalNet: "editorPages.causalNet.title",
+    causalNet: "editorPages.causal-net.title",
     secrets: "editorPages.secrets.title",
     ledger: "editorPages.ledger.title",
     decisions: "editorPages.decisions.title",

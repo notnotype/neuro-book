@@ -104,12 +104,12 @@ async function openEntry(page: Page, name: string, parents: readonly string[]): 
 
 const entryTab = (page: Page, name: string) => entryPage(page).getByRole("tab", {name: new RegExp(`^${name}`, "u")});
 
-test("验收 1：旧“剧情”活动栏入口已退役，统一“故事”侧栏列三项无框总览；谁知道什么按主体分组，哥哥就是星瑕一行写星瑕知道、星瑾不知道、读者从第 1 章第 8 段起知道；“没打算怎么揭”只剩条数那么多行", async ({page}) => {
+test("验收 1：旧“剧情”活动栏入口已退役，统一“故事”侧栏列四项无框总览（含因果网）；谁知道什么按主体分组，哥哥就是星瑕一行写星瑕知道、星瑾不知道、读者从第 1 章第 8 段起知道；“没打算怎么揭”只剩条数那么多行", async ({page}) => {
     await open(page);
     await expect(legacyPlotEntry(page)).toHaveCount(0);
     await expect(storyEntry(page)).toBeVisible();
     await openTable(page, "谁知道什么");
-    await expect(sidebarNav(page).getByRole("button")).toHaveText(["伏笔账本", "谁知道什么", "待定与约束"]);
+    await expect(sidebarNav(page).getByRole("button")).toHaveText(["因果网", "伏笔账本", "谁知道什么", "待定与约束"]);
     await expect(sidebarNav(page).getByRole("button", {name: "谁知道什么", exact: true})).toHaveAttribute("data-active", "true");
     const table = plotPage(page, "secrets");
     await expect(table.locator("[data-secret-row]")).toHaveCount(5);

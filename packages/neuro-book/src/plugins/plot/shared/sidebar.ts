@@ -7,7 +7,7 @@
 
 import type {SidebarItemDeclaration} from "nbook/plugins/canon/shared/contracts";
 
-export const CAUSAL_NET_PAGE = "nbook.plot.causalNet";
+export const CAUSAL_NET_PAGE = "nbook.plot.causal-net";
 export const SECRETS_PAGE = "nbook.plot.secrets";
 export const LEDGER_PAGE = "nbook.plot.ledger";
 export const DECISIONS_PAGE = "nbook.plot.decisions";
@@ -18,7 +18,7 @@ export const OPEN_DECISIONS_COMMAND = "nbook.plot.open-decisions";
 
 /** 按贡献 id；标题由约定键 `sidebarItems.<本地 id>.title` 补齐。 */
 export const SIDEBAR_ITEMS: Readonly<Record<string, SidebarItemDeclaration>> = {
-    "nbook.plot.causalNet": {icon: "i-lucide-network", order: 10, command: OPEN_CAUSAL_NET_COMMAND, pageType: CAUSAL_NET_PAGE},
+    "nbook.plot.causal-net": {icon: "i-lucide-network", order: 10, command: OPEN_CAUSAL_NET_COMMAND, pageType: CAUSAL_NET_PAGE},
     "nbook.plot.ledger": {icon: "i-lucide-bookmark", order: 20, command: OPEN_LEDGER_COMMAND, pageType: LEDGER_PAGE},
     "nbook.plot.secrets": {icon: "i-lucide-eye-off", order: 30, command: OPEN_SECRETS_COMMAND, pageType: SECRETS_PAGE},
     "nbook.plot.decisions": {icon: "i-lucide-circle-help", order: 40, command: OPEN_DECISIONS_COMMAND, pageType: DECISIONS_PAGE},

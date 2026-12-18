@@ -36,8 +36,12 @@ function failAll(error: Error): void {
     pending.clear();
 }
 
+function isVitestEnv(): boolean {
+    return typeof (globalThis as {process?: {env?: Record<string, string | undefined>}}).process?.env?.VITEST === "string";
+}
+
 function ensureWorker(): Worker | null {
-    if (workerUnavailable || typeof Worker === "undefined") return null;
+    if (workerUnavailable || typeof Worker === "undefined" || isVitestEnv()) return null;
     if (worker) return worker;
     try {
         const w = new Worker(new URL("./story-beat-elk-worker.ts", import.meta.url), {type: "module", name: "story-beat-elk"});

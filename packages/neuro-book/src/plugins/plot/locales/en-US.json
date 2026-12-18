@@ -18,7 +18,7 @@
         }
     },
     "sidebarItems": {
-        "causalNet": {
+        "causal-net": {
             "title": "Causal Net"
         },
         "ledger": {
@@ -32,7 +32,7 @@
         }
     },
     "editorPages": {
-        "causalNet": {
+        "causal-net": {
             "title": "Causal Net"
         },
         "secrets": {

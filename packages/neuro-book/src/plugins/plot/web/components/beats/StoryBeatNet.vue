@@ -1072,14 +1072,14 @@ function stopTransition() {
     transitioning.value = false;
     for (const el of canvasRef.value?.querySelectorAll(".bn-ghost") ?? []) el.remove();
     const world = worldRef.value;
-    if (world) for (const a of world.getAnimations({subtree: true})) a.cancel();
+    if (world && typeof world.getAnimations === "function") for (const a of world.getAnimations({subtree: true})) a.cancel();
 }
 
 const toScreen = (r: Rect, v: Viewport): Rect => ({x: r.x * v.z + v.x, y: r.y * v.z + v.y, w: r.w * v.z, h: r.h * v.z});
 
 function captureTransition(prev: Drawing, prevVp: Viewport, next: Drawing): TransitionFrom | null {
     const world = worldRef.value;
-    if (!world || !mounted.value || motionMs() <= 0) return null;
+    if (!world || typeof world.animate !== "function" || !mounted.value || motionMs() <= 0) return null;
     stopTransition();
     const onCanvas = (r: Rect) => r.x + r.w > 0 && r.x < canvasW.value && r.y + r.h > 0 && r.y < canvasH.value;
     const beats = new Map<string, Rect>();
