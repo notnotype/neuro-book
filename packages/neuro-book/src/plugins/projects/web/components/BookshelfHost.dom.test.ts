@@ -7,17 +7,26 @@ import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 import {computed, ref, shallowRef} from "vue";
 
+import {BUILTIN_TEMPLATES} from "../../shared/builtin-templates";
+import type {TemplateInfo} from "../../shared/contracts";
 import type {ProjectActionOutcome, ShelfPage} from "../shelf-page";
 import BookshelfHost from "./BookshelfHost.vue";
 import BookshelfPage from "./BookshelfPage.vue";
 import ProjectInfoDialog from "./ProjectInfoDialog.vue";
 import type {ProjectInfoSubmit} from "./ProjectInfoDialog.vue";
+import TemplateStudioDialog from "./TemplateStudioDialog.vue";
+import type {StudioSubmit} from "./TemplateStudioDialog.vue";
 
 const LIBRARY = "/home/writer/Documents/NeuroBook";
 
-function fakePage(results: {cover: boolean; library: boolean}): {page: ShelfPage; calls: string[]} {
+/** 服务端 `templates()` 的形状：声明去掉“初始化段”，加贡献 id。 */
+const TEMPLATES: ReadonlyArray<TemplateInfo> = BUILTIN_TEMPLATES.map(({id, declaration}) => {
+    const {sections: _sections, ...shown} = declaration;
+    return {id, ...shown};
+});
+
+function fakePage(results: {cover: boolean; library: boolean}, created: ProjectActionOutcome = {ok: true, id: "new-book"}): {page: ShelfPage; calls: string[]} {
     const calls: string[] = [];
-    const created: ProjectActionOutcome = {ok: true, id: "new-book"};
     const page = {
         status: ref("ready"),
         error: ref(""),
@@ -32,13 +41,15 @@ function fakePage(results: {cover: boolean; library: boolean}): {page: ShelfPage
         setVisible: () => undefined,
         focused: () => undefined,
         refresh: async () => undefined,
-        open: (id: string) => void calls.push(`open:${id}`),
+        open: (id: string, scene?: string) => void calls.push(`open:${id}${scene === undefined ? "" : `:${scene}`}`),
+        announceFailure: (message: string) => void calls.push(`announce:${message}`),
+        templates: async () => ({ok: true, templates: TEMPLATES}),
         openInNewWindow: () => undefined,
         continueWriting: () => undefined,
         library: async () => ({path: LIBRARY, source: "default"}),
         browse: async () => ({ok: false, reason: ""}),
-        create: async () => {
-            calls.push("create");
+        create: async (_values: unknown, _parent: string, template?: {id: string}) => {
+            calls.push(template === undefined ? "create" : `create:${template.id}`);
             return created;
         },
         update: async () => created,
@@ -65,9 +76,23 @@ async function createWith(page: ShelfPage, values: ProjectInfoSubmit): Promise<v
     await flushPromises();
     wrapper.findComponent(BookshelfPage).vm.$emit("create");
     await flushPromises();
+    // “新建作品”先呼出模板建书台；快速新建空白作品是它的出口。
+    wrapper.findComponent(TemplateStudioDialog).vm.$emit("quick-blank");
+    await flushPromises();
     wrapper.findComponent(ProjectInfoDialog).vm.$emit("submit", values);
     await flushPromises();
 }
+
+async function mountHost(page: ShelfPage) {
+    const wrapper = mount(BookshelfHost, {props: {page, locale: "zh-CN", settingsOpen: false}, attachTo: document.body});
+    wrappers.push(wrapper);
+    await flushPromises();
+    return wrapper;
+}
+
+const studioSubmit = (patch: Partial<StudioSubmit> = {}): StudioSubmit => ({
+    template: {id: "nbook.projects.xianxia"}, title: "青冥问剑录", description: "", color: null, parent: LIBRARY, cover: {kind: "keep"}, scene: "world", ...patch,
+});
 
 const wrappers: Array<ReturnType<typeof mount>> = [];
 afterEach(() => {
@@ -95,5 +120,51 @@ describe("BookshelfHost 的新建", () => {
             await createWith(page, submit("/books", COVER));
             expect(calls).toEqual(["create", "cover", "library:/books"]);
         }
+    });
+
+    it("“新建作品”呼出模板建书台，不直接开快速新建对话框", async () => {
+        const {page} = fakePage({cover: true, library: true});
+        const wrapper = await mountHost(page);
+        wrapper.findComponent(BookshelfPage).vm.$emit("create");
+        await flushPromises();
+        expect(wrapper.findComponent(TemplateStudioDialog).props("open")).toBe(true);
+        expect(wrapper.findComponent(ProjectInfoDialog).props("open")).toBe(false);
+        expect(wrapper.findComponent(TemplateStudioDialog).props("templates")).toEqual(TEMPLATES);
+    });
+
+    it("建书台提交：带模板新建，封面与新作品目录先写，再按启程方式打开作品", async () => {
+        const {page, calls} = fakePage({cover: true, library: true});
+        const wrapper = await mountHost(page);
+        wrapper.findComponent(BookshelfPage).vm.$emit("create");
+        await flushPromises();
+        wrapper.findComponent(TemplateStudioDialog).vm.$emit("submit", studioSubmit({parent: "/books", cover: COVER}));
+        await flushPromises();
+        expect(calls).toEqual(["create:nbook.projects.xianxia", "cover", "library:/books", "open:new-book:world"]);
+    });
+
+    it("建书台提交失败：留在建书台，原因写在页脚状态行，不打开作品", async () => {
+        const {page, calls} = fakePage({cover: true, library: true}, {ok: false, field: null, message: "模板初始化失败，没有建出作品：磁盘已满"});
+        const wrapper = await mountHost(page);
+        wrapper.findComponent(BookshelfPage).vm.$emit("create");
+        await flushPromises();
+        wrapper.findComponent(TemplateStudioDialog).vm.$emit("submit", studioSubmit());
+        await flushPromises();
+        expect(calls).toEqual(["create:nbook.projects.xianxia"]);
+        expect(wrapper.findComponent(TemplateStudioDialog).props("open")).toBe(true);
+        expect(wrapper.findComponent(TemplateStudioDialog).props("status")).toBe("模板初始化失败，没有建出作品：磁盘已满");
+    });
+
+    it("空书架的样书卡：零表单带示例模板新建并打开；已经装过（同名目录已在）时发通知、留在书架上", async () => {
+        const {page, calls} = fakePage({cover: true, library: true});
+        const wrapper = await mountHost(page);
+        wrapper.findComponent(BookshelfPage).vm.$emit("create-sample");
+        await flushPromises();
+        expect(calls).toEqual(["create:nbook.projects.sample-xingxia", "open:new-book:writing"]);
+
+        const exists = fakePage({cover: true, library: true}, {ok: false, field: "title", message: "同名目录已存在"});
+        const again = await mountHost(exists.page);
+        again.findComponent(BookshelfPage).vm.$emit("create-sample");
+        await flushPromises();
+        expect(exists.calls).toEqual(["create:nbook.projects.sample-xingxia", "announce:同名目录已存在"]);
     });
 });

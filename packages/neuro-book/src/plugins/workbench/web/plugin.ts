@@ -41,6 +41,7 @@ import {appearanceSetting, dragCardRefreshSetting, dragCardShrinkSetting, dragFe
 import type {EditorPanelsService, EditorSaveGate, NotificationInput, SceneDeclaration} from "../shared/contracts";
 import {createEditorPanels} from "../shared/editor-panels";
 import {scenesPoint} from "../shared/scenes";
+import {launchSceneOf, withoutLaunchScene} from "./launch-scene";
 import {themeScenesPoint, themesPoint, WORKBENCH_THEME_SCENES_POINT, WORKBENCH_THEMES_POINT} from "../shared/themes";
 import type {ThemeDeclaration} from "../shared/themes";
 import {ThemeCatalog, userThemeAssetUrl} from "./themes";
@@ -198,6 +199,23 @@ export const workbenchBrowserPlugin: PluginDefinition = {
             const viewContainers = viewContainerCatalog(context.declarations.list<ViewContainerDeclaration>(WORKBENCH_VIEW_CONTAINERS_POINT));
             const scenes = sceneStoreFor(project !== null).create(context, {storage, diagnostics});
             scenes.actions.acceptScenes(buildSceneCatalog(context.declarations.list<SceneDeclaration>(WORKBENCH_SCENES_POINT)));
+            // 书架建好作品后带的启动场景：参数一读到就去掉；场景记录读完之后再选（记录读入会把先选的盖回去）。
+            {
+                const navigation = context.services.require(windowNavigationKey);
+                const href = navigation.currentUrl();
+                const launch = launchSceneOf(href);
+                if (withoutLaunchScene(href) !== href) navigation.replaceUrl(withoutLaunchScene(href));
+                if (launch !== null) {
+                    let done = false;
+                    const stop = watch(() => scenes.state.ready, (ready) => {
+                        if (!ready || done) return;
+                        done = true;
+                        scenes.actions.selectScene(launch);
+                    }, {immediate: true});
+                    if (done) stop();
+                    else context.signal.addEventListener("abort", () => stop(), {once: true});
+                }
+            }
             // 两份目录激活之后都不变，所以只在这里记一次（docs/specs/workbench/views.md 输出 16）；布局每次重算时不再记。
             for (const {viewId, container} of unresolvedContainerRefs(views.catalog, viewContainers)) {
                 diagnostics.record({level: "warn", event: "workbench.views.container-missing", message: `视图 ${viewId} 声明的容器 ${container} 没有已接受的声明，落回它自己的隐式容器`, data: {viewId, container}, source: {plugin: descriptor.id}});

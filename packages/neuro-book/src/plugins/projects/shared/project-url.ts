@@ -6,3 +6,8 @@
 export function projectUrl(name: string): string {
     return `/?project=${encodeURIComponent(name)}`;
 }
+
+/** 打开作品并让工作台先落在某个场景（`scene` 是 `writing`、`world`、`agent` 之一；参数名与取值的约定在工作台的 `web/launch-scene.ts`）。 */
+export function projectUrlWithScene(name: string, scene: string, sceneParam: string): string {
+    return `${projectUrl(name)}&${sceneParam}=${encodeURIComponent(scene)}`;
+}

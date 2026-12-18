@@ -289,5 +289,92 @@
             "title": "Total words",
             "description": "A work's total word count at the end of the day (or when it was closed); per work"
         }
+    },
+    "studio": {
+        "title": "New work",
+        "stepsLabel": "New work steps",
+        "steps": {
+            "pick": "Pick a template",
+            "compose": "Title and cover",
+            "start": "Start"
+        },
+        "stepCount": "Step {{step}} of 3",
+        "filtersLabel": "Template categories",
+        "filters": {
+            "all": "All",
+            "novel": "Genres",
+            "sample": "Samples",
+            "extension": "Extensions"
+        },
+        "listLabel": "Work templates",
+        "emptyFilter": "No templates in this category yet",
+        "loading": "Loading templates",
+        "templatesFailed": "Couldn't load the work templates: {{reason}}",
+        "retry": "Retry",
+        "preview": "Included",
+        "caption": {
+            "novel": "Novel",
+            "sample": "Sample",
+            "extension": "Extension"
+        },
+        "compose": {
+            "title": "Title",
+            "description": "One-line summary",
+            "descriptionPlaceholder": "Shown on the book card and in the list",
+            "color": "Theme color",
+            "auto": "Template default",
+            "custom": "Custom",
+            "options": "Template options",
+            "location": "Save location",
+            "browse": "Browse…",
+            "uploadCover": "Upload cover…",
+            "replaceCover": "Replace cover…",
+            "removeCover": "Remove cover",
+            "coverType": "Only PNG, JPEG or WebP",
+            "coverTooLarge": "The cover can be at most 5 MB",
+            "coverFormat": "Cover: PNG, JPEG or WebP, up to 5 MB",
+            "coverLabel": "Cover"
+        },
+        "start": {
+            "heading": "How do you want to start?",
+            "writing": {
+                "title": "Start writing",
+                "text": "Open the writing scene on a blank first page."
+            },
+            "world": {
+                "title": "Browse the world first",
+                "text": "Open the world scene to look over the calendar and example entries."
+            },
+            "agent": {
+                "title": "Start with the AI",
+                "text": "Open the Agent scene and let your companion help you begin."
+            }
+        },
+        "next": "Next",
+        "back": "Back",
+        "create": "Create and open",
+        "quickBlank": "Quick blank work…",
+        "installSample": "Install and open",
+        "createTemplateUnavailable": "This template isn't available right now; pick another or reload and try again",
+        "createTemplateOptions": "The template options aren't valid; check them and try again",
+        "createTemplateFailed": "Setting up the template failed, so no work was created: {{reason}}",
+        "sampleInstalling": "Installing…",
+        "empty": {
+            "create": {
+                "title": "New work",
+                "text": "Pick a genre template, a blank manuscript or an extension, and set its cover and starting setup.",
+                "foot": "Open the template studio"
+            },
+            "sample": {
+                "title": "Try the sample “Xingxia”",
+                "text": "The official sample: three chapters and a full set of setting entries, installed in one click.",
+                "foot": "Install and open"
+            },
+            "open": {
+                "title": "Open an existing work",
+                "text": "Add a work folder you've already started to the shelf; no conversion needed.",
+                "foot": "Pick a folder"
+            }
+        }
     }
 }

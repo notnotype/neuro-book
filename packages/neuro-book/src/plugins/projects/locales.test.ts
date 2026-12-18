@@ -238,8 +238,10 @@ const AMOUNT_KEYS = new Set(["format.wordsTenThousand", "format.today"]);
 const RETRY_PREFIX = "open.retryTitle.";
 /** 字数指标的标题与说明：迁移之后才加的键（stats/local.md 输出 8），不在旧表里，由最后一条按指标声明核对。 */
 const METRICS_PREFIX = "metrics.";
+/** 模板建书台与空书架的文字（w00070 t05）：迁移之后新增，不在旧表里，另有用例核对两种语言键一致、不为空。 */
+const STUDIO_PREFIX = "studio.";
 /** 不在旧表里、另有用例核对的键。 */
-const notLegacy = (key: string): boolean => key.startsWith(RETRY_PREFIX) || key.startsWith(METRICS_PREFIX);
+const notLegacy = (key: string): boolean => key.startsWith(RETRY_PREFIX) || key.startsWith(METRICS_PREFIX) || key.startsWith(STUDIO_PREFIX);
 
 /** 复数形 `<键>_<类别>` 归到 `<键>`。 */
 const baseKey = (key: string): string => key.replace(/_(?:zero|one|two|few|many|other)$/u, "");
@@ -305,6 +307,16 @@ describe("nbook.projects 的目录", () => {
     it("errors 下的每个码都是 nbook.projects/projects 合同里某个方法声明的业务失败码", () => {
         const declared = new Set(Object.values(projectsRemoteContract.methods).flatMap((method) => Object.keys((method as {readonly errors?: Readonly<Record<string, unknown>>}).errors ?? {})));
         for (const code of Object.keys(BUSINESS_FAILURE_KEYS)) expect(declared.has(code)).toBe(true);
+    });
+
+    it("模板建书台的文字：两种语言的键一致，值都不为空", () => {
+        const studioKeys = (catalog: unknown): string[] => Object.keys(flattenCatalog(catalog as never)).filter((key) => key.startsWith(STUDIO_PREFIX)).sort();
+        expect(studioKeys(enUS)).toEqual(studioKeys(zhCN));
+        expect(studioKeys(zhCN).length).toBeGreaterThan(40);
+        for (const [locale, catalog] of Object.entries(CATALOGS)) {
+            const flat = flattenCatalog(catalog);
+            for (const key of studioKeys(catalog)) expect({locale, key, empty: flat[key] === ""}).toEqual({locale, key, empty: false});
+        }
     });
 
     it("字数指标的标题与说明：两边都有、恰好是声明里引用的键，且不为空", () => {

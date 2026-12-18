@@ -28,15 +28,19 @@ const props = withDefaults(defineProps<{
     view: ShelfView;
     sort: ShelfSort;
     activeId: string | null;
-    /** 作品目录（新作品建在这里），空书架的“新建作品”卡上写它。 */
+    /** 作品目录（新作品建在这里），书架末尾的“新建作品”占位上写它。 */
     library: string;
+    /** 空书架里是否有“体验样书”那一张（模板服务列得出示例书）。 */
+    sample?: boolean;
+    /** 样书正在装入：那张卡停用并写“正在装入…”。 */
+    sampleBusy?: boolean;
     /** 一部作品的封面图地址；没有封面为 null。 */
     coverSrc: (item: ShelfItem) => string | null;
     /** 本页的设置窗口开着：齿轮画成按下。 */
     settingsOpen?: boolean;
     /** 叠在案头看板娘上的贡献组件（`projects.desk`）；没有为 null。 */
     companion?: Component | null;
-}>(), {error: "", settingsOpen: false, companion: null});
+}>(), {error: "", settingsOpen: false, companion: null, sample: false, sampleBusy: false});
 
 const emit = defineEmits<{
     (event: "update:view", view: ShelfView): void;
@@ -49,6 +53,8 @@ const emit = defineEmits<{
     (event: "remove", id: string): void;
     (event: "create"): void;
     (event: "add-existing"): void;
+    /** 空书架的“体验样书”：一键装入示例书并打开。 */
+    (event: "create-sample"): void;
     (event: "retry"): void;
     /** 点了右上角的齿轮：宿主打开设置窗口。 */
     (event: "open-settings"): void;
@@ -168,6 +174,8 @@ defineExpose({focusShelf});
                         :now="now"
                         :cover-src="coverSrc"
                         :library="library"
+                        :sample="sample"
+                        :sample-busy="sampleBusy"
                         @update:active-id="emit('update:activeId', $event)"
                         @open="emit('open', $event)"
                         @open-new-window="emit('open-new-window', $event)"
@@ -175,6 +183,7 @@ defineExpose({focusShelf});
                         @remove="emit('remove', $event)"
                         @create="emit('create')"
                         @add-existing="emit('add-existing')"
+                        @create-sample="emit('create-sample')"
                     />
                     <ShelfList
                         v-else

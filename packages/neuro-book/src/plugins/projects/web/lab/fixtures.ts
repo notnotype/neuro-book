@@ -9,6 +9,8 @@ import type BookCard from "nbook/plugins/projects/web/components/BookCard.vue";
 import type WelcomePage from "nbook/plugins/projects/web/components/WelcomePage.vue";
 import type BookCover from "nbook/plugins/projects/web/components/BookCover.vue";
 import type ShelfList from "nbook/plugins/projects/web/components/ShelfList.vue";
+import type TemplateStudioDialog from "nbook/plugins/projects/web/components/TemplateStudioDialog.vue";
+import {BUILTIN_TEMPLATE_INFOS, EXTENSION_TEMPLATE_INFO} from "./studio-fixture-data";
 import type ProjectInfoDialog from "nbook/plugins/projects/web/components/ProjectInfoDialog.vue";
 import type FileBrowser from "nbook/plugins/projects/web/components/FileBrowser.vue";
 import type PathPickerDialog from "nbook/plugins/projects/web/components/PathPickerDialog.vue";
@@ -28,13 +30,15 @@ export const fixtures: LabFixture[] = [
             {id: "list", label: "列表视图", input: {props: page, model: {view: "list", sort: "words", activeId: null}}},
             {id: "one", label: "只有一部", input: {props: {...page, items: [second]}, model: {view: "cards", sort: "recent", activeId: second.id}}},
             {id: "no-record", label: "有作品但没有写作记录", input: {props: {...page, items: [SHELF_ITEMS[3]!]}, model: {view: "cards", sort: "recent", activeId: null}}},
-            {id: "empty", label: "空书架", input: {props: {...page, items: []}, model: {view: "cards", sort: "recent", activeId: null}}},
+            {id: "empty", label: "空书架（三张卡：新建、体验样书、打开已有）", input: {props: {...page, items: [], sample: true}, model: {view: "cards", sort: "recent", activeId: null}}},
+            {id: "empty-no-sample", label: "空书架（模板服务没有示例书：两张卡）", input: {props: {...page, items: []}, model: {view: "cards", sort: "recent", activeId: null}}},
+            {id: "empty-english", label: "空书架（英文界面）", input: {props: {...page, items: [], sample: true}, model: {view: "cards", sort: "recent", activeId: null}}},
             {id: "loading", label: "加载中", input: {props: {...page, status: "loading", items: []}, model: {view: "cards", sort: "recent", activeId: null}}},
             {id: "error", label: "取数失败", input: {props: {...page, status: "error", error: "书架没取到：服务端暂时不可用", items: []}, model: {view: "cards", sort: "recent", activeId: null}}},
             {id: "english", label: "英文界面", input: {props: {...page}, model: {view: "cards", sort: "recent", activeId: third.id}}},
             {id: "settings-open", label: "设置窗口开着：齿轮按下", input: {props: {...page, settingsOpen: true}, model: {view: "cards", sort: "recent", activeId: first.id}}},
         ],
-        load: async () => withProjectsText(createSubjectFixture<typeof BookshelfPage>((await import("nbook/plugins/projects/web/components/BookshelfPage.vue")).default, {events: ["continue", "open", "open-new-window", "edit", "remove", "create", "add-existing", "retry", "open-settings"], class: "h-full w-full", runtimeProps: await covers()})),
+        load: async () => withProjectsText(createSubjectFixture<typeof BookshelfPage>((await import("nbook/plugins/projects/web/components/BookshelfPage.vue")).default, {events: ["continue", "open", "open-new-window", "edit", "remove", "create", "create-sample", "add-existing", "retry", "open-settings"], class: "h-full w-full", runtimeProps: await covers()})),
     }),
     defineLabFixture<typeof ShelfDesk>({
         component: "ShelfDesk",
@@ -53,9 +57,11 @@ export const fixtures: LabFixture[] = [
         scenes: [
             {id: "grid", label: "几部作品", input: {props: {items: SHELF_ITEMS, now: SHELF_NOW, library: "/home/writer/Documents/NeuroBook"}, model: {activeId: first.id}}},
             {id: "many", label: "很多部", input: {props: {items: [...SHELF_ITEMS, ...SHELF_ITEMS].map((item, index) => ({...item, id: `${item.id}-${String(index)}`})), now: SHELF_NOW, library: "/home/writer/Documents/NeuroBook"}, model: {activeId: null}}},
-            {id: "empty", label: "空书架的两张卡", input: {props: {items: [], now: SHELF_NOW, library: "/home/writer/Documents/NeuroBook"}, model: {activeId: null}}},
+            {id: "empty", label: "空书架的三张卡", input: {props: {items: [], now: SHELF_NOW, library: "/home/writer/Documents/NeuroBook", sample: true}, model: {activeId: null}}},
+            {id: "empty-installing", label: "样书正在装入", input: {props: {items: [], now: SHELF_NOW, library: "/home/writer/Documents/NeuroBook", sample: true, sampleBusy: true}, model: {activeId: null}}},
+            {id: "empty-no-sample", label: "没有样书时两张卡", input: {props: {items: [], now: SHELF_NOW, library: "/home/writer/Documents/NeuroBook"}, model: {activeId: null}}},
         ],
-        load: async () => withProjectsText(createSubjectFixture<typeof ShelfCards>((await import("nbook/plugins/projects/web/components/ShelfCards.vue")).default, {events: ["open", "open-new-window", "edit", "remove", "create", "add-existing"], class: "w-full", runtimeProps: await covers()})),
+        load: async () => withProjectsText(createSubjectFixture<typeof ShelfCards>((await import("nbook/plugins/projects/web/components/ShelfCards.vue")).default, {events: ["open", "open-new-window", "edit", "remove", "create", "create-sample", "add-existing"], class: "w-full", runtimeProps: await covers()})),
     }),
     defineLabFixture<typeof BookCard>({
         component: "BookCard",
@@ -117,6 +123,18 @@ export const fixtures: LabFixture[] = [
             {id: "english", label: "英文界面", input: {props: {open: true, mode: "create"}, model: {location: "/Users/writer/Documents/NeuroBook"}}},
         ],
         load: async () => withProjectsText(createSubjectFixture<typeof ProjectInfoDialog>((await import("nbook/plugins/projects/web/components/ProjectInfoDialog.vue")).default, {events: ["submit", "cancel", "browse-location"], class: ""})),
+    }),
+    defineLabFixture<typeof TemplateStudioDialog>({
+        component: "TemplateStudioDialog",
+        scenes: [
+            {id: "pick", label: "择书格（内置五个模板）", input: {props: {open: true, templates: BUILTIN_TEMPLATE_INFOS}, model: {location: "/home/writer/Documents/NeuroBook"}}},
+            {id: "with-extension", label: "有插件扩展的模板（选项区在第二步）", input: {props: {open: true, templates: [...BUILTIN_TEMPLATE_INFOS, EXTENSION_TEMPLATE_INFO]}, model: {location: "/home/writer/Documents/NeuroBook"}}},
+            {id: "loading", label: "模板还在取", input: {props: {open: true, templates: null}, model: {location: "/home/writer/Documents/NeuroBook"}}},
+            {id: "error", label: "模板取失败", input: {props: {open: true, templates: null, templatesError: "取不到作品模板：服务端暂时不可用"}, model: {location: "/home/writer/Documents/NeuroBook"}}},
+            {id: "failed", label: "创建失败（页脚状态行）", input: {props: {open: true, templates: BUILTIN_TEMPLATE_INFOS, status: "模板初始化失败，没有建出作品：磁盘已满"}, model: {location: "/home/writer/Documents/NeuroBook"}}},
+            {id: "english", label: "英文界面", input: {props: {open: true, templates: [...BUILTIN_TEMPLATE_INFOS, EXTENSION_TEMPLATE_INFO]}, model: {location: "/Users/writer/Documents/NeuroBook"}}},
+        ],
+        load: async () => withProjectsText(createSubjectFixture<typeof TemplateStudioDialog>((await import("nbook/plugins/projects/web/components/TemplateStudioDialog.vue")).default, {events: ["submit", "install-sample", "cancel", "browse-location", "retry-templates", "quick-blank"], class: ""})),
     }),
     defineSubjectFixture<typeof FileBrowser>({
         component: "FileBrowser",
