@@ -242,7 +242,7 @@ const inputLabel = computed(() => {
         v-else
         :id="domId"
         role="treeitem"
-        class="explorer-row flex w-full min-w-0 cursor-default select-none items-center gap-1 rounded-[var(--radius-control)] pr-2 transition-colors [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"
+        class="explorer-row flex w-full min-w-0 cursor-default select-none items-center gap-1.5 rounded-[var(--radius-control)] pr-2 transition-colors [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"
         :class="[
             row.kind === 'root' ? 'explorer-row--root' : 'text-sm',
             row.kind === 'entry' && (row.type === 'missing' || row.cut) ? 'opacity-60' : '',
@@ -280,7 +280,7 @@ const inputLabel = computed(() => {
             @click.stop="expandable ? emit('press', $event, 'twisty') : emit('press', $event, 'row')"
         >
             <span v-if="problem?.kind === 'loading'" class="i-lucide-loader-circle h-3.5 w-3.5 animate-spin text-[var(--text-muted)]" data-explorer-loading></span>
-            <span v-else-if="expandable" class="i-lucide-chevron-right h-3.5 w-3.5 transition-transform [transition-duration:var(--motion-move)] [transition-timing-function:var(--ease-layout)]" :class="expanded ? 'rotate-90' : ''"></span>
+            <span v-else-if="expandable" class="i-lucide-chevron-right h-3.5 w-3.5 text-[var(--text-muted)] transition-transform [transition-duration:var(--motion-move)] [transition-timing-function:var(--ease-layout)]" :class="expanded ? 'rotate-90' : ''"></span>
         </span>
         <span v-if="session !== null" class="i-lucide-message-square h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true"></span>
         <FileIcon v-else-if="icon" :icon="icon" />
@@ -328,11 +328,17 @@ const inputLabel = computed(() => {
  * 文字，焦点在别处（编辑区、对话框）是比悬停深一档的灰底。看的是 `:focus-within`：内联输入框也在树里，编辑时仍算树有焦点。
  */
 .explorer-row {
-    color: var(--text-main);
+    color: var(--text-secondary);
 }
 
 .explorer-row:hover {
     background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.explorer-row[data-explorer-current] {
+    color: var(--text-main);
+    font-weight: var(--weight-medium);
 }
 
 .explorer-row[aria-selected="true"] {

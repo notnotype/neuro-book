@@ -105,7 +105,8 @@ test("验收 11：编辑器里打 `:开` 回车插入表情；工具栏的“表
     await page.keyboard.press("Control+s");
     await expect.poll(() => readFile(file, "utf8")).toBe("写完啦:lyra/开心:\n\n今天很开心\n");
 
-    // 工具栏的“表情”：锚在光标，点一下插在光标处、关上，焦点回正文。
+    // 工具栏的“表情”：锚在光标，点一下插在光标处、关上，焦点回正文。先经 Tab 栏 Aa 展开融合工具条。
+    await page.locator("[data-editor-group-head-active] [data-editor-toolbar-toggle]").click();
     await prose.locator("p").nth(1).click();
     await page.keyboard.press("End");
     await editorStickerButton(page).click();

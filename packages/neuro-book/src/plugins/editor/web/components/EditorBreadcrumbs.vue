@@ -247,8 +247,8 @@ watch(() => props.focusSeq, (next, previous) => {
     align-items: center;
     gap: 2px;
     min-width: 0;
-    height: 26px;
-    padding-inline: 8px;
+    height: 28px;
+    padding-inline: 10px;
     overflow: hidden;
     font-size: var(--text-xs);
     color: var(--text-secondary);
@@ -258,9 +258,10 @@ watch(() => props.focusSeq, (next, previous) => {
 
 .editor-crumbs__separator {
     flex: none;
-    width: 14px;
-    height: 14px;
+    width: 13px;
+    height: 13px;
     color: var(--text-muted);
+    opacity: 0.65;
 }
 
 .editor-crumbs__segment {

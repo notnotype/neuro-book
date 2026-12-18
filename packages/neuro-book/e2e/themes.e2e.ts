@@ -590,6 +590,8 @@ test.describe("可读性", () => {
                 for (const selector of ["[data-welcome-title]", "[data-welcome-stats]", ".welcome-page__description", "[data-welcome-shelf]", "[data-activity-item=\"nbook.settings\"]", "[data-explorer-row=\"project://notes\"] [data-explorer-label]", "[data-status-project]", "[data-titlebar-menu-entry]"]) await check(selector);
                 await openFile(page, "contrast.md");
                 await expect(prose(page)).toBeVisible();
+                // 展开融合单行工具条以同时核验面包屑文字对比度。
+                await activeHead(page).locator("[data-editor-toolbar-toggle]").click();
                 for (const selector of ["[data-editor-group-active] [data-editor-prose] p", "[data-editor-group-active] [data-editor-prose] blockquote p", "[data-editor-group-active] [data-editor-prose] a", "[data-editor-group-active] [data-editor-prose] mark", "[data-editor-breadcrumbs] .editor-crumbs__label"]) await check(selector);
                 console.log(report.join("\n"));
             });
@@ -635,6 +637,7 @@ test.describe("可读性", () => {
             for (const selector of ["[data-welcome-stats]", ".welcome-page__description", "[data-welcome-shelf]", "[data-activity-item=\"nbook.settings\"]", "[data-explorer-row=\"project://notes\"] [data-explorer-label]", "[data-status-project]", "[data-titlebar-menu-entry]"]) await check(selector);
             await openFile(page, "contrast.md");
             await expect(prose(page)).toBeVisible();
+            await activeHead(page).locator("[data-editor-toolbar-toggle]").click();
             for (const selector of ["[data-editor-group-active] [data-editor-prose] p", "[data-editor-group-active] [data-editor-prose] blockquote p", "[data-editor-group-active] [data-editor-prose] a", "[data-editor-group-active] [data-editor-prose] mark", "[data-editor-breadcrumbs] .editor-crumbs__label"]) await check(selector);
             // 侧栏下角：文件多到列表压在图上时，压在图上的那几行也读得动。收起会话分节，让文件树伸到下面。
             await collapseSection(page, "sessions");

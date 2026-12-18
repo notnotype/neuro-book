@@ -1438,7 +1438,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 </template>
                 <template #head="{panelId, idPrefix}">
                     <template v-if="renderedDoc.panels[panelId]?.role === 'editor'">
-                        <component :is="editorArea.head" v-if="editorArea !== null" :key="editorArea.id" :panel-id="panelId" :dragging-tab="dragPlaceholder" :frame-actions="editorFrameActions(panelId)" />
+                        <component :is="editorArea.head" v-if="editorArea !== null" :key="editorArea.id" :panel-id="panelId" :dragging-tab="dragPlaceholder" :frame-actions="editorFrameActions(panelId)" :focus="focusEditor" />
                     </template>
                     <WorkbenchPanelHead v-else v-bind="toolHeadProps(panelId, idPrefix)" v-on="toolHeadEvents(panelId)" @vue:mounted="onHeadMounted(panelId)">
                         <template v-if="headActions.has(panelId)" #actions>

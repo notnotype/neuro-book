@@ -5,7 +5,7 @@
  */
 import {Banner, Button, Kbd, OverlayScrollbar} from "@notnotype/nb-ui/components";
 import type {BannerTone} from "@notnotype/nb-ui/components";
-import {computed, inject, provide, useTemplateRef} from "vue";
+import {computed, inject, provide, ref, useTemplateRef, watch} from "vue";
 
 import {useText} from "@notnotype/nb-ui/text-port";
 import NeuroBookMark from "nbook/ui/brand/NeuroBookMark.vue";
@@ -20,7 +20,7 @@ import {useEditorText} from "../text";
 import {fileIconForName} from "nbook/ui/file-icons/file-icons";
 
 import {schemeTitle} from "nbook/plugins/files/shared/contracts";
-import {CODE_EDITOR, editorImmersiveKey, editorToolbarSlotKey, MARKDOWN_EDITOR} from "../../shared/contracts";
+import {CODE_EDITOR, editorImmersiveKey, editorMenusKey, editorToolbarSlotKey, MARKDOWN_EDITOR} from "../../shared/contracts";
 import {createWheelAccumulator} from "nbook/shared/wheel-steps";
 import {editorWheelZoomKey, wheelZoomTarget} from "../wheel-zoom";
 
@@ -78,10 +78,23 @@ const binding = computed(() => (props.tabId !== null && mounted.value ? props.ar
 const writable = computed(() => props.tabId !== null && mounted.value && props.area.tabWritable(props.tabId));
 const active = computed(() => props.area.groups.activeGroup.value === ownGroup.value);
 
+const editorMenus = inject(editorMenusKey, null);
+/** Markdown 文件默认收起面包屑以保持 2 层极简顶栏（70px）；打开工具栏或经命令聚焦面包屑时轻呈现。 */
+const markdownBreadcrumbsRevealed = ref(false);
+const showFileBreadcrumbs = computed(() => {
+    if (!props.breadcrumbs) return false;
+    const currentTab = activeTab.value;
+    if (currentTab === null || currentTab.kind === "page") return false;
+    if (currentTab.editor !== MARKDOWN_EDITOR) return true;
+    // 未经编辑器插件注入 menus（组件单测）时保持显示；运行时跟随工具栏开关或显式聚焦面包屑命令。
+    if (editorMenus === null) return true;
+    return editorMenus.toolbarVisible.value || markdownBreadcrumbsRevealed.value;
+});
+
 /** 面包屑的段（输出 60）：活动标签是文件时，根 › 目录 › 文件；页面标签与空组没有。 */
 const crumbs = computed((): {segments: BreadcrumbSegment[]; parent: string | null} => {
     const tab = activeTab.value;
-    if (!props.breadcrumbs || tab === null || tab.kind === "page") return {segments: [], parent: null};
+    if (!showFileBreadcrumbs.value || tab === null || tab.kind === "page") return {segments: [], parent: null};
     const {scheme, path} = addressOf(tab.address);
     const parts = path.split("/");
     const rootLabel = scheme === "project" ? (props.workTitle ?? t("root.project")) : scheme === "user" ? t("root.user") : port.t(schemeTitle(scheme));
@@ -114,6 +127,21 @@ const returnFocus = (): void => {
     else window.document.querySelector<HTMLElement>(`[data-editor-group-head="${CSS.escape(ownGroup.value)}"] [data-editor-tab][aria-selected="true"]`)?.focus();
 };
 const crumbFocus = computed(() => (props.area.breadcrumbFocus.value?.group === ownGroup.value ? props.area.breadcrumbFocus.value.seq : 0));
+watch(crumbFocus, (next, previous) => {
+    if (next !== previous && next > 0) markdownBreadcrumbsRevealed.value = true;
+});
+watch(() => activeTab.value?.id ?? null, () => {
+    markdownBreadcrumbsRevealed.value = false;
+});
+const onBreadcrumbEscape = (): void => {
+    markdownBreadcrumbsRevealed.value = false;
+    returnFocus();
+};
+const hasToolbarInChrome = computed(() => {
+    const currentTab = activeTab.value;
+    return editorMenus !== null && editorMenus.toolbarVisible.value && editorMenus.toolbarPlacement.value === "merged" && currentTab !== null && currentTab.kind === "file" && currentTab.editor === MARKDOWN_EDITOR;
+});
+const hasChromeRow = computed(() => crumbs.value.segments.length > 0 || pageCrumbs.value.length > 0 || hasToolbarInChrome.value);
 
 type GroupBanner = {readonly tone: BannerTone; readonly text: string; readonly actions: ReadonlyArray<{readonly id: string; readonly label: string; readonly run: () => void}>};
 
@@ -227,8 +255,13 @@ provide(editorImmersiveKey, computed(() => props.focus));
         @focusout="root.onFocusOut"
         @pointerdown="root.onPointerDown"
     >
-        <!-- 沉浸写作只隐藏不卸载：工具条槽是控件的传送目标，切回 IDE 时面包屑与槽保持原样。控件自己按 `editorImmersiveKey` 不画工具条（行内画法不在这一行里）。 -->
-        <div v-show="!focus" class="flex min-w-0 shrink-0 items-center bg-[var(--panel-surface)]" :data-editor-chrome-hidden="focus ? '' : undefined">
+        <!-- 沉浸写作只隐藏不卸载：工具条槽是控件的传送目标，切回 IDE 时面包屑与槽保持原样。无面包屑且工具栏收起时退为 0px，保证默认 2 层极简顶栏（70px）。 -->
+        <div
+            v-show="!focus"
+            class="editor-group__chrome flex min-w-0 shrink-0 items-center bg-[var(--panel-surface)]"
+            :class="{'editor-group__chrome--visible': hasChromeRow}"
+            :data-editor-chrome-hidden="focus ? '' : undefined"
+        >
             <EditorBreadcrumbs
                 v-if="crumbs.segments.length > 0"
                 class="min-w-0 flex-[1_1_160px]"
@@ -239,13 +272,10 @@ provide(editorImmersiveKey, computed(() => props.focus));
                 :focus-seq="crumbFocus"
                 @open="(address: string) => void area.open(address, {mode: 'preview', group: ownGroup, reveal: 'cursor'})"
                 @reveal="(binding: string, version: number, id: string) => void area.handleOf(ownGroup)?.revealHeading?.(binding, version, id)"
-                @escape="returnFocus"
+                @escape="onBreadcrumbEscape"
             />
             <EditorPageBreadcrumbs v-else-if="pageCrumbs.length > 0" class="min-w-0 flex-[1_1_160px]" :items="pageCrumbs" :focus-seq="crumbFocus" @escape="returnFocus" />
             <div ref="toolbarSlot" class="flex min-w-0 shrink" data-editor-toolbar-slot></div>
-        </div>
-        <div class="relative h-0.5 shrink-0 overflow-hidden" aria-hidden="true">
-            <div v-if="current && area.progress(ownGroup)" class="editor-group__progress absolute inset-y-0 w-1/3 bg-[var(--accent-main)]" data-editor-progress></div>
         </div>
         <!-- 进度条本身只是装饰：同一时刻给读屏一句可播报的“正在读取”。 -->
         <p v-if="current && area.progress(ownGroup)" class="sr-only" role="status">{{ t("area.loading") }}</p>
@@ -255,6 +285,9 @@ provide(editorImmersiveKey, computed(() => props.focus));
             </template>
         </Banner>
         <div class="relative min-h-7 flex-1" :aria-busy="current && area.progress(ownGroup) ? 'true' : undefined" data-editor-content>
+            <div v-if="current && area.progress(ownGroup)" class="pointer-events-none absolute inset-x-0 top-0 z-[2] h-0.5 overflow-hidden" aria-hidden="true">
+                <div class="editor-group__progress absolute inset-y-0 w-1/3 bg-[var(--accent-main)]" data-editor-progress></div>
+            </div>
             <div v-if="showsScene" class="editor-group__scene" aria-hidden="true" data-editor-scene></div>
             <div v-if="tabId === null" class="editor-group__empty" data-editor-empty>
                 <NeuroBookMark class="editor-group__mark" decorative />
@@ -308,6 +341,10 @@ provide(editorImmersiveKey, computed(() => props.focus));
 </template>
 
 <style scoped>
+.editor-group__chrome--visible {
+    box-shadow: inset 0 calc(-1 * var(--border-w)) 0 color-mix(in srgb, var(--divider) 45%, transparent);
+}
+
 /* 变量名见 src/ui/theme/skin-vars.ts。没有场景的主题不写 data-nb-skin-scene，这一层不占地方。 */
 .editor-group__scene {
     display: none;

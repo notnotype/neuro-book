@@ -435,10 +435,10 @@ test("标签栏的样子：条底比正文低一档、活动标签与正文同�
     for (const name of ["a", "b", "c", "d"]) await item(page, `project://notes/${name}.md`).dblclick();
     await expect(labels(page)).toHaveText(["a.md", "b.md", "c.md", "d.md"]);
     const style = () => page.locator("[data-editor-group-head-active]").evaluate((group) => {
-        // 用同一套变量算出的参照色：组件读主题角色，这里按 editor.md 输出 53 的配方另算一遍。
+        // 用同一套变量算出的参照色：组件读主题角色 `--editor-tabs-surface`（由侧栏底与稿纸底温和混色，亮暗都不反白）。
         const probe = document.createElement("div");
         group.append(probe);
-        probe.style.background = "color-mix(in srgb, var(--panel-surface) 93%, var(--text-main))";
+        probe.style.background = "color-mix(in srgb, var(--bg-sidebar) 65%, var(--panel-surface))";
         const mixed = getComputedStyle(probe).backgroundColor;
         probe.style.background = "var(--panel-surface)";
         const panel = getComputedStyle(probe).backgroundColor;
@@ -1295,6 +1295,9 @@ test("面包屑：作品名 › 目录 › 文件 › 标题；点目录列出�
     await closeAll(page);
     await item(page, "project://notes/outline.md").dblclick();
     const crumbs = page.locator("[data-editor-group-active] [data-editor-breadcrumbs]");
+    // 方案 A 默认 2 层顶栏：点 Tab 栏右端 Aa 展开融合条后呈现面包屑与格式工具条。
+    await expect(crumbs).toHaveCount(0);
+    await page.locator("[data-editor-group-head-active] [data-editor-toolbar-toggle]").click();
     const segments = crumbs.locator("[data-breadcrumb-segment]");
     await expect(segments).toHaveCount(4);
     expect(await segments.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-breadcrumb-segment")))).toEqual(["root", "dir", "file", "heading"]);

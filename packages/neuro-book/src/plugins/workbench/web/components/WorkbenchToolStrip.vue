@@ -440,7 +440,7 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
     height: 100%;
     min-height: 0;
     padding-block: var(--space-1);
-    background: var(--skin-activitybar-surface, var(--panel-surface));
+    background: var(--skin-activitybar-surface, var(--shell-tool-surface, var(--panel-surface)));
 }
 
 /* 书脊首尾的两条（docs/specs/theme/skins.md 输出 7）。主题没写时高度是 0，和没有一样。只画在左轨（活动栏）上：书脊是活动栏的装饰。 */
@@ -522,17 +522,21 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
     flex: 0 0 auto;
     border-radius: var(--radius-control);
     color: var(--skin-activitybar-foreground, var(--text-muted));
+    opacity: 0.84;
     /* 条目也是拖动源：触摸按住起拖。 */
     touch-action: none;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), opacity var(--motion-fast) var(--ease-layout);
 }
 
 .workbench-tool-strip .workbench-tool-strip__item:hover {
     background: var(--skin-activitybar-hover, var(--bg-hover));
     color: var(--skin-activitybar-active, var(--text-main));
+    opacity: 1;
 }
 
 .workbench-tool-strip .workbench-tool-strip__item--active {
     color: var(--skin-activitybar-active, var(--accent-text));
+    opacity: 1;
 }
 
 /* 按下的入口自己不画底：底是下面这个块，悬停时也不另画一层。 */
@@ -551,7 +555,7 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
     left: 0;
     z-index: -1;
     border-radius: var(--radius-control);
-    background: var(--skin-activitybar-hover, var(--bg-hover));
+    background: var(--skin-activitybar-hover, var(--accent-bg));
     opacity: 0;
     pointer-events: none;
 }
@@ -579,6 +583,7 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
 .workbench-tool-strip .workbench-tool-strip__item--pressed {
     background: var(--skin-activitybar-hover, var(--bg-hover));
     color: var(--skin-activitybar-active, var(--text-main));
+    opacity: 1;
 }
 
 /*

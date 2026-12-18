@@ -193,11 +193,13 @@ const idOf = (key: string): string => tabOf(key).id;
 .editor-tabs :deep(.nb-tab-frame.is-active) {
     background: var(--panel-surface);
     color: var(--text-main);
+    box-shadow: inset 0 1.5px 0 color-mix(in srgb, var(--accent-main) 42%, transparent);
 }
 
-/* 不是活动组：活动标签仍是正文色的一块，文字降为次级色。 */
+/* 不是活动组：活动标签仍是正文色的一块，文字降为次级色，去掉顶部青黛细线。 */
 .editor-tabs:not([data-group-active]) :deep(.nb-tab-frame.is-active) {
     color: var(--text-secondary);
+    box-shadow: none;
 }
 
 /* 开放式分隔线：同一行相邻标签之间 1px，上下各留四分之一；活动或悬停标签的两侧不画（输出 53）。 */

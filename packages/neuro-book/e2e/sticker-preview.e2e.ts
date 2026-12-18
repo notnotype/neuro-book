@@ -146,6 +146,7 @@ test("输出 46：编辑器里单击表情打开大图；关上后焦点回到�
 
 test("输出 46：选择器底部“查看大图”打开预览，面板不收起；Esc 先关预览、焦点回到打开前的搜索框，再按 Esc 才关面板", async ({page}) => {
     await openFile(page);
+    await page.locator("[data-editor-group-head-active] [data-editor-toolbar-toggle]").click();
     const prose = page.locator("[data-editor-group-active] [data-editor-kind=\"nbook.editor.markdown\"]:visible [data-editor-prose]");
     await prose.locator("p").nth(1).click();
     await page.locator("[data-editor-group-active] .markdown-toolbar").getByRole("button", {name: "表情", exact: true}).click();

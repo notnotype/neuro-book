@@ -810,7 +810,8 @@ test.describe("产品页", () => {
             };
             return [
                 ...read("[data-workbench-shell]", {"background-color": "--shell-ground", "color": "--text-main", "font-family": "--font-ui"}),
-                ...read(`[data-shell-card="${section}"]`, {"background-color": "--panel-surface"}),
+                ...read(`[data-shell-card="${section}"]`, {"background-color": "--shell-tool-surface"}),
+                ...read('[data-shell-card][data-panel-role="editor"]', {"background-color": "--panel-surface"}),
                 // 展开着的分节标题是主字色，收成标题行时退成次要字色（输出 20，w00026 t29）。
                 ...read(`[data-panel-head="${section}"] h2`, {"color": "--text-main"}),
                 ...read("[data-workbench-status-bar]", {"background-color": "--shell-chrome-surface", "border-top-color": "--shell-chrome-line", "color": "--text-secondary"}),

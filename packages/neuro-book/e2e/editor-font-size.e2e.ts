@@ -135,7 +135,8 @@ test("桌面里：Ctrl+滚轮在 Markdown 编辑器与源码编辑器上改各�
     await ctrlWheel(page, prose(page), 100);
     await expect.poll(() => markdownSize(page)).toBe("17px");
     await expect.poll(userLayer).toEqual({});
-    // 落在 Markdown 的工具栏上也改同一项（工具栏在控件的滚动容器之外）。
+    // 落在 Markdown 的工具栏上也改同一项（工具栏在控件的滚动容器之外）：先点 Aa 展开融合条。
+    await page.locator("[data-editor-group-head-active] [data-editor-toolbar-toggle]").click();
     const toolbar = page.locator("[data-editor-group-active] .markdown-toolbar");
     await expect(toolbar).toBeVisible();
     await ctrlWheel(page, toolbar, -100);
@@ -145,7 +146,7 @@ test("桌面里：Ctrl+滚轮在 Markdown 编辑器与源码编辑器上改各�
     expect(await codeSize(page)).toBe("14px");
     await ctrlWheel(page, monaco(page), -100);
     await expect.poll(() => codeSize(page)).toBe("15px");
-    await expect.poll(userLayer).toEqual({"nbook.editor/markdown.fontSize": 18, "nbook.editor/code.fontSize": 15});
+    await expect.poll(userLayer).toEqual({"nbook.editor/markdown.fontSize": 18, "nbook.editor/code.fontSize": 15, "nbook.editor/markdownToolbar": true});
 });
 
 test("桌面里：源码编辑器上的 Ctrl+滚轮不顺便把代码滚走（捕获阶段先于 Monaco 自己的滚动监听拦下）", async ({page}) => {

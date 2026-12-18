@@ -26,6 +26,8 @@ type Props = {
     draggingTab?: string | null;
     /** 外壳的框架按钮（浮动窗的“回到停靠”），画在标题动作之后。 */
     frameActions?: ReadonlyArray<PanelFrameControl>;
+    /** Markdown 格式工具栏一键展开/收起按钮（`Aa`，复用 `TOGGLE_TOOLBAR_COMMAND`）；非 Markdown 或沉浸态为 null；编辑组窄到标题动作收起时同步隐藏，优先让位给标签条。 */
+    toolbarToggle?: {readonly active: boolean; readonly label: string} | null;
 };
 
 type Emits = {
@@ -35,6 +37,8 @@ type Emits = {
     (event: "title-action", key: string): void;
     /** 点了标签菜单的一项：交出被右击的标签 id 与项的 key，由宿主执行。 */
     (event: "tab-menu", tabId: string, key: string): void;
+    /** 点了 Tab 栏右端的格式工具栏快捷开关（Aa）。 */
+    (event: "toggle-toolbar"): void;
 };
 ```
 
