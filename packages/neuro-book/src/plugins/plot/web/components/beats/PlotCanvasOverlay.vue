@@ -40,9 +40,47 @@ const text = usePlotText();
 const port = useText();
 
 const dialogRef = ref<HTMLElement | null>(null);
+const headLeftRef = ref<HTMLElement | null>(null);
+const headRightRef = ref<HTMLElement | null>(null);
+const fusedStartPad = ref(232);
+const fusedEndPad = ref(108);
 
 const isOpen = computed(() => props.controller.open.value);
 const mode = computed(() => props.controller.mode.value);
+const hasBanner = computed(() => props.beatsStore.error.value !== null || readonlyReason.value !== null);
+/** 快照就绪、无提示横幅且处于单视图时，把浮层模式切换与动作以零卸载悬浮层融合进子视图的 44px 顶栏，避免双层 86px 顶栏同时保持切换焦点稳定。 */
+const fusedSingleHead = computed(
+    () => props.reads.connection.value !== "no-project" && props.beatsStore.snapshot.value !== null && mode.value !== "dual" && !hasBanner.value,
+);
+
+const shellStyle = computed(() => (
+    fusedSingleHead.value
+        ? {
+            "--pco-head-start-pad": `${fusedStartPad.value}px`,
+            "--pco-head-end-pad": `${fusedEndPad.value}px`,
+        }
+        : undefined
+));
+
+let headObserver: ResizeObserver | null = null;
+function measureFusedHead(): void {
+    const leftW = headLeftRef.value?.offsetWidth ?? 0;
+    const rightW = headRightRef.value?.offsetWidth ?? 0;
+    if (leftW > 0) fusedStartPad.value = Math.ceil(leftW) + 24;
+    if (rightW > 0) fusedEndPad.value = Math.ceil(rightW) + 24;
+}
+watch([isOpen, fusedSingleHead], () => {
+    if (!isOpen.value) return;
+    void nextTick(() => {
+        measureFusedHead();
+        headObserver?.disconnect();
+        if (typeof ResizeObserver === "function") {
+            headObserver = new ResizeObserver(measureFusedHead);
+            if (headLeftRef.value) headObserver.observe(headLeftRef.value);
+            if (headRightRef.value) headObserver.observe(headRightRef.value);
+        }
+    });
+});
 
 const modeOptions = computed<SegmentedControlOption[]>(() => [
     {value: "causal-net", label: text("overlay.modeCausalNet")},
@@ -152,6 +190,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
     window.removeEventListener("keydown", onWindowKeydown);
+    headObserver?.disconnect();
 });
 
 function handleScrimClick(): void {
@@ -209,15 +248,21 @@ function handleArrangeOpenNet(beatId: string | null): void {
                 <section
                     ref="dialogRef"
                     class="pco-shell"
+                    :class="{'is-fused-head': fusedSingleHead}"
+                    :style="shellStyle"
                     role="dialog"
                     aria-modal="true"
                     :aria-label="text('overlay.title')"
                     tabindex="-1"
                     :data-plot-canvas-mode="mode"
                 >
-                    <header class="pco-head" data-plot-canvas-head>
-                        <div class="pco-head-left">
-                            <span class="pco-title">
+                    <header
+                        class="pco-head"
+                        :class="{'is-dual': mode === 'dual', 'is-fused': fusedSingleHead}"
+                        :data-plot-canvas-head="fusedSingleHead ? undefined : ''"
+                    >
+                        <div ref="headLeftRef" class="pco-head-left">
+                            <span v-if="!fusedSingleHead" class="pco-title">
                                 <span class="i-lucide-network pco-title-ico" aria-hidden="true" />
                                 <span>{{ text("overlay.title") }}</span>
                             </span>
@@ -225,30 +270,51 @@ function handleArrangeOpenNet(beatId: string | null): void {
                                 :model-value="mode"
                                 :options="modeOptions"
                                 size="xs"
+                                variant="pill"
                                 :aria-label="text('overlay.modeSwitch')"
                                 data-plot-canvas-modes
                                 @update:model-value="handleModeChange"
                             />
                         </div>
-                        <div class="pco-head-right">
-                            <Button
-                                size="xs"
-                                variant="ghost"
-                                icon-class="i-lucide-panel-top"
-                                data-plot-canvas-to-tab
-                                @click="handleMoveToTab"
-                            >
-                                {{ text("overlay.moveToTab") }}
-                            </Button>
-                            <Button
-                                size="xs"
-                                variant="ghost"
-                                icon-class="i-lucide-columns-2"
-                                data-plot-canvas-split-right
-                                @click="handleSplitRight"
-                            >
-                                {{ text("overlay.splitRight") }}
-                            </Button>
+                        <div ref="headRightRef" class="pco-head-right">
+                            <template v-if="fusedSingleHead">
+                                <IconButton
+                                    size="xs"
+                                    icon-class="i-lucide-panel-top"
+                                    :aria-label="text('overlay.moveToTab')"
+                                    :title="text('overlay.moveToTab')"
+                                    data-plot-canvas-to-tab
+                                    @click="handleMoveToTab"
+                                />
+                                <IconButton
+                                    size="xs"
+                                    icon-class="i-lucide-columns-2"
+                                    :aria-label="text('overlay.splitRight')"
+                                    :title="text('overlay.splitRight')"
+                                    data-plot-canvas-split-right
+                                    @click="handleSplitRight"
+                                />
+                            </template>
+                            <template v-else>
+                                <Button
+                                    size="xs"
+                                    variant="ghost"
+                                    icon-class="i-lucide-panel-top"
+                                    data-plot-canvas-to-tab
+                                    @click="handleMoveToTab"
+                                >
+                                    {{ text("overlay.moveToTab") }}
+                                </Button>
+                                <Button
+                                    size="xs"
+                                    variant="ghost"
+                                    icon-class="i-lucide-columns-2"
+                                    data-plot-canvas-split-right
+                                    @click="handleSplitRight"
+                                >
+                                    {{ text("overlay.splitRight") }}
+                                </Button>
+                            </template>
                             <IconButton
                                 size="xs"
                                 icon-class="i-lucide-x"
@@ -291,6 +357,7 @@ function handleArrangeOpenNet(beatId: string | null): void {
                                     :initial-direction="props.controller.netDirection.value"
                                     :readonly="isReadonly"
                                     :readonly-reason="readonlyReason"
+                                    :embedded="fusedSingleHead"
                                     @update:world="(w) => (props.controller.worldId.value = w)"
                                     @update:direction="(d) => (props.controller.netDirection.value = d)"
                                     @open-arrange="handleNetOpenArrange"
@@ -304,6 +371,7 @@ function handleArrangeOpenNet(beatId: string | null): void {
                                     :initial-layout="props.controller.arrangeLayout.value"
                                     :readonly="isReadonly"
                                     :readonly-reason="readonlyReason"
+                                    :embedded="fusedSingleHead"
                                     @update:direction="(d) => (props.controller.arrangeDirection.value = d)"
                                     @update:layout="(l) => (props.controller.arrangeLayout.value = l)"
                                     @open-causal-net="handleArrangeOpenNet"
@@ -320,6 +388,7 @@ function handleArrangeOpenNet(beatId: string | null): void {
                                                 :initial-direction="props.controller.netDirection.value"
                                                 :readonly="isReadonly"
                                                 :readonly-reason="readonlyReason"
+                                                compact-head
                                                 @update:world="(w) => (props.controller.worldId.value = w)"
                                                 @update:direction="(d) => (props.controller.netDirection.value = d)"
                                                 @open-arrange="handleNetOpenArrange"
@@ -335,6 +404,7 @@ function handleArrangeOpenNet(beatId: string | null): void {
                                                 :initial-side-open="false"
                                                 :readonly="isReadonly"
                                                 :readonly-reason="readonlyReason"
+                                                compact-head
                                                 @update:direction="(d) => (props.controller.arrangeDirection.value = d)"
                                                 @update:layout="(l) => (props.controller.arrangeLayout.value = l)"
                                                 @open-causal-net="handleArrangeOpenNet"
@@ -359,12 +429,13 @@ function handleArrangeOpenNet(beatId: string | null): void {
     align-items: center;
     justify-content: center;
     padding: 12px;
-    background: color-mix(in srgb, var(--bg-overlay, var(--text-main)) 34%, transparent);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
+    background: var(--overlay-bg);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
 }
 
 .pco-shell {
+    position: relative;
     display: flex;
     flex-direction: column;
     width: min(92vw, 1760px);
@@ -374,11 +445,11 @@ function handleArrangeOpenNet(beatId: string | null): void {
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    border: var(--border-w) solid var(--border-color);
-    border-radius: var(--radius-lg, 12px);
+    border: var(--border-w) solid var(--glass-border);
+    border-radius: var(--radius-dialog);
     background: var(--bg-main);
     color: var(--text-main);
-    box-shadow: var(--shadow-lg);
+    box-shadow: var(--elevation-dialog);
     outline: none;
 }
 
@@ -391,7 +462,32 @@ function handleArrangeOpenNet(beatId: string | null): void {
     height: 42px;
     padding-inline: var(--space-3);
     border-bottom: var(--border-w) solid var(--divider);
-    background: var(--bg-panel);
+    background: var(--shell-tool-surface, var(--bg-panel));
+}
+
+.pco-head.is-dual {
+    height: 38px;
+}
+
+.pco-head.is-fused {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    height: 44px;
+    padding-inline: 12px;
+    border-bottom: none;
+    background: transparent;
+    pointer-events: none;
+    z-index: 20;
+}
+
+.pco-head.is-fused .pco-head-left,
+.pco-head.is-fused .pco-head-right {
+    pointer-events: auto;
+}
+
+.pco-head.is-fused .pco-head-right {
+    gap: 2px;
 }
 
 .pco-head-left,
@@ -488,14 +584,20 @@ function handleArrangeOpenNet(beatId: string | null): void {
     overflow: hidden;
 }
 
-.pco-fade-enter-active,
-.pco-fade-leave-active {
-    transition: opacity var(--motion-fast) var(--ease-out);
+.pco-fade-enter-active {
+    transition: opacity var(--motion-dialog) var(--ease-layout);
 }
 
-.pco-fade-enter-active .pco-shell,
+.pco-fade-leave-active {
+    transition: opacity var(--motion-dialog-leave) var(--ease-layout);
+}
+
+.pco-fade-enter-active .pco-shell {
+    transition: transform var(--motion-dialog) var(--ease-layout), opacity var(--motion-dialog) var(--ease-layout);
+}
+
 .pco-fade-leave-active .pco-shell {
-    transition: transform var(--motion-fast) var(--ease-out), opacity var(--motion-fast) var(--ease-out);
+    transition: transform var(--motion-dialog-leave) var(--ease-layout), opacity var(--motion-dialog-leave) var(--ease-layout);
 }
 
 .pco-fade-enter-from,

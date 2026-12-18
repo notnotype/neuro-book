@@ -152,9 +152,9 @@ function onRowKeydown(ev: KeyboardEvent, beatId: string) {
                 @mouseenter="emit('hover', row.beatId)"
                 @mouseleave="emit('hover', null)"
             >
-                <span class="bns-bar" :class="{'joins-prev': i > 0 && props.rows[i - 1]!.linkedNext, 'joins-next': i < props.rows.length - 1 && row.linkedNext}" aria-hidden="true" />
                 <span v-if="i < props.rows.length - 1 && row.linkedNext" class="bns-link" title="这一拍是下一拍的前因" data-row-link-mark />
                 <span class="bns-line">
+                    <span v-if="row.tagHue" class="bns-tag-dot" aria-hidden="true" />
                     <span class="bns-text">{{ row.text }}</span>
                     <span v-if="row.opening" class="bns-opening" title="开端：故事开头本来就没有前因" data-row-opening-mark><span class="i-lucide-flag bns-opening-ico" role="img" aria-label="开端" /></span>
                     <span v-if="row.layerMark" class="bns-layer" :title="`${layerMarkParts(row.layerMark).label}第 ${layerMarkParts(row.layerMark).depth} 层`" data-row-layer-mark><span class="bns-layer-ico" :class="layerMarkParts(row.layerMark).icon" role="img" :aria-label="layerMarkParts(row.layerMark).label" />{{ layerMarkParts(row.layerMark).depth }}</span>
@@ -275,9 +275,9 @@ function onRowKeydown(ev: KeyboardEvent, beatId: string) {
     background-color: color-mix(in srgb, var(--bg-subtle) 92%, var(--bg-panel));
 }
 
-.bns-row.is-unwritten .bns-bar,
-.bns-row.is-idea .bns-bar {
-    opacity: 0.42;
+.bns-row.is-unwritten .bns-tag-dot,
+.bns-row.is-idea .bns-tag-dot {
+    opacity: 0.46;
 }
 
 .bns-row.is-idea .bns-text {
@@ -408,38 +408,28 @@ function onRowKeydown(ev: KeyboardEvent, beatId: string) {
     }
 }
 
-/* 左边色条：第一个标签的颜色；和上一行、下一行之间有前因时连成一条，没有就断开 */
-.bns-bar {
-    position: absolute;
-    left: 0;
-    top: 6px;
-    bottom: 6px;
-    width: 3px;
-    border-radius: 0 2px 2px 0;
+/* 标题行左侧轻标签色点：替代贯穿卡片左缘的 3px 粗竖条 */
+.bns-tag-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-pill);
     background: var(--bns-bar-hue, var(--border-strong));
     pointer-events: none;
 }
 
-.bns-bar.joins-prev {
-    top: 0;
-    border-top-right-radius: 0;
-}
-
-.bns-bar.joins-next {
-    bottom: 0;
-    border-bottom-right-radius: 0;
-}
-
-/* 和下一行之间有前因：色条在两行的接头处一个朝下的小箭头（只靠色条连不连，扫一屏时看不出来） */
+/* 和下一行之间有前因：在两行分界左内侧画一枚小而克制的朝下接续尖点 */
 .bns-link {
     position: absolute;
     z-index: 1;
-    left: 0;
-    bottom: -4px;
-    width: 8px;
-    height: 8px;
-    background: var(--bns-bar-hue, var(--border-strong));
-    clip-path: polygon(0 0, 100% 0, 0 100%);
+    left: 15px;
+    bottom: -3px;
+    width: 6px;
+    height: 5px;
+    background: var(--bns-bar-hue, var(--text-muted));
+    opacity: 0.72;
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    pointer-events: none;
 }
 
 .bns-row.is-unwritten .bns-link,

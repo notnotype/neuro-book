@@ -218,6 +218,10 @@ const props = withDefaults(
         /** 只读模式（世界断开、只读或别人独占时为真）。 */
         readonly?: boolean;
         readonlyReason?: string | null;
+        /** 嵌入 `PlotCanvasOverlay` 单视图浮层：顶栏承接 `#head-start`/`#head-end` 融合为单层 44px。 */
+        embedded?: boolean;
+        /** 双视图对照模式下的轻条顶栏（34px 透明底），降低多顶栏叠层视觉重量。 */
+        compactHead?: boolean;
     }>(),
     {
         initialWorld: null,
@@ -242,6 +246,8 @@ const props = withDefaults(
         initialSwitchWorld: null,
         readonly: false,
         readonlyReason: null,
+        embedded: false,
+        compactHead: false,
     },
 );
 
@@ -5787,7 +5793,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     <div
         ref="rootRef"
         class="bn"
-        :class="{'is-narrow': narrow}"
+        :class="{'is-narrow': narrow, 'is-embedded': props.embedded, 'is-compact-head': props.compactHead}"
         :style="rootStyle"
         data-beat-net
         :data-dir="drawing?.layout.dir ?? dir"
@@ -5849,8 +5855,12 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
         @keydown="onRootKeydown"
         @pointerdown.capture="onRootPointerDown"
     >
-        <header class="bn-head" data-bn-region="head">
+        <header class="bn-head" data-bn-region="head" :data-plot-canvas-head="props.embedded ? '' : undefined">
             <div class="bn-head-group is-start">
+                <template v-if="$slots['head-start']">
+                    <slot name="head-start" />
+                    <span class="bn-sep" aria-hidden="true" />
+                </template>
                 <DropdownMenu v-model:open="worldMenuOpen" :items="worldMenuItems" align="start" @select="(id: string) => goToWorld(id, null)">
                     <Button size="sm" variant="ghost" focus-ring="inset" icon-class="i-lucide-git-branch" :title="`世界线：${activeWorld?.name ?? worldId}`" :aria-label="`世界线：${activeWorld?.name ?? worldId}`" data-bn-world>
                         <span class="bn-world-name">{{ activeWorld?.name ?? worldId }}</span>
@@ -5903,6 +5913,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                     @click="sideOpen && sideTab === 'checks' ? closeSide() : openSide('checks')"
                 >
                     <span class="bn-btn-text">检查</span>
+                    <span v-if="checkTotal > 0" class="bn-warn-dot" aria-hidden="true" />
                     <span class="bn-num" data-check-total>{{ checkTotal }}</span>
                 </Button>
 
@@ -5913,6 +5924,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                     :model-value="dirChoice"
                     :options="directionOptions"
                     size="xs"
+                    variant="raised"
                     aria-label="排法"
                     class="bn-direction"
                     data-bn-direction
@@ -5941,6 +5953,10 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                     data-bn-side-toggle
                     @click="toggleSide"
                 />
+                <template v-if="$slots['head-end']">
+                    <span class="bn-sep" aria-hidden="true" />
+                    <slot name="head-end" />
+                </template>
             </div>
         </header>
 
@@ -6393,9 +6409,9 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
                             <Button size="xs" variant="ghost" focus-ring="inset" title="不找因果链 (Esc)" data-bn-chain-cancel @click="chainPicking = false">取消</Button>
                         </template>
                         <template v-else>
-                            <SegmentedControl :model-value="layerMode" :options="layerOptions" size="xs" aria-label="点亮" data-bn-layer-mode @update:model-value="(v) => (layerMode = v as LayerMode)" />
+                            <SegmentedControl :model-value="layerMode" :options="layerOptions" size="xs" variant="raised" aria-label="点亮" data-bn-layer-mode @update:model-value="(v) => (layerMode = v as LayerMode)" />
                             <Transition name="bn-fade">
-                                <SegmentedControl v-if="layerMode !== 'direct'" :model-value="layerDepth" :options="depthOptions" size="xs" aria-label="层数" data-bn-layer-depth @update:model-value="(v) => (layerDepth = Number(v))" />
+                                <SegmentedControl v-if="layerMode !== 'direct'" :model-value="layerDepth" :options="depthOptions" size="xs" variant="raised" aria-label="层数" data-bn-layer-depth @update:model-value="(v) => (layerDepth = Number(v))" />
                             </Transition>
                             <Transition name="bn-fade">
                                 <span v-if="layerStats" class="bn-selbar-stat" data-bn-layer-stats>
@@ -6652,9 +6668,23 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     height: 44px;
     min-height: 44px;
     padding: 0 12px;
-    background: var(--bg-panel);
+    background: var(--shell-tool-surface, var(--bg-panel));
     border-bottom: var(--border-w) solid var(--divider);
     flex-shrink: 0;
+}
+
+.bn.is-embedded .bn-head {
+    padding-left: var(--pco-head-start-pad, 232px);
+    padding-right: var(--pco-head-end-pad, 108px);
+}
+
+.bn.is-compact-head .bn-head {
+    height: 34px;
+    min-height: 34px;
+    gap: 6px;
+    padding: 0 10px;
+    background: transparent;
+    border-bottom-color: color-mix(in srgb, var(--divider) 70%, transparent);
 }
 
 .bn.is-narrow .bn-head {
@@ -6720,7 +6750,23 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
     display: inline-flex;
 }
 
+.bn-warn-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: var(--radius-pill);
+    background: var(--status-warning);
+    flex: none;
+}
+
 .bn-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    padding: 0 4px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+    font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
     color: var(--text-secondary);
     margin-left: 2px;
@@ -6728,7 +6774,8 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
 
 .is-warn .bn-num {
     color: var(--status-warning);
-    font-weight: var(--weight-strong);
+    background: var(--status-warning-bg);
+    font-weight: var(--weight-medium);
 }
 
 /* ---- 弹出面板 ---- */

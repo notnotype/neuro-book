@@ -135,6 +135,10 @@ const props = withDefaults(
         initialLegend?: boolean;
         readonly?: boolean;
         readonlyReason?: string | null;
+        /** 嵌入 `PlotCanvasOverlay` 单视图浮层：顶栏承接 `#head-start`/`#head-end` 融合为单层 44px。 */
+        embedded?: boolean;
+        /** 双视图对照模式下的轻条顶栏（34px 透明底），降低多顶栏叠层视觉重量。 */
+        compactHead?: boolean;
     }>(),
     {
         initialDirection: "auto",
@@ -148,6 +152,8 @@ const props = withDefaults(
         initialLegend: false,
         readonly: false,
         readonlyReason: null,
+        embedded: false,
+        compactHead: false,
     },
 );
 
@@ -3560,7 +3566,7 @@ function onChapterHeadClick(chapterId: string) {
         class="sba"
         :class="[
             `is-${dir}`,
-            {'is-narrow': narrow, 'is-ultra-narrow': ultraNarrow, 'is-dragging': Boolean(drag), 'is-kbd-mode': kbdMode},
+            {'is-narrow': narrow, 'is-ultra-narrow': ultraNarrow, 'is-dragging': Boolean(drag), 'is-kbd-mode': kbdMode, 'is-embedded': props.embedded, 'is-compact-head': props.compactHead},
         ]"
         tabindex="-1"
         data-story-beat-arrange
@@ -3569,9 +3575,13 @@ function onChapterHeadClick(chapterId: string) {
         @pointerdown.capture="onRootPointerDown"
     >
         <!-- 顶栏三组（承袭旧版 .sa-head：左组在看什么、中组怎么看、右组动作；不足 1080 宽时中组收进“视图”） -->
-        <header class="sba-head" data-ba-region="head">
-            <!-- 左组：返回键 + 章导航 + 静态计数（截图点击点） -->
+        <header class="sba-head" data-ba-region="head" :data-plot-canvas-head="props.embedded ? '' : undefined">
+            <!-- 左组：浮层前置插槽 + 返回键 + 章导航 + 静态计数（截图点击点） -->
             <div class="sba-head-group is-context">
+                <template v-if="$slots['head-start']">
+                    <slot name="head-start" />
+                    <span class="sba-head-sep" aria-hidden="true" />
+                </template>
                 <Transition name="sba-fade">
                     <Button
                         v-if="returnStack.length > 0"
@@ -3635,9 +3645,9 @@ function onChapterHeadClick(chapterId: string) {
             <!-- 中组：怎么看（方向、单轴/多视角、视角线、按标签穿线、图例；不足 1080 宽收进“视图”浮层） -->
             <div class="sba-head-group is-view">
                 <template v-if="!narrowTopbar">
-                    <SegmentedControl v-model="dirChoice" :options="directionOptions" size="sm" aria-label="排布方向" data-ba-dir-choice />
+                    <SegmentedControl v-model="dirChoice" :options="directionOptions" size="sm" variant="raised" aria-label="排布方向" data-ba-dir-choice />
                     <template v-if="dir === 'horizontal' && hasChapters && hasPerspectives">
-                        <SegmentedControl v-model="layout" :options="layoutOptions" size="sm" aria-label="横向排布方式" data-ba-layout-choice />
+                        <SegmentedControl v-model="layout" :options="layoutOptions" size="sm" variant="raised" aria-label="横向排布方式" data-ba-layout-choice />
                         <Button
                             v-if="isLanes"
                             size="xs"
@@ -3716,11 +3726,11 @@ function onChapterHeadClick(chapterId: string) {
                         <div class="sba-view-pop" data-ba-view-popover>
                             <div class="sba-view-row">
                                 <span class="sba-view-label">排布方向</span>
-                                <SegmentedControl v-model="dirChoice" :options="directionOptions" size="sm" aria-label="排布方向" data-ba-dir-choice />
+                                <SegmentedControl v-model="dirChoice" :options="directionOptions" size="sm" variant="raised" aria-label="排布方向" data-ba-dir-choice />
                             </div>
                             <div v-if="dir === 'horizontal' && hasChapters && hasPerspectives" class="sba-view-row">
                                 <span class="sba-view-label">排布方式</span>
-                                <SegmentedControl v-model="layout" :options="layoutOptions" size="sm" aria-label="横向排布方式" data-ba-layout-choice />
+                                <SegmentedControl v-model="layout" :options="layoutOptions" size="sm" variant="raised" aria-label="横向排布方式" data-ba-layout-choice />
                             </div>
                             <div v-if="isLanes && hasChapters" class="sba-view-row">
                                 <span class="sba-view-label">多视角卡片</span>
@@ -3827,6 +3837,10 @@ function onChapterHeadClick(chapterId: string) {
                     data-ba-side-toggle
                     @click="sideOpen = !sideOpen"
                 />
+                <template v-if="$slots['head-end']">
+                    <span class="sba-head-sep" aria-hidden="true" />
+                    <slot name="head-end" />
+                </template>
             </div>
         </header>
 
@@ -4786,9 +4800,27 @@ function onChapterHeadClick(chapterId: string) {
     height: 44px;
     padding: 0 12px;
     overflow: hidden;
-    background: var(--bg-panel);
-    border-bottom: 1px solid var(--divider);
+    background: var(--shell-tool-surface, var(--bg-panel));
+    border-bottom: var(--border-w) solid var(--divider);
     z-index: 10;
+}
+.sba.is-embedded .sba-head {
+    padding-left: var(--pco-head-start-pad, 232px);
+    padding-right: var(--pco-head-end-pad, 108px);
+}
+.sba.is-compact-head .sba-head {
+    height: 34px;
+    gap: 6px;
+    padding: 0 10px;
+    background: transparent;
+    border-bottom-color: color-mix(in srgb, var(--divider) 70%, transparent);
+}
+.sba-head-sep {
+    width: var(--border-w);
+    height: 18px;
+    background: var(--divider);
+    margin: 0 2px;
+    flex-shrink: 0;
 }
 .sba-head-group {
     display: flex;

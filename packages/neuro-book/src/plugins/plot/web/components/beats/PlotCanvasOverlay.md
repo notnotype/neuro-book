@@ -8,10 +8,11 @@
 
 ## 职责与交互
 
-- **三视图切换**：顶栏单行分段切换「因果网」「章节编排」「双视图对照」，双视图下通过 `@notnotype/nb-layout` 的 `Splitter` 左右并排渲染真实 `StoryBeatNet` 与 `StoryBeatArrange`，共用同一个 `PlotBeatsSharedStore`，点击一侧拍卡另一侧同步选中高亮。
+- **三视图切换与单层融合顶栏**：单视图模式（因果网或章节编排）下快照就绪后不另画第二行外框头，而是把 `variant="pill"` 三视图切换胶囊与「移至标签页」「右分屏对照」「关闭」通过子视图的 `#head-start` / `#head-end` 插槽融合进 `44px` 单层顶栏（仍携带 `data-plot-canvas-head`）；双视图对照模式下顶部保留 `38px` 轻总栏，左右两栏子视图启用 `compactHead`（`34px` 透明发丝轻条），并通过 `@notnotype/nb-layout` 的 `Splitter` 并排渲染真实 `StoryBeatNet` 与 `StoryBeatArrange`，共用同一个 `PlotBeatsSharedStore` 双向同步选中。
 - **载体会话升级**：顶栏右侧提供「移至标签页」（转为常规编辑器标签页或双分屏）与「右分屏对照」（在当前正文右侧分屏打开对应视图）。
 - **无痛返回光标**：当焦点不在输入框、且没有编辑一拍窗口或其它上层弹窗/菜单打开时，按 `Esc` 立刻关闭浮层并将焦点交回呼出前的正文编辑器；编辑一拍窗口打开时按 `Esc` 优先关闭编辑窗口，不误关大浮层。
 
 ## 状态与过渡
 
-- 打开与关闭经 Vue `Transition` 过渡（透明度与轻微缩放，使用 `--motion-fast` 与 `--ease-out`）；在 `prefers-reduced-motion: reduce` 下取消缩放位移，仅保留显隐切换。
+- 遮罩、圆角、外边与阴影统一消费主题令牌 `--overlay-bg`、`--glass-border`、`--radius-dialog` 与 `--elevation-dialog`，亮暗主题均不发白起雾。
+- 打开与关闭经 Vue `Transition` 过渡（透明度与轻微缩放，使用 `--motion-dialog` / `--motion-dialog-leave` 与 `--ease-layout`）；在 `prefers-reduced-motion: reduce` 下取消缩放位移，仅保留显隐切换。
