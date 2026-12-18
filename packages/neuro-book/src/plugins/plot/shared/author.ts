@@ -62,8 +62,8 @@ const methods = {
         effect: "read",
         errors,
     },
-    /** 作者用的经历（plot/knowledge.md 输出 17）：从新到旧分页；无章作品未传 `position` 或传 `includePrehistory: true` 时涵盖前史。 */
-    experience: {input: Type.Object({person: Type.String(), ...At, includePrehistory: Type.Optional(Type.Boolean()), ...Page}), output: Out, effect: "read", errors},
+    /** 作者用的经历（plot/knowledge.md 输出 17）：从晚到早分页。 */
+    experience: {input: Type.Object({person: Type.String(), ...At, ...Page}), output: Out, effect: "read", errors},
 } as const;
 
 export const plotAuthorContract = defineRemoteService({id: "nbook.plot/author", version: 1, provider: "project", callers: ["browser", "server"], methods, events: {}});

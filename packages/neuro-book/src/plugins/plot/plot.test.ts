@@ -59,11 +59,25 @@ afterAll(async () => {
 });
 
 describe("剧情插件的声明", () => {
-    it("五个 Component 与六种标注种类在内核的登记里都合规（前缀是插件 id）", () => {
+    it("Component 与标注种类在内核的登记里都合规（前缀是插件 id）", () => {
         expect(buildRegistry(PLOT_COMPONENTS).diagnostics).toEqual([]);
         const marks = buildMarkRegistry(PLOT_MARKS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})));
         expect(marks.diagnostics).toEqual([]);
-        expect(marks.versions.map(([id]) => id)).toEqual([MARK_IDS.guardAddress, MARK_IDS.guardReader, MARK_IDS.node, MARK_IDS.presentLearns, MARK_IDS.reveal, MARK_IDS.scene]);
+        expect(marks.versions.map(([id]) => id)).toEqual([
+            MARK_IDS.ending,
+            MARK_IDS.guardAddress,
+            MARK_IDS.guardReader,
+            MARK_IDS.inScene,
+            MARK_IDS.labels,
+            MARK_IDS.node,
+            MARK_IDS.opening,
+            MARK_IDS.presentLearns,
+            MARK_IDS.reveal,
+            MARK_IDS.scene,
+            MARK_IDS.sceneBreak,
+            MARK_IDS.tellingPerspective,
+            MARK_IDS.where,
+        ]);
     });
 
     it("项目子进程里剧情插件的类型与标注种类已登记：知识点、知情行与揭示都写得进去，载荷不合 schema 的揭示拒收", async () => {
@@ -83,7 +97,7 @@ describe("剧情插件的声明", () => {
         });
         const point: Entry = {id: "tmp:k", type: "知识点", parent: null, folder: "", order: 0, init: {name: "勇者左手有星形的疤", aliases: [], summary: "勇者左手有星形的疤", text: [], data: {point: {type: COMPONENT_IDS.point, version: 1, enabled: true, fields: {保密: "secret", 规则: null, 表现: null, 揭穿: null, 读者问题: null}}}}};
         const king: Entry = {id: "tmp:king", type: "人物", parent: null, folder: "", order: 0, init: {name: "国王", aliases: [], summary: "", text: [], data: {know: {type: COMPONENT_IDS.knowing, version: 1, enabled: true, fields: {知情: [], 听过的说法: null}}}}};
-        const talk: StoryChangeDraft = {id: "tmp:c", kind: "written", text: "国王与贤者谈勇者的特征", at: {kind: "unscheduled"}, told: [], involves: [], lines: [], links: [], patches: [{op: "listAdd", at: {entry: "tmp:king", path: "know.知情"}, value: {id: "tmp:k", 程度: "knows", 怎么知道: "witnessed"}}], status: "active", by: {kind: "author"}, marks: [{kind: MARK_IDS.presentLearns, version: 1, point: "tmp:k"}]};
+        const talk: StoryChangeDraft = {id: "tmp:c", booked: true, text: "国王与贤者谈勇者的特征", told: [], involves: [], patches: [{op: "listAdd", at: {entry: "tmp:king", path: "know.知情"}, value: {id: "tmp:k", 程度: "knows", 怎么知道: "witnessed"}}], status: "active", by: {kind: "author"}, marks: [{kind: MARK_IDS.presentLearns, version: 1, point: "tmp:k"}]};
         const request: WriteRequest = {requestId: "plot-1", by: {kind: "author"}, what: "edit", title: "知识点", baseVersion: 0, puts: [{ref: {kind: "entry", id: "tmp:k"}, after: point}, {ref: {kind: "entry", id: "tmp:king"}, after: king}, {ref: {kind: "change", id: "tmp:c"}, after: talk}]};
         const written = await publish(window.canon, request);
         expect(written.ok).toBe(true);
@@ -94,8 +108,9 @@ describe("剧情插件的声明", () => {
         if (!written.ok) throw new Error("not written");
         const kingId = written.value.ids["tmp:king"]!;
         const pointId = written.value.ids["tmp:k"]!;
-        const misbelief: StoryChangeDraft = {...talk, id: "tmp:m", marks: [], at: {kind: "chapter", chapter: "1", key: 0}, patches: [{op: "listAdd", at: {entry: kingId, path: "know.知情"}, value: {id: pointId, 程度: "misbelieves"}}]};
+        const misbelief: StoryChangeDraft = {...talk, id: "tmp:m", marks: [], at: {edge: "end"}, told: [{source: "outline", chapter: "1", anchor: "误信"}], patches: [{op: "listAdd", at: {entry: kingId, path: "know.知情"}, value: {id: pointId, 程度: "misbelieves"}}]};
         const added = await publish(window.canon, {...request, requestId: "plot-3", puts: [{ref: {kind: "change", id: "tmp:m"}, after: misbelief}]});
+        if (!added.ok) throw new Error(JSON.stringify(added));
         expect(added.ok).toBe(true);
         const pending = await window.canon.call("pending", {});
         expect(pending.ok && pending.value.items.map((item) => (item.kind === "finding" ? item.diagnostic : item.kind))).toContain(DIAGNOSTIC_IDS.knowingIncomplete);
@@ -369,7 +384,7 @@ describe("写完以后的检查：真实的项目子进程、服务端入口与�
             const [hero, guard] = [entries.value.ids["tmp:hero"]!, entries.value.ids["tmp:guard"]!];
             const placed = await publish(w.window.canon, {requestId: "q", by: {kind: "author"}, what: "edit", title: "事", baseVersion: 2, puts: [
                 {ref: {kind: "entry", id: "tmp:k"}, after: drafts.point("tmp:k", "勇者左手有星形的疤", hero, {保密: "secret"})},
-                {ref: {kind: "change", id: "tmp:c"}, after: drafts.change("tmp:c", {kind: "chapter", chapter: "2", key: 0}, {cast: [{who: guard, role: "present"}]})},
+                {ref: {kind: "change", id: "tmp:c"}, after: drafts.change("tmp:c", {kind: "chapter", chapter: "2", key: 0}, {cast: [{who: guard, role: "present"}], told: [{source: "chapter", chapter: "2", quote: SLIP}]})},
             ]});
             if (!placed.ok) throw new Error(JSON.stringify(placed));
 

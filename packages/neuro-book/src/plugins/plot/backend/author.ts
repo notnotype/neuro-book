@@ -9,6 +9,7 @@ import type {CanonReadView, Mode, ReadPosition} from "@notnotype/nb-canon/schema
 
 import type {CanonProject} from "nbook/plugins/canon/shared/contracts";
 
+import {isPositionFailure} from "../core/change-index";
 import {authorDecisions} from "../core/author/decisions";
 import type {AuthorDecisionItem} from "../core/author/decisions";
 import {NameTable, personKnowing, pointKnowing} from "../core/author/knowing";
@@ -77,7 +78,8 @@ export function remoteAuthor(canon: Pick<CanonProject, "snapshot">): RemoteImple
         const mode = input.mode ?? "actual";
         const view = lineViewOf(main, position, mode);
         if ("ok" in view) return view;
-        if (view.positionKey(position) === null) return fail("chapter-not-found");
+        const posKey = view.positionKey(position);
+        if (isPositionFailure(posKey)) return fail(posKey);
         const names = new NameTable(view, position, mode);
         const result = run({view, position, mode}, names);
         if ("ok" in result && result.ok === false) return result as Failure;
@@ -98,7 +100,8 @@ export function remoteAuthor(canon: Pick<CanonProject, "snapshot">): RemoteImple
         if (input.cursor !== undefined && pageOf(snapshot.view.stamp, [], input.cursor, 1, query, digest) === "cursor-stale") return fail("cursor-stale");
         const view = lineViewOf(snapshot.view, position, mode);
         if ("ok" in view) return view;
-        if (view.positionKey(position) === null) return fail("chapter-not-found");
+        const posKey = view.positionKey(position);
+        if (isPositionFailure(posKey)) return fail(posKey);
         const built = run({view, position, mode});
         if ("ok" in built) return built;
         // 名字表在分好页以后才算：加上它超了单次预算，把页长减半重取（`pagedList` 自己的减半只看不带名字的那一页），单条也装不下才是 too-large。
@@ -218,10 +221,9 @@ export function remoteAuthor(canon: Pick<CanonProject, "snapshot">): RemoteImple
                     },
                 };
             }),
-            experience: (input) => paged(input, {method: "author.experience", person: input.person, includePrehistory: input.includePrehistory ?? (input.position === undefined)}, ({view, position, mode}) => {
+            experience: (input) => paged(input, {method: "author.experience", person: input.person}, ({view, position, mode}) => {
                 if (!isEntry(view, input.person, PEOPLE)) return fail("not-found");
-                const includePrehistoryWhenNoChapters = input.includePrehistory ?? (input.position === undefined);
-                const read = authorExperience(view, mode, position, input.person, {includePrehistoryWhenNoChapters});
+                const read = authorExperience(view, mode, position, input.person);
                 return {
                     items: read.items,
                     extra: {uncast: read.uncast},

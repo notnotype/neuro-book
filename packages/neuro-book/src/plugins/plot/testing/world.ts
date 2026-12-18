@@ -70,7 +70,7 @@ export interface ChangeOptions {
     /** 兼容旧测试写法：`"plan"` 表示定了未记账（不写 `booked`），默认 `"written"` 写 `booked: true`。 */
     readonly kind?: "written" | "plan";
     readonly certainty?: "idea";
-    readonly booked?: true;
+    readonly booked?: boolean;
     readonly at?: string | RelativeAt;
     readonly line?: string;
     readonly text?: string;

@@ -39,7 +39,8 @@ describe("作者用的目标表（goals.md 输出 6）", () => {
     test("动过只算改到 goal 命名空间、套上了的变更；没动过的章数从最近一次（没有时从出场）算；停滞同一个算法（30 章与 31 章的边界）", () => {
         const w = new PlotWorld(CHAPTERS);
         const xia = w.person("星瑕");
-        const goal = w.goal("修复和妹妹的关系", xia, {}, {appears: chapter("ch1")});
+        const ch1 = w.change(chapter("ch1"));
+        const goal = w.goal("修复和妹妹的关系", xia, {}, {appears: {kind: "before", change: ch1}});
         // 只改名字不算动过。
         w.change(chapter("ch5"), {patches: [setGoal(goal, "entry.name", "和妹妹和好")]});
         const read = (at: string) => personGoals(w.view(), "actual", end(at), xia).goals[0]!;
@@ -50,13 +51,15 @@ describe("作者用的目标表（goals.md 输出 6）", () => {
         expect(read("ch32")).toMatchObject({last: {chapter: "ch20"}, quiet: 12, stalled: false});
     });
 
-    test("按计划读：已兑现的计划不算动过（兑现它的已写变更没碰目标），停滞照报", () => {
+    test("按计划读：没记账的定了拍算动过，撤销后停滞照报", () => {
         const w = new PlotWorld(CHAPTERS);
         const xia = w.person("星瑕");
-        const goal = w.goal("修复和妹妹的关系", xia, {}, {appears: chapter("ch1")});
-        const plan = w.change(chapter("ch10", 20), {kind: "plan", patches: [setGoal(goal, "goal.轻重", "minor")]});
+        const ch1 = w.change(chapter("ch1"));
+        const goal = w.goal("修复和妹妹的关系", xia, {}, {appears: {kind: "before", change: ch1}});
+        const plan = w.change(chapter("ch10", 20), {booked: false, patches: [setGoal(goal, "goal.轻重", "minor")]});
         expect(personGoals(w.view(), "planned", end("ch35"), xia).goals[0]).toMatchObject({last: {chapter: "ch10"}, quiet: 25, stalled: false});
-        w.change(chapter("ch10", 10), {text: "照计划写了，没碰目标", links: [{kind: "fulfills", plan}]});
+        const stored = structuredClone(w.world.data.changes.get(plan)!);
+        w.publish([{ref: {kind: "change", id: plan}, after: {...stored, status: "undone" as const}}]);
         expect(personGoals(w.view(), "planned", end("ch35"), xia).goals[0]).toMatchObject({last: null, quiet: 34, stalled: true});
     });
 
@@ -94,7 +97,7 @@ describe("作者用的伏笔账本（foreshadowing.md 输出 9）", () => {
         const gone = w.foreshadow("放弃的线", {意图: "dropped"});
         w.change(chapter("ch1"), {told: [inText(w, "ch1", "那只魔偶你还留着吗", [node(doll, "plant")]), inText(w, "ch1", "她不吃煎蛋", [node(egg, "plant")]), inText(w, "ch1", "他办了一张卡", [node(paid, "plant")])]});
         w.change(chapter("ch2"), {told: [inText(w, "ch2", "卡推了回去", [node(paid, "payoff")])]});
-        const plan = w.change(chapter("ch30"), {kind: "plan", told: [{source: "outline", chapter: "ch30", anchor: "回收煎蛋", marks: [node(egg, "payoff")]}]});
+        const plan = w.change(chapter("ch30"), {booked: false, told: [{source: "outline", chapter: "ch30", anchor: "回收煎蛋", marks: [node(egg, "payoff")]}]});
         const table = authorLedger(w.view(), "actual", end("ch12"), "all");
         expect(table.counts).toEqual({unpaid: 2, silent: 1, unplanned: 1, dropped: 1, all: 4});
         const byId = Object.fromEntries(table.rows.map((row) => [row.id, row]));
@@ -106,31 +109,29 @@ describe("作者用的伏笔账本（foreshadowing.md 输出 9）", () => {
         expect(authorLedger(w.view(), "actual", end("ch12")).rows.map((row) => row.id)).toEqual([doll, egg]);
     });
 
-    test("失效拆出的计划不是打算：拆出它的那条兑现撤销以后，不算下一步、不画进节点带、算没打算怎么收", () => {
+    test("设想拍与撤销拍的节点不是打算：不算下一步、不画进节点带、算没打算怎么收", () => {
         const w = new PlotWorld(CHAPTERS);
         const egg = w.foreshadow("星瑾不吃煎蛋");
         w.change(chapter("ch1"), {told: [inText(w, "ch1", "她不吃煎蛋", [node(egg, "plant")])]});
-        const original = w.change(chapter("ch3", 20), {kind: "plan", text: "原来的计划"});
-        const fulfilled = w.change(chapter("ch3", 10), {text: "兑现了一半", links: [{kind: "fulfills", plan: original}]});
-        w.change(chapter("ch8"), {kind: "plan", text: "拆出来的后一半", links: [{kind: "splitFrom", plan: original, by: fulfilled}], told: [{source: "outline", chapter: "ch8", anchor: "回收煎蛋", marks: [node(egg, "payoff")]}]});
+        w.change(chapter("ch6"), {certainty: "idea", booked: false, text: "设想回收", told: [{source: "outline", chapter: "ch6", anchor: "设想", marks: [node(egg, "payoff")]}]});
+        const settled = w.change(chapter("ch8"), {booked: false, text: "定下的回收", told: [{source: "outline", chapter: "ch8", anchor: "回收煎蛋", marks: [node(egg, "payoff")]}]});
         const row = () => authorLedger(w.view(), "actual", end("ch4"), "all").rows[0]!;
         expect(row()).toMatchObject({next: {role: "payoff", chapter: "ch8"}, unplanned: false});
         expect(row().nodes).toHaveLength(2);
 
-        const stored = structuredClone(w.world.data.changes.get(fulfilled)!);
-        w.publish([{ref: {kind: "change", id: fulfilled}, after: {...stored, status: "undone" as const}}]);
+        const stored = structuredClone(w.world.data.changes.get(settled)!);
+        w.publish([{ref: {kind: "change", id: settled}, after: {...stored, status: "undone" as const}}]);
         expect(row()).toMatchObject({next: null, unplanned: true, nodes: [{role: "plant", chapter: "ch1", written: true}]});
     });
 
-    test("未排章计划节点、稳定可写身份与严格未来口径 unplanned（foreshadowing.md 输出 9）", () => {
+    test("稳定可写身份与严格未来口径 unplanned（foreshadowing.md 输出 9）", () => {
         const w = new PlotWorld(CHAPTERS);
         const helper = w.person("彗");
         const fs = w.foreshadow("魔偶的来历", {相关: [{id: helper, 说明: "制作者"}]});
         const plantChange = w.change(chapter("ch1"), {told: [inText(w, "ch1", "魔偶动了一下", [node(fs, "plant")])]});
-        // ch2 过期的未兑现回收计划 + ch15 非回收的呼应计划 + 未排章的回收计划：在 ch5 末尾看，均不应消除 unplanned。
-        const stalePayoff = w.change(chapter("ch2"), {kind: "plan", told: [{source: "outline", chapter: "ch2", anchor: "过期回收", marks: [node(fs, "payoff")]}]});
-        const futureEcho = w.change(chapter("ch15"), {kind: "plan", told: [{source: "outline", chapter: "ch15", anchor: "呼应", marks: [node(fs, "echo")]}]});
-        const unscheduledPayoff = w.change({kind: "unscheduled"}, {kind: "plan", told: [{source: "ui", anchor: "以后再排的回收", marks: [node(fs, "payoff")]}]});
+        // ch2 过期的未写回收讲述 + ch15 非回收的呼应讲述：在 ch5 末尾看，均不应消除 unplanned。
+        const stalePayoff = w.change(chapter("ch2"), {booked: false, told: [{source: "outline", chapter: "ch2", anchor: "过期回收", marks: [node(fs, "payoff")]}]});
+        const futureEcho = w.change(chapter("ch15"), {booked: false, told: [{source: "outline", chapter: "ch15", anchor: "呼应", marks: [node(fs, "echo")]}]});
         const row = authorLedger(w.view(), "actual", end("ch5"), "all").rows[0]!;
         expect(row.related).toEqual([{id: helper, note: "制作者"}]);
         expect(row.next).toEqual({role: "echo", chapter: "ch15", plan: futureEcho});
@@ -139,9 +140,6 @@ describe("作者用的伏笔账本（foreshadowing.md 输出 9）", () => {
             {role: "plant", chapter: "ch1", written: true, ownerId: plantChange, markIndex: 0, source: "node"},
             {role: "payoff", chapter: "ch2", written: false, ownerId: stalePayoff, markIndex: 0, source: "node"},
             {role: "echo", chapter: "ch15", written: false, ownerId: futureEcho, markIndex: 0, source: "node"},
-        ]);
-        expect(row.unscheduledNodes).toMatchObject([
-            {role: "payoff", chapter: null, written: false, ownerKind: "change", ownerId: unscheduledPayoff, markIndex: 0, source: "node"},
         ]);
     });
 });

@@ -14,7 +14,8 @@ import {agentTool} from "@notnotype/nb-plugin-sdk/agent";
 import type {AgentToolImplementation} from "@notnotype/nb-plugin-sdk/agent";
 import type {JsonValue, ToolResult} from "@notnotype/nb-harness/kernel/contracts";
 import type {ActivationContext} from "@notnotype/nb-runtime/plugins";
-import type {Entry, Mark, Patch, Placement, ReadPosition, Revision, StoryChange, StoryChangeDraft, TellingDraft, WriteRequest} from "@notnotype/nb-canon/schema";
+import {MAIN_LINE} from "@notnotype/nb-canon/schema";
+import type {Entry, Mark, Patch, ReadPosition, RelativeAt, Revision, StoryChange, StoryChangeDraft, TellingDraft, WriteRequest} from "@notnotype/nb-canon/schema";
 
 import {canonWorldContract, fromRemote} from "nbook/plugins/canon/shared/contracts";
 import type {CanonFailure, CanonInput, CanonMethod, CanonOutputs, CanonResult, RemoteRaw} from "nbook/plugins/canon/shared/contracts";
@@ -70,12 +71,21 @@ function parseAt(at: unknown, chapters: readonly {readonly id: string; readonly 
     if (at === undefined || at === null) return undefined;
     if (at === "initial") return {kind: "initial"};
     if (typeof at === "object") {
-        const {chapter, edge, line} = at as {chapter?: unknown; edge?: unknown; line?: unknown};
-        const found = resolveChapter(chapter, chapters);
-        if (found === null) return `没有这一章：${String(chapter)}。章写 id 或从 1 数的序号，共 ${String(chapters.length)} 章。`;
-        return {kind: "chapter", chapter: found, edge: edge === "start" ? "start" : "end", ...(typeof line === "string" && line !== "" ? {line} : {})};
+        const record = at as {chapter?: unknown; edge?: unknown; before?: unknown; after?: unknown; line?: unknown};
+        const line = typeof record.line === "string" && record.line !== "" ? {line: record.line} : {};
+        if (typeof record.before === "string" && record.before !== "") {
+            return {kind: "before", change: record.before, ...line};
+        }
+        if (typeof record.after === "string" && record.after !== "") {
+            return {kind: "after", change: record.after, ...line};
+        }
+        if (record.chapter !== undefined) {
+            const found = resolveChapter(record.chapter, chapters);
+            if (found === null) return `没有这一章：${String(record.chapter)}。章写 id 或从 1 数的序号，共 ${String(chapters.length)} 章。`;
+            return {kind: "chapter", chapter: found, edge: record.edge === "start" ? "start" : "end", ...line};
+        }
     }
-    return "at 写 \"initial\" 或 {chapter, edge?, line?}。";
+    return "at 写 \"initial\"、{chapter, edge?, line?}、{before, line?} 或 {after, line?}。";
 }
 
 function resolveChapter(raw: unknown, chapters: readonly {readonly id: string; readonly index: number}[]): string | null {
@@ -88,23 +98,18 @@ function resolveChapter(raw: unknown, chapters: readonly {readonly id: string; r
     return null;
 }
 
-function parsePlacement(raw: unknown, chapters: readonly {readonly id: string; readonly index: number}[]): Placement | string {
-    if (raw === null || typeof raw !== "object") return "安放位置必须是对象。";
-    const record = raw as {kind?: unknown; chapter?: unknown; key?: unknown; order?: unknown; line?: unknown};
-    const line = typeof record.line === "string" && record.line !== "" ? {line: record.line} : {};
-    if (record.kind === "prehistory") {
-        const order = typeof record.order === "number" && Number.isFinite(record.order) ? record.order : 0;
-        return {kind: "prehistory", order, ...line};
-    }
-    if (record.kind === "unscheduled") return {kind: "unscheduled", ...line};
-    if (record.kind === "chapter") {
-        const chapter = resolveChapter(record.chapter, chapters);
-        if (chapter === null) return `没有这一章：${String(record.chapter)}。`;
-        const key = typeof record.key === "number" && Number.isFinite(record.key) ? record.key : 0;
-        return {kind: "chapter", chapter, key, ...line};
-    }
-    return "安放 kind 必须是 prehistory、chapter 或 unscheduled。";
+function parseRelativeAt(raw: unknown): RelativeAt | string | undefined {
+    if (raw === undefined || raw === null) return undefined;
+    if (typeof raw !== "object") return "order 必须是 {before: 拍 id}、{after: 拍 id} 或 {edge: \"start\" | \"end\"}。";
+    const record = raw as {before?: unknown; after?: unknown; edge?: unknown};
+    if (typeof record.before === "string" && record.before !== "") return {before: record.before};
+    if (typeof record.after === "string" && record.after !== "") return {after: record.after};
+    if (record.edge === "start" || record.edge === "end") return {edge: record.edge};
+    return "order 必须是 {before: 拍 id}、{after: 拍 id} 或 {edge: \"start\" | \"end\"}。";
 }
+
+const isStoryTellingDraft = (telling: TellingDraft): boolean =>
+    telling.edge === undefined && (telling.source === "chapter" || telling.source === "outline");
 
 function fromAuthorRemote(raw: RemoteRaw): CanonResult<Record<string, unknown>> {
     if (raw.ok) return {ok: true, value: raw.value as Record<string, unknown>};
@@ -306,6 +311,14 @@ const At = Type.Optional(Type.Union([
         edge: Type.Optional(Type.Union([Type.Literal("start"), Type.Literal("end")])),
         line: Type.Optional(Type.String()),
     }, {additionalProperties: false}),
+    Type.Object({
+        before: Type.String({minLength: 1}),
+        line: Type.Optional(Type.String()),
+    }, {additionalProperties: false}),
+    Type.Object({
+        after: Type.String({minLength: 1}),
+        line: Type.Optional(Type.String()),
+    }, {additionalProperties: false}),
 ]));
 const Mode = Type.Optional(Type.Union([Type.Literal("actual"), Type.Literal("planned")]));
 
@@ -416,7 +429,7 @@ const AnyRecord = Type.Record(Type.String(), Type.Unknown());
 const foreshadowingDecl = plotObjectTool(
     PLOT_OBJECT_TOOL_IDS.foreshadowing,
     "foreshadowing",
-    "读伏笔账本：阶段、久没提、下一步、严格未来口径 unplanned、已排章节点带、未排章计划节点、敏感物件与一般关联设定（相关）。",
+    "读伏笔账本：阶段、久没提、下一步、严格未来口径 unplanned、节点带（已写与待写讲述节点）、敏感物件与一般关联设定（相关）。",
     "read",
     ForeshadowingArgs,
     AnyRecord,
@@ -446,7 +459,7 @@ const goalsDecl = plotObjectTool(
 const writeGoalDecl = plotObjectTool(
     PLOT_OBJECT_TOOL_IDS.writeGoal,
     "writeGoal",
-    "原子批写人物目标（op: create / update / delete / setStatus；支持 holder、name、状态、轻重、层次、为什么、基于、冲突、后继、隐秘、changeAt 推进）。",
+    "原子批写人物目标（op: create / update / delete / setStatus；支持 holder、name、状态、轻重、层次、为什么、基于、冲突、后继、隐秘，可指定拍 id（change）或章节推进状态）。",
     "write",
     WriteBatchArgs("goal 操作列表：create | update | delete | setStatus"),
     WriteReturns,
@@ -456,7 +469,7 @@ const writeGoalDecl = plotObjectTool(
 const writeForeshadowDecl = plotObjectTool(
     PLOT_OBJECT_TOOL_IDS.writeForeshadow,
     "writeForeshadow",
-    "原子批写伏笔与节点（op: create / update / addNode / updateNode / removeNode；区分敏感 物件 与一般关联 相关，支持已排章与未排章计划节点）。",
+    "原子批写伏笔与节点（op: create / update / addNode / updateNode / removeNode；区分敏感 物件 与一般关联 相关；节点挂在指定拍的讲述上，给了章而在该章无讲述时同批补细纲讲述）。",
     "write",
     WriteBatchArgs("foreshadow 操作列表：create | update | addNode | updateNode | removeNode"),
     WriteReturns,
@@ -466,7 +479,7 @@ const writeForeshadowDecl = plotObjectTool(
 const writeSecretDecl = plotObjectTool(
     PLOT_OBJECT_TOOL_IDS.writeSecret,
     "writeSecret",
-    "原子批写秘密/知识点与知情（op: createPoint / updatePoint / setKnowing / addReveal / addPresentLearns；人物缺 know 模块时自动原子启用）。",
+    "原子批写秘密/知识点与知情（op: createPoint / updatePoint / setKnowing / addReveal / addPresentLearns；人物缺 know 模块时自动原子启用；揭示挂在指定拍的讲述上，给了章无讲述时同批补细纲讲述）。",
     "write",
     WriteBatchArgs("secret 操作列表：createPoint | updatePoint | setKnowing | addReveal | addPresentLearns"),
     WriteReturns,
@@ -674,6 +687,88 @@ async function loadEditableChange(world: WorldCall, staged: Map<string, StoryCha
     return change;
 }
 
+/**
+ * 节点与揭示只能挂在拍的故事讲述上（canon.agent-tools 输出 23f）：
+ * - 给了 `change`（拍 id）：指定 `tellingId` 时挂到那条讲述；给了 `chapter` 时优先挂到同章已有故事讲述，没有时同批补一条细纲讲述；
+ *   都没给时挂到该拍第一条故事讲述，若该拍无故事讲述则拒收并说明。
+ * - 没给 `change` 而给了 `chapter`：同批新建一拍并挂该章细纲讲述。
+ * - 都没给：拒收并说明。
+ */
+async function attachTellingMark(input: {
+    readonly world: WorldCall;
+    readonly changes: Map<string, StoryChangeDraft>;
+    readonly chapters: readonly {readonly id: string; readonly index: number}[];
+    readonly op: Record<string, unknown>;
+    readonly item: number;
+    readonly mark: Mark;
+    readonly label: string;
+    readonly defaultKey: string;
+    readonly defaultText: string;
+    readonly involves: readonly string[];
+    readonly sessionId: string;
+}): Promise<ToolResult | null> {
+    const {world, changes, chapters, op, item, mark, label, defaultKey, defaultText, involves, sessionId} = input;
+    if (typeof op.change === "string") {
+        const change = await loadEditableChange(world, changes, op.change);
+        if (change === null) return failed("not-found", `第 ${String(item)} 项：找不到拍 ${op.change}。`, {item});
+        const told = [...change.told];
+        if (typeof op.tellingId === "string") {
+            const index = told.findIndex((t) => (t as {id?: string}).id === op.tellingId);
+            if (index < 0) return failed("not-found", `第 ${String(item)} 项：找不到讲述 ${op.tellingId}。`, {item});
+            const target = told[index]!;
+            if (!isStoryTellingDraft(target)) return failed("bad-edit", `第 ${String(item)} 项：${label}不能挂在读取位置的讲述上，请选正文或细纲讲述。`, {item});
+            told[index] = {...target, marks: [...(target.marks ?? []), mark]};
+            changes.set(op.change, {...change, told});
+            return null;
+        }
+        if (op.chapter !== undefined) {
+            const chapter = resolveChapter(op.chapter, chapters);
+            if (chapter === null) return failed("bad-position", `第 ${String(item)} 项：没有这一章：${String(op.chapter)}。`, {item});
+            const index = told.findIndex((t) => isStoryTellingDraft(t) && t.chapter === chapter);
+            if (index >= 0) {
+                const target = told[index]!;
+                told[index] = {...target, marks: [...(target.marks ?? []), mark]};
+            } else {
+                const anchor = typeof op.anchor === "string" && op.anchor.trim() !== "" ? op.anchor.trim() : change.text || label;
+                told.push({source: "outline", chapter, anchor, marks: [mark]});
+            }
+            changes.set(op.change, {...change, told});
+            return null;
+        }
+        const index = told.findIndex(isStoryTellingDraft);
+        if (index < 0) {
+            return failed("bad-edit", `第 ${String(item)} 项：${label}只能挂在讲述上，拍 ${op.change} 还没有故事讲述，请指定 chapter 以同批补一条细纲讲述。`, {item});
+        }
+        const target = told[index]!;
+        told[index] = {...target, marks: [...(target.marks ?? []), mark]};
+        changes.set(op.change, {...change, told});
+        return null;
+    }
+    if (op.chapter !== undefined) {
+        const chapter = resolveChapter(op.chapter, chapters);
+        if (chapter === null) return failed("bad-position", `第 ${String(item)} 项：没有这一章：${String(op.chapter)}。`, {item});
+        const order = parseRelativeAt(op.order);
+        if (typeof order === "string") return failed("bad-position", `第 ${String(item)} 项：${order}`, {item});
+        const changeKey = typeof op.changeKey === "string" && op.changeKey.trim() !== "" ? refKey(op.changeKey.trim()) : defaultKey;
+        const text = typeof op.text === "string" && op.text.trim() !== "" ? op.text.trim() : typeof op.anchor === "string" && op.anchor.trim() !== "" ? op.anchor.trim() : defaultText;
+        const anchor = typeof op.anchor === "string" && op.anchor.trim() !== "" ? op.anchor.trim() : text;
+        const line = typeof op.line === "string" && op.line !== "" && op.line !== MAIN_LINE ? {line: op.line} : {};
+        changes.set(changeKey, {
+            id: changeKey,
+            text,
+            ...(order === undefined ? {} : {at: order}),
+            ...line,
+            told: [{source: "outline", chapter, anchor, marks: [mark]}],
+            involves: [...involves],
+            patches: [],
+            status: "active",
+            by: {kind: "agent", session: sessionId},
+        });
+        return null;
+    }
+    return failed("bad-edit", `第 ${String(item)} 项：${label}只能挂在讲述上，请提供拍 id（change）或章节（chapter）。`, {item});
+}
+
 function buildPuts(entries: Map<string, Entry>, changes: Map<string, StoryChangeDraft>): WriteRequest["puts"] {
     const puts: WriteRequest["puts"][number][] = [];
     for (const [id, after] of entries) puts.push({ref: {kind: "entry", id}, after});
@@ -825,21 +920,28 @@ function writeGoalMethod(services: PlotAgentServices): AgentToolImplementation {
                 if (typeof op.id !== "string" || typeof op.状态 !== "string") return failed("bad-edit", `第 ${String(item)} 项 setStatus 需要 id 与 状态。`, {item});
                 const target = await resolveEntryId(world, op.id, pos, keys, [ENTRY_TYPES.goal]);
                 if ("error" in target) return failed("not-found", `第 ${String(item)} 项：${target.error}`, {item});
-                if (op.changeAt !== undefined) {
-                    const at = parsePlacement(op.changeAt, chapters.value.items);
-                    if (typeof at === "string") return failed("bad-position", `第 ${String(item)} 项：${at}`, {item});
-                    const changeId = `tmp:goal-status-${String(item)}`;
+                if (typeof op.change === "string") {
+                    const change = await loadEditableChange(world, changes, op.change);
+                    if (change === null) return failed("not-found", `第 ${String(item)} 项：找不到拍 ${op.change}。`, {item});
+                    changes.set(op.change, {...change, patches: [...change.patches, {op: "set", at: {entry: target.id, path: "goal.状态"}, value: op.状态}]});
+                } else if (op.chapter !== undefined || op.order !== undefined) {
+                    const chapter = op.chapter === undefined ? null : resolveChapter(op.chapter, chapters.value.items);
+                    if (op.chapter !== undefined && chapter === null) return failed("bad-position", `第 ${String(item)} 项：没有这一章：${String(op.chapter)}。`, {item});
+                    const order = parseRelativeAt(op.order);
+                    if (typeof order === "string") return failed("bad-position", `第 ${String(item)} 项：${order}`, {item});
+                    const changeId = typeof op.changeKey === "string" && op.changeKey.trim() !== "" ? refKey(op.changeKey.trim()) : `tmp:goal-status-${String(item)}`;
                     const entry = await loadEditableEntry(world, entries, target.id);
                     const holderId = typeof entry?.parent === "string" ? entry.parent : undefined;
+                    const text = typeof op.text === "string" && op.text.trim() !== "" ? op.text.trim() : `目标状态变更为 ${op.状态}`;
+                    const line = typeof op.line === "string" && op.line !== "" && op.line !== MAIN_LINE ? {line: op.line} : {};
                     changes.set(changeId, {
                         id: changeId,
-                        kind: op.changeKind === "written" ? "written" : "plan",
-                        text: typeof op.text === "string" && op.text.trim() !== "" ? op.text.trim() : `目标状态变更为 ${op.状态}`,
-                        at,
-                        told: [],
-                        involves: [],
-                        lines: [],
-                        links: [],
+                        ...(op.booked === true ? {booked: true as const} : {}),
+                        text,
+                        ...(order === undefined ? {} : {at: order}),
+                        ...line,
+                        told: chapter === null ? [] : [{source: "outline", chapter, anchor: typeof op.anchor === "string" && op.anchor.trim() !== "" ? op.anchor.trim() : text}],
+                        involves: [target.id, ...(holderId === undefined ? [] : [holderId])],
                         ...(holderId === undefined ? {} : {cast: [{who: holderId, role: "present"}]}),
                         patches: [{op: "set", at: {entry: target.id, path: "goal.状态"}, value: op.状态}],
                         status: "active",
@@ -952,54 +1054,27 @@ function writeForeshadowMethod(services: PlotAgentServices): AgentToolImplementa
                 const fs = await resolveEntryId(world, op.foreshadow, pos, keys, [ENTRY_TYPES.foreshadow]);
                 if ("error" in fs) return failed("not-found", `第 ${String(item)} 项：${fs.error}`, {item});
                 const mark: Mark = {kind: MARK_IDS.node, version: 1, foreshadow: fs.id, role: op.role, ...(typeof op.note === "string" && op.note !== "" ? {note: op.note} : {})};
-                if (typeof op.change === "string") {
-                    const change = await loadEditableChange(world, changes, op.change);
-                    if (change === null) return failed("not-found", `第 ${String(item)} 项：找不到变更 ${op.change}。`, {item});
-                    const told = [...change.told];
-                    const index = typeof op.tellingId === "string" ? told.findIndex((t) => (t as {id?: string}).id === op.tellingId) : told.length > 0 ? 0 : -1;
-                    if (index >= 0) {
-                        const target = told[index]!;
-                        told[index] = {...target, marks: [...(target.marks ?? []), mark]};
-                    } else {
-                        const anchor = typeof op.anchor === "string" && op.anchor !== "" ? op.anchor : change.text || "伏笔节点";
-                        const telling: TellingDraft = change.at.kind === "chapter"
-                            ? {source: "outline", chapter: change.at.chapter, anchor, marks: [mark]}
-                            : {source: "ui", anchor, marks: [mark]};
-                        told.push(telling);
-                    }
-                    changes.set(op.change, {...change, told});
-                } else if (op.at !== undefined) {
-                    const at = parsePlacement(op.at, chapters.value.items);
-                    if (typeof at === "string") return failed("bad-position", `第 ${String(item)} 项：${at}`, {item});
-                    const changeKey = typeof op.changeKey === "string" && op.changeKey.trim() !== "" ? refKey(op.changeKey.trim()) : `tmp:fs-node-${String(item)}`;
-                    const text = typeof op.text === "string" && op.text.trim() !== "" ? op.text.trim() : typeof op.anchor === "string" && op.anchor.trim() !== "" ? op.anchor.trim() : `伏笔计划（${op.role}）`;
-                    const anchor = typeof op.anchor === "string" && op.anchor.trim() !== "" ? op.anchor.trim() : text;
-                    const telling: TellingDraft = at.kind === "chapter"
-                        ? {source: "outline", chapter: at.chapter, anchor, marks: [mark]}
-                        : {source: "ui", anchor, marks: [mark]};
-                    changes.set(changeKey, {
-                        id: changeKey,
-                        kind: "plan",
-                        text,
-                        at,
-                        told: [telling],
-                        involves: [],
-                        lines: [],
-                        links: [],
-                        patches: [],
-                        status: "active",
-                        by: {kind: "agent", session: session.sessionId},
-                    });
-                } else {
-                    return failed("bad-edit", `第 ${String(item)} 项 addNode 需要已有 change id 或新建计划的 at。`, {item});
-                }
+                const attached = await attachTellingMark({
+                    world,
+                    changes,
+                    chapters: chapters.value.items,
+                    op,
+                    item,
+                    mark,
+                    label: "伏笔节点",
+                    defaultKey: `tmp:fs-node-${String(item)}`,
+                    defaultText: `伏笔节点（${op.role}）`,
+                    involves: [fs.id],
+                    sessionId: session.sessionId,
+                });
+                if (attached !== null) return attached;
             } else if (op.op === "updateNode" || op.op === "removeNode") {
                 const ownerId = typeof op.ownerId === "string" ? op.ownerId : typeof op.change === "string" ? op.change : null;
                 if (ownerId === null || typeof op.tellingId !== "string" || typeof op.markIndex !== "number") {
                     return failed("bad-edit", `第 ${String(item)} 项 ${op.op} 需要 ownerId（或 change）、tellingId 与 markIndex。`, {item});
                 }
                 const change = await loadEditableChange(world, changes, ownerId);
-                if (change === null) return failed("not-found", `第 ${String(item)} 项：找不到变更 ${ownerId}。`, {item});
+                if (change === null) return failed("not-found", `第 ${String(item)} 项：找不到拍 ${ownerId}。`, {item});
                 const told = [...change.told];
                 const tIndex = told.findIndex((t) => (t as {id?: string}).id === op.tellingId);
                 if (tIndex < 0) return failed("not-found", `第 ${String(item)} 项：找不到讲述 ${op.tellingId}。`, {item});
@@ -1122,10 +1197,11 @@ function writeSecretMethod(services: PlotAgentServices): AgentToolImplementation
                     if ("error" in who) return failed("not-found", `第 ${String(item)} 项：${who.error}`, {item});
                     fromRef = {ref: who.id};
                 }
+                const misbelief = typeof op.他以为的 === "string" ? op.他以为的 : typeof op.误信 === "string" ? op.误信 : undefined;
                 const row: Record<string, unknown> = {
                     id: point.id,
                     程度: op.程度,
-                    ...(typeof op.误信 === "string" ? {误信: op.误信} : {}),
+                    ...(misbelief === undefined ? {} : {他以为的: misbelief}),
                     ...(typeof op.怎么知道 === "string" ? {怎么知道: op.怎么知道} : {}),
                     ...(fromRef === undefined ? {} : {谁告诉的: fromRef}),
                     ...(typeof op.备注 === "string" ? {备注: op.备注} : {}),
@@ -1146,23 +1222,26 @@ function writeSecretMethod(services: PlotAgentServices): AgentToolImplementation
                 if (typeof op.change === "string") {
                     ensureKnow();
                     const change = await loadEditableChange(world, changes, op.change);
-                    if (change === null) return failed("not-found", `第 ${String(item)} 项：找不到变更 ${op.change}。`, {item});
+                    if (change === null) return failed("not-found", `第 ${String(item)} 项：找不到拍 ${op.change}。`, {item});
                     const patch: Patch = {op: "listAdd", at: {entry: person.id, path: "know.知情"}, value: row};
                     changes.set(op.change, {...change, patches: [...change.patches, patch]});
-                } else if (op.at !== undefined) {
+                } else if (op.chapter !== undefined || op.order !== undefined) {
                     ensureKnow();
-                    const at = parsePlacement(op.at, chapters.value.items);
-                    if (typeof at === "string") return failed("bad-position", `第 ${String(item)} 项：${at}`, {item});
-                    const changeKey = `tmp:know-${String(item)}`;
+                    const chapter = op.chapter === undefined ? null : resolveChapter(op.chapter, chapters.value.items);
+                    if (op.chapter !== undefined && chapter === null) return failed("bad-position", `第 ${String(item)} 项：没有这一章：${String(op.chapter)}。`, {item});
+                    const order = parseRelativeAt(op.order);
+                    if (typeof order === "string") return failed("bad-position", `第 ${String(item)} 项：${order}`, {item});
+                    const changeKey = typeof op.changeKey === "string" && op.changeKey.trim() !== "" ? refKey(op.changeKey.trim()) : `tmp:know-${String(item)}`;
+                    const text = typeof op.text === "string" && op.text.trim() !== "" ? op.text.trim() : "知情变化";
+                    const line = typeof op.line === "string" && op.line !== "" && op.line !== MAIN_LINE ? {line: op.line} : {};
                     changes.set(changeKey, {
                         id: changeKey,
-                        kind: op.changeKind === "written" ? "written" : "plan",
-                        text: typeof op.text === "string" && op.text.trim() !== "" ? op.text.trim() : "知情变化",
-                        at,
-                        told: [],
-                        involves: [],
-                        lines: [],
-                        links: [],
+                        ...(op.booked === true ? {booked: true as const} : {}),
+                        text,
+                        ...(order === undefined ? {} : {at: order}),
+                        ...line,
+                        told: chapter === null ? [] : [{source: "outline", chapter, anchor: typeof op.anchor === "string" && op.anchor.trim() !== "" ? op.anchor.trim() : text}],
+                        involves: [person.id, point.id],
                         cast: [{who: person.id, role: "present"}],
                         patches: [{op: "listAdd", at: {entry: person.id, path: "know.知情"}, value: row}],
                         status: "active",
@@ -1178,47 +1257,62 @@ function writeSecretMethod(services: PlotAgentServices): AgentToolImplementation
                     current.init = {...current.init, data: {...current.init.data, know: {...know, fields: {...know.fields, 知情: rows}}}};
                     entries.set(person.id, current);
                 }
-            } else if (op.op === "addReveal" || op.op === "addPresentLearns") {
-                if (typeof op.point !== "string") return failed("bad-edit", `第 ${String(item)} 项 ${op.op} 需要 point。`, {item});
+            } else if (op.op === "addReveal") {
+                if (typeof op.point !== "string") return failed("bad-edit", `第 ${String(item)} 项 addReveal 需要 point。`, {item});
                 const point = await resolveEntryId(world, op.point, pos, keys, [ENTRY_TYPES.point]);
                 if ("error" in point) return failed("not-found", `第 ${String(item)} 项：${point.error}`, {item});
-                const mark: Mark = op.op === "addReveal"
-                    ? {kind: MARK_IDS.reveal, version: 1, point: point.id, mode: op.mode === "explicit" ? "explicit" : "hint"}
-                    : {kind: MARK_IDS.presentLearns, version: 1, point: point.id};
+                const mark: Mark = {kind: MARK_IDS.reveal, version: 1, point: point.id, mode: op.mode === "explicit" ? "explicit" : "hint"};
+                const attached = await attachTellingMark({
+                    world,
+                    changes,
+                    chapters: chapters.value.items,
+                    op,
+                    item,
+                    mark,
+                    label: "揭示",
+                    defaultKey: `tmp:reveal-${String(item)}`,
+                    defaultText: "揭示",
+                    involves: [point.id],
+                    sessionId: session.sessionId,
+                });
+                if (attached !== null) return attached;
+            } else if (op.op === "addPresentLearns") {
+                if (typeof op.point !== "string") return failed("bad-edit", `第 ${String(item)} 项 addPresentLearns 需要 point。`, {item});
+                const point = await resolveEntryId(world, op.point, pos, keys, [ENTRY_TYPES.point]);
+                if ("error" in point) return failed("not-found", `第 ${String(item)} 项：${point.error}`, {item});
+                const mark: Mark = {
+                    kind: MARK_IDS.presentLearns,
+                    version: 1,
+                    point: point.id,
+                    ...(op.degree === "knows" || op.degree === "suspects" ? {degree: op.degree} : {}),
+                };
                 if (typeof op.change === "string") {
                     const change = await loadEditableChange(world, changes, op.change);
-                    if (change === null) return failed("not-found", `第 ${String(item)} 项：找不到变更 ${op.change}。`, {item});
-                    const told = [...change.told];
-                    const index = typeof op.tellingId === "string" ? told.findIndex((t) => (t as {id?: string}).id === op.tellingId) : told.length > 0 ? 0 : -1;
-                    if (index >= 0) {
-                        const target = told[index]!;
-                        told[index] = {...target, marks: [...(target.marks ?? []), mark]};
-                    } else {
-                        const anchor = typeof op.anchor === "string" && op.anchor !== "" ? op.anchor : change.text || "揭示";
-                        told.push(change.at.kind === "chapter" ? {source: "outline", chapter: change.at.chapter, anchor, marks: [mark]} : {source: "ui", anchor, marks: [mark]});
-                    }
-                    changes.set(op.change, {...change, told});
-                } else if (op.at !== undefined) {
-                    const at = parsePlacement(op.at, chapters.value.items);
-                    if (typeof at === "string") return failed("bad-position", `第 ${String(item)} 项：${at}`, {item});
-                    const changeKey = `tmp:reveal-${String(item)}`;
-                    const text = typeof op.text === "string" && op.text.trim() !== "" ? op.text.trim() : "揭示计划";
-                    const anchor = typeof op.anchor === "string" && op.anchor.trim() !== "" ? op.anchor.trim() : text;
+                    if (change === null) return failed("not-found", `第 ${String(item)} 项：找不到拍 ${op.change}。`, {item});
+                    changes.set(op.change, {...change, marks: [...(change.marks ?? []), mark]});
+                } else if (op.chapter !== undefined || op.order !== undefined) {
+                    const chapter = op.chapter === undefined ? null : resolveChapter(op.chapter, chapters.value.items);
+                    if (op.chapter !== undefined && chapter === null) return failed("bad-position", `第 ${String(item)} 项：没有这一章：${String(op.chapter)}。`, {item});
+                    const order = parseRelativeAt(op.order);
+                    if (typeof order === "string") return failed("bad-position", `第 ${String(item)} 项：${order}`, {item});
+                    const changeKey = typeof op.changeKey === "string" && op.changeKey.trim() !== "" ? refKey(op.changeKey.trim()) : `tmp:learns-${String(item)}`;
+                    const text = typeof op.text === "string" && op.text.trim() !== "" ? op.text.trim() : "在场得知";
+                    const line = typeof op.line === "string" && op.line !== "" && op.line !== MAIN_LINE ? {line: op.line} : {};
                     changes.set(changeKey, {
                         id: changeKey,
-                        kind: "plan",
+                        ...(op.booked === true ? {booked: true as const} : {}),
                         text,
-                        at,
-                        told: [at.kind === "chapter" ? {source: "outline", chapter: at.chapter, anchor, marks: [mark]} : {source: "ui", anchor, marks: [mark]}],
-                        involves: [],
-                        lines: [],
-                        links: [],
+                        ...(order === undefined ? {} : {at: order}),
+                        ...line,
+                        told: chapter === null ? [] : [{source: "outline", chapter, anchor: typeof op.anchor === "string" && op.anchor.trim() !== "" ? op.anchor.trim() : text}],
+                        involves: [point.id],
                         patches: [],
+                        marks: [mark],
                         status: "active",
                         by: {kind: "agent", session: session.sessionId},
                     });
                 } else {
-                    return failed("bad-edit", `第 ${String(item)} 项 ${op.op} 需要 change 或 at。`, {item});
+                    return failed("bad-edit", `第 ${String(item)} 项 addPresentLearns 需要 change（拍 id）、chapter 或 order。`, {item});
                 }
             } else {
                 return failed("bad-edit", `第 ${String(item)} 项：不支持的 op "${String(op.op)}"。`, {item});

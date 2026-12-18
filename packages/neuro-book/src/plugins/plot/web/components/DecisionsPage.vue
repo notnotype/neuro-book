@@ -260,6 +260,9 @@ const submitCreate = async (): Promise<void> => {
                             <p v-if="item.status === 'pending' && item.candidates.length > 0" class="text-[length:var(--text-xs)] text-[var(--text-secondary)]">
                                 <span class="text-[var(--text-muted)]">{{ text("decisions.candidatesHeading") }}</span>{{ item.candidates.join(text("fmt.listSemi")) }}
                             </p>
+                            <p v-if="item.groups.length > 0" class="text-[length:var(--text-xs)] text-[var(--text-secondary)]" data-decision-groups>
+                                <span class="text-[var(--text-muted)]">{{ text("decisions.groupsHeading") }}</span>{{ item.groups.map((g) => text("decisions.groupBeats", {label: g.label, count: g.changes.length})).join(text("fmt.listSemi")) }}
+                            </p>
                             <p v-if="item.status === 'pending' && item.suggestion !== null" class="text-[length:var(--text-xs)] text-[var(--text-secondary)]">
                                 <span class="text-[var(--text-muted)]">{{ text("decisions.suggestionHeading") }}</span>{{ item.suggestion.conclusion }}
                             </p>

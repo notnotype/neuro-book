@@ -71,7 +71,6 @@ async function setup() {
         {ref: {kind: "entry", id: "tmp:prisoned"}, after: drafts.point("tmp:prisoned", "那几年是被软禁", "tmp:xia")},
         {ref: {kind: "entry", id: "tmp:alive"}, after: drafts.point("tmp:alive", "父母没有死", "tmp:parents", {保密: "topSecret"})},
         {ref: {kind: "entry", id: "tmp:goal"}, after: drafts.goal("tmp:goal", "不让妹妹发现", "tmp:xia")},
-        {ref: {kind: "entry", id: "tmp:line"}, after: {...drafts.person("tmp:line", "做个好哥哥"), type: "剧情线"}},
     ]);
     await publish(other.canon, [{ref: {kind: "change", id: "tmp:c1"}, after: drafts.change("tmp:c1", {kind: "chapter", chapter: "1", key: 1}, {patches: [
         addRow(ids["tmp:xia"]!, ids["tmp:brother"]!, {程度: "knows"}),

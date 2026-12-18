@@ -17,6 +17,7 @@ import {CANON_BUDGET_BYTES, canonProjectKey, encodedBytes} from "nbook/plugins/c
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import type {CanonProject} from "nbook/plugins/canon/shared/contracts";
 
+import {isPositionFailure} from "../core/change-index";
 import {foreshadowDiagnostics, ledger} from "../core/foreshadowing";
 import {beforeWriting} from "../core/before-writing";
 import {composeBrief} from "../core/brief";
@@ -86,7 +87,8 @@ function remotePlot(canon: CanonProject, viewpoints: Viewpoints, instructions: C
                 const mode = input.mode ?? "actual";
                 const view = lineViewOf(main, position, mode);
                 if ("ok" in view) return view;
-                if (view.positionKey(position) === null) return fail("chapter-not-found");
+                const pk = view.positionKey(position);
+                if (isPositionFailure(pk)) return fail(pk);
                 const index = knowingIndex(view, input.mode ?? "actual", position);
                 const rows = input.point === undefined ? index.all(input.person) : [index.effective(input.person, input.point)].filter((row) => row !== null);
                 return pagedList(view, rows, input, {method: "knowing", person: input.person, point: input.point ?? null, position, mode: input.mode ?? "actual"});
@@ -96,7 +98,8 @@ function remotePlot(canon: CanonProject, viewpoints: Viewpoints, instructions: C
                 const mode = input.mode ?? "actual";
                 const view = lineViewOf(main, position, mode);
                 if ("ok" in view) return view;
-                if (view.positionKey(position) === null) return fail("chapter-not-found");
+                const pk = view.positionKey(position);
+                if (isPositionFailure(pk)) return fail(pk);
                 const present = experienceChanges(view, input.mode ?? "actual", position, input.person);
                 return pagedList(view, present.changes, input, {method: "experience", person: input.person, position, mode: input.mode ?? "actual"}, {uncast: present.uncast});
             }),
@@ -104,7 +107,8 @@ function remotePlot(canon: CanonProject, viewpoints: Viewpoints, instructions: C
                 const position = input.position ?? latest(main);
                 const view = lineViewOf(main, position, input.mode ?? "actual");
                 if ("ok" in view) return view;
-                if (view.positionKey(position) === null) return fail("chapter-not-found");
+                const pk = view.positionKey(position);
+                if (isPositionFailure(pk)) return fail(pk);
                 const conflicts = conflictsOf(view, input.goal, position, input.mode ?? "actual");
                 // 目标不存在、已删或在这个位置还没出场：同 canon 的 `not-found`（canon.project 的失败码）。
                 if (conflicts === null) return fail("not-found");
@@ -115,7 +119,8 @@ function remotePlot(canon: CanonProject, viewpoints: Viewpoints, instructions: C
                 const position = input.position ?? latest(main);
                 const view = lineViewOf(main, position, input.mode ?? "actual");
                 if ("ok" in view) return view;
-                if (view.positionKey(position) === null) return fail("chapter-not-found");
+                const pk = view.positionKey(position);
+                if (isPositionFailure(pk)) return fail(pk);
                 return pagedList(view, ledger(view, position, input.mode ?? "actual", input.filter ?? {}), input, {method: "ledger", position, mode: input.mode ?? "actual", filter: input.filter ?? {}});
             }),
             goals: (input) => withView((main) => {
@@ -123,7 +128,8 @@ function remotePlot(canon: CanonProject, viewpoints: Viewpoints, instructions: C
                 const mode = input.mode ?? "actual";
                 const view = lineViewOf(main, position, mode);
                 if ("ok" in view) return view;
-                if (view.positionKey(position) === null) return fail("chapter-not-found");
+                const pk = view.positionKey(position);
+                if (isPositionFailure(pk)) return fail(pk);
                 return pagedList(view, goalTable(view, position, mode, input.filter ?? {}), input, {method: "goals", position, mode, filter: input.filter ?? {}});
             }),
             decisionsFor: (input) => withView((main) => {
@@ -131,7 +137,7 @@ function remotePlot(canon: CanonProject, viewpoints: Viewpoints, instructions: C
                 // 只取这一章讲的线（分段的取各段的线）：每条线一份。
                 const mode = input.mode ?? "actual";
                 const lines = [...new Set(main.chapterLines(input.chapter).map((segment) => segment.line))];
-                const views = lines.map((line) => (line === main.line ? main : main.onLine(line, "planned")));
+                const views = lines.map((line) => (line === main.line ? main : main.onLine(line)));
                 const failed = views.find((found) => "code" in found);
                 if (failed !== undefined && "code" in failed) return fail(failed.code);
                 const rows = (views as CanonReadView[]).flatMap((view, index) => involvedDecisions(view, input.chapter, mode).map((decision) => ({line: lines[index]!, ...decision})));
@@ -291,7 +297,8 @@ export const plotProjectPlugin: PluginDefinition = {
                         const mode = input.mode ?? "actual";
                         const view = lineViewOf(snapshot.view, position, mode);
                         if ("ok" in view) return view;
-                        if (view.positionKey(position) === null) return fail("chapter-not-found");
+                        const pk = view.positionKey(position);
+                        if (isPositionFailure(pk)) return fail(pk);
                         return pagedList(view, secretLedger(view, position, mode), input, {method: "secretLedger", position, mode});
                     },
                     readerKnown: async (input) => {
