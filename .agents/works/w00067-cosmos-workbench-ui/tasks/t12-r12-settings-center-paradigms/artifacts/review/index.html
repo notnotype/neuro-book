@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosmos R12 统一设置中心 3 方案 · 大浮岛弹窗 / 主浮岛全幅页 / Bento总览×检视浮岛</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+body {
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+}
+.card-surface {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+}
+.card-selected {
+  border-color: var(--accent-main) !important;
+  box-shadow: 0 0 0 2px var(--accent-bg);
+}
+.pick-active {
+  background: var(--accent-main) !important;
+  border-color: var(--accent-main) !important;
+  color: var(--text-inverse) !important;
+}
+.shot-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: calc(var(--radius-panel) - 4px);
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  cursor: zoom-in;
+}
+.shot-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.shot-frame:hover img {
+  transform: scale(1.018);
+}
+.callout-badge {
+  position: absolute;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  background: rgba(18, 21, 27, 0.84);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+.callout-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.dot-a { background: #1E6B52; }
+.dot-b { background: #0E63D1; }
+.dot-c { background: #C27D38; }
+.zoom-btn {
+  position: absolute;
+  z-index: 2;
+  right: 8px;
+  top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(18, 21, 27, 0.78);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(4px);
+  opacity: 0.92;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+.zoom-btn:hover {
+  opacity: 1;
+  background: rgba(18, 21, 27, 0.96);
+}
+.swatch-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  flex-shrink: 0;
+}
+</style>
+</head>
+<body class="min-h-screen antialiased" data-nbdev-ui="custom">
+<main class="mx-auto flex max-w-[1480px] flex-col gap-6 px-5 py-5">
+  <!-- 顶部精炼总结：3 套统一设置中心方案的共同底座 -->
+  <header class="flex flex-col gap-4 border-b border-[var(--border-color)] pb-5">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="flex flex-col gap-1.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="rounded-full bg-[var(--accent-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent-text)]">
+            Cosmos · R12 统一设置中心 3 方案
+          </span>
+          <span class="rounded-full border border-[var(--border-color)] bg-[var(--bg-sidebar)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+            承接 R11-B 温润纸墨昼夜双主题 · 消灭窄抽屉挤压 · 0 AI Slop
+          </span>
+        </div>
+        <h1 class="text-xl font-bold tracking-tight">
+          R12 统一设置中心 3 套交互形态：大浮岛弹窗 / 主浮岛全幅页 / Bento 总览 × 检视浮岛
+        </h1>
+        <p class="max-w-5xl text-xs leading-relaxed text-[var(--text-secondary)]">
+          针对此前「渠道配置入口隐蔽、窄抽屉挤压难以操作」的痛点，三套原型统一承接 R11-B 温润纸墨昼夜双主题，并在左下角与顶栏均提供清晰直达入口，全覆盖 B 站页内 WBI 扫码、X 加密凭据、QQ LLBot 本机回环、RSS / RSSHub 增删、模型路由与 AES-256-GCM 密钥库、Watchdog SMTP 告警及偏好画像外观。请先在下方试玩舞台直接交互，再对照 3 题图题同屏实拍图拍板落地 <code class="rounded bg-[var(--bg-subtle)] px-1 py-0.5 text-[11px]">packages/cosmos</code> 真实前端。
+        </p>
+      </div>
+      <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+        <span data-nb-icon="sliders-horizontal" class="text-[var(--accent-main)]"></span>
+        <span id="theme-badge">纸墨 · 昼</span>
+      </div>
+    </div>
+
+    <!-- 三项共性底线卡 -->
+    <div class="grid grid-cols-1 gap-3 lg:grid-cols-3" data-nbdev-skip>
+      <div class="card-surface rounded-[var(--radius-panel)] px-3.5 py-3">
+        <div class="flex items-center gap-1.5 text-xs font-bold">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[10px] text-[var(--accent-text)]">共性 1</span>
+          <span>左下角 + 顶栏双明口 · 彻底告别窄抽屉挤压</span>
+        </div>
+        <p class="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+          放弃把复杂配置硬塞进窄边抽屉的做法：三套方案均在侧栏左下角与顶栏提供显眼设置入口，用宽阔舒展的圆角浮岛空间承载多渠道扫码与表单操作，视觉呼吸感与可读性拉满。
+        </p>
+      </div>
+      <div class="card-surface rounded-[var(--radius-panel)] px-3.5 py-3">
+        <div class="flex items-center gap-1.5 text-xs font-bold">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[10px] text-[var(--accent-text)]">共性 2</span>
+          <span>全链路本地能力一屏直达 · 零明文落盘</span>
+        </div>
+        <p class="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+          原生涵盖 <strong>B 站 WBI 页内扫码</strong>、<strong>X auth_token/ct0 加密凭据</strong>、<strong>QQ LLBot 回环直连</strong>、<strong>RSS / RSSHub 网页即贴即加与删除</strong>、<strong>模型路由与 AES-256-GCM 密钥库</strong>、<strong>Watchdog SMTP</strong> 与<strong>偏好画像外观</strong>。
+        </p>
+      </div>
+      <div class="card-surface rounded-[var(--radius-panel)] px-3.5 py-3">
+        <div class="flex items-center gap-1.5 text-xs font-bold">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[10px] text-[var(--accent-text)]">共性 3</span>
+          <span>承接 R11-B 温润纸墨昼夜双主题 · 0 AI Slop</span>
+        </div>
+        <p class="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+          全员统一 R11-B 暖亚麻外框 + 象牙纸面与暖黑曜石/炭黑温墨暗夜双色温，墨绿语义强调克制点睛，零紫蓝渐变、零炫技光晕、零假数据堆砌，开箱即可直接映射为真实 Vue 3 组件。
+        </p>
+      </div>
+    </div>
+  </header>
+
+  <!-- 3 方案互动试玩舞台 -->
+  <div class="card-surface overflow-hidden rounded-[var(--radius-panel)]" data-nbdev-skip>
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          id="tab-r12a"
+          class="stage-tab pick-active inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r12a"
+          data-path="r12/r12a-modal-settings.html"
+          data-title="方案 A · 大浮岛分栏设置弹窗（Floating Settings Modal）"
+          data-caption="方案 A「大浮岛分栏设置弹窗」：居中 88vw、24px 大圆角分栏浮岛弹窗，背景柔和保留今日头版不离阅读流；左侧 4 栏切换 + 右侧 B 站/X/QQ 三卡置顶直连 RSS 增删列表，ESC 或点遮罩即退回。"
+        >
+          <span class="swatch-dot" style="background:#1E6B52;"></span>方案 A · 大浮岛分栏设置弹窗（Floating Modal）
+        </button>
+        <button
+          type="button"
+          id="tab-r12b"
+          class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r12b"
+          data-path="r12/r12b-in-island-settings.html"
+          data-title="方案 B · 主浮岛全幅设置工作区（In-Island Settings Workspace）"
+          data-caption="方案 B「主浮岛全幅设置工作区」：不弹遮罩，左侧导航岛原地切为设置目录与「返回今日头版」，右侧主浮岛 100% 全幅展开顶部 4 平台切换条与 B 站大扫码舞台、双列 RSS 管理及全幅模型密钥库。"
+        >
+          <span class="swatch-dot" style="background:#0E63D1;"></span>方案 B · 主浮岛全幅设置工作区（In-Island Workspace）
+        </button>
+        <button
+          type="button"
+          id="tab-r12c"
+          class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r12c"
+          data-path="r12/r12c-hub-inspector-settings.html"
+          data-title="方案 C · Bento 总览中枢 × 右侧独立检视浮岛（Hub & Inspector Island）"
+          data-caption="方案 C「Bento 总览中枢 × 右侧独立检视浮岛」：中间主岛以 2×2 四大渠道卡 + 3 张基础设施卡一屏总览全局健康态，右侧 430px 独立圆角检视浮岛随点随配，兼得全局视野与即时精调。"
+        >
+          <span class="swatch-dot" style="background:#C27D38;"></span>方案 C · Bento 总览中枢 × 独立检视浮岛（Hub &amp; Inspector）
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          id="btn-fullscreen-active"
+          class="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent-main)] px-3 py-1.5 text-xs font-semibold text-[var(--text-inverse)] transition hover:opacity-90"
+        >
+          <span data-nb-icon="expand"></span>全屏试玩当前方案
+        </button>
+        <a
+          id="link-open-active"
+          href="r12/r12a-modal-settings.html"
+          target="_blank"
+          class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]"
+        >
+          <span data-nb-icon="external-link"></span>新标签打开
+        </a>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-main)] px-4 py-2 text-xs">
+      <p id="stage-caption" class="text-[var(--text-secondary)]">
+        方案 A「大浮岛分栏设置弹窗」：居中 88vw、24px 大圆角分栏浮岛弹窗，背景柔和保留今日头版不离阅读流；左侧 4 栏切换 + 右侧 B 站/X/QQ 三卡置顶直连 RSS 增删列表，ESC 或点遮罩即退回。
+      </p>
+      <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+        <span>直达独立页：</span>
+        <a href="r12/r12a-modal-settings.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-2 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">方案 A · 大浮岛弹窗</a>
+        <a href="r12/r12b-in-island-settings.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-2 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">方案 B · 主浮岛全幅页</a>
+        <a href="r12/r12c-hub-inspector-settings.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-2 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">方案 C · Bento 总览×检视岛</a>
+      </div>
+    </div>
+
+    <div
+      id="pane-r12a"
+      data-nbdev-embed="r12/r12a-modal-settings.html"
+      data-height="840"
+      data-title="方案 A · 大浮岛分栏设置弹窗（Floating Settings Modal）"
+      class="bg-[var(--bg-panel)]"
+    ></div>
+    <div
+      id="pane-r12b"
+      class="hidden bg-[var(--bg-panel)]"
+      data-nbdev-embed="r12/r12b-in-island-settings.html"
+      data-height="840"
+      data-title="方案 B · 主浮岛全幅设置工作区（In-Island Settings Workspace）"
+    ></div>
+    <div
+      id="pane-r12c"
+      class="hidden bg-[var(--bg-panel)]"
+      data-nbdev-embed="r12/r12c-hub-inspector-settings.html"
+      data-height="840"
+      data-title="方案 C · Bento 总览中枢 × 右侧独立检视浮岛（Hub & Inspector Island）"
+    ></div>
+  </div>
+
+  <!-- 3 道聚焦拍板题（每题内嵌 3 列图题同屏实拍图 + 点击灯箱放大） -->
+  <div class="flex flex-col gap-8 pt-1">
+    <!-- Q1：选定 Cosmos 统一设置中心交互形态 -->
+    <section
+      data-nbdev-question="settings-paradigm-choice"
+      data-nbdev-type="single"
+      data-nbdev-required
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q1 · 必答</span>
+          <h2 class="text-base font-bold">选定 Cosmos 统一设置中心交互形态：大浮岛弹窗（A）/ 主浮岛全幅页（B）/ Bento 总览 × 检视浮岛（C）？</h2>
+        </div>
+        <span id="status-settings-paradigm-choice" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <!-- 3 列并排同屏实拍图：默认设置首屏 -->
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-3" data-nbdev-skip>
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r12a-default.webp"
+            data-zoom-title="方案 A · 88vw 24px 圆角分栏大浮岛弹窗首屏（B 站 / X / QQ 三卡置顶 + RSS 订阅管理）"
+          >
+            <img src="img/r12a-default.webp" alt="方案 A 大浮岛分栏设置弹窗默认首屏：88vw 24px 圆角弹窗居中悬浮，左 4 栏菜单，右 B 站 X QQ 三卡与 RSS 列表一眼可见">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-a"></span>方案 A · 大浮岛分栏弹窗</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r12a-default.webp"
+              data-zoom-title="方案 A · 88vw 24px 圆角分栏大浮岛弹窗首屏（B 站 / X / QQ 三卡置顶 + RSS 订阅管理）"
+            >放大</button>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
+            <span><strong class="text-[var(--text-main)]">88vw 24px 圆角分栏大浮岛弹窗</strong>：随开随关不离阅读流，左 4 栏切换，右侧 B 站/X/QQ 三卡置顶直连 RSS 增删。</span>
+            <button type="button" class="stage-jump shrink-0 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] px-2 py-0.5 font-medium text-[var(--text-main)] hover:bg-[var(--bg-hover)]" data-target-tab="tab-r12a">试玩 A</button>
+          </div>
+        </div>
+
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r12b-default.webp"
+            data-zoom-title="方案 B · 主浮岛全幅设置工作区首屏（左导航原地切设置菜单 + 4 平台切换 + B 站大扫码舞台）"
+          >
+            <img src="img/r12b-default.webp" alt="方案 B 主浮岛全幅设置工作区首屏：不弹遮罩，左侧导航岛原地切换为设置菜单，主浮岛全幅展示 4 平台切换条与 B 站页内扫码大舞台">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-b"></span>方案 B · 主浮岛全幅工作区</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r12b-default.webp"
+              data-zoom-title="方案 B · 主浮岛全幅设置工作区首屏（左导航原地切设置菜单 + 4 平台切换 + B 站大扫码舞台）"
+            >放大</button>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
+            <span><strong class="text-[var(--text-main)]">不弹遮罩 · 主浮岛全幅展开</strong>：左导航原地切设置菜单与「返回今日头版」，主浮岛全幅呈现 4 平台切换 + B 站大扫码舞台。</span>
+            <button type="button" class="stage-jump shrink-0 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] px-2 py-0.5 font-medium text-[var(--text-main)] hover:bg-[var(--bg-hover)]" data-target-tab="tab-r12b">试玩 B</button>
+          </div>
+        </div>
+
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r12c-default.webp"
+            data-zoom-title="方案 C · Bento 2×2 渠道总览中枢 × 右侧 430px 独立圆角检视浮岛首屏（点卡即配 B 站 WBI 扫码）"
+          >
+            <img src="img/r12c-default.webp" alt="方案 C Bento 总览中枢与右侧独立检视浮岛首屏：中间 2x2 四大采集渠道卡加下排 3 张核心基础设施卡，右侧 430px 独立浮岛即时配置 B 站扫码">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-c"></span>方案 C · Bento 中枢 × 检视浮岛</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r12c-default.webp"
+              data-zoom-title="方案 C · Bento 2×2 渠道总览中枢 × 右侧 430px 独立圆角检视浮岛首屏（点卡即配 B 站 WBI 扫码）"
+            >放大</button>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
+            <span><strong class="text-[var(--text-main)]">Bento 2×2 渠道总览 × 430px 独立检视岛</strong>：一屏掌握全部渠道与基础设施健康态，点哪张卡右侧独立浮岛立刻配。</span>
+            <button type="button" class="stage-jump shrink-0 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] px-2 py-0.5 font-medium text-[var(--text-main)] hover:bg-[var(--bg-hover)]" data-target-tab="tab-r12c">试玩 C</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Q1 4 个选项 -->
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <article
+          data-nbdev-option="scheme-a-modal"
+          data-nbdev-label="方案 A：大浮岛分栏设置弹窗"
+          data-pick-q="settings-paradigm-choice"
+          data-pick-v="scheme-a-modal"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">方案 A：大浮岛分栏设置弹窗</h3>
+            <p class="mt-0.5 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              88vw 24px 大圆角分栏弹窗浮于今日头版之上，随开随关不打断阅读上下文，同屏一眼扫完 B 站/X/QQ 与 RSS。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="scheme-b-in-island"
+          data-nbdev-label="方案 B：主浮岛全幅设置工作区"
+          data-pick-q="settings-paradigm-choice"
+          data-pick-v="scheme-b-in-island"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">方案 B：主浮岛全幅设置工作区</h3>
+            <p class="mt-0.5 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              零遮罩压迫感，左导航原地切换设置目录，主浮岛 100% 舒展给 B 站扫码大舞台、双列 RSS 卡与全幅密钥库。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="scheme-c-hub-inspector"
+          data-nbdev-label="方案 C：Bento 总览中枢 × 右侧独立检视浮岛"
+          data-pick-q="settings-paradigm-choice"
+          data-pick-v="scheme-c-hub-inspector"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">方案 C：Bento 总览中枢 × 右侧独立检视浮岛</h3>
+            <p class="mt-0.5 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              中间 7 张 Bento 卡常驻总览全部渠道与基础设施状态，点选即在右侧 430px 独立圆角检视浮岛中直接配置。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="hybrid-mix"
+          data-nbdev-label="混搭组合（在备注说明）"
+          data-pick-q="settings-paradigm-choice"
+          data-pick-v="hybrid-mix"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">混搭组合（在备注说明）</h3>
+            <p class="mt-0.5 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              例如「A 的大浮岛弹窗外壳 + B 的 B 站大扫码舞台」或「C 的 Bento 状态卡 + 弹窗内双栏检视」，在备注写明组合方式。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-settings-paradigm-choice"
+          type="text"
+          placeholder="可选：写下对设置中心交互形态的偏好理由，或混搭组合的具体想法（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- Q2：B 站扫码、X/QQ 与 RSS 网页增删操作体验验收 -->
+    <section
+      data-nbdev-question="channels-and-rss-ux-check"
+      data-nbdev-type="single"
+      data-nbdev-required
+      data-nbdev-recommend="channels-ux-approved"
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q2 · 必答</span>
+          <h2 class="text-base font-bold">B 站扫码、X/QQ 与 RSS 网页增删操作体验验收：渠道入口清晰度与页内配置流是否达标？</h2>
+        </div>
+        <span id="status-channels-and-rss-ux-check" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <!-- 3 列并排同屏实拍图：B 站扫码流 / RSS 网页增删实拍 -->
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-3" data-nbdev-skip>
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r12a-qr.webp"
+            data-zoom-title="方案 A · B 站 WBI 纯 HTTP 离线扫码展开实拍（180s 倒计时 + 三步进度徽章 + 下方 RSS 增删同屏）"
+          >
+            <img src="img/r12a-qr.webp" alt="方案 A B 站扫码流实拍：点击生成扫码二维码后三卡下方原地展开 WBI 离线矢量二维码与三步状态徽章">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-a"></span>方案 A · 页内展开 WBI 扫码流</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r12a-qr.webp"
+              data-zoom-title="方案 A · B 站 WBI 纯 HTTP 离线扫码展开实拍（180s 倒计时 + 三步进度徽章 + 下方 RSS 增删同屏）"
+            >放大</button>
+          </div>
+          <p class="text-[11px] text-[var(--text-secondary)]">
+            <strong class="text-[var(--text-main)]">方案 A · B 站页内扫码展开</strong>：点「生成扫码二维码」后在三卡下方原地展开 180s 矢量二维码与三步状态回执，SESSDATA 仅落本机 AES-256-GCM，下方 RSS 增删栏仍触手可及。
+          </p>
+        </div>
+
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r12b-rss.webp"
+            data-zoom-title="方案 B · 全幅 RSS / RSSHub 试采订阅与双列源卡管理实拍（快速试填 + 全文提取开关 + 立即采集/删除）"
+          >
+            <img src="img/r12b-rss.webp" alt="方案 B RSS 网页增删实拍：顶部粘贴任意 RSS 或 RSSHub 链接试采并订阅，下方双列卡片管理 8 个订阅源的开关与删除">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-b"></span>方案 B · 全幅试采 + 双列 RSS 卡</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r12b-rss.webp"
+              data-zoom-title="方案 B · 全幅 RSS / RSSHub 试采订阅与双列源卡管理实拍（快速试填 + 全文提取开关 + 立即采集/删除）"
+            >放大</button>
+          </div>
+          <p class="text-[11px] text-[var(--text-secondary)]">
+            <strong class="text-[var(--text-main)]">方案 B · 全幅 RSS 增删工作台</strong>：顶部「粘贴任意 RSS / Atom / RSSHub 链接 → 试采并订阅」带快速试填芯片，下方双列卡片清晰排布缓存计数、全文提取开关、立即采集与删除。
+          </p>
+        </div>
+
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r12c-rss.webp"
+            data-zoom-title="方案 C · 中枢联动右侧独立检视浮岛的 RSS 增删管理实拍（4/4 渠道状态常驻 + 粘贴即加源 + RSSHub 实例地址）"
+          >
+            <img src="img/r12c-rss.webp" alt="方案 C RSS 独立检视浮岛实拍：中间 Bento 中枢高亮 RSS 卡片且显示 4/4 渠道就绪，右侧浮岛提供粘贴链接即加源与 7 个订阅源启停删除">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-c"></span>方案 C · 右侧检视岛即贴即管 RSS</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r12c-rss.webp"
+              data-zoom-title="方案 C · 中枢联动右侧独立检视浮岛的 RSS 增删管理实拍（4/4 渠道状态常驻 + 粘贴即加源 + RSSHub 实例地址）"
+            >放大</button>
+          </div>
+          <p class="text-[11px] text-[var(--text-secondary)]">
+            <strong class="text-[var(--text-main)]">方案 C · 检视浮岛联动 RSS 管理</strong>：点选 RSS 卡后左侧 4/4 渠道全局状态保持可见，右侧检视岛一站完成「粘贴即加源 / 7 源开关与移除 / 自定义 RSSHub 实例地址保存」。
+          </p>
+        </div>
+      </div>
+
+      <!-- Q2 2 个选项 -->
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <article
+          data-nbdev-option="channels-ux-approved"
+          data-nbdev-label="渠道入口清晰度与配置体验达标，直接按此落地"
+          data-pick-q="channels-and-rss-ux-check"
+          data-pick-v="channels-ux-approved"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+              <h3 class="text-sm font-bold">渠道入口清晰度与配置体验达标，直接按此落地</h3>
+            </div>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              确认 B 站页内扫码流、X 加密凭据、QQ LLBot 回环探活与 RSS 网页即贴即删的字段排布与交互反馈均已清晰顺手。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="channels-ux-tweak"
+          data-nbdev-label="还需微调局部字段或顺序（在备注说明）"
+          data-pick-q="channels-and-rss-ux-check"
+          data-pick-v="channels-ux-tweak"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">还需微调局部字段或顺序（在备注说明）</h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              在下方备注写明要增减或重排的字段（例如 B 站 Cookie 导入备用口、QQ 群白名单编辑、RSS OPML 导入导出等）。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-channels-and-rss-ux-check"
+          type="text"
+          placeholder="可选：写下对 B 站扫码、X 凭据、QQ LLBot 或 RSS 网页增删字段顺序的补充建议（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- Q3：模型/值守/暗夜质感 & 正式落地升级 packages/cosmos 真实前端 -->
+    <section
+      data-nbdev-question="models-dark-and-launch"
+      data-nbdev-type="single"
+      data-nbdev-required
+      data-nbdev-recommend="launch-cosmos-settings-now"
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q3 · 必答</span>
+          <h2 class="text-base font-bold">模型/值守/暗夜质感 &amp; 正式落地升级 packages/cosmos 真实前端：是否立即落地并刷新 4600？</h2>
+        </div>
+        <span id="status-models-dark-and-launch" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <!-- 3 列并排同屏实拍图：模型/值守与暗夜质感 -->
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-3" data-nbdev-skip>
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r12a-dark.webp"
+            data-zoom-title="方案 A · 暖黑曜石暗夜（#0D0E11）全渠道就绪实拍（B 站 WBI 已签名 / X 加密 / QQ 12ms 直连）"
+          >
+            <img src="img/r12a-dark.webp" alt="方案 A 暖黑曜石暗夜实拍：4/4 渠道就绪态下的暗夜卡片层阶与墨绿状态点，底部提示已应用暖黑曜石暗夜">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-a"></span>方案 A · 暖黑曜石暗夜（4/4 就绪）</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r12a-dark.webp"
+              data-zoom-title="方案 A · 暖黑曜石暗夜（#0D0E11）全渠道就绪实拍（B 站 WBI 已签名 / X 加密 / QQ 12ms 直连）"
+            >放大</button>
+          </div>
+          <p class="text-[11px] text-[var(--text-secondary)]">
+            <strong class="text-[var(--text-main)]">方案 A · 暖黑曜石暗夜质感</strong>：4/4 渠道全部就绪后的暗夜实拍，深炭层次与克制墨绿徽章分明，文字对比度与加密态信息一目了然。
+          </p>
+        </div>
+
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r12b-models.webp"
+            data-zoom-title="方案 B · 模型路由与本机加密密钥库（Vault AES-256-GCM）全幅双卡实拍"
+          >
+            <img src="img/r12b-models.webp" alt="方案 B 模型与加密密钥全幅双卡实拍：左侧配置主推理精读模型与高并发快筛模型及网关，右侧 AES-256-GCM 本机密钥库管理三家 API Key">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-b"></span>方案 B · 模型路由 × AES-256 密钥库</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r12b-models.webp"
+              data-zoom-title="方案 B · 模型路由与本机加密密钥库（Vault AES-256-GCM）全幅双卡实拍"
+            >放大</button>
+          </div>
+          <p class="text-[11px] text-[var(--text-secondary)]">
+            <strong class="text-[var(--text-main)]">方案 B · 模型路由与本机密钥库</strong>：左卡分派主推理精读与高并发快筛模型并回显首字延迟，右卡以 AES-256-GCM 密钥库集中密文管理 Anthropic / OpenAI / Gemini Key。
+          </p>
+        </div>
+
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r12c-dark.webp"
+            data-zoom-title="方案 C · 炭黑温墨暗夜三岛协同实拍（7 张 Bento 总览卡 + 右侧偏好画像与昼夜外观检视浮岛）"
+          >
+            <img src="img/r12c-dark.webp" alt="方案 C 炭黑温墨暗夜三岛实拍：中枢 7 张 Bento 卡全局状态一览，右侧独立检视浮岛配置关注领域标签、每日背单词与昼夜外观">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-c"></span>方案 C · 炭黑温墨暗夜 × 偏好外观岛</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r12c-dark.webp"
+              data-zoom-title="方案 C · 炭黑温墨暗夜三岛协同实拍（7 张 Bento 总览卡 + 右侧偏好画像与昼夜外观检视浮岛）"
+            >放大</button>
+          </div>
+          <p class="text-[11px] text-[var(--text-secondary)]">
+            <strong class="text-[var(--text-main)]">方案 C · 炭黑温墨暗夜三岛协同</strong>：中枢 7 卡同步展示模型、Watchdog 4 规则与偏好状态，右侧检视浮岛直改关注领域标签、每日英语词卡与昼/夜外观。
+          </p>
+        </div>
+      </div>
+
+      <!-- Q3 2 个选项 -->
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <article
+          data-nbdev-option="launch-cosmos-settings-now"
+          data-nbdev-label="拍板定案，立即落成 packages/cosmos 真实 Vue 3 设置中心（顺修首页头图裁切）、自动合入并刷新 4600"
+          data-pick-q="models-dark-and-launch"
+          data-pick-v="launch-cosmos-settings-now"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+              <h3 class="text-sm font-bold">拍板定案，立即落成 packages/cosmos 真实 Vue 3 设置中心（顺修首页头图裁切）、自动合入并刷新 4600</h3>
+            </div>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              按 Q1 选定形态与 Q2 细节立即升级 packages/cosmos 真实 Vue 3 统一设置中心（同步修复首页头图裁切），接通真实后端 API、自动合入并刷新 4600 实时预览。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="hold-for-iteration"
+          data-nbdev-label="暂缓落地，先按备注再微调一轮"
+          data-pick-q="models-dark-and-launch"
+          data-pick-v="hold-for-iteration"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">暂缓落地，先按备注再微调一轮</h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              先吸收 Q1–Q3 备注在原型层收拢或微调一轮，待复核确认后再正式写入 packages/cosmos 真实 Vue 3 前端。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-models-dark-and-launch"
+          type="text"
+          placeholder="可选：写下对模型密钥库、Watchdog SMTP、暗夜色温或落地 packages/cosmos 时的特别叮嘱（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- 点击图片灯箱放大浮层 -->
+<div
+  id="img-lightbox"
+  data-nbdev-skip
+  class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+>
+  <div class="card-surface flex max-h-[92vh] max-w-[1180px] flex-col overflow-hidden rounded-[var(--radius-panel)] shadow-2xl">
+    <div class="flex items-center justify-between gap-4 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+      <span id="lightbox-title" class="text-xs font-semibold text-[var(--text-main)]"></span>
+      <button
+        type="button"
+        id="lightbox-close"
+        class="rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+      >关闭 (Esc)</button>
+    </div>
+    <div class="overflow-auto bg-[var(--bg-main)] p-3">
+      <img id="lightbox-img" alt="" class="max-h-[80vh] w-auto rounded">
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const nbdev = window.nbdev;
+  const PANE_IDS = ["pane-r12a", "pane-r12b", "pane-r12c"];
+  let activePath = "r12/r12a-modal-settings.html";
+  let activeTitle = "方案 A · 大浮岛分栏设置弹窗（Floating Settings Modal）";
+
+  const tabs = document.querySelectorAll(".stage-tab");
+  const btnFull = document.getElementById("btn-fullscreen-active");
+  const linkOpen = document.getElementById("link-open-active");
+  const stageCaption = document.getElementById("stage-caption");
+
+  function activateTab(tab) {
+    if (!tab) return;
+    tabs.forEach((t) => t.classList.toggle("pick-active", t === tab));
+    const targetPane = tab.dataset.pane;
+    for (const id of PANE_IDS) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("hidden", id !== targetPane);
+    }
+    activePath = tab.dataset.path || activePath;
+    activeTitle = tab.dataset.title || activeTitle;
+    if (linkOpen) linkOpen.setAttribute("href", activePath);
+    if (stageCaption && tab.dataset.caption) {
+      stageCaption.textContent = tab.dataset.caption;
+    }
+  }
+
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => activateTab(tab));
+  });
+
+  document.querySelectorAll(".stage-jump").forEach((btn) => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const targetTab = document.getElementById(btn.getAttribute("data-target-tab"));
+      if (targetTab) {
+        activateTab(targetTab);
+        targetTab.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    });
+  });
+
+  btnFull?.addEventListener("click", () => {
+    if (nbdev?.stage?.openFullscreen) {
+      nbdev.stage.openFullscreen(activePath, activeTitle);
+    } else {
+      window.open(activePath, "_blank");
+    }
+  });
+
+  const lightbox = document.getElementById("img-lightbox");
+  const lightboxImg = document.getElementById("lightbox-img");
+  const lightboxTitle = document.getElementById("lightbox-title");
+  const lightboxClose = document.getElementById("lightbox-close");
+
+  function openLightbox(src, title) {
+    if (!lightbox || !lightboxImg || !src) return;
+    lightboxImg.src = src;
+    lightboxImg.alt = title || "大图预览";
+    if (lightboxTitle) {
+      lightboxTitle.textContent = title || "大图预览";
+    }
+    lightbox.classList.remove("hidden");
+    lightbox.classList.add("flex");
+  }
+
+  function closeLightbox() {
+    lightbox?.classList.add("hidden");
+    lightbox?.classList.remove("flex");
+  }
+
+  document.querySelectorAll("[data-zoom-src]").forEach((el) => {
+    el.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      openLightbox(el.getAttribute("data-zoom-src"), el.getAttribute("data-zoom-title"));
+    });
+  });
+
+  lightboxClose?.addEventListener("click", closeLightbox);
+  lightbox?.addEventListener("click", (ev) => {
+    if (ev.target === lightbox) closeLightbox();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeLightbox();
+  });
+
+  const QUESTIONS = [
+    "settings-paradigm-choice",
+    "channels-and-rss-ux-check",
+    "models-dark-and-launch",
+  ];
+  const LABEL_MAP = {
+    "scheme-a-modal": "方案 A：大浮岛分栏设置弹窗",
+    "scheme-b-in-island": "方案 B：主浮岛全幅设置工作区",
+    "scheme-c-hub-inspector": "方案 C：Bento 总览中枢 × 右侧独立检视浮岛",
+    "hybrid-mix": "混搭组合（在备注说明）",
+    "channels-ux-approved": "渠道入口清晰度与配置体验达标，直接按此落地",
+    "channels-ux-tweak": "还需微调局部字段或顺序（在备注说明）",
+    "launch-cosmos-settings-now": "拍板定案，立即落成 packages/cosmos 真实 Vue 3 设置中心（顺修首页头图裁切）、自动合入并刷新 4600",
+    "hold-for-iteration": "暂缓落地，先按备注再微调一轮",
+  };
+
+  document.querySelectorAll("[data-pick-q]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const q = card.getAttribute("data-pick-q");
+      const v = card.getAttribute("data-pick-v");
+      nbdev?.draft.set(q, v);
+    });
+  });
+
+  const commentInputs = {
+    "settings-paradigm-choice": document.getElementById("comment-settings-paradigm-choice"),
+    "channels-and-rss-ux-check": document.getElementById("comment-channels-and-rss-ux-check"),
+    "models-dark-and-launch": document.getElementById("comment-models-dark-and-launch"),
+  };
+  for (const [q, input] of Object.entries(commentInputs)) {
+    input?.addEventListener("input", () => {
+      nbdev?.draft.comment(q, input.value);
+    });
+  }
+
+  function syncDraft(state) {
+    if (!state) return;
+    for (const q of QUESTIONS) {
+      const picked = state.values?.[q] ?? null;
+      document.querySelectorAll(`[data-pick-q='${q}']`).forEach((card) => {
+        const active = card.getAttribute("data-pick-v") === picked;
+        card.classList.toggle("card-selected", active);
+        const btn = card.querySelector(".pick-btn");
+        if (btn) btn.classList.toggle("pick-active", active);
+      });
+      const badge = document.getElementById(`status-${q}`);
+      if (badge) {
+        badge.textContent = picked ? `草稿已选：${LABEL_MAP[picked] ?? picked}（侧栏提交）` : "未选";
+      }
+      const commentEl = commentInputs[q];
+      if (commentEl && document.activeElement !== commentEl) {
+        commentEl.value = state.comments?.[q] ?? "";
+      }
+    }
+  }
+
+  function syncContext(ctx) {
+    const badge = document.getElementById("theme-badge");
+    if (badge && ctx) {
+      badge.textContent = ctx.theme === "dark" ? "纸墨 · 夜" : "纸墨 · 昼";
+    }
+  }
+
+  if (nbdev) {
+    syncDraft(nbdev.draft.getState());
+    syncContext(nbdev.context);
+    nbdev.draft.onChange(syncDraft);
+    nbdev.onContextChange(syncContext);
+  }
+});
+</script>
+</body>
+</html>
