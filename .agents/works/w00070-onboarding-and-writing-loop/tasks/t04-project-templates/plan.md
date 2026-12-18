@@ -29,8 +29,8 @@ w00070 的开书引导要让用户在新建作品时选题材（空白、仙侠�
 - `project_create` 工具不接受模板（保持输出 26 的“同一套规则”：不带模板即空白）；Agent 以后要建带模板的作品另议。
 
 **canon 的段（`plugins/canon/backend/template-sections.ts`，由服务端入口贡献）**
-- `world`：临时 `createWorldHost(root)`，写项目层 settings 的历法（`<root>/.nbook/settings.json` 里 `nbook.canon/calendar`），再用 `service.publish` 一次发布 Component 预设与示例条目；`finally` 里 `stop()`。
-- `sample-xingxia`：调 `server/dev/xingxia.ts` 的 `writeCanonSample`（新增 `adopt: true`：目标目录已有身份文件时不判空、不改写身份、沿用传入 `projectId`、书名不覆盖）。待确认：生成器放在 `server/dev` 被生产服务端入口导入，是否要搬进 canon 插件。
+- `world`：临时 `createWorldHost(root)`，写项目层 settings 的历法（`<root>/.nbook/settings.json` 里 `nbook.canon/calendar`），再用 `service.editEntries` 一次编辑写入示例条目（Component 类型由内置声明登记）；`finally` 里 `stop()`。
+- `sample-xingxia`：调 `server/dev/xingxia.ts` 的 `writeCanonSample`（新增 `adopt: true`：目标目录已有身份文件时不判空、不改写身份、沿用传入 `projectId`、书名不覆盖）。示例数据 JSON 改为静态导入（`nb-canon/sample`），否则打包后读不到文件。待确认：生成器放在 `server/dev` 被生产服务端入口导入，是否要搬进 canon 插件。
 
 ## Spec 与文档改动
 
@@ -42,7 +42,7 @@ w00070 的开书引导要让用户在新建作品时选题材（空白、仙侠�
 2. 贡献点、内置声明、TemplateRegistry、远程合同 6（projects 测试）。
 3. canon 两段（真实临时目录读回）。
 4. Spec、CHANGELOG 不改（用户界面未交付）。
-5. 块 2（OIDC 登录）见 t01 plan。
+5. 块 2（主应用官方站登录底座）不在本计划：Spec 为 `runtime.account-login`，Task 记录见 t01。
 
 ## 验收映射
 

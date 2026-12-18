@@ -15,7 +15,7 @@ updated: 2026-12-17
 
 ## 当前状态
 
-2026-12-18 后端底座已实现并提交在分支 `feat/w00070-t04-project-templates`（提交 de74755d8，未合入 master、未 push）：
+2026-12-18 后端底座已实现并提交在分支 `feat/w00070-t04-project-templates`（提交 de74755d8、741487e38、d95a2df6f，未合入 master、未 push）：
 - 贡献点 `projects.templates`（仅声明）与 `projects.template-sections`（命名初始化段）；内置 blank、xianxia、fantasy、urban、sample-xingxia 五个模板。
 - 新建作品在身份文件之后、登记之前初始化，失败整目录递归删除（`template-failed`）；远程合同 `nbook.projects/projects` 升到版本 6（`templates`、`create` 的 `template`）。
 - canon 的服务端入口提供 `nbook.canon.world` 与 `nbook.canon.sample-xingxia` 两段；Spec 已改在该分支（`docs/specs/runtime/projects.md`）。
