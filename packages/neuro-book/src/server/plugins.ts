@@ -23,6 +23,7 @@ import {statePlugin} from "nbook/plugins/state/shared/plugin";
 import {statsBackendPlugin} from "nbook/plugins/stats/backend/plugin";
 import {telemetryBackendPlugin} from "nbook/plugins/telemetry/backend/plugin";
 import {PRODUCTION_INGEST_ORIGIN, RELEASE_BUILD} from "nbook/plugins/telemetry/backend/build";
+import {accountBackendPlugin} from "nbook/plugins/account/backend/plugin";
 import {createFeedbackBackendPlugin} from "nbook/plugins/feedback/backend/plugin";
 import {systemRandom} from "nbook/plugins/feedback/backend/sender";
 import {modelsBackendPlugin} from "nbook/plugins/models/backend/plugin";
@@ -79,6 +80,7 @@ export const serverPluginDefinitions: Readonly<Record<string, PluginDefinition>>
     "nbook.stats": statsBackendPlugin,
     "nbook.telemetry": telemetryBackendPlugin,
     "nbook.feedback": feedbackBackendPlugin,
+    "nbook.account": accountBackendPlugin,
     "nbook.network": networkBackendPlugin,
     "nbook.models": modelsBackendPlugin,
     "nbook.tasks": tasksBackendPlugin,

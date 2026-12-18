@@ -89,6 +89,8 @@ export const HOST_FEATURES: ReadonlyArray<string> = [
     "nbook.stats.metrics",
     "projects.checks",
     "projects.desk",
+    "projects.template-sections",
+    "projects.templates",
     "settings.choices",
     "settings.pages",
     "settings.properties",

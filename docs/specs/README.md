@@ -197,6 +197,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 模型请求记录 | [`agent/request-trace.md`](agent/request-trace.md) | 每次模型请求的记录：相同内容只存一份、按天保留、响应头与请求头的过滤、进程中断；编辑区的“模型请求”页：按会话与轮分组、常驻筛选、全文查找、消息大纲、和上一次比较、窄时切换；`#N`、按角色筛选、逐行差异等几项 planned |
 | 菜单项 | [`workbench/menus.md`](workbench/menus.md) | 插件把命令放进别的插件拥有的菜单位置：菜单项的形状、显示与可用、排序与分隔、勾选、按后缀过滤与参数；四处位置（标题栏菜单、视图标题、资源管理器右键、编辑区标题） |
 | 项目与项目实例 | [`runtime/projects.md`](runtime/projects.md) | 项目身份与登记表、项目子进程与进程间链路、宽限期与崩溃、客户端绑定、`projectsKey` 与租约、`{project}` 访问规则 |
+| 主应用账号登录 | [`runtime/account-login.md`](runtime/account-login.md) | 可选、可跳过的官方站登录：公开客户端的授权码加 PKCE、回环回调、id_token 与用户信息验证、持久化会话与过期、退出撤销、跳过、账号状态远程合同与额度预留位 |
 | 书架页 | [`workbench/bookshelf.md`](workbench/bookshelf.md) | 没有项目时的首页：案头（统计、最近写到、看板娘）、卡片与列表、封面、新建与打开已有作品、修改信息与移出书架、新鲜度与刷新 |
 | 工作台通知 | [`workbench/notifications.md`](workbench/notifications.md) | 提示的三个去处、本窗口的通知服务与右下角视口、常驻与时长、进度与动作、通知中心与铃铛 |
 | 后台任务 | [`workbench/background-tasks.md`](workbench/background-tasks.md) | 插件服务端登记的长任务：句柄、取消与重试、发起方停止时中断、内存里的清单与上限、远程与推送，底部面板的“后台任务”视图、状态栏条目与结束时的通知；别的插件作提供方交出的行（输出 18–24）与按归属分组的视图（输出 26–28） |

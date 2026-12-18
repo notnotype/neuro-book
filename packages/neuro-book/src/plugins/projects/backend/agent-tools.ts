@@ -280,6 +280,9 @@ function createFailure(created: Exclude<ProjectCreateResult, {readonly ok: true}
             return failed("exists", `目录已存在：${created.path}。可能是上一次同样的调用已经建好，先 project_list 核对；不是的话换个书名。`, {path: created.path});
         case "write-failed":
             return failed("write-failed", `没建成：${created.detail}`, {detail: created.detail});
+        case "template-failed":
+            // 本工具不带模板，走不到这里；写出来是为了让结果类型保持穷尽。
+            return failed("write-failed", `没建成：${created.detail}`, {detail: created.detail});
         case "register-failed":
             return failed("register-failed", `目录与身份文件已建好（${created.path}），登记没成（${created.cause}）：${created.detail}。解决之后用 project_add 登记这个目录。`, {reason: created.cause, detail: created.detail, path: created.path});
     }

@@ -182,11 +182,17 @@ export interface CanonSampleOptions {
     readonly modules?: boolean;
     /** 作品 id；不给时新生成。开发样例的目录被删以后按登记表里的 id 重建，用它。 */
     readonly projectId?: string;
+    /**
+     * 写进已经建好的作品目录（作品模板的 `sample-xingxia` 段，docs/specs/runtime/projects.md 输出 33）：目录里只许有身份文件
+     * （`.nbook/project.json`），不判空、不改写身份文件（书名与 id 沿用新建时写的）；`projectId` 不起作用。
+     */
+    readonly adopt?: boolean;
 }
 
 export async function writeCanonSample(target: string, options: CanonSampleOptions = {}): Promise<CanonSampleResult> {
     await mkdir(target, {recursive: true});
-    if ((await readdir(target)).length > 0) throw new Error(`目标目录不是空的：${target}`);
+    const present = await readdir(target);
+    if (options.adopt === true ? present.some((name) => name !== ".nbook") : present.length > 0) throw new Error(`目标目录不是空的：${target}`);
     const original = await loadXingxiaSample();
     const renumbered = renumber(toBuiltin(original)) as PrototypeSample;
     const sample: PrototypeSample = {...renumbered, chapters: renumbered.chapters.map((chapter) => ({...chapter, id: chapterId(chapter.id)}))};
@@ -194,7 +200,7 @@ export async function writeCanonSample(target: string, options: CanonSampleOptio
 
     const projectId = options.projectId ?? crypto.randomUUID();
     await mkdir(join(target, ".nbook"), {recursive: true});
-    await writeFile(join(target, ".nbook", "project.json"), `${JSON.stringify({schema: 1, id: projectId, title: "星瑕"})}\n`);
+    if (options.adopt !== true) await writeFile(join(target, ".nbook", "project.json"), `${JSON.stringify({schema: 1, id: projectId, title: "星瑕"})}\n`);
     const binder = join(target, BINDER_DIR);
     await mkdir(binder, {recursive: true});
     const fileOf = (chapter: {readonly id: string; readonly title: string}): string => join(binder, `${chapter.id.padStart(5, "0")}-${titleOf(chapter.title)}.md`);

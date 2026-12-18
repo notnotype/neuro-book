@@ -441,6 +441,10 @@
         "plugin-banned": "这个版本已被市场封禁，不能安装"
     },
     "builtin": {
+        "nbook-account": {
+            "name": "账号",
+            "description": "官方站账号的可选登录：用浏览器授权登录、保存登录状态、退出；不登录也能使用全部本地功能。"
+        },
         "nbook-agent": {
             "name": "Agent",
             "description": "写作助手的会话与运行：接收插件给的扩展、工具与 Profile。"
