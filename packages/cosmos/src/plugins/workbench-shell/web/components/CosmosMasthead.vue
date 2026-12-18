@@ -32,6 +32,7 @@ const emit = defineEmits<{
     watchdogOpened: [];
     companion: [];
     research: [];
+    openSettings: [];
     toggleAppearance: [];
 }>();
 
@@ -158,6 +159,18 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onGlobalKeydown));
             >
                 <span class="i-lucide-bot size-3.5 shrink-0" />
                 <span class="max-[1080px]:hidden">{{ text.t("masthead.research") }}</span>
+            </button>
+
+            <button
+                type="button"
+                class="cosmos-pill-chip cosmos-pill-chip-settings"
+                :title="text.t('masthead.settingsTitle')"
+                :aria-label="text.t('masthead.settings')"
+                data-cosmos-masthead-settings
+                @click="emit('openSettings')"
+            >
+                <span class="i-lucide-settings size-3.5 shrink-0" />
+                <span>{{ text.t("masthead.settings") }}</span>
             </button>
 
             <button

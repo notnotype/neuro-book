@@ -5,9 +5,11 @@ import {join} from "node:path";
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 
 import {makeCosmosTempDir} from "cosmos/server/testing/temp-dir";
+import {startTestApp} from "cosmos/server/testing/test-app";
 
 import {createCosmosMemoryService} from "./backend/memory";
 import {createCosmosAgentRuntime} from "./backend/plugin";
+import type {AgentModelConnectionView} from "./shared/contracts";
 
 const createdDirs: string[] = [];
 
@@ -112,6 +114,46 @@ describe("cosmos.agent", () => {
             expect(sessions[0]?.profile).toBe("cosmos.research");
         } finally {
             await runtime.stop();
+        }
+    });
+
+    test("模型连接 HTTP 路由支持读写与清除密钥，且密钥加密落盘永不回显明文", async () => {
+        const app = await startTestApp();
+        try {
+            const initial = await app.api<AgentModelConnectionView>("cosmos.agent", "GET", "/model");
+            expect(initial.status).toBe(200);
+            expect(initial.body).toEqual({configured: false, baseUrl: null, modelId: null, keyless: false, hasKey: false});
+
+            const secret = "sk-cosmos-live-secret-9876543210";
+            const saved = await app.api<AgentModelConnectionView>("cosmos.agent", "PUT", "/model", {
+                baseUrl: "https://api.example.test/v1",
+                modelId: "deepseek-chat",
+                apiKey: secret,
+            });
+            expect(saved.status).toBe(200);
+            expect(saved.body).toEqual({
+                configured: true,
+                baseUrl: "https://api.example.test/v1",
+                modelId: "deepseek-chat",
+                keyless: false,
+                hasKey: true,
+            });
+            expect(JSON.stringify(saved.body)).not.toContain(secret);
+            expect(app.filesContaining(secret)).toEqual([]);
+
+            const bad = await app.api<{error: {code: string}}>("cosmos.agent", "PUT", "/model", {
+                baseUrl: "ftp://bad.example.test",
+                modelId: "m1",
+            });
+            expect(bad.status).toBe(400);
+            expect(bad.body.error.code).toBe("invalid-connection");
+
+            const cleared = await app.api<AgentModelConnectionView>("cosmos.agent", "POST", "/model/clear-key");
+            expect(cleared.status).toBe(200);
+            expect(cleared.body.hasKey).toBe(false);
+            expect(cleared.body.configured).toBe(true);
+        } finally {
+            await app.stop();
         }
     });
 });

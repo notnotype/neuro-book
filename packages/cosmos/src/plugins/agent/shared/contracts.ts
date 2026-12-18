@@ -105,6 +105,13 @@ export interface AgentModelConnectionView {
     readonly hasKey: boolean;
 }
 
+export const AgentModelConnectionBodySchema = Type.Object({
+    baseUrl: Type.String({minLength: 1, maxLength: 512}),
+    modelId: Type.String({minLength: 1, maxLength: 200}),
+    apiKey: Type.Optional(Type.String({minLength: 1, maxLength: 1024})),
+    keyless: Type.Optional(Type.Boolean()),
+}, {additionalProperties: false});
+
 export interface CosmosAgentService {
     readonly host: AgentHost;
     readonly sessions: SessionTable;
@@ -116,6 +123,7 @@ export interface CosmosAgentService {
     readonly modelConnection: {
         view(): Promise<AgentModelConnectionView>;
         save(connection: AgentModelConnection): Promise<void>;
+        clearKey(): Promise<void>;
     };
 }
 

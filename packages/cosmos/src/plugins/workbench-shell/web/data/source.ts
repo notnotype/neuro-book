@@ -7,6 +7,7 @@
  * 装了插件但还没有内容时用 `live`，界面走空态，不拿示例内容冒充用户的数据。
  */
 
+import type {AgentModelConnection, AgentModelConnectionView} from "cosmos/plugins/agent/shared/contracts";
 import type {QqPushRuleView} from "cosmos/plugins/channels-qq/shared/contracts";
 import type {
     BilibiliCollectResult,
@@ -15,6 +16,7 @@ import type {
     BilibiliQrPollView,
     BilibiliStatusView,
 } from "cosmos/plugins/collectors-bilibili/shared/contracts";
+import type {RssCollectResult, RssProbeResult, RssSourceInput} from "cosmos/plugins/collectors-rss/shared/contracts";
 import type {
     XCollectResult,
     XConfigPatch,
@@ -22,6 +24,13 @@ import type {
     XStatusView,
 } from "cosmos/plugins/collectors-x/shared/contracts";
 import type {PushKind, PushView} from "cosmos/plugins/digest/shared/contracts";
+import type {
+    EmailConfigInput,
+    EmailConfigView,
+    EmailProbeView,
+    WatchdogRuleInput,
+    WatchdogRuleView,
+} from "cosmos/plugins/watchdog/shared/contracts";
 
 import type {ApiRequest} from "../api/http";
 import {CosmosApiError, RouteMissingError} from "../api/http";
@@ -86,6 +95,27 @@ export interface CosmosDataSource {
     channels(): Promise<ChannelsSnapshot>;
     probeQq(): Promise<ProbeOutcome>;
     probeRss(sourceId: string): Promise<ProbeOutcome>;
+    probeRssUrl?(input: {readonly url?: string; readonly rsshubRoute?: string}): Promise<RssProbeResult>;
+    addRssSource?(input: RssSourceInput): Promise<RssSourceView>;
+    updateRssSource?(id: string, patch: {readonly name?: string; readonly enabled?: boolean; readonly intervalMinutes?: number}): Promise<RssSourceView>;
+    removeRssSource?(id: string): Promise<void>;
+    collectRssSource?(id: string): Promise<RssCollectResult>;
+    saveQqConnection?(input: {readonly baseUrl?: string; readonly token?: string; readonly clearToken?: boolean}): Promise<QqConnectionView>;
+    addQqGroup?(input: {readonly alias: string; readonly groupId: string; readonly enabled?: boolean}): Promise<QqGroupView>;
+    updateQqGroup?(id: string, patch: {readonly alias?: string; readonly enabled?: boolean}): Promise<QqGroupView>;
+    removeQqGroup?(id: string): Promise<void>;
+    pollQqGroup?(id: string): Promise<void>;
+    getModelConnection?(): Promise<AgentModelConnectionView | null>;
+    saveModelConnection?(input: AgentModelConnection): Promise<AgentModelConnectionView>;
+    clearModelKey?(): Promise<AgentModelConnectionView>;
+    listWatchdogRules?(): Promise<ReadonlyArray<WatchdogRuleView> | null>;
+    addWatchdogRule?(input: WatchdogRuleInput): Promise<WatchdogRuleView>;
+    updateWatchdogRule?(id: string, patch: Partial<WatchdogRuleInput>): Promise<WatchdogRuleView>;
+    removeWatchdogRule?(id: string): Promise<void>;
+    getEmailConfig?(): Promise<EmailConfigView | null>;
+    saveEmailConfig?(input: EmailConfigInput): Promise<EmailConfigView>;
+    probeEmail?(): Promise<EmailProbeView>;
+    sendTestEmail?(): Promise<{readonly ok: boolean; readonly code: string | null}>;
     bilibiliQrCode?(): Promise<BilibiliQrCodeView>;
     bilibiliPollQr?(qrcodeKey: string): Promise<BilibiliQrPollView>;
     bilibiliUpdateConfig?(patch: BilibiliConfigPatch): Promise<BilibiliStatusView>;
@@ -231,6 +261,38 @@ export function createLiveSource(request: ApiRequest, firstFeed: FeedView, event
             const result = await request<{ok: boolean; latencyMs: number; message: string}>("POST", "/api/cosmos.collectors.rss/probe", {sourceId});
             return {ok: result.ok, latencyMs: result.latencyMs, message: result.message};
         },
+        probeRssUrl: (input) => request<RssProbeResult>("POST", "/api/cosmos.collectors.rss/probe", input),
+        addRssSource: async (input) => (await request<{source: RssSourceView}>("POST", "/api/cosmos.collectors.rss/sources", input)).source,
+        updateRssSource: async (id, patch) => (await request<{source: RssSourceView}>("PATCH", `/api/cosmos.collectors.rss/sources/${encodeURIComponent(id)}`, patch)).source,
+        async removeRssSource(id) {
+            await request("DELETE", `/api/cosmos.collectors.rss/sources/${encodeURIComponent(id)}`);
+        },
+        collectRssSource: (id) => request<RssCollectResult>("POST", `/api/cosmos.collectors.rss/sources/${encodeURIComponent(id)}/collect`),
+        saveQqConnection: (input) => request<QqConnectionView>("PUT", "/api/cosmos.channels.qq/connection", input),
+        addQqGroup: async (input) => (await request<{group: QqGroupView}>("POST", "/api/cosmos.channels.qq/groups", input)).group,
+        updateQqGroup: async (id, patch) => (await request<{group: QqGroupView}>("PATCH", `/api/cosmos.channels.qq/groups/${encodeURIComponent(id)}`, patch)).group,
+        async removeQqGroup(id) {
+            await request("DELETE", `/api/cosmos.channels.qq/groups/${encodeURIComponent(id)}`);
+        },
+        async pollQqGroup(id) {
+            await request("POST", `/api/cosmos.channels.qq/groups/${encodeURIComponent(id)}/poll`);
+        },
+        getModelConnection: () => optional(request<AgentModelConnectionView>("GET", "/api/cosmos.agent/model")),
+        saveModelConnection: (input) => request<AgentModelConnectionView>("PUT", "/api/cosmos.agent/model", input),
+        clearModelKey: () => request<AgentModelConnectionView>("POST", "/api/cosmos.agent/model/clear-key"),
+        async listWatchdogRules() {
+            const result = await optional(request<{rules: WatchdogRuleView[]}>("GET", "/api/cosmos.watchdog/rules"));
+            return result?.rules ?? null;
+        },
+        addWatchdogRule: async (input) => (await request<{rule: WatchdogRuleView}>("POST", "/api/cosmos.watchdog/rules", input)).rule,
+        updateWatchdogRule: async (id, patch) => (await request<{rule: WatchdogRuleView}>("PATCH", `/api/cosmos.watchdog/rules/${encodeURIComponent(id)}`, patch)).rule,
+        async removeWatchdogRule(id) {
+            await request("DELETE", `/api/cosmos.watchdog/rules/${encodeURIComponent(id)}`);
+        },
+        getEmailConfig: () => optional(request<EmailConfigView>("GET", "/api/cosmos.watchdog/email")),
+        saveEmailConfig: (input) => request<EmailConfigView>("PUT", "/api/cosmos.watchdog/email", input),
+        probeEmail: () => request<EmailProbeView>("POST", "/api/cosmos.watchdog/email/probe"),
+        sendTestEmail: () => request<{ok: boolean; code: string | null}>("POST", "/api/cosmos.watchdog/email/test"),
         bilibiliQrCode: () => request<BilibiliQrCodeView>("POST", "/api/cosmos.collectors.bilibili/auth/qrcode"),
         bilibiliPollQr: (qrcodeKey) => request<BilibiliQrPollView>("GET", `/api/cosmos.collectors.bilibili/auth/poll?key=${encodeURIComponent(qrcodeKey)}`),
         bilibiliUpdateConfig: (patch) => request<BilibiliStatusView>("PATCH", "/api/cosmos.collectors.bilibili/config", patch),
@@ -327,6 +389,41 @@ export function createSampleSource(loadSample: () => Promise<SamplePayload>, mem
             return {ok: true, latencyMs: 18, message: "示例通道可用"};
         },
         probeRss: async () => ({ok: true, latencyMs: 240, message: "示例订阅源可用"}),
+        async addRssSource(input) {
+            const current = await load();
+            const created: RssSourceView = {
+                id: `sample_rss_${String(current.rss.length + 1)}`,
+                name: input.name,
+                enabled: input.enabled ?? true,
+                url: input.url ?? input.rsshubRoute ?? "",
+                intervalMinutes: input.intervalMinutes ?? 30,
+                lastRunAt: null,
+                lastError: null,
+            };
+            payload = {...current, rss: [created, ...current.rss]};
+            return created;
+        },
+        async updateRssSource(id, patch) {
+            const current = await load();
+            let updated: RssSourceView | null = null;
+            const rss = current.rss.map((entry) => {
+                if (entry.id !== id) return entry;
+                updated = {
+                    ...entry,
+                    ...(patch.name === undefined ? {} : {name: patch.name}),
+                    ...(patch.enabled === undefined ? {} : {enabled: patch.enabled}),
+                    ...(patch.intervalMinutes === undefined ? {} : {intervalMinutes: patch.intervalMinutes}),
+                };
+                return updated;
+            });
+            if (updated === null) throw new Error("示例数据里没有这一项");
+            payload = {...current, rss};
+            return updated;
+        },
+        async removeRssSource(id) {
+            const current = await load();
+            payload = {...current, rss: current.rss.filter((entry) => entry.id !== id)};
+        },
         reconnectQq() {
             return this.probeQq();
         },

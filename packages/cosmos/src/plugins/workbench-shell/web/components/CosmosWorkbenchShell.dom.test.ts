@@ -421,4 +421,165 @@ describe("CosmosWorkbenchShell", () => {
         await vi.waitFor(() => expect(inBody("[data-cosmos-onboarding-unavailable]")).not.toBeNull());
         expect(inBody("[data-cosmos-onboarding-next]")).toBeNull();
     });
+
+    it("R12-B 主浮岛全幅设置工作区：多入口直达、B 站自动扫码、X 加密录入、RSS 增删启停、模型/值守/画像切换与返回首页", async () => {
+        const rssList = [
+            {id: "rss-1", name: "少数派", enabled: true, url: "https://sspai.com/feed", intervalMinutes: 30, lastRunAt: null, lastError: null},
+        ];
+        const qqGroups: Array<{id: string; alias: string; maskedId: string; enabled: boolean; lastPolledAt: number | null; lastError: string | null; messageCount: number}> = [];
+        const watchdogRules: Array<{id: string; name: string; enabled: boolean; kind: "keyword" | "regex" | "mention" | "semantic"; pattern: string; sourceId: string | null; severity: "normal" | "watch" | "alert"; cooldownSeconds: number; notify: Record<string, unknown>; lastHitAt: number | null; snoozedUntil: number | null; disabledReason: null}> = [];
+        let modelView = {configured: false, baseUrl: null as string | null, modelId: null as string | null, keyless: false, hasKey: false};
+        let emailView = {configured: false, host: null as string | null, port: null as number | null, security: "tls" as const, from: null as string | null, to: [] as string[], hasCredentials: false};
+        let biliQrCalls = 0;
+        let xSavedSecret = "";
+
+        const request = createApiRequest(async (path, init) => {
+            const method = init?.method ?? "GET";
+            const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
+            if (path.startsWith("/api/cosmos.digest/feed?")) return Response.json({cards: [], generatedAt: 0, domains: []});
+            if (path === "/api/cosmos.digest/vocab/today") return Response.json({day: "2026-12-18", hash: null, cards: [], dueCount: 0, newCount: 0, masteredCount: 0, total: 0});
+            if (path === "/api/cosmos.watchdog/status") return Response.json({state: "watching", summary: "值守中", activeSources: rssList.length, lastBeatIso: "2026-12-18T00:00:00.000Z", nextCheckSeconds: 30, openAlerts: 0, channels: []});
+            if (path.startsWith("/api/cosmos.watchdog/alerts?")) return Response.json({alerts: []});
+            if (path === "/api/cosmos.collectors.rss/sources" && method === "GET") return Response.json({sources: [...rssList]});
+            if (path === "/api/cosmos.collectors.rss/probe" && method === "POST") {
+                return Response.json({ok: true, status: "ok", httpStatus: 200, latencyMs: 12, format: "rss2", feedTitle: "试采博客", itemCount: 5, latestTitles: ["文章1"], message: "ok"});
+            }
+            if (path === "/api/cosmos.collectors.rss/sources" && method === "POST") {
+                const created = {id: `rss-${String(rssList.length + 1)}`, name: String(body.name), enabled: true, url: String(body.url), intervalMinutes: 30, lastRunAt: null, lastError: null};
+                rssList.push(created);
+                return Response.json({source: created}, {status: 201});
+            }
+            if (path.startsWith("/api/cosmos.collectors.rss/sources/") && method === "PATCH") {
+                const id = path.split("/").pop()!;
+                const target = rssList.find((entry) => entry.id === id)!;
+                if (typeof body.enabled === "boolean") target.enabled = body.enabled;
+                return Response.json({source: target});
+            }
+            if (path.startsWith("/api/cosmos.collectors.rss/sources/") && method === "DELETE") {
+                const id = path.split("/").pop()!;
+                const idx = rssList.findIndex((entry) => entry.id === id);
+                if (idx >= 0) rssList.splice(idx, 1);
+                return Response.json({removed: true});
+            }
+            if (path === "/api/cosmos.channels.qq/connection" && method === "GET") return Response.json({baseUrl: "http://127.0.0.1:3000", hasToken: false});
+            if (path === "/api/cosmos.channels.qq/groups" && method === "GET") return Response.json({groups: [...qqGroups]});
+            if (path === "/api/cosmos.channels.qq/groups" && method === "POST") {
+                const created = {id: "qq-g1", alias: String(body.alias), maskedId: "group_***888", enabled: true, lastPolledAt: null, lastError: null, messageCount: 0};
+                qqGroups.push(created);
+                return Response.json({group: created}, {status: 201});
+            }
+            if (path === "/api/cosmos.collectors.bilibili/status") {
+                return Response.json({loggedIn: false, nickname: null, maskedUid: null, rcmdEnabled: true, dynamicEnabled: true, fetchAiSummary: true, intervalMinutes: 30, streams: []});
+            }
+            if (path === "/api/cosmos.collectors.bilibili/auth/qrcode") {
+                biliQrCalls += 1;
+                return Response.json({qrcodeKey: "qr_test_1", url: "https://passport.bilibili.com/scan", svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M1,1h1v1h-1z"/></svg>', expiresAt: Date.now() + 180_000});
+            }
+            if (path.startsWith("/api/cosmos.collectors.bilibili/auth/poll")) {
+                return Response.json({status: "waiting", loggedIn: false, nickname: null, maskedUid: null, message: "等待扫码"});
+            }
+            if (path === "/api/cosmos.collectors.x/status") {
+                return Response.json({configured: xSavedSecret !== "", screenName: null, hasProxy: false, proxyHost: null, forYouEnabled: true, followingEnabled: true, intervalMinutes: 30, paused: false, pausedCode: null, pausedReason: null, pausedAt: null, streams: []});
+            }
+            if (path === "/api/cosmos.collectors.x/auth/credentials") {
+                xSavedSecret = String(body.authToken ?? "");
+                return Response.json({configured: true, screenName: "@cosmos", hasProxy: false, proxyHost: null, forYouEnabled: true, followingEnabled: true, intervalMinutes: 30, paused: false, pausedCode: null, pausedReason: null, pausedAt: null, streams: []});
+            }
+            if (path === "/api/cosmos.agent/model" && method === "GET") return Response.json(modelView);
+            if (path === "/api/cosmos.agent/model" && method === "PUT") {
+                modelView = {configured: true, baseUrl: String(body.baseUrl), modelId: String(body.modelId), keyless: Boolean(body.keyless), hasKey: Boolean(body.apiKey)};
+                return Response.json(modelView);
+            }
+            if (path === "/api/cosmos.watchdog/rules" && method === "GET") return Response.json({rules: [...watchdogRules]});
+            if (path === "/api/cosmos.watchdog/rules" && method === "POST") {
+                const created = {id: "wd-1", name: String(body.name), enabled: true, kind: "keyword" as const, pattern: String(body.pattern ?? ""), sourceId: null, severity: "watch" as const, cooldownSeconds: 600, notify: {}, lastHitAt: null, snoozedUntil: null, disabledReason: null};
+                watchdogRules.push(created);
+                return Response.json({rule: created}, {status: 201});
+            }
+            if (path === "/api/cosmos.watchdog/email" && method === "GET") return Response.json(emailView);
+            if (path === "/api/cosmos.watchdog/email" && method === "PUT") {
+                emailView = {configured: true, host: String(body.host), port: Number(body.port), security: "tls", from: String(body.from), to: body.to as string[], hasCredentials: Boolean(body.password)};
+                return Response.json(emailView);
+            }
+            return new Response("404 Not Found", {status: 404});
+        });
+
+        const {workbench, memory} = await mountReady({
+            loadSource: () => createDataSource({request, loadSample: () => Promise.reject(new Error("unexpected sample")), memory: memoryFolder(), now: () => Date.now()}),
+        });
+
+        // 首页同时具备左下角设置按钮与顶栏灵动岛设置按钮，点击后原地切入主浮岛全幅设置工作区（不弹 ModalDialog）
+        expect(inBody("[data-cosmos-open-settings]")).not.toBeNull();
+        expect(inBody("[data-cosmos-masthead-settings]")).not.toBeNull();
+        await click("[data-cosmos-masthead-settings]");
+
+        await vi.waitFor(() => expect(inBody("[data-cosmos-settings-workspace]")).not.toBeNull());
+        expect(inBody("[data-cosmos-rail]")!.getAttribute("data-mode")).toBe("settings");
+        expect(inBody("[data-cosmos-settings-back]")).not.toBeNull();
+        expect(inBody("[data-cosmos-settings-stage='bilibili']")).not.toBeNull();
+
+        // B 站舞台自动生成离线二维码
+        await vi.waitFor(() => expect(inBody("[data-cosmos-bilibili-qr]")).not.toBeNull());
+        expect(biliQrCalls).toBeGreaterThanOrEqual(1);
+
+        // 切 X 平台录入凭据后提交即清且永不回显明文
+        await click('[data-cosmos-settings-platform="x"]');
+        await vi.waitFor(() => expect(inBody('[data-cosmos-settings-stage="x"]')).not.toBeNull());
+        await type("[data-cosmos-x-auth-token]", "x_secret_token_9999");
+        await type("[data-cosmos-x-ct0]", "x_secret_ct0_8888");
+        await click("[data-cosmos-x-save]");
+        await vi.waitFor(() => expect(xSavedSecret).toBe("x_secret_token_9999"));
+        expect(document.body.textContent).not.toContain("x_secret_token_9999");
+
+        // 切 QQ 平台新增脱敏监听群
+        await click('[data-cosmos-settings-platform="qq"]');
+        await vi.waitFor(() => expect(inBody('[data-cosmos-settings-stage="qq"]')).not.toBeNull());
+        await type("[data-cosmos-qq-group-alias]", "系统讨论群");
+        await type("[data-cosmos-qq-group-id]", "123456789");
+        inBody('[data-cosmos-settings-stage="qq"] form')!.dispatchEvent(new Event("submit", {cancelable: true}));
+        await vi.waitFor(() => expect(inBody('[data-cosmos-qq-group="qq-g1"]')).not.toBeNull());
+        expect(document.body.textContent).not.toContain("123456789");
+
+        // 切 RSS 平台新增并删除订阅源
+        await click('[data-cosmos-settings-platform="rss"]');
+        await vi.waitFor(() => expect(inBody('[data-cosmos-rss-card="rss-1"]')).not.toBeNull());
+        await type("[data-cosmos-rss-url-input]", "https://blog.example.com/feed.xml");
+        inBody('[data-cosmos-settings-stage="rss"] form')!.dispatchEvent(new Event("submit", {cancelable: true}));
+        await vi.waitFor(() => expect(inBody('[data-cosmos-rss-card="rss-2"]')).not.toBeNull());
+        await click('[data-cosmos-rss-delete="rss-2"]');
+        await vi.waitFor(() => expect(inBody('[data-cosmos-rss-card="rss-2"]')).toBeNull());
+
+        // 切模型与加密密钥并保存
+        await click('[data-cosmos-settings-nav="models"]');
+        await vi.waitFor(() => expect(inBody('[data-cosmos-settings-section="models"]')).not.toBeNull());
+        await type("[data-cosmos-model-baseurl]", "https://api.deepseek.com/v1");
+        await type("[data-cosmos-model-id]", "deepseek-chat");
+        await type("[data-cosmos-model-apikey]", "sk-top-secret-key-1234");
+        await click("[data-cosmos-model-save-key]");
+        await vi.waitFor(() => expect(modelView.hasKey).toBe(true));
+        expect(document.body.textContent).not.toContain("sk-top-secret-key-1234");
+
+        // 切值守与邮件告警并新增规则
+        await click('[data-cosmos-settings-nav="watchdog"]');
+        await vi.waitFor(() => expect(inBody('[data-cosmos-settings-section="watchdog"]')).not.toBeNull());
+        await type("[data-cosmos-watchdog-rule-name]", "液冷告警");
+        await type("[data-cosmos-watchdog-rule-pattern]", "液冷");
+        inBody('[data-cosmos-settings-section="watchdog"] form')!.dispatchEvent(new Event("submit", {cancelable: true}));
+        await vi.waitFor(() => expect(inBody('[data-cosmos-watchdog-rule="wd-1"]')).not.toBeNull());
+
+        // 切偏好画像与外观并编辑保存 PROFILE.md、切换暗夜主题
+        await click('[data-cosmos-settings-nav="profile"]');
+        await vi.waitFor(() => expect(inBody('[data-cosmos-profile-editor]')).not.toBeNull());
+        await type("[data-cosmos-profile-editor]", "# 我的画像\n- AI Infra\n");
+        await click("[data-cosmos-profile-save]");
+        await vi.waitFor(() => expect(memory.files.get("PROFILE.md")).toContain("AI Infra"));
+        await click('[data-cosmos-theme-card="dark"]');
+        expect(workbench.appearance.value).toBe("dark");
+
+        // 点「返回今日头版」流畅返回并恢复首页视图
+        await click("[data-cosmos-settings-back]");
+        await vi.waitFor(() => expect(inBody("[data-cosmos-settings-workspace]")).toBeNull());
+        expect(inBody("[data-cosmos-rail]")!.getAttribute("data-mode")).toBe("home");
+        expect(inBody("[data-cosmos-floating-pill]")).not.toBeNull();
+    });
 });

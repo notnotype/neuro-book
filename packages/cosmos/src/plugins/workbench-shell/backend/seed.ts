@@ -261,8 +261,8 @@ export function buildSamplePayload(mode: SampleMode, safeHtml: CosmosSafeHtmlSer
         watchdog: buildWatchdogStatus(nowIso, mode, alerts.length),
         alerts,
         rss: [
-            {id: "rss-semi", name: "SemiAnalysis", enabled: true, url: "https://example.com/semianalysis/feed", lastRunAt: now - 10 * MINUTE, lastError: null},
-            {id: "rss-sqlite", name: "SQLite Release Notes", enabled: true, url: "https://example.com/sqlite/feed", lastRunAt: now - 55 * MINUTE, lastError: null},
+            {id: "rss-semi", name: "SemiAnalysis", enabled: true, url: "https://example.com/semianalysis/feed", intervalMinutes: 30, lastRunAt: now - 10 * MINUTE, lastError: null},
+            {id: "rss-sqlite", name: "SQLite Release Notes", enabled: true, url: "https://example.com/sqlite/feed", intervalMinutes: 60, lastRunAt: now - 55 * MINUTE, lastError: null},
         ],
         qqGroups: [
             {id: "src-hw", alias: "硬件追踪群", maskedId: "group_***217", enabled: true, lastPolledAt: now - 2 * MINUTE, lastError: null, messageCount: 184},

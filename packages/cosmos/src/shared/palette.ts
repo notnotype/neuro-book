@@ -18,6 +18,7 @@ export const COSMOS_PALETTE: Readonly<Record<CosmosAppearance, Readonly<Record<s
         "--bg-sidebar": "#f6f4ee",
         "--bg-subtle": "#f4f1ea",
         "--bg-input": "#ffffff",
+        "--control-surface": "#f4f1ea",
         "--bg-hover": "#ece7dd",
         "--text-main": "#1c1a17",
         "--text-secondary": "#57524a",
@@ -53,6 +54,8 @@ export const COSMOS_PALETTE: Readonly<Record<CosmosAppearance, Readonly<Record<s
         "--cosmos-skeleton": "#efece5",
         "--cosmos-skeleton-shine": "#faf8f3",
         "--cosmos-lift": "0 3px 10px rgba(28, 26, 23, 0.06), 0 16px 34px -14px rgba(28, 26, 23, 0.13)",
+        "--cosmos-shadow-nav-pill": "0 1px 3px rgba(28, 26, 23, 0.06), 0 4px 12px -4px rgba(28, 26, 23, 0.08)",
+        "--cosmos-qr-bg": "#ffffff",
     },
     dark: {
         "--color-scheme": "dark",
@@ -62,6 +65,7 @@ export const COSMOS_PALETTE: Readonly<Record<CosmosAppearance, Readonly<Record<s
         "--bg-sidebar": "#14171e",
         "--bg-subtle": "#262c3a",
         "--bg-input": "#262c3a",
+        "--control-surface": "#262c3a",
         "--bg-hover": "#2f3647",
         "--text-main": "#f2eee6",
         "--text-secondary": "#b7b3a8",
@@ -97,6 +101,8 @@ export const COSMOS_PALETTE: Readonly<Record<CosmosAppearance, Readonly<Record<s
         "--cosmos-skeleton": "#232836",
         "--cosmos-skeleton-shine": "#2e3547",
         "--cosmos-lift": "0 4px 14px rgba(0, 0, 0, 0.36), 0 18px 36px -14px rgba(0, 0, 0, 0.6)",
+        "--cosmos-shadow-nav-pill": "0 2px 8px rgba(0, 0, 0, 0.32), 0 1px 2px rgba(0, 0, 0, 0.24)",
+        "--cosmos-qr-bg": "#ffffff",
     },
 };
 

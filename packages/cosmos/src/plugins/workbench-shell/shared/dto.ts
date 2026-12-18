@@ -173,6 +173,7 @@ export const RssSourceViewSchema = Type.Object({
     name: Type.String(),
     enabled: Type.Boolean(),
     url: Type.String(),
+    intervalMinutes: Type.Number(),
     lastRunAt: Nullable(Type.Number()),
     lastError: Nullable(Type.String()),
 });

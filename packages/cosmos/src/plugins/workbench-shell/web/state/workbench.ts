@@ -10,8 +10,11 @@ import type {ComputedRef, Ref, ShallowRef} from "vue";
 import type {NotificationQueue} from "@notnotype/nb-ui/notifications";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
+import type {AgentModelConnection, AgentModelConnectionView} from "cosmos/plugins/agent/shared/contracts";
 import type {BilibiliConfigPatch, BilibiliQrCodeView, BilibiliQrPollView} from "cosmos/plugins/collectors-bilibili/shared/contracts";
+import type {RssProbeResult, RssSourceInput} from "cosmos/plugins/collectors-rss/shared/contracts";
 import type {XConfigPatch, XCredentialsInput} from "cosmos/plugins/collectors-x/shared/contracts";
+import type {EmailConfigInput, EmailConfigView, EmailProbeView, WatchdogRuleInput, WatchdogRuleView} from "cosmos/plugins/watchdog/shared/contracts";
 import type {CosmosAppearance} from "cosmos/shared/palette";
 
 import {feedCardKey, feedCardTitle} from "../../shared/dto";
@@ -35,6 +38,11 @@ export const CHANNELS: ReadonlyArray<Channel> = ["all", "deep_article", "interac
 export type LoadPhase = "loading" | "ready" | "failed";
 export type RecoveryPhase = "hidden" | "down" | "reconnecting" | "recovered" | "failed";
 export type SidePanelKind = "research" | "channels" | "companion";
+export type WorkbenchViewMode = "home" | "settings";
+export type SettingsSection = "channels" | "models" | "watchdog" | "profile";
+export type SettingsPlatform = "bilibili" | "x" | "qq" | "rss";
+export const SETTINGS_SECTIONS: ReadonlyArray<SettingsSection> = ["channels", "models", "watchdog", "profile"];
+export const SETTINGS_PLATFORMS: ReadonlyArray<SettingsPlatform> = ["bilibili", "x", "qq", "rss"];
 
 /** 打开精读时卡片在视口里的位置；精读弹层从这里展开、关闭时收回这里。 */
 export interface SourceRect {
@@ -107,12 +115,21 @@ export interface Workbench {
     readonly pushing: ShallowRef<ReadonlySet<string>>;
     readonly pushChoice: ShallowRef<PushChoice | null>;
     readonly panel: Ref<SidePanelKind | null>;
+    readonly viewMode: Ref<WorkbenchViewMode>;
+    readonly settingsSection: Ref<SettingsSection>;
+    readonly settingsPlatform: Ref<SettingsPlatform>;
     readonly onboardingOpen: Ref<boolean>;
     readonly syncing: Ref<boolean>;
     readonly channels: ShallowRef<ChannelsSnapshot | null>;
     /** 渠道列表没取到的原因；空串表示没有失败。 */
     readonly channelsFailure: Ref<string>;
     readonly probes: ShallowRef<Readonly<Record<string, ProbeState>>>;
+    readonly modelConnection: ShallowRef<AgentModelConnectionView | null>;
+    readonly watchdogRules: ShallowRef<ReadonlyArray<WatchdogRuleView> | null>;
+    readonly emailConfig: ShallowRef<EmailConfigView | null>;
+    readonly emailProbe: ShallowRef<EmailProbeView | null>;
+    readonly profileDomains: ShallowRef<ReadonlyArray<string>>;
+    readonly profileMicroApps: ShallowRef<ReadonlyArray<string>>;
     start(): Promise<void>;
     reload(): Promise<void>;
     setChannel(channel: Channel): void;
@@ -135,10 +152,36 @@ export interface Workbench {
     pushToQq(card: FeedCard, ruleId?: string): Promise<void>;
     cancelPushChoice(): void;
     toggleAppearance(): void;
+    setAppearance(next: CosmosAppearance): void;
+    openSettings(section?: SettingsSection, platform?: SettingsPlatform): Promise<void>;
+    closeSettings(): void;
+    setSettingsSection(section: SettingsSection): void;
+    setSettingsPlatform(platform: SettingsPlatform): void;
+    loadSettingsExtras(): Promise<void>;
     openPanel(panel: SidePanelKind): Promise<void>;
     closePanel(): void;
     probeChannels(): Promise<void>;
     sync(): Promise<void>;
+    probeRssUrl(url: string): Promise<RssProbeResult>;
+    addRssSource(input: RssSourceInput): Promise<boolean>;
+    updateRssSource(id: string, patch: {readonly name?: string; readonly enabled?: boolean; readonly intervalMinutes?: number}): Promise<void>;
+    removeRssSource(id: string): Promise<void>;
+    probeRssSource(id: string): Promise<void>;
+    collectRssSource(id: string): Promise<void>;
+    saveQqConnection(input: {readonly baseUrl?: string; readonly token?: string; readonly clearToken?: boolean}): Promise<void>;
+    probeQqChannel(): Promise<void>;
+    addQqGroup(input: {readonly alias: string; readonly groupId: string}): Promise<boolean>;
+    updateQqGroup(id: string, patch: {readonly alias?: string; readonly enabled?: boolean}): Promise<void>;
+    removeQqGroup(id: string): Promise<void>;
+    pollQqGroup(id: string): Promise<void>;
+    saveModelConnection(input: AgentModelConnection): Promise<boolean>;
+    clearModelKey(): Promise<void>;
+    addWatchdogRule(input: WatchdogRuleInput): Promise<boolean>;
+    updateWatchdogRule(id: string, patch: Partial<WatchdogRuleInput>): Promise<void>;
+    removeWatchdogRule(id: string): Promise<void>;
+    saveEmailConfig(input: EmailConfigInput): Promise<boolean>;
+    probeEmail(): Promise<EmailProbeView | null>;
+    sendTestEmail(): Promise<boolean>;
     bilibiliQrCode(): Promise<BilibiliQrCodeView>;
     bilibiliPollQr(qrcodeKey: string): Promise<BilibiliQrPollView>;
     bilibiliUpdateConfig(patch: BilibiliConfigPatch): Promise<void>;
@@ -180,11 +223,20 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
     const pushing = shallowRef<ReadonlySet<string>>(new Set());
     const pushChoice = shallowRef<PushChoice | null>(null);
     const panel = ref<SidePanelKind | null>(null);
+    const viewMode = ref<WorkbenchViewMode>("home");
+    const settingsSection = ref<SettingsSection>("channels");
+    const settingsPlatform = ref<SettingsPlatform>("bilibili");
     const onboardingOpen = ref(false);
     const syncing = ref(false);
     const channels = shallowRef<ChannelsSnapshot | null>(null);
     const channelsFailure = ref("");
     const probes = shallowRef<Readonly<Record<string, ProbeState>>>({});
+    const modelConnection = shallowRef<AgentModelConnectionView | null>(null);
+    const watchdogRules = shallowRef<ReadonlyArray<WatchdogRuleView> | null>(null);
+    const emailConfig = shallowRef<EmailConfigView | null>(null);
+    const emailProbe = shallowRef<EmailProbeView | null>(null);
+    const profileDomains = shallowRef<ReadonlyArray<string>>([]);
+    const profileMicroApps = shallowRef<ReadonlyArray<string>>([]);
 
     function matchesSearch(card: FeedCard, keyword: string): boolean {
         const haystacks: string[] = [feedCardTitle(card)];
@@ -306,6 +358,31 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         }
     }
 
+    async function loadSettingsExtras(): Promise<void> {
+        const current = source.value;
+        const tasks: Array<Promise<void>> = [];
+        if (current?.getModelConnection !== undefined) {
+            tasks.push(current.getModelConnection().then((value) => {
+                modelConnection.value = value;
+            }).catch(() => undefined));
+        }
+        if (current?.listWatchdogRules !== undefined) {
+            tasks.push(current.listWatchdogRules().then((value) => {
+                watchdogRules.value = value;
+            }).catch(() => undefined));
+        }
+        if (current?.getEmailConfig !== undefined) {
+            tasks.push(current.getEmailConfig().then((value) => {
+                emailConfig.value = value;
+            }).catch(() => undefined));
+        }
+        tasks.push(deps.services.onboardingStatus().then((status) => {
+            profileDomains.value = status.profile.domains;
+            profileMicroApps.value = status.profile.microApps;
+        }).catch(() => undefined));
+        await Promise.all(tasks);
+    }
+
     async function load(): Promise<void> {
         const loadId = ++latestLoad;
         phase.value = "loading";
@@ -316,8 +393,11 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
                 if (disposed || loadId !== latestLoad) return;
                 source.value = current;
                 unwatch = current.watch(() => void refreshWatchdog());
-                // 数据源没就绪时就打开了渠道面板
-                if (panel.value === "channels") void loadChannels();
+                // 数据源没就绪时就打开了设置中心
+                if (viewMode.value === "settings") {
+                    void loadChannels();
+                    void loadSettingsExtras();
+                }
             }
             const feedId = ++issuedFeed;
             const view = await current.feed();
@@ -451,12 +531,22 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         pushing,
         pushChoice,
         panel,
+        viewMode,
+        settingsSection,
+        settingsPlatform,
         onboardingOpen,
         syncing,
         channels,
         channelsFailure,
         probes,
+        modelConnection,
+        watchdogRules,
+        emailConfig,
+        emailProbe,
+        profileDomains,
+        profileMicroApps,
         loadChannels,
+        loadSettingsExtras,
         async reloadVocab() {
             if (source.value !== null) await loadVocab(source.value, latestLoad);
         },
@@ -632,12 +722,272 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
             appearance.value = appearance.value === "light" ? "dark" : "light";
             deps.applyAppearance(appearance.value);
         },
+        setAppearance(next) {
+            if (appearance.value === next) return;
+            appearance.value = next;
+            deps.applyAppearance(appearance.value);
+        },
+        async openSettings(section = "channels", platform) {
+            panel.value = null;
+            viewMode.value = "settings";
+            settingsSection.value = section;
+            if (platform !== undefined) settingsPlatform.value = platform;
+            await Promise.all([loadChannels(), loadSettingsExtras()]);
+        },
+        closeSettings() {
+            viewMode.value = "home";
+        },
+        setSettingsSection(section) {
+            settingsSection.value = section;
+        },
+        setSettingsPlatform(platform) {
+            settingsPlatform.value = platform;
+        },
         async openPanel(next) {
+            if (next === "channels") {
+                await this.openSettings("channels", "bilibili");
+                return;
+            }
             panel.value = next;
-            if (next === "channels") await loadChannels();
         },
         closePanel() {
             panel.value = null;
+        },
+        async probeRssUrl(url) {
+            const current = source.value;
+            if (current === null || current.probeRssUrl === undefined) throw new Error("RSS 探测接口未安装");
+            return current.probeRssUrl({url});
+        },
+        async addRssSource(input) {
+            const current = source.value;
+            if (current === null || current.addRssSource === undefined) return false;
+            try {
+                await current.addRssSource(input);
+                await loadChannels();
+                await refreshWatchdog();
+                deps.notifications.notify({tone: "success", message: cosmosRef("toast.saved")});
+                return true;
+            } catch (error) {
+                fail("toast.syncFailed", error);
+                return false;
+            }
+        },
+        async updateRssSource(id, patch) {
+            const current = source.value;
+            if (current === null || current.updateRssSource === undefined) return;
+            try {
+                await current.updateRssSource(id, patch);
+                await loadChannels();
+                await refreshWatchdog();
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async removeRssSource(id) {
+            const current = source.value;
+            if (current === null || current.removeRssSource === undefined) return;
+            try {
+                await current.removeRssSource(id);
+                await loadChannels();
+                await refreshWatchdog();
+                deps.notifications.notify({tone: "info", message: cosmosRef("toast.saved")});
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async probeRssSource(id) {
+            const current = source.value;
+            if (current === null) return;
+            probes.value = {...probes.value, [id]: {phase: "probing"}};
+            try {
+                const outcome = await current.probeRss(id);
+                probes.value = {...probes.value, [id]: {phase: "done", outcome}};
+            } catch (error) {
+                probes.value = {...probes.value, [id]: {phase: "done", outcome: {ok: false, latencyMs: 0, message: reason(error)}}};
+            }
+        },
+        async collectRssSource(id) {
+            const current = source.value;
+            if (current === null || current.collectRssSource === undefined) return;
+            try {
+                const res = await current.collectRssSource(id);
+                await refreshFeed(current);
+                await loadChannels();
+                await refreshWatchdog();
+                deps.notifications.notify(res.status === "failed"
+                    ? {tone: "warning", message: cosmosRef("toast.syncFailed", {reason: res.reason ?? res.status})}
+                    : {tone: "success", message: cosmosRef("toast.synced")});
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async saveQqConnection(input) {
+            const current = source.value;
+            if (current === null || current.saveQqConnection === undefined) return;
+            try {
+                const updated = await current.saveQqConnection(input);
+                if (channels.value !== null) channels.value = {...channels.value, qqConnection: updated};
+                await refreshWatchdog();
+                deps.notifications.notify({tone: "success", message: cosmosRef("toast.saved")});
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async probeQqChannel() {
+            const current = source.value;
+            if (current === null) return;
+            probes.value = {...probes.value, qq: {phase: "probing"}};
+            try {
+                const outcome = await current.probeQq();
+                probes.value = {...probes.value, qq: {phase: "done", outcome}};
+            } catch (error) {
+                probes.value = {...probes.value, qq: {phase: "done", outcome: {ok: false, latencyMs: 0, message: reason(error)}}};
+            }
+            await refreshWatchdog();
+        },
+        async addQqGroup(input) {
+            const current = source.value;
+            if (current === null || current.addQqGroup === undefined) return false;
+            try {
+                await current.addQqGroup(input);
+                await loadChannels();
+                await refreshWatchdog();
+                deps.notifications.notify({tone: "success", message: cosmosRef("toast.saved")});
+                return true;
+            } catch (error) {
+                fail("toast.syncFailed", error);
+                return false;
+            }
+        },
+        async updateQqGroup(id, patch) {
+            const current = source.value;
+            if (current === null || current.updateQqGroup === undefined) return;
+            try {
+                await current.updateQqGroup(id, patch);
+                await loadChannels();
+                await refreshWatchdog();
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async removeQqGroup(id) {
+            const current = source.value;
+            if (current === null || current.removeQqGroup === undefined) return;
+            try {
+                await current.removeQqGroup(id);
+                await loadChannels();
+                await refreshWatchdog();
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async pollQqGroup(id) {
+            const current = source.value;
+            if (current === null || current.pollQqGroup === undefined) return;
+            try {
+                await current.pollQqGroup(id);
+                await loadChannels();
+                await refreshWatchdog();
+                deps.notifications.notify({tone: "success", message: cosmosRef("toast.synced")});
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async saveModelConnection(input) {
+            const current = source.value;
+            if (current === null || current.saveModelConnection === undefined) return false;
+            try {
+                modelConnection.value = await current.saveModelConnection(input);
+                deps.notifications.notify({tone: "success", message: cosmosRef("toast.saved")});
+                return true;
+            } catch (error) {
+                fail("toast.syncFailed", error);
+                return false;
+            }
+        },
+        async clearModelKey() {
+            const current = source.value;
+            if (current === null || current.clearModelKey === undefined) return;
+            try {
+                modelConnection.value = await current.clearModelKey();
+                deps.notifications.notify({tone: "info", message: cosmosRef("toast.saved")});
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async addWatchdogRule(input) {
+            const current = source.value;
+            if (current === null || current.addWatchdogRule === undefined) return false;
+            try {
+                await current.addWatchdogRule(input);
+                watchdogRules.value = await current.listWatchdogRules?.() ?? watchdogRules.value;
+                await refreshWatchdog();
+                deps.notifications.notify({tone: "success", message: cosmosRef("toast.saved")});
+                return true;
+            } catch (error) {
+                fail("toast.syncFailed", error);
+                return false;
+            }
+        },
+        async updateWatchdogRule(id, patch) {
+            const current = source.value;
+            if (current === null || current.updateWatchdogRule === undefined) return;
+            try {
+                await current.updateWatchdogRule(id, patch);
+                watchdogRules.value = await current.listWatchdogRules?.() ?? watchdogRules.value;
+                await refreshWatchdog();
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async removeWatchdogRule(id) {
+            const current = source.value;
+            if (current === null || current.removeWatchdogRule === undefined) return;
+            try {
+                await current.removeWatchdogRule(id);
+                watchdogRules.value = await current.listWatchdogRules?.() ?? watchdogRules.value;
+                await refreshWatchdog();
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async saveEmailConfig(input) {
+            const current = source.value;
+            if (current === null || current.saveEmailConfig === undefined) return false;
+            try {
+                emailConfig.value = await current.saveEmailConfig(input);
+                deps.notifications.notify({tone: "success", message: cosmosRef("toast.saved")});
+                return true;
+            } catch (error) {
+                fail("toast.syncFailed", error);
+                return false;
+            }
+        },
+        async probeEmail() {
+            const current = source.value;
+            if (current === null || current.probeEmail === undefined) return null;
+            try {
+                const res = await current.probeEmail();
+                emailProbe.value = res;
+                return res;
+            } catch (error) {
+                fail("toast.syncFailed", error);
+                return null;
+            }
+        },
+        async sendTestEmail() {
+            const current = source.value;
+            if (current === null || current.sendTestEmail === undefined) return false;
+            try {
+                const res = await current.sendTestEmail();
+                deps.notifications.notify(res.ok
+                    ? {tone: "success", message: cosmosRef("toast.saved")}
+                    : {tone: "warning", message: cosmosRef("toast.syncFailed", {reason: res.code ?? "failed"})});
+                return res.ok;
+            } catch (error) {
+                fail("toast.syncFailed", error);
+                return false;
+            }
         },
         async probeChannels() {
             const current = source.value;

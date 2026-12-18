@@ -72,14 +72,19 @@ const facts = computed(() => {
         <div class="flex items-center gap-2 text-xs">
             <span class="cosmos-pill cosmos-pill-clay font-semibold">{{ badgeLabel }}</span>
         </div>
-        <img
+        <div
             v-if="cover !== null"
-            :src="cover"
-            alt=""
-            loading="lazy"
-            class="aspect-[16/8.6] max-h-[300px] w-full rounded-[14px] object-cover"
-            data-cosmos-cover
+            class="flex aspect-[16/9] max-h-[320px] w-full items-center justify-center overflow-hidden rounded-[14px] border border-[var(--cosmos-line)]"
+            style="background: var(--bg-subtle);"
         >
+            <img
+                :src="cover"
+                alt=""
+                loading="lazy"
+                class="size-full object-contain object-center"
+                data-cosmos-cover
+            >
+        </div>
         <h2 class="cosmos-serif relative text-[24px] leading-[1.34] max-[1240px]:text-[21px]">
             <button type="button" class="text-left" data-cosmos-card-title @click.stop="(event) => emit('open', event)">{{ feedCardTitle(props.card) }}</button>
         </h2>
