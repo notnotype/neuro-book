@@ -351,12 +351,12 @@ test.describe("输入框与模型", () => {
         await page.getByTestId("qa-position-chapter").click();
         await page.getByRole("option", {name: "第 30 章"}).click();
         await page.getByTestId("qa-position-confirm").click();
-        // 位置立刻写进会话：对话里出现系统提醒，页头写新位置。
-        await expect(page.locator(".acv-notice__text")).toContainText("阅读位置从");
-        await expect(page.locator(".acv-notice__text")).toContainText("第 30 章");
+        // 位置立刻写进会话：对话里出现系统提醒（Profile 事件 `story.qa/position` 带 display，视图画成插进来的一行），页头写新位置。
+        await expect(page.locator("[data-inserted] .acv-inserted__preview")).toContainText("阅读位置从");
+        await expect(page.locator("[data-inserted] .acv-inserted__preview")).toContainText("第 30 章");
         await expect(position).toContainText("第 30 章");
         await page.reload();
-        await expect(page.locator(".acv-notice__text")).toContainText("第 30 章");
+        await expect(page.locator("[data-inserted] .acv-inserted__preview")).toContainText("第 30 章");
         await expect(page.getByTestId("qa-position")).toContainText("第 30 章");
 
         const before = (await endpoint.bodies()).length;
