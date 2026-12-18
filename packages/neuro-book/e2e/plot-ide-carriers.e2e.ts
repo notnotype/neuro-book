@@ -14,7 +14,7 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {PACKAGE_ROOT, startProductServer} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 test.describe.configure({mode: "serial"});
@@ -65,6 +65,7 @@ async function openChapterProse(page: Page, prefix: string): Promise<void> {
 
 test("IDE 写正文顶栏入口、本章小抄随章同步、F-1 大画布三视图与 Esc 退回、F-2 右分屏与活页夹右键直达", async ({page}) => {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
 
     // 1. 打开第 3 章正文，核对顶栏快捷动作（剧情画布 + 本章小抄）就位

@@ -11,7 +11,7 @@
  */
 import {computed, nextTick, ref, watch} from "vue";
 
-import {Button, Chip, IconButton, Input, SuggestionMenu, suggestionMenuOptions, suggestionOptionId, type SuggestionMenuGroup} from "@notnotype/nb-ui/components";
+import {Button, IconButton, Input, SuggestionMenu, suggestionMenuOptions, suggestionOptionId, type SuggestionMenuGroup} from "@notnotype/nb-ui/components";
 
 /** 挑一拍时框里的样子（宿主算好）：在挑什么、对着哪一拍、打的字、候选（能接的一组、接不了的一组）、当前那一条、能接几拍。 */
 export interface FindPick {
@@ -273,10 +273,13 @@ const activeDescendant = computed(() => {
                 <span v-for="c in chips" :key="c.key" class="bnf-item" :data-find-chip="c.key">
                     <Button v-if="c.join?.toggle" size="xs" variant="ghost" focus-ring="inset" class="bnf-join is-toggle" :title="c.join.text === '或' ? `${FIND_KIND_LABEL[c.kind]}：改成“且”（几个都要有）` : `${FIND_KIND_LABEL[c.kind]}：改成“或”（有一个就算）`" :data-find-join="c.kind" @click="emit('update:query', toggleAllOf(query, c.kind))">{{ c.join.text }}</Button>
                     <span v-else-if="c.join" class="bnf-join" aria-hidden="true">且</span>
-                    <Chip size="xs" tone="accent" removable :remove-label="`拿掉 ${c.kindText} ${c.value}`" class="bnf-chip" @remove="emit('update:query', removeChip(query, c.key))">
-                        <span class="bnf-chip-kind">{{ c.kindText }}</span>
-                        <span class="bnf-chip-value">{{ c.value }}</span>
-                    </Chip>
+                    <button type="button" :aria-label="`拿掉 ${c.kindText} ${c.value}`" class="bnf-chip nb-ui-focus-ring" @click="emit('update:query', removeChip(query, c.key))">
+                        <span class="bnf-chip-body">
+                            <span class="bnf-chip-kind">{{ c.kindText }}</span>
+                            <span class="bnf-chip-value">{{ c.value }}</span>
+                        </span>
+                        <span class="bnf-chip-close i-lucide-x" aria-hidden="true" />
+                    </button>
                 </span>
             </TransitionGroup>
             <Transition name="bnf-fade">
@@ -386,7 +389,49 @@ const activeDescendant = computed(() => {
 }
 
 .bnf-chip {
+    box-sizing: border-box;
+    display: inline-flex;
     flex: none;
+    align-items: center;
+    gap: var(--space-2);
+    max-width: 100%;
+    height: 24px;
+    padding: 0 8px;
+    border: var(--border-w) solid color-mix(in srgb, var(--accent-main) 30%, transparent);
+    border-radius: var(--radius-tag);
+    background-color: color-mix(in srgb, var(--accent-main) 12%, transparent);
+    color: color-mix(in srgb, var(--accent-main) 65%, var(--text-main));
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    white-space: nowrap;
+    user-select: none;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+}
+
+.bnf-chip:hover {
+    background-color: color-mix(in srgb, var(--accent-main) 20%, transparent);
+}
+
+.bnf-chip-body {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.bnf-chip-close {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    opacity: 0.6;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.bnf-chip:hover .bnf-chip-close,
+.bnf-chip:focus-visible .bnf-chip-close {
+    opacity: 1;
 }
 
 .bnf-chip-kind {

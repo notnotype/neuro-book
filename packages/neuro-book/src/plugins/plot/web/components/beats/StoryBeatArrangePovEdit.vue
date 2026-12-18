@@ -9,16 +9,15 @@ import {computed, ref, watch} from "vue";
 
 import {
     Button,
-    ColorSwatches,
     Field,
     FloatingWindow,
     Input,
     SegmentedControl,
     Select,
-    type ColorSwatchesColor,
     type SegmentedControlOption,
     type SelectOption,
 } from "@notnotype/nb-ui/components";
+import ColorSwatches, {type ColorSwatchesColor} from "nbook/ui/color/ColorSwatches.vue";
 
 import {
     PERSPECTIVE_SWATCHES,

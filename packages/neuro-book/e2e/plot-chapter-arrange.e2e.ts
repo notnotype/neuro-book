@@ -14,7 +14,7 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {PACKAGE_ROOT, startProductServer} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 test.describe.configure({mode: "serial"});
@@ -58,6 +58,7 @@ const arrangeRoot = (page: Page) => page.locator("[data-story-beat-arrange]");
 
 async function openChapterArrange(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     if (!(await sidebarNav(page).isVisible())) await storyEntry(page).click();
     await expect(sidebarNav(page)).toBeVisible();
