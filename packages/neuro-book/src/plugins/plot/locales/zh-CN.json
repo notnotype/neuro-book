@@ -1,6 +1,9 @@
 {
     "commands": {
         "category": "剧情",
+        "open-causal-net": {
+            "title": "打开因果网"
+        },
         "open-secrets": {
             "title": "打开谁知道什么"
         },
@@ -15,6 +18,9 @@
         }
     },
     "sidebarItems": {
+        "causalNet": {
+            "title": "因果网"
+        },
         "ledger": {
             "title": "伏笔账本"
         },
@@ -26,6 +32,9 @@
         }
     },
     "editorPages": {
+        "causalNet": {
+            "title": "因果网"
+        },
         "secrets": {
             "title": "谁知道什么"
         },

@@ -114,14 +114,14 @@ describe("谁知道什么", () => {
         expect(page.breadcrumbs!(undefined)?.[0]?.command).toEqual({id: "nbook.view.open", args: {viewId: CANON_ENTRIES_VIEW_ID}});
     });
 
-    it("统一「故事」侧栏：顶部 3 个总览入口与默认展开的人物分组（独立剧情侧栏与故事编排已退役）", async () => {
+    it("统一「故事」侧栏：顶部 4 个总览入口（含因果网）与默认展开的人物分组", async () => {
         const {standIn} = await setup();
         const view = standIn.view(CANON_ENTRIES_VIEW_ID);
         expect(view.declaration).toMatchObject({location: "sidebar"});
         const wrapper = mount(await view.implementation.load(), {global: {provide: provideText(port)}, attachTo: document.body});
         cleanups.push(() => wrapper.unmount());
         await waitUntil("人物出来", () => wrapper.text().includes("星瑕"), {timeoutMs: 10_000});
-        expect(wrapper.findAll("[data-sidebar-item]").map((button) => button.text().trim())).toEqual(["伏笔账本", "谁知道什么", "待定与约束"]);
+        expect(wrapper.findAll("[data-sidebar-item]").map((button) => button.text().trim())).toEqual(["因果网", "伏笔账本", "谁知道什么", "待定与约束"]);
         // 目标条目在默认条目树中隐藏（hiddenInTree: true）。
         expect(wrapper.text()).not.toContain("不让妹妹发现");
     });

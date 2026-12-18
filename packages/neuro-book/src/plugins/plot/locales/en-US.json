@@ -1,6 +1,9 @@
 {
     "commands": {
         "category": "Plot",
+        "open-causal-net": {
+            "title": "Open Causal Net"
+        },
         "open-secrets": {
             "title": "Open Who Knows What"
         },
@@ -15,6 +18,9 @@
         }
     },
     "sidebarItems": {
+        "causalNet": {
+            "title": "Causal Net"
+        },
         "ledger": {
             "title": "Foreshadowing Ledger"
         },
@@ -26,6 +32,9 @@
         }
     },
     "editorPages": {
+        "causalNet": {
+            "title": "Causal Net"
+        },
         "secrets": {
             "title": "Who Knows What"
         },

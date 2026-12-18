@@ -8,10 +8,11 @@ import type {LedgerSegment} from "../core/author/ledger";
 import type {SecretSegment} from "../core/author/secrets";
 import {plotText} from "../shared/text";
 
-export type PlotTable = "secrets" | "ledger" | "decisions" | "goals";
+export type PlotTable = "causalNet" | "secrets" | "ledger" | "decisions" | "goals";
 
 /** 剧情总览页标题（约定键），面包屑共用。 */
 export const TABLE_TITLES = {
+    causalNet: "editorPages.causalNet.title",
     secrets: "editorPages.secrets.title",
     ledger: "editorPages.ledger.title",
     decisions: "editorPages.decisions.title",
@@ -52,4 +53,12 @@ export interface DecisionsPageState {
     position: string;
     planned: boolean;
     segment: AuthorDecisionSegment;
+}
+
+/** 因果网图标签的状态（docs/specs/plot/causal-net.md）。 */
+export interface CausalNetPageState {
+    /** 当前查看的世界线；空串表示首次打开时采用窗口当前线。 */
+    worldId: string;
+    /** 排法方向（自动 / 横向 / 纵向）。 */
+    direction: "auto" | "horizontal" | "vertical";
 }
