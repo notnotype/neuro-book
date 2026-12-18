@@ -8,7 +8,7 @@ export {buildRegistry, generateFieldId, type ComponentDeclaration, type Componen
 export {compareIds} from "./core/ids";
 export {ChapterOrder, compareRanks, INITIAL_RANK, type Rank} from "./core/position";
 export {isLost, type PointLost} from "./order/points";
-export {timeGroups, type TimeGroups} from "./order/groups";
+export {compareOrdinals, timeGroups, type Ordinal, type TimeGroups} from "./order/groups";
 export {mainOrder, type MainOrder, type TellingClass} from "./order/main-order";
 export {MAIN_LINE, changeLine} from "./lines/table";
 export {MAX_MERGE_STEPS, resolveRecord, type ResolvedRecord} from "./world/records";
