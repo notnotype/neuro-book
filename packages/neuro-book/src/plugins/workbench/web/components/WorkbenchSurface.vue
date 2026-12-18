@@ -296,7 +296,9 @@ const isEmptyRegion = (id: string): boolean => {
 const sceneCorners = computed<ReadonlyMap<string, PanelName>>(() => new Map((["sidebar", "auxiliarybar"] as const).flatMap((region) => {
     const presented = hiddenRegionsAtZero(props.doc);
     const hit = regionNodeOf(presented, region);
-    const last = hit === null ? undefined : treeLeaves(hit.node).map((leaf) => leaf.id).filter((id) => isPanelShown(presented, id)).at(-1);
+    const shown = hit === null ? [] : treeLeaves(hit.node).map((leaf) => leaf.id).filter((id) => isPanelShown(presented, id));
+    // 底部有默认收起的分节时，场景角落画在最后一个展开的分节上，避免落到 32px 收起头上被容器查询藏掉。
+    const last = shown.filter((id) => !isSectionCollapsed(presented, id)).at(-1) ?? shown.at(-1);
     return last === undefined ? [] : [[last, region] as const];
 })));
 
@@ -780,7 +782,7 @@ defineExpose({
     bottom: 0;
     left: var(--shell-sash-cap-left, auto);
     width: var(--shell-sash-cap, 0px);
-    background: var(--skin-activitybar-surface, var(--panel-surface));
+    background: var(--skin-activitybar-surface, var(--shell-tool-surface, var(--panel-surface)));
     content: "";
     pointer-events: none;
 }
@@ -809,8 +811,14 @@ defineExpose({
     box-shadow: var(--shell-card-shadow, none);
 }
 
-.workbench-surface__card[data-panel-role] {
+/* 三阶材质分层：案台（--shell-ground）→ 工具侧栏（--shell-tool-surface）→ 稿纸（--panel-surface + 柔和抬升影）。 */
+.workbench-surface__card[data-panel-role="tool"] {
+    background: var(--shell-tool-surface, var(--panel-surface));
+}
+
+.workbench-surface__card[data-panel-role="editor"] {
     background: var(--panel-surface);
+    box-shadow: var(--shell-editor-shadow, var(--shell-card-shadow, none));
 }
 
 /* 侧栏切换滚动中：卡片由静止的底画（`swap-backdrop`），滑动的外框不画自己的底与投影，只带着头与内容（输出 42）。 */
@@ -905,8 +913,8 @@ defineExpose({
 :global([data-nb-skin-scene] .workbench-surface__card[data-panel-name="auxiliarybar"]::after) {
     background-position: var(--skin-auxiliary-corner-position, 0 0);
     background-size: var(--skin-auxiliary-corner-size, 0 0);
-    /* 对话列表的文字比资源管理器的行更常压在图上；淡一些，亮暗两套都给次要文字留足对比度（skins.md 验收 12）。 */
-    opacity: 0.7;
+    /* 右栏列表与小抄文字会压到下角：收淡到 0.36，在工具面 --shell-tool-surface 上亮暗两套均给次要文字留足 4.5:1 对比度（skins.md 验收 12）。 */
+    opacity: 0.36;
 }
 
 @container (max-height: 299px) {
@@ -953,6 +961,10 @@ defineExpose({
 /* 飞行中压在别的面板上面（输出 15）：内容平时透明，露出卡片的底与场景图；飞的时候离开了卡片，要自己带底，不和下面的字叠在一起。 */
 .workbench-surface :deep(.nb-grid-content[data-flying]) .workbench-surface__content-clip {
     background: var(--panel-surface);
+}
+
+.workbench-surface :deep(.nb-grid-content[data-flying]) .workbench-surface__content-clip[data-panel-role="tool"] {
+    background: var(--shell-tool-surface, var(--panel-surface));
 }
 
 /*

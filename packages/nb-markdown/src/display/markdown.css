@@ -83,9 +83,11 @@
     font-weight: 700;
 }
 
+/* 中文没有真斜体，强调换用楷体字面（--font-emphasis） */
 .nb-markdown em,
 .nb-markdown i {
-    font-style: italic;
+    font-style: normal;
+    font-family: var(--font-emphasis, KaiTi, STKaiti, "楷体", "Kaiti SC", "Noto Serif SC", serif);
 }
 
 .nb-markdown s,
@@ -110,10 +112,13 @@
     list-style: decimal;
 }
 
+/* 引文不用左侧粗边框，以温和纸底与楷体字面区分正文 */
 .nb-markdown blockquote {
-    border-left: 3px solid var(--divider);
-    padding-left: 1em;
+    border-radius: var(--radius-control, 6px);
+    background: color-mix(in srgb, var(--text-main) 3.5%, transparent);
+    padding: 0.7em 1.1em;
     color: var(--text-secondary);
+    font-family: var(--font-emphasis, KaiTi, STKaiti, "楷体", "Kaiti SC", "Noto Serif SC", serif);
 }
 
 .nb-markdown code {
@@ -326,12 +331,16 @@
     background: var(--selection-bg);
 }
 
-/* 粘贴图片时放在光标处的占位（`editor/image-paste.ts`）：弱色斜体，一眼看出不是正文里的字；点不进去、选不中。 */
+/* 粘贴图片时放在光标处的占位（`editor/image-paste.ts`）：淡底弱色徽记，一眼看出不是正文里的字；点不进去、选不中。 */
 .nb-markdown .nb-markdown-image-uploading {
+    display: inline-block;
     margin-inline: 2px;
+    border-radius: var(--radius-inline, 3px);
+    background: color-mix(in srgb, var(--text-main) 5%, transparent);
+    padding: 0 0.35em;
     color: var(--text-muted);
-    font-size: 0.9em;
-    font-style: italic;
+    font-size: 0.88em;
+    font-style: normal;
     user-select: none;
 }
 

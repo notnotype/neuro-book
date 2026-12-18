@@ -327,5 +327,71 @@ describe("原生 nb-layout 视图「本章剧情小抄」（ChapterCheatView）"
         await wrapper.find("[data-cheat-split-arrange]").trigger("click");
         expect(canvasCalls).toEqual([{mode: "causal-net", chapterId: "2"}]);
         expect(splitCalls).toEqual(["2"]);
+        // 无秘密数据时舞台态势静默折叠不占空位
+        expect(wrapper.find("[data-cheat-stage]").exists()).toBe(false);
+    });
+
+    it("此刻舞台态势（W-3）：按本章在场人物拉取真实 secrets 呈现误信原句与点击跳转保密表", async () => {
+        const {reads, client, other} = await setupWorld();
+        const seeded = await publish(other.canon, [
+            {ref: {kind: "entry", id: "tmp:jin"}, after: drafts.person("tmp:jin", "星瑾")},
+            {ref: {kind: "entry", id: "tmp:xia"}, after: drafts.person("tmp:xia", "星瑕")},
+            {ref: {kind: "entry", id: "tmp:secret1"}, after: drafts.point("tmp:secret1", "星瑕入狱真相", "tmp:xia")},
+            {
+                ref: {kind: "change", id: "tmp:ch1"},
+                after: drafts.change("tmp:ch1", {kind: "chapter", chapter: "1", key: 1}, {
+                    text: "星瑾在家中枯等多年",
+                    cast: [{who: "tmp:jin", role: "present"}],
+                    patches: [
+                        {op: "listAdd", at: {entry: "tmp:jin", path: "know.知情"}, value: {id: "tmp:secret1", 程度: "misbelieves", 他以为的: "哥哥那几年只是不想回家"}},
+                    ],
+                    told: [{source: "outline", chapter: "1", order: 1, anchor: "枯等"}],
+                }),
+            },
+            {
+                ref: {kind: "change", id: "tmp:ch2"},
+                after: drafts.change("tmp:ch2", {kind: "chapter", chapter: "2", key: 1}, {
+                    text: "星瑾与星瑕在钟楼对峙",
+                    cast: [{who: "tmp:jin", role: "present"}, {who: "tmp:xia", role: "present"}],
+                    told: [{source: "outline", chapter: "2", order: 1, anchor: "对峙"}],
+                }),
+            },
+        ]);
+
+        const store = createPlotBeatsSharedStore(reads, client);
+        cleanups.push(() => store.dispose());
+
+        const activeDocument = ref("project://manuscripts.binder/00002-旧信浮现.md");
+        let openSecretsCalls = 0;
+
+        const wrapper = mount(ChapterCheatView, {
+            props: {
+                reads,
+                client,
+                beatsStore: store,
+                activeDocument,
+                onOpenCanvas: () => undefined,
+                onOpenArrangeSplit: () => undefined,
+                onOpenLedger: () => undefined,
+                onOpenDecisions: () => undefined,
+                onOpenSecrets: () => {
+                    openSecretsCalls += 1;
+                },
+            },
+            global: {provide: provideText(port)},
+            attachTo: document.body,
+        });
+        cleanups.push(() => wrapper.unmount());
+
+        await waitUntil(
+            "此刻舞台态势加载在场人物误信原句",
+            () => wrapper.find("[data-cheat-stage]").exists() && wrapper.find("[data-cheat-misbelief]").exists(),
+            {timeoutMs: 12_000},
+        );
+        const jinId = seeded["tmp:jin"]!;
+        expect(wrapper.find(`[data-cheat-stage-person="${jinId}"]`).exists()).toBe(true);
+        expect(wrapper.find("[data-cheat-misbelief]").text()).toContain("哥哥那几年只是不想回家");
+        await wrapper.find("[data-cheat-stage-item]").trigger("click");
+        expect(openSecretsCalls).toBe(1);
     });
 });

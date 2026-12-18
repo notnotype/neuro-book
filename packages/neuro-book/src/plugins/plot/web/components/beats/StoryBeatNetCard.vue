@@ -144,8 +144,8 @@ const layerMark = computed(() => (props.layerMark ? layerMarkParts(props.layerMa
         @pointerdown="emit('pointerdown', $event)"
         @focus="emit('focus', $event)"
     >
-        <span class="bnc-bar" aria-hidden="true" />
         <header class="bnc-head" :data-card-drag-handle="props.dragHandle ? 'true' : undefined">
+            <span v-if="props.tags[0]" class="bnc-title-dot" aria-hidden="true" />
             <h3 class="bnc-title" :title="props.text">{{ props.text }}</h3>
             <span v-if="props.opening" class="bnc-opening" title="开端：故事开头本来就没有前因" data-card-opening><span class="i-lucide-flag bnc-opening-ico" role="img" aria-label="开端" /></span>
             <span v-if="layerMark" class="bnc-layer" :title="`${layerMark.label}第 ${layerMark.depth} 层`" data-card-layer-mark><span class="bnc-layer-ico" :class="layerMark.icon" role="img" :aria-label="layerMark.label" />{{ layerMark.depth }}</span>
@@ -187,7 +187,7 @@ const layerMark = computed(() => (props.layerMark ? layerMarkParts(props.layerMa
     box-sizing: border-box;
     width: 100%;
     height: 100%;
-    padding: 9px 11px 8px 13px;
+    padding: 9px 11px 8px 11px;
     border-radius: var(--radius-panel);
     border: var(--border-w) solid var(--border-color);
     background: var(--bg-panel);
@@ -209,9 +209,9 @@ const layerMark = computed(() => (props.layerMark ? layerMarkParts(props.layerMa
     box-shadow: none;
 }
 
-.bnc.is-unwritten .bnc-bar,
-.bnc.is-idea .bnc-bar {
-    opacity: 0.42;
+.bnc.is-unwritten .bnc-title-dot,
+.bnc.is-idea .bnc-title-dot {
+    opacity: 0.46;
 }
 
 .bnc.is-idea .bnc-title {
@@ -311,14 +311,12 @@ const layerMark = computed(() => (props.layerMark ? layerMarkParts(props.layerMa
     }
 }
 
-/* 左竖条：第一个标签的颜色，没有标签时中性色 */
-.bnc-bar {
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 3px;
-    border-radius: calc(var(--radius-panel) - 1px) 0 0 calc(var(--radius-panel) - 1px);
+/* 标题行左侧轻标签色点：用柔和圆点替代贯穿左缘的粗竖条 */
+.bnc-title-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-pill);
     background: var(--bnc-bar-hue, var(--border-strong));
     pointer-events: none;
 }

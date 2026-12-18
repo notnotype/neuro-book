@@ -57,7 +57,9 @@ const props = withDefaults(defineProps<{
     draggingTab?: string | null;
     /** 外壳的框架按钮（浮动窗的“回到停靠”），画在标题动作之后。 */
     frameActions?: ReadonlyArray<PanelFrameControl>;
-}>(), {pages: null, titleActions: null, tabMenu: null, wrapTabs: true, draggingTab: null, frameActions: () => []});
+    /** Markdown 格式工具栏一键展开/收起按钮（`Aa`，直连 `TOGGLE_TOOLBAR_COMMAND`）；非 Markdown 或沉浸态为 null。 */
+    toolbarToggle?: {readonly active: boolean; readonly label: string} | null;
+}>(), {pages: null, titleActions: null, tabMenu: null, wrapTabs: true, draggingTab: null, frameActions: () => [], toolbarToggle: null});
 
 const emit = defineEmits<{
     (event: "intent", intent: EditorIntent): void;
@@ -65,6 +67,8 @@ const emit = defineEmits<{
     (event: "title-action", key: string): void;
     /** 点了标签菜单的一项：交出被右击的标签 id 与项的 key，由宿主执行。 */
     (event: "tab-menu", tabId: string, key: string): void;
+    /** 点了 Tab 栏右端的格式工具栏快捷开关（Aa）。 */
+    (event: "toggle-toolbar"): void;
 }>();
 
 const port = useText();
@@ -141,7 +145,12 @@ onMounted(() => {
 });
 onBeforeUnmount(() => observer?.disconnect());
 
-const titleModel = computed((): TitleActionsModel | null => (props.titleActions === null ? null : titleModelFor(props.titleActions.model, stripWidth.value, EDITOR_TITLE_TAB_RESERVE, EDITOR_TITLE_MAX_BUTTONS)));
+/** `Aa` 快捷钮占位宽度（含左侧留白）：算标题动作最多放几个按钮时先扣掉它，确保标签条永远留足 `EDITOR_TITLE_TAB_RESERVE`。 */
+const TOOLBAR_TOGGLE_WIDTH = 34;
+/** 编辑组窄到连 1 个标题动作按钮都放不下时，一并收起 Aa 快捷钮，避免挤压标签条留白（editor.md 输出 34）。 */
+const showToolbarToggle = computed(() => props.toolbarToggle !== null && (stripWidth.value === null || stripWidth.value >= EDITOR_TITLE_TAB_RESERVE + 50));
+const titleBudgetWidth = computed(() => (stripWidth.value === null ? null : Math.max(0, stripWidth.value - (showToolbarToggle.value ? TOOLBAR_TOGGLE_WIDTH : 0))));
+const titleModel = computed((): TitleActionsModel | null => (props.titleActions === null ? null : titleModelFor(props.titleActions.model, titleBudgetWidth.value, EDITOR_TITLE_TAB_RESERVE, EDITOR_TITLE_MAX_BUTTONS)));
 const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.value.buttons.length > 0 || titleModel.value.menu.length > 0));
 </script>
 
@@ -182,6 +191,19 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
                 @menu="openTabMenu"
             />
             <ContextMenu :open="tabMenuState !== null" :x="tabMenuState?.x ?? 0" :y="tabMenuState?.y ?? 0" :items="tabMenuItems" @request-close="tabMenuState = null" />
+            <button
+                v-if="showToolbarToggle && toolbarToggle !== null"
+                type="button"
+                class="editor-group-head__aa nb-ui-focus-ring-inset select-none"
+                :class="{'is-active': toolbarToggle.active}"
+                :aria-label="toolbarToggle.label"
+                :title="toolbarToggle.label"
+                :aria-pressed="toolbarToggle.active"
+                data-editor-toolbar-toggle
+                data-no-drag
+                @mousedown.prevent
+                @click="emit('toggle-toolbar')"
+            >Aa</button>
             <TitleActions
                 v-if="hasTitleActions"
                 class="editor-group-head__title-actions select-none"
@@ -255,6 +277,35 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
 .editor-group-head__tabs {
     flex: 1 1 auto;
     min-width: 0;
+}
+
+.editor-group-head__aa {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    align-self: flex-end;
+    height: 24px;
+    margin-block: 5px;
+    margin-inline: var(--space-1) 0;
+    padding-inline: 7px;
+    border-radius: var(--radius-control);
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.editor-group-head__aa:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+
+.editor-group-head__aa.is-active {
+    background: var(--accent-bg);
+    color: var(--accent-text);
 }
 
 .editor-group-head__title-actions {

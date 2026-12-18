@@ -332,10 +332,14 @@
      * 标题栏与状态栏直接落在窗体底上、不画线；卡片之间的缝本身就是边界，网格接缝不画；活动栏与侧栏相连处画一条短线。
      * 卡片不带外框，浅色只靠一层很淡的投影，深色换成一圈淡外框（见暗色块）。不写这些变量的主题（macos）是平铺。
      */
-    --shell-gap: 4px;
+    --shell-gap: 6px;
     --shell-ground: var(--bg-main);
+    --shell-tool-surface: var(--bg-sidebar);
     --shell-card-radius: 12px;
-    --shell-card-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+    --shell-card-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+    --shell-editor-shadow:
+        0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent),
+        0 6px 20px -8px color-mix(in srgb, var(--shadow-color) 11%, transparent);
     --shell-chrome-surface: transparent;
     --shell-chrome-line: transparent;
     --shell-seam: transparent;
@@ -346,8 +350,8 @@
      */
     --shell-pane-divider: var(--divider);
     --shell-pane-divider-inset: 10px;
-    /* 编辑器标签条：比正文面低一档（往正文字色混 7%，t03 第三轮稿取中档）。 */
-    --editor-tabs-surface: color-mix(in srgb, var(--panel-surface) 93%, var(--text-main));
+    /* 编辑器标签条：由 --bg-sidebar 与 --panel-surface 混出温和沉降，亮暗两态方向一致地沉于稿纸之下。 */
+    --editor-tabs-surface: color-mix(in srgb, var(--bg-sidebar) 65%, var(--panel-surface));
     /*
      * 拖动边界的悬停线（t83 第三轮稿 R3-1）：沿用缺省的 3px 强调色实线、不发光，自由端缩进 16px（缝加卡片圆角），
      * 正好不碰卡片的圆角，碰到另一条亮着的线的一端照旧连着。落点高亮比缺省深：卡片底色偏暖，12% 看不清。
@@ -426,8 +430,11 @@
  * 并且排在它后面。文件末尾那三个块就是这么写的，理由见那里。
  */
 :root[data-nb-theme="nbook"][data-nb-appearance="dark"] {
-    /* 暗色里淡投影看不见，卡片边缘改用一圈淡外框 */
-    --shell-card-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 8%, transparent);
+    /* 暗色里侧栏卡片退入暗影，仅保留极轻发丝边；编辑区稿纸独享更清晰的柔和抬升投影 */
+    --shell-card-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 6%, transparent);
+    --shell-editor-shadow:
+        0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent),
+        0 10px 28px -10px color-mix(in srgb, var(--shadow-color) 50%, transparent);
     /* 浮层现在消费单独的 8px 纯 blur；完整的 14px 折射强档及其纯 blur fallback 只给大容器。
        暗色仍压暗而不是提亮，避免背后的颜色被一层灰板吞掉。 */
     --glass-bg: color-mix(in srgb, var(--bg-panel) 84%, transparent);

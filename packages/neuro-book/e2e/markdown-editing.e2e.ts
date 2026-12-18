@@ -94,9 +94,19 @@ async function dragSelect(page: Page, release = true): Promise<void> {
     if (release) await page.mouse.up();
 }
 
+/** 方案 A 下默认收起工具栏（2 层 70px）；需要测固定工具栏按钮时经 Tab 栏右端 Aa 按钮展开。 */
+async function ensureToolbarOpen(page: Page): Promise<void> {
+    const toolbar = activeGroup(page).locator(".markdown-toolbar");
+    if (await toolbar.count() === 0) {
+        await activeHead(page).locator("[data-editor-toolbar-toggle]").click();
+        await expect(toolbar).toBeVisible();
+    }
+}
+
 test.describe("工具栏", () => {
     test("点按钮加粗，勾选状态跟着变，光标留在正文", async ({page}) => {
         await openFile(page, "notes/toolbar-bold.md", "第一段文字\n");
+        await ensureToolbarOpen(page);
         await focusFirst(page);
         await page.keyboard.press("Control+a");
         await toolbarButton(page, "粗体").click();
@@ -110,6 +120,7 @@ test.describe("工具栏", () => {
         // 下面测关闭动画结束后的焦点：配置默认减少动态效果，要开回来。
         await page.emulateMedia({reducedMotion: "no-preference"});
         await openFile(page, "notes/toolbar-dropdown.md", "字\n");
+        await ensureToolbarOpen(page);
         await focusFirst(page);
         await page.keyboard.press("End");
         await activeGroup(page).locator(".markdown-toolbar").getByRole("button", {name: "块类型"}).click();
@@ -129,20 +140,26 @@ test.describe("工具栏", () => {
     });
 
     test("版心变窄时收进“更多操作”，没有横向滚动", async ({page}) => {
-        await openFile(page, "notes/toolbar-narrow.md", "字\n");
-        const row = activeGroup(page).locator(".markdown-toolbar [role=\"toolbar\"]");
-        await expect(toolbarButton(page, "清除格式")).toBeVisible();
-        await page.setViewportSize({width: 620, height: 700});
-        await expect(toolbarButton(page, "清除格式")).toHaveCount(0);
-        await expect(toolbarButton(page, "更多操作")).toBeVisible();
-        const {scrollWidth, clientWidth} = await row.evaluate((element) => ({scrollWidth: element.scrollWidth, clientWidth: element.clientWidth}));
-        expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
-        await toolbarButton(page, "更多操作").click();
-        await expect(page.getByRole("menuitem", {name: "清除格式"})).toBeVisible();
+        await writeFile(join(tmp, "state", "settings.json"), JSON.stringify({"nbook.editor/markdownToolbar": true, "nbook.editor/markdownToolbarPlacement": "full"}));
+        try {
+            await openFile(page, "notes/toolbar-narrow.md", "字\n");
+            const row = activeGroup(page).locator(".markdown-toolbar [role=\"toolbar\"]");
+            await expect(toolbarButton(page, "清除格式")).toBeVisible();
+            await page.setViewportSize({width: 620, height: 700});
+            await expect(toolbarButton(page, "清除格式")).toHaveCount(0);
+            await expect(toolbarButton(page, "更多操作")).toBeVisible();
+            const {scrollWidth, clientWidth} = await row.evaluate((element) => ({scrollWidth: element.scrollWidth, clientWidth: element.clientWidth}));
+            expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+            await toolbarButton(page, "更多操作").click();
+            await expect(page.getByRole("menuitem", {name: "清除格式"})).toBeVisible();
+        } finally {
+            await rm(join(tmp, "state", "settings.json"), {force: true});
+        }
     });
 
     test("文字颜色是拆分按钮：左半边用上次的颜色（第一次是红色），箭头开色板，选了记住，刷新后仍记得（输出 1）", async ({page}) => {
         await openFile(page, "notes/toolbar-color.md", "一二三\n");
+        await ensureToolbarOpen(page);
         const bar = activeGroup(page).locator(".markdown-toolbar [data-markdown-color-bar]").first();
         await expect(bar).toHaveCSS("background-color", "rgb(239, 68, 68)");
         await focusFirst(page);
@@ -161,6 +178,7 @@ test.describe("工具栏", () => {
 
         // 刷新页面、换一个文件：仍是上次的颜色，左半边直接用它。
         await openFile(page, "notes/toolbar-color-2.md", "四五\n");
+        await ensureToolbarOpen(page);
         await expect(bar).toHaveCSS("background-color", "rgb(14, 165, 233)");
         await focusFirst(page);
         await page.keyboard.press("Control+a");
@@ -169,9 +187,12 @@ test.describe("工具栏", () => {
         await expect.poll(() => disk("notes/toolbar-color-2.md")).toBe("<span style=\"color: #0ea5e9\">四五</span>\n");
     });
 
-    test("“视图”菜单关掉后工具栏消失，再打开恢复", async ({page}) => {
+    test("默认收起为 2 层顶栏；点 Tab 栏 Aa 展开融合条，“视图”命令关掉后消失、再打开恢复", async ({page}) => {
+        await rm(join(tmp, "state", "settings.json"), {force: true});
         await openFile(page, "notes/toolbar-toggle.md", "字\n");
         const toolbar = activeGroup(page).locator(".markdown-toolbar");
+        await expect(toolbar).toHaveCount(0);
+        await activeHead(page).locator("[data-editor-toolbar-toggle]").click();
         await expect(toolbar).toBeVisible();
         await page.keyboard.press("Control+Shift+P");
         await page.keyboard.type("工具栏");
@@ -190,7 +211,8 @@ test.describe("工具栏的位置", () => {
         await rm(settings(), {force: true});
     });
 
-    test("缺省通栏：占满这一列，在面包屑下面，按钮居中、和版心同一条中轴", async ({page}) => {
+    test("通栏：占满这一列，在面包屑下面，按钮居中、和版心同一条中轴", async ({page}) => {
+        await writeFile(settings(), JSON.stringify({"nbook.editor/markdownToolbar": true, "nbook.editor/markdownToolbarPlacement": "full"}));
         await openFile(page, "notes/place-full.md", "字\n");
         const toolbar = await activeGroup(page).locator(".markdown-toolbar").boundingBox();
         const crumbs = await activeGroup(page).locator("[data-editor-breadcrumbs]").boundingBox();
@@ -204,8 +226,8 @@ test.describe("工具栏的位置", () => {
         expect(Math.abs(middle - ((text?.x ?? 0) + (text?.width ?? 0) / 2))).toBeLessThan(8);
     });
 
-    test("并入面包屑：同一行，切到源码编辑器时不留着", async ({page}) => {
-        await writeFile(settings(), JSON.stringify({"nbook.editor/markdownToolbarPlacement": "merged"}));
+    test("缺省并入面包屑：点 Aa 展开后与面包屑同一行，切到源码编辑器时不留着", async ({page}) => {
+        await writeFile(settings(), JSON.stringify({"nbook.editor/markdownToolbar": true, "nbook.editor/markdownToolbarPlacement": "merged"}));
         await writeFile(join(projectDir, "notes/place-code.txt"), "code\n");
         createdFiles.push("notes/place-code.txt");
         await openFile(page, "notes/place-merged.md", "字\n");
@@ -221,7 +243,7 @@ test.describe("工具栏的位置", () => {
     });
 
     test("底部浮条：按钮能用，滚到底时不挡最后一行", async ({page}) => {
-        await writeFile(settings(), JSON.stringify({"nbook.editor/markdownToolbarPlacement": "bottom"}));
+        await writeFile(settings(), JSON.stringify({"nbook.editor/markdownToolbar": true, "nbook.editor/markdownToolbarPlacement": "bottom"}));
         const paragraphs = Array.from({length: 40}, (_, index) => `第 ${String(index)} 段`).join("\n\n");
         await openFile(page, "notes/place-bottom.md", `${paragraphs}\n`);
         const toolbar = activeGroup(page).locator(".markdown-toolbar");
@@ -886,27 +908,33 @@ test.describe("右键菜单", () => {
 
 test.describe("拆分后", () => {
     test("工具栏显示自己这一组的状态；右键点别的组时它变成活动组", async ({page}) => {
-        await openFile(page, "notes/split.md", "**粗**\n\n普通\n");
-        await prose(page).locator("strong").click();
-        await expect(prose(page)).toBeFocused();
-        await expect(toolbarButton(page, "粗体")).toHaveAttribute("aria-pressed", "true");
-        await page.locator("[data-editor-group-head-active] [data-title-action-key=\"own:split-right\"]").click();
-        await expect(page.locator("[data-editor-group]")).toHaveCount(2);
-        const groups = page.locator("[data-editor-group]");
-        const right = groups.nth(1);
-        await right.locator("[data-editor-prose]").getByText("普通").click();
-        await expect(right).toHaveAttribute("data-editor-group-active", "");
-        await expect(right.locator(".markdown-toolbar").getByRole("button", {name: "粗体", exact: true})).toHaveAttribute("aria-pressed", "false");
-        const left = groups.nth(0);
-        await expect(left.locator(".markdown-toolbar").getByRole("button", {name: "粗体", exact: true})).toHaveAttribute("aria-pressed", "true");
-        await left.locator("[data-editor-prose]").getByText("普通").click({button: "right"});
-        await expect(left).toHaveAttribute("data-editor-group-active", "");
+        await writeFile(join(tmp, "state", "settings.json"), JSON.stringify({"nbook.editor/markdownToolbar": true, "nbook.editor/markdownToolbarPlacement": "full"}));
+        try {
+            await openFile(page, "notes/split.md", "**粗**\n\n普通\n");
+            await prose(page).locator("strong").click();
+            await expect(prose(page)).toBeFocused();
+            await expect(toolbarButton(page, "粗体")).toHaveAttribute("aria-pressed", "true");
+            await page.locator("[data-editor-group-head-active] [data-title-action-key=\"own:split-right\"]").click();
+            await expect(page.locator("[data-editor-group]")).toHaveCount(2);
+            const groups = page.locator("[data-editor-group]");
+            const right = groups.nth(1);
+            await right.locator("[data-editor-prose]").getByText("普通").click();
+            await expect(right).toHaveAttribute("data-editor-group-active", "");
+            await expect(right.locator(".markdown-toolbar").getByRole("button", {name: "粗体", exact: true})).toHaveAttribute("aria-pressed", "false");
+            const left = groups.nth(0);
+            await expect(left.locator(".markdown-toolbar").getByRole("button", {name: "粗体", exact: true})).toHaveAttribute("aria-pressed", "true");
+            await left.locator("[data-editor-prose]").getByText("普通").click({button: "right"});
+            await expect(left).toHaveAttribute("data-editor-group-active", "");
+        } finally {
+            await rm(join(tmp, "state", "settings.json"), {force: true});
+        }
     });
 });
 
 test.describe("只读", () => {
     test("文件被外部删除后：工具栏置灰且版面不跳，没有块按钮，右键只有复制与全选", async ({page}) => {
         await openFile(page, "notes/readonly.md", "字\n");
+        await ensureToolbarOpen(page);
         const toolbar = activeGroup(page).locator(".markdown-toolbar");
         const before = await toolbar.boundingBox();
         await expect(toolbarButton(page, "粗体")).toBeEnabled();
@@ -937,6 +965,7 @@ test.describe("插件贡献的菜单项", () => {
         await writeFile(join(book, ".nbook/project.json"), JSON.stringify({schema: 1, id}));
         await writeFile(join(book, "a.md"), "第一段文字\n");
         await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id, name: "book", path: book}]}));
+        await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.editor/markdownToolbar": true, "nbook.editor/markdownToolbarPlacement": "full"}));
         probe = await startProbeServer(stateRoot, {env: {NBOOK_TEST_PLUGINS: "test.menus"}});
     });
     test.afterAll(async () => {

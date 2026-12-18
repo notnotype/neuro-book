@@ -15,7 +15,7 @@ NeuroBook 主应用可以用官方站账号登录：可选、可跳过，不登�
 
 不承诺：
 
-- 不做登录界面：入口引导与账号页等界面随视觉原型确认后另做，本能力只给后端与远程合同。
+- 登录界面不在本能力内：入口引导的登录一步与书架页头像位的行为见 [`onboarding.first-run`](../onboarding/first-run.md) 输出 5、12，本能力给后端、远程合同与回调页。
 - 不用刷新令牌、不做静默续期：官方站不发刷新令牌，访问令牌 1 小时后过期，过期后要用户重新授权（官方站在浏览器里仍有会话时重新授权不需要再输密码）。
 - 不用一方会话检验端点（`session-check`、`user-status`）：它们只给机密客户端，本地应用是公开客户端。
 - 不管额度：免费额度位恒为空，额度服务另定。
@@ -40,7 +40,7 @@ NeuroBook 主应用可以用官方站账号登录：可选、可跳过，不登�
    - 客户端 id 被设成空串 `not-configured`；签发者不合格 `invalid-issuer`；来源不合格 `invalid-origin`；发现文档取不到或不合格 `discovery-failed`（带原因）。失败都不发起、不改状态。
    - 发现文档合格的条件：`issuer` 等于配置的签发者；授权、令牌、用户信息、撤销、公钥五个端点都是与签发者同源的地址（文档被篡改时不把授权码交给别的主机）；声明支持 `S256`。
    - 授权地址的参数：`response_type=code`、`client_id`、`redirect_uri`、`scope=openid profile`、`state`、`nonce`、`code_challenge`（`S256`）、`code_challenge_method=S256`；`state`、`nonce` 与校验值都是 32 字节随机数的 base64url，互不相同。
-2. **回调。** `GET /api/nbook.account/callback` 把查询串交给登录客户端，不论成败都 302 到 `/`（应用首页，结果由界面读状态；不回显任何参数）：
+2. **回调。** `GET /api/nbook.account/callback` 把查询串交给登录客户端，不论成败都返回 200 的一页轻量静态页面（纸墨风格，不回显任何参数、不跳回应用）：成功与失败都写“登录已完成，可关闭此页面返回 NeuroBook”，标题与正文随请求的 `Accept-Language` 选中文或英文，页面脚本尝试自动关闭自己（浏览器不允许时留着这句话），结果由发起登录的界面读状态得到。（planned）回调对查询串的处理：
    - `state` 与进行中的登录对不上（伪造、重放、已取消、已过期）时只记 `lastError: state-mismatch`，**不**打断进行中的登录；对上的这一次先把进行中的登录作废，同一个回调再来一遍就对不上了。
    - 对上之后依次：带 `error` 时（`access_denied` 记 `access-denied`，其余 `authorization-failed`）；带 `iss` 而与签发者不符 `issuer-mismatch`；没有授权码 `authorization-failed`。
 3. **换令牌与验证。** 用授权码、回调地址、`client_id` 与 PKCE 校验值向令牌端点 POST（表单）：
@@ -89,7 +89,7 @@ NeuroBook 主应用可以用官方站账号登录：可选、可跳过，不登�
 4. 回调：伪造的 `state` 不打断进行中的登录，重放被拒，超过 10 分钟被拒；官方站拒绝、`iss` 不符、没有授权码各有失败码；id_token 的 `nonce`、`aud`、`iss` 不对与用户信息的 `sub` 不一致都不存会话；令牌端点拒绝得 `token-rejected` 并写诊断；授权码只能换一次。
 5. 退出：本地立即清掉并向官方站撤销（带客户端 id）；撤销失败仍是已退出并写诊断；没登录时不发请求。
 6. 跳过记下来，登录成功后清掉，退出不改它。
-7. 没设客户端 id 时用缺省的正式 id，授权地址带它；回调路由不论成败都 302 到 `/`，不回显参数；服务端入口随启动激活，远程服务 `nbook.account/account` 的 `status`、`login`、`cancel`、`logout`、`skip` 经真实的 Storage 与配置工作。
+7. 没设客户端 id 时用缺省的正式 id，授权地址带它；回调路由不论成败都返回 200 的静态完成页（中英文随 `Accept-Language`），不回显参数、不跳转；服务端入口随启动激活，远程服务 `nbook.account/account` 的 `status`、`login`、`cancel`、`logout`、`skip` 经真实的 Storage 与配置工作。
 
 Smoke：场景 1–6 由 `account.test.ts` 对一个真实监听本机端口的假官方站（RS256 真实签名）运行；场景 7 与记录损坏由 `plugin.test.ts` 在真实服务端插件装配（真实 Storage、配置与 `http.routes` 分发器）上运行。官方站真实联调待客户端登记后手测。
 

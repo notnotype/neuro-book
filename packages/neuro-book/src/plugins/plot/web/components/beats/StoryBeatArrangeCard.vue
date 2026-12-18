@@ -172,8 +172,8 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                     @dblclick="emit('open-edit', firstId, true)"
                     @contextmenu="emit('context-card', {event: $event, tellingId: firstId})"
                 >
-                    <span v-if="decor.tagHue" class="sbac-fold-stripe" aria-hidden="true" />
                     <div class="sbac-fold-top">
+                        <span v-if="decor.tagHue" class="sbac-fold-dot" aria-hidden="true" />
                         <span class="sbac-fold-title">{{ foldedTitle }}</span>
                         <IconButton
                             size="xs"
@@ -305,17 +305,9 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
                     @dblclick.stop="emit('open-edit', r.telling.id, false)"
                     @contextmenu.stop="emit('context-row', {event: $event, tellingId: r.telling.id})"
                 >
-                    <span
-                        v-if="rowDecorOf(r.telling.id)?.tagHue"
-                        class="sbac-stripe"
-                        :class="{
-                            'is-cont-top': rowDecorOf(r.telling.id)?.stripeContTop,
-                            'is-cont-bottom': rowDecorOf(r.telling.id)?.stripeContBottom,
-                        }"
-                        aria-hidden="true"
-                    />
                     <div class="sbac-row-body">
                         <div class="sbac-row-main">
+                            <span v-if="rowDecorOf(r.telling.id)?.tagHue" class="sbac-row-dot" aria-hidden="true" />
                             <span class="sbac-row-text">{{ r.beat.text }}</span>
                             <span class="sbac-row-right">
                                 <span
@@ -572,7 +564,7 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
     justify-content: space-between;
     gap: 5px;
     min-height: 58px;
-    padding: 7px 8px 7px 12px;
+    padding: 7px 10px 7px 10px;
     border-radius: calc(var(--radius-panel) - 1px);
     cursor: grab;
     outline: none;
@@ -584,16 +576,13 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
 .sbac.is-selected:not(.is-hole) .sbac-folded {
     background: color-mix(in srgb, var(--accent-main) 6%, var(--bg-panel));
 }
-.sbac-fold-stripe {
-    position: absolute;
-    left: 3px;
-    top: 6px;
-    bottom: 6px;
-    width: 3px;
+.sbac-fold-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
     border-radius: var(--radius-pill);
     background: var(--card-tag-hue);
     pointer-events: none;
-    z-index: 3;
 }
 .sbac-fold-top {
     display: flex;
@@ -838,11 +827,11 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
     background: color-mix(in srgb, var(--text-main) 2.5%, transparent);
 }
 
-/* 行选中覆层：常驻以平滑过渡，左侧留 9px 让开 3px 标签色条与呼吸缝，圆角与卡边同心 */
+/* 行选中覆层：常驻以平滑过渡，圆角与卡边同心 */
 .sbac-row::after {
     content: "";
     position: absolute;
-    inset: 2px 4px 2px 9px;
+    inset: 2px 4px;
     border-radius: calc(var(--radius-panel) - 3px);
     background: transparent;
     box-shadow: inset 0 0 0 0 transparent;
@@ -883,27 +872,15 @@ const cardHeadTabIndex = computed(() => (props.tabStopKind === "card" && props.t
     background: color-mix(in srgb, var(--accent-main) 9%, var(--bg-panel));
 }
 
-/* 左缘 3px 标签色条：相邻同行同色时上下无缝连接；层级高于行选中覆层绝不被遮挡 */
-.sbac-stripe {
-    position: absolute;
-    left: 3px;
-    top: 4px;
-    bottom: 4px;
-    width: 3px;
-    z-index: 3;
+/* 标题行左侧轻标签色点：替代左缘 3px 粗竖条 */
+.sbac-row-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-top: 8px;
     border-radius: var(--radius-pill);
     background: var(--row-tag-hue);
     pointer-events: none;
-}
-.sbac-stripe.is-cont-top {
-    top: -1px;
-    border-top-left-radius: 0;
-    border-top-right-radius: 0;
-}
-.sbac-stripe.is-cont-bottom {
-    bottom: -1px;
-    border-bottom-left-radius: 0;
-    border-bottom-right-radius: 0;
 }
 
 .sbac-row-body {

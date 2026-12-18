@@ -946,8 +946,17 @@ onBeforeUnmount(() => {
     min-width: 0;
     height: 26px;
     justify-content: flex-start;
+    background: color-mix(in srgb, var(--text-main) 4.5%, transparent);
+    border-color: color-mix(in srgb, var(--divider) 85%, transparent);
+    box-shadow: none;
     color: var(--text-secondary);
     font-size: inherit;
+}
+
+.workbench-titlebar__search:hover {
+    background: color-mix(in srgb, var(--text-main) 7%, transparent);
+    border-color: color-mix(in srgb, var(--border-strong) 72%, transparent);
+    color: var(--text-main);
 }
 
 .workbench-titlebar__search-label {
@@ -982,7 +991,8 @@ onBeforeUnmount(() => {
 }
 
 .workbench-titlebar__layout--pressed {
-    color: var(--accent-main);
+    background: var(--accent-bg);
+    color: var(--accent-text);
 }
 
 .workbench-titlebar--scene {

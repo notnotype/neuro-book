@@ -421,16 +421,23 @@ export const editorBrowserPlugin: PluginDefinition = {
                         }),
                         head: defineComponent({
                             name: "EditorGroupHeadPart",
-                            props: {panelId: {type: String, required: true}, draggingTab: {type: String as PropType<string | null>, default: null}, frameActions: {type: Array as PropType<ReadonlyArray<PanelFrameControl>>, default: () => []}},
+                            props: {panelId: {type: String, required: true}, draggingTab: {type: String as PropType<string | null>, default: null}, frameActions: {type: Array as PropType<ReadonlyArray<PanelFrameControl>>, default: () => []}, focus: {type: Boolean, default: false}},
                             setup: (props) => () => {
-                                if (session.area.value === null) return null;
+                                const currentArea = session.area.value;
+                                if (currentArea === null) return null;
                                 const title = titleActions();
-                                return h(EditorGroupHead, {area: session.area.value, groupId: props.panelId, draggingTab: props.draggingTab, frameActions: props.frameActions, pages: pageSource, titleActions: title !== null && title.group === props.panelId ? title : null, tabMenu, wrapTabs: settings.get(wrapTabsSetting), onTabMenu: (tabId: string, key: string) => {
+                                const group = currentArea.groups.shown.value.find((candidate) => candidate.id === props.panelId);
+                                const activeTab = group?.tabs.find((candidate) => candidate.id === group.active) ?? null;
+                                const isMarkdown = !props.focus && activeTab !== null && activeTab.kind === "file" && activeTab.editor === MARKDOWN_EDITOR;
+                                const toolbarToggle = isMarkdown ? {active: toolbarVisible.value, label: text.t(editorText("commands.nbook.view.toggle-editor-toolbar.title"))} : null;
+                                return h(EditorGroupHead, {area: currentArea, groupId: props.panelId, draggingTab: props.draggingTab, frameActions: props.frameActions, pages: pageSource, titleActions: title !== null && title.group === props.panelId ? title : null, toolbarToggle, tabMenu, wrapTabs: settings.get(wrapTabsSetting), onTabMenu: (tabId: string, key: string) => {
                                     session.area.value?.activeHandle.value?.flushPendingChange();
                                     tabMenuModel.run(tabId, key);
                                 }, onTitleAction: (key: string) => {
                                     session.area.value?.activeHandle.value?.flushPendingChange();
                                     titles.run(key);
+                                }, onToggleToolbar: () => {
+                                    execute(TOGGLE_TOOLBAR_COMMAND);
                                 }, onIntent});
                             },
                         }),

@@ -82,6 +82,11 @@ async function openFile(page: Page, path: string): Promise<void> {
         await expect(page.locator("[data-editor-group-head-active] [data-editor-tab]").filter({hasText: name})).toBeVisible({timeout: 3000});
     }).toPass();
     await expect(prose(page)).toBeVisible();
+    // 方案 A 默认收起工具栏；本套用例测工具栏按钮，先点 Tab 栏右端 Aa 展开。
+    if (await page.locator("[data-editor-group-active] .markdown-toolbar").count() === 0) {
+        await page.locator("[data-editor-group-head-active] [data-editor-toolbar-toggle]").click();
+        await expect(page.locator("[data-editor-group-active] .markdown-toolbar")).toBeVisible();
+    }
 }
 
 /** ProseMirror 经 `selectionchange` 异步同步选区：先等页面里选中的字数对上、再等两帧，再按快捷键、粘贴或打字。 */

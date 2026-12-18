@@ -26,6 +26,8 @@ type Props = {
     draggingTab?: string | null;
     /** 外壳的框架按钮（浮动窗的“回到停靠”），画在标题动作之后。 */
     frameActions?: ReadonlyArray<PanelFrameControl>;
+    /** Markdown 格式工具栏一键展开/收起按钮（`Aa`，复用 `TOGGLE_TOOLBAR_COMMAND`）；非 Markdown 或沉浸态为 null；编辑组窄到标题动作收起时同步隐藏，优先让位给标签条。 */
+    toolbarToggle?: {readonly active: boolean; readonly label: string} | null;
 };
 
 type Emits = {
@@ -35,6 +37,8 @@ type Emits = {
     (event: "title-action", key: string): void;
     /** 点了标签菜单的一项：交出被右击的标签 id 与项的 key，由宿主执行。 */
     (event: "tab-menu", tabId: string, key: string): void;
+    /** 点了 Tab 栏右端的格式工具栏快捷开关（Aa）。 */
+    (event: "toggle-toolbar"): void;
 };
 ```
 
@@ -42,7 +46,7 @@ type Emits = {
 
 ## 布局与状态
 
-纵向：提示条（只有活动组，不收缩）、标签条一行到三行（组矮时先收它，至少一行，在自己里面纵向滚动）。标题动作落在最后一行的右侧，不随标签滚动、不收缩，宽度按这一行算放几个按钮；随鼠标显示的范围是整块面板（工作台的 `data-hover-actions-scope`）。没有标签时标签条是空的一行。
+纵向：提示条（只有活动组，不收缩）、标签条一行到三行（组矮时先收它，至少一行，在自己里面纵向滚动）。标题动作落在最后一行的右侧，不随标签滚动、不收缩，宽度按这一行算放几个按钮；随鼠标显示的范围是整块面板（工作台的 `data-hover-actions-scope`）。没有标签时标签条是空的一行。格式工具栏快捷开关（`Aa`）的悬停与激活态对 `background-color`、`color` 消费 `--motion-fast` 与 `--ease-layout` 过渡。
 
 键位、焦点进出、主键按下换活动组和内容根一样接（`useEditorGroupRoot`）。
 

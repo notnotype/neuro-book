@@ -438,7 +438,10 @@
         },
         "mine": "我的",
         "eyeSepia": {
-            "title": "护眼米黄"
+            "title": "素笺暖"
+        },
+        "moonGray": {
+            "title": "月影灰"
         }
     },
     "settingsPages": {

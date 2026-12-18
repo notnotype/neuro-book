@@ -201,7 +201,7 @@ const colors = (id: "text-color" | "highlight"): ReadonlyArray<PaletteColor> => 
     >
         <div role="toolbar" aria-orientation="horizontal" :aria-label="props.menus.label('toolbar')" class="markdown-toolbar__row flex w-full min-w-0 flex-row items-center gap-0.5">
             <template v-for="(item, index) in fit.visible" :key="index">
-                <span v-if="item.kind === 'separator'" class="mx-1 h-4 w-px shrink-0 bg-[var(--divider)]" aria-hidden="true" />
+                <span v-if="item.kind === 'separator'" class="markdown-toolbar__sep mx-1 h-4 w-px shrink-0 bg-[var(--divider)]" aria-hidden="true" />
                 <IconButton
                     v-else-if="item.kind === 'action'"
                     size="sm"
@@ -260,14 +260,14 @@ const colors = (id: "text-color" | "highlight"): ReadonlyArray<PaletteColor> => 
 .markdown-toolbar--full {
     width: 100%;
     padding-inline: 8px;
-    border-bottom: var(--border-w, 1px) solid var(--divider);
+    border-bottom: var(--border-w, 1px) solid color-mix(in srgb, var(--divider) 70%, transparent);
 }
 
 .markdown-toolbar--full .markdown-toolbar__row {
     justify-content: center;
 }
 
-/* 并入面包屑那一行：放不下时比面包屑先收。 */
+/* 并入面包屑那一行：28px 轻条，用柔和留白取代密集竖线，放不下时比面包屑先收。 */
 .markdown-toolbar--merged {
     flex-shrink: 1;
     min-width: 0;
@@ -275,7 +275,12 @@ const colors = (id: "text-color" | "highlight"): ReadonlyArray<PaletteColor> => 
 }
 
 .markdown-toolbar--merged .markdown-toolbar__row {
-    height: 26px;
+    height: 28px;
+}
+
+.markdown-toolbar--merged .markdown-toolbar__sep {
+    height: 12px;
+    background: color-mix(in srgb, var(--divider) 55%, transparent);
 }
 
 /* 底部浮条：正文底部的留白比它高，滚到底时不挡最后一行。 */

@@ -63,24 +63,24 @@ export const breadcrumbsSetting = defineSetting({
     order: 30,
 });
 
-/** Markdown 编辑器的固定工具栏（docs/specs/workbench/markdown-editing.md 输出 4）。 */
+/** Markdown 编辑器的固定工具栏（docs/specs/workbench/markdown-editing.md 输出 4）：默认收起，经 Tab 栏右端 Aa 快捷按钮或命令按需展开。 */
 export const markdownToolbarSetting = defineSetting({
     plugin: "nbook.editor",
     name: "markdownToolbar",
     schema: Type.Boolean(),
-    default: true,
+    default: false,
     description: editorText("settings.markdownToolbar.description"),
     section: EDITOR_SECTION,
     group: "tabs",
     order: 40,
 });
 
-/** 固定工具栏的位置（docs/specs/workbench/markdown-editing.md 输出 2）。 */
+/** 固定工具栏的位置（docs/specs/workbench/markdown-editing.md 输出 2）：默认单行融合在面包屑同层。 */
 export const markdownToolbarPlacementSetting = defineSetting({
     plugin: "nbook.editor",
     name: "markdownToolbarPlacement",
     schema: Type.Union([Type.Literal("full"), Type.Literal("merged"), Type.Literal("bottom")]),
-    default: "full",
+    default: "merged",
     description: editorText("settings.markdownToolbarPlacement.description"),
     section: EDITOR_SECTION,
     group: "tabs",

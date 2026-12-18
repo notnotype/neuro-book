@@ -130,6 +130,7 @@ export const nbThemeRoleTokens = [
     "--panel-surface",
     "--panel-outline",
     "--sidebar-surface",
+    "--shell-tool-surface",
     "--toolbar-surface",
     "--overlay-surface",
     "--dialog-surface",

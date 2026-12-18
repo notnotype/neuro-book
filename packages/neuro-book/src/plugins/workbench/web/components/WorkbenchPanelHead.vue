@@ -321,9 +321,9 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     min-width: 0;
     /* 右端是 24px 的图标按钮：右边留 4px，外扩焦点光环（实色 3.5px）不被面板的裁切切掉。 */
     padding-inline: var(--space-1) var(--space-2);
-    /* 强地标面板头（w00066/t05）：轻微底纹与内阴影分隔线在明暗两态下清晰界定区域标题与正文，同时保持 border-bottom-width 为 0。 */
-    background: color-mix(in srgb, var(--text-main) 3.5%, transparent);
-    box-shadow: inset 0 calc(-1 * var(--border-w)) 0 color-mix(in srgb, var(--divider) 78%, transparent);
+    /* 面板头去灰底带，直接融入工具卡纸墨面，仅留极轻发丝底影，保持 border-bottom-width 为 0。 */
+    background: transparent;
+    box-shadow: inset 0 calc(-1 * var(--border-w)) 0 color-mix(in srgb, var(--divider) 48%, transparent);
     user-select: none;
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }

@@ -354,7 +354,7 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                 if (items.length === 0) return null;
                 const active = options.activePageType?.() || null;
                 return h("nav", {
-                    class: "flex shrink-0 flex-col gap-0.5 border-b border-[var(--divider)] px-1.5 py-1.5",
+                    class: "flex shrink-0 flex-col gap-0.5 border-b border-[color-mix(in_srgb,var(--divider)_60%,transparent)] px-1.5 py-2",
                     "aria-label": port.t(text("views.entries.overviewLabel")),
                     "data-sidebar-items": "",
                 }, items.map((item) => {
@@ -365,7 +365,7 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                         class: [
                             "flex h-7 w-full items-center gap-2 rounded-[var(--radius-control)] px-2 text-left text-[length:var(--text-sm)] transition-colors nb-ui-focus-ring",
                             isActive
-                                ? "bg-[var(--accent-bg)] font-medium text-[var(--text-main)]"
+                                ? "bg-[var(--accent-bg)] font-medium text-[var(--accent-text)]"
                                 : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]",
                         ],
                         "data-sidebar-item": item.id,
@@ -373,7 +373,7 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                         "aria-current": isActive ? "page" : undefined,
                         onClick: () => options.runCommand?.(item.command),
                     }, [
-                        h("span", {class: [item.icon, "size-4 shrink-0", isActive ? "text-[var(--accent-main)]" : "text-[var(--text-muted)]"], "aria-hidden": "true"}),
+                        h("span", {class: [item.icon, "size-4 shrink-0", isActive ? "text-[var(--accent-text)]" : "text-[var(--text-muted)]"], "aria-hidden": "true"}),
                         h("span", {class: "min-w-0 truncate"}, port.t(item.title)),
                     ]);
                 }));

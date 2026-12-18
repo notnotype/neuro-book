@@ -214,6 +214,7 @@
     --panel-surface: var(--bg-panel);
     --panel-outline: var(--border-color);
     --sidebar-surface: var(--bg-sidebar);
+    --shell-tool-surface: var(--bg-sidebar);
     --toolbar-surface: var(--bg-panel);
     --overlay-surface: var(--bg-panel);
     /* 对话框的面（模态对话框、浮动窗口）与叠在别的对话框上的二级对话框的面：比菜单这类小浮层大、字段多，主题可以给更实的一档。

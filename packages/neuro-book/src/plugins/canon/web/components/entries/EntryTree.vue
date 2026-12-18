@@ -342,11 +342,11 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
 .entry-tree-row {
     display: flex;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--space-2);
     min-width: 0;
     padding-right: var(--space-2);
     border-radius: var(--radius-control);
-    color: var(--text-main);
+    color: var(--text-secondary);
     font-size: var(--text-sm);
     cursor: default;
     user-select: none;
@@ -355,6 +355,7 @@ const menuItems = computed(() => [{label: text("entries.createUnder"), iconClass
 
 .entry-tree-row:hover {
     background: var(--bg-hover);
+    color: var(--text-main);
 }
 
 .entry-tree-row[aria-selected="true"] {

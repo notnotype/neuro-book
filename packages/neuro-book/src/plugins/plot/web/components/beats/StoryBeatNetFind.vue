@@ -561,9 +561,9 @@ const activeDescendant = computed(() => {
     align-items: center;
     padding: 0 5px;
     border: var(--border-w) solid var(--divider);
-    border-radius: var(--radius-xs, 4px);
+    border-radius: var(--radius-inline);
     background: var(--bg-subtle);
-    font-family: var(--font-sans);
+    font-family: var(--font-ui);
     font-size: var(--text-2xs);
     line-height: 18px;
     color: var(--text-secondary);

@@ -15,9 +15,11 @@ import {useText} from "@notnotype/nb-ui/text-port";
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
 import type {AuthorLedgerRow} from "../../../core/author/ledger";
+import type {AuthorDegree} from "../../../core/author/knowing";
+import type {SecretRow} from "../../../core/author/secrets";
 import type {BeforeWriting} from "../../../core/before-writing";
 import type {Role} from "../../../core/foreshadowing";
-import type {PlotAuthorClient} from "../../author";
+import type {AuthorOutputs, PlotAuthorClient} from "../../author";
 import {useRealBeatEditHost} from "../../beats/beat-edit-host";
 import {parseBinderChapterId} from "../../beats/chapter-address";
 import type {PlotBeatsSharedStore} from "../../beats/shared-store";
@@ -42,6 +44,8 @@ const props = defineProps<{
     onOpenLedger: () => void;
     /** 打开待定与约束。 */
     onOpenDecisions: () => void;
+    /** 打开「谁知道什么」保密表。 */
+    onOpenSecrets?: () => void;
 }>();
 
 const text = usePlotText();
@@ -187,8 +191,26 @@ interface ChapterGuardReminder {
     readonly detail: string | null;
 }
 
+interface StageSecretEntry {
+    readonly key: string;
+    readonly pointId: string;
+    readonly pointName: string;
+    readonly degree: "misbelieves" | "suspects" | "knows" | "unaware" | "forgot";
+    readonly degreeLabel: string;
+    readonly belief: string | null;
+    readonly ironyHint: string | null;
+    readonly hasRedline: boolean;
+}
+
+interface StagePersonSituation {
+    readonly personId: string;
+    readonly personName: string;
+    readonly items: readonly StageSecretEntry[];
+}
+
 const foreshadowReminders = shallowRef<readonly ChapterForeshadowReminder[]>([]);
 const guardReminders = shallowRef<readonly ChapterGuardReminder[]>([]);
+const stageSituations = shallowRef<readonly StagePersonSituation[]>([]);
 const remindersLoading = ref(false);
 let reminderSeq = 0;
 
@@ -196,6 +218,7 @@ function resetReminders(): void {
     reminderSeq += 1;
     foreshadowReminders.value = [];
     guardReminders.value = [];
+    stageSituations.value = [];
     remindersLoading.value = false;
 }
 
@@ -316,6 +339,105 @@ function buildGuardReminders(bw: BeforeWriting): ChapterGuardReminder[] {
     return out;
 }
 
+function stagePeopleIdsForChapter(chapterId: string): string[] {
+    const snap = props.beatsStore.snapshot.value;
+    if (snap === null) return [];
+    const beatIds = new Set(beatState.value.tellings.filter((t) => t.chapterId === chapterId).map((t) => t.beatId));
+    const ids: string[] = [];
+    for (const change of snap.changes) {
+        if (!beatIds.has(change.id)) continue;
+        for (const member of change.cast ?? []) {
+            if (member.who && !ids.includes(member.who)) {
+                ids.push(member.who);
+            }
+        }
+    }
+    return ids;
+}
+
+function normalizeStageDegree(degree: AuthorDegree): StageSecretEntry["degree"] {
+    if (degree === "misbelieves" || degree === "suspects" || degree === "knows" || degree === "forgot") return degree;
+    return "unaware";
+}
+
+function stageDegreeLabel(degree: StageSecretEntry["degree"]): string {
+    switch (degree) {
+        case "misbelieves": return text("cheat.stageMisbelieves");
+        case "knows": return text("cheat.stageKnows");
+        case "suspects": return text("cheat.stageSuspects");
+        case "forgot": return text("cheat.stageForgot");
+        case "unaware": return text("cheat.stageUnaware");
+    }
+}
+
+function stageIronyHint(degree: StageSecretEntry["degree"], readerDegree: SecretRow["reader"]["degree"]): string | null {
+    if (readerDegree === "knows") {
+        if (degree === "misbelieves") return text("cheat.stageReaderKnowsMisbelieves");
+        if (degree === "unaware" || degree === "forgot") return text("cheat.stageReaderKnowsUnaware");
+        if (degree === "suspects") return text("cheat.stageReaderKnowsSuspects");
+    }
+    if (readerDegree === "unaware" && degree === "knows") {
+        return text("cheat.stageReaderUnaware");
+    }
+    return null;
+}
+
+function stageEntryWeight(entry: StageSecretEntry): number {
+    let score = 0;
+    if (entry.hasRedline) score += 100;
+    if (entry.degree === "misbelieves") score += 60;
+    else if (entry.degree === "suspects") score += 40;
+    else if (entry.degree === "unaware") score += 30;
+    else if (entry.degree === "knows") score += 20;
+    else score += 10;
+    if (entry.ironyHint !== null) score += 15;
+    if (entry.belief !== null) score += 10;
+    return score;
+}
+
+function buildStageSituations(output: AuthorOutputs["secrets"], stagePeopleIds: readonly string[]): StagePersonSituation[] {
+    if (output.items.length === 0) return [];
+    const snap = props.beatsStore.snapshot.value;
+    const peopleOrder = stagePeopleIds.length > 0
+        ? stagePeopleIds.filter((id) => output.people.includes(id))
+        : (output.people.length > 0 ? output.people : output.main.slice(0, 3));
+    const targetPeople = (peopleOrder.length > 0 ? peopleOrder : output.main.slice(0, 3)).slice(0, 5);
+    const out: StagePersonSituation[] = [];
+    for (const personId of targetPeople) {
+        const entries: StageSecretEntry[] = [];
+        for (const row of output.items) {
+            const cell = row.people[personId];
+            const rawDegree: AuthorDegree = cell?.degree ?? "none";
+            const degree = normalizeStageDegree(rawDegree);
+            const belief = degree === "misbelieves" && cell?.belief && cell.belief.trim() !== "" ? cell.belief.trim() : null;
+            const ironyHint = stageIronyHint(degree, row.reader.degree);
+            const hasRedline = row.guards.length > 0;
+            // 仅呈现有戏剧张力或明确认知状态的秘密：双方都无感知且无守卫的普通项静默跳过，避免刷屏。
+            if (degree === "unaware" && ironyHint === null && !hasRedline) continue;
+            const pointName = output.names[row.point]?.name ?? snap?.entryById.get(row.point)?.name ?? row.point;
+            entries.push({
+                key: `${personId}:${row.point}`,
+                pointId: row.point,
+                pointName,
+                degree,
+                degreeLabel: stageDegreeLabel(degree),
+                belief,
+                ironyHint,
+                hasRedline,
+            });
+        }
+        if (entries.length === 0) continue;
+        entries.sort((a, b) => stageEntryWeight(b) - stageEntryWeight(a));
+        const personName = output.names[personId]?.name ?? snap?.entryById.get(personId)?.name ?? personId;
+        out.push({
+            personId,
+            personName,
+            items: entries.slice(0, 4),
+        });
+    }
+    return out;
+}
+
 async function refreshReminders(chapterId: string | null): Promise<void> {
     if (chapterId === null || props.reads.connection.value !== "online") {
         resetReminders();
@@ -325,19 +447,29 @@ async function refreshReminders(chapterId: string | null): Promise<void> {
     remindersLoading.value = true;
     try {
         const position = {kind: "chapter" as const, chapter: chapterId, edge: "end" as const};
-        const [ledgerRes, bwRes] = await Promise.all([
+        const stagePeopleIds = stagePeopleIdsForChapter(chapterId);
+        const [ledgerRes, bwRes, secretsRes] = await Promise.all([
             props.client.call("ledger", {position, mode: "planned", segment: "unpaid", limit: 50}),
             props.client.beforeWriting ? props.client.beforeWriting(chapterId) : Promise.resolve(null),
+            props.client.call("secrets", {
+                position,
+                mode: "planned",
+                segment: "all",
+                ...(stagePeopleIds.length > 0 ? {people: stagePeopleIds} : {}),
+                limit: 30,
+            }),
         ]);
         if (seq !== reminderSeq) return;
         foreshadowReminders.value = ledgerRes.ok
             ? buildForeshadowReminders(chapterId, ledgerRes.value.items, ledgerRes.value.names)
             : [];
         guardReminders.value = bwRes !== null && bwRes.ok ? buildGuardReminders(bwRes.value) : [];
+        stageSituations.value = secretsRes.ok ? buildStageSituations(secretsRes.value, stagePeopleIds) : [];
     } catch {
         if (seq !== reminderSeq) return;
         foreshadowReminders.value = [];
         guardReminders.value = [];
+        stageSituations.value = [];
     } finally {
         if (seq === reminderSeq) remindersLoading.value = false;
     }
@@ -352,6 +484,11 @@ watch(
 );
 
 const hasReminders = computed(() => foreshadowReminders.value.length > 0 || guardReminders.value.length > 0);
+const hasStageSituation = computed(() => stageSituations.value.length > 0);
+
+function openSecretsTable(): void {
+    props.onOpenSecrets?.();
+}
 
 // ---------------------------------------------------------------------------
 // 在小抄内直接呼出「编辑这一拍」共用窗口（与因果网/编排共用同一份撤销栈与状态）
@@ -474,7 +611,7 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
                             v-for="ch in quickChapters"
                             :key="ch.id"
                             type="button"
-                            class="ccv-quick-chip"
+                            class="ccv-quick-chip nb-ui-focus-ring"
                             :data-cheat-pick-chapter="ch.id"
                             @click="pickChapter(ch.id)"
                         >
@@ -488,7 +625,60 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
                 </div>
 
                 <template v-else>
-                    <!-- 区块 1：本章拍卡流 -->
+                    <!-- 区块 0（W-3）：此刻舞台态势 · 在场人物脑内认知（无秘密或离线时静默折叠） -->
+                    <section v-if="hasStageSituation" class="ccv-section" :aria-label="text('cheat.stageHeading')" data-cheat-stage>
+                        <div class="ccv-section-head">
+                            <span class="ccv-section-title">{{ text("cheat.stageHeading") }}</span>
+                            <button
+                                v-if="props.onOpenSecrets"
+                                type="button"
+                                class="ccv-section-link nb-ui-focus-ring"
+                                data-cheat-open-secrets
+                                @click="openSecretsTable"
+                            >
+                                {{ text("cheat.stageOpenSecrets") }}
+                            </button>
+                        </div>
+
+                        <div class="ccv-stage-list">
+                            <div
+                                v-for="group in stageSituations"
+                                :key="group.personId"
+                                class="ccv-stage-person"
+                                :data-cheat-stage-person="group.personId"
+                            >
+                                <div class="ccv-stage-person-name">{{ group.personName }}</div>
+                                <div class="ccv-stage-items">
+                                    <button
+                                        v-for="entry in group.items"
+                                        :key="entry.key"
+                                        type="button"
+                                        class="ccv-stage-row nb-ui-focus-ring-inset"
+                                        :class="{'is-redline': entry.hasRedline}"
+                                        :data-cheat-stage-item="entry.pointId"
+                                        :data-cheat-stage-degree="entry.degree"
+                                        :data-cheat-redline="entry.hasRedline ? 'true' : undefined"
+                                        @click="openSecretsTable"
+                                    >
+                                        <div class="ccv-stage-row-top">
+                                            <span class="ccv-stage-dot" :class="`is-${entry.hasRedline ? 'redline' : entry.degree}`" aria-hidden="true" />
+                                            <span class="ccv-stage-point">{{ entry.pointName }}</span>
+                                            <span class="ccv-stage-degree" :class="`is-${entry.degree}`">{{ entry.degreeLabel }}</span>
+                                        </div>
+                                        <p v-if="entry.belief" class="ccv-stage-belief" data-cheat-misbelief>
+                                            「{{ entry.belief }}」
+                                        </p>
+                                        <div v-if="entry.ironyHint || entry.hasRedline" class="ccv-stage-cues">
+                                            <span v-if="entry.hasRedline" class="ccv-stage-redline-label">{{ text("cheat.stageRedline") }}</span>
+                                            <span v-if="entry.ironyHint" class="ccv-stage-irony" data-cheat-irony>{{ entry.ironyHint }}</span>
+                                        </div>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 区块 1：本章拍序流（无框纸墨排版行 + 发丝分隔） -->
                     <section class="ccv-section" :aria-label="text('cheat.beatsHeading')" data-cheat-beats>
                         <div class="ccv-section-head">
                             <span class="ccv-section-title">{{ text("cheat.beatsHeading") }}</span>
@@ -503,7 +693,7 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
                             <li
                                 v-for="item in chapterItems"
                                 :key="item.telling.id"
-                                class="ccv-beat-card"
+                                class="ccv-beat-row"
                                 :class="{'is-selected': selectedBeatId === item.beat.id}"
                                 :data-cheat-beat="item.beat.id"
                                 :data-cheat-status="item.statusKind"
@@ -512,15 +702,18 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
                             >
                                 <div class="ccv-beat-top">
                                     <span class="ccv-beat-num">{{ String(item.orderIndex).padStart(2, "0") }}</span>
-                                    <span class="ccv-status-dot" :class="`is-${item.statusKind}`" aria-hidden="true" />
-                                    <span class="ccv-status-text">
-                                        {{ item.statusKind === "written" ? text("cheat.statusWritten") : item.statusKind === "lost" ? text("cheat.statusLost") : text("cheat.statusPlanned") }}
-                                    </span>
-                                    <span v-if="item.perspectiveName" class="ccv-pov-pill">
+                                    <span
+                                        class="ccv-status-dot"
+                                        :class="`is-${item.statusKind}`"
+                                        :title="item.statusKind === 'written' ? text('cheat.statusWritten') : item.statusKind === 'lost' ? text('cheat.statusLost') : text('cheat.statusPlanned')"
+                                        :aria-label="item.statusKind === 'written' ? text('cheat.statusWritten') : item.statusKind === 'lost' ? text('cheat.statusLost') : text('cheat.statusPlanned')"
+                                    />
+                                    <span v-if="item.statusKind === 'lost'" class="ccv-tag-inline is-warn">{{ text("cheat.statusLost") }}</span>
+                                    <span v-if="item.perspectiveName" class="ccv-pov-inline">
                                         <span class="ccv-pov-dot" :style="{background: item.perspectiveHue ?? 'var(--text-muted)'}" aria-hidden="true" />
                                         <span>{{ item.perspectiveName }}</span>
                                     </span>
-                                    <span v-if="item.telling.flashback" class="ccv-tag-pill">{{ text("cheat.flashback") }}</span>
+                                    <span v-if="item.telling.flashback" class="ccv-tag-inline">{{ text("cheat.flashback") }}</span>
                                     <div class="ccv-card-actions" @click.stop>
                                         <IconButton
                                             size="xs"
@@ -561,7 +754,7 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
                         </ol>
                     </section>
 
-                    <!-- 区块 2：本章防穿帮与伏笔提醒（仅存在真实提醒时呈现） -->
+                    <!-- 区块 2：保密红线与本章伏笔（无白盒，发丝分隔，仅存在真实提醒时呈现） -->
                     <section v-if="hasReminders" class="ccv-section" :aria-label="text('cheat.remindersHeading')" data-cheat-reminders>
                         <div class="ccv-section-head">
                             <span class="ccv-section-title">{{ text("cheat.remindersHeading") }}</span>
@@ -570,43 +763,40 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
 
                         <div class="ccv-reminder-list">
                             <button
-                                v-for="item in foreshadowReminders"
-                                :key="`fs:${item.id}`"
-                                type="button"
-                                class="ccv-reminder-card"
-                                data-cheat-reminder="foreshadow"
-                                @click="props.onOpenLedger()"
-                            >
-                                <div class="ccv-reminder-top">
-                                    <span class="i-lucide-bookmark ccv-reminder-ico is-foreshadow" aria-hidden="true" />
-                                    <span class="ccv-reminder-name">{{ item.name }}</span>
-                                    <span v-if="item.role !== null" class="ccv-reminder-pill">
-                                        {{ roleLabel(item.role) }}
-                                    </span>
-                                    <span v-else-if="item.silentChapters !== null" class="ccv-reminder-pill is-warn">
-                                        {{ text("ledger.silent", {count: item.silentChapters}) }}
-                                    </span>
-                                </div>
-                                <p v-if="item.note" class="ccv-reminder-detail">{{ item.note }}</p>
-                            </button>
-
-                            <button
                                 v-for="item in guardReminders"
                                 :key="item.key"
                                 type="button"
-                                class="ccv-reminder-card"
+                                class="ccv-reminder-row nb-ui-focus-ring-inset"
+                                :class="{'is-redline': item.kind === 'guard', 'is-warn': item.kind !== 'guard'}"
                                 data-cheat-reminder="guard"
                                 @click="props.onOpenDecisions()"
                             >
                                 <div class="ccv-reminder-top">
-                                    <span
-                                        class="ccv-reminder-ico"
-                                        :class="item.kind === 'guard' ? 'i-lucide-shield-alert is-warn' : 'i-lucide-circle-help is-warn'"
-                                        aria-hidden="true"
-                                    />
+                                    <span class="ccv-reminder-dot" :class="item.kind === 'guard' ? 'is-danger' : 'is-warn'" aria-hidden="true" />
                                     <span class="ccv-reminder-name">{{ item.title }}</span>
-                                    <span v-if="item.detail" class="ccv-reminder-pill is-warn">{{ item.detail }}</span>
+                                    <span v-if="item.detail" class="ccv-reminder-tag" :class="item.kind === 'guard' ? 'is-danger' : 'is-warn'">{{ item.detail }}</span>
                                 </div>
+                            </button>
+
+                            <button
+                                v-for="item in foreshadowReminders"
+                                :key="`fs:${item.id}`"
+                                type="button"
+                                class="ccv-reminder-row nb-ui-focus-ring-inset"
+                                data-cheat-reminder="foreshadow"
+                                @click="props.onOpenLedger()"
+                            >
+                                <div class="ccv-reminder-top">
+                                    <span class="ccv-reminder-dot is-foreshadow" aria-hidden="true" />
+                                    <span class="ccv-reminder-name">{{ item.name }}</span>
+                                    <span v-if="item.role !== null" class="ccv-reminder-tag">
+                                        {{ roleLabel(item.role) }}
+                                    </span>
+                                    <span v-else-if="item.silentChapters !== null" class="ccv-reminder-tag is-warn">
+                                        {{ text("ledger.silent", {count: item.silentChapters}) }}
+                                    </span>
+                                </div>
+                                <p v-if="item.note" class="ccv-reminder-detail">{{ item.note }}</p>
                             </button>
                         </div>
                     </section>
@@ -617,7 +807,7 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
             <footer class="ccv-foot" data-cheat-footer>
                 <Button
                     size="xs"
-                    variant="secondary"
+                    variant="subtle"
                     icon-class="i-lucide-maximize-2"
                     data-cheat-open-canvas
                     @click="openFullCanvas"
@@ -694,15 +884,15 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    background: var(--bg-main);
+    background: transparent;
     color: var(--text-main);
 }
 
 .ccv-head {
     flex: none;
     padding: var(--space-2) var(--space-3);
-    border-bottom: var(--border-w) solid var(--divider);
-    background: var(--bg-panel);
+    border-bottom: var(--border-w) solid color-mix(in srgb, var(--divider) 65%, transparent);
+    background: transparent;
 }
 
 .ccv-head-title-row {
@@ -715,7 +905,7 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
 .ccv-ch-badge {
     flex: none;
     font-size: var(--text-xs);
-    font-weight: 600;
+    font-weight: var(--weight-strong);
     color: var(--accent-text, var(--accent-main));
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -728,7 +918,7 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: var(--weight-strong);
     color: var(--text-main);
 }
 
@@ -779,7 +969,7 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
 .ccv-empty-title {
     margin: 0;
     font-size: var(--text-sm);
-    font-weight: 600;
+    font-weight: var(--weight-strong);
     color: var(--text-main);
 }
 
@@ -808,12 +998,12 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
     max-width: 100%;
     padding: 2px 8px;
     border: var(--border-w) solid var(--border-color);
-    border-radius: var(--radius-sm);
-    background: var(--bg-panel);
+    border-radius: var(--radius-control);
+    background: var(--panel-surface);
     color: var(--text-main);
     font-size: var(--text-xs);
     cursor: pointer;
-    transition: background var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
+    transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
 }
 
 .ccv-quick-chip:hover {
@@ -840,12 +1030,15 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
+    padding-bottom: 4px;
+    border-bottom: var(--border-w) solid color-mix(in srgb, var(--divider) 55%, transparent);
 }
 
 .ccv-section-title {
     font-size: var(--text-xs);
-    font-weight: 600;
-    color: var(--text-muted);
+    font-weight: var(--weight-strong);
+    color: var(--text-secondary);
+    letter-spacing: 0.02em;
 }
 
 .ccv-section-meta {
@@ -854,41 +1047,217 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
     font-variant-numeric: tabular-nums;
 }
 
+.ccv-section-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 0 6px;
+    margin-inline-end: -6px;
+    border: none;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.ccv-section-link:hover {
+    background: var(--bg-hover);
+    color: var(--accent-text, var(--accent-main));
+}
+
 .ccv-inline-empty {
-    padding: var(--space-3);
-    border: var(--border-w) dashed var(--border-color);
-    border-radius: var(--radius-md);
+    padding: var(--space-3) var(--space-2);
     text-align: center;
 }
 
+/* ---- W-3 此刻舞台态势：无框纸墨发丝分层，楷体误信原句，零左粗边框与零中文斜体 ---- */
+.ccv-stage-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ccv-stage-person {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding-bottom: 8px;
+    border-bottom: var(--border-w) solid color-mix(in srgb, var(--divider) 55%, transparent);
+}
+
+.ccv-stage-person:last-child {
+    padding-bottom: 0;
+    border-bottom: none;
+}
+
+.ccv-stage-person-name {
+    font-size: var(--text-xs);
+    font-weight: var(--weight-strong);
+    color: var(--text-main);
+    padding-inline: 4px;
+}
+
+.ccv-stage-items {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.ccv-stage-row {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    width: 100%;
+    padding: 5px 6px;
+    border: none;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: var(--text-main);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.ccv-stage-row:hover {
+    background: var(--bg-hover);
+}
+
+.ccv-stage-row.is-redline {
+    background: color-mix(in srgb, var(--status-danger) 7%, transparent);
+}
+
+.ccv-stage-row.is-redline:hover {
+    background: color-mix(in srgb, var(--status-danger) 11%, transparent);
+}
+
+.ccv-stage-row-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.ccv-stage-dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-pill);
+}
+
+.ccv-stage-dot.is-misbelieves {
+    background: var(--status-warning);
+}
+
+.ccv-stage-dot.is-knows {
+    background: var(--status-success);
+}
+
+.ccv-stage-dot.is-suspects {
+    background: var(--accent-main);
+}
+
+.ccv-stage-dot.is-unaware,
+.ccv-stage-dot.is-forgot {
+    border: 1.5px solid var(--text-muted);
+    background: transparent;
+}
+
+.ccv-stage-dot.is-redline {
+    background: var(--status-danger);
+}
+
+.ccv-stage-point {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: var(--text-xs);
+    color: var(--text-main);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ccv-stage-degree {
+    flex: none;
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.ccv-stage-degree.is-misbelieves {
+    color: var(--status-warning);
+    font-weight: var(--weight-medium);
+}
+
+.ccv-stage-degree.is-suspects {
+    color: var(--accent-text, var(--accent-main));
+}
+
+.ccv-stage-belief {
+    margin: 0;
+    padding-left: 12px;
+    font-family: var(--font-emphasis);
+    font-style: normal;
+    font-size: var(--text-xs);
+    line-height: 1.55;
+    color: var(--text-secondary);
+    word-break: break-word;
+}
+
+.ccv-stage-cues {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    padding-left: 12px;
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.ccv-stage-redline-label {
+    color: var(--status-danger);
+    font-weight: var(--weight-medium);
+}
+
+.ccv-stage-irony {
+    color: var(--text-muted);
+}
+
+/* ---- 本章拍序流：无框纸墨排版行 + 发丝底分隔 + 悬停显行尾动作 ---- */
 .ccv-beat-list {
     list-style: none;
     margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 8px;
 }
 
-.ccv-beat-card {
+.ccv-beat-row {
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    padding: 8px 10px;
-    border: var(--border-w) solid var(--border-color);
-    border-radius: var(--radius-md);
-    background: var(--bg-panel);
+    gap: 4px;
+    padding: 8px 6px;
+    border-bottom: var(--border-w) solid color-mix(in srgb, var(--divider) 55%, transparent);
+    border-radius: 0;
+    background: transparent;
     cursor: pointer;
-    transition: background var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
-.ccv-beat-card:hover {
+.ccv-beat-row:last-child {
+    border-bottom: none;
+}
+
+.ccv-beat-row:hover {
     background: var(--bg-hover);
+    border-radius: var(--radius-control);
 }
 
-.ccv-beat-card.is-selected {
-    border-color: var(--accent-main);
-    background: color-mix(in srgb, var(--accent-main) 7%, var(--bg-panel));
+.ccv-beat-row.is-selected {
+    background: var(--accent-bg);
+    border-radius: var(--radius-control);
+    border-bottom-color: transparent;
 }
 
 .ccv-beat-top {
@@ -901,16 +1270,16 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
 .ccv-beat-num {
     flex: none;
     font-size: 11px;
-    font-weight: 600;
+    font-weight: var(--weight-medium);
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
 }
 
 .ccv-status-dot {
     flex: none;
-    width: 7px;
-    height: 7px;
-    border-radius: 999px;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-pill);
 }
 
 .ccv-status-dot.is-written {
@@ -923,34 +1292,31 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
 }
 
 .ccv-status-dot.is-lost {
+    border-radius: 1px;
     background: var(--status-warning);
+    transform: rotate(45deg);
 }
 
-.ccv-status-text {
-    flex: none;
-    font-size: 11px;
-    color: var(--text-muted);
-}
-
-.ccv-pov-pill,
-.ccv-tag-pill {
+.ccv-pov-inline,
+.ccv-tag-inline {
     display: inline-flex;
     align-items: center;
     gap: 4px;
     min-width: 0;
-    padding: 1px 6px;
-    border: var(--border-w) solid var(--divider);
-    border-radius: 999px;
-    background: var(--bg-main);
     font-size: 11px;
     color: var(--text-muted);
     white-space: nowrap;
 }
 
+.ccv-tag-inline.is-warn {
+    color: var(--status-warning);
+    font-weight: var(--weight-medium);
+}
+
 .ccv-pov-dot {
     width: 6px;
     height: 6px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     flex: none;
 }
 
@@ -960,20 +1326,21 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
     align-items: center;
     gap: 2px;
     flex: none;
-    opacity: 0.72;
-    transition: opacity var(--motion-fast) var(--ease-out);
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
-.ccv-beat-card:hover .ccv-card-actions,
-.ccv-beat-card.is-selected .ccv-card-actions,
-.ccv-beat-card:focus-within .ccv-card-actions {
+.ccv-beat-row:hover .ccv-card-actions,
+.ccv-beat-row.is-selected .ccv-card-actions,
+.ccv-beat-row:focus-within .ccv-card-actions {
     opacity: 1;
 }
 
 .ccv-beat-text {
     margin: 0;
+    padding-left: 20px;
     font-size: var(--text-sm);
-    line-height: 1.45;
+    line-height: 1.5;
     color: var(--text-main);
     word-break: break-word;
 }
@@ -981,13 +1348,15 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
 .ccv-beat-meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 10px;
+    gap: 3px 10px;
+    padding-left: 20px;
     font-size: var(--text-xs);
     color: var(--text-muted);
 }
 
 .ccv-beat-cause {
     margin: 0;
+    padding-left: 20px;
     font-size: 11px;
     color: var(--text-muted);
     overflow: hidden;
@@ -995,30 +1364,46 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
     white-space: nowrap;
 }
 
+/* ---- 保密红线与本章伏笔：无框发丝行，红线淡朱砂底晕且绝无左粗边框 ---- */
 .ccv-reminder-list {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 2px;
 }
 
-.ccv-reminder-card {
+.ccv-reminder-row {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
     width: 100%;
-    padding: 8px 10px;
-    border: var(--border-w) solid var(--border-color);
-    border-radius: var(--radius-md);
-    background: var(--bg-panel);
+    padding: 6px 6px;
+    border: none;
+    border-bottom: var(--border-w) solid color-mix(in srgb, var(--divider) 50%, transparent);
+    border-radius: 0;
+    background: transparent;
     color: var(--text-main);
     text-align: left;
     cursor: pointer;
-    transition: background var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 
-.ccv-reminder-card:hover {
+.ccv-reminder-row:last-child {
+    border-bottom: none;
+}
+
+.ccv-reminder-row:hover {
     background: var(--bg-hover);
-    border-color: var(--accent-main);
+    border-radius: var(--radius-control);
+}
+
+.ccv-reminder-row.is-redline {
+    border-bottom: none;
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--status-danger) 7%, transparent);
+}
+
+.ccv-reminder-row.is-redline:hover {
+    background: color-mix(in srgb, var(--status-danger) 11%, transparent);
 }
 
 .ccv-reminder-top {
@@ -1028,53 +1413,58 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
     min-width: 0;
 }
 
-.ccv-reminder-ico {
-    width: 14px;
-    height: 14px;
+.ccv-reminder-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-pill);
     flex: none;
 }
 
-.ccv-reminder-ico.is-foreshadow {
-    color: var(--accent-text, var(--accent-main));
+.ccv-reminder-dot.is-foreshadow {
+    background: var(--accent-main);
 }
 
-.ccv-reminder-ico.is-warn {
-    color: var(--status-warning);
+.ccv-reminder-dot.is-warn {
+    background: var(--status-warning);
+}
+
+.ccv-reminder-dot.is-danger {
+    background: var(--status-danger);
 }
 
 .ccv-reminder-name {
     flex: 1 1 auto;
     min-width: 0;
     font-size: var(--text-xs);
-    font-weight: 500;
+    font-weight: var(--weight-medium);
     color: var(--text-main);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.ccv-reminder-pill {
+.ccv-reminder-tag {
     flex: none;
-    padding: 1px 6px;
-    border-radius: 999px;
-    border: var(--border-w) solid var(--divider);
-    background: var(--bg-main);
     font-size: 11px;
     color: var(--text-muted);
     white-space: nowrap;
 }
 
-.ccv-reminder-pill.is-warn {
+.ccv-reminder-tag.is-warn {
     color: var(--status-warning);
-    border-color: color-mix(in srgb, var(--status-warning) 35%, transparent);
-    background: color-mix(in srgb, var(--status-warning) 10%, transparent);
+}
+
+.ccv-reminder-tag.is-danger {
+    color: var(--status-danger);
+    font-weight: var(--weight-medium);
 }
 
 .ccv-reminder-detail {
     margin: 0;
+    padding-left: 12px;
     font-size: var(--text-xs);
     color: var(--text-muted);
-    line-height: 1.4;
+    line-height: 1.45;
     word-break: break-word;
 }
 
@@ -1087,7 +1477,7 @@ const quickChapters = computed(() => beatState.value.chapters.slice(0, 8));
     gap: 6px;
     min-width: 0;
     padding: var(--space-2) var(--space-3);
-    border-top: var(--border-w) solid var(--divider);
-    background: var(--bg-panel);
+    border-top: var(--border-w) solid color-mix(in srgb, var(--divider) 65%, transparent);
+    background: transparent;
 }
 </style>

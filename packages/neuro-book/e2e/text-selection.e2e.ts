@@ -122,6 +122,7 @@ const openSessionPanel = async (page: Page): Promise<void> => {
 
 async function expectWorkbenchChrome(page: Page): Promise<void> {
     await expectNotSelectable(tabLabel(page), "note.md");
+    await page.locator("[data-editor-group-head-active] [data-editor-toolbar-toggle]").click();
     await expectNotSelectable(crumbs(page), "note.md");
     await expectNotSelectable(blockType(page), (await blockType(page).innerText()).trim());
     await expectNotSelectable(sectionTitle(page, "files").locator(".workbench-panel-head__label"), "文件");
