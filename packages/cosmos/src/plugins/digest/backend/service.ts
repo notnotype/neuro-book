@@ -1,21 +1,21 @@
 /**
- * `cosmos.digest` 业务核心：个性化排序、深读详情、每日安全 HTML 简报、词汇微应用与 QQ 话题聚合。
+ * `cosmos.digest` 业务核心：智能推荐流引擎（混合语义精排、跨源事件聚类、全链路行为闭环）、
+ * 深读详情、每日安全 HTML 简报、词汇微应用与 QQ 话题聚合。
  *
- * 数据来源都是已入库、已脱敏的 `items`；排序是确定性的（时间衰减、关注领域、来源与词项反馈），
- * 不依赖模型。只有每日简报需要模型，且生成结果必须通过 `cosmos.safe-html` 校验并且证据引用真实存在，
- * 否则整份丢弃（fail-closed），不会把没验过的 HTML 存进库。
+ * 首页与切换排序请求 0ms 零 LLM 阻塞：所有语义结果直接读 `item_enrichments`，后台异步增量富化并在无模型时无损降级为本地启发式引擎。
  */
 
 import {createHash} from "node:crypto";
 
 import type {CosmosAgentService} from "cosmos/plugins/agent/shared/contracts";
 import type {CosmosQqService} from "cosmos/plugins/channels-qq/shared/contracts";
+import type {ModelsService} from "cosmos/plugins/models/shared/contracts";
 import type {CosmosSafeHtmlService} from "cosmos/plugins/safe-html/shared/contracts";
+import type {CosmosSettingsService} from "cosmos/plugins/settings/shared/contracts";
 import type {CosmosStorageService} from "cosmos/plugins/storage/shared/contracts";
 import {newId} from "cosmos/shared/ids";
 import {parsePlatformMeta, parseStoredMediaRefs} from "cosmos/shared/item-meta";
-import type {CosmosSourceKind} from "cosmos/shared/item-meta";
-import {parseProfile, PROFILE_PATH} from "cosmos/shared/profile-doc";
+import {parseProfile, PROFILE_PATH, renderProfile} from "cosmos/shared/profile-doc";
 import type {CosmosProfile} from "cosmos/shared/profile-doc";
 import {extractTerms} from "cosmos/shared/terms";
 import {
@@ -30,22 +30,32 @@ import {
 } from "cosmos/shared/vocab-doc";
 import type {ReviewResult, VocabEntry} from "cosmos/shared/vocab-doc";
 
-import {BRIEF_PROFILE} from "../shared/contracts";
+import {BRIEF_PROFILE, DIGEST_SETTING_KEYS} from "../shared/contracts";
 import type {
     BriefView,
     CosmosDigestService,
     DeepArticleCard,
     DeepReadView,
+    EnrichmentRoleOption,
     FeedCard,
+    FeedQueryOptions,
+    FeedSortMode,
     FeedView,
     GenerateBriefResult,
     PushKind,
     QqTopicCard,
+    RecommendationConfig,
+    RecommendationRecomputeStats,
     TopicView,
     VocabCardView,
     VocabReviewResult,
     VocabTodayView,
 } from "../shared/contracts";
+import {loadActiveClusters, runCrossSourceClustering} from "./clustering";
+import {computeProfileHash, emptyRecomputeStats, loadEnrichmentMap, runIncrementalEnrichment} from "./enrichment";
+import {createFeedbackStore} from "./feedback";
+import {rankArticleCards} from "./ranking";
+import type {LegacyFeedbackRow, RankableItemRow} from "./ranking";
 
 const HOUR = 3_600_000;
 const FEED_CANDIDATE_DAYS = 14;
@@ -57,46 +67,25 @@ const TOPIC_FRESH_MS = 72 * HOUR;
 const MAX_TOPICS_PER_GROUP = 5;
 const MIN_TOPIC_MESSAGES = 2;
 const VOCAB_WRITE_RETRIES = 4;
+const PROFILE_WRITE_RETRIES = 4;
 /** 证据引文压缩空白后的最短长度：空白或单个标点几乎出现在任何正文里，不能当作“原话”证据。 */
 const MIN_EVIDENCE_QUOTE_CHARS = 8;
 const PUSH_TITLE_CHARS = 120;
 const PUSH_SUMMARY_CHARS = 280;
 /** 超过这个长度的链接不随推送发出：截断的链接打不开。 */
 const PUSH_URL_CHARS = 500;
+const DEFAULT_EXPLORATION_RATIO = 0.12;
+const VALID_ROLES = new Set<EnrichmentRoleOption>(["auto", "fast", "tiny", "main", "disabled"]);
 
 export interface DigestDeps {
     readonly storage: CosmosStorageService;
     readonly agent: CosmosAgentService;
+    readonly models: ModelsService | null;
+    readonly settings: CosmosSettingsService;
     readonly safeHtml: CosmosSafeHtmlService;
     readonly qq: CosmosQqService;
     readonly clock: {now(): number};
     readonly report: (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
-}
-
-interface ItemRow {
-    id: string;
-    source_id: string;
-    title: string;
-    summary: string | null;
-    content_text: string;
-    web_url: string | null;
-    source_kind: string;
-    published_at: number | null;
-    captured_at: number;
-    signal_score: number;
-    source_name: string;
-    author_name: string | null;
-    author_handle: string | null;
-    media_json: string | null;
-    platform_meta_json: string | null;
-    signal_flags_json: string;
-}
-
-interface FeedbackRow {
-    item_id: string;
-    source_id: string;
-    signal: "more" | "less";
-    terms_json: string;
 }
 
 interface BriefRow {
@@ -139,34 +128,91 @@ function firstSentence(text: string, max: number): string {
     return cut.length < one.length && stop <= 0 ? `${cut}…` : cut;
 }
 
-export function createDigestService(deps: DigestDeps): CosmosDigestService {
-    const {storage, agent, safeHtml, qq, clock} = deps;
-    const db = storage.db;
+function normalizeExplorationRatio(raw: unknown): number {
+    if (typeof raw !== "number" || !Number.isFinite(raw)) return DEFAULT_EXPLORATION_RATIO;
+    return Math.round(Math.min(0.3, Math.max(0, raw)) * 100) / 100;
+}
 
-    const candidateRows = db.query<ItemRow, [number, number]>(
-        `SELECT i.id, i.source_id, i.title, i.summary, i.content_text, i.web_url, i.source_kind, i.published_at, i.captured_at,
-                i.signal_score, s.name AS source_name, i.author_name, i.author_handle, i.media_json, i.platform_meta_json, i.signal_flags_json
+function normalizeEnrichmentRole(raw: unknown): EnrichmentRoleOption {
+    return typeof raw === "string" && VALID_ROLES.has(raw as EnrichmentRoleOption)
+        ? (raw as EnrichmentRoleOption)
+        : "auto";
+}
+
+function normalizeFeedMode(raw: unknown): FeedSortMode {
+    if (raw === "latest" || raw === "deep" || raw === "hot") return raw;
+    return "recommended";
+}
+
+/** 保持文章 MMR / 排序顺序不变，将简报、词卡与 QQ 话题错落穿插进信息流。 */
+function mergeFeedCards(
+    articleList: readonly DeepArticleCard[],
+    specialCards: readonly Exclude<FeedCard, DeepArticleCard>[],
+    limit: number,
+): FeedCard[] {
+    if (specialCards.length === 0) return articleList.slice(0, limit);
+    if (articleList.length === 0) return [...specialCards].sort((a, b) => b.score - a.score).slice(0, limit);
+
+    const specials = [...specialCards].sort((a, b) => b.score - a.score);
+    // 预留给特殊卡片的槽位（在保留头版焦点长文的同时，让四类卡片都能进入首页首屏）
+    const maxSpecials = Math.min(specials.length, Math.max(1, Math.min(specials.length, limit - 1)));
+    const pickedSpecials = specials.slice(0, maxSpecials);
+    const articleBudget = Math.max(1, limit - pickedSpecials.length);
+    const pickedArticles = articleList.slice(0, articleBudget);
+
+    const merged: FeedCard[] = [];
+    let aIdx = 0;
+    let sIdx = 0;
+
+    // 槽位 0 放首位文章（焦点长文）
+    if (aIdx < pickedArticles.length) {
+        merged.push(pickedArticles[aIdx]!);
+        aIdx += 1;
+    }
+    // 依次在合理节奏插入简报 / 词卡 / 话题，绝不打乱 pickedArticles 之间的相对顺序
+    while (merged.length < limit && (aIdx < pickedArticles.length || sIdx < pickedSpecials.length)) {
+        if (sIdx < pickedSpecials.length) {
+            merged.push(pickedSpecials[sIdx]!);
+            sIdx += 1;
+        }
+        for (let step = 0; step < 2 && aIdx < pickedArticles.length && merged.length < limit; step += 1) {
+            merged.push(pickedArticles[aIdx]!);
+            aIdx += 1;
+        }
+    }
+    return merged.slice(0, limit);
+}
+
+export function createDigestService(deps: DigestDeps): CosmosDigestService {
+    const {storage, agent, models, settings, safeHtml, qq, clock, report} = deps;
+    const db = storage.db;
+    const feedback = createFeedbackStore(db, clock);
+
+    const candidateRows = db.query<RankableItemRow, [number, number]>(
+        `SELECT i.id, i.source_id, i.content_fingerprint, i.title, i.summary, i.content_text, i.web_url, i.source_kind,
+                i.published_at, i.captured_at, i.signal_score, s.name AS source_name, i.author_name, i.author_handle,
+                i.media_json, i.platform_meta_json, i.signal_flags_json
          FROM items i JOIN sources s ON s.id = i.source_id
          WHERE i.source_kind IN ('rss', 'bilibili', 'x') AND s.deleted_at IS NULL AND COALESCE(i.published_at, i.captured_at) >= ?
          ORDER BY COALESCE(i.published_at, i.captured_at) DESC LIMIT ?`,
     );
-    const itemById = db.query<ItemRow, [string]>(
-        `SELECT i.id, i.source_id, i.title, i.summary, i.content_text, i.web_url, i.source_kind, i.published_at, i.captured_at,
-                i.signal_score, s.name AS source_name, i.author_name, i.author_handle, i.media_json, i.platform_meta_json, i.signal_flags_json
+    const itemById = db.query<RankableItemRow, [string]>(
+        `SELECT i.id, i.source_id, i.content_fingerprint, i.title, i.summary, i.content_text, i.web_url, i.source_kind,
+                i.published_at, i.captured_at, i.signal_score, s.name AS source_name, i.author_name, i.author_handle,
+                i.media_json, i.platform_meta_json, i.signal_flags_json
          FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?`,
     );
-    const qqRowsSince = db.query<ItemRow, [number]>(
-        `SELECT i.id, i.source_id, i.title, i.summary, i.content_text, i.web_url, i.source_kind, i.published_at, i.captured_at,
-                i.signal_score, s.name AS source_name, i.author_name, i.author_handle, i.media_json, i.platform_meta_json, i.signal_flags_json
+    const qqRowsSince = db.query<RankableItemRow, [number]>(
+        `SELECT i.id, i.source_id, i.content_fingerprint, i.title, i.summary, i.content_text, i.web_url, i.source_kind,
+                i.published_at, i.captured_at, i.signal_score, s.name AS source_name, i.author_name, i.author_handle,
+                i.media_json, i.platform_meta_json, i.signal_flags_json
          FROM items i JOIN sources s ON s.id = i.source_id
          WHERE i.source_kind = 'qq_group' AND s.deleted_at IS NULL AND COALESCE(i.published_at, i.captured_at) >= ?
          ORDER BY i.source_id, COALESCE(i.published_at, i.captured_at) ASC`,
     );
-    const recentFeedback = db.query<FeedbackRow, []>(
+    const recentLegacyFeedback = db.query<LegacyFeedbackRow, []>(
         "SELECT item_id, source_id, signal, terms_json FROM feed_feedback ORDER BY created_at DESC LIMIT 300",
     );
-    const insertFeedback = db.query("INSERT INTO feed_feedback (id, item_id, source_id, signal, terms_json, created_at) VALUES (?, ?, ?, ?, ?, ?)");
-    const deleteFeedback = db.query("DELETE FROM feed_feedback WHERE id = ?");
     const briefById = db.query<BriefRow, [string]>(
         "SELECT id, headline, summary, html_body, evidence_json, created_at FROM briefs WHERE id = ? AND kind = 'daily_digest'",
     );
@@ -197,11 +243,89 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
         "SELECT id, title, summary, updated_at FROM stories WHERE kind = 'topic_pulse' AND id = ?",
     );
 
+    // ---------- 推荐引擎配置与统计 ----------
+
+    const recommendationConfig = (): RecommendationConfig => ({
+        explorationRatio: normalizeExplorationRatio(settings.raw(DIGEST_SETTING_KEYS.explorationRatio)),
+        enrichmentRole: normalizeEnrichmentRole(settings.raw(DIGEST_SETTING_KEYS.enrichmentRole)),
+        autoEnrich: settings.get<boolean>(DIGEST_SETTING_KEYS.autoEnrich, true),
+    });
+
+    const updateRecommendationConfig: CosmosDigestService["updateRecommendationConfig"] = async (patch) => {
+        if (patch.explorationRatio !== undefined) {
+            const clamped = normalizeExplorationRatio(patch.explorationRatio);
+            const res = await settings.set(DIGEST_SETTING_KEYS.explorationRatio, clamped);
+            if (!res.ok) throw new Error(`save explorationRatio failed: ${res.detail}`);
+        }
+        if (patch.enrichmentRole !== undefined) {
+            const role = normalizeEnrichmentRole(patch.enrichmentRole);
+            const res = await settings.set(DIGEST_SETTING_KEYS.enrichmentRole, role);
+            if (!res.ok) throw new Error(`save enrichmentRole failed: ${res.detail}`);
+        }
+        if (patch.autoEnrich !== undefined) {
+            const res = await settings.set(DIGEST_SETTING_KEYS.autoEnrich, Boolean(patch.autoEnrich));
+            if (!res.ok) throw new Error(`save autoEnrich failed: ${res.detail}`);
+        }
+        return recommendationConfig();
+    };
+
+    const readRecomputeStats = (): RecommendationRecomputeStats => {
+        const row = readState.get("recommendation_stats");
+        if (row === null) return emptyRecomputeStats();
+        try {
+            const parsed = JSON.parse(row.value_json) as Partial<RecommendationRecomputeStats>;
+            return {
+                lastRunAt: typeof parsed.lastRunAt === "number" ? parsed.lastRunAt : null,
+                enrichedCount: typeof parsed.enrichedCount === "number" ? parsed.enrichedCount : 0,
+                heuristicCount: typeof parsed.heuristicCount === "number" ? parsed.heuristicCount : 0,
+                llmCount: typeof parsed.llmCount === "number" ? parsed.llmCount : 0,
+                clusteredStories: typeof parsed.clusteredStories === "number" ? parsed.clusteredStories : 0,
+                clusteredItems: typeof parsed.clusteredItems === "number" ? parsed.clusteredItems : 0,
+                totalEligible: typeof parsed.totalEligible === "number" ? parsed.totalEligible : 0,
+                modelId: typeof parsed.modelId === "string" ? parsed.modelId : null,
+                lastError: typeof parsed.lastError === "string" ? parsed.lastError : null,
+            };
+        } catch {
+            return emptyRecomputeStats();
+        }
+    };
+
     // ---------- 记忆文件 ----------
 
     const readProfile = async (): Promise<CosmosProfile> => {
         const file = await agent.memory.read(PROFILE_PATH);
         return file.ok ? parseProfile(file.value.content) : {domains: [], sourceTypes: [], microApps: [], configSummary: []};
+    };
+
+    let profileTail: Promise<unknown> = Promise.resolve();
+    const addProfileTopic: CosmosDigestService["addProfileTopic"] = (rawTopic) => {
+        const topic = rawTopic.trim().replace(/\s+/gu, " ");
+        if (topic === "" || topic.length > 80) {
+            return Promise.resolve({ok: false, code: "invalid_topic", message: "Topic must be 1–80 characters."});
+        }
+        const run = async (): Promise<Awaited<ReturnType<CosmosDigestService["addProfileTopic"]>>> => {
+            for (let attempt = 0; attempt < PROFILE_WRITE_RETRIES; attempt += 1) {
+                const file = await agent.memory.read(PROFILE_PATH);
+                const current = file.ok
+                    ? parseProfile(file.value.content)
+                    : {domains: [], sourceTypes: [], microApps: [], configSummary: []};
+                const expectedHash = file.ok ? file.value.hash : null;
+                if (current.domains.some((entry) => entry.trim().toLowerCase() === topic.toLowerCase())) {
+                    return {ok: true, added: false, domains: current.domains};
+                }
+                const nextDomains = [...current.domains, topic];
+                const nextProfile: CosmosProfile = {...current, domains: nextDomains};
+                const written = await agent.memory.write(PROFILE_PATH, renderProfile(nextProfile), {expectedHash, createParents: true});
+                if (written.ok) return {ok: true, added: true, domains: nextDomains};
+                if (written.code !== "conflict") {
+                    return {ok: false, code: "write_failed", message: "Could not write PROFILE.md."};
+                }
+            }
+            return {ok: false, code: "write_failed", message: "Could not write PROFILE.md after retries."};
+        };
+        const result = profileTail.then(run, run);
+        profileTail = result.catch(() => undefined);
+        return result;
     };
 
     const readVocab = async (): Promise<{entries: VocabEntry[]; hash: string | null}> => {
@@ -217,7 +341,6 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
                 const current = await readVocab();
                 const next = change(current.entries);
                 if (next === null) return {ok: false, code: "unchanged"};
-                // 读的时候没有词表（`hash` 为 null）时只许新建：别人刚建出来就按冲突重读。
                 const written = await agent.memory.write(VOCAB_PATH, renderVocab(next.entries), {expectedHash: current.hash, createParents: true});
                 if (written.ok) return {ok: true, value: next.value};
                 if (written.code !== "conflict") return {ok: false, code: "write_failed"};
@@ -229,71 +352,82 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
         return result;
     };
 
-    // ---------- 个性化信息流 ----------
+    // ---------- 后台增量语义富化 + 跨源事件聚类 ----------
 
-    const articleCards = (profile: CosmosProfile, now: number): DeepArticleCard[] => {
+    let recomputeTail: Promise<RecommendationRecomputeStats> | null = null;
+    const recomputeRecommendation: CosmosDigestService["recomputeRecommendation"] = async (options = {}) => {
+        const run = async (): Promise<RecommendationRecomputeStats> => {
+            const now = clock.now();
+            const cfg = recommendationConfig();
+            const profile = await readProfile();
+            const enrichResult = await runIncrementalEnrichment(
+                {db, agent, models, qq, clock, report},
+                profile,
+                {role: cfg.enrichmentRole, force: options.force},
+            );
+            const clusterResult = await runCrossSourceClustering(
+                {db, agent, models, qq, clock, report},
+                {role: cfg.enrichmentRole},
+            );
+            const stats: RecommendationRecomputeStats = {
+                lastRunAt: now,
+                enrichedCount: enrichResult.enrichedCount,
+                heuristicCount: enrichResult.heuristicCount,
+                llmCount: enrichResult.llmCount,
+                clusteredStories: clusterResult.clusteredStories,
+                clusteredItems: clusterResult.clusteredItems,
+                totalEligible: enrichResult.totalEligible,
+                modelId: enrichResult.modelId,
+                lastError: enrichResult.lastError,
+            };
+            upsertState.run("recommendation_stats", JSON.stringify(stats), now);
+            return stats;
+        };
+
+        const next = recomputeTail === null ? run() : recomputeTail.then(run, run);
+        recomputeTail = next;
+        try {
+            return await next;
+        } finally {
+            if (recomputeTail === next) recomputeTail = null;
+        }
+    };
+
+    // ---------- 个性化信息流（0ms 零 LLM 阻塞） ----------
+
+    const articleCards = (
+        profile: CosmosProfile,
+        now: number,
+        options: {readonly limit: number; readonly mode: FeedSortMode; readonly hideRead: boolean; readonly refreshSeed: number},
+    ): DeepArticleCard[] => {
         const rows = candidateRows.all(now - FEED_CANDIDATE_DAYS * 24 * HOUR, FEED_CANDIDATE_LIMIT);
-        const feedback = recentFeedback.all();
-        const lessItems = new Set(feedback.filter((row) => row.signal === "less").map((row) => row.item_id));
-        const sourceNet = new Map<string, number>();
-        for (const row of feedback) sourceNet.set(row.source_id, (sourceNet.get(row.source_id) ?? 0) + (row.signal === "more" ? 1 : -1));
-        const termWeights = new Map<string, number>();
-        for (const row of feedback) {
-            const weight = row.signal === "more" ? 1 : -1;
-            for (const term of JSON.parse(row.terms_json) as string[]) termWeights.set(term, (termWeights.get(term) ?? 0) + weight);
-        }
-        const domains = profile.domains.map((domain) => domain.toLowerCase());
+        const profileHash = computeProfileHash(profile);
+        const enrichments = loadEnrichmentMap(db, rows.map((row) => row.id));
+        const clusters = loadActiveClusters(db);
+        const weights = feedback.loadActiveWeights(now);
+        const signals = feedback.loadUserSignals(now);
+        const legacyFeedback = recentLegacyFeedback.all();
+        const cfg = recommendationConfig();
 
-        const cards: DeepArticleCard[] = [];
-        for (const row of rows) {
-            if (lessItems.has(row.id)) continue;
-            const reasons: string[] = [];
-            const published = row.published_at ?? row.captured_at;
-            const ageHours = Math.max(0, (now - published) / HOUR);
-            let score = 40 * 0.5 ** (ageHours / 48);
-
-            const haystack = `${row.title}\n${row.summary ?? ""}\n${row.content_text}`.toLowerCase();
-            const hits = profile.domains.filter((_, index) => haystack.includes(domains[index]!));
-            if (hits.length > 0) {
-                score += 25 * Math.min(2, hits.length);
-                reasons.push(`命中关注领域「${hits.slice(0, 2).join("、")}」`);
-            }
-            const net = Math.max(-3, Math.min(3, sourceNet.get(row.source_id) ?? 0));
-            if (net !== 0) {
-                score += net * 8;
-                reasons.push(`${net > 0 ? "你多看过" : "你少看过"}该来源`);
-            }
-            const itemTerms = extractTerms(`${row.title} ${row.summary ?? ""}`, 12);
-            const termNet = Math.max(-12, Math.min(12, itemTerms.reduce((sum, term) => sum + (termWeights.get(term) ?? 0), 0) * 2));
-            if (termNet !== 0) {
-                score += termNet;
-                reasons.push(termNet > 0 ? "与你标记“多看”的内容相近" : "与你标记“少看”的内容相近");
-            }
-            score += Math.min(5, row.signal_score * 5);
-            if (reasons.length === 0) reasons.push("最近更新");
-            const media = parseStoredMediaRefs(row.media_json);
-            const platformMeta = parsePlatformMeta(row.platform_meta_json);
-            const sourceKind = (row.source_kind === "bilibili" || row.source_kind === "x" || row.source_kind === "qq_group" || row.source_kind === "manual"
-                ? row.source_kind
-                : "rss") as CosmosSourceKind;
-            cards.push({
-                kind: "deep_article",
-                itemId: row.id,
-                title: row.title,
-                summary: row.summary,
-                sourceName: row.source_name,
-                publishedAt: row.published_at,
-                readMinutes: Math.max(1, Math.round(row.content_text.length / 500)),
-                score: Math.round(score * 100) / 100,
-                reasons,
-                sourceKind,
-                ...(row.author_name !== null ? {authorName: row.author_name} : {}),
-                ...(row.author_handle !== null ? {authorHandle: row.author_handle} : {}),
-                ...(media.length > 0 ? {coverUrl: media[0]!.url, mediaUrls: media.map((entry) => entry.url)} : {}),
-                ...(platformMeta !== null ? {platformMeta} : {}),
-            });
-        }
-        return cards.sort((a, b) => b.score - a.score);
+        return rankArticleCards({
+            rows,
+            profile,
+            profileHash,
+            enrichments,
+            clusters,
+            weights,
+            legacyFeedback,
+            readItemIds: signals.readItemIds,
+            bouncedItemIds: signals.bouncedItemIds,
+            unclickedImpressions: signals.unclickedImpressions,
+            explicitLessItemIds: signals.explicitLessItemIds,
+            mode: options.mode,
+            hideRead: options.hideRead,
+            refreshSeed: options.refreshSeed,
+            explorationRatio: cfg.explorationRatio,
+            limit: options.limit,
+            now,
+        });
     };
 
     const briefRow = (day: string | undefined, now: number): BriefRow | null => {
@@ -348,7 +482,7 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
         const now = clock.now();
         const windowHours = options.windowHours ?? 24;
         const rows = qqRowsSince.all(now - windowHours * HOUR).filter((row) => !row.signal_flags_json.includes("from_self"));
-        const bySource = new Map<string, ItemRow[]>();
+        const bySource = new Map<string, RankableItemRow[]>();
         for (const row of rows) bySource.set(row.source_id, [...(bySource.get(row.source_id) ?? []), row]);
 
         const day = utcDay(now);
@@ -408,14 +542,28 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
 
     const toCard = (entry: VocabEntry): VocabCardView => ({term: entry.term, meaning: entry.meaning, example: entry.example, level: entry.level, isNew: entry.due === null});
 
-    const feed: CosmosDigestService["feed"] = async (limit = 20) => {
+    const feed: CosmosDigestService["feed"] = async (rawOptions) => {
+        const query: FeedQueryOptions = typeof rawOptions === "number" ? {limit: rawOptions} : (rawOptions ?? {});
+        const limit = Math.max(1, Math.min(50, Math.floor(query.limit ?? 20)));
+        const mode = normalizeFeedMode(query.mode);
+        const hideRead = query.hideRead === true;
+        const refreshSeed = Math.max(0, Math.floor(query.refreshSeed ?? 0));
+
         const now = clock.now();
         const profile = await readProfile();
-        const cards: FeedCard[] = articleCards(profile, now).slice(0, Math.max(1, limit));
+        const rankedArticles = articleCards(profile, now, {limit, mode, hideRead, refreshSeed});
 
+        const specials: Array<Exclude<FeedCard, DeepArticleCard>> = [];
         const brief = briefRow(undefined, now);
         if (brief !== null) {
-            cards.push({kind: "interactive_brief", briefId: brief.id, headline: brief.headline, summary: brief.summary, createdAt: brief.created_at, score: now - brief.created_at < BRIEF_FRESH_MS ? 100 : 60});
+            specials.push({
+                kind: "interactive_brief",
+                briefId: brief.id,
+                headline: brief.headline,
+                summary: brief.summary,
+                createdAt: brief.created_at,
+                score: now - brief.created_at < BRIEF_FRESH_MS ? 100 : 60,
+            });
         }
         for (const story of topicStories.all(now - TOPIC_FRESH_MS)) {
             const view = topicView(story);
@@ -432,15 +580,28 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
                 groups: view.groups,
                 score: 70 + Math.min(10, view.messageCount) + (onTopic ? 10 : 0),
             };
-            cards.push(card);
+            specials.push(card);
         }
         const vocab = await readVocab();
         const summary = vocabSummary(vocab.entries, utcDay(now));
         if (summary.dueCount + summary.newCount > 0) {
-            cards.push({kind: "vocab_app", ...summary, preview: vocab.entries.filter((entry) => isDue(entry, utcDay(now))).slice(0, 3).map((entry) => entry.term), score: 95});
+            specials.push({
+                kind: "vocab_app",
+                ...summary,
+                preview: vocab.entries.filter((entry) => isDue(entry, utcDay(now))).slice(0, 3).map((entry) => entry.term),
+                score: 95,
+            });
         }
-        cards.sort((a, b) => b.score - a.score);
-        return {cards: cards.slice(0, Math.max(1, limit)), generatedAt: now, domains: profile.domains} satisfies FeedView;
+
+        const cards = mergeFeedCards(rankedArticles, specials, limit);
+        return {
+            cards,
+            generatedAt: now,
+            domains: profile.domains,
+            mode,
+            hideRead,
+            refreshSeed,
+        } satisfies FeedView;
     };
 
     // ---------- 深读 ----------
@@ -453,6 +614,10 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
         const body = paragraphs.length > 0 ? paragraphs : [text.trim()].filter((part) => part !== "");
         const media = parseStoredMediaRefs(row.media_json);
         const platformMeta = parsePlatformMeta(row.platform_meta_json);
+        const enrichment = loadEnrichmentMap(db, [row.id]).get(row.id);
+        const clusters = loadActiveClusters(db);
+        const cluster = clusters.byItemId.get(row.id) ?? null;
+        const signals = feedback.loadUserSignals(clock.now());
 
         let guideSummary = row.summary !== null && row.summary.trim() !== "" ? squash(row.summary) : firstSentence(body[0] ?? row.title, 140);
         const keyPoints: string[] = [];
@@ -488,6 +653,9 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
             paragraphs: body,
             ...(media.length > 0 ? {media} : {}),
             ...(platformMeta !== null ? {platformMeta} : {}),
+            ...(enrichment !== undefined && enrichment.topics.length > 0 ? {topics: enrichment.topics} : {}),
+            isRead: signals.readItemIds.has(row.id),
+            ...(cluster !== null ? {cluster} : {}),
             provenance: {
                 kind: provenanceKind,
                 sourceName: row.source_name,
@@ -508,7 +676,7 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
         if (existing !== null && options.force !== true) return {ok: true, brief: toBriefView(existing)} satisfies GenerateBriefResult;
 
         const profile = await readProfile();
-        const picked = articleCards(profile, now).slice(0, BRIEF_ITEM_COUNT);
+        const picked = articleCards(profile, now, {limit: BRIEF_ITEM_COUNT, mode: "recommended", hideRead: false, refreshSeed: 0});
         if (picked.length === 0) return {ok: false, code: "no_items", message: "No recent items to summarize."};
         const sources = picked.flatMap((card) => {
             const row = itemById.get(card.itemId);
@@ -531,12 +699,9 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
             return {ok: false, code: unavailable ? "model_unavailable" : "generation_failed", message: unavailable ? "No usable model is configured." : `Model run failed (${completed.result.error.code ?? completed.result.error.kind}).`};
         }
         const raw = extractJsonObject(completed.result.text);
-        // 简报的输入含不可信的订阅源正文，提示注入能让模型输出脚本；每日简报不需要脚本，校验必须拒绝内联脚本与 on* 属性。
         const checked = safeHtml.validateBrief(raw, {allowInlineScripts: false});
         if (!checked.ok) return {ok: false, code: "brief_invalid", message: `Brief rejected by safe-html validation (${checked.reasonCode}).`};
 
-        // 证据必须是本次送给模型的候选条目里的原话：编造或范围外的 id、过短的引文都整份丢弃；
-        // 来源名以库里的为准，不采信模型给的值。
         const offered = new Set(sources.map((row) => row.id));
         const evidence: {itemId: string; quote: string; sourceName: string}[] = [];
         for (const claimed of checked.data.evidence) {
@@ -573,20 +738,17 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
         readonly briefId?: string;
     }
 
-    /** 脱敏要在截断之前：截断点落在群号中间时，剩下的半截对不上登记的真实值，会原样发出去。 */
     const clip = (value: string, max: number): string => {
         const one = qq.redact(squash(value));
         return one.length > max ? `${one.slice(0, max)}…` : one;
     };
 
-    /** 按类别从库里取要推送的文字；整段再过一次 `redact`。 */
     const pushContent = (kind: PushKind, id: string): PushContent | null => {
         const compose = (label: string, title: string, lines: readonly string[]): string =>
             qq.redact([`【Cosmos ${label}】${clip(title, PUSH_TITLE_CHARS)}`, ...lines.filter((line) => line !== "")].join("\n"));
         switch (kind) {
             case "deep_article": {
                 const row = itemById.get(id);
-                // QQ 群消息条目只用于话题与告警，不当作文章转发
                 if (row === null || row.source_kind === "qq_group") return null;
                 const summary = row.summary !== null && row.summary.trim() !== "" ? row.summary : firstSentence(qq.redact(row.content_text), PUSH_SUMMARY_CHARS);
                 const url = row.web_url !== null && /^https?:\/\/\S+$/u.test(row.web_url) && row.web_url.length <= PUSH_URL_CHARS ? row.web_url : "";
@@ -625,14 +787,24 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
 
     return {
         feed,
-        recordFeedback(itemId, signal) {
-            const row = itemById.get(itemId);
-            if (row === null) return {ok: false, code: "not_found"};
-            const feedbackId = newId("fb");
-            insertFeedback.run(feedbackId, itemId, row.source_id, signal, JSON.stringify(extractTerms(`${row.title} ${row.summary ?? ""}`, 12)), clock.now());
-            return {ok: true, feedbackId};
+        recordFeedback: (itemId, signal, options) => feedback.recordFeedback(itemId, signal, options),
+        undoFeedback: (feedbackId) => feedback.undoFeedback(feedbackId),
+        recordEvents: (events) => feedback.recordEvents(events),
+        addProfileTopic,
+        recomputeRecommendation,
+        recommendationOverview() {
+            const now = clock.now();
+            const weights = feedback.listOverviewWeights(now);
+            return {
+                config: recommendationConfig(),
+                ...weights,
+                stats: readRecomputeStats(),
+            };
         },
-        undoFeedback: (feedbackId) => ({removed: deleteFeedback.run(feedbackId).changes > 0}),
+        recommendationConfig,
+        updateRecommendationConfig,
+        deleteInterest: (kind, key) => feedback.deleteInterest(kind, key),
+        unmuteInterest: (kind, key) => feedback.unmuteInterest(kind, key),
         pushToQq,
         deepRead,
         generateDailyBrief,

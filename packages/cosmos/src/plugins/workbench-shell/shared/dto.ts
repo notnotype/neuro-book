@@ -25,6 +25,38 @@ const SourceKindSchema = Type.Union([
     Type.Literal("x"),
 ]);
 
+export const FeedSortModeSchema = Type.Union([
+    Type.Literal("recommended"),
+    Type.Literal("latest"),
+    Type.Literal("deep"),
+    Type.Literal("hot"),
+]);
+
+export const ScoreBreakdownSchema = Type.Object({
+    semantic: Type.Number(),
+    shortTerm: Type.Number(),
+    densityAndCluster: Type.Number(),
+    freshness: Type.Number(),
+    affinity: Type.Number(),
+    penalty: Type.Number(),
+});
+
+export const ClusterSiblingSummarySchema = Type.Object({
+    itemId: Type.String(),
+    title: Type.String(),
+    sourceName: Type.String(),
+    sourceKind: SourceKindSchema,
+    publishedAt: Nullable(Type.Number()),
+    readMinutes: Type.Number(),
+});
+
+export const ArticleClusterSummarySchema = Type.Object({
+    storyId: Type.String(),
+    count: Type.Number(),
+    sourceKinds: Type.Array(SourceKindSchema),
+    siblings: Type.Array(ClusterSiblingSummarySchema),
+});
+
 export const DeepArticleCardSchema = Type.Object({
     kind: Type.Literal("deep_article"),
     itemId: Type.String(),
@@ -41,6 +73,11 @@ export const DeepArticleCardSchema = Type.Object({
     coverUrl: Type.Optional(Nullable(Type.String())),
     mediaUrls: Type.Optional(Type.Array(Type.String())),
     platformMeta: Type.Optional(Type.Union([ItemPlatformMetaSchema, Type.Null()])),
+    scoreBreakdown: Type.Optional(ScoreBreakdownSchema),
+    topics: Type.Optional(Type.Array(Type.String())),
+    isRead: Type.Optional(Type.Boolean()),
+    isExploration: Type.Optional(Type.Boolean()),
+    cluster: Type.Optional(Type.Union([ArticleClusterSummarySchema, Type.Null()])),
     /** 示例数据自带的静态封面标识；真实条目经 `coverUrl`（`/api/cosmos.media/assets/...`）渲染。 */
     cover: Type.Optional(Type.Literal("rust")),
 });
@@ -81,6 +118,9 @@ export const FeedViewSchema = Type.Object({
     cards: Type.Array(FeedCardSchema),
     generatedAt: Type.Number(),
     domains: Type.Array(Type.String()),
+    mode: Type.Optional(FeedSortModeSchema),
+    hideRead: Type.Optional(Type.Boolean()),
+    refreshSeed: Type.Optional(Type.Number()),
 });
 
 export const DeepReadViewSchema = Type.Object({
@@ -90,6 +130,9 @@ export const DeepReadViewSchema = Type.Object({
     paragraphs: Type.Array(Type.String()),
     media: Type.Optional(Type.Array(ItemMediaRefSchema)),
     platformMeta: Type.Optional(Type.Union([ItemPlatformMetaSchema, Type.Null()])),
+    topics: Type.Optional(Type.Array(Type.String())),
+    isRead: Type.Optional(Type.Boolean()),
+    cluster: Type.Optional(Type.Union([ArticleClusterSummarySchema, Type.Null()])),
     provenance: Type.Object({
         kind: Type.Union([Type.Literal("rss"), Type.Literal("qq"), Type.Literal("bilibili"), Type.Literal("x")]),
         sourceName: Type.String(),
@@ -205,6 +248,10 @@ export const SamplePayloadSchema = Type.Object({
     qqConnection: QqConnectionViewSchema,
 });
 
+export type FeedSortMode = Static<typeof FeedSortModeSchema>;
+export type ScoreBreakdown = Static<typeof ScoreBreakdownSchema>;
+export type ClusterSiblingSummary = Static<typeof ClusterSiblingSummarySchema>;
+export type ArticleClusterSummary = Static<typeof ArticleClusterSummarySchema>;
 export type DeepArticleCard = Static<typeof DeepArticleCardSchema>;
 export type InteractiveBriefCard = Static<typeof InteractiveBriefCardSchema>;
 export type QqTopicCard = Static<typeof QqTopicCardSchema>;

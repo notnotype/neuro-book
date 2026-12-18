@@ -157,16 +157,30 @@ export async function createCosmosAgentRuntime(options: CreateCosmosAgentRuntime
         host,
         sessions: sessionTable,
         memory,
-        complete: (completeOptions: Parameters<Complete>[1]) =>
-            kernelComplete(
+        complete: (completeOptions: Parameters<Complete>[1] & {readonly role?: string}) => {
+            const {role, ...rest} = completeOptions;
+            const rolePort: ModelPort = role === undefined
+                ? options.modelPort
+                : {resolve: (query) => options.modelPort.resolve({...query, role})};
+            return kernelComplete(
                 {
-                    models: options.modelPort,
+                    models: rolePort,
                     resources: resourcesFor,
                     clock: kernelSystemClock,
                     profiles: {resolve: resolveProfile},
                 },
-                completeOptions,
-            ),
+                rest,
+            );
+        },
+        resolveModel: (role?: string) => {
+            const resolved = options.modelPort.resolve({
+                settings: {model: null, effort: null, approvalMode: "ask", readOnly: false},
+                purpose: "background",
+                profile: DEFAULT_RESEARCH_PROFILE.id,
+                ...(role === undefined ? {} : {role}),
+            });
+            return resolved.ok ? {ok: true, modelId: resolved.info.id} : {ok: false, code: resolved.code};
+        },
         listSessions: async () => {
             const listed = await store.list();
             if (!listed.ok) return [];

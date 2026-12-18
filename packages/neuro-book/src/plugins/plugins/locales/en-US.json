@@ -458,6 +458,10 @@
         "plugin-banned": "This version is banned by a market and cannot be installed"
     },
     "builtin": {
+        "nbook-account": {
+            "name": "Account",
+            "description": "Optional sign-in to the official site account: authorize in the browser, keep the signed-in state, sign out. Every local feature works without signing in."
+        },
         "nbook-agent": {
             "name": "Agent",
             "description": "Writing assistant sessions and runs; takes the extensions, tools and profiles plugins provide."

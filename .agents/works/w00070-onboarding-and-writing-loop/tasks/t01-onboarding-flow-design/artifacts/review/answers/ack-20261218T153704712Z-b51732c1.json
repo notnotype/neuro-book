@@ -1,0 +1,13 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00070-onboarding-and-writing-loop",
+    "taskId": "t01-onboarding-flow-design",
+    "artifactId": "review",
+    "ackId": "20261218T153704712Z-b51732c1",
+    "answers": [
+        "20261218T151114747Z-1bf8b038"
+    ],
+    "through": "20261218T151114747Z-1bf8b038",
+    "included": [],
+    "ackedAt": "2026-12-18T15:37:04.712Z"
+}

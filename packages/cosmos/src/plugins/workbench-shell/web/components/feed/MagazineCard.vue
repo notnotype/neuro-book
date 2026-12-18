@@ -3,11 +3,13 @@ import {computed} from "vue";
 
 import {Button} from "@notnotype/nb-ui/components";
 
+import type {FeedbackScope} from "cosmos/plugins/digest/shared/contracts";
 import {feedCardKey, feedCardTitle} from "cosmos/plugins/workbench-shell/shared/dto";
 import type {DeepArticleCard, InteractiveBriefCard, QqTopicCard} from "cosmos/plugins/workbench-shell/shared/dto";
 
 import {useCosmosText} from "../../text";
 import {formatCompactCount, formatVideoDuration, safeLocalMediaUrl} from "./platform-meta";
+import ReasonTuningPopover from "./ReasonTuningPopover.vue";
 
 const props = defineProps<{
     card: DeepArticleCard | InteractiveBriefCard | QqTopicCard;
@@ -18,6 +20,8 @@ const props = defineProps<{
 const emit = defineEmits<{
     open: [event: Event];
     mute: [];
+    tune: [payload: {readonly signal: "more" | "less"; readonly scope: FeedbackScope; readonly targetValue?: string}];
+    addProfileTopic: [topic: string];
 }>();
 
 const text = useCosmosText();
@@ -81,12 +85,29 @@ const meta = computed(() => {
     }
 });
 const openLabel = computed(() => text.t(props.card.kind === "deep_article" ? "card.read" : props.card.kind === "interactive_brief" ? "card.openBrief" : "card.openTopic"));
+const isRead = computed(() => props.card.kind === "deep_article" && props.card.isRead === true);
+const clusterInfo = computed(() => {
+    if (props.card.kind !== "deep_article" || !props.card.cluster || props.card.cluster.count <= 1) return null;
+    const platforms = props.card.cluster.sourceKinds
+        .map((kind) => text.t(`rec.platform.${kind}`))
+        .join(" / ");
+    return {
+        count: props.card.cluster.count,
+        platforms,
+    };
+});
 </script>
 
 <template>
-    <article class="cosmos-card flex cursor-pointer flex-col gap-[var(--cosmos-card-gap,12px)] p-[var(--cosmos-card-pad,20px)]" :data-cosmos-card="feedCardKey(props.card)" @click="(event) => emit('open', event)">
+    <article
+        class="cosmos-card flex cursor-pointer flex-col gap-[var(--cosmos-card-gap,12px)] p-[var(--cosmos-card-pad,20px)]"
+        :data-cosmos-card="feedCardKey(props.card)"
+        :data-read="isRead || undefined"
+        @click="(event) => emit('open', event)"
+    >
         <div class="flex items-center gap-2">
             <span class="cosmos-pill font-semibold" :class="props.card.kind === 'qq_topic' ? 'cosmos-pill-clay' : 'cosmos-pill-pine'">{{ badgeLabel }}</span>
+            <span v-if="isRead" class="cosmos-pill" data-cosmos-read-badge>{{ text.t("rec.readBadge") }}</span>
             <span class="ml-auto truncate text-[length:var(--text-2xs)]" style="color: var(--text-muted);">{{ meta }}</span>
         </div>
 
@@ -127,9 +148,25 @@ const openLabel = computed(() => text.t(props.card.kind === "deep_article" ? "ca
         <div v-else-if="platformFacts.length > 0" class="flex flex-wrap gap-1.5">
             <span v-for="fact in platformFacts" :key="fact" class="cosmos-pill tabular-nums">{{ fact }}</span>
         </div>
-        <div v-else-if="props.card.kind === 'deep_article' && props.card.reasons.length > 0" class="flex flex-wrap gap-1.5">
-            <span v-for="entry in props.card.reasons" :key="entry" class="cosmos-pill">{{ entry }}</span>
-        </div>
+
+        <ReasonTuningPopover
+            v-if="props.card.kind === 'deep_article'"
+            :card="props.card"
+            :can-rate="props.canRate"
+            @tune="(payload) => emit('tune', payload)"
+            @add-profile-topic="(topic) => emit('addProfileTopic', topic)"
+        />
+
+        <button
+            v-if="clusterInfo !== null"
+            type="button"
+            class="cosmos-cluster-pill self-start"
+            data-cosmos-cluster-badge
+            @click.stop="(event) => emit('open', event)"
+        >
+            <span class="i-lucide-layers size-3.5 shrink-0" style="color: var(--accent-text);" aria-hidden="true" />
+            <span>{{ text.t("rec.clusterBadge", {n: clusterInfo.count, platforms: clusterInfo.platforms}) }}</span>
+        </button>
 
         <div class="mt-auto flex items-center gap-2 pt-1">
             <span v-if="props.card.kind === 'deep_article'" class="text-[length:var(--text-2xs)]" style="color: var(--text-muted);">{{ text.t("card.minutes", {n: props.card.readMinutes}) }}</span>

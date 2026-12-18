@@ -223,6 +223,23 @@ export function createProjectRegistry(options: ProjectPathOptions): ProjectRegis
             // 建目录与写身份文件不碰登记表，不占写入队列；只有第三个阶段（登记）排队。
             const created = await createProjectDirectory(input, options, signal);
             if (!created.ok) return created;
+            if (input.initialize !== undefined) {
+                // 初始化失败或被取消：整个目录是本次排他新建的，里面只有身份文件与本次模板写的东西，递归删掉，书架不留半成品。
+                // 登记之后绝不走这条删除（登记失败仍按旧规则保留目录，输出 14）。
+                let failure: string | null = null;
+                try {
+                    signal?.throwIfAborted();
+                    const initialized = await input.initialize(created.path, signal);
+                    if (!initialized.ok) failure = initialized.detail;
+                } catch (error) {
+                    failure = error instanceof Error ? error.message : String(error);
+                }
+                if (signal?.aborted === true || failure !== null) {
+                    const left = await rm(created.path, {recursive: true, force: true}).then(() => null, (error: unknown) => error instanceof Error ? error.message : String(error));
+                    signal?.throwIfAborted();
+                    return {ok: false, reason: "template-failed", path: created.path, detail: `${failure ?? "初始化失败"}${left === null ? "" : `；目录 ${created.path} 没有删净：${left}`}`};
+                }
+            }
             const registered = await serialized(() => register(created.path, signal));
             if (registered.ok) return registered;
             return {ok: false, reason: "register-failed", cause: registered.reason, path: created.path, detail: registered.detail};

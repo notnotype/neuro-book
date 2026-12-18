@@ -1,6 +1,6 @@
 /**
- * `cosmos.digest` 公开合同：个性化信息流的四类卡片、深读详情、每日安全 HTML 简报、每日词汇微应用、
- * QQ 话题聚合，以及 HTTP 请求体 schema。
+ * `cosmos.digest` 公开合同：个性化智能推荐流、语义富化、跨源事件聚类、全链路行为闭环、
+ * 深读详情、每日安全 HTML 简报、每日词汇微应用、QQ 话题聚合及 HTTP 请求体 schema。
  *
  * 脱敏约定：QQ 来源只以别名（如“半导体一线情报群”）出现，成员昵称、账号、真实群号都不进这些视图。
  */
@@ -17,9 +17,46 @@ export const DIGEST_SETTING_KEYS = {
     tickSeconds: "digest.tickSeconds",
     autoTopics: "digest.autoTopics",
     autoBrief: "digest.autoBrief",
+    explorationRatio: "digest.recommendation.explorationRatio",
+    enrichmentRole: "digest.recommendation.enrichmentRole",
+    autoEnrich: "digest.recommendation.autoEnrich",
 } as const;
 
 export const BRIEF_PROFILE = "cosmos.digest-brief";
+export const ENRICH_PROFILE = "cosmos.digest-enrich";
+export const CLUSTER_VERIFY_PROFILE = "cosmos.digest-cluster-verify";
+
+export type FeedSortMode = "recommended" | "latest" | "deep" | "hot";
+export type EnrichmentRoleOption = "auto" | "fast" | "tiny" | "main" | "disabled";
+export type ContentFormat = "deep_article" | "news_flash" | "video_guide" | "discussion" | "open_source" | "other";
+export type UserEventType = "impression" | "open" | "read_progress" | "quick_bounce" | "bookmark" | "excerpt" | "more" | "less";
+export type FeedbackScope = "item" | "topic" | "author" | "source";
+export type InterestKind = "topic" | "author" | "source" | "producer";
+
+export interface ScoreBreakdown {
+    readonly semantic: number;
+    readonly shortTerm: number;
+    readonly densityAndCluster: number;
+    readonly freshness: number;
+    readonly affinity: number;
+    readonly penalty: number;
+}
+
+export interface ClusterSiblingSummary {
+    readonly itemId: string;
+    readonly title: string;
+    readonly sourceName: string;
+    readonly sourceKind: CosmosSourceKind;
+    readonly publishedAt: number | null;
+    readonly readMinutes: number;
+}
+
+export interface ArticleClusterSummary {
+    readonly storyId: string;
+    readonly count: number;
+    readonly sourceKinds: readonly CosmosSourceKind[];
+    readonly siblings: readonly ClusterSiblingSummary[];
+}
 
 export interface DeepArticleCard {
     readonly kind: "deep_article";
@@ -37,6 +74,11 @@ export interface DeepArticleCard {
     readonly coverUrl?: string | null;
     readonly mediaUrls?: readonly string[];
     readonly platformMeta?: ItemPlatformMeta | null;
+    readonly scoreBreakdown?: ScoreBreakdown;
+    readonly topics?: readonly string[];
+    readonly isRead?: boolean;
+    readonly isExploration?: boolean;
+    readonly cluster?: ArticleClusterSummary | null;
 }
 
 export interface InteractiveBriefCard {
@@ -71,10 +113,20 @@ export interface VocabAppCard {
 
 export type FeedCard = DeepArticleCard | InteractiveBriefCard | QqTopicCard | VocabAppCard;
 
+export interface FeedQueryOptions {
+    readonly limit?: number;
+    readonly mode?: FeedSortMode;
+    readonly hideRead?: boolean;
+    readonly refreshSeed?: number;
+}
+
 export interface FeedView {
     readonly cards: readonly FeedCard[];
     readonly generatedAt: number;
     readonly domains: readonly string[];
+    readonly mode?: FeedSortMode;
+    readonly hideRead?: boolean;
+    readonly refreshSeed?: number;
 }
 
 export interface DeepReadView {
@@ -86,6 +138,9 @@ export interface DeepReadView {
     readonly paragraphs: readonly string[];
     readonly media?: readonly ItemMediaRef[];
     readonly platformMeta?: ItemPlatformMeta | null;
+    readonly topics?: readonly string[];
+    readonly isRead?: boolean;
+    readonly cluster?: ArticleClusterSummary | null;
     readonly provenance: {
         readonly kind: "rss" | "qq" | "bilibili" | "x";
         readonly sourceName: string;
@@ -183,11 +238,93 @@ export type FeedbackRecord =
     | {readonly ok: true; readonly feedbackId: string}
     | {readonly ok: false; readonly code: "not_found"};
 
+export interface FeedbackOptions {
+    readonly scope?: FeedbackScope;
+    readonly targetValue?: string;
+}
+
+export interface UserEventInput {
+    readonly itemId: string;
+    readonly eventType: UserEventType;
+    readonly scope?: FeedbackScope;
+    readonly targetValue?: string;
+    readonly dwellMs?: number;
+    readonly scrollRatio?: number;
+    readonly producerId?: string;
+}
+
+export interface UserEventsResult {
+    readonly ok: true;
+    readonly recorded: number;
+    readonly eventIds: readonly string[];
+}
+
+export interface RecommendationConfig {
+    readonly explorationRatio: number;
+    readonly enrichmentRole: EnrichmentRoleOption;
+    readonly autoEnrich: boolean;
+}
+
+export interface RecommendationConfigPatch {
+    readonly explorationRatio?: number;
+    readonly enrichmentRole?: EnrichmentRoleOption;
+    readonly autoEnrich?: boolean;
+}
+
+export interface InterestWeightView {
+    readonly kind: InterestKind;
+    readonly key: string;
+    readonly label: string;
+    readonly longScore: number;
+    readonly shortScore: number;
+    readonly muted: boolean;
+    readonly updatedAt: number;
+}
+
+export interface RecommendationRecomputeStats {
+    readonly lastRunAt: number | null;
+    readonly enrichedCount: number;
+    readonly heuristicCount: number;
+    readonly llmCount: number;
+    readonly clusteredStories: number;
+    readonly clusteredItems: number;
+    readonly totalEligible: number;
+    readonly modelId: string | null;
+    readonly lastError: string | null;
+}
+
+export interface RecommendationOverviewView {
+    readonly config: RecommendationConfig;
+    readonly longTermTopics: readonly InterestWeightView[];
+    readonly shortTermTopics: readonly InterestWeightView[];
+    readonly mutedEntries: readonly InterestWeightView[];
+    readonly stats: RecommendationRecomputeStats;
+}
+
+export type AddProfileTopicResult =
+    | {readonly ok: true; readonly added: boolean; readonly domains: readonly string[]}
+    | {readonly ok: false; readonly code: "invalid_topic" | "write_failed"; readonly message: string};
+
 export interface CosmosDigestService {
-    feed(limit?: number): Promise<FeedView>;
-    recordFeedback(itemId: string, signal: "more" | "less"): FeedbackRecord;
+    feed(options?: number | FeedQueryOptions): Promise<FeedView>;
+    recordFeedback(itemId: string, signal: "more" | "less", options?: FeedbackOptions): FeedbackRecord;
     /** 撤回一次反馈；已经撤回过或不存在时 `removed` 为 false。 */
     undoFeedback(feedbackId: string): {readonly removed: boolean};
+    /** 记录显隐式行为信号并按双周期半衰期更新兴趣权重。 */
+    recordEvents(events: readonly UserEventInput[]): UserEventsResult;
+    /** 把主题词以乐观并发写回 `memory/PROFILE.md` 的关注领域节。 */
+    addProfileTopic(topic: string): Promise<AddProfileTopicResult>;
+    /** 后台异步语义富化 + 跨源事件聚类。 */
+    recomputeRecommendation(options?: {readonly force?: boolean}): Promise<RecommendationRecomputeStats>;
+    /** 读取推荐引擎参数、双周期学习权重、屏蔽账本与上次重算统计。 */
+    recommendationOverview(): RecommendationOverviewView;
+    /** 读取与更新推荐引擎持久化参数。 */
+    recommendationConfig(): RecommendationConfig;
+    updateRecommendationConfig(patch: RecommendationConfigPatch): Promise<RecommendationConfig>;
+    /** 删除一条自动学偏的兴趣权重。 */
+    deleteInterest(kind: InterestKind, key: string): {readonly removed: boolean};
+    /** 解除屏蔽/降权并恢复该主题、作者、来源或制作者的推荐。 */
+    unmuteInterest(kind: InterestKind, key: string): {readonly restored: boolean};
     pushToQq(input: PushInput): Promise<PushOutcome>;
     deepRead(itemId: string): DeepReadView | null;
     generateDailyBrief(options?: {readonly force?: boolean}): Promise<GenerateBriefResult>;
@@ -204,9 +341,74 @@ export interface CosmosDigestService {
 
 export const cosmosDigestKey: ServiceKey<CosmosDigestService> = defineServiceKey<CosmosDigestService>("cosmos.digest/digest");
 
+export const FeedbackScopeSchema = Type.Union([
+    Type.Literal("item"),
+    Type.Literal("topic"),
+    Type.Literal("author"),
+    Type.Literal("source"),
+]);
+
 export const FeedbackBodySchema = Type.Object({
     itemId: Type.String({minLength: 1, maxLength: 80}),
     signal: Type.Union([Type.Literal("more"), Type.Literal("less")]),
+    scope: Type.Optional(FeedbackScopeSchema),
+    targetValue: Type.Optional(Type.String({minLength: 1, maxLength: 160})),
+}, {additionalProperties: false});
+
+export const UserEventItemSchema = Type.Object({
+    itemId: Type.String({minLength: 1, maxLength: 80}),
+    eventType: Type.Union([
+        Type.Literal("impression"),
+        Type.Literal("open"),
+        Type.Literal("read_progress"),
+        Type.Literal("quick_bounce"),
+        Type.Literal("bookmark"),
+        Type.Literal("excerpt"),
+        Type.Literal("more"),
+        Type.Literal("less"),
+    ]),
+    scope: Type.Optional(FeedbackScopeSchema),
+    targetValue: Type.Optional(Type.String({minLength: 1, maxLength: 160})),
+    dwellMs: Type.Optional(Type.Number({minimum: 0, maximum: 86_400_000})),
+    scrollRatio: Type.Optional(Type.Number({minimum: 0, maximum: 1})),
+    producerId: Type.Optional(Type.String({minLength: 1, maxLength: 120})),
+}, {additionalProperties: false});
+
+export const UserEventsBodySchema = Type.Union([
+    UserEventItemSchema,
+    Type.Object({
+        events: Type.Array(UserEventItemSchema, {minItems: 1, maxItems: 100}),
+    }, {additionalProperties: false}),
+]);
+
+export const RecommendationConfigPatchSchema = Type.Object({
+    explorationRatio: Type.Optional(Type.Number({minimum: 0, maximum: 0.3})),
+    enrichmentRole: Type.Optional(Type.Union([
+        Type.Literal("auto"),
+        Type.Literal("fast"),
+        Type.Literal("tiny"),
+        Type.Literal("main"),
+        Type.Literal("disabled"),
+    ])),
+    autoEnrich: Type.Optional(Type.Boolean()),
+}, {additionalProperties: false});
+
+export const RecomputeBodySchema = Type.Object({
+    force: Type.Optional(Type.Boolean()),
+}, {additionalProperties: false});
+
+export const ProfileTopicAddBodySchema = Type.Object({
+    topic: Type.String({minLength: 1, maxLength: 80}),
+}, {additionalProperties: false});
+
+export const InterestKeyBodySchema = Type.Object({
+    kind: Type.Union([
+        Type.Literal("topic"),
+        Type.Literal("author"),
+        Type.Literal("source"),
+        Type.Literal("producer"),
+    ]),
+    key: Type.String({minLength: 1, maxLength: 160}),
 }, {additionalProperties: false});
 
 export const PushBodySchema = Type.Object({

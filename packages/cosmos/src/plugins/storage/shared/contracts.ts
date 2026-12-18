@@ -41,12 +41,20 @@ export interface CosmosFtsSearchHit {
     readonly rank: number;
 }
 
+export interface CosmosItemUpsertedEvent {
+    readonly id: string;
+    readonly sourceKind: CosmosSourceKind;
+    readonly created: boolean;
+    readonly changed: boolean;
+}
+
 export interface CosmosStorageService {
     readonly dbPath: string;
     readonly db: Database;
     transaction<T>(fn: (db: Database) => T): T;
     upsertItemWithFts(input: CosmosItemUpsertInput): {readonly id: string; readonly created: boolean; readonly changed: boolean};
     searchItemsFts(query: string, limit?: number): CosmosFtsSearchHit[];
+    onItemUpserted?(listener: (event: CosmosItemUpsertedEvent) => void): () => void;
 }
 
 export const cosmosStorageKey: ServiceKey<CosmosStorageService> = defineServiceKey<CosmosStorageService>("cosmos.storage/storage");

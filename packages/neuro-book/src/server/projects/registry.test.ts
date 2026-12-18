@@ -320,6 +320,67 @@ describe("Spec projects 输出 14：新建作品", () => {
         await rm(join(w.stateRoot, PROJECT_REGISTRY_FILE));
         expect(await w.registry.register(path)).toEqual({ok: true, project: {id: identity.status === "found" ? identity.id : "", name: "半成品", path}});
     });
+
+    it("模板初始化（输出 30）：在身份文件之后、登记之前写入，成功后作品带着初始化的文件登记", async () => {
+        const w = await workspace();
+        const parent = await w.dir("library");
+        const seen: string[] = [];
+        const created = await w.registry.create({
+            title: "带模板",
+            parent,
+            initialize: async (root) => {
+                // 此时身份文件已在、登记表里还没有这部作品。
+                const listed = await w.registry.list();
+                seen.push(`identity=${(await readProjectIdentity(root)).status}`, `registered=${listed.ok ? String(listed.value.length) : "invalid"}`);
+                await mkdir(join(root, "设定"), {recursive: true});
+                await writeFile(join(root, "设定", "世界.md"), "初始内容");
+                return {ok: true};
+            },
+        });
+        expect(seen).toEqual(["identity=found", "registered=0"]);
+        const project = registered(created).project;
+        expect(await readFile(join(project.path, "设定", "世界.md"), "utf8")).toBe("初始内容");
+        expect(await w.registry.list()).toEqual({ok: true, value: [project]});
+    });
+
+    it("模板初始化写到一半失败（返回失败与抛错两种）：整个目录连同已写的文件删掉，登记表不变，同名可再建", async () => {
+        const w = await workspace();
+        const parent = await w.dir("library");
+        const half = async (root: string): Promise<void> => {
+            await mkdir(join(root, "设定"), {recursive: true});
+            await writeFile(join(root, "设定", "半截.md"), "半");
+        };
+        const returned = await w.registry.create({title: "半成品", parent, initialize: async (root) => {
+            await half(root);
+            return {ok: false, detail: "第二步失败"};
+        }});
+        expect(returned).toEqual({ok: false, reason: "template-failed", path: join(parent, "半成品"), detail: "第二步失败"});
+        expect(await readdir(parent)).toEqual([]);
+
+        const thrown = await w.registry.create({title: "半成品", parent, initialize: async (root) => {
+            await half(root);
+            throw new Error("写世界时崩了");
+        }});
+        expect(thrown).toMatchObject({ok: false, reason: "template-failed", detail: "写世界时崩了"});
+        expect(await readdir(parent)).toEqual([]);
+        expect(await w.registry.list()).toEqual({ok: true, value: []});
+
+        expect(await w.registry.create({title: "半成品", parent})).toMatchObject({ok: true});
+    });
+
+    it("模板初始化期间被取消：清理目录后以 signal.reason reject，不登记", async () => {
+        const w = await workspace();
+        const parent = await w.dir("library");
+        const controller = new AbortController();
+        const reason = new Error("用户取消");
+        await expect(w.registry.create({title: "取消", parent, initialize: async (root) => {
+            await writeFile(join(root, "半截.md"), "半");
+            controller.abort(reason);
+            return {ok: true};
+        }}, {signal: controller.signal})).rejects.toBe(reason);
+        expect(await readdir(parent)).toEqual([]);
+        expect(await w.registry.list()).toEqual({ok: true, value: []});
+    });
 });
 
 describe("Spec projects 输出 15：移出书架（登记表）", () => {

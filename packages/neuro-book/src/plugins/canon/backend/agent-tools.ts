@@ -26,6 +26,8 @@ import type {Call, CanonAgentServices} from "./agent-core";
 import {CANON_OBJECT_ACTIVATION, CANON_OBJECT_CONTRIBUTIONS, canonObjectMethods} from "./agent-object";
 import {resolveField} from "./agent-names";
 import {clip, impactText, WRITE_OPS} from "./agent-text";
+import {ON_PROJECT_TEMPLATE_SECTIONS, PROJECT_TEMPLATE_SECTIONS_POINT} from "nbook/plugins/projects/shared/contracts";
+import {canonTemplateSections, CANON_TEMPLATE_SECTION_CONTRIBUTIONS} from "./template-sections";
 
 export const AGENT_TOOL_IDS = {lookup: "nbook.canon.lookup", tree: "nbook.canon.tree", read: "nbook.canon.read", write: "nbook.canon.write"} as const;
 
@@ -356,10 +358,10 @@ export const canonServerPlugin: PluginDefinition = {
     entries: [defineEntry({
         id: "server",
         location: "server",
-        activationEvents: [lookup.activationEvent, tree.activationEvent, read.activationEvent, write.activationEvent, ...CANON_OBJECT_ACTIVATION],
+        activationEvents: [lookup.activationEvent, tree.activationEvent, read.activationEvent, write.activationEvent, ...CANON_OBJECT_ACTIVATION, ON_PROJECT_TEMPLATE_SECTIONS],
         dependencies: [{key: projectsKey, required: false}],
         receives: [CANON_CAUSAL_CHECKS_POINT],
-        contributions: [...CANON_AGENT_TOOL_CONTRIBUTIONS, ...CANON_OBJECT_CONTRIBUTIONS],
+        contributions: [...CANON_AGENT_TOOL_CONTRIBUTIONS, ...CANON_OBJECT_CONTRIBUTIONS, ...CANON_TEMPLATE_SECTION_CONTRIBUTIONS],
         activate: async (context) => {
             const projects = await context.services.resolve(projectsKey);
             const causalProviders = new Map<ContributionHandle<Record<string, never>, CausalChecks>, CausalChecks>();
@@ -384,7 +386,7 @@ export const canonServerPlugin: PluginDefinition = {
             };
             return {
                 receivers: {[CANON_CAUSAL_CHECKS_POINT]: causalReceiver},
-                contributions: {[TOOLS_POINT]: {...canonAgentTools(services), ...canonObjectMethods(services)}},
+                contributions: {[TOOLS_POINT]: {...canonAgentTools(services), ...canonObjectMethods(services)}, [PROJECT_TEMPLATE_SECTIONS_POINT]: canonTemplateSections},
             };
         },
     })],

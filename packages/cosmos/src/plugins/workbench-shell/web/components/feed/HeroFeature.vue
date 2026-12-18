@@ -3,12 +3,14 @@ import {computed} from "vue";
 
 import {Button} from "@notnotype/nb-ui/components";
 
+import type {FeedbackScope} from "cosmos/plugins/digest/shared/contracts";
 import {feedCardKey, feedCardTitle} from "cosmos/plugins/workbench-shell/shared/dto";
 import type {DeepArticleCard, InteractiveBriefCard} from "cosmos/plugins/workbench-shell/shared/dto";
 
 import coverRust from "../../assets/cover-rust.webp";
 import {useCosmosText} from "../../text";
 import {formatCompactCount, formatVideoDuration, safeLocalMediaUrl} from "./platform-meta";
+import ReasonTuningPopover from "./ReasonTuningPopover.vue";
 
 const props = defineProps<{
     card: DeepArticleCard | InteractiveBriefCard;
@@ -19,6 +21,8 @@ const props = defineProps<{
 const emit = defineEmits<{
     open: [event: Event];
     mute: [];
+    tune: [payload: {readonly signal: "more" | "less"; readonly scope: FeedbackScope; readonly targetValue?: string}];
+    addProfileTopic: [topic: string];
 }>();
 
 const text = useCosmosText();
@@ -62,15 +66,33 @@ const facts = computed(() => {
         items.push(text.t("card.minutes", {n: card.readMinutes}));
     }
     if (card.publishedAt !== null) items.push(text.ago(card.publishedAt, props.now));
-    items.push(...card.reasons);
     return items;
+});
+
+const isRead = computed(() => props.card.kind === "deep_article" && props.card.isRead === true);
+const clusterInfo = computed(() => {
+    if (props.card.kind !== "deep_article" || !props.card.cluster || props.card.cluster.count <= 1) return null;
+    const platforms = props.card.cluster.sourceKinds
+        .map((kind) => text.t(`rec.platform.${kind}`))
+        .join(" / ");
+    return {
+        count: props.card.cluster.count,
+        platforms,
+    };
 });
 </script>
 
 <template>
-    <article class="cosmos-card flex cursor-pointer flex-col gap-3.5 overflow-hidden !rounded-[var(--cosmos-radius-hero,20px)] p-6 max-[1240px]:p-5" :data-cosmos-card="feedCardKey(props.card)" data-cosmos-hero @click="(event) => emit('open', event)">
-        <div class="flex items-center gap-2 text-xs">
+    <article
+        class="cosmos-card flex cursor-pointer flex-col gap-3.5 !rounded-[var(--cosmos-radius-hero,20px)] p-6 max-[1240px]:p-5"
+        :data-cosmos-card="feedCardKey(props.card)"
+        :data-read="isRead || undefined"
+        data-cosmos-hero
+        @click="(event) => emit('open', event)"
+    >
+        <div class="flex flex-wrap items-center gap-2 text-xs">
             <span class="cosmos-pill cosmos-pill-clay font-semibold">{{ badgeLabel }}</span>
+            <span v-if="isRead" class="cosmos-pill" data-cosmos-read-badge>{{ text.t("rec.readBadge") }}</span>
         </div>
         <div
             v-if="cover !== null"
@@ -93,6 +115,23 @@ const facts = computed(() => {
             <span class="font-semibold" style="color: var(--text-main);">{{ text.t("card.quoted", {author: `${quotedTweet.authorName} ${quotedTweet.authorHandle}`}) }}</span>
             <p class="line-clamp-2 leading-relaxed" style="color: var(--text-secondary);">{{ quotedTweet.text }}</p>
         </div>
+        <ReasonTuningPopover
+            v-if="props.card.kind === 'deep_article'"
+            :card="props.card"
+            :can-rate="props.canRate"
+            @tune="(payload) => emit('tune', payload)"
+            @add-profile-topic="(topic) => emit('addProfileTopic', topic)"
+        />
+        <button
+            v-if="clusterInfo !== null"
+            type="button"
+            class="cosmos-cluster-pill self-start"
+            data-cosmos-cluster-badge
+            @click.stop="(event) => emit('open', event)"
+        >
+            <span class="i-lucide-layers size-3.5 shrink-0" style="color: var(--accent-text);" aria-hidden="true" />
+            <span>{{ text.t("rec.clusterBadge", {n: clusterInfo.count, platforms: clusterInfo.platforms}) }}</span>
+        </button>
         <div class="relative mt-auto flex flex-wrap items-center gap-2 pt-1.5">
             <span v-for="fact in facts" :key="fact" class="cosmos-pill tabular-nums">{{ fact }}</span>
             <span class="ml-auto flex items-center gap-2">

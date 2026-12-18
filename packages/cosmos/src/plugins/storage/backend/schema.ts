@@ -1,10 +1,10 @@
 /**
- * Cosmos 业务库幂等 Schema 迁移：10 张核心业务表（v1）+ Phase 3 的 3 张表（v2）+ 媒体缓存表与多平台扩展（v3）+ 1 张 `items_fts` FTS5 虚表。
+ * Cosmos 业务库幂等 Schema 迁移：10 张核心业务表（v1）+ Phase 3 的 3 张表（v2）+ 媒体缓存表与多平台扩展（v3）+ Phase 2 智能推荐与跨源聚类表（v4）+ 1 张 `items_fts` FTS5 虚表。
  */
 
 import type {Database} from "bun:sqlite";
 
-export const COSMOS_SCHEMA_VERSION = 3;
+export const COSMOS_SCHEMA_VERSION = 4;
 
 export const COSMOS_BUSINESS_TABLES = [
     "sources",
@@ -23,6 +23,12 @@ export const COSMOS_BUSINESS_TABLES = [
     "feed_feedback",
     // v3：受控媒体缓存与多平台采集扩展
     "media_assets",
+    // v4：Phase 2 智能推荐引擎（语义富化缓存、行为事件账本、双周期兴趣权重与跨源事件聚类）
+    "item_enrichments",
+    "user_events",
+    "interest_weights",
+    "story_clusters",
+    "story_members",
 ] as const;
 
 export const COSMOS_FTS_TABLE = "items_fts";
@@ -66,7 +72,7 @@ const MIGRATION_V1_STATEMENTS: readonly string[] = [
         id                  TEXT PRIMARY KEY,
         title               TEXT NOT NULL,
         summary             TEXT,
-        kind                TEXT NOT NULL DEFAULT 'event' CHECK (kind IN ('event', 'document', 'thread', 'topic_pulse')),
+        kind                TEXT NOT NULL DEFAULT 'event' CHECK (kind IN ('event', 'document', 'thread', 'topic_pulse', 'cross_source_cluster')),
         producer            TEXT NOT NULL DEFAULT 'system' CHECK (producer IN ('system', 'agent', 'human')),
         signal_level        TEXT NOT NULL DEFAULT 'normal' CHECK (signal_level IN ('normal', 'watch', 'alert')),
         status              TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived', 'muted')),
@@ -402,6 +408,131 @@ function upgradeLegacyTablesToV3(db: Database): void {
     }
 }
 
+/**
+ * v4：Phase 2 智能推荐流引擎——语义打标缓存、全链路行为事件、双周期衰减兴趣权重与跨源事件聚类关系。
+ */
+const MIGRATION_V4_STATEMENTS: readonly string[] = [
+    // 1. 后台语义富化缓存（按 content_fingerprint + profile_hash 复用，避免重复调用模型）
+    `CREATE TABLE IF NOT EXISTS item_enrichments (
+        item_id             TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+        content_fingerprint TEXT NOT NULL,
+        profile_hash        TEXT NOT NULL,
+        topics_json         TEXT NOT NULL DEFAULT '[]',
+        entities_json       TEXT NOT NULL DEFAULT '[]',
+        content_format      TEXT NOT NULL DEFAULT 'other' CHECK (content_format IN ('deep_article', 'news_flash', 'video_guide', 'discussion', 'open_source', 'other')),
+        density_score       REAL NOT NULL DEFAULT 5,
+        semantic_score      REAL NOT NULL DEFAULT 50,
+        reason_text         TEXT NOT NULL DEFAULT '',
+        model_id            TEXT,
+        enriched_at         INTEGER NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_item_enrichments_profile ON item_enrichments(profile_hash, enriched_at DESC)`,
+
+    // 2. 显隐式全链路行为信号账本（producer_id 预留给 Phase 3 自营 Bot 团队积分核算）
+    `CREATE TABLE IF NOT EXISTS user_events (
+        id           TEXT PRIMARY KEY,
+        item_id      TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+        source_id    TEXT NOT NULL,
+        producer_id  TEXT NOT NULL,
+        event_type   TEXT NOT NULL CHECK (event_type IN ('impression', 'open', 'read_progress', 'quick_bounce', 'bookmark', 'excerpt', 'more', 'less')),
+        scope        TEXT NOT NULL DEFAULT 'item' CHECK (scope IN ('item', 'topic', 'author', 'source')),
+        target_value TEXT,
+        dwell_ms     INTEGER NOT NULL DEFAULT 0,
+        scroll_ratio REAL NOT NULL DEFAULT 0,
+        weight_delta REAL NOT NULL DEFAULT 0,
+        created_at   INTEGER NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_user_events_item_type ON user_events(item_id, event_type, created_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS idx_user_events_producer ON user_events(producer_id, created_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS idx_user_events_type_time ON user_events(event_type, created_at DESC)`,
+
+    // 3. 双周期衰减兴趣权重与屏蔽账本（长期 30 天半衰期 / 短期 3 天半衰期）
+    `CREATE TABLE IF NOT EXISTS interest_weights (
+        kind        TEXT NOT NULL CHECK (kind IN ('topic', 'author', 'source', 'producer')),
+        key         TEXT NOT NULL,
+        label       TEXT NOT NULL,
+        long_score  REAL NOT NULL DEFAULT 0,
+        short_score REAL NOT NULL DEFAULT 0,
+        muted       INTEGER NOT NULL DEFAULT 0,
+        updated_at  INTEGER NOT NULL,
+        PRIMARY KEY (kind, key)
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_interest_weights_kind_muted ON interest_weights(kind, muted, updated_at DESC)`,
+
+    // 4. 跨源事件聚类元信息与成员映射（与 topic_pulse 互不干扰）
+    `CREATE TABLE IF NOT EXISTS story_clusters (
+        story_id          TEXT PRIMARY KEY REFERENCES stories(id) ON DELETE CASCADE,
+        lead_item_id      TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+        source_kinds_json TEXT NOT NULL DEFAULT '[]',
+        confidence        REAL NOT NULL DEFAULT 0,
+        updated_at        INTEGER NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_story_clusters_lead ON story_clusters(lead_item_id)`,
+    `CREATE TABLE IF NOT EXISTS story_members (
+        story_id    TEXT NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+        item_id     TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+        role        TEXT NOT NULL DEFAULT 'sibling' CHECK (role IN ('lead', 'sibling')),
+        confidence  REAL NOT NULL DEFAULT 1,
+        added_at    INTEGER NOT NULL,
+        PRIMARY KEY (story_id, item_id)
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_story_members_item ON story_members(item_id)`,
+];
+
+/**
+ * 已有 v1/v2/v3 库升级到 v4 时放宽 `stories.kind` 约束以容纳 `cross_source_cluster`：
+ * 同样按 SQLite 官方 12 步表重建要求，先关外键、事务内拷表替换、重开外键并做完整性校验。
+ */
+function upgradeLegacyStoriesToV4(db: Database): void {
+    const storiesSql = tableSql(db, "stories");
+    if (storiesSql === null || storiesSql.includes("'cross_source_cluster'")) return;
+
+    const fkBefore = db.query<{foreign_keys: number}, []>("PRAGMA foreign_keys").get()?.foreign_keys ?? 1;
+    db.exec("PRAGMA foreign_keys = OFF");
+    try {
+        db.transaction(() => {
+            db.exec(`CREATE TABLE stories_v4 (
+                id                  TEXT PRIMARY KEY,
+                title               TEXT NOT NULL,
+                summary             TEXT,
+                kind                TEXT NOT NULL DEFAULT 'event' CHECK (kind IN ('event', 'document', 'thread', 'topic_pulse', 'cross_source_cluster')),
+                producer            TEXT NOT NULL DEFAULT 'system' CHECK (producer IN ('system', 'agent', 'human')),
+                signal_level        TEXT NOT NULL DEFAULT 'normal' CHECK (signal_level IN ('normal', 'watch', 'alert')),
+                status              TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived', 'muted')),
+                read_state          TEXT NOT NULL DEFAULT 'unread' CHECK (read_state IN ('unread', 'updated', 'read')),
+                is_starred          INTEGER NOT NULL DEFAULT 0,
+                revision            INTEGER NOT NULL DEFAULT 1,
+                last_seen_revision  INTEGER NOT NULL DEFAULT 0,
+                primary_item_id     TEXT,
+                item_count          INTEGER NOT NULL DEFAULT 1,
+                latest_activity_at  INTEGER NOT NULL,
+                created_at          INTEGER NOT NULL,
+                updated_at          INTEGER NOT NULL
+            )`);
+            db.exec(`INSERT INTO stories_v4 (
+                id, title, summary, kind, producer, signal_level, status, read_state,
+                is_starred, revision, last_seen_revision, primary_item_id, item_count,
+                latest_activity_at, created_at, updated_at
+            ) SELECT
+                id, title, summary, kind, producer, signal_level, status, read_state,
+                is_starred, revision, last_seen_revision, primary_item_id, item_count,
+                latest_activity_at, created_at, updated_at
+            FROM stories`);
+            db.exec("DROP TABLE stories");
+            db.exec("ALTER TABLE stories_v4 RENAME TO stories");
+            db.exec("CREATE INDEX IF NOT EXISTS idx_stories_radar ON stories(status, signal_level, latest_activity_at DESC)");
+            db.exec("CREATE INDEX IF NOT EXISTS idx_stories_read ON stories(read_state, latest_activity_at DESC)");
+        })();
+    } finally {
+        db.exec(`PRAGMA foreign_keys = ${fkBefore ? "ON" : "OFF"}`);
+    }
+
+    const fkViolations = db.query<Record<string, unknown>, []>("PRAGMA foreign_key_check").all();
+    if (fkViolations.length > 0) {
+        throw new Error(`Cosmos v4 schema migration failed foreign key integrity check (${String(fkViolations.length)} violations).`);
+    }
+}
+
 export function applyCosmosMigrations(db: Database, nowMs: number = Date.now()): void {
     db.transaction(() => {
         for (const sql of MIGRATION_V1_STATEMENTS) {
@@ -418,6 +549,15 @@ export function applyCosmosMigrations(db: Database, nowMs: number = Date.now()):
 
     db.transaction(() => {
         for (const sql of MIGRATION_V3_MEDIA_STATEMENTS) {
+            db.exec(sql);
+        }
+        db.query("INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(3, nowMs);
+    })();
+
+    upgradeLegacyStoriesToV4(db);
+
+    db.transaction(() => {
+        for (const sql of MIGRATION_V4_STATEMENTS) {
             db.exec(sql);
         }
         db.query("INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(

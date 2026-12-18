@@ -116,7 +116,9 @@ export interface CosmosAgentService {
     readonly host: AgentHost;
     readonly sessions: SessionTable;
     readonly memory: CosmosMemoryService;
-    readonly complete: (options: Parameters<Complete>[1]) => ReturnType<Complete>;
+    readonly complete: (options: Parameters<Complete>[1] & {readonly role?: string}) => ReturnType<Complete>;
+    /** 同步检查某个角色（或默认链路）当前能解析出的模型标识；不会发起网络请求。 */
+    resolveModel?(role?: string): {readonly ok: true; readonly modelId: string} | {readonly ok: false; readonly code: string};
     listSessions(): Promise<readonly {readonly id: string; readonly profile: string; readonly createdAt: number}[]>;
     listProfiles(): readonly string[];
     /** `cosmos.models` 之外的兜底模型口：地址写设置，密钥写 `cosmos.secrets`。 */

@@ -9,6 +9,7 @@ import SettingsMaintenanceSection from "./SettingsMaintenanceSection.vue";
 import SettingsModelsSection from "./SettingsModelsSection.vue";
 import SettingsNetworkSection from "./SettingsNetworkSection.vue";
 import SettingsProfileSection from "./SettingsProfileSection.vue";
+import SettingsRecommendationSection from "./SettingsRecommendationSection.vue";
 import SettingsWatchdogSection from "./SettingsWatchdogSection.vue";
 
 const props = defineProps<{
@@ -38,6 +39,8 @@ const heading = computed(() => {
             return {title: text.t("settings.section.appearance"), desc: text.t("settings.section.appearanceDesc")};
         case "profile":
             return {title: text.t("settings.section.profile"), desc: text.t("settings.section.profileDesc")};
+        case "recommendation":
+            return {title: text.t("settings.section.recommendation"), desc: text.t("settings.section.recommendationDesc")};
         case "maintenance":
             return {title: text.t("settings.section.maintenance"), desc: text.t("settings.section.maintenanceDesc")};
     }
@@ -74,6 +77,7 @@ const heading = computed(() => {
             @open-vocab="(event) => emit('openVocab', event)"
             @open-onboarding="emit('openOnboarding')"
         />
+        <SettingsRecommendationSection v-else-if="section === 'recommendation'" :workbench="props.workbench" :now="props.now" />
         <SettingsMaintenanceSection v-else :workbench="props.workbench" :now="props.now" />
     </div>
 </template>
