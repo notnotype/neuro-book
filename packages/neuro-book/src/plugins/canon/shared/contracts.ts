@@ -630,6 +630,8 @@ export interface CanonProject {
     audit(token: string, entry: {readonly method: string; readonly blocked?: readonly ObjectRef[]; readonly position?: ReadPosition}): Promise<void>;
     /** 建在视图之上的一层拒了一次读取（例如视角句柄已经关了）：记一条拒绝；看的人与用途不知道时为 null 与空串。 */
     deny(who: {readonly viewer: string | null; readonly purpose: string}, method: string): Promise<void>;
+    /** 立刻重读活页夹清单与章节标题并同步给世界服务（供剧情插件修改活页夹后即时对齐，避免等文件监视去抖）。 */
+    reloadBinder?(): Promise<void>;
 }
 
 export const canonProjectKey: ServiceKey<CanonProject> = defineServiceKey<CanonProject>("nbook.canon/project");

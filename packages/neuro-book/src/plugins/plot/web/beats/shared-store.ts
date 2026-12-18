@@ -19,8 +19,9 @@ import type {CanonFailure, CanonResult} from "nbook/plugins/canon/shared/contrac
 import type {CanonReads} from "nbook/plugins/canon/shared/reads";
 
 import {beatPairKey} from "../../core/beats/read";
+import {composeClearChapterTellings} from "../../core/beats/tellings";
 import type {BeatComposeOk, BeatComposeResult, BeatPreviewer, BeatReceipt, BeatWriteContext} from "../../core/beats/types";
-import type {CanvasPlacementData} from "../../shared/beats";
+import type {BinderFileUndo, BinderMutationResult, CanvasPlacementData} from "../../shared/beats";
 import type {PlotAuthorClient} from "../author";
 import {
     createBrowserCanonReadView,
@@ -75,6 +76,22 @@ export type UndoStep =
         readonly before: CanvasPlacementData;
         readonly after: CanvasPlacementData;
         readonly detail?: unknown;
+    }
+    | {
+        readonly kind: "binder";
+        readonly label: string;
+        readonly origin: BeatSurfaceOrigin;
+        readonly worldRevisionId?: string;
+        /** 删章等成对写中世界侧先写、活页夹后写；撤销时按相反顺序先恢活页夹再还原世界。 */
+        readonly worldFirst?: boolean;
+        readonly worldReplay?: (ctx: BeatWriteContext, preview: BeatPreviewer) => Promise<BeatComposeResult> | BeatComposeResult;
+        readonly binder?: {
+            readonly beforeXml: string | null;
+            readonly afterXml: string;
+            readonly fileUndo?: BinderFileUndo;
+            readonly fileRedo?: BinderFileUndo;
+        };
+        readonly detail?: unknown;
     };
 
 export type HistoryEventListener = (kind: "undo" | "redo", step: UndoStep, callerOrigin: BeatSurfaceOrigin) => void;
@@ -100,6 +117,18 @@ export interface PlacementWriteRequest {
     readonly detail?: unknown;
     readonly mutate: (current: CanvasPlacementData) => CanvasPlacementData;
 }
+
+export interface BinderWriteRequest {
+    readonly label: string;
+    readonly origin: BeatSurfaceOrigin;
+    readonly chapterId?: string;
+    readonly detail?: unknown;
+    readonly run: (client: PlotAuthorClient) => Promise<CanonResult<BinderMutationResult>>;
+}
+
+export type BinderWriteOutcome =
+    | {readonly ok: true; readonly chapterId?: string; readonly volumeId?: string}
+    | {readonly ok: false; readonly code: string; readonly reason: string; readonly partial?: boolean};
 
 export interface EditWindowState {
     readonly open: boolean;
@@ -127,12 +156,18 @@ export interface PlotBeatsSharedStore {
     readonly future: Readonly<ShallowRef<readonly UndoStep[]>>;
     /** 状态行当前提示。 */
     readonly notice: Readonly<ShallowRef<StatusNotice | null>>;
+    /** 章卷成对写或撤销有一边失败时的可关闭顶部横幅（plot.chapter-arrange 输出 20）。 */
+    readonly pairBanner: Readonly<ShallowRef<string | null>>;
+    /** 正在执行成对写/改章操作的章 id 集合（列头显示“正在改”并暂停该章拖动与改名）。 */
+    readonly pendingChapterOps: Readonly<ShallowRef<ReadonlySet<string>>>;
     /** 共用编辑一拍窗口的停靠归属与焦点目标。 */
     readonly editWindow: Readonly<ShallowRef<EditWindowState>>;
     /** 章节编排标签是否正打开（供编辑一拍“讲述”一栏决定章是否可点跳转；由 t60 登记）。 */
     readonly arrangeOpen: Readonly<ShallowRef<boolean>>;
     /** 命令 `nbook.plot.open-causal-net({beat})` 传入的待跳拍。 */
     readonly pendingBeatJump: Readonly<ShallowRef<{readonly beatId: string; readonly token: number} | null>>;
+    /** 命令 `nbook.plot.open-arrange({chapter})` 传入的待跳章。 */
+    readonly pendingChapterJump: Readonly<ShallowRef<{readonly chapterId: string; readonly token: number} | null>>;
     /** 会话内“不再提示合成一场”的拍对。 */
     readonly dismissedJoinPairs: Readonly<ShallowRef<readonly (readonly [string, string])[]>>;
 
@@ -160,7 +195,11 @@ export interface PlotBeatsSharedStore {
     runWorldWrite(req: WorldWriteRequest): Promise<WorldWriteOutcome>;
     /** 排队执行一次画布摆放持久化写入（`nbook.plot/beats`），成功入撤销栈。 */
     runPlacementWrite(req: PlacementWriteRequest): Promise<{readonly ok: true} | {readonly ok: false; readonly reason: string}>;
-    /** 撤销一步（真实还原世界修订或写回旧摆放；`has-dependents` 等被拒时拿下栈顶并给带操作提示）。 */
+    /** 排队执行一次活页夹章卷写入（新建/改名/调序章卷、删空卷），成功入撤销栈。 */
+    runBinderWrite(req: BinderWriteRequest): Promise<BinderWriteOutcome>;
+    /** 排队执行成对删章（先检正文与生效正文讲述 -> 先删世界里该章细纲/失联讲述 -> 再删活页夹；撤销按相反顺序补偿）。 */
+    deleteChapterPaired(chapterId: string, origin: BeatSurfaceOrigin, detail?: unknown): Promise<BinderWriteOutcome>;
+    /** 撤销一步（真实还原世界修订或写回旧摆放/活页夹；`has-dependents` 等被拒时拿下栈顶并给带操作提示）。 */
     undo(callerOrigin: BeatSurfaceOrigin): Promise<boolean>;
     /** 重做一步。 */
     redo(callerOrigin: BeatSurfaceOrigin): Promise<boolean>;
@@ -169,6 +208,7 @@ export interface PlotBeatsSharedStore {
     /** 发一条状态行提示（普通提示自动淡出，带 action 的留到点击或下一次操作）。 */
     showNotice(text: string, options?: {readonly tone?: "info" | "warn"; readonly action?: {readonly label: string; readonly run: () => void}}): void;
     clearNotice(id?: number): void;
+    clearPairBanner(): void;
     /** 登记打开修订详情页的回调（撤销遇到 `has-dependents` 时“看那次修订”用）。 */
     setOpenRevisionHandler(handler: ((revisionId: string) => void) | null): void;
     /** 记录一对不再提示合成一场的拍对。 */
@@ -176,6 +216,9 @@ export interface PlotBeatsSharedStore {
     /** 外部命令要求因果网跳到某一拍。 */
     requestBeatJump(beatId: string): void;
     consumeBeatJump(token: number): void;
+    /** 外部命令要求章节编排滚到某一章。 */
+    requestChapterJump(chapterId: string): void;
+    consumeChapterJump(token: number): void;
     /** 供 t60 章节编排登记/注销激活态。 */
     setArrangeOpen(open: boolean): void;
     /** 释放 watcher 与定时器。 */
@@ -199,9 +242,12 @@ export function createPlotBeatsSharedStore(
     const past = shallowRef<readonly UndoStep[]>([]);
     const future = shallowRef<readonly UndoStep[]>([]);
     const notice = shallowRef<StatusNotice | null>(null);
+    const pairBanner = shallowRef<string | null>(null);
+    const pendingChapterOps = shallowRef<ReadonlySet<string>>(new Set());
     const editWindow = shallowRef<EditWindowState>({open: false, owner: null, focusField: null, token: 0});
     const arrangeOpen = shallowRef(false);
     const pendingBeatJump = shallowRef<{readonly beatId: string; readonly token: number} | null>(null);
+    const pendingChapterJump = shallowRef<{readonly chapterId: string; readonly token: number} | null>(null);
     const dismissedJoinPairs = shallowRef<readonly (readonly [string, string])[]>([]);
 
     const historyListeners = new Set<HistoryEventListener>();
@@ -265,7 +311,17 @@ export function createPlotBeatsSharedStore(
         selection.value = {beatId: null, tellingId: null, from: "reset", token: selection.value.token + 1};
         editWindow.value = {open: false, owner: null, focusField: null, token: editWindow.value.token + 1};
         dismissedJoinPairs.value = [];
+        pairBanner.value = null;
+        pendingChapterOps.value = new Set();
         clearNotice();
+    }
+
+    function markChapterPending(chapterId: string | undefined, active: boolean) {
+        if (!chapterId) return;
+        const next = new Set(pendingChapterOps.value);
+        if (active) next.add(chapterId);
+        else next.delete(chapterId);
+        pendingChapterOps.value = next;
     }
 
     function reconcileSelectionAfterSnapshot(next: WorldBeatsSnapshot) {
@@ -497,6 +553,134 @@ export function createPlotBeatsSharedStore(
         });
     }
 
+    async function runBinderWrite(req: BinderWriteRequest): Promise<BinderWriteOutcome> {
+        dropStickyOnNextUserAction();
+        markChapterPending(req.chapterId, true);
+        return enqueue(async (): Promise<BinderWriteOutcome> => {
+            try {
+                const res = await req.run(client);
+                if (!res.ok) {
+                    return {ok: false, code: res.failure.code, reason: formatBeatFailure(res.failure, snapshot.value)};
+                }
+                const prevVersion = snapshot.value?.version ?? null;
+                if (prevVersion !== null) skipShapeBumpForVersion = prevVersion + 1;
+                await ensureLoaded(true);
+                pushUndo({
+                    kind: "binder",
+                    label: req.label,
+                    origin: req.origin,
+                    binder: {
+                        beforeXml: res.value.beforeXml,
+                        afterXml: res.value.afterXml,
+                        ...(res.value.fileUndo === undefined ? {} : {fileUndo: res.value.fileUndo}),
+                        ...(res.value.fileRedo === undefined ? {} : {fileRedo: res.value.fileRedo}),
+                    },
+                    detail: req.detail,
+                });
+                return {
+                    ok: true,
+                    ...(res.value.chapterId === undefined ? {} : {chapterId: res.value.chapterId}),
+                    ...(res.value.volumeId === undefined ? {} : {volumeId: res.value.volumeId}),
+                };
+            } finally {
+                markChapterPending(req.chapterId, false);
+            }
+        });
+    }
+
+    async function deleteChapterPaired(chapterId: string, origin: BeatSurfaceOrigin, detail?: unknown): Promise<BinderWriteOutcome> {
+        dropStickyOnNextUserAction();
+        markChapterPending(chapterId, true);
+        return enqueue(async (): Promise<BinderWriteOutcome> => {
+            try {
+                // 0. 预检：活页夹侧确认该章存在、无正文且无生效正文讲述（plot.beats 输出 17）
+                const check = await client.beats("checkChapterDeletable", {chapterId});
+                if (!check.ok) {
+                    return {ok: false, code: check.failure.code, reason: formatBeatFailure(check.failure, snapshot.value)};
+                }
+
+                // 1. 世界侧优先：在一次修订里去掉这一章上的细纲讲述与失联正文讲述
+                const loaded = await ensureLoaded();
+                if (!loaded.ok) {
+                    return {ok: false, code: loaded.failure.code, reason: formatBeatFailure(loaded.failure, snapshot.value)};
+                }
+                const cur = loaded.value;
+                const replay = (ctx: BeatWriteContext) => composeClearChapterTellings(ctx, chapterId);
+                const composed = replay({
+                    view: createBrowserCanonReadView(cur, MAIN_LINE),
+                    chapters: cur.chapters.map((c) => c.id),
+                    by: {kind: "author"},
+                    baseVersion: cur.version,
+                });
+                if (!composed.ok) {
+                    return {ok: false, code: composed.code, reason: formatBeatFailure(composed, cur)};
+                }
+
+                let worldRevisionId: string | undefined;
+                if (!composed.receipt.noop && composed.puts.length > 0) {
+                    const published = await reads.write("publish", {
+                        request: {
+                            requestId: `plot-del-ch-${crypto.randomUUID()}`,
+                            by: {kind: "author"},
+                            what: "edit",
+                            title: "删章（清空讲述）",
+                            baseVersion: cur.version,
+                            puts: composed.puts,
+                        },
+                    });
+                    if (!published.ok) {
+                        if (published.failure.code === "version-conflict") await ensureLoaded(true);
+                        return {ok: false, code: published.failure.code, reason: formatBeatFailure(published.failure, snapshot.value)};
+                    }
+                    worldRevisionId = published.value.revision;
+                    skipShapeBumpForVersion = published.value.version;
+                }
+
+                // 2. 活页夹侧删除章与空白文件
+                const deleted = await client.beats("deleteChapter", {chapterId});
+                if (!deleted.ok) {
+                    const reason = formatBeatFailure(deleted.failure, snapshot.value);
+                    await ensureLoaded(true);
+                    if (worldRevisionId !== undefined) {
+                        // plot.beats 输出 17 与失败表：不自动重试，只记已成功的世界那一边进撤销栈并提示横幅
+                        pushUndo({
+                            kind: "binder",
+                            label: "删章（清空讲述）",
+                            origin,
+                            worldRevisionId,
+                            worldFirst: true,
+                            worldReplay: replay,
+                            detail,
+                        });
+                        pairBanner.value = `世界里这一章的讲述已去掉，但活页夹删章失败（${reason}）；这一章还在且已清空，可以再删或撤销。`;
+                        return {ok: false, code: deleted.failure.code, reason, partial: true};
+                    }
+                    return {ok: false, code: deleted.failure.code, reason};
+                }
+
+                const prevVer = snapshot.value?.version ?? null;
+                if (prevVer !== null) skipShapeBumpForVersion = prevVer + (worldRevisionId ? 2 : 1);
+                await ensureLoaded(true);
+                pushUndo({
+                    kind: "binder",
+                    label: "删章",
+                    origin,
+                    ...(worldRevisionId === undefined ? {} : {worldRevisionId, worldFirst: true, worldReplay: replay}),
+                    binder: {
+                        beforeXml: deleted.value.beforeXml,
+                        afterXml: deleted.value.afterXml,
+                        ...(deleted.value.fileUndo === undefined ? {} : {fileUndo: deleted.value.fileUndo}),
+                        ...(deleted.value.fileRedo === undefined ? {} : {fileRedo: deleted.value.fileRedo}),
+                    },
+                    detail,
+                });
+                return {ok: true, chapterId};
+            } finally {
+                markChapterPending(chapterId, false);
+            }
+        });
+    }
+
     async function formatBlockedUndoNotice(step: UndoStep, failure: CanonFailure): Promise<StatusNotice> {
         const dependents = (failure as {readonly dependents?: readonly string[]}).dependents;
         const blockedBy = (failure as {readonly blockedBy?: string}).blockedBy;
@@ -538,6 +722,49 @@ export function createPlotBeatsSharedStore(
                     dataRevision.value += 1;
                     shapeVersion.value += 1;
                 }
+                future.value = [step, ...future.value];
+                notifyHistory("undo", step, callerOrigin);
+                const prefix = step.origin === callerOrigin ? "已撤销" : `撤销（${ORIGIN_LABEL[step.origin]}）`;
+                showNotice(`${prefix}：${step.label}`);
+                return true;
+            }
+
+            if (step.kind === "binder") {
+                // plot.beats 输出 17：撤销按与写入相反的顺序补偿（先恢活页夹，再还原世界修订）；一边失败时停下并写清状态
+                if (step.binder !== undefined) {
+                    const restored = await client.beats("restoreBinder", {
+                        xml: step.binder.beforeXml,
+                        ...(step.binder.fileUndo === undefined ? {} : {fileOp: step.binder.fileUndo}),
+                    });
+                    if (!restored.ok) {
+                        const reason = formatBeatFailure(restored.failure, snapshot.value);
+                        pairBanner.value = step.worldRevisionId
+                            ? `撤销「${step.label}」时活页夹没有回去（${reason}），世界里的讲述也尚未还原，现状保持不变。`
+                            : `撤销「${step.label}」时活页夹没有回去（${reason}）。`;
+                        showNotice(`无法撤销「${step.label}」：${reason}`, {tone: "warn"});
+                        return false;
+                    }
+                }
+                if (step.worldRevisionId !== undefined) {
+                    const reverted = await reads.write("revert", {
+                        revision: step.worldRevisionId,
+                        withDependents: false,
+                        requestId: `plot-undo-pair-${crypto.randomUUID()}`,
+                        by: {kind: "author"},
+                        title: `撤销：${step.label}`,
+                    });
+                    if (!reverted.ok) {
+                        await ensureLoaded(true);
+                        const blockedNotice = await formatBlockedUndoNotice(step, reverted.failure);
+                        if (step.binder !== undefined) {
+                            pairBanner.value = `撤销「${step.label}」时活页夹里的章已恢复，但世界里的讲述没能还原（${formatBeatFailure(reverted.failure, snapshot.value)}），当前这一章为空章。`;
+                        }
+                        showNotice(blockedNotice.text, {tone: "warn", ...(blockedNotice.action ? {action: blockedNotice.action} : {})});
+                        return false;
+                    }
+                    skipShapeBumpForVersion = reverted.value.version;
+                }
+                await ensureLoaded(true);
                 future.value = [step, ...future.value];
                 notifyHistory("undo", step, callerOrigin);
                 const prefix = step.origin === callerOrigin ? "已撤销" : `撤销（${ORIGIN_LABEL[step.origin]}）`;
@@ -587,6 +814,67 @@ export function createPlotBeatsSharedStore(
                 }
                 past.value = [...past.value.slice(-(MAX_UNDO_STEPS - 1)), step];
                 notifyHistory("redo", step, callerOrigin);
+                showNotice(`已重做：${step.label}`);
+                return true;
+            }
+
+            if (step.kind === "binder") {
+                let nextWorldRevisionId = step.worldRevisionId;
+                if (step.worldFirst && step.worldReplay !== undefined) {
+                    const loaded = await ensureLoaded();
+                    if (!loaded.ok) {
+                        showNotice(`无法重做「${step.label}」：${formatBeatFailure(loaded.failure, snapshot.value)}`, {tone: "warn"});
+                        return false;
+                    }
+                    const composed = await step.worldReplay({
+                        view: createBrowserCanonReadView(loaded.value, MAIN_LINE),
+                        chapters: loaded.value.chapters.map((c) => c.id),
+                        by: {kind: "author"},
+                        baseVersion: loaded.value.version,
+                    }, createPreviewer());
+                    if (!composed.ok) {
+                        showNotice(`无法重做「${step.label}」：${formatBeatFailure(composed, loaded.value)}`, {tone: "warn"});
+                        return false;
+                    }
+                    if (!composed.receipt.noop && composed.puts.length > 0) {
+                        const published = await reads.write("publish", {
+                            request: {
+                                requestId: `plot-redo-pair-${crypto.randomUUID()}`,
+                                by: {kind: "author"},
+                                what: "edit",
+                                title: step.label,
+                                baseVersion: loaded.value.version,
+                                puts: composed.puts,
+                            },
+                        });
+                        if (!published.ok) {
+                            showNotice(`无法重做「${step.label}」：${formatBeatFailure(published.failure, snapshot.value)}`, {tone: "warn"});
+                            return false;
+                        }
+                        nextWorldRevisionId = published.value.revision;
+                        skipShapeBumpForVersion = published.value.version;
+                    }
+                }
+                if (step.binder !== undefined) {
+                    const redone = await client.beats("restoreBinder", {
+                        xml: step.binder.afterXml,
+                        ...(step.binder.fileRedo === undefined ? {} : {fileOp: step.binder.fileRedo}),
+                    });
+                    if (!redone.ok) {
+                        const reason = formatBeatFailure(redone.failure, snapshot.value);
+                        if (step.worldFirst && nextWorldRevisionId) {
+                            pairBanner.value = `重做「${step.label}」时世界里的讲述已去掉，但活页夹没有更新（${reason}），当前这一章还在且已清空。`;
+                            past.value = [...past.value.slice(-(MAX_UNDO_STEPS - 1)), {...step, worldRevisionId: nextWorldRevisionId, binder: undefined}];
+                        }
+                        await ensureLoaded(true);
+                        showNotice(`无法重做「${step.label}」：${reason}`, {tone: "warn"});
+                        return false;
+                    }
+                }
+                await ensureLoaded(true);
+                const nextStep: UndoStep = {...step, ...(nextWorldRevisionId === undefined ? {} : {worldRevisionId: nextWorldRevisionId})};
+                past.value = [...past.value.slice(-(MAX_UNDO_STEPS - 1)), nextStep];
+                notifyHistory("redo", nextStep, callerOrigin);
                 showNotice(`已重做：${step.label}`);
                 return true;
             }
@@ -672,9 +960,12 @@ export function createPlotBeatsSharedStore(
         past,
         future,
         notice,
+        pairBanner,
+        pendingChapterOps,
         editWindow,
         arrangeOpen,
         pendingBeatJump,
+        pendingChapterJump,
         dismissedJoinPairs,
         ensureLoaded,
         retry,
@@ -687,6 +978,8 @@ export function createPlotBeatsSharedStore(
         closeBeatEditor,
         runWorldWrite,
         runPlacementWrite,
+        runBinderWrite,
+        deleteChapterPaired,
         undo,
         redo,
         onHistory: (listener) => {
@@ -695,6 +988,9 @@ export function createPlotBeatsSharedStore(
         },
         showNotice,
         clearNotice,
+        clearPairBanner: () => {
+            pairBanner.value = null;
+        },
         setOpenRevisionHandler: (handler) => {
             openRevisionHandler = handler;
         },
@@ -704,6 +1000,12 @@ export function createPlotBeatsSharedStore(
         },
         consumeBeatJump: (token) => {
             if (pendingBeatJump.value?.token === token) pendingBeatJump.value = null;
+        },
+        requestChapterJump: (chapterId) => {
+            pendingChapterJump.value = {chapterId, token: (pendingChapterJump.value?.token ?? 0) + 1};
+        },
+        consumeChapterJump: (token) => {
+            if (pendingChapterJump.value?.token === token) pendingChapterJump.value = null;
         },
         setArrangeOpen: (open) => {
             arrangeOpen.value = open;

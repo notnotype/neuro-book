@@ -149,7 +149,24 @@ export function resetCanvasPlacement(data: CanvasPlacementData, options: {readon
     return {shape: 1, lines};
 }
 
-const errors = {plot: Type.Object({code: Type.String()})};
+export const BinderFileUndoSchema = Type.Union([
+    Type.Object({kind: Type.Literal("create-empty"), filename: Type.String({minLength: 1})}, {additionalProperties: false}),
+    Type.Object({kind: Type.Literal("delete-empty"), filename: Type.String({minLength: 1})}, {additionalProperties: false}),
+    Type.Object({kind: Type.Literal("rename"), from: Type.String({minLength: 1}), to: Type.String({minLength: 1})}, {additionalProperties: false}),
+]);
+export type BinderFileUndo = Static<typeof BinderFileUndoSchema>;
+
+export const BinderMutationResultSchema = Type.Object({
+    chapterId: Type.Optional(Type.String()),
+    volumeId: Type.Optional(Type.String()),
+    beforeXml: Type.Union([Type.String(), Type.Null()]),
+    afterXml: Type.String(),
+    fileUndo: Type.Optional(BinderFileUndoSchema),
+    fileRedo: Type.Optional(BinderFileUndoSchema),
+}, {additionalProperties: false});
+export type BinderMutationResult = Static<typeof BinderMutationResultSchema>;
+
+const errors = {plot: Type.Object({code: Type.String(), detail: Type.Optional(Type.String())})};
 
 const methods = {
     /** 读取整份作品的画布摆放（按世界线）。 */
@@ -196,6 +213,100 @@ const methods = {
             includeFree: Type.Optional(Type.Boolean()),
         }, {additionalProperties: false}),
         output: Type.Object({placement: CanvasPlacementDataSchema}, {additionalProperties: false}),
+        effect: "write",
+        errors,
+    },
+    /** 删章前预检：检查这一章在活页夹里存在、无正文且世界里没有生效的正文讲述（输出 17）。 */
+    checkChapterDeletable: {
+        input: Type.Object({chapterId: Type.String({minLength: 1})}, {additionalProperties: false}),
+        output: Type.Object({deletable: Type.Literal(true)}, {additionalProperties: false}),
+        effect: "read",
+        errors,
+    },
+    /** 在活页夹中新建一章（排在选中章后或指定卷末）并创建空白章节文件同步标题。 */
+    createChapter: {
+        input: Type.Object({
+            title: Type.Optional(Type.String()),
+            volumeIndex: Type.Optional(Type.Union([Type.Integer({minimum: 0}), Type.Null()])),
+            afterChapterId: Type.Optional(Type.Union([Type.String({minLength: 1}), Type.Null()])),
+            beforeChapterId: Type.Optional(Type.Union([Type.String({minLength: 1}), Type.Null()])),
+        }, {additionalProperties: false}),
+        output: BinderMutationResultSchema,
+        effect: "write",
+        errors,
+    },
+    /** 在活页夹中重命名一章并同步章节文件名。 */
+    renameChapter: {
+        input: Type.Object({
+            chapterId: Type.String({minLength: 1}),
+            title: Type.String(),
+        }, {additionalProperties: false}),
+        output: BinderMutationResultSchema,
+        effect: "write",
+        errors,
+    },
+    /** 调整章序或将章挪入另一卷（只改活页夹清单，不动正文文件与拍的先后）。 */
+    moveChapter: {
+        input: Type.Object({
+            chapterId: Type.String({minLength: 1}),
+            volumeIndex: Type.Optional(Type.Union([Type.Integer({minimum: 0}), Type.Null()])),
+            beforeChapterId: Type.Optional(Type.Union([Type.String({minLength: 1}), Type.Null()])),
+        }, {additionalProperties: false}),
+        output: BinderMutationResultSchema,
+        effect: "write",
+        errors,
+    },
+    /** 从活页夹安全删章：存在正文或生效正文讲述时拒收 `chapter-not-empty`。 */
+    deleteChapter: {
+        input: Type.Object({chapterId: Type.String({minLength: 1})}, {additionalProperties: false}),
+        output: BinderMutationResultSchema,
+        effect: "write",
+        errors,
+    },
+    /** 在活页夹中新建一卷（`<group>`）。 */
+    createVolume: {
+        input: Type.Object({
+            title: Type.Optional(Type.String()),
+            beforeVolumeIndex: Type.Optional(Type.Union([Type.Integer({minimum: 0}), Type.Null()])),
+        }, {additionalProperties: false}),
+        output: BinderMutationResultSchema,
+        effect: "write",
+        errors,
+    },
+    /** 重命名活页夹中的一卷。 */
+    renameVolume: {
+        input: Type.Object({
+            volumeIndex: Type.Integer({minimum: 0}),
+            title: Type.String(),
+        }, {additionalProperties: false}),
+        output: BinderMutationResultSchema,
+        effect: "write",
+        errors,
+    },
+    /** 调整卷次序。 */
+    moveVolume: {
+        input: Type.Object({
+            volumeIndex: Type.Integer({minimum: 0}),
+            beforeVolumeIndex: Type.Union([Type.Integer({minimum: 0}), Type.Null()]),
+        }, {additionalProperties: false}),
+        output: BinderMutationResultSchema,
+        effect: "write",
+        errors,
+    },
+    /** 删除活页夹中的空卷；卷内还有章时拒收 `volume-not-empty`。 */
+    deleteVolume: {
+        input: Type.Object({volumeIndex: Type.Integer({minimum: 0})}, {additionalProperties: false}),
+        output: BinderMutationResultSchema,
+        effect: "write",
+        errors,
+    },
+    /** 活页夹撤销/重做补偿：恢复清单字节并按安全规则补偿空白章节文件或改名。 */
+    restoreBinder: {
+        input: Type.Object({
+            xml: Type.Union([Type.String(), Type.Null()]),
+            fileOp: Type.Optional(BinderFileUndoSchema),
+        }, {additionalProperties: false}),
+        output: Type.Object({ok: Type.Literal(true)}, {additionalProperties: false}),
         effect: "write",
         errors,
     },

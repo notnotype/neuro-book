@@ -14,6 +14,8 @@ export {
     createPlotBeatsSharedStore,
     ORIGIN_LABEL,
     type BeatSurfaceOrigin,
+    type BinderWriteOutcome,
+    type BinderWriteRequest,
     type EditWindowState,
     type HistoryEventListener,
     type PlacementWriteRequest,

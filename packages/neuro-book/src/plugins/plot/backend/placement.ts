@@ -22,6 +22,7 @@ import {
     resetCanvasPlacement,
 } from "../shared/beats";
 import type {CanvasPlacementData, PrunePlacementOptions} from "../shared/beats";
+import type {BinderManager, BinderResult} from "./binder";
 import {fail} from "./results";
 
 const PLACEMENT_RECORD = defineRecord({
@@ -171,7 +172,18 @@ export class PlacementStore {
     }
 }
 
-export function remoteBeatsPlacement(store: PlacementStore): RemoteImplementation<typeof plotBeatsContract> {
+function fromBinder<T>(res: BinderResult<T>): {readonly ok: true; readonly value: T} | {readonly ok: false; readonly code: "plot"; readonly detail: {readonly code: string; readonly detail?: string}} {
+    if (res.ok) return {ok: true as const, value: res.value};
+    return {
+        ok: false as const,
+        code: "plot" as const,
+        detail: {code: res.code, ...(res.detail === undefined ? {} : {detail: res.detail})},
+    };
+}
+
+export function remoteBeatsPlacement(store: PlacementStore, binder?: BinderManager): RemoteImplementation<typeof plotBeatsContract> {
+    const requireBinder = (): BinderManager | null => binder ?? null;
+    const missingBinder = () => ({ok: false as const, code: "plot" as const, detail: {code: "binder-unavailable", detail: "活页夹服务未就绪"}});
     return {
         methods: {
             getPlacement: async () => {
@@ -196,6 +208,46 @@ export function remoteBeatsPlacement(store: PlacementStore): RemoteImplementatio
             resetPlacement: async (input) => {
                 const res = await store.reset(input);
                 return res.ok ? {ok: true as const, value: {placement: res.placement}} : fail(res.code);
+            },
+            checkChapterDeletable: async (input) => {
+                const mgr = requireBinder();
+                return mgr === null ? missingBinder() : fromBinder(await mgr.checkChapterDeletable(input.chapterId));
+            },
+            createChapter: async (input) => {
+                const mgr = requireBinder();
+                return mgr === null ? missingBinder() : fromBinder(await mgr.createChapter(input));
+            },
+            renameChapter: async (input) => {
+                const mgr = requireBinder();
+                return mgr === null ? missingBinder() : fromBinder(await mgr.renameChapter(input.chapterId, input.title));
+            },
+            moveChapter: async (input) => {
+                const mgr = requireBinder();
+                return mgr === null ? missingBinder() : fromBinder(await mgr.moveChapter(input));
+            },
+            deleteChapter: async (input) => {
+                const mgr = requireBinder();
+                return mgr === null ? missingBinder() : fromBinder(await mgr.deleteChapter(input.chapterId));
+            },
+            createVolume: async (input) => {
+                const mgr = requireBinder();
+                return mgr === null ? missingBinder() : fromBinder(await mgr.createVolume(input));
+            },
+            renameVolume: async (input) => {
+                const mgr = requireBinder();
+                return mgr === null ? missingBinder() : fromBinder(await mgr.renameVolume(input.volumeIndex, input.title));
+            },
+            moveVolume: async (input) => {
+                const mgr = requireBinder();
+                return mgr === null ? missingBinder() : fromBinder(await mgr.moveVolume(input.volumeIndex, input.beforeVolumeIndex));
+            },
+            deleteVolume: async (input) => {
+                const mgr = requireBinder();
+                return mgr === null ? missingBinder() : fromBinder(await mgr.deleteVolume(input.volumeIndex));
+            },
+            restoreBinder: async (input) => {
+                const mgr = requireBinder();
+                return mgr === null ? missingBinder() : fromBinder(await mgr.restoreBinder(input.xml, input.fileOp));
             },
         },
         events: {},

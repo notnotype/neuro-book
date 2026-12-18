@@ -1,0 +1,325 @@
+/**
+ * 活页夹章卷成对写与撤销补偿单测（docs/specs/plot/beats.md 输出 17、验收 6、验收 9）：
+ * 使用真实磁盘 `manuscripts.binder/`、跨进程锁与真实 `WorldService` 核对章卷的新建/改名/重排/删章/删卷、
+ * 非空拒收（`chapter-not-empty`/`volume-not-empty`）、世界线 `<segment>` 保留及撤销恢复。
+ */
+
+import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
+import {createHash} from "node:crypto";
+import {mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
+import {join} from "node:path";
+
+import {buildDiagnosticRegistry, buildMarkRegistry, buildRecordRegistry, buildRegistry} from "@notnotype/nb-canon";
+import {nodeFiles, WorldService} from "@notnotype/nb-canon/node";
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+
+import {BINDER_DIR, BINDER_MANIFEST, chapterText, chapterTitles, parseBinder, readBinder} from "nbook/plugins/canon/backend/binder";
+import type {CanonProject} from "nbook/plugins/canon/shared/contracts";
+
+import {composeClearChapterTellings} from "../core/beats/tellings";
+import {PLOT_MARKS, PLOT_RECORDS} from "../shared/declarations";
+import {BinderManager} from "./binder";
+
+let tmpRoot = "";
+const closers: (() => Promise<void> | void)[] = [];
+
+beforeAll(async () => {
+    tmpRoot = await createTestTmpRoot("neuro-book-plot-binder", "unit");
+});
+
+afterEach(async () => {
+    for (const close of closers.splice(0)) await close();
+});
+
+afterAll(async () => {
+    if (tmpRoot !== "") await rm(tmpRoot, {recursive: true, force: true});
+});
+
+async function openBinderFixture(name: string, initialXml?: string, files: Readonly<Record<string, string>> = {}) {
+    const projectRoot = join(tmpRoot, name);
+    const binderDir = join(projectRoot, BINDER_DIR);
+    await mkdir(join(projectRoot, ".nbook", "world", "log"), {recursive: true});
+    await mkdir(join(projectRoot, ".nbook", "locks"), {recursive: true});
+    if (initialXml !== undefined || Object.keys(files).length > 0) {
+        await mkdir(binderDir, {recursive: true});
+    }
+    if (initialXml !== undefined) {
+        await writeFile(join(binderDir, BINDER_MANIFEST), initialXml, "utf8");
+    }
+    for (const [filename, content] of Object.entries(files)) {
+        await writeFile(join(binderDir, filename), content, "utf8");
+    }
+
+    const initial = await readBinder(projectRoot);
+    const opened = await WorldService.open(
+        {
+            files: nodeFiles,
+            lock: {acquire: async () => ({release: async () => undefined})},
+            logDir: join(projectRoot, ".nbook", "world", "log"),
+            sideDir: join(projectRoot, ".nbook", "world"),
+            cachePath: join(projectRoot, ".nbook", "cache", "reductions.jsonl"),
+            chapterText: (chapter) => chapterText(projectRoot, chapter),
+            digest: (text) => createHash("sha256").update(text).digest("hex"),
+            clock: () => Date.now(),
+            now: () => new Date().toISOString(),
+        },
+        {
+            chapters: initial.ok ? initial.chapters : [],
+            ...(initial.ok ? {chapterLines: initial.lines, groups: initial.groups} : {}),
+            chapterTitles: chapterTitles(projectRoot),
+            registry: buildRegistry([]),
+            marks: buildMarkRegistry(PLOT_MARKS.map(({id, ...declaration}) => ({plugin: "nbook.plot", declaration: {...declaration, id}}))),
+            records: buildRecordRegistry(PLOT_RECORDS.map(({id, ...declaration}) => ({plugin: "nbook.plot", declaration: {...declaration, id}}))),
+            diagnostics: buildDiagnosticRegistry([]),
+        },
+    );
+    if ("code" in opened) throw new Error(`WorldService open failed: ${opened.code}`);
+    closers.push(() => opened.stop());
+
+    const canon: Pick<CanonProject, "snapshot" | "reloadBinder"> = {
+        snapshot: async () => opened.snapshot(),
+        reloadBinder: async () => {
+            const read = await readBinder(projectRoot);
+            await opened.setChapters(
+                read.ok ? read.chapters : "invalid",
+                read.ok ? read.lines : undefined,
+                chapterTitles(projectRoot),
+                read.ok ? read.groups : undefined,
+            );
+        },
+    };
+    const warnings: string[] = [];
+    const manager = new BinderManager(projectRoot, canon, (event, detail) => warnings.push(`${event}:${detail}`));
+    return {projectRoot, binderDir, service: opened, manager, warnings};
+}
+
+describe("活页夹章卷读写与安全删除（plot.beats 输出 17）", () => {
+    test("空书新建章、改名同步章节文件名、调序与撤销补偿", async () => {
+        const fx = await openBinderFixture("empty-book");
+
+        // 1. 空书新建第 1 章与第 2 章
+        const c1 = await fx.manager.createChapter({title: "初入星城"});
+        expect(c1.ok).toBe(true);
+        if (!c1.ok) return;
+        expect(c1.value.chapterId).toBe("1");
+        expect(fx.service.chapters().items.map((c) => ({id: c.id, title: c.title}))).toEqual([{id: "1", title: "初入星城"}]);
+
+        const c2 = await fx.manager.createChapter({title: "夜雨敲门", afterChapterId: "1"});
+        expect(c2.ok).toBe(true);
+        if (!c2.ok) return;
+        expect(c2.value.chapterId).toBe("2");
+        expect(fx.service.chapters().items.map((c) => c.id)).toEqual(["1", "2"]);
+
+        // 2. 改名同步 binder.xml 与文件名
+        const renamed = await fx.manager.renameChapter("2", "骤雨惊雷");
+        expect(renamed.ok).toBe(true);
+        if (!renamed.ok) return;
+        expect(fx.service.chapters().items.find((c) => c.id === "2")?.title).toBe("骤雨惊雷");
+        const diskNames = await readdir(fx.binderDir);
+        expect(diskNames).toContain("00002-骤雨惊雷.md");
+        expect(diskNames).not.toContain("00002-夜雨敲门.md");
+
+        // 3. 调序把第 2 章挪到第 1 章之前
+        const moved = await fx.manager.moveChapter({chapterId: "2", beforeChapterId: "1"});
+        expect(moved.ok).toBe(true);
+        if (!moved.ok) return;
+        expect(fx.service.chapters().items.map((c) => c.id)).toEqual(["2", "1"]);
+
+        // 4. 依次撤销调序、改名、建第 2 章
+        expect((await fx.manager.restoreBinder(moved.value.beforeXml, moved.value.fileUndo)).ok).toBe(true);
+        expect(fx.service.chapters().items.map((c) => c.id)).toEqual(["1", "2"]);
+
+        expect((await fx.manager.restoreBinder(renamed.value.beforeXml, renamed.value.fileUndo)).ok).toBe(true);
+        expect(fx.service.chapters().items.find((c) => c.id === "2")?.title).toBe("夜雨敲门");
+
+        expect((await fx.manager.restoreBinder(c2.value.beforeXml, c2.value.fileUndo)).ok).toBe(true);
+        expect(fx.service.chapters().items.map((c) => c.id)).toEqual(["1"]);
+        expect(await readdir(fx.binderDir)).not.toContain("00002-夜雨敲门.md");
+    });
+
+    test("卷的新建/改名/调序/跨卷移章与非空拒收 volume-not-empty，保留章节 worldline 与 segment", async () => {
+        const xml = `<binder nextId="4">
+  <chapter id="1" title="序幕" line="r1">
+    <segment from="5" line="main"/>
+  </chapter>
+  <chapter id="2" title="出发"/>
+</binder>\n`;
+        const fx = await openBinderFixture("volumes", xml, {
+            "00001-序幕.md": "",
+            "00002-出发.md": "",
+        });
+
+        // 在扁平书里建第二卷：原有根级章归入首卷「正文」，新建空卷「卷二」
+        const v2 = await fx.manager.createVolume({title: "卷二 远行"});
+        expect(v2.ok).toBe(true);
+        if (!v2.ok) return;
+        expect(fx.service.chapters().groups).toEqual([
+            {kind: "group", title: "正文", children: [{kind: "chapter", id: "1"}, {kind: "chapter", id: "2"}]},
+            {kind: "group", title: "卷二 远行", children: []},
+        ]);
+
+        // 删非空卷被拒 volume-not-empty
+        const delNonEmpty = await fx.manager.deleteVolume(0);
+        expect(delNonEmpty.ok).toBe(false);
+        if (!delNonEmpty.ok) expect(delNonEmpty.code).toBe("volume-not-empty");
+
+        // 把第 2 章挪进卷二，重命名卷一，确认第 1 章的 line 和 segment 完好保留
+        const moveToV2 = await fx.manager.moveChapter({chapterId: "2", volumeIndex: 1, beforeChapterId: null});
+        expect(moveToV2.ok).toBe(true);
+        const renameV1 = await fx.manager.renameVolume(0, "卷一 启程");
+        expect(renameV1.ok).toBe(true);
+
+        const parsed = parseBinder(await readFile(join(fx.binderDir, BINDER_MANIFEST), "utf8"));
+        expect(parsed.ok).toBe(true);
+        if (parsed.ok) {
+            expect(parsed.lines.get("1")).toEqual([{from: 1, line: "r1"}, {from: 5, line: "main"}]);
+            expect(parsed.groups).toEqual([
+                {kind: "group", title: "卷一 启程", children: [{kind: "chapter", id: "1"}]},
+                {kind: "group", title: "卷二 远行", children: [{kind: "chapter", id: "2"}]},
+            ]);
+        }
+
+        // 把第 2 章挪回卷一后再删空卷二成功
+        await fx.manager.moveChapter({chapterId: "2", volumeIndex: 0, beforeChapterId: null});
+        const delEmpty = await fx.manager.deleteVolume(1);
+        expect(delEmpty.ok).toBe(true);
+        expect(fx.service.chapters().groups).toHaveLength(1);
+    });
+
+    test("验收 6 & 验收 9：有正文或生效正文讲述拒收 chapter-not-empty；仅细纲或失联正文讲述可成对删章并按相反顺序撤销回来", async () => {
+        const xml = `<binder nextId="4">
+  <chapter id="1" title="有正文"/>
+  <chapter id="2" title="只有细纲"/>
+  <chapter id="3" title="正文已清空"/>
+</binder>\n`;
+        const fx = await openBinderFixture("delete-paired", xml, {
+            "00001-有正文.md": "第一段正文：风信子推门走进雨夜。\n",
+            "00002-只有细纲.md": "",
+            "00003-正文已清空.md": "早已从第 3 章正文删掉的句子。\n",
+        });
+
+        // 写入三条拍：p1 在第 1 章有生效正文讲述；p2 在第 2 章有细纲讲述；p3 先在第 3 章有正文讲述，随后清空第 3 章正文使其失联
+        const pub = await fx.service.publish({
+            requestId: "seed-beats",
+            by: {kind: "author"},
+            what: "edit",
+            title: "建初始拍与讲述",
+            baseVersion: fx.service.status().version,
+            puts: [
+                {
+                    ref: {kind: "change", id: "tmp:p1"},
+                    after: {
+                        id: "tmp:p1",
+                        text: "风信子进门",
+                        status: "active",
+                        involves: [],
+                        by: {kind: "author"},
+                        patches: [],
+                        told: [{source: "chapter", chapter: "1", order: 1, quote: "风信子推门走进雨夜"}],
+                    },
+                },
+                {
+                    ref: {kind: "change", id: "tmp:p2"},
+                    after: {
+                        id: "tmp:p2",
+                        text: "整理线索",
+                        status: "active",
+                        involves: [],
+                        by: {kind: "author"},
+                        patches: [],
+                        told: [{source: "outline", chapter: "2", order: 1, anchor: "整理线索"}],
+                    },
+                },
+                {
+                    ref: {kind: "change", id: "tmp:p3"},
+                    after: {
+                        id: "tmp:p3",
+                        text: "旧句已删",
+                        status: "active",
+                        involves: [],
+                        by: {kind: "author"},
+                        patches: [],
+                        told: [{source: "chapter", chapter: "3", order: 1, quote: "早已从第 3 章正文删掉的句子"}],
+                    },
+                },
+            ],
+        });
+        if (!pub.ok) throw new Error(`publish failed: ${JSON.stringify(pub)}`);
+        expect(pub.ok).toBe(true);
+
+        // 清空第 3 章正文并通知世界重读，使 p3 的正文讲述变为失联（验收 9）
+        await writeFile(join(fx.binderDir, "00003-正文已清空.md"), "   \n", "utf8");
+        fx.service.textChanged("3");
+
+        // 1. 删有正文的第 1 章：被拒 chapter-not-empty
+        const checkCh1 = await fx.manager.checkChapterDeletable("1");
+        expect(checkCh1.ok).toBe(false);
+        if (!checkCh1.ok) expect(checkCh1.code).toBe("chapter-not-empty");
+
+        const worldCheckCh1 = composeClearChapterTellings({view: fx.service.snapshot().view, chapters: ["1", "2", "3"]}, "1");
+        expect(worldCheckCh1.ok).toBe(false);
+        if (!worldCheckCh1.ok) expect(worldCheckCh1.code).toBe("chapter-not-empty");
+
+        // 2. 删只有细纲的第 2 章（先世界去讲述 -> 再活页夹删章）
+        expect((await fx.manager.checkChapterDeletable("2")).ok).toBe(true);
+        const clearCh2 = composeClearChapterTellings({view: fx.service.snapshot().view, chapters: ["1", "2", "3"]}, "2");
+        expect(clearCh2.ok).toBe(true);
+        if (!clearCh2.ok) return;
+        expect(clearCh2.puts.length).toBe(1);
+        const worldPub2 = await fx.service.publish({
+            requestId: "del-ch2-world",
+            by: {kind: "author"},
+            what: "edit",
+            title: "删章（清空讲述）",
+            baseVersion: fx.service.status().version,
+            puts: clearCh2.puts,
+        });
+        expect(worldPub2.ok).toBe(true);
+        if (!worldPub2.ok) return;
+        const binderDel2 = await fx.manager.deleteChapter("2");
+        expect(binderDel2.ok).toBe(true);
+        if (!binderDel2.ok) return;
+        expect(fx.service.chapters().items.map((c) => c.id)).toEqual(["1", "3"]);
+        const p2AfterDel = fx.service.snapshot().view.object({kind: "change", id: pub.ids["tmp:p2"]!});
+        expect(p2AfterDel && "told" in p2AfterDel ? p2AfterDel.told : []).toHaveLength(0);
+
+        // 相反顺序撤销：先恢活页夹 -> 再还原世界修订，章与细纲讲述都回来
+        const restoreCh2 = await fx.manager.restoreBinder(binderDel2.value.beforeXml, binderDel2.value.fileUndo);
+        expect(restoreCh2.ok).toBe(true);
+        const revertWorld2 = await fx.service.revert(
+            worldPub2.revision.id,
+            false,
+            {
+                requestId: "undo-del-ch2-world",
+                by: {kind: "author"},
+                title: "撤销删章",
+            },
+        );
+        if (!revertWorld2.ok) throw new Error(`revertWorld2 failed: ${JSON.stringify(revertWorld2)}`);
+        expect(revertWorld2.ok).toBe(true);
+        expect(fx.service.chapters().items.map((c) => c.id)).toEqual(["1", "2", "3"]);
+        const p2Restored = fx.service.snapshot().view.object({kind: "change", id: pub.ids["tmp:p2"]!});
+        expect(p2Restored && "told" in p2Restored ? p2Restored.told : []).toHaveLength(1);
+
+        // 3. 验收 9：第 3 章正文已清空、只剩失联正文讲述时，可成对删章并去掉失联讲述
+        expect((await fx.manager.checkChapterDeletable("3")).ok).toBe(true);
+        const clearCh3 = composeClearChapterTellings({view: fx.service.snapshot().view, chapters: ["1", "2", "3"]}, "3");
+        expect(clearCh3.ok).toBe(true);
+        if (!clearCh3.ok) return;
+        expect(clearCh3.puts.length).toBe(1);
+        const worldPub3 = await fx.service.publish({
+            requestId: "del-ch3-world",
+            by: {kind: "author"},
+            what: "edit",
+            title: "删章（清空失联讲述）",
+            baseVersion: fx.service.status().version,
+            puts: clearCh3.puts,
+        });
+        expect(worldPub3.ok).toBe(true);
+        const binderDel3 = await fx.manager.deleteChapter("3");
+        expect(binderDel3.ok).toBe(true);
+        expect(fx.service.chapters().items.map((c) => c.id)).toEqual(["1", "2"]);
+        const p3AfterDel = fx.service.snapshot().view.object({kind: "change", id: pub.ids["tmp:p3"]!});
+        expect(p3AfterDel && "told" in p3AfterDel ? p3AfterDel.told : []).toHaveLength(0);
+    });
+});

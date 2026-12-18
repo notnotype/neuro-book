@@ -380,3 +380,49 @@ export function composeToggleSceneBreak(
 
     return {ok: true, puts: stage.puts(), receipt: {}};
 }
+
+/**
+ * 删章前的世界侧清理（docs/specs/plot/beats.md 输出 17、验收 6、验收 9）：
+ * - 只要该章存在任一条生效的正文讲述（`source === "chapter"` 且 `located.kind === "found"`），拒收 `chapter-not-empty`；
+ * - 否则在同一次原子修订里移除该章上全部细纲讲述与失联的正文讲述（不改拍的先后 `at`）；
+ * - 若该章在世界里本来就没有讲述，返回 `noop: true`（调用方跳过世界写入，直接删除活页夹中的章）。
+ */
+export function composeClearChapterTellings(ctx: BeatWriteContext, chapter: string): BeatComposeResult {
+    const {view} = ctx;
+    const effectiveSet = new Set(
+        effectiveTellings(view)
+            .filter((item) => item.owner.kind === "change" && item.located.kind === "found")
+            .map((item) => `${item.owner.id}:${item.telling.id}`),
+    );
+
+    const removals = new Map<string, Set<string>>();
+    for (const change of view.allChanges()) {
+        if (change.status === "undone") continue;
+        for (const t of change.told) {
+            if (t.edge !== undefined || t.chapter !== chapter) continue;
+            if (t.source !== "chapter" && t.source !== "outline") continue;
+            if (t.source === "chapter" && effectiveSet.has(`${change.id}:${t.id}`)) {
+                return failCompose("chapter-not-empty", {chapter, reason: "has-written-telling", change: change.id, telling: t.id});
+            }
+            let set = removals.get(change.id);
+            if (set === undefined) {
+                set = new Set();
+                removals.set(change.id, set);
+            }
+            set.add(t.id);
+        }
+    }
+
+    if (removals.size === 0) {
+        return {ok: true, puts: [], receipt: {noop: true}};
+    }
+
+    const stage = new WriteStage(view);
+    for (const [changeId, removeIds] of removals) {
+        const draft = stage.change(changeId);
+        if (draft === null) continue;
+        draft.told = draft.told.filter((t) => !removeIds.has(t.id));
+    }
+
+    return {ok: true, puts: stage.puts(), receipt: {}};
+}

@@ -54,6 +54,8 @@ export interface WorldHost {
     setTime(raw: {readonly calendar: unknown; readonly fuzzy: unknown; readonly dayOne?: unknown}): void;
     /** 用宿主进程内临时密钥签发浏览器 `via: "confirm"` 授权；未配置 `projectId` 时未提供。 */
     readonly signBrowserConfirm?: (input: BrowserConfirmSignInput) => readonly Authorization[];
+    /** 立刻重读活页夹清单与章节标题并同步给世界服务（剧情插件修改活页夹后调用）。 */
+    reloadBinder(): Promise<void>;
     stop(): Promise<void>;
 }
 
@@ -174,12 +176,14 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
         return schedule;
     };
 
-    const reloadBinder = settled(async (current) => {
+    const syncBinderNow = async (current: WorldService) => {
+        if (binderWatcher === null) watchBinder();
         const read = await readBinder(root);
         if (!read.ok) record("warn", "canon.binder.invalid", `活页夹清单坏了，保持原来的章序：${read.detail}`);
         // 标题取自章节文件名：改名也走这里（活页夹目录里任何变化都会重读清单），标题变了由世界服务发 `inputChanged`。
         await current.setChapters(read.ok ? read.chapters : "invalid", read.ok ? read.lines : undefined, chapterTitles(root), read.ok ? read.groups : undefined);
-    });
+    };
+    const reloadBinder = settled(syncBinderNow);
     const absorb = settled((current) => current.externalChanged());
 
     // 章节文件变了：通知世界服务重读那一章的正文（canon.project 输出 25）。文件名认不出章（或平台不给文件名）时重读全部。
@@ -366,6 +370,11 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
             service?.reportDataVersion(plugin, dataVersion);
         },
         ...(signer === null ? {} : {signBrowserConfirm: signer.signBrowserConfirm}),
+        reloadBinder: async () => {
+            const current = await ready();
+            if ("code" in current || stopped) return;
+            await syncBinderNow(current);
+        },
         stop: async () => {
             for (const timer of timers) clearTimeout(timer);
             timers.clear();

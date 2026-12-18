@@ -198,6 +198,7 @@ export const canonProjectPlugin: PluginDefinition = {
                             const service = await host.ready();
                             if (!("code" in service)) service.denyView(who, method);
                         },
+                        reloadBinder: () => host.reloadBinder(),
                     };
                     owned.set(facade, holdings);
                     return facade;

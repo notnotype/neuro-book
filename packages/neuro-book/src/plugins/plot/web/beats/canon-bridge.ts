@@ -606,14 +606,24 @@ export function projectToBeatState(
             const resolvedPov = rawPov ? resolveRecord(perspectiveMap, rawPov) : null;
             const perspectiveId = resolvedPov && resolvedPov.state !== "deleted" ? resolvedPov.record.id : "";
             const isEffectiveWritten = t.source === "chapter" && item?.located.kind === "found";
+            const isLostProse = t.source === "chapter" && !isEffectiveWritten;
+            const lostReason = isLostProse
+                ? (item?.located.kind === "missing"
+                    ? "正文里找不到原句（已失联）"
+                    : item?.located.kind === "ambiguous"
+                        ? "正文里匹配到多处原句（已失联）"
+                        : "正文原句已失联")
+                : undefined;
             tellings.push({
                 id: t.id,
                 beatId: c.id,
                 chapterId: t.chapter,
                 order: t.order ?? 1,
                 perspectiveId,
-                written: isEffectiveWritten || (t.source === "chapter" && snapshot.writtenBeatIds.has(c.id)),
+                source: t.source,
+                written: isEffectiveWritten,
                 writtenEffective: isEffectiveWritten,
+                ...(lostReason === undefined ? {} : {lostReason}),
                 flashback: item?.class === "flashback",
                 breakBefore: explicitSceneBreakOf(t),
             });
@@ -762,10 +772,32 @@ export function formatBeatFailure(failure: BeatComposeFailure | CanonFailure, sn
             return "这几拍现在不能合成一场";
         case "telling-written":
             return "这一处已写进正文";
-        case "perspective-in-use":
+        case "chapter-not-empty": {
+            const innerDetail = (failure as {readonly detail?: {readonly detail?: string} | string}).detail;
+            if (typeof innerDetail === "object" && innerDetail !== null && typeof innerDetail.detail === "string" && innerDetail.detail.trim() !== "") {
+                return innerDetail.detail;
+            }
+            if (params?.reason === "has-written-telling") return "这一章有已写进正文的讲述，不能删除";
+            return "这一章已有正文或已写进正文的讲述，不能删除";
+        }
+        case "volume-not-empty":
+            return "这一卷里还有章，不能删除";
+        case "perspective-in-use": {
+            const count = typeof params?.count === "number" ? params.count : 0;
+            const earliest = typeof params?.earliestChapter === "string" ? params.earliestChapter : null;
+            const idx = earliest && snapshot ? snapshot.chapters.findIndex((c) => c.id === earliest) : -1;
+            if (count > 0 && idx >= 0) return `第 ${idx + 1} 章等 ${count} 段用着这个视角`;
+            if (count > 0) return `有 ${count} 段讲述用着这个视角`;
             return "仍有讲述在使用这个视角";
+        }
         case "perspective-chapters":
             return "视角的开始或退役章不合法";
+        case "invalid-telling": {
+            const inner = (failure as {readonly detail?: unknown; readonly message?: unknown}).detail;
+            const msg = typeof inner === "string" ? inner : "";
+            if (msg.includes("written-telling-moved")) return "已写进正文，只能在本章里挪";
+            return msg || "这一处讲述不能这样修改";
+        }
         case "name-taken":
             return typeof params?.name === "string" ? `已有叫「${params.name}」的项` : "名字已被占用";
         case "label-unknown":

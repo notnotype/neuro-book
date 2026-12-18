@@ -16,6 +16,7 @@ import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {CANON_BUDGET_BYTES, canonProjectKey, encodedBytes} from "nbook/plugins/canon/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import type {CanonProject} from "nbook/plugins/canon/shared/contracts";
+import {currentProjectKey} from "nbook/shared/projects";
 
 import {isPositionFailure} from "../core/change-index";
 import {beatCheckDiagnostics, causalCheckMatches} from "../core/beats/checks";
@@ -45,6 +46,7 @@ import {plotModelContract} from "../shared/model";
 import {InstructionSnapshotSchema, plotInstructionsContract, type InstructionSnapshot} from "../shared/instructions";
 import {remoteCheckModels} from "./check-models";
 import {createChecks, writeBackDependencies} from "./checks";
+import {BinderManager} from "./binder";
 import {PlacementStore, remoteBeatsPlacement} from "./placement";
 import {PlotStore, type ChapterTable} from "./store";
 
@@ -197,17 +199,19 @@ export const plotProjectPlugin: PluginDefinition = {
         id: "project",
         location: "project",
         activationEvents: ["onStartup"],
-        dependencies: [{key: canonProjectKey}, {key: storageKey}, {key: diagnosticsKey}],
+        dependencies: [{key: canonProjectKey}, {key: storageKey}, {key: diagnosticsKey}, {key: currentProjectKey}],
         remoteProvides: [plotWorldContract, plotInstructionsContract, plotChecksContract, plotAuthorContract, plotBeatsContract],
         activate: async (context) => {
             const canon = context.services.require(canonProjectKey);
             const diagnostics = context.services.require(diagnosticsKey);
+            const currentProject = context.services.require(currentProjectKey);
             const warn = (event: string, detail: string) => void diagnostics.record({level: "warn", event, message: detail, source: {plugin: descriptor.id}});
             // 落盘的表（这个项目实例的所有调用方与诊断计算共用，放在闭包里，不放模块级：同一进程里可以有几个项目）。读完才登记：读完之前
             // 剧情的诊断是“不完整”，不是“查过，没有发现”。读不出来时依赖这几张表的诊断不登记，一直标“不完整”。
             const storage = context.services.require(storageKey);
             const store = new PlotStore(storage, warn);
             const placementStore = new PlacementStore(storage, warn);
+            const binderManager = new BinderManager(currentProject.root, canon, warn);
             const instructions = store.table<InstructionSnapshot>({key: "plot-instruction", shape: 1, schema: InstructionSnapshotSchema});
             const selfReports = store.table<SelfReport>({key: "plot-self-report", shape: 1, schema: SelfReportSchema});
             const records = store.table<CheckRecord>({key: "plot-check", shape: 2, schema: CheckRecordSchema});
@@ -327,7 +331,7 @@ export const plotProjectPlugin: PluginDefinition = {
                 events: {},
             }));
             const authorRemote = provideRemote(plotAuthorContract, () => remoteAuthor(canon));
-            const beatsRemote = provideRemote(plotBeatsContract, () => remoteBeatsPlacement(placementStore));
+            const beatsRemote = provideRemote(plotBeatsContract, () => remoteBeatsPlacement(placementStore, binderManager));
             return {remote: [remote, instructionsRemote, checksRemote, authorRemote, beatsRemote]};
         },
     })],

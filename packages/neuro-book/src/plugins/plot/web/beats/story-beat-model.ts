@@ -144,9 +144,13 @@ export interface Telling {
     /** 章里第几，从 1 起。 */
     readonly order: number;
     readonly perspectiveId: string;
+    /** 内核讲述来源：正文或细纲。 */
+    readonly source?: "chapter" | "outline";
     readonly written: boolean;
     /** 来源是正文且在当前正文里生效定位（plot.beat-editor 输出 6：生效正文讲述不可“不讲了”）。 */
     readonly writtenEffective?: boolean;
+    /** 失联的正文讲述原因（plot.chapter-arrange 输出 5）。 */
+    readonly lostReason?: string;
     /** 内核讲述主序判定的补叙。 */
     readonly flashback?: boolean;
     /** 这次讲述前面有分场。 */
