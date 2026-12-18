@@ -166,8 +166,8 @@ export function waitFor<T>(label: string, probe: () => T | Promise<T>, timeoutMs
 
 /** 经调试端口连上产品页面（`http://127.0.0.1:<端口>/` 的那个，不是启动页）。 */
 /**
- * 首次启动向导（docs/specs/runtime/desktop-shell.md 输出 34）：冒烟用的是新的状态根，桌面版第一次打开时它以模态框盖住页面，
- * 命令面板、点击都到不了下面。等它出现、按“跳过”、等它关掉。只在确知会出现时调（新状态根上第一次打开），否则会等到超时。
+ * 首次引导（docs/specs/onboarding/first-run.md 输出 1）：冒烟用的是新的状态根，桌面版第一次打开时它以模态框盖住页面，
+ * 命令面板、点击都到不了下面。等它出现、在第一步按“跳过引导”（`data-first-run-secondary`）、等它关掉。只在确知会出现时调（新状态根上第一次打开），否则会等到超时。
  */
 export async function skipFirstRun(page: Page, log: (line: string) => void): Promise<void> {
     const wizard = page.locator("[data-first-run-wizard]");
@@ -178,7 +178,7 @@ export async function skipFirstRun(page: Page, log: (line: string) => void): Pro
     const covered = await skip.click({timeout: 5_000}).then(() => false, () => true);
     if (covered) await skip.dispatchEvent("click");
     await wizard.waitFor({state: "detached", timeout: 30_000});
-    log(`✓ 首次启动向导：出现了，按“跳过”关掉${covered ? "（按钮被别的元素盖住，直接派发了点击）" : ""}`);
+    log(`✓ 首次引导：出现了，按“跳过引导”关掉${covered ? "（按钮被别的元素盖住，直接派发了点击）" : ""}`);
 }
 
 export async function connectPage(port: number, webViewData: string, timeoutMs = 120_000): Promise<{browser: Browser; page: Page}> {
