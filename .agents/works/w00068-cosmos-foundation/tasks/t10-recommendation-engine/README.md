@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t10-recommendation-engine
-status: active
+status: done
 updated: 2026-12-18
 ---
 
