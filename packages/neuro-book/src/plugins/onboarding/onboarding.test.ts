@@ -100,7 +100,7 @@ function fakeDesktop() {
         commit: () => new Promise((resolve) => commits.push(resolve)),
         openPlace: () => undefined,
     };
-    return {service, commits, begun, loaded: () => loaded};
+    return {service, view, commits, begun, loaded: () => loaded};
 }
 
 /** 遥测交出的那一步：`commit()` 挂着，等用例 `settle`；`reset()` 的次数与报给遥测的结果按顺序记下。 */
@@ -455,7 +455,7 @@ describe("收尾", () => {
         const h = await harness({telemetry: t.telemetry});
         await walkTo(h, 5);
         h.onboarding.finish();
-        h.desktop.service.view.value = {...h.desktop.service.view.value, message: {kind: "not-saved", item: "terminalCommand", cause: "write-failed"}};
+        h.desktop.view.value = {...h.desktop.view.value, message: {kind: "not-saved", item: "terminalCommand", cause: "write-failed"}};
         h.desktop.commits[0]!({ok: false});
         await waitUntil("忙完", () => !h.onboarding.view.value.busy);
         expect(h.onboarding.view.value.open).toBe(true);
