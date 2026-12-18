@@ -176,7 +176,7 @@ const onKeydown = (event: KeyboardEvent): void => {
             </button>
         </template>
 
-        <!-- 看一眼就关的说明：不挡引导以外的页面，进行中的内容留在下面 -->
+        <!-- 挡页面：只看，三步说明看一眼就关，关掉后回到进行中的这一步 -->
         <ModalDialog
             :open="guideOpen"
             size="md"
