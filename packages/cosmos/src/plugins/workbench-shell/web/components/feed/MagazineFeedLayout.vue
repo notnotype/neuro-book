@@ -87,7 +87,7 @@ function open(card: FeedCard, event: Event): void {
 
         <section v-if="stories.length > 0" class="flex flex-col gap-4">
             <h2 v-if="hero !== null" class="cosmos-serif text-lg">{{ text.t("front.band") }}</h2>
-            <TransitionGroup name="cosmos-feed" tag="div" class="relative grid grid-cols-3 gap-5 max-[1260px]:grid-cols-2 max-[860px]:grid-cols-1" @before-leave="pin">
+            <TransitionGroup name="cosmos-feed" tag="div" class="relative grid grid-cols-3 gap-[var(--cosmos-grid-gap,20px)] max-[1260px]:grid-cols-2 max-[860px]:grid-cols-1" @before-leave="pin">
                 <div v-for="(card, index) in stories" :key="feedCardKey(card)" class="grid min-w-0">
                     <!-- 进场动画放内层：列表项自己带 CSS 动画时，`TransitionGroup` 就不做补位滑动了 -->
                     <div class="cosmos-enter grid min-w-0" :style="{'--cosmos-stagger': Math.min(index + 3, 8)}">

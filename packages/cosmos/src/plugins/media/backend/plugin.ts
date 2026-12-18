@@ -39,6 +39,23 @@ function createMediaRoutes(service: CosmosMediaService): Hono<{Bindings: HttpRou
         });
     });
 
+    app.get("/stats", (c) => {
+        return c.json(service.stats());
+    });
+
+    app.post("/prune", async (c) => {
+        let maxAgeDays = 30;
+        try {
+            const body = (await c.req.json()) as Record<string, unknown>;
+            if (typeof body?.maxAgeDays === "number" && Number.isFinite(body.maxAgeDays) && body.maxAgeDays >= 0) {
+                maxAgeDays = body.maxAgeDays;
+            }
+        } catch {
+            // 无 body 时使用默认 30 天
+        }
+        return c.json(service.pruneExpired({maxAgeDays}));
+    });
+
     return app;
 }
 

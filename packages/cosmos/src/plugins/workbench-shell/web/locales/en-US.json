@@ -313,26 +313,38 @@
         "healthBadge": "{{online}}/{{total}} ready",
         "vaultTitle": "Local vault locked",
         "vaultSub": "AES-256 · Local disk only",
+        "themeSystem": "Auto",
         "themeLight": "Paper light",
+        "themeLightShort": "Light",
         "themeDark": "Night dark",
+        "themeDarkShort": "Dark",
         "syncAll": "Sync all now",
         "syncState": "Synced to local state",
         "section": {
             "channels": "Channels & Sources",
             "channelsDesc": "Manage Bilibili QR login, encrypted X session, local QQ loopback, and RSS / RSSHub feeds.",
+            "network": "Network & Proxy",
+            "networkDesc": "Configure global outbound proxy, encrypted credentials, per-channel routing, and latency checks.",
             "models": "Models & Encrypted Keys",
             "modelsDesc": "Configure model endpoint and encrypted API key stored locally only.",
             "watchdog": "Watchdog & Email Alerts",
             "watchdogDesc": "Manage live watchdog rules and SMTP alert delivery.",
-            "profile": "Profile & Appearance",
-            "profileDesc": "Edit PROFILE.md directly, manage daily micro-apps, and switch light or dark studio themes."
+            "appearance": "Appearance & Typography",
+            "appearanceDesc": "Pick curated light/dark paper themes, UI scale, font presets, custom local fonts, and reading layout.",
+            "profile": "Memory Docs & Profile",
+            "profileDesc": "Edit PROFILE.md, notes.md, and vocab.md with the paper-ink dual-mode Markdown editor.",
+            "maintenance": "Data & Maintenance",
+            "maintenanceDesc": "Inspect local storage usage, prune expired image cache, sync all channels, and export memory backups."
         },
         "navSub": {
             "channels": "{{bili}} · {{rss}} RSS",
+            "networkSystem": "Env proxy · Loopback direct",
             "modelsReady": "Set · {{model}}",
             "modelsUnset": "No model configured",
             "watchdog": "{{rules}} rules · {{smtp}}",
-            "profile": "PROFILE.md · Theme"
+            "profile": "PROFILE / notes / vocab",
+            "maintenanceDefault": "Cache · Sync · Backup",
+            "maintenanceCounts": "{{items}} items · {{media}} media"
         },
         "platform": {
             "tabsLabel": "Platform switcher",
@@ -493,15 +505,41 @@
             "smtpProbeBad": "Probe failed ({{code}})"
         },
         "profile": {
-            "editorTitle": "Reader Profile · PROFILE.md",
-            "editorSubtitle": "Guides front-page ranking and Research Bot context",
-            "syncedBadge": "{{lines}} lines · Local file",
+            "editorTitle": "Local Memory Docs · Paper-Ink Markdown Editor",
+            "editorSubtitle": "Drives front-page ranking, research excerpts, and daily vocabulary (lazy-loaded nb-markdown kernel)",
+            "syncedBadge": "Synced · {{lines}} lines",
             "dirtyBadge": "Unsaved edits",
+            "statsBadge": "{{chars}} chars · {{lines}} lines",
+            "filesTabLabel": "Switch memory file",
+            "saveShortcutHint": "Press Ctrl+S / Cmd+S to save",
+            "toolbarLabel": "Markdown formatting toolbar",
+            "modeSwitchLabel": "Editor mode switcher",
+            "modeWysiwyg": "WYSIWYG",
+            "modeSource": "Markdown Source",
+            "sourceModeHint": "Plain Markdown source mode for verbatim editing",
+            "editorPlaceholder": "Write your reader profile, research notes, or vocabulary…",
+            "toolH1": "Heading 1",
+            "toolH2": "Heading 2",
+            "toolH3": "Heading 3",
+            "toolBold": "Bold",
+            "toolItalic": "Italic",
+            "toolCode": "Inline code",
+            "toolBulletList": "Bullet list",
+            "toolOrderedList": "Ordered list",
+            "toolQuote": "Blockquote",
+            "toolCodeBlock": "Code block",
+            "toolLink": "Insert or edit link",
+            "toolUndo": "Undo",
+            "toolRedo": "Redo",
+            "applyLink": "Apply link",
+            "removeLink": "Remove link",
+            "writeError": "Some document nodes cannot be serialized back to Markdown; switch to Source mode to inspect.",
             "domainsLabel": "Synced interest domains",
-            "noDomains": "No domains recorded yet. Edit PROFILE.md below or rerun setup.",
-            "appendHint": "+ Append interest",
+            "domainsSubtitle": "Parsed live from PROFILE.md for feed ranking and Research Bot",
+            "noDomains": "No domains recorded yet. Edit PROFILE.md above or rerun setup.",
+            "appendHint": "+ Append starter line",
             "reloadBtn": "Reload",
-            "saveBtn": "Save PROFILE.md",
+            "saveBtn": "Save current file",
             "microTitle": "Daily Micro-Apps & Setup",
             "microSubtitle": "Open daily vocabulary practice or rerun two-stage onboarding",
             "vocabTitle": "Daily 3D Word Cards",
@@ -516,6 +554,185 @@
             "lightCardDesc": "Linen frame × cotton paper island",
             "darkCardTitle": "Night Darkroom · Dark",
             "darkCardDesc": "Obsidian frame × soft pine accent"
+        },
+        "appearance": {
+            "themesTitle": "Curated Paper-Ink Themes & Motion",
+            "themesSubtitle": "Five daylight and darkroom palettes synced with the safe HTML brief sandbox",
+            "modeLabel": "Color scheme strategy",
+            "mode": {
+                "system": "System",
+                "light": "Light",
+                "dark": "Dark"
+            },
+            "lightGroup": "Daylight Paper Themes (3)",
+            "darkGroup": "Darkroom Ink Themes (2)",
+            "activeBadge": "Active",
+            "theme": {
+                "warm-paper": {
+                    "title": "Warm Paper",
+                    "desc": "Linen frame × cotton white × pine ink (default)"
+                },
+                "xuan-parchment": {
+                    "title": "Xuan Parchment",
+                    "desc": "Warm archival xuan paper × ochre seal accent"
+                },
+                "editorial-mist": {
+                    "title": "Editorial Mist",
+                    "desc": "Crisp mist newsprint × slate-blue ink"
+                },
+                "warm-vinyl": {
+                    "title": "Warm Vinyl",
+                    "desc": "Warm charcoal darkroom × soft pine (default)"
+                },
+                "deep-pine": {
+                    "title": "Deep Pine Night",
+                    "desc": "Quiet forest-pine darkroom × emerald highlight"
+                }
+            },
+            "motionTitle": "Motion Preference",
+            "motionDesc": "Adjust island transition and card animation timing; overrides system reduced motion",
+            "motion": {
+                "standard": "Standard",
+                "reduced": "Reduced"
+            },
+            "typographyTitle": "Interface Scale & Font Families",
+            "typographySubtitle": "Global UI scale, CJK+Latin font presets, and local font override persisted locally",
+            "resetBtn": "Reset defaults",
+            "uiSizeTitle": "Global Interface Font Scale",
+            "uiSizeDesc": "Elevates settings and gallery card text to a comfortable reading ratio",
+            "uiSize": {
+                "standard": "Standard (14px)",
+                "comfortable": "Comfortable (15px · Rec)",
+                "relaxed": "Relaxed (16px)"
+            },
+            "fontPreset": {
+                "sans": {
+                    "title": "Modern Sans",
+                    "desc": "Clean geometric sans for UI & CJK"
+                },
+                "editorial": {
+                    "title": "Editorial Serif",
+                    "desc": "Serif display titles + crisp sans body"
+                },
+                "book-serif": {
+                    "title": "Book Serif",
+                    "desc": "All-serif literary reading atmosphere"
+                },
+                "mono": {
+                    "title": "Crisp Mono",
+                    "desc": "Monospace aesthetic for technical briefs"
+                }
+            },
+            "customFontLabel": "Custom installed local font (leave blank to use preset)",
+            "customFontPlaceholder": "e.g. LXGW WenKai, Noto Serif SC, Inter",
+            "customFontApply": "Apply font",
+            "customFontClear": "Clear custom",
+            "previewTag": "Live Typography Preview",
+            "previewHeading": "Morning Editorial: Local-First Intelligence in Paper & Ink",
+            "previewBody": "Cosmos gathers RSS, Bilibili, X, and personal research memory on a calm paper surface. The quick brown fox jumps over 1280 local-first notes with balanced rhythm.",
+            "readingTitle": "Deep Reading & Gallery Layout",
+            "readingSubtitle": "Fine-tune reading body size, line height, measure width, and feed card density",
+            "readingSizeLabel": "Reading Body Size (15px–22px)",
+            "lineHeightLabel": "Reading Line Height",
+            "lineHeight": {
+                "compact": "Compact (1.6)",
+                "comfortable": "Comfortable (1.75)",
+                "relaxed": "Relaxed (1.9)"
+            },
+            "widthLabel": "Reading Measure Width",
+            "width": {
+                "focused": "Focused (680px)",
+                "magazine": "Magazine (780px)",
+                "wide": "Wide (900px)"
+            },
+            "densityLabel": "Feed Card Density",
+            "density": {
+                "comfortable": "Comfortable",
+                "compact": "Compact"
+            }
+        },
+        "network": {
+            "globalTitle": "Global Outbound Proxy",
+            "globalSubtitle": "Respects process HTTP_PROXY / HTTPS_PROXY when unset; proxy credentials are encrypted in SecretStore",
+            "globalModeLabel": "Global proxy mode",
+            "mode": {
+                "system": "System / Env",
+                "custom": "Custom Proxy",
+                "direct": "Force Direct"
+            },
+            "credsEncrypted": "Credentials sealed",
+            "envDetected": "Process proxy detected: {{key}} → {{origin}}",
+            "envNone": "No HTTP_PROXY / HTTPS_PROXY process environment variables detected",
+            "protocolLabel": "Protocol",
+            "hostLabel": "Proxy host",
+            "hostPlaceholder": "127.0.0.1 or proxy.example.com",
+            "portLabel": "Port",
+            "usernameLabel": "Username (optional)",
+            "usernamePlaceholder": "Optional username",
+            "passwordLabel": "Password (sealed in SecretStore)",
+            "passwordPlaceholder": "Optional password (cleared on save, never echoed)",
+            "passwordSavedPlaceholder": "Encrypted & saved (leave blank to keep)",
+            "saveGlobal": "Save global proxy",
+            "clearCreds": "Clear credentials",
+            "testBtn": "Test connectivity",
+            "testShort": "Test",
+            "loopbackTitle": "Loopback Direct-Connect Guarantee",
+            "loopbackDesc": "127.0.0.1, localhost, and ::1 always bypass every global and channel proxy so local QQ LLBot (127.0.0.1:3000) stays direct.",
+            "channelsTitle": "Per-Channel Proxy Routing",
+            "channelsSubtitle": "Choose follow-global, dedicated proxy, or force-direct for Bilibili, X, RSS, and Media cache",
+            "saveChannels": "Save channel routing",
+            "policy": {
+                "global": "Follow Global",
+                "custom": "Dedicated Proxy",
+                "direct": "Force Direct"
+            },
+            "channel": {
+                "bilibili": {
+                    "title": "Bilibili (WBI)",
+                    "desc": "Home feed, following feed, and official AI video summaries"
+                },
+                "x": {
+                    "title": "X (Twitter)",
+                    "desc": "Read-only For You / Following timeline fetches"
+                },
+                "rss": {
+                    "title": "RSS & RSSHub",
+                    "desc": "Feed polling and full-text article enrichment"
+                },
+                "media": {
+                    "title": "Media Image Cache",
+                    "desc": "Controlled cover and inline image caching"
+                }
+            }
+        },
+        "maintenance": {
+            "storageTitle": "Local Storage & Media Cache",
+            "storageSubtitle": "All SQLite records, memory docs, and cached images live in your local state root",
+            "refreshBtn": "Refresh stats",
+            "stateRootLabel": "Active Data Directory (COSMOS_STATE_ROOT)",
+            "sqliteLabel": "SQLite Database Size (incl. WAL)",
+            "sqliteDetail": "{{items}} items · {{sources}} sources",
+            "mediaLabel": "Media Image Cache Size",
+            "mediaDetail": "{{entries}} entries · {{files}} disk files",
+            "recordsLabel": "Total Sync Runs",
+            "recordsDetail": "{{stories}} stories · {{briefs}} briefs",
+            "pruneExpiredBtn": "Prune expired cache (30d+)",
+            "pruneAllBtn": "Clear all cache",
+            "pruneSummary": "Removed {{files}} files · Freed {{freed}}",
+            "syncTitle": "Channel Sync & Recent History",
+            "syncSubtitle": "Trigger an immediate full sync and inspect sanitized recent run outcomes",
+            "noRuns": "No sync runs recorded yet.",
+            "runStatus": {
+                "succeeded": "Succeeded",
+                "failed": "Failed",
+                "running": "Running"
+            },
+            "runCounts": "Fetched {{fetched}} · New {{created}}",
+            "backupTitle": "Memory Docs Backup Export",
+            "backupSubtitle": "Download bundled PROFILE.md, notes.md, and vocab.md for offline archiving",
+            "exportJsonBtn": "Export JSON backup",
+            "exportMdBtn": "Export Markdown bundle",
+            "noMemoryFiles": "No memory files created under memory/ yet."
         }
     }
 }

@@ -84,7 +84,7 @@ const openLabel = computed(() => text.t(props.card.kind === "deep_article" ? "ca
 </script>
 
 <template>
-    <article class="cosmos-card flex cursor-pointer flex-col gap-3 p-5" :data-cosmos-card="feedCardKey(props.card)" @click="(event) => emit('open', event)">
+    <article class="cosmos-card flex cursor-pointer flex-col gap-[var(--cosmos-card-gap,12px)] p-[var(--cosmos-card-pad,20px)]" :data-cosmos-card="feedCardKey(props.card)" @click="(event) => emit('open', event)">
         <div class="flex items-center gap-2">
             <span class="cosmos-pill font-semibold" :class="props.card.kind === 'qq_topic' ? 'cosmos-pill-clay' : 'cosmos-pill-pine'">{{ badgeLabel }}</span>
             <span class="ml-auto truncate text-[length:var(--text-2xs)]" style="color: var(--text-muted);">{{ meta }}</span>
@@ -109,10 +109,10 @@ const openLabel = computed(() => text.t(props.card.kind === "deep_article" ? "ca
             >
         </div>
 
-        <h3 class="cosmos-serif text-[17px] leading-[1.42]">
+        <h3 class="cosmos-serif text-[length:var(--cosmos-card-title,18.5px)] leading-[1.42]">
             <button type="button" class="text-left" data-cosmos-card-title @click.stop="(event) => emit('open', event)">{{ feedCardTitle(props.card) }}</button>
         </h3>
-        <p v-if="props.card.summary" class="line-clamp-3 text-[13px] leading-[1.68]" style="color: var(--text-secondary);">{{ props.card.summary }}</p>
+        <p v-if="props.card.summary" class="line-clamp-3 text-[length:var(--cosmos-card-summary,14.5px)] leading-[1.68]" style="color: var(--text-secondary);">{{ props.card.summary }}</p>
 
         <div v-if="quotedTweet !== null" class="flex flex-col gap-1 rounded-[12px] border border-[var(--cosmos-line)] p-2.5 text-xs" style="background: var(--bg-subtle);" data-cosmos-quoted-preview>
             <span class="font-semibold" style="color: var(--text-main);">{{ text.t("card.quoted", {author: `${quotedTweet.authorName} ${quotedTweet.authorHandle}`}) }}</span>

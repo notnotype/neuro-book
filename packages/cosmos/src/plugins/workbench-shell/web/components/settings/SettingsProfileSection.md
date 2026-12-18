@@ -4,7 +4,7 @@
 
 # SettingsProfileSection
 
-设置中心「偏好画像与外观」分组视图：左卡直连本机 `memory/PROFILE.md` 在线编辑器（支持保存、重新载入、冲突提示与已同步关注领域标签）；右卡提供每日背单词微应用入口、重跑两阶段开箱引导入口，以及温润纸墨（浅色）与深夜暗房（暗色）双色卡即时切换。
+设置中心「记忆文档与画像」分组视图：主卡按需异步加载基于 `@notnotype/nb-markdown` 的 `MemoryRichEditor`，支持顶部无缝切换编辑 `memory/PROFILE.md`、`memory/notes.md` 与 `memory/vocab.md`（所见即所得与 Markdown 源码双模、脏态徽章、字数/行数统计、冲突提示、重新加载、`Ctrl+S`/`Cmd+S` 保存与一键追加提示）；下方两卡展示已同步关注领域、每日背单词微应用入口与重跑两阶段开箱引导入口。
 
 ## 数据
 
@@ -22,9 +22,9 @@ slots：无；expose：无；attrs：透传至根 `<section>`。根元素带 `da
 
 ## 状态与动效
 
-- 主题色卡边框与底色使用 `--motion-fast` 与 `--ease-layout` 过渡；`PROFILE.md` 读取中、失败、已修改、冲突状态均有内联提示。
+- 编辑器内核通过 `defineAsyncComponent` 按需加载，加载期间显示纸墨骨架占位；读取错误与并发冲突均有内联提示。
 
 ## 隐藏通道理由
 
-- `state:local`：只持有读取失败提示等本地临时视图状态。
+- `state:local`：持有当前选中文件名与读取错误提示等局部 UI 状态。
 - `state:inject`：读翻译端口。

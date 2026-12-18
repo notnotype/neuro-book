@@ -109,14 +109,31 @@ const settingsSummary = computed(() => {
         ? "SMTP"
         : text.t("settings.watchdog.smtpUnset");
 
+    const netCfg = props.workbench.networkConfig.value;
+    const networkSub = netCfg === null
+        ? text.t("settings.navSub.networkSystem")
+        : netCfg.global.mode === "custom"
+            ? `${netCfg.global.protocol.toUpperCase()} · ${netCfg.global.host || text.t("settings.network.mode.custom")}`
+            : text.t(`settings.network.mode.${netCfg.global.mode}`);
+    const themeTitle = text.t(`settings.appearance.theme.${props.workbench.themeId.value}.title`);
+    const prefs = props.workbench.preferences.value;
+    const appearanceSub = `${themeTitle} · ${prefs.readingFontSize}px`;
+    const maint = props.workbench.maintenance.value;
+    const maintenanceSub = maint === null
+        ? text.t("settings.navSub.maintenanceDefault")
+        : text.t("settings.navSub.maintenanceCounts", {items: maint.database.counts.items, media: maint.media.entryCount});
+
     return {
         readyCount,
         totalCount: 4,
         channelsSub: text.t("settings.navSub.channels", {bili: biliLabel, rss: rssCount}),
+        networkSub,
         modelsSub: model?.configured && model.modelId
             ? text.t("settings.navSub.modelsReady", {model: model.modelId})
             : text.t("settings.navSub.modelsUnset"),
         watchdogSub: text.t("settings.navSub.watchdog", {rules: rulesCount, smtp: smtpLabel}),
+        appearanceSub,
+        maintenanceSub,
     };
 });
 
@@ -172,6 +189,7 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
                     :channel-degraded="channelDegraded"
                     :settings-section="props.workbench.settingsSection.value"
                     :appearance="props.workbench.appearance.value"
+                    :appearance-mode="props.workbench.preferences.value.appearanceMode"
                     :settings-summary="settingsSummary"
                     @toggle="expanded = !expanded"
                     @select="(channel) => props.workbench.setChannel(channel)"
@@ -179,6 +197,7 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
                     @close-settings="props.workbench.closeSettings()"
                     @select-settings-section="(section) => props.workbench.setSettingsSection(section)"
                     @set-appearance="(appearance) => props.workbench.setAppearance(appearance)"
+                    @set-appearance-mode="(mode) => void props.workbench.updatePreferences({appearanceMode: mode})"
                     @onboarding="props.workbench.onboardingOpen.value = true"
                 />
             </template>

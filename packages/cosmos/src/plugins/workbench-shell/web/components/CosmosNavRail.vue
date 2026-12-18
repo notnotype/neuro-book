@@ -4,6 +4,7 @@ import {computed} from "vue";
 import {Tooltip} from "@notnotype/nb-ui/components";
 
 import type {CosmosAppearance} from "cosmos/shared/palette";
+import type {CosmosAppearanceMode} from "cosmos/shared/preferences";
 
 import {CHANNELS, SETTINGS_SECTIONS} from "../state/workbench";
 import type {Channel, SettingsSection, WorkbenchViewMode} from "../state/workbench";
@@ -13,8 +14,11 @@ export interface NavSettingsSummary {
     readonly readyCount: number;
     readonly totalCount: number;
     readonly channelsSub: string;
+    readonly networkSub: string;
     readonly modelsSub: string;
     readonly watchdogSub: string;
+    readonly appearanceSub: string;
+    readonly maintenanceSub: string;
 }
 
 const props = withDefaults(defineProps<{
@@ -25,8 +29,9 @@ const props = withDefaults(defineProps<{
     channelDegraded?: boolean;
     settingsSection: SettingsSection;
     appearance: CosmosAppearance;
+    appearanceMode?: CosmosAppearanceMode;
     settingsSummary: NavSettingsSummary;
-}>(), {channelDegraded: false});
+}>(), {channelDegraded: false, appearanceMode: "light"});
 
 const emit = defineEmits<{
     toggle: [];
@@ -35,6 +40,7 @@ const emit = defineEmits<{
     closeSettings: [];
     selectSettingsSection: [section: SettingsSection];
     setAppearance: [appearance: CosmosAppearance];
+    setAppearanceMode: [mode: CosmosAppearanceMode];
     onboarding: [];
 }>();
 
@@ -50,9 +56,12 @@ const ICONS: Readonly<Record<Channel, string>> = {
 
 const SETTINGS_ICONS: Readonly<Record<SettingsSection, string>> = {
     channels: "i-lucide-sliders-horizontal",
+    network: "i-lucide-globe",
     models: "i-lucide-key-round",
     watchdog: "i-lucide-bell-ring",
+    appearance: "i-lucide-palette",
     profile: "i-lucide-book-user",
+    maintenance: "i-lucide-database",
 };
 
 const activeIndex = computed(() => CHANNELS.indexOf(props.channel));
@@ -62,12 +71,18 @@ function settingsSub(section: SettingsSection): string {
     switch (section) {
         case "channels":
             return props.settingsSummary.channelsSub;
+        case "network":
+            return props.settingsSummary.networkSub;
         case "models":
             return props.settingsSummary.modelsSub;
         case "watchdog":
             return props.settingsSummary.watchdogSub;
+        case "appearance":
+            return props.settingsSummary.appearanceSub;
         case "profile":
             return text.t("settings.navSub.profile");
+        case "maintenance":
+            return props.settingsSummary.maintenanceSub;
     }
 }
 </script>
@@ -88,7 +103,7 @@ function settingsSub(section: SettingsSection): string {
         <template v-if="props.mode === 'settings'">
             <button
                 type="button"
-                class="flex h-[38px] w-full shrink-0 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--cosmos-line)] px-3.5 text-[13px] font-medium transition-[background-color,border-color] duration-[var(--motion-fast)] hover:border-[var(--border-color)] hover:bg-[var(--bg-hover)]"
+                class="flex h-[38px] w-full shrink-0 items-center gap-2 rounded-[var(--radius-pill)] border border-[var(--cosmos-line)] px-3.5 text-[length:var(--cosmos-body-sm)] font-medium transition-[background-color,border-color] duration-[var(--motion-fast)] hover:border-[var(--border-color)] hover:bg-[var(--bg-hover)]"
                 style="background: var(--bg-panel); color: var(--text-main); box-shadow: var(--cosmos-shadow-nav-pill);"
                 data-cosmos-settings-back
                 @click="emit('closeSettings')"
@@ -134,8 +149,8 @@ function settingsSub(section: SettingsSection): string {
                             <span class="size-4" :class="SETTINGS_ICONS[section]" />
                         </span>
                         <span class="flex min-w-0 flex-1 flex-col">
-                            <span class="truncate text-[13.5px] font-medium leading-tight">{{ text.t(`settings.section.${section}`) }}</span>
-                            <span class="mt-0.5 truncate text-[11px] leading-tight" style="color: var(--text-muted);">{{ settingsSub(section) }}</span>
+                            <span class="truncate text-[length:var(--cosmos-body-sm)] font-medium leading-tight">{{ text.t(`settings.section.${section}`) }}</span>
+                            <span class="mt-0.5 truncate text-[length:var(--text-2xs)] leading-tight" style="color: var(--text-muted);">{{ settingsSub(section) }}</span>
                         </span>
                     </button>
                 </li>
@@ -152,34 +167,48 @@ function settingsSub(section: SettingsSection): string {
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-1 rounded-[12px] p-[3px]" style="background: var(--bg-subtle);" role="group" :aria-label="text.t('settings.profile.appearanceTitle')">
+                <div class="grid grid-cols-3 gap-1 rounded-[12px] p-[3px]" style="background: var(--bg-subtle);" role="group" :aria-label="text.t('settings.appearance.modeLabel')">
                     <button
                         type="button"
-                        class="inline-flex h-[30px] items-center justify-center gap-1.5 rounded-[9px] text-xs font-medium transition-[background-color,color,box-shadow] duration-[var(--motion-fast)]"
+                        class="inline-flex h-[30px] items-center justify-center gap-1 rounded-[9px] text-[12px] font-medium transition-[background-color,color,box-shadow] duration-[var(--motion-fast)]"
                         :style="{
-                            background: props.appearance === 'light' ? 'var(--bg-panel)' : 'transparent',
-                            color: props.appearance === 'light' ? 'var(--text-main)' : 'var(--text-secondary)',
-                            boxShadow: props.appearance === 'light' ? 'var(--cosmos-shadow-nav-pill)' : 'none',
+                            background: props.appearanceMode === 'system' ? 'var(--bg-panel)' : 'transparent',
+                            color: props.appearanceMode === 'system' ? 'var(--text-main)' : 'var(--text-secondary)',
+                            boxShadow: props.appearanceMode === 'system' ? 'var(--cosmos-shadow-nav-pill)' : 'none',
                         }"
-                        data-cosmos-settings-theme="light"
-                        @click="emit('setAppearance', 'light')"
+                        data-cosmos-settings-theme="system"
+                        @click="emit('setAppearanceMode', 'system')"
                     >
-                        <span class="i-lucide-sun size-3.5" aria-hidden="true" />
-                        <span>{{ text.t("settings.themeLight") }}</span>
+                        <span class="i-lucide-monitor size-3.5" aria-hidden="true" />
+                        <span>{{ text.t("settings.themeSystem") }}</span>
                     </button>
                     <button
                         type="button"
-                        class="inline-flex h-[30px] items-center justify-center gap-1.5 rounded-[9px] text-xs font-medium transition-[background-color,color,box-shadow] duration-[var(--motion-fast)]"
+                        class="inline-flex h-[30px] items-center justify-center gap-1 rounded-[9px] text-[12px] font-medium transition-[background-color,color,box-shadow] duration-[var(--motion-fast)]"
                         :style="{
-                            background: props.appearance === 'dark' ? 'var(--bg-panel)' : 'transparent',
-                            color: props.appearance === 'dark' ? 'var(--text-main)' : 'var(--text-secondary)',
-                            boxShadow: props.appearance === 'dark' ? 'var(--cosmos-shadow-nav-pill)' : 'none',
+                            background: props.appearanceMode === 'light' ? 'var(--bg-panel)' : 'transparent',
+                            color: props.appearanceMode === 'light' ? 'var(--text-main)' : 'var(--text-secondary)',
+                            boxShadow: props.appearanceMode === 'light' ? 'var(--cosmos-shadow-nav-pill)' : 'none',
+                        }"
+                        data-cosmos-settings-theme="light"
+                        @click="emit('setAppearanceMode', 'light'); emit('setAppearance', 'light')"
+                    >
+                        <span class="i-lucide-sun size-3.5" aria-hidden="true" />
+                        <span>{{ text.t("settings.themeLightShort") }}</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="inline-flex h-[30px] items-center justify-center gap-1 rounded-[9px] text-[12px] font-medium transition-[background-color,color,box-shadow] duration-[var(--motion-fast)]"
+                        :style="{
+                            background: props.appearanceMode === 'dark' ? 'var(--bg-panel)' : 'transparent',
+                            color: props.appearanceMode === 'dark' ? 'var(--text-main)' : 'var(--text-secondary)',
+                            boxShadow: props.appearanceMode === 'dark' ? 'var(--cosmos-shadow-nav-pill)' : 'none',
                         }"
                         data-cosmos-settings-theme="dark"
-                        @click="emit('setAppearance', 'dark')"
+                        @click="emit('setAppearanceMode', 'dark'); emit('setAppearance', 'dark')"
                     >
                         <span class="i-lucide-moon size-3.5" aria-hidden="true" />
-                        <span>{{ text.t("settings.themeDark") }}</span>
+                        <span>{{ text.t("settings.themeDarkShort") }}</span>
                     </button>
                 </div>
             </div>
@@ -252,7 +281,7 @@ function settingsSub(section: SettingsSection): string {
                         <Tooltip :text="text.t(`channel.${entry}`)" side="right" :disabled="props.expanded">
                             <button
                                 type="button"
-                                class="flex h-9 w-full items-center gap-2.5 rounded-[11px] text-[13px] transition-colors duration-[var(--motion-fast)] hover:bg-[var(--bg-subtle)]"
+                                class="flex h-9 w-full items-center gap-2.5 rounded-[11px] text-[length:var(--cosmos-body-sm)] transition-colors duration-[var(--motion-fast)] hover:bg-[var(--bg-subtle)]"
                                 :style="{color: props.channel === entry ? 'var(--accent-text)' : 'var(--text-secondary)', fontWeight: props.channel === entry ? 600 : 400}"
                                 :aria-current="props.channel === entry ? 'page' : undefined"
                                 :aria-label="text.t(`channel.${entry}`)"

@@ -430,8 +430,27 @@ describe("CosmosWorkbenchShell", () => {
         const watchdogRules: Array<{id: string; name: string; enabled: boolean; kind: "keyword" | "regex" | "mention" | "semantic"; pattern: string; sourceId: string | null; severity: "normal" | "watch" | "alert"; cooldownSeconds: number; notify: Record<string, unknown>; lastHitAt: number | null; snoozedUntil: number | null; disabledReason: null}> = [];
         let modelView = {configured: false, baseUrl: null as string | null, modelId: null as string | null, keyless: false, hasKey: false};
         let emailView = {configured: false, host: null as string | null, port: null as number | null, security: "tls" as const, from: null as string | null, to: [] as string[], hasCredentials: false};
+        let networkView = {
+            global: {mode: "system" as "system" | "custom" | "direct", protocol: "http" as "http" | "https" | "socks5" | "socks4", host: "", port: null as number | null, hasCredentials: false, username: null as string | null},
+            env: {detected: false, origin: null as string | null, hasCredentials: false, envKey: null as string | null},
+            channels: {
+                bilibili: {channel: "bilibili" as const, policy: "global" as const, protocol: "http" as const, host: "", port: null as number | null, hasCredentials: false, username: null as string | null},
+                x: {channel: "x" as const, policy: "global" as const, protocol: "http" as const, host: "", port: null as number | null, hasCredentials: false, username: null as string | null},
+                rss: {channel: "rss" as const, policy: "global" as const, protocol: "http" as const, host: "", port: null as number | null, hasCredentials: false, username: null as string | null},
+                media: {channel: "media" as const, policy: "global" as const, protocol: "http" as const, host: "", port: null as number | null, hasCredentials: false, username: null as string | null},
+            },
+            loopbackHosts: ["127.0.0.1", "localhost", "::1"],
+        };
+        let maintenanceView = {
+            stateRoot: "/tmp/cosmos-state",
+            database: {path: "/tmp/cosmos-state/cosmos.sqlite", byteSize: 40960, walByteSize: 8192, counts: {items: 12, sources: 4, stories: 3, briefs: 1, mediaAssets: 5, ingestRuns: 2}},
+            media: {cacheDir: "/tmp/cosmos-state/media-cache", entryCount: 5, totalBytes: 128000, diskFileCount: 5, diskBytes: 128000, oldestAccessedAt: 1000},
+            memory: {rootDir: "/tmp/cosmos-state/memory", files: [{path: "PROFILE.md", byteSize: 120, hash: "h1"}]},
+            recentRuns: [{id: "run-1", sourceId: "rss-1", sourceName: "少数派", sourceKind: "rss", triggerKind: "manual", status: "succeeded", fetchedCount: 5, createdCount: 2, updatedCount: 0, duplicateCount: 3, errorCode: null, errorSummary: null, startedAt: Date.now() - 60_000, finishedAt: Date.now()}],
+        };
         let biliQrCalls = 0;
         let xSavedSecret = "";
+        let proxySavedPass = "";
 
         const request = createApiRequest(async (path, init) => {
             const method = init?.method ?? "GET";
@@ -501,6 +520,34 @@ describe("CosmosWorkbenchShell", () => {
                 emailView = {configured: true, host: String(body.host), port: Number(body.port), security: "tls", from: String(body.from), to: body.to as string[], hasCredentials: Boolean(body.password)};
                 return Response.json(emailView);
             }
+            if (path === "/api/cosmos.network/config" && method === "GET") return Response.json(networkView);
+            if (path === "/api/cosmos.network/config" && method === "PUT") {
+                const g = body.global as Record<string, unknown> | undefined;
+                if (g !== undefined) {
+                    if (typeof g.password === "string") proxySavedPass = g.password;
+                    networkView = {
+                        ...networkView,
+                        global: {
+                            ...networkView.global,
+                            mode: (g.mode as "system" | "custom" | "direct") ?? networkView.global.mode,
+                            host: typeof g.host === "string" ? g.host : networkView.global.host,
+                            port: typeof g.port === "number" ? g.port : networkView.global.port,
+                            hasCredentials: proxySavedPass !== "",
+                        },
+                    };
+                }
+                return Response.json(networkView);
+            }
+            if (path === "/api/cosmos.network/test" && method === "POST") {
+                return Response.json({ok: true, channel: "global", targetUrl: "https://example.com", route: "proxy", proxyOrigin: "http://127.0.0.1:7890", status: 200, latencyMs: 36, message: "出口连通（HTTP 200）"});
+            }
+            if (path === "/api/cosmos.workbench-shell/maintenance/overview" && method === "GET") {
+                return Response.json(maintenanceView);
+            }
+            if (path === "/api/cosmos.media/prune" && method === "POST") {
+                maintenanceView = {...maintenanceView, media: {...maintenanceView.media, entryCount: 0, diskFileCount: 0, diskBytes: 0}};
+                return Response.json({removedEntries: 5, removedFiles: 5, freedBytes: 128000, remainingEntries: 0, remainingBytes: 0});
+            }
             return new Response("404 Not Found", {status: 404});
         });
 
@@ -567,14 +614,52 @@ describe("CosmosWorkbenchShell", () => {
         inBody('[data-cosmos-settings-section="watchdog"] form')!.dispatchEvent(new Event("submit", {cancelable: true}));
         await vi.waitFor(() => expect(inBody('[data-cosmos-watchdog-rule="wd-1"]')).not.toBeNull());
 
-        // 切偏好画像与外观并编辑保存 PROFILE.md、切换暗夜主题
+        // 切网络与代理：配置自定义代理与加密密码（不回显）并一键测速
+        await click('[data-cosmos-settings-nav="network"]');
+        await vi.waitFor(() => expect(inBody('[data-cosmos-settings-section="network"]')).not.toBeNull());
+        await click('[data-cosmos-network-mode="custom"]');
+        await type("[data-cosmos-network-global-host]", "127.0.0.1");
+        await type("[data-cosmos-network-global-port]", "7890");
+        await type("[data-cosmos-network-global-pass]", "proxy_secret_777");
+        await click("[data-cosmos-network-global-save]");
+        await vi.waitFor(() => expect(proxySavedPass).toBe("proxy_secret_777"));
+        expect(document.body.textContent).not.toContain("proxy_secret_777");
+        await click("[data-cosmos-network-test-btn]");
+        await vi.waitFor(() => expect(inBody("[data-cosmos-network-test-result]")?.textContent).toContain("36 ms"));
+
+        // 切外观与排版：测试五套昼夜主题、字号档位、字体预设、自定义字体与动效偏好
+        await click('[data-cosmos-settings-nav="appearance"]');
+        await vi.waitFor(() => expect(inBody('[data-cosmos-settings-section="appearance"]')).not.toBeNull());
+        await click('[data-cosmos-theme-card="deep-pine"]');
+        expect(workbench.themeId.value).toBe("deep-pine");
+        expect(workbench.appearance.value).toBe("dark");
+        await click('[data-cosmos-ui-size="relaxed"]');
+        expect(workbench.preferences.value.uiFontSize).toBe("relaxed");
+        await click('[data-cosmos-font-preset="book-serif"]');
+        expect(workbench.preferences.value.fontPreset).toBe("book-serif");
+        await type("[data-cosmos-custom-font-input]", "LXGW WenKai");
+        await click("[data-cosmos-custom-font-apply]");
+        expect(workbench.preferences.value.customFont).toBe("LXGW WenKai");
+        await click('[data-cosmos-motion-option="reduced"]');
+        expect(workbench.preferences.value.motionPreference).toBe("reduced");
+
+        // 切记忆文档与画像：按需加载 nb-markdown 编辑器、切换源码模式编辑保存 PROFILE.md 并切 notes.md
         await click('[data-cosmos-settings-nav="profile"]');
-        await vi.waitFor(() => expect(inBody('[data-cosmos-profile-editor]')).not.toBeNull());
+        await vi.waitFor(() => expect(inBody("[data-cosmos-memory-rich-editor]")).not.toBeNull(), {timeout: 10_000});
+        await click('[data-cosmos-md-mode="source"]');
+        await vi.waitFor(() => expect(inBody("[data-cosmos-profile-editor]")).not.toBeNull());
         await type("[data-cosmos-profile-editor]", "# 我的画像\n- AI Infra\n");
         await click("[data-cosmos-profile-save]");
         await vi.waitFor(() => expect(memory.files.get("PROFILE.md")).toContain("AI Infra"));
-        await click('[data-cosmos-theme-card="dark"]');
-        expect(workbench.appearance.value).toBe("dark");
+        await click('[data-cosmos-memory-tab="notes.md"]');
+        await vi.waitFor(() => expect(inBody('[data-cosmos-memory-tab="notes.md"]')?.getAttribute("aria-selected")).toBe("true"));
+
+        // 切数据与维护：展示目录与体积统计并一键清理图片缓存
+        await click('[data-cosmos-settings-nav="maintenance"]');
+        await vi.waitFor(() => expect(inBody('[data-cosmos-settings-section="maintenance"]')).not.toBeNull());
+        expect(inBody("[data-cosmos-maintenance-root]")?.textContent).toContain("/tmp/cosmos-state");
+        await click("[data-cosmos-maintenance-prune-expired]");
+        await vi.waitFor(() => expect(inBody("[data-cosmos-maintenance-prune-result]")?.textContent).toContain("5"));
 
         // 点「返回今日头版」流畅返回并恢复首页视图
         await click("[data-cosmos-settings-back]");

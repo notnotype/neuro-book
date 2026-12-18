@@ -197,7 +197,7 @@ export function createRssCollector(deps: RssCollectorDeps): CosmosRssService {
 
     const doFetch = async (url: string, authHeader: string | null, state: HttpState | null): Promise<FetchFeedOutcome> =>
         fetchFeed({
-            fetch: deps.network.fetchFor(),
+            fetch: deps.network.fetchForChannel("rss"),
             url,
             authHeader,
             etag: state?.etag ?? null,
@@ -353,7 +353,7 @@ export function createRssCollector(deps: RssCollectorDeps): CosmosRssService {
                     fulltextAttemptedAt = clock.now();
                     try {
                         const fetched = await fetchWebArticle({
-                            fetch: deps.network.fetchFor(),
+                            fetch: deps.network.fetchForChannel("rss"),
                             url: entry.link!,
                             timeoutMs: Math.min(requestTimeoutMs(), 8_000),
                             ...(deps.isInternalHost === undefined ? {} : {isInternalHost: deps.isInternalHost}),
@@ -445,7 +445,7 @@ export function createRssCollector(deps: RssCollectorDeps): CosmosRssService {
             const attemptedAt = clock.now();
             try {
                 const fetched = await fetchWebArticle({
-                    fetch: deps.network.fetchFor(),
+                    fetch: deps.network.fetchForChannel("rss"),
                     url: row.web_url!,
                     timeoutMs: Math.min(requestTimeoutMs(), 8_000),
                     ...(deps.isInternalHost === undefined ? {} : {isInternalHost: deps.isInternalHost}),

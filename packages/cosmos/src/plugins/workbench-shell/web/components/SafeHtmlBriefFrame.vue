@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, onMounted, onUnmounted, ref, watch} from "vue";
 
+import type {CosmosThemeId} from "cosmos/shared/palette";
 import {
     buildSafeHtmlSrcDoc,
     generateSafeHtmlMountToken,
@@ -17,6 +18,7 @@ const props = withDefaults(defineProps<{
     headline: string;
     html: string;
     appearance?: SafeHtmlAppearance;
+    themeId?: CosmosThemeId;
 }>(), {
     appearance: "light",
 });
@@ -38,6 +40,7 @@ const srcDoc = computed(() =>
         html: props.html,
         token: mountToken,
         appearance: props.appearance,
+        ...(props.themeId === undefined ? {} : {themeId: props.themeId}),
     }),
 );
 

@@ -3,6 +3,7 @@ import {computed, nextTick, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 
 import {Button, IconButton, ModalDialog, SegmentedControl} from "@notnotype/nb-ui/components";
 
+import {READING_LINE_HEIGHT_VALUES, READING_WIDTH_VALUES} from "cosmos/shared/preferences";
 import {feedCardKey, feedCardTitle} from "cosmos/plugins/workbench-shell/shared/dto";
 
 import type {ReadingRequest, Workbench} from "../../state/workbench";
@@ -34,8 +35,26 @@ const flip = shallowRef<Record<string, string>>({});
 const now = ref(Date.now());
 let latestLoad = 0;
 
-const size = ref<"sm" | "md" | "lg">("md");
-const SIZES = {sm: {size: "14px", leading: "1.78"}, md: {size: "15.5px", leading: "1.85"}, lg: {size: "17.5px", leading: "1.95"}} as const;
+const size = computed<"sm" | "md" | "lg">({
+    get() {
+        const px = props.workbench.preferences.value.readingFontSize;
+        if (px <= 15) return "sm";
+        if (px >= 19) return "lg";
+        return "md";
+    },
+    set(next) {
+        const targetPx = next === "sm" ? 15 : next === "lg" ? 20 : 17;
+        void props.workbench.updatePreferences({readingFontSize: targetPx});
+    },
+});
+const readingStyle = computed(() => {
+    const prefs = props.workbench.preferences.value;
+    return {
+        "--cosmos-reading-size": `${String(prefs.readingFontSize)}px`,
+        "--cosmos-reading-leading": READING_LINE_HEIGHT_VALUES[prefs.readingLineHeight],
+        maxWidth: READING_WIDTH_VALUES[prefs.readingWidth],
+    };
+});
 const sizeOptions = computed(() => [{value: "sm", label: text.t("sheet.sizeSm")}, {value: "md", label: text.t("sheet.sizeMd")}, {value: "lg", label: text.t("sheet.sizeLg")}]);
 
 const researchOpen = ref(false);
@@ -252,11 +271,11 @@ function onUpdateOpen(value: boolean): void {
                     <div
                         v-else
                         ref="content"
-                        class="cosmos-enter mx-auto w-full max-w-[740px]"
-                        :style="{'--cosmos-reading-size': SIZES[size].size, '--cosmos-reading-leading': SIZES[size].leading}"
+                        class="cosmos-enter mx-auto w-full"
+                        :style="readingStyle"
                     >
                         <ArticleReader v-if="detail.kind === 'deep_article'" :view="detail.view" :sections="sections" :plain="plain" :now="now" />
-                        <BriefReader v-else-if="detail.kind === 'interactive_brief'" :view="detail.view" :appearance="props.workbench.appearance.value" @excerpt="excerpt" @escape="props.workbench.close()" />
+                        <BriefReader v-else-if="detail.kind === 'interactive_brief'" :view="detail.view" :appearance="props.workbench.appearance.value" :theme-id="props.workbench.themeId.value" @excerpt="excerpt" @escape="props.workbench.close()" />
                         <TopicReader v-else-if="detail.kind === 'qq_topic'" :view="detail.view" :now="now" @excerpt="excerpt" />
                         <VocabReader
                             v-else-if="props.workbench.vocab.value !== null"

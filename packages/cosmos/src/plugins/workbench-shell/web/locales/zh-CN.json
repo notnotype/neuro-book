@@ -313,26 +313,38 @@
         "healthBadge": "{{online}}/{{total}} 就绪",
         "vaultTitle": "本机密钥库已锁定",
         "vaultSub": "AES-256 加密 · 仅落盘本机",
+        "themeSystem": "自动",
         "themeLight": "纸墨浅色",
+        "themeLightShort": "昼间",
         "themeDark": "深夜暗色",
+        "themeDarkShort": "夜间",
         "syncAll": "立即同步全部",
         "syncState": "本机配置实时同步",
         "section": {
             "channels": "渠道与数据源",
             "channelsDesc": "管理 B 站扫码登录、X 加密通道、本机 QQ 回环与 RSS / RSSHub 订阅源。",
+            "network": "网络与代理",
+            "networkDesc": "配置全局出站代理、加密代理凭据与分渠道分流，回环地址恒定直连并支持一键测速。",
             "models": "模型与加密密钥",
             "modelsDesc": "配置推理模型地址与加密 API Key，所有凭据仅在本机加密落盘。",
             "watchdog": "值守与邮件告警",
             "watchdogDesc": "管理实时值守规则与 SMTP 邮件告警通道。",
-            "profile": "偏好画像与外观",
-            "profileDesc": "编辑本机 PROFILE.md 调整推荐品味，管理每日微应用与昼夜外观。"
+            "appearance": "外观与字体排版",
+            "appearanceDesc": "挑选昼夜纸墨主题、全局字号档位、中英字体预设、本机字体与精读排版参数。",
+            "profile": "记忆文档与画像",
+            "profileDesc": "用纸墨 Markdown 双模编辑器维护 PROFILE.md、notes.md 与 vocab.md，管理微应用与开箱向导。",
+            "maintenance": "数据与维护",
+            "maintenanceDesc": "查看本机数据目录与缓存占用，一键清理图片缓存、触发全渠道同步并导出记忆备份。"
         },
         "navSub": {
             "channels": "{{bili}} · {{rss}} 条 RSS",
+            "networkSystem": "跟随环境 · 回环直连",
             "modelsReady": "已配置 · {{model}}",
             "modelsUnset": "未配置默认模型",
             "watchdog": "{{rules}} 条规则 · {{smtp}}",
-            "profile": "PROFILE.md · 昼夜主题"
+            "profile": "PROFILE / notes / vocab",
+            "maintenanceDefault": "缓存清理 · 同步 · 备份",
+            "maintenanceCounts": "{{items}} 条目 · {{media}} 缓存图"
         },
         "platform": {
             "tabsLabel": "平台切换",
@@ -493,15 +505,41 @@
             "smtpProbeBad": "连接失败（{{code}}）"
         },
         "profile": {
-            "editorTitle": "个人画像 · PROFILE.md",
-            "editorSubtitle": "驱动今日头版排序偏好与研究 Bot 回答上下文",
-            "syncedBadge": "{{lines}} 行 · 本机文件",
+            "editorTitle": "本机记忆文档 · Markdown 纸墨编辑器",
+            "editorSubtitle": "驱动今日头版推荐品味、研究笔记摘录与每日词汇表（按需加载 nb-markdown 内核）",
+            "syncedBadge": "已同步 · {{lines}} 行",
             "dirtyBadge": "有未保存改动",
+            "statsBadge": "{{chars}} 字 · {{lines}} 行",
+            "filesTabLabel": "切换记忆文档",
+            "saveShortcutHint": "支持 Ctrl+S / Cmd+S 即时保存",
+            "toolbarLabel": "Markdown 格式工具栏",
+            "modeSwitchLabel": "编辑模式切换",
+            "modeWysiwyg": "所见即所得",
+            "modeSource": "Markdown 源码",
+            "sourceModeHint": "纯文本 Markdown 源码模式，支持完整原样编辑",
+            "editorPlaceholder": "在此记录你的关注领域、研究笔记或词汇表…",
+            "toolH1": "一级标题",
+            "toolH2": "二级标题",
+            "toolH3": "三级标题",
+            "toolBold": "加粗",
+            "toolItalic": "斜体",
+            "toolCode": "行内代码",
+            "toolBulletList": "无序列表",
+            "toolOrderedList": "有序列表",
+            "toolQuote": "引用块",
+            "toolCodeBlock": "代码块",
+            "toolLink": "插入或编辑链接",
+            "toolUndo": "撤销",
+            "toolRedo": "重做",
+            "applyLink": "应用链接",
+            "removeLink": "移除链接",
+            "writeError": "当前文档存在无法写回 Markdown 的结构，请切换到源码模式核对。",
             "domainsLabel": "已同步关注领域",
-            "noDomains": "尚未在画像中登记领域，可直接编辑下方 PROFILE.md 或重跑开箱引导。",
-            "appendHint": "+ 追加偏好",
+            "domainsSubtitle": "从 PROFILE.md 实时解析，供信息流排序与研究 Bot 引用",
+            "noDomains": "尚未在画像中登记领域，可直接编辑上方 PROFILE.md 或重跑开箱引导。",
+            "appendHint": "+ 一键追加提示",
             "reloadBtn": "重新载入",
-            "saveBtn": "保存 PROFILE.md",
+            "saveBtn": "保存当前文档",
             "microTitle": "每日微应用与开箱引导",
             "microSubtitle": "管理每日词卡练习与重跑两阶段开箱向导",
             "vocabTitle": "每日 3D 语境词卡",
@@ -516,6 +554,185 @@
             "lightCardDesc": "亚麻灰画框 × 棉白纸岛",
             "darkCardTitle": "深夜暗房 · 暗色",
             "darkCardDesc": "暗夜外框 × 柔和松绿点缀"
+        },
+        "appearance": {
+            "themesTitle": "昼夜纸墨主题与动效",
+            "themesSubtitle": "五套精心调校的纸墨配色，安全 HTML 简报沙箱同步跟随换色",
+            "modeLabel": "明暗策略",
+            "mode": {
+                "system": "跟随系统",
+                "light": "昼间",
+                "dark": "夜间"
+            },
+            "lightGroup": "昼间纸墨主题（3 套）",
+            "darkGroup": "夜间暗房主题（2 套）",
+            "activeBadge": "当前生效",
+            "theme": {
+                "warm-paper": {
+                    "title": "温润沙白",
+                    "desc": "亚麻灰画框 × 棉白纸面 × 松烟绿（默认）"
+                },
+                "xuan-parchment": {
+                    "title": "宣纸暖羊皮",
+                    "desc": "古籍暖黄宣纸 × 赭石篆墨点缀"
+                },
+                "editorial-mist": {
+                    "title": "冷雾编辑室",
+                    "desc": "清朗雾白报纸 × 靛蓝钢笔墨色"
+                },
+                "warm-vinyl": {
+                    "title": "暖黑胶暗房",
+                    "desc": "温润炭黑夜纸 × 柔和松绿（默认）"
+                },
+                "deep-pine": {
+                    "title": "深松墨夜",
+                    "desc": "静谧深松林暗底 × 翡翠墨绿高光"
+                }
+            },
+            "motionTitle": "界面动效偏好",
+            "motionDesc": "控制浮岛过渡与卡片动画时长，可显式覆盖系统减少动效设置",
+            "motion": {
+                "standard": "标准动效",
+                "reduced": "减少动效"
+            },
+            "typographyTitle": "界面字号与中英字体族",
+            "typographySubtitle": "全局字号、字体预设与本机字体覆盖即时生效并持久化至本机设置",
+            "resetBtn": "恢复推荐默认",
+            "uiSizeTitle": "全局界面字号档位",
+            "uiSizeDesc": "同步提升设置工作区与画廊卡片正文字号比例",
+            "uiSize": {
+                "standard": "标准 (14px)",
+                "comfortable": "舒展 (15px · 推荐)",
+                "relaxed": "宽松 (16px)"
+            },
+            "fontPreset": {
+                "sans": {
+                    "title": "现代无衬线",
+                    "desc": "干净利落的中英屏显无衬线"
+                },
+                "editorial": {
+                    "title": "杂志衬线",
+                    "desc": "标题典雅衬线 + 正文清晰无衬线"
+                },
+                "book-serif": {
+                    "title": "书卷全衬线",
+                    "desc": "标题与正文全衬线沉浸阅读"
+                },
+                "mono": {
+                    "title": "清晰等宽",
+                    "desc": "工程与研报偏好等宽排版"
+                }
+            },
+            "customFontLabel": "自定义本机已装字体（留空使用上方预设）",
+            "customFontPlaceholder": "例如：LXGW WenKai、Noto Serif SC、PingFang SC",
+            "customFontApply": "应用字体",
+            "customFontClear": "清除自定义",
+            "previewTag": "即时排版预览",
+            "previewHeading": "晨间编辑部：在纸墨质感里沉淀长程洞察",
+            "previewBody": "Cosmos 将 RSS、B 站、X 与本机研究记忆汇聚在同一张温润纸面。The quick brown fox jumps over 1280 local-first notes with crisp kerning and balanced line height.",
+            "readingTitle": "精读与画廊排版",
+            "readingSubtitle": "独立定制精读弹层正文字号、行高、版心宽度与首页卡片疏密",
+            "readingSizeLabel": "精读正文字号（15px–22px）",
+            "lineHeightLabel": "精读行高",
+            "lineHeight": {
+                "compact": "紧凑 (1.6)",
+                "comfortable": "舒适 (1.75)",
+                "relaxed": "舒展 (1.9)"
+            },
+            "widthLabel": "精读正文版宽",
+            "width": {
+                "focused": "专注 (680px)",
+                "magazine": "杂志 (780px)",
+                "wide": "宽幅 (900px)"
+            },
+            "densityLabel": "信息流卡片密度",
+            "density": {
+                "comfortable": "舒展",
+                "compact": "紧凑"
+            }
+        },
+        "network": {
+            "globalTitle": "全局出站代理",
+            "globalSubtitle": "未显式配置时自动兼容进程 HTTP_PROXY / HTTPS_PROXY；代理账号密码加密存入本机 SecretStore",
+            "globalModeLabel": "全局代理模式",
+            "mode": {
+                "system": "跟随环境 / 系统",
+                "custom": "自定义代理",
+                "direct": "强制直连"
+            },
+            "credsEncrypted": "凭据已加密",
+            "envDetected": "检测到进程环境变量代理：{{key}} → {{origin}}",
+            "envNone": "当前进程未设置 HTTP_PROXY / HTTPS_PROXY 环境变量",
+            "protocolLabel": "代理协议",
+            "hostLabel": "代理主机 / 地址",
+            "hostPlaceholder": "127.0.0.1 或 proxy.example.com",
+            "portLabel": "端口",
+            "usernameLabel": "认证用户名（可选）",
+            "usernamePlaceholder": "可选用户名",
+            "passwordLabel": "认证密码（加密入库）",
+            "passwordPlaceholder": "可选密码（提交即清，永不回显）",
+            "passwordSavedPlaceholder": "已加密保存（留空沿用，输入新值覆盖）",
+            "saveGlobal": "保存全局代理",
+            "clearCreds": "清除代理凭据",
+            "testBtn": "一键测速",
+            "testShort": "测速",
+            "loopbackTitle": "本机回环强制直连保护（铁律）",
+            "loopbackDesc": "127.0.0.1、localhost 与 ::1 在任何全局或渠道代理下恒定强制直连，确保本机 QQ LLBot（127.0.0.1:3000）绝不被代理拦截。",
+            "channelsTitle": "分渠道代理分流",
+            "channelsSubtitle": "为 B 站、X、RSS 与媒体图片缓存独立指定走全局代理、独立代理或强制直连",
+            "saveChannels": "保存分流规则",
+            "policy": {
+                "global": "跟随全局",
+                "custom": "独立代理",
+                "direct": "强制直连"
+            },
+            "channel": {
+                "bilibili": {
+                    "title": "B 站 (WBI)",
+                    "desc": "首页推荐流、动态流与官方 AI 视频导读请求"
+                },
+                "x": {
+                    "title": "X (Twitter)",
+                    "desc": "For You / Following 时间线只读抓取"
+                },
+                "rss": {
+                    "title": "RSS & RSSHub",
+                    "desc": "订阅源 XML/JSON 拉取与全文正文补全"
+                },
+                "media": {
+                    "title": "媒体图片缓存",
+                    "desc": "封面与配图受控下载与本机持久化缓存"
+                }
+            }
+        },
+        "maintenance": {
+            "storageTitle": "本机数据存储与图片缓存",
+            "storageSubtitle": "全部作品数据、SQLite 数据库与缓存图片均归属本机状态目录",
+            "refreshBtn": "刷新统计",
+            "stateRootLabel": "当前数据目录（COSMOS_STATE_ROOT）",
+            "sqliteLabel": "SQLite 数据库体积（含 WAL）",
+            "sqliteDetail": "{{items}} 条内容 · {{sources}} 个信息源",
+            "mediaLabel": "媒体图片缓存体积",
+            "mediaDetail": "{{entries}} 条索引 · {{files}} 个磁盘文件",
+            "recordsLabel": "累计同步记录",
+            "recordsDetail": "{{stories}} 个故事 · {{briefs}} 份简报",
+            "pruneExpiredBtn": "清理过期图片缓存（30 天前）",
+            "pruneAllBtn": "清空全部缓存",
+            "pruneSummary": "已清理 {{files}} 个文件 · 释放 {{freed}}",
+            "syncTitle": "全渠道同步与近期历史",
+            "syncSubtitle": "手动触发全渠道同步并查看近期拉取结果与脱敏错误摘要",
+            "noRuns": "暂无渠道同步历史记录。",
+            "runStatus": {
+                "succeeded": "成功",
+                "failed": "失败",
+                "running": "运行中"
+            },
+            "runCounts": "抓取 {{fetched}} · 新增 {{created}}",
+            "backupTitle": "记忆文档备份导出",
+            "backupSubtitle": "打包下载 memory/ 下的 PROFILE.md、notes.md 与 vocab.md，便于离线归档或迁移",
+            "exportJsonBtn": "导出 JSON 备份",
+            "exportMdBtn": "导出 Markdown 汇总",
+            "noMemoryFiles": "memory/ 目录下尚无已创建的记忆文件。"
         }
     }
 }

@@ -438,8 +438,8 @@ async function onCollectRss(id: string): Promise<void> {
                     <span v-else>{{ platformMeta[entry].badge }}</span>
                 </span>
                 <span class="flex min-w-0 flex-1 flex-col">
-                    <span class="truncate text-[13.5px] font-semibold leading-tight" style="color: var(--text-main);">{{ platformMeta[entry].name }}</span>
-                    <span class="mt-0.5 inline-flex items-center gap-1.5 truncate text-[11.5px]" :style="{color: platform === entry ? 'var(--text-secondary)' : 'var(--text-muted)'}">
+                    <span class="truncate text-[length:var(--cosmos-body-sm)] font-semibold leading-tight" style="color: var(--text-main);">{{ platformMeta[entry].name }}</span>
+                    <span class="mt-0.5 inline-flex items-center gap-1.5 truncate text-[length:var(--text-xs)]" :style="{color: platform === entry ? 'var(--text-secondary)' : 'var(--text-muted)'}">
                         <span
                             class="size-[7px] shrink-0 rounded-full"
                             :style="{
@@ -566,7 +566,7 @@ async function onCollectRss(id: string): Promise<void> {
                     <div class="flex flex-col gap-2">
                         <div class="cosmos-settings-well flex items-center justify-between gap-3">
                             <div class="min-w-0">
-                                <p class="text-[13.5px] font-medium" style="color: var(--text-main);">{{ text.t("channels.bilibiliRcmd") }}</p>
+                                <p class="text-[length:var(--cosmos-body-sm)] font-medium" style="color: var(--text-main);">{{ text.t("channels.bilibiliRcmd") }}</p>
                                 <p class="mt-0.5 text-xs" style="color: var(--text-muted);">{{ text.t("settings.bili.rcmdDesc") }}</p>
                             </div>
                             <Switch
@@ -579,7 +579,7 @@ async function onCollectRss(id: string): Promise<void> {
 
                         <div class="cosmos-settings-well flex items-center justify-between gap-3">
                             <div class="min-w-0">
-                                <p class="text-[13.5px] font-medium" style="color: var(--text-main);">{{ text.t("channels.bilibiliDynamic") }}</p>
+                                <p class="text-[length:var(--cosmos-body-sm)] font-medium" style="color: var(--text-main);">{{ text.t("channels.bilibiliDynamic") }}</p>
                                 <p class="mt-0.5 text-xs" style="color: var(--text-muted);">{{ text.t("settings.bili.dynamicDesc") }}</p>
                             </div>
                             <Switch
@@ -592,7 +592,7 @@ async function onCollectRss(id: string): Promise<void> {
 
                         <div class="cosmos-settings-well flex items-center justify-between gap-3">
                             <div class="min-w-0">
-                                <p class="text-[13.5px] font-medium" style="color: var(--text-main);">{{ text.t("channels.bilibiliAiSummary") }}</p>
+                                <p class="text-[length:var(--cosmos-body-sm)] font-medium" style="color: var(--text-main);">{{ text.t("channels.bilibiliAiSummary") }}</p>
                                 <p class="mt-0.5 text-xs" style="color: var(--text-muted);">{{ text.t("settings.bili.aiDesc") }}</p>
                             </div>
                             <Switch
@@ -628,10 +628,10 @@ async function onCollectRss(id: string): Promise<void> {
                                 data-cosmos-probe="bilibili"
                             >{{ probeText(probes.bilibili) }}</span>
                         </div>
-                        <p v-for="stream in bili.streams" :key="stream.id" class="truncate font-[family-name:var(--font-mono)] text-[11.5px]" style="color: var(--text-secondary);">
+                        <p v-for="stream in bili.streams" :key="stream.id" class="truncate font-[family-name:var(--font-mono)] text-[length:var(--text-xs)]" style="color: var(--text-secondary);">
                             {{ stream.name }} · {{ lastRun(stream.lastRunAt) }} · {{ text.t("channels.items", {n: stream.itemCount}) }}<template v-if="stream.lastError"> · {{ stream.lastError }}</template>
                         </p>
-                        <p v-if="bili.streams.length === 0" class="font-[family-name:var(--font-mono)] text-[11.5px]" style="color: var(--text-muted);">{{ text.t("channels.never") }}</p>
+                        <p v-if="bili.streams.length === 0" class="font-[family-name:var(--font-mono)] text-[length:var(--text-xs)]" style="color: var(--text-muted);">{{ text.t("channels.never") }}</p>
                     </div>
 
                     <div class="mt-auto flex flex-wrap items-center justify-end gap-2 pt-1">
@@ -741,7 +741,7 @@ async function onCollectRss(id: string): Promise<void> {
                     <div class="flex flex-col gap-2">
                         <div class="cosmos-settings-well flex items-center justify-between gap-3">
                             <div class="min-w-0">
-                                <p class="text-[13.5px] font-medium" style="color: var(--text-main);">{{ text.t("channels.xForYou") }}</p>
+                                <p class="text-[length:var(--cosmos-body-sm)] font-medium" style="color: var(--text-main);">{{ text.t("channels.xForYou") }}</p>
                                 <p class="mt-0.5 text-xs" style="color: var(--text-muted);">{{ text.t("settings.x.forYouDesc") }}</p>
                             </div>
                             <Switch
@@ -754,7 +754,7 @@ async function onCollectRss(id: string): Promise<void> {
 
                         <div class="cosmos-settings-well flex items-center justify-between gap-3">
                             <div class="min-w-0">
-                                <p class="text-[13.5px] font-medium" style="color: var(--text-main);">{{ text.t("channels.xFollowing") }}</p>
+                                <p class="text-[length:var(--cosmos-body-sm)] font-medium" style="color: var(--text-main);">{{ text.t("channels.xFollowing") }}</p>
                                 <p class="mt-0.5 text-xs" style="color: var(--text-muted);">{{ text.t("settings.x.followingDesc") }}</p>
                             </div>
                             <Switch
@@ -790,10 +790,10 @@ async function onCollectRss(id: string): Promise<void> {
                                 data-cosmos-probe="x"
                             >{{ probeText(probes.x) }}</span>
                         </div>
-                        <p v-for="stream in xStatus.streams" :key="stream.id" class="truncate font-[family-name:var(--font-mono)] text-[11.5px]" style="color: var(--text-secondary);">
+                        <p v-for="stream in xStatus.streams" :key="stream.id" class="truncate font-[family-name:var(--font-mono)] text-[length:var(--text-xs)]" style="color: var(--text-secondary);">
                             {{ stream.name }} · {{ lastRun(stream.lastRunAt) }} · {{ text.t("channels.items", {n: stream.itemCount}) }}
                         </p>
-                        <p v-if="xStatus.streams.length === 0" class="font-[family-name:var(--font-mono)] text-[11.5px]" style="color: var(--text-muted);">{{ text.t("channels.never") }}</p>
+                        <p v-if="xStatus.streams.length === 0" class="font-[family-name:var(--font-mono)] text-[length:var(--text-xs)]" style="color: var(--text-muted);">{{ text.t("channels.never") }}</p>
                     </div>
 
                     <div class="mt-auto flex flex-wrap items-center justify-end gap-2 pt-1">
@@ -884,8 +884,8 @@ async function onCollectRss(id: string): Promise<void> {
                             :data-cosmos-qq-group="group.id"
                         >
                             <div class="min-w-0 flex-1">
-                                <p class="truncate text-[13.5px] font-medium" style="color: var(--text-main);">{{ group.alias }}</p>
-                                <p class="mt-0.5 truncate font-[family-name:var(--font-mono)] text-[11.5px]" style="color: var(--text-muted);">
+                                <p class="truncate text-[length:var(--cosmos-body-sm)] font-medium" style="color: var(--text-main);">{{ group.alias }}</p>
+                                <p class="mt-0.5 truncate font-[family-name:var(--font-mono)] text-[length:var(--text-xs)]" style="color: var(--text-muted);">
                                     {{ group.maskedId }} · {{ text.t("channels.count", {n: group.messageCount}) }} · {{ lastRun(group.lastPolledAt) }}
                                 </p>
                             </div>
@@ -967,7 +967,7 @@ async function onCollectRss(id: string): Promise<void> {
                             v-for="preset in RSS_PRESETS"
                             :key="preset.url"
                             type="button"
-                            class="rounded-[var(--radius-pill)] px-2.5 py-1 text-[11.5px] transition-colors duration-[var(--motion-fast)] hover:bg-[var(--accent-bg)] hover:text-[var(--accent-text)]"
+                            class="rounded-[var(--radius-pill)] px-2.5 py-1 text-[length:var(--text-xs)] transition-colors duration-[var(--motion-fast)] hover:bg-[var(--accent-bg)] hover:text-[var(--accent-text)]"
                             style="background: var(--bg-subtle); color: var(--text-secondary);"
                             @click="fillRssPreset(preset)"
                         >{{ preset.label }}</button>
@@ -996,7 +996,7 @@ async function onCollectRss(id: string): Promise<void> {
                         <div class="flex items-start justify-between gap-2.5">
                             <div class="min-w-0 flex-1">
                                 <h3 class="truncate text-[14.5px] font-semibold" style="color: var(--text-main);">{{ feed.name }}</h3>
-                                <p class="mt-0.5 truncate font-[family-name:var(--font-mono)] text-[11.5px]" style="color: var(--text-muted);">{{ feed.url }}</p>
+                                <p class="mt-0.5 truncate font-[family-name:var(--font-mono)] text-[length:var(--text-xs)]" style="color: var(--text-muted);">{{ feed.url }}</p>
                             </div>
                             <Switch
                                 :model-value="feed.enabled"
@@ -1006,7 +1006,7 @@ async function onCollectRss(id: string): Promise<void> {
                             />
                         </div>
 
-                        <div class="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                        <div class="flex flex-wrap items-center gap-1.5 text-[length:var(--text-xs)]">
                             <span class="cosmos-pill" :class="feed.enabled ? 'cosmos-pill-pine' : ''">{{ feed.enabled ? text.t("settings.rss.enabled") : text.t("settings.rss.paused") }}</span>
                             <span class="cosmos-pill tabular-nums">{{ text.t("settings.rss.interval", {n: feed.intervalMinutes ?? 30}) }}</span>
                             <span class="cosmos-pill">{{ lastRun(feed.lastRunAt) }}</span>

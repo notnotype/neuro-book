@@ -314,7 +314,7 @@ export function createBilibiliCollector(deps: BilibiliCollectorDeps): CosmosBili
         if (session !== null) {
             headers["cookie"] = buildBilibiliCookieHeader(session);
         }
-        return network.fetchFor()(url, {headers, signal: AbortSignal.timeout(timeoutMs())});
+        return network.fetchForChannel("bilibili")(url, {headers, signal: AbortSignal.timeout(timeoutMs())});
     };
 
     /** 调用 `/x/web-interface/nav` 校验登录态并顺手刷新当日 WBI 密钥。 */

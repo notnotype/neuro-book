@@ -185,10 +185,10 @@ function kindLabel(kind: WatchdogRuleKind): string {
                 >
                     <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2">
-                            <span class="truncate text-[13.5px] font-medium" style="color: var(--text-main);">{{ rule.name }}</span>
+                            <span class="truncate text-[length:var(--cosmos-body-sm)] font-medium" style="color: var(--text-main);">{{ rule.name }}</span>
                             <span class="cosmos-pill">{{ kindLabel(rule.kind) }}</span>
                         </div>
-                        <p v-if="rule.pattern" class="mt-0.5 truncate font-[family-name:var(--font-mono)] text-[11.5px]" style="color: var(--text-muted);">{{ rule.pattern }}</p>
+                        <p v-if="rule.pattern" class="mt-0.5 truncate font-[family-name:var(--font-mono)] text-[length:var(--text-xs)]" style="color: var(--text-muted);">{{ rule.pattern }}</p>
                     </div>
                     <div class="flex shrink-0 items-center gap-2">
                         <Switch

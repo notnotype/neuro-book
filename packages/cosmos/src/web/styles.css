@@ -7,6 +7,7 @@
         background-color: var(--cosmos-frame-bg, #ebe8e1);
         color: var(--text-main, #1c1a17);
         font-family: var(--font-ui, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif);
+        font-size: var(--cosmos-ui-size, 15px);
         -webkit-font-smoothing: antialiased;
     }
 

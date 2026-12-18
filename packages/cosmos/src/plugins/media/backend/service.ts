@@ -7,7 +7,7 @@
  */
 
 import {createHash} from "node:crypto";
-import {existsSync, mkdirSync, readFileSync, renameSync, writeFileSync} from "node:fs";
+import {existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync} from "node:fs";
 import {join, resolve, sep} from "node:path";
 
 import type {CosmosNetworkService} from "cosmos/plugins/network/shared/contracts";
@@ -24,8 +24,11 @@ import {
 } from "../shared/contracts";
 import type {
     CosmosMediaService,
+    MediaCacheStats,
     MediaIngestInput,
     MediaIngestResult,
+    MediaPruneOptions,
+    MediaPruneResult,
     MediaReadResult,
 } from "../shared/contracts";
 
@@ -221,7 +224,7 @@ export function createMediaService(deps: MediaServiceDeps): CosmosMediaService {
 
         const timeoutMs = Math.max(1_000, Math.min(30_000, input.timeoutMs ?? MEDIA_DEFAULT_TIMEOUT_MS));
         const signal = AbortSignal.timeout(timeoutMs);
-        const fetchImpl = deps.network.fetchFor();
+        const fetchImpl = deps.network.fetchForChannel("media");
         const guardOptions = {
             ...(deps.isInternalHost === undefined ? {} : {isInternalHost: deps.isInternalHost}),
             ...(input.allowInternalOrigin === undefined ? {} : {allowInternalOrigin: input.allowInternalOrigin}),
@@ -347,5 +350,94 @@ export function createMediaService(deps: MediaServiceDeps): CosmosMediaService {
         return {id: row.id, mimeType: row.mime_type, byteSize: bytes.byteLength, bytes};
     };
 
-    return {ingestImage, readAsset, assetUrl};
+    const stats: CosmosMediaService["stats"] = (): MediaCacheStats => {
+        const agg = db.query<{
+            entry_count: number;
+            total_bytes: number | null;
+            oldest_accessed_at: number | null;
+        }, []>(
+            "SELECT COUNT(*) AS entry_count, COALESCE(SUM(byte_size), 0) AS total_bytes, MIN(last_accessed_at) AS oldest_accessed_at FROM media_assets",
+        ).get();
+
+        let diskFileCount = 0;
+        let diskBytes = 0;
+        if (existsSync(cacheRoot)) {
+            for (const entry of readdirSync(cacheRoot)) {
+                const filePath = safeFilePath(entry);
+                if (filePath === null) continue;
+                try {
+                    const st = statSync(filePath);
+                    if (st.isFile()) {
+                        diskFileCount += 1;
+                        diskBytes += st.size;
+                    }
+                } catch {
+                    // 忽略并发消失的临时文件
+                }
+            }
+        }
+
+        return {
+            cacheDir: cacheRoot,
+            entryCount: agg?.entry_count ?? 0,
+            totalBytes: agg?.total_bytes ?? 0,
+            diskFileCount,
+            diskBytes,
+            oldestAccessedAt: agg?.oldest_accessed_at ?? null,
+        };
+    };
+
+    const pruneExpired: CosmosMediaService["pruneExpired"] = (options: MediaPruneOptions = {}): MediaPruneResult => {
+        const rawDays = options.maxAgeDays ?? 30;
+        const maxAgeDays = Number.isFinite(rawDays) ? Math.max(0, Math.min(3650, rawDays)) : 30;
+        const cutoff = maxAgeDays === 0 ? Number.MAX_SAFE_INTEGER : deps.clock.now() - Math.round(maxAgeDays * 86_400_000);
+
+        const expiredRows = db.query<{id: string; file_name: string}, [number]>(
+            "SELECT id, file_name FROM media_assets WHERE last_accessed_at < ?",
+        ).all(cutoff);
+
+        if (expiredRows.length > 0) {
+            deps.storage.transaction((tx) => {
+                const del = tx.query("DELETE FROM media_assets WHERE id = ?");
+                for (const row of expiredRows) {
+                    del.run(row.id);
+                }
+            });
+        }
+
+        // 统计仍然在库里被引用的文件名，其余（含历史孤儿文件）一并从磁盘回收
+        const activeFiles = new Set<string>(
+            db.query<{file_name: string}, []>("SELECT DISTINCT file_name FROM media_assets").all().map((row) => row.file_name),
+        );
+
+        let removedFiles = 0;
+        let freedBytes = 0;
+        if (existsSync(cacheRoot)) {
+            for (const entry of readdirSync(cacheRoot)) {
+                if (activeFiles.has(entry)) continue;
+                const filePath = safeFilePath(entry);
+                if (filePath === null) continue;
+                try {
+                    const st = statSync(filePath);
+                    if (!st.isFile()) continue;
+                    rmSync(filePath, {force: true});
+                    removedFiles += 1;
+                    freedBytes += st.size;
+                } catch {
+                    // 单文件删除失败继续回收其余文件
+                }
+            }
+        }
+
+        const after = stats();
+        return {
+            removedEntries: expiredRows.length,
+            removedFiles,
+            freedBytes,
+            remainingEntries: after.entryCount,
+            remainingBytes: after.diskBytes,
+        };
+    };
+
+    return {ingestImage, readAsset, assetUrl, stats, pruneExpired};
 }

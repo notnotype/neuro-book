@@ -13,7 +13,8 @@
 import {parse, serialize, serializeOuter} from "parse5";
 import type {DefaultTreeAdapterTypes} from "parse5";
 
-import {COSMOS_PALETTE} from "../palette";
+import {COSMOS_PALETTE, COSMOS_THEMES, isCosmosThemeId, resolveCosmosPalette} from "../palette";
+import type {CosmosThemeId} from "../palette";
 
 export const SAFE_HTML_SANDBOX_CSP =
     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
@@ -39,16 +40,21 @@ export function generateSafeHtmlMountToken(): string {
     return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function buildThemeStyleCss(appearance: SafeHtmlAppearance): string {
+function buildThemeStyleCss(appearance: SafeHtmlAppearance, themeId?: CosmosThemeId): string {
     // 沙箱是另一个文档、读不到宿主的 CSS 变量，颜色从同一份配色里抄进来。
-    const palette = COSMOS_PALETTE[appearance];
+    const palette = themeId !== undefined && isCosmosThemeId(themeId)
+        ? resolveCosmosPalette(themeId)
+        : COSMOS_PALETTE[appearance];
+    const resolvedScheme: SafeHtmlAppearance = themeId !== undefined && isCosmosThemeId(themeId)
+        ? COSMOS_THEMES[themeId].appearance
+        : appearance;
     const bg = palette["--bg-subtle"];
     const fg = palette["--text-main"];
     const muted = palette["--text-muted"];
     const surface = palette["--bg-panel"];
     const border = palette["--border-color"];
     const accent = palette["--accent-main"];
-    const colorScheme = appearance;
+    const colorScheme = resolvedScheme;
 
     return [
         ":root {",
@@ -137,23 +143,28 @@ export function buildSafeHtmlSrcDoc({
     html,
     token,
     appearance = "light",
+    themeId,
 }: {
     html: string;
     token: string;
     appearance?: SafeHtmlAppearance;
+    themeId?: CosmosThemeId;
 }): string {
     if (!isValidSafeHtmlSandboxToken(token)) {
         throw new Error("Invalid safe HTML sandbox token.");
     }
 
-    const resolvedAppearance: SafeHtmlAppearance = appearance === "dark" ? "dark" : "light";
+    const resolvedThemeId = themeId !== undefined && isCosmosThemeId(themeId) ? themeId : undefined;
+    const resolvedAppearance: SafeHtmlAppearance = resolvedThemeId !== undefined
+        ? COSMOS_THEMES[resolvedThemeId].appearance
+        : appearance === "dark" ? "dark" : "light";
     const {headHtml, bodyHtml} = splitSafeHtmlDocument(html);
-    const themeCss = buildThemeStyleCss(resolvedAppearance);
+    const themeCss = buildThemeStyleCss(resolvedAppearance, resolvedThemeId);
     const heightScript = buildHeightReportScript(token);
 
     return [
         "<!doctype html>",
-        `<html lang="zh-CN" data-cosmos-appearance="${resolvedAppearance}">`,
+        `<html lang="zh-CN" data-cosmos-appearance="${resolvedAppearance}"${resolvedThemeId ? ` data-cosmos-theme="${resolvedThemeId}"` : ""}>`,
         "<head>",
         `<meta http-equiv="Content-Security-Policy" content="${SAFE_HTML_SANDBOX_CSP}">`,
         '<meta charset="utf-8">',

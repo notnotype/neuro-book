@@ -24,6 +24,13 @@ import type {
     XStatusView,
 } from "cosmos/plugins/collectors-x/shared/contracts";
 import type {PushKind, PushView} from "cosmos/plugins/digest/shared/contracts";
+import type {MediaPruneResult} from "cosmos/plugins/media/shared/contracts";
+import type {
+    CosmosNetworkConfigUpdateInput,
+    CosmosNetworkConfigView,
+    CosmosNetworkTestInput,
+    CosmosNetworkTestResult,
+} from "cosmos/plugins/network/shared/contracts";
 import type {
     EmailConfigInput,
     EmailConfigView,
@@ -39,6 +46,7 @@ import type {
     DeepReadView,
     FeedCard,
     FeedView,
+    MaintenanceOverviewView,
     QqConnectionView,
     QqGroupView,
     RssSourceView,
@@ -127,6 +135,12 @@ export interface CosmosDataSource {
     xProbe?(): Promise<ProbeOutcome>;
     xCollect?(): Promise<XCollectResult>;
     xClearCredentials?(): Promise<void>;
+    getNetworkConfig?(): Promise<CosmosNetworkConfigView | null>;
+    saveNetworkConfig?(input: CosmosNetworkConfigUpdateInput): Promise<CosmosNetworkConfigView>;
+    testNetwork?(input?: CosmosNetworkTestInput): Promise<CosmosNetworkTestResult>;
+    getMaintenanceOverview?(): Promise<MaintenanceOverviewView | null>;
+    pruneMediaCache?(maxAgeDays?: number): Promise<MediaPruneResult>;
+    exportMemoryBackupUrl?(format: "json" | "markdown"): string;
     /** 断连后的重连：探通后让监听群各拉一次，值守状态要拉取成功才会恢复。 */
     reconnectQq(): Promise<ProbeOutcome>;
     /** 让每个启用的订阅源与监听群立即拉取一次，返回其中失败的个数。 */
@@ -314,6 +328,12 @@ export function createLiveSource(request: ApiRequest, firstFeed: FeedView, event
         async xClearCredentials() {
             await request("POST", "/api/cosmos.collectors.x/auth/clear");
         },
+        getNetworkConfig: () => optional(request<CosmosNetworkConfigView>("GET", "/api/cosmos.network/config")),
+        saveNetworkConfig: (input) => request<CosmosNetworkConfigView>("PUT", "/api/cosmos.network/config", input),
+        testNetwork: (input) => request<CosmosNetworkTestResult>("POST", "/api/cosmos.network/test", input ?? {}),
+        getMaintenanceOverview: () => optional(request<MaintenanceOverviewView>("GET", "/api/cosmos.workbench-shell/maintenance/overview")),
+        pruneMediaCache: (maxAgeDays = 30) => request<MediaPruneResult>("POST", "/api/cosmos.media/prune", {maxAgeDays}),
+        exportMemoryBackupUrl: (format) => `/api/cosmos.workbench-shell/maintenance/memory-backup?format=${encodeURIComponent(format)}`,
         async reconnectQq() {
             const outcome = await this.probeQq();
             if (!outcome.ok) return outcome;

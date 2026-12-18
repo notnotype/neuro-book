@@ -226,6 +226,59 @@ export type SampleMode = SamplePayload["mode"];
 
 export type VocabReviewChoice = "know" | "unsure" | "forgot";
 
+export interface SyncHistoryEntryView {
+    readonly id: string;
+    readonly sourceId: string;
+    readonly sourceName: string;
+    readonly sourceKind: string;
+    readonly triggerKind: string;
+    readonly status: string;
+    readonly fetchedCount: number;
+    readonly createdCount: number;
+    readonly updatedCount: number;
+    readonly duplicateCount: number;
+    readonly errorCode: string | null;
+    readonly errorSummary: string | null;
+    readonly startedAt: number;
+    readonly finishedAt: number | null;
+}
+
+export interface MaintenanceMemoryFileView {
+    readonly path: string;
+    readonly byteSize: number;
+    readonly hash: string;
+}
+
+export interface MaintenanceOverviewView {
+    readonly stateRoot: string;
+    readonly database: {
+        readonly path: string;
+        readonly byteSize: number;
+        readonly walByteSize: number;
+        readonly counts: {
+            readonly items: number;
+            readonly sources: number;
+            readonly stories: number;
+            readonly briefs: number;
+            readonly mediaAssets: number;
+            readonly ingestRuns: number;
+        };
+    };
+    readonly media: {
+        readonly cacheDir: string;
+        readonly entryCount: number;
+        readonly totalBytes: number;
+        readonly diskFileCount: number;
+        readonly diskBytes: number;
+        readonly oldestAccessedAt: number | null;
+    };
+    readonly memory: {
+        readonly rootDir: string;
+        readonly files: ReadonlyArray<MaintenanceMemoryFileView>;
+    };
+    readonly recentRuns: ReadonlyArray<SyncHistoryEntryView>;
+}
+
 /** 卡片在本应用里的稳定身份：四类卡片各用各的 id 字段。 */
 export function feedCardKey(card: FeedCard): string {
     switch (card.kind) {

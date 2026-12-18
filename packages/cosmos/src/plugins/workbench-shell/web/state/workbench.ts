@@ -14,11 +14,25 @@ import type {AgentModelConnection, AgentModelConnectionView} from "cosmos/plugin
 import type {BilibiliConfigPatch, BilibiliQrCodeView, BilibiliQrPollView} from "cosmos/plugins/collectors-bilibili/shared/contracts";
 import type {RssProbeResult, RssSourceInput} from "cosmos/plugins/collectors-rss/shared/contracts";
 import type {XConfigPatch, XCredentialsInput} from "cosmos/plugins/collectors-x/shared/contracts";
+import type {MediaPruneResult} from "cosmos/plugins/media/shared/contracts";
+import type {
+    CosmosNetworkConfigUpdateInput,
+    CosmosNetworkConfigView,
+    CosmosNetworkTestInput,
+    CosmosNetworkTestResult,
+} from "cosmos/plugins/network/shared/contracts";
 import type {EmailConfigInput, EmailConfigView, EmailProbeView, WatchdogRuleInput, WatchdogRuleView} from "cosmos/plugins/watchdog/shared/contracts";
-import type {CosmosAppearance} from "cosmos/shared/palette";
+import type {CosmosAppearance, CosmosThemeId} from "cosmos/shared/palette";
+import {
+    DEFAULT_COSMOS_UI_PREFERENCES,
+    normalizeCosmosPreferences,
+    resolveActiveThemeId,
+    resolveEffectiveAppearance,
+} from "cosmos/shared/preferences";
+import type {CosmosUiPreferences} from "cosmos/shared/preferences";
 
 import {feedCardKey, feedCardTitle} from "../../shared/dto";
-import type {FeedCard, VocabReviewChoice, VocabTodayView, WatchdogAlertView, WatchdogStatusView} from "../../shared/dto";
+import type {FeedCard, MaintenanceOverviewView, VocabReviewChoice, VocabTodayView, WatchdogAlertView, WatchdogStatusView} from "../../shared/dto";
 import type {CosmosServices} from "../api/services";
 import {appendExcerpt} from "../data/memory";
 import type {MemoryPort} from "../data/memory";
@@ -39,9 +53,9 @@ export type LoadPhase = "loading" | "ready" | "failed";
 export type RecoveryPhase = "hidden" | "down" | "reconnecting" | "recovered" | "failed";
 export type SidePanelKind = "research" | "channels" | "companion";
 export type WorkbenchViewMode = "home" | "settings";
-export type SettingsSection = "channels" | "models" | "watchdog" | "profile";
+export type SettingsSection = "channels" | "network" | "models" | "watchdog" | "appearance" | "profile" | "maintenance";
 export type SettingsPlatform = "bilibili" | "x" | "qq" | "rss";
-export const SETTINGS_SECTIONS: ReadonlyArray<SettingsSection> = ["channels", "models", "watchdog", "profile"];
+export const SETTINGS_SECTIONS: ReadonlyArray<SettingsSection> = ["channels", "network", "models", "watchdog", "appearance", "profile", "maintenance"];
 export const SETTINGS_PLATFORMS: ReadonlyArray<SettingsPlatform> = ["bilibili", "x", "qq", "rss"];
 
 /** 打开精读时卡片在视口里的位置；精读弹层从这里展开、关闭时收回这里。 */
@@ -70,6 +84,14 @@ export interface Ticket {
 
 export type ProbeState = {readonly phase: "probing"} | {readonly phase: "done"; readonly outcome: ProbeOutcome};
 
+export interface PreferencesPort {
+    readonly initial?: CosmosUiPreferences;
+    readonly apply?: (prefs: CosmosUiPreferences, systemDark: boolean) => void;
+    readonly save?: (prefs: CosmosUiPreferences) => Promise<void>;
+    readonly systemDark?: () => boolean;
+    readonly onSystemDarkChange?: (listener: (dark: boolean) => void) => () => void;
+}
+
 export interface WorkbenchDeps {
     readonly loadSource: () => Promise<CosmosDataSource>;
     readonly services: CosmosServices;
@@ -77,6 +99,7 @@ export interface WorkbenchDeps {
     readonly clock: RuntimeClock;
     readonly notifications: NotificationQueue;
     readonly applyAppearance: (appearance: CosmosAppearance) => void;
+    readonly preferences?: PreferencesPort;
     readonly copyText: (text: string) => Promise<void>;
     readonly connection: {state(): "online" | "offline"; onChange(listener: (state: "online" | "offline") => void): () => void};
 }
@@ -98,7 +121,9 @@ export interface Workbench {
     /** 全部没收起的卡片（首页右栏的脉络速览不随频道变）。 */
     readonly allCards: ComputedRef<ReadonlyArray<FeedCard>>;
     readonly counts: ComputedRef<Readonly<Record<Channel, number>>>;
-    readonly appearance: Ref<CosmosAppearance>;
+    readonly preferences: ShallowRef<CosmosUiPreferences>;
+    readonly appearance: ComputedRef<CosmosAppearance>;
+    readonly themeId: ComputedRef<CosmosThemeId>;
     readonly offline: Ref<boolean>;
     readonly watchdog: ShallowRef<WatchdogStatusView | null>;
     readonly tickets: ShallowRef<ReadonlyArray<Ticket>>;
@@ -130,6 +155,13 @@ export interface Workbench {
     readonly emailProbe: ShallowRef<EmailProbeView | null>;
     readonly profileDomains: ShallowRef<ReadonlyArray<string>>;
     readonly profileMicroApps: ShallowRef<ReadonlyArray<string>>;
+    readonly networkConfig: ShallowRef<CosmosNetworkConfigView | null>;
+    readonly networkTest: ShallowRef<CosmosNetworkTestResult | null>;
+    readonly networkTesting: Ref<boolean>;
+    readonly maintenance: ShallowRef<MaintenanceOverviewView | null>;
+    readonly maintenanceLoading: Ref<boolean>;
+    readonly pruneBusy: Ref<boolean>;
+    readonly lastPruneResult: ShallowRef<MediaPruneResult | null>;
     start(): Promise<void>;
     reload(): Promise<void>;
     setChannel(channel: Channel): void;
@@ -153,11 +185,20 @@ export interface Workbench {
     cancelPushChoice(): void;
     toggleAppearance(): void;
     setAppearance(next: CosmosAppearance): void;
+    updatePreferences(patch: Partial<CosmosUiPreferences>): Promise<void>;
+    resetPreferences(): Promise<void>;
+    applyExternalPreferences(next: CosmosUiPreferences): void;
     openSettings(section?: SettingsSection, platform?: SettingsPlatform): Promise<void>;
     closeSettings(): void;
     setSettingsSection(section: SettingsSection): void;
     setSettingsPlatform(platform: SettingsPlatform): void;
     loadSettingsExtras(): Promise<void>;
+    loadNetworkConfig(): Promise<void>;
+    saveNetworkConfig(input: CosmosNetworkConfigUpdateInput): Promise<boolean>;
+    testNetwork(input?: CosmosNetworkTestInput): Promise<CosmosNetworkTestResult | null>;
+    loadMaintenance(): Promise<void>;
+    pruneMediaCache(maxAgeDays?: number): Promise<MediaPruneResult | null>;
+    memoryBackupUrl(format: "json" | "markdown"): string | null;
     openPanel(panel: SidePanelKind): Promise<void>;
     closePanel(): void;
     probeChannels(): Promise<void>;
@@ -208,7 +249,10 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
     const searchQuery = ref("");
     const feed = shallowRef<ReadonlyArray<FeedCard>>([]);
     const muted = shallowRef<ReadonlySet<string>>(new Set());
-    const appearance = ref<CosmosAppearance>("light");
+    const systemDark = ref<boolean>(deps.preferences?.systemDark?.() ?? false);
+    const preferences = shallowRef<CosmosUiPreferences>(normalizeCosmosPreferences(deps.preferences?.initial ?? DEFAULT_COSMOS_UI_PREFERENCES));
+    const appearance = computed<CosmosAppearance>(() => resolveEffectiveAppearance(preferences.value.appearanceMode, systemDark.value));
+    const themeId = computed<CosmosThemeId>(() => resolveActiveThemeId(preferences.value, systemDark.value));
     const offline = ref(deps.connection.state() === "offline");
     const watchdog = shallowRef<WatchdogStatusView | null>(null);
     const tickets = shallowRef<ReadonlyArray<Ticket>>([]);
@@ -237,6 +281,26 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
     const emailProbe = shallowRef<EmailProbeView | null>(null);
     const profileDomains = shallowRef<ReadonlyArray<string>>([]);
     const profileMicroApps = shallowRef<ReadonlyArray<string>>([]);
+    const networkConfig = shallowRef<CosmosNetworkConfigView | null>(null);
+    const networkTest = shallowRef<CosmosNetworkTestResult | null>(null);
+    const networkTesting = ref(false);
+    const maintenance = shallowRef<MaintenanceOverviewView | null>(null);
+    const maintenanceLoading = ref(false);
+    const pruneBusy = ref(false);
+    const lastPruneResult = shallowRef<MediaPruneResult | null>(null);
+
+    const applyPrefs = (next: CosmosUiPreferences): void => {
+        if (deps.preferences?.apply !== undefined) {
+            deps.preferences.apply(next, systemDark.value);
+        } else {
+            deps.applyAppearance(resolveEffectiveAppearance(next.appearanceMode, systemDark.value));
+        }
+    };
+
+    const unsubscribeSystemDark = deps.preferences?.onSystemDarkChange?.((dark) => {
+        systemDark.value = dark;
+        applyPrefs(preferences.value);
+    }) ?? (() => {});
 
     function matchesSearch(card: FeedCard, keyword: string): boolean {
         const haystacks: string[] = [feedCardTitle(card)];
@@ -358,6 +422,29 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         }
     }
 
+    async function loadNetworkConfig(): Promise<void> {
+        const current = source.value;
+        if (current?.getNetworkConfig === undefined) return;
+        try {
+            networkConfig.value = await current.getNetworkConfig();
+        } catch {
+            // 网络配置接口未就绪时不阻塞其它设置项
+        }
+    }
+
+    async function loadMaintenance(): Promise<void> {
+        const current = source.value;
+        if (current?.getMaintenanceOverview === undefined) return;
+        maintenanceLoading.value = true;
+        try {
+            maintenance.value = await current.getMaintenanceOverview();
+        } catch {
+            // 维护统计读取失败时不阻塞页面
+        } finally {
+            maintenanceLoading.value = false;
+        }
+    }
+
     async function loadSettingsExtras(): Promise<void> {
         const current = source.value;
         const tasks: Array<Promise<void>> = [];
@@ -376,6 +463,8 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
                 emailConfig.value = value;
             }).catch(() => undefined));
         }
+        tasks.push(loadNetworkConfig());
+        tasks.push(loadMaintenance());
         tasks.push(deps.services.onboardingStatus().then((status) => {
             profileDomains.value = status.profile.domains;
             profileMicroApps.value = status.profile.microApps;
@@ -516,7 +605,9 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         cards,
         allCards,
         counts,
+        preferences,
         appearance,
+        themeId,
         offline,
         watchdog,
         tickets,
@@ -545,8 +636,17 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         emailProbe,
         profileDomains,
         profileMicroApps,
+        networkConfig,
+        networkTest,
+        networkTesting,
+        maintenance,
+        maintenanceLoading,
+        pruneBusy,
+        lastPruneResult,
         loadChannels,
         loadSettingsExtras,
+        loadNetworkConfig,
+        loadMaintenance,
         async reloadVocab() {
             if (source.value !== null) await loadVocab(source.value, latestLoad);
         },
@@ -719,13 +819,78 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
             pushChoice.value = null;
         },
         toggleAppearance() {
-            appearance.value = appearance.value === "light" ? "dark" : "light";
-            deps.applyAppearance(appearance.value);
+            const nextMode = appearance.value === "light" ? "dark" : "light";
+            void this.updatePreferences({appearanceMode: nextMode});
         },
         setAppearance(next) {
-            if (appearance.value === next) return;
-            appearance.value = next;
-            deps.applyAppearance(appearance.value);
+            void this.updatePreferences({appearanceMode: next});
+        },
+        async updatePreferences(patch) {
+            const next = normalizeCosmosPreferences({...preferences.value, ...patch});
+            preferences.value = next;
+            applyPrefs(next);
+            if (deps.preferences?.save !== undefined) {
+                try {
+                    await deps.preferences.save(next);
+                } catch (error) {
+                    fail("toast.syncFailed", error);
+                }
+            }
+        },
+        async resetPreferences() {
+            await this.updatePreferences(DEFAULT_COSMOS_UI_PREFERENCES);
+        },
+        applyExternalPreferences(next) {
+            const normalized = normalizeCosmosPreferences(next);
+            preferences.value = normalized;
+            applyPrefs(normalized);
+        },
+        async saveNetworkConfig(input) {
+            const current = source.value;
+            if (current === null || current.saveNetworkConfig === undefined) return false;
+            try {
+                networkConfig.value = await current.saveNetworkConfig(input);
+                deps.notifications.notify({tone: "success", message: cosmosRef("toast.saved")});
+                return true;
+            } catch (error) {
+                fail("toast.syncFailed", error);
+                return false;
+            }
+        },
+        async testNetwork(input) {
+            const current = source.value;
+            if (current === null || current.testNetwork === undefined || networkTesting.value) return null;
+            networkTesting.value = true;
+            try {
+                const res = await current.testNetwork(input);
+                networkTest.value = res;
+                return res;
+            } catch (error) {
+                fail("toast.syncFailed", error);
+                return null;
+            } finally {
+                networkTesting.value = false;
+            }
+        },
+        async pruneMediaCache(maxAgeDays = 30) {
+            const current = source.value;
+            if (current === null || current.pruneMediaCache === undefined || pruneBusy.value) return null;
+            pruneBusy.value = true;
+            try {
+                const res = await current.pruneMediaCache(maxAgeDays);
+                lastPruneResult.value = res;
+                await loadMaintenance();
+                deps.notifications.notify({tone: "success", message: cosmosRef("toast.saved")});
+                return res;
+            } catch (error) {
+                fail("toast.syncFailed", error);
+                return null;
+            } finally {
+                pruneBusy.value = false;
+            }
+        },
+        memoryBackupUrl(format) {
+            return source.value?.exportMemoryBackupUrl?.(format) ?? null;
         },
         async openSettings(section = "channels", platform) {
             panel.value = null;
@@ -1151,6 +1316,7 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
                 await refreshFeed(current);
                 await refreshWatchdog();
                 if (channels.value !== null) await loadChannels();
+                if (maintenance.value !== null) await loadMaintenance();
                 deps.notifications.notify(pulled.failed === 0
                     ? {tone: "success", message: cosmosRef("toast.synced")}
                     : {tone: "warning", message: cosmosRef("toast.syncPartial", {failed: pulled.failed, total: pulled.total})});
@@ -1164,6 +1330,7 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
             disposed = true;
             unwatch();
             unsubscribeConnection();
+            unsubscribeSystemDark();
             for (const cancel of undoTimers) cancel();
             undoTimers.clear();
         },

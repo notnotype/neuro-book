@@ -111,7 +111,7 @@ async function onClearKey(): Promise<void> {
                         v-for="preset in PRESETS"
                         :key="preset.label"
                         type="button"
-                        class="rounded-[var(--radius-pill)] px-2.5 py-1 text-[11.5px] transition-colors duration-[var(--motion-fast)] hover:bg-[var(--accent-bg)] hover:text-[var(--accent-text)]"
+                        class="rounded-[var(--radius-pill)] px-2.5 py-1 text-[length:var(--text-xs)] transition-colors duration-[var(--motion-fast)] hover:bg-[var(--accent-bg)] hover:text-[var(--accent-text)]"
                         style="background: var(--bg-subtle); color: var(--text-secondary);"
                         @click="applyPreset(preset)"
                     >{{ preset.label }}</button>

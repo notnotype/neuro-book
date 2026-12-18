@@ -262,7 +262,7 @@ export function createXCollector(deps: XCollectorDeps): CosmosXService {
             referer: "https://x.com/home",
             accept: "application/json, text/plain, */*",
         };
-        return network.fetchFor(override)(url, {headers, signal: AbortSignal.timeout(timeoutMs())});
+        return network.fetchForChannel("x", override)(url, {headers, signal: AbortSignal.timeout(timeoutMs())});
     };
 
     /** 触发防风控熔断：立即暂停全部 X 采集流并写明温和提醒，严禁死循环重试。 */
