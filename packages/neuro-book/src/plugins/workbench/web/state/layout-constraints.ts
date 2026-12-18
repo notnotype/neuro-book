@@ -91,11 +91,25 @@ export function collapseOrder(doc: LayoutDoc): ReadonlyArray<string> {
  * 区域里的分节各取“区域那一行与自己视图声明的并”；同一列（排）的分节共用交叉轴，求解器把它们并起来，就是区域实际的约束：当前容器里各视图声明的并。
  * 不显示的分节不进呈现树，所以别的容器的声明不参与。
  */
-export function panelConstraints(panel: PanelRecord, region: PanelName | null, catalog: ViewCatalog, viewportWidth: number, squeezed = false): {readonly minimumSize: GridExtent; readonly maximumSize: GridExtent} {
+export function panelConstraints(
+    panel: PanelRecord,
+    region: PanelName | null,
+    catalog: ViewCatalog,
+    viewportWidth: number,
+    squeezed = false,
+    options: {readonly unboundedAuxiliaryBar?: boolean} = {},
+): {readonly minimumSize: GridExtent; readonly maximumSize: GridExtent} {
     // 工具面板全收走了还放不下：只压编辑组（输出 10）。它们的最小值还在的话约束解不出来，求解器会连条一起按比例压。
     if (panel.role === "editor") return {minimumSize: squeezed ? {width: 0, height: 0} : EDITOR_GROUP_MINIMUM, maximumSize: {width: GRID_UNBOUNDED, height: GRID_UNBOUNDED}};
+    if (squeezed && options.unboundedAuxiliaryBar === true && region === "auxiliarybar") {
+        return {minimumSize: {width: 0, height: 0}, maximumSize: {width: GRID_UNBOUNDED, height: GRID_UNBOUNDED}};
+    }
     const minimumWidth = region === "sidebar" ? SHELL_SIDEBAR_MIN_WIDTH : (region === "auxiliarybar" ? SHELL_AUXILIARYBAR_MIN_WIDTH : SHELL_PANEL_MIN_WIDTH);
-    const maximumWidth = region === "sidebar" ? SHELL_SIDEBAR_MAX_WIDTH : (region === "auxiliarybar" ? Math.max(SHELL_AUXILIARYBAR_MAX_FLOOR_WIDTH, viewportWidth * SHELL_AUXILIARYBAR_MAX_VIEWPORT_RATIO) : GRID_UNBOUNDED);
+    const maximumWidth = region === "sidebar"
+        ? SHELL_SIDEBAR_MAX_WIDTH
+        : (region === "auxiliarybar"
+            ? (options.unboundedAuxiliaryBar === true ? GRID_UNBOUNDED : Math.max(SHELL_AUXILIARYBAR_MAX_FLOOR_WIDTH, viewportWidth * SHELL_AUXILIARYBAR_MAX_VIEWPORT_RATIO))
+            : GRID_UNBOUNDED);
     // 取所有标签的并（最大的最小值、最小的最大值）：切标签不改布局。
     const declared = panel.tabs.flatMap((tab) => (tab.kind === "view" ? [catalog.get(tab.viewId)] : [])).filter((declaration) => declaration !== undefined);
     const minWidth = Math.max(minimumWidth, ...declared.map((view) => view.minimumSize?.width ?? 0));
@@ -128,6 +142,10 @@ export function layoutProjectionOptions(input: {
     readonly railWidth?: number;
     /** 右栏这一次按预算呈现的宽（`railBudget` 的 `regionWidth`）。 */
     readonly regionWidth?: number;
+    /** 场景模式把 Agent 升格为主舞台时放宽右栏最大宽度上限；IDE 模式恒为 false。 */
+    readonly unboundedAuxiliaryBar?: boolean;
+    /** 场景模式用浮动 Agent 替代停靠右栏时隐藏 48px 右轨；IDE 模式恒为 false。 */
+    readonly hideAuxiliaryRail?: boolean;
 }): LayoutProjectionOptions {
     // 一次投影里每块面板都问一遍，`regionOf` 要从根找祖先：同一份文档只算一次。
     const regions = new Map<string, PanelName | null>();
@@ -135,8 +153,9 @@ export function layoutProjectionOptions(input: {
         if (!regions.has(id)) regions.set(id, regionOf(input.doc, id));
         return regions.get(id) ?? null;
     };
+    const unboundedAuxiliaryBar = input.unboundedAuxiliaryBar === true;
     return {
-        constraints: (id, panel) => panelConstraints(panel, regionFor(id), input.catalog, input.viewportWidth, input.squeezed),
+        constraints: (id, panel) => panelConstraints(panel, regionFor(id), input.catalog, input.viewportWidth, input.squeezed, {unboundedAuxiliaryBar}),
         // 主题的缝宽进几何：活动栏的卡片宽不变，叶宽要加上它和窗体、侧栏之间的缝。
         barThickness: (bar) => (bar === "activitybar" ? SHELL_ACTIVITYBAR_WIDTH + Math.max(0, input.cardGap ?? 0) : SHELL_STATUSBAR_HEIGHT),
         headHeight: PANEL_HEAD_HEIGHT,
@@ -144,8 +163,8 @@ export function layoutProjectionOptions(input: {
         sashSize: SASH_PX,
         // 底部面板卡片顶上一行是入口条，当前容器只有一节时那一节的头并进这一行（输出 47）；侧栏、右栏的入口在各自的侧轨上（输出 22、50）。
         regionStrip: (region) => (region === "panel" ? {height: PANEL_HEAD_HEIGHT + stripTopInset(input.cardGap ?? 0), mergeSole: true} : null),
-        // 右栏外侧的右轨（输出 50）：叶厚同活动栏，卡片宽加上它和窗体、右栏之间的缝。展开的宽度由预算给。
-        rail: (region) => (region === "auxiliarybar" ? (input.railWidth ?? SHELL_RAIL_WIDTH) + Math.max(0, input.cardGap ?? 0) : null),
+        // 右栏外侧的右轨（输出 50）：叶厚同活动栏，卡片宽加上它和窗体、右栏之间的缝。展开的宽度由预算给；浮动 Agent 场景下隐藏右轨。
+        rail: (region) => (region === "auxiliarybar" && input.hideAuxiliaryRail !== true ? (input.railWidth ?? SHELL_RAIL_WIDTH) + Math.max(0, input.cardGap ?? 0) : null),
         ...(input.regionWidth === undefined ? {} : {regionWidth: {auxiliarybar: input.regionWidth}}),
         ...(input.removed === undefined ? {} : {removed: input.removed}),
     };
@@ -182,17 +201,35 @@ export type RailBudget =
  * 宽与有效最小宽都取求解器的（`layout.constraints`），和展开时求解器执行的同一套。右栏不在呈现里（放不下收走）时它的宽与最小都是 0。
  * 找不到编辑组（没有装着编辑组的并排孩子）时是 null：没有可让的编辑组，调用方按不能展开处理。
  */
-export function railBaseline(doc: LayoutDoc, projection: LayoutProjection, layout: GridLayoutResult): RailBaseline | null {
+export function railBaseline(doc: LayoutDoc, projection: LayoutProjection, layout: GridLayoutResult, options: {readonly allowStageFallback?: boolean} = {}): RailBaseline | null {
     const regionNode = [...projection.regionAnchors].find(([, anchor]) => anchor === "auxiliarybar")?.[0] ?? null;
     const holdsEditor = (node: GridNodeInput<string>): boolean => (node.kind === "leaf" ? doc.panels[node.id]?.role === "editor" : node.children.some(holdsEditor));
     // 和右栏（或右轨）并排的那个横向分支：右轨总在它里面，右栏被收走时也找得到。
     const anchorLeaf = regionNode ?? railLeafId("auxiliarybar");
     const parent = parentOf(projection.input, anchorLeaf);
     const editor = parent?.kind === "branch" && parent.orientation === "horizontal" ? parent.children.find(holdsEditor) : undefined;
-    if (editor === undefined) return null;
     const width = (id: string | null): number => (id === null ? 0 : layout.sizes[id]?.width ?? 0);
     const minimum = (id: string | null): number => (id === null ? 0 : layout.constraints[id]?.minimumSize.width ?? 0);
+    if (editor === undefined) {
+        // Agent 主舞台模式下编辑区不在呈现树中，右栏是唯一按比例吸收余量的节点（求解器会把它锁成可用宽），
+        // 所以最小宽取呈现树输入节点的声明最小宽，侧轨展开预算直接由右栏主舞台让出。
+        if (options.allowStageFallback === true && regionNode !== null && width(regionNode) > 0) {
+            const declaredMin = findNode(projection.input, regionNode)?.minimumSize?.width ?? 0;
+            return {editor: 0, editorMinimum: 0, region: width(regionNode), regionMinimum: declaredMin};
+        }
+        return null;
+    }
     return {editor: width(editor.id), editorMinimum: minimum(editor.id), region: width(regionNode), regionMinimum: minimum(regionNode)};
+}
+
+function findNode(node: GridNodeInput<string>, id: string): GridNodeInput<string> | null {
+    if (node.id === id) return node;
+    if (node.kind === "leaf") return null;
+    for (const child of node.children) {
+        const found = findNode(child, id);
+        if (found !== null) return found;
+    }
+    return null;
 }
 
 function parentOf(node: GridNodeInput<string>, id: string): GridNodeInput<string> | null {

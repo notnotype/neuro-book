@@ -152,11 +152,12 @@ describe("WorkbenchPanelHead 的标题区", () => {
         expect(document.querySelector("[data-probe-view] [data-probe-title]")).not.toBeNull();
     });
 
-    it("没有接管时照旧：不交位置，按钮写声明标题", async () => {
+    it("没有接管时照旧：不交位置，按钮写声明标题并展示视图地标图标", async () => {
         const {given} = mountHead(null);
         await waitUntil("画出面板头", () => shown() === "对话");
         expect(given).toEqual([]);
         expect(document.querySelector("[data-panel-head-start]")).toBeNull();
+        expect(handle().querySelector(".workbench-panel-head__icon")?.classList.contains(TAB.icon)).toBe(true);
     });
 });
 

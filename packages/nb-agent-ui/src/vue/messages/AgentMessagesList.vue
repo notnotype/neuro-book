@@ -18,7 +18,9 @@ const props = withDefaults(defineProps<{
     selectedContact: string | null;
     now: number;
     locale?: AgentLocale;
-}>(), {locale: undefined});
+    /** 仅展示 bot 联系人页：隐藏底部“Bot / 会话”切换导航与会话页（Agent 景主舞台用）。默认 false。 */
+    botsOnly?: boolean;
+}>(), {locale: undefined, botsOnly: false});
 
 const emit = defineEmits<{
     "update:tab": [tab: "bot" | "sessions"];
@@ -285,7 +287,7 @@ onUpdated(() => {
 
 <template>
     <div ref="rootRef" class="acv-messages-list" data-messages-list @keydown="onSearchKeydown">
-        <div v-show="props.tab === 'bot'" :id="`${ids}-page-bot`" class="acv-messages-list__page" :class="{'is-entering': entering === 'bot'}" role="tabpanel" :aria-labelledby="`${ids}-tab-bot`" data-messages-page="bot" @animationend.self="entering = null">
+        <div v-show="props.botsOnly || props.tab === 'bot'" :id="`${ids}-page-bot`" class="acv-messages-list__page" :class="{'is-entering': entering === 'bot'}" role="tabpanel" :aria-labelledby="`${ids}-tab-bot`" data-messages-page="bot" @animationend.self="entering = null">
             <div class="acv-messages-list__search">
                 <Input v-model="query" size="sm" icon-class="i-lucide-search" :placeholder="t('messages.searchHint')" :aria-label="t('messages.search')" data-messages-search />
             </div>
@@ -357,12 +359,12 @@ onUpdated(() => {
                 <p v-else-if="total > 0 && matched === 0" class="acv-messages-list__empty" data-messages-no-match>{{ t("messages.noMatch") }}</p>
             </div>
         </div>
-        <div v-show="props.tab === 'sessions'" :id="`${ids}-page-sessions`" class="acv-messages-list__page" :class="{'is-entering': entering === 'sessions'}" role="tabpanel" :aria-labelledby="`${ids}-tab-sessions`" data-messages-page="sessions" @animationend.self="entering = null">
+        <div v-if="!props.botsOnly" v-show="props.tab === 'sessions'" :id="`${ids}-page-sessions`" class="acv-messages-list__page" :class="{'is-entering': entering === 'sessions'}" role="tabpanel" :aria-labelledby="`${ids}-tab-sessions`" data-messages-page="sessions" @animationend.self="entering = null">
             <slot name="sessions" />
         </div>
         <ContextMenu :open="menuOpen" :x="menu?.x ?? 0" :y="menu?.y ?? 0" :items="menuItems" :anchor="menu?.anchor ?? null" @request-close="onMenuClose" @closed="onMenuClosed" />
         <!-- 图标同收着时底段的两项：展开的过渡里那两项移到这里（workbench-layout 输出 50 的“展开时的版式”）。 -->
-        <div ref="tablistRef" class="acv-messages-list__nav" role="tablist" :aria-label="t('messages.list')" data-messages-nav @keydown="onTabKeydown">
+        <div v-if="!props.botsOnly" ref="tablistRef" class="acv-messages-list__nav" role="tablist" :aria-label="t('messages.list')" data-messages-nav @keydown="onTabKeydown">
             <button
                 v-for="item in tabs"
                 :id="item.id"

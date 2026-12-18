@@ -268,10 +268,10 @@
         "recent": "Recent",
         "noRecent": "No files opened yet",
         "intro": "Getting Started",
-        "tipFiles": "Chapters are Markdown files in the work's folder; create, rename and drag them in the explorer on the left.",
+        "tipFiles": "Chapters are Markdown files in the work's folder: pick one in the outline on the left of the Writing scene to keep writing; create, rename and drag them in the explorer in IDE mode.",
         "tipCommands": "opens the command palette, where every action can be found.",
         "tipCommandsPlain": "Every action can be found in the command palette.",
-        "tipLayout": "The three switches at the top right open the sidebar, the bottom panel and the right sidebar, where plugin views appear."
+        "tipLayout": "Switch between the Writing, Canon and Agent scenes in the middle of the title bar; “Scene | IDE” at the top right opens the full IDE layout with the sidebar, the bottom panel and plugin views."
     },
     "worksSettings": {
         "change": "Change…",

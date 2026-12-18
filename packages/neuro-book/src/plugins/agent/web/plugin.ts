@@ -5,7 +5,7 @@
 
 import type {PaintRecord} from "./paint-metric";
 import {computed, effectScope, markRaw, defineAsyncComponent, defineComponent, h, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
-import type {Component, ShallowRef, VNode} from "vue";
+import type {Component, PropType, ShallowRef, VNode} from "vue";
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
@@ -29,11 +29,12 @@ import {displayLocale, OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT, settingsKey}
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import {PUBLIC_STATE_POINT} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {notificationsKey, quickPickKey, VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL, viewHeadOf, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import {notificationsKey, quickPickKey, VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL, viewHeadOf, WORKBENCH_COMPANIONS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import type {CompanionMode, CompanionPosition} from "nbook/plugins/workbench/shared/companions";
 import type {ViewHeadOptIn, ViewOwnHeadOptIn, ViewRailOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ItemDeclaration} from "nbook/plugins/workbench/shared/items";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
-import type {ItemImplementation, ViewContext, ViewImplementation} from "nbook/plugins/workbench/web/contracts";
+import type {ItemImplementation, ViewContext, ViewImplementation, WorkbenchCompanionImplementation} from "nbook/plugins/workbench/web/contracts";
 import {clockKey} from "nbook/shared/host";
 import {PROJECTS_DESK_POINT} from "nbook/plugins/projects/shared/contracts";
 import type {DeskImplementation} from "nbook/plugins/projects/web/desk";
@@ -104,6 +105,8 @@ type ConversationPosition = "view" | "page" | "desk";
 const ACTIVITY_ITEM = "nbook.agent.activity";
 /** 书房案头看板娘那一格上的入口（`projects.desk`）。 */
 const DESK_CONTRIBUTION = "nbook.agent.desk";
+/** 场景模式写作景里的 AI 搭子（`workbench.companions`）。 */
+const COMPANION_CONTRIBUTION = "nbook.agent.companion";
 /** 资源管理器会话视图的来源。 */
 const CONVERSATIONS_CONTRIBUTION = "nbook.agent.conversations";
 export const OPEN_COMMAND = "nbook.agent.open";
@@ -200,6 +203,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             {capability: EDITOR_PAGES_POINT, id: REQUESTS_PAGE, declaration: REQUESTS_PAGE_DECLARATION},
             {capability: WORKBENCH_STATUSBAR_ITEMS_POINT, id: ACTIVITY_ITEM, declaration: ACTIVITY_DECLARATION},
             {capability: PROJECTS_DESK_POINT, id: DESK_CONTRIBUTION, declaration: {}},
+            {capability: WORKBENCH_COMPANIONS_POINT, id: COMPANION_CONTRIBUTION, declaration: {order: 0}},
             {capability: EXPLORER_CONVERSATION_SOURCE_POINT, id: CONVERSATIONS_CONTRIBUTION, declaration: {}},
             ...Object.entries(COMMANDS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
             ...REFERENCE_MENU_ITEMS.map(({id, declaration}) => ({capability: EXPLORER_CONTEXT_POINT, id, declaration})),
@@ -423,6 +427,8 @@ export const agentBrowserPlugin: PluginDefinition = {
              */
             type ComposerHandle = {insertIntoComposer(text: string): boolean};
             const composers = new Map<ConversationPosition, readonly ComposerHandle[]>();
+            /** 画着的写作搭子个数。搭子与消息视图都是 `view` 位置：搭子在场时停放着的消息视图不画对话，引用、草稿与弹框才只有一份。 */
+            const companionMounted = shallowRef(0);
             const composerAt = (position: ConversationPosition): ComposerHandle | undefined => composers.get(position)?.at(-1);
             let pendingReference: string | null = null;
             /** 插不进时（输入框只读、被盖住或藏着）告诉用户：资源管理器的右键只把命令的失败记进诊断。 */
@@ -876,6 +882,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                             const conversation = conversationProps(position, host, registry.value, services.value, renderers);
                             // 右栏是消息视图（聊天区加借给右轨的视图段）；编辑区页面照旧只有对话，会话列表在头的下拉里。
                             if (position === "page" || props.context === null) return focusable(position, h(ConversationHost, {...conversation, head, ref: handleRef}));
+                            if (companionMounted.value > 0 && !(props.context as ViewContext).visible.value) return focusable(position, h("div"));
                             return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, opener: messagesOpener(), list, providers: providers.value, openModelSettings, reveal: revealMessages, listRequest, report, notify: (message: string) => void notifications.notify({tone: "warning", message}), ref: handleRef}));
                         };
                     },
@@ -937,6 +944,59 @@ export const agentBrowserPlugin: PluginDefinition = {
                                 ensureStarted,
                                 "onUpdate:mood": (mood: string) => emit("update:mood", mood),
                             });
+                        },
+                    });
+                },
+            };
+
+            /**
+             * 写作搭子（`workbench.companions`，场景模式写作景的角落浮层）：`view` 位置对话的第三种画法，与消息视图用同一个宿主与联系人打开流程，
+             * `focus-session`、引用到对话、“打开消息视图”这些经 `OPEN_VIEW_COMMAND` 选 `view` 位置会话的流程才落在看得见的对话里。写作景里右栏
+             * 是隐藏的，所以不会与停靠的消息视图同时可见；`reveal` 在写作景里由工作台处理成展开搭子。
+             */
+            const companion: WorkbenchCompanionImplementation = {
+                load: async () => {
+                    const {createAgentViewRegistry, baseContributions, renderers, servicesFor} = await conversationParts();
+                    const {default: WritingCompanion} = await import("./components/WritingCompanion.vue");
+                    const {services} = servicesFor(() => hostAt("view"));
+                    return defineComponent({
+                        name: "AgentWritingCompanion",
+                        props: {
+                            mode: {type: String as PropType<CompanionMode>, required: true},
+                            position: {type: Object as PropType<CompanionPosition | null>, default: null},
+                            topInset: {type: Number, default: 0},
+                        },
+                        emits: ["expand", "update:mode", "update:position", "update:dockedWidth"],
+                        setup(props, {emit}) {
+                            const registry = positionRegistry(createAgentViewRegistry, baseContributions);
+                            showPosition("view");
+                            const handleRef = composerRef("view");
+                            companionMounted.value += 1;
+                            onBeforeUnmount(() => {
+                                companionMounted.value -= 1;
+                            });
+                            return () => {
+                                const host = hostAt("view");
+                                return focusable("view", h(WritingCompanion, {
+                                    conversation: conversationProps("view", host, registry.value, services.value, renderers),
+                                    host,
+                                    opener: messagesOpener(),
+                                    providers: providers.value,
+                                    hasModel: hasModel.value,
+                                    openModelSettings,
+                                    reveal: revealMessages,
+                                    report,
+                                    notify: (message: string) => void notifications.notify({tone: "warning", message}),
+                                    mode: props.mode,
+                                    position: props.position,
+                                    topInset: props.topInset,
+                                    onExpand: () => emit("expand"),
+                                    "onUpdate:mode": (mode: CompanionMode) => emit("update:mode", mode),
+                                    "onUpdate:position": (position: CompanionPosition) => emit("update:position", position),
+                                    "onUpdate:dockedWidth": (width: number) => emit("update:dockedWidth", width),
+                                    ref: handleRef,
+                                }));
+                            };
                         },
                     });
                 },
@@ -1176,6 +1236,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     [WORKBENCH_VIEWS_POINT]: {[CONVERSATION_VIEW]: view},
                     [EDITOR_PAGES_POINT]: {[CONVERSATION_PAGE]: page, [REQUESTS_PAGE]: requestsPage},
                     [PROJECTS_DESK_POINT]: {[DESK_CONTRIBUTION]: desk},
+                    [WORKBENCH_COMPANIONS_POINT]: {[COMPANION_CONTRIBUTION]: companion},
                     [EXPLORER_CONVERSATION_SOURCE_POINT]: {[CONVERSATIONS_CONTRIBUTION]: explorerConversations({
                         remote,
                         project,

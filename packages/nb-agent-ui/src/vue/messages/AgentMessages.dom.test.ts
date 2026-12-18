@@ -47,7 +47,7 @@ function railTargets(): {main: HTMLElement; foot: HTMLElement} {
 }
 
 /** 像宿主那样持有几个受控值。 */
-function mountFrame(initial: {placement?: MessagesSegmentPlacement; expanded?: boolean; selected?: {kind: "contact"; key: string} | {kind: "session"; id: string}; weak?: boolean; sections?: MessagesContactSection[]} = {}) {
+function mountFrame(initial: {placement?: MessagesSegmentPlacement; expanded?: boolean; selected?: {kind: "contact"; key: string} | {kind: "session"; id: string}; weak?: boolean; sections?: MessagesContactSection[]; botsOnly?: boolean} = {}) {
     chatMounts = 0;
     const sections = ref<MessagesContactSection[]>(initial.sections ?? SECTIONS);
     const placement = ref<MessagesSegmentPlacement>(initial.placement ?? {kind: "rail", width: 48, ...railTargets()});
@@ -67,6 +67,7 @@ function mountFrame(initial: {placement?: MessagesSegmentPlacement; expanded?: b
         selected: initial.selected ?? {kind: "contact", key: "nbook.bots/lyra"},
         recentSessions: RECENT,
         weak: initial.weak ?? false,
+        botsOnly: initial.botsOnly ?? false,
         now: NOW,
         locale: "zh-CN",
         "onUpdate:tab": (next: "bot" | "sessions") => {
@@ -840,5 +841,32 @@ describe("置顶入口、图钉与换位时的焦点（docs/specs/agent/conversa
         await vi.waitFor(() => expect(tip()).not.toBeNull());
         expect(tip()).toBe("织女");
         wrapper.unmount();
+    });
+
+    it("botsOnly 为真时隐藏底部“Bot / 会话”切换导航与会话入口，仅展示 Bot 联系人", async () => {
+        const mounted = mountFrame({
+            sections: ordered(LYRA, VEGA),
+            expanded: true,
+            botsOnly: true,
+        });
+        mounted.tab.value = "sessions";
+        await flushPromises();
+        expect($("[data-messages-nav]")).toBeNull();
+        expect($("[data-messages-page='sessions']")).toBeNull();
+        expect($("[data-messages-page='bot']")).not.toBeNull();
+        expect(row("lyra")).not.toBeNull();
+        mounted.wrapper.unmount();
+
+        const collapsed = mountFrame({
+            sections: ordered(LYRA, VEGA),
+            expanded: false,
+            botsOnly: true,
+        });
+        await flushPromises();
+        expect($("[data-messages-new-session]")).toBeNull();
+        expect($("[data-messages-open='sessions']")).toBeNull();
+        expect($("[data-strip-session]")).toBeNull();
+        expect($("[data-messages-open='bot']")).not.toBeNull();
+        collapsed.wrapper.unmount();
     });
 });

@@ -25,7 +25,7 @@ import {SAMPLE_VIEWS_RUN_EVENT, SAMPLE_VIEWS_SWITCHES} from "nbook/shared/testin
 
 import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 
-import {startProbeServer} from "./fixtures";
+import {enterIdeMode, startProbeServer} from "./fixtures";
 import {pressEntry} from "./support/press-entry";
 import type {ProbeServer} from "./fixtures";
 
@@ -220,6 +220,7 @@ test.describe("产品页：测试插件贡献的视图", () => {
 
     async function open(page: Page): Promise<void> {
         await page.goto(new URL("/workbench", server.url).href);
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         await expect(page.locator("[data-shell-focus-target=\"panel-toggle\"]")).toBeEnabled();
     }
@@ -244,6 +245,7 @@ test.describe("产品页：测试插件贡献的视图", () => {
         await parked(page, D);
         await expect.poll(async () => (await saved(page))?.doc.panels.auxiliarybar?.collapsed).toBe(true);
         await page.reload();
+        await enterIdeMode(page);
         await open(page);
         // 刷新后右栏仍拖到零：样例丁没声明视图段，不在“借用”的提前加载之列（views.md 输出 21），里面的视图一次都没加载
         await expect(sample(page, D)).toHaveCount(0);
@@ -604,6 +606,7 @@ test.describe("产品页：测试插件贡献的视图", () => {
             db.close();
         }
         await page.reload();
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         const tab = page.locator(`[data-panel-head="${GONE}"] [data-panel-tab="view:test.gone"]`);
         await expect(tab).toContainText("test.gone");
@@ -654,6 +657,7 @@ test.describe("产品页：测试插件贡献的视图", () => {
         expect((await saved(page))!.revision).toBeGreaterThan(before);
 
         await page.reload();
+        await enterIdeMode(page);
         await open(page);
         await expect(sample(page, A)).toBeVisible();
         expect(await containerOf(A)).toBe(created);
@@ -907,6 +911,7 @@ test.describe("产品页：测试插件贡献的视图", () => {
         await expect.poll(async () => (await saved(page))?.doc.panels[delta]?.container).toBe((await saved(page))?.doc.panels.panel?.activeContainer);
         await page.evaluate((key) => localStorage.setItem(key, "1"), SAMPLE_VIEWS_SWITCHES.failActivation);
         await page.reload();
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         const failed = page.locator(`[data-view-frame="${E}"]`);
         await expect(failed).toHaveAttribute("data-view-state", "entry-failed");
@@ -933,6 +938,7 @@ test.describe("产品页：测试插件贡献的视图", () => {
         await expect(tab(page, D)).toHaveCount(1);
         expect((await saved(page))?.doc.panels[await panelOfTab(page, D)]?.container).toBe((await saved(page))?.doc.panels.panel?.activeContainer);
         await page.reload();
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         await expect(sample(page, D)).toBeVisible();
         expect(await instanceOf(page, D)).toMatchObject({location: "panel"});
@@ -945,6 +951,7 @@ test.describe("产品页：测试插件贡献的视图", () => {
             localStorage.setItem(render, delta);
         }, [SAMPLE_VIEWS_SWITCHES.failLoad, SAMPLE_VIEWS_SWITCHES.failRender, B, D] as const);
         await page.reload();
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         const omega = await instanceOf(page, E);
         const delta = page.locator(`[data-view-frame="${D}"]`);
@@ -1359,6 +1366,7 @@ test.describe("产品页：测试插件贡献的视图", () => {
         await open(page);
         await page.evaluate(([render, delta]) => localStorage.setItem(render, delta), [SAMPLE_VIEWS_SWITCHES.failRender, D] as const);
         await page.reload();
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         const failed = page.locator(`[data-view-frame="${D}"]`);
         await expect(failed).toHaveAttribute("data-view-state", "render-failed");
@@ -1406,6 +1414,7 @@ test.describe("产品页：别的插件给视图贡献的标题动作（docs/spe
 
     test("视图自己的按钮在前、贡献的在后；“⋯”里自己的 menu 动作在前、分隔线后是贡献的；贡献项执行时收到固定参数或这个视图实例（输出 20）", async ({page}) => {
         await page.goto(new URL("/workbench", server.url).href);
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         await pressEntry(page, toolEntry(page, C));
         await expect(sample(page, C)).toBeVisible();

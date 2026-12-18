@@ -1,0 +1,377 @@
+/**
+ * 写作搭子（同名 .md，docs/specs/agent/conversation.md、docs/specs/bots/view.md）：三态渲染、bot 切换条（点 chip 打开联系人、别处换会话时选中跟着变、
+ * 方向键）、未读与等你处理的徽标、盖层、没有联系人时的空态、收起与停靠按钮发出的 `update:mode`、胶囊展开、收起时不算“看到”。宿主与归属插件是只实现
+ * 搭子用到的那几样的响应式替身（同 messages-model.test.ts），联系人打开流程与消息状态用真的；真实宿主与对话在 e2e。
+ */
+
+import {flushPromises, mount} from "@vue/test-utils";
+import {afterEach, describe, expect, it} from "vitest";
+import {defineComponent, h, ref, shallowRef} from "vue";
+import type {Ref} from "vue";
+
+import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
+
+import {provideText, testTextPort} from "nbook/shared/testing/text-port";
+
+import type {OwnerContact, OwnerContactsState, SessionOwnerProvider} from "../../shared/contracts";
+import type {ActivityItem} from "../../shared/remote";
+import {AGENT_TEXT_NAMESPACE} from "../../shared/text";
+import {createContactOpener} from "../contact-opener";
+import {gatedProvider} from "../owner-providers";
+import {agentCatalogs} from "../text";
+import WritingCompanion from "./WritingCompanion.vue";
+
+/**
+ * 对话的替身：只留搭子用到的合同。收 `close`（给了才画头里的“关闭”，同真对话）与 `escape`（输入框里的 Esc，这里是个按钮），
+ * 暴露 `focusComposer` 与 `insertIntoComposer`；真对话要整套宿主与服务才能挂，在 e2e。
+ */
+const Conversation = defineComponent({
+    props: {close: {type: Function, default: null}, escape: {type: Function, default: null}},
+    setup(props, {expose}) {
+        expose({focusComposer: () => void (document.body.dataset.composerFocused = "yes"), insertIntoComposer: () => true});
+        return () => h("div", {"data-fake-conversation": ""}, [
+            props.close === null ? null : h("button", {type: "button", "data-fake-close": "", onClick: () => (props.close as () => void)()}, "关闭"),
+            h("button", {type: "button", "data-fake-escape": "", onClick: () => (props.escape as (() => void) | null)?.()}, "Esc"),
+        ]);
+    },
+});
+
+const textOf = (locale: "zh-CN" | "en-US") => ({provide: provideText(testTextPort(locale, {[AGENT_TEXT_NAMESPACE]: agentCatalogs}))});
+
+const mounted: Array<{unmount(): void}> = [];
+afterEach(() => {
+    for (const wrapper of mounted.splice(0)) wrapper.unmount();
+    document.body.innerHTML = "";
+    delete document.body.dataset.composerFocused;
+});
+
+// 显示次序按最后一条消息的时间倒排（`contact-order.ts`）：星璃最近有话，排在织女前。
+const LYRA: OwnerContact = {id: "lyra", name: "星璃", unread: 0, seenSeq: 0, last: {text: "早", at: 5}, sessionId: "bot-lyra", unavailable: null, pinnedAt: null};
+const VEGA: OwnerContact = {id: "vega", name: "织女", unread: 0, seenSeq: 0, last: {text: "晚", at: 1}, sessionId: "bot-vega", unavailable: null, pinnedAt: null};
+
+type Mode = "float" | "dock" | "collapsed";
+
+function setup(options: {contacts?: OwnerContact[]; mode?: Mode; hasModel?: boolean | null; locale?: "zh-CN" | "en-US"} = {}) {
+    const contactList = shallowRef<readonly OwnerContact[]>(options.contacts ?? [LYRA, VEGA]);
+    const state = shallowRef<OwnerContactsState>({kind: "ready"});
+    const opens: string[] = [];
+    const seen: Array<[string, number]> = [];
+    let reloads = 0;
+    let answer: (id: string) => Awaited<ReturnType<SessionOwnerProvider["open"]>> = (id) => ({ok: true, sessionId: `bot-${id}`});
+    const raw: SessionOwnerProvider = {
+        contacts: contactList,
+        state,
+        reload: () => void (reloads += 1),
+        open: async (id) => {
+            opens.push(id);
+            return answer(id);
+        },
+        seen: (id, seq) => void seen.push([id, seq]),
+    };
+    const providers = shallowRef([{plugin: "nbook.bots", provider: gatedProvider({published: true, implementation: () => raw})}]);
+    const activity = shallowRef<readonly ActivityItem[]>([]);
+    const hasModel = ref<boolean | null>(options.hasModel === undefined ? true : options.hasModel);
+    const sessionId = ref<string | null>(null);
+    const owner = ref<SessionOwner | null | undefined>(null);
+    const shownSeq = ref(0);
+    const openedCount = ref(0);
+    const host = {
+        sessionId, owner, shownSeq, opened: openedCount,
+        open: async (id: string) => {
+            openedCount.value += 1;
+            sessionId.value = id;
+            owner.value = id.startsWith("bot-") ? {plugin: "nbook.bots", id: id.slice(4)} : null;
+        },
+        detach: () => {
+            sessionId.value = null;
+            owner.value = null;
+        },
+        act: () => undefined,
+    };
+    const opener = createContactOpener({host, providers: () => providers.value, activity: () => activity.value, hasModel: () => hasModel.value});
+    const mode: Ref<Mode> = ref(options.mode ?? "float");
+    const modes: string[] = [];
+    /** 收起前的形态（工作台记的）。 */
+    let restore: Mode = "float";
+    const reveals: number[] = [];
+    let modelSettings = 0;
+    const Host = defineComponent({
+        setup() {
+            return () => h(WritingCompanion, {
+                conversation: {} as never,
+                conversationView: Conversation,
+                host: host as never,
+                opener,
+                providers: providers.value,
+                hasModel: hasModel.value,
+                openModelSettings: () => void (modelSettings += 1),
+                reveal: async () => {
+                    reveals.push(1);
+                    return true;
+                },
+                report: () => undefined,
+                notify: () => undefined,
+                mode: mode.value,
+                position: null,
+                topInset: 40,
+                // 同工作台：收到 `update:mode` 就改模式（v-model）。
+                "onUpdate:mode": (next: Mode) => {
+                    if (next !== "collapsed") restore = next;
+                    modes.push(next);
+                    mode.value = next;
+                },
+                // 同工作台：点胶囊回到收起前的形态。
+                onExpand: () => {
+                    mode.value = restore;
+                },
+            });
+        },
+    });
+    const wrapper = mount(Host, {global: textOf(options.locale ?? "zh-CN"), attachTo: document.body});
+    mounted.push(wrapper);
+    return {wrapper, contactList, state, providers, activity, hasModel, host, mode, modes, opens, seen, reveals, reloads: () => reloads, modelSettings: () => modelSettings, answer: (next: typeof answer) => {
+        answer = next;
+    }};
+}
+
+const shell = (): HTMLElement | null => document.querySelector("[data-floating-shell]");
+const chips = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>("[role=tab]")];
+const chip = (id: string): HTMLButtonElement => document.querySelector<HTMLButtonElement>(`[data-companion-contact="nbook.bots/${id}"]`)!;
+const capsule = (): HTMLButtonElement | null => document.querySelector("[data-companion-capsule]");
+const dockButton = (): HTMLButtonElement => document.querySelector("[data-companion-dock]")!;
+const collapseButton = (): HTMLButtonElement => document.querySelector("[data-companion-collapse]")!;
+const badgeOf = (element: Element | null): string | null => element?.querySelector("[data-companion-badge]")?.textContent?.trim() ?? null;
+
+describe("写作搭子", () => {
+    it("float 与 dock 画外壳、bot 切换条与对话；读屏名是第一个 bot；收起时外壳 inert、胶囊代表第一个 bot", async () => {
+        const {mode} = setup();
+        await flushPromises();
+        expect(shell()?.getAttribute("data-mode")).toBe("float");
+        expect(shell()?.getAttribute("aria-label")).toBe("星璃");
+        expect(document.querySelector("[role=tablist]")?.getAttribute("aria-label")).toBe("切换 bot");
+        expect(chips().map((tab) => tab.getAttribute("aria-label"))).toEqual(["星璃", "织女"]);
+        expect(document.querySelector("[data-fake-conversation]")).not.toBeNull();
+        expect(capsule()).toBeNull();
+
+        mode.value = "dock";
+        await flushPromises();
+        expect(shell()?.getAttribute("data-mode")).toBe("dock");
+
+        mode.value = "collapsed";
+        await flushPromises();
+        expect(shell()?.hasAttribute("inert")).toBe(true);
+        expect(capsule()?.getAttribute("aria-label")).toBe("展开星璃");
+        // 对话组件不随收起卸载：保留输入框与滚动位置。
+        expect(document.querySelector("[data-fake-conversation]")).not.toBeNull();
+    });
+
+    it("点 chip：打开这个联系人的主对话、选中跟着移到它、揭示搭子并把焦点放进输入框", async () => {
+        const {opens, reveals, host} = setup();
+        await flushPromises();
+        expect(chips().map((tab) => tab.getAttribute("aria-selected"))).toEqual(["false", "false"]);
+
+        chip("vega").click();
+        await flushPromises();
+        expect(opens).toEqual(["vega"]);
+        expect(host.sessionId.value).toBe("bot-vega");
+        expect(chips().map((tab) => tab.getAttribute("aria-selected"))).toEqual(["false", "true"]);
+        expect(reveals.length).toBeGreaterThan(0);
+        expect(document.body.dataset.composerFocused).toBe("yes");
+        expect(document.querySelector("[role=tabpanel]")?.getAttribute("aria-labelledby")).toBe(chip("vega").id);
+    });
+
+    it("别处（focus-session、命令）换了宿主的会话：选中的 chip 跟着变，不用点", async () => {
+        const {host} = setup();
+        await flushPromises();
+        await host.open("bot-lyra");
+        await flushPromises();
+        expect(chips().map((tab) => tab.getAttribute("aria-selected"))).toEqual(["true", "false"]);
+        await host.open("bot-vega");
+        await flushPromises();
+        expect(chips().map((tab) => tab.getAttribute("aria-selected"))).toEqual(["false", "true"]);
+    });
+
+    it("tablist：roving tabindex 落在选中的 chip，方向键与 Home、End 移焦点，不切换", async () => {
+        const {host, opens} = setup();
+        await flushPromises();
+        await host.open("bot-vega");
+        await flushPromises();
+        expect(chips().map((tab) => tab.tabIndex)).toEqual([-1, 0]);
+
+        chip("vega").focus();
+        chip("vega").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true, cancelable: true}));
+        expect(document.activeElement).toBe(chip("lyra"));
+        chip("lyra").dispatchEvent(new KeyboardEvent("keydown", {key: "End", bubbles: true, cancelable: true}));
+        expect(document.activeElement).toBe(chip("vega"));
+        chip("vega").dispatchEvent(new KeyboardEvent("keydown", {key: "Home", bubbles: true, cancelable: true}));
+        expect(document.activeElement).toBe(chip("lyra"));
+        expect(opens).toEqual([]);
+    });
+
+    it("未读写在头像上的小圆点里（超过 99 写 99+），等你处理换“!”；胶囊上汇总各 bot：有人在等是“!”，否则是未读之和", async () => {
+        const {contactList, activity, mode} = setup({contacts: [LYRA, VEGA]});
+        await flushPromises();
+        expect(badgeOf(chip("lyra"))).toBeNull();
+
+        contactList.value = [{...LYRA, unread: 3}, {...VEGA, unread: 120}];
+        await flushPromises();
+        expect(badgeOf(chip("lyra"))).toBe("3");
+        expect(badgeOf(chip("vega"))).toBe("99+");
+        expect(chip("lyra").getAttribute("aria-label")).toBe("星璃，3 条未读");
+
+        mode.value = "collapsed";
+        await flushPromises();
+        expect(badgeOf(capsule())).toBe("99+");
+
+        // 子代理在等也算这个 bot 在等（按会话树的根）。
+        activity.value = [{id: "child-1", state: "waiting", root: "bot-vega"}];
+        await flushPromises();
+        expect(badgeOf(capsule())).toBe("!");
+        expect(chip("vega").getAttribute("aria-label")).toBe("织女，等你处理");
+        expect(badgeOf(chip("vega"))).toBe("!");
+    });
+
+    it("停靠按钮在 float 与 dock 之间切换、收起按钮发 collapsed；对话自己头里的“关闭”也是收起；胶囊点一下回到收起前的形态", async () => {
+        const {modes, mode} = setup();
+        await flushPromises();
+        expect(dockButton().getAttribute("aria-label")).toBe("停靠到右侧");
+        expect(collapseButton().getAttribute("aria-label")).toBe("收起");
+
+        dockButton().click();
+        await flushPromises();
+        expect(modes).toEqual(["dock"]);
+        expect(dockButton().getAttribute("aria-label")).toBe("浮动显示");
+        dockButton().click();
+        await flushPromises();
+        expect(mode.value).toBe("float");
+
+        collapseButton().click();
+        await flushPromises();
+        expect(mode.value).toBe("collapsed");
+        expect(capsule()).not.toBeNull();
+        capsule()!.click();
+        await flushPromises();
+        expect(mode.value).toBe("float");
+        expect(capsule()).toBeNull();
+        // 从收起展开：焦点交给输入框。
+        expect(document.body.dataset.composerFocused).toBe("yes");
+
+        // 收起只有头里的“收起”一个按钮：对话头不另画“关闭”，输入框里的 Esc 同样收起。
+        expect(document.querySelector("[data-fake-close]")).toBeNull();
+        (document.querySelector("[data-fake-escape]") as HTMLButtonElement).click();
+        await flushPromises();
+        expect(mode.value).toBe("collapsed");
+        // 胶囊只发 `expand`，不替宿主定形态：停靠后收起，点胶囊回到停靠。
+        expect(modes).toEqual(["dock", "float", "collapsed", "collapsed"]);
+        capsule()!.click();
+        await flushPromises();
+        dockButton().click();
+        collapseButton().click();
+        await flushPromises();
+        capsule()!.click();
+        await flushPromises();
+        expect(mode.value).toBe("dock");
+    });
+
+    it("页面一加载就是展开的浮窗：不抢焦点；一开始就收起的：不画外壳的默认胶囊，只有自己的", async () => {
+        setup();
+        await flushPromises();
+        expect(document.body.dataset.composerFocused).toBeUndefined();
+        for (const wrapper of mounted.splice(0)) wrapper.unmount();
+        document.body.innerHTML = "";
+
+        setup({mode: "collapsed"});
+        await flushPromises();
+        expect(document.querySelector("[data-floating-shell-expand]")).toBeNull();
+        expect(capsule()).not.toBeNull();
+    });
+
+    it("没有联系人：收起态没有胶囊（也不退回外壳的默认胶囊）；可以直接新开会话时对话照常画", async () => {
+        const {mode} = setup({contacts: []});
+        await flushPromises();
+        expect(chips()).toEqual([]);
+        expect(document.querySelector("[data-fake-conversation]")).not.toBeNull();
+        mode.value = "collapsed";
+        await flushPromises();
+        expect(capsule()).toBeNull();
+        expect(document.querySelector("[data-floating-shell-expand]")).toBeNull();
+    });
+
+    it("没有联系人又没有模型：正文是“添加服务商”；联系人读不到：写原因与“重试”", async () => {
+        const noModel = setup({contacts: [], hasModel: false});
+        await flushPromises();
+        expect(document.querySelector("[data-companion-empty]")).not.toBeNull();
+        expect(document.querySelector("[data-fake-conversation]")).toBeNull();
+        (document.querySelector("[data-companion-add-model]") as HTMLButtonElement).click();
+        expect(noModel.modelSettings()).toBe(1);
+        // 有了模型：回到对话。
+        noModel.hasModel.value = true;
+        await flushPromises();
+        expect(document.querySelector("[data-companion-empty]")).toBeNull();
+        expect(document.querySelector("[data-fake-conversation]")).not.toBeNull();
+        for (const wrapper of mounted.splice(0)) wrapper.unmount();
+        document.body.innerHTML = "";
+
+        const failed = setup({contacts: [], hasModel: true});
+        await flushPromises();
+        failed.state.value = {kind: "failed", code: "disconnected"};
+        await flushPromises();
+        expect(document.querySelector("[data-companion-failed]")?.textContent?.trim()).toBe("读不到联系人（disconnected）。");
+        expect(document.querySelector("[data-companion-add-model]")).toBeNull();
+        (document.querySelector("[data-companion-retry]") as HTMLButtonElement).click();
+        expect(failed.reloads()).toBe(1);
+    });
+
+    it("盖层：联系人不能用时盖原因与“重试”，对话 inert；选了别的 bot 后盖层撤掉", async () => {
+        const reason = "找不到岗位 Profile user.helper";
+        const {answer, opens} = setup({contacts: [LYRA, VEGA]});
+        await flushPromises();
+        answer(() => ({ok: false, code: "bot-unavailable", unavailable: reason}));
+        chip("lyra").click();
+        await flushPromises();
+        expect(document.querySelector("[data-messages-unavailable]")?.textContent?.trim()).toBe(reason);
+        expect(document.querySelector(".wc-conversation")?.hasAttribute("inert")).toBe(true);
+        expect(opens).toEqual(["lyra"]);
+
+        answer((id) => ({ok: true, sessionId: `bot-${id}`}));
+        chip("vega").click();
+        await flushPromises();
+        expect(document.querySelector("[data-messages-cover]")).toBeNull();
+        expect(document.querySelector(".wc-conversation")?.hasAttribute("inert")).toBe(false);
+    });
+
+    it("“看到”：收起时不交 seq，展开且窗口有焦点时交", async () => {
+        const {host, seen, mode} = setup({mode: "collapsed"});
+        window.dispatchEvent(new Event("focus"));
+        await flushPromises();
+        await host.open("bot-lyra");
+        host.shownSeq.value = 7;
+        await flushPromises();
+        expect(seen).toEqual([]);
+
+        mode.value = "float";
+        await flushPromises();
+        expect(seen.at(-1)).toEqual(["lyra", 7]);
+
+        seen.length = 0;
+        mode.value = "collapsed";
+        host.shownSeq.value = 9;
+        await flushPromises();
+        expect(seen).toEqual([]);
+    });
+
+    it("头像有图用图、读不出来退回名字首字；英文长名字的 chip 带完整名字作提示", async () => {
+        setup({contacts: [{...LYRA, name: "Lyra the Long-Named Assistant", avatar: "/avatars/lyra.png"}, {...VEGA, name: "vega"}], locale: "en-US"});
+        await flushPromises();
+        const lyra = chip("lyra");
+        expect(lyra.title).toBe("Lyra the Long-Named Assistant");
+        const image = lyra.querySelector("img")!;
+        expect(image.getAttribute("src")).toBe("/avatars/lyra.png");
+        image.dispatchEvent(new Event("error"));
+        await flushPromises();
+        expect(lyra.querySelector("img")).toBeNull();
+        expect(lyra.querySelector(".wc-avatar")?.textContent?.trim()).toBe("L");
+        expect(chip("vega").querySelector(".wc-avatar")?.textContent?.trim()).toBe("V");
+        expect(dockButton().getAttribute("aria-label")).toBe("Dock to the right");
+    });
+});

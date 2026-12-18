@@ -13,7 +13,7 @@ import type {Page} from "@playwright/test";
 import {parse as parseJsonc} from "jsonc-parser";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 /** 代理收到的请求行里的目标（绝对地址）。 */
@@ -52,6 +52,7 @@ test.afterAll(async () => {
 
 async function openNetwork(page: Page): Promise<void> {
     await page.goto(new URL("/workbench", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
     await page.locator("[data-activity-item='nbook.settings']").click();
     await page.locator("[data-settings-nav='nbook.network']").click();

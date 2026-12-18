@@ -22,7 +22,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {PROJECT_TEST_VIEW} from "nbook/shared/testing/project-view-contract";
 import {SAMPLE_VIEWS_RUN_EVENT} from "nbook/shared/testing/sample-views-contract";
 
-import {startProbeServer} from "./fixtures";
+import {enterIdeMode, startProbeServer} from "./fixtures";
 import {pressEntry} from "./support/press-entry";
 import {
     LEAF,
@@ -104,6 +104,7 @@ test.describe("产品页：右轨", () => {
     /** 每个用例一个新的浏览器上下文：客户端身份不同，布局记录互不影响。 */
     async function open(page: Page): Promise<void> {
         await page.goto(new URL("/workbench", server.url).href);
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         await expect(panelToggle(page)).toBeEnabled();
         await expect(barEntry(page, PROJECT_CONTAINER)).toHaveAttribute("aria-pressed", "true");

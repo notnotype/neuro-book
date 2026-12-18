@@ -20,7 +20,7 @@ import {expect, test} from "@playwright/test";
 import type {Locator, Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {PACKAGE_ROOT, track} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, track} from "./fixtures";
 import type {ProcessHandle} from "./fixtures";
 import {PLUGIN_SOURCES_TEST_ENV, startFakeGithub, writeDemoPlugin, writeMirrorSettings} from "./support/fake-github";
 import type {FakeGithub, PublishedRelease} from "./support/fake-github";
@@ -144,6 +144,7 @@ function watchConsole(page: Page, problems: string[]): void {
 /** 打开绑定作品的工作台，进设置窗口的插件页。 */
 async function openPluginsPage(page: Page, server: Started): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await page.locator("[data-activity-item='nbook.settings']").click();
     await expect(page.locator("[data-settings-window]")).toBeVisible();

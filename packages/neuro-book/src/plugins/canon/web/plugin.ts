@@ -9,6 +9,7 @@
  * 入口在启动时激活。保存后的提示与还原的对话框在窗口里各一份，几种页面共用。
  */
 
+import {BUILTIN_DIALECT_TABLE} from "@notnotype/nb-markdown-core";
 import {defineEntry, provideServicePerConsumer} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
@@ -17,7 +18,7 @@ import type {ComponentDeclaration} from "@notnotype/nb-canon";
 
 import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import type {CommandResult} from "nbook/plugins/commands/shared/contracts";
-import {EDITOR_ACTIVE_PAGE_TYPE_KEY, editorComponentsKey, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT} from "nbook/plugins/editor/shared/contracts";
+import {EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, editorComponentsKey, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT} from "nbook/plugins/editor/shared/contracts";
 import {filesKey, formatResource} from "nbook/plugins/files/shared/contracts";
 import {IMAGE_FOLDER_DEFAULT, imageFolderSetting} from "nbook/plugins/editor/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
@@ -44,7 +45,7 @@ import {createCanonImages} from "./images";
 import type {EntryKindDeclaration} from "../shared/entry-kinds";
 import type {EntryTabDeclaration} from "../shared/entry-tabs";
 import {CANON_COMPONENTS_POINT, componentsPoint} from "../shared/components";
-import {canonClientKey, canonReadsKey, canonWorldContract} from "../shared/contracts";
+import {CANON_CHAPTERS_VIEW_ID, canonClientKey, canonReadsKey, canonWorldContract} from "../shared/contracts";
 import type {CanonClient} from "../shared/contracts";
 import {canonText} from "../shared/text";
 import {createCanonClient} from "./client";
@@ -57,6 +58,9 @@ import {createTagKit, TAG_VIEW_PROPS, TagViewRegistry} from "./tag-kit";
 import type {TagViewImplementation} from "./tag-kit";
 import {useCanonText} from "./text";
 import type {ComponentViewContext} from "./component-views";
+import {createChapterWords} from "./chapter-words";
+import type {ChapterWords} from "./chapter-words";
+import {chaptersViewState, createChaptersViewHost} from "./chapters-view";
 import {createEntriesViewHost, entriesViewState, startNewEntry} from "./entries-view";
 import {componentIcon} from "./components/entry-page/entry-tabs";
 import {ENTRY_LANGUAGE, ENTRY_LANGUAGE_DECLARATION, entryLanguageDefinition} from "./entry-language";
@@ -77,6 +81,8 @@ import {createCanonWorld} from "./world";
 import type {CanonWorld} from "./world";
 
 export const ENTRIES_VIEW_ID = "nbook.canon.entries";
+/** 侧栏“章节”：写小说的人看的目录（卷与章、字数），取代文件树放在写作景的左栏。 */
+export const CHAPTERS_VIEW_ID = CANON_CHAPTERS_VIEW_ID;
 /** 底部面板的待处理、改动记录视图（author-ui.md 输出 23、24）；回执页的面包屑指着改动记录。 */
 export const PENDING_VIEW_ID = PENDING_VIEW;
 export const REVISIONS_VIEW_ID = REVISIONS_VIEW;
@@ -92,6 +98,8 @@ const REVERT_OVERLAY_DECLARATION: OverlayDeclaration = {};
 
 /** author-ui.md 的“输入与前置条件”：侧栏，排在文件资源管理器（`order: 0`）之后。标题由约定键补（`views.<id>.title`）。 */
 const ENTRIES_VIEW: WrittenViewDeclaration = {icon: "i-lucide-book", location: "sidebar", order: 10, layout: "fill", actions: [{command: NEW_ENTRY_COMMAND, icon: "i-lucide-plus"}]};
+/** 侧栏“章节”视图：排在文件资源管理器（0）与“故事”（10）之后。标题由约定键补（`views.chapters.title`）。 */
+const CHAPTERS_VIEW: WrittenViewDeclaration = {icon: "i-lucide-list-tree", location: "sidebar", order: 20, layout: "fill"};
 /**
  * 底部面板的两个视图（author-ui.md 输出 33）：不写容器，各是一个隐式容器，入口条上各是一个入口；不因它们让底部面板默认显示，
  * 经状态栏条目、入口条、命令与回执页的面包屑打开（workbench/views.md 输出 18）。`order` 排在后台任务（10）与通知（20）前面，
@@ -192,6 +200,7 @@ export const canonBrowserPlugin: PluginDefinition = {
         remoteDelegates: [canonWorldContract],
         contributions: [
             {capability: WORKBENCH_VIEWS_POINT, id: ENTRIES_VIEW_ID, declaration: ENTRIES_VIEW},
+            {capability: WORKBENCH_VIEWS_POINT, id: CHAPTERS_VIEW_ID, declaration: CHAPTERS_VIEW},
             {capability: WORKBENCH_VIEWS_POINT, id: PENDING_VIEW_ID, declaration: PENDING_VIEW_DECLARATION},
             {capability: WORKBENCH_VIEWS_POINT, id: REVISIONS_VIEW_ID, declaration: REVISIONS_VIEW_DECLARATION},
             {capability: WORKBENCH_STATUSBAR_ITEMS_POINT, id: PENDING_COUNT_ITEM, declaration: PENDING_COUNT_DECLARATION},
@@ -303,6 +312,11 @@ export const canonBrowserPlugin: PluginDefinition = {
                 const read = publicStateService.instance.read(EDITOR_ACTIVE_PAGE_TYPE_KEY);
                 return read.status === "ready" && typeof read.value === "string" && read.value !== "" ? read.value : null;
             };
+            const activeDocument = (): string | null => {
+                if (publicStateService.status !== "resolved") return null;
+                const read = publicStateService.instance.read(EDITOR_ACTIVE_DOCUMENT_KEY);
+                return read.status === "ready" && typeof read.value === "string" && read.value !== "" ? read.value : null;
+            };
             const sidebarItems = () => context.declarations.list<SidebarItemDeclaration>(CANON_SIDEBAR_ITEMS_POINT)
                 .map((item) => ({
                     id: item.id,
@@ -366,6 +380,25 @@ export const canonBrowserPlugin: PluginDefinition = {
                     });
                 },
             };
+            // 章节视图的字数服务：第一次挂上时才建（才订阅文件变化），窗口停止时释放；没有文件服务时没有字数。
+            let chapterWords: ChapterWords | null = null;
+            context.signal.addEventListener("abort", () => chapterWords?.dispose(), {once: true});
+            const chaptersState = chaptersViewState();
+            const chaptersView: ViewImplementation = {
+                load: async () => createChaptersViewHost((await import("./components/chapters/ChaptersView.vue")).default, {
+                    world: worldOf(),
+                    state: chaptersState,
+                    open: openChapter,
+                    words: () => {
+                        if (chapterWords === null && files.status === "resolved" && !context.signal.aborted) chapterWords = createChapterWords({files: files.instance, dialects: BUILTIN_DIALECT_TABLE});
+                        return chapterWords;
+                    },
+                    activeAddress: activeDocument,
+                    failed: (title, message) => {
+                        if (notifications.status === "resolved") notifications.instance.notify({tone: "error", title, message});
+                    },
+                }),
+            };
             const pendingState = pendingViewState();
             const revisionsView = createRevisionsView({world: worldOf, state: revisionsViewState(), revert, receipt: (revision) => execute(OPEN_RECEIPT_COMMAND, {revision})});
             const pendingView: ViewImplementation = {
@@ -410,7 +443,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                 ],
                 receivers: {[CANON_ENTRY_TABS_POINT]: entryTabs.receiver(), [CANON_TAG_VIEWS_POINT]: tagViews.receiver()},
                 contributions: {
-                    [WORKBENCH_VIEWS_POINT]: {[ENTRIES_VIEW_ID]: view, [PENDING_VIEW_ID]: pendingView, [REVISIONS_VIEW_ID]: revisionsView},
+                    [WORKBENCH_VIEWS_POINT]: {[ENTRIES_VIEW_ID]: view, [CHAPTERS_VIEW_ID]: chaptersView, [PENDING_VIEW_ID]: pendingView, [REVISIONS_VIEW_ID]: revisionsView},
                     [WORKBENCH_STATUSBAR_ITEMS_POINT]: {[PENDING_COUNT_ITEM]: pendingItem, [LINE_ITEM]: lineItem},
                     [PUBLIC_STATE_POINT]: Object.fromEntries(publicState.bindings),
                     [EDITOR_PAGES_POINT]: {[ENTRY_PAGE]: page, [RECEIPT_PAGE]: receiptPage, [CHANGE_PAGE]: changePage},

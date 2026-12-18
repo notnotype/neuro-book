@@ -17,6 +17,7 @@ import {parse as parseJsonc} from "jsonc-parser";
 import {newAgentSession} from "./agent-chat";
 import {HEIGHT, WIDTH, composer, expectGuideRemoved, guidePart, guideSettled, openConversation, startEval, startLab} from "./support/page-agent-world";
 import type {AgentLab, AgentWorld} from "./support/page-agent-world";
+import {enterIdeMode} from "./fixtures";
 
 let lab: AgentLab;
 /** 询问模式：eval 要在向导里批准。 */
@@ -603,6 +604,7 @@ const bindingsOf = async (world: AgentWorld) => (parseJsonc(await readFile(join(
 /** 打开作品和设置窗口的 Profile 分区。 */
 async function openProfiles(page: Page, world: AgentWorld): Promise<void> {
     await page.goto(new URL("/?project=book", world.server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
     await expect(async () => {
         await page.keyboard.press("Control+,");

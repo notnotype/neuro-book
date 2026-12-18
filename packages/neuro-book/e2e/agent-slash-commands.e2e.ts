@@ -13,7 +13,7 @@ import type {Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 import {newAgentSession} from "./agent-chat";
-import {PACKAGE_ROOT, startProbeServer, track} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProbeServer, track} from "./fixtures";
 import type {ProbeServer, ProcessHandle} from "./fixtures";
 
 let tmp = "";
@@ -56,6 +56,7 @@ const input = (page: Page) => page.getByRole("textbox", {name: "消息输入框"
 
 async function openConversation(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
     await page.keyboard.press("Control+Shift+P");
     await page.keyboard.type("打开对话");
@@ -143,6 +144,7 @@ test("命令写进会话的事件在对话里显示（输出 70）：在命令�
     await expectNoteEntries(page);
 
     await page.reload();
+    await enterIdeMode(page);
     await expect(input(page)).toBeVisible();
     await expect(flow(page)).toHaveText([/先开个头/u, /notes · noted/u, /旁注/u, /按笔记接着写：雨夜的巷口没有灯/u]);
     await expectNoteEntries(page);

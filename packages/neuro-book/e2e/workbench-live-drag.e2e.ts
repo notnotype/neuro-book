@@ -12,7 +12,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 
-import {startProbeServer} from "./fixtures";
+import {enterIdeMode, startProbeServer} from "./fixtures";
 import type {ProbeServer} from "./fixtures";
 
 const E = "test.sample-views.omega";
@@ -178,6 +178,7 @@ test.describe("实时布局", () => {
     async function open(page: Page): Promise<void> {
         await page.emulateMedia({reducedMotion: "no-preference"});
         await page.goto(new URL("/workbench", server.url).href);
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         await expect(page.locator("[data-shell-focus-target=\"panel-toggle\"]")).toBeEnabled();
     }

@@ -17,7 +17,7 @@
 ## 交互
 
 - **拖拽与视口钳制（`float` 模式）**：当 `draggable` 为 `true`（默认）且处于 `float` 模式时，按住 `#header` 区域或壳内任意标有 `[data-floating-drag-handle]` 的元素并移动即可实时拖拽（按下其中的 `button`、`input`、`textarea`、`select`、`a`、`[role="button"]`、`[data-interactive]`、`[data-no-drag]` 不触发拖拽）。
-- 拖拽过程中给壳体打上 `data-dragging="true"`，样式切至 `--shadow-float-dragging` 并关闭位置 transition 以保证 1:1 跟手；坐标实时按 `[viewportMargin, window.innerWidth - width - viewportMargin]` 与 `[Math.max(viewportMargin, topInset + viewportMargin), window.innerHeight - height - viewportMargin]` 钳制，防止拖出视口。
+- 拖拽过程中给壳体打上 `data-dragging="true"`，样式切至 `--shadow-float-dragging` 并关闭位置 transition 以保证 1:1 跟手；坐标实时按 `[viewportMargin, window.innerWidth - width - viewportMargin]` 与 `[Math.max(viewportMargin, topInset + viewportMargin), window.innerHeight - height - viewportMargin]` 钳制，防止拖出视口。挂载时与宿主换 `position` 时同样钳制：恢复来的位置可能是在更大的窗口里存的。
 - 视口尺寸变化（`window` `resize`）时，已拖放的 `float` 位置自动重新钳制到视口安全范围内。
 - 壳体向内容树提供 `NB_POPOVER_Z_INDEX`，确保壳内打开的 `Select`、`DropdownMenu`、`Popover` 等局部浮层始终显示在壳体之上。
 

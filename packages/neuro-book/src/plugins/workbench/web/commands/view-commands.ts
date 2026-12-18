@@ -6,8 +6,8 @@
  * 选择之间目标容器没了（没有成员也没有声明），按 `stale-target` 拒绝且不写。
  */
 
-import {findTab} from "@notnotype/nb-workbench-layout";
-import type {LayoutResult} from "@notnotype/nb-workbench-layout";
+import {findTab, isFloating, isPanelShown, regionOf} from "@notnotype/nb-workbench-layout";
+import type {LayoutDoc, LayoutResult} from "@notnotype/nb-workbench-layout";
 import {Type} from "typebox";
 
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
@@ -21,6 +21,10 @@ import type {LayoutDocStore, MoveViewTarget} from "../state/layout-doc-store";
 import {moveTargetsOf, viewKey} from "../state/layout-present";
 import type {MoveTarget} from "../state/layout-present";
 import {workbenchState} from "../state/public-state";
+import {projectSceneLayout} from "../state/scene-projection";
+import type {SceneProjectionSpec} from "../state/scene-projection";
+import type {SceneStore} from "../state/scene-store";
+import {AGENT_CONVERSATION_VIEW_ID} from "./scene-commands";
 
 export const MOVE_VIEW_COMMAND = "nbook.view.move-view";
 export {OPEN_VIEW_COMMAND};
@@ -137,13 +141,52 @@ async function pickAndMove(store: LayoutDocStore, quickPick: QuickPick): Promise
     return resultOf(store.actions.moveView(pickedView.id, chosen.args));
 }
 
-/** 不移动焦点：成功表示布局已改，视图在下一次渲染时出现。 */
-function openView(store: LayoutDocStore, viewId: string): CommandResult<null> {
+/**
+ * 不移动焦点：成功表示布局已改，视图在下一次渲染时出现。场景模式下同时展开它所在的按需区域或浮动 Agent；场景画不出它时
+ * （不在场景的侧栏白名单、所在区域被场景藏起、搭子出错卸下）换到 IDE 模式，不报一个屏幕上什么都没变的成功。
+ */
+function openView(store: LayoutDocStore, viewId: string, scenes?: SceneStore | null, companionAvailable?: () => boolean): CommandResult<null> {
     if (!store.state.catalog.has(viewId)) return {ok: false, code: "invalid-args", reason: workbenchText("viewCommands.unknownView", {viewId})};
-    return resultOf(store.actions.revealView(viewId));
+    const scene = scenes != null && scenes.state.mode === "scene" ? scenes.state.activeScene : null;
+    if (scenes != null && scene !== null) {
+        const doc = store.actions.document();
+        const hit = findTab(doc, viewKey(viewId));
+        if (hit !== null && !isFloating(doc, hit.panel)) {
+            const region = regionOf(doc, hit.panel);
+            if (region === "panel") {
+                scenes.actions.setScenePanelOpen(scene.id, true);
+            } else if (region === "auxiliarybar" && viewId === AGENT_CONVERSATION_VIEW_ID && (scene.declaration.agentMode ?? "floating") === "floating" && (companionAvailable?.() ?? true)) {
+                // 浮动 Agent 的场景里右栏是隐藏的：消息视图由写作搭子（`workbench.companions`）呈现，打开它就是展开搭子。
+                scenes.actions.expandCompanion();
+                return DONE;
+            }
+        }
+    }
+    const revealed = resultOf(store.actions.revealView(viewId));
+    if (!revealed.ok || scenes == null || scene === null) return revealed;
+    const width = store.state.extent?.width ?? 0;
+    const doc = store.actions.document();
+    const ephemeral = scenes.state.ephemeral;
+    if (shownInScene(doc, {scene, ephemeral}, width, viewId)) return revealed;
+    // 场景的侧栏收着（用户藏起，或窄窗口里缺省收起）：显示侧栏就看得见的话只显示它，留在场景里。
+    const sidebarShown = {...ephemeral, sidebarHidden: {...ephemeral.sidebarHidden, [scene.id]: false}};
+    if (ephemeral.sidebarHidden[scene.id] !== false && shownInScene(doc, {scene, ephemeral: sidebarShown}, width, viewId)) {
+        scenes.actions.setSceneSidebarHidden(scene.id, false);
+        return revealed;
+    }
+    scenes.actions.setMode("ide");
+    return revealed;
 }
 
-async function pickAndOpen(store: LayoutDocStore, quickPick: QuickPick): Promise<CommandResult<null>> {
+/** 按给定的场景与临时覆写投影之后，这个视图有没有画出来（纯算，不等外壳下一次投影）。 */
+function shownInScene(doc: LayoutDoc, spec: SceneProjectionSpec, width: number, viewId: string): boolean {
+    const projected = projectSceneLayout(doc, spec, width);
+    const hit = findTab(projected.doc, viewKey(viewId));
+    if (hit === null || projected.removedPanels.has(hit.panel)) return false;
+    return isFloating(projected.doc, hit.panel) || isPanelShown(projected.doc, hit.panel);
+}
+
+async function pickAndOpen(store: LayoutDocStore, quickPick: QuickPick, scenes?: SceneStore | null, companionAvailable?: () => boolean): Promise<CommandResult<null>> {
     const {catalog} = store.state;
     const picked = await quickPick.pick({
         title: TEXT.pickOpen,
@@ -153,19 +196,19 @@ async function pickAndOpen(store: LayoutDocStore, quickPick: QuickPick): Promise
     });
     if (picked.kind === "unavailable") return {ok: false, code: "unavailable", reason: picked.reason};
     if (picked.kind !== "item") return DONE;
-    return openView(store, picked.id);
+    return openView(store, picked.id, scenes, companionAvailable);
 }
 
 type ViewCommands = {readonly [K in keyof typeof VIEW_COMMAND_DECLARATIONS]: CommandImplementation};
 
-export function viewCommands(layout: () => LayoutDocStore | null, quickPick: QuickPick): ViewCommands {
+export function viewCommands(layout: () => LayoutDocStore | null, quickPick: QuickPick, scenes?: SceneStore | null, companionAvailable?: () => boolean): ViewCommands {
     return {
         [OPEN_VIEW_COMMAND]: {
             run: (raw) => {
                 const store = layout();
                 if (store === null) return {ok: false, code: "unavailable", reason: TEXT.noLayout};
                 const {viewId} = raw as {readonly viewId?: string};
-                return viewId === undefined ? pickAndOpen(store, quickPick) : openView(store, viewId);
+                return viewId === undefined ? pickAndOpen(store, quickPick, scenes, companionAvailable) : openView(store, viewId, scenes, companionAvailable);
             },
         },
         [MOVE_VIEW_COMMAND]: {

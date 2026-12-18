@@ -18,7 +18,7 @@ import {createPluginInventory} from "nbook/plugin-platform/backend/inventory";
 import {NO_INSTALLED_PLUGINS} from "nbook/plugin-platform/backend/startup";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 
-import {startDevSession, startProductServer} from "./fixtures";
+import {enterIdeMode, startDevSession, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 import {collapseSection} from "./support/explorer";
 
@@ -66,6 +66,7 @@ const margin = (page: Page, side: "left" | "right") => activeGroup(page).locator
 
 async function openProject(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
 }
 

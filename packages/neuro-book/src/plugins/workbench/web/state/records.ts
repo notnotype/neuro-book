@@ -30,3 +30,33 @@ export const LAYOUT_DOC_RECORDS: Readonly<Record<"user" | "project", RecordDefin
 
 /** 新项目的初始布局：去掉动态标签的文档。 */
 export const LAYOUT_TEMPLATE_RECORD: RecordDefinition<LayoutDocRecord> = defineRecord({key: "workbench.layout-template", scope: "user", locality: "local", version: 1, schema: LayoutDocSchema, maxBytes: MAX_RECORD_MAX_BYTES});
+
+/** 工作台双维状态（场景 / IDE 与当前选中场景）：经 `nbook.storage` 持久化，按是否绑定项目落盘到 project 或 user 分区。 */
+const SceneStateSchema = Type.Object({
+    mode: Type.Union([Type.Literal("scene"), Type.Literal("ide")]),
+    activeSceneId: Type.String({minLength: 1, maxLength: 160}),
+}, {additionalProperties: false});
+
+export type SceneStateRecord = Static<typeof SceneStateSchema>;
+
+/**
+ * 写作搭子浮层的形态（`workbench.companions`）：三态与浮窗位置，按是否绑定项目落盘。`restore` 是收起前的展开形态，
+ * 收起后再点标题栏或胶囊回到它；`position` 为 null 时浮窗停在默认的右下角。
+ */
+const CompanionStateSchema = Type.Object({
+    mode: Type.Union([Type.Literal("float"), Type.Literal("dock"), Type.Literal("collapsed")]),
+    restore: Type.Union([Type.Literal("float"), Type.Literal("dock")]),
+    position: Type.Union([Type.Null(), Type.Object({x: Type.Number(), y: Type.Number()}, {additionalProperties: false})]),
+}, {additionalProperties: false});
+
+export type CompanionStateRecord = Static<typeof CompanionStateSchema>;
+
+export const COMPANION_STATE_RECORDS: Readonly<Record<"user" | "project", RecordDefinition<CompanionStateRecord>>> = {
+    user: defineRecord({key: "workbench.companion", scope: "user", locality: "local", version: 1, schema: CompanionStateSchema}),
+    project: defineRecord({key: "workbench.companion", scope: "project", locality: "local", version: 1, schema: CompanionStateSchema}),
+};
+
+export const SCENE_STATE_RECORDS: Readonly<Record<"user" | "project", RecordDefinition<SceneStateRecord>>> = {
+    user: defineRecord({key: "workbench.scene", scope: "user", locality: "local", version: 1, schema: SceneStateSchema}),
+    project: defineRecord({key: "workbench.scene", scope: "project", locality: "local", version: 1, schema: SceneStateSchema}),
+};

@@ -25,12 +25,16 @@ import {containerHomeRegion, containerRegion, implicitContainerOf, moveContainer
 import type {ContainerCatalog} from "./containers";
 import {defaultLayoutDoc, fitsSkeleton, predatesContainers, reconcileViews} from "./default-tree";
 import {guardPlacement} from "./placement";
-import {collapseOrder, createLayoutPolicy, defaultFloatRect, rememberedFloatRect, keepVisible, layoutProjectionOptions, panelConstraints, railBaseline, railBudget, railLimit} from "./layout-constraints";
+import {collapseOrder, createLayoutPolicy, defaultFloatRect, rememberedFloatRect, keepVisible, layoutProjectionOptions, panelConstraints, railBaseline, railBudget, railLimit, wholeInTree} from "./layout-constraints";
 import {SHELL_RAIL_WIDTH} from "../shell/sizes";
 import type {ViewRailBounds} from "../../shared/contracts";
 import {effectiveVisibleTabs, mergedSections, regionOccupied, viewKey} from "./layout-present";
 import {LAYOUT_DOC_RECORDS, LAYOUT_TEMPLATE_RECORD} from "./records";
 import type {LayoutDocRecord} from "./records";
+import {projectSceneLayout} from "./scene-projection";
+import type {SceneProjectionSpec} from "./scene-projection";
+
+const EMPTY_PANEL_SET: ReadonlySet<string> = new Set();
 
 /**
  * 打开、关闭、切标签合并着存，至多这么久一次，手势结束立刻存。只合并一连串的动作（方向键在资源管理器里走一路，每步都换 preview 标签）：等得再久，
@@ -182,6 +186,12 @@ function defineLayoutDocStore(bound: boolean) {
             return carried.value === null ? base : carryDynamicTabs(base, carried.value);
         };
         const doc = computed<LayoutDoc>(() => settleContainers(reconcileViews(local.value ?? fallback(), catalog.value, containers.value)));
+        /** 场景模式下的投影参数；IDE 模式（与未启用场景的测试）为 null，不改动呈现树。 */
+        const sceneProjection = shallowRef<SceneProjectionSpec | null>(null);
+        const projectedScene = computed(() => (sceneProjection.value === null ? null : projectSceneLayout(doc.value, sceneProjection.value, extent.value?.width ?? 0)));
+        /** 此刻生效的呈现文档：场景模式下是底层文档的非破坏子集投影，IDE 模式下即底层文档本身。存盘与结构写入始终面向底层 `doc`。 */
+        const effectiveDoc = computed<LayoutDoc>(() => projectedScene.value?.doc ?? doc.value);
+        const sceneRemoved = computed<ReadonlySet<string>>(() => projectedScene.value?.removedPanels ?? EMPTY_PANEL_SET);
 
         // 只读一次：之后别的窗口保存不改本窗口的显示。
         let opened = false;
@@ -206,16 +216,51 @@ function defineLayoutDocStore(bound: boolean) {
 
         const collapse = computed(() => {
             const current = extent.value;
-            if (current === null) return {removed: new Set<string>() as ReadonlySet<string>, squeezed: false};
-            return presentationCollapse(doc.value, current, {...layoutProjectionOptions({doc: doc.value, catalog: catalog.value, viewportWidth: current.width, cardGap: cardGap.value}), order: collapseOrder(doc.value), focused: currentPanel.value});
+            if (current === null) return {removed: EMPTY_PANEL_SET, squeezed: false};
+            const scene = projectedScene.value;
+            // Agent 纯舞台模式下右栏就是主舞台，不能被降级策略收走；窄屏时改为压缩右栏适应视口宽度。
+            if (scene?.allowStageRailFallback === true) {
+                return {removed: EMPTY_PANEL_SET, squeezed: current.width < 240};
+            }
+            const source = effectiveDoc.value;
+            return presentationCollapse(source, current, {
+                ...layoutProjectionOptions({
+                    doc: source,
+                    catalog: catalog.value,
+                    viewportWidth: current.width,
+                    cardGap: cardGap.value,
+                    unboundedAuxiliaryBar: scene?.unboundedAuxiliaryBar === true,
+                    hideAuxiliaryRail: scene?.hideAuxiliaryRail === true,
+                }),
+                order: collapseOrder(source),
+                focused: currentPanel.value,
+            });
+        });
+        const allRemoved = computed<ReadonlySet<string>>(() => {
+            if (sceneRemoved.value.size === 0) return collapse.value.removed;
+            if (collapse.value.removed.size === 0) return sceneRemoved.value;
+            return new Set([...collapse.value.removed, ...sceneRemoved.value]);
         });
         /**
          * 投影选项。约束按面板所在的区域取（输出 6），区域要从被投影的那份文档里问：预览的文档另算一份选项。`expanded` 为假时侧轨都按收着算：
          * 预算的基线按它求（输出 50 的“预算”）。
          */
         const optionsOf = (of: LayoutDoc, expanded: boolean): LayoutProjectionOptions => {
-            const budget = expanded ? railBudgetOptions.value ?? {} : {};
-            return layoutProjectionOptions({doc: of, catalog: catalog.value, viewportWidth: extent.value?.width ?? 0, removed: collapse.value.removed, squeezed: collapse.value.squeezed, cardGap: cardGap.value, ...budget});
+            const budget = expanded ? railBudgetOptions.value : null;
+            const scene = projectedScene.value;
+            const regionWidth = budget?.regionWidth ?? scene?.stageAuxiliaryWidth;
+            return layoutProjectionOptions({
+                doc: of,
+                catalog: catalog.value,
+                viewportWidth: extent.value?.width ?? 0,
+                removed: allRemoved.value,
+                squeezed: collapse.value.squeezed,
+                cardGap: cardGap.value,
+                unboundedAuxiliaryBar: scene?.unboundedAuxiliaryBar === true,
+                hideAuxiliaryRail: scene?.hideAuxiliaryRail === true,
+                ...(budget?.railWidth === undefined ? {} : {railWidth: budget.railWidth}),
+                ...(regionWidth === undefined ? {} : {regionWidth}),
+            });
         };
         /**
          * 投影从 `railState` 只读这两个数。`railState` 还跟着视图实例的状态（`railBounds` 读加载、出错）重算，每次是新对象；
@@ -233,7 +278,8 @@ function defineLayoutDocStore(bound: boolean) {
          * 意图是收着、但刚才请求展开被拒（`refusedRail`）时也按预算判：给不出就标 `tooNarrow`，给得出（窗口变宽了）照旧收着，等用户再点。
          */
         const railState = computed((): RailState | null => {
-            const current = doc.value;
+            if (projectedScene.value?.hideAuxiliaryRail === true) return null;
+            const current = effectiveDoc.value;
             const anchor = regionAnchor(current, "auxiliarybar");
             const container = anchor === null ? null : current.panels[anchor]?.activeContainer ?? null;
             return anchor === null || container === null ? null : railStateFor(current, anchor, container, railPreview.value);
@@ -299,24 +345,30 @@ function defineLayoutDocStore(bound: boolean) {
             const area = extent.value;
             if (area === null) return null;
             const collapsedProjection = projectLayoutDoc(of, optionsOf(of, false));
-            const baseline = railBaseline(of, collapsedProjection, createGrid<string>(collapsedProjection.input, {sashSize: collapsedProjection.sashSize}).layout(area));
+            const baseline = railBaseline(
+                of,
+                collapsedProjection,
+                createGrid<string>(collapsedProjection.input, {sashSize: collapsedProjection.sashSize}).layout(area),
+                {allowStageFallback: projectedScene.value?.allowStageRailFallback === true},
+            );
             return baseline === null ? null : {budget: railBudget({baseline, request, segment: bounds}), limit: railLimit(baseline, bounds)};
         }
         const optionsFor = (of: LayoutDoc): LayoutProjectionOptions => optionsOf(of, true);
-        const projectionOptions = computed(() => optionsFor(doc.value));
-        const projection = computed(() => projectLayoutDoc(doc.value, projectionOptions.value));
+        const projectionOptions = computed(() => optionsFor(effectiveDoc.value));
+        const projection = computed(() => projectLayoutDoc(effectiveDoc.value, projectionOptions.value));
         /**
          * 实时布局的预览（docs/specs/ui/workbench-layout.md“实时布局”）：只给渲染用的一份文档。判定、提交、可见性、记录都还看已提交的 `doc` 与 `projection`：
          * 预览不改可见性（输出 17），也不能让预览才有的节点混进下一次提交的意图。
          */
         const livePreview = shallowRef<LayoutDoc | null>(null);
-        const renderedDoc = computed(() => livePreview.value ?? doc.value);
+        const renderedDoc = computed(() => livePreview.value ?? effectiveDoc.value);
         const renderedProjection = computed(() => (livePreview.value === null ? projection.value : projectLayoutDoc(livePreview.value, optionsFor(livePreview.value))));
         /** 放不下把最大化的面板收走了：退出最大化，不写文档。 */
         const effectiveMaximized = computed(() => {
-            const panel = maximized.value === null ? undefined : doc.value.panels[maximized.value];
+            const current = effectiveDoc.value;
+            const panel = maximized.value === null ? undefined : current.panels[maximized.value];
             // 这块面板不在了、隐藏了（包括标签被搬空）、收起了都退出（输出 13）：不管是哪条路径改的文档。
-            return maximized.value === null || panel === undefined || !isPanelShown(doc.value, maximized.value) || isSectionCollapsed(doc.value, maximized.value) || collapse.value.removed.has(maximized.value) || isFloating(doc.value, maximized.value) ? null : maximized.value;
+            return maximized.value === null || panel === undefined || !isPanelShown(current, maximized.value) || isSectionCollapsed(current, maximized.value) || allRemoved.value.has(maximized.value) || isFloating(current, maximized.value) ? null : maximized.value;
         });
         /**
          * 缩放中的浮动窗矩形：只有它在变，不换文档、不重算投影。整窗拖动只在开始时写一次带上标记，跟手的位置由外壳直接写元素。
@@ -351,7 +403,7 @@ function defineLayoutDocStore(bound: boolean) {
         }
 
         /** 有效可见的标签键（输出 17）。 */
-        const visibleTabs = computed(() => effectiveVisibleTabs(doc.value, {sizes: presented.value, preview: preview.value, removed: collapse.value.removed, maximized: effectiveMaximized.value, fillers: projection.value.fillers, merged: mergedSections(projection.value)}));
+        const visibleTabs = computed(() => effectiveVisibleTabs(effectiveDoc.value, {sizes: presented.value, preview: preview.value, removed: allRemoved.value, maximized: effectiveMaximized.value, fillers: projection.value.fillers, merged: mergedSections(projection.value)}));
 
         async function save(): Promise<void> {
             if (timer !== null) clearTimeout(timer);
@@ -381,8 +433,8 @@ function defineLayoutDocStore(bound: boolean) {
             if (timer !== null) clearTimeout(timer);
         });
 
-        /** 结构操作之前把呈现尺寸写回意图（输出 8、49）。 */
-        const rebased = (): LayoutDoc => rebaseForOperation(doc.value, projection.value, presented.value);
+        /** 结构操作之前把呈现尺寸写回意图（输出 8、49）。Agent 主舞台场景下不把主舞台宽度覆盖进 IDE 的右栏意图。 */
+        const rebased = (): LayoutDoc => (projectedScene.value?.unboundedAuxiliaryBar === true ? doc.value : rebaseForOperation(doc.value, projection.value, presented.value));
 
         /**
          * 写入的出口要守的两道关，`apply` 与试算（`permits`）共用：合骨架（落点只给合骨架的目标，但服务 `EditorPanels.tabs.moveToEdge` 能传任意目标），
@@ -489,11 +541,17 @@ function defineLayoutDocStore(bound: boolean) {
         };
 
         return {
-            state: {doc, ready, problems, field, catalog, containers, extent, projection, collapse, maximized: effectiveMaximized, currentPanel, focusedPanel, visibleTabs, presented, structureFailure, outsideSkeleton, recordRepairs, rail: railState, railPreview, floatRails},
+            state: {doc, effectiveDoc, sceneRemoved, ready, problems, field, catalog, containers, extent, projection, collapse, maximized: effectiveMaximized, currentPanel, focusedPanel, visibleTabs, presented, structureFailure, outsideSkeleton, recordRepairs, rail: railState, railPreview, floatRails},
             actions: {
                 apply,
                 /** 文档与呈现树本身：读 `state` 拿到的是深只读代理，领域操作要原对象（`structuredClone` 不接受代理）。在响应式作用域里读同样会被跟踪。 */
                 document: (): LayoutDoc => doc.value,
+                /** 此刻投影后的呈现文档（IDE 模式下同 `document()`）。 */
+                effectiveDocument: (): LayoutDoc => effectiveDoc.value,
+                /** 设置场景模式投影参数；传 null 切回全功能 IDE 模式。 */
+                acceptSceneProjection: (spec: SceneProjectionSpec | null): void => {
+                    sceneProjection.value = spec;
+                },
                 presentation: (): LayoutProjection => projection.value,
                 /** 画出来的文档与呈现树：拖动中可能是预览。只给渲染用。 */
                 rendered: (): LayoutDoc => renderedDoc.value,
@@ -567,16 +625,18 @@ function defineLayoutDocStore(bound: boolean) {
                  * 把这个标签浮出来（`nbook.view.float`）：工具视图上次从浮动窗回到树里时记下了窗的矩形就用它（输出 39 的“记住矩形”，`rememberedFloatRect`），
                  * 否则按树区域居中、按窗数错开。
                  */
-                floatTab: (key: string): LayoutResult | Promise<LayoutResult> => {
+                floatTab: (key: string, preferredRect?: LayoutFloatRect): LayoutResult | Promise<LayoutResult> => {
                     const found = findTab(doc.value, key);
                     const record = found === null ? undefined : doc.value.panels[found.panel];
                     if (found === null || record === undefined) return notFound(key);
                     if (doc.value.floats.length >= LAYOUT_MAX_FLOATS) return {ok: false, code: "limit-exceeded", message: "Too many floating windows"};
                     const minimum = panelConstraints({role: record.role, tabs: [found.tab], active: key}, null, catalog.value, extent.value?.width ?? 0).minimumSize;
                     const remembered = doc.value.floatRects?.[key];
-                    const rect = remembered === undefined
-                        ? defaultFloatRect(extent.value, minimum, doc.value.floats.length)
-                        : rememberedFloatRect(remembered, extent.value, minimum, doc.value.floats.map((float) => float.rect));
+                    const rect = remembered !== undefined
+                        ? rememberedFloatRect(remembered, extent.value, minimum, doc.value.floats.map((float) => float.rect))
+                        : preferredRect !== undefined
+                            ? wholeInTree({...preferredRect, width: Math.max(preferredRect.width, minimum.width), height: Math.max(preferredRect.height, minimum.height)}, extent.value)
+                            : defaultFloatRect(extent.value, minimum, doc.value.floats.length);
                     const editorTab = editorTabIdOf(key);
                     if (editorTab !== null) return viaEditor(key, (drag) => drag.drop(editorTab, {kind: "float", rect}, undefined, false));
                     return apply((current) => floatTab(current, {tab: key, rect}, policy), {flush: true});
@@ -643,6 +703,10 @@ function defineLayoutDocStore(bound: boolean) {
                  */
                 commitGesture: (before: Readonly<Record<string, GridExtent>>, after: Readonly<Record<string, GridExtent>>, collapsed: Readonly<Record<string, boolean>>): void => {
                     // `rejected` 在这里不会有：投影只给文档收得起的节点配收起策略（`assignByParent`），区域的节点已经换成了锚，所以不另报。
+                    if (projectedScene.value?.allowStageRailFallback === true) {
+                        presented.value = after;
+                        return;
+                    }
                     local.value = applyGestureCommit(doc.value, projection.value, {before, after, collapsed}).doc;
                     presented.value = after;
                     schedule(true);
@@ -885,11 +949,11 @@ function defineLayoutDocStore(bound: boolean) {
                     maximized.value = maximized.value === panel ? null : panel;
                     return true;
                 },
-                /** 区域或条此刻占不占地方（输出 36）；区域的判定见 `regionOccupied`。 */
+                /** 区域或条此刻占不占地方（输出 36）；区域的判定见 `regionOccupied`。场景模式下按投影后的呈现文档判定。 */
                 partVisible: (part: LayoutPart): boolean => {
-                    const current = doc.value;
+                    const current = effectiveDoc.value;
                     if (part === "activitybar" || part === "statusbar") return !current.hiddenBars.includes(part);
-                    return regionOccupied(current, part, {removed: collapse.value.removed, maximized: effectiveMaximized.value});
+                    return regionOccupied(current, part, {removed: allRemoved.value, maximized: effectiveMaximized.value});
                 },
                 save,
                 retry: async (): Promise<string> => {

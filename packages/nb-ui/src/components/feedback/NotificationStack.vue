@@ -19,10 +19,13 @@ const props = withDefaults(defineProps<{
     queue?: NotificationQueue;
     /** 最多显示几条（最新的），其余折进列顶的小条。 */
     maxVisible?: number;
+    /** 离所在边缘（底部位置是底边，右上是顶边）在缺省 16px 之外再让出的距离（px），给角落里常驻的浮层（如收起的写作助手）让位。 */
+    edgeInset?: number;
 }>(), {
     position: "bottom-center",
     queue: undefined,
     maxVisible: 4,
+    edgeInset: 0,
 });
 
 // 队列在挂载时取定：一个视口只服务一份队列，换队列应换一个视口实例。
@@ -109,16 +112,16 @@ function onDetailClosed(): void {
     target?.focus({preventScroll: true});
 }
 
-// 靠右的贴 right-0：容器是 w-full 加 px-4，再写 right-4 会让整列在窄屏上从左边溢出 16px（卡片离右边仍是 px-4 的 16px）。
-const positionClass = computed(() => {
-    if (props.position === "top-right") {
-        return "right-0 top-4 items-end";
-    }
-    if (props.position === "bottom-right") {
-        return "bottom-4 right-0 items-end";
-    }
-    return "bottom-4 left-1/2 -translate-x-1/2 items-center";
+/** 离边缘的距离（缺省 16px 加让位）：让位不是有限正数时为 0。变量另给展开时的最大高度用，整列平移而不是改各卡片。 */
+const edgeStyle = computed(() => {
+    const inset = Number.isFinite(props.edgeInset) ? Math.max(0, props.edgeInset) : 0;
+    const edge = `calc(1rem + ${String(inset)}px)`;
+    return {"--nb-notification-edge-inset": `${String(inset)}px`, ...(props.position === "top-right" ? {top: edge} : {bottom: edge})};
 });
+
+// 靠右的贴 right-0：容器是 w-full 加 px-4，再写 right-4 会让整列在窄屏上从左边溢出 16px（卡片离右边仍是 px-4 的 16px）。
+// 上下边的距离在 edgeStyle 里。
+const positionClass = computed(() => (props.position === "bottom-center" ? "left-1/2 -translate-x-1/2 items-center" : "right-0 items-end"));
 
 function toneClass(item: NotificationItem): NotificationTone {
     return item.tone;
@@ -147,7 +150,7 @@ function dismiss(item: NotificationItem): void {
     <div
         ref="root"
         class="pointer-events-none fixed flex w-full max-w-md flex-col gap-2 px-4 outline-none"
-        :style="{zIndex: detailOpen ? NB_Z_INDEX.dialog - 1 : NB_Z_INDEX.notification}"
+        :style="[edgeStyle, {zIndex: detailOpen ? NB_Z_INDEX.dialog - 1 : NB_Z_INDEX.notification}]"
         :class="positionClass"
         role="region"
         :aria-label="uiText('notification.region')"
@@ -246,7 +249,7 @@ function dismiss(item: NotificationItem): void {
 /* 展开：自己纵向滚动。四周留 4px 给阴影与焦点环，宽度同步加 8px，卡片与收起时一样宽（只差滚动条的槽）。 */
 .nb-notification-list--expanded {
     width: calc(100% + 8px);
-    max-height: calc(100svh - 6rem);
+    max-height: calc(100svh - 6rem - var(--nb-notification-edge-inset, 0px));
     overflow-y: auto;
     margin: -4px;
     padding: 4px;

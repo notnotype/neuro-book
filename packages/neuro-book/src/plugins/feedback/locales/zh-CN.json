@@ -146,7 +146,7 @@
         },
         "compose": {
             "newDraft": "新建反馈",
-            "aiDrafted": "AI 助手起草",
+            "aiDrafted": "写作助手起草",
             "categoryLabel": "类别",
             "titleLabel": "标题",
             "titlePlaceholder": "一句话概括问题或建议",

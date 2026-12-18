@@ -19,7 +19,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
 import {choosePickedProfile} from "./agent-chat";
-import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 import {boxOf, rail, railSegment, savedDoc, sectionOf} from "./support/side-rail";
 
@@ -99,6 +99,7 @@ const regionToggle = (page: Page) => page.locator('[data-titlebar-layout="auxili
 
 async function openWorkbench(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
     await expect(segment(page)).toHaveAttribute("data-messages-segment-state", "collapsed");
 }
@@ -424,6 +425,7 @@ test("冷开就隐藏：右栏收着时刷新，不打开右栏，右轨上就�
     await expect.poll(async () => (await savedDoc(page, join(tmp, "Book", ".nbook", "storage.sqlite")))?.panels.auxiliarybar?.hidden).toBe(true);
 
     await page.reload();
+    await enterIdeMode(page);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
     // 先确认右栏是隐藏着冷开的：右栏开着时下面几条在旧实现上也成立。
     await expect(regionToggle(page)).toHaveAttribute("aria-pressed", "false");
@@ -490,6 +492,7 @@ test("没有打开会话、停在 bot 页：右轨收着时首屏盖层的按钮
     const fresh = await startProductServer(await prepareState(root, endpointUrl));
     try {
         await page.goto(new URL("/?project=book", fresh.url).href);
+        await enterIdeMode(page);
         await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
         await expect(page.locator("[data-messages-pick-bot-open]")).toHaveCount(0);
         // 停在 bot 页的办法：展开到 bot 页再收起，页留在 bot。

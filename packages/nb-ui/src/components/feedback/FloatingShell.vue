@@ -252,8 +252,12 @@ watch(() => props.mode, (nextMode) => {
     }
 });
 
+// 恢复来的位置可能是在更大的窗口里存的：挂上时与宿主换位置时都收回视口里。
+watch(() => props.position, clampPosition, {flush: "post"});
+
 onMounted(() => {
     window.addEventListener("resize", clampPosition);
+    clampPosition();
 });
 
 onBeforeUnmount(() => {

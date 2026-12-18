@@ -14,7 +14,7 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import {markFirstRunSeen} from "./support/desktop-shell";
 import type {ProductServer} from "./fixtures";
 
@@ -76,6 +76,7 @@ async function installShell(page: Page): Promise<void> {
 async function editFile(page: Page, path: string, text: string, typed: string): Promise<void> {
     await writeFile(join(projectDir, path), text);
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     const folder = item(page, "project://notes");
     await expect(folder).toBeVisible();
@@ -167,6 +168,7 @@ test("询问前开着的命令面板在询问期间点不到；壳结束询问�
 test("关最后一个窗口（quit）：经服务端的在跑的工作接口取工作，没有工作、也没有要保存的就直接同意，不提示", async ({page}) => {
     await installShell(page);
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     const work = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/runtime/work");
     await shell(page, {type: "close-query", generation: 1, reason: "quit"});

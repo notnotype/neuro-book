@@ -5,7 +5,7 @@
 
 # WorkbenchNotifications
 
-工作台两个内置页面根上的通知视口（[`workbench/notifications.md`](../../../../../../../docs/specs/workbench/notifications.md) 输出 2）：接工作台通知服务的队列，经 nb-ui 的 `NotificationStack` 显示在窗口右下角。没有自己的样式与交互，所有行为见 nb-ui 的 `NotificationStack`。
+工作台两个内置页面根上的通知视口（[`workbench/notifications.md`](../../../../../../../docs/specs/workbench/notifications.md) 输出 2）：接工作台通知服务的队列，经 nb-ui 的 `NotificationStack` 显示在窗口右下角；场景模式里写作助手收起成右下角的胶囊时，整列抬到胶囊上面（外壳量出胶囊占的高度，经 `cornerReserve` 交来），不盖住它。没有自己的样式与交互，所有行为见 nb-ui 的 `NotificationStack`。
 
 ## 数据
 
@@ -13,6 +13,8 @@
 type Props = {
     /** 本窗口的通知队列（`createNotifications().queue`）。 */
     queue: NotificationQueue;
+    /** 右下角被常驻浮层（场景模式里收起的写作助手胶囊）占着的高度（px），交给 `NotificationStack` 的 `edgeInset`，通知整列抬到它上面；没有时 0。 */
+    cornerReserve?: number;
 };
 ```
 

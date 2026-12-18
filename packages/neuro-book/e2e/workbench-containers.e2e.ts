@@ -26,7 +26,7 @@ import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 import {PROJECT_TEST_VIEW} from "nbook/shared/testing/project-view-contract";
 import {SAMPLE_VIEWS_RUN_EVENT} from "nbook/shared/testing/sample-views-contract";
 
-import {startProbeServer} from "./fixtures";
+import {enterIdeMode, startProbeServer} from "./fixtures";
 import {pressEntry} from "./support/press-entry";
 import type {ProbeServer, ProductServer} from "./fixtures";
 import {parkExplorerExtras} from "./support/explorer";
@@ -122,6 +122,7 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
     /** 每个用例一个新的浏览器上下文：客户端身份不同，布局记录互不影响。默认布局里侧栏的当前容器是“项目”。 */
     async function open(page: Page): Promise<void> {
         await page.goto(new URL("/workbench", server.url).href);
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         await expect(page.locator("[data-shell-focus-target=\"panel-toggle\"]")).toBeEnabled();
         await expect(entry(page, PROJECT_CONTAINER)).toHaveAttribute("aria-pressed", "true");
@@ -1607,6 +1608,7 @@ test.describe("拖到活动栏与当前容器拖空（验收 25、26、29、32�
     async function open(page: Page): Promise<void> {
         await page.emulateMedia({reducedMotion: "no-preference"});
         await page.goto(new URL("/workbench", server.url).href);
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         await expect(page.locator("[data-shell-focus-target=\"panel-toggle\"]")).toBeEnabled();
         await expect(entry(page, PROJECT_CONTAINER)).toHaveAttribute("aria-pressed", "true");
@@ -2008,6 +2010,7 @@ test.describe("有容器之前存的记录（验收 30）", () => {
 
     async function open(page: Page): Promise<void> {
         await page.goto(new URL("/?project=book", server.url).href);
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
         await expect(page.locator("[data-editor-group]").first()).toBeVisible();
         await expect(page.locator("[data-shell-focus-target=\"panel-toggle\"]")).toBeEnabled();
@@ -2068,6 +2071,7 @@ test.describe("有容器之前存的记录（验收 30）", () => {
             db.close();
         }
         await page.reload();
+        await enterIdeMode(page);
         await open(page);
 
         // 默认布局：侧栏是“项目”的两个分节，各有自己的头；记录里隐藏着的右栏不跟过来。两个编辑器标签还在。
@@ -2096,6 +2100,7 @@ test.describe("有容器之前存的记录（验收 30）", () => {
 
         // 刷新后是改过的布局。
         await page.reload();
+        await enterIdeMode(page);
         await open(page);
         await expect(tab(page, SESSIONS)).toBeVisible();
         await shrunk(page, conversation);

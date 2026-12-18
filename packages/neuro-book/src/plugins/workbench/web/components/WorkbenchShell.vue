@@ -12,6 +12,7 @@ import {FloatWindowHandles, useDropTarget} from "@notnotype/nb-layout/vue";
 import FileIcon from "nbook/ui/file-icons/FileIcon.vue";
 import type {TextParams} from "@notnotype/nb-ui/text";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, useTemplateRef, watch, watchEffect} from "vue";
+import type {Component} from "vue";
 
 import type {CommandService} from "nbook/plugins/commands/shared/contracts";
 import type {DisplayText} from "nbook/shared/localized-text";
@@ -25,12 +26,18 @@ import type {ViewRailRequestResult, WorkbenchFileDrop, WorkbenchFileDropHost} fr
 import {editorTabIdOf} from "../../shared/editor-panels";
 import {DOCK_COMMAND, FLOAT_COMMAND, SET_PANEL_COLLAPSED_COMMAND, TOGGLE_PANEL_MAXIMIZED_COMMAND} from "../commands/panel-commands";
 import {MOVE_VIEW_COMMAND, moveTargetItem, moveTargetsFor} from "../commands/view-commands";
+import {AGENT_CONVERSATION_VIEW_ID, SELECT_SCENE_COMMAND, SET_MODE_COMMAND} from "../commands/scene-commands";
+import {WRITING_SCENE_ID} from "../../shared/scenes";
+import type {CompanionMode, CompanionPosition} from "../../shared/companions";
+import type {WorkbenchMode} from "../../shared/scenes";
 import {workbenchText} from "../../shared/text";
 import type {WorkbenchTextKey} from "../../shared/text";
 import {OPEN_VIEW_COMMAND} from "../../shared/views";
 import {NOTIFICATIONS_VIEW} from "../notifications";
 import type {FloatRailState, LayoutDocStore} from "../state/layout-doc-store";
-import {canResetContainer, containerHomeRegion, containerMoveTargets, containerRegion, regionContainers, viewSection} from "../state/containers";
+import type {CompanionSource} from "../companions";
+import type {SceneStore} from "../state/scene-store";
+import {canResetContainer, containerHomeRegion, containerMoveTargets, containerRegion, regionContainers, regionSections, viewSection} from "../state/containers";
 import {entriesOnRail, focusLandings, isSoleWindow, layoutStructureKey, mergedSections, panelTitle, regionEntries, regionEntryIntent, regionVisible, standbyViews, titleOnlyPanels, viewIdOf, viewKey} from "../state/layout-present";
 import type {ContainerEntry, FocusLanding} from "../state/layout-present";
 import {createLayoutPolicy, panelConstraints} from "../state/layout-constraints";
@@ -56,6 +63,7 @@ import type {RegionStripEntry} from "./WorkbenchRegionStrip.vue";
 import WorkbenchStatusBar from "./WorkbenchStatusBar.vue";
 import WorkbenchSurface from "./WorkbenchSurface.vue";
 import WorkbenchTitleBar from "./WorkbenchTitleBar.vue";
+import type {TitleBarSceneItem} from "./WorkbenchTitleBar.vue";
 import WorkbenchToolStrip from "./WorkbenchToolStrip.vue";
 import WorkbenchFloatRailHandle from "./WorkbenchFloatRailHandle.vue";
 import type {ToolStripEntry, ToolStripItem, ToolStripSegment} from "./WorkbenchToolStrip.vue";
@@ -71,6 +79,14 @@ const props = defineProps<{
     /** 外壳挂上时交出移动焦点的实现，返回撤销（`commands/pane-focus-commands.ts`）。 */
     attachPaneFocus?: (move: PaneFocusMover) => () => void;
     layout: LayoutDocStore;
+    /** 场景与双维状态 store；未给时按传统 IDE 外壳运行。 */
+    scenes?: SceneStore;
+    /** 写作搭子（`workbench.companions`）：浮动 Agent 场景里挂的轻浮层；没有时场景里不画搭子，标题栏也没有它的开合入口。 */
+    companions?: CompanionSource;
+    /** 搭子的承载组件（`createCompanionHost`），与 `companions` 成对给。 */
+    companionHost?: Component;
+    /** 收起的搭子在右下角占的高度（含离底边的距离，没有时为 0）变了时交出：页面根上的通知整列抬到它上面，不盖住胶囊。 */
+    reportCompanionCorner?: (reserve: number) => void;
     commands: CommandService;
     views: ViewSource;
     /** 编辑器槽的提供者；没有时（或没有贡献）槽里是欢迎文字。 */
@@ -105,11 +121,169 @@ const welcome = computed(() => (props.project === null ? message("shell.welcome.
 
 const state = computed(() => props.layout.state);
 const doc = computed(() => props.layout.actions.document());
+/** 此刻生效的呈现文档：场景模式下是底层文档的非破坏子集投影，IDE 模式下即底层文档本身。 */
+const effectiveDoc = computed(() => props.layout.actions.effectiveDocument());
 /**
  * 画出来的文档：拖动中可能是实时布局的预览。表面、面板头读它：预览里新拆的面板不在 `doc` 里。命令、菜单、实例、活动栏、拖动判定读 `doc`：预览不改可见性，活动栏不跟预览，落点才稳。
  */
 const renderedDoc = computed(() => props.layout.actions.rendered());
 const catalog = computed(() => state.value.catalog);
+
+const workbenchMode = computed<WorkbenchMode | undefined>(() => props.scenes?.state.mode);
+const activeScene = computed(() => props.scenes?.state.activeScene ?? null);
+const titleBarScenes = computed<ReadonlyArray<TitleBarSceneItem>>(() => (props.scenes?.state.scenes ?? []).map((entry) => ({
+    id: entry.id,
+    title: text(entry.declaration.title),
+    icon: entry.declaration.icon,
+    ...(entry.declaration.description === undefined ? {} : {description: text(entry.declaration.description)}),
+})));
+/** 场景模式里声明了浮动 Agent 的场景挂搭子：IDE 模式与 Agent 主舞台场景里没有它。 */
+const companionShown = computed(() => {
+    const current = props.companions?.current.value;
+    if (current == null || props.companionHost === undefined || props.scenes === undefined) return false;
+    // 出错卸下的搭子不再挂：标题栏不留一个点了没反应的入口。
+    if (props.companions?.broken?.value.has(current.id) === true) return false;
+    if (workbenchMode.value !== "scene" || activeScene.value === null) return false;
+    if ((activeScene.value.declaration.agentMode ?? "floating") !== "floating") return false;
+    // 消息视图已经浮着（IDE 模式里浮出的）：它就是这个场景里的对话，不再叠一个搭子。
+    const view = findTab(doc.value, viewKey(AGENT_CONVERSATION_VIEW_ID));
+    return view === null || !isFloating(doc.value, view.panel);
+});
+const companionMode = computed(() => props.scenes?.state.companion.mode ?? "collapsed");
+const companionState = computed(() => (companionShown.value ? {available: true, open: companionMode.value !== "collapsed"} : null));
+/**
+ * 停靠形态让出的右侧宽度（`FloatingShell` 的 `dockedWidth`）：主画布右边留出这一条，搭子不压住稿面。窗口不够宽（让位后画布不足 `COMPANION_YIELD_MIN_CANVAS`）时
+ * 不让位，搭子盖在上面；收起、轻浮窗形态没有让位。
+ */
+const companionDockedWidth = ref(0);
+const windowWidth = ref(typeof window === "undefined" ? 1440 : window.innerWidth);
+/** 让位之后画布至少这么宽（场景侧栏约 280 加稿面 560），不够时停靠的搭子盖在上面。 */
+const COMPANION_YIELD_MIN_CANVAS = 840;
+const companionYield = computed(() => (companionShown.value && windowWidth.value - companionDockedWidth.value >= COMPANION_YIELD_MIN_CANVAS ? companionDockedWidth.value : 0));
+const onWindowResize = (): void => {
+    windowWidth.value = window.innerWidth;
+};
+onMounted(() => window.addEventListener("resize", onWindowResize));
+/**
+ * Agent 景没打开“对照文档”时编辑区不在呈现树里（`scene-projection.ts` 的独占舞台）：消息里的文件链接、“查看请求”这类别处打开的文件与页面
+ * 落进看不见的编辑组，点了像没反应。编辑组里出现新的活动标签（新打开或切到别的标签）时展开对照文档，打开的东西随之可见。
+ * 只看底层文档里编辑组的活动标签：用户在舞台里看不到编辑组，这时它的变化只可能来自别处的打开。
+ */
+const editorActives = computed<ReadonlySet<string>>(() => {
+    const keys = new Set<string>();
+    for (const [panelId, panel] of Object.entries(doc.value.panels)) {
+        if (panel.role === "editor" && panel.active !== null) keys.add(`${panelId}\u0000${panel.active}`);
+    }
+    return keys;
+});
+// 布局记录读完之前树是缺省的，读完那一刻编辑组整个换掉，不算“别处打开”：前后两次都已读完才看。
+watch([() => props.layout.state.ready, editorActives] as const, ([ready, next], [wasReady, previous]) => {
+    if (!ready || !wasReady) return;
+    const scenes = props.scenes;
+    const scene = activeScene.value;
+    if (scenes === undefined || scene === null || workbenchMode.value !== "scene") return;
+    if (scene.declaration.primaryRegion !== "auxiliarybar" || scene.declaration.showEditorWithStage === true || scenes.state.ephemeral.stageEditorOpen) return;
+    if ([...next].some((key) => !previous.has(key))) scenes.actions.setStageEditorOpen(true);
+});
+
+/**
+ * 收起的搭子占着右下角：量 `FloatingShell` 收起锚点（`data-floating-shell-collapsed`）的高度加离底边的距离，交给页面根上的通知让位。
+ * 胶囊的尺寸归贡献方，这里只量不猜；用 `offsetHeight` 不用外框，胶囊弹出时的缩放不影响结果。展开、离开浮动场景或没有胶囊时交 0。
+ */
+const companionLayer = ref<HTMLElement | null>(null);
+const COMPANION_CORNER_GAP = 8;
+let cornerObserver: ResizeObserver | null = null;
+let cornerMutations: MutationObserver | null = null;
+let observedCornerAnchor: HTMLElement | null = null;
+let reportedCorner = -1;
+function reportCorner(reserve: number): void {
+    if (reserve === reportedCorner) return;
+    reportedCorner = reserve;
+    props.reportCompanionCorner?.(reserve);
+}
+function measureCorner(anchor: HTMLElement): void {
+    const height = anchor.offsetHeight;
+    const bottom = Number.parseFloat(getComputedStyle(anchor).bottom);
+    reportCorner(height > 0 && Number.isFinite(bottom) ? Math.ceil(height + bottom + COMPANION_CORNER_GAP) : 0);
+}
+function stopCornerTracking(): void {
+    cornerObserver?.disconnect();
+    cornerObserver = null;
+    cornerMutations?.disconnect();
+    cornerMutations = null;
+    observedCornerAnchor = null;
+}
+function syncCornerAnchor(): void {
+    const anchor = companionLayer.value?.querySelector<HTMLElement>("[data-floating-shell-collapsed]") ?? null;
+    if (anchor === null || anchor.dataset.corner?.startsWith("bottom") !== true) {
+        cornerObserver?.disconnect();
+        cornerObserver = null;
+        observedCornerAnchor = null;
+        reportCorner(0);
+        return;
+    }
+    if (anchor !== observedCornerAnchor) {
+        cornerObserver?.disconnect();
+        cornerObserver = null;
+        observedCornerAnchor = anchor;
+        if (typeof ResizeObserver !== "undefined") {
+            cornerObserver = new ResizeObserver(() => measureCorner(anchor));
+            cornerObserver.observe(anchor);
+        }
+    }
+    measureCorner(anchor);
+}
+watch([companionShown, companionMode, companionLayer], async () => {
+    stopCornerTracking();
+    if (!companionShown.value || companionMode.value !== "collapsed") {
+        reportCorner(0);
+        return;
+    }
+    await nextTick();
+    const layer = companionLayer.value;
+    if (layer === null) {
+        reportCorner(0);
+        return;
+    }
+    syncCornerAnchor();
+    // 搭子宿主是异步加载的（load()），胶囊里的按钮也要等联系人读完才挂上：监听子树变化，挂上即量并跟尺寸。
+    if (typeof MutationObserver !== "undefined") {
+        cornerMutations = new MutationObserver(() => syncCornerAnchor());
+        cornerMutations.observe(layer, {childList: true, subtree: true, attributes: true, attributeFilter: ["data-corner"]});
+    }
+}, {immediate: true, flush: "post"});
+onBeforeUnmount(() => {
+    stopCornerTracking();
+    reportCorner(0);
+});
+/** 窄于这个宽度时浮窗会盖住整页：没有自己展开过的搭子按收起呈现。 */
+const COMPANION_NARROW_WINDOW = 640;
+watch(() => windowWidth.value < COMPANION_NARROW_WINDOW, (narrow) => props.scenes?.actions.setCompanionNarrow(narrow), {immediate: true});
+onBeforeUnmount(() => window.removeEventListener("resize", onWindowResize));
+const writingReferenceState = computed(() => {
+    if (workbenchMode.value !== "scene" || activeScene.value?.id !== WRITING_SCENE_ID) return null;
+    // 只有已加载设定条目视图时才提供“设定参考”快捷切换。
+    if (!catalog.value.has("nbook.canon.entries")) return null;
+    return {open: props.scenes?.state.ephemeral.referenceOpen === true};
+});
+const stageEditorState = computed(() => {
+    if (workbenchMode.value !== "scene" || activeScene.value?.declaration.primaryRegion !== "auxiliarybar") return null;
+    return {open: props.scenes?.state.ephemeral.stageEditorOpen === true};
+});
+const sceneSidebarState = computed(() => {
+    if (workbenchMode.value !== "scene" || activeScene.value === null) return null;
+    if (activeScene.value.declaration.sidebarContainer == null) return null;
+    return {open: props.layout.actions.partVisible("sidebar")};
+});
+const scenePanelState = computed(() => {
+    if (workbenchMode.value !== "scene" || activeScene.value === null) return null;
+    const decl = activeScene.value.declaration;
+    if (decl.panel === "hidden" || decl.panelViews === undefined || decl.panelViews.length === 0) return null;
+    return {open: props.layout.actions.partVisible("panel")};
+});
+
+/** 场景模式里声明了编辑区沉浸的场景（写作景）：编辑组收起面包屑与格式工具条。IDE 模式永远不收。 */
+const focusEditor = computed(() => workbenchMode.value === "scene" && activeScene.value?.declaration.focusEditor === true);
 
 function run(id: string, args: Record<string, unknown> = {}): void {
     void props.commands.execute(id, args, {source: "user"});
@@ -135,7 +309,7 @@ function editorContextOf(panelId: string): EditorAreaContext {
     let context = editorContexts.get(panelId);
     if (context === undefined) {
         // 浮动窗盖在最大化的面板上面，不算被盖住。
-        context = {visible: computed(() => state.value.maximized === null || state.value.maximized === panelId || isFloating(doc.value, panelId))};
+        context = {visible: computed(() => state.value.maximized === null || state.value.maximized === panelId || isFloating(doc.value, panelId)), focus: focusEditor};
         editorContexts.set(panelId, context);
     }
     return context;
@@ -147,7 +321,7 @@ const visibleViews = computed(() => new Set([...state.value.visibleTabs].flatMap
 const placedViews = computed(() => new Set(Object.values(doc.value.panels).flatMap((panel) => panel.tabs.flatMap((tab) => (tab.kind === "view" ? [tab.viewId] : [])))));
 const panelOfView = (viewId: string): string | null => findTab(doc.value, viewKey(viewId))?.panel ?? null;
 /** 隐藏或拖到零的区域此刻显示的那一节、且它的视图声明了视图段（views.md 输出 21 的“借用”）：不可见也加载、挂上（停放着），侧轨一启动就有它的视图段。按已提交的文档算；声明从注册表同步读，不加载视图。 */
-const standbyViewIds = computed(() => standbyViews(doc.value, (viewId) => props.views.railOf?.(viewId) != null));
+const standbyViewIds = computed(() => standbyViews(effectiveDoc.value, (viewId) => props.views.railOf?.(viewId) != null));
 
 const instances = useViewInstances({
     source: props.views,
@@ -159,6 +333,12 @@ const instances = useViewInstances({
         return panel === null ? null : regionOf(doc.value, panel);
     },
     requestRail: (viewId, expanded) => requestViewRail(viewId, expanded),
+    // 主舞台的场景（Agent 景）里，右栏的视图就是舞台本身。
+    stage: (viewId) => {
+        if (workbenchMode.value !== "scene" || activeScene.value?.declaration.agentMode !== "stage") return false;
+        const panel = panelOfView(viewId);
+        return panel !== null && regionOf(doc.value, panel) === "auxiliarybar";
+    },
 });
 
 // ── 视图段（docs/specs/workbench/views.md 输出 21，docs/specs/ui/workbench-layout.md 输出 50）─────────────────
@@ -187,6 +367,9 @@ function requestViewRail(viewId: string, expanded: boolean): ViewRailRequestResu
     }
     const rail = state.value.rail;
     if (rail === null || rail.viewId !== viewId) return "revoked";
+    if (props.scenes !== undefined && workbenchMode.value === "scene" && activeScene.value?.declaration.agentMode === "stage") {
+        props.scenes.actions.setAgentRailCollapsed(!expanded);
+    }
     const result = props.layout.actions.requestRailExpanded(rail.container, expanded);
     return result.ok ? result.result : "revoked";
 }
@@ -310,9 +493,21 @@ const collapsibleIn = (source: LayoutDoc, panelId: string): boolean => findTreeN
  * 按已提交的文档算，和 `titleOnlyPanels` 一样：拖动中预览里这一列只剩一节时标记不跟着消失，标题不横跳。
  * 每块头的模板与点击都要问好几次，`collapsibleIn` 要在树里找节点，所以一份文档只算一次。
  */
-const folds = computed<ReadonlyMap<string, {readonly collapsed: boolean}>>(() => new Map([...titleOnlyPanelIds.value].flatMap((panelId) => (
-    collapsibleIn(doc.value, panelId) && state.value.maximized !== panelId && !mergedNow.value.has(panelId) ? [[panelId, {collapsed: isSectionCollapsed(doc.value, panelId)}] as const] : []
-))));
+const folds = computed<ReadonlyMap<string, {readonly collapsed: boolean}>>(() => {
+    const current = effectiveDoc.value;
+    const removed = state.value.sceneRemoved;
+    return new Map([...titleOnlyPanelIds.value].flatMap((panelId) => {
+        if (!collapsibleIn(current, panelId) || state.value.maximized === panelId || mergedNow.value.has(panelId)) return [];
+        // 场景过滤后该区域当前容器只剩这一个可见分节（如写作景里的文件树）：不画折叠箭头，作为干净的单区地标标题。
+        const region = regionOf(current, panelId);
+        const container = current.panels[panelId]?.container;
+        if (region !== null && container !== undefined && removed.size > 0) {
+            const remaining = regionSections(current, region).filter((section) => section.container === container && !removed.has(section.panel));
+            if (remaining.length <= 1) return [];
+        }
+        return [[panelId, {collapsed: isSectionCollapsed(current, panelId)}] as const];
+    }));
+});
 const foldOf = (panelId: string): {readonly collapsed: boolean} | null => folds.value.get(panelId) ?? null;
 /** 展开标记占的宽度：标题按钮里标记前的 9px、标记 14px、标记与标题之间 5px（WorkbenchPanelHead 的样式）；接管标题区时单独的按钮是 24px 加间距，比这个窄。 */
 const FOLD_MARK_PX = 28;
@@ -661,7 +856,7 @@ const moveMenuItems = computed((): ContextMenuItem[] => {
 // ── 活动栏 ────────────────────────────────────────────────────────────────
 
 /** 区域此刻可见（活动栏、入口条的按下态与点了做什么都问它，输出 22、47）。 */
-const regionShowing = (region: PanelName): boolean => regionVisible(doc.value, region, {removed: state.value.collapse.removed, maximized: state.value.maximized}, state.value.visibleTabs as ReadonlySet<string>);
+const regionShowing = (region: PanelName): boolean => regionVisible(effectiveDoc.value, region, {removed: new Set([...state.value.collapse.removed, ...state.value.sceneRemoved]), maximized: state.value.maximized}, state.value.visibleTabs as ReadonlySet<string>);
 
 /** 活动栏说的“侧栏可见”（输出 22）：入口的按下态问它。 */
 const sidebarShowing = computed(() => regionShowing("sidebar"));
@@ -1123,7 +1318,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
 
 <template>
     <div ref="hostEl" class="workbench-shell-host" tabindex="-1" @focusin="onHostFocusIn" @contextmenu="onOwnHeadContextMenu">
-        <div class="workbench-shell" data-workbench-shell :data-layout-diagnostics="diagnostics" :data-panel-count="panelCount">
+        <div class="workbench-shell" data-workbench-shell :data-workbench-mode="workbenchMode ?? 'ide'" :data-workbench-mode-ready="scenes === undefined || scenes.state.ready ? 'true' : undefined" :data-workbench-scene="workbenchMode === 'scene' ? (activeScene?.id ?? '') : undefined" :data-layout-diagnostics="diagnostics" :data-panel-count="panelCount">
             <div class="workbench-shell__titlebar-slot" data-shell-titlebar :style="{height: titlebarHeight}">
                 <WorkbenchTitleBar
                     v-if="chrome !== undefined"
@@ -1133,12 +1328,25 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                     :layout="layoutButtons"
                     :items="chrome.titleEntries(resolver)"
                     :shelf="shelfTitle"
+                    :mode="workbenchMode"
+                    :scenes="titleBarScenes"
+                    :active-scene-id="activeScene?.id"
+                    :companion="companionState"
+                    :writing-reference="writingReferenceState"
+                    :stage-editor="stageEditorState"
+                    :scene-sidebar="sceneSidebarState"
+                    :scene-panel="scenePanelState"
                     @run="(command, args) => run(command, {...args})"
                     @search="run(OPEN_COMMANDS_ID)"
                     @toggle-part="(part) => run(SET_PART_HIDDEN_COMMAND, {part})"
                     @open-project="run(OPEN_PROJECT_COMMAND)"
                     @back-to-shelf="run(BACK_TO_SHELF_COMMAND)"
                     @run-item="(id) => chrome?.runItem(id)"
+                    @select-scene="(sceneId) => run(SELECT_SCENE_COMMAND, {sceneId})"
+                    @set-mode="(mode) => run(SET_MODE_COMMAND, {mode})"
+                    @toggle-companion="scenes?.actions.toggleCompanion()"
+                    @toggle-writing-reference="scenes?.actions.toggleReferenceOpen()"
+                    @toggle-stage-editor="scenes?.actions.toggleStageEditorOpen()"
                 />
                 <div v-else class="workbench-shell__titlebar">
                     <span class="workbench-shell__app">NeuroBook</span>
@@ -1148,6 +1356,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
             <WorkbenchSurface
                 ref="surface"
                 class="workbench-shell__surface"
+                :style="{marginInlineEnd: `${String(companionYield)}px`}"
                 :doc="renderedDoc"
                 :projection="layout.actions.renderedPresentation()"
                 :lifted="liftedCard"
@@ -1328,6 +1537,20 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 </template>
             </WorkbenchSurface>
         </div>
+        <!-- 搭子是固定定位的浮层，不在网格里：它的形态与位置存在场景 store，停靠时经 dockedWidth 让主画布让位。 -->
+        <div v-if="companionShown && scenes !== undefined" ref="companionLayer" class="contents">
+            <component
+                :is="companionHost"
+                :mode="scenes.state.companion.mode"
+                :position="scenes.state.companion.position"
+                :top-inset="SHELL_TITLEBAR_HEIGHT"
+                data-workbench-companion
+                @update:mode="(next: CompanionMode) => scenes?.actions.setCompanionMode(next)"
+                @update:position="(next: CompanionPosition) => scenes?.actions.setCompanionPosition(next)"
+                @update:dockedWidth="(width: number) => (companionDockedWidth = width)"
+                @expand="scenes.actions.expandCompanion()"
+            />
+        </div>
         <component :is="editorArea.host" v-if="editorArea !== null" :key="editorArea.id" :attach-tab-drag="attachEditorDrag" />
         <ContextMenu :open="moveMenu !== null" :x="moveMenu?.x ?? 0" :y="moveMenu?.y ?? 0" :items="moveMenuItems" @request-close="closeMoveMenu" />
         <ContextMenu :open="containerMenu !== null" :x="containerMenu?.x ?? 0" :y="containerMenu?.y ?? 0" :items="containerMenuItems" @request-close="closeContainerMenu" />
@@ -1431,6 +1654,18 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
 .workbench-shell__surface {
     flex: 1 1 auto;
     min-height: 0;
+    transition: margin-inline-end var(--motion-move) var(--ease-layout);
+}
+
+/* 画布自己写了 `width: 100%`：停靠的搭子靠外侧边距让位，宽度要改回 `auto`，边距才会收窄画布而不是把它推出去。 */
+.workbench-shell > .workbench-shell__surface {
+    width: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .workbench-shell__surface {
+        transition: none;
+    }
 }
 
 .workbench-shell__titlebar {
