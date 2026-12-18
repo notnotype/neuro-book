@@ -57,11 +57,13 @@ test("输出 2：普通 Markdown 的粗体、斜体、删除线、四级标题�
     const style = (selector: string) => display.locator(selector).first().evaluate((element) => {
         const computed = getComputedStyle(element);
         const body = getComputedStyle(element.closest("[data-markdown-display]") ?? element);
-        return {weight: Number(computed.fontWeight), bodyWeight: Number(body.fontWeight), style: computed.fontStyle, line: computed.textDecorationLine, border: computed.borderTopWidth};
+        return {weight: Number(computed.fontWeight), bodyWeight: Number(body.fontWeight), style: computed.fontStyle, family: computed.fontFamily, line: computed.textDecorationLine, border: computed.borderTopWidth};
     });
     const strong = await style("strong");
     expect(strong.weight).toBeGreaterThan(strong.bodyWeight);
-    expect((await style("em")).style).toBe("italic");
+    // 中文零斜体：em 改用 --font-emphasis 楷体字面呈现强调。
+    expect((await style("em")).style).toBe("normal");
+    expect((await style("em")).family).toMatch(/KaiTi|STKaiti|楷体|serif/iu);
     expect((await style("del, s")).line).toContain("line-through");
     const heading = await style("h4");
     expect(heading.weight).toBeGreaterThan(heading.bodyWeight);

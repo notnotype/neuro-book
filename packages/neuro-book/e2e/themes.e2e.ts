@@ -119,7 +119,13 @@ async function measure(page: Page, selector: string, region?: {readonly colors: 
         const stop = await page.locator(region.above).first().boundingBox();
         if (stop === null) throw new Error(`${region.above} 不可见`);
         const top = full.y + full.height - region.bottom;
-        box = {...full, y: top, height: stop.y - top};
+        // 空会话里输入框可能居中在底区之上，这时避开输入框向下取底角留白区；有消息贴底时取底区顶部到输入框之间。
+        if (stop.y > top) {
+            box = {...full, y: top, height: stop.y - top};
+        } else {
+            const below = Math.max(top, stop.y + stop.height);
+            box = {...full, y: below, height: Math.max(1, full.y + full.height - below)};
+        }
     }
     await page.evaluate(() => document.documentElement.setAttribute("data-e2e-hide-text", ""));
     await nextFrame(page);
@@ -244,8 +250,9 @@ test("高对比度、强制颜色下不画场景，配色照旧", async ({page})
     await writeFile(join(projectDir, "notes/a11y.md"), DOCUMENT);
     await writeSettings({[THEME]: STUDY, [APPEARANCE]: "light"});
     await openProject(page);
+    await collapseSection(page, "sessions");
     await expect(scene(page)).toBeVisible();
-    const corner = (part: string) => () => page.locator(`[data-shell-card="${part}"]`).evaluate((element) => getComputedStyle(element, "::after").display);
+    const corner = (part: string) => () => page.locator(`[data-panel-name="${part}"]`).first().evaluate((element) => getComputedStyle(element, "::after").display);
     const expectScenes = async (shown: boolean): Promise<void> => {
         const [welcome, left, right] = [scene(page), margin(page, "left"), margin(page, "right")];
         await expect.poll(corner("sidebar")).toBe(shown ? "block" : "none");
@@ -399,7 +406,7 @@ test("浮层画框：书房的菜单与设置窗口有，亮暗各取各的色�
 test("图标集：书房把活动栏等处的 lucide 图标换成自己的；高对比度下不换；切回 NeuroBook 恢复", async ({page}) => {
     // 图标文件小，构建会内联成 data: 地址，不能按文件名认；比的是同一个图标类在不同主题下画的蒙版是否不同。
     const mask = (): Promise<string | null> => page.evaluate(() => {
-        const element = document.querySelector(".i-lucide-files");
+        const element = document.querySelector(".i-lucide-settings");
         return element === null ? null : getComputedStyle(element).maskImage;
     });
     await writeSettings({[THEME]: "nbook", [APPEARANCE]: "light"});
@@ -563,7 +570,7 @@ test.describe("可读性", () => {
         image.src = /url\("(.+)"\)/u.exec(getComputedStyle(element).backgroundImage)?.[1] ?? "";
         await image.decode();
     });
-    for (const [theme, title] of [["eye-green", "护眼绿"], ["eye-sepia", "护眼米黄"]] as const) {
+    for (const [theme, title] of [["eye-green", "护眼绿"], ["eye-sepia", "素笺暖"], ["moon-gray", "月影灰"]] as const) {
         for (const appearance of ["light", "dark"] as const) {
             test(`${title} ${appearance}：欢迎页、活动栏、侧栏、正文的文字不低于 4.5，没有场景`, async ({page}) => {
                 await writeFile(join(projectDir, "notes/contrast.md"), DOCUMENT);
@@ -639,10 +646,10 @@ test.describe("可读性", () => {
                 report.push(`${appearance} ${state} 侧栏第 ${String(index)} 行：${result.worst.toFixed(2)}（${String(result.distinct)} 种像素）`);
                 expect(result.worst, `侧栏第 ${String(index)} 行`).toBeGreaterThanOrEqual(4.5);
             }
-            // 右栏下角：对话列表长了会压在图上，所以最下面 240px 里、输入框以上的部分，放正文与次要文字都读得动。
+            // 右栏下角：对话列表长了会压在图上，所以最下面 240px 里、输入框以外的部分，放正文与次要文字都读得动。
             const palette = await page.evaluate(() => ["--text-main", "--text-secondary"].map((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()));
             await sceneIs();
-            const strip = await measure(page, "[data-shell-card=\"auxiliarybar\"]", {colors: palette, bottom: 240, above: "[data-agent-composer]"});
+            const strip = await measure(page, "[data-panel-name=\"auxiliarybar\"]", {colors: palette, bottom: 240, above: "[data-agent-composer]"});
             report.push(`${appearance} ${state} 右栏下角：${strip.worst.toFixed(2)}（${String(strip.distinct)} 种像素）`);
             expect(strip.distinct, "右栏下角要有图").toBeGreaterThan(20);
             expect(strip.worst, "右栏下角").toBeGreaterThanOrEqual(4.5);

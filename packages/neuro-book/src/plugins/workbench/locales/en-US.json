@@ -438,7 +438,10 @@
         },
         "mine": "Mine",
         "eyeSepia": {
-            "title": "Eye Care Sepia"
+            "title": "Warm Parchment"
+        },
+        "moonGray": {
+            "title": "Moon Gray"
         }
     },
     "settingsPages": {

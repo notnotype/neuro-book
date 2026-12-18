@@ -119,10 +119,12 @@ test("按快捷键打出的粗体、斜体、删除线在正文里看得出来�
     await expect.poll(() => disk("notes/marks.md")).toBe("看**粗***斜*~~删~~\n");
     const style = (selector: string) => prose(page).locator(selector).evaluate((element) => {
         const computed = getComputedStyle(element);
-        return {weight: Number(computed.fontWeight), style: computed.fontStyle, line: computed.textDecorationLine};
+        return {weight: Number(computed.fontWeight), style: computed.fontStyle, family: computed.fontFamily, line: computed.textDecorationLine};
     });
     expect((await style("strong")).weight).toBeGreaterThanOrEqual(600);
-    expect((await style("em")).style).toBe("italic");
+    // 中文零斜体：em 改用 --font-emphasis 楷体字面呈现强调。
+    expect((await style("em")).style).toBe("normal");
+    expect((await style("em")).family).toMatch(/KaiTi|STKaiti|楷体|serif/iu);
     expect((await style("s")).line).toContain("line-through");
 });
 

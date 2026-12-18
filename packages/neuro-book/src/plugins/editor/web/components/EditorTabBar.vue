@@ -105,7 +105,7 @@ const idOf = (key: string): string => tabOf(key).id;
         <template #tab="{item}">
             <FileIcon v-if="tabOf(item.id).icon !== null" :icon="tabOf(item.id).icon!" class="editor-tab__icon" />
             <span v-else-if="(tabOf(item.id).iconClass ?? null) !== null" :class="tabOf(item.id).iconClass" class="editor-tab__icon editor-tab__icon--page" aria-hidden="true" data-editor-tab-icon />
-            <span class="editor-tab__label" :class="tabOf(item.id).preview ? 'italic' : ''" data-editor-tab-label>{{ item.title }}</span>
+            <span class="editor-tab__label" :class="tabOf(item.id).preview ? 'editor-tab__label--preview' : ''" data-editor-tab-label>{{ item.title }}</span>
             <span v-if="tabOf(item.id).hint !== null" class="editor-tab__hint" data-editor-tab-hint>{{ tabOf(item.id).hint }}</span>
             <span v-if="tabOf(item.id).pinned" class="sr-only">（{{ pinnedLabel }}）</span>
             <span v-if="tabOf(item.id).dirty" class="sr-only">（{{ unsavedLabel }}）</span>
@@ -246,6 +246,11 @@ const idOf = (key: string): string => tabOf(key).id;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* 预览标签不用中文斜体，改为轻量次级态以示临时打开。 */
+.editor-tab__label--preview {
+    opacity: 0.78;
 }
 
 /* 提示与名字分着标签的宽度：提示至多占一半，过长同样截断，不把名字挤没、不溢出到相邻标签。 */

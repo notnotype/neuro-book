@@ -30,99 +30,92 @@ import type {ColorwayMeta} from "../../src/colorway/colorway-store";
  * 且 --status-info 刻意选青而不是蓝：强调色已经占了蓝，两个蓝在一起分不出「当前」和「运行中」。
  */
 
-/** 夜：暖黑的器械，暖白的纸 */
+/** 夜（纸墨夜）：沉静墨黑案台，微暖炭灰侧栏，柔和稿纸，克制夜青黛主色 */
 const NBOOK_DARK: NbColorwayVars = {
     "--color-scheme": "dark",
-    // 桌面，全屏最暗
-    "--bg-main": "#201d1a",
-    // 纸，内容面板与稿面都从它派生。不变量 ①：必须亮于 --bg-main
-    "--bg-panel": "#2d2925",
-    // 器械，玻璃分区（侧栏 / 工具栏 / 浮层 / 按钮）全部从它派生
-    "--bg-sidebar": "#272420",
-    "--bg-subtle": "color-mix(in srgb, #272420 78%, #2d2925)",
+    // 案台底，全屏最沉
+    "--bg-main": "#181614",
+    // 稿纸主面，全屏最净。不变量 ①：必须亮于 --bg-main
+    "--bg-panel": "#26231f",
+    // 器物/侧栏面（活动栏、侧栏、右栏、底栏）
+    "--bg-sidebar": "#201d1a",
+    "--bg-subtle": "#221f1c",
     // 不变量 ②：亮于 --bg-panel。输入框是从纸上抬起，不是挖下去
-    "--bg-input": "#383129",
-    // 悬停主要出现在列表与菜单里，跟器械同色相
-    "--bg-hover": "#3a3530",
-    // 暖白，不是 #fafafa：这是墨色，纯中性白落在纸上会显得发青
-    "--text-main": "#efe9df",
-    "--text-secondary": "#c3bcb0",
-    "--text-muted": "#a8a195",
-    "--text-inverse": "#201d1a",
-    "--border-color": "#3e3933",
-    "--border-strong": "#504a43",
-    "--border-accent": "color-mix(in srgb, #0a84ff 46%, #3e3933)",
-    // System Blue（暗色档）。落在暖纸上才跳出来，这是它保持不变的理由
-    "--accent-main": "#0a84ff",
-    "--accent-bg": "rgba(10, 132, 255, 0.16)",
-    "--accent-text": "#5eb0ff",
-    "--selection-bg": "rgba(10, 132, 255, 0.34)",
-    // 青而不是蓝：强调色已经占了蓝
-    "--status-info": "#64d2ff",
-    "--status-info-bg": "rgba(100, 210, 255, 0.14)",
-    "--status-info-border": "rgba(100, 210, 255, 0.30)",
-    "--status-success": "#30d158",
-    "--status-success-bg": "rgba(48, 209, 88, 0.14)",
-    "--status-success-border": "rgba(48, 209, 88, 0.30)",
-    "--status-warning": "#ff9f0a",
-    "--status-warning-bg": "rgba(255, 159, 10, 0.14)",
-    "--status-warning-border": "rgba(255, 159, 10, 0.30)",
-    "--status-danger": "#f98375",
-    "--status-danger-bg": "rgba(249, 131, 117, 0.14)",
-    "--status-danger-border": "rgba(249, 131, 117, 0.30)",
+    "--bg-input": "#302c27",
+    // 列表/按钮悬停态
+    "--bg-hover": "#332f2a",
+    // 松烟暖白墨色，纯中性白落在暖纸上会显得发青
+    "--text-main": "#ede7dc",
+    "--text-secondary": "#c2bab0",
+    "--text-muted": "#a49c91",
+    "--text-inverse": "#181614",
+    "--border-color": "#38332d",
+    "--border-strong": "#4b453e",
+    "--border-accent": "color-mix(in srgb, #6da4c4 46%, #38332d)",
+    // 夜青黛：沉静克制，与暖黑案台及纸面和谐共处
+    "--accent-main": "#6da4c4",
+    "--accent-bg": "rgba(109, 164, 196, 0.16)",
+    "--accent-text": "#7eb5d6",
+    "--selection-bg": "rgba(109, 164, 196, 0.30)",
+    // 信息青与主青黛拉开色相；状态色均与主强调色及草稿琥珀黄清晰区分
+    "--status-info": "#6bc4d8",
+    "--status-info-bg": "rgba(107, 196, 216, 0.14)",
+    "--status-info-border": "rgba(107, 196, 216, 0.30)",
+    "--status-success": "#52bd77",
+    "--status-success-bg": "rgba(82, 189, 119, 0.14)",
+    "--status-success-border": "rgba(82, 189, 119, 0.30)",
+    "--status-warning": "#e3a247",
+    "--status-warning-bg": "rgba(227, 162, 71, 0.14)",
+    "--status-warning-border": "rgba(227, 162, 71, 0.30)",
+    "--status-danger": "#ed877c",
+    "--status-danger-bg": "rgba(237, 135, 124, 0.14)",
+    "--status-danger-border": "rgba(237, 135, 124, 0.30)",
     "--shadow-color": "#000000",
     "--shadow-panel": "0 1px 2px rgba(0, 0, 0, 0.50), 0 20px 48px rgba(0, 0, 0, 0.60)",
     /*
-     * 模态遮罩 0.55 → 0.28。
-     *
-     * 这个数原来是按「遮罩负责把注意力收到对话框上」调的，但对话框本身是玻璃：它采的样
-     * 正是遮罩压过之后的页面。0.55 的黑把整页压成一片近乎均匀的暗色，玻璃再怎么糊、
-     * 怎么折射都无从下手，结果就是一块灰板子。macOS 的 sheet 干脆不压暗底下的窗口，
-     * 靠的就是材质与影子本身来分层。
-     *
-     * 0.28 仍然清楚地读作「后面那层被挡住了」，同时给玻璃留下可采的结构。
+     * 模态遮罩 0.38：压住后层的同时给玻璃浮层保留可采结构。
      */
-    "--overlay-bg": "rgba(0, 0, 0, 0.28)",
+    "--overlay-bg": "rgba(0, 0, 0, 0.38)",
 };
 
-/** 昼：同一套东西在白天。器械是暖灰，纸接近象牙白，强调色压深一档才压得住纸 */
+/** 昼（宣纸白）：暖灰案台，素净侧栏，温润宣纸稿面，克制青黛主色 */
 const NBOOK_LIGHT: NbColorwayVars = {
     "--color-scheme": "light",
-    "--bg-main": "#ece8df",
-    "--bg-panel": "#fffcf5",
-    "--bg-sidebar": "#f4f0e8",
-    "--bg-subtle": "color-mix(in srgb, #f4f0e8 78%, #fffcf5)",
-    "--bg-input": "#fffcf5",
-    "--bg-hover": "#e7e2d8",
-    "--text-main": "#1f1c17",
-    "--text-secondary": "#57534b",
-    "--text-muted": "#666157",
-    "--text-inverse": "#fffcf5",
-    "--border-color": "#ddd7cc",
+    "--bg-main": "#edeae2",
+    "--bg-panel": "#fdfbf7",
+    "--bg-sidebar": "#f5f2eb",
+    "--bg-subtle": "#f1ede4",
+    "--bg-input": "#fdfbf7",
+    "--bg-hover": "#e6e1d7",
+    "--text-main": "#1f1d1a",
+    "--text-secondary": "#4d4942",
+    "--text-muted": "#605b52",
+    "--text-inverse": "#fdfbf7",
+    "--border-color": "#dcd6ca",
     "--border-strong": "#c3bcb0",
-    "--border-accent": "color-mix(in srgb, #076ce1 46%, #ddd7cc)",
-    // System Blue（亮色档）
-    "--accent-main": "#076ce1",
-    "--accent-bg": "rgba(7, 108, 225, 0.10)",
-    "--accent-text": "#0e5bcb",
-    "--selection-bg": "rgba(7, 108, 225, 0.22)",
-    "--status-info": "#0c6e90",
-    "--status-info-bg": "rgba(12, 110, 144, 0.11)",
-    "--status-info-border": "rgba(12, 110, 144, 0.26)",
-    "--status-success": "#237332",
-    "--status-success-bg": "rgba(35, 115, 50, 0.11)",
-    "--status-success-border": "rgba(35, 115, 50, 0.26)",
-    "--status-warning": "#8e5610",
-    "--status-warning-bg": "rgba(142, 86, 16, 0.12)",
-    "--status-warning-border": "rgba(142, 86, 16, 0.28)",
-    "--status-danger": "#c0342a",
-    "--status-danger-bg": "rgba(192, 52, 42, 0.10)",
-    "--status-danger-border": "rgba(192, 52, 42, 0.26)",
-    // 阴影基色跟着桌面走：落在暖灰上的冷阴影会发青
-    "--shadow-color": "#3b342b",
-    "--shadow-panel": "0 1px 2px rgba(59, 52, 43, 0.10), 0 18px 44px rgba(59, 52, 43, 0.14)",
-    /* 同暗色：遮罩压得越重，压在它上面的玻璃对话框越没东西可采，见 NBOOK_DARK 那一段 */
-    "--overlay-bg": "rgba(59, 52, 43, 0.16)",
+    "--border-accent": "color-mix(in srgb, #2b5f7e 46%, #dcd6ca)",
+    // 青黛主色：克制沉静，压得住暖纸
+    "--accent-main": "#2b5f7e",
+    "--accent-bg": "rgba(43, 95, 126, 0.11)",
+    "--accent-text": "#235370",
+    "--selection-bg": "rgba(43, 95, 126, 0.22)",
+    "--status-info": "#1d637d",
+    "--status-info-bg": "rgba(29, 99, 125, 0.11)",
+    "--status-info-border": "rgba(29, 99, 125, 0.26)",
+    "--status-success": "#256d3d",
+    "--status-success-bg": "rgba(37, 109, 61, 0.11)",
+    "--status-success-border": "rgba(37, 109, 61, 0.26)",
+    "--status-warning": "#8b5413",
+    "--status-warning-bg": "rgba(139, 84, 19, 0.12)",
+    "--status-warning-border": "rgba(139, 84, 19, 0.28)",
+    "--status-danger": "#b4372d",
+    "--status-danger-bg": "rgba(180, 55, 45, 0.10)",
+    "--status-danger-border": "rgba(180, 55, 45, 0.26)",
+    // 阴影基色跟着暖案台走：落在暖灰上的冷阴影会发青
+    "--shadow-color": "#352f27",
+    "--shadow-panel": "0 1px 2px rgba(53, 47, 39, 0.10), 0 18px 44px rgba(53, 47, 39, 0.14)",
+    /* 同暗色：保留背后微弱纹理，给玻璃浮层留出可采结构 */
+    "--overlay-bg": "rgba(53, 47, 39, 0.18)",
 };
 
 export const nbookColorways: Record<string, NbColorwayVars> = {
@@ -131,6 +124,6 @@ export const nbookColorways: Record<string, NbColorwayVars> = {
 };
 
 export const nbookColorwayMeta: Record<string, ColorwayMeta> = {
-    "nbook-light": {label: "NeuroBook · 昼", appearance: "light"},
-    "nbook-dark": {label: "NeuroBook · 夜", appearance: "dark"},
+    "nbook-light": {label: "宣纸白", appearance: "light"},
+    "nbook-dark": {label: "纸墨夜", appearance: "dark"},
 };

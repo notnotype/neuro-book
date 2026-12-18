@@ -296,7 +296,9 @@ const isEmptyRegion = (id: string): boolean => {
 const sceneCorners = computed<ReadonlyMap<string, PanelName>>(() => new Map((["sidebar", "auxiliarybar"] as const).flatMap((region) => {
     const presented = hiddenRegionsAtZero(props.doc);
     const hit = regionNodeOf(presented, region);
-    const last = hit === null ? undefined : treeLeaves(hit.node).map((leaf) => leaf.id).filter((id) => isPanelShown(presented, id)).at(-1);
+    const shown = hit === null ? [] : treeLeaves(hit.node).map((leaf) => leaf.id).filter((id) => isPanelShown(presented, id));
+    // 底部有默认收起的分节时，场景角落画在最后一个展开的分节上，避免落到 32px 收起头上被容器查询藏掉。
+    const last = shown.filter((id) => !isSectionCollapsed(presented, id)).at(-1) ?? shown.at(-1);
     return last === undefined ? [] : [[last, region] as const];
 })));
 
@@ -905,8 +907,8 @@ defineExpose({
 :global([data-nb-skin-scene] .workbench-surface__card[data-panel-name="auxiliarybar"]::after) {
     background-position: var(--skin-auxiliary-corner-position, 0 0);
     background-size: var(--skin-auxiliary-corner-size, 0 0);
-    /* 对话列表的文字比资源管理器的行更常压在图上；淡一些，亮暗两套都给次要文字留足对比度（skins.md 验收 12）。 */
-    opacity: 0.7;
+    /* 右栏列表与小抄文字会压到下角：收淡到 0.42，亮暗两套与空会话居中输入框形态下均给次要文字留足 4.5:1 对比度（skins.md 验收 12）。 */
+    opacity: 0.42;
 }
 
 @container (max-height: 299px) {

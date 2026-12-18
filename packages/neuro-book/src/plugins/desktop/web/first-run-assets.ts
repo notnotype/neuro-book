@@ -15,5 +15,6 @@ export const FIRST_RUN_THUMBNAILS: Readonly<Record<string, ThemeThumbnails>> = {
     "macos": {light: new URL("./assets/first-run/macos-light.webp", import.meta.url).href, dark: new URL("./assets/first-run/macos-dark.webp", import.meta.url).href},
     "eye-green": {light: new URL("./assets/first-run/eye-green-light.webp", import.meta.url).href, dark: new URL("./assets/first-run/eye-green-dark.webp", import.meta.url).href},
     "eye-sepia": {light: new URL("./assets/first-run/eye-sepia-light.webp", import.meta.url).href, dark: new URL("./assets/first-run/eye-sepia-dark.webp", import.meta.url).href},
+    "moon-gray": {light: new URL("./assets/first-run/moon-gray-light.webp", import.meta.url).href, dark: new URL("./assets/first-run/moon-gray-dark.webp", import.meta.url).href},
     "nbook.theme-study.study": {light: new URL("./assets/first-run/nbook.theme-study.study-light.webp", import.meta.url).href, dark: new URL("./assets/first-run/nbook.theme-study.study-dark.webp", import.meta.url).href},
 };

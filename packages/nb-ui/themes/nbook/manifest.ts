@@ -160,6 +160,11 @@ export const manifest: NbThemeManifest = {
             description: "工作台部件卡片的投影（box-shadow 整条）。",
         },
         {
+            name: "--shell-editor-shadow",
+            fallback: "var(--shell-card-shadow, none)",
+            description: "工作台编辑区稿纸卡片的抬升投影，用于让正文稿面比四周工具卡片更突出。",
+        },
+        {
             name: "--shell-chrome-surface",
             fallback: "var(--bg-panel)",
             description: "工作台标题栏与状态栏的底色；卡片外壳里设为透明，落在窗体底上。",
@@ -191,9 +196,9 @@ export const manifest: NbThemeManifest = {
         },
         {
             name: "--editor-tabs-surface",
-            /* 比正文面低一档：往正文字色混 7%。亮色里是更深一点，暗色里是更亮一点，与 VS Code 的标签条一致。 */
-            fallback: "color-mix(in srgb, var(--panel-surface) 93%, var(--text-main))",
-            description: "编辑器标签条的底色。活动标签与正文同色（--panel-surface），标签条比它低一档，活动标签才像从正文里长出来。",
+            /* 由侧栏器物面与稿纸面混出温和沉降，亮暗两态都稳定沉于稿纸之下。 */
+            fallback: "color-mix(in srgb, var(--bg-sidebar) 65%, var(--panel-surface))",
+            description: "编辑器标签条的底色。活动标签与正文同色（--panel-surface），标签条比它沉半档，活动标签才像从正文里长出来。",
         },
     ],
     providesColorways: ["nbook-light", "nbook-dark"],
