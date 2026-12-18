@@ -21,6 +21,15 @@ updated: 2026-12-17
 - canon 的服务端入口提供 `nbook.canon.world` 与 `nbook.canon.sample-xingxia` 两段；Spec 已改在该分支（`docs/specs/runtime/projects.md`）。
 - 未做：选模板的界面（等 R2 视觉原型确认）。
 
+## 开发者追认的取舍
+
+2026-12-18 开发者（经协调者 item 38）追认五项，按下列写法合入 master：
+1. 模板初始化失败时递归删除整个作品目录（目录是本次排他新建的；登记之后绝不走这条删除），放宽了“只删空目录”的旧规则。
+2. 星瑕示例书生成器仍在 `server/dev/xingxia.ts`，由 canon 的 `sample-xingxia` 段动态导入，数据 JSON 静态导入以便打进发布产物；不搬进 canon 插件。
+3. 账号的 `issuer` 与 `clientId` 做成用户层设置（可覆盖以切测试站），不写成构建常量。
+4. OIDC 回调后现在 302 到 `/`；桌面壳里改成轻量“登录完成”页留待前端实装时顺手补上。
+5. Agent 工具 `project_create` 不接受模板（保持输出 26 的“同一套规则”）。
+
 ## 下一步
 
 1. 开书引导界面按 R2 原型确认后接 `templates()` 与 `create({template})`，起始场景 `initialScene` 由界面落实。
