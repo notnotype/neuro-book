@@ -1,28 +1,23 @@
 /**
- * 新内核的 `story.qa` Profile（docs/specs/story/qa.md 输出 1、9、41）：系统提示词与版本 4 逐字相同；位置事件经内核写入后
+ * 新内核的 `story.qa` Profile（docs/specs/story/qa.md 输出 1、9、41）：系统提示词与版本 4 逐字相同（版本 4 的渲染结果冻结在
+ * tests/fixtures/story-qa-system-v4.json）；位置事件经内核写入后
  * 显示成“系统提醒”、模型下一轮看到提醒原文；出处复查的输入能带 `payload.check`。都经 `createTestSession` 跑真内核，
  * 假的只有模型。
  */
 
 import {describe, expect, test} from "bun:test";
-import {renderProfile} from "@notnotype/nb-profile";
-import type {AnyProfile, LogEvent, RequestBlock} from "@notnotype/nb-harness/kernel/contracts";
+import {readFileSync} from "node:fs";
+import {join} from "node:path";
+import type {AnyProfile, JsonValue, LogEvent, RequestBlock} from "@notnotype/nb-harness/kernel/contracts";
 import {createTestSession, type TestSession} from "@notnotype/nb-harness/kernel/testing";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {positionReminder} from "./engine";
-import oldProfile from "./story-qa.profile";
-import {createPositionChannel, STORY_QA_POSITION_EVENT, STORY_QA_PROFILE_ID, STORY_QA_PROFILE_VERSION, storyQaProfile, type StoryQaPositionData} from "./story-qa-kernel.profile";
+import {createPositionChannel, STORY_QA_POSITION_EVENT, STORY_QA_PROFILE_ID, STORY_QA_PROFILE_VERSION, storyQaProfile, type StoryQaPositionData} from "./story-qa.profile";
 
-type Initial = Parameters<typeof oldProfile.context>[0]["initial"];
+type Initial = {readonly [key: string]: JsonValue};
 
-const base = {title: "我的狐狸女友是魔法少女", at: "38.57", mode: "graph", maxChapters: 3, answer: "structured"} satisfies Initial;
-
-/** 版本 4 渲染出的系统提示词：每个 `<System>` 一段。 */
-function legacySystem(initial: Initial): string[] {
-    const node = oldProfile.context({initial, tools: new Set(), history: []});
-    return [...renderProfile(node, {history: [], tools: new Set()}).systemPrompt];
-}
+const base = {title: "我的狐狸女友是魔法少女", at: "38.57", mode: "graph", maxChapters: 3, answer: "structured"};
 
 /** 新 Profile 经内核渲染、交给模型的系统块（第一次请求）。 */
 async function kernelSystem(initial: Initial): Promise<string[]> {
@@ -33,17 +28,13 @@ async function kernelSystem(initial: Initial): Promise<string[]> {
 }
 
 describe("系统提示词与版本 4 逐字相同", () => {
-    const cases: [string, Initial][] = [
-        ["图当目录、结构化作答", base],
-        ["图当目录、Markdown 作答", {...base, answer: "markdown"}],
-        ["图当目录、这本书不记数值", {...base, ledger: false}],
-        ["图当目录、这本书记数值（显式写 true）", {...base, ledger: true}],
-        ["全读、结构化作答", {...base, mode: "full", maxChapters: null}],
-        ["全读、Markdown 作答、位置停在章末", {...base, mode: "full", maxChapters: null, answer: "markdown", at: "38.100"}],
-    ];
-    test.each(cases)("%s", async (_name, initial) => {
-        const expected = legacySystem(initial);
-        expect(expected).toHaveLength(5);
+    // 版本 4 每个 `<System>` 一段，共 5 段；这份是删旧 Profile 之前由它的渲染器生成的，不手改。
+    const legacy = JSON.parse(readFileSync(join(import.meta.dir, "../../tests/fixtures/story-qa-system-v4.json"), "utf8")) as {name: string; initial: Initial; system: string[]}[];
+    const cases = legacy.map(({name, initial, system}) => [name, initial, system] as const);
+    test("冻结的样本覆盖 6 种初始输入，每种 5 段", () => {
+        expect(cases.map(([, , system]) => system.length)).toEqual([5, 5, 5, 5, 5, 5]);
+    });
+    test.each(cases)("%s", async (_name, initial, expected) => {
         expect(await kernelSystem(initial)).toEqual(expected);
     });
 

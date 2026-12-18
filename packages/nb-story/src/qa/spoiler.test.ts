@@ -10,7 +10,7 @@ import {createTestSession, type TestSession} from "@notnotype/nb-harness/kernel/
 
 import {openTestBook, type TestBook} from "../../testing/api";
 import {openQuestion, QA_INITIAL, testToolsOf, type TestQuestion} from "../../testing/qa-kernel";
-import {createPositionChannel, storyQaProfile} from "./story-qa-kernel.profile";
+import {createPositionChannel, storyQaProfile} from "./story-qa.profile";
 import {createVisibility, HIDDEN_VALUE, spoilerFilter, spoilerFilterEvents} from "./spoiler";
 
 let book: TestBook;

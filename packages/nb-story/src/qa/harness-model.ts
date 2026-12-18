@@ -4,7 +4,7 @@
  */
 
 import {ompCall, ompModelInfo, type ModelPort} from "@notnotype/nb-harness/kernel";
-import {clampEffort, defineModel, listCatalog, MissingModelKeyError, resolveModel, suggestFromCatalog, supportedEfforts, type HarnessOptions, type ResolvedModel} from "@notnotype/nb-harness";
+import {clampEffort, defineModel, listCatalog, MissingModelKeyError, resolveModel, suggestFromCatalog, supportedEfforts, type ResolvedModel} from "@notnotype/nb-harness";
 
 import {envHas, type KeyEnv} from "../platform/startup-env";
 import {parseModelRef, type ConfigCatalog, type Effort, type QaConfig} from "./config";
@@ -111,11 +111,6 @@ export function onlyKeysIn(resolved: ResolvedModel, variables: readonly string[]
         if (!variables.some(name => envHas(env, name))) throw new MissingModelKeyError(variables);
         return inner();
     }};
-}
-
-/** 实际发出的推理档 → `createHarness` 的选项；不发就不传，请求里没有推理参数。 */
-export function thinkingOption(model: QaModel): Pick<HarnessOptions, "thinkingLevel"> {
-    return model.thinking === undefined ? {} : {thinkingLevel: model.thinking};
 }
 
 /**

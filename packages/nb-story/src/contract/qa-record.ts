@@ -54,6 +54,7 @@ export const QaTurnSchema = Type.Object({
     ms: Type.Number(),
     model: Type.String(),
     startedAt: Type.String(),
+    /** 这一轮在会话日志里第一条事件的 seq；之前的记录没有。换引擎之前的旧记录里是旧格式条目的 seq，迁移时换算。 */
     logFrom: Type.Optional(Type.Integer({minimum: 1})),
     /** 这一轮用的阅读位置；对话中途改过位置之后的轮都有（t25）。没有这一项的旧记录用对话的 `at`。 */
     at: Type.Optional(QaPositionSchema),

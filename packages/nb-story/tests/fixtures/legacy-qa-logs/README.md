@@ -2,7 +2,7 @@
 
 w00047 t01 第 0 片入库。nb-story 问答迁到 nb-harness 新内核之前，用当时的引擎（`src/qa/engine.ts`）加脚本化模型在 100 章样例书上跑出的真实存盘结果：旧格式是 nb-session 的线性条目，第一行 `session_snapshot`，Profile 是 nb-profile 的 `story-qa` 版本 4。它们是 `nbstory qa migrate` 的转换器与迁移命令的测试输入；换引擎之后生成不出旧格式，所以样本入库，不手改。
 
-- `generate.ts`：生成脚本，`bun packages/nb-story/tests/fixtures/legacy-qa-logs/generate.ts [输出目录]`。只在旧引擎上能跑，引擎迁完后会失效，样本保留；重新生成会换掉全部对话 id 与时间戳，不要重跑覆盖入库的样本。
+- 生成脚本 `generate.ts` 在提交 e907a45f0 里，只在旧引擎上能跑；引擎换到新内核（第 2a 片）后删掉了，要看当时怎么生成的到那个提交里读。样本不再重新生成，也不手改。
 - 每个场景一个目录：对话记录 `<对话 id>.json`（书库里的 `qa/<id>.json`）、它的 `log.file` 指向的会话日志 `*.session.jsonl`，以及 `scenario.json`。
 - `scenario.json`：场景说明；`original` 是样本里的对话 id、书 id（都是 `fox`）、书的代号（`generation`）、记录与日志的文件名，迁移测试把它们改写成测试书的值；`at`、`currentAt`、`mode`、`answer`；`turns` 里每轮的问题、状态、`logFrom`（旧 seq，转换后要映射成新 seq）与阅读位置；`kinds` 是日志里出现的条目种类。
 - 密钥：脚本化模型不发请求，日志里没有密钥；生成脚本结尾核对了输出里没有测试假值与常见前缀。

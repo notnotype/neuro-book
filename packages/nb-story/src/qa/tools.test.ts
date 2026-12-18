@@ -1,6 +1,5 @@
 /**
- * 问答工具的新内核形状（docs/specs/story/qa.md 输出 3 到 8）：与旧 `storyQaPlugin` 同一组工具、同样的参数 schema 与执行逻辑，
- * 声明换成内核的 `ToolDeclaration`。真实书库与 100 章样例书；两轮、收尾、校验退回、中止在内核里的整段行为见验收门
+ * 问答工具（docs/specs/story/qa.md 输出 3 到 8）：内核的 `ToolDeclaration` 与按 id 取的实现。真实书库与 100 章样例书；两轮、收尾、校验退回、中止在内核里的整段行为见验收门
  * （tests/kernel-acceptance），这里测声明的形状与单个工具的结果。
  */
 
@@ -8,7 +7,7 @@ import {afterAll, beforeAll, describe, expect, test} from "bun:test";
 
 import {openQuestion} from "../../testing/qa-kernel";
 import {openTestBook, type TestBook} from "../../testing/api";
-import {ANSWER_TOOL_ID, QUERY_TOOL_IDS, storyQaPlugin} from "./tools";
+import {ANSWER_TOOL_ID, QUERY_TOOL_IDS} from "./tools";
 
 let book: TestBook;
 beforeAll(async () => {
@@ -46,17 +45,12 @@ describe("声明", () => {
         expect(ids).toContain("story.read");
     });
 
-    test("参数 schema、说明与旧插件的声明逐个相同：一份实现，两种形状", async () => {
-        const {state, reach, tools} = await openQuestion(book);
-        const legacy = storyQaPlugin(state, reach.features, "structured").tools ?? [];
-        expect(legacy.map(tool => tool.declaration.id)).toEqual(tools.declarations.map(declaration => declaration.id));
-        for (const [index, {declaration}] of legacy.entries()) {
-            const kernel = tools.declarations[index]!;
-            expect(kernel.parameters).toEqual(declaration.parameters as never);
-            expect(kernel.description).toBe(declaration.description ?? "");
-            expect(kernel.providerName).toBe(declaration.name ?? declaration.id);
-            expect(kernel.concurrency).toBe(declaration.concurrency ?? "exclusive");
-            expect(kernel.finish).toBe(declaration.finish === true);
+    test("每个工具都有说明与对象形状的参数 schema，不要求严格模式；声明来自 nb-story 插件", async () => {
+        const {tools} = await openQuestion(book);
+        for (const declaration of tools.declarations) {
+            expect(declaration.description).not.toBe("");
+            expect(declaration.parameters).toMatchObject({type: "object"});
+            expect([declaration.provider, declaration.strict]).toEqual(["nb-story", false]);
         }
     });
 

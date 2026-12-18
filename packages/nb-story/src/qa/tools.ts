@@ -2,11 +2,10 @@
  * 作答 Agent 的工具（docs/specs/story/qa.md 输出 3 到 8）：查询工具与命令行的查询命令同名，参数是查询方法的原生参数
  * 去掉 `book`、`at`，结果是命令行给人读的文字；`answer` 是可选的收尾工具。
  *
- * 一轮一份：工具实现捕获这一轮的状态（固定的一代、阅读位置、读原文账本），由引擎为每一轮新建登记表登记，
+ * 一轮一份：工具实现捕获这一轮的状态（固定的一代、阅读位置、读原文账本），引擎每一问新建一份交给会话，
  * 不按 sessionId 在进程里共享状态。
  */
 
-import type {HarnessPlugin, ToolImpl} from "@notnotype/nb-harness";
 import type {ToolDeclaration, ToolImplementation, ToolResult as KernelToolResult} from "@notnotype/nb-harness/kernel/contracts";
 import {Type, type TSchema} from "typebox";
 
@@ -75,8 +74,7 @@ export const ANSWER_TOOL_ID = "story.answer";
 const PAGING_HINT = "列表结果分页：结果末尾给了下一页的 cursor 时，原样传 \"cursor\" 取下一页；\"limit\" 默认 50。";
 
 /**
- * 一个问答工具的内核无关部分：声明里与具体 harness 无关的字段，加上执行逻辑。旧的 `storyQaPlugin`（OMP `Agent`）与新的
- * `storyQaTools`（nb-harness 新内核）都由它转出，参数 schema 与执行逻辑只有这一份。
+ * 一个问答工具的声明字段与执行逻辑，`storyQaTools` 把它转成内核的声明与实现。
  */
 interface QaToolCore {
     readonly id: string;
@@ -193,26 +191,6 @@ function coresOf(state: QaToolState, features: BookFeatures, answer: QaAnswerMod
     return [...open.map(name => queryTool(name, state)), ...(answer === "structured" ? [answerTool(state)] : [])];
 }
 
-/**
- * 这一问的全部工具，作为一个插件交给 nb-harness 的登记表（旧运行时）；书关掉的那一类的查询不登记，`answer` 只在结构化
- * 作答的对话里登记（Profile 里它是可选的，见 story-qa.profile.tsx）。
- */
-export function storyQaPlugin(state: QaToolState, features: BookFeatures, answer: QaAnswerMode): HarnessPlugin {
-    return {
-        name: "nb-story",
-        version: "1",
-        tools: coresOf(state, features, answer).map(core => ({
-            declaration: {id: core.id, name: core.name, description: core.description, parameters: core.parameters as never, ...(core.concurrency === undefined ? {} : {concurrency: core.concurrency}), ...(core.finish === undefined ? {} : {finish: true})},
-            impl: {
-                async execute(args) {
-                    const outcome = await core.run(args);
-                    return {content: [{type: "text", text: outcome.text}], ...(outcome.error ? {isError: true} : {})};
-                },
-            } satisfies ToolImpl,
-        })),
-    };
-}
-
 /** nb-harness 新内核要的两样：交给会话的工具声明，与按 id 取实现。 */
 export interface StoryQaTools {
     readonly declarations: readonly ToolDeclaration[];
@@ -221,9 +199,9 @@ export interface StoryQaTools {
 }
 
 /**
- * `storyQaPlugin` 的新内核版本：同一组工具、同样的参数 schema 与执行逻辑，换成内核的声明（`providerName` 仍是旧的
- * `name`，模型看到的名字不变）。内核按工具 id 要实现，所以 `create` 按 id 查；工具都只读（查书与交卷，不写盘），`effect`
- * 一律是 `read`。
+ * 这一问的全部工具：书关掉的那一类的查询不声明，`answer` 只在结构化作答的对话里声明（Profile 里它是可选的，见
+ * `story-qa.profile.ts`）。交给模型的名字（`providerName`）是不带 `story.` 的短名，与版本 4 相同。内核按工具 id 要实现，所以
+ * `create` 按 id 查；工具都只读（查书与交卷，不写盘），`effect` 一律是 `read`。
  */
 export function storyQaTools(state: QaToolState, features: BookFeatures, answer: QaAnswerMode): StoryQaTools {
     const cores = coresOf(state, features, answer);

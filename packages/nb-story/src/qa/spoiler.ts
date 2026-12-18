@@ -12,10 +12,8 @@
 import type {BookSession} from "../core/api";
 import {searchTerms} from "../core/queries/search";
 import {mapEventContent} from "@notnotype/nb-harness/kernel/helpers";
-import type {DeltaFrame, Issuer, JsonValue as KernelJsonValue, LogEvent, OutboundContext, OutboundFilter} from "@notnotype/nb-harness/kernel/contracts";
-import type {JsonValue, SessionEntry} from "@notnotype/nb-session";
+import type {DeltaFrame, Issuer, JsonValue, LogEvent, OutboundContext, OutboundFilter} from "@notnotype/nb-harness/kernel/contracts";
 import type {Reach} from "./reach";
-import type {QaAgentEvent} from "./web-events";
 
 /** 整个值换成它：这个词在阅读位置之前没有结果。 */
 export const HIDDEN_VALUE = "（阅读位置之前没有结果）";
@@ -25,20 +23,11 @@ const HIDDEN_WORD = "（…）";
 const SUBJECT_KEYS = ["entity", "other", "query", "track", "perspective"] as const;
 const ID_LIKE = /^(?:[a-z]\d+(?:-\d+)?|\d+(?:\.\d+)?)$/u;
 
-type Loose = Readonly<Record<string, unknown>>;
-const isRecord = (value: unknown): value is Loose => typeof value === "object" && value !== null && !Array.isArray(value);
-
 export interface Visibility {
     /** 工具参数：显示给人的词里有阅读位置之前搜不到的，整个值换成 `HIDDEN_VALUE`。`callId` 给了就记下被隐藏的词，供 `result` 用。 */
     args(args: Record<string, unknown>, callId?: string): Promise<Record<string, unknown>>;
-    /** 一条模型消息（assistant）：工具调用的参数同 `args`，思考块去掉；其它消息原样。 */
-    message<T>(message: T): Promise<T>;
     /** 工具结果文字里回显了这次调用被隐藏的词时，把词换掉。 */
     result(callId: string, text: string): string;
-    /** 会话日志条目：assistant 消息同 `message`，工具结果同 `result`。要按日志的先后顺序逐条传，工具结果依赖前面记下的词。 */
-    entry(entry: SessionEntry): Promise<SessionEntry>;
-    /** 推给网页的运行事件。 */
-    event(event: QaAgentEvent): Promise<QaAgentEvent>;
 }
 
 /** 阅读位置之前能不能搜到每个词的判断；`reach` 是这一问能到达的范围。 */
@@ -80,54 +69,13 @@ export function createVisibility(book: Pick<BookSession, "call">, reach: Reach):
         return output;
     }
 
-    async function messageOf<T>(input: T): Promise<T> {
-        if (!bounded || !isRecord(input) || input.role !== "assistant" || !Array.isArray(input.content)) return input;
-        const content: unknown[] = [];
-        for (const block of input.content) {
-            if (isRecord(block) && block.type === "thinking") continue;
-            if (isRecord(block) && block.type === "toolCall" && isRecord(block.arguments)) {
-                const callId = typeof block.id === "string" ? block.id : undefined;
-                // 流式的半截调用还带着一份原始的参数文字（`partialArgs`），换不掉就不带：只留视图用得到的几项。
-                content.push({type: block.type, id: block.id, name: block.name, arguments: await args({...block.arguments}, callId)});
-                continue;
-            }
-            content.push(block);
-        }
-        return {...input, content} as T;
-    }
-
     function result(callId: string, text: string): string {
         const hidden = hiddenByCall.get(callId);
         return hidden === undefined ? text : hidden.reduce((shown, token) => shown.split(token).join(HIDDEN_WORD), text);
     }
 
-    function scrubContent(callId: string, content: unknown): unknown {
-        if (!Array.isArray(content)) return content;
-        return content.map(block => (isRecord(block) && typeof block.text === "string" ? {...block, text: result(callId, block.text)} : block));
-    }
-
-    async function entry(input: SessionEntry): Promise<SessionEntry> {
-        if (!bounded || input.kind !== "agent_message" || !isRecord(input.message)) return input;
-        const message = input.message as Loose;
-        if (message.role === "assistant") return {...input, message: (await messageOf(message)) as JsonValue} as SessionEntry;
-        if (message.role === "toolResult" && typeof message.toolCallId === "string") {
-            return {...input, message: {...message, content: scrubContent(message.toolCallId, message.content)} as unknown as JsonValue} as SessionEntry;
-        }
-        return input;
-    }
-    async function event(input: QaAgentEvent): Promise<QaAgentEvent> {
-        if (!bounded) return input;
-        if (input.type === "message_start" || input.type === "message_update") return {...input, message: await messageOf(input.message)};
-        if (input.type === "tool_execution_end") return {...input, result: {content: scrubContent(input.toolCallId, input.result.content) as typeof input.result.content}};
-        return input;
-    }
-
-    return {args, message: messageOf, result, entry, event};
+    return {args, result};
 }
-
-// ---------------------------------------------------------------------------------------------
-// nb-harness 新内核的出站过滤（`SessionEnv.outbound`）。上面的 `entry`、`event` 是旧运行时的形状，换引擎之后删。
-// ---------------------------------------------------------------------------------------------
 
 /** 查一次工具调用实际执行的参数（`OutboundContext.toolCall` 的形状）。 */
 type ToolCallOf = OutboundContext["toolCall"];
@@ -152,11 +100,11 @@ async function filterEvent(visibility: Visibility, event: LogEvent, reader: Issu
     const withoutThinking = <T extends {kind: string}>(blocks: readonly T[]): T[] => blocks.filter(block => block.kind !== "thinking");
     if (shown.type === "assistant") {
         const data = shown.data as {content: {kind: string}[]};
-        return {...shown, data: {...data, content: withoutThinking(data.content)} as KernelJsonValue};
+        return {...shown, data: {...data, content: withoutThinking(data.content)} as JsonValue};
     }
     if (shown.type === "modelFailed") {
         const data = shown.data as {partial?: {kind: string}[]};
-        return data.partial === undefined ? shown : {...shown, data: {...data, partial: withoutThinking(data.partial)} as KernelJsonValue};
+        return data.partial === undefined ? shown : {...shown, data: {...data, partial: withoutThinking(data.partial)} as JsonValue};
     }
     return shown;
 }
@@ -178,12 +126,12 @@ export function spoilerFilter(visibility: Visibility): OutboundFilter {
  * 先扫一遍，回复里的调用记一份，`toolStarted` 的实际执行参数盖过它，与在线时 `OutboundContext.toolCall` 同一个口径。
  */
 export async function spoilerFilterEvents(visibility: Visibility, events: readonly LogEvent[], reader: Issuer = {kind: "user"}): Promise<LogEvent[]> {
-    const calls = new Map<string, {tool: string; args: Readonly<Record<string, KernelJsonValue>>}>();
+    const calls = new Map<string, {tool: string; args: Readonly<Record<string, JsonValue>>}>();
     for (const event of events) {
         if (event.type === "assistant") {
-            for (const call of (event.data as {toolCalls: {id: string; tool: string; args: Readonly<Record<string, KernelJsonValue>>}[]}).toolCalls) if (!calls.has(call.id)) calls.set(call.id, {tool: call.tool, args: call.args});
+            for (const call of (event.data as {toolCalls: {id: string; tool: string; args: Readonly<Record<string, JsonValue>>}[]}).toolCalls) if (!calls.has(call.id)) calls.set(call.id, {tool: call.tool, args: call.args});
         } else if (event.type === "toolStarted") {
-            const {callId, tool, args} = event.data as {callId: string; tool: string; args: Readonly<Record<string, KernelJsonValue>>};
+            const {callId, tool, args} = event.data as {callId: string; tool: string; args: Readonly<Record<string, JsonValue>>};
             calls.set(callId, {tool, args});
         }
     }

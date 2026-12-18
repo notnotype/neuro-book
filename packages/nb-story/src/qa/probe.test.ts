@@ -8,7 +8,7 @@ import {createTestModel} from "@notnotype/nb-harness/kernel/testing";
 
 import {startEndpoint, type Endpoint, type EndpointReply} from "../../testing/openai-endpoint";
 import type {QaConfig} from "./config";
-import {probeModelKernel} from "./probe";
+import {probeModel} from "./probe";
 
 const KEY_ENV = "NBSTORY_QA_PROBE_TEST_CREDENTIAL";
 const KEY = "probe-test-credential-0042";
@@ -30,10 +30,10 @@ function endpointOf(...replies: EndpointReply[]): Endpoint {
     return endpoint;
 }
 
-describe("probeModelKernel", () => {
+describe("probeModel", () => {
     test("模型回话：通过，带耗时与用量；发出的是配置的推理档和一条用户消息", async () => {
         const endpoint = endpointOf({kind: "text", text: "好"});
-        const result = await probeModelKernel(configFor(endpoint), {keyEnv: {[KEY_ENV]: KEY}});
+        const result = await probeModel(configFor(endpoint), {keyEnv: {[KEY_ENV]: KEY}});
         expect(result).toMatchObject({ok: true, usage: {input: 100, output: 10}});
         expect(endpoint.bodies).toHaveLength(1);
         expect(endpoint.bodies[0]).toMatchObject({reasoning_effort: "low"});
@@ -42,19 +42,19 @@ describe("probeModelKernel", () => {
 
     test("撞上输出上限没有说完：not_finished，带停止原因", async () => {
         const endpoint = endpointOf({kind: "text", text: "好", finishReason: "length"});
-        expect(await probeModelKernel(configFor(endpoint), {keyEnv: {[KEY_ENV]: KEY}})).toMatchObject({ok: false, reason: "not_finished", stopReason: "length"});
+        expect(await probeModel(configFor(endpoint), {keyEnv: {[KEY_ENV]: KEY}})).toMatchObject({ok: false, reason: "not_finished", stopReason: "length"});
     });
 
     test("服务端拒绝：failed，错误类别按状态码归类，错误文字里没有密钥", async () => {
         const endpoint = endpointOf({kind: "status", status: 401, echoKey: true});
-        const result = await probeModelKernel(configFor(endpoint), {keyEnv: {[KEY_ENV]: KEY}});
+        const result = await probeModel(configFor(endpoint), {keyEnv: {[KEY_ENV]: KEY}});
         expect(result).toMatchObject({ok: false, reason: "failed", error: {kind: "auth"}});
         expect(JSON.stringify(result)).not.toContain(KEY);
     });
 
     test("指定的环境里没有密钥：不发请求，按认证失败", async () => {
         const endpoint = endpointOf({kind: "text", text: "好"});
-        const result = await probeModelKernel(configFor(endpoint), {keyEnv: {}});
+        const result = await probeModel(configFor(endpoint), {keyEnv: {}});
         expect(result).toMatchObject({ok: false, reason: "failed", error: {kind: "auth"}});
         expect(endpoint.bodies).toEqual([]);
     });
@@ -62,7 +62,7 @@ describe("probeModelKernel", () => {
     test("调用方取消：aborted", async () => {
         const endpoint = endpointOf({kind: "hang"});
         const controller = new AbortController();
-        const probing = probeModelKernel(configFor(endpoint), {keyEnv: {[KEY_ENV]: KEY}, signal: controller.signal});
+        const probing = probeModel(configFor(endpoint), {keyEnv: {[KEY_ENV]: KEY}, signal: controller.signal});
         await endpoint.firstRequest;
         controller.abort();
         expect(await probing).toMatchObject({ok: false, reason: "aborted"});
@@ -72,7 +72,7 @@ describe("probeModelKernel", () => {
         const endpoint = endpointOf();
         const model = createTestModel();
         model.unavailable.set("background", "no-credentials");
-        const result = await probeModelKernel(configFor(endpoint), {models: model.port});
+        const result = await probeModel(configFor(endpoint), {models: model.port});
         expect(result).toMatchObject({ok: false, reason: "failed", error: {kind: "local", message: expect.stringContaining("no-credentials")}});
         expect(endpoint.bodies).toEqual([]);
     });

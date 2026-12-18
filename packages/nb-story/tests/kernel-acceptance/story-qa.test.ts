@@ -4,7 +4,7 @@
  * 真实书库与 100 章样例书，只把模型换成脚本。五个场景：两轮、收尾、校验失败再交、中止、出站过滤防剧透。
  *
  * 最初（w00032 t20）这里自己写了一份 Profile、工具包装与出站过滤，证明新内核做得到；w00047 t01 第 1 片把它们搬进产品代码
- * （`src/qa/story-qa-kernel.profile.ts`、`tools.ts` 的 `storyQaTools`、`spoiler.ts` 的 `spoilerFilter`），这里改为调用产品里的
+ * （`src/qa/story-qa.profile.ts`、`tools.ts` 的 `storyQaTools`、`spoiler.ts` 的 `spoilerFilter`），这里改为调用产品里的
  * 那几份，场景与断言不变，所以仍是新内核上问答需求的验收门。
  */
 
@@ -14,7 +14,7 @@ import {createTestSession, type TestSession} from "@notnotype/nb-harness/kernel/
 
 import {openTestBook, type TestBook} from "../../testing/api";
 import {openQuestion, QA_INITIAL, testToolsOf, type TestQuestion} from "../../testing/qa-kernel";
-import {createPositionChannel, storyQaProfile} from "../../src/qa/story-qa-kernel.profile";
+import {createPositionChannel, storyQaProfile} from "../../src/qa/story-qa.profile";
 import {createVisibility, HIDDEN_VALUE, spoilerFilter} from "../../src/qa/spoiler";
 import {ANSWER_TOOL_ID} from "../../src/qa/tools";
 

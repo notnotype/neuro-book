@@ -1,7 +1,6 @@
 /**
- * `nbstory config test` 用的 Profile（nb-harness 新内核的写法，取代 `probe.profile.tsx`）：没有工具，只要模型回一句话。
- * 经内核的单次请求 `complete()` 跑，所以请求里的推理档、认证与问答走同一个模型端口、同一个适配器。文件名里带 kernel 的
- * 原因同 `story-qa-kernel.profile.ts`，旧文件删除时改回 `probe.profile.ts`。
+ * `nbstory config test` 用的 Profile：没有工具，只要模型回一句话。经内核的单次请求 `complete()` 跑，所以请求里的推理档、
+ * 认证与问答走同一个模型端口、同一个适配器。
  */
 
 import {defineProfile, type AnyProfile} from "@notnotype/nb-harness/kernel/contracts";

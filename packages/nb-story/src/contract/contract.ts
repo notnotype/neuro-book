@@ -10,6 +10,7 @@ import {Type} from "typebox";
 import type {Static, TSchema} from "typebox";
 
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
+import type {Frame, LogEvent} from "@notnotype/nb-harness/kernel/contracts";
 
 import {ENTITY_KINDS, FACETS, KNOWLEDGE_STATES, STATEMENT_KINDS} from "../core/dataset";
 import {ConfigSchema, EffortSchema, ENV_NAME_PATTERN} from "./config-schema";
@@ -710,7 +711,7 @@ const QaRunSchema = Type.Object({
     baseTurns: Type.Integer({minimum: 0}),
     /** 运行开始时记录里的位置改动次数：和读到的记录对不上，说明位置被别处改过，这一轮不接进来。 */
     baseChanges: Type.Integer({minimum: 0}),
-    /** 这一轮在会话日志里从哪一条开始。 */
+    /** 这一轮在会话日志里第一条事件的 seq（续问带新位置时，位置事件算这一轮的）。 */
     logFrom: Type.Integer({minimum: 1}),
     question: Type.String(),
     at: QaPositionSchema,
@@ -724,8 +725,11 @@ const QaRunSchema = Type.Object({
     /** 结束后记录有没有保存；运行中为 null。没保存时这一轮只在这里。 */
     saved: Type.Union([Type.Object({ok: Type.Literal(true)}), Type.Object({ok: Type.Literal(false), reason: Type.String(), message: Type.Optional(Type.String())}), Type.Null()]),
 });
-/** 会话日志的一条（nb-session 的 SessionEntry）；全读对话的第一条用户消息不带原文。 */
-const LogEntrySchema = Type.Object({seq: Type.Integer({minimum: 1}), kind: Type.String()});
+/**
+ * 会话日志的一条事件（nb-harness 内核的 `LogEvent`，这里只校验 `seq` 与 `type`）；已过防剧透过滤，全读对话第一轮的输入
+ * 不带原文。
+ */
+const LogEventSchema = Type.Object({seq: Type.Integer({minimum: 1}), type: Type.String()});
 const QaRecordViewSchema = Type.Object({
     id: Type.String(),
     at: QaPositionSchema,
@@ -819,7 +823,8 @@ export const QA_METHODS = {
         output: Type.Object({
             /** 首轮还在运行或没保存时为 null。 */
             record: Type.Union([QaRecordViewSchema, Type.Null()]),
-            log: Type.Union([Type.Object({ok: Type.Literal(true), entries: Type.Array(LogEntrySchema)}), Type.Object({ok: Type.Literal(false), problem: Type.String()})]),
+            /** 读不成（含换引擎之前的旧格式，`problem` 说怎么办）时 ok 为 false。 */
+            log: Type.Union([Type.Object({ok: Type.Literal(true), events: Type.Array(LogEventSchema)}), Type.Object({ok: Type.Literal(false), problem: Type.String()})]),
             continuable: Type.Union([Type.Object({ok: Type.Literal(true)}), Type.Object({ok: Type.Literal(false), reason: Type.String()})]),
             run: Type.Union([QaRunSchema, Type.Null()]),
         }),
@@ -924,14 +929,21 @@ export type QaMethod = keyof QaMethods;
 export type QaRunView = Static<typeof QaRunSchema>;
 export type QaRecordView = Static<typeof QaRecordViewSchema>;
 
+/** 运行中推送的、不进日志的内核帧：流式增量、运行状态、工具执行完。增量的 `n` 按这条推送流重新编号（见 `QaFrame`）。 */
+export type QaKernelFrame = Extract<Frame, {type: "delta" | "status" | "tool"}>;
+
 /**
- * `GET /api/qa/events?book=&conversation=` 推送的帧（SSE 的 data 是它的 JSON）。订阅时先给一帧 `snapshot`：
- * 没有运行、或运行已经结束时服务端随即结束这条流；运行中之后按发生顺序推 `log`、`event`，最后一帧是 `ended`。
+ * `GET /api/qa/events?book=&conversation=` 推送的帧（SSE 的 data 是它的 JSON）。订阅时先给一帧 `snapshot`（`events` 是
+ * 这一轮到此为止写下的事件，从 `run.logFrom` 起）：没有运行、或运行已经结束时服务端随即结束这条流；运行中之后按发生
+ * 顺序推 `log`（之后写下的事件）与 `frame`，最后一帧是 `ended`。事件都过了防剧透过滤，全读对话第一轮的输入不带原文。
+ *
+ * 增量帧不合并，逐块推；每条推送流各自从 1 编 `n`，同一次请求连续加一，中途加入的订阅者从它收到的第一块起编：
+ * `n` 不连续就是丢了块，应以随后的日志事件为准。
  */
 export type QaFrame =
-    | {type: "snapshot"; run: QaRunView | null; entries: readonly unknown[]}
-    | {type: "log"; runId: string; entries: readonly unknown[]}
-    | {type: "event"; runId: string; event: unknown}
+    | {type: "snapshot"; run: QaRunView | null; events: readonly LogEvent[]}
+    | {type: "log"; runId: string; events: readonly LogEvent[]}
+    | {type: "frame"; runId: string; frame: QaKernelFrame}
     | {type: "ended"; run: QaRunView};
 
 export type IngestMethods = typeof INGEST_METHODS;
