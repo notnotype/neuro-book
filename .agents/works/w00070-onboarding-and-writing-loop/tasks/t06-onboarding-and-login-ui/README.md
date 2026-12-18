@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t06-onboarding-and-login-ui
-status: planned
+status: active
 updated: 2026-12-18
 ---
 
