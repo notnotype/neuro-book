@@ -89,7 +89,7 @@ NeuroBook 主应用可以用官方站账号登录：可选、可跳过，不登�
 4. 回调：伪造的 `state` 不打断进行中的登录，重放被拒，超过 10 分钟被拒；官方站拒绝、`iss` 不符、没有授权码各有失败码；id_token 的 `nonce`、`aud`、`iss` 不对与用户信息的 `sub` 不一致都不存会话；令牌端点拒绝得 `token-rejected` 并写诊断；授权码只能换一次。
 5. 退出：本地立即清掉并向官方站撤销（带客户端 id）；撤销失败仍是已退出并写诊断；没登录时不发请求。
 6. 跳过记下来，登录成功后清掉，退出不改它。
-7. 没设客户端 id 时用缺省的正式 id，授权地址带它；回调路由不论成败都返回 200 的静态完成页（中英文随 `Accept-Language`），不回显参数、不跳转；服务端入口随启动激活，远程服务 `nbook.account/account` 的 `status`、`login`、`cancel`、`logout`、`skip` 经真实的 Storage 与配置工作。
+7. 没设客户端 id 时用缺省的正式 id，授权地址带它；回调路由不论成败都返回 200 的静态完成页（中英文随 `Accept-Language`），不回显参数、不跳转（planned）；服务端入口随启动激活，远程服务 `nbook.account/account` 的 `status`、`login`、`cancel`、`logout`、`skip` 经真实的 Storage 与配置工作。
 
 Smoke：场景 1–6 由 `account.test.ts` 对一个真实监听本机端口的假官方站（RS256 真实签名）运行；场景 7 与记录损坏由 `plugin.test.ts` 在真实服务端插件装配（真实 Storage、配置与 `http.routes` 分发器）上运行。官方站真实联调待客户端登记后手测。
 
