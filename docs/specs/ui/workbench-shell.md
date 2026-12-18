@@ -201,6 +201,8 @@ owners:
 48. Given 写作景，When 用命令打开资源管理器，Then 换到 IDE 模式、资源管理器可见；When 用命令打开消息视图且搭子出错卸下，Then 同样换到 IDE 模式。Given Agent 景、没有打开对照文档、没有打开会话，Then 消息视图右栏只画 Bot 列表（无底部“Bot / 会话”切换栏）且默认选中主 Bot；When 别处打开一个文件，Then 对照文档展开、文件的标签可见。
 49. Given 书架新建了一部作品并选“先逛设定”，When 整页进入 `/?project=<短名>&scene=world`，Then 工作台处在设定景、地址栏已不带 `scene`；When 刷新，Then 仍是设定景（记录里是它）；When 参数是不认识的名字，Then 照常进入上次的场景、没有报错。
 
+输出 49 的合同测试是 `plugins/workbench/web/launch-scene.test.ts`（参数的解析与去除），真实窗口里的落点在 `e2e/bookshelf-templates.e2e.ts`。
+
 Smoke 入口：生产构建下打开 `/` 与 `/?project=…`（桌面与 `390 × 844` 各一次）；Lab 外壳场景（`lab:shot` 截图）；`e2e/workbench-shell.e2e.ts`、`e2e/workbench-views.e2e.ts`；`bun run --cwd packages/nb-ui test` 复核布局原语。
 
 ## 实现合同

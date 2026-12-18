@@ -1,7 +1,7 @@
 /**
  * 空书架与模板建书台在真实 Chrome 中的验收（docs/specs/workbench/bookshelf.md 验收 14 到 17；工作台启动场景见
  * docs/specs/ui/workbench-shell.md 验收 49）：生产构建的后端与前端，真实的作品目录、模板声明与世界初始化。登记表一开始是空的，
- * 所以先看空书架，再依次建作品；用例按文件顺序共用同一份状态。新作品建在场地 HOME 下的缺省作品目录里。
+ * 所以先看空书架，再依次建作品；用例按文件顺序共用同一份状态：先看空书架与建书台，再一键装入《星瑕》（要在书架还是空的时做），最后按题材模板建书（此时书架上已有作品）。新作品建在场地 HOME 下的缺省作品目录里。
  */
 
 import {mkdir, readFile, readdir, rm, writeFile} from "node:fs/promises";
@@ -105,7 +105,7 @@ test("模板建书台：三步里外框宽高不变；按分类筛选；书封�
     await expect(page.locator("[data-studio-template]")).toHaveCount(4);
     await expect(page.locator("[data-studio-install]")).toHaveCount(0);
 
-    await page.locator("[data-studio-template='nbook.projects.xianxia'] input").check({force: true});
+    await page.locator("[data-studio-template='nbook.projects.xianxia']").click();
     await expect(page.locator("[data-studio-cover]")).toContainText("东方仙侠");
     const step1 = await box(frame(page));
     await page.locator("[data-studio-next]").click();
@@ -148,46 +148,13 @@ test("模板建书台：三步里外框宽高不变；按分类筛选；书封�
     await expect(studio(page)).toHaveCount(0);
 });
 
-test("按题材模板建书：作品里有模板的世界底稿与主题色，进入后落在所选的“先逛设定”场景，地址栏不留 scene（验收 17）", async ({page}) => {
-    await openShelf(page);
-    await page.locator("[data-shelf-empty] [data-shelf-create]").click();
-    await page.locator("[data-studio-template='nbook.projects.xianxia'] input").check({force: true});
-    await page.locator("[data-studio-next]").click();
-    await page.locator("input[data-project-title], [data-project-title] input").fill("青冥问剑录");
-    await page.locator("input[data-project-description], [data-project-description] input").fill("太虚历三百载，剑冢初鸣。");
-    await page.locator("[data-studio-next]").click();
-    // 仙侠模板声明的起始场景是设定景：缺省选中“先逛设定”。
-    await expect(page.locator("[data-studio-start-mode='world'] input")).toBeChecked();
-    await page.locator("[data-project-confirm]").click();
-
-    await expect(page.locator("[data-workbench-project]")).toHaveCount(1);
-    await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-scene", "nbook.scene.canon");
-    expect(new URL(page.url()).searchParams.get("project")).not.toBeNull();
-    expect(new URL(page.url()).searchParams.has("scene")).toBe(false);
-
-    const dir = join(library(), "青冥问剑录");
-    const identity = JSON.parse(await readFile(join(dir, ".nbook", "project.json"), "utf8")) as {title?: string; description?: string; color?: string};
-    expect(identity).toMatchObject({title: "青冥问剑录", description: "太虚历三百载，剑冢初鸣。", color: "#2f6f6a"});
-    const settings = JSON.parse(await readFile(join(dir, ".nbook", "settings.json"), "utf8")) as Record<string, unknown>;
-    expect(Object.keys(settings)).toEqual(["nbook.canon/calendar"]);
-    expect(await readdir(join(dir, ".nbook", "world", "log"))).not.toEqual([]);
-
-    // 刷新：场景记录在项目里，仍是设定景。
-    await page.reload();
-    await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-scene", "nbook.scene.canon");
-});
-
 test("一键装入《星瑕》：空书架的样书卡零表单建出并进入；再装一次时发“同名目录已存在”、留在书架（验收 16）", async ({page}) => {
-    // 前一例已经建了一部作品：书架不再是空的。这里把它移出，回到空书架。
     await openShelf(page);
-    const existing = page.locator("[data-book-card]", {hasText: "青冥问剑录"});
-    await existing.hover();
-    await existing.getByRole("button", {name: "更多操作"}).click();
-    await page.getByRole("menuitem", {name: "从书架移除"}).click();
-    await page.getByRole("button", {name: "移除", exact: true}).click();
     await expect(page.locator("[data-shelf-empty]")).toBeVisible();
 
     await page.locator("[data-shelf-sample]").click();
+    // 先等地址换成作品的：书架页上也有同名的根属性，只数它会在建好之前就过。
+    await page.waitForURL(/[?&]project=/u);
     await expect(page.locator("[data-workbench-project]")).toHaveCount(1);
     await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-scene", "nbook.scene.writing");
     expect(new URL(page.url()).searchParams.has("scene")).toBe(false);
@@ -203,4 +170,35 @@ test("一键装入《星瑕》：空书架的样书卡零表单建出并进入�
     await page.locator("[data-studio-install]").click();
     await expect(page.getByText("同名目录已存在").first()).toBeVisible();
     await expect(studio(page)).toBeVisible();
+});
+
+test("按题材模板建书：作品里有模板的世界底稿与主题色，进入后落在所选的“先逛设定”场景（工作台启动场景参数），地址栏不留 scene（验收 17）", async ({page}) => {
+    await openShelf(page);
+    await page.locator("[data-shelf-create]").first().click();
+    await page.locator("[data-studio-template='nbook.projects.xianxia']").click();
+    await page.locator("[data-studio-next]").click();
+    await page.locator("input[data-project-title], [data-project-title] input").fill("青冥问剑录");
+    await page.locator("input[data-project-description], [data-project-description] input").fill("太虚历三百载，剑冢初鸣。");
+    await page.locator("[data-studio-next]").click();
+    // 仙侠模板声明的起始场景是设定景：缺省选中“先逛设定”。
+    await expect(page.locator("[data-studio-start-mode='world'] input")).toBeChecked();
+    await page.locator("[data-project-confirm]").click();
+
+    // 先等地址换成作品的：书架页上也有同名的根属性，只数它会在建好之前就过。
+    await page.waitForURL(/[?&]project=/u);
+    await expect(page.locator("[data-workbench-project]")).toHaveCount(1);
+    await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-scene", "nbook.scene.canon");
+    expect(new URL(page.url()).searchParams.get("project")).not.toBeNull();
+    expect(new URL(page.url()).searchParams.has("scene")).toBe(false);
+
+    const dir = join(library(), "青冥问剑录");
+    const identity = JSON.parse(await readFile(join(dir, ".nbook", "project.json"), "utf8")) as {title?: string; description?: string; color?: string};
+    expect(identity).toMatchObject({title: "青冥问剑录", description: "太虚历三百载，剑冢初鸣。", color: "#2f6f6a"});
+    const settings = JSON.parse(await readFile(join(dir, ".nbook", "settings.json"), "utf8")) as Record<string, unknown>;
+    expect(Object.keys(settings)).toEqual(["nbook.canon/calendar"]);
+    expect(await readdir(join(dir, ".nbook", "world", "log"))).not.toEqual([]);
+
+    // 刷新：场景记录在项目里，仍是设定景。
+    await page.reload();
+    await expect(page.locator("[data-workbench-shell]")).toHaveAttribute("data-workbench-scene", "nbook.scene.canon");
 });

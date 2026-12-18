@@ -189,6 +189,21 @@ describe("TemplateStudioDialog", () => {
         expect(document.body.querySelector("[role='alertdialog']")).not.toBeNull();
     });
 
+    it("模板在打开之前就取到了：每次打开仍默认选第一个，第二次打开回到初始状态", async () => {
+        const wrapper = open({open: false});
+        await flushPromises();
+        await wrapper.setProps({open: true});
+        await flushPromises();
+        expect(query<HTMLInputElement>("[data-studio-template='nbook.projects.blank'] input").checked).toBe(true);
+        await pick("[data-studio-template='nbook.projects.urban']");
+        await wrapper.setProps({open: false});
+        await flushPromises();
+        await wrapper.setProps({open: true});
+        await flushPromises();
+        expect(query<HTMLInputElement>("[data-studio-template='nbook.projects.blank'] input").checked).toBe(true);
+        expect(pane()).toBe("pick");
+    });
+
     it("模板还在取时显示进行中；取失败时写原因并能重试", async () => {
         const wrapper = open({templates: null});
         await flushPromises();

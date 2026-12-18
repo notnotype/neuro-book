@@ -9,7 +9,7 @@
 import {Button, Field, Input, ModalDialog, SegmentedControl, Select, Switch} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import ColorSwatches from "nbook/ui/color/ColorSwatches.vue";
-import {computed, nextTick, ref, useId, watch} from "vue";
+import {computed, ref, useId, watch} from "vue";
 
 import {textOf} from "nbook/shared/localized-text";
 
@@ -85,6 +85,7 @@ const optionValues = ref<Record<string, string | boolean>>({});
 const startMode = ref<LaunchScene>("writing");
 const locationOpen = ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
+const rootRef = ref<HTMLElement | null>(null);
 const opened = ref({location: ""});
 
 const localized = (value: {readonly "zh-CN": string; readonly "en-US": string}): string => textOf(value, port.locale.value);
@@ -158,6 +159,9 @@ watch(() => props.open, (open) => {
     startMode.value = "writing";
     locationOpen.value = false;
     opened.value = {location: props.location};
+    // 模板在打开之前就取到了（空书架要靠它决定样书卡）：下面按模板到达触发的默认选择不会再来一次，这里补上。
+    const first = props.templates?.[0];
+    if (first !== undefined) choose(first.id);
 }, {immediate: true});
 
 // 模板取到之后默认选第一个；换了分类而选中的不在其中时，选这一类的第一个。
@@ -196,8 +200,11 @@ async function go(next: 1 | 2 | 3): Promise<void> {
     if (next >= 2 && selected.value === null) return;
     if (next === 3 && title.value.trim() === "") return;
     step.value = next;
-    await nextTick();
-    if (next === 2) document.getElementById(`${uid}-title`)?.focus();
+}
+
+/** 新一步的内容进场之后（`out-in`：旧的先退场）把焦点交给它的第一个输入：第二步是书名。 */
+function onPaneEntered(): void {
+    if (step.value === 2) rootRef.value?.querySelector<HTMLElement>("input[data-project-title], [data-project-title] input")?.focus();
 }
 
 function chooseCover(): void {
@@ -273,7 +280,7 @@ const canNext = computed(() => {
         body-class="studio__body"
         @update:open="onUpdateOpen"
     >
-        <div class="studio" data-template-studio :data-step="step">
+        <div ref="rootRef" class="studio" data-template-studio :data-step="step">
             <aside class="studio__aside" :aria-label="text('studio.preview')">
                 <div class="studio__shelf-light" aria-hidden="true"></div>
                 <div class="studio__book" data-studio-cover>
@@ -314,7 +321,7 @@ const canNext = computed(() => {
                 </ol>
 
                 <div class="studio__content">
-                    <Transition name="studio-step" mode="out-in">
+                    <Transition name="studio-step" mode="out-in" @after-enter="onPaneEntered">
                         <div v-if="step === 1" key="pick" class="studio__pane" data-studio-pane="pick">
                             <div v-if="templates === null && templatesError === ''" class="studio__quiet" role="status" aria-busy="true">{{ text('studio.loading') }}</div>
                             <div v-else-if="templates === null" class="studio__quiet" role="alert">
@@ -346,6 +353,7 @@ const canNext = computed(() => {
                                             <span class="studio__row-summary">{{ localized(template.summary) }}</span>
                                         </span>
                                         <span class="studio__row-tag">{{ text(`studio.caption.${template.group}`) }}</span>
+                                        <span class="i-lucide-check studio__check" aria-hidden="true"></span>
                                     </label>
                                 </div>
                             </template>
@@ -353,7 +361,7 @@ const canNext = computed(() => {
 
                         <form v-else-if="step === 2" key="compose" class="studio__pane" data-studio-pane="compose" @submit.prevent="onNext">
                             <Field :for="`${uid}-title`" :label="text('studio.compose.title')" required>
-                                <Input :id="`${uid}-title`" v-model="title" :maxlength="PROJECT_TITLE_MAX_LENGTH" :disabled="busy" data-project-title />
+                                <Input v-model="title" :maxlength="PROJECT_TITLE_MAX_LENGTH" :disabled="busy" data-project-title />
                             </Field>
                             <Field :label="text('studio.compose.description')">
                                 <Input v-model="description" :maxlength="PROJECT_DESCRIPTION_MAX_LENGTH" :placeholder="text('studio.compose.descriptionPlaceholder')" :disabled="busy" data-project-description />
@@ -431,6 +439,7 @@ const canNext = computed(() => {
                                         <span class="studio__row-title">{{ text(`studio.start.${mode}.title`) }}</span>
                                         <span class="studio__row-summary">{{ text(`studio.start.${mode}.text`) }}</span>
                                     </span>
+                                    <span class="i-lucide-check studio__check" aria-hidden="true"></span>
                                 </label>
                             </div>
                         </div>
@@ -459,7 +468,6 @@ const canNext = computed(() => {
     grid-template-columns: 340px minmax(0, 1fr);
     height: 100%;
     min-height: 0;
-    container-type: inline-size;
 }
 
 .studio__aside {
@@ -601,7 +609,7 @@ const canNext = computed(() => {
 .studio__pane {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
+    gap: var(--space-5);
 }
 
 .studio-step-enter-active,
@@ -698,6 +706,20 @@ const canNext = computed(() => {
     white-space: nowrap;
 }
 
+/* 选中不只靠底色：右端的对勾只在选中的行里显示（占位不挪文字）。 */
+.studio__check {
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    color: var(--text-main);
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.studio__row--on .studio__check {
+    opacity: 1;
+}
+
 .studio__row-tag {
     flex: 0 0 auto;
     color: var(--text-muted);
@@ -774,26 +796,13 @@ const canNext = computed(() => {
     white-space: nowrap;
 }
 
-/* 窄：左栏收成顶部一条，只留书封；预置资产与气质让位给右栏。 */
+/* 窄：只留右栏。三十几个像素宽的书封排不下书名，缩小了反而是裁掉一半字的假预览；窄屏上书封的预览让位给表单。 */
 @container (max-width: 700px) {
     .studio {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: auto minmax(0, 1fr);
     }
 
     .studio__aside {
-        flex-direction: row;
-        justify-content: center;
-        padding: var(--space-3) var(--space-4);
-    }
-
-    .studio__aside :deep(.book-cover) {
-        --cover-w: 64px !important;
-    }
-
-    .studio__mood,
-    .studio__assets,
-    .studio__shelf-light {
         display: none;
     }
 
@@ -808,8 +817,10 @@ const canNext = computed(() => {
 </style>
 
 <style>
-/* 固定尺寸的外框：正文就是 `.studio`，高度由它自己量；留白由两栏各自给，面板一处不给。 */
+/* 固定尺寸的外框：正文就是 `.studio`；留白由两栏各自给，面板一处不给。窄屏的容器查询按正文宽度算，容器必须是 `.studio`
+   的外层（容器查询改不了容器自己的样式），所以 `container-type` 写在这里。 */
 .studio__body {
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
     min-height: 0;
