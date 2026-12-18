@@ -450,6 +450,7 @@ export const plotBrowserPlugin: PluginDefinition = {
                             },
                             onOpenLedger: () => execute(OPEN_LEDGER_COMMAND, {}),
                             onOpenDecisions: () => execute(OPEN_DECISIONS_COMMAND, {}),
+                            onOpenSecrets: () => execute(OPEN_SECRETS_COMMAND, {}),
                         }),
                     });
                 },

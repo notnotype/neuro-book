@@ -192,7 +192,7 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
             />
             <ContextMenu :open="tabMenuState !== null" :x="tabMenuState?.x ?? 0" :y="tabMenuState?.y ?? 0" :items="tabMenuItems" @request-close="tabMenuState = null" />
             <button
-                v-if="showToolbarToggle"
+                v-if="showToolbarToggle && toolbarToggle !== null"
                 type="button"
                 class="editor-group-head__aa nb-ui-focus-ring-inset select-none"
                 :class="{'is-active': toolbarToggle.active}"
