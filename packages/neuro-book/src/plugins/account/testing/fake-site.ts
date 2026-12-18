@@ -33,6 +33,8 @@ export class FakeSite {
     revokeStatus = 200;
     tokenStatus = 200;
     lifetimeSeconds = 3600;
+    /** 为真时授权端点自己批准：浏览器打开授权地址就被带回回调地址（e2e 里真实的浏览器走完整流程用）。 */
+    autoApprove = false;
     #counter = 0;
 
     get origin(): string {
@@ -76,6 +78,14 @@ export class FakeSite {
                 });
             case "/api/identity/auth/jwks":
                 return Response.json({keys: [this.#jwk]});
+            case "/api/identity/auth/oauth2/authorize": {
+                if (!this.autoApprove) return new Response(null, {status: 404});
+                const approved = this.authorize(request.url);
+                const back = new URL(this.codes.get(approved.code)!.redirectUri);
+                back.searchParams.set("code", approved.code);
+                back.searchParams.set("state", approved.state);
+                return new Response(null, {status: 302, headers: {location: back.toString()}});
+            }
             case "/api/identity/auth/oauth2/token": {
                 if (this.tokenStatus !== 200) return Response.json({error: "invalid_grant"}, {status: this.tokenStatus});
                 const form = new URLSearchParams(await request.text());

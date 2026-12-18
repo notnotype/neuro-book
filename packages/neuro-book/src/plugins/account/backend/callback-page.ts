@@ -20,7 +20,7 @@ interface PageText {
 
 const TEXT: Readonly<Record<CallbackOutcome, Readonly<Record<"zh-CN" | "en-US", PageText>>>> = {
     completed: {
-        "zh-CN": {lang: "zh-CN", title: "登录已完成 · NeuroBook", heading: "登录已完成", body: "可以关闭此页面，返回 NeuroBook 继续。", close: "关闭此页面"},
+        "zh-CN": {lang: "zh-CN", title: "登录已完成 · NeuroBook", heading: "登录已完成", body: "可关闭此页面返回 NeuroBook。", close: "关闭此页面"},
         "en-US": {lang: "en", title: "Signed in · NeuroBook", heading: "You are signed in", body: "You can close this page and return to NeuroBook.", close: "Close this page"},
     },
     failed: {
