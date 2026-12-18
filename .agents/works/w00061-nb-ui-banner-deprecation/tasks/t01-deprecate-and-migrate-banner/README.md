@@ -45,7 +45,7 @@ updated: 2026-12-18
 
 **验证（分支最终状态）**：
 - typecheck：nb-ui、dev-panel、nb-story、neuro-book（含 browser-test 的 e2e 类型）全过。
-- 单元与 dom 测试：只跑了受影响子集，全过（nb-ui 173、两个站点的设计守卫、dev-panel、nb-story qa、neuro-book 的 canon、editor、plot、stickers、sdk 共约 420 条）。未跑 `test:affected` 选中的 19 个包，cosmos、nb-site-*、nb-agent-ui 等依赖方里没有 Banner 引用。
+- 单元与 dom 测试：只跑了受影响子集，全过（nb-ui 173、两个站点的设计守卫、dev-panel、nb-story qa、neuro-book 的 canon、editor、plot、stickers、sdk 共 630 条）。未跑 `test:affected` 选中的 19 个包，cosmos、nb-site-*、nb-agent-ui 等依赖方里没有 Banner 引用。
 - `governance:check`、`docs:check`（`--since master`，套上 Spec 补丁）失败数 0，剩余警告是没改过的存量行。
 - e2e：`editor-area` 全文件（57 条，含新增的“状态条出现与消失正文不位移”断言与 EntryPage、EntryTree 的 Lab 零位移量测）、nb-story `qa` 全文件 14 条、`editor-autosave` 通过。
 - 5 条失败，均不是本分支引入：`editor-code-menu` 选区色一条，master 上同一断言同样失败；`lab-editor` 三条与 `lab-scenes` 一条页面停在“正在打开”，负载 100 以上，master 基线在同样负载下同样失败。
