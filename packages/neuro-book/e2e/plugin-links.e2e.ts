@@ -17,7 +17,7 @@ import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 import {PLUGIN_SOURCES_TEST_ENV, startFakeGithub, writeDemoPlugin, writeMirrorSettings} from "./support/fake-github";
 import type {FakeGithub} from "./support/fake-github";
-import {installFakeShell, markFirstRunSeen} from "./support/desktop-shell";
+import {installFakeShell} from "./support/desktop-shell";
 
 const REPO = "acme/nbook-demo";
 const PLUGINS_NAV = "[data-settings-nav='nbook.plugins.installed']";
@@ -42,8 +42,6 @@ test.beforeAll(async ({browser}) => {
     await github.publish(REPO, await writeDemoPlugin(join(tmp, "sources", "1.0.0"), {version: "1.0.0"}));
     await writeMirrorSettings(stateRoot, github);
     server = await startProductServer(stateRoot, {env: {[PLUGIN_SOURCES_TEST_ENV]: "1"}});
-    // 首次启动向导会在桌面窗口里弹出、挡住用例：先记下看过（desktop-shell 输出 34）。
-    await markFirstRunSeen(browser, server.url, stateRoot);
 });
 
 test.afterAll(async () => {

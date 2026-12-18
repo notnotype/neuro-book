@@ -31,7 +31,6 @@ const text = useOnboardingText();
     align-items: center;
     justify-content: center;
     gap: var(--space-6);
-    min-height: 100%;
     text-align: center;
 }
 

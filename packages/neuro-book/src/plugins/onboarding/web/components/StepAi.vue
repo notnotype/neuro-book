@@ -151,7 +151,7 @@ const onKeydown = (event: KeyboardEvent): void => {
                     <span class="step-ai__field-hint">{{ text("ai.key.ollamaHint") }}</span>
                 </label>
                 <label v-if="!option.keyless" class="step-ai__field">
-                    <span class="step-ai__label">{{ text("ai.key.secretLabel", {name: providerName}) }}</span>
+                    <span class="step-ai__label">{{ option.id === "custom" ? text("ai.key.secretLabelCustom") : text("ai.key.secretLabel", {name: providerName}) }}</span>
                     <Input type="password" :model-value="ai.secret" autocomplete="off" data-ai-secret @update:model-value="(value) => emit('set', 'secret', value)" />
                     <span class="step-ai__field-hint">{{ text("ai.key.secretHint") }}</span>
                 </label>
@@ -209,8 +209,8 @@ const onKeydown = (event: KeyboardEvent): void => {
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: var(--space-4);
-    min-height: 100%;
 }
 
 .step-ai__title {

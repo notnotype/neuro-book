@@ -96,6 +96,7 @@ const summary = computed(() => [
 .step-finish {
     display: flex;
     flex-direction: column;
+    justify-content: center;
     gap: var(--space-4);
 }
 

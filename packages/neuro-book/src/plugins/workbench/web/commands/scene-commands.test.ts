@@ -211,6 +211,35 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(scenes.state.mode).toBe("ide");
     });
 
+    it("引导里选的写作偏好只是缺省：没有记录时按它开模式与搭子，用户自己动过之后不再被它改", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const {scenes, commands} = await openSceneWindow(world, "w1");
+
+        scenes.actions.setDefaults({mode: "ide", assist: "deep"});
+        expect(scenes.state.mode).toBe("ide");
+        expect(scenes.state.companion.mode).toBe("float");
+        expect(scenes.state.companionHidden).toBe(false);
+
+        scenes.actions.setDefaults({mode: "scene", assist: "manual"});
+        expect(scenes.state.mode).toBe("scene");
+        expect(scenes.state.companionHidden).toBe(true);
+
+        // 轻量协作：收成胶囊。
+        scenes.actions.setDefaults({mode: "scene", assist: "light"});
+        expect(scenes.state.companion.mode).toBe("collapsed");
+        expect(scenes.state.companionHidden).toBe(false);
+
+        // 用户自己切了模式、动了搭子：缺省不再覆盖，纯手搓也不再把搭子藏起来。
+        expect(await commands[SET_MODE_COMMAND].run({mode: "ide"})).toEqual({ok: true, value: null});
+        expect(await commands[TOGGLE_COMPANION_COMMAND].run({})).toEqual({ok: true, value: null});
+        scenes.actions.setDefaults({mode: "scene", assist: "manual"});
+        expect(scenes.state.mode).toBe("ide");
+        expect(scenes.state.companion.mode).toBe("float");
+        expect(scenes.state.companionHidden).toBe(false);
+    });
+
     it("支持注册并选中自定义场景，注销后自动回落默认场景", async () => {
         counter += 1;
         const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);

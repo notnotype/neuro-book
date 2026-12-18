@@ -244,7 +244,14 @@ const failureText = (failure: ConnectFailure | null): string => (failure === nul
 }
 
 .onboarding__step {
+    display: flex;
+    flex-direction: column;
     min-height: 100%;
+}
+
+/* 每一步的根撑满这一块：想垂直居中的步骤才居中得起来。 */
+.onboarding__step > :deep(*) {
+    flex: 1 1 auto;
 }
 
 .onboarding__footer {

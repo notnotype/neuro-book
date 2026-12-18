@@ -17,7 +17,6 @@ import type {Locator, Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {enterIdeMode, startProductServer} from "./fixtures";
-import {markFirstRunSeen} from "./support/desktop-shell";
 import {sectionTitle} from "./support/explorer";
 import type {ProductServer} from "./fixtures";
 
@@ -42,8 +41,6 @@ test.beforeAll(async ({browser}) => {
     await mkdir(join(stateRoot, "user"), {recursive: true});
     await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id, name: "book", path: projectDir}]}));
     server = await startProductServer(stateRoot);
-    // 首次启动向导会在桌面窗口里弹出、挡住用例：先在这个状态根上记下看过（desktop-shell 输出 34）。
-    await markFirstRunSeen(browser, server.url, stateRoot);
 });
 
 test.afterAll(async () => {

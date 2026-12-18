@@ -40,7 +40,7 @@
         }
     },
     "account": {
-        "heading": "登录账号（可选）",
+        "heading": "登录 NeuroBook",
         "none": "这个版本没有开放账号登录，可以直接跳过。"
     },
     "preferences": {
@@ -124,6 +124,7 @@
                 "custom": "自定义"
             },
             "secretLabel": "粘贴你的 {{name}} 密钥",
+            "secretLabelCustom": "粘贴服务商给你的密钥",
             "secretHint": "密钥只保存在这台电脑上",
             "ollamaLabel": "本机 Ollama 地址",
             "ollamaHint": "不需要密钥，断网也能用",

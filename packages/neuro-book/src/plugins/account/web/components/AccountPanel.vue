@@ -77,7 +77,8 @@ const problem = computed((): string | null => {
         </template>
 
         <template v-else>
-            <p class="account-panel__title">{{ text('panel.signedOut.title') }}</p>
+            <!-- 引导的登录步骤自己有大标题，面板里不再重复一遍 -->
+            <p v-if="variant === 'popover'" class="account-panel__title">{{ text('panel.signedOut.title') }}</p>
             <p class="account-panel__detail">{{ text('panel.signedOut.detail') }}</p>
             <div class="account-panel__actions">
                 <Button variant="primary" size="sm" :loading="view.starting" data-account-login @click="emit('login')">{{ text('panel.signIn') }}</Button>

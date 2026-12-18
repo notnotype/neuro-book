@@ -40,7 +40,7 @@
         }
     },
     "account": {
-        "heading": "Sign in (optional)",
+        "heading": "Sign in to NeuroBook",
         "none": "Account sign-in is not available in this version. You can skip this step."
     },
     "preferences": {
@@ -124,6 +124,7 @@
                 "custom": "Custom"
             },
             "secretLabel": "Paste your {{name}} key",
+            "secretLabelCustom": "Paste the key your provider gave you",
             "secretHint": "The key stays on this computer",
             "ollamaLabel": "Local Ollama address",
             "ollamaHint": "No key needed, works offline",

@@ -99,6 +99,7 @@ const chooseAppearance = (id: string): void => emit("change", {key: "appearance"
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: var(--space-5);
     text-align: center;
 }
@@ -114,8 +115,8 @@ const chooseAppearance = (id: string): void => emit("change", {key: "appearance"
 
 .step-appearance__themes {
     display: grid;
-    /* 正文宽时一行五张左右，窄屏两张。 */
-    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    /* 张数不多时撑满一行（正文宽时五张一行），窄屏两张。 */
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
     gap: var(--space-3);
     width: 100%;
 }
@@ -165,8 +166,8 @@ const chooseAppearance = (id: string): void => emit("change", {key: "appearance"
 }
 
 .step-appearance__thumb--scheme {
-    width: 72px;
-    height: 46px;
+    width: 104px;
+    height: 66px;
 }
 
 .step-appearance__thumb img {
