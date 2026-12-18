@@ -2,7 +2,7 @@
  * 首次引导（docs/specs/onboarding/first-run.md）：生产构建的后端与前端，本机 Chrome，浏览器里（没有桌面壳）走五步。
  * 每个用例一个新的状态根，书架上放一部作品：像升级前已在用的用户，“看过引导”的记录照样没有。
  * 夹具缺省关掉自动弹出（`NBOOK_ONBOARDING=off`），这里传空串打开。外框尺寸零变化是核心验收：每步、每个子状态都量宽高。
- * 桌面壳里的几行（快捷方式、终端、托盘）在 `desktop-first-run.e2e.ts`。
+ * 桌面壳里的几行（快捷方式、终端、托盘）在 `onboarding-desktop.e2e.ts`。
  */
 
 import {randomUUID} from "node:crypto";
