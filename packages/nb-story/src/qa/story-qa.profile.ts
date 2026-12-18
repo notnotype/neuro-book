@@ -1,12 +1,12 @@
 /**
  * 作答 Agent 的 Profile，nb-harness 新内核的写法（docs/specs/story/qa.md 输出 1、9、41）：版本 5。
  *
- * 与版本 4（nb-profile 的写法，已删除；它渲染出的系统提示词冻结在 tests/fixtures/story-qa-system-v4.json）的差别只有三处：系统提示词的文字与它逐字相同；位置提醒不再是
+ * 与版本 4（nb-profile 的写法，已删除；它渲染出的系统提示词冻结在 tests/fixtures/story-qa-system-v4.json）相比：系统提示词的文字与它逐字相同；位置提醒不再是
  * 用户消息加 `meta` 条目，而是本 Profile 自己的对话事件 `story.qa/position`（模型看到提醒原文、界面显示成一条“系统提醒”）；
- * `compaction: false`（旧引擎本来就不压缩）。版本 4 的对话迁移之后只能查看：内核按会话里记的 Profile 版本认，续问要版本一致。
+ * 另有 `compaction: false`（旧引擎本来就不压缩）。版本 4 的对话迁移之后只能查看：内核按会话里记的 Profile 版本认，续问要版本一致。
  *
  * 作答方式按对话二选一（`initial.answer`）：`answer` 工具是可选的，由宿主按书的特性与作答方式决定声明不声明
- * （`tools.ts` 的 `storyQaTools`）。全读的原文不进 `initial`（会话头会整份存下 `initial`），由引擎放在第一条用户输入里。
+ * （`tools.ts` 的 `storyQaTools`）。全读的原文不进 `initial`（`initial` 整份写进日志第一批事件里的 `sessionCreated`），由引擎放在第一条用户输入里。
  */
 
 import {defineProfile, conv, type AnyProfile} from "@notnotype/nb-harness/kernel/contracts";

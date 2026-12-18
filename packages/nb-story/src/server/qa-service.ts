@@ -39,6 +39,9 @@ import {envHas, startupEnv, startupKeyReady} from "../platform/startup-env";
 import {configCatalog, modelOf, resolveQaModel} from "../qa/harness-model";
 import {probeModel} from "../qa/probe";
 
+/** 一问一条的旧记录（`log` 为 null）当时没有会话日志，网页只显示记录本身。 */
+const NO_SESSION_LOG = "这是旧形状的记录，当时没有会话日志，只显示问答本身";
+
 export type QaServiceOutcome<M extends QaMethod> = {ok: true; value: ViewerResult<M>} | {ok: false; error: {code: StoryErrorCode | QaErrorCode; message: string}};
 
 export interface QaSubscription {
@@ -433,7 +436,10 @@ export function createQaService(options: QaServiceOptions): QaService {
         try {
             const read = await records.getWithLog(params.id, generation);
             conversation = read.conversation;
-            if (read.log.ok) parsed = parseSessionLog(read.log.jsonl);
+            // 一问一条的旧记录（`log` 为 null）只按记录显示：记录旁那份旧格式日志不迁移（迁移报“无日志”），读出来再提示
+            // 迁移命令，用户跑完仍是同一句，所以不看它。
+            if (conversation.log === null) unread = NO_SESSION_LOG;
+            else if (read.log.ok) parsed = parseSessionLog(read.log.jsonl);
             else unread = read.log.problem;
         } catch (error) {
             if (run === undefined || !(error instanceof StoryError && error.code === "qa_record_not_found")) throw error;

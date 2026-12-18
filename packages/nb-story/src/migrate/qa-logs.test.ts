@@ -18,7 +18,7 @@ import {askQuestion, changePosition, continuationProblem} from "../qa/engine";
 import {parseSessionLog} from "../qa/session-log";
 import {openTestBook, type TestBook} from "../../testing/api";
 import {answerCall, askScripted, call, testConfig, type Step} from "../../testing/qa";
-import {checkConvertedLog, convertLegacyLog, type ConvertedLog} from "./qa-logs";
+import {checkConvertedLog, convertLegacyLog, semanticsProblem, type ConvertedLog} from "./qa-logs";
 
 const FIXTURES = join(import.meta.dir, "..", "..", "tests", "fixtures", "legacy-qa-logs");
 
@@ -175,6 +175,19 @@ describe("旧会话日志的转换", () => {
         const item = fixture("graph-structured");
         expect(converted(item).jsonl).toBe(converted(item).jsonl);
     });
+
+    test("交过卷的运行收成 finished，result 是那次 answer 调用的参数；没交卷的是 completed 且没有 result", () => {
+        const events = converted(fixture("graph-structured")).events;
+        const answers = events.filter(event => event.type === "toolStarted" && (event.data as {tool: string}).tool === "story.answer").map(event => (event.data as {args: unknown}).args);
+        const ends = events.filter(event => event.type === "runEnded").map(event => event.data as {reason: string; result?: {via: string; tool: string; value: unknown; valid: boolean}});
+        expect(answers.length).toBe(2);
+        expect(ends.map(end => end.reason)).toEqual(["finished", "finished"]);
+        expect(ends.map(end => end.result)).toEqual(answers.map(value => ({via: "tool", tool: "story.answer", value, valid: true})));
+
+        const spoken = converted(fixture("markdown-recheck")).events.filter(event => event.type === "runEnded").map(event => event.data as {reason: string; result?: unknown});
+        expect(spoken.map(end => end.reason)).toEqual(["completed", "completed"]);
+        expect(spoken.every(end => end.result === undefined)).toBe(true);
+    });
 });
 
 /** 手写一份旧日志：会话快照加若干条目，seq 与时间按顺序补上。 */
@@ -232,6 +245,37 @@ describe("开口前就结束的运行（缺密钥、开口前停止）", () => {
         expect(unmarked.events.map(event => event.type)).toEqual(result.events.map(event => event.type));
         expect(unmarked.conversation.turns.map(turn => turn.logFrom)).toEqual(result.conversation.turns.map(turn => turn.logFrom));
     });
+
+    test("复查在开口前被取消：第一次运行照常收成 completed，复查是同一轮的第二次运行（带 payload.check）并收成 aborted；与新引擎同一情形的画法一致", async () => {
+        const first = {kind: "agent_message", message: {role: "assistant", content: [{type: "text", text: "她是地狱猫（38.55、38.56）。"}], stopReason: "stop", provider: "test", model: "scripted"}};
+        const jsonl = legacyLog([userMessage("她是谁？"), first, usageLine, {kind: "meta", key: "nb-story.reply-check", value: {unverified: ["38.56"]}}, {kind: "run_end", stopReason: "aborted", error: null}]);
+        const conversation = legacyConversation([{question: "她是谁？", logFrom: 1}]);
+        const result = convertLegacyLog(jsonl, {conversation});
+        if (!result.ok) throw new Error(result.problem);
+        expect(await checkConvertedLog(result)).toBeNull();
+
+        const runs = result.events.filter(event => event.type === "runEnded").map(event => (event.data as {reason: string}).reason);
+        expect(runs).toEqual(["completed", "aborted"]);
+        const inputs = result.events.filter(event => event.type === "input").map(event => event.data as {payload?: {check: string[]}});
+        expect(inputs.map(input => input.payload)).toEqual([undefined, {check: ["38.56"]}]);
+        // 复查运行属于同一轮：记录里只有一轮，logFrom 指向会话开头。
+        expect(result.conversation.turns.map(turn => turn.logFrom)).toEqual([1]);
+
+        const mine = drawn(result.events);
+        expect(mine.problems).toEqual([]);
+        // 第一次回复完整留着（done），复查那一轮标成已停止（stopped）；复查的提问照常显示。
+        const assistants = mine.messages.filter(message => (message as {kind: string}).kind === "assistant") as {status: string; text: string}[];
+        expect(assistants.map(message => message.status)).toEqual(["done", "stopped"]);
+        expect(assistants[0]!.text).toBe("她是地狱猫（38.55、38.56）。");
+    });
+
+    test("复查的标记后面没有复查的运行（日志到此为止）：整份不转，给出原因", () => {
+        const first = {kind: "agent_message", message: {role: "assistant", content: [{type: "text", text: "答"}], stopReason: "stop", provider: "test", model: "scripted"}};
+        const jsonl = legacyLog([userMessage("问"), first, usageLine, {kind: "meta", key: "nb-story.reply-check", value: {unverified: ["1.1"]}}]);
+        const result = convertLegacyLog(jsonl, {conversation: legacyConversation([{question: "问", logFrom: 1}])});
+        expect(result.ok).toBe(false);
+        if (!result.ok) expect(result.problem).toMatch(/复查/);
+    });
 });
 
 describe("调用 id 按运行对上", () => {
@@ -263,6 +307,95 @@ describe("读不懂的旧日志整份不转，给出原因", () => {
             const result = convertLegacyLog(jsonl, {conversation});
             expect(result.ok).toBe(false);
             if (!result.ok) expect(result.problem).toMatch(problem);
+        });
+    }
+});
+
+describe("语义层校验会拦下标错的收口", () => {
+    const good = (): LogEvent[] => structuredClone(converted(fixture("graph-structured")).events) as LogEvent[];
+    const recheck = (): LogEvent[] => structuredClone(converted(fixture("markdown-recheck")).events) as LogEvent[];
+    const first = (events: LogEvent[], type: string): LogEvent => events.find(event => event.type === type)!;
+    const data = (event: LogEvent): Record<string, unknown> => event.data as Record<string, unknown>;
+
+    test("转换器自己的输出通过", () => {
+        for (const scenario of Object.keys(REPLAYS)) expect(semanticsProblem(converted(fixture(scenario)).events)).toBeNull();
+    });
+
+    const bad: [string, () => LogEvent[], RegExp][] = [
+        ["轮的开始落在运行之外", () => good().filter(event => event.type !== "runStarted"), /运行之外|不在一轮/],
+        ["一次运行里开了两轮", () => {
+            const events = good();
+            const index = events.findIndex(event => event.type === "turnStarted");
+            events.splice(index + 1, 0, structuredClone(events[index]!));
+            return events;
+        }, /不止一轮/],
+        ["缺轮的收口", () => good().filter(event => event.type !== "turnEnded"), /没有轮的收口|轮收口/],
+        ["轮收口了两次", () => {
+            const events = good();
+            const index = events.findIndex(event => event.type === "turnEnded");
+            events.splice(index + 1, 0, structuredClone(events[index]!));
+            return events;
+        }, /不止一次/],
+        ["轮的收口原因与运行不一致", () => {
+            const events = good();
+            data(first(events, "turnEnded")).reason = "aborted";
+            return events;
+        }, /不一致/],
+        ["交过卷的运行收成没交卷的 completed", () => {
+            const events = good();
+            const end = data(first(events, "runEnded"));
+            end.reason = "completed";
+            delete end.result;
+            return events;
+        }, /交过卷/],
+        ["没交卷却收成 completed 又带着结果", () => {
+            const events = recheck();
+            data(first(events, "runEnded")).result = {via: "tool", tool: "story.answer", value: {}, valid: true};
+            return events;
+        }, /没有交卷，却带着结果/],
+        ["收成交卷却没有结果", () => {
+            const events = good();
+            delete data(first(events, "runEnded")).result;
+            return events;
+        }, /没有收尾工具的结果/],
+        ["收成交卷但运行里没有通过的收尾调用", () => {
+            const events = recheck();
+            const end = data(first(events, "runEnded"));
+            end.reason = "finished";
+            end.result = {via: "tool", tool: "story.answer", value: {}, valid: true};
+            return events;
+        }, /没有通过的/],
+        ["中断了没记是谁停的", () => {
+            const events = converted(fixture("aborted")).events.map(event => structuredClone(event)) as LogEvent[];
+            delete data(events.findLast(event => event.type === "runEnded" && data(event).reason === "aborted")!).stoppedBy;
+            return events;
+        }, /是谁停的/],
+        ["已经说完的运行被收成中断", () => {
+            const events = recheck();
+            const end = data(first(events, "runEnded"));
+            end.reason = "aborted";
+            end.stoppedBy = {kind: "user"};
+            const turn = data(first(events, "turnEnded"));
+            turn.reason = "aborted";
+            return events;
+        }, /已经说完/],
+        ["出错了没记归类", () => {
+            const events = converted(fixture("failed")).events.map(event => structuredClone(event)) as LogEvent[];
+            delete data(events.findLast(event => event.type === "runEnded")!).error;
+            return events;
+        }, /归类/],
+        ["复查输入出现在第一次运行里", () => {
+            const events = recheck();
+            data(first(events, "input")).payload = {check: ["1.1"]};
+            return events;
+        }, /复查的输入前面没有/],
+        ["调用没有结果", () => good().filter(event => event.type !== "toolResult"), /条结果/],
+        ["运行缺输入", () => good().filter(event => event.type !== "input"), /不在一轮里|没有轮与输入/],
+        ["最后一次运行没有收口", () => good().slice(0, -1), /没有收口/],
+    ];
+    for (const [name, make, problem] of bad) {
+        test(name, () => {
+            expect(semanticsProblem(make())).toMatch(problem);
         });
     }
 });

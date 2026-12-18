@@ -26,7 +26,7 @@ function actionOf(first: string | undefined, second: string | undefined, apply: 
 const STATUS_TEXT: Record<MigrateStatus, string> = {"migratable": "可迁移", "migrated": "已迁移", "already-migrated": "已是新格式", "no-log": "无日志", "failed": "失败"};
 
 function migrateText(report: MigrateReport): string {
-    const lines = report.books.flatMap(book => book.conversations.map(item => `${book.book}  ${item.id}  ${STATUS_TEXT[item.status]}${item.problem === undefined ? "" : `：${item.problem}`}`));
+    const lines = report.books.flatMap(book => (book.problem === undefined ? book.conversations.map(item => `${book.book}  ${item.id}  ${STATUS_TEXT[item.status]}${item.problem === undefined ? "" : `：${item.problem}`}`) : [`${book.book}  ${STATUS_TEXT.failed}：${book.problem}`]));
     const counts = (Object.keys(STATUS_TEXT) as MigrateStatus[]).filter(status => report.counts[status] > 0).map(status => `${STATUS_TEXT[status]} ${report.counts[status]}`);
     lines.push(counts.length === 0 ? "没有问答记录" : `共 ${report.books.reduce((sum, book) => sum + book.conversations.length, 0)} 个对话：${counts.join("，")}`);
     if (!report.apply && report.counts.migratable > 0) lines.push("加 --apply 迁移；旧日志备份在书目录的 qa/legacy-logs/ 下");

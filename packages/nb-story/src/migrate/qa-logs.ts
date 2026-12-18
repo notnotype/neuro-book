@@ -36,9 +36,10 @@ import {join} from "node:path";
 import {closeSession, createMemoryStore, openSession, systemClock} from "@notnotype/nb-harness/kernel";
 import {LOG_FORMAT, type ContentBlock, type JsonValue, type LogEvent, type ModelPort, type SessionEnv, type SessionHeader, type ToolCall, type Usage} from "@notnotype/nb-harness/kernel/contracts";
 
-import {systemErrorCode} from "../core/errors";
+import {StoryError, systemErrorCode} from "../core/errors";
 import type {Library} from "../core/library";
 import {LEGACY_LOGS_DIR, QaRecords, type QaConversation, type QaTurn} from "../core/qa-records";
+import {recheckMessage} from "../qa/rules";
 import {parseSessionLog, sessionLogJsonl} from "../qa/session-log";
 import {createPositionChannel, STORY_QA_POSITION_EVENT, STORY_QA_PROFILE_ID, storyQaProfile} from "../qa/story-qa.profile";
 import {ANSWER_TOOL_ID} from "../qa/tools";
@@ -434,16 +435,26 @@ function convert(jsonl: string, conversation: QaConversation): ConvertedLog {
                 break;
             case "run_end": {
                 const ended = isRecord(line.raw.error) ? line.raw.error : null;
-                if (startsTurn(line)) {
-                    closeRun(null);
-                    const turn = conversation.turns[spans.length];
-                    if (turn === undefined) fail(`${where}开口前结束的运行多于记录的轮数`);
-                    run = startRun(line, {text: turn.question}, true);
-                    // 缺密钥这类在请求前失败的：内核同样记一条失败的请求，错误的原文只留在这里（`runEnded` 只记归类）。
+                // 缺密钥这类在请求前失败的：内核同样记一条失败的请求，错误的原文只留在这里（`runEnded` 只记归类）。
+                const failedBeforeOpen = (): void => {
                     if (line.raw.stopReason === "error" && ended !== null) {
                         request += 1;
                         log.write({type: "modelFailed", kind: "ctrl", scope: "path", at: line.at, data: {request, kind: typeof ended.kind === "string" ? ended.kind : "local", ...(typeof ended.status === "number" ? {status: ended.status} : {}), ...(typeof ended.message === "string" ? {message: ended.message} : {}), usage: usageOf(null, true)}});
                     }
+                };
+                if (recheck !== null) {
+                    // 第一次回复之后、复查开口之前就取消（旧引擎这时只写一条 `run_end`，没有复查的用户消息）：第一次运行照常收口，
+                    // 复查是同一轮的第二次运行，输入照新引擎的写法带 `payload.check`，随即按这条 `run_end` 收口。
+                    closeRun(null);
+                    run = startRun(line, {text: recheckMessage(recheck), payload: {check: recheck}}, false);
+                    recheck = null;
+                    failedBeforeOpen();
+                } else if (startsTurn(line)) {
+                    closeRun(null);
+                    const turn = conversation.turns[spans.length];
+                    if (turn === undefined) fail(`${where}开口前结束的运行多于记录的轮数`);
+                    run = startRun(line, {text: turn.question}, true);
+                    failedBeforeOpen();
                 } else log.mark(line.seq);
                 closeRun(line);
                 break;
@@ -483,6 +494,7 @@ function convert(jsonl: string, conversation: QaConversation): ConvertedLog {
         }
     }
     if (reminder !== null) fail("最后一条位置提醒后面没有位置改动");
+    if (recheck !== null) fail("出处复查的标记后面没有复查的运行");
     closeRun(null);
     log.finish();
 
@@ -496,52 +508,120 @@ function convert(jsonl: string, conversation: QaConversation): ConvertedLog {
     });
     const {log: _log, ...rest} = conversation;
     const events = log.events;
-    checkSemantics(events);
+    const problem = semanticsProblem(events);
+    if (problem !== null) fail(problem);
     return {ok: true, header, events, jsonl: sessionLogJsonl(header, events), seqMap: log.seqMap, conversation: {...rest, turns}};
 }
 
 /**
- * 语义层的自查：网页的 transcript 依赖的不变量（每个调用恰有一条结果、每次运行有轮与输入并且收了口、位置事件带显示信息）。
- * 合成的规则本来就保证它们；这里兜底，规则改错时报原因而不是存下一份画不出来的日志。
+ * 语义层的自查：网页的 transcript 依赖的不变量。每个调用恰有一条结果；每次运行有轮与输入、有一对成对的 `turnEnded` 与
+ * `runEnded`；收口的原因与运行里发生的事一致（照真实内核的收口：交过卷的运行是 `finished` 且带 `result`，没交卷的
+ * 正常结束是 `completed`，用户中止是 `aborted` 加 `stoppedBy`，出错是 `error` 加归类；轮的收口原因与运行同类）；
+ * 位置事件带显示信息。合成的规则本来就保证它们；这里兜底，规则改错时报原因而不是存下一份画不出来的日志。导出给测试喂坏序列用。
+ * 返回第一处不对的原因，都对返回 null。
  */
+export function semanticsProblem(events: readonly LogEvent[]): string | null {
+    try {
+        checkSemantics(events);
+        return null;
+    } catch (error) {
+        if (error instanceof Unconvertible) return error.message;
+        throw error;
+    }
+}
+
 function checkSemantics(events: readonly LogEvent[]): void {
     /**
      * 调用按一次运行核对：有的服务商的调用 id 按序号生成（`call_0`），每轮都会重复；网页按 callId 往回找最近的调用，
      * 跨运行重复不碍事，同一次运行里重复就对不上了。
      */
-    let open: {runId: string; turn: boolean; input: boolean; calls: Map<string, number>} | null = null;
+    interface Open {
+        readonly runId: string;
+        /** `turnStarted` 的 turnId；还没有为 null。 */
+        turnId: string | null;
+        /** `turnEnded` 的收口原因；还没有为 null。 */
+        turnReason: string | null;
+        input: boolean;
+        /** 这次运行的输入带 `payload.check`（出处复查）。 */
+        check: boolean;
+        /** 通过的收尾调用的结果有几条。 */
+        answered: number;
+        /** 最后一条回复说完了（stop、length）而且后面没有别的模型动静。 */
+        spoke: boolean;
+        readonly calls: Map<string, number>;
+    }
+    let open: Open | null = null;
+    /** 之前有运行收了口：复查要接在同一轮的第一次运行之后。 */
+    let runsEnded = 0;
     for (const event of events) {
         const data = event.data as Record<string, unknown>;
         switch (event.type) {
             case "runStarted":
                 if (open !== null) fail(`运行 ${open.runId} 没有收口就开始了下一次`);
-                open = {runId: data.runId as string, turn: false, input: false, calls: new Map()};
+                open = {runId: data.runId as string, turnId: null, turnReason: null, input: false, check: false, answered: 0, spoke: false, calls: new Map()};
                 break;
             case "turnStarted":
-                if (open !== null) open.turn = true;
+                if (open === null) fail("一轮开始在运行之外");
+                if (open.turnId !== null) fail(`运行 ${open.runId} 里开了不止一轮`);
+                open.turnId = data.turnId as string;
                 break;
-            case "input":
-                if (open === null || !open.turn) fail("用户输入不在一轮里");
+            case "input": {
+                if (open === null || open.turnId === null) fail("用户输入不在一轮里");
+                const payload = data.payload as {check?: unknown} | undefined;
                 open.input = true;
+                open.check = payload?.check !== undefined;
+                if (open.check && runsEnded === 0) fail("出处复查的输入前面没有第一次运行");
                 break;
+            }
             case "assistant":
                 if (open === null) fail("回复不在一次运行里");
                 for (const call of data.toolCalls as ToolCall[]) {
                     if (open.calls.has(call.id)) fail(`调用 id ${call.id} 在一次运行里重复`);
                     open.calls.set(call.id, 0);
                 }
+                open.spoke = data.stopReason !== "tool";
+                break;
+            case "modelFailed":
+                if (open === null) fail("失败的请求不在一次运行里");
+                open.spoke = false;
                 break;
             case "toolResult": {
                 const count = open?.calls.get(data.callId as string);
                 if (open === null || count === undefined) fail(`工具结果 ${String(data.callId)} 没有对应的调用`);
                 open.calls.set(data.callId as string, count + 1);
+                if (data.tool === ANSWER_TOOL_ID && data.status === "ok") open.answered += 1;
                 break;
             }
-            case "runEnded":
+            case "turnEnded":
+                if (open === null || open.turnId !== data.turnId) fail(`第 ${event.seq} 条的轮收口对不上正在进行的轮`);
+                if (open.turnReason !== null) fail(`运行 ${open.runId} 的轮收口了不止一次`);
+                open.turnReason = data.reason as string;
+                break;
+            case "runEnded": {
                 if (open === null || open.runId !== data.runId || !open.input) fail(`运行 ${String(data.runId)} 的开头没有轮与输入`);
                 for (const [callId, count] of open.calls) if (count !== 1) fail(`调用 ${callId} 有 ${count} 条结果`);
+                if (open.turnReason === null) fail(`运行 ${open.runId} 没有轮的收口`);
+                const reason = data.reason as string;
+                // 轮的收口与运行同类：交过卷的运行，轮收在 completed。
+                const expected = reason === "finished" ? "completed" : reason;
+                if (open.turnReason !== expected) fail(`运行 ${open.runId} 的轮收口原因（${open.turnReason}）与运行的（${reason}）不一致`);
+                if (reason === "finished") {
+                    const result = data.result as {tool?: unknown; valid?: unknown} | undefined;
+                    if (result === undefined || result.tool !== ANSWER_TOOL_ID || result.valid !== true) fail(`运行 ${open.runId} 收成交卷，却没有收尾工具的结果`);
+                    if (open.answered === 0) fail(`运行 ${open.runId} 收成交卷，却没有通过的 ${ANSWER_TOOL_ID} 调用`);
+                } else if (reason === "completed") {
+                    if (data.result !== undefined) fail(`运行 ${open.runId} 没有交卷，却带着结果`);
+                    if (open.answered > 0) fail(`运行 ${open.runId} 交过卷，却收成没交卷的结束`);
+                } else if (reason === "aborted" || reason === "error") {
+                    // 说完了的运行已经正常结束：后面不会再有中断或出错（那是把别的运行的收口记在它头上了）。
+                    if (open.spoke) fail(`运行 ${open.runId} 已经说完，却收成 ${reason}`);
+                    if (reason === "aborted" && (data.stoppedBy as {kind?: unknown} | undefined)?.kind !== "user") fail(`运行 ${open.runId} 中断了却没记是谁停的`);
+                    if (reason === "error" && typeof (data.error as {kind?: unknown} | undefined)?.kind !== "string") fail(`运行 ${open.runId} 出错了却没记归类`);
+                } else fail(`运行 ${open.runId} 的收口原因读不懂（${reason}）`);
                 open = null;
+                runsEnded += 1;
                 break;
+            }
             case STORY_QA_POSITION_EVENT:
                 if (event.display === undefined) fail("位置事件没有显示信息");
                 break;
@@ -603,6 +683,8 @@ export interface MigrateConversationReport {
 export interface MigrateBookReport {
     readonly book: string;
     readonly conversations: readonly MigrateConversationReport[];
+    /** 这本书整本没能处理的原因（缺省遍历时它在中途被删、格式不认识）；有它时 `conversations` 为空，计作一个失败。 */
+    readonly problem?: string;
 }
 
 export interface MigrateReport {
@@ -624,9 +706,20 @@ export async function migrateQaLogs(options: {readonly library: Library; readonl
     const books: MigrateBookReport[] = [];
     const counts: Record<MigrateStatus, number> = {"migratable": 0, "migrated": 0, "already-migrated": 0, "no-log": 0, "failed": 0};
     for (const bookId of bookIds) {
-        const {generation} = await library.readMeta(bookId);
+        let generation: string;
+        let listed: Awaited<ReturnType<QaRecords["list"]>>;
+        try {
+            ({generation} = await library.readMeta(bookId));
+            listed = await new QaRecords(library, bookId).list(generation);
+        } catch (error) {
+            // 书在 `listBooks` 之后、读它之前被别处删了：这本记成失败，别的书照常处理，报告照常交出。
+            if (!(error instanceof StoryError)) throw error;
+            books.push({book: bookId, conversations: [], problem: error.message});
+            counts.failed += 1;
+            continue;
+        }
+        const {records: conversations, broken} = listed;
         const records = new QaRecords(library, bookId);
-        const {records: conversations, broken} = await records.list(generation);
         const reports: MigrateConversationReport[] = [];
         for (const conversation of [...conversations].reverse()) reports.push(await migrateOne({library, bookId, records, conversation, apply}));
         for (const item of broken) reports.push({id: item.id, status: "failed", problem: `记录损坏（${item.problem}）`});
@@ -653,6 +746,13 @@ async function migrateOne(input: {library: Library; bookId: string; records: QaR
     if (checked !== null) return failed(checked);
     if (!apply) return {id, status: "migratable"};
     try {
+        // 写之前先过书库的写门禁（书还在、这一代、书库与书的格式认识）：`save` 也会查，但那在备份之后，格式不认识的书库
+        // 会先落下一份没人引用的备份。
+        await library.writableBook(bookId, conversation.generation);
+    } catch (error) {
+        return failed(error instanceof StoryError ? error.message : `书库写不了（${systemErrorCode(error) ?? (error instanceof Error ? error.message : String(error))}）`);
+    }
+    try {
         await backUp(join(library.bookDir(bookId), "qa"), conversation.log.file, read.jsonl);
     } catch (error) {
         return failed(`备份旧日志失败（${systemErrorCode(error) ?? (error instanceof Error ? error.message : String(error))}）`);
@@ -665,6 +765,9 @@ async function migrateOne(input: {library: Library; bookId: string; records: QaR
 /**
  * 把旧日志复制到 `qa/legacy-logs/<file>`：先写临时名再改名，读回与刚读到的内容比对。备份已在（上次迁移备份后保存失败）且
  * 内容相同就沿用；不同时不覆盖，按失败报告，留给人看。目录不递归建：书目录被删时不重新造出它。
+ *
+ * 已知限制：旧格式的对话不能续问也不能改位置，唯一可能同时写它的是 `qa rm`。`rm` 恰好在这里的 rename 之前删掉记录与旧日志时，
+ * 备份随后落盘，`save` 报冲突；记录已经不在，没有对话 id 可以再 `rm`，这份备份会留在 `qa/legacy-logs/`，要手动清理。
  */
 async function backUp(qaDir: string, file: string, jsonl: string): Promise<void> {
     const dir = join(qaDir, LEGACY_LOGS_DIR);

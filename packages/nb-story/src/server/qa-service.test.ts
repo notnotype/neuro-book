@@ -5,7 +5,8 @@
  */
 
 import {afterEach, describe, expect, test} from "bun:test";
-import {writeFile} from "node:fs/promises";
+import {readdirSync, readFileSync} from "node:fs";
+import {mkdir, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import type {ModelPort} from "@notnotype/nb-harness/kernel/contracts";
@@ -13,6 +14,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import type {QaFrame} from "../contract/contract";
 import {newQaRecordId, QaRecords} from "../core/qa-records";
+import {migrateQaLogs} from "../migrate/qa-logs";
 import {LEGACY_LOG_PROBLEM} from "../qa/session-log";
 import {call, scriptedModel, testConfig, TEST_KEY_ENV} from "../../testing/qa";
 import {openTestBook, type TestBook} from "../../testing/api";
@@ -177,5 +179,33 @@ describe("qa.get 的日志与能否续问", () => {
         if (!legacyGot.ok) throw new Error(legacyGot.error.message);
         expect(legacyGot.value.log).toEqual({ok: false, problem: LEGACY_LOG_PROBLEM});
         expect(legacyGot.value.continuable).toMatchObject({ok: false, reason: expect.stringContaining("早先版本")});
+    });
+
+    test("一问一条的旧记录（没有会话日志）：旁边即使有旧格式日志也不读、不提示迁移，迁移也报无日志，不会形成“照提示迁移、提示照旧”的死循环", async () => {
+        const book = await openTestBook("qa-service-one-question");
+        cleanups.push(() => book.close());
+        const service = await setup(book, scriptedModel([]).models);
+        const {generation} = await book.api.openBook("fox");
+        const id = newQaRecordId(new Date("2026-10-01T10:00:00Z"));
+        const at = new Date().toISOString();
+        const qaDir = join(book.library, "fox", "qa");
+        await mkdir(qaDir, {recursive: true});
+        // 一问一条的形状：对话记录去掉 reply 与 logFrom，字段直接摊在记录上（qa.md 输出 15）。
+        const dir = join(import.meta.dir, "..", "..", "tests", "fixtures", "legacy-qa-logs", "graph-structured");
+        const recordFile = readdirSync(dir).find(name => name.endsWith(".json") && name !== "scenario.json")!;
+        const fixture = JSON.parse(readFileSync(join(dir, recordFile), "utf8")) as {at: unknown; mode: string; turns: {reply?: unknown; logFrom?: unknown}[]};
+        const {reply: _reply, logFrom: _logFrom, ...turn} = fixture.turns[0]!;
+        await writeFile(join(qaDir, `${id}.json`), JSON.stringify({id, book: "fox", generation, at: fixture.at, mode: fixture.mode, ...turn}));
+        await writeFile(join(qaDir, `${id}.session.jsonl`), `${JSON.stringify({kind: "session_snapshot", seq: 1, at, profile: {key: "story-qa", version: "1"}, initial: {}, tools: []})}\n`);
+
+        const got = await service.call("qa.get", {book: "fox", id});
+        if (!got.ok) throw new Error(got.error.message);
+        expect(got.value.record).toMatchObject({turns: [{question: expect.any(String)}]});
+        expect(got.value.log).toMatchObject({ok: false, problem: expect.stringContaining("没有会话日志")});
+        expect(JSON.stringify(got.value.log)).not.toContain("qa migrate");
+        expect(got.value.continuable).toMatchObject({ok: false, reason: expect.stringContaining("只能查看")});
+
+        const report = await migrateQaLogs({library: book.api.library, apply: true});
+        expect(report.books.flatMap(item => item.conversations)).toEqual([{id, status: "no-log"}]);
     });
 });

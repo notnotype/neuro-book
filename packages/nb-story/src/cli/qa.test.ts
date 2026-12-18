@@ -8,7 +8,10 @@ import {createHash} from "node:crypto";
 import {copyFile, mkdir, readdir, readFile, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import {StoryError} from "../core/errors";
+import {Library as StoryLibrary, type BookMeta} from "../core/library";
 import {LEGACY_LOGS_DIR, newQaRecordId, type QaConversation} from "../core/qa-records";
+import {migrateQaLogs} from "../migrate/qa-logs";
 import {createQaService} from "../server/qa-service";
 import {openTestBook, type TestBook} from "../../testing/api";
 import {main} from "./main";
@@ -181,6 +184,39 @@ describe("nbstory qa migrate", () => {
         expect(await readFile(join(lib.qaDir, `${lib.ids["failed"]}.json`), "utf8")).toBe(recordBefore);
         expect(await readFile(join(lib.qaDir, clash), "utf8")).toBe(await readFile(join(FIXTURES, "failed", clash), "utf8"));
         expect(await readFile(join(lib.qaDir, LEGACY_LOGS_DIR, clash), "utf8")).toBe("别的内容\n");
+    });
+
+    test("书库格式不认识：--apply 在备份之前就报失败，书目录里什么都不写", async () => {
+        const lib = await legacyLibrary("qa-migrate-unwritable");
+        await writeFile(join(lib.book.library, "library.json"), `${JSON.stringify({format: 999})}\n`);
+        const before = await snapshot(lib.qaDir);
+
+        const run = await nbstory(lib.book.library, ["qa", "migrate", "--apply", "--json"]);
+        expect(run.code).toBe(1);
+        const report = reportOf(run.stdout);
+        expect(report.counts).toMatchObject({"migrated": 0, "migratable": 0, "no-log": 1});
+        for (const scenario of SCENARIOS) expect(statusOf(report, lib.ids[scenario]!)).toMatchObject({status: "failed", problem: expect.stringContaining("书库格式")});
+        expect(await snapshot(lib.qaDir)).toEqual(before);
+        expect((await readdir(lib.qaDir)).includes(LEGACY_LOGS_DIR)).toBe(false);
+    });
+
+    test("缺省遍历每本书时，某本在中途被删：它记成失败，别的书照常迁移，报告照常交出", async () => {
+        const lib = await legacyLibrary("qa-migrate-book-vanished");
+        class VanishingLibrary extends StoryLibrary {
+            // 先列出一本随后就被删掉的书：`readMeta` 读它时已经不在了。
+            override async listBooks(): Promise<BookMeta[]> {
+                return [{id: "ghost"} as BookMeta, ...(await super.listBooks())];
+            }
+            override async readMeta(id: string): Promise<BookMeta> {
+                if (id === "ghost") throw new StoryError("book_not_found", "书 ghost 不存在");
+                return super.readMeta(id);
+            }
+        }
+        const report = await migrateQaLogs({library: new VanishingLibrary(lib.book.library), apply: true});
+        expect(report.books.map(item => item.book)).toEqual(["ghost", "fox"]);
+        expect(report.books[0]).toMatchObject({book: "ghost", conversations: [], problem: expect.stringContaining("ghost")});
+        expect(report.counts).toMatchObject({"migrated": 6, "failed": 2, "no-log": 1});
+        expect((await readdir(join(lib.qaDir, LEGACY_LOGS_DIR))).length).toBe(SCENARIOS.length);
     });
 
     test("用法：--apply 只给 migrate；migrate 不带记录 id", async () => {

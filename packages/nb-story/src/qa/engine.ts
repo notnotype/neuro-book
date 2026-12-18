@@ -461,6 +461,8 @@ function followLog(api: SessionApi, afterSeq: number, onEvents: (events: LogEven
         pending = null;
         for (const frame of frames) handle(frame);
     });
+    // 放弃（`abandon`）时没人等 `catchUp`：补读失败不能成为没人处理的 rejection；要等的人（`catchUp`）照样收到这个错。
+    ready.catch(() => undefined);
     return {
         async catchUp() {
             await ready;
