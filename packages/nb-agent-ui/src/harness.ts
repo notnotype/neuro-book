@@ -21,6 +21,7 @@
 
 import type {TextRef} from "@notnotype/nb-ui/text";
 
+import {modelErrorText} from "./cause";
 import {agentRef} from "./text";
 import type {AssistantMessageView, ContentBlockView, JsonValue, MessageView, RunView, ToolCallView, UsageView} from "./types";
 
@@ -98,21 +99,6 @@ function userBlocks(content: string | readonly unknown[]): ContentBlockView[] {
 }
 
 const RETRYABLE_ERRORS = new Set(["network", "rate_limit", "provider"]);
-const ERROR_KEYS = {
-    network: "harness.error.network",
-    rate_limit: "harness.error.rateLimit",
-    auth: "harness.error.auth",
-    quota: "harness.error.quota",
-    context_overflow: "harness.error.contextOverflow",
-    provider: "harness.error.provider",
-    local: "harness.error.local",
-} as const;
-
-/** 模型出错的类别（`ModelErrorKind`）对应的那句话；认不出的类别按 `local`。宿主在消息流之外写出错原因时用（例如子代理的收口结果）。 */
-export function modelErrorText(kind: string): TextRef {
-    return agentRef(kind in ERROR_KEYS ? ERROR_KEYS[kind as keyof typeof ERROR_KEYS] : ERROR_KEYS.local);
-}
-
 /**
  * 由日志条目合成的消息来自哪一条日志（它的 `seq`）；正在生成的临时消息（事件来的）为 null。宿主要把消息对到日志
  * 条目上时用它（例如 nb-story 按每轮在日志里的起点切分轮次），不要自己解析消息 id。

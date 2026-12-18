@@ -4,7 +4,7 @@
  * 生成，目录测试逐对核对；空回复与首事件超时的整句另在 `kernel.error.*`（见 `CODE_LINE_NAMES`）。错误块只写原因，不写“按回车继续”：错误块是历史，之后运行正常结束它仍在；下一步只在输入框占位里写。
  */
 
-import type {Text} from "@notnotype/nb-ui/text";
+import type {Text, TextRef} from "@notnotype/nb-ui/text";
 
 import {agentRef, type AgentTextKey} from "./text";
 import type {Cause} from "./types";
@@ -64,4 +64,23 @@ export function causeLine(cause: Cause): Text {
     if (name === "emptyReply") return agentRef("kernel.error.emptyReply");
     if (name === "firstEventTimeout") return agentRef("kernel.error.firstEventTimeout");
     return agentRef(`harness.causeLine.${name}` as AgentTextKey, WITH_STATUS.has(name) && cause.status !== undefined ? {status: cause.status} : undefined);
+}
+
+/**
+ * 按模型出错的大类（`ModelErrorKind`）给的粗粒度整句（`harness.error.*`），不带状态码；有完整 `Cause` 的错误块用上面的 `causeLine`。
+ * 宿主只拿到类别字符串时（子代理的收口结果）才用这一张表。
+ */
+const ERROR_KEYS = {
+    network: "harness.error.network",
+    rate_limit: "harness.error.rateLimit",
+    auth: "harness.error.auth",
+    quota: "harness.error.quota",
+    context_overflow: "harness.error.contextOverflow",
+    provider: "harness.error.provider",
+    local: "harness.error.local",
+} as const;
+
+/** 模型出错的类别（`ModelErrorKind`）对应的那句话；认不出的类别按 `local`。宿主在消息流之外写出错原因时用（例如子代理的收口结果）。 */
+export function modelErrorText(kind: string): TextRef {
+    return agentRef(Object.hasOwn(ERROR_KEYS, kind) ? ERROR_KEYS[kind as keyof typeof ERROR_KEYS] : ERROR_KEYS.local);
 }
