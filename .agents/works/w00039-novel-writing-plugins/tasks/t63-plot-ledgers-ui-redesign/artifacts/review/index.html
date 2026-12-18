@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>伏笔账本长篇改进版 + 人物/知识点知情 + 二级秘密检查 · 精简版活原型评审（v2）</title>
+<title>抛弃旧 UI 的写作工作台蓝海三盲评 · W-1 / W-2 / W-3（v3）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
@@ -20,6 +20,21 @@
     background: var(--bg-panel, #fffcf5);
     border: 1px solid var(--divider, rgba(43,38,32,0.1));
     border-radius: 14px;
+  }
+  .tab-btn {
+    border: 1px solid var(--divider, rgba(43,38,32,0.14));
+    background: transparent;
+    color: var(--text-main, #2b2620);
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all .15s ease;
+  }
+  .tab-btn[data-active="true"] {
+    border-color: var(--accent-main, #076ce1);
+    background: color-mix(in srgb, var(--accent-main, #076ce1) 10%, var(--bg-panel, #fffcf5));
+    font-weight: 600;
   }
   .shot-card {
     background: var(--bg-panel, #fffcf5);
@@ -59,96 +74,215 @@
     display: none; align-items: center; justify-content: center; padding: 24px;
   }
   .modal-img-bg.open { display: flex; }
+  .pane-hidden { display: none; }
 </style>
 </head>
 <body data-nbdev-ui="custom">
-<main class="max-w-[1400px] mx-auto px-5 py-7 space-y-8">
+<main class="max-w-[1440px] mx-auto px-5 py-7 space-y-8">
   <header class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
     <div>
-      <h1 class="serif text-2xl font-semibold tracking-tight">剧情账本与知情做减法 · 精简版活原型评审（v2）</h1>
-      <p class="text-sm mt-1 opacity-70">已完整吸收 GPT 6.3 Astra 架构与作者体验审查结论：故事侧栏 5→3（因果网 / 章节编排 / 伏笔账本）+ 300+ 章长篇按节点等距短轨与工作台纸笺 + 人物/知识点知情页（透传剧情位置）+ 二级「全书秘密检查」问题清单（默认不摆大表）</p>
+      <h1 class="serif text-2xl font-semibold tracking-tight">抛弃一切旧 UI · 新一代写作工作台蓝海三盲评（v3）</h1>
+      <p class="text-sm mt-1 opacity-70">3 位独立 Agent 仅基于 NeuroBook 世界引擎内核（正文写作 / 设定与谁知道什么 / 章节编排 / 因果网 / 伏笔账本），彻底告别侧栏树与数据库列表，分别发明 3 套完全不同范式的直觉写作工作台</p>
     </div>
     <div class="flex flex-wrap gap-2 text-xs opacity-75">
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">侧栏 5→3 精简</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">320 章长篇压测</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">0 AI Slop / 4 主题</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">3 路完全独立盲评</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">0 列表后台感</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">18 张 2× 实机验收</span>
     </div>
   </header>
 
-  <!-- 1. 活原型直接试玩 -->
-  <section class="panel overflow-hidden">
-    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs opacity-75 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
-      <span>试玩路径：① 在<strong>伏笔账本</strong>点「12 处 / 第30章 ×4」展开短轨、点「还没埋」筛选、点一行呼出右滑工作台纸笺（试「+ 添加节点 / 移动章号影响提示 / 悬念答案跳转」）→ ② 点左侧人物<strong>星瑾</strong>看误信+来源同屏、切「回溯线」看知情变化、点秘密跳<strong>父母没有死</strong>看位置透传与「截至第30章 vs 后文已明说」→ ③ 点右上<strong>秘密检查</strong>看问题清单与按需 3 人轻对照</span>
-      <button class="btn-quiet" onclick="openFs('r2/t63-streamlined-v2.html', '剧情账本与知情精简版活原型（v2）')" data-nbdev-skip>全屏试玩</button>
+  <!-- 三方案一眼速览 -->
+  <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+    <div class="panel p-4 space-y-1.5 cursor-pointer" onclick="switchTab('w1')">
+      <div class="flex items-center justify-between">
+        <span class="font-semibold text-sm">W-1 · 语义缩放手稿空间</span>
+        <span class="text-xs opacity-60">正文为宇宙中心</span>
+      </div>
+      <p class="text-xs opacity-75 leading-relaxed">打开即纯净稿纸，正文里的「星瑾/魔偶/火漆印」点一下就在页边浮出此刻脑内知情笺；顶部像地图一样一键拉远缩放（<code>写正文 100% ↔ 纸页故事板 60% ↔ 因果星图 35% ↔ 伏笔丝带</code>）。</p>
     </div>
-    <div data-nbdev-embed="r2/t63-streamlined-v2.html" data-height="800"></div>
+    <div class="panel p-4 space-y-1.5 cursor-pointer" onclick="switchTab('w2')">
+      <div class="flex items-center justify-between">
+        <span class="font-semibold text-sm">W-2 · 导演编剧室空间故事桌</span>
+        <span class="text-xs opacity-60">空间桌面 + 实体彩绳</span>
+      </div>
+      <p class="text-xs opacity-75 leading-relaxed">把整部小说摊成编剧绘图桌：章节板与因果泳道合一、物理图钉「伏笔彩绳」与断头吊牌一眼揪坑、底部人物圆章直出「脑内透镜 + 同心知情圈层图」、双击章节铺纸沉浸写作。</p>
+    </div>
+    <div class="panel p-4 space-y-1.5 cursor-pointer" onclick="switchTab('w3')">
+      <div class="flex items-center justify-between">
+        <span class="font-semibold text-sm">W-3 · 叙事总谱 × 双轨写作剧场</span>
+        <span class="text-xs opacity-60">剪辑时间轴 + 总谱联动</span>
+      </div>
+      <p class="text-xs opacity-75 leading-relaxed">上方专注「写作剧场 / 因果织布机 / 世界设定集」，下方一条贯穿全书的三轨叙事总谱（章卷拍轨 + 伏笔跨章拱形弧线 + 人物/读者知情变色带），拖动游标或切回溯线，全盘瞬间同步翻转。</p>
+    </div>
   </section>
 
-  <!-- 2. 6 态实景验收 -->
-  <section class="space-y-3">
-    <h2 class="text-base font-semibold">4 大核心场景 6 态实机验收图（点图放大）</h2>
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/01-foreshadow-ledger-longform.webp','改进版 L-A 长篇伏笔账本：故事侧栏 5→3，320 章按节点等距短轨（12 处密集收纳 + 第30章 ×4 合并可展开），明确拆分「还没埋」与「待排回收」')">
-        <img src="r2/shots/01-foreshadow-ledger-longform.webp" alt="L-A 长篇伏笔账本" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">① L-A 长篇伏笔账本（320 章等距短轨 + 还没埋拆分）</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/02-foreshadow-drawer-workbench.webp','右滑无框纸笺工作台：按作者工作流排序（回收构想独立草稿 → 真实讲述记录与多标注提醒 → 悬念答案知识点与敏感物件），移除标注不删讲述')">
-        <img src="r2/shots/02-foreshadow-drawer-workbench.webp" alt="右滑无框纸笺工作台" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">② 右滑工作台纸笺（讲述挂载 + 悬念答案 + 敏感物件）</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/03-character-knowing-tab.webp','星瑾人物条目页「知道什么」分页：突出信错了/怀疑/忘了，误信句与消息来源（听刻薄的亲戚说·第7章）同屏显示，默认折叠 14 件不知道的秘密')">
-        <img src="r2/shots/03-character-knowing-tab.webp" alt="人物页知道什么分页" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">③ 人物页「知道什么」（误信+来源同屏 + 折叠不知道）</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/04-knowledge-point-view.webp','知识点「父母没有死」四段视图：透传保持第30章开头，严格区分「截至第30章读者仅怀疑」与「全书后文第60章已明说」，承接角色知情/揭示计划/守卫')">
-        <img src="r2/shots/04-knowledge-point-view.webp" alt="知识点谁知道视图" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">④ 知识点四段视图（位置透传 + 截至当前章 vs 后文分离）</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/05-secret-audit-checklist.webp','二级轻工具「全书秘密检查」：默认只列问题清单（未安排明说 / 只有读者察觉 / 当前位置传话断链），点右上「对照人物」才按需展开 2–3 人轻对照')">
-        <img src="r2/shots/05-secret-audit-checklist.webp" alt="二级全书秘密检查问题清单" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">⑤ 二级「全书秘密检查」（问题清单为主 + 按需 3 人对照）</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/06-dark-theme-paper-ink.webp','纸墨夜暗色主题实机效果：全由 L1 语义令牌切换，右滑长篇纸笺自动折叠中间 12 处呼应讲述')">
-        <img src="r2/shots/06-dark-theme-paper-ink.webp" alt="纸墨夜暗色长篇伏笔" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">⑥ 纸墨夜 · 暗色长篇伏笔与 12 处呼应自动折叠纸笺</figcaption>
-      </figure>
+  <!-- 1. 三套活原型切换试玩 -->
+  <section class="panel overflow-hidden">
+    <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
+      <div class="flex flex-wrap gap-2">
+        <button type="button" id="btn-w1" class="tab-btn" data-active="true" onclick="switchTab('w1')" data-nbdev-skip>试玩 W-1 · 语义缩放手稿空间</button>
+        <button type="button" id="btn-w2" class="tab-btn" data-active="false" onclick="switchTab('w2')" data-nbdev-skip>试玩 W-2 · 导演空间故事桌</button>
+        <button type="button" id="btn-w3" class="tab-btn" data-active="false" onclick="switchTab('w3')" data-nbdev-skip>试玩 W-3 · 叙事总谱写作剧场</button>
+      </div>
+      <button type="button" id="btn-fs" class="btn-quiet" onclick="openCurrentFs()" data-nbdev-skip>全屏试玩当前方案</button>
+    </div>
+
+    <div id="pane-w1">
+      <div class="px-4 py-2 text-xs opacity-70 border-b border-[var(--divider,rgba(0,0,0,0.06))]">
+        W-1 试玩路径：直接点正文里的 <strong>星瑾 / 魔偶 / 银灰银行卡</strong> 看右侧此刻活笺 → 点顶栏缩放尺体验 <strong>编章节 60%（拖拍卡）→ 瞰因果 35%（修时序倒置）→ 查伏笔线索丝带</strong> → 点右上 <strong>世界与秘密</strong> 拨动时刻尺或切「回溯线」。
+      </div>
+      <div data-nbdev-embed="r3/w1/w1-semantic-zoom-studio.html" data-height="800"></div>
+    </div>
+
+    <div id="pane-w2" class="pane-hidden">
+      <div class="px-4 py-2 text-xs opacity-70 border-b border-[var(--divider,rgba(0,0,0,0.06))]">
+        W-2 试玩路径：在故事桌上点亮顶栏 <strong>因果丝线 / 伏笔彩绳</strong> 图层、切 <strong>因果排布</strong> → 点底栏 <strong>星瑾圆章</strong> 或 <strong>脑内透镜</strong> 看同心知情圈层图并切回溯线 → 双击第 3 章或点右上 <strong>铺纸写第 3 章</strong> 进入沉浸写作台。
+      </div>
+      <div data-nbdev-embed="r3/w2/w2-director-story-desk.html" data-height="800"></div>
+    </div>
+
+    <div id="pane-w3" class="pane-hidden">
+      <div class="px-4 py-2 text-xs opacity-70 border-b border-[var(--divider,rgba(0,0,0,0.06))]">
+        W-3 试玩路径：拖动下方红色 <strong>第 3 章游标</strong> 或点顶栏 <strong>回溯线·重来的那晚</strong> 看知情变色带与右侧舞台态势瞬间翻转 → 点下方 <strong>伏笔弧线</strong> 弹极简浮笺 → 切顶栏 <strong>因果织布机 / 世界设定集</strong> 或点 <strong>收起总谱</strong> 沉浸写作。
+      </div>
+      <div data-nbdev-embed="r3/w3/w3-narrative-loom-studio.html" data-height="800"></div>
+    </div>
+  </section>
+
+  <!-- 2. 三套 18 张 2× 实机验收图 -->
+  <section class="space-y-6">
+    <div class="space-y-3">
+      <h2 class="text-base font-semibold">方案 W-1 · 语义缩放手稿空间（6 态实机图，点图放大）</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/w1/shots/01-prose-sanctuary-inline.webp','W-1：默认纯净稿纸，点击正文实体「星瑾」页边浮出此刻知情与误信来源活笺 + 本章拍与防泄底红线')">
+          <img src="r3/w1/shots/01-prose-sanctuary-inline.webp" alt="W-1 手稿与页边活笺" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">W-1 · 100% 手稿 + 文内实体点击浮现星瑾此刻活笺</figcaption>
+        </figure>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/w1/shots/02-chapter-storyboard-zoom.webp','W-1：拉远至 60% 实体纸页故事板，跨章拖拽节拍卡，底部待排伏笔磁贴直接拖入章节')">
+          <img src="r3/w1/shots/02-chapter-storyboard-zoom.webp" alt="W-1 纸页故事板" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">W-1 · 60% 活页章节故事板 + 底部灵感磁贴</figcaption>
+        </figure>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/w1/shots/03-causal-constellation.webp','W-1：拉远至 35% 全书因果星图，区分已定因果/回溯设想/时序倒置红线，点选直改并一键推近回正文')">
+          <img src="r3/w1/shots/03-causal-constellation.webp" alt="W-1 因果星图" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">W-1 · 35% 全书因果星图与时序倒置一键修</figcaption>
+        </figure>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/w1/shots/04-foreshadow-ribbons.webp','W-1：告别表格的伏笔线索丝带，朱砂虚线标出读者当前章，直出悬念谜底/敏感物件/一键排章回收')">
+          <img src="r3/w1/shots/04-foreshadow-ribbons.webp" alt="W-1 伏笔线索丝带" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">W-1 · 非表格伏笔线索丝带与朱砂阅读线</figcaption>
+        </figure>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/w1/shots/05-world-entity-and-secrets.webp','W-1：人物志与知情时空镜，顶部观察时刻尺 + 主线/回溯线实时翻转人物认知卡片')">
+          <img src="r3/w1/shots/05-world-entity-and-secrets.webp" alt="W-1 人物志与知情时空镜" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">W-1 · 人物志与知情时空镜（时刻尺 + 回溯线）</figcaption>
+        </figure>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/w1/shots/06-dark-paper-ink.webp','W-1：纸墨夜暗色主题实机效果')">
+          <img src="r3/w1/shots/06-dark-paper-ink.webp" alt="W-1 纸墨夜" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">W-1 · 纸墨夜暗色稿纸与活笺</figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <div class="space-y-3">
+      <h2 class="text-base font-semibold">方案 W-2 · 导演编剧室空间故事桌（6 态实机图，点图放大）</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/w2/shots/01-story-desk-overview.webp','W-2：编剧空间故事桌全景——横向章节板 + 底部人物圆章探针 + 秘密卡匣 + 桌角未埋灵感匣')">
+          <img src="r3/w2/shots/01-story-desk-overview.webp" alt="W-2 空间故事桌全景" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">W-2 · 导演空间故事桌全景 + 人物圆章托盘</figcaption>
+        </figure>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/w2/shots/02-causal-threads-overlay.webp','W-2：同张桌一键切「因果排布」——四泳道贝塞尔因果丝线 + 回溯与二选一设想分支')">
+          <img src="r3/w2/shots/02-causal-threads-overlay.webp" alt="W-2 因果排布" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">W-2 · 因果排布 + 贝塞尔因果丝线与回溯分支</figcaption>
+        </figure>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/w2/shots/03-foreshadow-cords-view.webp','W-2：点亮「伏笔彩绳」图层——物理图钉彩绳跨章相连，断头吊牌一眼揪出待排回收与久未提及')">
+          <img src="r3/w2/shots/03-foreshadow-cords-view.webp" alt="W-2 伏笔彩绳" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">W-2 · 物理图钉「伏笔彩绳」与断头吊牌</figcaption>
+        </figure>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/w2/shots/04-character-mind-lens.webp','W-2：星瑾脑内透镜 + 秘密同心知情圈层图（内圈知晓/中圈怀疑/警示环信错了/外圈蒙在鼓里）')">
+          <img src="r3/w2/shots/04-character-mind-lens.webp" alt="W-2 脑内透镜与同心圈层" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">W-2 · 星瑾脑内透镜 + 秘密同心知情圈层图</figcaption>
+        </figure>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/w2/shots/05-unfolded-writing-sheet.webp','W-2：双击章节铺展出的全屏沉浸稿纸 + 右侧可收起的本场拍卡/伏笔彩绳/防穿帮红线卡片叠')">
+          <img src="r3/w2/shots/05-unfolded-writing-sheet.webp" alt="W-2 铺纸写作台" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">W-2 · 铺纸沉浸写作台 + 本场防穿帮卡片叠</figcaption>
+        </figure>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/w2/shots/06-dark-desk-theme.webp','W-2：纸墨夜暗色主题下的导演故事桌与暖金因果丝线')">
+          <img src="r3/w2/shots/06-dark-desk-theme.webp" alt="W-2 纸墨夜" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">W-2 · 纸墨夜暗色故事桌与暖金丝线</figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <div class="space-y-3">
+      <h2 class="text-base font-semibold">方案 W-3 · 叙事总谱 × 双轨写作剧场（6 态实机图，点图放大）</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/w3/shots/01-writing-theater-and-score.webp','W-3：上方写作剧场 + 此刻舞台态势，下方三轨叙事总谱（章卷拍轨 + 伏笔拱形弧线 + 知情变色带 + 朱砂游标）')">
+          <img src="r3/w3/shots/01-writing-theater-and-score.webp" alt="W-3 写作剧场与叙事总谱" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">W-3 · 写作剧场 + 下方三轨全书叙事总谱</figcaption>
+        </figure>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/w3/shots/02-foreshadow-arc-focus.webp','W-3：点选「彗做的魔偶」伏笔弧线高亮全书路径，右上安全区弹极简浮笺展示答案绑定与敏感物件提醒')">
+          <img src="r3/w3/shots/02-foreshadow-arc-focus.webp" alt="W-3 伏笔弧线聚焦" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">W-3 · 伏笔弧线聚焦 + 极简答案与风险浮笺</figcaption>
+        </figure>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/w3/shots/03-knowledge-ribbon-diff.webp','W-3：切到「回溯线·重来的那晚」，正文、拍卡与下方星瑾知情变色带瞬间青碧翻转为知道真相')">
+          <img src="r3/w3/shots/03-knowledge-ribbon-diff.webp" alt="W-3 知情变色带与回溯线" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">W-3 · 回溯线切换 + 知情变色带实时翻转</figcaption>
+        </figure>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/w3/shots/04-causal-loom-stage.webp','W-3：上方切至「因果织布机」，与下方游标对齐淡化未来节点，带因果倒置一键理顺与待定二选一')">
+          <img src="r3/w3/shots/04-causal-loom-stage.webp" alt="W-3 因果织布机" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">W-3 · 因果织布机与时间游标联动</figcaption>
+        </figure>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/w3/shots/05-world-atlas-visual.webp','W-3：上方切至「世界设定集」，出版物图鉴卡与右侧纸笺档案实时按当前章快照展示')">
+          <img src="r3/w3/shots/05-world-atlas-visual.webp" alt="W-3 世界设定集" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">W-3 · 世界设定集可视化图鉴卡</figcaption>
+        </figure>
+        <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/w3/shots/06-dark-loom-theme.webp','W-3：纸墨夜暗色主题下的双轨写作剧场与三轨叙事总谱')">
+          <img src="r3/w3/shots/06-dark-loom-theme.webp" alt="W-3 纸墨夜" class="w-full aspect-[16/10] object-cover" />
+          <figcaption class="px-3 py-2 text-xs opacity-80">W-3 · 纸墨夜暗色剧场与总谱</figcaption>
+        </figure>
+      </div>
     </div>
   </section>
 
   <!-- 3. 拍板 -->
   <section class="panel p-5 space-y-4">
-    <div id="q-t63-v2-approve" data-nbdev-question="t63-v2-streamlined-approval" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <div id="q-t63-v3-pick" data-nbdev-question="t63-v3-blueocean-pick" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
       <div class="mb-3">
-        <h2 class="text-base font-semibold">试玩完精简版 v2（长篇 L-A 伏笔 + 人物/知识点知情 + 二级秘密问题清单）后，是否定稿并进入真实 NeuroBook 编码实装？</h2>
-        <p class="text-xs opacity-70 mt-0.5">定稿后，编码将直接基于第二版真实分支施工，同步修净 GPT 6.3 Astra 审查揪出的两处隐患（首次记章内知情 <code>created-in-batch</code> 冲突、取代决策时守卫拷贝缺失），并保留旧决策页与命令为隐藏二级工具。</p>
+        <h2 class="text-base font-semibold">试玩完 3 套抛弃旧 UI 的蓝海写作工作台（W-1 / W-2 / W-3）后，哪套最对胃口？或怎么吸收融合？</h2>
+        <p class="text-xs opacity-70 mt-0.5">三套分别代表三种截然不同的作者直觉：<strong>W-1（正文中心语义缩放）</strong>、<strong>W-2（导演空间故事桌+彩绳+同心知情圈层）</strong>、<strong>W-3（上下双剧场+三轨叙事总谱游标）</strong>；也可取各家王牌元素组合（例如 W-1 手稿实体活笺 + W-2 同心知情圈层/彩绳 + W-3 底部总谱）。</p>
       </div>
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
         <button type="button" class="choice-card"
-          data-nbdev-option="approve-t63-v2"
-          data-nbdev-label="满意定稿！按 v2 方案直接进入真实 NeuroBook 编码实装（推荐）"
+          data-nbdev-option="pick-w1"
+          data-nbdev-label="偏爱 W-1：以手稿为中心的「语义缩放写作空间」"
+          onclick="pick('t63-v3-blueocean-pick','pick-w1')">
+          <div class="font-medium text-sm">选 W-1 · 语义缩放手稿空间</div>
+          <div class="text-xs opacity-65 mt-1">打开即写正文，文内实体点出此刻活笺，像地图一样缩放切故事板/因果星图/伏笔丝带。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="pick-w2"
+          data-nbdev-label="偏爱 W-2：导演编剧室「空间故事桌」（故事板+因果合体、伏笔彩绳、同心知情圈层）"
+          onclick="pick('t63-v3-blueocean-pick','pick-w2')">
+          <div class="font-medium text-sm">选 W-2 · 导演空间故事桌</div>
+          <div class="text-xs opacity-65 mt-1">物理图钉彩绳与断头吊牌、星瑾同心知情圈层图、双击铺纸写作，空间感极强。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="pick-w3"
+          data-nbdev-label="偏爱 W-3：「叙事总谱 × 双轨写作剧场」（三轨时间游标 + 伏笔弧线 + 知情变色带）"
+          onclick="pick('t63-v3-blueocean-pick','pick-w3')">
+          <div class="font-medium text-sm">选 W-3 · 叙事总谱写作剧场</div>
+          <div class="text-xs opacity-65 mt-1">像剪辑总谱一样拖游标联动全书：章卷拍轨 + 伏笔弧线 + 知情变色带一眼看透穿帮。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="hybrid-w"
+          data-nbdev-label="融合多套王牌交互（在下方写明保留哪些王牌模块）"
           data-nbdev-recommend
-          onclick="pick('t63-v2-streamlined-approval','approve-t63-v2')">
-          <div class="font-medium text-sm">满意定稿，进入编码实装（推荐）</div>
-          <div class="text-xs opacity-65 mt-1">侧栏 5→3 + 改进版 L-A 长篇伏笔账本 + 人物/知识点知情 + 二级秘密问题清单 + 修复两处审查隐患。</div>
-        </button>
-        <button type="button" class="choice-card"
-          data-nbdev-option="approve-with-tweaks"
-          data-nbdev-label="总体定稿，带少量细节微调直接进编码（见下方说明）"
-          onclick="pick('t63-v2-streamlined-approval','approve-with-tweaks')">
-          <div class="font-medium text-sm">带少量微调直接进编码</div>
-          <div class="text-xs opacity-65 mt-1">无需再出 v3 原型，把下方补充的细节直接合入编码规格。</div>
-        </button>
-        <button type="button" class="choice-card"
-          data-nbdev-option="revise-v3"
-          data-nbdev-label="仍有明显体验问题，需局部再改一轮原型（见下方说明）"
-          onclick="pick('t63-v2-streamlined-approval','revise-v3')">
-          <div class="font-medium text-sm">需局部再改原型</div>
-          <div class="text-xs opacity-65 mt-1">在下方写明哪块交互或视觉还不顺手。</div>
+          onclick="pick('t63-v3-blueocean-pick','hybrid-w')">
+          <div class="font-medium text-sm">融合各家王牌（在下方写明）</div>
+          <div class="text-xs opacity-65 mt-1">挑出你最爱的主骨架与王牌组件，我们合出一套终极版并落回真实架构。</div>
         </button>
       </div>
       <input type="text" class="mt-3 w-full px-3 py-2 text-sm rounded-lg border border-[var(--divider,rgba(0,0,0,0.14))] bg-transparent"
-        placeholder="补充微调细节或想法（可选）…"
-        oninput="setNote('t63-v2-streamlined-approval', this.value)" />
+        placeholder="写下你的直观感受：哪个部分一秒惊艳、哪个部分想拿掉或融合…"
+        oninput="setNote('t63-v3-blueocean-pick', this.value)" />
     </div>
   </section>
 </main>
@@ -161,11 +295,25 @@
 </div>
 
 <script>
-function openFs(path, title) {
+const META = {
+  w1: { path: 'r3/w1/w1-semantic-zoom-studio.html', title: 'W-1 · 语义缩放手稿写作空间' },
+  w2: { path: 'r3/w2/w2-director-story-desk.html', title: 'W-2 · 导演编剧室空间故事桌' },
+  w3: { path: 'r3/w3/w3-narrative-loom-studio.html', title: 'W-3 · 叙事总谱 × 双轨写作剧场' }
+};
+let curTab = 'w1';
+function switchTab(id) {
+  curTab = id;
+  ['w1','w2','w3'].forEach(k => {
+    document.getElementById('btn-' + k).dataset.active = String(k === id);
+    document.getElementById('pane-' + k).classList.toggle('pane-hidden', k !== id);
+  });
+}
+function openCurrentFs() {
+  const m = META[curTab];
   if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) {
-    window.nbdev.stage.openFullscreen(path, title);
+    window.nbdev.stage.openFullscreen(m.path, m.title);
   } else {
-    window.open(path, '_blank');
+    window.open(m.path, '_blank');
   }
 }
 function zoomShot(src, cap) {
@@ -174,7 +322,7 @@ function zoomShot(src, cap) {
   document.getElementById('zoom-modal').classList.add('open');
 }
 function renderVal(val) {
-  document.querySelectorAll('#q-t63-v2-approve .choice-card').forEach(btn => {
+  document.querySelectorAll('#q-t63-v3-pick .choice-card').forEach(btn => {
     btn.dataset.selected = String(btn.getAttribute('data-nbdev-option') === val);
   });
 }
@@ -198,7 +346,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
     if (window.nbdev.draft && window.nbdev.draft.onChange) {
       window.nbdev.draft.onChange(state => {
-        if (state && state.answers) renderVal(state.answers['t63-v2-streamlined-approval']);
+        if (state && state.answers) renderVal(state.answers['t63-v3-blueocean-pick']);
       });
     }
   }
