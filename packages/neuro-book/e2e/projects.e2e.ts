@@ -126,7 +126,6 @@ test("项目子进程崩溃：页面转为项目已关闭，“不打开项目�
 
 test("没有登记的项目：显示无法打开项目页，给重试与“不打开项目”", async ({page}) => {
     await page.goto(new URL("/?project=nope", server.url).href);
-    await enterIdeMode(page);
     await expect(hostStatus(page)).toHaveAttribute("data-browser-host-status", "project-unavailable");
     await expect(page.getByText("没有登记的项目：nope")).toBeVisible();
     await expect(page.getByRole("button")).toHaveText(["重试"]);

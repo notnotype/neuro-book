@@ -675,7 +675,6 @@ test.describe("加载页的主题（theme.skins 输出 19）", () => {
         // 这个页面里的 WebSocket 只有内核 RPC 一条（生产外壳没有开发服务的热更新连接）。
         else await held.routeWebSocket(() => true, () => undefined);
         await held.goto(new URL("/?project=book", server.url).href, {waitUntil: "domcontentloaded"});
-        await enterIdeMode(held);
         return held;
     }
 
@@ -689,7 +688,6 @@ test.describe("加载页的主题（theme.skins 输出 19）", () => {
         await writeSettings({[THEME]: STUDY, [APPEARANCE]: "light"});
         await page.route(BOOTSTRAP, () => undefined);
         await page.goto(new URL("/?project=book", server.url).href, {waitUntil: "domcontentloaded"});
-        await enterIdeMode(page);
         await expect(page.locator(".nb-host-loading__bar")).toBeVisible();
         await expect(page.locator("html")).not.toHaveAttribute("data-host-scene");
         await expect(page.locator("html")).not.toHaveAttribute("data-host-indicator");

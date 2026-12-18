@@ -178,7 +178,7 @@ test("设定树（输出 2、3）：内容比侧栏高时在树自己里面滚�
     // 根下的分组全展开，让树明显比侧栏高。
     const closed = page.locator("[data-tree-id^=\"folder:\"][aria-expanded=\"false\"]");
     while ((await closed.count()) > 0) await closed.first().locator("[data-tree-toggle]").click();
-    const rows = page.locator("[data-tree-id]");
+    const rows = page.locator("[data-tree-id]:visible");
     const first = rows.first();
     const last = rows.last();
     const before = (await first.boundingBox())!.y;

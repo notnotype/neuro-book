@@ -261,9 +261,8 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
                     @click="onTitleClick($event, activeTab!.id)"
                     @contextmenu="onTitleContextMenu($event, activeTab!.id)"
                 >
-                    <!-- 整行是开关：按钮铺满标题这一格，标记在按钮里（点它和点标题一样）；标记在前、视图图标在标题前作为区域地标。 -->
+                    <!-- 整行是开关：按钮铺满标题这一格，标记在按钮里（点它和点标题一样）。 -->
                     <span v-if="fold !== null" class="workbench-panel-head__chevron i-lucide-chevron-right" aria-hidden="true" data-panel-fold></span>
-                    <span v-if="activeTab.icon" class="workbench-panel-head__icon" :class="activeTab.icon" aria-hidden="true"></span>
                     <span class="workbench-panel-head__label">{{ activeTab.label }}</span>
                 </button>
             </h2>
@@ -434,18 +433,6 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     letter-spacing: 0.01em;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-.workbench-panel-head__icon {
-    flex: 0 0 auto;
-    width: 14px;
-    height: 14px;
-    color: var(--text-secondary);
-    transition: color var(--motion-fast) var(--ease-layout);
-}
-
-.workbench-panel-head[data-collapsed] .workbench-panel-head__icon {
-    color: var(--text-muted);
 }
 
 /* 收成标题行时标题退一档（输出 20）。 */

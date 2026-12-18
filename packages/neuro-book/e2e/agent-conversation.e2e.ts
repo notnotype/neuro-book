@@ -937,6 +937,8 @@ test("附件：选图片上传，消息里显示；模型不能看图时请求�
     await openConversation(page);
     await newAgentSession(page);
     await page.locator("[data-composer-action='plus']").waitFor();
+    // 场景模式首屏加载的资源比纯 IDE 多，先清空 ResourceTiming 缓冲避免 250 条上限丢掉本次附件请求记录。
+    await page.evaluate(() => performance.clearResourceTimings());
     await page.locator(".acv-composer__file-input").setInputFiles({name: "封面.png", mimeType: "image/png", buffer: PNG});
     await expect(page.getByRole("list", {name: "附件"}).getByRole("listitem")).toHaveCount(1);
     await input(page).click();
