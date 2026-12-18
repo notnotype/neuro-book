@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>剧情三张总览账本 UI 重设计盲评（伏笔账本 / 谁知道什么 / 待定与约束 · L-A vs L-B）</title>
+<title>伏笔账本长篇改进版 + 人物/知识点知情 + 二级秘密检查 · 精简版活原型评审（v2）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
@@ -52,20 +52,6 @@
     font-size: 13px;
     cursor: pointer;
   }
-  .tab-pill {
-    border: 1px solid var(--divider, rgba(43,38,32,0.14));
-    background: transparent;
-    color: var(--text-main, #2b2620);
-    border-radius: 9px;
-    padding: 6px 14px;
-    font-size: 13px;
-    cursor: pointer;
-  }
-  .tab-pill.active {
-    border-color: var(--accent-main, #076ce1);
-    background: color-mix(in srgb, var(--accent-main, #076ce1) 10%, var(--bg-panel, #fffcf5));
-    font-weight: 600;
-  }
   .modal-img-bg {
     position: fixed; inset: 0; z-index: 60;
     background: rgba(18,16,14,0.82);
@@ -79,145 +65,90 @@
 <main class="max-w-[1400px] mx-auto px-5 py-7 space-y-8">
   <header class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
     <div>
-      <h1 class="serif text-2xl font-semibold tracking-tight">剧情三张总览账本 UI 重设计盲评（L-A vs L-B · v1）</h1>
-      <p class="text-sm mt-1 opacity-70">全面重构「伏笔账本 / 谁知道什么 / 待定与约束」三页——两套截然不同的信息架构与书籍器物美学，均内置《星瑕》全量真实交互与 4 主题</p>
+      <h1 class="serif text-2xl font-semibold tracking-tight">剧情账本与知情做减法 · 精简版活原型评审（v2）</h1>
+      <p class="text-sm mt-1 opacity-70">已完整吸收 GPT 6.3 Astra 架构与作者体验审查结论：故事侧栏 5→3（因果网 / 章节编排 / 伏笔账本）+ 300+ 章长篇按节点等距短轨与工作台纸笺 + 人物/知识点知情页（透传剧情位置）+ 二级「全书秘密检查」问题清单（默认不摆大表）</p>
     </div>
     <div class="flex flex-wrap gap-2 text-xs opacity-75">
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">三页完整交互</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">双范式平行盲评</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">左边框违规 0</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">侧栏 5→3 精简</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">320 章长篇压测</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">0 AI Slop / 4 主题</span>
     </div>
   </header>
 
-  <!-- 1. 活原型直接试玩（L-A 与 L-B 快速切换） -->
+  <!-- 1. 活原型直接试玩 -->
   <section class="panel overflow-hidden">
-    <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
-      <div class="flex flex-wrap items-center gap-2">
-        <button type="button" id="btn-tab-lb" class="tab-pill active" onclick="showArm('lb')" data-nbdev-skip>方案 L-B · 防穿帮连续性工作台（主从双栏 + 零弹窗直编）</button>
-        <button type="button" id="btn-tab-la" class="tab-pill" onclick="showArm('la')" data-nbdev-skip>方案 L-A · 编目索引台（全宽总览表 + 右滑无框纸笺）</button>
-      </div>
-      <div class="flex gap-2">
-        <button type="button" class="btn-quiet" onclick="openFs('r1/lb-continuity-desk.html', '方案 L-B · 防穿帮连续性工作台')" data-nbdev-skip>全屏试玩 L-B</button>
-        <button type="button" class="btn-quiet" onclick="openFs('r1/la-editorial-ledgers.html', '方案 L-A · 编目索引台')" data-nbdev-skip>全屏试玩 L-A</button>
-      </div>
+    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs opacity-75 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
+      <span>试玩路径：① 在<strong>伏笔账本</strong>点「12 处 / 第30章 ×4」展开短轨、点「还没埋」筛选、点一行呼出右滑工作台纸笺（试「+ 添加节点 / 移动章号影响提示 / 悬念答案跳转」）→ ② 点左侧人物<strong>星瑾</strong>看误信+来源同屏、切「回溯线」看知情变化、点秘密跳<strong>父母没有死</strong>看位置透传与「截至第30章 vs 后文已明说」→ ③ 点右上<strong>秘密检查</strong>看问题清单与按需 3 人轻对照</span>
+      <button class="btn-quiet" onclick="openFs('r2/t63-streamlined-v2.html', '剧情账本与知情精简版活原型（v2）')" data-nbdev-skip>全屏试玩</button>
     </div>
-    <div id="stage-lb">
-      <div data-nbdev-embed="r1/lb-continuity-desk.html" data-height="780"></div>
-    </div>
-    <div id="stage-la" style="display:none">
-      <div data-nbdev-embed="r1/la-editorial-ledgers.html" data-height="780"></div>
-    </div>
+    <div data-nbdev-embed="r2/t63-streamlined-v2.html" data-height="800"></div>
   </section>
 
-  <!-- 2. 方案 L-B 6 态实景 -->
+  <!-- 2. 6 态实景验收 -->
   <section class="space-y-3">
-    <div class="flex items-baseline justify-between">
-      <h2 class="text-base font-semibold">方案 L-B · 防穿帮连续性工作台（主从双栏 + 风险雷达 + 零弹窗直编）</h2>
-      <span class="text-xs opacity-65">点击任意截图放大对比</span>
-    </div>
+    <h2 class="text-base font-semibold">4 大核心场景 6 态实机验收图（点图放大）</h2>
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/lb-ledger-dossier.webp','L-B 伏笔账本：左轻目录 + 右大尺幅 SVG 章节生命线与内联节点直编，下方直接提示敏感物件回收前被动过')">
-        <img src="r1/shots/lb-ledger-dossier.webp" alt="L-B 伏笔档案" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">L-B 伏笔账本 · 主从双栏 + SVG 章节生命线</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/01-foreshadow-ledger-longform.webp','改进版 L-A 长篇伏笔账本：故事侧栏 5→3，320 章按节点等距短轨（12 处密集收纳 + 第30章 ×4 合并可展开），明确拆分「还没埋」与「待排回收」')">
+        <img src="r2/shots/01-foreshadow-ledger-longform.webp" alt="L-A 长篇伏笔账本" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">① L-A 长篇伏笔账本（320 章等距短轨 + 还没埋拆分）</figcaption>
       </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/lb-secrets-dossier.webp','L-B 谁知道什么：读者视角 vs 各角色知情对照笺，传话链断裂支持一键修复来源')">
-        <img src="r1/shots/lb-secrets-dossier.webp" alt="L-B 秘密对照笺" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">L-B 谁知道什么 · 读者 vs 角色对照笺</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/02-foreshadow-drawer-workbench.webp','右滑无框纸笺工作台：按作者工作流排序（回收构想独立草稿 → 真实讲述记录与多标注提醒 → 悬念答案知识点与敏感物件），移除标注不删讲述')">
+        <img src="r2/shots/02-foreshadow-drawer-workbench.webp" alt="右滑无框纸笺工作台" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">② 右滑工作台纸笺（讲述挂载 + 悬念答案 + 敏感物件）</figcaption>
       </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/lb-secrets-matrix.webp','L-B 谁知道什么：右上角一键切换全书鸟瞰矩阵视图')">
-        <img src="r1/shots/lb-secrets-matrix.webp" alt="L-B 全书矩阵" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">L-B 谁知道什么 · 一键切全书鸟瞰矩阵</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/03-character-knowing-tab.webp','星瑾人物条目页「知道什么」分页：突出信错了/怀疑/忘了，误信句与消息来源（听刻薄的亲戚说·第7章）同屏显示，默认折叠 14 件不知道的秘密')">
+        <img src="r2/shots/03-character-knowing-tab.webp" alt="人物页知道什么分页" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">③ 人物页「知道什么」（误信+来源同屏 + 折叠不知道）</figcaption>
       </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/lb-decisions-vote.webp','L-B 待定与约束：待拍板互斥候选拍组 A vs B 并排对比，一键拍板锁定')">
-        <img src="r1/shots/lb-decisions-vote.webp" alt="L-B 互斥候选拍板" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">L-B 待定与约束 · 互斥候选拍组并排对比</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/04-knowledge-point-view.webp','知识点「父母没有死」四段视图：透传保持第30章开头，严格区分「截至第30章读者仅怀疑」与「全书后文第60章已明说」，承接角色知情/揭示计划/守卫')">
+        <img src="r2/shots/04-knowledge-point-view.webp" alt="知识点谁知道视图" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">④ 知识点四段视图（位置透传 + 截至当前章 vs 后文分离）</figcaption>
       </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/lb-decisions-guard.webp','L-B 待定与约束：已定铁律与地址守卫/读者守卫逐章区间监控条')">
-        <img src="r1/shots/lb-decisions-guard.webp" alt="L-B 守卫监控卡" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">L-B 待定与约束 · 地址/读者守卫逐章监控</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/05-secret-audit-checklist.webp','二级轻工具「全书秘密检查」：默认只列问题清单（未安排明说 / 只有读者察觉 / 当前位置传话断链），点右上「对照人物」才按需展开 2–3 人轻对照')">
+        <img src="r2/shots/05-secret-audit-checklist.webp" alt="二级全书秘密检查问题清单" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">⑤ 二级「全书秘密检查」（问题清单为主 + 按需 3 人对照）</figcaption>
       </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/lb-dark-dossier.webp','L-B 纸墨夜暗色主题实机效果')">
-        <img src="r1/shots/lb-dark-dossier.webp" alt="L-B 纸墨夜" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">L-B 纸墨夜 · 暗色档案与生命线</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/06-dark-theme-paper-ink.webp','纸墨夜暗色主题实机效果：全由 L1 语义令牌切换，右滑长篇纸笺自动折叠中间 12 处呼应讲述')">
+        <img src="r2/shots/06-dark-theme-paper-ink.webp" alt="纸墨夜暗色长篇伏笔" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">⑥ 纸墨夜 · 暗色长篇伏笔与 12 处呼应自动折叠纸笺</figcaption>
       </figure>
     </div>
   </section>
 
-  <!-- 3. 方案 L-A 6 态实景 -->
-  <section class="space-y-3">
-    <div class="flex items-baseline justify-between">
-      <h2 class="text-base font-semibold">方案 L-A · 编目索引台（出版级全宽总览表 + 右滑无框纸笺抽屉）</h2>
-      <span class="text-xs opacity-65">点击任意截图放大对比</span>
-    </div>
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/la-ledger-list.webp','L-A 伏笔账本：零竖格出版级编目行 + 行内迷你章程轨迹（埋→呼→计划收）与沉默章数提示')">
-        <img src="r1/shots/la-ledger-list.webp" alt="L-A 伏笔编目表" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">L-A 伏笔账本 · 出版级编目行 + 行内章程轨</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/la-ledger-drawer.webp','L-A 伏笔账本：点任意行右侧平滑滑出无框纸笺抽屉编辑节点，改动实时同步章程轨')">
-        <img src="r1/shots/la-ledger-drawer.webp" alt="L-A 右滑编辑笺" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">L-A 伏笔账本 · 右滑无框纸笺编辑抽屉</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/la-secrets-matrix.webp','L-A 谁知道什么：极简无竖格信息差矩阵 + 右侧独立「读者视角」列 + 锚定轻浮层改知情')">
-        <img src="r1/shots/la-secrets-matrix.webp" alt="L-A 信息差矩阵" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">L-A 谁知道什么 · 双轨矩阵 + 锚定轻浮层</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/la-decisions-guards.webp','L-A 待定与约束：紧凑待拍板单选卡 + 已定铁律与守卫章区间胶囊轨（直接标出第 3 章违规）')">
-        <img src="r1/shots/la-decisions-guards.webp" alt="L-A 待定与守卫" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">L-A 待定与约束 · 待拍板 + 守卫胶囊轨</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/la-dark-secrets.webp','L-A 纸墨夜暗色主题：谁知道什么矩阵')">
-        <img src="r1/shots/la-dark-secrets.webp" alt="L-A 纸墨夜知情矩阵" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">L-A 纸墨夜 · 谁知道什么矩阵</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/la-dark-ledger.webp','L-A 纸墨夜暗色主题：伏笔账本全览')">
-        <img src="r1/shots/la-dark-ledger.webp" alt="L-A 纸墨夜伏笔账本" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">L-A 纸墨夜 · 伏笔账本全览</figcaption>
-      </figure>
-    </div>
-  </section>
-
-  <!-- 4. 拍板 -->
+  <!-- 3. 拍板 -->
   <section class="panel p-5 space-y-4">
-    <div id="q-t63-pick" data-nbdev-question="t63-ledgers-pick" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <div id="q-t63-v2-approve" data-nbdev-question="t63-v2-streamlined-approval" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
       <div class="mb-3">
-        <h2 class="text-base font-semibold">「伏笔账本 / 谁知道什么 / 待定与约束」三页重设计，选哪套范式定案？</h2>
-        <p class="text-xs opacity-70 mt-0.5">两者都严格遵循零左边框与书籍器物美学：<strong>L-B</strong> 偏「防穿帮工作台 + 零弹窗主从聚焦（且谁知道什么内置一键切全景矩阵）」；<strong>L-A</strong> 偏「全书一屏扫完的编目总览表 + 右滑纸笺」。</p>
+        <h2 class="text-base font-semibold">试玩完精简版 v2（长篇 L-A 伏笔 + 人物/知识点知情 + 二级秘密问题清单）后，是否定稿并进入真实 NeuroBook 编码实装？</h2>
+        <p class="text-xs opacity-70 mt-0.5">定稿后，编码将直接基于第二版真实分支施工，同步修净 GPT 6.3 Astra 审查揪出的两处隐患（首次记章内知情 <code>created-in-batch</code> 冲突、取代决策时守卫拷贝缺失），并保留旧决策页与命令为隐藏二级工具。</p>
       </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         <button type="button" class="choice-card"
-          data-nbdev-option="pick-lb"
-          data-nbdev-label="定方案 L-B：防穿帮连续性工作台（主从双栏 + 风险雷达 + 零弹窗直编，推荐）"
+          data-nbdev-option="approve-t63-v2"
+          data-nbdev-label="满意定稿！按 v2 方案直接进入真实 NeuroBook 编码实装（推荐）"
           data-nbdev-recommend
-          onclick="pick('t63-ledgers-pick','pick-lb')">
-          <div class="font-medium text-sm">定方案 L-B（推荐）</div>
-          <div class="text-xs opacity-65 mt-1">大尺幅生命线、读者 vs 角色对照与全景矩阵双切、并排候选拍板与守卫监控一气呵成。</div>
+          onclick="pick('t63-v2-streamlined-approval','approve-t63-v2')">
+          <div class="font-medium text-sm">满意定稿，进入编码实装（推荐）</div>
+          <div class="text-xs opacity-65 mt-1">侧栏 5→3 + 改进版 L-A 长篇伏笔账本 + 人物/知识点知情 + 二级秘密问题清单 + 修复两处审查隐患。</div>
         </button>
         <button type="button" class="choice-card"
-          data-nbdev-option="pick-la"
-          data-nbdev-label="定方案 L-A：编目索引台（出版级全宽总览表 + 右滑无框纸笺）"
-          onclick="pick('t63-ledgers-pick','pick-la')">
-          <div class="font-medium text-sm">定方案 L-A</div>
-          <div class="text-xs opacity-65 mt-1">一屏横扫全书所有伏笔轨与秘密矩阵，点哪行右侧滑出轻纸笺就地改。</div>
+          data-nbdev-option="approve-with-tweaks"
+          data-nbdev-label="总体定稿，带少量细节微调直接进编码（见下方说明）"
+          onclick="pick('t63-v2-streamlined-approval','approve-with-tweaks')">
+          <div class="font-medium text-sm">带少量微调直接进编码</div>
+          <div class="text-xs opacity-65 mt-1">无需再出 v3 原型，把下方补充的细节直接合入编码规格。</div>
         </button>
         <button type="button" class="choice-card"
-          data-nbdev-option="hybrid-t63"
-          data-nbdev-label="融合两家之长（在下方写明哪页用 L-A / 哪页用 L-B）"
-          onclick="pick('t63-ledgers-pick','hybrid-t63')">
-          <div class="font-medium text-sm">融合两家之长</div>
-          <div class="text-xs opacity-65 mt-1">例如：谁知道什么默认 L-A 矩阵，伏笔与待定用 L-B 主从档案。</div>
-        </button>
-        <button type="button" class="choice-card"
-          data-nbdev-option="iterate-t63"
-          data-nbdev-label="再微调一轮细节（见下方说明）"
-          onclick="pick('t63-ledgers-pick','iterate-t63')">
-          <div class="font-medium text-sm">再微调细节</div>
-          <div class="text-xs opacity-65 mt-1">在下方写明具体要打磨的地方。</div>
+          data-nbdev-option="revise-v3"
+          data-nbdev-label="仍有明显体验问题，需局部再改一轮原型（见下方说明）"
+          onclick="pick('t63-v2-streamlined-approval','revise-v3')">
+          <div class="font-medium text-sm">需局部再改原型</div>
+          <div class="text-xs opacity-65 mt-1">在下方写明哪块交互或视觉还不顺手。</div>
         </button>
       </div>
       <input type="text" class="mt-3 w-full px-3 py-2 text-sm rounded-lg border border-[var(--divider,rgba(0,0,0,0.14))] bg-transparent"
-        placeholder="补充偏好或融合想法（可选）…"
-        oninput="setNote('t63-ledgers-pick', this.value)" />
+        placeholder="补充微调细节或想法（可选）…"
+        oninput="setNote('t63-v2-streamlined-approval', this.value)" />
     </div>
   </section>
 </main>
@@ -230,12 +161,6 @@
 </div>
 
 <script>
-function showArm(arm) {
-  document.getElementById('stage-lb').style.display = arm === 'lb' ? '' : 'none';
-  document.getElementById('stage-la').style.display = arm === 'la' ? '' : 'none';
-  document.getElementById('btn-tab-lb').classList.toggle('active', arm === 'lb');
-  document.getElementById('btn-tab-la').classList.toggle('active', arm === 'la');
-}
 function openFs(path, title) {
   if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) {
     window.nbdev.stage.openFullscreen(path, title);
@@ -249,7 +174,7 @@ function zoomShot(src, cap) {
   document.getElementById('zoom-modal').classList.add('open');
 }
 function renderVal(val) {
-  document.querySelectorAll('#q-t63-pick .choice-card').forEach(btn => {
+  document.querySelectorAll('#q-t63-v2-approve .choice-card').forEach(btn => {
     btn.dataset.selected = String(btn.getAttribute('data-nbdev-option') === val);
   });
 }
@@ -273,7 +198,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
     if (window.nbdev.draft && window.nbdev.draft.onChange) {
       window.nbdev.draft.onChange(state => {
-        if (state && state.answers) renderVal(state.answers['t63-ledgers-pick']);
+        if (state && state.answers) renderVal(state.answers['t63-v2-streamlined-approval']);
       });
     }
   }
