@@ -32,7 +32,7 @@ const labState = (page: Page) => page.evaluate(() => (window as unknown as {__nb
 
 async function open(page: Page, scene: string): Promise<void> {
     await page.setViewportSize({width: 1440, height: 900});
-    await page.goto(`${dev.pageUrl}lab?c=Splitter&s=${scene}&theme=nbook&cw=light&vp=900x400`);
+    await page.goto(`${dev.pageUrl}lab?c=Splitter&s=${scene}&theme=nbook&cw=light&vp=640x400`);
     await expect.poll(async () => (await labState(page))?.ready).toBe(true);
     await expect(page.locator("[data-splitter]")).toBeVisible();
 }
