@@ -51,6 +51,8 @@ const emit = defineEmits<{
     (event: "move", id: string, delta: -1 | 1): void;
     /** 右键、Shift+F10 或菜单键：在视口坐标 (x, y) 打开这个标签的菜单。 */
     (event: "menu", id: string, x: number, y: number): void;
+    /** 全部标签按全名摆要多宽（像素），见 `TabStack`。 */
+    (event: "wants", width: number): void;
 }>();
 
 const byKey = computed(() => new Map(props.tabs.map((tab) => [editorTabKey(tab.id), tab])));
@@ -95,6 +97,7 @@ const idOf = (key: string): string => tabOf(key).id;
         @keep="(key: string) => emit('keep', idOf(key))"
         @close="(key: string) => emit('close', idOf(key))"
         @reorder="(key: string, delta: -1 | 1) => emit('move', idOf(key), delta)"
+        @wants="(width: number) => emit('wants', width)"
         @context-menu="(key: string, at: {x: number; y: number}) => emit('menu', idOf(key), at.x, at.y)"
     >
         <template #tab="{item}">

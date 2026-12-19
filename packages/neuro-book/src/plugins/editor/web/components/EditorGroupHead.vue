@@ -21,7 +21,7 @@ import {tabHints} from "../tab-hints";
 import {tabLabel} from "../tab-label";
 import type {TabMenuEntry} from "../tab-menu";
 import {useEditorText} from "../text";
-import {EDITOR_TAB_STRIP_MIN, EDITOR_TITLE_MAX_BUTTONS, EDITOR_TITLE_TAB_RESERVE} from "../title-actions";
+import {EDITOR_TAB_STRIP_MIN, EDITOR_TITLE_MAX_BUTTONS, editorTitleReserve} from "../title-actions";
 import EditorTabBar from "./EditorTabBar.vue";
 import type {TabItem} from "./EditorTabBar.vue";
 import {useEditorGroupRoot} from "./useEditorGroupRoot";
@@ -149,7 +149,9 @@ const TOOLBAR_TOGGLE_WIDTH = 34;
 /** 除了“⋯”与一张标签加一摞就不剩多少时，Aa 快捷钮也收起（editor.md 输出 34）。 */
 const showToolbarToggle = computed(() => props.toolbarToggle !== null && (stripWidth.value === null || stripWidth.value >= EDITOR_TAB_STRIP_MIN + 50));
 const titleBudgetWidth = computed(() => (stripWidth.value === null ? null : Math.max(0, stripWidth.value - (showToolbarToggle.value ? TOOLBAR_TOGGLE_WIDTH : 0))));
-const titleModel = computed((): TitleActionsModel | null => (props.titleActions === null ? null : titleModelFor(props.titleActions.model, titleBudgetWidth.value, EDITOR_TITLE_TAB_RESERVE, EDITOR_TITLE_MAX_BUTTONS)));
+/** 标签都按全名摆要多宽，标签条给。 */
+const tabsWant = ref(0);
+const titleModel = computed((): TitleActionsModel | null => (props.titleActions === null ? null : titleModelFor(props.titleActions.model, titleBudgetWidth.value, editorTitleReserve(tabsWant.value), EDITOR_TITLE_MAX_BUTTONS)));
 const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.value.buttons.length > 0 || titleModel.value.menu.length > 0));
 </script>
 
@@ -187,6 +189,7 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
                 @close="(id: string) => void area.close(id)"
                 @move="(id: string, delta: -1 | 1) => area.groups.move(id, delta)"
                 @menu="openTabMenu"
+                @wants="(width: number) => (tabsWant = width)"
             />
             <ContextMenu :open="tabMenuState !== null" :x="tabMenuState?.x ?? 0" :y="tabMenuState?.y ?? 0" :items="tabMenuItems" @request-close="tabMenuState = null" />
             <button

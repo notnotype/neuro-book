@@ -114,8 +114,17 @@ for (const count of [2, 7, 15]) {
             expect(entry.left).toBeGreaterThanOrEqual(seen.left - 0.5);
             expect(entry.right).toBeLessThanOrEqual(seen.right + 0.5);
         }
-        if (count === 2) expect(seen.shown.map((entry) => entry.cut)).toEqual([false, false]);
-        if (count === 15) expect(seen.tucked).toBeGreaterThan(0);
+        // 标题动作先让：摆得下时按钮露着，摆不下时都收进“⋯”，标签栏右边不空着一块。
+        const buttons = activeHead(page).locator("[data-title-action-key]");
+        if (count === 2) {
+            expect(seen.shown.map((entry) => entry.cut)).toEqual([false, false]);
+            await expect(buttons).not.toHaveCount(0);
+        } else {
+            expect(seen.tucked).toBeGreaterThan(0);
+            expect(seen.shown.length).toBeGreaterThan(1);
+            await expect(buttons).toHaveCount(0);
+            await expect(activeHead(page).locator("[data-title-actions-more]")).toBeVisible();
+        }
     });
 }
 
@@ -197,7 +206,9 @@ test("分屏：两张纸在同一座岛上，中间的缝露出岛的底色；�
         });
     });
     const [whole] = await look();
-    await activeHead(page).locator("[data-title-action-key='own:split-right']").click();
+    // 三个长名字占满了标签栏，“向右拆分”收在“⋯”里：用按键。
+    await tabs(page).last().focus();
+    await page.keyboard.press("Control+\\");
     await expect(heads(page)).toHaveCount(2);
     await expect(page.locator("[data-moving]")).toHaveCount(0);
     const [left, right] = await look();
@@ -252,16 +263,19 @@ for (const width of [1440, 1280]) {
                 title: middle(document.querySelector("[data-panel-head] [data-panel-tab]")),
                 tab: middle(document.querySelector("[data-editor-tab][aria-selected=true] [data-editor-tab-label]")),
                 strip: rect(document.querySelector("[data-editor-tabs]")!).height,
+                // 岛的软边画在卡片外面，留白从它的外沿算。
+                line: Number.parseFloat(getComputedStyle(document.querySelector("[data-workbench-surface]")!).getPropertyValue("--shell-island-line-width")) || 0,
             };
         });
         expect(seen).toMatchObject({titlebar: 44, status: 28, strip: 40});
         expect(new Set(seen.cards.map((card) => card.top)).size).toBe(1);
         expect(new Set(seen.cards.map((card) => card.bottom)).size).toBe(1);
-        expect(seen.cards[0]).toMatchObject({left: 8, top: 44});
-        expect(seen.cards.at(-1)?.right).toBe(width - 8);
+        const {line} = seen;
+        expect(seen.cards[0]).toMatchObject({left: 8 + line, top: 44 + line});
+        expect(seen.cards.at(-1)?.right).toBe(width - 8 - line);
         const editor = seen.cards.findIndex((card) => card.id === "g0");
-        expect((seen.cards[editor]?.left ?? 0) - (seen.cards[editor - 1]?.right ?? 0)).toBe(8);
-        expect((seen.cards[editor + 1]?.left ?? 0) - (seen.cards[editor]?.right ?? 0)).toBe(8);
+        expect((seen.cards[editor]?.left ?? 0) - (seen.cards[editor - 1]?.right ?? 0)).toBe(8 + 2 * line);
+        expect((seen.cards[editor + 1]?.left ?? 0) - (seen.cards[editor]?.right ?? 0)).toBe(8 + 2 * line);
         expect(Math.abs((seen.title ?? 0) - (seen.tab ?? 0))).toBeLessThanOrEqual(1);
     });
 }

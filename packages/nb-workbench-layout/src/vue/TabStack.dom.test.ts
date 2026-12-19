@@ -1,6 +1,6 @@
 import {mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {nextTick} from "vue";
+import {h, nextTick} from "vue";
 
 import {measureTabStrip, tabStripInsertionIn} from "./tab-strip-geometry";
 import TabStack from "./TabStack.vue";
@@ -67,6 +67,31 @@ describe("TabStack", () => {
         await wrapper.setProps({active: "t14"});
         expect(visible(wrapper)).toContain("t14");
         expect(document.activeElement?.getAttribute("data-panel-tab")).toBe("t14");
+    });
+
+    it("报出全部标签按全名摆要多宽：跟着标签增减；用指针关掉、宽度冻着时不变小，指针离开后才报新的", async () => {
+        const wrapper = mount(TabStack, {
+            props: {items: tabsOf(3), active: "t2", label: "打开的文件", pileLabel: (side: string, left: number) => `${side} ${String(left)}`},
+            slots: {
+                tab: ({item}: {item: {title: string}}) => item.title,
+                action: ({close}: {close: () => void}) => h("button", {"data-close": "", onClick: close}),
+            },
+            attachTo: document.body,
+        });
+        mounted.push(wrapper);
+        const latest = (): number => (wrapper.emitted("wants")?.at(-1) as [number])[0];
+        // 挂上之后才读得到真实字体，等它重新量过。
+        await nextTick();
+        const three = latest();
+        await wrapper.setProps({items: tabsOf(4)});
+        const four = latest();
+        expect(four).toBeGreaterThan(three);
+        await wrapper.findAll("[data-close]").at(2)?.trigger("click");
+        await wrapper.setProps({items: tabsOf(4).filter((tab) => tab.id !== "t2"), active: "t3"});
+        expect(wrapper.attributes("data-tab-stack-held")).toBe("");
+        expect(latest()).toBe(four);
+        await wrapper.trigger("pointerleave");
+        expect(latest()).toBe(three);
     });
 
     it("关掉的标签在这一次渲染里就离开标签条", async () => {

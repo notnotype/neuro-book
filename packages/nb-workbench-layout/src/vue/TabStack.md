@@ -62,6 +62,8 @@ type Emits = {
     (event: "keep", id: string): void;
     /** 坐标是视口坐标；键盘打开时是标签左下角。 */
     (event: "context-menu", id: string, at: {x: number; y: number}): void;
+    /** 全部标签按全名摆要多宽（像素，含行首行尾）：挂上时与变化时给，宿主据此决定同一行里别的东西让不让。宽度冻着与拖动途中只增不减。 */
+    (event: "wants", width: number): void;
 };
 
 type Slots = {

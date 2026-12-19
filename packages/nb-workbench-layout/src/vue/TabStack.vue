@@ -8,7 +8,7 @@ import {layoutEase, motionMs} from "@notnotype/nb-ui/composables";
 import {moveRoving, rovingMove} from "@notnotype/nb-ui/utils";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
 
-import {holdTabStack, layoutTabStack, reorderTabStack, TAB_STACK_MAX, widenedTab} from "../tab-stack";
+import {holdTabStack, layoutTabStack, reorderTabStack, TAB_STACK_LEAD, TAB_STACK_MAX, widenedTab} from "../tab-stack";
 import type {TabStackHold, TabStackLayout, TabStackPlacement} from "../tab-stack";
 
 export interface TabStackTab {
@@ -57,6 +57,11 @@ const emit = defineEmits<{
     (event: "keep", id: string): void;
     /** 右键、Shift+F10 或菜单键；坐标是视口坐标。 */
     (event: "context-menu", id: string, at: {readonly x: number; readonly y: number}): void;
+    /**
+     * 全部标签按全名摆要多宽（像素，含行首行尾）：挂上时与变化时给，宿主据此决定同一行里别的东西让不让。和这一行此刻多宽无关，所以不会来回跳。
+     * 冻着宽度（输出 77）与拖动途中只增不减：这时让出来的宽度被占走，标签会从指针下挪开。
+     */
+    (event: "wants", width: number): void;
 }>();
 
 defineSlots<{
@@ -204,6 +209,17 @@ watch([() => props.items, () => props.active, () => props.placeholder], ([items,
     }
     layout.value = arrange(before);
 }, {flush: "pre"});
+
+/* 排在上面那个监听后面：关掉一张的这一次，`hold` 已经冻上，才不会先把宽度让出去。 */
+let wanted = 0;
+watch(() => {
+    void fontVersion.value;
+    return {full: props.items.reduce((total, item) => total + fullWidth(item), 2 * TAB_STACK_LEAD), steady: hold.value !== null || props.placeholder !== null};
+}, ({full, steady}) => {
+    if (full === wanted || (steady && full < wanted)) return;
+    wanted = full;
+    emit("wants", full);
+}, {immediate: true, flush: "pre"});
 
 /** 只是行宽或字宽变了：直接跟着边走，不追着每一步过渡；正好有标签在滑（点了标签，右边的按钮跟着变多）时让它滑完。 */
 watch([width, fontVersion], () => {

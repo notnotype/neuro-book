@@ -58,6 +58,8 @@ type Emits = {
     move: [id: string, delta: -1 | 1];
     /** 右键、Shift+F10 或菜单键：在视口坐标打开这个标签的菜单（键盘打开时取标签的左下角）。 */
     menu: [id: string, x: number, y: number];
+    /** 全部标签按全名摆要多宽（像素），见 `TabStack`。 */
+    wants: [width: number];
 };
 ```
 
