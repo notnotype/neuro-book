@@ -3,205 +3,130 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>IDE 工作台 × 通用设置/表单/对话框 · 第 4 轮终极融合定稿（v4）</title>
+<title>IDE 工作台与动画评审 · 第 5 轮（v5）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
   :root { color-scheme: light dark; }
-  body {
-    margin: 0;
-    background: var(--bg-main, #ece8df);
-    color: var(--text-main, #2b2620);
-    font-family: var(--font-ui, -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif);
-    -webkit-font-smoothing: antialiased;
-  }
-  .serif { font-family: var(--font-display, "Songti SC", "Noto Serif CJK SC", Georgia, serif); }
-  .panel {
-    background: var(--bg-panel, #fffcf5);
-    border: 1px solid var(--divider, rgba(43,38,32,0.1));
-    border-radius: 14px;
-  }
-  .shot-card {
-    background: var(--bg-panel, #fffcf5);
-    border: 1px solid var(--divider, rgba(43,38,32,0.1));
-    border-radius: 10px;
-    overflow: hidden;
-    transition: transform .18s ease, box-shadow .18s ease;
-  }
-  .shot-card:hover { transform: translateY(-2px); box-shadow: 0 10px 26px rgba(0,0,0,0.08); }
-  .choice-card {
-    background: var(--bg-panel, #fffcf5);
-    border: 1.5px solid var(--divider, rgba(43,38,32,0.12));
-    border-radius: 12px;
-    padding: 14px 16px;
-    text-align: left;
-    cursor: pointer;
-    transition: border-color .15s ease, background-color .15s ease;
-  }
-  .choice-card:hover { border-color: color-mix(in srgb, var(--accent-main, #2b5f7e) 50%, transparent); }
-  .choice-card[data-selected="true"] {
-    border-color: var(--accent-main, #2b5f7e);
-    background: color-mix(in srgb, var(--accent-main, #2b5f7e) 6%, var(--bg-panel, #fffcf5));
-  }
-  .btn-quiet {
-    border: 1px solid var(--divider, rgba(43,38,32,0.14));
-    background: var(--bg-panel, #fffcf5);
-    color: var(--text-main, #2b2620);
-    border-radius: 8px;
-    padding: 6px 12px;
-    font-size: 13px;
-    cursor: pointer;
-  }
-  .modal-img-bg {
-    position: fixed; inset: 0; z-index: 60;
-    background: rgba(18,16,14,0.82);
-    backdrop-filter: blur(8px);
-    display: none; align-items: center; justify-content: center; padding: 24px;
-  }
-  .modal-img-bg.open { display: flex; }
+  body { margin: 0; background: var(--bg-main, #f4f4f3); color: var(--text-main, #222); font-family: var(--font-ui, "Noto Sans CJK SC", sans-serif); -webkit-font-smoothing: antialiased; }
+  .line { height: 1px; margin: 0 20px; background: var(--divider, rgba(0,0,0,.12)); }
+  .panel { background: var(--bg-panel, #fff); border: 1px solid var(--divider, rgba(0,0,0,.12)); border-radius: 14px; overflow: hidden; }
+  .card { display: block; width: 100%; padding: 0; text-align: left; color: inherit; background: var(--bg-panel, #fff); border: 1.5px solid var(--divider, rgba(0,0,0,.14)); border-radius: 12px; overflow: hidden; cursor: pointer; transition: border-color .15s ease; }
+  .card:hover { border-color: color-mix(in srgb, var(--text-main, #222) 40%, transparent); }
+  .card[data-selected="true"] { border-color: var(--text-main, #222); box-shadow: 0 0 0 1px var(--text-main, #222); }
+  .card img { display: block; width: 100%; aspect-ratio: 16/10; object-fit: cover; }
+  .card span { display: block; padding: 10px 14px; font-size: 14px; }
+  .btn { border: 1px solid var(--divider, rgba(0,0,0,.16)); background: transparent; color: inherit; border-radius: 8px; padding: 7px 14px; font-size: 13px; cursor: pointer; }
+  .btn[data-active="true"] { background: var(--text-main, #222); color: var(--bg-panel, #fff); border-color: transparent; }
+  .note { width: 100%; box-sizing: border-box; margin-top: 12px; padding: 10px 12px; font: inherit; font-size: 14px; color: inherit; background: transparent; border: 1px solid var(--divider, rgba(0,0,0,.16)); border-radius: 8px; resize: vertical; }
+  .hide { display: none; }
+  .shot { border: 0; padding: 0; background: none; cursor: zoom-in; border-radius: 10px; overflow: hidden; }
+  .shot img { display: block; width: 100%; aspect-ratio: 16/10; object-fit: cover; }
+  #zoom { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; padding: 24px; background: rgba(10,10,10,.86); cursor: zoom-out; }
+  #zoom.open { display: flex; }
+  #zoom img { max-width: 100%; max-height: 100%; border-radius: 12px; }
+  :focus-visible { outline: 2px solid var(--text-main, #222); outline-offset: 2px; }
 </style>
 </head>
 <body data-nbdev-ui="custom">
-<main class="max-w-[1440px] mx-auto px-5 py-7 space-y-8">
-  <header class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
-    <div>
-      <h1 class="serif text-2xl font-semibold tracking-tight">IDE 工作台 × 通用设置 / 表单 / 对话框 · 第 4 轮终极融合定稿（v4）</h1>
-      <p class="text-sm mt-1 opacity-70">全面吸纳你 v3 的 6 条定调：回归暖米黄纸墨主调、严格落回真实 IDE View Container 架构（Bot 归位右侧辅助栏、消灭无根“本章小抄”、稿底彻底留白给未来 Inline AI）、左下角修正为标准齿轮、融合席位 1 设置右侧内容与三类精工弹窗</p>
-    </div>
-    <div class="flex flex-wrap gap-2 text-xs opacity-75">
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">暖米黄纸墨主调</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">真 IDE View Container</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">Bot 归位右侧辅助栏</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">标准齿轮设置入口</span>
-    </div>
+<main class="max-w-[1440px] mx-auto px-5 py-7 space-y-7">
+  <header>
+    <h1 class="text-2xl font-semibold">IDE 工作台与动画评审 · 第 5 轮</h1>
+    <p class="text-sm mt-1 opacity-70">先点界面，再开“动画评审”逐条重放，可以慢放、暂停、逐帧。</p>
   </header>
 
-  <!-- 1. 终极融合活原型试玩 -->
-  <section class="panel overflow-hidden">
-    <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
-      <div class="text-xs opacity-75">
-        试玩路径：点最右辅助活动栏在 <strong>AI 助手（星璃）</strong> / <strong>故事辅助（3 折叠有根视图）</strong> / <strong>批注与修订</strong> 间切换 → 点最左 Activity Bar 切 <strong>作品文件 / 故事与大纲 / 全文检索</strong> → 点<strong>左下角标准齿轮</strong>开悬浮设置窗（试切 4 套纸墨与字号样张）→ 点底栏<strong>导出成书 / 接入模型 / 移除章节</strong>体验 3 类弹窗。
+  <section class="panel">
+    <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn" data-tab="1" data-active="true" onclick="show('1')" data-nbdev-skip>席位 1</button>
+        <button type="button" class="btn" data-tab="2" data-active="false" onclick="show('2')" data-nbdev-skip>席位 2</button>
+        <button type="button" class="btn" data-tab="3" data-active="false" onclick="show('3')" data-nbdev-skip>席位 3</button>
       </div>
-      <button type="button" class="btn-quiet shrink-0" onclick="openFs()" data-nbdev-skip>全屏试玩终稿</button>
+      <p class="text-sm opacity-70" id="tip"></p>
+      <button type="button" class="btn" onclick="full()" data-nbdev-skip>全屏试玩</button>
     </div>
-    <div data-nbdev-embed="r4/r4-ide-grounded-final.html" data-height="800"></div>
+    <div data-pane="1"><div data-nbdev-embed="r5/1/r5-concept-1.html" data-height="820"></div></div>
+    <div data-pane="2" class="hide"><div data-nbdev-embed="r5/2/r5-concept-2.html" data-height="820"></div></div>
+    <div data-pane="3" class="hide"><div data-nbdev-embed="r5/3/r5-concept-3.html" data-height="820"></div></div>
   </section>
 
-  <!-- 2. 5 张 2× 实机验收图 -->
-  <section class="space-y-3">
-    <h2 class="text-base font-semibold">R4 终极融合定稿 · 5 态 2× 实机验收图（点图放大）</h2>
-    <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3">
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/01-ide-bot-container.webp','IDE 暖米黄亮态 · 右侧辅助栏「AI 助手 · 星璃」容器 + 纯净稿纸零底缘胶囊')">
-        <img src="r4/shots/01-ide-bot-container.webp" alt="IDE 右侧 AI 助手容器" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">IDE · 右侧「AI 助手」容器</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/02-ide-story-container.webp','IDE 暖米黄亮态 · 右侧辅助栏「故事辅助」有根容器（3 个可折叠子视图：此刻舞台态势 / 本章拍卡 / 伏笔与红线）')">
-        <img src="r4/shots/02-ide-story-container.webp" alt="IDE 右侧故事辅助容器" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">IDE · 右侧「故事辅助」容器</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/03-settings-forms.webp','左下角标准齿轮唤起悬浮设置窗 · 暖米黄纸墨 × 融合席位 1 右侧分组表单与实时样张')">
-        <img src="r4/shots/03-settings-forms.webp" alt="悬浮设置窗与表单" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">悬浮设置窗与表单</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/04-dialogs.webp','3 类通用对话框：导出与排印成书（含精装封样）、接入自定义 AI 服务、移除章节危险确认')">
-        <img src="r4/shots/04-dialogs.webp" alt="三类通用对话框" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">3 类通用对话框</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/05-ide-zhimoye-dark.webp','纸墨夜暗色态 · 暖炭护眼底色与完整 View Container 层次')">
-        <img src="r4/shots/05-ide-zhimoye-dark.webp" alt="纸墨夜暗色态" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">纸墨夜暗色态</figcaption>
-      </figure>
+  <section class="grid grid-cols-3 gap-3" id="shots" aria-label="亮色、设置、对话框对照"></section>
+
+  <div class="line"></div>
+
+  <section data-nbdev-question="t11-r5-direction" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">整体选哪一版做底？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <button type="button" class="card" data-nbdev-option="seat-1" data-nbdev-label="席位 1" onclick="pick(this)"><img src="r5/1/shots/dark.webp" alt="席位 1 深色主界面" /><span>席位 1</span></button>
+      <button type="button" class="card" data-nbdev-option="seat-2" data-nbdev-label="席位 2" onclick="pick(this)"><img src="r5/2/shots/dark.webp" alt="席位 2 深色主界面" /><span>席位 2</span></button>
+      <button type="button" class="card" data-nbdev-option="seat-3" data-nbdev-label="席位 3" onclick="pick(this)"><img src="r5/3/shots/dark.webp" alt="席位 3 深色主界面" /><span>席位 3</span></button>
+      <button type="button" class="card" data-nbdev-option="mix" data-nbdev-label="混着取，写在下面" onclick="pick(this)"><span>混着取，写在下面</span></button>
+      <button type="button" class="card" data-nbdev-option="redo" data-nbdev-label="都不合适，写在下面" onclick="pick(this)"><span>都不合适，写在下面</span></button>
     </div>
+    <textarea class="note" rows="3" aria-label="整体意见" placeholder="配色、线条、标签、设置、对话框，喜欢或不喜欢哪里" oninput="note('t11-r5-direction', this.value)"></textarea>
   </section>
 
-  <!-- 3. 拍板 -->
-  <section class="panel p-5 space-y-4">
-    <div id="q-t11-r4-final" data-nbdev-question="t11-r4-final-signoff" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-      <div class="mb-3">
-        <h2 class="text-base font-semibold">试玩完 R4 终极融合定稿后，是否锁定这套设计基准并推进 NeuroBook 真源码实装？</h2>
-        <p class="text-xs opacity-70 mt-0.5">注：`w00066/t10` 的 2 层极简顶栏与 4 套纸墨底座刚刚已合入本地 `master`（`208e1fe3f`），接下来真源码实装可重点攻克「设置窗口 + 通用表单（`nb-form`）+ 对话框（`ModalDialog`/`AlertDialog`）+ IDE 右侧容器归位」；如还想先专门评审「设置左侧导航列表」也可单开一轮短评审。</p>
-      </div>
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <button type="button" class="choice-card"
-          data-nbdev-option="approve-impl-now"
-          data-nbdev-label="定稿！直接按 R4 基准进 NeuroBook 真源码分波实装（先改设置窗/表单/对话框 + 右侧容器归位）（推荐）"
-          data-nbdev-recommend
-          onclick="pick('t11-r4-final-signoff','approve-impl-now')">
-          <div class="font-medium text-sm">定稿并进真源码实装（推荐）</div>
-          <div class="text-xs opacity-65 mt-1">结项 t11，立即按 R4 基准重构真实设置窗、通用表单、对话框与 IDE 右侧容器。</div>
-        </button>
-        <button type="button" class="choice-card"
-          data-nbdev-option="review-settings-nav-first"
-          data-nbdev-label="大方向定稿，但先把「设置左侧导航列表」单独出 3 版小评审，再一起进真源码"
-          onclick="pick('t11-r4-final-signoff','review-settings-nav-first')">
-          <div class="font-medium text-sm">先专项评审「设置左侧列表」再实装</div>
-          <div class="text-xs opacity-65 mt-1">按你 v3 提到的，先针对设置窗左侧导航出 3 个方向挑完再动代码。</div>
-        </button>
-        <button type="button" class="choice-card"
-          data-nbdev-option="tweak-r4"
-          data-nbdev-label="R4 还有局部细节要微调（见下方备注）"
-          onclick="pick('t11-r4-final-signoff','tweak-r4')">
-          <div class="font-medium text-sm">继续微调 R4 细节</div>
-          <div class="text-xs opacity-65 mt-1">在下方写下要调整的具体位置。</div>
-        </button>
-      </div>
-      <input type="text" class="mt-3 w-full px-3 py-2 text-sm rounded-lg border border-[var(--divider,rgba(0,0,0,0.14))] bg-transparent"
-        placeholder="写下你的意见或实装优先级要求..."
-        oninput="setNote('t11-r4-final-signoff', this.value)" />
+  <section data-nbdev-question="t11-r5-motion" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">动画选哪一版做底？</h2>
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <button type="button" class="card" data-nbdev-option="seat-1" data-nbdev-label="席位 1" onclick="pick(this)"><span>席位 1</span></button>
+      <button type="button" class="card" data-nbdev-option="seat-2" data-nbdev-label="席位 2" onclick="pick(this)"><span>席位 2</span></button>
+      <button type="button" class="card" data-nbdev-option="seat-3" data-nbdev-label="席位 3" onclick="pick(this)"><span>席位 3</span></button>
+      <button type="button" class="card" data-nbdev-option="mix" data-nbdev-label="按条目混着取，写在下面" onclick="pick(this)"><span>按条目混着取</span></button>
+      <button type="button" class="card" data-nbdev-option="redo" data-nbdev-label="都不合适，写在下面" onclick="pick(this)"><span>都不合适</span></button>
     </div>
+    <textarea class="note" rows="3" aria-label="动画意见" placeholder="哪一条要改：太快、太慢、太花，或者还缺哪个状态" oninput="note('t11-r5-motion', this.value)"></textarea>
   </section>
 </main>
 
-<div id="zoom-modal" class="modal-img-bg" onclick="this.classList.remove('open')">
-  <figure class="max-w-[92vw] max-h-[90vh] flex flex-col items-center gap-2">
-    <img id="zoom-img" src="" alt="" class="max-w-full max-h-[84vh] rounded-xl shadow-2xl" />
-    <figcaption id="zoom-cap" class="text-xs text-white/85"></figcaption>
-  </figure>
-</div>
+<div id="zoom" role="dialog" aria-label="放大图" onclick="this.classList.remove('open')"><img src="" alt="" /></div>
 
 <script>
-function openFs() {
-  const p = 'r4/r4-ide-grounded-final.html', t = 'R4 终极融合定稿 · IDE × 设置/表单/对话框';
-  if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) {
-    window.nbdev.stage.openFullscreen(p, t);
-  } else {
-    window.open(p, '_blank');
-  }
+const TIP = {
+  '1': '“动效评审”在底部状态栏中间',
+  '2': '“动画评审”在底部状态栏右侧',
+  '3': '“动画评审”在底部状态栏中间'
+};
+let cur = '1';
+function show(id) {
+  cur = id;
+  document.querySelectorAll('[data-tab]').forEach(b => { b.dataset.active = String(b.dataset.tab === id); });
+  document.querySelectorAll('[data-pane]').forEach(p => p.classList.toggle('hide', p.dataset.pane !== id));
+  document.getElementById('tip').textContent = TIP[id];
+  document.getElementById('shots').innerHTML = [['light', '亮色'], ['settings', '设置'], ['dialog', '导出对话框']].map(([f, t]) =>
+    `<button type="button" class="shot" data-nbdev-skip onclick="zoom(this)"><img src="r5/${id}/shots/${f}.webp" alt="席位 ${id} ${t}" /></button>`).join('');
 }
-function zoomShot(src, cap) {
-  document.getElementById('zoom-img').src = src;
-  document.getElementById('zoom-cap').textContent = cap;
-  document.getElementById('zoom-modal').classList.add('open');
+function zoom(b) {
+  const from = b.querySelector('img'), z = document.getElementById('zoom'), to = z.querySelector('img');
+  to.src = from.src; to.alt = from.alt; z.classList.add('open');
 }
-function renderVal(val) {
-  document.querySelectorAll('#q-t11-r4-final .choice-card').forEach(btn => {
-    btn.dataset.selected = String(btn.getAttribute('data-nbdev-option') === val);
+function full() {
+  const p = `r5/${cur}/r5-concept-${cur}.html`, t = `第 5 轮 · 席位 ${cur}`;
+  if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
+  else window.open(p, '_blank');
+}
+function paint(q, val) {
+  document.querySelectorAll(`[data-nbdev-question="${q}"] .card`).forEach(b => {
+    const on = b.getAttribute('data-nbdev-option') === val;
+    b.dataset.selected = String(on); b.setAttribute('aria-pressed', String(on));
   });
 }
-function pick(qid, val) {
-  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(qid, val);
-  renderVal(val);
+function pick(b) {
+  const q = b.closest('[data-nbdev-question]').getAttribute('data-nbdev-question'), val = b.getAttribute('data-nbdev-option');
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(q, val);
+  paint(q, val);
 }
-function setNote(qid, text) {
-  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(qid, text);
-}
-function syncTheme(theme) {
-  if (!theme) return;
-  document.documentElement.dataset.theme = theme;
-  document.querySelectorAll('iframe').forEach(f => {
-    try { f.contentWindow.postMessage({ type: 'nbdev:theme', theme }, '*'); } catch {}
-  });
-}
+function note(q, text) { if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(q, text); }
+function syncTheme(theme) { if (theme) document.documentElement.dataset.theme = theme; }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.getElementById('zoom').classList.remove('open'); });
 window.addEventListener('DOMContentLoaded', () => {
-  if (window.nbdev) {
-    if (window.nbdev.context && window.nbdev.context.theme) syncTheme(window.nbdev.context.theme);
-    if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
-    if (window.nbdev.draft && window.nbdev.draft.onChange) {
-      window.nbdev.draft.onChange(state => {
-        if (state && state.answers) renderVal(state.answers['t11-r4-final-signoff']);
-      });
-    }
-  }
+  show('1');
+  if (!window.nbdev) return;
+  if (window.nbdev.context) syncTheme(window.nbdev.context.theme);
+  if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
+  if (window.nbdev.draft && window.nbdev.draft.onChange) window.nbdev.draft.onChange(s => {
+    if (s && s.answers) ['t11-r5-direction', 't11-r5-motion'].forEach(q => paint(q, s.answers[q]));
+  });
 });
 </script>
 </body>
