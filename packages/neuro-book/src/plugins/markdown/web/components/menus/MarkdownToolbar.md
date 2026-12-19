@@ -29,6 +29,8 @@ type Props = {
 
 文字选择：工具栏不可选（见 nb-ui 开发规范的“文字能否选中”）。
 
+出现与消失：通栏与并入面包屑时按高度展开、收起（`.nb-ui-expand`：高度 `--motion-move`，透明度 `--motion-fast`，配 `--ease-layout`），正文跟着让开；底部浮条只淡入淡出。过渡由 `MarkdownControl` 包着，换标签时不播，跟着正文直接到位。减弱动效时高度直接到位。
+
 ## 不支持
 
 键盘快捷键（在 Tiptap 里）。

@@ -19,6 +19,8 @@
 - `Badge`、`Chip` 加 `color`（任意 CSS 颜色的分类色），`TagInput` 加 `itemColors`；`Chip` 加 `shape="pill"`。
 - 新组件 `ObjectHeader`（编辑一个对象的窗口抬头，从 `FloatingWindow` 里拆出，可单独使用）与 `InlineNotice`（字段或一行操作旁的一句状态）。
 - 新增圆角令牌 `--radius-tag`。
+- `@notnotype/nb-ui/composables` 加两个动效：`useActiveSlide`（选中块从旧项滑到新项）与 `playContentEnter`（同一块地方换上来的内容淡入）。半路再触发都从此刻的样子接着走，减弱动效时没有位移。
+- 样式基座加 `.nb-ui-expand`：配 `<Transition name="nb-ui-expand">`，随状态出现的一行按高度展开与收起。
 
 ### 改动
 

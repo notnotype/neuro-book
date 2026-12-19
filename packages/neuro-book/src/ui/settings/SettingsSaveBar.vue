@@ -38,10 +38,12 @@ const note = computed(() => (props.dirty ? (props.message ?? text("saveBar.unsav
 <template>
     <!-- 按钮一直在，没有改动时停用：停用的按钮留不住焦点，调用方在保存成功后把焦点放回编辑处；按钮不会因为状态变化而出现、消失，栏的高度不跳。 -->
     <footer class="settings-save-bar" data-settings-save-bar :data-dirty="dirty ? '' : undefined">
-        <span v-if="note !== null" class="settings-save-bar__note" role="status" data-settings-save-bar-note>
-            <span class="settings-save-bar__dot" aria-hidden="true"></span>
-            <span>{{ note }}</span>
-        </span>
+        <Transition name="settings-save-bar-note">
+            <span v-if="note !== null" class="settings-save-bar__note" role="status" data-settings-save-bar-note>
+                <span class="settings-save-bar__dot" aria-hidden="true"></span>
+                <span>{{ note }}</span>
+            </span>
+        </Transition>
         <Button size="sm" variant="ghost" :disabled="busy || !dirty" data-settings-save-bar-discard @click="emit('discard')">{{ text('saveBar.discard') }}</Button>
         <Button variant="primary" size="sm" :disabled="busy || !dirty || !canSave" data-settings-save-bar-save @click="emit('save')">{{ text('saveBar.save') }}</Button>
     </footer>
@@ -68,6 +70,17 @@ const note = computed(() => (props.dirty ? (props.message ?? text("saveBar.unsav
     margin-right: auto;
     font-size: var(--text-sm);
     color: var(--text-secondary);
+}
+
+/* 有了改动、存好了：这一句在自己的位置淡入淡出，栏高与按钮不动；改动数变了只换字。 */
+.settings-save-bar-note-enter-active,
+.settings-save-bar-note-leave-active {
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.settings-save-bar-note-enter-from,
+.settings-save-bar-note-leave-to {
+    opacity: 0;
 }
 
 .settings-save-bar__dot {

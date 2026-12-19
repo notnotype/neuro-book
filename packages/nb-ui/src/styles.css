@@ -1070,6 +1070,39 @@ input.nb-ui-native-input[type="number"] {
     transform: translateX(-6px);
 }
 
+/*
+ * 按高度展开与收起：随状态出现的一行（工具条、状态条、提示）把下面的内容推开或让回去。用法是
+ * `<Transition name="nb-ui-expand">` 包一个 `.nb-ui-expand` 的外层，里面只放一个子元素，内边距与底色写在子元素上。
+ * 高度取 `--motion-move`，透明度取 `--motion-fast`；减弱动效时高度直接到位，只剩淡入淡出。
+ * 来回切换走的是过渡，展开到一半再收起从半路折返。裁切只在进行中：平时子元素的焦点环有完整的空间。
+ */
+.nb-ui-expand {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    /* 最小值写 0：子元素写死高度时，单写 `0fr` 收不到底。 */
+    grid-template-rows: minmax(0, 1fr);
+}
+
+.nb-ui-expand > * {
+    min-height: 0;
+}
+
+.nb-ui-expand-enter-active,
+.nb-ui-expand-leave-active {
+    transition: grid-template-rows var(--motion-move) var(--ease-layout), opacity var(--motion-fast) var(--ease-layout);
+}
+
+.nb-ui-expand-enter-active > *,
+.nb-ui-expand-leave-active > * {
+    overflow: hidden;
+}
+
+.nb-ui-expand-enter-from,
+.nb-ui-expand-leave-to {
+    grid-template-rows: minmax(0, 0fr);
+    opacity: 0;
+}
+
 /* 装饰性位移服从减少动效偏好：保留淡入淡出，去掉位移。 */
 @media (prefers-reduced-motion: reduce) {
     .nb-ui-switch-enter-from,

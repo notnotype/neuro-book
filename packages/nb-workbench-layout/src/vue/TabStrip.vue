@@ -3,8 +3,9 @@
  * 标签条（同名 .md）：工具面板与编辑组共用的语义、键盘、多行、分区与宽度适配。外观由宿主写，这里只有结构必需的样式。
  */
 import {DropdownMenu, useTabsAdapt} from "@notnotype/nb-ui/components";
+import {playContentEnter, useActiveSlide} from "@notnotype/nb-ui/composables";
 import {moveRoving, rovingMove} from "@notnotype/nb-ui/utils";
-import {computed, nextTick, ref, watch} from "vue";
+import {computed, nextTick, onBeforeUpdate, onUpdated, ref, watch} from "vue";
 
 export interface TabStripItem {
     /** 写到 `data-panel-tab`，事件原样带回。 */
@@ -48,7 +49,7 @@ const props = withDefaults(defineProps<{
     panelIdOf?: (id: string) => string;
     /** 这个标签留着盒子、看不见：它正被拖着，跟手的是拖影，别的标签让出它的位置。 */
     placeholder?: string | null;
-    /** 同一行里换位时滑过去（只在拖动中开：平时换序直接到位）。跨行不动画。 */
+    /** 标签增减、换序时别的标签滑到新位置，新标签淡入；关掉的标签立刻离开。缺省关。 */
     animateMoves?: boolean;
 }>(), {placeholder: null, animateMoves: false, partitions: undefined, overflow: "scroll", maxItemWidth: 96, moreLabel: "", moreIconClass: "", dragHint: "", tabIdOf: undefined, panelIdOf: undefined});
 
@@ -207,13 +208,49 @@ function onContextMenu(event: MouseEvent, id: string): void {
     emit("context-menu", id, {x: event.clientX, y: event.clientY});
 }
 
+/** 选中块（`.nb-tab-marker`）从旧标签滑到新标签；拖动中标签自己在动，直接到位。 */
+useActiveSlide({
+    active: () => props.active,
+    marker: () => listEl.value?.querySelector<HTMLElement>(".nb-tab-marker") ?? null,
+    skip: () => props.placeholder !== null,
+    sameRow: true,
+});
+
+/**
+ * 新标签淡入。条里原来没有标签时不放：那是恢复上次的标签，不是这一次操作带出来的；拖动预览里进出的标签由拖动自己交代。
+ * `done` 立刻叫：淡入不占着 `TransitionGroup` 的进场状态，淡入到一半被关掉也立刻离开。
+ */
+let wasEmpty = props.items.length === 0;
+/** 更新前每个标签所在的行（排版位置，不含换位的位移）。 */
+const rowTops = new Map<Element, number>();
+const frames = (): ReadonlyArray<HTMLElement> => [...(listEl.value?.querySelectorAll<HTMLElement>(".nb-tab-frame") ?? [])];
+onBeforeUpdate(() => {
+    rowTops.clear();
+    if (!props.animateMoves || !wraps.value) return;
+    for (const frame of frames()) rowTops.set(frame, frame.offsetTop);
+});
+onUpdated(() => {
+    wasEmpty = props.items.length === 0;
+    if (rowTops.size === 0) return;
+    // 折到别的行的标签直接到位：斜着飞会横扫整条标签条。`TransitionGroup` 的更新在本组件之前，位移的过渡这时已经起好。
+    for (const frame of frames()) {
+        const before = rowTops.get(frame);
+        if (before === undefined || before === frame.offsetTop || typeof frame.getAnimations !== "function") continue;
+        for (const animation of frame.getAnimations()) if ((animation as Animation & {transitionProperty?: string}).transitionProperty === "transform") animation.finish();
+    }
+});
+function onEnter(element: Element, done: () => void): void {
+    if (props.animateMoves && !wasEmpty && props.placeholder === null) playContentEnter(element as HTMLElement);
+    done();
+}
+
 defineExpose({focusTab: (id: string) => tabElement(id)?.focus()});
 </script>
 
 <template>
     <div ref="rootEl" class="nb-tab-strip" data-tab-strip :data-tabs-level="adaptive ? adapt.level : undefined">
         <div ref="listEl" role="tablist" :aria-label="label" class="nb-tab-strip__list" @keydown="onKeydown">
-            <TransitionGroup v-for="row in rows" :key="row.id" tag="div" class="nb-tab-strip__row" :css="false" :move-class="animateMoves ? 'nb-tab-frame--moving' : 'nb-tab-frame--still'" :data-tab-row="row.id" :data-tab-row-partition="row.partition" :data-layout="row.layout">
+            <TransitionGroup v-for="row in rows" :key="row.id" tag="div" class="nb-tab-strip__row" :css="false" :move-class="animateMoves ? 'nb-tab-frame--moving' : 'nb-tab-frame--still'" :data-tab-row="row.id" :data-tab-row-partition="row.partition" :data-layout="row.layout" @enter="onEnter">
                 <div
                     v-for="item in row.items"
                     :key="item.id"
@@ -222,6 +259,7 @@ defineExpose({focusTab: (id: string) => tabElement(id)?.focus()});
                     :aria-hidden="item.id === placeholder ? 'true' : undefined"
                     :style="truncating ? {maxWidth: `${maxItemWidth}px`, ...(adapt.level === 3 ? {flexShrink: 1} : {})} : undefined"
                 >
+                    <span v-if="item.id === active" class="nb-tab-marker" aria-hidden="true"></span>
                     <button
                         v-bind="item.attrs"
                         :id="tabIdOf?.(item.id)"
@@ -301,6 +339,18 @@ defineExpose({focusTab: (id: string) => tabElement(id)?.focus()});
     min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;
+}
+
+/* 选中块画在这一行所有标签的文字下面：滑动时经过别的标签，不盖住它们的字。 */
+.nb-tab-strip__row {
+    isolation: isolate;
+}
+
+.nb-tab-marker {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
 }
 
 .nb-tab-strip__row[data-layout="wrap"] {

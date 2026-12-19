@@ -4,8 +4,9 @@
  * 其余的只留控件，由内容层停放。提示条与标签条在 `EditorGroupHead`。
  */
 import {Button, Kbd, OverlayScrollbar} from "@notnotype/nb-ui/components";
-import {computed, inject, provide, ref, useTemplateRef, watch} from "vue";
+import {computed, inject, nextTick, onMounted, provide, ref, useTemplateRef, watch} from "vue";
 
+import {playContentEnter} from "@notnotype/nb-ui/composables";
 import {useText} from "@notnotype/nb-ui/text-port";
 import NeuroBookMark from "nbook/ui/brand/NeuroBookMark.vue";
 
@@ -207,6 +208,34 @@ const pagePending = computed(() => pageId.value !== null && pageComponent.value 
 const pageContext = computed(() => (activeTab.value?.kind === "page" ? props.pages?.context(activeTab.value) ?? null : null));
 /** 页面给的面包屑；页面没给、关了面包屑的设置时是空的。 */
 const pageCrumbs = computed(() => (props.breadcrumbs && activeTab.value?.kind === "page" ? props.pages?.crumbs(activeTab.value, port) ?? [] : []));
+/**
+ * 工具条、面包屑与状态条只在这块内容一直显示着的时候展开、收起：换标签时它们跟着内容直接到位，不从 0 长出来推着正文走。
+ * 变成当前那一轮刷新里它们才画出来，所以晚一轮才打开过渡；让位的那一轮 `current` 已经是假。
+ */
+const settled = ref(false);
+onMounted(() => {
+    settled.value = current.value;
+});
+const content = useTemplateRef<HTMLElement>("content");
+watch(current, (shown) => {
+    if (!shown) {
+        settled.value = false;
+        return;
+    }
+    void nextTick(() => {
+        settled.value = current.value;
+    });
+});
+const chromeMotion = computed(() => current.value && settled.value);
+/**
+ * 换标签、正文读完换上来时淡入，不挪：正文是长文，阅读位置不该动。看得到内容（控件有绑定、是页面、是空组）才算换上来，
+ * 还在读取时不放，免得对着空白淡入一次、正文出来时又是一跳。
+ */
+const contentShown = computed(() => current.value && (props.tabId === null || pageId.value !== null || binding.value !== null));
+watch(contentShown, (shown) => {
+    if (shown && content.value !== null) playContentEnter(content.value);
+}, {flush: "post"});
+
 /** 这个标签的记录丢了（docs/specs/ui/workbench-layout.md 输出 34）：说明原因，关掉就好。 */
 const lost = computed(() => activeTab.value?.address === LOST_TAB_ADDRESS);
 
@@ -261,24 +290,27 @@ provide(editorImmersiveKey, computed(() => props.focus));
             :class="{'editor-group__chrome--visible': hasChromeRow}"
             :data-editor-chrome-hidden="focus ? '' : undefined"
         >
-            <EditorBreadcrumbs
-                v-if="crumbs.segments.length > 0"
-                class="min-w-0 flex-[1_1_160px]"
-                :segments="crumbs.segments"
-                :parent="crumbs.parent"
-                :outline="outline"
-                :list="listCrumb"
-                :focus-seq="crumbFocus"
-                @open="(address: string) => void area.open(address, {mode: 'preview', group: ownGroup, reveal: 'cursor'})"
-                @reveal="(binding: string, version: number, id: string) => void area.handleOf(ownGroup)?.revealHeading?.(binding, version, id)"
-                @escape="onBreadcrumbEscape"
-            />
-            <EditorPageBreadcrumbs v-else-if="pageCrumbs.length > 0" class="min-w-0 flex-[1_1_160px]" :items="pageCrumbs" :focus-seq="crumbFocus" @escape="returnFocus" />
+            <Transition name="nb-ui-expand" :css="chromeMotion">
+                <div v-if="crumbs.segments.length > 0 || pageCrumbs.length > 0" class="nb-ui-expand min-w-0 flex-[1_1_160px]">
+                    <EditorBreadcrumbs
+                        v-if="crumbs.segments.length > 0"
+                        :segments="crumbs.segments"
+                        :parent="crumbs.parent"
+                        :outline="outline"
+                        :list="listCrumb"
+                        :focus-seq="crumbFocus"
+                        @open="(address: string) => void area.open(address, {mode: 'preview', group: ownGroup, reveal: 'cursor'})"
+                        @reveal="(binding: string, version: number, id: string) => void area.handleOf(ownGroup)?.revealHeading?.(binding, version, id)"
+                        @escape="onBreadcrumbEscape"
+                    />
+                    <EditorPageBreadcrumbs v-else :items="pageCrumbs" :focus-seq="crumbFocus" @escape="returnFocus" />
+                </div>
+            </Transition>
             <div ref="toolbarSlot" class="flex min-w-0 shrink" data-editor-toolbar-slot></div>
         </div>
         <!-- 进度条本身只是装饰：同一时刻给读屏一句可播报的“正在读取”。 -->
         <p v-if="current && area.progress(ownGroup)" class="sr-only" role="status">{{ t("area.loading") }}</p>
-        <div class="relative min-h-7 flex-1" :aria-busy="current && area.progress(ownGroup) ? 'true' : undefined" data-editor-content>
+        <div ref="content" class="relative min-h-7 flex-1" :aria-busy="current && area.progress(ownGroup) ? 'true' : undefined" data-editor-content>
             <div v-if="current && area.progress(ownGroup)" class="pointer-events-none absolute inset-x-0 top-0 z-[2] h-0.5 overflow-hidden" aria-hidden="true">
                 <div class="editor-group__progress absolute inset-y-0 w-1/3 bg-[var(--accent-main)]" data-editor-progress></div>
             </div>
@@ -333,20 +365,23 @@ provide(editorImmersiveKey, computed(() => props.focus));
         </div>
         <!-- 状态条停在内容下面：出现、消失时只改内容区的高度，正文不上下移动。两个播报区一直挂着（出错立即播报）。 -->
         <div v-for="live in (['alert', 'status'] as const)" :key="live" :role="live" class="shrink-0">
-            <div
-                v-if="banner !== null && (banner.tone === 'danger') === (live === 'alert')"
-                class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--divider)] px-3 py-1.5 text-[length:var(--text-xs)] text-[var(--text-main)]"
-                :class="banner.tone === 'danger' ? 'bg-[var(--status-danger-bg)]' : 'bg-[var(--status-warning-bg)]'"
-                data-editor-banner
-            >
-                <span class="flex min-w-[min(12em,100%)] flex-1 items-start gap-2">
-                    <span class="mt-px size-3.5 shrink-0" :class="banner.tone === 'danger' ? 'i-lucide-circle-x text-[var(--status-danger)]' : 'i-lucide-alert-triangle text-[var(--status-warning)]'" aria-hidden="true" />
-                    <span class="min-w-0 break-words">{{ banner.text }}</span>
-                </span>
-                <span v-if="banner.actions.length > 0" class="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-                    <Button v-for="action in banner.actions" :key="action.id" size="sm" variant="secondary" :data-editor-banner-action="action.id" @click="action.run()">{{ action.label }}</Button>
-                </span>
-            </div>
+            <Transition name="nb-ui-expand" :css="chromeMotion">
+                <div v-if="banner !== null && (banner.tone === 'danger') === (live === 'alert')" class="nb-ui-expand">
+                    <div
+                        class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--divider)] px-3 py-1.5 text-[length:var(--text-xs)] text-[var(--text-main)]"
+                        :class="banner.tone === 'danger' ? 'bg-[var(--status-danger-bg)]' : 'bg-[var(--status-warning-bg)]'"
+                        data-editor-banner
+                    >
+                        <span class="flex min-w-[min(12em,100%)] flex-1 items-start gap-2">
+                            <span class="mt-px size-3.5 shrink-0" :class="banner.tone === 'danger' ? 'i-lucide-circle-x text-[var(--status-danger)]' : 'i-lucide-alert-triangle text-[var(--status-warning)]'" aria-hidden="true" />
+                            <span class="min-w-0 break-words">{{ banner.text }}</span>
+                        </span>
+                        <span v-if="banner.actions.length > 0" class="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+                            <Button v-for="action in banner.actions" :key="action.id" size="sm" variant="secondary" :data-editor-banner-action="action.id" @click="action.run()">{{ action.label }}</Button>
+                        </span>
+                    </div>
+                </div>
+            </Transition>
         </div>
     </section>
 </template>

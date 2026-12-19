@@ -60,7 +60,7 @@ type Props = {
     overflow?: "scroll" | "wrap" | "adapt";
     /** 这个标签留着盒子、看不见（`aria-hidden`）：它正被拖着，跟手的是拖影。宿主在条里排序时会把它显示出来、写 `translate` 让它自己跟手，所以它不参与换位过渡。 */
     placeholder?: string | null;
-    /** 同一行里换位时滑过去（`--motion-move`）；只在拖动中开，平时换序直接到位。跨行不动画。 */
+    /** 标签增减、换序的动效，见“状态”；缺省关。 */
     animateMoves?: boolean;
     /** `adapt` 的截断宽度；缺省 96。 */
     maxItemWidth?: number;
@@ -106,6 +106,7 @@ attrs 落在根上。
 | `[data-tab-row]`、`[data-layout]` | 一行；`data-tab-row-partition` 是它的分区 |
 | `.nb-tab-frame`、`.is-active` | 一个标签的外框 |
 | `.nb-tab-frame--placeholder` | `placeholder` 那个标签：看不见、留着位置。宿主在条里排序时让它显示出来跟着指针（写 `visibility` 与 `translate`），它会盖在邻居上，宿主给它不透明的底 |
+| `.nb-tab-marker` | 选中块：只在活动标签的外框里，铺满外框，画在这一行所有标签的文字下面。底色或下划线写在它上面，换标签时才会滑过去；写在外框上的底不滑 |
 | `.nb-tab` | 按钮；测量层也用它，所以字号、内边距、间距写在它上面才量得准 |
 | `.nb-tab__icon`、`.nb-tab__title`、`.nb-tab--more`、`.nb-tab__chevron` | 缺省内容与“更多” |
 | `[data-tabs-level]`、`[data-tabs-more]` | 当前让位档、“更多”按钮 |
@@ -113,6 +114,12 @@ attrs 落在根上。
 ## 状态
 
 没有标签时是空的一行。没有加载、错误状态。
+
+状态之间的过渡（[设计语言](../../../nb-ui/docs/design-language.md#状态切换总表)）：
+
+- **换活动标签**：选中块从旧标签滑到新标签，`transform` 与 `width`，`--motion-move`、`--ease-layout`；滑到一半又换了一个时从半路接着滑。两个标签不在同一行、原来没有活动标签、有标签正被拖着时直接到位。
+- **标签增减、换序**（`animateMoves`）：别的标签滑到新位置（`transform`，`--motion-move`、`--ease-layout`），折到别的行的直接到位；新标签淡入（`--motion-base`），条里原来没有标签时不淡入（那是恢复上次的标签）。关掉的标签在这一次渲染里就离开，不留退场：它是下一步量标签条、读标签个数的依据。
+- **减弱动效**：位移都直接到位，新标签仍淡入。
 
 ## 不支持
 

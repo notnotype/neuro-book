@@ -629,6 +629,18 @@ function updateWide(width: number): void {
     const appear = measure + MARGIN_SPACE + MARGIN_SIDE_MIN;
     wide.value = wide.value ? width >= appear - MARGIN_HIDE_SLACK : width >= appear;
 }
+/** 工具条只在控件一直显示着时展开、收起；换标签时它跟着正文直接到位（同编辑组的面包屑，`EditorGroup` 的 `chromeMotion`）。 */
+const toolbarSettled = ref(false);
+watch(() => props.visible, (visible) => {
+    if (!visible) {
+        toolbarSettled.value = false;
+        return;
+    }
+    void nextTick(() => {
+        toolbarSettled.value = props.visible;
+    });
+}, {immediate: true});
+const toolbarMotion = computed(() => props.visible && toolbarSettled.value);
 const marginDrawn = computed(() => menus !== null && props.visible && menus.commentMargin.value && wide.value);
 watch(shell, (element) => {
     shellObserver?.disconnect();
@@ -774,7 +786,9 @@ onBeforeUnmount(() => {
 <template>
     <div ref="shell" class="markdown-control-root relative flex h-full w-full flex-col" :style="paperStyle" :data-comment-margin="marginDrawn ? '' : undefined">
         <Teleport :to="toolbarTarget" :disabled="toolbarTarget === null">
-            <MarkdownToolbar v-if="menus !== null && menus.toolbarVisible.value && !immersive && (toolbarTarget === null || props.visible)" :editing="editing" :menus="menus" :readonly="props.readonly" @prompt="(action) => menuLayer?.prompt(action)" @refocus="currentEditor?.commands.focus()" />
+            <Transition name="nb-ui-expand" :css="toolbarMotion">
+                <MarkdownToolbar v-if="menus !== null && menus.toolbarVisible.value && !immersive && (toolbarTarget === null || props.visible)" :editing="editing" :menus="menus" :readonly="props.readonly" @prompt="(action) => menuLayer?.prompt(action)" @refocus="currentEditor?.commands.focus()" />
+            </Transition>
         </Teleport>
         <div class="markdown-control__margin markdown-control__margin--left" aria-hidden="true" data-markdown-margin="left"></div>
         <div class="markdown-control__margin markdown-control__margin--right" aria-hidden="true" data-markdown-margin="right"></div>

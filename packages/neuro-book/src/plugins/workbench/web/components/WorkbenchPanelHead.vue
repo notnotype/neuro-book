@@ -380,23 +380,16 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     background: var(--panel-surface);
 }
 
-.workbench-panel-head__tabs :deep([role="tab"].nb-tab)::after {
-    position: absolute;
-    bottom: 0;
+/* 选中标签的下划线：`TabStrip` 的选中块，换标签时滑过去。 */
+.workbench-panel-head__tabs :deep(.nb-tab-marker) {
+    top: auto;
     height: 2px;
-    background: transparent;
-    content: "";
-    inset-inline: 0;
-    transition: background-color var(--motion-fast) var(--ease-layout);
+    background: var(--accent-main);
 }
 
 .workbench-panel-head__tabs :deep(.is-active .nb-tab) {
     color: var(--text-main);
     font-weight: var(--weight-strong);
-}
-
-.workbench-panel-head__tabs :deep(.is-active [role="tab"].nb-tab)::after {
-    background: var(--accent-main);
 }
 
 .workbench-panel-head__tabs :deep(.nb-tab__icon) {

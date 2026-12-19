@@ -5,6 +5,7 @@
  */
 import {AlertDialog, FloatingWindow, Input, SegmentedControl, Separator, Tooltip} from "@notnotype/nb-ui/components";
 import type {SegmentedControlValue} from "@notnotype/nb-ui/components";
+import {playContentEnter, useActiveSlide} from "@notnotype/nb-ui/composables";
 import {computed, nextTick, onBeforeUnmount, provide, ref, useId, watch} from "vue";
 
 import type {SettingLayer} from "nbook/shared/settings";
@@ -96,6 +97,8 @@ const replacement = computed((): SettingsSectionReplacement | null => {
 });
 const searchId = `settings-search-${useId()}`;
 const navId = useId();
+/** 分区的内容：换分区、换层时换掉的那一块（标题连同正文，两种版式各一个根）。 */
+const section = ref<HTMLElement | null>(null);
 /** 左栏三组的组标题（输出 1）。 */
 const GROUP_TITLE = {app: "window.groups.app", ai: "window.groups.ai", plugins: "window.groups.plugins"} as const;
 const fill = computed(() => current.value?.kind === "page" && current.value.layout === "fill" && current.value.unavailable === null);
@@ -116,6 +119,13 @@ function navDisabled(item: SettingsNavItem): boolean {
 }
 
 const navItems = computed(() => model.nav.value.flatMap((group) => group.items));
+
+/** 当前分区在左栏的第几项、当前层是第几个标签：换的时候据此定内容从哪一侧来。搜索时不在左栏里，记 -1。 */
+const positionNow = (): {readonly row: number; readonly layer: number} => ({
+    row: searching.value ? -1 : navItems.value.findIndex((item) => item.id === model.section.value),
+    layer: model.layer.value === "user" ? 0 : 1,
+});
+let shownAt = positionNow();
 
 /*
  * 被截断的分区标题悬停时用 Tooltip 显示全名（左栏只有 176px，长标题与英文标题会截断）。要在悬停之前就知道截断了没有：
@@ -253,6 +263,24 @@ function onLeaveClosed(): void {
 }
 
 /**
+ * 换分区：左栏的选中块滑到新的一项，内容从同一个方向淡入；换层（所有作品、仅本作品）跟着层标签左右挪。搜索时左栏没有当前项，
+ * 选中块直接消失、回来，结果只淡入一次，逐字改搜索词不重播。窗口打开那一次由窗口自己的展开交代，不另放。
+ */
+const contentKey = computed(() => (current.value === null ? null : searching.value ? "search" : `${model.layer.value}:${current.value.id}`));
+useActiveSlide({
+    active: () => (searching.value ? null : model.section.value),
+    marker: () => navRef.value?.querySelector<HTMLElement>(".settings-window__nav-marker") ?? null,
+});
+watch(contentKey, (_next, previous) => {
+    const before = shownAt;
+    shownAt = positionNow();
+    if (previous === null || section.value === null || !model.open.value) return;
+    const layer = shownAt.layer - before.layer;
+    const row = shownAt.row < 0 || before.row < 0 ? 0 : shownAt.row - before.row;
+    playContentEnter(section.value, layer === 0 ? {y: Math.sign(row) as -1 | 0 | 1} : {x: Math.sign(layer) as -1 | 0 | 1});
+}, {flush: "post"});
+
+/**
  * 打开设置文件之后焦点在文本框里。`closed` 在确认框的关闭动画之后才来，文件视图可能已经读完并按出错位置把光标放好了，
  * 这时不动它；还在读的时候由视图读完定位时自己聚焦。
  */
@@ -353,6 +381,7 @@ function onLeaveOpen(open: boolean): void {
                                     :data-settings-nav-truncated="truncated.has(item.id) ? '' : undefined"
                                     @click="navDisabled(item) || model.select(item.id)"
                                 >
+                                    <span v-if="isCurrent(item)" class="settings-window__nav-marker" aria-hidden="true"></span>
                                     <span :class="item.icon" class="settings-window__nav-icon" aria-hidden="true"></span>
                                     <span class="settings-window__nav-text">{{ item.title }}</span>
                                 </button>
@@ -369,7 +398,7 @@ function onLeaveOpen(open: boolean): void {
                     fill 页面拿到标题下面的整块区域，自己滚动；其余放进封顶的内容列，内容列滚动（输出 3）。设置文件也占整块：文本框随
                     窗口高度伸缩，保存栏钉在底部，不随内容滚到折叠线下面（输出 23）。
                 -->
-                <div v-else-if="(fill && page !== null) || current.kind === 'file'" class="settings-window__fill" :data-settings-section="current.id">
+                <div v-else-if="(fill && page !== null) || current.kind === 'file'" ref="section" class="settings-window__fill" :data-settings-section="current.id">
                     <SettingsSectionHeading :title="current.title" :description="current.description" :notice="notice" :replacement="replacement" @open-file="openFile" @back="chrome.titleClaim.value?.back()" />
                     <div class="settings-window__fill-body">
                         <SettingsFileView v-if="current.kind === 'file'" :window="model" :layer="current.layer" :path="current.path" />
@@ -390,7 +419,7 @@ function onLeaveOpen(open: boolean): void {
                     </div>
                 </div>
                 <div v-else class="settings-window__scroll nb-ui-scrollbar-thin overflow-y-auto">
-                    <div class="settings-window__column" :data-settings-section="current.id">
+                    <div ref="section" class="settings-window__column" :data-settings-section="current.id">
                         <SettingsSectionHeading :title="current.title" :description="current.description" :notice="notice" :replacement="replacement" @open-file="openFile" @back="chrome.titleClaim.value?.back()" />
                         <p v-if="current.unavailable !== null" class="settings-window__unavailable" data-settings-unavailable>{{ current.unavailable }}</p>
                         <template v-else-if="current.kind === 'search'">
@@ -525,6 +554,7 @@ function onLeaveOpen(open: boolean): void {
 .settings-window__nav {
     /* 分区导航是框架，不供选字（nb-ui 规范的“文字能否选中”）。 */
     user-select: none;
+    isolation: isolate;
     display: flex;
     min-height: 0;
     flex: 1;
@@ -551,6 +581,7 @@ function onLeaveOpen(open: boolean): void {
 
 /* 悬停与当前项都是半透明叠色（浮层上的高亮规则，不用实色）；点下不缩放、不位移。 */
 .settings-window__nav-item {
+    position: relative;
     display: flex;
     flex-shrink: 0;
     align-items: center;
@@ -574,8 +605,19 @@ function onLeaveOpen(open: boolean): void {
     color: var(--text-main);
 }
 
-.settings-window__nav-item[aria-current="page"] {
+/* 当前项的底是选中块：换分区时从旧的一项滑过来，画在所有条目的文字下面（`__nav` 的 `isolation`）。 */
+.settings-window__nav-marker {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
     background: var(--overlay-item-active);
+    pointer-events: none;
+}
+
+.settings-window__nav-item[aria-current="page"],
+.settings-window__nav-item[aria-current="page"]:hover {
+    background: transparent;
     color: var(--text-main);
     font-weight: var(--weight-medium);
 }

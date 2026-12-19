@@ -92,7 +92,7 @@ const idOf = (key: string): string => tabOf(key).id;
         overflow="scroll"
         :drag-hint="dragHint"
         :placeholder="draggingTab"
-        :animate-moves="draggingTab !== null"
+        animate-moves
         :data-wrap="wrap ? '' : undefined"
         :data-group-active="groupActive ? '' : undefined"
         data-editor-tabs
@@ -123,7 +123,7 @@ const idOf = (key: string): string => tabOf(key).id;
                 data-no-drag-start
                 @click="emit('unpin', idOf(item.id))"
             >
-                <span v-if="tabOf(item.id).dirty" class="editor-tab__dot" aria-hidden="true"></span>
+                <Transition name="editor-tab-dot"><span v-if="tabOf(item.id).dirty" class="editor-tab__dot" aria-hidden="true"></span></Transition>
                 <span class="i-lucide-pin size-3.5" :class="tabOf(item.id).dirty ? 'editor-tab__reveal' : ''" aria-hidden="true"></span>
             </button>
             <button
@@ -137,7 +137,7 @@ const idOf = (key: string): string => tabOf(key).id;
                 data-no-drag-start
                 @click="emit('close', idOf(item.id))"
             >
-                <span v-if="tabOf(item.id).dirty" class="editor-tab__dot" aria-hidden="true"></span>
+                <Transition name="editor-tab-dot"><span v-if="tabOf(item.id).dirty" class="editor-tab__dot" aria-hidden="true"></span></Transition>
                 <span class="i-lucide-x size-3.5 editor-tab__reveal" aria-hidden="true"></span>
             </button>
         </template>
@@ -190,9 +190,20 @@ const idOf = (key: string): string => tabOf(key).id;
     background: color-mix(in srgb, var(--panel-surface) 50%, var(--editor-tabs-surface));
 }
 
+/* 活动标签的底是选中块（`.nb-tab-marker`）：换标签时它从旧标签滑过来，外框自己不画底，免得两块底叠着。 */
 .editor-tabs :deep(.nb-tab-frame.is-active) {
-    background: var(--panel-surface);
+    background: transparent;
     color: var(--text-main);
+}
+
+.editor-tabs :deep(.nb-tab-marker) {
+    border-radius: inherit;
+    background: var(--panel-surface);
+}
+
+/* 跟着指针的活动标签盖在邻居上：选中块画在邻居的文字下面，挡不住字，底由外框自己画。 */
+.editor-tabs :deep(.nb-tab-frame--placeholder.is-active) {
+    background: var(--panel-surface);
 }
 
 /* 不是活动组：活动标签仍是正文色的一块，文字降为次级色。 */
@@ -210,6 +221,7 @@ const idOf = (key: string): string => tabOf(key).id;
     width: 1px;
     background: var(--divider);
     pointer-events: none;
+    transition: opacity var(--motion-fast) var(--ease-layout);
 }
 
 .editor-tabs :deep(.nb-tab-frame.is-active)::before,
@@ -228,6 +240,8 @@ const idOf = (key: string): string => tabOf(key).id;
     min-width: 0;
     height: 100%;
     text-align: left;
+    /* 写在按钮上，不写在外框上：外框的 `transition` 归 `TabStrip` 的换位，写了会盖掉它。 */
+    transition: color var(--motion-fast) var(--ease-layout);
 }
 
 .editor-tab__icon {
@@ -291,6 +305,14 @@ const idOf = (key: string): string => tabOf(key).id;
     height: 8px;
     border-radius: 999px;
     background: currentColor;
+    transition: opacity var(--motion-fast) var(--ease-layout), transform var(--motion-move) var(--ease-layout);
+}
+
+/* 出现未保存、存好了：圆点从中心长出、缩回。 */
+.editor-tab-dot-enter-from,
+.editor-tab-dot-leave-to {
+    opacity: 0;
+    transform: scale(0.4);
 }
 
 /*
@@ -299,27 +321,31 @@ const idOf = (key: string): string => tabOf(key).id;
  */
 .editor-tab__reveal {
     visibility: hidden;
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-layout), visibility var(--motion-fast);
 }
 
 .editor-tabs :deep(.nb-tab-frame.is-active) .editor-tab__reveal,
 .editor-tabs :deep(.nb-tab-frame:hover) .editor-tab__reveal,
 .editor-tabs :deep(.nb-tab-frame:focus-within) .editor-tab__reveal {
     visibility: visible;
+    opacity: 1;
 }
 
 .editor-tabs :deep(.nb-tab-frame.is-active) .editor-tab__dot,
 .editor-tabs :deep(.nb-tab-frame:hover) .editor-tab__dot,
 .editor-tabs :deep(.nb-tab-frame:focus-within) .editor-tab__dot {
-    display: none;
+    opacity: 0;
 }
 
 @media (hover: none) {
     .editor-tab__reveal {
         visibility: visible;
+        opacity: 1;
     }
 
     .editor-tab__dot {
-        display: none;
+        opacity: 0;
     }
 }
 </style>
