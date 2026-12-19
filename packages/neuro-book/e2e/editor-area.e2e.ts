@@ -2094,6 +2094,28 @@ test.describe("每个标签一个控件（docs/specs/workbench/editor.md 术语�
         });
     }
 
+    test("拖到另一组的那一摞上松手：并进那一组，不弹回（输出 55、76）", async ({page}) => {
+        await page.setViewportSize({width: 1440, height: 900});
+        const names = ["pile-a.md", "pile-b.md", "pile-c.md", "pile-d.md"];
+        await Promise.all(names.map((name) => writeFile(join(projectDir, "notes", name), "甲\n")));
+        await open(page);
+        await closeAll(page);
+        await item(page, "project://notes/pile-a.md").dblclick();
+        await page.locator("[data-editor-group-head-active] [data-title-action-key=\"own:split-right\"]").click();
+        await expect(heads(page)).toHaveCount(2);
+        // 右组接着开三个：窄，放不下的收进摞。左组只留一个不同的文件用来拖。
+        for (const name of names.slice(1)) await item(page, `project://notes/${name}`).dblclick();
+        await heads(page).nth(0).locator("[data-editor-tab]").click();
+        await writeFile(join(projectDir, "notes/pile-moved.md"), "乙\n");
+        await item(page, "project://notes/pile-moved.md").dblclick();
+        const pile = await heads(page).nth(1).locator("[data-tab-pile]").first().boundingBox();
+        if (pile === null) throw new Error("右组没有摞");
+        await dragFrom(page, heads(page).nth(0).locator("[data-editor-tab]").filter({hasText: "pile-moved.md"}), {x: pile.x + pile.width / 2, y: pile.y + pile.height / 2});
+        await expect(heads(page).nth(1).locator("[data-editor-tab]").filter({hasText: "pile-moved.md"})).toHaveCount(1);
+        await expect(heads(page).nth(0).locator("[data-editor-tab]").filter({hasText: "pile-moved.md"})).toHaveCount(0);
+        await closeAll(page);
+    });
+
     test("不活动的控件跟着正文：别的组输入、外部改写之后切回来是新的，不出现冲突", async ({page}) => {
         await page.setViewportSize({width: 1440, height: 900});
         await writeFile(join(projectDir, "notes/follow-a.md"), "甲\n");

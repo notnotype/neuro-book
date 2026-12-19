@@ -52,6 +52,11 @@ describe("TabStack", () => {
         expect(visible(wrapper)).toContain("t7");
         expect(visible(wrapper).length + counts.reduce((sum, count) => sum + count, 0)).toBe(15);
         expect(ids(wrapper, ".nb-tab-frame")).toEqual(tabsOf(15).map((tab) => tab.id));
+        // 摞在标签条里：从它起不了拖动，拖着标签停在它上面照样能放下（宿主认这两个标记）。
+        for (const pile of wrapper.findAll("[data-tab-pile]")) {
+            expect(pile.attributes("data-no-drag-start")).toBeDefined();
+            expect(pile.attributes("data-no-drag")).toBeUndefined();
+        }
         expect(wrapper.get("[data-tab-pile=before]").attributes("aria-label")).toBe(`before ${String(counts[0])}`);
         await widthTo(wrapper, 160);
         expect(visible(wrapper)).toEqual(["t7"]);

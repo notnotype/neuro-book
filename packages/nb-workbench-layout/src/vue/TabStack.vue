@@ -483,7 +483,7 @@ defineExpose({focusTab: (id: string) => tabElement(id)?.focus()});
         <Transition v-for="{side, pile} in piles" :key="side" name="nb-tab-stack__pile">
             <span v-if="pile !== null" class="nb-tab-stack__pile" :class="`is-${side}`" :style="{transform: `translateX(${String(pile.x)}px)`}">
                 <DropdownMenu :items="pile.names" :align="side === 'before' ? 'start' : 'end'" @select="focusTab">
-                    <button type="button" class="nb-tab-stack__pile-button" :aria-label="pile.label" :title="pile.label" :data-tab-pile="side" data-no-drag>
+                    <button type="button" class="nb-tab-stack__pile-button" :aria-label="pile.label" :title="pile.label" :data-tab-pile="side" data-no-drag-start>
                         <i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i>
                         <span class="nb-tab-stack__count">{{ pile.count }}</span>
                     </button>
