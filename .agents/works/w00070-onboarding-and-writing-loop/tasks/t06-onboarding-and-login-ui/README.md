@@ -15,7 +15,7 @@ updated: 2026-12-18
 
 ## 当前状态
 
-2026-12-18 代码在分支 `feat/w00070-t06-onboarding-and-login-ui`（未合入、未推送）：新插件 `nbook.onboarding`、账号界面与书架头像、桌面向导迁入引导、工作台读写作偏好、e2e 与 Spec 已写。待做：截图证据、全量门禁复核、合入后把 first-run Spec 晋升为 implemented。
+2026-12-18 代码在分支 `feat/w00070-t06-onboarding-and-login-ui`（未合入、未推送）：新插件 `nbook.onboarding`、账号界面与书架头像、桌面向导迁入引导、工作台读写作偏好、e2e 与 Spec 已写。截图证据 23 张（亮、暗各五步、三卡、六块服务商、纯手搓收起态、书架头像浮层、回调完成页）在 `evidences/`；typecheck、governance:check、受影响测试与三份 e2e 已过。待做：合入后把 first-run Spec 晋升为 implemented。
 
 ## 下一步
 
