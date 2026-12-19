@@ -9,10 +9,10 @@
 
 ## 布局
 
-- **`float`（默认轻浮窗）**：固定定位，未拖放且未传入受控 `position` 时锚定在视口右下角（默认距右 `22px`、距底 `18px`）；宽由 `width` 决定（默认 `372px`，不超过 `calc(100vw - viewportMargin * 2)`）。默认消费 L1 `.nb-surface-glass-elevated` 与 `--radius-window`，不设默认内边距；所有圆角、尺寸、底色与内边距均可通过外部 `class`（经 `cn()` 合并）覆盖。
-- **`dock`（右缘悬浮呼吸抽屉）**：固定在视口右缘，与上、右、下三边保留 `dockInset`（默认 `14px`）呼吸留白；上沿额外让出 `topInset`（例如宿主顶栏高度）；宽为 `dockWidth`（默认 `372px`，窄屏下收窄至 `calc(100vw - dockInset * 2)`）。通过 `dockedWidth` 暴露值与 `update:dockedWidth` 事件把需要让出的右侧总宽度（`dockWidth + dockInset * 2`）告知宿主，让宿主工作区平滑让位以实现 0 遮挡。
+- **`float`（默认轻浮窗）**：固定定位，未拖放且未传入受控 `position` 时锚定在视口右下角（默认距右 `22px`、距底 `18px`）；宽由 `width` 决定（默认 `372px`，窄处收窄：没拖过时让出 `floatRight` 与左侧 `viewportMargin`，拖过后左右各让 `viewportMargin`）。默认消费 L1 `.nb-surface-glass-elevated` 与 `--radius-window`，不设默认内边距；所有圆角、尺寸、底色与内边距均可通过外部 `class`（经 `cn()` 合并）覆盖。
+- **`dock`（右缘悬浮呼吸抽屉）**：固定在视口右缘，与上、右、下三边保留 `dockInset`（默认 `14px`）呼吸留白；上沿额外让出 `topInset`（例如宿主顶栏高度）；宽为 `dockWidth`（默认 `372px`，窄屏下收窄到左右各留 `dockInset`）。通过 `dockedWidth` 暴露值与 `update:dockedWidth` 事件把需要让出的右侧总宽度（`dockWidth + dockInset * 2`）告知宿主，让宿主工作区平滑让位以实现 0 遮挡。
 - **`collapsed`（收起态 / `nb-pet` 扩展位）**：主壳体保持挂载（保留内部输入与滚动状态）但以 `--ease-spring` 缩放淡出并置为 `inert` 与 `aria-hidden="true"`；收起锚点容器固定在 `collapsedCorner`（默认 `"bottom-right"`）距边缘 `collapsedOffset`（默认 `18px`），通过 `#collapsed` 插槽为 `nb-pet` 插件或自定义胶囊提供零侵入挂载点；未传 `#collapsed` 时渲染一颗默认可访问胶囊按钮。
-- `390×844` 窄屏下，`float` 与 `dock` 的宽度均由 `min(..., calc(100vw - 2 * margin))` 自动收窄，避免水平溢出。
+- `390×844` 窄屏下，`float` 与 `dock` 的宽度都按视口宽减去两侧边距自动收窄，不贴边、不水平溢出。
 
 ## 交互
 

@@ -65,7 +65,7 @@ export const fixtures: LabFixture[] = [
             {id: "dragging", label: "拖进 3 张图", input: {props: {detail: detailOf(sampleById("user.lyra")!), selected: null, dragging: true, dragCount: 3}}},
             {id: "english", label: "英文界面", input: {props: {detail: detailOf(sampleById("user.lyra")!), selected: null}}},
         ],
-        load: async () => withStickersPageText(createSubjectFixture<typeof StickerGrid>((await import("nbook/plugins/stickers/web/components/StickerGrid.vue")).default)),
+        load: async () => withStickersPageText(createSubjectFixture<typeof StickerGrid>((await import("nbook/plugins/stickers/web/components/StickerGrid.vue")).default, {frame: "w-full p-2"})),
     }),
     defineLabFixture<typeof StickerFields>({
         component: "StickerFields",
@@ -87,7 +87,7 @@ export const fixtures: LabFixture[] = [
                 {id: "english", label: "英文界面", input: {props: {item: sticker("开心"), writing: "lyra"}}},
             ];
         })(),
-        load: async () => withStickersPageText(createSubjectFixture<typeof StickerFields>((await import("nbook/plugins/stickers/web/components/StickerFields.vue")).default, {runtimeProps: {commit: async () => null}})),
+        load: async () => withStickersPageText(createSubjectFixture<typeof StickerFields>((await import("nbook/plugins/stickers/web/components/StickerFields.vue")).default, {frame: "w-full p-2", runtimeProps: {commit: async () => null}})),
     }),
     defineLabFixture<typeof StickerSlot>({
         component: "StickerSlot",

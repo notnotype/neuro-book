@@ -69,7 +69,8 @@ const position = ref<CompanionPosition | null>(null);
 </script>
 
 <template>
-    <div class="h-full w-full" style="transform: translateZ(0)">
+    <!-- 收起时外壳缩在右下角外一点、看不见；真实页面里它相对视口固定，不撑出滚动，这里的替身视口要自己裁。 -->
+    <div class="h-full w-full" :class="{'overflow-hidden': scene === 'collapsed'}" style="transform: translateZ(0)">
         <WritingCompanion
             :conversation="({} as never)"
             :conversation-view="Conversation"

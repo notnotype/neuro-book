@@ -11,7 +11,7 @@
 
 ## 布局
 
-- 根是 `FloatingShell`：`float` 宽约 400px、高 `min(640px, calc(100vh - 96px))`，小视口不溢出（外壳按 `min(宽, 100vw - 边距 * 2)` 收窄）；`dock` 宽 380px、贴右缘。外观是 `.nb-surface-glass-elevated`，读屏名是当前 bot 的名字。
+- 根是 `FloatingShell`：`float` 宽约 400px、高 `min(640px, calc(100vh - 96px))`，小视口不溢出（外壳按视口宽减去两侧边距收窄）；`dock` 宽 380px、贴右缘。外观是 `.nb-surface-glass-elevated`，读屏名是当前 bot 的名字。
 - **头**（`#header`，`float` 时整条可拖，按钮与头像除外）：左边一排圆形头像 chip，右边两个图标按钮，一条 `--divider` 分隔线收尾。
   - chip 是消息视图 bot 页的联系人（同一个显示次序：置顶、最近有话的在前）：26px 圆；联系人有 `avatar` 用图，读不出来或没有时取名字首字、底色 `--accent-main` 混透明。宿主此刻开着的联系人的 chip 带底色并向右展开显示名字（最宽 9rem，超出截断），其余只有头像。bot 多到放不下时这一排横向滚动（不画滚动条），选中的 chip 换人时滚进可见范围，不撑宽浮窗。
   - 未读：头像右上角的小圆点，计数用 `tabular-nums`（超过 99 写 99+）；等你处理（含子代理在等）换警示色的“!”。徽标只画在头像上，名字后不重复。

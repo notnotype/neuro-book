@@ -371,7 +371,7 @@ onUpdated(() => {
                 :key="item.value"
                 type="button"
                 role="tab"
-                class="acv-messages-list__tab nb-ui-focus-ring"
+                class="acv-messages-list__tab nb-ui-focus-ring-inset"
                 :aria-selected="item.value === props.tab"
                 :aria-controls="item.controls"
                 :tabindex="item.value === props.tab ? 0 : -1"

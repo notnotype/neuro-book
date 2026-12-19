@@ -31,6 +31,7 @@ function update(key: string, change: (profile: ProfileView) => ProfileView): voi
 <style scoped>
 .profile-settings-fixture {
     width: 760px;
+    max-width: 100%;
     height: 100%;
     min-height: 600px;
     box-sizing: border-box;
