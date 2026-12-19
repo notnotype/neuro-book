@@ -215,6 +215,9 @@ test("分屏：两张纸在同一座岛上，中间的缝露出岛的底色；�
     expect(right?.top).toBe(left?.top);
     expect((right?.left ?? 0) - (left?.right ?? 0)).toBeGreaterThanOrEqual(6);
     expect((right?.left ?? 0) - (left?.right ?? 0)).toBeLessThanOrEqual(10);
+    // 新组占一半；两边的内边距不同，差几个像素。
+    const widthOf = (paper: typeof left): number => (paper?.right ?? 0) - (paper?.left ?? 0);
+    expect(Math.abs(widthOf(left) - widthOf(right))).toBeLessThanOrEqual(10);
     expect(right?.base).toBe(left?.base);
     // 一座岛：只有最外面的角是圆的。
     expect(left?.corners[1]).toBe("0px");

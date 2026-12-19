@@ -18,6 +18,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {storageWorld} from "nbook/plugins/storage/testing/world";
+import {createEditorPanels} from "nbook/plugins/workbench/shared/editor-panels";
 import type {StorageWorld} from "nbook/plugins/storage/testing/world";
 import {defineRecord} from "nbook/shared/storage";
 import type {RecordDefinition, StorageService} from "nbook/shared/storage";
@@ -714,6 +715,72 @@ describe("呈现事实", () => {
         expect(regionSize(saved, "sidebar").width).toBe(222);
         expect(saved.panels.auxiliarybar?.collapsed).toBe(true);
         expect(saved.panels[aux]?.collapsed).toBeUndefined();
+    });
+
+    describe("拆分接连写两次（开空组、放标签），布局要等渲染之后才交新尺寸", () => {
+        const splitOf = (store: LayoutDocStore) => {
+            const editors = createEditorPanels({document: () => store.actions.document(), apply: store.actions.apply, policy: createLayoutPolicy()});
+            let count = 0;
+            /** 和编辑器的“拆分”同样的两步，中间不交新尺寸。 */
+            return (panel: string, edge: "right" | "bottom"): string => {
+                const id = editors.tree.openAtEdge(panel, edge) ?? "";
+                count += 1;
+                editors.tabs.insert(id, `t${String(count)}`, 0);
+                return id;
+            };
+        };
+        const widths = (doc: DeepReadonly<LayoutDoc>, ...ids: string[]) => ids.map((id) => sizeIn(doc, id).width);
+
+        it("向右两组等宽，向下两组等高（输出 27）", async () => {
+            for (const [edge, axis] of [["right", "width"], ["bottom", "height"]] as const) {
+                const {store} = await open();
+                store.actions.acceptExtent({width: 1440, height: 900});
+                store.actions.acceptPresented({g0: {width: 1000, height: 600}});
+                const added = splitOf(store)("g0", edge);
+                const half = axis === "width" ? 500 : 300;
+                expect([sizeIn(store.state.doc, "g0")[axis], sizeIn(store.state.doc, added)[axis]]).toEqual([half, half]);
+            }
+        });
+
+        it("拖过分隔线再拆：调过的比例留着，只分被拆的那一块", async () => {
+            const {store} = await open();
+            store.actions.acceptExtent({width: 1440, height: 900});
+            store.actions.acceptPresented({g0: {width: 1000, height: 600}});
+            const split = splitOf(store);
+            const right = split("g0", "right");
+            const even = {g0: {width: 500, height: 600}, [right]: {width: 500, height: 600}};
+            store.actions.acceptPresented(even);
+            store.actions.commitGesture(even, {g0: {width: 700, height: 600}, [right]: {width: 300, height: 600}}, {});
+            const middle = split("g0", "right");
+            expect(widths(store.state.doc, "g0", middle, right)).toEqual([350, 350, 300]);
+        });
+
+        it("窗口变了、布局交了新尺寸之后照常写回；再接连写几次也不回到旧尺寸", async () => {
+            const {store} = await open();
+            store.actions.acceptExtent({width: 1440, height: 900});
+            store.actions.acceptPresented({g0: {width: 1000, height: 600}});
+            const split = splitOf(store);
+            const right = split("g0", "right");
+            store.actions.acceptExtent({width: 1040, height: 900});
+            store.actions.acceptPresented({g0: {width: 360, height: 600}, [right]: {width: 240, height: 600}});
+            const last = split(right, "right");
+            store.actions.setPartHidden("statusbar", true);
+            expect(widths(store.state.doc, "g0", right, last)).toEqual([360, 120, 120]);
+        });
+
+        it("拆分后存下来的就是对半的宽度，重新打开读回同一份", async () => {
+            // 绑定作品的窗口才存标签：没绑定时空组不落盘。
+            const w = await world();
+            await w.project(1, []);
+            const {store} = await openLayoutDoc(w, "a", "c", true);
+            store.actions.acceptExtent({width: 1440, height: 900});
+            store.actions.acceptPresented({g0: {width: 1000, height: 600}});
+            const right = splitOf(store)("g0", "right");
+            await store.actions.save();
+            await settled(store);
+            const again = await openLayoutDoc(w, "b", "c", true);
+            expect(widths(again.store.state.doc, "g0", right)).toEqual([500, 500]);
+        });
     });
 
     it("隐藏的区域按拖到零画（输出 11、12）：在呈现里、收起为零；隐藏着拖别的边界、再显示，回到原来的宽度；从它的边界拉开，隐藏一起清掉", async () => {
