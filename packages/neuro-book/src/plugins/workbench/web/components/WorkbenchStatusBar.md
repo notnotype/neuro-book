@@ -9,7 +9,7 @@
 
 ## 布局
 
-单行，高 28px，文字 12px，按钮高 24px，左组可收缩、内容过长时截断，右组固定贴右。`390×844` 下项目名先截断，问题提示与按钮保持可点。面取 `--shell-chrome-surface`（缺省 `--bg-panel`），顶部分隔线取 `--shell-chrome-line`（缺省 `--divider`），卡片外壳里两者透明（[`ui/workbench-shell.md`](../../../../../../../docs/specs/ui/workbench-shell.md) 输出 38），文字取 `--shell-chrome-text-muted`。按钮几乎填满这一条，焦点画成按钮里面的一圈内嵌焦点线（`focusRing="inset"`）。右组里铃铛与面板按钮之间 4px；铃铛是 12px 的图标，不变色，有没看过的通知时右上角一个 6px 的强调色点，点外圈 1.5px 的状态栏底色把它和铃铛分开。
+单行，高 28px，文字 12px，按钮高 24px，左组可收缩、内容过长时截断，右组固定贴右。`390×844` 下项目名先截断，问题提示与按钮保持可点。面取 `--shell-chrome-surface`（缺省 `--bg-panel`），顶部分隔线取 `--shell-chrome-line`（缺省 `--divider`），卡片外壳里两者透明（[`ui/workbench-shell.md`](../../../../../../../docs/specs/ui/workbench-shell.md) 输出 38），文字取 `--shell-chrome-text`。按钮几乎填满这一条，焦点画成按钮里面的一圈内嵌焦点线（`focusRing="inset"`）。右组里铃铛与面板按钮之间 4px；铃铛是 12px 的图标，不变色，有没看过的通知时右上角一个 6px 的强调色点，点外圈 1.5px 的状态栏底色把它和铃铛分开。
 
 ## 数据
 

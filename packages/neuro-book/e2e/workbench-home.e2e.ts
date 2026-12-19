@@ -56,6 +56,13 @@ async function open(page: Page, width = 1440): Promise<void> {
     const folder = page.locator('[data-explorer-row="project://notes"]');
     await expect(folder).toBeVisible();
     if (await folder.getAttribute("aria-expanded") !== "true") await folder.click();
+    // 第一次打开作品时有一张“欢迎”，它会算进张数。
+    const close = page.locator("[data-editor-tab-close]");
+    while (await close.count() > 0) {
+        const left = await close.count();
+        await close.first().click();
+        await expect(close).toHaveCount(left - 1);
+    }
 }
 
 async function openTabs(page: Page, count: number): Promise<void> {
@@ -150,9 +157,12 @@ test("收在摞里的标签：点开名单选一个，它打开并露面；Home�
 test("连续关闭：指针不动连点三次，关掉三张不同的标签，每次之后指针下仍是关闭按钮；离开标签栏后重新摆匀", async ({page}) => {
     await open(page);
     await openTabs(page, 7);
-    await tab(page, NAMES[2] as string).click();
+    // 回到最前面：后面的收在右边那一摞里，从左往右关。
+    await tabs(page).last().focus();
+    await page.keyboard.press("Home");
+    await tab(page, NAMES[1] as string).click();
     const close = activeHead(page).locator("[data-editor-tab-close]");
-    const target = await tab(page, NAMES[2] as string).locator("xpath=..").locator("[data-editor-tab-close]").boundingBox();
+    const target = await tab(page, NAMES[1] as string).locator("xpath=..").locator("[data-editor-tab-close]").boundingBox();
     if (target === null) throw new Error("没有关闭按钮");
     const at = {x: target.x + target.width / 2, y: target.y + target.height / 2};
     await page.mouse.move(at.x, at.y);
@@ -220,7 +230,14 @@ for (const width of [1440, 1280]) {
         await openTabs(page, 2);
         const seen = await page.evaluate(() => {
             const rect = (element: Element) => element.getBoundingClientRect();
-            const cards = [...document.querySelectorAll<HTMLElement>("[data-shell-card]")].map((card) => ({id: card.dataset.shellCard ?? "", box: rect(card)})).filter(({box}) => box.width > 0 && box.height > 100).sort((a, b) => a.box.left - b.box.left);
+            // 一列里的几节拼成一张：按左边归成一列，上下取最外面的。
+            const columns = new Map<number, {id: string; left: number; right: number; top: number; bottom: number}>();
+            for (const card of document.querySelectorAll<HTMLElement>("[data-shell-card]")) {
+                const {left, right, top, bottom, width, height} = rect(card);
+                if (width === 0 || height === 0) continue;
+                const column = columns.get(left);
+                columns.set(left, {id: column?.id ?? card.dataset.shellCard ?? "", left, right, top: Math.min(top, column?.top ?? top), bottom: Math.max(bottom, column?.bottom ?? bottom)});
+            }
             const middle = (element: Element | null) => {
                 if (element === null) return null;
                 const range = document.createRange();
@@ -229,7 +246,7 @@ for (const width of [1440, 1280]) {
                 return top + height / 2;
             };
             return {
-                cards: cards.map(({id, box}) => ({id, left: box.left, right: box.right, top: box.top, bottom: box.bottom})),
+                cards: [...columns.values()].sort((a, b) => a.left - b.left),
                 titlebar: rect(document.querySelector("[data-workbench-titlebar]")!).height,
                 status: rect(document.querySelector("[data-workbench-status-bar]")!).height,
                 title: middle(document.querySelector("[data-panel-head] [data-panel-tab]")),

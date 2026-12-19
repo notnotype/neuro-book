@@ -60,6 +60,11 @@ async function openThree(page: Page): Promise<void> {
         await expect(tab(page, path.slice("notes/".length))).toHaveAttribute("aria-selected", "true");
     }
     await expect(content(page).locator("[data-editor-prose]:visible")).toContainText("丙");
+    // 第一次打开作品时的“欢迎”不要；打开它们时的动画放完再量。
+    await tab(page, "欢迎").click({button: "middle"});
+    await expect(tabs(page)).toHaveCount(3);
+    await content(page).hover();
+    await finish(page);
 }
 
 const slowDown = (page: Page) => page.addStyleTag({content: ":root { --motion-fast: 60000ms !important; --motion-base: 60000ms !important; --motion-move: 60000ms !important; }"});
@@ -185,8 +190,10 @@ test("排版工具条：展开时按高度长出来、正文跟着让开；半�
     await tab(page, "a.md").click();
     await expect(content(page).locator("[data-editor-prose]:visible")).toContainText("甲");
     expect(await freeze(page, 0)).not.toContain("gridTemplateRows");
-    expect(await box(content(page))).toEqual(open);
+    // 正文自己在升上来；工具条没有从 0 长出来，所以落定的位置与高度一开始就定了。
+    expect((await box(content(page))).height).toBe(open.height);
     await finish(page);
+    expect(await box(content(page))).toEqual(open);
     await toolbarToggle(page).click();
     await finish(page);
 });
@@ -226,7 +233,7 @@ test("减弱动效：标签、工具条都直接到位，没有位移动画，�
     await page.emulateMedia({reducedMotion: "reduce"});
     await openThree(page);
     // 只放慢留给透明度的两档：位移的令牌由库归零，不去动它。
-    await page.addStyleTag({content: ":root { --motion-fast: 60000ms !important; --motion-base: 60000ms !important; }"});
+    const slowed = await page.addStyleTag({content: ":root { --motion-fast: 60000ms !important; --motion-base: 60000ms !important; }"});
     const moving = ["transform", "width", "gridTemplateRows"];
 
     await tab(page, "a.md").click();
@@ -249,10 +256,8 @@ test("减弱动效：标签、工具条都直接到位，没有位移动画，�
     const height = (await box(toolbar(page))).height;
     await finish(page);
     expect((await box(toolbar(page))).height).toBe(height);
+    // 收起时高度的过渡是 0、只剩淡出：Vue 按时长等，不按事件等，所以用原来的时长收尾。
+    await slowed.evaluate((element) => (element as HTMLStyleElement).remove());
     await toolbarToggle(page).click();
-    // 淡出到点击后的下一帧才开始，先等到它再收尾。
-    await expect.poll(async () => {
-        await finish(page);
-        return toolbar(page).count();
-    }).toBe(0);
+    await expect(toolbar(page)).toHaveCount(0);
 });

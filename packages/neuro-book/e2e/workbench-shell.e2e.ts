@@ -484,7 +484,7 @@ test.describe("产品页", () => {
         await between.focus();
         await page.keyboard.press("Enter");
         await expect.poll(async () => (await box(page, upper)).height).toBe(46);
-        await expect.poll(async () => (await box(page, lower)).height).toBeCloseTo(lowerBefore + expanded - 32, 0);
+        await expect.poll(async () => (await box(page, lower)).height).toBeCloseTo(lowerBefore + expanded - 46, 0);
         await parked(page, `[data-content="view:${upperView}"]`);
         await expect.poll(async () => (await saved(page))?.doc.panels[upper]?.collapsed).toBe(true);
         await page.keyboard.press("Enter");
@@ -811,10 +811,11 @@ test.describe("产品页", () => {
             return [
                 ...read("[data-workbench-shell]", {"background-color": "--shell-ground", "color": "--text-main", "font-family": "--font-ui"}),
                 ...read(`[data-shell-card="${section}"]`, {"background-color": "--shell-tool-surface"}),
-                ...read('[data-shell-card][data-panel-role="editor"]', {"background-color": "--panel-surface"}),
+                ...read('[data-shell-card][data-panel-role="editor"]', {"background-color": "--editor-tabs-surface"}),
+                ...read("[data-editor-group-active]", {"background-color": "--panel-surface"}),
                 // 展开着的分节标题是主字色，收成标题行时退成次要字色（输出 20，w00026 t29）。
                 ...read(`[data-panel-head="${section}"] h2`, {"color": "--text-main"}),
-                ...read("[data-workbench-status-bar]", {"background-color": "--shell-chrome-surface", "border-top-color": "--shell-chrome-line", "color": "--text-secondary"}),
+                ...read("[data-workbench-status-bar]", {"background-color": "--shell-chrome-surface", "border-top-color": "--shell-chrome-line", "color": "--shell-chrome-text"}),
             ];
         }, side);
         for (const {selector, property, own, token} of resolved) expect(own, `${selector} ${property}`).toBe(token);
