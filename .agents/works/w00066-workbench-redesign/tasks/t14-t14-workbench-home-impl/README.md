@@ -59,7 +59,7 @@ updated: 2026-12-19
 
 ### 进度（2026-12-19 18:26 起续跑）
 
-分支停在 `6dc071f57`，工作树干净。类型检查（布局包与应用）在 `c698cdeb0` 上通过，之后只改了 `tab-stack.ts` 一处，布局包单独再查一遍。
+分支停在 `34dc9957b`，工作树干净。产品代码停在 `6dc071f57`，之后都是用例。类型检查（布局包与应用）在 `c698cdeb0` 上通过，之后只改了 `tab-stack.ts` 一处，布局包单独再查一遍。
 
 **上次没查清的两处，都查清并改了**：
 
@@ -75,20 +75,25 @@ updated: 2026-12-19
 - 顺带查出的产品瑕疵，已改（`6dc071f57`）：只有一侧有摞时，选中标签的宽度仍按两侧都有摞预留，右边空着约 45px、名字却带省略号。
 - 待低负载复核：`editor-area` 2250，拖标签到右缘松手没有拆分。路上经过上缘时预览把标题行推到中间，正好到了指针底下，那里是标题按钮区，按规则不接收放下。这段逻辑 master 就有，本分支没动，多半是机器忙时预览停留够久才踩中。补跑再失败就单独查。
 
-**在本机排队或运行的**（都在 `/tmp/claude-t13/`，测的是 `6dc071f57`）：构建 `build.log`，布局包类型检查 `layout-tsc.log`，e2e 依次五批，前一批写出 `.done` 后下一批开跑：
+**补跑**（`s1b.log`）：15 过 2 败。2250、弹回、摞上松手、两组等宽都过了。剩下 2037 两条是断言写死了“从左往右滑”，过渡本身正常，已改（`cdb0535b1`），在 `s6.log` 复跑。
 
-| 日志 | 文件 |
-|---|---|
-| `s1b.log` | 补跑：整份 workbench-home，加 editor-area 里失败过的与收进摞的，共 17 条 |
-| `s2.log` | workbench-containers、workbench-scenes、workbench-dnd、workbench-live-drag、workbench-views、workbench-float、theme-editor、editor-positions |
-| `s3.log` | files-explorer、markdown-editing、canon-author、welcome、editor-types、plot-ide-carriers、workbench-drag-cost、editor-autosave |
-| `s4.log` | lab-nested-grid、lab-workbench-surface、lab-tab-strip、lab-editor、lab-grid-panels、lab-item-strip、workbench-side-rail、workbench-side-rail-segment（Lab 的几个直接读源码，跑着时不要改源码） |
-| `s5.log` | markdown-comments、desktop-first-run |
+**第二批**（`s2.log`）：`theme-editor` 12 条全败，满 12 条自动停，157 条没跑到。原因是用例没先切到 IDE（作品缺省开在写作场景），master 上同样缺，已补（`ac5776cc9`）。没跑到的六个文件在 `s7.log`，`theme-editor` 在 `s8.log`。
+
+**第三批**（`s3.log`）：103 过 7 败，另有 5 条没跑到：
+
+- 产品问题，待改：`canon-author` 594。岛间缝加宽后，390px 宽的窗口里正文少了 6px，条目页“数值”分页的一栏写着最少 256px（`PanelView.vue:99`），横向溢出 6px。
+- 用例没跟上，已改（`34dc9957b`）：`workbench-drag-cost` 215（标签收进摞）、`editor-types` 193（“允许联网”收进“⋯”），改用 1920 宽；`files-explorer` 749（t10 把普通行的字色调淡，断言还在和它比）。
+- master 原有，不改：`files-explorer` 1261（w00070 `11048983e` 加了两个剧情右键项，断言没跟上）。`files-explorer` 1695（右栏默认画出对话输入框）涉及的代码本分支没动，按代码推断是原有，没有在 master 上跑过。
+- 待复跑：`files-explorer` 900，松手按上一帧的目录放下，文件进了旁边的目录。资源树的拖动代码本分支没动，疑似机器忙时的时序问题。
+
+**第四批**（`s4.log`，在跑）：已知 `lab-editor` 53 是 master 原有（`AgentToolStepRow` 的 Lab 登记警告，`398af9bf4`）；`lab-editor` 123、172 是标签收进摞，修改已备好。
+
+**还在跑或排队的**（都在 `/tmp/claude-t13/`，按这个顺序）：`s4.log` → `s5.log`（markdown-comments、desktop-first-run）→ `s6.log` → `s7.log` → `s8.log` → `s9.log`（重新构建后复跑第三批的失败项）。`s9.sh` 要等放行标记 `canon-ready` 才构建。
 
 **e2e 第二轮**（`r1.log`，跑的是 376px 那一版）：117 过 7 败。`workbench-titlebar`、`desktop-frame`、`bots-chat` 全过，和后来的改动无关，没有再排。章名被截断两条、没算 1px 软边两条、上面两处各一条，都已改；`workbench-shell` 845 是 Lab 页冷启动超时。
 
 ## 下一步
 
-1. 看 `build.log`、`layout-tsc.log`，再依次看 `s1b.log`、`s2.log` 到 `s5.log`，按“产品缺陷、用例错、负载”归类。改了产品源码要重新构建，只重跑覆盖改动的文件和失败项。
+1. `s4.log` 跑完后：运行 `python3 /tmp/claude-t13/edit-after-s4.py`（改 `PanelView.vue` 与 `lab-editor` 用例），跑 canon 的单测、提交，再 `touch /tmp/claude-t13/canon-ready`。之后依次看各批日志，按“产品缺陷、用例错、负载”归类，只重跑失败项。
 2. 机器空闲时单独量长文的帧率：`node /tmp/claude-t13/frames.mjs`，量的时候不跑别的。
 3. 起预览（`nbdev dev start --sample`，默认亮色），重拍关键截图和定稿对照，给开发者看。合入 master 前先请示。
