@@ -196,7 +196,7 @@ export function createProjectRegistry(options: ProjectPathOptions): ProjectRegis
         const current = await read();
         if (!current.ok) return current;
         const project = current.value.find((item) => item.id === id);
-        if (project === undefined) return {ok: false, reason: "unknown-project", detail: `没有登记的项目：${id}`};
+        if (project === undefined) return {ok: false, reason: "unknown-project", detail: `No registered project: ${id}`};
         return save(current.value.filter((item) => item.id !== id), project);
     }
 

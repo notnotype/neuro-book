@@ -181,36 +181,36 @@ class RemoteRouterImpl implements RemoteRouter {
     #screen(frame: HelloFrame, expect: InstanceDescriptor | undefined): {readonly reason: string; readonly message: string} | null {
         const {instance, bind} = frame;
         if (frame.boot !== null && frame.boot !== this.#boot) {
-            return {reason: "server-restarted", message: "服务端已换进程"};
+            return {reason: "server-restarted", message: "The server process was replaced"};
         }
         if (!this.#admitting && expect === undefined) {
-            return {reason: "stopping", message: "服务端正在停止"};
+            return {reason: "stopping", message: "The server is stopping"};
         }
         if (instance.role === "hub" || instance.id === this.#hub.instance.id) {
-            return {reason: "role", message: "只有一个服务端实例运行路由"};
+            return {reason: "role", message: "Only one server instance may run the router"};
         }
         if (expect !== undefined && (!sameDescriptor(expect, instance) || bind !== null)) {
-            return {reason: "role", message: `这条链路只接受实例 ${expect.id}`};
+            return {reason: "role", message: `This link only accepts the instance ${expect.id}`};
         }
         if (instance.role === "client" ? instance.project !== null : bind !== null) {
-            return {reason: "role", message: "项目绑定由服务端决定：客户端的 instance.project 必须为 null，只有客户端可以带 bind"};
+            return {reason: "role", message: "The server decides the project binding: instance.project must be null for clients, and only clients may send bind"};
         }
         const existing = this.#members.get(instance.id);
         if (existing !== undefined && !sameInstance(existing.descriptor, frame)) {
-            return {reason: "duplicate-instance", message: `实例 ${instance.id} 已在线`};
+            return {reason: "duplicate-instance", message: `The instance ${instance.id} is already online`};
         }
         return null;
     }
 
     async #bind(frame: HelloFrame, request: Exclude<BindRequest, null>): Promise<ProjectBindResult> {
         if (this.#options.bindProject === undefined) {
-            return {ok: false, reason: "project-unavailable", message: "服务端不管理项目"};
+            return {ok: false, reason: "project-unavailable", message: "This server does not manage projects"};
         }
         try {
             return await this.#options.bindProject(request, frame.instance);
         } catch (error) {
             this.#hub.recordDiagnostic("bind-threw", null, error instanceof Error ? error.message : String(error));
-            return {ok: false, reason: "project-unavailable", message: "服务端打开项目时出错"};
+            return {ok: false, reason: "project-unavailable", message: "The server failed while opening the project"};
         }
     }
 
@@ -443,7 +443,7 @@ class RemoteRouterImpl implements RemoteRouter {
 
     /** 停止接纳后客户端的新请求与新订阅得到的结果；项目成员不受影响。 */
     #stopping(from: Member): Extract<Outcome, {ok: false}> | null {
-        return !this.#admitting && from.descriptor.role === "client" ? {ok: false, code: "unavailable", detail: "服务端正在停止"} : null;
+        return !this.#admitting && from.descriptor.role === "client" ? {ok: false, code: "unavailable", detail: "The server is stopping"} : null;
     }
 
     #routeRequest(from: Member, frame: RequestFrame, reply: Reply, signal: AbortSignal): void {

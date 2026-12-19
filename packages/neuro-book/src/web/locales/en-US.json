@@ -46,7 +46,8 @@
             "copy": "Copy Text",
             "copied": "Copied",
             "textLabel": "Unsaved text of {{path}}"
-        }
+        },
+        "detail": "Details"
     },
     "desktopFrame": {
         "controls": "Window",

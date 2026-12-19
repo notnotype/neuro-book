@@ -46,7 +46,8 @@
             "copy": "复制正文",
             "copied": "已复制",
             "textLabel": "{{path}} 未保存的正文"
-        }
+        },
+        "detail": "详情"
     },
     "desktopFrame": {
         "controls": "窗口",

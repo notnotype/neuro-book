@@ -127,7 +127,11 @@ test("项目子进程崩溃：页面转为项目已关闭，“不打开项目�
 test("没有登记的项目：显示无法打开项目页，给重试与“不打开项目”", async ({page}) => {
     await page.goto(new URL("/?project=nope", server.url).href);
     await expect(hostStatus(page)).toHaveAttribute("data-browser-host-status", "project-unavailable");
-    await expect(page.getByText("没有登记的项目：nope")).toBeVisible();
+    // 服务端的说明是诊断原文，收在“详情”里，展开才看得到。
+    const detail = page.locator("[data-host-detail]");
+    await expect(detail.locator(".nb-host-reason")).toBeHidden();
+    await detail.locator("summary").click();
+    await expect(detail.locator(".nb-host-reason")).toContainText("nope");
     await expect(page.getByRole("button")).toHaveText(["重试"]);
     await expect(page.getByRole("link", {name: "不打开项目"})).toHaveAttribute("href", "/");
     await expect(root(page)).toHaveCount(0);

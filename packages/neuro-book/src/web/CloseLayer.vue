@@ -7,7 +7,7 @@
  */
 import {computed} from "vue";
 
-import {AlertDialog, ModalDialog} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, Collapsible, ModalDialog} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import type {CloseUi} from "./host/close-ui";
@@ -60,7 +60,12 @@ const title = computed(() => {
         <template #description>
             <template v-if="prompt?.kind === 'participant-failed'">
                 <p class="text-sm">{{ t(hostText("close.participantFailed.body")) }}</p>
-                <p class="mt-2 text-sm text-[var(--text-muted)]" data-close-reason>{{ prompt.reason }}</p>
+                <Collapsible class="mt-2" data-close-detail>
+                    <template #trigger>
+                        <Button variant="ghost" size="sm">{{ t(hostText("failure.detail")) }}</Button>
+                    </template>
+                    <p class="text-sm text-[var(--text-muted)] wrap-anywhere" data-close-reason>{{ prompt.detail }}</p>
+                </Collapsible>
             </template>
             <template v-else-if="prompt?.kind === 'rescued-lost'">
                 <p class="text-sm">{{ t(hostText("close.rescuedLost.body")) }}</p>
