@@ -542,7 +542,7 @@ function shapeOf(id: string): GridLeafShape | undefined {
     return {
         inset: bar.side === "start" ? [inset[0], inset[1], inset[2], reach] : [inset[0], reach, inset[2], inset[3]],
         radius,
-        fill: "var(--skin-activitybar-surface, var(--panel-surface))",
+        fill: "var(--skin-activitybar-surface, var(--shell-tool-surface, var(--panel-surface)))",
     };
 }
 

@@ -446,8 +446,8 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
 
 /*
  * 对齐（开发者 2026-11-17：“看看对齐了没”）：标记与资源管理器树第一层的展开箭头在一条竖线上（`--workbench-fold-inset`，panel-metrics.css），
- * 标题与树第一层的文字在一条竖线上：文字在箭头的 16px 框后 4px，离卡片 34px。头的左内边距加标题格的内边距之后，标记再往里补到那条线，
- * 14px 的标记后隔 5px 是标题。
+ * 标题与树第一层的文字在一条竖线上：文字在箭头的 16px 框后 6px，离卡片 36px。头的左内边距加标题格的内边距之后，标记再往里补到那条线，
+ * 14px 的标记后隔 7px 是标题。
  */
 .workbench-panel-head__handle > .workbench-panel-head__chevron {
     margin-inline-start: calc(var(--workbench-fold-inset) - var(--space-1) - var(--space-2));
@@ -462,7 +462,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     /* 能收起时整行是开关（输出 20）：铺满标题这一格，上下也到头的边。别的头按钮只有标题那么大，空白处不起拖（输出 24）。 */
     flex: 1 1 auto;
     align-self: stretch;
-    gap: 5px;
+    gap: 7px;
 }
 
 /* 标签与标题是拖动源：触摸按住起拖，不滚动。 */
