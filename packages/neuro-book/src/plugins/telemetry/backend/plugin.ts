@@ -75,8 +75,8 @@ export interface TelemetryBackendParams {
     /** 系统这一次开机的时刻（毫秒）；不给时取 `systemBootedAt`。 */
     readonly bootedAt?: () => number;
     /**
-     * 这份构建认识的两档清单版本表（client.md 输出 14 按它判清单变更）；不给时取合同包的（`PRODUCT_MANIFEST_HISTORY`）。合同包里只有
-     * 第 1 版时，测试给多一版的表造出“告知记录的版本落后”。
+     * 这份构建认识的两档清单版本表（client.md 输出 14 按它判清单变更）；不给时取合同包的（`PRODUCT_MANIFEST_HISTORY`）。
+     * 测试在它后面接几版，造出“告知记录的版本落后”。
      */
     readonly manifests?: ManifestHistory;
 }

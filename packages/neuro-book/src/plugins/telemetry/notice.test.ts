@@ -16,7 +16,7 @@ import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import type {RemoteUse} from "@notnotype/nb-runtime/remote";
-import {LATEST_ANONYMOUS_MANIFEST} from "@notnotype/nb-site-telemetry-contract";
+import {LATEST_ANONYMOUS_MANIFEST, LATEST_USAGE_MANIFEST} from "@notnotype/nb-site-telemetry-contract";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -331,8 +331,8 @@ describe("再次告知（窗口，输出 14）", () => {
         expect(entry!.message).toEqual(telemetryText("notice.renotice.fields.usage"));
         expect(entry!.action).toBeDefined();
         window.notifications.center.remove(entry!.id);
-        await waitUntil("记录改成最新版本", async () => (await world.notice())?.manifests.usage === 2);
-        expect(await world.notice()).toEqual({where: "workbench", at: NOW, manifests: {anonymous: LATEST_ANONYMOUS_MANIFEST.version, usage: 2}});
+        await waitUntil("记录改成最新版本", async () => (await world.notice())?.manifests.usage === LATEST_USAGE_MANIFEST.version + 1);
+        expect(await world.notice()).toEqual({where: "workbench", at: NOW, manifests: {anonymous: LATEST_ANONYMOUS_MANIFEST.version, usage: LATEST_USAGE_MANIFEST.version + 1}});
         expect(window.executed).toEqual([]);
         const status = await window.remote.status({});
         expect(status.ok && status.value.renotice).toBeNull();
@@ -351,7 +351,7 @@ describe("再次告知（窗口，输出 14）", () => {
         expect(entry!.message).toEqual(telemetryText("notice.renotice.category.message"));
         window.notifications.center.run(entry!.id);
         await waitUntil("记录改成最新版本", async () => (await world.notice())?.manifests.anonymous === LATEST_ANONYMOUS_MANIFEST.version + 1);
-        expect(await world.notice()).toEqual({where: "workbench", at: NOW, manifests: {anonymous: LATEST_ANONYMOUS_MANIFEST.version + 1, usage: 2}});
+        expect(await world.notice()).toEqual({where: "workbench", at: NOW, manifests: {anonymous: LATEST_ANONYMOUS_MANIFEST.version + 1, usage: LATEST_USAGE_MANIFEST.version + 1}});
         expect(window.executed).toEqual([[OPEN_SETTINGS_COMMAND, {section: TELEMETRY_SECTION}]]);
         expect(entries(window)).toHaveLength(0);
     });

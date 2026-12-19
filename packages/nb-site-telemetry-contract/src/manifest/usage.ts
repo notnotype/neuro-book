@@ -12,11 +12,12 @@
  *   两边名单相等由应用一侧的测试核对（`packages/neuro-book/src/plugins/telemetry/owners.test.ts`）。
  * - 每个 `owner` 名下的错误码、立即事件每个 `kind` 名下的码：使用档第 1 版在所有 `owner`、所有 `kind` 名下都只收 `other`。
  *   应用里的错误码分散在各插件的失败类型、诊断事件名与文字目录里，没有一处能列全（w00037 t06 第 1 片的调查）；什么算错误码
- *   由 w00053 定，定下来以后具体的码按“只加取值”进使用档第 2 版。
+ *   由 w00053 定，定下来以后具体的码按“只加取值”进以后的版本。
+ * - 第 2 版（2026-12-19，w00070 t06）：第 1 版已随 0.19.2 发出，应用新带的 `nbook.account`、`nbook.onboarding` 只能进新版本。
  */
 
 import {deepFreeze, dependentField, enumField, groupField, listField} from "./fields";
-import type {Bilingual, CountBucket, UsageManifest, ValueTable} from "./types";
+import type {Bilingual, CountBucket, Field, ListField, UsageManifest, ValueTable} from "./types";
 
 /** 次数分档（版本 1）：0、1、2-4、5-9、10-49、50+。 */
 const COUNT_BUCKETS_V1: readonly CountBucket[] = [
@@ -176,5 +177,40 @@ const USAGE_V1: UsageManifest = deepFreeze({
     },
 });
 
+/** 应用随发行构建带的插件（第 2 版）：第 1 版的名单加上账号与首次引导。 */
+const {other: UNLISTED_OWNER, ...BUILT_IN_OWNERS_V1} = OWNERS_V1;
+const OWNERS_V2: ValueTable = {
+    ...BUILT_IN_OWNERS_V1,
+    "nbook.account": {"zh-CN": "官方站账号", "en-US": "Official site account"},
+    "nbook.onboarding": {"zh-CN": "首次引导", "en-US": "First-run guide"},
+    // 表外的一项留在最后：收集项说明按这里的顺序列。
+    other: UNLISTED_OWNER!,
+};
+
+/** 第 2 版的码表：与第 1 版一样，每个 `owner` 名下只有 `other`。 */
+const ERROR_CODES_V2: Readonly<Record<string, ValueTable>> = Object.fromEntries(Object.keys(OWNERS_V2).map((owner) => [owner, {other: UNLISTED_CODE}]));
+
+/** 上一版的 `errors`，只换 `owner` 的名单与按它取的码表；字段、说明、次数分档与项数上限照旧。 */
+function errorsWithOwners(previous: Field | undefined, owners: ValueTable, codes: Readonly<Record<string, ValueTable>>): ListField {
+    if (previous?.kind !== "list") throw new Error("usage.errors of the previous usage manifest is not a list field");
+    const {owner, code} = previous.item.fields;
+    if (owner?.kind !== "value" || code?.kind !== "dependent") throw new Error("usage.errors of the previous usage manifest has no owner and code fields");
+    return {
+        ...previous,
+        item: {
+            ...previous.item,
+            fields: {...previous.item.fields, owner: enumField({...owner, values: owners}), code: dependentField({...code, valuesBy: codes})},
+        },
+    };
+}
+
+/** 版本 2：`owner` 的名单加了两个自带插件（变更种类 `values`，应用升级后照发、不再次告知）。收集的内容与第 1 版相同。 */
+const USAGE_V2: UsageManifest = deepFreeze({
+    ...USAGE_V1,
+    version: 2,
+    change: "values",
+    usage: {...USAGE_V1.usage, fields: {...USAGE_V1.usage.fields, errors: errorsWithOwners(USAGE_V1.usage.fields.errors, OWNERS_V2, ERROR_CODES_V2)}},
+});
+
 /** 按版本从旧到新排列；`index.ts` 由它建版本表。 */
-export const USAGE_VERSIONS: readonly UsageManifest[] = [USAGE_V1];
+export const USAGE_VERSIONS: readonly UsageManifest[] = [USAGE_V1, USAGE_V2];
