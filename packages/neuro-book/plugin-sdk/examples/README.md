@@ -114,6 +114,7 @@ examples/
 - 插件定义是常量，没有工厂参数（[ADR 0026](../../../../docs/adr/0026-plugin-definitions-as-constants.md)）：要宿主的东西就依赖宿主能力，对别的插件的依赖同样写在入口的 `dependencies` 里。定义按代码所在的一侧导出，后端不能引用浏览器代码；一份后端定义可以含 `server` 与 `project` 两个位置的入口。
 - `web/` 与 `backend/` 互不引用，只经 `shared/` 交换类型与 schema；`plugin.ts`、`shared/` 与 `web/` 也过浏览器那份类型检查，不用 Bun 与 Node 的接口。
 - 界面文字写进插件自己的消息目录，不在代码里写双语对象（[i18n](../../../../docs/specs/ui/i18n.md)）：声明里必填的 `title` 省略，登记时补成约定键；可选的 `description` 与运行时现给的文字用 `/text` 的 `pluginText` 构造引用；组件里用 `/text/browser` 的 `usePluginText`，不经属性传语言。服务端算出、要给用户看的文字（counter 公开键的 `reason`）写语言映射：服务端不翻译目录里的键。写法见 snippets 的 `shared/contracts.ts` 与 `web/SnippetsEditor.vue`。
+- 失败按码从自己的目录取句子，原文（`detail`、异常 message，写英文）只进“详情”，写法见 focus 的 `web/failure-text.ts`。
 
 ## 插件
 

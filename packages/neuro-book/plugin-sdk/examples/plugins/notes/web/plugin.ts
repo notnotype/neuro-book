@@ -65,7 +65,8 @@ export const notesBrowserPlugin = plugin.definition([
                         }
                         // 第一份列表可能早于 `subscribe` 返回就到了，也可能稍后才到；两种都等它，返回时缓存已经可读。
                         const ended = await first.promise;
-                        return ended === null ? {ok: true, value: null} : {ok: false, code: "unavailable", detail: `同步在拿到第一份列表之前结束：${ended}`};
+                        // `detail` 给开发者看，写英文；要显示给用户的话，由显示的那一方按 `code` 取自己目录里的文字。
+                        return ended === null ? {ok: true, value: null} : {ok: false, code: "unavailable", detail: `Sync ended before the first list arrived: ${ended}`};
                     };
 
                     return {

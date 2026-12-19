@@ -25,6 +25,12 @@
         "empty": "还没有片段"
     },
     "page": {
-        "notSaved": "没有保存（{{code}}）：{{detail}}"
+        "notSaved": "没有保存（{{code}}）",
+        "detail": "详情"
+    },
+    "errors": {
+        "invalid-value": "没有保存：名字要有 1 到 40 个字，正文最多 2000 个字",
+        "layer-invalid": "没有保存：设置文件的格式有错，先修好它",
+        "unknown-outcome": "不确定有没有保存：没有收到回应，先核对上面的列表"
     }
 }

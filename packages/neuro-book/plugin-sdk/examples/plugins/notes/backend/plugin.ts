@@ -100,7 +100,7 @@ export const notesBackendPlugin = plugin.definition([
                 diagnostics.record({
                     level: clock.reason === "missing-provider" ? "info" : "warn",
                     event: "example.notes.clock-unavailable",
-                    message: "没有可用的报时服务，笔记不带写入时刻",
+                    message: "No clock service available; notes are stored without a timestamp",
                     data: {reason: clock.reason},
                     source: {plugin: plugin.id, entry: "server"},
                 });
@@ -152,7 +152,7 @@ export const notesBackendPlugin = plugin.definition([
                                     subscribe: async (_filter, sink, {signal}) => {
                                         const opened = await open();
                                         // 抛错时内核记一条诊断，以 `provider-error` 结束这条订阅，订阅方的 `onEnd` 收到它。
-                                        if (!opened.ok) throw new Error(`打不开 ${owner} 的笔记：${opened.detail.code}`);
+                                        if (!opened.ok) throw new Error(`Cannot open the notes of ${owner}: ${opened.detail.code}`);
                                         // Storage 的订阅先推一次当前快照、之后推每次写入，正好就是 `changed` 的语义。它在本
                                         // 实例里同步通知，早于保存返回：`add` 的结果送回调用方之前，新列表已经推出去了。
                                         const subscribed = await opened.handle.subscribe((snapshot) => {
@@ -160,9 +160,9 @@ export const notesBackendPlugin = plugin.definition([
                                             else if (snapshot.status === "missing") sink.next([]);
                                             // 读取出错或记录坏了：不推，订阅方保留上一份列表，下次 `list` 会拿到原因。记一条
                                             // 诊断，否则订阅方只会看到列表不再更新，查不到为什么。
-                                            else diagnostics.record({level: "warn", event: "example.notes.snapshot-unreadable", message: `${owner} 的笔记读不出来，没有推送`, data: {status: snapshot.status}, source: {plugin: plugin.id, entry: "server"}});
+                                            else diagnostics.record({level: "warn", event: "example.notes.snapshot-unreadable", message: `The notes of ${owner} cannot be read; nothing was pushed`, data: {status: snapshot.status}, source: {plugin: plugin.id, entry: "server"}});
                                         });
-                                        if (!subscribed.ok) throw new Error(`订阅不了 ${owner} 的笔记：${subscribed.code}`);
+                                        if (!subscribed.ok) throw new Error(`Cannot subscribe to the notes of ${owner}: ${subscribed.code}`);
                                         // Storage 的订阅自己结束，只会发生在 notes 的这一代停止（它的 Storage 门面随之释放）或
                                         // Storage 停止时；notes 依赖 Storage、比它先停，两种情况下内核都已经结束了这条远程订阅，
                                         // 所以不用 `onEnd`。

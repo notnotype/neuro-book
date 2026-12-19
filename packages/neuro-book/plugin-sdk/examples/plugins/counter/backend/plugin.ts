@@ -104,7 +104,10 @@ export const counterBackendPlugin = plugin.definition([
                 contributions: {
                     reset: reset.implement(async () => {
                         const result = await write(() => store.actions.reset());
-                        return result === "saved" ? {ok: true, value: null} : {ok: false, code: "execution-error", reason: `计数没有保存：${result}`};
+                        if (result === "saved") return {ok: true, value: null};
+                        // `reason` 给用户看，写语言映射（服务端不翻译目录里的键，见 `../shared/contracts.ts` 的 `counterState`）；
+                        // store 的提交结果是给开发者看的，放 `detail`，不拼进句子。
+                        return {ok: false, code: "execution-error", reason: {"zh-CN": "计数没有保存", "en-US": "The count was not saved"}, detail: result};
                     }),
                 },
                 // `store.contributions` 是公开键的绑定（`state.public` 那一项），对应上面的 `rawContributions`。

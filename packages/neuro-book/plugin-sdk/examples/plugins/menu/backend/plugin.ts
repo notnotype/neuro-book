@@ -57,7 +57,7 @@ export const menuBackendPlugin = plugin.definition({
                         diagnostics.record({
                             level: "info",
                             event: "example.menu.item-received",
-                            message: `菜单收到 ${handle.id}`,
+                            message: `Menu received ${handle.id}`,
                             data: {item: handle.id, plugin: handle.plugin},
                             source: {plugin: plugin.id, entry: "server"},
                         });
