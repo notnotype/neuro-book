@@ -20,6 +20,7 @@ import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {resolverFor} from "nbook/shared/localized-text";
 import {bindingsOf} from "nbook/shared/store/public";
 import {windowLocale, windowTextKey, windowTextPort} from "nbook/shared/window-text";
+import {onboardingSettings} from "nbook/plugins/onboarding/shared/contracts";
 import {displayLocale, SETTINGS_CHOICES_POINT, SETTINGS_PAGES_POINT, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import {settingsPage} from "nbook/ui/settings/settings-page";
@@ -273,6 +274,11 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                 flush: () => void layout.current.value?.actions.save(),
             };
             const settings = context.services.require(settingsKey);
+            // 引导里选的写作偏好是还没有场景记录与搭子记录时的缺省；没装引导插件的窗口（设置项没有被接受）用内置缺省。
+            context.onStop(watch(() => ({
+                mode: settings.declaration(onboardingSettings.defaultMode) === null ? "scene" as const : settings.get(onboardingSettings.defaultMode),
+                assist: settings.declaration(onboardingSettings.aiAssist) === null ? "light" as const : settings.get(onboardingSettings.aiAssist),
+            }), (defaults) => scenes.actions.setDefaults(defaults), {immediate: true}));
             const locale = await windowLocale(context.services, () => displayLocale(settings));
             const text = await windowTextPort(context.services, () => displayLocale(settings));
             const themes = new ThemeCatalog(context.declarations.list<ThemeDeclaration>(WORKBENCH_THEMES_POINT), (plugin, path) => (plugin === USER_THEME_PLUGIN ? userThemeAssetUrl(path) : pluginFiles.status === "resolved" ? pluginFiles.instance.fileUrl(plugin, path) : null), (id) => diagnostics.record({level: "warn", event: "workbench.theme.unknown", message: `设置里的主题 ${id} 没有已接受的贡献，退回下一层`, data: {id}}), {

@@ -1,0 +1,244 @@
+{
+    "commands": {
+        "nbook": {
+            "help": {
+                "onboarding": {
+                    "title": "Open the Welcome Guide",
+                    "category": "Help"
+                }
+            }
+        }
+    },
+    "title": "Welcome to NeuroBook",
+    "progress": "Step {{step}} of {{total}}: {{name}}",
+    "progressShort": "{{step}} / {{total}}",
+    "steps": {
+        "appearance": "Appearance and language",
+        "account": "Sign in",
+        "preferences": "Writing preferences",
+        "ai": "Connect AI",
+        "finish": "All set"
+    },
+    "buttons": {
+        "next": "Next",
+        "back": "Back",
+        "finish": "Start writing",
+        "connected": "Connected, continue",
+        "skipGuide": "Skip the guide",
+        "skipStep": "Skip this step",
+        "skipAi": "Skip for now and set it up in Settings"
+    },
+    "appearance": {
+        "heading": "Appearance and language",
+        "theme": "Theme",
+        "scheme": "Light or dark",
+        "locale": "Language",
+        "schemes": {
+            "light": "Light",
+            "dark": "Dark",
+            "system": "Follow system"
+        }
+    },
+    "account": {
+        "heading": "Sign in to NeuroBook",
+        "none": "Account sign-in is not available in this version. You can skip this step."
+    },
+    "preferences": {
+        "heading": "Workbench and AI collaboration",
+        "hint": "Both can be changed later in Settings",
+        "mode": {
+            "label": "Workbench mode",
+            "scene": {
+                "title": "Scene mode",
+                "detail": "Switch between Write, Canon and Agent scenes and focus on one thing at a time.",
+                "badge": "Recommended"
+            },
+            "ide": {
+                "title": "IDE mode",
+                "detail": "File tree, split views and inspectors side by side, with full control of the layout.",
+                "badge": "Multi-panel"
+            }
+        },
+        "assist": {
+            "label": "AI assistance",
+            "manual": {
+                "title": "Fully manual",
+                "detail": "Hide every AI entry",
+                "note": "Fully manual: no AI entry in the study. Turn it on in Settings whenever you want."
+            },
+            "light": {
+                "title": "Light collaboration",
+                "detail": "Call it up for lookups and polishing",
+                "note": "Light collaboration: the page stays clean and the AI is a small pill in the corner until you open it."
+            },
+            "deep": {
+                "title": "Deep co-creation",
+                "detail": "A collaborator that stays beside you",
+                "note": "Deep co-creation: the AI helper is open next to your work, ready to think things through with you."
+            }
+        },
+        "sketch": {
+            "write": "Write",
+            "canon": "Canon",
+            "agent": "Agent",
+            "toc": "Contents",
+            "body": "Chapter 1 · Snow on the Sword Mound",
+            "fileTab": "chapter-1.md",
+            "inspector": "Inspector"
+        }
+    },
+    "ai": {
+        "heading": "Connect your AI helper",
+        "hint": "Not sure which to pick? You can skip this any time",
+        "choose": {
+            "free": {
+                "title": "Sign in for a free trial allowance",
+                "detail": "Sign in and start writing right away, no key to apply for.",
+                "meta": "No setup, issued with your account",
+                "badge": "Coming soon"
+            },
+            "key": {
+                "title": "Use my own AI key",
+                "detail": "Works with DeepSeek, OpenAI, Claude, Gemini or a model on this computer.",
+                "meta": "Direct to the provider, key stays on this computer",
+                "badge": "Ready now"
+            },
+            "local": {
+                "title": "Connect an AI helper already on this computer",
+                "detail": "Borrow Claude Code, Codex and the like that are already installed.",
+                "meta": "Reuse what you have, changes stay reviewable",
+                "badge": "Not yet available"
+            },
+            "whatIsKey": "What is an AI key?"
+        },
+        "key": {
+            "heading": "Use my own AI key",
+            "change": "Choose another way",
+            "pick": "Pick the service you use. The key is only kept on this computer.",
+            "providers": {
+                "deepseek": "DeepSeek",
+                "openai": "OpenAI",
+                "anthropic": "Claude",
+                "google": "Gemini",
+                "ollama": "Local Ollama",
+                "custom": "Custom"
+            },
+            "secretLabel": "Paste your {{name}} key",
+            "secretLabelCustom": "Paste the key your provider gave you",
+            "secretHint": "The key stays on this computer",
+            "ollamaLabel": "Local Ollama address",
+            "ollamaHint": "No key needed, works offline",
+            "customName": "Service name",
+            "customAddress": "Endpoint address",
+            "customAddressHint": "An OpenAI-compatible endpoint, for example https://example.com/v1",
+            "test": "Test connection",
+            "retest": "Test again",
+            "testing": "Testing the connection",
+            "connected": "Connected ({{ms}} ms)",
+            "boundMain": "{{name}} is now your default writing helper",
+            "keptMain": "Your previous default writing helper was kept",
+            "bindMain": "Make it the default writing helper",
+            "tutorial": "First time with a key? A 3-minute illustrated guide"
+        },
+        "failures": {
+            "auth": "The key is wrong or lacks permission. Check it and test again.",
+            "network": "Cannot reach the provider. Check your network and test again.",
+            "address": "That address was not found. Check the endpoint address and test again.",
+            "quota": "This key is out of allowance or requests are too frequent. Try again later.",
+            "noModel": "Connected, but no usable model was found. Add one under Providers and models in Settings, then make it the default.",
+            "needsWindow": "Connected, but the provider did not say how long a text the model can read. Fill it in under Providers and models in Settings, then make it the default.",
+            "address-required": "Enter a name and an endpoint address first.",
+            "unavailable": "Cannot reach the local service right now. Try again later.",
+            "other": "The connection did not work. Try again in a moment."
+        },
+        "manual": {
+            "title": "Fully manual mode is on",
+            "detail": "The study stays clean and quiet. You can turn AI on in Settings any time.",
+            "action": "See ways to connect AI"
+        },
+        "guide": {
+            "title": "Get your first AI key in 3 minutes",
+            "lead": "A key is like a library card that lets NeuroBook ask the AI on your behalf. No code needed. Follow these 3 steps.",
+            "steps": {
+                "one": {
+                    "title": "Open the provider's account page",
+                    "detail": "Go to DeepSeek, OpenAI or another AI site you like and sign in with your phone or email."
+                },
+                "two": {
+                    "title": "Create and copy a string",
+                    "detail": "Under API keys or the developer platform choose Create, then copy the text that starts with sk-."
+                },
+                "three": {
+                    "title": "Paste it here and test",
+                    "detail": "Paste it into the box in NeuroBook and choose Test connection. When it says Connected, you are done."
+                }
+            },
+            "safe": "Safety: the key is only stored on your own computer. NeuroBook never uploads or holds it for you, and you can clear or replace it any time.",
+            "close": "Got it"
+        },
+        "unavailable": "The model service cannot be reached right now. You can set it up later under Providers and models in Settings."
+    },
+    "finish": {
+        "heading": "All set",
+        "browserLead": "Your choices are saved. You can reopen this guide from the Help menu whenever you like.",
+        "summary": {
+            "account": "Account",
+            "ai": "AI helper",
+            "mode": "Workbench",
+            "accountSignedIn": "Signed in as {{name}}",
+            "accountNone": "Not signed in",
+            "aiConnected": "Default writing helper is set",
+            "aiNone": "Set up later in Settings",
+            "modeScene": "Scene mode",
+            "modeIde": "IDE mode"
+        },
+        "desktop": {
+            "heading": "Desktop",
+            "desktopShortcut": {
+                "title": "Put a shortcut on the desktop",
+                "detail": "When off, the desktop shortcut is removed. The Start menu entry is not affected."
+            },
+            "terminalCommand": {
+                "title": "Use nbook in the terminal",
+                "detail": "Lets you run nbook in the command line and in tools like Claude Code and Codex. Terminals that are already open need to be reopened."
+            },
+            "openAtLogin": {
+                "title": "Open NeuroBook when you sign in to Windows",
+                "detail": "Turn it off before uninstalling; the uninstaller does not remove it."
+            },
+            "tray": {
+                "title": "Stay in the tray after the last window closes",
+                "detail": "The service keeps running and you can reopen from the tray icon."
+            },
+            "stateRoot": "Data folder",
+            "library": "Works folder",
+            "open": "Open",
+            "missing": "This folder does not exist yet. It is created with your first work."
+        }
+    },
+    "errors": {
+        "reveal": {
+            "no-desktop": "Folders can only be opened in the desktop app.",
+            "not-directory": "This location is not a folder. Change it under Works in Settings.",
+            "not-accessible": "No permission to open this folder.",
+            "open-failed": "The folder did not open. Try again in a moment.",
+            "unavailable": "Cannot reach the local service right now. Try again later."
+        },
+        "notSaved": "{{name}} was not saved and went back to its previous value.",
+        "notSavedBecause": "{{name}} was not saved ({{cause}}) and went back to its previous value.",
+        "unknownOutcome": "{{name}} may not have been saved. Check it in Settings.",
+        "noticeNotSaved": "Your data-sharing choice was not saved. Try Start writing again.",
+        "noticeNotSavedBecause": "Your data-sharing choice was not saved ({{cause}}). Try Start writing again.",
+        "causes": {
+            "unavailable": "cannot reach the local service",
+            "write-failed": "the settings file cannot be written"
+        },
+        "items": {
+            "theme": "Theme",
+            "appearance": "Light or dark",
+            "locale": "Language",
+            "defaultMode": "Workbench mode",
+            "aiAssist": "AI assistance"
+        }
+    }
+}

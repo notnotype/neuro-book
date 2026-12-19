@@ -1,11 +1,11 @@
 /**
- * 窗口里的告知（docs/specs/telemetry/client.md 输出 2、3、15）：工作台通知，以及交给桌面插件首次启动向导的那一步（`telemetryWindowKey`）。
+ * 窗口里的告知（docs/specs/telemetry/client.md 输出 2、3、15）：工作台通知，以及交给首次引导（`nbook.onboarding`）的那一步（`telemetryWindowKey`）。
  *
- * 谁先出：窗口里没有桌面壳（浏览器）时，告知记录还没有就发通知。有桌面壳时等首次启动向导的宿主调 `noticeSettled`：向导不会打开、
- * 关掉时没经过那一步才发；经过了那一步（向导按“下一步”时已经写下记录）不发。一直不调就不发：宁可不告知、不发数据。
+ * 谁先出：等首次引导的宿主调 `noticeSettled`（桌面版与浏览器版相同）：引导不会打开、关掉时没经过那一步才发；经过了那一步（引导按“开始写作”时
+ * 已经写下记录）不发。一直不调就不发：宁可不告知、不发数据。
  *
- * 再次告知（输出 14）：记录已有、`status()` 的 `renotice` 不为 null 时发，文案按它的种类选；入口与“谁先出”同第一次（桌面里记录已有，
- * 向导不会打开，所以是 `wizard-will-not-open` 之后发）。这一页里打开了停着的那一档时 `renotice` 才变成不为 null，那时随之发。同样只在点了动作或关掉时交 `finishNotice({where: "workbench"})`，服务端据记录
+ * 再次告知（输出 14）：记录已有、`status()` 的 `renotice` 不为 null 时发，文案按它的种类选；入口与“谁先出”同第一次（记录已有，
+ * 引导不会打开，所以是 `wizard-will-not-open` 之后发）。这一页里打开了停着的那一档时 `renotice` 才变成不为 null，那时随之发。同样只在点了动作或关掉时交 `finishNotice({where: "workbench"})`，服务端据记录
  * 版本落后把它改成最新版本。
  *
  * 通知只在用户点了动作或关掉时调 `finishNotice({where: "workbench"})`，那时才算告知过；刷新、关窗没有点，下次照样出现。服务端写下
@@ -14,7 +14,7 @@
  * 先订阅 `changed` 再读 `status()`：反过来，读与订阅之间别的窗口写下的记录会被漏掉，这一页就留着一条已经告知过的通知。订阅断了
  * 重新接上时（`onResync`）重读一次。
  *
- * 通知服务、桌面壳、命令服务都是可选依赖：没有工作台的窗口（设置窗口、测试窗口）没有通知服务，这里只交出窗口服务、不发通知。
+ * 通知服务、命令服务都是可选依赖：没有工作台的窗口（设置窗口、测试窗口）没有通知服务，这里只交出窗口服务、不发通知。
  */
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
@@ -24,7 +24,6 @@ import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import {OPEN_SETTINGS_COMMAND, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {notificationsKey} from "nbook/plugins/workbench/shared/contracts";
 import type {NotificationHandle, NotificationInput} from "nbook/plugins/workbench/shared/contracts";
-import {windowDesktopKey} from "nbook/shared/host";
 
 import {TELEMETRY_PLUGIN, TELEMETRY_SECTION, telemetryContract, telemetryWindowKey} from "../shared/contracts";
 import type {NoticeOutcome, TelemetryStatus, TelemetryWindowService} from "../shared/contracts";
@@ -39,20 +38,17 @@ export const noticeEntry = defineEntry({
         {key: diagnosticsKey},
         {key: settingsKey},
         {key: notificationsKey, required: false},
-        {key: windowDesktopKey, required: false},
         {key: commandServiceKey, required: false},
     ],
     provides: [telemetryWindowKey],
     activate: async (context) => {
         const diagnostics = context.services.require(diagnosticsKey);
         const settings = context.services.require(settingsKey);
-        const [notificationsResolved, desktopResolved, commandsResolved] = await Promise.all([
+        const [notificationsResolved, commandsResolved] = await Promise.all([
             context.services.resolve(notificationsKey, {signal: context.signal}),
-            context.services.resolve(windowDesktopKey, {signal: context.signal}),
             context.services.resolve(commandServiceKey, {signal: context.signal}),
         ]);
         const notifications = notificationsResolved.status === "resolved" ? notificationsResolved.instance : null;
-        const inDesktop = desktopResolved.status === "resolved" && desktopResolved.instance.available;
         const commands = commandsResolved.status === "resolved" ? commandsResolved.instance : null;
         const remote = context.remote.use(telemetryContract);
         // 遥测自己的诊断一律 `warn`、不带错误码：带了码会被本机统计记成错误码，再出现在下一份使用档里。失败码放在 `failure` 里。
@@ -88,7 +84,7 @@ export const noticeEntry = defineEntry({
         const evaluate = (): void => {
             const kind = noticeKind(status);
             if (notified || notifications === null || status === null || kind === null) return;
-            if (inDesktop && (outcome === null || outcome === "wizard-showed-notice")) return;
+            if (outcome === null || outcome === "wizard-showed-notice") return;
             notified = true;
             shownKind = kind;
             handle = notifications.notify({

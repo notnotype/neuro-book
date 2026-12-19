@@ -1,6 +1,6 @@
 /**
  * TelemetryWizardStep（同名 .md）：两行开关的初值与事件；基础统计关着时使用统计停用、说明换成原因；“会发送什么”的二级对话框，
- * Esc 与“知道了”关上它、焦点回到按钮。写入的时机在宿主与向导（`desktop/first-run.test.ts`），这里只看零件自己。
+ * Esc 与“知道了”关上它、焦点回到按钮。写入的时机在宿主与向导（`onboarding/onboarding.test.ts`），这里只看零件自己。
  */
 
 import {flushPromises, mount} from "@vue/test-utils";

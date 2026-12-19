@@ -87,6 +87,8 @@ export const HOST_FEATURES: ReadonlyArray<string> = [
     "markdown.properties",
     "markdown.syntaxes",
     "nbook.stats.metrics",
+    "onboarding.account-step",
+    "projects.account",
     "projects.checks",
     "projects.desk",
     "projects.template-sections",

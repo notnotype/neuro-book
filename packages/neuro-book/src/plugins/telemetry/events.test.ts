@@ -343,7 +343,7 @@ describe("立即事件（client.md 输出 12，协议的 POST /v1/event）", () 
     });
 
     it("清单停发时留着；同一次运行里再次告知：立即发出，不等到满 48 小时", async () => {
-        // 使用档有第 2 版（新增字段），告知记录还是第 1 版：使用档停发。
+        // 使用档在最新版之后多一版（新增字段），告知记录还是最新版：使用档停发。
         const world = await open({manifests: manifestHistory({usage: ["fields"]})});
         const report = await world.upgradeWindow("w1");
         await report(UPDATE_FAILED);

@@ -10,6 +10,6 @@ import {clientIdSetting, issuerSetting} from "./shared/contracts";
 export const descriptor: PluginDescriptor = {
     id: "nbook.account",
     version: PRODUCT_VERSION,
-    locations: ["server"],
+    locations: ["server", "browser"],
     contributions: [issuerSetting.contribution, clientIdSetting.contribution],
 };

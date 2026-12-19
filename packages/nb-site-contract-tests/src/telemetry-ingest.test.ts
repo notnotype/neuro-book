@@ -197,7 +197,7 @@ describe("写入口的回应（协议输出 1 到 9、11、12，Smoke）", () =>
             ["installWeek", {...daily(), installWeek: "2026-48"}],
             ["reportId", {...daily(), reportId: "too-short"}],
             ["manifest.anonymous", {...daily(), manifest: {anonymous: 0, usage: LATEST_USAGE_MANIFEST.version}}],
-            // 第 1 版的码表在每个 `owner` 名下都只有 other。
+            // 使用档的码表在每个 `owner` 名下都只有 other。
             ["usage.errors.0.code", errorItem({code: "provider.timeout"})],
             ["usage.errors.0.count", errorItem({count: "3"})],
             ["usage.errors.0.owner", errorItem({owner: "nbook.not-a-plugin"})],

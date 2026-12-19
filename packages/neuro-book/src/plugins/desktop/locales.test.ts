@@ -29,7 +29,7 @@ describe("nbook.desktop 的目录", () => {
     });
 
     it("取文字函数的命名空间是插件 id，目录以中文为源语言", () => {
-        expect(desktopText("firstRun.title").ns).toBe(descriptor.id);
+        expect(desktopText("settings.desktopShortcut.title").ns).toBe(descriptor.id);
         expect(desktopCatalogs.source).toBe("zh-CN");
     });
 });

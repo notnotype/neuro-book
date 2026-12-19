@@ -1,0 +1,48 @@
+{
+    "avatar": {
+        "label": "Account",
+        "signedOut": "Sign in to NeuroBook",
+        "signedIn": "Account: {{name}}",
+        "expired": "Sign-in expired"
+    },
+    "panel": {
+        "signedOut": {
+            "title": "Sign in to NeuroBook",
+            "detail": "Everything local works without signing in. The free allowance will link to your account once it opens."
+        },
+        "signIn": "Sign in",
+        "starting": "Opening the sign-in page",
+        "pending": {
+            "title": "Waiting for sign-in to finish",
+            "detail": "Finish signing in on the page that opened; this updates by itself."
+        },
+        "cancel": "Cancel sign-in",
+        "blocked": "The browser did not open the sign-in page. Open it here",
+        "signedIn": {
+            "title": "Signed in"
+        },
+        "username": "@{{username}}",
+        "signOut": "Sign out",
+        "expired": {
+            "title": "Sign-in expired",
+            "detail": "{{name}}, please sign in again."
+        },
+        "reSignIn": "Sign in again",
+        "notConfigured": "Account sign-in is not available in this version.",
+        "unavailable": "Cannot reach the local service right now. Try again later."
+    },
+    "errors": {
+        "start": {
+            "not-configured": "Account sign-in is not available in this version.",
+            "invalid-origin": "Open NeuroBook at a local address (127.0.0.1 or localhost) to sign in.",
+            "invalid-issuer": "The account service address is not valid. Check it in Settings.",
+            "discovery-failed": "Cannot reach the official site. Check your network and try again.",
+            "unavailable": "Cannot reach the local service right now. Try again later."
+        },
+        "last": {
+            "access-denied": "You declined the authorization on the official site. Sign in again when you want to.",
+            "network": "Cannot reach the official site. Check your network and try again.",
+            "other": "Sign-in did not finish. Please try again."
+        }
+    }
+}

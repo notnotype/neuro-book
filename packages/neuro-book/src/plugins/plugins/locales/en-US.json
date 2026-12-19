@@ -522,6 +522,10 @@
             "name": "Network",
             "description": "The Network section in settings: automatic model list updates, and later a proxy."
         },
+        "nbook-onboarding": {
+            "name": "First-run Guide",
+            "description": "The five-step guide on first launch: appearance and language, sign-in, writing preferences, connecting an AI, and finishing; reopen it from the Help menu."
+        },
         "nbook-page-agent": {
             "name": "UI Guide",
             "description": "Lets the writing assistant see the current window (text snapshots, screenshots, where settings and commands are) and guide you step by step by highlighting controls."

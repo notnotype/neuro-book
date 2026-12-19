@@ -48,6 +48,18 @@ function compareScenes(left: SceneEntry, right: SceneEntry): number {
 // 桌面首启收起成右下角的胶囊：展开的浮窗会压住稿面右侧的正文，用户点胶囊或标题栏入口再展开（开发者 2026-12-17 定）。
 const INITIAL_COMPANION: CompanionStateRecord = {mode: "collapsed", restore: "float", position: null};
 
+/**
+ * 记录还没有时的缺省，来自首次引导里选的两项写作偏好（`nbook.onboarding`）：新作品按 `mode` 开；搭子按 `assist` 呈现，
+ * 纯手搓隐藏（外壳不画搭子与标题栏入口），轻量协作收成胶囊，深度共创直接展开浮窗。只是缺省：用户在这个窗口里自己动过之后
+ * 记录就存在了，缺省不再影响它。
+ */
+export interface SceneDefaults {
+    readonly mode: WorkbenchMode;
+    readonly assist: "manual" | "light" | "deep";
+}
+
+const INITIAL_DEFAULTS: SceneDefaults = {mode: "scene", assist: "light"};
+
 /** 场景内的临时交互覆写，仅在内存存活，不改写用户 IDE 布局记录。 */
 export interface SceneEphemeralState {
     /** 写作景按需打开的设定参考侧栏（切侧栏查看 `nbook.canon.entries`）。 */
@@ -76,10 +88,16 @@ function defineSceneStore(bound: boolean) {
             initial: {mode: "scene", activeSceneId: DEFAULT_SCENE_ID},
         });
         const companionField = persist<CompanionStateRecord>(COMPANION_STATE_RECORDS[bound ? "project" : "user"], {initial: INITIAL_COMPANION});
-        const companionLocal = shallowRef<CompanionStateRecord>(INITIAL_COMPANION);
+        const defaults = shallowRef<SceneDefaults>(INITIAL_DEFAULTS);
+        /** 读到的或用户动过的记录；还没有时为 null，呈现取缺省。 */
+        const companionLocal = shallowRef<CompanionStateRecord | null>(null);
+        const companionCurrent = computed<CompanionStateRecord>(() => companionLocal.value ?? (defaults.value.assist === "deep" ? {mode: "float", restore: "float", position: null} : INITIAL_COMPANION));
+        /** 纯手搓且这个窗口里没有动过搭子：不出现搭子。 */
+        const companionHidden = computed(() => companionLocal.value === null && companionField.ready && defaults.value.assist === "manual");
         const declared = shallowRef<ReadonlyArray<SceneEntry>>([]);
         const custom = shallowRef<ReadonlyArray<SceneEntry>>([]);
-        const local = shallowRef<SceneStateRecord>({mode: "scene", activeSceneId: DEFAULT_SCENE_ID});
+        const local = shallowRef<SceneStateRecord | null>(null);
+        const current = computed<SceneStateRecord>(() => local.value ?? {mode: defaults.value.mode, activeSceneId: DEFAULT_SCENE_ID});
         const ephemeral = shallowRef<SceneEphemeralState>(INITIAL_EPHEMERAL);
 
         // 首次从持久化记录读入一次（同 layout-doc-store：不在打开后被别的窗口强行拉走）。
@@ -100,13 +118,13 @@ function defineSceneStore(bound: boolean) {
         });
 
         const scenes = computed<ReadonlyArray<SceneEntry>>(() => [...declared.value, ...custom.value].sort(compareScenes));
-        const mode = computed<WorkbenchMode>(() => local.value.mode);
+        const mode = computed<WorkbenchMode>(() => current.value.mode);
 
         /** 当前生效的场景 id：若已记录的场景不存在于目录中，自动回落到默认场景或首个已注册场景，不立刻写回覆盖原记录（遵守 frontend.md 存储规则）。 */
         const activeScene = computed<SceneEntry | null>(() => {
             const list = scenes.value;
             if (list.length === 0) return null;
-            return list.find((entry) => entry.id === local.value.activeSceneId)
+            return list.find((entry) => entry.id === current.value.activeSceneId)
                 ?? list.find((entry) => entry.id === DEFAULT_SCENE_ID)
                 ?? list[0]
                 ?? null;
@@ -115,13 +133,13 @@ function defineSceneStore(bound: boolean) {
         const ready = computed(() => field.ready);
 
         function commitState(next: SceneStateRecord): void {
-            if (next.mode === local.value.mode && next.activeSceneId === local.value.activeSceneId) return;
+            if (next.mode === current.value.mode && next.activeSceneId === current.value.activeSceneId) return;
             local.value = next;
             void field.commit(() => next);
         }
 
         function commitCompanion(next: CompanionStateRecord): void {
-            const previous = companionLocal.value;
+            const previous = companionCurrent.value;
             if (next.mode === previous.mode && next.restore === previous.restore && next.position?.x === previous.position?.x && next.position?.y === previous.position?.y) return;
             companionLocal.value = next;
             void companionField.commit(() => next);
@@ -132,17 +150,21 @@ function defineSceneStore(bound: boolean) {
         const companionOpenedInNarrow = shallowRef(false);
         // 窄窗口里没有自己展开过时按收起呈现：只改呈现，不写记录，宽窗口照旧。
         const companion = computed<CompanionStateRecord>(() => (companionNarrow.value && !companionOpenedInNarrow.value
-            ? {...companionLocal.value, mode: "collapsed"}
-            : companionLocal.value));
+            ? {...companionCurrent.value, mode: "collapsed"}
+            : companionCurrent.value));
         function expandShownCompanion(): void {
             companionOpenedInNarrow.value = companionNarrow.value;
-            const current = companionLocal.value;
-            if (current.mode === "collapsed") commitCompanion({...current, mode: current.restore});
+            const shown = companionCurrent.value;
+            if (shown.mode === "collapsed") commitCompanion({...shown, mode: shown.restore});
         }
 
         return {
-            state: {mode, activeSceneId, activeScene, scenes, ready, ephemeral, field, companion},
+            state: {mode, activeSceneId, activeScene, scenes, ready, ephemeral, field, companion, companionHidden},
             actions: {
+                /** 引导里选的两项写作偏好变了：只影响还没有记录的缺省。 */
+                setDefaults(next: SceneDefaults): void {
+                    if (next.mode !== defaults.value.mode || next.assist !== defaults.value.assist) defaults.value = next;
+                },
                 acceptScenes(entries: ReadonlyArray<SceneEntry>): void {
                     declared.value = [...entries].sort(compareScenes);
                 },
@@ -165,7 +187,7 @@ function defineSceneStore(bound: boolean) {
                     commitState({mode: nextMode, activeSceneId: activeSceneId.value});
                 },
                 toggleMode(): WorkbenchMode {
-                    const nextMode: WorkbenchMode = local.value.mode === "scene" ? "ide" : "scene";
+                    const nextMode: WorkbenchMode = current.value.mode === "scene" ? "ide" : "scene";
                     commitState({mode: nextMode, activeSceneId: activeSceneId.value});
                     return nextMode;
                 },
@@ -205,12 +227,12 @@ function defineSceneStore(bound: boolean) {
                 /** 搭子浮层换形态；换到展开形态时记作 `restore`，收起后回到它。 */
                 setCompanionMode(nextMode: CompanionStateRecord["mode"]): void {
                     companionOpenedInNarrow.value = companionNarrow.value && nextMode !== "collapsed";
-                    const current = companionLocal.value;
-                    commitCompanion({...current, mode: nextMode, restore: nextMode === "collapsed" ? current.restore : nextMode});
+                    const shown = companionCurrent.value;
+                    commitCompanion({...shown, mode: nextMode, restore: nextMode === "collapsed" ? shown.restore : nextMode});
                 },
                 /** 浮窗被拖动后的位置（null 回到默认右下角）。 */
                 setCompanionPosition(position: CompanionStateRecord["position"]): void {
-                    commitCompanion({...companionLocal.value, position});
+                    commitCompanion({...companionCurrent.value, position});
                 },
                 /** 别处要看消息视图（`focus-session` 等）：收起着就回到收起前的形态，已展开不动。 */
                 expandCompanion(): void {
@@ -225,7 +247,7 @@ function defineSceneStore(bound: boolean) {
                         expandShownCompanion();
                     } else {
                         companionOpenedInNarrow.value = false;
-                        commitCompanion({...companionLocal.value, mode: "collapsed"});
+                        commitCompanion({...companionCurrent.value, mode: "collapsed"});
                     }
                     return companion.value.mode;
                 },

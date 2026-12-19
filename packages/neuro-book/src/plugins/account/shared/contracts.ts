@@ -7,6 +7,9 @@ import {Type} from "typebox";
 import type {Static} from "typebox";
 
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
+import {defineServiceKey} from "@notnotype/nb-runtime/services";
+import type {ServiceKey} from "@notnotype/nb-runtime/services";
+import type {Ref} from "vue";
 
 import {defineSetting} from "nbook/shared/settings";
 import {defineRecord} from "nbook/shared/storage";
@@ -118,3 +121,35 @@ export const accountRemoteContract = defineRemoteService({
         skip: {input: Type.Object({skipped: Type.Boolean()}, {additionalProperties: false}), output: Empty, effect: "write"},
     },
 });
+
+/** 发起登录没有成功的原因：前四个是 `login` 的业务码，`unavailable` 是连不上本机服务。 */
+export type LoginStartError = "not-configured" | "invalid-origin" | "invalid-issuer" | "discovery-failed" | "unavailable";
+
+/** 窗口里账号的当前样子：界面只画它。 */
+export interface AccountView {
+    /** 最近一次读到的状态；第一次读到之前为 null。 */
+    readonly status: AccountStatus | null;
+    /** 读状态失败（服务端入口没激活或已停止）：界面按“暂时连不上”处理。 */
+    readonly unavailable: boolean;
+    /** `login` 在途：授权地址还没拿到。 */
+    readonly starting: boolean;
+    /** 浏览器拦了弹出窗口时，用户可以点的授权地址；否则为 null。 */
+    readonly blockedUrl: string | null;
+    readonly startError: LoginStartError | null;
+}
+
+/**
+ * 账号的窗口服务（向导的登录步骤与书架头像共用同一份状态与轮询）：状态只在 `pending` 时轮询，入口停止时停。
+ * 令牌不在这里：服务端不把它给界面（account-login.md 输出 4）。
+ */
+export interface AccountWindowService {
+    readonly view: Readonly<Ref<AccountView>>;
+    refresh(): Promise<void>;
+    /** 取授权地址并在浏览器里打开；返回时登录已发起（之后看 `view.status.phase`）或失败（看 `view.startError`）。 */
+    login(): Promise<void>;
+    cancel(): Promise<void>;
+    logout(): Promise<void>;
+    skip(skipped: boolean): Promise<void>;
+}
+
+export const accountWindowKey: ServiceKey<AccountWindowService> = defineServiceKey<AccountWindowService>("nbook.account/window");

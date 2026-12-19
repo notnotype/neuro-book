@@ -2,7 +2,7 @@
  * 清单变更（docs/specs/telemetry/client.md 输出 14）：告知记录里的清单版本落后于（或新于）这份构建认识的最新版本时，哪一档照发、哪一档
  * 停发、使用档新增类别时写回关，只对开着的档再次告知，再次告知写下之后这次运行里就放行。
  *
- * 合同包里只有第 1 版清单：版本表经装配参数 `manifests` 给多一版的（`testing/manifests.ts`），告知记录经场地在激活之前写下
+ * 版本表在合同包的后面接几版：经装配参数 `manifests` 给（`testing/manifests.ts`），告知记录经场地在激活之前写下
  * （`noticeBeforeStart`）。接在进程内的真实世界上（真实的服务端遥测、存储、设置文件与本机统计），写入口是官方站统计模块的真实写入口。
  */
 
@@ -11,7 +11,7 @@ import {chmod, mkdir, rm} from "node:fs/promises";
 import {join} from "node:path";
 
 import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
-import {INGEST_PATHS, LATEST_ANONYMOUS_MANIFEST} from "@notnotype/nb-site-telemetry-contract";
+import {INGEST_PATHS, LATEST_ANONYMOUS_MANIFEST, LATEST_USAGE_MANIFEST} from "@notnotype/nb-site-telemetry-contract";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -27,8 +27,9 @@ import {manifestHistory} from "./testing/manifests";
 import {NOTICE, telemetryWorld} from "./testing/world";
 import type {TelemetryWorld} from "./testing/world";
 
-/** 这份构建认识的最新匿名档版本；用例里的“再多一版”是它加一（`manifestHistory` 接在它后面）。 */
+/** 这份构建认识的两档最新版本（匿名档 `A`、使用档 `U`）；用例里的“再多一版”是它加一（`manifestHistory` 接在它后面）。 */
 const A = LATEST_ANONYMOUS_MANIFEST.version;
+const U = LATEST_USAGE_MANIFEST.version;
 const NOW = new Date(2026, 10, 27, 12, 0, 0).getTime();
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -113,7 +114,7 @@ interface StartOptions {
     readonly env?: Readonly<Record<string, string>>;
 }
 
-/** 开应用：发行构建、地址指向测试的写入口；告知记录是 `notice`（缺省第 1 版），版本表是 `manifests`（缺省合同包的）。 */
+/** 开应用：发行构建、地址指向测试的写入口；告知记录是 `notice`（缺省两档都是合同包的最新版），版本表是 `manifests`（缺省合同包的）。 */
 async function start(target: App, options: StartOptions = {}): Promise<TelemetryWorld> {
     const userSettings = {
         ...(options.usage === undefined ? {} : {"nbook.telemetry/usage": options.usage}),
@@ -164,7 +165,7 @@ describe("启动时按告知记录判（输出 14）", () => {
         expect(current.gate.daily).toEqual({anonymous: OK, usage: OK});
         expect(current.renotice).toBeNull();
         const body = await daily(target, world);
-        expect(body.manifest).toEqual({anonymous: A + 1, usage: 2});
+        expect(body.manifest).toEqual({anonymous: A + 1, usage: U + 1});
         expect(body.usage).toBeDefined();
     });
 
@@ -227,7 +228,7 @@ describe("启动时按告知记录判（输出 14）", () => {
 
     it("降级安装：记录里的版本比这份构建认识的新，照发、不再次告知；确认通知不把记录往下改，换回新构建也不再告知", async () => {
         const target = await app();
-        const newer = {anonymous: A, usage: 2};
+        const newer = {anonymous: A, usage: U + 1};
         const world = await start(target, {notice: {...NOTICE, manifests: newer}, usage: true, heartbeat: true});
         const current = await status(world);
         expect(current.gate).toMatchObject({daily: {anonymous: OK}, heartbeat: OK, event: OK});
@@ -313,12 +314,12 @@ describe("再次告知写下（输出 14）", () => {
 
         const remote = await world.remoteWindow("w1");
         expect(await remote.finishNotice({where: "workbench"})).toEqual({ok: true, value: null});
-        expect(await world.notice()).toEqual({where: "workbench", at: target.clock.now(), manifests: {anonymous: A + 1, usage: 2}});
+        expect(await world.notice()).toEqual({where: "workbench", at: target.clock.now(), manifests: {anonymous: A + 1, usage: U + 1}});
         const current = await status(world);
         expect(current.renotice).toBeNull();
         expect(current.gate).toMatchObject({daily: {anonymous: OK, usage: OK}, heartbeat: OK, event: OK});
         const body = await daily(target, world);
-        expect(body.manifest).toEqual({anonymous: A + 1, usage: 2});
+        expect(body.manifest).toEqual({anonymous: A + 1, usage: U + 1});
         expect(body.usage).toBeDefined();
     });
 
@@ -335,7 +336,7 @@ describe("再次告知写下（输出 14）", () => {
 
             const remote = await world.remoteWindow("w1");
             expect(await remote.finishNotice({where: "workbench"})).toEqual({ok: true, value: null});
-            expect((await world.notice())?.manifests).toEqual({anonymous: A + 1, usage: 1});
+            expect((await world.notice())?.manifests).toEqual({anonymous: A + 1, usage: U});
             const current = await status(world);
             expect(current.renotice).toBeNull();
             expect(current.gate.daily).toEqual({anonymous: OK, usage: PAUSED});

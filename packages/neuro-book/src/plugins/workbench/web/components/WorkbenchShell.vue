@@ -143,6 +143,8 @@ const companionShown = computed(() => {
     if (current == null || props.companionHost === undefined || props.scenes === undefined) return false;
     // 出错卸下的搭子不再挂：标题栏不留一个点了没反应的入口。
     if (props.companions?.broken?.value.has(current.id) === true) return false;
+    // 引导里选了“纯手搓”且没有动过搭子：不出现搭子，标题栏也没有它的入口。
+    if (props.scenes.state.companionHidden) return false;
     if (workbenchMode.value !== "scene" || activeScene.value === null) return false;
     if ((activeScene.value.declaration.agentMode ?? "floating") !== "floating") return false;
     // 消息视图已经浮着（IDE 模式里浮出的）：它就是这个场景里的对话，不再叠一个搭子。

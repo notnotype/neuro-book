@@ -17,14 +17,15 @@ import {
     REPORT_ENVELOPE,
     USAGE_MANIFESTS,
 } from "./index";
-import type {AnonymousManifest, Bilingual, DependentField, Field, UsageManifest, ValueField} from "./index";
+import type {AnonymousManifest, Bilingual, DependentField, Field, ListField, UsageManifest, ValueField} from "./index";
 
 const A1 = ANONYMOUS_MANIFESTS.get(1)!;
 const U1 = USAGE_MANIFESTS.get(1)!;
+const U2 = USAGE_MANIFESTS.get(2)!;
 
 /**
  * 第 1 版的自带插件名单（`packages/neuro-book/src/manifest.ts` 的 `productPlugins`，2026-11-29 加上遥测插件之后），加上 `other`。
- * 第 1 版没发过，所以直接改了它（来由见 `manifest/usage.ts` 的文件头）。
+ * 第 1 版那时没发过，所以直接改了它（来由见 `manifest/usage.ts` 的文件头）；它已随 0.19.2 发出，这份名单不再变。
  */
 const OWNERS_V1 = [
     "runtime.diagnostics", "nbook.http", "nbook.state", "nbook.settings", "nbook.commands", "nbook.storage", "nbook.stats", "nbook.network", "nbook.models", "nbook.tasks",
@@ -372,6 +373,55 @@ describe("三种上报的 schema", () => {
         ];
         const passed = rejected.filter(([, schema, report]) => Value.Check(schema, report)).map(([name]) => name);
         expect(passed).toEqual([]);
+    });
+});
+
+describe("收集清单：使用档 2（名单加账号与首次引导）", () => {
+    /** 一份清单里 `errors` 每一项的字段。 */
+    function errorsOf(manifest: UsageManifest): ListField {
+        const errors = manifest.usage.fields.errors;
+        if (errors?.kind !== "list") throw new Error("errors is not a list");
+        return errors;
+    }
+
+    it("相对版本 1 只在 owner 的名单里多了两个自带插件，码仍只有 other，变更种类是只加取值；别的字段、分档与事件不变", () => {
+        expect(U2.change).toBe("values");
+        expect(LATEST_USAGE_MANIFEST.version).toBe(2);
+        const [first, second] = [errorsOf(U1), errorsOf(U2)];
+        expect(valuesOf(second.item.fields.owner)).toEqual(sorted([...OWNERS_V1, "nbook.account", "nbook.onboarding"]));
+        const code = dependentField(second.item.fields.code);
+        expect(Object.fromEntries(Object.entries(code.valuesBy).map(([owner, values]) => [owner, Object.keys(values)]))).toEqual(
+            Object.fromEntries([...OWNERS_V1, "nbook.account", "nbook.onboarding"].map((owner) => [owner, ["other"]])),
+        );
+        // 没有新增采集内容：去掉 owner 与 code 的取值表，两版逐项相等。
+        const rest = (errors: ListField) => ({
+            ...errors,
+            item: {...errors.item, fields: {...errors.item.fields, owner: valueField(errors.item.fields.owner).description, code: dependentField(errors.item.fields.code).description}},
+        });
+        expect(rest(second)).toEqual(rest(first));
+        expect({...U2.usage.fields, errors: null}).toEqual({...U1.usage.fields, errors: null});
+        expect([U2.countBuckets, U2.event]).toEqual([U1.countBuckets, U1.event]);
+    });
+
+    it("两个新拥有者的错误过版本 2、不过版本 1", () => {
+        const report = (usage: number) => ({
+            manifest: {anonymous: 2, usage},
+            reportId: "r8fQx2_kLm9-Zp4Tq7Wv1a",
+            appVersion: "0.20.0",
+            channel: "canary",
+            form: "desktop",
+            osVersion: "windows-11",
+            arch: "x64",
+            locale: "zh-CN",
+            region: "east-asia",
+            daysSinceLast: 3,
+            installWeek: "2026-W45",
+            noticeSeen: "wizard",
+            usageEnabled: true,
+            usage: {errors: [{owner: "nbook.account", code: "other", count: "1"}, {owner: "nbook.onboarding", code: "other", count: "1"}], crashes: "0", upgrade: "none"},
+        });
+        expect(Value.Check(dailyReportSchema(LATEST_ANONYMOUS_MANIFEST, U2), report(2))).toBe(true);
+        expect(Value.Check(dailyReportSchema(LATEST_ANONYMOUS_MANIFEST, U1), report(1))).toBe(false);
     });
 });
 
