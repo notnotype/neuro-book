@@ -5,7 +5,7 @@
 
 # TelemetryWizardStep
 
-首次启动向导里“发送哪些数据”那一步的内容（[`telemetry.client`](../../../../../../../docs/specs/telemetry/client.md) 输出 3，[`runtime.desktop-shell`](../../../../../../../docs/specs/runtime/desktop-shell.md) 输出 34）。向导 [`FirstRunWizard`](../../../desktop/web/components/FirstRunWizard.md) 经具名插槽 `telemetry` 放它，只管前后、Esc 与写入的时机；这里画标题、说明、两行开关与“会发送什么”。它是受控零件：两个开关的值经 props 进来，拨了发事件，宿主（`web/wizard-step.ts`）记在途值、按“下一步”时写。
+首次引导最后一步里“发送哪些数据”那一块的内容（[`telemetry.client`](../../../../../../../docs/specs/telemetry/client.md) 输出 3，[`onboarding.first-run`](../../../../../../../docs/specs/onboarding/first-run.md) 输出 8）。引导 [`OnboardingWizard`](../../../onboarding/web/components/OnboardingWizard.md) 经具名插槽 `telemetry` 放它，只管前后、Esc 与写入的时机；这里画标题、说明、两行开关与“会发送什么”。它是受控零件：两个开关的值经 props 进来，拨了发事件，宿主（`web/wizard-step.ts`）记在途值、按“开始写作”时写。
 
 ## 布局
 

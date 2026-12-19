@@ -45,9 +45,9 @@ NeuroBook 应用里的遥测插件：告诉用户会发什么、让用户决定�
 ## 输出与可观察行为
 
 1. **告知之前不发。** 告知记录不存在时，不发任何上报，也不建立到写入口的连接。
-2. **告知在哪里显示。** 首次引导的最后一步里有一块“发送哪些数据”（[`onboarding.first-run`](../onboarding/first-run.md) 输出 8，桌面版与浏览器里一样，planned）；引导被跳过、或这一块加入之前就走过引导的，在第一次打开工作台时发一条工作台通知（[`workbench.notifications`](../workbench/notifications.md)）：信息色调，不自动消失，标题说从下次启动起会发送基础统计，正文说包含什么、不带标识，动作“打开设置”打开“隐私”页。工作台通知要等首次引导有了结果才决定发不发（桌面版与浏览器一样，planned）：引导不会打开（环境关掉了自动弹出、记录已有或记录坏了）、或引导关掉时没有经过这一块，才发。告知记录在用户经过这一步（按“下一步”）、或点了通知的动作或关掉通知时写下（`noticeSeen` 分别是 `wizard`、`workbench`）；通知出现后用户没有点（刷新、关窗），下次照样出现。几个窗口都出了通知时，任一个被点或关掉，其余窗口的通知随之撤掉。没有任何界面的运行不显示告知，因此不发。
-3. **使用统计要主动打开。** 引导里那一块的两个开关显示设置此刻的有效值（全新状态根就是“基础统计”开、“使用统计”关）；基础统计关时使用统计显示为关并不可用，说明文字换成原因。按“开始写作”时才把两个开关连同告知记录一次写下；写失败时留在最后一步并说明原因。按 Esc、“上一步”或“跳过引导”不写；引导被跳过时设置保持原样。（planned）工作台的通知不带开关。
-4. **经通知告知的，隔一次启动。** 告知记录是用户在首次引导里按“开始写作”写下的（planned；`noticeSeen` 是 `wizard`），这一次运行就可以发：开关是用户在引导里亲手选的，选择已经生效，没有要留给他“先关掉”的空档。告知记录是经工作台通知写下的（`workbench`，用户点了动作或关掉通知；通知只是告诉用户有这件事，他可能还没看就关了窗口），这一次运行不发，从服务端下一次启动起才可能发第一份。服务端意外退出后由壳重启，算一次新的运行。
+2. **告知在哪里显示。** 首次引导的最后一步里有一块“发送哪些数据”（[`onboarding.first-run`](../onboarding/first-run.md) 输出 8，桌面版与浏览器里一样）；引导被跳过、或这一块加入之前就走过引导的，在第一次打开工作台时发一条工作台通知（[`workbench.notifications`](../workbench/notifications.md)）：信息色调，不自动消失，标题说从下次启动起会发送基础统计，正文说包含什么、不带标识，动作“打开设置”打开“隐私”页。工作台通知要等首次引导有了结果才决定发不发（桌面版与浏览器一样）：引导不会打开（环境关掉了自动弹出、记录已有或记录坏了）、或引导关掉时没有经过这一块，才发。告知记录在用户按引导最后一步的“开始写作”、或点了通知的动作或关掉通知时写下（`noticeSeen` 分别是 `wizard`、`workbench`）；通知出现后用户没有点（刷新、关窗），下次照样出现。几个窗口都出了通知时，任一个被点或关掉，其余窗口的通知随之撤掉。没有任何界面的运行不显示告知，因此不发。
+3. **使用统计要主动打开。** 引导里那一块的两个开关显示设置此刻的有效值（全新状态根就是“基础统计”开、“使用统计”关）；基础统计关时使用统计显示为关并不可用，说明文字换成原因。按“开始写作”时才把两个开关连同告知记录一次写下；写失败时留在最后一步并说明原因。按 Esc、“上一步”或“跳过引导”不写；引导被跳过时设置保持原样。工作台的通知不带开关。
+4. **经通知告知的，隔一次启动。** 告知记录是用户在首次引导里按“开始写作”写下的（`noticeSeen` 是 `wizard`），这一次运行就可以发：开关是用户在引导里亲手选的，选择已经生效，没有要留给他“先关掉”的空档。告知记录是经工作台通知写下的（`workbench`，用户点了动作或关掉通知；通知只是告诉用户有这件事，他可能还没看就关了窗口），这一次运行不发，从服务端下一次启动起才可能发第一份。服务端意外退出后由壳重启，算一次新的运行。
 5. **开关的层次。** 基础统计关着时三种上报都不发，设置页里另外两个开关显示为不可用，行的说明文字换成原因（同一行，不加行，行的位置不动）。使用统计开着时，使用档与匿名档在同一份每日上报里。
 6. **每天至多一份。** 一个状态根在一个服务端日里至多发出一份每日上报。服务端启动后、可以发时，本机 UTC 日晚于上一次成功的服务端日、也不是上一次成功时的本机 UTC 日（它晚于此刻的本机 UTC 日时说明时钟往回拨过，不拿它挡），又没有待发的一份，就立刻组好并存下一份，在之后 1 到 10 分钟内随机的时刻发；进程在那之前停止，下一次启动接着发存下的那一份。从上一次成功回应里的服务端日算 `daysSinceLast`。
 7. **待发的一份。** 每日上报在第一次尝试之前连同上报编号存下来；存不下就不发。失败后按 1 分钟起、逐次加倍、至多 6 小时的间隔重试，应用重启后接着用同一个编号。存下超过 48 小时、或已尝试 16 次还没被确认的，丢弃。成功时“上一次成功的服务端日”与删掉待发的一份在同一次写入里完成。
@@ -102,8 +102,8 @@ NeuroBook 应用里的遥测插件：告诉用户会发什么、让用户决定�
 
 ## 验收与 Smoke
 
-1. 全新的状态根启动桌面版并走完引导（不动开关，planned）：本次运行没有任何到写入口的请求；重启后发出一份只有匿名档的每日上报。
-2. 引导第一步按 Esc（跳过引导，planned）：工作台里出现告知的通知，点“打开设置”到“隐私”页；使用统计保持关。
+1. 全新的状态根启动桌面版并走完引导（不动开关）：按“开始写作”之前没有任何到写入口的请求；之后这次运行就发出一份只有匿名档的每日上报（输出 4）。
+2. 引导第一步按 Esc（跳过引导）：工作台里出现告知的通知，点“打开设置”到“隐私”页；使用统计保持关。
 3. 发出每日上报后回应丢失、重启应用：重发的请求带同一个上报编号。
 4. 打开使用统计后立刻查看将要发送的内容，再让它发出：抓到的请求体与看到的全文相同，且不含打开之前的计数。
 5. 关掉基础统计：此后没有任何到写入口的请求，另外两个开关显示为不可用。
@@ -125,6 +125,6 @@ Smoke：应用的合同测试里“告知后第二次启动发出一份合格的
 ## 证据
 
 - 实现入口：[`plugin.ts`](../../../packages/neuro-book/src/plugins/telemetry/plugin.ts)、[`shared/contracts.ts`](../../../packages/neuro-book/src/plugins/telemetry/shared/contracts.ts)、[`backend/plugin.ts`](../../../packages/neuro-book/src/plugins/telemetry/backend/plugin.ts)、[`web/plugin.ts`](../../../packages/neuro-book/src/plugins/telemetry/web/plugin.ts)
-- 合同测试：[`sender.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/sender.test.ts)、[`events.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/events.test.ts)、[`heartbeat.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/heartbeat.test.ts)、[`notice.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/notice.test.ts)、[`preview.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/preview.test.ts)、[`manifest-change.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/manifest-change.test.ts)、[`egress.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/egress.test.ts)、[`telemetry-notice.e2e.ts`](../../../packages/neuro-book/e2e/telemetry-notice.e2e.ts)、[`telemetry-settings.e2e.ts`](../../../packages/neuro-book/e2e/telemetry-settings.e2e.ts)、[`desktop-first-run.e2e.ts`](../../../packages/neuro-book/e2e/desktop-first-run.e2e.ts)
+- 合同测试：[`sender.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/sender.test.ts)、[`events.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/events.test.ts)、[`heartbeat.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/heartbeat.test.ts)、[`notice.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/notice.test.ts)、[`preview.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/preview.test.ts)、[`manifest-change.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/manifest-change.test.ts)、[`egress.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/egress.test.ts)、[`telemetry-notice.e2e.ts`](../../../packages/neuro-book/e2e/telemetry-notice.e2e.ts)、[`telemetry-settings.e2e.ts`](../../../packages/neuro-book/e2e/telemetry-settings.e2e.ts)、[`onboarding-desktop.e2e.ts`](../../../packages/neuro-book/e2e/onboarding-desktop.e2e.ts)
 - Smoke：[`sender.test.ts`](../../../packages/neuro-book/src/plugins/telemetry/sender.test.ts) 里“经工作台通知写下告知的那次运行不发；下一次启动发出一份合格的每日上报”与“经引导写下告知的那次运行就发出一份合格的每日上报”两条用例，对着测试进程里起的真实写入口（[`testing/ingest.ts`](../../../packages/neuro-book/src/plugins/telemetry/testing/ingest.ts)）
 - 批准依据：[本机统计、遥测与反馈](../../proposals/telemetry-stats-feedback.md)、[ADR 0062](../../adr/0062-telemetry-tiers-by-identifiability.md)；界面的叫法与告知的形式见 [w00053 t07 第 1 轮评审](../../../.agents/works/w00053-telemetry-feedback-stats/tasks/t07-telemetry-plugin/README.md)（开发者 2026-11-29）
