@@ -11,7 +11,7 @@
  * 目录槽的时序：
  * - 一个槽同一时刻至多一个列出在途；事件既能标脏已加载的槽，也能标脏正在列出的槽（标脏的在结果到达后再列一次）。
  * - 结果只在槽仍拥有这个请求时应用：槽被作废（目录被删、改名、换了类型）或又发了新请求，旧结果丢弃。
- * - 收起的目录不重列：收到变化只记为过期，再展开时重列。
+ * - 收起的目录不重列：收到变化只记为过期，再展开时重列一次。列不出就停在失败上，等用户重试、刷新或目录再变，不自动重试。
  * - 所属订阅 `ready` 之前发出的列出可能漏掉其间的变化：`ready` 到达时把它们标脏。
  */
 
@@ -246,11 +246,12 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
             const owner = store.get(address);
             if (disposed || owner === undefined || owner.request !== current) return;
             owner.request = null;
+            // 失败也清：留着过期的话，下面的 `ensureVisible` 会立刻再发一次，一直失败就一直重列，行上也一直是“正在列出”。
+            owner.stale = false;
             if (result.ok) {
                 owner.listing = result.value.listing;
                 owner.virtual = result.value.virtual;
                 owner.error = null;
-                owner.stale = false;
                 // 在途期间已经变了（例如子目录改了名、展开已改写到新地址）：旧快照不能证明谁不在了，等重列的结果再修剪。
                 if (!owner.dirty) prune(address, result.value.listing);
             } else {
