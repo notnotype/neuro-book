@@ -2086,7 +2086,10 @@ test.describe("每个标签一个控件（docs/specs/workbench/editor.md 术语�
             const lefts = await page.evaluate(() => (window as unknown as {__testLefts: number[]}).__testLefts);
             const endLeft = lefts.at(-1) ?? 0;
             expect(endLeft).toBeGreaterThan(startLeft);
-            expect(lefts.some((value) => value > startLeft && value < endLeft)).toBe(true);
+            // 从松手时卡片停的地方滑过去：它在终点的左边还是右边，看指针停在标签条的哪里。
+            const released = lefts[0] ?? endLeft;
+            expect(Math.abs(released - endLeft)).toBeGreaterThan(20);
+            expect(lefts.some((value) => value > Math.min(released, endLeft) && value < Math.max(released, endLeft))).toBe(true);
 
             // 焦点交给了移过去的视图，撤销撤的是移动前的输入。
             await page.keyboard.press("Control+z");
