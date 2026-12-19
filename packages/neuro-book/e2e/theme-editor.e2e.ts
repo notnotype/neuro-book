@@ -19,7 +19,7 @@ import {NO_INSTALLED_PLUGINS} from "nbook/plugin-platform/backend/startup";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import {STUDY_ICON_NAMES} from "nbook/plugins/theme-study/plugin";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 const PACKAGE_ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -69,6 +69,8 @@ async function withSession(settings: Readonly<Record<string, unknown>>, run: (se
 async function open(page: Page, session: Session): Promise<void> {
     await page.goto(session.url);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
+    // 作品缺省开在写作场景，那里没有菜单栏；主题编辑器从“视图”菜单打开。
+    await enterIdeMode(page);
 }
 
 const editor = (page: Page) => page.locator("[data-theme-editor]");
