@@ -123,11 +123,19 @@ updated: 2026-12-19
 - `f2.log`：9 过 18 败，都是 `settings` 没有先切到 IDE，点不到齿轮，master 同样缺。写法取自 `notnotype/w31-failure-migration` 的 `b0aa5ac71`，只取两份 e2e 里切 IDE 与两处旧断言的改动。
 - `f3.log`：2 过 4 败。`lab-editor` 两条只剩已知的登记警告，别的断言都过；`lab-workbench-surface` 两条是 Lab 场景自己写了 4px 的上下缝，没跟上产品的 0，已改。
 
+**合并基点对照**（`a98b880b7` 上实际构建并跑，`base-e2e.log`）：下面几处在基点上就有，不在本 Task 改。
+
+- `theme-editor` 646、776、807：设置窗口没关，挡住主题编辑器，点击被窗口拦下，和本分支的现场一样。
+- `workbench-containers` 切换容器到一半点回来：两列错开 19.67px（应为 836，量到 816.33），本分支是 19.64px。
+- `workbench-side-rail-segment` “窗口窄到给不出展开的宽”：1440 宽时右栏已让到 398，扫描起点在本分支改成了 1480。
+
+**Lab 复跑**（`g3.log`）：16 过 3 败。两条是 Lab 页等就绪超时，当时机器忙；一条是上下内边距漏算 1px 软边，用例已改。三条由 `g4.log` 复跑。
+
 **e2e 第二轮**（`r1.log`，跑的是 376px 那一版）：117 过 7 败。`workbench-titlebar`、`desktop-frame`、`bots-chat` 全过，和后来的改动无关，没有再排。章名被截断两条、没算 1px 软边两条、上面两处各一条，都已改；`workbench-shell` 845 是 Lab 页冷启动超时。
 
 ## 下一步
 
 1. 源码 `c42e4b5dc`。`bash /tmp/claude-t13/final2.sh` 在跑：构建，然后 `g1.log`（失败项与切换、收放、拖动）、`g2.log`（`settings`、`models`）、`g3.log`（`lab-workbench-surface`）。967 预计仍失败。
-2. 合并基点的对照：`bash /tmp/claude-t13/base.sh`，工作树 `w66-t14-baseline`（自己建的，用完删），结果在 `base-e2e.log`：`theme-editor` 三条、967、右栏窄窗口那条。
+2. 合并基点的对照已做完，工作树已删，现场在 `base-traces/`。
 3. 机器空闲、两个重任务槽都空时单独量长文的帧率：`node /tmp/claude-t13/frames.mjs`，量的时候不跑别的，记下负载。
 4. 起预览（`nbdev dev start --sample`，默认亮色），重拍关键截图和定稿对照，给开发者看。合入 master 前先请示。
