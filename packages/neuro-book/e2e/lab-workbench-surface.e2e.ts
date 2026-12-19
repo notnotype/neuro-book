@@ -366,7 +366,8 @@ test.describe("卡片按邻接算", () => {
         expect(sidebar.left).toBe(0);
         // 上下不留缝，只让出画在卡片外面的 1px 软边。
         expect(sidebar.top).toBe(1);
-        expect(sidebar.right).toBeLessThan(4);
+        // 相邻半缝 4，加 1px 软边，减去分隔线占的半像素。
+        expect(sidebar.right).toBe(4.5);
         await expect(page.locator("[data-shell-card='activitybar']")).toHaveAttribute("data-shell-join", "start");
         await expect(page.locator(`[data-shell-card='${sidebarId}']`)).toHaveAttribute("data-shell-join", "end");
 
