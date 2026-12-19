@@ -307,7 +307,7 @@ const ASSISTS: ReadonlyArray<AiAssist> = ["manual", "light", "deep"];
     box-shadow: 0 0 0 1.5px var(--accent-main);
 }
 
-@media (max-width: 480px) {
+@container (max-width: 480px) {
     .step-preferences__choices--three {
         grid-template-columns: minmax(0, 1fr);
     }

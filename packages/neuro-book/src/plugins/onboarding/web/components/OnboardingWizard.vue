@@ -102,8 +102,8 @@ const failureText = (failure: ConnectFailure | null): string => (failure === nul
     <!-- 挡页面：阻断，首次引导走完（或跳过）之前不该使用应用；框的尺寸全程不变，各步内容在中间的区域里滚动 -->
     <ModalDialog
         :open="view.open"
-        width="min(860px, 92vw)"
-        height="min(616px, 86vh)"
+        width="min(860px, 92cqw)"
+        height="min(616px, 86cqh)"
         max-height="none"
         :title="text('title')"
         :show-header="false"
@@ -179,7 +179,9 @@ const failureText = (failure: ConnectFailure | null): string => (failure === nul
     padding: 0 !important;
 }
 
+/* 各步的窄版按这个框的宽度折，不按视口：框会放进比视口窄的容器（组件库的手机画布）。 */
 .onboarding {
+    container-type: inline-size;
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
     width: 100%;
@@ -279,7 +281,7 @@ const failureText = (failure: ConnectFailure | null): string => (failure === nul
     gap: var(--space-2);
 }
 
-@media (max-width: 480px) {
+@container (max-width: 480px) {
     .onboarding__header,
     .onboarding__main,
     .onboarding__footer {

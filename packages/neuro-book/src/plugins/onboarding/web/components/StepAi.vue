@@ -547,7 +547,7 @@ const onKeydown = (event: KeyboardEvent): void => {
     color: var(--text-muted);
 }
 
-@media (max-width: 480px) {
+@container (max-width: 480px) {
     .step-ai__cards {
         grid-template-columns: minmax(0, 1fr);
     }
