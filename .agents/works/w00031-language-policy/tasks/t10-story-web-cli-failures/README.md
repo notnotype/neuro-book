@@ -23,11 +23,11 @@ StoryCallError 按码取单语中文表；nbstory 与 nbook 的 --json 里 code 
 - nbook：`packages/neuro-book/src/cli/` 的失败都给中英两份，终端显示中文，`--json` 的 `message` 是英文。
 - Spec：`cli-skill.md`、`queries.md`、`viewer.md` 的新句子标了 planned。
 
-检查：`problems.test.ts` 6 条、`config.test.ts` 与 `qa-records.test.ts` 44 条通过；`src/cli` 首轮 11 条失败，2 条是旧断言、已改，9 条是高负载超时，其中 config 还有 1 条没在低负载下重跑确认。`cli.test.ts`、`qa/engine.test.ts`、`src/ingest`、`src/migrate`、`src/server` 这一组停下时仍在跑，没有结果。
+检查：`problems.test.ts` 6 条、`config.test.ts` 与 `qa-records.test.ts` 44 条通过；`src/cli` 首轮 11 条失败，2 条是旧断言、已改，9 条是高负载超时，其中 config 还有 1 条没在低负载下重跑确认。`cli.test.ts`、`qa/engine.test.ts`、`src/ingest`、`src/migrate`、`src/server` 这一组 303 条里 301 条通过、2 条失败，都在断言旧的字符串字段，还没改：`src/server/ingest.test.ts:181`（停下原因）与 `src/server/qa.test.ts:467`（`config.get` 的 `problem` 现在是失败对象）。
 
 ## 下一步
 
-1. 看上面那一组测试的结果，重跑超时的 config 用例。
+1. 改上面两条旧断言并重跑，再重跑超时的 config 用例。
 2. 改 nbook 测试里断言中文 message 的地方：`src/cli/` 的 `cli.test.ts`、`external.test.ts`、`service.test.ts`、`instance.test.ts`；核对 `neuro-book-test-support/src/skill-install-cases.ts` 的共用场景。
 3. 改 `runtime/cli.md` 的输出一节；看 `story/ingest.md` 要不要补停下原因的新字段；两个包的 CHANGELOG 加条目。
 4. 还没跑：nb-story 与应用包的类型检查、nbook 命令行测试、nb-story 的 `build:web` 与 e2e、`governance:check`、`docs:check`。
