@@ -1,0 +1,24 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t12-home-style-overview",
+    "artifactId": "overview",
+    "answerId": "20261219T120044199Z-090bd2f3",
+    "artifactVersion": 2,
+    "contentHash": "c7f00c8147602c67c41a5c4bcc44df8dc7bf7e711384f63dbfcb7c567bc2ec01",
+    "submittedAt": "2026-12-19T12:00:36.836Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t12-home-style-keep": [
+            "n2-k-1",
+            "n10-h-d",
+            "n11-h-e",
+            "n28-d-2"
+        ]
+    },
+    "comments": {},
+    "note": null
+}
