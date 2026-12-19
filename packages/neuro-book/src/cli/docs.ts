@@ -16,7 +16,7 @@ const SCHEME = "docs";
 function docsPath(address: string | undefined): string {
     if (address === undefined) return "";
     const match = /^([A-Za-z][A-Za-z0-9+.-]*):\/\/(.*)$/u.exec(address);
-    if (match !== null && match[1] !== SCHEME) throw new CliFailure("usage", `nbook docs 只读 docs:// 下的文档，收到 ${address}`, 2);
+    if (match !== null && match[1] !== SCHEME) throw new CliFailure("usage", {zh: `nbook docs 只读 docs:// 下的文档，收到 ${address}`, en: `nbook docs only reads docs:// addresses, got ${address}`}, 2);
     return (match === null ? address : match[2]!).replace(/^\/+|\/+$/gu, "");
 }
 
@@ -48,7 +48,7 @@ export async function showDocs(context: InstanceContext, address: string | undef
 }
 
 function docsFailure(code: string, address: string, detail: unknown): CliFailure {
-    const why = typeof detail === "object" && detail !== null && "detail" in detail ? `：${String((detail as {detail: unknown}).detail)}` : "";
+    const why = typeof detail === "object" && detail !== null && "detail" in detail ? String((detail as {detail: unknown}).detail) : null;
     const hint = code === "not-found" ? "；运行 nbook docs 看有哪些文档" : "";
-    return new CliFailure(code, `读不了 ${address}（${code}）${why}${hint}`, 1, {address});
+    return new CliFailure(code, {zh: `读不了 ${address}（${code}）${why === null ? "" : `：${why}`}${hint}`, en: `Cannot read ${address} (${code})${why === null ? "" : `: ${why}`}${code === "not-found" ? "; run nbook docs to list the documents" : ""}`}, 1, {address});
 }

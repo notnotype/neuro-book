@@ -138,7 +138,6 @@ describe("连接实例：真实服务端", () => {
         const newer = {...remoteProbeContract, version: remoteProbeContract.version + 1} as typeof remoteProbeContract;
         const failure = await failureOf(connection.use(newer).echo({}).then((result) => routed(result, newer.id)));
         expect(failure).toMatchObject({code: "instance-version-differs", exitCode: 1});
-        expect(failure.message).toContain("同版本");
     }, 30_000);
 
     it("版本与实例不同：警告但照常连，结果对象的 warnings 带两个版本；版本相同时没有警告", async () => {

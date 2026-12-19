@@ -6,6 +6,7 @@
  * `running`、`check` 是抽取管线按全书算的，这里不用，按可见的流水重算。
  */
 
+import {problem} from "../../contract/problems";
 import type {NodeRef, StoryParams, StoryResult} from "../../contract/contract";
 import type {LedgerEntry} from "../dataset";
 import {StoryError} from "../errors";
@@ -111,10 +112,10 @@ export function ledgerTracks(ctx: QueryContext): StoryResult<"ledger.tracks"> {
 export function ledgerTrack(ctx: QueryContext, params: StoryParams<"ledger.track">): StoryResult<"ledger.track"> {
     const owner = params.owner === undefined ? undefined : ctx.resolveEntity(params.owner);
     const matching = tracksOf(ctx).filter(track => track.name === params.track && (owner === undefined || track.owner.id === owner));
-    if (matching.length === 0) throw new StoryError("entity_not_found", `这个阅读位置没有“${params.track}”这项数值`);
+    if (matching.length === 0) throw new StoryError(problem("track-unknown", {track: params.track}));
     if (matching.length > 1) {
         const candidates = matching.map(track => ({id: track.owner.id, label: track.owner.label, note: `${track.owner.label}的${track.name}`}));
-        throw new StoryError("entity_ambiguous", `“${params.track}”有 ${matching.length} 个主人，请用 owner 指定：${candidates.map(item => item.label).join("、")}`, {candidates});
+        throw new StoryError(problem("track-ambiguous", {track: params.track, owners: candidates.map(item => item.label)}), {candidates});
     }
     const track = matching[0]!;
     return {track: summary(ctx, track), entries: reconcile(ctx, track).rows};

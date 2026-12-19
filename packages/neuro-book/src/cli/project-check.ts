@@ -69,11 +69,11 @@ function print(context: ExternalContext, outcome: ToolOutcome): void {
 async function offline(context: ExternalContext, target: string, skipped: string): Promise<void> {
     const registry = createProjectRegistry({cwd: context.cwd, stateRoot: context.stateRoot});
     const listed = await registry.list();
-    if (!listed.ok) throw new CliFailure(listed.reason, listed.detail, 1);
+    if (!listed.ok) throw new CliFailure(listed.reason, {zh: `项目登记表无法读取：${listed.detail}`, en: listed.detail}, 1);
     const record = await findProject(listed.value, target);
     if (record !== null) return print(context, await checkHere(context, record, record.path, skipped));
     const directory = pathReference(target, {home: homedir()});
-    if (directory === null || !(await isDirectory(directory))) throw new CliFailure("project-not-found", `找不到作品 ${target}，它也不是一个存在的目录；运行 nbook project list 看已登记的作品`, 1, {project: target});
+    if (directory === null || !(await isDirectory(directory))) throw new CliFailure("project-not-found", {zh: `找不到作品 ${target}，它也不是一个存在的目录；运行 nbook project list 看已登记的作品`, en: `No project ${target}, and it is not an existing directory; run nbook project list`}, 1, {project: target});
     return print(context, await checkHere(context, null, directory, skipped));
 }
 
@@ -96,7 +96,7 @@ export async function projectCheck(context: ExternalContext, target: string | un
     if (outcome.value.status === "error" && outcome.value.code === "project-not-found") {
         const directory = pathReference(argument, {home: homedir()});
         const exists = directory !== null && await isDirectory(directory);
-        if (fix) throw new CliFailure("project-not-found", exists ? `目录 ${argument} 没有登记为作品，--fix 只能修已登记的作品；先 nbook project add 登记它` : `找不到作品 ${argument}；运行 nbook project list 看已登记的作品`, 1, {project: argument});
+        if (fix) throw new CliFailure("project-not-found", {zh: exists ? `目录 ${argument} 没有登记为作品，--fix 只能修已登记的作品；先 nbook project add 登记它` : `找不到作品 ${argument}；运行 nbook project list 看已登记的作品`, en: exists ? `The directory ${argument} is not a registered project and --fix only repairs registered ones; run nbook project add first` : `No project ${argument}; run nbook project list`}, 1, {project: argument});
         if (exists) return offline(context, argument, "目录没有登记");
     }
     // 修完剩下 error 级问题时与 `check` 同样以 1 退出：脚本与 Agent 靠退出码判断“是否干净”。

@@ -9,6 +9,7 @@
 
 import {onProcessInterrupt} from "@notnotype/nb-harness";
 
+import {failureOf, printFailure, type CliFailure} from "./failure";
 import {createStoryApi} from "../core/api";
 import {StoryError} from "../core/errors";
 import type {PositionInput} from "../core/position";
@@ -64,9 +65,8 @@ export const askCommand = (options: AskOptions, io: CliIo): Promise<number> => r
 
 async function ask(options: AskOptions, io: CliIo, signal: AbortSignal): Promise<number> {
     const {params, json} = options;
-    const fail = (code: string, message: string, exit: number, kind?: string): number => {
-        if (json) io.stdout(JSON.stringify({ok: false, error: {code, message, ...(kind === undefined ? {} : {kind})}}));
-        else io.stderr(`错误（${code}${kind ? `，${kind}` : ""}）：${message}`);
+    const fail = (failure: CliFailure, exit: number, next?: string): number => {
+        printFailure(io, json, failure, next);
         return exit;
     };
 
@@ -106,10 +106,9 @@ async function ask(options: AskOptions, io: CliIo, signal: AbortSignal): Promise
         });
     } catch (error) {
         if (error instanceof StoryError) {
-            const next = NEXT_STEP[error.code];
-            return fail(error.code, `${error.message}${next && !json ? `\n下一步：${next}` : ""}`, 1);
+            return fail(failureOf(error), 1, NEXT_STEP[error.code]);
         }
-        if (error instanceof QaError) return fail(error.code, error.message, error.code === "qa_position_fixed" ? 2 : EXIT_QA_FAILED);
+        if (error instanceof QaError) return fail(failureOf(error), error.code === "qa_position_fixed" ? 2 : EXIT_QA_FAILED);
         throw error;
     }
 
@@ -127,8 +126,9 @@ async function ask(options: AskOptions, io: CliIo, signal: AbortSignal): Promise
         io.stderr(`· 记录没有保存：${why}`);
     }
     const where = `对话 ${result.id} 第 ${result.turn} 轮`;
-    if (result.status === "interrupted") return fail("cancelled", `已取消，${where}标为中断`, EXIT_INTERRUPTED);
-    if (result.status === "failed") return fail(result.error!.code, `${result.error!.message}（${where}）`, EXIT_QA_FAILED, result.error!.kind);
+    const position = `conversation ${result.id}, turn ${result.turn}`;
+    if (result.status === "interrupted") return fail({code: "cancelled", text: `已取消，${where}标为中断`, message: `Cancelled; ${position} is marked as interrupted`}, EXIT_INTERRUPTED);
+    if (result.status === "failed") return fail({code: result.error!.code, text: `${result.error!.message}（${where}）`, message: `${result.error!.message} (${position})`, kind: result.error!.kind}, EXIT_QA_FAILED);
     io.stdout(json ? JSON.stringify({ok: true, data: {...result, recordSaved: outcome.recordSaved, ...(outcome.recordSaved ? {} : {notSaved: outcome.notSaved})}}) : turnText(result));
     return 0;
 }

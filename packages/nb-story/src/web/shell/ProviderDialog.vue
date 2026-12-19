@@ -4,6 +4,7 @@ import {computed, ref, watch} from "vue";
 import {Badge, Button, Checkbox, FloatingWindow, Field, IconButton, Input, Select} from "@notnotype/nb-ui/components";
 import {Compile} from "typebox/compile";
 
+import {callErrorText} from "../host/client";
 import {ENV_NAME_PATTERN, PROVIDER_ID_PATTERN, ProviderSchema, type CustomModelConfig, type ProviderApi, type ProviderConfig} from "../../contract/config-schema";
 import {formatTokenCount} from "../qa/models";
 
@@ -138,7 +139,7 @@ async function readModels(): Promise<void> {
         discovered.value = await props.discover({api: api.value as "openai-completions" | "openai-responses", baseUrl: baseUrl.value.trim(), apiKeyEnv: apiKeyEnv.value.trim()});
         pickedFound.value = [];
     } catch (cause) {
-        discovered.value = {state: "failed", status: null, message: cause instanceof Error ? cause.message : String(cause), models: [], keySet: false};
+        discovered.value = {state: "failed", status: null, message: callErrorText(cause), models: [], keySet: false};
     } finally {
         discovering.value = false;
     }

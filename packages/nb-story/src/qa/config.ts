@@ -16,6 +16,7 @@ import {Compile} from "typebox/compile";
 
 import {tryLock} from "@notnotype/nb-flock";
 
+import {because, problem, type Detail, type NestedProblem, type Problem} from "../contract/problems";
 import {ConfigSchema, LegacyModelSchema, PROVIDER_ID_PATTERN, type IngestModelSchema, type PriceSchema, type ProviderConfig, type QaConfig} from "../contract/config-schema";
 import {QaError} from "./errors";
 
@@ -75,7 +76,7 @@ export function parseQaConfig(value: unknown, source: string): QaConfig {
     const upgraded = upgradeQaConfig(value);
     if (!checkConfig.Check(upgraded)) {
         const problems = [...checkConfig.Errors(upgraded)].slice(0, 3).map(item => `${item.instancePath || "/"} ${item.message}`);
-        throw new QaError("qa_unconfigured", `问答配置${source}不对：${problems.join("；")}`);
+        throw new QaError(problem("config-invalid", {path: source, problems}));
     }
     return upgraded;
 }
@@ -96,45 +97,45 @@ export interface ConfigCatalog {
 }
 
 /** 字段之间的约束不成立之处（qa.md 的“配置”），全成立时为空。 */
-export function configProblems(config: QaConfig, catalog: ConfigCatalog | null): string[] {
-    const problems: string[] = [];
+export function configProblems(config: QaConfig, catalog: ConfigCatalog | null): NestedProblem[] {
+    const problems: NestedProblem[] = [];
     const providers = config.providers ?? {};
     for (const [id, provider] of Object.entries(providers)) {
-        if (!PROVIDER_ID.test(id)) problems.push(`自定义服务商的 id ${JSON.stringify(id)} 只能有小写字母、数字与连字符`);
-        if (catalog?.hasProvider(id)) problems.push(`自定义服务商 ${id} 与 OMP 目录里的服务商重名，换个 id`);
+        if (!PROVIDER_ID.test(id)) problems.push(because("provider-id-form", {id}));
+        if (catalog?.hasProvider(id)) problems.push(because("provider-id-in-catalog", {id}));
         const seen = new Set<string>();
         for (const model of provider.models) {
-            if (seen.has(model.id)) problems.push(`自定义服务商 ${id} 里模型 ${model.id} 写了两次`);
+            if (seen.has(model.id)) problems.push(because("provider-model-duplicate", {provider: id, model: model.id}));
             seen.add(model.id);
         }
     }
-    if (config.models.length === 0) problems.push("候选模型（models）至少要有一个");
+    if (config.models.length === 0) problems.push(because("candidates-empty"));
     const candidates = new Set<string>();
     for (const ref of config.models) {
-        if (candidates.has(ref)) problems.push(`候选模型 ${ref} 写了两次`);
+        if (candidates.has(ref)) problems.push(because("candidate-duplicate", {ref}));
         candidates.add(ref);
-        const problem = refProblem(config, ref, catalog);
-        if (problem !== null) problems.push(problem);
+        const missing = refProblem(config, ref, catalog);
+        if (missing !== null) problems.push(missing);
     }
-    if (config.models.length > 0 && !candidates.has(config.model.use)) problems.push(`默认模型 ${config.model.use} 不在候选模型里`);
+    if (config.models.length > 0 && !candidates.has(config.model.use)) problems.push(because("default-not-candidate", {model: config.model.use}));
     return problems;
 }
 
 /** 一个引用指向的模型不存在时的说明。目录那一侧没给 `catalog` 时不查。 */
-export function refProblem(config: QaConfig, ref: string, catalog: ConfigCatalog | null): string | null {
+export function refProblem(config: QaConfig, ref: string, catalog: ConfigCatalog | null): NestedProblem | null {
     const {provider, model} = parseModelRef(ref);
     const custom = config.providers?.[provider];
-    if (custom !== undefined) return custom.models.some(item => item.id === model) ? null : `候选模型 ${ref}：自定义服务商 ${provider} 里没有模型 ${model}`;
+    if (custom !== undefined) return custom.models.some(item => item.id === model) ? null : because("candidate-not-in-custom", {ref, provider, model});
     if (catalog === null) return null;
-    if (!catalog.hasProvider(provider)) return `候选模型 ${ref}：没有服务商 ${provider}（既不是自定义服务商，也不在 OMP 目录里）`;
-    return catalog.hasModel(provider, model) ? null : `候选模型 ${ref}：OMP 目录的 ${provider} 里没有模型 ${model}`;
+    if (!catalog.hasProvider(provider)) return because("candidate-provider-unknown", {ref, provider});
+    return catalog.hasModel(provider, model) ? null : because("candidate-not-in-catalog", {ref, provider, model});
 }
 
 /** 形状与字段之间的约束都校验；不对时报 `qa_unconfigured`。所有读写配置的入口共用（见 qa.md 的“配置”）。 */
 export function validateQaConfig(value: unknown, source: string, catalog: ConfigCatalog | null): QaConfig {
     const config = parseQaConfig(value, source);
     const problems = configProblems(config, catalog);
-    if (problems.length > 0) throw new QaError("qa_unconfigured", `问答配置${source}不对：${problems.slice(0, 3).join("；")}`);
+    if (problems.length > 0) throw new QaError(problem("config-invalid", {path: source, problems: problems.slice(0, 3)}));
     return config;
 }
 
@@ -151,7 +152,7 @@ async function readConfigBytes(path: string): Promise<Buffer | null> {
         return await readFile(path);
     } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-        throw new QaError("qa_unconfigured", `读不出问答配置 ${path}（${(error as NodeJS.ErrnoException).code ?? (error instanceof Error ? error.message : String(error))}）`, {cause: error});
+        throw new QaError(problem("config-unreadable", {path, detail: (error as NodeJS.ErrnoException).code ?? (error instanceof Error ? error.message : String(error))}), {cause: error});
     }
 }
 
@@ -159,13 +160,13 @@ function parseConfigText(path: string, text: string): unknown {
     try {
         return JSON.parse(text) as unknown;
     } catch (error) {
-        throw new QaError("qa_unconfigured", `问答配置 ${path} 不是 JSON`, {cause: error});
+        throw new QaError(problem("config-not-json", {path}), {cause: error});
     }
 }
 
 async function readConfigValue(path: string): Promise<{value: unknown; digest: ConfigDigest}> {
     const bytes = await readConfigBytes(path);
-    if (bytes === null) throw new QaError("qa_unconfigured", `读不到问答配置 ${path}：先用 nbstory config init 写好它（字段见 docs/specs/story/qa.md 的“配置”）`);
+    if (bytes === null) throw new QaError(problem("config-missing", {path}));
     return {value: parseConfigText(path, bytes.toString("utf8")), digest: digestOf(bytes)};
 }
 
@@ -177,13 +178,13 @@ export async function loadQaConfig(path: string = defaultConfigPath(), catalog: 
 /** 读配置连同它此刻的摘要（之后改写时带上，见 `saveQaConfig` 的 `expect`）。 */
 export async function readQaConfigFile(path: string = defaultConfigPath(), catalog: ConfigCatalog | null = null): Promise<{config: QaConfig; digest: ConfigDigest}> {
     const {value, digest} = await readConfigValue(path);
-    return {config: validateQaConfig(value, ` ${path} `, catalog), digest};
+    return {config: validateQaConfig(value, path, catalog), digest};
 }
 
 /** 只校验形状地读：字段之间的约束不成立的配置也读得出来，供 `config set` 修好它；写回时照样全校验。 */
 export async function readQaConfigShape(path: string): Promise<{config: QaConfig; digest: ConfigDigest}> {
     const {value, digest} = await readConfigValue(path);
-    return {config: parseQaConfig(value, ` ${path} `), digest};
+    return {config: parseQaConfig(value, path), digest};
 }
 
 /**
@@ -195,12 +196,15 @@ export async function currentConfigDigest(path: string): Promise<ConfigDigest> {
     return bytes === null ? ABSENT_CONFIG : digestOf(bytes);
 }
 
+/** 出错的原因：自己报的失败嵌进来（文字跟着外面的语言走），系统错误用原文。 */
+const detailOf = (error: unknown): Detail => (error instanceof QaError ? {problem: error.problem, params: error.params} : error instanceof Error ? error.message : String(error));
+
 /** 准备改写配置时读它此刻的摘要：读不出来（路径上是文件、没权限）就是写不了，报 `qa_config_write_failed`。 */
 export async function digestBeforeWrite(path: string): Promise<ConfigDigest> {
     try {
         return await currentConfigDigest(path);
     } catch (error) {
-        throw new QaError("qa_config_write_failed", `写不了问答配置 ${path}：${error instanceof Error ? error.message : String(error)}`, {cause: error});
+        throw new QaError(problem("config-write-failed", {path, detail: detailOf(error)}), {cause: error});
     }
 }
 
@@ -217,7 +221,7 @@ async function withConfigLock<T>(path: string, run: () => Promise<T>): Promise<T
     try {
         await mkdir(dirname(path), {recursive: true});
     } catch (error) {
-        throw new QaError("qa_config_write_failed", `写不了问答配置 ${path}：${error instanceof Error ? error.message : String(error)}`, {cause: error});
+        throw new QaError(problem("config-write-failed", {path, detail: detailOf(error)}), {cause: error});
     }
     // 锁文件与配置同目录、以点开头：它常驻（删掉正被别人锁着的文件会让两个进程各锁一份），不是临时文件。
     const lockPath = join(dirname(path), `.${basename(path)}.lock`);
@@ -227,7 +231,7 @@ async function withConfigLock<T>(path: string, run: () => Promise<T>): Promise<T
         try {
             lock = tryLock(lockPath);
         } catch (error) {
-            throw new QaError("qa_config_write_failed", `写不了问答配置 ${path}：${error instanceof Error ? error.message : String(error)}`, {cause: error});
+            throw new QaError(problem("config-write-failed", {path, detail: detailOf(error)}), {cause: error});
         }
         if (lock !== null) {
             try {
@@ -236,7 +240,7 @@ async function withConfigLock<T>(path: string, run: () => Promise<T>): Promise<T
                 lock.release();
             }
         }
-        if (Date.now() >= deadline) throw new QaError("qa_config_write_failed", `写不了问答配置 ${path}：另一个程序正在写它，等了 ${LOCK_WAIT_MS / 1000} 秒还没写完`);
+        if (Date.now() >= deadline) throw new QaError(problem("config-write-failed", {path, detail: because("config-locked", {seconds: LOCK_WAIT_MS / 1000})}));
         await new Promise(resolve => setTimeout(resolve, LOCK_RETRY_MS));
     }
 }
@@ -248,16 +252,16 @@ async function withConfigLock<T>(path: string, run: () => Promise<T>): Promise<T
  */
 export async function saveQaConfig(path: string, config: unknown, options: {expect?: ConfigDigest; catalog?: ConfigCatalog | null} = {}): Promise<{config: QaConfig; digest: ConfigDigest}> {
     // 校验只看内容、不看文件，放在锁外与锁内等价。
-    const valid = validateQaConfig(config, ` ${path} `, options.catalog ?? null);
+    const valid = validateQaConfig(config, path, options.catalog ?? null);
     return withConfigLock(path, async () => {
         if (options.expect !== undefined) {
             const current = await digestBeforeWrite(path);
-            if (current !== options.expect) throw new QaError("config_conflict", `问答配置 ${path} 在你读取之后被别处改过了：重新读取再改`);
+            if (current !== options.expect) throw new QaError(problem("config-changed", {path}));
         }
         const text = `${JSON.stringify(valid, null, 4)}\n`;
         const temporary = `${path}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
         const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-        const failed = (error: unknown, note = ""): QaError => new QaError("qa_config_write_failed", `写不了问答配置 ${path}：${reason(error)}${note}`, {cause: error});
+        const failed = (error: unknown, detail: Detail = detailOf(error)): QaError => new QaError(problem("config-write-failed", {path, detail}), {cause: error});
         let created = false;
         try {
             await writeFile(temporary, text);
@@ -266,7 +270,7 @@ export async function saveQaConfig(path: string, config: unknown, options: {expe
         } catch (error) {
             // 原文件没动过。临时文件写出来了就清理；清理也失败时照样报写失败，不让清理的错误盖掉它，留下的临时文件写进说明。
             const leftover = created ? await rm(temporary, {force: true}).then(() => null, (cleanup: unknown) => cleanup) : null;
-            throw failed(error, leftover === null ? "" : `；临时文件 ${temporary} 没能删掉：${reason(leftover)}`);
+            throw leftover === null ? failed(error) : failed(error, because("config-leftover", {detail: reason(error), temporary, cleanup: reason(leftover)}));
         }
         return {config: valid, digest: digestOf(text)};
     });
@@ -301,19 +305,19 @@ export function ingestModel(config: QaConfig): IngestModel {
     const own = config.ingest?.model;
     if (own) return {...asModel(own), source: "ingest.model"};
     const fallback = defaultIngestFallback(config);
-    if (typeof fallback === "string") throw new QaError("qa_unconfigured", fallback);
+    if ("code" in fallback) throw new QaError(fallback);
     return {...fallback, source: "model"};
 }
 
 /**
  * 问答默认模型能不能给抽取用：能时是抽取的模型，不能时是原因。设置页与 `config show` 用它说明抽取用什么。
  */
-export function defaultIngestFallback(config: QaConfig): Omit<IngestModel, "source"> | string {
+export function defaultIngestFallback(config: QaConfig): Omit<IngestModel, "source"> | Problem<"qa_unconfigured"> {
     const ref = config.model.use;
     const {provider: providerId, model: modelId} = parseModelRef(ref);
     const provider = config.providers?.[providerId];
-    if (provider === undefined) return `抽取要单独写模型（ingest.model）：问答默认模型 ${ref} 是 OMP 目录里的模型，抽取只用自定义服务商的 OpenAI Chat 接口`;
-    if (provider.api !== "openai-completions") return `抽取要单独写模型（ingest.model）：问答默认模型 ${ref} 用的接口是 ${provider.api}，抽取只会 OpenAI Chat 接口（openai-completions）`;
+    if (provider === undefined) return problem("ingest-model-from-catalog", {model: ref});
+    if (provider.api !== "openai-completions") return problem("ingest-model-api", {model: ref, api: provider.api});
     const model = provider.models.find(item => item.id === modelId);
     return {baseUrl: provider.baseUrl, id: modelId, apiKeyEnv: provider.apiKeyEnv, maxTokens: model?.maxTokens ?? DEFAULT_INGEST_MAX_TOKENS, price: model?.price ?? null};
 }

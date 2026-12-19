@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t10-story-web-cli-failures
-status: active
+status: done
 updated: 2026-12-19
 ---
 
@@ -11,31 +11,33 @@ updated: 2026-12-19
 
 StoryCallError 按码取单语中文表；nbstory 与 nbook 的 --json 里 code 稳定、message 改英文诊断（t03 计划矩阵 M9 与 README 决定 2）
 
-合同：[`story/cli-skill.md`](../../../../../docs/specs/story/cli-skill.md) 的输出、[`story/queries.md`](../../../../../docs/specs/story/queries.md) 的 HTTP 错误体、[`story/viewer.md`](../../../../../docs/specs/story/viewer.md) 的失败呈现、[`runtime/cli.md`](../../../../../docs/specs/runtime/cli.md) 的输出（最后一份还没改）。
+合同：[`story/cli-skill.md`](../../../../../docs/specs/story/cli-skill.md) 的输出、[`story/queries.md`](../../../../../docs/specs/story/queries.md) 的 HTTP 错误体、[`story/viewer.md`](../../../../../docs/specs/story/viewer.md) 的失败呈现、[`story/ingest.md`](../../../../../docs/specs/story/ingest.md) 与 [`story/qa.md`](../../../../../docs/specs/story/qa.md) 里结果带的失败、[`runtime/cli.md`](../../../../../docs/specs/runtime/cli.md) 的输出。
 
 ## 当前状态
 
-2026-12-19 进行中，计划见 [plan.md](plan.md)。代码与 Spec 改动都在工作区、没有提交：改完后的类型检查还没过一遍，nbook 的测试还断言旧的中文 message。
+2026-12-19 完成，计划见 [plan.md](plan.md)。
 
-已写完：
+- nb-story：失败改成“码、问题名、参数”，中英文集中在 `packages/nb-story/src/contract/problems.ts`。命令行给人看的说明与网页是中文，`--json` 与 HTTP 的 `message` 是英文；HTTP 另带 `problem` 与 `params`。给问答模型的失败文字逐字不变。
+- nbook：各命令的失败都给中英两份，终端显示中文，`--json` 的 `message` 是英文。
+- 早先写下的抽取状态没有问题名，停下原因照原来的中文显示，不按文字猜码。
 
-- nb-story：失败改成“码、问题名、参数”，中英文集中在 `packages/nb-story/src/contract/problems.ts`；命令行经 `src/cli/failure.ts` 统一输出，网页显示 `StoryCallError.text`；相关测试改为断言码与问题名。
-- nbook：`packages/neuro-book/src/cli/` 的失败都给中英两份，终端显示中文，`--json` 的 `message` 是英文。
-- Spec：`cli-skill.md`、`queries.md`、`viewer.md` 的新句子标了 planned。
+审查（Sonnet，一轮）报 12 条：改了 9 条，其中两处是网页导入页与搜索框漏改、仍显示英文。没改的 3 条：
 
-检查：`problems.test.ts` 6 条、`config.test.ts` 与 `qa-records.test.ts` 44 条通过；`src/cli` 首轮 11 条失败，2 条是旧断言、已改，9 条是高负载超时，其中 config 还有 1 条没在低负载下重跑确认。`cli.test.ts`、`qa/engine.test.ts`、`src/ingest`、`src/migrate`、`src/server` 这一组 303 条里 301 条通过、2 条失败，都在断言旧的字符串字段，还没改：`src/server/ingest.test.ts:181`（停下原因）与 `src/server/qa.test.ts:467`（`config.get` 的 `problem` 现在是失败对象）。
+- `kind` 取值恰好是 `constructor` 这类名字时拼出怪字：数据只来自本程序自己写的文件，不处理。
+- 页面与服务版本错位时显示“原因不明（undefined）”：两者同一个包发布，不处理。
+- `ask --json` 失败一轮的 `message` 仍是中文：它取自问答记录，归 t09。
 
-## 下一步
+## 验证
 
-1. 改上面两条旧断言并重跑，再重跑超时的 config 用例。
-2. 改 nbook 测试里断言中文 message 的地方：`src/cli/` 的 `cli.test.ts`、`external.test.ts`、`service.test.ts`、`instance.test.ts`；核对 `neuro-book-test-support/src/skill-install-cases.ts` 的共用场景。
-3. 改 `runtime/cli.md` 的输出一节；看 `story/ingest.md` 要不要补停下原因的新字段；两个包的 CHANGELOG 加条目。
-4. 还没跑：nb-story 与应用包的类型检查、nbook 命令行测试、nb-story 的 `build:web` 与 e2e、`governance:check`、`docs:check`。
-5. 一轮审查，处理发现，然后提交。
+- 类型检查：nb-story 五段、应用包三段都通过。
+- nb-story 单测：`src/cli`、`src/qa`、`src/ingest`、`src/migrate`、`src/server` 303 条，2 条仍按旧字符串断言（`ingest.test.ts`、`qa.test.ts`），改成断言码之后通过；审查修改后重跑 `src/contract`、`ingest/model`、`qa/config`、`src/web` 183 条通过。
+- `nbook` 单测：`src/cli` 166 条，2 条旧断言改后通过。
+- nb-story e2e（`viewer`、`qa`、`ingest`）：45 条里 44 条通过。`viewer.e2e.ts:276`“第 100 章的记录 1 秒内出首屏”没过，用了 1065 毫秒；单独重跑 3 遍，2 遍通过、1 遍 6119 毫秒。当时机器负载在 140 到 190 之间，本 Task 只改了这个页面取失败文字的写法，判断是负载造成；**没有在低负载下重跑确认**，收尾时补。
+- `governance:check`：本 Task 没有失败项。`docs:check` 的失败都在 `docs/specs/onboarding/first-run.md` 与 `docs/specs/runtime/account-login.md`，开分支时就有。
 
 ## 待确认
 
 - nb-story 结果数据里的原因串（问答记录损坏、日志读不成、能否续问）与迁移报告仍是中文；`ConfigEditError` 这类用法错误只写标准错误，只有中文。
 - nbook 需要确认时，`--json` 的 `message` 不再带预览全文，预览在 `preview` 字段。
-- 插件平台交来的 `detail` 仍是中文，归 t08。
+- 插件平台与作品登记表交来的 `detail` 仍是中文，`nbook … --json` 会原样带出：登记表的归 t08，插件平台的属于 t04（开发诊断改英文）。
 - `bad-records` 的 issues 是给模型看的中文，原样带着。

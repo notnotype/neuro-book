@@ -36,6 +36,7 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 ### 不兼容的改动
 
 - 插件 SDK 不再转出 nb-ui 的 `Banner` 组件与类型 `BannerTone`（组件已从 nb-ui 删除）。用到它的插件要换成自己的状态条或通知后重新构建。
+- `nbook … --json` 失败时的 `message` 从中文改成英文诊断；`code` 不变，脚本与 Agent 请按 `code` 分支。需要确认时 `message` 不再带预览全文，看 `preview` 字段。终端里给人看的说明仍是中文。
 
 ## [0.20.1] - 2026-12-15
 

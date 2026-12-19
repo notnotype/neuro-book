@@ -29,6 +29,7 @@ import {randomUUID} from "node:crypto";
 import {closeSession, createMemoryStore, createSession, openSession, systemClock} from "@notnotype/nb-harness/kernel";
 import type {Frame, LogEvent, LogStore, ModelPort, OutboundFilter, RunResult, SessionApi, SessionEnv, SessionHeader, Usage, UserInput} from "@notnotype/nb-harness/kernel/contracts";
 
+import {because, problem, type Detail, type NestedProblem} from "../contract/problems";
 import {refsInText} from "../contract/refs";
 import type {StoryApi} from "../core/api";
 import type {BookFeatures, Position} from "../core/dataset";
@@ -99,7 +100,7 @@ export type QaTurnResult = Pick<QaConversation, "id" | "book" | "generation" | "
 export type QaOutcome = {result: QaTurnResult; conversation: QaConversation} & ({recordSaved: true} | {recordSaved: false; notSaved: NotSaved});
 
 /** 早先版本的问答（旧格式的日志，或 Profile 版本不同）开始的对话：只能查看。 */
-const EARLIER_VERSION = "这个对话是用早先版本的问答开始的，只能查看";
+const EARLIER_VERSION = because("log-earlier-version");
 
 function emptyUsage(): QaUsage {
     return {input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, complete: true};
@@ -144,7 +145,7 @@ async function fullReadMessage(input: AskInput, book: Awaited<ReturnType<StoryAp
     if ("error" in outcome) throw outcome.error;
     const paragraphs = outcome.paragraphs;
     const chars = paragraphs.reduce((sum, item) => sum + item.text.length, 0);
-    if (chars > maxChars) throw new QaError("full_read_unavailable", `阅读位置 ${at.chapter}.${at.paragraph} 以前的原文有 ${chars} 字，超过全读上限 ${maxChars} 字：改用图当目录，或调大 fullReadMaxChars`);
+    if (chars > maxChars) throw new QaError(problem("full-read-too-long", {at: `${at.chapter}.${at.paragraph}`, chars, limit: maxChars}));
     return `${FULL_READ_HEAD}\n${paragraphs.map(item => `${item.chapter}.${item.paragraph} ${item.text}`).join("\n")}${FULL_READ_QUESTION}${input.question}`;
 }
 
@@ -228,18 +229,18 @@ async function startNew(input: AskInput, started: number): Promise<Start> {
     };
 }
 
-const notContinuableError = (id: string, why: string): QaError => new QaError("qa_not_continuable", `对话 ${id} 不能续问：${why}。请开新对话`);
+const notContinuableError = (id: string, why: Detail): QaError => new QaError(problem("not-continuable", {id, detail: why}));
 
 /** 读对话的记录与会话日志并核对能不能接着用；对不上的报 `notContinuable` 给的错。 */
-async function readConversation(input: {api: StoryApi; book?: string | undefined}, id: string, notContinuable: (why: string) => QaError): Promise<{book: Awaited<ReturnType<StoryApi["openBook"]>>; previous: QaConversation; header: SessionHeader; events: LogEvent[]}> {
+async function readConversation(input: {api: StoryApi; book?: string | undefined}, id: string, notContinuable: (why: Detail) => QaError): Promise<{book: Awaited<ReturnType<StoryApi["openBook"]>>; previous: QaConversation; header: SessionHeader; events: LogEvent[]}> {
     const book = await input.api.openBook(input.book);
     const records = new QaRecords(input.api.library, book.id);
     const {conversation: previous, log} = await records.getWithLog(id, book.generation);
     if (!log.ok) throw notContinuable(log.problem);
     const parsed = parseSessionLog(log.jsonl);
-    if (!parsed.ok) throw notContinuable(parsed.legacy ? EARLIER_VERSION : parsed.problem);
-    const problem = continuationProblem(parsed.events);
-    if (problem !== null) throw notContinuable(problem);
+    if (!parsed.ok) throw notContinuable(parsed.legacy ? EARLIER_VERSION : because("log-line-unreadable"));
+    const stale = continuationProblem(parsed.events);
+    if (stale !== null) throw notContinuable(stale);
     return {book, previous, header: parsed.header, events: parsed.events};
 }
 
@@ -249,7 +250,7 @@ async function readConversation(input: {api: StoryApi; book?: string | undefined
  * 记录与日志都不变（t25）。
  */
 async function startContinued(input: AskInput, id: string): Promise<Start> {
-    const notContinuable = (why: string) => notContinuableError(id, why);
+    const notContinuable = (why: Detail) => notContinuableError(id, why);
     const read = await readConversation(input, id, notContinuable);
     const {book} = read;
     // 磁盘上的位置改动次数：保存时核对，期间位置被别处改了就不保存，不悄悄换成别的位置。
@@ -267,7 +268,7 @@ async function startContinued(input: AskInput, id: string): Promise<Start> {
         reach = await resolveReach(book, at);
     } catch (error) {
         // 位置落在未抽取的尾部、而这一代的尾部已经读不到了（抽取记录没了）：接不上，不改成别的位置。
-        if (error instanceof StoryError && error.code === "position_out_of_range") throw notContinuable(`阅读位置 ${at.chapter}.${at.paragraph} 所在的章现在读不到了`);
+        if (error instanceof StoryError && error.code === "position_out_of_range") throw notContinuable(because("position-unreadable", {at: `${at.chapter}.${at.paragraph}`}));
         throw error;
     }
     let ledger: ReadLedger;
@@ -324,7 +325,7 @@ function before(a: Position, b: Position): boolean {
  * 写进这一问的会话、跟着这一轮一起保存。
  */
 async function planPositionChange(book: Awaited<ReturnType<StoryApi["openBook"]>>, previous: QaConversation, target: PositionInput): Promise<{conversation: QaConversation; position: StoryQaPositionData} | null> {
-    if (previous.mode === "full") throw new QaError("qa_position_fixed", `对话 ${previous.id} 是全读对话，阅读位置不能改：开新对话`);
+    if (previous.mode === "full") throw new QaError(problem("position-fixed", {id: previous.id}));
     const reach = await resolveReach(book, target);
     const to = reach.at;
     const graphThrough = to.chapter > reach.committed ? book.meta.extractedThrough.chapter : null;
@@ -345,7 +346,7 @@ async function planPositionChange(book: Awaited<ReturnType<StoryApi["openBook"]>
  * 现在的版本。`null` 是读不成内核日志（旧格式）。网页在提交之前就要知道能不能续问（`qa.get` 的 `continuable`），不等到
  * 打开会话才失败。
  */
-export function continuationProblem(events: readonly LogEvent[] | null): string | null {
+export function continuationProblem(events: readonly LogEvent[] | null): NestedProblem | null {
     if (events === null) return EARLIER_VERSION;
     const last = events.findLast(event => event.type === "profileChanged")?.data as {profile?: unknown; manifest?: readonly {id: string; version: string}[]} | undefined;
     const current = last?.profile === STORY_QA_PROFILE_ID && (last.manifest ?? []).some(item => item.id === STORY_QA_PROFILE_ID && item.version === STORY_QA_PROFILE_VERSION);
@@ -405,17 +406,17 @@ function sessionEnv(parts: {store: LogStore; channel: StoryQaChannel; tools: Sto
  * 把存下的会话日志导回内存存储并打开会话。导回时存储按内核的规矩核对（seq 连续、事件形状），打开时按 Profile 的 id 取
  * 这一问的 Profile；哪一步不成都报 `notContinuable` 给的错，这时还没发任何请求。
  */
-async function openStored(env: SessionEnv, log: {header: SessionHeader; events: readonly LogEvent[]}, notContinuable: (why: string) => QaError): Promise<SessionApi> {
+async function openStored(env: SessionEnv, log: {header: SessionHeader; events: readonly LogEvent[]}, notContinuable: (why: Detail) => QaError): Promise<SessionApi> {
     let created: Awaited<ReturnType<LogStore["create"]>>;
     try {
         created = await env.store.create(log.header, log.events);
     } catch (error) {
-        throw notContinuable(`会话日志读不成：${error instanceof Error ? error.message : String(error)}`);
+        throw notContinuable(because("log-invalid", {detail: error instanceof Error ? error.message : String(error)}));
     }
-    if (!created.ok) throw notContinuable(`会话日志读不成（${created.code}）`);
+    if (!created.ok) throw notContinuable(because("log-invalid", {detail: created.code}));
     await env.store.close(created.value);
     const opened = await openSession(env, log.header.id);
-    if (!opened.ok) throw notContinuable(`恢复会话失败（${opened.code}）`);
+    if (!opened.ok) throw notContinuable(because("session-not-restored", {detail: opened.code}));
     return opened.value;
 }
 
@@ -724,7 +725,7 @@ export async function prepareQuestion(input: AskInput): Promise<PreparedQuestion
  * 记录改名发布；不发模型请求。只有图当目录的对话能改；位置没变不写。返回改后的对话，没变时 `changed` 为 false。
  */
 export async function changePosition(input: {api: StoryApi; book: string | undefined; conversation: string; at: PositionInput}): Promise<{conversation: QaConversation; changed: boolean}> {
-    const notChangeable = (why: string) => new QaError("qa_not_continuable", `对话 ${input.conversation} 不能改阅读位置：${why}`);
+    const notChangeable = (why: Detail) => new QaError(problem("position-not-changeable", {id: input.conversation, detail: why}));
     const {book, previous, header, events} = await readConversation(input, input.conversation, notChangeable);
     const planned = await planPositionChange(book, previous, input.at);
     if (planned === null) return {conversation: previous, changed: false};
@@ -736,9 +737,9 @@ export async function changePosition(input: {api: StoryApi; book: string | undef
     const written = channel.write(planned.position);
     await closeSession(api);
     const log = await exportLog(store, header.id);
-    if (!written || log.events.at(-1)?.type !== STORY_QA_POSITION_EVENT) throw notChangeable("阅读位置没有写进会话日志");
+    if (!written || log.events.at(-1)?.type !== STORY_QA_POSITION_EVENT) throw notChangeable(because("position-not-written"));
     const {log: _log, ...fixed} = planned.conversation;
     const saved = await new QaRecords(input.api.library, book.id).save(fixed, sessionLogJsonl(log.header, log.events), {expectTurns: previous.turns.length, expectChanges: previous.positionChanges ?? 0});
-    if (!saved.saved) throw new QaError("qa_conflict", saved.reason === "conflict" ? `对话 ${input.conversation} 在这期间被别处改了（追问、改位置或删除），阅读位置没有改` : `阅读位置没有改：书${saved.reason === "book_not_found" ? "已被删除或换了代" : "的格式不认识"}`);
+    if (!saved.saved) throw new QaError(saved.reason === "conflict" ? problem("conversation-changed", {id: input.conversation}) : saved.reason === "book_not_found" ? problem("position-book-gone") : problem("position-book-format"));
     return {conversation: saved.conversation, changed: true};
 }

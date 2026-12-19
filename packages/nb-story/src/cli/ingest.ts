@@ -9,6 +9,8 @@
 import {readFile, stat} from "node:fs/promises";
 import {basename, extname} from "node:path";
 
+import {failureBody, failureText, problem, storedFailureText} from "../contract/problems";
+import {failureOf, printFailure, type CliFailure} from "./failure";
 import {createStoryApi} from "../core/api";
 import {StoryError} from "../core/errors";
 import {coordinatedLibrary, runnerTable} from "../ingest/coordinator";
@@ -42,37 +44,33 @@ interface IngestOptions {
 const ACTION_TEXT: Record<IngestPlan["action"], string> = {new: "新建", resume: "接着抽", append: "追加新章后接着抽", done: "已经全部抽完"};
 
 /** 用法检查：四种用法（抽取、预览、接着抽、看进度）各自接受的参数。不合法时返回说明。 */
-function usageProblem(params: Record<string, unknown>): string | null {
+function usageProblem(params: Record<string, unknown>): {zh: string; en: string} | null {
     const file = params.file !== undefined;
-    if (typeof params.autoResume === "number" && params.autoResume < 0) return "--auto-resume 要写 0 或正整数";
-    if (params.autoResume !== undefined && (params.status === true || params.preview === true)) return "--auto-resume 只在抽取时用，不能与 --status、--preview 一起给";
+    if (typeof params.autoResume === "number" && params.autoResume < 0) return {zh: "--auto-resume 要写 0 或正整数", en: "--auto-resume takes 0 or a positive integer"};
+    if (params.autoResume !== undefined && (params.status === true || params.preview === true)) return {zh: "--auto-resume 只在抽取时用，不能与 --status、--preview 一起给", en: "--auto-resume only applies to ingesting, not to --status or --preview"};
     if (params.status === true) {
-        if (file || params.title !== undefined || params.id !== undefined || params.preview === true || params.noLedger === true || params.noSecrets === true) return "--status 只能与 --book 一起用";
+        if (file || params.title !== undefined || params.id !== undefined || params.preview === true || params.noLedger === true || params.noSecrets === true) return {zh: "--status 只能与 --book 一起用", en: "--status only combines with --book"};
         return null;
     }
-    if (file) return params.book !== undefined ? "给了原文文件时用 --id 指定书 id，不用 --book" : null;
-    if (params.book === undefined) return "要给原文文件，或用 --book <书 id> 接着抽，或 --status 看进度";
-    if (params.preview === true || params.title !== undefined || params.id !== undefined) return "--book 接着抽时不收 --preview、--title、--id";
+    if (file) return params.book !== undefined ? {zh: "给了原文文件时用 --id 指定书 id，不用 --book", en: "With a source file the book id is given by --id, not --book"} : null;
+    if (params.book === undefined) return {zh: "要给原文文件，或用 --book <书 id> 接着抽，或 --status 看进度", en: "Give a source file, --book <id> to resume, or --status"};
+    if (params.preview === true || params.title !== undefined || params.id !== undefined) return {zh: "--book 接着抽时不收 --preview、--title、--id", en: "--book does not combine with --preview, --title or --id"};
     return null;
 }
 
 export async function ingestCommand(options: IngestOptions, io: CliIo): Promise<number> {
     const {params, json} = options;
-    const problem = usageProblem(params);
-    if (problem !== null) {
-        if (json) io.stdout(JSON.stringify({ok: false, error: {code: "invalid_params", message: problem}}));
-        io.stderr(`${problem}\n用法：nbstory ingest <原文文件> [--title <书名>] [--id <书 id>] [--preview] | ingest --book <书 id> | ingest --status [--book <书 id>]`);
+    const usage = usageProblem(params);
+    if (usage !== null) {
+        if (json) printFailure(io, json, {code: "invalid_params", text: usage.zh, message: usage.en});
+        io.stderr(`${usage.zh}\n用法：nbstory ingest <原文文件> [--title <书名>] [--id <书 id>] [--preview] | ingest --book <书 id> | ingest --status [--book <书 id>]`);
         return EXIT_USAGE;
     }
     const runners = new Map<string, Runner>();
     const library = coordinatedLibrary(options.library, runnerTable(runners));
 
-    const fail = (code: string, message: string, exit: number, kind?: string): number => {
-        if (json) io.stdout(JSON.stringify({ok: false, error: {code, message, ...(kind === undefined ? {} : {kind})}}));
-        else {
-            const next = code === "qa_unconfigured" ? "用 nbstory config init 写配置，或 nbstory config show 看现在的配置" : NEXT_STEP[code as keyof typeof NEXT_STEP];
-            io.stderr(`错误（${code}${kind ? `，${kind}` : ""}）：${message}${next ? `\n下一步：${next}` : ""}`);
-        }
+    const fail: Fail = (failure, exit) => {
+        printFailure(io, json, failure, failure.code === "qa_unconfigured" ? "用 nbstory config init 写配置，或 nbstory config show 看现在的配置" : NEXT_STEP[failure.code as keyof typeof NEXT_STEP]);
         return exit;
     };
     const done = (data: unknown, text: string): number => {
@@ -93,9 +91,8 @@ export async function ingestCommand(options: IngestOptions, io: CliIo): Promise<
         return await run(library, runners, {text, title, id: (params.id ?? params.book) as string | undefined, features, config: params.config as string | undefined, autoResume: params.autoResume as number | undefined}, io, json, done, fail);
     } catch (error) {
         // 开关与这本书新建时定的不同：是用法错误（输出 15），其余书库类失败照旧退出码 1。
-        if (error instanceof IngestUsageError) return fail(error.code, error.message, EXIT_USAGE);
-        if (error instanceof StoryError) return fail(error.code, error.message, EXIT_LIBRARY);
-        if (error instanceof QaError) return fail(error.code, error.message, EXIT_LIBRARY);
+        if (error instanceof IngestUsageError) return fail(failureOf(error), EXIT_USAGE);
+        if (error instanceof StoryError || error instanceof QaError) return fail(failureOf(error), EXIT_LIBRARY);
         throw error;
     }
 }
@@ -114,15 +111,15 @@ export function featuresText(features: BookFeatures): string | null {
 
 /** 读原文：先看大小，超过上限不读进内存。读不了（不存在、是目录、没有权限）一律 invalid_params。 */
 async function readSource(file: string): Promise<string> {
-    const unreadable = (error: unknown) => new StoryError("invalid_params", `读不了原文文件 ${file}`, {cause: error});
+    const unreadable = (error: unknown) => new StoryError(problem("source-unreadable", {file}), {cause: error});
     let info: Awaited<ReturnType<typeof stat>>;
     try {
         info = await stat(file);
     } catch (error) {
         throw unreadable(error);
     }
-    if (!info.isFile()) throw new StoryError("invalid_params", `${file} 不是文件`);
-    if (info.size > MAX_SOURCE_BYTES) throw new StoryError("ingest_bad_text", `原文文件有 ${(info.size / 1024 / 1024).toFixed(1)} MiB，超过 32 MiB 的上限`);
+    if (!info.isFile()) throw new StoryError(problem("source-not-file", {file}));
+    if (info.size > MAX_SOURCE_BYTES) throw new StoryError(problem("source-too-large", {bytes: info.size}));
     let bytes: Buffer;
     try {
         bytes = await readFile(file);
@@ -169,7 +166,7 @@ function stateText(status: IngestStatus): string {
     if (!reason) return "已停下";
     if (reason.kind === "user") return "已停下（用户停止）";
     if (reason.kind === "exited") return "已停下（运行它的进程已退出）";
-    return `已停下（${reason.code}${reason.errorKind ? `，${reason.errorKind}` : ""}：${reason.message}）`;
+    return `已停下（${reason.code}${reason.errorKind ? `，${reason.errorKind}` : ""}：${storedFailureText(reason)}）`;
 }
 
 const withFeatures = (features: BookFeatures): string[] => {
@@ -190,12 +187,12 @@ function statusText(status: IngestStatus, detail: boolean): string {
 }
 
 type Done = (data: unknown, text: string) => number;
-type Fail = (code: string, message: string, exit: number, kind?: string) => number;
+type Fail = (failure: CliFailure, exit: number) => number;
 
 async function showStatus(library: Library, book: string | undefined, done: Done, fail: Fail): Promise<number> {
     if (book !== undefined) {
         const status = await ingestStatus(library, book);
-        if (!status) return fail("book_not_found", `书 ${book} 没有抽取记录`, EXIT_LIBRARY);
+        if (!status) return fail(failureOf(failureBody(problem("book-without-ingest", {book}))), EXIT_LIBRARY);
         return done(status, statusText(status, true));
     }
     const statuses = await ingestStatuses(library);
@@ -287,8 +284,8 @@ async function run(
     const summaryText = `书 ${plan.id}（${plan.title}）：提交到第 ${summary.committed} 章，共 ${summary.total} 章；这次${status ? usageText(status.thisRun) : ""}${pending > 0 ? `\n${pending} 条待确认的修订（nbstory revisions list --book ${plan.id}）` : ""}`;
     if (outcome.kind === "done") return done(summary, summaryText);
     if (!json) io.stdout(summaryText);
-    if (outcome.kind === "stopped") return fail("cancelled", "已停下；再运行同一条命令（或 nbstory ingest --book）接着抽", EXIT_STOPPED);
-    return fail(outcome.code, `${outcome.message}；已提交的章都保留，处理后再运行同一条命令接着抽`, INGEST_FAILURES.has(outcome.code) ? EXIT_FAILED : EXIT_LIBRARY, outcome.errorKind);
+    if (outcome.kind === "stopped") return fail({code: "cancelled", text: "已停下；再运行同一条命令（或 nbstory ingest --book）接着抽", message: "Stopped; run the same command (or nbstory ingest --book) to resume"}, EXIT_STOPPED);
+    return fail({code: outcome.code, text: `${failureText(outcome)}；已提交的章都保留，处理后再运行同一条命令接着抽`, message: `${outcome.message}; committed chapters are kept, run the same command to resume`, kind: outcome.errorKind}, INGEST_FAILURES.has(outcome.code) ? EXIT_FAILED : EXIT_LIBRARY);
 }
 
 /** 这本书全书范围待确认的修订数；取不到时写一行诊断、按 0 处理。 */
@@ -296,6 +293,6 @@ async function pendingRevisions(library: Library, book: string, io: CliIo): Prom
     const outcome = await createStoryApi({library}).call("revisions.list", {book, state: "pending", limit: 1}).catch((error: unknown) => ({ok: false as const, error: {code: "internal", message: error instanceof Error ? error.message : String(error)}}));
     if (outcome.ok) return outcome.value.counts.pending;
     // 查不出来不影响抽取的结果，但不能写成“0 条”：写一行诊断（书在收尾时被删除时不吵）。
-    if (outcome.error.code !== "book_not_found") io.stderr(`待确认的修订数没能取到（${outcome.error.code}）：${outcome.error.message}`);
+    if (outcome.error.code !== "book_not_found") io.stderr(`待确认的修订数没能取到（${outcome.error.code}）：${"problem" in outcome.error ? failureText(outcome.error) : outcome.error.message}`);
     return 0;
 }

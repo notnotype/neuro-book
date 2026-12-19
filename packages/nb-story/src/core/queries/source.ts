@@ -5,6 +5,7 @@
  * `source.records` 为空），称呼只标 P 时已可见的写法。P 所在章之后的章报 `beyond_position`。
  */
 
+import {problem} from "../../contract/problems";
 import {isGenericName} from "../generic-names";
 import type {PositionInput, StoryParams, StoryResult, Tags} from "../../contract/contract";
 import type {Citation} from "../book-index";
@@ -17,8 +18,8 @@ type Paragraph = StoryResult<"source.read">["paragraphs"][number];
 
 function checkChapter(ctx: QueryContext, chapter: number): number {
     const source = ctx.index.chapters.get(chapter);
-    if (!source) throw new StoryError("position_out_of_range", `没有第 ${chapter} 章`);
-    if (chapter > ctx.view.at.chapter) throw new StoryError("beyond_position", `第 ${chapter} 章在阅读位置之后`);
+    if (!source) throw new StoryError(problem("chapter-missing", {chapter}));
+    if (chapter > ctx.view.at.chapter) throw new StoryError(problem("chapter-beyond-position", {chapter}));
     return source.paragraphs.length;
 }
 
@@ -52,14 +53,14 @@ export function sourceRead(ctx: QueryContext, params: StoryParams<"source.read">
     const from = params.from;
     const to: PositionInput = params.to ?? (from.paragraph === undefined ? {chapter: from.chapter} : from);
     if (to.chapter < from.chapter || (to.chapter === from.chapter && from.paragraph !== undefined && to.paragraph !== undefined && to.paragraph < from.paragraph)) {
-        throw new StoryError("invalid_params", "原文范围的终点在起点之前");
+        throw new StoryError(problem("range-reversed"));
     }
     const lengths = new Map<number, number>();
     for (let chapter = from.chapter; chapter <= to.chapter; chapter += 1) lengths.set(chapter, checkChapter(ctx, chapter));
     const firstParagraph = from.paragraph ?? 1;
     const lastParagraph = to.paragraph ?? lengths.get(to.chapter)!;
     if (firstParagraph < 1 || firstParagraph > lengths.get(from.chapter)! || lastParagraph < 1 || lastParagraph > lengths.get(to.chapter)!) {
-        throw new StoryError("position_out_of_range", "原文范围超出这一章的段数");
+        throw new StoryError(problem("range-out-of-chapter"));
     }
     const visibleBeats = new Map(view.beats.map(beat => [`${beat.chapter}.${beat.from}`, beat]));
     const paragraphs: Paragraph[] = [];
@@ -96,7 +97,7 @@ export function sourceRead(ctx: QueryContext, params: StoryParams<"source.read">
 export function sourceRecords(ctx: QueryContext, params: StoryParams<"source.records">): StoryResult<"source.records"> {
     const {view} = ctx;
     const length = checkChapter(ctx, params.chapter);
-    if (params.paragraph < 1 || params.paragraph > length) throw new StoryError("position_out_of_range", `第 ${params.chapter} 章没有第 ${params.paragraph} 段`);
+    if (params.paragraph < 1 || params.paragraph > length) throw new StoryError(problem("paragraph-missing", {chapter: params.chapter, paragraph: params.paragraph}));
     const records = visibleCitations(ctx, params.chapter, params.paragraph).map(citation => {
         let text = citation.id;
         let recordTags: Tags | null = null;

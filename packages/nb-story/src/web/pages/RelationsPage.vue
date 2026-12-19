@@ -139,7 +139,7 @@ function onSelect(id: string, via: "click" | "menu"): void {
             <span class="text-[length:var(--text-2xs)] text-[var(--text-secondary)]" data-testid="graph-hint">单击选中 · 双击打开 · 右键更多 · F 只看周边 · Esc 取消</span>
             <div class="ml-auto w-40"><Input v-model="search" size="sm" icon-class="i-lucide-search" placeholder="在图里找" /></div>
         </div>
-        <PageState class="px-3" :loading="graph.loading.value && !graph.data.value" :error="graph.error.value?.message ?? null" @retry="graph.reload()" />
+        <PageState class="px-3" :loading="graph.loading.value && !graph.data.value" :error="graph.error.value?.text ?? null" @retry="graph.reload()" />
         <div class="relative min-h-0 flex-1" data-testid="relation-graph">
             <StoryNetwork
                 v-if="graph.data.value" mode="relation" :nodes="nodes" :edges="edges" :layers="shownLayers" :min-co="minTogether" :layout="layout" :relayout-key="relayoutKey"

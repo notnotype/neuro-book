@@ -8,6 +8,7 @@ import {createHash} from "node:crypto";
 import {copyFile, mkdir, readdir, readFile, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import {problem} from "../contract/problems";
 import {StoryError} from "../core/errors";
 import {Library as StoryLibrary, type BookMeta} from "../core/library";
 import {LEGACY_LOGS_DIR, newQaRecordId, type QaConversation} from "../core/qa-records";
@@ -208,7 +209,7 @@ describe("nbstory qa migrate", () => {
                 return [{id: "ghost"} as BookMeta, ...(await super.listBooks())];
             }
             override async readMeta(id: string): Promise<BookMeta> {
-                if (id === "ghost") throw new StoryError("book_not_found", "书 ghost 不存在");
+                if (id === "ghost") throw new StoryError(problem("book-missing", {book: "ghost"}));
                 return super.readMeta(id);
             }
         }

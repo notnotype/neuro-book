@@ -57,7 +57,7 @@ function countsText(row: (typeof items.value)[number]): string {
 
 <template>
     <div class="flex flex-col gap-2" data-testid="card-relations">
-        <PageState :loading="(graph.loading.value && !graph.data.value) || (relations.loading.value && !relations.data.value)" :error="relations.error.value?.message ?? graph.error.value?.message ?? null" @retry="relations.reload()" />
+        <PageState :loading="(graph.loading.value && !graph.data.value) || (relations.loading.value && !relations.data.value)" :error="relations.error.value?.text ?? graph.error.value?.text ?? null" @retry="relations.reload()" />
         <MiniGraph v-if="graph.data.value && items.length" :center="entity" :nodes="graph.data.value.nodes" :edges="graph.data.value.edges" @select="id => book.openCard(id, 'relations')" />
         <SegmentedControl v-if="items.length" v-model="group" size="xs" :options="groupOptions" aria-label="按类别看" />
         <p v-if="relations.data.value && rows.length === 0" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">这一类里没有和他有联系的对象</p>

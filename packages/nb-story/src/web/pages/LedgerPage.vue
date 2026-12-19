@@ -41,7 +41,7 @@ const itemDetail = useStoryQuery("ledger.track", () => (itemCurrent.value ? {tra
     <div class="story-page story-scroll-y" data-testid="page-ledger">
         <div class="story-page-body">
             <h1 class="story-page-title">数值 <span class="sub">截至{{ book.atLabel.value }}</span></h1>
-            <PageState :loading="tracks.loading.value && !tracks.data.value" :error="tracks.error.value?.message ?? null" @retry="tracks.reload()" />
+            <PageState :loading="tracks.loading.value && !tracks.data.value" :error="tracks.error.value?.text ?? null" @retry="tracks.reload()" />
             <section v-if="resources.length" class="story-block">
                 <SegmentedControl v-model="chosen" size="sm" :options="resources.map(track => ({value: keyOf(track), label: `${track.owner.label} · ${track.name}`}))" aria-label="选一项资源" />
                 <template v-if="current">
@@ -50,7 +50,7 @@ const itemDetail = useStoryQuery("ledger.track", () => (itemCurrent.value ? {tra
                         <span v-if="current.mismatches" class="ml-2 text-[var(--status-warning)]" data-testid="mismatches">原文报数与累加有 {{ current.mismatches }} 处对不上</span>
                     </p>
                     <LedgerChart class="mt-2" :points="points" :chapters="book.at.value.chapter" />
-                    <PageState :loading="detail.loading.value && !detail.data.value" :error="detail.error.value?.message ?? null" @retry="detail.reload()" />
+                    <PageState :loading="detail.loading.value && !detail.data.value" :error="detail.error.value?.text ?? null" @retry="detail.reload()" />
                     <table v-if="detail.data.value" class="story-table mt-2 w-full" data-testid="ledger-entries">
                         <thead><tr><th>出处</th><th>变化</th><th>余额</th><th>原因</th></tr></thead>
                         <tbody>

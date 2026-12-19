@@ -53,7 +53,7 @@ async function submit(): Promise<void> {
         await router.push(`/book/${encodeURIComponent(result.id)}`);
     } catch (caught) {
         if (!(caught instanceof StoryCallError)) throw caught;
-        error.value = HINT[caught.code] ?? caught.message;
+        error.value = HINT[caught.code] ?? caught.text;
     } finally {
         busy.value = false;
     }

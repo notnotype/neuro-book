@@ -10,6 +10,8 @@
 - `./contract` 里日志条目 `LogEntrySchema` 改名为 `LogEventSchema`，条目改成内核事件；`QaFrame` 的帧改成 `snapshot`（带 `events`）、`log`、`frame`（内核增量帧，不再合并）与 `ended`；`qa.get` 返回的 `log` 由条目数组改成 `{ok: true, events}` 或 `{ok: false, problem}`。
 - 问答记录里 `logFrom` 的含义改成这一轮第一个事件的序号（新对话的第一轮是 1）。
 - 问答的 Profile 改名 `story.qa`、版本 5，随问题发出的位置提醒成了事件 `story.qa/position`。
+- `--json` 与 HTTP 接口的失败里，`message` 从中文改成英文诊断；`code` 不变，脚本请按 `code` 分支。命令行给人看的说明仍是中文。HTTP 的失败另带 `problem` 与 `params`，说明是哪一种情形。
+- `./contract` 里 `config.get` 的 `problem`、`ingest.preview` 的 `modelProblem` 从字符串改成 `{code, message, problem, params}`，`config.test` 的 `error` 与 `ingest.status` 失败停下的原因也多了这几项。
 
 ### 新增
 

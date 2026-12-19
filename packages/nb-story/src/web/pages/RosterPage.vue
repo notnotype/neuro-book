@@ -35,7 +35,7 @@ const selected = computed(() => (book.drawer.value?.kind === "card" ? book.drawe
             <h1 class="story-page-title">人物 <span class="sub">按出场次数，截至{{ book.atLabel.value }}，共 {{ all.total.value ?? "…" }} 个</span></h1>
             <section class="story-block">
                 <h2>主要人物</h2>
-                <PageState :loading="head.loading.value && !head.data.value" :error="head.error.value?.message ?? null" @retry="head.reload()" />
+                <PageState :loading="head.loading.value && !head.data.value" :error="head.error.value?.text ?? null" @retry="head.reload()" />
                 <ul class="roster">
                     <li v-for="person in main" :key="person.id">
                         <button type="button" class="main-card" :class="selected === person.id ? 'is-selected' : ''" data-testid="roster-main" @click="book.openCard(person.id)">
@@ -47,7 +47,7 @@ const selected = computed(() => (book.drawer.value?.kind === "card" ? book.drawe
             </section>
             <section class="story-block">
                 <h2>其他</h2>
-                <PagedList :items="visibleOthers" :total="all.total.value" :loading="all.loading.value" :has-more="showMinor && all.hasMore.value" :error="all.error.value?.message ?? null" @more="all.more()" @retry="all.reload()">
+                <PagedList :items="visibleOthers" :total="all.total.value" :loading="all.loading.value" :has-more="showMinor && all.hasMore.value" :error="all.error.value?.text ?? null" @more="all.more()" @retry="all.reload()">
                     <template #item="{item}">
                         <button type="button" class="other-row" :class="selected === item.id ? 'is-selected' : ''" @click="book.openCard(item.id)">
                             <b>{{ item.label }}</b><span class="text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ KIND_LABEL[item.kind] }}</span>

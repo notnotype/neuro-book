@@ -13,9 +13,10 @@ import {AgentModelCatalog} from "@notnotype/nb-agent-ui/vue";
 import type {CatalogProviderView} from "@notnotype/nb-agent-ui";
 import {Type} from "typebox";
 
+import {failureText} from "../../contract/problems";
 import {ConfigSchema, type ProviderConfig, type QaConfig} from "../../contract/config-schema";
 import type {ViewerResult} from "../../contract/contract";
-import {StoryCallError, useStoryClient} from "../host/client";
+import {StoryCallError, useStoryClient, callErrorText} from "../host/client";
 import {candidateInfos, clampThinking, formatTokenCount, providerNote, type CatalogProvider} from "../qa/models";
 import ProviderDialog from "./ProviderDialog.vue";
 import ThemeMenu from "../parts/ThemeMenu.vue";
@@ -87,7 +88,7 @@ async function load(): Promise<void> {
         notice.value = null;
         tested.value = null;
     } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        const message = callErrorText(error);
         // 读到过一次的页面留着内容，重新载入失败只报一条；没读到过时原因占内容的位置。
         if (loaded.value === null) loadError.value = message;
         else notice.value = {tone: "danger", text: `读不到配置：${message}`};
@@ -265,7 +266,7 @@ const stateText = computed(() => {
     const current = loaded.value;
     if (current === null) return "";
     if (current.state === "absent") return "还没有配置文件：先添加一个模型，保存后会新建它。";
-    if (current.state === "invalid") return `配置文件有问题：${current.problem}。下面从一份空的配置开始，保存会整份覆盖它。`;
+    if (current.state === "invalid") return `配置文件有问题：${failureText(current.problem)}。下面从一份空的配置开始，保存会整份覆盖它。`;
     return "";
 });
 
@@ -300,7 +301,7 @@ async function save(): Promise<void> {
         notice.value = {tone: "success", text: "已保存。下一轮问答与下一次抽取开始时用新的配置。"};
     } catch (error) {
         if (error instanceof StoryCallError && error.code === "config_conflict") notice.value = {tone: "warning", text: "配置在别处（命令行或另一个页面）改过了。重新载入会丢掉这里没保存的改动。", conflict: true};
-        else notice.value = {tone: "danger", text: `没有保存：${error instanceof Error ? error.message : String(error)}`};
+        else notice.value = {tone: "danger", text: `没有保存：${callErrorText(error)}`};
     } finally {
         saving.value = false;
     }
@@ -312,7 +313,7 @@ async function refreshCatalog(): Promise<void> {
     try {
         catalog.value = (await client.call("models.catalog", {})).providers;
     } catch (error) {
-        notice.value = {tone: "warning", text: `已保存，但没能刷新模型目录（${error instanceof Error ? error.message : String(error)}）：重新载入页面后再看上下文与推理档。`};
+        notice.value = {tone: "warning", text: `已保存，但没能刷新模型目录（${callErrorText(error)}）：重新载入页面后再看上下文与推理档。`};
     }
 }
 
@@ -322,7 +323,7 @@ async function test(): Promise<void> {
     try {
         tested.value = await client.call("config.test", {});
     } catch (error) {
-        notice.value = {tone: "danger", text: `测试连接失败：${error instanceof Error ? error.message : String(error)}`};
+        notice.value = {tone: "danger", text: `测试连接失败：${callErrorText(error)}`};
     } finally {
         testing.value = false;
     }
@@ -443,7 +444,7 @@ function contextText(window: number | null): string {
             </div>
             <div v-if="tested" class="settings-tested" :class="tested.ok ? 'is-ok' : 'is-failed'" data-testid="settings-tested">
                 <template v-if="tested.ok">通过：{{ tested.model }} 正常回话（{{ (tested.ms / 1000).toFixed(1) }} 秒）。推理档：{{ tested.thinking ?? "未设" }}，一个小请求证明不了服务端是否按这个档思考。</template>
-                <template v-else>没通过（{{ tested.model }}）：{{ tested.error?.message }}</template>
+                <template v-else>没通过（{{ tested.model }}）：{{ tested.error ? failureText(tested.error) : "" }}</template>
             </div>
         </div>
 

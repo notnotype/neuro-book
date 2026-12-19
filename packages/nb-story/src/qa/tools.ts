@@ -9,6 +9,7 @@
 import type {ToolDeclaration, ToolImplementation, ToolResult as KernelToolResult} from "@notnotype/nb-harness/kernel/contracts";
 import {Type, type TSchema} from "typebox";
 
+import {failureText} from "../contract/problems";
 import {COMMANDS} from "../cli/commands";
 import {formatResult} from "../cli/format";
 import {STORY_METHODS, type StoryMethod} from "../contract/contract";
@@ -144,7 +145,7 @@ function queryTool(name: (typeof QUERY_COMMANDS)[number], state: QaToolState): Q
             if (name === "read") {
                 const {from, to} = params as unknown as {from: Position; to: Position};
                 const outcome = await readRange(state.book, state.reach, from, to);
-                if ("error" in outcome) return text(`查询失败（${outcome.error.code}）：${outcome.error.message}`, true);
+                if ("error" in outcome) return text(`查询失败（${outcome.error.code}）：${failureText(outcome.error)}`, true);
                 state.ledger.record(outcome.paragraphs.map(({chapter, paragraph}) => ({chapter, paragraph})));
                 return text(formatResult(method, outcome, "param"));
             }
@@ -154,8 +155,8 @@ function queryTool(name: (typeof QUERY_COMMANDS)[number], state: QaToolState): Q
             }
             const outcome = await state.book.call(method, {...params, at: state.graphAt});
             if (!outcome.ok) {
-                const {code, message, candidates} = outcome.error;
-                const lines = [`查询失败（${code}）：${message}`, ...(candidates ?? []).map(item => `  ${item.id}  ${item.label}（${item.note}）`)];
+                const {code, candidates} = outcome.error;
+                const lines = [`查询失败（${code}）：${failureText(outcome.error)}`, ...(candidates ?? []).map(item => `  ${item.id}  ${item.label}（${item.note}）`)];
                 return text(lines.join("\n") + graphNote, true);
             }
             return text(formatResult(method, outcome.value, "param") + graphNote);

@@ -225,7 +225,7 @@ type RelationEdge = {
 - **公开接口**：方法清单与各方法参数、结果的 schema；新增方法与可选字段不算破坏兼容。
 - **按书开关**：书的数据里可选的 `book.features: {ledger?: boolean, secrets?: boolean}` 说这本书记不记数值与秘密，由 [`story.ingest`](ingest.md) 输出 18 在新建时定；缺这一项或缺某一项时按开算，所以开关之前的书与不写它的数据文件照旧。`books.list`、`book.info` 的 `features` 是补齐后的生效值。书里没有关掉的那类记录（导入时由 F4 保证），其余方法不按开关另做判断：`secrets.matrix` 没有行，`ledger.tracks` 没有轨道，`ledger.track` 给任何轨道名都得到 `entity_not_found`。
 - **独立服务的 HTTP**：
-  - `POST /api/rpc/<方法名>`，请求体是参数的 JSON；成功返回 200 与结果，失败返回上表的 HTTP 状态码与 `{code, message}`（`entity_ambiguous` 另带 `candidates`）。
+  - `POST /api/rpc/<方法名>`，请求体是参数的 JSON；成功返回 200 与结果，失败返回上表的 HTTP 状态码与 `{code, message}`（`entity_ambiguous` 另带 `candidates`）。`message` 是英文的开发诊断；另带 `problem` 与 `params`，说明是这个码下的哪一种情形，查看器据此取给用户的文字，别的调用方只按 `code` 分支（planned）。
   - 登录链接是 `http://127.0.0.1:<端口>/login?token=<口令>`。这是唯一不要求会话的地址：口令对时建立会话（浏览器 Cookie，只供 HTTP、同站）并跳转到查看器首页；口令不对时返回 401 页面。
   - 其余地址（含静态网页资源）都要求会话；没有会话的页面请求返回 401 页面，RPC 返回 `unauthorized`。
 - **信任边界**：独立服务只监听本机回环地址。

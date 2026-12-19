@@ -31,6 +31,7 @@ import {join} from "node:path";
 import {Type} from "typebox";
 import {Compile} from "typebox/compile";
 
+import {because, detailText, problem, type NestedProblem} from "../contract/problems";
 import {currentPosition, highestPosition, AnswerSchema, ChaptersSchema, QaAnswerModeSchema, QaFailureSchema, QaModeSchema, QaPositionSchema, QaStatusSchema, QaTurnSchema, QaUsageSchema, type Answer, type QaAnswerMode} from "../contract/qa-record";
 import type {Position} from "./dataset";
 import {StoryError, systemErrorCode} from "./errors";
@@ -145,7 +146,7 @@ function randomSuffix(): string {
 }
 
 function notFound(id: string): StoryError {
-    return new StoryError("qa_record_not_found", `没有问答记录 ${id}（不存在、已删除，或属于这本书的另一代）`);
+    return new StoryError(problem("qa-record-missing", {id}));
 }
 
 function sha256(text: string): string {
@@ -153,7 +154,7 @@ function sha256(text: string): string {
 }
 
 /** 会话日志读出来的结果：读不出或与记录里的摘要不符时给出原因（续问据此报 qa_not_continuable）。 */
-export type SessionLogRead = {ok: true; jsonl: string} | {ok: false; problem: string; missing?: true};
+export type SessionLogRead = {ok: true; jsonl: string} | {ok: false; problem: NestedProblem; missing?: true};
 
 export class QaRecords {
     readonly #library: Library;
@@ -259,7 +260,7 @@ export class QaRecords {
             const id = name.endsWith(".json") ? name.slice(0, -".json".length) : "";
             if (!RECORD_ID.test(id)) continue;
             const read = await this.#read(id);
-            if (read.kind === "broken") broken.push({id, problem: read.problem});
+            if (read.kind === "broken") broken.push({id, problem: detailText(read.problem)});
             else if (read.kind === "conversation" && read.conversation.generation === generation) records.push(read.conversation);
         }
         const byIdDesc = (a: {id: string}, b: {id: string}): number => (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
@@ -268,7 +269,7 @@ export class QaRecords {
 
     async get(id: string, generation: string): Promise<QaConversation> {
         const read = RECORD_ID.test(id) ? await this.#read(id) : ({kind: "missing"} as const);
-        if (read.kind === "broken") throw new StoryError("qa_record_broken", `问答记录 ${id} 已损坏（${read.problem}），可以用 nbstory qa rm 删除`);
+        if (read.kind === "broken") throw new StoryError(problem("qa-record-broken", {id, detail: read.problem}));
         if (read.kind === "missing" || read.conversation.generation !== generation) throw notFound(id);
         return read.conversation;
     }
@@ -280,10 +281,10 @@ export class QaRecords {
             jsonl = await readFile(join(this.#dir(), logFileOf(conversation)), "utf8");
         } catch (error) {
             const code = systemErrorCode(error);
-            if (code === "ENOENT") return {ok: false, problem: "会话日志不在了", missing: true};
-            return {ok: false, problem: `会话日志读不出来（${code ?? (error instanceof Error ? error.message : String(error))}）`};
+            if (code === "ENOENT") return {ok: false, problem: because("log-missing"), missing: true};
+            return {ok: false, problem: because("log-unreadable", {detail: code ?? (error instanceof Error ? error.message : String(error))})};
         }
-        if (conversation.log !== null && sha256(jsonl) !== conversation.log.sha256) return {ok: false, problem: "会话日志与记录里的摘要对不上（被改过或损坏）"};
+        if (conversation.log !== null && sha256(jsonl) !== conversation.log.sha256) return {ok: false, problem: because("log-digest-mismatch")};
         return {ok: true, jsonl};
     }
 
@@ -336,7 +337,7 @@ export class QaRecords {
         await Promise.all(names.filter(name => name.startsWith(`${id}.`)).map(name => rm(join(dir, name), {force: true})));
     }
 
-    async #read(id: string): Promise<{kind: "conversation"; conversation: QaConversation} | {kind: "broken"; problem: string} | {kind: "missing"}> {
+    async #read(id: string): Promise<{kind: "conversation"; conversation: QaConversation} | {kind: "broken"; problem: NestedProblem} | {kind: "missing"}> {
         let text: string;
         try {
             text = await readFile(join(this.#dir(), `${id}.json`), "utf8");
@@ -349,7 +350,7 @@ export class QaRecords {
         try {
             value = JSON.parse(text) as unknown;
         } catch (error) {
-            return {kind: "broken", problem: `不是 JSON：${error instanceof Error ? error.message : String(error)}`};
+            return {kind: "broken", problem: because("record-not-json", {detail: error instanceof Error ? error.message : String(error)})};
         }
         return conversationOf(value, id);
     }
@@ -406,27 +407,27 @@ const LegacySchema = Type.Object({
 const checkLegacy = Compile(LegacySchema);
 
 /** 记录文件是外部输入：两种形状都按 schema 整份核对，再核对两种形状共同的约束；不合的当作损坏。 */
-function conversationOf(value: unknown, id: string): {kind: "conversation"; conversation: QaConversation} | {kind: "broken"; problem: string} {
+function conversationOf(value: unknown, id: string): {kind: "conversation"; conversation: QaConversation} | {kind: "broken"; problem: NestedProblem} {
     let conversation: QaConversation;
     if (typeof value === "object" && value !== null && "turns" in value) {
         if (!checkConversation.Check(value)) {
             const first = [...checkConversation.Errors(value)][0];
-            return {kind: "broken", problem: `字段不对：${first?.instancePath || "/"} ${first?.message ?? ""}`.trim()};
+            return {kind: "broken", problem: because("record-field-invalid", {detail: `${first?.instancePath || "/"} ${first?.message ?? ""}`.trim()})};
         }
         conversation = value as QaConversation;
         const prefix = `${id}.`;
-        if (!conversation.log!.file.startsWith(prefix) || !conversation.log!.file.endsWith(".session.jsonl") || conversation.log!.file.includes("/")) return {kind: "broken", problem: "log.file 不是这个对话的日志"};
+        if (!conversation.log!.file.startsWith(prefix) || !conversation.log!.file.endsWith(".session.jsonl") || conversation.log!.file.includes("/")) return {kind: "broken", problem: because("record-log-not-own")};
     } else if (checkLegacy.Check(value)) {
         const {id: legacyId, book, generation, at, mode, startedAt, ...turn} = value;
         conversation = {id: legacyId, book, generation, at, mode, startedAt, maxChapters: null, read: [], turns: [{...turn, startedAt, reply: null}], log: null};
     } else {
         const first = [...checkLegacy.Errors(value)][0];
-        return {kind: "broken", problem: `字段不对：${first?.instancePath || "/"} ${first?.message ?? ""}`.trim()};
+        return {kind: "broken", problem: because("record-field-invalid", {detail: `${first?.instancePath || "/"} ${first?.message ?? ""}`.trim()})};
     }
-    if (conversation.id !== id) return {kind: "broken", problem: "id 与文件名不符"};
+    if (conversation.id !== id) return {kind: "broken", problem: because("record-id-mismatch")};
     for (const turn of conversation.turns) {
-        if (turn.status === "answered" && (turn.answer === null) === (turn.reply === null)) return {kind: "broken", problem: "已答的一轮要恰有答案或文字回复之一"};
-        if (turn.status !== "answered" && (turn.answer !== null || turn.reply !== null)) return {kind: "broken", problem: "没答的一轮带着答案"};
+        if (turn.status === "answered" && (turn.answer === null) === (turn.reply === null)) return {kind: "broken", problem: because("record-answered-without-answer")};
+        if (turn.status !== "answered" && (turn.answer !== null || turn.reply !== null)) return {kind: "broken", problem: because("record-unanswered-with-answer")};
     }
     return {kind: "conversation", conversation};
 }
