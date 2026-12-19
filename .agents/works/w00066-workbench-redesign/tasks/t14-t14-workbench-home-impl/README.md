@@ -99,12 +99,24 @@ updated: 2026-12-19
 
 **单测与类型检查**（`e858d12ff`）：应用类型检查通过；canon 整套 440 条过 439 条，`EntryRichInput` 里“选计算后按 Esc 取消”一条失败，单独重跑这个文件 55 条全过；组件本分支没动，按忙时的时序失败处理。
 
-**还在跑或排队的**（都在 `/tmp/claude-t13/`，按这个顺序）：`s5.log`（markdown-comments、desktop-first-run）→ `s6.log` → `s7.log` → `s8.log` → `s9.log`（重新构建后复跑第三批的失败项）→ `s10.log`（复跑第四批改过的六条与第五批首次引导那条；Lab 用例直接读源码，跑着时不改源码） → `s11.log`（`settings`：t13 改过设置窗的切换，之前漏跑）。
+**第六批**（`s6.log`）：拖到别的组的两条都过。
+
+**第七批**（`s7.log`）：140 过 10 败：
+
+- 本分支带来的缺陷，已改（`904ba7da3`），待复跑：`workbench-dnd` 712、1124。拖到侧栏与编辑区之间，正中间没有落点、变成浮动打开。判定写死离面板 4px 以内才算它，岛间距离变成 10px 后中间成了死区；现在整条缝都归能接收的那一侧。
+- master 原有的对不齐，顺手改，待复跑：`workbench-containers` 474。t10 把资源树箭头与文字的间隔从 4px 改成 6px，面板标题没跟上，差 2px。
+- 用例没跟上，已改：`workbench-float` 492（岛顶行 46px、浮动窗的头 32px，过渡中上边距本来就变）；`workbench-views` 995、1128（旧令牌、旧几何、换主题后没有重新量边界）；`workbench-containers` 1333（岛底紧接状态栏，只剩 1px 软边）。
+- 还在查：`workbench-containers` 691（隐藏侧栏途中，活动栏右沿附近的像素不是卡片底色）、965（切换容器到一半点回来，两列相距 814px，应为 834px）。两条都能稳定复现，诊断在 `diag2.log`。
+- 环境：`workbench-dnd` 748，测试自己读库时 `database is locked`，待复跑。
+
+**第八批**（`s8.log`）：16 过 3 败，`theme-editor` 646、776、807 都是设置窗口没关、挡住主题编辑器。按代码推断是 master 原有，没有在 master 上跑过：窗口在 w00043（`c8eac689b`）变大，Escape 的归属在 w00063 改过；本分支只给设置窗口加了选中块滑动与内容淡入。这是真实的使用问题，不在本 Task 改，写进回报。
+
+**剩下的复跑**：原来的 `s9`、`s10`、`s11` 在开跑前撤下，合成 `/tmp/claude-t13/final.sh`：构建一次，再依次跑 `f1.log`（产品用例的失败项与整个 `workbench-dnd`）、`f2.log`（`settings` 等）、`f3.log`（Lab 用例，跑着时不改源码）。
 
 **e2e 第二轮**（`r1.log`，跑的是 376px 那一版）：117 过 7 败。`workbench-titlebar`、`desktop-frame`、`bots-chat` 全过，和后来的改动无关，没有再排。章名被截断两条、没算 1px 软边两条、上面两处各一条，都已改；`workbench-shell` 845 是 Lab 页冷启动超时。
 
 ## 下一步
 
-1. `canon-ready` 已放行，`s8.log` 跑完后 `s9.sh` 自己重新构建。依次看各批日志，按“产品缺陷、用例错、负载”归类，只重跑失败项。
+1. 查清 `workbench-containers` 691、965，源码定稿并提交后运行 `bash /tmp/claude-t13/final.sh`。按“产品缺陷、用例错、负载”归类，只重跑失败项。
 2. 机器空闲时单独量长文的帧率：`node /tmp/claude-t13/frames.mjs`，量的时候不跑别的。
 3. 起预览（`nbdev dev start --sample`，默认亮色），重拍关键截图和定稿对照，给开发者看。合入 master 前先请示。
