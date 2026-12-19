@@ -498,7 +498,7 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         const folded = await measure();
         expect([folded.chevron!.left, folded.label!.left]).toEqual([open1.chevron!.left, open1.label!.left]);
         await collapseButton(page, EXPLORER).click();
-        await expect.poll(async () => (await box(page, explorer)).height).toBeGreaterThan(32);
+        await expect.poll(async () => (await box(page, explorer)).height).toBeGreaterThan(46);
 
         // 按钮悬停才出：指针在别处、焦点不在头里时透明；指针移到这块面板上显示。
         const frameActions = page.locator(`[data-panel-head="${explorer}"] [data-hover-actions="frame"]`);

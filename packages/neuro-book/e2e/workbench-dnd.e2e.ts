@@ -742,7 +742,7 @@ test.describe("产品页：拖放", () => {
         await fold(page, alpha).click();
         await expect.poll(async () => (await leaf(page, alpha).boundingBox())!.height).toBe(46);
         await tab(page, A).click();
-        await expect.poll(async () => (await leaf(page, alpha).boundingBox())!.height).toBeGreaterThan(32);
+        await expect.poll(async () => (await leaf(page, alpha).boundingBox())!.height).toBeGreaterThan(46);
     });
 
     test("一列全部收起时垫底那一节下面的卡片底不是停靠的落点：和收起的分节下面原来那片空白一样，反馈是浮动打开，取消不写；它的标题行照旧是落点（输出 11、25 第 7 行）", async ({page}) => {

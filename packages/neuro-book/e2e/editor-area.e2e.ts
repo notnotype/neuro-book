@@ -1607,16 +1607,19 @@ test("Markdown 的撤销历史属于各组：拆分之后原组仍能撤销拆�
     // 拆分后新组是活动组、焦点在它里面：原组重挂不把焦点与活动组抢回去。
     await expect(page.locator("[data-editor-group]").nth(1)).toHaveAttribute("data-editor-group-active", "");
     await expect.poll(() => page.evaluate(() => document.activeElement?.closest("[data-editor-group]")?.getAttribute("data-editor-group-active"))).toBe("");
-    // 窄组里标签放不下：多行时换行（输出 54），新打开的标签在标签区里完整可见。
+    // 窄组里标签放不下：仍是一行（输出 75、76），新打开的标签在标签区里完整可见。
     for (const name of ["a.md", "b.md", "c.md", "d.md", "e.md", "v.md", "w.md"]) await item(page, `project://notes/${name}`).dblclick();
     const strip = page.locator("[data-editor-group-head-active] [data-editor-tabs]");
     await expect.poll(() => strip.evaluate((element) => {
         const active = element.querySelector("[data-editor-tab][aria-selected=\"true\"]")?.parentElement?.getBoundingClientRect();
         const view = element.getBoundingClientRect();
         const rows = new Set([...element.querySelectorAll("[data-editor-tab]")].map((tab) => Math.round(tab.getBoundingClientRect().top))).size;
-        return active !== undefined && active.left >= view.left - 0.5 && active.right <= view.right + 0.5 && active.top >= view.top - 0.5 && active.bottom <= view.bottom + 0.5 && rows > 1;
+        return active !== undefined && active.left >= view.left - 0.5 && active.right <= view.right + 0.5 && active.top >= view.top - 0.5 && active.bottom <= view.bottom + 0.5 && rows === 1;
     })).toBe(true);
-    await page.locator("[data-editor-group-head-active] [data-editor-tab]", {hasText: "u.md"}).click();
+    // u.md 是最前面的一张，这时收在左边那一摞里：用 Home 走回去。
+    await page.locator("[data-editor-group-head-active] [data-editor-tab][aria-selected=\"true\"]").focus();
+    await page.keyboard.press("Home");
+    await expect(page.locator("[data-editor-group-head-active] [data-editor-tab]", {hasText: "u.md"})).toHaveAttribute("aria-selected", "true");
     await atEnd(page, left);
     await page.keyboard.press("Control+z");
     await expect(left).toHaveText("基线");
