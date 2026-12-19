@@ -95,11 +95,11 @@ updated: 2026-12-19
 
 用例修改在 `8d88f4513`，改过的六条由 `s10.sh` 复跑（`s10.log`）。
 
-**第五批**（`s5.log`，在跑）：`desktop-first-run` 55 断言主题卡片 5 张；工作台现有六个主题加书房共 7 张，缩略图都在，断言已改（`8d88f4513`），并进 `s10.log` 复跑。
+**第五批**（`s5.log`）：45 过 1 败。`desktop-first-run` 55 断言主题卡片 5 张；工作台现有六个主题加书房共 7 张，缩略图都在，断言已改（`8d88f4513`），并进 `s10.log` 复跑。
 
 **单测与类型检查**（`e858d12ff`）：应用类型检查通过；canon 整套 440 条过 439 条，`EntryRichInput` 里“选计算后按 Esc 取消”一条失败，单独重跑这个文件 55 条全过；组件本分支没动，按忙时的时序失败处理。
 
-**还在跑或排队的**（都在 `/tmp/claude-t13/`，按这个顺序）：`s5.log`（markdown-comments、desktop-first-run）→ `s6.log` → `s7.log` → `s8.log` → `s9.log`（重新构建后复跑第三批的失败项）→ `s10.log`（复跑第四批改过的六条与第五批首次引导那条；Lab 用例直接读源码，跑着时不改源码）。
+**还在跑或排队的**（都在 `/tmp/claude-t13/`，按这个顺序）：`s5.log`（markdown-comments、desktop-first-run）→ `s6.log` → `s7.log` → `s8.log` → `s9.log`（重新构建后复跑第三批的失败项）→ `s10.log`（复跑第四批改过的六条与第五批首次引导那条；Lab 用例直接读源码，跑着时不改源码） → `s11.log`（`settings`：t13 改过设置窗的切换，之前漏跑）。
 
 **e2e 第二轮**（`r1.log`，跑的是 376px 那一版）：117 过 7 败。`workbench-titlebar`、`desktop-frame`、`bots-chat` 全过，和后来的改动无关，没有再排。章名被截断两条、没算 1px 软边两条、上面两处各一条，都已改；`workbench-shell` 845 是 Lab 页冷启动超时。
 
