@@ -288,6 +288,19 @@ test("米黄是缺省主题、缃黄可以换上；各自的亮色与深色，�
             }
         }
         expect(seen[0]).toBe("rgb(255, 253, 247)");
+
+        // 平铺的主题换回来：入口跟着岛的软边横挪了，活动栏按下的底色仍盖在按钮上。
+        const offset = () => page.evaluate(() => {
+            const band = document.querySelector('[data-rail="sidebar"] [data-tool-band]')!;
+            const marker = band.querySelector("[data-tool-indicator]")!.getBoundingClientRect();
+            const button = band.querySelector('[data-tool-entry][aria-pressed="true"]')!.getBoundingClientRect();
+            return [marker.left - button.left, marker.top - button.top, marker.width - button.width];
+        });
+        for (const theme of ["macos", "nbook"]) {
+            await writeFile(settings, JSON.stringify({"nbook.workbench/theme": theme, "nbook.workbench/appearance": "light"}));
+            await expect(page.locator("html")).toHaveAttribute("data-nb-theme", theme);
+            await expect.poll(offset).toEqual([0, 0, 0]);
+        }
     } finally {
         await rm(settings, {force: true});
     }
