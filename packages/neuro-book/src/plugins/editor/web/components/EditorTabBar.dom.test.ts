@@ -1,6 +1,6 @@
 /**
  * EditorTabBar（同名 .md）：标签的角色与状态、单击激活、双击转正、中键与 Delete 关闭、方向键切换（循环）与 Alt+方向键
- * 移动、固定标签的图钉、同名提示、多行时固定标签单独一行、右键与 Shift+F10 打开菜单。外观与按几何的 ↑/↓ 在 e2e 里验。
+ * 移动、固定标签的图钉、同名提示、右键与 Shift+F10 打开菜单。外观、收进两摞与动效在 e2e 里验。
  */
 
 import {mount} from "@vue/test-utils";
@@ -17,8 +17,8 @@ afterEach(() => {
     for (const wrapper of mounted.splice(0)) wrapper.unmount();
 });
 
-function bar(tabs: TabItem[] = TABS, wrap = true) {
-    const wrapper = mount(EditorTabBar, {props: {tabs, label: "打开的编辑器", closeLabel: (name: string) => `关闭 ${name}`, unpinLabel: (name: string) => `取消固定 ${name}`, unsavedLabel: "未保存", pinnedLabel: "已固定", wrap}, attachTo: document.body});
+function bar(tabs: TabItem[] = TABS) {
+    const wrapper = mount(EditorTabBar, {props: {tabs, label: "打开的编辑器", closeLabel: (name: string) => `关闭 ${name}`, unpinLabel: (name: string) => `取消固定 ${name}`, unsavedLabel: "未保存", pinnedLabel: "已固定", pileLabel: (side: string, count: number) => `${side} ${String(count)}`}, attachTo: document.body});
     mounted.push(wrapper);
     return wrapper;
 }
@@ -67,10 +67,11 @@ describe("EditorTabBar", () => {
         expect(wrapper.emitted("move")).toEqual([["t2", -1]]);
     });
 
-    it("固定标签：状态位是图钉，点它取消固定；多行时固定标签单独一行，单行时排在最前；同名提示跟在名字后面", async () => {
+    it("固定标签：状态位是图钉，点它取消固定；与别的标签同在一行、排在最前；同名提示跟在名字后面", async () => {
         const tabs = [item("p1", "大纲.md", {pinned: true}), item("t1", "README.md", {hint: "notes", active: true}), item("t2", "README.md", {hint: "drafts"})];
         const wrapper = bar(tabs);
-        expect(wrapper.findAll("[data-tab-row]").map((row) => row.attributes("data-tab-row"))).toEqual(["pinned", "normal"]);
+        expect(wrapper.findAll("[data-tab-row]").map((row) => row.attributes("data-tab-row"))).toEqual(["all"]);
+        expect(wrapper.findAll("[data-editor-tab]").map((node) => node.attributes("data-editor-tab"))).toEqual(["p1", "t1", "t2"]);
         expect(wrapper.find("[data-editor-tab-close=\"p1\"]").exists()).toBe(false);
         await wrapper.get("[data-editor-tab-unpin=\"p1\"]").trigger("click");
         expect(wrapper.emitted("unpin")).toEqual([["p1"]]);
@@ -78,8 +79,6 @@ describe("EditorTabBar", () => {
         expect(wrapper.findAll("[data-editor-tab-hint]").map((hint) => hint.text())).toEqual(["notes", "drafts"]);
         // 固定状态读屏器也听得到。
         expect(tab(wrapper, "p1").text()).toBe("大纲.md（已固定）");
-        const single = bar(tabs, false);
-        expect(single.findAll("[data-tab-row]").map((row) => row.attributes("data-tab-row"))).toEqual(["all"]);
     });
 
     it("右键与 Shift+F10、菜单键打开这个标签的菜单，不激活它", async () => {

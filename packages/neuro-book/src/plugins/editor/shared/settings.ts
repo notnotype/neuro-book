@@ -39,18 +39,6 @@ export const enablePreviewSetting = defineSetting({
     order: 10,
 });
 
-/** 多行标签：放不下时换行，固定标签单独一行；关掉时一行横向滚动。 */
-export const wrapTabsSetting = defineSetting({
-    plugin: "nbook.editor",
-    name: "wrapTabs",
-    schema: Type.Boolean(),
-    default: true,
-    description: editorText("settings.wrapTabs.description"),
-    section: EDITOR_SECTION,
-    group: "tabs",
-    order: 20,
-});
-
 /** 面包屑：标签栏下面的路径与 Markdown 的标题。 */
 export const breadcrumbsSetting = defineSetting({
     plugin: "nbook.editor",

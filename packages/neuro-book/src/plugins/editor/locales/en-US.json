@@ -14,7 +14,10 @@
         "previewOf": "Preview {{name}}",
         "lost": "Unavailable Tab",
         "lostBody": "The record for this tab was lost, so it is not known what it had open. You can close it.",
-        "dragHint": "Press Space to pick up and drag"
+        "dragHint": "Press Space to pick up and drag",
+        "pileBefore": "Hidden tabs on the left: {{count}}",
+        "pileAfter": "Hidden tabs on the right: {{count}}",
+        "pileRest": "Hidden tabs: {{count}}"
     },
     "root": {
         "project": "Work",
@@ -115,10 +118,6 @@
         "enablePreview": {
             "title": "Preview Tabs",
             "description": "A single click opens a replaceable tab that becomes permanent once edited or double-clicked"
-        },
-        "wrapTabs": {
-            "title": "Wrap Tabs",
-            "description": "Wrap tabs that do not fit; pinned tabs get a row of their own"
         },
         "breadcrumbs": {
             "title": "Breadcrumbs",

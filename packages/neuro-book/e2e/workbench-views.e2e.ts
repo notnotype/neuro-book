@@ -1065,18 +1065,18 @@ test.describe("产品页：测试插件贡献的视图", () => {
         expect(nbook.editorRadius).toBe("12px");
         expect(nbook.activityCorners).toEqual(["12px", "0px"]);
         expect(nbook.sidebarCorners).toEqual(["0px", "12px"]);
-        expect(nbook.activitybar.left).toBeCloseTo(4, 0);
+        expect(nbook.activitybar.left).toBeCloseTo(8, 0);
         expect(nbook.activitybar.width).toBeCloseTo(48, 0);
-        expect(nbook.activitybar.top - nbook.titlebarBottom).toBeCloseTo(4, 0);
+        expect(nbook.activitybar.top - nbook.titlebarBottom).toBeCloseTo(0, 0);
         expect(nbook.sidebar.left).toBeCloseTo(nbook.activitybar.right, 1);
-        expect(nbook.editor.left - nbook.sidebar.right).toBeCloseTo(4, 0);
+        expect(nbook.editor.left - nbook.sidebar.right).toBeCloseTo(8, 0);
         expect(nbook.joinLine).toBe(nbook.divider);
         expect(nbook.titlebarLine).toBe("rgba(0, 0, 0, 0)");
         expect(nbook.seams).toEqual(["rgba(0, 0, 0, 0)"]);
 
         await moveViaMenu(page, C, "样例甲");
-        // nbook 画 `--divider`，沿长轴两端各缩进 10px，不碰卡片边（输出 19）。
-        await expect.poll(paneSeams).toEqual([{color: nbook.divider, start: "10px", end: "10px"}]);
+        // nbook 画 `--divider`，沿长轴两端各缩进 16px，不碰卡片边（输出 19）。
+        await expect.poll(paneSeams).toEqual([{color: nbook.divider, start: "16px", end: "16px"}]);
         // 两节拼成一张卡片、整列和活动栏相连：上面一节下面两个角、下面一节上面两个角是直的，左边都不留缝。
         // 右栏的分节也带这个标记（它们挨着右轨）：只取左半边的侧栏那一列。
         const column = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-shell-join="end"]')]

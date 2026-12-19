@@ -314,23 +314,18 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
 <style scoped>
 .workbench-panel-head {
     display: flex;
-    flex: 0 0 32px;
+    /* 岛顶行比别的头高（输出 52）：高度由表面按面板给，单独摆它时是普通的头。 */
+    flex: 0 0 var(--workbench-panel-head-height, 32px);
     align-items: center;
     gap: var(--space-1);
-    height: 32px;
+    height: var(--workbench-panel-head-height, 32px);
     min-width: 0;
     /* 右端是 24px 的图标按钮：右边留 4px，外扩焦点光环（实色 3.5px）不被面板的裁切切掉。 */
     padding-inline: var(--space-1) var(--space-2);
-    /* 面板头去灰底带，直接融入工具卡纸墨面，仅留极轻发丝底影，保持 border-bottom-width 为 0。 */
+    /* 头和下面的内容是同一张卡片，不画底色也不画底线。 */
     background: transparent;
-    box-shadow: inset 0 calc(-1 * var(--border-w)) 0 color-mix(in srgb, var(--divider) 48%, transparent);
     user-select: none;
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
-}
-
-.workbench-panel-head[data-collapsed] {
-    background: transparent;
-    box-shadow: none;
 }
 
 .workbench-panel-head__band {
@@ -456,6 +451,11 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
  */
 .workbench-panel-head__handle > .workbench-panel-head__chevron {
     margin-inline-start: calc(var(--workbench-fold-inset) - var(--space-1) - var(--space-2));
+}
+
+/* 没有标记的标题：岛顶行里从标记的那条竖线起（表面给 `--workbench-title-inset`），别处从左内边距起。 */
+.workbench-panel-head__handle:not(:has(> .workbench-panel-head__chevron)) {
+    margin-inline-start: calc(var(--workbench-title-inset, calc(var(--space-1) + var(--space-2))) - var(--space-1) - var(--space-2));
 }
 
 .workbench-panel-head__handle:has(> .workbench-panel-head__chevron) {

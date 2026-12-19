@@ -137,11 +137,6 @@ const onBreadcrumbEscape = (): void => {
     markdownBreadcrumbsRevealed.value = false;
     returnFocus();
 };
-const hasToolbarInChrome = computed(() => {
-    const currentTab = activeTab.value;
-    return editorMenus !== null && editorMenus.toolbarVisible.value && editorMenus.toolbarPlacement.value === "merged" && currentTab !== null && currentTab.kind === "file" && currentTab.editor === MARKDOWN_EDITOR;
-});
-const hasChromeRow = computed(() => crumbs.value.segments.length > 0 || pageCrumbs.value.length > 0 || hasToolbarInChrome.value);
 
 type GroupBanner = {readonly tone: "warning" | "danger"; readonly text: string; readonly actions: ReadonlyArray<{readonly id: string; readonly label: string; readonly run: () => void}>};
 
@@ -227,13 +222,14 @@ watch(current, (shown) => {
     });
 });
 const chromeMotion = computed(() => current.value && settled.value);
+const PAPER_RISE_PX = 40;
 /**
- * 换标签、正文读完换上来时淡入，不挪：正文是长文，阅读位置不该动。看得到内容（控件有绑定、是页面、是空组）才算换上来，
- * 还在读取时不放，免得对着空白淡入一次、正文出来时又是一跳。
+ * 换标签、正文读完换上来时，这张稿纸从下面升上来并淡入，和标签抽上来是同一下；挪的只是画面，阅读位置不动。
+ * 看得到内容（控件有绑定、是页面、是空组）才算换上来，还在读取时不放，免得对着空白淡入一次、正文出来时又是一跳。
  */
 const contentShown = computed(() => current.value && (props.tabId === null || pageId.value !== null || binding.value !== null));
 watch(contentShown, (shown) => {
-    if (shown && content.value !== null) playContentEnter(content.value);
+    if (shown && content.value !== null) playContentEnter(content.value, {y: 1, distance: PAPER_RISE_PX});
 }, {flush: "post"});
 
 /** 这个标签的记录丢了（docs/specs/ui/workbench-layout.md 输出 34）：说明原因，关掉就好。 */
@@ -287,7 +283,6 @@ provide(editorImmersiveKey, computed(() => props.focus));
         <div
             v-show="!focus"
             class="editor-group__chrome flex min-w-0 shrink-0 items-center bg-[var(--panel-surface)]"
-            :class="{'editor-group__chrome--visible': hasChromeRow}"
             :data-editor-chrome-hidden="focus ? '' : undefined"
         >
             <Transition name="nb-ui-expand" :css="chromeMotion">
@@ -387,10 +382,6 @@ provide(editorImmersiveKey, computed(() => props.focus));
 </template>
 
 <style scoped>
-.editor-group__chrome--visible {
-    box-shadow: inset 0 calc(-1 * var(--border-w)) 0 color-mix(in srgb, var(--divider) 45%, transparent);
-}
-
 /* 变量名见 src/ui/theme/skin-vars.ts。没有场景的主题不写 data-nb-skin-scene，这一层不占地方。 */
 .editor-group__scene {
     display: none;

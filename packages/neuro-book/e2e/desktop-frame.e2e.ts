@@ -206,7 +206,7 @@ test("“页面不存在”：画后备标题栏，内容从 36px 处开始，�
     await expect(fallbackBar(page)).toContainText("页面不存在");
     expect(await region(page, "[data-desktop-fallback-bar]")).toEqual(["drag"]);
     const app = await page.locator("#app").boundingBox();
-    expect(app?.y).toBe(36);
+    expect(app?.y).toBe(44);
     expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight && document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     const buttons = await controls(page).boundingBox();
     expect((buttons?.x ?? 0) + (buttons?.width ?? 0)).toBe(1000);

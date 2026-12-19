@@ -13,20 +13,21 @@ import {VIEW_LOCATIONS} from "../../shared/views";
 import type {ViewCatalog} from "../views/registry";
 import {containerLabel, NO_CONTAINERS, regionAnchor, regionContainers, regionSections, viewHome, viewSection} from "./containers";
 import type {ContainerCatalog, ContainerLabel} from "./containers";
-import {PANEL_HEAD_HEIGHT} from "./layout-constraints";
+import {PANEL_HEAD_HEIGHT, panelHeadHeights} from "./layout-constraints";
 
 const VIEW_KEY_PREFIX = "view:";
 const NO_PANELS: ReadonlySet<string> = new Set();
 
 /**
  * 内容项：一个标签一项，`key` 就是标签键，所以标签换面板时内容跟着走，实例不重建。
- * 头都在外框里，内容从头下面开始。工具面板的头是固定高度；编辑组的头一到三行（标签折行、提示条），是实测的，没有头时是 0。
+ * 头都在外框里，内容从头下面开始。工具面板的头是固定高度（`panelHeadHeights`）；编辑组的头是标签栏加可能有的提示条，是实测的，没有头时是 0。
  * `headless` 是此刻叶里不画头的工具面板，内容从叶的上边开始：画成并成一行的分节（头在区域的入口条里，输出 47），以及视图自绘头的浮动窗
  * （docs/specs/workbench/views.md 输出 19 的“自绘头”，头是视图画在内容顶上的）。由表面给，它决定离开、最大化过渡里画成什么。
  */
 export function layoutContents(doc: LayoutDoc, editorHeadHeight: (panel: string) => number = () => 0, headless: ReadonlySet<string> = NO_PANELS): GridContentInput[] {
+    const headHeight = panelHeadHeights(doc);
     return Object.entries(doc.panels).flatMap(([id, panel]): GridContentInput[] => {
-        const insetTop = panel.role === "editor" ? editorHeadHeight(id) : headless.has(id) ? 0 : PANEL_HEAD_HEIGHT;
+        const insetTop = panel.role === "editor" ? editorHeadHeight(id) : headless.has(id) ? 0 : headHeight(id);
         // 空的编辑组也要一块内容：空态的提示在里面。
         if (panel.role === "editor" && panel.tabs.length === 0) return [{key: `editor:${id}`, leaf: id, insetTop, active: true}];
         return panel.tabs.map((tab) => ({key: tabKey(tab), leaf: id, insetTop, active: panel.active === tabKey(tab)}));
@@ -52,9 +53,9 @@ export function mergedSections(projection: Pick<LayoutProjection, "strips">): Re
     return new Set(projection.strips.flatMap((strip) => (strip.merged === null ? [] : [strip.merged])));
 }
 
-function hasRoom(id: string, panel: PanelRecord, size: GridExtent | undefined, merged: ReadonlySet<string> | undefined): boolean {
+function hasRoom(id: string, panel: PanelRecord, size: GridExtent | undefined, merged: ReadonlySet<string> | undefined, headHeight: number = PANEL_HEAD_HEIGHT): boolean {
     if (size === undefined) return false;
-    return size.width > 0 && size.height > (panel.role === "tool" && merged?.has(id) !== true ? PANEL_HEAD_HEIGHT : 0);
+    return size.width > 0 && size.height > (panel.role === "tool" && merged?.has(id) !== true ? headHeight : 0);
 }
 
 /**
@@ -65,6 +66,7 @@ export function effectiveVisibleTabs(recorded: LayoutDoc, facts: VisibilityFacts
     const doc = hiddenRegionsAtZero(recorded);
     const visible = new Set<string>();
     const floating = new Set(doc.floats.map((float) => float.panel));
+    const headHeight = panelHeadHeights(doc);
     for (const [id, panel] of Object.entries(doc.panels)) {
         // 浮动窗不在呈现尺寸里：活动标签就算可见，被别的窗盖住、别的面板最大化时也算（提案第 6 节）。
         if (panel.active !== null && floating.has(id)) {
@@ -76,8 +78,8 @@ export function effectiveVisibleTabs(recorded: LayoutDoc, facts: VisibilityFacts
         // 分节所在的区域拖到零记在锚上（输出 17）：命令写了它之后，呈现尺寸要到下一次布局才跟上，所以不只看尺寸。
         const region = regionOf(doc, id);
         const anchor = region === null ? undefined : doc.panels[regionNodeOf(doc, region)?.anchor ?? ""];
-        const committed = !isSectionCollapsed(doc, id) && anchor?.collapsed !== true && hasRoom(id, panel, facts.sizes[id], facts.merged);
-        const pulledOut = facts.preview !== null && facts.fillers?.has(id) !== true && hasRoom(id, panel, facts.preview[id], facts.merged);
+        const committed = !isSectionCollapsed(doc, id) && anchor?.collapsed !== true && hasRoom(id, panel, facts.sizes[id], facts.merged, headHeight(id));
+        const pulledOut = facts.preview !== null && facts.fillers?.has(id) !== true && hasRoom(id, panel, facts.preview[id], facts.merged, headHeight(id));
         // 最大化盖在上面，矩形不来自布局结果。
         if (committed || pulledOut || facts.maximized === id) visible.add(panel.active);
     }

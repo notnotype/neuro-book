@@ -1385,7 +1385,7 @@ describe("Spec workbench.editor 输出 49–51：移动、固定与批量关闭"
         at.area.setPinned(b, true);
         // 窗里再开一个左边已有的文件：停靠时并掉。
         at.area.open("project://a.md", {mode: "permanent", group: floating});
-        const drag = createEditorTabDrag({area: () => at.area, pages: () => null, wrapTabs: () => true, text: {t: String} as never});
+        const drag = createEditorTabDrag({area: () => at.area, pages: () => null, text: {t: String} as never});
         drag.dropPanel(floating, {kind: "center", panel: left}, undefined, true);
         await until(at, "窗空了", () => at.panels.document().floats.length === 0);
         expect(at.area.groups.groups.value.map((group) => group.id)).toEqual([left]);
@@ -1411,7 +1411,7 @@ describe("Spec workbench.editor 输出 49–51：移动、固定与批量关闭"
         const base = winB.revision.value;
         leftB.commit(base, "左");
         expect(winB.commit(base, "窗")).toMatchObject({status: "conflict"});
-        const drag = createEditorTabDrag({area: () => at.area, pages: () => null, wrapTabs: () => true, text: {t: String} as never});
+        const drag = createEditorTabDrag({area: () => at.area, pages: () => null, text: {t: String} as never});
         drag.dropPanel(floating, {kind: "edge", target: {kind: "split", panel: left, edge: "right"}}, undefined, true);
         await until(at, "提示出现", () => at.area.notice.value !== null);
         expect(at.panels.document().floats.map((float) => float.panel)).toEqual([floating]);
@@ -1419,7 +1419,7 @@ describe("Spec workbench.editor 输出 49–51：移动、固定与批量关闭"
     });
 
     describe("资源树拖来的文件", () => {
-        const dragOf = (at: World) => createEditorTabDrag({area: () => at.area, pages: () => null, wrapTabs: () => true, text: {t: String} as never});
+        const dragOf = (at: World) => createEditorTabDrag({area: () => at.area, pages: () => null, text: {t: String} as never});
 
         it("中央：正式标签，目标组成为活动组", async () => {
             const at = await world();

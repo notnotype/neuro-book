@@ -51,15 +51,13 @@ const props = withDefaults(defineProps<{
     titleActions?: EditorGroupTitleActions | null;
     /** 标签的右键菜单（输出 57）；没有时右键不出菜单。 */
     tabMenu?: EditorGroupTabMenu | null;
-    /** 多行标签（设置 `nbook.editor/wrapTabs`，输出 54）；缺省开。 */
-    wrapTabs?: boolean;
     /** 正被实时布局拖着、还在标签条里的标签（标签键）。 */
     draggingTab?: string | null;
     /** 外壳的框架按钮（浮动窗的“回到停靠”），画在标题动作之后。 */
     frameActions?: ReadonlyArray<PanelFrameControl>;
     /** Markdown 格式工具栏一键展开/收起按钮（`Aa`，直连 `TOGGLE_TOOLBAR_COMMAND`）；非 Markdown 或沉浸态为 null。 */
     toolbarToggle?: {readonly active: boolean; readonly label: string} | null;
-}>(), {pages: null, titleActions: null, tabMenu: null, wrapTabs: true, draggingTab: null, frameActions: () => [], toolbarToggle: null});
+}>(), {pages: null, titleActions: null, tabMenu: null, draggingTab: null, frameActions: () => [], toolbarToggle: null});
 
 const emit = defineEmits<{
     (event: "intent", intent: EditorIntent): void;
@@ -78,10 +76,11 @@ const root = useEditorGroupRoot({area: () => props.area, groupId: () => props.gr
 
 /*
  * 交给标签条的文案函数在 setup 里建一次：写在模板里的箭头函数每次本组件重渲染都是新的，标签条拿到新 prop 就跟着重渲染，
- * 它的 TransitionGroup 每次重渲染都要量一遍所有标签。本组件随标签条宽度（标题动作的取舍）重渲染，改窗口大小时每一步都会。
+ * 标签多时每次都要重画一整叠。本组件随标签条宽度（标题动作的取舍）重渲染，改窗口大小时每一步都会。
  */
 const closeLabel = (name: string): string => t("tab.close", {name});
 const unpinLabel = (name: string): string => t("tab.unpin", {name});
+const pileLabel = (side: "before" | "after" | "rest", count: number): string => t(side === "before" ? "tab.pileBefore" : side === "after" ? "tab.pileAfter" : "tab.pileRest", {count});
 
 const group = computed(() => props.area.groups.shown.value.find((candidate) => candidate.id === props.groupId) ?? null);
 const active = computed(() => props.area.groups.activeGroup.value === props.groupId);
@@ -169,7 +168,6 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
             <span class="editor-group-head__notice-text">{{ port.t(area.notice.value) }}</span>
             <Button size="sm" variant="ghost" @click="area.dismissNotice()">{{ t("area.dismiss") }}</Button>
         </p>
-        <!-- 标签多时标签条自己横向滚动，标题动作固定在右侧、不随之滚动。 -->
         <div ref="stripRow" class="editor-group-head__strip" :data-panel-strip="groupId">
             <EditorTabBar
                 class="editor-group-head__tabs"
@@ -179,7 +177,7 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
                 :unpin-label="unpinLabel"
                 :unsaved-label="t('tab.unsaved')"
                 :pinned-label="t('tab.pinned')"
-                :wrap="wrapTabs"
+                :pile-label="pileLabel"
                 :dragging-tab="draggingTab"
                 :group-active="active"
                 :drag-hint="t('tab.dragHint')"
@@ -232,9 +230,7 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
 </template>
 
 <style scoped>
-/*
- * 组矮的时候先收标签条（至少一行，在自己里面纵向滚动），提示条不收缩。工作台给头的上限（WorkbenchSurface）。底色与标签条同一档，标题动作落在最后一行的右侧。
- */
+/* 标签条固定一行、不收缩，露出的是岛的底色；工作台给头的上限（WorkbenchSurface）。 */
 .editor-group-head {
     display: flex;
     flex: 1 1 auto;
@@ -246,7 +242,9 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
     display: flex;
     flex: none;
     align-items: center;
-    padding-inline: var(--space-1);
+    height: 24px;
+    margin-top: 11px;
+    padding-inline-end: var(--space-4);
 }
 
 .editor-group-head__notice {
@@ -267,11 +265,9 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
 
 .editor-group-head__strip {
     display: flex;
-    flex: 0 1 auto;
-    align-items: stretch;
-    min-height: 34px;
-    overflow: hidden;
-    background: var(--editor-tabs-surface);
+    flex: none;
+    align-items: flex-start;
+    height: 40px;
 }
 
 .editor-group-head__tabs {
@@ -279,15 +275,15 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
     min-width: 0;
 }
 
+/* 右边的按钮与标签的文字同一条中线（23px）。 */
 .editor-group-head__aa {
     display: inline-flex;
     flex: none;
     align-items: center;
     justify-content: center;
-    align-self: flex-end;
     height: 24px;
-    margin-block: 5px;
-    margin-inline: var(--space-1) 0;
+    margin-top: 11px;
+    margin-inline-end: 4px;
     padding-inline: 7px;
     border-radius: var(--radius-control);
     color: var(--text-muted);
@@ -309,8 +305,8 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
 }
 
 .editor-group-head__title-actions {
-    align-self: flex-end;
-    height: 34px;
-    padding-inline: var(--space-1) var(--space-2);
+    height: 24px;
+    margin-top: 11px;
+    padding-inline-end: var(--space-4);
 }
 </style>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-/** 编辑组的标签条（同名 .md）：标签里的内容与外观，语义、键盘、多行与分区在 `TabStrip`。 */
-import {TabStrip} from "@notnotype/nb-workbench-layout/vue";
+/** 编辑组的标签条（同名 .md）：标签里写什么与状态位；叠页的画法、键盘、放不下时怎么收在 `TabStack`。 */
+import {TabStack} from "@notnotype/nb-workbench-layout/vue";
 import {computed} from "vue";
 
 import {editorTabKey} from "nbook/plugins/workbench/shared/contracts";
@@ -34,13 +34,13 @@ const props = withDefaults(defineProps<{
     unsavedLabel: string;
     /** 固定标签的读屏文字（固定改变“关闭其他”“关闭右侧”的行为，只靠图钉与位置读屏器听不出来）。 */
     pinnedLabel: string;
-    /** 多行（设置 `wrapTabs`）：固定标签单独一行，普通标签放不下时换行；否则一行横向滚动。 */
-    wrap?: boolean;
-    /** 这一组是活动组：别的组的活动标签文字降为次级色。 */
+    /** 收起来的一摞的名称：哪一侧、几张；`rest` 是只露面一张时的那一摞。 */
+    pileLabel: (side: "before" | "after" | "rest", count: number) => string;
+    /** 这一组是活动组：它的活动标签名字加粗、页面图标用强调色。 */
     groupActive?: boolean;
     /** 标签的可访问描述：怎么用键盘拿起（docs/specs/ui/workbench-layout.md 输出 31）。 */
     dragHint?: string;
-}>(), {draggingTab: null, wrap: true, groupActive: true, dragHint: ""});
+}>(), {draggingTab: null, groupActive: true, dragHint: ""});
 const emit = defineEmits<{
     (event: "activate", id: string): void;
     /** 双击：preview 转正。 */
@@ -53,18 +53,15 @@ const emit = defineEmits<{
     (event: "menu", id: string, x: number, y: number): void;
 }>();
 
-/** 多行时固定标签单独一行（输出 54）；单行时固定标签只是排在最前，与普通标签同一行，分区只写在标签上。 */
-const partitions = computed(() => {
-    if (!props.wrap) return undefined;
-    const normal = {id: "normal", layout: "wrap" as const};
-    return props.tabs.some((tab) => tab.pinned) ? [{id: "pinned", layout: "scroll" as const}, normal] : [normal];
-});
-
 const byKey = computed(() => new Map(props.tabs.map((tab) => [editorTabKey(tab.id), tab])));
 const items = computed(() => props.tabs.map((tab) => ({
     id: editorTabKey(tab.id),
     title: tab.label,
     tooltip: tab.title,
+    ...(tab.hint === null ? {} : {hint: tab.hint}),
+    icon: tab.icon !== null || (tab.iconClass ?? null) !== null,
+    iconClass: tab.iconClass ?? (tab.icon === null ? "i-lucide-panel-top" : "i-lucide-file-text"),
+    keepsAction: tab.dirty || tab.pinned,
     partition: tab.pinned ? "pinned" : "normal",
     attrs: {
         "data-editor-tab": tab.id,
@@ -83,17 +80,15 @@ const idOf = (key: string): string => tabOf(key).id;
 </script>
 
 <template>
-    <TabStrip
-        class="editor-tabs text-[length:var(--text-sm)]"
+    <TabStack
+        class="editor-tabs"
         :items="items"
         :active="active"
         :label="label"
-        :partitions="partitions"
-        overflow="scroll"
+        :pile-label="pileLabel"
+        :current="groupActive"
         :drag-hint="dragHint"
         :placeholder="draggingTab"
-        animate-moves
-        :data-wrap="wrap ? '' : undefined"
         :data-group-active="groupActive ? '' : undefined"
         data-editor-tabs
         @activate="(key: string) => emit('activate', idOf(key))"
@@ -110,7 +105,7 @@ const idOf = (key: string): string => tabOf(key).id;
             <span v-if="tabOf(item.id).pinned" class="sr-only">（{{ pinnedLabel }}）</span>
             <span v-if="tabOf(item.id).dirty" class="sr-only">（{{ unsavedLabel }}）</span>
         </template>
-        <template #action="{item}">
+        <template #action="{item, close}">
             <!-- 状态位：固定的是图钉（点它取消固定）；否则未保存是圆点，活动、悬停或聚焦时换成关闭。不进 Tab 顺序（键盘用 Delete）。 -->
             <button
                 v-if="tabOf(item.id).pinned"
@@ -135,124 +130,30 @@ const idOf = (key: string): string => tabOf(key).id;
                 :data-editor-tab-close="idOf(item.id)"
                 data-editor-tab-action
                 data-no-drag-start
-                @click="emit('close', idOf(item.id))"
+                @click="close"
             >
                 <Transition name="editor-tab-dot"><span v-if="tabOf(item.id).dirty" class="editor-tab__dot" aria-hidden="true"></span></Transition>
                 <span class="i-lucide-x size-3.5 editor-tab__reveal" aria-hidden="true"></span>
             </button>
         </template>
-    </TabStrip>
+    </TabStack>
 </template>
 
 <style scoped>
-/*
- * VS Code 式的标签条（docs/specs/workbench/editor.md 输出 53、54）：条底比正文低一档（主题角色 `--editor-tabs-surface`），
- * 活动标签与正文同色、顶部两角圆。高度：最多显示 3 行，组矮时由编辑组的 flex 收到 1 行（见 EditorGroup），超出部分在
- * 标签区里纵向滚动。
- */
-.editor-tabs {
-    --editor-tab-h: 34px;
-    min-width: 0;
-    min-height: var(--editor-tab-h);
-    max-height: calc(var(--editor-tab-h) * 3);
-    background: var(--editor-tabs-surface);
-}
-
-.editor-tabs :deep(.nb-tab-strip__list) {
-    align-self: stretch;
-    max-height: inherit;
-    min-height: inherit;
-    overflow-x: hidden;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-}
-
-.editor-tabs :deep(.nb-tab-strip__row) {
-    /*
-     * 末尾留 4px：编辑组的左缘可能落在半像素上，浏览器把可滚动宽度向下取整，没有这点余量时滚到底，最后一个标签仍被裁掉
-     * 一像素左右。
-     */
-    padding-inline-end: 4px;
-}
-
-.editor-tabs :deep(.nb-tab-frame) {
-    max-width: 240px;
-    height: var(--editor-tab-h);
-    padding-inline: 10px 4px;
-    border-radius: 6px 6px 0 0;
-    color: var(--text-secondary);
-}
-
-/* 在条里排序、跟着指针的那个标签（`TabStrip` 的 `placeholder`）也是悬停的样子：它盖在邻居上，要有不透明的底；拖动中 `:hover` 不可靠，起拖前它就是这个样子。活动标签的规则更具体，照旧赢。 */
-.editor-tabs :deep(.nb-tab-frame:hover),
-.editor-tabs :deep(.nb-tab-frame--placeholder) {
-    background: color-mix(in srgb, var(--panel-surface) 50%, var(--editor-tabs-surface));
-}
-
-/* 活动标签的底是选中块（`.nb-tab-marker`）：换标签时它从旧标签滑过来，外框自己不画底，免得两块底叠着。 */
-.editor-tabs :deep(.nb-tab-frame.is-active) {
-    background: transparent;
-    color: var(--text-main);
-}
-
-.editor-tabs :deep(.nb-tab-marker) {
-    border-radius: inherit;
-    background: var(--panel-surface);
-}
-
-/* 跟着指针的活动标签盖在邻居上：选中块画在邻居的文字下面，挡不住字，底由外框自己画。 */
-.editor-tabs :deep(.nb-tab-frame--placeholder.is-active) {
-    background: var(--panel-surface);
-}
-
-/* 不是活动组：活动标签仍是正文色的一块，文字降为次级色。 */
-.editor-tabs:not([data-group-active]) :deep(.nb-tab-frame.is-active) {
-    color: var(--text-secondary);
-}
-
-/* 开放式分隔线：同一行相邻标签之间 1px，上下各留四分之一；活动或悬停标签的两侧不画（输出 53）。 */
-.editor-tabs :deep(.nb-tab-frame + .nb-tab-frame)::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 25%;
-    bottom: 25%;
-    width: 1px;
-    background: var(--divider);
-    pointer-events: none;
-    transition: opacity var(--motion-fast) var(--ease-layout);
-}
-
-.editor-tabs :deep(.nb-tab-frame.is-active)::before,
-.editor-tabs :deep(.nb-tab-frame.is-active + .nb-tab-frame)::before,
-.editor-tabs :deep(.nb-tab-frame:hover)::before,
-.editor-tabs :deep(.nb-tab-frame:hover + .nb-tab-frame)::before,
-.editor-tabs :deep(.nb-tab-frame--placeholder)::before,
-.editor-tabs :deep(.nb-tab-frame--placeholder + .nb-tab-frame)::before {
-    opacity: 0;
-}
-
-.editor-tabs :deep(.nb-tab) {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    height: 100%;
-    text-align: left;
-    /* 写在按钮上，不写在外框上：外框的 `transition` 归 `TabStrip` 的换位，写了会盖掉它。 */
-    transition: color var(--motion-fast) var(--ease-layout);
-}
-
 .editor-tab__icon {
     flex: none;
 }
 
-/* 页面的 lucide 图标与文件图标同宽，标签宽度不因是页面而变。 */
+/* 页面的 lucide 图标与文件图标同宽。文件图标自带颜色，页面图标跟着标签：活动组里选中的用强调色（输出 75）。 */
 .editor-tab__icon--page {
     width: 1rem;
     height: 1rem;
-    color: var(--text-secondary);
+    color: var(--text-muted);
+    transition: color var(--motion-base) ease-out;
+}
+
+.editor-tabs[data-group-active] :deep(.nb-tab-frame.is-active) .editor-tab__icon--page {
+    color: var(--accent-text);
 }
 
 .editor-tab__label {
@@ -262,9 +163,9 @@ const idOf = (key: string): string => tabOf(key).id;
     white-space: nowrap;
 }
 
-/* 预览标签不用中文斜体，改为轻量次级态以示临时打开。 */
+/* 预览标签的名字淡一档：次要色对纸仍不低于 4.5，不用透明度。 */
 .editor-tab__label--preview {
-    opacity: 0.78;
+    color: var(--text-muted);
 }
 
 /* 提示与名字分着标签的宽度：提示至多占一半，过长同样截断，不把名字挤没、不溢出到相邻标签。 */
@@ -275,6 +176,7 @@ const idOf = (key: string): string => tabOf(key).id;
     overflow: hidden;
     text-overflow: ellipsis;
     font-size: var(--text-xs);
+    font-weight: var(--weight-normal);
     color: var(--text-muted);
     white-space: nowrap;
 }
@@ -282,13 +184,12 @@ const idOf = (key: string): string => tabOf(key).id;
 /* 圆点与关闭（或图钉）叠在同一格里：换来换去不改变宽度。 */
 .editor-tab__action {
     display: grid;
-    flex: none;
     place-items: center;
-    width: 20px;
-    height: 20px;
-    margin-inline-start: 4px;
-    border-radius: 4px;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-control);
     color: var(--text-muted);
+    transition: background-color var(--motion-fast) ease-out, color var(--motion-fast) ease-out;
 }
 
 .editor-tab__action:hover {
@@ -316,8 +217,8 @@ const idOf = (key: string): string => tabOf(key).id;
 }
 
 /*
- * 关闭按钮按标签显隐（输出 58）：只在活动、悬停、键盘聚焦的标签上显示，其余时候隐藏但占位，标签宽度不变。未保存的标签
- * 平时是圆点，同样的时机换成关闭（固定标签换成图钉）。不能悬停的设备上一直显示。
+ * 关闭按钮按标签显隐（输出 58）：只在活动、悬停、键盘聚焦的标签上显示。未保存的标签平时是圆点，悬停或有焦点时换成关闭
+ * （固定标签换成图钉），选中着也是圆点（输出 75）。不能悬停的设备上一直显示。
  */
 .editor-tab__reveal {
     visibility: hidden;
@@ -325,14 +226,13 @@ const idOf = (key: string): string => tabOf(key).id;
     transition: opacity var(--motion-fast) var(--ease-layout), visibility var(--motion-fast);
 }
 
-.editor-tabs :deep(.nb-tab-frame.is-active) .editor-tab__reveal,
+.editor-tabs :deep(.nb-tab-frame.is-active) .editor-tab__reveal:only-child,
 .editor-tabs :deep(.nb-tab-frame:hover) .editor-tab__reveal,
 .editor-tabs :deep(.nb-tab-frame:focus-within) .editor-tab__reveal {
     visibility: visible;
     opacity: 1;
 }
 
-.editor-tabs :deep(.nb-tab-frame.is-active) .editor-tab__dot,
 .editor-tabs :deep(.nb-tab-frame:hover) .editor-tab__dot,
 .editor-tabs :deep(.nb-tab-frame:focus-within) .editor-tab__dot {
     opacity: 0;

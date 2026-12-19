@@ -371,7 +371,7 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         const columnBottom = Math.max(first.y + first.height, second.y + second.height);
         await collapseButton(page, upperView).click();
         await collapseButton(page, lowerView).click();
-        await expect.poll(async () => (await box(page, upper)).height).toBe(32);
+        await expect.poll(async () => (await box(page, upper)).height).toBe(46);
         await expect.poll(async () => {
             const rect = await box(page, lower);
             return Math.round(rect.y + rect.height);
@@ -396,14 +396,14 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         const tall = (await box(page, upper)).height;
         // 点标题收起、再点展开。
         await collapseButton(page, upperView).click();
-        await expect.poll(async () => (await box(page, upper)).height).toBe(32);
+        await expect.poll(async () => (await box(page, upper)).height).toBe(46);
         await expect(collapseButton(page, upperView)).toHaveAttribute("aria-expanded", "false");
         await collapseButton(page, upperView).click();
         await expect.poll(async () => (await box(page, upper)).height).toBe(tall);
         // Enter 是按钮的点击，同样切换；焦点在标题上。
         await collapseButton(page, upperView).focus();
         await page.keyboard.press("Enter");
-        await expect.poll(async () => (await box(page, upper)).height).toBe(32);
+        await expect.poll(async () => (await box(page, upper)).height).toBe(46);
         await expect(collapseButton(page, upperView)).toBeFocused();
         await page.keyboard.press("Enter");
         await expect.poll(async () => (await box(page, upper)).height).toBe(tall);
@@ -494,7 +494,7 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         expect(Math.abs(open1.label!.center - open1.head!.center)).toBeLessThanOrEqual(1);
         // 收起前后标记与标题的横坐标不变。
         await collapseButton(page, EXPLORER).click();
-        await expect.poll(async () => (await box(page, explorer)).height).toBe(32);
+        await expect.poll(async () => (await box(page, explorer)).height).toBe(46);
         const folded = await measure();
         expect([folded.chevron!.left, folded.label!.left]).toEqual([open1.chevron!.left, open1.label!.left]);
         await collapseButton(page, EXPLORER).click();

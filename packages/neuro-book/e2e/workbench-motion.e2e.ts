@@ -1,5 +1,5 @@
 /**
- * 主工作台的状态切换动效（`packages/nb-ui/docs/design-language.md` 的“状态切换总表”）在真实 Chrome 里的验收：标签的选中块与补位、
+ * 主工作台的状态切换动效（`packages/nb-ui/docs/design-language.md` 的“状态切换总表”）在真实 Chrome 里的验收：标签抽上来与补位、
  * 排版工具条的展开、设置换分区，各看中间帧、半路折返与终态，减弱动效时没有位移。
  *
  * 时长令牌放慢到一分钟，再把动画拨到要看的进度、读几何：中间帧不靠赶时间，机器忙时也一样。
@@ -43,7 +43,6 @@ test.afterAll(async () => {
 const tabs = (page: Page) => page.locator("[data-editor-tab]");
 const tab = (page: Page, name: string) => tabs(page).filter({hasText: name});
 const frame = (page: Page, name: string) => page.locator(".nb-tab-frame").filter({has: tab(page, name)});
-const marker = (page: Page) => page.locator("[data-editor-tabs] .nb-tab-marker");
 const content = (page: Page) => page.locator("[data-editor-group-active] [data-editor-content]");
 const toolbar = (page: Page) => page.locator("[data-editor-group-active] .markdown-toolbar");
 const toolbarToggle = (page: Page) => page.locator("[data-editor-toolbar-toggle]");
@@ -89,7 +88,11 @@ async function box(target: Locator): Promise<{x: number; y: number; width: numbe
     return rect;
 }
 
-test("标签：关掉中间一个，它立刻离开、后面的滑过来补位；换标签时选中块滑过去，半路折返不跳，正文只淡入不挪", async ({page}) => {
+/** 选中的那张纸在自己的外框里还差多少没升到位（像素）。 */
+const rising = (page: Page, name: string): Promise<number> => frame(page, name).evaluate((element) => (element.querySelector(".nb-tab-stack__page") as Element).getBoundingClientRect().top - element.getBoundingClientRect().top);
+const right = (rect: {x: number; width: number}): number => rect.x + rect.width;
+
+test("标签：关掉中间一个，它立刻离开、沉下去的影子不算标签，后面的滑过来补位；新打开的从下面升上来", async ({page}) => {
     await page.emulateMedia({reducedMotion: "no-preference"});
     await openThree(page);
     await slowDown(page);
@@ -97,31 +100,57 @@ test("标签：关掉中间一个，它立刻离开、后面的滑过来补位�
 
     await tab(page, "b-second.md").click({button: "middle"});
     await expect(tab(page, "b-second.md")).toHaveCount(0);
+    await expect(tabs(page)).toHaveCount(2);
     await freeze(page, 0.1);
+    await expect(page.locator(".nb-tab-stack__ghosts > *")).toHaveCount(1);
     const sliding = await box(frame(page, "c-the-third.md"));
-    expect(sliding.x).toBeGreaterThan(second.x + 1);
     expect(sliding.x).toBeLessThan(third.x - 1);
+    await finish(page);
+    await expect(page.locator(".nb-tab-stack__ghosts > *")).toHaveCount(0);
+    // 指针还在标签栏里：补上来的右边对齐刚关掉的那张；离开之后才重新摆匀。
+    expect(right(await box(frame(page, "c-the-third.md")))).toBeCloseTo(right(second), 0);
+    expect(sliding.x).toBeGreaterThan((await box(frame(page, "c-the-third.md"))).x + 1);
+    await content(page).hover();
     await finish(page);
     expect((await box(frame(page, "c-the-third.md"))).x).toBeCloseTo(second.x, 0);
 
-    const [from, body] = [await box(marker(page)), await box(content(page))];
+    await page.locator('[data-explorer-row="project://notes/b-second.md"]').dblclick();
+    await expect(tab(page, "b-second.md")).toHaveAttribute("aria-selected", "true");
+    await freeze(page, 0.1);
+    const row = (await box(page.locator("[data-editor-tabs]"))).y;
+    const entering = (await box(frame(page, "b-second.md"))).y;
+    await finish(page);
+    const landed = (await box(frame(page, "b-second.md"))).y;
+    expect(entering).toBeGreaterThan(landed + 1);
+    expect(landed).toBeGreaterThanOrEqual(row);
+});
+
+test("换标签：新的那张从下面抽上来，正文跟着从下面升上来并淡入；半路点回去从此刻的样子折返，终态不留位移", async ({page}) => {
+    await page.emulateMedia({reducedMotion: "no-preference"});
+    await openThree(page);
+    await slowDown(page);
+    const body = await box(content(page));
+    expect(await rising(page, "c-the-third.md")).toBe(0);
+
     await tab(page, "a.md").click();
     await expect(tab(page, "a.md")).toHaveAttribute("aria-selected", "true");
     await freeze(page, 0.1);
-    const halfway = await box(marker(page));
-    const target = await box(frame(page, "a.md"));
-    expect(halfway.x).toBeLessThan(from.x - 1);
-    expect(halfway.x).toBeGreaterThan(target.x + 1);
-    expect(await box(content(page))).toEqual(body);
+    const halfway = await rising(page, "a.md");
+    expect(halfway).toBeGreaterThan(1);
+    expect(halfway).toBeLessThan((await box(frame(page, "a.md"))).height - 1);
+    const lifting = await box(content(page));
+    expect(lifting.y).toBeGreaterThan(body.y + 1);
+    expect(lifting.y).toBeLessThan(body.y + 40);
+    expect([lifting.x, lifting.width]).toEqual([body.x, body.width]);
     expect(Number(await content(page).evaluate((element) => getComputedStyle(element).opacity))).toBeLessThan(1);
 
-    // 半路点回去：从此刻画着的位置往回走。
     await tab(page, "c-the-third.md").click();
     await expect(tab(page, "c-the-third.md")).toHaveAttribute("aria-selected", "true");
     await freeze(page, 0);
-    expect((await box(marker(page))).x).toBeCloseTo(halfway.x, 0);
+    expect(await rising(page, "a.md")).toBeCloseTo(halfway, 0);
     await finish(page);
-    expect(await box(marker(page))).toEqual(await box(frame(page, "c-the-third.md")));
+    expect(await rising(page, "c-the-third.md")).toBe(0);
+    expect(await box(content(page))).toEqual(body);
 });
 
 test("排版工具条：展开时按高度长出来、正文跟着让开；半路收起从此刻的高度折返；开着换标签时直接到位", async ({page}) => {
@@ -193,7 +222,7 @@ test("设置换分区：选中块滑到新的一项，内容从同一个方向�
     await finish(page);
 });
 
-test("减弱动效：标签、选中块、工具条都直接到位，没有位移动画，正文仍淡入", async ({page}) => {
+test("减弱动效：标签、工具条都直接到位，没有位移动画，正文仍淡入", async ({page}) => {
     await page.emulateMedia({reducedMotion: "reduce"});
     await openThree(page);
     // 只放慢留给透明度的两档：位移的令牌由库归零，不去动它。
@@ -205,12 +234,15 @@ test("减弱动效：标签、选中块、工具条都直接到位，没有位�
     const switched = await freeze(page, 0.1);
     expect(switched).toContain("opacity");
     expect(switched.filter((name) => moving.includes(name))).toEqual([]);
-    expect(await box(marker(page))).toEqual(await box(frame(page, "a.md")));
+    expect(await rising(page, "a.md")).toBe(0);
 
     const second = await box(frame(page, "b-second.md"));
     await tab(page, "b-second.md").click({button: "middle"});
     await expect(tab(page, "b-second.md")).toHaveCount(0);
-    expect((await box(frame(page, "c-the-third.md"))).x).toBeCloseTo(second.x, 0);
+    await expect(page.locator(".nb-tab-stack__ghosts > *")).toHaveCount(0);
+    expect(right(await box(frame(page, "c-the-third.md")))).toBeCloseTo(right(second), 0);
+    await content(page).hover();
+    await expect.poll(async () => Math.round((await box(frame(page, "c-the-third.md"))).x)).toBe(Math.round(second.x));
 
     await toolbarToggle(page).click();
     await expect(toolbar(page)).toHaveCount(1);

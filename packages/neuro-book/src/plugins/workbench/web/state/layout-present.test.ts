@@ -10,6 +10,7 @@ import type {ContainerCatalog} from "./containers";
 import type {VisibilityFacts} from "./layout-present";
 import {effectiveVisibleTabs, focusLandings, isSoleWindow, layoutContents, layoutStructureKey, moveTargetsOf, panelTitle, regionEntries, regionEntryIntent, regionVisible, standbyViews, titleOnlyPanels} from "./layout-present";
 import {createLayoutPolicy, PANEL_HEAD_HEIGHT} from "./layout-constraints";
+import {SHELL_ISLAND_HEAD_HEIGHT} from "../shell/sizes";
 import type {ViewCatalog} from "../views/registry";
 
 const CATALOG: ViewCatalog = new Map([
@@ -52,7 +53,7 @@ describe("内容项", () => {
             ["view:files", true, PANEL_HEAD_HEIGHT],
             ["view:outline", false, PANEL_HEAD_HEIGHT],
         ]);
-        expect(contents.filter((item) => item.leaf === CHAT).map((item) => [item.key, item.active, item.insetTop])).toEqual([["view:chat", true, PANEL_HEAD_HEIGHT]]);
+        expect(contents.filter((item) => item.leaf === CHAT).map((item) => [item.key, item.active, item.insetTop])).toEqual([["view:chat", true, SHELL_ISLAND_HEAD_HEIGHT]]);
         expect(contents.filter((item) => ["sidebar", "auxiliarybar", "panel"].includes(item.leaf))).toEqual([]);
         expect(contents.filter((item) => item.leaf === "g0")).toEqual([{key: "editor:g0", leaf: "g0", insetTop: 0, active: true}]);
     });
@@ -71,7 +72,7 @@ describe("内容项", () => {
     test("画成并成一行的分节：头在入口条里，内容从叶的上边开始；别的照旧让出头（输出 47）", () => {
         const contents = layoutContents(doc(), () => 0, new Set([CHAT]));
         expect(contents.filter((item) => item.leaf === CHAT).map((item) => item.insetTop)).toEqual([0]);
-        expect(contents.filter((item) => item.leaf === FILES).map((item) => item.insetTop)).toEqual([PANEL_HEAD_HEIGHT]);
+        expect(contents.filter((item) => item.leaf === FILES).map((item) => item.insetTop)).toEqual([SHELL_ISLAND_HEAD_HEIGHT]);
     });
 
     test("视图自绘头的浮动窗：外壳把它放进不画头的集合时内容从窗口顶上开始（上边距 0）；窗里成了标签条（不再只写标题）、头回来，上边距换回面板头那一条（views 输出 19 的“自绘头”）", () => {
@@ -85,7 +86,7 @@ describe("内容项", () => {
         // 对照：不在集合里的同一个窗留着面板头，所以上面的 0 来自集合、不是默认值。
         expect(insetOf(floated.doc, new Set())).toEqual([PANEL_HEAD_HEIGHT]);
         // 别的面板不受影响。
-        expect(layoutContents(floated.doc, () => 0, new Set([float])).filter((item) => item.leaf === FILES).map((item) => item.insetTop)).toEqual([PANEL_HEAD_HEIGHT]);
+        expect(layoutContents(floated.doc, () => 0, new Set([float])).filter((item) => item.leaf === FILES).map((item) => item.insetTop)).toEqual([SHELL_ISLAND_HEAD_HEIGHT]);
 
         // 窗里又进来一个标签：不再只写标题，外壳不再把它放进集合，两个标签的内容都换回面板头那一条。
         const joined = moveTabToStrip(floated.doc, {tab: "view:outline", panel: float, index: 1, activate: false}, createLayoutPolicy());

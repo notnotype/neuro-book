@@ -20,8 +20,6 @@ type Props = {
     titleActions?: {group: string; model: (maxButtons: number) => TitleActionsModel; identity: string} | null;
     /** 标签的右键菜单（输出 57，`web/tab-menu.ts` 算好）；缺省 null，右键不出菜单。 */
     tabMenu?: {entries: (tabId: string) => ReadonlyArray<TabMenuEntry> | null; identity: (tabId: string) => string | null} | null;
-    /** 多行标签（输出 54），交给 `EditorTabBar`；缺省 true。 */
-    wrapTabs?: boolean;
     /** 正被实时布局拖着、还在标签条里的标签（标签键）。 */
     draggingTab?: string | null;
     /** 外壳的框架按钮（浮动窗的“回到停靠”），画在标题动作之后。 */
@@ -46,7 +44,7 @@ type Emits = {
 
 ## 布局与状态
 
-纵向：提示条（只有活动组，不收缩）、标签条一行到三行（组矮时先收它，至少一行，在自己里面纵向滚动）。标题动作落在最后一行的右侧，不随标签滚动、不收缩，宽度按这一行算放几个按钮；随鼠标显示的范围是整块面板（工作台的 `data-hover-actions-scope`）。没有标签时标签条是空的一行。格式工具栏快捷开关（`Aa`）的悬停与激活态对 `background-color`、`color` 消费 `--motion-fast` 与 `--ease-layout` 过渡。
+纵向：提示条（只有活动组，不收缩）、标签条固定一行 40px。标题动作在这一行的右侧，高 24px，与标签的文字同一条中线，不收缩，宽度按这一行算放几个按钮；随鼠标显示的范围是整块面板（工作台的 `data-hover-actions-scope`）。这一行没有自己的底，露出的是岛的底色（`--editor-tabs-surface`，表面画）。没有标签时标签条是空的一行。格式工具栏快捷开关（`Aa`）的悬停与激活态对 `background-color`、`color` 消费 `--motion-fast` 与 `--ease-layout` 过渡。
 
 键位、焦点进出、主键按下换活动组和内容根一样接（`useEditorGroupRoot`）。
 

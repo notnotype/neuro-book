@@ -57,6 +57,14 @@
 }
 
 /*
+ * 布局的外框移动（收放栏、分屏、最大化）在这个应用里是 280ms，和标签、侧栏里的位移同一个时长（开发者 2026-12-19 的工作台定稿）；nb-ui 的缺省是 470ms，
+ * 别的应用不变。减弱动效时 nb-ui 把它归零（`!important`）。
+ */
+:root {
+    --motion-layout: 280ms;
+}
+
+/*
  * 工作台的页面：外壳占满视口，它是外壳布局的承载盒（不能有 padding、border，测量按布局盒）。底色、文字与字体由外壳
  * 消费产品主题（docs/specs/theme/system.md 的“运行时流程”）；宿主页仍只用上面的系统颜色。
  */
@@ -136,6 +144,7 @@ html:has(.nb-workbench-page) {
  */
 html[data-desktop-frame] {
     --nb-window-frame-height: 36px;
+    /* 工作台的标题栏比别的页面高（docs/specs/ui/workbench-shell.md 输出 50），见下一条。 */
     /* 窗口按钮组（DesktopFrame.vue）：左边一段放分隔线，然后三个按钮的命中区。组宽只由这三个值算出，页面的标题栏按它留位。 */
     --nb-window-control-width: 34px;
     --nb-window-controls-lead: 18px;
@@ -146,6 +155,11 @@ html[data-desktop-frame] {
     --nb-viewport-block: 100%;
     overflow: hidden;
     scrollbar-gutter: auto;
+}
+
+/* 窗口按钮与页面的标题栏同高：按钮竖直居中在那一行里。 */
+html[data-desktop-frame]:has([data-workbench-titlebar]) {
+    --nb-window-frame-height: 44px;
 }
 
 /*

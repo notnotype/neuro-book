@@ -211,7 +211,7 @@ test.describe("产品页", () => {
         const explorer = await sectionOf(page, EXPLORER);
         const expanded = (await box(page, explorer)).height;
         await fold(page, EXPLORER).click();
-        await expect.poll(async () => (await box(page, explorer)).height).toBe(32);
+        await expect.poll(async () => (await box(page, explorer)).height).toBe(46);
         // 先等收起写进记录，再展开，最后等展开也写进去：下面读到的修订号才是这两次写入之后的，不会被迟到的写入抬高。
         await expect.poll(async () => (await saved(page))?.doc.panels[explorer]?.collapsed).toBe(true);
         await fold(page, EXPLORER).click();
@@ -250,14 +250,14 @@ test.describe("产品页", () => {
         await frame(page, EXPLORER, "toggle-panel-maximized").click();
         await unparked(page, '[data-content="editor:g0"]');
         await fold(page, EXPLORER).click();
-        await expect.poll(async () => (await box(page, explorer)).height).toBe(32);
+        await expect.poll(async () => (await box(page, explorer)).height).toBe(46);
 
         // 分节收成标题行时隐藏区域，再显示：区域回来，分节的收起不动（输出 11 的表）。
         await regionToggle(page, "sidebar").click();
         await shrunk(page, explorer);
         await expect.poll(async () => (await saved(page))?.doc.panels.sidebar?.hidden).toBe(true);
         await regionToggle(page, "sidebar").click();
-        await expect.poll(async () => (await box(page, explorer)).height).toBe(32);
+        await expect.poll(async () => (await box(page, explorer)).height).toBe(46);
         await fold(page, EXPLORER).click();
         await expect.poll(async () => (await box(page, explorer)).height).toBe(expanded);
 
@@ -483,7 +483,7 @@ test.describe("产品页", () => {
         const between = page.getByRole("separator", {name: `调整 ${upper} 与 ${lower} 的高度`, exact: true});
         await between.focus();
         await page.keyboard.press("Enter");
-        await expect.poll(async () => (await box(page, upper)).height).toBe(32);
+        await expect.poll(async () => (await box(page, upper)).height).toBe(46);
         await expect.poll(async () => (await box(page, lower)).height).toBeCloseTo(lowerBefore + expanded - 32, 0);
         await parked(page, `[data-content="view:${upperView}"]`);
         await expect.poll(async () => (await saved(page))?.doc.panels[upper]?.collapsed).toBe(true);
@@ -519,7 +519,7 @@ test.describe("产品页", () => {
         const columnBottom = Math.max(...before.map((rect) => rect.y + rect.height));
         await fold(page, upperView).click();
         await fold(page, lowerView).click();
-        await expect.poll(async () => (await box(page, upper)).height).toBe(32);
+        await expect.poll(async () => (await box(page, upper)).height).toBe(46);
         // 最下面那一节垫底：外框拉到这一列的底，卡片满高；它仍是收起的，内容停放，标题前的标记朝右。
         await expect.poll(async () => {
             const rect = await box(page, lower);

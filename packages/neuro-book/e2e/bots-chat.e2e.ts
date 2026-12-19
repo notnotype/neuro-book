@@ -602,7 +602,7 @@ test("验收 4：桌面窗口外框下，面板让出窗口按钮那一行：头
     const close = panel(page).locator("[data-header-close]");
     await expect(close).toBeVisible();
     const top = await panel(page).evaluate((node) => node.getBoundingClientRect().top);
-    expect(top).toBe(36);
+    expect(top).toBe(44);
     expect((await close.boundingBox())!.y).toBeGreaterThanOrEqual(36);
 });
 

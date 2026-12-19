@@ -1373,7 +1373,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 :swap="regionSwap"
                 context-key="workbench"
                 @extent="onExtent"
-                @card-gap="(gap) => layout.actions.acceptCardGap(gap)"
+                @card-spacing="(spacing) => layout.actions.acceptCardSpacing(spacing)"
                 @presented="(sizes) => layout.actions.acceptPresented(sizes)"
                 @preview="(sizes) => layout.actions.acceptPreview(sizes)"
                 @gesture-commit="(before, after, collapsed) => layout.actions.commitGesture(before, after, collapsed)"

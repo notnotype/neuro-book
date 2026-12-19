@@ -247,7 +247,7 @@ watch(() => props.focusSeq, (next, previous) => {
     align-items: center;
     gap: 2px;
     min-width: 0;
-    height: 28px;
+    height: 32px;
     padding-inline: 10px;
     overflow: hidden;
     font-size: var(--text-xs);
@@ -270,9 +270,9 @@ watch(() => props.focusSeq, (next, previous) => {
     align-items: center;
     gap: 4px;
     min-width: 0;
-    height: 20px;
+    height: 24px;
     padding-inline: 4px;
-    border-radius: 4px;
+    border-radius: 6px;
 }
 
 /* 放不下时中间的目录段先缩短（截断），文件段与标题段不收缩。 */

@@ -12,7 +12,7 @@ import {viewSection} from "../state/containers";
 import {defaultLayoutDoc, INITIAL_EDITOR_PANEL} from "../state/default-tree";
 import {createLayoutPolicy, layoutProjectionOptions} from "../state/layout-constraints";
 import type {ViewCatalog} from "../views/registry";
-import {cardInset, cardInsetPx, joinedToBar, layoutCardEdges, maximizedCardEdges, sashKindOf} from "./adjacency";
+import {cardInset, cardInsetPx, FLAT_CARDS, joinedToBar, layoutCardEdges, maximizedCardEdges, sashKindOf} from "./adjacency";
 import type {CardBar, CardSide} from "./adjacency";
 
 const VIEW = (location: "sidebar" | "auxiliarybar" | "panel") => ({title: {"zh-CN": location, "en-US": location}, icon: "i", location, layout: "scroll" as const});
@@ -130,13 +130,20 @@ describe("卡片的边", () => {
         expect(result[INITIAL_EDITOR_PANEL]?.right).toEqual({kind: "outer", occupied: 1});
     });
 
-    it("一边留多宽：贴边整缝，相邻半缝减占用的一半，相连 0", () => {
-        expect(cardInset(outer)).toBe("var(--shell-gap, 0px)");
-        expect(cardInset({kind: "outer", occupied: 1})).toBe("max(0px, calc(var(--shell-gap, 0px) - 1px))");
-        expect(cardInset(inner(2))).toBe("max(0px, calc(var(--shell-gap, 0px) / 2 - 1px))");
-        expect(cardInset(joined)).toBe("0px");
-        // 按读到的缝宽算成数（交换的裁切窗），和上面的式子同一个规则；占用比缝还宽时不小于 0。
-        expect([outer, {kind: "outer", occupied: 1} as const, inner(2), joined, inner(10)].map((side) => cardInsetPx(side, 4))).toEqual([4, 3, 1, 0, 0]);
+    it("一边留多宽：贴边整缝（左右与上下各一个），相邻半缝，都算上软边、减掉分隔线占的，相连 0", () => {
+        expect(cardInset(outer, "inline")).toBe("max(0px, calc(var(--shell-gap, 0px) + var(--shell-island-line-width, 0px) - 0px))");
+        expect(cardInset({kind: "outer", occupied: 1}, "block")).toBe("max(0px, calc(var(--shell-gap-block, 0px) + var(--shell-island-line-width, 0px) - 1px))");
+        expect(cardInset(inner(2), "inline")).toBe("max(0px, calc(var(--shell-gap, 0px) / 2 + var(--shell-island-line-width, 0px) - 1px))");
+        expect(cardInset(joined, "inline")).toBe("0px");
+        // 按读到的尺寸算成数（交换的裁切窗、叶宽），和上面的式子同一个规则；占用比缝还宽时不小于 0。
+        const spacing = {gap: 8, block: 0, line: 1};
+        const sides = [outer, {kind: "outer", occupied: 1} as const, inner(2), joined, inner(20)];
+        expect(sides.map((side) => cardInsetPx(side, "inline", spacing))).toEqual([9, 8, 4, 0, 0]);
+        expect(sides.map((side) => cardInsetPx(side, "block", spacing))).toEqual([1, 0, 4, 0, 0]);
+        expect(sides.map((side) => cardInsetPx(side, "inline", FLAT_CARDS))).toEqual([0, 0, 0, 0, 0]);
+        // 没有状态栏时下边直接是窗口：和左右一样留整缝。
+        expect(cardInsetPx({kind: "outer", occupied: 0, window: true}, "block", spacing)).toBe(9);
+        expect(cardInset({kind: "outer", occupied: 0, window: true}, "block")).toBe(cardInset(outer, "inline"));
     });
 });
 

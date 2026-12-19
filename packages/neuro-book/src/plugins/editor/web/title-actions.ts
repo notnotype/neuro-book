@@ -21,8 +21,8 @@ import {nameOf} from "./documents/address";
 
 export const EDITOR_TITLE_MAX_BUTTONS = 4;
 
-/** 编辑组窄时给标签条至少留的宽度（一个截断的标签），加上标题动作两侧的内边距。 */
-export const EDITOR_TITLE_TAB_RESERVE = 96 + 8;
+/** 编辑组窄时给标签条至少留的宽度：行首行尾各 20、一张选中的标签（至少 72）与一摞（44），加上标题动作右侧的内边距（docs/specs/workbench/editor.md 输出 76）。 */
+export const EDITOR_TITLE_TAB_RESERVE = 20 + 72 + 44 + 20 + 8;
 
 /** 编辑器自己的标题动作：key 以 `own:` 开头，与贡献 id 分开。 */
 /**

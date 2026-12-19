@@ -428,7 +428,10 @@
     },
     "themes": {
         "nbook": {
-            "title": "NeuroBook"
+            "title": "Beige"
+        },
+        "xiang": {
+            "title": "Buff"
         },
         "macos": {
             "title": "macOS"

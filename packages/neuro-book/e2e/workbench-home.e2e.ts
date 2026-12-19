@@ -1,0 +1,294 @@
+/**
+ * 主工作台首页的验收（生产构建的后端与前端，本机 Chrome）：叠页标签放不下时怎么收、连续关闭、分屏与合并
+ * （docs/specs/workbench/editor.md 输出 75 到 77、验收 56、57），三座浮岛的对齐（docs/specs/ui/workbench-shell.md 输出 50、验收 50），
+ * 米黄与缃黄各自的亮暗（docs/specs/theme/skins.md 输出 20、验收 20）。过渡的中间帧在 `workbench-motion.e2e.ts`。
+ */
+
+import {randomUUID} from "node:crypto";
+import {mkdir, rm, writeFile} from "node:fs/promises";
+import {join} from "node:path";
+
+import {expect, test} from "@playwright/test";
+import type {Page} from "@playwright/test";
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+
+import {enterIdeMode, startProductServer} from "./fixtures";
+import type {ProductServer} from "./fixtures";
+
+let tmp = "";
+let stateRoot = "";
+let server: ProductServer;
+
+/** 长短不一的名字：收窄、收进摞和全宽都遇得到。 */
+const NAMES = ["第一章 归途", "第二章 旧信里的地图", "第三章 雨夜", "第四章 码头上的陌生人与三封没有寄出的信", "第五章 灯", "第六章 回声", "第七章 一场迟到的审判", "第八章 北风", "第九章 守塔人的账本", "第十章 潮水退去以后", "第十一章 门", "第十二章 无人认领的行李", "第十三章 归还", "第十四章 夜航", "第十五章 尾声"];
+const fileOf = (name: string): string => `${name}.md`;
+
+test.beforeAll(async () => {
+    tmp = await createTestTmpRoot("neuro-book-e2e", "workbench-home");
+    const projectDir = join(tmp, "Book");
+    stateRoot = join(tmp, "state");
+    const id = randomUUID();
+    await mkdir(join(projectDir, ".nbook"), {recursive: true});
+    await writeFile(join(projectDir, ".nbook/project.json"), JSON.stringify({schema: 1, id}));
+    await mkdir(join(projectDir, "notes"), {recursive: true});
+    for (const name of NAMES) await writeFile(join(projectDir, "notes", fileOf(name)), `${name}的正文。\n`);
+    await mkdir(join(stateRoot, "user"), {recursive: true});
+    await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id, name: "book", path: projectDir}]}));
+    server = await startProductServer(stateRoot);
+});
+
+test.afterAll(async () => {
+    expect(await server.stop()).toBe(0);
+    if (tmp !== "") await rm(tmp, {recursive: true, force: true});
+});
+
+const heads = (page: Page) => page.locator("[data-editor-group-head]");
+const activeHead = (page: Page) => page.locator("[data-editor-group-head-active]");
+const tabs = (page: Page) => activeHead(page).locator("[data-editor-tab]");
+const tab = (page: Page, name: string) => tabs(page).filter({hasText: name});
+const pile = (page: Page, side: "before" | "after") => activeHead(page).locator(`[data-tab-pile="${side}"]`);
+
+async function open(page: Page, width = 1440): Promise<void> {
+    await page.setViewportSize({width, height: 900});
+    await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
+    await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
+    const folder = page.locator('[data-explorer-row="project://notes"]');
+    await expect(folder).toBeVisible();
+    if (await folder.getAttribute("aria-expanded") !== "true") await folder.click();
+}
+
+async function openTabs(page: Page, count: number): Promise<void> {
+    for (const name of NAMES.slice(0, count)) {
+        await page.locator(`[data-explorer-row="project://notes/${fileOf(name)}"]`).dblclick();
+        await expect(tab(page, name)).toHaveAttribute("aria-selected", "true");
+    }
+}
+
+interface Strip {
+    /** 露面的标签，从左到右：名字、左右边、名字有没有被截断。 */
+    readonly shown: ReadonlyArray<{readonly name: string; readonly left: number; readonly right: number; readonly cut: boolean; readonly active: boolean}>;
+    readonly tucked: number;
+    readonly rows: number;
+    readonly scrolls: boolean;
+    readonly left: number;
+    readonly right: number;
+}
+const strip = (page: Page): Promise<Strip> => activeHead(page).locator("[data-editor-tabs]").evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const frames = [...element.querySelectorAll<HTMLElement>(".nb-tab-frame")];
+    const shown = frames.filter((frame) => frame.dataset.tabTucked === undefined).map((frame) => {
+        const rect = frame.getBoundingClientRect();
+        const label = frame.querySelector("[data-editor-tab-label]") as HTMLElement;
+        return {name: label.textContent ?? "", left: rect.left, right: rect.right, cut: label.scrollWidth > label.clientWidth, active: frame.querySelector("[aria-selected=true]") !== null};
+    });
+    return {
+        shown,
+        tucked: frames.length - shown.length,
+        rows: new Set(frames.map((frame) => Math.round(frame.getBoundingClientRect().top))).size,
+        scrolls: [element, ...element.querySelectorAll("[role=tablist]")].some((node) => node.scrollLeft > 0 || ["auto", "scroll"].includes(getComputedStyle(node).overflowX)),
+        left: box.left,
+        right: box.right,
+    };
+});
+const countOf = async (page: Page, side: "before" | "after"): Promise<number> => (await pile(page, side).count() === 0 ? 0 : Number(await pile(page, side).textContent()));
+
+for (const count of [2, 7, 15]) {
+    test(`${String(count)} 个标签：始终一行、不滚动，选中的完整可见；两摞的张数加露面的等于总数`, async ({page}) => {
+        await open(page);
+        await openTabs(page, count);
+        const seen = await strip(page);
+        expect(seen).toMatchObject({rows: 1, scrolls: false});
+        expect(seen.shown.length + seen.tucked).toBe(count);
+        expect(await countOf(page, "before") + await countOf(page, "after")).toBe(seen.tucked);
+        const active = seen.shown.find((entry) => entry.active);
+        expect(active).toMatchObject({name: fileOf(NAMES[count - 1] as string), cut: false});
+        for (const entry of seen.shown) {
+            expect(entry.left).toBeGreaterThanOrEqual(seen.left - 0.5);
+            expect(entry.right).toBeLessThanOrEqual(seen.right + 0.5);
+        }
+        if (count === 2) expect(seen.shown.map((entry) => entry.cut)).toEqual([false, false]);
+        if (count === 15) expect(seen.tucked).toBeGreaterThan(0);
+    });
+}
+
+test("收在摞里的标签：点开名单选一个，它打开并露面；Home、End 与方向键走到的都可见并有焦点；右栏收起再打开，露面的不变", async ({page}) => {
+    await open(page);
+    await openTabs(page, 15);
+    await tabs(page).last().focus();
+    await page.keyboard.press("Home");
+    await expect(tabs(page).first()).toBeFocused();
+    await expect(tabs(page).first()).toHaveAttribute("aria-selected", "true");
+    await expect(pile(page, "before")).toHaveCount(0);
+
+    await pile(page, "after").click();
+    const menu = page.getByRole("menu");
+    await expect(menu.getByRole("menuitem")).toHaveCount(await countOf(page, "after"));
+    await menu.getByRole("menuitem").last().click();
+    await expect(tabs(page).last()).toHaveAttribute("aria-selected", "true");
+    await expect(tabs(page).last()).toBeVisible();
+    await expect(page.locator("[data-editor-group-active] [data-editor-prose]:visible")).toContainText("第十五章 尾声的正文");
+
+    await page.keyboard.press("Home");
+    for (let step = 1; step < 15; step += 1) {
+        await page.keyboard.press("ArrowRight");
+        await expect(tabs(page).nth(step)).toBeFocused();
+        await expect(tabs(page).nth(step)).toBeVisible();
+    }
+    await page.keyboard.press("ArrowRight");
+    await expect(tabs(page).first()).toBeFocused();
+
+    await tabs(page).first().click();
+    const before = (await strip(page)).shown.map((entry) => entry.name);
+    const toggle = page.locator('[data-titlebar-layout="auxiliarybar"]');
+    await toggle.click();
+    await expect.poll(async () => (await strip(page)).shown.length).toBeGreaterThan(before.length);
+    await toggle.click();
+    await expect.poll(async () => (await strip(page)).shown.map((entry) => entry.name)).toEqual(before);
+});
+
+test("连续关闭：指针不动连点三次，关掉三张不同的标签，每次之后指针下仍是关闭按钮；离开标签栏后重新摆匀", async ({page}) => {
+    await open(page);
+    await openTabs(page, 7);
+    await tab(page, NAMES[2] as string).click();
+    const close = activeHead(page).locator("[data-editor-tab-close]");
+    const target = await tab(page, NAMES[2] as string).locator("xpath=..").locator("[data-editor-tab-close]").boundingBox();
+    if (target === null) throw new Error("没有关闭按钮");
+    const at = {x: target.x + target.width / 2, y: target.y + target.height / 2};
+    await page.mouse.move(at.x, at.y);
+    for (let left = 6; left > 3; left -= 1) {
+        const under = () => page.evaluate(({x, y}) => document.elementFromPoint(x, y)?.closest("[data-editor-tab-close]")?.getAttribute("data-editor-tab-close") ?? null, at);
+        const id = await under();
+        expect(id).not.toBeNull();
+        await page.mouse.down();
+        await page.mouse.up();
+        await expect(close).toHaveCount(left);
+        await expect(activeHead(page).locator(`[data-editor-tab-close="${id ?? ""}"]`)).toHaveCount(0);
+        await expect.poll(under).not.toBeNull();
+    }
+    await expect(activeHead(page).locator("[data-tab-stack-held]")).toHaveCount(1);
+    await page.locator("[data-editor-group-active] [data-editor-content]").hover();
+    await expect(page.locator("[data-tab-stack-held]")).toHaveCount(0);
+    const settled = await strip(page);
+    expect(settled.shown.length + settled.tucked).toBe(4);
+    expect(settled.shown.find((entry) => entry.active)?.cut).toBe(false);
+});
+
+test("分屏：两张纸在同一座岛上，中间的缝露出岛的底色；各组的标签各摆各的；关掉一组后剩下的占满", async ({page}) => {
+    await open(page);
+    await openTabs(page, 3);
+    const look = () => page.evaluate(() => {
+        const heads = [...document.querySelectorAll<HTMLElement>("[data-editor-group-head]")].sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+        return heads.map((head) => {
+            const card = document.querySelector<HTMLElement>(`[data-shell-card="${head.dataset.editorGroupHead ?? ""}"]`)!;
+            const paper = document.querySelector<HTMLElement>(`[data-editor-group="${head.dataset.editorGroupHead ?? ""}"]`)!.getBoundingClientRect();
+            const style = getComputedStyle(card);
+            return {left: paper.left, right: paper.right, top: paper.top, base: style.backgroundColor, corners: [style.borderTopLeftRadius, style.borderTopRightRadius]};
+        });
+    });
+    const [whole] = await look();
+    await activeHead(page).locator("[data-title-action-key='own:split-right']").click();
+    await expect(heads(page)).toHaveCount(2);
+    await expect(page.locator("[data-moving]")).toHaveCount(0);
+    const [left, right] = await look();
+    expect(right?.top).toBe(left?.top);
+    expect((right?.left ?? 0) - (left?.right ?? 0)).toBeGreaterThanOrEqual(6);
+    expect((right?.left ?? 0) - (left?.right ?? 0)).toBeLessThanOrEqual(10);
+    expect(right?.base).toBe(left?.base);
+    // 一座岛：只有最外面的角是圆的。
+    expect(left?.corners[1]).toBe("0px");
+    expect(right?.corners[0]).toBe("0px");
+    expect(left?.corners[0]).not.toBe("0px");
+    expect(right?.corners[1]).not.toBe("0px");
+    // 缝里画出来的是岛的底色，不是窗体底。
+    const gap = await page.evaluate(({x, y}) => {
+        const chain = document.elementsFromPoint(x, y).map((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element, "::before").backgroundColor]).flat();
+        return chain.find((color) => color !== "rgba(0, 0, 0, 0)" && color !== "") ?? null;
+    }, {x: ((left?.right ?? 0) + (right?.left ?? 0)) / 2, y: (left?.top ?? 0) + 200});
+    expect(gap).toBe(left?.base);
+
+    await tabs(page).first().focus();
+    await page.keyboard.press("Delete");
+    await expect(heads(page)).toHaveCount(1);
+    await expect(page.locator("[data-moving]")).toHaveCount(0);
+    expect(await look()).toEqual([whole]);
+});
+
+for (const width of [1440, 1280]) {
+    test(`${String(width)} 宽：三座岛顶边齐平、左右留 8px、岛间 8px；岛顶一行的文字同一条中线；标题栏与状态栏的高度`, async ({page}) => {
+        await open(page, width);
+        await openTabs(page, 2);
+        const seen = await page.evaluate(() => {
+            const rect = (element: Element) => element.getBoundingClientRect();
+            const cards = [...document.querySelectorAll<HTMLElement>("[data-shell-card]")].map((card) => ({id: card.dataset.shellCard ?? "", box: rect(card)})).filter(({box}) => box.width > 0 && box.height > 100).sort((a, b) => a.box.left - b.box.left);
+            const middle = (element: Element | null) => {
+                if (element === null) return null;
+                const range = document.createRange();
+                range.selectNodeContents(element);
+                const {top, height} = range.getBoundingClientRect();
+                return top + height / 2;
+            };
+            return {
+                cards: cards.map(({id, box}) => ({id, left: box.left, right: box.right, top: box.top, bottom: box.bottom})),
+                titlebar: rect(document.querySelector("[data-workbench-titlebar]")!).height,
+                status: rect(document.querySelector("[data-workbench-status-bar]")!).height,
+                title: middle(document.querySelector("[data-panel-head] [data-panel-tab]")),
+                tab: middle(document.querySelector("[data-editor-tab][aria-selected=true] [data-editor-tab-label]")),
+                strip: rect(document.querySelector("[data-editor-tabs]")!).height,
+            };
+        });
+        expect(seen).toMatchObject({titlebar: 44, status: 28, strip: 40});
+        expect(new Set(seen.cards.map((card) => card.top)).size).toBe(1);
+        expect(new Set(seen.cards.map((card) => card.bottom)).size).toBe(1);
+        expect(seen.cards[0]).toMatchObject({left: 8, top: 44});
+        expect(seen.cards.at(-1)?.right).toBe(width - 8);
+        const editor = seen.cards.findIndex((card) => card.id === "g0");
+        expect((seen.cards[editor]?.left ?? 0) - (seen.cards[editor - 1]?.right ?? 0)).toBe(8);
+        expect((seen.cards[editor + 1]?.left ?? 0) - (seen.cards[editor]?.right ?? 0)).toBe(8);
+        expect(Math.abs((seen.title ?? 0) - (seen.tab ?? 0))).toBeLessThanOrEqual(1);
+    });
+}
+
+test("米黄是缺省主题、缃黄可以换上；各自的亮色与深色，正文那张纸与选中的标签同色，窗体、岛、纸三档分得开", async ({page}) => {
+    const settings = join(stateRoot, "settings.json");
+    const surfaces = () => page.evaluate(() => {
+        const color = (element: Element | null) => (element === null ? "" : getComputedStyle(element).backgroundColor);
+        const probe = document.createElement("div");
+        document.body.append(probe);
+        probe.style.background = "var(--shell-ground)";
+        const ground = color(probe);
+        probe.remove();
+        return {
+            scheme: document.documentElement.dataset.nbAppearance,
+            ground,
+            island: color(document.querySelector('[data-shell-card="g0"]')),
+            paper: color(document.querySelector("[data-editor-group-active]")),
+            page: color(document.querySelector("[data-editor-tab][aria-selected=true]")!.parentElement!.querySelector(".nb-tab-stack__page")),
+        };
+    });
+    try {
+        await page.emulateMedia({colorScheme: "light"});
+        await open(page);
+        await openTabs(page, 3);
+        const seen: string[] = [];
+        for (const theme of [null, "xiang"]) {
+            for (const appearance of ["light", "dark"]) {
+                await writeFile(settings, JSON.stringify({...(theme === null ? {} : {"nbook.workbench/theme": theme}), "nbook.workbench/appearance": appearance}));
+                await expect.poll(async () => {
+                    const look = await surfaces();
+                    return look.scheme === appearance && !seen.includes(look.paper);
+                }).toBe(true);
+                const look = await surfaces();
+                expect(look.page).toBe(look.paper);
+                expect(new Set([look.ground, look.island, look.paper]).size).toBe(3);
+                seen.push(look.paper);
+                // 换主题不动标签。
+                await expect(tabs(page)).toHaveCount(3);
+                await expect(tabs(page).last()).toHaveAttribute("aria-selected", "true");
+            }
+        }
+        expect(seen[0]).toBe("rgb(255, 253, 247)");
+    } finally {
+        await rm(settings, {force: true});
+    }
+});
