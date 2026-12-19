@@ -81,7 +81,7 @@ updated: 2026-12-19
 
 **第三批**（`s3.log`）：103 过 7 败，另有 5 条没跑到：
 
-- 产品问题，待改：`canon-author` 594。岛间缝加宽后，390px 宽的窗口里正文少了 6px，条目页“数值”分页的一栏写着最少 256px（`PanelView.vue:99`），横向溢出 6px。
+- 产品问题，已改（`e858d12ff`），待 `s9.log` 复跑：`canon-author` 594。岛间缝加宽后，390px 宽的窗口里正文少了 6px，条目页“数值”分页的一栏写着最少 256px（`PanelView.vue:99`），横向溢出 6px。
 - 用例没跟上，已改（`34dc9957b`）：`workbench-drag-cost` 215（标签收进摞）、`editor-types` 193（“允许联网”收进“⋯”），改用 1920 宽；`files-explorer` 749（t10 把普通行的字色调淡，断言还在和它比）。
 - master 原有，不改：`files-explorer` 1261（w00070 `11048983e` 加了两个剧情右键项，断言没跟上）。`files-explorer` 1695（右栏默认画出对话输入框）涉及的代码本分支没动，按代码推断是原有，没有在 master 上跑过。
 - 待复跑：`files-explorer` 900，松手按上一帧的目录放下，文件进了旁边的目录。资源树的拖动代码本分支没动，疑似机器忙时的时序问题。
@@ -93,14 +93,18 @@ updated: 2026-12-19
 - `lab-workbench-surface` 358、383、417：断言还按没有软边的几何写；缝从 1px 软边的外沿算，卡片边距各多 1px，已改。
 - `workbench-side-rail-segment` 212：1440 宽时编辑组已到最小，右栏会先让 8px；扫描的起点改成 1480。
 
-改过的六条由 `s10.sh` 复跑（`s10.log`）。
+用例修改在 `8d88f4513`，改过的六条由 `s10.sh` 复跑（`s10.log`）。
 
-**还在跑或排队的**（都在 `/tmp/claude-t13/`，按这个顺序）：`s5.log`（markdown-comments、desktop-first-run）→ `s6.log` → `s7.log` → `s8.log` → `s9.log`（重新构建后复跑第三批的失败项）→ `s10.log`（复跑第四批改过的六条；Lab 用例直接读源码，跑着时不改源码）。`s9.sh` 要等放行标记 `canon-ready` 才构建。
+**第五批**（`s5.log`，在跑）：`desktop-first-run` 55 断言主题卡片 5 张；工作台现有六个主题加书房共 7 张，缩略图都在，断言已改（`8d88f4513`），并进 `s10.log` 复跑。
+
+**单测与类型检查**（`e858d12ff`）：应用类型检查通过；canon 整套 440 条过 439 条，`EntryRichInput` 里“选计算后按 Esc 取消”一条失败，单独重跑这个文件 55 条全过；组件本分支没动，按忙时的时序失败处理。
+
+**还在跑或排队的**（都在 `/tmp/claude-t13/`，按这个顺序）：`s5.log`（markdown-comments、desktop-first-run）→ `s6.log` → `s7.log` → `s8.log` → `s9.log`（重新构建后复跑第三批的失败项）→ `s10.log`（复跑第四批改过的六条与第五批首次引导那条；Lab 用例直接读源码，跑着时不改源码）。
 
 **e2e 第二轮**（`r1.log`，跑的是 376px 那一版）：117 过 7 败。`workbench-titlebar`、`desktop-frame`、`bots-chat` 全过，和后来的改动无关，没有再排。章名被截断两条、没算 1px 软边两条、上面两处各一条，都已改；`workbench-shell` 845 是 Lab 页冷启动超时。
 
 ## 下一步
 
-1. `PanelView.vue` 与第四批的用例修改已写进分支：canon 单测与类型检查过了就提交，再 `touch /tmp/claude-t13/canon-ready`。之后依次看各批日志，按“产品缺陷、用例错、负载”归类，只重跑失败项。
+1. `canon-ready` 已放行，`s8.log` 跑完后 `s9.sh` 自己重新构建。依次看各批日志，按“产品缺陷、用例错、负载”归类，只重跑失败项。
 2. 机器空闲时单独量长文的帧率：`node /tmp/claude-t13/frames.mjs`，量的时候不跑别的。
 3. 起预览（`nbdev dev start --sample`，默认亮色），重拍关键截图和定稿对照，给开发者看。合入 master 前先请示。
