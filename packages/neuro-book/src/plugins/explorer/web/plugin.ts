@@ -156,6 +156,7 @@ export const explorerBrowserPlugin: PluginDefinition = {
                 follow: () => settings.get(followConversationSetting),
                 createStore: () => explorerStoreFor(bound).create(context, {storage, diagnostics}),
                 report,
+                recordFailure: (message) => diagnostics.record({level: "info", event: "explorer.operation-failed", message, source: {plugin: descriptor.id}}),
             });
             context.signal.addEventListener("abort", () => session.dispose(), {once: true});
             // 偏好记录的首读与视图代码的下载都在激活时开始，与工作台外壳的挂载同时进行；控制器仍等视图第一次挂上

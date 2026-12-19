@@ -1,5 +1,5 @@
 ---
-标签: [state:local, env:timer, env:portal]
+标签: [state:local, state:inject, env:timer, env:portal]
 别名: ["插图卡片", "Image Card"]
 ---
 
@@ -47,7 +47,7 @@ type MarkdownImageCardEmits = {
 
 没有插槽与 expose。可访问性：输入框是 `combobox`，列表是 `listbox`，行是 `option`（`aria-selected`），`aria-activedescendant` 指向高亮的行。
 
-`state:local`：输入、列表与状态、高亮的行、上传在途、选文件框开着、加载失败的缩略图。`env:timer`：输入的停手延迟（150ms）。`env:portal`：浮层传送到 `body`（`AnchoredPopover`）。
+`state:local`：输入、列表与状态、高亮的行、上传在途、选文件框开着、加载失败的缩略图。`state:inject`：经 `useText()` 取宿主的翻译端口，把列不出图的原因（`media` 按失败码给的文字引用）翻成当前语言；原文由 `media` 记诊断。`env:timer`：输入的停手延迟（150ms）。`env:portal`：浮层传送到 `body`（`AnchoredPopover`）。
 
 ## 不支持
 

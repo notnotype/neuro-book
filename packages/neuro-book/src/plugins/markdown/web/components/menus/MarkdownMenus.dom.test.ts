@@ -390,7 +390,7 @@ describe("插图卡片（输出 54、58）", () => {
         // 与真实的远程调用一样：被中止的请求不是挂着不回，而是立刻回一个 `cancelled` 失败。
         await open({find: (query, signal) => new Promise((resolve) => {
             pending.push({query, resolve: (name) => resolve({ok: true, value: {items: [{path: name, name}], truncated: false}})});
-            signal?.addEventListener("abort", () => resolve({ok: false, detail: "已取消"}), {once: true});
+            signal?.addEventListener("abort", () => resolve({ok: false, code: "cancelled", detail: "已取消"}), {once: true});
         })});
         await typeInto(query(), "林");
         await vi.waitFor(() => expect(pending.map((entry) => entry.query)).toEqual(["林"]));

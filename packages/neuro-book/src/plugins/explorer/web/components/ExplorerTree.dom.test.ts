@@ -9,6 +9,7 @@ import {mount} from "@vue/test-utils";
 import {describe, expect, it} from "vitest";
 
 import type {DirectoryEntry, Listing} from "nbook/plugins/files/shared/contracts";
+import {filesCatalogs} from "nbook/plugins/files/web/text";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import type {KeyOutcome} from "../controller";
@@ -22,7 +23,7 @@ const ROOTS: RootState[] = [
     {scheme: "user", address: "user://", kind: "local", group: "work", readOnly: false, focus: null, mounts: null, status: {kind: "live"}},
 ];
 
-const port = testTextPort("zh-CN", {"nbook.explorer": explorerCatalogs});
+const port = testTextPort("zh-CN", {"nbook.explorer": explorerCatalogs, "nbook.files": filesCatalogs});
 
 const loaded = (listing: Listing): DirectorySlot => ({listing, error: null, loading: false, stale: false});
 const file = (name: string): DirectoryEntry => ({name, kind: "file"});

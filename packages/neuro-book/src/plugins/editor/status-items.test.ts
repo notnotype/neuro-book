@@ -26,8 +26,11 @@ import type {EditorArea, EditorControlHandle, TextEditorBinding} from "./web/are
 import {editorStateValues} from "./web/state";
 import {CURSOR_ITEM, editorStatusItems, LANGUAGE_ITEM, UNSAVED_ITEM, WORD_COUNT_DELAY_MS, WORD_COUNT_ITEM} from "./web/status-items";
 import {CODE_EDITOR} from "./shared/contracts";
+import {editorText as editorRef} from "./shared/text";
 import {editorCatalogs} from "./web/text";
+import {filesCatalogs} from "nbook/plugins/files/web/text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
+import {filesFailureText} from "nbook/web/files-failure-text";
 
 /** 组的文本绑定（这些用例里的标签都是文本编辑器）；字节绑定或没有绑定为 null。 */
 const textBinding = (area: Pick<EditorArea, "binding">, groupId: string): TextEditorBinding | null => {
@@ -40,6 +43,7 @@ const textBinding = (area: Pick<EditorArea, "binding">, groupId: string): TextEd
 function editorText(locale: "zh-CN" | "en-US" = "zh-CN") {
     const engine = createHostTextEngine({locale, strict: true});
     engine.register("nbook.editor", editorCatalogs.catalogs, editorCatalogs.source);
+    engine.register("nbook.files", filesCatalogs.catalogs, filesCatalogs.source);
     return engine;
 }
 
@@ -127,7 +131,7 @@ describe("状态栏条目", () => {
             await chmod(scene.project, 0o755);
         }
         expect(items[UNSAVED_ITEM]!.state?.()).toBe("error");
-        expect(items[UNSAVED_ITEM]!.tooltip?.().split("\n")[0]).toStartWith("保存失败：b.md（");
+        expect(items[UNSAVED_ITEM]!.tooltip?.().split("\n")[0]).toBe(editorText().port.t(editorRef("status.failed", {path: "b.md", reason: editorText().port.t(filesFailureText("permission-denied"))})));
     });
 
     it("字数取活动文档当前的正文，frontmatter 不计；输入时停手到点才更新，期间反复求值不推迟它；英文界面写 words", async () => {

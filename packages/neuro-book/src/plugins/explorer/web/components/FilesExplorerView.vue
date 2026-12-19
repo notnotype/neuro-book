@@ -13,6 +13,7 @@ import type {MenuEntry} from "../menu";
 import {useRootLabel} from "../root-label";
 import {useExplorerText} from "../text";
 import type {FieldProblem} from "nbook/shared/store/problem";
+import FailureDetail from "nbook/ui/failure/FailureDetail.vue";
 import type {Modifiers, MotionNote, TreeKey} from "@notnotype/nb-tree";
 import type {Row} from "../tree/rows";
 import ExplorerFeedback from "./ExplorerFeedback.vue";
@@ -112,7 +113,7 @@ const problemText = computed(() => {
     const problem = props.problem;
     if (problem === null) return "";
     const key = problem.kind === "unread" ? "view.prefsUnread" : problem.kind === "protected" ? "view.prefsProtected" : "view.prefsUnsaved";
-    return text(key, {reason: problem.code});
+    return text(key);
 });
 
 const menuItems = computed((): ContextMenuItem[] => (props.menu?.entries ?? []).map((entry) => (entry.kind === "separator"
@@ -198,12 +199,14 @@ defineExpose({focusTree});
                 <button type="button" class="nb-ui-focus-ring rounded px-1.5 py-0.5 text-[var(--accent-text)] hover:bg-[var(--bg-hover)]" @click="emit('open-project')">{{ text("view.openProject") }}</button>
             </div>
             <div v-for="root in ended" :key="root.scheme" class="flex flex-wrap items-center gap-2 px-3 py-1.5 text-xs text-[var(--text-secondary)]" :data-explorer-ended="root.scheme" role="status">
-                <span class="min-w-0 break-words">{{ text("view.ended", {root: rootLabel(root.scheme, projectTitle), reason: root.reason}) }}</span>
+                <span class="min-w-0 break-words">{{ text("view.ended", {root: rootLabel(root.scheme, projectTitle)}) }}</span>
                 <button type="button" class="nb-ui-focus-ring rounded px-1.5 py-0.5 text-[var(--accent-text)] hover:bg-[var(--bg-hover)]" @click="emit('reconnect', root.scheme)">{{ text("view.reconnect") }}</button>
+                <FailureDetail :key="root.reason" :detail="root.reason" align="start" />
             </div>
             <div v-if="problem !== null" class="flex flex-wrap items-center gap-2 px-3 py-1.5 text-xs text-[var(--text-secondary)]" data-explorer-problem role="status">
                 <span class="min-w-0 break-words">{{ problemText }}</span>
                 <button v-if="problem.kind !== 'protected'" type="button" class="nb-ui-focus-ring rounded px-1.5 py-0.5 text-[var(--accent-text)] hover:bg-[var(--bg-hover)]" @click="emit('prefs-retry')">{{ text(problem.kind === "unread" ? "view.reload" : "view.retry") }}</button>
+                <FailureDetail :key="problem.code" :detail="problem.code" align="start" />
                 <button v-if="problem.kind === 'unsaved'" type="button" class="nb-ui-focus-ring rounded px-1.5 py-0.5 text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]" @click="emit('prefs-discard')">{{ text("view.discard") }}</button>
             </div>
         </div>

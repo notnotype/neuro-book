@@ -9,13 +9,14 @@ import type {ImageLocation} from "nbook/plugins/editor/shared/contracts";
 import type {FilesResult, FilesService, FindResult} from "nbook/plugins/files/shared/contracts";
 import type {UploadResult} from "nbook/plugins/files/shared/upload";
 import {createMemoryFiles} from "nbook/plugins/explorer/web/lab/memory-files";
+import {filesFailureText} from "nbook/web/files-failure-text";
 
 import {createMarkdownMedia, IMAGE_EXTENSIONS, MEDIA_LIST_LIMIT} from "./media";
 import type {MediaSources} from "./media";
 
 const CURRENT = "project://卷一/第一章.md";
 
-function setup(options: {readonly project?: ReadonlyArray<string | readonly [string, string]>; readonly bound?: boolean; readonly location?: ImageLocation; readonly folder?: string; readonly find?: MediaSources["find"]; readonly now?: Date} = {}) {
+function setup(options: {readonly project?: ReadonlyArray<string | readonly [string, string]>; readonly bound?: boolean; readonly location?: ImageLocation; readonly folder?: string; readonly find?: MediaSources["find"]; readonly report?: MediaSources["report"]; readonly now?: Date} = {}) {
     const memory = createMemoryFiles({project: options.project ?? [], user: []});
     const settings = {location: options.location ?? "folder" as ImageLocation, folder: options.folder ?? "插图"};
     const uploads: Array<{address: string; body: Blob | Uint8Array; options: unknown}> = [];
@@ -27,7 +28,7 @@ function setup(options: {readonly project?: ReadonlyArray<string | readonly [str
         },
         rawUrl: (address) => `/raw/${address.slice("project://".length)}`,
     };
-    const media = createMarkdownMedia({files, find: options.find ?? null, bound: options.bound ?? true, settings: {location: () => settings.location, folder: () => settings.folder}, ...(options.now === undefined ? {} : {now: () => options.now as Date})});
+    const media = createMarkdownMedia({files, find: options.find ?? null, bound: options.bound ?? true, settings: {location: () => settings.location, folder: () => settings.folder}, ...(options.report === undefined ? {} : {report: options.report}), ...(options.now === undefined ? {} : {now: () => options.now as Date})});
     return {media, settings, uploads, memory};
 }
 
@@ -120,8 +121,7 @@ describe("recent：存放目录里的图（输出 54）", () => {
         expect(await setup({bound: false, project: [["插图/a.png", ""]]}).media.recent(CURRENT)).toEqual({ok: true, images: [], truncated: false});
         expect(await setup({project: [["插图/a.png", ""]]}).media.recent("user://笔记.md")).toEqual({ok: true, images: [], truncated: false});
         // 存放目录是个文件：读目录失败，原因交给卡片显示。
-        const blocked = await setup({project: [["插图", "我是文件"]]}).media.recent(CURRENT);
-        expect(blocked.ok).toBe(false);
+        expect(await setup({project: [["插图", "我是文件"]]}).media.recent(CURRENT)).toEqual({ok: false, reason: filesFailureText("not-a-directory")});
     });
 });
 
@@ -142,8 +142,10 @@ describe("find：按名字在整部作品里找（输出 54）", () => {
     it("没有绑定作品、没有 find：空；find 失败：给原因", async () => {
         expect(await setup({bound: false, find: found({items: [{path: "a.png", name: "a.png"}], truncated: false})}).media.find("a")).toEqual({ok: true, images: [], truncated: false});
         expect(await setup().media.find("a")).toEqual({ok: true, images: [], truncated: false});
-        const failing = setup({find: () => Promise.resolve({ok: false, code: "io-failed", detail: "读不了"})});
-        expect(await failing.media.find("a")).toEqual({ok: false, detail: "读不了"});
+        const reports: string[] = [];
+        const failing = setup({find: () => Promise.resolve({ok: false, code: "io-failed", detail: "读不了"}), report: (message) => void reports.push(message)});
+        expect(await failing.media.find("a")).toEqual({ok: false, reason: filesFailureText("io-failed")});
+        expect(reports).toEqual([expect.stringContaining("io-failed: 读不了")]);
     });
 });
 

@@ -8,10 +8,13 @@
 
 import type {InjectionKey} from "vue";
 
+import type {Text} from "@notnotype/nb-ui/text";
+
 import {imageDirectory} from "nbook/plugins/editor/shared/contracts";
 import type {ImageLocation} from "nbook/plugins/editor/shared/contracts";
 import type {FilesService, FindResult} from "nbook/plugins/files/shared/contracts";
 import type {UploadResult} from "nbook/plugins/files/shared/upload";
+import {filesFailureText} from "nbook/web/files-failure-text";
 
 /** 插图卡片一次列出的图片数。 */
 export const MEDIA_LIST_LIMIT = 12;
@@ -30,7 +33,8 @@ export interface MediaImage {
 
 export type MediaListing =
     | {readonly ok: true; readonly images: readonly MediaImage[]; readonly truncated: boolean}
-    | {readonly ok: false; readonly detail: string};
+    /** `reason` 按失败码写给用户；卡片放不下“详情”，原文经 `MediaSources.report` 记诊断。 */
+    | {readonly ok: false; readonly reason: Text};
 
 export interface MarkdownMedia {
     /** 窗口有没有绑定作品：没有时上传不可用、列表为空。 */
@@ -55,10 +59,12 @@ export const markdownMediaKey: InjectionKey<MarkdownMedia> = Symbol("nbook.markd
 
 export interface MediaSources {
     readonly files: Pick<FilesService, "list" | "upload" | "rawUrl">;
-    /** 远程 `find`（失败只留说明）；没有绑定作品时为 null。 */
-    readonly find: ((input: {query: string; limit: number; extensions: readonly string[]}, options: {signal?: AbortSignal}) => Promise<{readonly ok: true; readonly value: FindResult} | {readonly ok: false; readonly detail: string}>) | null;
+    /** 远程 `find`；没有绑定作品时为 null。 */
+    readonly find: ((input: {query: string; limit: number; extensions: readonly string[]}, options: {signal?: AbortSignal}) => Promise<{readonly ok: true; readonly value: FindResult} | {readonly ok: false; readonly code: string; readonly detail: string}>) | null;
     readonly bound: boolean;
     readonly settings: {location(): ImageLocation; folder(): string};
+    /** 列不出、找不成时记诊断的原文。 */
+    readonly report?: (message: string) => void;
     /** 本机时间；测试注入。 */
     readonly now?: () => Date;
 }
@@ -79,6 +85,10 @@ const hasImageExtension = (name: string): boolean => {
 
 export function createMarkdownMedia(sources: MediaSources): MarkdownMedia {
     const now = sources.now ?? (() => new Date());
+    const failed = (what: string, failure: {readonly code: string; readonly detail: string}): MediaListing => {
+        if (failure.code !== "cancelled") sources.report?.(`${what} failed: ${failure.code}: ${failure.detail}`);
+        return {ok: false, reason: filesFailureText(failure.code)};
+    };
     const addressIn = (directory: string, name: string): string => `project://${directory === "" ? "" : `${directory}/`}${name}`;
     const destination = (currentAddress: string | null, fileName: string): string | null => {
         if (!sources.bound) return null;
@@ -107,14 +117,14 @@ export function createMarkdownMedia(sources: MediaSources): MarkdownMedia {
             if (directory === null) return {ok: true, images: [], truncated: false};
             const listed = await sources.files.list(directory === "" ? "project://" : `project://${directory}`, options?.signal === undefined ? undefined : {signal: options.signal});
             // 存放目录还没建出来（第一次粘贴时才建）不是错误。
-            if (!listed.ok) return listed.code === "not-found" ? {ok: true, images: [], truncated: false} : {ok: false, detail: listed.detail};
+            if (!listed.ok) return listed.code === "not-found" ? {ok: true, images: [], truncated: false} : failed("Listing the image folder", listed);
             const names = listed.value.entries.filter((entry) => entry.kind === "file" && hasImageExtension(entry.name)).map((entry) => entry.name).sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
             return {ok: true, images: names.slice(0, MEDIA_LIST_LIMIT).map((name) => ({address: addressIn(directory, name), name, directory})), truncated: names.length > MEDIA_LIST_LIMIT};
         },
         find: async (query, options) => {
             if (!sources.bound || sources.find === null) return {ok: true, images: [], truncated: false};
             const found = await sources.find({query, limit: MEDIA_LIST_LIMIT, extensions: IMAGE_EXTENSIONS}, options?.signal === undefined ? {} : {signal: options.signal});
-            if (!found.ok) return {ok: false, detail: found.detail};
+            if (!found.ok) return failed("Finding images", found);
             return {ok: true, images: found.value.items.map((item) => ({address: `project://${item.path}`, name: item.name, directory: directoryOf(item.path)})), truncated: found.value.truncated};
         },
         thumbnail: (address) => (sources.bound ? sources.files.rawUrl(address) : null),

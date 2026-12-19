@@ -12,9 +12,13 @@ import {afterEach, describe, expect, it} from "vitest";
 
 import {TEXT_PORT_KEY} from "@notnotype/nb-ui/text-port";
 
+import {filesCatalogs} from "nbook/plugins/files/web/text";
+import type {Text} from "@notnotype/nb-ui/text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
 import type {CloseChoice, CloseDialog, EditorArea, WindowCloseChoice, WindowCloseDialog} from "../area";
+import {editorText} from "../../shared/text";
+import {saveFailureText} from "../documents/save-outcome";
 import {editorCatalogs} from "../text";
 import EditorHost from "./EditorHost.vue";
 
@@ -46,9 +50,10 @@ function fakeArea() {
     };
     const text = createHostTextEngine({locale: "zh-CN", strict: true});
     text.register("nbook.editor", editorCatalogs.catalogs, editorCatalogs.source);
+    text.register("nbook.files", filesCatalogs.catalogs, filesCatalogs.source);
     const wrapper = mount(EditorHost, {props: {area: area as unknown as EditorArea}, attachTo: document.body, global: {provide: {[TEXT_PORT_KEY as symbol]: text.port}}});
     cleanups.push(() => wrapper.unmount());
-    return {area, answers};
+    return {area, answers, text: (value: Text): string => text.port.t(value)};
 }
 
 const buttonsIn = (selector: string): string[] => [...document.body.querySelectorAll<HTMLButtonElement>(`${selector} button`)].map((button) => button.textContent?.trim() ?? "");
@@ -61,7 +66,7 @@ const askTab = (area: ReturnType<typeof fakeArea>["area"], saveable = true) => {
     area.dialog.value = {address: "project://notes/a.md", saveable};
 };
 const askWindow = (area: ReturnType<typeof fakeArea>["area"], value: Partial<WindowCloseDialog> = {}) => {
-    area.windowDialog.value = {kind: "ask", documents: [{path: "project://notes/a.md", problem: null, conflict: false}], more: 0, saveable: true, ...value};
+    area.windowDialog.value = {kind: "ask", documents: [{path: "project://notes/a.md", problem: null, conflict: false}], unconfirmed: false, more: 0, saveable: true, ...value};
 };
 
 describe("EditorHost：关标签的询问", () => {
@@ -121,15 +126,22 @@ describe("EditorHost：关窗的询问", () => {
     });
 
     it("有写不出或冲突的文档时没有“全部保存”；全部保存之后仍有失败，换成失败说明，只有“知道了”，点它答取消", async () => {
-        const {area, answers} = fakeArea();
+        const {area, answers, text} = fakeArea();
         askWindow(area, {saveable: false, documents: [{path: "project://notes/a.md", problem: null, conflict: true}]});
         await waitUntil("询问出现", () => buttonsIn("[data-editor-window-close-dialog]").length === 2);
         expect(buttonsIn("[data-editor-window-close-dialog]")).toEqual(["取消", "不保存"]);
         expect(document.body.querySelector("[data-editor-window-close-files]")?.textContent).toContain("与磁盘上的版本冲突");
 
-        askWindow(area, {kind: "failed", saveable: false, documents: [{path: "project://notes/a.md", problem: "磁盘已满", conflict: false}]});
+        askWindow(area, {kind: "failed", saveable: false, documents: [{path: "project://notes/a.md", problem: "permission-denied", conflict: false}]});
         await waitUntil("换成失败说明", () => buttonsIn("[data-editor-window-close-dialog]").join() === "知道了");
-        expect(document.body.querySelector("[data-editor-window-close-files]")?.textContent).toContain("磁盘已满");
+        expect(document.body.querySelector("[data-editor-window-close-files]")?.textContent).toContain(text(saveFailureText("permission-denied")));
+        const failedBody = document.body.querySelector("[data-editor-window-close-dialog] p")?.textContent;
+        // 结果没确认：说明换一句，那一行不说保存失败、也不露出码。
+        askWindow(area, {kind: "failed", saveable: false, unconfirmed: true, documents: [{path: "project://notes/a.md", problem: "unknown-outcome", conflict: false}]});
+        await waitUntil("换成没有确认", () => document.body.querySelector("[data-editor-window-close-dialog] p")?.textContent !== failedBody);
+        const line = document.body.querySelector("[data-editor-window-close-files]")?.textContent;
+        expect(line).toContain(text(editorText("status.unconfirmed", {path: "notes/a.md"})));
+        expect(line).not.toContain("unknown-outcome");
         press("[data-editor-window-close-dialog]", "知道了");
         await waitUntil("答复", () => answers.length === 1);
         expect(answers).toEqual(["cancel"]);

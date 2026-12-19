@@ -35,6 +35,7 @@ import EditorGroupHead from "nbook/plugins/editor/web/components/EditorGroupHead
 import EditorHost from "nbook/plugins/editor/web/components/EditorHost.vue";
 import type {EditorState} from "nbook/plugins/editor/web/editor-registry";
 import {editorCatalogs} from "nbook/plugins/editor/web/text";
+import {filesCatalogs} from "nbook/plugins/files/web/text";
 import {explorerCatalogs} from "nbook/plugins/explorer/web/text";
 import {nbookMarkdownHost} from "nbook/plugins/markdown/web/host";
 import {createMarkdownMedia, markdownMediaKey} from "nbook/plugins/markdown/web/media";
@@ -109,6 +110,7 @@ const record = useLabEventSink();
 // ── 文字：桌上的零件共用一个端口，登记各自插件的目录（Lab 窗口的端口里没有它们）──
 const engine = createHostTextEngine({locale: "zh-CN"});
 engine.register("nbook.editor", editorCatalogs.catalogs, editorCatalogs.source);
+engine.register("nbook.files", filesCatalogs.catalogs, filesCatalogs.source);
 engine.register("nbook.markdown", markdownCatalogs.catalogs, markdownCatalogs.source);
 engine.register("nbook.explorer", explorerCatalogs.catalogs, explorerCatalogs.source);
 engine.register("nbook.agent", agentCatalogs.catalogs, agentCatalogs.source);

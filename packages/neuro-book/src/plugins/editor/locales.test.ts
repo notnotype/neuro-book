@@ -69,7 +69,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "banner.keep": {"zh-CN": "保留本视图的内容", "en-US": "Keep This View's Text"},
     "banner.deleted": {"zh-CN": "文件已被删除。保存会在原位置重新创建它。", "en-US": "The file was deleted. Saving recreates it at the same place."},
     "banner.deletedClean": {"zh-CN": "文件已被删除。", "en-US": "The file was deleted."},
-    "banner.ended": {"zh-CN": "文件服务已结束（{reason}），不能保存。", "en-US": "The file service ended ({reason}); saving is not possible."},
+    "banner.ended": {"zh-CN": "文件服务已停止，不能保存。", "en-US": "The file service has stopped; saving is not possible."},
     "banner.saveFailed": {"zh-CN": "保存失败：{reason}", "en-US": "Save failed: {reason}"},
     "banner.saveUnknown": {"zh-CN": "保存的结果未知，正在核对磁盘。", "en-US": "The save outcome is unknown; checking the disk."},
     "area.dismiss": {"zh-CN": "关闭提示", "en-US": "Dismiss"},
@@ -160,6 +160,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "status.unsaved": {"zh-CN": "未保存 {count} 个", "en-US": "{count} unsaved"},
     "status.saving": {"zh-CN": "正在保存", "en-US": "Saving"},
     "status.failed": {"zh-CN": "保存失败：{path}（{reason}）", "en-US": "Save failed: {path} ({reason})"},
+    "status.unconfirmed": {"zh-CN": "不确定有没有保存成：{path}（请先核对）", "en-US": "May or may not have been saved: {path} (check it first)"},
     "status.more": {"zh-CN": "等 {count} 个", "en-US": "and {count} more"},
     "status.words": {"zh-CN": "{count} 字", "en-US": "{count} words"},
     "status.cursor": {"zh-CN": "第 {line} 行，第 {column} 列", "en-US": "Ln {line}, Col {column}"},
@@ -219,6 +220,8 @@ const RUNTIME: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-U
     "menus.imageCardUrlOnly": {"zh-CN": "粘贴图片网址即可插入", "en-US": "Paste an image URL to insert it"},
     "menus.imageCardNoPreview": {"zh-CN": "无法预览", "en-US": "No preview"},
     "windowCloseDialog.failedBody": {"zh-CN": "下面的文件没能保存，窗口没有关闭：", "en-US": "These files couldn't be saved, so the window stays open:"},
+    "windowCloseDialog.unconfirmedTitle": {"zh-CN": "有文件的保存结果没有确认", "en-US": "Some saves weren't confirmed"},
+    "windowCloseDialog.unconfirmedBody": {"zh-CN": "下面的文件没有保存或没有确认，窗口没有关闭，请先核对：", "en-US": "These files weren't saved or weren't confirmed, so the window stays open; check them first:"},
     "windowCloseDialog.saveAll": {"zh-CN": "全部保存", "en-US": "Save All"},
     "windowCloseDialog.discard": {"zh-CN": "不保存", "en-US": "Don't Save"},
     "windowCloseDialog.cancel": {"zh-CN": "取消", "en-US": "Cancel"},
@@ -357,8 +360,8 @@ const RUNTIME: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-U
     "state.toolbarVisible.reason": {"zh-CN": "工具栏没有打开", "en-US": "The toolbar is hidden"},
     "state.hasComments.reason": {"zh-CN": "当前编辑器没有批注页边", "en-US": "The active editor has no comment margin"},
     "notice.lastEditMissing": {"zh-CN": "上次编辑的片段已不在原处：{address}", "en-US": "The passage you last edited is no longer where it was: {address}"},
-    "notice.unresolved": {"zh-CN": "有未裁决的输入：先在组顶部选择采用当前正文或保留本视图的内容", "en-US": "This view has unresolved input: first choose Use Current Text or Keep This View's Text at the top of the group"},
-    "notice.unrepresentable": {"zh-CN": "这个视图有一块写不回 Markdown：先在组顶部定位并修改它，或采用当前正文", "en-US": "A block in this view cannot be written back as Markdown: first use Show Block at the top of the group and change it, or choose Use Current Text"},
+    "notice.unresolved": {"zh-CN": "有未裁决的输入：先在编辑区底部的提示里选择采用当前正文或保留本视图的内容", "en-US": "This view has unresolved input: first choose Use Current Text or Keep This View's Text in the message at the bottom of the editor"},
+    "notice.unrepresentable": {"zh-CN": "这个视图有一块写不回 Markdown：先在编辑区底部的提示里定位并修改它，或采用当前正文", "en-US": "A block in this view cannot be written back as Markdown: first use Show Block in the message at the bottom of the editor and change it, or choose Use Current Text"},
     "notice.continueOutsideProject": {"zh-CN": "不能打开 {address}：继续写作只能打开项目里的文件", "en-US": "Cannot open {address}: only files in the project can be opened to continue writing"},
     "refusal.currentUnresolved": {"zh-CN": "当前视图有未裁决的输入", "en-US": "The current view has unresolved input"},
     "refusal.currentUnrepresentable": {"zh-CN": "当前视图有一块写不回 Markdown", "en-US": "A block in the current view cannot be written back as Markdown"},
@@ -368,10 +371,15 @@ const RUNTIME: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-U
     "refusal.unsavedBeforeBytes": {"zh-CN": "有未保存的修改：先保存或放弃修改，再换成按字节显示的编辑器", "en-US": "There are unsaved changes: save or discard them before switching to an editor that shows bytes"},
     "refusal.batchRunning": {"zh-CN": "正在关闭编辑器", "en-US": "Editors are already being closed"},
     "refusal.batchCancelled": {"zh-CN": "关了 {count} 个，在 {address} 处取消", "en-US": "Closed {count} editors, cancelled at {address}"},
-    "refusal.batchSaveFailed": {"zh-CN": "关了 {count} 个，{address} 保存失败", "en-US": "Closed {count} editors; saving {address} failed"},
+    "refusal.batchSaveFailed": {"zh-CN": "关了 {count} 个，{address} 没有保存，停在这里", "en-US": "Closed {count} editors and stopped: {address} was not saved"},
+    "refusal.batchSaveUnknown": {"zh-CN": "关了 {count} 个，不确定 {address} 有没有保存成，请先核对", "en-US": "Closed {count} editors; {address} may or may not have been saved, so check it first"},
+    "refusal.saveAllFailed": {"zh-CN": "{count} 个文件没有保存", "en-US": "{count} files were not saved"},
+    "refusal.saveAllUnknown": {"zh-CN": "{count} 个文件的保存结果没有确认，请先核对", "en-US": "The saves of {count} files were not confirmed; check them first"},
+    "refusal.saveAllMixed": {"zh-CN": "部分文件的保存结果没有确认，请先核对：没有确认的 {unknown} 个，没有保存的 {failed} 个", "en-US": "Some saves were not confirmed; check them first. Not confirmed: {unknown}, not saved: {failed}"},
     "refusal.tabClosed": {"zh-CN": "标签已关闭", "en-US": "The tab is closed"},
     "refusal.groupClosed": {"zh-CN": "编辑组已关闭", "en-US": "The editor group is closed"},
-    "refusal.saveFailed": {"zh-CN": "保存失败", "en-US": "Save failed"},
+    "refusal.notSaved": {"zh-CN": "没有保存，标签还开着", "en-US": "It was not saved, so the tab is still open"},
+    "refusal.saveUnknown": {"zh-CN": "不确定有没有保存成，标签还开着，请先核对", "en-US": "It may or may not have been saved, so the tab is still open; check it first"},
     "refusal.cancelled": {"zh-CN": "已取消", "en-US": "Cancelled"},
     "refusal.samePlace": {"zh-CN": "位置没有变化", "en-US": "The position did not change"},
     "refusal.pageAddress": {"zh-CN": "页面用 nbook.editor.open-page 打开", "en-US": "Pages are opened with nbook.editor.open-page"},
@@ -387,14 +395,22 @@ const RUNTIME: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-U
     "refusal.noActiveFileTab": {"zh-CN": "没有活动的文件标签", "en-US": "There is no active file tab"},
     "refusal.noActiveDocument": {"zh-CN": "没有活动文档", "en-US": "There is no active document"},
     "refusal.pageCommitFailed": {"zh-CN": "这个页面没有保存成功", "en-US": "This page could not be saved"},
-    "refusal.saveUnrepresentable": {"zh-CN": "有视图写不回 Markdown，没有保存：先在组顶部定位并修改，或采用当前正文", "en-US": "A view cannot be written back as Markdown, so nothing was saved: first use Show Block at the top of the group and change it, or choose Use Current Text"},
+    "saveFailures.closed": {"zh-CN": "文件已经关闭", "en-US": "the file is already closed"},
+    "saveFailures.unresolved": {"zh-CN": "有未裁决的输入：先在编辑区底部的提示里选择采用当前正文或保留本视图的内容", "en-US": "a view has unresolved input: first choose Use Current Text or Keep This View's Text in the message at the bottom of the editor"},
+    "saveFailures.unrepresentable": {"zh-CN": "有视图写不回 Markdown，没有保存：先在编辑区底部的提示里定位并修改，或采用当前正文", "en-US": "A view cannot be written back as Markdown, so nothing was saved: first use Show Block in the message at the bottom of the editor and change it, or choose Use Current Text"},
+    "saveFailures.conflict": {"zh-CN": "磁盘上的文件已被修改，没有写入：到这份文档上选重新载入或覆盖", "en-US": "the file changed on disk, so nothing was written: choose Reload or Overwrite in that document"},
+    "saveFailures.ended": {"zh-CN": "文件服务已停止，不能保存", "en-US": "the file service has stopped, so it cannot be saved"},
+    "saveFailures.not-ready": {"zh-CN": "文件还没有读完", "en-US": "the file has not finished loading"},
+    "saveFailures.exists": {"zh-CN": "原位置已经有了一个同名的文件，没有覆盖它", "en-US": "a file with the same name is already there and was not overwritten"},
+    "saveFailures.not-written": {"zh-CN": "核对过磁盘，没有写进去", "en-US": "checked the disk: it was not written"},
+    "document.serviceStopped": {"zh-CN": "文件服务已停止", "en-US": "the file service has stopped"},
     "refusal.noEditor": {"zh-CN": "没有编辑器 {editor}", "en-US": "There is no editor {editor}"},
     "refusal.editorCannotOpen": {"zh-CN": "编辑器 {editor} 不能打开 {name}", "en-US": "Editor {editor} cannot open {name}"},
     "refusal.notReady": {"zh-CN": "编辑器尚未就绪", "en-US": "The editor is not ready yet"},
     "refusal.pageNoPath": {"zh-CN": "页面标签没有路径", "en-US": "Page tabs have no path"},
     "refusal.noClipboard": {"zh-CN": "剪贴板不可用", "en-US": "The clipboard is not available"},
-    "refusal.realPathFailed": {"zh-CN": "取不到 {address} 的绝对路径：{code}", "en-US": "Cannot get the absolute path of {address}: {code}"},
-    "refusal.clipboardFailed": {"zh-CN": "写剪贴板失败：{message}", "en-US": "Writing to the clipboard failed: {message}"},
+    "refusal.realPathFailed": {"zh-CN": "取不到 {address} 的绝对路径", "en-US": "Cannot get the absolute path of {address}"},
+    "refusal.clipboardFailed": {"zh-CN": "没能写进剪贴板", "en-US": "Could not write to the clipboard"},
     "refusal.undoUnsupported": {"zh-CN": "当前编辑器不支持撤销", "en-US": "The current editor does not support undo"},
     "refusal.redoUnsupported": {"zh-CN": "当前编辑器不支持重做", "en-US": "The current editor does not support redo"},
     "refusal.noPage": {"zh-CN": "没有页面 {id}，或贡献它的插件还没就绪", "en-US": "There is no page {id}, or the plugin that provides it is not ready yet"},
@@ -418,7 +434,10 @@ const RUNTIME: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-U
 /** 运行期数量键英文的单数形（`RUNTIME` 里写的是复数形）。 */
 const RUNTIME_ONE: Readonly<Record<string, string>> = {
     "refusal.batchCancelled_one": "Closed {count} editor, cancelled at {address}",
-    "refusal.batchSaveFailed_one": "Closed {count} editor; saving {address} failed",
+    "refusal.batchSaveFailed_one": "Closed {count} editor and stopped: {address} was not saved",
+    "refusal.batchSaveUnknown_one": "Closed {count} editor; {address} may or may not have been saved, so check it first",
+    "refusal.saveAllFailed_one": "{count} file was not saved",
+    "refusal.saveAllUnknown_one": "The save of {count} file was not confirmed; check it first",
 };
 
 /**
@@ -439,7 +458,7 @@ const CATALOGS = {"zh-CN": zhCN, "en-US": enUS} as const;
 /** 旧代码里先按界面语言格式化成字符串再填的数字参数，迁移后由 `{{name, number}}` 格式化。 */
 const NUMBER_KEYS: ReadonlySet<string> = new Set(["status.unsaved", "status.more", "status.words", "status.cursor"]);
 /** 数量键（带 `count` 参数、按复数选形）。 */
-const PLURAL_KEYS = ["status.unsaved", "status.more", "status.words", "refusal.batchCancelled", "refusal.batchSaveFailed"];
+const PLURAL_KEYS = ["status.unsaved", "status.more", "status.words", "refusal.batchCancelled", "refusal.batchSaveFailed", "refusal.batchSaveUnknown", "refusal.saveAllFailed", "refusal.saveAllUnknown"];
 
 /** 复数形 `<键>_<类别>` 归到 `<键>`。 */
 const baseKey = (key: string): string => key.replace(/_(?:zero|one|two|few|many|other)$/u, "");
@@ -483,9 +502,9 @@ describe("nbook.editor 的目录", () => {
         const en = testTextPort("en-US", {"nbook.editor": editorCatalogs});
         expect(en.t(editorText("refusal.batchCancelled", {count: 1, address: "project://a.md"}))).toBe("Closed 1 editor, cancelled at project://a.md");
         expect(en.t(editorText("refusal.batchCancelled", {count: 2, address: "project://a.md"}))).toBe("Closed 2 editors, cancelled at project://a.md");
-        expect(en.t(editorText("refusal.batchSaveFailed", {count: 0, address: "project://a.md"}))).toBe("Closed 0 editors; saving project://a.md failed");
+        expect(en.t(editorText("refusal.batchSaveFailed", {count: 0, address: "project://a.md"}))).toBe("Closed 0 editors and stopped: project://a.md was not saved");
         expect(zh.t(editorText("refusal.batchCancelled", {count: 1, address: "project://a.md"}))).toBe("关了 1 个，在 project://a.md 处取消");
-        expect(zh.t(editorText("refusal.batchSaveFailed", {count: 2, address: "project://a.md"}))).toBe("关了 2 个，project://a.md 保存失败");
+        expect(zh.t(editorText("refusal.batchSaveFailed", {count: 2, address: "project://a.md"}))).toBe("关了 2 个，project://a.md 没有保存，停在这里");
     });
 
     it("文字引用的命名空间就是插件 id", () => {

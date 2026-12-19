@@ -74,6 +74,8 @@ export interface TreeModelOptions {
     readonly onPathsChanged?: (changes: PathChanges) => void;
     /** 监听者里抛出的异常等意外：交给诊断。 */
     readonly report: (error: unknown) => void;
+    /** 预期之内的失败（名字被拒、目录列不出）的码与原文：界面上只写得下原因，原文记进诊断。`report` 只收意外的错误。 */
+    readonly recordFailure?: (message: string) => void;
 }
 
 export interface TreeModel {
@@ -252,7 +254,10 @@ export function createTreeModel(options: TreeModelOptions): TreeModel {
                 // 在途期间已经变了（例如子目录改了名、展开已改写到新地址）：旧快照不能证明谁不在了，等重列的结果再修剪。
                 if (!owner.dirty) prune(address, result.value.listing);
             } else {
+                const before = owner.error;
                 owner.error = {code: result.code, detail: result.detail};
+                // 行上只写得下原因，原文记诊断。目录会反复重列，同一个失败只记一次；不在了的原文没有更多可说。
+                if (result.code !== "not-found" && (before?.code !== result.code || before.detail !== result.detail)) options.recordFailure?.(`listing ${address} failed: ${result.code}: ${result.detail}`);
             }
             const again = owner.dirty;
             owner.dirty = false;
