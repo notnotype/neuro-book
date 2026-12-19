@@ -124,16 +124,17 @@ export class AccountClient {
     }
 
     /**
-     * 回调路由调用：校验 `state`，用授权码换令牌，验 id_token，取用户信息，存盘。结果记在 `status().lastError`，不抛。
+     * 回调路由调用：校验 `state`，用授权码换令牌，验 id_token，取用户信息，存盘。失败原因记在 `status().lastError`，不抛；返回值只说
+     * 这一次有没有存下会话（回调完成页据此说成功还是没完成，不回显任何参数）。
      * `state` 对不上（含已用过、已过期、已取消）时不动进行中的登录：别人伪造的回调不能打断你正在进行的那一次。
      */
-    async complete(params: URLSearchParams): Promise<void> {
+    async complete(params: URLSearchParams): Promise<boolean> {
         const pending = this.#pending;
         const state = params.get("state");
         if (pending === null || state === null || state !== pending.state || pending.expiresAt <= this.#options.now()) {
             if (pending !== null && pending.expiresAt <= this.#options.now()) this.#pending = null;
             this.#lastError = "state-mismatch";
-            return;
+            return false;
         }
         // state 一旦对上就只能用这一次：同一个回调再来一遍，下一次进来时 pending 已经没了。
         this.#pending = null;
@@ -141,30 +142,32 @@ export class AccountClient {
             const denied = params.get("error");
             if (denied !== null) {
                 this.#lastError = denied === "access_denied" ? "access-denied" : "authorization-failed";
-                return;
+                return false;
             }
             // RFC 9207：带了 iss 就必须等于签发者（防授权服务混淆）。
             const iss = params.get("iss");
             if (iss !== null && iss !== pending.discovery.issuer) {
                 this.#lastError = "issuer-mismatch";
-                return;
+                return false;
             }
             const code = params.get("code");
             if (code === null || code === "") {
                 this.#lastError = "authorization-failed";
-                return;
+                return false;
             }
             const config = this.#configured();
             if (config === null || config.issuer !== pending.discovery.issuer) {
                 this.#lastError = "not-configured";
-                return;
+                return false;
             }
             const session = await this.#exchange(config, pending, code);
             await this.#options.save({skipped: false, session});
             this.#lastError = null;
+            return true;
         } catch (error) {
             this.#lastError = error instanceof AccountFailure ? error.code : "network";
             this.#options.record({level: "warn", event: "account.login-failed", message: `登录没有完成：${this.#lastError}`, data: {detail: error instanceof Error ? error.message : String(error)}});
+            return false;
         }
     }
 

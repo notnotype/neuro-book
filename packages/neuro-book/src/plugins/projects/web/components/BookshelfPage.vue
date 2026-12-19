@@ -40,7 +40,9 @@ const props = withDefaults(defineProps<{
     settingsOpen?: boolean;
     /** 叠在案头看板娘上的贡献组件（`projects.desk`）；没有为 null。 */
     companion?: Component | null;
-}>(), {error: "", settingsOpen: false, companion: null, sample: false, sampleBusy: false});
+    /** 右上角的账号头像位（`projects.account`）；没有为 null，画一枚不可点的占位。 */
+    account?: Component | null;
+}>(), {error: "", settingsOpen: false, companion: null, account: null, sample: false, sampleBusy: false});
 
 const emit = defineEmits<{
     (event: "update:view", view: ShelfView): void;
@@ -129,8 +131,9 @@ defineExpose({focusShelf});
                         data-shelf-settings
                         @click="emit('open-settings')"
                     />
-                    <!-- 头像只预留位置：没有个人资料之前不是入口，不可点（外壳规范：不以可操作的假入口呈现）。 -->
-                    <span class="bookshelf-page__avatar" :title="text('bookshelfPage.profile')" aria-hidden="true"><span class="i-lucide-user-round"></span></span>
+                    <component :is="account" v-if="account !== null" />
+                    <!-- 没有账号插件贡献头像位时只留一枚占位：不是入口，不可点（外壳规范：不以可操作的假入口呈现）。 -->
+                    <span v-else class="bookshelf-page__avatar" :title="text('bookshelfPage.profile')" aria-hidden="true"><span class="i-lucide-user-round"></span></span>
                 </div>
             </header>
 

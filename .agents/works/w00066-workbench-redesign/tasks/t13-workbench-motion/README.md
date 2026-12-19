@@ -15,7 +15,7 @@ updated: 2026-12-19
 
 ## 当前状态
 
-2026-12-19 按协调者要求停在安全点，等额度重置后续跑。代码在分支 `notnotype/w66-t13-workbench-motion`，提交 `d0475e2fd`，未合入、未推送，工作树干净，没有残留进程。
+动画代码在分支 `notnotype/w66-t13-workbench-motion` 的 `d0475e2fd`，未合入、未推送。t14 在同一分支上接着做，收尾检查并到 t14 一起跑，进度看 [t14 记录](../t14-t14-workbench-home-impl/README.md)。下表是 `d0475e2fd` 当时的样子，其中“换标签”“开、关标签”两行已被 t14 的叠页标签取代。
 
 改了的切换：
 
@@ -45,11 +45,10 @@ updated: 2026-12-19
 
 ## 下一步
 
-还没跑完的检查：
+原来没跑完的检查，到 2026-12-19 19:57 的情况：
 
-1. 重跑新 e2e 第 4 条（减弱动效）。首跑失败在最后一步：用例在收起动画开始前就调了收尾，60 秒的慢速淡出没结束。这是从代码推断的原因；用例已改，未重跑。过滤词要写 `'e2e/workbench-motion\.e2e\.ts'`，只写 `workbench-motion` 会匹配到工作树目录名、选中全部 120 个文件。产物已构建，产品源码不改就不用重建。
-2. 受影响的既有 e2e，每批不超过 8 个文件：`editor-area`、`editor-autosave`、`markdown-editing`、`settings`、`lab-tab-strip`、`workbench-views`、`workbench-scenes`、`themes`。
-3. nb-ui 与 nb-workbench-layout 的 typecheck，`packages/neuro-book` 的 `src/architecture.test.ts`。
-4. 在真实页面看未保存圆点、减弱动效；过 UI Skill 的固定检查项，含明暗两色与 390 宽。
-5. 机器空闲时量约 10 万字正文的帧率：切标签、开关排版工具条、收起与展开侧栏，各与动效归零对照，并记下当时负载。脚本在 `/tmp/claude-t13/frames.mjs`，未运行过。
-6. 按结果修正并提交，再回报协调者。
+1. 减弱动效的 e2e：`workbench-motion.e2e.ts` 随 t14 重写了标签部分，全部通过。
+2. 受影响的既有 e2e：`editor-area`、`editor-autosave`、`markdown-editing`、`lab-tab-strip`、`themes` 跑过，失败都在 t14 记录里归类；`workbench-views`、`workbench-scenes` 排在 t14 的 `s7.log`；`settings` 之前漏了，排成 `s11.log`。
+3. nb-ui、布局包与应用的类型检查都通过。`src/architecture.test.ts` 有一条失败：作品页跨插件导入 `workbench/shared/scenes`，master 原有（`5e908eff9`，w00070）。
+4. 真实页面与 390 宽：t14 看过，最后的截图对照还要再看一遍。
+5. 长文帧率：还没量，等 e2e 全部跑完、机器空闲后单独跑。

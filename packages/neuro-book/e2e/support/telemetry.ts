@@ -1,12 +1,14 @@
 /**
  * 遥测告知的 e2e 共用的定位与打开方式（docs/specs/telemetry/client.md 输出 2、3、15）。
  *
- * 属性与文字是 w00053 t07 计划“测试分工”约定的：通知按通知栈与标题定位（通知的公开合同不加测试属性），向导一步
- * `data-step-key="telemetry"` 与两行开关 `data-telemetry-option`，设置页根 `data-telemetry-settings`。
+ * 属性与文字是 w00053 t07 计划“测试分工”约定的：通知按通知栈与标题定位（通知的公开合同不加测试属性），首次引导最后一步里的
+ * `data-finish-telemetry` 与两行开关 `data-telemetry-option`，设置页根 `data-telemetry-settings`。
  */
 
 import {expect} from "@playwright/test";
 import type {Locator, Page} from "@playwright/test";
+
+import {enterIdeMode} from "../fixtures";
 
 /** 遥测自己的用例传给应用的环境：空串不是 `off`，也不影响别的行为（夹具缺省是 `off`）。 */
 export const TELEMETRY_ON = {NBOOK_TELEMETRY: ""} as const;
@@ -35,6 +37,9 @@ export const privacyPage = (page: Page): Locator => page.locator("[data-telemetr
  * 与告知的读写同一条路：它读完之后再断言“没有通知”，不是在页面还没来得及发通知时空过。
  */
 export async function openPrivacyPage(page: Page): Promise<void> {
+    // 工作台页默认是场景模式，没有活动栏：设置入口在 IDE 模式里。书架页没有外壳，直接点它的设置按钮。
+    await page.locator("[data-workbench-shell], [data-bookshelf-page]").first().waitFor();
+    if (await page.locator("[data-workbench-shell]").count() > 0) await enterIdeMode(page);
     await page.locator("[data-shelf-settings], [data-activity-item='nbook.settings']").first().click();
     await page.locator("[data-settings-nav]").filter({hasText: "隐私"}).click();
     await expect(privacyPage(page)).toBeVisible();

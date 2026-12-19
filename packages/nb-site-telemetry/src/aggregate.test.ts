@@ -194,7 +194,7 @@ describe("使用档版本不同的上报分开存（输出 6）", () => {
         const usage = withUsage({errors: [{owner: "nbook.http", code: "other", count: "2-4"}], crashes: "1", upgrade: "failed"});
         const daily = dailyRecord({reportId: reportId("u", 1), ...usage});
         store.recordDaily(daily, NOW);
-        // 使用档只有第 1 版：直接造“生效版本是 2”的记录，要看的只是聚合按版本分开。
+        // 直接造“生效版本是 2”的记录（内容照抄第 1 版那份），要看的只是聚合按版本分开。
         store.recordDaily({...dailyRecord({reportId: reportId("u", 2), ...usage}), usageDeclared: 2, usage: {...daily.usage!, version: 2}}, NOW);
         const event = eventRecord({reportId: reportId("ue", 1)});
         store.recordEvent(event, NOW);

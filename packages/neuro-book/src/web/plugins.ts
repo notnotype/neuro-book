@@ -14,6 +14,10 @@ import {pluginsAt, productPlugins} from "nbook/manifest";
 import {STUDY_ICON_NAMES} from "nbook/plugins/theme-study/plugin";
 import type {PluginDescriptor} from "nbook/manifest";
 import {commandsPlugin} from "nbook/plugins/commands/shared/plugin";
+import {accountBrowserPlugin} from "nbook/plugins/account/web/plugin";
+import {accountCatalogs} from "nbook/plugins/account/web/text";
+import {onboardingBrowserPlugin} from "nbook/plugins/onboarding/web/plugin";
+import {onboardingCatalogs} from "nbook/plugins/onboarding/web/text";
 import {desktopBrowserPlugin} from "nbook/plugins/desktop/web/plugin";
 import {editorBrowserPlugin} from "nbook/plugins/editor/web/plugin";
 import {editorCatalogs} from "nbook/plugins/editor/web/text";
@@ -106,6 +110,8 @@ export const browserPluginDefinitions: Readonly<Record<string, PluginDefinition>
     "nbook.stickers": stickersBrowserPlugin,
     "nbook.bots": botsBrowserPlugin,
     "nbook.desktop": desktopBrowserPlugin,
+    "nbook.account": accountBrowserPlugin,
+    "nbook.onboarding": onboardingBrowserPlugin,
     "nbook.telemetry": telemetryWindowPlugin,
     "nbook.feedback": feedbackWindowPlugin,
 };
@@ -132,6 +138,8 @@ export const builtinPluginCatalogs: Readonly<Record<string, BuiltinCatalogs>> = 
     "nbook.canon": canonCatalogs,
     "nbook.plot": plotCatalogs,
     "nbook.desktop": desktopCatalogs,
+    "nbook.account": accountCatalogs,
+    "nbook.onboarding": onboardingCatalogs,
     "nbook.editor": editorCatalogs,
     "nbook.explorer": explorerCatalogs,
     "nbook.files": filesCatalogs,

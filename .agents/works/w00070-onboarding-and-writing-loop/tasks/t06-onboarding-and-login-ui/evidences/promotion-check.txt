@@ -1,0 +1,27 @@
+w00070/t06 晋升核对：onboarding/first-run 晋升为 implemented，account-login、bookshelf、desktop-shell、telemetry/client 去掉本 Task 的 planned
+核对日期 2026-12-19。“断言”指能区分这句话成立与否的断言，不按测试名判。
+
+一、onboarding/first-run
+- 输出 1 何时出现、记录、几个窗口、Esc 与跳过：onboarding.test.ts“什么时候打开”一组；环境变量 off 同组第三条；重载不再出现：onboarding.e2e.ts 第一条
+- 输出 2 固定大小：onboarding.e2e.ts 第一条，1440×900 下等于 860×616，14 次测量（五步、六家服务商、失败、纯手搓收起）全部相等
+- 输出 3 进度与按钮文字、状态行常驻：OnboardingWizard.dom.test.ts 第一组
+- 输出 4 点选即写、失败回原值：onboarding.test.ts“值的写入”、onboarding.e2e.ts 第一条
+- 输出 5 登录：onboarding.e2e.ts 第三条（真实 OIDC 走假官方站）、AccountPanel.dom.test.ts；“先不登录”：onboarding.test.ts
+- 输出 6 写作偏好是新作品的缺省、没有记录时当场跟随：onboarding.e2e.ts 第一条末段（这次新补）、scene-commands.test.ts
+- 输出 7 连接 AI：connect-ai.test.ts（真实模型服务端与本机端点）、OnboardingWizard.dom.test.ts 第四步、onboarding.e2e.ts 第二条；没按测试连接不碰模型服务：connect-ai.test.ts（这次新补）
+- 输出 8 第五步：桌面几行 onboarding-desktop.e2e.ts 与 onboarding-service.test.ts；浏览器里有遥测块、没有桌面块：onboarding.e2e.ts（这次新补）
+- 输出 9 开始写作的先后与失败：onboarding.test.ts“收尾”
+- 输出 10 重开：onboarding.test.ts“命令重开的引导再关”、onboarding-service.test.ts“从命令重开”
+- 输出 11 窄窗口：onboarding.e2e.ts 最后一条（390px）
+- 输出 12 头像：account-shelf.e2e.ts、AccountPanel.dom.test.ts；没有账号插件时的占位：BookshelfPage.dom.test.ts
+- 登录进行中关掉引导不取消登录：onboarding.test.ts（这次新补）
+
+二、核对中改正的说法（以实现与测试为准）
+- account-login 输出 2：登录没成功时回调页写的是“登录没有完成”，不是“登录已完成”（plugin.test.ts“回调完成页”）
+- telemetry/client 输出 2：告知记录在按“开始写作”时写下，不是“下一步”
+- telemetry/client 验收 1：引导里写下告知的那次运行就会发，与输出 4 一致（sender.test.ts“经引导写下告知的那次运行就发出”）；原文写成重启后才发
+- first-run 验收 5：浏览器里也有遥测告知，没有的只是“桌面”块
+- first-run 输出 5、12 与 bookshelf 输出 1：头像画的是显示名的第一个字，不是头像图片
+
+三、仍标 planned，不在这次去掉
+- desktop-shell 输出 33、输出 25 里提到输出 33 的一处、验收 19：桌面快捷方式的建与删要在 Windows 安装版上手测

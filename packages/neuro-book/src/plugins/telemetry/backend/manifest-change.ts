@@ -12,7 +12,7 @@ import type {NoticeValue} from "../shared/contracts";
 
 /**
  * 这份构建认识的两档清单的各个版本，版本从小到大，最后一个是最新的（组装上报用它）。产品取合同包的版本表；测试经装配参数给
- * 多一版的表，造出“告知记录的版本落后”（合同包里只有第 1 版时）。
+ * 多几版的表，造出“告知记录的版本落后”。
  */
 export interface ManifestHistory {
     readonly anonymous: readonly AnonymousManifest[];

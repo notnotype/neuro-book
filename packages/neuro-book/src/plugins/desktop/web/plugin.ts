@@ -25,7 +25,7 @@ import {bindingsOf} from "nbook/shared/store/public";
 
 import {descriptor} from "../plugin";
 import {desktopSettings} from "../shared/contracts";
-import {firstRunEntry} from "./first-run-entry";
+import {onboardingEntry} from "./onboarding-entry";
 import {desktopState} from "./state";
 import {createZoomController, zoomKeyAction} from "./zoom";
 import type {ZoomAction, ZoomKey} from "./zoom";
@@ -147,5 +147,5 @@ export const desktopEntry = defineEntry({
 
 export const desktopBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
-    entries: [desktopEntry, firstRunEntry],
+    entries: [desktopEntry, onboardingEntry],
 };

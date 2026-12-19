@@ -27,10 +27,11 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 - `nbook integrate claude` 或 `nbook integrate codex` 把随应用的 Skill 装进 Claude Code 或 Codex，让它们知道怎样用 `nbook` 读写作品。
 - 作品管理：`nbook project list|info|create|add`，以及 `nbook project check [--fix]` 检查作品的身份、登记与文件夹清单，并修好能安全修的问题；应用没在运行时也能检查。应用里的 Agent 也有同样的作品管理工具。
 - `nbook status` 报告有没有运行中的 NeuroBook；`nbook service install|uninstall|status` 把 NeuroBook 注册成后台常驻的用户服务（目前只有 Linux）。
-- Windows 桌面版可以把 `nbook` 放上 PATH：新装时首次启动向导里“在终端里使用 nbook”缺省打开，之后可在设置里开关；终端里有 `nbook` 在用时，桌面更新推迟到下次打开并提示。
+- Windows 桌面版可以把 `nbook` 放上 PATH：新装时首次引导最后一步里“在终端里使用 nbook”缺省打开，之后可在设置里开关；终端里有 `nbook` 在用时，桌面更新推迟到下次打开并提示。
 
 ### 改动
 
+- 使用统计的收集清单升到第 2 版：报错来源的名单里多了账号与首次引导两个自带插件，收集的内容没有增加；已经打开使用统计的不用重新确认。
 - 断开、只读、读取失败、保存冲突这类提示出现或消失时不再推动页面内容：世界断开与只读写在页面顶上固定高度的状态槽里；编辑器与条目树的提示停在内容下面；剧情读取失败的那一条在已有内容后面、吸在底部。
 - 设置、书架、插件、网络与状态栏的失败提示改成跟着界面语言的一句话，不再夹着失败码和程序的报错原文；原文收进“详情”，点开可以选中复制。设置文件写错时的提示也有了英文。
 - 对话里工具没做成时，详情最上面先用界面语言说明原因（没找到、别处改过了、超时、没有权限等），工具交回的原文在它下面。

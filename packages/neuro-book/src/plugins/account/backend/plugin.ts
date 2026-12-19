@@ -1,6 +1,6 @@
 /**
  * `nbook.account` 服务端入口（docs/specs/runtime/account-login.md）：把登录客户端（`client.ts`）包成远程服务
- * `nbook.account/account`，回调路由挂在 `/api/nbook.account/callback`（官方站把浏览器带回这里，再 302 回应用首页）。
+ * `nbook.account/account`，回调路由挂在 `/api/nbook.account/callback`（官方站把浏览器带回这里，显示登录完成页）。
  * 登录状态存在 user 分区的记录 `account.state`；令牌只在这个进程里读写，界面拿到的是 `AccountStatus`。
  * 启动时激活：回调可能在重启后才到（用户在别的标签页里授权），那时路由必须已经在。
  */
@@ -21,6 +21,7 @@ import {clockKey} from "nbook/shared/host";
 
 import {descriptor} from "../plugin";
 import {ACCOUNT_RECORD, accountRemoteContract, clientIdSetting, issuerSetting} from "../shared/contracts";
+import {callbackLocale, callbackPage} from "./callback-page";
 import {AccountClient} from "./client";
 import type {StoredAccount} from "./client";
 
@@ -106,10 +107,15 @@ export const accountBackendPlugin: PluginDefinition = {
             }));
 
             const routes = new Hono<{Bindings: HttpRouteEnv}>().onError(rethrowRouteError);
-            // 浏览器从官方站回来：不论成败都回应用首页，结果由界面读 `status`（`lastError`）；这里不给错误页，也不回显参数。
+            // 浏览器从官方站回来：显示一页“登录已完成 / 没有完成”的小页面，不跳进应用、不回显参数；应用自己的页面读 `status` 轮询结果。
+            // 页面带着授权码的地址会留在浏览器历史里，所以不缓存、不发 Referer。
             routes.get("/callback", async (c) => {
-                await client.complete(new URL(c.req.url).searchParams);
-                return c.redirect("/", 302);
+                const completed = await client.complete(new URL(c.req.url).searchParams);
+                return c.html(callbackPage(completed ? "completed" : "failed", callbackLocale(c.req.header("accept-language") ?? null)), 200, {
+                    "cache-control": "no-store",
+                    "referrer-policy": "no-referrer",
+                    "x-content-type-options": "nosniff",
+                });
             });
             return {remote: [remote], contributions: {[HTTP_ROUTES_POINT]: {[descriptor.id]: routes}}};
         },
