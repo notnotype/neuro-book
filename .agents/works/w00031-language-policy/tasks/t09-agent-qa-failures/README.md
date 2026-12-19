@@ -44,8 +44,9 @@ nb-story 领域工具给 `details.code`；问答回放按 `code`、`kind` 取文
 
 ## 下一步
 
-本 Task 没有剩下的事；Work 的续跑步骤：
+本 Task 没有剩下的事。失败投影的 t06 到 t12 都已完成；分支 `notnotype/w31-failure-migration` 已合并 master（`2493bb378`），等合入。合并后的整体检查：
 
-1. t06 已完成并挑回，最新 master 已合入（`2493bb378`）；整体检查（7 个改动包的类型检查、`test:affected`）的日志在 `/tmp/w31/final/`，看失败项。
-2. 自己的任务都停下、负载低时单独补跑 t10 的长列表用例：`cd packages/nb-story && bun ../../scripts/cli/heavy.ts --label w31-t10-long-list -- bun run test:e2e viewer.e2e.ts -g "长列表" --repeat-each 3`。
-3. 删掉自己建的临时检出 `w31-baseline`（合并基点 `ae3ee3c2e` 的对照，已构建）与 `w31-t06-scratch`，停掉自己的后台进程，发 `worker_done`，汇报各 Task 的“待确认”。
+- 类型检查：应用包、cosmos、nb-story、nb-agent-ui、dev-panel、nb-host、nb-runtime 都通过；`governance:check`、`docs:check` 通过。
+- `test:affected`：本分支引入的两处已改（见 [t08](../t08-platform-failures/README.md) 的“验证”）。还没过的在基点 `ae3ee3c2e` 上同样失败：`architecture.test.ts` 的 `shelf-page.ts`，Lab 场景登记两条（24 个剧情编排组件没有场景、`WorldStatus` 的空输入），`nb-site-web` 入口块 90.52 KB 超过 90 KB，`ProvidersPage` 的协议检测（只在整批跑时）。
+- e2e：`account-shelf`、`bookshelf`、`onboarding`、`projects`、`plugins` 23 条全过。各 Task 的 e2e 是合并前跑的，没有在合并后重跑。
+- 没有验证：`release:smoke`。

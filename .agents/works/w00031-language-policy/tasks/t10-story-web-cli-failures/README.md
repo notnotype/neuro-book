@@ -32,7 +32,7 @@ StoryCallError 按码取单语中文表；nbstory 与 nbook 的 --json 里 code 
 - 类型检查：nb-story 五段、应用包三段都通过。
 - nb-story 单测：`src/cli`、`src/qa`、`src/ingest`、`src/migrate`、`src/server` 303 条，2 条仍按旧字符串断言（`ingest.test.ts`、`qa.test.ts`），改成断言码之后通过；审查修改后重跑 `src/contract`、`ingest/model`、`qa/config`、`src/web` 183 条通过。
 - `nbook` 单测：`src/cli` 166 条，2 条旧断言改后通过。
-- nb-story e2e（`viewer`、`qa`、`ingest`）：45 条里 44 条通过。`viewer.e2e.ts:276`“第 100 章的记录 1 秒内出首屏”没过，用了 1065 毫秒；单独重跑 3 遍，2 遍通过、1 遍 6119 毫秒。当时机器负载在 140 到 190 之间，本 Task 只改了这个页面取失败文字的写法，判断是负载造成；**没有在低负载下重跑确认**，收尾时补。
+- nb-story e2e（`viewer`、`qa`、`ingest`）：45 条里 44 条通过。`viewer.e2e.ts:276`“第 100 章的记录 1 秒内出首屏”没过，用了 1065 毫秒；单独重跑 3 遍，2 遍通过、1 遍 6119 毫秒。当时机器负载在 140 到 190 之间，本 Task 只改了这个页面取失败文字的写法，判断是负载造成。2026-12-19 合并 master 之后在负载 4.8 时单独连跑 3 遍，全过。
 - `governance:check`：本 Task 没有失败项。`docs:check` 的失败都在 `docs/specs/onboarding/first-run.md` 与 `docs/specs/runtime/account-login.md`，开分支时就有。
 
 ## 待确认
