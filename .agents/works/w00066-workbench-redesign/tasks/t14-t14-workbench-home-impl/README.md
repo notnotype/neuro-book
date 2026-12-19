@@ -104,9 +104,10 @@ updated: 2026-12-19
 **第七批**（`s7.log`）：140 过 10 败：
 
 - 本分支带来的缺陷，已改（`904ba7da3`），待复跑：`workbench-dnd` 712、1124。拖到侧栏与编辑区之间，正中间没有落点、变成浮动打开。判定写死离面板 4px 以内才算它，岛间距离变成 10px 后中间成了死区；现在整条缝都归能接收的那一侧。
-- master 原有的对不齐，顺手改，待复跑：`workbench-containers` 474。t10 把资源树箭头与文字的间隔从 4px 改成 6px，面板标题没跟上，差 2px。
+- master 原有的对不齐，顺手改（`aed836ee3`），待复跑：`workbench-containers` 474。t10 把资源树箭头与文字的间隔从 4px 改成 6px，面板标题没跟上，差 2px。
 - 用例没跟上，已改：`workbench-float` 492（岛顶行 46px、浮动窗的头 32px，过渡中上边距本来就变）；`workbench-views` 995、1128（旧令牌、旧几何、换主题后没有重新量边界）；`workbench-containers` 1333（岛底紧接状态栏，只剩 1px 软边）。
-- 还在查：`workbench-containers` 691（隐藏侧栏途中，活动栏右沿附近的像素不是卡片底色）、965（切换容器到一半点回来，两列相距 814px，应为 834px）。两条都能稳定复现，诊断在 `diag2.log`。
+- 真实的外观缺陷，已改（`aed836ee3`），待复跑：`workbench-containers` 691。隐藏、显示侧栏途中，侧栏伸到活动栏下面的那一截画成正文的纸色，比岛的底色白，活动栏旁会闪出一条竖带；现在用岛的底色。短线淡出那 1px 用例不再要求同色。
+- 不在本 Task 改：`workbench-containers` 965。侧栏切换容器滑到一半点回来，换上来的那一列过渡被浏览器按“折返”缩短到 0.925 倍，两列途中错开约 20px，终点正确。实测进度 0.8684、0.8430，和按缓动曲线算的一致。逻辑在 `packages/nb-layout` 的 `useGridMotion`，本分支没动过这个包；按代码推断是 master 原有，没有在 master 上跑过。
 - 环境：`workbench-dnd` 748，测试自己读库时 `database is locked`，待复跑。
 
 **第八批**（`s8.log`）：16 过 3 败，`theme-editor` 646、776、807 都是设置窗口没关、挡住主题编辑器。按代码推断是 master 原有，没有在 master 上跑过：窗口在 w00043（`c8eac689b`）变大，Escape 的归属在 w00063 改过；本分支只给设置窗口加了选中块滑动与内容淡入。这是真实的使用问题，不在本 Task 改，写进回报。
@@ -117,6 +118,6 @@ updated: 2026-12-19
 
 ## 下一步
 
-1. 查清 `workbench-containers` 691、965，源码定稿并提交后运行 `bash /tmp/claude-t13/final.sh`。按“产品缺陷、用例错、负载”归类，只重跑失败项。
+1. 源码已定稿并提交（`c7a9e8ec8`），`bash /tmp/claude-t13/final.sh` 在跑：构建，然后 `f1.log`、`f2.log`、`f3.log`。965 预计仍失败。按“产品缺陷、用例错、负载”归类，只重跑失败项。类型检查看 `typecheck.log`，工作台组件单测看 `workbench-vitest.log`。
 2. 机器空闲时单独量长文的帧率：`node /tmp/claude-t13/frames.mjs`，量的时候不跑别的。
 3. 起预览（`nbdev dev start --sample`，默认亮色），重拍关键截图和定稿对照，给开发者看。合入 master 前先请示。
