@@ -8,22 +8,23 @@ import type {WatchSource} from "vue";
  * 两段都能从半路接上：再次触发时从此刻画着的样子出发，不先跳到终点，也不从头闪一遍。
  */
 
-type MotionToken = "--motion-fast" | "--motion-base" | "--motion-move";
+export type MotionToken = "--motion-fast" | "--motion-base" | "--motion-move";
 
-/** 令牌在 `element` 上的毫秒数；没有样式的环境、解析不出时是 0，动画随之不放。 */
-function motionMs(element: Element, name: MotionToken): number {
+/** 令牌在 `element` 上的毫秒数；没有样式的环境、解析不出时是 0，动画随之不放。减弱动效时 `--motion-move` 是 0。 */
+export function motionMs(element: Element, name: MotionToken): number {
     const value = getComputedStyle(element).getPropertyValue(name).trim();
     const parsed = Number.parseFloat(value);
     if (!Number.isFinite(parsed)) return 0;
     return value.endsWith("ms") ? parsed : parsed * 1000;
 }
 
-function layoutEase(element: Element): string {
+/** `--ease-layout` 在 `element` 上的值，交给 Web Animations；没有样式的环境是 `linear`。 */
+export function layoutEase(element: Element): string {
     const value = getComputedStyle(element).getPropertyValue("--ease-layout").trim();
     return value === "" ? "linear" : value;
 }
 
-/** 内容换上来时的位移（像素），与 `.nb-ui-switch-*` 同一个量。 */
+/** 内容换上来时缺省的位移（像素），与 `.nb-ui-switch-*` 同一个量。 */
 const CONTENT_SHIFT_PX = 6;
 
 const entering = new WeakMap<HTMLElement, ReadonlyArray<Animation>>();
@@ -32,9 +33,10 @@ const entering = new WeakMap<HTMLElement, ReadonlyArray<Animation>>();
  * 同一块地方换了内容之后调用（DOM 已经是新内容）：淡入，给了方向时另从那一侧挪进来。旧内容立刻让位、不留退场，
  * 所以没有两份内容叠着，也不用等；给内容重、或实例要留着的地方用（编辑区、设置分区），别处用 `nb-ui-switch`。
  *
- * `from` 是新内容从哪一侧来：`x` 为正从右、`y` 为正从下，0 或不写不挪。减弱动效下 `--motion-move` 为 0，只剩淡入。
+ * `from` 是新内容从哪一侧来：`x` 为正从右、`y` 为正从下，0 或不写不挪；`distance` 是挪多远，整张纸换上来时给大一些。
+ * 挪的只是画面，滚动位置不变。减弱动效下 `--motion-move` 为 0，只剩淡入。
  */
-export function playContentEnter(element: HTMLElement, from: {readonly x?: -1 | 0 | 1; readonly y?: -1 | 0 | 1} = {}): void {
+export function playContentEnter(element: HTMLElement, from: {readonly x?: -1 | 0 | 1; readonly y?: -1 | 0 | 1; readonly distance?: number} = {}): void {
     if (typeof element.animate !== "function") return;
     const fade = motionMs(element, "--motion-base");
     const move = motionMs(element, "--motion-move");
@@ -45,8 +47,9 @@ export function playContentEnter(element: HTMLElement, from: {readonly x?: -1 | 
     for (const animation of running) animation.cancel();
     const started: Animation[] = [];
     if (fade > 0) started.push(element.animate([{opacity}, {opacity: 1}], {duration: fade, easing}));
-    const x = (from.x ?? 0) * CONTENT_SHIFT_PX;
-    const y = (from.y ?? 0) * CONTENT_SHIFT_PX;
+    const distance = from.distance ?? CONTENT_SHIFT_PX;
+    const x = (from.x ?? 0) * distance;
+    const y = (from.y ?? 0) * distance;
     if (move > 0 && (x !== 0 || y !== 0)) started.push(element.animate([{transform: `translate(${String(x)}px, ${String(y)}px)`}, {transform: "none"}], {duration: move, easing}));
     entering.set(element, started);
 }

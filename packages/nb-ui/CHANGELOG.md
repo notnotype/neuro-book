@@ -19,11 +19,13 @@
 - `Badge`、`Chip` 加 `color`（任意 CSS 颜色的分类色），`TagInput` 加 `itemColors`；`Chip` 加 `shape="pill"`。
 - 新组件 `ObjectHeader`（编辑一个对象的窗口抬头，从 `FloatingWindow` 里拆出，可单独使用）与 `InlineNotice`（字段或一行操作旁的一句状态）。
 - 新增圆角令牌 `--radius-tag`。
-- `@notnotype/nb-ui/composables` 加两个动效：`useActiveSlide`（选中块从旧项滑到新项）与 `playContentEnter`（同一块地方换上来的内容淡入）。半路再触发都从此刻的样子接着走，减弱动效时没有位移。
+- `@notnotype/nb-ui/composables` 加两个动效：`useActiveSlide`（选中块从旧项滑到新项）与 `playContentEnter`（同一块地方换上来的内容淡入）。半路再触发都从此刻的样子接着走，减弱动效时没有位移；`playContentEnter` 的 `distance` 改位移的远近。另导出 `motionMs`、`layoutEase`：脚本里起动画时读时长与缓动令牌。
 - 样式基座加 `.nb-ui-expand`：配 `<Transition name="nb-ui-expand">`，随状态出现的一行按高度展开与收起。
 
 ### 改动
 
+- nbook 主题包的外壳换成浮岛：`--shell-gap` 4px 改 8px、上下不留缝（新变量 `--shell-gap-block`），岛有一圈软边（`--shell-island-line-width`、`--shell-island-line`、`--shell-island-shadow`），标题栏与状态栏的文字有自己的颜色（`--shell-chrome-text`、`--shell-chrome-text-muted`）；新增叠页标签的 `--editor-tab-sheet`、`-hover`、`-press`、`--editor-tab-rim`。只影响读这些变量的工作台外壳。
+- 删掉没有使用方的 `--shell-editor-shadow`。
 - `Chip`、`TagInput` 的项圆角改取 `--radius-tag`（跟着主题的控件圆角）。
 - `Chip` 根元素的类名从 `nb-chip` 改成 `nb-ui-chip`（变体与关闭图标同样改前缀）。按旧类名写样式覆盖或测试选择器的要跟着改。
 

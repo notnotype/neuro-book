@@ -52,6 +52,8 @@ describe("playContentEnter", () => {
         playContentEnter(element, {y: 1});
         expect(played.at(-1)?.frames[0]).toEqual({transform: "translate(0px, 6px)"});
         expect(played.at(-1)?.options.duration).toBe(280);
+        playContentEnter(element, {y: 1, distance: 40});
+        expect(played.at(-1)?.frames[0]).toEqual({transform: "translate(0px, 40px)"});
     });
 
     it("淡入到一半又换了内容：从此刻的透明度接着走，不闪回 0", () => {
