@@ -131,11 +131,17 @@ updated: 2026-12-19
 
 **Lab 复跑**（`g3.log`）：16 过 3 败。两条是 Lab 页等就绪超时，当时机器忙；一条是上下内边距漏算 1px 软边，用例已改。三条由 `g4.log` 复跑。
 
+**收口第二轮**（`final2.sh`，重新构建后）：
+
+- `g1.log`：33 过 1 败，败的是基点也有的“切换容器到一半点回来”。它停在这条断言上，同一条用例里后面的断言没有跑到。
+- `g2.log`：`settings` 与 `models` 32 条全过。
+- `g4.log`、`g5.log`：`lab-workbench-surface` 剩下的三条都过了，这个文件 19 条全过。
+
 **e2e 第二轮**（`r1.log`，跑的是 376px 那一版）：117 过 7 败。`workbench-titlebar`、`desktop-frame`、`bots-chat` 全过，和后来的改动无关，没有再排。章名被截断两条、没算 1px 软边两条、上面两处各一条，都已改；`workbench-shell` 845 是 Lab 页冷启动超时。
 
 ## 下一步
 
-1. 源码 `c42e4b5dc`。`bash /tmp/claude-t13/final2.sh` 在跑：构建，然后 `g1.log`（失败项与切换、收放、拖动）、`g2.log`（`settings`、`models`）、`g3.log`（`lab-workbench-surface`）。967 预计仍失败。
+1. e2e 已收口，源码 `435f0bee5`（产品源码停在 `2bd417969`）。应用类型检查的最终一遍看 `app-tsc-final.log`。
 2. 合并基点的对照已做完，工作树已删，现场在 `base-traces/`。
-3. 机器空闲、两个重任务槽都空时单独量长文的帧率：`node /tmp/claude-t13/frames.mjs`，量的时候不跑别的，记下负载。
+3. 机器空闲、两个重任务槽都空时单独量长文的帧率：`bash /tmp/claude-t13/frames.sh`（自己占满两个槽，结果在 `frames.log`），量的时候不跑别的，记下负载。
 4. 起预览（`nbdev dev start --sample`，默认亮色），重拍关键截图和定稿对照，给开发者看。合入 master 前先请示。
