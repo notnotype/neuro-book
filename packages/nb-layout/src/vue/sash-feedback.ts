@@ -101,8 +101,8 @@ type SashBandInput = {
     beforePx: number;
     /** 后一个相邻面板的当前呈现主轴尺寸。 */
     afterPx: number;
-    /** 设备像素对齐位移（本地 CSS px，可正可负）；缺省不对齐。 */
-    alignmentDeltaPx?: number;
+    /** 把居中算出的起点对到设备像素上（收、返都是本地 CSS px）；缺省不对齐。 */
+    alignStart?: (startPx: number) => number;
 };
 
 /**
@@ -113,21 +113,23 @@ type SashBandInput = {
  * 不是画细的。这里让可用范围（前邻起点 → 后邻终点）成为硬边界：贴边向内移动，厚度优先保持完整，
  * 空间确实不足时才退到可用空间（两侧都没有空间时最多就是接缝本身）。
  *
- * `alignmentDeltaPx` 先加、再夹：设备像素对齐永远让位于可用范围，宁可差半个设备像素也不越界。
+ * 先 `alignStart`、再夹：设备像素对齐永远让位于可用范围，宁可差半个设备像素也不越界。
  * 非法输入返回 `null`——宁可不画，也不画一条位置或厚度不确定的线。
  */
 export function sashBandBox(input: SashBandInput): SashBandBox | null {
     const {sashPx, beforePx, afterPx} = input;
-    const delta = input.alignmentDeltaPx ?? 0;
     if (!Number.isFinite(sashPx) || sashPx <= 0
         || !Number.isFinite(beforePx) || beforePx < 0
-        || !Number.isFinite(afterPx) || afterPx < 0
-        || !Number.isFinite(delta)) {
+        || !Number.isFinite(afterPx) || afterPx < 0) {
         return null;
     }
     const thicknessPx = Math.min(SASH_BAND_MAX_PX, beforePx + sashPx + afterPx);
-    const centered = sashPx / 2 - thicknessPx / 2 + delta;
+    const centered = sashPx / 2 - thicknessPx / 2;
+    const aligned = input.alignStart?.(centered) ?? centered;
+    if (!Number.isFinite(aligned)) {
+        return null;
+    }
     // 末尾的 `+ 0` 把贴边夹紧时可能出现的 `-0` 归一成 `0`：调用方会把它写进样式、测试也会直接比数值。
-    const startPx = Math.min(Math.max(centered, -beforePx), sashPx + afterPx - thicknessPx) + 0;
+    const startPx = Math.min(Math.max(aligned, -beforePx), sashPx + afterPx - thicknessPx) + 0;
     return {startPx, thicknessPx};
 }

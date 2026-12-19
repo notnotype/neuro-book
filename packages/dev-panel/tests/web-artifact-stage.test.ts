@@ -32,4 +32,14 @@ describe("ArtifactFrame 舞台工具条辅助与组件契约（t25）", () => {
         expect(vue).toContain("data-stage-subpage-modal");
         expect(doc).toContain('标签: ["state:local", "env:global"]');
     });
+
+    test("全屏就地渲染成 fixed：外壳的正文与产物页的页面两格都不隔离层级，它才盖得住左栏、答题栏与分隔线", () => {
+        // nb-layout 的 Splitter 缺省让每块面板自成层叠上下文，只有 overflow: "visible" 的不隔离（Splitter.md“布局”）。层叠在测试环境里量不到，按源码钉住。
+        const panelsOf = (file: string, id: string) => readFileSync(join(import.meta.dir, "../src/web", file), "utf8").split("\n").filter((line) => line.includes(`{id: ${id},`));
+        for (const [file, id, count] of [["App.vue", "CONTENT", 1], ["pages/ArtifactPage.vue", "PAGE_PANEL", 2]] as const) {
+            const lines = panelsOf(file, id);
+            expect(lines).toHaveLength(count);
+            for (const line of lines) expect(line).toContain('overflow: "visible"');
+        }
+    });
 });
