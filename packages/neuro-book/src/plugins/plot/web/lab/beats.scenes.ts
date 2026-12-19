@@ -1,0 +1,483 @@
+/**
+ * 因果网图与章节编排的场景登记（docs/specs/plot/causal-net.md、chapter-arrange.md、beat-editor.md）。整张视图、页面与要派生数据的
+ * 零件从样本算（`beat-sample.ts`、`beat-parts.ts`），只收现成文字的小零件在这里直接写它们的数据。界面文字目前只有中文，除了页面
+ * 的读取状态（走文案目录）不另登记英文场景。
+ */
+import {defineLabFixture} from "nbook/plugins/lab/web/scene-kit";
+import type {LabFixture} from "nbook/plugins/lab/web/scene-kit";
+
+import type CausalNetPage from "../components/beats/CausalNetPage.vue";
+import type ChapterArrangePage from "../components/beats/ChapterArrangePage.vue";
+import type StoryBeatArrange from "../components/beats/StoryBeatArrange.vue";
+import type StoryBeatArrangeCard from "../components/beats/StoryBeatArrangeCard.vue";
+import type StoryBeatArrangeDock from "../components/beats/StoryBeatArrangeDock.vue";
+import type StoryBeatArrangeHLanes from "../components/beats/StoryBeatArrangeHLanes.vue";
+import type StoryBeatArrangePovEdit from "../components/beats/StoryBeatArrangePovEdit.vue";
+import type StoryBeatArrangeRailGutter from "../components/beats/StoryBeatArrangeRailGutter.vue";
+import type StoryBeatArrangeRuler from "../components/beats/StoryBeatArrangeRuler.vue";
+import type StoryBeatArrangeSide from "../components/beats/StoryBeatArrangeSide.vue";
+import type StoryBeatArrangeThreadOverlay from "../components/beats/StoryBeatArrangeThreadOverlay.vue";
+import type StoryBeatNet from "../components/beats/StoryBeatNet.vue";
+import type StoryBeatNetCard from "../components/beats/StoryBeatNetCard.vue";
+import type StoryBeatNetEdit from "../components/beats/StoryBeatNetEdit.vue";
+import type StoryBeatNetFind from "../components/beats/StoryBeatNetFind.vue";
+import type StoryBeatNetInline from "../components/beats/StoryBeatNetInline.vue";
+import type StoryBeatNetLegend from "../components/beats/StoryBeatNetLegend.vue";
+import type StoryBeatNetPeek from "../components/beats/StoryBeatNetPeek.vue";
+import type StoryBeatNetRail from "../components/beats/StoryBeatNetRail.vue";
+import type StoryBeatNetRefNode from "../components/beats/StoryBeatNetRefNode.vue";
+import type StoryBeatNetSceneCard from "../components/beats/StoryBeatNetSceneCard.vue";
+import type StoryBeatNetSide from "../components/beats/StoryBeatNetSide.vue";
+import type {CheckRow} from "../components/beats/StoryBeatNetSide.vue";
+import type StoryBeatNetTimeField from "../components/beats/StoryBeatNetTimeField.vue";
+import type {BeatPartOf} from "./beat-fixtures";
+import {BEAT_PANEL, CHECKS, NO_RESULTS, OUTLINE, QUICK_RESULTS, RESULTS} from "./net-side-sample";
+
+const HUE = {case: "oklch(0.51 0.12 252)", old: "oklch(0.53 0.12 352)", tide: "oklch(0.51 0.11 162)"} as const;
+const TAG = {
+    case: {id: "l-case", name: "失踪案", hue: HUE.case},
+    old: {id: "l-old", name: "旧情", hue: HUE.old},
+    tide: {id: "l-tide", name: "潮汐图", hue: HUE.tide},
+} as const;
+
+/** 列表组件是泛型的，取不到实例类型：这里按“检查”一页的行登记。 */
+type CheckList = abstract new () => {$props: {rows: readonly CheckRow[]; activeKey: string | null; label: string; overscan?: number}; $slots: Record<never, never>};
+
+const side = {open: true, tab: "results" as const, drawer: false, width: 340, drawerH: 320, results: RESULTS, outline: OUTLINE, checks: CHECKS, beat: BEAT_PANEL, checkTotal: CHECKS.total};
+const lanes = {
+    hasAnyTier1: true, sel: null, selectedChapterId: null, kbdMode: false, canvasTabStop: null, dragActive: false, dragTargetChapterId: null, dragTargetPovId: null,
+    renaming: null, lanesExpandedAll: false, activePovFocusId: null, pinnedPovId: null, editingPovId: null, threadHue: null,
+};
+const card = {selectedKind: null, selectedId: null, tabStopKind: null, tabStopId: null, untoldExpanded: false};
+const ruler = {viewportFirst: 1, viewportLast: 2, viewportStartRatio: 0.25, viewportSpanRatio: 0.5};
+const pool = {currentChapterShort: "第 4 章", selectedId: null, dropping: false, over: false, lifted: null};
+const pov = {open: true, peopleOptions: ["沈砚", "陆停", "老周", "阿芜"], placeOptions: ["旧码头", "钟楼", "档案馆"]};
+const edit = {open: true, pickAt: null};
+
+type CardRuntime = "card" | "decor" | "rowDecors" | "indexInChapter" | "holeIds" | "liftedIds" | "recentIds" | "prevLink" | "nextLink" | "sceneUntold";
+type LanesRuntime = "idx" | "data" | "decor" | "lanes" | "lifecycles" | "continuations" | "sceneUntoldMap" | "expandedUntoldCards" | "chapterCounts" | "holeIds" | "liftedIds" | "recentIds" | "expandedCards" | "collapsedCards" | "threadCardKeys" | "scrollX" | "scrollY" | "viewW" | "viewH" | "pendingChapterOps";
+/** 泳道的事件签名太多，Vue 推不出逐个的监听键，只给一条笼统的 `on…`；换成唯一用得上的那条，`renameText` 才归到 `model` 层。 */
+type LanesPart = BeatPartOf<typeof StoryBeatArrangeHLanes, LanesRuntime | `on${string}`> extends abstract new () => {$props: infer P; $slots: infer S}
+    ? abstract new () => {$props: P & {"onUpdate:renameText"?: (text: string) => void}; $slots: S}
+    : never;
+type EditRuntime = "data" | "dock" | "width" | "maxHeight" | "parse" | "preview" | "tellings" | "perspectives" | "fieldErrors";
+
+/** 登记里的讲述卡场景画哪一条讲述所在的卡；没列的画码头那一场。 */
+const CARD_TELLING: Readonly<Record<string, string>> = {flashback: "b-box-t1", untold: "b-confess-t1", retold: "b-chart-t2", outline: "b-salt-t1", thread: "b-warn-t1"};
+/** 窄槽场景画第 3 章的第几张卡。 */
+const GUTTER_CHAPTER = {id: "c3", order: 3} as const;
+
+export const beatFixtures: LabFixture[] = [
+    defineLabFixture<BeatPartOf<typeof CausalNetPage, "reads" | "beatsStore" | "openArrange">>({
+        component: "CausalNetPage",
+        scenes: (() => {
+            const input = {props: {state: {worldId: "", direction: "auto" as const}}};
+            return [
+                {id: "ready", label: "读到了：整张因果网", input},
+                {id: "no-project", label: "窗口没打开作品", input},
+                {id: "loading", label: "还在读", input},
+                {id: "failed", label: "第一次就读不到：原因与重试", input},
+                {id: "stale", label: "再读失败：留着上一次的图，顶上一条横幅", input},
+                {id: "read-only", label: "别的窗口占着：只读与原因", input},
+                {id: "offline", label: "断线：只读", input},
+                {id: "failed-english", label: "读不到、英文界面", input},
+            ];
+        })(),
+        load: async () => (await import("./beat-fixtures")).pageFixture((await import("../components/beats/CausalNetPage.vue")).default, "openArrange"),
+    }),
+    defineLabFixture<BeatPartOf<typeof ChapterArrangePage, "reads" | "beatsStore" | "openCausalNet">>({
+        component: "ChapterArrangePage",
+        scenes: (() => {
+            const input = {props: {state: {direction: "auto" as const, layout: "single" as const}}};
+            return [
+                {id: "ready", label: "读到了：整本书的编排", input},
+                {id: "no-project", label: "窗口没打开作品", input},
+                {id: "loading", label: "还在读", input},
+                {id: "failed", label: "第一次就读不到：原因与重试", input},
+                {id: "stale", label: "再读失败：留着上一次的编排，顶上一条横幅", input},
+                {id: "read-only", label: "别的窗口占着：只读与原因", input},
+                {id: "offline", label: "断线：只读", input},
+                {id: "failed-english", label: "读不到、英文界面", input},
+            ];
+        })(),
+        load: async () => (await import("./beat-fixtures")).pageFixture((await import("../components/beats/ChapterArrangePage.vue")).default, "openCausalNet"),
+    }),
+    defineLabFixture<BeatPartOf<typeof StoryBeatNet, "store">>({
+        component: "StoryBeatNet",
+        scenes: [
+            {id: "horizontal", label: "横向：一场戏是一列里的竖排块", input: {props: {initialDirection: "horizontal"}}},
+            {id: "vertical", label: "纵向", input: {props: {initialDirection: "vertical"}}},
+            {id: "selected", label: "选中一拍：上下游亮着，“这一拍”开着", input: {props: {initialDirection: "horizontal", initialSelectedId: "b-chart", initialSide: "beat"}}},
+            {id: "find", label: "查找“沈砚”：命中标出，结果页签开着", input: {props: {initialDirection: "horizontal", initialFind: {chips: [{kind: "person", id: "沈砚"}], mode: "mark"}}}},
+            {id: "checks", label: "检查页签：时间打架、写了没下文、没排先后", input: {props: {initialDirection: "horizontal", initialSide: "checks"}}},
+            {id: "outline", label: "大纲页签", input: {props: {initialDirection: "horizontal", initialSide: "outline"}}},
+            {id: "rewind", label: "回溯出来的世界线：切口之前是共同的过去", input: {props: {initialWorld: "line-rewind", initialDirection: "horizontal"}}},
+            {id: "read-only", label: "只读", input: {props: {initialDirection: "horizontal", readonly: true, readonlyReason: "别的窗口正在改这个世界"}}},
+            {id: "empty", label: "这条线还没有拍：建第一拍", input: {props: {initialDirection: "horizontal"}}},
+        ],
+        load: async () => (await import("./beat-fixtures")).surfaceFixture((await import("../components/beats/StoryBeatNet.vue")).default, ["update:world", "update:direction", "open-arrange"]),
+    }),
+    defineLabFixture<BeatPartOf<typeof StoryBeatArrange, "store">>({
+        component: "StoryBeatArrange",
+        scenes: [
+            {id: "horizontal", label: "横向：一章一列，侧栏是还没讲的拍与视角", input: {props: {initialDirection: "horizontal", initialSideOpen: true}}},
+            {id: "vertical", label: "纵向，视角线开着", input: {props: {initialDirection: "vertical", initialShowPovLine: true}}},
+            {id: "lanes", label: "多视角：一个视角一道", input: {props: {initialDirection: "horizontal", initialLayout: "lanes", initialLanesExpanded: true}}},
+            {id: "thread", label: "按标签“旧情”穿线", input: {props: {initialDirection: "horizontal", initialThreadTag: "l-old"}}},
+            {id: "selected", label: "选中一段：底部的因果浮条", input: {props: {initialDirection: "horizontal", initialSelected: "b-fire-t1"}}},
+            {id: "read-only", label: "只读", input: {props: {initialDirection: "horizontal", readonly: true, readonlyReason: "别的窗口正在改这个世界"}}},
+            {id: "empty", label: "还没有章", input: {props: {initialDirection: "horizontal"}}},
+        ],
+        load: async () => (await import("./beat-fixtures")).surfaceFixture((await import("../components/beats/StoryBeatArrange.vue")).default, ["update:direction", "update:layout", "open-causal-net"]),
+    }),
+
+    defineLabFixture<BeatPartOf<typeof StoryBeatArrangeCard, CardRuntime>>({
+        component: "StoryBeatArrangeCard",
+        scenes: [
+            {id: "scene", label: "一场戏：三段都写了", input: {props: card}},
+            {id: "row-selected", label: "选中其中一段", input: {props: {...card, selectedKind: "telling", selectedId: "b-case-t1"}}},
+            {id: "card-selected", label: "选中整张卡，键盘焦点在它上面", input: {props: {...card, selectedKind: "card", selectedId: "b-fog-t1", kbdMode: true, tabStopKind: "card", tabStopId: "b-fog-t1"}}},
+            {id: "flashback", label: "没归场的一段补叙，前面分场", input: {props: card}},
+            {id: "outline", label: "细纲：还没写、日常", input: {props: card}},
+            {id: "retold", label: "讲过两次的拍：写着另一次在哪", input: {props: card}},
+            {id: "untold", label: "本场还有拍没讲，展开", input: {props: {...card, untoldExpanded: true}}},
+            {id: "lane-collapsed", label: "多视角道里收起的卡头", input: {props: {...card, inLaneMode: true, collapsed: true, hidePov: true}}},
+            {id: "thread", label: "穿线命中", input: {props: {...card, threadMatched: true, threadHue: HUE.old}}},
+            {id: "dimmed", label: "视角聚焦时淡出", input: {props: {...card, povDimmed: true}}},
+        ],
+        load: async () => {
+            const [{partFixture, cardRuntime}, {loadBeatParts}, subject] = await Promise.all([import("./beat-fixtures"), import("./beat-parts"), import("../components/beats/StoryBeatArrangeCard.vue")]);
+            const parts = await loadBeatParts();
+            return partFixture(subject.default, {
+                class: "w-full",
+                events: ["select-card", "select-row", "open-edit", "toggle-written", "toggle-break", "go-elsewhere", "jump-link", "toggle-untold", "tell-untold", "toggle-expand"],
+                runtime: (scene) => cardRuntime(parts, CARD_TELLING[scene] ?? "b-fog-t1"),
+            });
+        },
+    }),
+    defineLabFixture<BeatPartOf<typeof StoryBeatArrangeDock, "dock">>({
+        component: "StoryBeatArrangeDock",
+        scenes: [
+            {id: "both", label: "前因两条、后果两条", input: {props: {compact: false}}},
+            {id: "compact", label: "窄的画布：分两行", input: {props: {compact: true}}},
+            {id: "untold", label: "后果还没讲", input: {props: {compact: false}}},
+            {id: "no-cause", label: "开端：没有前因", input: {props: {compact: false}}},
+        ],
+        load: async () => {
+            const [{partFixture}, {loadBeatParts}, {buildCausalDock}, subject] = await Promise.all([import("./beat-fixtures"), import("./beat-parts"), import("../beats/story-beat-arrange-model"), import("../components/beats/StoryBeatArrangeDock.vue")]);
+            const parts = await loadBeatParts();
+            const beatOf = (scene: string): string => (scene === "untold" ? "b-confess" : scene === "no-cause" ? "b-fog" : "b-fire");
+            return partFixture(subject.default, {positioned: true, events: ["jump", "edit", "close"], runtime: (scene) => ({dock: buildCausalDock(parts.idx, parts.data, beatOf(scene), null)})});
+        },
+    }),
+    defineLabFixture<LanesPart>({
+        component: "StoryBeatArrangeHLanes",
+        scenes: [
+            {id: "folded", label: "道里收成卡头", input: {props: lanes, model: {renameText: ""}}},
+            {id: "expanded", label: "全部展开", input: {props: {...lanes, lanesExpandedAll: true}, model: {renameText: ""}}},
+            {id: "selected", label: "选中一段与它那一章", input: {props: {...lanes, lanesExpandedAll: true, sel: {kind: "telling", id: "b-warn-t1"}, selectedChapterId: "c2"}, model: {renameText: ""}}},
+            {id: "focus", label: "只看陆停那一道", input: {props: {...lanes, activePovFocusId: "p-lu", pinnedPovId: "p-lu"}, model: {renameText: ""}}},
+            {id: "thread", label: "标签“旧情”的穿线亮着", input: {props: lanes, model: {renameText: ""}}},
+            {id: "renaming", label: "正在改章名", input: {props: {...lanes, renaming: {kind: "chapter", id: "c1", fresh: false}}, model: {renameText: "雾里的船"}}},
+        ],
+        load: async () => {
+            const [{lanesFixture}, {loadBeatParts}, subject] = await Promise.all([import("./beat-fixtures"), import("./beat-parts"), import("../components/beats/StoryBeatArrangeHLanes.vue")]);
+            return lanesFixture(subject.default, await loadBeatParts(), ["select-chapter", "select-card", "select-row", "open-edit", "col-add", "add-chapter", "start-rename", "commit-rename", "toggle-break", "jump-link", "toggle-expand", "toggle-pin-pov", "edit-pov"]);
+        },
+    }),
+    defineLabFixture<BeatPartOf<typeof StoryBeatArrangePovEdit, "dock" | "width" | "maxHeight" | "idx" | "chapters">>({
+        component: "StoryBeatArrangePovEdit",
+        scenes: [
+            {id: "new", label: "新建视角", input: {props: {...pov, povId: null}, model: {mergeOpen: false}}},
+            {id: "edit", label: "改陆停这个视角", input: {props: {...pov, povId: "p-lu"}, model: {mergeOpen: false}}},
+            {id: "save-failed", label: "没存上：重名", input: {props: {...pov, povId: null, saveError: "已经有一个叫“沈砚”的视角"}, model: {mergeOpen: false}}},
+            {id: "delete-refused", label: "删不掉：还有段落用着，并进另一个视角", input: {props: {...pov, povId: "p-lu", deleteRefusal: "第 2 章等 4 段用着这个视角"}, model: {mergeOpen: true}}},
+        ],
+        load: async () => {
+            const [{povEditFixture}, {loadBeatParts}, subject] = await Promise.all([import("./beat-fixtures"), import("./beat-parts"), import("../components/beats/StoryBeatArrangePovEdit.vue")]);
+            return povEditFixture(subject.default, await loadBeatParts());
+        },
+    }),
+    defineLabFixture<BeatPartOf<typeof StoryBeatArrangeRailGutter, "packing" | "lifecycles" | "cards" | "card" | "chapterOrder">>({
+        component: "StoryBeatArrangeRailGutter",
+        scenes: [
+            {id: "card", label: "讲述卡旁：在自己视角的线上落一个点", input: {props: {mode: "card", cardIndex: 1, activeFocusPovId: null}}},
+            {id: "card-selected", label: "那张卡选中了", input: {props: {mode: "card", cardIndex: 1, activeFocusPovId: null, isSelected: true}}},
+            {id: "focus", label: "聚焦一个视角：别的线淡出", input: {props: {mode: "card", cardIndex: 1, activeFocusPovId: "p-lu"}}},
+            {id: "gap", label: "两张卡之间", input: {props: {mode: "gap", cardIndex: 1, gapHeight: 24, activeFocusPovId: null}}},
+            {id: "pass", label: "章头旁：线从上一章过来", input: {props: {mode: "pass", passPhase: "before", activeFocusPovId: null}}},
+            {id: "fade", label: "最后一章章尾：淡出", input: {props: {mode: "pass", passPhase: "after", fadeBottom: true, activeFocusPovId: null}}},
+        ],
+        load: async () => {
+            const [{partFixture}, {loadBeatParts}, subject] = await Promise.all([import("./beat-fixtures"), import("./beat-parts"), import("../components/beats/StoryBeatArrangeRailGutter.vue")]);
+            const parts = await loadBeatParts();
+            const cards = parts.data.cards.get(GUTTER_CHAPTER.id) ?? [];
+            return partFixture(subject.default, {
+                class: "min-h-24",
+                events: ["hover-pov", "toggle-pov"],
+                runtime: () => ({packing: parts.packing, lifecycles: parts.lifecycles, cards, card: cards[1], chapterOrder: GUTTER_CHAPTER.order}),
+            });
+        },
+    }),
+    defineLabFixture<BeatPartOf<typeof StoryBeatArrangeRuler, "groups" | "chapters" | "chapterCounts" | "selectedBeatChapters">>({
+        component: "StoryBeatArrangeRuler",
+        scenes: [
+            {id: "horizontal", label: "贴下沿：四章、两卷，选中的拍讲在两处", input: {props: {...ruler, orientation: "horizontal"}}},
+            {id: "thin", label: "窄的画布：收成细轨", input: {props: {...ruler, orientation: "horizontal", thin: true}}},
+            {id: "vertical", label: "纵向：贴右边", input: {props: {...ruler, orientation: "vertical"}}},
+            {id: "long", label: "一百二十章：按比例画", input: {props: {orientation: "horizontal", viewportFirst: 40, viewportLast: 47, viewportStartRatio: 0.33, viewportSpanRatio: 0.06}}},
+        ],
+        load: async () => {
+            const [{partFixture}, {loadBeatParts}, subject] = await Promise.all([import("./beat-fixtures"), import("./beat-parts"), import("../components/beats/StoryBeatArrangeRuler.vue")]);
+            const parts = await loadBeatParts();
+            // 长书只为看刻度怎么疏：四卷、每卷三十章，每章的段数循环。
+            const long = Array.from({length: 120}, (_, index) => ({id: `long-${String(index + 1)}`, volumeId: `v-${String(Math.floor(index / 30) + 1)}`, order: index + 1, label: `第 ${String(index + 1)} 章`, shortLabel: String(index + 1), title: ""}));
+            const longGroups = [1, 2, 3, 4].map((order) => ({volume: {id: `v-${String(order)}`, order, label: `卷${["一", "二", "三", "四"][order - 1]!}`, title: ""}, chapters: long.filter((chapter) => chapter.volumeId === `v-${String(order)}`)}));
+            return partFixture(subject.default, {
+                positioned: true,
+                events: ["jump", "scrub"],
+                runtime: (scene) => scene === "long"
+                    ? {groups: longGroups, chapters: long, chapterCounts: new Map(long.map((chapter, index) => [chapter.id, (index * 7) % 9])), selectedBeatChapters: new Set(["long-44"])}
+                    : {groups: parts.data.groups, chapters: parts.data.chapters, chapterCounts: parts.chapterCounts, selectedBeatChapters: new Set(["c2", "c4"])},
+            });
+        },
+    }),
+    defineLabFixture<BeatPartOf<typeof StoryBeatArrangeSide, "idx" | "untold" | "info" | "perspectives" | "recent">>({
+        component: "StoryBeatArrangeSide",
+        scenes: [
+            {id: "sample", label: "还没讲的拍与视角", input: {props: pool}},
+            {id: "selected", label: "选中一拍，正在改一个视角", input: {props: {...pool, selectedId: "b-date", editingPovId: "p-lu"}}},
+            {id: "dropping", label: "把讲过的段落拖回来", input: {props: {...pool, dropping: true, over: true}}},
+            {id: "empty", label: "空书：两区都没有内容", input: {props: {...pool, currentChapterShort: null}}},
+        ],
+        load: async () => {
+            const [{partFixture}, {loadBeatParts}, subject] = await Promise.all([import("./beat-fixtures"), import("./beat-parts"), import("../components/beats/StoryBeatArrangeSide.vue")]);
+            const [parts, none] = await Promise.all([loadBeatParts(), loadBeatParts("empty")]);
+            return partFixture(subject.default, {
+                class: "h-full w-full",
+                events: ["select", "open", "tell", "pick", "menu", "jump-pov", "new-pov", "edit-pov", "move-pov"],
+                runtime: (scene) => {
+                    const from = scene === "empty" ? none : parts;
+                    return {idx: from.idx, untold: from.data.untold, info: from.poolInfo, perspectives: from.povs, recent: new Set()};
+                },
+            });
+        },
+    }),
+    defineLabFixture<BeatPartOf<typeof StoryBeatArrangeThreadOverlay, "thread" | "chapters" | "cardsByChapter" | "scrollEl" | "selectedCardKey" | "measureKey">>({
+        component: "StoryBeatArrangeThreadOverlay",
+        scenes: [
+            {id: "vertical", label: "纵向：标签“旧情”的几张卡按阅读次序连起来", input: {props: {direction: "vertical", layout: "single", dockReservePx: 0}}},
+            {id: "selected", label: "选中其中一张：它的因果线加深", input: {props: {direction: "vertical", layout: "single", dockReservePx: 0}}},
+            {id: "lanes", label: "多视角泳道上", input: {props: {direction: "horizontal", layout: "lanes", dockReservePx: 0}}},
+        ],
+        load: async () => {
+            const [{threadFixture}, {loadBeatParts}, subject] = await Promise.all([import("./beat-fixtures"), import("./beat-parts"), import("../components/beats/StoryBeatArrangeThreadOverlay.vue")]);
+            return threadFixture(subject.default, await loadBeatParts());
+        },
+    }),
+
+    defineLabFixture<typeof StoryBeatNetCard>({
+        component: "StoryBeatNetCard",
+        scenes: (() => {
+            const base = {text: "巡警收走了沈砚的通行证", look: "written" as const, tags: [TAG.case], timeLabel: "第 4 天", people: "沈砚"};
+            return [
+                {id: "written", label: "写了的一拍", input: {props: base}},
+                {id: "unwritten", label: "没写、没讲、两个标签", input: {props: {...base, text: "信里写着下一次停钟的日子", description: "日期被水洇过，只剩下半个字。", look: "unwritten", tags: [TAG.tide, TAG.old], tellNote: "未讲", timeLabel: null, people: "沈砚、陆停 等 3 人"}}},
+                {id: "idea", label: "设想、没先后", input: {props: {...base, text: "阿芜就是当年走失的那个孩子", look: "idea", tags: [TAG.old], timeLabel: null, tellNote: "未讲", people: "阿芜", unplaced: true}}},
+                {id: "opening", label: "开端", input: {props: {...base, text: "浓雾封港，渡轮晚了三个钟头", opening: true, timeLabel: "第 1 天"}}},
+                {id: "problem", label: "时间打架、写了没下文", input: {props: {...base, problems: "写了没下文", timeConflict: true, warn: true}}},
+                {id: "selected", label: "选中，键盘焦点在上面", input: {props: {...base, selected: true, kbd: true, tabStop: true, dragHandle: true}}},
+                {id: "upstream", label: "上游第 2 层，亮着", input: {props: {...base, lit: true, layerMark: "↑2"}}},
+                {id: "hit", label: "查找命中", input: {props: {...base, hit: true}}},
+                {id: "maybe", label: "可能命中（时间只在范围里）", input: {props: {...base, hit: true, maybe: true, timeLabel: "十二年前的夏天", timeIsQuote: true}}},
+                {id: "dimmed", label: "淡化其余时", input: {props: {...base, dimmed: true}}},
+            ];
+        })(),
+        load: async () => {
+            const [{partFixture}, {CARD}, subject] = await Promise.all([import("./beat-fixtures"), import("../beats/story-beat-graph"), import("../components/beats/StoryBeatNetCard.vue")]);
+            return partFixture(subject.default, {size: CARD, events: ["click", "dblclick", "problem"]});
+        },
+    }),
+    defineLabFixture<typeof StoryBeatNetSceneCard>({
+        component: "StoryBeatNetSceneCard",
+        scenes: (() => {
+            const rows = [
+                {beatId: "b-warn", text: "陆停劝沈砚别再查下去", look: "written" as const, tagHue: HUE.old, tagNames: "旧情", timeLabel: "第 2 天", tellNote: "", people: "沈砚、陆停"},
+                {beatId: "b-clock", text: "钟楼的钟停在三点零七分", look: "written" as const, tagHue: HUE.tide, tagNames: "潮汐图", timeLabel: "第 2 天 3 点 7 分", tellNote: "", people: "沈砚、陆停", linkedNext: true},
+                {beatId: "b-chart", text: "沈砚在钟面背后找到一张潮汐图", look: "written" as const, tagHue: HUE.tide, tagNames: "潮汐图、失踪案", timeLabel: null, tellNote: "讲 2 次", people: "沈砚"},
+            ];
+            const at = (index: number, extra: Record<string, boolean | string>) => rows.map((row, position) => (position === index ? {...row, ...extra} : row));
+            return [
+                {id: "written", label: "一场三拍，后两拍连着", input: {props: {title: "钟楼夜谈", place: "钟楼", rows}}},
+                {id: "selected", label: "选中其中一拍，键盘焦点在它上面", input: {props: {title: "钟楼夜谈", place: "钟楼", rows: at(1, {selected: true, kbd: true, tabStop: true})}}},
+                {id: "upstream", label: "上游两层亮着", input: {props: {title: "钟楼夜谈", place: "钟楼", rows: at(1, {lit: true, layerMark: "↑1"}).map((row, index) => (index === 0 ? {...row, lit: true, layerMark: "↑2"} : row))}}},
+                {id: "problem", label: "时间打架、没下文、没写", input: {props: {title: "没有寄出的信", place: "旧码头的雨棚下", rows: [
+                    {beatId: "b-meet", text: "沈砚约陆停到旧码头见面", look: "unwritten", tagHue: HUE.old, timeLabel: "第 9 天", tellNote: "", timeConflict: true, warn: true, linkedNext: true},
+                    {beatId: "b-confess", text: "陆停承认那封信是他藏的", look: "unwritten", tagHue: HUE.old, timeLabel: "第 8 天", tellNote: "", timeConflict: true, warn: true, problems: "时间打架"},
+                ]}}},
+                {id: "found", label: "查找：命中、可能命中与淡出", input: {props: {title: "钟楼夜谈", place: "钟楼", rows: at(0, {hit: true}).map((row, index) => (index === 1 ? {...row, hit: true, maybe: true} : index === 2 ? {...row, dimmed: true} : row))}}},
+                {id: "long-text", label: "没写地点，一句话很长", input: {props: {title: "开场", rows: [{beatId: "b-fog", text: "浓雾封港，渡轮晚了三个钟头，码头上等船的人一个接一个地回去了，只剩沈砚还站在雨棚底下", look: "idea", timeLabel: "大约是入冬以后的某个傍晚", timeIsQuote: true, tellNote: "未讲", opening: true}]}}},
+            ];
+        })(),
+        load: async () => {
+            const [{partFixture}, {CARD, sceneBlockHeight}, subject] = await Promise.all([import("./beat-fixtures"), import("../beats/story-beat-graph"), import("../components/beats/StoryBeatNetSceneCard.vue")]);
+            return partFixture(subject.default, {size: {w: CARD.w, h: sceneBlockHeight(3)}, events: ["select", "hover", "focus", "problem"]});
+        },
+    }),
+    defineLabFixture<typeof StoryBeatNetRefNode>({
+        component: "StoryBeatNetRefNode",
+        scenes: [
+            {id: "long-in", label: "远处的前因，写着为什么", input: {props: {kind: "long-in", horizontal: true, earlier: true, items: [{beatId: "b-box", text: "两个孩子在堤上埋下一只铁盒", meta: "前因 · 隔 13 列 · 已写", note: "信里问的就是那只铁盒"}]}}},
+            {id: "long-out", label: "远处的后果", input: {props: {kind: "long-out", horizontal: true, items: [{beatId: "b-confess", text: "陆停承认那封信是他藏的", meta: "后果 · 隔 13 列 · 未写"}]}}},
+            {id: "fork", label: "回溯到另一条世界线", input: {props: {kind: "fork-to", horizontal: true, items: [{beatId: "b-return", text: "回溯到「重来的那一晚」", meta: "在这条线上有 2 拍", sub: "沈砚赶在起火前推开档案馆的门"}]}}},
+            {id: "cross", label: "前因在别的世界线", input: {props: {kind: "cross", horizontal: true, items: [{beatId: "b-name", text: "登记簿上独独少了陆停的名字", meta: "在「主线」 · 未写", note: "上一次她记住了少的是谁"}]}}},
+            {id: "merged", label: "几条合成一个，放不下的写另几条；选中的拍牵着它", input: {props: {kind: "long-in", horizontal: true, earlier: true, head: "前因 4 条", lit: true, items: ["两个孩子在堤上埋下一只铁盒", "老周认出箱上的火漆", "陆停劝沈砚别再查下去", "档案馆深夜起火"].map((text, index) => ({beatId: `r-${String(index)}`, text, meta: `隔 ${String(13 - index)} 列`}))}}},
+            {id: "vertical", label: "纵向的图里，淡出", input: {props: {kind: "long-in", horizontal: false, earlier: true, dimmed: true, items: [{beatId: "b-box", text: "两个孩子在堤上埋下一只铁盒", meta: "前因 · 隔 13 行 · 已写"}]}}},
+        ],
+        load: async () => {
+            const [{partFixture}, {REF_NODE, refNodeHeight}, subject] = await Promise.all([import("./beat-fixtures"), import("../beats/story-beat-graph"), import("../components/beats/StoryBeatNetRefNode.vue")]);
+            return partFixture(subject.default, {size: {w: REF_NODE.w, h: refNodeHeight({kind: "long-in", items: ["1", "2", "3", "4"].map((beatId) => ({beatId}))} as never)}, events: ["activate", "peek"]});
+        },
+    }),
+    defineLabFixture<typeof StoryBeatNetInline>({
+        component: "StoryBeatNetInline",
+        scenes: [
+            {id: "row", label: "竖排块里的一行：新建的拍，写着接在谁后面", input: {props: {kind: "beat", label: "一句话", placeholder: "发生了什么", meta: "在「档案馆深夜起火」之后"}, model: {modelValue: ""}}},
+            {id: "card", label: "一张拍卡：改已有的一句话，全选", input: {props: {kind: "beat", size: "card", label: "一句话", selectAll: true, meta: "第 4 天"}, model: {modelValue: "巡警收走了沈砚的通行证"}}},
+            {id: "why", label: "线上的“为什么”", input: {props: {kind: "why", label: "为什么", placeholder: "为什么（可不填）"}, model: {modelValue: "劝不住，就先烧掉证据"}}},
+        ],
+        load: async () => {
+            const [{partFixture}, {CARD}, subject] = await Promise.all([import("./beat-fixtures"), import("../beats/story-beat-graph"), import("../components/beats/StoryBeatNetInline.vue")]);
+            return partFixture(subject.default, {size: {w: CARD.w, h: CARD.h / 2}, events: ["commit", "cancel", "next", "blur"]});
+        },
+    }),
+    defineLabFixture<typeof StoryBeatNetLegend>({
+        component: "StoryBeatNetLegend",
+        scenes: [
+            {id: "tags", label: "三个标签、几种样子与全部按键", input: {props: {tags: [{...TAG.case, count: 8}, {...TAG.old, count: 6}, {...TAG.tide, count: 3}]}}},
+            {id: "no-tags", label: "这本书还没有标签", input: {props: {tags: []}}},
+        ],
+        load: async () => (await import("./beat-fixtures")).partFixture((await import("../components/beats/StoryBeatNetLegend.vue")).default, {events: ["tag"]}),
+    }),
+    defineLabFixture<CheckList>({
+        component: "StoryBeatNetList",
+        scenes: [
+            {id: "grouped", label: "分组的行，第一组收起、走到第二组的一条", input: {props: {rows: CHECKS.rows, activeKey: "dangling:b-pass", label: "检查"}}},
+            {id: "long", label: "四百行：只挂看得见的几行", input: {props: {rows: Array.from({length: 400}, (_, index) => ({key: `row-${String(index)}`, kind: "item" as const, h: 44, title: `第 ${String(index + 1)} 拍`, meta: "档案馆起火"})), activeKey: "row-200", label: "检查"}}},
+        ],
+        load: async () => {
+            const [{partFixture}, {h}, subject] = await Promise.all([import("./beat-fixtures"), import("vue"), import("../components/beats/StoryBeatNetList.vue")]);
+            return partFixture(subject.default as never, {
+                class: "h-full w-full",
+                events: ["activate", "toggle"],
+                slots: {row: ({row, active}: {row: CheckRow; active: boolean}) => h("div", {class: ["flex h-full items-center justify-between gap-2 px-3 text-xs", active ? "bg-[var(--bg-hover)]" : ""]}, [h("span", {class: "min-w-0 truncate"}, row.title), h("span", {class: "shrink-0 text-[var(--text-muted)]"}, row.count === undefined ? row.meta : String(row.count))])},
+            });
+        },
+    }),
+    defineLabFixture<typeof StoryBeatNetPeek>({
+        component: "StoryBeatNetPeek",
+        scenes: [
+            {id: "beat", label: "一拍：场、地点、时间、人物与标签", input: {props: {data: {relation: "前因 · 隔 13 列", beat: {text: "两个孩子在堤上埋下一只铁盒", description: "十二年前的夏天。盒里是一张画错了潮位的潮汐图和半截红头绳。", meta: "没归场 · 十二年前的夏天 · 已写 · 讲 1 次", participants: ["陆停", "阿芜"], tags: [{name: "旧情", hue: HUE.old}]}, note: "信里问的就是那只铁盒"}}}},
+            {id: "edge", label: "一条线：两头与为什么", input: {props: {data: {pair: {from: "陆停劝沈砚别再查下去", fromMeta: "钟楼夜谈 · 第 2 天", to: "档案馆深夜起火", toMeta: "档案馆起火 · 第 4 天"}, note: "劝不住，就先烧掉证据"}}}},
+            {id: "bare", label: "只有一句话", input: {props: {data: {beat: {text: "阿芜就是当年走失的那个孩子", meta: "设想 · 没排先后", participants: [], tags: []}}}}},
+        ],
+        load: async () => (await import("./beat-fixtures")).partFixture((await import("../components/beats/StoryBeatNetPeek.vue")).default),
+    }),
+    defineLabFixture<BeatPartOf<typeof StoryBeatNetFind, "idx" | "index">>({
+        component: "StoryBeatNetFind",
+        scenes: [
+            {id: "empty", label: "还没有条件", input: {props: {count: null, selectedId: null}, model: {query: {chips: [], text: "", allOf: []}}}},
+            {id: "chips", label: "人物加状态，命中 4 拍", input: {props: {count: 4, selectedId: null}, model: {query: {chips: [{kind: "person", id: "沈砚"}, {kind: "status", id: "unwritten"}], text: "", allOf: []}}}},
+            {id: "maybe", label: "有几拍只是可能", input: {props: {count: 6, maybe: 2, selectedId: null}, model: {query: {chips: [{kind: "tag", id: "l-old"}], text: "信", allOf: []}}}},
+            {id: "none", label: "没有命中", input: {props: {count: 0, selectedId: null}, model: {query: {chips: [], text: "火星人", allOf: []}}}},
+            {id: "pick", label: "挑一拍接成前因", input: {props: {count: null, selectedId: "b-confess", pick: {label: "接前因", icon: "i-lucide-corner-down-right", target: "陆停承认那封信是他藏的", text: "", groups: [{id: "s", label: "能接的拍", items: [{id: "b-warn", label: "陆停劝沈砚别再查下去"}, {id: "b-fire", label: "档案馆深夜起火"}]}], activeId: "b-warn", count: 2}}, model: {query: {chips: [], text: "", allOf: []}}}},
+        ],
+        load: async () => {
+            const [{partFixture}, {loadBeatParts}, subject] = await Promise.all([import("./beat-fixtures"), import("./beat-parts"), import("../components/beats/StoryBeatNetFind.vue")]);
+            const parts = await loadBeatParts();
+            return partFixture(subject.default, {class: "w-full", events: ["walk", "leave", "pick-text", "pick-move", "pick-choose", "pick-highlight", "pick-cancel"], runtime: () => ({idx: parts.idx, index: parts.findIndex})});
+        },
+    }),
+    defineLabFixture<BeatPartOf<typeof StoryBeatNetRail, "base" | "marks" | "window" | "describe">>({
+        component: "StoryBeatNetRail",
+        scenes: [
+            {id: "horizontal", label: "贴下沿：疏密、时间与视野框", input: {props: {orientation: "horizontal"}}},
+            {id: "marks", label: "查找命中、检查与选中的标记", input: {props: {orientation: "horizontal"}}},
+            {id: "hover", label: "指着一处：那一段有什么", input: {props: {orientation: "horizontal", initialHover: 0.6}}},
+            {id: "inherited", label: "子世界线：从主线继承来的一段是斜纹", input: {props: {orientation: "horizontal", inherited: [{from: 0, to: 0.55, label: "主线"}]}}},
+            {id: "thin", label: "窄的画布：收成细轨", input: {props: {orientation: "horizontal", thin: true}}},
+            {id: "vertical", label: "纵向：贴右边", input: {props: {orientation: "vertical"}}},
+        ],
+        load: async () => {
+            const [{partFixture}, {loadRailBase}, {railWindow}, subject] = await Promise.all([import("./beat-fixtures"), import("./beat-parts"), import("../beats/story-beat-rail"), import("../components/beats/StoryBeatNetRail.vue")]);
+            const [across, down] = await Promise.all([loadRailBase("horizontal"), loadRailBase("vertical")]);
+            const none = {hits: [], current: null, time: [], unlinked: [], dangling: [], unplaced: [], recent: [], lit: null, selected: null};
+            return partFixture(subject.default, {
+                positioned: true,
+                // 停靠的位置由画布给：横排贴满下沿，纵排贴满右边。
+                class: (scene) => (scene === "vertical" ? "inset-y-0 right-0" : "inset-x-0 bottom-0"),
+                events: ["jump", "dragstart", "drag", "dragend", "mark", "step"],
+                runtime: (scene) => {
+                    const {parts, base} = scene === "vertical" ? down : across;
+                    const mark = (beatId: string) => ({beatId, at: base.beatAt.get(beatId) ?? 0});
+                    const marks = {
+                        ...none, hits: ["b-fog", "b-case", "b-chart", "b-meet"].map(mark), current: mark("b-chart"), time: ["b-meet", "b-confess"].map(mark),
+                        dangling: [mark("b-pass")], unplaced: [mark("b-child")], selected: mark("b-fire"),
+                    };
+                    return {
+                        base, marks: scene === "marks" ? marks : none,
+                        window: railWindow(parts.idx, base, base.start + base.len * 0.35, base.start + base.len * 0.7),
+                        describe: (beatId: string) => {
+                            const beat = parts.idx.beatById.get(beatId);
+                            return beat === undefined ? null : {text: beat.text, meta: parts.poolInfo(beat).meta};
+                        },
+                    };
+                },
+            });
+        },
+    }),
+    defineLabFixture<typeof StoryBeatNetSide>({
+        component: "StoryBeatNetSide",
+        scenes: [
+            {id: "results", label: "结果：按场分组，走到第 2 条", input: {props: {...side}, model: {tab: "results", drawerH: 320}}},
+            {id: "quick", label: "结果：还没有条件，给几个快捷条件", input: {props: {...side, results: QUICK_RESULTS}, model: {tab: "results", drawerH: 320}}},
+            {id: "no-results", label: "结果：这条线没有，别的世界线有", input: {props: {...side, results: NO_RESULTS}, model: {tab: "results", drawerH: 320}}},
+            {id: "outline", label: "大纲：视野里的几场标着", input: {props: {...side}, model: {tab: "outline", drawerH: 320}}},
+            {id: "checks", label: "检查：走到时间打架那一处，给修正动作", input: {props: {...side}, model: {tab: "checks", drawerH: 320}}},
+            {id: "beat", label: "这一拍：前因、后果与问题", input: {props: {...side}, model: {tab: "beat", drawerH: 320}}},
+            {id: "beat-none", label: "这一拍：还没选中", input: {props: {...side, beat: null}, model: {tab: "beat", drawerH: 320}}},
+            {id: "drawer", label: "窄的画布：从下往上拉的抽屉", input: {props: {...side, drawer: true}, model: {tab: "results", drawerH: 360}}},
+        ].map(({input: {props: {tab: _tab, drawerH: _drawerH, ...props}, model}, ...scene}) => ({...scene, input: {props, model: model as {tab: "results" | "outline" | "checks" | "beat"; drawerH: number}}})),
+        load: async () => (await import("./beat-fixtures")).partFixture((await import("../components/beats/StoryBeatNetSide.vue")).default, {
+            positioned: true,
+            events: ["close", "activate", "toggle", "step", "mode", "quick", "world", "go", "problem", "layer", "merge", "chain-clear", "fix", "edit", "why", "unlink"],
+        }),
+    }),
+    defineLabFixture<BeatPartOf<typeof StoryBeatNetEdit, EditRuntime>>({
+        component: "StoryBeatNetEdit",
+        scenes: [
+            {id: "conflict", label: "时间与先后对不上的一拍", input: {props: edit}},
+            {id: "written", label: "写进正文的一拍", input: {props: edit}},
+            {id: "unplaced", label: "设想：没先后、没归场", input: {props: edit}},
+            {id: "time-typing", label: "时间打了一半：列出读法", input: {props: {...edit, initialTimeText: "三天后"}}},
+            {id: "picking", label: "正在挑前因", input: {props: {...edit, pickAt: "cause"}}},
+            {id: "saving", label: "正在存", input: {props: {...edit, saving: true}}},
+            {id: "read-only", label: "只读与原因", input: {props: {...edit, readonly: true, readonlyReason: "别的窗口正在改这个世界"}}},
+        ],
+        load: async () => {
+            const [{editFixture}, {loadBeatParts}, subject] = await Promise.all([import("./beat-fixtures"), import("./beat-parts"), import("../components/beats/StoryBeatNetEdit.vue")]);
+            return editFixture(subject.default, (scene) => (scene === "written" ? "b-chart" : scene === "unplaced" ? "b-child" : "b-confess"), await loadBeatParts());
+        },
+    }),
+    defineLabFixture<BeatPartOf<typeof StoryBeatNetTimeField, "rows" | "result" | "parse" | "preview">>({
+        component: "StoryBeatNetTimeField",
+        scenes: [
+            {id: "conflict", label: "写了日子，和先后对不上", input: {props: {initialText: ""}}},
+            {id: "quote", label: "带着原话的约数", input: {props: {initialText: ""}}},
+            {id: "empty", label: "还没写时间", input: {props: {initialText: ""}}},
+            {id: "typing", label: "打了“三天后”：几种读法", input: {props: {initialText: "三天后"}}},
+            {id: "read-only", label: "只读", input: {props: {initialText: "", readonly: true}}},
+        ],
+        load: async () => (await import("./beat-fixtures")).timeFieldFixture((await import("../components/beats/StoryBeatNetTimeField.vue")).default, (scene) => (scene === "quote" ? "b-box" : scene === "empty" || scene === "typing" ? "b-date" : "b-confess")),
+    }),
+];
