@@ -86,14 +86,21 @@ updated: 2026-12-19
 - master 原有，不改：`files-explorer` 1261（w00070 `11048983e` 加了两个剧情右键项，断言没跟上）。`files-explorer` 1695（右栏默认画出对话输入框）涉及的代码本分支没动，按代码推断是原有，没有在 master 上跑过。
 - 待复跑：`files-explorer` 900，松手按上一帧的目录放下，文件进了旁边的目录。资源树的拖动代码本分支没动，疑似机器忙时的时序问题。
 
-**第四批**（`s4.log`，在跑）：已知 `lab-editor` 53 是 master 原有（`AgentToolStepRow` 的 Lab 登记警告，`398af9bf4`）；`lab-editor` 123、172 是标签收进摞，修改已备好。
+**第四批**（`s4.log`）：107 过 7 败，没有产品缺陷：
 
-**还在跑或排队的**（都在 `/tmp/claude-t13/`，按这个顺序）：`s4.log` → `s5.log`（markdown-comments、desktop-first-run）→ `s6.log` → `s7.log` → `s8.log` → `s9.log`（重新构建后复跑第三批的失败项）。`s9.sh` 要等放行标记 `canon-ready` 才构建。
+- `lab-editor` 53：master 原有（`AgentToolStepRow` 的 Lab 登记警告，`398af9bf4`），不改。
+- `lab-editor` 123、172：标签收进摞，用例改成从名单里选。
+- `lab-workbench-surface` 358、383、417：断言还按没有软边的几何写；缝从 1px 软边的外沿算，卡片边距各多 1px，已改。
+- `workbench-side-rail-segment` 212：1440 宽时编辑组已到最小，右栏会先让 8px；扫描的起点改成 1480。
+
+改过的六条由 `s10.sh` 复跑（`s10.log`）。
+
+**还在跑或排队的**（都在 `/tmp/claude-t13/`，按这个顺序）：`s5.log`（markdown-comments、desktop-first-run）→ `s6.log` → `s7.log` → `s8.log` → `s9.log`（重新构建后复跑第三批的失败项）→ `s10.log`（复跑第四批改过的六条；Lab 用例直接读源码，跑着时不改源码）。`s9.sh` 要等放行标记 `canon-ready` 才构建。
 
 **e2e 第二轮**（`r1.log`，跑的是 376px 那一版）：117 过 7 败。`workbench-titlebar`、`desktop-frame`、`bots-chat` 全过，和后来的改动无关，没有再排。章名被截断两条、没算 1px 软边两条、上面两处各一条，都已改；`workbench-shell` 845 是 Lab 页冷启动超时。
 
 ## 下一步
 
-1. `s4.log` 跑完后：运行 `python3 /tmp/claude-t13/edit-after-s4.py`（改 `PanelView.vue` 与 `lab-editor` 用例），跑 canon 的单测、提交，再 `touch /tmp/claude-t13/canon-ready`。之后依次看各批日志，按“产品缺陷、用例错、负载”归类，只重跑失败项。
+1. `PanelView.vue` 与第四批的用例修改已写进分支：canon 单测与类型检查过了就提交，再 `touch /tmp/claude-t13/canon-ready`。之后依次看各批日志，按“产品缺陷、用例错、负载”归类，只重跑失败项。
 2. 机器空闲时单独量长文的帧率：`node /tmp/claude-t13/frames.mjs`，量的时候不跑别的。
 3. 起预览（`nbdev dev start --sample`，默认亮色），重拍关键截图和定稿对照，给开发者看。合入 master 前先请示。
