@@ -15,7 +15,7 @@ nb-story 领域工具给 `details.code`；问答回放按 `code`、`kind` 取文
 
 ## 当前状态
 
-实现、Spec 与变更记录已写完，审查意见已处理，在重跑类型检查、单测与 e2e。
+实现、Spec 与变更记录已写完，审查意见已处理。类型检查与单测全过，e2e 只有一条没过，是用例没跟上基点里的改动；在等它在基点检出上的对照结果，见“验证”。
 
 ## 审查
 
@@ -33,19 +33,18 @@ nb-story 领域工具给 `details.code`；问答回放按 `code`、`kind` 取文
 - 领域自己的失败码（一百多个）没有给用户的一句，工具详情里只有写给模型看的原文，英文界面里也是中文。
 - 一问没有存下来时的原因（`notSaved.message`）仍是中文，归 t04。
 
+## 验证
+
+审查修正之后的代码（最后一次改源码 18:13，这一轮 18:15 启动），日志在 `/tmp/w31/t09/`：
+
+- 类型检查：nb-agent-ui、nb-story、cosmos、应用包都通过。
+- 单测与组件测试：nb-agent-ui 397 条加 339 条、nb-story 389 条、应用包 `src/plugins/agent` 1002 条加 148 条，全过。
+- e2e：nb-story 的 `qa` 14 条全过；应用包 `agent-conversation`、`agent-subagents`、`lab-agent-ui` 132 条过、1 条没过。
+- 没过的是 `agent-conversation.e2e.ts:1168`（挂载点不存在的地址）：定位 `[data-editor-group-active] [role='alert']` 命中两个元素。页面写对了“不存在”，多出来的是编辑区常驻的空提示区，由 w00061 的 `8cbea02be` 加入，已在合并基点里，本分支没改编辑器。归为原有的用例没跟上，按边界不改；停在这一行，后面的“标签能关掉”两句没有执行到。对照在 `w31-baseline` 上跑同一条，日志 `e2e-baseline.log`。
+
 ## 下一步
 
-2026-12-19 因额度暂停，代码先提交，**类型检查、单测与 e2e 还没看到完整结果**。审查修正之后已看到通过的：nb-agent-ui 全套；nb-story 的 `problems`、`web/qa`；应用包的 `tool-failure-text`、`session-host`。nb-agent-ui、nb-story、cosmos 的类型检查是修正之前通过的。
-
-暂停时仍在本机排队或运行，日志都在 `/tmp/w31/t09/`：
-
-- 类型检查：`tc-nb-agent-ui.log`、`tc-nb-story.log`、`tc-cosmos.log`、`tc-app.log`。
-- 单测（脚本 `unit.sh`）：`unit-agentui-bun.log`、`unit-agentui-vitest.log`、`unit-story.log`、`unit-app-bun.log`、`unit-app-vitest.log`。
-- 单测全过后自动接 e2e（脚本 `e2e.sh`）：`e2e-story.log`（nb-story 的 `qa`）、`e2e-app.log`（`agent-conversation`、`agent-subagents`、`lab-agent-ui`）。单测没过时不会跑 e2e。
-
-续跑：
-
-1. 看上面各日志（先核对修改时间晚于 18:30，早的是修正之前那一轮），修失败项，只重跑失败过的；把结果写成“验证”一节，`status` 改 `done`，Work README 的任务表标完成，提交。
+1. 看 `/tmp/w31/t09/e2e-baseline.log`：基点上同样失败，就把结果补进“验证”，`status` 改 `done`，Work README 的任务表标完成，提交。基点上通过，则上面的归因不成立，重新查。
 2. 做 [t06](../t06-editor-files-failures/README.md)：代码在临时检出 `w31-t06-scratch` 的分支 `notnotype/w31-t06-scratch` 上，那里的 README 是最新的。验证通过后挑回本分支。本工作区里未跟踪的 `t06-editor-files-failures/plan.md` 是旧副本，挑之前先删。
 3. 合并最新 master（暂停前预演没有冲突），跑分支整体检查。
 4. 自己的任务都停下、负载低时单独补跑 t10 的长列表用例：`cd packages/nb-story && bun ../../scripts/cli/heavy.ts --label w31-t10-long-list -- bun run test:e2e viewer.e2e.ts -g "长列表" --repeat-each 3`。
