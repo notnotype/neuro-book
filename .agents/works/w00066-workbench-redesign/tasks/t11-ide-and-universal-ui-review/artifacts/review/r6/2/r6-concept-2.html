@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-scene="ide" data-left="open" data-right="open">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeuroBook 第 6 轮席位 2：一张稿纸</title>
+<style>
+/* ---------- 令牌：颜色沿用 nb-ui 配色契约的名字，真机上换一份 colorway 即可 ---------- */
+:root {
+  color-scheme: light;
+  --bg-main: #e8e4dc;       /* 案：窗体底 */
+  --bg-sidebar: #f5f2ed;    /* 匣：两侧的岛 */
+  --bg-panel: #fffefc;      /* 纸：全屏最亮、唯一浮起的面 */
+  --bg-input: #fffefc;
+  --text-main: #1b1916;
+  --text-secondary: #49453e;
+  --text-muted: #625d54;
+  --text-inverse: #fffefb;
+  --accent-main: #28548a;   /* 钢笔蓝：只给当前章、批注、光标、焦点 */
+  --status-success: #276a3c;
+  --status-warning: #8a5210;
+  --status-danger: #ae352b;
+  --shadow-color: #2c261c;
+  --edge: #d6d1c7;          /* 岛的边框，不透明，标签圆弧要用它接上 */
+  --edge-paper: #cbc6bb;
+  --divider: color-mix(in srgb, var(--text-main) 17%, transparent);
+  --item-hover: color-mix(in srgb, var(--text-main) 5%, transparent);
+  --item-active: color-mix(in srgb, var(--text-main) 10%, transparent);
+  --paper-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent),
+                  0 14px 32px -18px color-mix(in srgb, var(--shadow-color) 34%, transparent);
+  --float-shadow: 0 0 0 1px color-mix(in srgb, var(--shadow-color) 12%, transparent),
+                  0 12px 32px -8px color-mix(in srgb, var(--shadow-color) 26%, transparent);
+  --diff-del: color-mix(in srgb, var(--status-danger) 12%, transparent);
+  --diff-add: color-mix(in srgb, var(--status-success) 15%, transparent);
+
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-display: "Noto Serif CJK SC", "Source Han Serif SC", "Source Han Serif CN", "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
+  --font-emphasis: KaiTi, STKaiti, "Kaiti SC", "Noto Serif CJK SC", serif;
+
+  --radius-window: 12px;
+  --radius-control: 8px;
+  --gap: 8px;
+  --rail: 48px;
+  --tab-h: 38px;
+  --fillet: 10px;
+  --fs: 18px;
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+  --motion-layout: 340ms;
+  --ease-layout: cubic-bezier(.23, 1, .32, 1);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-main: #0d0d0c;
+  --bg-sidebar: #161615;
+  --bg-panel: #1f1e1d;
+  --bg-input: #242322;
+  --text-main: #e6e2da;
+  --text-secondary: #bdb8ae;
+  --text-muted: #9a958b;
+  --text-inverse: #161615;
+  --accent-main: #8fb5e0;
+  --status-success: #6fbf88;
+  --status-warning: #dca55a;
+  --status-danger: #e58a80;
+  --shadow-color: #000;
+  --edge: #282725;
+  --edge-paper: #35332f;
+  --item-hover: color-mix(in srgb, var(--text-main) 6%, transparent);
+  --item-active: color-mix(in srgb, var(--text-main) 12%, transparent);
+  --paper-shadow: none;
+  --float-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 14%, transparent), 0 16px 40px -8px #000;
+  --diff-del: color-mix(in srgb, var(--status-danger) 18%, transparent);
+  --diff-add: color-mix(in srgb, var(--status-success) 20%, transparent);
+}
+
+/* ---------- 布局：两种形态只换列宽，岛和纸是同一批元素 ---------- */
+:root { --lw: 296px; --rw: 360px; }
+:root[data-left="closed"] { --lw: var(--rail); }
+:root[data-right="closed"] { --rw: var(--rail); }
+:root[data-scene="writing"] { --fs: 20px; --lw: 264px; --rw: 336px; }
+:root[data-scene="writing"][data-left="closed"] { --lw: 0px; }
+/* 助手没出来时右侧留出与目录同宽的空案，纸正好落在窗口正中 */
+:root[data-scene="writing"][data-right="closed"] { --rw: clamp(0px, 100vw - 1150px, 264px); }
+:root[data-scene="writing"][data-left="closed"][data-right="closed"] { --rw: 0px; }
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body {
+  background: var(--bg-main); color: var(--text-main);
+  font: 14px/1.5 var(--font-ui); -webkit-font-smoothing: antialiased;
+  transition: background-color var(--motion-base);
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; text-align: left; }
+h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+:focus-visible { outline: 2px solid var(--accent-main); outline-offset: 1px; }
+.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.i.s { width: 14px; height: 14px; stroke-width: 1.9; }
+[hidden] { display: none !important; }
+.num { font-variant-numeric: tabular-nums; }
+.grow { flex: 1; min-width: 0; }
+.scroll { overflow: auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text-main) 22%, transparent) transparent; }
+
+.app { display: grid; grid-template-rows: 48px minmax(0, 1fr) 28px; height: 100vh; transition: grid-template-rows var(--motion-layout) var(--ease-layout); }
+:root[data-scene="writing"] .app { grid-template-rows: 48px minmax(0, 1fr) 0px; }
+
+/* ---------- 顶栏 ---------- */
+.top { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; padding: 0 12px 0 14px; }
+.top > div { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.top > div:last-child { justify-content: flex-end; }
+.logo { display: flex; margin-right: 10px; flex: none; }
+.logo svg { height: 23px; width: auto; display: block; flex: none; }
+.menus { display: flex; }
+.plain { height: 30px; padding: 0 10px; border-radius: var(--radius-control); color: var(--text-secondary); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; transition: background-color var(--motion-fast), color var(--motion-fast); }
+.plain:hover, .plain[aria-expanded="true"] { background: var(--item-hover); color: var(--text-main); }
+.plain:active { background: var(--item-active); }
+.book { font: 600 15px/1 var(--font-display); color: var(--text-main); }
+.icon { width: 32px; height: 32px; border-radius: var(--radius-control); display: grid; place-items: center; flex: none; color: var(--text-secondary); transition: background-color var(--motion-fast), color var(--motion-fast); }
+.icon:hover { background: var(--item-hover); color: var(--text-main); }
+.icon:active { background: var(--item-active); }
+.icon.sm { width: 28px; height: 28px; }
+.icon[aria-pressed="true"] { color: var(--text-main); }
+/* 左右栏按钮用图标里那一格涂实表示开着，不另铺底色 */
+.icon .fill { fill: currentColor; stroke: none; opacity: 0; transition: opacity var(--motion-fast); }
+.icon[aria-pressed="true"] .fill { opacity: .85; }
+.search { position: relative; width: clamp(220px, 27vw, 400px); }
+.search input { width: 100%; height: 32px; border: 1px solid var(--edge-paper); border-radius: var(--radius-control); background: color-mix(in srgb, var(--bg-sidebar) 70%, transparent); padding: 0 108px 0 34px; outline-offset: 0; }
+.search input::placeholder, textarea::placeholder { color: var(--text-muted); opacity: 1; }
+.search > .i { position: absolute; left: 10px; top: 8px; width: 16px; height: 16px; color: var(--text-muted); pointer-events: none; }
+.search kbd { position: absolute; right: 11px; top: 7px; font: 12px/18px var(--font-ui); color: var(--text-muted); pointer-events: none; }
+.scene { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin-left: 10px; padding: 2px; border: 1px solid var(--edge-paper); border-radius: 9px; }
+.scene button { position: relative; z-index: 1; height: 26px; width: 48px; text-align: center; border-radius: 6px; font-size: 13px; color: var(--text-muted); transition: color var(--motion-base); }
+.scene button[aria-checked="true"] { color: var(--text-inverse); }
+.scene::before { content: ""; position: absolute; left: 2px; top: 2px; width: 48px; height: 26px; border-radius: 6px; background: var(--text-main); transition: transform 240ms var(--ease-layout); }
+:root[data-scene="ide"] .scene::before { transform: translateX(48px); }
+.count { color: var(--text-muted); font-size: 13px; margin-right: 10px; white-space: nowrap; }
+:root[data-scene="writing"] .ide-only, :root[data-scene="ide"] .writing-only { display: none !important; }
+
+/* ---------- 案上三件 ---------- */
+.desk { position: relative; display: grid; grid-template-columns: var(--lw) minmax(0, 1fr) var(--rw); gap: var(--gap); padding: 0 var(--gap); min-height: 0; transition: grid-template-columns var(--motion-layout) var(--ease-layout); }
+.tray { position: relative; z-index: 1; min-width: 0; overflow: hidden; background: var(--bg-sidebar); border: 1px solid var(--edge); border-radius: var(--radius-window); transition: background-color var(--motion-layout), border-color var(--motion-layout), opacity var(--motion-base); }
+:root[data-scene="writing"] .tray-l { background: transparent; border-color: transparent; }
+:root[data-scene="writing"][data-right="closed"] .tray-r { opacity: 0; visibility: hidden; }
+
+/* 活动栏：与容器之间一条两端留空的竖线 */
+.rail { position: absolute; z-index: 2; top: 0; bottom: 0; width: calc(var(--rail) - 2px); padding: 8px 0; display: flex; flex-direction: column; align-items: center; gap: 4px; transition: opacity var(--motion-base); }
+.tray-l .rail { left: 0; } .tray-r .rail { right: 0; }
+.rail::after { content: ""; position: absolute; top: 16px; bottom: 16px; width: 1px; background: var(--divider); transition: opacity var(--motion-base); }
+.tray-l .rail::after { right: 0; } .tray-r .rail::after { left: 0; }
+:root[data-left="closed"] .tray-l .rail::after, :root[data-right="closed"] .tray-r .rail::after { opacity: 0; }
+.rail .icon { width: 36px; height: 36px; color: var(--text-muted); }
+.rail .icon .i { width: 20px; height: 20px; }
+.rail .icon:hover { color: var(--text-main); }
+.rail .icon[aria-pressed="true"] { color: var(--text-main); background: var(--item-active); }
+:root[data-scene="writing"] .rail { opacity: 0; visibility: hidden; }
+
+.box { position: absolute; top: 0; bottom: 0; display: none; flex-direction: column; min-height: 0; transition: opacity var(--motion-base); }
+.box.on { display: flex; animation: swap var(--motion-base) var(--ease-layout); }
+@keyframes swap { from { opacity: 0; transform: translateX(6px); } }
+.tray-l .box { left: calc(var(--rail) - 2px); width: 248px; }
+.tray-r .box { right: calc(var(--rail) - 2px); width: 312px; }
+:root[data-scene="ide"][data-left="closed"] .tray-l .box, :root[data-scene="ide"][data-right="closed"] .tray-r .box { opacity: 0; visibility: hidden; }
+:root[data-scene="writing"] .tray-r .box { right: 0; width: 334px; }
+:root[data-scene="writing"] .tray-l .box { opacity: 0; visibility: hidden; }
+
+.head { display: flex; align-items: center; gap: 2px; height: 44px; padding: 0 8px 0 16px; flex: none; }
+.head h2 { font: 600 14px/1.5 var(--font-ui); }
+.head .sub { color: var(--text-muted); font-size: 13px; margin-left: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rule { height: 1px; margin: 0 16px; background: var(--divider); flex: none; }
+
+/* ---------- 作品文件 ---------- */
+.tree { padding: 6px 0 12px; }
+.vol { display: flex; align-items: center; gap: 6px; width: 100%; height: 34px; padding: 0 16px 0 14px; color: var(--text-secondary); font-size: 13px; white-space: nowrap; }
+.vol::after { content: ""; flex: 1; height: 1px; margin-left: 6px; background: var(--divider); }
+.vol:hover { color: var(--text-main); }
+.vol .i, .fold .i { transition: transform 200ms var(--ease-layout); }
+[aria-expanded="false"] > .i.chev { transform: rotate(-90deg); }
+.leaves { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 240ms var(--ease-layout); position: relative; }
+.leaves > ul { min-height: 0; overflow: hidden; }
+.leaves.shut { grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows 240ms var(--ease-layout), visibility 0s 240ms; }
+.leaves::before { content: ""; position: absolute; left: 20.5px; top: 5px; bottom: 5px; width: 1px; background: var(--divider); }
+.vol + .leaves { margin-bottom: 8px; }
+.row { position: relative; display: flex; align-items: center; gap: 10px; width: calc(100% - 38px); margin-left: 30px; height: 34px; padding: 0 10px; border-radius: var(--radius-control); color: var(--text-secondary); transition: background-color var(--motion-fast), color var(--motion-fast); }
+.row .no { font: 400 14px/1.5 var(--font-display); color: var(--text-muted); width: 1em; }
+.row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .n { color: var(--text-muted); font-size: 12px; }
+.row:hover { background: var(--item-hover); color: var(--text-main); }
+.row[aria-current="true"] { background: var(--item-active); color: var(--text-main); font-weight: 600; }
+.row[aria-current="true"] .n { font-weight: 400; color: var(--text-secondary); }
+.row[aria-current="true"]::before { content: ""; position: absolute; left: -13px; top: 13px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-main); box-shadow: 0 0 0 3px var(--bg-sidebar); }
+
+.fold { display: flex; align-items: center; gap: 6px; width: 100%; height: 40px; padding: 0 16px 0 14px; font-weight: 600; flex: none; }
+.fold .n { margin-left: auto; font-weight: 400; font-size: 12px; color: var(--text-muted); }
+.lines { padding: 0 8px 10px; }
+.lines button { display: block; width: 100%; padding: 5px 8px 5px 26px; border-radius: var(--radius-control); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lines button:hover { background: var(--item-hover); color: var(--text-main); }
+
+/* ---------- 剧情线、人物、搜索 ---------- */
+.pad { padding: 14px 16px 24px; }
+.thread { display: block; width: 100%; padding: 0 0 22px; }
+.thread b { font-weight: 600; } .thread small { display: block; color: var(--text-muted); font-size: 12px; }
+.track { display: flex; justify-content: space-between; position: relative; margin: 12px 0 6px; padding: 0 14px; }
+.track::before { content: ""; position: absolute; left: 0; right: 0; top: 4px; height: 1px; background: var(--divider); }
+.track i { position: relative; width: 9px; height: 9px; border-radius: 50%; background: var(--bg-sidebar); border: 1.5px solid var(--text-muted); }
+.track i.in { background: var(--text-main); border-color: var(--text-main); }
+.track i.now { background: var(--accent-main); border-color: var(--accent-main); }
+.person { padding: 0 0 18px; }
+.person h3, .knows h3 { font: 600 16px/1.5 var(--font-display); display: flex; align-items: baseline; gap: 10px; }
+.person h3 span { font: 12px/1.5 var(--font-ui); color: var(--text-muted); }
+.person p { color: var(--text-secondary); margin-top: 2px; }
+.find { margin: 0 12px; }
+.find input { width: 100%; height: 34px; border: 1px solid var(--edge-paper); border-radius: var(--radius-control); background: var(--bg-input); padding: 0 12px; }
+.hit { display: block; width: 100%; padding: 8px; border-radius: var(--radius-control); color: var(--text-secondary); }
+.hit:hover { background: var(--item-hover); }
+.hit > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.hit small { display: block; color: var(--text-muted); font-size: 12px; }
+.hit mark { background: color-mix(in srgb, var(--accent-main) 20%, transparent); color: var(--text-main); border-radius: 3px; }
+
+/* ---------- 标签与稿纸：选中的标签和纸是一个轮廓 ---------- */
+.folio { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.strip { display: flex; align-items: flex-end; height: calc(var(--tab-h) + 4px); padding: 0 4px 0 18px; flex: none; transition: height var(--motion-layout) var(--ease-layout), opacity var(--motion-base); }
+:root[data-scene="writing"] .strip { height: 0; opacity: 0; visibility: hidden; }
+.tabs { display: flex; min-width: 0; flex: 1; }
+.tab { position: relative; display: flex; align-items: center; min-width: 0; height: var(--tab-h); border: 1px solid transparent; border-bottom: 0; border-radius: 11px 11px 0 0; color: var(--text-secondary); }
+.tab [role="tab"] { height: 100%; min-width: 0; padding: 0 8px 0 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 9px; }
+.tab.fixed [role="tab"] { padding-right: 16px; }
+.tab [role="tab"]:hover { color: var(--text-main); }
+.tab .x { width: 24px; height: 24px; margin-right: 8px; border-radius: 6px; display: grid; place-items: center; flex: none; opacity: 0; color: var(--text-muted); transition: opacity var(--motion-fast), background-color var(--motion-fast); }
+.tab:hover .x, .tab .x:focus-visible, .tab.on .x { opacity: 1; }
+.tab .x:hover { background: var(--item-active); color: var(--text-main); }
+.tab.on { z-index: 2; margin-bottom: -1px; height: calc(var(--tab-h) + 1px); background: var(--bg-panel); border-color: var(--edge-paper); color: var(--text-main); font-weight: 600; transition: background-color var(--motion-base); }
+.tab.on::before, .tab.on::after { content: ""; position: absolute; bottom: 0; width: var(--fillet); height: var(--fillet); }
+.tab.on::before { right: calc(100% + 0px); background: radial-gradient(circle at 0 0, transparent calc(var(--fillet) - 1.2px), var(--edge-paper) calc(var(--fillet) - .9px), var(--edge-paper) calc(var(--fillet) - .1px), var(--bg-panel) calc(var(--fillet) + .2px)); }
+.tab.on::after { left: calc(100% + 0px); background: radial-gradient(circle at 100% 0, transparent calc(var(--fillet) - 1.2px), var(--edge-paper) calc(var(--fillet) - .9px), var(--edge-paper) calc(var(--fillet) - .1px), var(--bg-panel) calc(var(--fillet) + .2px)); }
+.tab:not(.on) + .tab:not(.on)::before { content: ""; position: absolute; left: -1px; top: 12px; bottom: 11px; width: 1px; background: var(--divider); }
+.tools { display: flex; align-items: center; height: var(--tab-h); margin-left: 12px; }
+.tools .plain { padding: 0 8px; font-size: 13px; }
+
+.sheet { position: relative; flex: 1; min-height: 0; width: 100%; max-width: 1400px; margin: 0 auto; background: var(--bg-panel); border: 1px solid var(--edge-paper); border-radius: var(--radius-window); box-shadow: var(--paper-shadow); container-type: inline-size; overflow: hidden; transition: max-width var(--motion-layout) var(--ease-layout), background-color var(--motion-base); }
+/* 写作场景：纸的下沿伸出窗外，读起来是一张接着往下写的长卷 */
+:root[data-scene="writing"] .sheet { max-width: 860px; border-radius: 14px 14px 0 0; border-bottom: 0; margin-top: 8px; }
+.well { position: absolute; inset: 0 0 64px; scroll-padding: 80px; --fade: linear-gradient(transparent, #000 28px, #000 calc(100% - 56px), transparent); -webkit-mask-image: var(--fade); mask-image: var(--fade); }
+:root[data-scene="writing"] .well { inset: 0; --fade: linear-gradient(transparent, #000 28px); }
+.page { width: min(34em, 100cqw - 148px); margin: 0 auto; padding: 58px 0 120px; font: 400 var(--fs)/1.95 var(--font-display); transition: font-size var(--motion-base) var(--ease-layout); }
+:root[data-scene="writing"] .page { padding: 84px 0 45vh; line-height: 2.05; }
+.page .no { font-size: 17px; line-height: 1.5; color: var(--text-secondary); letter-spacing: .12em; }
+.page h1 { font: 700 40px/1.3 var(--font-display); letter-spacing: .05em; margin: 4px 0 40px -2px; }
+:root[data-scene="writing"] .page h1 { font-size: 46px; margin-bottom: 52px; }
+.body { outline: none; caret-color: var(--accent-main); text-align: justify; }
+.body p { text-indent: 2em; margin: 0 0 .72em; }
+.body p.say { font-family: var(--font-emphasis); font-size: 1.06em; text-indent: 0; text-align: center; margin: 1.5em 0 1.6em; color: var(--text-secondary); }
+.note { text-decoration: underline dotted 1.5px var(--accent-main); text-underline-offset: .36em; cursor: pointer; border-radius: 3px; transition: background-color var(--motion-base); }
+.note:hover, .note.lit { background: color-mix(in srgb, var(--accent-main) 12%, transparent); }
+:root[data-scene="writing"] .note { text-decoration: none; background: none; cursor: text; }
+.fresh { animation: fresh 1.8s ease-out; border-radius: 3px; }
+@keyframes fresh { from { background: color-mix(in srgb, var(--status-success) 30%, transparent); } }
+::selection { background: color-mix(in srgb, var(--accent-main) 24%, transparent); }
+
+/* 书口：竖排的卷名，竖线随读到的位置走墨；章题滚出去以后接着显示章名。位置贴着版心算，纸再宽也不离开正文 */
+.spine { position: absolute; z-index: 1; left: max(27px, 50cqw - 17 * var(--fs) - 62px); top: 64px; writing-mode: vertical-rl; display: flex; align-items: center; gap: 12px; font: 13px/1 var(--font-display); letter-spacing: .22em; color: var(--text-muted); pointer-events: none; }
+:root[data-scene="writing"] .spine { top: 91px; }
+.spine i { display: block; width: 2px; height: 92px; position: relative; }
+.spine i::before { content: ""; position: absolute; left: .5px; top: 0; width: 1px; height: 100%; background: var(--divider); }
+.spine i::after { content: ""; position: absolute; inset: 0; background: var(--text-main); transform-origin: top; transform: scaleY(var(--p, 0)); }
+.spine b { font-weight: 600; color: var(--text-secondary); opacity: 0; transform: translateY(-6px); transition: opacity var(--motion-base), transform var(--motion-base) var(--ease-layout); }
+.spine.past b { opacity: 1; transform: none; }
+@container (max-width: 700px) { .spine { display: none; } .page { width: min(34em, 100cqw - 56px); } }
+
+.welcome { padding-top: 8px; font: 15px/1.6 var(--font-ui); }
+.welcome .row { margin: 0; width: 100%; height: 44px; padding: 0 12px; font-size: 15px; }
+.welcome .row::before { display: none; }
+.welcome .row[aria-current] { background: none; }
+.welcome .go { margin: 0 0 36px; }
+.ink { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border-radius: var(--radius-control); background: var(--text-main); color: var(--text-inverse); font-size: 14px; transition: opacity var(--motion-fast); white-space: nowrap; }
+.ink:hover { opacity: .88; } .ink:active { opacity: .76; }
+
+/* ---------- 助手 ---------- */
+.talk { flex: 1; min-height: 0; padding: 14px 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+.talk .me { align-self: flex-end; max-width: 88%; padding: 8px 12px; border-radius: 12px 12px 4px 12px; background: var(--item-active); }
+.talk .bot { color: var(--text-main); line-height: 1.7; }
+.talk .wait { color: var(--text-muted); }
+.diff { font: 16px/1.85 var(--font-display); }
+.diff del, .diff ins { text-decoration: none; padding: 2px 0; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.diff del { background: var(--diff-del); color: var(--text-secondary); text-decoration: line-through 1px color-mix(in srgb, var(--status-danger) 70%, transparent); }
+.diff ins { background: var(--diff-add); }
+.diff p + p { margin-top: 8px; }
+.acts { display: flex; align-items: center; gap: 4px; }
+.acts .ink { height: 32px; margin-right: 4px; }
+.ask { margin: 0 12px 12px; border: 1px solid var(--edge-paper); border-radius: 12px; background: var(--bg-input); flex: none; transition: border-color var(--motion-fast); }
+.ask:focus-within { border-color: var(--accent-main); }
+.ask textarea { display: block; width: 100%; height: 62px; resize: none; border: 0; outline: 0; background: none; padding: 10px 12px 0; }
+.ask .bar { display: flex; align-items: center; padding: 4px 6px 6px 12px; color: var(--text-muted); font-size: 13px; }
+.ask .bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.send { width: 30px; height: 30px; border-radius: var(--radius-control); background: var(--text-main); color: var(--text-inverse); display: grid; place-items: center; transition: background-color var(--motion-fast), color var(--motion-fast); }
+.send:disabled { background: var(--item-active); color: var(--text-muted); cursor: default; }
+
+/* ---------- 小抄、批注 ---------- */
+.knows { padding-bottom: 14px; }
+.knows li { display: grid; grid-template-columns: 8px 1fr auto; gap: 0 10px; align-items: center; padding: 4px 0; }
+.knows li::before { content: ""; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--text-muted); }
+.knows li.yes::before { background: var(--status-success); border-color: var(--status-success); }
+.knows li.bad::before { background: var(--status-warning); border-color: var(--status-warning); }
+.knows li span { color: var(--text-muted); font-size: 12px; } .knows li.bad span { color: var(--status-warning); }
+.sect { display: flex; align-items: center; gap: 12px; font: 13px/1.5 var(--font-ui); color: var(--text-secondary); margin: 2px 0 10px; }
+.sect::after { content: ""; flex: 1; height: 1px; background: var(--divider); }
+.beats li { display: flex; gap: 10px; padding: 7px 0; }
+.beats li span { margin-left: auto; color: var(--text-muted); font-size: 12px; line-height: 21px; white-space: nowrap; }
+.beats li.now span { color: var(--accent-main); }
+.beats li em { font-style: normal; color: var(--text-muted); width: 1em; }
+.remark { padding: 14px 0; position: relative; }
+.remark + .remark::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: var(--divider); }
+.remark q { quotes: none; display: block; font: 15px/1.7 var(--font-display); color: var(--text-secondary); cursor: pointer; }
+.remark p { margin: 6px 0 8px; }
+.none { color: var(--text-muted); padding: 24px 0; text-align: center; }
+
+/* ---------- 写作场景的目录：没有底，字直接落在案上 ---------- */
+.toc { position: absolute; inset: 0 auto 0 0; width: 262px; display: flex; flex-direction: column; opacity: 0; visibility: hidden; transition: opacity var(--motion-base); }
+:root[data-scene="writing"][data-left="open"] .toc { opacity: 1; visibility: visible; transition-delay: 80ms; }
+.toc .list { flex: 1; min-height: 0; padding: 95px 14px 24px 20px; font-family: var(--font-display); }
+.toc .v { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--text-muted); padding: 0 0 8px 12px; }
+.toc .v::after { content: ""; flex: 1; height: 1px; background: var(--divider); margin-right: 12px; }
+.toc ul { margin-bottom: 26px; }
+.toc li button { position: relative; display: flex; gap: 14px; width: 100%; padding: 7px 12px; font-size: 16px; line-height: 26px; color: var(--text-secondary); border-radius: var(--radius-control); transition: background-color var(--motion-fast), color var(--motion-fast); }
+.toc li button:hover { background: var(--item-hover); color: var(--text-main); }
+.toc li button[aria-current="true"] { color: var(--text-main); font-weight: 700; }
+.toc li button[aria-current="true"]::after { content: ""; align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--accent-main); margin-left: -2px; }
+.toc li span { width: 1em; flex: none; color: var(--text-muted); font-weight: 400; }
+.toc .foot { padding: 0 4px 10px; }
+
+/* ---------- 底栏、浮层 ---------- */
+.status { display: flex; align-items: center; gap: 18px; padding: 0 18px; color: var(--text-muted); font-size: 12px; overflow: hidden; white-space: nowrap; }
+.ok { display: inline-flex; align-items: center; gap: 6px; } .ok .i { color: var(--status-success); transition: opacity var(--motion-fast); } .ok.busy .i { opacity: 0; }
+.pop { position: fixed; inset: auto; margin: 0; border: 0; padding: 5px; min-width: 190px; border-radius: 11px; background: var(--bg-input); color: var(--text-main); box-shadow: var(--float-shadow); opacity: 0; transform: translateY(-4px); transition: opacity var(--motion-fast), transform var(--motion-fast), overlay var(--motion-fast) allow-discrete, display var(--motion-fast) allow-discrete; }
+.pop:popover-open { opacity: 1; transform: none; }
+@starting-style { .pop:popover-open { opacity: 0; transform: translateY(-4px); } }
+.pop button.it { display: flex; align-items: center; width: 100%; height: 32px; padding: 0 10px; border-radius: 6px; gap: 24px; }
+.pop button.it:hover, .pop button.it:focus-visible, .pop button.it.cur { background: var(--item-active); outline: 0; }
+.pop button.it span { margin-left: auto; color: var(--text-muted); font-size: 12px; }
+.pop .size { display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px 10px; }
+.pop .size output { min-width: 3em; text-align: center; }
+#selbar { min-width: 0; padding: 4px; }
+.toast { position: fixed; z-index: 9; left: 50%; bottom: 44px; transform: translate(-50%, 8px); padding: 8px 16px; border-radius: 10px; background: var(--text-main); color: var(--text-inverse); opacity: 0; pointer-events: none; transition: opacity var(--motion-base), transform var(--motion-base) var(--ease-layout); }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- 窄窗口 ---------- */
+@media (max-width: 1080px) { .top .menus, .search kbd { display: none; } .search input { padding-right: 10px; } }
+@media (max-width: 720px) {
+  .top { grid-template-columns: minmax(0, 1fr) auto; gap: 4px; padding: 0 8px; }
+  .top > .search, .top > span, .top .count { display: none; } .logo { width: 23px; overflow: hidden; margin-right: 4px; }
+  .scene { margin-left: 4px; }
+  :root:root:root:root { --lw: 0px; --rw: 0px; }
+  .desk { grid-template-columns: minmax(0, 1fr); }
+  .tray { position: absolute; z-index: 5; top: 0; bottom: 0; box-shadow: var(--float-shadow); }
+  .tray-l { left: 8px; width: 296px; } .tray-r { right: 8px; width: min(360px, 100vw - 16px); }
+  .tray-r .box { left: 0; width: auto; }
+  :root[data-scene="writing"] .tray-l { background: var(--bg-main); border-color: var(--edge); }
+  :root[data-left="closed"] .tray-l, :root[data-right="closed"] .tray-r { opacity: 0; visibility: hidden; }
+  .strip { padding-left: 14px; } .status { gap: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; transition-delay: 0s !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="branch" viewBox="0 0 24 24"><path d="M6 3v12M18 9a9 9 0 0 1-9 9"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></symbol>
+  <symbol id="people" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="chat" viewBox="0 0 24 24"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2zM18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></symbol>
+  <symbol id="scroll" viewBox="0 0 24 24"><path d="M15 12h-5M15 8h-5M19 17V5a2 2 0 0 0-2-2H4M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/></symbol>
+  <symbol id="remark" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM13 8H7M17 12H7"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="foldall" viewBox="0 0 24 24"><path d="m7 20 5-5 5 5M7 4l5 5 5-5"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 19V5"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4c0-1.1.9-2 2-2h10a2 2 0 0 1 2 2"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></symbol>
+  <symbol id="type" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></symbol>
+</defs></svg>
+
+<div class="app">
+  <header class="top">
+    <div>
+      <span class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 947.47 165.88" role="img" aria-label="NeuroBook"><title>NeuroBook</title><path d="M14.17 100.22 Q16.48 69.2 21.91 30.89 A5.85 5.85 0 0 1 31.51 27.29 L52.91 45.72 A5.12 5.12 0 0 0 56.6 46.95 C60.88 46.65 65.2 46.54 69.5 46.54 C73.79 46.54 78.11 46.65 82.39 46.95 A5.12 5.12 0 0 0 86.08 45.72 L107.48 27.29 A5.85 5.85 0 0 1 117.08 30.89 Q122.52 69.2 124.82 100.22 C104.52 99.02 84.71 101.34 69.5 107.67 C54.28 101.34 34.47 99.02 14.17 100.22 Z M39.14 89.29 A7.5 7.5 0 1 0 54.13 89.29 A7.5 7.5 0 1 0 39.14 89.29 Z M84.86 89.29 A7.5 7.5 0 1 0 99.86 89.29 A7.5 7.5 0 1 0 84.86 89.29 Z M27.01 37.86 A3.29 3.29 0 0 1 32.43 35.79 L40.62 42.85 A3.29 3.29 0 0 1 40.02 48.25 L30.23 53.51 A3.29 3.29 0 0 1 25.4 50.18 Z M113.59 50.18 A3.29 3.29 0 0 1 108.76 53.51 L98.98 48.25 A3.29 3.29 0 0 1 98.37 42.85 L106.57 35.79 A3.29 3.29 0 0 1 111.98 37.86 Z" fill="currentColor" fill-rule="evenodd"/><path d="M69.5 112.84 C52.16 105.03 28.24 102.98 3.99 105.91 Q0 106.44 0 110.46 L0 156.37 Q0 160.39 3.99 159.86 C28.24 156.94 52.16 158.95 69.5 165.88 C86.83 158.95 110.76 156.94 135.01 159.86 Q138.99 160.39 138.99 156.37 L138.99 110.46 Q138.99 106.44 135.01 105.91 C110.76 102.98 86.83 105.03 69.5 112.84 Z M67.12 121.07 A2.38 2.38 0 0 1 71.87 121.07 L71.87 157.65 A2.38 2.38 0 0 1 67.12 157.65 Z M105.34 115.33 Q108.73 128.84 122.24 132.23 Q108.73 135.61 105.34 149.13 Q101.96 135.61 88.44 132.23 Q101.96 128.84 105.34 115.33 Z M108.01 118.93 A13.57 13.57 0 0 1 118.64 129.56 L115.05 127.62 A10.75 10.75 0 0 0 109.95 122.52 Z M118.64 134.9 A13.57 13.57 0 0 1 108.01 145.52 L109.95 141.94 A10.75 10.75 0 0 0 115.05 136.84 Z M102.67 145.52 A13.57 13.57 0 0 1 92.05 134.9 L95.63 136.84 A10.75 10.75 0 0 0 100.73 141.94 Z M92.05 129.56 A13.57 13.57 0 0 1 102.67 118.93 L100.73 122.52 A10.75 10.75 0 0 0 95.63 127.62 Z" fill="currentColor" fill-rule="evenodd"/><path d="M143.75 132.83 C144.76 131.31 145.52 129.63 146.18 127.51 C147.22 124.14 147.63 120.87 147.41 116.79 C147.3 114.52 147.19 112.4 147.06 110.39 C146.91 108.4 146.77 106.6 146.55 104.89 C146.35 103.17 146.11 101.76 145.8 100.33 C145.47 98.92 145.18 97.9 144.74 96.8 A6.04 6.04 0 0 1 155.93 92.3 C156.59 93.95 157.17 95.89 157.58 97.7 C157.96 99.47 158.29 101.48 158.53 103.42 C158.76 105.36 158.95 107.46 159.09 109.57 C159.24 111.67 159.35 113.9 159.48 116.21 C159.72 121.27 159.08 126.69 157.7 131.09 C156.3 135.59 153.72 140.2 150.64 143.49 C148.78 145.47 146.38 147.32 143.75 148.78 Z" fill="currentColor"/><path d="M102.97 12.05 L102.93 11.56 L102.8 10.88 L102.62 10.22 L102.29 9.46 L101.98 8.89 L101.61 8.38 L101.23 7.88 L100.5 7.11 L99.36 6.2 L98.39 5.54 L97.7 5.14 L95.89 4.24 L93.75 3.4 L91.39 2.65 L88.85 1.99 L86.1 1.43 L83.18 0.93 L80.16 0.55 L75.99 0.2 L72.77 0.05 L69.48 0 L65.18 0.09 L61.98 0.27 L58.83 0.55 L55.82 0.93 L52.89 1.43 L50.15 1.99 L47.61 2.65 L45.25 3.4 L43.11 4.24 L41.3 5.14 L40.6 5.54 L39.63 6.2 L38.5 7.11 L37.77 7.88 L37.38 8.38 L37.02 8.89 L36.71 9.46 L36.38 10.22 L36.19 10.88 L36.07 11.56 L36.03 12.25 L36.07 12.95 L36.19 13.63 L36.38 14.28 L36.71 15.05 L37.02 15.62 L37.38 16.13 L37.77 16.62 L38.5 17.39 L39.63 18.31 L40.6 18.97 L41.3 19.37 L43.11 20.26 L45.25 21.11 L47.61 21.85 L50.15 22.51 L52.89 23.08 L55.82 23.57 L58.83 23.96 L63 24.31 L66.22 24.45 L69.52 24.51 L73.81 24.42 L77.01 24.23 L80.2 23.94 L83.21 23.56 L87 22.92 L89.67 22.31 L92.14 21.64 L94.41 20.87 L96.45 19.99 L98.28 19.02 L99.49 18.22 L100.35 17.52 L100.79 17.08 L101.37 16.44 L101.78 15.91 L102.12 15.36 L102.42 14.76 L102.67 14.12 L102.84 13.44 L102.95 12.77 Z M42.7 12.25 L43.22 11.74 L44.09 11.14 L45.32 10.48 L46.33 10.04 L48.1 9.38 L49.43 8.98 L52.45 8.23 L54.96 7.74 L56.73 7.46 L60.48 7 L63.43 6.77 L65.44 6.68 L69.5 6.58 L73.56 6.68 L75.57 6.77 L78.51 7 L82.26 7.46 L84.04 7.74 L86.54 8.23 L89.56 8.98 L90.89 9.38 L92.67 10.04 L93.67 10.48 L94.9 11.14 L95.78 11.74 L96.29 12.25 L95.78 12.77 L94.9 13.37 L93.67 14.03 L92.67 14.47 L90.89 15.12 L89.56 15.53 L86.54 16.28 L84.04 16.77 L82.26 17.05 L78.51 17.5 L75.57 17.74 L73.56 17.83 L69.5 17.92 L65.44 17.83 L63.43 17.74 L60.48 17.5 L56.73 17.05 L54.96 16.77 L52.45 16.28 L49.43 15.53 L48.1 15.12 L46.33 14.47 L45.32 14.03 L44.09 13.37 L43.22 12.77 Z" fill="currentColor" fill-rule="evenodd"/><path d="M235.03 147.11 Q235.03 149.93 233.37 151.54 Q231.7 153.16 228.22 153.16 H207.66 Q204.19 153.16 202.52 151.54 Q200.86 149.93 200.86 147.11 Q200.86 142.74 205.55 140.33 L207.71 139.5 Q209.7 138.59 210.61 137.27 Q211.52 135.94 211.52 133.1 V81.21 Q211.52 77.35 210.81 75.35 Q210.11 73.35 208.41 71.43 L203.07 65.3 Q201.38 63.38 200.46 61.94 Q199.53 60.51 199.53 58.43 Q199.53 56.03 201.18 54.59 Q202.82 53.16 205.46 53.16 H223.01 Q226.19 53.16 228.17 53.9 Q230.14 54.65 232.32 57.58 L280.62 122.05 L277.53 134.64 V73.21 Q277.53 70.37 276.64 69.08 Q275.76 67.8 273.65 66.81 L271.52 65.98 Q266.79 63.49 266.79 59.2 Q266.79 56.38 268.46 54.77 Q270.12 53.16 273.6 53.16 H294.16 Q297.68 53.16 299.32 54.77 Q300.97 56.38 300.97 59.2 Q300.97 63.57 296.27 65.98 L294.11 66.81 Q292 67.8 291.15 69.06 Q290.3 70.31 290.3 73.21 V126.04 Q290.3 129.33 290.87 131.88 Q291.43 134.43 292.66 136.53 L295.24 140.68 Q296.74 143.19 297.26 144.46 Q297.78 145.74 297.78 147.29 Q297.78 149.93 296.13 151.55 Q294.49 153.16 291.8 153.16 H271.92 Q266.8 153.16 266.8 148.58 Q266.8 147.05 265.95 145.63 Q265.1 144.21 262.39 140.52 L218.09 81.33 L224.3 73.37 V133.1 Q224.3 136 225.17 137.24 Q226.04 138.48 228.17 139.5 L230.3 140.33 Q235.03 142.74 235.03 147.11 Z M373.09 110.74 Q373.09 116.07 370.1 118.93 Q367.1 121.79 361.63 121.79 H322.72 V113.71 H344.66 Q349.08 113.71 349.08 109.34 Q349.08 103.31 346.41 100.27 Q343.74 97.22 339.89 97.22 Q336.78 97.22 334.25 99.03 Q331.73 100.83 330.26 104.47 Q328.79 108.11 328.79 113.68 Q328.79 125.75 334.38 131.79 Q339.98 137.84 349.19 137.84 Q354.17 137.84 358.44 135.87 Q362.7 133.9 365.6 130.73 Q367.16 129.31 368.16 128.77 Q369.15 128.22 370.09 128.28 Q371.26 128.31 372.12 129.23 Q372.97 130.15 372.96 132.23 Q372.85 138.09 369.07 143.25 Q365.29 148.41 358.46 151.62 Q351.64 154.84 342.36 154.84 Q331.7 154.84 323.82 150.59 Q315.93 146.35 311.61 138.71 Q307.3 131.08 307.3 121.01 Q307.3 110.81 311.47 102.79 Q315.64 94.76 323.69 90.13 Q331.73 85.49 343.24 85.49 Q352.44 85.49 359.14 88.88 Q365.84 92.28 369.47 98.01 Q373.09 103.74 373.09 110.74 Z M427.84 142.34 V138.92 L426.93 138.55 V108.93 Q426.93 106.18 426.26 105.1 Q425.59 104.01 424.29 103.42 L422.34 103.01 Q420.81 102.16 420 101.12 Q419.2 100.08 419.2 98.43 Q419.2 96.56 420.34 95.22 Q421.48 93.89 424.12 92.87 L436.83 87.99 Q440 86.74 441.98 86.21 Q443.96 85.67 445.87 85.67 Q448.25 85.67 449.55 87.2 Q450.85 88.73 450.85 91.17 V135.79 Q450.85 138.99 451.43 140.24 Q452.01 141.49 453.08 142.13 L454.51 142.81 Q456.04 143.79 456.85 145.01 Q457.66 146.24 457.66 148.07 Q457.66 150.45 456.19 151.8 Q454.72 153.16 452.13 153.16 H438.74 Q433.88 153.16 430.86 150.12 Q427.84 147.07 427.84 142.34 Z M384.24 133.64 V108.93 Q384.24 106.18 383.56 105.1 Q382.89 104.01 381.59 103.42 L379.64 103.01 Q378.11 102.16 377.31 101.12 Q376.51 100.08 376.51 98.43 Q376.51 96.56 377.64 95.22 Q378.78 93.89 381.43 92.87 L394.13 87.99 Q397.3 86.74 399.28 86.21 Q401.26 85.67 403.17 85.67 Q405.56 85.67 406.86 87.2 Q408.16 88.73 408.16 91.17 V127.72 Q408.16 132.72 410.27 135.33 Q412.38 137.93 416 137.93 Q418.52 137.93 421.12 136.81 Q423.72 135.69 426.47 133.15 L428.92 130.85 L433.47 136.36 L430.32 139.47 Q421.84 147.91 415.25 151.46 Q408.66 155.02 402.78 155.02 Q394.42 155.02 389.33 149.21 Q384.24 143.41 384.24 133.64 Z M490.54 116.82 Q490.54 106.11 493.23 99.17 Q495.92 92.22 500.53 88.85 Q505.15 85.48 510.96 85.48 Q517.39 85.48 521.04 89.64 Q524.7 93.81 524.7 101.93 Q524.7 109.52 521.73 113.1 Q518.76 116.67 513.92 116.67 Q508.89 116.67 506.34 114.3 Q503.79 111.94 503.79 107.81 V105.05 Q503.79 103.01 502.91 102.07 Q502.04 101.14 500.47 101.14 Q498.59 101.14 497 102.73 Q495.4 104.32 494.45 107.49 Q493.51 110.66 493.51 115.39 Z M492.1 91.86 L493.51 105.95 V135.79 Q493.51 138.74 494.37 140.27 Q495.24 141.8 497.28 142.13 L502.05 142.81 Q504.38 143.14 505.41 144.57 Q506.45 146 506.45 148.07 Q506.45 150.41 504.99 151.78 Q503.54 153.16 500.85 153.16 H468.6 Q466.05 153.16 464.56 151.81 Q463.07 150.46 463.07 148.07 Q463.07 146.24 463.88 145.03 Q464.7 143.82 466.22 142.81 L467.66 142.13 Q468.79 141.49 469.34 140.24 Q469.89 138.99 469.89 135.79 V108.93 Q469.89 106.18 469.22 105.1 Q468.55 104.01 467.24 103.42 L465.29 103.01 Q463.76 102.19 462.96 101.14 Q462.16 100.08 462.16 98.43 Q462.16 96.56 463.31 95.21 Q464.46 93.87 467.08 92.87 L480.03 87.89 Q482.72 86.84 484.57 86.25 Q486.43 85.67 487.74 85.67 Q489.55 85.67 490.63 86.99 Q491.7 88.3 492.1 91.86 Z M565.02 85.5 Q575.97 85.5 584.13 89.94 Q592.29 94.39 596.81 102.23 Q601.34 110.08 601.34 120.37 Q601.34 130.05 596.66 137.84 Q591.97 145.64 583.59 150.2 Q575.21 154.76 564.14 154.76 Q553.25 154.76 545.08 150.33 Q536.9 145.89 532.36 138 Q527.83 130.11 527.83 119.73 Q527.83 110.14 532.51 102.39 Q537.19 94.64 545.56 90.07 Q553.92 85.5 565.02 85.5 Z M570.17 142.43 Q573.3 141.71 575.15 138.57 Q577 135.43 577.27 130.13 Q577.53 124.83 575.79 117.63 Q574.01 110.06 571.36 105.41 Q568.72 100.76 565.58 98.86 Q562.44 96.95 559.19 97.72 Q556.11 98.41 554.22 101.49 Q552.32 104.57 552.05 109.85 Q551.77 115.14 553.52 122.54 Q555.33 130.1 557.96 134.75 Q560.6 139.4 563.77 141.28 Q566.94 143.16 570.17 142.43 Z M702.17 129.13 Q702.17 139.82 693.45 146.49 Q684.72 153.16 666.56 153.16 H615.42 Q612.03 153.16 610.32 151.56 Q608.62 149.96 608.62 147.11 Q608.62 142.68 612.79 140.61 L615.42 139.5 Q617.36 138.62 618.33 137.34 Q619.3 136.07 619.3 133.53 V72.78 Q619.3 70.25 618.35 68.96 Q617.39 67.68 615.49 66.81 L612.79 65.71 Q608.62 63.65 608.62 59.2 Q608.62 56.35 610.32 54.76 Q612.03 53.16 615.42 53.16 H655.23 Q668.11 53.16 677.39 56.83 Q686.67 60.5 691.67 67.15 Q696.68 73.79 696.68 82.74 Q696.68 89.81 692.74 95.38 Q688.8 100.96 681.03 104.15 Q673.27 107.35 661.78 107.35 L665.02 104.23 Q676.63 104.23 684.95 107.37 Q693.27 110.52 697.72 116.12 Q702.17 121.72 702.17 129.13 Z M657.08 112.45 H636.42 V101.65 H653.43 Q659.33 101.65 663.37 99.64 Q667.41 97.63 669.49 93.62 Q671.58 89.62 671.58 83.67 Q671.58 77.85 669.22 73.64 Q666.86 69.44 662.16 67.15 Q657.46 64.87 650.33 64.87 H645.96 V131.48 Q645.96 136.45 648.59 138.95 Q651.22 141.45 656.18 141.45 H660.75 Q665.63 141.45 669 139.84 Q672.37 138.24 674.11 135.21 Q675.85 132.17 675.85 127.92 Q675.85 120.83 671.01 116.64 Q666.17 112.45 657.08 112.45 Z M744.52 85.5 Q755.47 85.5 763.63 89.94 Q771.79 94.39 776.31 102.23 Q780.84 110.08 780.84 120.37 Q780.84 130.05 776.16 137.84 Q771.47 145.64 763.09 150.2 Q754.71 154.76 743.64 154.76 Q732.75 154.76 724.58 150.33 Q716.4 145.89 711.86 138 Q707.33 130.11 707.33 119.73 Q707.33 110.14 712.01 102.39 Q716.69 94.64 725.06 90.07 Q733.42 85.5 744.52 85.5 Z M749.67 142.43 Q752.8 141.71 754.65 138.57 Q756.5 135.43 756.77 130.13 Q757.03 124.83 755.29 117.63 Q753.51 110.06 750.86 105.41 Q748.22 100.76 745.08 98.86 Q741.94 96.95 738.69 97.72 Q735.61 98.41 733.72 101.49 Q731.82 104.57 731.55 109.85 Q731.27 115.14 733.02 122.54 Q734.83 130.1 737.46 134.75 Q740.1 139.4 743.27 141.28 Q746.44 143.16 749.67 142.43 Z M823.66 85.5 Q834.61 85.5 842.77 89.94 Q850.93 94.39 855.46 102.23 Q859.98 110.08 859.98 120.37 Q859.98 130.05 855.3 137.84 Q850.61 145.64 842.23 150.2 Q833.85 154.76 822.78 154.76 Q811.89 154.76 803.72 150.33 Q795.54 145.89 791.01 138 Q786.47 130.11 786.47 119.73 Q786.47 110.14 791.15 102.39 Q795.84 94.64 804.2 90.07 Q812.57 85.5 823.66 85.5 Z M828.82 142.43 Q831.94 141.71 833.79 138.57 Q835.64 135.43 835.91 130.13 Q836.18 124.83 834.43 117.63 Q832.65 110.06 830.01 105.41 Q827.36 100.76 824.22 98.86 Q821.08 96.95 817.83 97.72 Q814.76 98.41 812.86 101.49 Q810.96 104.57 810.69 109.85 Q810.42 115.14 812.16 122.54 Q813.97 130.1 816.61 134.75 Q819.24 139.4 822.41 141.28 Q825.58 143.16 828.82 142.43 Z M871.52 153.16 Q868.97 153.16 867.48 151.81 Q865.99 150.46 865.99 148.07 Q865.99 146.24 866.8 145.01 Q867.62 143.79 869.14 142.81 L870.58 142.13 Q871.71 141.49 872.26 140.24 Q872.81 138.99 872.81 135.79 V69.43 Q872.81 66.68 872.14 65.6 Q871.47 64.51 870.16 63.92 L868.21 63.51 Q866.68 62.69 865.88 61.64 Q865.08 60.58 865.08 58.93 Q865.08 57.06 866.22 55.72 Q867.35 54.39 870 53.37 L882.71 48.49 Q885.88 47.24 887.85 46.71 Q889.83 46.17 891.75 46.17 Q894.13 46.17 895.43 47.7 Q896.73 49.23 896.73 51.67 V135.79 Q896.73 139.25 897.2 140.63 Q897.66 142 898.85 142.7 L900.39 143.49 Q902.87 145.21 902.87 148.07 Q902.87 153.16 897.9 153.16 Z M889.23 122.16 L914.57 101.51 Q915.91 100.46 915.88 99.52 Q915.85 98.58 914.45 97.74 L912.72 96.88 Q911.41 96 910.84 94.9 Q910.27 93.81 910.27 92.33 Q910.27 89.89 911.8 88.53 Q913.33 87.16 915.98 87.16 H939.24 Q941.82 87.16 943.29 88.5 Q944.76 89.83 944.76 92.25 Q944.76 94.42 943.36 96.17 Q941.95 97.93 937.63 98.71 Q935.1 99.15 932.95 100.1 Q930.8 101.05 927.26 103.87 L892.71 131.63 Z M915.92 104.57 L938.43 137.25 Q939.77 139.14 940.79 140.17 Q941.81 141.19 943.23 142.17 Q945.37 143.8 946.42 145.19 Q947.47 146.58 947.47 148.36 Q947.47 150.6 946 151.88 Q944.53 153.16 941.95 153.16 H914.49 Q912.29 153.16 910.9 151.8 Q909.51 150.43 909.51 148.07 Q909.51 146.66 910.04 145.68 Q910.57 144.71 911.77 143.88 L913.32 143.03 Q915.19 141.94 914.72 140.57 Q914.26 139.19 912.47 136.55 L899.53 117.7 Z" fill="currentColor"/></svg></span>
+      <button class="plain book" data-pop="m-book">星瑕<svg class="i s"><use href="#chev"/></svg></button>
+      <div class="menus ide-only">
+        <button class="plain" data-pop="m-file">文件</button><button class="plain" data-pop="m-edit">编辑</button><button class="plain" data-pop="m-view">视图</button>
+      </div>
+    </div>
+    <div class="search ide-only">
+      <svg class="i"><use href="#search"/></svg>
+      <input id="cmd" type="text" placeholder="搜索命令、章节" aria-label="搜索命令、章节" role="combobox" aria-expanded="false" aria-controls="m-cmd" autocomplete="off"><kbd>Ctrl+Shift+P</kbd>
+    </div>
+    <span class="writing-only"></span>
+    <div>
+      <span class="count writing-only num"><span data-words></span> 字</span>
+      <button class="icon" id="theme" aria-label="切换深色外观" title="切换深色外观"><svg class="i"><use href="#moon"/></svg></button>
+      <button class="icon" id="tl" aria-label="左侧栏" title="左侧栏"><svg class="i" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2.5"/><path d="M9 3v18"/><path class="fill" d="M5.5 3H9v18H5.5A2.5 2.5 0 0 1 3 18.500V5.500A2.500 2.500 0 0 1 5.500 3z"/></svg></button>
+      <button class="icon ide-only" id="tr" aria-label="右侧栏" title="右侧栏"><svg class="i" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2.5"/><path d="M15 3v18"/><path class="fill" d="M15 3h3.500A2.500 2.500 0 0 1 21 5.500v13a2.500 2.500 0 0 1-2.500 2.500H15z"/></svg></button>
+      <button class="plain writing-only" id="callbot"><svg class="i"><use href="#chat"/></svg>助手</button>
+      <div class="scene" role="radiogroup" aria-label="工作台形态"><button role="radio" data-scene-to="writing">写作</button><button role="radio" data-scene-to="ide">IDE</button></div>
+    </div>
+  </header>
+
+  <main class="desk">
+    <aside class="tray tray-l" aria-label="左侧栏">
+      <nav class="rail" aria-label="活动栏">
+        <button class="icon" data-box="files" aria-label="作品文件" title="作品文件"><svg class="i"><use href="#folder"/></svg></button>
+        <button class="icon" data-box="plot" aria-label="剧情线" title="剧情线"><svg class="i"><use href="#branch"/></svg></button>
+        <button class="icon" data-box="people" aria-label="人物" title="人物"><svg class="i"><use href="#people"/></svg></button>
+        <button class="icon" data-box="find" aria-label="全书搜索" title="全书搜索"><svg class="i"><use href="#search"/></svg></button>
+        <span class="grow"></span>
+        <button class="icon" data-settings aria-label="设置" title="设置"><svg class="i"><use href="#gear"/></svg></button>
+      </nav>
+
+      <section class="box" data-name="files" aria-label="作品文件">
+        <div class="head"><h2 class="grow">作品文件</h2>
+          <button class="icon sm" id="add" aria-label="新建章节" title="新建章节"><svg class="i"><use href="#plus"/></svg></button>
+          <button class="icon sm" id="foldall" aria-label="全部折叠" title="全部折叠"><svg class="i"><use href="#foldall"/></svg></button></div>
+        <div class="rule"></div>
+        <div class="tree grow scroll" id="tree"></div>
+        <div class="rule" data-outline></div>
+        <button class="fold" aria-expanded="true" data-fold data-outline><svg class="i s chev"><use href="#chev"/></svg>本章大纲</button>
+        <div class="leaves" data-outline><ul class="lines" id="outline"></ul></div>
+        <div class="rule"></div>
+        <button class="fold" aria-expanded="false" data-fold><svg class="i s chev"><use href="#chev"/></svg>参考资料<span class="n num">2</span></button>
+        <div class="leaves shut"><ul class="lines"><li><button data-say="参考资料不在这一轮原型里">软禁处的房间草图</button></li><li><button data-say="参考资料不在这一轮原型里">两万块的来路</button></li></ul></div>
+      </section>
+
+      <section class="box" data-name="plot" aria-label="剧情线">
+        <div class="head"><h2>剧情线</h2><span class="sub">第一章到第四章</span></div><div class="rule"></div>
+        <div class="pad grow scroll" id="threads"></div>
+      </section>
+
+      <section class="box" data-name="people" aria-label="人物">
+        <div class="head"><h2>人物</h2></div><div class="rule"></div>
+        <div class="pad grow scroll">
+          <div class="person"><h3>星瑕<span>哥哥</span></h3><p>想把缺席的几年补上，又不敢说那几年去了哪里。</p></div>
+          <div class="person"><h3>星瑾<span>妹妹</span></h3><p>以为哥哥不愿回家，收下钱就等于认了这件事。</p></div>
+          <div class="person"><h3>彗<span>旧友</span></h3><p>做了那只魔偶，答应过不告诉任何人。</p></div>
+        </div>
+      </section>
+
+      <section class="box" data-name="find" aria-label="全书搜索">
+        <div class="head"><h2>全书搜索</h2><span class="sub num" id="hitn"></span></div>
+        <div class="find"><input id="q" type="text" aria-label="在全书里搜索" placeholder="在全书里搜索"></div>
+        <div class="grow scroll" id="hits" style="padding:10px 8px"></div>
+      </section>
+
+      <nav class="toc" aria-label="目录">
+        <div class="list scroll" id="toc"></div>
+        <div class="foot"><button class="icon" data-settings aria-label="设置" title="设置"><svg class="i"><use href="#gear"/></svg></button></div>
+      </nav>
+    </aside>
+
+    <section class="folio" aria-label="编辑器">
+      <div class="strip">
+        <div class="tabs" role="tablist" aria-label="打开的文件" id="tabs"></div>
+        <div class="tools">
+          <button class="icon" data-pop="m-type" aria-label="正文字号" title="正文字号"><svg class="i"><use href="#type"/></svg></button>
+          <button class="plain num" id="shownotes" aria-label="查看批注" title="查看批注"><svg class="i"><use href="#remark"/></svg><span data-notes></span></button>
+        </div>
+      </div>
+      <article class="sheet" role="tabpanel" aria-label="稿纸">
+        <div class="spine" aria-hidden="true"><span id="sv"></span><i></i><b id="sc"></b></div>
+        <div class="well scroll" id="well" tabindex="-1"><div class="page" id="page"></div></div>
+      </article>
+    </section>
+
+    <aside class="tray tray-r" aria-label="右侧栏">
+      <section class="box" data-name="bot" aria-label="助手">
+        <div class="head"><h2>助手</h2><span class="sub grow" id="talkname">结尾要不要说破</span>
+          <button class="icon sm" id="newtalk" aria-label="新对话" title="新对话"><svg class="i"><use href="#plus"/></svg></button>
+          <button class="icon sm writing-only" id="closebot" aria-label="收起助手" title="收起助手"><svg class="i"><use href="#x"/></svg></button></div>
+        <div class="rule"></div>
+        <div class="talk scroll" id="talk" aria-live="polite"></div>
+        <div class="ask"><textarea id="ask" aria-label="问助手" placeholder="问问这一章，或让它改一段"></textarea>
+          <div class="bar"><span class="grow" id="ctx"></span><button class="send" id="send" aria-label="发送" title="发送" disabled><svg class="i"><use href="#up"/></svg></button></div></div>
+      </section>
+
+      <section class="box" data-name="cheat" aria-label="本章小抄">
+        <div class="head"><h2>本章小抄</h2><span class="sub">第三章</span></div><div class="rule"></div>
+        <div class="pad grow scroll">
+          <p class="sect">谁知道什么</p>
+          <div class="knows"><h3>星瑕</h3><ul><li class="yes">软禁处留着的是魔偶<span>知道</span></li><li class="yes">那几年是被软禁<span>知道</span></li></ul></div>
+          <div class="knows"><h3>星瑾</h3><ul><li class="bad">哥哥那几年不想回家<span>误信</span></li><li>哥哥就是星瑕<span>不知道</span></li><li>星瑕做过魔法少女<span>忘了</span></li></ul></div>
+          <p class="sect" style="margin-top:14px">这一章要写到</p>
+          <ol class="beats"><li><em>一</em>星瑾把旧卡推回桌沿<span>已写</span></li><li><em>二</em>寒灯下欲言又止<span>已写</span></li><li class="now"><em>三</em>星瑾在房间发现魔偶<span>在写</span></li><li><em>四</em>揭开父母下落的线头<span>待写</span></li></ol>
+        </div>
+      </section>
+
+      <section class="box" data-name="notes" aria-label="批注">
+        <div class="head"><h2>批注</h2><span class="sub num"><span data-notes></span> 条</span></div><div class="rule"></div>
+        <div class="grow scroll" id="notes" style="padding:0 16px"></div>
+      </section>
+
+      <nav class="rail" aria-label="辅助栏">
+        <button class="icon" data-box="bot" aria-label="助手" title="助手"><svg class="i"><use href="#chat"/></svg></button>
+        <button class="icon" data-box="cheat" aria-label="本章小抄" title="本章小抄"><svg class="i"><use href="#scroll"/></svg></button>
+        <button class="icon" data-box="notes" aria-label="批注" title="批注"><svg class="i"><use href="#remark"/></svg></button>
+      </nav>
+    </aside>
+  </main>
+
+  <footer class="status">
+    <span class="ok"><svg class="i s"><use href="#check"/></svg><span id="saved" role="status">已保存</span></span>
+    <span class="grow"></span><span>故事线：兄妹重新说话</span><span class="num" data-chapter>本章 <span data-words></span> 字</span>
+  </footer>
+</div>
+
+<div class="pop" popover id="m-book"><button class="it" data-do="noop">星瑕<span>正在写</span></button><button class="it" data-say="原型里只放了《星瑕》">白霜信号</button></div>
+<div class="pop" popover id="m-file"><button class="it" data-do="add">新建章节</button><button class="it" data-do="close">关闭标签</button></div>
+<div class="pop" popover id="m-edit"><button class="it" data-do="undo">撤销<span>Ctrl+Z</span></button><button class="it" data-do="redo">重做<span>Ctrl+Y</span></button></div>
+<div class="pop" popover id="m-view"><button class="it" data-do="left">左侧栏<span>Ctrl+B</span></button><button class="it" data-do="right">右侧栏<span>Ctrl+Alt+B</span></button><button class="it" data-do="theme">切换深色外观</button><button class="it" data-do="writing">切到写作场景</button></div>
+<div class="pop" popover id="m-type"><div class="size"><span class="grow">正文字号</span><button class="icon sm" data-fs="-1" aria-label="调小">−</button><output id="fsv" class="num"></output><button class="icon sm" data-fs="1" aria-label="调大">＋</button></div></div>
+<div class="pop" popover="manual" id="m-cmd" role="listbox" aria-label="搜索结果"></div>
+<div class="pop" popover="manual" id="selbar"><button class="plain" id="askseg"><svg class="i"><use href="#chat"/></svg>问助手</button></div>
+<div class="toast" role="status" id="toast"></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const root = document.documentElement, icon = (n, c = "") => `<svg class="i ${c}"><use href="#${n}"/></svg>`;
+const esc = s => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const OLD = "星瑕垂眼看着那张卡，指尖顺着杯壁缓缓收紧，直到门廊尽头传来极轻的落锁声，他才放轻呼吸，把卡收回了外套内袋。";
+const NEW = "星瑕的指腹贴着微凉的杯沿。门廊尽头响了一声，很轻，是锁舌落进去的声音。他等那声音过去，才把卡收回外套内袋。";
+
+const vols = ["第一卷 伪装日常", "第二卷 穹顶之下"];
+const chapters = [
+  {id: "c1", v: 0, no: "一", t: "好哥哥真难当", out: ["校门口的外套", "她没有回头"], html: `<p>放学铃响过一刻钟，星瑕才在校门口看见妹妹。她把书包带子绕在手上，一圈，又一圈，走得比旁人都慢。</p><p>他提前想好了三句话。第一句问考试，第二句问晚饭，第三句留着，万一前两句都被“嗯”回来。</p><p>“外套。”他把手里那件递过去，“下午降温。”</p><p>星瑾看了一眼，没有接，也没有绕开。风从两个人中间穿过去，她终于伸手，把外套搭在胳膊上，继续往前走。</p><p>她没有回头。可是她也没有走快。</p>`},
+  {id: "c2", v: 0, no: "二", t: "用钱说话", out: ["存折与两万块", "一张卡的重量"], html: `<p>两万块存进去的时候，柜员问他要不要开短信提醒。星瑕说不用，想了想，又说开吧，填妹妹的号码。</p><p>他算过这笔钱。学费，补习，冬天的鞋，还有一台不会自己关机的电脑。每一项都写得清楚，写到最后一项，他停住了。</p><p>那几年的生日该怎么算，纸上没有这一栏。</p><p>卡很薄，放进内袋几乎没有重量。他走出银行，却一路都用手按着那里，像按着一句还没想好怎么开口的话。</p>`},
+  {id: "c3", v: 0, no: "三", t: "寒灯旧约", out: ["推回桌沿的卡", "横在中间的不是钱", "雨里的一句话", "落锁声"], html:
+    `<p>晚饭的碗筷还没收尽，客厅里的暖灯在桌面投下一圈安静的光。<span class="note" data-note="n1">星瑾把那张银行卡轻轻推回桌沿</span>，指尖在卡面上停了半秒，神色平静得近乎冷淡。</p>
+<p>星瑕看着桌上的卡片，喉头微微发紧。他原以为只要把该补的都补上，那些缺席的年头便能慢慢抚平，可妹妹低垂的眉眼分明在说，横在两人之间的从来不是钱。</p>
+<p class="say">「有些真相，不是不想说，是说出来便再也回不到从前。」</p>
+<p>窗外忽然落起细雨，雨点敲在阳台的玻璃门上，一声轻、一声缓。星瑾起身回房前没有回头，只留下一句极轻的话：<span class="note" data-note="n2">「哥，你不用总像赔罪一样对我好。」</span></p>
+<p>厨房的吊灯只开了最暗的那一档，光落在餐桌一角。<span id="seg">${OLD}</span></p>
+<p>碗还是要洗的。水声盖住了雨声，他洗得很慢，把每一只都擦到没有水痕，再按大小叠好。最上面那只缺了一个小口，是星瑾七岁时磕的，她当时哭着说要赔，他说不用，家里的碗，磕了也是家里的。</p>
+<p>走廊的灯没有关。星瑾的房门底下漏出一线光，亮着，过了很久也没有暗下去。</p>
+<p>他在那线光外面站了一会儿，没有敲门。</p>`},
+  {id: "c4", v: 1, no: "四", t: "家长会与旧账", draft: true, out: ["空着的家长席", "班主任的登记表"], html: `<p>家长席上，写着星瑾名字的那把椅子一直空到第二个议程。</p>`},
+];
+const notes = [
+  {c: "c3", id: "n1", q: "星瑾把那张银行卡轻轻推回桌沿", p: "第二章里卡还在内袋。这里要不要补一句他是什么时候拿出来的？"},
+  {c: "c3", id: "n2", q: "「哥，你不用总像赔罪一样对我好。」", p: "这句是全章的落点，前面别再让她说别的。"},
+];
+const threads = [["兄妹重新说话", "从一件外套开始", [1, 1, 1, 1]], ["父母的下落", "第三章只露一个线头", [0, 0, 1, 1]], ["魔偶是谁做的", "彗还没有出场", [0, 0, 1, 0]]];
+
+const st = {tabs: ["welcome", "c2", "c3"], cur: "c3", left: "files", right: "bot", shut: new Set(), fs: {ide: 18, writing: 20}};
+const ch = id => chapters.find(c => c.id === id);
+const plain = h => { const d = document.createElement("div"); d.innerHTML = h; return d.textContent; };
+const words = c => plain(c.html).replace(/\s/g, "").length;
+
+/* ---------- 渲染 ---------- */
+function rowHtml(c) {
+  return `<li><button class="row" data-open="${c.id}" aria-current="${c.id === st.cur}"><span class="no">${c.no}</span><span class="t">${esc(c.t)}</span><span class="n num">${c.draft ? "大纲" : words(c)}</span></button></li>`;
+}
+function drawLists() {
+  $("#tree").innerHTML = vols.map((v, i) => `<button class="vol" data-vol="${i}" aria-expanded="${!st.shut.has(i)}">${icon("chev", "s chev")}${v}</button><div class="leaves ${st.shut.has(i) ? "shut" : ""}"><ul>${chapters.filter(c => c.v === i).map(rowHtml).join("")}</ul></div>`).join("");
+  $("#toc").innerHTML = vols.map((v, i) => `<p class="v">${v}</p><ul>${chapters.filter(c => c.v === i).map(c => `<li><button data-open="${c.id}" aria-current="${c.id === st.cur}"><span>${c.no}</span>${esc(c.t)}</button></li>`).join("")}</ul>`).join("");
+  const c = ch(st.cur);
+  $$("[data-chapter]").forEach(e => e.hidden = !c); $$("[data-outline]").forEach(e => e.hidden = !c?.out.length);
+  $("#outline").innerHTML = (c ? c.out : []).map((o, i) => `<li><button data-para="${i}">${o}</button></li>`).join("");
+  $("#threads").innerHTML = threads.map(([n, s, t]) => `<div class="thread"><b>${n}</b><small>${s}</small><div class="track">${t.map((x, i) => `<i class="${x ? "in" : ""} ${x &&chapters[i]?.id === st.cur ? "now" : ""}" title="第${"一二三四"[i]}章"></i>`).join("")}</div></div>`).join("");
+}
+function drawTabs() {
+  $("#tabs").innerHTML = st.tabs.map(id => {
+    const on = id === st.cur, c = ch(id), name = c ? `第${c.no}章 ${esc(c.t)}` : "欢迎";
+    return `<div class="tab ${on ? "on" : ""} ${c ? "" : "fixed"}" role="presentation"><button role="tab" data-open="${id}" aria-selected="${on}" tabindex="${on ? 0 : -1}">${name}</button>${c ? `<button class="x" data-close="${id}" aria-label="关闭${name}" title="关闭">${icon("x", "s")}</button>` : ""}</div>`;
+  }).join("");
+}
+function drawPage() {
+  const c = ch(st.cur), spine = $(".spine");
+  spine.hidden = !c; spine.style.display = c ? "" : "none";
+  if (c) {
+    $("#sv").textContent = vols[c.v]; $("#sc").textContent = `第${c.no}章 ${c.t}`; $("#ctx").textContent = `第${c.no}章 ${c.t}`;
+    $("#page").innerHTML = `<p class="no">第${c.no}章</p><h1>${esc(c.t)}</h1><div class="body" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="正文">${c.html}</div>`;
+  } else {
+    $("#ctx").textContent = "整本书";
+    $("#page").innerHTML = `<h1>星瑕</h1><div class="welcome"><p class="go"><button class="ink" data-open="c3">接着写第三章</button></p><ul>${chapters.map(rowHtml).join("")}</ul></div>`;
+  }
+  $("#well").scrollTop = 0; onScroll(); drawWords(); drawNotes();
+}
+function drawWords() { const c = ch(st.cur); $$("[data-words]").forEach(e => e.textContent = c ? words(c) : 0); }
+function drawNotes() {
+  const mine = notes.filter(n => n.c === st.cur);
+  $$("[data-notes]").forEach(e => e.textContent = mine.length);
+  $("#notes").innerHTML = mine.map(n => `<div class="remark"><q data-goto="${n.id}">${n.q}</q><p>${n.p}</p><button class="plain" style="margin-left:-10px" data-solve="${n.id}">${icon("check", "s")}已处理</button></div>`).join("") || `<p class="none">没有待处理的批注</p>`;
+}
+function drawShell() {
+  const ide = root.dataset.scene === "ide", l = root.dataset.left === "open", r = root.dataset.right === "open";
+  $$(".tray-l .box").forEach(b => b.classList.toggle("on", b.dataset.name === st.left));
+  $$(".tray-r .box").forEach(b => b.classList.toggle("on", b.dataset.name === (ide ? st.right : "bot")));
+  $$(".tray-l [data-box]").forEach(b => b.setAttribute("aria-pressed", l && b.dataset.box === st.left));
+  $$(".tray-r [data-box]").forEach(b => b.setAttribute("aria-pressed", r && b.dataset.box === st.right));
+  $("#tl").setAttribute("aria-pressed", l); $("#tr").setAttribute("aria-pressed", r); $("#callbot").setAttribute("aria-expanded", r);
+  const name = ide ? "左侧栏" : "目录"; $("#tl").title = name; $("#tl").setAttribute("aria-label", name);
+  $$("[data-scene-to]").forEach(b => { const on = b.dataset.sceneTo === root.dataset.scene; b.setAttribute("aria-checked", on); b.tabIndex = on ? 0 : -1; });
+  $("#theme use").setAttribute("href", root.dataset.theme === "dark" ? "#sun" : "#moon");
+  const fs = st.fs[root.dataset.scene]; root.style.setProperty("--fs", fs + "px"); $("#fsv").textContent = fs + " px";
+}
+
+/* ---------- 动作 ---------- */
+let lastRight = {ide: "open", writing: "closed"};
+function side(which, v) {
+  root.dataset[which] = v ?? (root.dataset[which] === "open" ? "closed" : "open");
+  if (innerWidth <= 1080 && root.dataset[which] === "open") root.dataset[which === "left" ? "right" : "left"] = "closed";
+  drawShell();
+}
+function scene(s) {
+  if (s === root.dataset.scene) return;
+  lastRight[root.dataset.scene] = root.dataset.right;
+  root.dataset.scene = s; root.dataset.right = innerWidth <= 1080 ? "closed" : lastRight[s];
+  if (s === "writing" && !ch(st.cur)) open_("c3");
+  hideSel(); drawShell();
+}
+const theme = () => { root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark"; drawShell(); };
+function open_(id) {
+  if (!st.tabs.includes(id)) st.tabs.push(id);
+  st.cur = id; drawTabs(); drawLists(); drawPage();
+  if (innerWidth <= 720) side("left", "closed");
+}
+function close_(id) {
+  const i = st.tabs.indexOf(id); if (i < 0 || id === "welcome") return;
+  st.tabs.splice(i, 1);
+  if (st.cur === id) open_(st.tabs[Math.min(i, st.tabs.length - 1)]); else drawTabs();
+}
+function add() {
+  const no = "五六七八九十"[chapters.length - 4]; if (!no) return say("原型里最多加到第十章");
+  const c = {id: "c" + (chapters.length + 1), v: 1, no, t: "未命名", out: [], html: "<p><br></p>"};
+  chapters.push(c); st.shut.delete(1); open_(c.id); $(".body").focus();
+}
+let toastT; function say(m) { $("#toast").textContent = m; $("#toast").classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => $("#toast").classList.remove("on"), 2200); }
+function para(i) { $$(".body p:not(.say)")[i]?.scrollIntoView({block: "start", behavior: "smooth"}); }
+function goNote(id) {
+  if (st.cur !== "c3") open_("c3");
+  const s = $(`[data-note="${id}"]`); if (!s) return;
+  s.scrollIntoView({block: "center", behavior: "smooth"}); s.classList.add("lit"); setTimeout(() => s.classList.remove("lit"), 1600);
+}
+const acts = {add, close: () => close_(st.cur), undo: () => { $(".body")?.focus(); document.execCommand("undo"); }, redo: () => { $(".body")?.focus(); document.execCommand("redo"); }, left: () => side("left"), right: () => side("right"), theme, writing: () => scene("writing"), noop() {}};
+
+/* ---------- 助手 ---------- */
+const talk = $("#talk");
+function firstTalk() {
+  talk.innerHTML = `<p class="me">结尾他收起那张卡，我不想把难过写出来。</p><p class="bot">可以不写他怎么想，只留声音和手上的动作。这一句里「缓缓」「极轻」「放轻」连着用了三个，反而是在解释情绪。</p>
+  <div class="diff"><p><del>${OLD}</del></p><p><ins>${NEW}</ins></p></div>
+  <div class="acts"><button class="ink" id="swap">换掉原句</button><button class="icon" id="copy" aria-label="复制改写" title="复制改写">${icon("copy")}</button></div>`;
+}
+function swap() {
+  if (st.cur !== "c3") open_("c3");
+  const s = $("#seg"); if (!s) return say("原句已经被改动，没有替换");
+  const undo = s.textContent === NEW; s.textContent = undo ? OLD : NEW;
+  $("#swap").textContent = undo ? "换掉原句" : "换回原句";
+  s.classList.remove("fresh"); void s.offsetWidth; s.classList.add("fresh"); s.scrollIntoView({block: "center", behavior: "smooth"}); edited();
+}
+function send() {
+  const t = $("#ask").value.trim(); if (!t) return;
+  talk.insertAdjacentHTML("beforeend", `<p class="me">${esc(t)}</p><p class="bot wait">正在读这一章</p>`);
+  $("#ask").value = ""; $("#send").disabled = true; talk.scrollTop = talk.scrollHeight;
+  if (!$("#talkname").textContent) $("#talkname").textContent = t.slice(0, 12);
+  const w = talk.lastElementChild;
+  setTimeout(() => { w.classList.remove("wait"); w.textContent = "这一段的力气都在动作上，心里话可以再少半句。要我只动「喉头微微发紧」那一处，还是连着下一句一起改？"; talk.scrollTop = talk.scrollHeight; }, 900);
+}
+
+/* ---------- 事件 ---------- */
+let saveT; function edited() {
+  const c = ch(st.cur), b = $(".body"); if (!c || !b) return;
+  c.html = b.innerHTML; c.draft = false; drawWords(); $("#saved").textContent = "正在保存"; $(".ok").classList.add("busy");
+  clearTimeout(saveT); saveT = setTimeout(() => { $("#saved").textContent = "已保存"; $(".ok").classList.remove("busy"); drawLists(); }, 600);
+}
+function onScroll() {
+  const w = $("#well"), m = w.scrollHeight - w.clientHeight, h = $("#page h1");
+  root.style.setProperty("--p", m > 4 ? Math.min(1, w.scrollTop / m) : 0);
+  $(".spine").classList.toggle("past", !!h && w.scrollTop > h.offsetTop + h.offsetHeight - 20);
+}
+$("#well").addEventListener("scroll", () => { onScroll(); hideSel(); }, {passive: true});
+$("#page").addEventListener("input", edited);
+
+const selbar = $("#selbar"); function hideSel() { if (selbar.matches(":popover-open")) selbar.hidePopover(); }
+document.addEventListener("pointerup", () => setTimeout(() => {
+  const s = getSelection(); if (!s.rangeCount || s.isCollapsed || !$(".body")?.contains(s.anchorNode) || !s.toString().trim()) return hideSel();
+  const r = s.getRangeAt(0).getBoundingClientRect(); selbar.showPopover();
+  selbar.style.left = Math.max(8, Math.min(innerWidth - 120, r.left + r.width / 2 - 50)) + "px"; selbar.style.top = Math.max(52, r.top - 48) + "px";
+}));
+selbar.addEventListener("pointerdown", e => e.preventDefault());
+$("#askseg").onclick = () => {
+  const q = getSelection().toString().trim().slice(0, 40); hideSel(); st.right = "bot"; side("right", "open");
+  $("#ask").value = `「${q}」`; $("#send").disabled = false; $("#ask").focus();
+};
+
+/* 菜单用原生 popover，点外面与 Esc 自己关 */
+$$("[data-pop]").forEach(b => {
+  const m = document.getElementById(b.dataset.pop); b.setAttribute("popovertarget", m.id); b.setAttribute("aria-expanded", "false"); b.setAttribute("aria-haspopup", "true");
+  m.addEventListener("beforetoggle", e => { if (e.newState === "open") { const r = b.getBoundingClientRect(); m.style.top = r.bottom + 4 + "px"; m.style.left = Math.min(r.left, innerWidth - 210) + "px"; } });
+  m.addEventListener("toggle", e => b.setAttribute("aria-expanded", e.newState === "open"));
+});
+
+const cmd = $("#cmd"), mc = $("#m-cmd"); let ci = 0;
+function drawCmd() {
+  const k = cmd.value.trim(), all = [...chapters.map(c => [`第${c.no}章 ${c.t}`, "章节", () => open_(c.id)]), ["切到写作场景", "命令", () => scene("writing")], ["切换深色外观", "命令", theme], ["收起或展开左侧栏", "命令", acts.left], ["收起或展开右侧栏", "命令", acts.right]].filter(x => x[0].includes(k));
+  ci = Math.max(0, Math.min(ci, all.length - 1));
+  mc.innerHTML = all.map((x, i) => `<button class="it ${i === ci ? "cur" : ""}" role="option" aria-selected="${i === ci}" tabindex="-1">${esc(x[0])}<span>${x[1]}</span></button>`).join("") || `<p class="none" style="padding:10px">没有匹配的命令或章节</p>`;
+  $$("button", mc).forEach((b, i) => { b.onpointerdown = e => e.preventDefault(); b.onclick = () => { shutCmd(); all[i][2](); }; });
+  const r = cmd.getBoundingClientRect(); Object.assign(mc.style, {left: r.left + "px", top: r.bottom + 4 + "px", width: r.width + "px"});
+  if (!mc.matches(":popover-open")) mc.showPopover(); cmd.setAttribute("aria-expanded", "true");
+}
+function shutCmd() { if (mc.matches(":popover-open")) mc.hidePopover(); cmd.setAttribute("aria-expanded", "false"); cmd.value = ""; cmd.blur(); }
+cmd.onfocus = () => { ci = 0; drawCmd(); }; cmd.oninput = () => { ci = 0; drawCmd(); }; cmd.onblur = shutCmd;
+cmd.onkeydown = e => {
+  if (e.key === "Escape") shutCmd();
+  else if (e.key === "Enter") $("button.cur", mc)?.click();
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); ci += e.key === "ArrowDown" ? 1 : -1; drawCmd(); }
+};
+
+$("#q").oninput = e => {
+  const k = e.target.value.trim(), out = [];
+  if (k) for (const c of chapters) { const t = plain(c.html).replace(/\s+/g, ""); for (let i = t.indexOf(k); i >= 0 && out.length < 60; i = t.indexOf(k, i + k.length)) out.push(`<button class="hit" data-hit="${c.id}"><span>${i > 10 ? "…" : ""}${esc(t.slice(Math.max(0, i - 10), i))}<mark>${esc(k)}</mark>${esc(t.slice(i + k.length, i + k.length + 18))}</span><small>第${c.no}章 ${esc(c.t)}</small></button>`); }
+  $("#hits").innerHTML = out.join("") || (k ? `<p class="none">全书没有「${esc(k)}」</p>` : ""); $("#hitn").textContent = k ? `${out.length} 处` : "";
+};
+$("#ask").oninput = e => $("#send").disabled = !e.target.value.trim();
+$("#ask").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
+
+document.addEventListener("click", e => {
+  const t = e.target.closest("button, q, .note"); if (!t) return; const d = t.dataset;
+  if (d.close) close_(d.close);
+  else if (d.open) open_(d.open);
+  else if (d.hit) { if (st.cur !== d.hit) open_(d.hit); const k = $("#q").value.trim(); $$(".body p").find(p => p.textContent.includes(k))?.scrollIntoView({block: "center", behavior: "smooth"}); }
+  else if (d.vol) { const i = +d.vol, shut = !st.shut.has(i); st.shut[shut ? "add" : "delete"](i); t.setAttribute("aria-expanded", !shut); t.nextElementSibling.classList.toggle("shut", shut); }
+  else if ("fold" in d) { const o = t.getAttribute("aria-expanded") !== "true"; t.setAttribute("aria-expanded", o); t.nextElementSibling.classList.toggle("shut", !o); }
+  else if (d.para) para(+d.para);
+  else if (d.box) { const w = t.closest(".tray-l") ? "left" : "right"; if (st[w] === d.box && root.dataset[w] === "open") side(w, "closed"); else { st[w] = d.box; side(w, "open"); if (d.box === "find") $("#q").focus(); } }
+  else if (d.sceneTo) scene(d.sceneTo);
+  else if (d.note && root.dataset.scene === "ide") { st.right = "notes"; side("right", "open"); }
+  else if (d.goto) goNote(d.goto);
+  else if (d.solve) { const i = notes.findIndex(n => n.id === d.solve), s = $(`[data-note="${d.solve}"]`); notes.splice(i, 1); if (s) { s.replaceWith(...s.childNodes); edited(); } else ch("c3").html = ch("c3").html.replace(`class="note" data-note="${d.solve}"`, ""); drawNotes(); }
+  else if (d.fs) { const s = root.dataset.scene; st.fs[s] = Math.max(15, Math.min(24, st.fs[s] + +d.fs)); drawShell(); }
+  else if ("settings" in d) say("设置窗口另行评审，这里只定入口的位置");
+  if (d.say) say(d.say);
+  if (d.do) acts[d.do]();
+  if (t.closest(".pop") && (d.do || d.say)) t.closest(".pop").hidePopover();
+  if (t.id === "swap") swap();
+  if (t.id === "copy") navigator.clipboard?.writeText(NEW).then(() => say("已复制"), () => say("浏览器没有允许复制"));
+});
+$("#theme").onclick = theme; $("#tl").onclick = acts.left; $("#tr").onclick = acts.right; $("#callbot").onclick = acts.right;
+$("#closebot").onclick = () => { side("right", "closed"); $("#callbot").focus(); };
+$("#shownotes").onclick = () => { st.right = "notes"; side("right", "open"); };
+$("#add").onclick = add; $("#send").onclick = send;
+$("#foldall").onclick = () => { const all = st.shut.size === vols.length; st.shut = new Set(all ? [] : vols.map((_, i) => i)); $$(".vol").forEach(b => { b.setAttribute("aria-expanded", all); b.nextElementSibling.classList.toggle("shut", !all); }); };
+$("#newtalk").onclick = () => { talk.innerHTML = ""; $("#talkname").textContent = ""; $("#ask").focus(); };
+document.addEventListener("keydown", e => {
+  const k = e.key.toLowerCase(), m = e.ctrlKey || e.metaKey;
+  if (m && e.shiftKey && k === "p" && root.dataset.scene === "ide") { e.preventDefault(); cmd.focus(); }
+  else if (m && k === "b") { e.preventDefault(); side(e.altKey ? "right" : "left"); }
+  else if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
+    const s = e.key === "ArrowRight" ? 1 : -1;
+    if (e.target.matches("[role=tab]")) { open_(st.tabs[(st.tabs.indexOf(st.cur) + s + st.tabs.length) % st.tabs.length]); $("[role=tab][aria-selected=true]").focus(); }
+    if (e.target.matches("[role=radio]")) { scene(root.dataset.scene === "ide" ? "writing" : "ide"); $("[role=radio][aria-checked=true]").focus(); }
+  }
+});
+
+/* 地址参数只给截图与评审板用：?scene=writing&theme=dark */
+const ps = new URLSearchParams(location.search);
+if (ps.get("theme") === "dark") root.dataset.theme = "dark";
+if (innerWidth <= 1080) root.dataset.right = "closed"; if (innerWidth <= 720) root.dataset.left = "closed";
+firstTalk(); drawTabs(); drawLists(); drawPage(); drawNotes(); drawShell();
+if (ps.get("scene") === "writing") scene("writing");
+</script>
+</body>
+</html>

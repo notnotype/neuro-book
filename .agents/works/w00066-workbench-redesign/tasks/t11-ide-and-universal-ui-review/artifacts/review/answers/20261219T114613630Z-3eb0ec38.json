@@ -1,0 +1,23 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t11-ide-and-universal-ui-review",
+    "artifactId": "review",
+    "answerId": "20261219T114613630Z-3eb0ec38",
+    "artifactVersion": 5,
+    "contentHash": "1f165e443bcca0218e68678cd701d1804e30b636fae977c7e196435c92dfd59f",
+    "submittedAt": "2026-12-19T11:46:09.794Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t11-r5-direction": "redo",
+        "t11-r5-motion": "mix"
+    },
+    "comments": {
+        "t11-r5-direction": "把目前出过的所有整体首页风格评审拿出来给我一起看一下",
+        "t11-r5-motion": "动画这里我觉得都看起来比较好，所以你混着取，然后制定一个动画的规范吧。\n动画就在目前 Neurobook 主工作台的基础上进行优化就行。"
+    },
+    "note": null
+}

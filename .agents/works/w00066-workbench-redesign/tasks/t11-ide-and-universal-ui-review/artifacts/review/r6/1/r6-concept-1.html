@@ -1,0 +1,690 @@
+<!doctype html>
+<html lang="zh-CN" data-look="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeuroBook 工作台 第 6 轮 席位 1</title>
+<style>
+/* ============================ 令牌 ============================
+ * 色值只在这里出现，名字沿用 nb-ui 的配色与主题合同。
+ * 规则：--bg-panel（纸）只给“正在写的地方”：稿纸、当前标签、目录里的当前章、正在输入的框。 */
+:root {
+  --motion-fast: 90ms; --motion-base: 140ms; --motion-move: 280ms; --motion-layout: 470ms;
+  --ease-layout: cubic-bezier(0.23, 1, 0.32, 1);
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-display: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
+  --font-emphasis: KaiTi, STKaiti, "楷体", "Kaiti SC", "Noto Serif SC", serif;
+  --text-2xs: 11px; --text-xs: 12px; --text-sm: 14px;
+  --radius-inline: 4px; --radius-control: 8px; --radius-menu: 11px; --radius-card: 14px; --radius-tab: 11px;
+  --shell-gap: 8px; --strip: 40px;
+  --paper-size: 18px; --paper-leading: 1.95;
+}
+:root[data-look="light"] {
+  color-scheme: light;
+  --bg-main: #dfddda; --bg-sidebar: #f0efed; --bg-panel: #fffffe; --bg-input: #fffffe; --bg-window: #f9f8f7;
+  --text-main: #1a1917; --text-secondary: #4a4844; --text-muted: #605d58; --text-inverse: #ffffff;
+  --accent-main: #24467c; --accent-strong: #17325f;
+  --status-success: #1f7044; --status-warning: #8f5200; --status-danger: #b23428;
+  --shadow-color: #24211c;
+  --edge: color-mix(in srgb, var(--text-main) 20%, var(--bg-main));
+  --divider: color-mix(in srgb, var(--text-main) 17%, transparent);
+  --card-shadow: none;
+  --paper-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent), 0 22px 40px -30px color-mix(in srgb, var(--shadow-color) 45%, transparent);
+  --slip-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 12%, transparent);
+  --elevation-menu: 0 0 0 1px color-mix(in srgb, var(--text-main) 13%, transparent), 0 14px 34px -8px color-mix(in srgb, var(--shadow-color) 34%, transparent);
+}
+:root[data-look="dark"] {
+  color-scheme: dark;
+  --bg-main: #070707; --bg-sidebar: #111110; --bg-panel: #1e1d1c; --bg-input: #232220; --bg-window: #262523;
+  --text-main: #e9e6e0; --text-secondary: #b9b5ae; --text-muted: #96928a; --text-inverse: #0d1117;
+  --accent-main: #b3c8e8; --accent-strong: #d3e0f4;
+  --status-success: #84c69a; --status-warning: #e5a655; --status-danger: #f08173;
+  --shadow-color: #000000;
+  --edge: #302e2c;
+  --divider: color-mix(in srgb, var(--text-main) 17%, transparent);
+  --card-shadow: none;
+  --paper-shadow: 0 24px 50px -24px #000;
+  --slip-shadow: none;
+  --elevation-menu: 0 0 0 1px color-mix(in srgb, var(--text-main) 17%, transparent), 0 16px 40px -6px #000;
+}
+:root {
+  --hover: color-mix(in srgb, var(--text-main) 6%, transparent);
+  --active: color-mix(in srgb, var(--text-main) 11%, transparent);
+  --outline: color-mix(in srgb, var(--text-main) 16%, transparent);
+  --accent-bg: color-mix(in srgb, var(--accent-main) 13%, transparent);
+  --add-bg: color-mix(in srgb, var(--status-success) 13%, transparent);
+  --focus-ring: 0 0 0 2px var(--accent-main);
+}
+
+/* ============================ 基础 ============================ */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg-main); color: var(--text-main); }
+body { font: 400 var(--text-sm)/1.5 var(--font-ui); -webkit-font-smoothing: antialiased; }
+button, input, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; user-select: none; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; list-style: none; }
+h1, h2, h3 { font-size: inherit; font-weight: 600; }
+:focus { outline: none; }
+:focus-visible { box-shadow: var(--focus-ring); }
+::selection { background: color-mix(in srgb, var(--accent-main) 24%, transparent); }
+[hidden] { display: none !important; }
+.num { font-variant-numeric: tabular-nums; }
+.song { font-family: var(--font-display); }
+.i { width: 16px; height: 16px; flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.scroll { overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--active) transparent; }
+
+/* 开放式线条：两端留空，不碰边框 */
+.ol { height: 1px; flex: none; margin: 0 16px; background: var(--divider); border: 0; }
+
+.ib { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 30px; height: 30px; flex: none; border-radius: var(--radius-control); color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout); }
+.ib:hover { background: var(--hover); color: var(--text-main); }
+.ib:active, .ib[aria-expanded="true"] { background: var(--active); color: var(--text-main); }
+.ib[aria-pressed="false"] { color: var(--text-muted); }
+.ib[aria-pressed="true"] { color: var(--text-main); }
+.ib.cnt { padding: 0 7px; font-size: 13px; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: var(--radius-control); white-space: nowrap; font-size: 13px; font-weight: 500;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout); }
+.btn.primary { background: var(--accent-main); color: var(--text-inverse); }
+.btn.primary:hover { background: var(--accent-strong); }
+.btn.ghost { color: var(--text-secondary); }
+.btn.ghost:hover { background: var(--hover); color: var(--text-main); }
+.btn:active { background: var(--active); }
+.btn.primary:active { background: var(--accent-strong); }
+.btn:focus-visible, .sendb:focus-visible { box-shadow: 0 0 0 2px var(--bg-sidebar), 0 0 0 4px var(--accent-main); }
+
+.seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 2px; border-radius: 10px; background: var(--active); isolation: isolate; }
+.seg > button { height: 26px; padding: 0 13px; border-radius: 8px; font-size: 13px; color: var(--text-secondary); transition: color var(--motion-fast) var(--ease-layout); }
+.seg > button:hover { color: var(--text-main); }
+.seg > button[aria-checked="true"] { color: var(--text-main); font-weight: 600; }
+.seg::before { content: ""; position: absolute; z-index: -1; top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); border-radius: 8px; background: var(--bg-window); box-shadow: 0 0 0 1px var(--outline); transition: transform var(--motion-move) var(--ease-layout); }
+.seg[data-at="1"]::before { transform: translateX(100%); }
+
+/* ============================ 外壳 ============================ */
+#app { height: 100%; display: grid; grid-template-rows: 46px minmax(0, 1fr) 28px; transition: grid-template-rows var(--motion-layout) var(--ease-layout); }
+#app[data-mode="write"] { grid-template-rows: 46px minmax(0, 1fr) 8px; }
+
+.tb { display: grid; grid-template-columns: 1fr minmax(0, 340px) 1fr; align-items: center; gap: 12px; padding: 0 10px 0 16px; transition: opacity var(--motion-layout) var(--ease-layout); }
+.tb > div { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.tb-r { justify-content: flex-end; }
+.tb-r .seg { margin-left: 10px; }
+.logo { height: 20px; margin-right: 10px; flex: none; }
+.logo svg { height: 100%; width: auto; display: block; }
+.mi { height: 30px; padding: 0 9px; border-radius: var(--radius-control); color: var(--text-secondary); white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout); }
+.mi:hover, .mi[aria-expanded="true"] { background: var(--hover); color: var(--text-main); }
+.mi .i { width: 14px; height: 14px; }
+.mi.work { font: 600 16px/1 var(--font-display); color: var(--text-main); }
+.cmd { width: 100%; height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 11px; border-radius: 10px; color: var(--text-muted); background: color-mix(in srgb, var(--bg-sidebar) 60%, var(--bg-main)); box-shadow: inset 0 0 0 1px var(--edge); transition: color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout); }
+.cmd:hover { color: var(--text-main); background: var(--bg-sidebar); }
+.cmd span { flex: 1; text-align: left; }
+.cmd kbd { font: inherit; font-size: var(--text-xs); }
+[data-mode="write"] .only-ide { opacity: 0; visibility: hidden; }
+.only-ide { transition: opacity var(--motion-base) var(--ease-layout), visibility var(--motion-base); }
+
+#ws { position: relative; display: grid; grid-template-columns: var(--lc) minmax(0, 1fr) var(--rc); gap: var(--shell-gap); padding: 0 var(--shell-gap); min-height: 0; transition: grid-template-columns var(--motion-layout) var(--ease-layout); }
+#app { --rail: 48px; --lw: 244px; --rw: 296px; --li: calc(var(--rail) + var(--lw)); --ri: calc(var(--rail) + var(--rw)); --lc: var(--li); --rc: var(--ri); }
+#app[data-mode="write"] { --rail: 0px; --lw: 292px; --rw: 340px; }
+#app[data-l="off"] { --lc: var(--rail); --li: var(--rail); }
+#app[data-r="off"] { --rc: var(--rail); --ri: var(--rail); }
+
+.isl { position: relative; min-width: 0; min-height: 0; overflow: hidden; border-radius: var(--radius-card); background: var(--bg-sidebar); border: 1px solid var(--edge); box-shadow: var(--card-shadow);
+  transition: background-color var(--motion-layout) var(--ease-layout), border-color var(--motion-layout) var(--ease-layout), width var(--motion-layout) var(--ease-layout), opacity var(--motion-base) var(--ease-layout); }
+#isl-l { width: var(--li); }
+#isl-r { width: var(--ri); justify-self: end; }
+[data-mode="write"] #isl-l { background: transparent; border-color: transparent; }
+[data-mode="write"][data-l="off"] #isl-l, [data-mode="write"][data-r="off"] #isl-r { opacity: 0; visibility: hidden; transition: background-color var(--motion-layout) var(--ease-layout), width var(--motion-layout) var(--ease-layout), opacity var(--motion-base) var(--ease-layout), visibility 0s var(--motion-layout); }
+
+/* 图标栏与它的竖线：线在当前图标旁让开一个口 */
+.rail { position: absolute; top: 0; bottom: 0; width: 47px; padding: 7px 5px; display: flex; flex-direction: column; gap: 4px; --i: 0; transition: opacity var(--motion-base) var(--ease-layout), visibility var(--motion-base); }
+#isl-l .rail { left: 0; } #isl-r .rail { right: 0; }
+.rail .sp { flex: 1; }
+.rb { position: relative; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: var(--text-muted); transition: color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout); }
+.rb .i { width: 20px; height: 20px; stroke-width: 1.5; }
+.rb:hover { color: var(--text-main); background: var(--hover); }
+.rb[aria-selected="true"], .rb[aria-expanded="true"] { color: var(--text-main); background: var(--active); }
+.rail::before, .rail::after { content: ""; position: absolute; width: 1px; background: var(--divider); transition: height var(--motion-move) var(--ease-layout), top var(--motion-move) var(--ease-layout), opacity var(--motion-base) var(--ease-layout); }
+#isl-l .rail::before, #isl-l .rail::after { right: -1px; } #isl-r .rail::before, #isl-r .rail::after { left: -1px; }
+.rail::before { top: 16px; height: max(0px, calc(var(--i) * 40px - 12px)); }
+.rail::after { top: calc(var(--i) * 40px + 46px); bottom: 16px; }
+[data-l="off"] #isl-l .rail::before, [data-l="off"] #isl-l .rail::after, [data-r="off"] #isl-r .rail::before, [data-r="off"] #isl-r .rail::after { opacity: 0; }
+[data-mode="write"] .rail { opacity: 0; visibility: hidden; }
+
+.panes { position: absolute; top: 0; bottom: 0; transition: opacity var(--motion-base) var(--ease-layout), visibility var(--motion-base); }
+#isl-l .panes { left: var(--rail); width: calc(var(--lw) - 2px); } #isl-r .panes { right: var(--rail); width: calc(var(--rw) - 2px); }
+[data-l="off"] #isl-l .panes, [data-r="off"] #isl-r .panes { opacity: 0; visibility: hidden; }
+.pane { position: absolute; inset: 0; display: flex; flex-direction: column; visibility: hidden; opacity: 0; transition: opacity var(--motion-base) var(--ease-layout), visibility var(--motion-base); }
+.pane[data-on] { visibility: inherit; opacity: 1; }
+.pane > .scroll { flex: 1; min-height: 0; }
+.ph { flex: none; height: 44px; display: flex; align-items: center; gap: 0; padding: 0 9px 0 16px; }
+.ph h2 { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ph h2 small { font-size: 13px; font-weight: 400; color: var(--text-muted); margin-left: 8px; }
+
+/* 视图标题 */
+.vh { width: 100%; height: 36px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 16px 0 12px; font-size: 13px; font-weight: 600; color: var(--text-secondary); text-align: left; transition: color var(--motion-fast) var(--ease-layout); }
+.vh:hover { color: var(--text-main); }
+.vh .num { margin-left: auto; font-weight: 400; font-size: var(--text-xs); color: var(--text-muted); }
+.vh:focus-visible, .volh:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-main); border-radius: var(--radius-control); }
+.chev { width: 14px; height: 14px; color: var(--text-muted); transition: rotate var(--motion-move) var(--ease-layout); }
+[aria-expanded="true"] > .chev { rotate: 90deg; }
+.fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--motion-move) var(--ease-layout), opacity var(--motion-base) var(--ease-layout); }
+.fold > div { overflow: hidden; min-height: 0; }
+[aria-expanded="false"] + .fold { grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows var(--motion-move) var(--ease-layout), opacity var(--motion-base) var(--ease-layout), visibility 0s var(--motion-move); }
+.li { padding: 0 8px 10px; }
+
+/* ============================ 目录：照书的目录页排 ============================ */
+#tree { padding: 6px 0 16px; --row: 34px; --name: 15px; transition: padding var(--motion-layout) var(--ease-layout); }
+.volh { width: 100%; height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 16px 0 12px; text-align: left; font-size: 13px; color: var(--text-muted); transition: color var(--motion-fast) var(--ease-layout); }
+.volh:hover { color: var(--text-main); }
+.volh b { font: 600 14px/1 var(--font-display); color: var(--text-secondary); }
+.volh .ol { flex: 1; margin: 1px 0 0 6px; }
+.volc { padding: 2px 10px 10px 12px; }
+/* 每一行自己画一段竖线，当前章是一张盖在线上的纸，上下两行的线为它让开 */
+.row { position: relative; width: 100%; height: var(--row); display: flex; align-items: center; gap: 10px; padding: 0 10px 0 17px; border-radius: 9px; text-align: left; color: var(--text-secondary); transition: background-color var(--motion-base) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-base) var(--ease-layout); }
+.row::before { content: ""; position: absolute; left: 7px; top: 0; bottom: 0; width: 1px; background: var(--divider); transition: top var(--motion-move) var(--ease-layout), bottom var(--motion-move) var(--ease-layout), opacity var(--motion-base) var(--ease-layout); }
+.row:first-child::before { top: 5px; } .row:last-child::before { bottom: 5px; }
+.row:has(+ [aria-selected="true"])::before { bottom: 6px; } .row[aria-selected="true"] + .row::before { top: 6px; }
+.row .no { width: 1.3em; flex: none; font-size: 13px; color: var(--text-muted); text-align: right; }
+.row .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 500 var(--name)/1.5 var(--font-display); }
+.row .n { font-size: var(--text-xs); color: var(--text-muted); }
+.row:hover { background: var(--hover); color: var(--text-main); }
+.row[aria-selected="true"] { background: var(--bg-panel); color: var(--text-main); box-shadow: 0 0 0 1px var(--edge), var(--slip-shadow); }
+.row[aria-selected="true"]::before { opacity: 0; }
+.row[aria-selected="true"] .t { font-weight: 700; }
+.row[aria-selected="true"] .no { color: var(--accent-main); font-weight: 600; }
+.row:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-main); }
+:root[data-look="dark"] .row[aria-selected="true"] { box-shadow: 0 0 0 1px var(--edge); }
+
+.toc-title, .toc-foot { display: none; }
+[data-mode="write"] .toc-title { display: block; padding: 34px 20px 14px 26px; }
+[data-mode="write"] .toc-title h2 { font: 700 34px/1.2 var(--font-display); letter-spacing: .06em; }
+[data-mode="write"] .toc-title p { margin-top: 8px; font-size: 13px; color: var(--text-muted); }
+[data-mode="write"] .toc-foot { display: flex; align-items: center; gap: 10px; padding: 8px 20px 6px 14px; font-size: 13px; color: var(--text-muted); }
+[data-mode="write"] #tree { --row: 40px; --name: 17px; padding: 6px 0 20px; }
+[data-mode="write"] #tree .volh { padding-left: 18px; }
+[data-mode="write"] #tree .volc { padding: 2px 14px 14px 18px; }
+[data-mode="write"] :is(.pane[data-p="files"] > .ph, .pane[data-p="files"] > .ol, .pane[data-p="files"] > .sub) { display: none; }
+
+.rl { width: 100%; min-height: 32px; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: var(--radius-control); text-align: left; color: var(--text-secondary); transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout); }
+button.rl:hover { background: var(--hover); color: var(--text-main); }
+button.rl:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-main); }
+.rl .t { flex: 1; min-width: 0; }
+.rl .s { font-size: var(--text-xs); color: var(--text-muted); white-space: nowrap; }
+.rl .s.warn { color: var(--status-warning); }
+.li > h3 { padding: 8px 8px 2px; font-size: 13px; }
+.li > .ol { margin: 6px 8px; }
+.li .kai { padding: 0 8px 4px; font: 400 15px/1.6 var(--font-emphasis); color: var(--text-secondary); }
+.empty { padding: 20px 16px; text-align: center; color: var(--text-muted); font-size: 13px; }
+.field { display: flex; align-items: center; gap: 8px; margin: 12px; padding: 0 10px; height: 34px; border-radius: var(--radius-control); background: var(--bg-input); box-shadow: 0 0 0 1px var(--edge); color: var(--text-muted); }
+.field input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--text-main); }
+.field input::placeholder, #ask::placeholder { color: var(--text-muted); opacity: 1; }
+.field input:focus-visible, #ask:focus-visible { box-shadow: none; }
+.field:focus-within, .cmp:focus-within { box-shadow: var(--focus-ring); }
+
+/* ============================ 编辑器：标签是稿纸伸出来的一角 ============================ */
+#ed { position: relative; min-width: 0; min-height: 0; display: grid; grid-template-rows: var(--strip) minmax(0, 1fr); padding-inline: 0; transition: grid-template-rows var(--motion-layout) var(--ease-layout), padding-inline var(--motion-layout) var(--ease-layout); }
+[data-mode="write"] #ed { grid-template-rows: 0 minmax(0, 1fr); padding-inline: max(0px, calc(50% - 440px)); }
+.strip { position: relative; z-index: 1; display: flex; min-width: 0; transition: opacity var(--motion-base) var(--ease-layout), visibility var(--motion-base); }
+[data-mode="write"] .strip { opacity: 0; visibility: hidden; }
+.tabs { position: relative; flex: 1; min-width: 0; display: flex; align-items: flex-end; padding: 0 14px 0 16px; isolation: isolate; }
+.tab { position: relative; flex: 0 1 auto; min-width: 60px; max-width: 210px; height: 38px; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 15px; color: var(--text-secondary); cursor: pointer; white-space: nowrap; border-radius: 10px; transition: color var(--motion-fast) var(--ease-layout); }
+.tab .tl { overflow: hidden; text-overflow: ellipsis; font: 500 15px/1.5 var(--font-display); }
+.tab .tl.ui { font: 400 14px/22px var(--font-ui); translate: 0 -1px; }
+.tab[aria-selected="true"] { color: var(--text-main); }
+.tab[aria-selected="true"] .tl { font-weight: 600; }
+.tab:hover { color: var(--text-main); }
+.tab::before { content: ""; position: absolute; z-index: -1; inset: 4px 2px 4px 4px; border-radius: 8px; background: var(--hover); opacity: 0; transition: opacity var(--motion-fast) var(--ease-layout); }
+.tab:not([aria-selected="true"]):hover::before { opacity: 1; }
+.tab::after { content: ""; position: absolute; right: -1px; top: 12px; height: 14px; width: 1px; background: var(--divider); transition: opacity var(--motion-base) var(--ease-layout); }
+.tab[aria-selected="true"]::after, .tab:has(+ [aria-selected="true"])::after, .tab:last-child::after { opacity: 0; }
+.tab:focus-visible { box-shadow: inset 0 0 0 2px var(--accent-main); }
+.tx { position: relative; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; flex: none; opacity: 0; transition: opacity var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout); }
+.tx .i { width: 13px; height: 13px; }
+.tx::before { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--status-warning); scale: 0; transition: scale var(--motion-move) var(--ease-layout); }
+.tab:hover .tx, .tab[aria-selected="true"] .tx, .tx:focus-visible { opacity: 1; }
+.tx:hover { background: var(--active); }
+.tab[data-dirty] .tx:not(:hover)::before { scale: 1; } .tab[data-dirty] .tx:not(:hover) .i { opacity: 0; }
+/* 标签底：一块带边的纸，加两段外翻的弧，压住稿纸上沿那 1px */
+#plate { position: absolute; z-index: -1; left: 0; bottom: -1px; height: 41px; border: 1px solid var(--edge); border-bottom: 0; border-radius: var(--radius-tab) var(--radius-tab) 0 0; background: var(--bg-panel); transition: transform var(--motion-move) var(--ease-layout), width var(--motion-move) var(--ease-layout); pointer-events: none; }
+#plate svg { position: absolute; bottom: 0; width: 13px; height: 13px; overflow: visible; }
+#plate svg:first-child { left: -13px; } #plate svg:last-child { right: -13px; transform: scaleX(-1); }
+#plate .f { fill: var(--bg-panel); } #plate .s { fill: none; stroke: var(--edge); }
+.tools { flex: none; display: flex; align-items: center; gap: 0; padding: 0 2px 2px 8px; }
+
+#sheet { position: relative; min-height: 0; border: 1px solid var(--edge); border-radius: var(--radius-card); background: var(--bg-panel); box-shadow: var(--paper-shadow); container: sheet / inline-size; overflow: hidden; }
+.doc { position: absolute; inset: 0; visibility: hidden; opacity: 0; transition: opacity var(--motion-base) var(--ease-layout), visibility var(--motion-base); scrollbar-gutter: stable both-edges; }
+/* IDE 稿纸底部 72px 一直空着，留给以后的行内 AI；正文在它上方淡出 */
+[data-mode="ide"] .doc { bottom: 72px; mask-image: linear-gradient(#000 calc(100% - 36px), transparent); }
+.doc[data-on] { visibility: visible; opacity: 1; }
+.col { position: relative; width: min(30em, 100% - 48px); font-size: var(--paper-size); margin: 0 auto; padding: 50px 0 80px; }
+[data-mode="write"] .col { width: min(34em, 100% - 48px); padding: 84px 0 40vh; }
+.chno { font: 500 17px/1.4 var(--font-display); letter-spacing: .12em; color: var(--text-muted); }
+.col h1 { font: 700 42px/1.3 var(--font-display); letter-spacing: .05em; margin: 4px 0 34px -2px; border-radius: 6px; }
+[data-mode="write"] .col h1 { font-size: 46px; margin-bottom: 44px; }
+.col h1.ui { font: 600 30px/1.3 var(--font-ui); letter-spacing: 0; margin-bottom: 22px; }
+.prose { font: 400 var(--paper-size)/var(--paper-leading) var(--font-display); caret-color: var(--accent-main); }
+.prose:focus-visible, .col h1:focus-visible { box-shadow: none; }
+.prose p { text-indent: 2em; margin: 0 0 .55em; text-align: justify; }
+.prose .q { text-indent: 0; font-family: var(--font-emphasis); font-size: 1.06em; margin: 1.15em 0; color: var(--text-secondary); text-align: center; text-wrap: balance; }
+.anno { text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: color-mix(in srgb, var(--accent-main) 55%, transparent); text-underline-offset: .36em; transition: background-color var(--motion-base) var(--ease-layout); }
+.anno[data-hit] { background: var(--accent-bg); }
+.swapped { background: var(--add-bg); }
+
+/* 页边批注：蓝黑墨水、楷体，直接写在纸上 */
+.margin { display: none; position: absolute; left: calc(100% + 26px); top: 0; width: 128px; }
+.mn { position: absolute; left: 0; width: 100%; padding: 0; text-align: left; user-select: text; font: 400 15px/1.55 var(--font-emphasis); color: var(--accent-main); border-radius: var(--radius-inline); transition: opacity var(--motion-base) var(--ease-layout), color var(--motion-fast) var(--ease-layout); }
+.mn:hover { color: var(--accent-strong); }
+.mn:focus-visible { box-shadow: 0 0 0 4px var(--bg-panel), 0 0 0 6px var(--accent-main); }
+@container sheet (min-width: 740px) {
+  [data-mode="ide"][data-notes="on"] .col:has(.margin) { left: -59px; }
+  [data-mode="ide"][data-notes="on"] .margin { display: block; }
+}
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 12px 24px; font-size: 15px; line-height: 1.7; }
+.facts dt { color: var(--text-muted); } .facts dd { margin: 0; }
+
+.sb { display: flex; align-items: center; gap: 18px; padding: 0 16px; font-size: var(--text-xs); color: var(--text-secondary); white-space: nowrap; overflow: hidden; transition: opacity var(--motion-base) var(--ease-layout); }
+[data-mode="write"] .sb { opacity: 0; visibility: hidden; }
+.sb .g { flex: 1; }
+.save { display: inline-flex; align-items: center; gap: 6px; }
+.save::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--status-success); transition: background-color var(--motion-base) var(--ease-layout); }
+.save[data-s="dirty"]::before { background: var(--status-warning); }
+
+/* ============================ 助手 ============================ */
+.talk { padding: 16px 16px 14px; display: flex; flex-direction: column; gap: 16px; }
+.u { align-self: flex-end; max-width: 90%; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--text-main) 8%, transparent); line-height: 1.6; }
+.b { line-height: 1.7; }
+.rw { margin: 14px 0 0; font: 400 16px/1.8 var(--font-display); }
+.rw del { display: block; color: var(--text-muted); text-decoration: line-through 1px color-mix(in srgb, var(--status-danger) 75%, transparent); }
+.rw p { margin-top: 10px; }
+.rw ins { text-decoration: none; background: var(--add-bg); box-decoration-break: clone; -webkit-box-decoration-break: clone; padding: 2px 0; border-radius: 3px; }
+.tail { margin-top: 14px; }
+.tail .ol { margin: 0 0 8px; }
+.tail .ln { display: flex; align-items: center; gap: 2px; }
+.tail .ln > span { flex: 1; font-size: var(--text-xs); color: var(--text-muted); }
+.cmp { flex: none; margin: 0 10px 10px; border-radius: 12px; background: var(--bg-input); box-shadow: 0 0 0 1px var(--edge), var(--slip-shadow); transition: box-shadow var(--motion-fast) var(--ease-layout); }
+:root[data-look="dark"] .cmp { box-shadow: 0 0 0 1px var(--edge); }
+:root[data-look="dark"] .cmp:focus-within { box-shadow: var(--focus-ring); }
+#quote { display: flex; align-items: flex-start; gap: 6px; padding: 10px 6px 0 13px; }
+#quote p { flex: 1; min-width: 0; font: 400 15px/1.5 var(--font-emphasis); color: var(--text-secondary); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#quote .ib { min-width: 24px; height: 24px; }
+#ask { display: block; width: 100%; height: 52px; border: 0; background: none; resize: none; padding: 11px 13px 2px; line-height: 1.55; }
+.cmp .ft { display: flex; align-items: center; gap: 2px; padding: 2px 7px 7px 6px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 7px; border-radius: 7px; font-size: 13px; color: var(--text-secondary); transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout); }
+.chip:hover, .chip[aria-expanded="true"] { background: var(--hover); color: var(--text-main); }
+.chip .i { width: 13px; height: 13px; }
+.sendb { margin-left: auto; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--active); color: var(--text-secondary); transition: background-color var(--motion-base) var(--ease-layout), color var(--motion-base) var(--ease-layout); }
+.sendb[data-ready="true"] { background: var(--accent-main); color: var(--text-inverse); }
+
+/* ============================ 浮层 ============================ */
+.menu { position: fixed; z-index: 60; min-width: 196px; max-width: calc(100vw - 16px); padding: 5px; border-radius: var(--radius-menu); background: var(--bg-window); box-shadow: var(--elevation-menu); transition: opacity var(--motion-fast) var(--ease-layout); }
+@starting-style { .menu { opacity: 0; } }
+.menu > button { width: 100%; height: 32px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 6px; text-align: left; white-space: nowrap; }
+.menu > button:hover, .menu > button:focus-visible { background: var(--active); box-shadow: none; }
+.menu > button small { margin-left: auto; padding-left: 24px; font-size: var(--text-xs); color: var(--text-muted); }
+.menu .ol { margin: 5px 10px; }
+.menu .set { height: 38px; display: flex; align-items: center; justify-content: space-between; gap: 22px; padding: 0 5px 0 10px; }
+.menu .set > div { display: flex; align-items: center; } .menu .set .num { width: 3.2em; text-align: center; }
+.menu .field { margin: 4px 4px 6px; }
+#askbar { position: fixed; z-index: 40; padding: 4px; border-radius: 11px; background: var(--bg-window); box-shadow: var(--elevation-menu); }
+#toast { position: fixed; z-index: 70; left: 50%; bottom: 44px; translate: -50% 8px; padding: 8px 14px; border-radius: 10px; background: var(--bg-window); box-shadow: var(--elevation-menu); opacity: 0; pointer-events: none; transition: opacity var(--motion-base) var(--ease-layout), translate var(--motion-move) var(--ease-layout); }
+#toast[data-on] { opacity: 1; translate: -50% 0; }
+
+/* 写作场景里一开始打字，四周就退下去；动一下鼠标或键盘焦点离开稿纸就回来 */
+#isl-l, #isl-r { transition-property: background-color, border-color, width, opacity; }
+#app[data-mode="write"][data-typing] .tb, #app[data-mode="write"][data-typing] .panes { opacity: .28; }
+
+/* ============================ 窄窗口：侧栏盖在稿纸上，不挤稿纸 ============================ */
+@media (max-width: 1080px) { .tb { grid-template-columns: auto minmax(0, 1fr) auto; } .mn-bar { display: none !important; } }
+@media (max-width: 900px) {
+  #ws { grid-template-columns: var(--rail) minmax(0, 1fr) var(--rail); }
+  #isl-l, #isl-r { z-index: 5; }
+  [data-mode="write"]:not([data-l="off"]) #isl-l { background: var(--bg-sidebar); border-color: var(--edge); }
+  [data-mode="write"] #ws { grid-template-columns: 0 minmax(0, 1fr) 0; gap: 0; }
+}
+@media (max-width: 640px) {
+  .cmd span, .cmd kbd, .tb .logo { display: none; } .cmd { width: 32px; padding: 0 8px; } .tb { padding: 0 8px; gap: 4px; } .tb-r .seg { margin-left: 4px; } .seg > button { padding: 0 8px; }
+  #app[data-mode="ide"] { --rw: 290px; } #app[data-mode="ide"][data-r="off"] #isl-r { display: none; }
+  #app[data-mode="ide"] #ws { grid-template-columns: var(--rail) minmax(0, 1fr); } #app[data-mode="ide"] #isl-r { position: absolute; right: 8px; top: 0; bottom: 0; }
+  .col h1 { font-size: 32px; } [data-mode="write"] .col h1 { font-size: 34px; } .sb #story, .tab:not([aria-selected="true"]) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { :root { --motion-move: 0ms; --motion-layout: 0ms; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12l7-7l7 7m-7 7V5"/></symbol><symbol id="i-bold" viewBox="0 0 24 24"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></symbol><symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 7v14m-9-3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4a4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3a3 3 0 0 0-3-3z"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><g><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2m16 0h2m-7-1v2m-6-2v2"/></g></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol><symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9l6 6l6-6"/></symbol><symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18l6-6l-6-6"/></symbol><symbol id="i-circle-alert" viewBox="0 0 24 24"><g><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></g></symbol><symbol id="i-copy" viewBox="0 0 24 24"><g><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></g></symbol><symbol id="i-download" viewBox="0 0 24 24"><g><path d="M12 15V3m9 12v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10l5 5l5-5"/></g></symbol><symbol id="i-ellipsis" viewBox="0 0 24 24"><g><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></g></symbol><symbol id="i-eye" viewBox="0 0 24 24"><g><path d="M2.062 12.348a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 19.876 0a1 1 0 0 1 0 .696a10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></g></symbol><symbol id="i-eye-off" viewBox="0 0 24 24"><g><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575a1 1 0 0 1 0 .696a10.8 10.8 0 0 1-1.444 2.49m-6.41-.679a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 4.446-5.143M2 2l20 20"/></g></symbol><symbol id="i-file-text" viewBox="0 0 24 24"><g><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10 9H8m8 4H8m8 4H8"/></g></symbol><symbol id="i-files" viewBox="0 0 24 24"><g><path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"/><path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706zM5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1"/></g></symbol><symbol id="i-folder-open" viewBox="0 0 24 24"><path d="m6 14l1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol><symbol id="i-form" viewBox="0 0 24 24"><g><path d="M4 14h6M4 2h10"/><rect width="16" height="4" x="4" y="18" rx="1"/><rect width="16" height="4" x="4" y="6" rx="1"/></g></symbol><symbol id="i-git-branch" viewBox="0 0 24 24"><g><path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></g></symbol><symbol id="i-hard-drive" viewBox="0 0 24 24"><path d="M10 16h.01m-7.798-4.423a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11zm19.734.436H2.054M6 16h.01"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><g><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></g></symbol><symbol id="i-indent" viewBox="0 0 24 24"><path d="M21 12H11m10 6H11M21 6H11M3 8l4 4l-4 4"/></symbol><symbol id="i-keyboard" viewBox="0 0 24 24"><g><path d="M10 8h.01M12 12h.01M14 8h.01M16 12h.01M18 8h.01M6 8h.01M7 16h10m-9-4h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></g></symbol><symbol id="i-layout" viewBox="0 0 24 24"><g><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M9 21V9"/></g></symbol><symbol id="i-list-tree" viewBox="0 0 24 24"><g><path d="M8 5h13m-8 7h8m-8 7h8M3 10a2 2 0 0 0 2 2h3"/><path d="M3 5v12a2 2 0 0 0 2 2h3"/></g></symbol><symbol id="i-loader-circle" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></symbol><symbol id="i-message-square-quote" viewBox="0 0 24 24"><g><path d="M14 14a2 2 0 0 0 2-2V8h-2"/><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/><path d="M8 14a2 2 0 0 0 2-2V8H8"/></g></symbol><symbol id="i-message-square-text" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2zM7 11h10M7 15h6M7 7h8"/></symbol><symbol id="i-messages-square" viewBox="0 0 24 24"><path d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2zm4-1a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"/></symbol><symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol><symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></symbol><symbol id="i-move" viewBox="0 0 24 24"><path d="M12 2v20m3-3l-3 3l-3-3M19 9l3 3l-3 3M2 12h20M5 9l-3 3l3 3M9 5l3-3l3 3"/></symbol><symbol id="i-palette" viewBox="0 0 24 24"><g><path d="M12 22a1 1 0 0 1 0-20a10 9 0 0 1 10 9a5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/></g></symbol><symbol id="i-panel-left" viewBox="0 0 24 24"><g><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></g></symbol><symbol id="i-panel-right" viewBox="0 0 24 24"><g><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></g></symbol><symbol id="i-pause" viewBox="0 0 24 24"><g><rect width="5" height="18" x="14" y="3" rx="1"/><rect width="5" height="18" x="5" y="3" rx="1"/></g></symbol><symbol id="i-pen-line" viewBox="0 0 24 24"><path d="M13 21h8m.174-14.188a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol><symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5m3-9V2m2 6a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1zM9 8V2"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></symbol><symbol id="i-radio" viewBox="0 0 24 24"><g><path d="M16.247 7.761a6 6 0 0 1 0 8.478m2.828-11.306a10 10 0 0 1 0 14.134m-14.15 0a10 10 0 0 1 0-14.134m2.828 11.306a6 6 0 0 1 0-8.478"/><circle cx="12" cy="12" r="2"/></g></symbol><symbol id="i-redo" viewBox="0 0 24 24"><g><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9a9 9 0 0 1 6 2.3l3 2.7"/></g></symbol><symbol id="i-redo-2" viewBox="0 0 24 24"><g><path d="m15 14l5-5l-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></g></symbol><symbol id="i-refresh-cw" viewBox="0 0 24 24"><g><path d="M3 12a9 9 0 0 1 9-9a9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5m5 4a9 9 0 0 1-9 9a9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></g></symbol><symbol id="i-save" viewBox="0 0 24 24"><g><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7"/></g></symbol><symbol id="i-scroll-text" viewBox="0 0 24 24"><g><path d="M15 12h-5m5-4h-5m9 9V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/></g></symbol><symbol id="i-search" viewBox="0 0 24 24"><g><path d="m21 21l-4.34-4.34"/><circle cx="11" cy="11" r="8"/></g></symbol><symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11zm7.318-19.539l-10.94 10.939"/></symbol><symbol id="i-settings" viewBox="0 0 24 24"><g><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0a2.34 2.34 0 0 0 3.319 1.915a2.34 2.34 0 0 1 2.33 4.033a2.34 2.34 0 0 0 0 3.831a2.34 2.34 0 0 1-2.33 4.033a2.34 2.34 0 0 0-3.319 1.915a2.34 2.34 0 0 1-4.659 0a2.34 2.34 0 0 0-3.32-1.915a2.34 2.34 0 0 1-2.33-4.033a2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></g></symbol><symbol id="i-square" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/></symbol><symbol id="i-step-forward" viewBox="0 0 24 24"><path d="M10.029 4.285A2 2 0 0 0 7 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432zM3 4v16"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><g><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></g></symbol><symbol id="i-text" viewBox="0 0 24 24"><path d="M15 18H3M17 6H3m18 6H3"/></symbol><symbol id="i-trash-2" viewBox="0 0 24 24"><path d="M10 11v6m4-6v6m5-11v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol><symbol id="i-triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18l-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4m0 4h.01"/></symbol><symbol id="i-type" viewBox="0 0 24 24"><path d="M12 4v16M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2M9 20h6"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><g><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9a9 9 0 0 0-6 2.3L3 13"/></g></symbol><symbol id="i-undo-2" viewBox="0 0 24 24"><g><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></g></symbol><symbol id="i-users" viewBox="0 0 24 24"><g><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3.128a4 4 0 0 1 0 7.744M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/></g></symbol><symbol id="i-view" viewBox="0 0 24 24"><g><path d="M21 17v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2M21 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v2"/><circle cx="12" cy="12" r="1"/><path d="M18.944 12.33a1 1 0 0 0 0-.66a7.5 7.5 0 0 0-13.888 0a1 1 0 0 0 0 .66a7.5 7.5 0 0 0 13.888 0"/></g></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol></svg>
+
+<div id="app" data-mode="ide" data-l="on" data-r="on" data-notes="on">
+  <header class="tb">
+    <div class="tb-l">
+      <span class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 947.47 165.88" role="img" aria-label="NeuroBook"><title>NeuroBook</title><path d="M14.17 100.22 Q16.48 69.2 21.91 30.89 A5.85 5.85 0 0 1 31.51 27.29 L52.91 45.72 A5.12 5.12 0 0 0 56.6 46.95 C60.88 46.65 65.2 46.54 69.5 46.54 C73.79 46.54 78.11 46.65 82.39 46.95 A5.12 5.12 0 0 0 86.08 45.72 L107.48 27.29 A5.85 5.85 0 0 1 117.08 30.89 Q122.52 69.2 124.82 100.22 C104.52 99.02 84.71 101.34 69.5 107.67 C54.28 101.34 34.47 99.02 14.17 100.22 Z M39.14 89.29 A7.5 7.5 0 1 0 54.13 89.29 A7.5 7.5 0 1 0 39.14 89.29 Z M84.86 89.29 A7.5 7.5 0 1 0 99.86 89.29 A7.5 7.5 0 1 0 84.86 89.29 Z M27.01 37.86 A3.29 3.29 0 0 1 32.43 35.79 L40.62 42.85 A3.29 3.29 0 0 1 40.02 48.25 L30.23 53.51 A3.29 3.29 0 0 1 25.4 50.18 Z M113.59 50.18 A3.29 3.29 0 0 1 108.76 53.51 L98.98 48.25 A3.29 3.29 0 0 1 98.37 42.85 L106.57 35.79 A3.29 3.29 0 0 1 111.98 37.86 Z" fill="currentColor" fill-rule="evenodd"/><path d="M69.5 112.84 C52.16 105.03 28.24 102.98 3.99 105.91 Q0 106.44 0 110.46 L0 156.37 Q0 160.39 3.99 159.86 C28.24 156.94 52.16 158.95 69.5 165.88 C86.83 158.95 110.76 156.94 135.01 159.86 Q138.99 160.39 138.99 156.37 L138.99 110.46 Q138.99 106.44 135.01 105.91 C110.76 102.98 86.83 105.03 69.5 112.84 Z M67.12 121.07 A2.38 2.38 0 0 1 71.87 121.07 L71.87 157.65 A2.38 2.38 0 0 1 67.12 157.65 Z M105.34 115.33 Q108.73 128.84 122.24 132.23 Q108.73 135.61 105.34 149.13 Q101.96 135.61 88.44 132.23 Q101.96 128.84 105.34 115.33 Z M108.01 118.93 A13.57 13.57 0 0 1 118.64 129.56 L115.05 127.62 A10.75 10.75 0 0 0 109.95 122.52 Z M118.64 134.9 A13.57 13.57 0 0 1 108.01 145.52 L109.95 141.94 A10.75 10.75 0 0 0 115.05 136.84 Z M102.67 145.52 A13.57 13.57 0 0 1 92.05 134.9 L95.63 136.84 A10.75 10.75 0 0 0 100.73 141.94 Z M92.05 129.56 A13.57 13.57 0 0 1 102.67 118.93 L100.73 122.52 A10.75 10.75 0 0 0 95.63 127.62 Z" fill="currentColor" fill-rule="evenodd"/><path d="M143.75 132.83 C144.76 131.31 145.52 129.63 146.18 127.51 C147.22 124.14 147.63 120.87 147.41 116.79 C147.3 114.52 147.19 112.4 147.06 110.39 C146.91 108.4 146.77 106.6 146.55 104.89 C146.35 103.17 146.11 101.76 145.8 100.33 C145.47 98.92 145.18 97.9 144.74 96.8 A6.04 6.04 0 0 1 155.93 92.3 C156.59 93.95 157.17 95.89 157.58 97.7 C157.96 99.47 158.29 101.48 158.53 103.42 C158.76 105.36 158.95 107.46 159.09 109.57 C159.24 111.67 159.35 113.9 159.48 116.21 C159.72 121.27 159.08 126.69 157.7 131.09 C156.3 135.59 153.72 140.2 150.64 143.49 C148.78 145.47 146.38 147.32 143.75 148.78 Z" fill="currentColor"/><path d="M102.97 12.05 L102.93 11.56 L102.8 10.88 L102.62 10.22 L102.29 9.46 L101.98 8.89 L101.61 8.38 L101.23 7.88 L100.5 7.11 L99.36 6.2 L98.39 5.54 L97.7 5.14 L95.89 4.24 L93.75 3.4 L91.39 2.65 L88.85 1.99 L86.1 1.43 L83.18 0.93 L80.16 0.55 L75.99 0.2 L72.77 0.05 L69.48 0 L65.18 0.09 L61.98 0.27 L58.83 0.55 L55.82 0.93 L52.89 1.43 L50.15 1.99 L47.61 2.65 L45.25 3.4 L43.11 4.24 L41.3 5.14 L40.6 5.54 L39.63 6.2 L38.5 7.11 L37.77 7.88 L37.38 8.38 L37.02 8.89 L36.71 9.46 L36.38 10.22 L36.19 10.88 L36.07 11.56 L36.03 12.25 L36.07 12.95 L36.19 13.63 L36.38 14.28 L36.71 15.05 L37.02 15.62 L37.38 16.13 L37.77 16.62 L38.5 17.39 L39.63 18.31 L40.6 18.97 L41.3 19.37 L43.11 20.26 L45.25 21.11 L47.61 21.85 L50.15 22.51 L52.89 23.08 L55.82 23.57 L58.83 23.96 L63 24.31 L66.22 24.45 L69.52 24.51 L73.81 24.42 L77.01 24.23 L80.2 23.94 L83.21 23.56 L87 22.92 L89.67 22.31 L92.14 21.64 L94.41 20.87 L96.45 19.99 L98.28 19.02 L99.49 18.22 L100.35 17.52 L100.79 17.08 L101.37 16.44 L101.78 15.91 L102.12 15.36 L102.42 14.76 L102.67 14.12 L102.84 13.44 L102.95 12.77 Z M42.7 12.25 L43.22 11.74 L44.09 11.14 L45.32 10.48 L46.33 10.04 L48.1 9.38 L49.43 8.98 L52.45 8.23 L54.96 7.74 L56.73 7.46 L60.48 7 L63.43 6.77 L65.44 6.68 L69.5 6.58 L73.56 6.68 L75.57 6.77 L78.51 7 L82.26 7.46 L84.04 7.74 L86.54 8.23 L89.56 8.98 L90.89 9.38 L92.67 10.04 L93.67 10.48 L94.9 11.14 L95.78 11.74 L96.29 12.25 L95.78 12.77 L94.9 13.37 L93.67 14.03 L92.67 14.47 L90.89 15.12 L89.56 15.53 L86.54 16.28 L84.04 16.77 L82.26 17.05 L78.51 17.5 L75.57 17.74 L73.56 17.83 L69.5 17.92 L65.44 17.83 L63.43 17.74 L60.48 17.5 L56.73 17.05 L54.96 16.77 L52.45 16.28 L49.43 15.53 L48.1 15.12 L46.33 14.47 L45.32 14.03 L44.09 13.37 L43.22 12.77 Z" fill="currentColor" fill-rule="evenodd"/><path d="M235.03 147.11 Q235.03 149.93 233.37 151.54 Q231.7 153.16 228.22 153.16 H207.66 Q204.19 153.16 202.52 151.54 Q200.86 149.93 200.86 147.11 Q200.86 142.74 205.55 140.33 L207.71 139.5 Q209.7 138.59 210.61 137.27 Q211.52 135.94 211.52 133.1 V81.21 Q211.52 77.35 210.81 75.35 Q210.11 73.35 208.41 71.43 L203.07 65.3 Q201.38 63.38 200.46 61.94 Q199.53 60.51 199.53 58.43 Q199.53 56.03 201.18 54.59 Q202.82 53.16 205.46 53.16 H223.01 Q226.19 53.16 228.17 53.9 Q230.14 54.65 232.32 57.58 L280.62 122.05 L277.53 134.64 V73.21 Q277.53 70.37 276.64 69.08 Q275.76 67.8 273.65 66.81 L271.52 65.98 Q266.79 63.49 266.79 59.2 Q266.79 56.38 268.46 54.77 Q270.12 53.16 273.6 53.16 H294.16 Q297.68 53.16 299.32 54.77 Q300.97 56.38 300.97 59.2 Q300.97 63.57 296.27 65.98 L294.11 66.81 Q292 67.8 291.15 69.06 Q290.3 70.31 290.3 73.21 V126.04 Q290.3 129.33 290.87 131.88 Q291.43 134.43 292.66 136.53 L295.24 140.68 Q296.74 143.19 297.26 144.46 Q297.78 145.74 297.78 147.29 Q297.78 149.93 296.13 151.55 Q294.49 153.16 291.8 153.16 H271.92 Q266.8 153.16 266.8 148.58 Q266.8 147.05 265.95 145.63 Q265.1 144.21 262.39 140.52 L218.09 81.33 L224.3 73.37 V133.1 Q224.3 136 225.17 137.24 Q226.04 138.48 228.17 139.5 L230.3 140.33 Q235.03 142.74 235.03 147.11 Z M373.09 110.74 Q373.09 116.07 370.1 118.93 Q367.1 121.79 361.63 121.79 H322.72 V113.71 H344.66 Q349.08 113.71 349.08 109.34 Q349.08 103.31 346.41 100.27 Q343.74 97.22 339.89 97.22 Q336.78 97.22 334.25 99.03 Q331.73 100.83 330.26 104.47 Q328.79 108.11 328.79 113.68 Q328.79 125.75 334.38 131.79 Q339.98 137.84 349.19 137.84 Q354.17 137.84 358.44 135.87 Q362.7 133.9 365.6 130.73 Q367.16 129.31 368.16 128.77 Q369.15 128.22 370.09 128.28 Q371.26 128.31 372.12 129.23 Q372.97 130.15 372.96 132.23 Q372.85 138.09 369.07 143.25 Q365.29 148.41 358.46 151.62 Q351.64 154.84 342.36 154.84 Q331.7 154.84 323.82 150.59 Q315.93 146.35 311.61 138.71 Q307.3 131.08 307.3 121.01 Q307.3 110.81 311.47 102.79 Q315.64 94.76 323.69 90.13 Q331.73 85.49 343.24 85.49 Q352.44 85.49 359.14 88.88 Q365.84 92.28 369.47 98.01 Q373.09 103.74 373.09 110.74 Z M427.84 142.34 V138.92 L426.93 138.55 V108.93 Q426.93 106.18 426.26 105.1 Q425.59 104.01 424.29 103.42 L422.34 103.01 Q420.81 102.16 420 101.12 Q419.2 100.08 419.2 98.43 Q419.2 96.56 420.34 95.22 Q421.48 93.89 424.12 92.87 L436.83 87.99 Q440 86.74 441.98 86.21 Q443.96 85.67 445.87 85.67 Q448.25 85.67 449.55 87.2 Q450.85 88.73 450.85 91.17 V135.79 Q450.85 138.99 451.43 140.24 Q452.01 141.49 453.08 142.13 L454.51 142.81 Q456.04 143.79 456.85 145.01 Q457.66 146.24 457.66 148.07 Q457.66 150.45 456.19 151.8 Q454.72 153.16 452.13 153.16 H438.74 Q433.88 153.16 430.86 150.12 Q427.84 147.07 427.84 142.34 Z M384.24 133.64 V108.93 Q384.24 106.18 383.56 105.1 Q382.89 104.01 381.59 103.42 L379.64 103.01 Q378.11 102.16 377.31 101.12 Q376.51 100.08 376.51 98.43 Q376.51 96.56 377.64 95.22 Q378.78 93.89 381.43 92.87 L394.13 87.99 Q397.3 86.74 399.28 86.21 Q401.26 85.67 403.17 85.67 Q405.56 85.67 406.86 87.2 Q408.16 88.73 408.16 91.17 V127.72 Q408.16 132.72 410.27 135.33 Q412.38 137.93 416 137.93 Q418.52 137.93 421.12 136.81 Q423.72 135.69 426.47 133.15 L428.92 130.85 L433.47 136.36 L430.32 139.47 Q421.84 147.91 415.25 151.46 Q408.66 155.02 402.78 155.02 Q394.42 155.02 389.33 149.21 Q384.24 143.41 384.24 133.64 Z M490.54 116.82 Q490.54 106.11 493.23 99.17 Q495.92 92.22 500.53 88.85 Q505.15 85.48 510.96 85.48 Q517.39 85.48 521.04 89.64 Q524.7 93.81 524.7 101.93 Q524.7 109.52 521.73 113.1 Q518.76 116.67 513.92 116.67 Q508.89 116.67 506.34 114.3 Q503.79 111.94 503.79 107.81 V105.05 Q503.79 103.01 502.91 102.07 Q502.04 101.14 500.47 101.14 Q498.59 101.14 497 102.73 Q495.4 104.32 494.45 107.49 Q493.51 110.66 493.51 115.39 Z M492.1 91.86 L493.51 105.95 V135.79 Q493.51 138.74 494.37 140.27 Q495.24 141.8 497.28 142.13 L502.05 142.81 Q504.38 143.14 505.41 144.57 Q506.45 146 506.45 148.07 Q506.45 150.41 504.99 151.78 Q503.54 153.16 500.85 153.16 H468.6 Q466.05 153.16 464.56 151.81 Q463.07 150.46 463.07 148.07 Q463.07 146.24 463.88 145.03 Q464.7 143.82 466.22 142.81 L467.66 142.13 Q468.79 141.49 469.34 140.24 Q469.89 138.99 469.89 135.79 V108.93 Q469.89 106.18 469.22 105.1 Q468.55 104.01 467.24 103.42 L465.29 103.01 Q463.76 102.19 462.96 101.14 Q462.16 100.08 462.16 98.43 Q462.16 96.56 463.31 95.21 Q464.46 93.87 467.08 92.87 L480.03 87.89 Q482.72 86.84 484.57 86.25 Q486.43 85.67 487.74 85.67 Q489.55 85.67 490.63 86.99 Q491.7 88.3 492.1 91.86 Z M565.02 85.5 Q575.97 85.5 584.13 89.94 Q592.29 94.39 596.81 102.23 Q601.34 110.08 601.34 120.37 Q601.34 130.05 596.66 137.84 Q591.97 145.64 583.59 150.2 Q575.21 154.76 564.14 154.76 Q553.25 154.76 545.08 150.33 Q536.9 145.89 532.36 138 Q527.83 130.11 527.83 119.73 Q527.83 110.14 532.51 102.39 Q537.19 94.64 545.56 90.07 Q553.92 85.5 565.02 85.5 Z M570.17 142.43 Q573.3 141.71 575.15 138.57 Q577 135.43 577.27 130.13 Q577.53 124.83 575.79 117.63 Q574.01 110.06 571.36 105.41 Q568.72 100.76 565.58 98.86 Q562.44 96.95 559.19 97.72 Q556.11 98.41 554.22 101.49 Q552.32 104.57 552.05 109.85 Q551.77 115.14 553.52 122.54 Q555.33 130.1 557.96 134.75 Q560.6 139.4 563.77 141.28 Q566.94 143.16 570.17 142.43 Z M702.17 129.13 Q702.17 139.82 693.45 146.49 Q684.72 153.16 666.56 153.16 H615.42 Q612.03 153.16 610.32 151.56 Q608.62 149.96 608.62 147.11 Q608.62 142.68 612.79 140.61 L615.42 139.5 Q617.36 138.62 618.33 137.34 Q619.3 136.07 619.3 133.53 V72.78 Q619.3 70.25 618.35 68.96 Q617.39 67.68 615.49 66.81 L612.79 65.71 Q608.62 63.65 608.62 59.2 Q608.62 56.35 610.32 54.76 Q612.03 53.16 615.42 53.16 H655.23 Q668.11 53.16 677.39 56.83 Q686.67 60.5 691.67 67.15 Q696.68 73.79 696.68 82.74 Q696.68 89.81 692.74 95.38 Q688.8 100.96 681.03 104.15 Q673.27 107.35 661.78 107.35 L665.02 104.23 Q676.63 104.23 684.95 107.37 Q693.27 110.52 697.72 116.12 Q702.17 121.72 702.17 129.13 Z M657.08 112.45 H636.42 V101.65 H653.43 Q659.33 101.65 663.37 99.64 Q667.41 97.63 669.49 93.62 Q671.58 89.62 671.58 83.67 Q671.58 77.85 669.22 73.64 Q666.86 69.44 662.16 67.15 Q657.46 64.87 650.33 64.87 H645.96 V131.48 Q645.96 136.45 648.59 138.95 Q651.22 141.45 656.18 141.45 H660.75 Q665.63 141.45 669 139.84 Q672.37 138.24 674.11 135.21 Q675.85 132.17 675.85 127.92 Q675.85 120.83 671.01 116.64 Q666.17 112.45 657.08 112.45 Z M744.52 85.5 Q755.47 85.5 763.63 89.94 Q771.79 94.39 776.31 102.23 Q780.84 110.08 780.84 120.37 Q780.84 130.05 776.16 137.84 Q771.47 145.64 763.09 150.2 Q754.71 154.76 743.64 154.76 Q732.75 154.76 724.58 150.33 Q716.4 145.89 711.86 138 Q707.33 130.11 707.33 119.73 Q707.33 110.14 712.01 102.39 Q716.69 94.64 725.06 90.07 Q733.42 85.5 744.52 85.5 Z M749.67 142.43 Q752.8 141.71 754.65 138.57 Q756.5 135.43 756.77 130.13 Q757.03 124.83 755.29 117.63 Q753.51 110.06 750.86 105.41 Q748.22 100.76 745.08 98.86 Q741.94 96.95 738.69 97.72 Q735.61 98.41 733.72 101.49 Q731.82 104.57 731.55 109.85 Q731.27 115.14 733.02 122.54 Q734.83 130.1 737.46 134.75 Q740.1 139.4 743.27 141.28 Q746.44 143.16 749.67 142.43 Z M823.66 85.5 Q834.61 85.5 842.77 89.94 Q850.93 94.39 855.46 102.23 Q859.98 110.08 859.98 120.37 Q859.98 130.05 855.3 137.84 Q850.61 145.64 842.23 150.2 Q833.85 154.76 822.78 154.76 Q811.89 154.76 803.72 150.33 Q795.54 145.89 791.01 138 Q786.47 130.11 786.47 119.73 Q786.47 110.14 791.15 102.39 Q795.84 94.64 804.2 90.07 Q812.57 85.5 823.66 85.5 Z M828.82 142.43 Q831.94 141.71 833.79 138.57 Q835.64 135.43 835.91 130.13 Q836.18 124.83 834.43 117.63 Q832.65 110.06 830.01 105.41 Q827.36 100.76 824.22 98.86 Q821.08 96.95 817.83 97.72 Q814.76 98.41 812.86 101.49 Q810.96 104.57 810.69 109.85 Q810.42 115.14 812.16 122.54 Q813.97 130.1 816.61 134.75 Q819.24 139.4 822.41 141.28 Q825.58 143.16 828.82 142.43 Z M871.52 153.16 Q868.97 153.16 867.48 151.81 Q865.99 150.46 865.99 148.07 Q865.99 146.24 866.8 145.01 Q867.62 143.79 869.14 142.81 L870.58 142.13 Q871.71 141.49 872.26 140.24 Q872.81 138.99 872.81 135.79 V69.43 Q872.81 66.68 872.14 65.6 Q871.47 64.51 870.16 63.92 L868.21 63.51 Q866.68 62.69 865.88 61.64 Q865.08 60.58 865.08 58.93 Q865.08 57.06 866.22 55.72 Q867.35 54.39 870 53.37 L882.71 48.49 Q885.88 47.24 887.85 46.71 Q889.83 46.17 891.75 46.17 Q894.13 46.17 895.43 47.7 Q896.73 49.23 896.73 51.67 V135.79 Q896.73 139.25 897.2 140.63 Q897.66 142 898.85 142.7 L900.39 143.49 Q902.87 145.21 902.87 148.07 Q902.87 153.16 897.9 153.16 Z M889.23 122.16 L914.57 101.51 Q915.91 100.46 915.88 99.52 Q915.85 98.58 914.45 97.74 L912.72 96.88 Q911.41 96 910.84 94.9 Q910.27 93.81 910.27 92.33 Q910.27 89.89 911.8 88.53 Q913.33 87.16 915.98 87.16 H939.24 Q941.82 87.16 943.29 88.5 Q944.76 89.83 944.76 92.25 Q944.76 94.42 943.36 96.17 Q941.95 97.93 937.63 98.71 Q935.1 99.15 932.95 100.1 Q930.8 101.05 927.26 103.87 L892.71 131.63 Z M915.92 104.57 L938.43 137.25 Q939.77 139.14 940.79 140.17 Q941.81 141.19 943.23 142.17 Q945.37 143.8 946.42 145.19 Q947.47 146.58 947.47 148.36 Q947.47 150.6 946 151.88 Q944.53 153.16 941.95 153.16 H914.49 Q912.29 153.16 910.9 151.8 Q909.51 150.43 909.51 148.07 Q909.51 146.66 910.04 145.68 Q910.57 144.71 911.77 143.88 L913.32 143.03 Q915.19 141.94 914.72 140.57 Q914.26 139.19 912.47 136.55 L899.53 117.7 Z" fill="currentColor"/></svg>
+</span>
+      <button class="mi work" data-menu="work" aria-haspopup="menu" aria-expanded="false">星瑕<svg class="i " aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+      <button class="mi mn-bar only-ide" data-menu="file" aria-haspopup="menu" aria-expanded="false">文件</button>
+      <button class="mi mn-bar only-ide" data-menu="edit" aria-haspopup="menu" aria-expanded="false">编辑</button>
+      <button class="mi mn-bar only-ide" data-menu="view" aria-haspopup="menu" aria-expanded="false">视图</button>
+    </div>
+    <button class="cmd only-ide" id="cmd" data-menu="cmd" aria-label="搜索命令、章节" aria-haspopup="menu" aria-expanded="false"><svg class="i " aria-hidden="true"><use href="#i-search"/></svg><span>搜索命令、章节</span><kbd>Ctrl Shift P</kbd></button>
+    <div class="tb-r">
+      <button class="ib" id="b-look" aria-label="切换深浅" title="切换深浅"><svg class="i " aria-hidden="true"><use href="#i-moon"/></svg></button>
+      <button class="ib" id="b-l" aria-label="左侧栏" title="左侧栏 Ctrl B" aria-pressed="true"><svg class="i " aria-hidden="true"><use href="#i-panel-left"/></svg></button>
+      <button class="ib" id="b-r" aria-label="右侧栏" title="右侧栏 Ctrl J" aria-pressed="true"><svg class="i " aria-hidden="true"><use href="#i-panel-right"/></svg></button>
+      <div class="seg" id="mode" role="radiogroup" aria-label="工作台形态" data-at="1"><button role="radio" data-v="write" aria-checked="false">写作</button><button role="radio" data-v="ide" aria-checked="true">IDE</button></div>
+    </div>
+  </header>
+
+  <main id="ws">
+    <section class="isl" id="isl-l" aria-label="左侧栏">
+      <nav class="rail" role="tablist" aria-orientation="vertical" aria-label="左侧容器">
+        <button class="rb" role="tab" data-c="files" title="作品文件" aria-label="作品文件"><svg class="i " aria-hidden="true"><use href="#i-folder-open"/></svg></button>
+        <button class="rb" role="tab" data-c="plot" title="剧情" aria-label="剧情"><svg class="i " aria-hidden="true"><use href="#i-git-branch"/></svg></button>
+        <button class="rb" role="tab" data-c="canon" title="设定" aria-label="设定"><svg class="i " aria-hidden="true"><use href="#i-users"/></svg></button>
+        <button class="rb" role="tab" data-c="find" title="搜索" aria-label="搜索"><svg class="i " aria-hidden="true"><use href="#i-search"/></svg></button>
+        <span class="sp"></span>
+        <button class="rb" data-set title="设置 Ctrl ," aria-label="设置"><svg class="i " aria-hidden="true"><use href="#i-settings"/></svg></button>
+      </nav>
+      <div class="panes">
+        <div class="pane" data-p="files">
+          <div class="ph"><h2>作品文件</h2>
+            <button class="ib" data-do="new" title="新建章节" aria-label="新建章节"><svg class="i " aria-hidden="true"><use href="#i-plus"/></svg></button>
+            <button class="ib" data-do="foldall" title="收起全部卷" aria-label="收起全部卷"><svg class="i " aria-hidden="true"><use href="#i-list-tree"/></svg></button></div>
+          <hr class="ol">
+          <div class="toc-title"><h2>星瑕</h2><p class="num" id="toc-sum"></p></div>
+          <div class="scroll" id="tree" role="listbox" aria-label="章节"></div>
+          <hr class="ol sub">
+          <div class="sub"><button class="vh" aria-expanded="true"><svg class="i chev" aria-hidden="true"><use href="#i-chevron-right"/></svg>本章大纲</button><div class="fold"><div><div class="li" id="outline"></div></div></div></div>
+          <hr class="ol sub">
+          <div class="sub" style="padding-bottom:6px"><button class="vh" aria-expanded="false"><svg class="i chev" aria-hidden="true"><use href="#i-chevron-right"/></svg>参考资料<span class="num">2</span></button><div class="fold"><div><div class="li"><div class="rl"><span class="t">防灾对策委员会年表</span></div><div class="rl"><span class="t">穹顶屏蔽阵草图</span></div></div></div></div></div>
+          <div class="toc-foot"><button class="ib" data-set title="设置 Ctrl ," aria-label="设置"><svg class="i " aria-hidden="true"><use href="#i-settings"/></svg></button><span class="save" data-s="saved"><span class="lb">已保存</span></span><span class="num wc" style="margin-left:auto"></span></div>
+        </div>
+        <div class="pane" data-p="plot">
+          <div class="ph"><h2>剧情</h2></div><hr class="ol"><div class="scroll">
+          <button class="vh" aria-expanded="true"><svg class="i chev" aria-hidden="true"><use href="#i-chevron-right"/></svg>剧情线<span class="num">3</span></button><div class="fold"><div><div class="li">
+            <div class="rl"><span class="t">兄妹重新说话</span><span class="s">写到第 3 章</span></div><div class="rl"><span class="t">魔偶的来历</span><span class="s">未写</span></div><div class="rl"><span class="t">父母的下落</span><span class="s">未写</span></div></div></div></div>
+          <hr class="ol">
+          <button class="vh" aria-expanded="true"><svg class="i chev" aria-hidden="true"><use href="#i-chevron-right"/></svg>伏笔<span class="num">3</span></button><div class="fold"><div><div class="li">
+            <div class="rl"><span class="t">那张银行卡</span><span class="s">第 3 章埋下</span></div><div class="rl"><span class="t">走廊尽头的落锁声</span><span class="s">第 3 章埋下</span></div><div class="rl"><span class="t">星瑾不吃煎蛋</span><span class="s">第 1 章收回</span></div></div></div></div></div>
+        </div>
+        <div class="pane" data-p="canon">
+          <div class="ph"><h2>设定</h2></div><hr class="ol"><div class="scroll">
+          <button class="vh" aria-expanded="true"><svg class="i chev" aria-hidden="true"><use href="#i-chevron-right"/></svg>人物<span class="num">3</span></button><div class="fold"><div><div class="li" id="people"></div></div></div>
+          <hr class="ol">
+          <button class="vh" aria-expanded="true"><svg class="i chev" aria-hidden="true"><use href="#i-chevron-right"/></svg>地点与物件<span class="num">3</span></button><div class="fold"><div><div class="li">
+            <div class="rl"><span class="t">穹顶</span><span class="s">地点</span></div><div class="rl"><span class="t">对策委员会档案室</span><span class="s">地点</span></div><div class="rl"><span class="t">替身魔偶</span><span class="s">物件</span></div></div></div></div></div>
+        </div>
+        <div class="pane" data-p="find">
+          <div class="ph"><h2>搜索</h2></div><hr class="ol">
+          <label class="field"><svg class="i " aria-hidden="true"><use href="#i-search"/></svg><input id="find" aria-label="搜索正文" placeholder="搜索正文"></label>
+          <div class="scroll" id="found" role="status"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="ed" aria-label="编辑器">
+      <div class="strip">
+        <div class="tabs" role="tablist" aria-label="打开的文件"></div>
+        <div class="tools">
+          <button class="ib" data-menu="type" title="排版" aria-label="排版" aria-haspopup="menu" aria-expanded="false"><svg class="i " aria-hidden="true"><use href="#i-type"/></svg></button>
+          <button class="ib cnt" id="b-notes" title="页边批注" aria-label="页边批注" aria-pressed="true"><svg class="i " aria-hidden="true"><use href="#i-message-square-text"/></svg><span class="num">2</span></button>
+          <button class="ib" data-menu="more" title="更多" aria-label="更多" aria-haspopup="menu" aria-expanded="false"><svg class="i " aria-hidden="true"><use href="#i-ellipsis"/></svg></button>
+        </div>
+      </div>
+      <div id="sheet"></div>
+    </section>
+
+    <section class="isl" id="isl-r" aria-label="辅助栏">
+      <div class="panes">
+        <div class="pane" data-p="chat">
+          <div class="ph"><h2>助手<small id="chat-title">结尾要不要说破</small></h2><button class="ib" data-do="newchat" title="新对话" aria-label="新对话"><svg class="i " aria-hidden="true"><use href="#i-plus"/></svg></button></div>
+          <hr class="ol">
+          <div class="talk scroll" id="talk" aria-live="polite"></div>
+          <div class="cmp"><div id="quote" hidden><p></p><button class="ib" aria-label="去掉引用" title="去掉引用"><svg class="i " aria-hidden="true"><use href="#i-x"/></svg></button></div>
+            <textarea id="ask" aria-label="给助手的话" placeholder="问问这一章，或让它改一段"></textarea>
+            <div class="ft"><span class="chip"><svg class="i " aria-hidden="true"><use href="#i-file-text"/></svg><span class="song" id="ctx"></span></span>
+              <button class="chip" data-menu="model" aria-haspopup="menu" aria-expanded="false"><span id="mdl">写作主力</span><svg class="i " aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+              <button class="sendb" id="send" data-ready="false" aria-label="发送" title="发送 Enter"><svg class="i " aria-hidden="true"><use href="#i-arrow-up"/></svg></button></div></div>
+        </div>
+        <div class="pane" data-p="now">
+          <div class="ph"><h2>本章</h2></div><hr class="ol"><div class="scroll">
+          <button class="vh" aria-expanded="true"><svg class="i chev" aria-hidden="true"><use href="#i-chevron-right"/></svg>在场的人知道什么</button><div class="fold"><div><div class="li">
+            <h3>星瑕</h3><div class="rl"><span class="t">软禁处留着的是魔偶</span><span class="s">知道</span></div><div class="rl"><span class="t">那几年自己是被软禁</span><span class="s">知道</span></div>
+            <h3>星瑾</h3><div class="rl"><span class="t">那几年哥哥是被软禁</span><span class="s warn">误信</span></div><p class="kai">「哥哥那几年不想回家，也不想管她」</p><div class="rl"><span class="t">软禁处留着的是魔偶</span><span class="s">不知道</span></div></div></div></div>
+          <hr class="ol">
+          <button class="vh" aria-expanded="true"><svg class="i chev" aria-hidden="true"><use href="#i-chevron-right"/></svg>本章拍卡<span class="num">4</span></button><div class="fold"><div><div class="li">
+            <div class="rl"><span class="t">星瑾把卡推回桌沿</span><span class="s">已写</span></div><div class="rl"><span class="t">旧事说到一半又咽回去</span><span class="s warn">起草</span></div><div class="rl"><span class="t">在房间里发现那只魔偶</span><span class="s">计划</span></div><div class="rl"><span class="t">父母下落的第一条线头</span><span class="s">计划</span></div></div></div></div></div>
+        </div>
+        <div class="pane" data-p="notes"><div class="ph"><h2>批注</h2></div><hr class="ol"><div class="scroll li" id="notes" style="padding-top:10px"></div></div>
+      </div>
+      <nav class="rail" role="tablist" aria-orientation="vertical" aria-label="右侧容器">
+        <button class="rb" role="tab" data-c="chat" title="助手" aria-label="助手"><svg class="i " aria-hidden="true"><use href="#i-messages-square"/></svg></button>
+        <button class="rb" role="tab" data-c="now" title="本章" aria-label="本章"><svg class="i " aria-hidden="true"><use href="#i-scroll-text"/></svg></button>
+        <button class="rb" role="tab" data-c="notes" title="批注" aria-label="批注"><svg class="i " aria-hidden="true"><use href="#i-message-square-quote"/></svg></button>
+      </nav>
+    </section>
+  </main>
+
+  <footer class="sb"><span class="save" data-s="saved"><span class="lb" role="status">已保存</span></span><span class="g"></span><span id="story">故事线：兄妹重新说话</span><span class="num wc"></span></footer>
+</div>
+<div id="askbar" hidden><button class="btn ghost"><svg class="i " aria-hidden="true"><use href="#i-messages-square"/></svg>问助手</button></div>
+<div id="toast" role="status"></div>
+<script>
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const root = document.documentElement, app = $('#app');
+const ic = (n, c = '') => `<svg class="i ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const el = (h) => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstElementChild; };
+const esc = (s) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* ============ 演示内容（正文沿用底稿） ============ */
+const OLD = '指尖顺着杯壁缓缓收紧，直到门廊尽头传来极轻的落锁声，他才放轻呼吸，把卡收回了外套内袋。';
+const NEW = '指腹贴着微凉的杯沿。门廊尽头响了一声，很轻，是锁舌落进去的声音。他等那声音过去，才把卡收回外套内袋。';
+const DOCS = {
+  c1: { t: '好哥哥真难当', p: ['闹钟响到第三遍，星瑕才从沙发上坐起来。厨房里已经有了水声，他走过去的时候，星瑾正把昨晚的盘子一只一只码进沥水架，背对着他，什么也没说。', '他煎了两个蛋，把边缘焦得好看的那一个推到对面。她看了一眼，把盘子推回来。', '「我不吃煎蛋。」她说，「从来不吃。」', '星瑕握着锅铲站了一会儿。三年里他把许多事记得很牢，唯独这一件，他不知道自己是忘了，还是从来没有知道过。'], o: ['第三遍闹钟', '煎蛋'] },
+  c2: { t: '用钱说话', p: ['卡是上午办的，密码设成她的生日。星瑕在自动取款机前站了很久，把余额看了两遍，才把回执折好，塞进外套内袋。', '他想过很多种开口的办法。说这是补给你的零花钱，说这是奖学金，说这是他替她存的。每一种听上去都像是在付账。', '晚上他把卡放在餐桌正中，又往她那边挪了一寸。蛋糕是她小时候最喜欢的那家，草莓塌了半边。'], o: ['自动取款机', '塌了半边的蛋糕'] },
+  c3: { t: '寒灯旧约', p: ['晚饭的碗筷还没收尽，客厅里的暖灯在桌面投下一圈安静的光。<span class="anno" data-n="n1">星瑾把那张银行卡轻轻推回桌沿</span>，指尖在卡面上停了半秒，神色平静得近乎冷淡。', '星瑕看着桌上的卡片，喉头微微发紧。他原以为只要把该补的都补上，那些缺席的年头便能慢慢抚平，可妹妹低垂的眉眼分明在说，横在两人之间的从来不是钱。', '>「有些真相，不是不想说，是说出来便再也回不到从前。」', '窗外忽然落起细雨，雨点敲在阳台的玻璃门上，一声轻、一声缓。星瑾起身回房前没有回头，只留下一句极轻的话：<span class="anno" data-n="n2">「哥，你不用总像赔罪一样对我好。」</span>', `厨房的吊灯只开了最暗的那一档，光落在餐桌一角。星瑕垂眼看着那张卡，<span id="lock">${OLD}</span>`], o: ['推回桌沿的卡', '雨落下来', '落锁声'] },
+  c4: { t: '家长会与旧账', p: ['家长会定在周五下午。通知单压在冰箱门上，监护人一栏空着。'], o: ['空着的监护人栏'] },
+  p1: { t: '星瑕', ui: 1, f: [['身份', '哥哥，离家三年'], ['经历', '对外说是出国，实际被对策委员会软禁，靠替身魔偶脱身'], ['说话', '话少，难开口的时候先谈钱']] },
+  p2: { t: '星瑾', ui: 1, f: [['身份', '妹妹，十五岁'], ['心结', '以为哥哥那几年不想回家，也不想管她'], ['习惯', '不吃煎蛋，从来不吃']] },
+  p3: { t: '彗', ui: 1, f: [['身份', '旧友，替身魔偶的制作者'], ['出场', '只在星瑕的回忆里出现过']] },
+};
+const VOLS = [{ a: '第一卷', b: '伪装日常', ch: ['c1', 'c2', 'c3'] }, { a: '第二卷', b: '穹顶之下', ch: ['c4'] }];
+const NOTES = { n1: '和上一章「又往她那边挪了一寸」对上了，留着。', n2: '会不会说得太明白？' };
+const CN = '零一二三四五六七八九十'.split('');
+const no = (id) => VOLS.flatMap(v => v.ch).indexOf(id) + 1;
+const isCh = (id) => !DOCS[id].ui;
+const words = (id) => ($(`.doc[data-id="${id}"] .prose`)?.textContent ?? (DOCS[id].p || []).join('').replace(/<[^>]+>|^>/g, '')).replace(/\s/g, '').length;
+
+const S = { mode: 'ide', tabs: ['c2', 'c3', 'p2'], on: 'c3', l: 'files', r: 'chat', open: { ide: { l: true, r: true }, write: { l: true, r: false } }, size: 18, lead: 1.95 };
+
+/* ============ 外壳 ============ */
+function shell() {
+  const o = S.open[S.mode];
+  app.dataset.mode = S.mode; app.dataset.l = o.l ? 'on' : 'off'; app.dataset.r = o.r ? 'on' : 'off';
+  $('#mode').dataset.at = S.mode === 'ide' ? 1 : 0;
+  $$('#mode button').forEach(b => { const on = b.dataset.v === S.mode; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
+  for (const k of ['l', 'r']) {
+    const id = S.mode === 'write' ? (k === 'l' ? 'files' : 'chat') : S[k], isl = $('#isl-' + k), b = $('#b-' + k);
+    $$('.pane', isl).forEach(p => p.toggleAttribute('data-on', p.dataset.p === id));
+    const tabs = $$('.rb[role="tab"]', isl); tabs.forEach(t => t.setAttribute('aria-selected', o[k] && t.dataset.c === id));
+    $('.rail', isl).style.setProperty('--i', tabs.findIndex(t => t.dataset.c === id));
+    b.setAttribute('aria-pressed', o[k]);
+    const nm = S.mode === 'write' ? (k === 'l' ? '目录' : '助手') : (k === 'l' ? '左侧栏' : '右侧栏');
+    b.setAttribute('aria-label', nm); b.title = `${nm} Ctrl ${k === 'l' ? 'B' : 'J'}`;
+  }
+  $('#b-r').innerHTML = ic(S.mode === 'write' ? 'messages-square' : 'panel-right');
+  hideAsk(); place(true);
+}
+const flip = (k, v) => { S.open[S.mode][k] = v ?? !S.open[S.mode][k]; if (innerWidth <= 900 && S.open[S.mode][k]) S.open[S.mode][k === 'l' ? 'r' : 'l'] = false; shell(); };
+const setMode = (m) => { S.mode = m; if (m === 'write' && !isCh(S.on)) open('c3'); if (innerWidth <= 900) S.open[m] = { l: false, r: false }; shell(); };
+$$('#mode button').forEach(b => b.onclick = () => setMode(b.dataset.v));
+$('#mode').onkeydown = e => { if (/Arrow(Left|Right)/.test(e.key)) { setMode(S.mode === 'ide' ? 'write' : 'ide'); $('#mode [aria-checked="true"]').focus(); } };
+$('#b-l').onclick = () => flip('l'); $('#b-r').onclick = () => flip('r');
+for (const k of ['l', 'r']) $$(`#isl-${k} .rb[role="tab"]`).forEach(b => b.onclick = () => { const same = S[k] === b.dataset.c && S.open.ide[k]; S[k] = b.dataset.c; flip(k, !same); });
+$$('.rail').forEach(r => r.onkeydown = e => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!d) return; const b = $$('.rb', r), n = b[(b.indexOf(document.activeElement) + d + b.length) % b.length]; n.focus(); e.preventDefault(); });
+function look(v) {
+  const go = () => { root.dataset.look = v; $('#b-look').innerHTML = ic(v === 'dark' ? 'sun' : 'moon'); };
+  if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(go); else go();
+}
+$('#b-look').onclick = () => look(root.dataset.look === 'dark' ? 'light' : 'dark');
+let tt; const toast = (s) => { const t = $('#toast'); t.textContent = s; t.dataset.on = ''; clearTimeout(tt); tt = setTimeout(() => delete t.dataset.on, 2200); };
+$$('[data-set]').forEach(b => b.onclick = () => toast('设置窗这一轮没有画'));
+document.addEventListener('click', e => { const h = e.target.closest('.vh, .volh'); if (h) h.setAttribute('aria-expanded', h.getAttribute('aria-expanded') !== 'true'); });
+
+/* ============ 目录 ============ */
+function tree() {
+  $('#tree').replaceChildren(...VOLS.flatMap(v => [
+    el(`<button class="volh" aria-expanded="${!v.shut}">${ic('chevron-right', 'chev')}<span>${v.a}</span><b>${v.b}</b><i class="ol"></i></button>`),
+    el(`<div class="fold"><div><div class="volc">${v.ch.map(id => `<button class="row" role="option" data-id="${id}"><span class="no num">${no(id)}</span><span class="t">${esc(DOCS[id].t)}</span><span class="n num"></span></button>`).join('')}</div></div></div>`)]));
+  $$('.row').forEach(r => r.onclick = () => { open(r.dataset.id); if (innerWidth <= 900) flip('l', false); });
+  marks();
+}
+function marks() {
+  $$('.row').forEach(r => { r.setAttribute('aria-selected', r.dataset.id === S.on); $('.n', r).textContent = words(r.dataset.id); });
+  const all = VOLS.flatMap(v => v.ch); $('#toc-sum').textContent = `${all.length} 章 ${all.reduce((n, id) => n + words(id), 0)} 字`;
+  $$('.wc').forEach(n => n.textContent = isCh(S.on) ? `${words(S.on)} 字` : '');
+}
+$('#tree').onkeydown = e => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!d) return; const b = $$('#tree button'); b[Math.max(0, Math.min(b.length - 1, b.indexOf(document.activeElement) + d))]?.focus(); e.preventDefault(); };
+
+/* ============ 稿纸与标签 ============ */
+$('.tabs').append(el(`<div id="plate"><svg aria-hidden="true"><path class="f" d="M0 12.5H.5A12 12 0 0 0 12.5 .5V0H13V13H0Z"/><path class="s" d="M0 12.5H.5A12 12 0 0 0 12.5 .5V0"/></svg><svg aria-hidden="true"><path class="f" d="M0 12.5H.5A12 12 0 0 0 12.5 .5V0H13V13H0Z"/><path class="s" d="M0 12.5H.5A12 12 0 0 0 12.5 .5V0"/></svg></div>`));
+function sheet(id) {
+  let d = $(`.doc[data-id="${id}"]`); if (d) return d;
+  const c = DOCS[id];
+  d = el(c.ui ? `<article class="doc scroll" data-id="${id}"><div class="col"><h1 class="ui">${c.t}</h1><dl class="facts">${c.f.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></div></article>`
+    : `<article class="doc scroll" data-id="${id}"><div class="col"><p class="chno">第${CN[no(id)] || no(id)}章</p><h1 contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-label="章名">${esc(c.t)}</h1><div class="prose" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="正文">${c.p.map(p => p[0] === '>' ? `<p class="q">${p.slice(1)}</p>` : `<p>${p || '<br>'}</p>`).join('')}</div></div></article>`);
+  $('#sheet').append(d);
+  const annos = $$('.anno', d);
+  if (annos.length) $('.col', d).append(el(`<aside class="margin" aria-label="页边批注">${annos.map(a => `<button class="mn" data-n="${a.dataset.n}">${NOTES[a.dataset.n]}</button>`).join('')}</aside>`));
+  $$('.mn', d).forEach(m => { m.onpointerenter = m.onfocus = () => hit(m.dataset.n, true); m.onpointerleave = m.onblur = () => hit(m.dataset.n, false); });
+  $('.prose', d)?.addEventListener('input', () => dirty(id));
+  $('h1[contenteditable]', d)?.addEventListener('input', e => { c.t = e.target.textContent.trim() || '未命名'; $(`.row[data-id="${id}"] .t`).textContent = c.t; tabs(); dirty(id); });
+  return d;
+}
+const hit = (n, on) => $(`.anno[data-n="${n}"]`)?.toggleAttribute('data-hit', on);
+/* 批注与它说的那句话对齐；两条挨得太近时后一条往下让 */
+function margin() {
+  const d = $('.doc[data-on]'); if (!d) return; let y = 0;
+  for (const m of $$('.mn', d)) { const a = $(`.anno[data-n="${m.dataset.n}"]`, d); m.hidden = !a; if (!a) continue;
+    const box = a.getClientRects()[0]; if (!box) continue; y = Math.max(y, box.top - $('.col', d).getBoundingClientRect().top + 4); m.style.top = y + 'px'; y += m.offsetHeight + 14; }
+}
+new ResizeObserver(() => { margin(); place(true); }).observe($('#sheet'));
+function open(id) {
+  if (!S.tabs.includes(id)) S.tabs.splice(S.tabs.indexOf(S.on) + 1, 0, id);
+  S.on = id; sheet(id); $$('.doc').forEach(d => d.toggleAttribute('data-on', d.dataset.id === id));
+  tabs(); marks(); margin(); hideAsk();
+  $('#ctx').textContent = DOCS[id].t;
+  $('#outline').innerHTML = (DOCS[id].o || []).map(t => `<button class="rl"><span class="t">${t}</span></button>`).join('') || '<p class="empty">打开一章，小节会列在这里</p>';
+}
+$('#outline').onclick = e => { const i = $$('.rl', e.currentTarget).indexOf(e.target.closest('.rl')), p = $$('.doc[data-on] .prose p'); if (i >= 0) p[Math.min(p.length - 1, [0, 3, 4][i])].scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+function close(id) { const i = S.tabs.indexOf(id); S.tabs.splice(i, 1); if (!S.tabs.length) S.tabs = ['c3']; if (S.on === id) open(S.tabs[Math.min(i, S.tabs.length - 1)]); else tabs(); }
+function tabs() {
+  const box = $('.tabs'), have = new Map($$('.tab', box).map(t => [t.dataset.id, t]));
+  S.tabs.forEach(id => {
+    const t = have.get(id) || el(`<div class="tab" role="tab" data-id="${id}"><span class="tl ${isCh(id) ? '' : 'ui'}"></span><button class="tx" tabindex="-1">${ic('x')}</button></div>`); have.delete(id);
+    $('.tl', t).textContent = DOCS[id].t; $('.tx', t).setAttribute('aria-label', `关闭 ${DOCS[id].t}`); $('.tx', t).title = '关闭';
+    t.setAttribute('aria-selected', id === S.on); t.tabIndex = id === S.on ? 0 : -1;
+    t.onclick = e => e.target.closest('.tx') ? close(id) : open(id); t.onauxclick = e => e.button === 1 && close(id);
+    box.append(t);
+  });
+  have.forEach(t => t.remove()); place();
+}
+$('.tabs').onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d && e.target.matches('.tab')) { open(S.tabs[(S.tabs.indexOf(S.on) + d + S.tabs.length) % S.tabs.length]); $('.tab[aria-selected="true"]').focus(); } };
+function place(still) {
+  const t = $('.tab[aria-selected="true"]'), p = $('#plate'); if (!t) return;
+  if (still) p.style.transition = 'none'; p.style.width = t.offsetWidth + 'px'; p.style.transform = `translateX(${t.offsetLeft}px)`; if (still) { p.offsetWidth; p.style.transition = ''; }
+}
+let st, ty;
+function dirty(id) {
+  $(`.tab[data-id="${id}"]`)?.setAttribute('data-dirty', ''); saveState('dirty'); marks(); margin(); app.dataset.typing = ''; hideAsk();
+  clearTimeout(st); st = setTimeout(() => { $$('.tab[data-dirty]').forEach(t => t.removeAttribute('data-dirty')); saveState('saved'); }, 1100);
+  clearTimeout(ty); ty = setTimeout(calm, 4000);
+}
+const calm = () => delete app.dataset.typing;
+document.addEventListener('pointermove', calm); document.addEventListener('focusin', e => e.target.closest('.prose') || calm());
+const saveState = (s) => $$('.save').forEach(n => { n.dataset.s = s; $('.lb', n).textContent = s === 'saved' ? '已保存' : '未保存'; });
+
+/* ============ 选中一句，问助手 ============ */
+const bar = $('#askbar'); function hideAsk() { bar.hidden = true; }
+document.addEventListener('selectionchange', () => { const s = getSelection(); if (s.isCollapsed) hideAsk(); });
+document.addEventListener('pointerup', () => setTimeout(showAsk)); document.addEventListener('keyup', e => e.shiftKey && showAsk());
+function showAsk() {
+  const s = getSelection(); if (s.isCollapsed || !s.anchorNode?.parentElement?.closest('.prose') || !s.toString().trim()) return hideAsk();
+  const r = s.getRangeAt(0).getBoundingClientRect(); bar.hidden = false;
+  bar.style.left = Math.max(8, Math.min(innerWidth - bar.offsetWidth - 8, r.left + r.width / 2 - bar.offsetWidth / 2)) + 'px'; bar.style.top = Math.max(8, r.top - bar.offsetHeight - 8) + 'px';
+}
+bar.onpointerdown = e => e.preventDefault();
+$('button', bar).onclick = () => { const q = getSelection().toString().trim(); $('#quote').hidden = false; $('#quote p').textContent = q; S.r = 'chat'; flip('r', true); getSelection().removeAllRanges(); $('#ask').focus({ preventScroll: true }); ready(); };
+$('#quote button').onclick = () => { $('#quote').hidden = true; ready(); $('#ask').focus(); };
+
+/* ============ 助手 ============ */
+const talk = $('#talk');
+const first = () => {
+  talk.replaceChildren(el('<div class="u">结尾他收起那张卡，我不想把难过写出来。</div>'),
+    el(`<div class="b"><p>可以不写他怎么想，只留声音和手上的动作。现在这句里「缓缓」「极轻」「放轻」连着用了三个，反而是在解释情绪。</p><div class="rw"><del>${OLD}</del><p><ins>${NEW}</ins></p></div><div class="tail"><hr class="ol"><div class="ln"><span role="status">改了 1 句</span><button class="ib" aria-label="复制" title="复制">${ic('copy')}</button><button class="btn primary">换掉原句</button></div></div></div>`));
+  $('.ib', talk).onclick = () => { navigator.clipboard?.writeText(NEW).catch(() => {}); toast('已复制'); };
+  $('.btn', talk).onclick = e => { open('c3'); const n = $('#lock'), back = n.textContent === NEW; n.textContent = back ? OLD : NEW; n.classList.toggle('swapped', !back); e.target.textContent = back ? '换掉原句' : '换回原句'; e.target.className = back ? 'btn primary' : 'btn ghost'; $('.ln span', talk).textContent = back ? '改了 1 句' : '已经换进稿子'; dirty('c3'); calm(); n.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+};
+const ask = $('#ask'), ready = () => $('#send').dataset.ready = !!ask.value.trim() || !$('#quote').hidden;
+ask.oninput = ready; ask.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
+$('#send').onclick = send;
+async function send() {
+  const q = $('#quote').hidden ? '' : $('#quote p').textContent, v = ask.value.trim(); if (!v && !q) return;
+  talk.append(el(`<div class="u">${q ? `<span style="font-family:var(--font-emphasis)">「${esc(q.length > 40 ? q.slice(0, 40) + '…' : q)}」</span>${v ? '<br>' : ''}` : ''}${esc(v)}</div>`));
+  ask.value = ''; $('#quote').hidden = true; ready();
+  const b = el('<div class="b"><p></p></div>'); talk.append(b); const p = $('p', b), a = '这里可以只留动作，把判断交给读者。她推卡的手停了半秒，已经够了。';
+  for (const c of a) { p.textContent += c; talk.scrollTop = talk.scrollHeight; await new Promise(r => setTimeout(r, 26)); }
+}
+$('[data-do="newchat"]').onclick = () => { talk.replaceChildren(); $('#chat-title').textContent = ''; ask.focus(); };
+
+/* ============ 其余视图 ============ */
+$('#people').innerHTML = ['p1', 'p2', 'p3'].map(id => `<button class="rl" data-id="${id}"><span class="t">${DOCS[id].t}</span><span class="s">${DOCS[id].f[0][1].split('，')[0]}</span></button>`).join('');
+$('#people').onclick = e => { const b = e.target.closest('[data-id]'); if (b) open(b.dataset.id); };
+$('#notes').innerHTML = Object.entries(NOTES).map(([k, v]) => `<button class="rl" data-n="${k}" style="display:block;padding:8px"><span class="kai" style="display:block;padding:0 0 4px;color:var(--accent-main)">${v}</span><span class="s">第 3 章</span></button>`).join('');
+$('#notes').onclick = e => { const b = e.target.closest('[data-n]'); if (!b) return; open('c3'); $(`.anno[data-n="${b.dataset.n}"]`).scrollIntoView({ block: 'center', behavior: 'smooth' }); hit(b.dataset.n, true); setTimeout(() => hit(b.dataset.n, false), 1600); };
+$('#b-notes').onclick = e => { const on = app.dataset.notes !== 'on'; app.dataset.notes = on ? 'on' : 'off'; e.currentTarget.setAttribute('aria-pressed', on); margin(); };
+$('#find').oninput = e => { const q = e.target.value.trim(); $('#found').innerHTML = !q ? '' : Object.keys(DOCS).filter(isCh).flatMap(id => DOCS[id].p.map(p => p.replace(/<[^>]+>|^>/g, '')).filter(p => p.includes(q)).map(p => { const i = p.indexOf(q); return `<button class="rl" data-id="${id}" style="margin:0 8px;width:calc(100% - 16px)"><span class="t">${esc(p.slice(Math.max(0, i - 6), i + 16))}</span><span class="s">第 ${no(id)} 章</span></button>`; })).join('') || '<p class="empty">没有找到</p>'; };
+$('#found').onclick = e => { const b = e.target.closest('[data-id]'); if (b) open(b.dataset.id); };
+function newCh() { const id = 'c' + Date.now(); DOCS[id] = { t: '未命名', p: [''], o: [] }; VOLS.at(-1).ch.push(id); tree(); open(id); $('.doc[data-on] h1').focus(); document.execCommand('selectAll'); }
+$('[data-do="new"]').onclick = newCh; $('[data-do="foldall"]').onclick = () => { const h = $$('.volh'), any = h.some(x => x.getAttribute('aria-expanded') === 'true'); h.forEach(x => x.setAttribute('aria-expanded', !any)); };
+
+/* ============ 菜单 ============ */
+const MENUS = {
+  work: () => [['星瑕', () => {}, '当前'], ['打开其他作品', () => toast('书架这一轮没有画')]],
+  file: () => [['新建章节', newCh], ['保存', () => saveState('saved'), 'Ctrl S'], '-', ['关闭标签', () => close(S.on)]],
+  edit: () => [['撤销', () => document.execCommand('undo'), 'Ctrl Z'], ['重做', () => document.execCommand('redo'), 'Ctrl Y'], '-', ['搜索正文', () => { S.l = 'find'; flip('l', true); $('#find').focus(); }]],
+  view: () => [['左侧栏', () => flip('l'), 'Ctrl B'], ['右侧栏', () => flip('r'), 'Ctrl J'], '-', ['写作场景', () => setMode('write')], [root.dataset.look === 'dark' ? '换成浅色' : '换成深色', () => $('#b-look').click()]],
+  more: () => [['页边批注', () => $('#b-notes').click(), app.dataset.notes === 'on' ? '开着' : '关着'], ['关闭其他标签', () => { S.tabs = [S.on]; tabs(); }]],
+  model: () => ['写作主力', '快速草稿'].map(m => [m, () => $('#mdl').textContent = m, $('#mdl').textContent === m ? '当前' : '']),
+  cmd: () => [...VOLS.flatMap(v => v.ch).map(id => [DOCS[id].t, () => open(id), `第 ${no(id)} 章`]), '-', ['写作场景', () => setMode('write')], ['切换深浅', () => $('#b-look').click()], ['新建章节', newCh]],
+};
+let mo;
+function shut(back) { if (!mo) return; mo.btn.setAttribute('aria-expanded', 'false'); mo.n.remove(); const b = mo.btn; mo = null; if (back) b.focus(); }
+function menu(btn) {
+  if (mo?.btn === btn) return shut(true); shut();
+  const k = btn.dataset.menu, n = el('<div class="menu" role="menu"></div>');
+  if (k === 'type') {
+    const step = (lb, get, dn, up) => { const s = el(`<div class="set"><span>${lb}</span><div><button class="ib" aria-label="${lb}减小">${ic('minus')}</button><span class="num">${get()}</span><button class="ib" aria-label="${lb}增大">${ic('plus')}</button></div></div>`), b = $$('button', s); const go = f => { f(); $('.num', s).textContent = get(); root.style.setProperty('--paper-size', S.size + 'px'); root.style.setProperty('--paper-leading', S.lead); margin(); }; b[0].onclick = () => go(dn); b[1].onclick = () => go(up); return s; };
+    n.append(step('字号', () => S.size, () => S.size = Math.max(15, S.size - 1), () => S.size = Math.min(24, S.size + 1)), step('行距', () => S.lead.toFixed(2), () => S.lead = Math.max(1.6, S.lead - .05), () => S.lead = Math.min(2.4, S.lead + .05)));
+    n.setAttribute('role', 'dialog'); n.setAttribute('aria-label', '排版');
+  } else {
+    if (k === 'cmd') { const f = el(`<label class="field">${ic('search')}<input aria-label="搜索命令、章节" placeholder="搜索命令、章节"></label>`); n.append(f); $('input', f).oninput = e => $$(':scope > button', n).forEach(b => b.hidden = !b.textContent.includes(e.target.value.trim())); }
+    MENUS[k]().forEach(m => { if (m === '-') return n.append(el('<hr class="ol">')); const b = el(`<button role="menuitem"><span>${esc(m[0])}</span>${m[2] ? `<small>${m[2]}</small>` : ''}</button>`); b.onclick = () => { shut(true); m[1](); }; n.append(b); });
+  }
+  document.body.append(n); const r = btn.getBoundingClientRect(); if (k === 'cmd') n.style.width = Math.max(300, r.width) + 'px';
+  const w = n.offsetWidth, h = n.offsetHeight; n.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px'; n.style.top = (r.bottom + h + 12 > innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px';
+  btn.setAttribute('aria-expanded', 'true'); mo = { btn, n }; ($('input', n) || $('button', n)).focus();
+  n.onkeydown = e => { if (e.key === 'Escape') return shut(true); const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (!d) return; const b = $$('input, button', n).filter(x => !x.hidden); b[(b.indexOf(document.activeElement) + d + b.length) % b.length].focus(); e.preventDefault(); };
+}
+$$('[data-menu]').forEach(b => b.onclick = () => menu(b));
+document.addEventListener('pointerdown', e => { if (mo && !mo.n.contains(e.target) && !mo.btn.contains(e.target)) shut(); }, true);
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey)) return; const k = e.key.toLowerCase();
+  if (k === 'b' && !e.target.closest('.prose')) flip('l'); else if (k === 'j') flip('r'); else if (k === 'p' && e.shiftKey && S.mode === 'ide') menu($('#cmd')); else if (k === 's') saveState('saved'); else return; e.preventDefault();
+});
+
+/* ============ 开场：#write、#dark 直接进对应状态 ============ */
+if (innerWidth <= 1080) S.open.ide.r = false; if (innerWidth <= 900) S.open = { ide: { l: false, r: false }, write: { l: false, r: false } };
+root.dataset.look = location.hash.includes('dark') ? 'dark' : 'light'; $('#b-look').innerHTML = ic(root.dataset.look === 'dark' ? 'sun' : 'moon');
+tree(); first(); open('c3'); if (location.hash.includes('write')) S.mode = 'write'; shell();
+document.fonts.ready.then(() => { margin(); place(true); });
+</script>
+</body>
+</html>
