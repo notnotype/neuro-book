@@ -45,10 +45,4 @@ updated: 2026-12-19
 
 ## 下一步
 
-原来没跑完的检查，到 2026-12-19 19:57 的情况：
-
-1. 减弱动效的 e2e：`workbench-motion.e2e.ts` 随 t14 重写了标签部分，全部通过。
-2. 受影响的既有 e2e：`editor-area`、`editor-autosave`、`markdown-editing`、`lab-tab-strip`、`themes` 跑过，失败都在 t14 记录里归类；`workbench-views`、`workbench-scenes` 排在 t14 的 `s7.log`；`settings` 之前漏了，排成 `s11.log`。
-3. nb-ui、布局包与应用的类型检查都通过。`src/architecture.test.ts` 有一条失败：作品页跨插件导入 `workbench/shared/scenes`，master 原有（`5e908eff9`，w00070）。
-4. 真实页面与 390 宽：t14 看过，最后的截图对照还要再看一遍。
-5. 长文帧率：还没量，等 e2e 全部跑完、机器空闲后单独跑。
+检查都并到 t14 收口：动画 e2e、减弱动效、受影响的既有 e2e、类型检查、真实页面与长文帧率的结果见 [t14 记录](../t14-t14-workbench-home-impl/README.md)。剩下两件等开发者：看预览后决定是否合入，以及明暗切换要不要整窗扫光。

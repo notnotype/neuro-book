@@ -149,12 +149,22 @@ updated: 2026-12-19
 
 **合并 master**（`90179c9bf`，并入到 `e73b192cc`）：首次引导（w00070 t06）把缩略图与向导搬进了 `onboarding` 插件。缃黄接到新的名单、Lab 场景与重截脚本，米黄改名跟上；桌面用例取 master 的写法，主题数在 `onboarding.e2e.ts` 里改成 7。合并后 `governance:check` 通过，首次引导、桌面、账号文案与内置插件名单的 199 条单测全过。
 
+**合并后的检查**（`90179c9bf`）：
+
+- 类型检查、构建都通过；首次引导、账号、作品、桌面、工作台的组件测试全过。
+- e2e：`m1.log` 19 条全过（`onboarding`、`onboarding-desktop`、`account-shelf`、`bookshelf-templates`），`m2.log` 26 条全过（`workbench-home`、`workbench-scenes`、`desktop-frame`）。
+- 主题缩略图 14 张按新外观重截（`4652d49c5`），米黄、缃黄的亮暗四张与真实书架一致。
+- 首次引导第一步原来一行放六张主题，加了缃黄后“书房”单独掉到第二行；卡片最小宽由 120px 改成 106px，七张一行，390 宽三张一行（`4cac86d4f`）。改后重新构建，`onboarding`、`onboarding-desktop` 13 条重跑全过，`governance:check` 通过。
+
+**最终截图**（合并后的代码，开发服务，`/tmp/claude-t13/shots-merged/`）：米黄与缃黄的深浅、2／7／15 张标签各 1440 与 1280 宽、分屏两种宽度、写作景、减弱动效、首次引导五步、书架、头像面板、建书台。与定稿 r10 对照，外壳、标签与分屏的位置和粗细对得上；出入都列在上面“和定稿不一样的地方”。
+
+- 用脚本触发关闭标签时宽度会一直冻着，是连续关闭的设计（指针离开标签条才放开），不是缺陷；拍图要用真实鼠标点。
+- 排版条开着、编辑组又窄时，面包屑会被压成“m..”。排版条缺省是关的，没有改。
+
 **e2e 第二轮**（`r1.log`，跑的是 376px 那一版）：117 过 7 败。`workbench-titlebar`、`desktop-frame`、`bots-chat` 全过，和后来的改动无关，没有再排。章名被截断两条、没算 1px 软边两条、上面两处各一条，都已改；`workbench-shell` 845 是 Lab 页冷启动超时。
 
 ## 下一步
 
-1. e2e 已收口，源码 `435f0bee5`（产品源码停在 `2bd417969`）。应用、`nb-layout`、`nb-workbench-layout` 的类型检查与 `governance:check` 都通过。
-2. 合并基点的对照已做完，工作树已删，现场在 `base-traces/`。
-3. 帧率已量完，见“长文帧率”。
-4. 合并后的验证 `bash /tmp/claude-t13/merged.sh` 在跑：`m-tsc.log`、`m1.log`（首次引导、账号头像、建书台）、`m2.log`（首页、场景、桌面外框）、`m-thumbs.log`（重截主题缩略图，跑完看图再提交），组件测试在 `m-dom.log`。
-5. 用合并后的代码起预览（`nbdev dev start --sample`，默认亮色）并留着，重拍关键截图和定稿对照；首次引导、账号头像、建书台各看一眼。合入 master 由开发者决定。
+1. 实现与检查都已收口，等开发者看预览。预览是 `nbdev dev start --sample`，默认米黄亮色：http://127.0.0.1:4417/?project=xingxia 。
+2. 合入 master 由开发者决定。`notnotype/w31-failure-migration` 之后会在 `EditorGroup.vue`、`SettingsWindow.vue` 与本分支冲突，合入时再处理。
+3. 等开发者定：固定标签多时会收进左边那一摞；书架页与设置窗的背景渐变底下不随米黄变（原来如此）；设置里“在页签中打开”主题编辑器后设置窗不关、挡住编辑器（基点就有）；明暗切换要不要整窗扫光（t13）。
