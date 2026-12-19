@@ -1,0 +1,253 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t12-home-style-overview",
+    "artifactId": "overview",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "主工作台历来整体首页风格总览",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "d85763661be3c293ade14f389c3f46ab4148d38ec1d1a418aa74b1609c5d0034",
+    "files": [
+        "index.html",
+        "shots/a-e1.webp",
+        "shots/a-e2.webp",
+        "shots/a-e3.webp",
+        "shots/a-e4.webp",
+        "shots/a-f1.webp",
+        "shots/a-f2.webp",
+        "shots/a-f3.webp",
+        "shots/a-f4.webp",
+        "shots/b-1.webp",
+        "shots/b-2.webp",
+        "shots/b-3.webp",
+        "shots/c-1.webp",
+        "shots/c-2.webp",
+        "shots/d-1.webp",
+        "shots/d-2.webp",
+        "shots/e-b1.webp",
+        "shots/e-b2.webp",
+        "shots/e-b3.webp",
+        "shots/e-c1.webp",
+        "shots/e-c2.webp",
+        "shots/e-c3.webp",
+        "shots/f-w1.webp",
+        "shots/f-w2.webp",
+        "shots/f-w3.webp",
+        "shots/f-w4.webp",
+        "shots/f-w5.webp",
+        "shots/f-w6.webp",
+        "shots/g-a-dark.webp",
+        "shots/g-a.webp",
+        "shots/g-b-dark.webp",
+        "shots/g-b.webp",
+        "shots/g-c-dark.webp",
+        "shots/g-c.webp",
+        "shots/h-a2-dark.webp",
+        "shots/h-a2.webp",
+        "shots/h-d-dark.webp",
+        "shots/h-d.webp",
+        "shots/h-e-dark.webp",
+        "shots/h-e.webp",
+        "shots/i-1-dark.webp",
+        "shots/i-1.webp",
+        "shots/i-2-dark.webp",
+        "shots/i-2.webp",
+        "shots/i-3-dark.webp",
+        "shots/i-3.webp",
+        "shots/j-1-dark.webp",
+        "shots/j-1.webp",
+        "shots/k-1-dark.webp",
+        "shots/k-1.webp",
+        "shots/k-2-dark.webp",
+        "shots/k-2.webp",
+        "shots/k-3-dark.webp",
+        "shots/k-3.webp",
+        "shots/now-dark.webp",
+        "shots/now.webp"
+    ],
+    "questions": [
+        {
+            "id": "t12-home-style-keep",
+            "type": "multi",
+            "label": "哪些整体风格可以拿来做底？",
+            "options": [
+                {
+                    "value": "n1-now",
+                    "label": "1 号 · 现在的真机 · 现在的主工作台"
+                },
+                {
+                    "value": "n2-k-1",
+                    "label": "2 号 · 工作台第 5 轮 · 席位 1"
+                },
+                {
+                    "value": "n3-k-2",
+                    "label": "3 号 · 工作台第 5 轮 · 席位 2"
+                },
+                {
+                    "value": "n4-k-3",
+                    "label": "4 号 · 工作台第 5 轮 · 席位 3"
+                },
+                {
+                    "value": "n5-j-1",
+                    "label": "5 号 · 工作台第 4 轮 · 融合稿"
+                },
+                {
+                    "value": "n6-i-1",
+                    "label": "6 号 · 工作台第 3 轮 · 席位 1"
+                },
+                {
+                    "value": "n7-i-2",
+                    "label": "7 号 · 工作台第 3 轮 · 席位 2"
+                },
+                {
+                    "value": "n8-i-3",
+                    "label": "8 号 · 工作台第 3 轮 · 席位 3"
+                },
+                {
+                    "value": "n9-h-a2",
+                    "label": "9 号 · 工作台第 2 轮 · 方案 A-2"
+                },
+                {
+                    "value": "n10-h-d",
+                    "label": "10 号 · 工作台第 2 轮 · 方案 D"
+                },
+                {
+                    "value": "n11-h-e",
+                    "label": "11 号 · 工作台第 2 轮 · 方案 E"
+                },
+                {
+                    "value": "n12-g-a",
+                    "label": "12 号 · 工作台第 1 轮 · 方案 A 浮岛书斋"
+                },
+                {
+                    "value": "n13-g-b",
+                    "label": "13 号 · 工作台第 1 轮 · 方案 B 瑞士编排"
+                },
+                {
+                    "value": "n14-g-c",
+                    "label": "14 号 · 工作台第 1 轮 · 方案 C 精装书案"
+                },
+                {
+                    "value": "n15-f-w1",
+                    "label": "15 号 · 写作空间六稿 · W-1 活页手稿"
+                },
+                {
+                    "value": "n16-f-w2",
+                    "label": "16 号 · 写作空间六稿 · W-2 导演故事桌"
+                },
+                {
+                    "value": "n17-f-w3",
+                    "label": "17 号 · 写作空间六稿 · W-3 叙事总谱"
+                },
+                {
+                    "value": "n18-f-w4",
+                    "label": "18 号 · 写作空间六稿 · W-4 剧场排练台"
+                },
+                {
+                    "value": "n19-f-w5",
+                    "label": "19 号 · 写作空间六稿 · W-5 活书脊长卷"
+                },
+                {
+                    "value": "n20-f-w6",
+                    "label": "20 号 · 写作空间六稿 · W-6 活故事星图"
+                },
+                {
+                    "value": "n21-e-b1",
+                    "label": "21 号 · 组件体系对照 · B1 写作景"
+                },
+                {
+                    "value": "n22-e-c1",
+                    "label": "22 号 · 组件体系对照 · C1 写作景"
+                },
+                {
+                    "value": "n23-e-b2",
+                    "label": "23 号 · 组件体系对照 · B2 写作景"
+                },
+                {
+                    "value": "n24-e-c2",
+                    "label": "24 号 · 组件体系对照 · C2 写作景"
+                },
+                {
+                    "value": "n25-e-b3",
+                    "label": "25 号 · 组件体系对照 · B3 协作台"
+                },
+                {
+                    "value": "n26-e-c3",
+                    "label": "26 号 · 组件体系对照 · C3 协作台"
+                },
+                {
+                    "value": "n27-d-1",
+                    "label": "27 号 · 场景模式第 4 轮 · R4-A 写作参考栏"
+                },
+                {
+                    "value": "n28-d-2",
+                    "label": "28 号 · 场景模式第 4 轮 · R4-B 悬浮速查卡"
+                },
+                {
+                    "value": "n29-c-1",
+                    "label": "29 号 · 场景模式第 3 轮 · R3-A 可收起轻伴写"
+                },
+                {
+                    "value": "n30-c-2",
+                    "label": "30 号 · 场景模式第 3 轮 · R3-B 浮动助手"
+                },
+                {
+                    "value": "n31-b-1",
+                    "label": "31 号 · 场景模式第 2 轮 · R2-A 顶导三景"
+                },
+                {
+                    "value": "n32-b-2",
+                    "label": "32 号 · 场景模式第 2 轮 · R2-B 双模"
+                },
+                {
+                    "value": "n33-b-3",
+                    "label": "33 号 · 场景模式第 2 轮 · R2-C 书房"
+                },
+                {
+                    "value": "n34-a-f1",
+                    "label": "34 号 · 最早的 8 套概念 · F1 对话即中枢"
+                },
+                {
+                    "value": "n35-a-f2",
+                    "label": "35 号 · 最早的 8 套概念 · F2 多 Bot 工作室"
+                },
+                {
+                    "value": "n36-a-f3",
+                    "label": "36 号 · 最早的 8 套概念 · F3 三态书房"
+                },
+                {
+                    "value": "n37-a-f4",
+                    "label": "37 号 · 最早的 8 套概念 · F4 现代三列"
+                },
+                {
+                    "value": "n38-a-e1",
+                    "label": "38 号 · 最早的 8 套概念 · E1 主位倒置"
+                },
+                {
+                    "value": "n39-a-e2",
+                    "label": "39 号 · 最早的 8 套概念 · E2 Bot 导航带"
+                },
+                {
+                    "value": "n40-a-e3",
+                    "label": "40 号 · 最早的 8 套概念 · E3 一壳多景"
+                },
+                {
+                    "value": "n41-a-e4",
+                    "label": "41 号 · 最早的 8 套概念 · E4 极简顶导"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-19T11:51:58.676Z"
+}
