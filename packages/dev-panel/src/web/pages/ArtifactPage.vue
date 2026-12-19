@@ -140,7 +140,11 @@ async function closeReview(): Promise<string | null> {
     notice.value = null;
     const outcome = await write.run(() => sendJson<WriteData>("POST", "/api/artifact-close", {workId: current.ref.workId, taskId: current.ref.taskId, artifactId: current.ref.artifactId}));
     artifact.reload();
-    if (!outcome.ok) return `没有${closeLabel.value}：${outcome.failure.message}`;
+    if (!outcome.ok) {
+        // 确认框只有一句话的位置，没有明细列表：已写入没提交的路径接在说明后面。
+        const {message, items} = failureNotice("", outcome.failure);
+        return `没有${closeLabel.value}：${[message, ...items].join("；")}`;
+    }
     notice.value = successNotice(isQuestionSet.value ? "撤回了没答的题" : "评审关了", outcome.body);
     pins.value = [];
     clearAnswerDraft();

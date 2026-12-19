@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {Badge, Button, Field, IconButton, Textarea} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
+import {problemText} from "../../core/problem-text.js";
 import {controlCharProblem} from "../../core/text-rules.js";
 import {includesOtherValue, validateAnswerValue} from "../../core/questions.js";
 import {answerText, chosenQuestions, clearDraftQuestion, editingValue, groupQuestions, isNewQuestion, setDraftValue, staleText, submittedValue, type AnswerDraft} from "../host/answers.js";
@@ -95,12 +96,12 @@ const problems = computed(() => {
         const id = state.question.id;
         // 待答题只写了说明（未选取值）或已答题改答时只写了说明：不强求必须选题，只校验说明文字。
         if (touched.value[id]) {
-            const reason = validateAnswerValue(state.question, values.value[id]);
-            if (reason) found[id] = reason;
+            const problem = validateAnswerValue(state.question, values.value[id]);
+            if (problem) found[id] = problemText(problem);
         }
         const comment = comments.value[id] ?? "";
         const commentProblem = comment === "" ? null : controlCharProblem(comment, true);
-        if (commentProblem) found[id] = `说明${commentProblem}`;
+        if (commentProblem) found[id] = `说明${problemText(commentProblem)}`;
     }
     return found;
 });
@@ -192,7 +193,7 @@ function submit(): void {
             </fieldset>
         </section>
         <slot name="readonly" />
-        <Field v-if="hasControls" label="整份答复的备注（可选）" :error="noteProblem ?? ''">
+        <Field v-if="hasControls" label="整份答复的备注（可选）" :error="noteProblem ? problemText(noteProblem) : ''">
             <Textarea v-model="note" :rows="2" :disabled="disabledReason !== null || pending" />
         </Field>
         <!-- 提交栏贴在侧栏底部：题多时人在下面填，按钮与结果都要看得到。 -->
