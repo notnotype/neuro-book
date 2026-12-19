@@ -364,7 +364,8 @@ test.describe("卡片按邻接算", () => {
         expect(bar.right).toBe(0);
         const sidebar = await paddingOf(page, sidebarId);
         expect(sidebar.left).toBe(0);
-        expect(sidebar.top).toBe(0);
+        // 上下不留缝，只让出画在卡片外面的 1px 软边。
+        expect(sidebar.top).toBe(1);
         expect(sidebar.right).toBeLessThan(4);
         await expect(page.locator("[data-shell-card='activitybar']")).toHaveAttribute("data-shell-join", "start");
         await expect(page.locator(`[data-shell-card='${sidebarId}']`)).toHaveAttribute("data-shell-join", "end");
@@ -392,7 +393,7 @@ test.describe("卡片按邻接算", () => {
         // 最大化不盖右轨（ui/workbench-layout 输出 13、50）：被最大化的面板右边挨着右轨：右缝是相邻的半缝 4 加 1px 软边，不是贴窗体的整缝，卡片与右轨之间留一条相邻缝。
         await expect.poll(async () => (await paddingOf(page, panelId)).right).toBe(5);
         const panel = await paddingOf(page, panelId);
-        expect(panel.top).toBe(0);
+        expect(panel.top).toBe(1);
         expect(panel.left).toBe(5);
         const [maximized, rail] = [await rectOf(page, `[data-shell-card='${panelId}']`), await rectOf(page, "[data-shell-card='rail:auxiliarybar']")];
         expect(rail.x - (maximized.x + maximized.width), "相邻两张卡片之间：缝 8，加两边各 1px 的软边").toBe(10);
