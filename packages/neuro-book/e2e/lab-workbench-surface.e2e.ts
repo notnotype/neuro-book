@@ -359,7 +359,8 @@ test.describe("卡片按邻接算", () => {
         await open(page, "cards");
         const sidebarId = section("a");
         const bar = await paddingOf(page, "activitybar");
-        expect(bar.left).toBe(8);
+        // 缝 8，加上画在卡片外面的 1px 软边。
+        expect(bar.left).toBe(9);
         expect(bar.right).toBe(0);
         const sidebar = await paddingOf(page, sidebarId);
         expect(sidebar.left).toBe(0);
@@ -388,13 +389,13 @@ test.describe("卡片按邻接算", () => {
 
         const panelId = section("e");
         await frameButton(page, panelId, "maximize").click();
-        // 最大化不盖右轨（ui/workbench-layout 输出 13、50）：被最大化的面板右边挨着右轨：右缝是相邻的半缝，不是贴窗体的整缝 8，卡片与右轨之间留一条相邻缝。
-        await expect.poll(async () => (await paddingOf(page, panelId)).right).toBe(4);
+        // 最大化不盖右轨（ui/workbench-layout 输出 13、50）：被最大化的面板右边挨着右轨：右缝是相邻的半缝 4 加 1px 软边，不是贴窗体的整缝，卡片与右轨之间留一条相邻缝。
+        await expect.poll(async () => (await paddingOf(page, panelId)).right).toBe(5);
         const panel = await paddingOf(page, panelId);
         expect(panel.top).toBe(0);
-        expect(panel.left).toBe(4);
+        expect(panel.left).toBe(5);
         const [maximized, rail] = [await rectOf(page, `[data-shell-card='${panelId}']`), await rectOf(page, "[data-shell-card='rail:auxiliarybar']")];
-        expect(rail.x - (maximized.x + maximized.width), "相邻两张卡片之间的缝").toBe(8);
+        expect(rail.x - (maximized.x + maximized.width), "相邻两张卡片之间：缝 8，加两边各 1px 的软边").toBe(10);
     });
 
     test("分隔线按两侧是什么分种类：卡片主题里卡片之间、编辑组之间缝就是分界，不画线；一张卡片里几节之间画开放式分割线；平铺主题里三种都画（输出 19）", async ({page}) => {
@@ -419,8 +420,8 @@ test.describe("放不下", () => {
         await page.goto(`${dev.pageUrl}lab?c=WorkbenchSurface&s=default&theme=nbook&cw=light&vp=phone`);
         await expect.poll(async () => (await labState(page))?.ready).toBe(true);
         await expect(page.locator("[data-shell-card='activitybar']")).toBeVisible();
-        // 两个编辑组的最小宽度加起来就超过手机画布了。活动栏的叶宽还是 48 加主题的缝（nbook 是 8）。
-        await expect.poll(() => rectOf(page, "[data-leaf='activitybar']").then((rect) => rect.width)).toBe(56);
+        // 两个编辑组的最小宽度加起来就超过手机画布了。活动栏的叶宽还是 48 加主题的缝与软边（nbook 是 8 加 1）。
+        await expect.poll(() => rectOf(page, "[data-leaf='activitybar']").then((rect) => rect.width)).toBe(57);
         const groups = await Promise.all(["g0", "g1"].map((id) => rectOf(page, `[data-leaf='${id}']`)));
         for (const group of groups) expect(group.width).toBeLessThan(220);
         const clipped = await page.evaluate(() => (window as unknown as {__nbLab: {measure(): {clippedFocus: ReadonlyArray<{selector: string}>}}}).__nbLab.measure().clippedFocus.map((item) => item.selector));
