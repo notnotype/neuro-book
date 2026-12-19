@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t06-editor-files-failures
-status: active
+status: done
 updated: 2026-12-19
 ---
 
@@ -15,7 +15,7 @@ updated: 2026-12-19
 
 ## 当前状态
 
-实现、Spec、组件文档与变更记录已写完，审查意见已处理。单测已过，类型检查与 e2e 在重跑，见“验证”。
+2026-12-19 完成。实现、Spec、组件文档与变更记录已写完，审查意见已处理。类型检查与单测全过；e2e 没过的 8 条在基点检出上都同因失败，见“验证”。
 
 ## 审查
 
@@ -48,10 +48,18 @@ updated: 2026-12-19
 
 - 单测：`src/plugins/{editor,explorer,files,markdown}` 与 `src/web` 共 952 条，首轮 1 条没过，是 `documents.test.ts` 的断言没跟上保存结果新增的 `reason`；已改，所在文件重跑通过。组件测试 269 条全过。
 - `src/architecture.test.ts` 有 1 条原有失败（`projects/web/shelf-page.ts`），没有本 Task 的文件。
-- 类型检查首轮 3 处报错，都在测试里：`MarkdownMenus.dom.test.ts` 两处（找图失败的类型缺 `code`）、`media.test.ts` 一处（读了已去掉的 `detail`）。已改（`af7eb3645`），两个文件的用例重跑通过；类型检查本身在重跑，日志 `tc4.log`。
-- e2e 首轮因单测没过没有启动，**还没有任何结果**；已排队，日志 `e2e.log`，8 个文件：`editor-area`、`editor-autosave`、`editor-types`、`editor-code-menu`、`files-explorer`、`lab-editor`、`desktop-close`、`text-selection`，失败 6 条即停。
+- 类型检查首轮 3 处报错，都在测试里：`MarkdownMenus.dom.test.ts` 两处（找图失败的类型缺 `code`）、`media.test.ts` 一处（读了已去掉的 `detail`）；已改，应用包类型检查重跑通过。
+- e2e 8 个文件共 123 条：`editor-area`、`editor-autosave`、`editor-types`、`editor-code-menu`、`files-explorer`、`lab-editor`、`desktop-close`、`text-selection`。115 条过，8 条没过。
+- 没过的 8 条在基点 `ae3ee3c2e` 的检出上停在同一行、期望与实际相同，是原有失败，按边界不改：
+  - `editor-code-menu:319`：选区色与主题的 `--selection-bg` 对不上。
+  - `files-explorer:748`：失焦后选中行的字色与没选中的行不同。
+  - `files-explorer:1260`：菜单末尾多了“在章节编排中查看本章”“在因果网中查看本章”，用例没跟上。
+  - `files-explorer:1694`：打开作品时对话输入框已经在，用例假定没有。
+  - `text-selection:218`：找不到面包屑。从代码推断，前面的桌面用例点开过工具栏、偏好留在同一个状态根里，这里再点一次反而收起；对照按原顺序跑整个文件。
+  - `lab-editor:53`、`:123`、`:172`：控制台里有 Lab 登记警告（`AgentToolStepRow` 的“验证入口”）。停在最后一句，前面的行为断言都过。
+- `lab-editor` 以外的 5 条停在中段，后面的断言没有执行到。
+- 合并 master 后 `governance:check` 报 `nbook.files` 的消息目录没有登记，已登记进 `scripts/ci/message-catalogs.ts`。
 
 ## 下一步
 
-1. 看 `tc4.log` 与 `e2e.log`，修失败项并只重跑失败过的；拿不准是不是原有失败时，在对照检出 `w31-baseline` 上跑同一条。
-2. 结果补进“验证”，`status` 改 `done`，等 [t09](../t09-agent-qa-failures/README.md) 收尾后把本分支的提交挑回 `notnotype/w31-failure-migration`。
+本 Task 没有剩下的事；Work 的续跑步骤见 [t09](../t09-agent-qa-failures/README.md) 的“下一步”。

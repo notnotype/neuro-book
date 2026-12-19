@@ -46,7 +46,6 @@ nb-story 领域工具给 `details.code`；问答回放按 `code`、`kind` 取文
 
 本 Task 没有剩下的事；Work 的续跑步骤：
 
-1. 做 [t06](../t06-editor-files-failures/README.md)：代码在临时检出 `w31-t06-scratch` 的分支 `notnotype/w31-t06-scratch` 上，那里的 README 是最新的。验证通过后挑回本分支。本工作区里未跟踪的 `t06-editor-files-failures/plan.md` 是旧副本，挑之前先删。
-2. 合并最新 master（暂停前预演没有冲突），跑分支整体检查。
-3. 自己的任务都停下、负载低时单独补跑 t10 的长列表用例：`cd packages/nb-story && bun ../../scripts/cli/heavy.ts --label w31-t10-long-list -- bun run test:e2e viewer.e2e.ts -g "长列表" --repeat-each 3`。
-4. 删掉自己建的临时检出 `w31-baseline`（合并基点 `ae3ee3c2e` 的对照，已构建）与 `w31-t06-scratch`，停掉自己的后台进程，发 `worker_done`，汇报各 Task 的“待确认”。
+1. t06 已完成并挑回，最新 master 已合入（`2493bb378`）；整体检查（7 个改动包的类型检查、`test:affected`）的日志在 `/tmp/w31/final/`，看失败项。
+2. 自己的任务都停下、负载低时单独补跑 t10 的长列表用例：`cd packages/nb-story && bun ../../scripts/cli/heavy.ts --label w31-t10-long-list -- bun run test:e2e viewer.e2e.ts -g "长列表" --repeat-each 3`。
+3. 删掉自己建的临时检出 `w31-baseline`（合并基点 `ae3ee3c2e` 的对照，已构建）与 `w31-t06-scratch`，停掉自己的后台进程，发 `worker_done`，汇报各 Task 的“待确认”。
