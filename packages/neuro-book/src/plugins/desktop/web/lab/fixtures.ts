@@ -12,7 +12,7 @@ import {FIRST_RUN_THUMBNAILS} from "nbook/plugins/desktop/web/first-run-assets";
  */
 function firstRunScenes() {
     const themes = [
-        {id: "nbook", name: "NeuroBook", thumbnails: FIRST_RUN_THUMBNAILS.nbook ?? null},
+        {id: "nbook", name: "米黄", thumbnails: FIRST_RUN_THUMBNAILS.nbook ?? null},
         {id: "macos", name: "macOS", thumbnails: FIRST_RUN_THUMBNAILS.macos ?? null},
         {id: "eye-green", name: "护眼绿", thumbnails: FIRST_RUN_THUMBNAILS["eye-green"] ?? null},
         {id: "eye-sepia", name: "护眼米黄", thumbnails: FIRST_RUN_THUMBNAILS["eye-sepia"] ?? null},

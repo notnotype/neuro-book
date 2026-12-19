@@ -156,12 +156,12 @@ describe("SettingsWindow", () => {
     it("写入失败：发通知，控件回到层里的实际值；结果未知另有提示", async () => {
         const {host, notices} = await scene("write-failed");
         expect(selected(themeSetting.key)).toBe("macOS");
-        segment(themeSetting.key, "NeuroBook").click();
+        segment(themeSetting.key, "米黄").click();
         await flushPromises();
         expect(notices.map(shown)).toEqual([{tone: "warning", title: t("model.notSavedTitle"), message: t("model.notSaved", {title: "主题", reason: t("writeFailure.writeFailed", {detail: "场景让写入失败"})})}]);
         expect(selected(themeSetting.key)).toBe("macOS");
         host.user.failWrites("unknown-outcome");
-        segment(themeSetting.key, "NeuroBook").click();
+        segment(themeSetting.key, "米黄").click();
         await flushPromises();
         expect(shown(notices[1])).toEqual({tone: "warning", title: t("model.unknownTitle"), message: t("model.notSaved", {title: "主题", reason: t("writeFailure.unknownOutcome")})});
     });

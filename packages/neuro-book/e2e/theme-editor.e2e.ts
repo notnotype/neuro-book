@@ -787,7 +787,7 @@ test("设置窗口里有“主题”页：我的主题列在页上，两个按�
         // 两个按钮经 SettingsPageActions 放进窗口标题区，不在页面根里面。
         const entry = page.locator("[data-theme-settings-page]");
         await expect(entry.locator("[data-my-theme]")).toHaveCount(1);
-        await expect(entry.locator("[data-current-theme]")).toContainText("NeuroBook");
+        await expect(entry.locator("[data-current-theme]")).toContainText("米黄");
 
         await page.locator("[data-open-tab]").click();
         await expect(editor(page)).toBeVisible();
