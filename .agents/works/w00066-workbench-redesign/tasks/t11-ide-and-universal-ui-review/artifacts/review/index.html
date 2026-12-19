@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>主工作台整体首页风格 · 第 8 轮终稿（v8）</title>
+<title>主工作台整体首页风格 · 第 9 轮（v9）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
@@ -29,17 +29,18 @@
 </head>
 <body data-nbdev-ui="custom">
 <main class="max-w-[1440px] mx-auto px-5 py-7 space-y-7">
-  <header><h1 class="text-2xl font-semibold">主工作台首页 · 终稿第 2 版</h1><p class="text-sm mt-1 opacity-70">整体更暖，中间编辑区也是浮岛。作品目录等内部组件没动。</p></header>
-  <section class="panel"><div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3"><p class="text-sm opacity-70">底部中间切“甲 / 乙”和暖度，右上角切“写作 / IDE”和深浅</p><button type="button" class="btn" onclick="full()" data-nbdev-skip>全屏试玩</button></div><div data-nbdev-embed="r8/r8-final.html" data-height="860"></div></section>
-  <section class="grid grid-cols-3 gap-3" aria-label="写作场景与深色"><button type="button" class="shot" data-nbdev-skip onclick="zoom(this)"><img src="r8/shots/writing-light.webp" alt="写作场景亮色" /></button><button type="button" class="shot" data-nbdev-skip onclick="zoom(this)"><img src="r8/shots/ide-dark.webp" alt="IDE 深色" /></button><button type="button" class="shot" data-nbdev-skip onclick="zoom(this)"><img src="r8/shots/writing-dark.webp" alt="写作场景深色" /></button></section>
+  <header><h1 class="text-2xl font-semibold">主工作台首页 · 7 套主题，4 种中间编辑区</h1><p class="text-sm mt-1 opacity-70">配色回到第 2 轮的米黄和羊皮纸。主题和结构随意组合。</p></header>
+  <section class="panel"><div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3"><p class="text-sm opacity-70">底部中间：小圆点换主题，1 到 4 换结构，“连播动画”看切换效果</p><button type="button" class="btn" onclick="full()" data-nbdev-skip>全屏试玩</button></div><div data-nbdev-embed="r9/r9.html" data-height="860"></div></section>
+  <section class="grid grid-cols-3 gap-3" aria-label="写作场景与深色"><button type="button" class="shot" data-nbdev-skip onclick="zoom(this)"><img src="r9/shots/writing-light.webp" alt="写作场景亮色" /></button><button type="button" class="shot" data-nbdev-skip onclick="zoom(this)"><img src="r9/shots/ide-dark.webp" alt="IDE 深色" /></button><button type="button" class="shot" data-nbdev-skip onclick="zoom(this)"><img src="r9/shots/writing-dark.webp" alt="写作场景深色" /></button></section>
   <div class="line"></div>
-  <section data-nbdev-question="t11-r8-editor" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">中间编辑区用哪种？</h2>
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="a" data-nbdev-label="甲 · 标签连着稿纸（建议）" onclick="pick(this)"><img src="r8/shots/ide-a2.webp" alt="甲 · 标签连着稿纸（建议）" /><span>甲 · 标签连着稿纸（建议）</span></button><button type="button" class="card" data-nbdev-option="b" data-nbdev-label="乙 · 整座岛就是稿纸" onclick="pick(this)"><img src="r8/shots/ide-b2.webp" alt="乙 · 整座岛就是稿纸" /><span>乙 · 整座岛就是稿纸</span></button><button type="button" class="card" data-nbdev-option="none" data-nbdev-label="都不合适，写在最下面" onclick="pick(this)"><span>都不合适，写在最下面</span></button></div></section>
-  <section data-nbdev-question="t11-r8-warm" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">暖度用哪档？</h2>
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="soft" data-nbdev-label="淡" onclick="pick(this)"><img src="r8/shots/ide-a1.webp" alt="淡" /><span>淡</span></button><button type="button" class="card" data-nbdev-option="strong" data-nbdev-label="明显（建议）" onclick="pick(this)"><img src="r8/shots/ide-a2.webp" alt="明显（建议）" /><span>明显（建议）</span></button><button type="button" class="card" data-nbdev-option="other" data-nbdev-label="都不合适，写在最下面" onclick="pick(this)"><span>都不合适，写在最下面</span></button></div></section>
-  <section data-nbdev-question="t11-r8-final" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">可以上真机了吗？</h2>
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="ship" data-nbdev-label="可以，直接上真机" onclick="pick(this)"><span>可以，直接上真机</span></button><button type="button" class="card" data-nbdev-option="tweak" data-nbdev-label="改掉下面几处，就直接上真机" onclick="pick(this)"><span>改掉下面几处，就直接上真机</span></button><button type="button" class="card" data-nbdev-option="again" data-nbdev-label="还要再改一版给我看" onclick="pick(this)"><span>还要再改一版给我看</span></button></div>
-    <textarea class="note" rows="3" aria-label="意见" placeholder="哪里还不顺眼" oninput="note('t11-r8-final', this.value)"></textarea></section>
+  <section data-nbdev-question="t11-r9-editor" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">中间编辑区用哪种？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-start"><button type="button" class="card" data-nbdev-option="1" data-nbdev-label="1 分组 · 分屏就是岛一分为二（建议）" onclick="pick(this)"><img src="r9/shots/editor-1.webp" alt="1 分组 · 分屏就是岛一分为二（建议）" /><span>1 分组 · 分屏就是岛一分为二（建议）</span></button><button type="button" class="card" data-nbdev-option="2" data-nbdev-label="2 侧列 · 打开的文件竖着排" onclick="pick(this)"><img src="r9/shots/editor-2.webp" alt="2 侧列 · 打开的文件竖着排" /><span>2 侧列 · 打开的文件竖着排</span></button><button type="button" class="card" data-nbdev-option="3" data-nbdev-label="3 并排标签 · 两份文件合成一个标签" onclick="pick(this)"><img src="r9/shots/editor-3.webp" alt="3 并排标签 · 两份文件合成一个标签" /><span>3 并排标签 · 两份文件合成一个标签</span></button><button type="button" class="card" data-nbdev-option="4" data-nbdev-label="4 叠页 · 标签像叠起来的纸" onclick="pick(this)"><img src="r9/shots/editor-4.webp" alt="4 叠页 · 标签像叠起来的纸" /><span>4 叠页 · 标签像叠起来的纸</span></button><button type="button" class="card" data-nbdev-option="none" data-nbdev-label="都不合适，写在下面" onclick="pick(this)"><span>都不合适，写在下面</span></button></div>
+    <textarea class="note" rows="3" aria-label="意见" placeholder="结构或动画哪里不对，也可以混着取" oninput="note('t11-r9-editor', this.value)"></textarea></section>
+  <section data-nbdev-question="t11-r9-themes" data-nbdev-type="multi" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">喜欢哪几套主题？可多选</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="1" data-nbdev-label="米黄 · 第 2 轮原色（建议）" onclick="pick(this)"><img src="r9/shots/theme-1.webp" alt="米黄 · 第 2 轮原色（建议）" /><span>米黄 · 第 2 轮原色（建议）</span></button><button type="button" class="card" data-nbdev-option="2" data-nbdev-label="羊皮 · 宣纸暖羊皮原色" onclick="pick(this)"><img src="r9/shots/theme-2.webp" alt="羊皮 · 宣纸暖羊皮原色" /><span>羊皮 · 宣纸暖羊皮原色</span></button><button type="button" class="card" data-nbdev-option="3" data-nbdev-label="素宣 · 最白最淡" onclick="pick(this)"><img src="r9/shots/theme-3.webp" alt="素宣 · 最白最淡" /><span>素宣 · 最白最淡</span></button><button type="button" class="card" data-nbdev-option="4" data-nbdev-label="陈纸 · 底深一档" onclick="pick(this)"><img src="r9/shots/theme-4.webp" alt="陈纸 · 底深一档" /><span>陈纸 · 底深一档</span></button><button type="button" class="card" data-nbdev-option="5" data-nbdev-label="朱丝 · 实线分岛" onclick="pick(this)"><img src="r9/shots/theme-5.webp" alt="朱丝 · 实线分岛" /><span>朱丝 · 实线分岛</span></button><button type="button" class="card" data-nbdev-option="6" data-nbdev-label="缃黄 · 稿纸最黄" onclick="pick(this)"><img src="r9/shots/theme-6.webp" alt="缃黄 · 稿纸最黄" /><span>缃黄 · 稿纸最黄</span></button><button type="button" class="card" data-nbdev-option="7" data-nbdev-label="书案 · 底最深" onclick="pick(this)"><img src="r9/shots/theme-7.webp" alt="书案 · 底最深" /><span>书案 · 底最深</span></button><button type="button" class="card" data-nbdev-option="none" data-nbdev-label="都不合适，写在下面" onclick="pick(this)"><span>都不合适，写在下面</span></button></div>
+    <textarea class="note" rows="3" aria-label="意见" placeholder="默认用哪套，哪套太黄或太淡" oninput="note('t11-r9-themes', this.value)"></textarea></section>
+  <section data-nbdev-question="t11-r9-final" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">可以上真机了吗？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="ship" data-nbdev-label="可以，按选的直接上真机" onclick="pick(this)"><span>可以，按选的直接上真机</span></button><button type="button" class="card" data-nbdev-option="tweak" data-nbdev-label="按上面的意见改完，直接上真机" onclick="pick(this)"><span>按上面的意见改完，直接上真机</span></button><button type="button" class="card" data-nbdev-option="again" data-nbdev-label="还要再改一版给我看" onclick="pick(this)"><span>还要再改一版给我看</span></button></div></section>
 </main>
 
 <div id="zoom" role="dialog" aria-label="放大图" onclick="this.classList.remove('open')"><img src="" alt="" /></div>
@@ -50,18 +51,24 @@ function zoom(b) {
   to.src = from.src; to.alt = from.alt; z.classList.add('open');
 }
 function full() {
-  const p = 'r8/r8-final.html', t = '第 8 轮终稿';
+  const p = 'r9/r9.html', t = '第 9 轮';
   if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
   else window.open(p, '_blank');
 }
 function paint(q, val) {
+  const want = [].concat(val || []);
   document.querySelectorAll(`[data-nbdev-question="${q}"] .card`).forEach(b => {
-    const on = b.getAttribute('data-nbdev-option') === val;
+    const on = want.includes(b.getAttribute('data-nbdev-option'));
     b.dataset.selected = String(on); b.setAttribute('aria-pressed', String(on));
   });
 }
 function pick(b) {
-  const q = b.closest('[data-nbdev-question]').getAttribute('data-nbdev-question'), val = b.getAttribute('data-nbdev-option');
+  const sec = b.closest('[data-nbdev-question]'), q = sec.getAttribute('data-nbdev-question');
+  let val = b.getAttribute('data-nbdev-option');
+  if (sec.getAttribute('data-nbdev-type') === 'multi') {
+    const now = [...sec.querySelectorAll('.card[data-selected="true"]')].map(x => x.getAttribute('data-nbdev-option'));
+    val = now.includes(val) ? now.filter(x => x !== val) : val === 'none' ? ['none'] : [...now.filter(x => x !== 'none'), val];
+  }
   if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(q, val);
   paint(q, val);
 }
@@ -73,7 +80,7 @@ window.addEventListener('DOMContentLoaded', () => {
   if (window.nbdev.context) syncTheme(window.nbdev.context.theme);
   if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
   if (window.nbdev.draft && window.nbdev.draft.onChange) window.nbdev.draft.onChange(s => {
-    if (s && s.answers) ['t11-r8-editor', 't11-r8-warm', 't11-r8-final'].forEach(q => paint(q, s.answers[q]));
+    if (s && s.answers) ['t11-r9-editor', 't11-r9-themes', 't11-r9-final'].forEach(q => paint(q, s.answers[q]));
   });
 });
 </script>
