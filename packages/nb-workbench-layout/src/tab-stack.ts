@@ -103,8 +103,10 @@ export function layoutTabStack({items, active, width, memory, hold}: TabStackInp
         };
     }
 
+    /** 选中的最宽能到多少：给两侧各留一摞；只有一张时没有摞。 */
+    const widest = count === 1 ? room : room - 2 * TAB_STACK_PILE;
     /** 这一张至少要多宽：冻着的按冻着的，选中的尽量全宽，别的收到下限。 */
-    const least = items.map((item, at) => hold?.widths.get(item.id) ?? (at === selected ? Math.max(ACTIVE_MIN, Math.min(item.full, room - 2 * TAB_STACK_PILE)) : Math.min(item.full, TAB_STACK_MIN)));
+    const least = items.map((item, at) => hold?.widths.get(item.id) ?? (at === selected ? Math.max(ACTIVE_MIN, Math.min(item.full, widest)) : Math.min(item.full, TAB_STACK_MIN)));
     const held = hold?.lead === true;
     const need = (from: number, to: number): number => sum(least.slice(from, to));
     const space = (from: number, to: number): number => room - (from > 0 || held ? TAB_STACK_PILE : 0) - (to < count ? TAB_STACK_PILE : 0);
@@ -165,17 +167,41 @@ export function layoutTabStack({items, active, width, memory, hold}: TabStackInp
 
 const sideOf = (at: number, selected: number): TabStackPlacement["side"] => (at === selected ? "active" : at < selected ? "before" : "after");
 
-/** 用指针关掉 `id` 时要冻住的宽度；在它还在标签条里时算。没露面的标签没有指针能点，返回 null。 */
-export function holdTabStack(layout: TabStackLayout, id: string, previous: TabStackHold | null): TabStackHold | null {
+/**
+ * 拖着标签换序时怎么摆：露面的还是那几张、宽度都不变，只按 `ids` 的新顺序排。插到哪是按拿起时量的几何判的，这时重新收窄会和判定对不上。
+ * `ids` 里有这份摆法没有的标签（从别的组拖来的）时返回 null，由调用方重新摆。
+ */
+export function reorderTabStack(layout: TabStackLayout, ids: ReadonlyArray<string>): TabStackLayout | null {
+    const known = new Map(layout.placements.map((placement) => [placement.id, placement] as const));
+    const ordered = ids.map((id) => known.get(id));
+    if (!ordered.every((placement) => placement !== undefined)) return null;
+    const selected = Math.max(0, ordered.findIndex((placement) => placement.side === "active"));
+    let x = TAB_STACK_LEAD + (layout.before === null ? 0 : TAB_STACK_PILE);
+    const end = x + sum(ordered.map((placement) => (placement.tucked === null ? placement.width : 0)));
+    const placements = ordered.map((placement, at): TabStackPlacement => {
+        const side = sideOf(at, selected);
+        if (placement.tucked !== null) return {...placement, side, x: placement.tucked === "before" ? TAB_STACK_LEAD : end};
+        const placed = {...placement, side, x};
+        x += placement.width;
+        return placed;
+    });
+    return {...layout, placements, after: layout.after === null ? null : {...layout.after, x: end}, end: end + (layout.after === null ? 0 : TAB_STACK_PILE)};
+}
+
+/**
+ * 用指针关掉 `id` 时要冻住的宽度；在它还在标签条里时算。没露面的标签没有指针能点，返回 null。
+ * `edge`：它画出来的右边，展开着（`widenedTab`）时和摆的不一样，关闭按钮跟着展开后的右边。
+ */
+export function holdTabStack(layout: TabStackLayout, id: string, previous: TabStackHold | null, edge?: number): TabStackHold | null {
     const at = layout.placements.findIndex((placement) => placement.id === id);
     const closed = layout.placements[at];
     if (closed === undefined || closed.tucked !== null) return null;
-    const right = closed.x + closed.width;
+    const right = edge ?? closed.x + closed.width;
     const widths = new Map(layout.placements.flatMap((placement) => (placement.tucked === null && placement.id !== id ? [[placement.id, placement.width] as const] : [])));
     const next = layout.placements[at + 1];
     const before = layout.placements[at - 1];
     const lastTucked = layout.placements.findLast((placement) => placement.tucked === "before");
-    if (next !== undefined) widths.set(next.id, closed.width);
+    if (next !== undefined) widths.set(next.id, right - closed.x);
     else if (lastTucked !== undefined) widths.set(lastTucked.id, closed.width);
     else if (before !== undefined) widths.set(before.id, Math.min(HOLD_MAX, right - before.x));
     return {widths, lead: layout.before !== null || previous?.lead === true};

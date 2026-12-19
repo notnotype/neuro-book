@@ -1,7 +1,7 @@
 /** 叠页标签的摆法（docs/specs/workbench/editor.md 输出 76、77）：放得下、收窄、收进两摞、只剩一张，宽度来回变，连续关闭。 */
 import {describe, expect, test} from "bun:test";
 
-import {holdTabStack, layoutTabStack, TAB_STACK_LEAD, TAB_STACK_MIN, TAB_STACK_PILE, widenedTab} from "./tab-stack";
+import {holdTabStack, layoutTabStack, reorderTabStack, TAB_STACK_LEAD, TAB_STACK_MIN, TAB_STACK_PILE, widenedTab} from "./tab-stack";
 import type {TabStackHold, TabStackLayout, TabStackMemory} from "./tab-stack";
 
 const items = (count: number, full = 150) => Array.from({length: count}, (_, at) => ({id: `t${String(at)}`, full}));
@@ -72,6 +72,11 @@ describe("layoutTabStack", () => {
         expect(shown(lay(15, 8, 900, {memory: narrow.memory}))).toEqual(shown(wide));
     });
 
+    test("只有一个标签时没有摞：窄到放不下全宽，就占满这一行", () => {
+        expect(widthOf(lay(1, 0, 147), "t0")).toBe(147 - 2 * TAB_STACK_LEAD);
+        expect(widthOf(lay(1, 0, 400), "t0")).toBe(150);
+    });
+
     test("窄到两摞夹不下一张时只摆选中的，别的都在右边一摞", () => {
         const layout = lay(6, 3, 180);
         expect(shown(layout)).toEqual(["t3"]);
@@ -125,6 +130,15 @@ describe("holdTabStack", () => {
         expect(holdTabStack(lay(2, 1, 900, {full: 224}), "t1", null)?.widths.get("t0")).toBe(320);
     });
 
+    test("关掉的那张正展开着：补上来的右边对齐展开后的右边，关闭按钮在那里", () => {
+        const start = lay(12, 6, 620);
+        const visible = start.placements.filter((placement) => placement.tucked === null);
+        const closed = visible.find((placement) => placement.side === "before") ?? visible[0];
+        const edge = (closed?.x ?? 0) + (closed?.full ?? 0);
+        const hold = holdTabStack(start, closed?.id ?? "", null, edge);
+        expect(hold?.widths.get(`t${String(Number(closed?.id.slice(1)) + 1)}`)).toBe(edge - (closed?.x ?? 0));
+    });
+
     test("松开之后重新摆匀；没露面的标签不冻", () => {
         const start = lay(12, 6, 620);
         const next = close(items(12).map((item) => item.id), start, "t6", 620, null);
@@ -132,6 +146,31 @@ describe("holdTabStack", () => {
         expectSound(settled, 11, next.active as string, 620);
         const tucked = start.placements.find((placement) => placement.tucked !== null);
         expect(holdTabStack(start, tucked?.id ?? "", null)).toBeNull();
+    });
+});
+
+describe("reorderTabStack", () => {
+    const ids = (layout: TabStackLayout): string[] => layout.placements.map((placement) => placement.id);
+
+    test("拖着换序：露面的还是那几张、宽度不变，首尾相接，摞不动", () => {
+        const start = lay(15, 7, 620);
+        const visible = shown(start);
+        const order = ids(start);
+        const [dragged, target] = [visible[0] as string, visible.at(-1) as string];
+        const moved = order.filter((id) => id !== dragged);
+        moved.splice(moved.indexOf(target) + 1, 0, dragged);
+        const next = reorderTabStack(start, moved) as TabStackLayout;
+        expect(shown(next)).toEqual([...visible.slice(1), dragged]);
+        for (const id of visible) expect(widthOf(next, id)).toBe(widthOf(start, id));
+        expect([next.before, next.after, next.end]).toEqual([start.before, start.after, start.end]);
+        expectSound(next, 15, "t7", 620);
+    });
+
+    test("拖出去之后剩下的合拢；拖进来一张不认识的不归它管", () => {
+        const start = lay(4, 1, 900);
+        const next = reorderTabStack(start, ["t0", "t2", "t3"]) as TabStackLayout;
+        expect(next.placements.map((placement) => placement.x)).toEqual([20, 170, 320]);
+        expect(reorderTabStack(start, ["t0", "new", "t1", "t2", "t3"])).toBeNull();
     });
 });
 

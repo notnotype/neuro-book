@@ -1,5 +1,5 @@
 /**
- * 标签条的插入判定（docs/specs/ui/workbench-layout.md 输出 25）：指针在 `TabStrip` 里算插到哪。读 DOM，只认 `TabStrip` 写的 `data-tab-row`、`data-panel-tab`、`data-tab-partition`。
+ * 标签条的插入判定（docs/specs/ui/workbench-layout.md 输出 25）：指针在 `TabStrip` 里算插到哪。读 DOM，只认 `TabStrip` 与 `TabStack` 写的 `data-tab-row`、`data-panel-tab`、`data-tab-partition`、`data-tab-tucked`。
  *
  * 返回邻居的标签键，不返回下标：收进“更多”的标签不在 DOM 里，下标、分区要不要换、是不是原位，都要宿主按它的文档换算。
  *
@@ -99,6 +99,7 @@ interface Row {
 
 /**
  * 整条标签条只读一遍 DOM：每个标签的矩形量一次，`all` 是它们按 DOM 顺序的原始成员（含不在任何 `data-tab-row` 下的），每行再从同一批成员里分组、补位。
+ * 收进摞的标签（外框上有 `data-tab-tucked`，`TabStack`）看不见也点不到：不进行里，只留在 `all` 里，行尾的插入位要靠它们找到完整顺序里的后继。
  * 不能从补位后的 `rows` 拼回 `all`：补位改了矩形，折行分组还改了顺序（标签高矮不一时同一行里 `top` 各不相同）。
  */
 function measureRows(strip: Element, exclude: string | null): {readonly all: ReadonlyArray<Member>; readonly rows: ReadonlyArray<Row>} {
@@ -107,7 +108,7 @@ function measureRows(strip: Element, exclude: string | null): {readonly all: Rea
     const memberAt = new Map(tabs.map((tab, at) => [tab, all[at] as Member] as const));
     const rows = [...strip.querySelectorAll<HTMLElement>("[data-tab-row]")].map((row) => ({
         row,
-        lines: wrappedLines([...row.querySelectorAll<HTMLElement>("[data-panel-tab]")].map((tab) => memberAt.get(tab) as Member)).map((line) => closeGap(line, exclude)),
+        lines: wrappedLines([...row.querySelectorAll<HTMLElement>(":not([data-tab-tucked]) > [data-panel-tab]")].map((tab) => memberAt.get(tab) as Member)).map((line) => closeGap(line, exclude)),
     }));
     return {all, rows};
 }
