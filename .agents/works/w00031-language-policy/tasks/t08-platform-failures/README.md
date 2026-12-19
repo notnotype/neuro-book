@@ -42,7 +42,8 @@ updated: 2026-12-19
 - 合并 master 后的整体检查补出两处本 Task 的遗漏，已改：
   - 设置的合同模块为了一张码表引入 `plugins/settings/shared/layers.ts`，把层合成的实现带进了插件 SDK（`src/sdk/surface.test.ts` 失败）。码表拆到 `layer-text-problems.ts`；SDK 的公开面多出它与 `shared/settings-failure-text.ts` 两个叶子模块，已登记。
   - `FailureDetail` 没有登记 Lab 场景，补了居中、靠左、没有原文三个。在手机与自由画布上截图，没有越界；长原文停在 12 行、在里面滚动。没有跑 `lab-scenes` 整份：它会被原有的 Lab 登记警告挡住。
-- 没有验证：打包冒烟 S9。`scripts/smoke-server.ts` 的请求帧已跟着升到版本 3，但 `release:smoke` 没有跑。
+- 打包冒烟（S9）在提交 `6e4177c35` 上通过：`NBOOK_TELEMETRY=off bun run release:smoke`。14 个包的清单检查与打包、nb-story 与应用的安装启动、托管入口、桌面载荷、SDK 生成插件与安装后重启加载都过了。不设 `NBOOK_TELEMETRY=off` 时冒烟会拒绝运行。
+- 合并 master 后重跑 e2e：上面 8 个文件排除已知失败后 102 条，`settings`、`models` 全过。首轮 1 条没过，`workbench-side-rail-segment.e2e.ts:788` 的“底段”那条停在等工作台外壳出现，重跑 3 遍都过，归为负载。已知失败的 4 条仍停在原来的断言行。
 
 ## 待确认
 

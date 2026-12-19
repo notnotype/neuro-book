@@ -48,5 +48,6 @@ nb-story 领域工具给 `details.code`；问答回放按 `code`、`kind` 取文
 
 - 类型检查：应用包、cosmos、nb-story、nb-agent-ui、dev-panel、nb-host、nb-runtime 都通过；`governance:check`、`docs:check` 通过。
 - `test:affected`：本分支引入的两处已改（见 [t08](../t08-platform-failures/README.md) 的“验证”）。还没过的在基点 `ae3ee3c2e` 上同样失败：`architecture.test.ts` 的 `shelf-page.ts`，Lab 场景登记两条（24 个剧情编排组件没有场景、`WorldStatus` 的空输入），`nb-site-web` 入口块 90.52 KB 超过 90 KB，`ProvidersPage` 的协议检测（只在整批跑时）。
-- e2e：`account-shelf`、`bookshelf`、`onboarding`、`projects`、`plugins` 23 条全过。各 Task 的 e2e 是合并前跑的，没有在合并后重跑。
-- 没有验证：`release:smoke`。
+- e2e：`account-shelf`、`bookshelf`、`onboarding`、`projects`、`plugins` 23 条全过。各 Task 自己的 e2e 也在合并后重跑过，结果在各自的“验证”。
+- 本 Task 的 e2e 合并后重跑：nb-story 的 `qa` 14 条全过；`agent-conversation`、`agent-subagents` 除已知的 `:1168` 外全过；`lab-agent-ui` 首轮连着 5 条等不到 Lab 页面就绪、按上限停下，整份重跑 91 条全过，归为负载。
+- `release:smoke` 通过，见 [t08](../t08-platform-failures/README.md) 的“验证”。

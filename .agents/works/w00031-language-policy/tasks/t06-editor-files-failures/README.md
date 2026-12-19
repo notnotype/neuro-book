@@ -63,6 +63,10 @@ updated: 2026-12-19
   - `lab-editor:53`、`:123`、`:172`：控制台里有 Lab 登记警告（`AgentToolStepRow` 的“验证入口”）。停在最后一句，前面的行为断言都过。
 - `lab-editor` 以外的 5 条停在中段，后面的断言没有执行到。
 - 合并 master 后 `governance:check` 报 `nbook.files` 的消息目录没有登记，已登记进 `scripts/ci/message-catalogs.ts`。
+- 合并 master 后（`6e4177c35`）重跑这 8 个文件 123 条，没有多出来的失败：
+  - 首轮清单之外没过两条，`files-explorer.e2e.ts:992`（拖动时没等到落点指示）与 `text-selection.e2e.ts:194`（没等到命令面板），各重跑 3 遍都过，归为负载。
+  - 已知失败剩 7 条，仍停在原来的断言行；原 `text-selection.e2e.ts:218`（现 `:215`）这次过了。
+- 过期目录的修复：`src/plugins/explorer` 单测 158 条、组件测试 32 条全过，应用包类型检查、`governance:check`、`docs:check` 通过。
 
 ## 下一步
 
