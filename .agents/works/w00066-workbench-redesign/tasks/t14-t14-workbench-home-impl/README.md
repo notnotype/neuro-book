@@ -147,6 +147,8 @@ updated: 2026-12-19
 
 动画途中稳在 60 帧。切标签开头那一下是换长文本身的开销，和动效无关；收放侧栏开头的最长一帧，动效让中位数多了约 15ms。
 
+**合并 master**（`90179c9bf`，并入到 `e73b192cc`）：首次引导（w00070 t06）把缩略图与向导搬进了 `onboarding` 插件。缃黄接到新的名单、Lab 场景与重截脚本，米黄改名跟上；桌面用例取 master 的写法，主题数在 `onboarding.e2e.ts` 里改成 7。合并后 `governance:check` 通过，首次引导、桌面、账号文案与内置插件名单的 199 条单测全过。
+
 **e2e 第二轮**（`r1.log`，跑的是 376px 那一版）：117 过 7 败。`workbench-titlebar`、`desktop-frame`、`bots-chat` 全过，和后来的改动无关，没有再排。章名被截断两条、没算 1px 软边两条、上面两处各一条，都已改；`workbench-shell` 845 是 Lab 页冷启动超时。
 
 ## 下一步
@@ -154,4 +156,5 @@ updated: 2026-12-19
 1. e2e 已收口，源码 `435f0bee5`（产品源码停在 `2bd417969`）。应用、`nb-layout`、`nb-workbench-layout` 的类型检查与 `governance:check` 都通过。
 2. 合并基点的对照已做完，工作树已删，现场在 `base-traces/`。
 3. 帧率已量完，见“长文帧率”。
-4. 起预览（`nbdev dev start --sample`，默认亮色），重拍关键截图和定稿对照，给开发者看。合入 master 前先请示。
+4. 合并后的验证 `bash /tmp/claude-t13/merged.sh` 在跑：`m-tsc.log`、`m1.log`（首次引导、账号头像、建书台）、`m2.log`（首页、场景、桌面外框）、`m-thumbs.log`（重截主题缩略图，跑完看图再提交），组件测试在 `m-dom.log`。
+5. 用合并后的代码起预览（`nbdev dev start --sample`，默认亮色）并留着，重拍关键截图和定稿对照；首次引导、账号头像、建书台各看一眼。合入 master 由开发者决定。
