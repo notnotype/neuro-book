@@ -114,10 +114,20 @@ updated: 2026-12-19
 
 **剩下的复跑**：原来的 `s9`、`s10`、`s11` 在开跑前撤下，合成 `/tmp/claude-t13/final.sh`：构建一次，再依次跑 `f1.log`（产品用例的失败项与整个 `workbench-dnd`）、`f2.log`（`settings` 等）、`f3.log`（Lab 用例，跑着时不改源码）。
 
+**收口第一轮**（`final.sh`，源码 `c7a9e8ec8`）：
+
+- `f1.log`：52 过 5 败。整个 `workbench-dnd` 与第七批其余的失败项都过了。五条的归类：
+  - 本分支带来的缺陷，已改（`2bd417969`）：`workbench-containers` 1335。底部面板长出来的途中，内容一直画到外框下边，盖住卡片的 1px 软边。外框的裁切连软边一起算，内容也用了同一个形状；`nb-layout` 的 `GridLeafShape` 加了可选的 `content`，内容按卡片本身裁。
+  - 用例没跟上，已改（`c42e4b5dc`）：`workbench-containers` 691，取点压在软边上，前面的过渡段都过；`files-explorer` 749，“移动到”的菜单项多到要滚动，滚在外面的三项被算成被盖住；`files-explorer` 907，起点贴着树的下沿，按住时树自己滚动，目标位置量旧了。
+  - `workbench-containers` 967（原记 965）：切到一半点回来错开约 20px，正在合并基点上实跑。
+- `f2.log`：9 过 18 败，都是 `settings` 没有先切到 IDE，点不到齿轮，master 同样缺。写法取自 `notnotype/w31-failure-migration` 的 `b0aa5ac71`，只取两份 e2e 里切 IDE 与两处旧断言的改动。
+- `f3.log`：2 过 4 败。`lab-editor` 两条只剩已知的登记警告，别的断言都过；`lab-workbench-surface` 两条是 Lab 场景自己写了 4px 的上下缝，没跟上产品的 0，已改。
+
 **e2e 第二轮**（`r1.log`，跑的是 376px 那一版）：117 过 7 败。`workbench-titlebar`、`desktop-frame`、`bots-chat` 全过，和后来的改动无关，没有再排。章名被截断两条、没算 1px 软边两条、上面两处各一条，都已改；`workbench-shell` 845 是 Lab 页冷启动超时。
 
 ## 下一步
 
-1. 源码已定稿并提交（`c7a9e8ec8`），`bash /tmp/claude-t13/final.sh` 在跑：构建，然后 `f1.log`、`f2.log`、`f3.log`。965 预计仍失败。按“产品缺陷、用例错、负载”归类，只重跑失败项。类型检查看 `typecheck.log`，工作台组件单测看 `workbench-vitest.log`。
-2. 机器空闲时单独量长文的帧率：`node /tmp/claude-t13/frames.mjs`，量的时候不跑别的。
-3. 起预览（`nbdev dev start --sample`，默认亮色），重拍关键截图和定稿对照，给开发者看。合入 master 前先请示。
+1. 源码 `c42e4b5dc`。`bash /tmp/claude-t13/final2.sh` 在跑：构建，然后 `g1.log`（失败项与切换、收放、拖动）、`g2.log`（`settings`、`models`）、`g3.log`（`lab-workbench-surface`）。967 预计仍失败。
+2. 合并基点的对照：`bash /tmp/claude-t13/base.sh`，工作树 `w66-t14-baseline`（自己建的，用完删），结果在 `base-e2e.log`：`theme-editor` 三条、967、右栏窄窗口那条。
+3. 机器空闲、两个重任务槽都空时单独量长文的帧率：`node /tmp/claude-t13/frames.mjs`，量的时候不跑别的，记下负载。
+4. 起预览（`nbdev dev start --sample`，默认亮色），重拍关键截图和定稿对照，给开发者看。合入 master 前先请示。
