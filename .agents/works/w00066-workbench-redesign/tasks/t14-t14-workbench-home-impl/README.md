@@ -59,7 +59,7 @@ updated: 2026-12-19
 
 ### 进度（2026-12-19 18:26 起续跑）
 
-分支停在 `c698cdeb0`，工作树干净。
+分支停在 `6dc071f57`，工作树干净。类型检查（布局包与应用）在 `c698cdeb0` 上通过，之后只改了 `tab-stack.ts` 一处，布局包单独再查一遍。
 
 **上次没查清的两处，都查清并改了**：
 
@@ -68,20 +68,27 @@ updated: 2026-12-19
 
 小测试：布局状态、编辑面板与编辑组 271 条，`TabStack` 5 条，都过。
 
-**在本机排队或运行的**（都在 `/tmp/claude-t13/`，测的是 `c698cdeb0`）：构建 `build.log`，类型检查 `typecheck.log`（末行 `layout=… app=…`），e2e 五批。构建成功才跑，前一批写出 `sN.done` 后下一批开跑，每批失败满 12 条就停，现场存到 `sN-traces/`：
+**e2e 第三轮第一批**（`s1.log`，现场 `s1-traces/`，测的是 `c698cdeb0`）：82 过 6 败，`workbench-motion`、`workbench-shell` 全过（845 也过了，前两轮是冷启动超时）。归类：
+
+- 用例没跟上，已改：`editor-area` 2037 两条、2119、2293。两组对半分之后，1440 宽时左组只有约 283px，第二张标签按规则收进摞，用例还去点它；改用 1920 宽。
+- 用例比 Spec 严，已改：`workbench-home` 的 7 个标签。那个章名超过单张 224px 的上限，本来就要省略。
+- 顺带查出的产品瑕疵，已改（`6dc071f57`）：只有一侧有摞时，选中标签的宽度仍按两侧都有摞预留，右边空着约 45px、名字却带省略号。
+- 待低负载复核：`editor-area` 2250，拖标签到右缘松手没有拆分。路上经过上缘时预览把标题行推到中间，正好到了指针底下，那里是标题按钮区，按规则不接收放下。这段逻辑 master 就有，本分支没动，多半是机器忙时预览停留够久才踩中。补跑再失败就单独查。
+
+**在本机排队或运行的**（都在 `/tmp/claude-t13/`，测的是 `6dc071f57`）：构建 `build.log`，布局包类型检查 `layout-tsc.log`，e2e 依次五批，前一批写出 `.done` 后下一批开跑：
 
 | 日志 | 文件 |
 |---|---|
-| `s1.log` | editor-area、workbench-home、workbench-motion、workbench-shell |
+| `s1b.log` | 补跑：整份 workbench-home，加 editor-area 里失败过的与收进摞的，共 17 条 |
 | `s2.log` | workbench-containers、workbench-scenes、workbench-dnd、workbench-live-drag、workbench-views、workbench-float、theme-editor、editor-positions |
 | `s3.log` | files-explorer、markdown-editing、canon-author、welcome、editor-types、plot-ide-carriers、workbench-drag-cost、editor-autosave |
 | `s4.log` | lab-nested-grid、lab-workbench-surface、lab-tab-strip、lab-editor、lab-grid-panels、lab-item-strip、workbench-side-rail、workbench-side-rail-segment（Lab 的几个直接读源码，跑着时不要改源码） |
 | `s5.log` | markdown-comments、desktop-first-run |
 
-**e2e 第二轮**（`r1.log`，跑的是 376px 那一版）：117 过 7 败。`workbench-titlebar`、`desktop-frame`、`bots-chat` 全过，和后来的改动无关，没有再排。章名被截断两条、没算 1px 软边两条、上面两处各一条，都已改，待这一轮验证；`workbench-shell` 845（Lab 页 15 秒内没画出来，前两轮同一处都失败）疑似冷启动超时，`s1.log` 再失败就单独查。
+**e2e 第二轮**（`r1.log`，跑的是 376px 那一版）：117 过 7 败。`workbench-titlebar`、`desktop-frame`、`bots-chat` 全过，和后来的改动无关，没有再排。章名被截断两条、没算 1px 软边两条、上面两处各一条，都已改；`workbench-shell` 845 是 Lab 页冷启动超时。
 
 ## 下一步
 
-1. 看 `build.log`、`typecheck.log`，再依次看 `s1.log` 到 `s5.log`，按“产品缺陷、用例错、负载”归类。改了产品源码要重新构建，只重跑覆盖改动的文件和失败项。
+1. 看 `build.log`、`layout-tsc.log`，再依次看 `s1b.log`、`s2.log` 到 `s5.log`，按“产品缺陷、用例错、负载”归类。改了产品源码要重新构建，只重跑覆盖改动的文件和失败项。
 2. 机器空闲时单独量长文的帧率：`node /tmp/claude-t13/frames.mjs`，量的时候不跑别的。
 3. 起预览（`nbdev dev start --sample`，默认亮色），重拍关键截图和定稿对照，给开发者看。合入 master 前先请示。
