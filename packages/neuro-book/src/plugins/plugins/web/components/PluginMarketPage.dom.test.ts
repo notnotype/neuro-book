@@ -1409,12 +1409,17 @@ describe("市场页：外部链接添加市场（plugin-marketplace 输出 17、
         expect(inputIn("[data-plugin-market-add-input]").value).toBe(SHUFANG_URL);
     });
 
-    it("预填之后用户改了地址，“来自外部链接”仍在（说的是这个框由外部链接打开）；关框后再手动打开没有", async () => {
+    it("预填之后用户改了地址，“来自外部链接”仍在（说的是这个框由外部链接打开）；关框后再手动打开没有，收起动画没放完就打开也没有", async () => {
         const fake = markets([OFFICIAL_CLOSED]);
         await openWithLink(fake, LINK);
         await vi.waitFor(() => expect(q("[data-plugin-market-add-link]")).not.toBeNull());
         await typeInto(inputIn("[data-plugin-market-add-input]"), "https://mine.example.org/index.json");
         expect(q("[data-plugin-market-add-link]")).not.toBeNull();
+        q("[data-plugin-market-add-cancel]")!.click();
+        q("[data-plugin-market-add]")!.click();
+        await flushPromises();
+        expect(inputIn("[data-plugin-market-add-input]").value).toBe("");
+        expect(q("[data-plugin-market-add-link]")).toBeNull();
         q("[data-plugin-market-add-cancel]")!.click();
         await gone("[data-plugin-market-add-dialog]");
         q("[data-plugin-market-add]")!.click();
