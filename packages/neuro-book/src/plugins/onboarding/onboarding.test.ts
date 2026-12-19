@@ -128,8 +128,10 @@ function fakeAccount(phase: "signed-out" | "pending" | "signed-in" | "expired" =
         unavailable: false, starting: false, blockedUrl: null, startError: null,
     });
     const skips: boolean[] = [];
-    const service: AccountWindowService = {view, refresh: async () => undefined, login: async () => undefined, cancel: async () => undefined, logout: async () => undefined, skip: async (value) => void skips.push(value)};
-    return {service, skips};
+    let cancels = 0;
+    const cancel = async (): Promise<void> => void (cancels += 1);
+    const service: AccountWindowService = {view, refresh: async () => undefined, login: async () => undefined, cancel, logout: async () => undefined, skip: async (value) => void skips.push(value)};
+    return {service, skips, cancels: () => cancels};
 }
 
 /** 连接 AI 流程的替身：只有宿主读的那几项。 */
@@ -393,6 +395,10 @@ describe("步骤与登录的“先不登录”", () => {
         const pending = await harness({account: fakeAccount("pending")});
         await walkTo(pending, 3);
         expect(pending.account.skips).toEqual([]);
+        // 登录进行中关掉引导：不取消它，授权完成后头像位照样变成已登录（“状态与转换”）。
+        pending.onboarding.close();
+        expect(pending.onboarding.view.value.open).toBe(false);
+        expect(pending.account.cancels()).toBe(0);
     });
 
     it("上一步回到前一步、第一步不动；进入收尾步才取作品目录；纯手搓时第四步先收起，revealAi 后展开，重开又收起", async () => {

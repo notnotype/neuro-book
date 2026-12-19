@@ -19,6 +19,7 @@ import {startAccountSite, writeIssuerSettings} from "./support/account-site";
 import type {AccountSite} from "./support/account-site";
 import {startFakeOpenAi} from "./support/fake-openai";
 import type {FakeOpenAi} from "./support/fake-openai";
+import {openPrivacyPage, privacySwitch, TELEMETRY_ON, telemetryNotice} from "./support/telemetry";
 
 let tmp = "";
 let stateRoot = "";
@@ -77,14 +78,15 @@ async function nextStep(page: Page, step: number): Promise<void> {
     await expect(wizard(page)).toHaveAttribute("data-step", String(step));
 }
 
-test("五步走完：外观与偏好写进配置，外框宽高每步每个子状态都零变化，结束后记录写好、再开不出现、帮助菜单的命令能重开", async ({page}) => {
+test("五步走完：外观与偏好写进配置，外框宽高每步每个子状态都零变化，结束后记录写好、再开不出现、帮助菜单的命令能重开，选的偏好是新作品的缺省", async ({page}) => {
     const url = (await start()).url;
     await page.goto(url);
     await expect(wizard(page)).toBeVisible();
     await expect(wizard(page)).toHaveAttribute("data-step", "1");
     await expect(primary(page)).toBeFocused();
     const first = await frameOf(page);
-    expect(first.width).toBeGreaterThan(700);
+    // 这个视口（1440×900）放得下上限：860×616（输出 2）。
+    expect(first).toEqual({width: 860, height: 616});
     const sizes: Array<[string, {width: number; height: number}]> = [["第 1 步", first]];
     const measure = async (name: string): Promise<void> => void sizes.push([name, await frameOf(page)]);
 
@@ -169,6 +171,24 @@ test("五步走完：外观与偏好写进配置，外框宽高每步每个子�
     await expect(wizard(page)).toHaveAttribute("data-step", "1");
     await page.keyboard.press("Escape");
     await expect(wizard(page)).toHaveCount(0);
+
+    // 选的偏好是新作品的缺省（输出 6）：没打开过的作品以 IDE 模式开始，纯手搓时没有写作助手，标题栏里也没有它的入口。
+    const shell = page.locator("[data-workbench-shell]");
+    const companionToggle = page.locator("[data-workbench-titlebar] [data-titlebar-companion]:visible");
+    await page.goto(new URL(`/?project=${encodeURIComponent("长夜行")}`, url).href);
+    await expect(shell).toHaveAttribute("data-workbench-mode-ready", "true");
+    await expect(shell).toHaveAttribute("data-workbench-mode", "ide");
+    await expect(companionToggle).toHaveCount(0);
+    await expect(page.locator("[data-companion-capsule]")).toHaveCount(0);
+    // 作品还没有自己的记录：改设置当场跟随。换成场景模式与深度共创，写作助手的浮窗展开；换成轻量协作，收成胶囊。
+    const writePreferences = async (defaultMode: string, aiAssist: string): Promise<void> =>
+        writeFile(join(stateRoot, "settings.json"), JSON.stringify({...await readSettings(), "nbook.onboarding/defaultMode": defaultMode, "nbook.onboarding/aiAssist": aiAssist}));
+    await writePreferences("scene", "deep");
+    await expect(shell).toHaveAttribute("data-workbench-mode", "scene");
+    await expect(companionToggle).toHaveAttribute("aria-pressed", "true");
+    await writePreferences("scene", "light");
+    await expect(page.locator("[data-companion-capsule]")).toBeVisible();
+    await expect(companionToggle).toHaveAttribute("aria-pressed", "false");
 });
 
 test("填写自己的密钥：真的建服务商、设密钥、向本机端点发一次请求测连通，连通后设为默认写作帮手；重测不重复建", async ({page}) => {
@@ -224,6 +244,27 @@ test("登录一步：真实浏览器走完 OIDC，授权页被带回的是轻量
     await expect(primary(page)).toContainText("下一步");
     for (let step = 3; step <= 5; step += 1) await nextStep(page, step);
     await expect(page.locator("[data-summary='account']")).toContainText(/已登录\s*小夏/u);
+});
+
+test("浏览器里最后一步同样有“发送哪些数据”、没有“桌面”块；按“开始写作”才写下，之后不再出告知的通知", async ({page}) => {
+    await page.goto((await start(TELEMETRY_ON)).url);
+    await expect(wizard(page)).toBeVisible();
+    for (let step = 2; step <= 5; step += 1) await nextStep(page, step);
+    await expect(wizard(page).locator("[data-finish-telemetry]")).toBeVisible();
+    await expect(page.locator("[data-desktop-option]")).toHaveCount(0);
+    await expect(page.locator("[data-place]")).toHaveCount(0);
+    const usage = wizard(page).locator("[data-telemetry-option='usage'] [role='switch']");
+    await usage.click();
+    await expect(usage).toHaveAttribute("aria-checked", "true");
+    expect(await readSettings()).not.toHaveProperty(["nbook.telemetry/usage"]);
+
+    await primary(page).click();
+    await expect(wizard(page)).toHaveCount(0);
+    await expect.poll(readSettings).toMatchObject({"nbook.telemetry/usage": true});
+    await page.reload();
+    await openPrivacyPage(page);
+    await expect(privacySwitch(page, "usage")).toHaveAttribute("aria-checked", "true");
+    await expect(telemetryNotice(page)).toHaveCount(0);
 });
 
 test("窄屏（390 宽）：外框不超出视口，页面不横向溢出，每一步的按钮都点得到", async ({page}) => {

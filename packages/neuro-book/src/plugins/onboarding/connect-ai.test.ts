@@ -90,6 +90,27 @@ describe("六家服务商", () => {
     });
 });
 
+describe("没按“测试连接”", () => {
+    it("进出填写区、换服务商、改输入都不调模型服务的远程方法", () => {
+        const calls: string[] = [];
+        const remote = new Proxy({}, {get: (_target, method) => async () => {
+            calls.push(String(method));
+            return {ok: false, code: "unavailable"};
+        }}) as unknown as Parameters<typeof createConnectAi>[0]["remote"];
+        const flow = createConnectAi({remote, clock: systemClock, report: () => undefined});
+        flow.enter();
+        flow.choose("custom");
+        flow.set("address", BASE);
+        flow.set("secret", KEY);
+        flow.leave();
+        expect(calls).toEqual([]);
+        // 同一个替身上按了测试连接就会调：上面的空列表不是因为替身记不到。
+        flow.enter();
+        flow.set("secret", KEY);
+        return flow.connect().then(() => expect(calls).not.toEqual([]));
+    });
+});
+
 describe("连接", () => {
     it("自定义服务商：建一家、设密钥、真实测一次连通、没有主力时自动绑上；密钥不留在界面状态里", async () => {
         const {client, flow} = await open();

@@ -1,8 +1,8 @@
 /**
  * 遥测告知的 e2e 共用的定位与打开方式（docs/specs/telemetry/client.md 输出 2、3、15）。
  *
- * 属性与文字是 w00053 t07 计划“测试分工”约定的：通知按通知栈与标题定位（通知的公开合同不加测试属性），向导一步
- * `data-step-key="telemetry"` 与两行开关 `data-telemetry-option`，设置页根 `data-telemetry-settings`。
+ * 属性与文字是 w00053 t07 计划“测试分工”约定的：通知按通知栈与标题定位（通知的公开合同不加测试属性），首次引导最后一步里的
+ * `data-finish-telemetry` 与两行开关 `data-telemetry-option`，设置页根 `data-telemetry-settings`。
  */
 
 import {expect} from "@playwright/test";

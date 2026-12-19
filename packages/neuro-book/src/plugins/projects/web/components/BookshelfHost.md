@@ -26,6 +26,8 @@ type Props = {
     settingsOpen: boolean;
     /** 叠在案头看板娘上的贡献组件（`projects.desk`，由 `bookshelf-home.ts` 接收并加载后传入）；缺省 null。 */
     companion?: Component | null;
+    /** 右上角的头像位（`projects.account`）；没有为 null，画一枚不可点的占位。 */
+    account?: Component | null;
 };
 ```
 
