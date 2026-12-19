@@ -20,8 +20,8 @@ updated: 2026-12-19
 | 条 | 失败 | 复现 | 归类 | 处理 |
 |---|---|---|---|---|
 | 1 | `architecture.test`：`projects/web/shelf-page.ts` 引用 `workbench/shared/scenes` | 复现 | 产品代码越界 | 已改 `09f822fe1` |
-| 2 | Lab 覆盖门禁两条 | 复现 | 缺登记；一处空输入 | 24 个剧情组件的场景已写，等真实浏览器里挂载核对 |
-| 3 | `lab-scenes.e2e` | 复现 | 场景错、登记错、产品样式 | AgentToolStepRow、BotAvatar、ThemeEditor `cdf61b3a8`；HomepageSanctum `adc9c2ce5`；版面 223 处 `e49a2467c`，剩 `EditorGroup/recycle` 一处在查；加载耗时的改法待量 |
+| 2 | Lab 覆盖门禁两条 | 复现 | 缺登记；一处空输入 | 空输入 `eb24c658d`；24 个剧情组件的场景已写，等真实浏览器里挂载核对 |
+| 3 | `lab-scenes.e2e` | 复现 | 场景错、登记错、产品样式 | AgentToolStepRow、BotAvatar、ThemeEditor `cdf61b3a8`；HomepageSanctum `adc9c2ce5`；版面 223 处 `e49a2467c`，`EditorGroup/recycle` 是检查误报，已改、待复查；加载耗时的改法待量 |
 | 4 | `nb-site-web` 入口块 92694 字节，上限 92160 | 复现，数值相同 | 产品体积 | 已改 `4d5f55421`，92689 → 91163 |
 | 5 | `workbench-views` 三条、`workbench-side-rail-segment` 一条 | 四条都复现 | 见下 | 只记录：w66 `90179c9bf` 上实跑四条全过 |
 | 6 | `editor/documents.test` 偶发 | 用例本身没碰到，机制量到了 | 用例的时序 | 已改，待提交 |
@@ -29,8 +29,8 @@ updated: 2026-12-19
 | 8 | `theme-editor`、`settings`、`models` 没切到 IDE | 不重做 | 用例错 | w66 `ac5776cc9`、`c42e4b5dc` 与 w31 `b0aa5ac71` 已改 |
 | 外 | `nb-site-web` e2e“图表色”：亮色第三条线对面板底 2.9979，下限 3 | 复现 | 产品颜色 | 已改 `04070b1e3`，3.07 |
 | 外 | `EntryRichInput`“里选计算后按 Esc” | 整批跑两次都挂 | 用例的时序 | 已改 `475afc355` |
-| 外 | `EntryText`“点到页面外只收起” | 整批跑碰到一次（负载约 20） | 用例的时序 | 已改，待提交 |
-| 外 | `PluginMarketPage`“预填之后用户改了地址” | 整批跑碰到一次（负载约 20） | 产品的小缺陷 | 已改，待提交 |
+| 外 | `EntryText`“点到页面外只收起” | 整批跑碰到一次（负载约 20） | 用例的时序 | 已改 `88b1b55a8` |
+| 外 | `PluginMarketPage`“预填之后用户改了地址” | 整批跑碰到一次（负载约 20） | 产品的小缺陷 | 已改 `a27f410e3` |
 | 外 | `SnippetsPage`“本作品标签”：期望 4 条实得 3 条 | 整批跑碰到一次 | 用例的时序 | 已改 `c241c73d6` |
 
 ## 查到的原因
@@ -38,6 +38,7 @@ updated: 2026-12-19
 - **第 1 条**：起始场景参数 `LAUNCH_SCENE_PARAM` 只在 `workbench/shared/scenes` 里，`shelf-page.ts` 直接引了它。改成从 `workbench/shared/contracts` 再导出。这条用例原来一次解析两千多个文件，冷启动 4 到 5.5 秒，常过 5 秒上限；按目录拆成多条，另加一条核对拆开的几片合起来就是全部源码。
 - **第 3 条的登记警告**：`AgentToolStepRow.md` 的 frontmatter `验证入口` 只收组件名，`292c05930` 在后面接了一句说明。它有自己的场景，不该声明验证入口。
 - **第 3 条的版面**：用例一直停在前面的报错，版面检查没跑到过。遇错不停地走完 2781 个场景，量出 23 个组件 223 处：夹具写死宽度，手机画布放不下；零件按设计往外伸几像素，夹具没留边；产品问题有卡片长标题撑出卡片、浮窗在窄处贴边、物品栏长备注把数量挤出行、消息列表底部标签与贴纸页的光晕被裁、秘密表行首光晕被裁、头像取景的遮罩用超宽外阴影画。没有往基线里加。
+- **`EditorGroup/recycle` 的光晕**：Monaco 的焦点线是 `outline: 1px` 配 `outline-offset: -1px`，整条画在元素里面，不会被裁。检查只认得内阴影，没认内缩的 outline，按画在外面算了。改检查本身：线宽加偏移不大于 0 的不算；判不出的照旧算。
 - **第 3 条的 15 秒超时**：负载 8.6 时冷加载 11.7 秒，负载 15.6 时 15.7 秒，热加载 6 到 7 秒，一次 2341 个请求。两样都有：机器忙时越过 15 秒；加载本身也偏重，`typebox/schema`（`nb-canon/src/components/marks.ts` 引入）、`@internationalized/date`、`diff`、`entities` 不在开发服务的预构建清单里，逐个请求了约 210 个文件。
 - **HomepageSanctum**：换幕的等待没有随卸载中止，切走场景后半路取工作台的样子，把“工作台不在”打到控制台。
 - **EntryRichInput、EntryText**：前者焦点先还回来、浮层晚一步卸下；后者 reka 在浮层挂上后用零延迟定时器才装“点到外面”的监听，负载高时用例点得比它早。
@@ -55,6 +56,7 @@ updated: 2026-12-19
 
 ## 下一步
 
-1. Lab 全场景探针跑完后改 HomepageSanctum 与新冒出的版面问题，提交第 2 条的场景。
-2. 在 w66 分支的代码上实跑第 5 条的四条。
-3. 三段类型检查、`governance:check`。
+1. 探针复查剧情场景与 `EditorGroup/recycle`，提交第 2 条与检查的修正。
+2. 受影响的 8 个 e2e 文件与两处类型检查的结果。
+3. 机器空下来后单独量第 6 条的偶发率与 Lab 加载的改前改后，再提交这两处。
+4. 整跑一遍 `lab-scenes.e2e`，`governance:check`，交付。
