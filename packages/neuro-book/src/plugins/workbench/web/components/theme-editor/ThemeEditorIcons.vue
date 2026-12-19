@@ -12,7 +12,6 @@ import {ICON_NAME} from "../../../shared/themes";
 import {matchIcons} from "../../icon-catalog";
 import {scanIconCatalog} from "../../icon-scan";
 import {useWorkbenchText} from "../../text";
-import {userThemeAssetUrl} from "../../themes";
 import type {ThemeEditorModel} from "./theme-editor-model";
 import type {ThemeTransfer} from "./transfer";
 import {useUploadStatus} from "./use-upload-status";
@@ -146,7 +145,7 @@ const remove = (name: string): Promise<unknown> => {
     status.clear();
     return model.removeIcon(name);
 };
-const previewStyle = (asset: string): Record<string, string> => ({"--icon-url": `url("${userThemeAssetUrl(asset) ?? ""}")`});
+const previewStyle = (asset: string): Record<string, string> => ({"--icon-url": `url("${props.transfer.assetUrl(asset) ?? ""}")`});
 </script>
 
 <template>
