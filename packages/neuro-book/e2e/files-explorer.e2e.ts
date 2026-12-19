@@ -624,6 +624,15 @@ async function dragOver(page: Page, from: string, to: string, offset = 0.5): Pro
     const box = await item(page, to).boundingBox();
     if (box === null) throw new Error(`${to} 不在页面上`);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height * offset, {steps: 6});
+    // 起点靠近树的上下沿时，按住的那一下会让树自己滚起来，上面量的位置就旧了：离开边缘、树停下之后照现在的位置再移一次，移到不动为止。
+    await expect.poll(async () => {
+        const now = await item(page, to).boundingBox();
+        if (now === null) return Number.NaN;
+        const moved = Math.abs(now.y - box.y);
+        Object.assign(box, now);
+        if (moved > 0) await page.mouse.move(now.x + now.width / 2, now.y + now.height * offset, {steps: 2});
+        return moved;
+    }).toBe(0);
 }
 
 const order = async (): Promise<string[]> => [...(await readFile(join(projectDir, "order.content", "content.xml"), "utf8")).matchAll(/name="([^"]+)"/gu)].map((match) => match[1] as string);
@@ -786,7 +795,9 @@ test("行的样子与设置（验收 21、23、29）：中文数字排序、内�
     await page.locator('[data-panel-tab="view:nbook.explorer"]').click({button: "right"});
     const menu = page.getByRole("menu");
     await expect(menu).toBeVisible();
+    // 视图多时菜单自己滚动：先把这一项滚进来再量，滚在外面的不算被盖住。
     const covered = await menu.getByRole("menuitem").evaluateAll((items) => items.filter((entry) => {
+        entry.scrollIntoView({block: "nearest"});
         const box = entry.getBoundingClientRect();
         const top = document.elementFromPoint(box.left + 12, box.top + box.height / 2);
         return top === null || !entry.contains(top);

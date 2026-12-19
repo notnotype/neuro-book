@@ -783,7 +783,8 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         expect(await bar.getAttribute("data-shell-join-seam")).toBeNull();
         expect(await bar.getAttribute("data-shell-cap")).toBeNull();
         const hidden = await bar.boundingBox();
-        const [hiddenCorner, hiddenGap] = await colorsAt([[hidden!.x + hidden!.width - 1.5, top + 1.5], [hidden!.x + hidden!.width + 1, middle]]);
+        // 卡片外面先是 1px 软边，缝从软边外面算起；右沿在半个像素上，所以往右取到第 3px。
+        const [hiddenCorner, hiddenGap] = await colorsAt([[hidden!.x + hidden!.width - 1.5, top + 1.5], [hidden!.x + hidden!.width + 3, middle]]);
         expect(near(hiddenCorner, ground)).toBe(true);
         expect(near(hiddenGap, ground)).toBe(true);
 
