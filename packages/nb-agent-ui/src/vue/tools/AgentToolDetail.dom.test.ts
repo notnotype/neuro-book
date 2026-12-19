@@ -57,6 +57,21 @@ describe("AgentToolDetail 的放行来源", () => {
         generic.unmount();
     });
 
+    it("带 failure 时先写这一句，工具的原文在它下面；没有时只有原文", () => {
+        const call: ToolCallView = {id: "c7", name: "read", status: "error", args: {path: "session://a.md"}, error: "raw reason", failure: "宿主写的一句"};
+        const view = detail(call);
+        const failure = view.get("[data-tool-failure]");
+        const raw = view.get("[data-tool-error]");
+        expect(failure.text()).toBe("宿主写的一句");
+        expect(raw.text()).toBe("raw reason");
+        expect(failure.element.compareDocumentPosition(raw.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        view.unmount();
+        const bare = detail({id: "c8", name: "read", status: "error", args: {path: "session://a.md"}, error: "raw reason"});
+        expect(bare.find("[data-tool-failure]").exists()).toBe(false);
+        expect(bare.get("[data-tool-error]").text()).toBe("raw reason");
+        bare.unmount();
+    });
+
     it("没有 approvedBy 时没有这一行", () => {
         const view = detail({id: "c5", name: "read", status: "success", args: {path: "session://a.md"}, result: {text: "一", truncated: false}});
         expect(view.find("[data-tool-approved-by]").exists()).toBe(false);

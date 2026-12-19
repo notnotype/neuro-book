@@ -5,6 +5,7 @@
 
 import type {Answer, QaConversation, QaMode, QaReply, QaTurn, QaUsage} from "../core/qa-records";
 import type {QaTurnResult} from "./engine";
+import {turnFailureText} from "../contract/problems";
 import {currentPosition} from "../contract/qa-record";
 
 function refs(list: readonly string[]): string {
@@ -55,7 +56,7 @@ function turnBody(turn: QaTurn, mode: QaMode): string[] {
         : turn.reply
           ? [replyText(turn.reply)]
           : turn.error
-            ? [`失败（${turn.error.code}${turn.error.kind ? `，${turn.error.kind}` : ""}）：${turn.error.message}`]
+            ? [`失败（${turn.error.code}）：${turnFailureText(turn.error)}`]
             : ["已中断，没有答案"];
     const read = mode === "full" ? "全读" : `读过的章：${turn.chaptersRead.join("、") || "无"}`;
     const recheck = turn.recheck === undefined ? [] : [`出处检查：${turn.recheck.unverified} 处没读过，${RECHECK_WORDS[turn.recheck.outcome]}`];

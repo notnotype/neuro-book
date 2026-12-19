@@ -158,6 +158,9 @@ describe("章数上限（输出 5、验收 2）", () => {
         expect(toolResults(model, 4)[0]!.text.startsWith("1.3  ")).toBe(true);
         expect(toolResults(model, 5)[0]!.isError).toBe(true);
         expect(outcome.result).toMatchObject({status: "answered", rejections: 1, chaptersRead: [1, 2]});
+        // 日志里带码：网页按它认没读的那次与退回的那次，不看文字。
+        const {events} = await storedLog(outcome.result.id);
+        expect(ofType(events, "toolResult").map(event => dataOf<{details?: {code?: string}}>(event).details?.code)).toEqual([undefined, undefined, "chapter_limit", undefined, "answer_rejected", undefined]);
     });
 
     test("反复超限不绕过上限：每次都没读，已读的章不变", async () => {
@@ -295,6 +298,8 @@ describe("文字回复（输出 10、24，验收 13）与用量（输出 11）",
         for (const step of steps) {
             const {outcome} = await askScripted(book, [step], {at: P});
             expect(outcome.result).toMatchObject({status: "failed", answer: null, reply: null, error: {code: "no_answer"}});
+            // 记录里的 message 是诊断，英文（qa.md 的“记录”）。
+            expect(outcome.result.error!.message).toMatch(/^[\x20-\x7e]+$/u);
         }
     });
 

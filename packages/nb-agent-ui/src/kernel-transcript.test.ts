@@ -257,6 +257,64 @@ describe("工具", () => {
         await expectConsistent(session, transcript);
     });
 
+    test("失败的调用带失败码与宿主按码写的一句；宿主不认识的码只有码；不给选项时没有那一句", async () => {
+        await using session = await createTestSession({tools: [
+            {id: "lab.a", execute: () => ({text: "炸了", status: "error" as const, code: "lab-boom"})},
+            {id: "lab.b", execute: () => ({text: "别的", status: "error" as const, code: "lab-other"})},
+            {id: "lab.c", execute: () => "好了"},
+        ]});
+        const {transcript, stop} = await follow(session.raw, {toolFailureTextOf: ({tool, code}) => (code === "lab-boom" ? `${tool} 没做成` : undefined)});
+        session.model.script({tools: [{tool: "lab.a"}, {tool: "lab.b"}, {tool: "lab.c"}]}, "完");
+        await session.say("跑");
+        stop();
+        const calls = assistants(transcript.messages())[0]!.toolCalls;
+        expect(calls.map((call) => [call.code, call.failure, call.error])).toEqual([["lab-boom", "lab.a 没做成", "炸了"], ["lab-other", undefined, "别的"], [undefined, undefined, undefined]]);
+        const plain = assistants((await rebuilt(session.raw)).messages())[0]!.toolCalls;
+        expect(plain.map((call) => [call.code, call.failure])).toEqual([["lab-boom", undefined], ["lab-other", undefined], [undefined, undefined]]);
+    });
+
+    test("结果上没有码时取 details.code，details 一并交给宿主；旧日志两处都没有就不带", () => {
+        const at = (seq: number, type: string, data: unknown) => ({id: `e${String(seq)}`, seq, at: seq, scope: "path", kind: "ctrl", type, data});
+        const asked: unknown[] = [];
+        const transcript = createKernelTranscript({toolFailureTextOf: (failure) => {
+            asked.push(failure);
+            return "没做成";
+        }});
+        transcript.applyPath([
+            at(1, "assistant", {content: [], toolCalls: [{id: "a", tool: "lab.a", args: {}}, {id: "old", tool: "lab.a", args: {}}]}),
+            at(2, "toolStarted", {callId: "a", tool: "lab.a", args: {}, invocation: "i-a", approval: {by: "user"}}),
+            at(3, "toolStarted", {callId: "old", tool: "lab.a", args: {}, invocation: "i-old", approval: {by: "user"}}),
+            at(4, "toolResult", {callId: "a", tool: "lab.a", text: "原文", status: "error", details: {code: "gone", path: "a.md"}}),
+            at(5, "toolResult", {callId: "old", tool: "lab.a", text: "旧的", status: "error"}),
+        ]);
+        const [call, old] = assistants(transcript.messages())[0]!.toolCalls;
+        expect(call).toMatchObject({code: "gone", failure: "没做成", error: "原文"});
+        expect(old).not.toHaveProperty("code");
+        expect(old).not.toHaveProperty("failure");
+        // 视图每次合成消息都可能再问一遍，问的内容始终是这一次。
+        expect(new Set(asked.map((item) => JSON.stringify(item)))).toEqual(new Set([JSON.stringify({tool: "lab.a", code: "gone", status: "error", details: {code: "gone", path: "a.md"}})]));
+    });
+
+    test("宿主拿得到调用的状态：同一个码，没有执行与不知道有没有执行完分得开；嵌套调用同样带码与那一句", () => {
+        const at = (seq: number, type: string, data: unknown) => ({id: `e${String(seq)}`, seq, at: seq, scope: "path", kind: "ctrl", type, data});
+        const transcript = createKernelTranscript({toolFailureTextOf: ({code, status}) => `${status}:${code}`});
+        const within = {tool: "lab.code", invocation: "i-code"};
+        transcript.applyPath([
+            at(1, "assistant", {content: [], toolCalls: ["stopped", "never", "code"].map((id) => ({id, tool: `lab.${id}`, args: {}}))}),
+            at(2, "toolStarted", {callId: "stopped", tool: "lab.stopped", args: {}, invocation: "i-stopped", approval: {by: "user"}}),
+            at(3, "toolStarted", {callId: "code", tool: "lab.code", args: {}, invocation: "i-code", approval: {by: "user"}}),
+            at(4, "nestedToolStarted", {id: "n1", within, tool: "lab.write", args: {}, approval: {by: "rule"}}),
+            at(5, "nestedToolResult", {id: "n1", within, tool: "lab.write", args: {}, status: "error", code: "conflict", preview: "改过了", size: 3}),
+            at(6, "toolResult", {callId: "stopped", tool: "lab.stopped", text: "没收尾", status: "unknown", code: "aborted"}),
+            at(7, "toolResult", {callId: "never", tool: "lab.never", text: "没开始", status: "denied", code: "aborted", by: "core"}),
+            at(8, "toolResult", {callId: "code", tool: "lab.code", text: "好了", status: "ok"}),
+        ]);
+        const [stopped, never, code] = assistants(transcript.messages())[0]!.toolCalls;
+        expect([stopped!.failure, never!.failure]).toEqual(["unknown:aborted", "denied:aborted"]);
+        expect(code).not.toHaveProperty("failure");
+        expect(code!.children![0]).toMatchObject({status: "error", code: "conflict", failure: "error:conflict", error: "改过了"});
+    });
+
     test("参数不合规是 invalid；未知工具是 error", async () => {
         const strict = {id: "lab.strict", execute: () => "好"};
         await using session = await createTestSession({tools: [strict], approve: async () => ({verdict: "allow", by: "test"})});
@@ -566,7 +624,7 @@ describe("回退、队列、会话级", () => {
         transcript.applyEvent({id: "x", seq: 6, type: "lab.ext/thing", kind: "ext", at: 1, data: {}});
         expect(transcript.problems()).toEqual([]);
         transcript.applyEvent({id: "y", seq: 7, type: "somethingNew", at: 1, data: {}});
-        expect(transcript.problems()).toEqual([{source: "somethingNew y", reason: "不认识的事件：somethingNew"}]);
+        expect(transcript.problems()).toEqual([{source: "somethingNew y", reason: "Unknown event: somethingNew"}]);
         transcript.applyEvent("不是对象");
         expect(transcript.problems()).toHaveLength(2);
     });

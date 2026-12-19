@@ -1,6 +1,6 @@
 import {describe, expect, test} from "bun:test";
 
-import {because, detailText, failureBody, failureText, problem, PROBLEMS, ProblemError, problemMessage, storedFailureText} from "./problems";
+import {because, detailText, failureBody, failureText, MODEL_FAILURE_TEXT, problem, PROBLEMS, ProblemError, problemMessage, storedFailureText, turnFailureText} from "./problems";
 
 const HAN = /\p{Script=Han}/u;
 
@@ -50,6 +50,19 @@ describe("失败的文字表", () => {
         expect(storedFailureText({code: "model_failed", message: "旧的说明"})).toBe("旧的说明");
         const now = failureBody(problem("model-key-missing", {variable: "KEY"}));
         expect(storedFailureText(now)).toBe(failureText(now));
+    });
+
+    test("问答一轮的失败：按归类写说明、原文跟在后面；没有归类的旧记录、认不出的归类照读；没交卷的不带原文", () => {
+        const network = turnFailureText({code: "model_failed", kind: "network", message: "fetch failed"});
+        expect(network).toContain(MODEL_FAILURE_TEXT.network!);
+        expect(network).toContain("fetch failed");
+        const general = turnFailureText({message: ""});
+        expect(general).not.toBe("");
+        for (const old of [{message: "连不上服务"}, {code: "model_failed", kind: "brand-new", message: "连不上服务"}, {code: "model_failed", kind: "toString", message: "连不上服务"}]) {
+            expect(turnFailureText(old)).toStartWith(general);
+            expect(turnFailureText(old)).toContain("连不上服务");
+        }
+        expect(turnFailureText({code: "no_answer", message: "The model stopped"})).not.toContain("The model stopped");
     });
 
     test("ProblemError 带着码、问题名、参数与 cause，message 是英文诊断", () => {

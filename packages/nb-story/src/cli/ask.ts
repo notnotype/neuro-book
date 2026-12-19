@@ -15,6 +15,7 @@ import {StoryError} from "../core/errors";
 import type {PositionInput} from "../core/position";
 import type {QaMode} from "../core/qa-records";
 import {EFFORTS} from "../contract/config-schema";
+import {turnFailureText} from "../contract/problems";
 import {defaultConfigPath, loadQaConfig, type Effort} from "../qa/config";
 import {askQuestion, type QaOutcome, type QaProgress} from "../qa/engine";
 import {QaError} from "../qa/errors";
@@ -128,7 +129,7 @@ async function ask(options: AskOptions, io: CliIo, signal: AbortSignal): Promise
     const where = `对话 ${result.id} 第 ${result.turn} 轮`;
     const position = `conversation ${result.id}, turn ${result.turn}`;
     if (result.status === "interrupted") return fail({code: "cancelled", text: `已取消，${where}标为中断`, message: `Cancelled; ${position} is marked as interrupted`}, EXIT_INTERRUPTED);
-    if (result.status === "failed") return fail({code: result.error!.code, text: `${result.error!.message}（${where}）`, message: `${result.error!.message} (${position})`, kind: result.error!.kind}, EXIT_QA_FAILED);
+    if (result.status === "failed") return fail({code: result.error!.code, text: `${turnFailureText(result.error!)}（${where}）`, message: `${result.error!.message} (${position})`, kind: result.error!.kind}, EXIT_QA_FAILED);
     io.stdout(json ? JSON.stringify({ok: true, data: {...result, recordSaved: outcome.recordSaved, ...(outcome.recordSaved ? {} : {notSaved: outcome.notSaved})}}) : turnText(result));
     return 0;
 }

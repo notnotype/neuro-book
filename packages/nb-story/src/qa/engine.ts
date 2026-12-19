@@ -526,16 +526,16 @@ export async function prepareQuestion(input: AskInput): Promise<PreparedQuestion
     const logFrom = startSeq + 1;
 
     let outcome: TurnOutcome = {status: "interrupted", answer: null, reply: null, error: null};
-    const localFailure = (what: string, error: unknown): TurnOutcome => ({status: "failed", answer: null, reply: null, error: {code: "model_failed", kind: "local", message: `${what}：${error instanceof Error ? error.message : String(error)}`}});
+    const localFailure = (what: string, error: unknown): TurnOutcome => ({status: "failed", answer: null, reply: null, error: {code: "model_failed", kind: "local", message: `${what}: ${error instanceof Error ? error.message : String(error)}`}});
     let api: SessionApi | null = null;
     if (start.log === null) {
         const initial = {title: book.meta.title, at: `${at.chapter}.${at.paragraph}`, mode, maxChapters: start.maxChapters, ...(start.features.ledger ? {} : {ledger: false}), answer: start.answer};
         try {
             const created = await createSession(env, {profile: STORY_QA_PROFILE_ID, initial, id, questions: "user"});
             if (created.ok) api = created.value;
-            else outcome = localFailure("本机错误", `建不起会话（${created.code}）`);
+            else outcome = localFailure("Local error", `the session could not be created (${created.code})`);
         } catch (error) {
-            outcome = localFailure("本机错误", error);
+            outcome = localFailure("Local error", error);
         }
     } else {
         api = await openStored(env, start.log, why => notContinuableError(id, why));
@@ -569,16 +569,16 @@ export async function prepareQuestion(input: AskInput): Promise<PreparedQuestion
         if (run.reason === "finished") {
             // 收尾工具只在校验通过时收口，答案就是它记下的那份；收了口却没有答案是本机的问题。
             if (run.result?.valid === true && state.answer !== null) return {status: "answered", answer: state.answer, reply: null, error: null};
-            return localFailure("本机错误", "收尾工具收了口，但没有交回答案");
+            return localFailure("Local error", "the finishing tool ended the run without an answer");
         }
         if (run.reason === "error") {
             const error = run.error;
-            return {status: "failed", answer: null, reply: null, error: {code: "model_failed", kind: error?.kind ?? "local", message: error?.message ?? error?.code ?? "模型请求失败"}};
+            return {status: "failed", answer: null, reply: null, error: {code: "model_failed", kind: error?.kind ?? "local", message: error?.message ?? error?.code ?? "The model request failed"}};
         }
         if (run.reason === "completed") {
             const reply = replyOf(run, ledger);
             return reply === null
-                ? {status: "failed", answer: null, reply: null, error: {code: "no_answer", message: "模型停下时既没有用 answer 交卷，也没有文字回复"}}
+                ? {status: "failed", answer: null, reply: null, error: {code: "no_answer", message: "The model stopped without calling answer and without a text reply"}}
                 : {status: "answered", answer: null, reply, error: null};
         }
         return null;
@@ -595,8 +595,8 @@ export async function prepareQuestion(input: AskInput): Promise<PreparedQuestion
         };
         const runOnce = async (message: UserInput): Promise<RunResult> => {
             const sent = await session.send({commandId: randomUUID(), input: message});
-            if (!sent.ok) throw new Error(`会话不收这条输入（${sent.code}）`);
-            if (sent.value.runId === null) throw new Error("会话没有为这条输入开始运行");
+            if (!sent.ok) throw new Error(`The session refused the input (${sent.code})`);
+            if (sent.value.runId === null) throw new Error("The session did not start a run for the input");
             running = sent.value.runId;
             if (input.signal?.aborted === true) abort();
             try {
@@ -696,7 +696,7 @@ export async function prepareQuestion(input: AskInput): Promise<PreparedQuestion
                 try {
                     await runTurns(created);
                 } catch (error) {
-                    outcome = localFailure("本机错误", error);
+                    outcome = localFailure("Local error", error);
                 }
                 try {
                     await follower?.catchUp();
@@ -707,7 +707,7 @@ export async function prepareQuestion(input: AskInput): Promise<PreparedQuestion
                 try {
                     await closeSession(created);
                 } catch (error) {
-                    if (outcome.status !== "failed") outcome = localFailure("关闭会话失败", error);
+                    if (outcome.status !== "failed") outcome = localFailure("Closing the session failed", error);
                 }
             }
             return finish();

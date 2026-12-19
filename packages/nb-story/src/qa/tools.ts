@@ -9,7 +9,7 @@
 import type {ToolDeclaration, ToolImplementation, ToolResult as KernelToolResult} from "@notnotype/nb-harness/kernel/contracts";
 import {Type, type TSchema} from "typebox";
 
-import {failureText} from "../contract/problems";
+import {CHAPTER_LIMIT, failureText} from "../contract/problems";
 import {COMMANDS} from "../cli/commands";
 import {formatResult} from "../cli/format";
 import {STORY_METHODS, type StoryMethod} from "../contract/contract";
@@ -93,10 +93,16 @@ interface QaToolCore {
 interface QaToolOutcome {
     readonly text: string;
     readonly error: boolean;
+    /** 没做成的原因，进结果的 `details.code`：网页按它判断，不看文字。到了章数上限也有码，但不算出错。 */
+    readonly code?: string;
 }
 
-function text(content: string, isError = false): QaToolOutcome {
-    return {text: content, error: isError};
+function text(content: string): QaToolOutcome {
+    return {text: content, error: false};
+}
+
+function refusal(code: string, content: string): QaToolOutcome {
+    return {text: content, error: true, code};
 }
 
 function methodOf(name: string): StoryMethod {
@@ -133,19 +139,19 @@ function queryTool(name: (typeof QUERY_COMMANDS)[number], state: QaToolState): Q
         // read 改读原文账本：同一条模型消息里的几次 read 要依次执行，章数检查与登记之间才不会插进另一次（输出 5）。
         concurrency: name === "read" ? "exclusive" : "shared",
         async run(args) {
-            if ("at" in args || "book" in args) return text("工具参数里不能写 book 或 at：书与阅读位置由系统固定", true);
-            if ("maxTier" in args) return text("工具参数里不能写 maxTier：问答用全部记录", true);
+            if ("at" in args || "book" in args) return refusal("invalid_params", "工具参数里不能写 book 或 at：书与阅读位置由系统固定");
+            if ("maxTier" in args) return refusal("invalid_params", "工具参数里不能写 maxTier：问答用全部记录");
             let params: Record<string, unknown> = args;
             if (name === "read") {
                 const plan = state.ledger.plan(args.from as never, args.to as never);
                 // 超出章数上限是正常的拒绝：按普通结果告诉模型没读（qa 输出 5，决定 14），网页不把它算成失败；其余拒绝是请求不成立。
-                if (!plan.ok) return text(plan.reason, plan.code !== "chapter_limit");
+                if (!plan.ok) return {text: plan.reason, error: plan.code !== CHAPTER_LIMIT, code: plan.code};
                 params = {from: plan.from, to: plan.to};
             }
             if (name === "read") {
                 const {from, to} = params as unknown as {from: Position; to: Position};
                 const outcome = await readRange(state.book, state.reach, from, to);
-                if ("error" in outcome) return text(`查询失败（${outcome.error.code}）：${failureText(outcome.error)}`, true);
+                if ("error" in outcome) return refusal(outcome.error.code, `查询失败（${outcome.error.code}）：${failureText(outcome.error)}`);
                 state.ledger.record(outcome.paragraphs.map(({chapter, paragraph}) => ({chapter, paragraph})));
                 return text(formatResult(method, outcome, "param"));
             }
@@ -157,7 +163,7 @@ function queryTool(name: (typeof QUERY_COMMANDS)[number], state: QaToolState): Q
             if (!outcome.ok) {
                 const {code, candidates} = outcome.error;
                 const lines = [`查询失败（${code}）：${failureText(outcome.error)}`, ...(candidates ?? []).map(item => `  ${item.id}  ${item.label}（${item.note}）`)];
-                return text(lines.join("\n") + graphNote, true);
+                return refusal(code, lines.join("\n") + graphNote);
             }
             return text(formatResult(method, outcome.value, "param") + graphNote);
         },
@@ -175,7 +181,7 @@ function answerTool(state: QaToolState): QaToolCore {
         async run(args) {
             const check = validateAnswer(args, state.ledger);
             if (!check.ok) {
-                return text(`答案没有通过校验，改了再交：\n${check.problems.map(problem => `- ${problem}`).join("\n")}`, true);
+                return refusal("answer_rejected", `答案没有通过校验，改了再交：\n${check.problems.map(problem => `- ${problem}`).join("\n")}`);
             }
             state.answer = check.answer;
             return text("已交卷");
@@ -227,7 +233,7 @@ export function storyQaTools(state: QaToolState, features: BookFeatures, answer:
             return {
                 async execute(args): Promise<KernelToolResult> {
                     const outcome = await core.run({...args});
-                    return {text: outcome.text, status: outcome.error ? "error" : "ok"};
+                    return {text: outcome.text, status: outcome.error ? "error" : "ok", ...(outcome.code === undefined ? {} : {details: {code: outcome.code}})};
                 },
             };
         },

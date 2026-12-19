@@ -43,7 +43,7 @@ export {BUILTIN_STATUS_ITEMS, collapsedItems, moveStatusItem, resolveStatusLine,
 export type {ResolvedStatusItem, StatusLineItem, StatusLineSetting, StatusLineSide, StatusLineSlot, StatusLineWidth} from "./status-line";
 export type {AgentContextPatch} from "./context";
 export {createKernelTranscript, NOTICE_SUMMARY_CHARS} from "./kernel-transcript";
-export type {KernelAnchor, KernelApproval, KernelIssuer, KernelMeta, KernelNotice, KernelPending, KernelQueued, KernelRun, KernelTranscript, KernelTranscriptOptions, KernelTranscriptProblem, KernelUsage} from "./kernel-transcript";
+export type {KernelAnchor, KernelApproval, KernelIssuer, KernelMeta, KernelNotice, KernelPending, KernelQueued, KernelRun, KernelToolFailure, KernelTranscript, KernelTranscriptOptions, KernelTranscriptProblem, KernelUsage} from "./kernel-transcript";
 export {catalogRef, providerSelectable} from "./model-catalog";
 export type {CatalogAccess, CatalogModelView, CatalogProviderView} from "./model-catalog";
 export {graphEdgePath, graphPosition, graphSize, SESSION_TREE_GRAPH_LIMIT, SESSION_TREE_NODE_SIZE, sessionTreeGraph, sessionTreeRows} from "./session-tree";

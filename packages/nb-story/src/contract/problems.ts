@@ -397,6 +397,19 @@ export function failureText(failure: {readonly code: string; readonly problem?: 
     return Object.hasOwn(CODE_TEXT, failure.code) ? CODE_TEXT[failure.code as ProblemCode] : `没有完成，原因不明（${failure.code}）`;
 }
 
+/** `read` 到了这一问的章数上限：问答工具写进 `details.code`，网页据此不把它当成读过（docs/specs/story/qa.md 输出 5）。 */
+export const CHAPTER_LIMIT = "chapter_limit";
+
+/**
+ * 问答一轮失败的说明。问答记录里的 `message` 是诊断原文（早先版本写的是中文句子），所以按码与归类取文字，原文跟在括号里；
+ * 早先版本没有归类的也照读。
+ */
+export function turnFailureText(error: {readonly code?: string | undefined; readonly kind?: string | undefined; readonly message: string}): string {
+    if (error.code === "no_answer") return "模型停下时既没有交卷，也没有文字回复";
+    const what = (error.kind !== undefined && Object.hasOwn(MODEL_FAILURE_TEXT, error.kind) ? MODEL_FAILURE_TEXT[error.kind] : undefined) ?? "这一轮失败了";
+    return error.message === "" ? what : `${what}（${error.message}）`;
+}
+
 /** 存下来的失败（抽取的状态文件）：早先版本写的没有问题名，`message` 就是给用户的中文，原样返回。 */
 export function storedFailureText(failure: {readonly code: string; readonly message: string; readonly problem?: string | undefined; readonly params?: unknown}): string {
     return failure.problem === undefined ? failure.message : failureText(failure);

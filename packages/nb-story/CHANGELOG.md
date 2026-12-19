@@ -13,8 +13,11 @@
 - `--json` 与 HTTP 接口的失败里，`message` 从中文改成英文诊断；`code` 不变，脚本请按 `code` 分支。命令行给人看的说明仍是中文。HTTP 的失败另带 `problem` 与 `params`，说明是哪一种情形。
 - `./contract` 里 `config.get` 的 `problem`、`ingest.preview` 的 `modelProblem` 从字符串改成 `{code, message, problem, params}`，`config.test` 的 `error` 与 `ingest.status` 失败停下的原因也多了这几项。
 
+- 问答记录与 `nbstory ask --json` 里，失败一轮的 `message` 从中文改成英文诊断；`code` 与 `kind` 不变。早先写下的记录照样能读。终端与网页给人看的说明仍是中文，诊断原文跟在括号里。
+
 ### 新增
 
+- 问答工具没做成时，会话日志里工具结果的 `details.code` 写明原因（查询的码、`invalid_params`、`answer_rejected`；到了章数上限是 `chapter_limit`）。
 - `nbstory qa migrate [--book <书>] [--apply] [--json]`：把升级前的问答日志转换成新格式，让网页上能看过程；缺省只预演，`--apply` 才写入，原日志先备份到书目录 `qa/legacy-logs/`。转换后的对话仍只能查看。
 
 ### 改动
