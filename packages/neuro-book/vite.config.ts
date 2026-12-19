@@ -59,6 +59,8 @@ export default defineConfig({
             "@vueuse/core",
             "clsx",
             "tailwind-merge",
+            "@internationalized/date",
+            "diff",
             // JsonViewer、MarkdownView
             "json-editor-vue",
             "vanilla-jsoneditor",
@@ -69,6 +71,9 @@ export default defineConfig({
             "typebox",
             "typebox/value",
             "typebox/compile",
+            "typebox/schema",
+            // Markdown 的语言、字数与条目正文解字符引用。
+            "entities",
             // 窗口读第三方插件的清单、判断插件版本范围（`nbook/plugin-platform/shared/versions`）；它是 CommonJS，不预构建在浏览器里加载不了。
             "semver",
             // 页面引擎（@notnotype/nb-page-agent，nbook.page-agent 的浮层）算可访问名用它。
