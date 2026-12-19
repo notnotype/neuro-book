@@ -531,17 +531,19 @@ function barSeamOf(id: string): "start" | "end" | undefined {
 function shapeOf(id: string): GridLeafShape | undefined {
     const edges = cardOf(id);
     if (edges === undefined || PLAIN.has(id)) return undefined;
-    // 连软边一起裁：角的圆心不变，半径跟着大一圈。
+    // 外框连软边一起裁：角的圆心不变，半径跟着大一圈。内容只到卡片的边，不盖住软边。
+    const content = {inset: insetsOf(edges), radius: cornersOf(edges)};
     const inset = insetsOf(edges, cardOutline);
     const [topLeft, topRight, bottomRight, bottomLeft] = cornersOf(edges).map((corner) => (corner === ROUND ? `calc(${ROUND} + var(--shell-island-line-width, 0px))` : corner)) as [string, string, string, string];
     const radius = [topLeft, topRight, bottomRight, bottomLeft] as const;
     const bar = capLeaves.value.get(id);
     const barCard = bar === undefined ? undefined : cardOf(bar.leaf);
-    if (bar === undefined || barCard === undefined) return {inset, radius};
+    if (bar === undefined || barCard === undefined) return {inset, radius, content};
     const reach = `calc(-1 * (${ROUND} + ${cardInset(barCard[barFacing(bar)], "inline")}))`;
     return {
         inset: bar.side === "start" ? [inset[0], inset[1], inset[2], reach] : [inset[0], reach, inset[2], inset[3]],
         radius,
+        content,
         fill: "var(--skin-activitybar-surface, var(--shell-tool-surface, var(--panel-surface)))",
     };
 }

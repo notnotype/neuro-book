@@ -375,7 +375,7 @@ function viewHeadOf(panelId: string): PanelViewHead | null {
 /* 卡片主题的几个变量写在这里：看缝、圆角、相连，不依赖某个具体主题。 */
 .workbench-surface-fixture--cards .workbench-surface-fixture__stage {
     --shell-gap: 8px;
-    --shell-gap-block: 4px;
+    --shell-gap-block: 0px;
     --shell-island-line-width: 1px;
     --shell-island-shadow: 0 0 0 1px var(--divider), 0 1px 4px rgb(0 0 0 / 0.2);
     --shell-card-radius: 10px;
