@@ -167,6 +167,8 @@ describe("片段设置页", () => {
         const {world, wrapper, layer} = await openPage();
         await wrapper.find("[data-snippets-editor] > button").trigger("click");
         await waitUntil("用户层先有四条", async () => (await namesIn(world.userFile))?.length === 4);
+        // 文件写好不等于页面换好：新的值由设置服务推回来，页面要晚一步才有第四条。
+        await waitUntil("页面也有四条", () => wrapper.findAll("[data-snippet]").length === 4);
 
         // 切换标签：设置窗口不重建页面，只是 `context.layer` 变了。
         layer.value = "project";
