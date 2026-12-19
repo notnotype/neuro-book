@@ -15,7 +15,7 @@ updated: 2026-12-19
 
 ## 当前状态
 
-实现、Spec、组件文档与变更记录已写完，审查意见已处理，在重跑类型检查、单测与 e2e。
+实现、Spec、组件文档与变更记录已写完，审查意见已处理。单测已过，类型检查与 e2e 在重跑，见“验证”。
 
 ## 审查
 
@@ -42,14 +42,16 @@ updated: 2026-12-19
 
 - 从代码推断、没有实跑：资源管理器里标为过期的目录展开后如果列不出，会一直重试。改动前就有，本 Task 只让诊断不重复记，没有改树的时序，建议另立一条修。
 
+## 验证
+
+日志在 `/tmp/w31/t06n/`：
+
+- 单测：`src/plugins/{editor,explorer,files,markdown}` 与 `src/web` 共 952 条，首轮 1 条没过，是 `documents.test.ts` 的断言没跟上保存结果新增的 `reason`；已改，所在文件重跑通过。组件测试 269 条全过。
+- `src/architecture.test.ts` 有 1 条原有失败（`projects/web/shelf-page.ts`），没有本 Task 的文件。
+- 类型检查首轮 3 处报错，都在测试里：`MarkdownMenus.dom.test.ts` 两处（找图失败的类型缺 `code`）、`media.test.ts` 一处（读了已去掉的 `detail`）。已改（`af7eb3645`），两个文件的用例重跑通过；类型检查本身在重跑，日志 `tc4.log`。
+- e2e 首轮因单测没过没有启动，**还没有任何结果**；已排队，日志 `e2e.log`，8 个文件：`editor-area`、`editor-autosave`、`editor-types`、`editor-code-menu`、`files-explorer`、`lab-editor`、`desktop-close`、`text-selection`，失败 6 条即停。
+
 ## 下一步
 
-2026-12-19 因额度暂停，代码先提交在临时分支 `notnotype/w31-t06-scratch`（基于 t08 的提交），**类型检查、完整单测与 e2e 还没有结果**。审查修正之后已看到通过的：资源管理器全部单测与组件测试，编辑器、Markdown 菜单的组件测试；编辑器的 `area`、`status-items`、`window-close`、`locales`、`save-outcome`，`files.test`，`media.test`。
-
-暂停时仍在本机排队或运行，日志都在 `/tmp/w31/t06n/`：
-
-- 类型检查：`tc3.log`。
-- 单测（脚本 `unit.sh`）：`bun.log`、`vitest.log`。
-- 单测没有新失败时自动接 e2e（脚本 `e2e.sh`）：`e2e.log`，8 个文件：`editor-area`、`editor-autosave`、`editor-types`、`editor-code-menu`、`files-explorer`、`lab-editor`、`desktop-close`、`text-selection`。
-
-续跑：等 [t09](../t09-agent-qa-failures/README.md) 收尾后，看这三份日志，修失败项并只重跑失败过的（拿不准是不是原有失败时，在对照检出 `w31-baseline` 上跑同一条）；写“验证”一节，`status` 改 `done`，再把本分支的提交挑回 `notnotype/w31-failure-migration`。
+1. 看 `tc4.log` 与 `e2e.log`，修失败项并只重跑失败过的；拿不准是不是原有失败时，在对照检出 `w31-baseline` 上跑同一条。
+2. 结果补进“验证”，`status` 改 `done`，等 [t09](../t09-agent-qa-failures/README.md) 收尾后把本分支的提交挑回 `notnotype/w31-failure-migration`。
