@@ -762,12 +762,14 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
             return rows;
         };
 
+        /** 活动栏右沿那 1px 是相连处的短线，正在淡出或淡入（输出 19），不要求和卡片底同色。`row` 从右沿往左 6px 处起，逐像素往右。 */
+        const onSeam = (index: number): boolean => index === 5 || index === 6;
         // 隐藏：活动栏一开始就是断开的样子（右边留半缝、角是圆的），但它的角和半缝被侧栏伸过来的那一截盖着，看到的是一张卡片；
         // 侧栏右上角一直是圆的，跟着右沿往左走。
         const hiding = await sample([0.04, 0.12, 0.3, 0.6, 0.95]);
         for (const row of hiding) {
             expect(near(row.capCorner, ground)).toBe(true);
-            for (const pixel of row.row) expect(near(pixel, surface)).toBe(true);
+            for (const [index, pixel] of row.row.entries()) if (!onSeam(index)) expect(near(pixel, surface), `宽 ${String(row.width)} 时，活动栏右沿往右 ${String(index - 6)}px 处是 ${String(pixel)}，卡片底 ${String(surface)}`).toBe(true);
             if (row.width >= 20) {
                 expect(near(row.barCorner, surface)).toBe(true);
                 expect(near(row.gap, surface)).toBe(true);
@@ -789,7 +791,7 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         const showing = await sample([0.04, 0.12, 0.3, 0.6, 0.95]);
         for (const row of showing) {
             expect(near(row.capCorner, ground)).toBe(true);
-            for (const pixel of row.row) expect(near(pixel, surface)).toBe(true);
+            for (const [index, pixel] of row.row.entries()) if (!onSeam(index)) expect(near(pixel, surface), `宽 ${String(row.width)} 时，活动栏右沿往右 ${String(index - 6)}px 处是 ${String(pixel)}，卡片底 ${String(surface)}`).toBe(true);
             if (row.width >= 20) {
                 expect(near(row.barCorner, surface)).toBe(true);
                 expect(near(row.gap, surface)).toBe(true);
@@ -1061,7 +1063,7 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         for (const fraction of [0.3, 0.7]) {
             const at = await pauseAt(fraction);
             expect(at.upper!).toBeGreaterThan(before.upper!);
-            expect(at.out - at.in).toBeCloseTo(step, 0);
+            expect(at.out - at.in, JSON.stringify({fraction, step, before, at})).toBeCloseTo(step, 0);
             expect(at.cap).toBeNull();
         }
         await finish();
@@ -1142,7 +1144,7 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         for (const fraction of [0.3, 0.7]) {
             const at = await railSliceAt(page, fraction, duration, conversation);
             expect(at.tracked!.top).toBeGreaterThan(before.tracked!.top);
-            expect(at.out - at.in).toBeCloseTo(step, 0);
+            expect(at.out - at.in, JSON.stringify({fraction, step, before, at})).toBeCloseTo(step, 0);
         }
         await finishAnimations(page);
         await expect(page.locator("[data-workbench-surface] [data-swap]")).toHaveCount(0);
@@ -1350,7 +1352,7 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         });
         /** 点一下开关，逐帧量这一节的外框与内容体，直到网格的过渡结束。只记外框还在、内容看得见的帧。 */
         const film = () => page.evaluate(async (target) => {
-            const rows: Array<{frameTop: number; frameBottom: number; frameHeight: number; bodyTop: number; stripBottom: number | null; shrinking: boolean; bottomGapHit: boolean}> = [];
+            const rows: Array<{frameTop: number; frameBottom: number; frameHeight: number; bodyTop: number; stripBottom: number | null; shrinking: boolean; padBottom: number; bottomLineCovered: boolean}> = [];
             document.querySelector<HTMLElement>('[data-titlebar-layout="panel"]')!.click();
             for (let frame = 0; frame < 90; frame += 1) {
                 await new Promise((resolve) => requestAnimationFrame(resolve));
@@ -1359,12 +1361,12 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
                 if (frameEl !== null && content !== null && getComputedStyle(content).visibility === "visible") {
                     const rect = frameEl.getBoundingClientRect();
                     const body = content.querySelector(":scope > .nb-grid-content__body")!.getBoundingClientRect();
-                    // 卡片下边的缝里那一点不属于这块叶（裁切也挡命中）：按外框的直角矩形裁时，内容一直画到外框的下边，缝没了、两个下角是尖的。
+                    // 卡片下边留给软边的那 1px 里没有内容（岛底紧接状态栏，没有另外的缝）：按外框的直角矩形裁时，内容一直画到外框的下边，盖住软边，两个下角是尖的。
                     const padBottom = Number.parseFloat(getComputedStyle(frameEl.querySelector<HTMLElement>("[data-shell-card]")!.parentElement!).paddingBottom);
                     const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.bottom - padBottom / 2);
-                    const bottomGapHit = hit !== null && (frameEl.contains(hit) || hit.closest(`[data-content-leaf="${target.leaf}"]`) !== null);
+                    const bottomLineCovered = hit !== null && content.querySelector(".workbench-surface__content-clip")!.contains(hit);
                     const strip = document.querySelector('[data-workbench-surface] > [data-grid-scope] > [data-leaf="strip:panel"]')?.getBoundingClientRect() ?? null;
-                    rows.push({frameTop: rect.top, frameBottom: rect.bottom, frameHeight: rect.height, bodyTop: body.top, stripBottom: strip === null ? null : strip.bottom, shrinking: frameEl.hasAttribute("inert"), bottomGapHit});
+                    rows.push({frameTop: rect.top, frameBottom: rect.bottom, frameHeight: rect.height, bodyTop: body.top, stripBottom: strip === null ? null : strip.bottom, shrinking: frameEl.hasAttribute("inert"), padBottom, bottomLineCovered});
                 }
                 if (frame > 2 && document.querySelector("[data-workbench-surface] [data-moving]") === null) break;
             }
@@ -1396,12 +1398,12 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
         await expect(moving).toHaveCount(0);
         await shrunk(page, target.leaf);
 
-        // 显示：从底边长上来。下边的缝一直在。
+        // 显示：从底边长上来。下边的软边一直露着。
         const showing = await film();
         const final = showing.at(-1)!.frameHeight;
         expect(showing.some((row) => row.frameHeight > 20 && row.frameHeight < final - 20)).toBe(true);
         expectSliding(showing);
-        for (const row of showing.filter((row) => row.frameHeight > 20 && row.frameHeight < final - 1)) expect(row.bottomGapHit).toBe(false);
+        for (const row of showing.filter((row) => row.frameHeight > 20 && row.frameHeight < final - 1)) expect({padBottom: row.padBottom, covered: row.bottomLineCovered}).toEqual({padBottom: 1, covered: false});
     });
 
     test("隐藏侧栏时缩回去的那段：焦点在侧栏里马上交出去；缩到一半又显示、长到一半又隐藏都停在对的样子，不留残影；减少动态效果时同一帧就没了（ui/nested-grid 输出 47、48、59）", async ({page}) => {

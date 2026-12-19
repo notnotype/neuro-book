@@ -1010,11 +1010,11 @@ test.describe("产品页：测试插件贡献的视图", () => {
                 return result;
             };
             return [
-                ...read(".workbench-tool-strip", {"background-color": "--panel-surface"}),
-                ...read(".workbench-tool-strip__item--active", {"color": "--accent-text"}),
+                ...read(".workbench-tool-strip", {"background-color": "--shell-tool-surface"}),
+                ...read(".workbench-tool-strip__item--active", {"color": "--text-main"}),
                 // 按下的底色是条目区里一个独立的块（输出 22）。
-                ...read("[data-tool-indicator]", {"background-color": "--bg-hover"}),
-                ...read(`[data-shell-card="${CSS.escape(side)}"]`, {"background-color": "--panel-surface"}),
+                ...read("[data-tool-indicator]", {"background-color": "--workbench-wash-selected"}),
+                ...read(`[data-shell-card="${CSS.escape(side)}"]`, {"background-color": "--shell-tool-surface"}),
             ].filter((item) => item.own !== item.token);
         }, side);
         await expect.poll(mismatches).toEqual([]);
@@ -1065,11 +1065,12 @@ test.describe("产品页：测试插件贡献的视图", () => {
         expect(nbook.editorRadius).toBe("12px");
         expect(nbook.activityCorners).toEqual(["12px", "0px"]);
         expect(nbook.sidebarCorners).toEqual(["0px", "12px"]);
-        expect(nbook.activitybar.left).toBeCloseTo(8, 0);
+        // 缝 8，加上画在卡片外面的 1px 软边；岛顶与标题栏之间只有这 1px。
+        expect(nbook.activitybar.left).toBeCloseTo(9, 0);
         expect(nbook.activitybar.width).toBeCloseTo(48, 0);
-        expect(nbook.activitybar.top - nbook.titlebarBottom).toBeCloseTo(0, 0);
+        expect(nbook.activitybar.top - nbook.titlebarBottom).toBeCloseTo(1, 0);
         expect(nbook.sidebar.left).toBeCloseTo(nbook.activitybar.right, 1);
-        expect(nbook.editor.left - nbook.sidebar.right).toBeCloseTo(8, 0);
+        expect(nbook.editor.left - nbook.sidebar.right).toBeCloseTo(10, 0);
         expect(nbook.joinLine).toBe(nbook.divider);
         expect(nbook.titlebarLine).toBe("rgba(0, 0, 0, 0)");
         expect(nbook.seams).toEqual(["rgba(0, 0, 0, 0)"]);
@@ -1177,7 +1178,8 @@ test.describe("产品页：测试插件贡献的视图", () => {
         try {
             await writeFile(settings, JSON.stringify({"nbook.workbench/theme": "macos"}));
             await expect(page.locator("html")).toHaveAttribute("data-nb-theme", "macos");
-            await page.mouse.move(vertical.x, (await sidebarLine.boundingBox())!.y + 160);
+            // 平铺主题没有缝，边界比岛的时候靠左：重新量。
+            await page.mouse.move((await centre(sidebarLine)).x, (await sidebarLine.boundingBox())!.y + 160);
             await expect(sidebarLine).toHaveAttribute("data-sash-revealed", "true");
             const macos = await lineOf(sidebarLine);
             expect(macos.ends).toEqual(["0px", "0px"]);
