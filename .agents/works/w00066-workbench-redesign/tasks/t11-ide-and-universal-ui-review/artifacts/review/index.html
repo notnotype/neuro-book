@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>IDE 工作台与动画评审 · 第 5 轮（v5）</title>
+<title>主工作台整体首页风格 · 第 6 轮（v6）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
@@ -19,7 +19,10 @@
   .btn { border: 1px solid var(--divider, rgba(0,0,0,.16)); background: transparent; color: inherit; border-radius: 8px; padding: 7px 14px; font-size: 13px; cursor: pointer; }
   .btn[data-active="true"] { background: var(--text-main, #222); color: var(--bg-panel, #fff); border-color: transparent; }
   .note { width: 100%; box-sizing: border-box; margin-top: 12px; padding: 10px 12px; font: inherit; font-size: 14px; color: inherit; background: transparent; border: 1px solid var(--divider, rgba(0,0,0,.16)); border-radius: 8px; resize: vertical; }
-  .hide { display: none; }
+  /* 没选中的原型也保留尺寸：宽度为 0 时加载，它们会自己收起两侧栏 */
+  .panes { display: grid; }
+  .panes > * { grid-area: 1 / 1; min-width: 0; }
+  .panes > .hide { visibility: hidden; }
   .shot { border: 0; padding: 0; background: none; cursor: zoom-in; border-radius: 10px; overflow: hidden; }
   .shot img { display: block; width: 100%; aspect-ratio: 16/10; object-fit: cover; }
   #zoom { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; padding: 24px; background: rgba(10,10,10,.86); cursor: zoom-out; }
@@ -30,78 +33,36 @@
 </head>
 <body data-nbdev-ui="custom">
 <main class="max-w-[1440px] mx-auto px-5 py-7 space-y-7">
-  <header>
-    <h1 class="text-2xl font-semibold">IDE 工作台与动画评审 · 第 5 轮</h1>
-    <p class="text-sm mt-1 opacity-70">先点界面，再开“动画评审”逐条重放，可以慢放、暂停、逐帧。</p>
-  </header>
-
-  <section class="panel">
-    <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-      <div class="flex flex-wrap gap-2">
-        <button type="button" class="btn" data-tab="1" data-active="true" onclick="show('1')" data-nbdev-skip>席位 1</button>
-        <button type="button" class="btn" data-tab="2" data-active="false" onclick="show('2')" data-nbdev-skip>席位 2</button>
-        <button type="button" class="btn" data-tab="3" data-active="false" onclick="show('3')" data-nbdev-skip>席位 3</button>
-      </div>
-      <p class="text-sm opacity-70" id="tip"></p>
-      <button type="button" class="btn" onclick="full()" data-nbdev-skip>全屏试玩</button>
-    </div>
-    <div data-pane="1"><div data-nbdev-embed="r5/1/r5-concept-1.html" data-height="820"></div></div>
-    <div data-pane="2" class="hide"><div data-nbdev-embed="r5/2/r5-concept-2.html" data-height="820"></div></div>
-    <div data-pane="3" class="hide"><div data-nbdev-embed="r5/3/r5-concept-3.html" data-height="820"></div></div>
-  </section>
-
-  <section class="grid grid-cols-3 gap-3" id="shots" aria-label="亮色、设置、对话框对照"></section>
-
+  <header><h1 class="text-2xl font-semibold">主工作台整体首页风格 · 第 6 轮</h1><p class="text-sm mt-1 opacity-70">按你勾的 2、10、11、28 号出的三版。右上角切“写作 / IDE”和深浅。</p></header>
+  <section class="panel"><div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3"><div class="flex flex-wrap gap-2"><button type="button" class="btn" data-tab="1" data-active="true" onclick="show('1')" data-nbdev-skip>席位 1</button><button type="button" class="btn" data-tab="2" data-active="false" onclick="show('2')" data-nbdev-skip>席位 2</button><button type="button" class="btn" data-tab="3" data-active="false" onclick="show('3')" data-nbdev-skip>席位 3</button></div><p class="text-sm opacity-70" id="tip"></p><button type="button" class="btn" onclick="full()" data-nbdev-skip>全屏试玩</button></div><div class="panes"><div data-pane="1"><div data-nbdev-embed="r6/1/r6-concept-1.html" data-height="820"></div></div><div data-pane="2" class=hide><div data-nbdev-embed="r6/2/r6-concept-2.html" data-height="820"></div></div><div data-pane="3" class=hide><div data-nbdev-embed="r6/3/r6-concept-3.html" data-height="820"></div></div></div></section>
+  <section class="grid grid-cols-2 gap-3" id="shots" aria-label="深色对照"></section>
   <div class="line"></div>
-
-  <section data-nbdev-question="t11-r5-direction" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">整体选哪一版做底？</h2>
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-      <button type="button" class="card" data-nbdev-option="seat-1" data-nbdev-label="席位 1" onclick="pick(this)"><img src="r5/1/shots/dark.webp" alt="席位 1 深色主界面" /><span>席位 1</span></button>
-      <button type="button" class="card" data-nbdev-option="seat-2" data-nbdev-label="席位 2" onclick="pick(this)"><img src="r5/2/shots/dark.webp" alt="席位 2 深色主界面" /><span>席位 2</span></button>
-      <button type="button" class="card" data-nbdev-option="seat-3" data-nbdev-label="席位 3" onclick="pick(this)"><img src="r5/3/shots/dark.webp" alt="席位 3 深色主界面" /><span>席位 3</span></button>
-      <button type="button" class="card" data-nbdev-option="mix" data-nbdev-label="混着取，写在下面" onclick="pick(this)"><span>混着取，写在下面</span></button>
-      <button type="button" class="card" data-nbdev-option="redo" data-nbdev-label="都不合适，写在下面" onclick="pick(this)"><span>都不合适，写在下面</span></button>
-    </div>
-    <textarea class="note" rows="3" aria-label="整体意见" placeholder="配色、线条、标签、设置、对话框，喜欢或不喜欢哪里" oninput="note('t11-r5-direction', this.value)"></textarea>
-  </section>
-
-  <section data-nbdev-question="t11-r5-motion" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">动画选哪一版做底？</h2>
-    <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
-      <button type="button" class="card" data-nbdev-option="seat-1" data-nbdev-label="席位 1" onclick="pick(this)"><span>席位 1</span></button>
-      <button type="button" class="card" data-nbdev-option="seat-2" data-nbdev-label="席位 2" onclick="pick(this)"><span>席位 2</span></button>
-      <button type="button" class="card" data-nbdev-option="seat-3" data-nbdev-label="席位 3" onclick="pick(this)"><span>席位 3</span></button>
-      <button type="button" class="card" data-nbdev-option="mix" data-nbdev-label="按条目混着取，写在下面" onclick="pick(this)"><span>按条目混着取</span></button>
-      <button type="button" class="card" data-nbdev-option="redo" data-nbdev-label="都不合适，写在下面" onclick="pick(this)"><span>都不合适</span></button>
-    </div>
-    <textarea class="note" rows="3" aria-label="动画意见" placeholder="哪一条要改：太快、太慢、太花，或者还缺哪个状态" oninput="note('t11-r5-motion', this.value)"></textarea>
-  </section>
+  <section data-nbdev-question="t11-r6-direction" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">整体首页风格选哪一版？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3"><button type="button" class="card" data-nbdev-option="seat-1" data-nbdev-label="席位 1" onclick="pick(this)"><img src="r6/1/shots/ide-light.webp" alt="席位 1 IDE 亮色" /><img src="r6/1/shots/writing-light.webp" alt="席位 1 写作场景亮色" /><span>席位 1</span></button><button type="button" class="card" data-nbdev-option="seat-2" data-nbdev-label="席位 2" onclick="pick(this)"><img src="r6/2/shots/ide-light.webp" alt="席位 2 IDE 亮色" /><img src="r6/2/shots/writing-light.webp" alt="席位 2 写作场景亮色" /><span>席位 2</span></button><button type="button" class="card" data-nbdev-option="seat-3" data-nbdev-label="席位 3" onclick="pick(this)"><img src="r6/3/shots/ide-light.webp" alt="席位 3 IDE 亮色" /><img src="r6/3/shots/writing-light.webp" alt="席位 3 写作场景亮色" /><span>席位 3</span></button><button type="button" class="card" data-nbdev-option="mix" data-nbdev-label="混着取，写在下面" onclick="pick(this)"><span>混着取，写在下面</span></button><button type="button" class="card" data-nbdev-option="redo" data-nbdev-label="都不合适，写在下面" onclick="pick(this)"><span>都不合适，写在下面</span></button></div>
+    <textarea class="note" rows="3" aria-label="风格意见" placeholder="配色、标签、目录、稿纸、疏密，喜欢或不喜欢哪里" oninput="note('t11-r6-direction', this.value)"></textarea></section>
+  <section data-nbdev-question="t11-r6-next" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">选完之后怎么走？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3"><button type="button" class="card" data-nbdev-option="impl" data-nbdev-label="直接在真机上做" onclick="pick(this)"><span>直接在真机上做</span></button><button type="button" class="card" data-nbdev-option="polish" data-nbdev-label="先按意见改一版终稿，看过再上真机" onclick="pick(this)"><span>先按意见改一版终稿，看过再上真机</span></button><button type="button" class="card" data-nbdev-option="again" data-nbdev-label="再出一轮对比" onclick="pick(this)"><span>再出一轮对比</span></button></div></section>
 </main>
 
 <div id="zoom" role="dialog" aria-label="放大图" onclick="this.classList.remove('open')"><img src="" alt="" /></div>
 
 <script>
-const TIP = {
-  '1': '“动效评审”在底部状态栏中间',
-  '2': '“动画评审”在底部状态栏右侧',
-  '3': '“动画评审”在底部状态栏中间'
-};
+const TIP = { '1': '底稿：2 号', '2': '底稿：10、11 号', '3': '底稿：28 号' };
 let cur = '1';
 function show(id) {
   cur = id;
   document.querySelectorAll('[data-tab]').forEach(b => { b.dataset.active = String(b.dataset.tab === id); });
   document.querySelectorAll('[data-pane]').forEach(p => p.classList.toggle('hide', p.dataset.pane !== id));
   document.getElementById('tip').textContent = TIP[id];
-  document.getElementById('shots').innerHTML = [['light', '亮色'], ['settings', '设置'], ['dialog', '导出对话框']].map(([f, t]) =>
-    `<button type="button" class="shot" data-nbdev-skip onclick="zoom(this)"><img src="r5/${id}/shots/${f}.webp" alt="席位 ${id} ${t}" /></button>`).join('');
+  document.getElementById('shots').innerHTML = [['ide-dark', 'IDE 深色'], ['writing-dark', '写作场景深色']].map(([f, t]) =>
+    `<button type="button" class="shot" data-nbdev-skip onclick="zoom(this)"><img src="r6/${id}/shots/${f}.webp" alt="席位 ${id} ${t}" /></button>`).join('');
 }
 function zoom(b) {
   const from = b.querySelector('img'), z = document.getElementById('zoom'), to = z.querySelector('img');
   to.src = from.src; to.alt = from.alt; z.classList.add('open');
 }
 function full() {
-  const p = `r5/${cur}/r5-concept-${cur}.html`, t = `第 5 轮 · 席位 ${cur}`;
+  const p = `r6/${cur}/r6-concept-${cur}.html`, t = `第 6 轮 · 席位 ${cur}`;
   if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
   else window.open(p, '_blank');
 }
@@ -125,7 +86,7 @@ window.addEventListener('DOMContentLoaded', () => {
   if (window.nbdev.context) syncTheme(window.nbdev.context.theme);
   if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
   if (window.nbdev.draft && window.nbdev.draft.onChange) window.nbdev.draft.onChange(s => {
-    if (s && s.answers) ['t11-r5-direction', 't11-r5-motion'].forEach(q => paint(q, s.answers[q]));
+    if (s && s.answers) ['t11-r6-direction', 't11-r6-next'].forEach(q => paint(q, s.answers[q]));
   });
 });
 </script>

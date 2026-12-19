@@ -1,0 +1,360 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t11-ide-and-universal-ui-review",
+    "artifactId": "review",
+    "version": 6,
+    "supersedes": 5,
+    "action": "publish",
+    "kind": "review",
+    "title": "主工作台整体首页风格 · 第 6 轮（3 版）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "d967ab9109d48fc64dd6e6f9996c024f2fd58a4f071f6d08c0fd85c0e3ec9409",
+    "files": [
+        "index.html",
+        "r1/a/option-a-floating-atelier.html",
+        "r1/a/shots/01-ide-xuanzhi.webp",
+        "r1/a/shots/02-settings-forms.webp",
+        "r1/a/shots/03-dialog-export.webp",
+        "r1/a/shots/04-dialog-confirm.webp",
+        "r1/a/shots/05-ide-zhimoye-dark.webp",
+        "r1/b/option-b-swiss-minimal.html",
+        "r1/b/shots/01-ide-xuanzhi.webp",
+        "r1/b/shots/02-settings-forms.webp",
+        "r1/b/shots/03-dialog-export.webp",
+        "r1/b/shots/04-dialog-confirm.webp",
+        "r1/b/shots/05-ide-zhimoye-dark.webp",
+        "r1/c/option-c-editorial-folio.html",
+        "r1/c/shots/01-ide-xuanzhi.webp",
+        "r1/c/shots/02-settings-forms.webp",
+        "r1/c/shots/03-dialog-export.webp",
+        "r1/c/shots/04-dialog-confirm.webp",
+        "r1/c/shots/05-ide-zhimoye-dark.webp",
+        "r2/a2/option-a2-grounded-atelier.html",
+        "r2/a2/shots/01-ide-xuanzhi.webp",
+        "r2/a2/shots/02-settings-forms.webp",
+        "r2/a2/shots/03-dialog-export.webp",
+        "r2/a2/shots/04-dialog-confirm.webp",
+        "r2/a2/shots/05-ide-zhimoye-dark.webp",
+        "r2/d/option-d-grounded-floating-shell.html",
+        "r2/d/shots/01-ide-xuanzhi.webp",
+        "r2/d/shots/02-settings-forms.webp",
+        "r2/d/shots/03-dialog-export.webp",
+        "r2/d/shots/04-dialog-confirm.webp",
+        "r2/d/shots/05-ide-zhimoye-dark.webp",
+        "r2/e/option-e-grounded-warm-craft.html",
+        "r2/e/shots/01-ide-xuanzhi.webp",
+        "r2/e/shots/02-settings-forms.webp",
+        "r2/e/shots/03-dialog-export.webp",
+        "r2/e/shots/04-dialog-confirm.webp",
+        "r2/e/shots/05-ide-zhimoye-dark.webp",
+        "r3/1/r3-concept-1.html",
+        "r3/1/shots/01-ide-light.webp",
+        "r3/1/shots/02-bot-interaction.webp",
+        "r3/1/shots/03-settings-forms.webp",
+        "r3/1/shots/04-dialogs.webp",
+        "r3/1/shots/05-ide-dark.webp",
+        "r3/2/r3-concept-2.html",
+        "r3/2/shots/01-ide-light.webp",
+        "r3/2/shots/02-bot-interaction.webp",
+        "r3/2/shots/03-settings-forms.webp",
+        "r3/2/shots/04-dialogs.webp",
+        "r3/2/shots/05-ide-dark.webp",
+        "r3/3/r3-concept-3.html",
+        "r3/3/shots/01-ide-light.webp",
+        "r3/3/shots/02-bot-interaction.webp",
+        "r3/3/shots/03-settings-forms.webp",
+        "r3/3/shots/04-dialogs.webp",
+        "r3/3/shots/05-ide-dark.webp",
+        "r4/r4-ide-grounded-final.html",
+        "r4/shots/01-ide-bot-container.webp",
+        "r4/shots/02-ide-story-container.webp",
+        "r4/shots/03-settings-forms.webp",
+        "r4/shots/04-dialogs.webp",
+        "r4/shots/05-ide-zhimoye-dark.webp",
+        "r5/1/r5-concept-1.html",
+        "r5/1/report.md",
+        "r5/1/shots/dark.webp",
+        "r5/1/shots/dialog.webp",
+        "r5/1/shots/light.webp",
+        "r5/1/shots/settings.webp",
+        "r5/2/r5-concept-2.html",
+        "r5/2/report.md",
+        "r5/2/shots/dark.webp",
+        "r5/2/shots/dialog.webp",
+        "r5/2/shots/light.webp",
+        "r5/2/shots/settings.webp",
+        "r5/3/r5-concept-3.html",
+        "r5/3/report.md",
+        "r5/3/shots/dark.webp",
+        "r5/3/shots/dialog.webp",
+        "r5/3/shots/light.webp",
+        "r5/3/shots/settings.webp",
+        "r6/1/r6-concept-1.html",
+        "r6/1/report.md",
+        "r6/1/shots/ide-dark.webp",
+        "r6/1/shots/ide-light.webp",
+        "r6/1/shots/writing-dark.webp",
+        "r6/1/shots/writing-light.webp",
+        "r6/2/r6-concept-2.html",
+        "r6/2/report.md",
+        "r6/2/shots/ide-dark.webp",
+        "r6/2/shots/ide-light.webp",
+        "r6/2/shots/writing-dark.webp",
+        "r6/2/shots/writing-light.webp",
+        "r6/3/r6-concept-3.html",
+        "r6/3/report.md",
+        "r6/3/shots/ide-dark.webp",
+        "r6/3/shots/ide-light.webp",
+        "r6/3/shots/writing-dark.webp",
+        "r6/3/shots/writing-light.webp"
+    ],
+    "questions": [
+        {
+            "id": "t11-r1-ide-universal-pick",
+            "type": "single",
+            "label": "试玩完 3 套方案（IDE 主工作台 + 设置与表单 + 3 类对话框）后，主方向怎么定？",
+            "options": [
+                {
+                    "value": "pick-a",
+                    "label": "定案方案 A · 温润浮岛书斋（三浮岛 IDE + 圆角分组设置岛 + 柔光浮匣弹窗）"
+                },
+                {
+                    "value": "pick-b",
+                    "label": "定案方案 B · 极简瑞士编排（去盒三阶明度 IDE + 单列呼吸设置流 + 轻浮片弹窗）"
+                },
+                {
+                    "value": "pick-c",
+                    "label": "定案方案 C · 现代精装书案（左书脊 IDE + 带实时预览的三栏设置册 + 纸匣弹窗）"
+                },
+                {
+                    "value": "hybrid-v2",
+                    "label": "混搭融合（在下方备注心仪组合，先合出一版终稿或直接进真机实装）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t11-r2-grounded-pick",
+            "type": "single",
+            "label": "第 2 轮真机收敛评审（A-2 / D / E）全部可 1:1 落真机代码，选哪套作为最终实装基准？",
+            "options": [
+                {
+                    "value": "pick-d",
+                    "label": "定案方案 D · 1:1 贴真机紧凑悬浮设置窗，直接进 NeuroBook 真源码实装（推荐）"
+                },
+                {
+                    "value": "pick-a2",
+                    "label": "定案方案 A-2 · 原 A 真机收敛大浮窗设置 + 悬浮保存胶囊，直接进真源码实装"
+                },
+                {
+                    "value": "pick-e",
+                    "label": "定案方案 E · IDE 原生「偏好设置」Tab + 顶部实时稿纸样张，直接进真源码实装"
+                },
+                {
+                    "value": "tweak-r3",
+                    "label": "还要微调或微混搭（请在下方备注具体调整点）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "t11-r3-creative-pick",
+            "type": "single",
+            "label": "试玩完第 3 轮自由创意盲评（席位 1 / 2 / 3）后，对配色气质、Bot 去处与设置/弹窗怎么定夺？",
+            "options": [
+                {
+                    "value": "pick-r3-1",
+                    "label": "定案席位 1 · 松烟瓷 × 星璃三海拔伴写（稿底泊位 + 行内笺边 Diff + 浮舟/底栏）"
+                },
+                {
+                    "value": "pick-r3-2",
+                    "label": "定案席位 2 · 青瓷素笺 × 星璃三态案头浮笺（静默泊位/贴底/可拖拽浮窗 + 暖赭边注）"
+                },
+                {
+                    "value": "pick-r3-3",
+                    "label": "定案席位 3 · 天青玉笺 × 栖星锚定伴写（段落锚定 + 设置可配栖息位）"
+                },
+                {
+                    "value": "r3-hybrid-or-next",
+                    "label": "吸收亮点组合落地 / 再调整（见下方备注）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 3,
+            "outcome": null
+        },
+        {
+            "id": "t11-r4-final-signoff",
+            "type": "single",
+            "label": "试玩完 R4 终极融合定稿后，是否锁定这套设计基准并推进 NeuroBook 真源码实装？",
+            "options": [
+                {
+                    "value": "approve-impl-now",
+                    "label": "定稿！直接按 R4 基准进 NeuroBook 真源码分波实装（先改设置窗/表单/对话框 + 右侧容器归位）（推荐）"
+                },
+                {
+                    "value": "review-settings-nav-first",
+                    "label": "大方向定稿，但先把「设置左侧导航列表」单独出 3 版小评审，再一起进真源码"
+                },
+                {
+                    "value": "tweak-r4",
+                    "label": "R4 还有局部细节要微调（见下方备注）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 4,
+            "outcome": null
+        },
+        {
+            "id": "t11-r5-direction",
+            "type": "single",
+            "label": "整体选哪一版做底？",
+            "options": [
+                {
+                    "value": "seat-1",
+                    "label": "席位 1"
+                },
+                {
+                    "value": "seat-2",
+                    "label": "席位 2"
+                },
+                {
+                    "value": "seat-3",
+                    "label": "席位 3"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着取，写在下面"
+                },
+                {
+                    "value": "redo",
+                    "label": "都不合适，写在下面"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 5,
+            "outcome": null
+        },
+        {
+            "id": "t11-r5-motion",
+            "type": "single",
+            "label": "动画选哪一版做底？",
+            "options": [
+                {
+                    "value": "seat-1",
+                    "label": "席位 1"
+                },
+                {
+                    "value": "seat-2",
+                    "label": "席位 2"
+                },
+                {
+                    "value": "seat-3",
+                    "label": "席位 3"
+                },
+                {
+                    "value": "mix",
+                    "label": "按条目混着取，写在下面"
+                },
+                {
+                    "value": "redo",
+                    "label": "都不合适，写在下面"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 5,
+            "outcome": null
+        },
+        {
+            "id": "t11-r6-direction",
+            "type": "single",
+            "label": "整体首页风格选哪一版？",
+            "options": [
+                {
+                    "value": "seat-1",
+                    "label": "席位 1"
+                },
+                {
+                    "value": "seat-2",
+                    "label": "席位 2"
+                },
+                {
+                    "value": "seat-3",
+                    "label": "席位 3"
+                },
+                {
+                    "value": "mix",
+                    "label": "混着取，写在下面"
+                },
+                {
+                    "value": "redo",
+                    "label": "都不合适，写在下面"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 6,
+            "outcome": null
+        },
+        {
+            "id": "t11-r6-next",
+            "type": "single",
+            "label": "选完之后怎么走？",
+            "options": [
+                {
+                    "value": "impl",
+                    "label": "直接在真机上做"
+                },
+                {
+                    "value": "polish",
+                    "label": "先按意见改一版终稿，看过再上真机"
+                },
+                {
+                    "value": "again",
+                    "label": "再出一轮对比"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 6,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-19T12:19:55.317Z"
+}
