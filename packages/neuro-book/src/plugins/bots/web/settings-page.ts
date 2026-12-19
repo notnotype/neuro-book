@@ -274,27 +274,34 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> & {read
         if (!focused && inFlight === null) name.value = stored;
     }, {flush: "sync", immediate: true});
 
+    /**
+     * 存着的名字，框里要“回到”或拿来比较的都是它。改名在路上时是提交的那个，不是列表里的旧名：这时列表还没跟上，回到旧名的话，
+     * 结果到了也认不出框里的字是旧的（见 commitName 末尾），旧名就一直留在框里。改名失败时那里换回原名。
+     */
+    const storedName = (bot: BotItem): string => (inFlight?.botId === bot.id ? inFlight.name : bot.name);
+
     async function commitName(): Promise<void> {
         const bot = current.value;
         if (bot === null) return;
+        const stored = storedName(bot);
         if (removingIds.value.has(bot.id)) {
             name.value = bot.name;
             return;
         }
         const checked = normalizeBotName(name.value);
         if (!checked.ok && checked.problem === "empty") {
-            name.value = bot.name;
+            name.value = stored;
             return;
         }
-        if (checked.ok && checked.name === bot.name) {
-            name.value = bot.name;
+        // 同一个名字在路上时也走这里：不再发一次。
+        if (checked.ok && checked.name === stored) {
+            name.value = stored;
             return;
         }
-        if (checked.ok && inFlight?.botId === bot.id && inFlight.name === checked.name) return;
         begin();
         if (!checked.ok) {
             failed.value = {botId: bot.id, action: "name", reason: {code: "invalid-name", problem: checked.problem}};
-            name.value = bot.name;
+            name.value = stored;
             return;
         }
         const submitted = {botId: bot.id, name: checked.name};
@@ -569,7 +576,7 @@ function build(deps: BotSettingsDeps): Omit<BotSettingsModel, "dispose"> & {read
         },
         nameEnter: () => void commitName(),
         nameCancel: () => {
-            name.value = current.value?.name ?? "";
+            name.value = current.value === null ? "" : storedName(current.value);
         },
         failure,
         avatarState,
