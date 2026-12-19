@@ -33,12 +33,15 @@ updated: 2026-12-19
 ## 验证
 
 - 类型检查：应用包三段通过。
-- 单测：`bun test` 885 条，1 条旧断言改后单独重跑通过；组件测试 652 条，2 条没过：`SearchSettingsPage` 是旧断言，已改；`ProvidersPage` 的“地址框里改了地址直接点检测”是高负载下超时，低负载重跑这两个文件 43 条全过。
+- 单测：`bun test` 885 条，1 条旧断言改后单独重跑通过；组件测试 652 条，2 条没过：`SearchSettingsPage` 是旧断言，已改；`ProvidersPage` 的“地址框里改了地址直接点检测”是原有失败，只在整批组件测试并行跑时出现：基点 `ae3ee3c2e` 上整批跑停在同一行，单独跑这个文件，本分支与基点交替各 6 遍都过。
 - e2e（`bookshelf`、`network`、`plugins`、`models`、`settings`、`web-settings`、`workbench-side-rail-segment`、`workbench-views`）：本 Task 的行为都通过。过程与没过的：
   - `settings`、`models` 第一轮成片等不到设置齿轮：w00066 t05 把默认外壳改成写作场景，那里没有活动栏，这两份用例没有跟着先切到 IDE 模式，master 上同样缺。补上 `enterIdeMode` 后 32 条过 30 条；剩下两条是旧断言（统计插件在活动栏加了一项、nb-ui 的滚动区组件已删），改后通过。
   - `workbench-views` 的“加载失败与渲染出错”仍在说明里找异常原文，改成从“详情”里读，通过。
   - 没过 4 条，都是工作台的几何与配色，本 Task 没有改到：`workbench-side-rail-segment`“窗口窄到给不出展开的宽”（右栏 398，期望 400）、`workbench-views` 的“颜色取主题 token”“拖动边界的悬停线”“活动栏放不下时”。最后一条早有记录，是 master 上原有的失败；前三条在合并基点 `ae3ee3c2e` 的对照检出上同样失败，也不是本 Task 带来的。
 - `governance:check` 通过；`docs:check` 只剩开分支时就有的 `docs/specs/onboarding/first-run.md` 与 `docs/specs/runtime/account-login.md`。
+- 合并 master 后的整体检查补出两处本 Task 的遗漏，已改：
+  - 设置的合同模块为了一张码表引入 `plugins/settings/shared/layers.ts`，把层合成的实现带进了插件 SDK（`src/sdk/surface.test.ts` 失败）。码表拆到 `layer-text-problems.ts`；SDK 的公开面多出它与 `shared/settings-failure-text.ts` 两个叶子模块，已登记。
+  - `FailureDetail` 没有登记 Lab 场景，补了居中、靠左、没有原文三个。在手机与自由画布上截图，没有越界；长原文停在 12 行、在里面滚动。没有跑 `lab-scenes` 整份：它会被原有的 Lab 登记警告挡住。
 - 没有验证：打包冒烟 S9。`scripts/smoke-server.ts` 的请求帧已跟着升到版本 3，但 `release:smoke` 没有跑。
 
 ## 待确认

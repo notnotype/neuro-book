@@ -8,6 +8,8 @@ import {Value} from "typebox/value";
 import {isJson} from "nbook/shared/settings";
 import type {SettingDeclaration, SettingLayer, SettingSource, SettingsFailure, WrittenSettingDeclaration} from "nbook/shared/settings";
 
+import type {LAYER_TEXT_PROBLEMS} from "./layer-text-problems";
+
 /** 拥有者进程的启动标识加进程内单调递增的序号；只有启动标识相同的两个修订号可以比较先后。 */
 export interface Revision {
     readonly boot: string;
@@ -60,28 +62,6 @@ export type LayerTextRead =
 export type LayerTextWrite =
     | {readonly ok: true; readonly revision: string; readonly snapshot: LayerSnapshot}
     | {readonly ok: false; readonly code: SettingsFailure; readonly detail: string; readonly problem?: LayerTextProblem; readonly position?: LayerTextPosition};
-
-/** 设置文件不合格的原因（configuration.md 输出 5）：JSON 语法错误、最外层不是对象、同一对象里键重复。文字由界面按码取。 */
-export const LAYER_TEXT_PROBLEMS = [
-    "invalid-symbol",
-    "invalid-number",
-    "key-expected",
-    "value-expected",
-    "colon-expected",
-    "comma-expected",
-    "close-brace-expected",
-    "close-bracket-expected",
-    "trailing-content",
-    "invalid-comment",
-    "unterminated-comment",
-    "unterminated-string",
-    "unterminated-number",
-    "invalid-unicode",
-    "invalid-escape",
-    "invalid-character",
-    "not-object",
-    "duplicate-key",
-] as const;
 
 /** `key`：`duplicate-key` 时是重复的键名。 */
 export interface LayerTextProblem {

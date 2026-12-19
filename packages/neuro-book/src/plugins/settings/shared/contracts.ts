@@ -22,7 +22,7 @@ import {defineSetting, SETTINGS_FAILURES, SETTINGS_POINT} from "nbook/shared/set
 import type {SettingDefinition, SettingLayer, SettingsFailure, SettingsService} from "nbook/shared/settings";
 
 import {settingsFailureRef} from "nbook/shared/settings-failure-text";
-import {LAYER_TEXT_PROBLEMS} from "./layers";
+import {LAYER_TEXT_PROBLEMS} from "./layer-text-problems";
 import type {WrittenSettingsSectionDeclaration} from "./sections";
 import {settingsText} from "./text";
 
