@@ -56,6 +56,14 @@ describe("layoutTabStack", () => {
         }
     });
 
+    test("只有一侧有摞时，另一侧省下的地方先给选中的：名字放得下就不截断", () => {
+        const layout = lay(2, 1, 221, {full: 120});
+        expect(shown(layout)).toEqual(["t1"]);
+        expect([layout.before?.count, layout.after]).toEqual([1, null]);
+        expect(widthOf(layout, "t1")).toBe(120);
+        expectSound(layout, 2, "t1", 221);
+    });
+
     test("选中的已经露面时窗口不动，没露面才挪到刚好露出", () => {
         const first = lay(15, 0, 620);
         const last = Number(shown(first).at(-1)?.slice(1));

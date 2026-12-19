@@ -130,6 +130,10 @@ export function layoutTabStack({items, active, width, memory, hold}: TabStackInp
         while (from > 0 && fits(from - 1, to)) from -= 1;
     }
 
+    if (hold === null) {
+        // `widest` 按两侧都有摞留的位置；最后只有一摞时，多出来的先还给选中的，名字能显示全就不截断。
+        least[selected] = Math.min(full[selected] as number, (least[selected] as number) + Math.max(0, space(from, to) - need(from, to)));
+    }
     const widths = [...least];
     if (hold === null) {
         // 剩下的宽度平分给没显示全的：找一个共同的上限，让它们加起来刚好填满。

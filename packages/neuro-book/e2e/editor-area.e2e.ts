@@ -2036,7 +2036,8 @@ test.describe("每个标签一个控件（docs/specs/workbench/editor.md 术语�
     for (const sample of CASES) {
         test(`${sample.name}：多标签组里的标签拖到别的组，控件不重建，撤销还能撤移动前的输入，内容从旧位置滑过去`, async ({page}) => {
             await page.emulateMedia({reducedMotion: "no-preference"});
-            await page.setViewportSize({width: 1440, height: 900});
+            // 对半分之后每组仍放得下两个标签；放到摞上在下面单独一条。
+            await page.setViewportSize({width: 1920, height: 900});
             await writeFile(join(projectDir, sample.a), "甲\n");
             await writeFile(join(projectDir, sample.b), "乙\n");
             await open(page);
@@ -2117,7 +2118,7 @@ test.describe("每个标签一个控件（docs/specs/workbench/editor.md 术语�
     });
 
     test("不活动的控件跟着正文：别的组输入、外部改写之后切回来是新的，不出现冲突", async ({page}) => {
-        await page.setViewportSize({width: 1440, height: 900});
+        await page.setViewportSize({width: 1920, height: 900});
         await writeFile(join(projectDir, "notes/follow-a.md"), "甲\n");
         await writeFile(join(projectDir, "notes/follow-b.md"), "乙\n");
         await open(page);
@@ -2291,7 +2292,8 @@ test.describe("实时布局（docs/specs/ui/workbench-layout.md“实时布局�
     });
 
     test("目标组已有同一文件：标签条与正文中央都是并入，盖一层写“添加为标签”，不插进标签条；落点指示同样画中央；松手并掉（workbench/editor.md 输出 55）", async ({page}) => {
-        await page.setViewportSize({width: 1440, height: 900});
+        // 起拖的位置只量一次：要宽到拆分后左组的标签不收进摞。
+        await page.setViewportSize({width: 1920, height: 900});
         await open(page);
         await closeAll(page);
         for (const name of ["a", "b"]) await item(page, `project://notes/${name}.md`).dblclick();

@@ -109,7 +109,9 @@ for (const count of [2, 7, 15]) {
         expect(seen.shown.length + seen.tucked).toBe(count);
         expect(await countOf(page, "before") + await countOf(page, "after")).toBe(seen.tucked);
         const active = seen.shown.find((entry) => entry.active);
-        expect(active).toMatchObject({name: fileOf(NAMES[count - 1] as string), cut: false});
+        // 名字显示全，或者已经到一张标签的上限 224px（输出 76）。
+        expect(active?.name).toBe(fileOf(NAMES[count - 1] as string));
+        expect(active?.cut === false || (active?.right ?? 0) - (active?.left ?? 0) >= 223.5).toBe(true);
         for (const entry of seen.shown) {
             expect(entry.left).toBeGreaterThanOrEqual(seen.left - 0.5);
             expect(entry.right).toBeLessThanOrEqual(seen.right + 0.5);
