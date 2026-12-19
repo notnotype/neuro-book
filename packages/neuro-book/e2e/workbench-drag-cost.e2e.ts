@@ -216,6 +216,8 @@ test.describe("拖动的每帧开销", () => {
         test.setTimeout(120_000);
         await page.emulateMedia({reducedMotion: "no-preference"});
         const cdp = await openBook(page);
+        // 对半分之后左组仍放得下两个标签：窄了短章会收进摞，拿不起来。
+        await page.setViewportSize({width: 1920, height: 900});
         // 往右拆一组（开着长章），把短章拖到那一组的正文中央：卡片拿着，那一组盖着“添加为标签”。
         await page.locator("[data-editor-group-head-active] [data-title-action-key=\"own:split-right\"]").click();
         await expect(page.locator("[data-editor-group-head]")).toHaveCount(2);

@@ -196,6 +196,8 @@ test("HTML 预览：标题栏打开预览；相对引用的样式、图片、字
         if (response.url().endsWith("/api/runtime/health") && response.request().method() === "POST") blockedPosts.push(response.status());
     });
     await page.route("https://net.example/**", (route) => route.fulfill({status: 200, body: "ok", headers: {"Access-Control-Allow-Origin": "*"}}));
+    // 标题按钮让位给标签（editor.md 输出 76）：要宽到两个标签之外还露得出“允许联网”。
+    await page.setViewportSize({width: 1920, height: 900});
     await open(page);
     await expand(page, "project://site");
     await item(page, "project://site/index.html").dblclick();

@@ -768,8 +768,15 @@ test("行的样子与设置（验收 21、23、29）：中文数字排序、内�
     const focused = await paint();
     await page.locator("[data-editor-group-active]").click();
     await expect(tree(page)).not.toBeFocused();
-    // 底色与字色有过渡：等到字色与没选中的行相同，再比底色。
-    const plain = await item(page, "project://卷/第三章.md").evaluate((row) => getComputedStyle(row).color);
+    // 底色与字色有过渡：等到字色换成正文的主色，再比底色。没选中的行字色淡一档，不能拿来比。
+    const plain = await item(page, "project://卷/第三章.md").evaluate((row) => {
+        const probe = row.ownerDocument.createElement("span");
+        probe.style.color = "var(--text-main)";
+        row.append(probe);
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return color;
+    });
     await expect.poll(async () => (await paint()).color).toBe(plain);
     expect(plain).not.toBe(focused.color);
     expect((await paint()).background).not.toBe(focused.background);
