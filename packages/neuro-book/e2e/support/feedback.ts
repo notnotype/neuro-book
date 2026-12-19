@@ -17,7 +17,7 @@ import {expect} from "@playwright/test";
 import type {Browser, Locator, Page} from "@playwright/test";
 import type {SurveyContent} from "@notnotype/nb-site-feedback-contract";
 
-import {PACKAGE_ROOT, startProbeServer, track} from "../fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProbeServer, track} from "../fixtures";
 import type {ProbeServer, ProcessHandle} from "../fixtures";
 import {openWorkbench, telemetryNotice} from "./telemetry";
 
@@ -260,8 +260,9 @@ export const issueRow = (page: Page): Locator => feedbackWindow(page).locator("[
 export const issueSetting = (page: Page): Locator => feedbackWindow(page).locator("[data-feedback-issue-setting]");
 export const issueChoice = (page: Page, choice: "auto" | "never"): Locator => feedbackWindow(page).locator(`[data-feedback-issue-choice='${choice}']`);
 
-/** 帮助菜单“发送反馈…”打开反馈窗口（输出 1）。 */
+/** 帮助菜单“发送反馈…”打开反馈窗口（输出 1）。标题栏的菜单条只在 IDE 模式里有，窗口默认进场景模式，先切过去。 */
 export async function openFeedbackFromHelp(page: Page): Promise<void> {
+    await enterIdeMode(page);
     await page.locator("[data-workbench-titlebar] [role='menuitem']", {hasText: "帮助"}).click();
     await page.getByRole("menuitem", {name: "发送反馈…"}).click();
     await expect(feedbackWindow(page)).toBeVisible();
