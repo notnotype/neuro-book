@@ -171,6 +171,15 @@ const banner = computed((): GroupBanner | null => {
     return null;
 });
 
+/**
+ * 一条状态条直接换成另一种色调的（磁盘已变化之后保存得到冲突）：两条分在两个播报区里，各自展开、收起的话会有一会儿上下叠着两条，
+ * 说法还互相矛盾。这时两边都直接到位；从没有到有、从有到没有才展开、收起。
+ */
+const bannerReplaced = ref(false);
+watch(() => banner.value?.tone ?? null, (tone, before) => {
+    bannerReplaced.value = tone !== null && before !== null;
+});
+
 /** 读取失败：不是 UTF-8 文本时说明原因、不给重试（输出 37 第 3 步），其余给重试。 */
 const failure = computed((): {readonly text: string; readonly retry: boolean} | null => {
     const current = document.value;
@@ -360,7 +369,7 @@ provide(editorImmersiveKey, computed(() => props.focus));
         </div>
         <!-- 状态条停在内容下面：出现、消失时只改内容区的高度，正文不上下移动。两个播报区一直挂着（出错立即播报）。 -->
         <div v-for="live in (['alert', 'status'] as const)" :key="live" :role="live" class="shrink-0">
-            <Transition name="nb-ui-expand" :css="chromeMotion">
+            <Transition name="nb-ui-expand" :css="chromeMotion && !bannerReplaced">
                 <div v-if="banner !== null && (banner.tone === 'danger') === (live === 'alert')" class="nb-ui-expand">
                     <div
                         class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--divider)] px-3 py-1.5 text-[length:var(--text-xs)] text-[var(--text-main)]"

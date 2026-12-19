@@ -2,7 +2,7 @@
  * 编辑区标题的动作（docs/specs/workbench/editor.md 输出 34）：只画在活动编辑组的标签条右侧——编辑器的命令与它们的 `when`
  * 都按活动组算，画在别的组上会读错可用性。编辑器自己的“向右拆分”（按钮）与“用其它编辑器重新打开”（“⋯”里）在前，别的
  * 插件经 `editor.title` 贡献的在后（菜单项的共同规则见 docs/specs/workbench/menus.md）。按钮至多 4 个；编辑组窄时由组按自己
- * 的宽度给出更少的个数（`model(maxButtons)`），给标签条至少留 `EDITOR_TITLE_TAB_RESERVE`。
+ * 的宽度给出更少的个数（`model(maxButtons)`），先给标签条留 `EDITOR_TITLE_TAB_RESERVE`。
  */
 
 import {arrangeMenu, formatKeybinding} from "nbook/plugins/commands/shared/contracts";
@@ -21,8 +21,14 @@ import {nameOf} from "./documents/address";
 
 export const EDITOR_TITLE_MAX_BUTTONS = 4;
 
-/** 编辑组窄时给标签条至少留的宽度：行首行尾各 20、一张选中的标签（至少 72）与一摞（44），加上标题动作右侧的内边距（docs/specs/workbench/editor.md 输出 76）。 */
-export const EDITOR_TITLE_TAB_RESERVE = 20 + 72 + 44 + 20 + 8;
+/** 标签条最少要的宽度：行首行尾各 20、一张选中的标签（至少 72）与一摞（44），加上标题动作右侧的内边距（docs/specs/workbench/editor.md 输出 76）。 */
+export const EDITOR_TAB_STRIP_MIN = 20 + 72 + 44 + 20 + 8;
+
+/**
+ * 组窄时标题动作的按钮先收进“⋯”，直到标签条有这么宽：行首行尾各 20、一张全名的选中标签（至多 224）与一张收窄的邻居（104），加上标题动作右侧的内边距。
+ * 按钮不用时是透明的却占着位置：只留 `EDITOR_TAB_STRIP_MIN` 的话，1280 宽、两侧栏都开时两个短名字也会有一个收进摞里，旁边空着一大块。
+ */
+export const EDITOR_TITLE_TAB_RESERVE = 20 + 224 + 104 + 20 + 8;
 
 /** 编辑器自己的标题动作：key 以 `own:` 开头，与贡献 id 分开。 */
 /**

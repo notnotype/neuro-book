@@ -20,6 +20,7 @@ import {enterIdeMode, PACKAGE_ROOT, startProbeServer, startProductServer, track}
 import type {ProbeServer, ProcessHandle, ProductServer} from "./fixtures";
 import {collapseAllButton, collapseSection, expandRow, expandSection, explorerRow, selectedIn, viewHead, viewRoot, viewTree} from "./support/explorer";
 import {sessionMark, setSessionLog, setSessionScope, shownSessions, WHEEL_TO_END, wheelSessions} from "./support/sessions-view";
+import {closeShownTab} from "./support/tabs";
 
 const MANIFEST = `<?xml version="1.0" encoding="UTF-8"?>
 <content>
@@ -1073,7 +1074,7 @@ test("文件拖出树走工作台的落点（docs/specs/ui/workbench-layout.md �
     await expect(windows).toHaveCount(1);
 
     // 收拾：窗与新组不留给后面的用例。
-    for (let guard = 0; guard < 8 && await page.locator("[data-editor-tab-close]").count() > 0; guard += 1) await page.locator("[data-editor-tab-close]").first().click();
+    for (let guard = 0; guard < 8 && await page.locator("[data-editor-tab-close]").count() > 0; guard += 1) await closeShownTab(page);
     await expect(windows).toHaveCount(0);
     await filesAction(page, "collapse-all").click();
 });

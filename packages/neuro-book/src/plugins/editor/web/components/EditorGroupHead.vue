@@ -21,7 +21,7 @@ import {tabHints} from "../tab-hints";
 import {tabLabel} from "../tab-label";
 import type {TabMenuEntry} from "../tab-menu";
 import {useEditorText} from "../text";
-import {EDITOR_TITLE_MAX_BUTTONS, EDITOR_TITLE_TAB_RESERVE} from "../title-actions";
+import {EDITOR_TAB_STRIP_MIN, EDITOR_TITLE_MAX_BUTTONS, EDITOR_TITLE_TAB_RESERVE} from "../title-actions";
 import EditorTabBar from "./EditorTabBar.vue";
 import type {TabItem} from "./EditorTabBar.vue";
 import {useEditorGroupRoot} from "./useEditorGroupRoot";
@@ -130,7 +130,7 @@ const tabMenuItems = computed((): ContextMenuItem[] => {
         }));
 });
 
-/** 标签条一行的宽度：标题动作按它决定放几个按钮，标签条至少留一个截断标签的宽度（输出 34）。 */
+/** 标签条一行的宽度：标题动作按它决定放几个按钮，先给标签留够（输出 34）。 */
 const stripRow = ref<HTMLElement | null>(null);
 const stripWidth = ref<number | null>(null);
 let observer: ResizeObserver | null = null;
@@ -144,10 +144,10 @@ onMounted(() => {
 });
 onBeforeUnmount(() => observer?.disconnect());
 
-/** `Aa` 快捷钮占位宽度（含左侧留白）：算标题动作最多放几个按钮时先扣掉它，确保标签条永远留足 `EDITOR_TITLE_TAB_RESERVE`。 */
+/** `Aa` 快捷钮占位宽度（含左侧留白）：算标题动作最多放几个按钮时先扣掉它。 */
 const TOOLBAR_TOGGLE_WIDTH = 34;
-/** 编辑组窄到连 1 个标题动作按钮都放不下时，一并收起 Aa 快捷钮，避免挤压标签条留白（editor.md 输出 34）。 */
-const showToolbarToggle = computed(() => props.toolbarToggle !== null && (stripWidth.value === null || stripWidth.value >= EDITOR_TITLE_TAB_RESERVE + 50));
+/** 除了“⋯”与一张标签加一摞就不剩多少时，Aa 快捷钮也收起（editor.md 输出 34）。 */
+const showToolbarToggle = computed(() => props.toolbarToggle !== null && (stripWidth.value === null || stripWidth.value >= EDITOR_TAB_STRIP_MIN + 50));
 const titleBudgetWidth = computed(() => (stripWidth.value === null ? null : Math.max(0, stripWidth.value - (showToolbarToggle.value ? TOOLBAR_TOGGLE_WIDTH : 0))));
 const titleModel = computed((): TitleActionsModel | null => (props.titleActions === null ? null : titleModelFor(props.titleActions.model, titleBudgetWidth.value, EDITOR_TITLE_TAB_RESERVE, EDITOR_TITLE_MAX_BUTTONS)));
 const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.value.buttons.length > 0 || titleModel.value.menu.length > 0));
