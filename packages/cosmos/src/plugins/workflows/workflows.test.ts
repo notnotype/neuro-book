@@ -11,12 +11,11 @@ import {
     workflowRunnerBackendConformanceCases,
 } from "@notnotype/nb-workflow";
 import type {WorkflowDefinition} from "@notnotype/nb-workflow";
+import {SqliteSignalStore, SqliteTimerStore, SqliteWorkflowBackend} from "@notnotype/nb-workflow/bun-sqlite";
 
 import {openCosmosDatabase} from "cosmos/plugins/storage/backend/database";
 import type {CosmosDatabaseHandle} from "cosmos/plugins/storage/backend/database";
 import {makeCosmosTempDir} from "cosmos/server/testing/temp-dir";
-
-import {SqliteSignalStore, SqliteTimerStore, SqliteWorkflowBackend} from "./backend/sqlite-stores";
 
 const createdDirs: string[] = [];
 const openHandles: CosmosDatabaseHandle[] = [];
