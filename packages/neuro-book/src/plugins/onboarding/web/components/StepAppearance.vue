@@ -115,8 +115,8 @@ const chooseAppearance = (id: string): void => emit("change", {key: "appearance"
 
 .step-appearance__themes {
     display: grid;
-    /* 张数不多时撑满一行（正文宽时五张一行），窄屏两张。 */
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    /* 撑满一行：正文宽时放得下七张（内置主题的张数），390 宽的窄屏三张。 */
+    grid-template-columns: repeat(auto-fit, minmax(106px, 1fr));
     gap: var(--space-3);
     width: 100%;
 }
