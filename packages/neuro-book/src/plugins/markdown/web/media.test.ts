@@ -93,7 +93,7 @@ describe("recent：存放目录里的图（输出 54）", () => {
         const names = Array.from({length: 14}, (_, index) => `粘贴的图片 20261107-0405${String(index).padStart(2, "0")}.png`);
         const {media} = setup({project: [...names, ["插图/说明.txt", "x"], "插图/子目录/", ["插图/封面.JPG", ""], ["插图/无扩展名", ""]].map((entry) => (typeof entry === "string" ? `插图/${entry}` : entry)) as never});
         const listed = await media.recent(CURRENT);
-        if (!listed.ok) throw new Error(listed.detail);
+        if (!listed.ok) throw new Error(JSON.stringify(listed.reason));
         expect(listed.truncated).toBe(true);
         expect(listed.images).toHaveLength(MEDIA_LIST_LIMIT);
         expect(listed.images[0]).toEqual({address: "project://插图/粘贴的图片 20261107-040513.png", name: "粘贴的图片 20261107-040513.png", directory: "插图"});

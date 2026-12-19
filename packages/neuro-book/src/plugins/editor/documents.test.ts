@@ -19,6 +19,7 @@ import {createLinkTap} from "nbook/plugins/files/testing/tap";
 import type {LinkTap} from "nbook/plugins/files/testing/tap";
 
 import {editorTestText} from "./testing/text";
+import {saveFailureText} from "./web/documents/save-outcome";
 import {createDocumentStore, EMPTY_HASH} from "./web/documents/store";
 import type {DocumentStore, StoreEvent, TextDocument} from "./web/documents/store";
 
@@ -186,7 +187,7 @@ describe("Spec workbench.editor 输出 61：写不出", () => {
         expect(count(at, "write")).toBe(0);
         expect(at.store.coordinator.affected(["project://"])).toEqual([{address: "project://a.md", state: "unrepresentable"}]);
         expect(await at.store.coordinator.begin(["project://a.md"])).toEqual({ok: false, reason: "blocked", documents: [{address: "project://a.md", state: "unrepresentable"}]});
-        expect(await at.store.coordinator.save(["project://"])).toEqual([{address: "project://a.md", ok: false, code: "unrepresentable"}]);
+        expect(await at.store.coordinator.save(["project://"])).toEqual([{address: "project://a.md", ok: false, code: "unrepresentable", reason: saveFailureText("unrepresentable")}]);
         const rescued = at.store.rescue();
         expect(rescued).toMatchObject([{path: "project://a.md", text: "A（纯文字）"}]);
         expect(rescued).toHaveLength(1);

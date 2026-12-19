@@ -53,7 +53,7 @@ interface MediaScene {
     readonly bound?: boolean;
     readonly uploadReply?: (address: string) => UploadResult;
     /** 换掉按名字找图：测迟到的结果。 */
-    readonly find?: (query: string, signal: AbortSignal | undefined) => Promise<{readonly ok: true; readonly value: FindResult} | {readonly ok: false; readonly detail: string}>;
+    readonly find?: (query: string, signal: AbortSignal | undefined) => Promise<{readonly ok: true; readonly value: FindResult} | {readonly ok: false; readonly code: string; readonly detail: string}>;
 }
 
 /** 存放目录里有 `entries`（文件名），按名字找得到 `found`；`upload` 记下地址。 */
