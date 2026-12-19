@@ -181,6 +181,12 @@ export type PendingWait = {
 export type AskSpec = {
     kind: "select" | "text" | "approve";
     title: string;
+    /**
+     * 这是哪一个提问，由定义取名。引擎不检查回答的形状，坏回答一旦 `resume` 就进账本、救不回来；
+     * 宿主据此找到对应的 schema，先校验再 `resume`。
+     * 和标题一样算进提问的身份：等待期间改了它，已有的回答作废、重新等一次。
+     */
+    ref?: string;
     /** 可选 Markdown 说明；为空表示仅展示标题。 */
     description?: string;
     options?: { id: string; label: string }[];
@@ -361,7 +367,10 @@ export type RunView = {
     budget: JsonValue | null;
     checkpoint: WorkflowValue | null;
     result?: JsonValue;
+    /** 失败或取消的原因，给人看的诊断；程序要区分失败时看 `errorCode`。 */
     error?: string;
+    /** 让运行失败的那个错误自带的字符串 `code`；没有就不给。再次执行时清掉。 */
+    errorCode?: string;
     pendingAsks: PendingAsk[];
     pendingWaits: PendingWait[];
     logs: string[];
@@ -385,6 +394,7 @@ export type WorkflowRunState = {
     checkpoint: WorkflowValue | null;
     result?: WorkflowValue;
     error?: string;
+    errorCode?: string;
     pendingAsks: PendingAsk[];
     pendingWaits: PendingWait[];
     logs: string[];

@@ -113,8 +113,23 @@ export class RunnerRunStore {
             this.capabilities,
             run.def.requires,
         );
+        // 读存储期间别的控制命令可能已经把它读进来了（取消不与其它命令排队）。
+        // 各拿一份会互相撞版本，所以用先到的那份。
+        const loaded = this.records.get(runId);
+        if (loaded) {
+            return loaded;
+        }
         this.records.set(runId, run);
         return run;
+    }
+
+    /** 移出内存，等同于进程重启：只留在内存里的东西（外部取消信号等）随之作废。 */
+    release(runId: string): void {
+        const run = this.records.get(runId);
+        if (run) {
+            unbindExternalAbort(run);
+            this.records.delete(runId);
+        }
     }
 
     async persist(run: RunRecord): Promise<void> {
@@ -186,6 +201,7 @@ export class RunnerRunStore {
                 ? undefined
                 : structuredClone(state.result),
             error: state.error,
+            errorCode: state.errorCode,
             journal: new Map(state.journal.map(
                 (record) => [record.key, structuredClone(record)],
             )),

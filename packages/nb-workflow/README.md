@@ -64,8 +64,8 @@ bun --cwd packages/nb-workflow run demo
 
 ## 当前边界
 
-- Memory Backend 不支持进程重启、多 Worker、lease 或 durable host 语义。
-- Kernel 不拥有 Job、Lease、Heartbeat、Retry、Outbox、数据库或远程 Worker 调度。
+- Memory Backend 不支持进程重启、多 Worker、lease 或 durable host 语义；要跨重启用 `@notnotype/nb-workflow/bun-sqlite`（见 [API 速查](docs/api.md)）。
+- Kernel 不拥有 Job、Lease、Heartbeat、Retry、Outbox、数据库连接或远程 Worker 调度；也不会在启动时自己恢复运行，由宿主决定何时 `rerun`。
 - Activity 失败不写入 journal；宿主必须按幂等 key 定义安全重试。
 - `extractCfg` 需要可选的 TypeScript 依赖；缺失时返回明确错误，不影响主入口加载。
 - Agent/Session 是显式兼容扩展，不声明替换 NeuroBook 自有 Harness。

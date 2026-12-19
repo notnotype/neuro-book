@@ -90,16 +90,9 @@ export class MemoryValueStore implements ValueStore {
 
     async put(value: JsonValue): Promise<ValueRef> {
         const canonical = canonicalJson(value);
-        const hex = createHash("sha256").update(canonical).digest("hex");
-        const hash = `sha256:${hex}`;
-        const key = `values/${hex}`;
-        this.values.set(key, canonical);
-        return {
-            key,
-            hash,
-            byteSize: Buffer.byteLength(canonical, "utf8"),
-            mediaType: "application/json",
-        };
+        const reference = referenceContent(canonical);
+        this.values.set(reference.key, canonical);
+        return reference;
     }
 
     async get(reference: ValueRef): Promise<JsonValue> {
@@ -107,14 +100,33 @@ export class MemoryValueStore implements ValueStore {
         if (canonical === undefined) {
             throw new WorkflowValueNotFoundError(reference);
         }
-        const hex = createHash("sha256").update(canonical).digest("hex");
-        if (
-            reference.hash !== `sha256:${hex}`
-            || reference.byteSize !== Buffer.byteLength(canonical, "utf8")
-            || reference.mediaType !== "application/json"
-        ) {
-            throw new WorkflowValueIntegrityError(reference);
-        }
-        return JSON.parse(canonical) as JsonValue;
+        return decodeContent(canonical, reference);
     }
+}
+
+/** 包内共用：由 canonical JSON 正文算出引用，同样的内容得到同样的引用。 */
+export function referenceContent(canonical: string): ValueRef {
+    const hex = createHash("sha256").update(canonical).digest("hex");
+    return {
+        key: `values/${hex}`,
+        hash: `sha256:${hex}`,
+        byteSize: Buffer.byteLength(canonical, "utf8"),
+        mediaType: "application/json",
+    };
+}
+
+/** 包内共用：核对存着的正文与引用对得上，再解析。 */
+export function decodeContent(
+    canonical: string,
+    reference: ValueRef,
+): JsonValue {
+    const actual = referenceContent(canonical);
+    if (
+        reference.hash !== actual.hash
+        || reference.byteSize !== actual.byteSize
+        || reference.mediaType !== actual.mediaType
+    ) {
+        throw new WorkflowValueIntegrityError(reference);
+    }
+    return JSON.parse(canonical) as JsonValue;
 }
