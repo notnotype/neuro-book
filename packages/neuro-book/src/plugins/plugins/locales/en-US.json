@@ -95,15 +95,6 @@
         }
     },
     "problems": {
-        "withDetail": "{{reason}} ({{detail}})",
-        "blockedReasons": {
-            "missing-service": "the service {{key}} it needs is not provided",
-            "location-mismatch": "the service {{key}} it needs is not provided at this location",
-            "provider-blocked": "the plugin providing {{key}} is blocked",
-            "provider-failed": "the plugin providing {{key}} failed to activate",
-            "dependency-cycle": "its dependencies form a cycle ({{key}})",
-            "version-mismatch": "the version of {{key}} is outside the required range"
-        },
         "catalogReasons": {
             "not-found": "the server does not have this catalog",
             "invalid": "the catalog content is invalid",

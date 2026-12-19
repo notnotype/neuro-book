@@ -143,19 +143,19 @@ describe("SearchSettingsPage", () => {
         failed.fake.failWrites("credentials-unavailable");
         await waitUntil("状态到了", () => failed.input().attributes("placeholder") === "还没有填写" || undefined, {timeoutMs: 10_000});
         await type(failed.input(), KEY);
-        expect(failed.failures).toEqual([{subject: "DeepSeek 的 API 密钥", reason: "密钥文件读写失败；请重新输入", uncertain: false}]);
+        expect(failed.failures).toEqual([{subject: "DeepSeek 的 API 密钥", reason: "密钥文件读写失败；请重新输入", detail: "Lab 场景：写不进去", uncertain: false}]);
 
         const unknown = render();
         unknown.fake.failWrites("unknown-outcome");
         await waitUntil("状态到了", () => unknown.input().attributes("placeholder") === "还没有填写" || undefined, {timeoutMs: 10_000});
         await type(unknown.input(), KEY);
-        expect(unknown.failures).toEqual([{subject: "DeepSeek 的 API 密钥", reason: "可能没有保存，以页面上显示的为准；请重新输入", uncertain: true}]);
+        expect(unknown.failures).toEqual([{subject: "DeepSeek 的 API 密钥", reason: "可能没有保存，以页面上显示的为准；请重新输入", detail: "Lab 场景：连接断了", uncertain: true}]);
 
         const english = render({}, {locale: "en-US"});
         english.fake.failWrites("credentials-unavailable");
         await waitUntil("状态到了", () => english.input().attributes("placeholder") === "Not entered yet" || undefined, {timeoutMs: 10_000});
         await type(english.input(), KEY);
-        expect(english.failures).toEqual([{subject: "DeepSeek API key", reason: "The key file couldn't be read or written. Please enter it again.", uncertain: false}]);
+        expect(english.failures).toEqual([{subject: "DeepSeek API key", reason: "The key file couldn't be read or written. Please enter it again.", detail: "Lab 场景：写不进去", uncertain: false}]);
     });
 
     it("只读：网页工具没运行时写一句说明、控件停用；writable 为假时控件停用，“设为使用中”也是（输出 7、11）", async () => {
@@ -319,7 +319,7 @@ describe("SearchSettingsPage", () => {
         await page.show("deepseek");
         await page.wrapper.get("[data-search-use-action]").trigger("click");
         await waitUntil("通知", () => page.failures.length > 0 || undefined);
-        expect(page.failures).toEqual([{subject: "使用", reason: "可能没有保存，以设置文件为准", uncertain: true}]);
+        expect(page.failures).toEqual([{subject: "使用", reason: "可能没有保存，以设置文件为准", detail: "场景让写入失败", uncertain: true}]);
         expect(page.settings.get(S.provider)).toBe("tavily");
     });
 
@@ -430,8 +430,8 @@ describe("SearchSettingsPage", () => {
         await blocked().trigger("keydown", {key: "Enter"});
         await waitUntil("屏蔽网站的通知", () => page.failures.length === 2 || undefined);
         expect(page.failures).toEqual([
-            {subject: "默认结果条数", reason: "可能没有保存，以设置文件为准", uncertain: true},
-            {subject: "屏蔽网站", reason: "可能没有保存，以设置文件为准", uncertain: true},
+            {subject: "默认结果条数", reason: "可能没有保存，以设置文件为准", detail: "场景让写入失败", uncertain: true},
+            {subject: "屏蔽网站", reason: "可能没有保存，以设置文件为准", detail: "场景让写入失败", uncertain: true},
         ]);
     });
 
@@ -488,7 +488,7 @@ describe("SearchSettingsPage", () => {
         expect(fresh.checkButton().element.disabled).toBe(true);
         fresh.fake.failWrites("credentials-unavailable");
         await type(fresh.input(), TAVILY_KEY);
-        expect(fresh.failures).toEqual([{subject: "Tavily 的 API 密钥", reason: "密钥文件读写失败；请重新输入", uncertain: false}]);
+        expect(fresh.failures).toEqual([{subject: "Tavily 的 API 密钥", reason: "密钥文件读写失败；请重新输入", detail: "Lab 场景：写不进去", uncertain: false}]);
     });
 
     it("说明：DeepSeek 的密钥旁有说明图标、提示两份密钥分开存，Tavily 没有；详情与高级里不写说明句（输出 9）", async () => {

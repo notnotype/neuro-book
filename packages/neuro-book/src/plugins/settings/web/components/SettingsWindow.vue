@@ -5,6 +5,7 @@
  */
 import {AlertDialog, FloatingWindow, Input, SegmentedControl, Separator, Tooltip} from "@notnotype/nb-ui/components";
 import type {SegmentedControlValue} from "@notnotype/nb-ui/components";
+import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onBeforeUnmount, provide, ref, useId, watch} from "vue";
 
 import type {SettingLayer} from "nbook/shared/settings";
@@ -14,6 +15,7 @@ import {createPageChrome, SETTINGS_PAGE_CHROME} from "nbook/ui/settings/page-chr
 import {MIN_SETTINGS_WINDOW_SIZE, settingsWindowSize} from "../settings-window";
 import type {SettingsLeaveTarget, SettingsNavItem, SettingsWindow, SettingsWindowSize} from "../settings-window";
 import {composing, isModKey} from "../keys";
+import {layerTextProblemText} from "../layer-text-problem";
 import {useSettingsText} from "../text";
 import SettingsFileView from "./SettingsFileView.vue";
 import SettingsListSection from "./SettingsListSection.vue";
@@ -31,6 +33,7 @@ const props = defineProps<{
 const model = props.window;
 /** 窗口自己的文字在 `nbook.settings` 的目录里，经宿主注入的翻译端口翻译。 */
 const text = useSettingsText();
+const port = useText();
 
 const root = ref<HTMLElement | null>(null);
 const open = computed(() => model.open.value);
@@ -73,10 +76,10 @@ const notice = computed((): SettingsSectionNotice | null => {
     const note = chrome.note.value;
     if (note !== null) return {kind: "fixing", text: note};
     if (layer === null) return null;
-    // 没有语法位置的无效（文件读不出来）只有 detail。
-    const reason = layer.reason ?? layer.detail;
+    // 没有语法位置的无效是文件读不出来：原文在设置文件视图的“详情”里。
+    const reason = layer.problem === null ? text("window.unreadable") : port.t(layerTextProblemText(layer.problem));
     if (current.value?.kind === "file") {
-        return {kind: "fixing", text: layer.position === null ? text("window.fixHere", {reason}) : text("window.fixAt", {line: layer.position.line, column: layer.position.column, reason})};
+        return {kind: "fixing", text: layer.position === null ? reason : text("window.fixAt", {line: layer.position.line, column: layer.position.column, reason})};
     }
     const first = layer.position === null ? reason : text("window.invalidAt", {line: layer.position.line, column: layer.position.column, reason});
     return {kind: "invalid", text: text("window.invalid"), action: text("window.openAction"), lines: [first, text("window.cannotSave"), ...(layer.path === null ? [] : [layer.path])]};

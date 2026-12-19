@@ -105,11 +105,11 @@ export function createProjectRegistry(options: ProjectPathOptions): ProjectRegis
             value = JSON.parse(text);
         } catch (error) {
             if (!(error instanceof SyntaxError)) throw error;
-            return {ok: false, reason: "registry-invalid", detail: "项目登记表不是合法的 JSON"};
+            return {ok: false, reason: "registry-invalid", detail: "The project registry is not valid JSON"};
         }
         const registry = value as {readonly schema?: unknown; readonly projects?: unknown} | null;
         if (typeof registry !== "object" || registry === null || registry.schema !== 1 || !Array.isArray(registry.projects) || !registry.projects.every(isRecord)) {
-            return {ok: false, reason: "registry-invalid", detail: "项目登记表的结构不符（应为 {schema: 1, projects: [{id: UUID, name, path}]}）"};
+            return {ok: false, reason: "registry-invalid", detail: "The project registry does not have the expected shape ({schema: 1, projects: [{id: UUID, name, path}]})"};
         }
         return {ok: true, value: registry.projects.map(({id, name, path}) => ({id, name, path}))};
     }
@@ -162,14 +162,14 @@ export function createProjectRegistry(options: ProjectPathOptions): ProjectRegis
         const byId = projects.find((project) => project.id === id);
         if (byId !== undefined && byId.path === path) return {ok: true, project: byId};
         if (atPath !== undefined && atPath.id !== id) {
-            return {ok: false, reason: "identity-conflict", detail: `目录 ${path} 已登记为另一个项目（${atPath.name}），而它的身份文件写的是别的 id`};
+            return {ok: false, reason: "identity-conflict", detail: `The directory ${path} is registered as another project (${atPath.name}), but its identity file has a different id`};
         }
         if (byId !== undefined) {
             // 原路径下仍是同一个 id：这是一份副本，不是移动。
             const original = await readProjectIdentity(byId.path);
             signal?.throwIfAborted();
             if (original.status === "found" && original.id === id) {
-                return {ok: false, reason: "identity-conflict", detail: `这个目录是已登记项目 ${byId.name}（${byId.path}）的副本；删除副本里的 .nbook/project.json 后可作为新项目登记`};
+                return {ok: false, reason: "identity-conflict", detail: `This directory is a copy of the registered project ${byId.name} (${byId.path}); delete .nbook/project.json in the copy to register it as a new project`};
             }
             const moved = {...byId, path};
             return save(projects.map((project) => (project.id === id ? moved : project)), moved, signal);
@@ -187,7 +187,7 @@ export function createProjectRegistry(options: ProjectPathOptions): ProjectRegis
             await write(projects, signal);
         } catch (error) {
             if (isAbortedBy(signal, error)) throw error;
-            return {ok: false, reason: "write-failed", detail: `写入项目登记表失败：${error instanceof Error ? error.message : String(error)}`};
+            return {ok: false, reason: "write-failed", detail: `Could not write the project registry: ${error instanceof Error ? error.message : String(error)}`};
         }
         return {ok: true, project};
     }
@@ -237,7 +237,7 @@ export function createProjectRegistry(options: ProjectPathOptions): ProjectRegis
                 if (signal?.aborted === true || failure !== null) {
                     const left = await rm(created.path, {recursive: true, force: true}).then(() => null, (error: unknown) => error instanceof Error ? error.message : String(error));
                     signal?.throwIfAborted();
-                    return {ok: false, reason: "template-failed", path: created.path, detail: `${failure ?? "初始化失败"}${left === null ? "" : `；目录 ${created.path} 没有删净：${left}`}`};
+                    return {ok: false, reason: "template-failed", path: created.path, detail: `${failure ?? "Initialization failed"}${left === null ? "" : `; the directory ${created.path} was not fully removed: ${left}`}`};
                 }
             }
             const registered = await serialized(() => register(created.path, signal));
@@ -260,8 +260,8 @@ async function writeIdentity(
         written = await writeProjectIdentity(path, id, signal);
     } catch (error) {
         if (isAbortedBy(signal, error)) throw error;
-        return {ok: false, reason: "write-failed", detail: `写入项目身份文件失败：${error instanceof Error ? error.message : String(error)}`};
+        return {ok: false, reason: "write-failed", detail: `Could not write the project identity file: ${error instanceof Error ? error.message : String(error)}`};
     }
     if (written.status === "found") return {ok: true, id: written.id};
-    return {ok: false, reason: "identity-invalid", detail: written.status === "invalid" ? written.detail : "项目身份文件写入后读不到"};
+    return {ok: false, reason: "identity-invalid", detail: written.status === "invalid" ? written.detail : "The project identity file cannot be read back after writing"};
 }

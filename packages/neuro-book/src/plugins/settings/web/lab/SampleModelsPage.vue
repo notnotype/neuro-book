@@ -233,7 +233,7 @@ async function save(anyway = false): Promise<void> {
         if (result.ok) {
             reset(saved.value);
             await restoreFocus();
-        } else failure.value = TEXT.notWritten.replace("{reason}", settingsFailureText(result.code, result.detail, declaredText));
+        } else failure.value = TEXT.notWritten.replace("{reason}", settingsFailureText(result.code, declaredText));
     } finally {
         saving.value = false;
     }

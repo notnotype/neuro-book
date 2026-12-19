@@ -24,7 +24,7 @@ export async function browseDirectory(remote: RemoteClient<typeof projectsRemote
     // 空白按省略处理：合同里的 path 至少一个字符，“省略”才表示作品目录；作品目录没读到、位置框被清空时宿主会给空串。
     const result = await remote.browse(path === null || path.trim() === "" ? {} : {path});
     if (result.ok) return {ok: true, value: result.value};
-    const detail = result.detail as {readonly reason?: string; readonly detail?: string} | undefined;
-    const why = result.code === "invalid-parent" ? registerFailureReason(text, detail?.reason ?? "") : failureReason(text, result.code, result.detail);
+    const detail = result.detail as {readonly reason?: string} | undefined;
+    const why = result.code === "invalid-parent" ? registerFailureReason(text, detail?.reason ?? "") : failureReason(text, result.code);
     return {ok: false, message: text.t(projectsText("shelf.browseFailed", {reason: why}))};
 }

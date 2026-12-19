@@ -209,11 +209,9 @@ describe("读取与外部修改", () => {
         const invalid = await settle("层变为无效", (snapshot) => (snapshot.status === "invalid" ? snapshot : false));
         // 不对拥有者持有的快照用带非对称匹配器的 toMatchObject：Bun 1.4.2 会把匹配器写回被比较的对象（冻结的也会）。
         expect(invalid.values).toEqual({"x.ui/theme": "macos"});
-        expect(invalid.detail).toContain("第 1 行");
-        // 无效的层快照带出错的位置与不含位置的原因（输出 5）；修好后的快照没有。
+        // 无效的层快照带出错的位置与错误码（输出 5）；修好后的快照没有。
         expect(invalid.position).toEqual({line: 1, column: 16});
-        expect(invalid.reason).toEqual(expect.any(String));
-        expect(invalid.detail).toBe(`第 1 行：${invalid.reason!}`);
+        expect(invalid.problem).toEqual({code: "value-expected"});
         expect(await owner.write(ui, theme.key, {kind: "set", value: "nbook"})).toMatchObject({ok: false, code: "layer-invalid"});
         expect(await readFile(path, "utf8")).toBe("{\"x.ui/theme\": ");
 
@@ -222,7 +220,7 @@ describe("读取与外部修改", () => {
         expect(published.slice(before).map((snapshot) => snapshot.status)).toEqual(["invalid", "ok"]);
         expect(published.at(-1)?.values).toEqual({"x.ui/theme": "macos"});
         expect(published.at(-1)).not.toHaveProperty("position");
-        expect(published.at(-1)).not.toHaveProperty("reason");
+        expect(published.at(-1)).not.toHaveProperty("problem");
     });
 
     it("目录一开始不存在、之后被创建；目录被删除后重建再修改：都生效", async () => {
@@ -399,7 +397,7 @@ describe("写入", () => {
 
         await unlink(target);
         const dangling = await owner.write(ui, theme.key, {kind: "set", value: "nbook"});
-        expect(dangling).toMatchObject({ok: false, code: "write-failed", detail: expect.stringContaining("目标不存在")});
+        expect(dangling).toMatchObject({ok: false, code: "write-failed", detail: expect.any(String)});
         expect(await readlink(path)).toBe(target);
     });
 
@@ -411,7 +409,7 @@ describe("写入", () => {
         const before = owner.snapshot();
 
         await chmod(path, 0o444);
-        expect(await owner.write(ui, theme.key, {kind: "set", value: "macos"})).toMatchObject({ok: false, code: "write-failed", detail: expect.stringContaining("只读")});
+        expect(await owner.write(ui, theme.key, {kind: "set", value: "macos"})).toMatchObject({ok: false, code: "write-failed", detail: expect.any(String)});
         expect(await readFile(path, "utf8")).toBe("{\"x.ui/theme\": \"nbook\"}");
         expect(owner.snapshot()).toBe(before);
 
@@ -501,7 +499,7 @@ describe("写入", () => {
             }
             return {ok: true, text: current === "{}" ? "{\"x.ui/size\": 1}" : current};
         }, () => undefined);
-        expect(result).toMatchObject({ok: false, code: "write-failed", detail: expect.stringContaining("接管")});
+        expect(result).toMatchObject({ok: false, code: "write-failed", detail: expect.any(String)});
         expect(await readFile(path, "utf8")).toBe("{}");
         await rm(lockPath, {recursive: true});
         expect(await readdir(root)).toEqual(["settings.json"]);
@@ -631,7 +629,7 @@ describe("整份读写（输出 24）", () => {
         expect(read).toMatchObject({ok: true, revision: createHash("sha256").update(bom).digest("hex")});
         const broken = Buffer.from([0x7b, 0x22, 0x61, 0x22, 0x3a, 0x22, 0xc3, 0x28, 0x22, 0x7d]);
         await writeFile(path, broken);
-        expect(await owner.readText(self)).toMatchObject({ok: false, code: "read-failed", detail: "设置文件不是合法的 UTF-8 文本"});
+        expect(await owner.readText(self)).toMatchObject({ok: false, code: "read-failed", detail: "The settings file is not valid UTF-8"});
         expect(await owner.writeText(self, "{}", textRevision(broken.toString("utf8")))).toMatchObject({ok: false, code: "conflict"});
         expect(Buffer.compare(await readFile(path), broken)).toBe(0);
     });

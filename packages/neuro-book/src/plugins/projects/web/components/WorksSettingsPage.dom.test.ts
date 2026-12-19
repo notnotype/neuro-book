@@ -81,6 +81,7 @@ function open(user: HostLayer, library = true) {
             return {id: String(notices.length), update: () => undefined, dismiss: () => undefined};
         }},
         report: () => undefined,
+        text: port,
     });
     const context: SettingsPageContext = {id: "nbook.works", layer: readonly(ref<SettingLayer>("user")) as Readonly<Ref<SettingLayer>>, projectTitle: readonly(ref(null)), writable: readonly(ref(true)), options: {}, dirty: () => undefined, reportWriteFailure: () => undefined, focus: readonly(ref(null)), takeFocus: () => null};
     const wrapper = mount(page, {global: {provide: provideText(port)}, props: {context}, attachTo: document.body});
@@ -163,10 +164,11 @@ describe("WorksSettingsPage", () => {
         // 通知交文字引用，视口显示时才翻：同一条通知切换语言后换成英文。
         const shown = () => ({title: text.port.t(notices[0]?.title ?? ""), message: text.port.t(notices[0]?.message ?? "")});
         expect(shown().title).toBe("作品目录没有记住");
-        expect(shown().message).toContain("作品目录没有写进设置：write-failed");
+        expect(shown().message).toBe("作品目录没有写进设置：写不进设置文件");
+        expect(notices[0]?.detail).toBe("场景让写入失败");
         text.setLocale("en-US");
         expect(shown().title).toBe("Library folder not saved");
-        expect(shown().message).toContain("The library folder was not written to settings: write-failed");
+        expect(shown().message).toBe("The library folder was not written to settings: 写不进设置文件");
     });
 
     it("设置文件有错误：“更改…”与“启动时打开”都停用", () => {
@@ -203,6 +205,7 @@ describe("WorksSettingsPage", () => {
         expect(one("[data-works-startup] button[role='radio'][data-value='last-work']").getAttribute("aria-checked")).toBe("true");
         expect(notices).toHaveLength(1);
         expect(text.port.t(notices[0]?.title ?? "")).toBe("启动时打开没有记住");
-        expect(text.port.t(notices[0]?.message ?? "")).toContain("启动时打开没有写进设置：write-failed");
+        expect(text.port.t(notices[0]?.message ?? "")).toBe("启动时打开没有写进设置：写不进设置文件");
+        expect(notices[0]?.detail).toBe("场景让写入失败");
     });
 });

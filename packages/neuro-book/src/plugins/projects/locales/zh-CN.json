@@ -60,9 +60,9 @@
         "empty": "还没有登记的项目：输入目录路径来登记",
         "running": "{{path}} · 运行中",
         "registerAndOpen": "登记并打开 {{path}}",
-        "listFailed": "列不出已登记的项目：{{code}}",
-        "unknownOutcome": "登记结果未知，再试一次即可：{{cause}}",
-        "notCompleted": "登记没有完成：{{code}}",
+        "listFailed": "列不出已登记的项目：{{reason}}",
+        "unknownOutcome": "登记结果未知，再试一次即可",
+        "notCompleted": "登记没有完成：{{reason}}",
         "retryTitle": {
             "invalid-path": "打开项目：登记失败（路径无效或不存在）",
             "not-directory": "打开项目：登记失败（不是目录）",
@@ -71,8 +71,7 @@
             "identity-invalid": "打开项目：登记失败（目录里的项目身份文件无法读取）",
             "identity-conflict": "打开项目：登记失败（与已登记的另一个项目冲突）",
             "registry-invalid": "打开项目：登记失败（项目登记表无法读取）",
-            "write-failed": "打开项目：登记失败（写入失败）",
-            "unknown": "打开项目：登记失败（{{reason}}）"
+            "write-failed": "打开项目：登记失败（写入失败）"
         }
     },
     "registerFailures": {
@@ -104,7 +103,7 @@
         "createInvalid": "{{field}}不合规：{{reason}}",
         "createInvalidParent": "作品目录不可用：{{reason}}",
         "createExists": "同名目录已存在（{{path}}）：改个书名，或用“打开已有作品”",
-        "createWriteFailed": "写不进作品目录：{{reason}}",
+        "createWriteFailed": "写不进作品目录",
         "createRegisterFailed": "目录已建好（{{path}}），但登记失败：{{reason}}。可以用“打开已有作品”接着完成",
         "createUnknown": "新建的结果未知，书架已重新读取；没看到它就再试一次",
         "updateFailed": "没有保存：{{reason}}",
@@ -122,7 +121,21 @@
         "unknown-project": "作品已不在书架上",
         "read-only": "作品的身份文件只读",
         "identity-invalid": "作品的身份文件无法读取",
-        "identity-conflict": "作品目录里的身份与登记不一致"
+        "identity-conflict": "作品目录里的身份与登记不一致",
+        "registry-invalid": "作品登记表无法读取",
+        "write-failed": "写不进文件",
+        "invalid-parent": "这个目录不能用",
+        "no-cover": "封面已经不在",
+        "too-large": "图片太大",
+        "unsupported-type": "只支持 PNG、JPEG 和 WebP",
+        "invalid-upload": "图片没有传完整",
+        "network": "连不上服务端"
+    },
+    "metadataRules": {
+        "title": "要有 1 到 {{max}} 个字符，首尾空白不算",
+        "description": "至多 {{max}} 个字符",
+        "color": "要写成小写的 #rrggbb",
+        "cover": "要是作品目录里的 PNG、JPEG 或 WebP 图片"
     },
     "format": {
         "words_other": "{{count, number}} 字",
@@ -353,7 +366,7 @@
         "installSample": "一键装入书架并打开",
         "createTemplateUnavailable": "这个模板现在用不了，请换一个模板或刷新后再试",
         "createTemplateOptions": "模板选项不合规，请检查后再试",
-        "createTemplateFailed": "模板初始化失败，没有建出作品：{{reason}}",
+        "createTemplateFailed": "模板初始化失败，没有建出作品",
         "sampleInstalling": "正在装入…",
         "empty": {
             "create": {

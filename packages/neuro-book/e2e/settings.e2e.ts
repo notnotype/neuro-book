@@ -13,7 +13,7 @@ import {parse as parseJsonc} from "jsonc-parser";
 import type {Locator, Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startDevSession, startProductServer} from "./fixtures";
+import {enterIdeMode, startDevSession, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 let tmp = "";
@@ -63,6 +63,8 @@ async function open(page: Page, path = "/workbench"): Promise<void> {
     await page.goto(new URL(path, server.url).href);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
     await expect(page.locator("[data-workbench-document]")).toHaveCount(1);
+    // 书架（`/`）没有工作台外壳；工作台默认是场景模式，没有活动栏。
+    if (path !== "/") await enterIdeMode(page);
 }
 
 /** 打开命令面板（命令宿主随页面异步加载，按到面板出现为止），输入文字后按回车执行第一项。 */
@@ -372,10 +374,10 @@ test("工作台活动栏的齿轮、书架的齿轮与 Ctrl+, 打开同一个窗
     const problems: string[] = [];
     watchConsole(page, problems);
     await open(page, "/?project=book");
-    // 活动栏最下面：头像占位在上、齿轮在下。
+    // 活动栏最下面：统计、头像占位、齿轮，齿轮在最下。
     const bottom = page.locator("[data-activity-items] [data-activity-item]");
-    await expect(bottom).toHaveCount(2);
-    expect(await bottom.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-activity-item")))).toEqual(["nbook.workbench.profile", "nbook.settings"]);
+    await expect(bottom).toHaveCount(3);
+    expect(await bottom.evaluateAll((elements) => elements.map((element) => element.getAttribute("data-activity-item")))).toEqual(["nbook.stats.dashboard", "nbook.workbench.profile", "nbook.settings"]);
     await expect(page.locator("[data-activity-item='nbook.workbench.profile']")).toHaveAttribute("aria-label", "个人资料尚未开放");
     await expect(workbenchGear(page)).toHaveAttribute("aria-pressed", "false");
 
@@ -669,11 +671,12 @@ test("没调过大小的窗口跟页面变大、四周各留 48，至多 1120×8
 
     // 内容列 720，在分区（内容列的滚动区）里居中：两侧留白相等（半像素以内）。
     const {left, right, width} = await settingsWindow(page).locator("[data-settings-section]").first().evaluate((element) => {
-        const area = element.closest("[data-reka-scroll-area-viewport]");
-        if (area === null) throw new Error("内容列不在滚动区里");
+        const area = element.parentElement;
+        if (area === null || getComputedStyle(area).overflowY !== "auto") throw new Error("内容列不在滚动区里");
         const column = element.getBoundingClientRect();
-        const region = area.getBoundingClientRect();
-        return {left: column.left - region.left, right: region.right - column.right, width: column.width};
+        // 留白不算滚动条占的宽度。
+        const start = area.getBoundingClientRect().left + area.clientLeft;
+        return {left: column.left - start, right: start + area.clientWidth - column.right, width: column.width};
     });
     expect(width).toBe(720);
     expect(left).toBeGreaterThan(50);

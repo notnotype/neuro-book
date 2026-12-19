@@ -70,24 +70,24 @@ async function stateRootOf(options: ProjectPathOptions): Promise<string> {
  * 真实路径。
  */
 export async function checkProjectDirectory(input: string, options: ProjectPathOptions): Promise<DirectoryCheck> {
-    if (input.trim() === "" || input.includes("\0")) return {ok: false, reason: "invalid-path", detail: "路径为空或含非法字符"};
+    if (input.trim() === "" || input.includes("\0")) return {ok: false, reason: "invalid-path", detail: "The path is empty or contains invalid characters"};
     const literal = resolve(options.cwd, expandHome(input.trim(), homeOf(options)));
     let path: string;
     try {
         path = await realpath(literal);
     } catch (error) {
-        if (code(error) === "ENOENT" || code(error) === "ENOTDIR") return {ok: false, reason: "invalid-path", detail: `目录不存在：${literal}`};
+        if (code(error) === "ENOENT" || code(error) === "ENOTDIR") return {ok: false, reason: "invalid-path", detail: `The directory does not exist: ${literal}`};
         throw error;
     }
-    if (!(await stat(path)).isDirectory()) return {ok: false, reason: "not-directory", detail: `不是目录：${path}`};
+    if (!(await stat(path)).isDirectory()) return {ok: false, reason: "not-directory", detail: `Not a directory: ${path}`};
     try {
         await access(path, constants.R_OK | constants.W_OK);
     } catch (error) {
-        if (code(error) === "EACCES" || code(error) === "EPERM" || code(error) === "EROFS") return {ok: false, reason: "not-accessible", detail: `目录不可读写：${path}`};
+        if (code(error) === "EACCES" || code(error) === "EPERM" || code(error) === "EROFS") return {ok: false, reason: "not-accessible", detail: `The directory is not readable and writable: ${path}`};
         throw error;
     }
     const stateRoot = await stateRootOf(options);
-    if (path === stateRoot || path.startsWith(stateRoot + sep)) return {ok: false, reason: "inside-state-root", detail: "不能登记应用的状态目录或它里面的目录"};
+    if (path === stateRoot || path.startsWith(stateRoot + sep)) return {ok: false, reason: "inside-state-root", detail: "The application state directory and directories inside it cannot be registered"};
     return {ok: true, path};
 }
 
@@ -96,17 +96,17 @@ export async function checkProjectDirectory(input: string, options: ProjectPathO
  * 不在状态根里建目录；建不出来按 `not-accessible` 报，详情带解析后的路径。`signal` 已 abort 时不建目录，以 `signal.reason` reject。
  */
 export async function ensureParentDirectory(input: string, options: ProjectPathOptions, signal?: AbortSignal): Promise<DirectoryCheck> {
-    if (input.trim() === "" || input.includes("\0")) return {ok: false, reason: "invalid-path", detail: "路径为空或含非法字符"};
+    if (input.trim() === "" || input.includes("\0")) return {ok: false, reason: "invalid-path", detail: "The path is empty or contains invalid characters"};
     const literal = resolve(options.cwd, expandHome(input.trim(), homeOf(options)));
     const stateRoot = await stateRootOf(options);
     signal?.throwIfAborted();
-    if (literal === stateRoot || literal.startsWith(stateRoot + sep)) return {ok: false, reason: "inside-state-root", detail: "不能把作品放进应用的状态目录"};
+    if (literal === stateRoot || literal.startsWith(stateRoot + sep)) return {ok: false, reason: "inside-state-root", detail: "Books cannot be placed inside the application state directory"};
     try {
         await mkdir(literal, {recursive: true});
     } catch (error) {
-        if (code(error) === "EACCES" || code(error) === "EPERM" || code(error) === "EROFS") return {ok: false, reason: "not-accessible", detail: `无法创建目录 ${literal}：${describe(error)}`};
-        if (code(error) === "EEXIST" || code(error) === "ENOTDIR") return {ok: false, reason: "not-directory", detail: `不是目录：${literal}`};
-        return {ok: false, reason: "invalid-path", detail: `无法创建目录 ${literal}：${describe(error)}`};
+        if (code(error) === "EACCES" || code(error) === "EPERM" || code(error) === "EROFS") return {ok: false, reason: "not-accessible", detail: `Could not create the directory ${literal}: ${describe(error)}`};
+        if (code(error) === "EEXIST" || code(error) === "ENOTDIR") return {ok: false, reason: "not-directory", detail: `Not a directory: ${literal}`};
+        return {ok: false, reason: "invalid-path", detail: `Could not create the directory ${literal}: ${describe(error)}`};
     }
     return checkProjectDirectory(literal, options);
 }
@@ -118,18 +118,18 @@ function length(text: string): number {
 
 /** 某个作品信息字段的值不合规的原因；合规为 null。规则见输出第 13 条。 */
 function metadataProblem(field: ProjectMetadataField, value: unknown): string | null {
-    if (typeof value !== "string") return "不是字符串";
+    if (typeof value !== "string") return "not a string";
     switch (field) {
         case "title": {
             const size = length(value.trim());
-            return size >= 1 && size <= PROJECT_TITLE_MAX_LENGTH ? null : `书名去掉首尾空白后须为 1 到 ${String(PROJECT_TITLE_MAX_LENGTH)} 个字符`;
+            return size >= 1 && size <= PROJECT_TITLE_MAX_LENGTH ? null : `the title must have 1 to ${String(PROJECT_TITLE_MAX_LENGTH)} characters after trimming`;
         }
         case "description":
-            return length(value) <= PROJECT_DESCRIPTION_MAX_LENGTH ? null : `简介至多 ${String(PROJECT_DESCRIPTION_MAX_LENGTH)} 个字符`;
+            return length(value) <= PROJECT_DESCRIPTION_MAX_LENGTH ? null : `the description can have at most ${String(PROJECT_DESCRIPTION_MAX_LENGTH)} characters`;
         case "color":
-            return PROJECT_COLOR_PATTERN.test(value) ? null : "主题色须为 #rrggbb（小写）";
+            return PROJECT_COLOR_PATTERN.test(value) ? null : "the color must be lowercase #rrggbb";
         case "cover":
-            return normalizeProjectCoverPath(value) === value ? null : "封面须是作品目录内的相对路径，扩展名 png、jpg、jpeg 或 webp";
+            return normalizeProjectCoverPath(value) === value ? null : "the cover must be a relative path inside the book directory ending in png, jpg, jpeg or webp";
     }
 }
 
@@ -158,11 +158,11 @@ function parseIdentity(text: string): ParsedIdentity {
         value = JSON.parse(text);
     } catch (error) {
         if (!(error instanceof SyntaxError)) throw error;
-        return {ok: false, detail: `${PROJECT_IDENTITY_FILE} 不是合法的 JSON`};
+        return {ok: false, detail: `${PROJECT_IDENTITY_FILE} is not valid JSON`};
     }
     const record = value as {readonly schema?: unknown; readonly id?: unknown} | null;
     if (typeof record !== "object" || record === null || Array.isArray(record) || record.schema !== 1 || !isProjectId(record.id)) {
-        return {ok: false, detail: `${PROJECT_IDENTITY_FILE} 的结构不符（应为 {schema: 1, id: UUID}）`};
+        return {ok: false, detail: `${PROJECT_IDENTITY_FILE} does not have the expected shape ({schema: 1, id: UUID})`};
     }
     return {ok: true, record: record as Record<string, unknown>, id: record.id};
 }
@@ -264,25 +264,25 @@ export async function updateProjectMetadata(
     try {
         target = await identityTarget(projectPath);
     } catch (error) {
-        return {ok: false, reason: "write-failed", detail: `无法定位身份文件：${describe(error)}`};
+        return {ok: false, reason: "write-failed", detail: `Could not locate the identity file: ${describe(error)}`};
     }
-    if (target.kind === "missing") return {ok: false, reason: "identity-invalid", detail: `${PROJECT_IDENTITY_FILE} 不存在`};
-    if (target.kind === "dangling") return {ok: false, reason: "identity-invalid", detail: `${PROJECT_IDENTITY_FILE} 是符号链接，目标不存在；不替换这个链接`};
+    if (target.kind === "missing") return {ok: false, reason: "identity-invalid", detail: `${PROJECT_IDENTITY_FILE} does not exist`};
+    if (target.kind === "dangling") return {ok: false, reason: "identity-invalid", detail: `${PROJECT_IDENTITY_FILE} is a symbolic link whose target does not exist; the link is not replaced`};
     const lockPath = join(projectPath, PROJECT_IDENTITY_LOCK);
     try {
         // replaceLocked 要求锁目录的父目录已存在。
         await mkdir(dirname(lockPath), {recursive: true});
     } catch (error) {
-        return isReadOnly(error) ? {ok: false, reason: "read-only", detail: `无法创建 ${dirname(lockPath)}：${describe(error)}`} : {ok: false, reason: "write-failed", detail: `无法创建锁目录：${describe(error)}`};
+        return isReadOnly(error) ? {ok: false, reason: "read-only", detail: `Could not create ${dirname(lockPath)}: ${describe(error)}`} : {ok: false, reason: "write-failed", detail: `Could not create the lock directory: ${describe(error)}`};
     }
     const replaced = await replaceLocked<ProjectUpdateResult, string>(target.path, {
         lockPath,
         decide: (current) => {
-            if (current === null) return {done: {ok: false, reason: "identity-invalid", detail: `${PROJECT_IDENTITY_FILE} 不存在`}};
+            if (current === null) return {done: {ok: false, reason: "identity-invalid", detail: `${PROJECT_IDENTITY_FILE} does not exist`}};
             const text = Buffer.from(current.bytes).toString("utf8");
             const parsed = parseIdentity(text);
             if (!parsed.ok) return {done: {ok: false, reason: "identity-invalid", detail: parsed.detail}};
-            if (parsed.id !== expectedId) return {done: {ok: false, reason: "identity-conflict", detail: `身份文件里的 id ${parsed.id} 与登记表里的 ${expectedId} 不一致`}};
+            if (parsed.id !== expectedId) return {done: {ok: false, reason: "identity-conflict", detail: `The id ${parsed.id} in the identity file does not match ${expectedId} in the registry`}};
             const next: Record<string, unknown> = {...parsed.record};
             for (const field of METADATA_FIELDS) {
                 const value = patch[field];
@@ -309,7 +309,7 @@ export async function updateProjectMetadata(
     }
     if ("done" in replaced) return replaced.done;
     const written = identityFromText(replaced.written);
-    if (written.status !== "found") throw new Error(`刚写入的身份文件读不回：${written.status}`);
+    if (written.status !== "found") throw new Error(`The identity file cannot be read back after writing: ${written.status}`);
     return {ok: true, metadata: written.metadata};
 }
 
@@ -343,8 +343,8 @@ export async function createProjectDirectory(
     try {
         await mkdir(path);
     } catch (error) {
-        if (code(error) === "EEXIST") return {ok: false, reason: "exists", path, detail: `目录已存在：${path}`};
-        return {ok: false, reason: "write-failed", detail: `无法创建目录 ${path}：${describe(error)}`};
+        if (code(error) === "EEXIST") return {ok: false, reason: "exists", path, detail: `The directory already exists: ${path}`};
+        return {ok: false, reason: "write-failed", detail: `Could not create the directory ${path}: ${describe(error)}`};
     }
     signal?.throwIfAborted();
     const id = randomUUID();
@@ -366,7 +366,7 @@ export async function createProjectDirectory(
         }
     } catch (error) {
         const kept = await undoCreated([...(fileCreated ? [{path: file, kind: "file" as const}] : []), ...(controlCreated ? [{path: control, kind: "directory" as const}] : []), {path, kind: "directory"}]);
-        return {ok: false, reason: "write-failed", detail: `写入身份文件失败：${describe(error)}${kept.length === 0 ? "；已删掉新建的目录" : `；${kept.join("、")} 没有删掉`}`};
+        return {ok: false, reason: "write-failed", detail: `Could not write the identity file: ${describe(error)}${kept.length === 0 ? "; the new directory was removed" : `; not removed: ${kept.join(", ")}`}`};
     }
     return {ok: true, path, id};
 }

@@ -12,7 +12,7 @@ import type {SettingsFailure} from "nbook/shared/settings";
 
 import type {LayerSnapshotSchema, userSettingsContract} from "../shared/contracts";
 import type {LayerLink} from "../shared/instance";
-import type {LayerSnapshot, LayerTextPosition, LayerWriteResult} from "../shared/layers";
+import type {LayerSnapshot, LayerTextPosition, LayerTextProblem, LayerWriteResult} from "../shared/layers";
 import type {LayerOwner} from "./layer-owner";
 
 export function ownerLink(owner: LayerOwner): LayerLink {
@@ -68,8 +68,8 @@ function outcome(result: LayerWriteResult) {
     return result.ok ? {ok: true as const, value: {snapshot: wire(result.snapshot)}} : failed(result);
 }
 
-function failed(result: {readonly code: SettingsFailure; readonly detail: string; readonly position?: LayerTextPosition}) {
-    return {ok: false as const, code: "settings-failed" as const, detail: {code: result.code, detail: result.detail, ...(result.position === undefined ? {} : {position: result.position})}};
+function failed(result: {readonly code: SettingsFailure; readonly detail: string; readonly problem?: LayerTextProblem; readonly position?: LayerTextPosition}) {
+    return {ok: false as const, code: "settings-failed" as const, detail: {code: result.code, detail: result.detail, ...(result.problem === undefined ? {} : {problem: result.problem}), ...(result.position === undefined ? {} : {position: result.position})}};
 }
 
 /** 链路上的形状：TypeBox 的数组类型是可变的，快照里的是只读的；内容相同，复制一层数组。 */

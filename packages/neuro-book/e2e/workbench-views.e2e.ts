@@ -915,7 +915,9 @@ test.describe("产品页：测试插件贡献的视图", () => {
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         const failed = page.locator(`[data-view-frame="${E}"]`);
         await expect(failed).toHaveAttribute("data-view-state", "entry-failed");
-        await expect(failed).toContainText("样例视图入口按开关激活失败");
+        // 异常原文只在“详情”里，点开才看得到。
+        await failed.locator("[data-failure-detail-toggle]").click();
+        await expect(failed.locator("[data-failure-detail-text]")).toHaveText("样例视图入口按开关激活失败");
         // 布局项保留：丁仍在面板里（声明在，只是没有交付）。
         await expect(page.locator(`[data-panel-head="${delta}"] [data-panel-tab="view:${D}"]`)).toHaveCount(1);
 
@@ -956,7 +958,10 @@ test.describe("产品页：测试插件贡献的视图", () => {
         const omega = await instanceOf(page, E);
         const delta = page.locator(`[data-view-frame="${D}"]`);
         await expect(delta).toHaveAttribute("data-view-state", "render-failed");
-        await expect(delta).toContainText("按开关渲染出错");
+        // 异常原文不在说明里，点开“详情”才有。
+        await expect(delta).not.toContainText("按开关渲染出错");
+        await delta.locator("[data-failure-detail-toggle]").click();
+        await expect(delta.locator("[data-failure-detail-text]")).toContainText("按开关渲染出错");
         await pressEntry(page, toolEntry(page, B));
         const beta = page.locator(`[data-view-frame="${B}"]`);
         await expect(beta).toHaveAttribute("data-view-state", "load-failed");

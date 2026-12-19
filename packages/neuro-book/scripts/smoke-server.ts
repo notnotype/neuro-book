@@ -140,7 +140,7 @@ function settingsCalls(rpcPort: number, origin: string, calls: ReadonlyArray<{re
     const send = (index: number): void => {
         const call = calls[index]!;
         socket.send(JSON.stringify({
-            type: "request", id: `settings-${String(index)}`, target: "server", contract: "nbook.settings/user", version: 2, method: call.method, effect: call.effect, input: call.input,
+            type: "request", id: `settings-${String(index)}`, target: "server", contract: "nbook.settings/user", version: 3, method: call.method, effect: call.effect, input: call.input,
             $nbConsumer: {instanceId: "smoke-settings", location: "browser", client: "smoke", plugin: call.plugin, entry: "browser", generation: 1, via: null},
             $nbChain: [],
         }));

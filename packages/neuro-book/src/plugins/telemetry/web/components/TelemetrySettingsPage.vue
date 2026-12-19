@@ -54,7 +54,7 @@ const showsReason = (name: Name): boolean => name !== "basic" && !basicOn.value;
 
 async function write(name: Name, setting: SettingDefinition<boolean>, value: boolean): Promise<void> {
     const result = await props.settings.update(setting, value, {layer: "user"});
-    if (!result.ok) props.reportWriteFailure(text(`settings.${name}.title`), {reason: settingsFailureText(result.code, result.detail, port), uncertain: result.code === "unknown-outcome"});
+    if (!result.ok) props.reportWriteFailure(text(`settings.${name}.title`), {reason: settingsFailureText(result.code, port), detail: result.detail, uncertain: result.code === "unknown-outcome"});
 }
 
 const LAST_SENT_KEY = {never: "page.lastSent.never", off: "page.lastSent.off", "not-release": "page.lastSent.notRelease", "env-off": "page.lastSent.envOff", unreadable: "page.lastSent.unknown"} as const;

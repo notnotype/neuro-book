@@ -125,7 +125,7 @@ export const projectsBrowserPlugin: PluginDefinition = {
                 quickPick,
                 navigateDocument: (href) => navigation.navigateDocument(href),
                 text,
-                recordFailure: (reason, detail) => diagnostics.record({level: "info", event: "projects.register-failed", message: "登记项目失败", data: {reason, detail}, source: {plugin: descriptor.id}}),
+                recordFailure: (reason, detail) => diagnostics.record({level: "info", event: "projects.register-failed", message: "Registering the project failed", data: {reason, detail}, source: {plugin: descriptor.id}}),
             };
             // 偏好记录在书架第一次渲染时才打开：绑定了项目的窗口不读它。
             let store: ShelfPreferencesStore | null = null;
@@ -153,7 +153,7 @@ export const projectsBrowserPlugin: PluginDefinition = {
                         cover: coverTransport(),
                         commands: {execute: async (id) => {
                             const result = await commands.execute(id, undefined, {source: "user"});
-                            return result.ok ? {ok: true} : {ok: false, reason: `${result.code}：${text.t(result.reason)}`};
+                            return result.ok ? {ok: true} : {ok: false, reason: text.t(result.reason)};
                         }},
                         report: (event, message) => diagnostics.record({level: "warn", event, message, source: {plugin: descriptor.id}}),
                     }),
@@ -169,10 +169,11 @@ export const projectsBrowserPlugin: PluginDefinition = {
                     library: async () => {
                         const result = await remote.library({});
                         if (result.ok) return result.value;
-                        diagnostics.record({level: "warn", event: "projects.library-failed", message: `取作品目录失败：${result.code}`, source: {plugin: descriptor.id}});
+                        diagnostics.record({level: "warn", event: "projects.library-failed", message: `Reading the library folder failed: ${result.code}`, source: {plugin: descriptor.id}});
                         return null;
                     },
                     notifications,
+                    text,
                     report: (setting, message) => diagnostics.record({level: "warn", event: setting === "library" ? "projects.library-not-saved" : "projects.startup-open-not-saved", message, source: {plugin: descriptor.id}}),
                 }),
             };

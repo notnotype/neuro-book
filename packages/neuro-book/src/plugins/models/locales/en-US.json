@@ -477,7 +477,7 @@
         "role": "role “{{name}}”"
     },
     "failure": {
-        "invalid-value": "The value is not valid: {{detail}}",
+        "invalid-value": "The value is not valid",
         "write-conflict": "It is being changed elsewhere at the same time; try again later",
         "settings-unavailable": "The settings file has errors or cannot be written; fix it first",
         "credentials-unavailable": "Could not read or write the credential store",
@@ -492,7 +492,10 @@
         "unknown-outcome": "It may not have been saved; the settings are authoritative",
         "timeout": "Timed out",
         "revision-changed": "The model list kept changing; try again shortly",
-        "other": "Failed ({{code}})",
+        "invalidValueAt": "The value is not valid: {{detail}}",
+        "unknown-template": "There is no such provider template",
+        "template-unavailable": "This provider template is not available now",
+        "catalog-disabled": "The online catalog is turned off on this machine",
         "no-model": "No model to detect with",
         "connection-changed": "The address or API key changed after detection. Detect again."
     },

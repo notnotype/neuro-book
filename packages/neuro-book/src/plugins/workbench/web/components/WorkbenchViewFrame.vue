@@ -1,9 +1,13 @@
 <script setup lang="ts">
 /** 视图实例的可见形态（同名 .md）：交付状态、加载、两种失败与错误边界；加载与代际由宿主决定。 */
+import {describeDiagnosticError} from "@notnotype/nb-runtime/diagnostics";
 import {computed, defineComponent, h, onErrorCaptured, ref} from "vue";
 import type {Component, PropType} from "vue";
 
 import {Button, OverlayScrollbar, Spinner} from "@notnotype/nb-ui/components";
+import {useText} from "@notnotype/nb-ui/text-port";
+
+import FailureDetail from "nbook/ui/failure/FailureDetail.vue";
 
 import {useWorkbenchText} from "../text";
 import type {ViewContext} from "../contracts";
@@ -18,6 +22,7 @@ const props = withDefaults(defineProps<{
     layout: "scroll" | "fill";
     delivery: ViewDelivery;
     status: ViewFrameStatus;
+    /** 加载或渲染失败的诊断原文，只放进“详情”。 */
     error: string | null;
     component: Component | null;
     context: ViewContext | null;
@@ -33,6 +38,7 @@ const emit = defineEmits<{
 }>();
 
 const text = useWorkbenchText();
+const port = useText();
 
 const state = computed(() => (props.delivery.kind === "available" ? props.status : props.delivery.kind));
 
@@ -44,7 +50,7 @@ const ErrorBoundary = defineComponent({
     props: {generation: {type: Number, required: true}, onFailed: {type: Function as PropType<(generation: number, message: string) => void>, required: true}},
     setup(boundaryProps, {slots}) {
         onErrorCaptured((error) => {
-            boundaryProps.onFailed(boundaryProps.generation, error instanceof Error ? error.message : String(error));
+            boundaryProps.onFailed(boundaryProps.generation, describeDiagnosticError(error));
             return false;
         });
         return () => slots.default?.();
@@ -79,19 +85,25 @@ const scroller = ref<HTMLElement | null>(null);
         </template>
         <div v-else class="workbench-view-frame__notice" role="status">
             <template v-if="delivery.kind === 'declared'">{{ text('viewFrame.declared') }}</template>
-            <template v-else-if="delivery.kind === 'entry-blocked'">{{ text('viewFrame.blocked', {reason: delivery.reason}) }}</template>
+            <template v-else-if="delivery.kind === 'entry-blocked'">{{ text('viewFrame.blocked', {reason: port.t(delivery.reason)}) }}</template>
             <template v-else-if="delivery.kind === 'entry-failed'">
-                <span>{{ text('viewFrame.failed', {reason: delivery.reason}) }}</span>
+                <span>{{ text('viewFrame.failed') }}</span>
                 <Button variant="primary" size="sm" :disabled="busy" data-view-retry-entry @click="emit('retry-entry')">{{ text('common.retry') }}</Button>
+                <FailureDetail :detail="delivery.detail" />
             </template>
-            <template v-else-if="delivery.kind === 'entry-stopped'">{{ text('viewFrame.stopped', {reason: delivery.reason}) }}</template>
+            <template v-else-if="delivery.kind === 'entry-stopped'">
+                <span>{{ text('viewFrame.stopped') }}</span>
+                <FailureDetail :detail="delivery.reason" />
+            </template>
             <template v-else-if="status === 'load-failed'">
-                <span>{{ text('viewFrame.loadFailed', {reason: error ?? ''}) }}</span>
+                <span>{{ text('viewFrame.loadFailed') }}</span>
                 <Button variant="primary" size="sm" :disabled="busy" data-view-reload @click="emit('reload')">{{ text('viewFrame.reload') }}</Button>
+                <FailureDetail :detail="error" />
             </template>
             <template v-else-if="status === 'render-failed'">
-                <span>{{ text('viewFrame.renderFailed', {reason: error ?? ''}) }}</span>
+                <span>{{ text('viewFrame.renderFailed') }}</span>
                 <Button variant="primary" size="sm" :disabled="busy" data-view-retry-render @click="emit('retry-render')">{{ text('common.retry') }}</Button>
+                <FailureDetail :detail="error" />
             </template>
             <template v-else>
                 <Spinner size="sm" />
