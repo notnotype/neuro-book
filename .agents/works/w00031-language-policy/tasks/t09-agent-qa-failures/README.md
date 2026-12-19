@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t09-agent-qa-failures
-status: active
+status: done
 updated: 2026-12-19
 ---
 
@@ -15,7 +15,7 @@ nb-story 领域工具给 `details.code`；问答回放按 `code`、`kind` 取文
 
 ## 当前状态
 
-实现、Spec 与变更记录已写完，审查意见已处理。类型检查与单测全过，e2e 只有一条没过，是用例没跟上基点里的改动；在等它在基点检出上的对照结果，见“验证”。
+2026-12-19 完成。实现、Spec 与变更记录已写完，审查意见已处理。类型检查与单测全过；e2e 只有一条没过，在基点检出上同因失败，见“验证”。
 
 ## 审查
 
@@ -40,12 +40,13 @@ nb-story 领域工具给 `details.code`；问答回放按 `code`、`kind` 取文
 - 类型检查：nb-agent-ui、nb-story、cosmos、应用包都通过。
 - 单测与组件测试：nb-agent-ui 397 条加 339 条、nb-story 389 条、应用包 `src/plugins/agent` 1002 条加 148 条，全过。
 - e2e：nb-story 的 `qa` 14 条全过；应用包 `agent-conversation`、`agent-subagents`、`lab-agent-ui` 132 条过、1 条没过。
-- 没过的是 `agent-conversation.e2e.ts:1168`（挂载点不存在的地址）：定位 `[data-editor-group-active] [role='alert']` 命中两个元素。页面写对了“不存在”，多出来的是编辑区常驻的空提示区，由 w00061 的 `8cbea02be` 加入，已在合并基点里，本分支没改编辑器。归为原有的用例没跟上，按边界不改；停在这一行，后面的“标签能关掉”两句没有执行到。对照在 `w31-baseline` 上跑同一条，日志 `e2e-baseline.log`。
+- 没过的是 `agent-conversation.e2e.ts:1168`（挂载点不存在的地址）：定位 `[data-editor-group-active] [role='alert']` 命中两个元素。页面写对了“不存在”，多出来的是编辑区常驻的空提示区，由 w00061 的 `8cbea02be` 加入，已在合并基点里，本分支没改编辑器。归为原有的用例没跟上，按边界不改；停在这一行，后面的“标签能关掉”两句没有执行到。在基点 `ae3ee3c2e` 的检出上跑同一条，同一行、同样因命中这两个元素失败。
 
 ## 下一步
 
-1. 看 `/tmp/w31/t09/e2e-baseline.log`：基点上同样失败，就把结果补进“验证”，`status` 改 `done`，Work README 的任务表标完成，提交。基点上通过，则上面的归因不成立，重新查。
-2. 做 [t06](../t06-editor-files-failures/README.md)：代码在临时检出 `w31-t06-scratch` 的分支 `notnotype/w31-t06-scratch` 上，那里的 README 是最新的。验证通过后挑回本分支。本工作区里未跟踪的 `t06-editor-files-failures/plan.md` 是旧副本，挑之前先删。
-3. 合并最新 master（暂停前预演没有冲突），跑分支整体检查。
-4. 自己的任务都停下、负载低时单独补跑 t10 的长列表用例：`cd packages/nb-story && bun ../../scripts/cli/heavy.ts --label w31-t10-long-list -- bun run test:e2e viewer.e2e.ts -g "长列表" --repeat-each 3`。
-5. 删掉自己建的临时检出 `w31-baseline`（合并基点 `ae3ee3c2e` 的对照，已构建）与 `w31-t06-scratch`，停掉自己的后台进程，发 `worker_done`，汇报各 Task 的“待确认”。
+本 Task 没有剩下的事；Work 的续跑步骤：
+
+1. 做 [t06](../t06-editor-files-failures/README.md)：代码在临时检出 `w31-t06-scratch` 的分支 `notnotype/w31-t06-scratch` 上，那里的 README 是最新的。验证通过后挑回本分支。本工作区里未跟踪的 `t06-editor-files-failures/plan.md` 是旧副本，挑之前先删。
+2. 合并最新 master（暂停前预演没有冲突），跑分支整体检查。
+3. 自己的任务都停下、负载低时单独补跑 t10 的长列表用例：`cd packages/nb-story && bun ../../scripts/cli/heavy.ts --label w31-t10-long-list -- bun run test:e2e viewer.e2e.ts -g "长列表" --repeat-each 3`。
+4. 删掉自己建的临时检出 `w31-baseline`（合并基点 `ae3ee3c2e` 的对照，已构建）与 `w31-t06-scratch`，停掉自己的后台进程，发 `worker_done`，汇报各 Task 的“待确认”。

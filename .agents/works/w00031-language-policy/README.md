@@ -3,7 +3,7 @@ schema: nbook.work/v1
 workId: w00031-language-policy
 issueId: null
 status: active
-updated: 2026-11-10
+updated: 2026-12-19
 ---
 
 # 语言政策与错误处理
@@ -42,7 +42,7 @@ updated: 2026-11-10
 | [t06](tasks/t06-editor-files-failures/README.md) | 编辑器、文件客户端与资源管理器（未开工） |
 | [t07](tasks/t07-window-failure-page/README.md) | 窗口失败页与握手（完成） |
 | [t08](tasks/t08-platform-failures/README.md) | 设置、存储、项目与插件平台（完成） |
-| [t09](tasks/t09-agent-qa-failures/README.md) | Agent 与问答（未开工） |
+| [t09](tasks/t09-agent-qa-failures/README.md) | Agent 与问答（完成） |
 | [t10](tasks/t10-story-web-cli-failures/README.md) | nb-story 网页与两个命令行（完成） |
 | [t11](tasks/t11-nbdev-failures/README.md) | nbdev（完成） |
 | [t12](tasks/t12-sdk-example-failures/README.md) | SDK 示例（完成） |
