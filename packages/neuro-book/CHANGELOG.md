@@ -26,7 +26,7 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
   - 外部 Agent 的写入不经 NeuroBook 的审批：只受外部 Agent 自己的权限提示约束。设置里可以关掉“允许外部 Agent 调用”。
 - `nbook integrate claude` 或 `nbook integrate codex` 把随应用的 Skill 装进 Claude Code 或 Codex，让它们知道怎样用 `nbook` 读写作品。
 - 作品管理：`nbook project list|info|create|add`，以及 `nbook project check [--fix]` 检查作品的身份、登记与文件夹清单，并修好能安全修的问题；应用没在运行时也能检查。应用里的 Agent 也有同样的作品管理工具。
-- `nbook project convert-world [作品]` 把 0.13 到 0.20 写的世界（设定与剧情）转换成这一版的格式：先备份，再转换、核对、换上，中途失败时原来的世界不变；另写一份报告，逐条列出合并掉的计划、剧情线变成的标签、挪了先后的拍等要你核对的地方。加 `--dry-run` 只看报告、不改文件。
+- `nbook project convert-world [作品]` 把 0.13 到 0.20 写的世界（设定与剧情）转换成这一版的格式：先备份，再转换、核对、换上，中途失败时原来的世界不变；另写一份报告，逐条列出合并掉的计划、剧情线变成的标签、挪了先后的拍等要你核对的地方。加 `--dry-run` 只看报告、不改文件。有的改动记录太大、转换后不能再整次还原时，先列出来停下，确认后加 `--yes` 再转换。
 - `nbook status` 报告有没有运行中的 NeuroBook；`nbook service install|uninstall|status` 把 NeuroBook 注册成后台常驻的用户服务（目前只有 Linux）。
 - Windows 桌面版可以把 `nbook` 放上 PATH：新装时首次引导最后一步里“在终端里使用 nbook”缺省打开，之后可在设置里开关；终端里有 `nbook` 在用时，桌面更新推迟到下次打开并提示。
 

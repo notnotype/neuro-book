@@ -56,7 +56,7 @@ owners:
 | `restart` | `--yes` | 重启状态根上运行的服务端 |
 | `status` | 无 | 报告状态根上的实例，不要求实例（输出 19） |
 | `project list`、`project info <引用或目录>`、`project create <书名>`、`project add <目录>`、`project check [<引用或目录>]` | `create` 有 `--parent <目录> --description --color`；`check` 有 `--fix` | 作品管理（输出 23） |
-| `project convert-world [<引用或目录>]` | `--dry-run` | 把旧格式的世界日志转换成这一版的格式；不要求实例（[`canon.conversion`](../canon/conversion.md)） |
+| `project convert-world [<引用或目录>]` | `--dry-run`、`--yes` | 把旧格式的世界日志转换成这一版的格式；不要求实例（[`canon.conversion`](../canon/conversion.md)） |
 | `tool list`、`tool describe <工具>`、`tool call <工具> [<JSON>]` | `list` 有 `--group`；`call` 有 `--args-file <文件或 ->`、`--call-id`、`--timeout` | 调用开放的工具（输出 21） |
 | `session`、`context`、`path <地址>`、`docs [<地址>]` | 连接类命令共用 `--project`、`--session`、`--client`（输出 20） | 外部会话与资源地址（输出 22） |
 | `integrate <claude\|codex>` | `--dir <目录>`、`--force` | 把随包 Skill 装进外部 Agent 的 Skill 目录（输出 24） |
