@@ -1,0 +1,72 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00073-official-docs-site",
+    "taskId": "t01-research-and-page-drafts",
+    "artifactId": "drafts",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "文档站 · 六页草稿",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "1e543cee672bdd22b71c6a968eef72f8402d8aba896f298363c64b8df1798083",
+    "files": [
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "docs-d1-voice",
+            "type": "single",
+            "label": "六页的写法对吗？",
+            "options": [
+                {
+                    "value": "yes",
+                    "label": "对，其余的照这样写"
+                },
+                {
+                    "value": "fix",
+                    "label": "大体对，有几处要改"
+                },
+                {
+                    "value": "no",
+                    "label": "不对，换个写法"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "yes"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "docs-d1-sample",
+            "type": "single",
+            "label": "示例书《星瑕》要补上秘密和伏笔吗？",
+            "options": [
+                {
+                    "value": "yes",
+                    "label": "补上"
+                },
+                {
+                    "value": "no",
+                    "label": "不补"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "yes"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-20T17:18:18.355Z"
+}

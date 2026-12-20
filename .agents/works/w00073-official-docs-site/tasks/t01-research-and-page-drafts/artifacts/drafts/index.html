@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>文档站 · 六页草稿</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
+<script src="/_nbdev/libs/tailwind.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; background: var(--bg-main, #f4f4f3); color: var(--text-main, #222); font-family: var(--font-ui, "Noto Sans CJK SC", sans-serif); -webkit-font-smoothing: antialiased; }
+  .panel { background: var(--bg-panel, #fff); border: 1px solid var(--divider, rgba(0,0,0,.12)); border-radius: 14px; overflow: hidden; }
+  .card { display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; background: var(--bg-panel, #fff); border: 1.5px solid var(--divider, rgba(0,0,0,.14)); border-radius: 12px; overflow: hidden; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+  .card:hover { border-color: color-mix(in srgb, var(--text-main, #222) 40%, transparent); }
+  .card[data-selected="true"] { border-color: var(--text-main, #222); box-shadow: 0 0 0 1px var(--text-main, #222); }
+  .card img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; }
+  .card span { display: block; padding: 10px 14px; font-size: 14px; }
+  .btn { border: 1px solid var(--divider, rgba(0,0,0,.16)); background: transparent; color: inherit; border-radius: 8px; padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+  .note { width: 100%; box-sizing: border-box; margin-top: 12px; padding: 10px 12px; font: inherit; font-size: 14px; color: inherit; background: transparent; border: 1px solid var(--divider, rgba(0,0,0,.16)); border-radius: 8px; resize: vertical; }
+  :focus-visible { outline: 2px solid var(--text-main, #222); outline-offset: 2px; }
+.tabs{display:flex;flex-wrap:wrap;gap:6px}.tabs button{border:0;background:transparent;color:inherit;font:inherit;font-size:14px;padding:8px 12px;border-radius:9px;cursor:pointer;opacity:.75}.tabs button[aria-pressed=true]{background:color-mix(in srgb,var(--text-main,#222) 10%,transparent);opacity:1;font-weight:600}
+.page{max-width:760px;line-height:1.85;font-size:15.5px}.page h2{font-size:26px;font-weight:600;margin:.4em 0 .6em}.page h2+*{margin-top:0}.page p{margin:.8em 0}.page ul,.page ol{padding-left:1.4em;margin:.8em 0;list-style:revert}.page li{margin:.35em 0}.page blockquote{margin:1em 0;padding:12px 18px;border-radius:12px;background:color-mix(in srgb,var(--text-main,#222) 5%,transparent)}.page table{border-collapse:collapse;width:100%;font-size:14px;margin:1em 0}.page th,.page td{text-align:left;vertical-align:top;padding:8px 12px 8px 0;border-bottom:1px solid var(--divider,rgba(0,0,0,.12))}.page pre{overflow:auto;padding:14px 16px;border-radius:12px;background:color-mix(in srgb,var(--text-main,#222) 5%,transparent);font-size:13px;white-space:pre-wrap}
+.page>h2:not(:first-child){font-size:18px;margin:1.8em 0 .4em}
+.demo{border:1px solid var(--divider,rgba(0,0,0,.14));border-radius:16px;padding:20px 22px;margin:0 0 1.8em;background:var(--bg-panel,#fff)}.dh{font-weight:600;margin-bottom:14px}.led{display:grid;grid-template-columns:1fr auto;gap:8px 20px;font-variant-numeric:tabular-nums}.led small{display:block;opacity:.65;font-size:12.5px}.led b{font-weight:500;text-align:right}.led .sum{font-weight:600;padding-top:8px}.seg{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.seg button{font:inherit;font-size:14px;color:inherit;background:transparent;border:1px solid var(--divider,rgba(0,0,0,.16));border-radius:10px;padding:8px 16px;cursor:pointer}.seg button[aria-pressed=true]{background:var(--text-main,#222);color:var(--bg-panel,#fff);border-color:transparent}.acts{display:grid;grid-template-columns:1fr auto;gap:10px 24px;margin-top:18px}.acts b{font-weight:500;text-align:right}.acts .ask{color:#9a5a00}:root[data-theme=dark] .acts .ask{color:#e5b060}.demo p{margin:16px 0 0;min-height:1.85em}</style>
+</head>
+<body data-nbdev-ui="custom">
+<main class="max-w-[1480px] mx-auto px-5 py-7 space-y-7">
+  <header><h1 class="text-2xl font-semibold">文档站 · 六页草稿</h1><p class="text-sm mt-1 opacity-70">这不是正文，是每一页打算怎么写。“世界引擎”和“先问你”两页放了能动的小样，只看手感，不看样子。</p></header>
+  <nav class="tabs" data-nbdev-skip><button type="button" data-nbdev-skip onclick="tab(0)">接上一个模型</button><button type="button" data-nbdev-skip onclick="tab(1)">让星璃帮第一次忙</button><button type="button" data-nbdev-skip onclick="tab(2)">世界引擎在解决什么</button><button type="button" data-nbdev-skip onclick="tab(3)">谁知道什么</button><button type="button" data-nbdev-skip onclick="tab(4)">让 AI 动手前先问你</button><button type="button" data-nbdev-skip onclick="tab(5)">把 NeuroBook 接进 Codex</button></nav>
+<div><article class="page" data-p="0" hidden><h2>接上一个模型</h2><h2>谁在什么时候翻到这一页</h2>
+<p>刚装好 NeuroBook 的写作者，卡在首次引导的第四步“连接 AI”：屏幕上要一个“密钥”，不知道那是什么、去哪拿、会不会乱扣钱。也可能是当时按了“先跳过”，过几天想用 AI 才回来。</p>
+<p>看完这一页，读者的 NeuroBook 里有一个能用的模型，看到了“已连通”，并且知道大概会花多少钱。不想接的人看完第一段就能安心离开。</p>
+<h2>第一眼看到什么</h2>
+<p>一句话：“不接也能写。接上以后，星璃才能陪你聊、帮你查、替你改。”</p>
+<p>紧接着就是那张练习版的连接卡，停在“DeepSeek 已选中、密钥框空着”的样子，旁边一颗按钮写着“贴上练习用的密钥”。上面一句小字说明白：这是练习，不会联网，别把真密钥贴在网页上。</p>
+<h2>主角：练习版的连接卡</h2>
+<p><strong>摆着什么。</strong> 就是应用里引导第四步那张卡，六家服务商（DeepSeek、OpenAI、Claude、Gemini、本机 Ollama、自定义）、密钥框、“测试连接”。读者在这里看到的，和等会儿在应用里看到的一模一样，这正是它比截图强的地方：先在没有后果的地方走一遍。</p>
+<p><strong>能动哪里。</strong> 三处。换一家服务商，下面要填的东西跟着变，选本机 Ollama 时密钥框消失、换成地址框。按“贴上练习用的密钥”，框里出现一串假的、一眼看得出是假的字符；这个框不许手打，防止有人把真的贴进来。按“测试连接”，转一小会儿，出现“已连通”。</p>
+<p><strong>再让它出错。</strong> 卡片下面一行小按钮：“如果密钥贴错了”“如果额度用完了”“如果连不上网”“如果没有找到能用的模型”。点哪个，卡上就出现应用里真正会出现的那句话，卡片旁边给出下一步该做什么。读者连不上时回到这一页，找到和自己屏幕上一样的那句话，点它就有答案。这比在页尾放一张报错表好找得多。</p>
+<p><strong>为什么它比一段话清楚。</strong> “填密钥”这件事吓人，是因为不知道按下去会怎样。让人先按一次、先错一次，就不怕了。</p>
+<h2>正文怎么走</h2>
+<p>先用两句话讲密钥：它像一张借书证，拿着它，NeuroBook 就能替你去问 AI；谁拿到它都能用你的钱，所以别发给别人。它只存在你自己的电脑里。</p>
+<p>接着说要准备两样东西：一个服务商的账号，账号里有一点钱。很多人以为买了 ChatGPT 会员就有密钥，这里直接说破：会员和密钥是两回事，要分开开通。</p>
+<p>然后带着做。以一家为例从头走到尾，其余几家只写不一样的地方。去服务商网站拿密钥这一步，不截别家的网站，因为别家随时改版，图很快就不对；写清楚去哪个网址、找叫什么名字的菜单、拿到的密钥长什么样，旁边注明“某年某月某日核对过”。回到 NeuroBook 这边，配一张真实的图，圈出密钥框和“测试连接”。看到“已连通”和“已设为默认写作帮手”就是做好了，这句话单独成段，让人知道可以停了。</p>
+<p>再讲花多少钱。读者想知道的是“写一章大概多少钱”，不是每百万词元几美元。看过的几家要自己填密钥的软件都只讲美元和词元；把花费折成字数的只见到 Sudowrite，而它用的是自家点数（见调研 02）。做法是拿《星瑕》真跑三件事：聊十句、读三章查一处矛盾、照细纲写一章两千字，把应用里显示的费用抄下来，做成三行的小表，写明哪天、哪个模型测的。这几个数字要实测，草稿里先空着，不编。旁边告诉读者，对话下面那行小字一直显示已经花了多少，价格不明的模型不显示。</p>
+<p>最后是当时跳过的人怎么找回来：设置里的“服务商与模型”，或者帮助菜单的“打开新手引导”。公司或学校网络要走代理的，一句话指到“网络”那一页，不在这里展开。</p>
+<h2>不同的人看到什么</h2>
+<ul>
+<li><strong>手机上</strong>：多半是在电脑前卡住了、拿手机查。连接卡叠成一列，六家服务商两个一排；出错按钮横着滑。</li>
+<li><strong>没有动画时</strong>：按“测试连接”直接出结果，不转圈。</li>
+<li><strong>给 AI 的版本</strong>：四句话讲完练习卡的步骤，再给一张“屏幕上的话 → 意思 → 怎么办”的表，文字与应用里一致，AI 能拿用户贴来的报错直接对上。费用表照原样，带日期。</li>
+</ul>
+</article>
+<article class="page" data-p="1" hidden><h2>让星璃帮第一次忙</h2><h2>谁在什么时候翻到这一页</h2>
+<p>模型刚接好，看着右下角那个小胶囊，不知道第一句话该说什么；心里还有点怕：它会不会乱改我的稿子？</p>
+<p>看完这一页，读者在示例书里让星璃真做成了一件小事：她查出一处前后矛盾，改之前把改法摆出来，读者点了头她才动手。读者因此知道三件事：怎么说、她什么时候会停下来问、不满意怎么拦。</p>
+<h2>第一眼看到什么</h2>
+<p>示例书里的两句原文，上下摆着，不用解释就看得出问题：</p>
+<blockquote>
+<p>第 1 章：<strong>银白的长发</strong>垂到腰际，肩膀窄了一圈……</p>
+<p>第 2 章：她在楼道的镜子里把<strong>淡金色的长发</strong>拢进帽子……</p>
+</blockquote>
+<p>下面一句：“同一个人，头发换了颜色。写到第二百章，这种事你自己很难发现。叫星璃来。”</p>
+<p>这处矛盾是示例书里真有的，读者打开自己那本就能看到。</p>
+<h2>主角：一段能按按钮的对话</h2>
+<p><strong>摆着什么。</strong> 应用里真正的对话界面，里面是和星璃的一段对话，播到她停下来等人的地方。最下面是那张审批卡：要改第 1 章，红的是原句，绿的是新句，一共两处，都是把“银白”换成“淡金色”。</p>
+<p><strong>能动哪里。</strong> 卡上的按钮都能按。</p>
+<ul>
+<li>按“批准”：卡收起来，上面那两句原文当场变成一样的颜色，星璃说改好了。</li>
+<li>在“拒绝原因”里选一句现成的话，比如“第 1 章是对的，改第 2 章”，再按“拒绝”：第 1 章原样不动，星璃收到这句话，换成一张改第 2 章的卡重新递上来。</li>
+<li>按“重来”：回到开头。</li>
+</ul>
+<p>拒绝这条路要比批准更显眼一些。第一次用 AI 的人多半只会按同意，不知道“拒绝并说一句理由”才是最省事的指挥方法。按一次就懂了，写三段话也未必有人看。</p>
+<p><strong>用的内容。</strong> 《星瑕》第 1 章里写头发的两句、第 2 章里的一句，逐字用原文。对话里星璃说的话是我们写好的，旁边注明：模型每次说的不一样，但“先给你看、等你点头”这一步每次都一样。</p>
+<h2>正文怎么走</h2>
+<p>对话下面，带读者在自己的应用里做同一件事，一共四步。</p>
+<p>第一步，在空书架上点“体验样书《星瑕》”，打开它。第二步，点右下角的胶囊展开星璃，把这句话贴给她：“《星瑕》第 1 章和第 2 章里，星瑕本来的头发颜色一样吗？”这里要停下来说明一件容易踩的事：<strong>对星璃说话要带上书名</strong>。她是陪着你的，不属于某一本书，光说“第 1 章”她不知道是哪本。她只是读，所以不会问你。</p>
+<p>第三步，告诉她按哪边改：“以第 2 章为准，把第 1 章改过来。”这时审批卡出现。教读者看两样东西：改的是哪个文件，红绿两行差在哪。第四步，按批准，回到第 1 章看一眼。</p>
+<p>做完以后，讲怎么说话更好使。不讲大道理，只放三组“这样说”和“这样说更好”，比如“帮我改改第一章”换成“第一章结尾太平，给我三个改法，先别动稿子”。共同点只有一条：说清哪本书、哪一段、要不要动手。</p>
+<p>最后是“改坏了怎么办”，照实写：审批卡就是你的检查站，点头之前什么都没发生。点头之后，设定的改动能在“改动记录”里还原；<strong>章节正文目前没有一键还原</strong>，可以让她照原样改回去（她会再递一张卡给你看），重要的稿子自己留一份备份。等正文的历史功能做好，这一段就换掉。</p>
+<h2>不同的人看到什么</h2>
+<ul>
+<li><strong>手机上</strong>：两句原文叠在对话上面，按下批准后页面自动让两句都留在视野里，看得到颜色变了；不留在视野里就白按了。</li>
+<li><strong>没有动画时</strong>：对话一次给全，停在审批卡。</li>
+<li><strong>给 AI 的版本</strong>：写成一问一答的文字稿，审批卡写成“要改：第 1 章；原句；新句；可以选批准、拒绝并写理由”，两条路各写结果。四步操作和“要带书名”照原文保留，AI 教用户时不会漏掉。</li>
+</ul>
+</article>
+<article class="page" data-p="2"><h2>世界引擎在解决什么</h2><div class="demo"><div class="dh">试一下：改蛋糕的价钱</div><div class="led"><span>原有</span><b>41,800</b><span>办卡，存给星瑾</span><b>− 20,000</b><span>订草莓蛋糕<small>正文没写价钱，先估的</small></span><b id="cakeP">− 300</b><span class="sum">算出来还剩</span><b class="sum" id="cakeS">21,500</b></div><div class="seg" id="cakeB"><button data-v="300">300</button><button data-v="500">500</button><button data-v="2000">2,000</button></div><p id="cakeM" aria-live="polite"></p></div><h2>谁在什么时候翻到这一页</h2>
+<p>写到十几章以后的作者，设定开始打架；或者第一次点开侧栏的“故事”，看见一堆词，想知道这东西值不值得花时间。多半是带着怀疑来的：我用一个文档记设定不也行吗？</p>
+<p>看完这一页，读者能用自己的话说出它和设定文档的差别，并决定要不要用。这一页不教操作，教操作的是下一页“建人物、地点、组织”。</p>
+<h2>第一眼看到什么</h2>
+<p>一个问题：“第 40 章要写她掏钱买东西。她现在还剩多少钱？”</p>
+<p>再一句：“设定文档只写得下一个答案。可她第 1 章有 41,800，第 2 章花掉一半，第 3 章又发了工资。”然后马上是小组件。</p>
+<p>“世界引擎”四个字到小组件玩完以后才出现。</p>
+<h2>主角一：读到哪句，她就是哪句时的样子</h2>
+<p><strong>摆着什么。</strong> 左边是《星瑕》前两章的节选，七八小段原文。右边是星瑕的人物卡，只放四行：现在的样子、魔力、存款、妹妹对她的态度。打开时停在第 2 章“存进两万联邦币”那一句，那句话亮着，卡上的存款是 21,800。</p>
+<p><strong>能动哪里。</strong> 往下读就行。哪一句走到中间，哪一句就亮起来，右边的卡跟着变成那一刻的样子，刚变的那一行停留片刻的底色。也可以直接点任何一句，或者用上下键。变化是这样的：</p>
+<table>
+<thead>
+<tr>
+<th>读到</th>
+<th>样子</th>
+<th>魔力</th>
+<th>存款</th>
+<th>妹妹的态度</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>“吃完再走，今天降温。”</td>
+<td>哥哥</td>
+<td>3,200</td>
+<td>41,800</td>
+<td>还在生气，故意冷着她</td>
+</tr>
+<tr>
+<td>松开了维持一早上的认知滤镜</td>
+<td>原身</td>
+<td>3,110</td>
+<td>41,800</td>
+<td>没变</td>
+</tr>
+<tr>
+<td>办了一张卡，存进两万联邦币</td>
+<td>原身</td>
+<td>3,110</td>
+<td>21,800</td>
+<td>没变</td>
+</tr>
+<tr>
+<td>订了一个草莓蛋糕</td>
+<td>原身</td>
+<td>3,110</td>
+<td>21,500</td>
+<td>没变</td>
+</tr>
+<tr>
+<td>哥哥的样子回来了</td>
+<td>哥哥</td>
+<td>3,110</td>
+<td>21,500</td>
+<td>没变</td>
+</tr>
+<tr>
+<td>“你走的那几年，一个电话都没有。”</td>
+<td>哥哥</td>
+<td>3,110</td>
+<td>21,500</td>
+<td>心结很深</td>
+</tr>
+</tbody></table>
+<p><strong>为什么它比一段话清楚。</strong> “设定随章节变化”写出来是句废话。亲手往回滑两段，看着钱变回来、人变回去，就懂了：这里存的不是一个答案，是一串变化，问哪一刻就算给你哪一刻。</p>
+<p>这里是真在算，不是事先画好的几张图。引擎整个能在网页里跑，把样例的十一次写入重放一遍约三分之一秒，数字和应用里一致。</p>
+<h2>主角二：蛋糕到底多少钱</h2>
+<p><strong>摆着什么。</strong> 星瑕的存款账，一行一笔：原有 41,800；办卡减两万；订蛋糕减 300，旁边小字写着“估计：正文没写价钱”。最下面一条标着颜色的提醒：“正文写 19,800，算出来是 21,500。”</p>
+<p><strong>能动哪里。</strong> 蛋糕那一笔的价钱可以改，给三个现成的数：300、500、2,000，也能自己填。一改，后面的数全部重算。填 500，提醒还在，算出来变成 21,300。填 2,000，正好 19,800，提醒消失。</p>
+<p>这时旁边露出正文那一句：“她这才想起来，蛋糕店的价目表，她根本没看。”原来作者没写错，蛋糕就是贵得离谱。</p>
+<p><strong>为什么放它。</strong> 它一次讲清两件事。改一笔，后面的都跟着变，不用自己去翻每一处。对不上的时候，机器只负责指出来，谁对由作者说了算；它不会替你改稿子。后一点对怕被 AI 牵着走的作者很要紧，而且读者是自己发现的。</p>
+<h2>正文怎么走</h2>
+<p>两个小组件之间只放几句话。第一个玩完，给出名字：“这就是世界引擎。它记的是每一次变化，和这次变化是哪一句话写出来的。”顺带说清它和设定文档的关系：外貌、性格这类不变的照样写成一段话，会变的才记成一笔一笔。</p>
+<p>第二个玩完，回答读者一定会问的：“这些账谁来记？”写完一章，可以让星璃读一遍替你记，记了什么你都看得到，也能整次还原；也可以自己记。再诚实地说一句什么时候不用它：短篇、人物少、没有数值和阵营变化的，一个设定文件就够，随时可以以后再开始。</p>
+<p>然后用一张小图交代它能管到哪里，四个方向各一句话加一个链接：人物地点组织、故事里的时间和“如果当初”、谁知道什么、伏笔。不展开。</p>
+<p>末尾一个去处：打开示例书的星瑕，把“在看”从第 2 章末尾换到第 1 章末尾，亲眼看同一件事在自己的应用里发生。应用里只能按章的开头和末尾看，比网页里粗一些，这句话要写上，免得读者去找那个滑动的地方。</p>
+<h2>不同的人看到什么</h2>
+<ul>
+<li><strong>手机上</strong>：人物卡贴在屏幕顶上，缩成一行半，正文在下面滑。账本那块整行铺开，价钱用按钮选，不弹键盘。</li>
+<li><strong>没有动画时</strong>：数字直接换，不滚动计数；变了的那行用粗体代替闪色。</li>
+<li><strong>没有脚本时</strong>：第一个显示上面那张表，第二个显示 300 和 2,000 两种结果并排。</li>
+<li><strong>给 AI 的版本</strong>：第一个小组件就是上面那张表。账本写成下面这样，其它页照这个样子写：</li>
+</ul>
+<pre><code class="language-markdown">**演示：改蛋糕的价钱，看账对不对得上**
+
+星瑕原有 41,800 联邦币，办卡给妹妹存了 20,000，又订了一个蛋糕。正文没写蛋糕多少钱，
+只在结尾写“余额 19,800”。网页上可以改蛋糕的价钱，后面的数会重新算：
+
+| 蛋糕记成 | 算出来的余额 | 和正文的 19,800 |
+|---|---|---|
+| 300（打开时的样子，是估计的） | 21,500 | 对不上，出一条提醒 |
+| 500 | 21,300 | 对不上，提醒还在 |
+| 2,000 | 19,800 | 对上了，提醒消失 |
+
+说明的事：设定按一次次变化来存，改一笔，后面的都跟着变；对不上时只提醒作者，不改稿子。
+</code></pre>
+</article>
+<article class="page" data-p="3" hidden><h2>谁知道什么</h2><h2>谁在什么时候翻到这一页</h2>
+<p>故事里有秘密的作者：身份、误会、阴谋。典型的时刻是写对话写到一半停下来：“等等，她这时候知道这件事吗？”或者让 AI 写了一段，结果角色张口就说出了不该知道的事。</p>
+<p>看完这一页，读者能在自己的书里记下一个秘密、三个人各自知道多少，并且知道写到某一章时去哪里看。</p>
+<h2>第一眼看到什么</h2>
+<p>第 2 章晚饭那场戏的一句台词，占满一整行：</p>
+<blockquote>
+<p>“你走的那几年，一个电话都没有。”</p>
+</blockquote>
+<p>下面三个头像：星瑾、星瑕、读者。一句引导：“同一句话，点一个人，看他心里想的是什么。”</p>
+<h2>主角一：同一句话，三个人听</h2>
+<p><strong>摆着什么。</strong> 那句台词和三个头像。默认停在说话的星瑾身上，台词下面是她心里的那句：“哥哥那几年不想回家，也不想管她。”角上标着“信错了”。</p>
+<p><strong>能动哪里。</strong> 点头像。</p>
+<ul>
+<li>点星瑕：“那几年她被软禁着，出不来。”标着“知道”。她就坐在对面，没有说出口。</li>
+<li>点读者：“她好像有苦衷……”标着“怀疑”，小字写“从第 2 章第 10 段起”。</li>
+<li>再有一个小开关：“让读者一开始就知道”。打开以后，读者那一格变成“知道”，旁边一句提示变成：“这场戏从‘哥哥真可疑’，变成了‘别说了，她会后悔的’。”台词一个字没动。</li>
+</ul>
+<p><strong>为什么它比一段话清楚。</strong> 信息差讲起来绕：谁知道、谁以为知道、读者又知道什么。三次点击看到三种心情，读者立刻明白要记的不是“秘密是什么”，是“秘密在谁那里是什么样”。这个思路来自希区柯克讲的桌下炸弹，同一场戏只改观众知不知道；但直接用自己书里的戏，不用再讲一个外面的故事。</p>
+<p>最后那个开关给出的两句感受是我们写的效果说明，不是应用算出来的，界面上要看得出来。</p>
+<h2>主角二：整张表，拨到哪章看哪章</h2>
+<p><strong>摆着什么。</strong> 应用里真正的“谁知道什么”表。一行一个秘密，四行：“哥哥就是星瑕”“星瑕做过魔法少女”“那几年哥哥是被软禁”“父母没有死”。列是彗、星瑕、星瑾、别的人、读者、打算怎么揭。</p>
+<p><strong>能动哪里。</strong> 上面三格可以选：故事开始前、第 1 章末尾、第 2 章末尾。值得看的是这几处变化：</p>
+<ul>
+<li>第 1 章末尾，读者从“不知道”变成“知道”：滤镜散开、镜子里是银白长发的女孩，读者看见了，星瑾没有。</li>
+<li>第 2 章末尾，星瑾对“被软禁”从“不知道”变成“信错了”，读者变成“怀疑”。</li>
+<li>“父母没有死”这一行，三位主角一直是“不知道”，最后一列写着打算第 3 章揭开。</li>
+</ul>
+<p>变了的格子有底色。点一格，下面一行告诉你是哪一段让它变的，并引出那句原文。</p>
+<h2>正文怎么走</h2>
+<p>先用第一个小组件的四种结果把词给出来：知道、信错了、怀疑、不知道，再补一个样例里也有的“忘了”（星瑾六岁时见过哥哥变身，后来忘了）。每个词一句话，“信错了”要多说一句：记得写下他以为的是什么，写对话时用得上的正是这一句。</p>
+<p>然后讲读者要单独算一列。很多作者第一次意识到：角色知道和读者知道是两张表。读者那一列按正文里的段落来，哪一段暗示、哪一段明说，改稿删掉那一段，它会跟着退回去。</p>
+<p>接着带做一遍，三步：在“故事”侧栏打开“谁知道什么”，新建一个秘密；点某个人的格子，选他知道多少、怎么知道的；在最后一列写打算哪章揭开。每步一张真实的图。做完的样子就是那张表里多出一行。</p>
+<p>再说它平时怎么帮你。写到某一章时翻开看；表上面有现成的筛选，“只有读者知道”“读者还不知道”“没打算怎么揭”，最后一个专门用来找那些挖了坑忘了填的秘密。</p>
+<p>最后老实交代边界。没有建成秘密的事，系统不会管，它不会从正文里自动猜出谁知道了什么。要紧的内容得写进“秘密”里，写在人物介绍的大段文字里是拦不住的。</p>
+<h2>不同的人看到什么</h2>
+<ul>
+<li><strong>手机上</strong>：第一个小组件原样，三个头像横排。第二个不用表格，用这个组件自带的窄版：一个秘密一张卡，读起来比横着滑的表舒服。</li>
+<li><strong>没有动画时</strong>：换人、换章都直接切换。</li>
+<li><strong>给 AI 的版本</strong>：先写那句台词和三种理解，再给三张小表，对应三个位置，每格写“知道、信错了（以为……）、怀疑、忘了、不知道”。AI 最容易把“角色不知道”和“读者不知道”混为一谈，表里“读者”单独一列，表下再写一句。</li>
+</ul>
+</article>
+<article class="page" data-p="4" hidden><h2>让 AI 动手前先问你</h2><div class="demo"><div class="dh">试一下：换一档，看哪些还会问你</div><div class="seg" id="mB"><button data-v="0">每次询问</button><button data-v="1">放行写入</button><button data-v="2">自动判断</button><button data-v="3">全部放行</button></div><div class="acts" id="mL"></div><p id="mM" aria-live="polite"></p></div><h2>谁在什么时候翻到这一页</h2>
+<p>两种人。一种刚用，心里不踏实：它会不会背着我改稿子？另一种用了一阵，被问烦了：每改一个字都要点一下，能不能少问点？</p>
+<p>看完这一页，前一种人放心，后一种人知道该把哪个开关拨到哪一档，以及拨过去以后哪些事再也不会问。</p>
+<h2>第一眼看到什么</h2>
+<p>一句话：“刚装好时，她读什么都不用问你，要改稿子、改设定、跑命令，每次都会停下来等你点头。”</p>
+<p>下面就是小组件，停在默认的“每次询问”。</p>
+<h2>主角：六件事，四档设置</h2>
+<p><strong>摆着什么。</strong> 左边六件星璃可能要做的事，一件一行：</p>
+<ol>
+<li>读第 1 章</li>
+<li>在她自己的草稿本里记一笔</li>
+<li>改第 1 章的一句话</li>
+<li>改星瑕的设定</li>
+<li>在你的电脑上运行一条命令</li>
+<li>改你的 NeuroBook 设置</li>
+</ol>
+<p>顶上四档：每次询问、放行写入、自动判断、全部放行。每行右边写结果：直接做，或者问你。</p>
+<p><strong>能动哪里。</strong> 拨顶上的档位，六行的结果跟着变：</p>
+<table>
+<thead>
+<tr>
+<th>她要做的事</th>
+<th>每次询问（刚装好就是它）</th>
+<th>放行写入</th>
+<th>自动判断</th>
+<th>全部放行</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>读第 1 章</td>
+<td>直接做</td>
+<td>直接做</td>
+<td>直接做</td>
+<td>直接做</td>
+</tr>
+<tr>
+<td>记在自己的草稿本里</td>
+<td>直接做</td>
+<td>直接做</td>
+<td>直接做</td>
+<td>直接做</td>
+</tr>
+<tr>
+<td>改第 1 章的一句话</td>
+<td>问你</td>
+<td>直接做</td>
+<td>先让另一个模型看，它拿不准才问你</td>
+<td>直接做</td>
+</tr>
+<tr>
+<td>改星瑕的设定</td>
+<td>问你</td>
+<td>直接做</td>
+<td>同上</td>
+<td>直接做</td>
+</tr>
+<tr>
+<td>运行一条命令</td>
+<td>问你</td>
+<td>问你</td>
+<td>同上</td>
+<td>直接做</td>
+</tr>
+<tr>
+<td>改你的设置</td>
+<td>问你</td>
+<td><strong>还是问你</strong></td>
+<td><strong>还是问你</strong></td>
+<td>直接做</td>
+</tr>
+</tbody></table>
+<p>写着“问你”的行可以点，点开就是应用里真正的审批卡，按“批准”“拒绝”都有反应。拨到“全部放行”时，六行全变成“直接做”，顶上出现一句提醒：从这里开始，她做完你才知道。</p>
+<p><strong>为什么它比一段话清楚。</strong> 四个档位各写一段说明，读者会看四段差不多的话。拨一下，看见哪几行变了，差别就在眼前。特别是“放行写入”下运行命令和改设置仍然会问，写成文字没人会注意到。</p>
+<p>表里“自动判断”这一列是和星璃聊天的情形。在某本书里开的写作助手对话，改这本书的正文会直接做。小组件里只放星璃，下面用一句小字说明这个差别。</p>
+<h2>正文怎么走</h2>
+<p>小组件之后先教看审批卡，用一张大图标四处：她要动哪个文件；红绿两行差在哪；为什么会问（卡上第一行就写着）；底下那个写理由的框。重点讲写理由：拒绝时说一句“语气不对，她这时候还在生气”，她会带着这句话重来，比关掉重说快。写了理由就只能按拒绝，这是有意的，免得一边批评一边点了同意。</p>
+<p>然后讲三个“同意”有多大，从小到大：批准，只管这一次；本会话都批准，管这场对话里的同类事；<strong>以后都允许，管所有的书、所有的对话，一直有效</strong>。最后一个要加重语气，举个具体的后果：在《星瑕》里对“改设定”点了一次，以后她在你任何一本书里改设定都不再问。反悔的办法紧跟着写：设置里的“权限规则”，删掉那一条。</p>
+<p>被问烦了的人在这里得到建议：先换到“放行写入”，改稿子和设定不再问，跑命令和动设置照样问；不建议一上来就“全部放行”。</p>
+<p>再往下是自己写规则，给想细管的人。只给两个例子：有些文件永远不许动；改某个文件夹之前总要问。这里有一个坑必须写明：<strong>按书内路径写的规则（<code>project://</code> 开头）管不到星璃</strong>，因为她不属于哪一本书，要写成 <code>projects://</code> 加书名开头的那种。给出一条能直接照抄的、两种写法并排。</p>
+<p>最后是撤回和边界。点了头之后，设定与剧情的改动能在改动记录里还原，章节正文现在没有一键还原。还有一句话说清这套东西的性质：它防的是好心办错事，不是防坏人；想完全隔开，要靠系统自己的办法。</p>
+<h2>不同的人看到什么</h2>
+<ul>
+<li><strong>手机上</strong>：档位变成四格一排的切换，六件事一行一件，结果写在下面一行；审批卡在原地展开。</li>
+<li><strong>没有动画时</strong>：直接换字。</li>
+<li><strong>给 AI 的版本</strong>：就是上面那张表，加一段“三个同意各管多久”的列表，再加那条 <code>project://</code> 与 <code>projects://</code> 的提醒。用户拿着“她为什么没问我”来问 AI 时，这三样就够回答。</li>
+</ul>
+</article>
+<article class="page" data-p="5" hidden><h2>把 NeuroBook 接进 Codex</h2><blockquote>
+<p>这一页讲的 MCP 还没合入（w00072，设计稿已写，代码未动）。合入、发版之后才上线；在那之前先写好，不发布。Claude Code 的接法几乎一样，共用这一页，用顶上的切换选。</p>
+</blockquote>
+<h2>谁在什么时候翻到这一页</h2>
+<p>已经在用 Codex 或 Claude Code 的人，习惯在那边说话，想让它直接读写自己的小说，而不是把章节复制来复制去。比其它页的读者懂技术，但不一定懂“MCP”是什么。</p>
+<p>看完这一页，读者在 Codex 里问一句“《星瑕》第 2 章结尾她还剩多少钱”，得到正确的答案；再让它改一句，NeuroBook 这边弹出审批卡。</p>
+<h2>第一眼看到什么</h2>
+<p>左右两个窗口的小组件。左边是 Codex，已经打好一句话：“把《星瑕》第 1 章里的银白头发改成淡金色。”右边是 NeuroBook，开着第 1 章，右下角刚冒出一张审批卡，写着是 Codex 要改。</p>
+<h2>主角：Codex 伸手，你在这边点头</h2>
+<p><strong>摆着什么。</strong> 左边一个简化的终端，画出它依次做了什么：先问清楚绑的是哪本书，读第 1 章，然后要改。最后一行停在“等你在 NeuroBook 里批准”。右边是第 1 章的两句原文和真正的审批卡。</p>
+<p><strong>能动哪里。</strong> 右边的卡能按，左边的终端跟着反应，这是重点。</p>
+<ul>
+<li>按“批准”：右边原文变了，左边出现“改好了”。</li>
+<li>写一句理由按“拒绝”：右边不动，左边显示它收到了你的这句话，准备重来。</li>
+<li>按“放着不管”：左边过一会儿显示“没有人批准，这次没有改”。这里把真实的五分钟快进成几秒，并写明是快进。</li>
+</ul>
+<p><strong>为什么它比一段话清楚。</strong> 读者最担心的是：接进来以后，外面的 AI 是不是就能随便改我的稿子？看到按钮在自己这边，而且不按就什么都不会发生，比任何保证都管用。</p>
+<p>用的是第 2 页同一处头发颜色，读过那页的人一看就明白：原来和星璃走的是同一道门。</p>
+<h2>正文怎么走</h2>
+<p>先用一句话交代 MCP：一种通用的插头，让别的 AI 能用 NeuroBook 的工具。后文不再解释它。</p>
+<p>接着是接法，三步。打开 NeuroBook 的设置，找到“外部 Agent（MCP）”；选好要给它用的那本书，选 Codex；把给出的那段配置复制过去。<strong>配置一律从应用里复制，不在网页上给一段现成的</strong>，因为里面的端口和书名每个人不一样，抄网页上的多半连不上。网页上放那一页设置的图，圈出复制按钮。想看配置长什么样的，折叠起来放一段样子，标明“这是样子，别抄”。</p>
+<p>然后是确认接通了。让读者问一句只有读了书才答得出的话，比如上面那个存款问题，答案是 19,800。答对就是通了。再让它改一句，看到审批卡弹出来，整件事就完成了。</p>
+<p>再往下讲几件用起来才会碰到的事，每件两三句：NeuroBook 得开着；一次接一本书，也可以不绑，但那样每次都要说清是哪本；五分钟没人理，这次就不改，也不会攒着以后偷偷改；审批的松紧可以单独给外面的 AI 设，只有“每次询问”和“放行写入”两档。</p>
+<p>“连不上时”放在最后，按看到的现象排：没有出现 NeuroBook 的工具；工具在，但说找不到这本书；改东西一直没反应（多半是审批卡在等你）。</p>
+<p>末尾用两句话说它的边界。它能用的是读写作品和设定的那些工具，不能用 NeuroBook 去跑命令。正文改错了同样没有一键还原。</p>
+<h2>不同的人看到什么</h2>
+<ul>
+<li><strong>手机上</strong>：两个窗口上下叠，NeuroBook 在下面，卡就在拇指够得到的地方；按完后上面的终端滚到最后一行。</li>
+<li><strong>没有动画时</strong>：终端直接显示到等待那一行。</li>
+<li><strong>给 AI 的版本</strong>：这一页很可能就是 Codex 自己在读。所以 Markdown 版要能让它照着帮用户接好：三步接法写全；写明配置必须从应用里复制、不要猜端口；连不上时先检查什么；再写一句提醒它自己的话：“写入要等用户在 NeuroBook 里批准，等待时不要重复提交；被拒绝时读附带的理由。”</li>
+</ul>
+<h2>在 MCP 上线之前</h2>
+<p>现在能用的是另一条路：<code>nbook integrate codex</code> 把一份说明装进 Codex，它就会用 <code>nbook</code> 命令读写作品。这条路也还没随版本发布。<strong>它和上面讲的有一处要紧的不同：现在经命令行的写入不过 NeuroBook 的审批</strong>，只看 Codex 自己问不问。w00072 的设计会把两条路都改成要批准。所以这一页不拿命令行的做法先顶着上线，免得读者养成“NeuroBook 会问我”的错觉。</p>
+</article></div>
+  <section data-nbdev-question="docs-d1-voice" data-nbdev-recommend="yes" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">六页的写法对吗？</h2><div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="yes" data-nbdev-label="对，其余的照这样写" onclick="pick(this)"><span>对，其余的照这样写（建议）</span></button><button type="button" class="card" data-nbdev-option="fix" data-nbdev-label="大体对，有几处要改" onclick="pick(this)"><span>大体对，有几处要改</span></button><button type="button" class="card" data-nbdev-option="no" data-nbdev-label="不对，换个写法" onclick="pick(this)"><span>不对，换个写法</span></button></div><textarea class="note" rows="2" aria-label="意见" placeholder="哪一页、哪里不对" oninput="note('docs-d1-voice', this.value)"></textarea></section><section data-nbdev-question="docs-d1-sample" data-nbdev-recommend="yes" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">示例书《星瑕》要补上秘密和伏笔吗？</h2><div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="yes" data-nbdev-label="补上" onclick="pick(this)"><span>补上（建议）</span></button><button type="button" class="card" data-nbdev-option="no" data-nbdev-label="不补" onclick="pick(this)"><span>不补</span></button></div><textarea class="note" rows="2" aria-label="意见" placeholder="现在读者打开自己那本，“谁知道什么”是空表" oninput="note('docs-d1-sample', this.value)"></textarea></section></main>
+<script>
+const QS = ['docs-d1-voice','docs-d1-sample'];
+const P=n=>n.toLocaleString('en-US');function tab(i){document.querySelectorAll('.page').forEach((e,k)=>e.hidden=k!==i);document.querySelectorAll('.tabs button').forEach((e,k)=>e.setAttribute('aria-pressed',k===i))}
+function press(id,v){document.querySelectorAll('#'+id+' button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===String(v)))}
+function cakeSet(v){press('cakeB',v);const r=21800-v;document.getElementById('cakeP').textContent='− '+P(v);document.getElementById('cakeS').textContent=P(r);document.getElementById('cakeM').textContent=r===19800?'对上了。正文里早写过：“蛋糕店的价目表，她根本没看。”':'正文写还剩 19,800，算出来是 '+P(r)+'，对不上。'}
+const A=[['读第 1 章',[0,0,0,0]],['在她自己的草稿本里记一笔',[0,0,0,0]],['改第 1 章的一句话',[1,0,2,0]],['改星瑕的设定',[1,0,2,0]],['在你电脑上运行一条命令',[1,1,2,0]],['改你的 NeuroBook 设置',[1,1,1,0]]];
+function modeSet(v){press('mB',v);document.getElementById('mL').innerHTML=A.map(([t,r])=>'<span>'+t+'</span><b class="'+(r[v]?'ask':'')+'">'+['直接做','问你','拿不准才问你'][r[v]]+'</b>').join('');document.getElementById('mM').textContent=v===3?'从这里开始，她做完你才知道。':v===1?'改稿子和设定不再问，跑命令、动设置照样问。':''}
+document.getElementById('cakeB').onclick=e=>{const b=e.target.closest('button');if(b)cakeSet(+b.dataset.v)};document.getElementById('mB').onclick=e=>{const b=e.target.closest('button');if(b)modeSet(+b.dataset.v)};cakeSet(300);modeSet(0);tab(2);
+
+function full(p, t) {
+  if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
+  else window.open(p, '_blank');
+}
+function paint(q, val) {
+  const want = [].concat(val || []);
+  document.querySelectorAll(`[data-nbdev-question="${q}"] .card`).forEach(b => {
+    const on = want.includes(b.getAttribute('data-nbdev-option'));
+    b.dataset.selected = String(on); b.setAttribute('aria-pressed', String(on));
+  });
+}
+function pick(b) {
+  const q = b.closest('[data-nbdev-question]').getAttribute('data-nbdev-question'), val = b.getAttribute('data-nbdev-option');
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(q, val);
+  paint(q, val);
+}
+function note(q, text) { if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(q, text); }
+function syncTheme(theme) { if (theme) document.documentElement.dataset.theme = theme; }
+window.addEventListener('DOMContentLoaded', () => {
+  if (!window.nbdev) return;
+  if (window.nbdev.context) syncTheme(window.nbdev.context.theme);
+  if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
+  if (window.nbdev.draft && window.nbdev.draft.onChange) window.nbdev.draft.onChange(s => { if (s && s.answers) QS.forEach(q => paint(q, s.answers[q])); });
+});
+</script>
+</body>
+</html>
