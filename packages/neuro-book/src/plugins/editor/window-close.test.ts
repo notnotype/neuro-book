@@ -102,7 +102,7 @@ describe("Spec workbench.editor 输出 66：桌面窗口关闭时的结算", () 
         type(at, "A1");
         let answer = at.area.closeWindow(new AbortController().signal);
         await until(at, "询问", () => at.area.windowDialog.value !== null);
-        expect(at.area.windowDialog.value).toEqual({kind: "ask", documents: [{path: "project://a.md", problem: null, conflict: false}], more: 0, saveable: true});
+        expect(at.area.windowDialog.value).toEqual({kind: "ask", documents: [{path: "project://a.md", problem: null, conflict: false}], unconfirmed: false, more: 0, saveable: true});
         at.area.answerWindow("cancel");
         expect(await answer).toBe("deny");
         expect(at.area.windowDialog.value).toBeNull();
@@ -125,8 +125,7 @@ describe("Spec workbench.editor 输出 66：桌面窗口关闭时的结算", () 
         await until(at, "询问", () => at.area.windowDialog.value?.kind === "ask");
         at.area.answerWindow("save");
         await until(at, "失败说明", () => at.area.windowDialog.value?.kind === "failed");
-        expect(at.area.windowDialog.value?.documents[0]).toMatchObject({path: "project://a.md"});
-        expect(at.area.windowDialog.value?.documents[0]?.problem).not.toBeNull();
+        expect(at.area.windowDialog.value).toMatchObject({unconfirmed: false, documents: [{path: "project://a.md", problem: "permission-denied"}]});
         at.area.answerWindow("cancel");
         expect(await answer).toBe("deny");
         expect(document.dirty.value).toBe(true);
@@ -152,7 +151,7 @@ describe("Spec workbench.editor 输出 66：桌面窗口关闭时的结算", () 
         const answer = at.area.closeWindow(new AbortController().signal);
         await until(at, "询问", () => at.area.windowDialog.value !== null);
         expect(await disk(at, "a.md")).toBe("A1");
-        expect(at.area.windowDialog.value).toEqual({kind: "ask", documents: [{path: "project://b.md", problem: null, conflict: true}], more: 0, saveable: false});
+        expect(at.area.windowDialog.value).toEqual({kind: "ask", documents: [{path: "project://b.md", problem: null, conflict: true}], unconfirmed: false, more: 0, saveable: false});
         at.area.answerWindow("cancel");
         expect(await answer).toBe("deny");
     });

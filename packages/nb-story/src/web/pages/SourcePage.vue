@@ -63,7 +63,7 @@ const readLine = computed(() => (book.at.value.paragraph !== undefined && chapte
                     <button type="button" class="mt-2 text-[var(--accent-text)] underline" @click="book.setAt({chapter})">把阅读位置拨到第 {{ chapter }} 章</button>
                 </div>
                 <template v-else>
-                    <PageState :loading="source.loading.value && !source.data.value" :error="source.error.value?.message ?? null" @retry="source.reload()" />
+                    <PageState :loading="source.loading.value && !source.data.value" :error="source.error.value?.text ?? null" @retry="source.reload()" />
                     <template v-for="paragraph in source.data.value?.paragraphs ?? []" :key="paragraph.paragraph">
                         <p v-if="showBeats && paragraph.beat" class="beat" data-testid="beat" :data-from="paragraph.beat.from">{{ paragraph.beat.gist }} <span class="text-[length:var(--text-2xs)]">（{{ paragraph.beat.from }}—{{ paragraph.beat.to }} 段）</span></p>
                         <p class="source-para" :data-paragraph="paragraph.paragraph">

@@ -5,6 +5,7 @@
 
 import type {TextResolver} from "nbook/shared/localized-text";
 import {literalUnionValues} from "nbook/shared/settings";
+import {settingsFailureRef} from "nbook/shared/settings-failure-text";
 import type {SettingApplies, SettingLiteral, SettingsFailure, WrittenSettingDeclaration} from "nbook/shared/settings";
 
 import {settingsUiText} from "./text";
@@ -16,18 +17,9 @@ const APPLIES: Readonly<Record<Exclude<SettingApplies, "now">, SettingsUiKey>> =
     "restart": "applies.restart",
 };
 
-/** 写入失败的原因，给用户看（输出 14）：常见的几种换成说人话的句子，其余写失败码与详情。 */
-export function settingsFailureText(code: SettingsFailure, detail: string, text: TextResolver): string {
-    const failure = (key: SettingsUiKey): string => text.t(settingsUiText(key, {code, detail}));
-    switch (code) {
-        case "layer-invalid": return failure("writeFailure.layerInvalid");
-        case "write-failed": return failure("writeFailure.writeFailed");
-        case "unavailable": return failure("writeFailure.unavailable");
-        case "invalid-value": return failure("writeFailure.invalidValue");
-        case "unknown-outcome": return failure("writeFailure.unknownOutcome");
-        case "conflict": return failure("writeFailure.conflict");
-        default: return failure("writeFailure.other");
-    }
+/** 写入失败的原因，给用户看（输出 14），按失败码取一句；服务端的说明是诊断原文，由调用方放进通知的“详情”。 */
+export function settingsFailureText(code: SettingsFailure, text: TextResolver): string {
+    return text.t(settingsFailureRef(code));
 }
 
 /** 摘要的长度上限：一行放得下，超出的部分以省略号结尾。 */

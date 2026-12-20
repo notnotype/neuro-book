@@ -145,7 +145,7 @@ describe("Spec workbench.files-explorer 改名：冻结身份", () => {
         await writeFile(join(at.scene.project, "plain", "a.md"), "PA");
         controller.editName("b.md");
         await controller.commitEdit();
-        expect(controller.editing.value?.error).toEqual({code: "failed", detail: expect.stringContaining("source-changed")});
+        expect(controller.editing.value?.error).toEqual({code: "failed", failure: "source-changed"});
         expect(await exists(join(at.scene.project, "plain", "b.md"))).toBe(false);
     });
 });

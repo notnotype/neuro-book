@@ -56,21 +56,21 @@ export async function browseDirectory(
     input: string,
     options: {readonly cwd: string; readonly home: string; readonly registered: ReadonlyArray<Pick<ProjectState, "path">>},
 ): Promise<BrowseOutcome> {
-    if (input.trim() === "" || input.includes("\0")) return {ok: false, reason: "invalid-path", detail: "路径为空或含非法字符"};
+    if (input.trim() === "" || input.includes("\0")) return {ok: false, reason: "invalid-path", detail: "The path is empty or contains invalid characters"};
     const literal = resolve(options.cwd, expandHome(input.trim(), options.home));
     let path: string;
     try {
         path = await realpath(literal);
     } catch (error) {
-        if (code(error) === "ENOENT" || code(error) === "ENOTDIR") return {ok: false, reason: "invalid-path", detail: `目录不存在：${literal}`};
+        if (code(error) === "ENOENT" || code(error) === "ENOTDIR") return {ok: false, reason: "invalid-path", detail: `The directory does not exist: ${literal}`};
         throw error;
     }
     let names: Array<{readonly name: string; readonly isDirectory: () => boolean; readonly isSymbolicLink: () => boolean}>;
     try {
         names = await readdir(path, {withFileTypes: true});
     } catch (error) {
-        if (code(error) === "ENOTDIR") return {ok: false, reason: "not-directory", detail: `不是目录：${path}`};
-        if (code(error) === "EACCES" || code(error) === "EPERM") return {ok: false, reason: "not-accessible", detail: `目录不可读：${path}：${describe(error)}`};
+        if (code(error) === "ENOTDIR") return {ok: false, reason: "not-directory", detail: `Not a directory: ${path}`};
+        if (code(error) === "EACCES" || code(error) === "EPERM") return {ok: false, reason: "not-accessible", detail: `The directory is not readable: ${path}: ${describe(error)}`};
         throw error;
     }
     const registeredPaths = new Set(options.registered.map((project) => project.path));

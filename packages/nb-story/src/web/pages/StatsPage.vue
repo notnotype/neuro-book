@@ -38,7 +38,7 @@ const LABEL: Record<string, string> = {
                 <p class="text-[length:var(--text-sm)]">{{ book.info.title }}；来源 {{ book.info.source.title }}（{{ book.info.source.file }}）；共 {{ book.info.chapters }} 章，抽取到第 {{ book.info.extractedThrough.chapter }} 章第 {{ book.info.extractedThrough.paragraph }} 段。</p>
                 <p class="mt-1 text-[length:var(--text-xs)] text-[var(--text-muted)]">记录由程序从原文自动抽取，可能漏记或记错，结论以原文为准。</p>
             </section>
-            <PageState :loading="stats.loading.value && !stats.data.value" :error="stats.error.value?.message ?? null" @retry="stats.reload()" />
+            <PageState :loading="stats.loading.value && !stats.data.value" :error="stats.error.value?.text ?? null" @retry="stats.reload()" />
             <template v-if="stats.data.value">
                 <section class="story-block" data-testid="stats-charts">
                     <h2>逐章记录量 <span class="sub">点一章看原文</span></h2>

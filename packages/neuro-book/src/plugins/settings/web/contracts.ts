@@ -60,5 +60,7 @@ export interface SettingsPageContext {
 /** 页面写入失败的原因，见 `SettingsPageContext.reportWriteFailure`。 */
 export interface SettingsPageWriteFailure {
     readonly reason: string;
+    /** 诊断原文（服务端的说明、异常的 message），放进通知的“详情”，不要拼进 `reason`。 */
+    readonly detail?: string;
     readonly uncertain?: boolean;
 }

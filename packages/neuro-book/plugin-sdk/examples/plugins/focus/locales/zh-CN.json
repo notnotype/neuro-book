@@ -36,7 +36,18 @@
     },
     "statusItems": {
         "status": {
-            "title": "专注计时"
+            "title": "专注计时",
+            "unreadable": "专注：读不到"
         }
+    },
+    "errors": {
+        "storage-failed": "专注记录读写不了",
+        "unavailable": "专注计时的服务端现在用不了",
+        "unknown-outcome": "没有收到服务端的回应，这次操作可能已经生效；先看现在的状态，再决定要不要重做",
+        "sync-ended": "与服务端的同步断了，显示的可能是旧数据"
+    },
+    "problem": {
+        "other": "收到了不认识的结果（{{code}}）",
+        "detail": "详情"
     }
 }

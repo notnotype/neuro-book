@@ -1,18 +1,30 @@
 /**
  * `nbook` 的输出约定（docs/specs/runtime/cli.md 的“输出与退出码”）：结果写标准输出，提示与诊断写标准错误；`--json` 时
- * 标准输出只有一个 JSON 对象，成功 `{ok: true, ...}`，失败 `{ok: false, code, message, ...}`。退出码 0 成功、1 失败、
+ * 标准输出只有一个 JSON 对象，成功 `{ok: true, ...}`，失败 `{ok: false, code, message, ...}`，`message` 是英文。退出码 0 成功、1 失败、
  * 2 用法错误；`start` 运行服务端时透传服务端的退出码。
  */
 
-/** 命令以失败结束：`code` 是给脚本与 Agent 分支用的稳定名称，`message` 给人看。 */
+/** 失败的说明：`zh` 写给终端前的人，`en` 是 `--json` 里的开发诊断。 */
+export interface CliText {
+    readonly zh: string;
+    readonly en: string;
+}
+
+/** 说明来自别处、只有一份时用它（工具交回的文字、插件平台给的原因）。 */
+export const asGiven = (text: string): CliText => ({zh: text, en: text});
+
+/** 命令以失败结束：`code` 是给脚本与 Agent 分支用的稳定名称；`text` 给人看，`message` 是英文的开发诊断，进 `--json`。 */
 export class CliFailure extends Error {
+    readonly text: string;
+
     constructor(
         readonly code: string,
-        message: string,
+        text: CliText,
         readonly exitCode: 1 | 2 = 1,
         readonly fields: Readonly<Record<string, unknown>> = {},
     ) {
-        super(message);
+        super(text.en);
+        this.text = text.zh;
         this.name = "CliFailure";
     }
 }
@@ -54,7 +66,7 @@ export function createOutput(json: boolean, write: {readonly out: (text: string)
         },
         failure: (failure) => {
             if (json) write.out(`${JSON.stringify({ok: false, code: failure.code, message: failure.message, ...failure.fields})}\n`);
-            else write.err(`nbook：${failure.message}\n`);
+            else write.err(`nbook：${failure.text}\n`);
         },
     };
 }

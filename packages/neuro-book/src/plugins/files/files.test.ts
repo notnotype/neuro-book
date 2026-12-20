@@ -177,7 +177,8 @@ describe("Spec workspace.resources 读与列出：三种调用方经同一份合
         const created = await scene({project: {"a.md": "A"}});
         const pending = files(created.window).write("project://a.md", "A2", {hash: hash("A")});
         created.windowLink.disconnect();
-        expect(await pending).toMatchObject({ok: false, code: "unknown-outcome", cause: "disconnected"});
+        // 没有原文时 detail 是空串，码与原因不拼进去。
+        expect(await pending).toEqual({ok: false, code: "unknown-outcome", detail: "", cause: "disconnected"});
     });
 });
 

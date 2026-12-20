@@ -316,11 +316,11 @@
     },
     "view": {
         "openProject": "Open Project",
-        "ended": "{{root}} stopped syncing: {{reason}}",
+        "ended": "{{root}} stopped syncing",
         "reconnect": "Reconnect",
-        "prefsUnread": "Explorer preferences not loaded; using defaults ({{reason}})",
-        "prefsProtected": "Explorer preferences record is unusable; changes will not be saved ({{reason}})",
-        "prefsUnsaved": "Expansion and display preferences not saved ({{reason}})",
+        "prefsUnread": "Explorer preferences not loaded; using defaults",
+        "prefsProtected": "Explorer preferences record is unusable; changes will not be saved",
+        "prefsUnsaved": "Expansion and display preferences not saved",
         "reload": "Reload",
         "retry": "Retry",
         "discard": "Discard"
@@ -411,10 +411,6 @@
     },
     "reasons": {
         "conflict": "an item with that name already exists",
-        "source-changed": "the source was replaced or moved; select it again",
-        "permission-denied": "permission denied",
-        "busy": "another file operation is in progress; try again later",
-        "not-found": "not found",
         "unknown-outcome": "the outcome is unknown; refresh to check",
         "document-unsettled": "an open document has unresolved input, changes that cannot be written back, or a disk conflict; resolve it in the editor first"
     },

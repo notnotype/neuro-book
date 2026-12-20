@@ -466,13 +466,16 @@ describe("PluginsPage 的左栏与右栏", () => {
         }});
         expect(detail().querySelector("[data-plugin-display-name]")?.textContent).toBe("Daily Goal");
         expect(detail().querySelector("[data-plugin-description]")?.textContent).toBe("每天写多少字");
-        // 每条分三段：标签（出问题的入口或能力）、什么问题、原因。
+        // 每条分段：标签（出问题的入口或能力）、什么问题、原因、哪里不合规；激活错误的原文只在“详情”里。
         const lines = () => qa("[data-plugin-problem-line]").map((line) => {
             const tag = line.querySelector("[data-plugin-problem-tag]")?.textContent ?? "";
-            const [what, why] = [...line.querySelectorAll("p")].map((paragraph) => paragraph.textContent ?? "");
-            return `${tag}｜${(what ?? "").replace(tag, "")}｜${why ?? ""}`;
+            const [what, ...rest] = [...line.querySelectorAll("p")].map((paragraph) => paragraph.textContent ?? "");
+            return [tag, (what ?? "").replace(tag, ""), ...rest].join("｜");
         });
-        expect(lines()).toEqual(["server｜激活失败｜local 记录需要客户端身份", "browser｜workbench.views 的 other.goal 被拒｜声明不合规则（前缀不对）"]);
+        expect(lines()).toEqual(["server｜激活失败", "browser｜workbench.views 的 other.goal 被拒｜声明不合规则｜前缀不对"]);
+        click("[data-plugin-problem-line] [data-failure-detail-toggle]");
+        await flushPromises();
+        expect(texts("[data-plugin-problem-line] [data-failure-detail-text]")).toEqual(["local 记录需要客户端身份"]);
         expect(qa("[data-plugin-problems=entries]")).toHaveLength(1);
         expect(qa("[data-plugin-problems=contributions]")).toHaveLength(1);
         expect(texts("[data-plugin-primary-badge]")).toEqual(["2 个问题"]);
@@ -490,7 +493,7 @@ describe("PluginsPage 的左栏与右栏", () => {
         windowProblems = [blocked];
         notify();
         await flushPromises();
-        expect(lines()).toEqual(["server｜激活失败｜local 记录需要客户端身份", "browser｜受阻｜需要的服务 example.goal/progress 没有提供"]);
+        expect(lines()).toEqual(["server｜激活失败", "browser｜受阻｜需要的服务 example.goal/progress 没有提供"]);
         expect(qa("[data-plugin-problems=entries]")).toHaveLength(2);
         expect(qa("[data-plugin-problems=contributions]")).toHaveLength(0);
 
@@ -500,7 +503,7 @@ describe("PluginsPage 的左栏与右栏", () => {
         await flushPromises();
         expect(qa("[data-plugin-problems=entries]")).toHaveLength(2);
         expect(qa("[data-plugin-problems=catalogs]")).toHaveLength(1);
-        expect(lines().at(-1)).toBe("en-US｜文字没有取到｜目录内容不合规则（menu.open：值必须是字符串或嵌套的对象，这里是number）");
+        expect(lines().at(-1)).toBe("en-US｜文字没有取到｜目录内容不合规则｜menu.open：值必须是字符串或嵌套的对象，这里是number");
     });
 
     it("只有本窗口的问题时，状态区不写“服务端的问题截至”；有服务端的问题才写", async () => {
@@ -638,7 +641,7 @@ describe("PluginsPage 的左栏与右栏", () => {
         }});
         await open(fake.client, "en-US");
         expect(texts("[data-plugin-primary-badge]")).toEqual(["1 problem"]);
-        expect(qa("[data-plugin-problem-line]").map((line) => line.textContent)).toEqual(["serverFailed to activateboom"]);
+        expect(qa("[data-plugin-problem-line]").map((line) => line.textContent)).toEqual(["serverFailed to activateDetails"]);
         await submitSource("/plugins/new");
         await confirmShown();
         expect(q("[data-plugin-confirm-dialog]")?.textContent).toContain("Upgrade plugin");
@@ -1104,7 +1107,10 @@ describe("PluginsPage 的启停、固定与卸载", () => {
         const wrapper = await open(fake.client);
         expect(wrapper.find("[data-plugins-page]").attributes("data-plugins-state")).toBe("failed");
         expect(q("[data-plugins-rail]")).toBeNull();
-        expect(q("[data-plugins-load-failure]")?.textContent).toContain("插件登记表不是合法 JSON");
+        expect(q("[data-plugins-load-failure]")?.textContent).not.toContain("插件登记表不是合法 JSON");
+        click("[data-plugins-load-failure] [data-failure-detail-toggle]");
+        await flushPromises();
+        expect(q("[data-plugins-load-failure] [data-failure-detail-text]")?.textContent).toBe("插件登记表不是合法 JSON");
         // 再失败一次：焦点到新的“重试”；成功后到左栏的当前条目。
         fake.failNextList({ok: false, code: "registry-failed", detail: {detail: "插件登记表不是合法 JSON"}});
         click("[data-plugins-retry]");

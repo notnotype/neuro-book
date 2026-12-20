@@ -9,6 +9,7 @@
 
 // 必须是第一条导入：启动环境的快照要先于任何 OMP 模块取（platform/startup-env.ts）。
 import "../platform/startup-env";
+import {failureOf, printFailure} from "./failure";
 import type {StoryMethod} from "../contract/contract";
 import {createStoryApi} from "../core/api";
 import {coordinatedLibrary} from "../ingest/coordinator";
@@ -153,14 +154,13 @@ export async function main(argv: readonly string[], io: CliIo = processIo): Prom
     const api = createStoryApi({library: coordinatedLibrary(library)});
     const method: StoryMethod = spec.method;
     const outcome = await api.call(method, params);
-    if (json) {
-        io.stdout(JSON.stringify(outcome.ok ? {ok: true, data: outcome.value} : {ok: false, error: outcome.error}));
-        return outcome.ok ? 0 : 1;
-    }
     if (!outcome.ok) {
-        const next = NEXT_STEP[outcome.error.code];
-        io.stderr(`错误（${outcome.error.code}）：${outcome.error.message}${next ? `\n下一步：${next}` : ""}`);
+        printFailure(io, json, failureOf(outcome.error), NEXT_STEP[outcome.error.code]);
         return 1;
+    }
+    if (json) {
+        io.stdout(JSON.stringify({ok: true, data: outcome.value}));
+        return 0;
     }
     const lines = [formatResult(method, outcome.value, "option", {tiers: parsed.options.has("tiers")})];
     const url = await viewerUrl(api, spec, params, outcome.value);

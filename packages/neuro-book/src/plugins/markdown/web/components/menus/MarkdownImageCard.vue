@@ -1,7 +1,9 @@
 <script setup lang="ts">
 /** 插图卡片（同名 .md）：在光标下方列出存放目录里的图、按名字找图、插入网址的图、上传本机的图。 */
 import {AnchoredPopover, IconButton, Input, Spinner} from "@notnotype/nb-ui/components";
-import {computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch} from "vue";
+import type {Text} from "@notnotype/nb-ui/text";
+import {useText} from "@notnotype/nb-ui/text-port";
+import {computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, useTemplateRef, watch} from "vue";
 
 import type {EditorMenus} from "nbook/plugins/editor/shared/contracts";
 
@@ -31,7 +33,8 @@ const query = ref("");
 const items = ref<readonly MediaImage[]>([]);
 const status = ref<"idle" | "loading" | "ready" | "error">("idle");
 const truncated = ref(false);
-const failure = ref("");
+const port = useText();
+const failure = shallowRef<Text>("");
 const activeIndex = ref(0);
 const uploading = ref(false);
 /** 系统的选文件框开着：窗口失焦不是“用户走开了”，卡片不收（输出 54）。 */
@@ -84,7 +87,7 @@ async function refresh(): Promise<void> {
     loading = null;
     if (!result.ok) {
         items.value = [];
-        failure.value = result.detail;
+        failure.value = result.reason;
         status.value = "error";
         return;
     }
@@ -297,7 +300,7 @@ function markBroken(address: string): void {
             </div>
             <template v-if="!urlMode">
                 <p v-if="status === 'loading' && items.length === 0" class="markdown-image-card__note" role="status"><Spinner size="sm" /> {{ props.menus.label("imageCardLoading") }}</p>
-                <p v-else-if="status === 'error'" class="markdown-image-card__note markdown-image-card__note--error" role="status">{{ props.menus.label("imageCardFailed", {detail: failure}) }}</p>
+                <p v-else-if="status === 'error'" class="markdown-image-card__note markdown-image-card__note--error" role="status">{{ props.menus.label("imageCardFailed", {detail: port.t(failure)}) }}</p>
                 <p v-else-if="status === 'idle'" class="markdown-image-card__note" role="status">{{ props.menus.label("imageCardUrlOnly") }}</p>
                 <p v-else-if="status === 'ready' && items.length === 0" class="markdown-image-card__note" role="status">{{ props.menus.label("imageCardEmpty") }}</p>
                 <p v-if="status === 'ready' && truncated" class="markdown-image-card__note" role="status">{{ props.menus.label("imageCardMore") }}</p>

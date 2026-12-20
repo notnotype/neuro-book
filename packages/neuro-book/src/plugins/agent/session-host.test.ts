@@ -211,6 +211,43 @@ describe("打开会话（输出 5）", () => {
         expect((await w.service.session(h.host.sessionId.value!).snapshot()).profile.id).toBe(MAIN_PROFILE);
     });
 
+    test("路径上有认不出的事件：其余内容照常显示，记一条诊断，重取路径不重复记（输出 78）", async () => {
+        const w = await world();
+        const first = await started(w);
+        endpoint.script("你好，作者。");
+        first.host.act({type: "composer.submit", text: "你好", delivery: "prompt"});
+        await until("回复", () => assistants(first.ctx().messages).at(-1)?.text === "你好，作者。");
+        await idle(first);
+        const id = first.host.sessionId.value!;
+
+        // 更新的版本写下的事件：接在真实路径的最后一页后面。
+        const {client} = first;
+        let pathReads = 0;
+        const path: SessionsClient["path"] = async (input) => {
+            pathReads += 1;
+            const page = await client.path(input);
+            if (!page.ok || page.value.more) return page;
+            const last = page.value.items.at(-1);
+            if (last?.kind !== "event") throw new Error("the last path item is not an inline event");
+            return {...page, value: {...page.value, items: [...page.value.items, {...last, event: {...last.event, id: "future-1", type: "somethingNew"}}]}};
+        };
+        const reported: string[] = [];
+        const h = await harness(w, {remote: Object.create(client, {path: {value: path}}), report: (code, message) => void reported.push(`${code}: ${message}`)});
+        await h.host.open(id);
+        await until("会话载入完", () => h.ctx().availability.status === "ready" || undefined);
+        expect(assistants(h.ctx().messages).at(-1)?.text).toBe("你好，作者。");
+        const once = [`conversation-event-unrecognized: session ${id}: somethingNew future-1: Unknown event: somethingNew`];
+        expect(reported).toEqual(once);
+        // 重试换了分支，宿主重取路径：同一条又读到一遍。
+        const before = pathReads;
+        endpoint.script("第二版。");
+        h.host.act({type: "message.retry", messageId: assistants(h.ctx().messages).at(-1)!.id});
+        await until("第二版回复", () => assistants(h.ctx().messages).at(-1)?.text === "第二版。");
+        await idle(h);
+        expect(pathReads).toBeGreaterThan(before);
+        expect(reported).toEqual(once);
+    });
+
     test("发一条：乐观消息换成内核确认的；回复与用量到位；重开回到同一个", async () => {
         const w = await world();
         const h = await started(w);
@@ -1680,6 +1717,17 @@ describe("进行中的调用（conversation.md 输出 33、36：含它们的那�
         expect(activeCallsOf([child("c1", "idle")], [job("i-1", "completed")])).toEqual([]);
         // 在跑的子代理在子树与任务两边都有：只算一次；在问的任务、等用户的后代都算。
         expect(activeCallsOf([child("c1", "running", "i-1"), child("c2", "waiting", "i-2")], [job("i-1", "running"), job("i-3", "question")])).toEqual(["i-1", "i-2", "i-3"]);
+    });
+});
+
+describe("失败的工具调用（conversation.md 输出 77）", () => {
+    test("读不存在的文件：调用带失败码与给用户的一句，工具的原文还在", async () => {
+        const h = await started(await world());
+        endpoint.script({tools: [{tool: "read", args: {path: "session://没有.md"}}]}, "没读到");
+        h.host.act({type: "composer.submit", text: "读", delivery: "prompt"});
+        await until("回复", () => assistants(h.ctx().messages).at(-1)?.text === "没读到");
+        const [call] = assistants(h.ctx().messages).flatMap((message) => message.toolCalls);
+        expect(call).toMatchObject({status: "error", code: "not-found", failure: {key: "toolFailures.not-found"}, error: expect.any(String)});
     });
 });
 

@@ -10,7 +10,9 @@ import type {Component, PropType} from "vue";
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import type {Notifications} from "nbook/plugins/workbench/shared/contracts";
+import type {TextResolver} from "nbook/shared/localized-text";
 import type {SettingsFailure, SettingsService} from "nbook/shared/settings";
+import {settingsFailureRef} from "nbook/shared/settings-failure-text";
 
 import {projectsText} from "../shared/text";
 import type {BrowseOutcome} from "./browse";
@@ -36,6 +38,8 @@ export interface WorksPageOptions {
     /** 当前有效的作品目录（远程 `library()`）；取不到为 null，诊断由提供方记。没设时页面据此显示缺省目录。 */
     readonly library: () => Promise<LibraryInfo | null>;
     readonly notifications: Notifications;
+    /** 通知里代入的失败原因按发通知时的语言翻好。 */
+    readonly text: TextResolver;
     /** 记诊断：作品目录或启动时打开没写进设置（用户已经看到通知）；`setting` 说是哪一项。 */
     readonly report: (setting: WorksWriteFailure["setting"], message: string) => void;
 }
@@ -50,13 +54,14 @@ export interface WorksWriteFailure {
 export function createWorksPage(options: WorksPageOptions): Component {
     const failed = (failure: WorksWriteFailure): void => {
         const library = failure.setting === "library";
-        options.report(failure.setting, `${library ? "作品目录" : "启动时打开"}没有写进设置：${failure.code}：${failure.detail}`);
+        options.report(failure.setting, `${library ? "The library folder" : "What to open at startup"} was not saved: ${failure.code}: ${failure.detail}`);
         // 与书架“作品目录没写进设置”同一种去处（bookshelf.md“失败与恢复”）：通知。交文字引用，视口显示时按当前语言翻。
-        const reason = `${failure.code}：${failure.detail}`;
+        const reason = options.text.t(settingsFailureRef(failure.code));
         options.notifications.notify({
             tone: "warning",
             title: projectsText(library ? "shelf.libraryNotSavedTitle" : "worksSettings.startupNotSavedTitle"),
             message: library ? projectsText("shelf.libraryChangeNotSaved", {reason}) : projectsText("worksSettings.startupNotSaved", {reason}),
+            detail: failure.detail,
         });
     };
     return defineComponent({

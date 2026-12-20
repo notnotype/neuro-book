@@ -14,7 +14,7 @@ import type {WebProviderId} from "../../shared/contracts";
 import {MAX_BLOCKED_SITES, RESULT_COUNT_MAX, RESULT_COUNT_MIN, webSettings} from "../../shared/settings";
 import {normalizeSite} from "../../shared/sites";
 import type {SearchStore, WebFailure} from "../search-store";
-import {failureReason, useWebText} from "../text";
+import {failureDetail, failureReason, useWebText} from "../text";
 import ApiKeyField from "./ApiKeyField.vue";
 
 /**
@@ -97,7 +97,7 @@ const pickerOptions = computed(() => [
 
 // ---- 写设置 ----
 function reportSettingFailure(subject: string, code: SettingsFailure, detail: string): void {
-    props.reportWriteFailure(subject, {reason: settingsFailureText(code, detail, port), uncertain: code === "unknown-outcome"});
+    props.reportWriteFailure(subject, {reason: settingsFailureText(code, port), detail, uncertain: code === "unknown-outcome"});
 }
 async function write<T>(setting: SettingDefinition<T>, subject: string, value: T | undefined): Promise<boolean> {
     const result = await props.settings.update(setting, value as never, {layer: "user"});
@@ -139,9 +139,9 @@ function checkLine(provider: WebProviderId): string {
     if (state === undefined || state.status === "running") return "";
     const label = PROVIDER_LABELS[provider];
     // 检测不保存东西：结果未知时不借写入的说法（“可能没有保存”），只说不确定发没发出去（发出去了就计过一次费）。
-    if (state.status === "error") return state.failure.code === "unknown-outcome" ? text("check.unknown") : text("check.notRun", {reason: failureReason(text, state.failure, label)});
+    if (state.status === "error") return state.failure.code === "unknown-outcome" ? text("check.unknown") : text("check.notRun", {reason: failureReason(port, state.failure, label)});
     if (state.result.ok) return text("check.passed", {time: formatTime(state.at)});
-    return text("check.failed", {reason: failureReason(text, {code: state.result.code, detail: state.result.detail}, label)});
+    return text("check.failed", {reason: failureReason(port, {code: state.result.code, detail: state.result.detail}, label)});
 }
 function checkFailed(provider: WebProviderId): boolean {
     const state = props.store.checks.get(provider);
@@ -165,8 +165,8 @@ async function written(provider: WebProviderId, action: "set" | "clear", result:
         return;
     }
     const label = PROVIDER_LABELS[provider];
-    const reason = text("writeFailed", {reason: failureReason(text, outcome.failure, label)});
-    props.reportWriteFailure(text("subject.key", {provider: label}), {reason, uncertain: outcome.failure.code === "unknown-outcome"});
+    const reason = text("writeFailed", {reason: failureReason(port, outcome.failure, label)});
+    props.reportWriteFailure(text("subject.key", {provider: label}), {reason, ...failureDetail(outcome.failure), uncertain: outcome.failure.code === "unknown-outcome"});
 }
 
 // ---- 高级（输出 13） ----

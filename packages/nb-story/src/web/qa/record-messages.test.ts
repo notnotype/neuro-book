@@ -15,13 +15,15 @@ describe("只按记录显示", () => {
         const messages = messagesFromRecord("c", [
             {question: "一", status: "answered", answer: answer as never, reply: null, error: null, startedAt},
             {question: "二", status: "answered", answer: null, reply: {text: "见 39.1", unverifiedRefs: ["39.1"]}, error: null, startedAt},
-            {question: "三", status: "failed", answer: null, reply: null, error: {message: "连不上"}, startedAt},
+            {question: "三", status: "failed", answer: null, reply: null, error: {code: "model_failed", kind: "network", message: "fetch failed"}, startedAt},
             {question: "四", status: "interrupted", answer: null, reply: null, error: null, startedAt},
         ]);
         expect(messages.filter(message => message.kind === "user").map(message => message.id)).toEqual([1, 2, 3, 4].map(turn => questionId("c", turn)));
         expect(messages[1]).toMatchObject({kind: "assistant", toolCalls: [{name: "answer", status: "success", args: answer}]});
         expect(messages[3]).toMatchObject({kind: "assistant", text: "见 39.1", annotations: [{customType: UNVERIFIED_REFS, details: {refs: ["39.1"]}}]});
-        expect(messages[5]).toMatchObject({kind: "error", message: "连不上"});
+        expect(messages[5]).toMatchObject({kind: "error", message: expect.stringContaining("fetch failed")});
+        // 原文前面是按归类写的说明，不是光有原文。
+        expect((messages[5] as {message: string}).message).not.toStartWith("fetch failed");
         expect(messages[7]).toMatchObject({kind: "assistant", status: "stopped"});
     });
 

@@ -4,6 +4,14 @@
         "connecting": "Connecting to the server",
         "opening": "Opening"
     },
+    "entryBlocked": {
+        "missing-service": "the service {{key}} it needs is not provided",
+        "location-mismatch": "the service {{key}} it needs is not provided at this location",
+        "provider-blocked": "the plugin providing {{key}} is blocked",
+        "provider-failed": "the plugin providing {{key}} failed to activate",
+        "dependency-cycle": "its dependencies form a cycle ({{key}})",
+        "version-mismatch": "the version of {{key}} is outside the required range"
+    },
     "failure": {
         "starting": {
             "title": "Connecting to the server…"
@@ -46,7 +54,8 @@
             "copy": "Copy Text",
             "copied": "Copied",
             "textLabel": "Unsaved text of {{path}}"
-        }
+        },
+        "detail": "Details"
     },
     "desktopFrame": {
         "controls": "Window",

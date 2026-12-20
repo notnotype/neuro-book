@@ -17,6 +17,7 @@ import {
     type QuestionOption,
     type QuestionType,
 } from "./questions.js";
+import {problemText} from "./problem-text.js";
 import {cssReferences, isPlatformReference, scriptImports} from "./references.js";
 import {readTitle} from "./frontmatter.js";
 import {WORKS_ROOT} from "./repo.js";
@@ -448,9 +449,9 @@ export function questionStates(version: ArtifactVersion, answers: readonly Answe
         const use: AnswerUse | null = latest
             ? {answerId: latest.answerId, value: latest.values[question.id], artifactVersion: latest.artifactVersion, submittedAt: latest.submittedAt, comment: latest.comments[question.id] ?? null}
             : null;
-        const reason = use ? validateAnswerValue(question, use.value) : null;
-        const answer = use && reason === null ? use : null;
-        const stale = use && reason !== null ? {...use, reason, code: staleCode(question.id, use, version, answeredVersions)} : null;
+        const problem = use ? validateAnswerValue(question, use.value) : null;
+        const answer = use && problem === null ? use : null;
+        const stale = use && problem !== null ? {...use, reason: problemText(problem), code: staleCode(question.id, use, version, answeredVersions)} : null;
         const state: QuestionStateName = question.outcome ? question.outcome.kind : answer ? "answered" : "open";
         return {question, state, answer, stale};
     });

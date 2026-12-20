@@ -13,6 +13,7 @@ import {join} from "node:path";
 import {createKernelTranscript} from "@notnotype/nb-agent-ui";
 import type {LogEvent} from "@notnotype/nb-harness/kernel/contracts";
 
+import {detailText} from "../contract/problems";
 import {QaRecords, type QaConversation} from "../core/qa-records";
 import {askQuestion, changePosition, continuationProblem} from "../qa/engine";
 import {parseSessionLog} from "../qa/session-log";
@@ -83,7 +84,7 @@ async function replay(turns: readonly {question: string; steps: readonly Step[];
 async function saved(id: string): Promise<{events: LogEvent[]; conversation: QaConversation}> {
     const {generation} = await book.api.library.readMeta("fox");
     const {conversation, log} = await new QaRecords(book.api.library, "fox").getWithLog(id, generation);
-    if (!log.ok) throw new Error(log.problem);
+    if (!log.ok) throw new Error(detailText(log.problem));
     const parsed = parseSessionLog(log.jsonl);
     if (!parsed.ok) throw new Error(parsed.problem);
     return {events: parsed.events, conversation};

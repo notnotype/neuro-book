@@ -26,10 +26,10 @@ export async function refreshEndpoint(connection: Connection, signal: AbortSigna
         return {retry: error instanceof Error ? error.message : String(error)};
     }
     const version = declaredProtocolVersion(raw);
-    if (version !== null && version !== BROWSER_PROTOCOL_VERSION) return {incompatible: `服务端的引导协议版本已不是 ${String(BROWSER_PROTOCOL_VERSION)}`};
+    if (version !== null && version !== BROWSER_PROTOCOL_VERSION) return {incompatible: `The server speaks bootstrap protocol ${String(version)}, this page speaks ${String(BROWSER_PROTOCOL_VERSION)}`};
     if (Value.Check(BrowserBootstrapSchema, raw)) {
         observe?.(raw);
         return raw.rpc;
     }
-    return {retry: "引导响应的结构不符合协议"};
+    return {retry: "The bootstrap response does not match the protocol"};
 }

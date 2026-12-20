@@ -23,7 +23,7 @@
     "switch": {
         "current": "当前",
         "placeholder": "选中后立即生效",
-        "failed": "配置写入失败（{{code}}）：{{detail}}"
+        "failed": "没有切换：{{reason}}"
     },
     "commands": {
         "switch-locale": {
@@ -77,7 +77,7 @@
         "invalidAt": "第 {{line}} 行第 {{column}} 列：{{reason}}",
         "cannotSave": "修复前，这一层的设置无法保存",
         "fixAt": "第 {{line}} 行第 {{column}} 列：{{reason}}，改好后保存",
-        "fixHere": "{{reason}}，改好后保存",
+        "unreadable": "无法读取设置文件",
         "unavailable": "暂时无法连接，无法保存",
         "empty": "没有可以显示的设置",
         "search": "搜索设置",
@@ -100,6 +100,26 @@
             "keepEditing": "继续编辑"
         }
     },
+    "fileErrors": {
+        "invalid-symbol": "无效的符号",
+        "invalid-number": "数字的写法不对",
+        "key-expected": "这里应当是带引号的键名",
+        "value-expected": "这里缺一个值",
+        "colon-expected": "键名后面缺冒号",
+        "comma-expected": "缺逗号",
+        "close-brace-expected": "缺右花括号 }",
+        "close-bracket-expected": "缺右方括号 ]",
+        "trailing-content": "结尾之后还有多余的内容",
+        "invalid-comment": "注释的写法不对",
+        "unterminated-comment": "注释没有结束",
+        "unterminated-string": "字符串没有结束",
+        "unterminated-number": "数字没有结束",
+        "invalid-unicode": "Unicode 转义的写法不对",
+        "invalid-escape": "转义字符不对",
+        "invalid-character": "无效的字符",
+        "not-object": "最外层必须是一个对象 { … }",
+        "duplicate-key": "键 {{key}} 出现了多次"
+    },
     "file": {
         "label": "设置文件（{{layer}}）",
         "user": "用户",
@@ -109,13 +129,13 @@
         "escTabKey": "移出编辑区",
         "saveKey": "保存",
         "loading": "正在读取设置文件",
-        "readFailed": "无法读取设置文件：{{detail}}",
+        "readFailed": "无法读取设置文件",
         "reread": "重新读取",
         "saveAnyway": "仍然保存",
         "changedElsewhere": "文件已在别处被修改。“重新读取”会放弃这里的更改，“仍然保存”会覆盖别处的修改。",
         "conflict": "未保存：文件已在别处被修改。“重新读取”会放弃这里的更改，“仍然保存”会覆盖别处的修改。",
-        "invalidText": "未保存：第 {{line}} 行第 {{column}} 列：{{detail}}",
-        "failed": "未保存：{{detail}}"
+        "invalidText": "未保存：第 {{line}} 行第 {{column}} 列：{{reason}}",
+        "failed": "未保存：{{reason}}"
     },
     "list": {
         "excludedUser": "{{titles}}仅可在用户设置中修改",
@@ -125,19 +145,20 @@
     },
     "choices": {
         "missing": "无法加载选项：没有选项提供者 {{id}}",
-        "unavailable": "无法加载选项：{{reason}}",
+        "unavailable": "无法加载选项：选项提供者 {{id}} 出错",
+        "notRunning": "无法加载选项：插件 {{plugin}} 没能启动",
         "stopped": "无法加载选项：插件 {{plugin}} 已停止",
-        "notActivatable": "无法加载选项：插件没有声明打开设置时提供选项：{{reason}}"
+        "notActivatable": "无法加载选项：插件没有声明打开设置时提供选项"
     },
     "pageFrame": {
         "declared": "正在等待这个分区所属的插件启动",
         "blocked": "这个分区所属的插件无法启动：{{reason}}",
-        "failed": "这个分区所属的插件启动失败：{{reason}}",
-        "stopped": "这个分区所属的插件已停止（{{reason}}）",
-        "notActivatable": "插件没有声明打开分区时激活：{{reason}}",
+        "failed": "这个分区所属的插件启动失败",
+        "stopped": "这个分区所属的插件已停止",
+        "notActivatable": "插件没有声明打开分区时激活",
         "loading": "正在加载这个分区",
-        "loadFailed": "这个分区加载失败：{{reason}}",
-        "renderFailed": "这个分区出错：{{reason}}",
+        "loadFailed": "这个分区加载失败",
+        "renderFailed": "这个分区出错了",
         "retry": "重试",
         "reload": "重新加载"
     },
@@ -173,12 +194,17 @@
         "restart": "重启后生效"
     },
     "writeFailure": {
-        "layerInvalid": "设置文件有错误，修好之后才能保存",
-        "writeFailed": "写不进设置文件（{{detail}}）",
+        "layer-invalid": "设置文件有错误，修好之后才能保存",
+        "write-failed": "写不进设置文件",
         "unavailable": "暂时连不上，没有保存",
-        "invalidValue": "这个值不能用（{{detail}}）",
-        "unknownOutcome": "可能没有保存，以设置文件为准",
+        "invalid-value": "这个值不能用",
+        "unknown-outcome": "可能没有保存，以设置文件为准",
         "conflict": "设置文件在别处改过了",
-        "other": "{{code}}：{{detail}}"
+        "denied": "不允许从这里改",
+        "undeclared": "没有这一项设置，它的插件可能已停用",
+        "layer-not-allowed": "这一项不能在这一层设置",
+        "no-project": "没有打开作品，不能设置“本作品”",
+        "read-failed": "读不出设置文件",
+        "invalid-text": "设置文件的内容格式有误"
     }
 }

@@ -46,7 +46,7 @@ function describeWork(work: RunningWorkReport): string {
 }
 
 async function fetchWork(url: string): Promise<RunningWorkReport> {
-    const fail = (detail: string): CliFailure => new CliFailure("instance-unresponsive", `取不到实例在跑的工作（${detail}），没有重启；确认可以打断后加 --yes`, 1, {url});
+    const fail = (detail: string): CliFailure => new CliFailure("instance-unresponsive", {zh: `取不到实例在跑的工作（${detail}），没有重启；确认可以打断后加 --yes`, en: `Cannot read the running work of the instance (${detail}); not restarted, add --yes if interrupting it is fine`}, 1, {url});
     let response: Response;
     try {
         response = await fetch(new URL(RUNNING_WORK_PATH, url), {headers: {accept: "application/json"}, signal: AbortSignal.timeout(WORK_FETCH_MS)});
@@ -65,17 +65,17 @@ async function readyInstance(stateRoot: string, output: Output): Promise<Instanc
     let announced = false;
     for (;;) {
         const found = await queryNeuroBook(stateRoot);
-        if (found.state === "none") throw new CliFailure("no-instance", `状态根 ${stateRoot} 上没有运行的 NeuroBook；先运行 nbook start`, 1, {stateRoot});
-        if (found.state === "unresponsive") throw new CliFailure("instance-unresponsive", `状态根 ${stateRoot} 上已有实例，但它没有应答（被暂停或卡住）；结束它之后再启动`, 1, {stateRoot, detail: found.detail});
+        if (found.state === "none") throw new CliFailure("no-instance", {zh: `状态根 ${stateRoot} 上没有运行的 NeuroBook；先运行 nbook start`, en: `No NeuroBook is running on the state root ${stateRoot}; run nbook start`}, 1, {stateRoot});
+        if (found.state === "unresponsive") throw new CliFailure("instance-unresponsive", {zh: `状态根 ${stateRoot} 上已有实例，但它没有应答（被暂停或卡住）；结束它之后再启动`, en: `The instance on the state root ${stateRoot} does not respond (suspended or stuck); end it before starting`}, 1, {stateRoot, detail: found.detail});
         const {instance} = found;
         if (instance.version !== PRODUCT_VERSION) {
-            throw new CliFailure("version-mismatch", `运行中的是 NeuroBook ${instance.version}，已安装的是 ${PRODUCT_VERSION}：先停掉运行中的服务（pid ${String(instance.pid)}）再启动`, 1, {stateRoot, pid: instance.pid, running: instance.version, installed: PRODUCT_VERSION});
+            throw new CliFailure("version-mismatch", {zh: `运行中的是 NeuroBook ${instance.version}，已安装的是 ${PRODUCT_VERSION}：先停掉运行中的服务（pid ${String(instance.pid)}）再启动`, en: `NeuroBook ${instance.version} is running, ${PRODUCT_VERSION} is installed; stop the running server (pid ${String(instance.pid)}) first`}, 1, {stateRoot, pid: instance.pid, running: instance.version, installed: PRODUCT_VERSION});
         }
         if (instance.status === "ready") return instance;
-        if (instance.status === "stopping") throw new CliFailure("instance-busy", `状态根 ${stateRoot} 上的实例（pid ${String(instance.pid)}）正在停止，等它停完再启动`, 1, {stateRoot, pid: instance.pid});
+        if (instance.status === "stopping") throw new CliFailure("instance-busy", {zh: `状态根 ${stateRoot} 上的实例（pid ${String(instance.pid)}）正在停止，等它停完再启动`, en: `The instance on the state root ${stateRoot} (pid ${String(instance.pid)}) is stopping; start again after it has stopped`}, 1, {stateRoot, pid: instance.pid});
         if (!announced) output.hint(`实例（pid ${String(instance.pid)}）正在启动，等它就绪…`);
         announced = true;
-        if (Date.now() > deadline) throw new CliFailure("instance-busy", `状态根 ${stateRoot} 上的实例（pid ${String(instance.pid)}）${String(WAIT_MS / 1000)} 秒内没有就绪`, 1, {stateRoot, pid: instance.pid});
+        if (Date.now() > deadline) throw new CliFailure("instance-busy", {zh: `状态根 ${stateRoot} 上的实例（pid ${String(instance.pid)}）${String(WAIT_MS / 1000)} 秒内没有就绪`, en: `The instance on the state root ${stateRoot} (pid ${String(instance.pid)}) was not ready within ${String(WAIT_MS / 1000)} s`}, 1, {stateRoot, pid: instance.pid});
         await Bun.sleep(POLL_MS);
     }
 }
@@ -88,21 +88,21 @@ export async function restart(context: RestartContext, options: {readonly yes: b
     if (!options.yes && before.url !== null) {
         const work = await fetchWork(before.url);
         if (work.items.length > 0 || work.failed.length > 0) {
-            throw new CliFailure("confirmation-required", `有 ${String(work.items.length + work.failed.length)} 项工作在跑，重启会打断它们：\n${describeWork(work)}\n确认后加 --yes`, 2, {stateRoot, work});
+            throw new CliFailure("confirmation-required", {zh: `有 ${String(work.items.length + work.failed.length)} 项工作在跑，重启会打断它们：\n${describeWork(work)}\n确认后加 --yes`, en: `Confirmation required: restarting interrupts ${String(work.items.length + work.failed.length)} running items, see work; add --yes to continue`}, 2, {stateRoot, work});
         }
     }
 
     const sent = await requestNeuroBookRestart(stateRoot);
-    if (sent.state === "none") throw new CliFailure("no-instance", `状态根 ${stateRoot} 上的实例已经退出`, 1, {stateRoot});
-    if (sent.state === "unresponsive") throw new CliFailure("instance-unresponsive", `实例没有应答重启请求：${sent.detail}`, 1, {stateRoot, detail: sent.detail});
+    if (sent.state === "none") throw new CliFailure("no-instance", {zh: `状态根 ${stateRoot} 上的实例已经退出`, en: `The instance on the state root ${stateRoot} has exited`}, 1, {stateRoot});
+    if (sent.state === "unresponsive") throw new CliFailure("instance-unresponsive", {zh: `实例没有应答重启请求：${sent.detail}`, en: `The instance did not answer the restart request: ${sent.detail}`}, 1, {stateRoot, detail: sent.detail});
     const reply = sent.reply as {readonly ok?: unknown; readonly code?: unknown; readonly reason?: unknown} | null;
     if (typeof reply !== "object" || reply === null || (reply.ok !== true && reply.code !== "restart-unavailable")) {
-        throw new CliFailure("instance-unresponsive", `实例对重启请求的应答无法识别：${JSON.stringify(sent.reply)}`, 1, {stateRoot});
+        throw new CliFailure("instance-unresponsive", {zh: `实例对重启请求的应答无法识别：${JSON.stringify(sent.reply)}`, en: `The answer of the instance to the restart request is not recognised: ${JSON.stringify(sent.reply)}`}, 1, {stateRoot});
     }
     if (reply.ok !== true) {
         const reason = typeof reply.reason === "string" ? reply.reason : "unknown";
         const why = reason === "not-supervised" ? "它不是由能重新拉起它的进程托管的（例如手动直接运行的服务端）" : reason === "safe-mode" ? "它以安全模式运行，重启会丢掉待生效的变化" : "它还没有准备好";
-        throw new CliFailure("restart-unavailable", `实例不接受重启：${why}；手动停掉再启动`, 1, {stateRoot, reason});
+        throw new CliFailure("restart-unavailable", {zh: `实例不接受重启：${why}；手动停掉再启动`, en: `The instance does not accept a restart (${reason}); stop it and start it again`}, 1, {stateRoot, reason});
     }
 
     // 请求通过，实例随后有序停止、托管者在原端口拉起新进程：等状态根上出现就绪而且 pid 不同的实例。
@@ -115,6 +115,6 @@ export async function restart(context: RestartContext, options: {readonly yes: b
             output.result(url === null ? `NeuroBook 已重启（pid ${String(pid)}）` : `NeuroBook 已重启：${url}`, {pid, previousPid: before.pid, url});
             return;
         }
-        if (Date.now() > deadline) throw new CliFailure("restart-timeout", `重启请求通过后 ${String(WAIT_MS / 1000)} 秒内没有出现新的就绪实例；看 ${stateRoot}/logs 里的日志，或用 nbook start 起`, 1, {stateRoot, previousPid: before.pid});
+        if (Date.now() > deadline) throw new CliFailure("restart-timeout", {zh: `重启请求通过后 ${String(WAIT_MS / 1000)} 秒内没有出现新的就绪实例；看 ${stateRoot}/logs 里的日志，或用 nbook start 起`, en: `No new ready instance appeared within ${String(WAIT_MS / 1000)} s after the restart was accepted; check the logs in ${stateRoot}/logs or run nbook start`}, 1, {stateRoot, previousPid: before.pid});
     }
 }

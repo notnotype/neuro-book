@@ -73,16 +73,16 @@ describe("执行", () => {
     test("查询失败是普通工具错误（status error），文字交给模型改参数；参数里写 at 被明确拒绝", async () => {
         const {tools} = await openQuestion(book);
         const missing = await tools.create("story.card").execute({entity: "不存在的人物名"}, context);
-        expect(missing).toMatchObject({status: "error", text: expect.stringContaining("查询失败")});
+        expect(missing).toMatchObject({status: "error", details: {code: "entity_not_found"}});
         const fixed = await tools.create("story.info").execute({at: "1"}, context);
-        expect(fixed).toMatchObject({status: "error", text: expect.stringContaining("不能写 book 或 at")});
+        expect(fixed).toMatchObject({status: "error", details: {code: "invalid_params"}});
     });
 
     test("answer：出处没读过时被退回（error，逐条写问题），读过之后通过、答案记在状态里", async () => {
         const {state, tools} = await openQuestion(book);
         const answer = tools.create(ANSWER_TOOL_ID);
         const rejected = await answer.execute({...ANSWER, evidence: ["38.20"]}, context);
-        expect(rejected).toMatchObject({status: "error", text: expect.stringContaining("答案没有通过校验")});
+        expect(rejected).toMatchObject({status: "error", details: {code: "answer_rejected"}});
         expect(state.answer).toBeNull();
         await tools.create("story.read").execute({from: {chapter: 38, paragraph: 55}, to: {chapter: 38, paragraph: 55}}, context);
         expect(await answer.execute(ANSWER, context)).toMatchObject({status: "ok", text: "已交卷"});

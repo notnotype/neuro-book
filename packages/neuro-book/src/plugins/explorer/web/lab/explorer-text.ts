@@ -9,6 +9,7 @@ import {defineComponent, h} from "vue";
 import type {Component, PropType} from "vue";
 
 import {explorerCatalogs} from "nbook/plugins/explorer/web/text";
+import {filesCatalogs} from "nbook/plugins/files/web/text";
 import type {DisplayLocale} from "nbook/shared/localized-text";
 import {provideHostText} from "nbook/web/host/host-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
@@ -21,6 +22,7 @@ const sceneLocale = (scene: string): DisplayLocale => (/(?:^|-)english$/u.test(s
 export function provideExplorerText(scene: string): TextPort {
     const engine = createHostTextEngine({locale: sceneLocale(scene)});
     engine.register("nbook.explorer", explorerCatalogs.catalogs, explorerCatalogs.source);
+    engine.register("nbook.files", filesCatalogs.catalogs, filesCatalogs.source);
     provideHostText(engine.port);
     return engine.port;
 }

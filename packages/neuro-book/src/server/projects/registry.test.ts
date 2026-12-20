@@ -300,7 +300,7 @@ describe("Spec projects 输出 14：新建作品", () => {
         const [output, code] = await Promise.all([new Response(child.stdout).text(), child.exited]);
         expect(code).toBe(0);
 
-        expect(JSON.parse(output)).toMatchObject({ok: false, reason: "write-failed", detail: expect.stringContaining("已删掉新建的目录")});
+        expect(JSON.parse(output)).toMatchObject({ok: false, reason: "write-failed", detail: expect.stringContaining("the new directory was removed")});
         expect(await readdir(parent)).toEqual([]);
         expect(await w.registry.list()).toEqual({ok: true, value: []});
     });

@@ -11,7 +11,7 @@ import {useRoute, useRouter} from "vue-router";
 
 import type {IngestStatusView} from "../../contract/contract";
 import {StoryCallError, useStoryClient} from "../host/client";
-import {formatCosts, formatDuration, formatTokens, nextStepText, STEP_LABELS, STEPS, stopText} from "../host/ingest";
+import {formatCosts, formatDuration, formatTokens, nextStepText, STEP_LABELS, STEPS, stopText, stopDetail} from "../host/ingest";
 import IngestBadge from "../parts/IngestBadge.vue";
 import ThemeMenu from "../parts/ThemeMenu.vue";
 
@@ -116,7 +116,7 @@ async function load(): Promise<void> {
         if (status.value?.state !== "running") stopping.value = false;
     } catch (caught) {
         if (!(caught instanceof StoryCallError)) throw caught;
-        loadError.value = caught.code === "book_not_found" ? `书 ${bookId.value} 没有抽取记录。` : caught.message;
+        loadError.value = caught.code === "book_not_found" ? `书 ${bookId.value} 没有抽取记录。` : caught.text;
     }
 }
 
@@ -141,7 +141,7 @@ async function stop(): Promise<void> {
     } catch (caught) {
         stopping.value = false;
         if (!(caught instanceof StoryCallError)) throw caught;
-        actionError.value = caught.message;
+        actionError.value = caught.text;
     }
 }
 
@@ -153,7 +153,7 @@ async function resume(): Promise<void> {
         await load();
     } catch (caught) {
         if (!(caught instanceof StoryCallError)) throw caught;
-        actionError.value = caught.code === "qa_unconfigured" ? "还没有配置抽取用的模型：先在终端里运行 nbstory config init。" : caught.message;
+        actionError.value = caught.code === "qa_unconfigured" ? "还没有配置抽取用的模型：先在终端里运行 nbstory config init。" : caught.text;
     } finally {
         resuming.value = false;
     }
@@ -210,7 +210,7 @@ async function resume(): Promise<void> {
                     <div :class="status.stopReason?.kind === 'failed' ? 'text-[var(--status-danger)]' : ''">
                         <span v-if="status.stopReason?.kind === 'failed'" class="i-lucide-circle-x mr-1 align-[-2px]" />{{ stopText(status) }}。<template v-if="status.committed > 0">抽完的 {{ status.committed }} 章都保留。</template>
                     </div>
-                    <div v-if="status.stopReason?.kind === 'failed'" class="break-words text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ status.stopReason.message }}</div>
+                    <div v-if="stopDetail(status) !== null" class="break-words text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ stopDetail(status) }}</div>
                     <div class="text-[var(--text-muted)]">{{ nextStepText(status) ?? "点“继续”接着抽。" }}</div>
                 </section>
 

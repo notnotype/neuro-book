@@ -20,12 +20,14 @@ import {collectFolder, collectInputFiles, dragHasFiles, readDrop} from "nbook/ui
 import type {CollectProblem, CollectResult, DroppedItem} from "nbook/ui/dropped-folder";
 import type {WindowPlugins} from "nbook/shared/host";
 import type {RunningWorkReport} from "nbook/shared/running-work";
+import {entryBlockedText} from "nbook/web/entry-failure";
 import {codeText, isRemoteFailureCode, remoteFailureText} from "nbook/web/failure-text";
 
 import {builtinPluginTextKey} from "../../shared/builtin-names";
 import {parsePluginLink} from "../../shared/plugin-link";
 import type {PluginLink} from "../../shared/plugin-link";
 import type {InstallPreview, PluginFailureCode, PluginListEntry, PluginListItem, PluginMarkets, PluginProblem, PluginsRegistry, RestartAvailability} from "../../shared/contracts";
+import FailureDetail from "nbook/ui/failure/FailureDetail.vue";
 import {COLLECT_OPTIONS, pathCollision, pluginFolderProblem} from "../folder-upload";
 import type {FolderUploadClient, UploadFailureCode} from "../folder-upload";
 import {MARKET_SELECTION, useMarkets} from "../market-state";
@@ -115,7 +117,8 @@ const join = (items: ReadonlyArray<string>): string => (props.locale.startsWith(
 const timeText = (at: number): string => new Intl.DateTimeFormat(props.locale, {month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"}).format(at);
 
 const state = ref<"loading" | "failed" | "ready">("loading");
-const loadFailure = ref<string>("");
+/** 列表没读到：存失败本身，文字在显示时按当前语言取。 */
+const loadFailure = shallowRef<Failure | null>(null);
 const items = ref<ReadonlyArray<PluginListEntry>>([]);
 const safeMode = ref(false);
 /** 服务端能不能立即重启（`list` 的 `restart`）；没读到列表之前不给按钮。 */
@@ -237,15 +240,6 @@ function problemsOf(item: PluginListEntry): ReadonlyArray<PluginProblem> {
     return [...merged.values()];
 }
 
-const BLOCKED_REASON_KEYS: Readonly<Record<Extract<PluginProblem, {kind: "entry-blocked"}>["reason"], PluginsTextKey>> = {
-    "missing-service": "problems.blockedReasons.missing-service",
-    "location-mismatch": "problems.blockedReasons.location-mismatch",
-    "provider-blocked": "problems.blockedReasons.provider-blocked",
-    "provider-failed": "problems.blockedReasons.provider-failed",
-    "dependency-cycle": "problems.blockedReasons.dependency-cycle",
-    "version-mismatch": "problems.blockedReasons.version-mismatch",
-};
-
 const CATALOG_REASON_KEYS: Readonly<Record<Extract<PluginProblem, {kind: "catalog-unavailable"}>["reason"], PluginsTextKey>> = {
     "not-found": "problems.catalogReasons.not-found",
     "invalid": "problems.catalogReasons.invalid",
@@ -259,21 +253,21 @@ const REJECTED_REASON_KEYS: Readonly<Record<Extract<PluginProblem, {kind: "contr
     "duplicate-contribution": "problems.rejectedReasons.duplicate-contribution",
 };
 
-/** 一条问题拆成标签、事、原因：固定的部分按界面语言，激活错误的消息与拒绝的详情原样接上；位置与入口名不同时在事后加“（位置）”。 */
+/** 一条问题拆成标签、事与原因，都按界面语言。清单或目录哪里不合规是插件作者要照着改的，原样另起一行；激活错误的消息是诊断原文，只进“详情”；位置与入口名不同时在事后加“（位置）”。 */
 function problemLine(problem: PluginProblem, fromServer: boolean): ProblemLine {
     const at = (entry: string, location: string): string => (entry === location ? "" : text("problems.atLocation", {location}));
-    if (problem.kind === "entry-failed") return {group: "entries", tag: problem.entry, what: `${text("problems.what.entryFailed")}${at(problem.entry, problem.location)}`, why: problem.message ?? `${problem.stage}/${problem.reason}`, fromServer};
-    if (problem.kind === "entry-blocked") return {group: "entries", tag: problem.entry, what: `${text("problems.what.entryBlocked")}${at(problem.entry, problem.location)}`, why: text(BLOCKED_REASON_KEYS[problem.reason], {key: problem.key}), fromServer};
+    if (problem.kind === "entry-failed") return {group: "entries", tag: problem.entry, what: `${text("problems.what.entryFailed")}${at(problem.entry, problem.location)}`, why: null, note: null, detail: problem.message ?? `${problem.stage}/${problem.reason}`, fromServer};
+    if (problem.kind === "entry-blocked") return {group: "entries", tag: problem.entry, what: `${text("problems.what.entryBlocked")}${at(problem.entry, problem.location)}`, why: port.t(entryBlockedText(problem)), note: null, detail: null, fromServer};
     if (problem.kind === "catalog-unavailable") {
-        const reason = text(CATALOG_REASON_KEYS[problem.reason]);
-        return {group: "catalogs", tag: problem.locale, what: text("problems.what.catalogUnavailable"), why: problem.detail === null ? reason : text("problems.withDetail", {reason, detail: problem.detail}), fromServer};
+        return {group: "catalogs", tag: problem.locale, what: text("problems.what.catalogUnavailable"), why: text(CATALOG_REASON_KEYS[problem.reason]), note: problem.detail, detail: null, fromServer};
     }
-    const reason = text(REJECTED_REASON_KEYS[problem.reason]);
     return {
         group: "contributions",
         tag: problem.entry ?? text("problems.tagManifest"),
         what: text("problems.what.contributionRejected", {capability: problem.capability, id: problem.id}),
-        why: problem.detail === null ? reason : text("problems.withDetail", {reason, detail: problem.detail}),
+        why: text(REJECTED_REASON_KEYS[problem.reason]),
+        note: problem.detail,
+        detail: null,
         fromServer,
     };
 }
@@ -394,8 +388,7 @@ async function refresh(): Promise<"failed" | "ready" | null> {
     if (mine !== generation) return null;
     reading = false;
     if (!result.ok) {
-        const {detail} = detailOf(result);
-        loadFailure.value = [reasonOf(result.code), listsDetail(result.code) ? detail : ""].filter((line) => line !== "").join(" · ");
+        loadFailure.value = result;
         state.value = "failed";
         return "failed";
     }
@@ -1189,7 +1182,8 @@ onBeforeUnmount(() => {
             <Spinner size="sm" :label="text('page.loading')" show-label />
         </div>
         <div v-else-if="state === 'failed'" class="plugins-page__notice" role="alert" data-plugins-load-failure>
-            <span>{{ loadFailure }}</span>
+            <span>{{ loadFailure === null ? '' : reasonOf(loadFailure.code) }}</span>
+            <FailureDetail :detail="loadFailure === null ? null : detailOf(loadFailure).detail" />
             <Button ref="retryButton" size="sm" variant="secondary" data-plugins-retry @click="retry">{{ text('page.retry') }}</Button>
         </div>
         <div v-else class="plugins-page__split">

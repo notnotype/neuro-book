@@ -5,6 +5,7 @@ import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onMounted, ref, watch} from "vue";
 
 import {fileIconOf} from "../icons/file-icons";
+import {reasonText} from "../feedback-text";
 import {useRootLabel} from "../root-label";
 import {useExplorerText} from "../text";
 import {displayLabel} from "../tree/rows";
@@ -143,7 +144,7 @@ const problemText = computed(() => {
     const found = problem.value;
     if (found === null) return null;
     if (found.kind === "loading") return text("tree.loading");
-    if (found.kind === "error") return text("tree.readFailedRetry", {reason: found.detail ?? found.code});
+    if (found.kind === "error") return text("tree.readFailedRetry", {reason: reasonText(port, found.code)});
     return text(found.code === "unreadable" ? "tree.manifestUnreadable" : "tree.manifestInvalid", {reason: found.detail ?? ""});
 });
 

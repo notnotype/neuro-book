@@ -7,6 +7,8 @@ import {createApp} from "vue";
 import type {App} from "vue";
 import type {RouterHistory} from "vue-router";
 
+import {describeDiagnosticError} from "@notnotype/nb-runtime/diagnostics";
+
 import FailurePage from "./FailurePage.vue";
 import HostPage from "./HostPage.vue";
 import PageOutlet from "./PageOutlet.vue";
@@ -56,8 +58,7 @@ async function mountPages(options: WindowUiOptions, ready: ReadyWindowState): Pr
         await router.isReady();
     } catch (error) {
         // 首次导航失败（页面模块加载失败）：不挂半个页面，显示只能刷新的启动失败页。
-        const reason = error instanceof Error ? error.message : String(error);
-        withText(createApp(FailurePage, {state: {status: "startup-failed", reason}, onReload: options.reloadDocument}), options).mount(options.container);
+        withText(createApp(FailurePage, {state: {status: "startup-failed", detail: describeDiagnosticError(error)}, onReload: options.reloadDocument}), options).mount(options.container);
         return;
     }
     app.mount(options.container);

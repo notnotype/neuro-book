@@ -176,9 +176,9 @@ describe("预览、发起、停止、继续（viewer 验收 9 的服务部分）
         const configFile = join(env.childEnv.XDG_CONFIG_HOME!, "nbstory", "config.json");
         const saved = await readFile(configFile, "utf8");
         await writeFile(configFile, JSON.stringify({models: ["deepseek/deepseek-flash"], model: {use: "deepseek/deepseek-flash"}}));
-        const unusable = (await env.call("ingest.preview", {content, title: "转生反派萝莉"})).body as {model: unknown; modelProblem: string | null};
+        const unusable = (await env.call("ingest.preview", {content, title: "转生反派萝莉"})).body as {model: unknown; modelProblem: {problem?: string} | null};
         expect(unusable.model).toBeNull();
-        expect(unusable.modelProblem).toContain("抽取要单独写模型");
+        expect(unusable.modelProblem).toMatchObject({problem: "ingest-model-from-catalog"});
         await writeFile(configFile, saved);
 
         const started = await env.call("ingest.start", {content, title: "转生反派萝莉"});

@@ -93,7 +93,7 @@ function openNode(id: string): void {
                 <div class="ml-auto w-40"><Input v-model="search" size="sm" icon-class="i-lucide-search" placeholder="在图里找" /></div>
             </template>
         </div>
-        <PageState class="px-3" :loading="(storyline.loading.value && !storyline.data.value) || (data.loading.value && !data.data.value)" :error="storyline.error.value?.message ?? data.error.value?.message ?? null" @retry="arrange === 'storyline' ? storyline.reload() : data.reload()" />
+        <PageState class="px-3" :loading="(storyline.loading.value && !storyline.data.value) || (data.loading.value && !data.data.value)" :error="storyline.error.value?.text ?? data.error.value?.text ?? null" @retry="arrange === 'storyline' ? storyline.reload() : data.reload()" />
         <div class="relative min-h-0 flex-1">
             <StoryLine v-if="arrange === 'storyline' && storyline.data.value" v-model:range="storyRange" :storyline="storyline.data.value" :chapters="book.at.value.chapter" @select="(episode: string) => book.jump('episodes', {kind: 'episode', id: episode})" />
             <StoryNetwork

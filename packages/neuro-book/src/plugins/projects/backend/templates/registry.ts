@@ -65,12 +65,12 @@ export class TemplateRegistry {
         for (const section of template.declaration.sections) {
             context.signal?.throwIfAborted();
             const implementation = known.get(section.id);
-            if (implementation === undefined) return {ok: false, detail: `段 ${section.id} 的实现已撤回（提供它的插件停用了）`};
+            if (implementation === undefined) return {ok: false, detail: `Section ${section.id} has no implementation any more (its plugin was disabled)`};
             try {
                 await implementation.run({...context, options: {...section.options, ...userOptions}});
             } catch (error) {
                 if (context.signal?.aborted === true && error === context.signal.reason) throw error;
-                return {ok: false, detail: `段 ${section.id} 失败：${error instanceof Error ? error.message : String(error)}`};
+                return {ok: false, detail: `Section ${section.id} failed: ${error instanceof Error ? error.message : String(error)}`};
             }
         }
         return {ok: true};

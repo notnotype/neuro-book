@@ -172,7 +172,7 @@ describe("追加、改稿、第 1 章前停下（验收 2）", () => {
         const changed = (await sampleSourceText(10)).replace(sample.sources[1]!.paragraphs[3]!, `${sample.sources[1]!.paragraphs[3]!}（改）`);
         const refused = await env.start({text: changed}).catch((error: unknown) => error);
         expect(refused instanceof StoryError && refused.code).toBe("ingest_text_changed");
-        expect(refused instanceof StoryError && refused.message).toContain("第 2 章与已保存的不一样（第 4 段起不同）");
+        expect(refused).toMatchObject({problem: "source-chapter-changed", params: {chapter: 2, paragraph: 4}});
 
         const requests = env.played.seen.length;
         const again = await env.start({text: await sampleSourceText(10)});

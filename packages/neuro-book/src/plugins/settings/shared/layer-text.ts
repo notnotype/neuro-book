@@ -15,7 +15,7 @@ import {freezeJson, isJson} from "nbook/shared/settings";
 import type {SettingLayer, WrittenSettingDeclaration} from "nbook/shared/settings";
 
 import {canonical} from "./layers";
-import type {LayerEdit, LayerProblem} from "./layers";
+import type {LayerEdit, LayerProblem, LayerTextProblem} from "./layers";
 
 const BOM = "﻿";
 const PARSE_OPTIONS = {allowTrailingComma: true, disallowComments: false, allowEmptyContent: true} as const;
@@ -32,7 +32,7 @@ export type ParsedLayer =
      * `position`：出错的地方（语法错误处、不是对象的根、第二次出现的重复键）；`reason` 是不带位置的原因，`detail` 在前面
      * 加上行号（层快照与诊断用它）。
      */
-    | {readonly status: "invalid"; readonly detail: string; readonly reason: string; readonly position: TextPosition};
+    | {readonly status: "invalid"; readonly detail: string; readonly problem: LayerTextProblem; readonly position: TextPosition};
 
 /**
  * 解析一层的文件文本：空文本、只有空白或注释为空层；无法解析、根不是对象、任意深度出现重复键为 `invalid`。没有声明的键
@@ -40,7 +40,7 @@ export type ParsedLayer =
  */
 export function parseLayerText(text: string, declarations: ReadonlyMap<string, WrittenSettingDeclaration>, layer: SettingLayer): ParsedLayer {
     const tree = parseRoot(text);
-    if (!tree.ok) return {status: "invalid", detail: tree.detail, reason: tree.reason, position: tree.position};
+    if (!tree.ok) return {status: "invalid", detail: tree.detail, problem: tree.problem, position: tree.position};
     const values: Record<string, unknown> = {};
     const problems: LayerProblem[] = [];
     for (const property of tree.root?.children ?? []) {
@@ -88,38 +88,38 @@ export function editLayerText(text: string, key: string, edit: LayerEdit): EditR
         next = withoutDanglingCommas(applyEdits(body, modify(body, [key], edit.value, {formattingOptions: formatting(body)})));
     }
     const after = parseRoot(next);
-    if (!after.ok) return {ok: false, detail: `编辑后的文本不合法：${after.detail}`};
+    if (!after.ok) return {ok: false, detail: `The edited text is not valid: ${after.detail}`};
     const node = after.root === undefined ? undefined : findNodeAtLocation(after.root, [key]);
     const written = node === undefined ? undefined : canonical(getNodeValue(node));
     const expected = edit.kind === "delete" ? undefined : canonical(edit.value);
-    if (written !== expected) return {ok: false, detail: `编辑后键 ${key} 的值不是要写的值`};
+    if (written !== expected) return {ok: false, detail: `After editing, ${key} does not have the value to write`};
     return {ok: true, text: bom ? BOM + next : next};
 }
 
-type RootResult = {readonly ok: true; readonly root: Node | undefined} | {readonly ok: false; readonly detail: string; readonly reason: string; readonly position: TextPosition};
+type RootResult = {readonly ok: true; readonly root: Node | undefined} | {readonly ok: false; readonly detail: string; readonly problem: LayerTextProblem; readonly position: TextPosition};
 
-/** 解析错误的中文原因：用户在设置文件视图里直接看到它（jsonc-parser 只给英文的错误码名）。 */
-const PARSE_ERRORS: Readonly<Record<ParseErrorCode, string>> = {
-    [ParseErrorCode.InvalidSymbol]: "无效的符号",
-    [ParseErrorCode.InvalidNumberFormat]: "数字的写法不对",
-    [ParseErrorCode.PropertyNameExpected]: "这里应当是带引号的键名",
-    [ParseErrorCode.ValueExpected]: "这里缺一个值",
-    [ParseErrorCode.ColonExpected]: "键名后面缺冒号",
-    [ParseErrorCode.CommaExpected]: "缺逗号",
-    [ParseErrorCode.CloseBraceExpected]: "缺右花括号 }",
-    [ParseErrorCode.CloseBracketExpected]: "缺右方括号 ]",
-    [ParseErrorCode.EndOfFileExpected]: "结尾之后还有多余的内容",
-    [ParseErrorCode.InvalidCommentToken]: "注释的写法不对",
-    [ParseErrorCode.UnexpectedEndOfComment]: "注释没有结束",
-    [ParseErrorCode.UnexpectedEndOfString]: "字符串没有结束",
-    [ParseErrorCode.UnexpectedEndOfNumber]: "数字没有结束",
-    [ParseErrorCode.InvalidUnicode]: "Unicode 转义的写法不对",
-    [ParseErrorCode.InvalidEscapeCharacter]: "转义字符不对",
-    [ParseErrorCode.InvalidCharacter]: "无效的字符",
+/** jsonc-parser 的错误码到本合同的码：界面按后者取文字。 */
+const PARSE_PROBLEMS: Readonly<Record<ParseErrorCode, LayerTextProblem["code"]>> = {
+    [ParseErrorCode.InvalidSymbol]: "invalid-symbol",
+    [ParseErrorCode.InvalidNumberFormat]: "invalid-number",
+    [ParseErrorCode.PropertyNameExpected]: "key-expected",
+    [ParseErrorCode.ValueExpected]: "value-expected",
+    [ParseErrorCode.ColonExpected]: "colon-expected",
+    [ParseErrorCode.CommaExpected]: "comma-expected",
+    [ParseErrorCode.CloseBraceExpected]: "close-brace-expected",
+    [ParseErrorCode.CloseBracketExpected]: "close-bracket-expected",
+    [ParseErrorCode.EndOfFileExpected]: "trailing-content",
+    [ParseErrorCode.InvalidCommentToken]: "invalid-comment",
+    [ParseErrorCode.UnexpectedEndOfComment]: "unterminated-comment",
+    [ParseErrorCode.UnexpectedEndOfString]: "unterminated-string",
+    [ParseErrorCode.UnexpectedEndOfNumber]: "unterminated-number",
+    [ParseErrorCode.InvalidUnicode]: "invalid-unicode",
+    [ParseErrorCode.InvalidEscapeCharacter]: "invalid-escape",
+    [ParseErrorCode.InvalidCharacter]: "invalid-character",
 };
 
-function invalid(reason: string, position: TextPosition): {readonly ok: false; readonly detail: string; readonly reason: string; readonly position: TextPosition} {
-    return {ok: false, detail: `第 ${String(position.line)} 行：${reason}`, reason, position};
+function invalid(problem: LayerTextProblem, position: TextPosition): {readonly ok: false; readonly detail: string; readonly problem: LayerTextProblem; readonly position: TextPosition} {
+    return {ok: false, detail: `Line ${String(position.line)}, column ${String(position.column)}: ${problem.code}${problem.key === undefined ? "" : ` ${problem.key}`}`, problem, position};
 }
 
 /** 解析并做读取的三项检查；根为 undefined 表示空文本或只有注释。BOM 不算位置。 */
@@ -128,11 +128,11 @@ function parseRoot(text: string): RootResult {
     const errors: ParseError[] = [];
     const root = parseTree(body, errors, PARSE_OPTIONS);
     const first = errors[0];
-    if (first !== undefined) return invalid(PARSE_ERRORS[first.error] ?? String(first.error), positionOf(body, first.offset));
+    if (first !== undefined) return invalid({code: PARSE_PROBLEMS[first.error] ?? "invalid-symbol"}, positionOf(body, first.offset));
     if (root === undefined) return {ok: true, root: undefined};
-    if (root.type !== "object") return invalid("最外层必须是一个对象 { … }", positionOf(body, root.offset));
+    if (root.type !== "object") return invalid({code: "not-object"}, positionOf(body, root.offset));
     const duplicate = firstDuplicate(root);
-    if (duplicate !== null) return invalid(`键 ${duplicate.name} 出现了多次`, positionOf(body, duplicate.offset));
+    if (duplicate !== null) return invalid({code: "duplicate-key", key: duplicate.name}, positionOf(body, duplicate.offset));
     return {ok: true, root};
 }
 

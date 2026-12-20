@@ -3,6 +3,7 @@ import {referenceOf} from "@notnotype/nb-models/config";
 import type {RoleConfig} from "@notnotype/nb-models/config";
 import type {ModelRow, SnapshotRole} from "@notnotype/nb-models/contract";
 import {Badge, Button, DropdownMenu, IconButton, Input, SearchSelect, Select, Tooltip} from "@notnotype/nb-ui/components";
+import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
@@ -11,7 +12,7 @@ import {ROLE_ICON_KEYS, ROLE_ICONS, roleIconClass} from "nbook/ui/role-icons";
 import {requestEffort} from "nbook/plugins/models/shared/contracts";
 
 import type {ModelsFailure, ModelsStore} from "../models-store";
-import {failureReason, roleDescription, roleName, useModelsText} from "../text";
+import {failureDetail, failureReason, roleDescription, roleName, useModelsText} from "../text";
 
 /**
  * “模型角色”页（docs/specs/models/settings-pages.md 输出 13 到 17）：梯度与专精两组角色，每行选一个模型（立即写）；未绑定的
@@ -30,6 +31,7 @@ const props = withDefaults(defineProps<{
 }>(), {focus: null, takeFocus: () => null});
 
 const text = useModelsText();
+const port = useText();
 const snapshot = props.store.snapshot;
 const disabled = computed(() => !props.store.available.value || !props.writable);
 
@@ -125,7 +127,7 @@ const groups = computed(() => [
 ].map((group) => ({...group, roles: (snapshot.value?.roles ?? []).filter((role) => role.axis === group.axis)})));
 
 function report(role: SnapshotRole, failure: ModelsFailure): void {
-    props.reportWriteFailure(text("subject.role", {name: roleName(text, role)}), {reason: failureReason(text, failure), uncertain: failure.code === "unknown-outcome"});
+    props.reportWriteFailure(text("subject.role", {name: roleName(text, role)}), {reason: failureReason(port, failure), ...failureDetail(failure), uncertain: failure.code === "unknown-outcome"});
 }
 
 async function bind(role: SnapshotRole, model: string): Promise<void> {
@@ -200,7 +202,7 @@ watch([() => props.focus, () => snapshot.value?.roles], async ([focus, list]) =>
 async function addRole(): Promise<void> {
     const result = await props.store.call("addRole", {name: text("roles.newName"), description: ""});
     if (!result.ok) {
-        props.reportWriteFailure(text("subject.role", {name: text("roles.newName")}), {reason: failureReason(text, result.failure), uncertain: result.failure.code === "unknown-outcome"});
+        props.reportWriteFailure(text("subject.role", {name: text("roles.newName")}), {reason: failureReason(port, result.failure), ...failureDetail(result.failure), uncertain: result.failure.code === "unknown-outcome"});
         return;
     }
     // 新角色经快照回来：等它出现后聚焦它的名字框并全选，接着就能改名。

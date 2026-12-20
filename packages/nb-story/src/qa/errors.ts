@@ -5,14 +5,13 @@
  * 失败（F2、F4）不抛出，写进记录、作为一问的结果返回。
  */
 
-export type QaErrorCode = "qa_unconfigured" | "qa_config_write_failed" | "config_conflict" | "full_read_unavailable" | "qa_not_continuable" | "qa_busy" | "qa_position_fixed" | "qa_conflict";
+import {ProblemError, type Problem, type QaErrorCode} from "../contract/problems";
 
-export class QaError extends Error {
-    readonly code: QaErrorCode;
+export type {QaErrorCode};
 
-    constructor(code: QaErrorCode, message: string, options: {cause?: unknown} = {}) {
-        super(message, options.cause === undefined ? undefined : {cause: options.cause});
+export class QaError extends ProblemError<QaErrorCode> {
+    constructor(problem: Problem<QaErrorCode>, options: {cause?: unknown} = {}) {
+        super(problem, options);
         this.name = "QaError";
-        this.code = code;
     }
 }

@@ -255,7 +255,7 @@ describe("读写交错（输出 15、25，实现审查 F1、F2、F5）", () => {
         const path = join(lib.bookDir("fox"), "qa", shown.log!.file);
         await chmod(path, 0o000);
         try {
-            expect(await records.sessionLog(shown)).toMatchObject({ok: false, problem: expect.stringContaining("EACCES")});
+            expect(await records.sessionLog(shown)).toMatchObject({ok: false, problem: {problem: "log-unreadable", params: {detail: "EACCES"}}});
         } finally {
             await chmod(path, 0o644);
         }

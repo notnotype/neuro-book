@@ -1,9 +1,13 @@
 <script setup lang="ts">
 /** 状态栏（同名 .md）：项目名、布局记录的问题与面板显隐按钮；只发事件，不执行命令。 */
 import {Button} from "@notnotype/nb-ui/components";
+import {useText} from "@notnotype/nb-ui/text-port";
 import {computed} from "vue";
+import type {StorageFailure} from "nbook/shared/storage";
+import {codeText} from "nbook/web/failure-text";
 
 import {useWorkbenchText} from "../text";
+import {workbenchText} from "../../shared/text";
 import type {WorkbenchTextKey} from "../../shared/text";
 import type {StripEntry} from "../items/registry";
 import WorkbenchItemStrip from "./WorkbenchItemStrip.vue";
@@ -39,9 +43,10 @@ const leftItems = computed(() => props.items.filter((item) => item.alignment ===
 const rightItems = computed(() => props.items.filter((item) => item.alignment === "right"));
 
 const text = useWorkbenchText();
+const port = useText();
 
-/** 常见失败码的可读原因（目录里 `statusBar.reasons` 下的键）；不认识的码原样显示。 */
-const REASON_KEYS: Readonly<Record<string, WorkbenchTextKey>> = {
+/** 布局没读出或没保存的原因：存储的失败码、记录的状态，与布局自己的写入门禁（`save-gate`）。 */
+const REASON_KEYS = {
     "unavailable": "statusBar.reasons.unavailable",
     "conflict": "statusBar.reasons.conflict",
     "unknown-outcome": "statusBar.reasons.unknown-outcome",
@@ -49,9 +54,20 @@ const REASON_KEYS: Readonly<Record<string, WorkbenchTextKey>> = {
     "corrupt": "statusBar.reasons.corrupt",
     "unsupported-version": "statusBar.reasons.unsupported-version",
     "provider-stopped": "statusBar.reasons.provider-stopped",
-};
+    "invalid-value": "statusBar.reasons.invalid-value",
+    "too-large": "statusBar.reasons.too-large",
+    "protected": "statusBar.reasons.protected",
+    "originals-full": "statusBar.reasons.originals-full",
+    "definition-conflict": "statusBar.reasons.definition-conflict",
+    "no-client": "statusBar.reasons.no-client",
+    "no-project": "statusBar.reasons.no-project",
+    "invalid-resource": "statusBar.reasons.invalid-resource",
+    "denied": "statusBar.reasons.denied",
+    "busy": "statusBar.reasons.busy",
+    "save-gate": "statusBar.reasons.save-gate",
+} as const satisfies Readonly<Record<StorageFailure | "corrupt" | "unsupported-version" | "provider-stopped" | "save-gate", WorkbenchTextKey>>;
 
-const reason = (code: string): string => (Object.hasOwn(REASON_KEYS, code) ? text(REASON_KEYS[code]!) : code);
+const reason = (code: string): string => port.t(codeText(workbenchText, REASON_KEYS, code));
 
 const bellLabel = computed(() => (props.unreadNotifications > 0 ? text("statusBar.notificationsUnread", {count: props.unreadNotifications}) : text("statusBar.notifications")));
 

@@ -129,7 +129,7 @@ const FAMILY_WORD: Record<string, string> = {
 
 <template>
     <div class="flex h-full flex-col" data-testid="entity-card">
-        <PageState class="px-3" :loading="card.loading.value && !card.data.value" :error="card.error.value?.code === 'entity_not_found' ? '这个对象在当前阅读位置还没出现' : (card.error.value?.message ?? null)" @retry="card.reload()" />
+        <PageState class="px-3" :loading="card.loading.value && !card.data.value" :error="card.error.value?.code === 'entity_not_found' ? '这个对象在当前阅读位置还没出现' : (card.error.value?.text ?? null)" @retry="card.reload()" />
         <template v-if="card.data.value">
             <header class="flex flex-col gap-1 border-b border-[var(--divider)] px-3 pb-2 pt-3">
                 <!-- 名字那一行是拖动换边的把手（输出 68，两张并排时才起拖；按钮上按下不起拖）。 -->
@@ -185,7 +185,7 @@ const FAMILY_WORD: Record<string, string> = {
                         <button type="button" class="story-chip" :class="showIds ? 'is-on' : ''" :aria-pressed="showIds" @click="showIds = !showIds">编号</button>
                         <button type="button" class="story-chip" data-testid="open-wide" @click="book.wideRecords.value = card.data.value!.id">在主区打开</button>
                     </div>
-                    <PagedList v-if="recordKind === 'knowledge'" :items="knowledge.items.value" :total="knowledge.total.value" :loading="knowledge.loading.value" :has-more="knowledge.hasMore.value" :error="knowledge.error.value?.message ?? null" @more="knowledge.more()" @retry="knowledge.reload()">
+                    <PagedList v-if="recordKind === 'knowledge'" :items="knowledge.items.value" :total="knowledge.total.value" :loading="knowledge.loading.value" :has-more="knowledge.hasMore.value" :error="knowledge.error.value?.text ?? null" @more="knowledge.more()" @retry="knowledge.reload()">
                         <template #item="{item, index}">
                             <h4 v-if="index === 0 || knowledge.items.value[index - 1]!.chapter !== item.chapter" class="chapter-head">第 {{ item.chapter }} 章</h4>
                             <div class="record-row" data-testid="record">
@@ -202,7 +202,7 @@ const FAMILY_WORD: Record<string, string> = {
                     </PagedList>
                     <template v-else>
                         <FoldedBar v-if="minor.visible.value" v-model:open="showMinor" :count="minor.count.value" class="mb-1" data-testid="toggle-minor-records" />
-                        <PagedList :items="statements.items.value" :total="statements.total.value" :loading="statements.loading.value" :has-more="statements.hasMore.value" :error="statements.error.value?.message ?? null" @more="statements.more()" @retry="statements.reload()">
+                        <PagedList :items="statements.items.value" :total="statements.total.value" :loading="statements.loading.value" :has-more="statements.hasMore.value" :error="statements.error.value?.text ?? null" @more="statements.more()" @retry="statements.reload()">
                             <template #item="{item, index}">
                                 <h4 v-if="index === 0 || statements.items.value[index - 1]!.chapter !== item.chapter" class="chapter-head">第 {{ item.chapter }} 章</h4>
                                 <div class="record-row" :class="item.tier === 3 ? 'is-minor' : ''" data-testid="record" :data-tier="item.tier">
@@ -220,7 +220,7 @@ const FAMILY_WORD: Record<string, string> = {
                         </PagedList>
                     </template>
                 </template>
-                <PagedList v-else :items="episodes.items.value" :total="episodes.total.value" :loading="episodes.loading.value" :has-more="episodes.hasMore.value" :error="episodes.error.value?.message ?? null" @more="episodes.more()" @retry="episodes.reload()">
+                <PagedList v-else :items="episodes.items.value" :total="episodes.total.value" :loading="episodes.loading.value" :has-more="episodes.hasMore.value" :error="episodes.error.value?.text ?? null" @more="episodes.more()" @retry="episodes.reload()">
                     <template #item="{item, index}">
                         <h4 v-if="index === 0 || episodes.items.value[index - 1]!.chapter !== item.chapter" class="chapter-head">第 {{ item.chapter }} 章</h4>
                         <div class="record-row is-two">

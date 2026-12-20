@@ -190,6 +190,8 @@ const text = usePluginText<typeof import("../locales/zh-CN.json")>(plugin.id);
 
 要翻一个现成的文字值（例如别处交来的 `Text`）时用 `useText().t(文字)`。运行时现给的文字（状态栏条目的 `text()`、`tooltip()`）不经登记、不补命名空间，用 `pluginText` 构造引用返回。要显示的失败、状态在组件里存原始的码与数据，到模板里再拼成句子：存成拼好的字符串，界面语言切换后它还停在原来的语言。写法见模板的 `web/HelloView.vue` 与示例 snippets。
 
+失败的写法：码是稳定的英文标识符，程序只按码分支；给用户看的句子按码从自己的目录取（写一张码到键的表，不从码拼键），表里没有的码用一句中性的话附上码；`detail`、异常的 message 是给开发者看的原文，写英文，只放进“详情”，不拼进句子。命令返回 `{ok: false, code, reason, detail}` 时，`reason` 是通知的正文，`detail` 在通知的“详情”里。写法见示例 focus 的 `web/failure-text.ts`。
+
 ### 服务端入口与远程服务
 
 - 服务端入口写在 `backend/plugin.ts`，`location: "server"`（每个打开的项目一份的写 `"project"`）。
@@ -279,7 +281,7 @@ SDK 包里 `examples/plugins/` 下的示例能照着读：`notes`（服务端远
   const progress = defineRecord({key: "progress", scope: "user", locality: "shared", version: 1, schema: Type.Object({words: Type.Integer()})});
 
   const opened = await context.services.require(storageKey).open(progress);
-  if (!opened.ok) throw new Error(`打不开记录：${opened.detail}`);       // 入口激活失败，插件页显示这条原因
+  if (!opened.ok) throw new Error(`Cannot open the record: ${opened.detail}`);  // 入口激活失败，插件页显示这条原因
   const handle: RecordHandle<{words: number}> = opened.handle;
 
   // 读出当前值（没有为 null）、算出新值、条件保存；别人先写了就重读重算。

@@ -11,7 +11,7 @@ import {SkillCatalog, sourceRoot} from "nbook/plugins/agent/backend/skills/catal
 import {SkillInstaller} from "nbook/plugins/agent/backend/skills/install";
 import type {SkillInitPlan} from "nbook/plugins/agent/shared/skills";
 
-import {CliFailure} from "./output";
+import {CliFailure, type CliText} from "./output";
 import type {Output} from "./output";
 
 export interface SkillCommandContext {
@@ -25,13 +25,13 @@ export interface SkillCommandContext {
     readonly signal: AbortSignal;
 }
 
-const FAILURES: Readonly<Record<string, string>> = {
-    "skill-not-found": "没有这个 Skill。用户的 Skill 写名字或 user.<名字>，内置的写完整 id。",
-    "not-initializable": "这个 Skill 不用初始化：只有 Skill 文件夹里自己放的、带 package.json 的 Skill 要初始化。",
-    "busy": "这个 Skill 正在别处初始化（应用或另一个命令行），等它装完再看。",
-    "lock-missing": "这个 Skill 没有 bun.lock。",
-    "install-failed": "初始化没有成功。",
-    "interrupted": "初始化被中断了。",
+const FAILURES: Readonly<Record<string, CliText>> = {
+    "skill-not-found": {zh: "没有这个 Skill。用户的 Skill 写名字或 user.<名字>，内置的写完整 id。", en: "No such Skill; write a user Skill as its name or user.<name>, a built-in one as its full id"},
+    "not-initializable": {zh: "这个 Skill 不用初始化：只有 Skill 文件夹里自己放的、带 package.json 的 Skill 要初始化。", en: "This Skill needs no initialization; only user Skills with a package.json do"},
+    "busy": {zh: "这个 Skill 正在别处初始化（应用或另一个命令行），等它装完再看。", en: "The Skill is being initialized elsewhere"},
+    "lock-missing": {zh: "这个 Skill 没有 bun.lock。", en: "The Skill has no bun.lock"},
+    "install-failed": {zh: "初始化没有成功。", en: "The initialization failed, see output"},
+    "interrupted": {zh: "初始化被中断了。", en: "The initialization was interrupted"},
 };
 
 function planLines(plan: SkillInitPlan): string[] {
@@ -65,11 +65,11 @@ export async function initSkill(context: SkillCommandContext, target: string, op
         const lines = planLines(planned.plan);
         context.output.hint([`初始化 ${id}`, ...lines].join("\n"));
         if (!options.yes) {
-            if (!context.interactive) throw new CliFailure("confirmation-required", "要继续，加 --yes 再运行一次。", 2, {id, plan: planned.plan});
-            if (!(await context.confirm("继续初始化？[y/N] "))) throw new CliFailure("cancelled", "没有初始化。", 1, {id});
+            if (!context.interactive) throw new CliFailure("confirmation-required", {zh: "要继续，加 --yes 再运行一次。", en: "Confirmation required, see plan; run again with --yes to continue"}, 2, {id, plan: planned.plan});
+            if (!(await context.confirm("继续初始化？[y/N] "))) throw new CliFailure("cancelled", {zh: "没有初始化。", en: "Not initialized"}, 1, {id});
         }
         const done = await own.init(id, {resolve: !planned.plan.lock});
-        if (!done.ok) throw new CliFailure(done.code, `${FAILURES[done.code]!}${done.detail === undefined ? "" : `\n${done.detail}`}`, 1, {id, ...(done.detail === undefined ? {} : {output: done.detail})});
+        if (!done.ok) throw new CliFailure(done.code, {zh: `${FAILURES[done.code]!.zh}${done.detail === undefined ? "" : `\n${done.detail}`}`, en: FAILURES[done.code]!.en}, 1, {id, ...(done.detail === undefined ? {} : {output: done.detail})});
         context.output.result(`已初始化 ${id}。`, {id, plan: planned.plan});
     } finally {
         context.signal.removeEventListener("abort", stop);

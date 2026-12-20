@@ -24,6 +24,7 @@ import {randomUUID} from "node:crypto";
 import {catalogModel, discoverModels, listCatalog, providerKeyReady} from "@notnotype/nb-harness";
 import type {LogEvent, ModelPort} from "@notnotype/nb-harness/kernel/contracts";
 
+import {problem, detailText, failureBody, type FailureBody} from "../contract/problems";
 import {schemaProblems, type StoryApi} from "../core/api";
 import {StoryError, type StoryErrorCode} from "../core/errors";
 import {answerModeOf, currentPosition, highestPosition, QaRecords, newQaRecordId, type QaConversation, type QaTurn} from "../core/qa-records";
@@ -42,7 +43,7 @@ import {probeModel} from "../qa/probe";
 /** 一问一条的旧记录（`log` 为 null）当时没有会话日志，网页只显示记录本身。 */
 const NO_SESSION_LOG = "这是旧形状的记录，当时没有会话日志，只显示问答本身";
 
-export type QaServiceOutcome<M extends QaMethod> = {ok: true; value: ViewerResult<M>} | {ok: false; error: {code: StoryErrorCode | QaErrorCode; message: string}};
+export type QaServiceOutcome<M extends QaMethod> = {ok: true; value: ViewerResult<M>} | {ok: false; error: FailureBody<StoryErrorCode | QaErrorCode>};
 
 export interface QaSubscription {
     /** 为假时（没有运行，或运行已经结束）第一帧之后不会再有帧，调用方结束这条流。 */
@@ -102,8 +103,8 @@ interface Subscriber {
     readonly sent: Map<number, number>;
 }
 
+const failedProbe = (kind: string, detail: string) => ({kind, ...failureBody(problem("model-failed", {kind, detail}))});
 const keyOf = (book: string, conversation: string): string => `${book}\u0000${conversation}`;
-const busy = (message: string): QaError => new QaError("qa_busy", message);
 
 /** 网页拿到的日志事件：只有全读对话第一轮的用户输入要去掉原文（engine.ts 的 `withoutFullText`）。 */
 function projection(mode: string, turn: number, question: string): (event: LogEvent) => LogEvent {
@@ -212,15 +213,15 @@ export function createQaService(options: QaServiceOptions): QaService {
     async function start(params: ViewerParams<"qa.start">): Promise<ViewerResult<"qa.start">> {
         const id = params.conversation ?? newQaRecordId();
         const key = keyOf(params.book, id);
-        if (!admitting(params.book, key)) throw busy("这个对话或这本书正在删除，或服务正在停止");
-        if (preparing.has(key) || runs.get(key)?.state === "running") throw busy(`对话 ${id} 已有一轮在运行`);
+        if (!admitting(params.book, key)) throw new QaError(problem("conversation-closing"));
+        if (preparing.has(key) || runs.get(key)?.state === "running") throw new QaError(problem("conversation-running", {id}));
 
         const controller = new AbortController();
         let run: Run | null = null;
         /** 准备期间写下的日志事件（新对话的建会话事件、续问带的位置事件）：登记运行时交给它。 */
         const early: LogEvent[] = [];
         if (params.conversation !== undefined && (params.mode !== undefined || params.answer !== undefined)) {
-            throw new StoryError("invalid_params", "续问时做法与作答方式取对话开始时的，不能再给 mode 或 answer；阅读位置可以用 at 改");
+            throw new StoryError(problem("continue-with-mode"));
         }
         const preparation = (async (): Promise<PreparedQuestion> => {
             const {config} = await readQaConfigFile(configPath, configCatalog());
@@ -258,7 +259,7 @@ export function createQaService(options: QaServiceOptions): QaService {
         try {
             if (!admitting(params.book, key)) {
                 await prepared.abandon().catch((error: unknown) => console.warn({error, conversation: id}, "放弃一轮时关闭会话失败"));
-                throw busy("这个对话或这本书正在删除，或服务正在停止");
+                throw new QaError(problem("conversation-closing"));
             }
             const current: Run = {
                 book: params.book,
@@ -308,8 +309,8 @@ export function createQaService(options: QaServiceOptions): QaService {
     async function position(params: ViewerParams<"qa.position">): Promise<ViewerResult<"qa.position">> {
         const id = params.conversation;
         const key = keyOf(params.book, id);
-        if (!admitting(params.book, key)) throw busy("这个对话或这本书正在删除，或服务正在停止");
-        if (preparing.has(key) || runs.get(key)?.state === "running") throw busy(`对话 ${id} 有一轮在运行，等它结束后再改阅读位置`);
+        if (!admitting(params.book, key)) throw new QaError(problem("conversation-closing"));
+        if (preparing.has(key) || runs.get(key)?.state === "running") throw new QaError(problem("position-while-running", {id}));
         let registered!: () => void;
         preparing.set(key, new Promise<void>(resolve => (registered = resolve)));
         try {
@@ -327,13 +328,13 @@ export function createQaService(options: QaServiceOptions): QaService {
      */
     function modelChoice(config: QaConfig, params: ViewerParams<"qa.start">): {model?: string; thinking?: Effort} | null {
         if (params.model === undefined && params.thinking === undefined) return null;
-        if (params.model !== undefined && !config.models.includes(params.model)) throw new StoryError("invalid_params", `模型 ${params.model} 不在配置的候选模型里`);
+        if (params.model !== undefined && !config.models.includes(params.model)) throw new StoryError(problem("model-not-candidate", {model: params.model}));
         if (params.thinking !== undefined) {
             // 推理档要对着这一轮实际用的模型查；续问没给模型时那是引擎按记录定的，所以给推理档就要同时给模型。
-            if (params.model === undefined) throw new StoryError("invalid_params", "给 thinking 时要同时给 model");
+            if (params.model === undefined) throw new StoryError(problem("thinking-without-model"));
             const ref = params.model;
             const efforts = resolveQaModel(config, {model: ref}).efforts;
-            if (!efforts.includes(params.thinking)) throw new StoryError("invalid_params", efforts.length === 0 ? `模型 ${ref} 不支持选推理档` : `模型 ${ref} 不支持推理档 ${params.thinking}（支持 ${efforts.join("、")}）`);
+            if (!efforts.includes(params.thinking)) throw new StoryError(problem("thinking-unsupported", {model: ref, thinking: params.thinking, efforts}));
         }
         return {...(params.model === undefined ? {} : {model: params.model}), ...(params.thinking === undefined ? {} : {thinking: params.thinking})};
     }
@@ -440,7 +441,7 @@ export function createQaService(options: QaServiceOptions): QaService {
             // 迁移命令，用户跑完仍是同一句，所以不看它。
             if (conversation.log === null) unread = NO_SESSION_LOG;
             else if (read.log.ok) parsed = parseSessionLog(read.log.jsonl);
-            else unread = read.log.problem;
+            else unread = detailText(read.log.problem);
         } catch (error) {
             if (run === undefined || !(error instanceof StoryError && error.code === "qa_record_not_found")) throw error;
             const reason = run.state === "running" ? QA_FIRST_TURN_RUNNING : QA_FIRST_TURN_UNSAVED;
@@ -453,8 +454,8 @@ export function createQaService(options: QaServiceOptions): QaService {
         else if (parsed === null) continuable = {ok: false, reason: unread!};
         else if (!parsed.ok && !parsed.legacy) continuable = {ok: false, reason: parsed.problem};
         else {
-            const problem = continuationProblem(parsed.ok ? parsed.events : null);
-            continuable = problem === null ? {ok: true} : {ok: false, reason: problem};
+            const stale = continuationProblem(parsed.ok ? parsed.events : null);
+            continuable = stale === null ? {ok: true} : {ok: false, reason: detailText(stale)};
         }
         const {id, at, mode, maxChapters, turns, startedAt, currentAt, positionChanges} = conversation;
         return {result: {record: {id, at, mode, answer: answerModeOf(conversation), maxChapters, turns, ...(currentAt === undefined ? {} : {currentAt}), ...(positionChanges === undefined ? {} : {positionChanges}), startedAt}, log, continuable, run: run === undefined ? null : viewOf(run)}, generation};
@@ -473,7 +474,7 @@ export function createQaService(options: QaServiceOptions): QaService {
             digest = await currentConfigDigest(configPath);
         } catch (error) {
             // 读不出来（是目录、没权限）：给一个不会与任何摘要相等的值，写入时在锁里再读，照样报写不了。
-            if (error instanceof QaError && error.code === "qa_unconfigured") return {state: "invalid", problem: error.message, digest: "unreadable", path: configPath, keys: {}};
+            if (error instanceof QaError && error.code === "qa_unconfigured") return {state: "invalid", problem: failureBody(error), digest: "unreadable", path: configPath, keys: {}};
             throw error;
         }
         if (digest === ABSENT_CONFIG) return {state: "absent", config: STARTER_CONFIG, digest, path: configPath, keys: keysOf(STARTER_CONFIG)};
@@ -481,7 +482,7 @@ export function createQaService(options: QaServiceOptions): QaService {
         try {
             read = await readQaConfigFile(configPath, configCatalog());
         } catch (error) {
-            if (error instanceof QaError && error.code === "qa_unconfigured") return {state: "invalid", problem: error.message, digest, path: configPath, keys: {}};
+            if (error instanceof QaError && error.code === "qa_unconfigured") return {state: "invalid", problem: failureBody(error), digest, path: configPath, keys: {}};
             throw error;
         }
         return {state: "valid", config: read.config, digest: read.digest, path: configPath, keys: keysOf(read.config)};
@@ -493,7 +494,7 @@ export function createQaService(options: QaServiceOptions): QaService {
             saved = await saveQaConfig(configPath, params.config, {expect: params.expect, catalog: configCatalog()});
         } catch (error) {
             // 校验不过：说明里只有字段与规则，没有原值（qa 输出 19）。
-            if (error instanceof QaError && error.code === "qa_unconfigured") throw new StoryError("invalid_params", error.message);
+            if (error instanceof QaError && error.code === "qa_unconfigured") throw new StoryError(problem("config-rejected", {detail: {problem: error.problem, params: error.params}}));
             throw error;
         }
         return {digest: saved.digest, path: configPath, keys: keysOf(saved.config)};
@@ -557,12 +558,12 @@ export function createQaService(options: QaServiceOptions): QaService {
         try {
             result = await probeModel(config, {signal: AbortSignal.timeout(probeTimeout), keyEnv: env, ...models});
         } catch (error) {
-            return {...fixed, ok: false, ms: Date.now() - started, error: {kind: "local", message: `本机错误：${error instanceof Error ? error.message : String(error)}`}};
+            return {...fixed, ok: false, ms: Date.now() - started, error: failedProbe("local", error instanceof Error ? error.message : String(error))};
         }
         if (result.ok) return {...fixed, ok: true, ms: result.ms, error: null};
-        if (result.reason === "aborted") return {...fixed, ok: false, ms: result.ms, error: {kind: "timeout", message: `${probeTimeout / 1000} 秒内没有回应`}};
-        if (result.reason === "not_finished") return {...fixed, ok: false, ms: result.ms, error: {kind: "local", message: `模型没有正常结束（${result.stopReason}）`}};
-        return {...fixed, ok: false, ms: result.ms, error: {kind: result.error.kind, message: result.error.message}};
+        if (result.reason === "aborted") return {...fixed, ok: false, ms: result.ms, error: {kind: "timeout", ...failureBody(problem("model-silent", {seconds: probeTimeout / 1000}))}};
+        if (result.reason === "not_finished") return {...fixed, ok: false, ms: result.ms, error: {kind: "local", ...failureBody(problem("model-not-finished", {reason: result.stopReason}))}};
+        return {...fixed, ok: false, ms: result.ms, error: failedProbe(result.error.kind, result.error.message)};
     }
 
     const handlers: {[M in QaMethod]: (params: ViewerParams<M>) => Promise<ViewerResult<M>>} = {
@@ -584,13 +585,13 @@ export function createQaService(options: QaServiceOptions): QaService {
             try {
                 const spec = QA_METHODS[method];
                 const invalid = schemaProblems(spec.input, params);
-                if (invalid) throw new StoryError("invalid_params", `参数不符合 ${method} 的 schema：${invalid}`);
+                if (invalid) throw new StoryError(problem("params-invalid", {method, detail: invalid}));
                 const value = await (handlers[method] as (params: unknown) => Promise<unknown>)(params);
                 const broken = schemaProblems(spec.output, value);
                 if (broken) throw new Error(`${method} 的结果不符合合同：${broken}`);
                 return {ok: true, value: value as ViewerResult<typeof method>};
             } catch (error) {
-                if (error instanceof StoryError || error instanceof QaError) return {ok: false, error: {code: error.code, message: error.message}};
+                if (error instanceof StoryError || error instanceof QaError) return {ok: false, error: failureBody<StoryErrorCode | QaErrorCode>(error)};
                 throw error;
             }
         },

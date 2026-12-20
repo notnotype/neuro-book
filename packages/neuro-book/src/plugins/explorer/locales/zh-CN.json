@@ -315,11 +315,11 @@
     },
     "view": {
         "openProject": "打开项目",
-        "ended": "{{root}}已停止同步：{{reason}}",
+        "ended": "{{root}}已停止同步",
         "reconnect": "重新连接",
-        "prefsUnread": "资源管理器偏好未读取，正在用缺省值（{{reason}}）",
-        "prefsProtected": "资源管理器偏好记录无法使用，修改不会保存（{{reason}}）",
-        "prefsUnsaved": "展开与显示偏好未保存（{{reason}}）",
+        "prefsUnread": "资源管理器偏好未读取，正在用缺省值",
+        "prefsProtected": "资源管理器偏好记录无法使用，修改不会保存",
+        "prefsUnsaved": "展开与显示偏好未保存",
         "reload": "重新读取",
         "retry": "重试",
         "discard": "放弃"
@@ -407,10 +407,6 @@
     },
     "reasons": {
         "conflict": "已存在同名项",
-        "source-changed": "源已被替换或移走，请重新选择",
-        "permission-denied": "没有权限",
-        "busy": "另一个文件操作正在进行，请稍后重试",
-        "not-found": "不存在",
         "unknown-outcome": "结果未知，请重新列出核对",
         "document-unsettled": "打开的文档有未裁决的输入、写不回的修改或磁盘冲突，先在编辑器里处理"
     },
