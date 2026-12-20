@@ -32,9 +32,11 @@ export const SHELL_ACTIVITYBAR_WIDTH = 48;
 export const SHELL_RAIL_WIDTH = SHELL_ACTIVITYBAR_WIDTH;
 
 /**
- * 侧栏、右栏新生成时的宽（叶宽）。定稿量的是整座岛（侧轨在里面）：左 296、右 352；岛比叶宽 45：轨 48，减去岛两边缝里算在叶上的 3。
+ * 侧栏、右栏新生成时的宽（叶宽）。整座岛（侧轨在里面）左 320、右 352；岛比叶宽 45：轨 48，减去岛两边缝里算在叶上的 3。
+ * 左栏按分节标题行露得出两个动作定：标题行的预算（`WorkbenchShell.vue` 的 `headOwnReserve` 与 `buttonBudget`）到 272 才有两个，
+ * 留 3 的余量。改那边的留宽时这个数要重算。
  */
-export const SHELL_SIDEBAR_DEFAULT_WIDTH = 251;
+export const SHELL_SIDEBAR_DEFAULT_WIDTH = 275;
 export const SHELL_SIDEBAR_MIN_WIDTH = 160;
 export const SHELL_SIDEBAR_MAX_WIDTH = 560;
 export const SHELL_AUXILIARYBAR_DEFAULT_WIDTH = 307;

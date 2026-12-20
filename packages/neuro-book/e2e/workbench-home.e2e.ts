@@ -350,8 +350,8 @@ for (const width of [1440, 1280]) {
         expect((seen.cards[editor]?.left ?? 0) - (seen.cards[editor - 1]?.right ?? 0)).toBe(8 + 2 * line);
         expect((seen.cards[editor + 1]?.left ?? 0) - (seen.cards[editor]?.right ?? 0)).toBe(8 + 2 * line);
         expect(Math.abs((seen.title ?? 0) - (seen.tab ?? 0))).toBeLessThanOrEqual(1);
-        // 新用户的缺省栏宽（docs/specs/ui/workbench-layout.md 输出 6）：整座岛连侧轨，左 296、右 352（缝在正中，岛边落在半个像素上）。
-        expect(Math.abs((seen.cards[editor - 1]?.right ?? 0) - (seen.cards[0]?.left ?? 0) + 2 * line - 296)).toBeLessThanOrEqual(0.5);
+        // 新用户的缺省栏宽（docs/specs/ui/workbench-layout.md 输出 6）：整座岛连侧轨，左 320、右 352（缝在正中，岛边落在半个像素上）。
+        expect(Math.abs((seen.cards[editor - 1]?.right ?? 0) - (seen.cards[0]?.left ?? 0) + 2 * line - 320)).toBeLessThanOrEqual(0.5);
         expect(Math.abs((seen.cards.at(-1)?.right ?? 0) - (seen.cards[editor + 1]?.left ?? 0) + 2 * line - 352)).toBeLessThanOrEqual(0.5);
     });
 }

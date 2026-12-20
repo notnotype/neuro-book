@@ -34,16 +34,13 @@ export const shownSessions = (page: Page): Promise<string[]> => sessionsView(pag
 export async function setSessionScope(page: Page, scope: SessionScope): Promise<void> {
     const view = sessionsView(page);
     await expect(view).toHaveAttribute("data-session-scope", /^(open|all)$/u);
-    if (await view.getAttribute("data-session-scope") !== scope) {
-        // 缺省宽度下这个开关收在“⋯”里。
-        await widenSidebar(page);
-        await sessionsAction(page, "toggle-all-sessions").click();
-    }
+    if (await view.getAttribute("data-session-scope") !== scope) await sessionsAction(page, "toggle-all-sessions").click();
     await expect(view).toHaveAttribute("data-session-scope", scope);
 }
 
 export async function setSessionLog(page: Page, shown: boolean): Promise<void> {
     const button = sessionsAction(page, "toggle-session-log");
+    // 缺省宽度下这个开关收在“⋯”里。
     await widenSidebar(page);
     await expect(button).toHaveAttribute("aria-pressed", /^(true|false)$/u);
     if (await button.getAttribute("aria-pressed") !== String(shown)) await button.click();

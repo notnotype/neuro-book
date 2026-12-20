@@ -18,7 +18,6 @@ import {newAgentSession} from "./agent-chat";
 import {HEIGHT, WIDTH, composer, expectGuideRemoved, guidePart, guideSettled, openConversation, startEval, startLab} from "./support/page-agent-world";
 import type {AgentLab, AgentWorld} from "./support/page-agent-world";
 import {enterIdeMode} from "./fixtures";
-import {widenSidebar} from "./support/explorer";
 
 let lab: AgentLab;
 /** 询问模式：eval 要在向导里批准。 */
@@ -528,8 +527,6 @@ return JSON.stringify({outcome: result.outcome});`, {timeout: 120});
 
 test("高亮视图标题栏上悬停才显示的按钮：所在的动作区照样显示；同一动作区的下一步不断开，结束后撤掉、回到平时透明", async ({page}) => {
     await ready(page, auto);
-    // 缺省栏宽下“文件”的按钮多半收在“⋯”里，拉宽后都画出来。
-    await widenSidebar(page);
     // 一个此刻透明（指针与焦点都不在那块面板上）、里面至少两个按钮的动作区。几个视图共有的命令（刷新、全部收起）不算：按命令指不出是哪一个。
     const ids = await page.evaluate(() => {
         for (const zone of document.querySelectorAll<HTMLElement>("[data-hover-actions]:not([data-hover-actions=frame])")) {

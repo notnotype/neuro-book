@@ -32,7 +32,7 @@ export const collapseAllButton = (page: Page, view: ExplorerView): Locator => vi
 export const sidebarSash = (page: Page): Locator => page.getByRole("separator", {name: /^调整 \S+ 与 (?:center|g0) 的宽度$/u});
 
 /**
- * 把侧栏拉宽到文件视图的五个标题动作都画得出：缺省宽度下多数收进“⋯”（docs/specs/ui/workbench-layout.md 输出 20），
+ * 把侧栏拉宽到文件视图的五个标题动作都画得出：缺省宽度下只露出前两个，其余收进“⋯”（docs/specs/ui/workbench-layout.md 输出 20），
  * 要直接点那几个按钮的用例先调它。宽度记在布局里，重新加载后已经够宽就不再动。
  */
 export async function widenSidebar(page: Page): Promise<void> {
@@ -40,7 +40,7 @@ export async function widenSidebar(page: Page): Promise<void> {
     await expect(actions).not.toHaveCount(0);
     if (await actions.count() === 5) return;
     await sidebarSash(page).focus();
-    for (let step = 0; step < 9; step += 1) await page.keyboard.press("ArrowRight");
+    for (let step = 0; step < 7; step += 1) await page.keyboard.press("ArrowRight");
     await expect(actions).toHaveCount(5);
 }
 
