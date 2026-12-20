@@ -17,7 +17,7 @@ import {OldLogProblem, parseLog, segmentNames} from "./format2";
 import type {OldLog} from "./format2";
 import {buildReport, reportText} from "./report";
 import type {Report} from "./report";
-import {diskFiles, sha256, WorldStore} from "./store";
+import {diskFiles, KEEP, NEXT, sha256, STAGING, WorldStore} from "./store";
 import type {ConvertFiles, Segment, SwapRecord} from "./store";
 import {openConverted, verifyConverted} from "./verify";
 
@@ -65,7 +65,9 @@ export async function convertWorld(root: string, options: ConvertOptions = {}): 
 }
 
 async function convertHeld(root: string, store: WorldStore, lock: HeldLock, options: ConvertOptions): Promise<ConvertResult> {
-    const recovered = await recover(store);
+    let recovered = await recover(store);
+    // 清暂存目录只是打扫，清不掉不碍事。
+    if (options.dryRun !== true) recovered = await store.sweep().catch(() => false) || recovered;
     const segments = await readSegments(store);
     const log = parse(segments);
     if (log.state !== "old") return {state: "nothing-to-do", recovered, log: log.state};
@@ -101,18 +103,21 @@ async function convertHeld(root: string, store: WorldStore, lock: HeldLock, opti
     const record: SwapRecord = {
         schema: 1,
         backup: join(directory, "log"),
-        staging: `converting-${stamp}`,
+        staging: `${STAGING}${stamp}`,
         segments: segments.map(({name, bytes}, index) => ({name, before: sha256(bytes), after: sha256(fresh[index]!.bytes)})),
     };
     const report = buildReport(converted, log, titles, join(".nbook", "world", directory));
     const text = reportText(report);
     try {
-        await store.sweep();
-        await store.copyInto(join(store.world, record.backup), segments);
-        await store.copyInto(join(store.world, record.staging), fresh);
-        await check(store.files, join(store.world, record.staging));
-        await store.write(join(store.world, directory, "report.md"), text);
-        await store.write(join(store.world, directory, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+        const staging = join(store.world, record.staging);
+        await store.copyInto(join(staging, KEEP, "log"), segments);
+        await store.copyInto(join(staging, NEXT), fresh);
+        await check(store.files, join(staging, NEXT));
+        await store.write(join(staging, KEEP, "report.md"), text);
+        await store.write(join(staging, KEEP, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
+        // 备份写全了才出现在 `conversions/` 里：那里的每一份都是完整的。
+        await store.files.mkdirp(join(store.world, "conversions"));
+        await store.files.rename(join(staging, KEEP), join(store.world, directory));
         const lost = await lock.stillHeld();
         if (lost !== null) throw new ConvertFailure("world-locked", `换上新日志以前失去了世界日志的锁：${lost}；世界没有改动，关掉正开着这部作品的 NeuroBook 再运行一次`);
     } catch (error) {
@@ -137,7 +142,19 @@ async function convertHeld(root: string, store: WorldStore, lock: HeldLock, opti
     return {state: "converted", report, text, directory: join(".nbook", "world", directory), leftover};
 }
 
-/** 上一次停在换上期间：第一段已是新的就只收尾，否则用备份还原（conversion.md“状态与转换”）。 */
+/** 一段第一行的格式；空的、读不懂的是 null。 */
+function formatOf(bytes: Uint8Array): unknown {
+    try {
+        return (JSON.parse(new TextDecoder().decode(bytes.subarray(0, bytes.indexOf(0x0a)))) as {format?: unknown}).format;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * 上一次停在换上期间（conversion.md“状态与转换”）。只看各段是什么格式，不看摘要：换完以后应用就能打开、往日志里写，内容与换上时
+ * 不同了也照样是换完。第一段最后换，它是新的就全换完了；全是旧的就一段也没换；新旧都有才用备份还原。
+ */
 async function recover(store: WorldStore): Promise<boolean> {
     let record: SwapRecord | null;
     try {
@@ -146,13 +163,11 @@ async function recover(store: WorldStore): Promise<boolean> {
         throw new ConvertFailure("restore-failed", `读不出上一次转换的记录 conversion.json：${messageOf(error)}`);
     }
     if (record === null) return false;
-    const first = record.segments[0]!;
     try {
-        const path = join(store.log, first.name);
-        const done = await store.files.size(path) !== null && sha256(await store.files.read(path)) === first.after;
-        await (done ? store.finish(record) : store.restore(record));
+        const formats = (await readSegments(store)).map(({bytes}) => formatOf(bytes));
+        await (formats[0] === 3 || !formats.includes(3) ? store.finish(record) : store.restore(record));
     } catch (error) {
-        throw new ConvertFailure("restore-failed", `上一次转换停在一半，这次还原失败：${messageOf(error)}。原来的世界完整地在 ${join(store.world, record.backup)}；修好磁盘再运行一次`, {backup: join(store.world, record.backup)});
+        throw new ConvertFailure("restore-failed", `上一次转换停在一半，这次还原失败：${messageOf(error)}。原来的世界完整地在 ${join(store.world, record.backup)}`, {backup: join(store.world, record.backup)});
     }
     return true;
 }

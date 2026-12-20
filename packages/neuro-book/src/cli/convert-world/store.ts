@@ -58,6 +58,11 @@ export interface SwapRecord {
 
 export const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 const RECORD = "conversion.json";
+/** 暂存目录的名字开头。 */
+export const STAGING = "converting-";
+/** 暂存目录里：等换上的新日志，与写全了才改名到 `conversions/` 的备份和报告。 */
+export const NEXT = "next";
+export const KEEP = "keep";
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 export class WorldStore {
@@ -80,13 +85,13 @@ export class WorldStore {
     }
 
     /**
-     * 清掉以前停在换上之前的那几次留下的（没有 `conversion.json` 时才调用，它们没碰过日志）：暂存的新日志，与没写完报告的转换目录。
-     * `report.json` 最后写，有它的目录备份一定完整，留着。
+     * 清掉以前留下的暂存目录，返回有没有清过。没有 `conversion.json` 时才调用：备份与报告也先写在暂存目录里、写全了才改名到
+     * `conversions/`，所以这里删掉的都没有人在用。
      */
-    async sweep(): Promise<void> {
-        for (const name of await this.files.list(this.world)) if (name.startsWith("converting-")) await this.files.remove(join(this.world, name));
-        const conversions = join(this.world, "conversions");
-        for (const name of await this.files.list(conversions)) if (await this.files.size(join(conversions, name, "report.json")) === null) await this.files.remove(join(conversions, name));
+    async sweep(): Promise<boolean> {
+        const names = (await this.files.list(this.world)).filter((name) => name.startsWith(STAGING));
+        for (const name of names) await this.files.remove(join(this.world, name));
+        return names.length > 0;
     }
 
     /** 把各段逐字节写进 `dir` 并读回来核对摘要。 */
@@ -104,14 +109,19 @@ export class WorldStore {
         const temporary = join(this.world, `${RECORD}.tmp`);
         await this.write(temporary, `${JSON.stringify(record)}\n`);
         await this.files.rename(temporary, join(this.world, RECORD));
-        for (const {name} of [...record.segments].reverse()) await this.files.rename(join(this.world, record.staging, name), join(this.log, name));
+        for (const {name} of [...record.segments].reverse()) await this.files.rename(join(this.world, record.staging, NEXT, name), join(this.log, name));
     }
 
-    /** 用备份还原还没换完的日志，然后去掉记录；先核对备份的摘要，坏了的备份不拿来覆盖。 */
+    /**
+     * 用备份还原换到一半的日志，然后去掉记录。只覆盖换上时写下的那份新日志：内容既不是原来的、也不是换上的，说明有别的程序写过，
+     * 停下来交给人处理，不拿旧备份盖掉它。备份先核对摘要，坏了的不拿来用。
+     */
     async restore(record: SwapRecord): Promise<void> {
-        for (const {name, before} of record.segments) {
+        for (const {name, before, after} of record.segments) {
             const path = join(this.log, name);
-            if (await this.files.size(path) !== null && sha256(await this.files.read(path)) === before) continue;
+            const now = await this.files.size(path) === null ? null : sha256(await this.files.read(path));
+            if (now === before) continue;
+            if (now !== null && now !== after) throw new Error(`${path} 在转换以后又被改过，没有用备份覆盖它`);
             const bytes = await this.files.read(join(this.world, record.backup, name));
             if (sha256(bytes) !== before) throw new Error(`备份 ${join(record.backup, name)} 与换上以前记下的摘要不同`);
             const temporary = join(this.world, record.staging, `${name}.restore`);
@@ -122,10 +132,10 @@ export class WorldStore {
         await this.finish(record);
     }
 
-    /** 收尾：先去掉暂存的新日志，最后去掉记录。 */
+    /** 收尾：先去掉记录，再去掉暂存目录。留下的记录会让下一次运行以为还没换完，留下的暂存目录没有坏处、`sweep` 会清。 */
     async finish(record: SwapRecord): Promise<void> {
-        await this.files.remove(join(this.world, record.staging));
-        await this.files.remove(join(this.world, `${RECORD}.tmp`));
         await this.files.remove(join(this.world, RECORD));
+        await this.files.remove(join(this.world, `${RECORD}.tmp`));
+        await this.files.remove(join(this.world, record.staging));
     }
 }

@@ -188,7 +188,7 @@ function mergedParts(converted: Converted, written: OldChange, plan: OldChange, 
     if (fits.length > 0) carried.push(`前因 ${fits.map(named).join("、")}`);
     const later = more.filter((cause) => !fits.includes(cause));
     if (later.length > 0) left.push(`不早于它的前因 ${later.map(named).join("、")}`);
-    if (plan.text.trim() !== written.text.trim()) left.push("计划的文字");
+    if (plan.text.trim() !== written.text.trim() && short(plan.text) !== plan.text.trim()) left.push(`计划的文字（${plan.text.trim().replace(/\s+/gu, " ")}）`);
     const cast = (plan.cast ?? []).filter((member) => !(written.cast ?? []).some((other) => other.who === member.who && other.label === member.label));
     if (cast.length > 0) left.push(`参与者 ${cast.map((member) => (member.who === undefined ? `“${member.label ?? ""}”` : name(member.who))).join("")}`);
     if (plan.patches.length > 0) left.push(`打算的设定变化 ${plan.patches.map((patch) => `${name(patch.at.entry)} ${patch.at.path} ${patch.op} ${JSON.stringify(patch.value) ?? ""}`).join("；")}`);

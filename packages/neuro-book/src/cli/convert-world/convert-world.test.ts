@@ -85,6 +85,16 @@ const written = async (run: Promise<{readonly ok: boolean}>): Promise<void> => {
     if (!result.ok) throw new Error(JSON.stringify(result));
 };
 
+/** 分成三段的兑现链样本。 */
+async function segmented(): Promise<string> {
+    const root = await placeSample(tmp, "chains");
+    const lines = (await readFile(join(logDir(root), "000001.jsonl"), "utf8")).trimEnd().split("\n");
+    await writeFile(join(logDir(root), "000001.jsonl"), `${lines.slice(0, 8).join("\n")}\n`);
+    await writeFile(join(logDir(root), "000009.jsonl"), `${lines.slice(8, 15).join("\n")}\n`);
+    await writeFile(join(logDir(root), "000016.jsonl"), `${lines.slice(15).join("\n")}\n`);
+    return root;
+}
+
 describe("从头到尾（验收 1）", () => {
     test("星瑕：转换前打不开，转换后各章末尾的值与 v0.20.1 读出的相同，数量对得上", async () => {
         const root = await placeSample(tmp, "xingxia");
@@ -368,15 +378,6 @@ describe("中途失败（验收 6）", () => {
         return {files, count: () => count};
     }
 
-    async function segmented(): Promise<string> {
-        const root = await placeSample(tmp, "chains");
-        const lines = (await readFile(join(logDir(root), "000001.jsonl"), "utf8")).trimEnd().split("\n");
-        await writeFile(join(logDir(root), "000001.jsonl"), `${lines.slice(0, 8).join("\n")}\n`);
-        await writeFile(join(logDir(root), "000009.jsonl"), `${lines.slice(8, 15).join("\n")}\n`);
-        await writeFile(join(logDir(root), "000016.jsonl"), `${lines.slice(15).join("\n")}\n`);
-        return root;
-    }
-
     for (const dead of [false, true]) {
         test(`${dead ? "从某一次写盘起全部失败" : "某一次写盘失败"}：日志要么原样，要么仍打不开；再运行一次都能完成`, async () => {
             const probe = failing(Number.POSITIVE_INFINITY, false);
@@ -408,6 +409,34 @@ describe("中途失败（验收 6）", () => {
             expect([...seen].sort()).toEqual(dead ? ["converted", "restore-failed", "write-failed"] : ["converted", "write-failed"]);
         }, 120_000);
     }
+});
+
+describe("没收尾时应用已经写过", () => {
+    for (const several of [false, true]) {
+        test(`${several ? "几段" : "一段"}：再运行只收尾，转换之后写的还在`, async () => {
+            const root = several ? await segmented() : await placeSample(tmp, "chains");
+            // 换上以后删不掉记录：等于进程在最后一次改名之后没了。
+            const files: ConvertFiles = {...diskFiles, remove: (path) => (path.endsWith("conversion.json") ? Promise.reject(new Error("EBUSY")) : diskFiles.remove(path))};
+            const first = await convertWorld(root, {files});
+            expect(first.state === "converted" && first.leftover).toContain("EBUSY");
+            await withWorld(root, (service) => written(service.publish(request(service, "转换后写的", [{ref: {kind: "change", id: "tmp:n"}, after: {id: "tmp:n", text: "转换后写的一拍", told: [], involves: [], patches: [], status: "active", by: {kind: "author"}}}]))));
+            const bytes = await logBytes(root);
+            expect(await convertWorld(root)).toEqual({state: "nothing-to-do", recovered: true, log: "current"});
+            expect(await logBytes(root)).toEqual(bytes);
+            expect((await readdir(join(root, ".nbook", "world"))).sort()).toEqual(["conversions", "log"]);
+        });
+    }
+
+    test("换到一半、某一段又被别的程序改过：停下来报错，不用备份盖掉它", async () => {
+        const root = await segmented();
+        let renames = 0;
+        const files: ConvertFiles = {...diskFiles, rename: (from, to) => (to.startsWith(logDir(root)) && (renames += 1) > 1 ? Promise.reject(new Error("EIO")) : diskFiles.rename(from, to))};
+        expect((await failure(convertWorld(root, {files}))).code).toBe("restore-failed");
+        await appendFile(join(logDir(root), "000016.jsonl"), "{}\n");
+        const bytes = await logBytes(root);
+        expect((await failure(convertWorld(root))).code).toBe("restore-failed");
+        expect(await logBytes(root)).toEqual(bytes);
+    });
 });
 
 describe("命令行", () => {

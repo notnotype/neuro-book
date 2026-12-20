@@ -284,6 +284,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 功能域 | 当前规范 | 说明 |
 |---|---|---|
 | Storage 架构边界 | [`storage/boundaries.md`](storage/boundaries.md) | Config、Storage、内存与领域数据的归属，插件与 grid 的消费边界 |
+| 世界引擎：旧格式世界的转换 | [`canon/conversion.md`](canon/conversion.md) | `nbook project convert-world`：把 0.13 到 0.20 写的世界日志换成这一版的格式，备份、兑现链合并、先后与讲述换算、报告、核对后换上、中途失败与重跑。待晋升 |
 | 世界引擎：给 Agent 的设定工具 | [`canon/agent-tools.md`](canon/agent-tools.md) | `canon_lookup`、`canon_tree`、`canon_read`、`canon_write`：按会话的作品取租约调世界、名字与地址的解析、版本串与读取戳、写入者与请求 id、失败的回话；可选参数 `project`（写作品的短名读写别的书）：找不到书的回话、作品标注、审批对象；`canon_tags`、`changes`、`writeChanges`、剧情插件追加的方法、插件记录的读写与读取位置的“某一拍之前、之后”；整份 planned、不逐句标，已有实现的是四个工具、`canon` 对象的六个方法与 `project` 参数，`canon_tags` 与按剧情侧第二版写的几项还没有 |
 | 插件清单、入口与服务依赖 | [`runtime/plugin-manifest.md`](runtime/plugin-manifest.md) | 清单格式、按入口声明的服务依赖、同一运行位置解析、受阻推导与启停顺序 |
 | 端点收集与 API 文档 | [`runtime/api-docs.md`](runtime/api-docs.md) | 对外 HTTP 路由的收集、OpenAPI 生成与展示，不含远程服务合同 |
