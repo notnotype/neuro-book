@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t15-ide-finish",
+    "artifactId": "nomodel",
+    "answerId": "20261220T171103396Z-7564d02f",
+    "artifactVersion": 2,
+    "contentHash": "5496e15e306ea06b0e2163b84b72dac0dc0e9a25ee12b33b9dca7fa678ba40d9",
+    "submittedAt": "2026-12-20T17:11:00.507Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t15-nm2-look": "yes"
+    },
+    "comments": {},
+    "note": null
+}
