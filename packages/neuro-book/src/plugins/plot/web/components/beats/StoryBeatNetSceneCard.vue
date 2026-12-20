@@ -3,9 +3,9 @@
  * 第 24 轮因果网图里的一场戏（w00039 t54 第四段，第六段改了小字那一行）：它那一列里的一个竖排块，上面一条标题（场名、地点），
  * 下面按先后一拍一行，总是展开。外壳与拍卡 `StoryBeatNetCard` 同一套（圆角、边、面板底、浅投影）；一行是一张拍卡的缩写：一句话（右端
  * 是开端、层数、问题这几个小记号），下面一行小字写时间、在场的人物与例外（未写、设想、未讲、讲 N 次；已写、讲过一次是缺省，不写），
- * 左边 3 像素色条是这一拍第一个标签的颜色。未写、设想的色条淡一档，底色是浅灰（淡强调底留给查找命中）。
+ * 一句话左边的 6 像素圆点是这一拍第一个标签的颜色。未写、设想的圆点淡一档，底色是浅灰（淡强调底留给查找命中）。
  *
- * 场里相邻两拍之间的前因不画线（竖排的先后已经说明）：有前因时两行的色条连成一条，接头处一个朝下的小箭头；没有就在两行之间断开。
+ * 场里相邻两拍之间的前因不画线（竖排的先后已经说明）：有前因时两行分界的左端有一枚朝下的小箭头，没有前因就不画。
  *
  * 尺寸由宿主按 `story-beat-graph.ts` 的 `SCENE_BLOCK` 给，行高与标题条高也从那里读（线接在每行第一行字的高度上，`sceneRowPortY`），
  * 不量内容。只画：点一行、在一行上按空格发 `select`（带事件，宿主看 Shift），悬停一行发 `hover`，一行拿到焦点发 `focus`，
@@ -22,7 +22,7 @@ export interface SceneBlockRow {
     readonly text: string;
     readonly description?: string;
     readonly look: BeatLook;
-    /** 第一个标签：色条的颜色、悬停提示里的名字。 */
+    /** 第一个标签的颜色（圆点用）与全部标签的名字（悬停提示里写）。 */
     readonly tagHue?: string;
     readonly tagNames?: string;
     /** 时间；和上一行同一时间时宿主给 null，不重复写。 */
@@ -37,7 +37,7 @@ export interface SceneBlockRow {
     readonly selected?: boolean;
     readonly lit?: boolean;
     readonly dimmed?: boolean;
-    /** 和下一行之间有前因（色条连着）。 */
+    /** 和下一行之间有前因（分界上画小箭头）。 */
     readonly linkedNext?: boolean;
     /** 查找命中（标出、淡化其余）：强调色的一圈加淡底。 */
     readonly hit?: boolean;
@@ -269,7 +269,7 @@ function onRowKeydown(ev: KeyboardEvent, beatId: string) {
         opacity var(--motion-base) var(--ease-layout);
 }
 
-/* 未写、设想：浅灰底（比第五段深一档，亮色下和面板底分得开），色条淡一档；设想的字也淡一档。不用淡强调底：那是查找命中 */
+/* 未写、设想：浅灰底（比第五段深一档，亮色下和面板底分得开），圆点淡一档；设想的字也淡一档。不用淡强调底：那是查找命中 */
 .bns-row.is-unwritten,
 .bns-row.is-idea {
     background-color: color-mix(in srgb, var(--bg-subtle) 92%, var(--bg-panel));
