@@ -44,6 +44,7 @@ export async function setSessionScope(page: Page, scope: SessionScope): Promise<
 
 export async function setSessionLog(page: Page, shown: boolean): Promise<void> {
     const button = sessionsAction(page, "toggle-session-log");
+    await widenSidebar(page);
     await expect(button).toHaveAttribute("aria-pressed", /^(true|false)$/u);
     if (await button.getAttribute("aria-pressed") !== String(shown)) await button.click();
     await expect(button).toHaveAttribute("aria-pressed", String(shown));

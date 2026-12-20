@@ -1181,8 +1181,8 @@ test("边缘滚动中松手：文件落到松手时指针下的位置（docs/spe
 });
 
 test.describe("触摸（docs/specs/ui/layout-drag.md 验收 5）", () => {
-    // 另外三个视图的节头占掉文件树的高度：窗口加高，拖动的起点与终点同时在视野里。
-    test.use({hasTouch: true, viewport: {width: 1280, height: 820}});
+    // 另外三个视图的节头占掉文件树的高度，前面的用例又往 plain 里留下文件：窗口加高，拖动的起点与终点同时在视野里。
+    test.use({hasTouch: true, viewport: {width: 1280, height: 1100}});
 
     test("行上按下带 1 px 抖动，按住后拖到别的目录：不被隐式捕获的换手取消，也不让给树的滚动", async ({page}) => {
         await open(page);
