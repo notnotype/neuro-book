@@ -207,7 +207,9 @@ async function makeWorld(seed: number): Promise<void> {
             if (revisions.length > 0) await service.revert(random.pick<any>(revisions).id, true, {requestId: `r${++serial}`, by: author, title: "还原"});
         } else {
             // 删去零到几章，或打乱章序。
-            chapters = random.chance(0.5) && chapters.length > 2 ? chapters.filter((_, position) => position !== random.int(chapters.length)) : [...chapters].sort(() => random.next() - 0.5);
+            const changed = random.chance(0.5) && chapters.length > 2 ? chapters.filter((_, position) => position !== random.int(chapters.length)) : [...chapters].sort(() => random.next() - 0.5);
+            // 每一章各取一次随机数，偶尔会全部删掉；后面的写入要有章可选，那时留着原来的。
+            if (changed.length > 0) chapters = changed;
             await writeBinder(chapters);
             await service.setChapters(chapters);
         }

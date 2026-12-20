@@ -67,6 +67,12 @@ export class OldLines {
         return change.kind === "plan" && (this.layout.createdAt.get(id) ?? 0) < (this.layout.createdAt.get(fork.id) ?? 0);
     }
 
+    /** 这条线算不算它：拆出来的计划，要在这条线上看得到拆出它的那次兑现才算。 */
+    counts(line: string, id: string): boolean {
+        if (!this.visible(line, id)) return false;
+        return this.#state.change.get(id)!.links.every((link) => link.kind !== "splitFrom" || this.visible(line, link.by));
+    }
+
     /** 这条线上带过去的值（自己的与看得到的祖先线的）排在哪里。 */
     #carried(line: string): readonly OldRank[] {
         if (line === MAIN || this.#unbuildable(line)) return [];

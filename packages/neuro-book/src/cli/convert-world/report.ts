@@ -156,10 +156,10 @@ export function buildReport(converted: Converted, log: OldLog, titles: ReadonlyM
     })));
 
     /* 读数 */
-    section("reading", "换了从哪一章起算的拍", "新版的“第 N 章末尾”按讲到哪里换算，不按安放在哪一章。下面的拍现在从另一章的末尾起算进来，会影响那几章读到的设定。旧版把已经写过的章里没兑现的计划推到下一章才算，新版不推；计划只影响“按计划”读到的。", true, readingChanges(converted, oldLines, named, nth, lineName));
+    section("reading", "换了从哪一章起算的拍", "新版的“第 N 章末尾”按讲到哪里换算，不按安放在哪一章。下面的拍现在从另一章的末尾起算进来，会影响那几章读到的设定。旧版把已经写过的章里没兑现的计划推到下一章才算，新版不推。拆出来的计划，旧版要在那条线上看得到拆出它的那次兑现才算，新版继承来的都算。计划只影响“按计划”读到的。", true, readingChanges(converted, oldLines, named, nth, lineName));
     section("reading-start", "在章开头就算进来的拍", "旧版的“第 N 章开头”不含这一章的任何内容；新版是这一章讲到的第一拍之前，排在它前面而没有讲述的拍会先算进来。", false, startChanges(converted, list, chapterName));
     section("child-line", "支线里看不到的计划", "旧版的支线带着分叉以前在父线写下的计划，支线的支线也带着；新版的支线只继承切口以前的拍。要用的话在支线上重新排一拍。", true, mains(converted).flatMap((line) => {
-        const ids = line === MAIN_LINE ? [] : [...state.change.values()].filter((change) => change.booked !== true && change.status === "active" && change.certainty !== "idea" && oldLines.visible(line, change.id) && !table.visible(line, change.id)).map((change) => change.id);
+        const ids = line === MAIN_LINE ? [] : [...state.change.values()].filter((change) => change.booked !== true && change.status === "active" && change.certainty !== "idea" && oldLines.counts(line, change.id) && !table.visible(line, change.id)).map((change) => change.id);
         return ids.length === 0 ? [] : [{ids: [line, ...ids], text: `${lineName(line)}：${list(ids)}`}];
     }));
     section("line-planned", "只有计划定义的世界线", "旧版按实际读时没有这条线，线上写成的也不算；新版里线由定了的分叉定义，按实际读、按计划读都有它。", true, mains(converted).flatMap((line) => (oldLines.lines.get(line)?.planned === true ? [{ids: [line, oldLines.lines.get(line)!.fork.id], text: lineName(line)}] : [])));
@@ -284,14 +284,15 @@ function readingChanges(converted: Converted, oldLines: OldLines, named: (id: st
         const here = new Map<string, string>();
         found.set(line, here);
         for (const change of state.change.values()) {
-            if (!counted(change) || !table.visible(line, change.id) || !oldLines.visible(line, change.id)) continue;
+            if (!counted(change) || !table.visible(line, change.id)) continue;
             const start = oldLines.start(line, change.id);
             if (start === null) continue;
+            const counts = oldLines.counts(line, change.id);
             // 前史在旧版从第一章开头起就算进来，按章末尾比时与第一章相同。
             const was = Math.max(start, 0);
             const now = ends.findIndex((end) => compareRanks(rankOf(change), end) < 0);
-            if (now === (was < order.ids.length ? was : -1)) continue;
-            const text = `${named(change.id)}${change.booked === true ? "" : "（计划）"}：原来${start < 0 ? "从开篇以前起" : since(was)}，现在${since(now)}`;
+            if (now === (counts && was < order.ids.length ? was : -1)) continue;
+            const text = `${named(change.id)}${change.booked === true ? "" : "（计划）"}：原来${!counts ? "在这条线上不算" : start < 0 ? "从开篇以前起" : since(was)}，现在${since(now)}`;
             here.set(change.id, text);
             if (line !== MAIN_LINE && found.get(table.lines.get(line)!.parent)?.get(change.id) === text) continue;
             items.push({ids: [change.id], text: `${line === MAIN_LINE ? "" : `${lineName(line)}：`}${text}`});
