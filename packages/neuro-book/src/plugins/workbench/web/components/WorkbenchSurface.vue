@@ -790,7 +790,13 @@ defineExpose({
  * 这条线占的那 1px 也是卡片（`sashStyleOf` 给范围）：底色同卡片，带卡片的投影，接上两边卡片的外框与投影。线与悬停线画在上面。
  * 画底的那一块沿主轴往两边各多伸 8px、再裁回这 1px：只有 1px 高（宽）的元素做模糊投影，侧边的投影只有整张卡片的几分之一，伸长了才和卡片侧边一样深；
  * 沿长轴放出 8px，投影露在卡片外面；相连的那一端不放（`--shell-sash-shadow-*` 为 0）。平铺主题缝为 0、没有投影，结果是一条贯通的线。
+ * 裁出来的比这 1px 两边各宽半像素：分隔线可以落在半个像素上，两边的卡片按整像素取整、这一块不取整，差的那半像素会漏出窗体底，像多了一条线。
+ * 宽度为 0 的分隔线不占地方，不加宽，加宽了会凭空画出一条。
  */
+.workbench-surface :deep(.nb-grid-sash:is([data-sash-kind="panes"], [data-sash-kind="editors"]):not(.nb-splitter__sash--seam)) {
+    --workbench-sash-bleed: 0.5px;
+}
+
 .workbench-surface :deep(.nb-grid-sash:is([data-sash-kind="panes"], [data-sash-kind="editors"])::before) {
     position: absolute;
     background: var(--shell-tool-surface, var(--panel-surface));
@@ -805,12 +811,12 @@ defineExpose({
 
 .workbench-surface :deep(.nb-grid-sash.nb-splitter__sash--vertical:is([data-sash-kind="panes"], [data-sash-kind="editors"])::before) {
     inset: -8px var(--shell-sash-fill-end, 0px) -8px var(--shell-sash-fill-start, 0px);
-    clip-path: inset(8px var(--shell-sash-shadow-end, -8px) 8px var(--shell-sash-shadow-start, -8px));
+    clip-path: inset(calc(8px - var(--workbench-sash-bleed, 0px)) var(--shell-sash-shadow-end, -8px) calc(8px - var(--workbench-sash-bleed, 0px)) var(--shell-sash-shadow-start, -8px));
 }
 
 .workbench-surface :deep(.nb-grid-sash.nb-splitter__sash--horizontal:is([data-sash-kind="panes"], [data-sash-kind="editors"])::before) {
     inset: var(--shell-sash-fill-start, 0px) -8px var(--shell-sash-fill-end, 0px) -8px;
-    clip-path: inset(var(--shell-sash-shadow-start, -8px) 8px var(--shell-sash-shadow-end, -8px) 8px);
+    clip-path: inset(var(--shell-sash-shadow-start, -8px) calc(8px - var(--workbench-sash-bleed, 0px)) var(--shell-sash-shadow-end, -8px) calc(8px - var(--workbench-sash-bleed, 0px)));
 }
 
 /*
@@ -820,9 +826,9 @@ defineExpose({
  */
 .workbench-surface :deep(.nb-grid-sash.nb-splitter__sash--vertical[data-sash-kind="panes"]::after) {
     position: absolute;
-    top: 0;
+    top: calc(0px - var(--workbench-sash-bleed, 0px));
     right: var(--shell-sash-cap-right, 100%);
-    bottom: 0;
+    bottom: calc(0px - var(--workbench-sash-bleed, 0px));
     left: var(--shell-sash-cap-left, auto);
     width: var(--shell-sash-cap, 0px);
     background: var(--skin-activitybar-surface, var(--shell-tool-surface, var(--panel-surface)));
