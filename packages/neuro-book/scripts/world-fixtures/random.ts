@@ -153,9 +153,10 @@ async function compare(root: string, old: OldAnswer, totals: Record<"differences
                 if (was === money || carriedLater(line, id, chapter)) continue;
                 const last = line === "main" && mode === "actual" && chapter === old.chapters.at(-1);
                 const explained = !last && typeof money === "number" && was !== null && reachable(valuesOf(reported, id, "panel.存款") as number[], money - was, valuesOf(new Set([...later(chapter), ...split].filter((item) => !reported.has(item))), id, "panel.存款") as number[]);
+                // 支线上分叉前的几章可能提前读到分叉那一刻的设定，报告只总说一句，不逐条列。
                 // 只靠“提前算进来”或“拆出的计划照样算”才说得通的，报告要写到这一章。
                 const at = old.chapters.indexOf(chapter) + 1;
-                if (explained && !reachable(valuesOf(reported, id, "panel.存款") as number[], money - was) && !undoCovers(result.report.sections, at)) problems.push(`撤销 ${undone} 以后，${key} ${id} 的存款旧版是 ${String(was)}，现在是 ${String(money)}：报告没有写会影响第 ${String(at)} 章`);
+                if (explained && line === "main" && !reachable(valuesOf(reported, id, "panel.存款") as number[], money - was) && !undoCovers(result.report.sections, at)) problems.push(`撤销 ${undone} 以后，${key} ${id} 的存款旧版是 ${String(was)}，现在是 ${String(money)}：报告没有写会影响第 ${String(at)} 章`);
                 if (!explained) problems.push(`撤销 ${undone} 以后，${last ? "最后一章 " : ""}${key} ${id} 的存款旧版是 ${String(was)}，现在是 ${String(money)}`);
             }
             const back = await service.revert(reply.revision.id, false, {requestId: `b${undone}`, by: {kind: "author"}, title: "恢复"});

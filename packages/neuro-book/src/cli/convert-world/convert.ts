@@ -127,9 +127,14 @@ function dataOf(state: NewState, layout: Layout): WorldData {
     return {version: 0, entries: state.entry, changes: state.change, checks: state.check, decisions: state.decision, suggestions: state.suggestion, records: state.record, createdAt: layout.createdAt};
 }
 
-/** 一条线的视图里的变更。 */
+/**
+ * 一条线的视图里的变更。分叉排在自己的切口以前时也在这条线的共同过去里，但引擎在这条线上用“带过来”的内部事件顶替了它（同一个 id，见 nb-canon 的
+ * `LineSet`），它的讲述不算，这里照样去掉。
+ */
 function viewOf(data: WorldData, table: LineTable, line: string): ReadonlyMap<string, StoryChange> {
-    return new Map([...data.changes].filter(([id]) => table.visible(line, id)));
+    const replaced = new Set<string>();
+    for (let at = line; at !== MAIN_LINE; at = table.lines.get(at)!.parent) replaced.add(table.lines.get(at)!.fork.id);
+    return new Map([...data.changes].filter(([id]) => !replaced.has(id) && table.visible(line, id)));
 }
 
 function viewOrder(data: WorldData, table: LineTable, order: ChapterOrder, line: string): MainOrder {

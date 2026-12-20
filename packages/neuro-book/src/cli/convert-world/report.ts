@@ -300,6 +300,23 @@ function redirects(converted: Converted, named: (id: string) => string): ReportI
 const rankOf = (change: StoryChange): Rank => changeRank(change.id, change.at!);
 const counted = (change: StoryChange): boolean => change.at !== undefined && change.certainty !== "idea" && change.status === "active";
 
+/**
+ * 一条线各章末尾换算到哪里。子线上与引擎的读法（nb-canon 的 `createResolver`）一致：分叉以前的拍都讲完以后的章，至少到切口之后。“在某一章写下”
+ * 那种讲述不算讲过，所以分叉以前的拍只有这种讲述时，从第一章起就到切口了。
+ */
+function chapterEnds(converted: Converted, line: string): Rank[] {
+    const {order, state, table} = converted;
+    const main = converted.mains.get(line)!;
+    const cuts: StoryChange[] = [];
+    for (let at = line; at !== MAIN_LINE; at = table.lines.get(at)!.parent) {
+        const cut = state.change.get(table.lines.get(at)!.fork.fork.cut)!;
+        // 祖先线的切口排在这条线的切口之后时，不在这条线上。
+        if (cuts.every((own) => compareRanks(rankOf(cut), rankOf(own)) <= 0)) cuts.push(cut);
+    }
+    const reached = cuts.map((cut) => ({through: main.lastChapterThrough(rankOf(cut)), rank: [cut.at!, cut.id, 2, ""] as Rank}));
+    return order.ids.map((chapter, index) => reached.reduce((end, {through, rank}) => (index > through && compareRanks(rank, end) > 0 ? rank : end), main.resolve({kind: "chapter", chapter, edge: "end"}) as Rank));
+}
+
 /** 从哪一章的末尾起算进来，旧版与新版不同的拍。逐条世界线比；继承来的与父线上变得一样时不重复列。 */
 function readingChanges(converted: Converted, oldLines: OldLines, named: (id: string) => string, nth: (index: number) => string, lineName: (id: string) => string): ReportItem[] {
     const {order, state, table} = converted;
@@ -308,8 +325,7 @@ function readingChanges(converted: Converted, oldLines: OldLines, named: (id: st
     const since = (index: number): string => (index < 0 || index >= order.ids.length ? "在各章末尾都读不到" : `从${nth(index)}末尾起`);
     const found = new Map<string, Map<string, string>>();
     for (const line of mains(converted)) {
-        const main = converted.mains.get(line)!;
-        const ends = order.ids.map((chapter) => main.resolve({kind: "chapter", chapter, edge: "end"}) as Rank);
+        const ends = chapterEnds(converted, line);
         const here = new Map<string, string>();
         found.set(line, here);
         const fork = line === MAIN_LINE ? undefined : table.lines.get(line)!.fork;
@@ -318,8 +334,7 @@ function readingChanges(converted: Converted, oldLines: OldLines, named: (id: st
             // 旧版排在切口紧后面，从切口那一章起算；新版要等切口以前的拍都讲完，从下一章起算，或从这条线自己的第一拍起（worldlines 输出 6）。
             const cut = state.change.get(fork.fork.cut)!;
             const was = Math.max(oldLines.start(line, cut.id)!, 0);
-            const through = main.lastChapterThrough(rankOf(cut));
-            const now = ends.findIndex((end, index) => index > through || compareRanks([cut.at!, cut.id, 2, ""], end) < 0);
+            const now = ends.findIndex((end) => compareRanks([cut.at!, cut.id, 2, ""], end) <= 0);
             if (was !== now) items.push({ids: [line, fork.id], text: `${lineName(line)}：从原来的线上带过来的值（${carry.map(({entry, path}) => `${named(entry)} 的 ${path}`).join("、")}）：原来${since(was)}，现在${now < 0 ? "在各章末尾都读不到，线上有了自己的拍才读得到" : since(now)}`});
         }
         for (const change of state.change.values()) {
@@ -340,7 +355,7 @@ function readingChanges(converted: Converted, oldLines: OldLines, named: (id: st
     return items;
 }
 
-const UNDO_EARLY = "有的拍在前面的章里就提前讲到了，排的先后却在后面。现在各章照原来的算；撤销别的拍以后，从提前讲到的那一章起就可能把它、连同排在它前面的拍算进来。最后一章末尾不受影响。";
+const UNDO_EARLY = "有的拍在前面的章里就提前讲到了，排的先后却在后面。现在各章照原来的算；撤销别的拍以后，从提前讲到的那一章起就可能把它、连同排在它前面的拍算进来。最后一章末尾不受影响。支线上，撤销分叉以前的拍以后，分叉前的几章还可能提前读到分叉那一刻的设定，这一种没有逐条列。";
 const UNDO_SPLIT = "一条计划只写成了一部分时，剩下的会拆成另一条计划。旧版撤销写成的那一拍，拆出来的计划就不再算；新版照样算，不要的话把它也撤销。只影响“按计划”读到的。";
 
 /**
@@ -375,7 +390,7 @@ function undoDifferences(converted: Converted, oldLines: OldLines, named: (id: s
             const from = Math.min(...told);
             add(early, `early ${change.id}`, [change.id], `${named(change.id)}${from === latest - 1 ? `：${nth(from)}末尾` : `：${nth(from)}到${nth(latest - 1)}的末尾`}`);
         }
-        const ends = order.ids.map((chapter) => main.resolve({kind: "chapter", chapter, edge: "end"}) as Rank);
+        const ends = chapterEnds(converted, line);
         for (const change of view) {
             if (change.booked === true || change.patches.length === 0) continue;
             const from = ends.findIndex((end) => compareRanks(rankOf(change), end) < 0);
