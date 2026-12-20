@@ -548,29 +548,34 @@ test.describe("产品页", () => {
         await expect(panes).not.toHaveAttribute("aria-disabled", "true");
     });
 
-    test("两节之间只有一条两端留空的线：分隔线落在半个像素上时，留空处也不漏出窗体底（布局输出 19）", async ({page}) => {
-        await open(page);
-        const sash = page.locator('[data-workbench-surface] [data-sash-kind="panes"][data-sash="region:sidebar:0"]');
-        const fractions = new Set<number>();
-        for (let height = 800; height < 806; height += 1) {
-            await page.setViewportSize({width: 1280, height});
-            await expect.poll(async () => (await page.locator("[data-workbench-surface]").boundingBox())!.height).toBeGreaterThan(height - 100);
-            const line = (await sash.boundingBox())!;
-            fractions.add(line.y % 1);
-            // 线的两端各缩进 16px：离左端 6px 这一列从上到下都是卡片的底色。
-            const png = await page.screenshot({clip: {x: Math.round(line.x) + 6, y: Math.floor(line.y) - 4, width: 1, height: 10}});
-            const colors = await page.evaluate(async (data) => {
-                const image = new Image();
-                image.src = `data:image/png;base64,${data}`;
-                await image.decode();
-                const context = Object.assign(document.createElement("canvas"), {width: image.width, height: image.height}).getContext("2d")!;
-                context.drawImage(image, 0, 0);
-                return [...new Set(Array.from({length: image.height}, (_, row) => [...context.getImageData(0, row, 1, 1).data].join(",")))];
-            }, png.toString("base64"));
-            expect(colors, `窗口高 ${String(height)}，分隔线在 ${String(line.y)}`).toHaveLength(1);
-        }
-        // 这几个高度里要真的有落在半个像素上的，不然上面什么都没查到。
-        expect([...fractions].some((fraction) => fraction !== 0)).toBe(true);
+    test.describe("2 倍屏", () => {
+        // 分隔线对齐设备像素：普通屏上总在整数位置，2 倍屏才会落在半个像素上。
+        test.use({deviceScaleFactor: 2});
+
+        test("两节之间只有一条两端留空的线：分隔线落在半个像素上时，留空处也不漏出窗体底（布局输出 19）", async ({page}) => {
+            await open(page);
+            const sash = page.locator('[data-workbench-surface] [data-sash-kind="panes"][data-sash="region:sidebar:0"]');
+            const tops: number[] = [];
+            for (let height = 800; height < 806; height += 1) {
+                await page.setViewportSize({width: 1280, height});
+                await expect.poll(async () => (await page.locator("[data-workbench-surface]").boundingBox())!.height).toBeGreaterThan(height - 100);
+                const line = (await sash.boundingBox())!;
+                tops.push(line.y);
+                // 线的两端各缩进 16px：离左端 6px 这一列从上到下都是卡片的底色。
+                const png = await page.screenshot({clip: {x: Math.round(line.x) + 6, y: Math.floor(line.y) - 4, width: 1, height: 10}});
+                const colors = await page.evaluate(async (data) => {
+                    const image = new Image();
+                    image.src = `data:image/png;base64,${data}`;
+                    await image.decode();
+                    const context = Object.assign(document.createElement("canvas"), {width: image.width, height: image.height}).getContext("2d")!;
+                    context.drawImage(image, 0, 0);
+                    return [...new Set(Array.from({length: image.height}, (_, row) => [...context.getImageData(0, row, 1, 1).data].join(",")))];
+                }, png.toString("base64"));
+                expect(colors, `窗口高 ${String(height)}，分隔线在 ${String(line.y)}`).toHaveLength(1);
+            }
+            // 这几个高度里要真的有落在半个像素上的，不然上面什么都没查到。
+            expect(tops.some((top) => top % 1 !== 0), `分隔线的位置：${tops.join("、")}`).toBe(true);
+        });
     });
 
     test("从零拉回：按着拖的过程中内容就出现，按回零内容回到停放，再拉出又出现，松手后保持（输出 12）", async ({page}) => {

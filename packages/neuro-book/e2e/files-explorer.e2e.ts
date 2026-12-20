@@ -1497,6 +1497,8 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
 
     test("当前对话与跟随：“开着的”里是右侧面板正在看的会话并展开；“全部”里切换后新的当前会话带圆点、滚进视野、不展开；关掉“跟随当前对话”后只换列出的会话与圆点，不展开", async ({page}) => {
         await openConversationAt(page, agentServer.url);
+        // 缺省宽度下会话视图的“全部收起”在“⋯”里。
+        await widenSidebar(page);
         const first = sessionId;
         const second = await startSessionWith(page, "z.md", "# z\n");
         const mountA = `sessions://${first}`;

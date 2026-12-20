@@ -624,16 +624,16 @@ test("多行标签：现场打开后固定标签单独一行、普通标签换�
     await expect.poll(activeGap).toEqual({above: 0, below: 0, end: true});
     await strip.locator("[data-tab-row=\"pinned\"] [data-editor-tab]").click();
 
-    // 拖动：把普通标签的第一个拖到下一行第二个的右半边，落在它后面。
+    // 拖动：把普通标签的第一个拖到下一行第一个的右半边，落在它后面。
     const normal = strip.locator("[data-tab-row=\"normal\"] [data-editor-tab]");
     const order = () => strip.locator("[data-tab-row=\"normal\"] [data-editor-tab-label]").allTextContents();
     const targets = await normal.evaluateAll((nodes) => {
         const boxes = nodes.map((node) => node.parentElement!.getBoundingClientRect());
         const below = boxes.findIndex((box) => box.top > boxes[0]!.top + 1);
-        const box = boxes[below + 1]!;
-        return {index: below + 1, sameRow: Math.abs(box.top - boxes[below]!.top) < 1, x: box.right - 12, y: box.top + box.height / 2};
+        const box = boxes[below]!;
+        return {index: below, x: box.right - 12, y: box.top + box.height / 2};
     });
-    expect(targets.sameRow).toBe(true);
+    expect(targets.index).toBeGreaterThan(0);
     const [dragged, target] = [(await order())[0], (await order())[targets.index]];
     const from = (await normal.first().boundingBox())!;
     await page.mouse.move(from.x + 40, from.y + from.height / 2);
