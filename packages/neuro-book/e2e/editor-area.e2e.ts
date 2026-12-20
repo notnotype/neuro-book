@@ -1146,7 +1146,14 @@ test("编辑器标签的落点（docs/specs/ui/workbench-layout.md 输出 25、2
         await expect(page.locator("[data-drop-kind=\"noop\"]")).toHaveCount(1);
         await page.keyboard.press("Escape");
     });
-    await dragFrom(page, explorer, {x: seamX + 2, y: lowY}, () => rejectedHere(page));
+    // 缝里整条都归侧栏（编辑区不收工具视图，缝里不留死区），进到编辑区的卡片里才是拒绝。
+    const editorCard = await page.locator(`[data-shell-card="${await groups.first().getAttribute("data-editor-group") ?? ""}"]`).boundingBox();
+    if (editorCard === null) throw new Error("没有编辑区的卡片");
+    await dragFrom(page, explorer, {x: seamX + 2, y: lowY}, async () => {
+        await expect(page.locator("[data-drop-kind=\"noop\"]")).toHaveCount(1);
+        await page.keyboard.press("Escape");
+    });
+    await dragFrom(page, explorer, {x: editorCard.x + 2, y: lowY}, () => rejectedHere(page));
     // 缝右边 2px 在编辑组的左缘窄带里，松手会拆出新组：看到落点就用 Escape 取消，后面接着用这一个组。
     await dragTab("b.md", {x: seamX + 2, y: seamY}, async () => {
         await expect(page.locator(DROP_SHOWN)).toHaveCount(1);

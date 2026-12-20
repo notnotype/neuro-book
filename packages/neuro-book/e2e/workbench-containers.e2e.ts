@@ -938,7 +938,8 @@ test.describe("切换容器与拖到零（验收 24、28）", () => {
                     const leafBox = document.querySelector(`[data-workbench-surface] > [data-grid-scope] > [data-leaf="${leafId}"]`)!.getBoundingClientRect();
                     return {barRight: barBox.right, leafLeft: leafBox.left, leafRight: leafBox.right, cap: document.querySelector<HTMLElement>('[data-shell-card="activitybar"]')!.dataset.shellCap ?? null};
                 }, {fraction, duration, leafId: upper});
-                const span = Math.max(0, Math.floor(at.leafLeft + 2 - (at.barRight - 6)));
+                // 侧栏快收完时卡片比这一行还窄：只读到卡片的右边为止（外框右边 5px 是缝的一半加软边）。
+                const span = Math.max(0, Math.floor(Math.min(at.leafLeft + 2, at.leafRight - 5) - (at.barRight - 6)));
                 const [capCorner, ...row] = await colorsAt(page, [
                     [at.leafRight - 3.5, top + 1.5],
                     ...Array.from({length: span}, (_, index) => [at.barRight - 6 + index, divider] as const),
