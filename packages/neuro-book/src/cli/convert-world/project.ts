@@ -291,7 +291,7 @@ export class Projection {
     #statements(old: OldChange, plans: readonly OldChange[], links: Links, first: Telling | undefined): NonNullable<StoryChange["when"]> {
         const own = old.when ?? [];
         const source = own.length > 0 ? own : plans.flatMap((plan) => plan.when ?? []);
-        return source.flatMap((statement) => {
+        return source.flatMap((statement): Statement[] => {
             const basis = own.length === 0 && first !== undefined && statement.basis.kind === "telling" ? {kind: "telling" as const, id: first.id} : statement.basis;
             if (statement.kind !== "after" && statement.kind !== "before") return [{...statement, basis}];
             const of = links.target.get(statement.of) ?? statement.of;
