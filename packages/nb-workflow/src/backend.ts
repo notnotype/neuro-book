@@ -180,7 +180,8 @@ function cloneRun(run: WorkflowRunState): WorkflowRunState {
     return structuredClone(run);
 }
 
-function assertImmutableRunFields(
+/** 包内共用：Backend 保存前核对身份字段没变。 */
+export function assertImmutableRunFields(
     current: WorkflowRunState,
     next: WorkflowRunState,
 ): void {

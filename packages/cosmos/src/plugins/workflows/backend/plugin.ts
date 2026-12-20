@@ -8,6 +8,7 @@ import {
     WorkflowRunner,
     WorkflowRunNotFoundError,
 } from "@notnotype/nb-workflow";
+import {SqliteSignalStore, SqliteTimerStore, SqliteWorkflowBackend} from "@notnotype/nb-workflow/bun-sqlite";
 
 import {cosmosStorageKey} from "cosmos/plugins/storage/shared/contracts";
 import {clockKey} from "cosmos/shared/host";
@@ -15,7 +16,6 @@ import {clockKey} from "cosmos/shared/host";
 import {descriptor} from "../plugin";
 import {cosmosWorkflowsContract, cosmosWorkflowsKey} from "../shared/contracts";
 import type {CosmosWorkflowsService} from "../shared/contracts";
-import {SqliteSignalStore, SqliteTimerStore, SqliteWorkflowBackend} from "./sqlite-stores";
 
 export const workflowsBackendPlugin: PluginDefinition = {
     id: descriptor.id,

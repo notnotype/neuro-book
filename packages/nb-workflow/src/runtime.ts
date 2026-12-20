@@ -400,6 +400,18 @@ function validateAskSpec(spec: AskSpec): void {
         );
     }
     if (
+        spec.ref !== undefined
+        && (
+            typeof spec.ref !== "string"
+            || !spec.ref
+            || spec.ref.trim() !== spec.ref
+        )
+    ) {
+        throw new Error(
+            "Workflow ask ref must be a non-empty trimmed string.",
+        );
+    }
+    if (
         spec.description !== undefined
         && typeof spec.description !== "string"
     ) {

@@ -1,0 +1,26 @@
+nb-workflow 行为探针，2026-12-19，提交 a64795c2d，bun --no-install，退出码 0。
+后端用 cosmos 的 SqliteWorkflowBackend（每个场景一个新的库文件），执行器用 MemoryActivityExecutor。
+示例定义两步：gen.world（可重来）→ ask → gen.outline。calls 是步骤真正执行的次数，记在库里，跨进程累计。
+
+A 步骤执行中被 SIGKILL，新进程 rerun
+  {"stored":"running","after":"waiting","calls":{"world":2}}
+B 重启后取消停在 running 的运行
+  {"afterCancel":"running","requested":true,"afterRerun":"cancelled"}
+C 每一步换一个新的 Runner：重来一次，再确认
+  {"status":["waiting","waiting","completed"],"result":{"world":{"w":"更黑暗"},"outline":{"o":1}},"calls":{"outline":1,"world":2},
+   "journal":["root#0 action","root#1 ask","root#2 action","root#3 ask","root#4 action"]}
+D 等确认期间，定义的 manifestHash 变了
+  "WorkflowDefinitionNotFoundError: Unknown workflow definition: demo@1#h1"
+D2 manifestHash 不变、提问的文字变了：回答作废，重新等一次确认
+  {"status":"waiting","asks":1}
+E 回答的形状不对（该给对象，给了一句话）
+  {"status":"failed","asks":0,"error":"Workflow value at $.input.note is not valid JSON: unsupported undefined."}
+F 第二步抛错，再 rerun
+  {"status":["failed","completed"],"error":"429","calls":{"outline":2,"world":1},"saves":10}
+G 产出约 90 KB、没接 ValueStore
+  {"status":["failed","failed"],"error":"Workflow value is 90011 bytes, above the inline limit of 65536, but no ValueStore is configured.","calls":{"world":1}}
+  （同一进程里 rerun 没再调一次，是因为内存执行器缓存了结果；换进程会再调一次、再失败一次。后半句从代码推断，没测。）
+H timeoutMs=20，步骤跑 200 毫秒
+  {"status":"completed","ms":217}
+I 取消在跑的步骤（步骤不看 signal）
+  {"cancelReturns":"running","final":"cancelled"}

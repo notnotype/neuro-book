@@ -42,6 +42,12 @@ const runner = new WorkflowRunner({}, {}, {
 ValueStore 按内容寻址：同样的内容得到同样的引用。读取时校验 hash、
 大小和媒体类型，对不上就抛完整性错误。
 
+## 持久存放与清理
+
+`MemoryValueStore` 随进程消失。`@notnotype/nb-workflow/bun-sqlite` 的 `SqliteValueStore`
+把大值存进 SQLite，没有运行再引用的由同一个库的 `deleteRun` 与 `sweepValues` 清掉，
+保护期见 [API 速查](/api)。
+
 ## 应用范围
 
 Run 输入、Activity 输出、checkpoint、最终结果，四类值共用同一套内联/

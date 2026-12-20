@@ -36,6 +36,7 @@ export type RunRecord = {
     result?: JsonValue;
     storedResult?: WorkflowValue;
     error?: string;
+    errorCode?: string;
     journal: Map<string, ActivityRecord>;
     pendingAsks: PendingAsk[];
     pendingWaits: PendingWait[];
@@ -66,6 +67,7 @@ export function runRecordToView(run: RunRecord): RunView {
             ? undefined
             : structuredClone(run.result),
         error: run.error,
+        errorCode: run.errorCode,
         pendingAsks: structuredClone(run.pendingAsks),
         pendingWaits: structuredClone(run.pendingWaits),
         logs: [...run.logs],
@@ -94,6 +96,7 @@ export function workflowStateToView(
             ? undefined
             : structuredClone(decodedResult),
         error: state.error,
+        errorCode: state.errorCode,
         pendingAsks: structuredClone(state.pendingAsks),
         pendingWaits: structuredClone(state.pendingWaits),
         logs: [...state.logs],
@@ -125,6 +128,7 @@ export function runRecordToState(run: RunRecord): WorkflowRunState {
             ? undefined
             : structuredClone(run.storedResult),
         error: run.error,
+        errorCode: run.errorCode,
         pendingAsks: structuredClone(run.pendingAsks),
         pendingWaits: structuredClone(run.pendingWaits),
         logs: [...run.logs],

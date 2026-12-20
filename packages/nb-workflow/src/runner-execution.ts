@@ -173,8 +173,21 @@ function reduceExecutionError(run: RunRecord, error: unknown): void {
     run.error = error instanceof Error
         ? error.message
         : String(error);
+    run.errorCode = errorCode(error);
     run.pendingAsks = [];
     run.pendingWaits = [];
+}
+
+function errorCode(error: unknown): string | undefined {
+    if (
+        typeof error === "object"
+        && error !== null
+        && "code" in error
+        && typeof error.code === "string"
+    ) {
+        return error.code;
+    }
+    return undefined;
 }
 
 function isPersistenceFailure(

@@ -57,6 +57,7 @@ export function resetExecutionProjection(run: RunRecord): void {
     run.result = undefined;
     run.storedResult = undefined;
     run.error = undefined;
+    run.errorCode = undefined;
 }
 
 export function markCancelled(run: RunRecord): void {

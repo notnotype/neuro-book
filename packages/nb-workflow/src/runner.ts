@@ -64,7 +64,14 @@ import { WorkflowValueCodec } from "./values";
 
 export class WorkflowRunner {
     private readonly inFlight = new Set<string>();
+    /**
+     * 已经决定执行、还没进 `execute` 的运行：新运行在等首次存盘，或回答在等存盘。
+     * 此时取消只留下请求，由随后的执行收尾。
+     */
+    private readonly starting = new Set<string>();
     private readonly controlInFlight = new Set<string>();
+    /** 正在取消的运行与个数；取消不占 `controlInFlight`，`release` 靠它避开。 */
+    private readonly cancelling = new Map<string, number>();
     private readonly backend: WorkflowBackend;
     private readonly definitions: DefinitionRegistry;
     private readonly activities: ActivityExecutor;
@@ -201,6 +208,7 @@ export class WorkflowRunner {
             persistence: Promise.resolve(),
         };
         this.runStore.add(run);
+        this.starting.add(run.runId);
         bindExternalAbort(
             run,
             options.signal,
@@ -277,8 +285,13 @@ export class WorkflowRunner {
             }
             run.status = "running";
             run.pendingAsks = [];
-            await this.persist(run);
-            return await this.execute(run);
+            this.starting.add(runId);
+            try {
+                await this.persist(run);
+                return await this.execute(run);
+            } finally {
+                this.starting.delete(runId);
+            }
         });
     }
 
@@ -348,7 +361,40 @@ export class WorkflowRunner {
         // 取消必须即时打断执行中的 Activity，因此不能放入 withControl
         // （执行中 rerun/signal 持有控制权时取消会永远等不到）；
         // 持久化走 run.persistence 链与执行尾部串行，事件在持久化后发出。
-        const run = await this.runStore.loadRecord(runId);
+        this.cancelling.set(runId, (this.cancelling.get(runId) ?? 0) + 1);
+        try {
+            return await this.cancelRecord(
+                await this.runStore.loadRecord(runId),
+            );
+        } finally {
+            const remaining = this.cancelling.get(runId)! - 1;
+            if (remaining > 0) {
+                this.cancelling.set(runId, remaining);
+            } else {
+                this.cancelling.delete(runId);
+            }
+        }
+    }
+
+    /**
+     * 把不在执行的运行移出内存，下次用到时从 Backend 重读；存储里的不动。
+     *
+     * 效果等同于进程重启：启动时传的 `signal`、`workspace` 与没归档的 ephemeral Session 不再跟着它，
+     * 没存成的改动丢掉。存盘失败过的运行因此可以从最后存好的地方接着用，不必重启进程。
+     * 正在执行、处理控制命令或取消时抛错；本来就不在内存里时什么也不做。
+     */
+    release(runId: string): void {
+        if (
+            this.isDriven(runId)
+            || this.controlInFlight.has(runId)
+            || this.cancelling.has(runId)
+        ) {
+            throw new Error(`run ${runId} 正在执行中`);
+        }
+        this.runStore.release(runId);
+    }
+
+    private async cancelRecord(run: RunRecord): Promise<RunView> {
         if (isTerminal(run)) {
             return runRecordToView(run);
         }
@@ -356,7 +402,12 @@ export class WorkflowRunner {
         run.cancelRequestedAt ??= this.clock.now().toISOString();
         run.abortController.abort(new WorkflowCancelledError());
         await this.children.cancelForParent(run.runId);
-        if (run.status === "waiting") {
+        // 没有谁在执行的 running 是上个进程留下的，没人会替它收尾，和等待中的一样当场结束。
+        // 与 rerun 用同一个前提：Backend 不支持跨进程恢复时，它只可能正被别的 Runner 执行。
+        const abandoned = run.status === "running"
+            && !this.isDriven(run.runId)
+            && this.backend.capabilities.processRestart;
+        if (run.status === "waiting" || abandoned) {
             await archiveEphemeralSessions(
                 run,
                 this.ports,
@@ -394,7 +445,19 @@ export class WorkflowRunner {
         return await this.runStore.listStored();
     }
 
+    private isDriven(runId: string): boolean {
+        return this.inFlight.has(runId) || this.starting.has(runId);
+    }
+
     private async initializeAndExecute(run: RunRecord): Promise<RunView> {
+        try {
+            return await this.executeInitialized(run);
+        } finally {
+            this.starting.delete(run.runId);
+        }
+    }
+
+    private async executeInitialized(run: RunRecord): Promise<RunView> {
         try {
             await run.initialization;
         } catch (error) {

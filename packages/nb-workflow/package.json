@@ -6,13 +6,15 @@
     "type": "module",
     "license": "MIT",
     "exports": {
-        ".": "./src/index.ts"
+        ".": "./src/index.ts",
+        "./bun-sqlite": "./src/bun-sqlite/index.ts"
     },
     "scripts": {
         "test": "bun test",
         "demo": "bun demo/generate.ts"
     },
     "devDependencies": {
+        "@notnotype/neuro-book-test-support": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^5.6.0"
     }

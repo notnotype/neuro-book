@@ -14,7 +14,7 @@ interface WorkflowBackend {
 }
 ```
 
-引擎只依赖这五个方法。存数据库还是存内存，由实现决定。
+引擎只依赖这几个成员。存数据库还是存内存，由实现决定。
 
 ## 内置实现
 
@@ -25,6 +25,9 @@ interface WorkflowBackend {
 const backend = new MemoryWorkflowBackend();
 const runner = new WorkflowRunner({}, {}, { backend });
 ```
+
+`@notnotype/nb-workflow/bun-sqlite` 的 `SqliteWorkflowBackend` 把账本存进宿主打开的
+SQLite 库，重启后能接着做。它只在 Bun 里用，用法见 [API 速查](/api)。
 
 ## 版本号与并发安全
 
@@ -44,8 +47,8 @@ run 的身份字段在创建后不能改：runId、定义引用、输入、扩�
 
 ## 真实产品怎么用
 
-Cosmos 这类产品会实现数据库版 Backend（比如 Prisma + SQLite）。引擎对
-实现没有要求，只要求行为符合接口合同。Worker、租约、重试、Outbox 这些
+用 Bun 的产品直接用上面的 SQLite 实现；别的数据库自己实现接口，并跑一遍包里导出的
+合同用例（`workflowBackendConformanceCases`）。Worker、租约、重试、Outbox 这些
 都在宿主一侧，不属于本包。
 
 ## 相关
