@@ -1,0 +1,22 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00070-onboarding-and-writing-loop",
+    "taskId": "t07-book-start-ui",
+    "artifactId": "review",
+    "answerId": "20261220T142505027Z-b46603e6",
+    "artifactVersion": 1,
+    "contentHash": "86ae17538416c646814eb2497599d4b53c15c433f55721d2400f293ad7283e69",
+    "submittedAt": "2026-12-20T14:25:02.437Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t07-r1-base": "2",
+        "t07-r1-entry": "file"
+    },
+    "comments": {
+        "t07-r1-base": "我感觉他这个东西放到这个编辑器去非常别扭啊。一起开锁之前还有许多许多情况也是直接放到这个编辑器去的，比如说统计信息。所以说，我觉得放到这个编辑器去就很奇怪。不知道有什么好的建议？"
+    },
+    "note": null
+}
