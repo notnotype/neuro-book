@@ -1,0 +1,45 @@
+{
+    "settingsPages": {
+        "nbook": {
+            "mcp-server": {
+                "title": "External agents (MCP)",
+                "description": "Let Codex and Claude Code read and write your projects with NeuroBook's tools"
+            }
+        }
+    },
+    "keywords": {
+        "codex": "Codex",
+        "claudeCode": "Claude Code",
+        "connect": "Connect an external agent"
+    },
+    "page": {
+        "access": {
+            "title": "Writes",
+            "off": "Off: calls from external agents are refused",
+            "ask": "Ask every time",
+            "allowWrites": "Allow writes",
+            "change": "Change"
+        },
+        "project": {
+            "title": "Project",
+            "none": "No project",
+            "failed": "Couldn't read the projects on your shelf. Reopen this page to try again"
+        },
+        "connection": {
+            "title": "Connect through",
+            "address": "Address",
+            "command": "nbook command"
+        },
+        "codex": {
+            "title": "Codex",
+            "where": "Add to ~/.codex/config.toml"
+        },
+        "claudeCode": {
+            "title": "Claude Code",
+            "where": "Run in a terminal"
+        },
+        "copy": "Copy",
+        "copied": "Copied",
+        "copyFailed": "Couldn't copy. Select the text and copy it yourself"
+    }
+}

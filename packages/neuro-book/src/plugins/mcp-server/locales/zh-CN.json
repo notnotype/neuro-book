@@ -1,0 +1,45 @@
+{
+    "settingsPages": {
+        "nbook": {
+            "mcp-server": {
+                "title": "外部 Agent（MCP）",
+                "description": "让 Codex、Claude Code 用 NeuroBook 的工具读写作品"
+            }
+        }
+    },
+    "keywords": {
+        "codex": "Codex",
+        "claudeCode": "Claude Code",
+        "connect": "接入外部 Agent"
+    },
+    "page": {
+        "access": {
+            "title": "写入",
+            "off": "已关闭：外部 Agent 的调用都会被拒绝",
+            "ask": "每次询问",
+            "allowWrites": "放行写入",
+            "change": "更改"
+        },
+        "project": {
+            "title": "作品",
+            "none": "不指定作品",
+            "failed": "读不到书架上的作品，重新打开这一页再试"
+        },
+        "connection": {
+            "title": "连接方式",
+            "address": "地址",
+            "command": "nbook 命令"
+        },
+        "codex": {
+            "title": "Codex",
+            "where": "加进 ~/.codex/config.toml"
+        },
+        "claudeCode": {
+            "title": "Claude Code",
+            "where": "在终端里运行"
+        },
+        "copy": "复制",
+        "copied": "已复制",
+        "copyFailed": "复制失败，请选中文字手动复制"
+    }
+}

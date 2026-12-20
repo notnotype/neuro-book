@@ -8,5 +8,5 @@ import {PRODUCT_VERSION} from "nbook/shared/product";
 export const descriptor: PluginDescriptor = {
     id: "nbook.mcp-server",
     version: PRODUCT_VERSION,
-    locations: ["server"],
+    locations: ["server", "browser"],
 };

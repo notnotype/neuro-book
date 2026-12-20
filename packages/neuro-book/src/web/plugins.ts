@@ -34,6 +34,8 @@ import {webCatalogs} from "nbook/plugins/web-tools/web/text";
 import {modelsCatalogs} from "nbook/plugins/models/web/text";
 import {tasksBrowserPlugin} from "nbook/plugins/tasks/web/plugin";
 import {tasksCatalogs} from "nbook/plugins/tasks/web/text";
+import {mcpServerBrowserPlugin} from "nbook/plugins/mcp-server/web/plugin";
+import {mcpServerCatalogs} from "nbook/plugins/mcp-server/web/text";
 import {agentBrowserPlugin} from "nbook/plugins/agent/web/plugin";
 import {stickersBrowserPlugin} from "nbook/plugins/stickers/web/plugin";
 import {botsBrowserPlugin} from "nbook/plugins/bots/web/plugin";
@@ -109,6 +111,7 @@ export const browserPluginDefinitions: Readonly<Record<string, PluginDefinition>
     "nbook.page-agent": pageAgentWebPlugin,
     "nbook.tasks": tasksBrowserPlugin,
     "nbook.agent": agentBrowserPlugin,
+    "nbook.mcp-server": mcpServerBrowserPlugin,
     "nbook.stickers": stickersBrowserPlugin,
     "nbook.bots": botsBrowserPlugin,
     "nbook.desktop": desktopBrowserPlugin,
@@ -136,6 +139,7 @@ export interface BuiltinCatalogs {
  */
 export const builtinPluginCatalogs: Readonly<Record<string, BuiltinCatalogs>> = {
     "nbook.agent": agentCatalogs,
+    "nbook.mcp-server": mcpServerCatalogs,
     "nbook.bots": botsCatalogs,
     "nbook.canon": canonCatalogs,
     "nbook.plot": plotCatalogs,
