@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00070-onboarding-and-writing-loop",
+    "taskId": "t07-book-start-ui",
+    "artifactId": "review",
+    "ackId": "20261220T142600767Z-a48c91d5",
+    "answers": [
+        "20261220T142505027Z-b46603e6"
+    ],
+    "through": "20261220T142505027Z-b46603e6",
+    "included": [
+        ".agents/works/w00070-onboarding-and-writing-loop/tasks/t07-book-start-ui/README.md"
+    ],
+    "ackedAt": "2026-12-20T14:26:00.767Z"
+}
