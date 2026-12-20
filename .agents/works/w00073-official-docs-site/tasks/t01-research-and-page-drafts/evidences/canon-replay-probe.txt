@@ -1,0 +1,48 @@
+import {buildRegistry} from "@notnotype/nb-canon";
+import {componentDeclarations, IdMap, loadXingxiaSample, toRequest} from "@notnotype/nb-canon/sample";
+import type {PrototypeSample} from "@notnotype/nb-canon/sample";
+import {WorldService} from "<仓库根>/packages/nb-canon/src/service/service";
+
+// 内存里的日志文件与锁：浏览器里没有磁盘，世界服务只经这两个端口读写
+const store = new Map<string, Uint8Array>();
+const files = {
+  async list(dir: string) { return [...store.keys()].filter((k) => k.startsWith(dir + "/") && !k.slice(dir.length + 1).includes("/")).map((k) => k.slice(dir.length + 1)); },
+  async read(path: string) { const v = store.get(path); if (!v) throw new Error("ENOENT " + path); return v; },
+  async size(path: string) { return store.get(path)?.length ?? null; },
+  async append(path: string, bytes: Uint8Array) { const old = store.get(path) ?? new Uint8Array(); const n = new Uint8Array(old.length + bytes.length); n.set(old); n.set(bytes, old.length); store.set(path, n); },
+  async truncate(path: string, length: number) { store.set(path, (store.get(path) ?? new Uint8Array()).slice(0, length)); },
+  async create(path: string, bytes: Uint8Array) { if (store.has(path)) throw new Error("EEXIST"); store.set(path, bytes); },
+  async mkdirp() {},
+};
+const lock = {async acquire() { return {release: async () => {}}; }};
+// 同步摘要：canon 要求同步 digest；这里用简易 FNV 代替（只为演示，不做安全用途）
+const digest = (text: string) => { let h = 0x811c9dc5; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16).padStart(8, "0").repeat(8); };
+
+
+export async function replayXingxia() {
+  const sample = (await loadXingxiaSample()) as PrototypeSample;
+  const texts = new Map(sample.chapters.map((c) => [c.id, c.text]));
+  const table = new Map(sample.reductions.map((r) => [r.inputs.join("|"), r.text]));
+  const opened = await WorldService.open({
+    files, lock, logDir: "/w/log", sideDir: "/w", cachePath: "/w/cache/reductions.jsonl",
+    chapterText: (c: string) => texts.get(c), digest, clock: () => 0, now: () => "2026-11-02T00:00:00.000Z",
+    reducer: {version: "prototype-table", reduce: async (input: {anchor?: string; events: string[]}) => table.get([input.anchor ?? "未知", ...input.events].join("|")) ?? `${input.anchor ?? "未知"}；之后：${input.events.join("；")}`},
+  } as never, {chapters: sample.chapters.map((c) => c.id), registry: buildRegistry(componentDeclarations(sample))});
+  if ("code" in opened) throw new Error(String(opened.code));
+  const ids = new IdMap();
+  for (const [index, item] of sample.items.entries()) {
+    for (const [chapter, file] of Object.entries(item.files ?? {})) {
+      if (file.text === undefined) continue;
+      texts.set(chapter, file.text);
+      opened.textChanged(chapter);
+    }
+    const draft = item.draft as Parameters<typeof toRequest>[0];
+    const result = draft.reverts !== undefined
+      ? await opened.revert(ids.revision(draft.reverts), false, {requestId: `x-${index + 1}`, by: draft.by, title: draft.title})
+      : await opened.publish(toRequest(draft, index, ids, sample, opened.status().version));
+    if (!result.ok) throw new Error(`item ${index + 1} failed ${JSON.stringify(result.failure)}`);
+    ids.learn(result.ids, result.revision.id);
+  }
+  await opened.idle();
+  return {service: opened, ids, sample};
+}

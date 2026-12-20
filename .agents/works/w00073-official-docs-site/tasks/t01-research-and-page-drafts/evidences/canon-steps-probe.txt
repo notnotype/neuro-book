@@ -1,0 +1,25 @@
+import {replayXingxia} from "./replay";
+const {service, ids} = await replayXingxia() as any;
+const xia = ids.get("xingxia"), jin = ids.get("xingjin");
+const at = (pos: any) => {
+  const x = service.entry(xia, pos, "actual").view.namespaces, j = service.entry(jin, pos, "actual").view.namespaces;
+  return [x.character.fields["样子"].value, x.panel.fields["魔力"].value, x.panel.fields["存款"].value, x.panel.fields["物品"].value.length, j.character.fields["态度"].value].join(" | ");
+};
+const after = (id: string) => ({kind: "after", change: ids.get(id)});
+const names: Record<string, string> = {c10: "早餐", c11: "松开滤镜", c12: "阳台读书", c13: "问彗", c14: "办卡", c15: "订蛋糕", c16: "变回哥哥", c17: "星瑾没碰卡", u29: "工资"};
+const pending = () => service.pending().items.map((i: any) => JSON.stringify({c: i.item.computed, w: i.item.written})).join() || "没有";
+const all = (tag: string) => {
+  console.log("== " + tag);
+  for (const id of Object.keys(names)) console.log(names[id], "|", at(after(id)));
+  for (const [c, e] of [["ch1", "start"], ["ch1", "end"], ["ch2", "end"]]) console.log(c, e, "|", at({kind: "chapter", chapter: c, edge: e}));
+  console.log("待处理", pending());
+};
+all("蛋糕 300（样例原样）");
+for (const price of [2000, 500]) {
+  const before = service.object({kind: "change", id: ids.get("c15")}).object;
+  const next = {...before, patches: before.patches.map((p: any) => ({...p, value: -price}))};
+  const r = await service.publish({requestId: "probe-" + price, by: {kind: "author"}, what: "edit", title: "改价钱", baseVersion: service.status().version, puts: [{ref: {kind: "change", id: ids.get("c15")}, after: next}]});
+  if (!r.ok) throw new Error(JSON.stringify(r.failure));
+  await service.idle();
+  all("蛋糕 " + price);
+}
