@@ -58,6 +58,8 @@ export class Projection {
     readonly coverage = new Map<string, Coverage[]>();
     /** 条目出场、核对点的位置换成先后上的点，由最后状态的先后与线视图定；还没定时是初值。 */
     pointFor: (placement: Placement, version: number, id: string) => Point | null = () => ({kind: "initial"});
+    /** 主线最后一拍之后：出场的位置在旧版没有先后的条目放在这里。 */
+    lastPoint: Point = {kind: "initial"};
     readonly #linked = new Set<string>();
     /** 最后的状态里被分叉当作切口、触发处、结束点的，与分叉本身：不转设想，否则那条线就没了。 */
     readonly #anchors = new Set<string>();
@@ -152,7 +154,8 @@ export class Projection {
             if (label.dropEntry) return found;
         }
         const {appears, ...rest} = old;
-        const at = appears === undefined ? null : this.pointFor(appears, this.layout.createdAt.get(id)!, id);
+        // 旧版里出场的位置没有先后（未排章、章已删）就一直算没出场；新版没有这种写法，去掉出场会让藏着的条目从第一章露出来。
+        const at = appears === undefined ? null : this.pointFor(appears, this.layout.createdAt.get(id)!, id) ?? this.lastPoint;
         const parent = rest.parent === null || this.layout.labels.get(rest.parent)?.dropEntry !== true ? rest.parent : null;
         const entry: Entry = {...rest, parent, ...(at === null ? {} : {appears: at}), ...(rest.initBasis === undefined ? {} : {initBasis: Object.fromEntries(Object.entries(rest.initBasis).map(([address, basis]) => [address, this.#basis(basis, state)]))})};
         found.unshift({kind: "entry", id, value: entry});

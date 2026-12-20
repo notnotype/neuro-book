@@ -163,17 +163,38 @@ describe("兑现链与别的推断（验收 3）", () => {
     test("不按先后写成、写成又重写：前因与时间说法跟到此刻写成的那一拍", async () => {
         const {root} = await converted("rework");
         await withWorld(root, async (service, world) => {
-            expect(await differences("rework", world())).toEqual({});
-            const changes = [...world().data.changes.values()];
+            expect(Object.keys(await differences("rework", world())).filter((key) => !key.endsWith("appeared"))).toEqual(["main/1/planned e1 panel.存款"]);
+            const changes = [...world().data.changes.values()].filter((change) => change.booked === true);
             const rewritten = changes.find((change) => change.text === "她翻墙进去")!;
             const letter = changes.find((change) => change.text === "信箱里有一封信")!;
             expect(changes.map((change) => [change.text, change.status])).toEqual([["信箱里有一封信", "active"], ["她站在门口", "undone"], ["她翻墙进去", "active"]]);
             expect(letter.causedBy).toEqual([{change: rewritten.id}]);
             expect(letter.when).toMatchObject([{kind: "after", of: rewritten.id}]);
             // 历史也跟着：还原“第一章重写”以后，前因又是重写以前写成的那一拍。
-            await written(service.revert(world().revisions.at(-1)!.id, true, {requestId: "undo-rewrite", by: {kind: "author"}, title: "还原"}));
+            await written(service.revert(world().revisions.find((revision) => revision.title === "第一章重写")!.id, true, {requestId: "undo-rewrite", by: {kind: "author"}, title: "还原"}));
             expect(world().data.changes.get(letter.id)!.causedBy).toEqual([{change: changes.find((change) => change.text === "她站在门口")!.id}]);
         });
+    });
+
+    test("写过的章里还没兑现的计划：旧版下一章才算，现在本章就算，报告列出", async () => {
+        const {root, result} = await converted("rework");
+        await withWorld(root, async (_service, world) => {
+            const found = await differences("rework", world());
+            expect(found["main/1/planned e1 panel.存款"]).toEqual([996, 896]);
+        });
+        expect(section(result, "reading")).toEqual([expect.stringMatching(/「她买车票」（计划）：原来从第 2 章.*末尾起，现在从第 1 章.*末尾起$/u)]);
+    });
+
+    test("出场的章删了、未排章的出场：旧版一直没出场，现在到最后一拍之后才出场，报告写明", async () => {
+        const {root, result} = await converted("rework");
+        await withWorld(root, (_service, world) => {
+            const appeared = (id: string, chapter: string) => (world().line().engine.entry(id, {kind: "chapter", chapter, edge: "end"}, "actual") as EntryView).appeared;
+            const hidden = [...world().data.entries.values()].filter((entry) => ["看门人", "幕后的人"].includes(entry.init.name)).map((entry) => entry.id);
+            expect(hidden.map((id) => [appeared(id, "1"), appeared(id, "2")])).toEqual([[false, true], [false, true]]);
+        });
+        const items = section(result, "appears");
+        expect(items).toHaveLength(2);
+        for (const item of items) expect(item).toContain("旧版里一直算没出场");
     });
 
     test("合并、取代、拆分、撤销的兑现：留下该留的，引用改指，报告逐条列出", async () => {
@@ -253,7 +274,11 @@ describe("分叉（验收 4）", () => {
             // 带过去的值从切口讲到的下一章起可见；子线不再带着父线切口之后的计划（-8）；只有计划的线现在在两种模式下都在。
             expect(Object.fromEntries(Object.entries(found).filter(([key]) => !key.startsWith(`${planned}/`) || key.includes("planned")))).toEqual({
                 [`${rollback}/1/actual e1 panel.存款`]: [993, 999],
+                [`${rollback}/1/planned e1 panel.存款`]: [993, 999],
+                [`${rollback}/4/planned e1 panel.存款`]: [857, 865],
                 [`${rollback}/5/planned e1 panel.存款`]: [857, 865],
+                [`${planned}/3/planned e1 panel.存款`]: [985, 993],
+                [`${planned}/4/planned e1 panel.存款`]: [729, 737],
                 [`${planned}/5/planned e1 panel.存款`]: [729, 737],
             });
             expect(Object.keys(found).some((key) => key.startsWith(`${branch}/`))).toBe(false);

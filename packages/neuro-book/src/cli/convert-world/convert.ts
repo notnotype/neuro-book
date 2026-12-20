@@ -87,6 +87,8 @@ export function convertLog(input: ConvertInput): Converted {
     cover(layout, projection, data, table, order, moved);
     number();
     projection.pointFor = pointFinder(layout, table, state, order, moved);
+    const last = [...data.changes.values()].filter((change) => counts(change) && changeLine(change) === MAIN_LINE).reduce<StoryChange | undefined>((found, change) => (found === undefined || compareRanks(afterRank(change), afterRank(found)) > 0 ? change : found), undefined);
+    if (last !== undefined) projection.lastPoint = {kind: "after", change: last.id};
     state = projection.all(layout.final);
     data = dataOf(state, layout);
     table = lineTable(data, order);
@@ -222,6 +224,19 @@ function breakCycles(changes: ReadonlyMap<string, StoryChange>, nodeOf: (id: str
 export function oldChapter(layout: Layout, id: string): number | null {
     const rank = layout.rankOf(layout.final.change.get(id)!);
     return rank === null ? null : rank[0] === 0 ? -1 : rank[1];
+}
+
+/**
+ * 按计划读时，旧版从哪一章的末尾起算一条没兑现的计划：所在的章已经有写成的内容时推到下一章（v0.20.1 canon/model.md 输出 5）。
+ * 推到最后一章以后的，各章末尾都读不到，返回的数等于章数。
+ */
+export function oldPlanChapters(layout: Layout): ReadonlyMap<string, number> {
+    const active = [...layout.final.change.values()].filter((change) => change.status === "active" && change.at.kind === "chapter" && oldChapter(layout, change.id) !== null);
+    const writtenIn = new Set(active.filter((change) => change.kind === "written").map((change) => oldChapter(layout, change.id)));
+    return new Map(active.filter((change) => change.kind === "plan").map((change) => {
+        const chapter = oldChapter(layout, change.id)!;
+        return [change.id, writtenIn.has(chapter) ? chapter + 1 : chapter];
+    }));
 }
 
 const counts = (change: StoryChange): boolean => change.at !== undefined && change.certainty !== "idea" && change.status === "active";

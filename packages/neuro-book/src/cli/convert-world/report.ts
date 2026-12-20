@@ -8,7 +8,7 @@ import type {Mark, Rank, StoryChange} from "@notnotype/nb-canon";
 
 import {MARK_IDS} from "nbook/plugins/plot/shared/declarations";
 
-import {oldChapter} from "./convert";
+import {oldChapter, oldPlanChapters} from "./convert";
 import type {Converted} from "./convert";
 import {lineOf} from "./format2";
 import type {OldChange, OldLog, Placement} from "./format2";
@@ -125,14 +125,16 @@ export function buildReport(converted: Converted, log: OldLog, titles: ReadonlyM
     /* 先后、出场、核对点 */
     section("chapter-gone", "所在的章已经删除的拍", "旧版里它们不参与任何计算；新版里是“没有先后”的拍。要用的话在因果网里给它排先后。", true, changes.flatMap((change) => (state.change.has(change.id) && change.at.kind === "chapter" && !order.has(change.at.chapter) ? [{ids: [change.id], text: `${named(change.id)}，原来在${chapterName(change.at.chapter)}`}] : [])));
     section("check-dropped", "去掉的核对点", "所在的章已经删除、也没有挂在哪一拍上，旧版从不比较它们。", true, [...old.check.values()].filter((check) => !state.check.has(check.id)).map((check) => ({ids: [check.id], text: `${check.id}：${named(check.at.entry)} 的 ${check.at.path} 应当是 ${String(check.value)}${check.told.quote === undefined ? "" : `（“${short(check.told.quote)}”）`}`})));
-    section("appears", "换了写法的出场位置", "新版的出场写成“某一拍之后”。", true, [...old.entry.values()].flatMap((entry) => {
+    section("appears", "换了写法的出场位置", "新版的出场写成“某一拍之后”。旧版里一直算没出场的，放在此刻主线的最后一拍之后：从讲到那一拍的那一章末尾起就算出场了，不对就改。", true, [...old.entry.values()].flatMap((entry) => {
         if (entry.appears === undefined || !state.entry.has(entry.id)) return [];
         const now = state.entry.get(entry.id)!.appears;
-        return [{ids: [entry.id], text: `${named(entry.id)}：原来在${where(entry.appears)}，现在${now === undefined ? "从头就有" : now.kind === "initial" ? "从最开头" : `在 ${named(now.change)} 之${now.kind === "after" ? "后" : "前"}`}`}];
+        const at = entry.appears;
+        const never = at.kind === "unscheduled" || (at.kind === "chapter" && !order.has(at.chapter)) ? "（旧版里一直算没出场）" : "";
+        return [{ids: [entry.id], text: `${named(entry.id)}：原来在${where(at)}${never}，现在${now === undefined ? "从头就有" : now.kind === "initial" ? "从最开头" : `在 ${named(now.change)} 之${now.kind === "after" ? "后" : "前"}`}`}];
     }));
 
     /* 读数 */
-    section("reading", "换了从哪一章起算的拍", "新版的“第 N 章末尾”按讲到哪里换算，不按安放在哪一章。下面的拍现在从另一章的末尾起算进来，会影响那几章读到的设定。", true, readingChanges(converted, named, nth, lineName));
+    section("reading", "换了从哪一章起算的拍", "新版的“第 N 章末尾”按讲到哪里换算，不按安放在哪一章。下面的拍现在从另一章的末尾起算进来，会影响那几章读到的设定。旧版把已经写过的章里没兑现的计划推到下一章才算，新版不推；计划只影响“按计划”读到的。", true, readingChanges(converted, named, nth, lineName));
     section("reading-start", "在章开头就算进来的拍", "旧版的“第 N 章开头”不含这一章的任何内容；新版是这一章讲到的第一拍之前，排在它前面而没有讲述的拍会先算进来。", false, startChanges(converted, list, chapterName));
     section("child-line", "支线里看不到的计划", "旧版的支线带着分叉以前在父线写下的计划；新版的支线只继承切口以前的拍。要用的话在支线上重新排一拍。", true, [...table.lines.values()].flatMap((line) => {
         const created = layout.createdAt.get(line.fork.id) ?? 0;
@@ -225,16 +227,19 @@ function readingChanges(converted: Converted, named: (id: string) => string, nth
     const {order, mains, state, layout, table} = converted;
     const items: ReportItem[] = [];
     if (order.ids.length === 0) return items;
+    const plans = oldPlanChapters(layout);
+    const since = (index: number): string => (index < 0 || index >= order.ids.length ? "在各章末尾都读不到" : `从${nth(index)}末尾起`);
     for (const [line, main] of mains) {
         const ends = order.ids.map((chapter) => main.resolve({kind: "chapter", chapter, edge: "end"}) as Rank);
         for (const change of state.change.values()) {
             if (!counted(change) || changeLine(change) !== line || !table.visible(line, change.id)) continue;
-            const was = oldChapter(layout, change.id);
-            if (was === null) continue;
-            const now = ends.findIndex((end) => compareRanks(rankOf(change), end) < 0);
+            const placed = oldChapter(layout, change.id);
+            if (placed === null) continue;
             // 前史在旧版从第一章开头起就算进来，按章末尾比时与第一章相同。
-            if (now === Math.max(was, 0)) continue;
-            items.push({ids: [change.id], text: `${line === MAIN_LINE ? "" : `${lineName(line)}：`}${named(change.id)}：原来从${nth(was)}末尾起，现在${now < 0 ? "在各章末尾都读不到，只在按先后读时算" : `从${nth(now)}末尾起`}`});
+            const was = Math.max(plans.get(change.id) ?? placed, 0);
+            const now = ends.findIndex((end) => compareRanks(rankOf(change), end) < 0);
+            if (now === (was < order.ids.length ? was : -1)) continue;
+            items.push({ids: [change.id], text: `${line === MAIN_LINE ? "" : `${lineName(line)}：`}${named(change.id)}${change.booked === true ? "" : "（计划）"}：原来${placed < 0 ? "从开篇以前起" : since(was)}，现在${since(now)}`});
         }
     }
     return items;
