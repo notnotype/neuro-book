@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>一起开书 · 第 1 轮：三稿选一</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
+<script src="/_nbdev/libs/tailwind.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; background: var(--bg-main, #f4f4f3); color: var(--text-main, #222); font-family: var(--font-ui, "Noto Sans CJK SC", sans-serif); -webkit-font-smoothing: antialiased; }
+  .panel { background: var(--bg-panel, #fff); border: 1px solid var(--divider, rgba(0,0,0,.12)); border-radius: 14px; overflow: hidden; }
+  .card { display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; background: var(--bg-panel, #fff); border: 1.5px solid var(--divider, rgba(0,0,0,.14)); border-radius: 12px; overflow: hidden; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+  .card:hover { border-color: color-mix(in srgb, var(--text-main, #222) 40%, transparent); }
+  .card[data-selected="true"] { border-color: var(--text-main, #222); box-shadow: 0 0 0 1px var(--text-main, #222); }
+  .card img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; }
+  .card span { display: block; padding: 10px 14px; font-size: 14px; }
+  .btn { border: 1px solid var(--divider, rgba(0,0,0,.16)); background: transparent; color: inherit; border-radius: 8px; padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+  .note { width: 100%; box-sizing: border-box; margin-top: 12px; padding: 10px 12px; font: inherit; font-size: 14px; color: inherit; background: transparent; border: 1px solid var(--divider, rgba(0,0,0,.16)); border-radius: 8px; resize: vertical; }
+  :focus-visible { outline: 2px solid var(--text-main, #222); outline-offset: 2px; }
+</style>
+</head>
+<body data-nbdev-ui="custom">
+<main class="max-w-[1480px] mx-auto px-5 py-7 space-y-7">
+  <header><h1 class="text-2xl font-semibold">一起开书 · 三稿选一</h1><p class="text-sm mt-1 opacity-70">从“填想法”点到第一章打开。最下面中间的开关切画面、协助程度和深色。</p></header>
+  <section class="panel"><div class="flex items-center justify-between gap-3 px-4 py-3"><h2 class="text-base font-semibold">第 1 稿 · 一张校样：左边目次看进度，右边一张稿纸</h2><button type="button" class="btn" data-nbdev-skip onclick="full('r1/seat-1.html','第 1 稿')">全屏试玩</button></div><div data-nbdev-embed="r1/seat-1.html" data-height="820"></div></section>
+  <section class="panel"><div class="flex items-center justify-between gap-3 px-4 py-3"><h2 class="text-base font-semibold">第 2 稿 · 铅笔变墨：顶上四段，确认后字变黑</h2><button type="button" class="btn" data-nbdev-skip onclick="full('r1/seat-2.html','第 2 稿')">全屏试玩</button></div><div data-nbdev-embed="r1/seat-2.html" data-height="820"></div></section>
+  <section class="panel"><div class="flex items-center justify-between gap-3 px-4 py-3"><h2 class="text-base font-semibold">第 3 稿 · 一本折页：写完一页合上，翻开下一页</h2><button type="button" class="btn" data-nbdev-skip onclick="full('r1/seat-3.html','第 3 稿')">全屏试玩</button></div><div data-nbdev-embed="r1/seat-3.html" data-height="820"></div></section>
+
+  <section data-nbdev-question="t07-r1-base" data-nbdev-recommend="1" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">拿哪一稿做底子？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="1" data-nbdev-label="第 1 稿（建议）" onclick="pick(this)"><img src="r1/shots/seat-1.webp" alt="第 1 稿的世界观草稿" /><span>第 1 稿（建议）</span></button><button type="button" class="card" data-nbdev-option="2" data-nbdev-label="第 2 稿" onclick="pick(this)"><img src="r1/shots/seat-2.webp" alt="第 2 稿的世界观草稿" /><span>第 2 稿</span></button><button type="button" class="card" data-nbdev-option="3" data-nbdev-label="第 3 稿" onclick="pick(this)"><img src="r1/shots/seat-3.webp" alt="第 3 稿的世界观草稿" /><span>第 3 稿</span></button></div>
+    <textarea class="note" rows="3" aria-label="意见" placeholder="哪里不对，想从另外两稿搬什么过来" oninput="note('t07-r1-base', this.value)"></textarea></section>
+  <section data-nbdev-question="t07-r1-entry" data-nbdev-recommend="file" data-nbdev-type="single" data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">纯手搓时，藏起来的入口放哪？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="file" data-nbdev-label="“文件”菜单最后一组（建议）" onclick="pick(this)"><span>“文件”菜单最后一组（建议）</span></button><button type="button" class="card" data-nbdev-option="help" data-nbdev-label="“帮助”菜单最后一项" onclick="pick(this)"><span>“帮助”菜单最后一项</span></button><button type="button" class="card" data-nbdev-option="both" data-nbdev-label="两处都放" onclick="pick(this)"><span>两处都放</span></button></div>
+    <textarea class="note" rows="2" aria-label="意见" placeholder="别的放法" oninput="note('t07-r1-entry', this.value)"></textarea></section>
+</main>
+<script>
+const QS = ['t07-r1-base', 't07-r1-entry'];
+function full(p, t) {
+  if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
+  else window.open(p, '_blank');
+}
+function paint(q, val) {
+  const want = [].concat(val || []);
+  document.querySelectorAll(`[data-nbdev-question="${q}"] .card`).forEach(b => {
+    const on = want.includes(b.getAttribute('data-nbdev-option'));
+    b.dataset.selected = String(on); b.setAttribute('aria-pressed', String(on));
+  });
+}
+function pick(b) {
+  const q = b.closest('[data-nbdev-question]').getAttribute('data-nbdev-question'), val = b.getAttribute('data-nbdev-option');
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(q, val);
+  paint(q, val);
+}
+function note(q, text) { if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(q, text); }
+function syncTheme(theme) { if (theme) document.documentElement.dataset.theme = theme; }
+window.addEventListener('DOMContentLoaded', () => {
+  if (!window.nbdev) return;
+  if (window.nbdev.context) syncTheme(window.nbdev.context.theme);
+  if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
+  if (window.nbdev.draft && window.nbdev.draft.onChange) window.nbdev.draft.onChange(s => { if (s && s.answers) QS.forEach(q => paint(q, s.answers[q])); });
+});
+</script>
+</body>
+</html>

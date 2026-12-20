@@ -1,0 +1,82 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00070-onboarding-and-writing-loop",
+    "taskId": "t07-book-start-ui",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "一起开书 · 第 1 轮：三稿选一",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "86ae17538416c646814eb2497599d4b53c15c433f55721d2400f293ad7283e69",
+    "files": [
+        "index.html",
+        "r1/seat-1.html",
+        "r1/seat-2.html",
+        "r1/seat-3.html",
+        "r1/shots/seat-1.webp",
+        "r1/shots/seat-2.webp",
+        "r1/shots/seat-3.webp"
+    ],
+    "questions": [
+        {
+            "id": "t07-r1-base",
+            "type": "single",
+            "label": "拿哪一稿做底子？",
+            "options": [
+                {
+                    "value": "1",
+                    "label": "第 1 稿（建议）"
+                },
+                {
+                    "value": "2",
+                    "label": "第 2 稿"
+                },
+                {
+                    "value": "3",
+                    "label": "第 3 稿"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "1"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t07-r1-entry",
+            "type": "single",
+            "label": "纯手搓时，藏起来的入口放哪？",
+            "options": [
+                {
+                    "value": "file",
+                    "label": "“文件”菜单最后一组（建议）"
+                },
+                {
+                    "value": "help",
+                    "label": "“帮助”菜单最后一项"
+                },
+                {
+                    "value": "both",
+                    "label": "两处都放"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "file"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-20T11:43:55.878Z"
+}

@@ -1,0 +1,898 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>一起开书 · 第 2 席</title>
+<style>/* 颜色取自真机亮色截图与 nbook-dark 配色表。三种字迹：铅笔（草稿）、墨（已经在作品里）、楷体（作者自己写的）。 */
+:root {
+  color-scheme: light;
+  --bg-main: #e6e1d5; --bg-panel: #fffdf7; --bg-sidebar: #f5f2ea; --bg-desk: #ece7dc; --bg-input: #fdfbf3; --bg-hover: #e9e4d9; --bg-sel: #dfe1de;
+  --text-main: #1f1d1a; --text-secondary: #4d4942; --text-muted: #605b52; --text-inverse: #fdfbf7;
+  --soft: color-mix(in srgb, var(--text-main) 9%, transparent); --outline: color-mix(in srgb, var(--text-main) 14%, transparent); --outline-2: color-mix(in srgb, var(--text-main) 30%, transparent);
+  --accent: #32577d; --accent-text: #2b4f74; --accent-press: #29496b; --accent-bg: rgb(50 87 125 / .11);
+  --warn: #8b5413; --danger: #b4372d; --ok: #256d3d; --changed: rgb(37 109 61 / .13);
+  --ink: #1f1d1a; --pencil: #665e53; --pencil-line: #8d8476;
+  --shadow: #352f27;
+  --sheet-shadow: 0 1px 2px rgb(53 47 39 / .07), 0 6px 18px -8px rgb(53 47 39 / .16);
+  --pop-shadow: 0 0 0 .5px rgb(53 47 39 / .16), 0 2px 6px rgb(53 47 39 / .1), 0 10px 28px -6px rgb(53 47 39 / .24);
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-display: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
+  --font-hand: KaiTi, STKaiti, "楷体", "Kaiti SC", serif;
+  --fast: 90ms; --base: 140ms; --move: 280ms; --layout: 470ms; --enter: 320ms;
+  --ease: cubic-bezier(.23, 1, .32, 1); --ease-leave: cubic-bezier(.4, 0, .8, .5); --ease-loop: cubic-bezier(.4, 0, .6, 1);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-main: #181614; --bg-panel: #26231f; --bg-sidebar: #201d1a; --bg-desk: #1b1917; --bg-input: #2b2823; --bg-hover: #332f2a; --bg-sel: #303436;
+  --text-main: #ede7dc; --text-secondary: #c2bab0; --text-muted: #a49c91; --text-inverse: #181614;
+  --accent: #6da4c4; --accent-text: #7eb5d6; --accent-press: #5c93b3; --accent-bg: rgb(109 164 196 / .16);
+  --warn: #e3a247; --danger: #ed877c; --ok: #52bd77; --changed: rgb(82 189 119 / .17);
+  --ink: #f3ede2; --pencil: #b0a799; --pencil-line: #8a8175; --shadow: #000;
+  --sheet-shadow: 0 0 0 1px rgb(237 231 220 / .05), 0 8px 22px -8px rgb(0 0 0 / .5);
+  --pop-shadow: 0 0 0 1px rgb(237 231 220 / .1), 0 8px 30px -4px rgb(0 0 0 / .5);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg-main); color: var(--text-main); font: 14px/1.5 var(--font-ui); overflow: hidden; -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; letter-spacing: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; text-align: inherit; }
+button:disabled { cursor: default; }
+p, h1, h2, h3, ul, ol, dl, dd { margin: 0; padding: 0; }
+svg.i { width: 16px; height: 16px; flex: none; display: block; }
+:focus { outline: none; }
+:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 80%, transparent); outline-offset: 1px; border-radius: 6px; }
+.num { font-variant-numeric: tabular-nums; }
+.hand { font-family: var(--font-hand); font-size: 1.08em; color: var(--ink); }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text-main) 22%, transparent) transparent; }
+
+/* 外壳 */
+#app { height: 100%; display: grid; grid-template-rows: 44px minmax(0, 1fr) 28px; }
+.top { display: flex; align-items: center; padding: 0 16px; gap: 4px; position: relative; }
+.logo { display: flex; align-items: center; gap: 6px; font: 700 15px var(--font-display); margin-right: 10px; }
+.top .m { height: 28px; padding: 0 9px; border-radius: 6px; display: flex; align-items: center; gap: 4px; transition: background-color var(--fast); }
+.top .m:hover, .top .m[aria-expanded="true"] { background: color-mix(in srgb, var(--text-main) 7%, transparent); }
+.top .m svg { width: 14px; height: 14px; }
+.top .sep { width: 1px; height: 14px; background: var(--outline); margin: 0 4px; }
+.find { position: absolute; left: 50%; translate: -50%; width: min(360px, 26vw); height: 28px; border-radius: 6px; background: color-mix(in srgb, var(--text-main) 6%, transparent); display: flex; align-items: center; gap: 6px; padding: 0 10px; color: var(--text-muted); }
+.find svg { width: 14px; height: 14px; } .find span { flex: 1; } .find kbd { font: 12px var(--font-ui); }
+.top .r { margin-left: auto; display: flex; align-items: center; gap: 14px; color: var(--text-secondary); }
+.scene2 { display: flex; background: color-mix(in srgb, var(--text-main) 6%, transparent); border-radius: 14px; padding: 2px; font-size: 12px; }
+.scene2 span { padding: 2px 11px; border-radius: 12px; } .scene2 .on { background: var(--bg-panel); } [data-theme="dark"] .scene2 .on { background: color-mix(in srgb, var(--text-main) 14%, transparent); }
+
+.body { display: grid; grid-template-columns: 320px minmax(0, 1fr) 350px; gap: 10px; padding: 0 9px; min-height: 0; }
+.card { background: var(--bg-sidebar); border-radius: 12px; min-height: 0; min-width: 0; overflow: hidden; box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow) 7%, transparent); }
+.side { display: grid; grid-template-columns: 47px minmax(0, 1fr); }
+.rail { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; color: var(--text-secondary); }
+.rail i { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; } .rail i.on { background: color-mix(in srgb, var(--text-main) 10%, transparent); color: var(--text-main); }
+.rail svg { width: 18px; height: 18px; } .rail .gap { flex: 1; }
+.tree { border-left: 1px solid var(--soft); display: flex; flex-direction: column; min-height: 0; margin: 12px 0; }
+.tree h2 { font-size: 14px; font-weight: 600; padding: 0 14px; height: 26px; display: flex; align-items: center; gap: 12px; } .tree h2 svg { width: 15px; height: 15px; color: var(--text-secondary); } .tree h2 b { flex: 1; }
+.nav { padding: 18px 6px 8px; }
+.nav button { width: 100%; height: 28px; margin-bottom: 2px; border-radius: 6px; padding: 0 9px; display: flex; align-items: center; gap: 8px; color: var(--text-secondary); transition: background-color var(--fast); }
+.nav button:hover, .grp button:hover { background: color-mix(in srgb, var(--text-main) 5%, transparent); } .nav button.on { background: var(--bg-sel); color: var(--accent-text); }
+.grp { padding: 4px 6px; border-top: 1px solid var(--soft); flex: 1; min-height: 0; }
+.grp button { width: 100%; height: 28px; border-radius: 6px; display: flex; align-items: center; gap: 6px; padding: 0 12px; }
+.grp button.g { font-size: 13px; font-weight: 600; color: var(--text-secondary); } .grp .g svg { width: 14px; height: 14px; transition: rotate var(--move) var(--ease); } .grp .g.open svg { rotate: 90deg; }
+.grp .leaf { display: grid; grid-template-rows: 1fr; } .grp .leaf > button { min-height: 0; overflow: hidden; padding-left: 40px; white-space: nowrap; text-overflow: ellipsis; }
+
+/* 标签条 */
+.main { display: grid; grid-template-rows: 40px minmax(0, 1fr); position: relative; }
+.tabs { display: flex; align-items: flex-end; padding: 0 20px; gap: 2px; min-width: 0; }
+.tab { position: relative; height: 32px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border-radius: 9px 9px 0 0; color: var(--text-secondary); min-width: 0; flex: 0 1 auto; background: color-mix(in srgb, var(--bg-desk) 80%, transparent); transition: background-color var(--fast); }
+.tab > button:first-child { display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; } .tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab svg { color: var(--accent-text); } .tab .x { width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; } .tab .x svg { width: 13px; height: 13px; color: var(--text-muted); } .tab .x:hover { background: var(--bg-hover); }
+.tab:hover { background: var(--bg-desk); } .tab.on { background: var(--bg-panel); color: var(--text-main); font-weight: 600; height: 34px; }
+.tab.on::before, .tab.on::after { content: ""; position: absolute; bottom: 0; width: 9px; height: 9px; background: radial-gradient(circle at 0 0, transparent 8.5px, var(--bg-panel) 9px); left: -9px; } .tab.on::after { left: auto; right: -9px; transform: scaleX(-1); }
+.view { min-height: 0; min-width: 0; display: grid; grid-template-rows: 33px minmax(0, 1fr); background: var(--bg-desk); }
+.crumb { background: var(--bg-panel); display: flex; align-items: center; gap: 8px; padding: 0 10px 0 14px; font-size: 13px; min-width: 0; color: var(--text-secondary); }
+.crumb > svg { width: 13px; height: 13px; } .crumb .ideaof { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; height: 24px; padding: 0 6px; margin-left: -4px; border-radius: 5px; font-size: 15px; } .crumb .ideaof:hover, .crumb .spend:hover { background: var(--bg-hover); }
+.crumb .sp { flex: 1; } .crumb .spend { white-space: nowrap; height: 24px; padding: 0 7px; border-radius: 5px; font-size: 12px; color: var(--text-muted); } .crumb .ic { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 5px; } .crumb .ic:hover { background: var(--bg-hover); }
+
+/* 按钮 */
+.btn { height: 34px; padding: 0 14px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; flex: none; transition: background-color var(--fast), color var(--fast), opacity var(--fast), transform var(--fast); }
+.btn:active:not(:disabled) { transform: scale(.975); }
+.btn.p { background: var(--accent); color: var(--text-inverse); font-weight: 500; } .btn.p:hover:not(:disabled) { background: var(--accent-press); }
+.btn.p:disabled { background: color-mix(in srgb, var(--accent) 42%, var(--bg-desk)); color: color-mix(in srgb, var(--text-inverse) 90%, transparent); }
+.btn.s { background: color-mix(in srgb, var(--text-main) 8%, transparent); } .btn.s:hover { background: color-mix(in srgb, var(--text-main) 13%, transparent); }
+.btn.g { color: var(--text-secondary); padding: 0 10px; } .btn.g:hover { background: color-mix(in srgb, var(--text-main) 7%, transparent); color: var(--text-main); }
+.btn.sm { height: 28px; padding: 0 10px; font-size: 13px; }
+.lnk { color: var(--accent-text); border-radius: 4px; min-height: 24px; } .lnk:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* 开书页：进度一条线，中间一张稿纸，下面一条动作 */
+.open { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.col { width: min(760px, 100% - 40px); margin-inline: auto; }
+.steps { display: grid; grid-template-columns: repeat(4, 1fr); padding-top: 12px; }
+.step { position: relative; padding: 0 8px 9px 2px; min-height: 36px; display: flex; align-items: baseline; gap: 7px; white-space: nowrap; color: var(--text-muted); overflow: hidden; border-radius: 4px; }
+.step b { font-weight: 400; transition: color var(--base); } .step small { font-size: 12px; } .step.written b, .step.now b { color: var(--text-main); } .step.now b { font-weight: 600; }
+.step.ask small { color: var(--warn); } .step.bad small { color: var(--danger); }
+button.step:hover:not(:disabled) b { color: var(--accent-text); } .step.view b { font-weight: 600; color: var(--text-main); } .steps:has(.view) .now:not(.view) b { font-weight: 400; }
+.step .ln { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; } .step + .step .ln { left: 2px; }
+.ln::before { content: ""; position: absolute; inset: 2px 0 auto; height: 1px; background: var(--outline); }
+.ln svg { position: absolute; inset: 0; width: 100%; height: 5px; clip-path: inset(0 100% 0 0); transition: clip-path var(--layout) var(--ease); } .ln path { stroke: var(--pencil); fill: none; stroke-width: 1.3; vector-effect: non-scaling-stroke; }
+.ln u { position: absolute; left: 0; right: 0; top: 1px; height: 2.5px; border-radius: 2px; background: var(--ink); transform: scaleX(0); transform-origin: 0 50%; transition: transform 700ms var(--ease); }
+.ln[data-s="pencil"] svg, .ln[data-s="ink"] svg { clip-path: inset(0); } .ln[data-s="ink"] u { transform: none; } .ln[data-s="ink"] svg { opacity: 0; transition: opacity 200ms 500ms; }
+.ln[data-s="draw"] svg { animation: drawline 2.6s var(--ease-loop) infinite; } .ln[data-s="half"] svg { clip-path: inset(0 46% 0 0); }
+@keyframes drawline { 0% { clip-path: inset(0 100% 0 0); opacity: 1; } 72% { clip-path: inset(0 0 0 0); opacity: 1; } 100% { clip-path: inset(0 0 0 0); opacity: 0; } }
+
+.desk { min-height: 0; padding: 0; scrollbar-gutter: stable both-edges; } .open { position: relative; } .bar::before { content: ""; position: absolute; inset: -18px -30px auto; height: 18px; background: linear-gradient(to top, var(--bg-desk), transparent); pointer-events: none; }
+.pile { position: relative; margin-top: 20px; margin-bottom: 14px; min-height: calc(100% - 34px); display: grid; width: min(760px, 100cqw - 40px); }
+.pile::before, .pile::after { content: ""; position: absolute; height: 24px; border-radius: 9px 9px 0 0; background: color-mix(in srgb, var(--bg-panel) 72%, var(--bg-desk)); box-shadow: 0 0 0 1px var(--soft); inset: 0 9px auto; opacity: 0; transition: transform var(--move) var(--ease), opacity var(--base); }
+.pile::after { inset-inline: 18px; background: color-mix(in srgb, var(--bg-panel) 45%, var(--bg-desk)); z-index: -1; } .desk { isolation: isolate; }
+.pile[data-under="1"]::before, .pile[data-under="2"]::before { transform: translateY(-6px); opacity: 1; } .pile[data-under="2"]::after { transform: translateY(-11px); opacity: 1; }
+.sheet { position: relative; background: var(--bg-panel); border-radius: 10px; box-shadow: var(--sheet-shadow); padding: 18px 30px 30px; min-width: 0; color: var(--pencil); grid-area: 1 / 1; container: sheet / inline-size; }
+.sheet.inked { color: var(--ink); }
+.sheet .hd { display: flex; align-items: center; gap: 10px; min-height: 28px; color: var(--text-secondary); font-size: 13px; margin: 0 -6px 0 -8px; }
+.hd .grow { flex: 1; min-width: 0; } .hd .why { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.drafts { display: flex; align-items: center; } .drafts button { height: 26px; border-radius: 5px; min-width: 24px; display: grid; place-items: center; transition: background-color var(--fast); } .drafts button:hover:not(:disabled) { background: var(--bg-hover); } .drafts .which { padding: 0 6px; color: var(--text-main); font-weight: 500; } .drafts svg { width: 14px; height: 14px; } .drafts button:disabled { opacity: .35; }
+.tog { height: 26px; padding: 0 8px; border-radius: 5px; display: flex; gap: 6px; align-items: center; } .tog { transition: background-color var(--fast); } .tog:hover, .tog[data-a="beats"][aria-pressed="true"] { background: var(--bg-hover); } .tog i { width: 14px; height: 14px; border-radius: 3px; background: transparent; box-shadow: inset 0 0 0 1px var(--outline-2); transition: background-color var(--fast); } .tog[aria-pressed="true"] i { background: var(--changed); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 55%, transparent); }
+.say { color: var(--text-main); margin: 8px 0 4px; } .say h2 { font: 600 19px/1.5 var(--font-display); } .say p { color: var(--text-secondary); max-width: 34em; margin-top: 4px; } .say .acts { display: flex; gap: 14px; margin-top: 6px; }
+.say.warn { display: flex; gap: 9px; margin: 8px 0 2px; line-height: 22px; } .say.warn svg { color: var(--warn); margin-top: 3px; } .say.warn p { margin: 0; color: var(--text-main); } .say.warn .lnk { min-height: 22px; }
+
+/* 一条一条：左边勾，名字一列，说明一列 */
+.gh { font: 600 13px var(--font-ui); color: var(--text-muted); padding: 22px 0 4px 28px; } .gh + .row { padding-top: 5px; }
+.row { display: grid; grid-template-columns: 28px 122px minmax(0, 1fr) 56px; padding: 8px 0; font: 15px/26px var(--font-display); position: relative; background: var(--bg-panel); }
+.row.seq { grid-template-columns: 28px minmax(0, 1fr) 56px; } .row.chap { grid-template-columns: 28px 122px minmax(0, 1fr) 56px; }
+.ck { display: grid; width: 24px; height: 26px; place-items: center start; cursor: pointer; transition: opacity var(--base); position: relative; } .ck input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.ck span { width: 16px; height: 16px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--outline-2); display: grid; place-items: center; background: var(--bg-input); transition: box-shadow var(--fast); } .ck:hover span { box-shadow: inset 0 0 0 1px var(--text-muted); } .ck input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ck svg { width: 15px; height: 15px; color: var(--text-main); stroke-width: 2.4; } .ck path { stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset var(--move) var(--ease); } .ck input:checked + span path { stroke-dashoffset: 0; }
+.nm { font-weight: 600; font-size: 16px; min-width: 0; padding-right: 12px; }
+.ed { border-radius: 4px; margin: 0 -5px; padding: 0 5px; cursor: text; transition: background-color var(--fast), color var(--move); overflow-wrap: anywhere; } .ed:hover { background: color-mix(in srgb, var(--text-main) 5%, transparent); } .ed:focus { display: block; background: var(--bg-input); outline: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 75%, transparent); color: var(--ink); }
+.ed.mine { font-family: var(--font-hand); color: var(--ink); font-size: 1.1em; font-weight: 400; } .ed:empty::before { content: attr(data-ph); color: var(--text-muted); }
+.ed.diff, .diff { background: var(--changed); box-decoration-break: clone; border-radius: 3px; }
+.beat { font-weight: 600; } .sub { font-size: 14.5px; margin-top: 1px; }
+.rel { font: 13px/22px var(--font-ui); margin-top: 3px; display: grid; grid-template-columns: max-content 1fr; column-gap: 10px; } .rel dt { font-weight: 500; }
+.who { font: 13px/26px var(--font-ui); display: flex; flex-wrap: wrap; gap: 0 8px; align-content: flex-start; padding-right: 12px; }
+.ra { display: flex; justify-content: flex-end; align-items: flex-start; gap: 2px; color: var(--text-muted); } .ra button { width: 26px; height: 26px; border-radius: 5px; display: grid; place-items: center; transition: background-color var(--fast), opacity var(--fast); } .ra button:hover { background: var(--bg-hover); color: var(--text-main); } .ra svg { width: 15px; height: 15px; transition: rotate var(--move) var(--ease); } .ra [aria-expanded="true"] svg { rotate: 180deg; }
+.ra .undo { visibility: hidden; opacity: 0; } .row.dirty .undo { visibility: visible; opacity: 1; } .ra .grip { cursor: grab; touch-action: none; } .row.drag { z-index: 3; box-shadow: var(--pop-shadow); border-radius: 8px; } .row.drag .grip { cursor: grabbing; }
+.ex { display: grid; grid-template-rows: minmax(0, 1fr); transition: grid-template-rows var(--move) var(--ease), opacity var(--fast); } .ex > div { min-height: 0; overflow: hidden; } .ex.shut { grid-template-rows: minmax(0, 0fr); opacity: 0; } .ex.shut > div { visibility: hidden; transition: visibility 0s var(--move); }
+.ex.pad > div { margin: 0 -6px; padding: 0 6px; }
+.full { font-size: 14.5px; padding: 5px 0 4px; max-width: 34em; }
+.row.off .nm .ed, .row.off .beat { text-decoration: line-through; text-decoration-color: var(--pencil-line); font-weight: 400; } .row.off { color: var(--text-muted); } .row.off .who { opacity: .6; }
+.clash { font: 13px/24px var(--font-ui); color: var(--warn); display: flex; flex-wrap: wrap; gap: 0 12px; } .clash b { font-weight: 500; }
+.qs { list-style: none; } .qc { display: flex; flex-wrap: wrap; gap: 0 22px; font-size: 14.5px; } .qc li { list-style: none; position: relative; } .qc li + li::before { content: "或"; font: 12px/26px var(--font-ui); color: var(--text-muted); position: absolute; left: -17px; }
+.cno { font-weight: 400; font-size: 13px; line-height: 20px; color: var(--text-muted); font-family: var(--font-ui); }
+/* 写进去：一行接一行由铅笔色变成墨色，去掉的那几条收走 */
+.sheet .tx, .sheet .ed, .sheet .row, .sheet .para { transition-property: color, background-color; transition-duration: 320ms, var(--fast); transition-delay: var(--d, 0ms), 0ms; }
+.inked .row, .inked .ed, .inked .ed.mine, .inked .tx { color: var(--ink); } .inked .ck, .inked .ra .undo, .inked .ra .grip { opacity: 0; visibility: hidden; transition: opacity var(--fast), visibility 0s var(--fast); } .inked .ed { pointer-events: none; } .inked .ed.diff, .inked .diff { background: transparent; }
+.inked.undone .row:not(.stay), .inked.undone .row:not(.stay) .tx, .inked.undone .para { color: var(--pencil); }
+.said { display: flex; gap: 8px; align-items: baseline; margin-top: 4px; color: var(--text-secondary); font-size: 13px; } .said .hand { font-size: 16px; }
+
+/* 正文 */
+.prose { max-width: 34em; margin: 18px auto 0; font: 17px/1.95 var(--font-display); } .prose h1 { font: 600 24px/1.5 var(--font-display); margin-bottom: 18px; } .prose p { text-indent: 2em; margin-bottom: .35em; text-align: justify; }
+.withbeats { display: grid; grid-template-columns: minmax(0, 1fr) 0; transition: grid-template-columns var(--layout) var(--ease); } .withbeats.on { grid-template-columns: minmax(0, 1fr) 196px; } .withbeats .prose { width: 100%; } .bl { overflow: hidden; } .bl ol { width: 176px; margin: 22px 0 0 20px; list-style: none; font: 13px/21px var(--font-display); color: var(--ink); position: sticky; top: 20px; opacity: 0; transition: opacity var(--base); } .on .bl ol { opacity: 1; } .bl li { margin-bottom: 11px; }
+
+/* 正在写：纸上一行行铅笔印 */
+.scrib { margin-top: 20px; display: grid; gap: 0; } .scrib svg { display: block; width: 100%; height: 27px; overflow: visible; } .scrib path { fill: none; stroke: var(--pencil-line); stroke-width: 1.15; stroke-linecap: round; stroke-linejoin: round; } .scrib.still { opacity: .5; transition: opacity var(--layout); }
+
+/* 动作条 */
+.bar { position: relative; min-height: 66px; padding: 10px 0 14px; display: flex; align-items: center; gap: 12px; } .bar .grow { flex: 1; min-width: 0; } .bar > .btn.g:first-child { margin-left: -10px; } .bar > .btn.g + .btn.g { margin-left: -8px; }
+.redo { flex: 1; min-width: 0; height: 40px; display: flex; align-items: center; background: var(--bg-input); border-radius: 9px; box-shadow: inset 0 0 0 1px var(--outline); padding: 0 5px 0 13px; transition: box-shadow var(--fast); } .redo:focus-within { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 75%, transparent); } .redo input { flex: 1; min-width: 0; border: 0; background: none; font: 16px var(--font-hand); color: var(--ink); outline: none; height: 100%; } .redo input::placeholder, .first textarea::placeholder, .starter input::placeholder { color: var(--text-muted); opacity: 1; font-family: var(--font-ui); font-size: 14px; }
+.sum { text-align: right; font-size: 12px; line-height: 17px; color: var(--text-secondary); min-width: 76px; white-space: nowrap; } .sum b { font-weight: 600; color: var(--text-main); } .sum .warnt { color: var(--warn); }
+.note { color: var(--text-secondary); font-size: 13px; display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; } .note .warnt { color: var(--warn); }
+
+/* 填想法：直接写在纸上 */
+.first { padding: clamp(34px, 9vh, 92px) 12px 20px; color: var(--text-main); max-width: 620px; margin-inline: auto; } .first label.q { font: 600 24px/1.5 var(--font-display); display: block; margin-bottom: 14px; }
+.first textarea { width: 100%; border: 0; background: none; resize: none; outline: none; font: 25px/1.7 var(--font-hand); color: var(--ink); padding: 0; display: block; field-sizing: content; min-height: 1.7em; caret-color: var(--accent); } .first textarea::placeholder { font-size: 18px; }
+.pl { height: 5px; position: relative; margin-top: 2px; } .pl .ln { position: absolute; inset: 0; }
+.blanks { margin-top: 34px; font: 16px/40px var(--font-display); color: var(--text-secondary); } .blanks input { border: 0; background: none; border-bottom: 1px solid var(--outline-2); outline: none; font: 17px/1.4 var(--font-hand); color: var(--ink); width: var(--w, 8em); padding: 0 4px 1px; margin: 0 2px 0 6px; border-radius: 0; transition: border-color var(--fast), width var(--move) var(--ease); } .blanks input:focus { border-color: var(--accent); box-shadow: 0 1px 0 var(--accent); } .blanks span { white-space: nowrap; }
+
+/* 扉页：写完了 */
+.titlepage { text-align: center; padding: clamp(22px, 6vh, 62px) 0 10px; color: var(--ink); } .titlepage h1 { font: 600 38px/1.3 var(--font-display); letter-spacing: .12em; margin-right: -.12em; } .titlepage .hand { font-size: 19px; margin-top: 12px; }
+.toc { max-width: 520px; margin: clamp(26px, 6vh, 52px) auto 0; text-align: left; font: 16px/1.5 var(--font-display); } .toc button { display: flex; align-items: baseline; width: calc(100% + 20px); margin-inline: -10px; padding: 8px 10px; border-radius: 6px; transition: background-color var(--fast); } .toc button:hover { background: color-mix(in srgb, var(--text-main) 5%, transparent); } .toc u { flex: 1; margin: 0 12px; border-bottom: 1.5px dotted var(--outline-2); text-decoration: none; translate: 0 -4px; } .toc small { font: 13px var(--font-ui); color: var(--text-secondary); }
+
+/* 入口：一张可以直接写字的散页；不显眼的只是一行字 */
+.view { container: view / inline-size; } .empty { display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; padding: 20px; height: 100%; } .empty h3 { font: 600 16px var(--font-ui); } .empty .acts { display: flex; gap: 10px; align-items: center; }
+.quiet svg { width: 14px; height: 14px; } .quiet { color: var(--text-muted); font-size: 13px; height: 28px; padding: 0 8px; border-radius: 6px; transition: color var(--fast), background-color var(--fast); display: inline-flex; align-items: center; gap: 6px; } .quiet:hover { color: var(--accent-text); background: color-mix(in srgb, var(--text-main) 5%, transparent); }
+.starter { width: min(520px, 100cqw - 40px); text-align: left; background: var(--bg-panel); border-radius: 10px; box-shadow: var(--sheet-shadow); padding: 20px 24px 18px; } .starter h3 { font: 600 17px var(--font-display); margin-bottom: 8px; } .starter .w { display: flex; gap: 12px; align-items: flex-end; } .starter .f { flex: 1; min-width: 0; } .starter input { width: 100%; border: 0; background: none; outline: none; font: 20px/36px var(--font-hand); height: 36px; padding: 0; color: var(--ink); } .starter.bare { background: none; box-shadow: none; padding: 0; }
+.starter.go { display: flex; align-items: center; gap: 16px; } .starter.go h3 { margin: 0; } .starter.go div { flex: 1; } .starter.go p { color: var(--text-secondary); font-size: 13px; }
+
+/* 章节编排与设定、正文 */
+.board { display: grid; grid-template-rows: 42px minmax(0, 1fr); min-height: 0; } .board .tb { display: flex; align-items: center; gap: 14px; padding: 0 14px; background: var(--bg-sidebar); font-size: 13px; white-space: nowrap; } .board .tb b { font-weight: 600; } .board .tb .sp { flex: 1; } .board .tb svg { color: var(--text-muted); }
+.cols { display: flex; gap: 14px; padding: 14px 16px; overflow-x: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text-main) 20%, transparent) transparent; } .cl { width: 290px; flex: none; border-radius: 10px; background: color-mix(in srgb, var(--bg-sidebar) 70%, var(--bg-desk)); display: flex; flex-direction: column; min-height: 0; box-shadow: 0 0 0 1px var(--soft); } .cl.cur { box-shadow: 0 0 0 1px var(--outline-2); } .cl h3 { font: 600 15px var(--font-display); padding: 12px 12px 10px; display: flex; gap: 7px; align-items: baseline; } .cl h3 small { font: 12px var(--font-ui); color: var(--text-muted); } .cl h3 .t { flex: 1; border-radius: 4px; } .cl h3 button.t:hover { color: var(--accent-text); } .cl .cs { padding: 2px 8px 10px; flex: 1; min-height: 0; } .bt { background: var(--bg-panel); border-radius: 8px; padding: 8px 14px; margin-bottom: 10px; font: 14px/21px var(--font-display); box-shadow: 0 0 0 1px var(--soft); } .bt small { font: 12px/20px var(--font-ui); color: var(--text-muted); display: block; } .fillrow { flex: 1; min-width: 300px; display: grid; place-items: center; }
+.paper { background: var(--bg-panel); min-height: 0; } .paper .in { width: min(34em, 100% - 60px); font-size: 17px; margin: 0 auto; padding: 46px 0 120px; } .paper h1 { font: 600 24px/1.5 var(--font-display); margin-bottom: 20px; } .write { font: 17px/1.95 var(--font-display); min-height: 2em; outline: none; } .write p { text-indent: 2em; margin-bottom: .35em; text-align: justify; } .write.blank { position: relative; } .write.blank::before { content: "从这里写起"; color: var(--text-muted); position: absolute; pointer-events: none; }
+.offer { margin-top: 30px; transition: opacity var(--base); font-size: 14px; } .offer.gone { opacity: 0; visibility: hidden; } .offer .quiet { margin-left: -8px; }
+.lib { background: var(--bg-panel); min-height: 0; } .lib .in { width: min(720px, 100% - 60px); margin: 0 auto; padding: 18px 0 50px; color: var(--ink); } .lib .row { grid-template-columns: 112px minmax(0, 1fr); border-radius: 8px; padding-inline: 10px; margin-inline: -10px; background: none; } .lib .gh { padding-left: 0; }
+.slip { position: absolute; left: 50%; translate: -50%; bottom: 18px; background: var(--bg-panel); border-radius: 10px; box-shadow: var(--pop-shadow); display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 16px; white-space: nowrap; font-size: 13px; } .slip b { font-weight: 500; margin-right: 10px; }
+
+/* 对话 */
+.chat { display: grid; grid-template-columns: minmax(0, 1fr) 47px; } .chat .c { display: grid; grid-template-rows: 48px minmax(0, 1fr) auto; min-height: 0; } .chat .c > h2 { font-size: 14px; font-weight: 400; display: flex; gap: 6px; align-items: center; justify-content: center; } .chat .rail { border-left: 1px solid var(--soft); margin: 12px 0; padding-top: 0; }
+.log { padding: 6px 12px 14px; display: flex; flex-direction: column; gap: 14px; } .log .me { align-self: flex-end; max-width: 86%; background: color-mix(in srgb, var(--text-main) 7%, transparent); border-radius: 10px; padding: 7px 12px; } .log .ai { line-height: 1.65; } .log .tip { font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; justify-content: center; }
+.kard { background: var(--bg-panel); border-radius: 10px; box-shadow: 0 0 0 1px var(--soft), 0 1px 3px rgb(53 47 39 / .05); padding: 12px 12px 10px 14px; margin-top: 9px; } .kard .four { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; margin-right: 2px; } .kard .four .ln { position: relative; height: 5px; } .kard h3 { font: 600 15px/22px var(--font-display); margin-top: 8px; } .kard .k { display: flex; align-items: flex-end; gap: 10px; } .kard .k > div { flex: 1; min-width: 0; } .kard .k small { font-size: 12px; color: var(--text-secondary); display: block; line-height: 18px; } .kard .k small.warnt { color: var(--warn); } .kard .k small.bad { color: var(--danger); } .kard .hand { margin-top: 2px; font-size: 15px; } .kard .ft { display: flex; gap: 4px; margin: 6px 0 0 -8px; }
+.hello { text-align: center; align-self: center; margin: auto 0; } .hello i { width: 40px; height: 40px; border-radius: 9px; background: var(--bg-panel); display: grid; place-items: center; margin: 0 auto 10px; box-shadow: 0 0 0 1px var(--soft); color: var(--accent-text); } .hello b { font-weight: 600; } .hello p { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.cmp { margin: 0 12px 12px; background: var(--bg-desk); border-radius: 10px; box-shadow: inset 0 0 0 1px var(--soft); padding: 9px 10px 8px 12px; } .cmp textarea { width: 100%; border: 0; background: none; resize: none; outline: none; font: 14px/21px var(--font-ui); color: var(--text-main); height: 42px; padding: 0; display: block; } .cmp textarea::placeholder { color: var(--text-muted); } .cmp:focus-within { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent); } .cmp .f { display: flex; align-items: center; gap: 14px; color: var(--text-muted); } .cmp .f span { margin-left: auto; font-size: 12px; } .cmp .send { width: 28px; height: 28px; border-radius: 6px; background: var(--accent); color: var(--text-inverse); display: grid; place-items: center; transition: opacity var(--fast); } .cmp .send:disabled { opacity: .45; }
+.nomodel { margin: 0 12px 8px; background: var(--bg-input); border-radius: 10px; box-shadow: 0 0 0 1px var(--soft), 0 2px 8px rgb(53 47 39 / .08); padding: 12px 14px; display: flex; gap: 10px; } .nomodel svg { color: var(--warn); margin-top: 3px; } .nomodel p { font-size: 12px; color: var(--text-secondary); margin: 2px 0 8px; line-height: 18px; }
+
+/* 状态栏、浮层、提示、评审控制 */
+.stat { display: flex; align-items: center; padding: 0 16px 4px; gap: 10px; font-size: 12px; color: var(--text-secondary); position: relative; } .stat .sp { flex: 1; } .stat button.st { height: 22px; padding: 0 6px; border-radius: 5px; display: flex; gap: 5px; align-items: center; } .stat button.st:hover { background: color-mix(in srgb, var(--text-main) 7%, transparent); } .stat svg { width: 13px; height: 13px; } .stat .w { color: var(--warn); }
+.bench { position: absolute; left: 50%; translate: -50%; top: 0; display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 4px 0 10px; border-radius: 7px; background: #35312b; color: #e9e2d4; white-space: nowrap; } .bench select { background: #4a453d; border: 0; border-radius: 4px; height: 20px; font-size: 12px; padding: 0 4px; color: #f5efe2; max-width: 170px; } .bench button { height: 20px; padding: 0 7px; border-radius: 4px; background: #4a453d; } .bench button:hover { background: #5a5449; } .bench button:disabled { opacity: .4; } .bench b { font-weight: 400; opacity: .7; }
+.pop { position: fixed; z-index: 50; background: var(--bg-panel); border-radius: 9px; box-shadow: var(--pop-shadow); padding: 5px; min-width: 200px; max-width: 360px; transform-origin: var(--ox, 0) var(--oy, 0); animation: popin var(--fast) var(--ease); } .pop.out { opacity: 0; transform: scale(.97); transition: opacity var(--fast), transform var(--fast); pointer-events: none; } @keyframes popin { from { opacity: 0; transform: scale(.96); } }
+.mi { width: 100%; min-height: 30px; border-radius: 6px; padding: 4px 10px; display: flex; align-items: center; gap: 10px; } .mi:hover, .mi:focus-visible { background: color-mix(in srgb, var(--text-main) 9%, transparent); outline: none; } .mi small { color: var(--text-muted); font-size: 12px; margin-left: auto; } .mi.dr { align-items: baseline; } .mi.dr .hand { font-size: 15px; flex: 1; } .mi .tk { width: 15px; align-self: center; visibility: hidden; } .mi[aria-checked="true"] .tk { visibility: visible; } .pop hr { border: 0; height: 1px; background: var(--soft); margin: 5px 10px; } .pop .pd { padding: 9px 11px; } .pop .pd p { max-width: 24em; } .pop .acts { display: flex; justify-content: flex-end; gap: 6px; margin-top: 12px; } .pop table { border-spacing: 0; font-size: 13px; width: 100%; } .pop td { padding: 3px 0; } .pop td + td { padding-left: 18px; text-align: right; color: var(--text-secondary); } .pop .raw { font: 12px/18px ui-monospace, Menlo, Consolas, monospace; color: var(--text-secondary); overflow-wrap: anywhere; max-width: 320px; } .pop dl.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 13px; line-height: 22px; } .pop dt { color: var(--text-muted); }
+.toast { position: fixed; right: 372px; bottom: 44px; z-index: 40; background: var(--bg-panel); border-radius: 10px; box-shadow: var(--pop-shadow); padding: 10px 10px 10px 16px; display: flex; align-items: center; gap: 16px; }
+@container sheet (max-width: 600px) { .row { grid-template-columns: 28px 92px minmax(0, 1fr) 54px; } .row.chap { grid-template-columns: 28px 92px minmax(0, 1fr) 54px; } .lib .row { grid-template-columns: 92px minmax(0, 1fr); } .withbeats.on { grid-template-columns: minmax(0, 1fr) 158px; } .bl ol { width: 134px; margin-left: 24px; } }
+@media (max-width: 1500px) { .sheet { padding-inline: 24px; } .bar { gap: 10px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; transition-delay: 0s !important; } .ln[data-s="draw"] svg { animation: none; clip-path: inset(0 46% 0 0); } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-arrow-up" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m5 12l7-7l7 7m-7 7V5"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.268 21a2 2 0 0 0 3.464 0m-10.47-5.674A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></symbol><symbol id="i-book-open" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 7v14m-9-3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4a4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3a3 3 0 0 0-3-3z"/></symbol><symbol id="i-bookmark" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2m16 0h2m-7-1v2m-6-2v2"/></g></symbol><symbol id="i-chart-column" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3v16a2 2 0 0 0 2 2h16m-3-4V9m-5 8V5M8 17v-3"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 6L9 17l-5-5"/></symbol><symbol id="i-chevron-down" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m6 9l6 6l6-6"/></symbol><symbol id="i-chevron-left" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m15 18l-6-6l6-6"/></symbol><symbol id="i-chevron-right" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m9 18l6-6l-6-6"/></symbol><symbol id="i-circle-alert" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></g></symbol><symbol id="i-circle-question-mark" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3m.08 4h.01"/></g></symbol><symbol id="i-columns-3" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18m6-18v18"/></g></symbol><symbol id="i-ellipsis" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></g></symbol><symbol id="i-eye-off" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575a1 1 0 0 1 0 .696a10.8 10.8 0 0 1-1.444 2.49m-6.41-.679a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151a1 1 0 0 1 0-.696a10.75 10.75 0 0 1 4.446-5.143M2 2l20 20"/></g></symbol><symbol id="i-feather" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1zM16 8L2 22m15.5-7H9"/></symbol><symbol id="i-file-text" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10 9H8m8 4H8m8 4H8"/></g></symbol><symbol id="i-folder-kanban" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2m4-10v4m4-4v2m4-2v6"/></symbol><symbol id="i-grip-vertical" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="9" cy="12" r="1"/><circle cx="9" cy="5" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="19" r="1"/></g></symbol><symbol id="i-history" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9a9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5m4-1v5l4 2"/></g></symbol><symbol id="i-list-tree" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M8 5h13m-8 7h8m-8 7h8M3 10a2 2 0 0 0 2 2h3"/><path d="M3 5v12a2 2 0 0 0 2 2h3"/></g></symbol><symbol id="i-maximize-2" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 3h6v6m0-6l-7 7M3 21l7-7m-1 7H3v-6"/></symbol><symbol id="i-messages-square" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2zm4-1a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1"/></symbol><symbol id="i-panel-bottom" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 15h18"/></g></symbol><symbol id="i-panel-left" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></g></symbol><symbol id="i-panel-right" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></g></symbol><symbol id="i-panel-right-close" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18M8 9l3 3l-3 3"/></g></symbol><symbol id="i-picture-in-picture-2" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4"/><rect width="10" height="7" x="12" y="13" rx="2"/></g></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14m-7-7v14"/></symbol><symbol id="i-redo-2" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="m15 14l5-5l-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></g></symbol><symbol id="i-scroll-text" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M15 12h-5m5-4h-5m9 9V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/></g></symbol><symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="m21 21l-4.34-4.34"/><circle cx="11" cy="11" r="8"/></g></symbol><symbol id="i-settings" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0a2.34 2.34 0 0 0 3.319 1.915a2.34 2.34 0 0 1 2.33 4.033a2.34 2.34 0 0 0 0 3.831a2.34 2.34 0 0 1-2.33 4.033a2.34 2.34 0 0 0-3.319 1.915a2.34 2.34 0 0 1-4.659 0a2.34 2.34 0 0 0-3.32-1.915a2.34 2.34 0 0 1-2.33-4.033a2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></g></symbol><symbol id="i-smile" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2s4-2 4-2M9 9h.01M15 9h.01"/></g></symbol><symbol id="i-sparkles" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594zM20 2v4m2-2h-4"/><circle cx="4" cy="20" r="2"/></g></symbol><symbol id="i-square" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" rx="2"/></symbol><symbol id="i-square-pen" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></g></symbol><symbol id="i-undo-2" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></g></symbol><symbol id="i-unplug" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m19 5l3-3M2 22l3-3m1.3 1.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6l-2.3 2.3a2.4 2.4 0 0 0 0 3.4Zm1.2-6.8L10 11m.5 5.5L13 14m-1-8l6 6l2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"/></symbol><symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></g></symbol><symbol id="i-workflow" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></g></symbol><symbol id="i-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 6L6 18M6 6l12 12"/></symbol></svg>
+<div id="app">
+  <header class="top"><span class="logo"><svg class="i"><use href="#i-feather"/></svg>NeuroBook</span><button class="m"><svg class="i"><use href="#i-book-open"/></svg>星瑕<svg class="i"><use href="#i-chevron-down"/></svg></button><span class="sep"></span><button class="m" id="filem" data-a="file" aria-haspopup="menu" aria-expanded="false">文件</button><button class="m">编辑</button><button class="m">视图</button><button class="m">帮助</button><div class="find"><svg class="i"><use href="#i-search"/></svg><span>搜索命令</span><kbd>Ctrl+Shift+P</kbd></div><div class="r"><svg class="i"><use href="#i-panel-left"/></svg><svg class="i"><use href="#i-panel-bottom"/></svg><svg class="i"><use href="#i-panel-right"/></svg><span class="scene2"><span>场景</span><span class="on">IDE</span></span></div></header>
+  <div class="body">
+    <aside class="card side" aria-label="故事"><div class="rail"><i><svg class="i"><use href="#i-folder-kanban"/></svg></i><i class="on"><svg class="i"><use href="#i-book"/></svg></i><i><svg class="i"><use href="#i-list-tree"/></svg></i><span class="gap"></span><i><svg class="i"><use href="#i-chart-column"/></svg></i><i><svg class="i"><use href="#i-user"/></svg></i><i><svg class="i"><use href="#i-settings"/></svg></i></div>
+      <div class="tree"><h2><b>故事</b><svg class="i"><use href="#i-plus"/></svg><svg class="i"><use href="#i-picture-in-picture-2"/></svg><svg class="i"><use href="#i-maximize-2"/></svg></h2><nav class="nav"><button><svg class="i"><use href="#i-workflow"/></svg>因果网</button><button data-a="tab" data-t="board"><svg class="i"><use href="#i-columns-3"/></svg>章节编排</button><button><svg class="i"><use href="#i-bookmark"/></svg>伏笔账本</button><button><svg class="i"><use href="#i-eye-off"/></svg>谁知道什么</button><button><svg class="i"><use href="#i-circle-question-mark"/></svg>待定与约束</button></nav><div class="grp scroll" id="grp"></div></div></aside>
+    <main class="card main"><div class="tabs" id="tabs"></div><div class="view" id="view"></div></main>
+    <aside class="card chat" aria-label="对话"><div class="c"><h2><svg class="i"><use href="#i-feather"/></svg><span id="title2">新对话</span></h2><div class="log scroll" id="log" aria-live="polite"></div><div><div class="nomodel" id="nomodel" hidden><svg class="i"><use href="#i-unplug"/></svg><div><b style="font-weight:500">还没有可用的模型</b><p>先添加一个服务商（DeepSeek、OpenAI、本机的 Ollama 都行），再回来对话。</p><button class="btn p sm" data-a="setmodel">添加服务商</button></div></div><div class="cmp"><textarea id="msg" aria-label="跟助手说" placeholder="说一句"></textarea><div class="f"><svg class="i"><use href="#i-plus"/></svg><svg class="i"><use href="#i-smile"/></svg><svg class="i"><use href="#i-feather"/></svg><span>跟随默认</span><button class="send" disabled aria-label="发送"><svg class="i"><use href="#i-arrow-up"/></svg></button></div></div></div></div><div class="rail"><i class="on"><svg class="i"><use href="#i-messages-square"/></svg></i><i><svg class="i"><use href="#i-scroll-text"/></svg></i><i><svg class="i"><use href="#i-panel-right-close"/></svg></i><i><svg class="i"><use href="#i-square-pen"/></svg></i><span class="gap"></span><i><svg class="i"><use href="#i-bot"/></svg></i><i><svg class="i"><use href="#i-history"/></svg></i></div></aside>
+  </div>
+  <footer class="stat"><span>星瑕</span><span id="st"></span><div class="bench"><b>评审用</b><select id="scene" aria-label="画面"></select><select id="assist" aria-label="协助程度"><option value="manual">纯手搓</option><option value="light">轻量协作</option><option value="deep">深度共创</option></select><button id="skip">跳到写好</button><button id="again">重放</button><button id="theme">深色</button></div><span class="sp"></span><span>今日 0 字</span><svg class="i"><use href="#i-bell"/></svg><span>显示面板</span></footer>
+</div>
+<script>
+/* 样本：《星瑕》。每一段给两稿，第二稿对应作者写的那句要求；再重来时两稿轮着出。 */
+const IDEA = "性转成魔法少女的哥哥，想重新当好一个哥哥";
+
+const SEGS = [
+  { id: "world", name: "世界观与人物", accept: "写进设定库", done: "写进设定库了", next: "接着写大纲", start: "先写世界观与人物" },
+  { id: "outline", name: "大纲", accept: "写进章节编排", done: "写进章节编排了", next: "接着写第一章细纲" },
+  { id: "chapter", name: "第一章细纲", accept: "写进第一章细纲", done: "写进第一章细纲了", next: "接着写第一章正文" },
+  { id: "prose", name: "第一章正文", accept: "写进第一章", done: "写进第一章了", next: "打开第一章" },
+];
+
+const NOTES = ["妹妹再凶一点，别那么懂事", "第二章就让她把卡推回来", "少一点回忆，多留在家里", "早餐那段收短，让她摔门"];
+
+const WORLD_1 = {
+  entries: [
+    { id: "rift", kind: "世界观", name: "裂口", summary: "城市里会毫无预兆地裂开一道口子，里面爬出来的东西普通武器打不动，只有魔法少女能把它合上。", text: "裂口按大小分五级。一级像墙上的裂纹，有人在旁边站一会儿就会头疼；五级出现过一次，在星瑕六岁那年，半座城没了。合上裂口要耗魔法少女自己的时间，耗掉的部分不会回来，旁人看不出来，只有她们自己知道少了什么。", relations: [] },
+    { id: "filter", kind: "世界观", name: "认知滤镜", summary: "贴在身上的一层魔法，让别人看见你想让他们看见的样子。照镜子时对自己不起作用。", text: "滤镜撑不了一整天，日晒和疲劳都会让它变松。松了以后最先露出来的是头发的颜色，然后是声音。拍照拍得到滤镜，录像录不到。", relations: [] },
+    { id: "xingxia", kind: "人物", name: "星瑕", summary: "做了六年魔法少女，蓝星最强。本来是哥哥，觉醒那天变成了女孩，一直没敢告诉妹妹。", text: "十二岁觉醒，第一次出手就把时间往回拨了十一秒，救下星瑾。之后被官方带走，从最底层的巡逻做起。会打架，会谈判，会在十几种仪器面前撒谎，不会煎蛋。回家以后白天用滤镜扮成哥哥，晚上一个人在阳台读《如何做个好哥哥》。", relations: [["星瑾", "妹妹，不知道哥哥变成了姐姐"], ["彗", "唯一说得上话的朋友"]] },
+    { id: "xingjin", kind: "人物", name: "星瑾", summary: "星瑕的妹妹，十五岁。在亲戚家寄住了六年，学会了不开口要东西。", text: "成绩很好，房间很整齐，从不迟到。说话轻，拒绝人的时候先说谢谢。床底下有一个纸箱，装着六年里写了没寄出去的信。", relations: [["星瑕", "哥哥，六年没打过一个电话"]] },
+    { id: "hui", kind: "人物", name: "彗", summary: "星瑕在魔法少女部的同伴，会做以假乱真的魔偶，说话不绕弯。", text: "星瑕能从软禁里逃出来，靠的是她做的一具魔偶：会呼吸，会翻身，会在查房的时候含糊地应一声。她自己有三个姐姐，所以觉得星瑕问她怎么当哥哥这件事很好笑。", relations: [["星瑕", "嘴上嫌弃，随叫随到"]] },
+    { id: "aunt", kind: "人物", name: "刻薄的亲戚", summary: "姨妈和姨父。收了官方的安置费，把阳台隔出来给星瑾住。", text: "不打不骂，只是每个月会把水电费算给星瑾听。安置费的数目他们从没提过，星瑾是自己在抽屉里看见的。", relations: [["星瑾", "寄住了六年的外甥女"]] },
+    { id: "board", kind: "组织", name: "对策委员会", summary: "管裂口，也管魔法少女。灾难一平息，就开始嫌她们碍事。", text: "下设魔法少女部。承诺过替星瑕照顾妹妹，承诺写在一张没有编号的纸上。裂口连续两年没有超过二级以后，委员会给星瑕安了一条莫须有的罪名。", relations: [["星瑕", "对外仍说她在岗，私下在找她"]] },
+    { id: "house", kind: "地点", name: "星家老房子", summary: "父母留下的两层小楼，阳台正对着当年那道五级裂口的旧址。", text: "空了六年，水电是星瑕回来以后才接上的。钥匙一直在门口第二个花盆底下。旧址现在是一片草坪，晚上没有人去。", relations: [] },
+  ],
+  open: [
+    { id: "parents", q: "父母是真的死了吗", c: ["死了", "困在那道五级裂口里", "委员会知道，但没有说"] },
+    { id: "when", q: "星瑾什么时候知道真相", c: ["第一卷结尾", "她早就猜到了，在等哥哥自己开口"] },
+  ],
+};
+const WORLD_2 = {
+  entries: WORLD_1.entries.map((e) => ({
+    xingjin: { ...e, summary: "星瑕的妹妹，十五岁。寄住了六年，谁的脸色都不看，尤其是哥哥的。", text: "成绩很好，和三个班主任吵过架。不接受道歉，会把你送的东西原样放回你门口。床底下有一个纸箱，装着六年里写了没寄出去的信，最上面那封只有两个字：骗子。" },
+    aunt: { ...e, summary: "姨妈和姨父。收了官方的安置费，又怕星瑾，阳台那间房从来不敢进。" },
+  }[e.id] || e)),
+  open: WORLD_1.open,
+};
+
+const OUTLINE_1 = {
+  arc: [
+    { id: "a1", text: "星瑕逃回家，扮成原来那个哥哥", desc: "六年没见，妹妹长大了，屋子空了。他只想把欠下的日子一顿一顿饭地补回来。" },
+    { id: "a2", text: "每一次示好都撞在妹妹的墙上", desc: "钱、蛋糕、接送，都是书上教的。星瑾一样也不要，只问一句：那几年你在哪儿。" },
+    { id: "a3", text: "裂口在学校上空打开，滤镜当场散了", desc: "救人就会暴露，不救就不是他。他当着全校的面把口子合上，星瑾站在人群最前面。" },
+    { id: "a4", text: "星瑾翻出委员会的安置协议", desc: "她发现哥哥不是不联系，是每一封信都被扣下了。生了六年的气忽然不知道该放在哪儿。" },
+    { id: "a5", text: "两个人一起去旧址，找父母留下的东西", desc: "这回她走在前面。星瑕不用再演哥哥，也不急着当姐姐。" },
+  ],
+  chapters: [
+    { id: "c1", title: "好哥哥真难当", text: "星瑕回家后的第一顿早餐，妹妹不吃煎蛋，他也不知道自己哪里错了。" },
+    { id: "c2", title: "用钱说话", text: "给星瑾一万零花钱、订她小时候最喜欢的蛋糕；星瑾问了一句，他答不上来。" },
+    { id: "c3", title: "那几年", text: "这一次星瑕没拿出卡，先说了那几年的事，只说了一半。" },
+  ],
+};
+const OUTLINE_2 = {
+  arc: OUTLINE_1.arc.map((b) => (b.id === "a2" ? { ...b, text: "星瑾把卡推回来，连蛋糕一起放回他门口", desc: "她不闹，也不躲。她把他买的每一样东西都原样退回来，附一张手写的清单。" } : b)),
+  chapters: OUTLINE_1.chapters.map((c) => (c.id === "c2" ? { ...c, text: "星瑕办了张卡，存进两万；星瑾把卡推回来：你走的那几年，一个电话都没有。" } : c)),
+};
+
+const CHAPTER_1 = {
+  beats: [
+    { id: "b1", text: "被软禁，靠彗做的魔偶逃脱", desc: "用几句话带过。重点是他逃出来以后第一个想到的地方是家。", present: ["星瑕", "彗"] },
+    { id: "b2", text: "早餐，星瑾不吃煎蛋", desc: "星瑕煎糊了两个蛋。他说你小时候最爱吃这个，星瑾说我说过我不吃。", present: ["星瑕", "星瑾"] },
+    { id: "b3", text: "星瑾出门上学，门关得很轻", desc: "她只留下一句在姨妈家都是自己弄的。星瑕把两个蛋都吃了。", present: ["星瑕", "星瑾"] },
+    { id: "b4", text: "在阳台读《如何做个好哥哥》", desc: "第二章叫倾听。他画了线，才想起人已经出门了。", present: ["星瑕"] },
+    { id: "b5", text: "问彗怎么做一个好哥哥", desc: "彗反问他：是要做好哥哥，还是做好姐姐。", present: ["星瑕", "彗"] },
+    { id: "b6", text: "滤镜散开，镜子里是银白长发的女孩", desc: "到这里读者才看见她真正的样子。从这一句起，称呼从他变成她。", present: ["星瑕"] },
+  ],
+};
+const CHAPTER_2 = {
+  beats: CHAPTER_1.beats.map((b) => ({
+    b1: { ...b, desc: "不单独写，拆成早餐桌上想起的两句话。开头就在厨房里。" },
+    b3: { ...b, text: "星瑾出门上学，把门摔上", desc: "她撂下一句在姨妈家都是自己弄的。星瑕把两个蛋都吃了。" },
+  }[b.id] || b)),
+};
+
+const PROSE_1 = [
+  "煎蛋糊了一面。",
+  "星瑕把糊的那面朝下，放进妹妹的盘子，看了两秒，又换到自己这边。换完才发现，自己这个糊得更厉害。",
+  "他对付过从裂口里爬出来的东西，三层楼高，没有脸。那一次只用了四分钟。这两个蛋，他用了半个小时。",
+  "楼梯响了。星瑾背着书包下来，校服拉链拉到最顶上，头发扎得很紧。她看了一眼桌子，没有坐。",
+  "“早。”星瑕说。",
+  "“嗯。”",
+  "“我煎了蛋。”",
+  "“看见了。”",
+  "她走到冰箱前，拿了一盒牛奶，插上吸管，站着喝。星瑕想起《如何做个好哥哥》第一章第二节：一起吃早餐，是修复关系最自然的开始。书上没写对方站着的时候该怎么办。",
+  "“你小时候最爱吃这个。”他说。",
+  "“我说过我不吃煎蛋。”星瑾把吸管咬扁了，“上礼拜说的，你刚回来那天。”",
+  "星瑕张了张嘴。那天的每一件事他都记得：魔偶替他躺在委员会的床上，彗在电话里催他快走，老房子的钥匙在花盆底下，锈得转不动。他记得开门时妹妹的脸。他不记得煎蛋。",
+  "“那我明天做别的。”",
+  "“不用。”她把空盒子扔进垃圾桶，弯腰换鞋，“在姨妈家都是我自己弄的，弄了六年。”",
+  "门关上了，声音不大。",
+  "星瑕把两个蛋都吃了。然后他上楼，锁好房门，去阳台把那本书翻到第二章。书是在车站买的，封面上一对兄妹笑得很整齐。第二章的题目叫“倾听”。他用铅笔在下面画了一道线，画完才想起来，人都出门了，听谁的。",
+  "他给彗发消息：怎么做一个好哥哥。",
+  "彗回得很快：你问我？",
+  "过了一会儿又来一条：你先想清楚，是要做好哥哥，还是做好姐姐。",
+  "星瑕没有回。太阳已经晒到栏杆，认知滤镜一到这个时候就松，像一件穿了太久的衣服。他走回屋里，把它解开。",
+  "镜子里站着一个银白长发的女孩，嘴角还沾着一点煎蛋的焦边。",
+  "她抬手擦掉了。",
+];
+const PROSE_2 = PROSE_1.filter((_, i) => ![5, 9].includes(i)).map((p) => {
+  if (p.startsWith("“我说过我不吃")) return "“我不吃煎蛋。”星瑾把吸管咬扁了，“上礼拜说过，你刚回来那天。你没在听。”";
+  if (p.startsWith("“不用。”")) return "“不用。”她把空盒子砸进垃圾桶，弯腰换鞋，“在姨妈家都是我自己弄的，弄了六年。你那时候怎么不来煎蛋？”";
+  if (p.startsWith("门关上了")) return "门摔上了，墙上的挂钟跟着晃了一下。";
+  return p;
+});
+
+const DRAFTS = [[WORLD_1, WORLD_2], [OUTLINE_1, OUTLINE_2], [CHAPTER_1, CHAPTER_2], [{ paras: PROSE_1 }, { paras: PROSE_2 }]];
+const COST = [0.04, 0.03, 0.03, 0.08];
+
+/* 世界观留着不撤、又重新写一遍时，只补作品里没有的。 */
+const WORLD_MORE = [
+  { id: "yu", kind: "人物", name: "余老师", summary: "星瑾的班主任。六年里每次家长会都给星瑾的座位旁边留一把空椅子。", text: "教语文，三十出头。知道星瑾寄住在亲戚家，从不当着别人提。收到过委员会的一封信，要她别再打听那个哥哥。", relations: [["星瑾", "话最少、作业最整齐的学生"]] },
+  { id: "bakery", kind: "地点", name: "北街面包店", summary: "星瑾小时候每周五去的店，换过一次招牌，老板还认得她。", text: "奶油蛋糕只在周五做。星瑕去订的时候报了六年前的名字，老板愣了一下，说那款早就不做了，又说可以再做一次。", relations: [] },
+  { id: "tower", kind: "世界观", name: "警报塔", summary: "裂口出现前半分钟会响。响起来的时候，全城只有魔法少女往外走。", text: "塔声分三种，长鸣是撤离，短鸣是关门，断续的那一种从来没有响过，也没有人讲得清它是什么意思。", relations: [] },
+];
+/* 作者自己已经在第一章里写过的字。 */
+const PROSE_MINE = ["星瑾出门的时候没有回头。", "他站在窗边数到第七个路口，才想起自己已经不是能随便跟上去的那个人了。"];
+
+/* 原型逻辑。S 是一次开书现在的样子；分块重画，块里的勾选、改字直接改 DOM，过渡才接得上。 */
+const $ = (q, el = document) => el.querySelector(q);
+const $$ = (q, el = document) => [...el.querySelectorAll(q)];
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ic = (n, t = "") => `<svg class="i" aria-hidden="true">${t ? `<title>${t}</title>` : ""}<use href="#i-${n}"/></svg>`;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const css = (n) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(n));
+const EASE = "cubic-bezier(.23, 1, .32, 1)";
+const money = (n) => "¥" + n.toFixed(2);
+
+const fresh = (o = {}) => ({
+  phase: "idea", seg: 0, view: null, idea: { text: "", genre: "", tone: "", avoid: "" },
+  drafts: [[], [], [], []], cur: [0, 0, 0, 0], receipts: [null, null, null, null], undone: [null, null, null, null],
+  problem: null, model: true, hold: false, marks: true, beats: false, elapsed: 0, shown: new Set(),
+  tabs: ["open"], active: "open", base: { entries: [], chapters: [] }, proseTouched: false, slip: false, ch: 0, focusEntry: null, log: [], linked: false, toast: null, ...o,
+});
+let S = fresh();
+const UI = { assist: "light", theme: "light" };
+let timer = 0, clock = 0;
+
+/* ---------- 数据 ---------- */
+function makeDraft(seg, note = "") {
+  const n = S.drafts[seg].length + 1, v = (n - 1) % 2, src = DRAFTS[seg][v];
+  const keep = (a, f) => a.map((x) => ({ ...x, on: true, o: Object.fromEntries(f.map((k) => [k, x[k]])) }));
+  const d = { n, note, time: "刚才" };
+  if (seg === 0) { const have = new Set(book().entries.map((e) => e.name)), rest = src.entries.filter((e) => !have.has(e.name)); d.entries = keep(rest.length ? rest : WORLD_MORE, ["name", "summary"]); d.open = keep(src.open, []); }
+  if (seg === 1) { d.arc = keep(src.arc, ["text", "desc"]); d.chapters = keep(src.chapters, ["title", "text"]); }
+  if (seg === 2) d.beats = keep(src.beats, ["text", "desc"]);
+  if (seg === 3) d.paras = src.paras;
+  S.drafts[seg].push(d); S.cur[seg] = n - 1;
+  return d;
+}
+const draftOf = (seg) => S.drafts[seg][S.cur[seg]];
+const prevOf = (seg) => S.drafts[seg][S.cur[seg] - 1];
+const fieldDirty = (x) => Object.keys(x.o || {}).some((k) => x[k] !== x.o[k]);
+const words = (p) => p.join("").length;
+const taken = (x) => x.on && book(1).entries.some((e) => e.name === x.name.trim());
+
+/* 作品里现在有什么：原有的，加上从第 from 段起写进去、没撤销的。章里的字挂在章上，另建的一章接在最后。 */
+function book(from = 0) {
+  const B = S.base, R = S.receipts, live = (i) => i >= from && R[i] && !S.undone[i];
+  const b = { entries: [...B.entries], open: [...(B.open || [])], arc: [...(B.arc || [])], chapters: B.chapters.map((c) => ({ ...c, beats: [...(c.beats || [])] })) };
+  const ch = (i, title) => (b.chapters[i] ??= { title, beats: [] });
+  const u0 = from <= 0 && S.undone[0], u1 = from <= 1 && S.undone[1], u3 = from <= 3 && S.undone[3];
+  if (live(0)) { b.entries.push(...R[0].entries); b.open.push(...R[0].open); } else if (u0?.names) b.entries.push(...R[0].entries.filter((e) => u0.names.includes(e.name)));
+  if (live(1)) { b.arc.push(...R[1].arc); R[1].chapters.forEach((c, i) => { const x = ch(i, c.title); if (!(i === 0 && (live(2) || x.taken))) x.beats.push({ text: c.text, desc: "" }); }); } else if (u1?.keep) ch(0, R[1].chapters[0].title);
+  if (live(2)) ch(0, chapterTitle()).beats.push(...R[2].beats);
+  if (live(3) || u3?.keep) { if (R[3].fresh) b.chapters.push({ title: R[3].fresh, beats: [], prose: R[3].paras }); else ch(0, chapterTitle()).prose = R[3].paras; }
+  b.arc = b.arc.filter((x, i, a) => a.findIndex((y) => y.text === x.text) === i);
+  return b;
+}
+/* 从第 i 段重新写：这一段和后面各段已经写进作品的，从此算作品里原有的。 */
+function settleInto(i) { const b = book(i); if (b.chapters[0]) b.chapters[0].taken = i === 2 && !!S.receipts[2] && !S.undone[2]; return b; }
+const NO = ["一", "二", "三", "四", "五", "六", "七"];
+function receiptText(seg) {
+  const r = S.receipts[seg];
+  if (seg === 0) return `${r.entries.length} 条设定${r.open.length ? `，${r.open.length} 件待定` : ""}`;
+  if (seg === 1) return `${r.built ? `建了 ${r.built} 章，` : ""}写下 ${r.arc.length + 3} 拍`;
+  if (seg === 2) return `${r.beats.length} 拍`;
+  return `${words(r.paras)} 字${r.fresh ? `，写在新建的第${NO[r.at4]}章` : ""}`;
+}
+const spent = () => S.drafts.reduce((a, d, i) => a + d.length * COST[i], 0) + (S.phase === "failed" ? 0.01 : 0);
+const stateWord = () => S.phase === "written" && S.undone[S.seg] ? "撤销了" : ({ idea: "还没开始", writing: "正在写", review: "等你看", stopped: "停下了", interrupted: "没做完", failed: "没写成", old: "没做完", written: "写进去了", done: "写完了" }[S.phase]);
+const unfinished = () => ["writing", "review", "stopped", "interrupted", "failed", "old", "written"].includes(S.phase);
+
+/* ---------- 铅笔线与铅笔印 ---------- */
+const rnd = (s) => () => ((s = (s * 16807) % 2147483647) / 2147483647);
+function pencilLine(seed) {
+  const r = rnd(seed * 97 + 13), one = (y) => { let d = `M0 ${y}`; for (let x = 8; x <= 200; x += 8) d += ` L${x} ${(y + (r() - .5) * 1.1).toFixed(2)}`; return `<path d="${d}" opacity="${.55 + r() * .3}"/>`; };
+  return `<svg viewBox="0 0 200 5" preserveAspectRatio="none" aria-hidden="true">${one(2.1)}${one(2.9)}</svg>`;
+}
+const line = (i, s) => `<span class="ln" data-s="${s}">${pencilLine(i + 1)}<u></u></span>`;
+function scribble(w, seed, parts) {
+  const r = rnd(seed * 131 + 7); let d = "";
+  for (const [a, b] of parts) {
+    let x = a * w; const end = b * w;
+    while (x < end - 12) {
+      const len = 12 + r() * 34; let y = 14; d += `M${x.toFixed(1)} ${y}`;
+      for (let k = 0; k < len && x < end; ) { const s = 2.6 + r() * 3.2, up = (r() < .18 ? 8 : 4.4) * (.6 + r() * .7); d += `q${(s * .3).toFixed(1)} ${(-up).toFixed(1)} ${s.toFixed(1)} ${((r() - .5) * 1.6).toFixed(1)}t${(s * .5).toFixed(1)} ${((r() - .5) * 2).toFixed(1)}`; k += s * 1.5; x += s * 1.5; }
+      x += 6 + r() * 4;
+    }
+  }
+  return `<svg viewBox="0 0 ${w} 27" preserveAspectRatio="none"><path d="${d}"/></svg>`;
+}
+const SHAPES = [
+  [[[.05, .13], [.23, .9]], [[.23, .62]], [], [[.05, .15], [.23, .92]], [[.23, .84]], [[.23, .46]], [], [[.05, .11], [.23, .88]], [[.23, .7]], [], [[.05, .18], [.23, .9]], [[.23, .52]]],
+  [[[.05, .52]], [[.05, .9]], [[.05, .38]], [], [[.05, .6]], [[.05, .86]], [], [[.05, .45]], [[.05, .9]], [[.05, .66]], [], [[.05, .5]], [[.05, .84]]],
+  [[[.05, .16], [.23, .6]], [[.23, .9]], [], [[.05, .2], [.23, .5]], [[.23, .88]], [[.23, .42]], [], [[.05, .12], [.23, .66]], [[.23, .84]], [], [[.05, .2], [.23, .55]], [[.23, .9]]],
+  [[[.06, .34]], [], [[.11, .95]], [[.05, .95]], [[.05, .62]], [[.11, .95]], [[.05, .8]], [[.11, .4]], [[.11, .95]], [[.05, .95]], [[.05, .52]], [[.11, .9]]],
+];
+let scribAnims = [];
+function runScribble(el, mode) {
+  scribAnims.forEach((a) => a.cancel()); scribAnims = [];
+  const rows = $$("svg", el), each = 620, total = rows.length * each + 1600;
+  rows.forEach((s, i) => {
+    if (mode === "half" || calm.matches) { s.style.clipPath = i < 4 ? "none" : i === 4 ? "inset(-9px 48% -9px 0)" : "inset(0 100% 0 0)"; return; }
+    const a = (i * each) / total, b = ((i + 1) * each) / total, z = "inset(-9px 100% -9px 0)", o = "inset(-9px 0 -9px 0)";
+    const t = (total - 500) / total;
+    scribAnims.push(s.animate([{ clipPath: z, opacity: 1, offset: 0 }, { clipPath: z, opacity: 1, offset: a }, { clipPath: o, opacity: 1, offset: b }, { clipPath: o, opacity: 1, offset: t }, { clipPath: o, opacity: 0, offset: 1 }], { duration: total, iterations: Infinity }));
+  });
+}
+
+/* ---------- 稿纸里的内容 ---------- */
+const marksOn = (seg) => S.marks && S.phase === "review" && S.view === null && !!prevOf(seg);
+function ed(x, key, o) {
+  const was = o.prev && o.prev[key] !== undefined && o.prev[key] !== x.o[key];
+  const cls = `ed ${o.cls || ""} ${x[key] !== x.o[key] ? "mine" : ""} ${was && o.marks ? "diff" : ""}`;
+  return o.ink ? `<span class="tx ${o.cls || ""} ${x[key] !== x.o[key] ? "" : ""}">${esc(x[key])}</span>` : `<span class="${cls}" contenteditable="plaintext-only" role="textbox" aria-label="${o.label}" data-k="${key}" data-ph="${o.label}" spellcheck="false">${esc(x[key])}</span>`;
+}
+const tick = (x, label, ink) => ink ? `<span class="ck"></span>` : `<label class="ck"><input type="checkbox" ${x.on ? "checked" : ""} aria-label="写进去：${esc(label)}"><span><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></label>`;
+const ex = (open, inner, cls = "") => `<div class="ex ${cls} ${open ? "" : "shut"}"><div>${inner}</div></div>`;
+const undoBtn = `<button class="undo" data-a="revert" title="还原这一条" aria-label="还原这一条">${ic("undo-2")}</button>`;
+const grip = `<button class="grip" data-a="grip" title="拖动调先后，也可以按上下键" aria-label="调先后，按上下键移动">${ic("grip-vertical")}</button>`;
+const KIND_NAME = { 世界观: "世界与规则", 人物: "人物", 组织: "组织", 地点: "地点" };
+
+function entryRow(x, seg, o) {
+  const prev = prevOf(seg)?.entries.find((e) => e.id === x.id)?.o, p = { prev, marks: o.marks, ink: o.ink };
+  const rel = x.relations.length ? `<dl class="rel">${x.relations.map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join("")}</dl>` : "";
+  return `<div class="row ${x.on ? "" : "off"} ${fieldDirty(x) ? "dirty" : ""} ${o.ink && S.undone[0]?.names?.includes(x.name) ? "stay" : ""}" data-l="entries" data-id="${x.id}">${tick(x, x.name, o.ink)}
+    <div class="nm">${ed(x, "name", { ...p, label: "名字" })}</div>
+    <div class="bd">${ex(x.on, `${ed(x, "summary", { ...p, label: "简介" })}${rel}${ex(x.full, `<p class="full">${esc(x.text)}</p>`, "fx")}`, "keepx pad")}${!o.ink && S.problem === "name" ? ex(taken(x), `<div class="clash"><span>设定库里已经有“<b>${esc(x.name)}</b>”</span><button class="lnk" data-a="rename">改个名字</button><button class="lnk" data-a="dropit">去掉这条</button></div>`, "cx") : ""}</div>
+    <div class="ra">${undoBtn}<button data-a="full" aria-expanded="${!!x.full}" title="正文" aria-label="展开正文：${esc(x.name)}">${ic("chevron-down")}</button></div></div>`;
+}
+function beatRow(x, seg, list, o) {
+  const prev = prevOf(seg)?.[list].find((e) => e.id === x.id)?.o, p = { prev, marks: o.marks, ink: o.ink };
+  const who = x.present ? `<div class="who">${x.present.map((w) => `<span>${esc(w)}</span>`).join("")}</div>` : "";
+  return `<div class="row ${x.present ? "" : "seq"} ${x.on ? "" : "off"} ${fieldDirty(x) ? "dirty" : ""}" data-l="${list}" data-id="${x.id}">${tick(x, x.text, o.ink)}${who}
+    <div><div class="beat">${ed(x, "text", { ...p, label: "一句话" })}</div>${ex(x.on, `<div class="sub">${ed(x, "desc", { ...p, label: "说明" })}</div>`, "keepx pad")}</div>
+    <div class="ra">${undoBtn}${grip}</div></div>`;
+}
+function segBody(seg, d, o) {
+  const pick = (a) => (o.ink ? a.filter((x) => x.on !== false) : a);
+  if (seg === 0) {
+    const kinds = [...new Set(d.entries.map((e) => e.kind))].sort((a, b) => ["人物", "组织", "地点", "世界观"].indexOf(a) - ["人物", "组织", "地点", "世界观"].indexOf(b));
+    return kinds.map((k) => { const rows = pick(d.entries.filter((e) => e.kind === k)); return rows.length ? `<h3 class="gh">${KIND_NAME[k]}</h3>${rows.map((x) => entryRow(x, seg, o)).join("")}` : ""; }).join("")
+      + (pick(d.open).length ? `<h3 class="gh">没想清的事，先记成待定</h3>${pick(d.open).map((x) => `<div class="row seq ${x.on ? "" : "off"}" data-l="open" data-id="${x.id}">${tick(x, x.q, o.ink)}<div><div class="beat">${esc(x.q)}</div>${ex(x.on, `<ul class="qc">${x.c.map((c) => `<li>${esc(c)}</li>`).join("")}</ul>`, "keepx")}</div><div class="ra"></div></div>`).join("")}` : "");
+  }
+  if (seg === 1) return `<h3 class="gh">全书走向</h3>${pick(d.arc).map((x) => beatRow(x, seg, "arc", o)).join("")}<h3 class="gh">前三章</h3>${d.chapters.map((x, i) => {
+    const have = S.base.chapters[i], prev = prevOf(seg)?.chapters[i].o, p = { prev, marks: o.marks, ink: o.ink };
+    return `<div class="row chap ${fieldDirty(x) ? "dirty" : ""}" data-l="chapters" data-id="${x.id}"><span></span><div class="nm"><div class="cno">第${NO[i]}章</div>${have ? `<span style="color:var(--ink)">${esc(have.title)}</span>` : ed(x, "title", { ...p, label: "章名" })}</div><div style="padding-top:20px">${ed(x, "text", { ...p, label: "这一章写什么" })}</div><div class="ra" style="padding-top:20px">${undoBtn}</div></div>`;
+  }).join("")}`;
+  if (seg === 2) return `<h3 class="gh">${esc(chapterTitle())}</h3>${pick(d.beats).map((x) => beatRow(x, seg, "beats", o)).join("")}`;
+  const old = o.marks ? new Set(prevOf(3).paras) : null, bs = S.receipts[2]?.beats || CHAPTER_1.beats;
+  return `<div class="withbeats ${S.beats ? "on" : ""}"><div class="prose"><h1>${esc(chapterTitle())}</h1>${d.paras.map((p) => `<p class="para"><span class="${old && !old.has(p) ? "diff" : ""}">${esc(p)}</span></p>`).join("")}</div><div class="bl"><ol aria-label="第一章细纲">${bs.map((b) => `<li>${esc(b.text)}</li>`).join("")}</ol></div></div>`;
+}
+const chapterTitle = () => S.base.chapters[0]?.title || S.receipts[1]?.chapters[0].title || OUTLINE_1.chapters[0].title;
+
+function reviewSheet(seg) {
+  const d = draftOf(seg), many = S.drafts[seg].length, k = S.cur[seg];
+  const warn = S.problem === "changed" ? `<p>没写进去：你看这一稿的时候，设定库被改过。 <button class="lnk" data-a="seebook">去看设定库</button></p>`
+    : S.problem === "name" ? `<p>没写进去：有 <span class="n">${d.entries.filter(taken).length}</span> 条和设定库里的同名。</p>` : S.problem === "full" ? `<p>没写进去：第一章已经有字了。 <button class="lnk" data-a="first">去看第一章</button></p>` : "";
+  return `<div class="hd"><div class="drafts"><button data-a="prev" ${k === 0 ? "disabled" : ""} aria-label="换回前一稿">${ic("chevron-left")}</button><button class="which num" data-a="drafts" aria-haspopup="menu">第 ${d.n} 稿</button><button data-a="nextd" ${k === many - 1 ? "disabled" : ""} aria-label="后一稿">${ic("chevron-right")}</button></div>
+    <span class="grow why">${d.note ? `<span class="hand">${esc(d.note)}</span>` : ""}</span>
+    ${seg === 3 ? `<button class="tog" data-a="beats" aria-pressed="${S.beats}">${ic("list-tree")}对照细纲</button>` : ""}
+    ${k > 0 ? `<button class="tog" data-a="marks" aria-pressed="${S.marks}"><i></i>和第 ${d.n - 1} 稿不同的</button>` : ""}</div>
+    ${warn ? `<div class="ex warnx"><div><div class="say warn" role="alert">${ic("circle-alert")}${warn}</div></div></div>` : ""}<div class="content">${segBody(seg, d, { marks: marksOn(seg) })}</div>`;
+}
+function inkHead(seg) {
+  const r = S.receipts[seg], u = S.undone[seg];
+  if (u) return `<h2>${u.left ? "撤销了一部分" : "撤销了"}</h2>${u.left ? `<p>${esc(u.left)}</p>` : ""}`;
+  const left = r.said ? `<div class="said"><span class="hand">“${esc(r.said)}”</span><span>你在对话里说的</span></div>` : "";
+  return `<h2>${SEGS[seg].done}</h2><p class="num">${receiptText(seg)}${r.said ? "" : "，" + r.at}</p>${left}`;
+}
+const inkSheet = (seg) => `<div class="say" role="status">${inkHead(seg)}</div><div class="content">${segBody(seg, S.receipts[seg], { ink: true })}</div>`;
+function writingSheet() {
+  const s = SEGS[S.seg], n = S.drafts[S.seg].length + 1, again = n > 1;
+  const body = {
+    writing: `<h2>${again ? `正在重写${s.name}` : `正在写${s.name}`}</h2><p class="num"><span id="sec">${S.elapsed}</span> 秒，第 ${n} 稿${S.note ? `　<span class="hand">${esc(S.note)}</span>` : ""}</p>`,
+    stopped: `<h2>停在写${s.name}的时候</h2><p>接着写会从这一段的开头重新写起。</p>`,
+    interrupted: `<h2>上次停在写${s.name}的时候</h2><p class="num">12 月 17 日 23:10，${S.receipts[0] ? `${receiptText(0).replace("，", "和 ")}已经在设定库里` : ""}</p>`,
+    failed: `<h2>${s.name}没写成</h2><p>DeepSeek 说这个账号的余额用完了。充值以后再试，或者换一个模型。</p><div class="acts"><button class="lnk" data-a="detail">详情</button><button class="lnk" data-a="model">换一个模型</button></div>`,
+    old: `<h2>这次开书是旧版本开始的</h2><p>接不上了。已经写进作品的都在，可以从${s.name}重新写起。</p>`,
+  }[S.phase];
+  return `<div class="say" role="${S.phase === "failed" ? "alert" : "status"}">${body}</div><div class="scrib ${S.phase === "writing" ? "" : "still"}"></div>`;
+}
+function ideaSheet() {
+  const i = S.idea;
+  return `<div class="first"><label class="q" for="idea">想写一本什么样的书？</label><textarea id="idea" rows="1" maxlength="2000" placeholder="一句话就够">${esc(i.text)}</textarea><div class="pl">${line(0, i.text ? "pencil" : "none")}</div>
+    <div class="blanks"><span>题材是<input data-f="genre" maxlength="500" aria-label="题材，可以不填" value="${esc(i.genre)}">，</span><span>口吻<input data-f="tone" maxlength="500" aria-label="口吻，可以不填" value="${esc(i.tone)}">，</span><span>不要<input data-f="avoid" maxlength="500" aria-label="不想要的，可以不填" value="${esc(i.avoid)}">。</span></div></div>`;
+}
+function titleSheet() {
+  return `<div class="titlepage"><h1>星瑕</h1><p class="hand">${esc(S.idea.text)}</p><div class="toc">${SEGS.map((s, i) => `<button data-a="view" data-i="${i}"><span>${s.name}</span><u></u><small class="num">${S.undone[i] ? "撤销了" : receiptText(i)}</small></button>`).join("")}</div></div>`;
+}
+const sheetKey = () => S.view !== null ? `ink${S.view}` : S.phase === "idea" ? "idea" : S.phase === "done" ? "title" : S.phase === "written" ? `ink${S.seg}` : S.phase === "review" ? `rev${S.seg}-${S.cur[S.seg]}-${S.problem || ""}` : `wr${S.seg}-${S.phase}`;
+function sheetHTML() {
+  if (S.view !== null) return inkSheet(S.view);
+  if (S.phase === "idea") return ideaSheet();
+  if (S.phase === "review") return reviewSheet(S.seg);
+  if (S.phase === "written") return inkSheet(S.seg);
+  if (S.phase === "done") return titleSheet();
+  return writingSheet();
+}
+
+/* ---------- 动作条 ---------- */
+function plan() {
+  const seg = S.seg, d = draftOf(seg); let a = "", ok = true, why = "", n = 0;
+  if (seg === 0) { const k = d.entries.filter((e) => e.on), q = d.open.filter((e) => e.on).length; n = k.length; a = `<b>${n}</b> 条设定${q ? `，<b>${q}</b> 件待定` : ""}`; const c = S.problem === "name" ? k.filter(taken).length : 0; if (!n) why = "一条都没留"; else if (c) why = `先处理同名的 ${c} 条`; }
+  if (seg === 1) { const add = Math.max(0, 3 - S.base.chapters.length); a = `${add ? `建 <b>${add}</b> 章，` : ""}写下 <b>${d.arc.filter((x) => x.on).length + 3}</b> 拍`; }
+  if (seg === 2) { n = d.beats.filter((x) => x.on).length; a = `<b>${n}</b> 拍，换下大纲那一句`; if (!n) why = "一拍都没留"; }
+  if (seg === 3) a = `<b>${words(d.paras)}</b> 字`;
+  if (why) { ok = false; a = `<span class="warnt">${why}</span>`; }
+  const then = seg === 3 ? "然后打开第一章" : UI.assist === "deep" ? `然后${SEGS[seg].next}` : "";
+  return { ok, html: `${a}${then ? `<br>${then}` : ""}` };
+}
+function barHTML() {
+  const s = SEGS[S.seg], p = (a, t, dis = "") => `<button class="btn p" data-a="${a}" ${dis}>${t}</button>`;
+  if (S.view !== null) {
+    const u = S.undone[S.view], back = S.phase === "done" ? "回到扉页" : `回到${s.name}`;
+    return `${u ? `<button class="btn g" data-a="again" data-i="${S.view}">从这一段重新写</button>` : `<button class="btn g" data-a="undo" data-i="${S.view}">${ic("undo-2")}撤销这一段</button><button class="btn g" data-a="again" data-i="${S.view}">重新写</button>`}<span class="grow"></span><button class="btn s" data-a="back">${back}</button>`;
+  }
+  switch (S.phase) {
+    case "idea": return S.model ? `<div class="note grow"><button class="btn g sm" data-a="model" style="margin-left:-10px">用 DeepSeek 写${ic("chevron-down")}</button></div>${p("start", SEGS[0].start, S.idea.text.trim() ? "" : "disabled")}`
+      : `<div class="note grow" id="why"><span class="warnt">还没有写作用的模型</span><button class="lnk" data-a="setmodel">去配置</button></div>${p("start", SEGS[0].start, 'disabled aria-describedby="why"')}`;
+    case "writing": return `<div class="note grow">${S.seg > 0 && S.receipts[S.seg - 1] ? `<span>${SEGS[S.seg - 1].name}写进去了</span><button class="lnk" data-a="view" data-i="${S.seg - 1}">看回执</button>` : ""}</div><button class="btn s" data-a="stop">${ic("square")}停下</button>`;
+    case "review": if (S.problem === "full") return `<button class="btn g" data-a="copy">只复制这一稿</button><span class="grow"></span>${p("accept", "另建一章写进去")}`;
+      { const q = plan(); return `<form class="redo"><input name="note" maxlength="500" autocomplete="off" aria-label="想让它怎么改" placeholder="想让它怎么改？不写也行"><button class="btn s sm">重写</button></form><div class="sum num" id="sum" aria-live="polite">${q.html}</div>${p("accept", s.accept, (q.ok ? "" : "disabled") + ' aria-describedby="sum"')}`; }
+    case "written": { const u = S.undone[S.seg]; return u ? `<span class="grow"></span>${p("again", "从这一段重新写", `data-i="${S.seg}"`)}` : `<button class="btn g" data-a="undo" data-i="${S.seg}">${ic("undo-2")}撤销这一段</button><button class="btn g" data-a="again" data-i="${S.seg}">重新写</button><span class="grow"></span>${p("next", s.next)}`; }
+    case "done": return `<span class="grow"></span>${p("chapter", S.receipts[3].fresh && !S.undone[3] ? "打开新建的这一章" : "打开第一章")}`;
+    case "failed": return `<button class="btn g" data-a="abandon">放弃这次开书</button><span class="grow"></span>${p("resume", "再试一次")}`;
+    case "old": return `<button class="btn g" data-a="abandon">放弃这次开书</button><span class="grow"></span>${p("resume", `从${s.name}接着做`)}`;
+    default: return `<button class="btn g" data-a="abandon">放弃这次开书</button><span class="grow"></span>${p("resume", `接着写${s.name}`)}`;
+  }
+}
+
+/* ---------- 进度 ---------- */
+function stepInfo(i) {
+  if (S.undone[i]) return { c: "", s: "half", w: "撤销了" };
+  if (S.receipts[i]) return { c: "written", s: "ink", w: "写进去了" };
+  if (i !== S.seg || S.phase === "idea") return { c: "", s: "none", w: "" };
+  if (S.phase === "writing") return { c: "now", s: "draw", w: "正在写" };
+  if (S.phase === "review") return { c: "now ask", s: "pencil", w: "等你看" };
+  return { c: "now" + (S.phase === "failed" ? " bad" : ""), s: "half", w: { stopped: "停下了", failed: "没写成", interrupted: "没做完", old: "没做完" }[S.phase] || "" };
+}
+function drawSteps() {
+  const el = $("#steps"); if (!el) return;
+  const has = el.children.length;
+  SEGS.forEach((s, i) => {
+    const t = stepInfo(i), look = S.view === i, can = !!S.receipts[i] || (S.phase !== "idea" && i === S.seg);
+    let b = el.children[i];
+    if (!has) { el.insertAdjacentHTML("beforeend", `<button class="step" data-a="step" data-i="${i}"><b>${s.name}</b><small></small>${line(i, t.s)}</button>`); b = el.children[i]; }
+    b.className = `step ${t.c} ${look ? "view" : ""}`; b.disabled = !can; b.toggleAttribute("aria-current", false); if (t.c.includes("now")) b.setAttribute("aria-current", "step");
+    const w = $("small", b); if (w.textContent !== t.w) { w.textContent = t.w; if (has) fade(w); }
+    $(".ln", b).dataset.s = t.s;
+  });
+}
+const fade = (el, dy = 0, dx = 0) => el && el.animate([{ opacity: 0, transform: `translate(${dx}px,${dy}px)` }, { opacity: 1, transform: "none" }], { duration: calm.matches ? 1 : css("--move"), easing: EASE });
+
+/* ---------- 画开书页 ---------- */
+let lastKey = "";
+function viewOpen(how = "fade") {
+  const v = $("#view");
+  if (!$("#steps")) {
+    v.innerHTML = `<div class="crumb"></div><div class="open"><div class="col"><div class="steps" id="steps"></div></div><div class="desk scroll" id="desk"><div class="col pile" id="pile"></div></div><div class="col"><div class="bar" id="bar"></div></div></div>`;
+    lastKey = "";
+  }
+  $(".crumb").innerHTML = `<span>一起开书</span>${S.phase === "idea" ? "" : `${ic("chevron-right")}<button class="ideaof hand" data-a="idea">${esc(S.idea.text)}</button>`}<span class="sp"></span>${spent() ? `<button class="spend num" data-a="spend">花了 ${money(spent())}</button>` : ""}${S.phase === "idea" ? "" : `<button class="ic" data-a="more" aria-label="更多">${ic("ellipsis")}</button>`}`;
+  drawSteps();
+  const pile = $("#pile"), key = sheetKey(), oldSheet = $(".sheet:not(.gone)", pile), changed = key !== lastKey;
+  pile.dataset.under = S.phase === "review" && S.view === null ? Math.min(2, S.cur[S.seg]) : 0;
+  if (changed || how === "force") {
+    const ink = key.startsWith("ink"), und = ink && S.undone[S.view ?? S.seg];
+    const s = document.createElement("div"); s.className = `sheet ${ink || key === "title" ? "inked" : ""} ${und ? "undone" : ""}`; s.innerHTML = sheetHTML();
+    if (how !== "keep") $("#desk").scrollTop = 0;
+    if (oldSheet && changed && !calm.matches && how !== "none") {
+      const t = css("--move");
+      if (how === "older") { oldSheet.classList.add("gone"); oldSheet.style.cssText = "position:absolute;inset:0 0 auto;z-index:2;pointer-events:none"; pile.prepend(s); oldSheet.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(46px)" }], { duration: t, easing: "cubic-bezier(.4,0,.8,.5)" }).finished.then(() => oldSheet.remove()); s.animate([{ transform: "translateY(-6px) scale(.985)" }, { transform: "none" }], { duration: css("--layout"), easing: EASE }); }
+      else if (how === "newer") { oldSheet.classList.add("gone"); oldSheet.style.cssText = "position:absolute;inset:0 0 auto;pointer-events:none"; pile.append(s); s.style.zIndex = 2; s.animate([{ opacity: 0, transform: "translateY(46px)" }, { opacity: 1, transform: "none" }], { duration: css("--layout"), easing: EASE }).finished.then(() => { oldSheet.remove(); s.style.zIndex = ""; }); }
+      else { oldSheet.remove(); pile.append(s); const dx = how === "left" ? -10 : how === "right" ? 10 : 0; [...s.children].forEach((c) => fade(c, 0, dx)); }
+    } else { oldSheet?.remove(); $$(".gone", pile).forEach((x) => x.remove()); pile.append(s); }
+  }
+  lastKey = key;
+  drawBar(changed && how !== "none");
+  const sc = $(".sheet:not(.gone) .scrib", pile);
+  if (sc && !sc.children.length) { const w = Math.max(300, Math.round(sc.clientWidth)); sc.innerHTML = SHAPES[S.seg].map((p, i) => scribble(w, i + 3 + S.seg * 20, p)).join(""); runScribble(sc, S.phase === "writing" ? "run" : "half"); }
+  else if (!sc) { scribAnims.forEach((a) => a.cancel()); scribAnims = []; }
+  const ta = $("#idea"); if (ta && changed) { grow(ta); if (how !== "none" || !S.idea.text) ta.focus({ preventScroll: true }); $$(".blanks input").forEach(fit); }
+  if (S.phase === "review" && S.view === null) markShown();
+}
+const markShown = () => S.shown.add(`${S.seg}-${S.cur[S.seg]}`);
+function drawBar(anim) { const b = $("#bar"); if (!b) return; b.innerHTML = barHTML(); if (anim) [...b.children].forEach((c) => fade(c)); }
+function refreshPlan() { const q = plan(), s = $("#sum"); if (!s) return; s.innerHTML = q.html; $("#bar .p").disabled = !q.ok; }
+const grow = (t) => { if (!CSS.supports("field-sizing", "content")) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; } };
+const fit = (i) => i.style.setProperty("--w", Math.min(16, Math.max(5, i.value.length + 1.4)) + "em");
+
+/* ---------- 别的页 ---------- */
+const entryWord = () => unfinished() ? `接着开书` : "和 AI 一起开书";
+const entryState = () => `${SEGS[S.seg].name}${S.phase === "review" ? `第 ${draftOf(S.seg).n} 稿` : ""}${stateWord()}`;
+function offer(where) {
+  if (UI.assist === "manual" || S.phase === "done") return "";
+  if (UI.assist === "light") return `<button class="quiet" data-a="open">${ic("feather")}${entryWord()}${unfinished() ? `，${entryState()}` : ""}</button>`;
+  if (unfinished()) return `<div class="starter go ${where}"><div><h3>接着开书</h3><p>${entryState()}</p></div><button class="btn p" data-a="open">去看看</button></div>`;
+  return `<form class="starter ${where}" data-f="starter"><h3>想写一本什么样的书？</h3><div class="w"><div class="f"><input name="idea" maxlength="2000" autocomplete="off" aria-label="一句想法" placeholder="一句话就够，AI 陪你写到第一章"><div class="pl">${line(2, "none")}</div></div><button class="btn p">开始</button></div></form>`;
+}
+/* 空着的地方：轻量协作时自己动手在前、一行字在后；深度共创时反过来。 */
+function emptyBox(title, own) {
+  const btn = (c) => `<div class="acts"><button class="btn ${c}">${ic("plus")}${own}</button></div>`, deep = UI.assist === "deep" && S.phase !== "done";
+  return `<div class="empty"><h3>${title}</h3>${deep ? offer("") + btn("g") : btn("s") + offer("")}</div>`;
+}
+function viewBoard() {
+  const b = book(), n = b.chapters.reduce((a, c) => a + c.beats.length, 0);
+  return `<div class="crumb"><span>故事</span>${ic("chevron-right")}<span style="color:var(--text-main)">章节编排</span></div><div class="board"><div class="tb">${b.chapters.length ? `<b>第 1 章</b><span style="font-family:var(--font-display)">${esc(b.chapters[0].title)}</span>` : ""}<span class="num">${b.chapters.length} 章 · ${n} 段</span><span class="sp"></span>${ic("undo-2")}${ic("redo-2")}<button class="btn s sm">${ic("plus")}新建</button></div>
+  <div class="cols">${b.chapters.map((c, i) => `<section class="cl ${i ? "" : "cur"}"><h3><small>${i + 1}</small><button class="t" data-a="cho" data-i="${i}">${esc(c.title)}</button><small>${c.beats.length} 段</small></h3><div class="cs scroll">${c.beats.map((x) => `<div class="bt">${esc(x.text)}</div>`).join("")}</div></section>`).join("")}${b.arc.length ? `<section class="cl"><h3><span class="t">还没讲的拍</span><small>${b.arc.length}</small></h3><div class="cs scroll">${b.arc.map((x) => `<div class="bt">${esc(x.text)}<small>没归场</small></div>`).join("")}</div></section>` : ""}${n ? "" : `<div class="fillrow">${emptyBox(b.chapters.length ? "还没有拍" : "还没有章节", b.chapters.length ? "写一拍" : "新建一章")}</div>`}</div></div>`;
+}
+function viewLib() {
+  const b = book(), kinds = ["人物", "组织", "地点", "世界观"].filter((k) => b.entries.some((e) => e.kind === k));
+  return `<div class="crumb"><span>故事</span>${ic("chevron-right")}<span style="color:var(--text-main)">设定</span></div>${b.entries.length ? `<div class="lib scroll"><div class="in">${kinds.map((k) => `<h3 class="gh">${KIND_NAME[k]}</h3>${b.entries.filter((e) => e.kind === k).map((e) => `<div class="row" data-n="${esc(e.name)}"><div class="nm">${esc(e.name)}</div><div>${esc(e.summary)}<p class="full" style="color:var(--text-secondary)">${esc(e.text || "")}</p></div></div>`).join("")}`).join("")}${b.open.length ? `<h3 class="gh">待定</h3>${b.open.map((o) => `<div class="row" style="grid-template-columns:1fr"><div><b style="font-weight:600">${esc(o.q)}</b><ul class="qc">${o.c.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></div></div>`).join("")}` : ""}</div></div>` : emptyBox("还没有设定", "新建条目")}`;
+}
+function viewChapter() {
+  const b = book(), c = b.chapters[S.ch] || b.chapters[0] || {}, t = c.title || "第一章", mine = S.receipts[3] && !S.undone[3] && (S.receipts[3].fresh ? S.ch === S.receipts[3].at4 : S.ch === 0); b.prose = c.prose;
+  return `<div class="crumb"><span>第一卷</span>${ic("chevron-right")}<span style="color:var(--text-main)">${esc(t)}</span></div><div class="paper scroll"><div class="in"><h1>${esc(t)}</h1><div class="write ${b.prose ? "" : "blank"}" contenteditable="true" role="textbox" aria-label="正文" spellcheck="false">${b.prose ? b.prose.map((p) => `<p>${esc(p)}</p>`).join("") : ""}</div>${b.prose ? "" : `<div class="offer">${offer("bare")}</div>`}</div></div>${S.slip && mine && b.prose ? `<div class="slip" role="status"><b>${S.receipts[3].fresh ? "写进新建的这一章了" : "写进第一章了"}，<span class="num">${words(b.prose)}</span> 字</b><button class="btn g sm" data-a="receipt3">看回执</button><button class="btn g sm" data-a="undo" data-i="3">${ic("undo-2")}撤销</button><button class="btn g sm" data-a="slipx" aria-label="收起" style="padding:0 6px">${ic("x")}</button></div>` : ""}`;
+}
+const viewWelcome = () => `<div class="crumb"><span>欢迎</span></div><div class="empty"><h3 style="font:600 22px var(--font-display)">星瑕</h3><div class="acts"><button class="btn s" data-a="tab" data-t="chapter">从第一章写起</button><button class="btn s" data-a="tab" data-t="lib">先看设定</button></div></div>`;
+const TAB = { welcome: ["book-open", "欢迎"], open: ["feather", "一起开书"], board: ["columns-3", "章节编排"], lib: ["book", "设定"], chapter: ["file-text", ""] };
+function drawTabs() { $("#tabs").innerHTML = S.tabs.map((t) => `<div class="tab ${t === S.active ? "on" : ""}"><button data-a="tab" data-t="${t}" ${t === S.active ? 'aria-current="page"' : ""}>${ic(TAB[t][0])}<span>${TAB[t][1] || esc((book().chapters[S.ch] || book().chapters[0])?.title || "第一章")}</span></button><button class="x" data-a="close" data-t="${t}" aria-label="关闭">${ic("x")}</button></div>`).join(""); }
+function drawView(how) {
+  drawTabs();
+  const v = $("#view");
+  if (S.active === "open") return viewOpen(how);
+  lastKey = "";
+  v.innerHTML = { board: viewBoard, lib: viewLib, chapter: viewChapter, welcome: viewWelcome }[S.active]();
+  if (how !== "none") fade(v.children[1], 14);
+  if (S.active === "lib" && S.focusEntry) { const r = $(`[data-n="${S.focusEntry}"]`); if (r) { r.scrollIntoView({ block: "center" }); r.animate([{ background: "var(--accent-bg)" }, { background: "transparent" }], { duration: 1400 }); } S.focusEntry = null; }
+}
+let treeHad = null;
+function drawTree() {
+  const b = book(), G = [["人物", "人物"], ["组织", "组织"], ["地点", "地点"], ["世界观", "物品与概念"], ["x1", "剧情线"], ["x2", "伏笔"], ["x3", "物种"]], now = new Set(b.entries.map((e) => e.name));
+  $("#grp").innerHTML = G.map(([k, t]) => { const L = b.entries.filter((e) => e.kind === k); return `<button class="g ${L.length ? "open" : ""}" data-a="tab" data-t="lib">${ic("chevron-right")}${t}</button>${L.map((e) => `<div class="leaf" data-n="${esc(e.name)}"><button data-a="entry">${esc(e.name)}</button></div>`).join("")}`; }).join("");
+  if (treeHad && !calm.matches) { let i = 0; $$("#grp .leaf").forEach((l) => { if (treeHad.has(l.dataset.n)) return; const d = i++ * 45; l.animate([{ gridTemplateRows: "0fr", opacity: 0 }, { gridTemplateRows: "1fr", opacity: 1 }], { duration: css("--move"), delay: d, easing: EASE, fill: "backwards" }); l.firstChild.animate([{ background: "var(--accent-bg)" }, { background: "transparent" }], { duration: 1500, delay: d }); }); }
+  treeHad = now;
+  $$(".nav button").forEach((x) => x.classList.toggle("on", x.dataset.t === S.active && S.active === "board"));
+}
+
+/* ---------- 对话 ---------- */
+function kard(r) {
+  const four = `<div class="four" aria-hidden="true">${SEGS.map((_, i) => line(i, r ? (i < r.seg ? "ink" : i === r.seg ? (S.undone[i] ? "half" : "ink") : "none") : stepInfo(i).s)).join("")}</div>`;
+  if (r) { const u = S.undone[r.seg]; return `<div class="kard">${four}<h3>${u ? `${SEGS[r.seg].name}撤销了` : SEGS[r.seg].done}</h3><small class="num" style="font-size:12px;color:var(--text-secondary)">${u?.left ? esc(u.left) : r.text}</small><p class="hand">“${esc(r.said)}”</p><div class="ft"><button class="btn g sm" data-a="view" data-i="${r.seg}">看回执</button>${u ? "" : `<button class="btn g sm" data-a="undo" data-i="${r.seg}">${ic("undo-2")}撤销</button>`}</div></div>`; }
+  const c = S.phase === "review" ? "warnt" : S.phase === "failed" ? "bad" : "";
+  const t = S.phase === "done" ? "第一章写好了" : SEGS[S.seg].name, w = S.phase === "review" ? `第 ${draftOf(S.seg).n} 稿，等你看` : S.phase === "done" ? `${words(S.receipts[3].paras)} 字` : stateWord();
+  return `<div class="kard" data-live>${four}<div class="k"><div><h3>${t}</h3><small class="num ${c}">${w}</small></div><button class="btn s sm" data-a="open">去看看</button></div></div>`;
+}
+function drawChat(jump) {
+  const L = $("#log");
+  L.innerHTML = S.log.length ? S.log.map((m) => m.k === "me" ? `<div class="me">${esc(m.t)}</div>` : m.k === "tip" ? `<div class="tip"><span>${esc(m.t)}</span></div>` : `<div class="ai">${esc(m.t)}${m.card ? kard() : ""}${m.r ? kard(m.r) : ""}${m.go ? `<div><button class="btn s sm" data-a="open" style="margin-top:8px">去看看</button></div>` : ""}</div>`).join("") : `<div class="hello"><i>${ic("sparkles")}</i><b>NeuroBook 创作工作区</b><p>在下面输入</p></div>`;
+  $("#title2").textContent = S.log.length ? "一起开书" : "新对话"; $("#nomodel").hidden = S.model; $("#nomodel").style.display = S.model ? "none" : "";
+  if (jump) { const last = L.lastElementChild; last && fade(last, 8); } L.parentElement.scrollTop = 1e6; L.scrollTop = 1e6;
+}
+function speak(t) {
+  S.log.push({ k: "me", t }); drawChat(true);
+  setTimeout(() => {
+    const s = SEGS[S.seg];
+    if (S.phase === "review" && /写进去|写进|就这样|可以写/.test(t) && !/别|不要|先不/.test(t)) {
+      if (!S.shown.has(`${S.seg}-${S.cur[S.seg]}`)) S.log.push({ k: "ai", t: `${s.name}第 ${draftOf(S.seg).n} 稿你还没打开看过，没有写进去。看过以后再跟我说一声。`, go: true });
+      else if (S.problem) S.log.push({ k: "ai", t: "这一稿现在写不进去，原因在稿子上面写着。", go: true });
+      else { const q = t.match(/就这样[^。！!]*|[^，。！!]*写进去[^。！!]*/)?.[0] || t; accept(q); return; }
+    } else if (S.phase === "review" && /重写|重来|改|换/.test(t)) { S.log.push({ k: "ai", t: `带着这句去重写${s.name}了。` }); redo(t); }
+    else if (S.phase === "idea" && /开一?本?书|开个头|写一?本/.test(t)) { if (!S.model) S.log.push({ k: "ai", t: "还没有写作用的模型，先配一个。" }); else { S.idea.text = t.split(/[:：]/).pop().trim(); S.linked = true; S.log.push({ k: "ai", t: "开始了。每写完一段都先给你看。", card: true }); begin(); } }
+    else if (/停/.test(t) && S.phase === "writing") { act.stop(); S.log.push({ k: "ai", t: "停下了。", card: false }); }
+    else S.log.push(S.phase === "idea" ? { k: "ai", t: "给我一句想法，我陪你写到第一章。" } : { k: "ai", t: "现在到这里：", card: true });
+    drawChat(true);
+  }, 450);
+}
+
+/* ---------- 流程 ---------- */
+function all(how) { drawTree(); drawView(how); drawChat(); drawStat(); drawBench(); }
+function drawStat() { const on = S.phase !== "idea" && S.phase !== "done"; $("#st").innerHTML = on ? `<button class="st ${S.phase === "review" ? "w" : ""}" data-a="open">${ic("feather")}${SEGS[S.seg].name}${stateWord()}</button>` : ""; }
+function stopClock() { clearTimeout(timer); clearInterval(clock); }
+function write(seg, note = "", how = "right") {
+  stopClock(); S.phase = "writing"; S.seg = seg; S.note = note; S.view = null; S.problem = null; S.elapsed = S.hold ? 23 : 0; all(how);
+  clock = setInterval(() => { S.elapsed++; const e = $("#sec"); if (e) e.textContent = S.elapsed; }, 1000);
+  if (!S.hold) timer = setTimeout(arrive, 5200);
+}
+function arrive() {
+  stopClock(); S.hold = false; makeDraft(S.seg, S.note); S.phase = "review"; S.marks = true;
+  if (S.active !== "open") toast(`${SEGS[S.seg].name}第 ${draftOf(S.seg).n} 稿写好了`);
+  if (S.log.length) S.log.push({ k: "tip", t: `${SEGS[S.seg].name}第 ${draftOf(S.seg).n} 稿写好了` });
+  all("newer");
+}
+function begin() { if (!S.tabs.includes("open")) S.tabs.push("open"); write(0, "", "fade"); }
+function redo(note) { write(S.seg, note.trim(), "fade"); }
+function settle(seg, said) {
+  const d = draftOf(seg), on = (a) => a.filter((x) => x.on), r = { at: "刚才", said };
+  if (seg === 0) { r.entries = on(d.entries); r.open = on(d.open); }
+  if (seg === 1) { r.arc = on(d.arc); r.chapters = d.chapters; r.built = Math.max(0, 3 - S.base.chapters.length); }
+  if (seg === 2) r.beats = on(d.beats);
+  if (seg === 3) { r.paras = d.paras; if (S.problem === "full") { r.at4 = book().chapters.length; r.fresh = chapterTitle(); } }
+  S.receipts[seg] = r; S.undone[seg] = null; return r;
+}
+function accept(said = null) {
+  const seg = S.seg, sheet = $(".sheet:not(.gone)");
+  /* 确认的那一刻才核对：同名的、章里已经有字的，什么也不写，把这一稿退回来看。 */
+  const stuck = seg === 0 && draftOf(0).entries.some(taken) ? "name" : seg === 3 && S.problem !== "full" && book().chapters[0]?.prose ? "full" : null;
+  if (stuck) { S.problem = stuck; S.view = null; if (said) S.log.push({ k: "ai", t: `没有写进去：${stuck === "name" ? "有和设定库里同名的" : "第一章已经有字了"}。`, go: true }); if (S.active === "open") viewOpen("keep"); drawChat(!!said); return; }
+  stopClock(); settle(seg, said); S.phase = seg === 3 ? "done" : "written"; S.problem = null; S.view = null;
+  if (said) S.log.push({ k: "ai", t: "", r: { seg, text: receiptText(seg), said } });
+  drawStat(); drawBench(); drawTree(); if (said) drawChat(true); else if (S.log.length) drawChat();
+  const onPage = S.active === "open" && sheet; let wait = 0;
+  if (onPage) {
+    drawSteps(); $$(".off", sheet).forEach((r) => { r.style.overflow = "hidden"; r.animate([{ height: r.offsetHeight + "px", opacity: 1 }, { height: 0, opacity: 0, paddingBlock: 0 }], { duration: css("--move"), easing: EASE, fill: "forwards" }); });
+    const items = $$(".row:not(.off), .para", sheet); items.forEach((r, i) => { const t = Math.min(i * 55, 900) + "ms"; r.style.setProperty("--d", t); }); sheet.getBoundingClientRect(); sheet.classList.add("inked");
+    $("#bar").inert = true; wait = calm.matches ? 60 : Math.min(items.length * 55, 900) + 380;
+    $("#bar").animate([{ opacity: 1 }, { opacity: 0 }], { duration: css("--base"), fill: "forwards" });
+  } else if (S.active !== "open") drawView("none");
+  const finish = () => {
+    if (onPage) { $("#bar").inert = false; $("#bar").getAnimations().forEach((a) => a.cancel()); if (S.active === "open") { const y = $("#desk").scrollTop; if (seg === 3) viewOpen("fade"); else { lastKey = ""; viewOpenKeep(y); } } }
+    drawTabs();
+    if (seg === 3) timer = setTimeout(() => { S.slip = true; S.ch = S.receipts[3].fresh ? S.receipts[3].at4 : 0; openTab("chapter"); }, onPage ? 1500 : 500);
+    else if (UI.assist === "deep") timer = setTimeout(() => write(seg + 1), onPage ? 1300 : 900);
+  };
+  timer = setTimeout(finish, wait);
+}
+/* 墨干以后换成回执：同一张纸，内容不动，只有纸头换了一句。 */
+function viewOpenKeep(y) {
+  const pile = $("#pile"), old = $(".sheet", pile); const s = document.createElement("div"); s.className = "sheet inked"; s.innerHTML = sheetHTML(); old.replaceWith(s); lastKey = sheetKey(); pile.dataset.under = 0; $("#desk").scrollTo({ top: 0, behavior: calm.matches || y < 4 ? "auto" : "smooth" }); fade($(".say", s)); drawBar(true);
+  $(".crumb .spend") && 0;
+}
+function undoSeg(i) {
+  const R = S.receipts, live = (k) => R[k] && !S.undone[k]; let u = {};
+  if (i === 0 && live(1)) { const keep = R[0].entries.filter((e) => ["星瑕", "星瑾", "彗"].includes(e.name)).map((e) => e.name); u = { left: `${keep.join("、")}已经写进后面的大纲，这 ${keep.length} 条没动。`, names: keep, keep: true }; }
+  if (i === 1 && (live(2) || live(3))) u = { left: `第一章已经有${live(3) ? "正文" : "细纲"}，没动；空着的后两章删掉了。`, keep: true };
+  if (i === 3 && S.proseTouched) u = { left: "第一章的正文你改过，没动。", keep: true };
+  S.undone[i] = u; if (i === 3) S.slip = false;
+  if (i === 3 && S.active === "chapter" && !u.left) { drawTree(); drawView("none"); drawChat(); drawStat(); return; }
+  all("force");
+}
+const goChapter = () => S.active === "chapter" ? drawView() : openTab("chapter");
+function openTab(t, how) { if (!S.tabs.includes(t)) { const at = S.tabs.indexOf(S.active); S.tabs.splice(at + 1, 0, t); } if (S.active === t) { if (t === "open") viewOpen(how); return; } S.active = t; toast(null); drawTree(); drawView(how); drawChat(); if (t === "open" && !how) fade($("#pile"), 14); }
+
+/* ---------- 浮层与提示 ---------- */
+let popEl = null, popFrom = null;
+function closePop(focus) { if (!popEl) return; const p = popEl, f = popFrom; popEl = popFrom = null; f?.setAttribute("aria-expanded", "false"); p.classList.add("out"); setTimeout(() => p.remove(), 100); if (focus && f?.isConnected) f.focus(); }
+function pop(from, html, o = {}) {
+  if (popFrom === from) return closePop(true); closePop();
+  const p = document.createElement("div"); p.className = "pop"; p.setAttribute("role", o.role || "dialog"); if (o.label) p.setAttribute("aria-label", o.label); p.innerHTML = html; document.body.append(p);
+  const a = from.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight, up = a.bottom + h + 12 > innerHeight, right = o.right || a.left + w > innerWidth - 10;
+  p.style.left = (right ? Math.max(8, a.right - w) : a.left) + "px"; p.style.top = (up ? a.top - h - 6 : a.bottom + 6) + "px"; p.style.setProperty("--ox", right ? "100%" : "0"); p.style.setProperty("--oy", up ? "100%" : "0");
+  popEl = p; popFrom = from; from.setAttribute("aria-expanded", "true"); $("button", p)?.focus({ preventScroll: true, focusVisible: false });
+}
+function toast(t) { $(".toast")?.remove(); if (!t) return; const d = document.createElement("div"); d.className = "toast"; d.setAttribute("role", "status"); d.innerHTML = `<span>${t}</span><button class="btn s sm" data-a="open">去看看</button>`; document.body.append(d); d.animate([{ transform: "translateY(24px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: css("--enter"), easing: EASE }); }
+
+/* ---------- 动作 ---------- */
+const rowOf = (el) => { const r = el.closest(".row"), d = draftOf(S.seg); return r && d ? { r, list: d[r.dataset.l], x: d[r.dataset.l]?.find((e) => e.id === r.dataset.id) } : null; };
+function clashOf(r, x) { const c = $(".cx", r); if (!c) return; if (taken(x)) $(".clash b", c).textContent = x.name.trim(); c.classList.toggle("shut", !taken(x)); const n = draftOf(0).entries.filter(taken).length; $(".warnx")?.classList.toggle("shut", !n); if (n) $(".warnx .n").textContent = n; }
+function redraw(r, x) { const list = r.dataset.l, o = { marks: marksOn(S.seg) }; const t = document.createElement("div"); t.innerHTML = list === "entries" ? entryRow(x, S.seg, o) : list === "chapters" ? "" : beatRow(x, S.seg, list, o); if (t.firstElementChild) r.replaceWith(t.firstElementChild); else viewOpen("force"); refreshPlan(); }
+const act = {
+  start() { if (S.idea.text.trim()) begin(); }, stop() { stopClock(); S.phase = "stopped"; scribAnims.forEach((a) => a.pause()); const sc = $(".scrib"), say = $(".sheet .say"); if (S.active === "open" && sc && say) { sc.classList.add("still"); const t = document.createElement("div"); t.innerHTML = writingSheet(); say.replaceWith(t.firstElementChild); fade($(".sheet .say")); lastKey = sheetKey(); drawSteps(); drawBar(true); } drawStat(); drawChat(); drawBench(); },
+  resume() { write(S.seg, S.note || "", "fade"); }, next() { if (S.seg < 3) write(S.seg + 1); }, accept() { accept(); },
+  prev() { S.cur[S.seg]--; S.problem = null; viewOpen("older"); drawChat(); }, nextd() { S.cur[S.seg]++; viewOpen("newer"); drawChat(); },
+  pickd(b) { const to = +b.dataset.i, was = S.cur[S.seg]; closePop(true); if (to === was) return; S.cur[S.seg] = to; S.problem = null; viewOpen(to < was ? "older" : "newer"); drawChat(); },
+  drafts(b) { pop(b, [...S.drafts[S.seg]].reverse().map((d) => `<button class="mi dr" role="menuitemradio" aria-checked="${d.n - 1 === S.cur[S.seg]}" data-a="pickd" data-i="${d.n - 1}">${`<span class="tk">${ic("check")}</span>`}<span class="num">第 ${d.n} 稿</span>${d.note ? `<span class="hand">${esc(d.note)}</span>` : ""}<small>${d.time}</small></button>`).join(""), { role: "menu", label: "换一稿" }); },
+  marks(b) { S.marks = !S.marks; b.setAttribute("aria-pressed", S.marks); const y = $("#desk").scrollTop; $(".sheet:not(.gone) .content").innerHTML = segBody(S.seg, draftOf(S.seg), { marks: S.marks }); $("#desk").scrollTop = y; },
+  beats(b) { S.beats = !S.beats; b.setAttribute("aria-pressed", S.beats); $(".withbeats").classList.toggle("on", S.beats); },
+  full(b) { const r = b.closest(".row"), open = b.getAttribute("aria-expanded") !== "true"; b.setAttribute("aria-expanded", open); $(".fx", r).classList.toggle("shut", !open); const m = S.phase === "review" && S.view === null && rowOf(b); if (m?.x) m.x.full = open; },
+  revert(b) { const { r, x } = rowOf(b); Object.assign(x, x.o); redraw(r, x); },
+  rename(b) { const e = $(".nm .ed", b.closest(".row")); e.focus(); getSelection().selectAllChildren(e); }, dropit(b) { const { r } = rowOf(b); $("input", r).click(); },
+  step(b) { const i = +b.dataset.i; if (S.receipts[i] && !(i === S.seg && S.phase === "written")) act.view(b); else if (S.view !== null) act.back(); },
+  view(b) { const i = +b.dataset.i, from = S.view ?? S.seg; if (!S.receipts[i]) return; S.view = i === S.seg && S.phase === "written" ? null : i; const how = i < from ? "left" : "right"; if (S.active !== "open") openTab("open"); else viewOpen(how); },
+  receipt3() { S.view = 3; openTab("open"); }, back() { S.view = null; viewOpen("right"); },
+  open() { S.view = null; openTab("open"); }, tab(b) { openTab(b.dataset.t); }, entry(b) { S.focusEntry = b.closest(".leaf").dataset.n; if (S.active === "lib") drawView("none"); else openTab("lib"); }, seebook() { openTab("lib"); },
+  close(b) { const t = b.dataset.t, i = S.tabs.indexOf(t); S.tabs.splice(i, 1); if (!S.tabs.length) S.tabs = ["welcome"]; if (S.active === t) { S.active = S.tabs[Math.max(0, i - 1)]; drawTree(); drawView(); } else drawTabs(); },
+  chapter() { S.ch = S.receipts[3]?.fresh && !S.undone[3] ? S.receipts[3].at4 : 0; goChapter(); }, first() { S.ch = 0; goChapter(); }, cho(b) { S.ch = +b.dataset.i; goChapter(); }, slipx() { S.slip = false; const s = $(".slip"); s.animate([{ opacity: 1 }, { opacity: 0 }], { duration: css("--fast") }).finished.then(() => s.remove()); },
+  undo(b) { const i = +b.dataset.i; if (i === 0 && S.receipts[0].open.length) pop(b, `<div class="pd"><p>连同 ${S.receipts[0].open.length} 件待定一起去掉，待定去掉后找不回来。</p><div class="acts"><button class="btn g sm" data-a="popx">先留着</button><button class="btn s sm" data-a="undo2" data-i="0">去掉并撤销</button></div></div>`, { label: "撤销这一段" }); else undoSeg(i); },
+  undo2(b) { closePop(); undoSeg(+b.dataset.i); }, popx() { closePop(true); },
+again(b) { const i = +b.dataset.i; if (S.undone[i]) return act.again2(b); pop(b, `<div class="pd"><p>上次写的还在作品里：${receiptText(i)}。</p><div class="acts"><button class="btn g sm" data-a="again2" data-i="${i}">留着，再写一遍</button><button class="btn s sm" data-a="again3" data-i="${i}">先撤销再写</button></div></div>`, { label: "重新写这一段" }); },
+  again2(b) { const i = +b.dataset.i; closePop(); S.base = settleInto(i); for (let k = i; k < 4; k++) { S.receipts[k] = S.undone[k] = null; S.drafts[k] = []; S.cur[k] = 0; } S.slip = false; write(i, "", "fade"); },
+  again3(b) { const i = +b.dataset.i; closePop(); undoSeg(i); act.again2(b); },
+  idea(b) { const i = S.idea, row = (k, v) => v ? `<dt>${k}</dt><dd class="hand">${esc(v)}</dd>` : ""; pop(b, `<div class="pd"><p class="hand" style="font-size:17px">${esc(i.text)}</p>${i.genre || i.tone || i.avoid ? `<dl class="kv" style="margin-top:8px">${row("题材", i.genre)}${row("口吻", i.tone)}${row("不要", i.avoid)}</dl>` : ""}</div>`, { label: "这次的想法" }); },
+  spend(b) { pop(b, `<div class="pd"><table class="num">${SEGS.map((s, i) => S.drafts[i].length ? `<tr><td>${s.name}</td><td>${S.drafts[i].length} 稿</td><td>${money(S.drafts[i].length * COST[i])}</td></tr>` : "").join("")}</table></div>`, { right: true, label: "花费" }); },
+  more(b) { pop(b, `<button class="mi" role="menuitem" data-a="abandon" data-menu>${S.phase === "done" ? "换个想法再开一次" : "放弃这次开书"}</button>`, { role: "menu", right: true }); },
+  abandon(b) { if (S.phase === "done") { closePop(); restart(); return; } const from = b.dataset.menu !== undefined ? $('[data-a="more"]') : b; closePop(); const wrote = S.receipts.filter((r, i) => r && !S.undone[i]).length; pop(from, `<div class="pd"><p>${S.drafts[S.seg].length ? "没确认的稿子会丢掉。" : "这次开书到此为止。"}${wrote ? "写进作品的不动。" : ""}</p><div class="acts"><button class="btn g sm" data-a="popx">先留着</button><button class="btn s sm" data-a="giveup">放弃</button></div></div>`, { label: "放弃这次开书" }); },
+  giveup() { closePop(); restart(); },
+  detail(b) { pop(b, `<div class="pd"><p class="raw">402 Insufficient Balance: {"error":{"message":"Insufficient Balance","type":"unknown_error","code":"invalid_request_error"}}</p></div>`, { label: "详情" }); },
+  model(b) { pop(b, `<button class="mi" data-a="popx" aria-checked="true" role="menuitemradio"><span class="tk">${ic("check")}</span>DeepSeek V4</button><button class="mi" data-a="popx" role="menuitemradio"><span class="tk"></span>Qwen 3 Max</button><hr><button class="mi" data-a="popx" role="menuitem"><span class="tk"></span>配置模型…</button>`, { role: "menu", label: "写作用的模型" }); },
+  setmodel() { S.model = true; drawChat(); drawBar(true); }, copy(b) { navigator.clipboard?.writeText(draftOf(3).paras.join("\n")).catch(() => {}); b.textContent = "复制好了"; },
+  file(b) { const m = (t, k = "", a = "popx") => `<button class="mi" role="menuitem" data-a="${a}">${t}${k ? `<small>${k}</small>` : ""}</button>`; pop(b, `${m("新建作品…")}${m("打开作品…", "Ctrl+O")}<hr>${m("新建一章", "Ctrl+N")}${m("导入稿件…")}${m("导出…")}<hr>${m(`${entryWord()}…`, unfinished() ? entryState() : "", "fromfile")}`, { role: "menu", label: "文件" }); },
+  fromfile() { closePop(); act.open(); }, grip() {},
+  next1() { arrive(); },
+};
+function restart() { const base = { entries: book().entries, chapters: book().chapters, open: book().open, arc: book().arc }; stopClock(); S = fresh({ base: S.receipts.some(Boolean) ? base : S.base, tabs: S.tabs, active: "open", log: S.log }); lastKey = ""; all("fade"); }
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-a]");
+  if (popEl && !popEl.contains(e.target) && !(b && b === popFrom)) closePop();
+  if (b && !b.disabled) act[b.dataset.a]?.(b, e);
+});
+document.addEventListener("change", (e) => {
+  if (e.target.matches(".row .ck input")) { const { r, x } = rowOf(e.target); x.on = e.target.checked; r.classList.toggle("off", !x.on); $(".keepx", r)?.classList.toggle("shut", !x.on); clashOf(r, x); refreshPlan(); }
+});
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  if (t.matches(".row .ed")) { const { r, x } = rowOf(t), k = t.dataset.k; x[k] = t.textContent.replace(/\n/g, ""); t.classList.toggle("mine", x[k] !== x.o[k]); r.classList.toggle("dirty", fieldDirty(x)); if (k === "name") { clashOf(r, x); refreshPlan(); } }
+  else if (t.id === "idea") { S.idea.text = t.value.replace(/\n/g, ""); grow(t); $(".pl .ln").dataset.s = t.value ? "pencil" : "none"; const p = $("#bar .p"); if (p) p.disabled = !S.model || !t.value.trim(); }
+  else if (t.dataset.f && t.closest(".blanks")) { S.idea[t.dataset.f] = t.value; fit(t); }
+  else if (t.closest(".starter")) $(".ln", t.closest(".starter")).dataset.s = t.value ? "pencil" : "none";
+  else if (t.matches(".write")) { const any = t.textContent.trim(); t.classList.toggle("blank", !any); $(".offer")?.classList.toggle("gone", !!any); if (S.receipts[3]) S.proseTouched = true; }
+  else if (t.id === "msg") $(".send").disabled = !t.value.trim();
+});
+document.addEventListener("focusout", (e) => { if (e.target.matches?.(".row .ed") && !e.target.textContent.trim()) { const m = rowOf(e.target); if (m?.x) { m.x[e.target.dataset.k] = m.x.o[e.target.dataset.k]; e.target.textContent = m.x.o[e.target.dataset.k]; e.target.classList.remove("mine"); m.r.classList.toggle("dirty", fieldDirty(m.x)); refreshPlan(); } } });
+document.addEventListener("submit", (e) => { e.preventDefault(); const f = e.target; if (f.matches(".redo")) redo(f.elements.note.value); else if (f.dataset.f === "starter") { const v = f.elements.idea.value.trim(); if (v) { S.idea.text = v; if (S.model) { openTab("open", "none"); begin(); } else openTab("open"); } else openTab("open"); } });
+document.addEventListener("keydown", (e) => {
+  const t = e.target;
+  if (e.key === "Escape") { if (popEl) { e.stopPropagation(); closePop(true); } else if (t.matches?.(".ed")) t.blur(); return; }
+  if (popEl && (e.key === "ArrowDown" || e.key === "ArrowUp")) { const L = $$("button", popEl), i = L.indexOf(document.activeElement); L[(i + (e.key === "ArrowDown" ? 1 : -1) + L.length) % L.length]?.focus(); e.preventDefault(); return; }
+  if (e.key === "Enter" && !e.isComposing) { if (t.matches(".row .ed")) { e.preventDefault(); t.blur(); } else if (t.id === "idea") { e.preventDefault(); if (S.model) act.start(); } else if (t.id === "msg" && !e.shiftKey) { e.preventDefault(); send(); } }
+  if (t.matches?.(".grip") && (e.key === "ArrowDown" || e.key === "ArrowUp")) { e.preventDefault(); const { r } = rowOf(t), n = e.key === "ArrowDown" ? r.nextElementSibling : r.previousElementSibling; if (n?.dataset.l === r.dataset.l) { swap(r, n, e.key === "ArrowDown"); t.focus(); } }
+});
+function send() { const m = $("#msg"), v = m.value.trim(); if (!v) return; m.value = ""; $(".send").disabled = true; speak(v); }
+
+/* 调先后：两行对换，让位的那行滑过去。 */
+function swap(r, n, down) { const { list, x } = rowOf(r), y = n.offsetTop, i = list.indexOf(x), j = i + (down ? 1 : -1); list.splice(i, 1); list.splice(j, 0, x); down ? n.after(r) : n.before(r); if (!calm.matches) n.animate([{ transform: `translateY(${y - n.offsetTop}px)` }, { transform: "none" }], { duration: css("--move"), easing: EASE }); }
+document.addEventListener("pointerdown", (e) => {
+  const g = e.target.closest(".grip"); if (!g) return; e.preventDefault(); g.setPointerCapture(e.pointerId);
+  const r = g.closest(".row"); let base = r.offsetTop, y0 = e.clientY; r.classList.add("drag");
+  const move = (m) => { let dy = m.clientY - y0; for (;;) { const nx = r.nextElementSibling, pv = r.previousElementSibling, pos = base + dy; if (nx?.dataset.l === r.dataset.l && pos + r.offsetHeight > nx.offsetTop + nx.offsetHeight / 2) swap(r, nx, true); else if (pv?.dataset.l === r.dataset.l && pos < pv.offsetTop + pv.offsetHeight / 2) swap(r, pv, false); else break; const nb = r.offsetTop; y0 += nb - base; dy = m.clientY - y0; base = nb; } r.style.transform = `translateY(${dy}px)`; };
+  const up = () => { g.removeEventListener("pointermove", move); const from = r.style.transform; r.style.transform = ""; r.classList.remove("drag"); r.animate([{ transform: from }, { transform: "none" }], { duration: css("--move"), easing: EASE }); };
+  g.addEventListener("pointermove", move); g.addEventListener("pointerup", up, { once: true }); g.addEventListener("pointercancel", up, { once: true });
+});
+
+/* ---------- 评审用：直接切到某个画面 ---------- */
+const at = (seg, o = {}) => { S = fresh({ idea: { text: IDEA, genre: "都市奇幻", tone: "轻一点，别煽情", avoid: "" }, seg, ...o }); for (let i = 0; i < seg; i++) { makeDraft(i); settle(i, null).at = "昨天 22:14"; } };
+const rev = (seg, two) => { at(seg); if (two) { makeDraft(seg); S.drafts[seg][0].time = "6 分钟前"; } makeDraft(seg, two ? NOTES[seg] : ""); S.phase = "review"; };
+const book0 = (t, o = {}) => { S = fresh({ tabs: ["welcome", t], active: t, ...o }); };
+const talk = () => { S.log = [{ k: "me", t: `陪我开本书：${IDEA}` }, { k: "ai", t: "开始了。每写完一段都先给你看。", card: true }]; };
+const SCENES = {
+  idea: ["填想法", () => { S = fresh({ idea: { text: IDEA, genre: "都市奇幻", tone: "轻一点，别煽情", avoid: "" } }); }],
+  blank: ["填想法（空白）", () => { S = fresh(); }],
+  writing: ["正在写", () => { at(1, { hold: true }); S.phase = "writing"; }],
+  world: ["世界观草稿", () => rev(0)], world2: ["世界观第 2 稿", () => rev(0, 1)], outline: ["大纲草稿", () => rev(1, 1)], chapter: ["第一章细纲草稿", () => rev(2, 1)], prose: ["正文草稿", () => rev(3)], prose2: ["正文第 2 稿", () => rev(3, 1)],
+  receipt: ["写进去的回执", () => { rev(0); draftOf(0).entries[5].on = false; settle(0, null); S.phase = "written"; }],
+  done: ["写完了", () => { rev(3); settle(3, null); S.phase = "done"; }],
+  nomodel: ["没选模型", () => { S = fresh({ idea: { text: IDEA, genre: "", tone: "", avoid: "" }, model: false }); }],
+  last: ["上次没做完", () => { at(1); S.phase = "interrupted"; }], stopped: ["停下了", () => { at(1); S.phase = "stopped"; }], failed: ["失败", () => { at(1); S.phase = "failed"; }],
+  changed: ["作品被改过", () => { rev(1); S.problem = "changed"; }],
+  name: ["与已有条目同名", () => { rev(0); S.base.entries = [{ name: "彗", kind: "人物", summary: "会做魔偶。", text: "" }]; S.problem = "name"; }],
+  full: ["第一章已经有字", () => { rev(3); S.base.chapters = [{ title: "好哥哥真难当", beats: [], prose: PROSE_MINE }]; S.problem = "full"; }], old: ["旧版本开始的", () => { at(1); S.phase = "old"; }],
+  elib: ["空的设定", () => book0("lib")], eboard: ["空的章节编排", () => book0("board")], echap: ["空的第一章", () => book0("chapter", { base: { entries: [], chapters: [{ title: "第一章" }] } })],
+  emid: ["开到一半的入口", () => { rev(0); S.tabs = ["board", "open"]; S.active = "board"; }],
+  file: ["文件菜单里的入口", () => { book0("board"); UI.assist = "manual"; setTimeout(() => act.file($("#filem")), 60); }],
+  talk: ["对话卡：等你看", () => { rev(1); talk(); S.log.push({ k: "tip", t: "大纲第 1 稿写好了" }); }],
+  talkok: ["对话里说了写进去", () => { rev(1); talk(); S.shown.add("1-0"); settle(1, "就这样，写进去"); S.phase = "written"; S.log.push({ k: "tip", t: "大纲第 1 稿写好了" }, { k: "me", t: "第二章可以。就这样，写进去" }, { k: "ai", t: "", r: { seg: 1, text: receiptText(1), said: "就这样，写进去" } }); }],
+  talkno: ["没看过就说写进去", () => { rev(1); talk(); S.tabs = ["board", "open"]; S.active = "board"; S.log.push({ k: "tip", t: "大纲第 1 稿写好了" }, { k: "me", t: "就这样，写进去" }, { k: "ai", t: "大纲第 1 稿你还没打开看过，没有写进去。看过以后再跟我说一声。", go: true }); }],
+};
+const GROUPS = [["主路径", "blank idea writing world world2 outline chapter prose prose2 receipt done"], ["别的状态", "nomodel last stopped failed changed name full old"], ["入口", "elib eboard echap emid file"], ["对话", "talk talkok talkno"]];
+function go(id) { stopClock(); closePop(); toast(null); SCENES[id][1](); treeHad = null; lastKey = ""; $("#view").innerHTML = ""; all("none"); if (S.phase === "writing") { S.elapsed = 23; $("#sec").textContent = 23; clock = setInterval(() => { S.elapsed++; const e = $("#sec"); if (e) e.textContent = S.elapsed; }, 1000); } $("#scene").value = id; hash(); }
+const hash = () => history.replaceState(null, "", `#${$("#scene").value}/${UI.assist}/${UI.theme}`);
+function drawBench() { $("#skip").disabled = S.phase !== "writing"; $("#assist").value = UI.assist; $("#theme").textContent = UI.theme === "dark" ? "亮色" : "深色"; }
+function theme(t) { const f = () => { UI.theme = t; document.documentElement.dataset.theme = t; drawBench(); }; document.startViewTransition && !calm.matches ? document.startViewTransition(f) : f(); }
+
+$("#scene").innerHTML = GROUPS.map(([g, ids]) => `<optgroup label="${g}">${ids.split(" ").map((i) => `<option value="${i}">${SCENES[i][0]}</option>`).join("")}</optgroup>`).join("");
+$("#scene").onchange = (e) => go(e.target.value); $("#assist").onchange = (e) => { UI.assist = e.target.value; lastKey = ""; all("none"); hash(); };
+$("#theme").onclick = () => { theme(UI.theme === "dark" ? "light" : "dark"); setTimeout(hash, 50); }; $("#skip").onclick = () => { S.note ??= ""; arrive(); }; $("#again").onclick = () => go($("#scene").value); $(".send").onclick = send;
+const [h0, h1, h2] = location.hash.slice(1).split("/"); if (["light", "deep", "manual"].includes(h1)) UI.assist = h1; UI.theme = h2 === "dark" ? "dark" : "light"; document.documentElement.dataset.theme = UI.theme; go(SCENES[h0] ? h0 : "blank");
+
+</script>
+</body>
+</html>
