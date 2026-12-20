@@ -31,7 +31,7 @@ import {windowProjectKey} from "nbook/shared/projects";
 import {bindingsOf} from "nbook/shared/store/public";
 
 import {descriptor} from "../plugin";
-import {CODE_EDITOR, completeEditorDeclaration, completeEditorPageDeclaration, documentCoordinatorKey, editorComponentsKey, editorMenusKey, markdownEditorOptionsKey, EDITOR_BLOCK_POINT, EDITOR_BODY_CONTEXT_POINT, EDITOR_CODE_CONTEXT_POINT, EDITOR_SELECTION_POINT, EDITOR_SLASH_POINT, EDITOR_TOOLBAR_POINT, validateEditorBlockItem, validateEditorBodyContextItem, validateEditorCodeContextItem, validateEditorSelectionItem, validateEditorSlashItem, validateEditorToolbarItem, EDITOR_EDITORS_POINT, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT, EDITOR_TAB_CONTEXT_POINT, EDITOR_TITLE_POINT, MARKDOWN_EDITOR, validateEditorContribution, validateEditorPageContribution, validateEditorTabContextItem, validateEditorTitleItem, validateLanguageContribution} from "../shared/contracts";
+import {CODE_EDITOR, completeEditorDeclaration, completeEditorPageDeclaration, documentCoordinatorKey, editorComponentsKey, editorFileTitlesKey, editorMenusKey, markdownEditorOptionsKey, EDITOR_BLOCK_POINT, EDITOR_BODY_CONTEXT_POINT, EDITOR_CODE_CONTEXT_POINT, EDITOR_SELECTION_POINT, EDITOR_SLASH_POINT, EDITOR_TOOLBAR_POINT, validateEditorBlockItem, validateEditorBodyContextItem, validateEditorCodeContextItem, validateEditorSelectionItem, validateEditorSlashItem, validateEditorToolbarItem, EDITOR_EDITORS_POINT, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT, EDITOR_TAB_CONTEXT_POINT, EDITOR_TITLE_POINT, MARKDOWN_EDITOR, validateEditorContribution, validateEditorPageContribution, validateEditorTabContextItem, validateEditorTitleItem, validateLanguageContribution} from "../shared/contracts";
 import type {EditorImplementation, MarkdownEditorOptions, EditorTabContextItemDeclaration, EditorTitleItemDeclaration} from "../shared/contracts";
 import {editorText} from "../shared/text";
 import {editorLanguagesKey, LanguageRegistry, monacoLanguageImplementation} from "./code/languages";
@@ -57,6 +57,7 @@ import {createEditorTabMenu} from "./tab-menu";
 import {createEditorTitleActions} from "./title-actions";
 import {EDITING_COMMAND_DECLARATIONS, editingCommands, TOGGLE_TOOLBAR_COMMAND} from "./editing-commands";
 import {createEditorMenus} from "./editing-menus";
+import {createFileTitles} from "./file-titles";
 import {EDITOR_TITLEBAR_MENU_ITEMS} from "./titlebar-menu";
 
 export const EDITOR_AREA_ID = "nbook.editor.area";
@@ -103,7 +104,7 @@ export const editorBrowserPlugin: PluginDefinition = {
         location: "browser",
         activationEvents: ["onStartup"],
         dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: storageKey}, {key: windowProjectKey}, {key: settingsKey}, {key: clockKey}, {key: windowNavigationKey}, {key: publicStateKey}, {key: markdownKey}, {key: editorPanelsKey}, {key: windowRescueKey, required: false}, {key: windowCloseKey, required: false}, {key: quickPickKey, required: false}, {key: windowTextKey, required: false}, {key: windowDesktopKey, required: false}],
-        provides: [documentCoordinatorKey, editorComponentsKey],
+        provides: [documentCoordinatorKey, editorFileTitlesKey, editorComponentsKey],
         receives: [EDITOR_PAGES_POINT, EDITOR_TITLE_POINT, EDITOR_TAB_CONTEXT_POINT, EDITOR_TOOLBAR_POINT, EDITOR_SELECTION_POINT, EDITOR_SLASH_POINT, EDITOR_BLOCK_POINT, EDITOR_BODY_CONTEXT_POINT, EDITOR_CODE_CONTEXT_POINT, EDITOR_EDITORS_POINT, EDITOR_LANGUAGES_POINT],
         contributions: [
             {capability: WORKBENCH_EDITOR_AREA_POINT, id: EDITOR_AREA_ID, declaration: {order: 0}},
@@ -181,7 +182,9 @@ export const editorBrowserPlugin: PluginDefinition = {
                     if (!result.ok) diagnostics.record({level: "warn", event: "editor.page", message: `Breadcrumb command ${id} failed: ${result.code}`, source: {plugin: descriptor.id}});
                 });
             });
+            const fileTitles = createFileTitles();
             const session = createEditorSession({
+                fileTitle: fileTitles.of,
                 editors: editors.catalog,
                 conflict: (address, ids) => diagnostics.record({level: "warn", event: "editor.editors.conflict", message: `${address} matches ${String(ids.length)} default editors at the same level; using ${ids[0] ?? ""}`, data: {address, editors: ids}, source: {plugin: descriptor.id}}),
                 files: context.services.require(filesKey),
@@ -448,6 +451,7 @@ export const editorBrowserPlugin: PluginDefinition = {
             return {
                 services: [
                     provideService(documentCoordinatorKey, session.coordinator),
+                    provideService(editorFileTitlesKey, fileTitles),
                     // 代码输入框按需加载：Monaco 不进首屏，也不进后端类型检查看得到的引用链。
                     provideService(editorComponentsKey, {components: {CodeInput: defineAsyncComponent(() => import("./components/CodeInput.vue"))}}),
                 ],

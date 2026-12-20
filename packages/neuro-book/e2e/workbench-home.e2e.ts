@@ -1,6 +1,6 @@
 /**
  * 主工作台首页的验收（生产构建的后端与前端，本机 Chrome）：叠页标签放不下时怎么收、连续关闭、分屏与合并
- * （docs/specs/workbench/editor.md 输出 75 到 77、验收 56、57），三座浮岛的对齐（docs/specs/ui/workbench-shell.md 输出 50、验收 50），
+ * （docs/specs/workbench/editor.md 输出 75 到 77、验收 56、57），章节标签写章名（输出 78、验收 58），三座浮岛的对齐（docs/specs/ui/workbench-shell.md 输出 50、验收 50），
  * 米黄与缃黄各自的亮暗（docs/specs/theme/skins.md 输出 20、验收 20）。过渡的中间帧在 `workbench-motion.e2e.ts`。
  */
 
@@ -21,6 +21,9 @@ let server: ProductServer;
 
 /** 长短不一的名字：收窄、收进摞和全宽都遇得到。 */
 const NAMES = ["第一章 归途", "第二章 旧信里的地图", "第三章 雨夜", "第四章 码头上的陌生人与三封没有寄出的信", "第五章 灯", "第六章 回声", "第七章 一场迟到的审判", "第八章 北风", "第九章 守塔人的账本", "第十章 潮水退去以后", "第十一章 门", "第十二章 无人认领的行李", "第十三章 归还", "第十四章 夜航", "第十五章 尾声"];
+/** 作品的章节：第 3 章没有章名，第 2、4 章重名。 */
+const CHAPTERS = ["00001-好哥哥真难当.md", "00002-雨.md", "00003-.md", "00004-雨.md"];
+const chapterAddress = (name: string): string => `project://manuscripts.binder/${name}`;
 const fileOf = (name: string): string => `${name}.md`;
 
 test.beforeAll(async () => {
@@ -32,6 +35,9 @@ test.beforeAll(async () => {
     await writeFile(join(projectDir, ".nbook/project.json"), JSON.stringify({schema: 1, id}));
     await mkdir(join(projectDir, "notes"), {recursive: true});
     for (const name of NAMES) await writeFile(join(projectDir, "notes", fileOf(name)), `${name}的正文。\n`);
+    await mkdir(join(projectDir, "manuscripts.binder"), {recursive: true});
+    for (const name of CHAPTERS) await writeFile(join(projectDir, "manuscripts.binder", name), "# 起\n\n正文。\n");
+    await writeFile(join(projectDir, "manuscripts.binder/binder.xml"), '<binder nextId="5"><chapter id="1"/><chapter id="2"/><chapter id="3"/><chapter id="4"/></binder>');
     await mkdir(join(stateRoot, "user"), {recursive: true});
     await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id, name: "book", path: projectDir}]}));
     server = await startProductServer(stateRoot);
@@ -238,6 +244,34 @@ test("分屏：两张纸在同一座岛上，中间的缝露出岛的底色；�
     await expect(heads(page)).toHaveCount(1);
     await expect(page.locator("[data-moving]")).toHaveCount(0);
     expect(await look()).toEqual([whole]);
+});
+
+test("章节的标签写章名，和章节目录一样：没有章名的写第几章，重名的附第几章；悬停提示是完整地址；读屏名称与摞的名单跟着", async ({page}) => {
+    await open(page);
+    const folder = page.locator('[data-explorer-row="project://manuscripts.binder"]');
+    if (await folder.getAttribute("aria-expanded") !== "true") await folder.click();
+    const labels = () => tabs(page).locator("[data-editor-tab-label]").allTextContents();
+    for (const name of CHAPTERS.slice(0, 3)) {
+        await page.locator(`[data-explorer-row="${chapterAddress(name)}"]`).dblclick();
+        await expect(activeHead(page).locator(`[data-editor-tab][title="${chapterAddress(name)}"]`)).toHaveAttribute("aria-selected", "true");
+    }
+    await expect.poll(labels).toEqual(["好哥哥真难当", "雨", "第 3 章"]);
+    await expect(activeHead(page).locator("[data-editor-tab-hint]")).toHaveCount(0);
+    await page.locator(`[data-explorer-row="${chapterAddress(CHAPTERS[3]!)}"]`).dblclick();
+    await expect.poll(labels).toEqual(["好哥哥真难当", "雨", "第 3 章", "雨"]);
+    await expect(activeHead(page).locator("[data-editor-tab-hint]")).toHaveText(["第 2 章", "第 4 章"]);
+    await expect(activeHead(page).getByRole("button", {name: "关闭 第 3 章"})).toHaveCount(1);
+
+    // 再开几份文件把章节挤进摞：名单里照样写章名与第几章。
+    await openTabs(page, 7);
+    await pile(page, "before").click();
+    const names = await page.getByRole("menuitem").allTextContents();
+    expect(names.map((name) => name.trim())).toEqual(expect.arrayContaining(["好哥哥真难当", "雨 · 第 2 章", "第 3 章"]));
+    await page.keyboard.press("Escape");
+
+    // 左边的章节目录写的是同样的名字。
+    await page.locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
+    await expect(page.locator("[data-chapters-view] [data-chapter] .chapters-row__name")).toHaveText(["好哥哥真难当", "雨", "第 3 章", "雨"]);
 });
 
 for (const width of [1440, 1280]) {

@@ -18,7 +18,7 @@ import {nameOf} from "../documents/address";
 import {pageIdOf} from "../pages";
 import type {EditorPageSource} from "../pages";
 import {tabHints} from "../tab-hints";
-import {tabLabel} from "../tab-label";
+import {fileDetail, tabLabel} from "../tab-label";
 import type {TabMenuEntry} from "../tab-menu";
 import {useEditorText} from "../text";
 import {EDITOR_TAB_STRIP_MIN, EDITOR_TITLE_MAX_BUTTONS, editorTitleReserve} from "../title-actions";
@@ -86,9 +86,9 @@ const group = computed(() => props.area.groups.shown.value.find((candidate) => c
 const active = computed(() => props.area.groups.activeGroup.value === props.groupId);
 
 const tabs = computed((): TabItem[] => {
-    const shown = (group.value?.tabs ?? []).map((tab) => ({tab, page: pageIdOf(tab.address), label: tabLabel(props.area, tab, port, props.pages)}));
+    const shown = (group.value?.tabs ?? []).map((tab) => ({tab, page: pageIdOf(tab.address), label: tabLabel(props.area, tab, port, props.pages), detail: tab.kind === "file" ? fileDetail(props.area, tab.address, port) : null}));
     // 同名提示只看文件标签（输出 56）。
-    const hints = tabHints(shown.flatMap(({tab, page, label}) => (page === null && tab.kind === "file" ? [{id: tab.id, label, address: tab.address, editor: tab.editor}] : [])), {
+    const hints = tabHints(shown.flatMap(({tab, page, label, detail}) => (page === null && tab.kind === "file" ? [{id: tab.id, label, detail, address: tab.address, editor: tab.editor}] : [])), {
         root: (scheme) => (scheme === "project" ? t("root.project") : scheme === "user" ? t("root.user") : port.t(schemeTitle(scheme))),
         editor: (id) => port.t(props.area.editors.declaration(id)?.title ?? id),
     });

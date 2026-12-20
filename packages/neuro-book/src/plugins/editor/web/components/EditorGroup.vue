@@ -24,7 +24,8 @@ import {CODE_EDITOR, editorImmersiveKey, editorMenusKey, editorToolbarSlotKey, M
 import {createWheelAccumulator} from "nbook/shared/wheel-steps";
 import {editorWheelZoomKey, wheelZoomTarget} from "../wheel-zoom";
 
-import {addressAt, addressOf, nameOf} from "../documents/address";
+import {addressAt, addressOf} from "../documents/address";
+import {fileLabel} from "../tab-label";
 import {LOST_TAB_ADDRESS} from "../groups/groups";
 import EditorBreadcrumbs from "./EditorBreadcrumbs.vue";
 import EditorPageBreadcrumbs from "./EditorPageBreadcrumbs.vue";
@@ -184,10 +185,10 @@ watch(() => banner.value?.tone ?? null, (tone, before) => {
 const failure = computed((): {readonly text: string; readonly retry: boolean} | null => {
     const current = document.value;
     if (current === null || current.status.value !== "failed") return null;
-    if (current.failure.value?.code === "not-text") return {text: t("document.notText", {name: nameOf(current.target.value.path)}), retry: false};
+    if (current.failure.value?.code === "not-text") return {text: t("document.notText", {name: fileLabel(props.area, current.target.value.path, port)}), retry: false};
     // 与保存失败的提示一样给文件服务的说明，没有说明时才给失败码。
     const problem = current.failure.value;
-    return {text: t("document.openFailed", {name: nameOf(current.target.value.path), reason: problem?.detail || problem?.code || ""}), retry: true};
+    return {text: t("document.openFailed", {name: fileLabel(props.area, current.target.value.path, port), reason: problem?.detail || problem?.code || ""}), retry: true};
 });
 
 /**
@@ -252,7 +253,7 @@ const controls = computed(() => {
     const shown = tab.value;
     if (props.tabId === null || !mounted.value || shown === null || shown.kind === "page" || shown.editor === BINARY_TAB_EDITOR) return [];
     const state = props.control(shown.editor);
-    return state.kind === "ready" ? [{tabId: props.tabId, editor: shown.editor, component: state.component, label: nameOf(shown.address)}] : [];
+    return state.kind === "ready" ? [{tabId: props.tabId, editor: shown.editor, component: state.component, label: fileLabel(props.area, shown.address, port)}] : [];
 });
 
 /**
@@ -330,7 +331,7 @@ provide(editorImmersiveKey, computed(() => props.focus));
                 </div>
             </div>
             <div v-else-if="unavailable === 'binary' || unavailable === 'gone'" class="flex flex-col items-start gap-2 p-6 text-sm" role="alert" :data-editor-unavailable="unavailable">
-                <p>{{ t(unavailable === "binary" ? "document.binary" : "document.editorGone", {name: activeTab === null ? "" : nameOf(activeTab.address)}) }}</p>
+                <p>{{ t(unavailable === "binary" ? "document.binary" : "document.editorGone", {name: activeTab === null ? "" : fileLabel(area, activeTab.address, port)}) }}</p>
                 <Button v-if="unavailable === 'gone'" size="sm" variant="secondary" data-editor-reopen-default @click="area.reopenWithDefault()">{{ t("document.reopenDefault") }}</Button>
             </div>
             <!-- 编辑器还没交付：800 毫秒内空白，之后才说明（与读取的进度条同一规则，输出 6、40）。 -->

@@ -15,7 +15,9 @@ import {createMemoryFiles} from "nbook/plugins/explorer/web/lab/memory-files";
 import {createMemoryEditorPanels} from "nbook/plugins/workbench/shared/editor-panels";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
+import type {EditorFileTitleSource} from "../../shared/contracts";
 import {editorText} from "../../shared/text";
+import {createFileTitles} from "../file-titles";
 import {createEditorArea} from "../area";
 import {editorCatalogs} from "../text";
 import EditorGroupHead from "./EditorGroupHead.vue";
@@ -25,9 +27,9 @@ afterEach(() => {
     for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 });
 
-function mounted() {
+function mounted(options: {readonly fileTitle?: EditorFileTitleSource} = {}) {
     const memory = createMemoryFiles({project: [], user: []});
-    const area = createEditorArea({files: memory.files, clock: systemClock, panels: createMemoryEditorPanels(), workspaceKey: "test", generation: 1, initial: null, report: (error) => {
+    const area = createEditorArea({files: memory.files, clock: systemClock, panels: createMemoryEditorPanels(), workspaceKey: "test", generation: 1, initial: null, ...options, report: (error) => {
         throw error;
     }});
     const text = createHostTextEngine({locale: "zh-CN", strict: true});
@@ -36,6 +38,29 @@ function mounted() {
     cleanups.push(() => memory.dispose(), () => area.dispose(), () => wrapper.unmount());
     return {area, text, wrapper};
 }
+
+describe("EditorGroupHead 的标签名字（输出 56、78）", () => {
+    it("有来源认得的文件写它给的名字，重名时附它给的小字；悬停提示仍是完整地址；来源晚登记、撤掉时跟着变", async () => {
+        const titles = createFileTitles();
+        const {area, wrapper} = mounted({fileTitle: titles.of});
+        for (const name of ["00003-雨.md", "00007-雨.md"]) area.open(`project://book/${name}`, {mode: "permanent"});
+        await nextTick();
+        const tabs = () => wrapper.findAll("[data-editor-tab]").map((tab) => tab.attributes("title"));
+        const labels = () => wrapper.findAll("[data-editor-tab-label]").map((label) => label.text());
+        const hints = () => wrapper.findAll("[data-editor-tab-hint]").map((hint) => hint.text());
+        expect(labels()).toEqual(["00003-雨.md", "00007-雨.md"]);
+        const unregister = titles.register((address) => (address.startsWith("project://book/") ? {title: "雨", detail: `第 ${String(Number(address.slice(15, 20)))} 章`} : null));
+        await nextTick();
+        expect(labels()).toEqual(["雨", "雨"]);
+        expect(hints()).toEqual(["第 3 章", "第 7 章"]);
+        expect(tabs()).toEqual(["project://book/00003-雨.md", "project://book/00007-雨.md"]);
+        expect(wrapper.findAll("[data-editor-tab-close]").map((button) => button.attributes("aria-label"))).toEqual(["关闭 雨", "关闭 雨"]);
+        unregister();
+        await nextTick();
+        expect(labels()).toEqual(["00003-雨.md", "00007-雨.md"]);
+        expect(hints()).toEqual([]);
+    });
+});
 
 describe("EditorGroupHead 的组顶部提示", () => {
     it("提示是文字值：按当前语言显示整句，切换语言后原地换成英文", async () => {

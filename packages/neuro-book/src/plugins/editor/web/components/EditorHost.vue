@@ -7,7 +7,7 @@ import {computed, onBeforeUnmount, onMounted} from "vue";
 import type {EditorTabDrag} from "nbook/plugins/workbench/web/contracts";
 
 import type {EditorArea} from "../area";
-import {nameOf} from "../documents/address";
+import {fileLabel} from "../tab-label";
 import type {EditorPageSource} from "../pages";
 import {createEditorTabDrag} from "../tab-drag";
 import {useEditorText} from "../text";
@@ -44,7 +44,7 @@ const shownPath = (path: string): string => path.replace(/^[a-z]+:\/\//u, "");
     <!-- 关标签的询问：取消、不保存、保存三个出口；没有“保存”（`saveable === false`）时“不保存”顶上确认的位置 -->
     <AlertDialog
         :open="dialog !== null"
-        :title="t(dialog?.saveable === false ? 'closeDialog.titleUnrepresentable' : 'closeDialog.title', {name: dialog === null ? '' : nameOf(dialog.address)})"
+        :title="t(dialog?.saveable === false ? 'closeDialog.titleUnrepresentable' : 'closeDialog.title', {name: dialog === null ? '' : fileLabel(area, dialog.address, port)})"
         :cancel-label="t('closeDialog.cancel')"
         :confirm-label="dialog?.saveable === false ? t('closeDialog.discard') : t('closeDialog.save')"
         :alternate-label="dialog?.saveable === false ? undefined : t('closeDialog.discard')"

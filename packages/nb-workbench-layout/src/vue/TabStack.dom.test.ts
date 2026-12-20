@@ -63,6 +63,17 @@ describe("TabStack", () => {
         expect(wrapper.get("[data-tab-pile=after]").attributes("aria-label")).toBe("rest 14");
     });
 
+    it("收进摞里的重名标签，名单里连同名提示一起写", async () => {
+        const wrapper = stack(15, "t7");
+        await wrapper.setProps({items: tabsOf(15).map((tab) => ({...tab, title: "雨", hint: `第 ${tab.id.slice(1)} 章`, tooltip: `/书/${tab.id}`}))});
+        await widthTo(wrapper, 160);
+        await wrapper.get("[data-tab-pile=after]").trigger("keydown", {key: "Enter"});
+        await vi.waitFor(() => expect(document.querySelectorAll("[role=menuitem]").length).toBe(14));
+        const first = document.querySelector<HTMLElement>("[role=menuitem]")!;
+        expect(first.textContent?.trim()).toBe("雨 · 第 0 章");
+        expect(first.title).toBe("/书/t0");
+    });
+
     it("方向键、Home、End 激活并跟焦点：换到收着的那张时它露面之后拿到焦点", async () => {
         const wrapper = stack(15, "t7");
         await widthTo(wrapper, 620);

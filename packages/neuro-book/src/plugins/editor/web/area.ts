@@ -21,7 +21,7 @@ import type {DisplayText} from "nbook/shared/localized-text";
 
 import {CODE_EDITOR} from "../shared/contracts";
 import {editorText} from "../shared/text";
-import type {BytesEditorBinding, EditorBinding, EditorControlHandle, TextEditorBinding, ViewStateSlot} from "../shared/contracts";
+import type {BytesEditorBinding, EditorBinding, EditorControlHandle, EditorFileTitle, EditorFileTitleSource, TextEditorBinding, ViewStateSlot} from "../shared/contracts";
 import {AUTO_SAVE_OFF, createAutoSave} from "./auto-save";
 import type {AutoSaveSettings} from "./auto-save";
 import {addressAt, addressOf} from "./documents/address";
@@ -84,6 +84,8 @@ export interface EditorAreaOptions {
     readonly report: (error: unknown) => void;
     /** 已接受的编辑器声明（docs/specs/workbench/editor.md 输出 36–40）；缺省只有内置的两个。 */
     readonly editors?: EditorCatalog;
+    /** 标签上的名字（输出 78）：认得的文件给名字，不认得给 null；不给就都写文件名。 */
+    readonly fileTitle?: EditorFileTitleSource;
     /** 同一级有两个 default 编辑器命中同一个文件时（输出 37）。 */
     readonly conflict?: (address: string, editors: ReadonlyArray<string>) => void;
     /** 设置“预览标签页”（输出 52）：为假时单击打开也是常驻标签，已有的 preview 标签转正。缺省为真。 */
@@ -136,6 +138,8 @@ export interface EditorArea {
     readonly groups: EditorGroups;
     /** 已接受的编辑器声明（标签的标题、预览编辑器的判断要用）。 */
     readonly editors: EditorCatalog;
+    /** 标签上的名字（输出 78）；没有来源认得这个文件时为 null，由显示的一方写文件名。响应式。 */
+    fileTitle(address: string): EditorFileTitle | null;
     /** 组的活动标签的绑定（文本或字节）；没有活动的文件标签、文档还没就绪为 null。给没挂控件的读者用（测试、Lab 夹具）：产品里控件取 `tabBinding`，命令取 `documentOf`、`handleOf`。 */
     binding(groupId: string): EditorBinding | null;
     /**
@@ -1032,6 +1036,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         documents,
         groups,
         editors: catalog,
+        fileTitle: options.fileTitle ?? (() => null),
         previewEditor,
         openPreview: (side) => {
             const tab = groups.activeTab();

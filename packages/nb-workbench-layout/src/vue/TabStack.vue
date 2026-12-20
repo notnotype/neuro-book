@@ -357,7 +357,7 @@ const piles = computed(() => {
     const lone = after !== null && placements.length - after.count === 1 && before === null && placements.some((placement) => placement.tucked !== null && placement.side === "before");
     const namesOf = (side: "before" | "after") => {
         const hidden = new Set(placements.filter((placement) => placement.tucked === side).map((placement) => placement.id));
-        return props.items.filter((item) => hidden.has(item.id)).map((item) => ({id: item.id, label: item.title, ...(item.iconClass === undefined ? {} : {iconClass: item.iconClass})}));
+        return props.items.filter((item) => hidden.has(item.id)).map((item) => ({id: item.id, label: item.hint === undefined || item.hint === "" ? item.title : `${item.title} · ${item.hint}`, ...(item.tooltip === undefined ? {} : {title: item.tooltip}), ...(item.iconClass === undefined ? {} : {iconClass: item.iconClass})}));
     };
     return [
         {side: "before" as const, pile: before === null ? null : {...before, label: props.pileLabel("before", before.count), names: namesOf("before")}},

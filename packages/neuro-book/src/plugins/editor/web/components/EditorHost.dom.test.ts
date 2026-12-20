@@ -33,6 +33,7 @@ function fakeArea() {
         dialog,
         windowDialog,
         focusLeft: () => undefined,
+        fileTitle: (address: string) => (address.endsWith("00003-.md") ? {title: "第 3 章"} : null),
         answer: (choice: CloseChoice) => {
             if (dialog.value === null) return;
             dialog.value = null;
@@ -79,6 +80,17 @@ describe("EditorHost：关标签的询问", () => {
         press("[data-editor-close-dialog]", "取消");
         await waitUntil("三次答复", () => answers.length === 3);
         expect(answers).toEqual(["save", "discard", "cancel"]);
+    });
+
+    it("问的是章节时写章名，别的文件写文件名（输出 78）", async () => {
+        const {area} = fakeArea();
+        askTab(area);
+        await waitUntil("询问出现", () => buttonsIn("[data-editor-close-dialog]").length === 3);
+        const dialog = () => document.body.querySelector("[data-editor-close-dialog]")?.textContent ?? "";
+        expect(dialog()).toContain("a.md");
+        area.dialog.value = {address: "project://manuscripts.binder/00003-.md", saveable: true};
+        await waitUntil("换成章名", () => dialog().includes("第 3 章"));
+        expect(dialog()).not.toContain("00003");
     });
 
     it("Escape 等于取消，而且只答复一次", async () => {

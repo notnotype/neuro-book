@@ -11,7 +11,7 @@ import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {FilesService} from "nbook/plugins/files/shared/contracts";
 import type {EditorPanelsService} from "nbook/plugins/workbench/shared/contracts";
 
-import type {DocumentCoordinator} from "../shared/contracts";
+import type {DocumentCoordinator, EditorFileTitleSource} from "../shared/contracts";
 import {createEditorArea} from "./area";
 import type {EditorArea} from "./area";
 import type {AutoSaveSettings} from "./auto-save";
@@ -38,6 +38,8 @@ export interface EditorSessionOptions {
     /** 已接受的编辑器声明；缺省只有内置的两个。 */
     readonly editors?: EditorCatalog;
     readonly conflict?: (address: string, editors: ReadonlyArray<string>) => void;
+    /** 标签上的名字（见 `EditorAreaOptions.fileTitle`）。 */
+    readonly fileTitle?: EditorFileTitleSource;
     /** 设置“预览标签页”（docs/specs/workbench/editor.md 输出 52）；缺省为开。 */
     readonly enablePreview?: () => boolean;
     /** 自动保存的设置，响应式读取（见 `EditorAreaOptions.autoSave`）。 */
@@ -91,6 +93,7 @@ export function createEditorSession(options: EditorSessionOptions): EditorSessio
             report: options.report,
             ...(options.editors === undefined ? {} : {editors: options.editors}),
             ...(options.conflict === undefined ? {} : {conflict: options.conflict}),
+            ...(options.fileTitle === undefined ? {} : {fileTitle: options.fileTitle}),
             ...(options.enablePreview === undefined ? {} : {enablePreview: options.enablePreview}),
             ...(options.autoSave === undefined ? {} : {autoSave: options.autoSave}),
             ...(options.pageHasBreadcrumbs === undefined ? {} : {pageHasBreadcrumbs: options.pageHasBreadcrumbs}),

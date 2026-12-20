@@ -27,6 +27,7 @@ import type {CanonNodeWindow, CanonNodeWorld} from "../testing/node-world";
 import {createChapterWords} from "./chapter-words";
 import type {ChapterWords} from "./chapter-words";
 import ChaptersView from "./components/chapters/ChaptersView.vue";
+import {createChapterFileTitles} from "./chapter-file-titles";
 import {chaptersViewState, createChaptersViewHost} from "./chapters-view";
 import type {ChaptersViewState} from "./chapters-view";
 import {canonCatalogs} from "./text";
@@ -163,6 +164,27 @@ describe("章节视图", () => {
         expect(wrapper.get('[data-chapter="4"]').text()).toContain("第 4 章");
         await waitUntil("字数", () => wordsOf(wrapper, "4") === wordsText("00004-.md"));
         expect(wordsOf(wrapper, "1")).toBe(wordsText("00001-入学.md"));
+    });
+
+    it("编辑器标签的章名和目录写的一样：没有名字的写第几章，章表没点名的用文件里的名字，别的文件不管", async () => {
+        await binder(BOOK);
+        const {world, view} = await setup();
+        const wrapper = view();
+        await waitUntil("目录", () => rowIds(wrapper).length === 7);
+        const titles = createChapterFileTitles(world);
+        cleanups.push(() => titles.release());
+        const shown = (name: string) => {
+            const given = titles.of(`project://manuscripts.binder/${name}`);
+            return given === null ? null : [port.t(given.title), given.detail === undefined ? null : port.t(given.detail)];
+        };
+        const inOutline = (chapter: string) => wrapper.get(`[data-chapter="${chapter}"] .chapters-row__name`).text();
+        expect(shown("00001-入学.md")).toEqual([inOutline("1"), "第 1 章"]);
+        expect(shown("00005-后记.md")).toEqual([inOutline("5"), "第 5 章"]);
+        expect(shown("00004-.md")).toEqual([inOutline("4"), null]);
+        expect(shown("00009-草稿.md")).toEqual(["草稿", null]);
+        expect(shown("00009-.md")).toBeNull();
+        expect(shown("binder.xml")).toBeNull();
+        expect(titles.of("project://notes/00001-入学.md")).toBeNull();
     });
 
     it("只为画出来的章读正文：折叠的卷里的章不读，展开才读；重新挂上不再读已缓存的", async () => {
