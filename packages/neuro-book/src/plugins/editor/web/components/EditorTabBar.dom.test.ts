@@ -1,10 +1,11 @@
 /**
  * EditorTabBar（同名 .md）：标签的角色与状态、单击激活、双击转正、中键与 Delete 关闭、方向键切换（循环）与 Alt+方向键
- * 移动、固定标签的图钉、同名提示、右键与 Shift+F10 打开菜单。外观、收进两摞与动效在 e2e 里验。
+ * 移动、固定标签的图钉、同名提示、右键与 Shift+F10 打开菜单，多行与一行现场切换。外观、滚动、连续关闭、按几何的 ↑/↓ 与动效在 e2e 里验。
  */
 
 import {mount} from "@vue/test-utils";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {nextTick} from "vue";
 
 import EditorTabBar from "./EditorTabBar.vue";
 import type {TabItem} from "./EditorTabBar.vue";
@@ -17,15 +18,73 @@ afterEach(() => {
     for (const wrapper of mounted.splice(0)) wrapper.unmount();
 });
 
-function bar(tabs: TabItem[] = TABS) {
-    const wrapper = mount(EditorTabBar, {props: {tabs, label: "打开的编辑器", closeLabel: (name: string) => `关闭 ${name}`, unpinLabel: (name: string) => `取消固定 ${name}`, unsavedLabel: "未保存", pinnedLabel: "已固定", pileLabel: (side: string, count: number) => `${side} ${String(count)}`}, attachTo: document.body});
+function bar(tabs: TabItem[] = TABS, wrap = false) {
+    const wrapper = mount(EditorTabBar, {props: {tabs, label: "打开的编辑器", closeLabel: (name: string) => `关闭 ${name}`, unpinLabel: (name: string) => `取消固定 ${name}`, unsavedLabel: "未保存", pinnedLabel: "已固定", allTabsLabel: "全部标签", wrap}, attachTo: document.body});
     mounted.push(wrapper);
     return wrapper;
 }
 
 const tab = (wrapper: ReturnType<typeof bar>, id: string) => wrapper.get(`[data-editor-tab="${id}"]`);
 
+/** 标签栏量到的宽度由测试给：happy-dom 不排版。 */
+async function widthTo(wrapper: ReturnType<typeof bar>, width: number): Promise<void> {
+    Object.defineProperty(wrapper.element, "clientWidth", {configurable: true, value: width});
+    for (const {callback, target} of observed) if (target === wrapper.element) callback();
+    await nextTick();
+}
+const observed: {callback: () => void; target: Element}[] = [];
+
 describe("EditorTabBar", () => {
+    beforeEach(() => {
+        observed.length = 0;
+        vi.stubGlobal("ResizeObserver", class {
+            constructor(private readonly callback: () => void) {}
+            observe(target: Element): void { observed.push({callback: this.callback, target}); }
+            unobserve(): void {}
+            disconnect(): void {}
+        });
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("一行放不下：没选中的收到 120，行尾出现“全部标签”，名单写全名、同名提示、固定与未保存，当前项打勾，选一个就切过去；放得下时没有这个按钮", async () => {
+        const many = Array.from({length: 12}, (_unused, at) => item(`t${String(at)}`, `第${String(at)}章 一个很长的标题`, {active: at === 3, pinned: at === 0, dirty: at === 1, hint: at === 2 ? "作品/notes" : null}));
+        const wrapper = bar(many);
+        await widthTo(wrapper, 4000);
+        expect(wrapper.find("[data-editor-all-tabs]").exists()).toBe(false);
+        await widthTo(wrapper, 700);
+        expect(wrapper.findAll<HTMLElement>(".nb-tab-frame").filter((frame) => frame.element.style.width === "120px").length).toBe(11);
+        const button = wrapper.get("[data-editor-all-tabs]");
+        expect(button.attributes("aria-label")).toBe("全部标签");
+        await button.trigger("keydown", {key: "Enter"});
+        await vi.waitFor(() => expect(document.querySelectorAll("[role=menuitemradio]").length).toBe(12));
+        const entries = [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")];
+        expect(entries.map((entry) => entry.getAttribute("aria-checked"))).toEqual(many.map((tab) => String(tab.active)));
+        expect(entries[0]?.textContent).toContain("已固定");
+        expect(entries[1]?.textContent).toContain("未保存");
+        expect(entries[2]?.textContent).toContain("第2章 一个很长的标题 · 作品/notes");
+        entries[9]?.click();
+        await vi.waitFor(() => expect(wrapper.emitted("activate")).toEqual([["t9"]]));
+    });
+
+    it("用指针连着关：指针没离开时补上来的那张换成刚关掉的宽度，离开后重新排匀；用键盘关的立刻排匀", async () => {
+        const many = Array.from({length: 12}, (_unused, at) => item(`t${String(at)}`, `第${String(at)}章 一个很长的标题`, {active: at === 3}));
+        const wrapper = bar(many);
+        await widthTo(wrapper, 700);
+        const width = (id: string) => (tab(wrapper, id).element.parentElement as HTMLElement).style.width;
+        const full = width("t3");
+        await wrapper.trigger("pointerenter");
+        await wrapper.get('[data-editor-tab-close="t3"]').trigger("click");
+        const left = many.filter((entry) => entry.id !== "t3").map((entry) => ({...entry, active: entry.id === "t2"}));
+        await wrapper.setProps({tabs: left});
+        expect([width("t4"), width("t2")]).toEqual([full, "120px"]);
+        await wrapper.trigger("pointerleave");
+        expect([width("t4"), width("t2")]).toEqual(["120px", full]);
+
+        await tab(wrapper, "t2").trigger("keydown", {key: "Delete"});
+        await wrapper.setProps({tabs: left.filter((entry) => entry.id !== "t2").map((entry) => ({...entry, active: entry.id === "t4"}))});
+        expect([width("t4"), width("t5")]).toEqual([full, "120px"]);
+    });
+
     it("tablist 与 tab 的角色；只有活动标签在 Tab 顺序里；preview 与未保存标出", () => {
         const wrapper = bar();
         expect(wrapper.get("[role=tablist]").attributes("aria-label")).toBe("打开的编辑器");
@@ -70,7 +129,7 @@ describe("EditorTabBar", () => {
     it("固定标签：状态位是图钉，点它取消固定；与别的标签同在一行、排在最前；同名提示跟在名字后面", async () => {
         const tabs = [item("p1", "大纲.md", {pinned: true}), item("t1", "README.md", {hint: "notes", active: true}), item("t2", "README.md", {hint: "drafts"})];
         const wrapper = bar(tabs);
-        expect(wrapper.findAll("[data-tab-row]").map((row) => row.attributes("data-tab-row"))).toEqual(["all"]);
+        expect(wrapper.findAll("[data-tab-row]").map((row) => row.attributes("data-tab-row"))).toEqual(["pinned", "normal"]);
         expect(wrapper.findAll("[data-editor-tab]").map((node) => node.attributes("data-editor-tab"))).toEqual(["p1", "t1", "t2"]);
         expect(wrapper.find("[data-editor-tab-close=\"p1\"]").exists()).toBe(false);
         await wrapper.get("[data-editor-tab-unpin=\"p1\"]").trigger("click");
@@ -79,6 +138,39 @@ describe("EditorTabBar", () => {
         expect(wrapper.findAll("[data-editor-tab-hint]").map((hint) => hint.text())).toEqual(["notes", "drafts"]);
         // 固定状态读屏器也听得到。
         expect(tab(wrapper, "p1").text()).toBe("大纲.md（已固定）");
+    });
+
+    it("多行：固定标签单独一行；没有固定标签时只有普通的一行；关闭、图钉与键盘照旧", async () => {
+        const tabs = [item("p1", "大纲.md", {pinned: true}), item("t1", "a.md", {active: true}), item("t2", "b.md")];
+        const wrapper = bar(tabs, true);
+        const rows = () => wrapper.findAll("[data-tab-row]").map((row) => [row.attributes("data-tab-row"), row.findAll("[data-editor-tab]").map((node) => node.attributes("data-editor-tab"))]);
+        expect(rows()).toEqual([["pinned", ["p1"]], ["normal", ["t1", "t2"]]]);
+        await wrapper.get("[data-editor-tab-unpin=\"p1\"]").trigger("click");
+        await wrapper.get("[data-editor-tab-close=\"t2\"]").trigger("click");
+        await tab(wrapper, "t1").trigger("keydown", {key: "ArrowRight"});
+        expect(wrapper.emitted("unpin")).toEqual([["p1"]]);
+        expect(wrapper.emitted("close")).toEqual([["t2"]]);
+        expect(wrapper.emitted("activate")).toEqual([["t2"]]);
+        await wrapper.setProps({tabs: tabs.slice(1)});
+        expect(rows()).toEqual([["normal", ["t1", "t2"]]]);
+    });
+
+    it("现场换成多行再换回来：标签与选中的不变，焦点留在原来的标签上；焦点在别处时不抢", async () => {
+        const wrapper = bar();
+        const state = () => wrapper.findAll("[data-editor-tab]").map((node) => [node.attributes("data-editor-tab"), node.attributes("aria-selected")]);
+        const before = state();
+        tab(wrapper, "t2").element.focus();
+        for (const wrap of [true, false]) {
+            await wrapper.setProps({wrap});
+            await nextTick();
+            expect(wrapper.get("[data-editor-tabs]").attributes("data-wrap")).toBe(wrap ? "" : undefined);
+            expect(state()).toEqual(before);
+            expect(document.activeElement).toBe(tab(wrapper, "t2").element);
+        }
+        tab(wrapper, "t2").element.blur();
+        await wrapper.setProps({wrap: true});
+        await nextTick();
+        expect(document.activeElement).toBe(document.body);
     });
 
     it("右键与 Shift+F10、菜单键打开这个标签的菜单，不激活它", async () => {

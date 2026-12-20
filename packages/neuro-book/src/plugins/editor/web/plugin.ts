@@ -19,7 +19,7 @@ import type {DialectDeclaration, MarkdownService} from "nbook/plugins/markdown/s
 import {diagnosticText} from "nbook/shared/localized-text";
 import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
 import {displayLocale, settingsKey} from "nbook/plugins/settings/shared/contracts";
-import {CODE_FONT_SIZE_DEFAULT, CODE_FONT_SIZE_MAX, CODE_FONT_SIZE_MIN, MARKDOWN_FONT_SIZE_DEFAULT, MARKDOWN_FONT_SIZE_MAX, MARKDOWN_FONT_SIZE_MIN, autoSaveDelaySetting, autoSaveSetting, breadcrumbsSetting, codeSettings, markdownSettings, enablePreviewSetting, markdownToolbarPlacementSetting, markdownToolbarSetting} from "../shared/settings";
+import {CODE_FONT_SIZE_DEFAULT, CODE_FONT_SIZE_MAX, CODE_FONT_SIZE_MIN, MARKDOWN_FONT_SIZE_DEFAULT, MARKDOWN_FONT_SIZE_MAX, MARKDOWN_FONT_SIZE_MIN, autoSaveDelaySetting, autoSaveSetting, breadcrumbsSetting, codeSettings, markdownSettings, enablePreviewSetting, markdownToolbarPlacementSetting, markdownToolbarSetting, wrapTabsSetting} from "../shared/settings";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
 import {editorPanelsKey, quickPickKey, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT} from "nbook/plugins/workbench/shared/contracts";
@@ -405,7 +405,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                         host: defineComponent({
                             name: "EditorHostPart",
                             props: {attachTabDrag: {type: Function as PropType<EditorAreaHostProps["attachTabDrag"]>, required: true}},
-                            setup: (props) => () => (session.area.value === null ? null : h(EditorHost, {area: session.area.value, pages: pageSource, attachTabDrag: props.attachTabDrag})),
+                            setup: (props) => () => (session.area.value === null ? null : h(EditorHost, {area: session.area.value, pages: pageSource, wrapTabs: settings.get(wrapTabsSetting), attachTabDrag: props.attachTabDrag})),
                         }),
                         group: defineComponent({
                             name: "EditorGroupPart",
@@ -433,7 +433,7 @@ export const editorBrowserPlugin: PluginDefinition = {
                                 const activeTab = group?.tabs.find((candidate) => candidate.id === group.active) ?? null;
                                 const isMarkdown = !props.focus && activeTab !== null && activeTab.kind === "file" && activeTab.editor === MARKDOWN_EDITOR;
                                 const toolbarToggle = isMarkdown ? {active: toolbarVisible.value, label: text.t(editorText("commands.nbook.view.toggle-editor-toolbar.title"))} : null;
-                                return h(EditorGroupHead, {area: currentArea, groupId: props.panelId, draggingTab: props.draggingTab, frameActions: props.frameActions, pages: pageSource, titleActions: title !== null && title.group === props.panelId ? title : null, toolbarToggle, tabMenu, onTabMenu: (tabId: string, key: string) => {
+                                return h(EditorGroupHead, {area: currentArea, groupId: props.panelId, draggingTab: props.draggingTab, frameActions: props.frameActions, pages: pageSource, titleActions: title !== null && title.group === props.panelId ? title : null, toolbarToggle, tabMenu, wrapTabs: settings.get(wrapTabsSetting), onTabMenu: (tabId: string, key: string) => {
                                     session.area.value?.activeHandle.value?.flushPendingChange();
                                     tabMenuModel.run(tabId, key);
                                 }, onTitleAction: (key: string) => {

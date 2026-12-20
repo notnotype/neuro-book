@@ -18,15 +18,19 @@ import type {EditorArea} from "./area";
 import {OPEN_PREVIEW_COMMAND, REOPEN_WITH_COMMAND, SPLIT_RIGHT_COMMAND} from "./commands";
 import {TOGGLE_COMMENT_MARGIN_COMMAND} from "./editing-commands";
 import {nameOf} from "./documents/address";
+import {TAB_ROW_ACTIVE_MIN, TAB_ROW_LEAD, TAB_ROW_LIST_BUTTON, TAB_ROW_MAX} from "./tab-row";
 
 export const EDITOR_TITLE_MAX_BUTTONS = 4;
 
-/** 标签条最少要的宽度：行首行尾各 20、一张选中的标签（至少 72）与一摞（44），加上标题动作右侧的内边距（docs/specs/workbench/editor.md 输出 76）。 */
-export const EDITOR_TAB_STRIP_MIN = 20 + 72 + 44 + 20 + 8;
+/** 标签条最少要的宽度：行首行尾、一张选中的标签与“全部标签”按钮，加上标题动作右侧的内边距（docs/specs/workbench/editor.md 输出 76）。 */
+export const EDITOR_TAB_STRIP_MIN = 2 * TAB_ROW_LEAD + TAB_ROW_ACTIVE_MIN + TAB_ROW_LIST_BUTTON + 8;
+
+/** 多行标签（输出 54）按全名摆要的宽度：标签会换行，只算一张最宽的标签（224）与行首行尾。 */
+export const EDITOR_TAB_ROW_WANTS = TAB_ROW_MAX + 2 * TAB_ROW_LEAD;
 
 /**
  * 给标签条留多宽再算放几个按钮：`wants` 是标签都按全名摆要的宽度。按钮不用时是透明的却占着位置，标签摆不下时它们先收进“⋯”，
- * 不然名字被截断、收进摞里，旁边却空着一大块。
+ * 不然名字被截断、滚到外面，旁边却空着一大块。
  */
 export const editorTitleReserve = (wants: number): number => Math.max(EDITOR_TAB_STRIP_MIN, wants + 8);
 

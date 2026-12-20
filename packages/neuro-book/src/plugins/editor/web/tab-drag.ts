@@ -19,13 +19,14 @@ import {tabLabel} from "./tab-label";
 export interface EditorTabDragDeps {
     area(): EditorArea;
     pages(): EditorPageSource | null;
+    wrapTabs(): boolean;
     readonly text: TextResolver;
 }
 
 export function createEditorTabDrag(deps: EditorTabDragDeps): EditorTabDrag {
     const tabOf = (tabId: string) => deps.area().groups.find(tabId);
-    // 固定状态变了，标签条的分区就变了：那一场拖动取消。拖动每帧都问，编辑组不变时不重算。
-    const structure = computed(() => JSON.stringify(deps.area().groups.groups.value.map((group) => group.tabs.flatMap((tab) => (tab.kind === "file" && tab.pinned === true ? [tab.id] : [])))));
+    // 固定状态与多行设置变了，标签条的分区就变了：那一场拖动取消。拖动每帧都问，编辑组与这两项不变时不重算。
+    const structure = computed(() => JSON.stringify([deps.wrapTabs(), deps.area().groups.groups.value.map((group) => group.tabs.flatMap((tab) => (tab.kind === "file" && tab.pinned === true ? [tab.id] : [])))]));
     return {
         structure: () => structure.value,
         ghost: (tabId) => {

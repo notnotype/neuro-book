@@ -16,7 +16,7 @@ import {applyLayoutDrop, enumerateDropCandidates, findTab, isFloating, isPanelSh
 import type {GridDropPoint, GridDropRect, GridExtent, GridFloatInput, GridOrientation, GridRect} from "@notnotype/nb-layout";
 import type {LayoutDoc, LayoutDropAction, LayoutDropCandidate, LayoutDropInput, LayoutDropPanelGeometry, LayoutDropSector, LayoutDropSectorId, LayoutDropSource, LayoutFloatRect, LayoutPolicy, LayoutProjectionOptions, LayoutSource, PanelName, TabRef} from "@notnotype/nb-workbench-layout";
 import {createLiveDragSession} from "@notnotype/nb-layout/vue";
-import {measureTabStrip, tabStripInsertionIn, tabStripStopInsertions} from "@notnotype/nb-workbench-layout/vue";
+import {measureTabStrip, scrolledTabStrip, tabStripInsertionIn, tabStripStopInsertions} from "@notnotype/nb-workbench-layout/vue";
 import type {DragSession, LiveDrag, LiveDragHost, LiveDragState, LiveGrid} from "@notnotype/nb-layout/vue";
 import type {TabStripHeld, TabStripSnapshot} from "@notnotype/nb-workbench-layout/vue";
 
@@ -495,7 +495,8 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
     /** 标签条的量取：实时布局用拿起时量的那份（摘掉了来源：预览里来源已经挪了，标签也在滑）。 */
     function stripSnapshot(panel: string): TabStripSnapshot | null {
         const kept = frozen()?.strips.get(panel);
-        if (kept !== undefined) return kept;
+        // 拖到边缘时标签条会自己滚：量好的那份跟着挪。
+        if (kept !== undefined) return scrolledTabStrip(kept);
         const strip = stripOf(panel);
         return strip === null ? null : measureTabStrip(strip);
     }
@@ -930,6 +931,11 @@ export function createLayoutDrag(options: LayoutDragOptions): LayoutDrag {
             }
             return drop;
         },
+        // 拖着标签靠近标签条的一端：条在滚就跟着滚（docs/specs/workbench/editor.md 输出 55）。几段各自滚，所以交每一段，不滚的由会话跳过。
+        autoScroll: {containers: ({top}) => {
+            const strip = top?.closest<HTMLElement>("[data-tab-strip]");
+            return strip == null ? [] : [...strip.querySelectorAll<HTMLElement>("[data-tab-row], [role='tablist']")];
+        }},
         // 实时布局这一场由会话另外取“或”。
         commitsUnderPointer: (keyboard) => !keyboard && run.windowDrag !== null,
         actionKey: (drop) => (drop.inPlace ? null : dropKeyOf(drop.action, drop.part)),

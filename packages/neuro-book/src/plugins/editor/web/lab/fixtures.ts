@@ -14,6 +14,7 @@ export const fixtures: LabFixture[] = [
         scenes: [
             {id: "live", label: "内存数据：两个标签", input: {props: {groupId: "g0"}}},
             {id: "split", label: "向右拆分的两组", input: {props: {groupId: "g0"}}},
+            {id: "wrap", label: "多行标签", input: {props: {groupId: "g0", wrapTabs: true}}},
             {id: "english", label: "英文界面", input: {props: {groupId: "g0"}}},
             {id: "empty", label: "没有标签：标志与提示", input: {props: {groupId: "g0"}}},
             {id: "dialect", label: "Markdown 方言、提示块与原样内容", input: {props: {groupId: "g0"}}},
@@ -92,7 +93,9 @@ export const fixtures: LabFixture[] = [
             const many = [tab("p1", "大纲.md", {pinned: true}), ...Array.from({length: 18}, (_, index) => tab(`t${String(index)}`, `第${String(index + 1)}章 一个相当长的章节标题.md`, {active: index === 9, dirty: index % 4 === 0}))];
             return [
                 {id: "mixed", label: "固定、未保存、同名、预览与活动标签", input: {props: {...base, tabs: typical}}},
-                {id: "many", label: "放不下：先收窄，再收进左右两摞", input: {props: {...base, tabs: many}}},
+                {id: "many", label: "放不下：先收窄，再横向滚动，行尾能列出全部", input: {props: {...base, tabs: many}}},
+                {id: "wrap", label: "多行：固定标签单独一行，普通标签至多 3 行后滚动", input: {props: {...base, tabs: many, wrap: true}}},
+                {id: "wrap-mixed", label: "多行：固定、未保存、同名、预览与活动标签", input: {props: {...base, tabs: typical, wrap: true}}},
                 {id: "inactive-group", label: "不是活动组：活动标签文字为次级色", input: {props: {...base, tabs: typical, groupActive: false}}},
                 {id: "single", label: "只有一个预览标签", input: {props: {...base, tabs: [tab("t1", "第一章.md", {preview: true, active: true})]}}},
             ];
@@ -100,7 +103,7 @@ export const fixtures: LabFixture[] = [
         runtimeProps: async () => ({
             closeLabel: (name: string) => `关闭 ${name}`,
             unpinLabel: (name: string) => `取消固定 ${name}`,
-            pileLabel: (side: "before" | "after" | "rest", count: number) => `${{before: "左边还有", after: "右边还有", rest: "还有"}[side]} ${String(count)} 个标签`,
+            allTabsLabel: "全部标签",
         }),
         subject: () => import("nbook/plugins/editor/web/components/EditorTabBar.vue"),
     }),

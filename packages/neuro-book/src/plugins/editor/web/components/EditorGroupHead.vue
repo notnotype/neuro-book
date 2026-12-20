@@ -21,7 +21,7 @@ import {tabHints} from "../tab-hints";
 import {fileDetail, tabLabel} from "../tab-label";
 import type {TabMenuEntry} from "../tab-menu";
 import {useEditorText} from "../text";
-import {EDITOR_TAB_STRIP_MIN, EDITOR_TITLE_MAX_BUTTONS, editorTitleReserve} from "../title-actions";
+import {EDITOR_TAB_ROW_WANTS, EDITOR_TAB_STRIP_MIN, EDITOR_TITLE_MAX_BUTTONS, editorTitleReserve} from "../title-actions";
 import EditorTabBar from "./EditorTabBar.vue";
 import type {TabItem} from "./EditorTabBar.vue";
 import {useEditorGroupRoot} from "./useEditorGroupRoot";
@@ -51,13 +51,15 @@ const props = withDefaults(defineProps<{
     titleActions?: EditorGroupTitleActions | null;
     /** 标签的右键菜单（输出 57）；没有时右键不出菜单。 */
     tabMenu?: EditorGroupTabMenu | null;
+    /** 多行标签（设置 `nbook.editor/wrapTabs`，输出 54）；缺省关。 */
+    wrapTabs?: boolean;
     /** 正被实时布局拖着、还在标签条里的标签（标签键）。 */
     draggingTab?: string | null;
     /** 外壳的框架按钮（浮动窗的“回到停靠”），画在标题动作之后。 */
     frameActions?: ReadonlyArray<PanelFrameControl>;
     /** Markdown 格式工具栏一键展开/收起按钮（`Aa`，直连 `TOGGLE_TOOLBAR_COMMAND`）；非 Markdown 或沉浸态为 null。 */
     toolbarToggle?: {readonly active: boolean; readonly label: string} | null;
-}>(), {pages: null, titleActions: null, tabMenu: null, draggingTab: null, frameActions: () => [], toolbarToggle: null});
+}>(), {pages: null, titleActions: null, tabMenu: null, wrapTabs: false, draggingTab: null, frameActions: () => [], toolbarToggle: null});
 
 const emit = defineEmits<{
     (event: "intent", intent: EditorIntent): void;
@@ -76,11 +78,10 @@ const root = useEditorGroupRoot({area: () => props.area, groupId: () => props.gr
 
 /*
  * 交给标签条的文案函数在 setup 里建一次：写在模板里的箭头函数每次本组件重渲染都是新的，标签条拿到新 prop 就跟着重渲染，
- * 标签多时每次都要重画一整叠。本组件随标签条宽度（标题动作的取舍）重渲染，改窗口大小时每一步都会。
+ * 标签多时每次都要重画一整条。本组件随标签条宽度（标题动作的取舍）重渲染，改窗口大小时每一步都会。
  */
 const closeLabel = (name: string): string => t("tab.close", {name});
 const unpinLabel = (name: string): string => t("tab.unpin", {name});
-const pileLabel = (side: "before" | "after" | "rest", count: number): string => t(side === "before" ? "tab.pileBefore" : side === "after" ? "tab.pileAfter" : "tab.pileRest", {count});
 
 const group = computed(() => props.area.groups.shown.value.find((candidate) => candidate.id === props.groupId) ?? null);
 const active = computed(() => props.area.groups.activeGroup.value === props.groupId);
@@ -146,12 +147,13 @@ onBeforeUnmount(() => observer?.disconnect());
 
 /** `Aa` 快捷钮占位宽度（含左侧留白）：算标题动作最多放几个按钮时先扣掉它。 */
 const TOOLBAR_TOGGLE_WIDTH = 34;
-/** 除了“⋯”与一张标签加一摞就不剩多少时，Aa 快捷钮也收起（editor.md 输出 34）。 */
+/** 除了“⋯”、一张标签与“全部标签”按钮就不剩多少时，Aa 快捷钮也收起（editor.md 输出 34）。 */
 const showToolbarToggle = computed(() => props.toolbarToggle !== null && (stripWidth.value === null || stripWidth.value >= EDITOR_TAB_STRIP_MIN + 50));
 const titleBudgetWidth = computed(() => (stripWidth.value === null ? null : Math.max(0, stripWidth.value - (showToolbarToggle.value ? TOOLBAR_TOGGLE_WIDTH : 0))));
-/** 标签都按全名摆要多宽，标签条给。 */
+/** 标签都按全名摆要多宽，标签条给。多行时放不下就换行，标题动作只让出一张标签的位置。 */
 const tabsWant = ref(0);
-const titleModel = computed((): TitleActionsModel | null => (props.titleActions === null ? null : titleModelFor(props.titleActions.model, titleBudgetWidth.value, editorTitleReserve(tabsWant.value), EDITOR_TITLE_MAX_BUTTONS)));
+const titleReserve = computed(() => editorTitleReserve(props.wrapTabs ? EDITOR_TAB_ROW_WANTS : tabsWant.value));
+const titleModel = computed((): TitleActionsModel | null => (props.titleActions === null ? null : titleModelFor(props.titleActions.model, titleBudgetWidth.value, titleReserve.value, EDITOR_TITLE_MAX_BUTTONS)));
 const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.value.buttons.length > 0 || titleModel.value.menu.length > 0));
 </script>
 
@@ -170,7 +172,7 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
             <span class="editor-group-head__notice-text">{{ port.t(area.notice.value) }}</span>
             <Button size="sm" variant="ghost" @click="area.dismissNotice()">{{ t("area.dismiss") }}</Button>
         </p>
-        <div ref="stripRow" class="editor-group-head__strip" :data-panel-strip="groupId">
+        <div ref="stripRow" class="editor-group-head__strip" :class="{'editor-group-head__strip--rows': wrapTabs}" :data-panel-strip="groupId">
             <EditorTabBar
                 class="editor-group-head__tabs"
                 :tabs="tabs"
@@ -179,7 +181,8 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
                 :unpin-label="unpinLabel"
                 :unsaved-label="t('tab.unsaved')"
                 :pinned-label="t('tab.pinned')"
-                :pile-label="pileLabel"
+                :all-tabs-label="t('tab.all')"
+                :wrap="wrapTabs"
                 :dragging-tab="draggingTab"
                 :group-active="active"
                 :drag-hint="t('tab.dragHint')"
@@ -233,7 +236,7 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
 </template>
 
 <style scoped>
-/* 标签条固定一行、不收缩，露出的是岛的底色；工作台给头的上限（WorkbenchSurface）。 */
+/* 标签条露出的是岛的底色，固定一行时不收缩；工作台给头的上限（WorkbenchSurface）。 */
 .editor-group-head {
     display: flex;
     flex: 1 1 auto;
@@ -271,6 +274,20 @@ const hasTitleActions = computed(() => titleModel.value !== null && (titleModel.
     flex: none;
     align-items: flex-start;
     height: 40px;
+}
+
+/* 多行（输出 54）：高度随行数，组矮的时候先收它（至少一行，在自己里面纵向滚动）；右边的按钮落在最后一行。 */
+.editor-group-head__strip--rows {
+    flex: 0 1 auto;
+    align-items: stretch;
+    height: auto;
+    min-height: 40px;
+    overflow: hidden;
+}
+
+.editor-group-head__strip--rows > :is(.editor-group-head__aa, .editor-group-head__title-actions, .editor-group-head__frame) {
+    align-self: flex-end;
+    margin-block: 0 5px;
 }
 
 .editor-group-head__tabs {

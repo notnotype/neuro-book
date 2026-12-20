@@ -533,6 +533,166 @@ test("标签固定一行：组只有 120px 高时正文仍有一行、标题动�
     await closeAll(page);
 });
 
+// 覆盖 workbench/editor.md 输出 76：固定标签。
+test("叠页的固定标签：标签多时仍露在最前、缩到名字开头加图钉，全名靠悬停与读屏；收进摞的只有普通标签；固定得太多才收走多余的，选中的始终露面", async ({page}) => {
+    await page.setViewportSize({width: 1280, height: 800});
+    await open(page);
+    await closeAll(page);
+    const names = ["a", "b", "c", "d", "e", "h", "i", "u", "v", "w"];
+    const strip = page.locator("[data-editor-group-head-active] [data-editor-tabs]");
+    const activeTab = strip.locator("[data-editor-tab][aria-selected=\"true\"]");
+    const pin = async (): Promise<void> => {
+        const count = await strip.locator("[data-editor-tab-pinned]").count();
+        await activeTab.click({button: "right"});
+        await page.getByRole("menu").getByRole("menuitem", {name: "固定", exact: true}).click();
+        await expect(strip.locator("[data-editor-tab-pinned]")).toHaveCount(count + 1);
+    };
+    for (const [index, name] of names.entries()) {
+        await item(page, `project://notes/${name}.md`).dblclick();
+        if (index < 2) await pin();
+    }
+    const visible = () => strip.locator(".nb-tab-frame:not([data-tab-tucked]) [data-editor-tab-label]").allTextContents();
+    await expect(strip.locator("[data-tab-tucked]")).not.toHaveCount(0);
+    expect((await visible()).slice(0, 2)).toEqual(["a.md", "b.md"]);
+    await expect(strip.locator("[data-tab-tucked] [data-editor-tab-pinned]")).toHaveCount(0);
+    await expect(strip.locator("[data-tab-compact]")).toHaveCount(2);
+
+    const first = strip.getByRole("tab", {name: /^a\.md/u});
+    const frame = strip.locator(".nb-tab-frame").first();
+    const width = () => frame.evaluate((element) => Math.round(element.getBoundingClientRect().width));
+    await page.mouse.move(700, 600);
+    await expect.poll(width).toBe(64);
+    // 不画文件图标；名字开头露出约两个汉字宽，不压到图钉。
+    const parts = () => frame.evaluate((element) => {
+        const width = (part: string) => Math.round(element.querySelector(part)!.getBoundingClientRect().width);
+        const [label, pin] = ["[data-editor-tab-label]", ".editor-tab__action .i-lucide-pin"].map((part) => element.querySelector(part)!.getBoundingClientRect());
+        return {icon: width(".editor-tab__icon"), label: width("[data-editor-tab-label]"), apart: label!.right <= pin!.left, pin: pin!.width > 0 && pin!.right <= element.getBoundingClientRect().right};
+    });
+    await expect.poll(parts).toEqual({icon: 0, label: 28, apart: true, pin: true});
+    await frame.hover({position: {x: 18, y: 20}});
+    await expect.poll(width).toBeGreaterThan(64);
+    await expect.poll(async () => (await parts()).icon).toBe(16);
+    await page.mouse.move(700, 600);
+    await expect.poll(width).toBe(64);
+    await first.click();
+    await expect(first).toHaveAttribute("aria-selected", "true");
+    await expect.poll(width).toBeGreaterThan(64);
+
+    // 都固定、组又窄：多出来的进左边那一摞，选中的露着。
+    for (const name of names.slice(2)) {
+        await item(page, `project://notes/${name}.md`).dblclick();
+        await pin();
+    }
+    await page.setViewportSize({width: 1000, height: 800});
+    await expect(strip.locator("[data-tab-tucked] [data-editor-tab-pinned]")).not.toHaveCount(0);
+    await expect(strip.locator("[data-tab-pile=\"before\"]")).toBeVisible();
+    expect((await visible())).toContain("w.md");
+    await expect(activeTab).toHaveText(/^w\.md/u);
+    await closeAll(page);
+});
+
+// 覆盖 workbench/editor.md 输出 54、59 与验收 29：缺省一行；打开后现场换成多行，固定标签单独一行，至多三行再在标签区里滚动，↑/↓ 换行、拖动按行选落点，组矮时让出高度；关掉换回来。
+test("多行标签：现场打开后固定标签单独一行、普通标签换行、至多三行；↑/↓ 换行，拖到下一行的标签后面；组只有 120px 高时正文仍有一行、标题动作可点；没有左右两摞，关掉换回一行", async ({page}) => {
+    await page.setViewportSize({width: 1000, height: 560});
+    await open(page);
+    await closeAll(page);
+    const names = ["a", "b", "c", "d", "e", "h", "i", "u", "v", "w"];
+    for (const name of names) await item(page, `project://notes/${name}.md`).dblclick();
+    const strip = page.locator("[data-editor-group-head-active] [data-editor-tabs]");
+    const activeTab = strip.locator("[data-editor-tab][aria-selected=\"true\"]");
+    await activeTab.click({button: "right"});
+    await page.getByRole("menu").getByRole("menuitem", {name: "固定", exact: true}).click();
+    await expect(strip.locator("[data-editor-tab-pinned]")).toHaveText(/^w\.md/u);
+    await expect(strip).not.toHaveAttribute("data-wrap", "");
+    await activeTab.focus();
+
+    await writeSettings({"nbook.editor/wrapTabs": true});
+    await expect(strip).toHaveAttribute("data-wrap", "");
+    // 现场切换：焦点还在原来的标签上，它完整可见。
+    await expect(activeTab).toBeFocused();
+    await expect(activeTab).toHaveText(/^w\.md/u);
+    await expect(strip.locator("[data-tab-tucked]")).toHaveCount(0);
+    await expect(strip.locator("[data-tab-row=\"pinned\"] [data-editor-tab]")).toHaveCount(1);
+    await expect(strip.locator("[data-tab-row=\"normal\"] [data-editor-tab]")).toHaveCount(names.length - 1);
+    const geometry = () => strip.evaluate((element) => [...element.querySelectorAll("[data-editor-tab]")].map((tab) => ({top: Math.round(tab.getBoundingClientRect().top), active: tab.getAttribute("aria-selected") === "true"})));
+    const activeTop = async () => (await geometry()).find((tab) => tab.active)?.top ?? -1;
+    await expect.poll(async () => new Set((await geometry()).map((tab) => tab.top)).size).toBeGreaterThan(2);
+    // 上面留 7px，每行 33px，至多三行；更多的在标签区里滚动。
+    expect((await strip.boundingBox())!.height).toBe(7 + 33 * 3);
+
+    const first = await activeTop();
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(activeTop).toBeGreaterThan(first);
+    await expect(activeTab).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect.poll(activeTop).toBe(first);
+
+    // 窗口变窄，标签重新折行：活动标签仍完整可见，不留在滚不到的行里；也不越过行尾的留白。
+    const activeGap = () => strip.evaluate((element) => {
+        const list = element.querySelector(".nb-tab-strip__list")!.getBoundingClientRect();
+        const tab = element.querySelector("[data-editor-tab][aria-selected=true]")!.parentElement!.getBoundingClientRect();
+        return {above: Math.max(0, list.top - tab.top), below: Math.max(0, tab.bottom - list.bottom), end: list.right - tab.right >= 19.5};
+    });
+    await page.setViewportSize({width: 1440, height: 560});
+    await strip.locator("[data-tab-row=\"normal\"] [data-editor-tab]").last().click();
+    await expect.poll(activeGap).toEqual({above: 0, below: 0, end: true});
+    const wideTop = await activeTop();
+    await page.setViewportSize({width: 1000, height: 560});
+    await expect.poll(activeTop).not.toBe(wideTop);
+    await expect.poll(activeGap).toEqual({above: 0, below: 0, end: true});
+    await strip.locator("[data-tab-row=\"pinned\"] [data-editor-tab]").click();
+
+    // 拖动：把普通标签的第一个拖到下一行第二个的右半边，落在它后面。
+    const normal = strip.locator("[data-tab-row=\"normal\"] [data-editor-tab]");
+    const order = () => strip.locator("[data-tab-row=\"normal\"] [data-editor-tab-label]").allTextContents();
+    const targets = await normal.evaluateAll((nodes) => {
+        const boxes = nodes.map((node) => node.parentElement!.getBoundingClientRect());
+        const below = boxes.findIndex((box) => box.top > boxes[0]!.top + 1);
+        const box = boxes[below + 1]!;
+        return {index: below + 1, sameRow: Math.abs(box.top - boxes[below]!.top) < 1, x: box.right - 12, y: box.top + box.height / 2};
+    });
+    expect(targets.sameRow).toBe(true);
+    const [dragged, target] = [(await order())[0], (await order())[targets.index]];
+    const from = (await normal.first().boundingBox())!;
+    await page.mouse.move(from.x + 40, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 50, from.y + from.height / 2, {steps: 2});
+    await page.mouse.move(targets.x, targets.y, {steps: 8});
+    await page.mouse.up();
+    await expect.poll(async () => {
+        const after = await order();
+        return after.indexOf(dragged ?? "") - after.indexOf(target ?? "");
+    }).toBe(1);
+
+    for (let index = 0; index < 3; index += 1) {
+        const count = await page.locator("[data-editor-group]").count();
+        await activeTab.click({button: "right"});
+        await page.getByRole("menu").getByRole("menuitem", {name: "向下拆分", exact: true}).click();
+        await expect(page.locator("[data-editor-group]")).toHaveCount(count + 1);
+    }
+    const group = page.locator("[data-editor-group-active]");
+    const groupId = (await group.getAttribute("data-editor-group")) ?? "";
+    const card = page.locator(`[data-shell-card="${groupId}"]`);
+    await expect.poll(() => card.evaluate((element) => Math.round(element.getBoundingClientRect().height))).toBeLessThanOrEqual(121);
+    for (const name of names.slice(0, 8)) await item(page, `project://notes/${name}.md`).dblclick();
+    const box = (await card.boundingBox())!;
+    const tabsBox = (await strip.boundingBox())!;
+    const content = (await group.locator("[data-editor-content]").boundingBox())!;
+    const actions = await page.locator(`[data-editor-group-head="${groupId}"] [data-editor-title-actions]`).boundingBox();
+    expect(content.height).toBeGreaterThanOrEqual(28);
+    expect(tabsBox.height).toBeGreaterThanOrEqual(40);
+    if (actions !== null) {
+        expect(actions.y).toBeGreaterThanOrEqual(box.y - 0.5);
+        expect(actions.y + actions.height).toBeLessThanOrEqual(box.y + box.height + 0.5);
+    }
+
+    await writeSettings({"nbook.editor/wrapTabs": false});
+    await expect(strip).not.toHaveAttribute("data-wrap", "");
+    await expect.poll(async () => (await strip.boundingBox())!.height).toBe(40);
+    await expect(activeTab).toBeVisible();
+    await closeAll(page);
+});
+
 test("拖动标签：组内换位置、拖到另一组的标签条、拖到正文右边拆出新组；Escape 取消；按在关闭按钮上不起拖", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await open(page);

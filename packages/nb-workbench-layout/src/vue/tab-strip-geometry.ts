@@ -1,5 +1,5 @@
 /**
- * 标签条的插入判定（docs/specs/ui/workbench-layout.md 输出 25）：指针在 `TabStrip` 里算插到哪。读 DOM，只认 `TabStrip` 与 `TabStack` 写的 `data-tab-row`、`data-panel-tab`、`data-tab-partition`、`data-tab-tucked`。
+ * 标签条的插入判定（docs/specs/ui/workbench-layout.md 输出 25）：指针在 `TabStrip` 里算插到哪。读 DOM，只认 `TabStrip` 写的 `data-tab-row`、`data-panel-tab`、`data-tab-partition`。
  *
  * 返回邻居的标签键，不返回下标：收进“更多”的标签不在 DOM 里，下标、分区要不要换、是不是原位，都要宿主按它的文档换算。
  *
@@ -25,7 +25,10 @@ interface Member {
 /** 看得见的一行：多行时一个分区会折成几条。 */
 interface Line {
     readonly partition: string | null;
+    /** 看得见的范围（夹在标签区里）。 */
     readonly rect: GridDropRect;
+    /** 没夹过的范围。 */
+    readonly whole: GridDropRect;
     readonly members: ReadonlyArray<Member>;
     /** 这一行原来的最后一个是被摘掉的来源：行尾的空白是它的位置，单行时它前面可能是别的分区。 */
     readonly endedWithExcluded: boolean;
@@ -37,6 +40,8 @@ export interface TabStripSnapshot {
     readonly lines: ReadonlyArray<Line>;
     /** 这个标签条按呈现顺序的全部标签（含滚出视口的、折到别的行的）。 */
     readonly members: ReadonlyArray<Member>;
+    /** 量的时候每一行横滚到哪：之后滚了，`scrolledTabStrip` 把差的补上。 */
+    readonly scrolled: ReadonlyArray<{readonly row: HTMLElement; readonly list: HTMLElement | null; readonly rowAt: number; readonly listAt: number; readonly ids: ReadonlySet<string>}>;
     /** 被摘掉的来源原来在哪个分区；不在这条上是 undefined。 */
     readonly excludedPartition: string | null | undefined;
     /** 被摘掉的来源量到的矩形（含关闭按钮）；不在这条上是 undefined。宿主拿它的宽度和按下的点算 `TabStripHeld`。 */
@@ -61,10 +66,34 @@ export function translateTabStrip(snapshot: TabStripSnapshot, by: {readonly x: n
     return {
         ...snapshot,
         view: move(snapshot.view, widen),
-        lines: snapshot.lines.map((line) => ({...line, rect: move(line.rect, widen), members: line.members.map(member)})),
+        lines: snapshot.lines.map((line) => ({...line, rect: move(line.rect, widen), whole: move(line.whole, widen), members: line.members.map(member)})),
         members: snapshot.members.map(member),
         excludedRect: snapshot.excludedRect === undefined ? undefined : move(snapshot.excludedRect),
     };
+}
+
+/**
+ * 量好之后标签条又横滚了（拖到边缘自动滚动）：标签跟着挪，没滚时原样交回。行自己滚时它的范围不动；几段并排、整个标签区一起滚时行也跟着挪，
+ * 再夹回标签区里。
+ */
+export function scrolledTabStrip(snapshot: TabStripSnapshot): TabStripSnapshot {
+    const moved = snapshot.scrolled.map(({row, list, rowAt, listAt, ids}) => {
+        const strip = listAt - (list?.scrollLeft ?? 0);
+        return {ids, strip, tabs: strip + rowAt - row.scrollLeft};
+    });
+    if (moved.every(({strip, tabs}) => strip === 0 && tabs === 0)) return snapshot;
+    const move = (member: Member): Member => {
+        const by = moved.find(({ids}) => ids.has(member.id))?.tabs ?? 0;
+        return by === 0 ? member : {...member, rect: {...member.rect, left: member.rect.left + by, right: member.rect.right + by}};
+    };
+    const {view} = snapshot;
+    // 每一行的标签区位移都一样。
+    const by = moved[0]?.strip ?? 0;
+    const line = (item: Line): Line => ({...item, members: item.members.map(move), ...(by === 0 ? {} : {
+        rect: {...item.rect, left: Math.max(view.left, item.whole.left + by), right: Math.min(view.right, item.whole.right + by)},
+        whole: {...item.whole, left: item.whole.left + by, right: item.whole.right + by},
+    })});
+    return {...snapshot, lines: snapshot.lines.map(line), members: snapshot.members.map(move)};
 }
 
 const memberOf = (tab: HTMLElement): Member => ({id: tab.dataset.panelTab as string, rect: rectOf(tab.parentElement as HTMLElement), partition: tab.dataset.tabPartition ?? null});
@@ -99,7 +128,6 @@ interface Row {
 
 /**
  * 整条标签条只读一遍 DOM：每个标签的矩形量一次，`all` 是它们按 DOM 顺序的原始成员（含不在任何 `data-tab-row` 下的），每行再从同一批成员里分组、补位。
- * 收进摞的标签（外框上有 `data-tab-tucked`，`TabStack`）看不见也点不到：不进行里，只留在 `all` 里，行尾的插入位要靠它们找到完整顺序里的后继。
  * 不能从补位后的 `rows` 拼回 `all`：补位改了矩形，折行分组还改了顺序（标签高矮不一时同一行里 `top` 各不相同）。
  */
 function measureRows(strip: Element, exclude: string | null): {readonly all: ReadonlyArray<Member>; readonly rows: ReadonlyArray<Row>} {
@@ -108,7 +136,7 @@ function measureRows(strip: Element, exclude: string | null): {readonly all: Rea
     const memberAt = new Map(tabs.map((tab, at) => [tab, all[at] as Member] as const));
     const rows = [...strip.querySelectorAll<HTMLElement>("[data-tab-row]")].map((row) => ({
         row,
-        lines: wrappedLines([...row.querySelectorAll<HTMLElement>(":not([data-tab-tucked]) > [data-panel-tab]")].map((tab) => memberAt.get(tab) as Member)).map((line) => closeGap(line, exclude)),
+        lines: wrappedLines([...row.querySelectorAll<HTMLElement>("[data-panel-tab]")].map((tab) => memberAt.get(tab) as Member)).map((line) => closeGap(line, exclude)),
     }));
     return {all, rows};
 }
@@ -124,10 +152,10 @@ function linesOf(stripRect: GridDropRect, rows: ReadonlyArray<Row>, exclude: str
             if (members.length === 0) continue;
             const top = Math.min(...members.map((member) => member.rect.top));
             const bottom = Math.max(...members.map((member) => member.rect.bottom));
-            lines.push({partition: rowPartition, rect: {left: Math.max(stripRect.left, rowRect.left), right: Math.min(stripRect.right, rowRect.right), top, bottom}, members, endedWithExcluded: line.at(-1)?.id === exclude});
+            lines.push({partition: rowPartition, rect: {left: Math.max(stripRect.left, rowRect.left), right: Math.min(stripRect.right, rowRect.right), top, bottom}, whole: {...rowRect, top, bottom}, members, endedWithExcluded: line.at(-1)?.id === exclude});
         }
         // 空的行（多行时没有普通标签，或只有来源）：整行是一个插入位。
-        if (frames.every((frame) => frame.id === exclude)) lines.push({partition: rowPartition, rect: rowRect, members: [], endedWithExcluded: frames.length > 0});
+        if (frames.every((frame) => frame.id === exclude)) lines.push({partition: rowPartition, rect: rowRect, whole: rowRect, members: [], endedWithExcluded: frames.length > 0});
     }
     return lines;
 }
@@ -151,8 +179,10 @@ export function measureTabStrip(strip: Element, exclude: string | null = null): 
     const excluded = all.find((member) => member.id === exclude);
     const closed = new Map(rows.flatMap(({lines}) => lines.flat()).map((member) => [member.id, member.rect] as const));
     const members = all.filter((member) => member.id !== exclude).map((member) => ({...member, rect: closed.get(member.id) ?? member.rect}));
-    const view = rectOf(strip);
-    return {view, lines: linesOf(view, rows, exclude), members, excludedPartition: excluded?.partition, excludedRect: excluded?.rect};
+    // 标签区，不含它后面不跟着滚的按钮。
+    const list = strip.querySelector<HTMLElement>("[role='tablist']");
+    const view = rectOf(list ?? strip);
+    return {view, lines: linesOf(view, rows, exclude), scrolled: rows.map(({row}) => ({row, list, rowAt: row.scrollLeft, listAt: list?.scrollLeft ?? 0, ids: new Set([...row.querySelectorAll<HTMLElement>("[data-panel-tab]")].map((tab) => tab.dataset.panelTab as string))})), members, excludedPartition: excluded?.partition, excludedRect: excluded?.rect};
 }
 
 /** 跟手的标签此刻的前缘：抓住的点在指针下，夹在这一行的两端之间；坏数字退回指针。 */
@@ -163,7 +193,7 @@ function heldEdge(x: number, held: TabStripHeld, line: GridDropRect): number {
     return Math.min(Math.max(edge, line.left), Math.max(line.left, line.right - width));
 }
 
-/** 指针在标签条里的插入位：先按纵向距离选行（在行里的距离为 0），再在行里求。 */
+/** 指针在标签条里的插入位：先按纵向距离选行（在行里的距离为 0），并排的几段再按横向距离选，再在行里求。 */
 export function resolveTabStripInsertion(strip: Element, point: GridDropPoint): TabStripInsertion | null {
     return tabStripInsertionIn(measureTabStrip(strip), point);
 }
@@ -175,8 +205,11 @@ export function resolveTabStripInsertion(strip: Element, point: GridDropPoint): 
 export function tabStripInsertionIn(snapshot: TabStripSnapshot, point: GridDropPoint, held: TabStripHeld | null = null): TabStripInsertion | null {
     const {lines} = snapshot;
     if (lines.length === 0) return null;
-    const distance = (line: Line): number => (point.y < line.rect.top ? line.rect.top - point.y : point.y > line.rect.bottom ? point.y - line.rect.bottom : 0);
-    const line = lines.reduce((best, candidate) => (distance(candidate) < distance(best) ? candidate : best));
+    const outside = (at: number, from: number, to: number): number => Math.max(0, from - at, at - to);
+    const away = (line: Line): number => outside(point.y, line.rect.top, line.rect.bottom);
+    const aside = (line: Line): number => outside(point.x, line.rect.left, line.rect.right);
+    // 上下一样近的是并排的几段：看横着离哪段近。
+    const line = lines.reduce((best, candidate) => (away(candidate) < away(best) || (away(candidate) === away(best) && aside(candidate) < aside(best)) ? candidate : best));
     const x = held === null ? point.x : heldEdge(point.x, held, line.rect);
     const containerRect = {...line.rect, left: Math.min(line.rect.left, x), right: Math.max(line.rect.right, x)};
     // 滚过行尾的标签不交给共享算法：它会把行尾的插入位换成“插到第一个滚出去的前面”，那只看这一行的顺序；

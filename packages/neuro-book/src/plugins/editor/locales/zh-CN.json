@@ -15,9 +15,7 @@
         "lost": "打不开的标签",
         "lostBody": "这个标签的记录丢了，不知道它打开的是什么。可以关掉它。",
         "dragHint": "按空格拿起并拖动",
-        "pileBefore": "左边还有 {{count}} 个标签",
-        "pileAfter": "右边还有 {{count}} 个标签",
-        "pileRest": "还有 {{count}} 个标签"
+        "all": "全部标签"
     },
     "root": {
         "project": "作品",
@@ -121,6 +119,10 @@
         "enablePreview": {
             "title": "预览标签页",
             "description": "单击打开的文件先占一个可被替换的标签，编辑或双击后转为常驻"
+        },
+        "wrapTabs": {
+            "title": "多行标签",
+            "description": "标签放不下时换行，固定的标签单独一行"
         },
         "breadcrumbs": {
             "title": "面包屑",

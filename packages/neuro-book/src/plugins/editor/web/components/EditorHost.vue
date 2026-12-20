@@ -17,13 +17,15 @@ import {EDITOR_GROUP_ROOTS} from "./useEditorGroupRoot";
 const props = withDefaults(defineProps<{
     area: EditorArea;
     pages?: EditorPageSource | null;
+    /** 多行标签（设置 `nbook.editor/wrapTabs`，输出 54）：变了标签条的分区就变了，拖动要取消。 */
+    wrapTabs?: boolean;
     /** 工作台的拖动手势要的标签条问题（`EditorAreaHostProps`）。 */
     attachTabDrag?: ((drag: EditorTabDrag | null) => void) | null;
-}>(), {pages: null, attachTabDrag: null});
+}>(), {pages: null, wrapTabs: false, attachTabDrag: null});
 const t = useEditorText();
 const port = useText();
 
-onMounted(() => props.attachTabDrag?.(createEditorTabDrag({area: () => props.area, pages: () => props.pages, text: port})));
+onMounted(() => props.attachTabDrag?.(createEditorTabDrag({area: () => props.area, pages: () => props.pages, wrapTabs: () => props.wrapTabs, text: port})));
 onBeforeUnmount(() => props.attachTabDrag?.(null));
 
 // 新焦点落在编辑器区之外才算用户离开：控件重挂时焦点暂时落到页面根，页面根不触发 focusin，不撤销等待中的焦点交接。

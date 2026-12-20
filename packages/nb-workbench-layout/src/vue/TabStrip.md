@@ -5,7 +5,7 @@
 
 # TabStrip
 
-工具面板的标签条（编辑组用叠页的 [`TabStack`](TabStack.md)，DOM 标记与事件相同，拖动两种都认；[`ui/workbench-layout.md`](../../../../docs/specs/ui/workbench-layout.md) 输出 19、20）：`tablist` 语义、方向键、Home、End、Alt 加方向键换序、菜单键、多行的纵向导航、分区、放不下时的逐级让位都只写在这里。拖动不在这里：拖动手势由宿主的会话做，标签条只写 `data-panel-tab` 这些标记，插入位由 [`resolveTabStripInsertion`](tab-strip-geometry.ts) 量。宿主在条里排序、被拖的标签自己跟手时，拿起时用 `measureTabStrip(strip, 被拖的标签)` 量一份（摘掉它，后面的标签补上它的空位，量到的矩形在 `excludedRect`），每次判定用 `tabStripInsertionIn(那一份, 指针, {width, grab})`：判定点是那个标签的左沿（抓住的点在指针下、夹在行里），盖过邻居一半邻居就让开，和抓在哪一点无关。
+工具面板与编辑组共用的标签条（[`ui/workbench-layout.md`](../../../../docs/specs/ui/workbench-layout.md) 输出 19、20）：`tablist` 语义、方向键、Home、End、Alt 加方向键换序、菜单键、多行的纵向导航、分区、放不下时的逐级让位都只写在这里。拖动不在这里：拖动手势由宿主的会话做，标签条只写 `data-panel-tab` 这些标记，插入位由 [`resolveTabStripInsertion`](tab-strip-geometry.ts) 量。宿主在条里排序、被拖的标签自己跟手时，拿起时用 `measureTabStrip(strip, 被拖的标签)` 量一份（摘掉它，后面的标签补上它的空位，量到的矩形在 `excludedRect`），每次判定用 `tabStripInsertionIn(那一份, 指针, {width, grab})`：判定点是那个标签的左沿（抓住的点在指针下、夹在行里），盖过邻居一半邻居就让开，和抓在哪一点无关。
 
 它只有结构必需的样式，外观归宿主，用 `:deep` 写。下面“外观钩子”是公开合同，改它们算改接口。
 
@@ -13,12 +13,15 @@
 
 根是一行：标签区占满，`adapt` 时后面可能跟“更多”。标签区里每个分区一行（`[data-tab-row]`），每个标签一个 `.nb-tab-frame`，里面是 `role="tab"` 的按钮（`.nb-tab`）和 `action` 插槽。
 
-- `overflow="scroll"`：一行，放不下时这一行横向滚动。
+- `overflow="scroll"`：一行，放不下时这一行横向滚动。竖着的滚轮在这里横着滚，滚到头就放给外面。
+- 横滚的那一行，左边或右边还有没露出来的标签时带 `data-scroll-start`、`data-scroll-end`，宿主据此画渐隐；滚到活动标签时按 `scroll-padding-inline` 让开渐隐。
+- 几个 `scroll` 分区可以由宿主用样式并排（`.nb-tab-strip__list` 改成横排），例如固定标签停在左边、普通标签自己滚；标签区让横滚时整排一起滚，两个标记写在标签区上。
+- `widthOf`：宿主自己算每个标签的宽度。`trailing` 插槽在标签区后面，不跟着滚。
 - `overflow="wrap"`：一行放不下时折行。标签区的高度上限由宿主写（`.nb-tab-strip__list`），超了宿主让它纵向滚动。
 - `partitions`：每个分区一行，各自按 `layout`。`overflow` 不再起作用。
 - `overflow="adapt"`：放不下时逐级让位，不滚动：完整标题，每个标签最宽 `maxItemWidth`，选中的保留标题其余只留图标，放不下的收进末尾的“更多 N”。选中的始终带标题。`adapt` 只用缺省内容（图标加标题），不和 `tab` 插槽、`partitions` 一起用：测量层要量同款的盒子，渲染插槽会多一份实例。
 
-活动标签换了就滚到完整可见（只动标签条自己的滚动）。
+活动标签换了、标签区的大小变了（分屏、拖窄、变矮）就滚到完整可见（只动标签条自己的滚动）；别的时候不动用户滚到的位置。
 
 ## 交互
 
