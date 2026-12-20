@@ -263,7 +263,7 @@ function buildWindow() {
     win = el(`<section class="win" role="dialog" aria-modal="true" aria-label="设置">
         <div class="main"><header class="head"><h1></h1><div class="badge" hidden>只改《星瑕》</div><span class="sp"></span><div class="changed" hidden></div><button class="x" aria-label="关闭设置">${ic("x")}</button></header><div class="scroll"><div class="page"></div></div></div>
         <div class="side"><label class="find">${ic("search")}<input type="text" placeholder="搜索" aria-label="搜索设置" spellcheck="false" autocomplete="off"><button aria-label="清空" hidden>${ic("x")}</button></label>
-            <div class="scope" role="radiogroup" aria-label="改谁的设置"><button role="radio" data-v="all">${COVERS.all}所有作品</button><button role="radio" data-v="book">${COVERS.book}星瑕</button></div>
+            <div class="scope" role="radiogroup" aria-label="改谁的设置"><button role="radio" data-v="all" title="所有作品">${COVERS.all}<span>所有作品</span></button><button role="radio" data-v="book" title="星瑕">${COVERS.book}<span>星瑕</span></button></div>
             <nav class="nav" aria-label="设置目录"><ul id="toc"><li class="pill" role="presentation"></li>${PAGES.map((p) => `<li class="${p.gap ? "gap" : ""} ${p.book ? "" : "shared"}"><button data-id="${p.id}">${tile(p)}${p.name}</button></li>`).join("")}</ul><ul class="hits" hidden></ul></nav></div></section>`);
     host.replaceChildren(win); navBtns = $$("#toc button", win);
     $("#toc", win).onclick = (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.id); };
@@ -331,9 +331,9 @@ function buildKit() {
     };
     win = el(`<section class="win kit" aria-label="控件"><div class="kitpage"><h1>控件</h1><div class="kgrid"><span></span>${st.map(([, t]) => `<span class="th">${t}</span>`).join("")}${Object.entries(cells).map(([t, f]) => `<span class="rn">${t}</span>${st.map(([c]) => `<div>${f(c)}</div>`).join("")}`).join("")}</div>
         <div class="klow"><div class="back"><div class="menu still" role="listbox" aria-label="弹出菜单">${[["简体中文", "", true], ["繁體中文", "hov"], ["English", ""], ["-"], ["日本語", "dis"]].map(([t, c, on]) => (t === "-" ? "<hr>" : `<button role="option" aria-selected="${!!on}" class="${c}"><span class="ck">${ic("check")}</span>${t}</button>`)).join("")}</div></div>
-        <div class="fam" role="img" aria-label="窗口、左栏、搜索框、滑块的圆角一层套一层，放大三倍"></div><dl><dt class="q"></dt><dd class="q">圆角</dd><dd class="q">高</dd>${[["窗口", 20, ""], ["岛、卡片、左栏", 12, ""], ["弹出菜单，里面一项", "12，7", 30], ["按钮、输入框、下拉", 9, 34], ["小按钮", 7, 28], ["分段和数字，里面的纸", "9，6", "34，28"], ["开关，里面的纸", "8，5", "24，18"]].map(([a, r, h]) => `<dt>${a}</dt><dd>${r}</dd><dd>${h}</dd>`).join("")}</dl></div></div></section>`);
+        <div class="fam" role="img" aria-label="窗口、左栏、搜索框、滑块的圆角一层套一层，放大三倍"></div><dl><dt class="q"></dt><dd class="q">圆角</dd><dd class="q">高</dd>${[["窗口", 24, ""], ["卡片、左栏", 16, ""], ["弹出菜单，里面一项", "14，9", 30], ["按钮、输入框、下拉", 12, 34], ["小按钮", 10, 28], ["分段和数字，里面的纸", "12，9", "34，28"], ["开关，里面的纸", "11，8", "24，18"]].map(([a, r, h]) => `<dt>${a}</dt><dd>${r}</dd><dd>${h}</dd>`).join("")}</dl></div></div></section>`);
     const fam = $(".fam", win); // 同一个角按真实间距一层套一层，放大 3 倍：窗口、左栏、搜索框、滑块
-    [[20, "var(--card)", 0], [12, "var(--rail)", 8], [9, "var(--fill-3)", 18], [6, "var(--thumb)", 21]].forEach(([r, bg, at]) => fam.append(el(`<div style="left:${at * 3 + 1}px;top:${at * 3 + 1}px;border-radius:${r * 3}px 0 0 0;background:${bg};box-shadow:0 0 0 1px var(--fill-2)"></div>`)));
+    [[24, "var(--card)", 0], [16, "var(--rail)", 8], [12, "var(--fill-3)", 18], [9, "var(--thumb)", 21]].forEach(([r, bg, at]) => fam.append(el(`<div style="left:${at * 3 + 1}px;top:${at * 3 + 1}px;border-radius:${r * 3}px 0 0 0;background:${bg};box-shadow:0 0 0 1px var(--fill-2)"></div>`)));
     host.replaceChildren(win);
     $$(".kgrid .seg", win).forEach((g) => { g.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; const bs = $$("button", g); bs.forEach((x) => x.setAttribute("aria-checked", x === b)); g.style.setProperty("--at", bs.indexOf(b)); }; });
     $$(".kgrid .sw", win).forEach((s) => { s.onclick = () => s.setAttribute("aria-checked", s.getAttribute("aria-checked") !== "true"); });

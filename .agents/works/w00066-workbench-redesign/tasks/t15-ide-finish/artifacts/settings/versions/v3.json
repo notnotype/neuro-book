@@ -1,0 +1,212 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t15-ide-finish",
+    "artifactId": "settings",
+    "version": 3,
+    "supersedes": 2,
+    "action": "publish",
+    "kind": "design",
+    "title": "设置窗口 · 融合稿第 2 版",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "d3df9d0815bca7102343b715b1864fa4a6d4ac6dd7997e2dbd21dbfadf90f2f5",
+    "files": [
+        "index.html",
+        "set-1/app.js",
+        "set-1/data.js",
+        "set-1/icons.js",
+        "set-1/index.html",
+        "set-1/style.css",
+        "set-1/workbench.js",
+        "set-2/app.js",
+        "set-2/assets/fraunces-latin.woff2",
+        "set-2/assets/neurobook-mark.svg",
+        "set-2/bench.js",
+        "set-2/data.js",
+        "set-2/icons.js",
+        "set-2/index.html",
+        "set-2/style.css",
+        "set-3/app.js",
+        "set-3/base.css",
+        "set-3/icons.js",
+        "set-3/index.html",
+        "set-3/pages.css",
+        "set-3/pages.js",
+        "set-4/app.js",
+        "set-4/ask.js",
+        "set-4/assets/fraunces-latin.woff2",
+        "set-4/assets/neurobook-mark.svg",
+        "set-4/data.js",
+        "set-4/house.css",
+        "set-4/icons.js",
+        "set-4/index.html",
+        "set-4/style.css",
+        "set-4/workbench.js",
+        "shots/1-ask.webp",
+        "shots/1-look.webp",
+        "shots/2-ask.webp",
+        "shots/2-look.webp",
+        "shots/3-ask.webp",
+        "shots/3-look.webp"
+    ],
+    "questions": [
+        {
+            "id": "t15-set-look",
+            "type": "single",
+            "label": "设置窗口用哪一稿？",
+            "options": [
+                {
+                    "value": "1",
+                    "label": "甲稿"
+                },
+                {
+                    "value": "2",
+                    "label": "乙稿"
+                },
+                {
+                    "value": "3",
+                    "label": "丙稿"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "3"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t15-set-ask",
+            "type": "single",
+            "label": "“动手前先问”这一页用哪一稿？",
+            "options": [
+                {
+                    "value": "1",
+                    "label": "甲稿"
+                },
+                {
+                    "value": "2",
+                    "label": "乙稿"
+                },
+                {
+                    "value": "3",
+                    "label": "丙稿"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "3"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t15-set2-look",
+            "type": "single",
+            "label": "设置窗口就按这一稿做？",
+            "options": [
+                {
+                    "value": "yes",
+                    "label": "就按它做"
+                },
+                {
+                    "value": "fix",
+                    "label": "大体可以，有几处要改"
+                },
+                {
+                    "value": "no",
+                    "label": "不行，重画"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "yes"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "t15-set2-kit",
+            "type": "single",
+            "label": "全站的按钮、分段、开关、数字都换成“控件”那一屏的样子？",
+            "options": [
+                {
+                    "value": "all",
+                    "label": "都换，分批来"
+                },
+                {
+                    "value": "set",
+                    "label": "先只在设置里用"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "all"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "t15-set2-scope",
+            "type": "single",
+            "label": "“新对话的松紧”怎么设？现在是每个 Bot 的分工各设各的",
+            "options": [
+                {
+                    "value": "one",
+                    "label": "合成一处，个别 Bot 可以另设"
+                },
+                {
+                    "value": "each",
+                    "label": "照旧，每个分工各设各的"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "one"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "t15-set3-ok",
+            "type": "single",
+            "label": "两本书一样宽，控件圆了一档，这样行吗？",
+            "options": [
+                {
+                    "value": "yes",
+                    "label": "行，就按它做"
+                },
+                {
+                    "value": "fix",
+                    "label": "还要改"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "yes"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-20T18:06:14.885Z"
+}
