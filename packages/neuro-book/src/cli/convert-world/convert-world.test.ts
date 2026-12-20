@@ -412,6 +412,23 @@ describe("不能转换时说明原因，日志不动", () => {
         }
     }, 30_000);
 
+    test("写好的新日志核对不过：不换上，日志不动，不留下东西", async () => {
+        const root = await placeSample(tmp, "chains");
+        const before = await logBytes(root);
+        const reads = new Map<string, number>();
+        // 写完时读回来是好的，到核对时少了最后一行：等于新日志在这中间坏了。
+        const files: ConvertFiles = {...diskFiles, read: async (path) => {
+            const bytes = await diskFiles.read(path);
+            if (!path.includes("converting-") || !path.endsWith(".jsonl") || path.includes("keep")) return bytes;
+            reads.set(path, (reads.get(path) ?? 0) + 1);
+            return reads.get(path) === 1 ? bytes : bytes.subarray(0, bytes.lastIndexOf(0x0a, bytes.length - 2) + 1);
+        }};
+        expect((await failure(convertWorld(root, {files}))).code).toBe("verify-failed");
+        expect(await logBytes(root)).toEqual(before);
+        expect(await readdir(join(root, ".nbook", "world"))).toEqual(["log"]);
+        expect(await openState(root)).toBe("needs-conversion");
+    });
+
     test("活页夹清单不在：用日志里记下的章序", async () => {
         const root = await placeSample(tmp, "in-place");
         await rename(join(root, "manuscripts.binder", "binder.xml"), join(root, "binder.bak"));
