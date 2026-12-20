@@ -249,7 +249,7 @@ const rejectedText = computed(() => {
 </script>
 
 <template>
-    <div class="theme-editor" data-theme-editor>
+    <div class="theme-editor" tabindex="-1" data-theme-editor>
         <header class="theme-editor__bar">
             <div class="theme-editor__library">
                 <div v-if="model.mine.value.length > 0" class="theme-editor__picker">
@@ -379,6 +379,8 @@ const rejectedText = computed(() => {
 /* 编辑面板始终用实心面：被预览的主题可能把浮层面做成半透明，那样改色时看不清自己在改什么（docs/specs/theme/editor.md 输出 18）。 */
 .theme-editor {
     container-type: inline-size;
+    /* 根能由脚本聚焦（从设置窗口打开时，ThemeEditorHolder），不画焦点框。模板的根上不写注释：开发构建里它会让根变成片段，聚焦不了。 */
+    outline: none;
     display: flex;
     flex-direction: column;
     width: 100%;

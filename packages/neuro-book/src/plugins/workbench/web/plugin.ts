@@ -47,7 +47,7 @@ import {themeScenesPoint, themesPoint, WORKBENCH_THEME_SCENES_POINT, WORKBENCH_T
 import type {ThemeDeclaration} from "../shared/themes";
 import {ThemeCatalog, userThemeAssetUrl} from "./themes";
 import {userThemesStore} from "./user-themes-store";
-import {OPEN_THEME_EDITOR_COMMAND, OPEN_THEME_EDITOR_DECLARATION, OPEN_THEME_EDITOR_FLOATING_COMMAND, OPEN_THEME_EDITOR_FLOATING_DECLARATION, THEME_EDITOR_OVERLAY, THEME_EDITOR_PAGE_ID, themeEditorCommands} from "./commands/theme-editor-commands";
+import {openThemeEditorFromSettings, OPEN_THEME_EDITOR_COMMAND, OPEN_THEME_EDITOR_DECLARATION, OPEN_THEME_EDITOR_FLOATING_COMMAND, OPEN_THEME_EDITOR_FLOATING_DECLARATION, THEME_EDITOR_OVERLAY, THEME_EDITOR_PAGE_ID, themeEditorCommands} from "./commands/theme-editor-commands";
 import {themeEditorOverlay, themeEditorPage} from "./components/theme-editor/theme-editor-page";
 import {ThemeEditorSession} from "./components/theme-editor/theme-editor-session";
 import {EDITOR_PAGES_POINT} from "nbook/plugins/editor/shared/contracts";
@@ -391,7 +391,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                         themes: themes.list,
                         currentId: effectiveTheme(),
                         appearance: resolvedAppearance(),
-                        onOpen: (where: "tab" | "floating") => void commands.execute(where === "tab" ? OPEN_THEME_EDITOR_COMMAND : OPEN_THEME_EDITOR_FLOATING_COMMAND, {}, {source: "user"}),
+                        onOpen: (where: "tab" | "floating") => void (where === "tab" ? openThemeEditorFromSettings(commands, editorSession) : commands.execute(OPEN_THEME_EDITOR_FLOATING_COMMAND, {}, {source: "user"})),
                     }))},
                     [COMMANDS_POINT]: {[OPEN_COMMANDS_ID]: palettes.command, ...themeCommands(settings, palettes.quickPick, text, themes), ...themeEditorCommands(commands, editorSession), ...panelCommands(() => layout.current.value), ...partCommands(() => layout.current.value, palettes.quickPick, scenes), ...sceneCommands(() => layout.current.value, scenes, palettes.quickPick), ...paneFocusCommands(() => movePaneFocus), ...viewCommands(() => layout.current.value, palettes.quickPick, scenes, () => companions.available()), ...appCommands(context.services.require(windowNavigationKey)), ...notificationCommands(notifications.center)},
                     // 计数读中心的未读数，不加载视图（views.md 输出 17）。

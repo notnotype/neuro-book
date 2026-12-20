@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 把会话里的模型交给主题编辑器主体（同名 .md）：挂载时 `acquire`、卸载时 `release`，页签与浮动窗口共用它。 */
-import {onScopeDispose} from "vue";
+import {onScopeDispose, useTemplateRef, watch} from "vue";
 
 // 主题包的缺省配色来自装载整套主题包的模块，不能进首屏：这个组件只在编辑器打开时才加载。
 import {baseColors} from "nbook/ui/theme/product-themes";
@@ -38,10 +38,17 @@ const transfer: ThemeTransfer = {
     statUnusedAssets: (keep) => sweepAssets({keep}),
     removeUnusedAssets: (keep, names) => sweepAssets({keep, names}),
 };
+const editor = useTemplateRef<InstanceType<typeof ThemeEditor>>("editor");
+// 页签已经开着、正显示着时组件不重新挂，所以两头都看：编辑器画出来了、有人要焦点。
+watch([editor, props.session.focusPending], ([shown, pending]) => {
+    if (shown === null || !pending) return;
+    props.session.focusPending.value = false;
+    (shown.$el as HTMLElement).focus({preventScroll: true});
+}, {flush: "post", immediate: true});
 // 用组件作用域的停止配对：setup 之后、挂载之前出错时 `onBeforeUnmount` 不会来，持有计数就永远不归零，预览不清。
 onScopeDispose(() => props.session.release());
 </script>
 
 <template>
-    <ThemeEditor :model="model" :themes="themes" :closable="closable" :transfer="transfer" @close="$emit('close')" />
+    <ThemeEditor ref="editor" :model="model" :themes="themes" :closable="closable" :transfer="transfer" @close="$emit('close')" />
 </template>

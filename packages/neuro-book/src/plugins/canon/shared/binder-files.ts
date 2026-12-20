@@ -12,6 +12,12 @@ export function chapterOfFile(name: string): string | null {
     return match === null ? null : String(Number(match[1]));
 }
 
+/** 章节文件名里的章名（`00012-标题.md` 的“标题”）：章节目录与编辑器标签都取它。不是章节文件，或编号后面是空的，为 null。 */
+export function chapterTitleOfFile(name: string): string | null {
+    const title = /^\d+-(.*)\.md$/u.exec(name)?.[1];
+    return title === undefined || title === "" ? null : title;
+}
+
 /** 一章的章节文件：编号补零到五位的那种写法；同一章有几个文件时取列表里的第一个。没有时为 undefined。 */
 export function chapterFileName(names: readonly string[], chapter: string): string | undefined {
     const prefix = `${chapter.padStart(5, "0")}-`;

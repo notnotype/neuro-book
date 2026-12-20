@@ -68,6 +68,8 @@ import {applyEntryDrop, isEntryAction} from "nbook/plugins/workbench/web/entry-d
 import type {WorkbenchDragSource} from "nbook/plugins/workbench/web/entry-drop";
 import {createLayoutDrag} from "nbook/plugins/workbench/web/layout-drag";
 import type {LayoutDrag, LayoutDragDrop} from "nbook/plugins/workbench/web/layout-drag";
+import {FLAT_CARDS} from "nbook/plugins/workbench/web/shell/adjacency";
+import type {CardSpacing} from "nbook/plugins/workbench/web/shell/adjacency";
 import {implicitContainerOf, moveContainerTo, settleContainers} from "nbook/plugins/workbench/web/state/containers";
 import {defaultLayoutDoc, fitsSkeleton, INITIAL_EDITOR_PANEL} from "nbook/plugins/workbench/web/state/default-tree";
 import {collapseOrder, createLayoutPolicy, EDITOR_GROUP_MINIMUM, keepVisible, layoutProjectionOptions} from "nbook/plugins/workbench/web/state/layout-constraints";
@@ -151,16 +153,16 @@ function firstDoc(): LayoutDoc {
 
 const doc = shallowRef<LayoutDoc>(props.restore?.doc ?? firstDoc());
 const extent = shallowRef<GridExtent | null>(null);
-const cardGap = ref(0);
+const cardSpacing = shallowRef<CardSpacing>(FLAT_CARDS);
 const presented = shallowRef<Readonly<Record<string, GridExtent>>>({});
 const preview = shallowRef<Readonly<Record<string, GridExtent>> | null>(null);
 const maximized = ref<string | null>(props.restore?.maximized ?? null);
 const focusedPanel = ref<string | null>(null);
 
-const baseOptions = computed(() => layoutProjectionOptions({doc: doc.value, catalog: CATALOG, viewportWidth: extent.value?.width ?? 0, cardGap: cardGap.value}));
+const baseOptions = computed(() => layoutProjectionOptions({doc: doc.value, catalog: CATALOG, viewportWidth: extent.value?.width ?? 0, cardSpacing: cardSpacing.value}));
 const collapse = computed(() => (extent.value === null ? {removed: new Set<string>(), squeezed: false} : presentationCollapse(doc.value, extent.value, {...baseOptions.value, order: collapseOrder(doc.value), focused: focusedPanel.value})));
 /** 约束按面板所在的区域取，区域要从被投影的那份文档里问：实时布局的预览另算一份（同产品的布局 store）。 */
-const optionsFor = (of: LayoutDoc) => layoutProjectionOptions({doc: of, catalog: CATALOG, viewportWidth: extent.value?.width ?? 0, cardGap: cardGap.value, removed: collapse.value.removed, squeezed: collapse.value.squeezed});
+const optionsFor = (of: LayoutDoc) => layoutProjectionOptions({doc: of, catalog: CATALOG, viewportWidth: extent.value?.width ?? 0, cardSpacing: cardSpacing.value, removed: collapse.value.removed, squeezed: collapse.value.squeezed});
 const projectionOptions = computed(() => optionsFor(doc.value));
 const projection = computed(() => projectLayoutDoc(doc.value, projectionOptions.value));
 /**
@@ -1165,7 +1167,7 @@ onBeforeUnmount(() => {
             :data-drag-feel="drag?.live.active.value === true ? 'live' : 'indicator'"
             context-key="homepage"
             @extent="(next) => (extent = next)"
-            @card-gap="(gap) => (cardGap = gap)"
+            @card-spacing="(spacing) => (cardSpacing = spacing)"
             @presented="acceptPresented"
             @preview="(sizes) => (preview = sizes)"
             @gesture-commit="commitGesture"
@@ -1193,7 +1195,7 @@ onBeforeUnmount(() => {
             </template>
             <template #head="{panelId, idPrefix}">
                 <div v-if="renderedDoc.panels[panelId]?.role === 'editor'" class="hp-desk__editor-head" @dblclick="onHeadDoubleClick(panelId, $event)">
-                    <EditorGroupHead :area="area" :group-id="panelId" :tab-menu="tabMenu" :wrap-tabs="false" :dragging-tab="dragView.placeholder" @intent="onIntent" @tab-menu="onTabMenu" />
+                    <EditorGroupHead :area="area" :group-id="panelId" :tab-menu="tabMenu" :dragging-tab="dragView.placeholder" @intent="onIntent" @tab-menu="onTabMenu" />
                 </div>
                 <WorkbenchPanelHead v-else v-bind="headProps(panelId, idPrefix)" v-on="HEAD_EVENTS" />
             </template>
@@ -1286,7 +1288,7 @@ onBeforeUnmount(() => {
                 />
             </template>
         </WorkbenchSurface>
-        <EditorHost :area="area" :wrap-tabs="false" :attach-tab-drag="(next: EditorTabDrag | null) => (tabDrag = next)" />
+        <EditorHost :area="area" :attach-tab-drag="(next: EditorTabDrag | null) => (tabDrag = next)" />
         <WorkbenchCommandPalette :host="deskPalette" />
         <WorkbenchDragFeedback ref="feedback" :ghost="dragGhost" :preview="dragView.feedback.preview" :label="feedbackLabel" :kind="dragView.feedback.kind" :sectors="dragView.feedbackSectors" :sector-labels="sectorLabels" :live-status="liveLabel" />
     </div>

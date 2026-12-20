@@ -83,6 +83,24 @@ export interface EditorComponentsService {
 
 export const editorComponentsKey: ServiceKey<EditorComponentsService> = defineServiceKey<EditorComponentsService>("nbook.editor/components");
 
+/** 一个文件在标签上的名字（docs/specs/workbench/editor.md 输出 78）。 */
+export interface EditorFileTitle {
+    readonly title: DisplayText;
+    /** 重名时附在名字后面的小字（例如“第 3 章”）；不给时附文件名。 */
+    readonly detail?: DisplayText;
+}
+
+/** 认得这个地址就给名字，不认得给 null。在响应式的求值里调用：读到的响应式值变了，标签跟着变。 */
+export type EditorFileTitleSource = (address: string) => EditorFileTitle | null;
+
+/** 别的插件给某一类文件起标签上的名字（作品的章节由 `nbook.canon` 给章名）；都不认得时标签写文件名。 */
+export interface EditorFileTitles {
+    /** 登记一个来源，先登记的先问；返回撤掉它的函数，撤掉以后它给过名字的标签回到文件名。 */
+    register(source: EditorFileTitleSource): () => void;
+}
+
+export const editorFileTitlesKey: ServiceKey<EditorFileTitles> = defineServiceKey<EditorFileTitles>("nbook.editor/file-titles");
+
 export const EDITOR_PAGES_POINT = "editor.pages";
 /** 公开状态键：当前活动组的页面标签类型 id（普通文件或空组为空串）。 */
 export const EDITOR_ACTIVE_PAGE_TYPE_KEY = "nbook.editor/activePageType";

@@ -43,25 +43,25 @@ const chooseAppearance = (id: string): void => emit("change", {key: "appearance"
 <template>
     <div class="step-appearance" data-step-panel="appearance">
         <h2 class="step-appearance__title">{{ text("appearance.heading") }}</h2>
-        <div class="step-appearance__themes" role="radiogroup" :aria-label="text('appearance.theme')" @keydown="onCardKeydown($event, themeIds, view.theme, chooseTheme)">
-            <button
-                v-for="item in view.themes"
-                :key="item.id"
-                type="button"
-                role="radio"
-                class="step-appearance__card nb-ui-focus-ring"
-                :aria-checked="item.id === view.theme"
-                :tabindex="tabStop(themeIds, view.theme, item.id)"
-                :data-theme-card="item.id"
-                @click="chooseTheme(item.id)"
-            >
-                <span class="step-appearance__thumb step-appearance__thumb--theme">
-                    <img v-if="item.thumbnails !== null" :src="view.dark ? item.thumbnails.dark : item.thumbnails.light" alt="" />
-                </span>
-                <span class="step-appearance__name">{{ item.name }}</span>
-            </button>
-        </div>
-        <div class="step-appearance__line">
+        <div class="step-appearance__grid">
+            <div class="step-appearance__themes" role="radiogroup" :aria-label="text('appearance.theme')" @keydown="onCardKeydown($event, themeIds, view.theme, chooseTheme)">
+                <button
+                    v-for="item in view.themes"
+                    :key="item.id"
+                    type="button"
+                    role="radio"
+                    class="step-appearance__card nb-ui-focus-ring"
+                    :aria-checked="item.id === view.theme"
+                    :tabindex="tabStop(themeIds, view.theme, item.id)"
+                    :data-theme-card="item.id"
+                    @click="chooseTheme(item.id)"
+                >
+                    <span class="step-appearance__thumb step-appearance__thumb--theme">
+                        <img v-if="item.thumbnails !== null" :src="view.dark ? item.thumbnails.dark : item.thumbnails.light" alt="" />
+                    </span>
+                    <span class="step-appearance__name">{{ item.name }}</span>
+                </button>
+            </div>
             <div class="step-appearance__schemes" role="radiogroup" :aria-label="text('appearance.scheme')" @keydown="onCardKeydown($event, APPEARANCES, view.appearance, chooseAppearance)">
                 <button
                     v-for="item in APPEARANCES"
@@ -84,6 +84,7 @@ const chooseAppearance = (id: string): void => emit("change", {key: "appearance"
                 </button>
             </div>
             <SegmentedControl
+                class="step-appearance__locale"
                 :model-value="view.locale"
                 :options="view.locales.map((item) => ({value: item.value, label: item.label}))"
                 :aria-label="text('appearance.locale')"
@@ -113,12 +114,34 @@ const chooseAppearance = (id: string): void => emit("change", {key: "appearance"
     color: var(--text-main);
 }
 
-.step-appearance__themes {
+/* 主题与明暗两排卡片用同一套列，上下对齐。正文宽时正好七列（内置主题的张数），390 宽的窄屏三列，与明暗的三张一样多。 */
+.step-appearance__grid {
     display: grid;
-    /* 张数不多时撑满一行（正文宽时五张一行），窄屏两张。 */
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-    gap: var(--space-3);
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: var(--space-6) var(--space-5);
     width: 100%;
+}
+
+.step-appearance__themes,
+.step-appearance__schemes {
+    display: grid;
+    grid-template-columns: subgrid;
+    row-gap: var(--space-5);
+}
+
+.step-appearance__themes {
+    grid-column: 1 / -1;
+}
+
+.step-appearance__schemes {
+    grid-column: 1 / span 3;
+}
+
+/* 靠右、与卡片底边对齐；右边放不下三列时自己落到下一行。 */
+.step-appearance__locale {
+    grid-column: span 3 / -1;
+    align-self: end;
+    justify-self: end;
 }
 
 .step-appearance__card {
@@ -160,14 +183,10 @@ const chooseAppearance = (id: string): void => emit("change", {key: "appearance"
     transition: box-shadow var(--motion-fast) var(--ease-layout);
 }
 
-.step-appearance__thumb--theme {
+.step-appearance__thumb--theme,
+.step-appearance__thumb--scheme {
     width: 100%;
     aspect-ratio: 4 / 3;
-}
-
-.step-appearance__thumb--scheme {
-    width: 104px;
-    height: 66px;
 }
 
 .step-appearance__thumb img {
@@ -181,19 +200,5 @@ const chooseAppearance = (id: string): void => emit("change", {key: "appearance"
 
 .step-appearance__thumb--scheme.is-system .step-appearance__half-dark {
     clip-path: polygon(100% 0, 100% 100%, 0 100%);
-}
-
-.step-appearance__line {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: var(--space-4);
-    width: 100%;
-}
-
-.step-appearance__schemes {
-    display: flex;
-    gap: var(--space-3);
 }
 </style>

@@ -178,6 +178,8 @@ test("设定树（输出 2、3）：内容比侧栏高时在树自己里面滚�
     // 根下的分组全展开，让树明显比侧栏高。
     const closed = page.locator("[data-tree-id^=\"folder:\"][aria-expanded=\"false\"]");
     while ((await closed.count()) > 0) await closed.first().locator("[data-tree-toggle]").click();
+    // 展开时点到下面的分组会把树往下滚，滚出去的行还在退场：等它们走完，第一行才是留下来的那一行。
+    await expect(page.locator(".nb-virtual-tree-row-leave-active")).toHaveCount(0);
     const rows = page.locator("[data-tree-id]:visible");
     const first = rows.first();
     const last = rows.last();

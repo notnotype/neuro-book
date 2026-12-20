@@ -15,6 +15,7 @@ import {workbenchText} from "./text";
 import {WORKBENCH_THEME_SCENES_POINT, WORKBENCH_THEMES_POINT} from "./theme-points";
 
 import {EYE_GREEN_LOOKS, EYE_SEPIA_LOOKS, MOON_GRAY_LOOKS} from "./eye-care-themes";
+import {BEIGE_LOOKS, XIANG_LOOKS} from "./home-themes";
 
 export {MAX_SCENE_BYTES, WORKBENCH_THEME_SCENES_POINT, WORKBENCH_THEMES_POINT} from "./theme-points";
 export type {SceneProviderImplementation, SceneRequest, SceneResult} from "./theme-points";
@@ -180,9 +181,10 @@ export const themesPoint: ContributionPointDefinition<ThemeDeclaration> = {
     validate: themeProblem,
 };
 
-/** 工作台自己的主题：前两套只选主题包，别的都取主题包的；纸墨与护眼系列在 nbook 基底上覆写配色。 */
+/** 工作台自己的主题：macOS 只选主题包，别的都在 nbook 基底上覆写配色。`nbook` 是缺省主题，写出来的名字是“米黄”。 */
 export const BUILTIN_THEME_CONTRIBUTIONS = [
-    {capability: WORKBENCH_THEMES_POINT, id: "nbook", declaration: {title: workbenchText("themes.nbook.title"), base: "nbook", light: {}, dark: {}} satisfies ThemeDeclaration},
+    {capability: WORKBENCH_THEMES_POINT, id: "nbook", declaration: {title: workbenchText("themes.nbook.title"), base: "nbook", ...BEIGE_LOOKS} satisfies ThemeDeclaration},
+    {capability: WORKBENCH_THEMES_POINT, id: "xiang", declaration: {title: workbenchText("themes.xiang.title"), base: "nbook", ...XIANG_LOOKS} satisfies ThemeDeclaration},
     {capability: WORKBENCH_THEMES_POINT, id: "macos", declaration: {title: workbenchText("themes.macos.title"), base: "macos", light: {}, dark: {}} satisfies ThemeDeclaration},
     {capability: WORKBENCH_THEMES_POINT, id: "eye-green", declaration: {title: workbenchText("themes.eyeGreen.title"), base: "nbook", ...EYE_GREEN_LOOKS} satisfies ThemeDeclaration},
     {capability: WORKBENCH_THEMES_POINT, id: "eye-sepia", declaration: {title: workbenchText("themes.eyeSepia.title"), base: "nbook", ...EYE_SEPIA_LOOKS} satisfies ThemeDeclaration},

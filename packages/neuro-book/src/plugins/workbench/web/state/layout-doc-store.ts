@@ -26,6 +26,8 @@ import type {ContainerCatalog} from "./containers";
 import {defaultLayoutDoc, fitsSkeleton, predatesContainers, reconcileViews} from "./default-tree";
 import {guardPlacement} from "./placement";
 import {collapseOrder, createLayoutPolicy, defaultFloatRect, rememberedFloatRect, keepVisible, layoutProjectionOptions, panelConstraints, railBaseline, railBudget, railLimit, wholeInTree} from "./layout-constraints";
+import {FLAT_CARDS} from "../shell/adjacency";
+import type {CardSpacing} from "../shell/adjacency";
 import {SHELL_RAIL_WIDTH} from "../shell/sizes";
 import type {ViewRailBounds} from "../../shared/contracts";
 import {effectiveVisibleTabs, mergedSections, regionOccupied, viewKey} from "./layout-present";
@@ -124,8 +126,8 @@ function defineLayoutDocStore(bound: boolean) {
         /** 这个窗口的文档。打开时读到记录才有；没有记录时是 null，默认树跟着视图目录（目录是陆续交进来的），第一次改动才定下来。 */
         const local = shallowRef<LayoutDoc | null>(null);
         const extent = shallowRef<GridExtent | null>(null);
-        /** 主题的缝宽（`--shell-gap`）：活动栏的叶宽要算上它。 */
-        const cardGap = shallowRef(0);
+        /** 主题给卡片的缝与软边：活动栏的叶宽要算上它。 */
+        const cardSpacing = shallowRef(FLAT_CARDS);
         const presented = shallowRef<Readonly<Record<string, GridExtent>>>({});
         /** 手势进行中的预览尺寸：只影响“从零拉回时内容出现”（输出 12）。 */
         const preview = shallowRef<Readonly<Record<string, GridExtent>> | null>(null);
@@ -228,7 +230,7 @@ function defineLayoutDocStore(bound: boolean) {
                     doc: source,
                     catalog: catalog.value,
                     viewportWidth: current.width,
-                    cardGap: cardGap.value,
+                    cardSpacing: cardSpacing.value,
                     unboundedAuxiliaryBar: scene?.unboundedAuxiliaryBar === true,
                     hideAuxiliaryRail: scene?.hideAuxiliaryRail === true,
                 }),
@@ -255,7 +257,7 @@ function defineLayoutDocStore(bound: boolean) {
                 viewportWidth: extent.value?.width ?? 0,
                 removed: allRemoved.value,
                 squeezed: collapse.value.squeezed,
-                cardGap: cardGap.value,
+                cardSpacing: cardSpacing.value,
                 unboundedAuxiliaryBar: scene?.unboundedAuxiliaryBar === true,
                 hideAuxiliaryRail: scene?.hideAuxiliaryRail === true,
                 ...(budget?.railWidth === undefined ? {} : {railWidth: budget.railWidth}),
@@ -434,7 +436,12 @@ function defineLayoutDocStore(bound: boolean) {
         });
 
         /** 结构操作之前把呈现尺寸写回意图（输出 8、49）。Agent 主舞台场景下不把主舞台宽度覆盖进 IDE 的右栏意图。 */
-        const rebased = (): LayoutDoc => (projectedScene.value?.unboundedAuxiliaryBar === true ? doc.value : rebaseForOperation(doc.value, projection.value, presented.value));
+        const rebased = (): LayoutDoc => (projectedScene.value?.unboundedAuxiliaryBar === true || presented.value === writtenBack ? doc.value : rebaseForOperation(doc.value, projection.value, presented.value));
+        /**
+         * 已经写回过意图的那份呈现尺寸，每份只写一次。布局要等渲染之后才交新的一份：一个动作里接连写几次时（“向右拆分”先开空组、再放标签），
+         * 后面几次拿到的还是第一次之前量的，再写一遍会把刚分好的份额盖回去。
+         */
+        let writtenBack: Readonly<Record<string, GridExtent>> | null = null;
 
         /**
          * 写入的出口要守的两道关，`apply` 与试算（`permits`）共用：合骨架（落点只给合骨架的目标，但服务 `EditorPanels.tabs.moveToEdge` 能传任意目标），
@@ -464,6 +471,8 @@ function defineLayoutDocStore(bound: boolean) {
             }
             if (result.doc === base) return {ok: true, doc: doc.value};
             if (!sameTreeShape(base, result.doc)) maximized.value = null;
+            // `base` 就是原来的文档时这一份没有写回（场景里不写、调用方不要写）：留给下一次。
+            if (base !== doc.value) writtenBack = presented.value;
             local.value = result.doc;
             schedule(options.flush ?? false);
             return result;
@@ -677,8 +686,8 @@ function defineLayoutDocStore(bound: boolean) {
                 acceptExtent: (next: GridExtent | null): void => {
                     extent.value = next;
                 },
-                acceptCardGap: (next: number): void => {
-                    cardGap.value = next;
+                acceptCardSpacing: (next: CardSpacing): void => {
+                    cardSpacing.value = next;
                 },
                 /** 这一刻的呈现尺寸（布局发布时交进来）。 */
                 acceptPresented: (next: Readonly<Record<string, GridExtent>>): void => {

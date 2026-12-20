@@ -18,7 +18,7 @@ import type {ComponentDeclaration} from "@notnotype/nb-canon";
 
 import {COMMANDS_POINT, commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import type {CommandResult} from "nbook/plugins/commands/shared/contracts";
-import {EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, editorComponentsKey, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT} from "nbook/plugins/editor/shared/contracts";
+import {EDITOR_ACTIVE_DOCUMENT_KEY, EDITOR_ACTIVE_PAGE_TYPE_KEY, editorComponentsKey, editorFileTitlesKey, EDITOR_LANGUAGES_POINT, EDITOR_PAGES_POINT} from "nbook/plugins/editor/shared/contracts";
 import {filesKey, formatResource} from "nbook/plugins/files/shared/contracts";
 import {IMAGE_FOLDER_DEFAULT, imageFolderSetting} from "nbook/plugins/editor/shared/contracts";
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
@@ -60,6 +60,7 @@ import {useCanonText} from "./text";
 import type {ComponentViewContext} from "./component-views";
 import {createChapterWords} from "./chapter-words";
 import type {ChapterWords} from "./chapter-words";
+import {createChapterFileTitles} from "./chapter-file-titles";
 import {chaptersViewState, createChaptersViewHost} from "./chapters-view";
 import {createEntriesViewHost, entriesViewState, startNewEntry} from "./entries-view";
 import {componentIcon} from "./components/entry-page/entry-tabs";
@@ -194,7 +195,7 @@ export const canonBrowserPlugin: PluginDefinition = {
         // 选线可选：没有工作台的窗口里没有快速选择，选线命令得到 `unavailable`。
         // Storage 可选：没有时主文字的稿只在内存里（author-ui.md 输出 45）。编辑器的组件可选：没有时整篇编辑用普通文本框。
         // 设置可选：没有时设定里的图片存进缺省的图片文件夹（输出 53）。
-        dependencies: [{key: windowProjectKey}, {key: commandServiceKey, required: false}, {key: notificationsKey, required: false}, {key: filesKey, required: false}, {key: quickPickKey, required: false}, {key: storageKey, required: false}, {key: editorComponentsKey, required: false}, {key: settingsKey, required: false}, {key: publicStateKey, required: false}],
+        dependencies: [{key: windowProjectKey}, {key: commandServiceKey, required: false}, {key: notificationsKey, required: false}, {key: filesKey, required: false}, {key: quickPickKey, required: false}, {key: storageKey, required: false}, {key: editorComponentsKey, required: false}, {key: editorFileTitlesKey, required: false}, {key: settingsKey, required: false}, {key: publicStateKey, required: false}],
         provides: [canonClientKey, canonReadsKey],
         receives: [CANON_ENTRY_TABS_POINT, CANON_TAG_VIEWS_POINT],
         remoteDelegates: [canonWorldContract],
@@ -301,6 +302,16 @@ export const canonBrowserPlugin: PluginDefinition = {
             const state = entriesViewState();
             const storage = await context.services.resolve(storageKey);
             const editorComponents = await context.services.resolve(editorComponentsKey);
+            // 编辑器标签上的章名（docs/specs/workbench/editor.md 输出 78）。
+            const fileTitles = await context.services.resolve(editorFileTitlesKey);
+            if (fileTitles.status === "resolved" && !context.signal.aborted) {
+                const chapters = createChapterFileTitles(worldOf());
+                const unregister = fileTitles.instance.register(chapters.of);
+                context.signal.addEventListener("abort", () => {
+                    unregister();
+                    chapters.release();
+                }, {once: true});
+            }
             const drafts = createTextDrafts({storage: storage.status === "resolved" ? storage.instance : null, world: worldOf, call});
             const layoutDrafts = createLayoutDrafts({storage: storage.status === "resolved" ? storage.instance : null, world: worldOf, call});
             const files = await context.services.resolve(filesKey);

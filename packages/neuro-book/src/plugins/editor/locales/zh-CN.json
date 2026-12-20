@@ -14,7 +14,8 @@
         "previewOf": "预览 {{name}}",
         "lost": "打不开的标签",
         "lostBody": "这个标签的记录丢了，不知道它打开的是什么。可以关掉它。",
-        "dragHint": "按空格拿起并拖动"
+        "dragHint": "按空格拿起并拖动",
+        "all": "全部标签"
     },
     "root": {
         "project": "作品",

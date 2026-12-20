@@ -364,6 +364,7 @@ interface GridLeafShape {
         string
     ];
     readonly fill?: string;
+    readonly content?: Pick<GridLeafShape, "inset" | "radius">;
 }
 
 ### experimental type GridListInsertion

@@ -159,7 +159,7 @@ test("红绿灯留着：“页面不存在”的后备标题栏，标志与标�
     expect(mark?.x).toBeGreaterThanOrEqual(80);
 });
 
-test("窗口按钮的命中区 34×36、关闭按钮到窗口右上角，按钮组宽等于留位；指针在命中区边角也点亮芯", async ({page}) => {
+test("窗口按钮的命中区宽 34、与工作台的标题栏同高，关闭按钮到窗口右上角，按钮组宽等于留位；指针在命中区边角也点亮芯", async ({page}) => {
     await installFrame(page);
     await page.setViewportSize({width: 1280, height: 800});
     await openWorkbench(page);
@@ -167,7 +167,7 @@ test("窗口按钮的命中区 34×36、关闭按钮到窗口右上角，按钮�
     expect(group?.width).toBe(120);
     for (const control of ["minimize", "toggle-maximize", "close"]) {
         const box = await page.locator(`[data-desktop-control="${control}"]`).boundingBox();
-        expect([box?.width, box?.height]).toEqual([34, 36]);
+        expect([box?.width, box?.height]).toEqual([34, 44]);
     }
     const close = await page.locator("[data-desktop-control=close]").boundingBox();
     expect([close!.x + close!.width, close!.y]).toEqual([1280, 0]);

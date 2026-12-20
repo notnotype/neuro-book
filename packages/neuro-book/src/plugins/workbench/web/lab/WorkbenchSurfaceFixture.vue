@@ -36,6 +36,8 @@ import type {RegionStripEntry} from "nbook/plugins/workbench/web/components/Work
 import WorkbenchSurface from "nbook/plugins/workbench/web/components/WorkbenchSurface.vue";
 import WorkbenchToolStrip from "nbook/plugins/workbench/web/components/WorkbenchToolStrip.vue";
 import type {ToolStripEntry, ToolStripItem} from "nbook/plugins/workbench/web/components/WorkbenchToolStrip.vue";
+import {FLAT_CARDS} from "nbook/plugins/workbench/web/shell/adjacency";
+import type {CardSpacing} from "nbook/plugins/workbench/web/shell/adjacency";
 import {defaultLayoutDoc, INITIAL_EDITOR_PANEL} from "nbook/plugins/workbench/web/state/default-tree";
 import {collapseOrder, createLayoutPolicy, layoutProjectionOptions} from "nbook/plugins/workbench/web/state/layout-constraints";
 import {implicitContainerOf, moveContainerTo, sectionLanding, settleContainers} from "nbook/plugins/workbench/web/state/containers";
@@ -72,7 +74,7 @@ function initialDoc(): LayoutDoc {
 
 const doc = shallowRef<LayoutDoc>(initialDoc());
 const extent = shallowRef<GridExtent | null>(null);
-const cardGap = ref(0);
+const cardSpacing = shallowRef<CardSpacing>(FLAT_CARDS);
 const presented = shallowRef<Readonly<Record<string, GridExtent>>>({});
 const preview = shallowRef<Readonly<Record<string, GridExtent>> | null>(null);
 const maximized = ref<string | null>(null);
@@ -87,9 +89,9 @@ const focusedPanel = ref<string | null>(null);
 const lastMenu = ref("");
 const surface = ref<InstanceType<typeof WorkbenchSurface> | null>(null);
 
-const options = computed(() => layoutProjectionOptions({doc: doc.value, catalog: CATALOG, viewportWidth: extent.value?.width ?? 0, cardGap: cardGap.value}));
+const options = computed(() => layoutProjectionOptions({doc: doc.value, catalog: CATALOG, viewportWidth: extent.value?.width ?? 0, cardSpacing: cardSpacing.value}));
 const collapse = computed(() => (extent.value === null ? {removed: new Set<string>(), squeezed: false} : presentationCollapse(doc.value, extent.value, {...options.value, order: collapseOrder(doc.value), focused: focusedPanel.value})));
-const projection = computed(() => projectLayoutDoc(doc.value, layoutProjectionOptions({doc: doc.value, catalog: CATALOG, viewportWidth: extent.value?.width ?? 0, cardGap: cardGap.value, removed: collapse.value.removed, squeezed: collapse.value.squeezed})));
+const projection = computed(() => projectLayoutDoc(doc.value, layoutProjectionOptions({doc: doc.value, catalog: CATALOG, viewportWidth: extent.value?.width ?? 0, cardSpacing: cardSpacing.value, removed: collapse.value.removed, squeezed: collapse.value.squeezed})));
 /** 分节的头只写标题（输出 20），内容是以标题命名的 region：和外壳用同一个判定。 */
 const titleOnly = computed(() => titleOnlyPanels(doc.value));
 const visible = computed(() => effectiveVisibleTabs(doc.value, {sizes: presented.value, preview: preview.value, removed: collapse.value.removed, maximized: maximized.value, fillers: projection.value.fillers}));
@@ -279,7 +281,7 @@ function viewHeadOf(panelId: string): PanelViewHead | null {
                 :title-only-panels="titleOnly"
                 context-key="lab:surface"
                 @extent="(next) => (extent = next)"
-                @card-gap="(gap) => (cardGap = gap)"
+                @card-spacing="(spacing) => (cardSpacing = spacing)"
                 @presented="(sizes) => (presented = sizes)"
                 @preview="(sizes) => (preview = sizes)"
                 @gesture-commit="onGestureCommit"
@@ -372,7 +374,10 @@ function viewHeadOf(panelId: string): PanelViewHead | null {
 
 /* 卡片主题的几个变量写在这里：看缝、圆角、相连，不依赖某个具体主题。 */
 .workbench-surface-fixture--cards .workbench-surface-fixture__stage {
-    --shell-gap: 4px;
+    --shell-gap: 8px;
+    --shell-gap-block: 0px;
+    --shell-island-line-width: 1px;
+    --shell-island-shadow: 0 0 0 1px var(--divider), 0 1px 4px rgb(0 0 0 / 0.2);
     --shell-card-radius: 10px;
     --shell-card-shadow: 0 1px 4px rgb(0 0 0 / 0.2);
     --shell-seam: transparent;

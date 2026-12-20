@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 
-import {measureTabStrip, resolveTabStripInsertion, tabStripInsertionIn, tabStripStopInsertions, tabStripStops} from "./tab-strip-geometry";
+import {measureTabStrip, resolveTabStripInsertion, scrolledTabStrip, tabStripInsertionIn, tabStripStopInsertions, tabStripStops} from "./tab-strip-geometry";
 
 /**
  * 标签条的插入判定（docs/specs/ui/workbench-layout.md 输出 25）。happy-dom 没有布局，矩形由夹具写在元素上；结构与 `TabStrip` 写的属性一致。真实标签条在 e2e/editor-area.e2e.ts。
@@ -247,5 +247,63 @@ describe("在条里跟手排序（held）：按被拖的标签的位置判，不
         expect(tabStripInsertionIn(snapshot, {x: 5000, y: 10}, held)).toMatchObject({before: null, after: others.at(-1)});
         const rest = snapshot.excludedRect?.left ?? Number.NaN;
         expect(tabStripInsertionIn(snapshot, pointerFor(rest, held), held)).toMatchObject({before: ids[at + 1] ?? null, after: ids[at - 1] ?? null});
+    });
+});
+
+describe("几段并排、各自横滚", () => {
+    /** 固定段 0 到 200 停着，普通段 200 到 500 自己滚；几个普通标签从 208 开始，后面的在外面。 */
+    function sideBySide(): {readonly strip: HTMLElement; readonly list: HTMLElement; readonly normal: HTMLElement} {
+        const strip = document.createElement("div");
+        const list = document.createElement("div");
+        list.setAttribute("role", "tablist");
+        place(strip, 0, 0, 536, HEIGHT);
+        place(list, 0, 0, 500, HEIGHT);
+        const row = (partition: string, left: number, width: number, start: number, ids: ReadonlyArray<string>): HTMLElement => {
+            const element = document.createElement("div");
+            element.dataset.tabRow = partition;
+            element.dataset.tabRowPartition = partition;
+            place(element, left, 0, width, HEIGHT);
+            for (const [at, id] of ids.entries()) {
+                const frame = document.createElement("div");
+                place(frame, start + at * WIDTH, 0, WIDTH, HEIGHT);
+                const button = document.createElement("button");
+                button.dataset.panelTab = id;
+                button.dataset.tabPartition = partition;
+                frame.append(button);
+                element.append(frame);
+            }
+            list.append(element);
+            return element;
+        };
+        row("pinned", 0, 200, 0, ["p1", "p2"]);
+        const normalRow = row("normal", 200, 300, 208, ["n1", "n2", "n3", "n4", "n5"]);
+        strip.append(list);
+        return {strip, list, normal: normalRow};
+    }
+
+    it("上下一样高时按横向选段：指着普通段就是普通段，指着固定段就是固定段", () => {
+        const snapshot = measureTabStrip(sideBySide().strip);
+        expect(tabStripInsertionIn(snapshot, {x: 130, y: 10})).toMatchObject({before: "p2", partition: "pinned"});
+        expect(tabStripInsertionIn(snapshot, {x: 230, y: 10})).toMatchObject({before: "n1", partition: "normal"});
+        expect(tabStripInsertionIn(snapshot, {x: 330, y: 10})).toMatchObject({before: "n2", partition: "normal"});
+    });
+
+    it("量好之后普通段又滚了：插入位跟着挪，固定段不动；没滚时是同一份", () => {
+        const {strip, normal: row} = sideBySide();
+        const snapshot = measureTabStrip(strip);
+        expect(scrolledTabStrip(snapshot)).toBe(snapshot);
+        row.scrollLeft = 200;
+        const now = scrolledTabStrip(snapshot);
+        expect(tabStripInsertionIn(now, {x: 330, y: 10})).toMatchObject({before: "n4", partition: "normal"});
+        expect(tabStripInsertionIn(now, {x: 130, y: 10})).toMatchObject({before: "p2", partition: "pinned"});
+    });
+
+    it("整个标签区一起滚：两段都挪，原来固定段的位置上已经是普通标签", () => {
+        const {strip, list} = sideBySide();
+        const snapshot = measureTabStrip(strip);
+        list.scrollLeft = 200;
+        const now = scrolledTabStrip(snapshot);
+        expect(tabStripInsertionIn(now, {x: 30, y: 10})).toMatchObject({before: "n1", partition: "normal"});
+        expect(tabStripInsertionIn(now, {x: 130, y: 10})).toMatchObject({before: "n2", partition: "normal"});
     });
 });

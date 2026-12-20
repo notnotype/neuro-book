@@ -27,7 +27,8 @@ import {WORKBENCH_TITLEBAR_MENU_ITEMS} from "./web/titlebar/menu-items";
 const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US": string}>> = {
     "settings.theme.title": {"zh-CN": "主题", "en-US": "Theme"},
     "settings.theme.description": {"zh-CN": "界面的形状、字体与配色", "en-US": "Shape, typography and colors of the interface"},
-    "themes.nbook.title": {"zh-CN": "NeuroBook", "en-US": "NeuroBook"},
+    "themes.nbook.title": {"zh-CN": "米黄", "en-US": "Beige"},
+    "themes.xiang.title": {"zh-CN": "缃黄", "en-US": "Buff"},
     "themes.macos.title": {"zh-CN": "macOS", "en-US": "macOS"},
     "themes.eyeGreen.title": {"zh-CN": "护眼绿", "en-US": "Eye Care Green"},
     "commands.nbook.settings.open-theme-editor.title": {"zh-CN": "打开主题编辑器", "en-US": "Open Theme Editor"},

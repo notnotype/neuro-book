@@ -160,9 +160,34 @@ export const manifest: NbThemeManifest = {
             description: "工作台部件卡片的投影（box-shadow 整条）。",
         },
         {
-            name: "--shell-editor-shadow",
+            name: "--shell-gap-block",
+            fallback: "0px",
+            description: "岛与标题栏、状态栏之间的缝；左右两边与岛之间用 --shell-gap。",
+        },
+        {
+            name: "--shell-island-line-width",
+            fallback: "0px",
+            description: "岛的软边画在卡片外面的宽度，工作台把它算进缝里。画了边就写它，数要和 --shell-island-shadow 里的一致。",
+        },
+        {
+            name: "--shell-island-line",
+            fallback: "var(--border-color)",
+            description: "岛的软边的颜色。",
+        },
+        {
+            name: "--shell-island-shadow",
             fallback: "var(--shell-card-shadow, none)",
-            description: "工作台编辑区稿纸卡片的抬升投影，用于让正文稿面比四周工具卡片更突出。",
+            description: "工作台部件卡片的软边与投影（box-shadow 整条）；不写时用 --shell-card-shadow。",
+        },
+        {
+            name: "--shell-chrome-text",
+            fallback: "var(--text-secondary)",
+            description: "直接压在窗体底上的字（标题栏、状态栏）的颜色，对 --shell-ground 不低于 4.5。",
+        },
+        {
+            name: "--shell-chrome-text-muted",
+            fallback: "var(--text-muted)",
+            description: "同上，次要一档（快捷键、图标）。",
         },
         {
             name: "--shell-chrome-surface",
@@ -198,7 +223,27 @@ export const manifest: NbThemeManifest = {
             name: "--editor-tabs-surface",
             /* 由侧栏器物面与稿纸面混出温和沉降，亮暗两态都稳定沉于稿纸之下。 */
             fallback: "color-mix(in srgb, var(--bg-sidebar) 65%, var(--panel-surface))",
-            description: "编辑器标签条的底色。活动标签与正文同色（--panel-surface），标签条比它沉半档，活动标签才像从正文里长出来。",
+            description: "编辑器标签栏的底色：标签后面露出来的那一层。选中的标签与正文同色（--panel-surface）。",
+        },
+        {
+            name: "--editor-tab-sheet",
+            fallback: "var(--bg-subtle)",
+            description: "没选中的标签的底色，比标签栏深一点。",
+        },
+        {
+            name: "--editor-tab-sheet-hover",
+            fallback: "color-mix(in srgb, var(--bg-subtle) 45%, var(--panel-surface))",
+            description: "没选中的标签悬停时的底色。",
+        },
+        {
+            name: "--editor-tab-sheet-press",
+            fallback: "color-mix(in srgb, var(--bg-subtle) 94%, var(--text-main))",
+            description: "没选中的标签按下时的底色。",
+        },
+        {
+            name: "--editor-tab-rim",
+            fallback: "var(--border-color)",
+            description: "标签的描边。",
         },
     ],
     providesColorways: ["nbook-light", "nbook-dark"],

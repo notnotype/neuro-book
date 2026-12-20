@@ -527,10 +527,11 @@ return JSON.stringify({outcome: result.outcome});`, {timeout: 120});
 
 test("高亮视图标题栏上悬停才显示的按钮：所在的动作区照样显示；同一动作区的下一步不断开，结束后撤掉、回到平时透明", async ({page}) => {
     await ready(page, auto);
-    // 一个此刻透明（指针与焦点都不在那块面板上）、里面至少两个按钮的动作区。
+    // 一个此刻透明（指针与焦点都不在那块面板上）、里面至少两个按钮的动作区。几个视图共有的命令（刷新、全部收起）不算：按命令指不出是哪一个。
     const ids = await page.evaluate(() => {
         for (const zone of document.querySelectorAll<HTMLElement>("[data-hover-actions]:not([data-hover-actions=frame])")) {
-            const commands = [...zone.querySelectorAll("[data-title-action]")].map((button) => button.getAttribute("data-title-action")!);
+            const commands = [...zone.querySelectorAll("[data-title-action]")].map((button) => button.getAttribute("data-title-action")!)
+                .filter((command) => document.querySelectorAll(`[data-title-action="${command}"]`).length === 1);
             if (commands.length >= 2 && getComputedStyle(zone).opacity === "0") return commands.slice(0, 2);
         }
         return null;

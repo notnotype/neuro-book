@@ -16,7 +16,7 @@ type Props = {
     area: EditorArea;
     /** 页面标签的来源（输出 33）：拖影的文字要用；缺省 null。 */
     pages?: EditorPageSource | null;
-    /** 多行标签（设置 `nbook.editor/wrapTabs`，输出 54）：变了标签条的分区就变了，进行中的拖动取消；缺省 true。 */
+    /** 多行标签（设置 `nbook.editor/wrapTabs`，输出 54）：变了标签条的分区就变了，进行中的拖动取消；缺省 false。 */
     wrapTabs?: boolean;
     /** 挂上时交出标签的拖动（`web/tab-drag.ts`），卸载时交 null。不给时标签不起拖；缺省 null。 */
     attachTabDrag?: ((drag: EditorTabDrag | null) => void) | null;

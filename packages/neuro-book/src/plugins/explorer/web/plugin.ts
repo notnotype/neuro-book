@@ -55,11 +55,12 @@ const VIEWS: Readonly<Record<ExplorerViewKind, WrittenViewDeclaration>> = {
         icon: "i-lucide-files",
         order: 0,
         weight: 3,
+        // 先后就是侧栏窄时留在外面的先后，缺省宽度放不下几个：常用的排在前面，其余先收进“⋯”。会话视图同样。
         actions: [
             {command: NEW_FILE_COMMAND, icon: "i-lucide-file-plus", args: "instance"},
+            COLLAPSE,
             {command: NEW_FOLDER_COMMAND, icon: "i-lucide-folder-plus", args: "instance"},
             REFRESH,
-            COLLAPSE,
             {command: TOGGLE_MANIFESTS_COMMAND, icon: "i-lucide-file-code", toggled: "nbook.explorer/showManifests"},
         ],
     },
@@ -69,8 +70,8 @@ const VIEWS: Readonly<Record<ExplorerViewKind, WrittenViewDeclaration>> = {
         order: 1,
         weight: 2,
         actions: [
-            {command: TOGGLE_ALL_SESSIONS_COMMAND, icon: "i-lucide-history", toggled: "nbook.explorer/sessionsAll"},
             {command: NEW_CONVERSATION_COMMAND, icon: "i-lucide-message-square-plus"},
+            {command: TOGGLE_ALL_SESSIONS_COMMAND, icon: "i-lucide-history", toggled: "nbook.explorer/sessionsAll"},
             COLLAPSE,
             {command: TOGGLE_SESSION_LOG_COMMAND, icon: "i-lucide-file-code", toggled: "nbook.explorer/sessionLog"},
         ],

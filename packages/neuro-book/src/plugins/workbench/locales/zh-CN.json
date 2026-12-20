@@ -439,7 +439,10 @@
     },
     "themes": {
         "nbook": {
-            "title": "NeuroBook"
+            "title": "米黄"
+        },
+        "xiang": {
+            "title": "缃黄"
         },
         "macos": {
             "title": "macOS"

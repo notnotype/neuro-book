@@ -9,7 +9,9 @@ import type {HintSubject} from "./tab-hints";
 
 const ROOTS: Readonly<Record<string, string>> = {project: "作品", user: "用户资产", sessions: "会话"};
 const names = {root: (scheme: string) => ROOTS[scheme] ?? scheme, editor: (id: string) => (id === "code" ? "源码" : "富文本")};
-const subject = (id: string, address: string, editor = "md"): HintSubject => ({id, address, editor, label: address.slice(address.lastIndexOf("/") + 1)});
+const subject = (id: string, address: string, editor = "md"): HintSubject => ({id, address, editor, detail: null, label: address.slice(address.lastIndexOf("/") + 1)});
+/** 来源给了名字的文件（章节）：标签写章名，小字是“第 N 章”。 */
+const chapter = (id: string, file: string, label: string, detail: string): HintSubject => ({id, address: `project://manuscripts.binder/${file}`, editor: "md", label, detail});
 const hints = (subjects: ReadonlyArray<HintSubject>) => Object.fromEntries(tabHints(subjects, names));
 
 describe("Spec workbench.editor 输出 56：同名提示", () => {
@@ -29,6 +31,13 @@ describe("Spec workbench.editor 输出 56：同名提示", () => {
     it("挂载方案的文件照同样的规则，根名用挂载方案的名字", () => {
         expect(hints([subject("a", "sessions://s1/home/plan.md"), subject("b", "sessions://s2/home/plan.md")])).toEqual({a: "s1/home", b: "s2/home"});
         expect(hints([subject("a", "project://s1/home/plan.md"), subject("b", "sessions://s1/home/plan.md")])).toEqual({a: "作品/s1/home", b: "会话/s1/home"});
+    });
+
+    it("重名的章附第几章，目录里有两个文件算同一章时附文件名；不重名的不附", () => {
+        expect(hints([chapter("a", "00003-雨.md", "雨", "第 3 章"), chapter("b", "00007-雨.md", "雨", "第 7 章"), chapter("c", "00008-雪.md", "雪", "第 8 章")])).toEqual({a: "第 3 章", b: "第 7 章"});
+        expect(hints([chapter("a", "00003-雨.md", "雨", "第 3 章"), chapter("b", "3-雨.md", "雨", "第 3 章")])).toEqual({a: "00003-雨.md", b: "3-雨.md"});
+        // 同一章开着两种编辑器：和别的文件一样只附编辑器名。
+        expect(hints([chapter("a", "00003-雨.md", "雨", "第 3 章"), {...chapter("b", "00003-雨.md", "雨", "第 3 章"), editor: "code"}])).toEqual({a: "富文本", b: "源码"});
     });
 
     it("同一个文件的两种编辑器附编辑器名；关掉一个后不再附", () => {

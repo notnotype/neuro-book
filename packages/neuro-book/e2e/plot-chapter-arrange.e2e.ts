@@ -18,7 +18,8 @@ import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 test.describe.configure({mode: "serial"});
-test.use({viewport: {width: 1600, height: 900}});
+// 横排要画布宽于高：编辑区放得下编排侧栏时它缺省开着，1600 宽时画布只剩五百来像素，会自动换成竖排。
+test.use({viewport: {width: 1920, height: 900}});
 
 let tmp = "";
 let server: ProductServer;

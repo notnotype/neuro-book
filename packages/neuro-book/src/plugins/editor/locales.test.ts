@@ -28,6 +28,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "area.moreActions": {"zh-CN": "更多操作", "en-US": "More Actions"},
     "tab.close": {"zh-CN": "关闭 {name}", "en-US": "Close {name}"},
     "tab.unpin": {"zh-CN": "取消固定 {name}", "en-US": "Unpin {name}"},
+    "tab.all": {"zh-CN": "全部标签", "en-US": "All Tabs"},
     "root.project": {"zh-CN": "作品", "en-US": "Work"},
     "root.user": {"zh-CN": "用户资产", "en-US": "User Assets"},
     "crumbs.label": {"zh-CN": "文件路径", "en-US": "File Path"},

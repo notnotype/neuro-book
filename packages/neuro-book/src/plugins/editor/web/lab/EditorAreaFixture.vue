@@ -375,13 +375,13 @@ onBeforeUnmount(() => {
             @gesture-commit="commitGesture"
         >
             <template #head="{panelId}">
-                <EditorGroupHead :area="area" :group-id="panelId" :wrap-tabs="props.input?.props?.wrapTabs !== false" @intent="onIntent" />
+                <EditorGroupHead :area="area" :group-id="panelId" :wrap-tabs="props.input?.props?.wrapTabs === true" @intent="onIntent" />
             </template>
             <template #content="{contentKey, panelId}">
                 <EditorGroup :area="area" :group-id="panelId" :tab-id="editorTabIdOf(contentKey)" :control="control" :empty-tips="emptyTips" @intent="onIntent" @run-tip="(command: string) => record('run-tip', command)" />
             </template>
         </WorkbenchSurface>
-        <EditorHost :area="area" :wrap-tabs="props.input?.props?.wrapTabs !== false" :attach-tab-drag="(next: EditorTabDrag | null) => (tabDrag = next)" />
+        <EditorHost :area="area" :wrap-tabs="props.input?.props?.wrapTabs === true" :attach-tab-drag="(next: EditorTabDrag | null) => (tabDrag = next)" />
         <WorkbenchDragFeedback ref="feedback" :ghost="dragGhost" :preview="dropPreview" label="" :kind="dragState?.drop?.action.kind ?? ''" :sectors="dragState?.drop?.sectors ?? null" />
     </div>
     <LabFixtureControls>

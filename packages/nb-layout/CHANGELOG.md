@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 新增
+
+- `GridLeafShape` 多了可选的 `content`（`inset` 与 `radius`）：过渡中内容外层按它裁，不写时同外框。卡片的边线画在卡片外面的宿主用它，免得内容盖住边线。
+
 ### 改动
 
 - `Splitter` 的面板缺省自成层叠上下文（`isolation: isolate`）：面板内容的 `z-index` 不再越过分隔线，贴边的吸顶栏盖不住悬停线。要留意的是在面板里就地渲染、靠 `z-index` 盖住整页的 `position: fixed` 浮层：它现在会被后面的面板与分隔线压住，给那块面板写 `overflow: "visible"`（不裁切也不隔离，和以前一样），或把浮层传送到 `body`。已经写了 `overflow: "visible"` 的面板不变。

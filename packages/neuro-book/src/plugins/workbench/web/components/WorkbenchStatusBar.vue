@@ -91,9 +91,9 @@ const problemText = computed(() => {
                     <Button size="sm" variant="ghost" focus-ring="inset" class="workbench-status-bar__button" @click="emit('discard', shown.record)">{{ text('statusBar.discard') }}</Button>
                 </template>
             </template>
-            <WorkbenchItemStrip :entries="leftItems" :item-height="20" align="start" @run="(id) => emit('run-item', id)" />
+            <WorkbenchItemStrip :entries="leftItems" :item-height="24" align="start" @run="(id) => emit('run-item', id)" />
         </div>
-        <WorkbenchItemStrip :entries="rightItems" :item-height="20" align="end" @run="(id) => emit('run-item', id)" />
+        <WorkbenchItemStrip :entries="rightItems" :item-height="24" align="end" @run="(id) => emit('run-item', id)" />
         <div class="workbench-status-bar__right">
             <Button
                 size="sm"
@@ -129,15 +129,15 @@ const problemText = computed(() => {
     align-items: center;
     gap: var(--space-2);
     width: 100%;
-    height: 22px;
+    height: 28px;
     min-width: 0;
-    padding-inline: var(--space-3) var(--space-1);
+    padding-inline: var(--space-6) var(--space-4);
     overflow: hidden;
     /* 同标题栏：卡片外壳里落在窗体底上、不画顶线（ui/workbench-shell.md 输出 38）。 */
     background: var(--shell-chrome-surface, var(--bg-panel));
     border-top: var(--border-w) solid var(--shell-chrome-line, var(--divider));
-    color: var(--text-secondary);
-    font-size: var(--text-2xs);
+    color: var(--shell-chrome-text, var(--text-secondary));
+    font-size: var(--text-xs);
     line-height: 1;
     user-select: none;
 }
@@ -177,7 +177,7 @@ const problemText = computed(() => {
     margin-inline-start: auto;
 }
 
-/* 铃铛（docs/specs/workbench/notifications.md 输出 17）：图标 12px，不变色；有没看过的通知时右上角一个强调色的点，外圈用状态栏的底色把它和铃铛分开。 */
+/* 铃铛（docs/specs/workbench/notifications.md 输出 17）：图标 14px，不变色；有没看过的通知时右上角一个强调色的点，外圈用状态栏的底色把它和铃铛分开。 */
 .workbench-status-bar__bell {
     position: relative;
     display: block;
@@ -185,8 +185,8 @@ const problemText = computed(() => {
 
 .workbench-status-bar__icon {
     display: block;
-    width: 12px;
-    height: 12px;
+    width: 14px;
+    height: 14px;
 }
 
 .workbench-status-bar__dot {
@@ -197,13 +197,14 @@ const problemText = computed(() => {
     height: 6px;
     border-radius: 999px;
     background: var(--accent-main);
-    box-shadow: 0 0 0 1.5px var(--shell-chrome-surface, var(--bg-panel));
+    box-shadow: 0 0 0 1.5px var(--shell-ground, var(--bg-panel));
 }
 
-/* 状态栏只有 22px：按钮压到条内高度，字号随状态栏。 */
+/* 按钮压到条内高度，字号与颜色随状态栏。 */
 .workbench-status-bar__button {
-    height: 20px;
-    padding-inline: var(--space-1);
+    height: 24px;
+    padding-inline: var(--space-2);
+    color: inherit;
     font-size: inherit;
 }
 </style>

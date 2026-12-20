@@ -79,6 +79,7 @@ export function usePopupScroll(): PopupScroll {
     /**
      * 截断高度变了：等新高度生效后把聚焦的那一项滚回可见区。列表打开时原语先聚焦并滚到当前项（Select 滚到选中项），
      * 那时视口还是自然高度；截断随后才生效，不补这一下，当前项会正好落在被截的那半行上。
+     * 用指针打开的菜单没有聚焦的项（焦点在外框上）：改成滚到勾着的单选项，长名单一打开就看得到当前项。
      */
     function measure(): void {
         frame = null;
@@ -92,6 +93,10 @@ export function usePopupScroll(): PopupScroll {
         void nextTick(() => {
             const focused = document.activeElement;
             if (focused instanceof HTMLElement && element.contains(focused)) revealPopupItem(element, focused.closest(POPUP_ITEM_SELECTOR) ?? focused);
+            else {
+                const checked = element.querySelector('[role="menuitemradio"][aria-checked="true"]');
+                if (checked !== null) revealPopupItem(element, checked);
+            }
             syncThumb(element);
         });
     }
