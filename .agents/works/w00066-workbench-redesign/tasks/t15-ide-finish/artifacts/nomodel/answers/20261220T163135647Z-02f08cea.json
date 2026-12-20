@@ -1,0 +1,22 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t15-ide-finish",
+    "artifactId": "nomodel",
+    "answerId": "20261220T163135647Z-02f08cea",
+    "artifactVersion": 1,
+    "contentHash": "d19ec397392e175b31b8a0f58a45caeff9483d4a89fc683435d7c130c81cd634",
+    "submittedAt": "2026-12-20T16:31:32.906Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t15-nm-look": "no",
+        "t15-nm-roles": "main"
+    },
+    "comments": {
+        "t15-nm-look": "不要这个背景，背景太丑了，简约一点。这一版甚至感觉不如之前那一版好看啊"
+    },
+    "note": null
+}
