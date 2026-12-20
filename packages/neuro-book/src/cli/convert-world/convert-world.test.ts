@@ -516,9 +516,11 @@ describe("转换以后再撤销、还原（验收 13）", () => {
                 const change = beat(world(), text);
                 await written(service.publish(request(service, "撤销", [{ref: {kind: "change", id: change.id}, after: {...structuredClone(change), status: "undone", undoneReason: "不要了"}}])));
             };
-            expect([money(world(), "阿宁", "actual"), money(world(), "邻居", "actual")]).toEqual([[100, 79, 79, 79, 79], [100, 108, 108, 108, 108]]);
+            const all = () => ["阿宁", "邻居", "小满"].map((name) => money(world(), name, "actual"));
+            expect(all()).toEqual([[100, 79, 79, 79, 79], [100, 108, 108, 108, 108], [100, 104, 104, 104, 104]]);
             await undone("她又花了一文");
-            expect([money(world(), "阿宁", "actual"), money(world(), "邻居", "actual")]).toEqual([[100, 80, 80, 80, 80], [100, 108, 108, 108, 108]]);
+            expect(all()).toEqual([[100, 80, 80, 80, 80], [100, 108, 108, 108, 108], [100, 104, 104, 104, 104]]);
+            await undone("小满那时存了四文");
             await undone("邻居那时存了八文");
             expect(money(world(), "阿宁", "actual")).toEqual([100, 80, 80, 80, 80]);
         });

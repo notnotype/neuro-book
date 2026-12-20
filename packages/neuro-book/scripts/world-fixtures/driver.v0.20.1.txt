@@ -361,13 +361,13 @@ async function undo(): Promise<void> {
 
 /**
  * 第二章末尾的三笔，各自靠自己都读不到：一笔在这一章讲到，但后面接着倒叙了三拍；一笔写成与第一章同时，中间隔着倒叙的三拍；最后一笔就地记下。
- * 撤销最后的，前面的还要在。
+ * 撤销最后的，前面的还要在。另有一笔写成与一条待定的计划同时，那条计划自己不算，却定了这一组排在第一章。
  */
 async function together(): Promise<void> {
     const root = await newProject("together", 10);
     const {service, stop} = await open(root);
     const w = new Writer(service, "together");
-    await w.put("开局", [person("tmp:ning", "阿宁", 100), person("tmp:lin", "邻居", 100)]);
+    await w.put("开局", [person("tmp:ning", "阿宁", 100), person("tmp:lin", "邻居", 100), person("tmp:man", "小满", 100)]);
     const add = (value: number, who: string) => ({op: "add" as const, at: {entry: w.of(who), path: "panel.存款"}, value});
     await w.put("第一章", [
         written("tmp:x", at("1", 10), "她回来了", {told: [inText("1", "阿宁回到旧宅")]}),
@@ -377,6 +377,8 @@ async function together(): Promise<void> {
     ]);
     await w.put("第二章", [written("tmp:a", at("2", 10), "她为这封信付了二十", {told: [inText("2", "找到一封信")], patches: [add(-20, "tmp:ning")]})]);
     await w.put("与第一章同时", [written("tmp:y", at("2", 20), "邻居那时存了八文", {when: [{kind: "after", of: w.of("tmp:x"), gap: {min: 0, max: 0, unit: "minute"}, basis: {kind: "author"}}], patches: [add(8, "tmp:lin")]})]);
+    await w.put("待定的计划", [plan("tmp:h", at("1", 15), "小满也许来过", {status: "held", held: {reason: "unsure", note: "没想好"}})]);
+    await w.put("与待定的同时", [written("tmp:m", at("2", 25), "小满那时存了四文", {when: [{kind: "after", of: w.of("tmp:h"), gap: {min: 0, max: 0, unit: "minute"}, basis: {kind: "author"}}], patches: [add(4, "tmp:man")]})]);
     await w.put("末尾记一笔", [written("tmp:g", at("2", 30), "她又花了一文", {patches: [add(-1, "tmp:ning")]})]);
     await readings("together", service);
     await stop();

@@ -1,5 +1,5 @@
 {
- "version": 6,
+ "version": 8,
  "chapters": [
   "1",
   "2",
@@ -37,6 +37,28 @@
    "deleted": false,
    "appeared": true,
    "name": "邻居",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "character.性别": null,
+    "character.年龄": null,
+    "character.身份": null,
+    "character.所属": null,
+    "character.性格": null,
+    "character.背景": null,
+    "character.说话方式": null,
+    "character.现在的状态": null,
+    "character.现在在哪": null,
+    "character.生死": null,
+    "panel.存款": 100,
+    "panel.近况": null
+   }
+  },
+  "e3": {
+   "deleted": false,
+   "appeared": true,
+   "name": "小满",
    "aliases": [],
    "summary": "",
    "text": [],
@@ -103,6 +125,28 @@
      "panel.存款": 108,
      "panel.近况": null
     }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": true,
+    "name": "小满",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 104,
+     "panel.近况": null
+    }
    }
   },
   "main/2/planned": {
@@ -147,6 +191,28 @@
      "character.现在在哪": null,
      "character.生死": null,
      "panel.存款": 108,
+     "panel.近况": null
+    }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": true,
+    "name": "小满",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 104,
      "panel.近况": null
     }
    }
@@ -195,6 +261,28 @@
      "panel.存款": 108,
      "panel.近况": null
     }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": true,
+    "name": "小满",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 104,
+     "panel.近况": null
+    }
    }
   },
   "main/3/planned": {
@@ -239,6 +327,28 @@
      "character.现在在哪": null,
      "character.生死": null,
      "panel.存款": 108,
+     "panel.近况": null
+    }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": true,
+    "name": "小满",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 104,
      "panel.近况": null
     }
    }
@@ -287,6 +397,28 @@
      "panel.存款": 108,
      "panel.近况": null
     }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": true,
+    "name": "小满",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 104,
+     "panel.近况": null
+    }
    }
   },
   "main/4/planned": {
@@ -331,6 +463,28 @@
      "character.现在在哪": null,
      "character.生死": null,
      "panel.存款": 108,
+     "panel.近况": null
+    }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": true,
+    "name": "小满",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 104,
      "panel.近况": null
     }
    }
@@ -379,6 +533,28 @@
      "panel.存款": 108,
      "panel.近况": null
     }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": true,
+    "name": "小满",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 104,
+     "panel.近况": null
+    }
    }
   },
   "main/5/planned": {
@@ -423,6 +599,28 @@
      "character.现在在哪": null,
      "character.生死": null,
      "panel.存款": 108,
+     "panel.近况": null
+    }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": true,
+    "name": "小满",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 104,
      "panel.近况": null
     }
    }

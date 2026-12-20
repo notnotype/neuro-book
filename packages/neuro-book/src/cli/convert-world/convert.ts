@@ -384,7 +384,8 @@ function steadyTellings(view: ReadonlyMap<string, StoryChange>, order: ChapterOr
 
 /**
  * 写成“同时”、中间却隔着别的拍的那些里，靠补上的讲述才读得到的：补的讲述按组里最早那一拍算先后，前面讲到隔着的那一拍以后就并不进主序，
- * 要靠更晚的拍带着才算得进来，作者撤销那一拍它就从所有章里消失。
+ * 要靠更晚的拍带着才算得进来，作者撤销那一拍它就从所有章里消失。组里最早那一拍可以是待定的、设想的：它自己不算进读数，内核照样拿它定这一组
+ * 的先后。
  */
 function loose(data: WorldData, table: LineTable, order: ChapterOrder): string[] {
     const found = new Set<string>();
@@ -392,15 +393,22 @@ function loose(data: WorldData, table: LineTable, order: ChapterOrder): string[]
         const view = viewOf(data, table, line);
         const groups = timeGroups(view);
         const steady = steadyTellings(view, order);
-        const sorted = [...view.values()].filter(counts).sort((a, b) => compareRanks(afterRank(a), afterRank(b)));
-        /** 组 → 它最早那一拍以后，出现过几拍不是这一组的。 */
-        const outside = new Map<string, {members: number; from: number}>();
-        for (const [index, change] of sorted.entries()) {
+        const sorted = [...view.values()].filter((change) => change.at !== undefined).sort((a, b) => compareRanks(afterRank(a), afterRank(b)));
+        /** 到此为止算进读数的拍数。 */
+        let passed = 0;
+        /** 组 → 排到它最早那一拍时算进读数的拍数，与这一组自己算进读数的拍数。 */
+        const seen = new Map<string, {readonly from: number; own: number}>();
+        for (const change of sorted) {
             const group = groups.groupOf(change.id);
-            if (group === undefined) continue;
-            const seen = outside.get(group) ?? {members: 0, from: index};
-            if (index - seen.from > seen.members && change.patches.length > 0 && !change.told.some((telling) => steady.has(telling.id))) found.add(change.id);
-            outside.set(group, {...seen, members: seen.members + 1});
+            if (group !== undefined) {
+                const mine = seen.get(group) ?? {from: passed, own: 0};
+                seen.set(group, mine);
+                if (counts(change)) {
+                    if (passed - mine.from > mine.own && change.patches.length > 0 && !change.told.some((telling) => steady.has(telling.id))) found.add(change.id);
+                    mine.own += 1;
+                }
+            }
+            if (counts(change)) passed += 1;
         }
     }
     return [...found];
