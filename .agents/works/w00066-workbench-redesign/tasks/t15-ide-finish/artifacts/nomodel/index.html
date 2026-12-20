@@ -22,13 +22,12 @@
 </head>
 <body data-nbdev-ui="custom">
 <main class="max-w-[1480px] mx-auto px-5 py-7 space-y-7">
-  <header><h1 class="text-2xl font-semibold">还没有模型时 · 定稿</h1><p class="text-sm mt-1 opacity-70">第一屏照甲，接入照乙。状态栏中间能跳到每一屏，“接不上时”里有七种情形。密钥随便填，都会接上。</p></header>
+  <header><h1 class="text-2xl font-semibold">还没有模型时 · 定稿</h1><p class="text-sm mt-1 opacity-70">去掉背景，回到一个小人、一句话、一个按钮。后面几屏也都减过。状态栏的“乙”“丙”是另外两种第一屏。密钥随便填，都会接上。</p></header>
   <section class="panel"><div class="flex items-center justify-between gap-3 px-4 py-3"><h2 class="text-base font-semibold">从“接上模型”一路点到最后</h2><button type="button" class="btn" data-nbdev-skip onclick="full('draft.html','还没有模型')">全屏试玩</button></div><div data-nbdev-embed="draft.html" data-height="820"></div></section>
-  <section data-nbdev-question="t15-nm-look" data-nbdev-recommend="yes" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">就按这一稿做？</h2><div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="yes" data-nbdev-label="就按它做" onclick="pick(this)"><span>就按它做（建议）</span></button><button type="button" class="card" data-nbdev-option="fix" data-nbdev-label="大体可以，有几处要改" onclick="pick(this)"><span>大体可以，有几处要改</span></button><button type="button" class="card" data-nbdev-option="no" data-nbdev-label="不行，重画" onclick="pick(this)"><span>不行，重画</span></button></div><textarea class="note" rows="2" aria-label="意见" placeholder="哪一屏、哪里要改" oninput="note('t15-nm-look', this.value)"></textarea></section>
-  <section data-nbdev-question="t15-nm-roles" data-nbdev-recommend="all" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">接上以后，星璃的另外四个角色也用这个模型？</h2><div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="all" data-nbdev-label="一起用上" onclick="pick(this)"><span>一起用上（建议）</span></button><button type="button" class="card" data-nbdev-option="main" data-nbdev-label="只用在主力上，其余先空着" onclick="pick(this)"><span>只用在主力上，其余先空着</span></button></div><textarea class="note" rows="2" aria-label="意见" placeholder="" oninput="note('t15-nm-roles', this.value)"></textarea></section>
+  <section data-nbdev-question="t15-nm2-look" data-nbdev-recommend="yes" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">就按这一稿做？</h2><div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="yes" data-nbdev-label="就按它做" onclick="pick(this)"><span>就按它做（建议）</span></button><button type="button" class="card" data-nbdev-option="fix" data-nbdev-label="大体可以，有几处要改" onclick="pick(this)"><span>大体可以，有几处要改</span></button><button type="button" class="card" data-nbdev-option="no" data-nbdev-label="不行，重画" onclick="pick(this)"><span>不行，重画</span></button></div><textarea class="note" rows="2" aria-label="意见" placeholder="哪一屏、哪里要改" oninput="note('t15-nm2-look', this.value)"></textarea></section>
   </main>
 <script>
-const QS = ["t15-nm-look", "t15-nm-roles"];
+const QS = ["t15-nm2-look"];
 function full(p, t) {
   if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
   else window.open(p, '_blank');

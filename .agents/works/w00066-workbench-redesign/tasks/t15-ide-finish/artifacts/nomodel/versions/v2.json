@@ -1,0 +1,101 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t15-ide-finish",
+    "artifactId": "nomodel",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "还没有模型 · 重画",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "5496e15e306ea06b0e2163b84b72dac0dc0e9a25ee12b33b9dca7fa678ba40d9",
+    "files": [
+        "draft.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t15-nm-look",
+            "type": "single",
+            "label": "就按这一稿做？",
+            "options": [
+                {
+                    "value": "yes",
+                    "label": "就按它做"
+                },
+                {
+                    "value": "fix",
+                    "label": "大体可以，有几处要改"
+                },
+                {
+                    "value": "no",
+                    "label": "不行，重画"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "yes"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t15-nm-roles",
+            "type": "single",
+            "label": "接上以后，星璃的另外四个角色也用这个模型？",
+            "options": [
+                {
+                    "value": "all",
+                    "label": "一起用上"
+                },
+                {
+                    "value": "main",
+                    "label": "只用在主力上，其余先空着"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "all"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t15-nm2-look",
+            "type": "single",
+            "label": "就按这一稿做？",
+            "options": [
+                {
+                    "value": "yes",
+                    "label": "就按它做"
+                },
+                {
+                    "value": "fix",
+                    "label": "大体可以，有几处要改"
+                },
+                {
+                    "value": "no",
+                    "label": "不行，重画"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "yes"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-20T17:08:45.869Z"
+}
