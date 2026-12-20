@@ -6,7 +6,7 @@
 import {expect} from "@playwright/test";
 import type {Locator, Page} from "@playwright/test";
 
-import {explorerRow, viewHead, viewRoot} from "./explorer";
+import {explorerRow, viewHead, viewRoot, widenSidebar} from "./explorer";
 
 export type SessionScope = "open" | "all";
 
@@ -34,7 +34,11 @@ export const shownSessions = (page: Page): Promise<string[]> => sessionsView(pag
 export async function setSessionScope(page: Page, scope: SessionScope): Promise<void> {
     const view = sessionsView(page);
     await expect(view).toHaveAttribute("data-session-scope", /^(open|all)$/u);
-    if (await view.getAttribute("data-session-scope") !== scope) await sessionsAction(page, "toggle-all-sessions").click();
+    if (await view.getAttribute("data-session-scope") !== scope) {
+        // 缺省宽度下这个开关收在“⋯”里。
+        await widenSidebar(page);
+        await sessionsAction(page, "toggle-all-sessions").click();
+    }
     await expect(view).toHaveAttribute("data-session-scope", scope);
 }
 

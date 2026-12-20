@@ -18,7 +18,7 @@ import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 import {approveWrites, chatInput, endpointControl, newAgentSession, openConversationAt, sendMessage, sessionIdsIn} from "./agent-chat";
 import {enterIdeMode, PACKAGE_ROOT, startProbeServer, startProductServer, track} from "./fixtures";
 import type {ProbeServer, ProcessHandle, ProductServer} from "./fixtures";
-import {collapseAllButton, collapseSection, expandRow, expandSection, explorerRow, selectedIn, viewHead, viewRoot, viewTree} from "./support/explorer";
+import {collapseAllButton, collapseSection, expandRow, expandSection, explorerRow, selectedIn, viewHead, viewRoot, viewTree, widenSidebar} from "./support/explorer";
 import {sessionMark, setSessionLog, setSessionScope, shownSessions, WHEEL_TO_END, wheelSessions} from "./support/sessions-view";
 import {closeShownTab} from "./support/tabs";
 
@@ -142,6 +142,7 @@ async function open(page: Page, bound = true): Promise<void> {
     await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(tree(page)).toBeVisible();
+    await widenSidebar(page);
     // 这些用例测文件视图：收起会话分节，让文件树占满侧栏的高度（大目录、拖到空白处都靠它的高度）。
     await collapseSection(page, "sessions");
 }
@@ -191,7 +192,7 @@ async function sampleFolderMotion(page: Page, folder: string) {
     }, folder);
 }
 
-test("项目根是作品名、标题行五个动作；目录开合子项不盖相邻行，已滚动长活页夹同样成立；鼠标与键盘焦点线、减少动态（验收 18、19）", async ({page}, testInfo) => {
+test("项目根是作品名、侧栏够宽时标题行五个动作；目录开合子项不盖相邻行，已滚动长活页夹同样成立；鼠标与键盘焦点线、减少动态（验收 18、19）", async ({page}, testInfo) => {
     await page.emulateMedia({reducedMotion: "no-preference"});
     await open(page);
     // 作品没有书名：项目根显示目录原名。
@@ -1001,6 +1002,8 @@ test("拖到编辑组经外壳的落点登记查到，不读 data-editor-group�
 
 /** 按下资源树的一行、拖到 `to`：拖动在这一步之后进行中。 */
 async function dragRow(page: Page, address: string, to: {x: number; y: number}): Promise<void> {
+    // 用例共用的目录会越攒越长，行可能在树的可见范围之外：按坐标拖之前先滚进来，不然按中的是下面的分节标题。
+    await item(page, address).scrollIntoViewIfNeeded();
     const from = await center(page, address);
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
@@ -1357,6 +1360,7 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         await page.goto(new URL("/?project=book", agentServer.url).href);
         await enterIdeMode(page);
         await expect(tree(page)).toBeVisible();
+        await widenSidebar(page);
     };
     /** 新建一个会话并让 Agent 往 `session://` 写一个文件，返回新会话的 id（写会话自己的目录不问，直接等回复）。 */
     const startSessionWith = async (page: Page, name: string, content: string): Promise<string> => {
