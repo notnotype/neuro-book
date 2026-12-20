@@ -93,6 +93,6 @@ updated: 2026-12-20
 
 ## 下一步
 
-- 调研：[怎么让人说出来](research/elicitation.md)、[世界观与人物](research/world-and-cast.md)已归进来，合成了 [`guide.md`](guide.md)，等开发者看；业内题材分类还在查。
+- 调研：[怎么让人说出来](research/elicitation.md)、[世界观与人物](research/world-and-cast.md)已归进来，合成了 [`guide.md`](guide.md)，等开发者看；[业内题材分类](research/genre.md)也已归进来，第一批 26 个题材写在引导设计里。
 - 五个分镜脚本画好（星盘、墨池、纸戏台、金绣、彩窗），只画前三步，[评审板](artifacts/review/index.html) v4（2026-12-20）问样子用哪一个、第一句怎么引人开口，等答复。源文件在 worktree `w70-t07-book-start-ui` 的 `.local/book-start-ui/s5/`（`REPORT.md`）。题材与提问是占位；减弱动效与窄屏没验；墨池、纸戏台偏重。
 - 方向与引导设计定了再出定稿，按它改合同（`writing.book-start`、`workbench.bookshelf` 的模板建书台），然后实装前三步；后台与界面一起合入。统计改成浮着的大窗口单独实装。
