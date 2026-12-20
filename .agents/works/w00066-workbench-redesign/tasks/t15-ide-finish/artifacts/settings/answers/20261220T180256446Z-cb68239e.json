@@ -1,0 +1,24 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t15-ide-finish",
+    "artifactId": "settings",
+    "answerId": "20261220T180256446Z-cb68239e",
+    "artifactVersion": 2,
+    "contentHash": "a956e1650564bdc387a71ef281b67380f5540bb829cb0ad85d7c2a4448f3de48",
+    "submittedAt": "2026-12-20T18:02:53.888Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t15-set2-look": "fix",
+        "t15-set2-kit": "all",
+        "t15-set2-scope": "one"
+    },
+    "comments": {
+        "t15-set2-look": "所有作品、星瑕，这两个块的宽度好像不一致。还有，你现在这个按钮是不是太方了一点啊？",
+        "t15-set2-kit": "我觉得以后做空间重构的时候，得专门搞一个组件演示界面"
+    },
+    "note": null
+}
