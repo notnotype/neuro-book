@@ -15,6 +15,8 @@ import {randomUUID} from "node:crypto";
 import {cp, lstat, mkdir, readdir, readFile, rename, rm} from "node:fs/promises";
 import {dirname, isAbsolute, join, relative, resolve} from "node:path";
 
+import {problem, ProblemError, type Problem, type SkillErrorCode} from "../contract/problems";
+import {failureOf, printFailure} from "./failure";
 import type {CliIo} from "./main";
 
 /** 随包的 Skill 目录。按本文件的位置找，从仓库运行与从 npm 安装都一样（与 server/serve.ts 的 WEB_ROOT 同一做法）。 */
@@ -33,14 +35,9 @@ export interface InstallResult {
     leftover?: {path: string; code: string};
 }
 
-export type SkillErrorCode = "skill_exists" | "skill_target_invalid" | "skill_install_failed";
-
-export class SkillInstallError extends Error {
-    constructor(
-        readonly code: SkillErrorCode,
-        message: string,
-    ) {
-        super(message);
+export class SkillInstallError extends ProblemError<SkillErrorCode> {
+    constructor(problem: Problem<SkillErrorCode>) {
+        super(problem);
         this.name = "SkillInstallError";
     }
 }
@@ -56,7 +53,7 @@ export function skillTarget(options: {agent?: SkillAgent; dir?: string; home?: s
     if (options.dir !== undefined) return join(resolve(options.dir), SKILL_NAME);
     const variable = process.platform === "win32" ? "USERPROFILE" : "HOME";
     const home = options.home ?? process.env[variable] ?? "";
-    if (!isAbsolute(home)) throw new SkillInstallError("skill_install_failed", `${variable} 不是绝对路径（${home === "" ? "空" : home}），找不到用户级 Skill 目录；设好 ${variable}，或用 --dir 指定目录`);
+    if (!isAbsolute(home)) throw new SkillInstallError(problem("home-not-absolute", {variable, home}));
     return join(home, ...AGENT_SKILL_DIRS[options.agent ?? "claude"], SKILL_NAME);
 }
 
@@ -65,10 +62,10 @@ export async function installSkill(source: string, target: string, force: boolea
     const staging = join(parent, `.${SKILL_NAME}-skill-${randomUUID()}`);
     try {
         const existing = await targetKind(target);
-        if (existing === "invalid") throw new SkillInstallError("skill_target_invalid", `${target} 是符号链接或文件，不是 Skill 目录；不跟随、不覆盖`);
+        if (existing === "invalid") throw new SkillInstallError(problem("skill-target-not-directory", {target}));
         if (existing === "directory") {
             if (await sameTree(source, target)) return {state: "unchanged"};
-            if (!force) throw new SkillInstallError("skill_exists", `${target} 已存在且内容不同；加 --force 换成随包的内容（目录里多出的文件会被删掉）`);
+            if (!force) throw new SkillInstallError(problem("skill-differs", {target}));
         }
         await mkdir(parent, {recursive: true});
         await cp(source, staging, {recursive: true, errorOnExist: true, force: false});
@@ -96,7 +93,7 @@ export async function installSkill(source: string, target: string, force: boolea
         await rm(staging, {recursive: true, force: true});
         if (error instanceof SkillInstallError) throw error;
         const code = (error as NodeJS.ErrnoException).code ?? "unknown";
-        throw new SkillInstallError("skill_install_failed", `装到 ${target} 失败（${code}）：${(error as Error).message}`);
+        throw new SkillInstallError(problem("skill-install-failed", {target, code, detail: (error as Error).message}));
     }
 }
 
@@ -106,7 +103,7 @@ async function targetKind(target: string): Promise<"absent" | "directory" | "inv
         return stats.isDirectory() ? "directory" : "invalid";
     } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return "absent";
-        throw new SkillInstallError("skill_install_failed", `读不了 ${target}（${(error as NodeJS.ErrnoException).code ?? "unknown"}）`);
+        throw new SkillInstallError(problem("skill-target-unreadable", {target, code: (error as NodeJS.ErrnoException).code ?? "unknown"}));
     }
 }
 
@@ -159,8 +156,7 @@ export async function skillCommand(options: SkillOptions, io: CliIo): Promise<nu
         return 0;
     } catch (error) {
         if (!(error instanceof SkillInstallError)) throw error;
-        if (json) io.stdout(JSON.stringify({ok: false, error: {code: error.code, message: error.message}}));
-        else io.stderr(`错误（${error.code}）：${error.message}`);
+        printFailure(io, json, failureOf(error));
         return EXIT[error.code];
     }
 }

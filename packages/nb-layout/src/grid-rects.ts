@@ -135,6 +135,11 @@ export interface GridLeafShape {
      * 所以伸到邻居那里的部分被邻居盖住，只在邻居的空处（缝、圆角外面）露出来。不写时形状不伸出外框，负的内缩画不出东西。
      */
     readonly fill?: string;
+    /**
+     * 内容外层按哪个形状裁，不写时同外框。卡片的边线画在卡片外面时用：外框的形状连边线一起算，边线在过渡中才看得见；内容叠在外框上面，
+     * 也按那个形状裁的话会盖住边线，所以另给卡片本身的形状。
+     */
+    readonly content?: Pick<GridLeafShape, "inset" | "radius">;
 }
 
 export interface GridContentPlacement {

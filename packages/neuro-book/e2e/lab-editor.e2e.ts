@@ -15,6 +15,7 @@ import type {LabDebugState} from "nbook/plugins/lab/shared/debug-api";
 
 import {startDevSession} from "./fixtures";
 import type {DevSession} from "./fixtures";
+import {openTab} from "./support/tabs";
 
 let tmp = "";
 let dev: DevSession;
@@ -129,36 +130,36 @@ test.describe("回收（docs/specs/workbench/editor.md 术语“视图”）：�
         // 滚动：方言那个标签滚到一半，它被卸载再切回来还在原处。视口压矮，正文才滚得动。
         await page.setViewportSize({width: 1400, height: 420});
         const scroller = stage(page).locator("[data-editor-kind=\"nbook.editor.markdown\"]:visible [data-editor-control=\"markdown\"]");
-        await tabAt(page, 2).click();
+        await openTab(page, tabAt(page, 2));
         await expect(prose(page)).toContainText("方言一览");
         const scrolled = await scroller.evaluate((element) => {
             element.scrollTop = Math.floor((element.scrollHeight - element.clientHeight) / 2);
             return element.scrollTop;
         });
         expect(scrolled).toBeGreaterThan(0);
-        await tabAt(page, 0).click();
+        await openTab(page, tabAt(page, 0));
         await expect(prose(page)).toContainText("天色将晚");
-        await tabAt(page, 1).click();
+        await openTab(page, tabAt(page, 1));
         await expect(prose(page)).toContainText("雨下了一整夜");
         await expect(controls(page, "nbook.editor.markdown")).toHaveCount(2);
-        await tabAt(page, 2).click();
+        await openTab(page, tabAt(page, 2));
         await expect(prose(page)).toContainText("方言一览");
         await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(scrolled);
         await page.setViewportSize({width: 1400, height: 900});
 
-        await tabAt(page, 0).click();
+        await openTab(page, tabAt(page, 0));
         await expect(prose(page)).toContainText("天色将晚");
         await prose(page).click();
         await page.keyboard.press("Control+End");
         await page.keyboard.type("回收");
         await expect(prose(page)).toContainText("回收");
-        await tabAt(page, 1).click();
+        await openTab(page, tabAt(page, 1));
         await expect(prose(page)).toContainText("雨下了一整夜");
-        await tabAt(page, 2).click();
+        await openTab(page, tabAt(page, 2));
         await expect(prose(page)).toContainText("方言一览");
         // 第一章是最久没用的：它的控件卸了，只剩两个 Markdown 控件。
         await expect(controls(page, "nbook.editor.markdown")).toHaveCount(2);
-        await tabAt(page, 0).click();
+        await openTab(page, tabAt(page, 0));
         await expect(prose(page)).toContainText("回收");
         // 不点正文：点了会移动光标。接着输入落在卸载之前的位置。
         await prose(page).focus();
@@ -175,7 +176,7 @@ test.describe("回收（docs/specs/workbench/editor.md 术语“视图”）：�
         await page.goto(`${dev.pageUrl}lab?c=EditorGroup&s=recycle`);
         await expect.poll(() => labState(page)).toMatchObject({ready: true, scene: "recycle"});
         await expect(stage(page).locator("[data-editor-tab]")).toHaveCount(6);
-        await tabAt(page, 3).click();
+        await openTab(page, tabAt(page, 3));
         const editor = stage(page).locator("[data-editor-kind=\"nbook.editor.code\"]:visible .monaco-editor");
         await expect.poll(() => monacoText(page)).toContain("天色将晚");
         await editor.click();
@@ -184,12 +185,12 @@ test.describe("回收（docs/specs/workbench/editor.md 术语“视图”）：�
         await expect.poll(() => monacoText(page)).toContain("recycled");
         const cursorAt = () => stage(page).locator("[data-editor-kind=\"nbook.editor.code\"]:visible .cursors-layer .cursor").first().evaluate((element) => `${(element as HTMLElement).style.top} ${(element as HTMLElement).style.left}`);
         const cursorBefore = await cursorAt();
-        await tabAt(page, 4).click();
+        await openTab(page, tabAt(page, 4));
         await expect.poll(() => monacoText(page)).toContain("雨下了一整夜");
-        await tabAt(page, 5).click();
+        await openTab(page, tabAt(page, 5));
         await expect.poll(() => monacoText(page)).toContain("临川");
         await expect(controls(page, "nbook.editor.code")).toHaveCount(2);
-        await tabAt(page, 3).click();
+        await openTab(page, tabAt(page, 3));
         await expect.poll(() => monacoText(page)).toContain("recycled");
         await expect.poll(cursorAt).toBe(cursorBefore);
         await editor.click();

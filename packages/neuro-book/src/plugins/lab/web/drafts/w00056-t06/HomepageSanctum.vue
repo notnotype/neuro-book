@@ -2001,8 +2001,13 @@ function putCaption(state: CaptionState): void {
     handoff.value = state.handoff;
 }
 
-/** 换幕时的等待不随某一拍打断（换幕本身排队，见 `switchAct`）。 */
-const SWITCH_SIGNAL = new AbortController().signal;
+/** 换幕时的等待不随某一拍打断（换幕本身排队，见 `switchAct`），只在页面卸载时中止。 */
+const switchRun = new AbortController();
+const SWITCH_SIGNAL = switchRun.signal;
+/** 换幕或落印没走完：页面已经卸载时工作台没了，停在半路是应该的；还挂着时才是真出错。 */
+function reportSwitch(label: string, error: unknown): void {
+    if (!SWITCH_SIGNAL.aborted) console.error(`[homepage] ${label}`, error);
+}
 
 /** 第二幕起头的样子：首屏的布局与标签，第五章换成第二幕的（带属性、又往下写了一段），设定里多一页灰塔（`actTwoFiles`）。 */
 function actTwoStart(): DeskSnapshot {
@@ -2125,7 +2130,7 @@ function queueSwitch(): void {
     live.value = 0;
     captionsReady.value = false;
     landingRun?.abort();
-    switchChain = switchChain.then(switchAct, switchAct).catch((error: unknown) => console.error("[homepage] 换幕", error));
+    switchChain = switchChain.then(switchAct, switchAct).catch((error: unknown) => reportSwitch("换幕", error));
 }
 watch(act, queueSwitch);
 
@@ -2190,7 +2195,7 @@ function settleLanding(): void {
 function queueLanding(): void {
     // 同一次刷新里就收起字幕：拉回去再落地时，眉题不该在落印之前先显一下。
     captionsReady.value = false;
-    switchChain = switchChain.then(landActOne, landActOne).catch((error: unknown) => console.error("[homepage] 落到第一幕", error));
+    switchChain = switchChain.then(landActOne, landActOne).catch((error: unknown) => reportSwitch("落到第一幕", error));
 }
 watch(landed, (now) => {
     if (now) {
@@ -2296,6 +2301,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+    switchRun.abort();
     actOne.dispose();
     actTwo.dispose();
     actFour.dispose();

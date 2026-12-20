@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * 第 24 轮因果网图的拍卡片（w00039 t54）。样子照第 23 轮因果图的卡：外壳、圆角、左竖条、标题行、摘要行、
+ * 第 24 轮因果网图的拍卡片（w00039 t54）。样子照第 23 轮因果图的卡：外壳、圆角、标题行、摘要行、
  * 底行色点的排法、字号与留白都同它；只有一种疏密。卡片不写章（先后与因果网不挂章），底行写样子与讲述的次数。卡片只画，选中、
  * 跳转、悬停联动都由宿主处理。第六段：底行只写例外（未写、设想、未讲、讲 N 次）与在场的人物，不写“已写”；开端是标题行右端的小旗；
- * 未写、设想是浅灰底、色条淡一档（淡强调底留给查找命中）。尺寸由宿主按 `story-beat-graph.ts` 的 `CARD` 给（elkjs 要先知道节点尺寸），卡片撑满宿主给的框。
+ * 未写、设想是浅灰底、圆点淡一档（淡强调底留给查找命中）。尺寸由宿主按 `story-beat-graph.ts` 的 `CARD` 给（elkjs 要先知道节点尺寸），卡片撑满宿主给的框。
  * 一场戏里的拍画成竖排块 `StoryBeatNetSceneCard` 里的一行，外壳与这张同一套；这张卡只画没归场的拍。
  */
 import {computed} from "vue";
@@ -202,7 +202,7 @@ const layerMark = computed(() => (props.layerMark ? layerMarkParts(props.layerMa
         opacity var(--motion-base) var(--ease-layout);
 }
 
-/* 三种样子：已写是面板底；未写、设想浅灰底、色条淡一档，设想的字也淡一档（第六段：淡强调底留给查找命中）。虚线只留给没先后 */
+/* 三种样子：已写是面板底；未写、设想浅灰底、圆点淡一档，设想的字也淡一档（第六段：淡强调底留给查找命中）。虚线只留给没先后 */
 .bnc.is-unwritten,
 .bnc.is-idea {
     background-color: color-mix(in srgb, var(--bg-subtle) 92%, var(--bg-panel));

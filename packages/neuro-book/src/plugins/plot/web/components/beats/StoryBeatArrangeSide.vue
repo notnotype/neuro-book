@@ -2,7 +2,7 @@
 /**
  * 章节编排侧栏（w00039 t54 第十段之二）：竖向 `Splitter` 分两区——“还没讲的拍”与“视角”。
  *
- * - “还没讲的拍”承袭第十段的紧凑两行列表与键盘流，补齐悬停“排入第 N 章”按钮与“全部 / 只看定了”轻筛选；
+ * - “还没讲的拍”承袭第十段的紧凑两行列表与键盘流，补齐“排入第 N 章”按钮与“全部 / 只看定了”轻筛选；
  * - “视角”承袭旧版侧栏的视角区，区头提供“新建视角”，每行悬停可跳至首段、上下调次序、打开编辑视角窗口。
  */
 import {computed, nextTick, ref} from "vue";
@@ -17,7 +17,10 @@ export interface PoolRowInfo {
     readonly meta: string;
     readonly idea: boolean;
     readonly unplaced: boolean;
+    /** 第一个没隐藏的标签的颜色；没有时为 null，圆点那一格仍留着。 */
     readonly tagHue: string | null;
+    /** 没隐藏的标签的名字，用“、”连着；没有时为空串。颜色之外靠它认标签。 */
+    readonly tagNames: string;
 }
 
 export type PoolFilter = "all" | "settled";
@@ -27,7 +30,7 @@ const props = defineProps<{
     untold: readonly Beat[];
     info: (beat: Beat) => PoolRowInfo;
     perspectives: readonly PovSummary[];
-    /** 当前章短名（例如“第 4 章”），用于悬停快捷“排入第 4 章”；空书时为 null。 */
+    /** 当前章短名（例如“第 4 章”），用于行里的“排入第 4 章”；空书时为 null。 */
     currentChapterShort: string | null;
     selectedId: string | null;
     dropping: boolean;
@@ -128,22 +131,32 @@ const groups = computed<PoolGroup[]>(() => {
 });
 
 /** 缓存每条未讲拍的渲染元信息，避免主画布横向滚动改当前章时重复计算几百条时间格式化。 */
-const EMPTY_INFO: PoolRowInfo = {meta: "", idea: false, unplaced: false, tagHue: null};
+const EMPTY_INFO: PoolRowInfo = {meta: "", idea: false, unplaced: false, tagHue: null, tagNames: ""};
 const infoById = computed<ReadonlyMap<string, PoolRowInfo>>(() => {
     const map = new Map<string, PoolRowInfo>();
     for (const b of filteredUntold.value) map.set(b.id, props.info(b));
     return map;
 });
 const rowInfo = (id: string): PoolRowInfo => infoById.value.get(id) ?? EMPTY_INFO;
+/** 第二行小字：标签名排在最前，栏窄时先截掉后面的场与时间，圆点的意思总读得到。 */
+const metaLine = (id: string): string => [rowInfo(id).tagNames, rowInfo(id).meta].filter(Boolean).join(" · ");
 
-/** 只在悬停、聚焦或选中的那一行挂载“排入第 N 章”按钮，避免长书滚动改当前章时整列几百个按钮同步重绘。 */
+/**
+ * 只在悬停、聚焦或选中的那一行挂载“排入第 N 章”按钮，避免长书滚动改当前章时整列几百个按钮同步重绘。触屏没有悬停，靠点一下选中出来；
+ * 手指滑过列表也会发 pointerenter，不算悬停，免得滚动时按钮一路闪。
+ */
 const hoveredId = ref<string | null>(null);
 const focusedId = ref<string | null>(null);
 const showQuickTell = (id: string) => Boolean(props.currentChapterShort) && (hoveredId.value === id || focusedId.value === id || props.selectedId === id);
+function onRowEnter(ev: PointerEvent, id: string) {
+    if (ev.pointerType !== "touch") hoveredId.value = id;
+}
 function onRowLeave(id: string) {
     if (hoveredId.value === id) hoveredId.value = null;
 }
-function onRowBlur(id: string) {
+/** 焦点从行移到行里的按钮不算离开：这时撤掉按钮，点击还没到它就没了。 */
+function onRowBlur(ev: FocusEvent, id: string) {
+    if (ev.relatedTarget instanceof Node && (ev.currentTarget as HTMLElement).contains(ev.relatedTarget)) return;
     if (focusedId.value === id) focusedId.value = null;
 }
 
@@ -303,32 +316,34 @@ const filteredPovs = computed(() => {
                                     :aria-selected="selectedId === b.id"
                                     :data-ba-pool-row="b.id"
                                     :data-ba-pool-certainty="b.certainty"
-                                    @pointerenter="hoveredId = b.id"
+                                    @pointerenter="onRowEnter($event, b.id)"
                                     @pointerleave="onRowLeave(b.id)"
                                     @focusin="focusedId = b.id"
-                                    @focusout="onRowBlur(b.id)"
+                                    @focusout="onRowBlur($event, b.id)"
                                     @click="emit('select', b.id)"
                                     @dblclick="emit('open', b.id)"
                                     @keydown="onKeydown($event, b.id)"
                                     @contextmenu="onContext($event, b.id)"
                                 >
-                                    <span v-if="rowInfo(b.id).tagHue" class="sbas-bar" aria-hidden="true" />
+                                    <span class="sbas-tag-slot" aria-hidden="true"><span v-if="rowInfo(b.id).tagHue" class="sbas-tag-dot" data-ba-pool-tag-dot /></span>
                                     <div class="sbas-row-content">
                                         <span class="sbas-text">{{ b.text }}</span>
-                                        <span v-if="rowInfo(b.id).meta" class="sbas-meta">{{ rowInfo(b.id).meta }}</span>
-                                    </div>
-                                    <div v-if="showQuickTell(b.id)" class="sbas-row-ops" data-ba-nodrag>
-                                        <Button
-                                            size="xs"
-                                            variant="ghost"
-                                            focus-ring="inset"
-                                            class="sbas-quick-tell"
-                                            tabindex="-1"
-                                            :title="`讲进${currentChapterShort} (Enter)`"
-                                            :data-ba-pool-quick-tell="b.id"
-                                            @click.stop="emit('tell', b.id)"
-                                            >排入{{ currentChapterShort }}</Button
-                                        >
+                                        <div class="sbas-row-foot">
+                                            <span class="sbas-meta" :title="metaLine(b.id) || undefined" data-ba-pool-meta>{{ metaLine(b.id) }}</span>
+                                            <Button
+                                                v-if="showQuickTell(b.id)"
+                                                size="xs"
+                                                variant="ghost"
+                                                focus-ring="inset"
+                                                class="sbas-quick-tell"
+                                                tabindex="-1"
+                                                :title="`讲进${currentChapterShort} (Enter)`"
+                                                data-ba-nodrag
+                                                :data-ba-pool-quick-tell="b.id"
+                                                @click.stop="emit('tell', b.id)"
+                                                >排入{{ currentChapterShort }}</Button
+                                            >
+                                        </div>
                                     </div>
                                 </div>
 
@@ -350,32 +365,34 @@ const filteredPovs = computed(() => {
                                         :aria-selected="selectedId === b.id"
                                         :data-ba-pool-row="b.id"
                                         :data-ba-pool-certainty="b.certainty"
-                                        @pointerenter="hoveredId = b.id"
+                                        @pointerenter="onRowEnter($event, b.id)"
                                         @pointerleave="onRowLeave(b.id)"
                                         @focusin="focusedId = b.id"
-                                        @focusout="onRowBlur(b.id)"
+                                        @focusout="onRowBlur($event, b.id)"
                                         @click="emit('select', b.id)"
                                         @dblclick="emit('open', b.id)"
                                         @keydown="onKeydown($event, b.id)"
                                         @contextmenu="onContext($event, b.id)"
                                     >
-                                        <span v-if="rowInfo(b.id).tagHue" class="sbas-bar" aria-hidden="true" />
+                                        <span class="sbas-tag-slot" aria-hidden="true"><span v-if="rowInfo(b.id).tagHue" class="sbas-tag-dot" data-ba-pool-tag-dot /></span>
                                         <div class="sbas-row-content">
                                             <span class="sbas-text">{{ b.text }}</span>
-                                            <span v-if="rowInfo(b.id).meta" class="sbas-meta">{{ rowInfo(b.id).meta }}</span>
-                                        </div>
-                                        <div v-if="showQuickTell(b.id)" class="sbas-row-ops" data-ba-nodrag>
-                                            <Button
-                                                size="xs"
-                                                variant="ghost"
-                                                focus-ring="inset"
-                                                class="sbas-quick-tell"
-                                                tabindex="-1"
-                                                :title="`讲进${currentChapterShort} (Enter)`"
-                                                :data-ba-pool-quick-tell="b.id"
-                                                @click.stop="emit('tell', b.id)"
-                                                >排入{{ currentChapterShort }}</Button
-                                            >
+                                            <div class="sbas-row-foot">
+                                                <span class="sbas-meta" :title="metaLine(b.id) || undefined" data-ba-pool-meta>{{ metaLine(b.id) }}</span>
+                                                <Button
+                                                    v-if="showQuickTell(b.id)"
+                                                    size="xs"
+                                                    variant="ghost"
+                                                    focus-ring="inset"
+                                                    class="sbas-quick-tell"
+                                                    tabindex="-1"
+                                                    :title="`讲进${currentChapterShort} (Enter)`"
+                                                    data-ba-nodrag
+                                                    :data-ba-pool-quick-tell="b.id"
+                                                    @click.stop="emit('tell', b.id)"
+                                                    >排入{{ currentChapterShort }}</Button
+                                                >
+                                            </div>
                                         </div>
                                     </div>
                                 </template>
@@ -532,9 +549,9 @@ const filteredPovs = computed(() => {
     flex-shrink: 0;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    height: 34px;
-    padding: 0 8px 0 4px;
+    gap: 4px 6px;
+    min-height: 34px;
+    padding: 4px 8px 4px 4px;
     border-bottom: 1px solid var(--divider);
     background: var(--sidebar-surface, var(--bg-panel));
 }
@@ -557,6 +574,12 @@ const filteredPovs = computed(() => {
 }
 .sbas-filter {
     flex-shrink: 0;
+    margin-left: auto;
+}
+
+/* 一行放不下标题、拍数与筛选时（侧栏拖窄、拍数到三位数），筛选换到下一行，谁也不收窄 */
+.sbas-sec.is-pool .sbas-sec-head {
+    flex-wrap: wrap;
 }
 
 /* ---- 还没讲的拍 ---- */
@@ -605,7 +628,8 @@ const filteredPovs = computed(() => {
     position: relative;
     display: flex;
     align-items: stretch;
-    padding: 6px 8px 6px 10px;
+    gap: 6px;
+    padding: 6px 8px 4px;
     border-radius: var(--radius-control);
     border: 1px solid transparent;
     background: var(--bg-panel);
@@ -640,15 +664,23 @@ const filteredPovs = computed(() => {
     background: color-mix(in srgb, var(--accent-main) 9%, var(--bg-panel));
 }
 
-.sbas-bar {
-    position: absolute;
-    left: 3px;
-    top: 5px;
-    bottom: 5px;
-    width: 3px;
+/* 标签圆点那一格每行都留着，有没有标签文字都从同一处起；高是一句话的一行，圆点对第一行；宋体的字面在行盒里偏上约 1 像素，跟着上移 */
+.sbas-tag-slot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    width: 6px;
+    height: 1lh;
+    margin-top: -1px;
+    font-size: var(--text-sm);
+    line-height: 1.38;
+}
+/* 和讲述卡、因果网卡的标签圆点同一画法 */
+.sbas-tag-dot {
+    width: 6px;
+    height: 6px;
     border-radius: var(--radius-pill);
     background: var(--row-tag-hue);
-    pointer-events: none;
 }
 .sbas-row-content {
     display: flex;
@@ -667,7 +699,16 @@ const filteredPovs = computed(() => {
 .sbas-row.is-idea .sbas-text {
     color: var(--text-secondary);
 }
+/* 第二行：没有小字时也留着，按钮出现与消失都不改行高；按钮比这一行高，上下各伸出 3px，落在行内边距与行间里 */
+.sbas-row-foot {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 18px;
+}
 .sbas-meta {
+    flex: 1 1 0;
+    min-width: 0;
     font-size: var(--text-2xs);
     color: var(--text-muted);
     line-height: 1.3;
@@ -676,32 +717,20 @@ const filteredPovs = computed(() => {
     white-space: nowrap;
 }
 
-/* 悬停快捷“排入第 N 章”：右侧渐显覆层，不挤文字 */
-.sbas-row-ops {
-    position: absolute;
-    right: 4px;
-    top: 50%;
-    transform: translateY(-50%);
-    display: flex;
-    align-items: center;
-    padding-left: 14px;
-    background: linear-gradient(90deg, transparent, var(--bg-panel) 28%);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--motion-fast) var(--ease-layout);
-}
-.sbas-row.is-selected .sbas-row-ops {
-    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent-main) 7%, var(--bg-panel)) 28%);
-}
-.sbas-row:hover .sbas-row-ops,
-.sbas-row:focus-within .sbas-row-ops {
-    opacity: 1;
-    pointer-events: auto;
-}
+/* “排入第 N 章”在第二行右端，占位置、不盖字：让出位置的是小字的末尾，一句话不动 */
 .sbas-quick-tell {
-    color: var(--accent-main);
+    flex: none;
+    margin-right: -4px;
+    animation: sbas-quick-tell-in var(--motion-fast) var(--ease-layout);
+    color: var(--accent-text);
     font-size: var(--text-2xs);
     font-variant-numeric: tabular-nums;
+}
+
+@keyframes sbas-quick-tell-in {
+    from {
+        opacity: 0;
+    }
 }
 
 /* 拖回侧栏“不讲了”虚线落点层：仅在画布拖行时轻描虚框与顶部小提示、不盖住下方列表；指针进入侧栏后再整区铺开遮罩 */
@@ -853,13 +882,16 @@ const filteredPovs = computed(() => {
 
 @media (prefers-reduced-motion: reduce) {
     .sbas-row,
-    .sbas-row-ops,
     .sbas-drop,
     .sbas-drop-fade-enter-active,
     .sbas-drop-fade-leave-active,
     .sbas-pov-row,
     .sbas-pov-ops {
         transition: none;
+    }
+
+    .sbas-quick-tell {
+        animation: none;
     }
 }
 </style>

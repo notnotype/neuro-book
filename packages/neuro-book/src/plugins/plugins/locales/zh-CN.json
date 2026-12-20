@@ -95,15 +95,6 @@
         }
     },
     "problems": {
-        "withDetail": "{{reason}}（{{detail}}）",
-        "blockedReasons": {
-            "missing-service": "需要的服务 {{key}} 没有提供",
-            "location-mismatch": "需要的服务 {{key}} 不在这个位置提供",
-            "provider-blocked": "提供 {{key}} 的插件受阻",
-            "provider-failed": "提供 {{key}} 的插件激活失败",
-            "dependency-cycle": "依赖成环（{{key}}）",
-            "version-mismatch": "{{key}} 的版本不在要求的范围里"
-        },
         "catalogReasons": {
             "not-found": "服务端没有这份目录",
             "invalid": "目录内容不合规则",

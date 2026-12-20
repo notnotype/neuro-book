@@ -13,7 +13,7 @@ import {BUN_ENGINE, PRODUCT_VERSION} from "nbook/shared/product";
 
 import type {ExternalFlags} from "./external";
 import {registerInstallUse} from "./install-use";
-import {CliFailure, createOutput, recordStartupWarning} from "./output";
+import {CliFailure, createOutput, recordStartupWarning, type CliText} from "./output";
 import {addMarket, installPlugin, listMarkets, listPlugins, refreshMarkets, removeMarket, searchPlugins, setOfficialMarketEnabled, outdatedPlugins, setPluginEnabled, setPluginPinned, uninstallPlugin, updatePlugins} from "./plugin";
 import type {PluginContext} from "./plugin";
 import {initSkill} from "./skill";
@@ -27,7 +27,7 @@ function versionText(): string {
 
 function portOption(value: string): number {
     const port = Number(value);
-    if (!/^\d+$/u.test(value) || port > 65535) throw new CliFailure("usage", `端口必须是 0 到 65535 的整数，收到 ${value}`, 2);
+    if (!/^\d+$/u.test(value) || port > 65535) throw new CliFailure("usage", {zh: `端口必须是 0 到 65535 的整数，收到 ${value}`, en: `The port must be an integer from 0 to 65535, got ${value}`}, 2);
     return port;
 }
 
@@ -63,8 +63,8 @@ function program(): Command {
         .allowExcessArguments()
         .action(async (options: {port?: number; rpcPort?: number; open: boolean; safeMode?: boolean; serveChild?: boolean; restarted?: boolean}, command: Command) => {
             const [unknown] = command.args;
-            if (unknown !== undefined) throw new CliFailure("usage", `不认识的命令 ${unknown}；可用的命令：${nbook.commands.map((each) => each.name()).join("、")}（nbook --help 查看用法）`, 2);
-            if (options.restarted === true && options.serveChild !== true) throw new CliFailure("usage", "--restarted 只能与 --serve-child 一起用", 2);
+            if (unknown !== undefined) throw new CliFailure("usage", {zh: `不认识的命令 ${unknown}；可用的命令：${nbook.commands.map((each) => each.name()).join("、")}（nbook --help 查看用法）`, en: `Unknown command ${unknown}; available: ${nbook.commands.map((each) => each.name()).join(", ")}`}, 2);
+            if (options.restarted === true && options.serveChild !== true) throw new CliFailure("usage", {zh: "--restarted 只能与 --serve-child 一起用", en: "--restarted only combines with --serve-child"}, 2);
             const globals = command.optsWithGlobals<GlobalOptions>();
             const stateRoot = stateRootOf(globals);
             const startOptions = {port: options.port, rpcPort: options.rpcPort, open: options.open, safeMode: options.safeMode === true};
@@ -236,7 +236,7 @@ function program(): Command {
         .option("--call-id <号>", "调用号（字母、数字、下划线、连字符，8 到 64 位）；不给就自己生成。结果不确定时用同一个号重试，不会重复写入")
         .option("--timeout <秒>", "到点取消调用并以 unknown-outcome 退出，不重发；不给不设上限", (value: string) => {
             const seconds = Number(value);
-            if (!(seconds > 0) || !Number.isFinite(seconds)) throw new CliFailure("usage", `--timeout 必须是大于 0 的秒数，收到 ${value}`, 2);
+            if (!(seconds > 0) || !Number.isFinite(seconds)) throw new CliFailure("usage", {zh: `--timeout 必须是大于 0 的秒数，收到 ${value}`, en: `--timeout takes a number of seconds greater than 0, got ${value}`}, 2);
             return seconds;
         })
         .action(async (name: string, json: string | undefined, options: ExternalFlags & {argsFile?: string; callId?: string; timeout?: number}, command: Command) => {
@@ -377,22 +377,25 @@ function usageFailure(error: CommanderError): CliFailure | null {
     if (error.code === "commander.help" && error.exitCode === 0) return null;
     const quoted = /'([^']+)'/u.exec(error.message)?.[1] ?? "";
     const suggestion = /Did you mean ([^?]+)\?/u.exec(error.message)?.[1];
-    const hint = `${suggestion === undefined ? "" : `，是不是 ${suggestion}`}；加 --help 查看用法`;
+    const hint: CliText = {
+        zh: `${suggestion === undefined ? "" : `，是不是 ${suggestion}`}；加 --help 查看用法`,
+        en: `${suggestion === undefined ? "" : `, did you mean ${suggestion}`}; see --help`,
+    };
     switch (error.code) {
         case "commander.unknownOption":
-            return new CliFailure("usage", `不认识的选项 ${quoted}${hint}`, 2);
+            return new CliFailure("usage", {zh: `不认识的选项 ${quoted}${hint.zh}`, en: `Unknown option ${quoted}${hint.en}`}, 2);
         case "commander.unknownCommand":
-            return new CliFailure("usage", `不认识的命令 ${quoted}${hint}`, 2);
+            return new CliFailure("usage", {zh: `不认识的命令 ${quoted}${hint.zh}`, en: `Unknown command ${quoted}${hint.en}`}, 2);
         case "commander.help":
-            return new CliFailure("usage", "缺少子命令，见上面的帮助", 2);
+            return new CliFailure("usage", {zh: "缺少子命令，见上面的帮助", en: "A subcommand is required"}, 2);
         case "commander.missingArgument":
-            return new CliFailure("usage", `缺少参数 <${quoted}>${hint}`, 2);
+            return new CliFailure("usage", {zh: `缺少参数 <${quoted}>${hint.zh}`, en: `Missing argument <${quoted}>${hint.en}`}, 2);
         case "commander.optionMissingArgument":
-            return new CliFailure("usage", `选项 ${quoted} 缺少值${hint}`, 2);
+            return new CliFailure("usage", {zh: `选项 ${quoted} 缺少值${hint.zh}`, en: `The option ${quoted} requires a value${hint.en}`}, 2);
         case "commander.excessArguments":
-            return new CliFailure("usage", `命令 ${quoted} 不收这么多参数${hint}`, 2);
+            return new CliFailure("usage", {zh: `命令 ${quoted} 不收这么多参数${hint.zh}`, en: `Too many arguments for ${quoted}${hint.en}`}, 2);
         default:
-            return new CliFailure("usage", `用法错误${hint}`, 2);
+            return new CliFailure("usage", {zh: `用法错误${hint.zh}`, en: `Invalid usage${hint.en}`}, 2);
     }
 }
 
@@ -400,13 +403,13 @@ async function main(argv: readonly string[]): Promise<number> {
     const json = argv.includes("--json");
     const output = createOutput(json);
     if (!Bun.semver.satisfies(Bun.version, BUN_ENGINE)) {
-        output.failure(new CliFailure("bun-too-old", `NeuroBook 需要 Bun ${BUN_ENGINE}，当前是 ${Bun.version}；运行 bun upgrade 后再试`, 2));
+        output.failure(new CliFailure("bun-too-old", {zh: `NeuroBook 需要 Bun ${BUN_ENGINE}，当前是 ${Bun.version}；运行 bun upgrade 后再试`, en: `NeuroBook requires Bun ${BUN_ENGINE}, this is ${Bun.version}; run bun upgrade`}, 2));
         return 2;
     }
     // 在做任何事之前（包括 --version、--help）：桌面版终端里的 nbook 登记在用这份安装（cli.md 输出 26）。
     const use = await registerInstallUse(process.execPath);
     if (use.kind === "updating") {
-        output.failure(new CliFailure("desktop-updating", "NeuroBook 正在更新，稍后再试"));
+        output.failure(new CliFailure("desktop-updating", {zh: "NeuroBook 正在更新，稍后再试", en: "NeuroBook is updating; retry later"}));
         return 1;
     }
     if (use.kind === "lock-failed") recordStartupWarning("install-lock-failed", `没能登记这次运行在用桌面版的安装（${use.error.message}）；桌面版此刻更新时可能不会等它`);

@@ -27,7 +27,7 @@ import type {QaConfig} from "../../contract/config-schema";
 import type {QaRunView, ViewerResult} from "../../contract/contract";
 import {normalizeRef} from "../../contract/refs";
 import {formatAt, useBook} from "../host/book";
-import {StoryCallError, useStoryClient} from "../host/client";
+import {StoryCallError, useStoryClient, callErrorText} from "../host/client";
 import {readModeNoticeSeen, writeModeNoticeSeen} from "../host/prefs";
 import {currentPosition, highestPosition} from "../../contract/qa-record";
 import ModeNotice from "../parts/ModeNotice.vue";
@@ -134,7 +134,7 @@ async function loadList(): Promise<void> {
             return;
         }
         listState.value = "error";
-        listError.value = error instanceof Error ? error.message : String(error);
+        listError.value = callErrorText(error);
     }
 }
 void loadList();
@@ -365,7 +365,7 @@ async function submit(text: string): Promise<void> {
         } else composerStore.set(storeKey(target), accepted);
         void loadList();
     } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        const message = callErrorText(error);
         if (stillHere()) startError.value = message;
         else console.warn({error, conversation: target}, "问答开始失败（已经换到别的对话）");
     } finally {
@@ -434,7 +434,7 @@ async function onPositionChange(chapter: number): Promise<void> {
         if (selectedId.value === target) await source?.refresh();
         void loadList();
     } catch (error) {
-        if (selectedId.value === target) startError.value = error instanceof Error ? error.message : String(error);
+        if (selectedId.value === target) startError.value = callErrorText(error);
         else console.warn({error, conversation: target}, "改阅读位置失败（已经换到别的对话）");
     } finally {
         changingPosition.value = false;
@@ -470,7 +470,7 @@ function handle(action: AgentViewAction): void {
             void submit(action.text);
             return;
         case "composer.stop":
-            if (selectedId.value !== null) void client.call("qa.stop", {book: book.bookId, conversation: selectedId.value}).catch((error: unknown) => (startError.value = error instanceof Error ? error.message : String(error)));
+            if (selectedId.value !== null) void client.call("qa.stop", {book: book.bookId, conversation: selectedId.value}).catch((error: unknown) => (startError.value = callErrorText(error)));
             return;
         case "session.select":
             book.qaConversation.value = action.sessionId;
@@ -517,7 +517,7 @@ async function removeConversation(): Promise<void> {
         composerStore.delete(storeKey(id));
         book.qaConversation.value = null;
     } catch (error) {
-        startError.value = `删除失败：${error instanceof Error ? error.message : String(error)}`;
+        startError.value = `删除失败：${callErrorText(error)}`;
     }
     void loadList();
 }

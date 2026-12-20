@@ -1,7 +1,7 @@
 /**
  * 独立服务的 HTTP（docs/specs/story/queries.md 的“边界与兼容”）：
  * - `GET /login?token=<口令>` 是唯一不要求会话的地址；
- * - `POST /api/rpc/<方法名>` 按合同调用，失败按失败码给 HTTP 状态码与 `{code, message}`；
+ * - `POST /api/rpc/<方法名>` 按合同调用，失败按失败码给 HTTP 状态码与 `{code, message, problem, params}`（contract/problems.ts）；
  * - `GET /api/qa/events?book=&conversation=` 是一个对话运行中的推送（SSE，帧见 contract.ts 的 `QaFrame`）；
  * - 其余地址（网页资源与前端路由）都要会话，前端路由回退到 index.html。
  * 每个响应（含 401）都带实例号响应头，命令行据此判断登记是否有效；它不泄露书的内容。
@@ -10,6 +10,7 @@
 import {stat} from "node:fs/promises";
 import {join, normalize} from "node:path";
 
+import {problem, failureBody, type Problem} from "../contract/problems";
 import {STORY_METHODS, type QaFrame} from "../contract/contract";
 import {schemaProblems, type StoryApi} from "../core/api";
 import {HTTP_STATUS} from "../core/errors";
@@ -78,7 +79,16 @@ async function readLimited(request: Request, limit: number): Promise<string | nu
 }
 
 /** 问答与配置的失败码对应的 HTTP 状态码。 */
-const QA_HTTP_STATUS: Record<string, number> = {qa_unconfigured: 400, qa_config_write_failed: 500, full_read_unavailable: 400, qa_not_continuable: 409, qa_busy: 409, qa_position_fixed: 409, qa_conflict: 409, config_conflict: 409, skill_exists: 409, skill_target_invalid: 400, skill_install_failed: 500};
+const QA_HTTP_STATUS: Record<string, number> = {internal: 500, qa_unconfigured: 400, qa_config_write_failed: 500, full_read_unavailable: 400, qa_not_continuable: 409, qa_busy: 409, qa_position_fixed: 409, qa_conflict: 409, config_conflict: 409, skill_exists: 409, skill_target_invalid: 400, skill_install_failed: 500};
+
+function statusOf(code: string): number {
+    return (HTTP_STATUS as Record<string, number>)[code] ?? QA_HTTP_STATUS[code] ?? 400;
+}
+
+/** 在交给业务之前（或业务意外抛错时）由 HTTP 这一层报的失败。 */
+function failed(problem: Problem): Response {
+    return json(statusOf(problem.code), failureBody(problem));
+}
 
 /** RPC 的空闲超时：最长的是测试连接（最多等模型 60 秒）。 */
 const RPC_TIMEOUT_SECONDS = 120;
@@ -93,12 +103,9 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
     const {api, ingest, qa, auth, instance, webRoot} = options;
     const heartbeatMs = options.heartbeatMs ?? 20_000;
 
-    function statusOf(code: string): number {
-        return (HTTP_STATUS as Record<string, number>)[code] ?? QA_HTTP_STATUS[code] ?? 400;
-    }
 
     async function ingestRpc(request: Request, method: Parameters<IngestService["call"]>[0]): Promise<Response> {
-        const tooLarge = () => json(HTTP_STATUS.ingest_bad_text, {code: "ingest_bad_text", message: "原文文件超过 32 MiB 的上限"});
+        const tooLarge = () => failed(problem("upload-too-large"));
         // 自报的长度只用来提前拒绝；分块传输没有长度，所以边读边数，超了就不再读（实现审查 S5 第 3 条）。
         if (Number(request.headers.get("content-length") ?? "0") > INGEST_BODY_LIMIT) return tooLarge();
         const text = await readLimited(request, INGEST_BODY_LIMIT);
@@ -107,7 +114,7 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
         try {
             params = JSON.parse(text) as unknown;
         } catch {
-            return json(HTTP_STATUS.invalid_params, {code: "invalid_params", message: "请求体不是 JSON"});
+            return failed(problem("body-not-json"));
         }
         try {
             const outcome = await ingest.call(method, params);
@@ -115,7 +122,7 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
             return json(statusOf(outcome.error.code), outcome.error);
         } catch (error) {
             console.error({method, error}, "抽取接口出错");
-            return json(500, {code: "internal", message: "服务内部出错，详情见服务的日志"});
+            return failed(problem("service-error"));
         }
     }
 
@@ -126,7 +133,7 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
         try {
             params = await request.json();
         } catch {
-            return json(HTTP_STATUS.invalid_params, {code: "invalid_params", message: "请求体不是 JSON"});
+            return failed(problem("body-not-json"));
         }
         try {
             if (isQaMethod(method)) {
@@ -142,7 +149,7 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
             return json(HTTP_STATUS[outcome.error.code], outcome.error);
         } catch (error) {
             console.error({method, error}, "查询出错");
-            return json(500, {code: "internal", message: "服务内部出错，详情见服务的日志"});
+            return failed(problem("service-error"));
         }
     }
 
@@ -154,7 +161,7 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
     function events(request: Request, url: URL): Response {
         const book = url.searchParams.get("book");
         const conversation = url.searchParams.get("conversation");
-        if (!book || !conversation) return json(HTTP_STATUS.invalid_params, {code: "invalid_params", message: "要给 book 与 conversation"});
+        if (!book || !conversation) return failed(problem("events-params-missing"));
         options.timeout?.(request, 0);
         const encoder = new TextEncoder();
         let finish = () => {};
@@ -234,15 +241,15 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
         }
         const authorized = auth.authorized(request.headers.get("cookie"));
         if (url.pathname.startsWith("/api/")) {
-            if (!authorized) return json(HTTP_STATUS.unauthorized, {code: "unauthorized", message: "没有有效的会话，请用服务启动时打印的登录链接重新登录"});
+            if (!authorized) return failed(problem("session-missing"));
             if (url.pathname === "/api/qa/events" && request.method === "GET") return events(request, url);
             const match = /^\/api\/rpc\/([^/]+)$/u.exec(url.pathname);
-            if (!match || request.method !== "POST") return json(404, {code: "invalid_params", message: "没有这个接口"});
+            if (!match || request.method !== "POST") return json(404, failureBody(problem("endpoint-unknown")));
             let method: string;
             try {
                 method = decodeURIComponent(match[1]!);
             } catch {
-                return json(HTTP_STATUS.invalid_params, {code: "invalid_params", message: "方法名的编码不对"});
+                return failed(problem("method-encoding"));
             }
             return rpc(request, method);
         }
@@ -258,7 +265,7 @@ export function createHandler(options: HandlerOptions): (request: Request) => Pr
         } catch (error) {
             console.error({url: request.url, error}, "请求出错");
             response = new URL(request.url).pathname.startsWith("/api/")
-                ? json(500, {code: "internal", message: "服务内部出错，详情见服务的日志"})
+                ? failed(problem("service-error"))
                 : html(500, `<!doctype html><meta charset="utf-8"><title>剧情图谱</title><p>服务内部出错。</p>`);
         }
         response.headers.set(INSTANCE_HEADER, instance);

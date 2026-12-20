@@ -915,7 +915,9 @@ test.describe("产品页：测试插件贡献的视图", () => {
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         const failed = page.locator(`[data-view-frame="${E}"]`);
         await expect(failed).toHaveAttribute("data-view-state", "entry-failed");
-        await expect(failed).toContainText("样例视图入口按开关激活失败");
+        // 异常原文只在“详情”里，点开才看得到。
+        await failed.locator("[data-failure-detail-toggle]").click();
+        await expect(failed.locator("[data-failure-detail-text]")).toHaveText("样例视图入口按开关激活失败");
         // 布局项保留：丁仍在面板里（声明在，只是没有交付）。
         await expect(page.locator(`[data-panel-head="${delta}"] [data-panel-tab="view:${D}"]`)).toHaveCount(1);
 
@@ -956,7 +958,10 @@ test.describe("产品页：测试插件贡献的视图", () => {
         const omega = await instanceOf(page, E);
         const delta = page.locator(`[data-view-frame="${D}"]`);
         await expect(delta).toHaveAttribute("data-view-state", "render-failed");
-        await expect(delta).toContainText("按开关渲染出错");
+        // 异常原文不在说明里，点开“详情”才有。
+        await expect(delta).not.toContainText("按开关渲染出错");
+        await delta.locator("[data-failure-detail-toggle]").click();
+        await expect(delta.locator("[data-failure-detail-text]")).toContainText("按开关渲染出错");
         await pressEntry(page, toolEntry(page, B));
         const beta = page.locator(`[data-view-frame="${B}"]`);
         await expect(beta).toHaveAttribute("data-view-state", "load-failed");
@@ -1010,11 +1015,11 @@ test.describe("产品页：测试插件贡献的视图", () => {
                 return result;
             };
             return [
-                ...read(".workbench-tool-strip", {"background-color": "--panel-surface"}),
-                ...read(".workbench-tool-strip__item--active", {"color": "--accent-text"}),
+                ...read(".workbench-tool-strip", {"background-color": "--shell-tool-surface"}),
+                ...read(".workbench-tool-strip__item--active", {"color": "--text-main"}),
                 // 按下的底色是条目区里一个独立的块（输出 22）。
-                ...read("[data-tool-indicator]", {"background-color": "--bg-hover"}),
-                ...read(`[data-shell-card="${CSS.escape(side)}"]`, {"background-color": "--panel-surface"}),
+                ...read("[data-tool-indicator]", {"background-color": "--workbench-wash-selected"}),
+                ...read(`[data-shell-card="${CSS.escape(side)}"]`, {"background-color": "--shell-tool-surface"}),
             ].filter((item) => item.own !== item.token);
         }, side);
         await expect.poll(mismatches).toEqual([]);
@@ -1065,18 +1070,19 @@ test.describe("产品页：测试插件贡献的视图", () => {
         expect(nbook.editorRadius).toBe("12px");
         expect(nbook.activityCorners).toEqual(["12px", "0px"]);
         expect(nbook.sidebarCorners).toEqual(["0px", "12px"]);
-        expect(nbook.activitybar.left).toBeCloseTo(4, 0);
+        // 缝 8，加上画在卡片外面的 1px 软边；岛顶与标题栏之间只有这 1px。
+        expect(nbook.activitybar.left).toBeCloseTo(9, 0);
         expect(nbook.activitybar.width).toBeCloseTo(48, 0);
-        expect(nbook.activitybar.top - nbook.titlebarBottom).toBeCloseTo(4, 0);
+        expect(nbook.activitybar.top - nbook.titlebarBottom).toBeCloseTo(1, 0);
         expect(nbook.sidebar.left).toBeCloseTo(nbook.activitybar.right, 1);
-        expect(nbook.editor.left - nbook.sidebar.right).toBeCloseTo(4, 0);
+        expect(nbook.editor.left - nbook.sidebar.right).toBeCloseTo(10, 0);
         expect(nbook.joinLine).toBe(nbook.divider);
         expect(nbook.titlebarLine).toBe("rgba(0, 0, 0, 0)");
         expect(nbook.seams).toEqual(["rgba(0, 0, 0, 0)"]);
 
         await moveViaMenu(page, C, "样例甲");
-        // nbook 画 `--divider`，沿长轴两端各缩进 10px，不碰卡片边（输出 19）。
-        await expect.poll(paneSeams).toEqual([{color: nbook.divider, start: "10px", end: "10px"}]);
+        // nbook 画 `--divider`，沿长轴两端各缩进 16px，不碰卡片边（输出 19）。
+        await expect.poll(paneSeams).toEqual([{color: nbook.divider, start: "16px", end: "16px"}]);
         // 两节拼成一张卡片、整列和活动栏相连：上面一节下面两个角、下面一节上面两个角是直的，左边都不留缝。
         // 右栏的分节也带这个标记（它们挨着右轨）：只取左半边的侧栏那一列。
         const column = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-shell-join="end"]')]
@@ -1177,7 +1183,8 @@ test.describe("产品页：测试插件贡献的视图", () => {
         try {
             await writeFile(settings, JSON.stringify({"nbook.workbench/theme": "macos"}));
             await expect(page.locator("html")).toHaveAttribute("data-nb-theme", "macos");
-            await page.mouse.move(vertical.x, (await sidebarLine.boundingBox())!.y + 160);
+            // 平铺主题没有缝，边界比岛的时候靠左：重新量。
+            await page.mouse.move((await centre(sidebarLine)).x, (await sidebarLine.boundingBox())!.y + 160);
             await expect(sidebarLine).toHaveAttribute("data-sash-revealed", "true");
             const macos = await lineOf(sidebarLine);
             expect(macos.ends).toEqual(["0px", "0px"]);

@@ -47,7 +47,7 @@ async function toggle(value: boolean): Promise<void> {
 
 <template>
     <div class="sticker-fields" data-sticker-fields>
-        <Button class="sticker-fields__back" size="sm" variant="ghost" icon-class="i-lucide-chevron-left" data-sticker-back @click="emit('back')">{{ text("panel.back") }}</Button>
+        <Button class="sticker-fields__back" size="sm" variant="ghost" focus-ring="inset" icon-class="i-lucide-chevron-left" data-sticker-back @click="emit('back')">{{ text("panel.back") }}</Button>
         <StickerSlot class="sticker-fields__preview" :url="item.url" :alt="item.label" :faded="problem || unlisted" />
 
         <template v-if="unlisted">
@@ -101,7 +101,7 @@ async function toggle(value: boolean): Promise<void> {
             <span>{{ text("panel.sizeInfo", {width: String(item.width), height: String(item.height), size: sizeLabel(item.bytes)}) }}</span>
         </div>
         <p class="sticker-fields__status" :class="{'is-error': failing}" role="status" data-sticker-status>{{ status }}</p>
-        <Button v-if="!readonly" size="sm" variant="ghost" class="sticker-fields__delete" icon-class="i-lucide-trash-2" data-sticker-delete @click="emit('delete')">{{ unlisted ? text("panel.deleteFile") : text("panel.deleteSticker") }}</Button>
+        <Button v-if="!readonly" size="sm" variant="ghost" focus-ring="inset" class="sticker-fields__delete" icon-class="i-lucide-trash-2" data-sticker-delete @click="emit('delete')">{{ unlisted ? text("panel.deleteFile") : text("panel.deleteSticker") }}</Button>
     </div>
 </template>
 

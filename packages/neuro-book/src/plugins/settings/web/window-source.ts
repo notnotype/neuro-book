@@ -85,7 +85,7 @@ export function createSettingsWindowSource(options: SettingsWindowSourceOptions)
         const problem = userEditProblem(key, options.declarations.get(key), edit, layer);
         if (problem !== null) return {ok: false, ...problem};
         const editor = options.editors[layer];
-        if (editor === undefined) return {ok: false, code: "no-project", detail: "这个窗口没有绑定作品，没有项目层"};
+        if (editor === undefined) return {ok: false, code: "no-project", detail: "This window has no book, so there is no project layer"};
         // 先复制一份：排队与传输期间调用方再改原对象不影响这次写入。
         const result = await editor.edit(key, edit.kind === "set" ? {kind: "set", value: structuredClone(edit.value)} : edit);
         if (!result.ok) return result;

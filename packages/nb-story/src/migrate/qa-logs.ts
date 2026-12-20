@@ -36,6 +36,7 @@ import {join} from "node:path";
 import {closeSession, createMemoryStore, openSession, systemClock} from "@notnotype/nb-harness/kernel";
 import {LOG_FORMAT, type ContentBlock, type JsonValue, type LogEvent, type ModelPort, type SessionEnv, type SessionHeader, type ToolCall, type Usage} from "@notnotype/nb-harness/kernel/contracts";
 
+import {detailText, failureText} from "../contract/problems";
 import {StoryError, systemErrorCode} from "../core/errors";
 import type {Library} from "../core/library";
 import {LEGACY_LOGS_DIR, QaRecords, type QaConversation, type QaTurn} from "../core/qa-records";
@@ -714,7 +715,7 @@ export async function migrateQaLogs(options: {readonly library: Library; readonl
         } catch (error) {
             // 书在 `listBooks` 之后、读它之前被别处删了：这本记成失败，别的书照常处理，报告照常交出。
             if (!(error instanceof StoryError)) throw error;
-            books.push({book: bookId, conversations: [], problem: error.message});
+            books.push({book: bookId, conversations: [], problem: failureText(error)});
             counts.failed += 1;
             continue;
         }
@@ -736,7 +737,7 @@ async function migrateOne(input: {library: Library; bookId: string; records: QaR
     // 一问一条的旧记录：引擎从来没为它写过多轮的日志，记录本身就是全部内容（qa.md 输出 16）。
     if (conversation.log === null) return {id, status: "no-log"};
     const read = await records.sessionLog(conversation);
-    if (!read.ok) return failed(read.problem);
+    if (!read.ok) return failed(detailText(read.problem));
     const parsed = parseSessionLog(read.jsonl);
     if (parsed.ok) return {id, status: "already-migrated"};
     if (!parsed.legacy) return failed(parsed.problem);
@@ -750,7 +751,7 @@ async function migrateOne(input: {library: Library; bookId: string; records: QaR
         // 会先落下一份没人引用的备份。
         await library.writableBook(bookId, conversation.generation);
     } catch (error) {
-        return failed(error instanceof StoryError ? error.message : `书库写不了（${systemErrorCode(error) ?? (error instanceof Error ? error.message : String(error))}）`);
+        return failed(error instanceof StoryError ? failureText(error) : `书库写不了（${systemErrorCode(error) ?? (error instanceof Error ? error.message : String(error))}）`);
     }
     try {
         await backUp(join(library.bookDir(bookId), "qa"), conversation.log.file, read.jsonl);

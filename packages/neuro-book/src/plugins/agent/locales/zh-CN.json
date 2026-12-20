@@ -207,6 +207,32 @@
             "description": "记不记模型请求、存不存原始请求体、留多久"
         }
     },
+    "toolFailures": {
+        "invalid-arguments": "Agent 给的参数不合要求",
+        "tool-unavailable": "这个工具现在用不了",
+        "tool-threw": "工具执行时出错",
+        "approval-unavailable": "需要你批准，但这次运行没法询问",
+        "invalid-address": "地址不合法",
+        "outside-root": "超出了可以访问的范围",
+        "protected-path": "这个位置受保护，不能改",
+        "not-a-file": "不是文件",
+        "not-a-directory": "不是文件夹",
+        "unsupported": "这里不支持这个操作",
+        "not-found": "没有找到要处理的内容",
+        "project-not-found": "没有找到这部作品",
+        "exists": "同名的已经存在",
+        "conflict": "内容在别处改过了",
+        "permission-denied": "没有权限",
+        "not-text": "不是文本文件",
+        "too-large": "内容太大",
+        "io-failed": "读写文件出错",
+        "timeout": "超时",
+        "unreachable": "连不上对方的服务",
+        "bad-response": "对方的服务返回了不能用的内容",
+        "no-key": "还没有填密钥",
+        "cancelled": "已取消",
+        "unknown-outcome": "不确定有没有做成，请先核对"
+    },
     "conversation": {
         "phase": {
             "requesting": "请求中",

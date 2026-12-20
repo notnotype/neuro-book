@@ -222,6 +222,50 @@ describe("“Bot”页：名字（输出 15）", () => {
         expect([model.current.value?.name, model.name.value]).toEqual(["星璃", "星璃"]);
     });
 
+    test("改名还在路上时清空、写错或按 Esc：回到提交的名字；结果到了框里是存下的名字，失败时是原名", async () => {
+        for (const outcome of ["saved", "failed"] as const) {
+            for (const [label, undo] of [
+                ["清空后失焦", (model) => { model.nameInput(""); model.nameBlur(); }],
+                ["超长后失焦", (model) => { model.nameInput("长".repeat(41)); model.nameBlur(); }],
+                ["Esc", (model) => { model.nameInput("临时的字"); model.nameCancel(); }],
+            ] as ReadonlyArray<[string, (model: ReturnType<typeof setup>["model"]) => void]>) {
+                const {model, calls, answerRename, renamed} = setup();
+                const answer = later<RenameOutcome>();
+                answerRename(() => answer.promise);
+                model.nameFocus();
+                model.nameInput("小璃");
+                model.nameEnter();
+                undo(model);
+                expect([label, model.name.value]).toEqual([label, "小璃"]);
+                if (outcome === "saved") renamed("lyra", "小璃");
+                answer.resolve(outcome === "saved" ? {ok: true, name: "小璃"} : {ok: false, failure: {code: "storage-failed"}});
+                await flush();
+                expect([label, model.name.value]).toEqual([label, outcome === "saved" ? "小璃" : "星璃"]);
+                expect(calls.renames).toEqual([["lyra", "小璃"]]);
+            }
+        }
+    });
+
+    test("改名还在路上时又改回原名：照样发出去，最后是原名", async () => {
+        const {model, calls, answerRename, renamed} = setup();
+        const answers = [later<RenameOutcome>(), later<RenameOutcome>()];
+        answerRename(() => answers[calls.renames.length - 1]!.promise);
+        model.nameFocus();
+        model.nameInput("小璃");
+        model.nameEnter();
+        model.nameInput("星璃");
+        model.nameBlur();
+        expect(calls.renames).toEqual([["lyra", "小璃"], ["lyra", "星璃"]]);
+        renamed("lyra", "小璃");
+        answers[0]!.resolve({ok: true, name: "小璃"});
+        await flush();
+        expect(model.name.value).toBe("星璃");
+        renamed("lyra", "星璃");
+        answers[1]!.resolve({ok: true, name: "星璃"});
+        await flush();
+        expect([model.current.value?.name, model.name.value]).toEqual(["星璃", "星璃"]);
+    });
+
     test("回执到之前推送已经换了名字（别处在这期间也改了）：以列表为准，不用回执盖", async () => {
         const {model, answerRename, renamed} = setup();
         const answer = later<RenameOutcome>();

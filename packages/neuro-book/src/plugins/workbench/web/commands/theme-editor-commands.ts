@@ -8,6 +8,7 @@ import {Type} from "typebox";
 import type {WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 import type {CommandImplementation, CommandService} from "nbook/plugins/commands/shared/contracts";
 import {OPEN_PAGE_COMMAND} from "nbook/plugins/editor/shared/contracts";
+import {TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 
 import {workbenchText} from "../../shared/text";
 import type {ThemeEditorSession} from "../components/theme-editor/theme-editor-session";
@@ -28,6 +29,16 @@ const DECLARATION = (description: string): WrittenCommandDeclaration => ({
 
 export const OPEN_THEME_EDITOR_DECLARATION = DECLARATION("Open the theme editor in an editor tab: make a theme of your own, with the real workbench changing as you edit.");
 export const OPEN_THEME_EDITOR_FLOATING_DECLARATION = DECLARATION("Open the theme editor in a floating window, so the workbench stays visible beside it.");
+
+/**
+ * 设置窗口里的“在页签中打开”：先关设置窗口（这一页开着，窗口一定开着，切换就是关），再开页签、把焦点交给编辑器，编辑器不会
+ * 开在设置窗口后面。关不掉或没开成（编辑组里有没决定的输入）时不留下等着的焦点。
+ */
+export async function openThemeEditorFromSettings(commands: CommandService, session: ThemeEditorSession): Promise<void> {
+    if (!(await commands.execute(TOGGLE_SETTINGS_COMMAND, {}, {source: "user"})).ok) return;
+    session.focusPending.value = true;
+    if (!(await commands.execute(OPEN_THEME_EDITOR_COMMAND, {}, {source: "user"})).ok) session.focusPending.value = false;
+}
 
 export function themeEditorCommands(commands: CommandService, session: ThemeEditorSession): {readonly [OPEN_THEME_EDITOR_COMMAND]: CommandImplementation; readonly [OPEN_THEME_EDITOR_FLOATING_COMMAND]: CommandImplementation} {
     return {

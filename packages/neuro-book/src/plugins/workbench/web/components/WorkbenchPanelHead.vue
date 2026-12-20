@@ -314,23 +314,18 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
 <style scoped>
 .workbench-panel-head {
     display: flex;
-    flex: 0 0 32px;
+    /* 岛顶行比别的头高（输出 52）：高度由表面按面板给，单独摆它时是普通的头。 */
+    flex: 0 0 var(--workbench-panel-head-height, 32px);
     align-items: center;
     gap: var(--space-1);
-    height: 32px;
+    height: var(--workbench-panel-head-height, 32px);
     min-width: 0;
     /* 右端是 24px 的图标按钮：右边留 4px，外扩焦点光环（实色 3.5px）不被面板的裁切切掉。 */
     padding-inline: var(--space-1) var(--space-2);
-    /* 面板头去灰底带，直接融入工具卡纸墨面，仅留极轻发丝底影，保持 border-bottom-width 为 0。 */
+    /* 头和下面的内容是同一张卡片，不画底色也不画底线。 */
     background: transparent;
-    box-shadow: inset 0 calc(-1 * var(--border-w)) 0 color-mix(in srgb, var(--divider) 48%, transparent);
     user-select: none;
     transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
-}
-
-.workbench-panel-head[data-collapsed] {
-    background: transparent;
-    box-shadow: none;
 }
 
 .workbench-panel-head__band {
@@ -380,23 +375,16 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     background: var(--panel-surface);
 }
 
-.workbench-panel-head__tabs :deep([role="tab"].nb-tab)::after {
-    position: absolute;
-    bottom: 0;
+/* 选中标签的下划线：`TabStrip` 的选中块，换标签时滑过去。 */
+.workbench-panel-head__tabs :deep(.nb-tab-marker) {
+    top: auto;
     height: 2px;
-    background: transparent;
-    content: "";
-    inset-inline: 0;
-    transition: background-color var(--motion-fast) var(--ease-layout);
+    background: var(--accent-main);
 }
 
 .workbench-panel-head__tabs :deep(.is-active .nb-tab) {
     color: var(--text-main);
     font-weight: var(--weight-strong);
-}
-
-.workbench-panel-head__tabs :deep(.is-active [role="tab"].nb-tab)::after {
-    background: var(--accent-main);
 }
 
 .workbench-panel-head__tabs :deep(.nb-tab__icon) {
@@ -458,18 +446,23 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
 
 /*
  * 对齐（开发者 2026-11-17：“看看对齐了没”）：标记与资源管理器树第一层的展开箭头在一条竖线上（`--workbench-fold-inset`，panel-metrics.css），
- * 标题与树第一层的文字在一条竖线上：文字在箭头的 16px 框后 4px，离卡片 34px。头的左内边距加标题格的内边距之后，标记再往里补到那条线，
- * 14px 的标记后隔 5px 是标题。
+ * 标题与树第一层的文字在一条竖线上：文字在箭头的 16px 框后 6px，离卡片 36px。头的左内边距加标题格的内边距之后，标记再往里补到那条线，
+ * 14px 的标记后隔 7px 是标题。
  */
 .workbench-panel-head__handle > .workbench-panel-head__chevron {
     margin-inline-start: calc(var(--workbench-fold-inset) - var(--space-1) - var(--space-2));
+}
+
+/* 没有标记的标题：岛顶行里从标记的那条竖线起（表面给 `--workbench-title-inset`），别处从左内边距起。 */
+.workbench-panel-head__handle:not(:has(> .workbench-panel-head__chevron)) {
+    margin-inline-start: calc(var(--workbench-title-inset, calc(var(--space-1) + var(--space-2))) - var(--space-1) - var(--space-2));
 }
 
 .workbench-panel-head__handle:has(> .workbench-panel-head__chevron) {
     /* 能收起时整行是开关（输出 20）：铺满标题这一格，上下也到头的边。别的头按钮只有标题那么大，空白处不起拖（输出 24）。 */
     flex: 1 1 auto;
     align-self: stretch;
-    gap: 5px;
+    gap: 7px;
 }
 
 /* 标签与标题是拖动源：触摸按住起拖，不滚动。 */

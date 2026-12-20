@@ -71,7 +71,7 @@ onMounted(async () => {
         }
     } catch (caught) {
         if (!(caught instanceof StoryCallError)) throw caught;
-        error.value = caught.message;
+        error.value = caught.text;
         return;
     }
     timer = setInterval(() => {
@@ -99,7 +99,7 @@ async function confirmRemove(): Promise<void> {
         await load();
     } catch (caught) {
         if (!(caught instanceof StoryCallError)) throw caught;
-        removeError.value = caught.code === "ingest_running" ? `《${target.title}》正在抽取（可能在命令行里），先停下它再删。` : caught.message;
+        removeError.value = caught.code === "ingest_running" ? `《${target.title}》正在抽取（可能在命令行里），先停下它再删。` : caught.text;
         removing.value = null;
     }
 }

@@ -5,6 +5,7 @@
  * 位置的段数表（章末判定、账本）一律用这里的 `paragraphs`，不直接用 `book.meta.paragraphs`：后者只有已提交的章。
  */
 
+import {problem} from "../contract/problems";
 import type {StoryResult} from "../contract/contract";
 import type {BookSession} from "../core/api";
 import type {BookFeatures, Position, SourceChapter} from "../core/dataset";
@@ -35,11 +36,11 @@ export async function resolveReach(book: BookSession, input?: PositionInput): Pr
     // 已提交范围内（以及不在范围里的错误）照旧由 book.info 落位与报错。
     const graphInput = inTail ? undefined : input;
     const info = await book.call("book.info", graphInput === undefined ? {} : {at: graphInput});
-    if (!info.ok) throw new StoryError(info.error.code, info.error.message);
+    if (!info.ok) throw new StoryError(info.error);
     if (!inTail) return {at: info.value.at, graphAt: info.value.at, paragraphs, tail, features: info.value.features, committed};
     const last = paragraphs[input.chapter - 1]!;
     if (input.paragraph !== undefined && (!Number.isInteger(input.paragraph) || input.paragraph < 1 || input.paragraph > last)) {
-        throw new StoryError("position_out_of_range", `第 ${input.chapter} 章没有第 ${input.paragraph} 段（共 ${last} 段）`);
+        throw new StoryError(problem("paragraph-out-of-chapter", {chapter: input.chapter, paragraph: input.paragraph, last}));
     }
     return {at: {chapter: input.chapter, paragraph: input.paragraph ?? last}, graphAt: info.value.at, paragraphs, tail, features: info.value.features, committed};
 }
@@ -54,7 +55,7 @@ export async function readRange(book: BookSession, reach: Reach, from: Position,
         const last = Math.min(to.chapter, reach.committed);
         const end: Position = to.chapter <= reach.committed ? to : {chapter: last, paragraph: reach.paragraphs[last - 1]!};
         const outcome = await book.call("source.read", {at: reach.graphAt, from, to: end});
-        if (!outcome.ok) return {error: new StoryError(outcome.error.code, outcome.error.message)};
+        if (!outcome.ok) return {error: new StoryError(outcome.error)};
         paragraphs.push(...outcome.value.paragraphs);
     }
     if (to.chapter > reach.committed) {

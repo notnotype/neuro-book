@@ -464,7 +464,7 @@ describe("设置页的配置", () => {
         const env = await setup([], {config: null});
         await writeFile(env.configFile, `{"model": {"apiKeyEnv": "${FAKE_KEY}"`);
         const invalid = await env.call("config.get", {});
-        expect(invalid.body).toMatchObject({state: "invalid", problem: expect.any(String)});
+        expect(invalid.body).toMatchObject({state: "invalid", problem: {code: "qa_unconfigured", problem: "config-not-json"}});
         const config = {model: {baseUrl: env.endpoint.url, id: "qa-model", apiKeyEnv: KEY_ENV}};
         expect((await env.call("config.set", {config, expect: invalid.body.digest})).status).toBe(200);
     });

@@ -28,6 +28,22 @@ export const explorerRow = (page: Page, address: string): Locator => page.locato
 export const selectedIn = (page: Page, view: ExplorerView): Locator => viewRoot(page, view).locator("[data-explorer-row][aria-selected=\"true\"]");
 export const collapseAllButton = (page: Page, view: ExplorerView): Locator => viewHead(page, view).getByRole("button", {name: "全部收起"});
 
+/** 侧栏与编辑区之间的分隔线；聚焦后按一次方向键挪 10px。 */
+export const sidebarSash = (page: Page): Locator => page.getByRole("separator", {name: /^调整 \S+ 与 (?:center|g0) 的宽度$/u});
+
+/**
+ * 把侧栏拉宽到文件视图的五个标题动作都画得出：缺省宽度下只露出前两个，其余收进“⋯”（docs/specs/ui/workbench-layout.md 输出 20），
+ * 要直接点那几个按钮的用例先调它。宽度记在布局里，重新加载后已经够宽就不再动。
+ */
+export async function widenSidebar(page: Page): Promise<void> {
+    const actions = viewHead(page, "files").locator("[data-title-action]");
+    await expect(actions).not.toHaveCount(0);
+    if (await actions.count() === 5) return;
+    await sidebarSash(page).focus();
+    for (let step = 0; step < 7; step += 1) await page.keyboard.press("ArrowRight");
+    await expect(actions).toHaveCount(5);
+}
+
 /** 视图里的根（地址只有方案名的行），自上而下（虚拟列表的行是绝对定位，DOM 顺序不算，按位置排）。 */
 export function rootsOf(page: Page, view: ExplorerView): Promise<string[]> {
     return viewRoot(page, view).locator("[data-explorer-row$=\"://\"]").evaluateAll((rows) => rows

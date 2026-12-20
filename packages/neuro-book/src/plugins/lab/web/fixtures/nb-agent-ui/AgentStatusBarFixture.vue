@@ -14,7 +14,7 @@ const registry = labAgentRegistry();
 </script>
 
 <template>
-    <div :class="props.scene.startsWith('narrow') ? 'w-[280px]' : props.scene.startsWith('phone') ? 'w-[390px]' : 'w-full'">
+    <div :class="props.scene.startsWith('narrow') ? 'w-[280px]' : props.scene.startsWith('phone') ? 'w-[390px] max-w-full' : 'w-full'">
         <AgentStatusBar data-lab-subject class="w-full" v-bind="subject.bindings.value" :registry="registry" />
     </div>
 </template>

@@ -14,7 +14,7 @@ const subject = useLabSubject<typeof ModuleList>(() => props.input, ["edit", "re
 </script>
 
 <template>
-    <div class="w-full">
+    <div class="w-full px-2">
         <ModuleList data-lab-subject v-bind="subject.bindings.value" />
     </div>
 </template>

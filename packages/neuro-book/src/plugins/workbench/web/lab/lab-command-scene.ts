@@ -30,6 +30,7 @@ import type {KeymapDispatcher} from "nbook/plugins/workbench/web/commands/keymap
 import {createPaletteHost} from "nbook/plugins/workbench/web/commands/palette-host";
 import type {PaletteHost} from "nbook/plugins/workbench/web/commands/palette-host";
 import {editorCatalogs} from "nbook/plugins/editor/web/text";
+import {filesCatalogs} from "nbook/plugins/files/web/text";
 import {workbenchCatalogs} from "nbook/plugins/workbench/web/text";
 import {resolverFor} from "nbook/shared/localized-text";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
@@ -79,6 +80,7 @@ export function useLabCommandScene(): LabCommandScene {
     const engine = createHostTextEngine({locale: LAB_LOCALE});
     engine.register("nbook.workbench", workbenchCatalogs.catalogs, workbenchCatalogs.source);
     engine.register("nbook.editor", editorCatalogs.catalogs, editorCatalogs.source);
+    engine.register("nbook.files", filesCatalogs.catalogs, filesCatalogs.source);
     const text = engine.port;
     const failure = ref("");
     const context = shallowRef<ContextValues>({});

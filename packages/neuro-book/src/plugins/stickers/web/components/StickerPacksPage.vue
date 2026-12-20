@@ -555,7 +555,7 @@ const uploadsHere = computed(() => props.uploads.filter((upload) => upload.packI
     flex-direction: column;
     gap: var(--space-4);
     overflow-y: auto;
-    padding: var(--space-1) var(--space-2) var(--space-5);
+    padding: var(--space-2) var(--space-2) var(--space-5);
 }
 
 .sticker-main__picker {

@@ -1,5 +1,6 @@
 import {onScopeDispose, watch, type Ref} from "vue";
 import {MAX_TEXT_ANSWER_LENGTH, validateAnswerValue} from "../../core/questions.js";
+import {problemText} from "../../core/problem-text.js";
 import {controlCharProblem} from "../../core/text-rules.js";
 import type {BridgeContext, BridgePin, BridgeQuestion, PageMessage, ShellMessage} from "../bridge/protocol.js";
 import {answerText, groupQuestions, isBlankAnswer, setDraftValue, type AnswerDraft} from "./answers.js";
@@ -46,7 +47,7 @@ export function acceptPageDraft(input: {questions: readonly QuestionState[]; dra
     if (!state) return {rejected: `${input.id} 不是这一版里待答的题`};
     if (input.value === null || isBlankAnswer(input.value)) return {draft: setDraftValue(input.draft, input.id, undefined, true)};
     const problem = validateAnswerValue(state.question, input.value);
-    if (problem) return {rejected: problem};
+    if (problem) return {rejected: problemText(problem)};
     return {draft: setDraftValue(input.draft, input.id, input.value, true)};
 }
 
@@ -61,7 +62,7 @@ export function acceptPageComment(input: {questions: readonly QuestionState[]; d
     if (!state) return {rejected: `${input.id} 不是这一版里待答的题`};
     if (input.text.length > MAX_TEXT_ANSWER_LENGTH) return {rejected: `说明超过 ${MAX_TEXT_ANSWER_LENGTH} 字`};
     const charProblem = input.text === "" ? null : controlCharProblem(input.text, true);
-    if (charProblem) return {rejected: `说明${charProblem}`};
+    if (charProblem) return {rejected: `说明${problemText(charProblem)}`};
     const nextComments = {...input.draft.comments};
     const nextCommenting = {...input.draft.commenting};
     if (input.text.trim() === "") {
@@ -105,9 +106,9 @@ export function acceptPagePin(input: {
     if (label.length > MAX_PIN_LABEL_LENGTH) return {rejected: `图钉标签超过 ${MAX_PIN_LABEL_LENGTH} 字`};
     if (note.length > MAX_PIN_NOTE_LENGTH) return {rejected: `图钉批注超过 ${MAX_PIN_NOTE_LENGTH} 字`};
     const labelProblem = label === "" ? null : controlCharProblem(label, false);
-    if (labelProblem) return {rejected: `图钉标签${labelProblem}`};
+    if (labelProblem) return {rejected: `图钉标签${problemText(labelProblem)}`};
     const noteProblem = controlCharProblem(note, false);
-    if (noteProblem) return {rejected: `图钉批注${noteProblem}`};
+    if (noteProblem) return {rejected: `图钉批注${problemText(noteProblem)}`};
     pinSequence += 1;
     const nextPin: BridgePin = {
         id: `pin-${pinSequence}`,

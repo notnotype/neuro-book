@@ -52,7 +52,7 @@ owners:
 
 | 方法 | 参数 | 结果里必须有的字段 |
 |---|---|---|
-| `ingest.preview` | `content`（原文文件的字节，base64）、可选 `title`、`id`、`features` | `id`、`title`、`action`（`new`、`resume`、`append`、`done`）、`chapters`（每章：章号、标题、字数）、`preambleChars`、`volumeLines`、`newChapters`、`features`（生效的开关，见输出 18） |
+| `ingest.preview` | `content`（原文文件的字节，base64）、可选 `title`、`id`、`features` | `id`、`title`、`action`（`new`、`resume`、`append`、`done`）、`chapters`（每章：章号、标题、字数）、`preambleChars`、`volumeLines`、`newChapters`、`features`（生效的开关，见输出 18）、`modelProblem`（抽取没有能用的模型时的原因，与失败同形（planned）） |
 | `ingest.start` | `content`、可选 `title`、`id`、`features`；或给 `book`（用保存的原文接着抽）与可选 `features` | `id`、`action` |
 | `ingest.stop` | `book` | — |
 | `ingest.status` | 可选 `book` | 每个书 id：见输出 9 |
@@ -144,7 +144,7 @@ type IngestConfig = {
 ### 进度
 
 13. **进度。** `ingest.status` 与 `nbstory ingest --status` 对每个有抽取记录的书 id 给出：
-    - 状态：`running`（运行中，另给由谁运行：命令行或独立服务）、`stopped`（停下，另给原因：用户停止、失败码与说明、运行它的进程已退出）、`done`（原文的章全部提交）；
+    - 状态：`running`（运行中，另给由谁运行：命令行或独立服务）、`stopped`（停下，另给原因：用户停止、失败码与说明（说明是英文诊断，另带 `problem` 与 `params`；早先停下的只有码与中文说明，照原文显示（planned））、运行它的进程已退出）、`done`（原文的章全部提交）；
     - 原文总章数、已提交的章数、正在抽的章与步骤（只在运行中；步骤是 `recall`、`beats`、`draft`、`review`、`repair`、`persona`（马甲核对，输出 20）、`consolidation` 之一）、正在等待的重试（第几次、还要等多久）；
     - 这次任务与历次合计的用时、token 用量（输入、输出、缓存命中）、费用；每章平均用时与费用（分子含失败与作废的尝试，分母是已提交的章数）；
     - 每个已提交的章：用时、费用（含这一章作废过的尝试）、丢弃的记录条数。

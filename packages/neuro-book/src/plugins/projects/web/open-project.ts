@@ -14,7 +14,7 @@ import {OPEN_PROJECT_COMMAND, projectsRemoteContract} from "../shared/contracts"
 import type {ProjectView} from "../shared/contracts";
 import {projectUrl} from "../shared/project-url";
 import {projectsText} from "../shared/text";
-import {retryTitle} from "./failure-text";
+import {failureDetail, failureReason, retryTitle} from "./failure-text";
 
 export {OPEN_PROJECT_COMMAND};
 
@@ -44,15 +44,15 @@ export interface OpenProjectHost {
     navigateDocument(url: string): void;
     /** 命令失败的原因按它给出（当前显示语言）。 */
     readonly text: TextResolver;
-    /** 登记失败时服务端给的说明原文（中文）记到诊断，不进界面。 */
+    /** 登记失败时服务端给的说明原文记到诊断，不进界面。 */
     recordFailure(reason: string, detail: string): void;
 }
 
 export async function openProject(host: OpenProjectHost): Promise<CommandResult<null>> {
     const {remote, quickPick, navigateDocument} = host;
-    const fail = (reason: string): CommandResult<null> => ({ok: false, code: "unavailable", reason});
+    const fail = (reason: string, detail: string | undefined): CommandResult<null> => ({ok: false, code: "unavailable", reason, ...(detail === undefined ? {} : {detail})});
     const listed = await remote.list({});
-    if (!listed.ok) return fail(host.text.t(projectsText("open.listFailed", {code: listed.code})));
+    if (!listed.ok) return fail(host.text.t(projectsText("open.listFailed", {reason: failureReason(host.text, listed.code)})), failureDetail(listed.detail));
     let title: DisplayText = projectsText("open.title");
     for (;;) {
         const picked = await quickPick.pick(request(listed.value, title));
@@ -69,8 +69,8 @@ export async function openProject(host: OpenProjectHost): Promise<CommandResult<
         }
         // 登记按目录幂等：同一目录再登记得到同一个项目。所以写请求结果未知（unknown-outcome）也折成命令的
         // unavailable、让用户再试是安全的，命令失败码不必另加一个；原因如实写明结果未知。
-        if (registered.code === "unknown-outcome") return fail(host.text.t(projectsText("open.unknownOutcome", {cause: registered.cause ?? registered.code})));
-        if (registered.code !== "register-failed") return fail(host.text.t(projectsText("open.notCompleted", {code: registered.code})));
+        if (registered.code === "unknown-outcome") return fail(host.text.t(projectsText("open.unknownOutcome")), registered.cause);
+        if (registered.code !== "register-failed") return fail(host.text.t(projectsText("open.notCompleted", {reason: failureReason(host.text, registered.code)})), failureDetail(registered.detail));
         const failure = registered.detail as {readonly reason: string; readonly detail: string};
         host.recordFailure(failure.reason, failure.detail);
         title = retryTitle(failure.reason);

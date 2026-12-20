@@ -257,6 +257,22 @@ describe("Spec workbench.files-explorer 增量刷新的依赖", () => {
         expect(controller.model.expanded.value.has("project://plain/sub2")).toBe(true);
     });
 
+    it("展开的目录改名：新目录比父目录先列出时选择与焦点仍跟随", async () => {
+        const at = await world();
+        const controller = explorer(at, {expanded: ["project://", "project://plain", "project://plain/sub"]});
+        await until(at, "plain/sub 列出", () => row(controller, "project://plain/sub/x.md") !== undefined);
+        controller.click("project://plain/sub/x.md", {toggle: false, range: false}, "row");
+        // 父目录的重列扣住：这期间它手里还是改名前的列表，画不出新目录。
+        const held = at.tap.hold((request) => request.method === "list" && (request.input as {path: string}).path === "plain");
+        expect(await at.client.rename("project://plain/sub", "sub2")).toEqual({ok: true, value: {}});
+        await until(at, "新目录列出", () => controller.model.slots.value.get("project://plain/sub2")?.listing != null);
+        await held.arrived;
+        expect(row(controller, "project://plain/sub2/x.md")).toBeUndefined();
+        held.release();
+        await until(at, "新地址的行出现", () => row(controller, "project://plain/sub2/x.md") !== undefined);
+        expect(controller.selection.value).toMatchObject({selected: ["project://plain/sub2/x.md"], focus: "project://plain/sub2/x.md"});
+    });
+
     it("揭示一个地址：展开各级祖先，列出之后选中它、焦点给它；行出现之前点了别的行，揭示作废", async () => {
         const at = await world();
         const controller = explorer(at, {expanded: ["project://"]});
@@ -334,6 +350,37 @@ describe("Spec workbench.files-explorer 增量刷新的依赖", () => {
         await processed(at, "plain/later.md");
         controller.click("project://plain", {toggle: false, range: false}, "row");
         await until(at, "再展开后新文件出现", () => row(controller, "project://plain/later.md") !== undefined);
+    });
+
+    it.skipIf(privileged)("过期的目录再展开时列不出：只列一次，失败挂在目录行上；之后由用户重新列出恢复", async () => {
+        const at = await world({"locked/a.md": "L", "plain/a.md": "A"});
+        const controller = explorer(at, {expanded: ["project://", "project://locked"]});
+        await until(at, "locked 列出", () => row(controller, "project://locked/a.md") !== undefined);
+        controller.click("project://locked", {toggle: false, range: false}, "row");
+        await writeFile(join(at.scene.project, "locked", "later.md"), "L");
+        await processed(at, "locked/later.md");
+        expect(controller.model.slots.value.get("project://locked")?.stale).toBe(true);
+        await chmod(join(at.scene.project, "locked"), 0o000);
+        // 改权限本身也是目录的一次变化：等它到了再展开，否则它会在失败之后合理地引起一次重列。
+        await processed(at, "locked");
+
+        const listings = () => at.tap.requests.filter((request) => request.method === "list" && (request.input as {path: string}).path === "locked").length;
+        const before = listings();
+        controller.click("project://locked", {toggle: false, range: false}, "row");
+        await until(at, "locked 失败", () => entry(controller, "project://locked").problem?.kind === "error");
+        // 观察窗口：同一条链路上再走几个来回，其间别处的变化也会让模型重新核对可见的目录。自动重试的话，每个来回都会多列一次。
+        for (const name of ["one.md", "two.md"]) {
+            await writeFile(join(at.scene.project, "plain", name), "B");
+            await processed(at, `plain/${name}`);
+            expect(await at.client.list("project://plain")).toMatchObject({ok: true});
+        }
+        expect(listings() - before).toBe(1);
+        expect(entry(controller, "project://locked").problem).toMatchObject({kind: "error", code: "permission-denied"});
+
+        await chmod(join(at.scene.project, "locked"), 0o755);
+        controller.model.retry("project://locked");
+        await until(at, "重新列出后新文件出现", () => row(controller, "project://locked/later.md") !== undefined);
+        expect(entry(controller, "project://locked").problem).toBeNull();
     });
 
     it("断线重连后重新核对：断线期间的外部变化出现", async () => {

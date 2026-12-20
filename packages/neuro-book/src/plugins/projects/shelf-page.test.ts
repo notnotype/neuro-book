@@ -378,15 +378,15 @@ describe("Spec bookshelf 取数与刷新", () => {
         await page.refresh(true);
         expect(page.status.value).toBe("ready");
         expect(page.items.value.length).toBe(1);
-        expect(w.notifications.queue.notifications.value).toMatchObject([{duration: 0}]);
+        expect(w.notifications.queue.notifications.value).toMatchObject([{duration: 0, detail: "登记表坏了"}]);
         const shown = () => w.notifications.queue.notifications.value.map((notice) => ({id: notice.id, title: w.text.port.t(notice.title ?? ""), message: w.text.port.t(notice.message), action: w.text.port.t(notice.action?.label ?? "")}));
-        expect(shown()).toEqual([{id: expect.any(String), title: "书架没有更新", message: "取不到作品列表：registry-invalid：登记表坏了。显示的是上次的数据。", action: "重试"}]);
+        expect(shown()).toEqual([{id: expect.any(String), title: "书架没有更新", message: "取不到作品列表：作品登记表无法读取。显示的是上次的数据。", action: "重试"}]);
         // 通知交的是文字引用：切换语言后已显示的这一条换成英文，还是同一条；代入的原因是发通知时翻好的片段，不跟着换。
         const [before] = shown();
         w.text.setLocale("en-US");
-        expect(shown()).toEqual([{id: before!.id, title: "The shelf was not refreshed", message: "Could not fetch the books: registry-invalid：登记表坏了. Showing the last data.", action: "Retry"}]);
+        expect(shown()).toEqual([{id: before!.id, title: "The shelf was not refreshed", message: "Could not fetch the books: 作品登记表无法读取. Showing the last data.", action: "Retry"}]);
         w.text.setLocale("zh-CN");
-        expect(w.reports).toEqual(["projects.shelf-failed: 取书架失败：registry-invalid"]);
+        expect(w.reports).toEqual(["projects.shelf-failed: Listing the shelf failed: registry-invalid: 登记表坏了"]);
         // 再失败一次只换内容，不堆第二条。
         await page.refresh(true);
         expect(w.notices()).toEqual(["书架没有更新"]);
@@ -398,7 +398,7 @@ describe("Spec bookshelf 取数与刷新", () => {
         const first = broken.page();
         first.setVisible(true);
         await waitUntil("整页出错", () => first.status.value === "error");
-        expect(first.error.value).toBe("书架没取到：registry-invalid：登记表坏了");
+        expect(first.error.value).toBe("书架没取到：作品登记表无法读取");
         expect(broken.notices()).toEqual([]);
     });
 
@@ -485,7 +485,7 @@ describe("Spec bookshelf 动作", () => {
 
         expect(await page.update("a", {title: "甲二", description: "改过", color: "#7a4b3a"})).toEqual({ok: true, id: "a"});
         expect(page.items.value[0]).toMatchObject({title: "甲二", description: "改过", color: "#7a4b3a"});
-        expect(await page.update("a", {title: "", description: "", color: null})).toEqual({ok: false, field: "title", message: "书名不合规：不能为空"});
+        expect(await page.update("a", {title: "", description: "", color: null})).toEqual({ok: false, field: "title", message: "书名不合规：要有 1 到 80 个字符，首尾空白不算"});
     });
 
     it("打开已有作品：登记失败的原因交回给选择器；成功后出现在书架上并被选中", async () => {
@@ -494,7 +494,7 @@ describe("Spec bookshelf 动作", () => {
         page.setVisible(true);
         await ready(page);
         expect(await page.addExisting("/nowhere")).toEqual({ok: false, message: "没有加入书架：路径无效或不存在"});
-        expect(w.reports).toEqual(["projects.register-failed: 登记失败：invalid-path：目录不存在：/nowhere"]);
+        expect(w.reports).toEqual(["projects.register-failed: Registering failed: invalid-path: 目录不存在：/nowhere"]);
         expect(await page.addExisting("/home/writer/books/Old")).toEqual({ok: true});
         expect(page.items.value.map((entry) => entry.title)).toEqual(["甲", "Old"]);
         expect(page.activeId.value).toBe(page.items.value[1]!.id);
@@ -512,8 +512,9 @@ describe("Spec bookshelf 动作", () => {
         expect(w.script.shelfCalls).toBe(3);
         w.coverFails = true;
         expect(await page.setCover("a", {kind: "set", file: new File([new Uint8Array([1])], "big.png")})).toBe(false);
-        expect(w.notices()).toEqual(["封面没有保存：封面至多 5 MB"]);
-        expect(w.reports).toEqual(["projects.cover-failed: 封面上传失败：too-large：封面至多 5 MB"]);
+        expect(w.notices()).toEqual(["封面没有保存：图片太大"]);
+        expect(w.notifications.queue.notifications.value.map((notice) => notice.detail)).toEqual(["封面至多 5 MB"]);
+        expect(w.reports).toEqual(["projects.cover-failed: Uploading the cover failed: too-large: 封面至多 5 MB"]);
     });
 });
 

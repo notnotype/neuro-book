@@ -35,6 +35,8 @@ import type {SettingsPageContext} from "@notnotype/nb-plugin-sdk/settings/browse
 import {usePluginText} from "@notnotype/nb-plugin-sdk/text/browser";
 
 import {itemsSetting, plugin} from "../shared/contracts";
+import type {CatalogKey} from "@notnotype/nb-plugin-sdk/text";
+import {Button, Collapsible} from "@notnotype/nb-plugin-sdk/components";
 import type {Snippet} from "../shared/contracts";
 import {saveSnippets} from "./snippets";
 import SnippetsEditor from "./SnippetsEditor.vue";
@@ -51,10 +53,18 @@ const text = usePluginText<typeof import("../locales/zh-CN.json")>(plugin.id);
  * 最近一次写入的失败。页面没有依赖工作台的通知服务（那样没有工作台的窗口里这个插件就起不来），失败写在列表下面
  * 的状态行里；下一次写成功时清掉。
  *
- * 存的是失败本身（码与详情），不是拼好的一句话：句子在模板里按当前语言拼，失败提示还在时切换界面语言，它也跟着换。
- * 存成字符串的话，它就停在出错那一刻的语言。
+ * 存的是失败本身（码与详情），不是一句话：句子在模板里按码取，失败提示还在时切换界面语言，它也跟着换。存成字符串的话，
+ * 它就停在出错那一刻的语言。`detail` 是配置服务写给开发者的原文，只放在“详情”里，不拼进句子（focus 的
+ * `web/failure-text.ts` 讲了为什么）。
  */
 const problem = ref<{readonly code: SettingsFailure; readonly detail: string} | null>(null);
+
+/** 这一页用户会遇到、又各有不同做法的几个码；其余的码用 `page.notSaved`，附上码。 */
+const PROBLEM_KEYS: Partial<Record<SettingsFailure, CatalogKey<typeof import("../locales/zh-CN.json")>>> = {
+    "invalid-value": "errors.invalid-value",
+    "layer-invalid": "errors.layer-invalid",
+    "unknown-outcome": "errors.unknown-outcome",
+};
 
 function report(failure: {readonly code: SettingsFailure; readonly detail: string} | null): void {
     problem.value = failure === null ? null : {code: failure.code, detail: failure.detail};
@@ -89,7 +99,15 @@ async function save(items: ReadonlyArray<Snippet>): Promise<boolean> {
         >
             <SnippetsEditor :items="(row.value as ReadonlyArray<Snippet>)" :disabled="row.disabled" :save="save" />
         </SettingsRow>
-        <p v-if="problem !== null" class="snippets-page__problem" role="status" data-snippets-problem>{{ text("page.notSaved", {code: problem.code, detail: problem.detail}) }}</p>
+        <template v-if="problem !== null">
+            <p class="snippets-page__problem" role="status" data-snippets-problem>{{ text(PROBLEM_KEYS[problem.code] ?? "page.notSaved", {code: problem.code}) }}</p>
+            <Collapsible data-snippets-problem-detail>
+                <template #trigger>
+                    <Button variant="ghost" size="sm">{{ text("page.detail") }}</Button>
+                </template>
+                <p class="snippets-page__detail">{{ problem.detail }}</p>
+            </Collapsible>
+        </template>
     </div>
 </template>
 
@@ -105,6 +123,14 @@ async function save(items: ReadonlyArray<Snippet>): Promise<boolean> {
     font-size: var(--text-xs);
     line-height: var(--leading-ui);
     color: var(--status-danger);
+    overflow-wrap: anywhere;
+}
+
+.snippets-page__detail {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--text-muted);
     overflow-wrap: anywhere;
 }
 </style>

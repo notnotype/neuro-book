@@ -475,7 +475,7 @@
         "role": "角色“{{name}}”"
     },
     "failure": {
-        "invalid-value": "填写的值不合要求：{{detail}}",
+        "invalid-value": "填写的值不合要求",
         "write-conflict": "别处同时在改，稍后重试",
         "settings-unavailable": "设置文件有错或写不进去，先修好设置文件",
         "credentials-unavailable": "凭据库读写失败",
@@ -490,7 +490,10 @@
         "unknown-outcome": "可能没有保存，以设置为准",
         "timeout": "超时了",
         "revision-changed": "模型列表一直在变，稍后再试",
-        "other": "失败了（{{code}}）",
+        "invalidValueAt": "填写的值不合要求：{{detail}}",
+        "unknown-template": "没有这个服务商模板",
+        "template-unavailable": "这个服务商模板暂时用不了",
+        "catalog-disabled": "这台机器关掉了在线目录",
         "no-model": "没有能用来检测的模型",
         "connection-changed": "检测之后地址或密钥改过了，请重新检测"
     },

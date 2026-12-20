@@ -194,6 +194,8 @@ function openAdd(): void {
     addError.value = "";
     addSource.value = "";
     addKey.value = "";
+    // 上一次由链接打开、收起动画还没放完时，`onAddClosed` 还没清它。
+    addFromLink.value = false;
     addOpen.value = true;
 }
 

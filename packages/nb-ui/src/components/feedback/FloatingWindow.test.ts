@@ -4,7 +4,7 @@
  * 拖动与容器变化的真实布局在 Lab 的 e2e 里。
  */
 import {flushPromises, mount} from "@vue/test-utils";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {h, nextTick} from "vue";
 
 import FloatingWindow from "./FloatingWindow.vue";
@@ -54,6 +54,71 @@ describe("FloatingWindow 的位置：宿主改尺寸", () => {
         await wrapper.setProps({width: 410});
         await nextTick();
         expect(position()).toEqual({left: "312px", top: "234px"});
+    });
+});
+
+describe("FloatingWindow 关闭后的焦点", () => {
+    async function closeWith(move: () => void): Promise<void> {
+        const opener = document.body.appendChild(document.createElement("button"));
+        opener.id = "opener";
+        document.body.appendChild(document.createElement("button")).id = "elsewhere";
+        opener.focus();
+        const wrapper = mount(FloatingWindow, {props: {open: true, title: "窗口", teleportTarget: false}, slots: {default: () => h("button", {id: "inside"}, "里面")}, attachTo: document.body});
+        mounted.push(wrapper);
+        await flushPromises();
+        document.getElementById("inside")!.focus();
+        await wrapper.setProps({open: false});
+        move();
+        await vi.waitFor(() => expect(wrapper.emitted("closed")).toHaveLength(1));
+    }
+
+    it("焦点还在窗口里：还给打开前的元素", async () => {
+        await closeWith(() => undefined);
+        expect(document.activeElement?.id).toBe("opener");
+    });
+
+    it("关的同时焦点已经到了窗口外：留在那里", async () => {
+        await closeWith(() => document.getElementById("elsewhere")!.focus());
+        expect(document.activeElement?.id).toBe("elsewhere");
+    });
+});
+
+describe("FloatingWindow 的 Escape：焦点落在 body 上时归最后用过的窗口", () => {
+    /** 窗口里用过之后，焦点再经过 `through` 这个元素，按 Escape；`removed` 为真时按之前它已经被移走。 */
+    async function escapeAfter(through: HTMLElement, removed = true): Promise<unknown[] | undefined> {
+        const wrapper = mount(FloatingWindow, {props: {open: true, title: "窗口", teleportTarget: false}, slots: {default: () => h("button", {id: "inside"}, "里面")}, attachTo: document.body});
+        mounted.push(wrapper);
+        await flushPromises();
+        document.getElementById("inside")!.focus();
+        through.tabIndex = -1;
+        document.body.appendChild(through).focus();
+        expect(document.activeElement).toBe(through);
+        if (removed) through.remove();
+        expect(document.activeElement).toBe(removed ? document.body : through);
+        document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+        return wrapper.emitted("request-close");
+    }
+
+    it("从窗口里弹出的菜单刚收起、焦点还没回到触发器：照样关窗口", async () => {
+        const menu = document.createElement("div");
+        menu.setAttribute("data-dismissable-layer", "");
+        expect(await escapeAfter(menu)).toEqual([["escape"]]);
+    });
+
+    it("菜单正在收起、焦点还在里面：照样关窗口；菜单还开着时不关", async () => {
+        const menu = (state: string): HTMLElement => {
+            const element = document.createElement("div");
+            element.setAttribute("data-dismissable-layer", "");
+            element.dataset.state = state;
+            return element;
+        };
+        expect(await escapeAfter(menu("closed"), false)).toEqual([["escape"]]);
+        document.body.innerHTML = "";
+        expect(await escapeAfter(menu("open"), false)).toBeUndefined();
+    });
+
+    it("焦点进过页面别处：窗口不处理", async () => {
+        expect(await escapeAfter(document.createElement("div"))).toBeUndefined();
     });
 });
 

@@ -140,7 +140,11 @@ async function closeReview(): Promise<string | null> {
     notice.value = null;
     const outcome = await write.run(() => sendJson<WriteData>("POST", "/api/artifact-close", {workId: current.ref.workId, taskId: current.ref.taskId, artifactId: current.ref.artifactId}));
     artifact.reload();
-    if (!outcome.ok) return `没有${closeLabel.value}：${outcome.failure.message}`;
+    if (!outcome.ok) {
+        // 确认框只有一句话的位置，没有明细列表：已写入没提交的路径接在说明后面。
+        const {message, items} = failureNotice("", outcome.failure);
+        return `没有${closeLabel.value}：${[message, ...items].join("；")}`;
+    }
     notice.value = successNotice(isQuestionSet.value ? "撤回了没答的题" : "评审关了", outcome.body);
     pins.value = [];
     clearAnswerDraft();
@@ -245,9 +249,10 @@ const panels = computed<SplitterPanelConfig[]>(() => {
         ? {id: ANSWER_PANEL, defaultSizePx: answerWidth.value, minSizePx: 288, maxSizePx: 720, sizing: "fixed", collapse: {collapsedSize: 0, restoreSize: answerWidth.value, collapseThreshold: 80, expandThreshold: 80, collapsed: answerHidden.value} satisfies PanelCollapse}
         : {id: ANSWER_PANEL, minSizePx: 200, sizing: "weight", collapse: {collapsedSize: 0, restoreSize: 200, collapseThreshold: 80, expandThreshold: 80, collapsed: answerHidden.value} satisfies PanelCollapse};
     if (!data.value?.pageUrl) return [{id: ANSWER_PANEL, sizing: "weight"}];
+    // `visible`：产物的全屏（ArtifactFrame）就地渲染成 fixed，iframe 一挪就重载、不能传送，面板不隔离层级它才盖得住答题栏与分隔线。
     const page: SplitterPanelConfig = wide.value
-        ? {id: PAGE_PANEL, minSizePx: 360, sizing: "weight"}
-        : {id: PAGE_PANEL, minSizePx: 200, sizing: "weight", collapse: {collapsedSize: 0, restoreSize: 200, collapseThreshold: 80, expandThreshold: 80, collapsed: pageHidden.value, toggleable: false} satisfies PanelCollapse};
+        ? {id: PAGE_PANEL, minSizePx: 360, sizing: "weight", overflow: "visible"}
+        : {id: PAGE_PANEL, minSizePx: 200, sizing: "weight", overflow: "visible", collapse: {collapsedSize: 0, restoreSize: 200, collapseThreshold: 80, expandThreshold: 80, collapsed: pageHidden.value, toggleable: false} satisfies PanelCollapse};
     return [page, answer];
 });
 function setAnswerCollapsed(value: boolean): void {

@@ -31,7 +31,7 @@ const tabs = computed(() => [
 ]);
 const items = computed(() => (tab.value === "todo" ? [...stale.items.value, ...pending.items.value] : done.items.value));
 const loading = computed(() => (tab.value === "todo" ? stale.loading.value || pending.loading.value : done.loading.value));
-const failure = computed(() => (tab.value === "todo" ? (stale.error.value ?? pending.error.value) : done.error.value)?.message ?? null);
+const failure = computed(() => (tab.value === "todo" ? (stale.error.value ?? pending.error.value) : done.error.value)?.text ?? null);
 /** 当前筛选下的总数（空态按它判断，不按全书的计数）。 */
 const total = computed(() => (tab.value === "todo" ? (stale.total.value !== null && pending.total.value !== null ? stale.total.value + pending.total.value : null) : done.total.value));
 /** 只看的对象的名字：取列表里第一项涉及它的那一处。 */

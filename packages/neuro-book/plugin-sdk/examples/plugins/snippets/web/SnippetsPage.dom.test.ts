@@ -151,14 +151,17 @@ describe("片段设置页", () => {
         await name.setValue("");
         await name.trigger("focusout");
         await waitUntil("状态行写出原因", () => wrapper.find("[data-snippets-problem]").exists());
-        expect(wrapper.find("[data-snippets-problem]").text()).toContain("没有保存（invalid-value）");
+        expect(wrapper.find("[data-snippets-problem]").text()).toBe(zhCN.errors["invalid-value"]);
+        // 配置服务给的原文只在“详情”里。
+        await wrapper.find("[data-snippets-problem-detail] button").trigger("click");
+        expect(wrapper.find("[data-snippets-problem-detail]").text()).toContain(itemsSetting.key);
         expect(wrapper.find<HTMLInputElement>("[data-snippet='3'] input").element.value).toBe("落款");
         expect((await namesIn(world.userFile))?.[3]).toBe("落款");
 
-        // 页面存的是失败本身，句子在显示时按当前语言拼（`SnippetsPage.vue` 的 `problem`）：还没清掉的提示也跟着换语言。
+        // 页面存的是失败本身，句子在显示时按码、按当前语言取（`SnippetsPage.vue` 的 `problem`）：还没清掉的提示也跟着换语言。
         engine.setLocale("en-US");
         await flushPromises();
-        expect(wrapper.find("[data-snippets-problem]").text()).toContain("Not saved (invalid-value)");
+        expect(wrapper.find("[data-snippets-problem]").text()).toBe(enUS.errors["invalid-value"]);
         expect(wrapper.find("[data-snippets-editor] > button").text()).toBe("Add Snippet");
         expect(wrapper.find("[data-snippet='0'] button[aria-label='Move Down']").exists()).toBe(true);
     });
@@ -167,6 +170,8 @@ describe("片段设置页", () => {
         const {world, wrapper, layer} = await openPage();
         await wrapper.find("[data-snippets-editor] > button").trigger("click");
         await waitUntil("用户层先有四条", async () => (await namesIn(world.userFile))?.length === 4);
+        // 文件写好不等于页面换好：新的值由设置服务推回来，页面要晚一步才有第四条。
+        await waitUntil("页面也有四条", () => wrapper.findAll("[data-snippet]").length === 4);
 
         // 切换标签：设置窗口不重建页面，只是 `context.layer` 变了。
         layer.value = "project";

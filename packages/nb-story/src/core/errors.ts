@@ -1,8 +1,10 @@
 /**
  * 查询接口的失败：码、含义与 HTTP 状态码见 docs/specs/story/queries.md 的“失败与恢复”；`qa_record_not_found`、`qa_record_broken` 见
  * docs/specs/story/qa.md 的 F5、F6；`ingest_*` 见 docs/specs/story/ingest.md 的 F1 到 F3；`revision_*`、`evidence_invalid` 见 docs/specs/story/revisions.md 的 R1 到 R5。
- * 核心库只抛 StoryError；命令行与独立服务按 `code` 分支，不看 `message`。
+ * 核心库只抛 StoryError；命令行与独立服务按 `code` 分支，不看 `message`（英文诊断）。给用户的文字在 contract/problems.ts。
  */
+
+import {ProblemError, type Problem} from "../contract/problems";
 
 export const STORY_ERROR_CODES = [
     "book_not_found",
@@ -65,14 +67,12 @@ export interface EntityCandidate {
     note: string;
 }
 
-export class StoryError extends Error {
-    readonly code: StoryErrorCode;
+export class StoryError extends ProblemError<StoryErrorCode> {
     readonly candidates?: EntityCandidate[];
 
-    constructor(code: StoryErrorCode, message: string, options: {candidates?: EntityCandidate[]; cause?: unknown} = {}) {
-        super(message, options.cause === undefined ? undefined : {cause: options.cause});
+    constructor(problem: Problem<StoryErrorCode>, options: {candidates?: EntityCandidate[] | undefined; cause?: unknown} = {}) {
+        super(problem, options);
         this.name = "StoryError";
-        this.code = code;
         if (options.candidates) this.candidates = options.candidates;
     }
 }

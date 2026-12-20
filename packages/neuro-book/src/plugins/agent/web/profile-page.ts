@@ -150,9 +150,15 @@ export function profilesPage(component: Component, deps: ProfilePageDeps): Compo
                 release?.();
             });
 
+            /** 添加对话框自己显示的失败：框里放不下“详情”，写入方的说明记诊断。 */
+            const refusalOf = (result: SettingWriteResult): string | null => {
+                if (result.ok) return null;
+                deps.report("profile-setting-not-saved", `${result.code}: ${result.detail}`);
+                return settingsFailureText(result.code, deps.text);
+            };
             const reportIfFailed = (result: SettingWriteResult): void => {
                 if (result.ok) return;
-                props.context.reportWriteFailure(deps.text.t(agentText("profiles.notSaved")), {reason: settingsFailureText(result.code, result.detail, deps.text), uncertain: result.code === "unknown-outcome"});
+                props.context.reportWriteFailure(deps.text.t(agentText("profiles.notSaved")), {reason: settingsFailureText(result.code, deps.text), detail: result.detail, uncertain: result.code === "unknown-outcome"});
             };
             const pluginName = (plugin: string): string => {
                 const named = pluginNames.value.get(plugin);
@@ -231,20 +237,20 @@ export function profilesPage(component: Component, deps: ProfilePageDeps): Compo
                 onRestoreStickers: (key: string) => void settingEdits.apply((current) => withAllowlistChoice(current, key, "stickers", undefined)).then(reportIfFailed),
                 addStickers: async (key: string, change: ToolChange): Promise<string | null> => {
                     const result = await changeStickers(key, change);
-                    return result.ok ? null : settingsFailureText(result.code, result.detail, deps.text);
+                    return refusalOf(result);
                 },
                 addSkills: async (key: string, change: ToolChange): Promise<string | null> => {
                     const result = await changeSkills(key, change);
-                    return result.ok ? null : settingsFailureText(result.code, result.detail, deps.text);
+                    return refusalOf(result);
                 },
                 addAgents: async (key: string, change: ToolChange): Promise<string | null> => {
                     const result = await changeAgents(key, change);
-                    return result.ok ? null : settingsFailureText(result.code, result.detail, deps.text);
+                    return refusalOf(result);
                 },
                 // 对话框自己显示失败，留在原地；不走窗口通知。
                 addTools: async (key: string, change: ToolChange): Promise<string | null> => {
                     const result = await changeTools(key, change);
-                    return result.ok ? null : settingsFailureText(result.code, result.detail, deps.text);
+                    return refusalOf(result);
                 },
                 onOpenFile: (key: string) => deps.openAddress(userProfileAddress(key)),
                 // 服务端交回时打包已有结果，重取一次目录里就有它（事件也会来，序号让两次重取只算最后一次）。

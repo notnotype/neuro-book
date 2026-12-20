@@ -250,8 +250,7 @@ describe("网关嫌请求太大（F4）", () => {
         const run = call(endpoint.url);
         const error = await run.promise.catch((caught: unknown) => caught);
         expect(error instanceof ModelError && {kind: error.kind, status: error.status}).toEqual({kind: "provider", status: 413});
-        expect(error instanceof ModelError && error.message).toContain("请求太大");
-        expect(error instanceof ModelError && error.message).toContain("换一个上限更大的网关");
+        expect(error).toMatchObject({problem: "model-request-too-large"});
         expect(error instanceof ModelError && error.message).toContain("Request payload is too large");
         expect(endpoint.bodies.length).toBe(1);
         expect(run.waits).toEqual([]);

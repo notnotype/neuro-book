@@ -46,7 +46,7 @@ import {readLedger} from "nbook/server/state-migrations/ledger";
 import {STATE_MIGRATIONS} from "nbook/server/state-migrations/migrations";
 
 import {cliNetwork} from "./egress";
-import {CliFailure} from "./output";
+import {CliFailure, asGiven, type CliText} from "./output";
 import type {Output} from "./output";
 
 export interface PluginContext {
@@ -126,18 +126,21 @@ async function assertRegistryMigrated(context: PluginContext, root: string): Pro
     if (schema === null || schema === NEUROBOOK_PROFILE.registrySchema) return;
     const ledger = await readLedger(context.stateRoot);
     const known = new Set(STATE_MIGRATIONS.map((migration) => migration.id));
-    const writtenBy = (value: unknown): string => (typeof value === "string" ? value : "未知版本");
+    const writtenBy = (value: unknown): string | null => (typeof value === "string" ? value : null);
     if (ledger.kind === "newer-schema" || (ledger.kind === "ok" && ledger.ledger.entries.some((entry) => !known.has(entry.id)))) {
         const by = writtenBy(ledger.kind === "newer-schema" ? ledger.writtenBy : ledger.kind === "ok" ? ledger.ledger.top.writtenBy : null);
-        const message = `状态根已被更新的版本（${by}）整理过，本版本不认得它的插件登记表；请装回不低于该版本的 NeuroBook`;
-        throw new CliFailure("startup-failed", `数据整理没有完成：${message}`, 1, {stateRoot: context.stateRoot, causes: [{source: "state-migration", reason: "newer", message}]});
+        const message: CliText = {
+            zh: `状态根已被更新的版本（${by ?? "未知版本"}）整理过，本版本不认得它的插件登记表；请装回不低于该版本的 NeuroBook`,
+            en: `The state root was migrated by a newer version (${by ?? "unknown"}) and this version does not know its plugin registry; install that version or a later one`,
+        };
+        throw new CliFailure("startup-failed", {zh: `数据整理没有完成：${message.zh}`, en: `The state migration did not finish: ${message.en}`}, 1, {stateRoot: context.stateRoot, causes: [{source: "state-migration", reason: "newer", message: message.en}]});
     }
     if (schema === OLD_REGISTRY_SCHEMA) {
         // 迁移已经跑过却留下了 v1：它认不出这份登记表的形状，记了“留下的数据”就算完成，不会再跑。再提示“先启动一次”没有用。
         if (ledger.kind === "ok" && ledger.ledger.entries.some((entry) => entry.id === REGISTRY_MIGRATION_ID)) {
-            throw new CliFailure("registry-failed", "插件登记表的格式认不出，启动时的数据整理跳过了它：按日志目录里数据整理的说明（left-data）改成新格式，或删掉 plugins/plugins.json 后重新安装插件", 1, {stateRoot: context.stateRoot});
+            throw new CliFailure("registry-failed", {zh: "插件登记表的格式认不出，启动时的数据整理跳过了它：按日志目录里数据整理的说明（left-data）改成新格式，或删掉 plugins/plugins.json 后重新安装插件", en: "The format of the plugin registry is unknown and the migration skipped it; follow the left-data note in the log directory, or delete plugins/plugins.json and install the plugins again"}, 1, {stateRoot: context.stateRoot});
         }
-        throw new CliFailure("state-not-migrated", "插件登记表还是旧格式，迁移在服务端启动时进行：先运行一次 nbook start 或打开桌面版，再用 nbook plugin", 1, {stateRoot: context.stateRoot});
+        throw new CliFailure("state-not-migrated", {zh: "插件登记表还是旧格式，迁移在服务端启动时进行：先运行一次 nbook start 或打开桌面版，再用 nbook plugin", en: "The plugin registry still has the old format; run nbook start once or open the desktop app, then use nbook plugin"}, 1, {stateRoot: context.stateRoot});
     }
 }
 
@@ -162,9 +165,9 @@ async function inventoryFor(context: PluginContext): Promise<Opened> {
 function failed(failure: InventoryFailure): CliFailure {
     const problems = failure.problems ?? [];
     // 有逐条问题时 detail 已带着第一条，只列问题，不再重复 detail。
-    if (problems.length === 0) return new CliFailure(failure.code, failure.detail, 1);
+    if (problems.length === 0) return new CliFailure(failure.code, asGiven(failure.detail), 1);
     const subject = failure.code === "catalog-invalid" ? "消息目录" : "插件清单";
-    return new CliFailure(failure.code, `${subject}有 ${String(problems.length)} 处错误：\n${problems.map((problem) => `  - ${problem}`).join("\n")}`, 1, {problems});
+    return new CliFailure(failure.code, {zh: `${subject}有 ${String(problems.length)} 处错误：\n${problems.map((problem) => `  - ${problem}`).join("\n")}`, en: `The ${failure.code === "catalog-invalid" ? "message catalog" : "manifest"} of the plugin has ${String(problems.length)} errors, see problems`}, 1, {problems});
 }
 
 const PENDING: Readonly<Record<PendingChange["kind"], string>> = {install: "重启后安装", uninstall: "重启后卸载", enable: "重启后启用", disable: "重启后禁用", upgrade: "重启后升级"};
@@ -250,7 +253,7 @@ function repositoryChangeText(preview: InstallPreview): string {
 
 /** 来源失败成命令行的失败：码与合同的失败码一致；限流带恢复时刻。 */
 function sourceFailed(failure: SourceFailure): CliFailure {
-    return new CliFailure(failure.code, failure.detail, 1, failure.code === "rate-limited" ? {retryAt: failure.retryAt ?? null} : {});
+    return new CliFailure(failure.code, asGiven(failure.detail), 1, failure.code === "rate-limited" ? {retryAt: failure.retryAt ?? null} : {});
 }
 
 /** 取得之后调用方还要用的东西：要用户确认什么，和给预览补市场信息用的市场管理（本地来源没有）。 */
@@ -271,8 +274,11 @@ async function withSource<T>(context: PluginContext, text: string, run: (directo
     const parsed = parseSourceSpec(text, {exists: (path) => existsSync(resolve(context.cwd, path)), packageExtension: NEUROBOOK_PROFILE.packageExtension});
     if (!parsed.ok) {
         // 写成路径却找不到：作者最常撞上的情形，告诉他这里该是什么。
-        const hint = parsed.detail.startsWith("找不到路径") ? "\n确认这个路径存在，并且是 nbooke build 构建出的 dist 目录，或 nbooke pack 打出的 .nbook.zip 插件包。" : "";
-        throw new CliFailure(parsed.code, `${parsed.detail}${hint}`, 1);
+        const missing = parsed.detail.startsWith("找不到路径");
+        throw new CliFailure(parsed.code, {
+            zh: `${parsed.detail}${missing ? "\n确认这个路径存在，并且是 nbooke build 构建出的 dist 目录，或 nbooke pack 打出的 .nbook.zip 插件包。" : ""}`,
+            en: `${parsed.detail}${missing ? "; the path must be the dist directory built by nbooke build or a .nbook.zip packed by nbooke pack" : ""}`,
+        }, 1);
     }
     if (parsed.hint !== undefined) context.output.hint(parsed.hint);
     const spec = parsed.spec;
@@ -285,7 +291,7 @@ async function withSource<T>(context: PluginContext, text: string, run: (directo
             try {
                 await unpackPackageFile(file, directory);
             } catch (error) {
-                if (error instanceof PackageInvalidError) throw new CliFailure("package-invalid", `插件包不合格：${error.message}`, 1);
+                if (error instanceof PackageInvalidError) throw new CliFailure("package-invalid", {zh: `插件包不合格：${error.message}`, en: `Invalid plugin package: ${error.message}`}, 1);
                 throw error;
             }
             return run(directory, {origin: {kind: "local", path: file, file: true}}, {});
@@ -380,7 +386,7 @@ export function installPlugin(context: PluginContext, source: string, options: {
         // 新增服务端代码或 Agent 工具。没有 `--yes` 时只打印，不安装。
         // 只写 id 而装到第三方市场的东西（plugin-marketplace 输出 6）也要明确同意：用户没有指名过这个市场。
         if ((relation === "downgrade" || blocked.length > 0 || acquired.confirm !== undefined || hasReminders(remindersOf(preview.value))) && !options.yes) {
-            throw new CliFailure("confirmation-required", `${lines.join("\n")}\n要继续，加 --yes 再运行一次。`, 2, {preview: preview.value, origin: preview.value.origin});
+            throw new CliFailure("confirmation-required", {zh: `${lines.join("\n")}\n要继续，加 --yes 再运行一次。`, en: "Confirmation required, see preview; run again with --yes to continue"}, 2, {preview: preview.value, origin: preview.value.origin});
         }
         const done = await inventory.install(folder, installOptions);
         if (!done.ok) throw withHint(failed(done), done.code);
@@ -390,8 +396,8 @@ export function installPlugin(context: PluginContext, source: string, options: {
 
 /** 命令行特有的补充：作者最常撞上的两种失败，告诉他下一步。 */
 function withHint(failure: CliFailure, code: string): CliFailure {
-    if (code === "path-rejected") return new CliFailure(failure.code, `${failure.message}\n确认这个路径存在，并且是 nbooke build 构建出的 dist 目录，或 nbooke pack 打出的 .nbook.zip 插件包。`, 1, failure.fields);
-    if (code === "already-installed") return new CliFailure(failure.code, `${failure.message}\n开发中改了代码不想改版本号：用 nbooke build --dev 构建，每次得到一个更新的开发版本号。`, 1, failure.fields);
+    if (code === "path-rejected") return new CliFailure(failure.code, {zh: `${failure.text}\n确认这个路径存在，并且是 nbooke build 构建出的 dist 目录，或 nbooke pack 打出的 .nbook.zip 插件包。`, en: `${failure.message}; the path must be the dist directory built by nbooke build or a .nbook.zip packed by nbooke pack`}, 1, failure.fields);
+    if (code === "already-installed") return new CliFailure(failure.code, {zh: `${failure.text}\n开发中改了代码不想改版本号：用 nbooke build --dev 构建，每次得到一个更新的开发版本号。`, en: `${failure.message}; use nbooke build --dev to get a new development version on every build`}, 1, failure.fields);
     return failure;
 }
 
@@ -496,7 +502,7 @@ export function updatePlugins(context: PluginContext, ids: ReadonlyArray<string>
     return withInventory(context, async ({inventory}) => {
         const {targets, checker, acquireOptions, markets} = await updateEnvironment(context, inventory);
         for (const id of ids) {
-            if (!targets.some((target) => target.id === id)) throw new CliFailure("not-installed", `没有安装第三方插件 ${id}`, 1);
+            if (!targets.some((target) => target.id === id)) throw new CliFailure("not-installed", {zh: `没有安装第三方插件 ${id}`, en: `No third-party plugin ${id} is installed`}, 1);
         }
         let chosen: UpdateTarget[];
         if (ids.length > 0) {
@@ -526,7 +532,7 @@ export function updatePlugins(context: PluginContext, ids: ReadonlyArray<string>
                 const lines = previewLines(preview.value, installOptions);
                 if ((preview.value.blocked.length > 0 || hasReminders(remindersOf(preview.value))) && !options.yes) {
                     context.output.hint(TRUST);
-                    throw new CliFailure("confirmation-required", `${lines.join("\n")}\n要继续，加 --yes 再运行一次。${updated.length === 0 ? "" : `\n已经更新：${updated.map((item) => item.id).join("、")}（重启服务后生效）`}`, 2, {preview: preview.value, origin: preview.value.origin, updated});
+                    throw new CliFailure("confirmation-required", {zh: `${lines.join("\n")}\n要继续，加 --yes 再运行一次。${updated.length === 0 ? "" : `\n已经更新：${updated.map((item) => item.id).join("、")}（重启服务后生效）`}`, en: "Confirmation required, see preview; run again with --yes to continue. Plugins already updated are listed in updated"}, 2, {preview: preview.value, origin: preview.value.origin, updated});
                 }
                 const done = await inventory.install(folder, installOptions);
                 if (!done.ok) throw stoppedAfter(withHint(failed(done), done.code), updated);
@@ -544,7 +550,7 @@ export function updatePlugins(context: PluginContext, ids: ReadonlyArray<string>
 /** 停下的失败里带上已经更新好的插件：它们不回滚，调用方要知道。 */
 function stoppedAfter(failure: CliFailure, updated: ReadonlyArray<UpdatedPlugin>): CliFailure {
     if (updated.length === 0) return failure;
-    return new CliFailure(failure.code, `${failure.message}\n已经更新：${updated.map((item) => item.id).join("、")}（重启服务后生效）`, failure.exitCode, {...failure.fields, updated});
+    return new CliFailure(failure.code, {zh: `${failure.text}\n已经更新：${updated.map((item) => item.id).join("、")}（重启服务后生效）`, en: `${failure.message}; already updated: ${updated.map((item) => item.id).join(", ")} (effective after a restart)`}, failure.exitCode, {...failure.fields, updated});
 }
 
 // ---------------------------------------------------------------- 市场源（plugin-marketplace 输出 2 到 5、16）
@@ -582,7 +588,7 @@ async function withMarkets<T>(context: PluginContext, task: (markets: Awaited<Re
 }
 
 function marketFailed(failure: MarketFailure): CliFailure {
-    return new CliFailure(failure.code, failure.detail, 1);
+    return new CliFailure(failure.code, asGiven(failure.detail), 1);
 }
 
 const MARKET_STATE: Readonly<Record<MarketState, string>> = {unavailable: "官方市场尚未开放", fresh: "最新", stale: "旧副本", failed: "尚未取到"};
@@ -613,7 +619,7 @@ export function listMarkets(context: PluginContext): Promise<void> {
 export function addMarket(context: PluginContext, address: string, options: {readonly yes: boolean; readonly publicKey?: string}): Promise<void> {
     if (!options.yes) {
         context.output.hint(MARKET_WARNING);
-        return Promise.reject(new CliFailure("confirmation-required", `${MARKET_WARNING}\n要继续，加 --yes 再运行一次。`, 2, {address}));
+        return Promise.reject(new CliFailure("confirmation-required", {zh: `${MARKET_WARNING}\n要继续，加 --yes 再运行一次。`, en: "Confirmation required: plugins of third-party markets are not reviewed by NeuroBook; run again with --yes to continue"}, 2, {address}));
     }
     return withMarkets(context, async (markets) => {
         const added = await markets.add(address, options.publicKey);
@@ -663,14 +669,14 @@ export function refreshMarkets(context: PluginContext, key: string | undefined):
         await recordBanNotices(context);
         const text = outcomes.length === 0 ? "没有需要刷新的市场。" : outcomes.map(outcomeLine).join("\n");
         const failure = outcomes.find((outcome) => !outcome.ok);
-        if (failure !== undefined && !failure.ok) throw new CliFailure(failure.code, text, 1, {results: outcomes});
+        if (failure !== undefined && !failure.ok) throw new CliFailure(failure.code, {zh: text, en: "Some markets could not be refreshed, see results"}, 1, {results: outcomes});
         context.output.result(text, {results: outcomes});
     });
 }
 
 /** `plugin market enable|disable official`：只有官方市场能停用（第三方市场停用等于移除）。 */
 export function setOfficialMarketEnabled(context: PluginContext, key: string, enabled: boolean): Promise<void> {
-    if (key !== NEUROBOOK_PROFILE.officialMarket.key) return Promise.reject(new CliFailure("usage", `只有官方市场（${NEUROBOOK_PROFILE.officialMarket.key}）能${enabled ? "启用" : "停用"}；第三方市场用 plugin market remove 移除`, 2));
+    if (key !== NEUROBOOK_PROFILE.officialMarket.key) return Promise.reject(new CliFailure("usage", {zh: `只有官方市场（${NEUROBOOK_PROFILE.officialMarket.key}）能${enabled ? "启用" : "停用"}；第三方市场用 plugin market remove 移除`, en: `Only the official market (${NEUROBOOK_PROFILE.officialMarket.key}) can be ${enabled ? "enabled" : "disabled"}; remove third-party markets with plugin market remove`}, 2));
     return withMarkets(context, async (markets) => {
         const done = await markets.setOfficialEnabled(enabled);
         if (!done.ok) throw marketFailed(done);
@@ -713,7 +719,7 @@ function searchLine(item: MarketSearchItem): string {
 export function searchPlugins(context: PluginContext, query: string, options: {readonly limit?: string}): Promise<void> {
     const limit = options.limit === undefined ? SEARCH_DEFAULT_LIMIT : Number(options.limit);
     if (!Number.isInteger(limit) || limit < 1 || limit > SEARCH_MAX_LIMIT) {
-        return Promise.reject(new CliFailure("usage", `--limit 要写 1 到 ${String(SEARCH_MAX_LIMIT)} 的整数：${options.limit ?? ""}`, 2));
+        return Promise.reject(new CliFailure("usage", {zh: `--limit 要写 1 到 ${String(SEARCH_MAX_LIMIT)} 的整数：${options.limit ?? ""}`, en: `--limit takes an integer from 1 to ${String(SEARCH_MAX_LIMIT)}: ${options.limit ?? ""}`}, 2));
     }
     return withInventory(context, ({inventory}) => withMarkets(context, async (markets) => {
         const installed = async (): Promise<ReadonlyArray<InstalledPlugin>> => {
@@ -722,7 +728,7 @@ export function searchPlugins(context: PluginContext, query: string, options: {r
             return listed.value.plugins.filter((entry) => entry.source === "third-party").map((entry) => ({id: entry.id, version: entry.version, origin: entry.origin ?? null, pending: entry.pending}));
         };
         const found = await createMarketSearch({markets, profile: NEUROBOOK_PROFILE, installed}).search({query, limit});
-        if (!found.ok) throw new CliFailure(found.code, found.detail, 1);
+        if (!found.ok) throw new CliFailure(found.code, asGiven(found.detail), 1);
         if (found.total > found.items.length) context.output.hint(`共 ${String(found.total)} 项，只列出前 ${String(found.items.length)} 项；用 --limit 多列一些，或写得更具体。`);
         const text = found.items.length === 0 ? "没有匹配的插件。" : found.items.map(searchLine).join("\n");
         context.output.result(text, {total: found.total, items: found.items});

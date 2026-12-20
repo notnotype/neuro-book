@@ -4,7 +4,8 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
-import {chmod, readFile, rm, writeFile} from "node:fs/promises";
+import {watch} from "node:fs";
+import {chmod, mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -19,6 +20,7 @@ import {createLinkTap} from "nbook/plugins/files/testing/tap";
 import type {LinkTap} from "nbook/plugins/files/testing/tap";
 
 import {editorTestText} from "./testing/text";
+import {saveFailureText} from "./web/documents/save-outcome";
 import {createDocumentStore, EMPTY_HASH} from "./web/documents/store";
 import type {DocumentStore, StoreEvent, TextDocument} from "./web/documents/store";
 
@@ -102,6 +104,28 @@ async function opened(at: World, address: string): Promise<TextDocument> {
     return document;
 }
 
+/**
+ * 写好之后等这次写入的原始事件全部投递完：再到场景之外写一个屏障文件，等本测试自己的监视器看到它（投递的先后见
+ * `files/changes.test.ts` 的 `writeAndSee`）。改写一个文件是截断与写入两个原始事件；不等齐就推进时钟，后一个会落进下一批，
+ * 文档再收到一次变化、多读一次。
+ */
+async function writeSettled(write: () => Promise<unknown>): Promise<void> {
+    counter += 1;
+    const fence = join(tmp, `fence-${String(counter)}`);
+    await mkdir(fence);
+    let seen = false;
+    const probe = watch(fence, (_event, filename) => {
+        if (filename === "fence") seen = true;
+    });
+    try {
+        await write();
+        await writeFile(join(fence, "fence"), "");
+        await waitUntil("屏障文件的原始事件", () => seen);
+    } finally {
+        probe.close();
+    }
+}
+
 /** 在另一个窗口的订阅上等某个路径的事件到达（本窗口的订阅与它同批交付）。 */
 async function eventFor(at: World, path: string, write: () => Promise<unknown>): Promise<void> {
     let seen = false;
@@ -112,7 +136,7 @@ async function eventFor(at: World, path: string, write: () => Promise<unknown>):
     });
     try {
         await until(at, "订阅就绪", () => ready);
-        await write();
+        await writeSettled(write);
         await until(at, `${path} 的事件`, () => seen);
     } finally {
         release();
@@ -186,7 +210,7 @@ describe("Spec workbench.editor 输出 61：写不出", () => {
         expect(count(at, "write")).toBe(0);
         expect(at.store.coordinator.affected(["project://"])).toEqual([{address: "project://a.md", state: "unrepresentable"}]);
         expect(await at.store.coordinator.begin(["project://a.md"])).toEqual({ok: false, reason: "blocked", documents: [{address: "project://a.md", state: "unrepresentable"}]});
-        expect(await at.store.coordinator.save(["project://"])).toEqual([{address: "project://a.md", ok: false, code: "unrepresentable"}]);
+        expect(await at.store.coordinator.save(["project://"])).toEqual([{address: "project://a.md", ok: false, code: "unrepresentable", reason: saveFailureText("unrepresentable")}]);
         const rescued = at.store.rescue();
         expect(rescued).toMatchObject([{path: "project://a.md", text: "A（纯文字）"}]);
         expect(rescued).toHaveLength(1);

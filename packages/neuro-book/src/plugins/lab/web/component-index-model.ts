@@ -81,6 +81,12 @@ export function deriveDisplayMode(name: string, kind?: LabComponentKind): LabDis
         // 对话框，名字不以 Dialog 结尾：撑满画布，对话框才有高度可用。
         name === "AgentModelCatalog" ||
         name === "OnboardingWizard" ||
+        // 剧情的两张视图与它们的页面撑满画布；其余是产品里贴着画布边、停在画布里的零件，要有一块画布才有地方摆。
+        name === "StoryBeatNet" ||
+        name === "StoryBeatArrange" ||
+        name === "CausalNetPage" ||
+        name === "ChapterArrangePage" ||
+        /^StoryBeat(?:Net(?:Edit|List|Rail|Side)|Arrange(?:Dock|HLanes|PovEdit|Ruler|Side|ThreadOverlay))$/u.test(name) ||
         name === "AgentChatFlow" ||
         name === "ProjectPickerView" ||
         name === "CodeEditorView" ||

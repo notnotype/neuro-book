@@ -263,7 +263,7 @@ describe("视图注册表", () => {
         expect(delivery.value).toEqual({kind: "declared"});
         // 入口状态的变化经宿主能力的通知到达：已经求过值的 computed 随之重算。
         expect((await application.plugins.activate({plugin: "test.views", entry: "browser"})).status).toBe("failed");
-        expect(delivery.value).toEqual({kind: "entry-failed", reason: "样例入口按开关激活失败"});
+        expect(delivery.value).toEqual({kind: "entry-failed", detail: "样例入口按开关激活失败"});
 
         toggle.fail = false;
         expect(await registry.retry("test.views.a")).toEqual({status: "activated"});

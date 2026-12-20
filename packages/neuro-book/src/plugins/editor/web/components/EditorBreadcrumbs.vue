@@ -9,6 +9,7 @@ import type {CatppuccinIcon} from "nbook/ui/file-icons/catppuccin";
 
 import type {EditorOutline} from "../../shared/contracts";
 import {useEditorText} from "../text";
+import {useCrumbFit} from "./crumb-fit";
 
 export interface BreadcrumbSegment {
     readonly kind: "root" | "dir" | "file";
@@ -171,14 +172,44 @@ const select = (value: string): void => {
 /** 段的按钮（含标题段），按呈现顺序。 */
 const buttons = (): HTMLElement[] => [...(nav.value?.querySelectorAll<HTMLElement>("[data-breadcrumb-segment]") ?? [])];
 const total = computed(() => props.segments.length + (currentHeading.value === null ? 0 : 1));
-const focusAt = (index: number): void => {
-    focused.value = (index + total.value) % total.value;
+
+/** 中间的目录段先收（输出 60）；第一个目录段前面放“…”。 */
+const roleOf = (segment: BreadcrumbSegment, index: number): "edge" | "middle" | "last" => (index === total.value - 1 ? "last" : segment.kind === "dir" ? "middle" : "edge");
+const firstDir = computed(() => props.segments.findIndex((segment) => segment.kind === "dir"));
+const fit = useCrumbFit({
+    nav,
+    content: () => [...props.segments.map((segment) => segment.label), currentHeading.value?.text ?? ""].join("\n"),
+    changed: () => {
+        const at = opened.value === HEADING ? props.segments.length : opened.value;
+        if (at !== null && !visible(at)) close();
+        if (visible(focused.value)) return;
+        // Tab 停在看得见的最后一段；焦点原来就在收起的那一段上时跟过去，一段都不剩时交还编辑器。
+        const held = nav.value?.contains(document.activeElement) === true;
+        focused.value = total.value - 1;
+        if (!held) return;
+        if (fit.value === "none") emit("escape");
+        else void nextTick(() => buttons()[focused.value]?.focus());
+    },
+});
+/** 这一档里看得见的段。 */
+const visible = (index: number): boolean => {
+    if (fit.value === "all") return true;
+    if (fit.value === "none") return false;
+    if (index === total.value - 1) return true;
+    return fit.value === "ends" && props.segments[index]?.kind !== "dir";
+};
+
+const focusAt = (index: number, step: -1 | 1 = -1): void => {
+    let next = (index + total.value) % total.value;
+    for (let tried = 0; tried < total.value && !visible(next); tried += 1) next = (next + step + total.value) % total.value;
+    focused.value = next;
     void nextTick(() => buttons()[focused.value]?.focus());
 };
 const onKeydown = (event: KeyboardEvent, index: number): void => {
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();
-        focusAt(index + (event.key === "ArrowLeft" ? -1 : 1));
+        const step = event.key === "ArrowLeft" ? -1 : 1;
+        focusAt(index + step, step);
         return;
     }
     if (event.key === "Escape" && opened.value === null) {
@@ -201,41 +232,48 @@ watch(() => props.focusSeq, (next, previous) => {
 
 <template>
     <nav v-if="segments.length > 0" ref="nav" class="editor-crumbs" :aria-label="t('crumbs.label')" data-editor-breadcrumbs>
-        <template v-for="(segment, index) in segments" :key="segment.address">
-            <span v-if="index > 0" class="i-lucide-chevron-right editor-crumbs__separator" aria-hidden="true"></span>
-            <DropdownMenu :items="directoryItems" :open="opened === index" @update:open="(open: boolean) => openSegment(index, open)" @select="select">
-                <button
-                    type="button"
-                    class="editor-crumbs__segment nb-ui-focus-ring-inset"
-                    :class="segment.kind === 'dir' ? 'is-shrinkable' : ''"
-                    :tabindex="focused === index ? 0 : -1"
-                    :title="segment.address"
-                    :data-breadcrumb-segment="segment.kind"
-                    @keydown="onKeydown($event, index)"
-                    @focus="focused = index"
-                >
-                    <FileIcon v-if="segment.icon !== undefined" :icon="segment.icon" class="editor-crumbs__icon" />
-                    <span class="editor-crumbs__label">{{ segment.label }}</span>
-                </button>
-            </DropdownMenu>
-        </template>
-        <template v-if="currentHeading !== null">
-            <span class="i-lucide-chevron-right editor-crumbs__separator" aria-hidden="true"></span>
-            <DropdownMenu :items="outlineItems" :open="opened === HEADING" @update:open="(open: boolean) => openSegment(HEADING, open)" @select="select">
-                <button
-                    type="button"
-                    class="editor-crumbs__segment nb-ui-focus-ring-inset"
-                    :tabindex="focused === segments.length ? 0 : -1"
-                    :title="currentHeading.text"
-                    data-breadcrumb-segment="heading"
-                    @keydown="onKeydown($event, segments.length)"
-                    @focus="focused = segments.length"
-                >
-                    <span class="i-lucide-hash editor-crumbs__icon" aria-hidden="true"></span>
-                    <span class="editor-crumbs__label">{{ currentHeading.text }}</span>
-                </button>
-            </DropdownMenu>
-        </template>
+        <div class="editor-crumbs__row" data-crumb-row>
+            <template v-for="(segment, index) in segments" :key="segment.address">
+                <span v-if="index === firstDir" data-crumb="more" class="editor-crumbs__more" :title="segments.at(-1)?.address" aria-hidden="true">
+                    <span class="i-lucide-chevron-right editor-crumbs__separator"></span>
+                    <span>…</span>
+                </span>
+                <span v-if="index > 0" :data-crumb="roleOf(segment, index)" data-crumb-arrow class="i-lucide-chevron-right editor-crumbs__separator" aria-hidden="true"></span>
+                <DropdownMenu :items="directoryItems" :open="opened === index" @update:open="(open: boolean) => openSegment(index, open)" @select="select">
+                    <button
+                        type="button"
+                        class="editor-crumbs__segment nb-ui-focus-ring-inset"
+                        :data-crumb="roleOf(segment, index)"
+                        :tabindex="focused === index ? 0 : -1"
+                        :title="segment.address"
+                        :data-breadcrumb-segment="segment.kind"
+                        @keydown="onKeydown($event, index)"
+                        @focus="focused = index"
+                    >
+                        <FileIcon v-if="segment.icon !== undefined" :icon="segment.icon" class="editor-crumbs__icon" />
+                        <span>{{ segment.label }}</span>
+                    </button>
+                </DropdownMenu>
+            </template>
+            <template v-if="currentHeading !== null">
+                <span data-crumb="last" data-crumb-arrow class="i-lucide-chevron-right editor-crumbs__separator" aria-hidden="true"></span>
+                <DropdownMenu :items="outlineItems" :open="opened === HEADING" @update:open="(open: boolean) => openSegment(HEADING, open)" @select="select">
+                    <button
+                        type="button"
+                        class="editor-crumbs__segment nb-ui-focus-ring-inset"
+                        data-crumb="last"
+                        :tabindex="focused === segments.length ? 0 : -1"
+                        :title="currentHeading.text"
+                        data-breadcrumb-segment="heading"
+                        @keydown="onKeydown($event, segments.length)"
+                        @focus="focused = segments.length"
+                    >
+                        <span class="i-lucide-hash editor-crumbs__icon" aria-hidden="true"></span>
+                        <span>{{ currentHeading.text }}</span>
+                    </button>
+                </DropdownMenu>
+            </template>
+        </div>
     </nav>
 </template>
 
@@ -243,17 +281,30 @@ watch(() => props.focusSeq, (next, previous) => {
 .editor-crumbs {
     /* 面包屑是导航，不供选字（nb-ui 规范的“文字能否选中”）。 */
     user-select: none;
-    display: flex;
-    align-items: center;
-    gap: 2px;
     min-width: 0;
-    height: 28px;
+    height: 32px;
     padding-inline: 10px;
     overflow: hidden;
     font-size: var(--text-xs);
     color: var(--text-secondary);
     background: var(--panel-surface);
     white-space: nowrap;
+}
+
+/* 随内容的宽度：放不放得下拿它和 nav 比（crumb-fit.ts），段自己从不收缩。 */
+.editor-crumbs__row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    width: max-content;
+    height: 100%;
+}
+
+.editor-crumbs__more {
+    align-items: center;
+    gap: 6px;
+    padding-right: 4px;
+    color: var(--text-muted);
 }
 
 .editor-crumbs__separator {
@@ -269,16 +320,9 @@ watch(() => props.focusSeq, (next, previous) => {
     flex: none;
     align-items: center;
     gap: 4px;
-    min-width: 0;
-    height: 20px;
+    height: 24px;
     padding-inline: 4px;
-    border-radius: 4px;
-}
-
-/* 放不下时中间的目录段先缩短（截断），文件段与标题段不收缩。 */
-.editor-crumbs__segment.is-shrinkable {
-    flex: 0 1 auto;
-    min-width: 24px;
+    border-radius: 6px;
 }
 
 .editor-crumbs__segment:hover,
@@ -291,11 +335,5 @@ watch(() => props.focusSeq, (next, previous) => {
     flex: none;
     width: 14px;
     height: 14px;
-}
-
-.editor-crumbs__label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 </style>

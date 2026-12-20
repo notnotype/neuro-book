@@ -33,7 +33,7 @@ function deleteRecord(world: PlotWorld, id: string, mergedInto?: string): void {
     world.publish([{ref: {kind: "record", id}, after: {...existing, deleted: true, ...(mergedInto === undefined ? {} : {mergedInto})}}]);
 }
 
-describe("plot.beats 读取推导：拍的样子、讲 N 次、地点与色条", () => {
+describe("plot.beats 读取推导：拍的样子、讲 N 次、地点与圆点颜色", () => {
     it("拍的样子按确定度与讲述推出，讲 N 次不含读取位置讲述，待定拍带 held 标记", () => {
         const w = new PlotWorld(["1", "2"]);
         w.texts.set("1", "夜雨落进院子。这一句稍后会被删掉。\n");

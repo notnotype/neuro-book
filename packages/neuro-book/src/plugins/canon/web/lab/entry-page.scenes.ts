@@ -181,7 +181,7 @@ export const fixtures: LabFixture[] = [
     defineLabFixture<typeof WorldStatus>({
         component: "WorldStatus",
         scenes: [
-            {id: "normal", label: "没有要说的（只占位）", input: {props: {}}},
+            {id: "normal", label: "没有要说的（只占位）", input: {props: {disconnected: false, readOnly: ""}}},
             {id: "disconnected", label: "世界已断开", input: {props: {disconnected: true}}},
             {id: "read-only", label: "世界只读", input: {props: {readOnly: "世界只读：日志的版本号重复了"}}},
         ],

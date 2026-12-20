@@ -61,12 +61,12 @@ watch([() => list.items.value, pendingJump, () => list.loading.value], async () 
                 <button v-for="item in arcs.data.value?.arcs ?? []" :key="item.id" type="button" class="arc" :class="arc === item.id ? 'is-active' : ''" :aria-pressed="arc === item.id" :title="item.summary" @click="arc = item.id">
                     {{ item.title }} <span class="text-[length:var(--text-2xs)] text-[var(--text-muted)]">{{ item.episodes.length }}</span>
                 </button>
-                <PageState :loading="arcs.loading.value && !arcs.data.value" :error="arcs.error.value?.message ?? null" @retry="arcs.reload()" />
+                <PageState :loading="arcs.loading.value && !arcs.data.value" :error="arcs.error.value?.text ?? null" @retry="arcs.reload()" />
             </aside>
             <div class="story-scroll-y min-w-0 flex-1">
                 <div class="story-page-body">
                     <h1 class="story-page-title">情节 <span class="sub">{{ arc ? arcTitle.get(arc) : "全部" }}，共 {{ list.total.value ?? "…" }} 段，截至{{ book.atLabel.value }}</span></h1>
-                    <PagedList :items="list.items.value" :total="list.total.value" :loading="list.loading.value" :has-more="list.hasMore.value" :error="list.error.value?.message ?? null" empty-text="没有情节" @more="list.more()" @retry="list.reload()">
+                    <PagedList :items="list.items.value" :total="list.total.value" :loading="list.loading.value" :has-more="list.hasMore.value" :error="list.error.value?.text ?? null" empty-text="没有情节" @more="list.more()" @retry="list.reload()">
                         <template #item="{item, index}">
                             <h3 v-if="index === 0 || list.items.value[index - 1]!.chapter !== item.chapter" class="chapter-head">第 {{ item.chapter }} 章</h3>
                             <article class="episode" :data-episode="item.id">

@@ -3,6 +3,8 @@
 import {AlertDialog, Button, Select, Spinner} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref, shallowRef} from "vue";
 
+import type {SettingsPageWriteFailure} from "nbook/plugins/settings/web/contracts";
+
 import type {BotItem} from "../../shared/contracts";
 import {CROP_VIEWFINDER, exportAvatar, prepareAvatarSource} from "../avatar-crop";
 import type {AvatarSource, CropView} from "../avatar-crop";
@@ -20,7 +22,7 @@ import NewBotDialog from "./NewBotDialog.vue";
 const props = defineProps<{
     model: BotSettingsModel;
     avatarSource: (bot: BotItem) => string | null;
-    reportWriteFailure: (subject: string, failure: {readonly reason: string; readonly uncertain?: boolean}) => void;
+    reportWriteFailure: (subject: string, failure: SettingsPageWriteFailure) => void;
     /** 解码选中的图片（`avatar-image.ts` 的 `loadAvatarSource`）；解不出时 null。 */
     loadImage: (file: Blob) => Promise<AvatarSource | null>;
     /** “人设与记忆”一组的两个动作；没有绑定作品的窗口（书房）里不传，这一组不画（bots.md 输出 18）。 */
@@ -40,7 +42,7 @@ const identity = ref<InstanceType<typeof BotIdentity> | null>(null);
 const rail = computed(() => props.model.bots.value.map((bot) => ({id: bot.id, name: bot.name, avatar: props.avatarSource(bot)})));
 const pickerOptions = computed(() => props.model.bots.value.map((bot) => ({value: bot.id, label: bot.name})));
 const error = computed(() => (props.model.failure.value === null ? null : failureText(props.model.failure.value, t)));
-const reportApproval = (_subject: string, failure: {readonly reason: string; readonly uncertain?: boolean}): void => props.reportWriteFailure(t("main.approvalSubject"), failure);
+const reportApproval = (_subject: string, failure: SettingsPageWriteFailure): void => props.reportWriteFailure(t("main.approvalSubject"), failure);
 
 // ---- 换头像：选文件、调整、导出 ----
 const fileInput = ref<HTMLInputElement | null>(null);

@@ -328,18 +328,25 @@
         0 10px 28px -6px color-mix(in srgb, var(--shadow-color) 24%, transparent);
 
     /*
-     * 工作台外壳是卡片（新应用 docs/specs/ui/workbench-shell.md 输出 38，t79 第七轮稿 K2）：部件是窗体底上的圆角卡片，
-     * 标题栏与状态栏直接落在窗体底上、不画线；卡片之间的缝本身就是边界，网格接缝不画；活动栏与侧栏相连处画一条短线。
-     * 卡片不带外框，浅色只靠一层很淡的投影，深色换成一圈淡外框（见暗色块）。不写这些变量的主题（macos）是平铺。
+     * 工作台外壳是窗体底上的几座岛（新应用 docs/specs/ui/workbench-shell.md 输出 38、50）：标题栏与状态栏直接落在窗体底上、不画线；岛之间的缝本身就是边界，
+     * 网格接缝不画；活动栏与侧栏相连处画一条短线。分层靠底色，岛只有一圈软边与一层很淡的投影。不写这些变量的主题（macos）是平铺。
+     * 岛与标题栏、状态栏之间不另留缝（`--shell-gap-block`）：那两条自己的高度里已经有留白。
+     * `--shell-card-shadow` 是别处当卡片用的投影（小说站），工作台的岛用 `--shell-island-shadow`。
      */
-    --shell-gap: 6px;
+    --shell-gap: 8px;
+    --shell-gap-block: 0px;
     --shell-ground: var(--bg-main);
     --shell-tool-surface: var(--bg-sidebar);
     --shell-card-radius: 12px;
     --shell-card-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
-    --shell-editor-shadow:
-        0 1px 2px color-mix(in srgb, var(--shadow-color) 8%, transparent),
-        0 6px 20px -8px color-mix(in srgb, var(--shadow-color) 11%, transparent);
+    --shell-island-line-width: 1px;
+    --shell-island-line: var(--border-color);
+    --shell-island-shadow:
+        0 0 0 var(--shell-island-line-width) var(--shell-island-line),
+        0 1px 3px color-mix(in srgb, var(--shadow-color) 12%, transparent);
+    /* 直接压在窗体底上的字：窗体底比岛深，亮色里次要的字也要深一档才够对比。 */
+    --shell-chrome-text: var(--text-secondary);
+    --shell-chrome-text-muted: var(--text-muted);
     --shell-chrome-surface: transparent;
     --shell-chrome-line: transparent;
     --shell-seam: transparent;
@@ -349,9 +356,16 @@
      * 悬停线同样缩进。2026-11-13 一节一张卡片时两节之间本来有缝，这条线设成过透明。
      */
     --shell-pane-divider: var(--divider);
-    --shell-pane-divider-inset: 10px;
-    /* 编辑器标签条：由 --bg-sidebar 与 --panel-surface 混出温和沉降，亮暗两态方向一致地沉于稿纸之下。 */
-    --editor-tabs-surface: color-mix(in srgb, var(--bg-sidebar) 65%, var(--panel-surface));
+    --shell-pane-divider-inset: 16px;
+    /*
+     * 编辑器标签栏露出岛的底色，标签是压在上面的一叠纸（docs/specs/workbench/editor.md 输出 75）：没选中的比岛深一点，悬停时往岛的亮色靠（暗色往纸靠），
+     * 按下往字色靠；选中的是正文那张纸（`--panel-surface`）。
+     */
+    --editor-tabs-surface: var(--bg-sidebar);
+    --editor-tab-sheet: var(--bg-subtle);
+    --editor-tab-sheet-hover: color-mix(in srgb, var(--editor-tab-sheet) 20%, var(--bg-sidebar));
+    --editor-tab-sheet-press: color-mix(in srgb, var(--editor-tab-sheet) 95%, var(--text-main));
+    --editor-tab-rim: color-mix(in srgb, var(--border-color) 98%, var(--text-main));
     /*
      * 拖动边界的悬停线（t83 第三轮稿 R3-1）：沿用缺省的 3px 强调色实线、不发光，自由端缩进 16px（缝加卡片圆角），
      * 正好不碰卡片的圆角，碰到另一条亮着的线的一端照旧连着。落点高亮比缺省深：卡片底色偏暖，12% 看不清。
@@ -430,11 +444,15 @@
  * 并且排在它后面。文件末尾那三个块就是这么写的，理由见那里。
  */
 :root[data-nb-theme="nbook"][data-nb-appearance="dark"] {
-    /* 暗色里侧栏卡片退入暗影，仅保留极轻发丝边；编辑区稿纸独享更清晰的柔和抬升投影 */
     --shell-card-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 6%, transparent);
-    --shell-editor-shadow:
-        0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent),
-        0 10px 28px -10px color-mix(in srgb, var(--shadow-color) 50%, transparent);
+    /* 暗色的窗体底已经很暗：投影要重才看得见；次要的字不用再提亮，淡一档仍够对比。 */
+    --shell-island-shadow:
+        0 0 0 var(--shell-island-line-width) var(--shell-island-line),
+        0 1px 3px color-mix(in srgb, var(--shadow-color) 40%, transparent);
+    --shell-chrome-text: var(--text-muted);
+    --shell-chrome-text-muted: color-mix(in srgb, var(--text-muted) 84%, var(--bg-main));
+    --editor-tab-sheet-hover: color-mix(in srgb, var(--editor-tab-sheet) 45%, var(--panel-surface));
+    --editor-tab-sheet-press: color-mix(in srgb, var(--editor-tab-sheet) 92%, var(--text-main));
     /* 浮层现在消费单独的 8px 纯 blur；完整的 14px 折射强档及其纯 blur fallback 只给大容器。
        暗色仍压暗而不是提亮，避免背后的颜色被一层灰板吞掉。 */
     --glass-bg: color-mix(in srgb, var(--bg-panel) 84%, transparent);
@@ -629,5 +647,9 @@
         --button-outline: var(--border-strong);
         --divider: var(--border-strong);
         --page-rule: var(--border-strong);
+        --shell-island-line: var(--text-muted);
+        --shell-join-divider: var(--text-muted);
+        --shell-pane-divider: var(--text-muted);
+        --editor-tab-rim: var(--text-muted);
     }
 }

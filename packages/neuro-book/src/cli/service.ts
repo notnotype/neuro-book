@@ -199,7 +199,7 @@ function unitFile(context: ServiceContext): UnitFile {
 
 function requireLinux(context: ServiceContext): void {
     if (context.platform === "linux") return;
-    throw new CliFailure("unsupported-platform", `nbook service 目前只支持 Linux（systemd 用户单元），当前平台是 ${context.platform}；在前台用 nbook start 运行`, 2, {platform: context.platform});
+    throw new CliFailure("unsupported-platform", {zh: `nbook service 目前只支持 Linux（systemd 用户单元），当前平台是 ${context.platform}；在前台用 nbook start 运行`, en: `nbook service only supports Linux (systemd user units), this is ${context.platform}; run nbook start in the foreground`}, 2, {platform: context.platform});
 }
 
 async function readUnit(path: string): Promise<string | null> {
@@ -219,8 +219,9 @@ async function missingFiles(content: string): Promise<string[]> {
 }
 
 function systemctlFailure(action: string, args: readonly string[], result: SystemctlResult): CliFailure {
-    const detail = (result.stderr.trim() || result.stdout.trim() || `退出码 ${String(result.exitCode)}`).split("\n").slice(0, 5).join("；");
-    return new CliFailure("service-failed", `${action}失败（systemctl --user ${args.join(" ")}）：${detail}`, 1, {command: `systemctl --user ${args.join(" ")}`, exitCode: result.exitCode, detail});
+    const said = (result.stderr.trim() || result.stdout.trim()).split("\n").slice(0, 5);
+    const detail = said.join("; ") || `exit code ${String(result.exitCode)}`;
+    return new CliFailure("service-failed", {zh: `${action}失败（systemctl --user ${args.join(" ")}）：${said.join("；") || `退出码 ${String(result.exitCode)}`}`, en: `systemctl --user ${args.join(" ")} failed: ${detail}`}, 1, {command: `systemctl --user ${args.join(" ")}`, exitCode: result.exitCode, detail});
 }
 
 async function mustSucceed(context: ServiceContext, action: string, args: readonly string[]): Promise<void> {
@@ -238,7 +239,7 @@ export async function installService(context: ServiceContext, options: {readonly
     // 否则它可能是用户改过的，或装自另一份 nbook，要 --yes 才覆盖。
     const existing = await readUnit(unit.path);
     if (existing !== null && existing !== content && !options.yes && (await missingFiles(existing)).length === 0) {
-        throw new CliFailure("confirmation-required", `已有单元 ${unit.path}，内容与这次要写的不同（可能是你改过的，或装自另一份 nbook）；确认覆盖后加 --yes`, 2, {unit: unit.name, path: unit.path});
+        throw new CliFailure("confirmation-required", {zh: `已有单元 ${unit.path}，内容与这次要写的不同（可能是你改过的，或装自另一份 nbook）；确认覆盖后加 --yes`, en: `The unit ${unit.path} exists with different content; add --yes to overwrite it`}, 2, {unit: unit.name, path: unit.path});
     }
 
     // 先写临时文件再改名：systemd 在写到一半时读到半份单元，会按残缺的 ExecStart 起服务。

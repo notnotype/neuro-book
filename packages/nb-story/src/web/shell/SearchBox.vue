@@ -70,7 +70,7 @@ function onKey(event: KeyboardEvent): void {
                 <template v-if="results.total.value !== null">共 {{ results.total.value }} 条（截至{{ book.atLabel.value }}）</template>
                 <template v-else-if="results.loading.value">正在搜……</template>
             </p>
-            <p v-if="results.error.value" class="text-[length:var(--text-sm)] text-[var(--status-danger)]">{{ results.error.value.message }}</p>
+            <p v-if="results.error.value" class="text-[length:var(--text-sm)] text-[var(--status-danger)]">{{ results.error.value.text }}</p>
             <section v-for="group in grouped" :key="group.kind" class="mb-2">
                 <h3 class="text-[length:var(--text-xs)] font-[var(--weight-strong)] text-[var(--text-secondary)]">{{ KIND[group.kind] }}</h3>
                 <button v-for="(item, index) in group.items" :key="index" type="button" class="search-item block w-full rounded px-1 py-0.5 text-left text-[length:var(--text-sm)]" @click="choose(item)">

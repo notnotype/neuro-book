@@ -48,7 +48,7 @@ async function paint(request: SceneRequest, now: number, signal: AbortSignal): P
     canvas.width = WIDTH;
     canvas.height = HEIGHT;
     const context = canvas.getContext("2d");
-    if (context === null) throw new Error("画布不可用");
+    if (context === null) throw new Error("2D canvas is not available");
     const gradient = context.createLinearGradient(0, 0, 0, HEIGHT);
     gradient.addColorStop(0, top);
     gradient.addColorStop(1, horizon);
@@ -57,8 +57,8 @@ async function paint(request: SceneRequest, now: number, signal: AbortSignal): P
     return new Promise<Blob>((resolve, reject) => {
         // 画布导出是异步的，期间被取消就不要再交结果。
         canvas.toBlob((blob) => {
-            if (signal.aborted) reject(new Error("已取消"));
-            else if (blob === null) reject(new Error("导出图片失败"));
+            if (signal.aborted) reject(new Error("Aborted"));
+            else if (blob === null) reject(new Error("Exporting the canvas to PNG failed"));
             else resolve(blob);
         }, "image/png");
     });

@@ -79,10 +79,10 @@ export function report(instance: {readonly url: string | null; readonly rpcUrl: 
 async function existing(instance: InstanceInfo, context: StartContext, options: StartOptions): Promise<boolean> {
     const fields = {pid: instance.pid, stateRoot: context.stateRoot};
     if (instance.kind === "development") {
-        throw new CliFailure("development-instance", `状态根 ${context.stateRoot} 正由开发服务使用（pid ${String(instance.pid)}），请用开发服务打开的页面`, 1, fields);
+        throw new CliFailure("development-instance", {zh: `状态根 ${context.stateRoot} 正由开发服务使用（pid ${String(instance.pid)}），请用开发服务打开的页面`, en: `The state root ${context.stateRoot} is used by the development server (pid ${String(instance.pid)}); use its page`}, 1, fields);
     }
     if (instance.version !== PRODUCT_VERSION) {
-        throw new CliFailure("version-mismatch", `运行中的是 NeuroBook ${instance.version}，已安装的是 ${PRODUCT_VERSION}：先停掉运行中的服务（pid ${String(instance.pid)}）再启动`, 1, {...fields, running: instance.version, installed: PRODUCT_VERSION});
+        throw new CliFailure("version-mismatch", {zh: `运行中的是 NeuroBook ${instance.version}，已安装的是 ${PRODUCT_VERSION}：先停掉运行中的服务（pid ${String(instance.pid)}）再启动`, en: `NeuroBook ${instance.version} is running, ${PRODUCT_VERSION} is installed; stop the running server (pid ${String(instance.pid)}) first`}, 1, {...fields, running: instance.version, installed: PRODUCT_VERSION});
     }
     if (instance.status !== "ready" || instance.url === null) return false;
     if (options.port !== undefined || options.rpcPort !== undefined) context.output.hint("已有实例在运行，忽略 --port 与 --rpc-port。");
@@ -106,11 +106,11 @@ export async function awaitFreeStateRoot<T>(context: StartContext, options: Star
     for (;;) {
         const found = await queryNeuroBook(context.stateRoot);
         if (found.state === "unresponsive") {
-            throw new CliFailure("instance-unresponsive", `状态根 ${context.stateRoot} 上已有实例，但它没有应答（被暂停或卡住）；结束它之后再启动`, 1, {stateRoot: context.stateRoot, detail: found.detail});
+            throw new CliFailure("instance-unresponsive", {zh: `状态根 ${context.stateRoot} 上已有实例，但它没有应答（被暂停或卡住）；结束它之后再启动`, en: `The instance on the state root ${context.stateRoot} does not respond (suspended or stuck); end it before starting`}, 1, {stateRoot: context.stateRoot, detail: found.detail});
         }
         if (found.state === "running") {
             if (options.restarted === true) {
-                throw new CliFailure("restart-claim-lost", `重启没有接上：状态根 ${context.stateRoot} 已被别的 NeuroBook（pid ${String(found.instance.pid)}）认领`, 1, {stateRoot: context.stateRoot, pid: found.instance.pid});
+                throw new CliFailure("restart-claim-lost", {zh: `重启没有接上：状态根 ${context.stateRoot} 已被别的 NeuroBook（pid ${String(found.instance.pid)}）认领`, en: `The restart was not taken over: the state root ${context.stateRoot} is claimed by another NeuroBook (pid ${String(found.instance.pid)})`}, 1, {stateRoot: context.stateRoot, pid: found.instance.pid});
             }
             if (await existing(found.instance, context, options)) return null;
             if (waitingFor?.status !== found.instance.status) {
@@ -123,8 +123,8 @@ export async function awaitFreeStateRoot<T>(context: StartContext, options: Star
             if (attempt !== "again") return attempt;
         }
         if (Date.now() > deadline) {
-            const what = waitingFor?.status === "stopping" ? "停止" : "启动";
-            throw new CliFailure("instance-busy", `状态根 ${context.stateRoot} 上的实例（pid ${String(waitingFor?.pid ?? "?")}）${String(WAIT_MS / 1000)} 秒内没有${what}完`, 1, {stateRoot: context.stateRoot});
+            const stopping = waitingFor?.status === "stopping";
+            throw new CliFailure("instance-busy", {zh: `状态根 ${context.stateRoot} 上的实例（pid ${String(waitingFor?.pid ?? "?")}）${String(WAIT_MS / 1000)} 秒内没有${stopping ? "停止" : "启动"}完`, en: `The instance on the state root ${context.stateRoot} (pid ${String(waitingFor?.pid ?? "?")}) did not finish ${stopping ? "stopping" : "starting"} within ${String(WAIT_MS / 1000)} s`}, 1, {stateRoot: context.stateRoot});
         }
         await Bun.sleep(POLL_MS);
     }

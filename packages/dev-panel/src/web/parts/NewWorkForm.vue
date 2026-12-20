@@ -2,7 +2,8 @@
 import {Button, Field, Input, Textarea, RadioGroup} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 import {SLUG_PATTERN} from "../../core/ids.js";
-import {controlCharProblem, titleProblem} from "../../core/text-rules.js";
+import {problemText} from "../../core/problem-text.js";
+import {controlCharProblem, titleProblem, type TextProblem} from "../../core/text-rules.js";
 import {WORK_FORM_FIELDS} from "../host/create-fields.js";
 import type {PreviewProblem} from "../host/types.js";
 
@@ -18,12 +19,13 @@ const STATUS_OPTIONS = [{value: "planned", label: "计划中"}, {value: "active"
 /** 本地的即时提示（同一份核心规则），服务端预览的问题按字段补上。 */
 const errors = computed(() => {
     const value = props.modelValue;
+    const reason = (problem: TextProblem | null) => (problem ? problemText(problem) : "");
     const found: Record<string, string> = {};
     if (value.slug !== "" && !SLUG_PATTERN.test(value.slug)) found.slug = "只能是小写字母、数字与连字符";
     if (value.taskSlug !== "" && !SLUG_PATTERN.test(value.taskSlug)) found.taskSlug = "只能是小写字母、数字与连字符";
-    if (value.title !== "") found.title = titleProblem(value.title) ?? "";
-    if (value.taskTitle !== "") found.taskTitle = titleProblem(value.taskTitle) ?? "";
-    if (value.goal !== "") found.goal = controlCharProblem(value.goal, true) ?? "";
+    if (value.title !== "") found.title = reason(titleProblem(value.title));
+    if (value.taskTitle !== "") found.taskTitle = reason(titleProblem(value.taskTitle));
+    if (value.goal !== "") found.goal = reason(controlCharProblem(value.goal, true));
     if (value.issue !== "" && !/^[1-9][0-9]*$/u.test(value.issue)) found.issue = "Issue 编号是正整数";
     // 只吸收表单里有的字段：预览本身失败（`preview`）只在预览区显示，不挡提交。
     for (const problem of props.problems) if (WORK_FORM_FIELDS.has(problem.field)) found[problem.field] ||= problem.message;

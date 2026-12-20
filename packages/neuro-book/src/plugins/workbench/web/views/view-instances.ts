@@ -2,6 +2,7 @@
  * 视图实例（docs/specs/workbench/views.md 输出 6 到 9）：第一次有效可见（或被列为待命，见 `standby`）才建实例、加载；声明不在了删实例；代际在工作台存活期内单调递增。摆在哪由内容层管，这里只管寿命与状态。
  */
 
+import {describeDiagnosticError} from "@notnotype/nb-runtime/diagnostics";
 import {computed, markRaw, reactive, watch, watchEffect} from "vue";
 import type {Component, ComputedRef, Reactive, Ref} from "vue";
 
@@ -130,7 +131,7 @@ export function useViewInstances(options: {
         // 等待期间又发起了新加载、交付被撤回、实例被删：这次结果作废。
         if (current === undefined || current.generation !== generation || current.status !== "loading") return;
         if (result.status === "stale") current.status = "waiting";
-        else if (result.status === "failed") Object.assign(current, {status: "load-failed", error: result.error instanceof Error ? result.error.message : String(result.error)});
+        else if (result.status === "failed") Object.assign(current, {status: "load-failed", error: describeDiagnosticError(result.error)});
         else {
             wantsHead.set(viewId, result.head === true);
             if (result.rail === undefined) wantsRail.delete(viewId);

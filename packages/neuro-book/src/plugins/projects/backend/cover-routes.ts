@@ -34,7 +34,7 @@ async function locate(sources: CoverRouteSources, id: string): Promise<Located> 
     const listed = await sources.projects.list();
     if (!listed.ok) return {ok: false, status: 500, code: "registry-invalid", detail: listed.detail};
     const project = listed.value.find((item) => item.id === id);
-    if (project === undefined) return {ok: false, status: 404, code: "unknown-project", detail: `没有登记 id 为 ${id} 的作品`};
+    if (project === undefined) return {ok: false, status: 404, code: "unknown-project", detail: `No project is registered with id ${id}`};
     const read = await sources.projects.readMetadata(id);
     if (!read.ok) return {ok: false, status: 409, code: read.reason, detail: read.detail};
     return {ok: true, path: project.path, cover: read.metadata.cover};
@@ -58,10 +58,10 @@ export function createCoverRoutes(sources: CoverRouteSources): Hono<{Bindings: H
     app.get("/cover/:id", async (c) => {
         const located = await locate(sources, c.req.param("id"));
         if (!located.ok) return failure(located);
-        if (located.cover === null) return Response.json({code: "no-cover", detail: "这部作品没有封面"}, {status: 404});
+        if (located.cover === null) return Response.json({code: "no-cover", detail: "This book has no cover"}, {status: 404});
         const file = join(located.path, located.cover);
         const version = await coverVersion(located.path, located.cover);
-        if (version === null) return Response.json({code: "no-cover", detail: `封面文件不在：${file}`}, {status: 404});
+        if (version === null) return Response.json({code: "no-cover", detail: `The cover file is missing: ${file}`}, {status: 404});
         const etag = `"${version}"`;
         if (c.req.header("if-none-match") === etag) return new Response(null, {status: 304, headers: {ETag: etag}});
         return new Response(Bun.file(file), {headers: {"Content-Type": coverContentType(located.cover) ?? "application/octet-stream", "ETag": etag, "Cache-Control": "private, max-age=0, must-revalidate"}});
@@ -70,7 +70,7 @@ export function createCoverRoutes(sources: CoverRouteSources): Hono<{Bindings: H
     // 请求体在接收时就限长：先整个解析再看 file.size，超大的请求体会整个读进内存。multipart 的边界与字段头另留 64 KiB。
     const uploadLimit = bodyLimit({
         maxSize: PROJECT_COVER_MAX_BYTES + 64 * 1024,
-        onError: (c) => c.json({code: "too-large", detail: `封面至多 ${String(PROJECT_COVER_MAX_BYTES)} 字节`}, 413),
+        onError: (c) => c.json({code: "too-large", detail: `A cover can have at most ${String(PROJECT_COVER_MAX_BYTES)} bytes`}, 413),
     });
 
     app.put("/cover/:id", uploadLimit, async (c) => {
@@ -80,14 +80,14 @@ export function createCoverRoutes(sources: CoverRouteSources): Hono<{Bindings: H
         try {
             form = await c.req.formData();
         } catch (error) {
-            return Response.json({code: "invalid-upload", detail: `不是 multipart 表单：${error instanceof Error ? error.message : String(error)}`}, {status: 400});
+            return Response.json({code: "invalid-upload", detail: `Not a multipart form: ${error instanceof Error ? error.message : String(error)}`}, {status: 400});
         }
         const file = form.get("file");
-        if (!(file instanceof File)) return Response.json({code: "invalid-upload", detail: "表单里没有 file 字段"}, {status: 400});
-        if (file.size > PROJECT_COVER_MAX_BYTES) return Response.json({code: "too-large", detail: `封面至多 ${String(PROJECT_COVER_MAX_BYTES)} 字节，收到 ${String(file.size)}`}, {status: 413});
+        if (!(file instanceof File)) return Response.json({code: "invalid-upload", detail: "The form has no file field"}, {status: 400});
+        if (file.size > PROJECT_COVER_MAX_BYTES) return Response.json({code: "too-large", detail: `A cover can have at most ${String(PROJECT_COVER_MAX_BYTES)} bytes, received ${String(file.size)}`}, {status: 413});
         const bytes = new Uint8Array(await file.arrayBuffer());
         const type = sniffCoverType(bytes);
-        if (type === null) return Response.json({code: "unsupported-type", detail: "只收 PNG、JPEG 或 WebP"}, {status: 415});
+        if (type === null) return Response.json({code: "unsupported-type", detail: "Only PNG, JPEG and WebP are accepted"}, {status: 415});
         const name = coverFileName(type);
         const target = join(located.path, name);
         const stamp = `${String(process.pid)}-${String(Date.now())}`;
@@ -114,7 +114,7 @@ export function createCoverRoutes(sources: CoverRouteSources): Hono<{Bindings: H
         } catch (error) {
             await unlink(temporary).catch(() => undefined);
             await restore();
-            return Response.json({code: "write-failed", detail: `写不进 ${target}：${error instanceof Error ? error.message : String(error)}`}, {status: 500});
+            return Response.json({code: "write-failed", detail: `Could not write ${target}: ${error instanceof Error ? error.message : String(error)}`}, {status: 500});
         }
         const updated = await sources.projects.updateMetadata(c.req.param("id"), {cover: name});
         if (!updated.ok) {

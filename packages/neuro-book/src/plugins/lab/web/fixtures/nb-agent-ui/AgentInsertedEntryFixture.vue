@@ -12,5 +12,8 @@ const services = labAgentServices();
 </script>
 
 <template>
-    <AgentInsertedEntry data-lab-subject class="w-full" v-bind="subject.bindings.value" :services="services" />
+    <!-- 悬停底色左右各伸出 4px，消息流的留白接着它。 -->
+    <div class="w-full px-2">
+        <AgentInsertedEntry data-lab-subject class="w-full" v-bind="subject.bindings.value" :services="services" />
+    </div>
 </template>

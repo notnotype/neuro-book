@@ -540,7 +540,7 @@ test.describe("产品页：拖放", () => {
         await dropAt(page, tab(page, D), await inLeaf(page, alpha, {x: 0.5, y: 0.9}));
         await expect.poll(() => regionOf(page, D)).toBe("sidebar");
         await fold(page, alpha).click();
-        await expect.poll(async () => (await leaf(page, alpha).boundingBox())!.height).toBe(32);
+        await expect.poll(async () => (await leaf(page, alpha).boundingBox())!.height).toBe(46);
         // 往区域里放视图只新建分节，不并进已有的分节（输出 40）：乙在甲的前面成一节，甲还是收着的。
         await dropAt(page, entry(page, B), await centerOf(head(page, alpha)));
         await expect.poll(() => regionOf(page, B)).toBe("sidebar");
@@ -740,9 +740,9 @@ test.describe("产品页：拖放", () => {
         await expect(frame(page, alpha, "set-panel-collapsed")).toHaveCount(0);
         // 点标题收成标题行，再点标题展开（输出 20）：标题行是开关。
         await fold(page, alpha).click();
-        await expect.poll(async () => (await leaf(page, alpha).boundingBox())!.height).toBe(32);
+        await expect.poll(async () => (await leaf(page, alpha).boundingBox())!.height).toBe(46);
         await tab(page, A).click();
-        await expect.poll(async () => (await leaf(page, alpha).boundingBox())!.height).toBeGreaterThan(32);
+        await expect.poll(async () => (await leaf(page, alpha).boundingBox())!.height).toBeGreaterThan(46);
     });
 
     test("一列全部收起时垫底那一节下面的卡片底不是停靠的落点：和收起的分节下面原来那片空白一样，反馈是浮动打开，取消不写；它的标题行照旧是落点（输出 11、25 第 7 行）", async ({page}) => {

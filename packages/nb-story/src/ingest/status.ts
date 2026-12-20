@@ -13,6 +13,7 @@
 import {readdir} from "node:fs/promises";
 import {join} from "node:path";
 
+import {problem} from "../contract/problems";
 import {featuresOf, type BookFeatures} from "../core/dataset";
 import {StoryError, systemErrorCode} from "../core/errors";
 import {isValidBookId, type Library} from "../core/library";
@@ -131,7 +132,7 @@ function chapterTimes(activity: ActivityLine[], spans: Map<string, {start: numbe
 
 /** 一个书 id 的进度；没有抽取记录时为 null。 */
 export async function ingestStatus(library: Library, id: string): Promise<IngestStatus | null> {
-    if (!isValidBookId(id)) throw new StoryError("invalid_params", `书 id 只能用小写字母、数字与短横线：${id}`);
+    if (!isValidBookId(id)) throw new StoryError(problem("book-id-invalid", {book: id}));
     const store = new IngestStore(library, id);
     const source = await store.readSource();
     if (!source) return null;

@@ -20,6 +20,7 @@ import {editorText} from "../shared/text";
 import type {EditorArea} from "./area";
 import type {LanguageRegistry} from "./code/languages";
 import {CHANGE_LANGUAGE_COMMAND, SAVE_ALL_COMMAND} from "./commands";
+import {saveProblemLine} from "./documents/save-outcome";
 import type {TextDocument} from "./documents/store";
 import {editorState, needsSaving} from "./state";
 
@@ -115,7 +116,7 @@ export function editorStatusItems(area: Readonly<ShallowRef<EditorArea | null>>,
             tooltip: () => {
                 const documents = unsaved();
                 const lines = [
-                    ...failures().map((document) => text.t(editorText("status.failed", {path: shown(document.target.value.path), reason: document.saveProblem.value?.detail ?? ""}))),
+                    ...failures().map((document) => saveProblemLine(text, shown(document.target.value.path), document.saveProblem.value?.code ?? "")),
                     ...(documents.some((document) => document.saving.value) ? [text.t(editorText("status.saving"))] : []),
                     ...documents.slice(0, LISTED).map((document) => shown(document.target.value.path)),
                     ...(documents.length > LISTED ? [text.t(editorText("status.more", {count: documents.length - LISTED}))] : []),

@@ -16,7 +16,9 @@ import {isReleaseBuild, legalDocuments} from "./build/legal-docs";
 export default defineConfig(({command, isPreview}) => ({
     root: resolve(import.meta.dirname, "src"),
     base: "/",
-    plugins: [legalDocuments({root: resolve(import.meta.dirname, "src", "legal"), release: isReleaseBuild(process.env)}), vue(), tailwindcss()],
+    // 站点、nb-ui、外壳包与 reka-ui 的组件都是组合式写法：关掉选项式支持，Vue 运行时少约 1.5 KB（gzip），入口块才在 `tests/build.test.ts` 的上限内。
+    // 引入用 `data`、`methods`、`computed` 选项写的组件时，它的这些选项会被静默忽略，要先改回来。
+    plugins: [legalDocuments({root: resolve(import.meta.dirname, "src", "legal"), release: isReleaseBuild(process.env)}), vue({features: {optionsAPI: false}}), tailwindcss()],
     server: command === "serve" && isPreview !== true ? {proxy: devApiProxy(process.env)} : {},
     build: {
         outDir: resolve(import.meta.dirname, "dist"),

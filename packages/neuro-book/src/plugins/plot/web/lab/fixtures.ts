@@ -9,6 +9,8 @@ import type GoalGroup from "nbook/plugins/plot/web/components/GoalGroup.vue";
 import type {AuthorAttitude, AuthorGoal} from "nbook/plugins/plot/core/author/goals";
 import type ReadFailure from "nbook/plugins/plot/web/components/ReadFailure.vue";
 
+import {beatFixtures} from "./beats.scenes";
+
 const name = (text: string, type = "人物") => ({name: text, type});
 const names = {
     xia: name("星瑕"), jin: name("星瑾"), hui: name("彗"), parents: name("父母"), sprite: name("魔法精灵（名字未定）"),
@@ -84,4 +86,5 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => (await import("./ReadFailureFixture.vue")).default,
     }),
+    ...beatFixtures,
 ];

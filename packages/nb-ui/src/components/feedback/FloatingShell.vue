@@ -282,8 +282,8 @@ const shellStyle = computed<CSSProperties>(() => {
             right: `${String(inset)}px`,
             bottom: `${String(inset)}px`,
             left: "auto",
-            width: `min(${String(dockW)}px, calc(100vw - ${String(inset * 2)}px))`,
-            height: `calc(100vh - ${String(top + inset)}px)`,
+            width: `min(${String(dockW)}px, calc(100% - ${String(inset * 2)}px))`,
+            height: `calc(100% - ${String(top + inset)}px)`,
         };
     }
 
@@ -291,10 +291,12 @@ const shellStyle = computed<CSSProperties>(() => {
     const widthValue = toCssLength(props.width);
     const heightValue = toCssLength(props.height);
     const pos = activePosition.value;
+    // 百分比按固定定位的包含块算（平时就是视口）；没拖过时右边留的是 `floatRight`，不是安全边距，左边才不会贴边。
+    const sides = margin + (pos === null ? Math.max(margin, props.floatRight) : margin);
 
     return {
         ...base,
-        ...(widthValue ? {width: `min(${widthValue}, calc(100vw - ${String(margin * 2)}px))`} : {}),
+        ...(widthValue ? {width: `min(${widthValue}, calc(100% - ${String(sides)}px))`} : {}),
         ...(heightValue ? {height: heightValue} : {}),
         ...(pos !== null
             ? {left: `${String(pos.x)}px`, top: `${String(pos.y)}px`, right: "auto", bottom: "auto"}

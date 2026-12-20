@@ -304,5 +304,5 @@ export function wireMismatch(value: unknown): RejectFrame | null {
     if (type !== "hello" || typeof wire !== "number" || !Number.isInteger(wire) || wire === WIRE_PROTOCOL_VERSION) {
         return null;
     }
-    return {type: "reject", reason: "wire-version", message: `wire 协议版本 ${String(wire)} 与本端 ${String(WIRE_PROTOCOL_VERSION)} 不兼容`};
+    return {type: "reject", reason: "wire-version", message: `Wire protocol ${String(wire)} is not compatible with ${String(WIRE_PROTOCOL_VERSION)} on this side`};
 }

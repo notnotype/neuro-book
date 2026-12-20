@@ -19,7 +19,7 @@ import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 import {choosePickedProfile, endpointControl, newAgentSession, openConversationAt, sendMessage, sessionIdsIn} from "./agent-chat";
 import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
-import {collapseAllButton, collapseSection, expandRow, explorerRow, sectionTitle, viewTree} from "./support/explorer";
+import {collapseAllButton, collapseSection, expandRow, explorerRow, sectionTitle, viewTree, widenSidebar} from "./support/explorer";
 import type {SeededSession} from "./support/seed-sessions";
 import {sessionMark, sessionRow, sessionSearch, sessionsAction, sessionsButton, sessionsEmpty, sessionsError, sessionsFooter, sessionsView, setSessionLog, setSessionScope, shownSessions, WHEEL_TO_END, wheelSessions} from "./support/sessions-view";
 
@@ -60,6 +60,7 @@ async function openBook(page: Page, url: string): Promise<void> {
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(viewTree(page, "files")).toBeVisible();
     await expect(sessionsView(page)).toHaveAttribute("data-session-scope", /^(open|all)$/u);
+    await widenSidebar(page);
 }
 
 /** 打开作品，并保证这一页是在“开着的”下载入的：上一例留下“全部”时切回来再重新载入，分批从没取过开始。 */

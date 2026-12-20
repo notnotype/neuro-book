@@ -13,8 +13,11 @@
  */
 
 import type {ViewContext} from "@notnotype/nb-plugin-sdk/workbench";
-import {Button} from "@notnotype/nb-plugin-sdk/components";
+import {Button, Collapsible} from "@notnotype/nb-plugin-sdk/components";
+import {useText} from "@notnotype/nb-plugin-sdk/text/browser";
 
+import {text} from "../shared/contracts";
+import {problemText} from "./failure-text";
 import {formatRemaining} from "./focus-store";
 import type {FocusStore} from "./focus-store";
 
@@ -23,6 +26,8 @@ const props = defineProps<{
     store: FocusStore;
 }>();
 
+// 把文字引用翻成当前界面语言；在模板里调用，切换语言时组件跟着重画。
+const port = useText();
 </script>
 
 <template>
@@ -42,7 +47,16 @@ const props = defineProps<{
                 今天完成 {{ props.store.view.value.completed }} 次，共 {{ props.store.view.value.minutes }} 分钟
             </p>
         </template>
-        <p v-if="props.store.view.value.problem !== null" class="focus-panel__problem" role="alert">{{ props.store.view.value.problem }}</p>
+        <!-- 失败：句子按码取自己的目录，服务端给的原文收在“详情”里（`failure-text.ts`）。 -->
+        <template v-if="props.store.view.value.problem !== null">
+            <p class="focus-panel__problem" role="alert">{{ port.t(problemText(props.store.view.value.problem.code)) }}</p>
+            <Collapsible v-if="props.store.view.value.problem.detail !== null" data-focus-problem-detail>
+                <template #trigger>
+                    <Button variant="ghost" size="sm">{{ port.t(text("problem.detail")) }}</Button>
+                </template>
+                <p class="focus-panel__detail">{{ props.store.view.value.problem.detail }}</p>
+            </Collapsible>
+        </template>
         <!-- 同步断了：数据可能是旧的，给一个重新订阅的入口。 -->
         <div v-if="!props.store.view.value.synced && props.store.view.value.problem !== null" class="focus-panel__actions">
             <Button variant="secondary" data-focus-resync @click="props.store.connect()">重新同步</Button>
@@ -87,6 +101,14 @@ const props = defineProps<{
     margin: 0;
     font-size: var(--text-sm);
     color: var(--status-danger);
+}
+
+.focus-panel__detail {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
 }
 
 /* 只给读屏：看得见的变化已经在上面画了。 */

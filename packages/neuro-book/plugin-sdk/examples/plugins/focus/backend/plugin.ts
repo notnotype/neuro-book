@@ -103,7 +103,7 @@ export const focusBackendPlugin = plugin.definition([
             const clock: RuntimeClock = context.services.require(hostClockKey);
             const opened = await storage.open(focusRecord);
             // 打不开记录（例如存储坏了）：激活失败，原因进诊断；插件页显示这个入口激活失败。
-            if (!opened.ok) throw new Error(`打不开专注记录：${opened.code}`);
+            if (!opened.ok) throw new Error(`Cannot open the focus record: ${opened.code}`);
             const handle: RecordHandle<FocusRecord> = opened.handle;
             /** 订阅中的推送口；`pushed` 记它是否已经收到过写入的推送（见下面 `changed` 的首推）。 */
             const sinks = new Set<{readonly sink: RemoteSink<Today>; pushed: boolean}>();
@@ -185,7 +185,7 @@ export const focusBackendPlugin = plugin.definition([
                                     const current = await update(() => null);
                                     if (!current.ok) {
                                         sinks.delete(watcher);
-                                        throw new Error(`读不了专注记录：${current.detail.code}：${current.detail.detail}`);
+                                        throw new Error(`Cannot read the focus record: ${current.detail.code}: ${current.detail.detail}`);
                                     }
                                     if (!watcher.pushed) sink.next(current.value);
                                 },

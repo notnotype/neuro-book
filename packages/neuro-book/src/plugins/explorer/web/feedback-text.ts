@@ -1,13 +1,14 @@
 /**
- * 结果区与内联输入的文字：把控制器给出的失败码、动作与逐项结果换成当前显示语言的说明。常见的失败码换成可读的原因，
- * 不认识的原样带上服务端的说明。文字经翻译端口解析（`TextResolver`），在渲染期调用才随语言切换更新。
+ * 结果区与内联输入的文字：把控制器给出的失败码、动作与逐项结果换成当前显示语言的说明。文字经翻译端口解析（`TextResolver`），在
+ * 渲染期调用才随语言切换更新。服务端的说明不进这些文字，由 `noticeDetail`、`reportDetail` 交给“详情”。
  */
 
 import type {TextResolver} from "nbook/shared/localized-text";
+import {filesFailureText} from "nbook/web/files-failure-text";
 
 import {explorerText} from "../shared/text";
 import type {ExplorerTextKey} from "../shared/text";
-import type {ActionName, NameError, Notice, ReportResult, UnavailableReason} from "./controller";
+import type {ActionName, NameError, Notice, OperationReport, ReportResult, UnavailableReason} from "./controller";
 
 const ACTIONS: Readonly<Record<ActionName, ExplorerTextKey>> = {
     "create": "actions.create",
@@ -24,23 +25,32 @@ const ACTIONS: Readonly<Record<ActionName, ExplorerTextKey>> = {
     "move": "actions.move",
 };
 
-const CODES: Readonly<Record<string, ExplorerTextKey>> = {
+/** 在这里能说得比文件服务的通用文字更具体的码；其余用通用的。 */
+const CODES = {
     "conflict": "reasons.conflict",
-    "source-changed": "reasons.source-changed",
-    "permission-denied": "reasons.permission-denied",
-    "busy": "reasons.busy",
-    "not-found": "reasons.not-found",
     "unknown-outcome": "reasons.unknown-outcome",
     "document-unsettled": "reasons.document-unsettled",
-};
+} as const satisfies Readonly<Record<string, ExplorerTextKey>>;
 
 export function actionText(text: TextResolver, action: ActionName): string {
     return text.t(explorerText(ACTIONS[action]));
 }
 
-export function reasonText(text: TextResolver, code: string, detail: string): string {
-    const known = CODES[code];
-    return known === undefined ? `${code}：${detail}` : text.t(explorerText(known));
+export function reasonText(text: TextResolver, code: string): string {
+    return text.t(Object.hasOwn(CODES, code) ? explorerText(CODES[code as keyof typeof CODES]) : filesFailureText(code));
+}
+
+const detailLine = (address: string, code: string, detail: string): string => `${address}: ${code}${detail === "" ? "" : `: ${detail}`}`;
+
+/** 一条提示的诊断原文；主文案已经说全的为 null。 */
+export function noticeDetail(notice: Notice): string | null {
+    return notice.kind === "failed" ? detailLine(notice.address, notice.code, notice.detail) : null;
+}
+
+/** 一批里失败各项的诊断原文，一项一行；没有失败的为 null。 */
+export function reportDetail(report: OperationReport): string | null {
+    const lines = report.items.flatMap((item) => (item.result.status === "failed" ? [detailLine(item.address, item.result.code, item.result.detail)] : []));
+    return lines.length === 0 ? null : lines.join("\n");
 }
 
 export function noticeText(text: TextResolver, notice: Notice): string {
@@ -50,7 +60,7 @@ export function noticeText(text: TextResolver, notice: Notice): string {
         case "open-failed":
             return text.t(explorerText("feedback.notice.openFailed", {address: notice.address, reason: text.t(notice.reason)}));
         case "failed":
-            return text.t(explorerText("feedback.notice.failed", {action: actionText(text, notice.action), address: notice.address, reason: reasonText(text, notice.code, notice.detail)}));
+            return text.t(explorerText("feedback.notice.failed", {action: actionText(text, notice.action), address: notice.address, reason: notice.reason === undefined ? reasonText(text, notice.code) : text.t(notice.reason)}));
         case "manifest":
             return notice.issues.map((issue) => text.t(explorerText("feedback.manifestNotUpdated", {action: actionText(text, notice.action), path: issue.path, reason: issue.detail}))).join("\n");
     }
@@ -65,7 +75,7 @@ export function nameErrorText(text: TextResolver, error: NameError): string {
         case "conflict":
             return text.t(explorerText("reasons.conflict"));
         case "failed":
-            return error.detail;
+            return reasonText(text, error.failure);
         case "unsettled":
             return text.t(explorerText("nameErrors.unsettled", {documents: error.detail}));
     }
@@ -78,7 +88,7 @@ export function itemText(text: TextResolver, result: ReportResult): string {
         case "done":
             return text.t(explorerText("feedback.item.done"));
         case "failed":
-            return text.t(explorerText("feedback.item.failed", {reason: reasonText(text, result.code, result.detail)}));
+            return text.t(explorerText("feedback.item.failed", {reason: reasonText(text, result.code)}));
         case "skipped":
             return text.t(explorerText("feedback.item.skipped"));
         case "not-run":

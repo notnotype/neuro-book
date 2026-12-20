@@ -8,6 +8,8 @@ import {Value} from "typebox/value";
 import {isJson} from "nbook/shared/settings";
 import type {SettingDeclaration, SettingLayer, SettingSource, SettingsFailure, WrittenSettingDeclaration} from "nbook/shared/settings";
 
+import type {LAYER_TEXT_PROBLEMS} from "./layer-text-problems";
+
 /** 拥有者进程的启动标识加进程内单调递增的序号；只有启动标识相同的两个修订号可以比较先后。 */
 export interface Revision {
     readonly boot: string;
@@ -59,7 +61,13 @@ export type LayerTextRead =
 /** 整份写：成功带回新的修订号与写后的层快照。 */
 export type LayerTextWrite =
     | {readonly ok: true; readonly revision: string; readonly snapshot: LayerSnapshot}
-    | {readonly ok: false; readonly code: SettingsFailure; readonly detail: string; readonly position?: LayerTextPosition};
+    | {readonly ok: false; readonly code: SettingsFailure; readonly detail: string; readonly problem?: LayerTextProblem; readonly position?: LayerTextPosition};
+
+/** `key`：`duplicate-key` 时是重复的键名。 */
+export interface LayerTextProblem {
+    readonly code: (typeof LAYER_TEXT_PROBLEMS)[number];
+    readonly key?: string;
+}
 
 export interface LayerProblem {
     readonly key: string;
@@ -70,8 +78,8 @@ export interface LayerProblem {
 export type LayerContent =
     | {readonly status: "ok"; readonly values: Readonly<Record<string, unknown>>; readonly problems: ReadonlyArray<LayerProblem>}
     /**
-     * 文件当前无效：`values` 与 `problems` 是上一份有效内容的（启动时即无效则为空），写入一律拒绝。`reason` 是不含位置的
-     * 原因，`position` 是出错处（configuration.md 输出 5）；文件读不出来这类没有语法位置的无效，两者都缺省，窗口只能
+     * 文件当前无效：`values` 与 `problems` 是上一份有效内容的（启动时即无效则为空），写入一律拒绝。`detail` 是英文诊断，`problem` 是
+     * 原因的码，`position` 是出错处（configuration.md 输出 5）；文件读不出来这类没有语法位置的无效，两者都缺省，窗口只能
      * 打开文件、不定位。
      */
     | {
@@ -79,7 +87,7 @@ export type LayerContent =
           readonly values: Readonly<Record<string, unknown>>;
           readonly problems: ReadonlyArray<LayerProblem>;
           readonly detail: string;
-          readonly reason?: string;
+          readonly problem?: LayerTextProblem;
           readonly position?: LayerTextPosition;
       };
 
@@ -109,7 +117,7 @@ export function sameContent(left: LayerContent, right: LayerContent): boolean {
 function contentOf(snapshot: LayerContent): unknown {
     return snapshot.status === "ok"
         ? {status: "ok", values: snapshot.values, problems: snapshot.problems}
-        : {status: "invalid", values: snapshot.values, problems: snapshot.problems, detail: snapshot.detail, reason: snapshot.reason, position: snapshot.position};
+        : {status: "invalid", values: snapshot.values, problems: snapshot.problems, detail: snapshot.detail, problem: snapshot.problem, position: snapshot.position};
 }
 
 /** 键按码元顺序排列的 JSON 文本；值只来自 JSON 文本或已校验的 JSON 值。 */

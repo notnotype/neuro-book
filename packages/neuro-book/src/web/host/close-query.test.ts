@@ -218,7 +218,7 @@ describe("关闭前询问：页面一侧", () => {
         w.shell({type: "close-query", generation: 1, reason: "window"});
         await waitUntil("回答", () => answered(w));
         expect(answered(w)?.type === "close-answer" && answered(w)).toMatchObject({answer: "allow"});
-        expect(w.prompts).toEqual([{kind: "participant-failed", reason: "检查坏了"}]);
+        expect(w.prompts).toEqual([{kind: "participant-failed", detail: "Error: 检查坏了"}]);
         expect(calls).toEqual(["test.broken:window", "test.second:window"]);
         expect(w.reports.map((report) => report.event)).toContain("browser-host.close.participant-failed");
 

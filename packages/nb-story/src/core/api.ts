@@ -9,6 +9,7 @@
 import type {TSchema} from "typebox";
 import {Compile} from "typebox/compile";
 
+import {failureBody, problem, type FailureBody} from "../contract/problems";
 import {STORY_METHODS} from "../contract/contract";
 import type {StoryMethod, StoryParams, StoryResult} from "../contract/contract";
 import {openBookIndex} from "./book-index";
@@ -42,7 +43,10 @@ import {tierExplain} from "./queries/tiers";
 import {timeline} from "./queries/timeline";
 import {unextractedTail} from "./unextracted";
 
-export type StoryOutcome<M extends StoryMethod> = {ok: true; value: StoryResult<M>} | {ok: false; error: {code: StoryErrorCode; message: string; candidates?: EntityCandidate[]}};
+/** 失败过进程边界时的样子：`message` 是英文诊断，给用户的文字用 `failureText` 取。 */
+export type StoryFailure = FailureBody<StoryErrorCode> & {candidates?: EntityCandidate[]};
+
+export type StoryOutcome<M extends StoryMethod> = {ok: true; value: StoryResult<M>} | {ok: false; error: StoryFailure};
 
 export interface StoryApi {
     readonly library: Library;
@@ -126,7 +130,7 @@ export function resolveEntity(view: BookView, text: string, grouping: Grouping =
     const reader = grouping;
     const byId = reader.nodeOf.get(text);
     if (byId !== undefined) return byId;
-    if (view.index.entityById.has(text)) throw new StoryError("entity_not_found", `对象 ${text} 在这个阅读位置还没出现`);
+    if (view.index.entityById.has(text)) throw new StoryError(problem("entity-not-yet", {entity: text}));
     const query = text.trim();
     const nodes = new Set<string>();
     for (const entity of view.entities) {
@@ -134,12 +138,12 @@ export function resolveEntity(view: BookView, text: string, grouping: Grouping =
     }
     for (const [node, label] of reader.labels) if (label === query) nodes.add(node);
     if (nodes.size === 1) return [...nodes][0]!;
-    if (nodes.size === 0) throw new StoryError("entity_not_found", `这个阅读位置没有叫“${query}”的对象`);
+    if (nodes.size === 0) throw new StoryError(problem("entity-unknown", {entity: query}));
     const candidates = [...nodes].sort().map(node => {
         const entity = view.entity(node)!;
         return {id: node, label: reader.labels.get(node)!, note: entity.label};
     });
-    throw new StoryError("entity_ambiguous", `“${query}”对应 ${candidates.length} 个对象，请改用 id：${candidates.map(item => `${item.id}（${item.label}）`).join("、")}`, {candidates});
+    throw new StoryError(problem("entity-ambiguous", {entity: query, candidates: candidates.map(item => `${item.id}（${item.label}）`)}), {candidates});
 }
 
 /** 这一代已提交的各章，按章号排好。 */
@@ -158,7 +162,7 @@ export function createStoryApi(options: {library?: Library | string} = {}): Stor
         } catch (error) {
             // 带着合法旧游标来、书却已删除：按游标失效报（F10），调用方从第一页重来即可。
             if (cursor !== undefined && error instanceof StoryError && error.code === "book_not_found" && decodeCursor(cursor) !== null) {
-                throw new StoryError("cursor_invalid", "分页游标对应的书已删除，请从第一页重新取", {cause: error});
+                throw new StoryError(problem("cursor-book-removed"), {cause: error});
             }
             throw error;
         }
@@ -184,7 +188,7 @@ export function createStoryApi(options: {library?: Library | string} = {}): Stor
             const node = resolveEntity(view, perspective);
             const members = grouping.members.get(node) ?? [];
             if (!view.knowledge.some(item => members.includes(item.who))) {
-                throw new StoryError("invalid_params", `${grouping.labels.get(node)} 在这个阅读位置还没有知情记录，不能作视角`);
+                throw new StoryError(problem("perspective-without-knowledge", {entity: grouping.labels.get(node) ?? node}));
             }
             grouping = characterGrouping(view, node);
         }
@@ -240,17 +244,17 @@ export function createStoryApi(options: {library?: Library | string} = {}): Stor
     /** 按合同校验参数 → 执行 → 按合同校验结果；业务失败转成 StoryOutcome。 */
     async function checked<M extends StoryMethod>(method: M, params: unknown, run: (params: Record<string, unknown>) => Promise<unknown> | unknown): Promise<StoryOutcome<M>> {
         try {
-            if (!isMethod(method)) throw new StoryError("invalid_params", `没有方法 ${String(method)}`);
+            if (!isMethod(method)) throw new StoryError(problem("method-unknown", {method: String(method)}));
             const spec = STORY_METHODS[method];
             const invalid = schemaProblems(spec.input, params);
-            if (invalid) throw new StoryError("invalid_params", `参数不符合 ${method} 的 schema：${invalid}`);
+            if (invalid) throw new StoryError(problem("params-invalid", {method, detail: invalid}));
             const value = await run(params as Record<string, unknown>);
             const broken = schemaProblems(spec.output, value);
             if (broken) throw new Error(`${method} 的结果不符合合同：${broken}`);
             return {ok: true, value: value as StoryResult<M>};
         } catch (error) {
             if (!(error instanceof StoryError)) throw error;
-            return {ok: false, error: {code: error.code, message: error.message, ...(error.candidates ? {candidates: error.candidates} : {})}};
+            return {ok: false, error: {...failureBody(error), ...(error.candidates ? {candidates: error.candidates} : {})}};
         }
     }
 
@@ -266,7 +270,7 @@ export function createStoryApi(options: {library?: Library | string} = {}): Stor
                 unextracted: () => unextractedTail(library, index.meta.id, committedSources(index)),
                 call: (method, params) =>
                     checked(method, params, async input => {
-                        if (!BOOK_HANDLERS[method]) throw new StoryError("invalid_params", `${method} 不是书级方法`);
+                        if (!BOOK_HANDLERS[method]) throw new StoryError(problem("method-not-of-book", {method}));
                         return withTail(index, method, queryIndex(index, method, input));
                     }),
             };

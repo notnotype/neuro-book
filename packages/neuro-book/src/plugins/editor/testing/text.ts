@@ -2,6 +2,7 @@
 
 import type {TextPort} from "@notnotype/nb-ui/text-port";
 
+import {filesCatalogs} from "nbook/plugins/files/web/text";
 import type {DisplayLocale, DisplayText} from "nbook/shared/localized-text";
 import {testTextPort} from "nbook/shared/testing/text-port";
 
@@ -12,7 +13,7 @@ const ports = new Map<DisplayLocale, TextPort>();
 export function editorTestText(locale: DisplayLocale = "zh-CN"): TextPort {
     let port = ports.get(locale);
     if (port === undefined) {
-        port = testTextPort(locale, {"nbook.editor": editorCatalogs});
+        port = testTextPort(locale, {"nbook.editor": editorCatalogs, "nbook.files": filesCatalogs});
         ports.set(locale, port);
     }
     return port;

@@ -30,7 +30,7 @@ export function statusLinePage(component: Component, deps: {
         setup: (props) => {
             const reportIfFailed = (result: SettingWriteResult): void => {
                 if (result.ok) return;
-                props.context.reportWriteFailure(deps.text.t(agentText("statusLine.notSaved")), {reason: settingsFailureText(result.code, result.detail, deps.text), uncertain: result.code === "unknown-outcome"});
+                props.context.reportWriteFailure(deps.text.t(agentText("statusLine.notSaved")), {reason: settingsFailureText(result.code, deps.text), detail: result.detail, uncertain: result.code === "unknown-outcome"});
             };
             return () => h(component, {
                 pluginItems: deps.items.items.value,

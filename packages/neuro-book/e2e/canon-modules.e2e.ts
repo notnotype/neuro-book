@@ -206,7 +206,8 @@ test("关系：一行一个对象，对象名是链接，点“星瑾”打开�
     await expect(elementsOf(list)).toHaveCount(3);
     await list.locator("[data-list-add]").click();
     const dialog = page.getByRole("dialog");
-    const picker = dialog.getByRole("combobox");
+    // 关系的“起因”也是选条目的框，按名字取。
+    const picker = dialog.getByRole("combobox", {name: "指向的条目"});
     await picker.fill("父母");
     await page.getByRole("option", {name: /^父母/u}).click();
     await dialog.getByRole("textbox", {name: "关系"}).fill("生身父母");
@@ -320,7 +321,7 @@ async function createPerson(page: Page, project: string, name: string, template:
     await expect(entryPage(page).locator("h1")).toHaveText(name);
 }
 
-test("新建人物选模板“主要角色”有技能、物品栏、关系三个分页，技能空着时写“还没有技能”；选“基本”模板新建的人物没有这三个分页", async ({page}) => {
+test("新建人物选模板“主要角色”有技能、物品栏、关系三个分页，技能空着时写“还没有技能”；选“基本”模板新建的人物没有技能与物品栏，关系分页空着也在", async ({page}) => {
     await createPerson(page, "blank-main", "星瑾", "主要角色");
     for (const name of ["人物", "形象", "数值", "技能", "物品栏", "关系"]) await expect(tab(page, name)).toBeVisible();
     await selectTab(tab(page, "技能"));
@@ -331,5 +332,8 @@ test("新建人物选模板“主要角色”有技能、物品栏、关系三�
 
     await createPerson(page, "blank-basic", "路人", "基本");
     for (const name of ["人物", "形象"]) await expect(tab(page, name)).toBeVisible();
-    for (const name of ["技能", "物品栏", "关系"]) await expect(tab(page, name)).toHaveCount(0);
+    for (const name of ["技能", "物品栏"]) await expect(tab(page, name)).toHaveCount(0);
+    // 关系是人物的核心分页：没启用这个模块时按固定位置露出空态（plot/author-ui.md 输出 17）。
+    await selectTab(tab(page, "关系"));
+    await expect(entryPage(page).locator("[data-list-empty]:visible")).toHaveText("还没有记下关系");
 });

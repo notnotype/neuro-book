@@ -39,12 +39,12 @@ export const enablePreviewSetting = defineSetting({
     order: 10,
 });
 
-/** 多行标签：放不下时换行，固定标签单独一行；关掉时一行横向滚动。 */
+/** 多行标签：放不下时换行，固定标签单独一行；关掉时固定一行，放不下就横向滚动。 */
 export const wrapTabsSetting = defineSetting({
     plugin: "nbook.editor",
     name: "wrapTabs",
     schema: Type.Boolean(),
-    default: true,
+    default: false,
     description: editorText("settings.wrapTabs.description"),
     section: EDITOR_SECTION,
     group: "tabs",

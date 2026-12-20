@@ -207,6 +207,32 @@
             "description": "Whether to record model requests, whether to keep raw request bodies, and for how long"
         }
     },
+    "toolFailures": {
+        "invalid-arguments": "The Agent gave invalid arguments",
+        "tool-unavailable": "This tool is not available now",
+        "tool-threw": "The tool hit an error while running",
+        "approval-unavailable": "It needs your approval, but this run cannot ask for it",
+        "invalid-address": "The address is not valid",
+        "outside-root": "It is outside the folder that can be accessed",
+        "protected-path": "This location is protected",
+        "not-a-file": "Not a file",
+        "not-a-directory": "Not a folder",
+        "unsupported": "This is not supported here",
+        "not-found": "The item to work on was not found",
+        "project-not-found": "The book was not found",
+        "exists": "One with the same name already exists",
+        "conflict": "The content was changed elsewhere",
+        "permission-denied": "Permission denied",
+        "not-text": "Not a text file",
+        "too-large": "The content is too large",
+        "io-failed": "A file could not be read or written",
+        "timeout": "Timed out",
+        "unreachable": "The service could not be reached",
+        "bad-response": "The service returned an unusable response",
+        "no-key": "No key has been set",
+        "cancelled": "Cancelled",
+        "unknown-outcome": "It may or may not have been done; check first"
+    },
     "conversation": {
         "phase": {
             "requesting": "Requesting",

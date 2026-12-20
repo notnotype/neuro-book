@@ -16,11 +16,12 @@ import {shallowRef} from "@vue/reactivity";
 import {Value} from "typebox/value";
 import type {Component} from "vue";
 
-import type {ContributionDescriptor, ContributionHandle, ContributionReceiver, EntryState, RevokeReason} from "@notnotype/nb-runtime/plugins";
+import type {ContributionDescriptor, ContributionHandle, ContributionReceiver, RevokeReason} from "@notnotype/nb-runtime/plugins";
 import type {Text} from "@notnotype/nb-ui/text";
 
 import type {WindowPluginRetry, WindowPlugins} from "nbook/shared/host";
 import {TextSchema} from "nbook/shared/text";
+import {entryBlockedText, entryFailureDetail} from "nbook/web/entry-failure";
 
 import type {ViewContainerDeclaration, ViewDeclaration} from "../../shared/views";
 import {VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL} from "../../shared/contracts";
@@ -32,8 +33,9 @@ export type ViewCatalog = ReadonlyMap<string, ViewDeclaration>;
 
 export type ViewDelivery =
     | {readonly kind: "declared"}
-    | {readonly kind: "entry-blocked"; readonly reason: string}
-    | {readonly kind: "entry-failed"; readonly reason: string}
+    | {readonly kind: "entry-blocked"; readonly reason: Text}
+    /** `detail` 是激活错误的诊断原文，只放进“详情”。 */
+    | {readonly kind: "entry-failed"; readonly detail: string}
     | {readonly kind: "entry-stopped"; readonly reason: RevokeReason | "stopped"}
     | {readonly kind: "available"};
 
@@ -67,11 +69,6 @@ function railBoundsOf(implementation: ViewImplementation): ViewRailBounds | null
     const {width, minimum, maximum, chatMinimum} = bounds;
     const positive = [width, minimum, maximum, chatMinimum].every((value) => typeof value === "number" && Number.isFinite(value) && value > 0);
     return positive && minimum <= maximum && width >= minimum && width <= maximum ? {width, minimum, maximum, chatMinimum} : null;
-}
-
-function entryReason(state: EntryState): string {
-    if (state.blocked !== null) return `${state.blocked.reason}：${state.blocked.key}`;
-    return state.failure?.error?.message ?? state.failure?.reason ?? state.status;
 }
 
 /**
@@ -130,8 +127,8 @@ export class ViewRegistry implements ViewSource {
         if (handle !== undefined) return {kind: "entry-stopped", reason: "stopped"};
         const owner = this.#owners.get(viewId);
         const state = owner?.entry === null || owner === undefined ? null : this.#plugins?.entryState({plugin: owner.plugin, entry: owner.entry}) ?? null;
-        if (state?.status === "blocked") return {kind: "entry-blocked", reason: entryReason(state)};
-        if (state?.status === "failed") return {kind: "entry-failed", reason: entryReason(state)};
+        if (state?.status === "blocked" && state.blocked !== null) return {kind: "entry-blocked", reason: entryBlockedText(state.blocked)};
+        if (state?.status === "failed") return {kind: "entry-failed", detail: entryFailureDetail(state)};
         const revoked = this.#revoked.get(viewId);
         if (revoked !== undefined) return {kind: "entry-stopped", reason: revoked};
         if (state?.status === "stopping" || state?.status === "closed") return {kind: "entry-stopped", reason: "stopped"};

@@ -40,7 +40,7 @@ function cited(chapter: number, paragraph: number): boolean {
             第 {{ range.to.chapter }} 章还没读到。
             <button type="button" class="ml-1 text-[var(--accent-text)] underline" @click="book.setAt({chapter: range.to.chapter})">把阅读位置拨到第 {{ range.to.chapter }} 章</button>
         </div>
-        <PageState v-else :loading="query.loading.value && !query.data.value" :error="query.error.value?.message ?? null" @retry="query.reload()" />
+        <PageState v-else :loading="query.loading.value && !query.data.value" :error="query.error.value?.text ?? null" @retry="query.reload()" />
         <p
             v-for="paragraph in query.data.value?.paragraphs ?? []" :key="`${paragraph.chapter}.${paragraph.paragraph}`"
             class="source-para" :class="cited(paragraph.chapter, paragraph.paragraph) ? 'is-cited' : ''"

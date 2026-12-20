@@ -7,6 +7,16 @@ const FOCUS = /(?<!\\):focus-visible|(?<!\\):focus-within|(?<!\\):focus(?![-\w])
 const FOCUS_ALL = new RegExp(FOCUS.source, "gu");
 const DIRECT = /(?<!\\):focus-visible|(?<!\\):focus(?![-\w])/u;
 
+/**
+ * 这条 outline 是不是整条画在元素里面：偏移为负、绝对值不小于线宽（Monaco 的 `outline: 1px` 配 `outline-offset: -1px`）。
+ * 这样的线和内阴影一样不会被祖先裁掉。参数是同一条规则里两个长写法的原文；有一个不是 px 长度（`var()`、没写）就判不出，按画在外面算。
+ */
+export function outlineDrawnInside(width: string, offset: string): boolean {
+    const pixels = [width, offset].map((value) => /^-?(?:\d+\.?\d*|\.\d+)px$/u.test(value.trim()) ? Number.parseFloat(value) : Number.NaN);
+    const [line = Number.NaN, shift = Number.NaN] = pixels;
+    return line + shift <= 0;
+}
+
 export interface RingSelector {
     /** 焦点伪类换成恒真的 `:is(*)`：静态地选出聚焦时会画环的元素。 */
     readonly selector: string;

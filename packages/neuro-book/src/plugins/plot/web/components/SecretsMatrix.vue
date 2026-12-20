@@ -127,7 +127,7 @@ const cell = (row: SecretRow, person: string): {readonly degree: string; readonl
         <table class="w-full border-collapse text-left text-[length:var(--text-sm)]" :aria-label="text('secrets.tableLabel')">
             <thead>
                 <tr class="border-b border-[var(--divider)] text-[length:var(--text-xs)] text-[var(--text-muted)]">
-                    <th scope="col" class="sticky left-0 top-0 z-[2] bg-[var(--panel-surface)] py-2 pr-4 font-normal">{{ text("secrets.columns.secret") }}</th>
+                    <th scope="col" class="sticky left-0 top-0 z-[2] bg-[var(--panel-surface)] py-2 pr-4 pl-1 font-normal">{{ text("secrets.columns.secret") }}</th>
                     <th v-for="person in props.people" :key="person" scope="col" class="sticky top-0 z-[1] bg-[var(--panel-surface)] py-2 pr-4 font-normal">
                         <button type="button" class="text-[var(--accent-main)] hover:underline nb-ui-focus-ring" @click="emit('open', person)">{{ nameOf(person) }}</button>
                     </th>
@@ -138,10 +138,10 @@ const cell = (row: SecretRow, person: string): {readonly degree: string; readonl
             </thead>
             <tbody v-for="group in groups" :key="group.subject ?? ''">
                 <tr>
-                    <th scope="rowgroup" :colspan="props.people.length + 4" class="sticky left-0 bg-[var(--panel-surface)] pt-4 pb-1 text-[length:var(--text-xs)] font-semibold text-[var(--text-muted)]">{{ groupLabel(group.subject) }}</th>
+                    <th scope="rowgroup" :colspan="props.people.length + 4" class="sticky left-0 bg-[var(--panel-surface)] pt-4 pb-1 pl-1 text-[length:var(--text-xs)] font-semibold text-[var(--text-muted)]">{{ groupLabel(group.subject) }}</th>
                 </tr>
                 <tr v-for="row in group.rows" :key="row.point" class="h-11 border-b border-[var(--divider)] align-middle" data-secret-row>
-                    <th scope="row" class="sticky left-0 bg-[var(--panel-surface)] py-2 pr-4 font-normal">
+                    <th scope="row" class="sticky left-0 bg-[var(--panel-surface)] py-2 pr-4 pl-1 font-normal">
                         <button type="button" class="text-[var(--accent-main)] hover:underline nb-ui-focus-ring" @click="emit('open', row.point)">{{ nameOf(row.point) }}</button>
                         <Badge class="ml-2" size="sm">{{ secrecyLabel(row.secrecy, text) }}</Badge>
                     </th>

@@ -16,7 +16,7 @@ import {join} from "node:path";
 import type {BinderNode} from "@notnotype/nb-canon/schema";
 import {XMLParser, XMLValidator} from "fast-xml-parser";
 
-import {BINDER_DIR, BINDER_MANIFEST, chapterFileName} from "../shared/binder-files";
+import {BINDER_DIR, BINDER_MANIFEST, chapterFileName, chapterOfFile, chapterTitleOfFile} from "../shared/binder-files";
 export {BINDER_DIR, BINDER_MANIFEST, chapterOfFile} from "../shared/binder-files";
 
 /** 一章里一段起讲的线（canon.worldlines 输出 12）：`from` 是段号，从 1 数。 */
@@ -144,11 +144,10 @@ export function chapterTitles(projectRoot: string): ReadonlyMap<string, string> 
         throw error;
     }
     for (const name of names) {
-        const match = /^(\d+)-(.*)\.md$/u.exec(name);
-        if (match === null || match[2] === "") continue;
-        const id = String(Number(match[1]));
+        const id = chapterOfFile(name);
+        const title = chapterTitleOfFile(name);
         // 与 `chapterText` 认同一个文件：编号补零到五位的那种写法，同一章有几个文件时取目录里的第一个。
-        if (match[1] === id.padStart(5, "0") && !titles.has(id)) titles.set(id, match[2]!);
+        if (id !== null && title !== null && name.startsWith(`${id.padStart(5, "0")}-`) && !titles.has(id)) titles.set(id, title);
     }
     return titles;
 }

@@ -20,9 +20,11 @@
 import {shallowRef} from "@vue/reactivity";
 import type {Component} from "vue";
 
-import type {ContributionDescriptor, ContributionHandle, ContributionReceiver, EntryState, RevokeReason, TriggerActivationResult} from "@notnotype/nb-runtime/plugins";
+import type {ContributionDescriptor, ContributionHandle, ContributionReceiver, RevokeReason, TriggerActivationResult} from "@notnotype/nb-runtime/plugins";
+import type {Text} from "@notnotype/nb-ui/text";
 
 import type {WindowPluginRetry, WindowPlugins} from "nbook/shared/host";
+import {entryBlockedText, entryFailureDetail} from "nbook/web/entry-failure";
 
 import {settingsPageEvent} from "../shared/sections";
 import type {SettingsPageDeclaration, SettingsSectionDeclaration} from "../shared/sections";
@@ -30,11 +32,12 @@ import type {SettingsPageImplementation} from "./contracts";
 
 export type SettingsPageDelivery =
     | {readonly kind: "declared"}
-    | {readonly kind: "entry-blocked"; readonly reason: string}
-    | {readonly kind: "entry-failed"; readonly reason: string}
+    | {readonly kind: "entry-blocked"; readonly reason: Text}
+    /** `detail` 是激活错误的诊断原文，只放进“详情”。 */
+    | {readonly kind: "entry-failed"; readonly detail: string}
     | {readonly kind: "entry-stopped"; readonly reason: RevokeReason | "stopped"}
     /** 所属入口还没激活，且不会被 `onSettingsPage:<id>` 激活：没声明这个事件，或触发被拒。 */
-    | {readonly kind: "entry-not-activatable"; readonly reason: string}
+    | {readonly kind: "entry-not-activatable"; readonly detail: string}
     | {readonly kind: "available"};
 
 /** 一次加载的结果。stale：结果回来时句柄已撤回、换了或注册表已停止，这次结果作废，不算失败。 */
@@ -49,11 +52,6 @@ export type SettingsSectionEntry =
     | {readonly id: string; readonly plugin: string; readonly kind: "page"; readonly declaration: SettingsPageDeclaration};
 
 type PageHandle = ContributionHandle<SettingsPageDeclaration, SettingsPageImplementation>;
-
-function entryReason(state: EntryState): string {
-    if (state.blocked !== null) return `${state.blocked.reason}: ${state.blocked.key}`;
-    return state.failure?.error?.message ?? state.failure?.reason ?? state.status;
-}
 
 function hasLoad(implementation: SettingsPageImplementation): boolean {
     return typeof (implementation as {readonly load?: unknown}).load === "function";
@@ -117,13 +115,13 @@ export class SettingsSectionRegistry {
         if (handle !== undefined) return {kind: "entry-stopped", reason: "stopped"};
         const entry = this.#pageEntries.get(sectionId) ?? null;
         const state = known === undefined || entry === null ? null : this.#plugins?.entryState({plugin: known.plugin, entry}) ?? null;
-        if (state?.status === "blocked") return {kind: "entry-blocked", reason: entryReason(state)};
-        if (state?.status === "failed") return {kind: "entry-failed", reason: entryReason(state)};
+        if (state?.status === "blocked" && state.blocked !== null) return {kind: "entry-blocked", reason: entryBlockedText(state.blocked)};
+        if (state?.status === "failed") return {kind: "entry-failed", detail: entryFailureDetail(state)};
         const revoked = this.#revoked.get(sectionId);
         if (revoked !== undefined) return {kind: "entry-stopped", reason: revoked};
         if (state?.status === "stopping" || state?.status === "closed") return {kind: "entry-stopped", reason: "stopped"};
         const unreachable = this.#notActivatable.get(sectionId);
-        if (unreachable !== undefined && state?.status === "registered") return {kind: "entry-not-activatable", reason: unreachable};
+        if (unreachable !== undefined && state?.status === "registered") return {kind: "entry-not-activatable", detail: unreachable};
         return {kind: "declared"};
     }
 

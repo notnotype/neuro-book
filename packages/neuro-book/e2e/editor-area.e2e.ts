@@ -17,6 +17,7 @@ import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 import {enterIdeMode, startProbeServer, startProductServer} from "./fixtures";
 import type {ProbeServer, ProductServer} from "./fixtures";
 import {collapseSection} from "./support/explorer";
+import {closeShownTab, tabBarLook} from "./support/tabs";
 
 /** 含方言、CRLF、`*` 列表、标准 ruby 与 frontmatter 的章节：编辑器的写法与它不同，用来看字节保持。 */
 const DIALECT = [
@@ -80,6 +81,9 @@ const DIALECT_ALL = [
     "[^1]: 脚注。",
     "",
 ].join("\r\n");
+
+// 缺省的 1280 宽、两侧栏都开时编辑组只有四百来像素，三个标签就放不下、要横向滚动：用例另有要求时自己设。
+test.use({viewport: {width: 1440, height: 900}});
 
 let tmp = "";
 let projectDir = "";
@@ -267,13 +271,15 @@ async function open(page: Page): Promise<void> {
 /** 关掉页面上全部标签（用例之间不留会话）；dirty 的选“不保存”。 */
 async function closeAll(page: Page): Promise<void> {
     for (let guard = 0; guard < 20 && await tabs(page).count() > 0; guard += 1) {
-        await page.locator("[data-editor-tab-close]").first().click();
+        await closeShownTab(page);
         const discard = page.locator("[data-editor-close-dialog] [data-alert-alternate]");
         if (await discard.isVisible()) await discard.click();
     }
 }
 
 test("单击以预览打开、再单击替换预览、双击转正；编辑后 Ctrl+S 写盘，标签的未保存标记随之消失", async ({page}) => {
+    // 1280 宽、两侧栏都开：两个标签都要露面、点得到，标题动作的按钮先收进“⋯”让位（输出 34、76）。
+    await page.setViewportSize({width: 1280, height: 720});
     await open(page);
     await closeAll(page);
     await item(page, "project://notes/a.md").click();
@@ -286,6 +292,7 @@ test("单击以预览打开、再单击替换预览、双击转正；编辑后 C
     await expect(tabs(page).first()).not.toHaveAttribute("data-editor-tab-preview", "");
     await item(page, "project://notes/a.md").click();
     await expect(labels(page)).toHaveText(["b.md", "a.md"]);
+    await expect(page.locator("[data-editor-all-tabs]")).toHaveCount(0);
     // 标签条与标签之间不画边框线；活动标签不加粗，是与正文同色的一块；切换活动标签时各标签宽度不变（editor.md 输出 53）。
     const looks = () => page.locator("[data-editor-tabs]").evaluate((list) => {
         const wrappers = [...list.querySelectorAll("[data-editor-tab]")].map((tab) => tab.parentElement!);
@@ -433,44 +440,40 @@ test("三组 A | B | C：拖 B | C 往左，B 到最小宽度后推着 A 走；�
     await closeAll(page);
 });
 
-test("标签栏的样子：条底比正文低一档、活动标签与正文同色；开放式分隔线；关闭按钮按标签显示；标题动作悬停时显示；固定标签单独一行并随刷新保留", async ({page}) => {
-    await page.setViewportSize({width: 1440, height: 900});
+test("标签栏的样子：活动标签是与正文同色的一张纸、没有彩色边，别的是后面的纸；关闭按钮按标签显示；标题动作悬停时显示；固定标签排在最前并随刷新保留", async ({page}) => {
+    // 四个标签都要露面。
+    await page.setViewportSize({width: 1920, height: 900});
     await open(page);
     await closeAll(page);
     for (const name of ["a", "b", "c", "d"]) await item(page, `project://notes/${name}.md`).dblclick();
     await expect(labels(page)).toHaveText(["a.md", "b.md", "c.md", "d.md"]);
     const style = () => page.locator("[data-editor-group-head-active]").evaluate((group) => {
-        // 用同一套变量算出的参照色：组件读主题角色 `--editor-tabs-surface`（由侧栏底与稿纸底温和混色，亮暗都不反白）。
+        // 用同一套变量算出的参照色。
         const probe = document.createElement("div");
         group.append(probe);
-        probe.style.background = "color-mix(in srgb, var(--bg-sidebar) 65%, var(--panel-surface))";
-        const mixed = getComputedStyle(probe).backgroundColor;
-        probe.style.background = "var(--panel-surface)";
-        const panel = getComputedStyle(probe).backgroundColor;
+        const colorOf = (value: string) => {
+            probe.style.background = value;
+            return getComputedStyle(probe).backgroundColor;
+        };
+        const [panel, sheet] = [colorOf("var(--panel-surface)"), colorOf("var(--editor-tab-sheet)")];
         probe.remove();
         const strip = group.querySelector("[data-editor-tabs]")!;
         const frames = [...strip.querySelectorAll("[data-editor-tab]")].map((tab) => tab.parentElement!);
-        const separator = (frame: Element) => {
-            const before = getComputedStyle(frame, "::before");
-            return {width: before.width, opacity: before.opacity, top: Math.round(Number.parseFloat(before.top) / frame.getBoundingClientRect().height * 100)};
-        };
         const reveal = (frame: Element) => getComputedStyle(frame.querySelector(".editor-tab__reveal")!).visibility;
         return {
-            strip: getComputedStyle(strip).backgroundColor === mixed,
-            activeBlock: getComputedStyle(frames[3]!).backgroundColor === panel,
-            activeShadow: getComputedStyle(frames[3]!).boxShadow,
-            activeBorderTop: getComputedStyle(frames[3]!).borderTopWidth,
-            inactive: getComputedStyle(frames[1]!).backgroundColor,
-            separators: frames.slice(1).map(separator),
+            page: getComputedStyle(frames[3]!.querySelector(".nb-tab-marker")!).backgroundColor === panel,
+            pages: frames.map((frame) => frame.querySelector(".nb-tab-marker") !== null),
+            sheets: getComputedStyle(frames[1]!, "::before").backgroundColor === sheet,
+            // 并排，互不压着：每张的纸都收在自己的外框里。
+            inside: frames.every((frame) => ["left", "right"].every((side) => Number.parseFloat(getComputedStyle(frame, "::before").getPropertyValue(side)) >= 0)),
+            italic: frames.some((frame) => getComputedStyle(frame.querySelector("[data-editor-tab-label]")!).fontStyle !== "normal"),
             closes: frames.map(reveal),
             actions: getComputedStyle(group.querySelector("[data-editor-title-actions]")!).opacity,
         };
     });
     await page.locator("[data-editor-group-active] [data-editor-content]").hover();
     const shown = await style();
-    expect(shown).toMatchObject({strip: true, activeBlock: true, activeShadow: "none", activeBorderTop: "0px", inactive: "rgba(0, 0, 0, 0)"});
-    // b、c 前的线画着（上下各空 25%），活动的 d 前面不画。
-    expect(shown.separators).toEqual([{width: "1px", opacity: "1", top: 25}, {width: "1px", opacity: "1", top: 25}, {width: "1px", opacity: "0", top: 25}]);
+    expect(shown).toMatchObject({page: true, pages: [false, false, false, true], sheets: true, inside: true, italic: false});
     expect(shown.closes).toEqual(["hidden", "hidden", "hidden", "visible"]);
     await expect.poll(async () => (await style()).actions).toBe("1");
     await page.locator("[data-editor-tab]").filter({hasText: "b.md"}).hover();
@@ -480,7 +483,7 @@ test("标签栏的样子：条底比正文低一档、活动标签与正文同�
     await page.locator("[data-explorer-row=\"project://notes\"]").focus();
     await expect.poll(async () => (await style()).actions).toBe("0");
 
-    // 固定：右键 c 选“固定”，c 排到单独的第一行；刷新后仍在那一行。
+    // 固定：右键 c 选“固定”，c 排到最前；刷新后仍在最前。
     await page.locator("[data-editor-tab]").filter({hasText: "c.md"}).click({button: "right"});
     await page.getByRole("menu").getByRole("menuitem", {name: "固定", exact: true}).click();
     const rows = () => page.locator("[data-editor-group-head-active] [data-tab-row]").evaluateAll((nodes) => nodes.map((row) => [row.getAttribute("data-tab-row"), [...row.querySelectorAll("[data-editor-tab-label]")].map((label) => label.textContent)]));
@@ -490,27 +493,17 @@ test("标签栏的样子：条底比正文低一档、活动标签与正文同�
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect.poll(rows).toEqual([["pinned", ["c.md"]], ["normal", ["a.md", "b.md", "d.md"]]]);
     await page.locator("[data-editor-tab-unpin]").click();
-    await expect.poll(rows).toEqual([["normal", ["c.md", "a.md", "b.md", "d.md"]]]);
+    await expect(page.locator("[data-editor-tab-unpin]")).toHaveCount(0);
+    expect(await rows()).toEqual([["normal", ["c.md", "a.md", "b.md", "d.md"]]]);
     await closeAll(page);
 });
 
-test("多行标签：↑/↓ 换到上下一行最近的标签；组只有 120px 高时标签区让出高度，正文仍有一行、标题动作可点", async ({page}) => {
+test("标签固定一行：组只有 120px 高时正文仍有一行、标题动作可点", async ({page}) => {
     await page.setViewportSize({width: 1000, height: 560});
     await open(page);
     await closeAll(page);
     for (const name of ["a", "b", "c", "d", "e", "h", "i", "u", "v", "w"]) await item(page, `project://notes/${name}.md`).dblclick();
-    const strip = page.locator("[data-editor-group-head-active] [data-editor-tabs]");
-    const geometry = () => strip.evaluate((element) => [...element.querySelectorAll("[data-editor-tab]")].map((tab) => ({name: tab.textContent?.trim() ?? "", top: Math.round(tab.getBoundingClientRect().top), active: tab.getAttribute("aria-selected") === "true"})));
-    await expect.poll(async () => new Set((await geometry()).map((tab) => tab.top)).size).toBeGreaterThan(1);
-    const activeTop = async () => (await geometry()).find((tab) => tab.active)?.top ?? -1;
-    const last = await activeTop();
-    await page.locator("[data-editor-group-head-active] [data-editor-tab][aria-selected=\"true\"]").focus();
-    await page.keyboard.press("ArrowUp");
-    await expect.poll(activeTop).toBeLessThan(last);
-    await page.keyboard.press("ArrowDown");
-    await expect.poll(activeTop).toBe(last);
-
-    // 一直向下拆分到组的最小高度（120px）：标签区让出高度，正文至少留一行，标题动作仍在组里。
+    // 一直向下拆分到组的最小高度（120px）：正文至少留一行，标题动作仍在组里。
     for (let index = 0; index < 3; index += 1) {
         const count = await page.locator("[data-editor-group]").count();
         await page.locator("[data-editor-group-head-active] [data-editor-tab][aria-selected=\"true\"]").click({button: "right"});
@@ -526,11 +519,159 @@ test("多行标签：↑/↓ 换到上下一行最近的标签；组只有 120px
     const room = await group.evaluate((element, selector) => {
         const box = document.querySelector(selector)!.getBoundingClientRect();
         const content = element.querySelector("[data-editor-content]")!.getBoundingClientRect();
-        const actions = document.querySelector(`[data-editor-group-head="${element.getAttribute("data-editor-group") ?? ""}"] [data-editor-title-actions]`)?.getBoundingClientRect();
-        return {content: content.height, inside: actions === undefined || (actions.top >= box.top - 0.5 && actions.bottom <= box.bottom + 0.5)};
+        const head = document.querySelector(`[data-editor-group-head="${element.getAttribute("data-editor-group") ?? ""}"]`)!;
+        const actions = head.querySelector("[data-editor-title-actions]")?.getBoundingClientRect();
+        return {content: content.height, strip: head.querySelector("[data-editor-tabs]")!.getBoundingClientRect().height, inside: actions === undefined || (actions.top >= box.top - 0.5 && actions.bottom <= box.bottom + 0.5)};
     }, card(groupId));
     expect(room.content).toBeGreaterThanOrEqual(28);
+    expect(room.strip).toBe(40);
     expect(room.inside).toBe(true);
+    await closeAll(page);
+});
+
+// 覆盖 workbench/editor.md 输出 76：一行滚动时的固定标签。
+test("一行滚动的固定标签：停在左边不动，普通标签自己滚；固定得太多、组太窄时整排一起滚，选中的始终完整可见", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 800});
+    await open(page);
+    await closeAll(page);
+    const names = ["a", "b", "c", "d", "e", "h", "i", "u", "v", "w"];
+    const strip = page.locator("[data-editor-group-head-active] [data-editor-tabs]");
+    const activeTab = strip.locator("[data-editor-tab][aria-selected=\"true\"]");
+    const pin = async (): Promise<void> => {
+        const count = await strip.locator("[data-editor-tab-pinned]").count();
+        await activeTab.click({button: "right"});
+        await page.getByRole("menu").getByRole("menuitem", {name: "固定", exact: true}).click();
+        await expect(strip.locator("[data-editor-tab-pinned]")).toHaveCount(count + 1);
+    };
+    for (const [index, name] of names.entries()) {
+        await item(page, `project://notes/${name}.md`).dblclick();
+        if (index < 2) await pin();
+    }
+    const seenActive = async () => (await tabBarLook(strip)).tabs.find((tab) => tab.active)?.seen;
+    await expect.poll(async () => (await tabBarLook(strip)).scroll.most).toBeGreaterThan(0);
+    await expect.poll(seenActive).toBe(true);
+    const before = await tabBarLook(strip);
+    expect(before).toMatchObject({flow: false, rows: 1, overlaps: 0});
+    expect(before.tabs.slice(0, 2).map((tab) => tab.pinned)).toEqual([true, true]);
+    // 指着固定标签滚滚轮：普通标签滚，固定的不动。
+    await strip.locator("[data-editor-tab]").first().hover();
+    await page.mouse.wheel(0, -2000);
+    await expect.poll(async () => (await tabBarLook(strip)).scroll.left).toBe(0);
+    const after = await tabBarLook(strip);
+    expect(after.tabs.slice(0, 2).map((tab) => tab.left)).toEqual(before.tabs.slice(0, 2).map((tab) => tab.left));
+    expect(after.tabs[2]?.left).toBeGreaterThan(before.tabs[2]?.left ?? 0);
+
+    for (const name of names.slice(2)) {
+        await item(page, `project://notes/${name}.md`).dblclick();
+        await pin();
+    }
+    await page.setViewportSize({width: 1000, height: 800});
+    await expect.poll(async () => (await tabBarLook(strip)).flow).toBe(true);
+    await expect.poll(seenActive).toBe(true);
+    await expect(activeTab).toHaveText(/^w\.md/u);
+    await closeAll(page);
+});
+
+// 覆盖 workbench/editor.md 输出 54、59 与验收 29：缺省一行；打开后现场换成多行，固定标签单独一行，至多三行再在标签区里滚动，↑/↓ 换行、拖动按行选落点，组矮时让出高度；关掉换回来。
+test("多行标签：现场打开后固定标签单独一行、普通标签换行、至多三行；↑/↓ 换行，拖到下一行的标签后面；组只有 120px 高时正文仍有一行、标题动作可点；互不覆盖，关掉换回一行", async ({page}) => {
+    await page.setViewportSize({width: 1000, height: 560});
+    await open(page);
+    await closeAll(page);
+    const names = ["a", "b", "c", "d", "e", "h", "i", "u", "v", "w"];
+    for (const name of names) await item(page, `project://notes/${name}.md`).dblclick();
+    const strip = page.locator("[data-editor-group-head-active] [data-editor-tabs]");
+    const activeTab = strip.locator("[data-editor-tab][aria-selected=\"true\"]");
+    await activeTab.click({button: "right"});
+    await page.getByRole("menu").getByRole("menuitem", {name: "固定", exact: true}).click();
+    await expect(strip.locator("[data-editor-tab-pinned]")).toHaveText(/^w\.md/u);
+    await expect(strip).not.toHaveAttribute("data-wrap", "");
+    await activeTab.focus();
+
+    await writeSettings({"nbook.editor/wrapTabs": true});
+    await expect(strip).toHaveAttribute("data-wrap", "");
+    // 现场切换：焦点还在原来的标签上，它完整可见。
+    await expect(activeTab).toBeFocused();
+    await expect(activeTab).toHaveText(/^w\.md/u);
+    await expect(strip.locator("[data-editor-all-tabs]")).toHaveCount(0);
+    await expect(strip.locator("[data-tab-row=\"pinned\"] [data-editor-tab]")).toHaveCount(1);
+    await expect(strip.locator("[data-tab-row=\"normal\"] [data-editor-tab]")).toHaveCount(names.length - 1);
+    const geometry = () => strip.evaluate((element) => [...element.querySelectorAll("[data-editor-tab]")].map((tab) => ({top: Math.round(tab.getBoundingClientRect().top), active: tab.getAttribute("aria-selected") === "true"})));
+    const activeTop = async () => (await geometry()).find((tab) => tab.active)?.top ?? -1;
+    await expect.poll(async () => new Set((await geometry()).map((tab) => tab.top)).size).toBeGreaterThan(2);
+    // 上面留 7px，每行 33px，至多三行；更多的在标签区里滚动。
+    expect((await strip.boundingBox())!.height).toBe(7 + 33 * 3);
+
+    const first = await activeTop();
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(activeTop).toBeGreaterThan(first);
+    await expect(activeTab).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect.poll(activeTop).toBe(first);
+
+    // 窗口变窄，标签重新折行：活动标签仍完整可见，不留在滚不到的行里；也不越过行尾的留白。
+    const activeGap = () => strip.evaluate((element) => {
+        const list = element.querySelector(".nb-tab-strip__list")!.getBoundingClientRect();
+        const tab = element.querySelector("[data-editor-tab][aria-selected=true]")!.parentElement!.getBoundingClientRect();
+        return {above: Math.max(0, list.top - tab.top), below: Math.max(0, tab.bottom - list.bottom), end: list.right - tab.right >= 19.5};
+    });
+    await page.setViewportSize({width: 1440, height: 560});
+    await strip.locator("[data-tab-row=\"normal\"] [data-editor-tab]").last().click();
+    await expect.poll(activeGap).toEqual({above: 0, below: 0, end: true});
+    const rows = async () => new Set((await geometry()).map((tab) => tab.top)).size;
+    const wideRows = await rows();
+    await page.setViewportSize({width: 1000, height: 560});
+    await expect.poll(rows).toBeGreaterThan(wideRows);
+    await expect.poll(activeGap).toEqual({above: 0, below: 0, end: true});
+    await strip.locator("[data-tab-row=\"pinned\"] [data-editor-tab]").click();
+
+    // 拖动：把普通标签的第一个拖到下一行第一个的右半边，落在它后面。
+    const normal = strip.locator("[data-tab-row=\"normal\"] [data-editor-tab]");
+    const order = () => strip.locator("[data-tab-row=\"normal\"] [data-editor-tab-label]").allTextContents();
+    const targets = await normal.evaluateAll((nodes) => {
+        const boxes = nodes.map((node) => node.parentElement!.getBoundingClientRect());
+        const below = boxes.findIndex((box) => box.top > boxes[0]!.top + 1);
+        const box = boxes[below]!;
+        return {index: below, x: box.right - 12, y: box.top + box.height / 2};
+    });
+    expect(targets.index).toBeGreaterThan(0);
+    const [dragged, target] = [(await order())[0], (await order())[targets.index]];
+    const from = (await normal.first().boundingBox())!;
+    await page.mouse.move(from.x + 40, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 50, from.y + from.height / 2, {steps: 2});
+    await page.mouse.move(targets.x, targets.y, {steps: 8});
+    await page.mouse.up();
+    await expect.poll(async () => {
+        const after = await order();
+        return after.indexOf(dragged ?? "") - after.indexOf(target ?? "");
+    }).toBe(1);
+
+    for (let index = 0; index < 3; index += 1) {
+        const count = await page.locator("[data-editor-group]").count();
+        await activeTab.click({button: "right"});
+        await page.getByRole("menu").getByRole("menuitem", {name: "向下拆分", exact: true}).click();
+        await expect(page.locator("[data-editor-group]")).toHaveCount(count + 1);
+    }
+    const group = page.locator("[data-editor-group-active]");
+    const groupId = (await group.getAttribute("data-editor-group")) ?? "";
+    const card = page.locator(`[data-shell-card="${groupId}"]`);
+    await expect.poll(() => card.evaluate((element) => Math.round(element.getBoundingClientRect().height))).toBeLessThanOrEqual(121);
+    for (const name of names.slice(0, 8)) await item(page, `project://notes/${name}.md`).dblclick();
+    const box = (await card.boundingBox())!;
+    const tabsBox = (await strip.boundingBox())!;
+    const content = (await group.locator("[data-editor-content]").boundingBox())!;
+    const actions = await page.locator(`[data-editor-group-head="${groupId}"] [data-editor-title-actions]`).boundingBox();
+    expect(content.height).toBeGreaterThanOrEqual(28);
+    expect(tabsBox.height).toBeGreaterThanOrEqual(40);
+    if (actions !== null) {
+        expect(actions.y).toBeGreaterThanOrEqual(box.y - 0.5);
+        expect(actions.y + actions.height).toBeLessThanOrEqual(box.y + box.height + 0.5);
+    }
+
+    await writeSettings({"nbook.editor/wrapTabs": false});
+    await expect(strip).not.toHaveAttribute("data-wrap", "");
+    await expect.poll(async () => (await strip.boundingBox())!.height).toBe(40);
+    await expect(activeTab).toBeVisible();
     await closeAll(page);
 });
 
@@ -761,7 +902,7 @@ test("提示条占着组的顶部时，正文让出位置：底部不被裁掉",
     await closeAll(page);
 });
 
-test("组与组之间不画线：一组一张卡片，卡片主题里两张卡片之间的缝就是分界（docs/specs/workbench/editor.md 输出 2）", async ({page}) => {
+test("组与组之间不画线：两组在同一座岛上，两张纸之间露出的岛底色就是分界（docs/specs/workbench/editor.md 输出 2、docs/specs/ui/workbench-layout.md 输出 52）", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await open(page);
     await closeAll(page);
@@ -773,12 +914,17 @@ test("组与组之间不画线：一组一张卡片，卡片主题里两张卡�
     const seam = page.locator("[data-sash-kind=\"editors\"] .sash-seam");
     await expect(seam).toHaveCount(1);
     expect(await seam.evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
-    // 两张卡片之间隔着主题的一整条缝。
-    const groups = await page.locator("[data-editor-group]").evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.editorGroup ?? ""));
-    const [first, second] = (await Promise.all(groups.map((id) => page.locator(`[data-shell-card="${id}"]`).evaluate((element) => element.getBoundingClientRect().toJSON() as {left: number; right: number})))).sort((a, b) => a.left - b.left);
+    // 两组的卡片连成一座岛，中间只夹着 1px 的分隔线；两张纸之间隔着主题的一整条缝。
+    const boxes = await page.locator("[data-editor-group]").evaluateAll((nodes) => nodes.map((node) => {
+        const card = document.querySelector(`[data-shell-card="${(node as HTMLElement).dataset.editorGroup ?? ""}"]`)!.getBoundingClientRect();
+        const paper = node.getBoundingClientRect();
+        return {card: {left: card.left, right: card.right}, paper: {left: paper.left, right: paper.right}};
+    }).sort((a, b) => a.paper.left - b.paper.left));
+    const [first, second] = boxes;
     const gap = await page.locator("[data-workbench-surface]").evaluate((element) => Number.parseFloat(getComputedStyle(element).getPropertyValue("--shell-gap")));
     expect(gap).toBeGreaterThan(0);
-    expect(Math.abs(second!.left - first!.right - gap)).toBeLessThan(1);
+    expect(Math.abs(second!.paper.left - first!.paper.right - gap)).toBeLessThan(1);
+    expect(second!.card.left - first!.card.right).toBeLessThanOrEqual(1);
     await closeAll(page);
 });
 
@@ -876,111 +1022,95 @@ test.describe("触摸（docs/specs/ui/layout-drag.md 验收 5）", () => {
     });
 });
 
-test("头在外框里：正文从头下面开始；标签折到第二行时正文立刻让开，没有过渡（docs/specs/ui/workbench-layout.md 输出 21）", async ({page}) => {
-    await page.emulateMedia({reducedMotion: "no-preference"});
+test("头在外框里：正文从头下面开始；标签再多头也不长高，正文不挪（docs/specs/ui/workbench-layout.md 输出 21）", async ({page}) => {
     await page.setViewportSize({width: 900, height: 800});
     await open(page);
     await closeAll(page);
     await item(page, "project://notes/a.md").dblclick();
-    const head = page.locator("[data-editor-group-head-active]");
-    const body = page.locator("[data-editor-group-active]");
-    const gap = async (): Promise<number> => (await body.boundingBox())!.y - ((await head.boundingBox())!.y + (await head.boundingBox())!.height);
-    await expect.poll(gap).toBeLessThan(2);
-    expect(await gap()).toBeGreaterThan(-2);
-    const oneRow = (await head.boundingBox())!.height;
-    for (const name of ["b", "c", "d", "e", "h", "i", "u", "v", "w"]) await item(page, `project://notes/${name}.md`).dblclick();
-    await expect.poll(async () => (await head.boundingBox())!.height).toBeGreaterThan(oneRow + 10);
-    // 头一变高就贴着：读同一帧的两个矩形，不等 470ms 的过渡。
-    const sameFrame = await page.evaluate(() => {
+    /** 同一帧里读：头多高、正文离头的下沿多远。 */
+    const measure = () => page.evaluate(() => {
         const headBox = document.querySelector("[data-editor-group-head-active]")!.getBoundingClientRect();
         const bodyBox = document.querySelector("[data-editor-group-active]")!.getBoundingClientRect();
-        return Math.abs(bodyBox.top - headBox.bottom);
+        return {head: headBox.height, top: bodyBox.top, gap: Math.abs(bodyBox.top - headBox.bottom)};
     });
-    expect(sameFrame).toBeLessThan(2);
+    await expect.poll(async () => (await measure()).gap).toBeLessThan(2);
+    const one = await measure();
+    for (const name of ["b", "c", "d", "e", "h", "i", "u", "v", "w"]) await item(page, `project://notes/${name}.md`).dblclick();
+    await expect(tabs(page)).toHaveCount(10);
+    expect(await measure()).toEqual(one);
     await closeAll(page);
 });
 
-test("键盘拖标签：关掉多行、标签滚出视口时，停靠点都在标签条里（docs/specs/ui/workbench-layout.md 输出 31）", async ({page}) => {
-    await page.setViewportSize({width: 1300, height: 800});
+test("键盘拖标签：有标签滚在外面时，停靠点都在标签条里（docs/specs/ui/workbench-layout.md 输出 31）", async ({page}) => {
+    // 放不下十个，条里又看得见好几个。
+    await page.setViewportSize({width: 1440, height: 800});
     await open(page);
     await closeAll(page);
-    const settings = join(projectDir, ".nbook", "settings.json");
-    await writeFile(settings, JSON.stringify({"nbook.editor/wrapTabs": false}));
-    try {
-        for (const name of ["a", "b", "c", "d", "e", "h", "i", "u", "v", "w"]) await item(page, `project://notes/${name}.md`).dblclick();
-        const strip = page.locator("[data-editor-group-head-active] [data-editor-tabs]");
-        await expect(strip).not.toHaveAttribute("data-wrap", "");
-        // 标签确实滚出了视口：不然这个用例什么都没验。
-        await expect.poll(() => strip.locator("[data-tab-row]").evaluate((row) => row.scrollWidth > row.clientWidth + 10)).toBe(true);
-        const stripBox = (await strip.boundingBox())!;
-        await page.locator("[data-editor-group-head-active] [data-editor-tab][aria-selected=\"true\"]").focus();
-        await page.keyboard.press("Space");
-        await expect(page.locator("[data-workbench-drag-ghost]")).toBeVisible();
-        let lines = 0;
-        for (let step = 0; step < 14; step += 1) {
-            // 第一下回到第一个位置，之后往后走。
-            await page.keyboard.press(step === 0 ? "ArrowLeft" : "ArrowRight");
-            const line = page.locator("[data-drop-kind='strip'] .nb-layout-drop-feedback__line");
-            if (await line.count() === 0) continue;
-            lines += 1;
-            const box = (await line.first().boundingBox())!;
-            expect(box.x).toBeGreaterThanOrEqual(stripBox.x - 2);
-            expect(box.x).toBeLessThanOrEqual(stripBox.x + stripBox.width + 2);
-            expect(box.y).toBeGreaterThanOrEqual(stripBox.y - 2);
-            expect(box.y + box.height).toBeLessThanOrEqual(stripBox.y + stripBox.height + 2);
-        }
-        // 确实走到了标签条上的位置：不是每一步都空过。
-        expect(lines).toBeGreaterThan(0);
-        await page.keyboard.press("Escape");
-        await expect(page.locator("[data-workbench-drag-ghost]")).toHaveCount(0);
-    } finally {
-        await writeFile(settings, "{}");
+    for (const name of ["a", "b", "c", "d", "e", "h", "i", "u", "v", "w"]) await item(page, `project://notes/${name}.md`).dblclick();
+    const strip = page.locator("[data-editor-group-head-active] [data-editor-tabs]");
+    // 确实有标签滚在外面：不然这个用例什么都没验。
+    await expect.poll(async () => (await tabBarLook(strip)).scroll.most).toBeGreaterThan(0);
+    const stripBox = (await strip.boundingBox())!;
+    await page.locator("[data-editor-group-head-active] [data-editor-tab][aria-selected=\"true\"]").focus();
+    await page.keyboard.press("Space");
+    await expect(page.locator("[data-workbench-drag-ghost]")).toBeVisible();
+    let lines = 0;
+    for (let step = 0; step < 14; step += 1) {
+        // 第一下回到第一个位置，之后往后走。
+        await page.keyboard.press(step === 0 ? "ArrowLeft" : "ArrowRight");
+        const line = page.locator("[data-drop-kind='strip'] .nb-layout-drop-feedback__line");
+        if (await line.count() === 0) continue;
+        lines += 1;
+        const box = (await line.first().boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(stripBox.x - 2);
+        expect(box.x).toBeLessThanOrEqual(stripBox.x + stripBox.width + 2);
+        expect(box.y).toBeGreaterThanOrEqual(stripBox.y - 2);
+        expect(box.y + box.height).toBeLessThanOrEqual(stripBox.y + stripBox.height + 2);
     }
+    // 确实走到了标签条上的位置：不是每一步都空过。
+    expect(lines).toBeGreaterThan(0);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[data-workbench-drag-ghost]")).toHaveCount(0);
     await closeAll(page);
 });
 
-test("拖动的边界：关掉多行、标签横向滚出视口时，拖到看得见的最后一个后面落在它的后继之前；只有一个固定标签的组，拖到正文中央是添加为标签，放下固定不变", async ({page}) => {
-    // 要放得下几个标签、又放不下十个：被拖的第二个标签不能正好是看得见的最后一个。
-    await page.setViewportSize({width: 1400, height: 800});
+test("拖动的边界：有标签滚在右边外面时，拖到看得见的最后一个后面落在它的后继之前；只有一个固定标签的组，拖到正文中央是添加为标签，放下固定不变", async ({page}) => {
+    // 要看得见几个标签、又放不下十个：被拖的第二个标签不能正好是看得见的最后一个。
+    await page.setViewportSize({width: 1440, height: 800});
     await open(page);
     await closeAll(page);
-    const settings = join(projectDir, ".nbook", "settings.json");
-    await writeFile(settings, JSON.stringify({"nbook.editor/wrapTabs": false}));
-    try {
-        for (const name of ["a", "b", "c", "d", "e", "h", "i", "u", "v", "w"]) await item(page, `project://notes/${name}.md`).dblclick();
-        const strip = page.locator("[data-editor-group-head-active] [data-editor-tabs]");
-        await expect(strip).not.toHaveAttribute("data-wrap", "");
-        await page.locator("[data-editor-group-head-active] [data-editor-tab]").first().click();
-        const names = () => page.locator("[data-editor-group-head-active] [data-editor-tab-label]").allTextContents();
-        // 把行滚到某个标签的右缘正好贴着标签条的右缘：它后面的那个完全在视口外。
-        const edge = await strip.evaluate((element) => {
-            const row = element.querySelector<HTMLElement>("[data-tab-row]")!;
-            const right = row.getBoundingClientRect().right;
-            const frames = [...row.querySelectorAll("[data-editor-tab]")].map((tab) => tab.parentElement!);
-            const index = frames.findIndex((frame) => frame.getBoundingClientRect().right > right);
-            row.scrollLeft += frames[index]!.getBoundingClientRect().right - right;
-            const box = frames[index]!.getBoundingClientRect();
-            return {index, right: box.right, y: box.top + box.height / 2, name: frames[index]!.querySelector("[data-editor-tab-label]")!.textContent, next: frames[index + 1]!.querySelector("[data-editor-tab-label]")!.textContent, nextLeft: frames[index + 1]!.getBoundingClientRect().left, rowRight: right};
-        });
-        expect(edge.nextLeft).toBeGreaterThanOrEqual(edge.rowRight - 1);
-        // 拖第二个标签（第一个可能被滚出去一部分）到这个标签的右缘：落在它后继之前，不是整行末尾。
-        const source = page.locator("[data-editor-group-head-active] [data-editor-tab]").nth(1);
-        const dragged = (await source.textContent())?.trim() ?? "";
-        const from = await source.boundingBox();
-        if (from === null) throw new Error("没有标签");
-        await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
-        await page.mouse.down();
-        await page.mouse.move(from.x + from.width / 2 + 10, from.y + from.height / 2, {steps: 2});
-        await page.mouse.move(edge.right - 3, edge.y, {steps: 8});
-        await page.mouse.up();
-        await expect.poll(async () => {
-            const after = await names();
-            return after.indexOf(dragged) === after.indexOf(edge.next ?? "") - 1 && after.indexOf(dragged) === after.indexOf(edge.name ?? "") + 1;
-        }).toBe(true);
-    } finally {
-        await writeFile(settings, "{}");
-    }
-    await expect(page.locator("[data-editor-group-head-active] [data-editor-tabs]")).toHaveAttribute("data-wrap", "");
+    for (const name of ["a", "b", "c", "d", "e", "h", "i", "u", "v", "w"]) await item(page, `project://notes/${name}.md`).dblclick();
+    const strip = page.locator("[data-editor-group-head-active] [data-editor-tabs]");
+    // 选中的是最后打开的那一张：从它走到第一张，条滚回最左。
+    await page.locator("[data-editor-group-head-active] [data-editor-tab][aria-selected=\"true\"]").focus();
+    await page.keyboard.press("Home");
+    await expect.poll(async () => (await tabBarLook(strip)).scroll).toMatchObject({left: 0});
+    expect((await tabBarLook(strip)).scroll.most).toBeGreaterThan(0);
+    const names = () => page.locator("[data-editor-group-head-active] [data-editor-tab-label]").allTextContents();
+    const edge = await strip.evaluate((element) => {
+        const frames = [...element.querySelectorAll("[data-editor-tab]")].map((tab) => tab.parentElement!);
+        // 右端 24px 是边缘滚动的带子：取整张都在它左边的最后一个。
+        const end = element.querySelector('[data-tab-row="normal"]')!.getBoundingClientRect().right - 30;
+        const index = frames.findLastIndex((frame) => frame.getBoundingClientRect().right <= end);
+        const box = frames[index]!.getBoundingClientRect();
+        return {index, right: box.right, y: box.top + box.height / 2, name: frames[index]!.querySelector("[data-editor-tab-label]")!.textContent, next: frames[index + 1]!.querySelector("[data-editor-tab-label]")!.textContent};
+    });
+    // 露面的至少有三个：被拖的第二个不能正好是最后一个。
+    expect(edge.index).toBeGreaterThanOrEqual(2);
+    // 拖第二个标签到这个标签的右缘：落在它后继之前，不是整行末尾。
+    const source = page.locator("[data-editor-group-head-active] [data-editor-tab]").nth(1);
+    const dragged = (await source.textContent())?.trim() ?? "";
+    const from = await source.boundingBox();
+    if (from === null) throw new Error("没有标签");
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + from.width / 2 + 10, from.y + from.height / 2, {steps: 2});
+    await page.mouse.move(edge.right - 3, edge.y, {steps: 8});
+    await page.mouse.up();
+    await expect.poll(async () => {
+        const after = await names();
+        return after.indexOf(dragged) === after.indexOf(edge.next ?? "") - 1 && after.indexOf(dragged) === after.indexOf(edge.name ?? "") + 1;
+    }).toBe(true);
     await closeAll(page);
 
     // 只有一个固定标签：本组是最后一个编辑组，摘掉它留成空组，正文中央是添加为标签（docs/specs/ui/workbench-layout.md 输出 25 第 6 行）；松手回到原处，固定不变。
@@ -1161,7 +1291,14 @@ test("编辑器标签的落点（docs/specs/ui/workbench-layout.md 输出 25、2
         await expect(page.locator("[data-drop-kind=\"noop\"]")).toHaveCount(1);
         await page.keyboard.press("Escape");
     });
-    await dragFrom(page, explorer, {x: seamX + 2, y: lowY}, () => rejectedHere(page));
+    // 缝里整条都归侧栏（编辑区不收工具视图，缝里不留死区），进到编辑区的卡片里才是拒绝。
+    const editorCard = await page.locator(`[data-shell-card="${await groups.first().getAttribute("data-editor-group") ?? ""}"]`).boundingBox();
+    if (editorCard === null) throw new Error("没有编辑区的卡片");
+    await dragFrom(page, explorer, {x: seamX + 2, y: lowY}, async () => {
+        await expect(page.locator("[data-drop-kind=\"noop\"]")).toHaveCount(1);
+        await page.keyboard.press("Escape");
+    });
+    await dragFrom(page, explorer, {x: editorCard.x + 2, y: lowY}, () => rejectedHere(page));
     // 缝右边 2px 在编辑组的左缘窄带里，松手会拆出新组：看到落点就用 Escape 取消，后面接着用这一个组。
     await dragTab("b.md", {x: seamX + 2, y: seamY}, async () => {
         await expect(page.locator(DROP_SHOWN)).toHaveCount(1);
@@ -1255,7 +1392,8 @@ test("标签的记录丢了（docs/specs/ui/workbench-layout.md 输出 34）：�
 
 test("真实控件的缓冲：Markdown 刚输入就把标签拖到另一组，保存后字在磁盘上；刚输入就“关闭已保存”，这个标签留下", async ({page}) => {
     await writeSettings(MANUAL_SAVE);
-    await page.setViewportSize({width: 1440, height: 900});
+    // 拆成两组后每组仍放得下两个标签。
+    await page.setViewportSize({width: 1920, height: 900});
     // 用这一例自己的两个文件：保存会改磁盘，别的用例按 fixture 的原文断言。
     await writeFile(join(projectDir, "notes/buffer-a.md"), "甲\n");
     await writeFile(join(projectDir, "notes/buffer-b.md"), "乙\n");
@@ -1632,16 +1770,19 @@ test("Markdown 的撤销历史属于各组：拆分之后原组仍能撤销拆�
     // 拆分后新组是活动组、焦点在它里面：原组重挂不把焦点与活动组抢回去。
     await expect(page.locator("[data-editor-group]").nth(1)).toHaveAttribute("data-editor-group-active", "");
     await expect.poll(() => page.evaluate(() => document.activeElement?.closest("[data-editor-group]")?.getAttribute("data-editor-group-active"))).toBe("");
-    // 窄组里标签放不下：多行时换行（输出 54），新打开的标签在标签区里完整可见。
+    // 窄组里标签放不下：仍是一行（输出 75、76），新打开的标签在标签区里完整可见。
     for (const name of ["a.md", "b.md", "c.md", "d.md", "e.md", "v.md", "w.md"]) await item(page, `project://notes/${name}`).dblclick();
     const strip = page.locator("[data-editor-group-head-active] [data-editor-tabs]");
     await expect.poll(() => strip.evaluate((element) => {
         const active = element.querySelector("[data-editor-tab][aria-selected=\"true\"]")?.parentElement?.getBoundingClientRect();
         const view = element.getBoundingClientRect();
         const rows = new Set([...element.querySelectorAll("[data-editor-tab]")].map((tab) => Math.round(tab.getBoundingClientRect().top))).size;
-        return active !== undefined && active.left >= view.left - 0.5 && active.right <= view.right + 0.5 && active.top >= view.top - 0.5 && active.bottom <= view.bottom + 0.5 && rows > 1;
+        return active !== undefined && active.left >= view.left - 0.5 && active.right <= view.right + 0.5 && active.top >= view.top - 0.5 && active.bottom <= view.bottom + 0.5 && rows === 1;
     })).toBe(true);
-    await page.locator("[data-editor-group-head-active] [data-editor-tab]", {hasText: "u.md"}).click();
+    // u.md 是最前面的一张，可能滚在左边看不见：用 Home 走回去。
+    await page.locator("[data-editor-group-head-active] [data-editor-tab][aria-selected=\"true\"]").focus();
+    await page.keyboard.press("Home");
+    await expect(page.locator("[data-editor-group-head-active] [data-editor-tab]", {hasText: "u.md"})).toHaveAttribute("aria-selected", "true");
     await atEnd(page, left);
     await page.keyboard.press("Control+z");
     await expect(left).toHaveText("基线");
@@ -1919,7 +2060,8 @@ test.describe("编辑区标题（docs/specs/workbench/editor.md 输出 34，验�
     const actions = (page: Page) => page.locator("[data-editor-title-actions]");
 
     test("活动组标签条右侧：向右拆分、贡献的 .md 按钮与“⋯”（里面是用其它编辑器重新打开）；换成 .txt 时贡献的按钮消失；两个组时只画在活动组；点贡献的按钮收到活动标签的地址", async ({page}) => {
-        await page.setViewportSize({width: 1440, height: 900});
+        // 拆成两组后，活动组仍放得下贡献的按钮。
+        await page.setViewportSize({width: 2100, height: 900});
         await page.goto(new URL("/?project=book", probe.url).href);
         await enterIdeMode(page);
         await item(page, "project://a.md").dblclick();
@@ -2046,7 +2188,8 @@ test.describe("每个标签一个控件（docs/specs/workbench/editor.md 术语�
     for (const sample of CASES) {
         test(`${sample.name}：多标签组里的标签拖到别的组，控件不重建，撤销还能撤移动前的输入，内容从旧位置滑过去`, async ({page}) => {
             await page.emulateMedia({reducedMotion: "no-preference"});
-            await page.setViewportSize({width: 1440, height: 900});
+            // 对半分之后每组仍放得下两个标签。
+            await page.setViewportSize({width: 1920, height: 900});
             await writeFile(join(projectDir, sample.a), "甲\n");
             await writeFile(join(projectDir, sample.b), "乙\n");
             await open(page);
@@ -2095,7 +2238,10 @@ test.describe("每个标签一个控件（docs/specs/workbench/editor.md 术语�
             const lefts = await page.evaluate(() => (window as unknown as {__testLefts: number[]}).__testLefts);
             const endLeft = lefts.at(-1) ?? 0;
             expect(endLeft).toBeGreaterThan(startLeft);
-            expect(lefts.some((value) => value > startLeft && value < endLeft)).toBe(true);
+            // 从松手时卡片停的地方滑过去：它在终点的左边还是右边，看指针停在标签条的哪里。
+            const released = lefts[0] ?? endLeft;
+            expect(Math.abs(released - endLeft)).toBeGreaterThan(20);
+            expect(lefts.some((value) => value > Math.min(released, endLeft) && value < Math.max(released, endLeft))).toBe(true);
 
             // 焦点交给了移过去的视图，撤销撤的是移动前的输入。
             await page.keyboard.press("Control+z");
@@ -2104,8 +2250,30 @@ test.describe("每个标签一个控件（docs/specs/workbench/editor.md 术语�
         });
     }
 
-    test("不活动的控件跟着正文：别的组输入、外部改写之后切回来是新的，不出现冲突", async ({page}) => {
+    test("拖到另一组的“全部标签”按钮上松手：并进那一组，不弹回（输出 55、76）", async ({page}) => {
         await page.setViewportSize({width: 1440, height: 900});
+        const names = ["pile-a.md", "pile-b.md", "pile-c.md", "pile-d.md"];
+        await Promise.all(names.map((name) => writeFile(join(projectDir, "notes", name), "甲\n")));
+        await open(page);
+        await closeAll(page);
+        await item(page, "project://notes/pile-a.md").dblclick();
+        await page.locator("[data-editor-group-head-active] [data-title-action-key=\"own:split-right\"]").click();
+        await expect(heads(page)).toHaveCount(2);
+        // 右组接着开三个：窄，放不下，出现“全部标签”按钮。左组只留一个不同的文件用来拖。
+        for (const name of names.slice(1)) await item(page, `project://notes/${name}`).dblclick();
+        await heads(page).nth(0).locator("[data-editor-tab]").click();
+        await writeFile(join(projectDir, "notes/pile-moved.md"), "乙\n");
+        await item(page, "project://notes/pile-moved.md").dblclick();
+        const pile = await heads(page).nth(1).locator("[data-editor-all-tabs]").boundingBox();
+        if (pile === null) throw new Error("右组没有“全部标签”按钮");
+        await dragFrom(page, heads(page).nth(0).locator("[data-editor-tab]").filter({hasText: "pile-moved.md"}), {x: pile.x + pile.width / 2, y: pile.y + pile.height / 2});
+        await expect(heads(page).nth(1).locator("[data-editor-tab]").filter({hasText: "pile-moved.md"})).toHaveCount(1);
+        await expect(heads(page).nth(0).locator("[data-editor-tab]").filter({hasText: "pile-moved.md"})).toHaveCount(0);
+        await closeAll(page);
+    });
+
+    test("不活动的控件跟着正文：别的组输入、外部改写之后切回来是新的，不出现冲突", async ({page}) => {
+        await page.setViewportSize({width: 1920, height: 900});
         await writeFile(join(projectDir, "notes/follow-a.md"), "甲\n");
         await writeFile(join(projectDir, "notes/follow-b.md"), "乙\n");
         await open(page);
@@ -2279,7 +2447,8 @@ test.describe("实时布局（docs/specs/ui/workbench-layout.md“实时布局�
     });
 
     test("目标组已有同一文件：标签条与正文中央都是并入，盖一层写“添加为标签”，不插进标签条；落点指示同样画中央；松手并掉（workbench/editor.md 输出 55）", async ({page}) => {
-        await page.setViewportSize({width: 1440, height: 900});
+        // 起拖的位置只量一次：要宽到拆分后左组的标签都放得下、不滚动。
+        await page.setViewportSize({width: 1920, height: 900});
         await open(page);
         await closeAll(page);
         for (const name of ["a", "b"]) await item(page, `project://notes/${name}.md`).dblclick();
@@ -2366,7 +2535,7 @@ test.describe("实时布局（docs/specs/ui/workbench-layout.md“实时布局�
         await expect.poll(() => frame.evaluate((element) => {
             const context = document.createElement("canvas").getContext("2d");
             if (context === null) return -1;
-            context.fillStyle = getComputedStyle(element).backgroundColor;
+            context.fillStyle = getComputedStyle(element, "::before").backgroundColor;
             context.fillRect(0, 0, 1, 1);
             return context.getImageData(0, 0, 1, 1).data[3];
         })).toBe(255);

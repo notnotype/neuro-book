@@ -240,7 +240,7 @@ class ProjectManagerImpl implements ProjectManager {
     }
 
     async acquire(reference: string, holder: string, options: {readonly generation?: number} = {}): Promise<ProjectAcquireResult> {
-        if (!this.#admission) return {status: "rejected", reason: "admission-closed", detail: "服务端正在停止"};
+        if (!this.#admission) return {status: "rejected", reason: "admission-closed", detail: "The server is stopping"};
         if (options.generation !== undefined) return this.#acquireGeneration(reference, holder, options.generation);
         // 先解析一次得到 id（引用可能是短名），再在这个 id 的队列里按 id 重新解析：排队期间它可能已被移出。
         const resolved = await this.#resolve(reference);
@@ -248,7 +248,7 @@ class ProjectManagerImpl implements ProjectManager {
         const entered = await this.#serialized(resolved.record.id, async (): Promise<AcquireEntered> => {
             const current = await this.#resolve(resolved.record.id);
             if (current.status === "rejected") return current;
-            if (current.record.id !== resolved.record.id) return {status: "rejected", reason: "unknown-project", detail: `没有登记的项目：${reference}`};
+            if (current.record.id !== resolved.record.id) return {status: "rejected", reason: "unknown-project", detail: `No registered project: ${reference}`};
             // 不在这里等：`#children.acquire` 同步进入 starting（或从 idle-grace 回到 running），队列到此为止。
             return {status: "entered", record: current.record, pending: this.#children.acquire(current.record.id, holder)};
         });
@@ -265,7 +265,7 @@ class ProjectManagerImpl implements ProjectManager {
     #admitted(record: ProjectRecord, lease: ChildLease): ProjectAcquireResult {
         if (!this.#admission) {
             lease.release();
-            return {status: "rejected", reason: "admission-closed", detail: "服务端正在停止"};
+            return {status: "rejected", reason: "admission-closed", detail: "The server is stopping"};
         }
         return {status: "acquired", lease: this.#projectLease(record, lease)};
     }
@@ -276,7 +276,7 @@ class ProjectManagerImpl implements ProjectManager {
             this.#options.record({level: "error", event: "project.registry.invalid", message: resolved.detail, data: {file: this.registry.file}});
             return {status: "rejected", reason: "registry-invalid", detail: resolved.detail};
         }
-        if (resolved.value === null) return {status: "rejected", reason: "unknown-project", detail: `没有登记的项目：${reference}`};
+        if (resolved.value === null) return {status: "rejected", reason: "unknown-project", detail: `No registered project: ${reference}`};
         return {status: "resolved", record: resolved.value};
     }
 
@@ -296,7 +296,7 @@ class ProjectManagerImpl implements ProjectManager {
     async #record(id: string): Promise<{readonly ok: true; readonly record: ProjectRecord} | {readonly ok: false; readonly reason: "unknown-project" | "registry-invalid"; readonly detail: string}> {
         const resolved = await this.registry.resolve(id);
         if (!resolved.ok) return resolved;
-        if (resolved.value === null || resolved.value.id !== id) return {ok: false, reason: "unknown-project", detail: `没有登记的项目：${id}`};
+        if (resolved.value === null || resolved.value.id !== id) return {ok: false, reason: "unknown-project", detail: `No registered project: ${id}`};
         return {ok: true, record: resolved.value};
     }
 
@@ -356,7 +356,7 @@ class ProjectManagerImpl implements ProjectManager {
     /** 按代次取得只认正在运行的那一代，不读登记表：登记表坏了也不影响已打开项目的重连。 */
     async #acquireGeneration(id: string, holder: string, generation: number): Promise<ProjectAcquireResult> {
         const child = this.#processes.get(id);
-        if (child === undefined || child.generation !== generation) return {status: "rejected", reason: "generation-gone", detail: `项目 ${id} 的代次 ${String(generation)} 已结束`};
+        if (child === undefined || child.generation !== generation) return {status: "rejected", reason: "generation-gone", detail: `Generation ${String(generation)} of the project ${id} has ended`};
         const result = await this.#children.acquire(id, holder, {generation});
         if (result.status === "rejected") return {status: "rejected", reason: result.reason, detail: result.detail ?? result.reason};
         return this.#admitted(child.record, result.lease);
@@ -369,7 +369,7 @@ class ProjectManagerImpl implements ProjectManager {
             return {ok: true, binding: {id: lease.id, name: lease.name, generation: lease.generation}, revoked: lease.revoked, release: () => lease.release()};
         }
         if (result.reason === "generation-gone") return {ok: false, reason: "project-gone", message: result.detail};
-        return {ok: false, reason: "project-unavailable", message: result.reason === "admission-closed" ? "服务端正在停止" : result.detail};
+        return {ok: false, reason: "project-unavailable", message: result.detail};
     }
 
     access(caller: CallerFrame, id: string, generation: number): "allowed" | "denied" {
