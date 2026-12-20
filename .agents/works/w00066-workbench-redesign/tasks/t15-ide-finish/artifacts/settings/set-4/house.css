@@ -1,0 +1,113 @@
+/* 这一稿的控件，按“全站以后都用这套”来画。
+   圆角从工作台的岛（12）和岛缝（8）推出来：窗口 20 = 12 + 8；岛、卡片、左栏、菜单 12；控件 9 = 12 - 3；槽里的纸 6 = 9 - 3
+   只有一个道理：能拨的都是一道浅槽，选中的是放在槽里的一张纸。编辑器的标签也是这张纸 */
+@font-face { font-family: Fraunces; src: url(assets/fraunces-latin.woff2); font-weight: 100 900; }
+:root {
+    --r-win: 20px; --r-card: 12px; --r-menu: 12px; --r-ctl: 9px; --r-in: 6px; --h: 34px;
+    --trough: color-mix(in srgb, var(--text) 8%, transparent);
+    --dip: inset 0 1px 2px color-mix(in srgb, var(--warm) 13%, transparent);
+    --sheet: 0 0 0 1px color-mix(in srgb, var(--warm) 11%, transparent), 0 1px 3px color-mix(in srgb, var(--warm) 16%, transparent);
+    --isle: 0 0 0 1px var(--edge), 0 1px 3px color-mix(in srgb, var(--warm) 9%, transparent);
+    --focus: 0 0 0 2px color-mix(in srgb, var(--accent) 80%, var(--border)), 0 0 0 3.5px color-mix(in srgb, var(--accent) 18%, transparent);
+    --ok: #27693c;
+}
+:root.dark { --dip: inset 0 1px 2px rgb(0 0 0 / .42); --sheet: 0 0 0 1px rgb(255 255 255 / .09), 0 1px 3px rgb(0 0 0 / .45); --isle: 0 0 0 1px var(--edge), 0 1px 3px rgb(0 0 0 / .3); --trough: color-mix(in srgb, var(--text) 10%, transparent); --ok: #74c48e; }
+.logo svg { width: 18px; height: 18px; }
+.card, .paper, .mock { box-shadow: var(--isle); }
+.row { min-height: 52px; }
+
+/* 分段 */
+.seg { background: var(--trough); box-shadow: var(--dip); }
+.seg::before { box-shadow: var(--sheet); }
+.seg button { padding: 0 13px; }
+.seg button:not(:last-child)::after { content: ""; position: absolute; right: -.5px; top: 8px; bottom: 8px; width: 1px; background: color-mix(in srgb, var(--text) 15%, transparent); transition: opacity var(--fast); }
+.seg button[aria-checked=true]::after, .seg button:has(+ [aria-checked=true])::after { opacity: 0; }
+.seg button:focus-visible, .seg button.foc { outline: none; box-shadow: var(--focus); }
+/* 开关：同一道槽，纸从左滑到右 */
+.sw { width: 44px; height: 24px; border-radius: 8px; background: color-mix(in srgb, var(--text) 15%, transparent); box-shadow: var(--dip); }
+.sw::before { width: 20px; height: 18px; border-radius: 5px; background: var(--thumb); box-shadow: var(--sheet); }
+.sw:hover, .sw.hov { background: color-mix(in srgb, var(--text) 22%, transparent); }
+.sw[aria-checked=true]::before { transform: translateX(18px); }
+.sw:active::before, .sw.act::before { width: 24px; } .sw[aria-checked=true]:active::before, .sw.act[aria-checked=true]::before { transform: translateX(14px); }
+.dark .sw[aria-checked=true]::before { background: #fffdf7; box-shadow: none; }
+/* 数字：纸上是数，能直接打；两边加减，也能用上下键 */
+.num { height: var(--h); border-radius: var(--r-ctl); background: var(--trough); box-shadow: var(--dip); padding: 3px; display: inline-flex; gap: 2px; }
+.num button { width: 30px; height: 28px; border-radius: var(--r-in); display: grid; place-items: center; color: var(--text2); transition: background var(--fast); }
+.num button:hover, .num.hov button:last-child { background: color-mix(in srgb, var(--text) 7%, transparent); } .num button:active, .num.act button:last-child { background: color-mix(in srgb, var(--text) 14%, transparent); }
+.num button:disabled { opacity: .32; } .num button .i { width: 14px; height: 14px; }
+.num label { height: 28px; border-radius: var(--r-in); background: var(--thumb); box-shadow: var(--sheet); display: flex; align-items: center; gap: 4px; padding: 0 12px; }
+.num input { width: 3ch; text-align: center; font-variant-numeric: tabular-nums; font-weight: 500; } .num input:focus-visible { outline: none; }
+.num label:focus-within, .num.foc label { box-shadow: var(--focus); } .num small { font-size: 12.5px; color: var(--muted); }
+.num.dis { opacity: .42; pointer-events: none; }
+/* 滑块：钮也是那张纸 */
+.range .tr::before { top: 10px; height: 6px; background: linear-gradient(90deg, var(--accent) calc(8px + (100% - 16px) * var(--p)), var(--trough) 0); box-shadow: var(--dip); }
+.range .notch { top: 21px; left: calc(8px + (100% - 16px) * var(--d)); }
+.range input::-webkit-slider-thumb, .range.hov input::-webkit-slider-thumb, .range input:hover::-webkit-slider-thumb { width: 16px; height: 22px; border-radius: var(--r-in); background: var(--thumb); box-shadow: 0 0 0 1px color-mix(in srgb, var(--warm) 20%, transparent), 0 1px 4px color-mix(in srgb, var(--warm) 26%, transparent); }
+.range.hov input::-webkit-slider-thumb, .range input:hover::-webkit-slider-thumb { box-shadow: 0 0 0 1px color-mix(in srgb, var(--warm) 32%, transparent), 0 2px 7px color-mix(in srgb, var(--warm) 34%, transparent); }
+.dark .range input::-webkit-slider-thumb { background: #e6e2d8; }
+/* 按钮：照现有 Button，只换圆角 */
+.btn { background: color-mix(in srgb, var(--text) 8%, transparent); } .btn:hover, .btn.hov { background: color-mix(in srgb, var(--text) 14%, transparent); } .btn:active, .btn.act { background: color-mix(in srgb, var(--text) 22%, transparent); }
+.btn.sm { border-radius: 7px; }
+.btn.pri { background: var(--accent); box-shadow: 0 1px 2px color-mix(in srgb, var(--accent) 25%, transparent); } .btn.pri:hover, .btn.pri.hov { background: color-mix(in srgb, var(--accent) 86%, var(--text)); box-shadow: 0 2.5px 8px color-mix(in srgb, var(--accent) 40%, transparent); }
+/* 下拉与输入框：照现有 Select、Input（描边、内阴影、向下箭头打开时转过去） */
+.sel, .inp { background: var(--field); border: 1px solid color-mix(in srgb, var(--text) 16%, transparent); box-shadow: var(--dip); transition: border-color 140ms, box-shadow 140ms; }
+.sel { min-width: 148px; padding: 0 11px 0 13px; font-weight: 500; justify-content: space-between; }
+.sel .i { width: 16px; height: 16px; transition: rotate var(--move) var(--ease); } .sel[aria-expanded=true] .i { rotate: 180deg; }
+.sel:hover, .sel.hov, .inp:hover, .inp.hov { background: var(--field); border-color: color-mix(in srgb, var(--text) 30%, transparent); box-shadow: var(--dip); } .sel:active, .sel.act { background: color-mix(in srgb, var(--text) 5%, var(--field)); }
+.sel[aria-expanded=true], .sel:focus-visible, .sel.foc, .inp:focus-within, .inp.foc { outline: none; background: var(--field); border-color: color-mix(in srgb, var(--accent) 80%, var(--border)); box-shadow: var(--dip), var(--focus); } .inp.act { border-color: var(--accent); box-shadow: var(--dip); }
+/* 弹出层：照 .nb-ui-popover-surface 与 .nb-ui-menu-surface，毛玻璃、细轮廓、三层影 */
+.menu, .dark .menu { padding: 4px; border: 1px solid color-mix(in srgb, var(--text) 10%, transparent); background: color-mix(in srgb, var(--panel) 72%, transparent); backdrop-filter: blur(8px) saturate(130%);
+    box-shadow: 0 0 0 .5px color-mix(in srgb, var(--warm) 16%, transparent), 0 2px 6px color-mix(in srgb, var(--warm) 10%, transparent), 0 10px 28px -6px color-mix(in srgb, var(--warm) 24%, transparent); transform-origin: top; }
+.menu button { height: 30px; gap: 10px; padding: 0 10px; border-radius: 7px; }
+.menu button:is(:hover, :focus-visible, .hov) { background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text); }
+
+/* 左栏里的范围：两本书并排，选中的放在纸上 */
+.scope { position: absolute; z-index: 2; left: 10px; right: 10px; top: 54px; height: 52px; display: grid; grid-template-columns: 126px 1fr; }
+.scope::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--at) * 126px); width: calc(126px - var(--at) * 36px); border-radius: var(--r-ctl); background: var(--thumb); box-shadow: var(--sheet); transition: left var(--move) var(--ease), width var(--move) var(--ease); }
+.scope button { position: relative; display: flex; align-items: center; gap: 9px; padding: 0 9px; border-radius: var(--r-ctl); color: var(--muted); font-weight: 500; white-space: nowrap; transition: color var(--fast); }
+.scope button[aria-checked=true] { color: var(--text); } .scope button:hover { color: var(--text); } .scope button:focus-visible { outline-offset: -2px; }
+.scope button:first-child { gap: 13px; padding-left: 11px; } .scope svg { width: 25px; height: 35px; flex: none; overflow: visible; transition: translate var(--move) var(--ease), opacity var(--fast); opacity: .62; filter: drop-shadow(0 1px 1.5px color-mix(in srgb, var(--warm) 40%, transparent)); }
+.scope button[aria-checked=true] svg { opacity: 1; translate: 0 -1px; } .scope button:hover svg { opacity: 1; }
+.nav { padding-top: 122px; mask: linear-gradient(transparent 108px, #000 122px, #000 calc(100% - 20px), transparent); }
+.finding .scope { visibility: hidden; } .finding .nav { padding-top: 60px; mask: linear-gradient(transparent 44px, #000 62px, #000 calc(100% - 20px), transparent); }
+.onlybook .nav li.shared button:not([aria-current]) { color: var(--muted); } .onlybook .nav li.shared button:not([aria-current]) .tile { opacity: .55; }
+.head h1 { margin-right: 0; } .head .sp { margin-right: auto; }
+.badge { display: flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 7px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-size: 13px; font-weight: 500; animation: in 160ms; }
+.share { display: flex; align-items: center; gap: 12px; margin: 2px 0 4px; padding: 10px 10px 10px 16px; border-radius: var(--r-card); background: color-mix(in srgb, var(--accent) 8%, transparent); } .share .btn { margin-left: auto; }
+.locked { opacity: .5; } .both { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+
+.beat .saved b { border-radius: var(--r-ctl); }
+/* 控件一屏 */
+.kgrid { row-gap: clamp(7px, calc(6vh - 39px), 15px); } .kitpage h1 { margin-bottom: 6px; } .klow { margin-top: clamp(12px, calc(9vh - 57px), 24px); } .klow dl { row-gap: 4px; }
+.kgrid .num small { display: none; } .kgrid .sel { min-width: 0; }
+.klow { grid-template-columns: 200px 250px 1fr; gap: 44px; } .menu.still { width: 200px; }
+.back { position: relative; padding: 14px 0 14px 14px; } .back::before { content: "旧账本里的名字　钟楼没有响\A星瑾把账本往怀里收了收。\A纸角已经湿了，墨洇开一小片。\A她忽然觉得，这样也好。\A守钟人想了很久。\A楼上的风把绳子吹得晃。"; white-space: pre; position: absolute; inset: 0; width: 220px; overflow: hidden; font: 14px/32px var(--song); color: var(--muted); }
+/* 写作与编辑 */
+.m-tool { border-radius: var(--r-ctl); } .slot { border-radius: var(--r-ctl); } .m-tabs span { border-radius: 9px 9px 0 0; } .mock.wrap .m-tabs span { border-radius: 9px; }
+.code { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+.code pre { margin: 0; padding: 14px 16px; border-right: 1px solid var(--line); font: var(--cs)/1.65 ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace; overflow: hidden; tab-size: var(--ct); color: var(--text2); min-height: 208px; transition: font-size 120ms; } .code pre i { font-style: normal; display: inline-block; width: 2.6em; color: color-mix(in srgb, var(--muted) 72%, transparent); } .code pre b { color: var(--accent); font-weight: 500; }
+.code pre.nonum i { display: none; } .code .row { padding: 8px 14px; } .code .row + .row::before { left: 14px; right: 14px; }
+
+/* 动手前先问 */
+.askgrid { grid-template-columns: 478px 1fr; gap: 16px; align-items: stretch; }
+.grid3 { position: relative; padding: 4px 6px 6px; user-select: none; }
+.cols, .do { display: grid; grid-template-columns: 1fr repeat(3, 70px); align-items: center; }
+.cols { height: 34px; font-size: 13px; color: var(--muted); text-align: center; padding-right: 4px; }
+.do { position: relative; height: 41px; border-radius: var(--r-ctl); padding-right: 4px; transition: background var(--fast); }
+.do:hover { background: color-mix(in srgb, var(--text) 4%, transparent); } .do.on { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.do .nm { display: flex; align-items: center; gap: 11px; padding-left: 10px; height: 100%; text-align: left; min-width: 0; border-radius: var(--r-ctl); } .do .nm > .i { width: 17px; height: 17px; color: var(--text2); }
+.do .wrap:has(button:focus-visible) .tok { box-shadow: var(--focus); }
+.do .wrap { position: relative; grid-column: 2 / 5; display: grid; grid-template-columns: repeat(3, 70px); height: 32px; }
+.do .wrap button { position: relative; border-radius: 7px; } .do .wrap button::before { content: ""; position: absolute; left: calc(50% - 2.5px); top: calc(50% - 2.5px); width: 5px; height: 5px; border-radius: 9px; background: color-mix(in srgb, var(--text) 24%, transparent); transition: scale var(--fast), background var(--fast); }
+.do .wrap button:hover::before { scale: 2; background: var(--accent); } .do .wrap button:disabled::before { display: none; } .do .wrap button[aria-checked=true]::before { display: none; } .do .wrap button:focus-visible { outline: none; }
+.tok { position: absolute; z-index: 1; left: 9px; top: 3px; width: 52px; height: 26px; border-radius: var(--r-in); background: var(--thumb); box-shadow: var(--sheet); display: grid; place-items: center; transform: translateX(calc(var(--z) * 70px)); transition: transform var(--move) var(--ease); pointer-events: none; color: var(--k); }
+.tok .i { width: 16px; height: 16px; stroke-width: 2.4; } .tok.fix { background: none; box-shadow: none; color: var(--muted); }
+.grid3 .bar { margin: 0; height: 30px; padding-left: 4px; width: calc(100% + 12px); margin-left: -6px; padding-left: 12px; } .grid3 .bar::before { top: 14px; } .grid3 .bar span { border-radius: 7px; height: 24px; padding: 0 10px 0 5px; }
+.bar.still { cursor: default; } .bar.still span { background: color-mix(in srgb, var(--muted) 80%, var(--card)); padding-left: 10px; box-shadow: none !important; } .bar.still::before { background: var(--muted); opacity: .3 !important; } .bar.still .i { display: none; }
+.foot { padding: 9px 10px 6px; color: var(--muted); font-size: 13px; animation: in 160ms; }
+.talk { border-radius: var(--r-card); background: var(--side); box-shadow: var(--isle); display: flex; flex-direction: column; justify-content: flex-end; padding: 14px; gap: 10px; overflow: hidden; line-height: 22px; }
+.talk .past { display: flex; flex-direction: column; gap: 10px; mask: linear-gradient(transparent, #000 130%); } .talk .u { align-self: flex-end; background: var(--trough); border-radius: 11px; padding: 6px 11px; }
+.talk .who { display: flex; align-items: center; gap: 8px; font-weight: 500; } .talk .swap { animation: enter 240ms var(--ease); }
+.ask1 { margin-top: 10px; background: var(--card); border-radius: 11px; box-shadow: var(--sheet); padding: 12px; } .ask1 .obj { margin: 0 0 12px; padding: 0; background: none; font-size: 15px; } .ask1 .obj.mono { font-size: 13px; }
+.ask1 del { color: var(--stop); text-decoration-color: color-mix(in srgb, var(--stop) 60%, transparent); display: block; } .obj.k ins { background: color-mix(in srgb, var(--ok) 15%, transparent); }
+.deal .inp { width: 236px; } .deal .sel { min-width: 116px; }
