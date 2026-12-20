@@ -15,8 +15,8 @@ updated: 2026-12-20
 
 ## 当前状态
 
-2026-12-20：Spec 已写成 planned，计划写好，正在请一次独立审查。代码分支 `notnotype/w66-nomodel-impl`，还没有代码改动。
+2026-12-20：Spec 已写成 planned；计划过了一次独立审查（[`evidences/plan-review.md`](evidences/plan-review.md)，17 条），意见已改进计划与 Spec。改动前的 e2e 基线（`bots-chat`、`onboarding`）23 条全过。代码分支 `notnotype/w66-nomodel-impl`，从切片 A 开始写。
 
 ## 下一步
 
-消化计划审查，按 `plan.md` 的切片 A 到 G 实施；合入要主人点头。
+按 `plan.md` 的切片 A 到 G 实施；合入要主人点头。
