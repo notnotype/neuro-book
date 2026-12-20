@@ -17,7 +17,10 @@ export interface PoolRowInfo {
     readonly meta: string;
     readonly idea: boolean;
     readonly unplaced: boolean;
+    /** 第一个标签的颜色；没有标签时为 null，圆点那一格仍留着。 */
     readonly tagHue: string | null;
+    /** 全部标签的名字，用“、”连着；没有标签时为空串。颜色之外靠它认标签。 */
+    readonly tagNames: string;
 }
 
 export type PoolFilter = "all" | "settled";
@@ -128,13 +131,15 @@ const groups = computed<PoolGroup[]>(() => {
 });
 
 /** 缓存每条未讲拍的渲染元信息，避免主画布横向滚动改当前章时重复计算几百条时间格式化。 */
-const EMPTY_INFO: PoolRowInfo = {meta: "", idea: false, unplaced: false, tagHue: null};
+const EMPTY_INFO: PoolRowInfo = {meta: "", idea: false, unplaced: false, tagHue: null, tagNames: ""};
 const infoById = computed<ReadonlyMap<string, PoolRowInfo>>(() => {
     const map = new Map<string, PoolRowInfo>();
     for (const b of filteredUntold.value) map.set(b.id, props.info(b));
     return map;
 });
 const rowInfo = (id: string): PoolRowInfo => infoById.value.get(id) ?? EMPTY_INFO;
+/** 第二行小字：标签名排在最前，栏窄时先截掉后面的场与时间，圆点的意思总读得到。 */
+const metaLine = (id: string): string => [rowInfo(id).tagNames, rowInfo(id).meta].filter(Boolean).join(" · ");
 
 /** 只在悬停、聚焦或选中的那一行挂载“排入第 N 章”按钮，避免长书滚动改当前章时整列几百个按钮同步重绘。 */
 const hoveredId = ref<string | null>(null);
@@ -312,10 +317,10 @@ const filteredPovs = computed(() => {
                                     @keydown="onKeydown($event, b.id)"
                                     @contextmenu="onContext($event, b.id)"
                                 >
-                                    <span v-if="rowInfo(b.id).tagHue" class="sbas-bar" aria-hidden="true" />
+                                    <span class="sbas-tag-slot" aria-hidden="true"><span v-if="rowInfo(b.id).tagHue" class="sbas-tag-dot" data-ba-pool-tag-dot /></span>
                                     <div class="sbas-row-content">
                                         <span class="sbas-text">{{ b.text }}</span>
-                                        <span v-if="rowInfo(b.id).meta" class="sbas-meta">{{ rowInfo(b.id).meta }}</span>
+                                        <span v-if="metaLine(b.id)" class="sbas-meta" :title="metaLine(b.id)" data-ba-pool-meta>{{ metaLine(b.id) }}</span>
                                     </div>
                                     <div v-if="showQuickTell(b.id)" class="sbas-row-ops" data-ba-nodrag>
                                         <Button
@@ -359,10 +364,10 @@ const filteredPovs = computed(() => {
                                         @keydown="onKeydown($event, b.id)"
                                         @contextmenu="onContext($event, b.id)"
                                     >
-                                        <span v-if="rowInfo(b.id).tagHue" class="sbas-bar" aria-hidden="true" />
+                                        <span class="sbas-tag-slot" aria-hidden="true"><span v-if="rowInfo(b.id).tagHue" class="sbas-tag-dot" data-ba-pool-tag-dot /></span>
                                         <div class="sbas-row-content">
                                             <span class="sbas-text">{{ b.text }}</span>
-                                            <span v-if="rowInfo(b.id).meta" class="sbas-meta">{{ rowInfo(b.id).meta }}</span>
+                                            <span v-if="metaLine(b.id)" class="sbas-meta" :title="metaLine(b.id)" data-ba-pool-meta>{{ metaLine(b.id) }}</span>
                                         </div>
                                         <div v-if="showQuickTell(b.id)" class="sbas-row-ops" data-ba-nodrag>
                                             <Button
@@ -605,7 +610,8 @@ const filteredPovs = computed(() => {
     position: relative;
     display: flex;
     align-items: stretch;
-    padding: 6px 8px 6px 10px;
+    gap: 6px;
+    padding: 6px 8px;
     border-radius: var(--radius-control);
     border: 1px solid transparent;
     background: var(--bg-panel);
@@ -640,15 +646,23 @@ const filteredPovs = computed(() => {
     background: color-mix(in srgb, var(--accent-main) 9%, var(--bg-panel));
 }
 
-.sbas-bar {
-    position: absolute;
-    left: 3px;
-    top: 5px;
-    bottom: 5px;
-    width: 3px;
+/* 标签圆点那一格每行都留着，有没有标签文字都从同一处起；高是一句话的一行，圆点对第一行；宋体的字面在行盒里偏上约 1 像素，跟着上移 */
+.sbas-tag-slot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    width: 6px;
+    height: 1lh;
+    margin-top: -1px;
+    font-size: var(--text-sm);
+    line-height: 1.38;
+}
+/* 和讲述卡、因果网卡的标签圆点同一画法 */
+.sbas-tag-dot {
+    width: 6px;
+    height: 6px;
     border-radius: var(--radius-pill);
     background: var(--row-tag-hue);
-    pointer-events: none;
 }
 .sbas-row-content {
     display: flex;

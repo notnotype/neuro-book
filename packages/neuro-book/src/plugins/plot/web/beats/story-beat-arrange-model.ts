@@ -222,6 +222,11 @@ export function firstTagHueOf(idx: BeatIndex, tags: readonly string[]): string |
     return null;
 }
 
+/** 一拍（或一组标签）里已登记标签的名字，按标注次序用“、”连着；没有时返回空串。与 `firstTagHueOf` 取同一批标签。 */
+export function tagNamesOf(idx: BeatIndex, tags: readonly string[]): string {
+    return tags.flatMap((id) => idx.tagById.get(id)?.name ?? []).join("、");
+}
+
 export function buildArrangeDecor(idx: BeatIndex, data: ArrangeData, timeOf: (i: BeatIndex, b: Beat) => string | null): ArrangeDecor {
     const chapterWorlds = computeChapterWorlds(idx, data);
     const cards = new Map<string, CardDecor>();

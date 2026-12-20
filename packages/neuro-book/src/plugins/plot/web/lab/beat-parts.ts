@@ -12,6 +12,7 @@ import {
     computePovSummaries,
     computeSceneUntold,
     firstTagHueOf,
+    tagNamesOf,
     packBeatRailTracks,
 } from "../beats/story-beat-arrange-model";
 import {computeBeatLayout} from "../beats/story-beat-elk";
@@ -60,6 +61,7 @@ export async function loadBeatParts(kind: "sample" | "empty" = "sample", line: s
         idea: beat.certainty === "idea",
         unplaced: beat.at === null,
         tagHue: firstTagHueOf(idx, beat.tags),
+        tagNames: tagNamesOf(idx, beat.tags),
     });
     return {
         state, idx, view, times, checks, data, lanes, poolInfo,

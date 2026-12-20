@@ -214,12 +214,16 @@ onBeforeUnmount(() => resize?.disconnect());
 
 .bnl-row {
     position: absolute;
-    left: 0;
-    right: 0;
+    /* 两侧各让 4 像素：圆角底色不贴边，也不盖住列表的内嵌焦点线 */
+    left: 4px;
+    right: 4px;
     top: 0;
     box-sizing: border-box;
+    border-radius: var(--radius-control);
     cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-layout);
+    transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
 }
 
 .bnl-row.is-static {
@@ -230,31 +234,19 @@ onBeforeUnmount(() => resize?.disconnect());
     background-color: color-mix(in srgb, var(--bg-hover) 70%, transparent);
 }
 
-/* 当前行：淡强调底，左边一道竖条（和画布上选中的强调色是同一个东西） */
-.bnl-row.is-active {
-    background-color: color-mix(in srgb, var(--accent-bg) 55%, transparent);
+/* 当前行同资源管理器、条目树的选中行：焦点在列表里是强调浅底与强调字色，焦点在别处是比悬停深一档的灰底 */
+.bnl:focus-within .bnl-row.is-active {
+    background-color: var(--accent-bg);
+    color: var(--accent-text);
 }
 
-.bnl-row::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 4px;
-    bottom: 4px;
-    width: 2px;
-    border-radius: 0 2px 2px 0;
-    background: var(--accent-main);
-    opacity: 0;
-    transition: opacity var(--motion-fast) var(--ease-layout);
-}
-
-.bnl-row.is-active::before {
-    opacity: 1;
+.bnl:not(:focus-within) .bnl-row.is-active {
+    background-color: color-mix(in srgb, var(--text-main) 8%, var(--bg-hover));
+    color: var(--text-main);
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .bnl-row,
-    .bnl-row::before {
+    .bnl-row {
         transition: none;
     }
 }

@@ -868,6 +868,24 @@ const sideStyle = computed(() => (props.drawer ? {height: `${props.drawerH}px`} 
     color: var(--text-muted);
 }
 
+/* 当前行的底色比面板深，弱化色在上面不够 4.5:1：次要文字随行的字色（条目树同样处理） */
+[aria-selected="true"] .bnside-item-text,
+[aria-selected="true"] .bnside-item-sub,
+[aria-selected="true"] .bnside-item-meta:not(.is-warn),
+[aria-selected="true"] .bnside-group-title,
+[aria-selected="true"] .bnside-group-meta,
+[aria-selected="true"] .bnside-group:not(.is-check) .bnside-group-count,
+[aria-selected="true"] .bnside-chev {
+    color: inherit;
+}
+
+/* 警示色在灰底上也不够（亮色 4.09:1），往正文色混一些，仍认得出是警示 */
+[aria-selected="true"] .bnside-item-meta.is-warn,
+[aria-selected="true"] .bnside-warn,
+[aria-selected="true"] .bnside-group.is-check:not(.is-quiet) .bnside-group-count {
+    color: color-mix(in srgb, var(--status-warning) 75%, var(--text-main));
+}
+
 .bnside-item.is-visited {
     opacity: 0.5;
 }

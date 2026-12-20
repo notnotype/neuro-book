@@ -30,6 +30,7 @@ import type StoryBeatNetSceneCard from "../components/beats/StoryBeatNetSceneCar
 import type StoryBeatNetSide from "../components/beats/StoryBeatNetSide.vue";
 import type {CheckRow} from "../components/beats/StoryBeatNetSide.vue";
 import type StoryBeatNetTimeField from "../components/beats/StoryBeatNetTimeField.vue";
+import type {Beat} from "../beats/story-beat-model";
 import type {BeatPartOf} from "./beat-fixtures";
 import {BEAT_PANEL, CHECKS, NO_RESULTS, OUTLINE, QUICK_RESULTS, RESULTS} from "./net-side-sample";
 
@@ -247,6 +248,7 @@ export const beatFixtures: LabFixture[] = [
         scenes: [
             {id: "sample", label: "还没讲的拍与视角", input: {props: pool}},
             {id: "selected", label: "选中一拍，正在改一个视角", input: {props: {...pool, selectedId: "b-date", editingPovId: "p-lu"}}},
+            {id: "tags", label: "几个标签、没有标签与很长的一句话", input: {props: {...pool, selectedId: "b-seal"}}},
             {id: "dropping", label: "把讲过的段落拖回来", input: {props: {...pool, dropping: true, over: true}}},
             {id: "empty", label: "空书：两区都没有内容", input: {props: {...pool, currentChapterShort: null}}},
         ],
@@ -258,7 +260,18 @@ export const beatFixtures: LabFixture[] = [
                 events: ["select", "open", "tell", "pick", "menu", "jump-pov", "new-pov", "edit-pov", "move-pov"],
                 runtime: (scene) => {
                     const from = scene === "empty" ? none : parts;
-                    return {idx: from.idx, untold: from.data.untold, info: from.poolInfo, perspectives: from.povs, recent: new Set()};
+                    const beat = (id: string, patch: Partial<Beat> = {}): Beat => ({...from.idx.beatById.get(id)!, ...patch});
+                    const untold = scene === "tags"
+                        ? [
+                            beat("b-fog"),
+                            beat("b-case", {tags: []}),
+                            beat("b-seal", {text: "老周认出箱上的火漆，那是档案馆十二年前就该销毁的旧章，他却说自己从来没有见过"}),
+                            beat("b-ledger", {tags: ["l-case", "l-old", "l-tide"]}),
+                            beat("b-pass", {tags: [], text: "巡警收走了沈砚的通行证，也收走了她能合法走进档案馆的最后一个理由"}),
+                            beat("b-child"),
+                        ]
+                        : from.data.untold;
+                    return {idx: from.idx, untold, info: from.poolInfo, perspectives: from.povs, recent: new Set()};
                 },
             });
         },
@@ -370,7 +383,7 @@ export const beatFixtures: LabFixture[] = [
             return partFixture(subject.default as never, {
                 class: "h-full w-full",
                 events: ["activate", "toggle"],
-                slots: {row: ({row, active}: {row: CheckRow; active: boolean}) => h("div", {class: ["flex h-full items-center justify-between gap-2 px-3 text-xs", active ? "bg-[var(--bg-hover)]" : ""]}, [h("span", {class: "min-w-0 truncate"}, row.title), h("span", {class: "shrink-0 text-[var(--text-muted)]"}, row.count === undefined ? row.meta : String(row.count))])},
+                slots: {row: ({row}: {row: CheckRow; active: boolean}) => h("div", {class: "flex h-full items-center justify-between gap-2 px-3 text-xs"}, [h("span", {class: "min-w-0 truncate"}, row.title), h("span", {class: "shrink-0 text-[var(--text-muted)]"}, row.count === undefined ? row.meta : String(row.count))])},
             });
         },
     }),
