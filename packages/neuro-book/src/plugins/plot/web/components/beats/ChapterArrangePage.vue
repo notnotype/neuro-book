@@ -83,10 +83,12 @@ function handleOpenCausalNet(beatId: string | null) {
                     :store="props.beatsStore"
                     :initial-direction="props.state.direction"
                     :initial-layout="props.state.layout"
+                    :initial-side-open="props.state.sideOpen"
                     :readonly="isReadonly"
                     :readonly-reason="readonlyReason"
                     @update:direction="(d) => (props.state.direction = d)"
                     @update:layout="(l) => (props.state.layout = l)"
+                    @update:side-open="(open) => (props.state.sideOpen = open)"
                     @open-causal-net="handleOpenCausalNet"
                 />
             </div>

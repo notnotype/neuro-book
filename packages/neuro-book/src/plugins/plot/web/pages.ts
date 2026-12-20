@@ -70,4 +70,6 @@ export interface ChapterArrangePageState {
     direction: "auto" | "horizontal" | "vertical";
     /** 横排单轴或多视角矩阵。 */
     layout: "single" | "lanes";
+    /** 侧栏开着还是收着；null 是作者还没动过，打开时按可用宽度定。 */
+    sideOpen: boolean | null;
 }

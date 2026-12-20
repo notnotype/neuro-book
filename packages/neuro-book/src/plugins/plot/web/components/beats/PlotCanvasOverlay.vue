@@ -374,11 +374,13 @@ function handleArrangeOpenNet(beatId: string | null): void {
                                     :store="props.beatsStore"
                                     :initial-direction="props.controller.arrangeDirection.value"
                                     :initial-layout="props.controller.arrangeLayout.value"
+                                    :initial-side-open="props.controller.arrangeSideOpen.value"
                                     :readonly="isReadonly"
                                     :readonly-reason="readonlyReason"
                                     :embedded="fusedSingleHead"
                                     @update:direction="(d) => (props.controller.arrangeDirection.value = d)"
                                     @update:layout="(l) => (props.controller.arrangeLayout.value = l)"
+                                    @update:side-open="(open) => (props.controller.arrangeSideOpen.value = open)"
                                     @open-causal-net="handleArrangeOpenNet"
                                 />
                             </div>

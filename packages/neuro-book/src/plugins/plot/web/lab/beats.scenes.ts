@@ -89,7 +89,7 @@ export const beatFixtures: LabFixture[] = [
     defineLabFixture<BeatPartOf<typeof ChapterArrangePage, "reads" | "beatsStore" | "openCausalNet">>({
         component: "ChapterArrangePage",
         scenes: (() => {
-            const input = {props: {state: {direction: "auto" as const, layout: "single" as const}}};
+            const input = {props: {state: {direction: "auto" as const, layout: "single" as const, sideOpen: null}}};
             return [
                 {id: "ready", label: "读到了：整本书的编排", input},
                 {id: "no-project", label: "窗口没打开作品", input},
@@ -129,7 +129,7 @@ export const beatFixtures: LabFixture[] = [
             {id: "read-only", label: "只读", input: {props: {initialDirection: "horizontal", readonly: true, readonlyReason: "别的窗口正在改这个世界"}}},
             {id: "empty", label: "还没有章", input: {props: {initialDirection: "horizontal"}}},
         ],
-        load: async () => (await import("./beat-fixtures")).surfaceFixture((await import("../components/beats/StoryBeatArrange.vue")).default, ["update:direction", "update:layout", "open-causal-net"]),
+        load: async () => (await import("./beat-fixtures")).surfaceFixture((await import("../components/beats/StoryBeatArrange.vue")).default, ["update:direction", "update:layout", "update:side-open", "open-causal-net"]),
     }),
 
     defineLabFixture<BeatPartOf<typeof StoryBeatArrangeCard, CardRuntime>>({
