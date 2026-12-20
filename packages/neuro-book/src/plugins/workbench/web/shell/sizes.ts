@@ -31,10 +31,13 @@ export const SHELL_ACTIVITYBAR_WIDTH = 48;
 /** 侧轨收着时的卡片宽（docs/specs/ui/workbench-layout.md 输出 50）：同活动栏，左轨就是活动栏。 */
 export const SHELL_RAIL_WIDTH = SHELL_ACTIVITYBAR_WIDTH;
 
-export const SHELL_SIDEBAR_DEFAULT_WIDTH = 340;
+/**
+ * 侧栏、右栏新生成时的宽（叶宽）。定稿量的是整座岛（侧轨在里面）：左 296、右 352；岛比叶宽 45：轨 48，减去岛两边缝里算在叶上的 3。
+ */
+export const SHELL_SIDEBAR_DEFAULT_WIDTH = 251;
 export const SHELL_SIDEBAR_MIN_WIDTH = 160;
 export const SHELL_SIDEBAR_MAX_WIDTH = 560;
-export const SHELL_AUXILIARYBAR_DEFAULT_WIDTH = 400;
+export const SHELL_AUXILIARYBAR_DEFAULT_WIDTH = 307;
 export const SHELL_AUXILIARYBAR_MIN_WIDTH = 160;
 /** 右栏上限：max(360, 视口宽 × 0.45)。 */
 export const SHELL_AUXILIARYBAR_MAX_FLOOR_WIDTH = 360;

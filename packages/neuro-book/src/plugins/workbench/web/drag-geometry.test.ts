@@ -40,16 +40,16 @@ const DOC = defaultLayoutDoc(CATALOG, CONTAINERS);
 const LAYOUT = {extent: EXTENT, projection: layoutProjectionOptions({doc: DOC, catalog: CATALOG, viewportWidth: EXTENT.width}), dpr: 1};
 
 /**
- * 默认布局里每块叶的矩形（1440×900）：活动栏 48、侧栏 340、右栏 400、右轨 48（输出 50），三条缝各 1，编辑区 602；状态栏 28，上面 872 高。
+ * 默认布局里每块叶的矩形（1440×900）：活动栏 48、侧栏 251、右栏 307、右轨 48（输出 50），三条缝各 1，编辑区 784；状态栏 28，上面 872 高。
  * 右栏顶上没有入口条（入口在右轨上），两节各占一半。
  */
 const LEAVES: Readonly<Record<string, GridDropRect>> = {
-    "section:files": {left: 48, top: 0, right: 388, bottom: 436},
-    "section:outline": {left: 48, top: 437, right: 388, bottom: 872},
-    g0: {left: 389, top: 0, right: 991, bottom: 671},
-    "section:terminal": {left: 389, top: 704, right: 991, bottom: 872},
-    "section:chat": {left: 992, top: 0, right: 1392, bottom: 436},
-    "section:notes": {left: 992, top: 437, right: 1392, bottom: 872},
+    "section:files": {left: 48, top: 0, right: 299, bottom: 436},
+    "section:outline": {left: 48, top: 437, right: 299, bottom: 872},
+    g0: {left: 300, top: 0, right: 1084, bottom: 671},
+    "section:terminal": {left: 300, top: 704, right: 1084, bottom: 872},
+    "section:chat": {left: 1085, top: 0, right: 1392, bottom: 436},
+    "section:notes": {left: 1085, top: 437, right: 1392, bottom: 872},
 };
 
 function measured(id: string): LayoutDropPanelGeometry {
@@ -69,7 +69,7 @@ const SIDEBAR_BAND: EntryBand = {
 };
 /** 右轨的入口带（输出 50）：同活动栏竖着排，在右栏外侧。 */
 const AUX_BAND: EntryBand = {region: "auxiliarybar", axis: "y", row: {left: 1392, top: 0, right: 1440, bottom: 872}, groupEnd: 872, merged: null, rect: {left: 1392, top: 0, right: 1440, bottom: 872}, entries: [{container: AUX, start: 8, end: 40}]};
-const PANEL_BAND: EntryBand = {region: "panel", axis: "x", row: {left: 389, top: 672, right: 991, bottom: 704}, groupEnd: 450, merged: "section:terminal", rect: {left: 389, top: 672, right: 450, bottom: 704}, entries: [{container: "view:terminal", start: 393, end: 425}]};
+const PANEL_BAND: EntryBand = {region: "panel", axis: "x", row: {left: 300, top: 672, right: 1084, bottom: 704}, groupEnd: 361, merged: "section:terminal", rect: {left: 300, top: 672, right: 361, bottom: 704}, entries: [{container: "view:terminal", start: 304, end: 336}]};
 
 const KEPT: FrozenGeometry = {
     geometry: {panels: Object.keys(LEAVES).map(measured), floats: [], excluded: [], bands: [SIDEBAR_BAND, AUX_BAND, PANEL_BAND], origin: {x: 0, y: 0}},
@@ -96,9 +96,9 @@ describe("来源收起后的判定几何", () => {
         expect(panelOf(after, "section:files")).toBeUndefined();
         expect(panelOf(after, "section:outline")).toEqual({
             id: "section:outline",
-            frame: {left: 52, top: 4, right: 384, bottom: 868},
-            strip: {left: 64, top: 4, right: 372, bottom: 32},
-            body: {left: 52, top: 32, right: 384, bottom: 868},
+            frame: {left: 52, top: 4, right: 295, bottom: 868},
+            strip: {left: 64, top: 4, right: 283, bottom: 32},
+            body: {left: 52, top: 32, right: 295, bottom: 868},
         });
         // 别的面板没挪。
         expect(panelOf(after, "g0")).toEqual(measured("g0"));
@@ -109,9 +109,9 @@ describe("来源收起后的判定几何", () => {
         const after = collapse("view:terminal");
         expect(panelOf(after, "g0")).toEqual({
             id: "g0",
-            frame: {left: 393, top: 4, right: 987, bottom: 867},
-            strip: {left: 405, top: 4, right: 975, bottom: 32},
-            body: {left: 393, top: 32, right: 987, bottom: 867},
+            frame: {left: 304, top: 4, right: 1080, bottom: 867},
+            strip: {left: 316, top: 4, right: 1068, bottom: 32},
+            body: {left: 304, top: 32, right: 1080, bottom: 867},
         });
         expect(panelOf(after, "section:terminal")).toBeUndefined();
         expect(after.geometry.bands.map((band) => band.region)).toEqual(["sidebar", "auxiliarybar"]);
@@ -122,9 +122,9 @@ describe("来源收起后的判定几何", () => {
         expect(panelOf(after, "section:notes")).toBeUndefined();
         expect(panelOf(after, "section:chat")).toEqual({
             id: "section:chat",
-            frame: {left: 996, top: 4, right: 1388, bottom: 868},
-            strip: {left: 1008, top: 4, right: 1376, bottom: 32},
-            body: {left: 996, top: 32, right: 1388, bottom: 868},
+            frame: {left: 1089, top: 4, right: 1388, bottom: 868},
+            strip: {left: 1101, top: 4, right: 1376, bottom: 32},
+            body: {left: 1089, top: 32, right: 1388, bottom: 868},
         });
         expect(after.geometry.bands.find((item) => item.region === "auxiliarybar")).toEqual(AUX_BAND);
     });
@@ -148,19 +148,19 @@ describe("来源收起后的判定几何", () => {
         const band: EntryBand = {
             region: "panel",
             axis: "x",
-            row: {left: 389, top: 672, right: 1039, bottom: 704},
-            groupEnd: 470,
+            row: {left: 300, top: 672, right: 1132, bottom: 704},
+            groupEnd: 381,
             merged: "section:terminal",
-            rect: {left: 389, top: 672, right: 470, bottom: 704},
-            entries: [{container: "view:terminal", start: 393, end: 425}, {container: "view:output", start: 433, end: 465}],
+            rect: {left: 300, top: 672, right: 381, bottom: 704},
+            entries: [{container: "view:terminal", start: 304, end: 336}, {container: "view:output", start: 344, end: 376}],
         };
         const kept: FrozenGeometry = {geometry: {panels: [], floats: [], excluded: [], bands: [band], origin: {x: 0, y: 0}}, strips: new Map(), heldTab: null};
         const bandAfter = (tab: string): EntryBand | undefined => collapsedGeometry(kept, doc, must(removeTab(doc, tab)), layout).geometry.bands[0];
 
-        it("侧栏收走了：入口条整条跟着它的叶左移 340，入口与组末端一起移，落点那一段只到入口这一组", () => {
+        it("侧栏收走了：入口条整条跟着它的叶左移 251，入口与组末端一起移，落点那一段只到入口这一组", () => {
             expect(bandAfter("view:files")).toEqual({
                 ...band,
-                row: {left: 49, top: 672, right: 1039, bottom: 704},
+                row: {left: 49, top: 672, right: 1132, bottom: 704},
                 groupEnd: 130,
                 rect: {left: 49, top: 672, right: 130, bottom: 704},
                 entries: [{container: "view:terminal", start: 53, end: 85}, {container: "view:output", start: 93, end: 125}],
@@ -168,7 +168,7 @@ describe("来源收起后的判定几何", () => {
         });
 
         it("最后一个入口的容器只有来源：入口没了，组末端往回补它自己的长度，入口条不动", () => {
-            expect(bandAfter("view:output")).toEqual({...band, groupEnd: 438, rect: {left: 389, top: 672, right: 438, bottom: 704}, entries: [{container: "view:terminal", start: 393, end: 425}]});
+            expect(bandAfter("view:output")).toEqual({...band, groupEnd: 349, rect: {left: 300, top: 672, right: 349, bottom: 704}, entries: [{container: "view:terminal", start: 304, end: 336}]});
         });
     });
 

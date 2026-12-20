@@ -378,7 +378,7 @@ test.describe("产品页", () => {
             await page.mouse.move(start.x + dx, start.y, {steps: 5});
             await page.mouse.up();
         };
-        // 默认侧栏 340（叶宽，卡片在留白里），上限 560。一次手势落账一次：修订号前进一次保存的步数。
+        // 默认侧栏 251（叶宽，卡片在留白里），上限 560。一次手势落账一次：修订号前进一次保存的步数。
         let before = revisions();
         await drag(400);
         await expect.poll(async () => (await box(page, side)).width).toBe(560);
@@ -456,7 +456,7 @@ test.describe("产品页", () => {
         await expect(content(page, "nbook.explorer")).toHaveCount(1);
         await expect(page.locator('[data-titlebar-layout="sidebar"]')).toHaveAttribute("aria-pressed", "false");
         await page.locator('[data-titlebar-layout="sidebar"]').click();
-        await expect.poll(async () => (await box(page, side)).width).toBe(340);
+        await expect.poll(async () => (await box(page, side)).width).toBe(251);
         await unparked(page, '[data-content="view:nbook.explorer"]');
 
         // 面板里有内容时，隐藏后经状态栏显示，回到记忆的尺寸。
@@ -694,7 +694,7 @@ test.describe("产品页", () => {
         await expect(page.locator("[data-status-problem]")).toHaveCount(0);
         await page.reload();
         await open(page);
-        expect((await sectionBox(page, EXPLORER)).width).toBe(350);
+        expect((await sectionBox(page, EXPLORER)).width).toBe(261);
     });
 
     test("放不下时只改呈现：窄到最小值时先压工具面板，再按右栏、面板、侧栏的顺序收走并给诊断，最后才压编辑组；文档不变，放大后回到原样（输出 6、10；验收 6、34）", async ({page}) => {
@@ -773,8 +773,8 @@ test.describe("产品页", () => {
         // a 先拉宽侧栏并保存；b 随后隐藏右栏并保存（底部面板默认就隐藏着）。
         await sidebarSash(a).focus();
         await a.keyboard.press("ArrowRight");
-        await expect.poll(async () => (await box(a, side)).width).toBe(350);
-        await expect.poll(async () => regionSize((await saved(a))!.doc, "sidebar")?.width).toBe(350);
+        await expect.poll(async () => (await box(a, side)).width).toBe(261);
+        await expect.poll(async () => regionSize((await saved(a))!.doc, "sidebar")?.width).toBe(261);
         const afterA = revisions().all;
         await regionToggle(b, "auxiliarybar").click();
         await shrunk(b, aux);
