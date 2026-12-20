@@ -312,6 +312,16 @@ function readingChanges(converted: Converted, oldLines: OldLines, named: (id: st
         const ends = order.ids.map((chapter) => main.resolve({kind: "chapter", chapter, edge: "end"}) as Rank);
         const here = new Map<string, string>();
         found.set(line, here);
+        const fork = line === MAIN_LINE ? undefined : table.lines.get(line)!.fork;
+        const carry = fork?.fork.carry ?? [];
+        if (fork !== undefined && carry.length > 0) {
+            // 旧版排在切口紧后面，从切口那一章起算；新版要等切口以前的拍都讲完，从下一章起算，或从这条线自己的第一拍起（worldlines 输出 6）。
+            const cut = state.change.get(fork.fork.cut)!;
+            const was = Math.max(oldLines.start(line, cut.id)!, 0);
+            const through = main.lastChapterThrough(rankOf(cut));
+            const now = ends.findIndex((end, index) => index > through || compareRanks([cut.at!, cut.id, 2, ""], end) < 0);
+            if (was !== now) items.push({ids: [line, fork.id], text: `${lineName(line)}：从原来的线上带过来的值（${carry.map(({entry, path}) => `${named(entry)} 的 ${path}`).join("、")}）：原来${since(was)}，现在${now < 0 ? "在各章末尾都读不到，线上有了自己的拍才读得到" : since(now)}`});
+        }
         for (const change of state.change.values()) {
             if (!counted(change) || !table.visible(line, change.id)) continue;
             const start = oldLines.start(line, change.id);

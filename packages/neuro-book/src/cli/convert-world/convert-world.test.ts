@@ -631,6 +631,8 @@ describe("分叉（验收 4）", () => {
             expect([...world().data.changes.values()].filter((change) => change.text === "她上了火车")).toEqual([]);
         });
         expect(section(result, "child-line").join()).toContain("主线的安排");
+        // 读数变了的那一章，报告说得出。
+        expect(section(result, "reading")).toContainEqual(expect.stringMatching(/“重来一次”：从原来的线上带过来的值（.*「阿宁」 的 panel\.存款）：原来从第 1 章.*末尾起，现在从第 2 章.*末尾起/u));
         expect(section(result, "not-merged")).toEqual([expect.stringContaining("不在同一条世界线上")]);
     });
 });

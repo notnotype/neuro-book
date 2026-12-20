@@ -11,11 +11,15 @@
  * 5. 逐条撤销一拍，与旧版撤销同一拍以后的存款比。主线最后一章末尾的实际存款照样一分不差；中间各章只许把排在更后面的拍提前算进来
  *    （它或别的拍提前讲过，撤销以后上了主序），不许少算，报告列过的除外；撤销一次兑现时，旧版不再算它拆出的计划，新版没有这层连接。
  *    支线可能随切口一起没了，那时两版都读不出来。
+ * 回溯线带过来的存款，新版要等切口以前的拍都讲完才算进来：第 3、5 项里这样的章不比。
  */
 
 import {cp, readdir, readFile} from "node:fs/promises";
 import {join} from "node:path";
 import {parseArgs} from "node:util";
+
+import {compareRanks} from "@notnotype/nb-canon";
+import type {Rank} from "@notnotype/nb-canon";
 
 import {convertWorld} from "nbook/cli/convert-world/index";
 import {withWorld} from "nbook/cli/convert-world/testing/worlds";
@@ -81,6 +85,23 @@ async function compare(root: string, old: OldAnswer, totals: Record<"differences
         totals.added += result.report.sections.filter((section) => section.id === "told-edge").reduce((sum, section) => sum + section.items.length, 0);
         if (new Set(tellings).size !== tellings.length) problems.push("讲述编号有重复");
 
+        /**
+         * 这条线或它的祖先线带过来的这笔存款，在这一章末尾还没算进来。旧版从切口起就算；新版要等切口以前的拍都讲完，从下一章起算，或从这条
+         * 线自己的拍起。差多少由触发处的数定，拍凑不出来，所以单独认。
+         */
+        const carriedLater = (line: string, entry: string, chapter: string): boolean => {
+            const changes = world().data.changes;
+            const end = world().line(line)?.engine.resolve({kind: "chapter", chapter, edge: "end", line});
+            for (let at = line; Array.isArray(end) && at !== "main";) {
+                const fork = [...changes.values()].find((change) => change.fork?.line === at && change.status === "active" && change.certainty !== "idea")?.fork;
+                if (fork === undefined) return false;
+                const cut = changes.get(fork.cut)!;
+                if (fork.carry?.some((address) => address.entry === entry && address.path === "panel.存款") === true && compareRanks([cut.at!, cut.id, 2, ""], end as Rank) >= 0) return true;
+                at = fork.parent;
+            }
+            return false;
+        };
+        const readingReport = (result.report.sections.find((section) => section.id === "reading")?.items ?? []).filter((item) => item.text.includes("从原来的线上带过来的值"));
         /** 这几拍里改过这个地址的补丁的值。 */
         const valuesOf = (changes: ReadonlySet<string>, entry: string, path: string): unknown[] => [...changes].flatMap((change) => (old.patches[change] ?? []).filter((patch) => patch.entry === entry && patch.path === path).map((patch) => patch.value));
         for (const [key, views] of Object.entries(old.readings)) for (const [id, was] of Object.entries(views)) {
@@ -102,6 +123,7 @@ async function compare(root: string, old: OldAnswer, totals: Record<"differences
                 totals.differences += 1;
                 const where = `${key} ${id} 的存款从 ${String(was.money)} 变成 ${String(money)}`;
                 if (last) problems.push(`${where}：最后一章末尾不该变`);
+                else if (readingReport.length > 0 && carriedLater(line, id, chapter)) continue;
                 else if (was.money === null || money === null || !reachable(valuesOf(reported, id, "panel.存款") as number[], money - was.money)) problems.push(`${where}，报告列出的拍凑不出这个差额`);
             }
             if (was.summary !== now.summary) {
@@ -127,7 +149,8 @@ async function compare(root: string, old: OldAnswer, totals: Record<"differences
                 const now = world().line(line)?.engine.entry(id, {kind: "chapter", chapter, edge: "end", line}, mode) ?? null;
                 if (typeof was === "string" || ((now === null || typeof now === "string") && line !== "main")) continue;
                 const money = now === null || typeof now === "string" ? now : (now.namespaces.panel?.fields.存款?.value ?? null) as number | null;
-                if (was === money) continue;
+                // 转换时与旧版一样、撤销了这条线上的拍才晚起算的也在内（已知限制）。
+                if (was === money || carriedLater(line, id, chapter)) continue;
                 const last = line === "main" && mode === "actual" && chapter === old.chapters.at(-1);
                 const explained = !last && typeof money === "number" && was !== null && reachable(valuesOf(reported, id, "panel.存款") as number[], money - was, valuesOf(new Set([...later(chapter), ...split].filter((item) => !reported.has(item))), id, "panel.存款") as number[]);
                 // 只靠“提前算进来”或“拆出的计划照样算”才说得通的，报告要写到这一章。
