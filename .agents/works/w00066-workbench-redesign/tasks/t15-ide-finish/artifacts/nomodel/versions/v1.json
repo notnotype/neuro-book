@@ -1,0 +1,73 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t15-ide-finish",
+    "artifactId": "nomodel",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "还没有模型 · 定稿",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "d19ec397392e175b31b8a0f58a45caeff9483d4a89fc683435d7c130c81cd634",
+    "files": [
+        "draft.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t15-nm-look",
+            "type": "single",
+            "label": "就按这一稿做？",
+            "options": [
+                {
+                    "value": "yes",
+                    "label": "就按它做"
+                },
+                {
+                    "value": "fix",
+                    "label": "大体可以，有几处要改"
+                },
+                {
+                    "value": "no",
+                    "label": "不行，重画"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "yes"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t15-nm-roles",
+            "type": "single",
+            "label": "接上以后，星璃的另外四个角色也用这个模型？",
+            "options": [
+                {
+                    "value": "all",
+                    "label": "一起用上"
+                },
+                {
+                    "value": "main",
+                    "label": "只用在主力上，其余先空着"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "all"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-20T16:26:40.391Z"
+}
