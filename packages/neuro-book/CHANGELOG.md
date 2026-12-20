@@ -39,6 +39,10 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 - 编辑器与资源管理器的失败原因跟着界面语言，不再夹着失败码和程序的报错原文；原文收进“详情”。
 - 插件自己的设置页调用 `reportWriteFailure` 时可以多给一个 `detail`，放进通知的“详情”。
 
+### 修复
+
+- 资源管理器里收起期间变过的目录，再展开时如果列不出（例如没有权限），不再一直转圈并反复重试；行上显示读取失败，可以重新列出。
+
 ### 不兼容的改动
 
 - 插件 SDK 不再转出 nb-ui 的 `Banner` 组件与类型 `BannerTone`（组件已从 nb-ui 删除）。用到它的插件要换成自己的状态条或通知后重新构建。
@@ -128,7 +132,6 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 - 小浮层在提交或改完后关掉时，焦点回到打开它的按钮上；以前有几处（例如角色改名、条目里的标签）会丢到页面上，接着用键盘得先点一下。
 - 归档父对话后，子代理会话不会单独出现在会话面板、侧栏和首页的最近对话中（[#273](https://github.com/notnotype/neuro-book/issues/273)，[#274](https://github.com/notnotype/neuro-book/pull/274) by [@Danieldexter](https://github.com/Danieldexter)）。
 - 连续打开大型 Agent 上下文或审批预览时，服务会限制预览缓存占用。缓存已满时，新预览返回容量错误，之前打开的预览仍可在五分钟有效期内读取（[#279](https://github.com/notnotype/neuro-book/issues/279)，[#281](https://github.com/notnotype/neuro-book/pull/281) by [@Danieldexter](https://github.com/Danieldexter)）。
-- 资源管理器里收起期间变过的目录，再展开时如果列不出（例如没有权限），不再一直转圈并反复重试；行上显示读取失败，可以重新列出。
 - 修复资源管理器展开和收起目录时子项短暂盖住相邻行的问题，保留滑动和淡入淡出动画；几处目录同时开合（例如“全部收起”）时直接换，不放动画。设定树同样（[#271](https://github.com/notnotype/neuro-book/pull/271) by [@sevenfate](https://github.com/sevenfate)，移植到现在的树由 [@Danieldexter](https://github.com/Danieldexter) 完成）。
 
 ## [0.19.2] - 2026-12-02
