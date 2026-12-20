@@ -155,6 +155,7 @@ owners:
 47. **写作搭子 `workbench.companions`**：插件交一个组件，浮动 Agent 的场景（`agentMode: "floating"`，写作景与设定景）把顺序最前的一个挂在页面角落，Agent 景与 IDE 模式里没有它；消息视图已经浮着时也不叠搭子。窗口窄于 640px 时，用户没有自己展开过的搭子按收起呈现，保存的形态不变。工作台只管三态：`float`（轻浮窗，可拖动并钳制在视口内）、`dock`（右缘悬浮抽屉，主画布右侧让出同宽；让位后画布不足 840px，即场景侧栏加不足 560px 稿面时，改为盖在上面）、`collapsed`（右下角胶囊）；第一次打开时是收起（展开的浮窗会压住稿面右侧的正文，开发者 2026-12-17 定），点胶囊或标题栏入口展开到轻浮窗；形态与位置按项目保存，回到场景模式时恢复。搭子收起时页面根上的通知整列抬到胶囊上方，不盖住胶囊。标题栏的写作助手按钮在展开与收起之间切换，展开回到收起前的形态；别处要打开消息视图（`focus-session` 等）时，浮动 Agent 的场景里展开搭子。搭子里画什么由贡献方决定：`nbook.agent` 交的搭子顶栏是横向 bot 切换、正文是同一份消息视图会话（没有会话列表）、收起时是带未读的呼吸胶囊，收起胶囊同时是后续精灵类插件的挂载位。搭子 `load()` 失败或渲染出错只让搭子不显示并记诊断，标题栏不再给它的开合入口。
 48. **场景里打开看不见的东西**：命令打开视图（`nbook.view.open`）时，场景画得出它就留在场景里（底部面板的视图展开场景面板，场景收着的侧栏显示出来，浮动 Agent 的场景里消息视图展开搭子）；场景画不出它（不在场景的侧栏白名单、所在区域被场景藏起、搭子出错卸下）时换到 IDE 模式再显示，不报一个屏幕上没有变化的成功。Agent 景没有打开“对照文档”时，别处打开的文件与页面（消息里的文件链接、“查看请求”）让对照文档展开，打开的标签随之可见。Agent 景的消息视图是主舞台（`ViewContext.stage`）：右栏仅展示 Bot 联系人、不画底部“Bot / 会话”切换导航，没有打开会话时默认直达第一位主 Bot（无模型时直接提示为该 Bot 添加服务商），不停在空的会话页或空白选人页；IDE 模式的消息视图不变。
 49. **启动场景参数**：书架建好作品后整页进入时可以带 `scene=writing|world|agent`（`/?project=<短名>&scene=<名>`），分别对应写作景、设定景与 Agent 景（`nbook.scene.writing`、`nbook.scene.canon`、`nbook.scene.agent`）。工作台读到参数后立即从地址栏去掉（刷新不重复切换），等场景记录读完之后再切换到那个场景并进入场景模式；名字不认识、对应的场景没有注册时当作没有这个参数，不报错。参数只在窗口加载时读一次，不改变之后用户自己选的场景。
+51. （planned）**场景进来打开哪位联系人。** 场景声明可以带 `openContact: {plugin}`：进入这个场景时，消息视图打开这个插件此刻的当前联系人（[`agent/conversation.md`](../agent/conversation.md) 输出 53），是哪一位由那个插件定，声明里不写 id。用户在场景里自己换了对话以后不再切回，下次进来再照声明。插件不在、没有联系人或打开失败时照没写处理，视图里显示原来的内容与失败原因；离开场景不关对话。
 
 ## 状态与转换
 
@@ -227,3 +228,4 @@ Smoke 入口：生产构建下打开 `/` 与 `/?project=…`（桌面与 `390 ×
 - 合同测试：[`activity-items.test.ts`](../../../packages/neuro-book/src/plugins/workbench/activity-items.test.ts)、[`web/overlays.test.ts`](../../../packages/neuro-book/src/plugins/workbench/web/overlays.test.ts)、[`web/home-slot.test.ts`](../../../packages/neuro-book/src/plugins/workbench/web/home-slot.test.ts)。
 - Smoke：[`settings.e2e.ts`](../../../packages/neuro-book/e2e/settings.e2e.ts)、[`workbench-titlebar.e2e.ts`](../../../packages/neuro-book/e2e/workbench-titlebar.e2e.ts)、[`workbench-shell.e2e.ts`](../../../packages/neuro-book/e2e/workbench-shell.e2e.ts)。
 - 批准依据：活动栏底部条目与页面浮层（输出 40、41）为 t80 计划（`.agents/works/w00017-application-runtime-architecture/tasks/t80-settings-ui/plan.md`）第 5 节，开发者 2026-10-12 批准；外壳一到三被 [布局提案](../../proposals/workbench-single-tree-layout.md) 取代；外壳四以前的原文见 Git 历史。
+- 批准依据：输出 51（planned）依据[提案：RP 模式一期](../../proposals/rp-mode.md)（开发者 2026-12-20 接受）。
