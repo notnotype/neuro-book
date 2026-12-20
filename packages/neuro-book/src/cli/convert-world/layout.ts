@@ -13,19 +13,27 @@ import {RECORD_IDS} from "nbook/plugins/plot/shared/declarations";
 
 import {applyRevision, compareOldRanks, emptyState, oldRank, OldLogProblem} from "./format2";
 import type {OldChange, OldEntry, OldLog, OldRank, OldState, Placement} from "./format2";
+import {MarkRefs} from "./mark-refs";
 
 /** 剧情线条目的种类（v0.20.1 的内置种类名）。 */
 export const PLOTLINE = "剧情线";
 
 export interface LabelPlan {
     readonly id: string;
-    /** 剧情线条目不再保留；为 false 时另留作普通条目，`reasons` 是原因。 */
+    /** 剧情线条目最后不再保留；为 false 时另留作普通条目，`reasons` 是原因。历史上有过标签装不下的内容时，到它变成只有名字的那次修订才去掉。 */
     readonly dropEntry: boolean;
     readonly reasons: readonly string[];
     readonly color: string;
 }
 
 const slotOf = (id: string, at: Placement): string => `${id}\u0000${JSON.stringify(at.kind === "prehistory" ? [0, at.order] : at.kind === "chapter" ? [1, at.chapter, at.key] : [2])}`;
+
+/** 一条讲述的一种写法：`at` 是正文里的发生点，没有时按所讲的拍的 `rank` 排。 */
+interface Noted {
+    readonly telling: Telling;
+    readonly rank: OldRank | null;
+    readonly at: {readonly paragraph: number; readonly offset: number} | null;
+}
 
 export class Layout {
     /** 最后一条修订之后的旧世界。 */
@@ -34,6 +42,7 @@ export class Layout {
     /** 剧情变更是哪一次请求写下的：补上的手记讲述要一个锚点。 */
     readonly requestOf = new Map<string, string>();
     readonly labels = new Map<string, LabelPlan>();
+    readonly markRefs = new MarkRefs();
     readonly #ids = new IdAllocator();
     readonly #slots = new Map<string, OldRank>();
     readonly #finalKey = new Map<string, string>();
@@ -41,8 +50,11 @@ export class Layout {
     #sequence: string[] = [];
     #keys = new Map<string, string>();
     readonly #locator: TellingLocator;
+    readonly #located = new Map<string, {readonly paragraph: number; readonly offset: number} | null>();
+    /** 编过号与等着编号的讲述，按写法。 */
+    readonly #noted = new Map<string, Noted>();
     readonly #numbers = new Map<string, number>();
-    readonly #lastNumber = new Map<string, number>();
+    #unnumbered = false;
     readonly #added = new Map<string, string>();
 
     constructor(log: OldLog, readonly order: ChapterOrder, chapterText: (chapter: string) => string | undefined, colors: readonly string[]) {
@@ -56,6 +68,9 @@ export class Layout {
             } catch (error) {
                 throw new OldLogProblem("log-invalid", error instanceof Error ? error.message : String(error), segment.name, index + 1);
             }
+            this.markRefs.learn(revision, touched.map(({kind, id}) => ({kind, value: (this.final[kind] as ReadonlyMap<string, unknown>).get(id)})));
+            // 有的对象只在发号表里出现过（同一次写入里又没了）：它的号也不能再发。
+            for (const id of Object.values(revision.idMap ?? {})) this.#ids.observe(id);
             for (const {kind, id} of touched) {
                 if (!this.createdAt.has(id)) this.createdAt.set(id, revision.version);
                 this.#ids.observe(id);
@@ -142,8 +157,15 @@ export class Layout {
     /* ---------- 讲述 ---------- */
 
     locate(telling: Telling): {readonly paragraph: number; readonly offset: number} | null {
-        const located = this.#locator.locate(telling);
-        return located.kind === "found" ? located.occurrence : null;
+        if (telling.source !== "chapter") return null;
+        // 正文在一次转换里不变，同一句只找一次。
+        const key = JSON.stringify([telling.chapter, telling.quote, telling.nth]);
+        let at = this.#located.get(key);
+        if (at === undefined) {
+            const located = this.#locator.locate(telling);
+            this.#located.set(key, (at = located.kind === "found" ? located.occurrence : null));
+        }
+        return at;
     }
 
     /** 一条变更自己的讲述里第一处能定位的正文讲述。 */
@@ -157,40 +179,43 @@ export class Layout {
     }
 
     /**
-     * 给最后状态的讲述在各章里编号（输出 9）：在开头写下的、能定位的正文讲述按发生点、其余按所讲的拍的旧全序、在末尾写下的。
-     * `owners` 是讲述与它所讲的拍在旧全序里的位置。
+     * 给讲述在各章里编号（输出 9）：在开头写下的、能定位的正文讲述按发生点、其余按所讲的拍的旧全序、在末尾写下的。历史上有过的写法也占
+     * 一个号：还原把它带回来时，它落在自己原来的地方，而不是全章末尾，否则别的拍会被当成预叙、从此少算。
      */
-    numberTellings(owners: ReadonlyArray<{readonly telling: Telling; readonly rank: OldRank | null}>): void {
+    numberTellings(): void {
         this.#numbers.clear();
-        this.#lastNumber.clear();
-        const chapters = new Map<string, {readonly telling: Telling; readonly rank: OldRank | null; readonly group: number; readonly at: {readonly paragraph: number; readonly offset: number} | null}[]>();
-        for (const {telling, rank} of owners) {
-            if (telling.chapter === undefined) continue;
-            const at = telling.edge === undefined ? this.locate(telling) : null;
-            const list = chapters.get(telling.chapter) ?? [];
-            list.push({telling, rank, at, group: telling.edge === "start" ? 0 : at !== null ? 1 : telling.edge === "end" ? 3 : 2});
-            chapters.set(telling.chapter, list);
+        this.#unnumbered = false;
+        const chapters = new Map<string, ({readonly key: string} & Noted)[]>();
+        for (const [key, item] of this.#noted) {
+            const list = chapters.get(item.telling.chapter!) ?? [];
+            list.push({key, ...item});
+            chapters.set(item.telling.chapter!, list);
         }
-        for (const [chapter, list] of chapters) {
-            list.sort((a, b) => a.group - b.group
+        for (const list of chapters.values()) {
+            const group = ({telling, at}: Noted): number => (telling.edge === "start" ? 0 : telling.edge === "end" ? 3 : at !== null ? 1 : 2);
+            list.sort((a, b) => group(a) - group(b)
                 || (a.at !== null && b.at !== null ? a.at.paragraph - b.at.paragraph || a.at.offset - b.at.offset : 0)
                 || (a.at === null && b.at === null ? (a.rank === null ? (b.rank === null ? 0 : 1) : b.rank === null ? -1 : compareOldRanks(a.rank, b.rank)) : 0)
                 || compareIds(a.telling.id, b.telling.id));
-            for (const [index, {telling}] of list.entries()) this.#numbers.set(`${telling.id}\u0000${chapter}`, index + 1);
-            this.#lastNumber.set(chapter, list.length);
+            for (const [index, {key}] of list.entries()) this.#numbers.set(key, index + 1);
         }
     }
 
-    /** 一条讲述在它那一章里第几；只在历史里出现过的接在后面。 */
-    numberOf(telling: Telling): number {
-        const key = `${telling.id}\u0000${telling.chapter!}`;
-        let number = this.#numbers.get(key);
-        if (number === undefined) {
-            number = (this.#lastNumber.get(telling.chapter!) ?? 0) + 1;
-            this.#numbers.set(key, number);
-            this.#lastNumber.set(telling.chapter!, number);
-        }
-        return number;
+    /** 一条讲述在它那一章里第几。还没编过号的先记下，等下一次 `numberTellings`；这时给的数不作准，`unnumbered` 是 true。 */
+    numberOf(telling: Telling, owner: OldChange): number {
+        const at = telling.edge === undefined ? this.locate(telling) : null;
+        const rank = at === null ? this.rankOf(owner) : null;
+        // 位置由它讲的拍定的讲述，拍挪过就另占一个号：还原那次挪动时连同编号一起回去。
+        const key = JSON.stringify([telling.id, telling.chapter, telling.edge, at, rank]);
+        const number = this.#numbers.get(key);
+        if (number !== undefined) return number;
+        this.#noted.set(key, {telling, rank, at});
+        this.#unnumbered = true;
+        return this.#numbers.size + 1;
+    }
+
+    get unnumbered(): boolean {
+        return this.#unnumbered;
     }
 
     /** 补上的讲述的 id：同一条变更、同一种补法总是同一个。 */
@@ -199,6 +224,12 @@ export class Layout {
         let id = this.#added.get(key);
         if (id === undefined) this.#added.set(key, (id = this.#ids.next("t")));
         return id;
+    }
+
+    /** 各种对象发到了几号，按前缀。 */
+    lastIds(prefixes: readonly string[]): ReadonlyMap<string, number> {
+        const peek = this.#ids.clone();
+        return new Map(prefixes.map((prefix) => [prefix, Number(peek.next(prefix).slice(prefix.length)) - 1]));
     }
 
     /* ---------- 剧情线 ---------- */
@@ -222,8 +253,11 @@ export class Layout {
     }
 }
 
+/** 旧版新建剧情线时自带的模块与它的版式。只有它而且一格没填，才算这个条目没有模块数据；作者加的模块，字段声明、版式本身就是内容。 */
+const OWN_MODULE = {type: "nbook.canon.plotline", layout: "<PlotlineCard />"};
+
 /** 一个剧情线条目身上标签装不下的内容；没有时是空列表。 */
-function contentOf(entry: OldEntry | undefined): string[] {
+export function contentOf(entry: OldEntry | undefined): string[] {
     if (entry === undefined) return [];
     if (entry.type !== PLOTLINE) return [`它的种类是“${entry.type}”`];
     const found: string[] = [];
@@ -231,7 +265,8 @@ function contentOf(entry: OldEntry | undefined): string[] {
     if (entry.init.aliases.length > 0) found.push("有别名");
     if (entry.init.text.some((block) => block.source.trim() !== "")) found.push("有主文字");
     const filled = (value: unknown): boolean => value !== null && value !== undefined && value !== "" && !(Array.isArray(value) && value.length === 0);
-    if (Object.values(entry.init.data).some((data) => Object.values(data.fields).some(filled))) found.push("有模块数据");
+    const own = (data: OldEntry["init"]["data"][string]): boolean => data.type === OWN_MODULE.type && (data.layout ?? OWN_MODULE.layout) === OWN_MODULE.layout && (data.declared ?? []).length === 0;
+    if (Object.values(entry.init.data).some((data) => !own(data) || Object.values(data.fields).some(filled))) found.push("有模块数据");
     if (entry.sameAs !== undefined) found.push("有本体");
     if (Object.values(entry.retold ?? {}).some((list) => list.length > 0)) found.push("有讲述");
     return found;

@@ -418,6 +418,17 @@ describe("canon.model 输出 25 与 canon.revisions 输出 3、20：讲述的 id
         expect(!invented.ok && invented.failure.code === "validation-failed" && invented.failure.problems.map((problem) => problem.code)).toEqual(["invalid-telling"]);
     });
 
+    test("只在发号表里出现过的号也不重发：重放、吸收别的进程的修订都一样", () => {
+        // 从旧格式转换来的修订：条目换成了标签，改动里没有它，号只剩 `idMap` 记得。
+        const world = start();
+        const last = world.revisions.at(-1)!;
+        const converted = {...last, id: `r${String(world.version + 1)}`, version: world.version + 1, baseVersion: world.version, requestId: "converted", ops: [], idMap: {"tmp:l": "e90"}};
+        for (const next of [World.replay([...world.revisions, converted], world.options), world.absorb(converted)]) {
+            const result = ok(next.publish(request([{ref: {kind: "entry", id: "tmp:n"}, after: entry("tmp:n", "新人物")}], {baseVersion: next.version}), "t"));
+            expect(result.ids["tmp:n"]).toBe("e91");
+        }
+    });
+
     test("删掉最后一条讲述、重放以后再写，讲述的号不重发", () => {
         const world = start();
         const first = ok(world.publish(request([{ref: {kind: "change", id: "tmp:c"}, after: told({source: "chapter", chapter: "ch2", quote: "她花了两千买药"})}], {baseVersion: 1}), "t"));

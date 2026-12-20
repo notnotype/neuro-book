@@ -56,6 +56,10 @@ export function verifyConverted(converted: Converted, revisions: readonly Revisi
     const exists = (id: string | undefined, where: string) => {
         if (id !== undefined && !data.changes.has(id)) problems.push(`${where} 指着不存在的剧情变更 ${id}`);
     };
+    // 旧日志里本来就指着不存在的拍（旧版不查已撤销的变更的引用）照原样留着，报告列出；只有转换弄丢的才算错。
+    const kept = (id: string | undefined, where: string) => {
+        if (id !== undefined && converted.layout.final.change.has(id)) exists(id, where);
+    };
     for (const change of data.changes.values()) {
         if (change.at !== undefined) {
             if (!isValidKey(change.at)) problems.push(`${change.id} 的先后键不合法`);
@@ -64,13 +68,13 @@ export function verifyConverted(converted: Converted, revisions: readonly Revisi
         }
         const orders = change.told.filter((telling) => telling.edge !== undefined || telling.source === "chapter" || telling.source === "outline");
         if (orders.some((telling) => telling.chapter !== undefined && telling.order === undefined)) problems.push(`${change.id} 有讲述没有章里第几`);
-        for (const cause of change.causedBy ?? []) exists(cause.change, `${change.id} 的前因`);
-        for (const statement of change.when ?? []) if (statement.kind === "after" || statement.kind === "before") exists(statement.of, `${change.id} 的时间说法`);
-        if (change.fork !== undefined) for (const id of [change.fork.cut, change.fork.trigger, change.fork.endAt]) exists(id, `分叉 ${change.id}`);
+        for (const cause of change.causedBy ?? []) kept(cause.change, `${change.id} 的前因`);
+        for (const statement of change.when ?? []) if (statement.kind === "after" || statement.kind === "before") kept(statement.of, `${change.id} 的时间说法`);
+        if (change.fork !== undefined) for (const id of [change.fork.cut, change.fork.trigger, change.fork.endAt]) kept(id, `分叉 ${change.id}`);
     }
     for (const check of data.checks.values()) {
         if (check.place.kind !== "initial") exists(check.place.change, `核对点 ${check.id}`);
-        exists(check.anchor?.change, `核对点 ${check.id} 的挂靠`);
+        kept(check.anchor?.change, `核对点 ${check.id} 的挂靠`);
     }
     for (const entry of data.entries.values()) if (entry.appears !== undefined && entry.appears.kind !== "initial") exists(entry.appears.change, `条目 ${entry.id} 的出场`);
     if (hasCycle(world)) problems.push("因果网里有环");

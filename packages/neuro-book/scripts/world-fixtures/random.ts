@@ -3,8 +3,10 @@
  * 打开，查四件事。有任何一处不对就以 1 退出。怎么跑见同目录的 README.md；它不是测试，默认不跑。
  *
  * 1. 能转换，打开后可写，版本号相同，讲述编号不重复。
- * 2. 主线最后一章末尾的实际读数与旧版相同；不同的只能是因为前因在后而挪了先后的拍。少算一拍在这里一定看得见。
- * 3. 别的章、按计划的读数不同时，改过这个条目的拍至少有一条列在报告“要你核对的”里。这一条较松：只证明作者看得到线索。
+ * 2. 主线最后一章末尾的实际存款与旧版一分不差：存款只有加减，先后怎么挪都不影响总数，少算、多算一拍一定看得见。简介是写入，不同时
+ *    要有挪过先后的、改过这个简介的拍。
+ * 3. 别的读数（每条线、每一章末尾、实际与按计划）不同时要对得上报告：存款差的数额恰好能由“要你核对的”里列出的、改过这笔存款的几拍
+ *    加减凑出来；简介不同时，列出的拍里要有改过这个简介的。凑得出不等于就是这几拍造成的，但差一笔没列出来的会被发现。
  * 4. 旧版收下的“只改一句话”，转换后照样收。
  */
 
@@ -27,10 +29,10 @@ interface Reading {
 interface OldAnswer {
     readonly version: number;
     readonly chapters: readonly string[];
-    /** 键是 `<章>/<模式>`，值按人物条目；读不出来的是一句原因。 */
+    /** 键是 `<线>/<章>/<模式>`，值按人物条目；读不出来的是一句原因。 */
     readonly readings: Readonly<Record<string, Readonly<Record<string, Reading | string>>>>;
-    /** 条目 → 补丁里改过它的剧情变更。 */
-    readonly touches: Readonly<Record<string, readonly string[]>>;
+    /** 剧情变更 → 它的补丁。 */
+    readonly patches: Readonly<Record<string, readonly {readonly entry: string; readonly path: string; readonly value: unknown}[]>>;
     readonly rewrites: Readonly<Record<string, "accepted" | "refused" | "undone-fork">>;
 }
 
@@ -43,6 +45,13 @@ const whole = (name: string, text: string | undefined, fallback: number, least: 
     return value;
 };
 
+/** 差额能不能由其中几笔加上或减去凑出来。 */
+function reachable(values: readonly number[], delta: number): boolean {
+    let sums = new Set([0]);
+    for (const value of values) sums = new Set([...sums].flatMap((sum) => [sum, sum + value, sum - value]));
+    return sums.has(delta);
+}
+
 /** 转换一部作品并比对，返回不对的地方；`totals` 累计看得出这一批碰没碰到要查的情形。 */
 async function compare(root: string, old: OldAnswer, totals: Record<"differences" | "split" | "undoneForks", number>): Promise<string[]> {
     const problems: string[] = [];
@@ -51,6 +60,7 @@ async function compare(root: string, old: OldAnswer, totals: Record<"differences
     const idsOf = (sections: typeof result.report.sections): Set<string> => new Set(sections.flatMap((section) => section.items.flatMap((item) => item.ids)));
     const reported = idsOf(result.report.sections.filter((section) => section.review));
     const moved = idsOf(result.report.sections.filter((section) => section.id === "cause-moved"));
+    const unbuildable = idsOf(result.report.sections.filter((section) => section.id === "line-unbuildable"));
     totals.split += result.report.sections.find((section) => section.id === "time-split")?.items.length ?? 0;
 
     await withWorld(root, async (service, world) => {
@@ -59,24 +69,33 @@ async function compare(root: string, old: OldAnswer, totals: Record<"differences
         const tellings = [...world().data.changes.values()].flatMap((change) => change.told.map((telling) => telling.id));
         if (new Set(tellings).size !== tellings.length) problems.push("讲述编号有重复");
 
+        /** 这几拍里改过这个地址的补丁的值。 */
+        const valuesOf = (changes: ReadonlySet<string>, entry: string, path: string): unknown[] => [...changes].flatMap((change) => (old.patches[change] ?? []).filter((patch) => patch.entry === entry && patch.path === path).map((patch) => patch.value));
         for (const [key, views] of Object.entries(old.readings)) for (const [id, was] of Object.entries(views)) {
-            const [chapter, mode] = key.split("/") as [string, "actual" | "planned"];
-            const now = world().line()!.engine.entry(id, {kind: "chapter", chapter, edge: "end"}, mode);
+            const [line, chapter, mode] = key.split("/") as [string, string, "actual" | "planned"];
+            const now = world().line(line)?.engine.entry(id, {kind: "chapter", chapter, edge: "end", line}, mode) ?? null;
+            // 旧版自己也读不出来的线没有可比的；读得出来而现在没有了的，报告要列在“建不出来的世界线”里。
+            if (typeof was === "string" ? line !== "main" : now === null && unbuildable.has(line)) continue;
             if (now === null || typeof now === "string" || typeof was === "string") {
                 problems.push(`${key} ${id} 读不出来：旧版 ${JSON.stringify(was)}，现在 ${JSON.stringify(now)}`);
                 continue;
             }
-            const money = now.namespaces.panel?.fields.存款?.value ?? null;
+            const money = (now.namespaces.panel?.fields.存款?.value ?? null) as number | null;
             if (was.appeared !== now.appeared) {
                 totals.differences += 1;
                 if (!reported.has(id)) problems.push(`${key} ${id} 的出场从 ${String(was.appeared)} 变成 ${String(now.appeared)}，报告没有列`);
             }
-            if (was.summary === now.summary && was.money === money) continue;
-            totals.differences += 1;
-            const touching = old.touches[id] ?? [];
-            const where = `${key} ${id} 从 ${was.summary}/${String(was.money)} 变成 ${now.summary}/${String(money)}`;
-            if (mode === "actual" && chapter === old.chapters.at(-1) && !touching.some((change) => moved.has(change))) problems.push(`${where}：最后一章末尾不该变`);
-            else if (!touching.some((change) => reported.has(change))) problems.push(`${where}，报告没有列`);
+            const last = line === "main" && mode === "actual" && chapter === old.chapters.at(-1);
+            if (was.money !== money) {
+                totals.differences += 1;
+                const where = `${key} ${id} 的存款从 ${String(was.money)} 变成 ${String(money)}`;
+                if (last) problems.push(`${where}：最后一章末尾不该变`);
+                else if (was.money === null || money === null || !reachable(valuesOf(reported, id, "panel.存款") as number[], money - was.money)) problems.push(`${where}，报告列出的拍凑不出这个差额`);
+            }
+            if (was.summary !== now.summary) {
+                totals.differences += 1;
+                if (valuesOf(last ? moved : reported, id, "entry.summary").length === 0) problems.push(`${key} ${id} 的简介从 ${was.summary} 变成 ${now.summary}，报告没有列`);
+            }
         }
 
         for (const change of [...world().data.changes.values()]) {

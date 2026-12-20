@@ -3,7 +3,7 @@
  * 被旧版拒收的照样跳过。同一个种子总是同一串写入：改动取随机数的次序会让以前记下的种子对不上。
  *
  * 用法：bun run driver.ts <输出目录> <起始种子> <个数>；每部写成 <输出目录>/<种子>/{project/,old.json}。
- * old.json 是旧版的答案：各章末尾的读数、哪些剧情变更改过哪个条目、逐条只改一句话时收不收。
+ * old.json 是旧版的答案：各条线各章末尾的读数、每条剧情变更的补丁、逐条只改一句话时收不收。
  */
 import {cp, mkdir, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
@@ -215,12 +215,11 @@ async function makeWorld(seed: number): Promise<void> {
 
     const view = (read: any) => (typeof read === "string" ? read : {appeared: read.view.appeared, summary: read.view.summary, money: read.view.namespaces.panel?.fields?.存款?.value ?? null});
     const readings: Record<string, unknown> = {};
-    for (const chapter of service.world.options.order.ids) for (const mode of ["actual", "planned"]) {
-        readings[`${chapter}/${mode}`] = Object.fromEntries(entriesOf("人物").map((item) => [item.id, view(service.entry(item.id, {kind: "chapter", chapter, edge: "end", line: "main"}, mode))]));
+    for (const line of [...new Set(lines())]) for (const chapter of service.world.options.order.ids) for (const mode of ["actual", "planned"]) {
+        readings[`${line}/${chapter}/${mode}`] = Object.fromEntries(entriesOf("人物").map((item) => [item.id, view(service.entry(item.id, {kind: "chapter", chapter, edge: "end", line}, mode))]));
     }
-    const touches: Record<string, string[]> = {};
-    for (const change of allChanges()) for (const item of change.patches) (touches[item.at.entry] ??= []).push(change.id);
-    const answer = {version: service.status().version, chapters: service.world.options.order.ids, readings, touches};
+    const patches = Object.fromEntries(allChanges().filter((change) => change.patches.length > 0).map((change) => [change.id, change.patches.map((item: any) => ({entry: item.at.entry, path: item.at.path, value: item.value}))]));
+    const answer = {version: service.status().version, chapters: service.world.options.order.ids, readings, patches};
     await service.idle();
     await host.stop();
     await writeFile(join(out, String(seed), "old.json"), JSON.stringify({...answer, rewrites: await rewrites(root, join(out, String(seed), "scratch"))}));

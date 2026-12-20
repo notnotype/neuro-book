@@ -2,6 +2,7 @@
  * 把一部作品的世界日志从格式 2 换成格式 3（docs/specs/canon/conversion.md）。命令行的参数与输出在 `../project-convert.ts`。
  */
 
+import {existsSync} from "node:fs";
 import {join} from "node:path";
 
 import {holdLock} from "@notnotype/nb-file-lock";
@@ -10,6 +11,7 @@ import type {LogFiles} from "@notnotype/nb-canon/node";
 
 import {chapterText, chapterTitles, readBinder} from "nbook/plugins/canon/backend/binder";
 import {WORLD_LOCK} from "nbook/plugins/canon/backend/world-host";
+import {BINDER_DIR, BINDER_MANIFEST} from "nbook/plugins/canon/shared/binder-files";
 
 import {ConversionBug, convertLog} from "./convert";
 import type {Converted} from "./convert";
@@ -17,11 +19,11 @@ import {OldLogProblem, parseLog, segmentNames} from "./format2";
 import type {OldLog} from "./format2";
 import {buildReport, reportText} from "./report";
 import type {Report} from "./report";
-import {diskFiles, KEEP, NEXT, sha256, STAGING, WorldStore} from "./store";
+import {CONVERSIONS, diskFiles, KEEP, LockLost, NEXT, sha256, STAGING, WorldStore} from "./store";
 import type {ConvertFiles, Segment, SwapRecord} from "./store";
 import {openConverted, verifyConverted} from "./verify";
 
-export type ConvertFailureCode = "format-unsupported" | "log-invalid" | "binder-invalid" | "world-locked" | "verify-failed" | "write-failed" | "restore-failed";
+export type ConvertFailureCode = "format-unsupported" | "log-invalid" | "binder-invalid" | "world-locked" | "verify-failed" | "read-failed" | "write-failed" | "restore-failed";
 
 export class ConvertFailure extends Error {
     constructor(readonly code: ConvertFailureCode, message: string, readonly fields: Readonly<Record<string, unknown>> = {}) {
@@ -45,9 +47,13 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 
 export async function convertWorld(root: string, options: ConvertOptions = {}): Promise<ConvertResult> {
     const files = options.files ?? diskFiles;
-    const store = new WorldStore(files, join(root, ".nbook", "world"));
+    let lock: HeldLock | null = null;
+    const store = new WorldStore(files, join(root, ".nbook", "world"), () => lock?.stillHeld() ?? Promise.resolve("还没取得锁"));
     // 没有日志的作品不建锁目录：什么也不写。
-    if (segmentNames(await files.list(store.log)).length === 0 && await store.record() === null) return {state: "nothing-to-do", recovered: false, log: "empty"};
+    const empty = await (async () => segmentNames(await files.list(store.log)).length === 0 && !await store.hasRecord())().catch((error: unknown) => {
+        throw new ConvertFailure("read-failed", `读不出世界目录 ${store.world}，世界没有改动：${messageOf(error)}`);
+    });
+    if (empty) return {state: "nothing-to-do", recovered: false, log: "empty"};
     const locks = join(root, ".nbook", "locks");
     try {
         // 从别处复制来的作品没有锁目录，它不随作品走。
@@ -57,6 +63,7 @@ export async function convertWorld(root: string, options: ConvertOptions = {}): 
     }
     const held = await holdLock(join(locks, WORLD_LOCK), () => undefined);
     if (!held.ok) throw new ConvertFailure("world-locked", held.reason === "failed" ? `取不到世界日志的锁：${held.detail}` : "世界日志正被占用；关掉正开着这部作品的 NeuroBook 再运行一次");
+    lock = held.lock;
     try {
         return await convertHeld(root, store, held.lock, options);
     } finally {
@@ -68,13 +75,16 @@ async function convertHeld(root: string, store: WorldStore, lock: HeldLock, opti
     let recovered = await recover(store);
     // 清暂存目录只是打扫，清不掉不碍事。
     if (options.dryRun !== true) recovered = await store.sweep().catch(() => false) || recovered;
-    const segments = await readSegments(store);
+    const segments = await readSegments(store).catch((error: unknown) => {
+        throw new ConvertFailure("read-failed", `读不出世界日志，世界没有改动：${messageOf(error)}`);
+    });
     const log = parse(segments);
     if (log.state !== "old") return {state: "nothing-to-do", recovered, log: log.state};
 
     const binder = await readBinder(root);
     if (!binder.ok) throw new ConvertFailure("binder-invalid", `活页夹清单读不出来，没法定各章的先后：${binder.detail}。修好它（nbook project check 会指出位置）再运行一次`);
-    const chapters = binder.chapters.length > 0 ? binder.chapters : recordedChapters(log);
+    // 清单在、一章也没有是作者删光了章；清单不在才用日志里记下的。
+    const chapters = existsSync(join(root, BINDER_DIR, BINDER_MANIFEST)) ? binder.chapters : recordedChapters(log);
     const titles = chapterTitles(root);
     const textOf = textReader(root);
     let converted: Converted;
@@ -85,8 +95,11 @@ async function convertHeld(root: string, store: WorldStore, lock: HeldLock, opti
         if (error instanceof ConversionBug) throw new ConvertFailure("verify-failed", `转换结果没有通过核对，世界没有改动：${error.message}`);
         throw error;
     }
-    const fresh = converted.segments.map(({name, revisions}): Segment => ({name, bytes: new TextEncoder().encode(revisions.map((revision) => `${JSON.stringify({format: 3, ...revision})}\n`).join(""))}));
-    const stamp = (options.now?.() ?? new Date()).toISOString().replace(/[:.]/gu, "-");
+    const fresh = converted.segments.flatMap(({name, revisions}, index): Segment[] => {
+        // 只有半行的末段换完是空的，不留：旧版应用还开着时，会把它当成自己刚开的空段接着写。
+        if (revisions.length === 0) return [];
+        return [{name, bytes: distinguishable(new TextEncoder().encode(revisions.map((revision) => `${JSON.stringify({format: 3, ...revision})}\n`).join("")), segments[index]!.bytes)}];
+    });
     const check = async (from: LogFiles, dir: string): Promise<void> => {
         const revisions = await openConverted(from, dir, dir);
         const problems = typeof revisions === "string" ? [revisions] : verifyConverted(converted, revisions, textOf);
@@ -99,15 +112,20 @@ async function convertHeld(root: string, store: WorldStore, lock: HeldLock, opti
         return {state: "dry-run", report, text: reportText(report)};
     }
 
-    const directory = join("conversions", stamp);
+    const run = await store.runName(options.now?.() ?? new Date());
+    const directory = join(CONVERSIONS, run);
     const record: SwapRecord = {
         schema: 1,
         backup: join(directory, "log"),
-        staging: `${STAGING}${stamp}`,
-        segments: segments.map(({name, bytes}, index) => ({name, before: sha256(bytes), after: sha256(fresh[index]!.bytes)})),
+        staging: `${STAGING}${run}`,
+        segments: segments.map(({name, bytes}) => {
+            const after = fresh.find((segment) => segment.name === name);
+            return {name, before: sha256(bytes), after: after === undefined ? null : sha256(after.bytes)};
+        }),
     };
     const report = buildReport(converted, log, titles, join(".nbook", "world", directory));
     const text = reportText(report);
+    let kept = false;
     try {
         const staging = join(store.world, record.staging);
         await store.copyInto(join(staging, KEEP, "log"), segments);
@@ -116,13 +134,14 @@ async function convertHeld(root: string, store: WorldStore, lock: HeldLock, opti
         await store.write(join(staging, KEEP, "report.md"), text);
         await store.write(join(staging, KEEP, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
         // 备份写全了才出现在 `conversions/` 里：那里的每一份都是完整的。
-        await store.files.mkdirp(join(store.world, "conversions"));
+        await store.files.mkdirp(join(store.world, CONVERSIONS));
         await store.files.rename(join(staging, KEEP), join(store.world, directory));
+        kept = true;
         const lost = await lock.stillHeld();
         if (lost !== null) throw new ConvertFailure("world-locked", `换上新日志以前失去了世界日志的锁：${lost}；世界没有改动，关掉正开着这部作品的 NeuroBook 再运行一次`);
     } catch (error) {
         // 还没换上：旧日志没动过，这次写下的都删掉。删不掉也不盖过原来的原因，下一次运行用别的目录名。
-        for (const path of [record.staging, directory]) await store.files.remove(join(store.world, path)).catch(() => undefined);
+        for (const path of [record.staging, ...(kept ? [directory] : [])]) await store.files.remove(join(store.world, path)).catch(() => undefined);
         if (error instanceof ConvertFailure) throw error;
         throw new ConvertFailure("write-failed", `写不下备份或新日志，世界没有改动：${messageOf(error)}`);
     }
@@ -130,9 +149,11 @@ async function convertHeld(root: string, store: WorldStore, lock: HeldLock, opti
         await store.swap(record);
     } catch (error) {
         const backup = join(root, ".nbook", "world", record.backup);
+        const taken = (lost: LockLost) => new ConvertFailure("world-locked", `换上新日志期间失去了世界日志的锁：${lost.message}；停在这里，没有再动日志。关掉正开着这部作品的 NeuroBook 再运行一次，命令会先收拾好再转换。开始转换时的世界完整地在 ${backup}`, {backup});
         try {
             await store.restore(record);
         } catch (failed) {
+            if (failed instanceof LockLost) throw taken(failed);
             throw new ConvertFailure("restore-failed", `换上新日志时失败（${messageOf(error)}），用备份还原也失败了（${messageOf(failed)}）。原来的世界完整地在 ${backup}；修好磁盘再运行一次，命令会先还原`, {backup});
         }
         throw new ConvertFailure("write-failed", `换上新日志时失败，已经用备份还原，世界没有改动：${messageOf(error)}`, {backup});
@@ -142,18 +163,23 @@ async function convertHeld(root: string, store: WorldStore, lock: HeldLock, opti
     return {state: "converted", report, text, directory: join(".nbook", "world", directory), leftover};
 }
 
-/** 一段第一行的格式；空的、读不懂的是 null。 */
-function formatOf(bytes: Uint8Array): unknown {
-    try {
-        return (JSON.parse(new TextDecoder().decode(bytes.subarray(0, bytes.indexOf(0x0a)))) as {format?: unknown}).format;
-    } catch {
-        return null;
-    }
+/**
+ * 让换上的一段与旧的那一段长短不同。旧版应用还开着时，写之前只比最后一段的名字与长度，一样长就接着往后写格式 2 的行；不一样长它会去读
+ * 多出来的部分，读不懂就转成只读。它记下的长度总是旧日志某一行的末尾，所以避开的是全部行尾。补的空格在最后一行的换行之前，JSON 照样读得出。
+ */
+function distinguishable(fresh: Uint8Array, old: Uint8Array): Uint8Array {
+    let length = fresh.length;
+    while (length <= old.length && old[length - 1] === 0x0a) length += 1;
+    if (length === fresh.length) return fresh;
+    const padded = new Uint8Array(length).fill(0x20);
+    padded.set(fresh.subarray(0, -1));
+    padded[length - 1] = 0x0a;
+    return padded;
 }
 
 /**
- * 上一次停在换上期间（conversion.md“状态与转换”）。只看各段是什么格式，不看摘要：换完以后应用就能打开、往日志里写，内容与换上时
- * 不同了也照样是换完。第一段最后换，它是新的就全换完了；全是旧的就一段也没换；新旧都有才用备份还原。
+ * 上一次停在换上期间（conversion.md“状态与转换”）。全换完了的只收尾；否则按记录逐段看有没有换过，换过的用备份还原。记录里有的段
+ * 现在不在，两种情形都停下：留着记录与备份交给人处理，不把剩下的当成完整的日志。
  */
 async function recover(store: WorldStore): Promise<boolean> {
     let record: SwapRecord | null;
@@ -164,9 +190,9 @@ async function recover(store: WorldStore): Promise<boolean> {
     }
     if (record === null) return false;
     try {
-        const formats = (await readSegments(store)).map(({bytes}) => formatOf(bytes));
-        await (formats[0] === 3 || !formats.includes(3) ? store.finish(record) : store.restore(record));
+        await (await store.swapped(record) ? store.finish(record) : store.restore(record));
     } catch (error) {
+        if (error instanceof LockLost) throw new ConvertFailure("world-locked", `收拾上一次转换期间失去了世界日志的锁：${error.message}；关掉正开着这部作品的 NeuroBook 再运行一次`);
         throw new ConvertFailure("restore-failed", `上一次转换停在一半，这次还原失败：${messageOf(error)}。原来的世界完整地在 ${join(store.world, record.backup)}`, {backup: join(store.world, record.backup)});
     }
     return true;
@@ -196,7 +222,13 @@ function recordedChapters(log: OldLog): readonly string[] {
 function textReader(root: string): (chapter: string) => string | undefined {
     const texts = new Map<string, string | undefined>();
     return (chapter) => {
-        if (!texts.has(chapter)) texts.set(chapter, chapterText(root, chapter));
+        if (!texts.has(chapter)) {
+            try {
+                texts.set(chapter, chapterText(root, chapter));
+            } catch (error) {
+                throw new ConvertFailure("read-failed", `读不出编号 ${chapter} 的章的正文，世界没有改动：${messageOf(error)}`);
+            }
+        }
         return texts.get(chapter);
     };
 }

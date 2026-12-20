@@ -26,7 +26,8 @@ function hostOf(root: string) {
     });
     host.setComponents([...BUILTIN_COMPONENTS, ...PLOT_COMPONENTS]);
     host.setTags(BUILTIN_TAG_DECLARATIONS.map(({id, declaration}) => ({plugin: "nbook.canon", declaration: {...declaration, id}})));
-    host.setMarks(PLOT_MARKS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})));
+    // 一个自装插件的标注：载荷里指着剧情变更。转换命令不加载它。
+    host.setMarks([...PLOT_MARKS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})), {plugin: "test.reader", declaration: {id: "test.reader.signal", version: 1, label: "线索", attachTo: ["change"], schema: {type: "object", properties: {leadsTo: {type: "string"}}, required: ["leadsTo"], additionalProperties: false}, refs: [{path: "leadsTo", kind: "change"}]}} as any]);
     host.setDiagnostics(PLOT_DIAGNOSTICS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})));
     return host;
 }
@@ -293,6 +294,107 @@ async function rework(): Promise<void> {
     await stop();
 }
 
+/** 各种边角：补写前面的章、兑现所在的章删了、撤销了挂靠的拍、依据指着核对点、叙述兑现计划、别的程序多写的字段、同一个键上的出场、拆分晚于兑现、模块配好了还没填的剧情线、去掉过的原句、引着正文的计划。 */
+async function corners(): Promise<void> {
+    const root = await newProject("corners", 6);
+    const {service, stop} = await open(root);
+    const w = new Writer(service, "corners");
+    const spend = (value: number, who: string, extra: Record<string, unknown> = {}) => ({op: "add" as const, at: {entry: w.of(who), path: "panel.存款"}, value, ...extra});
+    const check = (id: string, who: string, value: number, place: Placement, anchor?: {change: string; side: "before" | "after"}): Puts[number] => ({ref: {kind: "check", id}, after: {id, at: {entry: w.of(who), path: "panel.存款"}, value, told: {source: "note"}, place, ...(anchor === undefined ? {} : {anchor})}}) as Puts[number];
+    const later = person("tmp:late", "晚到的人", 100) as any;
+    await w.put("开局", [person("tmp:ning", "阿宁", 1000), person("tmp:lin", "邻居", 100), person("tmp:zhou", "老周", 100), person("tmp:su", "小苏", 100), {...later, after: {...later.after, appears: at("2", 20)}}, foreshadow("tmp:f", "老屋")]);
+    await w.put("写第一章以前先核对", [check("tmp:k0", "tmp:late", 100, at("2", 30))]);
+    await w.put("补写第一章", [written("tmp:a1", at("1", 10), "她推开门", {patches: [spend(-1, "tmp:ning")]})]);
+
+    await w.put("分批存钱的计划", [plan("tmp:p1", at("2", 40), "存五十", {patches: [spend(50, "tmp:lin")]})]);
+    await w.put("先存一部分", [
+        written("tmp:c1", at("5", 10), "先存了二十", {links: [{kind: "fulfills", plan: w.of("tmp:p1")}], patches: [spend(20, "tmp:lin")]}),
+        plan("tmp:p1b", at("3", 40), "再存三十", {links: [{kind: "splitFrom", plan: w.of("tmp:p1"), by: "tmp:c1"}], patches: [spend(30, "tmp:lin")]}),
+    ]);
+
+    await w.put("老周的三笔", [10, 20, 30].map((value, index) => written(`tmp:z${String(index + 1)}`, at(String(index + 1), 50), `老周的第${String(index + 1)}笔`, {patches: [spend(value, "tmp:zhou")]})));
+    await w.put("核对老周", [check("tmp:k1", "tmp:zhou", 130, at("2", 60), {change: w.of("tmp:z1"), side: "after"}), check("tmp:k2", "tmp:zhou", 160, at("5", 20), {change: w.of("tmp:z3"), side: "after"})]);
+    await w.put("第三笔由核对点推出", [w.change("tmp:z3", {patches: [spend(30, "tmp:zhou", {basis: {kind: "derived", check: w.of("tmp:k2")}})]})]);
+    await w.put("撤掉第一笔", [w.change("tmp:z1", {status: "undone", undoneReason: "记错了"})]);
+
+    await w.put("用叙述兑现", [
+        plan("tmp:n0", at("1", 60), "想起旧事", {when: [{kind: "date", year: 2001, quote: "那一年", basis: {kind: "author"}}]}),
+        written("tmp:n1", at("1", 61), "那一年的事", {nature: "narration", told: [inText("1", "邻居说")], links: [{kind: "fulfills", plan: "tmp:n0"}]}),
+    ]);
+    await w.put("计划与兑现同一次写下", [
+        plan("tmp:m0", at("2", 70), "去旧宅", {cast: [{who: w.of("tmp:su"), role: "present"}], when: [{kind: "after", of: "tmp:m1", gap: {min: 1, unit: "day"}, quote: "第二天", basis: {kind: "author"}}]}),
+        written("tmp:m1", at("2", 71), "写成回忆", {cast: [{who: w.of("tmp:su"), role: "mentioned"}], told: [inText("2", "别回来")], links: [{kind: "fulfills", plan: "tmp:m0"}]}),
+    ]);
+
+    await w.put("别的程序多写的字段", [plan("tmp:x1", at("3", 60), "小苏的计划", {patches: [spend(7, "tmp:su")], booked: true, description: 42, told: [{source: "note", order: 0}]} as any)]);
+    await w.put("旧稿", [written("tmp:x2", at("3", 70), "停用的旧稿", {status: "undone", undoneReason: "停用", when: [{kind: "after", of: "c999", gap: {min: 1, unit: "day"}, basis: {kind: "author"}}]})]);
+
+    await w.put("走廊里的人", [written("tmp:s1", at("3", 80), "走廊里有个人")]);
+    const shade = person("tmp:shade", "影子", 5) as any;
+    await w.put("新人物", [{...shade, after: {...shade.after, appears: at("3", 80)}}]);
+    await w.put("原来就是影子", [w.change("tmp:s1", {involves: [w.of("tmp:shade")]})]);
+
+    await w.put("被指着的计划", [plan("tmp:g0", at("4", 10), "她会回来")]);
+    await w.put("标注指着计划", [written("tmp:g2", at("4", 12), "桌上的字条", {marks: [{kind: "test.reader.signal", version: 1, leadsTo: w.of("tmp:g0")}] as any})]);
+    await w.put("计划写成", [written("tmp:g1", at("4", 11), "她回来了", {links: [{kind: "fulfills", plan: w.of("tmp:g0")}]})]);
+
+    await w.put("小苏存钱的计划", [plan("tmp:q0", at("4", 20), "小苏存五十", {patches: [spend(50, "tmp:su")]})]);
+    await w.put("小苏先存二十", [written("tmp:q1", at("4", 21), "小苏存了二十", {links: [{kind: "fulfills", plan: w.of("tmp:q0")}], patches: [spend(20, "tmp:su")]})]);
+    await w.put("小苏的剩余", [plan("tmp:q2", at("4", 30), "小苏再存三十", {links: [{kind: "splitFrom", plan: w.of("tmp:q0"), by: w.of("tmp:q1")}], patches: [spend(30, "tmp:su")]})]);
+
+    await w.put("计划引着正文", [plan("tmp:u0", at("2", 5), "信里夹着钥匙", {told: [inText("2", "找到一封信", [node(w.of("tmp:f"), "plant")])]})]);
+    await w.put("写成另一处", [written("tmp:u1", at("2", 6), "她收起那封信", {links: [{kind: "fulfills", plan: w.of("tmp:u0")}], told: [inText("2", "她把信折好")]})]);
+    await w.put("小满", [person("tmp:man", "小满", 100)]);
+    await w.put("小满的两笔", [
+        written("tmp:r1", at("1", 90), "小满捡到十文", {told: [inText("1", "回到旧宅")], patches: [spend(10, "tmp:man")]}),
+        written("tmp:r2", at("1", 91), "小满又捡到二十文", {told: [inText("1", "门没有开")], patches: [spend(20, "tmp:man")]}),
+    ]);
+    await w.put("去掉第一笔的原句", [w.change("tmp:r1", {told: []})]);
+    const empty = (person("tmp:none", "", null) as any).after.init.data.panel;
+    await w.put("配好了还没填的剧情线", [plotline("tmp:l0", "调查", {}, {data: {panel: {...empty, fields: {预算: null}, declared: [{id: "预算", label: "拍摄预算", kind: "number", unit: "两", min: 0}]}}})]);
+    // 剧情线写在最后：它们换成标签以后，条目的号里最大的几个只剩发号表记得。
+    await w.put("剧情线", [plotline("tmp:l1", "寻亲", {}, {summary: "失散多年的姐姐回来认亲"}), plotline("tmp:l2", "归乡")]);
+    await w.put("删掉简介", [w.entry("tmp:l1", (entry) => ({...entry, init: {...entry.init, summary: ""}}))]);
+    await writeBinder(root, ["1", "2", "3", "4"]);
+    await service.setChapters(["1", "2", "3", "4"]);
+    await readings("corners", service);
+    await stop();
+}
+
+/** 支线的支线，与父线、子线各写各的：父线写过的章里子线的计划、分叉以前写下的计划、子线取代父线的计划、只在子线上露面的人。 */
+async function lineage(): Promise<void> {
+    const root = await newProject("lineage", 7);
+    const {service, stop} = await open(root);
+    const w = new Writer(service, "lineage");
+    const hidden = person("tmp:hidden", "幕后的人", 10) as any;
+    await w.put("开局", [person("tmp:ning", "阿宁", 1000), {...hidden, after: {...hidden.after, appears: {kind: "unscheduled"}}}]);
+    const spend = (value: number, who = "tmp:ning") => ({op: "add" as const, at: {entry: w.of(who), path: "panel.存款"}, value});
+    await w.put("主线", [
+        plan("tmp:p1", at("1", 10), "主线的旧计划", {patches: [spend(1)]}),
+        written("tmp:c2", at("2", 10), "岔路口"),
+        plan("tmp:p4", at("4", 10), "主线第四章的计划", {patches: [spend(2)]}),
+    ]);
+    const branch = (id: string, place: Placement, line: string, name: string, parent: string, cut: string): Puts[number] => written(id, place, `${name}的分叉`, {nature: "fork", fork: {line, name, parent, cut, type: "branch"}} as any);
+    await w.put("子线", [branch("tmp:f1", at("2", 20), "tmp:la", "子线", "main", w.of("tmp:c2"))]);
+    const la = w.of("tmp:la");
+    await w.put("主线第三章写成", [written("tmp:c3", at("3", 10), "主线第三章", {patches: [spend(4)]})]);
+    await w.put("子线上", [
+        written("tmp:a2", at("2", 30, la), "子线第二章", {patches: [spend(8)]}),
+        plan("tmp:a3", at("3", 10, la), "子线第三章的计划", {told: [outline("2", "提前讲")], patches: [spend(16)]}),
+        plan("tmp:a1", at("4", 5, la), "子线的新计划", {links: [{kind: "replaces", plan: w.of("tmp:p1")}], patches: [spend(32)]}),
+        written("tmp:a4", at("4", 20, la), "幕后的人露面", {patches: [spend(1, "tmp:hidden")]}),
+    ]);
+    await w.put("孙线", [branch("tmp:f2", at("3", 20, la), "tmp:lb", "孙线", la, w.of("tmp:a2"))]);
+    await w.put("停下的线", [branch("tmp:f3", at("2", 21), "tmp:lc", "停下的线", "main", w.of("tmp:c2"))]);
+    const lc = w.of("tmp:lc");
+    await w.put("停下的线上", [written("tmp:b4", at("4", 10, lc), "停下以前的事"), plan("tmp:b5", at("5", 10, lc), "在第五章停下")]);
+    await w.put("定结束点", [w.change("tmp:f3", {fork: {line: lc, name: "停下的线", parent: "main", cut: w.of("tmp:c2"), type: "branch", end: "stop", endAt: w.of("tmp:b5")}})]);
+    await w.put("结局另有安排", [plan("tmp:b6", at("3", 10, lc), "提前停下", {links: [{kind: "replaces", plan: w.of("tmp:b5")}]})]);
+    await w.put("主线结尾", [written("tmp:c5", at("5", 10), "主线结尾")]);
+    await readings("lineage", service);
+    await stop();
+}
+
 /** 旧引擎算出的值：每条线、每章末尾，实际与按计划两种模式。只记与初值不同的条目，初值单独存一份。 */
 async function readings(name: string, service: WorldService): Promise<void> {
     const entries = [...service.world.data.entries.keys()];
@@ -349,6 +451,6 @@ async function scale(): Promise<void> {
 
 if (process.argv[3] === "scale") await scale();
 else {
-    const samples: Readonly<Record<string, () => Promise<unknown>>> = {xingxia, chains, "in-place": inPlace, forks, rework};
+    const samples: Readonly<Record<string, () => Promise<unknown>>> = {xingxia, chains, "in-place": inPlace, forks, rework, corners, lineage};
     for (const [name, make] of Object.entries(samples)) if (process.argv[3] === undefined || process.argv[3] === name) await make();
 }

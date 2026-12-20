@@ -74,6 +74,52 @@ export class OldLogProblem extends Error {
     }
 }
 
+/**
+ * 旧版的对象不限字段：别的程序发布时多带的字段照存、照留。其中名字与这一版新加的字段相同的，原样带过来会被当成新版的意思（例如多带的
+ * `booked` 让计划变成已记账），所以读进来时去掉；去掉了什么由报告写明，原文在备份里。返回 `路径 → 值`。
+ */
+const RESERVED: Readonly<Partial<Record<OldKind, readonly string[]>>> = {change: ["certainty", "booked", "description", "line"], decision: ["groups", "chosen"]};
+const RESERVED_TOLD = ["order", "edge"];
+
+function strip(value: object, names: readonly string[], path: string, found: Map<string, unknown>): object {
+    if (!names.some((name) => Object.hasOwn(value, name))) return value;
+    return Object.fromEntries(Object.entries(value).filter(([name, item]) => {
+        if (!names.includes(name)) return true;
+        found.set(`${path}${name}`, item);
+        return false;
+    }));
+}
+
+/** 清掉重名的字段；没有时原样返回同一个对象。 */
+function withoutReserved(kind: OldKind, value: unknown, found: Map<string, unknown>): unknown {
+    if (value === null || typeof value !== "object") return value;
+    const tellings = (list: unknown, path: string): unknown => {
+        if (!Array.isArray(list)) return list;
+        const next = list.map((item: unknown, index) => (item !== null && typeof item === "object" ? strip(item, RESERVED_TOLD, `${path}[${String(index)}].`, found) : item));
+        return next.every((item, index) => item === list[index]) ? list : next;
+    };
+    let result = strip(value, RESERVED[kind] ?? [], "", found) as Record<string, unknown>;
+    if (kind === "change" || kind === "check") {
+        const told = kind === "change" ? tellings(result.told, "told") : (tellings([result.told], "told") as unknown[])[0];
+        if (told !== result.told) result = {...result, told};
+    }
+    if (kind === "entry" && result.retold !== null && typeof result.retold === "object") {
+        const retold = Object.fromEntries(Object.entries(result.retold).map(([path, list]) => [path, tellings(list, `retold["${path}"]`)]));
+        if (Object.entries(result.retold).some(([path, list]) => retold[path] !== list)) result = {...result, retold};
+    }
+    return result;
+}
+
+/** 清理过的对象 → 日志里原来的样子：后面的修订按原来的样子改。 */
+const originals = new WeakMap<object, unknown>();
+
+/** 一个旧对象上去掉了哪些重名的字段。 */
+export function reservedFields(kind: OldKind, value: object): ReadonlyMap<string, unknown> {
+    const found = new Map<string, unknown>();
+    withoutReserved(kind, originals.get(value), found);
+    return found;
+}
+
 export interface OldSegment {
     readonly name: string;
     readonly revisions: readonly OldRevision[];
@@ -124,7 +170,7 @@ export function parseLog(files: ReadonlyArray<{readonly name: string; readonly b
             if (format === 1) fail("format-unsupported", "格式 1 的日志只在 0.13.0 之前的开发版里出现过，没有转换");
             if (format !== 2 && format !== 3) fail("format-unsupported", `不认识的格式 ${JSON.stringify(format ?? null)}`);
             if (!formats.has(format as number)) formats.set(format as number, {segment: name, line: offset + 1});
-            if (formats.size > 1) fail("format-unsupported", "日志里格式 2 与格式 3 混在一起，用备份里的日志还原后再转换");
+            if (formats.size > 1) fail("format-unsupported", "日志里格式 2 与格式 3 混在一起：先把 .nbook/world/log 整个另存一份，再用 .nbook/world/conversions 里的备份换回去重新转换；备份之后写的内容只在另存的那一份里");
             // 格式 3 的日志不由本命令校验：应用打开时会查。
             if (format === 3) continue;
             const problems = schemaProblems(OldRevisionSchema, revision);
@@ -155,7 +201,10 @@ export function applyRevision(state: OldState, revision: OldRevision): {readonly
             continue;
         }
         if (op.kind === "modify" && !table.has(id)) throw new Error(`改了不存在的对象 ${kind} ${id}`);
-        const after = op.kind === "create" ? op.after : applyChanges(table.get(id), op.fields, "after");
+        const current = table.get(id);
+        const original = op.kind === "create" ? op.after : applyChanges(originals.get(current as object) ?? current, op.fields, "after");
+        const after = withoutReserved(kind, original, new Map());
+        if (after !== original) originals.set(after as object, original);
         const problems = schemaProblems(OLD_SCHEMAS[kind], after);
         if (problems !== null) throw new Error(`对象 ${kind} ${id} 的形状不对（${problems.map((problem) => `${problem.path} ${problem.message}`).join("；")}）`);
         table.set(id, after);

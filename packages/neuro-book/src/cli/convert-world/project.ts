@@ -13,7 +13,7 @@ import {MARK_IDS} from "nbook/plugins/plot/shared/declarations";
 import {compareOldRanks, lineOf, MAIN} from "./format2";
 import type {OldChange, OldCheck, OldEntry, OldKind, OldState, Placement} from "./format2";
 import type {Layout} from "./layout";
-import {LABEL_KIND, PLOTLINE} from "./layout";
+import {contentOf, LABEL_KIND, PLOTLINE} from "./layout";
 import {sentenceOf} from "./sentence";
 
 export interface NewState {
@@ -43,6 +43,14 @@ export interface Links {
     readonly idea: ReadonlySet<string>;
 }
 
+/** 换算到某一刻时，一拍那时在不在、有没有先后。 */
+export type Present = (change: string) => boolean;
+/** 找一个点时的两份依据：对象写下的版本，与那一刻有哪些拍。 */
+export interface PointScope {
+    readonly version: number;
+    readonly present: Present;
+}
+
 /** 给一条变更补上的、让某一章的开头或末尾读得到它的讲述（输出 10 的最后一条）。 */
 export interface Coverage {
     readonly chapter: string;
@@ -58,10 +66,12 @@ export class Projection {
     readonly coverage = new Map<string, Coverage[]>();
     /** 从同时组里拆出来的拍（输出 10）：它与别的拍的“同时”换成“不早于”加“不晚于”，时间不变，先后各算各的。 */
     readonly untied = new Set<string>();
-    /** 条目出场、核对点的位置换成先后上的点，由最后状态的先后与线视图定；还没定时是初值。 */
-    pointFor: (placement: Placement, version: number, id: string) => Point | null = () => ({kind: "initial"});
-    /** 出场的位置在旧版没有先后的条目，出场放在哪里（输出 11）。 */
-    hiddenPoint: (entry: string) => Point = () => ({kind: "initial"});
+    /** 一个位置换成先后上的点，由最后状态的先后与线视图定；位置没有先后时是 null。还没定时都是初值。 */
+    pointFor: (placement: Placement, id: string, scope: PointScope) => Point | null = () => ({kind: "initial"});
+    /** 条目的出场放在哪里（输出 11）。 */
+    appearsFor: (placement: Placement, entry: string, scope: PointScope) => Point = () => ({kind: "initial"});
+    /** 分叉 → 它那条线新的结束点；没有能当结束点的拍时是 null。只列原来的结束点用不了的（输出 6）。 */
+    readonly lineEnds = new Map<string, string | null>();
     readonly #linked = new Set<string>();
     /** 最后的状态里被分叉当作切口、触发处、结束点的，与分叉本身：不转设想，否则那条线就没了。 */
     readonly #anchors = new Set<string>();
@@ -94,14 +104,14 @@ export class Projection {
             for (const link of change.links) {
                 if (link.kind === "splitFrom") {
                     const by = state.change.get(link.by);
-                    if (change.kind === "plan" && !(by?.kind === "written" && by.status === "active") && !this.#anchors.has(id)) idea.add(id);
+                    if (change.kind === "plan" && !(by?.kind === "written" && by.status === "active" && this.layout.rankOf(by) !== null) && !this.#anchors.has(id)) idea.add(id);
                     continue;
                 }
                 const plan = state.change.get(link.plan);
                 if (change.status !== "active" || plan === undefined || plan.kind !== "plan" || plan.status === "undone" || lineOf(plan.at) !== lineOf(change.at)) continue;
                 if (link.kind === "replaces" && change.kind === "plan") replaced.set(plan.id, id);
-                // 兑现一条计划分叉的要定义同一条线，否则并掉计划就少了一条线。
-                if (link.kind === "fulfills" && change.kind === "written" && (plan.fork === undefined || plan.fork.line === change.fork?.line)) {
+                // 没有先后的（未排章、章已删）旧版不算它兑现了。兑现一条计划分叉的要定义同一条线，否则并掉计划就少了一条线。
+                if (link.kind === "fulfills" && change.kind === "written" && this.layout.rankOf(change) !== null && (plan.fork === undefined || plan.fork.line === change.fork?.line)) {
                     const other = fulfilled.get(plan.id);
                     if (other === undefined || this.#later(change, state.change.get(other)!)) fulfilled.set(plan.id, id);
                 }
@@ -113,13 +123,15 @@ export class Projection {
         const next = (id: string): string | undefined => replaced.get(id) ?? fulfilled.get(id);
         const target = new Map<string, string>();
         for (const id of [...replaced.keys(), ...fulfilled.keys()]) {
-            const seen = new Set([id]);
+            // 走过的都记下终点：一条计划改过几百稿时链很长，每次修订又都要重算，从每一稿各走一遍会慢到换算期间丢锁。
+            const path = new Set<string>();
             let at = id;
-            for (let to = next(at); to !== undefined && !seen.has(to); to = next(at)) {
-                seen.add(to);
+            for (let to = next(at); to !== undefined && !target.has(at) && !path.has(to); to = next(at)) {
+                path.add(at);
                 at = to;
             }
-            if (at !== id) target.set(id, at);
+            const end = target.get(at) ?? at;
+            for (const item of path) if (item !== end) target.set(item, end);
         }
         return {target, merged, replaced, idea};
     }
@@ -129,9 +141,16 @@ export class Projection {
         return left !== null && (right === null || compareOldRanks(left, right) > 0);
     }
 
+    /** 标注里指着并掉的计划的改指留下的那一拍。 */
+    #marked<T extends {readonly marks?: readonly Mark[] | undefined}>(holder: T, links: Links): T {
+        if (holder.marks === undefined || links.target.size === 0) return holder;
+        const marks = holder.marks.map((mark) => this.layout.markRefs.redirect(mark, links.target));
+        return marks.every((mark, index) => mark === holder.marks![index]) ? holder : {...holder, marks};
+    }
+
     /** 一个旧对象在这个状态下换成的新对象（剧情线条目是标签记录与可能留下的条目两个）；不再保留的不在结果里。 */
     project(kind: OldKind, id: string, state: OldState, links: Links): {readonly kind: NewKind; readonly id: string; readonly value: unknown}[] {
-        if (kind === "entry") return this.#entry(id, state);
+        if (kind === "entry") return this.#entry(id, state, links);
         const value = kind === "change" ? this.change(id, state, links)
             : kind === "check" ? this.#check(state.check.get(id), state, links)
             : kind === "decision" ? this.#decision(state.decision.get(id), links)
@@ -145,7 +164,25 @@ export class Projection {
         return label === undefined ? [{kind, id}] : [{kind, id}, {kind: "record", id: label.id}];
     }
 
-    #entry(id: string, state: OldState): {readonly kind: NewKind; readonly id: string; readonly value: unknown}[] {
+    /** 这个对象的点现在指着哪一拍、最后会指着哪一拍：其中一拍来了、去了都要重算它。 */
+    pointTargets(kind: OldKind, id: string, state: OldState, links: Links): string[] {
+        const placement = kind === "entry" ? state.entry.get(id)?.appears : kind === "check" ? state.check.get(id)?.place : undefined;
+        if (placement === undefined) return [];
+        const scope = this.#scope(id, state, links);
+        return [scope, {...scope, present: () => true}].flatMap((item) => {
+            const point = kind === "entry" ? this.appearsFor(placement, id, item) : this.pointFor(placement, id, item);
+            return point === null || point.kind === "initial" ? [] : [point.change];
+        });
+    }
+
+    #scope(id: string, state: OldState, links: Links): PointScope {
+        return {version: this.layout.createdAt.get(id)!, present: (change) => {
+            const held = state.change.get(change);
+            return held !== undefined && !links.target.has(change) && !links.idea.has(change) && this.layout.keyOf(held) !== undefined;
+        }};
+    }
+
+    #entry(id: string, state: OldState, links: Links): {readonly kind: NewKind; readonly id: string; readonly value: unknown}[] {
         const old = state.entry.get(id);
         if (old === undefined) return [];
         const label = this.layout.labels.get(id);
@@ -153,26 +190,24 @@ export class Projection {
         if (label !== undefined) {
             const record: PluginRecord = {id: label.id, kind: LABEL_KIND, version: 1, data: {name: labelName(old), color: label.color, hidden: false}, ...(old.deleted === true && old.type === PLOTLINE ? {deleted: true as const} : {})};
             found.push({kind: "record", id: label.id, value: record});
-            if (label.dropEntry) return found;
+            if (label.dropEntry && contentOf(old).length === 0) return found;
         }
         const {appears, ...rest} = old;
         // 旧版里出场的位置没有先后（未排章、章已删）就一直算没出场；新版没有这种写法，去掉出场会让藏着的条目从第一章露出来。
-        const at = appears === undefined ? null : this.pointFor(appears, this.layout.createdAt.get(id)!, id) ?? this.hiddenPoint(id);
+        const scope = this.#scope(id, state, links);
+        const at = appears === undefined ? null : this.appearsFor(appears, id, scope);
         const parent = rest.parent === null || this.layout.labels.get(rest.parent)?.dropEntry !== true ? rest.parent : null;
-        const entry: Entry = {...rest, parent, ...(at === null ? {} : {appears: at}), ...(rest.initBasis === undefined ? {} : {initBasis: Object.fromEntries(Object.entries(rest.initBasis).map(([address, basis]) => [address, this.#basis(basis, state)]))})};
+        const retold = rest.retold === undefined ? {} : {retold: Object.fromEntries(Object.entries(rest.retold).map(([address, list]) => [address, list.map((telling) => this.#marked(telling, links))]))};
+        const entry: Entry = {...rest, ...retold, parent, ...(at === null ? {} : {appears: at}), ...(rest.initBasis === undefined ? {} : {initBasis: Object.fromEntries(Object.entries(rest.initBasis).map(([address, basis]) => [address, this.#basis(basis, state, links)]))})};
         found.unshift({kind: "entry", id, value: entry});
         return found;
     }
 
     /** 依据指着一个不再保留的核对点时，改成估算并写明来由。 */
-    #basis<B extends NonNullable<Entry["initBasis"]>[string]>(basis: B, state: OldState): B | {kind: "estimate"; note: string} {
+    #basis<B extends NonNullable<Entry["initBasis"]>[string]>(basis: B, state: OldState, links: Links): B | {kind: "estimate"; note: string} {
         if (basis.kind !== "derived") return basis;
         const check = state.check.get(basis.check);
-        return check === undefined || this.#place(check) !== null ? basis : {kind: "estimate", note: "原来由一个核对点推出，那个核对点所在的章已经删除"};
-    }
-
-    #place(check: OldCheck): Point | null {
-        return this.pointFor(check.place, this.layout.createdAt.get(check.id)!, check.id);
+        return check === undefined || this.#check(check, state, links) !== undefined ? basis : {kind: "estimate", note: "原来由一个核对点推出，那个核对点所在的章已经删除"};
     }
 
     #check(old: OldCheck | undefined, state: OldState, links: Links): Check | undefined {
@@ -181,11 +216,10 @@ export class Projection {
         const anchor = oldAnchor === undefined ? undefined : {...oldAnchor, change: links.target.get(oldAnchor.change) ?? oldAnchor.change};
         const held = anchor === undefined ? undefined : state.change.get(anchor.change);
         const line = lineOf(place);
-        // 挂在某一拍前后的照挂；那一拍没有先后时按原来的位置算。
-        const point: Point | null = anchor !== undefined && held !== undefined && this.layout.keyOf(held) !== undefined
-            ? {kind: anchor.side, change: anchor.change, ...(line === lineOf(held.at) ? {} : {line})}
-            : this.#place(old);
-        return point === null ? undefined : {...rest, place: point, ...(anchor === undefined ? {} : {anchor})};
+        // 挂靠与位置各自换：挂靠的那一拍套上时按挂靠核对，撤销了就退回位置。位置所在的章已经删除时，才拿挂靠的那一拍当位置。
+        const point: Point | null = this.pointFor(place, old.id, this.#scope(old.id, state, links))
+            ?? (anchor !== undefined && held !== undefined && this.layout.keyOf(held) !== undefined ? {kind: anchor.side, change: anchor.change, ...(line === lineOf(held.at) ? {} : {line})} : null);
+        return point === null ? undefined : {...rest, told: this.#marked(rest.told, links), place: point, ...(anchor === undefined ? {} : {anchor})};
     }
 
     #decision(old: Decision | undefined, links: Links): Decision | undefined {
@@ -200,7 +234,7 @@ export class Projection {
             const key = JSON.stringify(item);
             return !seen.has(key) && seen.add(key) !== undefined;
         });
-        return {...old, about};
+        return {...this.#marked(old, links), about};
     }
 
     /** 一条剧情变更换成一拍；并掉的、被取代的没有。 */
@@ -209,11 +243,11 @@ export class Projection {
         if (old === undefined || links.target.has(id)) return undefined;
         const plans = (links.merged.get(id) ?? []).map((plan) => state.change.get(plan)!);
         const {kind, text, at, lines, links: _links, told: _told, causedBy: _causedBy, when: _when, marks, patches, ...rest} = old;
-        const {told, first} = this.#tellings(old, plans);
-        const when = this.#statements(old, plans, links, first);
+        const {told: allTold, first} = this.#tellings(old, plans);
+        const when = this.#statements(old, plans, links, first, new Set(allTold.map((telling) => telling.id)));
         const causedBy = this.causes(old, plans, links).map((change): CausedBy => ({change}));
         const labels = [...new Set([...lines, ...plans.flatMap((plan) => plan.lines)])].flatMap((line) => this.layout.labels.get(line)?.id ?? []);
-        const allMarks = [...(marks ?? []), ...(labels.length === 0 ? [] : [{kind: MARK_IDS.labels, version: 1, labels} as Mark])];
+        const allMarks = [...(this.#marked({marks}, links).marks ?? []), ...(labels.length === 0 ? [] : [{kind: MARK_IDS.labels, version: 1, labels} as Mark])];
         const key = this.layout.keyOf(old);
         const {sentence, description} = sentenceOf(text);
         return {
@@ -224,13 +258,23 @@ export class Projection {
             ...(description === undefined ? {} : {description}),
             ...(key === undefined ? {} : {at: key}),
             ...(lineOf(at) === MAIN ? {} : {line: lineOf(at)}),
-            told,
-            patches: patches.map((patch) => (patch.basis === undefined ? patch : {...patch, basis: this.#basis(patch.basis, state)})),
+            told: allTold.map((telling) => this.#marked(telling, links)),
+            patches: patches.map((patch) => (patch.basis === undefined ? patch : {...patch, basis: this.#basis(patch.basis, state, links)})),
             ...(allMarks.length === 0 ? {} : {marks: allMarks}),
             ...(when.length === 0 ? {} : {when}),
             ...(causedBy.length === 0 ? {} : {causedBy}),
-            ...(old.fork === undefined ? {} : {fork: {...old.fork, cut: links.target.get(old.fork.cut) ?? old.fork.cut, ...(old.fork.trigger === undefined ? {} : {trigger: links.target.get(old.fork.trigger) ?? old.fork.trigger}), ...(old.fork.endAt === undefined ? {} : {endAt: links.target.get(old.fork.endAt) ?? old.fork.endAt})}}),
+            ...(old.fork === undefined ? {} : {fork: this.#fork(id, old.fork, state, links)}),
         };
+    }
+
+    #fork(id: string, old: NonNullable<OldChange["fork"]>, state: OldState, links: Links): NonNullable<StoryChange["fork"]> {
+        const {end, endAt, ...fork} = old;
+        const redirected = {...fork, cut: links.target.get(fork.cut) ?? fork.cut, ...(fork.trigger === undefined ? {} : {trigger: links.target.get(fork.trigger) ?? fork.trigger})};
+        if (endAt === undefined) return {...redirected, ...(end === undefined ? {} : {end})};
+        const last = this.lineEnds.get(id);
+        if (last === null) return redirected;
+        const usable = last !== undefined && state.change.has(last) && !links.target.has(last);
+        return {...redirected, ...(end === undefined ? {} : {end}), endAt: usable ? last : links.target.get(endAt) ?? endAt};
     }
 
     /** 前因（输出 6）：改指并掉的计划，去掉指自己、重复与会成环的；计划的前因里先后更早的并过来。 */
@@ -264,11 +308,14 @@ export class Projection {
             for (const mark of plans.flatMap((plan) => plan.told.filter((telling) => telling.source !== "chapter").flatMap((telling) => telling.marks ?? []))) {
                 if (isNode(mark) && !own.has(mark.foreshadow) && !inherited.some((other) => same(other, mark))) inherited.push(mark);
             }
+            // 计划也可以引着正文：找得到原句的整条带过来，标注还在它自己那一处；旧版兑现以后仍在那里读到它。
+            const quoted = plans.flatMap((plan) => plan.told.filter((telling) => this.layout.locate(telling) !== null));
             if (inherited.length > 0) told = told.map((telling) => (telling.id === first.id ? {...telling, marks: [...(telling.marks ?? []), ...inherited]} : telling));
+            told.push(...quoted);
         }
         told = this.#supplement(old, told);
         for (const {chapter, edge} of this.coverage.get(old.id) ?? []) if (!told.some((telling) => telling.chapter === chapter && telling.edge === edge)) told.push(this.#edgeTelling(old, chapter, edge));
-        return {told: told.map((telling) => (telling.chapter !== undefined && (telling.edge !== undefined || telling.source === "chapter" || telling.source === "outline") ? {...telling, order: this.layout.numberOf(telling)} : telling)), first};
+        return {told: told.map((telling) => (telling.chapter !== undefined && (telling.edge !== undefined || telling.source === "chapter" || telling.source === "outline") ? {...telling, order: this.layout.numberOf(telling, old)} : telling)), first};
     }
 
     #edgeTelling(old: OldChange, chapter: string, edge: "start" | "end"): Telling {
@@ -288,11 +335,12 @@ export class Projection {
     }
 
     /** 时间说法：已写的没有时用计划的；指着并掉的计划的改指，指到自己的去掉；依据是计划的讲述时改指自己的正文讲述。 */
-    #statements(old: OldChange, plans: readonly OldChange[], links: Links, first: Telling | undefined): NonNullable<StoryChange["when"]> {
+    #statements(old: OldChange, plans: readonly OldChange[], links: Links, first: Telling | undefined, told: ReadonlySet<string>): NonNullable<StoryChange["when"]> {
         const own = old.when ?? [];
-        const source = own.length > 0 ? own : plans.flatMap((plan) => plan.when ?? []);
+        // 叙述只是讲，不能带时间：计划的时间并过来以后，这一拍连一句话都改不了。
+        const source = own.length > 0 || old.nature === "narration" ? own : plans.flatMap((plan) => plan.when ?? []);
         return source.flatMap((statement): Statement[] => {
-            const basis = own.length === 0 && first !== undefined && statement.basis.kind === "telling" ? {kind: "telling" as const, id: first.id} : statement.basis;
+            const basis = own.length === 0 && first !== undefined && statement.basis.kind === "telling" && !told.has(statement.basis.id) ? {kind: "telling" as const, id: first.id} : statement.basis;
             if (statement.kind !== "after" && statement.kind !== "before") return [{...statement, basis}];
             const of = links.target.get(statement.of) ?? statement.of;
             if (of === old.id) return [];

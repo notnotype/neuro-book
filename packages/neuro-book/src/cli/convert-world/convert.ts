@@ -10,7 +10,7 @@
  */
 
 import {
-    buildMarkRegistry, buildRecordRegistry, buildRegistry, buildTagRegistry, changeLine, changeRank, ChapterOrder, compareIds, compareRanks, diffValues, idListsOf, lineTable, mainOrder, MAIN_LINE, newReferences, referencesOf, sameJson, timeGroups,
+    buildMarkRegistry, buildRecordRegistry, buildRegistry, buildTagRegistry, changeLine, changeRank, ChapterOrder, compareIds, compareRanks, diffValues, ID_PREFIX, IdAllocator, idListsOf, lineTable, mainOrder, MAIN_LINE, newReferences, referencesOf, sameJson, timeGroups,
 } from "@notnotype/nb-canon";
 import type {LineTable, MainOrder, Op, Point, Rank, Reference, ReferenceContext, Revision, StoryChange, WorldData} from "@notnotype/nb-canon";
 
@@ -22,7 +22,7 @@ import {applyRevision, compareOldRanks, emptyState, lineOf, oldRank} from "./for
 import type {OldChange, OldKind, OldLog, OldRevision, OldState, Placement} from "./format2";
 import {Layout} from "./layout";
 import {emptyNewState, NEW_KINDS, Projection} from "./project";
-import type {Links, NewKind, NewState} from "./project";
+import type {Links, NewKind, NewState, PointScope} from "./project";
 
 /** 应用内置的登记：转换命令在应用外跑，用户自装插件登记的种类不在，它们的引用照旧修订里存的留着。 */
 export const REGISTRIES = {
@@ -74,8 +74,8 @@ export function convertLog(input: ConvertInput): Converted {
         if (links.some((list) => Array.isArray(list) && list.length > 0)) projection.noteLinks(op.ref.id);
     }
     const number = () => {
-        const state = projection.all(layout.final);
-        layout.numberTellings([...state.change.values()].flatMap((change) => change.told.map((telling) => ({telling, rank: layout.rankOf(layout.final.change.get(change.id)!)}))));
+        projection.all(layout.final);
+        layout.numberTellings();
     };
     let causal: CausalFixes;
     let state: NewState;
@@ -101,12 +101,24 @@ export function convertLog(input: ConvertInput): Converted {
         if (tied.length === 0) break;
         for (const id of tied) projection.untied.add(id);
     }
-    projection.pointFor = pointFinder(layout, table, state, order, moved);
-    projection.hiddenPoint = hiddenFinder(data);
+    for (const [fork, last] of lineEnds(layout, state)) projection.lineEnds.set(fork, last);
+    const pointFor = pointFinder(layout, table, state, order, moved);
+    projection.pointFor = pointFor;
+    projection.appearsFor = appearsFinder(layout, data, table, pointFor);
     state = projection.all(layout.final);
     data = dataOf(state, layout);
     table = lineTable(data, order);
-    const segments = convertRevisions(input.log, layout, projection, state);
+    let revisions = convertRevisions(input.log, layout, projection, state);
+    if (layout.unnumbered) {
+        // 走过一遍历史才知道有过哪些写法。插进它们不改变已有讲述之间的先后，上面按先后定下的都还成立，只是号变了。
+        layout.numberTellings();
+        state = projection.all(layout.final);
+        data = dataOf(state, layout);
+        table = lineTable(data, order);
+        revisions = convertRevisions(input.log, layout, projection, state);
+        if (layout.unnumbered) throw new ConversionBug("两遍换算用到的讲述不同");
+    }
+    const segments = keepIdsTaken(layout, revisions);
     const mains = new Map([MAIN_LINE, ...table.lines.keys()].map((line) => [line, viewOrder(data, table, order, line)]));
     return {segments, order, layout, projection, links: projection.links(layout.final), state, data, table, causal, mains};
 }
@@ -232,6 +244,26 @@ function breakCycles(changes: ReadonlyMap<string, StoryChange>, nodeOf: (id: str
     return dropped;
 }
 
+/**
+ * 结束点用不了的分叉（输出 6）：它原来指着的计划换成了留下的那一拍，或拍挪了先后以后，结束点可能没有先后，或排到了这条线别的拍前面，
+ * 那些拍就成了“线结束以后”的，一句话也改不了。改用旧版不晚于结束点的那些拍里现在排在最后的一拍。
+ */
+function lineEnds(layout: Layout, state: NewState): Map<string, string | null> {
+    const found = new Map<string, string | null>();
+    for (const change of state.change.values()) {
+        const endAt = layout.final.change.get(change.id)?.fork?.endAt;
+        const was = endAt === undefined ? undefined : layout.final.change.get(endAt);
+        const end = was === undefined ? null : layout.rankOf(was);
+        if (end === null) continue;
+        const onLine = [...state.change.values()].filter((item) => item.line === change.fork!.line && item.at !== undefined && compareOldRanks(layout.rankOf(layout.final.change.get(item.id)!)!, end) <= 0);
+        const last = onLine.reduce<StoryChange | undefined>((latest, item) => (latest === undefined || compareRanks(afterRank(item), afterRank(latest)) > 0 ? item : latest), undefined);
+        const now = state.change.get(change.fork!.endAt!);
+        if (now?.at !== undefined && (last === undefined || compareRanks(afterRank(last), afterRank(now)) <= 0)) continue;
+        found.set(change.id, last?.id ?? null);
+    }
+    return found;
+}
+
 /* ---------- 各章读得到什么（输出 10） ---------- */
 
 /** 这条拍在旧版从哪一章的末尾起算进来；前史是 -1，没有先后的是 null。 */
@@ -240,28 +272,23 @@ export function oldChapter(layout: Layout, id: string): number | null {
     return rank === null ? null : rank[0] === 0 ? -1 : rank[1];
 }
 
-/**
- * 按计划读时，旧版从哪一章的末尾起算一条没兑现的计划：所在的章已经有写成的内容时推到下一章（v0.20.1 canon/model.md 输出 5）。
- * 推到最后一章以后的，各章末尾都读不到，返回的数等于章数。
- */
-export function oldPlanChapters(layout: Layout): ReadonlyMap<string, number> {
-    const active = [...layout.final.change.values()].filter((change) => change.status === "active" && change.at.kind === "chapter" && oldChapter(layout, change.id) !== null);
-    const writtenIn = new Set(active.filter((change) => change.kind === "written").map((change) => oldChapter(layout, change.id)));
-    return new Map(active.filter((change) => change.kind === "plan").map((change) => {
-        const chapter = oldChapter(layout, change.id)!;
-        return [change.id, writtenIn.has(chapter) ? chapter + 1 : chapter];
-    }));
-}
-
 const counts = (change: StoryChange): boolean => change.at !== undefined && change.certainty !== "idea" && change.status === "active";
 const afterRank = (change: StoryChange): Rank => [change.at!, change.id, 1, ""];
 
-/** 一条线上，旧版在各章末尾（第一章另加开头）算进来的拍里先后最晚的一条。 */
+/**
+ * 一条线上，旧版在各章末尾（第一章另加开头）算进来的拍里先后最晚的一条。挪到前因之后的拍（输出 7）从前因算进来的那一章起才算：它讲在
+ * 更早的章里，先后却更晚，不补的话会被当成预叙，哪一章都算不进来。
+ */
 function wanted(layout: Layout, view: ReadonlyMap<string, StoryChange>, order: ChapterOrder, moved: ReadonlySet<string>): {readonly chapter: string; readonly edge: "start" | "end"; readonly change: StoryChange}[] {
     const byChapter = new Map<number, StoryChange[]>();
-    for (const change of view.values()) {
-        const chapter = oldChapter(layout, change.id);
-        if (!counts(change) || chapter === null || moved.has(change.id)) continue;
+    // 挪动是插在前因紧后面，所以往前最近的、没挪过的那一拍就是它跟着的前因。
+    let anchor = -1;
+    for (const change of [...view.values()].filter((item) => item.at !== undefined).sort((a, b) => compareRanks(afterRank(a), afterRank(b)))) {
+        const own = oldChapter(layout, change.id);
+        if (own === null) continue;
+        if (!moved.has(change.id)) anchor = own;
+        if (!counts(change)) continue;
+        const chapter = moved.has(change.id) ? Math.max(own, anchor) : own;
         byChapter.set(chapter, [...(byChapter.get(chapter) ?? []), change]);
     }
     const found: {chapter: string; edge: "start" | "end"; change: StoryChange}[] = [];
@@ -315,12 +342,28 @@ function unread(layout: Layout, data: WorldData, table: LineTable, order: Chapte
 
 /* ---------- 出场与核对点（输出 11） ---------- */
 
-function pointFinder(layout: Layout, table: LineTable, state: NewState, order: ChapterOrder, moved: ReadonlySet<string>): Projection["pointFor"] {
+/**
+ * 按最后的先后找点。换算历史上的某一刻时，那一拍可能还没写下：先退到对象写下时已经有的、最近的一拍，等那一拍写下的那次修订再换过去，
+ * 中间别的拍来去都不动它。这样每一次修订里的点都指得到东西，还原中间某一次也不牵连无关的修订。
+ */
+function latest<T extends {readonly id: string}>(layout: Layout, sorted: readonly T[], below: number, usable: (item: T) => boolean, {version, present}: PointScope): T | undefined {
+    let final = true;
+    for (let index = below - 1; index >= 0; index -= 1) {
+        const item = sorted[index]!;
+        if (!usable(item)) continue;
+        if (present(item.id) && (final || layout.createdAt.get(item.id)! <= version)) return item;
+        final = false;
+    }
+    return undefined;
+}
+
+/** `version` 是同一个键上排第几用的写入版本，缺省是对象写下的那一版。 */
+function pointFinder(layout: Layout, table: LineTable, state: NewState, order: ChapterOrder, moved: ReadonlySet<string>): (placement: Placement, id: string, scope: PointScope, version?: number) => Point | null {
     const sorted = [...state.change.values()].flatMap((change) => {
         const rank = layout.rankOf(layout.final.change.get(change.id)!);
         return rank === null || change.at === undefined || moved.has(change.id) || change.certainty === "idea" ? [] : [{id: change.id, rank, line: changeLine(change)}];
     }).sort((a, b) => compareOldRanks(a.rank, b.rank));
-    return (placement: Placement, version: number, id: string): Point | null => {
+    return (placement, id, scope, version = scope.version) => {
         const rank = oldRank(order, placement, version, id);
         if (rank === null) return null;
         const line = lineOf(placement);
@@ -331,42 +374,56 @@ function pointFinder(layout: Layout, table: LineTable, state: NewState, order: C
             if (compareOldRanks(sorted[middle]!.rank, rank) < 0) low = middle + 1;
             else high = middle;
         }
-        for (let index = low - 1; index >= 0; index -= 1) {
-            const item = sorted[index]!;
-            if (table.visible(line, item.id)) return {kind: "after", change: item.id, ...(item.line === line ? {} : {line})};
-        }
+        const item = latest(layout, sorted, low, ({id: change}) => table.visible(line, change), scope);
+        if (item !== undefined) return {kind: "after", change: item.id, ...(item.line === line ? {} : {line})};
         return line === MAIN_LINE ? {kind: "initial"} : {kind: "initial", line};
     };
 }
 
 /**
- * 旧版一直算没出场的条目：已经有拍改它、提到它的，放在最早的那一拍之前，否则那些拍排在出场以前，以后连改一句话都会被拒收；没有的放在
- * 主线最后一拍之后，照旧藏着。
+ * 条目的出场。新版按先后键在所有线上查，排在出场以前的拍连改一句话都会被拒收，所以不能把旧版收下的拍挡在前面：
+ * - 出场有先后的：旧版只比到章与章内的键，同一个键算已出场，所以只排在键更早的拍之后；
+ * - 没有先后的（旧版一直算没出场，也不因此拒收任何一拍）：放在碰过它的最早一拍之前。那一拍在支线上时，主线看不到它，指着它会让条目在
+ *   主线上变成从头就有，所以改放在那条支线离开主线的切口之后。没有拍碰过它的放在主线最后一拍之后，照旧藏着。
  */
-function hiddenFinder(data: WorldData): Projection["hiddenPoint"] {
-    const sorted = [...data.changes.values()].filter((change) => counts(change) && changeLine(change) === MAIN_LINE).sort((a, b) => compareRanks(afterRank(a), afterRank(b)));
-    const first = new Map<string, string>();
+function appearsFinder(layout: Layout, data: WorldData, table: LineTable, placed: ReturnType<typeof pointFinder>): Projection["appearsFor"] {
+    const sorted = [...data.changes.values()].filter(counts).sort((a, b) => compareRanks(afterRank(a), afterRank(b)));
+    const main = sorted.filter((change) => changeLine(change) === MAIN_LINE);
+    const first = new Map<string, Extract<Point, {change: string}>>();
+    const leaving = (line: string): string | undefined => {
+        const entry = table.lines.get(line);
+        return entry === undefined || entry.parent === MAIN_LINE ? entry?.fork.fork.cut : leaving(entry.parent);
+    };
     for (const change of sorted) {
+        const cut = changeLine(change) === MAIN_LINE ? undefined : leaving(changeLine(change));
         const touched = [...change.patches.map((patch) => patch.at.entry), ...change.involves, ...(change.cast ?? []).flatMap((member) => [member.who, member.as])];
-        for (const entry of touched) if (entry !== undefined && !first.has(entry)) first.set(entry, change.id);
+        for (const entry of touched) if (entry !== undefined && !first.has(entry)) first.set(entry, cut === undefined ? {kind: "before", change: change.id} : {kind: "after", change: cut});
     }
-    const last = sorted.at(-1);
-    return (entry) => {
-        const change = first.get(entry);
-        return change !== undefined ? {kind: "before", change} : last === undefined ? {kind: "initial"} : {kind: "after", change: last.id};
+    return (placement, entry, scope) => {
+        const point = placed(placement, entry, scope, Number.NEGATIVE_INFINITY);
+        if (point !== null) return point;
+        const touched = first.get(entry);
+        if (touched !== undefined && scope.present(touched.change)) return touched;
+        // 那一拍还没写下时也先藏在最后。
+        const last = latest(layout, main, main.length, () => true, scope);
+        return last === undefined ? {kind: "initial"} : {kind: "after", change: last.id};
     };
 }
 
 /* ---------- 逐条修订（输出 3） ---------- */
 
-/** 旧引用里由位置、连接与剧情线带来的那些路径：形状变了，按新对象重新列。 */
-const STRUCTURAL = /^(?:links\[|lines\[|at\.line$|causedBy\[|when\[|fork\.|appears|place|anchor|about\[|marks\[\d+\]\.labels\[)/u;
+/**
+ * 旧引用里由位置、连接与剧情线带来的那些路径：形状变了，按新对象重新列。`links[].by` 留着：新对象里没有“从哪次兑现拆出来”，少了它，还原那次
+ * 兑现时不会连同拆分一起还原，原计划与剩余部分就重复了。
+ */
+const STRUCTURAL = /^(?:links\[\d+\]\.(?!by$)|lines\[|at\.line$|causedBy\[|when\[|fork\.|appears|place|anchor|about\[|marks\[\d+\]\.labels\[)/u;
 
 function convertRevisions(log: OldLog, layout: Layout, projection: Projection, expected: NewState): {name: string; revisions: Revision[]}[] {
     const state = emptyState();
     const current = emptyNewState();
     /** 剧情变更的 id → 换算结果会随它改变的旧对象：引用它的、与它有连接的。 */
     const dependents = new Map<string, Map<string, {kind: OldKind; id: string}>>();
+    let links = projection.links(state);
     const depend = (kind: OldKind, id: string) => {
         const note = (on: string | undefined) => {
             if (on === undefined || on === id) return;
@@ -379,27 +436,34 @@ function convertRevisions(log: OldLog, layout: Layout, projection: Projection, e
             if (change === undefined) return;
             for (const cause of change.causedBy ?? []) note(cause);
             for (const statement of change.when ?? []) if ("of" in statement) note(statement.of);
-            for (const point of [change.fork?.cut, change.fork?.trigger, change.fork?.endAt]) note(point);
+            for (const point of [change.fork?.cut, change.fork?.trigger, change.fork?.endAt, projection.lineEnds.get(id) ?? undefined]) note(point);
             for (const link of change.links) if (link.kind === "splitFrom") note(link.by);
             for (const patch of change.patches) if (patch.basis?.kind === "derived") note(patch.basis.check);
         }
         if (kind === "entry") for (const basis of Object.values(state.entry.get(id)?.initBasis ?? {})) if (basis.kind === "derived") note(basis.check);
         if (kind === "check") note(state.check.get(id)?.anchor?.change);
+        for (const target of projection.pointTargets(kind, id, state, links)) note(target);
+        for (const target of layout.markRefs.targets(kind, (state[kind] as ReadonlyMap<string, unknown>).get(id))) note(target);
         if (kind === "decision") for (const item of state.decision.get(id)?.about ?? []) {
             if (item.kind === "change") note(item.id);
             if (item.kind === "diagnostic" && Array.isArray(item.key.objects)) for (const object of item.key.objects as {id?: unknown}[]) if (typeof object?.id === "string") note(object.id);
         }
     };
-    let links = projection.links(state);
     const segments = log.segments.map(({name, revisions}) => ({name, revisions: revisions.map((revision) => {
         const touched = applyRevision(state, revision);
         const before = links;
         links = projection.links(state);
         const again = new Map<string, {kind: OldKind; id: string}>();
         const add = (item: {kind: OldKind; id: string}) => again.set(`${item.kind}:${item.id}`, item);
+        const reached = new Set<string>();
         // 计划的前因、时间说法并在兑现它的那一拍上：要重算一条计划，就要连它（以前与现在）并进的那一拍一起算。
         const reach = (item: {kind: OldKind; id: string}) => {
+            const key = `${item.kind}:${item.id}`;
+            if (reached.has(key)) return;
+            reached.add(key);
             add(item);
+            // 依据写着“由核对点推出”的，要看那个核对点留不留。
+            if (item.kind === "check") spread(item.id);
             if (item.kind === "change") for (const into of [before.target.get(item.id), links.target.get(item.id)]) if (into !== undefined) add({kind: "change", id: into});
         };
         const spread = (id: string) => {
@@ -407,7 +471,6 @@ function convertRevisions(log: OldLog, layout: Layout, projection: Projection, e
         };
         const touchedChanges = new Set<string>();
         for (const item of touched) {
-            depend(item.kind, item.id);
             reach(item);
             spread(item.id);
             if (item.kind === "change") touchedChanges.add(item.id);
@@ -418,6 +481,7 @@ function convertRevisions(log: OldLog, layout: Layout, projection: Projection, e
             reach({kind: "change", id});
             spread(id);
         }
+        for (const item of again.values()) depend(item.kind, item.id);
         return convertRevision(revision, [...again.values()], state, links, projection, current);
     })}));
     // 逐条换算只重算受影响的对象；这里用整份换算核对没有漏算。
@@ -425,6 +489,30 @@ function convertRevisions(log: OldLog, layout: Layout, projection: Projection, e
         const [a, b] = [current[kind] as ReadonlyMap<string, unknown>, expected[kind] as ReadonlyMap<string, unknown>];
         for (const id of new Set([...a.keys(), ...b.keys()])) if (!sameJson(a.get(id), b.get(id))) throw new ConversionBug(`逐条换算与整份换算的 ${kind} ${id} 不同`);
     }
+    return segments;
+}
+
+/**
+ * 旧版发过的号不再发给别的对象（model.md 输入：id 不复用）。对象都从改动与 `idMap` 里看得到号；看不到的（例如计划在写下它的那次修订里就
+ * 并进了别的拍，它的讲述没有单独的对照）把最大的那个号补进最后一次修订的 `idMap`。
+ */
+function keepIdsTaken(layout: Layout, segments: {name: string; revisions: Revision[]}[]): {name: string; revisions: Revision[]}[] {
+    const seen = new IdAllocator();
+    const walk = (value: unknown): void => {
+        if (Array.isArray(value)) for (const item of value) walk(item);
+        else if (value !== null && typeof value === "object") for (const [key, item] of Object.entries(value)) if ((key === "id" || key === "line") && typeof item === "string") seen.observe(item);
+        else walk(item);
+    };
+    const last = segments.findLast((segment) => segment.revisions.length > 0);
+    if (last === undefined) return segments;
+    for (const segment of segments) for (const revision of segment.revisions) {
+        for (const id of Object.values(revision.idMap ?? {})) seen.observe(id);
+        walk(revision.ops);
+    }
+    const missing = [...layout.lastIds(Object.values(ID_PREFIX).filter((prefix) => prefix !== ID_PREFIX.revision))].filter(([prefix, number]) => Number(seen.next(prefix).slice(prefix.length)) <= number);
+    if (missing.length === 0) return segments;
+    const revision = last.revisions.at(-1)!;
+    last.revisions[last.revisions.length - 1] = {...revision, idMap: {...revision.idMap, ...Object.fromEntries(missing.map(([prefix, number]) => [`taken:${prefix}`, `${prefix}${String(number)}`]))}};
     return segments;
 }
 
