@@ -1,0 +1,279 @@
+{
+ "version": 8,
+ "chapters": [
+  "1",
+  "2",
+  "3",
+  "4",
+  "5"
+ ],
+ "lines": [
+  "main"
+ ],
+ "initial": {
+  "e1": {
+   "deleted": false,
+   "appeared": true,
+   "name": "林宁",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "character.性别": null,
+    "character.年龄": null,
+    "character.身份": null,
+    "character.所属": null,
+    "character.性格": null,
+    "character.背景": null,
+    "character.说话方式": null,
+    "character.现在的状态": null,
+    "character.现在在哪": null,
+    "character.生死": null,
+    "panel.存款": 1000,
+    "panel.近况": null
+   }
+  }
+ },
+ "ends": {
+  "main/1/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "林宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 1009,
+     "panel.近况": null
+    }
+   }
+  },
+  "main/1/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "林宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 1009,
+     "panel.近况": null
+    }
+   }
+  },
+  "main/2/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "林宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 509,
+     "panel.近况": null
+    }
+   }
+  },
+  "main/2/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "林宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 509,
+     "panel.近况": null
+    }
+   }
+  },
+  "main/3/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "林宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 489,
+     "panel.近况": "未知；之后：病了一场"
+    }
+   }
+  },
+  "main/3/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "林宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 489,
+     "panel.近况": "未知；之后：病了一场"
+    }
+   }
+  },
+  "main/4/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "林宁",
+    "aliases": [],
+    "summary": "搬去了南方",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 589,
+     "panel.近况": "未知；之后：病了一场"
+    }
+   }
+  },
+  "main/4/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "林宁",
+    "aliases": [],
+    "summary": "搬去了南方",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 589,
+     "panel.近况": "未知；之后：病了一场"
+    }
+   }
+  },
+  "main/5/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "林宁",
+    "aliases": [],
+    "summary": "搬去了南方",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 589,
+     "panel.近况": "未知；之后：病了一场"
+    }
+   }
+  },
+  "main/5/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "林宁",
+    "aliases": [],
+    "summary": "搬去了南方",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 589,
+     "panel.近况": "未知；之后：病了一场"
+    }
+   }
+  }
+ }
+}

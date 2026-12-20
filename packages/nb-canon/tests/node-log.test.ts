@@ -60,6 +60,19 @@ describe("文件操作的契约：注入失败的实现在没有注入时与 nod
     });
 });
 
+describe("磁盘只写得进一部分", () => {
+    // 用进程的文件大小上限造出真实的短写：系统先写到上限、报写进了多少，下一次才报错。
+    test.skipIf(process.platform === "win32").each(["create", "append"])("%s：写不全就报错，不当成写好了", async (name) => {
+        const path = join(root, "short.txt");
+        const script = `import {nodeFiles} from ${JSON.stringify(join(import.meta.dir, "..", "src", "node", "files.ts"))}; await nodeFiles.${name}(${JSON.stringify(path)}, new Uint8Array(9000)).then(() => console.log("resolved"), () => console.log("rejected"));`;
+        // ulimit -f 的单位随 shell 是 512 或 1024 字节：4 个单位都小于 9000 字节。
+        const child = Bun.spawn(["bash", "-c", `trap '' XFSZ; ulimit -f 4; exec "$0" -e "$1"`, process.execPath, script], {stdout: "pipe", stderr: "pipe", stdin: "ignore"});
+        const [stdout, exit] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+        expect([exit, stdout.trim()]).toEqual([0, "rejected"]);
+        expect(await nodeFiles.size(path)).toBeLessThan(9000);
+    });
+});
+
 describe("canon.project 输出 2、3：行格式与分段", () => {
     test("一行一次修订，带 format: 3；段名是第一行的版本号；写满 256 KiB 开新段，打开后重放得到全部修订", async () => {
         await write(12, nodeFiles, 40 * 1024);

@@ -28,11 +28,15 @@ export {isValidKey, keyBetween, keysBetween, type OrderExhausted} from "./order/
 export {KeyIndex} from "./order/key-index";
 export {mainOrder, type MainOrder, type TellingClass} from "./order/main-order";
 export {isLost, pointLine, resolvePoint, type PointLost} from "./order/points";
-export {timeGroups, type TimeGroups} from "./order/groups";
+export {compareOrdinals, timeGroups, type TimeGroups} from "./order/groups";
 export {landingAt, keyIndexOf} from "./world/landing";
+export {changeLine, lineTable, MAIN_LINE, type LineEntry, type LineTable} from "./lines/table";
+export {newReferences, referencesOf, type Reference, type ReferenceContext} from "./world/references";
+export {TellingLocator} from "./world/tellings";
 export {canonicalJson, sameJson, stableStringify} from "./core/stable-json";
 export {buildRegistry, effectiveFields, fieldsProblem, generateFieldId, type ComponentDeclaration, type ComponentRegistry, type ComponentType, type RegistryDiagnostic} from "./components/registry";
 export {buildRecordRegistry, EMPTY_RECORD_REGISTRY, recordProblem, recordStatus, type RecordDeclaration, type RecordProblemCode, type RecordRegistry, type RecordRegistryDiagnostic, type RecordType} from "./components/records";
+export {MAX_REQUEST_OBJECTS} from "./core/limits";
 export {MAX_MERGE_STEPS, resolveRecord, type ResolvedRecord} from "./world/records";
 export {buildMarkRegistry, EMPTY_MARK_REGISTRY, type MarkDeclaration, type MarkRefKind, type RefDeclaration, type MarkRegistry, type MarkRegistryDiagnostic, type MarkTarget, type MarkType} from "./components/marks";
 export {buildTagRegistry, tagDeclarationProblem, TagDeclarationSchema} from "./components/tags";

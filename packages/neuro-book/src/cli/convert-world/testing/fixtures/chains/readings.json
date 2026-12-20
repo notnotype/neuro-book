@@ -1,0 +1,507 @@
+{
+ "version": 21,
+ "chapters": [
+  "1",
+  "2",
+  "3",
+  "4"
+ ],
+ "lines": [
+  "main"
+ ],
+ "initial": {
+  "e1": {
+   "deleted": false,
+   "appeared": true,
+   "name": "阿宁",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "character.性别": null,
+    "character.年龄": null,
+    "character.身份": null,
+    "character.所属": null,
+    "character.性格": null,
+    "character.背景": null,
+    "character.说话方式": null,
+    "character.现在的状态": null,
+    "character.现在在哪": null,
+    "character.生死": null,
+    "panel.存款": 1000,
+    "panel.近况": null
+   }
+  },
+  "e2": {
+   "deleted": false,
+   "appeared": false,
+   "name": "邻居",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "character.性别": null,
+    "character.年龄": null,
+    "character.身份": null,
+    "character.所属": null,
+    "character.性格": null,
+    "character.背景": null,
+    "character.说话方式": null,
+    "character.现在的状态": null,
+    "character.现在在哪": null,
+    "character.生死": null,
+    "panel.存款": null,
+    "panel.近况": null
+   }
+  },
+  "e3": {
+   "deleted": false,
+   "appeared": true,
+   "name": "归乡",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {}
+  },
+  "e4": {
+   "deleted": false,
+   "appeared": true,
+   "name": "旧案",
+   "aliases": [],
+   "summary": "三年前的失踪案",
+   "text": [],
+   "fields": {}
+  },
+  "e5": {
+   "deleted": false,
+   "appeared": true,
+   "name": "改名后",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {}
+  },
+  "e6": {
+   "deleted": true,
+   "appeared": true,
+   "name": "不要了",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {}
+  },
+  "e7": {
+   "deleted": false,
+   "appeared": true,
+   "name": "那封信",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "fs.种类": "setupPayoff",
+    "fs.重要程度": "side",
+    "fs.意图": "active",
+    "fs.答案": null,
+    "fs.物件": [],
+    "fs.相关": [],
+    "fs.参考间隔": null
+   }
+  },
+  "e8": {
+   "deleted": false,
+   "appeared": true,
+   "name": "钥匙",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "fs.种类": "setupPayoff",
+    "fs.重要程度": "side",
+    "fs.意图": "active",
+    "fs.答案": null,
+    "fs.物件": [],
+    "fs.相关": [],
+    "fs.参考间隔": null
+   }
+  },
+  "e9": {
+   "deleted": false,
+   "appeared": true,
+   "name": "支线",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {}
+  }
+ },
+ "ends": {
+  "main/1/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "阿宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 900,
+     "panel.近况": "未知；之后：离家；回到旧宅"
+    }
+   },
+   "e2": {
+    "deleted": false,
+    "appeared": true,
+    "name": "邻居",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": null,
+     "panel.近况": null
+    }
+   }
+  },
+  "main/1/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "阿宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 900,
+     "panel.近况": "未知；之后：离家；回到旧宅"
+    }
+   },
+   "e2": {
+    "deleted": false,
+    "appeared": true,
+    "name": "邻居",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": null,
+     "panel.近况": null
+    }
+   }
+  },
+  "main/2/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "阿宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 893,
+     "panel.近况": "未知；之后：离家；回到旧宅"
+    }
+   },
+   "e2": {
+    "deleted": false,
+    "appeared": true,
+    "name": "邻居",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": null,
+     "panel.近况": null
+    }
+   }
+  },
+  "main/2/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "阿宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 893,
+     "panel.近况": "未知；之后：离家；回到旧宅"
+    }
+   },
+   "e2": {
+    "deleted": false,
+    "appeared": true,
+    "name": "邻居",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": null,
+     "panel.近况": null
+    }
+   }
+  },
+  "main/3/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "阿宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 833,
+     "panel.近况": "未知；之后：离家；回到旧宅"
+    }
+   },
+   "e2": {
+    "deleted": false,
+    "appeared": true,
+    "name": "邻居",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": null,
+     "panel.近况": null
+    }
+   }
+  },
+  "main/3/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "阿宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 833,
+     "panel.近况": "未知；之后：离家；回到旧宅"
+    }
+   },
+   "e2": {
+    "deleted": false,
+    "appeared": true,
+    "name": "邻居",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": null,
+     "panel.近况": null
+    }
+   }
+  },
+  "main/4/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "阿宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 833,
+     "panel.近况": "未知；之后：离家；回到旧宅"
+    }
+   },
+   "e2": {
+    "deleted": false,
+    "appeared": true,
+    "name": "邻居",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": null,
+     "panel.近况": null
+    }
+   }
+  },
+  "main/4/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "阿宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 833,
+     "panel.近况": "未知；之后：离家；回到旧宅"
+    }
+   },
+   "e2": {
+    "deleted": false,
+    "appeared": true,
+    "name": "邻居",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": null,
+     "panel.近况": null
+    }
+   }
+  }
+ }
+}

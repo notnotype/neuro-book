@@ -56,6 +56,7 @@ owners:
 | `restart` | `--yes` | 重启状态根上运行的服务端 |
 | `status` | 无 | 报告状态根上的实例，不要求实例（输出 19） |
 | `project list`、`project info <引用或目录>`、`project create <书名>`、`project add <目录>`、`project check [<引用或目录>]` | `create` 有 `--parent <目录> --description --color`；`check` 有 `--fix` | 作品管理（输出 23） |
+| `project convert-world [<引用或目录>]` | `--dry-run`、`--yes` | 把旧格式的世界日志转换成这一版的格式；不要求实例（[`canon.conversion`](../canon/conversion.md)） |
 | `tool list`、`tool describe <工具>`、`tool call <工具> [<JSON>]` | `list` 有 `--group`；`call` 有 `--args-file <文件或 ->`、`--call-id`、`--timeout` | 调用开放的工具（输出 21） |
 | `session`、`context`、`path <地址>`、`docs [<地址>]` | 连接类命令共用 `--project`、`--session`、`--client`（输出 20） | 外部会话与资源地址（输出 22） |
 | `integrate <claude\|codex>` | `--dir <目录>`、`--force` | 把随包 Skill 装进外部 Agent 的 Skill 目录（输出 24） |
@@ -161,7 +162,7 @@ owners:
 | `startup-failed` | 自己运行的服务端启动失败；含状态迁移没有完成、状态根已被更新版本整理过（`causes` 里 `source` 为 `state-migration`，退出 78 或 79） | 按 `causes` 修（Web 产物、端口、插件；迁移的失败看日志目录里的 `state-migrations.log`，被更新版本整理过的要装回更高的版本），看状态根的日志 |
 | `state-not-migrated` | 登记表还是旧格式，迁移在服务端启动时进行；例外见输出 16 | 先运行一次 `nbook start` |
 | `confirmation-required` | 降级、有插件会受阻或有输出 16 列的要提醒的事，没有 `--yes`（以 2 退出）；只写 id 而要装第三方市场的插件没有 `--yes`；`plugin market add` 没有 `--yes`；`restart` 时有在跑的工作；`service install` 遇到内容不同、指向的文件都在的已有单元没有 `--yes`（输出 25） | 确认后加 `--yes` |
-| `no-instance` | `restart` 与所有要实例的连接类命令（`status` 与离线的 `project check` 除外）时状态根上没有运行的实例 | 先 `nbook start` |
+| `no-instance` | `restart` 与所有要实例的连接类命令（`status`、`project convert-world` 与离线的 `project check` 除外）时状态根上没有运行的实例 | 先 `nbook start` |
 | `restart-unavailable` | 实例不接受重启：不是由能重新拉起它的进程托管、或以安全模式运行 | 手动停掉再启动 |
 | `restart-timeout` | `restart` 请求通过后 60 秒内没有出现新的就绪实例（planned） | 看日志目录；用 `nbook start` 起 |
 | `not-external-tool`、`not-external-session`、`external-disabled`、`session-busy`、`session-incomplete`、`call-cancelled` | 外部调用合同的失败，含义见 [`agent.external`](../agent/external.md) 的失败表（`invalid-call-id` 与 `missing-key` 在命令行换成 `usage`，`agent-stopping` 换成 `agent-unavailable`，见输出 18） | 同那里的恢复栏 |

@@ -1777,7 +1777,7 @@ describe("写入", () => {
 });
 
 describe("世界日志是旧格式（project.md 输出 36）", () => {
-    it("日志里有格式 2 的一行：页面顶上的横幅写要先转换、原因与那一行的位置，条目读不出来", async () => {
+    it("日志里有格式 2 的一行：页面顶上的横幅写那一行的位置与转换用的命令，条目读不出来", async () => {
         venue = await canonNodeWorld(tmp);
         const writer = await venue.window("writer");
         const star = person("星瑕");
@@ -1791,7 +1791,7 @@ describe("世界日志是旧格式（project.md 输出 36）", () => {
 
         const {open} = await setup();
         const {wrapper} = await open(id);
-        await waitUntil("横幅写旧格式与那一行的位置", () => /世界日志还是旧格式（格式 2，.+ 第 \d+ 行），转换以后才能用/u.test(wrapper.text()));
+        await waitUntil("横幅写旧格式与那一行的位置", () => /世界日志还是旧格式（格式 2，.+ 第 \d+ 行）。.*nbook project convert-world <作品目录>/u.test(wrapper.text()));
         expect(wrapper.text()).not.toContain("世界只读");
     });
 });

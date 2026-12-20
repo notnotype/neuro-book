@@ -342,8 +342,8 @@
         "disconnected": "世界已断开",
         "planned": "先不算还没发生的情节",
         "initial": "先选一章",
-        "needsConversion": "世界日志还是旧格式，转换以后才能用：{{reason}}",
-        "needsConversionAt": "世界日志还是旧格式（格式 {{format}}，{{segment}} 第 {{line}} 行），转换以后才能用：{{reason}}"
+        "needsConversion": "世界日志还是旧格式。关掉这部作品，在终端运行 nbook project convert-world <作品目录> 转换后再打开：{{reason}}",
+        "needsConversionAt": "世界日志还是旧格式（格式 {{format}}，{{segment}} 第 {{line}} 行）。关掉这部作品，在终端运行 nbook project convert-world <作品目录> 转换后再打开：{{reason}}"
     },
     "failure": {
         "valueConflict": "这个值刚刚变了",

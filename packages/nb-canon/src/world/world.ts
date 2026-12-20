@@ -224,14 +224,13 @@ export class World {
         const allocator = new IdAllocator();
         let recordedChapters: readonly string[] | null = null;
         for (const revision of revisions) {
-            allocator.observe(revision.id);
+            observeRevision(allocator, revision);
             requests.set(revision.requestId, {revision});
             for (const op of revision.ops) {
                 if (op.kind === "chapters") {
                     recordedChapters = op.after;
                     continue;
                 }
-                observeIds(allocator, op);
                 touched.set(refKey(op.ref), revision.version);
                 applyOp(tables, op, createdAt, revision.version);
             }
@@ -534,7 +533,7 @@ export class World {
         if (!compensation) input = normalizeRequestText(input, newText);
 
         // 临时 id 换成正式 id；同一个请求里引用临时 id 的地方一起换。
-        const allocator = cloneAllocator(this.index.allocator, []);
+        const allocator = this.index.allocator.clone();
         const ids: Record<string, string> = {};
         for (const put of input.puts) {
             if (put.ref.id.startsWith(TEMP) && ids[put.ref.id] === undefined) ids[put.ref.id] = allocator.next(KIND_OF_PREFIX[put.ref.kind]);
@@ -869,7 +868,7 @@ export class World {
         const options = {...this.options, order};
         const moved = this.withOptions(options);
         const version = this.version + 1;
-        const allocator = cloneAllocator(this.index.allocator, []);
+        const allocator = this.index.allocator.clone();
         const revision: Revision = {
             id: allocator.next(ID_PREFIX.revision),
             version,
@@ -927,8 +926,8 @@ export class World {
         for (const op of revision.ops) if (op.kind !== "chapters") touched.set(refKey(op.ref), revision.version);
         const brokenBy = new Map(this.index.brokenBy);
         recordBroken(brokenBy, revision);
-        const allocator = cloneAllocator(this.index.allocator, [revision]);
-        for (const op of revision.ops) if (op.kind !== "chapters") observeIds(allocator, op);
+        const allocator = this.index.allocator.clone();
+        observeRevision(allocator, revision);
         const requests = new Map(this.index.requests).set(revision.requestId, {revision});
         return new World(data, lines, [...this.revisions, revision], {requests, touched, brokenBy, allocator, recordedChapters: this.index.recordedChapters}, this.options);
     }
@@ -1199,10 +1198,14 @@ function engineInputs(data: WorldData, options: WorldOptions): EngineInputs {
     return {world: data, order: options.order, registry: options.registry, reductions: options.reductions};
 }
 
-function cloneAllocator(source: IdAllocator, extra: readonly Revision[]): IdAllocator {
-    const allocator = source.clone();
-    for (const revision of extra) allocator.observe(revision.id);
-    return allocator;
+/**
+ * 记下一条修订里出现的全部 id。发过的号也看 `idMap`：从旧格式转换来的修订里，有的对象换了种类或并进了别的，改动里不再有它的号，
+ * 只有这里还记着。
+ */
+function observeRevision(allocator: IdAllocator, revision: Revision): void {
+    allocator.observe(revision.id);
+    for (const id of Object.values(revision.idMap ?? {})) allocator.observe(id);
+    for (const op of revision.ops) if (op.kind !== "chapters") observeIds(allocator, op);
 }
 
 /**

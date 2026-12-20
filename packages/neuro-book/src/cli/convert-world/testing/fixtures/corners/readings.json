@@ -1,0 +1,1024 @@
+{
+ "version": 32,
+ "chapters": [
+  "1",
+  "2",
+  "3",
+  "4"
+ ],
+ "lines": [
+  "main"
+ ],
+ "initial": {
+  "e1": {
+   "deleted": false,
+   "appeared": true,
+   "name": "阿宁",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "character.性别": null,
+    "character.年龄": null,
+    "character.身份": null,
+    "character.所属": null,
+    "character.性格": null,
+    "character.背景": null,
+    "character.说话方式": null,
+    "character.现在的状态": null,
+    "character.现在在哪": null,
+    "character.生死": null,
+    "panel.存款": 1000,
+    "panel.近况": null
+   }
+  },
+  "e2": {
+   "deleted": false,
+   "appeared": true,
+   "name": "邻居",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "character.性别": null,
+    "character.年龄": null,
+    "character.身份": null,
+    "character.所属": null,
+    "character.性格": null,
+    "character.背景": null,
+    "character.说话方式": null,
+    "character.现在的状态": null,
+    "character.现在在哪": null,
+    "character.生死": null,
+    "panel.存款": 100,
+    "panel.近况": null
+   }
+  },
+  "e3": {
+   "deleted": false,
+   "appeared": true,
+   "name": "老周",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "character.性别": null,
+    "character.年龄": null,
+    "character.身份": null,
+    "character.所属": null,
+    "character.性格": null,
+    "character.背景": null,
+    "character.说话方式": null,
+    "character.现在的状态": null,
+    "character.现在在哪": null,
+    "character.生死": null,
+    "panel.存款": 100,
+    "panel.近况": null
+   }
+  },
+  "e4": {
+   "deleted": false,
+   "appeared": true,
+   "name": "小苏",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "character.性别": null,
+    "character.年龄": null,
+    "character.身份": null,
+    "character.所属": null,
+    "character.性格": null,
+    "character.背景": null,
+    "character.说话方式": null,
+    "character.现在的状态": null,
+    "character.现在在哪": null,
+    "character.生死": null,
+    "panel.存款": 100,
+    "panel.近况": null
+   }
+  },
+  "e5": {
+   "deleted": false,
+   "appeared": false,
+   "name": "晚到的人",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "character.性别": null,
+    "character.年龄": null,
+    "character.身份": null,
+    "character.所属": null,
+    "character.性格": null,
+    "character.背景": null,
+    "character.说话方式": null,
+    "character.现在的状态": null,
+    "character.现在在哪": null,
+    "character.生死": null,
+    "panel.存款": 100,
+    "panel.近况": null
+   }
+  },
+  "e6": {
+   "deleted": false,
+   "appeared": true,
+   "name": "老屋",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "fs.种类": "setupPayoff",
+    "fs.重要程度": "side",
+    "fs.意图": "active",
+    "fs.答案": null,
+    "fs.物件": [],
+    "fs.相关": [],
+    "fs.参考间隔": null
+   }
+  },
+  "e7": {
+   "deleted": false,
+   "appeared": false,
+   "name": "影子",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "character.性别": null,
+    "character.年龄": null,
+    "character.身份": null,
+    "character.所属": null,
+    "character.性格": null,
+    "character.背景": null,
+    "character.说话方式": null,
+    "character.现在的状态": null,
+    "character.现在在哪": null,
+    "character.生死": null,
+    "panel.存款": 5,
+    "panel.近况": null
+   }
+  },
+  "e8": {
+   "deleted": false,
+   "appeared": true,
+   "name": "小满",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "character.性别": null,
+    "character.年龄": null,
+    "character.身份": null,
+    "character.所属": null,
+    "character.性格": null,
+    "character.背景": null,
+    "character.说话方式": null,
+    "character.现在的状态": null,
+    "character.现在在哪": null,
+    "character.生死": null,
+    "panel.存款": 100,
+    "panel.近况": null
+   }
+  },
+  "e9": {
+   "deleted": false,
+   "appeared": true,
+   "name": "调查",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "panel.预算": null
+   }
+  },
+  "e10": {
+   "deleted": false,
+   "appeared": true,
+   "name": "寻亲",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {}
+  },
+  "e11": {
+   "deleted": false,
+   "appeared": true,
+   "name": "归乡",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {}
+  }
+ },
+ "ends": {
+  "main/1/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "阿宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 999,
+     "panel.近况": null
+    }
+   },
+   "e8": {
+    "deleted": false,
+    "appeared": true,
+    "name": "小满",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 130,
+     "panel.近况": null
+    }
+   }
+  },
+  "main/1/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "阿宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 999,
+     "panel.近况": null
+    }
+   },
+   "e8": {
+    "deleted": false,
+    "appeared": true,
+    "name": "小满",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 130,
+     "panel.近况": null
+    }
+   }
+  },
+  "main/2/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "阿宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 999,
+     "panel.近况": null
+    }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": true,
+    "name": "老周",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 120,
+     "panel.近况": null
+    }
+   },
+   "e5": {
+    "deleted": false,
+    "appeared": true,
+    "name": "晚到的人",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 100,
+     "panel.近况": null
+    }
+   },
+   "e8": {
+    "deleted": false,
+    "appeared": true,
+    "name": "小满",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 130,
+     "panel.近况": null
+    }
+   }
+  },
+  "main/2/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "阿宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 999,
+     "panel.近况": null
+    }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": true,
+    "name": "老周",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 120,
+     "panel.近况": null
+    }
+   },
+   "e5": {
+    "deleted": false,
+    "appeared": true,
+    "name": "晚到的人",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 100,
+     "panel.近况": null
+    }
+   },
+   "e8": {
+    "deleted": false,
+    "appeared": true,
+    "name": "小满",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 130,
+     "panel.近况": null
+    }
+   }
+  },
+  "main/3/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "阿宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 999,
+     "panel.近况": null
+    }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": true,
+    "name": "老周",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 150,
+     "panel.近况": null
+    }
+   },
+   "e5": {
+    "deleted": false,
+    "appeared": true,
+    "name": "晚到的人",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 100,
+     "panel.近况": null
+    }
+   },
+   "e7": {
+    "deleted": false,
+    "appeared": true,
+    "name": "影子",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 5,
+     "panel.近况": null
+    }
+   },
+   "e8": {
+    "deleted": false,
+    "appeared": true,
+    "name": "小满",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 130,
+     "panel.近况": null
+    }
+   }
+  },
+  "main/3/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "阿宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 999,
+     "panel.近况": null
+    }
+   },
+   "e2": {
+    "deleted": false,
+    "appeared": true,
+    "name": "邻居",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 150,
+     "panel.近况": null
+    }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": true,
+    "name": "老周",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 150,
+     "panel.近况": null
+    }
+   },
+   "e5": {
+    "deleted": false,
+    "appeared": true,
+    "name": "晚到的人",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 100,
+     "panel.近况": null
+    }
+   },
+   "e7": {
+    "deleted": false,
+    "appeared": true,
+    "name": "影子",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 5,
+     "panel.近况": null
+    }
+   },
+   "e8": {
+    "deleted": false,
+    "appeared": true,
+    "name": "小满",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 130,
+     "panel.近况": null
+    }
+   }
+  },
+  "main/4/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "阿宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 999,
+     "panel.近况": null
+    }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": true,
+    "name": "老周",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 150,
+     "panel.近况": null
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "小苏",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 120,
+     "panel.近况": null
+    }
+   },
+   "e5": {
+    "deleted": false,
+    "appeared": true,
+    "name": "晚到的人",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 100,
+     "panel.近况": null
+    }
+   },
+   "e7": {
+    "deleted": false,
+    "appeared": true,
+    "name": "影子",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 5,
+     "panel.近况": null
+    }
+   },
+   "e8": {
+    "deleted": false,
+    "appeared": true,
+    "name": "小满",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 130,
+     "panel.近况": null
+    }
+   }
+  },
+  "main/4/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "阿宁",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 999,
+     "panel.近况": null
+    }
+   },
+   "e2": {
+    "deleted": false,
+    "appeared": true,
+    "name": "邻居",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 150,
+     "panel.近况": null
+    }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": true,
+    "name": "老周",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 150,
+     "panel.近况": null
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "小苏",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 127,
+     "panel.近况": null
+    }
+   },
+   "e5": {
+    "deleted": false,
+    "appeared": true,
+    "name": "晚到的人",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 100,
+     "panel.近况": null
+    }
+   },
+   "e7": {
+    "deleted": false,
+    "appeared": true,
+    "name": "影子",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 5,
+     "panel.近况": null
+    }
+   },
+   "e8": {
+    "deleted": false,
+    "appeared": true,
+    "name": "小满",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 130,
+     "panel.近况": null
+    }
+   }
+  }
+ }
+}

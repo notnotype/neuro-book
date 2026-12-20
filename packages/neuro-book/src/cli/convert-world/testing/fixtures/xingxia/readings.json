@@ -1,0 +1,5332 @@
+{
+ "version": 28,
+ "chapters": [
+  "1",
+  "2",
+  "3",
+  "4",
+  "5"
+ ],
+ "lines": [
+  "main",
+  "l1"
+ ],
+ "initial": {
+  "e1": {
+   "deleted": false,
+   "appeared": true,
+   "name": "星瑕",
+   "aliases": [],
+   "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+   "text": [
+    "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+    "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+    "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+    "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+    "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+    "## 性格\n<V of=\"character.性格\" />",
+    "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+   ],
+   "fields": {
+    "character.性别": null,
+    "character.年龄": null,
+    "character.身份": null,
+    "character.所属": null,
+    "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+    "character.背景": null,
+    "character.说话方式": null,
+    "character.现在的状态": null,
+    "character.现在在哪": {
+     "ref": "e12"
+    },
+    "character.生死": null,
+    "character.身体": "男",
+    "character.样子": "原身",
+    "look.立绘": null,
+    "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+    "look.服装": null,
+    "look.现在穿的": null,
+    "panel.魔力": 3200,
+    "panel.魔力上限": 12000,
+    "panel.存款": 41800,
+    "panel.回溯": 1,
+    "panel.物品": [],
+    "know.知情": [
+     {
+      "id": "e22",
+      "程度": "knows",
+      "label": "哥哥就是星瑕"
+     },
+     {
+      "id": "e23",
+      "程度": "knows",
+      "label": "星瑕做过魔法少女"
+     },
+     {
+      "id": "e24",
+      "程度": "knows",
+      "label": "那几年哥哥是被软禁"
+     },
+     {
+      "id": "e26",
+      "程度": "knows",
+      "label": "软禁处留着的是魔偶"
+     }
+    ],
+    "know.听过的说法": null,
+    "rel.关系": [
+     {
+      "id": "e4",
+      "关系": "妹妹",
+      "态度": "想补偿她，又不知道怎么开口",
+      "起因": null,
+      "称呼": "星瑾",
+      "备注": "相依为命；不知道哥哥就是魔法少女",
+      "label": "星瑾"
+     },
+     {
+      "id": "e7",
+      "关系": "契约精灵",
+      "备注": "嘴碎，总想让她复出",
+      "label": "魔法精灵（名字未定）"
+     },
+     {
+      "id": "e8",
+      "关系": "前成员",
+      "备注": "被安了罪名后隐退",
+      "label": "魔法少女部（暂名）"
+     }
+    ],
+    "bag.物品": [
+     {
+      "id": "b1",
+      "label": "魔杖",
+      "说明": "折叠起来像一支笔，平时别在衣服内袋",
+      "数量": 1
+     },
+     {
+      "id": "b2",
+      "label": "魔力结晶",
+      "说明": "打工换来的，捏碎能回一点魔力",
+      "数量": 3
+     },
+     {
+      "id": "b3",
+      "label": "旧课本",
+      "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+      "数量": 2
+     }
+    ],
+    "realm.体系": "魔法少女",
+    "realm.境界": "退役的蓝星第一",
+    "realm.天赋": "时间系",
+    "realm.特性": null,
+    "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+    "skill.技能": [
+     {
+      "id": "s1",
+      "label": "回溯",
+      "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+      "等级": "蓝星第一",
+      "消耗": "魔力 1000"
+     },
+     {
+      "id": "s2",
+      "label": "时停",
+      "说明": "让周围的时间停住一瞬，只有自己能动",
+      "等级": "生疏",
+      "消耗": "魔力 3000"
+     },
+     {
+      "id": "s3",
+      "label": "认知滤镜",
+      "说明": "别人看她时看到的是“哥哥”的样子",
+      "消耗": "常驻，不耗魔力"
+     }
+    ]
+   }
+  },
+  "e2": {
+   "deleted": false,
+   "appeared": true,
+   "name": "哥哥",
+   "aliases": [],
+   "summary": "认知滤镜幻化的男生样子，改不了身体，维持起来累",
+   "text": [],
+   "fields": {
+    "character.性别": null,
+    "character.年龄": null,
+    "character.身份": null,
+    "character.所属": null,
+    "character.性格": null,
+    "character.背景": null,
+    "character.说话方式": null,
+    "character.现在的状态": null,
+    "character.现在在哪": null,
+    "character.生死": null,
+    "look.立绘": null,
+    "look.外貌": null,
+    "look.服装": null,
+    "look.现在穿的": null
+   }
+  },
+  "e3": {
+   "deleted": false,
+   "appeared": true,
+   "name": "魔法少女（代号未定）",
+   "aliases": [],
+   "summary": "变身形态，带认知干扰；在官方时从没解除过变身",
+   "text": [],
+   "fields": {
+    "character.性别": null,
+    "character.年龄": null,
+    "character.身份": null,
+    "character.所属": null,
+    "character.性格": null,
+    "character.背景": null,
+    "character.说话方式": null,
+    "character.现在的状态": null,
+    "character.现在在哪": null,
+    "character.生死": null,
+    "look.立绘": null,
+    "look.外貌": "变身时，银白的长发染上一层星光，眼睛变成金色",
+    "look.服装": null,
+    "look.现在穿的": null
+   }
+  },
+  "e4": {
+   "deleted": false,
+   "appeared": true,
+   "name": "星瑾",
+   "aliases": [],
+   "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+   "text": [],
+   "fields": {
+    "character.性别": null,
+    "character.年龄": null,
+    "character.身份": null,
+    "character.所属": null,
+    "character.性格": null,
+    "character.背景": null,
+    "character.说话方式": null,
+    "character.现在的状态": null,
+    "character.现在在哪": {
+     "ref": "e12"
+    },
+    "character.生死": null,
+    "character.态度": "生哥哥的气",
+    "look.立绘": null,
+    "look.外貌": null,
+    "look.服装": null,
+    "look.现在穿的": null,
+    "know.知情": [
+     {
+      "id": "e23",
+      "程度": "forgot",
+      "备注": "六岁那年见过哥哥变身，后来忘了",
+      "label": "星瑕做过魔法少女"
+     }
+    ],
+    "know.听过的说法": null,
+    "rel.关系": [
+     {
+      "id": "e1",
+      "关系": "哥哥",
+      "态度": "还在生气，不肯领情",
+      "起因": {
+       "ref": "e24"
+      },
+      "称呼": "哥哥",
+      "label": "星瑕"
+     }
+    ]
+   }
+  },
+  "e5": {
+   "deleted": false,
+   "appeared": true,
+   "name": "父母",
+   "aliases": [],
+   "summary": "城市大灾难里“死亡”",
+   "text": [],
+   "fields": {
+    "character.性别": null,
+    "character.年龄": null,
+    "character.身份": null,
+    "character.所属": null,
+    "character.性格": null,
+    "character.背景": null,
+    "character.说话方式": null,
+    "character.现在的状态": null,
+    "character.现在在哪": null,
+    "character.生死": null,
+    "look.立绘": null,
+    "look.外貌": null,
+    "look.服装": null,
+    "look.现在穿的": null,
+    "know.知情": [
+     {
+      "id": "e25",
+      "程度": "knows",
+      "label": "父母没有死"
+     }
+    ],
+    "know.听过的说法": null
+   }
+  },
+  "e6": {
+   "deleted": false,
+   "appeared": true,
+   "name": "刻薄的亲戚",
+   "aliases": [],
+   "summary": "官方把星瑾安置在这里",
+   "text": [],
+   "fields": {
+    "character.性别": null,
+    "character.年龄": null,
+    "character.身份": null,
+    "character.所属": null,
+    "character.性格": null,
+    "character.背景": null,
+    "character.说话方式": null,
+    "character.现在的状态": null,
+    "character.现在在哪": null,
+    "character.生死": null,
+    "look.立绘": null,
+    "look.外貌": null,
+    "look.服装": null,
+    "look.现在穿的": null,
+    "know.知情": [],
+    "know.听过的说法": null
+   }
+  },
+  "e7": {
+   "deleted": false,
+   "appeared": true,
+   "name": "魔法精灵（名字未定）",
+   "aliases": [],
+   "summary": "能展开面板的那位",
+   "text": [],
+   "fields": {
+    "character.性别": null,
+    "character.年龄": null,
+    "character.身份": null,
+    "character.所属": null,
+    "character.性格": null,
+    "character.背景": null,
+    "character.说话方式": null,
+    "character.现在的状态": null,
+    "character.现在在哪": null,
+    "character.生死": null,
+    "look.立绘": null,
+    "look.外貌": null,
+    "look.服装": null,
+    "look.现在穿的": null,
+    "know.知情": [
+     {
+      "id": "e23",
+      "程度": "knows",
+      "label": "星瑕做过魔法少女"
+     },
+     {
+      "id": "e25",
+      "程度": "suspects",
+      "label": "父母没有死"
+     }
+    ],
+    "know.听过的说法": null
+   }
+  },
+  "e8": {
+   "deleted": false,
+   "appeared": true,
+   "name": "魔法少女部（暂名）",
+   "aliases": [],
+   "summary": "对策委员会下的魔法少女部，其实是官方的外包组织",
+   "text": [],
+   "fields": {
+    "org.性质": "秘密结社",
+    "org.徽记": null,
+    "org.简介": "对策委员会下的外包部门，替官方处理超凡事件",
+    "org.首领": null,
+    "org.据点": null,
+    "org.成员": [
+     {
+      "id": "e1",
+      "职位": "前成员（已隐退）",
+      "label": "星瑕"
+     }
+    ],
+    "org.存续": "活跃",
+    "org.现状": null
+   }
+  },
+  "e9": {
+   "deleted": false,
+   "appeared": true,
+   "name": "对策委员会",
+   "aliases": [],
+   "summary": "官方部门",
+   "text": [],
+   "fields": {
+    "org.性质": "政府部门",
+    "org.徽记": null,
+    "org.简介": "联邦管超凡事务的官方部门",
+    "org.首领": null,
+    "org.据点": null,
+    "org.成员": null,
+    "org.存续": null,
+    "org.现状": null
+   }
+  },
+  "e10": {
+   "deleted": false,
+   "appeared": true,
+   "name": "联邦",
+   "aliases": [],
+   "summary": "蓝星的统一政府，社会的表层",
+   "text": [],
+   "fields": {
+    "org.性质": "国家",
+    "org.徽记": null,
+    "org.简介": "蓝星的统一政府，社会的表层",
+    "org.首领": null,
+    "org.据点": null,
+    "org.成员": null,
+    "org.存续": null,
+    "org.现状": null
+   }
+  },
+  "e11": {
+   "deleted": false,
+   "appeared": true,
+   "name": "蓝星",
+   "aliases": [],
+   "summary": "超凡启蒙早期；表层是联邦社会，里层是超凡世界",
+   "text": [],
+   "fields": {
+    "place.性质": "星球或设施",
+    "place.图片": null,
+    "place.风貌": null,
+    "place.归属": {
+     "ref": "e10"
+    },
+    "place.现状": null
+   }
+  },
+  "e12": {
+   "deleted": false,
+   "appeared": true,
+   "name": "星家",
+   "aliases": [],
+   "summary": "兄妹现在住的地方",
+   "text": [],
+   "fields": {
+    "place.性质": "建筑",
+    "place.图片": null,
+    "place.风貌": "老小区里的两室一厅，阳台堆着妹妹的盆栽",
+    "place.归属": {
+     "ref": "e1"
+    },
+    "place.现状": null
+   }
+  },
+  "e13": {
+   "deleted": false,
+   "appeared": true,
+   "name": "认知滤镜",
+   "aliases": [],
+   "summary": "认知改变魔法，不能改变生理结构",
+   "text": [],
+   "fields": {}
+  },
+  "e14": {
+   "deleted": false,
+   "appeared": true,
+   "name": "超凡者的种类",
+   "aliases": [],
+   "summary": "魔法少女、魔女、异能者、天使……",
+   "text": [],
+   "fields": {}
+  },
+  "e15": {
+   "deleted": false,
+   "appeared": true,
+   "name": "做个好哥哥",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "plotline.层级": "main",
+    "plotline.状态": "active",
+    "plotline.主题": "弥补缺席的那几年",
+    "plotline.核心人物": [
+     {
+      "id": "e1",
+      "角色": "主角",
+      "label": "星瑕"
+     },
+     {
+      "id": "e4",
+      "角色": "妹妹",
+      "label": "星瑾"
+     }
+    ],
+    "plotline.简介": "星瑕隐瞒身份照顾星瑾的日常与和解主线"
+   }
+  },
+  "e16": {
+   "deleted": false,
+   "appeared": true,
+   "name": "兄妹的心结",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {}
+  },
+  "e17": {
+   "deleted": false,
+   "appeared": true,
+   "name": "官方的腐败",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {}
+  },
+  "e18": {
+   "deleted": false,
+   "appeared": true,
+   "name": "双王",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {}
+  },
+  "e19": {
+   "deleted": false,
+   "appeared": true,
+   "name": "彗",
+   "aliases": [],
+   "summary": "星瑕的好友，做魔偶帮她逃出软禁",
+   "text": [],
+   "fields": {
+    "character.性别": null,
+    "character.年龄": null,
+    "character.身份": null,
+    "character.所属": null,
+    "character.性格": null,
+    "character.背景": null,
+    "character.说话方式": null,
+    "character.现在的状态": null,
+    "character.现在在哪": null,
+    "character.生死": null,
+    "look.立绘": null,
+    "look.外貌": null,
+    "look.服装": null,
+    "look.现在穿的": null,
+    "know.知情": [
+     {
+      "id": "e22",
+      "程度": "knows",
+      "怎么知道": "witnessed",
+      "label": "哥哥就是星瑕"
+     },
+     {
+      "id": "e23",
+      "程度": "knows",
+      "label": "星瑕做过魔法少女"
+     },
+     {
+      "id": "e26",
+      "程度": "knows",
+      "label": "软禁处留着的是魔偶"
+     }
+    ],
+    "know.听过的说法": null,
+    "rel.关系": [
+     {
+      "id": "e1",
+      "关系": "挚友",
+      "态度": "嘴上看热闹，真有事第一个到",
+      "起因": null,
+      "称呼": "瑕",
+      "label": "星瑕"
+     }
+    ]
+   }
+  },
+  "e20": {
+   "deleted": false,
+   "appeared": true,
+   "name": "魔偶",
+   "aliases": [],
+   "summary": "彗做的替身，星瑕靠它逃出软禁",
+   "text": [],
+   "fields": {
+    "item.性质": "法宝",
+    "item.图片": null,
+    "item.样子": null,
+    "item.作用": "替身：做成某人的样子留在原地",
+    "item.持有者": null,
+    "item.存放地": null,
+    "item.状态": null
+   }
+  },
+  "e21": {
+   "deleted": false,
+   "appeared": false,
+   "name": "《如何做个好哥哥》",
+   "aliases": [],
+   "summary": "星瑕在读的书",
+   "text": [],
+   "fields": {
+    "item.性质": "文书",
+    "item.图片": null,
+    "item.样子": null,
+    "item.作用": "星瑕拿来学怎么当哥哥",
+    "item.持有者": null,
+    "item.存放地": null,
+    "item.状态": null
+   }
+  },
+  "e22": {
+   "deleted": false,
+   "appeared": true,
+   "name": "哥哥就是星瑕",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "point.保密": "secret",
+    "point.规则": null,
+    "point.表现": "在星瑾面前一直是哥哥的样子",
+    "point.揭穿": null,
+    "point.读者问题": "哥哥到底是谁"
+   }
+  },
+  "e23": {
+   "deleted": false,
+   "appeared": true,
+   "name": "星瑕做过魔法少女",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "point.保密": "secret",
+    "point.规则": "官方明面上还维持着她的魔法少女身份",
+    "point.表现": null,
+    "point.揭穿": null,
+    "point.读者问题": null
+   }
+  },
+  "e24": {
+   "deleted": false,
+   "appeared": true,
+   "name": "那几年哥哥是被软禁",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "point.保密": "secret",
+    "point.规则": null,
+    "point.表现": null,
+    "point.揭穿": null,
+    "point.读者问题": "哥哥走的那几年去了哪"
+   }
+  },
+  "e25": {
+   "deleted": false,
+   "appeared": true,
+   "name": "父母没有死",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "point.保密": "topSecret",
+    "point.规则": null,
+    "point.表现": null,
+    "point.揭穿": null,
+    "point.读者问题": null
+   }
+  },
+  "e26": {
+   "deleted": false,
+   "appeared": true,
+   "name": "软禁处留着的是魔偶",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "point.保密": "secret",
+    "point.规则": "官方以为她还被关着",
+    "point.表现": null,
+    "point.揭穿": null,
+    "point.读者问题": null
+   }
+  },
+  "e27": {
+   "deleted": false,
+   "appeared": true,
+   "name": "星瑾不吃煎蛋",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "fs.种类": "setupPayoff",
+    "fs.重要程度": "minor",
+    "fs.意图": "active",
+    "fs.答案": null,
+    "fs.物件": [],
+    "fs.相关": [],
+    "fs.参考间隔": 1
+   }
+  },
+  "e28": {
+   "deleted": false,
+   "appeared": true,
+   "name": "那张卡",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "fs.种类": "setupPayoff",
+    "fs.重要程度": "main",
+    "fs.意图": "active",
+    "fs.答案": null,
+    "fs.物件": [],
+    "fs.相关": [],
+    "fs.参考间隔": null
+   }
+  },
+  "e29": {
+   "deleted": false,
+   "appeared": true,
+   "name": "彗的五条建议",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "fs.种类": "setupPayoff",
+    "fs.重要程度": "side",
+    "fs.意图": "active",
+    "fs.答案": null,
+    "fs.物件": [],
+    "fs.相关": [],
+    "fs.参考间隔": null
+   }
+  },
+  "e30": {
+   "deleted": false,
+   "appeared": true,
+   "name": "彗做的魔偶",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "fs.种类": "setupPayoff",
+    "fs.重要程度": "main",
+    "fs.意图": "active",
+    "fs.答案": {
+     "ref": "e26"
+    },
+    "fs.物件": [
+     {
+      "id": "e20",
+      "label": "魔偶"
+     }
+    ],
+    "fs.相关": [
+     {
+      "id": "e19",
+      "说明": "制作者",
+      "label": "彗"
+     }
+    ],
+    "fs.参考间隔": null
+   }
+  },
+  "e31": {
+   "deleted": false,
+   "appeared": true,
+   "name": "被划掉的第五条",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "fs.种类": "setupPayoff",
+    "fs.重要程度": "side",
+    "fs.意图": "dropped",
+    "fs.答案": null,
+    "fs.物件": [],
+    "fs.相关": [],
+    "fs.参考间隔": null
+   }
+  },
+  "e32": {
+   "deleted": false,
+   "appeared": true,
+   "name": "淡金色的头发",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "fs.种类": "mystery",
+    "fs.重要程度": "side",
+    "fs.意图": "active",
+    "fs.答案": null,
+    "fs.物件": [],
+    "fs.相关": [],
+    "fs.参考间隔": null
+   }
+  },
+  "e33": {
+   "deleted": false,
+   "appeared": true,
+   "name": "做个好哥哥",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "goal.状态": "active",
+    "goal.轻重": "major",
+    "goal.层次": "want",
+    "goal.为什么": "欠她的那几年",
+    "goal.基于": [],
+    "goal.冲突": [],
+    "goal.后继": null,
+    "goal.隐秘": {
+     "ref": "e22"
+    }
+   }
+  },
+  "e34": {
+   "deleted": false,
+   "appeared": true,
+   "name": "不让星瑾知道那几年的事",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "goal.状态": "active",
+    "goal.轻重": "major",
+    "goal.层次": "want",
+    "goal.为什么": null,
+    "goal.基于": [
+     {
+      "id": "e24",
+      "label": "那几年哥哥是被软禁"
+     }
+    ],
+    "goal.冲突": [],
+    "goal.后继": null,
+    "goal.隐秘": {
+     "ref": "e24"
+    }
+   }
+  },
+  "e35": {
+   "deleted": false,
+   "appeared": true,
+   "name": "把星瑾接回家",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "goal.状态": "achieved",
+    "goal.轻重": "major",
+    "goal.层次": "want",
+    "goal.为什么": null,
+    "goal.基于": [],
+    "goal.冲突": [],
+    "goal.后继": null,
+    "goal.隐秘": null
+   }
+  },
+  "e36": {
+   "deleted": false,
+   "appeared": true,
+   "name": "帮星瑕当好姐姐",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "goal.状态": "active",
+    "goal.轻重": "minor",
+    "goal.层次": "want",
+    "goal.为什么": null,
+    "goal.基于": [],
+    "goal.冲突": [],
+    "goal.后继": null,
+    "goal.隐秘": null
+   }
+  },
+  "e37": {
+   "deleted": false,
+   "appeared": true,
+   "name": "弄清哥哥那几年去了哪",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "goal.状态": "active",
+    "goal.轻重": "major",
+    "goal.层次": "want",
+    "goal.为什么": null,
+    "goal.基于": [],
+    "goal.冲突": [
+     {
+      "id": "e34",
+      "label": "不让星瑾知道那几年的事"
+     }
+    ],
+    "goal.后继": null,
+    "goal.隐秘": null
+   }
+  },
+  "e38": {
+   "deleted": false,
+   "appeared": true,
+   "name": "精灵（物种）",
+   "aliases": [],
+   "summary": "",
+   "text": [],
+   "fields": {
+    "species.类别": "智慧种族",
+    "species.图片": null,
+    "species.外貌": null,
+    "species.习性与能力": "和魔法少女订契约，借给她们魔力",
+    "species.弱点": null,
+    "species.栖息地": null,
+    "species.族群现状": null
+   }
+  }
+ },
+ "ends": {
+  "main/1/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "原身",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 41800,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   }
+  },
+  "main/1/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "原身",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 41800,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   }
+  },
+  "main/2/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "哥哥",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 24500,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”；没碰那张卡，说“你走的那几年，一个电话都没有”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "misbelieves",
+       "他以为的": "哥哥那几年不想回家，也不想管她",
+       "label": "那几年哥哥是被软禁"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   },
+   "e37": {
+    "deleted": false,
+    "appeared": true,
+    "name": "弄清哥哥那几年去了哪",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "goal.状态": "blocked",
+     "goal.轻重": "major",
+     "goal.层次": "want",
+     "goal.为什么": null,
+     "goal.基于": [],
+     "goal.冲突": [
+      {
+       "id": "e34",
+       "label": "不让星瑾知道那几年的事"
+      }
+     ],
+     "goal.后继": null,
+     "goal.隐秘": null
+    }
+   }
+  },
+  "main/2/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "哥哥",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 24500,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”；没碰那张卡，说“你走的那几年，一个电话都没有”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "misbelieves",
+       "他以为的": "哥哥那几年不想回家，也不想管她",
+       "label": "那几年哥哥是被软禁"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   },
+   "e37": {
+    "deleted": false,
+    "appeared": true,
+    "name": "弄清哥哥那几年去了哪",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "goal.状态": "blocked",
+     "goal.轻重": "major",
+     "goal.层次": "want",
+     "goal.为什么": null,
+     "goal.基于": [],
+     "goal.冲突": [
+      {
+       "id": "e34",
+       "label": "不让星瑾知道那几年的事"
+      }
+     ],
+     "goal.后继": null,
+     "goal.隐秘": null
+    }
+   }
+  },
+  "main/3/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "哥哥",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 24500,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”；没碰那张卡，说“你走的那几年，一个电话都没有”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "misbelieves",
+       "他以为的": "哥哥那几年不想回家，也不想管她",
+       "label": "那几年哥哥是被软禁"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   },
+   "e37": {
+    "deleted": false,
+    "appeared": true,
+    "name": "弄清哥哥那几年去了哪",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "goal.状态": "blocked",
+     "goal.轻重": "major",
+     "goal.层次": "want",
+     "goal.为什么": null,
+     "goal.基于": [],
+     "goal.冲突": [
+      {
+       "id": "e34",
+       "label": "不让星瑾知道那几年的事"
+      }
+     ],
+     "goal.后继": null,
+     "goal.隐秘": null
+    }
+   }
+  },
+  "main/3/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "哥哥",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 24500,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”；没碰那张卡，说“你走的那几年，一个电话都没有”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "misbelieves",
+       "他以为的": "哥哥那几年不想回家，也不想管她",
+       "label": "那几年哥哥是被软禁"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   },
+   "e37": {
+    "deleted": false,
+    "appeared": true,
+    "name": "弄清哥哥那几年去了哪",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "goal.状态": "blocked",
+     "goal.轻重": "major",
+     "goal.层次": "want",
+     "goal.为什么": null,
+     "goal.基于": [],
+     "goal.冲突": [
+      {
+       "id": "e34",
+       "label": "不让星瑾知道那几年的事"
+      }
+     ],
+     "goal.后继": null,
+     "goal.隐秘": null
+    }
+   }
+  },
+  "main/4/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "哥哥",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 24500,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”；没碰那张卡，说“你走的那几年，一个电话都没有”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "misbelieves",
+       "他以为的": "哥哥那几年不想回家，也不想管她",
+       "label": "那几年哥哥是被软禁"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   },
+   "e37": {
+    "deleted": false,
+    "appeared": true,
+    "name": "弄清哥哥那几年去了哪",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "goal.状态": "blocked",
+     "goal.轻重": "major",
+     "goal.层次": "want",
+     "goal.为什么": null,
+     "goal.基于": [],
+     "goal.冲突": [
+      {
+       "id": "e34",
+       "label": "不让星瑾知道那几年的事"
+      }
+     ],
+     "goal.后继": null,
+     "goal.隐秘": null
+    }
+   }
+  },
+  "main/4/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "哥哥",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 24500,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”；没碰那张卡，说“你走的那几年，一个电话都没有”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "misbelieves",
+       "他以为的": "哥哥那几年不想回家，也不想管她",
+       "label": "那几年哥哥是被软禁"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   },
+   "e37": {
+    "deleted": false,
+    "appeared": true,
+    "name": "弄清哥哥那几年去了哪",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "goal.状态": "blocked",
+     "goal.轻重": "major",
+     "goal.层次": "want",
+     "goal.为什么": null,
+     "goal.基于": [],
+     "goal.冲突": [
+      {
+       "id": "e34",
+       "label": "不让星瑾知道那几年的事"
+      }
+     ],
+     "goal.后继": null,
+     "goal.隐秘": null
+    }
+   }
+  },
+  "main/5/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "哥哥",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 24500,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”；没碰那张卡，说“你走的那几年，一个电话都没有”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "misbelieves",
+       "他以为的": "哥哥那几年不想回家，也不想管她",
+       "label": "那几年哥哥是被软禁"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   },
+   "e37": {
+    "deleted": false,
+    "appeared": true,
+    "name": "弄清哥哥那几年去了哪",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "goal.状态": "blocked",
+     "goal.轻重": "major",
+     "goal.层次": "want",
+     "goal.为什么": null,
+     "goal.基于": [],
+     "goal.冲突": [
+      {
+       "id": "e34",
+       "label": "不让星瑾知道那几年的事"
+      }
+     ],
+     "goal.后继": null,
+     "goal.隐秘": null
+    }
+   }
+  },
+  "main/5/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "哥哥",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 24500,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”；没碰那张卡，说“你走的那几年，一个电话都没有”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "misbelieves",
+       "他以为的": "哥哥那几年不想回家，也不想管她",
+       "label": "那几年哥哥是被软禁"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   },
+   "e37": {
+    "deleted": false,
+    "appeared": true,
+    "name": "弄清哥哥那几年去了哪",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "goal.状态": "blocked",
+     "goal.轻重": "major",
+     "goal.层次": "want",
+     "goal.为什么": null,
+     "goal.基于": [],
+     "goal.冲突": [
+      {
+       "id": "e34",
+       "label": "不让星瑾知道那几年的事"
+      }
+     ],
+     "goal.后继": null,
+     "goal.隐秘": null
+    }
+   }
+  },
+  "l1/1/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "原身",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 41800,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   }
+  },
+  "l1/1/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "原身",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 41800,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   }
+  },
+  "l1/2/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "哥哥",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 21500,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   }
+  },
+  "l1/2/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "哥哥",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 21500,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   }
+  },
+  "l1/3/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "哥哥",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 21500,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "怎么知道": "told",
+       "谁告诉的": {
+        "ref": "e1"
+       },
+       "label": "那几年哥哥是被软禁"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   }
+  },
+  "l1/3/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "哥哥",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 21500,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "怎么知道": "told",
+       "谁告诉的": {
+        "ref": "e1"
+       },
+       "label": "那几年哥哥是被软禁"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   }
+  },
+  "l1/4/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "哥哥",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 21500,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "怎么知道": "told",
+       "谁告诉的": {
+        "ref": "e1"
+       },
+       "label": "那几年哥哥是被软禁"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   }
+  },
+  "l1/4/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "哥哥",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 21500,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "怎么知道": "told",
+       "谁告诉的": {
+        "ref": "e1"
+       },
+       "label": "那几年哥哥是被软禁"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   }
+  },
+  "l1/5/actual": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "哥哥",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 21500,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "怎么知道": "told",
+       "谁告诉的": {
+        "ref": "e1"
+       },
+       "label": "那几年哥哥是被软禁"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   }
+  },
+  "l1/5/planned": {
+   "e1": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑕",
+    "aliases": [],
+    "summary": "前蓝星最强的魔法少女，隐退后以哥哥的样子把妹妹接回家住",
+    "text": [
+     "六岁那年的城市大灾难里，星瑕失去了父母。之后她觉醒了时间系的天赋，身体也随之变成女生，第一次回溯救下了妹妹星瑾。被对策委员会带进魔法少女部以后，她从基础做起，几年里成了蓝星最强；灾难平息后，官方给她安了罪名，她顺势隐退。",
+     "现在她以哥哥的样子回到家，把星瑾从亲戚家接回来一起住，决心重新做个好哥哥。",
+     "## 现在\n样子：<V of=\"character.样子\" />。魔力 <V of=\"panel.魔力\" />/<V of=\"panel.魔力上限\" />，存款 <V of=\"panel.存款\" /> 联邦币，今天还能回溯 <V of=\"panel.回溯\" /> 次。\n<If test=\"panel.魔力 >= 1000\">还能变身。<Else />魔力不够变身。</If>",
+     "## 原身\n<V of=\"look.外貌\" />。私下都用这个样子，没有人知道。",
+     "## 别人眼里\n- 星瑾眼里：哥哥。<V entry=\"e2\" of=\"look.外貌\" />\n- 官方眼里：魔法少女。<V entry=\"e3\" of=\"look.外貌\" />",
+     "## 性格\n<V of=\"character.性格\" />",
+     "<StatBar of=\"panel.魔力\" max=\"panel.魔力上限\" label=\"魔力\" />\n\n<Pips of=\"panel.回溯\" count=\"3\" />"
+    ],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": "迟钝，情商不高，做事认真。想对妹妹好，常常用错方法，过后才知道搞砸了",
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.身体": "女",
+     "character.样子": "哥哥",
+     "look.立绘": null,
+     "look.外貌": "淡金色长发及腰，浅灰蓝的眼睛，个子娇小",
+     "look.服装": null,
+     "look.现在穿的": null,
+     "panel.魔力": 3110,
+     "panel.魔力上限": 12000,
+     "panel.存款": 21500,
+     "panel.回溯": 1,
+     "panel.物品": [
+      {
+       "id": "book",
+       "label": "《如何做个好哥哥》",
+       "since": "ch1"
+      }
+     ],
+     "know.知情": [
+      {
+       "id": "e22",
+       "程度": "knows",
+       "label": "哥哥就是星瑕"
+      },
+      {
+       "id": "e23",
+       "程度": "knows",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "label": "那几年哥哥是被软禁"
+      },
+      {
+       "id": "e26",
+       "程度": "knows",
+       "label": "软禁处留着的是魔偶"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e4",
+       "关系": "妹妹",
+       "态度": "想补偿她，又不知道怎么开口",
+       "起因": null,
+       "称呼": "星瑾",
+       "备注": "相依为命；不知道哥哥就是魔法少女",
+       "label": "星瑾"
+      },
+      {
+       "id": "e7",
+       "关系": "契约精灵",
+       "备注": "嘴碎，总想让她复出",
+       "label": "魔法精灵（名字未定）"
+      },
+      {
+       "id": "e8",
+       "关系": "前成员",
+       "备注": "被安了罪名后隐退",
+       "label": "魔法少女部（暂名）"
+      }
+     ],
+     "bag.物品": [
+      {
+       "id": "b1",
+       "label": "魔杖",
+       "说明": "折叠起来像一支笔，平时别在衣服内袋",
+       "数量": 1
+      },
+      {
+       "id": "b2",
+       "label": "魔力结晶",
+       "说明": "打工换来的，捏碎能回一点魔力",
+       "数量": 3
+      },
+      {
+       "id": "b3",
+       "label": "旧课本",
+       "说明": "第三魔法学院一年级的教材，写满了妹妹的批注",
+       "数量": 2
+      }
+     ],
+     "realm.体系": "魔法少女",
+     "realm.境界": "退役的蓝星第一",
+     "realm.天赋": "时间系",
+     "realm.特性": null,
+     "realm.瓶颈": "认知滤镜一直开着，魔力回不满",
+     "skill.技能": [
+      {
+       "id": "s1",
+       "label": "回溯",
+       "说明": "把自己身上的时间倒回去，最多几秒；伤口与疲劳一起退回",
+       "等级": "蓝星第一",
+       "消耗": "魔力 1000"
+      },
+      {
+       "id": "s2",
+       "label": "时停",
+       "说明": "让周围的时间停住一瞬，只有自己能动",
+       "等级": "生疏",
+       "消耗": "魔力 3000"
+      },
+      {
+       "id": "s3",
+       "label": "认知滤镜",
+       "说明": "别人看她时看到的是“哥哥”的样子",
+       "消耗": "常驻，不耗魔力"
+      }
+     ]
+    }
+   },
+   "e4": {
+    "deleted": false,
+    "appeared": true,
+    "name": "星瑾",
+    "aliases": [],
+    "summary": "星瑕的妹妹，只认识“哥哥”，还在生他的气",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": {
+      "ref": "e12"
+     },
+     "character.生死": null,
+     "character.态度": "生哥哥的气；之后：不吃煎蛋，说“晚上不用等我”",
+     "look.立绘": null,
+     "look.外貌": null,
+     "look.服装": null,
+     "look.现在穿的": null,
+     "know.知情": [
+      {
+       "id": "e23",
+       "程度": "forgot",
+       "备注": "六岁那年见过哥哥变身，后来忘了",
+       "label": "星瑕做过魔法少女"
+      },
+      {
+       "id": "e24",
+       "程度": "knows",
+       "怎么知道": "told",
+       "谁告诉的": {
+        "ref": "e1"
+       },
+       "label": "那几年哥哥是被软禁"
+      }
+     ],
+     "know.听过的说法": null,
+     "rel.关系": [
+      {
+       "id": "e1",
+       "关系": "哥哥",
+       "态度": "还在生气，不肯领情",
+       "起因": {
+        "ref": "e24"
+       },
+       "称呼": "哥哥",
+       "label": "星瑕"
+      }
+     ]
+    }
+   },
+   "e21": {
+    "deleted": false,
+    "appeared": true,
+    "name": "《如何做个好哥哥》",
+    "aliases": [],
+    "summary": "星瑕在读的书",
+    "text": [],
+    "fields": {
+     "item.性质": "文书",
+     "item.图片": null,
+     "item.样子": null,
+     "item.作用": "星瑕拿来学怎么当哥哥",
+     "item.持有者": null,
+     "item.存放地": null,
+     "item.状态": null
+    }
+   }
+  }
+ }
+}

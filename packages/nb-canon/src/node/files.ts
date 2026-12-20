@@ -7,6 +7,7 @@
 
 import {constants} from "node:fs";
 import {mkdir, open, readdir, readFile, stat} from "node:fs/promises";
+import type {FileHandle} from "node:fs/promises";
 import {dirname} from "node:path";
 
 export interface LogFiles {
@@ -47,7 +48,7 @@ export const nodeFiles: LogFiles = {
     async append(path, bytes) {
         const handle = await open(path, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT);
         try {
-            await handle.write(bytes);
+            await writeAll(handle, bytes);
             await handle.sync();
         } finally {
             await handle.close();
@@ -65,7 +66,7 @@ export const nodeFiles: LogFiles = {
     async create(path, bytes) {
         const handle = await open(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL);
         try {
-            await handle.write(bytes);
+            await writeAll(handle, bytes);
             await handle.sync();
         } finally {
             await handle.close();
@@ -76,6 +77,15 @@ export const nodeFiles: LogFiles = {
         await mkdir(path, {recursive: true});
     },
 };
+
+/** 写到全部字节都进文件为止：磁盘快满时系统可能只写进一部分、照样报成功，只写一次会把残缺的内容当成写好了。 */
+async function writeAll(handle: FileHandle, bytes: Uint8Array): Promise<void> {
+    for (let offset = 0; offset < bytes.length;) {
+        const {bytesWritten} = await handle.write(bytes, offset, bytes.length - offset);
+        if (bytesWritten === 0) throw new Error(`只写进 ${String(offset)} 个字节，共 ${String(bytes.length)} 个`);
+        offset += bytesWritten;
+    }
+}
 
 async function syncDir(path: string): Promise<void> {
     const handle = await open(path, constants.O_RDONLY);

@@ -344,8 +344,8 @@
         "disconnected": "The world is disconnected",
         "planned": "Not while including events that haven’t happened yet",
         "initial": "Pick a chapter first",
-        "needsConversion": "The world log is in an old format; convert it before use: {{reason}}",
-        "needsConversionAt": "The world log is in an old format (format {{format}}, {{segment}} line {{line}}); convert it before use: {{reason}}"
+        "needsConversion": "The world log is in an old format. Close this project, run nbook project convert-world <project folder> in a terminal, then reopen it: {{reason}}",
+        "needsConversionAt": "The world log is in an old format (format {{format}}, {{segment}} line {{line}}). Close this project, run nbook project convert-world <project folder> in a terminal, then reopen it: {{reason}}"
     },
     "failure": {
         "valueConflict": "This value just changed",
