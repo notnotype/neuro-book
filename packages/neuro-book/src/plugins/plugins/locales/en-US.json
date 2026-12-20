@@ -449,6 +449,10 @@
         "plugin-banned": "This version is banned by a market and cannot be installed"
     },
     "builtin": {
+        "nbook-mcp-server": {
+            "name": "External agents (MCP)",
+            "description": "Lets external agents such as Codex and Claude Code connect to the running NeuroBook over MCP and read and write your projects with its tools."
+        },
         "nbook-account": {
             "name": "Account",
             "description": "Optional sign-in to the official site account: authorize in the browser, keep the signed-in state, sign out. Every local feature works without signing in."

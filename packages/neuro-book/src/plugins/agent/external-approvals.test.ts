@@ -13,6 +13,8 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {RELOAD_DELAY_MS} from "nbook/plugins/settings/backend/layer-owner";
+import {LEDGER_POINT} from "nbook/plugins/files/shared/ledger";
+import type {Ledger, LedgerEntry} from "nbook/plugins/files/shared/ledger";
 import {createStoppingNotices} from "nbook/server/stopping";
 import {serverStoppingKey} from "nbook/shared/host";
 
@@ -38,6 +40,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
     executed = [];
+    ledger = [];
     gate = null;
 });
 afterEach(async () => {
@@ -72,6 +75,18 @@ const contributor: PluginDefinition = (() => {
     })]};
 })();
 
+/** 文件服务的记账者：以后的正文历史接在同一个位置，收到什么就能还原什么。 */
+let ledger: LedgerEntry[] = [];
+const LEDGER = "nbook.test-ledger";
+const recorder: Ledger = {record: async (entry) => void ledger.push(entry)};
+const ledgerPlugin: PluginDefinition = {id: LEDGER, entries: [defineEntry({
+    id: "server",
+    location: "server",
+    activationEvents: ["onStartup"],
+    contributions: [{capability: LEDGER_POINT, id: LEDGER, declaration: {}}],
+    activate: () => ({contributions: {[LEDGER_POINT]: {[LEDGER]: recorder}}}),
+})]};
+
 interface Scene {
     readonly w: AgentWorld;
     readonly path: string;
@@ -86,7 +101,7 @@ const useApprovals = (remote: Awaited<ReturnType<AgentWorld["window"]>>["remote"
 async function scene(userSettings: Record<string, unknown> = {}, options: {readonly path?: string} & Pick<NonNullable<Parameters<typeof agentWorld>[1]>, "capabilities"> = {}): Promise<Scene> {
     counter += 1;
     const path = options.path ?? join(root, `w${String(counter)}`);
-    const w = await agentWorld(path, {plugins: [contributor], userSettings, ...(options.capabilities === undefined ? {} : {capabilities: options.capabilities})});
+    const w = await agentWorld(path, {plugins: [contributor, ledgerPlugin], userSettings, ...(options.capabilities === undefined ? {} : {capabilities: options.capabilities})});
     worlds.push(w);
     const approvals = useApprovals((await w.window(`window-${String(counter)}`)).remote);
     const items = async (): Promise<readonly ExternalApprovalItem[]> => ok(await approvals.list({})).items;
@@ -224,7 +239,7 @@ describe("本次运行期间都批准", () => {
 });
 
 describe("内置的读写工具", () => {
-    test("write 用户文件：预览看得到改前改后；这个位置总要问，不能记；批准后文件写入", async () => {
+    test("write 用户文件：预览看得到改前改后；这个位置总要问，不能记；批准后文件写入，记账者收到外部会话与改前改后的内容", async () => {
         const {w, approvals, waiting} = await scene({"nbook.agent/externalApprovalMode": "allow-writes"});
         const file = join(w.stateRoot, "user", "notes.md");
         await mkdir(join(w.stateRoot, "user"), {recursive: true});
@@ -240,6 +255,10 @@ describe("内置的读写工具", () => {
         ok(await approvals.resolve({id: item!.id, decision: "allow"}));
         expect(ok(await writing).status).toBe("ok");
         expect(await readFile(file, "utf8")).toBe("新的一行\n");
+        const decode = (bytes: Uint8Array | null | undefined): string | null => (bytes == null ? null : new TextDecoder().decode(bytes));
+        expect(ledger.map((entry) => ({path: entry.path, source: entry.source, before: decode(entry.before?.bytes), after: decode(entry.after.bytes)}))).toEqual([
+            {path: "notes.md", source: expect.objectContaining({kind: "agent", session: codex.session}), before: "旧的一行\n", after: "新的一行\n"},
+        ]);
     });
 
     test("edit 重发不再执行：resend-refused，文件只改了一次", async () => {
