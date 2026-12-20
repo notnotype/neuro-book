@@ -88,8 +88,10 @@ const DEPRECATED_ALIASES: Readonly<Record<string, {readonly replacement: string;
     SplitterGestureCancelReason: {replacement: "SashGestureCancelReason", reason: "同上，取消原因"},
 };
 
-/** nb-ui 组件入口里不给插件用的单文件组件，与理由。现在没有。 */
-const NOT_FOR_PLUGINS: Readonly<Record<string, string>> = {};
+/** 三个组件入口里不给插件用的单文件组件，与理由。 */
+const NOT_FOR_PLUGINS: Readonly<Record<string, string>> = {
+    TabStack: "编辑区标签的那叠纸，外观与正文那张纸连着，只有编辑区在用；插件画标签条用 TabStrip",
+};
 
 /** 模块里非 `type` 的导出：导出名与来源（读语法树，不执行：单文件组件 Bun 加载不了）。 */
 const exportedValues = (text: string): Array<{readonly name: string; readonly from: string}> => moduleExports(text).filter((item) => item.kind === "value");
