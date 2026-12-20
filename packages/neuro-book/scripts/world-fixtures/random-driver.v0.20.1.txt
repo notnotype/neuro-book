@@ -1,0 +1,245 @@
+/**
+ * 在 v0.20.1 的代码里跑的随机驱动（`random.ts` 把它放进取出的旧代码里运行）：每个种子经旧的世界宿主写一部小作品，25 到 49 次随机写入，
+ * 被旧版拒收的照样跳过。同一个种子总是同一串写入：改动取随机数的次序会让以前记下的种子对不上。
+ *
+ * 用法：bun run driver.ts <输出目录> <起始种子> <个数>；每部写成 <输出目录>/<种子>/{project/,old.json}。
+ * old.json 是旧版的答案：各章末尾的读数、哪些剧情变更改过哪个条目、逐条只改一句话时收不收。
+ */
+import {cp, mkdir, rm, writeFile} from "node:fs/promises";
+import {join} from "node:path";
+
+import {createWorldHost} from "./src/plugins/canon/backend/world-host";
+import {BUILTIN_COMPONENTS, PANEL_COMPONENT, PERSON_COMPONENT} from "./src/plugins/canon/shared/components";
+import {BUILTIN_TAG_DECLARATIONS} from "./src/plugins/canon/shared/tags";
+import {COMPONENT_IDS, MARK_IDS, PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID} from "./src/plugins/plot/shared/declarations";
+
+const out = process.argv[2]!;
+const from = Number(process.argv[3]);
+const count = Number(process.argv[4]);
+const author = {kind: "author"} as const;
+
+const CHAPTER_TEXTS: Readonly<Record<string, string>> = {
+    "1": "甲一事。乙一事。\n\n丙一事。丁一事。",
+    "2": "甲二事。乙二事。\n\n丙二事。丁二事。",
+    "3": "甲三事。乙三事。\n\n丙三事。",
+    "4": "",
+    "5": "",
+};
+
+function hostOf(root: string) {
+    const host = createWorldHost(root, () => undefined);
+    host.setComponents([...BUILTIN_COMPONENTS, ...PLOT_COMPONENTS]);
+    host.setTags(BUILTIN_TAG_DECLARATIONS.map(({id, declaration}) => ({plugin: "nbook.canon", declaration: {...declaration, id}})));
+    host.setMarks(PLOT_MARKS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})));
+    host.setDiagnostics(PLOT_DIAGNOSTICS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})));
+    return host;
+}
+
+/** 由种子定下的随机数（xorshift32）。 */
+class Random {
+    #state: number;
+    constructor(seed: number) {
+        this.#state = (seed * 2654435761) >>> 0 || 1;
+    }
+
+    next(): number {
+        let state = this.#state;
+        state ^= state << 13;
+        state >>>= 0;
+        state ^= state >>> 17;
+        state ^= state << 5;
+        this.#state = state >>> 0;
+        return this.#state / 4294967296;
+    }
+
+    int(limit: number): number {
+        return Math.floor(this.next() * limit);
+    }
+
+    pick<T>(items: readonly T[]): T {
+        return items[this.int(items.length)]!;
+    }
+
+    chance(probability: number): boolean {
+        return this.next() < probability;
+    }
+}
+
+async function makeWorld(seed: number): Promise<void> {
+    const random = new Random(seed);
+    const root = join(out, String(seed), "project");
+    const dir = join(root, "manuscripts.binder");
+    await mkdir(join(root, ".nbook"), {recursive: true});
+    await mkdir(dir, {recursive: true});
+    await writeFile(join(root, ".nbook", "project.json"), JSON.stringify({schema: 1, id: "00000000-0000-4000-8000-000000000009", title: `随机 ${String(seed)}`}));
+    for (const [id, text] of Object.entries(CHAPTER_TEXTS)) await writeFile(join(dir, `${id.padStart(5, "0")}-第${id}章.md`), text);
+    const writeBinder = (ids: readonly string[]) => writeFile(join(dir, "binder.xml"), `<binder nextId="6">${ids.map((id) => `<chapter id="${id}"/>`).join("")}</binder>\n`);
+    let chapters = ["1", "2", "3", "4", "5"];
+    await writeBinder(chapters);
+
+    const host = hostOf(root);
+    const service: any = await host.ready();
+    if ("code" in service) throw new Error(`世界没有打开：${service.code}`);
+    let serial = 0;
+    /** 写一次；拒收不算错，随机写入里本来就有一部分不合规则。 */
+    const put = (title: string, kind: string, id: string, after: unknown) => service.publish({requestId: `q${++serial}`, by: author, what: "edit", title, baseVersion: service.status().version, puts: [{ref: {kind, id}, after}]});
+
+    const entry = (id: string, type: string, name: string, init: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({ref: {kind: "entry", id}, after: {id, type, parent: null, folder: type, order: ++serial, init: {name, aliases: [], summary: "", text: [], data: {}, ...init}, ...extra}});
+    const person = (id: string, name: string, money: number) => entry(id, "人物", name, {data: {
+        character: {type: PERSON_COMPONENT, version: 1, enabled: true, fields: {}},
+        panel: {type: PANEL_COMPONENT, version: 1, enabled: true, fields: {存款: money}, declared: [{id: "存款", label: "存款", kind: "number"}]},
+    }}, {initBasis: {"panel.存款": {kind: "author"}}});
+    const foreshadow = (id: string) => entry(id, "伏笔", `伏笔 ${id}`, {data: {fs: {type: COMPONENT_IDS.foreshadow, version: 1, enabled: true, fields: {种类: "setupPayoff", 重要程度: "side", 意图: "active", 答案: null, 物件: [], 相关: [], 参考间隔: null}}}});
+    const opened = await service.publish({requestId: `q${++serial}`, by: author, what: "edit", title: "开局", baseVersion: service.status().version, puts: [
+        person("tmp:a", "甲", 1000), person("tmp:b", "乙", 500),
+        entry("tmp:l1", "剧情线", "线一", {}), entry("tmp:l2", "剧情线", "线二", {}, {parent: "tmp:l1"}), entry("tmp:l3", "剧情线", "线三", {summary: random.chance(0.5) ? "有简介" : ""}),
+        foreshadow("tmp:f1"), foreshadow("tmp:f2"),
+    ]});
+    if (!opened.ok) throw new Error(`开局没有写进去：${JSON.stringify(opened.failure)}`);
+
+    const entriesOf = (type: string): any[] => [...service.world.data.entries.values()].filter((item: any) => item.type === type && item.deleted !== true);
+    const allChanges = (): any[] => [...service.world.data.changes.values()];
+    const lines = (): string[] => ["main", ...allChanges().filter((change) => change.fork !== undefined && change.status === "active").map((change) => change.fork.line)];
+    const lineOf = (change: any): string => change.at.line ?? "main";
+
+    const place = (line: string): any => {
+        const own = line === "main" ? {} : {line};
+        const dice = random.next();
+        if (dice < 0.1 && line === "main") return {kind: "prehistory", order: random.int(9)};
+        if (dice < 0.18) return {kind: "unscheduled", ...own};
+        return {kind: "chapter", chapter: random.pick(chapters), key: random.int(60), ...own};
+    };
+    const telling = (): any => {
+        const dice = random.next();
+        if (dice < 0.5) {
+            const chapter = random.pick(["1", "2", "3"]);
+            const quotes = CHAPTER_TEXTS[chapter]!.match(/[甲乙丙丁].事/gu)!;
+            return {source: "chapter", chapter, quote: random.chance(0.1) ? "没有的话" : random.pick(quotes)};
+        }
+        if (dice < 0.8) {
+            const told = {source: "outline", chapter: random.pick(chapters), anchor: `b${String(random.int(5))}`};
+            return random.chance(0.3) ? {...told, marks: [{kind: MARK_IDS.node, version: 1, foreshadow: random.pick(entriesOf("伏笔")).id, role: random.pick(["plant", "echo", "payoff"])}]} : told;
+        }
+        return dice < 0.9 ? {source: "note"} : {source: "message", anchor: "m1"};
+    };
+    const linkFor = (kind: string, all: readonly any[]): any[] => {
+        const plans = all.filter((change) => change.kind === "plan" && change.status === "active");
+        if (plans.length === 0 || !random.chance(0.45)) return [];
+        const plan = random.pick(plans).id;
+        if (kind === "written") return [{kind: "fulfills", plan}];
+        if (random.chance(0.6)) return [{kind: "replaces", plan}];
+        const by = all.find((change) => change.links.some((link: any) => link.kind === "fulfills"));
+        return by === undefined ? [] : [{kind: "splitFrom", plan: by.links.find((link: any) => link.kind === "fulfills").plan, by: by.id}];
+    };
+    const statementFor = (all: readonly any[]): any[] => {
+        if (all.length === 0 || !random.chance(0.25)) return [];
+        const of = random.pick(all).id;
+        // 一半写成“同时”：同时组与先后、因果互相牵连，出错最多。
+        if (random.chance(0.5)) return [{kind: "after", of, gap: {min: 0, max: 0, unit: "minute"}, basis: author}];
+        return [{kind: random.pick(["after", "before"]), of, gap: {min: 1, max: 2, unit: "day"}, basis: author}];
+    };
+    const patch = (): any => (random.chance(0.8)
+        ? {op: "add", at: {entry: random.pick(entriesOf("人物")).id, path: "panel.存款"}, value: -(1 << random.int(9))}
+        : {op: "set", at: {entry: random.pick(entriesOf("人物")).id, path: "entry.summary"}, value: `s${String(random.int(99))}`});
+    const draft = (): any => {
+        const line = random.chance(0.7) ? "main" : random.pick(lines());
+        const all = allChanges();
+        const kind = random.chance(0.5) ? "written" : "plan";
+        const links = linkFor(kind, all);
+        // 多数时候与所连的计划同一条线，少数跨线。
+        const at = place(links.length > 0 && random.chance(0.8) ? lineOf(service.world.data.changes.get(links[0].plan)) : line);
+        const when = statementFor(all);
+        const plotlines = entriesOf("剧情线");
+        const causedBy = all.length > 0 && random.chance(0.45) ? [...new Set(Array.from({length: 1 + random.int(2)}, () => random.pick(all).id))] : undefined;
+        const text = `${random.pick(["一句话", "第一句。第二句。", "", "“引。号”然后。完"])}tmp:x`;
+        const told = Array.from({length: random.int(3)}, telling);
+        const lined = plotlines.length > 0 && random.chance(0.4) ? [random.pick(plotlines).id] : [];
+        const patches = random.chance(0.6) ? [patch()] : [];
+        const state = random.chance(0.93) ? {status: "active"} : {status: "held", held: {reason: "unsure", note: "?"}};
+        return {id: "tmp:x", kind, text, at, told, involves: [], lines: lined, links, patches, ...state, by: author, ...(when.length === 0 ? {} : {when}), ...(causedBy === undefined ? {} : {causedBy})};
+    };
+    const fork = (index: number, cuts: readonly any[]): any => {
+        const cut = random.pick(cuts);
+        const rollback = random.chance(0.4);
+        const trigger = random.pick(cuts);
+        const kind = random.chance(0.7) ? "written" : "plan";
+        const at = place(lineOf(cut));
+        const back = rollback ? {trigger: trigger.id, who: random.pick(entriesOf("人物")).id, carry: [{entry: random.pick(entriesOf("人物")).id, path: "panel.存款"}]} : {};
+        return {id: "tmp:x", kind, nature: "fork", text: "分叉", at, told: [], involves: [], lines: [], links: [], patches: [], status: "active", by: author, fork: {line: "tmp:ln", name: `线${String(index)}`, parent: lineOf(cut), cut: cut.id, type: rollback ? "rollback" : "branch", ...back}};
+    };
+    const edit = (title: string, kind: string, old: any, changed: Record<string, unknown>) => put(title, kind, old.id, {...structuredClone(old), ...changed});
+
+    const steps = 25 + random.int(25);
+    for (let index = 0; index < steps; index += 1) {
+        const all = allChanges();
+        const dice = random.next();
+        if (dice < 0.5 || all.length < 4) await put("写一条", "change", "tmp:x", draft());
+        else if (dice < 0.58) {
+            const cuts = all.filter((change) => change.at.kind !== "unscheduled" && change.status === "active");
+            if (cuts.length > 0) await put("分叉", "change", "tmp:x", fork(index, cuts));
+        } else if (dice < 0.68) {
+            const {undoneReason: _reason, held: _held, ...kept} = structuredClone(random.pick(all));
+            await put("撤销或恢复", "change", kept.id, kept.status === "undone" ? {...kept, status: "active"} : {...kept, status: "undone", undoneReason: "x"});
+        } else if (dice < 0.76) {
+            const change = random.pick(all);
+            await edit("挪位置", "change", change, {at: place(lineOf(change))});
+        } else if (dice < 0.8) {
+            const change = random.pick(all);
+            await edit("改前因", "change", change, {causedBy: [random.pick(all).id]});
+        } else if (dice < 0.85) {
+            const anchor = random.chance(0.5) ? random.pick(all) : undefined;
+            const at = {entry: random.pick(entriesOf("人物")).id, path: "panel.存款"};
+            const value = random.int(1000);
+            const spot = anchor !== undefined && anchor.at.kind !== "unscheduled" ? anchor.at : {kind: "chapter", chapter: random.pick(chapters), key: random.int(60)};
+            await put("核对点", "check", "tmp:k", {id: "tmp:k", at, value, told: {source: "note"}, place: spot, ...(anchor === undefined ? {} : {anchor: {change: anchor.id, side: random.pick(["before", "after"])}})});
+        } else if (dice < 0.88) {
+            const about: any[] = [{kind: "change", id: random.pick(all).id}];
+            if (entriesOf("剧情线").length > 0 && random.chance(0.3)) about.push({kind: "entry", id: random.pick(entriesOf("剧情线")).id});
+            await put("决策", "decision", "tmp:q", {id: "tmp:q", text: "定？", status: "pending", about, hints: []});
+        } else if (dice < 0.91) {
+            const who = random.pick(entriesOf("人物"));
+            await edit("出场", "entry", who, {appears: place("main")});
+        } else if (dice < 0.93 && entriesOf("剧情线").length > 0) {
+            const plotline = random.pick(entriesOf("剧情线"));
+            await edit("删或改名剧情线", "entry", plotline, random.chance(0.5) ? {deleted: true} : {init: {...plotline.init, name: `改${String(index)}`}});
+        } else if (dice < 0.97) {
+            const revisions = service.world.revisions.filter((revision: any) => revision.title !== "开局" && revision.ops.some((op: any) => op.kind !== "chapters"));
+            if (revisions.length > 0) await service.revert(random.pick<any>(revisions).id, true, {requestId: `r${++serial}`, by: author, title: "还原"});
+        } else {
+            // 删去零到几章，或打乱章序。
+            chapters = random.chance(0.5) && chapters.length > 2 ? chapters.filter((_, position) => position !== random.int(chapters.length)) : [...chapters].sort(() => random.next() - 0.5);
+            await writeBinder(chapters);
+            await service.setChapters(chapters);
+        }
+    }
+
+    const view = (read: any) => (typeof read === "string" ? read : {appeared: read.view.appeared, summary: read.view.summary, money: read.view.namespaces.panel?.fields?.存款?.value ?? null});
+    const readings: Record<string, unknown> = {};
+    for (const chapter of service.world.options.order.ids) for (const mode of ["actual", "planned"]) {
+        readings[`${chapter}/${mode}`] = Object.fromEntries(entriesOf("人物").map((item) => [item.id, view(service.entry(item.id, {kind: "chapter", chapter, edge: "end", line: "main"}, mode))]));
+    }
+    const touches: Record<string, string[]> = {};
+    for (const change of allChanges()) for (const item of change.patches) (touches[item.at.entry] ??= []).push(change.id);
+    const answer = {version: service.status().version, chapters: service.world.options.order.ids, readings, touches};
+    await service.idle();
+    await host.stop();
+    await writeFile(join(out, String(seed), "old.json"), JSON.stringify({...answer, rewrites: await rewrites(root, join(out, String(seed), "scratch"))}));
+}
+
+/** 在一份副本上逐条只改一句话：旧版收不收。已撤销的分叉另记，转换后它的切口可能挪过。 */
+async function rewrites(root: string, scratch: string): Promise<Record<string, string>> {
+    await cp(root, scratch, {recursive: true});
+    const host = hostOf(scratch);
+    const service: any = await host.ready();
+    const found: Record<string, string> = {};
+    for (const change of [...service.world.data.changes.values()] as any[]) {
+        const reply = await service.publish({requestId: `w${change.id}`, by: author, what: "edit", title: "改一句话", baseVersion: service.status().version, puts: [{ref: {kind: "change", id: change.id}, after: {...structuredClone(change), text: "改"}}]});
+        found[change.id] = !reply.ok ? "refused" : change.fork !== undefined && change.status === "undone" ? "undone-fork" : "accepted";
+    }
+    await service.idle();
+    await host.stop();
+    await rm(scratch, {recursive: true, force: true});
+    return found;
+}
+
+for (let seed = from; seed < from + count; seed += 1) await makeWorld(seed);
