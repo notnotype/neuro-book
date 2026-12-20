@@ -3,8 +3,8 @@
  * 字宽用画布量，不等标签画出来：标题动作要在同一次渲染里知道标签按全名摆要多宽。
  */
 
-import {computed, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
-import type {ComputedRef} from "vue";
+import {computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
+import type {ComputedRef, InjectionKey} from "vue";
 
 import {holdTabRow, layoutTabRow, TAB_ROW_MAX, tabRowWants} from "./tab-row";
 import type {TabRowItem, TabRowLayout} from "./tab-row";
@@ -14,6 +14,18 @@ const CHROME_PX = 44;
 /** 图标与它后面的间隔。 */
 const ICON_PX = 24;
 const HINT_GAP_PX = 8;
+
+/** 看着几个元素的大小，开始时与每次变化都回调一次；返回停止。 */
+export type WatchSize = (elements: ReadonlyArray<Element>, changed: () => void) => () => void;
+/** 没有排版的环境（组件测试）从这里给尺寸变化，不给就用 `ResizeObserver`。 */
+export const watchSizeKey: InjectionKey<WatchSize> = Symbol("nbook.editor/tab-row-watch-size");
+
+const watchSize: WatchSize = (elements, changed) => {
+    if (typeof ResizeObserver !== "function") return () => undefined;
+    const observer = new ResizeObserver(changed);
+    for (const element of elements) observer.observe(element);
+    return () => observer.disconnect();
+};
 
 export interface TabRowSource {
     readonly id: string;
@@ -79,7 +91,8 @@ export function useTabRow(options: {
 
     /** 标签栏的宽度：量到之前当作放得下。 */
     const width = ref(Number.POSITIVE_INFINITY);
-    let observer: ResizeObserver | null = null;
+    const watching = inject(watchSizeKey, watchSize);
+    let stop = (): void => undefined;
     onMounted(() => {
         const refont = (): void => {
             widths.clear();
@@ -88,9 +101,8 @@ export function useTabRow(options: {
         };
         refont();
         void document.fonts?.ready.then(refont);
-        if (typeof ResizeObserver !== "function") return;
         let probed = 0;
-        observer = new ResizeObserver(() => {
+        stop = watching([options.root(), options.probe()].filter((element) => element !== null), () => {
             const seen = options.root()?.clientWidth ?? 0;
             if (seen > 0) width.value = seen;
             // 换主题、换界面字体时没有事件：量尺里那几个加粗的字变宽了，就是字体变了。
@@ -98,9 +110,8 @@ export function useTabRow(options: {
             if (probed !== 0 && sample !== probed) refont();
             probed = sample;
         });
-        for (const element of [options.root(), options.probe()]) if (element !== null) observer.observe(element);
     });
-    onBeforeUnmount(() => observer?.disconnect());
+    onBeforeUnmount(() => stop());
 
     const hold = shallowRef<TabRowLayout | null>(null);
     const settled = computed(() => layoutTabRow({items: items.value, active: options.active(), width: width.value}));

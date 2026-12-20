@@ -4,11 +4,13 @@
  */
 
 import {mount} from "@vue/test-utils";
-import {afterEach, beforeEach, describe, expect, it, vi} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {nextTick} from "vue";
 
 import EditorTabBar from "./EditorTabBar.vue";
 import type {TabItem} from "./EditorTabBar.vue";
+import {watchSizeKey} from "../use-tab-row";
+import type {WatchSize} from "../use-tab-row";
 
 const item = (id: string, label: string, extra: Partial<TabItem> = {}): TabItem => ({id, label, title: `project://${label}`, preview: false, dirty: false, active: false, pinned: false, icon: "markdown", hint: null, ...extra});
 const TABS: TabItem[] = [item("t1", "a.md", {dirty: true}), item("t2", "b.md", {preview: true, active: true}), item("t3", "c.md")];
@@ -18,34 +20,30 @@ afterEach(() => {
     for (const wrapper of mounted.splice(0)) wrapper.unmount();
 });
 
+/** 标签栏的大小由测试给：happy-dom 不排版。 */
+const sized = new Map<Element, () => void>();
+const watchSize: WatchSize = ([root], changed) => {
+    if (root !== undefined) sized.set(root, changed);
+    return () => {
+        if (root !== undefined) sized.delete(root);
+    };
+};
+
 function bar(tabs: TabItem[] = TABS, wrap = false) {
-    const wrapper = mount(EditorTabBar, {props: {tabs, label: "打开的编辑器", closeLabel: (name: string) => `关闭 ${name}`, unpinLabel: (name: string) => `取消固定 ${name}`, unsavedLabel: "未保存", pinnedLabel: "已固定", allTabsLabel: "全部标签", wrap}, attachTo: document.body});
+    const wrapper = mount(EditorTabBar, {props: {tabs, label: "打开的编辑器", closeLabel: (name: string) => `关闭 ${name}`, unpinLabel: (name: string) => `取消固定 ${name}`, unsavedLabel: "未保存", pinnedLabel: "已固定", allTabsLabel: "全部标签", wrap}, global: {provide: {[watchSizeKey as symbol]: watchSize}}, attachTo: document.body});
     mounted.push(wrapper);
     return wrapper;
 }
 
 const tab = (wrapper: ReturnType<typeof bar>, id: string) => wrapper.get<HTMLElement>(`[data-editor-tab="${id}"]`);
 
-/** 标签栏量到的宽度由测试给：happy-dom 不排版。 */
 async function widthTo(wrapper: ReturnType<typeof bar>, width: number): Promise<void> {
     Object.defineProperty(wrapper.element, "clientWidth", {configurable: true, value: width});
-    for (const {callback, target} of observed) if (target === wrapper.element) callback();
+    sized.get(wrapper.element)?.();
     await nextTick();
 }
-const observed: {callback: () => void; target: Element}[] = [];
 
 describe("EditorTabBar", () => {
-    beforeEach(() => {
-        observed.length = 0;
-        vi.stubGlobal("ResizeObserver", class {
-            constructor(private readonly callback: () => void) {}
-            observe(target: Element): void { observed.push({callback: this.callback, target}); }
-            unobserve(): void {}
-            disconnect(): void {}
-        });
-    });
-    afterEach(() => vi.unstubAllGlobals());
-
     it("一行放不下：没选中的收到 120，行尾出现“全部标签”，名单写全名、同名提示、固定与未保存，当前项打勾，选一个就切过去；放得下时没有这个按钮", async () => {
         const many = Array.from({length: 12}, (_unused, at) => item(`t${String(at)}`, `第${String(at)}章 一个很长的标题`, {active: at === 3, pinned: at === 0, dirty: at === 1, hint: at === 2 ? "作品/notes" : null}));
         const wrapper = bar(many);
