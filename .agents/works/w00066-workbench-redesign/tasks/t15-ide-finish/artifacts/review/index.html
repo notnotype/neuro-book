@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>IDE 收尾 · 三稿选一</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
+<script src="/_nbdev/libs/tailwind.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; background: var(--bg-main, #f4f4f3); color: var(--text-main, #222); font-family: var(--font-ui, "Noto Sans CJK SC", sans-serif); -webkit-font-smoothing: antialiased; }
+  .panel { background: var(--bg-panel, #fff); border: 1px solid var(--divider, rgba(0,0,0,.12)); border-radius: 14px; overflow: hidden; }
+  .card { display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; background: var(--bg-panel, #fff); border: 1.5px solid var(--divider, rgba(0,0,0,.14)); border-radius: 12px; overflow: hidden; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+  .card:hover { border-color: color-mix(in srgb, var(--text-main, #222) 40%, transparent); }
+  .card[data-selected="true"] { border-color: var(--text-main, #222); box-shadow: 0 0 0 1px var(--text-main, #222); }
+  .card img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; }
+  .card span { display: block; padding: 10px 14px; font-size: 14px; }
+  .btn { border: 1px solid var(--divider, rgba(0,0,0,.16)); background: transparent; color: inherit; border-radius: 8px; padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+  .note { width: 100%; box-sizing: border-box; margin-top: 12px; padding: 10px 12px; font: inherit; font-size: 14px; color: inherit; background: transparent; border: 1px solid var(--divider, rgba(0,0,0,.16)); border-radius: 8px; resize: vertical; }
+  :focus-visible { outline: 2px solid var(--text-main, #222); outline-offset: 2px; }
+</style>
+</head>
+<body data-nbdev-ui="custom">
+<main class="max-w-[1480px] mx-auto px-5 py-7 space-y-7">
+  <header><h1 class="text-2xl font-semibold">IDE 收尾 · 设置、没有模型、消息与 Bot</h1><p class="text-sm mt-1 opacity-70">状态栏中间的开关切画面和深色。四处可以各选各的。</p></header>
+  <section class="panel"><div class="flex items-center justify-between gap-3 px-4 py-3"><h2 class="text-base font-semibold">甲稿</h2><button type="button" class="btn" data-nbdev-skip onclick="full('r1/seat-1/index.html','甲稿')">全屏试玩</button></div><div data-nbdev-embed="r1/seat-1/index.html" data-height="820"></div></section>
+  <section class="panel"><div class="flex items-center justify-between gap-3 px-4 py-3"><h2 class="text-base font-semibold">乙稿</h2><button type="button" class="btn" data-nbdev-skip onclick="full('r1/seat-2/index.html','乙稿')">全屏试玩</button></div><div data-nbdev-embed="r1/seat-2/index.html" data-height="820"></div></section>
+  <section class="panel"><div class="flex items-center justify-between gap-3 px-4 py-3"><h2 class="text-base font-semibold">丙稿</h2><button type="button" class="btn" data-nbdev-skip onclick="full('r1/seat-3/index.html','丙稿')">全屏试玩</button></div><div data-nbdev-embed="r1/seat-3/index.html" data-height="820"></div></section>
+
+  <section data-nbdev-question="t15-r1-settings" data-nbdev-recommend="3" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">设置窗口右边用哪一稿？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="1" data-nbdev-label="甲稿" onclick="pick(this)"><img src="r1/shots/1-look.webp" alt="甲稿：设置窗口右边用哪一稿？" /><span>甲稿</span></button><button type="button" class="card" data-nbdev-option="2" data-nbdev-label="乙稿" onclick="pick(this)"><img src="r1/shots/2-look.webp" alt="乙稿：设置窗口右边用哪一稿？" /><span>乙稿</span></button><button type="button" class="card" data-nbdev-option="3" data-nbdev-label="丙稿" onclick="pick(this)"><img src="r1/shots/3-look.webp" alt="丙稿：设置窗口右边用哪一稿？" /><span>丙稿（建议）</span></button></div>
+    <textarea class="note" rows="2" aria-label="意见" placeholder="哪里不好看，想从别的稿搬什么" oninput="note('t15-r1-settings', this.value)"></textarea></section>
+  <section data-nbdev-question="t15-r1-nav" data-nbdev-recommend="3" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">设置左边的目录用哪一稿的分法？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="1" data-nbdev-label="甲稿" onclick="pick(this)"><img src="r1/shots/1-look.webp" alt="甲稿：设置左边的目录用哪一稿的分法？" /><span>甲稿</span></button><button type="button" class="card" data-nbdev-option="2" data-nbdev-label="乙稿" onclick="pick(this)"><img src="r1/shots/2-look.webp" alt="乙稿：设置左边的目录用哪一稿的分法？" /><span>乙稿</span></button><button type="button" class="card" data-nbdev-option="3" data-nbdev-label="丙稿" onclick="pick(this)"><img src="r1/shots/3-look.webp" alt="丙稿：设置左边的目录用哪一稿的分法？" /><span>丙稿（建议）</span></button></div>
+    <textarea class="note" rows="2" aria-label="意见" placeholder="哪一项该挪、该改名" oninput="note('t15-r1-nav', this.value)"></textarea></section>
+  <section data-nbdev-question="t15-r1-nomodel" data-nbdev-recommend="1" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">还没有模型时用哪一稿？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="1" data-nbdev-label="甲稿" onclick="pick(this)"><img src="r1/shots/1-nomodel.webp" alt="甲稿：还没有模型时用哪一稿？" /><span>甲稿（建议）</span></button><button type="button" class="card" data-nbdev-option="2" data-nbdev-label="乙稿" onclick="pick(this)"><img src="r1/shots/2-nomodel.webp" alt="乙稿：还没有模型时用哪一稿？" /><span>乙稿</span></button><button type="button" class="card" data-nbdev-option="3" data-nbdev-label="丙稿" onclick="pick(this)"><img src="r1/shots/3-nomodel.webp" alt="丙稿：还没有模型时用哪一稿？" /><span>丙稿</span></button></div>
+    <textarea class="note" rows="2" aria-label="意见" placeholder="哪里不好看" oninput="note('t15-r1-nomodel', this.value)"></textarea></section>
+  <section data-nbdev-question="t15-r1-bots" data-nbdev-recommend="3" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">消息和 Bot 用哪一稿？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="1" data-nbdev-label="甲稿" onclick="pick(this)"><img src="r1/shots/1-open.webp" alt="甲稿：消息和 Bot 用哪一稿？" /><span>甲稿</span></button><button type="button" class="card" data-nbdev-option="2" data-nbdev-label="乙稿" onclick="pick(this)"><img src="r1/shots/2-open.webp" alt="乙稿：消息和 Bot 用哪一稿？" /><span>乙稿</span></button><button type="button" class="card" data-nbdev-option="3" data-nbdev-label="丙稿" onclick="pick(this)"><img src="r1/shots/3-open.webp" alt="丙稿：消息和 Bot 用哪一稿？" /><span>丙稿（建议）</span></button></div>
+    <textarea class="note" rows="2" aria-label="意见" placeholder="展开的名单、点开 Bot 的资料页，哪里要改" oninput="note('t15-r1-bots', this.value)"></textarea></section>
+  </main>
+<script>
+const QS = ["t15-r1-settings", "t15-r1-nav", "t15-r1-nomodel", "t15-r1-bots"];
+function full(p, t) {
+  if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
+  else window.open(p, '_blank');
+}
+function paint(q, val) {
+  const want = [].concat(val || []);
+  document.querySelectorAll(`[data-nbdev-question="${q}"] .card`).forEach(b => {
+    const on = want.includes(b.getAttribute('data-nbdev-option'));
+    b.dataset.selected = String(on); b.setAttribute('aria-pressed', String(on));
+  });
+}
+function pick(b) {
+  const q = b.closest('[data-nbdev-question]').getAttribute('data-nbdev-question'), val = b.getAttribute('data-nbdev-option');
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(q, val);
+  paint(q, val);
+}
+function note(q, text) { if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(q, text); }
+function syncTheme(theme) { if (theme) document.documentElement.dataset.theme = theme; }
+window.addEventListener('DOMContentLoaded', () => {
+  if (!window.nbdev) return;
+  if (window.nbdev.context) syncTheme(window.nbdev.context.theme);
+  if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
+  if (window.nbdev.draft && window.nbdev.draft.onChange) window.nbdev.draft.onChange(s => { if (s && s.answers) QS.forEach(q => paint(q, s.answers[q])); });
+});
+</script>
+</body>
+</html>

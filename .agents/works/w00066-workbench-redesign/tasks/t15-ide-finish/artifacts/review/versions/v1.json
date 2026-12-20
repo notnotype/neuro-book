@@ -1,0 +1,144 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t15-ide-finish",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "IDE 收尾 · 设置、没有模型、消息与 Bot",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "b0a7ef29c5761e5bb8c4e9f5f676fdcfbaaf130fe1757dffa8fdfc3dc0ce4de2",
+    "files": [
+        "index.html",
+        "r1/seat-1/index.html",
+        "r1/seat-2/index.html",
+        "r1/seat-3/index.html",
+        "r1/shots/1-look.webp",
+        "r1/shots/1-nomodel.webp",
+        "r1/shots/1-open.webp",
+        "r1/shots/2-look.webp",
+        "r1/shots/2-nomodel.webp",
+        "r1/shots/2-open.webp",
+        "r1/shots/3-look.webp",
+        "r1/shots/3-nomodel.webp",
+        "r1/shots/3-open.webp"
+    ],
+    "questions": [
+        {
+            "id": "t15-r1-settings",
+            "type": "single",
+            "label": "设置窗口右边用哪一稿？",
+            "options": [
+                {
+                    "value": "1",
+                    "label": "甲稿"
+                },
+                {
+                    "value": "2",
+                    "label": "乙稿"
+                },
+                {
+                    "value": "3",
+                    "label": "丙稿"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "3"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t15-r1-nav",
+            "type": "single",
+            "label": "设置左边的目录用哪一稿的分法？",
+            "options": [
+                {
+                    "value": "1",
+                    "label": "甲稿"
+                },
+                {
+                    "value": "2",
+                    "label": "乙稿"
+                },
+                {
+                    "value": "3",
+                    "label": "丙稿"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "3"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t15-r1-nomodel",
+            "type": "single",
+            "label": "还没有模型时用哪一稿？",
+            "options": [
+                {
+                    "value": "1",
+                    "label": "甲稿"
+                },
+                {
+                    "value": "2",
+                    "label": "乙稿"
+                },
+                {
+                    "value": "3",
+                    "label": "丙稿"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "1"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t15-r1-bots",
+            "type": "single",
+            "label": "消息和 Bot 用哪一稿？",
+            "options": [
+                {
+                    "value": "1",
+                    "label": "甲稿"
+                },
+                {
+                    "value": "2",
+                    "label": "乙稿"
+                },
+                {
+                    "value": "3",
+                    "label": "丙稿"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "3"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-20T15:31:05.601Z"
+}
