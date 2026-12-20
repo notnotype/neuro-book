@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00073-official-docs-site",
+    "taskId": "t01-research-and-page-drafts",
+    "artifactId": "drafts",
+    "ackId": "20261220T172732745Z-deda44a4",
+    "answers": [
+        "20261220T172330434Z-ccda2200"
+    ],
+    "through": "20261220T172330434Z-ccda2200",
+    "included": [
+        ".agents/works/w00073-official-docs-site/tasks/t01-research-and-page-drafts/README.md"
+    ],
+    "ackedAt": "2026-12-20T17:27:32.745Z"
+}
