@@ -171,7 +171,7 @@ describe("页面一侧的更新提示", () => {
         h.setState(READY("i1", "offline"));
         h.setState(READY("i1", "online"));
         expect(h.sent).toEqual([{type: "page-ready"}]);
-        h.setState({status: "server-restarted", reason: "x"});
+        h.setState({status: "server-restarted", detail: "x"});
         expect(h.sent).toEqual([{type: "page-ready"}, {type: "page-gone"}]);
         h.pageHide();
         expect(h.sent).toHaveLength(2);
@@ -191,7 +191,7 @@ describe("页面一侧的更新提示", () => {
         h.setState(READY("i1"));
         h.updates.pagesMounted();
         h.setState(READY("i1", "offline"));
-        h.setState({status: "server-restarted", reason: "x"});
+        h.setState({status: "server-restarted", detail: "x"});
         h.setState(READY("i2"));
         h.pageHide();
         expect(h.reports).toEqual([]);

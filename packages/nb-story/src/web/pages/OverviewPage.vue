@@ -62,7 +62,7 @@ function signed(value: number | null): string {
             <div class="grid-2">
                 <section class="story-block">
                     <h2>主要人物 <button type="button" class="more" @click="book.goPage('roster')">全部</button></h2>
-                    <PageState :loading="roster.loading.value && !roster.data.value" :error="roster.error.value?.message ?? null" @retry="roster.reload()" />
+                    <PageState :loading="roster.loading.value && !roster.data.value" :error="roster.error.value?.text ?? null" @retry="roster.reload()" />
                     <ul class="flex flex-col gap-1">
                         <li v-for="person in cast" :key="person.id" class="flex items-baseline gap-2 text-[length:var(--text-sm)]">
                             <NameLink :id="person.id" :label="person.label" strong />
@@ -73,7 +73,7 @@ function signed(value: number | null): string {
                 </section>
                 <section class="story-block">
                     <h2>主线 <span class="sub">归纳到第 {{ arcs.data.value?.through ?? "—" }} 章</span><button type="button" class="more" @click="book.goPage('episodes')">情节</button></h2>
-                    <PageState :loading="arcs.loading.value && !arcs.data.value" :error="arcs.error.value?.message ?? null" @retry="arcs.reload()" />
+                    <PageState :loading="arcs.loading.value && !arcs.data.value" :error="arcs.error.value?.text ?? null" @retry="arcs.reload()" />
                     <p v-if="arcs.data.value && recentArcs.length === 0" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">还没有主线</p>
                     <ul class="flex flex-col gap-1">
                         <li v-for="arc in recentArcs" :key="arc.id" class="text-[length:var(--text-sm)]">
@@ -86,7 +86,7 @@ function signed(value: number | null): string {
 
             <section v-if="features.secrets" class="story-block">
                 <h2>秘密矩阵 <span class="sub">精简</span><button type="button" class="more" @click="book.goPage('secrets')">完整矩阵</button></h2>
-                <PageState :loading="matrix.loading.value && !matrix.data.value" :error="matrix.error.value?.message ?? null" @retry="matrix.reload()" />
+                <PageState :loading="matrix.loading.value && !matrix.data.value" :error="matrix.error.value?.text ?? null" @retry="matrix.reload()" />
                 <div v-if="matrix.data.value" class="overflow-x-auto">
                     <table class="story-table">
                         <thead><tr><th>秘密</th><th v-for="column in compactColumns" :key="column.id"><NameLink v-if="column.id !== 'reader'" :id="column.id" :label="column.label" /><template v-else>{{ column.label }}</template></th></tr></thead>
@@ -102,7 +102,7 @@ function signed(value: number | null): string {
 
             <section class="story-block">
                 <h2>最近有进展的悬念 <span class="sub">共 {{ partial.data.value?.total ?? "…" }} 条有进展</span><button type="button" class="more" @click="book.goPage('questions')">全部悬念</button></h2>
-                <PageState :loading="recentQuestions.loading.value && !recentQuestions.data.value" :error="recentQuestions.error.value?.message ?? null" @retry="recentQuestions.reload()" />
+                <PageState :loading="recentQuestions.loading.value && !recentQuestions.data.value" :error="recentQuestions.error.value?.text ?? null" @retry="recentQuestions.reload()" />
                 <ul class="flex flex-col gap-1 text-[length:var(--text-sm)]">
                     <li v-for="question in recentQuestions.data.value?.items ?? []" :key="question.id" class="flex items-baseline gap-2">
                         <button type="button" class="entry min-w-0 flex-1 text-left" data-testid="overview-question" @click="book.jump('questions', {kind: 'question', id: question.id})">{{ question.text }}</button>
@@ -113,7 +113,7 @@ function signed(value: number | null): string {
 
             <section class="story-block">
                 <h2>第 {{ book.at.value.chapter }} 章发生了什么<button type="button" class="more" data-testid="continue-reading" @click="continueReading"><span class="i-lucide-book-open align-[-2px]" /> 继续读</button></h2>
-                <PageState :loading="digest.loading.value && !digest.data.value" :error="digest.error.value?.message ?? null" @retry="digest.reload()" />
+                <PageState :loading="digest.loading.value && !digest.data.value" :error="digest.error.value?.text ?? null" @retry="digest.reload()" />
                 <div v-if="digest.data.value" class="flex flex-col gap-2 text-[length:var(--text-sm)]">
                     <ul class="flex flex-col gap-1">
                         <li v-for="episode in digest.data.value.episodes" :key="episode.id">

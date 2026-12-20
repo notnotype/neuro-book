@@ -44,13 +44,13 @@ export function createConnection(baseUrl: string): Connection {
                 // 地址带内容摘要，内容不变：照常走浏览器缓存。
                 response = await fetch(new URL(path, base), {headers: {accept: "application/json"}});
             } catch (error) {
-                throw new ConnectionError("无法连接服务端", null, {cause: error});
+                throw new ConnectionError("Cannot reach the server", null, {cause: error});
             }
-            if (!response.ok) throw new ConnectionError(`取不到消息目录（HTTP ${String(response.status)}${await errorCode(response)}）`, response.status);
+            if (!response.ok) throw new ConnectionError(`Cannot fetch the message catalog (HTTP ${String(response.status)}${await errorCode(response)})`, response.status);
             try {
                 return await response.text();
             } catch (error) {
-                throw new ConnectionError("读消息目录的响应失败", response.status, {cause: error});
+                throw new ConnectionError("Cannot read the message catalog response", response.status, {cause: error});
             }
         },
         async work(signal) {
@@ -58,16 +58,16 @@ export function createConnection(baseUrl: string): Connection {
             try {
                 response = await fetch(new URL(RUNNING_WORK_PATH, base), {cache: "no-store", headers: {accept: "application/json"}, signal});
             } catch (error) {
-                throw new ConnectionError("无法连接服务端", null, {cause: error});
+                throw new ConnectionError("Cannot reach the server", null, {cause: error});
             }
-            if (!response.ok) throw new ConnectionError(`取不到在跑的工作（HTTP ${String(response.status)}${await errorCode(response)}）`, response.status);
+            if (!response.ok) throw new ConnectionError(`Cannot fetch the running work (HTTP ${String(response.status)}${await errorCode(response)})`, response.status);
             let body: unknown;
             try {
                 body = await response.json();
             } catch (error) {
-                throw new ConnectionError("在跑的工作的响应不是 JSON", response.status, {cause: error});
+                throw new ConnectionError("The running work response is not JSON", response.status, {cause: error});
             }
-            if (!Value.Check(RunningWorkReportSchema, body)) throw new ConnectionError("在跑的工作的响应形状不对", response.status);
+            if (!Value.Check(RunningWorkReportSchema, body)) throw new ConnectionError("The running work response has an unexpected shape", response.status);
             return body;
         },
         async bootstrap(project, signal) {
@@ -77,13 +77,13 @@ export function createConnection(baseUrl: string): Connection {
             try {
                 response = await fetch(target, {cache: "no-store", headers: {accept: "application/json"}, signal});
             } catch (error) {
-                throw new ConnectionError("无法连接服务端", null, {cause: error});
+                throw new ConnectionError("Cannot reach the server", null, {cause: error});
             }
-            if (!response.ok) throw new ConnectionError(`服务端暂不可用（HTTP ${String(response.status)}${await errorCode(response)}）`, response.status);
+            if (!response.ok) throw new ConnectionError(`The server is not available (HTTP ${String(response.status)}${await errorCode(response)})`, response.status);
             try {
                 return (await response.json()) as unknown;
             } catch (error) {
-                throw new ConnectionError("服务端返回的引导响应不是 JSON", response.status, {cause: error});
+                throw new ConnectionError("The bootstrap response is not JSON", response.status, {cause: error});
             }
         },
     };
@@ -93,7 +93,7 @@ export function createConnection(baseUrl: string): Connection {
 async function errorCode(response: Response): Promise<string> {
     try {
         const body = (await response.json()) as {error?: {code?: unknown}};
-        return typeof body.error?.code === "string" ? `，${body.error.code}` : "";
+        return typeof body.error?.code === "string" ? `, ${body.error.code}` : "";
     } catch {
         // 错误正文不是 JSON（例如中间代理的 HTML 错误页）时只报状态码。
         return "";

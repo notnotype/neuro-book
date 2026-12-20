@@ -36,7 +36,18 @@
     },
     "statusItems": {
         "status": {
-            "title": "Focus timer"
+            "title": "Focus timer",
+            "unreadable": "Focus: unavailable"
         }
+    },
+    "errors": {
+        "storage-failed": "The focus record cannot be read or written",
+        "unavailable": "The focus timer's server part is not available right now",
+        "unknown-outcome": "No reply from the server; this action may have taken effect. Check the current state before trying again",
+        "sync-ended": "Lost sync with the server; what you see may be out of date"
+    },
+    "problem": {
+        "other": "Received an unrecognized result ({{code}})",
+        "detail": "Details"
     }
 }

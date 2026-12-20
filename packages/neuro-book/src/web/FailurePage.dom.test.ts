@@ -24,10 +24,13 @@ function mountPage(props: PageProps, port: TextPort = createHostTextEngine({loca
 }
 
 describe("宿主页", () => {
-    it("连接失败：显示原因，只给重试", async () => {
-        const page = mountPage({state: {status: "connection-failed", reason: "HTTP 503 stopping"}});
+    it("连接失败：主文案不带诊断原文，原文只在“详情”里；只给重试", async () => {
+        const page = mountPage({state: {status: "connection-failed", detail: "HTTP 503 stopping"}});
         expect(page.get("[data-browser-host-status]").attributes()).toMatchObject({"data-browser-host-status": "connection-failed", "role": "alert"});
-        expect(page.text()).toContain("HTTP 503 stopping");
+        expect(page.findAll("h1, main > p").map((node) => node.text()).join("")).not.toContain("HTTP 503");
+        expect(page.get("[data-host-detail] .nb-host-reason").text()).toBe("HTTP 503 stopping");
+        // 没有原文时不出现空的“详情”。
+        expect(mountPage({state: {status: "connection-failed", detail: null}}).find("[data-host-detail]").exists()).toBe(false);
         expect(page.findAll("button").map((button) => button.text())).toEqual(["重试"]);
         await page.get("button").trigger("click");
         expect(page.emitted()).toHaveProperty("retry");
@@ -36,7 +39,7 @@ describe("宿主页", () => {
 
     it("版本不一致、启动失败与服务端已重启：只给刷新页面", async () => {
         for (const status of ["incompatible", "startup-failed", "server-restarted"] as const) {
-            const page = mountPage({state: {status, reason: "原因"}});
+            const page = mountPage({state: {status, detail: "原因"}});
             expect(page.findAll("button").map((button) => button.text())).toEqual(["刷新页面"]);
             await page.get("button").trigger("click");
             expect(page.emitted()).toHaveProperty("reload");
@@ -44,16 +47,16 @@ describe("宿主页", () => {
     });
 
     it("服务端已重启：标题说明原因，不自动刷新", () => {
-        const page = mountPage({state: {status: "server-restarted", reason: "服务端已换进程"}});
+        const page = mountPage({state: {status: "server-restarted", detail: "服务端已换进程"}});
         expect(page.get("h1").text()).toBe("服务端已重启");
         expect(page.get("[data-browser-host-status]").attributes("role")).toBe("alert");
         expect(page.emitted()).not.toHaveProperty("reload");
     });
 
-    it("无法打开项目：显示原因，给重试与“不打开项目”（链接到 /，不经事件）", async () => {
-        const page = mountPage({state: {status: "project-unavailable", reason: "没有登记的项目：nope"}});
+    it("无法打开项目：给重试与“不打开项目”（链接到 /，不经事件）", async () => {
+        const page = mountPage({state: {status: "project-unavailable", detail: "No registered project: nope"}});
         expect(page.get("h1").text()).toBe("无法打开项目");
-        expect(page.text()).toContain("没有登记的项目：nope");
+        expect(page.get("[data-host-detail] .nb-host-reason").text()).toBe("No registered project: nope");
         expect(page.findAll("button").map((button) => button.text())).toEqual(["重试"]);
         expect(page.get("a.nb-host-home").attributes("href")).toBe("/");
         await page.get("button").trigger("click");
@@ -61,7 +64,7 @@ describe("宿主页", () => {
     });
 
     it("项目已关闭：只给刷新页面与“不打开项目”，不自动刷新", async () => {
-        const page = mountPage({state: {status: "project-gone", reason: "绑定的项目代次已结束"}});
+        const page = mountPage({state: {status: "project-gone", detail: "绑定的项目代次已结束"}});
         expect(page.get("h1").text()).toBe("项目已关闭");
         expect(page.get("[data-browser-host-status]").attributes()).toMatchObject({"data-browser-host-status": "project-gone", "role": "alert"});
         expect(page.findAll("button").map((button) => button.text())).toEqual(["刷新页面"]);
@@ -73,14 +76,14 @@ describe("宿主页", () => {
 
     it("终态带未保存的正文：逐项列出地址与只读正文，可复制，提供者有说明时显示说明；没有时不出现这一节", async () => {
         const rescued = [{path: "project://a.md", text: "第一章\n未保存"}, {path: "user://u.md", text: "U", note: "有一块只留下了文字"}];
-        const page = mountPage({state: {status: "server-restarted", reason: "boot changed", rescued}});
+        const page = mountPage({state: {status: "server-restarted", detail: "boot changed", rescued}});
         const items = page.findAll("[data-host-rescued-item]");
         expect(items.map((item) => item.get("code").text())).toEqual(["project://a.md", "user://u.md"]);
         expect(items.map((item) => (item.get("textarea").element as HTMLTextAreaElement).value)).toEqual(["第一章\n未保存", "U"]);
         expect(items[0]?.get("textarea").attributes("readonly")).toBeDefined();
         expect(items.map((item) => item.find("[data-host-rescued-note]").exists() ? item.get("[data-host-rescued-note]").text() : null)).toEqual([null, "有一块只留下了文字"]);
         expect(page.findAll("button").map((button) => button.text())).toEqual(["刷新页面", "复制正文", "复制正文"]);
-        const plain = mountPage({state: {status: "server-restarted", reason: "boot changed"}});
+        const plain = mountPage({state: {status: "server-restarted", detail: "boot changed"}});
         expect(plain.find("[data-host-rescued]").exists()).toBe(false);
     });
 
@@ -89,7 +92,7 @@ describe("宿主页", () => {
         const engine = createHostTextEngine({locale: "zh-CN", strict: true});
         engine.register("nbook.editor", editorCatalogs.catalogs, editorCatalogs.source);
         const rescued = [{path: "project://a.md", text: "正文", note: editorText("rescue.lostFormat")}];
-        const page = mountPage({state: {status: "server-restarted", reason: "boot changed", rescued}}, engine.port);
+        const page = mountPage({state: {status: "server-restarted", detail: "boot changed", rescued}}, engine.port);
         expect(page.get("[data-host-rescued-note]").text()).toBe("这个视图有写不回 Markdown 的块，那些块只留下了文字（格式丢了）");
         engine.setLocale("en-US");
         await page.vm.$nextTick();
@@ -114,7 +117,7 @@ describe("宿主页", () => {
     it("界面语言：en-US 显示英文标题、提示、按钮与读屏名；切换语言不重新挂载就换文字", async () => {
         const engine = createHostTextEngine({locale: "en-US", strict: true});
         const rescued = [{path: "project://a.md", text: "正文"}];
-        const page = mountPage({state: {status: "connection-failed", reason: "HTTP 503", rescued}}, engine.port);
+        const page = mountPage({state: {status: "connection-failed", detail: "HTTP 503", rescued}}, engine.port);
         const root = page.get("[data-browser-host-status]").element;
         expect(page.get("h1").text()).toBe("Can't Connect to the Server");
         expect(page.findAll("button").map((button) => button.text())).toEqual(["Retry", "Copy Text"]);

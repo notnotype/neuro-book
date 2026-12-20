@@ -1,9 +1,11 @@
 <script setup lang="ts">
 /**
- * 因果网图的图例与按键（w00039 t54 第六段，顶栏“图例”打开，`?` 也能打开）：色条是哪个标签（点了按这个标签找）、一行的几种样子、
+ * 因果网图的图例与按键（w00039 t54 第六段，顶栏“图例”打开，`?` 也能打开）：圆点是哪个标签（点了按这个标签找）、一行的几种样子、
  * 几种线、几个小记号、全部快捷键。熟练手第一次打开这张图时在这里一次看全，界面上别处不加说明文字。只画；样子的小样照着
  * `StoryBeatNetSceneCard` 与宿主的线画（颜色与线型取同一批主题变量），改那边的样子要跟着改这里。
  */
+import {computed} from "vue";
+
 import {Button} from "@notnotype/nb-ui/components";
 
 export interface LegendTag {
@@ -15,6 +17,9 @@ export interface LegendTag {
 
 const props = defineProps<{tags: readonly LegendTag[]}>();
 const emit = defineEmits<{(event: "tag", id: string): void}>();
+
+/** 样子的小样里的圆点：取这本书最常用的标签的颜色，没有标签时用中性色。 */
+const sampleHue = computed(() => props.tags[0]?.hue ?? "var(--text-muted)");
 
 /** 看：找、走、跳。 */
 const KEYS: readonly {readonly keys: readonly string[]; readonly what: string}[] = [
@@ -53,11 +58,11 @@ const EDIT_KEYS: readonly {readonly keys: readonly string[]; readonly what: stri
 <template>
     <div class="bnl" data-bn-legend>
         <section class="bnl-sec">
-            <h4 class="bnl-h">色条：标签</h4>
+            <h4 class="bnl-h">圆点：标签</h4>
             <ul class="bnl-tags">
                 <li v-for="t in props.tags" :key="t.id">
                     <Button size="sm" variant="ghost" block class="bnl-tag" :title="`按「${t.name}」找`" :data-legend-tag="t.id" @click="emit('tag', t.id)">
-                        <span class="bnl-swatch" :style="{background: t.hue}" aria-hidden="true" />
+                        <span class="bnl-dot" :style="{background: t.hue}" aria-hidden="true" />
                         <span class="bnl-tag-name">{{ t.name }}</span>
                         <span class="bnl-num">{{ t.count }} 拍</span>
                     </Button>
@@ -67,12 +72,15 @@ const EDIT_KEYS: readonly {readonly keys: readonly string[]; readonly what: stri
 
         <section class="bnl-sec">
             <h4 class="bnl-h">一拍的样子</h4>
-            <div class="bnl-rows">
-                <div class="bnl-row is-written"><span class="bnl-bar" /><span class="bnl-row-text">已写</span><span class="bnl-row-meta">小字不写</span></div>
-                <div class="bnl-row is-unwritten"><span class="bnl-bar" /><span class="bnl-row-text">未写</span><span class="bnl-row-meta">浅灰底</span></div>
-                <div class="bnl-row is-idea"><span class="bnl-bar" /><span class="bnl-row-text">设想</span><span class="bnl-row-meta">字也淡</span></div>
-                <div class="bnl-row is-unplaced"><span class="bnl-bar" /><span class="bnl-row-text">没排先后</span><span class="bnl-row-meta">虚线框</span></div>
-                <div class="bnl-row is-linked"><span class="bnl-bar" /><span class="bnl-link" /><span class="bnl-row-text">场里上一拍是前因</span><span class="bnl-row-meta">色条连着</span></div>
+            <div class="bnl-rows" :style="{'--bnl-sample-hue': sampleHue}">
+                <div class="bnl-row is-written"><span class="bnl-dot" aria-hidden="true" /><span class="bnl-row-text">已写</span><span class="bnl-row-meta">小字不写</span></div>
+                <div class="bnl-row is-unwritten"><span class="bnl-dot" aria-hidden="true" /><span class="bnl-row-text">未写</span><span class="bnl-row-meta">浅灰底</span></div>
+                <div class="bnl-row is-idea"><span class="bnl-dot" aria-hidden="true" /><span class="bnl-row-text">设想</span><span class="bnl-row-meta">字也淡</span></div>
+                <div class="bnl-row is-unplaced"><span class="bnl-dot" aria-hidden="true" /><span class="bnl-row-text">没排先后</span><span class="bnl-row-meta">虚线框</span></div>
+                <div class="bnl-block" data-legend-linked>
+                    <div class="bnl-row"><span class="bnl-dot" aria-hidden="true" /><span class="bnl-row-text">场里上一拍</span><span class="bnl-link" aria-hidden="true" /></div>
+                    <div class="bnl-row"><span class="bnl-dot" aria-hidden="true" /><span class="bnl-row-text">这一拍</span><span class="bnl-row-meta">小箭头：上一拍是前因</span></div>
+                </div>
             </div>
         </section>
 
@@ -182,11 +190,13 @@ const EDIT_KEYS: readonly {readonly keys: readonly string[]; readonly what: stri
     gap: 8px;
 }
 
-.bnl-swatch {
+/* 和 StoryBeatNetCard、StoryBeatNetSceneCard 的标签圆点同一画法 */
+.bnl-dot {
     flex: none;
-    width: 4px;
-    height: 16px;
-    border-radius: 2px;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background: var(--bnl-sample-hue);
 }
 
 .bnl-tag-name {
@@ -215,10 +225,10 @@ const EDIT_KEYS: readonly {readonly keys: readonly string[]; readonly what: stri
 .bnl-row {
     position: relative;
     display: flex;
-    align-items: baseline;
-    gap: 8px;
+    align-items: center;
+    gap: 5px;
     height: 22px;
-    padding: 3px 8px 0 11px;
+    padding: 0 8px;
     box-sizing: border-box;
     border-radius: 4px;
     border: var(--border-w) solid var(--border-color);
@@ -240,34 +250,38 @@ const EDIT_KEYS: readonly {readonly keys: readonly string[]; readonly what: stri
     color: var(--text-secondary);
 }
 
-.bnl-bar {
-    position: absolute;
-    left: 0;
-    top: 3px;
-    bottom: 3px;
-    width: 3px;
-    border-radius: 0 2px 2px 0;
-    background: var(--border-strong);
+.bnl-row.is-unwritten .bnl-dot,
+.bnl-row.is-idea .bnl-dot {
+    opacity: 0.46;
 }
 
-.bnl-row.is-unwritten .bnl-bar,
-.bnl-row.is-idea .bnl-bar {
-    opacity: 0.42;
+/* 一场里相邻的两行：同一个块、中间一道细线，前因的小箭头骑在线上 */
+.bnl-block {
+    border: var(--border-w) solid var(--border-color);
+    border-radius: 4px;
+    background: var(--bg-panel);
 }
 
-.bnl-row.is-linked .bnl-bar {
-    top: 0;
-    bottom: 0;
+.bnl-block .bnl-row {
+    padding: 0 calc(8px - var(--border-w));
+    border: 0;
+    background: none;
+}
+
+.bnl-block .bnl-row + .bnl-row {
+    border-top: var(--border-w) solid color-mix(in srgb, var(--divider) 70%, transparent);
 }
 
 .bnl-link {
     position: absolute;
-    left: 0;
-    top: 9px;
-    width: 7px;
-    height: 7px;
-    background: var(--border-strong);
-    clip-path: polygon(0 0, 100% 0, 0 100%);
+    z-index: 1;
+    left: calc(8px - var(--border-w));
+    bottom: -3px;
+    width: 6px;
+    height: 5px;
+    background: var(--bnl-sample-hue);
+    opacity: 0.72;
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
 .bnl-row-text {

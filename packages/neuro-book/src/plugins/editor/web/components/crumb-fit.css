@@ -1,0 +1,24 @@
+/*
+ * 面包屑的档位（crumb-fit.ts）：各段标 data-crumb，中间的段是 middle、最后一段是 last、其余是 edge；段前的箭头跟着它那一段。
+ * 选择器带上 nav：组件 scoped 样式里的 display 是两级，少了它谁赢要看加载顺序。
+ */
+[data-crumb="more"],
+nav[data-crumb-fit="ends"] [data-crumb="middle"],
+nav[data-crumb-fit="last"] [data-crumb]:not([data-crumb="last"]),
+nav[data-crumb-fit="last"] [data-crumb-arrow],
+nav[data-crumb-fit="none"] [data-crumb-row] {
+    display: none;
+}
+
+/* 一段都不显示时不占位置，同一行的排版条靠左起。 */
+[data-crumb-room] nav[data-crumb-fit="none"] {
+    padding: 0;
+}
+
+[data-crumb-room] > :has(> nav[data-crumb-fit="none"]) {
+    flex-grow: 0;
+}
+
+nav[data-crumb-fit="ends"] [data-crumb="more"] {
+    display: flex;
+}

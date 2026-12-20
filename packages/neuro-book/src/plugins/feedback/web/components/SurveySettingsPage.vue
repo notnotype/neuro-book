@@ -49,7 +49,7 @@ const {invites} = feedbackSettings.settings;
 
 async function write(value: boolean): Promise<void> {
     const result = await props.settings.update(invites, value, {layer: "user"});
-    if (!result.ok) props.reportWriteFailure(text("settings.invites.title"), {reason: settingsFailureText(result.code, result.detail, port), uncertain: result.code === "unknown-outcome"});
+    if (!result.ok) props.reportWriteFailure(text("settings.invites.title"), {reason: settingsFailureText(result.code, port), detail: result.detail, uncertain: result.code === "unknown-outcome"});
 }
 
 /**

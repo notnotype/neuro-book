@@ -571,7 +571,7 @@ test.describe("可读性", () => {
         image.src = /url\("(.+)"\)/u.exec(getComputedStyle(element).backgroundImage)?.[1] ?? "";
         await image.decode();
     });
-    for (const [theme, title] of [["eye-green", "护眼绿"], ["eye-sepia", "素笺暖"], ["moon-gray", "月影灰"]] as const) {
+    for (const [theme, title] of [["nbook", "米黄"], ["xiang", "缃黄"], ["eye-green", "护眼绿"], ["eye-sepia", "素笺暖"], ["moon-gray", "月影灰"]] as const) {
         for (const appearance of ["light", "dark"] as const) {
             test(`${title} ${appearance}：欢迎页、活动栏、侧栏、正文的文字不低于 4.5，没有场景`, async ({page}) => {
                 await writeFile(join(projectDir, "notes/contrast.md"), DOCUMENT);

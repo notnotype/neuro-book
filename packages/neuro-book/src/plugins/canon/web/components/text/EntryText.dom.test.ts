@@ -129,6 +129,9 @@ describe("EntryText", () => {
         // 记下的那一处还在（宿主还没清）时，点页面外：只收起。
         const kept = open(place);
         await vi.waitFor(() => expect(popover()).not.toBeNull());
+        // 原语在浮层挂上之后用零延迟的定时器才装“点到外面”的监听：等同样的一个定时器再点。
+        await flushPromises();
+        await new Promise((resolve) => setTimeout(resolve, 0));
         outside.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true}));
         await vi.waitFor(() => expect(popover()).toBeNull());
         expect(kept.emitted("close")).toBeUndefined();

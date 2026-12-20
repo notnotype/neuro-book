@@ -1,9 +1,13 @@
 <script setup lang="ts">
 /** 状态栏（同名 .md）：项目名、布局记录的问题与面板显隐按钮；只发事件，不执行命令。 */
 import {Button} from "@notnotype/nb-ui/components";
+import {useText} from "@notnotype/nb-ui/text-port";
 import {computed} from "vue";
+import type {StorageFailure} from "nbook/shared/storage";
+import {codeText} from "nbook/web/failure-text";
 
 import {useWorkbenchText} from "../text";
+import {workbenchText} from "../../shared/text";
 import type {WorkbenchTextKey} from "../../shared/text";
 import type {StripEntry} from "../items/registry";
 import WorkbenchItemStrip from "./WorkbenchItemStrip.vue";
@@ -39,9 +43,10 @@ const leftItems = computed(() => props.items.filter((item) => item.alignment ===
 const rightItems = computed(() => props.items.filter((item) => item.alignment === "right"));
 
 const text = useWorkbenchText();
+const port = useText();
 
-/** 常见失败码的可读原因（目录里 `statusBar.reasons` 下的键）；不认识的码原样显示。 */
-const REASON_KEYS: Readonly<Record<string, WorkbenchTextKey>> = {
+/** 布局没读出或没保存的原因：存储的失败码、记录的状态，与布局自己的写入门禁（`save-gate`）。 */
+const REASON_KEYS = {
     "unavailable": "statusBar.reasons.unavailable",
     "conflict": "statusBar.reasons.conflict",
     "unknown-outcome": "statusBar.reasons.unknown-outcome",
@@ -49,9 +54,20 @@ const REASON_KEYS: Readonly<Record<string, WorkbenchTextKey>> = {
     "corrupt": "statusBar.reasons.corrupt",
     "unsupported-version": "statusBar.reasons.unsupported-version",
     "provider-stopped": "statusBar.reasons.provider-stopped",
-};
+    "invalid-value": "statusBar.reasons.invalid-value",
+    "too-large": "statusBar.reasons.too-large",
+    "protected": "statusBar.reasons.protected",
+    "originals-full": "statusBar.reasons.originals-full",
+    "definition-conflict": "statusBar.reasons.definition-conflict",
+    "no-client": "statusBar.reasons.no-client",
+    "no-project": "statusBar.reasons.no-project",
+    "invalid-resource": "statusBar.reasons.invalid-resource",
+    "denied": "statusBar.reasons.denied",
+    "busy": "statusBar.reasons.busy",
+    "save-gate": "statusBar.reasons.save-gate",
+} as const satisfies Readonly<Record<StorageFailure | "corrupt" | "unsupported-version" | "provider-stopped" | "save-gate", WorkbenchTextKey>>;
 
-const reason = (code: string): string => (Object.hasOwn(REASON_KEYS, code) ? text(REASON_KEYS[code]!) : code);
+const reason = (code: string): string => port.t(codeText(workbenchText, REASON_KEYS, code));
 
 const bellLabel = computed(() => (props.unreadNotifications > 0 ? text("statusBar.notificationsUnread", {count: props.unreadNotifications}) : text("statusBar.notifications")));
 
@@ -75,9 +91,9 @@ const problemText = computed(() => {
                     <Button size="sm" variant="ghost" focus-ring="inset" class="workbench-status-bar__button" @click="emit('discard', shown.record)">{{ text('statusBar.discard') }}</Button>
                 </template>
             </template>
-            <WorkbenchItemStrip :entries="leftItems" :item-height="20" align="start" @run="(id) => emit('run-item', id)" />
+            <WorkbenchItemStrip :entries="leftItems" :item-height="24" align="start" @run="(id) => emit('run-item', id)" />
         </div>
-        <WorkbenchItemStrip :entries="rightItems" :item-height="20" align="end" @run="(id) => emit('run-item', id)" />
+        <WorkbenchItemStrip :entries="rightItems" :item-height="24" align="end" @run="(id) => emit('run-item', id)" />
         <div class="workbench-status-bar__right">
             <Button
                 size="sm"
@@ -113,15 +129,15 @@ const problemText = computed(() => {
     align-items: center;
     gap: var(--space-2);
     width: 100%;
-    height: 22px;
+    height: 28px;
     min-width: 0;
-    padding-inline: var(--space-3) var(--space-1);
+    padding-inline: var(--space-6) var(--space-4);
     overflow: hidden;
     /* 同标题栏：卡片外壳里落在窗体底上、不画顶线（ui/workbench-shell.md 输出 38）。 */
     background: var(--shell-chrome-surface, var(--bg-panel));
     border-top: var(--border-w) solid var(--shell-chrome-line, var(--divider));
-    color: var(--text-secondary);
-    font-size: var(--text-2xs);
+    color: var(--shell-chrome-text, var(--text-secondary));
+    font-size: var(--text-xs);
     line-height: 1;
     user-select: none;
 }
@@ -161,7 +177,7 @@ const problemText = computed(() => {
     margin-inline-start: auto;
 }
 
-/* 铃铛（docs/specs/workbench/notifications.md 输出 17）：图标 12px，不变色；有没看过的通知时右上角一个强调色的点，外圈用状态栏的底色把它和铃铛分开。 */
+/* 铃铛（docs/specs/workbench/notifications.md 输出 17）：图标 14px，不变色；有没看过的通知时右上角一个强调色的点，外圈用状态栏的底色把它和铃铛分开。 */
 .workbench-status-bar__bell {
     position: relative;
     display: block;
@@ -169,8 +185,8 @@ const problemText = computed(() => {
 
 .workbench-status-bar__icon {
     display: block;
-    width: 12px;
-    height: 12px;
+    width: 14px;
+    height: 14px;
 }
 
 .workbench-status-bar__dot {
@@ -181,13 +197,14 @@ const problemText = computed(() => {
     height: 6px;
     border-radius: 999px;
     background: var(--accent-main);
-    box-shadow: 0 0 0 1.5px var(--shell-chrome-surface, var(--bg-panel));
+    box-shadow: 0 0 0 1.5px var(--shell-ground, var(--bg-panel));
 }
 
-/* 状态栏只有 22px：按钮压到条内高度，字号随状态栏。 */
+/* 按钮压到条内高度，字号与颜色随状态栏。 */
 .workbench-status-bar__button {
-    height: 20px;
-    padding-inline: var(--space-1);
+    height: 24px;
+    padding-inline: var(--space-2);
+    color: inherit;
     font-size: inherit;
 }
 </style>

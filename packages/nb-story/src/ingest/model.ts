@@ -15,6 +15,8 @@
 
 import OpenAI from "openai";
 
+import {problem, ProblemError, type Problem} from "../contract/problems";
+
 /** 抽取的固定推理档：写时间点和段落块用最低档，其余步骤用中档。 */
 export type IngestEffort = "minimal" | "medium";
 
@@ -48,14 +50,18 @@ export interface Attempt {
     error: ModelError | null;
 }
 
-export class ModelError extends Error {
+/**
+ * 一次请求失败。`message` 是服务的原话或英文诊断（改发推理档要读它，所以不加类别前缀）；给用户的文字用 `failureText` 取，
+ * 缺省按 `kind` 写一句、原话放在括号里，另有专门说法的（没有密钥、请求太大）由构造处给。
+ */
+export class ModelError extends ProblemError<"model_failed"> {
     readonly kind: ErrorKind;
     readonly status: number | null;
     /** 服务用 `Retry-After` 要求的等待（毫秒，已限在 `MAX_RETRY_AFTER_MS` 内）；没给或格式不认识为 null。 */
     readonly retryAfterMs: number | null;
 
-    constructor(kind: ErrorKind, status: number | null, message: string, retryAfterMs: number | null = null) {
-        super(message);
+    constructor(kind: ErrorKind, status: number | null, failure: string | Problem<"model_failed">, retryAfterMs: number | null = null) {
+        super(typeof failure === "string" ? problem("model-failed", {kind, detail: failure}) : failure);
         this.name = "ModelError";
         this.kind = kind;
         this.status = status;
@@ -66,7 +72,7 @@ export class ModelError extends Error {
 /** 调用方中止（停止抽取）。 */
 export class ModelAborted extends Error {
     constructor() {
-        super("模型请求被中止");
+        super("The model request was aborted");
         this.name = "ModelAborted";
     }
 }
@@ -211,8 +217,8 @@ function redactingLogger(apiKey: string) {
 /** 把服务的错误归成 Spec 的 `kind`（与 nb-harness 的归类同口径）；错误文字里回显的密钥遮盖掉。 */
 function classify(error: unknown, apiKey: string): ModelError {
     const redact = (text: string) => redactKey(text, apiKey);
-    if (error instanceof OpenAI.APIConnectionTimeoutError) return new ModelError("network", null, "请求超时");
-    if (error instanceof OpenAI.APIConnectionError) return new ModelError("network", null, redact(`连接失败：${error.message}`));
+    if (error instanceof OpenAI.APIConnectionTimeoutError) return new ModelError("network", null, problem("model-timeout"));
+    if (error instanceof OpenAI.APIConnectionError) return new ModelError("network", null, problem("model-connection-failed", {detail: redact(error.message)}));
     if (error instanceof OpenAI.APIError) {
         const status = typeof error.status === "number" ? error.status : null;
         // 没有状态码：请求已经成功、错误是流到一半服务发来的错误事件（例如 luna 渠道的 upstream_error）。这是渠道侧
@@ -226,7 +232,7 @@ function classify(error: unknown, apiKey: string): ModelError {
         if (code === "context_length_exceeded") return new ModelError("context_overflow", status, message);
         // 网关嫌请求太大（docs/specs/story/ingest.md F4）。抽取的请求随书变长，长书后面的章会撞上网关的上限；拆成几条消息
         // 也没用，w00024 t36 实测这个上限是按整个请求算的。只能换网关，所以说明里直接告诉用户。
-        if (status === 413) return new ModelError("provider", status, `网关拒绝了这次请求：请求太大（413）。网关对单次请求的大小有上限，书越往后请求越大；换一个上限更大的网关（nbstory config set ingest.model …）后再接着抽。网关的原话：${message}`);
+        if (status === 413) return new ModelError("provider", status, problem("model-request-too-large", {detail: message}));
         if (status !== null && (NETWORK_STATUSES.has(status) || status >= 500)) return new ModelError("network", status, message);
         return new ModelError("provider", status, message);
     }
@@ -260,7 +266,7 @@ function parseJsonObject(text: string): unknown {
 
 /** 一次逻辑请求：按延迟表重发渠道失败，返回最终的回复；不可重试或重试用完时抛 `ModelError`，被中止时抛 `ModelAborted`。 */
 export async function callModel(endpoint: ModelEndpoint, options: CallOptions): Promise<ModelReply> {
-    if (endpoint.apiKey === "") throw new ModelError("auth", null, `模型的密钥环境变量${endpoint.apiKeyEnv === undefined ? "" : ` ${endpoint.apiKeyEnv} `}没有设置（nbstory 只认启动时的环境变量，不读家目录的 .env）`);
+    if (endpoint.apiKey === "") throw new ModelError("auth", null, problem("model-key-missing", {variable: endpoint.apiKeyEnv ?? null}));
     const client = new OpenAI({
         apiKey: endpoint.apiKey,
         baseURL: endpoint.baseUrl,
@@ -383,14 +389,14 @@ async function attemptOnce(client: OpenAI, endpoint: ModelEndpoint, options: Cal
     };
     if (abortedBy === "stop") {
         usage.complete = false;
-        record(new ModelError("local", null, "被中止"));
+        record(new ModelError("local", null, problem("model-aborted")));
         throw new ModelAborted();
     }
-    if (abortedBy === "runaway") return fail(new ModelError("network", null, `模型跑飞：写了 ${text.length - trailingWhitespace} 个字之后只输出空白`));
-    if (abortedBy === "timeout") return fail(new ModelError("network", null, `一次请求超过 ${Math.round((options.timeoutMs ?? ATTEMPT_TIMEOUT_MS) / 1000)} 秒没有结束`));
+    if (abortedBy === "runaway") return fail(new ModelError("network", null, problem("model-runaway", {characters: text.length - trailingWhitespace})));
+    if (abortedBy === "timeout") return fail(new ModelError("network", null, problem("model-attempt-too-long", {seconds: Math.round((options.timeoutMs ?? ATTEMPT_TIMEOUT_MS) / 1000)})));
     if (failure !== null) {
         // 读流时连接断了（Bun 直接从响应体抛出，SDK 不包装）：按网络失败重发，不看错误文字。
-        if (streaming && !(failure instanceof OpenAI.APIError)) return fail(new ModelError("network", null, redactKey(`读回复的流时连接断了：${failure instanceof Error ? failure.message : String(failure)}`, endpoint.apiKey)));
+        if (streaming && !(failure instanceof OpenAI.APIError)) return fail(new ModelError("network", null, problem("model-stream-broken", {detail: redactKey(failure instanceof Error ? failure.message : String(failure), endpoint.apiKey)})));
         const error = classify(failure, endpoint.apiKey);
         // 服务在读请求之前就明确拒绝（401、403 认证失败，429 限流）：请求没有被受理，用量确定是 0，不让汇总标成不完整。
         // 5xx、408、网关故障不算：网关报错时上游可能已经生成并计费，状态码证明不了没花钱。
@@ -401,7 +407,7 @@ async function attemptOnce(client: OpenAI, endpoint: ModelEndpoint, options: Cal
         }
         return fail(error);
     }
-    if (finishReason === null) return fail(new ModelError("network", null, "回复的流没有结束原因就断了"));
+    if (finishReason === null) return fail(new ModelError("network", null, problem("model-stream-unfinished")));
     record(null);
     return {ok: true, reply: {text, finishReason, json: parseJsonObject(text)}};
 }

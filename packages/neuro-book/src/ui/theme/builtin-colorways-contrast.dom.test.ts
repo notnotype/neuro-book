@@ -6,15 +6,23 @@ import {describe, expect, it} from "vitest";
 import macosTheme from "@notnotype/nb-ui/themes/macos";
 import nbookTheme from "@notnotype/nb-ui/themes/nbook";
 
+import {BUILTIN_THEME_CONTRIBUTIONS} from "nbook/plugins/workbench/shared/themes";
+
 import {composite, contrast, parseColor} from "./color";
 import type {Rgba} from "./color";
 import {checkContrast} from "./contrast-checks";
 
-// 用主题编辑器同一段计算，内置配色和用户自己的配色按同一把尺子量。
-const BUILTIN = [
-    ...Object.entries(nbookTheme.colorways ?? {}),
-    ...Object.entries(macosTheme.colorways ?? {}),
-] as ReadonlyArray<readonly [string, Readonly<Record<string, string | undefined>>]>;
+type Colors = Readonly<Record<string, string | undefined>>;
+const PACKS: Readonly<Record<string, Readonly<Record<string, Colors>>>> = {nbook: nbookTheme.colorways ?? {}, macos: macosTheme.colorways ?? {}};
+
+// 用主题编辑器同一段计算，内置配色和用户自己的配色按同一把尺子量。主题包自带的与工作台声明的（声明里没写的取主题包缺省的，同 `productTheme`）都量。
+const BUILTIN: ReadonlyArray<readonly [string, Colors]> = [
+    ...Object.values(PACKS).flatMap((colorways) => Object.entries(colorways)),
+    ...BUILTIN_THEME_CONTRIBUTIONS.flatMap(({id, declaration}) => (["light", "dark"] as const).flatMap((appearance): Array<readonly [string, Colors]> => {
+        const look: {readonly colors?: Colors} = declaration[appearance];
+        return look.colors === undefined ? [] : [[`${id} ${appearance}`, {...PACKS[declaration.base]?.[`${declaration.base}-${appearance}`], ...look.colors}]];
+    })),
+];
 
 const solid = (colors: Readonly<Record<string, string | undefined>>, name: string): Rgba => {
     const value = colors[name];
@@ -24,8 +32,11 @@ const solid = (colors: Readonly<Record<string, string | undefined>>, name: strin
 };
 
 describe("内置配色的对比度", () => {
-    it("四种内置组合都在", () => {
-        expect(BUILTIN.map(([id]) => id).sort()).toEqual(["macos-dark", "macos-light", "nbook-dark", "nbook-light"]);
+    it("主题包自带的四种与工作台声明的每一套都在", () => {
+        expect(BUILTIN.map(([id]) => id).sort()).toEqual([
+            "eye-green dark", "eye-green light", "eye-sepia dark", "eye-sepia light", "macos-dark", "macos-light", "moon-gray dark", "moon-gray light",
+            "nbook dark", "nbook light", "nbook-dark", "nbook-light", "xiang dark", "xiang light",
+        ]);
     });
 
     for (const [id, colors] of BUILTIN) {

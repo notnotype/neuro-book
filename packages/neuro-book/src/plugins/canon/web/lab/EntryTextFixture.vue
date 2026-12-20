@@ -85,7 +85,7 @@ const layoutProps = computed(() => (mode.value === null ? {} : {tags: tags.value
 </script>
 
 <template>
-    <div class="w-full">
+    <div class="w-full px-3">
         <EntryText data-lab-subject class="w-full" v-bind="{...subject.bindings.value, ...layoutProps}">
             <template #origin="{address}"><p class="text-[length:var(--text-sm)] text-[var(--text-muted)]">（{{ address.path }} 的来历由 OriginList 画，见它的场景）</p></template>
         </EntryText>

@@ -13,6 +13,8 @@ import {dirname} from "node:path";
 
 import {describe, errno, replaceLocked} from "@notnotype/nb-file-lock";
 
+import type {LayerTextProblem} from "../shared/layers";
+
 export {errno} from "@notnotype/nb-file-lock";
 
 export type LayerTarget =
@@ -49,7 +51,7 @@ export async function readLayerFile(path: string): Promise<ReadLayer> {
         return {ok: true, text: bytes.toString("utf8"), bytes, exists: true};
     } catch (error) {
         if (errno(error) === "ENOENT" || errno(error) === "ENOTDIR") return {ok: true, text: "", bytes: new Uint8Array(), exists: false};
-        return {ok: false, detail: `无法读取：${describe(error)}`};
+        return {ok: false, detail: `Cannot read the file: ${describe(error)}`};
     }
 }
 
@@ -59,7 +61,7 @@ export async function readLayerFile(path: string): Promise<ReadLayer> {
  */
 export type Transform = (current: string, bytes: Uint8Array) => {readonly ok: true; readonly text: string} | TransformFailure;
 
-export type TransformFailure = {readonly ok: false; readonly code: string; readonly detail: string; readonly position?: {readonly line: number; readonly column: number}};
+export type TransformFailure = {readonly ok: false; readonly code: string; readonly detail: string; readonly problem?: LayerTextProblem; readonly position?: {readonly line: number; readonly column: number}};
 
 export type WriteLayer = {readonly ok: true; readonly text: string} | TransformFailure;
 
@@ -73,9 +75,9 @@ export async function writeLayerFile(path: string, transform: Transform, report:
     try {
         target = await resolveTarget(path);
     } catch (error) {
-        return failed(`无法解析配置文件的位置：${describe(error)}`);
+        return failed(`Cannot resolve the settings file: ${describe(error)}`);
     }
-    if (target.kind === "dangling") return failed(`${path} 是符号链接，目标不存在；不替换这个链接`);
+    if (target.kind === "dangling") return failed(`${path} is a symbolic link to a missing target; the link is not replaced`);
     const file = target.target;
     // 不持锁的预读：新文本与当前相同时，这次写入在“读到的那一刻”已经完成，不必取锁。
     const unlocked = await readLayerFile(file);
@@ -87,7 +89,7 @@ export async function writeLayerFile(path: string, transform: Transform, report:
     try {
         await mkdir(dirname(file), {recursive: true});
     } catch (error) {
-        return failed(`无法创建目录：${describe(error)}`);
+        return failed(`Cannot create the directory: ${describe(error)}`);
     }
     const replaced = await replaceLocked<WriteLayer, string>(file, {
         lockPath: `${file}.lock`,

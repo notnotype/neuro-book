@@ -7,7 +7,7 @@ import {onScopeDispose, ref, shallowRef, watch, type Ref, type ShallowRef} from 
 
 import type {PositionInput, StoryMethod, StoryParams, StoryResult} from "../../contract/contract";
 import {useBook} from "./book";
-import {StoryCallError, useStoryClient} from "./client";
+import {pageError, StoryCallError, useStoryClient} from "./client";
 
 type Params<M extends StoryMethod> = Omit<StoryParams<M>, "book">;
 
@@ -93,7 +93,7 @@ export function useStoryQuery<M extends StoryMethod>(method: M, params: () => No
             if (current.signal.aborted) return;
             if (!(caught instanceof StoryCallError)) {
                 console.error({method, error: caught}, "查询出错");
-                error.value = new StoryCallError("internal", "请求没有完成");
+                error.value = pageError(caught);
             } else {
                 error.value = caught;
             }
@@ -178,7 +178,7 @@ export function usePagedQuery<M extends PagedMethod>(method: M, params: () => No
                 void book.refresh();
                 return;
             }
-            error.value = caught instanceof StoryCallError ? caught : new StoryCallError("internal", "请求没有完成");
+            error.value = caught instanceof StoryCallError ? caught : pageError(caught);
             if (!(caught instanceof StoryCallError)) console.error({method, error: caught}, "查询出错");
         } finally {
             if (controller === signalOwner) loading.value = false;

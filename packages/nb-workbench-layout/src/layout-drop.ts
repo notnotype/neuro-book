@@ -16,8 +16,11 @@ import type {LayoutProjectionOptions} from "./layout-project";
 export const LAYOUT_EDGE_RATIO = 0.28;
 /** 整个浮动窗拖动时的窄带：只有贴着边才停靠，经过中央继续浮着（提案第 3 节）。 */
 export const LAYOUT_FLOAT_EDGE_RATIO = 0.14;
-/** 指针离一块这么近时算这一块：卡片之间的缝与分隔线都不超过这么宽。条与标题栏经 `excluded` 排除，不靠这个数。 */
-const SEAM_PX = 4;
+/**
+ * 指针离一块这么近时算这一块：不能小于两张卡片之间的距离（工作台是 8px 的缝加两侧各 1px 的软边），否则一侧不接收时缝里有一段是死区。
+ * 条与标题栏经 `excluded` 排除，不靠这个数。
+ */
+const SEAM_PX = 10;
 /** 指针离缝的中线这么近时是这条缝（输出 25）。我们的缝只有 1px，要有一条带子才指得中。 */
 export const LAYOUT_SEAM_HIT_PX = 6;
 

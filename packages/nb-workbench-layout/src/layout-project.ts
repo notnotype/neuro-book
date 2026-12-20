@@ -36,8 +36,8 @@ export interface LayoutProjectionOptions {
     constraints(id: string, panel: PanelRecord): PanelConstraints;
     /** 条的厚度。 */
     barThickness(bar: LayoutBar): number;
-    /** 面板头高度：纵向分支里收起的面板占这么高，横向分支里收起是 0。 */
-    readonly headHeight: number;
+    /** 面板头高度：纵向分支里收起的面板占这么高，横向分支里收起是 0。各块不一样高时给函数。 */
+    readonly headHeight: number | ((panel: string) => number);
     readonly collapseThreshold: number;
     /** 普通缝的主轴占用。条两侧恒为 0。 */
     readonly sashSize: number;
@@ -134,6 +134,7 @@ export function regionOfStripLeaf(id: string): PanelName | null {
  */
 function assignByParent(doc: LayoutDoc, node: GridNodeInput<string>, options: LayoutProjectionOptions, regionAnchors: ReadonlyMap<string, string>, fillers: Set<string>, region: PanelName | null = null): void {
     if (node.kind === "leaf") return;
+    const headHeightOf = (id: string): number => (typeof options.headHeight === "number" ? options.headHeight : options.headHeight(id));
     // 收起策略里没有恢复尺寸：Enter 与改了收起记录再呈现（按钮、命令）一样，都回到意图（输出 12；`ui/nested-grid` 输出 166）。
     const collapseOf = (collapsed: boolean, collapsedSize: number): SashCollapseState => ({
         collapsed,
@@ -173,12 +174,12 @@ function assignByParent(doc: LayoutDoc, node: GridNodeInput<string>, options: La
         if (region !== null && (REGION_ORIENTATION[region] !== "vertical" || node.orientation !== "vertical")) continue;
         if (child === filler) {
             // 视图声明的最大高度也不算：它要吸收这一列剩下的全部，不然下面又留空（它是收起的，内容不显示）。
-            child.minimumSize = {width: child.minimumSize?.width ?? 0, height: options.headHeight};
+            child.minimumSize = {width: child.minimumSize?.width ?? 0, height: headHeightOf(child.id)};
             child.maximumSize = {width: child.maximumSize?.width ?? GRID_UNBOUNDED, height: GRID_UNBOUNDED};
             fillers.add(child.id);
             continue;
         }
-        child.collapse = collapseOf(isSectionCollapsed(doc, child.id), node.orientation === "vertical" ? options.headHeight : 0);
+        child.collapse = collapseOf(isSectionCollapsed(doc, child.id), node.orientation === "vertical" ? headHeightOf(child.id) : 0);
     }
 }
 

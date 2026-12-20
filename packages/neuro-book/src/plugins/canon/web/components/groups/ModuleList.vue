@@ -260,7 +260,9 @@ const menu = [{id: "edit", label: text("moduleList.edit")}, {id: "remove", label
 .module-list__tag {
     color: var(--text-secondary);
 }
+/* 备注只占剩下的宽：按自己的长度参与收缩的话，长备注会把行尾的数量与“更多”一起挤小、挤出行外。 */
 .module-list__inline-note {
+    flex: 1 1 0;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;

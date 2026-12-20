@@ -9,6 +9,7 @@ import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it, vi} from "vitest";
 
 import type {DirectoryEntry, Listing} from "nbook/plugins/files/shared/contracts";
+import {filesCatalogs} from "nbook/plugins/files/web/text";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import type {Availability, Dialog, OperationReport, Unknown} from "../controller";
@@ -36,7 +37,7 @@ const rows = (creating: {parent: string; entry: "file" | "directory"; before: st
 const ALL: Availability = {create: true, rename: true, delete: true, createContent: true, convert: true, display: true, include: true, drop: true, moveUp: true, moveDown: false, copy: true, cut: true, paste: false};
 
 /** 中文界面的翻译端口：菜单项文字（`menuEntries`）与组件注入共用。 */
-const port = testTextPort("zh-CN", {"nbook.explorer": explorerCatalogs});
+const port = testTextPort("zh-CN", {"nbook.explorer": explorerCatalogs, "nbook.files": filesCatalogs});
 
 const mounted: Array<{unmount(): void}> = [];
 afterEach(() => {

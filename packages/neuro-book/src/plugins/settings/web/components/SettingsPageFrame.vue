@@ -1,9 +1,12 @@
 <script setup lang="ts">
 /** page 分区的可见形态（同名 .md）：交付状态、加载、两种失败与错误边界；加载与代际由窗口模型决定。 */
+import {describeDiagnosticError} from "@notnotype/nb-runtime/diagnostics";
 import {Button, Spinner} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, defineComponent, onErrorCaptured} from "vue";
 import type {Component, PropType} from "vue";
+
+import FailureDetail from "nbook/ui/failure/FailureDetail.vue";
 
 import {settingsText} from "../../shared/text";
 import type {SettingsTextKey} from "../../shared/text";
@@ -30,9 +33,9 @@ const emit = defineEmits<{
     (event: "render-error", generation: number, message: string): void;
 }>();
 
-/** 加载与失败的说明在 `nbook.settings` 的目录里，经宿主注入的翻译端口翻译；`reason` 是失败那一刻的原因（服务端或插件给的原文）。 */
+/** 加载与失败的说明在 `nbook.settings` 的目录里，经宿主注入的翻译端口翻译；诊断原文只进“详情”。 */
 const port = useText();
-const text = (key: SettingsTextKey, reason = ""): string => port.t(settingsText(key, {reason}));
+const text = (key: SettingsTextKey): string => port.t(settingsText(key));
 
 const state = computed(() => (props.delivery.kind === "available" ? props.status : props.delivery.kind));
 const loading = computed(() => props.delivery.kind === "declared" || (props.delivery.kind === "available" && (props.status === "waiting" || props.status === "loading")));
@@ -44,7 +47,7 @@ const ErrorBoundary = defineComponent({
     props: {generation: {type: Number, required: true}, onFailed: {type: Function as PropType<(generation: number, message: string) => void>, required: true}},
     setup(boundaryProps, {slots}) {
         onErrorCaptured((error) => {
-            boundaryProps.onFailed(boundaryProps.generation, error instanceof Error ? error.message : String(error));
+            boundaryProps.onFailed(boundaryProps.generation, describeDiagnosticError(error));
             return false;
         });
         return () => slots.default?.();
@@ -66,20 +69,29 @@ function reportRenderError(generation: number, message: string): void {
             <span>{{ text(delivery.kind === 'declared' ? 'pageFrame.declared' : 'pageFrame.loading') }}</span>
         </div>
         <div v-else-if="failed" class="settings-page-frame__notice" role="alert">
-            <template v-if="delivery.kind === 'entry-blocked'">{{ text('pageFrame.blocked', delivery.reason) }}</template>
+            <template v-if="delivery.kind === 'entry-blocked'">{{ port.t(settingsText('pageFrame.blocked', {reason: port.t(delivery.reason)})) }}</template>
             <template v-else-if="delivery.kind === 'entry-failed'">
-                <span>{{ text('pageFrame.failed', delivery.reason) }}</span>
+                <span>{{ text('pageFrame.failed') }}</span>
                 <Button size="sm" variant="secondary" :disabled="busy" data-settings-page-retry-entry @click="emit('retry-entry')">{{ text('pageFrame.retry') }}</Button>
+                <FailureDetail :detail="delivery.detail" />
             </template>
-            <template v-else-if="delivery.kind === 'entry-stopped'">{{ text('pageFrame.stopped', delivery.reason) }}</template>
-            <template v-else-if="delivery.kind === 'entry-not-activatable'">{{ text('pageFrame.notActivatable', delivery.reason) }}</template>
+            <template v-else-if="delivery.kind === 'entry-stopped'">
+                <span>{{ text('pageFrame.stopped') }}</span>
+                <FailureDetail :detail="delivery.reason" />
+            </template>
+            <template v-else-if="delivery.kind === 'entry-not-activatable'">
+                <span>{{ text('pageFrame.notActivatable') }}</span>
+                <FailureDetail :detail="delivery.detail" />
+            </template>
             <template v-else-if="status === 'load-failed'">
-                <span>{{ text('pageFrame.loadFailed', error ?? "") }}</span>
+                <span>{{ text('pageFrame.loadFailed') }}</span>
                 <Button size="sm" variant="secondary" :disabled="busy" data-settings-page-reload @click="emit('reload')">{{ text('pageFrame.reload') }}</Button>
+                <FailureDetail :detail="error" />
             </template>
             <template v-else>
-                <span>{{ text('pageFrame.renderFailed', error ?? "") }}</span>
+                <span>{{ text('pageFrame.renderFailed') }}</span>
                 <Button size="sm" variant="secondary" :disabled="busy" data-settings-page-retry-render @click="emit('retry-render')">{{ text('pageFrame.retry') }}</Button>
+                <FailureDetail :detail="error" />
             </template>
         </div>
     </div>

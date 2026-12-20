@@ -2,13 +2,15 @@
  * 问答 Agent 的工具在对话视图里的登记（docs/specs/story/viewer.md 的问答页）。查询都归 `explore`：一轮里连着的查询
  * 收成一行，短语按这一组的调用写；`answer` 是结果节点，画成答案卡片。参数名与 `src/qa/tools.ts` 登记的工具一致。
  *
- * 读原文超出章数上限时工具照常返回“没有读：……”（qa.md 输出 5），这一行写“已到章数上限，没读”，不算失败。
+ * 读原文超出章数上限时工具照常返回，结果的 `details.code` 是 `chapter_limit`（qa.md 输出 5），这一行写“已到章数上限，没读”，不算失败。
  *
  * 答案卡片组件由问答页传进来：这个文件保持纯 TS，单测不用编译 .vue。
  */
 
 import {argNumber, argString, type AgentViewContribution, type ToolCallView, type Text, type ToolRendererEntry} from "@notnotype/nb-agent-ui";
 import type {Component} from "vue";
+
+import {CHAPTER_LIMIT} from "../../contract/problems";
 
 function position(value: unknown): string {
     if (typeof value !== "object" || value === null) return "";
@@ -17,9 +19,18 @@ function position(value: unknown): string {
     return typeof paragraph === "number" ? `${chapter}.${paragraph}` : `第 ${chapter} 章`;
 }
 
-/** 读原文被章数上限挡下（工具结果以“没有读：”开头）。 */
+/** 只认旧日志：写下 `details.code` 之前的版本，到了章数上限的结果以这几个字开头。新的判断不要再看文字。 */
+const LEGACY_LIMIT_PREFIX = "没有读：";
+
+function codeOf(details: unknown): string | undefined {
+    return typeof details === "object" && details !== null && "code" in details && typeof details.code === "string" ? details.code : undefined;
+}
+
+/** 读原文被章数上限挡下。 */
 export function readRefused(call: ToolCallView): boolean {
-    return call.status === "success" && (call.result?.text.startsWith("没有读：") ?? false);
+    if (call.status !== "success" || call.result === undefined) return false;
+    const code = codeOf(call.result.details);
+    return code === undefined ? call.result.text.startsWith(LEGACY_LIMIT_PREFIX) : code === CHAPTER_LIMIT;
 }
 
 function readSummary(call: ToolCallView): string {

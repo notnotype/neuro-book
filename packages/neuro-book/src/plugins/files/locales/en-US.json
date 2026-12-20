@@ -1,0 +1,22 @@
+{
+    "failures": {
+        "invalid-address": "the address is not valid",
+        "unknown-scheme": "this kind of address is not available",
+        "root-gone": "its folder no longer exists",
+        "outside-root": "it is outside the folder that can be accessed",
+        "protected-path": "this location is protected",
+        "permission-denied": "permission denied",
+        "not-found": "not found",
+        "not-a-file": "it is not a file",
+        "not-a-directory": "it is not a folder",
+        "not-text": "it is not a text file",
+        "too-large": "it is too large",
+        "conflict": "one with the same name exists, or the content was changed elsewhere",
+        "into-itself": "it cannot be put inside itself",
+        "source-changed": "the source was replaced or moved; select it again",
+        "unsupported": "this is not supported here",
+        "invalid-order": "it cannot be placed there",
+        "busy": "another file operation is in progress; try again later",
+        "io-failed": "the file could not be read or written"
+    }
+}

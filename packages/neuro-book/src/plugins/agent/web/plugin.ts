@@ -247,7 +247,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             /** 菜单里勾选没写成功：与设置页同样交给通知（页面里走窗口的通知，这里没有窗口，直接发）。 */
             const reportStatusLineFailure = (result: SettingWriteResult): void => {
                 if (result.ok) return;
-                void notifications.notify({tone: "warning", title: agentText("statusLine.notSaved"), message: settingsFailureText(result.code, result.detail, text)});
+                void notifications.notify({tone: "warning", title: agentText("statusLine.notSaved"), message: settingsFailureText(result.code, text), detail: result.detail});
             };
             const openSettings = (target?: {readonly section: string; readonly layer?: "user" | "project"}): void => {
                 void (target === undefined ? commands.execute(OPEN_SETTINGS_COMMAND) : commands.execute(OPEN_SETTINGS_COMMAND, target)).then((result) => {

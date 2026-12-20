@@ -19,7 +19,7 @@ import {NO_INSTALLED_PLUGINS} from "nbook/plugin-platform/backend/startup";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import {STUDY_ICON_NAMES} from "nbook/plugins/theme-study/plugin";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 const PACKAGE_ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -69,6 +69,8 @@ async function withSession(settings: Readonly<Record<string, unknown>>, run: (se
 async function open(page: Page, session: Session): Promise<void> {
     await page.goto(session.url);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
+    // 作品缺省开在写作场景，那里没有菜单栏；主题编辑器从“视图”菜单打开。
+    await enterIdeMode(page);
 }
 
 const editor = (page: Page) => page.locator("[data-theme-editor]");
@@ -663,7 +665,10 @@ test("复制插件主题（库里已有主题时也能）；删除正在使用�
         await page.getByRole("option", {name: "macOS 副本 · 我的"}).click();
         await expect.poll(async () => (JSON.parse(await readFile(join(session.stateRoot, "settings.json"), "utf8")) as Record<string, string>)[THEME]).toMatch(/^user:/u);
         const chosen = (JSON.parse(await readFile(join(session.stateRoot, "settings.json"), "utf8")) as Record<string, string>)[THEME];
+        // 下拉收起的动画里 Escape 还归下拉（reka-ui 的 Select 退场时仍占着最上层）：收完再按，才轮到设置窗口。
+        await expect(page.getByRole("listbox")).toHaveCount(0);
         await page.keyboard.press("Escape");
+        await expect(page.locator("[data-settings-window]")).toHaveCount(0);
 
         // 快速双击“删除”不删：第二下来不及读到“确认删除”。
         await page.locator("[data-delete]").dblclick();
@@ -771,7 +776,7 @@ test("切主题或明暗时整页渐变；编辑器里改色、系统偏好减�
     });
 });
 
-test("设置窗口里有“主题”页：我的主题列在页上，两个按钮分别在页签与浮动窗口里打开编辑器，打开后编辑器不被设置窗口挡住", async ({page}) => {
+test("设置窗口里有“主题”页：我的主题列在页上，两个按钮分别在页签与浮动窗口里打开编辑器，编辑器不被设置窗口挡住：开页签时设置窗口关掉、焦点到编辑器", async ({page}) => {
     await withSession({[THEME]: "nbook", [APPEARANCE]: "light"}, async (session) => {
         await open(page, session);
         await openEditorTab(page);
@@ -779,23 +784,29 @@ test("设置窗口里有“主题”页：我的主题列在页上，两个按�
         await page.locator("[data-editor-tab-close]").last().click({force: true});
         await expect(editor(page)).toBeHidden();
 
-        await expect(async () => {
-            await page.keyboard.press("Control+,");
-            await expect(page.locator("[data-settings-nav-current]")).toBeFocused({timeout: 500});
-        }).toPass();
-        await page.locator("[data-settings-nav='nbook.workbench.themes']").click();
+        const openThemesPage = async (): Promise<void> => {
+            await expect(async () => {
+                await page.keyboard.press("Control+,");
+                await expect(page.locator("[data-settings-nav-current]")).toBeFocused({timeout: 500});
+            }).toPass();
+            await page.locator("[data-settings-nav='nbook.workbench.themes']").click();
+        };
+        await openThemesPage();
         // 两个按钮经 SettingsPageActions 放进窗口标题区，不在页面根里面。
         const entry = page.locator("[data-theme-settings-page]");
         await expect(entry.locator("[data-my-theme]")).toHaveCount(1);
-        await expect(entry.locator("[data-current-theme]")).toContainText("NeuroBook");
+        await expect(entry.locator("[data-current-theme]")).toContainText("米黄");
 
         await page.locator("[data-open-tab]").click();
         await expect(editor(page)).toBeVisible();
+        await expect(page.locator("[data-settings-window]")).toHaveCount(0);
+        await expect(editor(page)).toBeFocused();
         // 点得到才说明没被设置窗口盖住：Playwright 的点击会先核对命中的就是这个元素。
         await page.locator("[data-section-tab=colors]").click({timeout: 3000});
         await page.locator("[data-editor-tab-close]").last().click({force: true});
         await expect(editor(page)).toBeHidden();
 
+        await openThemesPage();
         await page.locator("[data-open-floating]").click();
         await expect(editor(page)).toBeVisible();
         await page.locator("[data-section-tab=colors]").click({timeout: 3000});
@@ -820,6 +831,8 @@ test("删掉最后一套我的主题：回到空状态，渐变被新的渐变�
         await page.locator("[data-settings-row=\"nbook.workbench/theme\"]").getByRole("combobox").click();
         await page.getByRole("option", {name: "新主题 · 我的"}).click();
         await expect.poll(async () => (JSON.parse(await readFile(join(session.stateRoot, "settings.json"), "utf8")) as Record<string, string>)[THEME]).toMatch(/^user:/u);
+        // 下拉收起的动画里 Escape 还归下拉（reka-ui 的 Select 退场时仍占着最上层）：收完再按，才轮到设置窗口。
+        await expect(page.getByRole("listbox")).toHaveCount(0);
         await page.keyboard.press("Escape");
 
         await expect(async () => {

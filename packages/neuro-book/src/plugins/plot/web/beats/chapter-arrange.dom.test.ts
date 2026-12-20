@@ -149,8 +149,22 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
                     data: {name: "星瑾", color: "amber", order: 2},
                 },
             },
+            {
+                ref: {kind: "record", id: "tmp:label1"},
+                after: {id: "tmp:label1", kind: RECORD_IDS.label, version: 1, data: {name: "旧宅疑云", color: "indigo", hidden: false}},
+            },
+            {
+                ref: {kind: "record", id: "tmp:label2"},
+                after: {id: "tmp:label2", kind: RECORD_IDS.label, version: 1, data: {name: "姐妹", color: "rose", hidden: false}},
+            },
+            {
+                ref: {kind: "record", id: "tmp:label3"},
+                after: {id: "tmp:label3", kind: RECORD_IDS.label, version: 1, data: {name: "作者自用", color: "teal", hidden: true}},
+            },
         ]);
         const pov1 = povIds["tmp:pov1"]!;
+        // 隐藏的标签排在最前：圆点与名字都要跳过它
+        const labels = [povIds["tmp:label3"]!, povIds["tmp:label1"]!, povIds["tmp:label2"]!];
 
         const ids = await publish(other.canon, [
             {
@@ -183,6 +197,7 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
                     text: "星瑾偷听门后脚步声",
                     booked: false,
                     causedBy: [{change: "tmp:b1"}],
+                    marks: [{kind: MARK_IDS.labels, version: 1, labels}],
                     told: [],
                 }),
             },
@@ -220,6 +235,12 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         await wrapper.find(`[data-ba-chapter-head="2"]`).trigger("click");
         const poolRow = wrapper.find(`[data-ba-pool-row="${b2}"]`);
         expect(poolRow.exists()).toBe(true);
+        // 圆点只有第一个标签的颜色，几个标签的名字都要能读到
+        expect(poolRow.text()).toContain("旧宅疑云、姐妹");
+        expect(poolRow.text()).not.toContain("作者自用");
+        const shownHue = store.beatState(MAIN_LINE)!.tags.find((t) => t.name === "旧宅疑云")!.hue;
+        expect(poolRow.find("[data-ba-pool-tag-dot]").exists()).toBe(true);
+        expect((poolRow.element as HTMLElement).style.getPropertyValue("--row-tag-hue")).toBe(shownHue);
         await poolRow.trigger("click");
         const quickTellBtn = wrapper.find(`[data-ba-pool-quick-tell="${b2}"]`);
         expect(quickTellBtn.exists()).toBe(true);
@@ -231,6 +252,9 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
             {timeoutMs: 10_000},
         );
         expect(store.shapeVersion.value).toBe(shapeBefore);
+        // 讲进章以后，讲述卡那一行的圆点同样跳过隐藏的标签
+        await waitUntil("讲述卡画出 b2", () => wrapper.find(`[data-ba-beat="${b2}"]`).exists(), {timeoutMs: 10_000});
+        expect((wrapper.find(`[data-ba-beat="${b2}"]`).element as HTMLElement).style.getPropertyValue("--row-tag-hue")).toBe(shownHue);
 
         // 2. 选中讲述行并点击顶栏「因果网」按钮：把当前选中拍传给因果网跳转
         const b1Row = wrapper.find(`[data-ba-beat="${b1}"]`);

@@ -217,7 +217,7 @@ export const nbAgentUiFixtures: LabFixture[] = [
     }),
     defineLabFixture<typeof AgentStatusBar>({component: "AgentStatusBar", scenes: agentStatusBarScenes, load: async () => (await import("./AgentStatusBarFixture.vue")).default}),
     defineSubjectFixture<typeof AgentWizard>({component: "AgentWizard", scenes: agentWizardScenes, subject: agentSubject("AgentWizard"), events: ["action"], class: "w-full"}),
-    defineSubjectFixture<typeof AgentDock>({component: "AgentDock", scenes: agentDockScenes, subject: agentSubject("AgentDock"), events: ["action"], class: "w-full"}),
+    defineSubjectFixture<typeof AgentDock>({component: "AgentDock", scenes: agentDockScenes, subject: agentSubject("AgentDock"), events: ["action"], frame: "flex w-full flex-col"}),
     defineSubjectFixture<typeof AgentSessionChildRows>({component: "AgentSessionChildRows", scenes: agentSessionChildRowsScenes, subject: agentSubject("AgentSessionChildRows"), events: ["select", "toggle"], class: "w-[320px]"}),
     defineSubjectFixture<typeof AgentWizardFrame>({component: "AgentWizardFrame", scenes: agentWizardFrameScenes, subject: agentSubject("AgentWizardFrame"), slotPresets: {default: () => "内容区", foot: () => "按钮"}, events: ["collapse"], class: "w-full"}),
     defineSubjectFixture<typeof AgentApprovalWizard>({component: "AgentApprovalWizard", scenes: agentApprovalWizardScenes, subject: agentSubject("AgentApprovalWizard"), events: ["update:state", "submit", "denyAll", "collapse"], class: "w-full"}),
@@ -233,7 +233,7 @@ export const nbAgentUiFixtures: LabFixture[] = [
         component: "AgentDeliveryNotice", noInput: "只有“重新发送”“移除”两个事件，没有数据 prop", scenes: agentDeliveryNoticeScenes,
         subject: agentSubject("AgentDeliveryNotice"), events: ["resend", "dismiss"],
     }),
-    defineSubjectFixture<typeof AgentStreamDivider>({component: "AgentStreamDivider", scenes: agentStreamDividerScenes, subject: agentSubject("AgentStreamDivider"), class: "w-[480px]"}),
+    defineSubjectFixture<typeof AgentStreamDivider>({component: "AgentStreamDivider", scenes: agentStreamDividerScenes, subject: agentSubject("AgentStreamDivider"), class: "w-[480px] max-w-full"}),
     defineSubjectFixture<typeof AgentRawView>({
         component: "AgentRawView", scenes: agentRawViewScenes, subject: agentSubject("AgentRawView"), events: ["action"], class: "w-full",
         runtimeProps: async () => {

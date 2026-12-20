@@ -4,13 +4,14 @@ import type {ModelConfig} from "@notnotype/nb-models/config";
 import {PROVIDER_ICON_FILES} from "nbook/ui/provider-icons";
 import type {ModelRow, SnapshotProvider} from "@notnotype/nb-models/contract";
 import {AlertDialog, Button, EmptyState, IconButton, Popover, Select, Tooltip} from "@notnotype/nb-ui/components";
+import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 
 import {CHECK_CONCURRENCY, CHECK_CONFIRM_ABOVE, detailText} from "../models-store";
 import type {ModelsFailure, ModelsRemote, ModelsStore} from "../models-store";
-import {failureReason, roleName, useModelsText} from "../text";
+import {failureDetail, failureReason, roleName, useModelsText} from "../text";
 import AddProviderDialog from "./AddProviderDialog.vue";
 import type {AddInput} from "./AddProviderDialog.vue";
 import AllModelsView from "./AllModelsView.vue";
@@ -41,6 +42,7 @@ const props = withDefaults(defineProps<{
 }>(), {focus: null, takeFocus: () => null});
 
 const text = useModelsText();
+const port = useText();
 const snapshot = props.store.snapshot;
 const providers = computed(() => snapshot.value?.providers ?? []);
 const roles = computed(() => snapshot.value?.roles ?? []);
@@ -85,7 +87,7 @@ const allRows = computed(() => {
     return {
         rows: Object.fromEntries(states.map(([id, state]) => [id, state.rows])),
         loading: new Set(states.filter(([, state]) => state.loading).map(([id]) => id)),
-        failures: Object.fromEntries(states.flatMap(([id, state]) => (state.failure === null ? [] : [[id, failureReason(text, state.failure)]]))),
+        failures: Object.fromEntries(states.flatMap(([id, state]) => (state.failure === null ? [] : [[id, failureReason(port, state.failure)]]))),
     };
 });
 const currentRows = computed(() => (current.value === null ? null : props.store.rowsOf(current.value.id)));
@@ -110,7 +112,7 @@ async function setIcon(provider: SnapshotProvider, icon: Parameters<ModelsRemote
     iconError.value = "";
     const result = await props.store.call("setIcon", {provider: provider.id, icon});
     iconBusy.value = false;
-    if (!result.ok) iconError.value = result.failure.code === "icon-rejected" ? text("header.icon.errors.rejected", {detail: detailText(result.failure.detail)}) : failureReason(text, result.failure);
+    if (!result.ok) iconError.value = result.failure.code === "icon-rejected" ? text("header.icon.errors.rejected", {detail: detailText(result.failure.detail)}) : failureReason(port, result.failure);
 }
 async function duplicateProvider(provider: SnapshotProvider): Promise<void> {
     duplicating.value = true;
@@ -138,7 +140,7 @@ async function duplicateProvider(provider: SnapshotProvider): Promise<void> {
 /** 写失败后详情里的输入框回到实际值（输出 15）：快照没变时它们自己看不出要回去，靠这个序号。 */
 const resetToken = ref(0);
 function report(subject: string, failure: ModelsFailure): void {
-    props.reportWriteFailure(subject, {reason: failureReason(text, failure), uncertain: failure.code === "unknown-outcome"});
+    props.reportWriteFailure(subject, {reason: failureReason(port, failure), ...failureDetail(failure), uncertain: failure.code === "unknown-outcome"});
     resetToken.value += 1;
 }
 const subjectOf = (provider: SnapshotProvider): string => text("subject.provider", {name: provider.name});
@@ -152,7 +154,7 @@ async function refreshSource(provider: SnapshotProvider): Promise<void> {
     const result = await props.store.call("refreshSource", {provider: provider.id});
     const next = new Map(sourceErrors.value);
     if (result.ok) next.delete(provider.id);
-    else next.set(provider.id, failureReason(text, result.failure));
+    else next.set(provider.id, failureReason(port, result.failure));
     sourceErrors.value = next;
 }
 
@@ -205,7 +207,7 @@ async function detectApi(provider: SnapshotProvider, model?: string): Promise<vo
     const result = await props.store.call("detectApi", {provider: provider.id, ...(model === undefined ? {} : {model})}, {signal: controller.signal});
     if (controller.signal.aborted) return;
     detectController = null;
-    detection.value = {provider: provider.id, state: result.ok ? {status: "done", detection: result.value} : {status: "failed", code: result.failure.code, reason: failureReason(text, result.failure)}};
+    detection.value = {provider: provider.id, state: result.ok ? {status: "done", detection: result.value} : {status: "failed", code: result.failure.code, reason: failureReason(port, result.failure)}};
 }
 async function adoptApi(provider: SnapshotProvider, api: NonNullable<ProviderPatch["api"]>, connection: string): Promise<void> {
     const result = await tracked(props.store.call("adoptApi", {provider: provider.id, api, connection}));
@@ -290,7 +292,7 @@ async function toggleModel(provider: SnapshotProvider, id: string, enabled: bool
 /** 这家最近一次“没检成”的原因（不是模型的检测失败）。 */
 function checkError(provider: SnapshotProvider): string {
     const failure = props.store.checkErrors.get(provider.id);
-    return failure === undefined ? "" : text("check.notRun", {reason: failureReason(text, failure)});
+    return failure === undefined ? "" : text("check.notRun", {reason: failureReason(port, failure)});
 }
 
 // ---- 添加服务商 ----
@@ -304,7 +306,7 @@ async function openAdd(): Promise<void> {
     adding.value = true;
     addError.value = "";
     await props.store.loadTemplates();
-    if (templates.value === null) addError.value = failureReason(text, {code: "unavailable", detail: ""});
+    if (templates.value === null) addError.value = failureReason(port, {code: "unavailable", detail: ""});
 }
 
 async function addProvider(input: AddInput): Promise<void> {
@@ -312,7 +314,7 @@ async function addProvider(input: AddInput): Promise<void> {
     const result = await props.store.call("addProvider", input);
     addBusy.value = false;
     if (!result.ok) {
-        addError.value = failureReason(text, result.failure);
+        addError.value = failureReason(port, result.failure);
         return;
     }
     adding.value = false;
@@ -366,7 +368,7 @@ async function saveModel(model: ModelConfig): Promise<void> {
     const result = await props.store.call("upsertModel", {provider: provider.id, model});
     editBusy.value = false;
     if (!result.ok) {
-        editError.value = failureReason(text, result.failure);
+        editError.value = failureReason(port, result.failure);
         return;
     }
     // 补窗口的保存让这一行不再缺窗口，要等行数据真的重读回来才成立：先记下要还焦点的行，由下面的 watch 等到再放。
@@ -429,7 +431,7 @@ async function loadCandidates(provider: SnapshotProvider): Promise<void> {
     const failure = props.store.rowsOf(provider.id, "listed").failure ?? props.store.rowsOf(provider.id, "available").failure;
     // “完成”只提交相对打开时的改动：以这次读到的列表为准（打开前刚拉过列表、选用数据还没换过来时，旧的缓存会少几行）。
     manageOpenedWith.value = props.store.rowsOf(provider.id, "listed").rows.map((model) => model.id);
-    if (failure !== null) manageError.value = failureReason(text, failure);
+    if (failure !== null) manageError.value = failureReason(port, failure);
     else candidates.value = [...props.store.rowsOf(provider.id, "listed").rows, ...props.store.rowsOf(provider.id, "available").rows].map((model) => ({id: model.id, name: model.name, vision: model.vision, reasoning: model.reasoning, incomplete: model.status === "incomplete", unknown: model.kind === "unknown"}));
 }
 
@@ -467,7 +469,7 @@ async function applyManage(provider: SnapshotProvider, change: {add: ModelCandid
     const result = await props.store.call("setModels", {provider: provider.id, add, remove: change.remove});
     manageBusy.value = false;
     if (!result.ok) {
-        manageError.value = failureReason(text, result.failure);
+        manageError.value = failureReason(port, result.failure);
         return;
     }
     managing.value = false;
@@ -628,7 +630,7 @@ function focusVisible(selectors: readonly string[]): void {
                         :provider="current"
                         :rows="currentRows?.rows ?? []"
                         :rows-loading="currentRows?.loading ?? false"
-                        :rows-failure="currentRows?.failure === null || currentRows === null ? '' : failureReason(text, currentRows.failure)"
+                        :rows-failure="currentRows?.failure === null || currentRows === null ? '' : failureReason(port, currentRows.failure)"
                         :template="currentTemplate"
                         @reload-rows="store.loadRows(current!.id)"
                         :checks="store.checks"

@@ -211,7 +211,7 @@ test.describe("产品页", () => {
         const explorer = await sectionOf(page, EXPLORER);
         const expanded = (await box(page, explorer)).height;
         await fold(page, EXPLORER).click();
-        await expect.poll(async () => (await box(page, explorer)).height).toBe(32);
+        await expect.poll(async () => (await box(page, explorer)).height).toBe(46);
         // 先等收起写进记录，再展开，最后等展开也写进去：下面读到的修订号才是这两次写入之后的，不会被迟到的写入抬高。
         await expect.poll(async () => (await saved(page))?.doc.panels[explorer]?.collapsed).toBe(true);
         await fold(page, EXPLORER).click();
@@ -250,14 +250,14 @@ test.describe("产品页", () => {
         await frame(page, EXPLORER, "toggle-panel-maximized").click();
         await unparked(page, '[data-content="editor:g0"]');
         await fold(page, EXPLORER).click();
-        await expect.poll(async () => (await box(page, explorer)).height).toBe(32);
+        await expect.poll(async () => (await box(page, explorer)).height).toBe(46);
 
         // 分节收成标题行时隐藏区域，再显示：区域回来，分节的收起不动（输出 11 的表）。
         await regionToggle(page, "sidebar").click();
         await shrunk(page, explorer);
         await expect.poll(async () => (await saved(page))?.doc.panels.sidebar?.hidden).toBe(true);
         await regionToggle(page, "sidebar").click();
-        await expect.poll(async () => (await box(page, explorer)).height).toBe(32);
+        await expect.poll(async () => (await box(page, explorer)).height).toBe(46);
         await fold(page, EXPLORER).click();
         await expect.poll(async () => (await box(page, explorer)).height).toBe(expanded);
 
@@ -378,7 +378,7 @@ test.describe("产品页", () => {
             await page.mouse.move(start.x + dx, start.y, {steps: 5});
             await page.mouse.up();
         };
-        // 默认侧栏 340（叶宽，卡片在留白里），上限 560。一次手势落账一次：修订号前进一次保存的步数。
+        // 默认侧栏 275（叶宽，卡片在留白里），上限 560。一次手势落账一次：修订号前进一次保存的步数。
         let before = revisions();
         await drag(400);
         await expect.poll(async () => (await box(page, side)).width).toBe(560);
@@ -456,7 +456,7 @@ test.describe("产品页", () => {
         await expect(content(page, "nbook.explorer")).toHaveCount(1);
         await expect(page.locator('[data-titlebar-layout="sidebar"]')).toHaveAttribute("aria-pressed", "false");
         await page.locator('[data-titlebar-layout="sidebar"]').click();
-        await expect.poll(async () => (await box(page, side)).width).toBe(340);
+        await expect.poll(async () => (await box(page, side)).width).toBe(275);
         await unparked(page, '[data-content="view:nbook.explorer"]');
 
         // 面板里有内容时，隐藏后经状态栏显示，回到记忆的尺寸。
@@ -483,8 +483,8 @@ test.describe("产品页", () => {
         const between = page.getByRole("separator", {name: `调整 ${upper} 与 ${lower} 的高度`, exact: true});
         await between.focus();
         await page.keyboard.press("Enter");
-        await expect.poll(async () => (await box(page, upper)).height).toBe(32);
-        await expect.poll(async () => (await box(page, lower)).height).toBeCloseTo(lowerBefore + expanded - 32, 0);
+        await expect.poll(async () => (await box(page, upper)).height).toBe(46);
+        await expect.poll(async () => (await box(page, lower)).height).toBeCloseTo(lowerBefore + expanded - 46, 0);
         await parked(page, `[data-content="view:${upperView}"]`);
         await expect.poll(async () => (await saved(page))?.doc.panels[upper]?.collapsed).toBe(true);
         await page.keyboard.press("Enter");
@@ -519,7 +519,7 @@ test.describe("产品页", () => {
         const columnBottom = Math.max(...before.map((rect) => rect.y + rect.height));
         await fold(page, upperView).click();
         await fold(page, lowerView).click();
-        await expect.poll(async () => (await box(page, upper)).height).toBe(32);
+        await expect.poll(async () => (await box(page, upper)).height).toBe(46);
         // 最下面那一节垫底：外框拉到这一列的底，卡片满高；它仍是收起的，内容停放，标题前的标记朝右。
         await expect.poll(async () => {
             const rect = await box(page, lower);
@@ -546,6 +546,36 @@ test.describe("产品页", () => {
         await expect.poll(async () => (await box(page, upper)).height).toBeGreaterThan(400);
         expect((await box(page, lower)).height).toBe(32);
         await expect(panes).not.toHaveAttribute("aria-disabled", "true");
+    });
+
+    test.describe("2 倍屏", () => {
+        // 分隔线对齐设备像素：普通屏上总在整数位置，2 倍屏才会落在半个像素上。
+        test.use({deviceScaleFactor: 2});
+
+        test("两节之间只有一条两端留空的线：分隔线落在半个像素上时，留空处也不漏出窗体底（布局输出 19）", async ({page}) => {
+            await open(page);
+            const sash = page.locator('[data-workbench-surface] [data-sash-kind="panes"][data-sash="region:sidebar:0"]');
+            const tops: number[] = [];
+            for (let height = 800; height < 806; height += 1) {
+                await page.setViewportSize({width: 1280, height});
+                await expect.poll(async () => (await page.locator("[data-workbench-surface]").boundingBox())!.height).toBeGreaterThan(height - 100);
+                const line = (await sash.boundingBox())!;
+                tops.push(line.y);
+                // 线的两端各缩进 16px：离左端 6px 这一列从上到下都是卡片的底色。
+                const png = await page.screenshot({clip: {x: Math.round(line.x) + 6, y: Math.floor(line.y) - 4, width: 1, height: 10}});
+                const colors = await page.evaluate(async (data) => {
+                    const image = new Image();
+                    image.src = `data:image/png;base64,${data}`;
+                    await image.decode();
+                    const context = Object.assign(document.createElement("canvas"), {width: image.width, height: image.height}).getContext("2d")!;
+                    context.drawImage(image, 0, 0);
+                    return [...new Set(Array.from({length: image.height}, (_, row) => [...context.getImageData(0, row, 1, 1).data].join(",")))];
+                }, png.toString("base64"));
+                expect(colors, `窗口高 ${String(height)}，分隔线在 ${String(line.y)}`).toHaveLength(1);
+            }
+            // 这几个高度里要真的有落在半个像素上的，不然上面什么都没查到。
+            expect(tops.some((top) => top % 1 !== 0), `分隔线的位置：${tops.join("、")}`).toBe(true);
+        });
     });
 
     test("从零拉回：按着拖的过程中内容就出现，按回零内容回到停放，再拉出又出现，松手后保持（输出 12）", async ({page}) => {
@@ -694,7 +724,7 @@ test.describe("产品页", () => {
         await expect(page.locator("[data-status-problem]")).toHaveCount(0);
         await page.reload();
         await open(page);
-        expect((await sectionBox(page, EXPLORER)).width).toBe(350);
+        expect((await sectionBox(page, EXPLORER)).width).toBe(285);
     });
 
     test("放不下时只改呈现：窄到最小值时先压工具面板，再按右栏、面板、侧栏的顺序收走并给诊断，最后才压编辑组；文档不变，放大后回到原样（输出 6、10；验收 6、34）", async ({page}) => {
@@ -773,8 +803,8 @@ test.describe("产品页", () => {
         // a 先拉宽侧栏并保存；b 随后隐藏右栏并保存（底部面板默认就隐藏着）。
         await sidebarSash(a).focus();
         await a.keyboard.press("ArrowRight");
-        await expect.poll(async () => (await box(a, side)).width).toBe(350);
-        await expect.poll(async () => regionSize((await saved(a))!.doc, "sidebar")?.width).toBe(350);
+        await expect.poll(async () => (await box(a, side)).width).toBe(285);
+        await expect.poll(async () => regionSize((await saved(a))!.doc, "sidebar")?.width).toBe(285);
         const afterA = revisions().all;
         await regionToggle(b, "auxiliarybar").click();
         await shrunk(b, aux);
@@ -811,10 +841,11 @@ test.describe("产品页", () => {
             return [
                 ...read("[data-workbench-shell]", {"background-color": "--shell-ground", "color": "--text-main", "font-family": "--font-ui"}),
                 ...read(`[data-shell-card="${section}"]`, {"background-color": "--shell-tool-surface"}),
-                ...read('[data-shell-card][data-panel-role="editor"]', {"background-color": "--panel-surface"}),
+                ...read('[data-shell-card][data-panel-role="editor"]', {"background-color": "--editor-tabs-surface"}),
+                ...read("[data-editor-group-active]", {"background-color": "--panel-surface"}),
                 // 展开着的分节标题是主字色，收成标题行时退成次要字色（输出 20，w00026 t29）。
                 ...read(`[data-panel-head="${section}"] h2`, {"color": "--text-main"}),
-                ...read("[data-workbench-status-bar]", {"background-color": "--shell-chrome-surface", "border-top-color": "--shell-chrome-line", "color": "--text-secondary"}),
+                ...read("[data-workbench-status-bar]", {"background-color": "--shell-chrome-surface", "border-top-color": "--shell-chrome-line", "color": "--shell-chrome-text"}),
             ];
         }, side);
         for (const {selector, property, own, token} of resolved) expect(own, `${selector} ${property}`).toBe(token);

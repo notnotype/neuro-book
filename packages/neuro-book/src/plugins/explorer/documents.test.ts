@@ -10,6 +10,7 @@ import {join} from "node:path";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
+import {saveFailureText} from "nbook/plugins/editor/web/documents/save-outcome";
 import {createDocumentStore} from "nbook/plugins/editor/web/documents/store";
 import type {DocumentStore, TextDocument} from "nbook/plugins/editor/web/documents/store";
 import type {Layout} from "nbook/plugins/files/testing/scene";
@@ -85,6 +86,22 @@ describe("Spec workbench.editor 输出 23：复制有未保存修改的文档", 
         }
         expect(document.dirty.value).toBe(false);
         expect(await disk(p.at, "plain/a.md")).toBe("A（未保存）");
+    });
+
+    it("先保存再复制而没保存成：不复制，提示用编辑器给的原因，不按文件服务的码解释", async () => {
+        const p = await pair();
+        const {controller} = p.at;
+        await dirty(p, "project://plain/a.md", "A（未保存）");
+        select(controller, "project://plain/a.md");
+        await controller.copy();
+        select(controller, "project://dest");
+        const pasting = controller.paste();
+        await until(p.at, "问", () => controller.dialog.value?.kind === "dirty-copy");
+        await writeFile(join(p.at.scene.project, "plain/a.md"), "外部");
+        controller.answerDirtyCopy("save");
+        await pasting;
+        expect(controller.notice.value).toEqual({kind: "failed", action: "copy", address: "project://plain/a.md", code: "conflict", reason: saveFailureText("conflict"), detail: expect.any(String)});
+        await expect(disk(p.at, "dest/a.md")).rejects.toThrow();
     });
 
     it("有视图写不出的文档（输出 61）：询问里没有“先保存再复制”，复制磁盘版本照常", async () => {

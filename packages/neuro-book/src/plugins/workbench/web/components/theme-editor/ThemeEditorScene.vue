@@ -9,7 +9,6 @@ import {SegmentedControl, Select, Switch} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import {useWorkbenchText} from "../../text";
-import {userThemeAssetUrl} from "../../themes";
 import CropEditor from "./CropEditor.vue";
 import {NO_PROVIDER, providerOptions} from "./provider-options";
 import SceneImageSlot from "./SceneImageSlot.vue";
@@ -26,9 +25,9 @@ const model = props.model;
 
 const theme = computed(() => model.current.value);
 const sceneName = computed(() => theme.value?.declaration[model.appearance.value].scene ?? null);
-const sceneUrl = computed(() => (sceneName.value === null ? null : userThemeAssetUrl(sceneName.value)));
+const sceneUrl = computed(() => (sceneName.value === null ? null : props.transfer.assetUrl(sceneName.value)));
 const workingName = computed(() => theme.value?.declaration[model.appearance.value].workingScene ?? null);
-const workingUrl = computed(() => (workingName.value === null ? null : userThemeAssetUrl(workingName.value)));
+const workingUrl = computed(() => (workingName.value === null ? null : props.transfer.assetUrl(workingName.value)));
 
 const loadFailed = ref(false);
 const workingLoadFailed = ref(false);

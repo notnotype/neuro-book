@@ -494,6 +494,6 @@ function fromRemote(failure: RemoteFailure<RemoteFailureCode | FilesFailureCode>
         const detail = failure.detail as {readonly detail: string; readonly current?: Baseline};
         return {ok: false, code: failure.code, detail: detail.detail, ...(detail.current === undefined ? {} : {current: detail.current})};
     }
-    const reason = typeof failure.detail === "string" ? failure.detail : failure.cause === undefined ? failure.code : `${failure.code}（${failure.cause}）`;
-    return {ok: false, code: failure.code, detail: reason, ...(failure.cause === undefined ? {} : {cause: failure.cause})};
+    // 没有原文时留空串：码与原因各有自己的字段，不拼进原文。
+    return {ok: false, code: failure.code, detail: typeof failure.detail === "string" ? failure.detail : "", ...(failure.cause === undefined ? {} : {cause: failure.cause})};
 }

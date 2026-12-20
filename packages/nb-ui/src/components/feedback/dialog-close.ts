@@ -39,7 +39,8 @@ export type DialogCloseOptions<Reason extends string> = {
  * `raise()` 只改叠放层级，不改这个次序）：
  * - 焦点在较早打开的窗口里时，收到 Escape 的是后开的那个，由它转交给焦点所在的窗口；
  * - 焦点所在的元素被移走（列表重排、换内容）时焦点落在 body 上，这时交给最后用过的窗口。指针按在窗口以外（页面空白处也算），
- *   或焦点进了别处，就不再算用着它。
+ *   或焦点进了别处，就不再算用着它；从窗口里弹出的下拉、菜单传送在窗口外面，用它们时仍算用着这个窗口。菜单收起时焦点还在
+ *   退场的菜单里，随后落在 body 上，最后才回到触发器，这两下也要有主人。
  */
 type FocusScopedFrame = {readonly contains: (node: Node) => boolean; readonly escape: (event: KeyboardEvent) => void};
 const focusScopedFrames = new Set<FocusScopedFrame>();
@@ -47,7 +48,10 @@ let lastUsedFrame: FocusScopedFrame | null = null;
 
 function noteFrameUse(event: Event): void {
     const target = event.target;
-    lastUsedFrame = target instanceof Node ? [...focusScopedFrames].find((frame) => frame.contains(target)) ?? null : null;
+    const frame = target instanceof Node ? [...focusScopedFrames].find((candidate) => candidate.contains(target)) : undefined;
+    // 浮层是谁的不用查：从页面别处打开它之前，指针或焦点已经先到过那里，那时就不再算了。
+    if (frame === undefined && target instanceof Element && target.closest("[data-dismissable-layer]") !== null) return;
+    lastUsedFrame = frame ?? null;
 }
 
 /** 登记一个开着的窗口，返回注销函数；第一个登记时开始在 document 上记“最后用过哪个”，最后一个注销时停。 */
@@ -66,11 +70,13 @@ function registerFocusScopedFrame(frame: FocusScopedFrame): () => void {
     };
 }
 
-/** 这次 Escape 归哪个窗口：焦点在谁里面归谁，焦点在 body 上归最后用过的那个；焦点在页面别处时没有。 */
+/** 这次 Escape 归哪个窗口：焦点在谁里面归谁，焦点在 body 上或正在退场的浮层里归最后用过的那个；焦点在页面别处时没有。 */
 function escapeOwner(): FocusScopedFrame | null {
     const active = document.activeElement;
     if (active === null || active === document.body) return lastUsedFrame;
-    return [...focusScopedFrames].find((frame) => frame.contains(active)) ?? null;
+    const inside = [...focusScopedFrames].find((frame) => frame.contains(active));
+    if (inside !== undefined) return inside;
+    return active.closest("[data-dismissable-layer][data-state=closed]") === null ? null : lastUsedFrame;
 }
 
 export function useDialogClose<Reason extends string>(options: DialogCloseOptions<Reason>) {
@@ -199,8 +205,13 @@ export function useDialogClose<Reason extends string>(options: DialogCloseOption
 
     const handoff = useCloseHandoff(options.open);
 
-    /** `closed`：内容卸载完、焦点栈释放之后才发（见 close-handoff.ts）。 */
-    function onCloseAutoFocus(): void {
+    /**
+     * `closed`：内容卸载完、焦点栈释放之后才发（见 close-handoff.ts）。窗口不锁焦点：关的同时焦点已经到了页面别处（从设置里
+     * 打开的页面），就不把它抢回打开前的元素；内容这时已经卸载，焦点原来在窗口里的话现在落在 body 上。
+     */
+    function onCloseAutoFocus(event: Event): void {
+        const active = document.activeElement;
+        if (options.escapeNeedsFocusInside && active !== null && active !== document.body && options.panel.value?.contains(active) !== true) event.preventDefault();
         handoff.schedule(options.emitClosed);
     }
 

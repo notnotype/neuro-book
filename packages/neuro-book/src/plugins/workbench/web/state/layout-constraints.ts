@@ -14,6 +14,7 @@ import {
     SHELL_AUXILIARYBAR_MAX_VIEWPORT_RATIO,
     SHELL_AUXILIARYBAR_MIN_WIDTH,
     SHELL_DRAG_COLLAPSE_THRESHOLD,
+    SHELL_ISLAND_HEAD_HEIGHT,
     SHELL_PANEL_COLLAPSED_HEIGHT,
     SHELL_PANEL_MIN_HEIGHT,
     SHELL_PANEL_MIN_WIDTH,
@@ -23,9 +24,19 @@ import {
     SHELL_STATUSBAR_HEIGHT,
 } from "../shell/sizes";
 import type {ViewCatalog} from "../views/registry";
-import {cardInsetPx} from "../shell/adjacency";
+import {cardInsetPx, FLAT_CARDS} from "../shell/adjacency";
+import type {CardSpacing} from "../shell/adjacency";
+import {regionContainers} from "./containers";
 
 export const PANEL_HEAD_HEIGHT = SHELL_PANEL_COLLAPSED_HEIGHT;
+/**
+ * 每块工具面板的头多高（输出 20、52）：侧栏、右栏里每个容器最上面一节是岛顶行，别的节、底部面板与浮动窗是普通的头。
+ * 按容器算、不看它是不是当前的：切换容器时换上来的那一列在滑进来之前就是对的高度。
+ */
+export function panelHeadHeights(doc: LayoutDoc): (panel: string) => number {
+    const tops = new Set((["sidebar", "auxiliarybar"] as const).flatMap((region) => regionContainers(doc, region).flatMap((container) => container.sections.slice(0, 1))));
+    return (panel) => (tops.has(panel) ? SHELL_ISLAND_HEAD_HEIGHT : PANEL_HEAD_HEIGHT);
+}
 export const EDITOR_GROUP_MINIMUM: GridExtent = {width: 220, height: 120};
 /** 新浮动窗的大小：不小于角色的最小尺寸，不大于树区域。 */
 export const FLOAT_DEFAULT: GridExtent = {width: 460, height: 340};
@@ -124,9 +135,9 @@ export function panelConstraints(
  * （分节的叶比头高，缩掉的是正文那段，不用加）。只有底部面板有入口条：它顶上挨着编辑区、隔一条分隔线，缩半条缝减半条线，
  * 和别的卡片同一套规则（`shell/adjacency.ts` 的 `cardInsetPx`，隔着分隔线的内边）。
  */
-function stripTopInset(gap: number): number {
-    return cardInsetPx({kind: "inner", occupied: SASH_PX}, gap);
-}
+const stripTopInset = (spacing: CardSpacing): number => cardInsetPx({kind: "inner", occupied: SASH_PX}, "block", spacing);
+/** 侧轨的叶比卡片宽出的：贴着窗体那一边的缝与软边。 */
+const railInset = (spacing: CardSpacing): number => cardInsetPx({kind: "outer", occupied: 0}, "inline", spacing);
 
 /**
  * `doc` 是要投影的那份文档：约束按面板所在的区域取，区域要从树里问。拿它去投影别的文档（拖动的预览）时，在这份文档里没有的面板按“不在区域里”算。
@@ -136,7 +147,8 @@ export function layoutProjectionOptions(input: {
     readonly catalog: ViewCatalog;
     readonly viewportWidth: number;
     readonly removed?: ReadonlySet<string>;
-    readonly cardGap?: number;
+    /** 主题给卡片的缝与软边；不给是平铺。 */
+    readonly cardSpacing?: CardSpacing;
     readonly squeezed?: boolean;
     /** 右轨这一次生效的卡片宽（预算的结果，`railBudget`）；不给是收着的。放不下收走（`presentationCollapse`）与基线都按收着算，不给它。 */
     readonly railWidth?: number;
@@ -154,17 +166,18 @@ export function layoutProjectionOptions(input: {
         return regions.get(id) ?? null;
     };
     const unboundedAuxiliaryBar = input.unboundedAuxiliaryBar === true;
+    const spacing = input.cardSpacing ?? FLAT_CARDS;
     return {
         constraints: (id, panel) => panelConstraints(panel, regionFor(id), input.catalog, input.viewportWidth, input.squeezed, {unboundedAuxiliaryBar}),
-        // 主题的缝宽进几何：活动栏的卡片宽不变，叶宽要加上它和窗体、侧栏之间的缝。
-        barThickness: (bar) => (bar === "activitybar" ? SHELL_ACTIVITYBAR_WIDTH + Math.max(0, input.cardGap ?? 0) : SHELL_STATUSBAR_HEIGHT),
-        headHeight: PANEL_HEAD_HEIGHT,
+        // 主题的缝进几何：活动栏的卡片宽不变，叶宽要加上它和窗体之间的缝与软边。
+        barThickness: (bar) => (bar === "activitybar" ? SHELL_ACTIVITYBAR_WIDTH + railInset(spacing) : SHELL_STATUSBAR_HEIGHT),
+        headHeight: panelHeadHeights(input.doc),
         collapseThreshold: SHELL_DRAG_COLLAPSE_THRESHOLD,
         sashSize: SASH_PX,
         // 底部面板卡片顶上一行是入口条，当前容器只有一节时那一节的头并进这一行（输出 47）；侧栏、右栏的入口在各自的侧轨上（输出 22、50）。
-        regionStrip: (region) => (region === "panel" ? {height: PANEL_HEAD_HEIGHT + stripTopInset(input.cardGap ?? 0), mergeSole: true} : null),
-        // 右栏外侧的右轨（输出 50）：叶厚同活动栏，卡片宽加上它和窗体、右栏之间的缝。展开的宽度由预算给；浮动 Agent 场景下隐藏右轨。
-        rail: (region) => (region === "auxiliarybar" && input.hideAuxiliaryRail !== true ? (input.railWidth ?? SHELL_RAIL_WIDTH) + Math.max(0, input.cardGap ?? 0) : null),
+        regionStrip: (region) => (region === "panel" ? {height: PANEL_HEAD_HEIGHT + stripTopInset(spacing), mergeSole: true} : null),
+        // 右栏外侧的右轨（输出 50）：叶厚同活动栏，卡片宽加上它和窗体之间的缝与软边。展开的宽度由预算给；浮动 Agent 场景下隐藏右轨。
+        rail: (region) => (region === "auxiliarybar" && input.hideAuxiliaryRail !== true ? (input.railWidth ?? SHELL_RAIL_WIDTH) + railInset(spacing) : null),
         ...(input.regionWidth === undefined ? {} : {regionWidth: {auxiliarybar: input.regionWidth}}),
         ...(input.removed === undefined ? {} : {removed: input.removed}),
     };

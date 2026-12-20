@@ -2,6 +2,7 @@
  * 阅读位置与出处的解析、比较和书写。阅读位置的规则见 docs/specs/story/queries.md 的“阅读位置的规则”。
  */
 
+import {problem} from "../contract/problems";
 import type {Position, SourceChapter, Span} from "./dataset";
 import {StoryError} from "./errors";
 
@@ -39,12 +40,12 @@ export function resolvePosition(input: PositionInput | undefined, sources: Reado
     if (input === undefined) return through;
     const chapter = sources.get(input.chapter);
     if (!chapter || !Number.isInteger(input.chapter) || input.chapter <= 0) {
-        throw new StoryError("position_out_of_range", `没有第 ${input.chapter} 章`);
+        throw new StoryError(problem("chapter-missing", {chapter: input.chapter}));
     }
     const last = chapter.paragraphs.length;
     if (input.paragraph === undefined) return {chapter: input.chapter, paragraph: last};
     if (!Number.isInteger(input.paragraph) || input.paragraph <= 0 || input.paragraph > last) {
-        throw new StoryError("position_out_of_range", `第 ${input.chapter} 章没有第 ${input.paragraph} 段（共 ${last} 段）`);
+        throw new StoryError(problem("paragraph-out-of-chapter", {chapter: input.chapter, paragraph: input.paragraph, last}));
     }
     return {chapter: input.chapter, paragraph: input.paragraph};
 }

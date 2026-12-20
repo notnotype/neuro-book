@@ -8,6 +8,7 @@ import {join} from "node:path";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
+import {because, type NestedProblem} from "../contract/problems";
 import {ABSENT_CONFIG, configProblems, currentConfigDigest, defaultConfigPath, defaultIngestFallback, ingestModel, loadQaConfig, parseQaConfig, qaLimits, readQaConfigFile, readQaConfigShape, saveQaConfig, upgradeQaConfig, validateQaConfig} from "./config";
 import {applyInitAnswers, CONFIG_FIELDS, ConfigEditError, envNameProblem, setConfigField, unsetConfigField} from "./config-edit";
 import {QaError} from "./errors";
@@ -89,24 +90,24 @@ describe("问答配置", () => {
         expect(configProblems(parseQaConfig(v2, ""), catalog)).toEqual([]);
         const withCatalog = {...v2, models: ["custom/m", "deepseek/deepseek-flash"], model: {use: "deepseek/deepseek-flash", thinking: "high" as const}};
         expect(configProblems(parseQaConfig(withCatalog, ""), catalog)).toEqual([]);
-        const cases: [unknown, string][] = [
-            [{...v2, models: [], model: {use: "custom/m"}}, "至少要有一个"],
-            [{...v2, models: ["custom/m", "custom/m"]}, "写了两次"],
-            [{...v2, model: {use: "custom/other"}}, "不在候选模型里"],
-            [{...v2, models: ["custom/m", "custom/other"]}, "自定义服务商 custom 里没有模型 other"],
-            [{...v2, models: ["custom/m", "nowhere/x"]}, "没有服务商 nowhere"],
-            [{...v2, models: ["custom/m", "deepseek/not-a-model"]}, "OMP 目录的 deepseek 里没有模型 not-a-model"],
-            [{providers: {deepseek: custom}, models: ["deepseek/m"], model: {use: "deepseek/m"}}, "与 OMP 目录里的服务商重名"],
-            [{providers: {custom: {...custom, models: [{id: "m"}, {id: "m"}]}}, models: ["custom/m"], model: {use: "custom/m"}}, "模型 m 写了两次"],
+        const cases: [unknown, NestedProblem][] = [
+            [{...v2, models: [], model: {use: "custom/m"}}, because("candidates-empty")],
+            [{...v2, models: ["custom/m", "custom/m"]}, because("candidate-duplicate", {ref: "custom/m"})],
+            [{...v2, model: {use: "custom/other"}}, because("default-not-candidate", {model: "custom/other"})],
+            [{...v2, models: ["custom/m", "custom/other"]}, because("candidate-not-in-custom", {ref: "custom/other", provider: "custom", model: "other"})],
+            [{...v2, models: ["custom/m", "nowhere/x"]}, because("candidate-provider-unknown", {ref: "nowhere/x", provider: "nowhere"})],
+            [{...v2, models: ["custom/m", "deepseek/not-a-model"]}, because("candidate-not-in-catalog", {ref: "deepseek/not-a-model", provider: "deepseek", model: "not-a-model"})],
+            [{providers: {deepseek: custom}, models: ["deepseek/m"], model: {use: "deepseek/m"}}, because("provider-id-in-catalog", {id: "deepseek"})],
+            [{providers: {custom: {...custom, models: [{id: "m"}, {id: "m"}]}}, models: ["custom/m"], model: {use: "custom/m"}}, because("provider-model-duplicate", {provider: "custom", model: "m"})],
         ];
         for (const [value, problem] of cases) {
-            expect(configProblems(parseQaConfig(value, ""), catalog).join("；")).toContain(problem);
+            expect(configProblems(parseQaConfig(value, ""), catalog)).toContainEqual(problem);
             expect((thrown(() => validateQaConfig(value, " 测试 ", catalog)) as QaError).code).toBe("qa_unconfigured");
         }
         // 不给目录时只查自定义服务商这一侧。
         expect(configProblems(parseQaConfig({...v2, models: ["custom/m", "nowhere/x"]}, ""), null)).toEqual([]);
         // 服务商 id 的写法查在语义里，引用的写法由 schema 拦。
-        expect(configProblems(parseQaConfig({providers: {"a.b": custom}, models: ["a.b/m"], model: {use: "a.b/m"}}, ""), null).join("")).toContain("只能有小写字母");
+        expect(configProblems(parseQaConfig({providers: {"a.b": custom}, models: ["a.b/m"], model: {use: "a.b/m"}}, ""), null)).toContainEqual(because("provider-id-form", {id: "a.b"}));
         expect(() => parseQaConfig({...v2, models: ["no-slash"]}, "")).toThrow(QaError);
     });
 
@@ -134,10 +135,10 @@ describe("问答配置", () => {
     test("抽取没写模型：问答默认模型是 OpenAI Chat 接口的自定义服务商时回落，否则报原因", () => {
         expect(ingestModel(parseQaConfig({model}, ""))).toMatchObject({baseUrl: model.baseUrl, id: "m", apiKeyEnv: "SOME_ENV", source: "model"});
         const responses = parseQaConfig({model: {...model, api: "responses"}}, "");
-        expect(defaultIngestFallback(responses)).toContain("openai-responses");
+        expect(defaultIngestFallback(responses)).toMatchObject({problem: "ingest-model-api", params: {api: "openai-responses"}});
         expect((thrown(() => ingestModel(responses)) as QaError).code).toBe("qa_unconfigured");
         const fromCatalog = parseQaConfig({...v2, models: ["custom/m", "deepseek/deepseek-flash"], model: {use: "deepseek/deepseek-flash"}}, "");
-        expect(defaultIngestFallback(fromCatalog)).toContain("OMP 目录");
+        expect(defaultIngestFallback(fromCatalog)).toMatchObject({problem: "ingest-model-from-catalog"});
         // 单独写了抽取模型就不看问答模型。
         expect(ingestModel({...fromCatalog, ingest: {model}})).toMatchObject({id: "m", source: "ingest.model"});
     });

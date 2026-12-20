@@ -54,6 +54,7 @@ function select(key: string): void {
 <style scoped>
 .approval-control-fixture {
     width: 520px;
+    max-width: 100%;
     box-sizing: border-box;
     padding: 16px;
     background: var(--bg-panel);

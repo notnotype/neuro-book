@@ -16,7 +16,7 @@ type Props = {
     area: EditorArea;
     /** 页面标签的来源（输出 33）：拖影的文字要用；缺省 null。 */
     pages?: EditorPageSource | null;
-    /** 多行标签（设置 `nbook.editor/wrapTabs`，输出 54）：变了标签条的分区就变了，进行中的拖动取消；缺省 true。 */
+    /** 多行标签（设置 `nbook.editor/wrapTabs`，输出 54）：变了标签条的分区就变了，进行中的拖动取消；缺省 false。 */
     wrapTabs?: boolean;
     /** 挂上时交出标签的拖动（`web/tab-drag.ts`），卸载时交 null。不给时标签不起拖；缺省 null。 */
     attachTabDrag?: ((drag: EditorTabDrag | null) => void) | null;
@@ -29,7 +29,7 @@ type Props = {
 
 关闭询问是 nb-ui `AlertDialog`（`[data-editor-close-dialog]`）：标题带文件名，按钮依次是取消（默认焦点）、不保存（第三个出口 `[data-alert-alternate]`）、保存（确认 `[data-alert-confirm]`）；这个视图存不成（`saveable === false`）时没有“保存”，“不保存”顶上确认的位置。Escape 等于取消（`AlertDialog` 发 `cancel`），点遮罩不关。选“保存”后保存期间还能输入，保存完有新输入时再问一次。同一文件还在别的标签里时不问，只有这个视图自己的未裁决输入要问（不保存只丢这份输入）。
 
-桌面窗口关闭时的询问（输出 66）是另一个 `AlertDialog` `[data-editor-window-close-dialog]`，由 `area.windowDialog` 驱动：列出至多 5 个文件（保存失败的写原因，冲突的写明要到那份文档上处理）与“另有 N 个”，按钮依次是取消（默认焦点）、不保存（`[data-alert-alternate]`）、全部保存（`[data-alert-confirm]`），有写不出或冲突的文档时没有“全部保存”，“不保存”顶上确认的位置；全部保存后仍有失败时换成失败说明：一个挡页面的 `ModalDialog`（同样带 `[data-editor-window-close-dialog]`），只有“知道了” `[data-editor-window-close-cancel]`，因为 `AlertDialog` 总带取消与确认两颗按钮。Escape 等于取消，点遮罩不关。它与关标签的询问不会同时开着。
+桌面窗口关闭时的询问（输出 66）是另一个 `AlertDialog` `[data-editor-window-close-dialog]`，由 `area.windowDialog` 驱动：列出至多 5 个文件（保存失败的按失败码写原因，冲突的写明要到那份文档上处理）与“另有 N 个”，按钮依次是取消（默认焦点）、不保存（`[data-alert-alternate]`）、全部保存（`[data-alert-confirm]`），有写不出或冲突的文档时没有“全部保存”，“不保存”顶上确认的位置；全部保存后仍有失败时换成失败说明：一个挡页面的 `ModalDialog`（同样带 `[data-editor-window-close-dialog]`），只有“知道了” `[data-editor-window-close-cancel]`，因为 `AlertDialog` 总带取消与确认两颗按钮。Escape 等于取消，点遮罩不关。它与关标签的询问不会同时开着。
 
 焦点：`document` 的 `focusin` 落在编辑组之外（资源管理器、标题栏）时告诉控制器用户离开了（`focusLeft`），撤销还在等控件就绪的焦点交接。控件重挂时焦点暂时落到页面根，页面根不触发 `focusin`，不算离开。
 

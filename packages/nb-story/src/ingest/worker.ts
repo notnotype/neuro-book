@@ -7,7 +7,7 @@
  */
 
 import {Library} from "../core/library";
-import {runIngest, type IngestEvent, type JobOutcome} from "./job";
+import {localFailure, runIngest, type IngestEvent, type JobOutcome} from "./job";
 import {IngestStore, type Price} from "./store";
 
 type Endpoint = {baseUrl: string; model: string; apiKeyEnv: string; maxTokens: number};
@@ -61,6 +61,6 @@ self.onmessage = (message: MessageEvent<WorkerInbound>) => {
     }).then(
         outcome => self.postMessage({type: "outcome", outcome} satisfies WorkerOutbound),
         // 本机故障（写不了书库、程序错误）：照问答的口径归为 model_failed 的 local，任务停下，可以接着抽。
-        (error: unknown) => self.postMessage({type: "outcome", outcome: {kind: "failed", code: "model_failed", errorKind: "local", message: `本机错误：${error instanceof Error ? error.message : String(error)}`}} satisfies WorkerOutbound),
+        (error: unknown) => self.postMessage({type: "outcome", outcome: localFailure(error instanceof Error ? error.message : String(error))} satisfies WorkerOutbound),
     );
 };

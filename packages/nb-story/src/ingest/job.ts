@@ -12,6 +12,7 @@
 
 import {randomUUID} from "node:crypto";
 
+import {failureBody, failureText, problem, type FailureBody} from "../contract/problems";
 import {featuresOf, type Dataset, type SourceChapter} from "../core/dataset";
 import {StoryError} from "../core/errors";
 import type {Library} from "../core/library";
@@ -52,7 +53,12 @@ export type IngestEvent =
     | {type: "usage"; line: UsageLine}
     | {type: "committed"; chapter: number; total: number; dropped: number; generation: string; revision: number};
 
-export type JobOutcome = {kind: "done"} | {kind: "stopped"} | {kind: "failed"; code: string; errorKind?: string; message: string};
+/** 任务失败停下的原因，原样写进状态文件：`message` 是英文诊断，给用户的文字用 `failureText` 取。 */
+export type JobFailure = FailureBody & {kind: "failed"; errorKind?: string};
+export type JobOutcome = {kind: "done"} | {kind: "stopped"} | JobFailure;
+
+/** 本机的意外（抽取线程出错、退出）也归在 `model_failed` 的 `local` 类。 */
+export const localFailure = (detail: string): JobFailure => ({kind: "failed", errorKind: "local", ...failureBody(problem("model-failed", {kind: "local", detail}))});
 
 export interface JobOptions {
     library: Library;
@@ -100,7 +106,7 @@ const EMPTY: ExtractionData = {through: 0, drafts: [], consolidations: [], chapt
 export async function readCommitted(library: Library, id: string): Promise<{generation: string | undefined; data: ExtractionData}> {
     const read = await library.readExtraction(id);
     if (!read) return {generation: undefined, data: EMPTY};
-    if (read.text === null) throw new StoryError("book_exists", `书 ${id} 是导入数据文件得来的，不能抽取`);
+    if (read.text === null) throw new StoryError(problem("book-imported", {book: id}));
     return {generation: read.meta.generation, data: JSON.parse(read.text) as ExtractionData};
 }
 
@@ -135,10 +141,9 @@ export async function runIngest(options: JobOptions): Promise<JobOutcome> {
         outcome = {kind: "done"};
     } catch (error) {
         if (error instanceof Stopped || error instanceof ModelAborted) outcome = {kind: "stopped"};
-        else if (error instanceof ModelError) outcome = {kind: "failed", code: "model_failed", errorKind: error.kind, message: error.message};
-        else if (error instanceof IngestBadReply) outcome = {kind: "failed", code: "ingest_bad_reply", message: error.message};
-        // 书在抽取期间被删除或换了一代、书库格式不认识：提交失败，任务停下，不往新的一代里写。
-        else if (error instanceof StoryError) outcome = {kind: "failed", code: error.code, message: error.message};
+        else if (error instanceof ModelError) outcome = {kind: "failed", errorKind: error.kind, ...failureBody(error)};
+        // StoryError：书在抽取期间被删除或换了一代、书库格式不认识：提交失败，任务停下，不往新的一代里写。
+        else if (error instanceof IngestBadReply || error instanceof StoryError) outcome = {kind: "failed", ...failureBody(error)};
         else throw error;
     }
     if (outcome.kind !== "done") markChapter(null, outcome.kind === "stopped" ? "stopped" : "failed");
@@ -149,7 +154,7 @@ export async function runIngest(options: JobOptions): Promise<JobOutcome> {
 async function extractAll(options: JobOptions, ledger: Ledger, markChapter: (chapter: number | null, outcome?: "committed") => void): Promise<void> {
     const {library, store} = options;
     const source = await store.readSource();
-    if (!source) throw new StoryError("book_not_found", `书 ${store.id} 没有抽取记录`);
+    if (!source) throw new StoryError(problem("book-without-ingest", {book: store.id}));
     // 开关跟着书的数据走：已有记录、核对与编译都从 `dataset.book.features` 取（输出 4）。
     const book = {id: source.id, title: source.title, features: featuresOf(source.features)};
     const total = source.chapters.length;
@@ -188,7 +193,7 @@ async function extractAll(options: JobOptions, ledger: Ledger, markChapter: (cha
             }
             // 提交前的最后一道关：要提交的这份数据（本章加上整理）编译出的全部问题里没有错误，不只看本章（实现审查第 11 条）。
             const errors = issues.filter(issue => issue.level === "error");
-            if (errors.length) throw new IngestBadReply("repair", `第 ${chapter} 章提交前书的数据仍有错误：${errors.map(issue => issue.message).join("；")}`, false);
+            if (errors.length) throw new IngestBadReply("repair", problem("bad-records", {chapter, stage: "before-commit", issues: errors.map(issue => issue.message)}), false);
             return {result, drafts, consolidations, dataset, problems};
         });
         await ledger.settle();
@@ -221,7 +226,7 @@ async function redoing<T>(options: JobOptions, chapter: number, checkStop: () =>
             const waitMs = waits[redo];
             if (!redoable(error) || waitMs === undefined) throw error;
             const failure = error as IngestBadReply | ModelError;
-            options.onEvent({type: "retry", chapter, step: failure instanceof IngestBadReply ? failure.step : step, attempt: redo + 1, waitMs, message: failure.message, redo: true});
+            options.onEvent({type: "retry", chapter, step: failure instanceof IngestBadReply ? failure.step : step, attempt: redo + 1, waitMs, message: failureText(failure), redo: true});
             await (options.sleep ?? defaultSleep)(waitMs, options.signal);
             checkStop();
         }
@@ -244,7 +249,7 @@ function chapterRun(options: JobOptions, chapter: number, checkStop: () => void,
             options.onEvent({type: "step", chapter, step});
         },
         beforeRequest: () => checkStop(),
-        onRetry: (step, info) => options.onEvent({type: "retry", chapter, step, attempt: info.attempt, waitMs: info.waitMs, message: info.error.message}),
+        onRetry: (step, info) => options.onEvent({type: "retry", chapter, step, attempt: info.attempt, waitMs: info.waitMs, message: failureText(info.error)}),
         // 坏回复只是诊断：留不下来（只读目录、磁盘满）时写一行到标准错误，不让抽取失败，也不让错误信息指向不存在的文件。
         onBadReply: async record => {
             try {

@@ -14,7 +14,8 @@
         "previewOf": "Preview {{name}}",
         "lost": "Unavailable Tab",
         "lostBody": "The record for this tab was lost, so it is not known what it had open. You can close it.",
-        "dragHint": "Press Space to pick up and drag"
+        "dragHint": "Press Space to pick up and drag",
+        "all": "All Tabs"
     },
     "root": {
         "project": "Work",
@@ -41,6 +42,7 @@
     },
     "document": {
         "openFailed": "Cannot open {{name}}: {{reason}}",
+        "serviceStopped": "the file service has stopped",
         "retry": "Retry",
         "notText": "{{name}} is not UTF-8 text (it may be a binary file or use another encoding) and cannot be opened here.",
         "binary": "{{name}} is a binary file and cannot be opened here.",
@@ -61,7 +63,7 @@
         "keep": "Keep This View's Text",
         "deleted": "The file was deleted. Saving recreates it at the same place.",
         "deletedClean": "The file was deleted.",
-        "ended": "The file service ended ({{reason}}); saving is not possible.",
+        "ended": "The file service has stopped; saving is not possible.",
         "saveFailed": "Save failed: {{reason}}",
         "retrySave": "Retry Save",
         "saveUnknown": "The save outcome is unknown; checking the disk."
@@ -80,6 +82,8 @@
         "body": "These files have unsaved changes that will be lost when the window closes:",
         "failedTitle": "Some files weren't saved",
         "failedBody": "These files couldn't be saved, so the window stays open:",
+        "unconfirmedTitle": "Some saves weren't confirmed",
+        "unconfirmedBody": "These files weren't saved or weren't confirmed, so the window stays open; check them first:",
         "saveAll": "Save All",
         "discard": "Don't Save",
         "cancel": "Cancel",
@@ -531,6 +535,7 @@
         "unsaved": "{{count, number}} unsaved",
         "saving": "Saving",
         "failed": "Save failed: {{path}} ({{reason}})",
+        "unconfirmed": "May or may not have been saved: {{path}} (check it first)",
         "more": "and {{count, number}} more",
         "words_one": "{{count, number}} word",
         "words_other": "{{count, number}} words",
@@ -567,8 +572,8 @@
     },
     "notice": {
         "lastEditMissing": "The passage you last edited is no longer where it was: {{address}}",
-        "unresolved": "This view has unresolved input: first choose Use Current Text or Keep This View's Text at the top of the group",
-        "unrepresentable": "A block in this view cannot be written back as Markdown: first use Show Block at the top of the group and change it, or choose Use Current Text",
+        "unresolved": "This view has unresolved input: first choose Use Current Text or Keep This View's Text in the message at the bottom of the editor",
+        "unrepresentable": "A block in this view cannot be written back as Markdown: first use Show Block in the message at the bottom of the editor and change it, or choose Use Current Text",
         "continueOutsideProject": "Cannot open {{address}}: only files in the project can be opened to continue writing"
     },
     "refusal": {
@@ -581,11 +586,19 @@
         "batchRunning": "Editors are already being closed",
         "batchCancelled_one": "Closed {{count}} editor, cancelled at {{address}}",
         "batchCancelled_other": "Closed {{count}} editors, cancelled at {{address}}",
-        "batchSaveFailed_one": "Closed {{count}} editor; saving {{address}} failed",
-        "batchSaveFailed_other": "Closed {{count}} editors; saving {{address}} failed",
+        "batchSaveFailed_one": "Closed {{count}} editor and stopped: {{address}} was not saved",
+        "batchSaveUnknown_one": "Closed {{count}} editor; {{address}} may or may not have been saved, so check it first",
+        "saveAllFailed_one": "{{count}} file was not saved",
+        "saveAllUnknown_one": "The save of {{count}} file was not confirmed; check it first",
+        "batchSaveFailed_other": "Closed {{count}} editors and stopped: {{address}} was not saved",
+        "batchSaveUnknown_other": "Closed {{count}} editors; {{address}} may or may not have been saved, so check it first",
+        "saveAllFailed_other": "{{count}} files were not saved",
+        "saveAllUnknown_other": "The saves of {{count}} files were not confirmed; check them first",
+        "saveAllMixed": "Some saves were not confirmed; check them first. Not confirmed: {{unknown}}, not saved: {{failed}}",
         "tabClosed": "The tab is closed",
         "groupClosed": "The editor group is closed",
-        "saveFailed": "Save failed",
+        "notSaved": "It was not saved, so the tab is still open",
+        "saveUnknown": "It may or may not have been saved, so the tab is still open; check it first",
         "cancelled": "Cancelled",
         "samePlace": "The position did not change",
         "pageAddress": "Pages are opened with nbook.editor.open-page",
@@ -601,14 +614,13 @@
         "noActiveFileTab": "There is no active file tab",
         "noActiveDocument": "There is no active document",
         "pageCommitFailed": "This page could not be saved",
-        "saveUnrepresentable": "A view cannot be written back as Markdown, so nothing was saved: first use Show Block at the top of the group and change it, or choose Use Current Text",
         "noEditor": "There is no editor {{editor}}",
         "editorCannotOpen": "Editor {{editor}} cannot open {{name}}",
         "notReady": "The editor is not ready yet",
         "pageNoPath": "Page tabs have no path",
         "noClipboard": "The clipboard is not available",
-        "realPathFailed": "Cannot get the absolute path of {{address}}: {{code}}",
-        "clipboardFailed": "Writing to the clipboard failed: {{message}}",
+        "realPathFailed": "Cannot get the absolute path of {{address}}",
+        "clipboardFailed": "Could not write to the clipboard",
         "undoUnsupported": "The current editor does not support undo",
         "redoUnsupported": "The current editor does not support redo",
         "noPage": "There is no page {{id}}, or the plugin that provides it is not ready yet",
@@ -628,6 +640,16 @@
         "lineOutOfRange": "Line {{line}} is out of range",
         "editingUnsupported": "The active editor does not support this action",
         "editingUnavailable": "This action is not available here"
+    },
+    "saveFailures": {
+        "closed": "the file is already closed",
+        "unresolved": "a view has unresolved input: first choose Use Current Text or Keep This View's Text in the message at the bottom of the editor",
+        "unrepresentable": "A view cannot be written back as Markdown, so nothing was saved: first use Show Block in the message at the bottom of the editor and change it, or choose Use Current Text",
+        "conflict": "the file changed on disk, so nothing was written: choose Reload or Overwrite in that document",
+        "ended": "the file service has stopped, so it cannot be saved",
+        "not-ready": "the file has not finished loading",
+        "exists": "a file with the same name is already there and was not overwritten",
+        "not-written": "checked the disk: it was not written"
     },
     "rescue": {
         "lostFormat": "This view has blocks that cannot be written back as Markdown; only their text was kept (the formatting is lost)"

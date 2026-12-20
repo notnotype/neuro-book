@@ -70,6 +70,7 @@ import {
     computeTagSummaries,
     computeTagThread,
     firstTagHueOf,
+    tagNamesOf,
     packBeatRailTracks,
     UNSET_POV_ID,
     type CausalDockItem,
@@ -3282,6 +3283,7 @@ function poolInfo(b: Beat): PoolRowInfo {
         idea: b.certainty === "idea",
         unplaced: b.at === null,
         tagHue: firstTagHueOf(I, b.tags),
+        tagNames: tagNamesOf(I, b.tags),
     };
 }
 

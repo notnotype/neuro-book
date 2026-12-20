@@ -101,6 +101,7 @@ function reply(): void {
     flex: 0 0 auto;
     flex-direction: column;
     align-items: center;
+    max-width: 100%;
     height: 100%;
     padding-block: 6px;
     border-inline-start: var(--border-w) solid var(--border-color);

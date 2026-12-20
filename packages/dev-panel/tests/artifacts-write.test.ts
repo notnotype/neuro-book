@@ -231,7 +231,7 @@ describe("答复与确认", () => {
         const {fixture, context} = await setup("answers-ack");
         await fixture.write(`${DIR}/index.html`, page());
         await publishArtifact(context, {...TARGET, kind: "design"}, asBob);
-        await expect(submitAnswer(context, {...TARGET, values: {layout: "nope"}, submittedBy: {kind: "agent-transcribed"}}, asBob)).rejects.toMatchObject({code: "invalid_answer"});
+        await expect(submitAnswer(context, {...TARGET, values: {layout: "nope"}, submittedBy: {kind: "agent-transcribed"}}, asBob)).rejects.toMatchObject({code: "invalid_answer", details: {problems: [{questionId: "layout", code: "not_an_option", params: {allowed: expect.arrayContaining(["__other__"])}, reason: expect.any(String)}]}});
         await expect(submitAnswer(context, {...TARGET, values: {ghost: true}, submittedBy: {kind: "agent-transcribed"}}, asBob)).rejects.toMatchObject({code: "question_not_found"});
         const answered = await submitAnswer(context, {...TARGET, values: {layout: "cards"}, comments: {layout: "卡片更清楚"}, submittedBy: {kind: "agent-transcribed"}}, asBob);
         if (!answered.commit.committed) throw new Error("应已提交");

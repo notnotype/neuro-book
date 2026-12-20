@@ -49,6 +49,7 @@ import {agentCatalogs} from "nbook/plugins/agent/web/text";
 import {explorerBrowserPlugin} from "nbook/plugins/explorer/web/plugin";
 import {canonCatalogs} from "nbook/plugins/canon/web/text";
 import {explorerCatalogs} from "nbook/plugins/explorer/web/text";
+import {filesCatalogs} from "nbook/plugins/files/web/text";
 import {networkBrowserPlugin} from "nbook/plugins/network/web/plugin";
 import {networkCatalogs} from "nbook/plugins/network/web/text";
 import {filesBrowserPlugin} from "nbook/plugins/files/web/plugin";
@@ -141,6 +142,7 @@ export const builtinPluginCatalogs: Readonly<Record<string, BuiltinCatalogs>> = 
     "nbook.onboarding": onboardingCatalogs,
     "nbook.editor": editorCatalogs,
     "nbook.explorer": explorerCatalogs,
+    "nbook.files": filesCatalogs,
     "nbook.html-preview": htmlPreviewCatalogs,
     "nbook.image-viewer": imageViewerCatalogs,
     "nbook.markdown": markdownCatalogs,

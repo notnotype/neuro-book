@@ -135,7 +135,7 @@ export function memoryLayer(options: MemoryLayerOptions): MemoryLayer {
         if (invalid === null) return {status: "ok", values, problems};
         const parsed = parseLayerText(text, keys, options.layer);
         return parsed.status === "invalid"
-            ? {status: "invalid", values, problems, detail: invalid, reason: parsed.reason, position: parsed.position}
+            ? {status: "invalid", values, problems, detail: invalid, problem: parsed.problem, position: parsed.position}
             : {status: "invalid", values, problems, detail: invalid};
     };
 
@@ -216,7 +216,7 @@ export function memoryLayer(options: MemoryLayerOptions): MemoryLayer {
                 if (failure !== null) return {ok: false, code: failure, detail: "场景让写入失败"};
                 if (revision !== revisionOf(text)) return {ok: false, code: "conflict", detail: "文件在读出之后被别处改过"};
                 const parsed = parseLayerText(next, keys, options.layer);
-                if (parsed.status === "invalid") return {ok: false, code: "invalid-text", detail: parsed.reason, position: parsed.position};
+                if (parsed.status === "invalid") return {ok: false, code: "invalid-text", detail: parsed.detail, problem: parsed.problem, position: parsed.position};
                 beforeInvalid = null;
                 changeText(next);
                 exists = true;

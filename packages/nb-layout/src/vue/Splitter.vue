@@ -641,10 +641,16 @@ watch(() => props.disabled, (disabled) => {
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+    isolation: isolate;
 }
 
+/*
+ * 缺省自成层叠上下文：内容里的层级（吸顶栏之类）出不了面板，压不到分隔线（层级 1）。内容要盖住相邻面板的不能隔离，
+ * 包括就地渲染的 `position: fixed` 浮层：它不受 `overflow` 裁切，隔离之后却会被后面的面板与分隔线压住。
+ */
 .nb-grid-panel[data-overflow="visible"] {
     overflow: visible;
+    isolation: auto;
 }
 
 /* 内容层：缺省铺满面板；停放与过渡里穿过零时由行内样式写死主轴尺寸。 */

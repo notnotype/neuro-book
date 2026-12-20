@@ -25,7 +25,7 @@ export const plugin = definePlugin({id: "example.focus", version: "0.1.0", locat
  * `commands.start.title`。可选的 `description` 省略就是没有，要显示就用 `text` 写一个引用；`text` 是纯函数，服务端也读这份
  * 声明，所以从 `/text` 取（详见 `../../snippets/shared/contracts.ts`）。
  */
-const text = pluginText<typeof import("../locales/zh-CN.json")>(plugin.id);
+export const text = pluginText<typeof import("../locales/zh-CN.json")>(plugin.id);
 
 /** 设置窗口左栏的分区（list 分区：设置项按声明画成表单，不用写页面）；`category` 缺省 `plugins`。 */
 export const mainSection = section(plugin, {name: "main", icon: "i-lucide-timer", groups: [{id: "timer"}]});

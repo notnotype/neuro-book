@@ -386,7 +386,7 @@ export async function openBookSession(client: StoryClient, router: Router, bookI
                 return true;
             } catch (error) {
                 if (!(error instanceof StoryCallError)) throw error;
-                notice.value = `没能换成新的数据（${error.message}），还是之前的内容`;
+                notice.value = `没能换成新的数据（${error.text}），还是之前的内容`;
                 return false;
             } finally {
                 refreshing = null;

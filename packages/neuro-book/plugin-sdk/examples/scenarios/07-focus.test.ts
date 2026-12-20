@@ -126,6 +126,19 @@ describe("场景 7：专注计时", () => {
         expect(await sessions.cancel({})).toMatchObject({ok: true, value: {running: null, completed: 0}});
     });
 
+    it("命令失败：原因是自己目录里的文字引用，服务端给的原文只在 detail；表里没有的码用中性的一句并附上码", async () => {
+        const stage = newStage();
+        const {app, router} = await stage.server({plugins: []});
+        const focus = await stage.attach(app, definitionAt("server", descriptor, focusBackendPlugin), "server");
+        const {workbench, commands} = await windowOf(stage, router);
+        expect(await waitUntil("状态栏显示今天的个数", () => status(workbench) === "今天 0 个番茄")).toBe(true);
+
+        // 服务端入口停掉之后合同没有提供方：`not-provided` 不在 focus 的表里。
+        expect((await focus.stop()).status).toBe("closed");
+        const refused = await commands.execute(START_COMMAND, {});
+        expect(refused).toMatchObject({ok: false, code: "execution-error", reason: {kind: "text", ns: "example.focus", key: "problem.other", params: {code: "not-provided"}}, detail: expect.any(String)});
+    });
+
     it("没有窗口在走表：服务端的计时器到点结算并推送 changed", async () => {
         const stage = newStage();
         const {router} = await server(stage);

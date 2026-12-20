@@ -4,6 +4,7 @@
  * 章号按标题出现的顺序编，不用标题里的数字：网文的标题常有跳号、重号、番外插在中间，按数字排会打乱原文顺序。
  */
 
+import {problem} from "../contract/problems";
 import {StoryError} from "../core/errors";
 import type {SourceChapter} from "../core/dataset";
 import {sourceChapter} from "./compile";
@@ -36,11 +37,11 @@ export function countChars(text: string): number {
 
 /** 按 UTF-8 严格解码；不是 UTF-8 或超过上限时报 `ingest_bad_text`。开头的 BOM 去掉。 */
 export function decodeUtf8(bytes: Uint8Array): string {
-    if (bytes.byteLength > MAX_SOURCE_BYTES) throw new StoryError("ingest_bad_text", `原文文件有 ${(bytes.byteLength / 1024 / 1024).toFixed(1)} MiB，超过 32 MiB 的上限`);
+    if (bytes.byteLength > MAX_SOURCE_BYTES) throw new StoryError(problem("source-too-large", {bytes: bytes.byteLength}));
     try {
         return new TextDecoder("utf-8", {fatal: true, ignoreBOM: false}).decode(bytes);
     } catch (error) {
-        throw new StoryError("ingest_bad_text", "原文不是 UTF-8 编码；只收 UTF-8 的 TXT，请先转换编码", {cause: error});
+        throw new StoryError(problem("source-not-utf8"), {cause: error});
     }
 }
 
@@ -84,7 +85,7 @@ export function splitChapters(text: string): SplitResult {
         if (current) current.paragraphs.push(line);
         else preambleChars += countChars(line);
     }
-    if (chapters.length === 0) throw new StoryError("ingest_bad_text", "原文里找不到章标题（例如“第一章”“第 1 章”“楔子”），切不出章；用 --preview 看切章结果");
+    if (chapters.length === 0) throw new StoryError(problem("source-without-chapters"));
     return {
         chapters: chapters.map((chapter, index) => sourceChapter(index + 1, chapter.title, chapter.paragraphs)),
         preambleChars,

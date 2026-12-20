@@ -123,6 +123,18 @@ describe("因果网图界面（plot.causal-net）", () => {
 
     it("加载真实世界的多拍与一场戏，支持选中、跳拍命令与在编辑一拍窗口修改后撤销", async () => {
         const {reads, client, other} = await setupWorld();
+        const labelIds = await publish(other.canon, [
+            {
+                ref: {kind: "record", id: "tmp:hidden"},
+                after: {id: "tmp:hidden", kind: RECORD_IDS.label, version: 1, data: {name: "作者自用", color: "teal", hidden: true}},
+            },
+            {
+                ref: {kind: "record", id: "tmp:shown"},
+                after: {id: "tmp:shown", kind: RECORD_IDS.label, version: 1, data: {name: "密信", color: "rose", hidden: false}},
+            },
+        ]);
+        const hiddenLabel = labelIds["tmp:hidden"]!;
+        const shownLabel = labelIds["tmp:shown"]!;
         const ids = await publish(other.canon, [
             {
                 ref: {kind: "record", id: "tmp:scene1"},
@@ -133,7 +145,7 @@ describe("因果网图界面（plot.causal-net）", () => {
                 after: drafts.change("tmp:b1", {kind: "chapter", chapter: "1", key: 1}, {
                     text: "星瑕发现密信",
                     booked: false,
-                    marks: [{kind: MARK_IDS.inScene, version: 1, scene: "tmp:scene1"}],
+                    marks: [{kind: MARK_IDS.inScene, version: 1, scene: "tmp:scene1"}, {kind: MARK_IDS.labels, version: 1, labels: [hiddenLabel, shownLabel]}],
                 }),
             },
             {
@@ -151,9 +163,11 @@ describe("因果网图界面（plot.causal-net）", () => {
                     text: "次日清晨离家",
                     booked: false,
                     causedBy: [{change: "tmp:b2"}],
+                    marks: [{kind: MARK_IDS.labels, version: 1, labels: [hiddenLabel]}],
                 }),
             },
         ]);
+        const b1 = ids["tmp:b1"]!;
         const b3 = ids["tmp:b3"]!;
 
         const store = createPlotBeatsSharedStore(reads, client);
@@ -180,6 +194,15 @@ describe("因果网图界面（plot.causal-net）", () => {
         expect(wrapper.find("[data-beat-net]").attributes("data-selected")).toBe(b3);
         expect(Number(wrapper.find("[data-beat-net]").attributes("data-placed-count"))).toBe(3);
         expect(Number(wrapper.find("[data-beat-net]").attributes("data-scene-count"))).toBe(1);
+
+        // 隐藏的标签不画圆点、不写名字：b1 先标了隐藏的、再标“密信”，b3 只有隐藏的
+        const b1Row = wrapper.find(`[data-scene-row="${b1}"]`);
+        expect((b1Row.element as HTMLElement).style.getPropertyValue("--bns-bar-hue")).toBe(store.beatState(MAIN_LINE)!.tags.find((t) => t.name === "密信")!.hue);
+        expect(b1Row.attributes("title")).toContain("密信");
+        expect(b1Row.attributes("title")).not.toContain("作者自用");
+        expect(wrapper.text()).not.toContain("作者自用");
+        // 场里 b1 是 b2 的前因：两行之间有小箭头
+        expect(b1Row.find("[data-row-link-mark]").exists()).toBe(true);
 
         // 打开编辑一拍窗口并修改 b3 的一句话
         store.openBeatEditor("causal-net", b3, "text");

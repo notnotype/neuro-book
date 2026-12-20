@@ -104,13 +104,19 @@ export function outlineRows(nodes: readonly OutlineNode[], collapsed: readonly s
 
 /** 编辑器里打开的文档地址对应的章 id；不是活页夹里的章节文件时为 null。 */
 export function chapterOfAddress(address: string): string | null {
+    const name = binderFileOf(address);
+    return name === null ? null : chapterOfFile(name);
+}
+
+/** 作品的活页夹目录里这个地址的文件名；不在那里（或在它的子目录里）为 null。 */
+export function binderFileOf(address: string): string | null {
     const parsed = parseResource(address);
     if (!parsed.ok || parsed.resource.scheme !== "project") return null;
     const prefix = `${BINDER_DIR}/`;
     const {path} = parsed.resource;
     if (!path.startsWith(prefix)) return null;
     const name = path.slice(prefix.length);
-    return name.includes("/") ? null : chapterOfFile(name);
+    return name.includes("/") ? null : name;
 }
 
 /**

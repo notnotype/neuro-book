@@ -21,6 +21,8 @@ type SessionEnvironment = Omit<ThemeEditorEnvironment, "baseColors">;
 export class ThemeEditorSession {
     /** 浮动窗口开着没有。页签是否开着由编辑区管，这里不记。 */
     readonly floating = shallowRef(false);
+    /** 从设置窗口打开页签时置真：编辑器画出来之后取走焦点并清掉（设置窗口同时关了，焦点原来在那里）。 */
+    readonly focusPending = shallowRef(false);
     readonly #env: SessionEnvironment;
     /** 主题包的缺省配色来自 `ui/theme/product-themes`，它装载整套主题包，不能进首屏：编辑器第一次加载时才交进来。 */
     #baseColors: BaseColors = () => ({});

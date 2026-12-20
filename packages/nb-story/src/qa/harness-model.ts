@@ -6,6 +6,7 @@
 import {ompCall, ompModelInfo, type ModelPort} from "@notnotype/nb-harness/kernel";
 import {clampEffort, defineModel, listCatalog, MissingModelKeyError, resolveModel, suggestFromCatalog, supportedEfforts, type ResolvedModel} from "@notnotype/nb-harness";
 
+import {problem} from "../contract/problems";
 import {envHas, type KeyEnv} from "../platform/startup-env";
 import {parseModelRef, type ConfigCatalog, type Effort, type QaConfig} from "./config";
 import {QaError} from "./errors";
@@ -45,7 +46,7 @@ export function configCatalog(): ConfigCatalog {
  */
 export function resolveQaModel(config: QaConfig, choice: QaModelChoice = {}): QaModel {
     const ref = choice.model ?? config.model.use;
-    if (!config.models.includes(ref)) throw new QaError("qa_unconfigured", `模型 ${ref} 不在候选模型里`);
+    if (!config.models.includes(ref)) throw new QaError(problem("model-not-selected", {model: ref}));
     const requested = choice.thinking ?? (ref === config.model.use ? config.model.thinking : undefined);
     const resolved = modelOf(config, ref);
     const efforts = supportedEfforts(resolved.model);
@@ -67,11 +68,11 @@ export function modelOf(config: QaConfig, ref: string): ResolvedModel {
         try {
             return resolveModel(ref);
         } catch (error) {
-            throw new QaError("qa_unconfigured", `模型 ${ref}：${error instanceof Error ? error.message : String(error)}`, {cause: error});
+            throw new QaError(problem("model-unresolved", {model: ref, detail: error instanceof Error ? error.message : String(error)}), {cause: error});
         }
     }
     const model = provider.models.find(item => item.id === modelId);
-    if (model === undefined) throw new QaError("qa_unconfigured", `模型 ${ref}：自定义服务商 ${providerId} 里没有模型 ${modelId}`);
+    if (model === undefined) throw new QaError(problem("custom-model-missing", {ref, provider: providerId, model: modelId}));
     const suggested = suggestFromCatalog(modelId);
     const contextWindow = model.contextWindow ?? suggested?.contextWindow ?? null;
     // 不写输出上限时，请求里就没有这个字段，网关按自己的默认预算（常常把隐藏思考也算进去）截断长回答，记录还显示正常结束。

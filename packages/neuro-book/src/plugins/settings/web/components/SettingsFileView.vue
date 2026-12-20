@@ -26,11 +26,13 @@ import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue";
 
 import {currentKeyPlatform} from "nbook/plugins/commands/shared/contracts";
 import type {SettingLayer, SettingsFailure} from "nbook/shared/settings";
+import FailureDetail from "nbook/ui/failure/FailureDetail.vue";
 import {usePageChrome} from "nbook/ui/settings/page-chrome";
 import SettingsSaveBar from "nbook/ui/settings/SettingsSaveBar.vue";
 import {settingsFailureText} from "nbook/ui/settings/setting-text";
 
 import type {LayerTextPosition} from "../../shared/layers";
+import {layerTextProblemText} from "../layer-text-problem";
 import {useSettingsText} from "../text";
 import {composing, isModKey} from "../keys";
 import type {SettingsWindow} from "../settings-window";
@@ -64,7 +66,7 @@ const draft = ref("");
 /** 文件原来用 CRLF 换行：保存时换回去。 */
 let crlf = false;
 const saving = ref(false);
-const failure = ref<{readonly code: SettingsFailure; readonly message: string} | null>(null);
+const failure = ref<{readonly code: SettingsFailure; readonly message: string; readonly detail?: string} | null>(null);
 /** 出错的位置（保存被拒或从层警告进来）：那一行标出错底色；文本一改就去掉，位置只对那一刻的文本准。 */
 const errorAt = ref<LayerTextPosition | null>(null);
 /** 文本框纵向滚了多少：行号列与出错行的底跟着平移。 */
@@ -220,7 +222,7 @@ async function write(content: string, against: string): Promise<void> {
         if (token !== readToken) return;
         if (!result.ok) {
             if (result.code === "invalid-text" && result.position !== undefined) {
-                failure.value = {code: result.code, message: text("file.invalidText", {line: result.position.line, column: result.position.column, detail: result.detail})};
+                failure.value = {code: result.code, message: text("file.invalidText", {line: result.position.line, column: result.position.column, reason: result.problem === undefined ? settingsFailureText(result.code, port) : port.t(layerTextProblemText(result.problem))})};
                 errorAt.value = result.position;
                 // 把光标放到出错的地方，不用自己数行列。
                 const at = offsetOf(content, result.position);
@@ -228,7 +230,7 @@ async function write(content: string, against: string): Promise<void> {
                 area?.focus();
                 area?.setSelectionRange(at, at);
             } else {
-                failure.value = {code: result.code, message: result.code === "conflict" ? text("file.conflict") : text("file.failed", {detail: settingsFailureText(result.code, result.detail, port)})};
+                failure.value = {code: result.code, message: result.code === "conflict" ? text("file.conflict") : text("file.failed", {reason: settingsFailureText(result.code, port)}), detail: result.detail};
             }
             return;
         }
@@ -254,7 +256,7 @@ async function saveAnyway(): Promise<void> {
     if (file === undefined || saving.value || unreachable.value) return;
     const fresh = await file.read();
     if (!fresh.ok) {
-        failure.value = {code: fresh.code, message: text("file.failed", {detail: settingsFailureText(fresh.code, fresh.detail, port)})};
+        failure.value = {code: fresh.code, message: text("file.failed", {reason: settingsFailureText(fresh.code, port)}), detail: fresh.detail};
         return;
     }
     await write(draft.value, fresh.revision);
@@ -318,8 +320,9 @@ function onKeydown(event: KeyboardEvent): void {
             <span>{{ text("file.loading") }}</span>
         </div>
         <div v-else-if="state.kind === 'read-failed'" class="settings-file__notice settings-file__notice--error" role="alert">
-            <span>{{ text("file.readFailed", {detail: state.detail}) }}</span>
+            <span>{{ text("file.readFailed") }}</span>
             <Button size="sm" variant="secondary" @click="reread">{{ text("file.reread") }}</Button>
+            <FailureDetail :detail="state.detail" />
         </div>
         <template v-else>
             <label :for="textareaId" class="settings-file__visually-hidden">{{ text("file.label", {layer: text(layer === "user" ? "file.user" : "file.project")}) }}</label>
@@ -342,6 +345,7 @@ function onKeydown(event: KeyboardEvent): void {
                     <Button size="sm" variant="secondary" :disabled="saving || unreachable" @click="saveAnyway">{{ text("file.saveAnyway") }}</Button>
                 </template>
             </p>
+            <FailureDetail v-if="failure !== null" :detail="failure.detail ?? null" align="start" />
             <!-- 外框画在这一层：行号列与出错行的底垫在透明的文本框底下，文本框自己不再带描边与底色。聚焦、只读、出错的外观仍由 nb-ui 的控件基座按外框给。 -->
             <div class="settings-file__editor nb-ui-control" :class="{'nb-ui-control-invalid': errorAt !== null}" :style="{'--settings-file-digits': gutterDigits}" data-settings-file-editor>
                 <div class="settings-file__layer" aria-hidden="true">

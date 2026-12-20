@@ -10,6 +10,7 @@ import {
     buildWorldView,
     compareBeatAt,
     isBeatVisibleIn,
+    shownTagsOf,
     simultaneousGroups,
     tellingsOf,
     type Beat,
@@ -126,7 +127,7 @@ export interface CardDecor {
     readonly place: string;
     readonly pov: string;
     readonly povHue: string | null;
-    /** 本卡第一条带标签拍的颜色（多视角折叠卡左缘色条与穿线共用）。 */
+    /** 本卡第一条带标签拍的颜色（多视角收起态卡头的圆点用）。 */
     readonly tagHue: string | null;
     /** 只在本卡世界线与章头不同时有值（归场卡标在卡头；没归场的单拍卡挪到行小字里标）。 */
     readonly world: string;
@@ -139,9 +140,6 @@ export interface RowDecor {
     readonly idea: boolean;
     readonly time: string | null;
     readonly tagHue: string | null;
-    /** 与本卡上一行/下一行同色标时无缝相连。 */
-    readonly stripeContTop: boolean;
-    readonly stripeContBottom: boolean;
     /** 非整卡补叙（或没归场单拍卡）时在行上标琥珀色补叙。 */
     readonly flashback: boolean;
     readonly flashbackText: string;
@@ -189,7 +187,7 @@ export function computeChapterWorlds(idx: BeatIndex, data: ArrangeData): Readonl
 }
 
 // ---------------------------------------------------------------------------
-// 标签色槽：卡片左缘色条、顶栏穿线选择器与穿线覆盖层共用同一套解析
+// 标签色槽：卡片的标签圆点、顶栏穿线选择器与穿线覆盖层共用同一套解析
 // ---------------------------------------------------------------------------
 
 const TAG_HUE_SLOTS = [
@@ -214,12 +212,15 @@ export function resolveTagHue(idx: BeatIndex, tagId: string): string {
     return TAG_HUE_SLOTS[Math.abs(hash) % TAG_HUE_SLOTS.length]!;
 }
 
-/** 取一拍（或一组标签）的首个已登记标签色；没有已登记标签时返回 null。 */
+/** 一拍的圆点颜色：第一个没隐藏的标签的；没有时返回 null。 */
 export function firstTagHueOf(idx: BeatIndex, tags: readonly string[]): string | null {
-    for (const id of tags) {
-        if (idx.tagById.has(id)) return resolveTagHue(idx, id);
-    }
-    return null;
+    const first = shownTagsOf(idx, tags)[0];
+    return first === undefined ? null : resolveTagHue(idx, first.id);
+}
+
+/** 一拍没隐藏的标签的名字，按标注次序用“、”连着；没有时返回空串。 */
+export function tagNamesOf(idx: BeatIndex, tags: readonly string[]): string {
+    return shownTagsOf(idx, tags).map((tag) => tag.name).join("、");
 }
 
 export function buildArrangeDecor(idx: BeatIndex, data: ArrangeData, timeOf: (i: BeatIndex, b: Beat) => string | null): ArrangeDecor {
@@ -257,8 +258,6 @@ export function buildArrangeDecor(idx: BeatIndex, data: ArrangeData, timeOf: (i:
             for (let i = 0; i < card.rows.length; i += 1) {
                 const r = card.rows[i]!;
                 const tagHue = hues[i] ?? null;
-                const stripeContTop = tagHue !== null && i > 0 && hues[i - 1] === tagHue;
-                const stripeContBottom = tagHue !== null && i + 1 < card.rows.length && hues[i + 1] === tagHue;
                 const fb = data.flashback.get(r.telling.id);
                 const rowFlashback = Boolean(fb) && !allFlashback;
                 const rowFlashbackText = rowFlashback && fb ? formatFlashbackText(idx, data, fb) : "";
@@ -279,8 +278,6 @@ export function buildArrangeDecor(idx: BeatIndex, data: ArrangeData, timeOf: (i:
                     idea,
                     time,
                     tagHue,
-                    stripeContTop,
-                    stripeContBottom,
                     flashback: rowFlashback,
                     flashbackText: rowFlashbackText,
                     world: rowWorld,

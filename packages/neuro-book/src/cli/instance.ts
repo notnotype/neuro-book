@@ -20,7 +20,7 @@ import {queryNeuroBook} from "nbook/server/instance";
 import type {InstanceInfo} from "nbook/server/instance";
 import {PRODUCT_VERSION} from "nbook/shared/product";
 
-import {CliFailure} from "./output";
+import {CliFailure, asGiven, type CliText} from "./output";
 import type {Output} from "./output";
 
 export interface InstanceContext {
@@ -50,7 +50,7 @@ export async function probeInstance(stateRoot: string): Promise<InstanceInfo | n
     const found = await queryNeuroBook(stateRoot);
     if (found.state === "none") return null;
     if (found.state === "unresponsive") {
-        throw new CliFailure("instance-unresponsive", `状态根 ${stateRoot} 上已有实例，但它没有应答（被暂停或卡住）；稍后重试，仍不行请用户看一下 NeuroBook`, 1, {stateRoot, detail: found.detail});
+        throw new CliFailure("instance-unresponsive", {zh: `状态根 ${stateRoot} 上已有实例，但它没有应答（被暂停或卡住）；稍后重试，仍不行请用户看一下 NeuroBook`, en: `The instance on the state root ${stateRoot} does not respond (suspended or stuck); retry later, or ask the user to check NeuroBook`}, 1, {stateRoot, detail: found.detail});
     }
     return found.instance;
 }
@@ -82,7 +82,7 @@ export async function connectInstance(context: InstanceContext, options: Connect
     const instance = await readyInstance(context, options.waitMs ?? WAIT_MS);
     warnVersionDiffers(instance, output);
     if (instance.rpcUrl === null) {
-        throw new CliFailure("instance-unresponsive", `状态根 ${stateRoot} 上的实例（pid ${String(instance.pid)}）没有公布 RPC 地址；稍后重试，仍不行请用户看一下 NeuroBook`, 1, {stateRoot, pid: instance.pid});
+        throw new CliFailure("instance-unresponsive", {zh: `状态根 ${stateRoot} 上的实例（pid ${String(instance.pid)}）没有公布 RPC 地址；稍后重试，仍不行请用户看一下 NeuroBook`, en: `The instance on the state root ${stateRoot} (pid ${String(instance.pid)}) publishes no RPC address; retry later, or ask the user to check NeuroBook`}, 1, {stateRoot, pid: instance.pid});
     }
     const link = await openLink(instance.rpcUrl, options.handshakeMs ?? HANDSHAKE_MS, instance);
     // 握手有自己的上限：内核的节点在服务端不回 welcome 时会一直等。到点关链路，节点把它结算成 `disconnected`。
@@ -149,22 +149,23 @@ export function failureOfRoute(failure: RemoteFailed, contract: string): CliFail
     const detail = typeof failure.detail === "string" ? failure.detail : null;
     const fields = {contract, remoteCode: failure.code, ...(failure.cause === undefined ? {} : {cause: failure.cause}), ...(detail === null ? {} : {detail})};
     const suffix = detail === null ? "" : `（${detail}）`;
+    const trace = detail === null ? "" : ` (${detail})`;
     switch (failure.code) {
         case "not-provided":
-            return new CliFailure("agent-unavailable", `这个实例上没有提供 ${contract}：它所属的插件没装、已停用，或实例以安全模式运行${suffix}`, 1, fields);
+            return new CliFailure("agent-unavailable", {zh: `这个实例上没有提供 ${contract}：它所属的插件没装、已停用，或实例以安全模式运行${suffix}`, en: `The instance does not provide ${contract}: its plugin is missing or disabled, or the instance runs in safe mode${trace}`}, 1, fields);
         case "unavailable":
-            return new CliFailure("agent-unavailable", `${contract} 此刻不可用（激活失败或实例正在停止）${suffix}；稍后重试`, 1, fields);
+            return new CliFailure("agent-unavailable", {zh: `${contract} 此刻不可用（激活失败或实例正在停止）${suffix}；稍后重试`, en: `${contract} is unavailable now (activation failed or the instance is stopping)${trace}; retry later`}, 1, fields);
         case "denied":
-            return new CliFailure("denied", `实例拒绝了这个客户端调用 ${contract}${suffix}`, 1, fields);
+            return new CliFailure("denied", {zh: `实例拒绝了这个客户端调用 ${contract}${suffix}`, en: `The instance denied this client the call to ${contract}${trace}`}, 1, fields);
         case "version-changed":
-            return new CliFailure("instance-version-differs", `实例上的 ${contract} 与这个 nbook 的版本对不上${suffix}；请用与实例同版本的 nbook`, 1, fields);
+            return new CliFailure("instance-version-differs", {zh: `实例上的 ${contract} 与这个 nbook 的版本对不上${suffix}；请用与实例同版本的 nbook`, en: `The version of ${contract} on the instance differs from this nbook${trace}; use the nbook of the same version`}, 1, fields);
         case "provider-error":
-            return new CliFailure("instance-error", `实例在处理 ${contract} 时出错${suffix}；请用户看一下 NeuroBook 的诊断`, 1, fields);
+            return new CliFailure("instance-error", {zh: `实例在处理 ${contract} 时出错${suffix}；请用户看一下 NeuroBook 的诊断`, en: `The instance failed while handling ${contract}${trace}; ask the user to check the NeuroBook diagnostics`}, 1, fields);
         case "invalid-input":
-            return new CliFailure("instance-error", `实例认为 nbook 发出的 ${contract} 请求不合合同${suffix}；请用户看一下 NeuroBook 的诊断，并确认 nbook 与实例同版本`, 1, fields);
+            return new CliFailure("instance-error", {zh: `实例认为 nbook 发出的 ${contract} 请求不合合同${suffix}；请用户看一下 NeuroBook 的诊断，并确认 nbook 与实例同版本`, en: `The instance rejected the ${contract} request of nbook as invalid${trace}; ask the user to check the NeuroBook diagnostics and that both have the same version`}, 1, fields);
         default:
             // timeout、unknown-outcome、target-gone、cancelled：结果不确定。
-            return new CliFailure("unknown-outcome", `${contract} 的调用没有得到确定的结果（${failure.code}${failure.cause === undefined ? "" : `，${failure.cause}`}）${suffix}`, 1, fields);
+            return new CliFailure("unknown-outcome", {zh: `${contract} 的调用没有得到确定的结果（${failure.code}${failure.cause === undefined ? "" : `，${failure.cause}`}）${suffix}`, en: `The call to ${contract} has no definite result (${failure.code}${failure.cause === undefined ? "" : `, ${failure.cause}`})${trace}`}, 1, fields);
     }
 }
 
@@ -175,12 +176,12 @@ async function readyInstance(context: InstanceContext, waitMs: number): Promise<
     let announced = false;
     for (;;) {
         const instance = await probeInstance(stateRoot);
-        if (instance === null) throw new CliFailure("no-instance", `状态根 ${stateRoot} 上没有运行的 NeuroBook；先运行 nbook start，或打开桌面版`, 1, {stateRoot});
+        if (instance === null) throw new CliFailure("no-instance", {zh: `状态根 ${stateRoot} 上没有运行的 NeuroBook；先运行 nbook start，或打开桌面版`, en: `No NeuroBook is running on the state root ${stateRoot}; run nbook start or open the desktop app`}, 1, {stateRoot});
         if (instance.status === "ready") return instance;
-        if (instance.status === "stopping") throw new CliFailure("instance-busy", `状态根 ${stateRoot} 上的实例（pid ${String(instance.pid)}）正在停止；等它停完后再运行 nbook start`, 1, {stateRoot, pid: instance.pid});
+        if (instance.status === "stopping") throw new CliFailure("instance-busy", {zh: `状态根 ${stateRoot} 上的实例（pid ${String(instance.pid)}）正在停止；等它停完后再运行 nbook start`, en: `The instance on the state root ${stateRoot} (pid ${String(instance.pid)}) is stopping; run nbook start after it has stopped`}, 1, {stateRoot, pid: instance.pid});
         if (!announced) output.hint(`实例（pid ${String(instance.pid)}）正在启动，等它就绪…`);
         announced = true;
-        if (Date.now() > deadline) throw new CliFailure("instance-busy", `状态根 ${stateRoot} 上的实例（pid ${String(instance.pid)}）${String(waitMs / 1000)} 秒内没有就绪`, 1, {stateRoot, pid: instance.pid});
+        if (Date.now() > deadline) throw new CliFailure("instance-busy", {zh: `状态根 ${stateRoot} 上的实例（pid ${String(instance.pid)}）${String(waitMs / 1000)} 秒内没有就绪`, en: `The instance on the state root ${stateRoot} (pid ${String(instance.pid)}) was not ready within ${String(waitMs / 1000)} s`}, 1, {stateRoot, pid: instance.pid});
         await Bun.sleep(POLL_MS);
     }
 }
@@ -188,18 +189,18 @@ async function readyInstance(context: InstanceContext, waitMs: number): Promise<
 /** 打开 RPC 端口的 WebSocket，打开时完成。Bun 的 WebSocket 不带 `Origin`，RPC 端口对没有 `Origin` 的升级放行（server-host.md）。 */
 function openLink(rpcUrl: string, timeoutMs: number, instance: InstanceInfo): Promise<SocketLink> {
     const {promise, resolve, reject} = Promise.withResolvers<SocketLink>();
-    const unreachable = (why: string): CliFailure => new CliFailure("instance-unresponsive", `连不上实例（pid ${String(instance.pid)}）的 RPC 端口 ${rpcUrl}：${why}；稍后重试，仍不行请用户看一下 NeuroBook`, 1, {pid: instance.pid, rpcUrl});
+    const unreachable = (why: CliText): CliFailure => new CliFailure("instance-unresponsive", {zh: `连不上实例（pid ${String(instance.pid)}）的 RPC 端口 ${rpcUrl}：${why.zh}；稍后重试，仍不行请用户看一下 NeuroBook`, en: `Cannot reach the RPC port ${rpcUrl} of the instance (pid ${String(instance.pid)}): ${why.en}; retry later, or ask the user to check NeuroBook`}, 1, {pid: instance.pid, rpcUrl});
     let socket: WebSocket;
     try {
         socket = new WebSocket(rpcUrl);
     } catch (error) {
-        return Promise.reject(unreachable(error instanceof Error ? error.message : String(error)));
+        return Promise.reject(unreachable(asGiven(error instanceof Error ? error.message : String(error))));
     }
     const link = createSocketLink({send: (text) => socket.send(text), close: () => socket.close()});
     let opened = false;
     const timer = setTimeout(() => {
         if (opened) return;
-        reject(unreachable("打开超时"));
+        reject(unreachable({zh: "打开超时", en: "timed out while opening"}));
         socket.close();
     }, timeoutMs);
     socket.addEventListener("open", () => {
@@ -211,7 +212,7 @@ function openLink(rpcUrl: string, timeoutMs: number, instance: InstanceInfo): Pr
     // 打开前出错之后总会收到 close：拒绝与链路关闭都放在 close 里，只处理一次。
     socket.addEventListener("close", () => {
         clearTimeout(timer);
-        if (!opened) reject(unreachable("连接被拒绝或中断"));
+        if (!opened) reject(unreachable({zh: "连接被拒绝或中断", en: "connection refused or interrupted"}));
         link.closed();
     });
     return promise;
@@ -219,15 +220,15 @@ function openLink(rpcUrl: string, timeoutMs: number, instance: InstanceInfo): Pr
 
 function handshakeFailure(reason: string, message: string, timedOut: boolean, instance: InstanceInfo): CliFailure {
     const fields = {pid: instance.pid, reason};
-    if (timedOut) return new CliFailure("instance-unresponsive", `实例（pid ${String(instance.pid)}）在 RPC 握手时没有应答；稍后重试，仍不行请用户看一下 NeuroBook`, 1, fields);
+    if (timedOut) return new CliFailure("instance-unresponsive", {zh: `实例（pid ${String(instance.pid)}）在 RPC 握手时没有应答；稍后重试，仍不行请用户看一下 NeuroBook`, en: `The instance (pid ${String(instance.pid)}) did not answer the RPC handshake; retry later, or ask the user to check NeuroBook`}, 1, fields);
     switch (reason) {
         case "wire-version":
-            return new CliFailure("instance-version-differs", `实例的 RPC 协议版本与这个 nbook 不同（${message}）；请用与实例同版本的 nbook`, 1, {...fields, running: instance.version, installed: PRODUCT_VERSION});
+            return new CliFailure("instance-version-differs", {zh: `实例的 RPC 协议版本与这个 nbook 不同（${message}）；请用与实例同版本的 nbook`, en: `The RPC protocol of the instance differs from this nbook (${message}); use the nbook of the same version`}, 1, {...fields, running: instance.version, installed: PRODUCT_VERSION});
         case "stopping":
-            return new CliFailure("instance-busy", `实例（pid ${String(instance.pid)}）正在停止；等它停完后再运行 nbook start`, 1, fields);
+            return new CliFailure("instance-busy", {zh: `实例（pid ${String(instance.pid)}）正在停止；等它停完后再运行 nbook start`, en: `The instance (pid ${String(instance.pid)}) is stopping; run nbook start after it has stopped`}, 1, fields);
         case "disconnected":
-            return new CliFailure("instance-unresponsive", `实例（pid ${String(instance.pid)}）在 RPC 握手完成前断开了连接；稍后重试，仍不行请用户看一下 NeuroBook`, 1, fields);
+            return new CliFailure("instance-unresponsive", {zh: `实例（pid ${String(instance.pid)}）在 RPC 握手完成前断开了连接；稍后重试，仍不行请用户看一下 NeuroBook`, en: `The instance (pid ${String(instance.pid)}) disconnected before the RPC handshake finished; retry later, or ask the user to check NeuroBook`}, 1, fields);
         default:
-            return new CliFailure("instance-error", `实例拒绝了 RPC 握手（${reason}：${message}）；请用户看一下 NeuroBook 的诊断`, 1, fields);
+            return new CliFailure("instance-error", {zh: `实例拒绝了 RPC 握手（${reason}：${message}）；请用户看一下 NeuroBook 的诊断`, en: `The instance rejected the RPC handshake (${reason}: ${message}); ask the user to check the NeuroBook diagnostics`}, 1, fields);
     }
 }

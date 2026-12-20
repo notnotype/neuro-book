@@ -17,6 +17,8 @@ export type SubjectFixtureOptions<C> = {
     writeBack?: Partial<Record<LabEventOf<C>, {layer: "props" | "model"; key: LabPropOf<C>}>>;
     /** 挂到零件根节点的 class，例如 `w-full`、`h-full w-full`。 */
     class?: string;
+    /** 零件外面再包一层框，写它的 class：零件按设计往外伸（负外边距）或自带外边距时，框替真实的容器留出那一截。 */
+    frame?: string;
     /**
      * 运行期 props（注册表、服务等），在加载夹具时准备一次；它们不是可编辑的 JSON 输入。
      * 异步是为了让它依赖的模块和被测组件一样在选中时才加载。
@@ -71,7 +73,8 @@ export function createSubjectFixture<C>(component: Component, options: ResolvedO
                 }
                 const presets = Object.entries(options.slotPresets ?? {}) as Array<[string, (scene: string, slotProps: unknown) => VNodeChild]>;
                 const slots = Object.fromEntries(presets.filter(([name]) => subject.slots.value[name] === true).map(([name, preset]) => [name, (slotProps: unknown) => preset(props.scene, slotProps)]));
-                return h(component, {...bindings, ...runtime, "class": options.class, ...(options.rootless === true ? {} : {"data-lab-subject": ""})}, slots);
+                const part = h(component, {...bindings, ...runtime, "class": options.class, ...(options.rootless === true ? {} : {"data-lab-subject": ""})}, slots);
+                return options.frame === undefined ? part : h("div", {class: options.frame}, [part]);
             };
         },
     });
@@ -84,10 +87,10 @@ export function createSubjectFixture<C>(component: Component, options: ResolvedO
 export function defineSubjectFixture<C = never>(
     definition: [C] extends [never] ? never : [LabSubjectProps<C>] extends [never] ? never : SubjectFixtureDefinition<C>,
 ): LabFixture {
-    const {subject, events, writeBack, class: className, runtimeProps, slotPresets, rootless, ...rest} = definition as SubjectFixtureDefinition<C>;
+    const {subject, events, writeBack, class: className, frame, runtimeProps, slotPresets, rootless, ...rest} = definition as SubjectFixtureDefinition<C>;
     const load = async () => {
         const [module, runtime] = await Promise.all([subject(), runtimeProps?.()]);
-        return createSubjectFixture<C>(module.default, {events, writeBack, class: className, runtimeProps: runtime, slotPresets, rootless});
+        return createSubjectFixture<C>(module.default, {events, writeBack, class: className, frame, runtimeProps: runtime, slotPresets, rootless});
     };
     const fixture = {...rest, ...(slotPresets === undefined ? {} : {slots: Object.keys(slotPresets)}), load};
     // 与 defineLabFixture 相同：类型检查发生在入口参数，这里只核对形状、擦除成 registry 的宽化类型。

@@ -14,7 +14,8 @@
         "previewOf": "预览 {{name}}",
         "lost": "打不开的标签",
         "lostBody": "这个标签的记录丢了，不知道它打开的是什么。可以关掉它。",
-        "dragHint": "按空格拿起并拖动"
+        "dragHint": "按空格拿起并拖动",
+        "all": "全部标签"
     },
     "root": {
         "project": "作品",
@@ -41,6 +42,7 @@
     },
     "document": {
         "openFailed": "打不开 {{name}}：{{reason}}",
+        "serviceStopped": "文件服务已停止",
         "retry": "重试",
         "notText": "{{name}} 不是 UTF-8 文本（可能是二进制文件或其它编码），不能在这里打开。",
         "binary": "{{name}} 是二进制文件，不能在这里打开。",
@@ -61,7 +63,7 @@
         "keep": "保留本视图的内容",
         "deleted": "文件已被删除。保存会在原位置重新创建它。",
         "deletedClean": "文件已被删除。",
-        "ended": "文件服务已结束（{{reason}}），不能保存。",
+        "ended": "文件服务已停止，不能保存。",
         "saveFailed": "保存失败：{{reason}}",
         "retrySave": "重试保存",
         "saveUnknown": "保存的结果未知，正在核对磁盘。"
@@ -80,6 +82,8 @@
         "body": "下面的文件还有没保存的修改，不保存的话关闭窗口后修改会丢失：",
         "failedTitle": "有文件没有保存好",
         "failedBody": "下面的文件没能保存，窗口没有关闭：",
+        "unconfirmedTitle": "有文件的保存结果没有确认",
+        "unconfirmedBody": "下面的文件没有保存或没有确认，窗口没有关闭，请先核对：",
         "saveAll": "全部保存",
         "discard": "不保存",
         "cancel": "取消",
@@ -531,6 +535,7 @@
         "unsaved_other": "未保存 {{count, number}} 个",
         "saving": "正在保存",
         "failed": "保存失败：{{path}}（{{reason}}）",
+        "unconfirmed": "不确定有没有保存成：{{path}}（请先核对）",
         "more_other": "等 {{count, number}} 个",
         "words_other": "{{count, number}} 字",
         "cursor": "第 {{line, number}} 行，第 {{column, number}} 列"
@@ -566,8 +571,8 @@
     },
     "notice": {
         "lastEditMissing": "上次编辑的片段已不在原处：{{address}}",
-        "unresolved": "有未裁决的输入：先在组顶部选择采用当前正文或保留本视图的内容",
-        "unrepresentable": "这个视图有一块写不回 Markdown：先在组顶部定位并修改它，或采用当前正文",
+        "unresolved": "有未裁决的输入：先在编辑区底部的提示里选择采用当前正文或保留本视图的内容",
+        "unrepresentable": "这个视图有一块写不回 Markdown：先在编辑区底部的提示里定位并修改它，或采用当前正文",
         "continueOutsideProject": "不能打开 {{address}}：继续写作只能打开项目里的文件"
     },
     "refusal": {
@@ -579,10 +584,15 @@
         "unsavedBeforeBytes": "有未保存的修改：先保存或放弃修改，再换成按字节显示的编辑器",
         "batchRunning": "正在关闭编辑器",
         "batchCancelled_other": "关了 {{count}} 个，在 {{address}} 处取消",
-        "batchSaveFailed_other": "关了 {{count}} 个，{{address}} 保存失败",
+        "batchSaveFailed_other": "关了 {{count}} 个，{{address}} 没有保存，停在这里",
+        "batchSaveUnknown_other": "关了 {{count}} 个，不确定 {{address}} 有没有保存成，请先核对",
+        "saveAllFailed_other": "{{count}} 个文件没有保存",
+        "saveAllUnknown_other": "{{count}} 个文件的保存结果没有确认，请先核对",
+        "saveAllMixed": "部分文件的保存结果没有确认，请先核对：没有确认的 {{unknown}} 个，没有保存的 {{failed}} 个",
         "tabClosed": "标签已关闭",
         "groupClosed": "编辑组已关闭",
-        "saveFailed": "保存失败",
+        "notSaved": "没有保存，标签还开着",
+        "saveUnknown": "不确定有没有保存成，标签还开着，请先核对",
         "cancelled": "已取消",
         "samePlace": "位置没有变化",
         "pageAddress": "页面用 nbook.editor.open-page 打开",
@@ -598,14 +608,13 @@
         "noActiveFileTab": "没有活动的文件标签",
         "noActiveDocument": "没有活动文档",
         "pageCommitFailed": "这个页面没有保存成功",
-        "saveUnrepresentable": "有视图写不回 Markdown，没有保存：先在组顶部定位并修改，或采用当前正文",
         "noEditor": "没有编辑器 {{editor}}",
         "editorCannotOpen": "编辑器 {{editor}} 不能打开 {{name}}",
         "notReady": "编辑器尚未就绪",
         "pageNoPath": "页面标签没有路径",
         "noClipboard": "剪贴板不可用",
-        "realPathFailed": "取不到 {{address}} 的绝对路径：{{code}}",
-        "clipboardFailed": "写剪贴板失败：{{message}}",
+        "realPathFailed": "取不到 {{address}} 的绝对路径",
+        "clipboardFailed": "没能写进剪贴板",
         "undoUnsupported": "当前编辑器不支持撤销",
         "redoUnsupported": "当前编辑器不支持重做",
         "noPage": "没有页面 {{id}}，或贡献它的插件还没就绪",
@@ -625,6 +634,16 @@
         "lineOutOfRange": "行号超出范围：{{line}}",
         "editingUnsupported": "活动的编辑器不支持这个动作",
         "editingUnavailable": "这里不能用这个动作"
+    },
+    "saveFailures": {
+        "closed": "文件已经关闭",
+        "unresolved": "有未裁决的输入：先在编辑区底部的提示里选择采用当前正文或保留本视图的内容",
+        "unrepresentable": "有视图写不回 Markdown，没有保存：先在编辑区底部的提示里定位并修改，或采用当前正文",
+        "conflict": "磁盘上的文件已被修改，没有写入：到这份文档上选重新载入或覆盖",
+        "ended": "文件服务已停止，不能保存",
+        "not-ready": "文件还没有读完",
+        "exists": "原位置已经有了一个同名的文件，没有覆盖它",
+        "not-written": "核对过磁盘，没有写进去"
     },
     "rescue": {
         "lostFormat": "这个视图有写不回 Markdown 的块，那些块只留下了文字（格式丢了）"

@@ -140,7 +140,7 @@ export function createLayerOwner(options: LayerOwnerOptions): LayerOwner {
     /** 由文件文本算出下一份快照：无效时保留上一份有效内容；被丢弃的键同一份内容只记一次诊断。 */
     const fromText = (text: string): LayerContent => {
         const parsed = parseLayerText(text, keysOf(options.declarations()), options.layer);
-        if (parsed.status === "invalid") return {status: "invalid", values: current.values, problems: current.problems, detail: parsed.detail, reason: parsed.reason, position: parsed.position};
+        if (parsed.status === "invalid") return {status: "invalid", values: current.values, problems: current.problems, detail: parsed.detail, problem: parsed.problem, position: parsed.position};
         reportProblems(parsed.problems);
         return {status: "ok", values: parsed.values, problems: parsed.problems};
     };
@@ -186,7 +186,7 @@ export function createLayerOwner(options: LayerOwnerOptions): LayerOwner {
     /** 用户编辑不核对声明者，调用方是这条路径唯一的授权：先于其它核对，别的调用方不论输入一律 denied。 */
     const userEditDenied = (consumer: ConsumerIdentity): WriteProblem | null => {
         if (consumer.plugin === options.source && consumer.via === null) return null;
-        return {code: "denied", detail: `用户编辑只接受 ${options.source} 自己、没有经过代理的请求`};
+        return {code: "denied", detail: `User edits are only accepted from ${options.source} itself, without a proxy`};
     };
 
     const userEdit = async (consumer: ConsumerIdentity, key: string, edit: LayerEdit): Promise<OwnerWriteResult> => {
@@ -196,7 +196,7 @@ export function createLayerOwner(options: LayerOwnerOptions): LayerOwner {
     };
 
     const admitAndWrite = (key: string, edit: LayerEdit, admission: () => WriteProblem | null): Promise<OwnerWriteResult> | OwnerWriteResult => {
-        if (closed) return {ok: false, code: "unavailable", detail: "配置层的拥有者已停止"};
+        if (closed) return {ok: false, code: "unavailable", detail: "The owner of the settings layer has stopped"};
         const problem = admission();
         if (problem !== null) return {ok: false, ...problem};
         // 核对通过即接纳：同步排进队列，之后的停止会等它走完（“时序与寿命”第 4 条）。
@@ -204,8 +204,8 @@ export function createLayerOwner(options: LayerOwnerOptions): LayerOwner {
             const written = await writeLayerFile(options.path, (text) => {
                 // 以磁盘上的当前文本为准：层快照可能还没跟上刚修好或刚改坏的文件。
                 const parsed = parseLayerText(text, keysOf(options.declarations()), options.layer);
-                if (parsed.status === "invalid") return {ok: false, code: "layer-invalid", detail: `配置文件当前无效：${parsed.detail}`};
-                if (!expectationHolds(edit.expect, parsed.values, key)) return {ok: false, code: "conflict", detail: `配置项 ${key} 的当前值不是期望的值`};
+                if (parsed.status === "invalid") return {ok: false, code: "layer-invalid", detail: `The settings file is invalid. ${parsed.detail}`};
+                if (!expectationHolds(edit.expect, parsed.values, key)) return {ok: false, code: "conflict", detail: `The current value of ${key} is not the expected one`};
                 const edited = editLayerText(text, key, edit);
                 return edited.ok ? edited : {ok: false, code: "write-failed", detail: edited.detail};
             }, report);
@@ -216,38 +216,38 @@ export function createLayerOwner(options: LayerOwnerOptions): LayerOwner {
             }
             noteText(written.text);
             return {ok: true, snapshot: publish(fromText(written.text))};
-        }, {ok: false, code: "write-failed", detail: "配置写入出错"});
+        }, {ok: false, code: "write-failed", detail: "Writing the settings failed"});
     };
 
     const readText = async (consumer: ConsumerIdentity): Promise<LayerTextRead> => {
-        if (closed) return {ok: false, code: "unavailable", detail: "配置层的拥有者已停止"};
+        if (closed) return {ok: false, code: "unavailable", detail: "The owner of the settings layer has stopped"};
         const denied = userEditDenied(consumer);
         if (denied !== null) return {ok: false, ...denied};
         return enqueue(async (): Promise<LayerTextRead> => {
             const read = await readLayerFile(options.path);
             if (!read.ok) return {ok: false, code: "read-failed", detail: read.detail};
             noteText(read.bytes);
-            if (!isUtf8(read.bytes)) return {ok: false, code: "read-failed", detail: "设置文件不是合法的 UTF-8 文本"};
+            if (!isUtf8(read.bytes)) return {ok: false, code: "read-failed", detail: "The settings file is not valid UTF-8"};
             return {ok: true, text: read.text, revision: textRevision(read.bytes), exists: read.exists};
-        }, {ok: false, code: "read-failed", detail: "读取设置文件出错"});
+        }, {ok: false, code: "read-failed", detail: "Reading the settings file failed"});
     };
 
     const writeText = async (consumer: ConsumerIdentity, text: string, revision: string): Promise<LayerTextWrite> => {
-        if (closed) return {ok: false, code: "unavailable", detail: "配置层的拥有者已停止"};
+        if (closed) return {ok: false, code: "unavailable", detail: "The owner of the settings layer has stopped"};
         const denied = userEditDenied(consumer);
         if (denied !== null) return {ok: false, ...denied};
         const result = await enqueue(async (): Promise<LayerTextWrite> => {
             // 比对与解析都以磁盘上的当前文本为准：`writeLayerFile` 持锁后会用锁里读到的文本再做一次。
             const written = await writeLayerFile(options.path, (_current, bytes) => {
-                if (textRevision(bytes) !== revision) return {ok: false, code: "conflict", detail: "文件在读出之后被别处改过"};
+                if (textRevision(bytes) !== revision) return {ok: false, code: "conflict", detail: "The file was changed elsewhere after it was read"};
                 const parsed = parseLayerText(text, keysOf(options.declarations()), options.layer);
-                if (parsed.status === "invalid") return {ok: false, code: "invalid-text", detail: parsed.reason, position: parsed.position};
+                if (parsed.status === "invalid") return {ok: false, code: "invalid-text", detail: parsed.detail, problem: parsed.problem, position: parsed.position};
                 return {ok: true, text};
             }, report);
-            if (!written.ok) return {ok: false, code: written.code as SettingsFailure, detail: written.detail, ...(written.position === undefined ? {} : {position: written.position})};
+            if (!written.ok) return {ok: false, code: written.code as SettingsFailure, detail: written.detail, ...(written.problem === undefined ? {} : {problem: written.problem}), ...(written.position === undefined ? {} : {position: written.position})};
             noteText(written.text);
             return {ok: true, revision: textRevision(written.text), snapshot: publish(fromText(written.text))};
-        }, {ok: false, code: "write-failed", detail: "配置写入出错"});
+        }, {ok: false, code: "write-failed", detail: "Writing the settings failed"});
         record(result.ok ? "info" : "warn", "settings.write", "Settings file written whole", {layer: options.layer, plugin: consumer.plugin, code: result.ok ? "ok" : result.code, text: true});
         return result;
     };

@@ -11,6 +11,7 @@
  * 这一层不碰书库：已提交的数据与编译由调用方（job.ts）给。
  */
 
+import {problem, failureText, ProblemError, INGEST_STEP_TEXT, type Problem as FailureProblem} from "../contract/problems";
 import type {BookFeatures, Dataset, SourceChapter} from "../core/dataset";
 import type {CompileResult, Issue} from "./compile";
 import {consolidationContext} from "./consolidation-context";
@@ -27,13 +28,13 @@ import {buildChecklist} from "./reconcile";
 export type Step = "recall" | "beats" | "draft" | "review" | "repair" | "persona" | "consolidation";
 
 /** 模型的回复重发一次后仍不成形，或兜底之后书的数据仍有错误（F5）。 */
-export class IngestBadReply extends Error {
+export class IngestBadReply extends ProblemError<"ingest_bad_reply"> {
     readonly step: Step;
     /** 整章重做有没有可能消除它：错误只来自这一章新写的记录时为真；提交前整本检查报出的错误可能来自已提交的旧章，重做不会变。 */
     readonly redoable: boolean;
 
-    constructor(step: Step, message: string, redoable = true) {
-        super(message);
+    constructor(step: Step, problem: FailureProblem<"ingest_bad_reply">, redoable = true) {
+        super(problem);
         this.name = "IngestBadReply";
         this.step = step;
         this.redoable = redoable;
@@ -154,13 +155,13 @@ function asker(run: ChapterRun, chapter: number): Ask {
                 const why = reply.finishReason === "length" ? "回复被截断" : reply.json === null ? "回复不是 JSON" : "回复缺本章的内容";
                 // 容错的步骤（挑相关说法、整理）接住这个异常后这一章照常提交，所以不论后面怎样，原文先留下。
                 const saved = await run.onBadReply?.({chapter, step, ...(extra.subject ? {subject: extra.subject} : {}), why, replies});
-                throw new IngestBadReply(step, `第 ${chapter} 章${STEP_NAMES[step]}：${why}，重发一次后仍是这样${saved ? `（两次回复的原文留在书库的 ${saved}）` : ""}`);
+                throw new IngestBadReply(step, problem("bad-reply", {chapter, step, why: reply.finishReason === "length" ? "truncated" : reply.json === null ? "not-json" : "incomplete", saved: saved ?? null}));
             }
         }
     };
 }
 
-export const STEP_NAMES: Record<Step, string> = {recall: "挑相关说法", beats: "写时间点与段落块", draft: "写其余记录", review: "核对补漏", repair: "修复", persona: "核对马甲", consolidation: "整理"};
+export const STEP_NAMES: Readonly<Record<Step, string>> = INGEST_STEP_TEXT;
 
 /** 回复里本章的那一份：单章时就是回复本身，要写明本章章号（与原管线的 splitByChapter 相同）。 */
 const forChapter = (json: unknown, chapter: number): Record<string, unknown> | null => {
@@ -202,7 +203,7 @@ export async function extractChapter(input: ChapterInput, run: ChapterRun): Prom
                 // 只有回复不成形退回规则；停止、渠道失败、记账写不进去照常往外抛，与其他步骤相同（输出 9、10）。
                 if (!(error instanceof IngestBadReply)) throw error;
                 recall = {source: "fallback", ids: []};
-                notes.push(`${error.message}，这一章的说法按规则缩减`);
+                notes.push(`${failureText(error)}，这一章的说法按规则缩减`);
             }
         }
     }
@@ -256,7 +257,7 @@ export async function extractChapter(input: ChapterInput, run: ChapterRun): Prom
                 const next = structuralOf(candidate);
                 return {clean: next.checked.clean, errors: [...next.checked.problems, ...next.issues.filter(issue => issue.level === "error").map(asProblem)]};
             });
-            if (result.remaining.length) throw new IngestBadReply("repair", `第 ${chapter} 章丢弃了修不好的记录之后仍有问题：${result.remaining.map(problem => problem.message).join("；")}`);
+            if (result.remaining.length) throw new IngestBadReply("repair", problem("bad-records", {chapter, stage: "after-drop", issues: result.remaining.map(item => item.message)}));
             draft = result.clean;
             dropped = result.dropped;
             break;
@@ -275,7 +276,7 @@ export async function extractChapter(input: ChapterInput, run: ChapterRun): Prom
     // 马甲核对最后编出的就是这份草稿（没写下时是它开头编的那份）：直接用，不再编一遍。
     const final = checked?.compiled ?? input.compileWith(draft);
     const errors = chapterIssues(final.issues, chapter).filter(issue => issue.level === "error");
-    if (errors.length) throw new IngestBadReply("repair", `第 ${chapter} 章仍有错误：${errors.map(issue => issue.message).join("；")}`);
+    if (errors.length) throw new IngestBadReply("repair", problem("bad-records", {chapter, stage: "written", issues: errors.map(issue => issue.message)}));
     return {draft, recall, notes, rounds, dropped, remaining: final.issues.filter(issue => issue.chapter === chapter), dataset: final.dataset, issues: final.issues, personas};
 
     /**
@@ -295,7 +296,7 @@ export async function extractChapter(input: ChapterInput, run: ChapterRun): Prom
                 verdict = parseVerdict(await ask("persona", PERSONA_SYSTEM, personaRequest(view, persona, chapter), "medium", reply => parseVerdict(reply.json) !== null, undefined, {subject: persona.id, announce: index === 0}))!;
             } catch (error) {
                 if (!(error instanceof IngestBadReply)) throw error;
-                notes.push(`${error.message}，${persona.id} 这一章不核对`);
+                notes.push(`${failureText(error)}，${persona.id} 这一章不核对`);
                 continue;
             }
             const who = `${displayName(persona, end)}（${persona.id}）`;
@@ -361,7 +362,7 @@ export async function consolidate(
         reply = await ask("consolidation", system, prompt, "medium", candidate => isObject(candidate.json));
     } catch (error) {
         // 整理的回复重发一次后仍不成形：跳过这一次，不让这一章失败（输出 7）。渠道失败与停止照常往外抛。
-        if (error instanceof IngestBadReply) return {consolidation: null, problems: [`${error.message}，这一次整理跳过`], dataset, issues: []};
+        if (error instanceof IngestBadReply) return {consolidation: null, problems: [`${failureText(error)}，这一次整理跳过`], dataset, issues: []};
         throw error;
     }
     const cleaned = sanitizeConsolidation(reply, chapter, dataset, scope);

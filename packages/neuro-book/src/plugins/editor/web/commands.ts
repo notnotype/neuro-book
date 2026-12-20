@@ -8,6 +8,8 @@ import {Type} from "typebox";
 import type {Static} from "typebox";
 import type {ShallowRef} from "@vue/reactivity";
 
+import {describeDiagnosticError} from "@notnotype/nb-runtime/diagnostics";
+
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 import type {FilesService} from "nbook/plugins/files/shared/contracts";
 import type {QuickPick} from "nbook/plugins/workbench/shared/contracts";
@@ -18,6 +20,7 @@ import {editorText} from "../shared/text";
 import type {ActionResult, BatchCloseResult, EditorArea} from "./area";
 import type {EditorTab} from "./groups/groups";
 import {addressOf} from "./documents/address";
+import {failureLine, notSaved} from "./documents/save-outcome";
 import {candidatesFor} from "./editors";
 import type {EditorCatalog} from "./editors";
 import type {LanguageRegistry} from "./code/languages";
@@ -121,7 +124,7 @@ export const EDITOR_COMMAND_DECLARATIONS: Readonly<Record<string, WrittenCommand
     [GO_TO_LINE_COMMAND]: {category: EDITOR, description: "Move the caret to a one-based line in the specified active document.", args: GO_TO_LINE_ARGS, effect: "read", when: when("active", "lineNavigation"), expose: {human: false, agent: "auto"}},
 };
 
-const unavailable = (reason: DisplayText): CommandResult<unknown> => ({ok: false, code: "unavailable", reason});
+const unavailable = (reason: DisplayText, detail?: string): CommandResult<unknown> => ({ok: false, code: "unavailable", reason, ...(detail === undefined ? {} : {detail})});
 /** 参数的形状对、对着此刻的声明不对（例如给不带参数的页面带了参数）。 */
 const invalidArgs = (reason: DisplayText): CommandResult<unknown> => ({ok: false, code: "invalid-args", reason});
 /** 把文件标签的路径写进剪贴板（docs/specs/workbench/editor.md 输出 57）：绝对路径取自 Files 的 `realPath`，相对路径是相对所在根的路径。 */
@@ -131,13 +134,13 @@ export async function copyTabPath(sources: Pick<EditorCommandSources, "files" | 
     let text = addressOf(tab.address).path;
     if (!relative) {
         const real = await sources.files.realPath(tab.address);
-        if (!real.ok) return {ok: false, reason: editorText("refusal.realPathFailed", {address: tab.address, code: real.code})};
+        if (!real.ok) return {ok: false, reason: editorText("refusal.realPathFailed", {address: tab.address}), detail: failureLine(tab.address, real)};
         text = real.value;
     }
     try {
         await sources.clipboard.writeText(text);
     } catch (error) {
-        return {ok: false, reason: editorText("refusal.clipboardFailed", {message: error instanceof Error ? error.message : String(error)})};
+        return {ok: false, reason: editorText("refusal.clipboardFailed"), detail: describeDiagnosticError(error)};
     }
     return {ok: true};
 }
@@ -169,8 +172,8 @@ export async function reopenTabWith(
     return fromAction(picked.id === tab.editor ? {ok: true} : current.reopenWith(picked.id, tab.id));
 }
 
-const fromAction = (result: ActionResult): CommandResult<unknown> => (result.ok ? {ok: true, value: null} : unavailable(result.reason));
-const fromBatch = (result: BatchCloseResult): CommandResult<unknown> => (result.ok ? {ok: true, value: {closed: result.closed}} : unavailable(result.reason));
+const fromAction = (result: ActionResult): CommandResult<unknown> => (result.ok ? {ok: true, value: null} : unavailable(result.reason, result.detail));
+const fromBatch = (result: BatchCloseResult): CommandResult<unknown> => (result.ok ? {ok: true, value: {closed: result.closed}} : unavailable(result.reason, result.detail));
 
 export interface EditorCommandSources {
     readonly pages: Pick<EditorPageRegistry, "available" | "declaration">;
@@ -230,7 +233,11 @@ export function editorCommands(area: Readonly<ShallowRef<EditorArea | null>>, so
         [SAVE_COMMAND]: run(async (current) => fromAction(await current.save())),
         [SAVE_ALL_COMMAND]: run(async (current) => fromAction(await current.saveAll())),
         [REVERT_COMMAND]: run(async (current) => fromAction(await current.revert())),
-        [CLOSE_COMMAND]: onTab(async (current, tab) => ((await current.close(tab.id)) === "closed" ? {ok: true, value: null} : unavailable(editorText("refusal.closeCancelled")))),
+        [CLOSE_COMMAND]: onTab(async (current, tab) => {
+            const result = await current.close(tab.id);
+            if (result === "closed") return {ok: true, value: null};
+            return result === "cancelled" ? unavailable(editorText("refusal.closeCancelled")) : fromAction(notSaved(tab.address, result));
+        }),
         [CLOSE_OTHERS_COMMAND]: onTab(async (current, tab) => fromBatch(await current.closeOthers(tab.id))),
         [CLOSE_TO_RIGHT_COMMAND]: onTab(async (current, tab) => fromBatch(await current.closeToRight(tab.id))),
         [CLOSE_SAVED_COMMAND]: onTab(async (current, tab) => fromBatch(await current.closeSaved(tab.id))),

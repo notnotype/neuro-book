@@ -171,7 +171,7 @@ describe("有序规则", () => {
     it("条与标题栏不是落点，紧贴面板也不算", () => {
         expect(drop(THREE(), VIEW, 899, 300, {excluded: [rect(899, 0, 950, 600)]})).toBeNull();
         expect(drop(THREE(), VIEW, 903, 300)).toMatchObject({kind: "edge"});
-        expect(drop(THREE(), VIEW, 906, 300)).toBeNull();
+        expect(drop(THREE(), VIEW, 911, 300)).toBeNull();
     });
 
     it("标签条与正文交界那一行算正文；指针在缝上离标签条更近才算标签条", () => {
@@ -241,6 +241,16 @@ describe("策略按边回答（edgeTarget）", () => {
         expect(edges.length).toBeGreaterThan(0);
         expect(edges.every((edge) => edge === "top" || edge === "bottom")).toBe(true);
         expect(candidates.some((candidate) => candidate.action.kind === "edge" && candidate.action.target.kind === "between")).toBe(false);
+    });
+
+    it("卡片之间隔着 10px（8px 的缝加两侧的软边）：一侧不接收时整条缝归另一侧，没有死区", () => {
+        const strict = testPolicy({accepts: (tabs, target) => tabs.every((candidate) => (candidate.kind === "view" ? target.role === "tool" : target.role === "editor"))});
+        const panels: ReadonlyArray<LayoutDropPanelGeometry> = [
+            {id: "b", strip: rect(301, 0, 600, 30), body: rect(301, 30, 600, 600), insertionAt: () => 0},
+            {id: "ec", strip: rect(610, 0, 900, 30), body: rect(610, 30, 900, 600), insertionAt: () => 0},
+        ];
+        const at = (x: number) => layoutDropPanelAt({doc: THREE(), source: VIEW, point: {x, y: 300}, panels, policy: strict})?.id;
+        expect([600, 601, 605, 609, 609.5].map(at)).toEqual(["b", "b", "b", "b", "b"]);
     });
 
     it("缝归最近的能接收的那块：接收不了的那块不抢", () => {

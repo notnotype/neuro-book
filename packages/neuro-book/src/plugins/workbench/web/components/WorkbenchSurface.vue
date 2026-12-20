@@ -10,8 +10,10 @@ import {moveGridFocus, NestedGrid, useGridHost, type GridHostIssue} from "@notno
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch} from "vue";
 import type {Directive} from "vue";
 
-import {cardInset, cardInsetPx, joinedToBar, layoutCardEdges, leafIdsOf, maximizedCardEdges, sashKindOf} from "../shell/adjacency";
-import type {CardBar, CardEdges, CardSide} from "../shell/adjacency";
+import {cardInset, cardInsetPx, cardOutline, FLAT_CARDS, joinedToBar, layoutCardEdges, leafIdsOf, maximizedCardEdges, sashKindOf} from "../shell/adjacency";
+import type {CardBar, CardEdges, CardSide, CardSpacing} from "../shell/adjacency";
+import {SHELL_ISLAND_HEAD_HEIGHT} from "../shell/sizes";
+import {panelHeadHeights} from "../state/layout-constraints";
 import {layoutContents, panelTabDomId, panelTabpanelDomId, panelTitleDomId} from "../state/layout-present";
 import "./hover-actions.css";
 
@@ -56,8 +58,8 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
     (event: "extent", extent: GridExtent | null): void;
-    /** 主题的缝宽变了（`--shell-gap`）：活动栏的叶宽要算上它。 */
-    (event: "card-gap", gap: number): void;
+    /** 主题给卡片的缝与软边变了：活动栏的叶宽要算上它。 */
+    (event: "card-spacing", spacing: CardSpacing): void;
     /** 布局发布了：这一刻的呈现尺寸。 */
     (event: "presented", sizes: Readonly<Record<string, GridExtent>>): void;
     /** 手势进行中的预览尺寸；手势结束或预览撤回时是 null。 */
@@ -107,14 +109,20 @@ const preview = shallowRef<Readonly<Record<string, GridExtent>> | null>(null);
 
 /** 主题写在文档根上，换主题或明暗时文档根的属性与内联变量会变，这时重读。 */
 let themeObserver: MutationObserver | null = null;
-/** 主题的缝宽（px）：交换里滑走的内容与换上来的内容之间隔它，裁切窗按它算卡片的内缩。 */
-const cardGap = ref(0);
-function readCardGap(): void {
+/** 主题给卡片的缝与软边（px）：交换里滑走的内容与换上来的内容之间隔一条缝，裁切窗按它们算卡片的内缩。 */
+const cardSpacing = shallowRef<CardSpacing>(FLAT_CARDS);
+function readCardSpacing(): void {
     const root = rootEl.value;
     if (root === null) return;
-    const value = Number.parseFloat(getComputedStyle(root).getPropertyValue("--shell-gap"));
-    cardGap.value = Number.isFinite(value) ? value : 0;
-    emit("card-gap", cardGap.value);
+    const style = getComputedStyle(root);
+    const read = (name: string): number => {
+        const value = Number.parseFloat(style.getPropertyValue(name));
+        return Number.isFinite(value) ? Math.max(0, value) : 0;
+    };
+    const next = {gap: read("--shell-gap"), block: read("--shell-gap-block"), line: read("--shell-island-line-width")};
+    // 文档根的内联变量一变就会重读：数没变不换对象，整个投影不重算。
+    if (JSON.stringify(next) !== JSON.stringify(cardSpacing.value)) cardSpacing.value = next;
+    emit("card-spacing", cardSpacing.value);
 }
 /**
  * 侧栏切换容器时卡片不动、里面的内容滚过去（输出 42；开发者 2026-11-17：“滚动的时候，边框位置不要变，右上角右下角要依旧保持圆角”）。
@@ -124,14 +132,15 @@ function readCardGap(): void {
 const gridSwap = computed<GridSwap | null>(() => {
     if (props.swap === null) return null;
     const column = swapColumn.value;
-    const gap = cardGap.value;
+    const spacing = cardSpacing.value;
+    const {gap} = spacing;
     if (column === null) return {...props.swap, gap};
-    const inset = [cardInsetPx(column.top, gap), cardInsetPx(column.right, gap), cardInsetPx(column.bottom, gap), cardInsetPx(column.left, gap)] as const;
+    const inset = [cardInsetPx(column.top, "block", spacing), cardInsetPx(column.right, "inline", spacing), cardInsetPx(column.bottom, "block", spacing), cardInsetPx(column.left, "inline", spacing)] as const;
     return {...props.swap, gap, window: {inset, radius: cornersOf(column)}};
 });
 onMounted(() => {
-    readCardGap();
-    themeObserver = new MutationObserver(readCardGap);
+    readCardSpacing();
+    themeObserver = new MutationObserver(readCardSpacing);
     themeObserver.observe(document.documentElement, {attributes: true, attributeFilter: ["data-nb-theme", "data-nb-appearance", "style"]});
 });
 onBeforeUnmount(() => themeObserver?.disconnect());
@@ -166,10 +175,10 @@ function onGestureSettled(): void {
 }
 
 /**
- * 编辑组的头高（标签折行、提示条都会变）：内容从它下面开始。`ResizeObserver` 的回调在绘制之前，回调里改了内容的矩形，浏览器在同一帧里重新布局。
+ * 编辑组的头高（标签栏固定一行，提示条会出现、消失）：内容从它下面开始。`ResizeObserver` 的回调在绘制之前，回调里改了内容的矩形，浏览器在同一帧里重新布局。
  * 新拆出来的组第一次发布时头还没挂上，这时按一行算：新叶正在长出来，内容带着过渡，从 0 开始的话会先盖住头再滑下去。没有头（编辑器撤回、提供者不给）时量出来是 0，内容占满。
  */
-const EDITOR_HEAD_ONE_ROW = 34;
+const EDITOR_HEAD_ONE_ROW = 40;
 const editorHeadHeights = shallowRef<Readonly<Record<string, number>>>({});
 const headObserver = typeof ResizeObserver === "function" ? new ResizeObserver((entries) => {
     const next = {...editorHeadHeights.value};
@@ -205,6 +214,13 @@ const contents = computed(() => {
     const laid = layoutContents(props.doc, (panel) => editorHeadHeights.value[panel] ?? EDITOR_HEAD_ONE_ROW, headless.value);
     return fillers.size === 0 ? laid : laid.map((item) => (fillers.has(item.leaf) ? {...item, active: false} : item));
 });
+/** 工具面板的头高（输出 52 的“岛顶行”）：头自己按 `--workbench-panel-head-height` 画。 */
+const headHeightOf = computed(() => panelHeadHeights(props.doc));
+/** 岛顶行的标题没有展开标记时，从标记的那条竖线起，和下面的内容对齐；别的头照旧从左内边距起。 */
+const headStyleOf = (id: string): Record<string, string> => {
+    const height = headHeightOf.value(id);
+    return {"--workbench-panel-head-height": `${String(height)}px`, ...(height === SHELL_ISLAND_HEAD_HEIGHT ? {"--workbench-title-inset": "var(--workbench-fold-inset)"} : {})};
+};
 /** 最大化盖住除条与侧轨以外的全部（输出 13、50）。 */
 const maximizedLeaf = computed(() => (props.maximized === null ? null : {leaf: props.maximized, exclude: [...BARS, ...props.projection.rails.map((rail) => rail.leaf)]}));
 
@@ -228,8 +244,10 @@ function joinedBarOf(id: string, edges: CardEdges | undefined): CardBar | undefi
 
 /** 叶是什么角色：入口条叶（只在呈现里）算工具面板，它和区域的分节拼成一张卡片、有卡片的底色与悬停范围。 */
 const roleOf = (id: string): "tool" | "editor" | null => (regionOfStripLeaf(id) !== null ? "tool" : props.doc.panels[id]?.role ?? null);
-/** 卡片组（输出 19）：工具面板按区域，一个区域里相邻的几块拼成一张卡片；实时布局的空位自成一块，四周照旧留缝。 */
-const groupOf = (id: string): string | null => (id === props.slotPanel ? null : regionOfStripLeaf(id) ?? regionOf(props.doc, id));
+/** 编辑区这座岛：停靠着的编辑组都在里面（输出 52）。不是区域，名字不和区域撞就行。 */
+const EDITOR_ISLAND = "editors";
+/** 卡片组（输出 19、52）：工具面板按区域，编辑组都在编辑区，一组里相邻的几块拼成一张卡片；实时布局的空位自成一块，四周照旧留缝。 */
+const groupOf = (id: string): string | null => (id === props.slotPanel ? null : roleOf(id) === "editor" ? EDITOR_ISLAND : regionOfStripLeaf(id) ?? regionOf(props.doc, id));
 
 // ── 入口条与并成一行（docs/specs/ui/workbench-layout.md 输出 20、47） ────────────────
 
@@ -453,13 +471,27 @@ function cornersOf(edges: CardEdges): readonly [string, string, string, string] 
     return [open(edges.top, edges.left), open(edges.top, edges.right), open(edges.bottom, edges.right), open(edges.bottom, edges.left)];
 }
 
+/** 四边各缩多少（上、右、下、左）。 */
+const insetsOf = (edges: CardEdges, of: typeof cardInset = cardInset): readonly [string, string, string, string] => [of(edges.top, "block"), of(edges.right, "inline"), of(edges.bottom, "block"), of(edges.left, "inline")];
+/** 编辑区里左右相邻的两张纸之间露出的岛底色（输出 52）：一条缝宽，中间 1px 归分隔线，两边各一半。 */
+const PAPER_GUTTER = "max(0px, calc((var(--shell-gap, 0px) - 1px) / 2))";
+
+/** 内容外层的内边距：同卡片；编辑组的纸在挨着另一组的那一边再让出半条缝，卡片（岛的底色）照旧连成一片。 */
+function contentInsetOf(id: string): Record<string, string> {
+    const style = insetOf(id);
+    const edges = cardOf(id);
+    if (roleOf(id) !== "editor" || edges === undefined) return style;
+    const [top, right, bottom, left] = insetsOf(edges);
+    return {...style, padding: [top, edges.right.kind === "joined" ? PAPER_GUTTER : right, bottom, edges.left.kind === "joined" ? PAPER_GUTTER : left].join(" ")};
+}
+
 /** 卡片在外框里的内边距与四个角：写在外框里那一层（`slot`）和内容外层上，卡片与内容的裁切读同一组角（`--shell-corner-*`）。 */
 function insetOf(id: string): Record<string, string> {
     const edges = cardOf(id);
     if (edges === undefined) return {};
     const [topLeft, topRight, bottomRight, bottomLeft] = cornersOf(edges);
     return {
-        padding: [edges.top, edges.right, edges.bottom, edges.left].map(cardInset).join(" "),
+        padding: insetsOf(edges).join(" "),
         "--shell-corner-tl": topLeft,
         "--shell-corner-tr": topRight,
         "--shell-corner-br": bottomRight,
@@ -499,16 +531,20 @@ function barSeamOf(id: string): "start" | "end" | undefined {
 function shapeOf(id: string): GridLeafShape | undefined {
     const edges = cardOf(id);
     if (edges === undefined || PLAIN.has(id)) return undefined;
-    const inset = [cardInset(edges.top), cardInset(edges.right), cardInset(edges.bottom), cardInset(edges.left)] as const;
-    const radius = cornersOf(edges);
+    // 外框连软边一起裁：角的圆心不变，半径跟着大一圈。内容只到卡片的边，不盖住软边。
+    const content = {inset: insetsOf(edges), radius: cornersOf(edges)};
+    const inset = insetsOf(edges, cardOutline);
+    const [topLeft, topRight, bottomRight, bottomLeft] = cornersOf(edges).map((corner) => (corner === ROUND ? `calc(${ROUND} + var(--shell-island-line-width, 0px))` : corner)) as [string, string, string, string];
+    const radius = [topLeft, topRight, bottomRight, bottomLeft] as const;
     const bar = capLeaves.value.get(id);
     const barCard = bar === undefined ? undefined : cardOf(bar.leaf);
-    if (bar === undefined || barCard === undefined) return {inset, radius};
-    const reach = `calc(-1 * (${ROUND} + ${cardInset(barCard[barFacing(bar)])}))`;
+    if (bar === undefined || barCard === undefined) return {inset, radius, content};
+    const reach = `calc(-1 * (${ROUND} + ${cardInset(barCard[barFacing(bar)], "inline")}))`;
     return {
         inset: bar.side === "start" ? [inset[0], inset[1], inset[2], reach] : [inset[0], reach, inset[2], inset[3]],
         radius,
-        fill: "var(--skin-activitybar-surface, var(--panel-surface))",
+        content,
+        fill: "var(--skin-activitybar-surface, var(--shell-tool-surface, var(--panel-surface)))",
     };
 }
 
@@ -530,27 +566,27 @@ function sashKind(sash: SashRef): string | undefined {
 }
 
 /**
- * 同一张卡片里两块之间的分隔线（`panes`）占着 1px，两张卡片各自贴到外框边，这一条里没有卡片：线两端会露出窗体底，深色的外框也在这里断开。
- * 这一条按卡片的范围画底色与两端的投影（样式见下面的 `panes` 分隔线），这里给范围：线前面那一块在长轴方向的两边内缩，同一列（排）的两块这两边贴着同样的东西。
+ * 同一张卡片里两块之间的分隔线（`panes`，编辑组之间是 `editors`）占着 1px，两张卡片各自贴到外框边，这一条里没有卡片：线两端会露出窗体底，深色的外框也在这里断开。
+ * 这一条按卡片的范围画底色与两端的投影（样式见下面），这里给范围：线前面那一块在长轴方向的两边内缩，同一列（排）的两块这两边贴着同样的东西。
  */
 function sashStyleOf(sash: SashRef): Record<string, string> | undefined {
     const branch = findBranch(props.projection.input, sash.branch);
     const before = branch?.children.find((child) => child.id === sash.before);
-    if (branch === null || before === undefined || sashKindOf(branch, sash.before, sash.after, roleOf, groupOf) !== "panes") return undefined;
+    if (branch === null || before === undefined || sashKindOf(branch, sash.before, sash.after, roleOf, groupOf) === "shell") return undefined;
     const leaves = leafIdsOf(before);
     const first = cardOf(leaves[0] ?? "");
     const last = cardOf(leaves.at(-1) ?? "");
     if (first === undefined || last === undefined) return undefined;
     // 纵向的分支里是横着的一条，两端是左右；横向的分支里是竖着的一条，两端是上下。
     const [start, end] = branch.orientation === "vertical" ? [first.left, last.right] : [first.top, last.bottom];
-    const style: Record<string, string> = {"--shell-sash-fill-start": cardInset(start), "--shell-sash-fill-end": cardInset(end)};
+    const style: Record<string, string> = {"--shell-sash-fill-start": cardInset(start, branch.orientation === "vertical" ? "inline" : "block"), "--shell-sash-fill-end": cardInset(end, branch.orientation === "vertical" ? "inline" : "block")};
     // 相连的那一端（侧栏挨着活动栏）卡片自己的投影由外层裁掉，这一条也不往外放投影，否则落在活动栏上（输出 19）。
     if (start.kind === "joined") style["--shell-sash-shadow-start"] = "0px";
     if (end.kind === "joined") style["--shell-sash-shadow-end"] = "0px";
     const bar = capLeaves.value.get(leaves[0] ?? "");
     const barCard = bar === undefined ? undefined : cardOf(bar.leaf);
     if (bar !== undefined && barCard !== undefined) {
-        style["--shell-sash-cap"] = cardInset(barCard[barFacing(bar)]);
+        style["--shell-sash-cap"] = cardInset(barCard[barFacing(bar)], "inline");
         // 右轨在右边：补的那一截在线的右边。
         if (bar.side === "end") Object.assign(style, {"--shell-sash-cap-right": "auto", "--shell-sash-cap-left": "100%"});
     }
@@ -667,6 +703,7 @@ defineExpose({
                         :data-panel-name="swappingLeaves.has(node.id) ? undefined : sceneOf(node.id)"
                         :data-hover-actions-scope="panelOfLeaf(node.id) === null || roleOf(node.id) === null || isSectionCollapsed(doc, node.id) ? undefined : ''"
                         :data-hover-actions-active="actionsShownOn(panelOfLeaf(node.id)) ? '' : undefined"
+                        :style="roleOf(node.id) === 'tool' ? headStyleOf(node.id) : undefined"
                     >
                         <slot v-if="node.id === ACTIVITY_BAR" name="activitybar" :joined="joinOf(node.id) !== undefined"></slot>
                         <slot v-else-if="regionOfRailLeaf(node.id) !== null" name="rail" :region="regionOfRailLeaf(node.id)!" :joined="joinOf(node.id) !== undefined"></slot>
@@ -687,7 +724,7 @@ defineExpose({
                 </div>
             </template>
             <template #content="{contentKey, leaf, active}">
-                <div class="workbench-surface__content" :style="insetOf(leaf)">
+                <div class="workbench-surface__content" :style="contentInsetOf(leaf)">
                     <div
                         :id="roleOf(leaf) === 'tool' ? panelTabpanelDomId(idPrefix, contentKey) : undefined"
                         class="workbench-surface__content-clip"
@@ -717,11 +754,13 @@ defineExpose({
 
 <style scoped>
 /*
- * 卡片外壳（docs/specs/ui/workbench-layout.md 输出 19）：缝、圆角、投影与接缝颜色都是主题变量，缺省即平铺（缝 0、无圆角、接缝是 --divider）。
+ * 卡片外壳（docs/specs/ui/workbench-layout.md 输出 19、52）：缝、圆角、软边与投影、接缝颜色都是主题变量，缺省即平铺（缝 0、无圆角、接缝是 --divider）。
  * 卡片画在外框里；内容层是外框的兄弟，所以它自己也按同样的内边距缩进、按同样的圆角裁切，两层才拼成一张卡片。
  */
 .workbench-surface {
     --nb-layout-splitter-seam: var(--shell-seam, var(--divider));
+    /* 岛的软边与投影是一条 box-shadow：软边画在卡片外面，不占内容的地方。 */
+    --workbench-card-shadow: var(--shell-island-shadow, var(--shell-card-shadow, none));
     position: relative;
     width: 100%;
     height: 100%;
@@ -734,12 +773,12 @@ defineExpose({
 .workbench-surface :deep(.nb-grid-frame[data-float]),
 .workbench-surface :deep(.nb-grid-content[data-float]) {
     --shell-card-radius: var(--layout-card-radius);
-    --shell-card-shadow: none;
+    --workbench-card-shadow: none;
 }
 
 /*
- * 同一张卡片里几节之间的线（`panes`，输出 19）是开放式分割线：颜色按主题，沿长轴两端按主题缩进（悬停线也是）。编辑组之间的线和外壳的接缝一样取
- * `--shell-seam`、贯通整个高度：一组一张卡片，卡片主题里缝就是分界，不画线（开发者 2026-11-16）。
+ * 同一张卡片里几节之间的线（`panes`，输出 19）是开放式分割线：颜色按主题，沿长轴两端按主题缩进（悬停线也是）。编辑组之间的线取
+ * `--shell-seam`、贯通整个高度：卡片主题里几组是同一座岛，两张纸之间露出岛的底色就是分界，不画线（输出 52）。
  */
 .workbench-surface :deep(.nb-grid-sash[data-sash-kind="panes"]) {
     --nb-layout-splitter-seam: var(--shell-pane-divider, var(--divider));
@@ -751,23 +790,33 @@ defineExpose({
  * 这条线占的那 1px 也是卡片（`sashStyleOf` 给范围）：底色同卡片，带卡片的投影，接上两边卡片的外框与投影。线与悬停线画在上面。
  * 画底的那一块沿主轴往两边各多伸 8px、再裁回这 1px：只有 1px 高（宽）的元素做模糊投影，侧边的投影只有整张卡片的几分之一，伸长了才和卡片侧边一样深；
  * 沿长轴放出 8px，投影露在卡片外面；相连的那一端不放（`--shell-sash-shadow-*` 为 0）。平铺主题缝为 0、没有投影，结果是一条贯通的线。
+ * 裁出来的比这 1px 两边各宽半像素：分隔线可以落在半个像素上，两边的卡片按整像素取整、这一块不取整，差的那半像素会漏出窗体底，像多了一条线。
+ * 宽度为 0 的分隔线不占地方，不加宽，加宽了会凭空画出一条。
  */
-.workbench-surface :deep(.nb-grid-sash[data-sash-kind="panes"]::before) {
+.workbench-surface :deep(.nb-grid-sash:is([data-sash-kind="panes"], [data-sash-kind="editors"]):not(.nb-splitter__sash--seam)) {
+    --workbench-sash-bleed: 0.5px;
+}
+
+.workbench-surface :deep(.nb-grid-sash:is([data-sash-kind="panes"], [data-sash-kind="editors"])::before) {
     position: absolute;
-    background: var(--panel-surface);
-    box-shadow: var(--shell-card-shadow, none);
+    background: var(--shell-tool-surface, var(--panel-surface));
+    box-shadow: var(--workbench-card-shadow);
     content: "";
     pointer-events: none;
 }
 
-.workbench-surface :deep(.nb-grid-sash.nb-splitter__sash--vertical[data-sash-kind="panes"]::before) {
-    inset: -8px var(--shell-sash-fill-end, 0px) -8px var(--shell-sash-fill-start, 0px);
-    clip-path: inset(8px var(--shell-sash-shadow-end, -8px) 8px var(--shell-sash-shadow-start, -8px));
+.workbench-surface :deep(.nb-grid-sash[data-sash-kind="editors"]::before) {
+    background: var(--editor-tabs-surface);
 }
 
-.workbench-surface :deep(.nb-grid-sash.nb-splitter__sash--horizontal[data-sash-kind="panes"]::before) {
+.workbench-surface :deep(.nb-grid-sash.nb-splitter__sash--vertical:is([data-sash-kind="panes"], [data-sash-kind="editors"])::before) {
+    inset: -8px var(--shell-sash-fill-end, 0px) -8px var(--shell-sash-fill-start, 0px);
+    clip-path: inset(calc(8px - var(--workbench-sash-bleed, 0px)) var(--shell-sash-shadow-end, -8px) calc(8px - var(--workbench-sash-bleed, 0px)) var(--shell-sash-shadow-start, -8px));
+}
+
+.workbench-surface :deep(.nb-grid-sash.nb-splitter__sash--horizontal:is([data-sash-kind="panes"], [data-sash-kind="editors"])::before) {
     inset: var(--shell-sash-fill-start, 0px) -8px var(--shell-sash-fill-end, 0px) -8px;
-    clip-path: inset(var(--shell-sash-shadow-start, -8px) 8px var(--shell-sash-shadow-end, -8px) 8px);
+    clip-path: inset(var(--shell-sash-shadow-start, -8px) calc(8px - var(--workbench-sash-bleed, 0px)) var(--shell-sash-shadow-end, -8px) calc(8px - var(--workbench-sash-bleed, 0px)));
 }
 
 /*
@@ -777,9 +826,9 @@ defineExpose({
  */
 .workbench-surface :deep(.nb-grid-sash.nb-splitter__sash--vertical[data-sash-kind="panes"]::after) {
     position: absolute;
-    top: 0;
+    top: calc(0px - var(--workbench-sash-bleed, 0px));
     right: var(--shell-sash-cap-right, 100%);
-    bottom: 0;
+    bottom: calc(0px - var(--workbench-sash-bleed, 0px));
     left: var(--shell-sash-cap-left, auto);
     width: var(--shell-sash-cap, 0px);
     background: var(--skin-activitybar-surface, var(--shell-tool-surface, var(--panel-surface)));
@@ -808,17 +857,16 @@ defineExpose({
     overflow: hidden;
     /* 四个角各自按两侧相不相连（`insetOf`）；没有写的（浮动窗）按卡片的圆角。 */
     border-radius: var(--shell-corner-tl, var(--shell-card-radius, 0px)) var(--shell-corner-tr, var(--shell-card-radius, 0px)) var(--shell-corner-br, var(--shell-card-radius, 0px)) var(--shell-corner-bl, var(--shell-card-radius, 0px));
-    box-shadow: var(--shell-card-shadow, none);
+    box-shadow: var(--workbench-card-shadow);
 }
 
-/* 三阶材质分层：案台（--shell-ground）→ 工具侧栏（--shell-tool-surface）→ 稿纸（--panel-surface + 柔和抬升影）。 */
+/* 三档底色：窗体底（--shell-ground）→ 岛（工具面板 --shell-tool-surface、标签栏 --editor-tabs-surface）→ 正文那张纸（--panel-surface，画在内容层）。 */
 .workbench-surface__card[data-panel-role="tool"] {
     background: var(--shell-tool-surface, var(--panel-surface));
 }
 
 .workbench-surface__card[data-panel-role="editor"] {
-    background: var(--panel-surface);
-    box-shadow: var(--shell-editor-shadow, var(--shell-card-shadow, none));
+    background: var(--editor-tabs-surface);
 }
 
 /* 侧栏切换滚动中：卡片由静止的底画（`swap-backdrop`），滑动的外框不画自己的底与投影，只带着头与内容（输出 42）。 */
@@ -837,7 +885,7 @@ defineExpose({
 .workbench-surface__card[data-shell-join-seam]::after {
     content: "";
     position: absolute;
-    inset-block: 10px;
+    inset-block: var(--shell-pane-divider-inset, 0px);
     inset-inline-end: 0;
     z-index: 1;
     width: var(--border-w);
@@ -951,6 +999,12 @@ defineExpose({
     border-end-end-radius: var(--shell-corner-br, var(--shell-card-radius, 0px));
 }
 
+/* 正文是岛上的一张纸：上面两个角也圆，露出标签栏的底色（输出 52）。 */
+.workbench-surface__content-clip[data-panel-role="editor"] {
+    border-start-start-radius: var(--shell-card-radius, 0px);
+    border-start-end-radius: var(--shell-card-radius, 0px);
+}
+
 /* 视图自绘头的浮动窗没有头，内容顶到窗口的上边，上面两个角也是卡片的角：列表栏的底色不从圆角外露出来。盖在视图之上的那一条相对它定位。 */
 .workbench-surface__content-clip[data-own-head] {
     position: relative;
@@ -968,7 +1022,7 @@ defineExpose({
 }
 
 /*
- * 编辑组的头：一到三行标签加提示条。组矮的时候先收它：下面要给正文留面包屑 26、进度条 2、一行字 28。
+ * 编辑组的头：一行标签加可能有的提示条，盖在正文那张纸下面。组矮的时候先收它：下面要给正文留面包屑、进度条与一行字。
  */
 .workbench-surface__editor-head {
     display: flex;

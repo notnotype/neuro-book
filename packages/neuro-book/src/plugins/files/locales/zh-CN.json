@@ -1,0 +1,22 @@
+{
+    "failures": {
+        "invalid-address": "地址不合法",
+        "unknown-scheme": "没有这一类地址",
+        "root-gone": "它所在的文件夹已经不在了",
+        "outside-root": "超出了可以访问的范围",
+        "protected-path": "这个位置受保护，不能改",
+        "permission-denied": "没有权限",
+        "not-found": "不存在",
+        "not-a-file": "不是文件",
+        "not-a-directory": "不是文件夹",
+        "not-text": "不是文本文件",
+        "too-large": "太大了",
+        "conflict": "已有同名的，或内容在别处改过了",
+        "into-itself": "不能放进它自己里面",
+        "source-changed": "源已被替换或移走，请重新选择",
+        "unsupported": "这里不支持这个操作",
+        "invalid-order": "不能按这个位置排",
+        "busy": "另一个文件操作正在进行，请稍后重试",
+        "io-failed": "读写文件出错"
+    }
+}

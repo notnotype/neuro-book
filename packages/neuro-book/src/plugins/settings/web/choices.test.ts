@@ -197,8 +197,8 @@ describe("选项源", () => {
             provider("x.blocked", ["x.blocked.list"], control(), {dependencies: [{key: missing}]}),
             provider("x.models", ["x.models.list"], failing),
         ]);
-        expect(reasonOf(read(source, "x.blocked.list"))).toEqual({"zh-CN": "无法加载选项：missing-service: x.models/missing", "en-US": "Can't load options: missing-service: x.models/missing"});
-        expect(reasonOf(read(source, "x.models.list"))).toEqual({"zh-CN": "无法加载选项：提供者入口按开关激活失败", "en-US": "Can't load options: 提供者入口按开关激活失败"});
+        expect(reasonOf(read(source, "x.blocked.list"))).toEqual({"zh-CN": "无法加载选项：插件 x.blocked 没能启动", "en-US": "Can't load options: plugin x.blocked could not start"});
+        expect(reasonOf(read(source, "x.models.list"))).toEqual({"zh-CN": "无法加载选项：插件 x.models 没能启动", "en-US": "Can't load options: plugin x.models could not start"});
         failing.fail = false;
         expect((await application.plugins.recover({plugin: "x.models", entry: "browser"})).status).toBe("reset");
         expect((await application.plugins.activate({plugin: "x.models", entry: "browser"})).status).toBe("activated");
@@ -221,12 +221,12 @@ describe("选项源", () => {
             }}})),
             provider("x.shape", ["x.shape.list"], control({implementation: {source: () => shape as never}})),
         ]);
-        expect(reasonOf(read(source, "x.throws.list"))).toEqual({"zh-CN": "无法加载选项：连不上服务商", "en-US": "Can't load options: 连不上服务商"});
+        expect(reasonOf(read(source, "x.throws.list"))).toEqual({"zh-CN": "无法加载选项：选项提供者 x.throws.list 出错", "en-US": "Can't load options: the option provider x.throws.list failed"});
         expect(read(source, "x.empty.list")?.status).toBe("unavailable");
         const later = computed(() => read(source, "x.later.list"));
         expect(later.value).toEqual({status: "ready", items: []});
         broken.value = true;
-        expect(reasonOf(later.value)).toEqual({"zh-CN": "无法加载选项：模型列表坏了", "en-US": "Can't load options: 模型列表坏了"});
+        expect(reasonOf(later.value)).toEqual({"zh-CN": "无法加载选项：选项提供者 x.later.list 出错", "en-US": "Can't load options: the option provider x.later.list failed"});
         const shaped = computed(() => read(source, "x.shape.list"));
         expect(shaped.value?.status).toBe("ready");
         for (const bad of [{status: "done"}, {status: "ready", items: [{value: 1, label: "一"}]}, {status: "ready", items: [{value: "a"}]}, {status: "unavailable"}, null]) {
@@ -257,7 +257,7 @@ describe("按需激活：要一个提供者的选项时触发 onSettingsChoices"
         const option = computed(() => read(source, "x.models.list"));
         expect(option.value).toEqual({status: "loading"});
         await waitUntil("判定不能按需激活", () => option.value?.status === "unavailable");
-        expect(reasonOf(option.value)).toEqual({"zh-CN": "无法加载选项：插件没有声明打开设置时提供选项：Entry x.models/browser does not declare onSettingsChoices:x.models.list", "en-US": "Can't load options: the plugin does not provide options when settings open: Entry x.models/browser does not declare onSettingsChoices:x.models.list"});
+        expect(reasonOf(option.value)).toEqual({"zh-CN": "无法加载选项：插件没有声明打开设置时提供选项", "en-US": "Can't load options: the plugin does not provide options when settings open"});
         expect(application.plugins.entryState({plugin: "x.models", entry: "browser"})?.status).toBe("registered");
         expect(messages(diagnostics)).toEqual(["Choice provider x.models.list cannot be activated on demand: Entry x.models/browser does not declare onSettingsChoices:x.models.list"]);
         // 之后入口经别的途径激活了：按交付给出选项。

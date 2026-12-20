@@ -581,7 +581,8 @@ describe("插入与改小块的边角（canon/author-ui.md 输出 48）", () => 
         expect(prose(wrapper).hasAttribute("aria-expanded")).toBe(false);
         key(field("expr"), "Escape");
         await vi.waitFor(() => expect(document.activeElement).toBe(prose(wrapper)));
-        expect(popover()).toBeNull();
+        // 焦点先还回来，浮层晚一步才卸下。
+        await vi.waitFor(() => expect(popover()).toBeNull());
         // 选中会排在原语还焦点之后：等同样的一个定时器再看。
         await new Promise((resolve) => setTimeout(resolve, 0));
         expect([prose(wrapper).querySelector(".ProseMirror-selectednode"), editor.state.selection.from, emitted(wrapper)]).toEqual([null, 2, []]);

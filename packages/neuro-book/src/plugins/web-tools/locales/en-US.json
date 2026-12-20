@@ -92,8 +92,7 @@
         "bad-response": "{{provider}}'s response couldn't be read",
         "failed": "{{provider}} returned an error",
         "unavailable": "Web tools are not running",
-        "unknown-outcome": "May not have been saved; the page shows the actual state",
-        "other": "Failed ({{code}})"
+        "unknown-outcome": "May not have been saved; the page shows the actual state"
     },
     "rules": {
         "title": "Search rules",

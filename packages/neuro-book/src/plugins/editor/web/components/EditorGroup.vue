@@ -4,10 +4,13 @@
  * 其余的只留控件，由内容层停放。提示条与标签条在 `EditorGroupHead`。
  */
 import {Button, Kbd, OverlayScrollbar} from "@notnotype/nb-ui/components";
-import {computed, inject, provide, ref, useTemplateRef, watch} from "vue";
+import {computed, inject, nextTick, onMounted, provide, ref, useTemplateRef, watch} from "vue";
 
+import {playContentEnter} from "@notnotype/nb-ui/composables";
 import {useText} from "@notnotype/nb-ui/text-port";
 import NeuroBookMark from "nbook/ui/brand/NeuroBookMark.vue";
+import FailureDetail from "nbook/ui/failure/FailureDetail.vue";
+import {filesFailureText} from "nbook/web/files-failure-text";
 
 import type {EditorArea, EditorControlHandle} from "../area";
 import type {EditorState} from "../editor-registry";
@@ -23,7 +26,9 @@ import {CODE_EDITOR, editorImmersiveKey, editorMenusKey, editorToolbarSlotKey, M
 import {createWheelAccumulator} from "nbook/shared/wheel-steps";
 import {editorWheelZoomKey, wheelZoomTarget} from "../wheel-zoom";
 
-import {addressAt, addressOf, nameOf} from "../documents/address";
+import {addressAt, addressOf} from "../documents/address";
+import {openFailureText, saveFailureText} from "../documents/save-outcome";
+import {fileLabel} from "../tab-label";
 import {LOST_TAB_ADDRESS} from "../groups/groups";
 import EditorBreadcrumbs from "./EditorBreadcrumbs.vue";
 import EditorPageBreadcrumbs from "./EditorPageBreadcrumbs.vue";
@@ -108,11 +113,11 @@ const listCrumb = async (address: string, signal: AbortSignal): Promise<Breadcru
     // 挂载方案的根是虚拟目录：条目都是挂载点，显示注册方给的标题（会话名），地址由服务端给。
     if (path === "" && scheme !== "project" && scheme !== "user") {
         const root = await props.area.listRoot(scheme, signal);
-        if (!root.ok) return {ok: false, reason: root.detail === "" ? root.code : root.detail};
+        if (!root.ok) return {ok: false, reason: port.t(filesFailureText(root.code))};
         return {ok: true, entries: root.value.entries.map((entry) => ({name: entry.title ?? entry.name, kind: "directory", address: entry.address}))};
     }
     const result = await props.area.list(address, signal);
-    if (!result.ok) return {ok: false, reason: result.detail === "" ? result.code : result.detail};
+    if (!result.ok) return {ok: false, reason: port.t(filesFailureText(result.code))};
     // 内容根的清单文件不列（资源管理器缺省也不显示它）。
     return {ok: true, entries: result.value.entries.filter((entry) => entry.role !== "manifest").map((entry) => ({name: entry.name, kind: entry.kind, address: addressAt(scheme, path === "" ? entry.name : `${path}/${entry.name}`)}))};
 };
@@ -136,13 +141,8 @@ const onBreadcrumbEscape = (): void => {
     markdownBreadcrumbsRevealed.value = false;
     returnFocus();
 };
-const hasToolbarInChrome = computed(() => {
-    const currentTab = activeTab.value;
-    return editorMenus !== null && editorMenus.toolbarVisible.value && editorMenus.toolbarPlacement.value === "merged" && currentTab !== null && currentTab.kind === "file" && currentTab.editor === MARKDOWN_EDITOR;
-});
-const hasChromeRow = computed(() => crumbs.value.segments.length > 0 || pageCrumbs.value.length > 0 || hasToolbarInChrome.value);
 
-type GroupBanner = {readonly tone: "warning" | "danger"; readonly text: string; readonly actions: ReadonlyArray<{readonly id: string; readonly label: string; readonly run: () => void}>};
+type GroupBanner = {readonly tone: "warning" | "danger"; readonly text: string; /** 诊断原文，收在“详情”里。 */ readonly detail?: string; readonly actions: ReadonlyArray<{readonly id: string; readonly label: string; readonly run: () => void}>};
 
 const banner = computed((): GroupBanner | null => {
     const current = file.value;
@@ -167,22 +167,30 @@ const banner = computed((): GroupBanner | null => {
             {id: "overwrite", label: t("banner.overwrite"), run: () => void props.area.overwrite()},
         ]};
     }
-    if (current.ended.value !== null) return {tone: "danger", text: t("banner.ended", {reason: current.ended.value}), actions: []};
+    if (current.ended.value !== null) return {tone: "danger", text: t("banner.ended"), detail: current.ended.value, actions: []};
     if (current.status.value === "deleted") return {tone: "warning", text: current.dirty.value ? t("banner.deleted") : t("banner.deletedClean"), actions: []};
     if (current.diskChanged.value) return {tone: "warning", text: t("banner.diskChanged"), actions: [{id: "reload", label: t("banner.reload"), run: () => void props.area.revert()}]};
     const problem = current.saveProblem.value;
-    if (problem !== null) return {tone: "danger", text: problem.code === "unknown-outcome" ? t("banner.saveUnknown") : t("banner.saveFailed", {reason: problem.detail || problem.code}), actions: problem.code === "unknown-outcome" ? [] : [{id: "retry", label: t("banner.retrySave"), run: () => void props.area.save()}]};
+    if (problem !== null) return {tone: "danger", text: problem.code === "unknown-outcome" ? t("banner.saveUnknown") : t("banner.saveFailed", {reason: port.t(saveFailureText(problem.code))}), detail: problem.detail, actions: problem.code === "unknown-outcome" ? [] : [{id: "retry", label: t("banner.retrySave"), run: () => void props.area.save()}]};
     return null;
 });
 
+/**
+ * 一条状态条直接换成另一种色调的（磁盘已变化之后保存得到冲突）：两条分在两个播报区里，各自展开、收起的话会有一会儿上下叠着两条，
+ * 说法还互相矛盾。这时两边都直接到位；从没有到有、从有到没有才展开、收起。
+ */
+const bannerReplaced = ref(false);
+watch(() => banner.value?.tone ?? null, (tone, before) => {
+    bannerReplaced.value = tone !== null && before !== null;
+});
+
 /** 读取失败：不是 UTF-8 文本时说明原因、不给重试（输出 37 第 3 步），其余给重试。 */
-const failure = computed((): {readonly text: string; readonly retry: boolean} | null => {
+const failure = computed((): {readonly text: string; readonly detail: string; readonly retry: boolean} | null => {
     const current = document.value;
     if (current === null || current.status.value !== "failed") return null;
-    if (current.failure.value?.code === "not-text") return {text: t("document.notText", {name: nameOf(current.target.value.path)}), retry: false};
-    // 与保存失败的提示一样给文件服务的说明，没有说明时才给失败码。
+    if (current.failure.value?.code === "not-text") return {text: t("document.notText", {name: fileLabel(props.area, current.target.value.path, port)}), detail: "", retry: false};
     const problem = current.failure.value;
-    return {text: t("document.openFailed", {name: nameOf(current.target.value.path), reason: problem?.detail || problem?.code || ""}), retry: true};
+    return {text: t("document.openFailed", {name: fileLabel(props.area, current.target.value.path, port), reason: port.t(openFailureText(problem?.code ?? ""))}), detail: problem?.detail ?? "", retry: true};
 });
 
 /**
@@ -207,6 +215,35 @@ const pagePending = computed(() => pageId.value !== null && pageComponent.value 
 const pageContext = computed(() => (activeTab.value?.kind === "page" ? props.pages?.context(activeTab.value) ?? null : null));
 /** 页面给的面包屑；页面没给、关了面包屑的设置时是空的。 */
 const pageCrumbs = computed(() => (props.breadcrumbs && activeTab.value?.kind === "page" ? props.pages?.crumbs(activeTab.value, port) ?? [] : []));
+/**
+ * 工具条、面包屑与状态条只在这块内容一直显示着的时候展开、收起：换标签时它们跟着内容直接到位，不从 0 长出来推着正文走。
+ * 变成当前那一轮刷新里它们才画出来，所以晚一轮才打开过渡；让位的那一轮 `current` 已经是假。
+ */
+const settled = ref(false);
+onMounted(() => {
+    settled.value = current.value;
+});
+const content = useTemplateRef<HTMLElement>("content");
+watch(current, (shown) => {
+    if (!shown) {
+        settled.value = false;
+        return;
+    }
+    void nextTick(() => {
+        settled.value = current.value;
+    });
+});
+const chromeMotion = computed(() => current.value && settled.value);
+const PAPER_RISE_PX = 40;
+/**
+ * 换标签、正文读完换上来时，这张稿纸从下面升上来并淡入，和标签抽上来是同一下；挪的只是画面，阅读位置不动。
+ * 看得到内容（控件有绑定、是页面、是空组）才算换上来，还在读取时不放，免得对着空白淡入一次、正文出来时又是一跳。
+ */
+const contentShown = computed(() => current.value && (props.tabId === null || pageId.value !== null || binding.value !== null));
+watch(contentShown, (shown) => {
+    if (shown && content.value !== null) playContentEnter(content.value, {y: 1, distance: PAPER_RISE_PX});
+}, {flush: "post"});
+
 /** 这个标签的记录丢了（docs/specs/ui/workbench-layout.md 输出 34）：说明原因，关掉就好。 */
 const lost = computed(() => activeTab.value?.address === LOST_TAB_ADDRESS);
 
@@ -218,7 +255,7 @@ const controls = computed(() => {
     const shown = tab.value;
     if (props.tabId === null || !mounted.value || shown === null || shown.kind === "page" || shown.editor === BINARY_TAB_EDITOR) return [];
     const state = props.control(shown.editor);
-    return state.kind === "ready" ? [{tabId: props.tabId, editor: shown.editor, component: state.component, label: nameOf(shown.address)}] : [];
+    return state.kind === "ready" ? [{tabId: props.tabId, editor: shown.editor, component: state.component, label: fileLabel(props.area, shown.address, port)}] : [];
 });
 
 /**
@@ -258,27 +295,30 @@ provide(editorImmersiveKey, computed(() => props.focus));
         <div
             v-show="!focus"
             class="editor-group__chrome flex min-w-0 shrink-0 items-center bg-[var(--panel-surface)]"
-            :class="{'editor-group__chrome--visible': hasChromeRow}"
             :data-editor-chrome-hidden="focus ? '' : undefined"
+            data-crumb-room
         >
-            <EditorBreadcrumbs
-                v-if="crumbs.segments.length > 0"
-                class="min-w-0 flex-[1_1_160px]"
-                :segments="crumbs.segments"
-                :parent="crumbs.parent"
-                :outline="outline"
-                :list="listCrumb"
-                :focus-seq="crumbFocus"
-                @open="(address: string) => void area.open(address, {mode: 'preview', group: ownGroup, reveal: 'cursor'})"
-                @reveal="(binding: string, version: number, id: string) => void area.handleOf(ownGroup)?.revealHeading?.(binding, version, id)"
-                @escape="onBreadcrumbEscape"
-            />
-            <EditorPageBreadcrumbs v-else-if="pageCrumbs.length > 0" class="min-w-0 flex-[1_1_160px]" :items="pageCrumbs" :focus-seq="crumbFocus" @escape="returnFocus" />
+            <Transition name="nb-ui-expand" :css="chromeMotion">
+                <div v-if="crumbs.segments.length > 0 || pageCrumbs.length > 0" class="nb-ui-expand min-w-0 flex-[1_0_auto]">
+                    <EditorBreadcrumbs
+                        v-if="crumbs.segments.length > 0"
+                        :segments="crumbs.segments"
+                        :parent="crumbs.parent"
+                        :outline="outline"
+                        :list="listCrumb"
+                        :focus-seq="crumbFocus"
+                        @open="(address: string) => void area.open(address, {mode: 'preview', group: ownGroup, reveal: 'cursor'})"
+                        @reveal="(binding: string, version: number, id: string) => void area.handleOf(ownGroup)?.revealHeading?.(binding, version, id)"
+                        @escape="onBreadcrumbEscape"
+                    />
+                    <EditorPageBreadcrumbs v-else :items="pageCrumbs" :focus-seq="crumbFocus" @escape="returnFocus" />
+                </div>
+            </Transition>
             <div ref="toolbarSlot" class="flex min-w-0 shrink" data-editor-toolbar-slot></div>
         </div>
         <!-- 进度条本身只是装饰：同一时刻给读屏一句可播报的“正在读取”。 -->
         <p v-if="current && area.progress(ownGroup)" class="sr-only" role="status">{{ t("area.loading") }}</p>
-        <div class="relative min-h-7 flex-1" :aria-busy="current && area.progress(ownGroup) ? 'true' : undefined" data-editor-content>
+        <div ref="content" class="relative min-h-7 flex-1" :aria-busy="current && area.progress(ownGroup) ? 'true' : undefined" data-editor-content>
             <div v-if="current && area.progress(ownGroup)" class="pointer-events-none absolute inset-x-0 top-0 z-[2] h-0.5 overflow-hidden" aria-hidden="true">
                 <div class="editor-group__progress absolute inset-y-0 w-1/3 bg-[var(--accent-main)]" data-editor-progress></div>
             </div>
@@ -294,13 +334,14 @@ provide(editorImmersiveKey, computed(() => props.focus));
                 </div>
             </div>
             <div v-else-if="unavailable === 'binary' || unavailable === 'gone'" class="flex flex-col items-start gap-2 p-6 text-sm" role="alert" :data-editor-unavailable="unavailable">
-                <p>{{ t(unavailable === "binary" ? "document.binary" : "document.editorGone", {name: activeTab === null ? "" : nameOf(activeTab.address)}) }}</p>
+                <p>{{ t(unavailable === "binary" ? "document.binary" : "document.editorGone", {name: activeTab === null ? "" : fileLabel(area, activeTab.address, port)}) }}</p>
                 <Button v-if="unavailable === 'gone'" size="sm" variant="secondary" data-editor-reopen-default @click="area.reopenWithDefault()">{{ t("document.reopenDefault") }}</Button>
             </div>
             <!-- 编辑器还没交付：800 毫秒内空白，之后才说明（与读取的进度条同一规则，输出 6、40）。 -->
             <p v-else-if="unavailable === 'pending'" class="editor-group__pending" role="status" data-editor-pending>{{ t("document.editorLoading") }}</p>
             <div v-else-if="failure !== null" class="flex flex-col items-start gap-2 p-6 text-sm" role="alert" data-editor-failure>
                 <p>{{ failure.text }}</p>
+                <FailureDetail :key="failure.detail" :detail="failure.detail" align="start" />
                 <Button v-if="failure.retry" size="sm" variant="secondary" @click="document !== null && area.documents.retry(document)">{{ t("document.retry") }}</Button>
             </div>
             <!-- 页面标签：渲染页面贡献的组件；贡献方停了时说明，不显示别的。滚动条叠在内容上（`OverlayScrollbar`，同工作台视图）：
@@ -333,29 +374,29 @@ provide(editorImmersiveKey, computed(() => props.focus));
         </div>
         <!-- 状态条停在内容下面：出现、消失时只改内容区的高度，正文不上下移动。两个播报区一直挂着（出错立即播报）。 -->
         <div v-for="live in (['alert', 'status'] as const)" :key="live" :role="live" class="shrink-0">
-            <div
-                v-if="banner !== null && (banner.tone === 'danger') === (live === 'alert')"
-                class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--divider)] px-3 py-1.5 text-[length:var(--text-xs)] text-[var(--text-main)]"
-                :class="banner.tone === 'danger' ? 'bg-[var(--status-danger-bg)]' : 'bg-[var(--status-warning-bg)]'"
-                data-editor-banner
-            >
-                <span class="flex min-w-[min(12em,100%)] flex-1 items-start gap-2">
-                    <span class="mt-px size-3.5 shrink-0" :class="banner.tone === 'danger' ? 'i-lucide-circle-x text-[var(--status-danger)]' : 'i-lucide-alert-triangle text-[var(--status-warning)]'" aria-hidden="true" />
-                    <span class="min-w-0 break-words">{{ banner.text }}</span>
-                </span>
-                <span v-if="banner.actions.length > 0" class="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-                    <Button v-for="action in banner.actions" :key="action.id" size="sm" variant="secondary" :data-editor-banner-action="action.id" @click="action.run()">{{ action.label }}</Button>
-                </span>
-            </div>
+            <Transition name="nb-ui-expand" :css="chromeMotion && !bannerReplaced">
+                <div v-if="banner !== null && (banner.tone === 'danger') === (live === 'alert')" class="nb-ui-expand">
+                    <div
+                        class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--divider)] px-3 py-1.5 text-[length:var(--text-xs)] text-[var(--text-main)]"
+                        :class="banner.tone === 'danger' ? 'bg-[var(--status-danger-bg)]' : 'bg-[var(--status-warning-bg)]'"
+                        data-editor-banner
+                    >
+                        <span class="flex min-w-[min(12em,100%)] flex-1 items-start gap-2">
+                            <span class="mt-px size-3.5 shrink-0" :class="banner.tone === 'danger' ? 'i-lucide-circle-x text-[var(--status-danger)]' : 'i-lucide-alert-triangle text-[var(--status-warning)]'" aria-hidden="true" />
+                            <span class="min-w-0 break-words">{{ banner.text }}</span>
+                        </span>
+                        <FailureDetail v-if="banner.detail !== undefined" :key="banner.detail" :detail="banner.detail" align="start" />
+                        <span v-if="banner.actions.length > 0" class="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+                            <Button v-for="action in banner.actions" :key="action.id" size="sm" variant="secondary" :data-editor-banner-action="action.id" @click="action.run()">{{ action.label }}</Button>
+                        </span>
+                    </div>
+                </div>
+            </Transition>
         </div>
     </section>
 </template>
 
 <style scoped>
-.editor-group__chrome--visible {
-    box-shadow: inset 0 calc(-1 * var(--border-w)) 0 color-mix(in srgb, var(--divider) 45%, transparent);
-}
-
 /* 变量名见 src/ui/theme/skin-vars.ts。没有场景的主题不写 data-nb-skin-scene，这一层不占地方。 */
 .editor-group__scene {
     display: none;

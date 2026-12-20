@@ -15,6 +15,7 @@ import {Badge, Button, Collapsible, DropdownMenu, IconButton, Switch} from "@not
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 
+import FailureDetail from "nbook/ui/failure/FailureDetail.vue";
 import type {PluginListEntry} from "../../shared/contracts";
 import {bannedMarketsText, bansOf, contributionsText, isBanned as isBannedItem, isUninstalling, marketOriginText, notLoadedText, originText, pendingText, pluginIconOf, repositoryDisplay, safeRepositoryUrl, sourceFailureText, targetVersionOf, updatableVersion} from "../plugin-status";
 import type {BadgeTone, MarketIdentity, PluginStatusKind, StatusView} from "../plugin-status";
@@ -27,8 +28,12 @@ export interface ProblemLine {
     readonly tag: string;
     /** 一句话说是什么事。 */
     readonly what: string;
-    /** 原因：激活错误原文、受阻原因、拒绝原因与详情。 */
-    readonly why: string;
+    /** 原因：受阻原因、拒绝原因；`what` 已经说全时为 null。 */
+    readonly why: string | null;
+    /** 清单或目录哪里不合规，插件作者照着改；直接显示。 */
+    readonly note: string | null;
+    /** 诊断原文（激活错误的消息），收在“详情”里。 */
+    readonly detail: string | null;
     /** 来自服务端的快照（不是本窗口随变化通知更新的）。 */
     readonly fromServer: boolean;
 }
@@ -302,12 +307,14 @@ function onMenuSelect(id: string): void {
                             <p class="plugin-detail__problem-what select-text">{{ row.notLoaded.text }}</p>
                             <p v-if="row.notLoaded.detail" class="plugin-detail__problem-why select-text">{{ row.notLoaded.detail }}</p>
                         </div>
-                        <div v-for="line in row.problemLines" :key="`${line.tag}|${line.what}|${line.why}`" class="plugin-detail__problem" :data-plugin-problems="line.group" data-plugin-problem-line>
+                        <div v-for="line in row.problemLines" :key="`${line.tag}|${line.what}|${line.why ?? ''}|${line.note ?? ''}`" class="plugin-detail__problem" :data-plugin-problems="line.group" data-plugin-problem-line>
                             <p class="plugin-detail__problem-what select-text">
                                 <code class="plugin-detail__problem-tag" data-plugin-problem-tag>{{ line.tag }}</code>
                                 <span>{{ line.what }}</span>
                             </p>
-                            <p class="plugin-detail__problem-why select-text">{{ line.why }}</p>
+                            <p v-if="line.why !== null" class="plugin-detail__problem-why select-text">{{ line.why }}</p>
+                            <p v-if="line.note !== null" class="plugin-detail__problem-why select-text">{{ line.note }}</p>
+                            <FailureDetail :detail="line.detail" align="start" />
                         </div>
                     </div>
                     <div class="plugin-detail__status-action">

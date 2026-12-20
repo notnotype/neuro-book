@@ -14,7 +14,7 @@ import type {SettingsFailure} from "nbook/shared/settings";
 import {projectSettingsContract, userSettingsContract} from "./contracts";
 import type {SettingsContract} from "./contracts";
 import type {LayerLink} from "./instance";
-import type {LayerEdit, LayerSnapshot, LayerTextPosition, LayerTextRead, LayerTextWrite, LayerWriteResult} from "./layers";
+import type {LayerEdit, LayerSnapshot, LayerTextPosition, LayerTextProblem, LayerTextRead, LayerTextWrite, LayerWriteResult} from "./layers";
 
 /** 订阅以这些原因结束时不再重订：窗口整体失效，或调用方自己释放。 */
 const TERMINAL_ENDS: ReadonlySet<string> = new Set(["server-restarted", "project-gone", "released"]);
@@ -97,10 +97,10 @@ export function remoteLayerFile(remote: ActivationContext["remote"], contract: S
     };
 }
 
-function textFailure(failure: RemoteFailure<string>): {readonly ok: false; readonly code: SettingsFailure; readonly detail: string; readonly position?: LayerTextPosition} {
+function textFailure(failure: RemoteFailure<string>): {readonly ok: false; readonly code: SettingsFailure; readonly detail: string; readonly problem?: LayerTextProblem; readonly position?: LayerTextPosition} {
     if (failure.code === "settings-failed") {
-        const detail = failure.detail as {readonly code: SettingsFailure; readonly detail: string; readonly position?: LayerTextPosition};
-        return {ok: false, code: detail.code, detail: detail.detail, ...(detail.position === undefined ? {} : {position: detail.position})};
+        const detail = failure.detail as {readonly code: SettingsFailure; readonly detail: string; readonly problem?: LayerTextProblem; readonly position?: LayerTextPosition};
+        return {ok: false, code: detail.code, detail: detail.detail, ...(detail.problem === undefined ? {} : {problem: detail.problem}), ...(detail.position === undefined ? {} : {position: detail.position})};
     }
     const written = fromRemote(failure);
     return written.ok ? {ok: false, code: "unavailable", detail: describe(failure)} : written;
@@ -138,6 +138,6 @@ function fromRemote(failure: RemoteFailure<string>): LayerWriteResult {
 }
 
 function describe(failure: RemoteFailure<string>): string {
-    if (typeof failure.detail === "string") return `${failure.code}：${failure.detail}`;
+    if (typeof failure.detail === "string") return `${failure.code}: ${failure.detail}`;
     return failure.cause === undefined ? failure.code : `${failure.code}（${failure.cause}）`;
 }

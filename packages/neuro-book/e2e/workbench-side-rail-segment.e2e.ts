@@ -222,9 +222,9 @@ test.describe("产品页：右轨的视图段", () => {
         expect(intent?.expanded).toBe(true);
         const writes = await settledWrites(page, database());
 
-        // 从 1440 一路收窄：每一步记下状态、右栏分节的宽与卡片宽。窗口窄到 640 以下时右栏整个让位（分节不在了），扫描停在 700。
+        // 从 1480 一路收窄（1440 时编辑组已经到最小，右栏会先让几像素）：每一步记下状态、右栏分节的宽与卡片宽。窗口窄到 640 以下时右栏整个让位（分节不在了），扫描停在 700。
         const rows: Array<{width: number; state: string | null; tooNarrow: boolean; expanded: string | null; right: number; card: number}> = [];
-        for (let width = 1440; width >= 700; width -= 40) {
+        for (let width = 1480; width >= 700; width -= 40) {
             await page.setViewportSize({width, height: 900});
             await settleFrames(page);
             await expect.poll(async () => (await boxOf(railCard(page))).width).toBeGreaterThan(0);
@@ -260,7 +260,7 @@ test.describe("产品页：右轨的视图段", () => {
         expect(await intentOf(page)).toEqual(intent);
         expect(await layoutWrites(page, database())).toBe(writes);
 
-        await page.setViewportSize({width: 1440, height: 900});
+        await page.setViewportSize({width: 1480, height: 900});
         await expect(rail(page)).toHaveAttribute("data-rail-state", "expanded");
         await expect(expandButton(page)).not.toHaveAttribute("data-rail-too-narrow");
         await expect(expandButton(page)).toHaveAttribute("aria-expanded", "true");

@@ -25,6 +25,8 @@ export interface ThemeTransfer {
     uploadScene(blob: Blob): Promise<UploadResult>;
     /** 上传一个图标 SVG，成功返回素材文件名。 */
     uploadIcon(blob: Blob): Promise<UploadResult>;
+    /** 声明里的素材文件名对应的图片地址，预览用；名字不合规则时为 null。 */
+    assetUrl(name: string): string | null;
     /** 统计没人引用、过了保护期的素材（不删任何东西）。`keep` 是仍被引用的素材名。 */
     statUnusedAssets(keep: ReadonlyArray<string>): Promise<SweepOutcome<ThemeAssetSweepStats>>;
     /** 删掉用户确认过的那份统计里的素材（只删 `names` 里的，每个仍要满足清理条件）。 */

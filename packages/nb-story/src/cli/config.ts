@@ -8,6 +8,8 @@
 
 import {access} from "node:fs/promises";
 
+import {problem, failureText, failureBody, problemMessage} from "../contract/problems";
+import {failureOf, printFailure, type CliFailure} from "./failure";
 import {defaultConfigPath, defaultIngestFallback, LEGACY_PROVIDER_ID, digestBeforeWrite, ingestModel, loadQaConfig, parseModelRef, qaLimits, readQaConfigShape, personaCheckEnabled, recallModel, saveQaConfig, type ConfigCatalog, type Effort, type QaConfig} from "../qa/config";
 import {EFFORTS} from "../contract/config-schema";
 import {applyInitAnswers, ConfigEditError, echoable, envNameProblem, setConfigField, unsetConfigField, type InitAnswers} from "../qa/config-edit";
@@ -107,7 +109,7 @@ function recallLine(config: QaConfig, env: NodeJS.ProcessEnv): string {
 function ingestLine(config: QaConfig, env: NodeJS.ProcessEnv): string {
     if (!config.ingest?.model) {
         const fallback = defaultIngestFallback(config);
-        return typeof fallback === "string" ? `抽取模型：${fallback}` : "抽取模型：没有单独配置（ingest.model），用问答的默认模型，推理档由抽取按步骤固定";
+        return "code" in fallback ? `抽取模型：${failureText(fallback)}` : "抽取模型：没有单独配置（ingest.model），用问答的默认模型，推理档由抽取按步骤固定";
     }
     const model = ingestModel(config);
     return [
@@ -120,7 +122,10 @@ function ingestLine(config: QaConfig, env: NodeJS.ProcessEnv): string {
 
 /** 抽取用什么，给 `show --json`：模型与来源，或回落不成立的原因。 */
 function ingestData(config: QaConfig, env: NodeJS.ProcessEnv): {source: string; id: string; apiKeySet: boolean} | {unavailable: string} {
-    if (!config.ingest?.model && typeof defaultIngestFallback(config) === "string") return {unavailable: defaultIngestFallback(config) as string};
+    if (!config.ingest?.model) {
+        const fallback = defaultIngestFallback(config);
+        if ("code" in fallback) return {unavailable: problemMessage(fallback)};
+    }
     const model = ingestModel(config);
     return {source: model.source, id: model.id, apiKeySet: envHas(env, model.apiKeyEnv)};
 }
@@ -138,9 +143,8 @@ export async function configCommand(options: ConfigOptions, io: CliIo): Promise<
         io.stdout(json ? JSON.stringify({ok: true, data}) : text);
         return 0;
     };
-    const fail = (code: string, message: string, exit: number, kind?: string): number => {
-        if (json) io.stdout(JSON.stringify({ok: false, error: {code, message, ...(kind === undefined ? {} : {kind})}}));
-        else io.stderr(`错误（${code}${kind ? `，${kind}` : ""}）：${message}${code === "qa_unconfigured" ? "\n下一步：用 nbstory config init 写配置，或 nbstory config show 看现在的配置" : ""}`);
+    const fail: Fail = (failure, exit) => {
+        printFailure(io, json, failure, failure.code === "qa_unconfigured" ? "用 nbstory config init 写配置，或 nbstory config show 看现在的配置" : undefined);
         return exit;
     };
 
@@ -198,14 +202,17 @@ export async function configCommand(options: ConfigOptions, io: CliIo): Promise<
         }
     } catch (error) {
         if (error instanceof ConfigEditError) return usageError(error.message);
-        if (error instanceof QaError) return fail(error.code, error.message, 1);
+        if (error instanceof QaError) return fail(failureOf(error), 1);
         throw error;
     }
     return 0;
 }
 
+/** 模型报的失败：主句说是哪一类，原话在括号里；`--json` 给原话。 */
+const modelFailure = (kind: string, detail: string): CliFailure => ({...failureOf(failureBody(problem("model-failed", {kind, detail}))), kind});
+
 type Done = (data: unknown, text: string) => number;
-type Fail = (code: string, message: string, exit: number, kind?: string) => number;
+type Fail = (failure: CliFailure, exit: number) => number;
 
 async function exists(path: string): Promise<boolean> {
     return access(path).then(
@@ -298,7 +305,7 @@ async function test(path: string, signal: AbortSignal, io: CliIo, json: boolean,
     try {
         result = await probeModel(config, {signal, keyEnv: startupEnv});
     } catch (error) {
-        return fail("model_failed", `本机错误：${error instanceof Error ? error.message : String(error)}`, EXIT_QA_FAILED, "local");
+        return fail(modelFailure("local", error instanceof Error ? error.message : String(error)), EXIT_QA_FAILED);
     }
     if (result.ok) {
         const seconds = (result.ms / 1000).toFixed(1);
@@ -309,9 +316,9 @@ async function test(path: string, signal: AbortSignal, io: CliIo, json: boolean,
         return done({path, model: config.model.use, thinking: sent ?? null, ms: result.ms, usage: result.usage}, text);
     }
     io.stderr(`· ${config.model.use}`);
-    if (result.reason === "aborted") return fail("cancelled", "已取消", EXIT_INTERRUPTED);
-    if (result.reason === "not_finished") return fail("model_failed", `模型没有正常结束（${result.stopReason}）`, EXIT_QA_FAILED, "local");
-    return fail("model_failed", result.error.message, EXIT_QA_FAILED, result.error.kind);
+    if (result.reason === "aborted") return fail({code: "cancelled", text: "已取消", message: "Cancelled"}, EXIT_INTERRUPTED);
+    if (result.reason === "not_finished") return fail({...failureOf(failureBody(problem("model-not-finished", {reason: result.stopReason}))), kind: "local"}, EXIT_QA_FAILED);
+    return fail(modelFailure(result.error.kind, result.error.message), EXIT_QA_FAILED);
 }
 
 /**
@@ -326,7 +333,7 @@ async function testIngest(path: string, signal: AbortSignal, io: CliIo, json: bo
     const {callModel, ModelAborted, ModelError} = await import("../ingest/model");
     const endpointOf = (choice: {baseUrl: string; id: string; apiKeyEnv: string; maxTokens: number}) => ({baseUrl: choice.baseUrl, model: choice.id, apiKey: startupEnv[choice.apiKeyEnv] ?? "", maxTokens: choice.maxTokens, apiKeyEnv: choice.apiKeyEnv});
     type Trial = {effort: "minimal" | "medium"; for: "ingest" | "recall"};
-    type Result = Trial & ({ok: true; ms: number; usage: {input: number; output: number}; effortUsed?: string} | {ok: false; kind: string; message: string});
+    type Result = Trial & ({ok: true; ms: number; usage: {input: number; output: number}; effortUsed?: string} | {ok: false; kind: string; message: string; text: string});
     const trials: Trial[] = [{effort: "minimal", for: "ingest"}, {effort: "medium", for: "ingest"}, ...(recall === null ? [] : [{effort: "minimal", for: "recall"} as const])];
     const results: Result[] = [];
     for (const {effort, for: target} of trials) {
@@ -342,23 +349,26 @@ async function testIngest(path: string, signal: AbortSignal, io: CliIo, json: bo
             });
             results.push({effort, for: target, ok: true, ms: Date.now() - started, usage, ...(reply.effortUsed === undefined ? {} : {effortUsed: reply.effortUsed})});
         } catch (error) {
-            if (error instanceof ModelAborted) return fail("cancelled", "已取消", EXIT_INTERRUPTED);
+            if (error instanceof ModelAborted) return fail({code: "cancelled", text: "已取消", message: "Cancelled"}, EXIT_INTERRUPTED);
             if (!(error instanceof ModelError)) throw error;
-            results.push({effort, for: target, ok: false, kind: error.kind, message: error.message});
+            results.push({effort, for: target, ok: false, kind: error.kind, message: error.message, text: failureText(error)});
         }
     }
+    // 给人看的文字不进 --json 的数据。
+    const trialData = (result: Result) => (result.ok ? result : {effort: result.effort, for: result.for, ok: false as const, kind: result.kind, message: result.message});
     const label = (result: Result) => `${result.for === "recall" ? "挑选 " : ""}${result.effort} 档`;
-    const lines = results.map(result => (result.ok ? `通过：${label(result)}正常回话（${(result.ms / 1000).toFixed(1)} 秒，输入 ${result.usage.input}、输出 ${result.usage.output} token）${result.effortUsed === undefined ? "" : `；网关不接受 ${result.effort} 档，改发了 ${result.effortUsed} 档`}` : `失败：${label(result)}（${result.kind}）${result.message}`));
+    const lines = results.map(result => (result.ok ? `通过：${label(result)}正常回话（${(result.ms / 1000).toFixed(1)} 秒，输入 ${result.usage.input}、输出 ${result.usage.output} token）${result.effortUsed === undefined ? "" : `；网关不接受 ${result.effort} 档，改发了 ${result.effortUsed} 档`}` : `失败：${label(result)}（${result.kind}）${result.text}`));
     const failed = results.find((result): result is Extract<Result, {ok: false}> => !result.ok);
     const head = [`抽取模型：${model.id}（${model.baseUrl}，取自 ${model.source}）`, ...(recall === null ? [] : [`挑选模型：${recall.id}（${recall.baseUrl}，取自 ${recall.source}）`])].join("\n");
-    const data = {path, model: model.id, source: model.source, efforts: results.filter(result => result.for === "ingest"), recall: recall === null ? null : {model: recall.id, source: recall.source, efforts: results.filter(result => result.for === "recall")}};
+    const data = {path, model: model.id, source: model.source, efforts: results.filter(result => result.for === "ingest").map(trialData), recall: recall === null ? null : {model: recall.id, source: recall.source, efforts: results.filter(result => result.for === "recall").map(trialData)}};
     if (!failed) return done(data, [head, ...lines].join("\n"));
-    const message = `${label(failed)}：${failed.message}${failed.kind === "provider" ? "（网关不接受这一档、又没有可改发的推理档时，换模型或换网关）" : ""}`;
+    const text = `${label(failed)}：${failed.text}${failed.kind === "provider" ? "（网关不接受这一档、又没有可改发的推理档时，换模型或换网关）" : ""}`;
+    const failure: CliFailure = {code: "model_failed", text, message: `${failed.for === "recall" ? "recall " : ""}${failed.effort}: ${failed.message}`, kind: failed.kind};
     // 失败时两档的结果都要给（qa 输出 23“分别报告”）：JSON 的失败对象另带 data。
     if (json) {
-        io.stdout(JSON.stringify({ok: false, error: {code: "model_failed", message, kind: failed.kind}, data}));
+        printFailure(io, json, failure, undefined, data);
         return EXIT_QA_FAILED;
     }
     io.stderr([head, ...lines].join("\n"));
-    return fail("model_failed", message, EXIT_QA_FAILED, failed.kind);
+    return fail(failure, EXIT_QA_FAILED);
 }

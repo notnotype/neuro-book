@@ -12,18 +12,19 @@ export const fixtures: LabFixture[] = [
         component: "EditorGroup",
         // 集成场景：真实的编辑器区控制器、文档模型与控件，文件换成内存适配器；界面语言由场景 id 决定（`english` 用英文），输入只给多行标签（它是头的属性，所以类型按头）。
         scenes: [
-            {id: "live", label: "内存数据：两个标签", input: {props: {groupId: "g0", wrapTabs: true}}},
-            {id: "split", label: "向右拆分的两组", input: {props: {groupId: "g0", wrapTabs: true}}},
-            {id: "english", label: "英文界面", input: {props: {groupId: "g0", wrapTabs: true}}},
-            {id: "empty", label: "没有标签：标志与提示", input: {props: {groupId: "g0", wrapTabs: true}}},
-            {id: "dialect", label: "Markdown 方言、提示块与原样内容", input: {props: {groupId: "g0", wrapTabs: true}}},
-            {id: "stickers", label: "表情：显示成图、一段只有表情的大图、打出结尾冒号变成表情", input: {props: {groupId: "g0", wrapTabs: true}}},
-            {id: "comments", label: "批注：批注末尾的小符号出浮层、按住 Ctrl 悬停，Ctrl+Alt+M 加批注，块菜单整块批注", input: {props: {groupId: "g0", wrapTabs: true}}},
-            {id: "comments-margin", label: "批注：页边开着（视口够宽时画在稿纸右边）", input: {props: {groupId: "g0", wrapTabs: true}}},
-            {id: "comments-slots", label: "批注页边：一段几条批注、短段与长段、下一段有无批注、表格行", input: {props: {groupId: "g0", wrapTabs: true}}},
-            {id: "comments-overlap", label: "批注：重叠的波浪线、块批注的显示", input: {props: {groupId: "g0", wrapTabs: true}}},
-            {id: "unrepresentable", label: "写不出：组顶部的提示", input: {props: {groupId: "g0", wrapTabs: true}}},
-            {id: "recycle", label: "回收：每种编辑器只留 2 个控件", input: {props: {groupId: "g0", wrapTabs: true}}},
+            {id: "live", label: "内存数据：两个标签", input: {props: {groupId: "g0"}}},
+            {id: "split", label: "向右拆分的两组", input: {props: {groupId: "g0"}}},
+            {id: "wrap", label: "多行标签", input: {props: {groupId: "g0", wrapTabs: true}}},
+            {id: "english", label: "英文界面", input: {props: {groupId: "g0"}}},
+            {id: "empty", label: "没有标签：标志与提示", input: {props: {groupId: "g0"}}},
+            {id: "dialect", label: "Markdown 方言、提示块与原样内容", input: {props: {groupId: "g0"}}},
+            {id: "stickers", label: "表情：显示成图、一段只有表情的大图、打出结尾冒号变成表情", input: {props: {groupId: "g0"}}},
+            {id: "comments", label: "批注：批注末尾的小符号出浮层、按住 Ctrl 悬停，Ctrl+Alt+M 加批注，块菜单整块批注", input: {props: {groupId: "g0"}}},
+            {id: "comments-margin", label: "批注：页边开着（视口够宽时画在稿纸右边）", input: {props: {groupId: "g0"}}},
+            {id: "comments-slots", label: "批注页边：一段几条批注、短段与长段、下一段有无批注、表格行", input: {props: {groupId: "g0"}}},
+            {id: "comments-overlap", label: "批注：重叠的波浪线、块批注的显示", input: {props: {groupId: "g0"}}},
+            {id: "unrepresentable", label: "写不出：组顶部的提示", input: {props: {groupId: "g0"}}},
+            {id: "recycle", label: "回收：每种编辑器只留 2 个控件", input: {props: {groupId: "g0"}}},
         ],
         load: async () => (await import("./EditorAreaFixture.vue")).default,
     }),
@@ -78,7 +79,7 @@ export const fixtures: LabFixture[] = [
         scenes: (() => {
             type Extra = {preview?: boolean; dirty?: boolean; active?: boolean; pinned?: boolean; hint?: string};
             const tab = (id: string, label: string, extra: Extra = {}) => ({id, label, title: `project://chapters/${label}`, preview: extra.preview ?? false, dirty: extra.dirty ?? false, active: extra.active ?? false, pinned: extra.pinned ?? false, icon: fileIconForName(label), hint: extra.hint ?? null});
-            const base = {label: "打开的编辑器", unsavedLabel: "未保存", pinnedLabel: "已固定"};
+            const base = {label: "打开的编辑器", unsavedLabel: "未保存", pinnedLabel: "已固定", allTabsLabel: "全部标签"};
             const typical = [
                 tab("p1", "大纲.md", {pinned: true}),
                 tab("p2", "人物.md", {pinned: true, dirty: true}),
@@ -92,13 +93,17 @@ export const fixtures: LabFixture[] = [
             const many = [tab("p1", "大纲.md", {pinned: true}), ...Array.from({length: 18}, (_, index) => tab(`t${String(index)}`, `第${String(index + 1)}章 一个相当长的章节标题.md`, {active: index === 9, dirty: index % 4 === 0}))];
             return [
                 {id: "mixed", label: "固定、未保存、同名、预览与活动标签", input: {props: {...base, tabs: typical}}},
-                {id: "many", label: "多行：固定标签单独一行，普通标签至多 3 行后滚动", input: {props: {...base, tabs: many}}},
-                {id: "single-line", label: "关掉多行：一行横向滚动", input: {props: {...base, tabs: many, wrap: false}}},
+                {id: "many", label: "放不下：先收窄，再横向滚动，行尾能列出全部", input: {props: {...base, tabs: many}}},
+                {id: "wrap", label: "多行：固定标签单独一行，普通标签至多 3 行后滚动", input: {props: {...base, tabs: many, wrap: true}}},
+                {id: "wrap-mixed", label: "多行：固定、未保存、同名、预览与活动标签", input: {props: {...base, tabs: typical, wrap: true}}},
                 {id: "inactive-group", label: "不是活动组：活动标签文字为次级色", input: {props: {...base, tabs: typical, groupActive: false}}},
                 {id: "single", label: "只有一个预览标签", input: {props: {...base, tabs: [tab("t1", "第一章.md", {preview: true, active: true})]}}},
             ];
         })(),
-        runtimeProps: async () => ({closeLabel: (name: string) => `关闭 ${name}`, unpinLabel: (name: string) => `取消固定 ${name}`}),
+        runtimeProps: async () => ({
+            closeLabel: (name: string) => `关闭 ${name}`,
+            unpinLabel: (name: string) => `取消固定 ${name}`,
+        }),
         subject: () => import("nbook/plugins/editor/web/components/EditorTabBar.vue"),
     }),
 ];

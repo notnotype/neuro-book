@@ -71,6 +71,7 @@ test.use({viewport: {width: 1440, height: 900}});
 
 const CONVERSATION_VIEW = "nbook.agent.conversation";
 const EXPLORER = "nbook.explorer";
+const CHAPTER_CHEAT = "nbook.plot.chapter-cheat";
 const LYRA = "nbook.bots/lyra";
 
 const chat = (page: Page) => page.locator("[data-messages-chat]");
@@ -513,9 +514,9 @@ test("没有打开会话、停在 bot 页：右轨收着时首屏盖层的按钮
     }
 });
 
-// 覆盖 ui/workbench-layout.md 输出 50“预算”与验收 36（窗口 1100 宽放不下展开）、conversation.md 输出 57“展开”：窗口太窄时点“全部 bot”不展开，用户意图不改，视图段与列表不变。
+// 覆盖 ui/workbench-layout.md 输出 50“预算”与验收 36（缺省栏宽下窗口 1000 宽放不下展开）、conversation.md 输出 57“展开”：窗口太窄时点“全部 bot”不展开，用户意图不改，视图段与列表不变。
 test("窗口太窄：点“全部 bot”不展开（预算拒绝），按钮不按下、布局记录里没有展开意图，窗口变宽后可以展开", async ({page}) => {
-    await page.setViewportSize({width: 1100, height: 900});
+    await page.setViewportSize({width: 1000, height: 900});
     await openWorkbench(page);
     await openButton(page, "bot").click();
     await expect(expandButton(page)).toHaveAttribute("aria-expanded", "false");
@@ -535,7 +536,7 @@ test("窗口太窄：点“全部 bot”不展开（预算拒绝），按钮不�
 
 // 覆盖 ui/workbench-layout.md 输出 50“预算”（被拒时按钮悬停与读屏给“窗口太窄”）：点“全部 bot”被拒后，视图画的展开按钮带 data-rail-too-narrow。
 test("窗口太窄：点“全部 bot”被拒后，展开按钮带 data-rail-too-narrow 并写“窗口太窄”", async ({page}) => {
-    await page.setViewportSize({width: 1100, height: 900});
+    await page.setViewportSize({width: 1000, height: 900});
     await openWorkbench(page);
     await openButton(page, "bot").click();
     await expect(expandButton(page)).toHaveAttribute("data-rail-too-narrow", /.*/u);
@@ -630,13 +631,29 @@ test("导航上等你处理：星璃等批准时，Bot 项的汇总带 data-mess
     await expect(navSummary(page)).toHaveCount(0);
 });
 
-// 覆盖 ui/workbench-layout.md 输出 50“展开时的版式”、conversation.md 输出 57“展开”：右栏只有消息一个容器时，展开后入口带不可见（收着时在、轴是竖的），收起后回来；
-// 底段（视图段收着时的项）展开时不可见、也聚焦不进去。
-test("展开时的版式（右栏只有消息）：入口带不可见、底段不可见且不可聚焦，没有窄列；收起后入口带回来", async ({page}) => {
+// 覆盖 ui/workbench-layout.md 输出 50“展开时的版式”、conversation.md 输出 57“展开”：右栏有两个容器（消息与剧情的“本章小抄”）时展开后入口带横排在
+// 列表上面；把小抄移走、只剩消息时展开后入口带不可见（收着时在、轴是竖的），收起后回来；底段（视图段收着时的项）展开时不可见、也聚焦不进去。
+test("展开时的版式：右栏有两个容器时入口带横排在顶上；只剩消息时入口带不可见、底段不可见且不可聚焦，没有窄列；收起后入口带回来", async ({page}) => {
     await openWorkbench(page);
     const band = rail(page).locator("[data-tool-band]");
+    const entries = band.locator("[data-tool-entry]");
     await expect(band).toBeVisible();
     await expect(band).toHaveAttribute("data-tool-band-axis", "y");
+    await expect(entries).toHaveCount(2);
+    await openButton(page, "bot").click();
+    await expect(rail(page)).toHaveAttribute("data-rail-state", "expanded");
+    await expect(band).toHaveAttribute("data-tool-band-axis", "x");
+    await expect(band).toBeVisible();
+    const [bandBox, listUnderBand] = [await boxOf(band), await boxOf(listPanel(page))];
+    expect(bandBox.y + bandBox.height).toBeLessThanOrEqual(listUnderBand.y + 1);
+    await expandButton(page).click();
+    await expect(rail(page)).toHaveAttribute("data-rail-state", "collapsed");
+
+    // 布局按客户端存，每个用例是新的客户端：移走它不影响别的用例。
+    await band.locator(`[data-tool-entry="view:${CHAPTER_CHEAT}"]`).click({button: "right"});
+    await page.getByRole("menuitem", {name: "移到侧栏", exact: true}).click();
+    await expect(entries).toHaveCount(1);
+    await expect(band).toBeVisible();
     await expect(railSegment(page, "foot")).toBeVisible();
     const collapsedWidth = (await boxOf(rail(page))).width;
 
@@ -742,9 +759,10 @@ test("会话面板的搜索行：只有搜索与新建，过滤按钮在搜索�
     await expect(count).toHaveCount(0);
 
     const scope = (name: "当前作品" | "全部作品") => page.getByRole("menuitemradio", {name});
-    /** 菜单点完一项可能收起：没开着就再点过滤按钮。 */
+    /** 点完一项菜单就收起：等它淡出、拿掉了再开，不把正在收起的那一份当成开着的。 */
     const menu = async (): Promise<void> => {
-        if (!await scope("全部作品").isVisible()) await filter.click();
+        await expect(page.getByRole("menu")).toHaveCount(0);
+        await filter.click();
         await expect(scope("全部作品")).toBeVisible();
     };
     await menu();

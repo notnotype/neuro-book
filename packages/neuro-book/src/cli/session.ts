@@ -39,7 +39,7 @@ export async function showContext(context: ExternalContext, flags: ExternalFlags
 }
 
 export async function showPath(context: ExternalContext, flags: ExternalFlags, address: string): Promise<void> {
-    if (address.trim() === "") throw new CliFailure("usage", "地址不能为空", 2);
+    if (address.trim() === "") throw new CliFailure("usage", {zh: "地址不能为空", en: "The address must not be empty"}, 2);
     const held = await openExternalSession(context, flags);
     try {
         const value = unwrap(await held.external.resolve({session: held.session, address}), CONTRACT);

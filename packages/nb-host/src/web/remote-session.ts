@@ -18,7 +18,8 @@ const STEADY_RETRY_MS = 10_000;
 /** 窗口可用之后链路的状态；`server-restarted`、`project-gone` 与 `incompatible` 是终态，不再重连。 */
 export type RemoteSessionState = "online" | "offline" | "server-restarted" | "project-gone" | "incompatible";
 
-/** 首连失败：`project-unavailable` 是握手时打不开要绑定的项目，与连接失败一样可以原地重试。 */
+/** 首连失败：`project-unavailable` 是握手时打不开要绑定的项目，与连接失败一样可以原地重试。`reason` 是英文的开发诊断，
+ * 这里与 `onState`、`onRetryFailed` 的都一样：应用按 `failure` 或状态取给用户看的文字，`reason` 只放进详情或诊断。 */
 export type FirstConnectResult = {readonly ok: true} | {readonly ok: false; readonly failure: "connection-failed" | "incompatible" | "project-unavailable"; readonly reason: string};
 
 /**
@@ -69,7 +70,7 @@ export function createRemoteSession(options: RemoteSessionOptions): RemoteSessio
         }
         if (closed) {
             opened.close();
-            return {kind: "failed", reason: "窗口已关闭"};
+            return {kind: "failed", reason: "The window is closed"};
         }
         let result: Awaited<ReturnType<RemoteNode["connect"]>>;
         try {
@@ -77,12 +78,12 @@ export function createRemoteSession(options: RemoteSessionOptions): RemoteSessio
         } catch (error) {
             // 节点的握手不应抛错；万一抛了，按这一次连接失败处理，退避照常继续，不让重连循环静默停下。
             opened.close();
-            return {kind: "failed", reason: `握手出错：${describe(error)}`};
+            return {kind: "failed", reason: `The handshake failed: ${describe(error)}`};
         }
         if (result.ok) {
             if (closed) {
                 opened.close();
-                return {kind: "failed", reason: "窗口已关闭"};
+                return {kind: "failed", reason: "The window is closed"};
             }
             link = opened;
             opened.onClose(() => onLinkClosed(opened));
@@ -92,13 +93,13 @@ export function createRemoteSession(options: RemoteSessionOptions): RemoteSessio
         if (result.reason === "project-gone") return {kind: "project-gone", reason: result.message};
         if (result.reason === "project-unavailable") return {kind: "project-unavailable", reason: result.message};
         if (result.reason === "wire-version") return {kind: "incompatible", reason: result.message};
-        return {kind: "failed", reason: `${result.reason}：${result.message}`};
+        return {kind: "failed", reason: `${result.reason}: ${result.message}`};
     };
 
     const onLinkClosed = (closedLink: RemoteLink): void => {
         if (closed || closedLink !== link) return;
         link = null;
-        options.onState("offline", "与服务端的连接已断开");
+        options.onState("offline", "The connection to the server was lost");
         scheduleRetry();
     };
 
@@ -110,7 +111,7 @@ export function createRemoteSession(options: RemoteSessionOptions): RemoteSessio
             void retry().catch((error: unknown) => {
                 // 重连里的意外异常（例如 refreshEndpoint 违约抛错）同样按一次失败处理，记下原因后继续退避；关闭之后不再记。
                 if (closed) return;
-                options.onRetryFailed?.(`重连出错：${describe(error)}`);
+                options.onRetryFailed?.(`Reconnecting failed: ${describe(error)}`);
                 scheduleRetry();
             });
         }, delay);

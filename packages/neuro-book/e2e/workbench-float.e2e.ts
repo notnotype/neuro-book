@@ -588,16 +588,11 @@ test.describe("应用内浮动", () => {
         const middle = landing.reduce((best, row) => (Math.abs(row.at - (first.at + last.at) / 2) < Math.abs(best.at - (first.at + last.at) / 2) ? row : best));
         expect(middle.radius).toBeGreaterThan(first.radius * 0.6);
 
-        // 侧栏的分节头在它自己的叶里：浮出去、停靠回来，两头都有头，每一帧内容的上边都是外框上边加头高（不用上面那段放宽）。
+        // 侧栏的分节头在它自己的叶里：浮出去、停靠回来，两头都有头。侧栏最上面一节是岛顶行，比浮动窗的头高（ui/workbench-layout 输出 52），
+        // 内容的上边距在两个头高之间一路走过去，一直不小于矮的那个。
         const expectHeadKept = (rows: Awaited<ReturnType<typeof film>>) => {
-            const head = rows.at(-1)!.content.y - rows.at(-1)!.frame.y;
-            expect(head).toBeGreaterThan(0);
-            for (const {frame, content: inner, contentOnTop} of rows) {
-                expect(Math.abs(inner.y - frame.y - head)).toBeLessThanOrEqual(1);
-                expect(Math.abs(inner.x - frame.x)).toBeLessThanOrEqual(1);
-                expect(Math.abs(inner.y + inner.height - (frame.y + frame.height))).toBeLessThanOrEqual(1);
-                expect(contentOnTop).toBe(true);
-            }
+            expectOneCard(rows, true);
+            expect(rows[0]!.content.y - rows[0]!.frame.y).toBeGreaterThan(0);
         };
         const alpha = await sectionOf(page, A);
         const out = await film(`[data-panel-head="${alpha}"] [data-panel-action="nbook.view.float"]`, A);
