@@ -634,8 +634,8 @@ Apple 自己给 Liquid Glass 配了 Reduce Transparency / Increase Contrast 两�
 | 开关侧栏、底部面板，拆分、合并、最大化 | 活动栏、标题栏、快捷键、拖放 | 面板外框移动，内容保持原尺寸被露出或盖住 | `--motion-layout`，布局 | 看清东西收到哪去、从哪找回来 | nb-layout `NestedGrid` |
 | 同一栏换容器 | 活动栏、入口条 | 内容整块滚过去，选中块同时滑 | `--motion-layout`，布局 | 卡片不动，说明换的是里面的内容 | `NestedGrid` 的 `swap`、`use-entry-indicator` |
 | 换选中项 | 点面板标签、设置分区 | 选中块从旧项滑到新项 | `--motion-move`，布局 | 交代从哪一项到哪一项 | nb-ui `useActiveSlide` |
-| 换编辑器标签 | 点标签、方向键 | 新的那张从下面抽上来，旧的变回后面的纸；宽度与位置同时让开 | `--motion-move`，布局 | 选中的是一叠纸里最上面那张 | nb-workbench-layout `TabStack` |
-| 编辑器标签增减、换序 | 打开、关闭、拖动 | 新标签从下面升上来，关掉的留一个影子沉下去，别的滑过来补位；放不下的滑进两侧的摞 | 升起与补位 `--motion-move`，布局；沉下去与连续关闭时的补位至多 180ms | 看清谁来了、谁走了、谁补了位 | `TabStack`；工具面板的标签用 `TabStrip` 的 `animateMoves` |
+| 换编辑器标签 | 点标签、方向键 | 选中的那张纸从旧标签滑到同一行的新标签；换了行的直接到位 | `--motion-move`，布局 | 选中的是哪一张、从哪里换过来 | nb-workbench-layout `TabStrip` |
+| 编辑器标签增减、换序 | 打开、关闭、拖动 | 新标签原处淡入，关掉的立刻离开，别的滑过来补位 | 淡入 `--motion-base`；补位 `--motion-move`，布局 | 看清谁来了、谁补了位 | `TabStrip`；工具面板的标签用它的 `animateMoves` |
 | 换正文 | 换标签、正文读完 | 稿纸从下面升 40px 上来并淡入，滚动位置不变 | 位移 `--motion-move`；淡入 `--motion-base`，布局 | 和标签抽上来是同一下 | nb-ui `playContentEnter` 的 `distance` |
 | 换分区内容 | 设置换分区、换层 | 新内容淡入，并从选中块移动的那一侧挪进来约 6px | 淡入 `--motion-base`；位移 `--motion-move`，布局 | 内容与选中块说同一个方向 | nb-ui `playContentEnter` |
 | 一行随状态出现 | 排版工具条、面包屑、编辑区状态条、操作行的结果 | 高度展开或收起，同时淡入淡出 | 高度 `--motion-move`；透明度 `--motion-fast`，布局 | 邻近内容是让开，不是跳开 | `.nb-ui-expand`，详见下文 |
