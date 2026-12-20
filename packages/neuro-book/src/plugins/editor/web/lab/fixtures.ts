@@ -92,13 +92,16 @@ export const fixtures: LabFixture[] = [
             const many = [tab("p1", "大纲.md", {pinned: true}), ...Array.from({length: 18}, (_, index) => tab(`t${String(index)}`, `第${String(index + 1)}章 一个相当长的章节标题.md`, {active: index === 9, dirty: index % 4 === 0}))];
             return [
                 {id: "mixed", label: "固定、未保存、同名、预览与活动标签", input: {props: {...base, tabs: typical}}},
-                {id: "many", label: "多行：固定标签单独一行，普通标签至多 3 行后滚动", input: {props: {...base, tabs: many}}},
-                {id: "single-line", label: "关掉多行：一行横向滚动", input: {props: {...base, tabs: many, wrap: false}}},
+                {id: "many", label: "放不下：先收窄，再收进左右两摞", input: {props: {...base, tabs: many}}},
                 {id: "inactive-group", label: "不是活动组：活动标签文字为次级色", input: {props: {...base, tabs: typical, groupActive: false}}},
                 {id: "single", label: "只有一个预览标签", input: {props: {...base, tabs: [tab("t1", "第一章.md", {preview: true, active: true})]}}},
             ];
         })(),
-        runtimeProps: async () => ({closeLabel: (name: string) => `关闭 ${name}`, unpinLabel: (name: string) => `取消固定 ${name}`}),
+        runtimeProps: async () => ({
+            closeLabel: (name: string) => `关闭 ${name}`,
+            unpinLabel: (name: string) => `取消固定 ${name}`,
+            pileLabel: (side: "before" | "after" | "rest", count: number) => `${{before: "左边还有", after: "右边还有", rest: "还有"}[side]} ${String(count)} 个标签`,
+        }),
         subject: () => import("nbook/plugins/editor/web/components/EditorTabBar.vue"),
     }),
 ];
