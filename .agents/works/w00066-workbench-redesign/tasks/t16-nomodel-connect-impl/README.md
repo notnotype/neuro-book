@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t16-nomodel-connect-impl
-status: planned
+status: active
 updated: 2026-12-20
 ---
 
@@ -11,12 +11,12 @@ updated: 2026-12-20
 
 把主人选定的“还没有模型”定稿装进真实工作台：第一屏、选一家、填密钥、选模型、七种接不上的说法、接上后的教学与“帮助”里再学一遍；接入流程与失败分类和新手引导共用一份。
 
-合同：待补充（链接具体 Spec，或说明行为合同是否改变）。
+合同：[`models/connect.md`](../../../../../docs/specs/models/connect.md)、[`models/service.md`](../../../../../docs/specs/models/service.md) 输出 30 到 32、[`onboarding/first-run.md`](../../../../../docs/specs/onboarding/first-run.md) 输出 7、[`agent/conversation.md`](../../../../../docs/specs/agent/conversation.md) 输出 76 与 79 到 81。做法见 [`plan.md`](plan.md)。
 
 ## 当前状态
 
-2026-12-20 经 nbdev 新建，尚未开工。
+2026-12-20：Spec 已写成 planned，计划写好，正在请一次独立审查。代码分支 `notnotype/w66-nomodel-impl`，还没有代码改动。
 
 ## 下一步
 
-待补充。
+消化计划审查，按 `plan.md` 的切片 A 到 G 实施；合入要主人点头。
