@@ -1450,10 +1450,10 @@ describe("装饰带的可用范围与对齐位移", () => {
         expect(sashBandBox({sashPx: 7, beforePx: 0, afterPx: 0})).toEqual({startPx: 2, thicknessPx: 3});
     });
 
-    it("对齐位移先加、再夹：可用范围优先于设备像素网格", () => {
-        expect(sashBandBox({sashPx: 1, beforePx: 200, afterPx: 298, alignmentDeltaPx: 0.1}))
-            .toEqual({startPx: -0.9, thicknessPx: 3});
-        expect(sashBandBox({sashPx: 1, beforePx: 0, afterPx: 498, alignmentDeltaPx: -0.4}))
+    it("先对齐、再夹：可用范围优先于设备像素网格", () => {
+        expect(sashBandBox({sashPx: 1, beforePx: 200, afterPx: 298, alignStart: (start) => start + 0.25}))
+            .toEqual({startPx: -0.75, thicknessPx: 3});
+        expect(sashBandBox({sashPx: 1, beforePx: 0, afterPx: 498, alignStart: (start) => start - 0.4}))
             .toEqual({startPx: 0, thicknessPx: 3});
     });
 
@@ -1462,7 +1462,7 @@ describe("装饰带的可用范围与对齐位移", () => {
         expect(sashBandBox({sashPx: Number.NaN, beforePx: 200, afterPx: 200})).toBeNull();
         expect(sashBandBox({sashPx: 1, beforePx: -1, afterPx: 200})).toBeNull();
         expect(sashBandBox({sashPx: 1, beforePx: 200, afterPx: Number.POSITIVE_INFINITY})).toBeNull();
-        expect(sashBandBox({sashPx: 1, beforePx: 200, afterPx: 200, alignmentDeltaPx: Number.NaN})).toBeNull();
+        expect(sashBandBox({sashPx: 1, beforePx: 200, afterPx: 200, alignStart: () => Number.NaN})).toBeNull();
     });
 });
 
@@ -1476,9 +1476,9 @@ describe("分界线像素对齐", () => {
         stubRect(sash, {left: 400.4, top: 0, right: 401.4, bottom: 300});
         await settleSnap();
 
-        // 装饰带中心 400.9 → 设备像素网格 401：起点 -1（居中）+ 0.1（对齐），厚度仍是 3
+        // 居中时近端边在 399.4，吸到整像素 399：起点 -1.4，厚度仍是 3
         expect(line.style.width).toBe("3px");
-        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-0.9);
+        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-1.4);
         // 交叉轴不写内联：两端由样式按 data-axis 贴满分隔盒（不再靠负 inset 外扩）
         expect(line.dataset.axis).toBe("width");
         expect(line.style.top).toBe("");
@@ -1488,9 +1488,22 @@ describe("分界线像素对齐", () => {
         expect(sash.style.width).toBe("1px");
         expect(sash.getBoundingClientRect().left).toBe(400.4);
 
-        // 再次结算不回跳：400.9 已经落在整像素边界上
+        // 再次结算不回跳
         await settleSnap();
-        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-0.9);
+        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-1.4);
+    });
+
+    it.each([1, 2, 3])("设备像素比 %d、接缝在整像素上：装饰带在接缝两侧各多 1px，两边都在设备像素上", async (dpr) => {
+        const wrapper = mountSplitter(FREE_PANELS);
+        await nextTick();
+        const sash = sashElements(wrapper)[0]!;
+        Object.defineProperty(window, "devicePixelRatio", {value: dpr, configurable: true});
+        stubRect(sash, {left: 400, top: 0, right: 401, bottom: 300});
+        await settleSnap();
+
+        expect(lineElement(sash).style.left).toBe("-1px");
+        expect(lineElement(sash).style.width).toBe("3px");
+        expect(sash.querySelector<HTMLElement>(".sash-seam")!.style.left).toBe("0px");
     });
 
     it("dpr 1.25 上装饰带吸到设备像素网格，命中仍按逻辑盒", async () => {
@@ -1500,11 +1513,11 @@ describe("分界线像素对齐", () => {
         const line = lineElement(sash);
 
         Object.defineProperty(window, "devicePixelRatio", {value: 1.25, configurable: true});
-        stubRect(sash, {left: 600.2, top: 0, right: 601.2, bottom: 300});
+        stubRect(sash, {left: 600, top: 0, right: 601, bottom: 300});
         await settleSnap();
 
-        // 中心 600.7 × 1.25 = 750.875 → 751 → 600.8：装饰带起点 -1 + 0.1
-        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-0.9);
+        // 居中时近端边 599 × 1.25 = 748.75 → 749 → 599.2：起点 -1 + 0.2
+        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-0.8);
         expect(line.style.width).toBe("3px");
         expect(sash.style.transform).toBe("");
         expect(sash.style.width).toBe("1px");
@@ -1537,7 +1550,7 @@ describe("分界线像素对齐", () => {
         const sash = sashElements(wrapper)[0]!;
         const line = lineElement(sash);
 
-        // 中心 320.9 想吸到整像素 321（位移 +0.1），但前邻是 0px：起点只能从分隔盒起点开始
+        // 近端边想吸到分隔盒左边的整像素，但前邻是 0px：起点只能从分隔盒起点开始
         stubRect(sash, {left: 320.4, top: 0, right: 321.4, bottom: 300});
         await settleSnap();
 
@@ -1562,7 +1575,7 @@ describe("分界线像素对齐", () => {
         await nextTick();
         await nextFrame();
 
-        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-0.9);
+        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-1.4);
         expect(line.style.width).toBe("3px");
     });
 
@@ -1576,7 +1589,7 @@ describe("分界线像素对齐", () => {
         await settleSnap();
 
         expect(line.style.height).toBe("3px");
-        expect(Number.parseFloat(line.style.top)).toBeCloseTo(-0.9);
+        expect(Number.parseFloat(line.style.top)).toBeCloseTo(-1.4);
         expect(line.dataset.axis).toBe("height");
         expect(line.style.left).toBe("");
         expect(line.style.right).toBe("");
@@ -1607,7 +1620,7 @@ describe("静止接缝（常驻的 1px 分界线）", () => {
         expect(panelSizes(wrapper)).toEqual(FREE_SIZES);
     });
 
-    it("半像素上的接缝吸到近端边的设备像素，装饰带仍走中心对齐那一套", async () => {
+    it("不在整像素上的接缝吸到近端边的设备像素，装饰带跟着它、两侧各多 1px", async () => {
         const wrapper = mountSplitter(FREE_PANELS);
         await nextTick();
         const sash = sashElements(wrapper)[0]!;
@@ -1621,8 +1634,8 @@ describe("静止接缝（常驻的 1px 分界线）", () => {
         expect(Number.parseFloat(seam.style.left)).toBeCloseTo(-0.4);
         expect(400.4 + Number.parseFloat(seam.style.left)).toBeCloseTo(400);
         expect(seam.style.width).toBe("1px");
-        // 3px 装饰带看中心：中心 400.9 → 设备像素 401，起点 −1 + 0.1（两套对齐互不干扰）
-        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-0.9);
+        // 装饰带 [399, 402] 包着接缝 [400, 401]
+        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-1.4);
         expect(line.style.width).toBe("3px");
     });
 
@@ -1647,16 +1660,16 @@ describe("静止接缝（常驻的 1px 分界线）", () => {
         Object.defineProperty(window, "devicePixelRatio", {value: 1.25, configurable: true});
         stubRect(sash, {left: 600.2, top: 0, right: 601.2, bottom: 300});
         await settleSnap();
-        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-0.9);
+        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-1);
 
-        // 分隔线换了位置（中心 600.5 → 600.8，起点 −0.7）：面板里滚动挪不动它，不重新对齐；包着网格的元素滚动挪得动，重新对齐。
+        // 分隔线换了位置（近端边 599 → 599.2，起点 −0.8）：面板里滚动挪不动它，不重新对齐；包着网格的元素滚动挪得动，重新对齐。
         stubRect(sash, {left: 600, top: 0, right: 601, bottom: 300});
         panelElements(wrapper)[0]!.dispatchEvent(new Event("scroll"));
         await nextFrame();
-        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-0.9);
+        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-1);
         rootElement(wrapper).parentElement!.dispatchEvent(new Event("scroll"));
         await nextFrame();
-        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-0.7);
+        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-0.8);
     });
 
     it("网格在 Shadow DOM 里：文档滚动、包着宿主的元素滚动照样重新对齐", async () => {
@@ -1673,16 +1686,16 @@ describe("静止接缝（常驻的 1px 分界线）", () => {
         Object.defineProperty(window, "devicePixelRatio", {value: 1.25, configurable: true});
         stubRect(sash, {left: 600.2, top: 0, right: 601.2, bottom: 300});
         await settleSnap();
-        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-0.9);
+        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-1);
 
         stubRect(sash, {left: 600, top: 0, right: 601, bottom: 300});
         document.dispatchEvent(new Event("scroll"));
         await nextFrame();
-        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-0.7);
+        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-0.8);
         stubRect(sash, {left: 600.2, top: 0, right: 601.2, bottom: 300});
         outer.dispatchEvent(new Event("scroll"));
         await nextFrame();
-        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-0.9);
+        expect(Number.parseFloat(line.style.left)).toBeCloseTo(-1);
     });
 
     it("dpr 1.25 上近端边落在设备像素边界上，厚度仍是 CSS px 的 1", async () => {
