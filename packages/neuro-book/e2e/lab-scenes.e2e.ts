@@ -27,9 +27,15 @@ test.use({trace: "off"});
 let tmp = "";
 let dev: DevSession;
 
-test.beforeAll(async () => {
+test.beforeAll(async ({browser}) => {
     tmp = await createTestTmpRoot("neuro-book-e2e", "lab-scenes");
     dev = await startDevSession(join(tmp, "state"));
+    // 新起的开发服务第一次打开 Lab 要现场编译两千多个模块（2026-12-19 量：负载 9 到 13 时 12 到 23 秒，之后 4 到 9 秒）。这是准备
+    // 场地，不是要测的东西：先打开一次编译完，用例里的等待才只反映加载与切换本身，真变慢时照样在缺省的时限上失败。
+    const warm = await browser.newPage();
+    await warm.goto(`${dev.pageUrl}lab`);
+    await warm.waitForFunction(() => typeof (window as {__nbLab?: unknown}).__nbLab === "object");
+    await warm.close();
 });
 
 test.afterAll(async () => {
