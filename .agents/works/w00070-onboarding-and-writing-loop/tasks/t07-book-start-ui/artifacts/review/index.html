@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>一起开书 · 第 2 轮：选样子，选位置</title>
+<title>一起开书 · 第 3 轮：魔法书</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
@@ -22,22 +22,14 @@
 </head>
 <body data-nbdev-ui="custom">
 <main class="max-w-[1480px] mx-auto px-5 py-7 space-y-7">
-  <header><h1 class="text-2xl font-semibold">一起开书 · 第 2 轮</h1><p class="text-sm mt-1 opacity-70">每稿三屏：填想法、看草稿、写进书里。从“文件”菜单进去。“看稿”条能换成 3 条或 12 条内容。</p></header>
-  <section class="panel"><div class="flex items-center justify-between gap-3 px-4 py-3"><h2 class="text-base font-semibold">甲 · 线装书<span class="font-normal opacity-70 ml-3 text-sm">占满标题栏以下的整页</span></h2><button type="button" class="btn" data-nbdev-skip onclick="full('r2/a/index.html','甲 · 线装书')">全屏试玩</button></div><div data-nbdev-embed="r2/a/index.html" data-height="820"></div></section>
-  <section class="panel"><div class="flex items-center justify-between gap-3 px-4 py-3"><h2 class="text-base font-semibold">乙 · 旧地图<span class="font-normal opacity-70 ml-3 text-sm">浮着的大窗口，能收进状态栏</span></h2><button type="button" class="btn" data-nbdev-skip onclick="full('r2/b/index.html','乙 · 旧地图')">全屏试玩</button></div><div data-nbdev-embed="r2/b/index.html" data-height="820"></div></section>
-  <section class="panel"><div class="flex items-center justify-between gap-3 px-4 py-3"><h2 class="text-base font-semibold">丙 · 布面书<span class="font-normal opacity-70 ml-3 text-sm">和“场景”“IDE”并排的一格，开过书才出现</span></h2><button type="button" class="btn" data-nbdev-skip onclick="full('r2/c/index.html','丙 · 布面书')">全屏试玩</button></div><div data-nbdev-embed="r2/c/index.html" data-height="820"></div></section>
-
-  <section data-nbdev-question="t07-r2-look" data-nbdev-recommend="c" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">喜欢哪一稿的样子？</h2>
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="a" data-nbdev-label="甲 · 线装书" onclick="pick(this)"><img src="r2/shots/a.webp" alt="线装书：世界观与人物的草稿" /><span>甲 · 线装书</span></button><button type="button" class="card" data-nbdev-option="b" data-nbdev-label="乙 · 旧地图" onclick="pick(this)"><img src="r2/shots/b.webp" alt="旧地图：世界观与人物的草稿" /><span>乙 · 旧地图</span></button><button type="button" class="card" data-nbdev-option="c" data-nbdev-label="丙 · 布面书（建议）" onclick="pick(this)"><img src="r2/shots/c.webp" alt="布面书：世界观与人物的草稿" /><span>丙 · 布面书（建议）</span></button></div>
-    <textarea class="note" rows="3" aria-label="意见" placeholder="哪里不好看，想从另外两稿搬什么过来" oninput="note('t07-r2-look', this.value)"></textarea></section>
-  <section data-nbdev-question="t07-r2-place" data-nbdev-recommend="scene" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">开书放在哪里？</h2>
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="scene" data-nbdev-label="自己占一格，和“场景”“IDE”并排（建议）" onclick="pick(this)"><span>自己占一格，和“场景”“IDE”并排（建议）</span></button><button type="button" class="card" data-nbdev-option="window" data-nbdev-label="浮着的大窗口，收进状态栏" onclick="pick(this)"><span>浮着的大窗口，收进状态栏</span></button><button type="button" class="card" data-nbdev-option="page" data-nbdev-label="占满整页，用完就走" onclick="pick(this)"><span>占满整页，用完就走</span></button></div>
-    <textarea class="note" rows="2" aria-label="意见" placeholder="别的放法" oninput="note('t07-r2-place', this.value)"></textarea></section>
-  <section data-nbdev-question="t07-r2-stats" data-nbdev-recommend="window" data-nbdev-type="single" data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">统计放在哪里？</h2>
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="window" data-nbdev-label="浮着的大窗口（建议）" onclick="pick(this)"><span>浮着的大窗口（建议）</span></button><button type="button" class="card" data-nbdev-option="page" data-nbdev-label="占满整页" onclick="pick(this)"><span>占满整页</span></button><button type="button" class="card" data-nbdev-option="tab" data-nbdev-label="还是编辑器标签" onclick="pick(this)"><span>还是编辑器标签</span></button></div></section>
-</main>
+  <header><h1 class="text-2xl font-semibold">一起开书 · 第 3 轮</h1><p class="text-sm mt-1 opacity-70">不叫 AI 也能走到底。黑墨是你写的，蓝墨是 AI 写的。左下角能换模板数量、有没有模型、写了多少。</p></header>
+  <section class="panel"><div class="flex items-center justify-between gap-3 px-4 py-3"><h2 class="text-base font-semibold">从书架“新建作品”走到第一章</h2><button type="button" class="btn" data-nbdev-skip onclick="full('r3/index.html','魔法书')">全屏试玩</button></div><div data-nbdev-embed="r3/index.html" data-height="860"></div></section>
+  <section data-nbdev-question="t07-r3-look" data-nbdev-recommend="yes" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">就按这本做？</h2><div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="yes" data-nbdev-label="就按它做" onclick="pick(this)"><span>就按它做（建议）</span></button><button type="button" class="card" data-nbdev-option="fix" data-nbdev-label="大体可以，有几处要改" onclick="pick(this)"><span>大体可以，有几处要改</span></button><button type="button" class="card" data-nbdev-option="no" data-nbdev-label="不行，重画" onclick="pick(this)"><span>不行，重画</span></button></div><textarea class="note" rows="2" aria-label="意见" placeholder="哪一屏、哪里要改" oninput="note('t07-r3-look', this.value)"></textarea></section>
+  <section data-nbdev-question="t07-r3-live" data-nbdev-recommend="live" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">AI 写的时候要看得见字一个个出来吗？</h2><div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="live" data-nbdev-label="要，中途能停，写完的留下" onclick="pick(this)"><span>要，中途能停，写完的留下（建议）</span></button><button type="button" class="card" data-nbdev-option="whole" data-nbdev-label="写完一段再一起显示" onclick="pick(this)"><span>写完一段再一起显示</span></button></div><textarea class="note" rows="2" aria-label="意见" placeholder="要的话，后台得改成边写边交" oninput="note('t07-r3-live', this.value)"></textarea></section>
+  <section data-nbdev-question="t07-r3-own" data-nbdev-recommend="never" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom"><h2 class="text-base font-semibold mb-3">作者自己写过的格子，AI 以后都不碰？</h2><div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start"><button type="button" class="card" data-nbdev-option="never" data-nbdev-label="不碰，除非点那一格让它重写" onclick="pick(this)"><span>不碰，除非点那一格让它重写（建议）</span></button><button type="button" class="card" data-nbdev-option="ask" data-nbdev-label="每次问一下" onclick="pick(this)"><span>每次问一下</span></button></div><textarea class="note" rows="2" aria-label="意见" placeholder="" oninput="note('t07-r3-own', this.value)"></textarea></section>
+  </main>
 <script>
-const QS = ['t07-r2-look', 't07-r2-place', 't07-r2-stats'];
+const QS = ["t07-r3-look", "t07-r3-live", "t07-r3-own"];
 function full(p, t) {
   if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
   else window.open(p, '_blank');
