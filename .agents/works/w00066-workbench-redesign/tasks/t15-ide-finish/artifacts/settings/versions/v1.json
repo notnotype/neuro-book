@@ -1,0 +1,102 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t15-ide-finish",
+    "artifactId": "settings",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "设置窗口 · 三稿选一",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "6a79cdb55c99811a8faf555df05e5eb9982d641cdf31e918a72484674404463b",
+    "files": [
+        "index.html",
+        "set-1/app.js",
+        "set-1/data.js",
+        "set-1/icons.js",
+        "set-1/index.html",
+        "set-1/style.css",
+        "set-1/workbench.js",
+        "set-2/app.js",
+        "set-2/assets/fraunces-latin.woff2",
+        "set-2/assets/neurobook-mark.svg",
+        "set-2/bench.js",
+        "set-2/data.js",
+        "set-2/icons.js",
+        "set-2/index.html",
+        "set-2/style.css",
+        "set-3/app.js",
+        "set-3/base.css",
+        "set-3/icons.js",
+        "set-3/index.html",
+        "set-3/pages.css",
+        "set-3/pages.js",
+        "shots/1-ask.webp",
+        "shots/1-look.webp",
+        "shots/2-ask.webp",
+        "shots/2-look.webp",
+        "shots/3-ask.webp",
+        "shots/3-look.webp"
+    ],
+    "questions": [
+        {
+            "id": "t15-set-look",
+            "type": "single",
+            "label": "设置窗口用哪一稿？",
+            "options": [
+                {
+                    "value": "1",
+                    "label": "甲稿"
+                },
+                {
+                    "value": "2",
+                    "label": "乙稿"
+                },
+                {
+                    "value": "3",
+                    "label": "丙稿"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "3"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t15-set-ask",
+            "type": "single",
+            "label": "“动手前先问”这一页用哪一稿？",
+            "options": [
+                {
+                    "value": "1",
+                    "label": "甲稿"
+                },
+                {
+                    "value": "2",
+                    "label": "乙稿"
+                },
+                {
+                    "value": "3",
+                    "label": "丙稿"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "3"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-20T17:40:30.012Z"
+}

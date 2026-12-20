@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeuroBook 设置 · 第二席</title>
+<link rel="icon" href="assets/neurobook-mark.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="bench" class="bench"></div>
+<div id="scrim" class="scrim"></div>
+<section id="window" class="win" role="dialog" aria-modal="true" aria-label="设置">
+    <aside class="side">
+        <div class="side__find">
+            <label class="find"><span class="find__icon" data-i="search"></span><input id="find" type="text" placeholder="搜索设置" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="hits" aria-label="搜索设置"><button class="find__clear" type="button" aria-label="清空" hidden data-i="x"></button></label>
+        </div>
+        <div class="side__scroll">
+            <nav id="nav" class="nav" aria-label="设置目录"></nav>
+            <div id="hits" class="hits" role="listbox" aria-label="搜索结果" hidden></div>
+        </div>
+        <div class="side__foot" id="foot"></div>
+    </aside>
+    <div class="main">
+        <header class="head"><div class="head__col"><h1 id="title" tabindex="-1"></h1><div id="scope" class="head__scope"></div></div></header>
+        <button id="close" class="close" type="button" aria-label="关闭设置" data-i="x"></button>
+        <div id="scroll" class="scroll"><div id="page" class="page"></div></div>
+    </div>
+</section>
+<section id="kit" class="win kit" role="dialog" aria-label="控件" hidden></section>
+<div id="layer"></div>
+<div id="say" class="sr" role="status"></div>
+<script src="icons.js"></script>
+<script src="data.js"></script>
+<script src="bench.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

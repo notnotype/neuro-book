@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NeuroBook 设置</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="pages.css">
+</head>
+<body>
+
+<!-- 背后的工作台：照真实界面摆，只当背景 -->
+<div class="ide" aria-hidden="true">
+  <header class="ide-top">
+    <svg class="logo" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M3 11.5h18V21H3zM5 8h14v2.5H5zM7 3l2.2 1.6h5.6L17 3v4H7z"/></svg>
+    <b class="brand">NeuroBook</b>
+    <span class="top-item"><i data-i="book-open"></i>星瑕<i data-i="chevron-down" class="s"></i></span>
+    <em class="vr"></em>
+    <span>文件</span><span>编辑</span><span>视图</span><span>帮助</span>
+    <div class="cmd"><i data-i="search"></i>搜索命令<kbd>Ctrl+Shift+P</kbd></div>
+    <div class="top-r"><i data-i="panel-left"></i><i data-i="panel-bottom"></i><i data-i="panel-right"></i><em class="vr"></em><div class="scene"><span>场景</span><b>IDE</b></div></div>
+  </header>
+  <div class="ide-body">
+    <section class="isle isle-l">
+      <nav class="act">
+        <a class="on"><i data-i="folder-kanban"></i></a><a><i data-i="notebook"></i></a><a><i data-i="list-tree"></i></a>
+        <u></u>
+        <a><i data-i="chart-column"></i></a><a class="me"><i data-i="user-round"></i></a><a class="on gear" id="gear"><i data-i="settings"></i></a>
+      </nav>
+      <div class="tree">
+        <h6><i data-i="chevron-down"></i>文件</h6>
+        <p class="d0"><i data-i="chevron-down"></i>星瑕</p>
+        <p class="d1"><i data-i="chevron-right"></i><i data-i="folder"></i>第一卷 伪装日常</p>
+        <p class="d1"><i data-i="chevron-down"></i><i data-i="folder-open"></i>第二卷 穹顶之下</p>
+        <p class="d2"><i data-i="file-text"></i>暗流初动</p>
+        <p class="d2"><i data-i="file-text"></i>雨夜来客</p>
+        <p class="d2 on"><i data-i="file-text"></i>旧账本里的名字</p>
+        <p class="d2"><i data-i="file-text"></i>钟楼没有响</p>
+        <p class="d2"><i data-i="file-text"></i>她站在天桥下面</p>
+        <p class="d2"><i data-i="file-text"></i>第三份合同</p>
+        <p class="d2"><i data-i="file-text"></i>回家的末班车</p>
+        <p class="d0"><i data-i="chevron-right"></i>用户资产</p>
+        <u></u>
+        <h6 class="t"><i data-i="chevron-right"></i>Agent 设定</h6>
+        <h6 class="t"><i data-i="chevron-right"></i>参考资料</h6>
+      </div>
+    </section>
+    <section class="isle isle-c">
+      <div class="tabs"><span class="tab on"><i data-i="file-text"></i>旧账本里的名字<i data-i="x" class="s"></i></span><span class="tab">雨夜来客</span></div>
+      <div class="sheet"><h1>旧账本里的名字</h1><p>锅里的蛋煎得有点焦。星瑕把边上那圈黑的切掉，装进星瑾的盘子，又倒了一杯热牛奶放在旁边。</p><p>账本压在牛奶底下，封皮朝上。</p></div>
+    </section>
+    <section class="isle isle-r">
+      <div class="chat">
+        <div class="chat-h">钟楼那场怎么收<i data-i="chevron-down" class="s"></i><i data-i="square-pen" class="e"></i></div>
+        <time>今天 14:06</time>
+        <p class="u">第二卷结尾钟没响，读者会不会以为我忘了？</p>
+        <p>不会。第六章写过修钟的梯子还架着，现在只有旁白提了一句，没有一个人抬头。</p>
+        <p>让看门的老人抬一次头就够了。他听了三十年，少一下他先知道。</p>
+        <p class="u">再冷一点，别写他等。</p>
+        <p class="q">老人把抹布搭在桶沿上，抬头。水从抹布里滴下来，七下。</p>
+        <div class="ask"><i data-i="plus"></i><i data-i="smile"></i><i data-i="feather"></i><span>DeepSeek V4 Pro</span><b><i data-i="arrow-up"></i></b></div>
+      </div>
+      <nav class="act r">
+        <a class="on"><i data-i="messages-square"></i></a><a><i data-i="scroll-text"></i></a>
+        <u></u><a><i data-i="bot"></i></a><a><i data-i="history"></i></a>
+      </nav>
+    </section>
+  </div>
+  <footer class="ide-foot"><span>星瑕</span><span class="warn"><i data-i="circle-alert"></i>待处理 2</span><u></u><span>今日 0 字</span><span><i data-i="git-branch"></i>故事线：按章节自动</span><i data-i="bell"></i><span>显示面板</span></footer>
+</div>
+
+<!-- 稿子自己的切换条，不属于产品 -->
+<div class="demo" role="toolbar" aria-label="看哪一屏">
+  <button data-go="look">外观</button><button data-go="write">写作与编辑</button><button data-go="ask">动手前先问</button><button data-go="controls">控件</button><button data-go="search">搜“状态栏”</button>
+  <button data-go="dark" class="ic" aria-label="切换深浅"><i data-i="moon"></i></button>
+</div>
+
+<!-- 设置窗口 -->
+<div class="win" id="win" role="dialog" aria-label="设置">
+  <aside class="rail" id="rail">
+    <div class="find">
+      <i data-i="search"></i>
+      <input id="q" type="text" placeholder="搜索" aria-label="搜索设置" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="hits">
+      <button id="qx" aria-label="清空" hidden><i data-i="circle-x"></i></button>
+    </div>
+    <nav id="nav" aria-label="设置目录"></nav>
+    <div id="hits" role="listbox" aria-label="搜索结果" hidden></div>
+  </aside>
+  <main class="pane" id="pane">
+    <div class="scroll" id="scroll" tabindex="-1"><div class="col" id="col"></div></div>
+    <div class="edge" aria-hidden="true"><b></b><b></b><b></b><b></b></div>
+    <header class="head" id="head">
+      <h2 id="title"></h2>
+      <div class="head-r">
+        <button class="btn ghost sm" id="changed" hidden></button>
+        <button class="pop" id="scope" hidden></button>
+      </div>
+    </header>
+  </main>
+  <button class="close" id="close" aria-label="关闭设置"><i data-i="x"></i></button>
+</div>
+
+<!-- 控件那一屏 -->
+<div class="win kit" id="kit" role="region" aria-label="控件" hidden></div>
+
+<div id="live" class="sr" role="status" aria-live="polite"></div>
+<script src="icons.js"></script>
+<script src="app.js"></script>
+<script src="pages.js"></script>
+</body>
+</html>
