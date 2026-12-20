@@ -95,7 +95,7 @@
             "cost": "估算费用",
             "cache": "缓存命中"
         },
-        "cache": "其中缓存读 {{read}}，缓存写 {{write}}",
+        "cache": "另有缓存读 {{read}}，缓存写 {{write}}",
         "unpriced_other": "{{count, number}} 次请求没有单价，没有算进去",
         "noPrice": "没有单价",
         "overflow": "其他模型",
@@ -170,7 +170,7 @@
             "perWords": "每万字 {{value}}"
         },
         "tokens": {
-            "label": "Token",
+            "label": "Token（不含缓存）",
             "split": "输入 {{input}}，输出 {{output}}"
         },
         "cache": {

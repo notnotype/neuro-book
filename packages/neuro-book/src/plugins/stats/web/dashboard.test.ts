@@ -213,12 +213,16 @@ describe("用量表", () => {
         return {day: date, metrics};
     };
 
-    it("合计行各列相加；缓存命中是缓存读占输入；失败率与占比的写法", () => {
-        const rows = usageRows([day("2026-11-26", {"a/x": {requests: 3, failures: 1, input: 100, cacheRead: 60, cost: 2_000_000}, "b/y": {requests: 997, input: 300, cacheRead: 0}})], "2026-11-26", TODAY);
+    it("合计行各列相加；缓存命中是缓存读占全部输入（输入、缓存读、缓存写之和）；失败率与占比的写法", () => {
+        // 记下的输入不含缓存，命中多时缓存读比输入大得多。
+        const rows = usageRows([day("2026-11-26", {"a/x": {requests: 3, failures: 1, input: 100, cacheRead: 600, cacheWrite: 100, cost: 2_000_000}, "b/y": {requests: 997, input: 200}})], "2026-11-26", TODAY);
         const total = usageTotals(rows);
-        expect(total).toMatchObject({model: "", requests: 1000, failures: 1, input: 400, cacheRead: 60, costMicroUsd: 2_000_000});
-        expect(cacheRate(total)).toBe(0.15);
-        expect(cacheRate({...total, input: 0})).toBeNull();
+        expect(total).toMatchObject({model: "", requests: 1000, failures: 1, input: 300, cacheRead: 600, cacheWrite: 100, costMicroUsd: 2_000_000});
+        expect(rows.map((row) => [row.model, cacheRate(row)])).toEqual([["a/x", 0.75], ["b/y", 0]]);
+        expect(cacheRate(total)).toBe(0.6);
+        // 全部输入都命中缓存时是 100%；三部分都没有时没有比例。
+        expect(cacheRate({...total, input: 0, cacheWrite: 0})).toBe(1);
+        expect(cacheRate({...total, input: 0, cacheRead: 0, cacheWrite: 0})).toBeNull();
         expect(formatFailureRate(1 / 1000, "zh-CN")).toBe("0.1%");
         expect(formatFailureRate(1 / 3000, "zh-CN")).toBe("<0.1%");
         expect(formatFailureRate(0, "zh-CN")).toBe("0%");
