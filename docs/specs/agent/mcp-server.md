@@ -33,7 +33,7 @@ Codex、Claude Code 这类外部 Agent 经 MCP 连上正在运行的 NeuroBook�
 
 - 应用在运行，`nbook.agent` 与 `nbook.mcp-server` 都启用。
 - 入口收 `POST`，正文是 MCP 的 JSON-RPC；协议版本 2026-07-28 与 2025 的各版都认。`GET`、`DELETE` 得 405。
-- 地址参数：`client`（客户端名，1 到 64 个字符、不含控制字符，可省）、`project`（作品的 id、短名或目录的绝对路径，可省）。
+- 地址参数：`client`（客户端名，1 到 64 个字符、不含控制字符，可省）、`project`（作品的 id、短名或目录的绝对路径，可省）、`discovered`（转发命令用：作品是从工作目录认出来的，没登记时按没绑处理）。
 - 设置：`nbook.agent/externalCalls`（总开关）、`nbook.agent/externalApprovalMode`（[`agent.permissions`](permissions.md) 输出 31）。
 
 ## 输出与可观察行为

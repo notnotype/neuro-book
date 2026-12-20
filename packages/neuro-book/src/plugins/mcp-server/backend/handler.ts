@@ -47,7 +47,7 @@ export function createMcpEndpoint({agent, clock, report}: McpEndpointOptions): (
         const client = url.searchParams.get("client") ?? DEFAULT_CLIENT;
         const reference = url.searchParams.get("project");
         const project = reference === null ? null : await agent.project(reference);
-        const missing = reference !== null && project === null ? reference : null;
+        const missing = reference !== null && project === null && !url.searchParams.has("discovered") ? reference : null;
 
         const tools = async () => {
             const named = namedTools(await agent.tools(project?.id ?? null));

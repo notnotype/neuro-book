@@ -110,7 +110,7 @@ export async function discoverProjectId(directory: string): Promise<string | nul
     }
 }
 
-interface ProjectChoice {
+export interface ProjectChoice {
     /** 交给服务端 `open` 的作品引用；没有作品时为 null。 */
     readonly reference: string | null;
     /** 引用是从当前目录发现的：服务端不认（没登记）时退回按工作目录分的会话。 */
@@ -132,7 +132,7 @@ function sameProject(given: string, bound: ProjectSummary | null, cwd: string): 
     return inside === "" || (!inside.startsWith("..") && !isAbsolute(inside));
 }
 
-async function chooseProject(flags: ExternalFlags, context: ExternalContext): Promise<ProjectChoice> {
+export async function chooseProject(flags: ExternalFlags, context: ExternalContext): Promise<ProjectChoice> {
     const explicit = projectOption(flags, context);
     if (explicit !== undefined) {
         if (explicit.trim() === "") throw new CliFailure("usage", {zh: "--project 不能为空", en: "--project must not be empty"}, 2);

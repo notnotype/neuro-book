@@ -9,10 +9,14 @@ export const DEFAULT_CLIENT = "mcp";
 /** 等一次写入被批准最长 5 分钟（agent/external.md 输出 18），外部 Agent 的工具超时要比它长。 */
 export const TOOL_TIMEOUT_SECONDS = 360;
 
-/** 一条连接的地址：`origin` 形如 `http://127.0.0.1:3000`；`project` 是作品的 id、短名或目录的绝对路径。 */
-export function mcpUrl(origin: string, options: {readonly client?: string; readonly project?: string | null} = {}): string {
+/**
+ * 一条连接的地址：`origin` 形如 `http://127.0.0.1:3000`；`project` 是作品的 id、短名或目录的绝对路径。`discovered`：作品是命令行从工作
+ * 目录里认出来的，没登记时当没有绑定，不当失败。
+ */
+export function mcpUrl(origin: string, options: {readonly client?: string; readonly project?: string | null; readonly discovered?: boolean} = {}): string {
     const url = new URL(MCP_ENDPOINT_PATH, origin);
     if (options.client !== undefined) url.searchParams.set("client", options.client);
     if (options.project !== undefined && options.project !== null) url.searchParams.set("project", options.project);
+    if (options.discovered === true) url.searchParams.set("discovered", "1");
     return url.href;
 }

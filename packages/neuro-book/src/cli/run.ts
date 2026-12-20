@@ -264,6 +264,15 @@ function program(): Command {
             await showPath(await externalContext(command), options, address);
         });
     nbook
+        .command("mcp")
+        .description("在标准输入输出上提供 MCP，转给运行中的 NeuroBook；写进 Codex、Claude Code 这类客户端的 MCP 配置，不在终端里手动运行")
+        .option("--project <引用或目录>", "绑定的作品（缺省取 NBOOK_PROJECT，再取当前目录向上找到的已登记作品；都没有就不绑）")
+        .option("--client <名>", "你是哪个客户端，显示在审批卡上（缺省取 NBOOK_CLIENT，再按环境认 Claude Code、Codex，认不出记 shell）")
+        .action(async (options: ExternalFlags, command: Command) => {
+            const {runMcp} = await import("./mcp");
+            await runMcp(await externalContext(command), options);
+        });
+    nbook
         .command("docs")
         .description("读 docs:// 下的产品文档；不给地址时列目录；要运行中的 NeuroBook")
         .argument("[地址]", "docs:// 下的地址")
