@@ -82,7 +82,7 @@ const DIALECT_ALL = [
     "",
 ].join("\r\n");
 
-// 缺省的 1280 宽、两侧栏都开时编辑组只有四百来像素，三个标签就有收进摞里的：用例另有要求时自己设。
+// 缺省的 1280 宽、两侧栏都开时编辑组只有四百来像素，三个标签就放不下、要横向滚动：用例另有要求时自己设。
 test.use({viewport: {width: 1440, height: 900}});
 
 let tmp = "";
@@ -1778,7 +1778,7 @@ test("Markdown 的撤销历史属于各组：拆分之后原组仍能撤销拆�
         const rows = new Set([...element.querySelectorAll("[data-editor-tab]")].map((tab) => Math.round(tab.getBoundingClientRect().top))).size;
         return active !== undefined && active.left >= view.left - 0.5 && active.right <= view.right + 0.5 && active.top >= view.top - 0.5 && active.bottom <= view.bottom + 0.5 && rows === 1;
     })).toBe(true);
-    // u.md 是最前面的一张，这时收在左边那一摞里：用 Home 走回去。
+    // u.md 是最前面的一张，可能滚在左边看不见：用 Home 走回去。
     await page.locator("[data-editor-group-head-active] [data-editor-tab][aria-selected=\"true\"]").focus();
     await page.keyboard.press("Home");
     await expect(page.locator("[data-editor-group-head-active] [data-editor-tab]", {hasText: "u.md"})).toHaveAttribute("aria-selected", "true");
@@ -2187,7 +2187,7 @@ test.describe("每个标签一个控件（docs/specs/workbench/editor.md 术语�
     for (const sample of CASES) {
         test(`${sample.name}：多标签组里的标签拖到别的组，控件不重建，撤销还能撤移动前的输入，内容从旧位置滑过去`, async ({page}) => {
             await page.emulateMedia({reducedMotion: "no-preference"});
-            // 对半分之后每组仍放得下两个标签；放到摞上在下面单独一条。
+            // 对半分之后每组仍放得下两个标签。
             await page.setViewportSize({width: 1920, height: 900});
             await writeFile(join(projectDir, sample.a), "甲\n");
             await writeFile(join(projectDir, sample.b), "乙\n");
@@ -2446,7 +2446,7 @@ test.describe("实时布局（docs/specs/ui/workbench-layout.md“实时布局�
     });
 
     test("目标组已有同一文件：标签条与正文中央都是并入，盖一层写“添加为标签”，不插进标签条；落点指示同样画中央；松手并掉（workbench/editor.md 输出 55）", async ({page}) => {
-        // 起拖的位置只量一次：要宽到拆分后左组的标签不收进摞。
+        // 起拖的位置只量一次：要宽到拆分后左组的标签都放得下、不滚动。
         await page.setViewportSize({width: 1920, height: 900});
         await open(page);
         await closeAll(page);
