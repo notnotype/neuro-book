@@ -139,11 +139,6 @@ function pick(key: string): void {
     emit("activate", idOf(key));
     void nextTick(() => bar.value?.focusTab(key));
 }
-/** 名单长到要滚动时，打开就滚到当前项。等一帧：菜单排好了、还没画出来。 */
-const MENU_CLASS = "editor-tabs-menu min-w-[160px]";
-function revealCurrent(open: boolean): void {
-    if (open) requestAnimationFrame(() => document.querySelector(".editor-tabs-menu [aria-checked=true]")?.scrollIntoView({block: "center"}));
-}
 </script>
 
 <template>
@@ -211,7 +206,7 @@ function revealCurrent(open: boolean): void {
             </button>
         </template>
         <template #trailing>
-            <DropdownMenu v-if="overflow" :items="allTabs" align="end" root-class="editor-tabs__all" :menu-class="MENU_CLASS" wrap @update:open="revealCurrent" @select="pick">
+            <DropdownMenu v-if="overflow" :items="allTabs" align="end" root-class="editor-tabs__all" wrap @select="pick">
                 <IconButton size="xs" icon-class="i-lucide-chevron-down" :aria-label="allTabsLabel" :title="allTabsLabel" data-editor-all-tabs data-no-drag-start />
             </DropdownMenu>
             <span ref="probe" class="editor-tabs__probe" aria-hidden="true">章名 Aa</span>

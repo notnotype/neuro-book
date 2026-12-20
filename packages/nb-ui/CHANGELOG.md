@@ -21,6 +21,7 @@
 - 新增圆角令牌 `--radius-tag`。
 - `@notnotype/nb-ui/composables` 加两个动效：`useActiveSlide`（选中块从旧项滑到新项）与 `playContentEnter`（同一块地方换上来的内容淡入）。半路再触发都从此刻的样子接着走，减弱动效时没有位移；`playContentEnter` 的 `distance` 改位移的远近。另导出 `motionMs`、`layoutEase`：脚本里起动画时读时长与缓动令牌。
 - 样式基座加 `.nb-ui-expand`：配 `<Transition name="nb-ui-expand">`，随状态出现的一行按高度展开与收起。
+- `DropdownMenu` 等菜单：长到要滚动、里面有勾着的 radio 项时，用指针打开就滚到那一项。
 
 ### 改动
 

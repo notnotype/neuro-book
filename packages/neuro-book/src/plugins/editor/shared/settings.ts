@@ -39,7 +39,7 @@ export const enablePreviewSetting = defineSetting({
     order: 10,
 });
 
-/** 多行标签：放不下时换行，固定标签单独一行；关掉时是固定一行的一叠纸，放不下的收进左右两摞。 */
+/** 多行标签：放不下时换行，固定标签单独一行；关掉时固定一行，放不下就横向滚动。 */
 export const wrapTabsSetting = defineSetting({
     plugin: "nbook.editor",
     name: "wrapTabs",
