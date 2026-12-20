@@ -16,7 +16,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
-import {PACKAGE_ROOT, startProductServer, track} from "../fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "../fixtures";
 import type {ProcessHandle, ProductServer} from "../fixtures";
 
 export interface SeenMessage {
@@ -104,6 +104,7 @@ export const composer = (page: Page): Locator => page.getByRole("textbox", {name
 /** 打开作品，经命令面板把对话带到前面。 */
 export async function openConversation(page: Page, world: AgentWorld): Promise<void> {
     await page.goto(new URL("/?project=book", world.server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
     await page.keyboard.press("Control+Shift+P");
     await page.keyboard.type("打开对话");
