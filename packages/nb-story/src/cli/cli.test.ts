@@ -6,6 +6,7 @@ import {afterAll, beforeAll, describe, expect, test} from "bun:test";
 import {readdir, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import {failureText, problem} from "../contract/problems";
 import type {StoryMethod} from "../contract/contract";
 import {openTestBook, type TestBook} from "../../testing/api";
 import {runCli} from "../../testing/processes";
@@ -88,11 +89,13 @@ describe("退出码与失败（输出 2、7，F1、F2）", () => {
     test("查询失败退出码 1；--json 时标准输出只有一个带错误码的 JSON", async () => {
         const run = await runCli(["card", "心月狐", "--at", "7", "--library", book.library, "--json"]);
         expect(run.code).toBe(1);
-        expect(JSON.parse(run.stdout)).toEqual({ok: false, error: expect.objectContaining({code: "entity_not_found"})});
+        // `message` 是英文诊断，不含给人看的中文；用户写的名字原样带着。
+        expect(JSON.parse(run.stdout)).toEqual({ok: false, error: {code: "entity_not_found", message: expect.stringMatching(/^[^\p{Script=Han}]*心月狐[^\p{Script=Han}]*$/u)}});
         const human = await runCli(["card", "心月狐", "--at", "7", "--library", book.library]);
         expect(human.code).toBe(1);
         expect(human.stderr).toContain("entity_not_found");
         expect(human.stderr).toContain("下一步");
+        expect(human.stderr).toContain(failureText(problem("entity-unknown", {entity: "心月狐"})));
     });
 
     test("未知命令、未知选项、缺参数、写法不对的位置都是用法错误，退出码 2 并打印用法", async () => {

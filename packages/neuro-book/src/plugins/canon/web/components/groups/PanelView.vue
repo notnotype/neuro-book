@@ -96,7 +96,7 @@ const percent = (ratio: number): string => `${String(Math.round(ratio * 10000) /
             </div>
             <slot name="add" />
         </div>
-        <section v-if="selectedCard !== undefined" class="min-w-64 flex-1 basis-80">
+        <section v-if="selectedCard !== undefined" class="min-w-[min(16rem,100%)] flex-1 basis-80">
             <header class="panel-view__ledger-head">
                 <h3 class="text-[length:var(--text-sm)] font-semibold">{{ text("panel.ledger", {label: ledgerLabel}) }}</h3>
                 <span v-if="selectedCard.cap?.path" class="flex items-center gap-2">

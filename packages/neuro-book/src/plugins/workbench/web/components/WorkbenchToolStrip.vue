@@ -11,6 +11,7 @@ import {layoutStrip} from "../items/item-strip";
 import {entryCountText, entryTitle} from "../../shared/entry-count";
 import {useEntryIndicator} from "./use-entry-indicator";
 import {useRailHandle} from "./use-rail-handle";
+import "./panel-metrics.css";
 
 /** 上段的一个入口：侧栏里的一个容器（docs/specs/ui/workbench-layout.md 输出 22、41）。 */
 export interface ToolStripEntry {
@@ -180,7 +181,9 @@ function onEntryContextMenu(id: string, event: MouseEvent): void {
  */
 const bandEl = ref<HTMLElement | null>(null);
 const available = ref<number | null>(null);
-const ITEM_PX = 38;
+/** 条目区左右内边距之差：岛的软边有没有由主题定，换主题时入口跟着横挪一两个像素，选中的底色要重新量。 */
+const lean = ref(0);
+const ITEM_PX = 32;
 
 function measureBand(): void {
     const band = bandEl.value;
@@ -191,6 +194,7 @@ function measureBand(): void {
         ? band.clientWidth - (Number.parseFloat(style.paddingLeft) || 0) - (Number.parseFloat(style.paddingRight) || 0)
         : band.clientHeight + (props.segment !== null ? mainEl.value?.clientHeight ?? 0 : 0) - (Number.parseFloat(style.paddingTop) || 0) - (Number.parseFloat(style.paddingBottom) || 0);
     available.value = room > 0 ? room : null;
+    lean.value = (Number.parseFloat(style.paddingLeft) || 0) - (Number.parseFloat(style.paddingRight) || 0);
 }
 
 let observer: ResizeObserver | null = null;
@@ -237,8 +241,8 @@ const {element: indicatorEl, shown: indicatorShown, sliding, settled, style: ind
     },
     hasEntries: () => shownEntries.value.length > 0,
     slideToken: () => props.slideToken,
-    // 按下的入口、摆出来的入口与条目区的高度：入口是定宽的按钮，别的不会挪动它。
-    layoutKey: () => `${shownEntries.value.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}`).join(",")}|${String(available.value)}`,
+    // 按下的入口、摆出来的入口、条目区的高度与左右内边距：入口是定宽的按钮，别的不会挪动它。
+    layoutKey: () => `${shownEntries.value.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}`).join(",")}|${String(available.value)}|${String(lean.value)}`,
 });
 
 /**
@@ -439,7 +443,8 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
     width: 100%;
     height: 100%;
     min-height: 0;
-    padding-block: var(--space-1);
+    /* 加上入口带自己的 4px：第一个按钮的中线落在岛顶行的文字中线上（输出 52 的“岛顶行”，离岛顶 24px，其中 1px 是软边）。 */
+    padding-block: 3px;
     background: var(--skin-activitybar-surface, var(--shell-tool-surface, var(--panel-surface)));
 }
 
@@ -462,10 +467,10 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
     flex: 1 1 auto;
     flex-direction: column;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--space-2);
     width: 100%;
     min-height: 0;
-    /* 滚动区自己会裁切：上下留 4px，按钮（38px，左右各余 4px）的焦点光环不被它切掉。 */
+    /* 滚动区自己会裁切：上下留 4px，按钮的焦点光环不被它切掉。 */
     padding-block: var(--space-2);
     overflow-y: auto;
     scrollbar-width: none;
@@ -509,7 +514,7 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
     flex: 0 0 auto;
     flex-direction: column;
     align-items: center;
-    gap: var(--space-1);
+    gap: var(--space-2);
     width: 100%;
     padding-block: var(--space-2);
 }
@@ -518,25 +523,30 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
     padding-block: 0;
 }
 
+/* 按钮 32px、图标 16px（输出 50）；`IconButton` 的 lg 是 38px 的定值，只在工作台里收小。 */
 .workbench-tool-strip .workbench-tool-strip__item {
     flex: 0 0 auto;
+    width: 32px;
+    height: 32px;
     border-radius: var(--radius-control);
     color: var(--skin-activitybar-foreground, var(--text-muted));
-    opacity: 0.84;
+    font-size: 16px;
     /* 条目也是拖动源：触摸按住起拖。 */
     touch-action: none;
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), opacity var(--motion-fast) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
 }
 
 .workbench-tool-strip .workbench-tool-strip__item:hover {
-    background: var(--skin-activitybar-hover, var(--bg-hover));
+    background: var(--skin-activitybar-hover, var(--workbench-wash-hover));
     color: var(--skin-activitybar-active, var(--text-main));
-    opacity: 1;
+}
+
+.workbench-tool-strip .workbench-tool-strip__item:active {
+    background: var(--skin-activitybar-hover, var(--workbench-wash-pressed));
 }
 
 .workbench-tool-strip .workbench-tool-strip__item--active {
-    color: var(--skin-activitybar-active, var(--accent-text));
-    opacity: 1;
+    color: var(--skin-activitybar-active, var(--text-main));
 }
 
 /* 按下的入口自己不画底：底是下面这个块，悬停时也不另画一层。 */
@@ -555,7 +565,7 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
     left: 0;
     z-index: -1;
     border-radius: var(--radius-control);
-    background: var(--skin-activitybar-hover, var(--accent-bg));
+    background: var(--skin-activitybar-hover, var(--workbench-wash-selected));
     opacity: 0;
     pointer-events: none;
 }
@@ -579,11 +589,10 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
     box-shadow: inset 0 0 0 var(--layout-merge-border-width) var(--layout-merge-border);
 }
 
-/* 底段的切换按钮按下（例如设置窗口开着）：灰底、正文色，不用强调色；强调色只给上段的视图。 */
+/* 底段的切换按钮按下（例如设置窗口开着）：和上段选中的入口一样。 */
 .workbench-tool-strip .workbench-tool-strip__item--pressed {
-    background: var(--skin-activitybar-hover, var(--bg-hover));
+    background: var(--skin-activitybar-hover, var(--workbench-wash-selected));
     color: var(--skin-activitybar-active, var(--text-main));
-    opacity: 1;
 }
 
 /*
@@ -591,6 +600,15 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
  */
 .workbench-tool-strip:not([data-rail-state="expanded"]) > * {
     max-width: 48px;
+}
+
+/* 岛的软边与侧轨朝着区域的那条短线各占 1px：往外沿让 1px，图标离岛的外沿、离短线才一样远（都是 8px）。 */
+.workbench-tool-strip--sidebar:not([data-rail-state="expanded"]) > * {
+    padding-inline-end: calc(2 * var(--shell-island-line-width, 0px));
+}
+
+.workbench-tool-strip--auxiliarybar:not([data-rail-state="expanded"]) > * {
+    padding-inline-start: calc(2 * var(--shell-island-line-width, 0px));
 }
 
 .workbench-tool-strip--sidebar:not([data-rail-state="expanded"]) {
@@ -738,20 +756,20 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
     transition: none;
 }
 
-/* 占位与按钮同占一格（38px），圆形的样子与书架右上角的头像位一致。 */
+/* 占位与按钮同占一格（32px），圆形的样子与书架右上角的头像位一致。 */
 .workbench-tool-strip__placeholder {
     display: grid;
     flex: 0 0 auto;
     place-items: center;
-    width: 38px;
-    height: 38px;
+    width: 32px;
+    height: 32px;
 }
 
 .workbench-tool-strip__placeholder-circle {
     display: grid;
     place-items: center;
-    width: 30px;
-    height: 30px;
+    width: 28px;
+    height: 28px;
     border: var(--border-w) solid var(--control-outline);
     border-radius: var(--radius-pill);
     background: var(--control-surface);

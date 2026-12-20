@@ -207,7 +207,10 @@ test("入口激活失败的插件：重启后插件页这一行显示“入口�
     const line = detail.locator("[data-plugin-problems='entries']");
     await expect(line.locator("[data-plugin-problem-tag]")).toHaveText("server");
     await expect(line).toContainText("激活失败");
-    await expect(line).toContainText("provide is not a function");
+    // 入口抛错的原文收在“详情”里，主文案没有它。
+    await expect(line).not.toContainText("provide is not a function");
+    await line.locator("[data-failure-detail-toggle]").click();
+    await expect(line.locator("[data-failure-detail-text]")).toContainText("provide is not a function");
     await expect(detail.locator("[data-plugin-problems-snapshot]")).toBeVisible();
 });
 

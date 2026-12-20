@@ -2,7 +2,7 @@
  * 编辑区标题的动作（docs/specs/workbench/editor.md 输出 34）：只画在活动编辑组的标签条右侧——编辑器的命令与它们的 `when`
  * 都按活动组算，画在别的组上会读错可用性。编辑器自己的“向右拆分”（按钮）与“用其它编辑器重新打开”（“⋯”里）在前，别的
  * 插件经 `editor.title` 贡献的在后（菜单项的共同规则见 docs/specs/workbench/menus.md）。按钮至多 4 个；编辑组窄时由组按自己
- * 的宽度给出更少的个数（`model(maxButtons)`），给标签条至少留 `EDITOR_TITLE_TAB_RESERVE`。
+ * 的宽度给出更少的个数（`model(maxButtons)`），先给标签条留 `editorTitleReserve`。
  */
 
 import {arrangeMenu, formatKeybinding} from "nbook/plugins/commands/shared/contracts";
@@ -18,11 +18,21 @@ import type {EditorArea} from "./area";
 import {OPEN_PREVIEW_COMMAND, REOPEN_WITH_COMMAND, SPLIT_RIGHT_COMMAND} from "./commands";
 import {TOGGLE_COMMENT_MARGIN_COMMAND} from "./editing-commands";
 import {nameOf} from "./documents/address";
+import {TAB_ROW_ACTIVE_MIN, TAB_ROW_LEAD, TAB_ROW_LIST_BUTTON, TAB_ROW_MAX} from "./tab-row";
 
 export const EDITOR_TITLE_MAX_BUTTONS = 4;
 
-/** 编辑组窄时给标签条至少留的宽度（一个截断的标签），加上标题动作两侧的内边距。 */
-export const EDITOR_TITLE_TAB_RESERVE = 96 + 8;
+/** 标签条最少要的宽度：行首行尾、一张选中的标签与“全部标签”按钮，加上标题动作右侧的内边距（docs/specs/workbench/editor.md 输出 76）。 */
+export const EDITOR_TAB_STRIP_MIN = 2 * TAB_ROW_LEAD + TAB_ROW_ACTIVE_MIN + TAB_ROW_LIST_BUTTON + 8;
+
+/** 多行标签（输出 54）按全名摆要的宽度：标签会换行，只算一张最宽的标签（224）与行首行尾。 */
+export const EDITOR_TAB_ROW_WANTS = TAB_ROW_MAX + 2 * TAB_ROW_LEAD;
+
+/**
+ * 给标签条留多宽再算放几个按钮：`wants` 是标签都按全名摆要的宽度。按钮不用时是透明的却占着位置，标签摆不下时它们先收进“⋯”，
+ * 不然名字被截断、滚到外面，旁边却空着一大块。
+ */
+export const editorTitleReserve = (wants: number): number => Math.max(EDITOR_TAB_STRIP_MIN, wants + 8);
 
 /** 编辑器自己的标题动作：key 以 `own:` 开头，与贡献 id 分开。 */
 /**

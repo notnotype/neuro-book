@@ -53,12 +53,16 @@ export type Notice =
     | {readonly kind: "editor-missing"; readonly address: string}
     /** `reason` 是打开命令给的原因，显示时才按当前语言翻。 */
     | {readonly kind: "open-failed"; readonly address: string; readonly reason: DisplayText}
-    | {readonly kind: "failed"; readonly action: ActionName; readonly address: string; readonly code: string; readonly detail: string}
+    /** `reason`：码不是文件服务的（复制之前请编辑器保存）时由拥有者给的原因；没有时按码取。 */
+    | {readonly kind: "failed"; readonly action: ActionName; readonly address: string; readonly code: string; readonly reason?: DisplayText; readonly detail: string}
     /** 文件已改而清单没改成（docs/specs/workspace/folder-kinds.md 的“失败与恢复”）。 */
     | {readonly kind: "manifest"; readonly action: ActionName; readonly address: string; readonly issues: ReadonlyArray<ManifestIssue>};
 
-/** 内联输入的名字错误：空、含 `/` 等不合法字符、同名，或服务端的失败码与说明。 */
-export type NameError = {readonly code: "empty" | "invalid" | "conflict"} | {readonly code: "failed" | "unsettled"; readonly detail: string};
+/**
+ * 内联输入的名字错误：空、含 `/` 等不合法字符、同名，服务端的失败码（`failure`），或要先在编辑器里处理的文档（`unsettled` 的
+ * `detail` 是它们的地址）。
+ */
+export type NameError = {readonly code: "empty" | "invalid" | "conflict"} | {readonly code: "failed"; readonly failure: string} | {readonly code: "unsettled"; readonly detail: string};
 
 export type Editing =
     | {readonly mode: "create"; readonly creating: Creating; readonly name: string; readonly error: NameError | null; readonly busy: boolean}
@@ -177,6 +181,8 @@ export interface ExplorerControllerOptions {
     /** 会话视图的会话从哪来；不给时按会话起名的方案照普通挂载方案画（官网的演示、Lab、测试）。后两项响应式读取。 */
     readonly sessions?: {readonly list: SessionList; readonly scope: () => SessionScope; readonly showLog: () => boolean; readonly focus: (sessionId: string) => void};
     readonly report: (error: unknown) => void;
+    /** 预期之内的失败（名字被拒、目录列不出）的码与原文：界面上只写得下原因，原文记进诊断。`report` 只收意外的错误。 */
+    readonly recordFailure?: (message: string) => void;
 }
 
 /** 行上被点的部位：展开箭头只展开收起，其余部位是行本身（节点行的打开区）。 */
@@ -341,6 +347,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             selection.value = followPaths(selection.value, changes);
         },
         report: options.report,
+        ...(options.recordFailure === undefined ? {} : {recordFailure: options.recordFailure}),
     });
     /**
      * 祖先都展开、但有祖先还没有列出结果，或者手里的列表里没有通往它的那一项、正在重列：这个地址还看不到，不等于不在了。
@@ -611,7 +618,12 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         if (name.includes("/") || name.includes("\\") || name === "." || name === "..") return {code: "invalid"};
         return null;
     };
-    const nameError = (result: Extract<FilesResult<unknown>, {readonly ok: false}>): NameError => (result.code === "conflict" ? {code: "conflict"} : {code: "failed", detail: `${result.code}：${result.detail}`});
+    const nameError = (result: Extract<FilesResult<unknown>, {readonly ok: false}>): NameError => {
+        if (result.code === "conflict") return {code: "conflict"};
+        // 输入框下面放不下“详情”：原文记诊断。
+        options.recordFailure?.(`name rejected: ${result.code}: ${result.detail}`);
+        return {code: "failed", failure: result.code};
+    };
 
     /** 冻结一组资源行，带上排名字要用的名字与是否目录。 */
     const freezeItems = async (action: ActionName, chosen: ReadonlyArray<EntryRow>): Promise<ClipItem[] | null> => {
@@ -671,7 +683,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         const saved = await documents.save(sources);
         const bad = saved.find((result) => !result.ok);
         if (bad !== undefined) {
-            notice.value = {kind: "failed", action: "copy", address: bad.address, code: bad.code ?? "failed", detail: ""};
+            notice.value = {kind: "failed", action: "copy", address: bad.address, code: bad.code ?? "", ...(bad.reason === undefined ? {} : {reason: bad.reason}), detail: bad.detail ?? ""};
             return false;
         }
         return true;

@@ -31,7 +31,7 @@ export function openRpcSocket(baseUrl: string, endpoint: RpcEndpoint): Promise<R
         socket = new WebSocket(rpcSocketUrl(baseUrl, endpoint));
     } catch (error) {
         // 地址拼不出来或浏览器拒绝建立连接（例如混合内容）：与连不上同样处理，窗口给出可重试的连接失败。
-        return Promise.reject(new ConnectionError("无法连接服务端的 RPC 端口", null, {cause: error}));
+        return Promise.reject(new ConnectionError("Cannot reach the RPC port of the server", null, {cause: error}));
     }
     const link = createSocketLink({send: (text) => socket.send(text), close: () => socket.close()});
     let opened = false;
@@ -42,7 +42,7 @@ export function openRpcSocket(baseUrl: string, endpoint: RpcEndpoint): Promise<R
     socket.addEventListener("message", (event) => link.receive(event.data));
     // 打开前出错也会随后收到 close；拒绝与链路关闭都放在 close 里，只处理一次。
     socket.addEventListener("close", () => {
-        if (!opened) reject(new ConnectionError("无法连接服务端的 RPC 端口", null));
+        if (!opened) reject(new ConnectionError("Cannot reach the RPC port of the server", null));
         link.closed();
     });
     return promise;

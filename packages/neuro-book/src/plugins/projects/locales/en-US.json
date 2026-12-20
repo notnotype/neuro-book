@@ -60,9 +60,9 @@
         "empty": "No registered projects yet: type a directory path to register one",
         "running": "{{path}} · running",
         "registerAndOpen": "Register and open {{path}}",
-        "listFailed": "Could not list registered projects: {{code}}",
-        "unknownOutcome": "The registration outcome is unknown; try again: {{cause}}",
-        "notCompleted": "The registration did not complete: {{code}}",
+        "listFailed": "Could not list registered projects: {{reason}}",
+        "unknownOutcome": "The registration outcome is unknown; try again",
+        "notCompleted": "The registration did not complete: {{reason}}",
         "retryTitle": {
             "invalid-path": "Open Project: registration failed (the path is invalid or does not exist)",
             "not-directory": "Open Project: registration failed (not a directory)",
@@ -71,8 +71,7 @@
             "identity-invalid": "Open Project: registration failed (the project identity file in the directory cannot be read)",
             "identity-conflict": "Open Project: registration failed (conflicts with another registered project)",
             "registry-invalid": "Open Project: registration failed (the project registry cannot be read)",
-            "write-failed": "Open Project: registration failed (writing failed)",
-            "unknown": "Open Project: registration failed ({{reason}})"
+            "write-failed": "Open Project: registration failed (writing failed)"
         }
     },
     "registerFailures": {
@@ -104,7 +103,7 @@
         "createInvalid": "{{field}} is invalid: {{reason}}",
         "createInvalidParent": "The library folder cannot be used: {{reason}}",
         "createExists": "A folder with this name already exists ({{path}}): change the title, or use “Open an Existing Book”",
-        "createWriteFailed": "Could not write into the library folder: {{reason}}",
+        "createWriteFailed": "Could not write into the library folder",
         "createRegisterFailed": "The folder was created ({{path}}) but registration failed: {{reason}}. Use “Open an Existing Book” to finish",
         "createUnknown": "The outcome is unknown; the shelf was reloaded. Try again if the book is missing",
         "updateFailed": "Not saved: {{reason}}",
@@ -122,7 +121,21 @@
         "unknown-project": "the book is no longer on the shelf",
         "read-only": "the book's identity file is read-only",
         "identity-invalid": "the book's identity file cannot be read",
-        "identity-conflict": "the identity in the folder does not match the registry"
+        "identity-conflict": "the identity in the folder does not match the registry",
+        "registry-invalid": "the book registry cannot be read",
+        "write-failed": "the file could not be written",
+        "invalid-parent": "this folder cannot be used",
+        "no-cover": "the cover is gone",
+        "too-large": "the image is too large",
+        "unsupported-type": "only PNG, JPEG and WebP are supported",
+        "invalid-upload": "the image was not uploaded completely",
+        "network": "could not reach the server"
+    },
+    "metadataRules": {
+        "title": "it must have 1 to {{max}} characters, not counting spaces at both ends",
+        "description": "it can have at most {{max}} characters",
+        "color": "it must be written as lowercase #rrggbb",
+        "cover": "it must be a PNG, JPEG or WebP image inside the book folder"
     },
     "format": {
         "words_one": "{{count, number}} word",
@@ -357,7 +370,7 @@
         "installSample": "Install and open",
         "createTemplateUnavailable": "This template isn't available right now; pick another or reload and try again",
         "createTemplateOptions": "The template options aren't valid; check them and try again",
-        "createTemplateFailed": "Setting up the template failed, so no work was created: {{reason}}",
+        "createTemplateFailed": "Setting up the template failed, so no work was created",
         "sampleInstalling": "Installing…",
         "empty": {
             "create": {

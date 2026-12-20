@@ -7,7 +7,8 @@ import {computed, onBeforeUnmount, onMounted} from "vue";
 import type {EditorTabDrag} from "nbook/plugins/workbench/web/contracts";
 
 import type {EditorArea} from "../area";
-import {nameOf} from "../documents/address";
+import {saveProblemLine} from "../documents/save-outcome";
+import {fileLabel} from "../tab-label";
 import type {EditorPageSource} from "../pages";
 import {createEditorTabDrag} from "../tab-drag";
 import {useEditorText} from "../text";
@@ -20,7 +21,7 @@ const props = withDefaults(defineProps<{
     wrapTabs?: boolean;
     /** 工作台的拖动手势要的标签条问题（`EditorAreaHostProps`）。 */
     attachTabDrag?: ((drag: EditorTabDrag | null) => void) | null;
-}>(), {pages: null, wrapTabs: true, attachTabDrag: null});
+}>(), {pages: null, wrapTabs: false, attachTabDrag: null});
 const t = useEditorText();
 const port = useText();
 
@@ -38,6 +39,7 @@ onBeforeUnmount(() => document.removeEventListener("focusin", onDocumentFocusIn)
 const dialog = computed(() => props.area.dialog.value);
 // 桌面窗口关闭前的询问（输出 66）：与关标签的询问分开，两者不会同时开着（关窗询问开始时先收掉关标签的）。
 const windowDialog = computed(() => props.area.windowDialog.value);
+// 提示里的每一行按保存没成的码写（`save-outcome.ts`），没有确认的不说保存失败。
 const shownPath = (path: string): string => path.replace(/^[a-z]+:\/\//u, "");
 
 </script>
@@ -46,7 +48,7 @@ const shownPath = (path: string): string => path.replace(/^[a-z]+:\/\//u, "");
     <!-- 关标签的询问：取消、不保存、保存三个出口；没有“保存”（`saveable === false`）时“不保存”顶上确认的位置 -->
     <AlertDialog
         :open="dialog !== null"
-        :title="t(dialog?.saveable === false ? 'closeDialog.titleUnrepresentable' : 'closeDialog.title', {name: dialog === null ? '' : nameOf(dialog.address)})"
+        :title="t(dialog?.saveable === false ? 'closeDialog.titleUnrepresentable' : 'closeDialog.title', {name: dialog === null ? '' : fileLabel(area, dialog.address, port)})"
         :cancel-label="t('closeDialog.cancel')"
         :confirm-label="dialog?.saveable === false ? t('closeDialog.discard') : t('closeDialog.save')"
         :alternate-label="dialog?.saveable === false ? undefined : t('closeDialog.discard')"
@@ -77,7 +79,7 @@ const shownPath = (path: string): string => path.replace(/^[a-z]+:\/\//u, "");
             <p class="text-sm">{{ t("windowCloseDialog.body") }}</p>
             <ul class="mt-2 text-sm" data-editor-window-close-files>
                 <li v-for="document in windowDialog?.documents ?? []" :key="document.path" class="truncate">
-                    {{ document.conflict ? t("windowCloseDialog.conflict", {path: shownPath(document.path)}) : document.problem === null ? shownPath(document.path) : t("status.failed", {path: shownPath(document.path), reason: document.problem}) }}
+                    {{ document.conflict ? t("windowCloseDialog.conflict", {path: shownPath(document.path)}) : document.problem === null ? shownPath(document.path) : saveProblemLine(port, shownPath(document.path), document.problem) }}
                 </li>
                 <li v-if="(windowDialog?.more ?? 0) > 0" class="text-[var(--text-muted)]">{{ t("status.more", {count: windowDialog?.more ?? 0}) }}</li>
             </ul>
@@ -86,16 +88,16 @@ const shownPath = (path: string): string => path.replace(/^[a-z]+:\/\//u, "");
     <!-- 挡页面：阻断，全部保存之后仍有写不出的文档时只告知哪些没写出，只有“知道了”一个出口；关窗要等用户看过才能再决定 -->
     <ModalDialog
         :open="windowDialog?.kind === 'failed'"
-        :title="t('windowCloseDialog.failedTitle')"
+        :title="t(windowDialog?.unconfirmed === true ? 'windowCloseDialog.unconfirmedTitle' : 'windowCloseDialog.failedTitle')"
         size="sm"
         initial-focus="[data-editor-window-close-cancel]"
         data-editor-window-close-dialog
         @request-close="area.answerWindow('cancel')"
     >
-        <p class="text-sm">{{ t("windowCloseDialog.failedBody") }}</p>
+        <p class="text-sm">{{ t(windowDialog?.unconfirmed === true ? "windowCloseDialog.unconfirmedBody" : "windowCloseDialog.failedBody") }}</p>
         <ul class="mt-2 text-sm" data-editor-window-close-files>
             <li v-for="document in windowDialog?.documents ?? []" :key="document.path" class="truncate">
-                {{ document.conflict ? t("windowCloseDialog.conflict", {path: shownPath(document.path)}) : document.problem === null ? shownPath(document.path) : t("status.failed", {path: shownPath(document.path), reason: document.problem}) }}
+                {{ document.conflict ? t("windowCloseDialog.conflict", {path: shownPath(document.path)}) : document.problem === null ? shownPath(document.path) : saveProblemLine(port, shownPath(document.path), document.problem) }}
             </li>
             <li v-if="(windowDialog?.more ?? 0) > 0" class="text-[var(--text-muted)]">{{ t("status.more", {count: windowDialog?.more ?? 0}) }}</li>
         </ul>

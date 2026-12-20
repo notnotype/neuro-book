@@ -6,6 +6,7 @@
 
 import type {MessageView} from "@notnotype/nb-agent-ui";
 
+import {turnFailureText} from "../../contract/problems";
 import {questionId, UNVERIFIED_REFS} from "./turns";
 
 /** 记录里一轮在这里用到的部分（形状同 `core/qa-records` 的 `QaTurn`；网页不引核心库，那边带着 node）。 */
@@ -14,7 +15,7 @@ export interface RecordTurn {
     readonly status: "answered" | "failed" | "interrupted";
     readonly answer: object | null;
     readonly reply: {readonly text: string; readonly unverifiedRefs: readonly string[]; readonly ungrounded?: boolean} | null;
-    readonly error: {readonly message: string} | null;
+    readonly error: {readonly code?: string; readonly kind?: string; readonly message: string} | null;
     readonly startedAt: string;
 }
 
@@ -25,7 +26,7 @@ export function messagesFromRecord(conversationId: string, turns: readonly Recor
         const id = `r:${conversationId}:${number}`;
         const question: MessageView = {kind: "user", id: questionId(conversationId, number), timestamp, intent: "normal", blocks: [{kind: "text", text: turn.question}], contentOmitted: false};
         const base = {kind: "assistant" as const, id, timestamp, thinking: "", model: "", toolCalls: [], contentOmitted: false};
-        if (turn.status === "failed") return [question, {kind: "error", id, timestamp, message: turn.error?.message ?? "这一轮失败了", retryable: false}];
+        if (turn.status === "failed") return [question, {kind: "error", id, timestamp, message: turn.error === null ? "这一轮失败了" : turnFailureText(turn.error), retryable: false}];
         if (turn.status === "interrupted") return [question, {...base, status: "stopped", text: ""}];
         if (turn.answer !== null) {
             return [question, {...base, status: "done", text: "", toolCalls: [{id: `${id}:answer`, name: "answer", status: "success", args: turn.answer as never, result: {text: "", truncated: false}}]}];

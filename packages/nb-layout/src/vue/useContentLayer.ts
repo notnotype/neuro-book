@@ -136,8 +136,9 @@ export function useContentLayer(options: {
     function byLeafClip(item: GridContentPlacement): string {
         const shape = options.shape(item.leaf);
         if (shape === undefined) return `inset(${item.insetTop}px 0 0 0)`;
-        const [, right, bottom, left] = shape.inset;
-        const [, , bottomRight, bottomLeft] = shape.radius;
+        const {inset, radius} = shape.content ?? shape;
+        const [, right, bottom, left] = inset;
+        const [, , bottomRight, bottomLeft] = radius;
         return `inset(${item.insetTop}px ${right} ${bottom} ${left} round 0 0 ${bottomRight} ${bottomLeft})`;
     }
 

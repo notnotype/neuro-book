@@ -8,6 +8,7 @@
 import type {TextPort} from "@notnotype/nb-ui/text-port";
 
 import {editorCatalogs} from "nbook/plugins/editor/web/text";
+import {filesCatalogs} from "nbook/plugins/files/web/text";
 import {markdownCatalogs} from "nbook/plugins/markdown/web/text";
 import type {DisplayLocale} from "nbook/shared/localized-text";
 import {provideHostText} from "nbook/web/host/host-text";
@@ -19,6 +20,7 @@ const sceneLocale = (scene: string): DisplayLocale => (scene === "english" ? "en
 export function provideEditorText(scene: string): TextPort {
     const engine = createHostTextEngine({locale: sceneLocale(scene)});
     engine.register("nbook.editor", editorCatalogs.catalogs, editorCatalogs.source);
+    engine.register("nbook.files", filesCatalogs.catalogs, filesCatalogs.source);
     engine.register("nbook.markdown", markdownCatalogs.catalogs, markdownCatalogs.source);
     provideHostText(engine.port);
     return engine.port;

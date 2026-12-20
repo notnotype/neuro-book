@@ -103,8 +103,8 @@ function serveBootstrap(respond: (request: Request) => Response): {readonly url:
     return {url: server.url.href, stop: () => server.stop(true)};
 }
 
-function failureOf(state: WindowState): {status: string; reason: string} | null {
-    return "reason" in state ? {status: state.status, reason: state.reason} : null;
+function failureOf(state: WindowState): {status: string; detail: string | null} | null {
+    return "detail" in state ? {status: state.status, detail: state.detail} : null;
 }
 
 /** 测试插件贡献的页面组件；这里只比较身份，不渲染。 */
@@ -234,8 +234,8 @@ describe("窗口运行实例", () => {
         await browserWindow.start();
         const failure = failureOf(browserWindow.state);
         expect(failure?.status).toBe("connection-failed");
-        expect(failure?.reason).toContain("503");
-        expect(failure?.reason).toContain("stopping");
+        expect(failure?.detail).toContain("503");
+        expect(failure?.detail).toContain("stopping");
         stub.stop();
     });
 
@@ -244,7 +244,7 @@ describe("窗口运行实例", () => {
         const {browserWindow} = openWindow({url: stub.url});
         await browserWindow.start();
         expect(failureOf(browserWindow.state)?.status).toBe("incompatible");
-        expect(failureOf(browserWindow.state)?.reason).toContain(`协议版本是 ${String(BROWSER_PROTOCOL_VERSION + 1)}`);
+        expect(failureOf(browserWindow.state)?.detail).toContain(String(BROWSER_PROTOCOL_VERSION + 1));
         await browserWindow.start();
         expect(browserWindow.state.status).toBe("incompatible");
         stub.stop();
@@ -262,7 +262,7 @@ describe("窗口运行实例", () => {
         const {browserWindow} = openWindow({builtin});
         await browserWindow.start();
         expect(failureOf(browserWindow.state)?.status).toBe("incompatible");
-        expect(failureOf(browserWindow.state)?.reason).toContain("nbook.workbench");
+        expect(failureOf(browserWindow.state)?.detail).toContain("nbook.workbench");
     });
 
     it("结构不合法或缺少必需插件：启动失败", async () => {
@@ -284,7 +284,7 @@ describe("窗口运行实例", () => {
         const {browserWindow} = openWindow({url: stub.url});
         await browserWindow.start();
         expect(failureOf(browserWindow.state)?.status).toBe("startup-failed");
-        expect(failureOf(browserWindow.state)?.reason).toContain("nbook.commands");
+        expect(failureOf(browserWindow.state)?.detail).toContain("nbook.commands");
         stub.stop();
     });
 
@@ -293,7 +293,7 @@ describe("窗口运行实例", () => {
         await browserWindow.start();
         const failure = failureOf(browserWindow.state);
         expect(failure?.status).toBe("startup-failed");
-        expect(failure?.reason).toContain("工作台激活失败（测试注入）");
+        expect(failure?.detail).toContain("工作台激活失败（测试注入）");
         await browserWindow.start();
         expect(browserWindow.state.status).toBe("startup-failed");
     });
@@ -305,7 +305,7 @@ describe("窗口运行实例", () => {
         await browserWindow.start();
         const failure = failureOf(browserWindow.state);
         expect(failure?.status).toBe("startup-failed");
-        expect(failure?.reason).toContain("诊断装配失败（测试注入）");
+        expect(failure?.detail).toContain("诊断装配失败（测试注入）");
     });
 
     it("定义表的表项与定义的插件 id 不一致：启动失败并指名两个 id，错配的定义不激活", async () => {
@@ -327,8 +327,8 @@ describe("窗口运行实例", () => {
         await browserWindow.start();
         const failure = failureOf(browserWindow.state);
         expect(failure?.status).toBe("startup-failed");
-        expect(failure?.reason).toContain("nbook.optional");
-        expect(failure?.reason).toContain("example.rogue");
+        expect(failure?.detail).toContain("nbook.optional");
+        expect(failure?.detail).toContain("example.rogue");
         expect(activated).toEqual([]);
         stub.stop();
     });
@@ -359,7 +359,7 @@ describe("窗口运行实例", () => {
         const missing = {...declarationOnly, locations: ["browser"] as const};
         const {browserWindow: broken} = openWindow({url: stub.url, builtin: [...builtinBrowserPlugins, owner.descriptor, missing], definitions: {...browserPluginDefinitions, [owner.descriptor.id]: owner.definition}});
         await broken.start();
-        expect(failureOf(broken.state)).toMatchObject({status: "startup-failed", reason: expect.stringContaining("test.notes")});
+        expect(failureOf(broken.state)).toMatchObject({status: "startup-failed", detail: expect.stringContaining("test.notes")});
         stub.stop();
     });
 
@@ -392,13 +392,13 @@ describe("窗口运行实例", () => {
         const future = serveBootstrap(() => Response.json({protocolVersion: BROWSER_PROTOCOL_VERSION, rpc: rpcOf(backend), revision: "r", catalogs: [], plugins: [...plugins, {id: "nbook.future", version: "0.1.0"}]}));
         const {browserWindow: stale} = openWindow({url: future.url, builtin, definitions});
         await stale.start();
-        expect(failureOf(stale.state)).toMatchObject({status: "incompatible", reason: expect.stringContaining("nbook.future")});
+        expect(failureOf(stale.state)).toMatchObject({status: "incompatible", detail: expect.stringContaining("nbook.future")});
         future.stop();
 
         const broken = serveBootstrap(() => Response.json({protocolVersion: BROWSER_PROTOCOL_VERSION, rpc: rpcOf(backend), revision: "r", catalogs: [], plugins: [...builtin.map(({id, version}) => ({id, version})), {...thirdParty, manifest: {...manifest, version: "x"}}]}));
         const {browserWindow: unreadable} = openWindow({url: broken.url, builtin, definitions});
         await unreadable.start();
-        expect(failureOf(unreadable.state)).toMatchObject({status: "incompatible", reason: expect.stringContaining("example.notes@2.0.0")});
+        expect(failureOf(unreadable.state)).toMatchObject({status: "incompatible", detail: expect.stringContaining("example.notes@2.0.0")});
         broken.stop();
     });
 
@@ -612,13 +612,13 @@ describe("窗口的远程服务链路（场景 6、8、9）", () => {
             port: 0,
             fetch: (request, server) => (server.upgrade(request) ? undefined : new Response(null, {status: 426})),
             websocket: {message: (socket) => {
-                socket.send(JSON.stringify({type: "reject", reason: "wire-version", message: "wire 协议版本 1 与本端 2 不兼容"}));
+                socket.send(JSON.stringify({type: "reject", reason: "wire-version", message: "wire 1 vs 2"}));
                 socket.close();
             }},
         });
         const {browserWindow, stub} = callerWindow(newRecord(), () => ({port: rejecting.port!, path: "/"}));
         await browserWindow.start();
-        expect(failureOf(browserWindow.state)).toEqual({status: "incompatible", reason: "wire 协议版本 1 与本端 2 不兼容"});
+        expect(failureOf(browserWindow.state)).toEqual({status: "incompatible", detail: "wire 1 vs 2"});
         stub.stop();
         await rejecting.stop(true);
     });
@@ -673,7 +673,7 @@ describe("窗口的远程服务链路（场景 6、8、9）", () => {
         await waitUntil("窗口标注离线", () => browserWindow.state.status === "ready" && browserWindow.state.connection === "offline");
         clock.advance(500);
         await waitUntil("窗口转为不兼容", () => browserWindow.state.status === "incompatible");
-        expect(failureOf(browserWindow.state)).toEqual({status: "incompatible", reason: `服务端的引导协议版本已不是 ${String(BROWSER_PROTOCOL_VERSION)}`});
+        expect(failureOf(browserWindow.state)).toEqual({status: "incompatible", detail: expect.stringContaining(String(BROWSER_PROTOCOL_VERSION))});
 
         clock.advance(60_000);
         expect(browserWindow.state.status).toBe("incompatible");
@@ -1003,7 +1003,7 @@ describe("窗口绑定项目（场景 10、11）", () => {
         const record = newProjectRecord();
         const {browserWindow, stub} = projectWindow(server, record, {project: "later"});
         await browserWindow.start();
-        expect(failureOf(browserWindow.state)).toMatchObject({status: "project-unavailable", reason: expect.stringContaining("later")});
+        expect(failureOf(browserWindow.state)).toMatchObject({status: "project-unavailable", detail: expect.stringContaining("later")});
         expect(record.bound).toBeUndefined();
 
         await mkdir(join(root, "later"), {recursive: true});

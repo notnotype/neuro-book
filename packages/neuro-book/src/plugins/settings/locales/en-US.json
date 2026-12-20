@@ -23,7 +23,7 @@
     "switch": {
         "current": "current",
         "placeholder": "Takes effect immediately",
-        "failed": "Settings write failed ({{code}}): {{detail}}"
+        "failed": "Not switched: {{reason}}"
     },
     "commands": {
         "switch-locale": {
@@ -77,7 +77,7 @@
         "invalidAt": "Line {{line}}, column {{column}}: {{reason}}",
         "cannotSave": "Settings on this layer can't be saved until it is fixed",
         "fixAt": "Line {{line}}, column {{column}}: {{reason}}. Save once it's fixed",
-        "fixHere": "{{reason}}. Save once it's fixed",
+        "unreadable": "The settings file could not be read",
         "unavailable": "Temporarily unreachable; can't save",
         "empty": "There are no settings to show",
         "search": "Search settings",
@@ -100,6 +100,26 @@
             "keepEditing": "Keep Editing"
         }
     },
+    "fileErrors": {
+        "invalid-symbol": "invalid symbol",
+        "invalid-number": "invalid number",
+        "key-expected": "a quoted key is expected here",
+        "value-expected": "a value is missing here",
+        "colon-expected": "a colon is missing after the key",
+        "comma-expected": "a comma is missing",
+        "close-brace-expected": "a closing brace } is missing",
+        "close-bracket-expected": "a closing bracket ] is missing",
+        "trailing-content": "there is extra content after the end",
+        "invalid-comment": "invalid comment",
+        "unterminated-comment": "the comment is not closed",
+        "unterminated-string": "the string is not closed",
+        "unterminated-number": "the number is incomplete",
+        "invalid-unicode": "invalid Unicode escape",
+        "invalid-escape": "invalid escape character",
+        "invalid-character": "invalid character",
+        "not-object": "the top level must be an object { … }",
+        "duplicate-key": "the key {{key}} appears more than once"
+    },
     "file": {
         "label": "Settings file ({{layer}})",
         "user": "User",
@@ -109,13 +129,13 @@
         "escTabKey": "leaves the editor",
         "saveKey": "saves",
         "loading": "Reading the settings file",
-        "readFailed": "Could not read the settings file: {{detail}}",
+        "readFailed": "Could not read the settings file",
         "reread": "Reload",
         "saveAnyway": "Save Anyway",
         "changedElsewhere": "The file was changed elsewhere. Reload discards your changes here; Save Anyway overwrites the other changes.",
         "conflict": "Not saved: the file was changed elsewhere. Reload discards your changes here; Save Anyway overwrites the other changes.",
-        "invalidText": "Not saved: line {{line}}, column {{column}}: {{detail}}",
-        "failed": "Not saved: {{detail}}"
+        "invalidText": "Not saved: line {{line}}, column {{column}}: {{reason}}",
+        "failed": "Not saved: {{reason}}"
     },
     "list": {
         "excludedUser": "{{titles}}: can only be changed in user settings",
@@ -125,19 +145,20 @@
     },
     "choices": {
         "missing": "Can't load options: there is no option provider {{id}}",
-        "unavailable": "Can't load options: {{reason}}",
+        "unavailable": "Can't load options: the option provider {{id}} failed",
+        "notRunning": "Can't load options: plugin {{plugin}} could not start",
         "stopped": "Can't load options: plugin {{plugin}} has stopped",
-        "notActivatable": "Can't load options: the plugin does not provide options when settings open: {{reason}}"
+        "notActivatable": "Can't load options: the plugin does not provide options when settings open"
     },
     "pageFrame": {
         "declared": "Waiting for this section's plugin to start",
         "blocked": "This section's plugin cannot start: {{reason}}",
-        "failed": "This section's plugin failed to start: {{reason}}",
-        "stopped": "This section's plugin stopped ({{reason}})",
-        "notActivatable": "The plugin does not activate when this section opens: {{reason}}",
+        "failed": "This section's plugin failed to start",
+        "stopped": "This section's plugin stopped",
+        "notActivatable": "The plugin does not activate when this section opens",
         "loading": "Loading this section",
-        "loadFailed": "This section failed to load: {{reason}}",
-        "renderFailed": "This section crashed: {{reason}}",
+        "loadFailed": "This section failed to load",
+        "renderFailed": "This section crashed",
         "retry": "Retry",
         "reload": "Reload"
     },
@@ -174,12 +195,17 @@
         "restart": "Applies after restart"
     },
     "writeFailure": {
-        "layerInvalid": "the settings file has errors; fix it first",
-        "writeFailed": "could not write the settings file ({{detail}})",
+        "layer-invalid": "the settings file has errors; fix it first",
+        "write-failed": "could not write the settings file",
         "unavailable": "temporarily unreachable; nothing was saved",
-        "invalidValue": "this value cannot be used ({{detail}})",
-        "unknownOutcome": "it may not have been saved; the settings file is authoritative",
+        "invalid-value": "this value cannot be used",
+        "unknown-outcome": "it may not have been saved; the settings file is authoritative",
         "conflict": "the settings file was changed elsewhere",
-        "other": "{{code}}: {{detail}}"
+        "denied": "it cannot be changed from here",
+        "undeclared": "this setting does not exist; its plugin may be disabled",
+        "layer-not-allowed": "it cannot be set on this layer",
+        "no-project": "no book is open, so there is no book layer",
+        "read-failed": "could not read the settings file",
+        "invalid-text": "the content of the settings file is not valid"
     }
 }

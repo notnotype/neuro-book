@@ -14,6 +14,7 @@ import {Button, Input, Switch, Table} from "@notnotype/nb-ui/components";
 import {computed, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 import {useRouter} from "vue-router";
 
+import {failureText} from "../../contract/problems";
 import type {IngestPlanView} from "../../contract/contract";
 import {StoryCallError, useStoryClient} from "../host/client";
 import ThemeMenu from "../parts/ThemeMenu.vue";
@@ -177,7 +178,7 @@ async function start(): Promise<void> {
         await router.push(`/ingest/${encodeURIComponent(result.id)}`);
     } catch (caught) {
         if (!(caught instanceof StoryCallError)) throw caught;
-        startError.value = START_HINT[caught.code] ?? caught.message;
+        startError.value = START_HINT[caught.code] ?? caught.text;
     } finally {
         starting.value = false;
     }
@@ -214,7 +215,7 @@ async function start(): Promise<void> {
                 </section>
 
                 <section v-if="previewError" class="flex flex-col gap-1 rounded-[var(--radius-control)] border border-[var(--status-danger)] px-4 py-3 text-[length:var(--text-sm)]" data-testid="import-problem" :data-code="previewError.code">
-                    <div class="text-[var(--status-danger)]"><span class="i-lucide-circle-x mr-1 align-[-2px]" />{{ previewError.message }}</div>
+                    <div class="text-[var(--status-danger)]"><span class="i-lucide-circle-x mr-1 align-[-2px]" />{{ previewError.text }}</div>
                     <div v-if="previewError.code === 'ingest_text_changed'" class="text-[var(--text-muted)]">改稿重抽不支持：换一个书名重新抽（得到新的一本），或在终端里用 <code>nbstory remove</code> 删掉这本后重抽。</div>
                     <!-- 大小与编码已在浏览器里查过，服务端再报这个码时是切不出章。 -->
                     <div v-else-if="previewError.code === 'ingest_bad_text'" class="text-[var(--text-muted)]">检查章标题的写法：每章以“第 N 章”或“序章”“番外”这类标题单独起一行。</div>
@@ -230,7 +231,7 @@ async function start(): Promise<void> {
                     <div v-else><span class="i-lucide-circle-check mr-1 align-[-2px] text-[var(--status-success)]" />这本书已经全部抽完（{{ plan.chapters.length }} 章）。<RouterLink :to="`/book/${encodeURIComponent(plan.id)}`" class="text-[var(--accent-text)]">打开书</RouterLink></div>
                     <div v-if="plan.action !== 'done'" class="text-[var(--text-muted)]">
                         <template v-if="plan.model">抽取模型 {{ plan.model.id }}{{ plan.model.source === "ingest.model" ? "（配置文件的 ingest.model）" : "（没有配置 ingest.model，用的是问答的模型）" }}。</template>
-                        <template v-else-if="plan.modelProblem"><span class="text-[var(--status-warning)]" data-testid="import-model-problem">{{ plan.modelProblem }}</span>（在设置页的“抽取”里写）。</template>
+                        <template v-else-if="plan.modelProblem"><span class="text-[var(--status-warning)]" data-testid="import-model-problem">{{ failureText(plan.modelProblem) }}</span>（在设置页的“抽取”里写）。</template>
                         <template v-else>还没有配置抽取用的模型：先在终端里运行 <code>nbstory config init</code>。</template>
                         {{ plan.action === "new" ? "每章约 4 到 5 分钟，抽完第 1 章就能打开；随时可以停下，之后接着抽。" : "每章约 4 到 5 分钟，随时可以停下，之后接着抽。" }}
                     </div>

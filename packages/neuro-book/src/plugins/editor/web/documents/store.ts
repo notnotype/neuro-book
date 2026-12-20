@@ -20,6 +20,8 @@ import type {DisplayText} from "nbook/shared/localized-text";
 import type {AffectedDocument, DocumentCoordinator, DocumentLease, LeaseResult, SettleState} from "../../shared/contracts";
 import {editorText} from "../../shared/text";
 import {fileAddressOf, isWithin, rebase, textHash, unitOf} from "./address";
+import {saveFailureText} from "./save-outcome";
+import type {SaveCode} from "./save-outcome";
 
 /** 写不出的视图交出的抢救正文的说明（输出 61）：文字引用，终态页按当时的界面语言翻译。 */
 const LOST_FORMAT = editorText("rescue.lostFormat");
@@ -87,7 +89,7 @@ export interface BlockedInput {
 
 export type CommitResult = {readonly status: "accepted"; readonly revision: number} | {readonly status: "conflict"; readonly revision: number} | {readonly status: "stale"};
 
-export type SaveResult = {readonly ok: true} | {readonly ok: false; readonly code: string; readonly detail?: string};
+export type SaveResult = {readonly ok: true} | {readonly ok: false; readonly code: SaveCode; readonly detail?: string};
 
 export type StoreEvent =
     /** `kept`：地址在 from 之下、却没有跟过去的文档（目标地址上有一份要保留的文档，见 `rebind`）。 */
@@ -676,7 +678,7 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
         }
     };
 
-    const failed = (entry: Entry, code: string, detail: string): SaveResult => {
+    const failed = (entry: Entry, code: SaveCode, detail: string): SaveResult => {
         entry.saveProblem.value = {code, detail};
         return {ok: false, code, detail};
     };
@@ -735,7 +737,7 @@ export function createDocumentStore(options: DocumentStoreOptions): DocumentStor
                 flush(entry);
                 if (!isDirty(entry) && entry.candidates.value.size === 0 && entry.blocked.value.size === 0 && entry.conflict.value === null) continue;
                 const result = await save(entry);
-                results.push(result.ok ? {address: entry.address, ok: true} : {address: entry.address, ok: false, code: result.code});
+                results.push(result.ok ? {address: entry.address, ok: true} : {address: entry.address, ok: false, code: result.code, reason: saveFailureText(result.code), ...(result.detail === undefined ? {} : {detail: result.detail})});
             }
             return results;
         },

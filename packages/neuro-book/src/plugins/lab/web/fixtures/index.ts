@@ -18,6 +18,7 @@ import type SettingsPageList from "nbook/ui/settings/SettingsPageList.vue";
 import type SettingsActionRow from "nbook/ui/settings/SettingsActionRow.vue";
 import type SettingsRow from "nbook/ui/settings/SettingsRow.vue";
 import type SkillChip from "nbook/ui/SkillChip.vue";
+import type FailureDetail from "nbook/ui/failure/FailureDetail.vue";
 import type TitleActions from "nbook/ui/menus/TitleActions.vue";
 import {localeSetting} from "nbook/plugins/settings/shared/contracts";
 import {appearanceSetting} from "nbook/plugins/workbench/shared/contracts";
@@ -387,6 +388,16 @@ export const labFixtures: LabFixture[] = [
         ],
         subject: () => import("nbook/ui/SkillChip.vue"),
         class: "max-w-full",
+    }),
+    defineSubjectFixture<typeof FailureDetail>({
+        component: "FailureDetail",
+        scenes: [
+            {id: "center", label: "居中：视图加载失败下面的“详情”", input: {props: {detail: "TypeError: Failed to fetch dynamically imported module"}}},
+            {id: "start", label: "靠左：设置行与列表里，原文超过 12 行时在里面滚动", input: {props: {detail: Array.from({length: 16}, (_, index) => `at step ${String(index + 1)} (/plugins/example/web/view.js:${String(index * 7 + 3)}:11)`).join("\n"), align: "start"}}},
+            {id: "empty", label: "没有原文：什么都不画", input: {props: {detail: null}}},
+        ],
+        subject: () => import("nbook/ui/failure/FailureDetail.vue"),
+        class: "w-full",
     }),
     defineSubjectFixture<typeof NeuroBookLockup>({
         component: "NeuroBookLockup",

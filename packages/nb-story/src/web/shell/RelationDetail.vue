@@ -55,7 +55,7 @@ const episodes = computed(() => [...(detail.data.value?.episodes ?? [])].reverse
 
 <template>
     <div class="relation-detail" data-testid="relation-detail">
-        <PageState :loading="detail.loading.value && !detail.data.value" :error="detail.error.value?.message ?? null" @retry="detail.reload()" />
+        <PageState :loading="detail.loading.value && !detail.data.value" :error="detail.error.value?.text ?? null" @retry="detail.reload()" />
         <template v-if="detail.data.value">
             <p v-if="detail.data.value.identity" class="identity">{{ IDENTITY[detail.data.value.identity] }}</p>
 

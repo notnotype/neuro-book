@@ -290,7 +290,7 @@ function usageView(usage: unknown): UsageView | null {
 }
 
 /** 工具结果的状态与副文字。 */
-function callOutcome(data: JsonRecord): {status: ToolCallStatus; note?: Text} {
+function callOutcome(data: JsonRecord): {status: KernelToolFailure["status"] | "success"; note?: Text} {
     const code = stringField(data, "code");
     const by = stringField(data, "by");
     switch (data.status) {
@@ -432,7 +432,18 @@ export type KernelTranscriptOptions = {
      * JSON，形状由宿主认（日志里可能有更新版本写的），本包不解释。不给时详情都没有这一行（docs/specs/agent/conversation.md 输出 64）。
      */
     readonly approvalTextOf?: (approval: KernelApproval) => Text | undefined;
+    /**
+     * 一次失败的调用按码写成给用户看的一句，画在工具详情的第一行，下面照旧是工具的原文；交回 `undefined` 时只有原文。码是领域自己的，
+     * 本包不认识也不拼键（docs/specs/agent/conversation.md 输出 77）。
+     */
+    readonly toolFailureTextOf?: (failure: KernelToolFailure) => Text | undefined;
 };
+
+/**
+ * 一次失败的调用：`tool` 是工具 id，`code` 取内核记在结果上的码，没有时取工具写在 `details.code` 里的。同一个码在不同状态下意思不同
+ * （`aborted` 在 `denied` 时是没有执行，在 `unknown` 时是不知道有没有执行完），所以 `status` 一起给。
+ */
+export type KernelToolFailure = {readonly tool: string; readonly code: string; readonly status: "error" | "invalid" | "denied" | "unknown"; readonly details?: JsonValue};
 
 /** 开始事件里的放行记录：`by` 是放行者，`cause` 是原因，旧日志没有。 */
 export type KernelApproval = {readonly by: string; readonly cause?: JsonValue};
@@ -448,6 +459,14 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
         if (options.approvalTextOf === undefined || !isRecord(approval) || typeof approval.by !== "string") return {};
         const text = options.approvalTextOf({by: approval.by, ...(approval.cause === undefined ? {} : {cause: toJsonValue(approval.cause)})});
         return text === undefined ? {} : {approvedBy: text};
+    };
+    /** 失败的调用带上码与宿主写的那一句；成功的、没有码的不带。 */
+    const failureOf = (status: KernelToolFailure["status"] | "success", tool: string, data: JsonRecord): Pick<ToolCallView, "code" | "failure"> => {
+        if (status === "success") return {};
+        const code = stringField(data, "code") ?? (isRecord(data.details) ? stringField(data.details, "code") : null);
+        if (code === null) return {};
+        const text = options.toolFailureTextOf?.({tool, code, status, ...(data.details === undefined ? {} : {details: toJsonValue(data.details)})});
+        return {code, ...(text === undefined ? {} : {failure: text})};
     };
     const problems: KernelTranscriptProblem[] = [];
     const problem = (source: string, reason: string): void => void problems.push({source, reason});
@@ -709,7 +728,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
             }
             case "assistant": {
                 if (!Array.isArray(data.content) || !Array.isArray(data.toolCalls)) {
-                    problem(source, "assistant 缺 content 或 toolCalls");
+                    problem(source, "The assistant event has no content or toolCalls");
                     return;
                 }
                 settleRequest(numberField(data, "request"));
@@ -734,7 +753,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 const nested = stringField(data, "id");
                 const tool = stringField(data, "tool");
                 if (within === null || nested === null || tool === null) {
-                    problem(source, "嵌套调用缺 id、tool 或 within");
+                    problem(source, "The nested call has no id, tool or within");
                     return;
                 }
                 const args = toJsonValue(data.args ?? {});
@@ -751,17 +770,18 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                         status: outcome.status,
                         result: {text: preview, truncated: isPreviewOnly(preview, numberField(data, "size"))},
                         ...(outcome.status === "success" ? {} : {error: preview}),
+                        ...failureOf(outcome.status, tool, data),
                         ...(outcome.note === undefined ? {} : {note: outcome.note}),
                     };
                 });
-                if (!found) problem(source, `嵌套调用找不到外层调用：${within.invocation}`);
+                if (!found) problem(source, `The outer call of the nested call was not found: ${within.invocation}`);
                 return;
             }
             case "toolResult": {
                 const callId = stringField(data, "callId");
                 const text = stringField(data, "text") ?? "";
                 if (callId === null) {
-                    problem(source, "工具结果缺 callId");
+                    problem(source, "The tool result has no callId");
                     return;
                 }
                 finishedCalls.delete(callId);
@@ -771,12 +791,13 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                     status: outcome.status,
                     result: {text, truncated: false, ...(data.details === undefined ? {} : {details: toJsonValue(data.details)})},
                     ...(outcome.status === "success" ? {} : {error: text}),
+                    ...failureOf(outcome.status, call.toolId ?? call.name, data),
                     ...(outcome.note === undefined ? {} : {note: outcome.note}),
                     // 内核在外层调用收口前结算全部嵌套调用（harness/runtime.md 输出 100）；宽限期之后才到的、中途读起的日志里会有
                     // 没结果的，按不知道有没有执行完收口。之后真到了结果照样换上。
                     ...(call.children === undefined ? {} : {children: call.children.map((child) => (unsettled(child.status) ? {...child, status: "unknown" as const, note: agentRef("kernel.tool.unknown")} : child))}),
                 }));
-                if (!found) problem(source, `工具结果找不到对应的调用：${callId}`);
+                if (!found) problem(source, `The call of the tool result was not found: ${callId}`);
                 return;
             }
             case "modelStarted": {
@@ -903,7 +924,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 const callId = stringField(data, "callId");
                 const kind = data.kind === "approval" || data.kind === "question" ? data.kind : null;
                 if (interaction === null || callId === null || kind === null) {
-                    problem(source, "事项缺 id、callId 或 kind");
+                    problem(source, "The pending item has no id, callId or kind");
                     return;
                 }
                 const within = withinOf(data);
@@ -921,7 +942,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 pending = pending.filter((item) => item.id !== data.id);
                 return;
             default:
-                if (!IGNORED.has(type)) problem(source, `不认识的事件：${type}`);
+                if (!IGNORED.has(type)) problem(source, `Unknown event: ${type}`);
         }
     }
 
@@ -1024,7 +1045,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
 
     const parseEvent = (event: unknown): {record: JsonRecord; type: string; data: JsonRecord; id: string; at: number; seq: number | null} | null => {
         if (!isRecord(event) || typeof event.type !== "string") {
-            problem("日志", "事件不是带 type 的对象");
+            problem("log", "The event is not an object with a type");
             return null;
         }
         return {record: event, type: event.type, data: isRecord(event.data) ? event.data : {}, id: stringField(event, "id") ?? `seq-${String(event.seq)}`, at: numberField(event, "at") ?? 0, seq: numberField(event, "seq")};
@@ -1043,7 +1064,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
         if (display === undefined || parsed.record.scope !== "path") return;
         const source = `${parsed.type} ${parsed.id}`;
         if (!isRecord(display) || typeof display.modelVisible !== "boolean" || !isDisplayLabel(display.label)) {
-            problem(source, "display 缺 label 或 modelVisible");
+            problem(source, "The display event has no label or modelVisible");
             return;
         }
         // `display.text` 缺省时取 `data.text`（与 data.text 相同的不重复存）；两处都不是字符串时正文为空，界面上这一行不可点开。
@@ -1072,7 +1093,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
         const n = numberField(frame, "n");
         const text = stringField(frame, "text");
         if (request === null || n === null || text === null) {
-            problem("delta", "增量缺 request、n 或 text");
+            problem("delta", "The delta has no request, n or text");
             return;
         }
         if (request <= lastSettledRequest) return;
@@ -1145,7 +1166,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
         },
         applySnapshot(snapshot) {
             if (!isRecord(snapshot)) {
-                problem("快照", "不是对象");
+                problem("snapshot", "The snapshot is not an object");
                 return;
             }
             lastSeq = numberField(snapshot, "head") ?? lastSeq;

@@ -114,9 +114,6 @@ const disposers: Array<() => void> = [];
 const started: Application[] = [];
 const worlds: SettingsWorld[] = [];
 
-/** 失败原因里带的详情是底层给的（系统错误文字等），不在断言里写死：取详情之前的部分比较。 */
-const DETAIL = "\u0000detail";
-const beforeDetail = (text: string): string => text.slice(0, text.indexOf(DETAIL));
 let tmp = "";
 let counter = 0;
 
@@ -470,7 +467,7 @@ describe("按需激活（输出 4）：窗口显示 page 分区时触发 onSetti
         const started = await start([contributor("x.notes", {"x.notes.page": pageSection()}, toggle(), [], {activationEvents: []}), other]);
         const {window, recorder} = windowFor(started.probe, false);
         window.openWindow({section: "x.notes.page"});
-        expect(window.page("x.notes.page").delivery).toEqual({kind: "entry-not-activatable", reason: "Entry x.notes/browser does not declare onSettingsPage:x.notes.page"});
+        expect(window.page("x.notes.page").delivery).toEqual({kind: "entry-not-activatable", detail: "Entry x.notes/browser does not declare onSettingsPage:x.notes.page"});
         expect(stateOf(started.application, "x.other")).toBe("registered");
         expect(started.diagnostics.query({}).records.some((record) => record.event === "settings.sections" && record.message.includes("cannot be activated on demand"))).toBe(true);
         // 之后入口经别的途径激活了：按它的状态呈现。
@@ -801,7 +798,7 @@ describe("page 分区的加载（输出 4–6）", () => {
         const {window} = windowFor(started.probe, false);
         window.openWindow({section: "x.notes.page"});
         expect((await started.application.plugins.activate({plugin: "x.notes", entry: "browser"})).status).toBe("failed");
-        expect(window.page("x.notes.page").delivery).toEqual({kind: "entry-failed", reason: "样例入口按开关激活失败"});
+        expect(window.page("x.notes.page").delivery).toEqual({kind: "entry-failed", detail: "样例入口按开关激活失败"});
         control.fail = false;
         const retry = window.retryPageEntry("x.notes.page");
         expect(window.page("x.notes.page").busy).toBe(true);
@@ -822,7 +819,7 @@ describe("page 分区的加载（输出 4–6）", () => {
         const {window} = windowFor(started.probe, false);
         window.openWindow({section: "x.notes.page"});
         await waitUntil("加载失败", () => window.page("x.notes.page").status === "load-failed");
-        expect(window.page("x.notes.page").error).toBe("页面模块下载失败");
+        expect(window.page("x.notes.page").error).toBe("Error: 页面模块下载失败");
         broken = false;
         window.reloadPage("x.notes.page");
         window.reloadPage("x.notes.page");
@@ -939,13 +936,15 @@ describe("通用列表的写入（输出 10、12、14）", () => {
         // 通知交的是文字引用，视口显示时才翻：这里按中文翻出来比对，再按英文翻同一条，框架换成英文，代入的标题与原因是发通知时翻好的片段。
         const shown = (notice: NotificationInput | undefined, resolver = settingsText.resolver) => ({tone: notice?.tone, title: resolver.t(notice?.title ?? ""), message: resolver.t(notice?.message ?? "")});
         expect(shown(recorder.notices[0])).toMatchObject({tone: "warning", title: t("model.notSavedTitle")});
-        expect(shown(recorder.notices[0]).message).toStartWith(beforeDetail(t("model.notSaved", {title: "主题", reason: t("writeFailure.writeFailed", {detail: DETAIL})})));
+        expect(shown(recorder.notices[0]).message).toBe(t("model.notSaved", {title: "主题", reason: t("writeFailure.write-failed")}));
+        // 写盘的报错原文只在通知的“详情”里。
+        expect(recorder.notices[0]?.detail ?? "").not.toBe("");
         const english = shown(recorder.notices[0], settingsTestText("en-US").resolver);
         expect(english.title).toBe("Setting not saved");
-        expect(english.message).toStartWith(beforeDetail(`主题: ${t("writeFailure.writeFailed", {detail: DETAIL})}`));
+        expect(english.message).toBe(`主题: ${t("writeFailure.write-failed")}`);
 
         await window.write(themeOf(window), "");
-        expect(shown(recorder.notices[1]).message).toStartWith(beforeDetail(t("model.notSaved", {title: "主题", reason: t("writeFailure.invalidValue", {detail: DETAIL})})));
+        expect(shown(recorder.notices[1]).message).toBe(t("model.notSaved", {title: "主题", reason: t("writeFailure.invalid-value")}));
     });
 
     it("page 分区报告自己的写入失败：通知与通用列表同一套文案；结果未知时换成“可能没有保存”的标题；离开页面后晚到的照样通知", async () => {
@@ -983,7 +982,7 @@ describe("层的说明（输出 13）", () => {
     it("项目层文件无效：本作品标签的说明带项目层文件的路径；用户标签不受影响", async () => {
         const {world: created, window} = await world({project: "{\"nbook.workbench/theme\": "});
         window.openWindow({section: "nbook.appearance", layer: "project"});
-        expect(window.layerNotice.value).toEqual({kind: "invalid", path: created.projectFile, detail: "第 1 行：这里缺一个值", reason: "这里缺一个值", position: {line: 1, column: 27}});
+        expect(window.layerNotice.value).toEqual({kind: "invalid", path: created.projectFile, detail: "Line 1, column 27: value-expected", problem: {code: "value-expected"}, position: {line: 1, column: 27}});
         window.setLayer("user");
         expect(window.layerNotice.value).toBeNull();
     });
@@ -1029,7 +1028,7 @@ describe("设置文件视图（输出 23）：经远程合同整份读写，真�
         expect(await file.write("{}", read.revision)).toMatchObject({ok: false, code: "conflict"});
         const fresh = await file.read();
         if (!fresh.ok) throw new Error("应能读出");
-        expect(await file.write("{\n  \"a\": 1\n  \"b\": 2\n}", fresh.revision)).toEqual({ok: false, code: "invalid-text", detail: "缺逗号", position: {line: 3, column: 3}});
+        expect(await file.write("{\n  \"a\": 1\n  \"b\": 2\n}", fresh.revision)).toEqual({ok: false, code: "invalid-text", detail: "Line 3, column 3: comma-expected", problem: {code: "comma-expected"}, position: {line: 3, column: 3}});
         expect(await readFile(created.userFile, "utf8")).toBe("// 别处加了注释\n{\"nbook.workbench/theme\": \"nbook\"}");
     });
 

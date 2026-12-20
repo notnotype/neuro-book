@@ -57,7 +57,12 @@ export type ToolCallView = {
      */
     args: JsonValue;
     result?: ToolResultView;
+    /** 失败时工具交回的原文，多半是写给模型看的。 */
     error?: string;
+    /** 失败码（harness 适配器取内核记在结果上的，没有时取 `details.code`）；成功、旧日志没有码时不带。 */
+    code?: string;
+    /** 按失败码写给用户的一句，宿主写好；详情里画在 `error` 上面。harness 适配器经选项 `toolFailureTextOf` 取。 */
+    failure?: Text;
     /** 状态的说明，例如“你拒绝了”；适配器给的是本包目录的引用。 */
     note?: Text;
     /** 这次是怎么放行的，宿主写好的一句（例如“放行：会话自己的目录”）；详情的最后一行。harness 适配器经选项 `approvalTextOf` 取。 */

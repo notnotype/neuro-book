@@ -8,7 +8,7 @@ import {ref} from "vue";
 
 import type {StoryParams, StoryResult} from "../../contract/contract";
 import {useBook} from "./book";
-import {StoryCallError, useStoryClient} from "./client";
+import {callErrorText, StoryCallError, useStoryClient} from "./client";
 
 export type ReviseMethod = "revisions.confirm" | "revisions.reject" | "revisions.link" | "revisions.kind" | "revisions.moveName" | "revisions.undo";
 export type RevisionItem = StoryResult<"revisions.list">["items"][number];
@@ -35,7 +35,7 @@ export function useRevise() {
             if (!(await book.refresh())) error.value = "已经写入，但没能换成最新的数据，请刷新页面";
             return result;
         } catch (caught) {
-            error.value = caught instanceof StoryCallError ? caught.message : "请求没有完成";
+            error.value = callErrorText(caught);
             if (!(caught instanceof StoryCallError)) console.error({method, error: caught}, "修订写入出错");
             else if (STALE_CODES.has(caught.code)) await book.refresh();
             return null;

@@ -354,11 +354,11 @@
     "viewFrame": {
         "declared": "Waiting for the view's plugin to start",
         "blocked": "The view's plugin cannot start: {{reason}}",
-        "failed": "The view's plugin failed to start: {{reason}}",
-        "stopped": "The view's plugin stopped ({{reason}})",
+        "failed": "The view's plugin failed to start",
+        "stopped": "The view's plugin stopped",
         "loading": "Loading the view",
-        "loadFailed": "The view failed to load: {{reason}}",
-        "renderFailed": "The view crashed: {{reason}}",
+        "loadFailed": "The view failed to load",
+        "renderFailed": "The view crashed",
         "reload": "Reload"
     },
     "viewActions": {
@@ -370,7 +370,7 @@
         "showPanel": "Show Panel",
         "hidePanel": "Hide Panel",
         "unsaved": "Layout not saved: {{reason}}",
-        "unread": "Layout not loaded; using the default ({{reason}})",
+        "unread": "Layout not loaded; using the default: {{reason}}",
         "discard": "Discard",
         "reasons": {
             "unavailable": "storage is unavailable",
@@ -379,7 +379,18 @@
             "io-error": "read or write error",
             "corrupt": "the record is corrupt",
             "unsupported-version": "unsupported record version",
-            "provider-stopped": "storage has stopped"
+            "provider-stopped": "storage has stopped",
+            "invalid-value": "the content is not valid",
+            "too-large": "the content is too large",
+            "protected": "the record is protected",
+            "originals-full": "too many original records are kept",
+            "definition-conflict": "two definitions of this record disagree",
+            "no-client": "the window is not registered yet",
+            "no-project": "no book is open",
+            "invalid-resource": "the address of the file it belongs to is not valid",
+            "denied": "changing this record is not allowed",
+            "busy": "storage is busy",
+            "save-gate": "the layout has problems and was not written"
         },
         "notifications": "Notifications",
         "notificationsUnread": "Notifications: {{count}} unread"
@@ -428,7 +439,10 @@
     },
     "themes": {
         "nbook": {
-            "title": "NeuroBook"
+            "title": "Beige"
+        },
+        "xiang": {
+            "title": "Buff"
         },
         "macos": {
             "title": "macOS"

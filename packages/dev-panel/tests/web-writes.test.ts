@@ -29,9 +29,13 @@ describe("失败的结果", () => {
         expect(notice).toEqual({outcome: "failure", title: "没有保存", message: "不能改 taskId", items: ["status：改状态要用状态切换"], notes: ["登记表有 1 处撞号"], retry: false});
     });
 
-    test("已写入没提交的路径：message 里写了就不再列一遍", () => {
-        const notice = failureNotice("没有保存", failure(500, "commit_failed", "x", {writtenPaths: [".agents/works/w1/README.md"]}));
-        expect([notice.message.includes(".agents/works/w1/README.md"), notice.items]).toEqual([true, []]);
+    test("已写入没提交的路径：只看 writtenPaths，每条在明细里列一次，与服务端的说明怎么写无关", () => {
+        const path = ".agents/works/w1/README.md";
+        for (const code of ["commit_failed", "changed_after_write", "audit_unavailable"]) {
+            const notice = failureNotice("没有保存", failure(500, code, `说明里提到 ${path}`, {writtenPaths: [path, "b.md"]}));
+            expect(notice.items.map((item) => [path, "b.md"].filter((written) => item.includes(written)))).toEqual([[path], ["b.md"]]);
+        }
+        expect(failureNotice("没有保存", failure(500, "commit_failed", "x", {writtenPaths: [path]})).message).not.toContain(path);
     });
 
     test("新建页：能锚到表单字段的问题只在字段旁边报，结果里写“表单里标出了 N 处”；锚不到的仍进明细", () => {

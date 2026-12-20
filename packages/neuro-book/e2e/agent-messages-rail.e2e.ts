@@ -514,9 +514,9 @@ test("没有打开会话、停在 bot 页：右轨收着时首屏盖层的按钮
     }
 });
 
-// 覆盖 ui/workbench-layout.md 输出 50“预算”与验收 36（窗口 1100 宽放不下展开）、conversation.md 输出 57“展开”：窗口太窄时点“全部 bot”不展开，用户意图不改，视图段与列表不变。
+// 覆盖 ui/workbench-layout.md 输出 50“预算”与验收 36（缺省栏宽下窗口 1000 宽放不下展开）、conversation.md 输出 57“展开”：窗口太窄时点“全部 bot”不展开，用户意图不改，视图段与列表不变。
 test("窗口太窄：点“全部 bot”不展开（预算拒绝），按钮不按下、布局记录里没有展开意图，窗口变宽后可以展开", async ({page}) => {
-    await page.setViewportSize({width: 1100, height: 900});
+    await page.setViewportSize({width: 1000, height: 900});
     await openWorkbench(page);
     await openButton(page, "bot").click();
     await expect(expandButton(page)).toHaveAttribute("aria-expanded", "false");
@@ -536,7 +536,7 @@ test("窗口太窄：点“全部 bot”不展开（预算拒绝），按钮不�
 
 // 覆盖 ui/workbench-layout.md 输出 50“预算”（被拒时按钮悬停与读屏给“窗口太窄”）：点“全部 bot”被拒后，视图画的展开按钮带 data-rail-too-narrow。
 test("窗口太窄：点“全部 bot”被拒后，展开按钮带 data-rail-too-narrow 并写“窗口太窄”", async ({page}) => {
-    await page.setViewportSize({width: 1100, height: 900});
+    await page.setViewportSize({width: 1000, height: 900});
     await openWorkbench(page);
     await openButton(page, "bot").click();
     await expect(expandButton(page)).toHaveAttribute("data-rail-too-narrow", /.*/u);

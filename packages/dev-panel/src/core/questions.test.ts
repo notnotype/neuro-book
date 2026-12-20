@@ -172,12 +172,14 @@ describe("题的定义与答复取值", () => {
         const single = {type: "single" as const, options: [{value: "a", label: "A"}, {value: "b", label: "B"}]};
         expect(validateAnswerValue(single, "a")).toBeNull();
         expect(validateAnswerValue(single, BUILTIN_OTHER_VALUE)).toBeNull();
-        expect(validateAnswerValue(single, "z")).not.toBeNull();
+        expect(validateAnswerValue(single, "z")).toEqual({code: "not_an_option", params: {allowed: ["a", "b", BUILTIN_OTHER_VALUE]}});
         const multi = {...single, type: "multi" as const};
         expect(validateAnswerValue(multi, ["a", "b"])).toBeNull();
         expect(validateAnswerValue(multi, [BUILTIN_OTHER_VALUE])).toBeNull();
         expect(validateAnswerValue(multi, ["a", BUILTIN_OTHER_VALUE])).toBeNull();
-        for (const bad of [[], ["a", "a"], [BUILTIN_OTHER_VALUE, BUILTIN_OTHER_VALUE], ["z"], "a"]) expect(validateAnswerValue(multi, bad)).not.toBeNull();
+        for (const [bad, code] of [[[], "nothing_selected"], [["a", "a"], "duplicate_selection"], [[BUILTIN_OTHER_VALUE, BUILTIN_OTHER_VALUE], "duplicate_selection"], [["z"], "not_an_option"], ["a", "nothing_selected"]] as const) {
+            expect(validateAnswerValue(multi, bad)?.code).toBe(code);
+        }
         expect(choiceOptionsWithOther(single)).toEqual([{value: "a", label: "A"}, {value: "b", label: "B"}, {value: BUILTIN_OTHER_VALUE, label: BUILTIN_OTHER_LABEL}]);
         expect(otherOptionValue(single)).toBe(BUILTIN_OTHER_VALUE);
         expect(includesOtherValue(single, BUILTIN_OTHER_VALUE)).toBe(true);
@@ -190,8 +192,10 @@ describe("题的定义与答复取值", () => {
         expect(validateAnswerValue(explicitOther, "other")).toBeNull();
         expect(validateAnswerValue(explicitOther, BUILTIN_OTHER_VALUE)).toBeNull();
         expect(validateAnswerValue({type: "text", options: []}, "说明")).toBeNull();
-        for (const bad of ["  ", 3, "x".repeat(10_001)]) expect(validateAnswerValue({type: "text", options: []}, bad)).not.toBeNull();
+        for (const [bad, code] of [["  ", "text_missing"], [3, "text_missing"], ["x".repeat(10_001), "text_too_long"], ["a\u0000", "control_char"]] as const) {
+            expect(validateAnswerValue({type: "text", options: []}, bad)?.code).toBe(code);
+        }
         expect(validateAnswerValue({type: "confirm", options: []}, false)).toBeNull();
-        expect(validateAnswerValue({type: "confirm", options: []}, "yes")).not.toBeNull();
+        expect(validateAnswerValue({type: "confirm", options: []}, "yes")).toEqual({code: "not_boolean"});
     });
 });

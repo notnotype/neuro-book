@@ -3,6 +3,7 @@
  * 先把动作和位置参数检查完（用法错误退出码 2，不随书库里有几本书而变），再调核心库。
  */
 
+import {failureOf, printFailure} from "./failure";
 import {createStoryApi} from "../core/api";
 import {coordinatedLibrary} from "../ingest/coordinator";
 import type {StoryMethod} from "../contract/contract";
@@ -74,14 +75,13 @@ export async function revisionsCommand(options: {library: string | undefined; pa
     }
     const api = createStoryApi({library: coordinatedLibrary(options.library)});
     const outcome = await api.call(call.method, call.params);
-    if (options.json) {
-        io.stdout(JSON.stringify(outcome.ok ? {ok: true, data: outcome.value} : {ok: false, error: outcome.error}));
-        return outcome.ok ? 0 : 1;
-    }
     if (!outcome.ok) {
-        const next = NEXT_STEP[outcome.error.code];
-        io.stderr(`错误（${outcome.error.code}）：${outcome.error.message}${next ? `\n下一步：${next}` : ""}`);
+        printFailure(io, options.json, failureOf(outcome.error), NEXT_STEP[outcome.error.code]);
         return 1;
+    }
+    if (options.json) {
+        io.stdout(JSON.stringify({ok: true, data: outcome.value}));
+        return 0;
     }
     io.stdout(formatResult(call.method, outcome.value as never, "option"));
     return 0;

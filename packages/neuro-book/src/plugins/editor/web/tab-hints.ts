@@ -1,15 +1,17 @@
 /**
  * 同名提示（docs/specs/workbench/editor.md 输出 56）：同一组里显示名相同的文件标签，名字后面附上能区分它们的最短上级
- * 目录（`…/notes`）；目录一直到根都相同时附根的名字；同一个文件的几种编辑器附编辑器的名字。只看此刻的标签，改名、关掉
- * 一个之后按剩下的重新算。
+ * 目录（`…/notes`）；目录一直到根都相同时附根的名字；同一个文件的几种编辑器附编辑器的名字。标签不写文件名的（输出 78 的
+ * 章节）附来源给的小字：它们多半在同一个目录里，目录分不开。只看此刻的标签，改名、关掉一个之后按剩下的重新算。
  */
 
-import {addressOf} from "./documents/address";
+import {addressOf, nameOf} from "./documents/address";
 
 export interface HintSubject {
     readonly id: string;
     /** 标签上显示的名字（预览视图是“预览 x”，与源码标签本来就不同名）。 */
     readonly label: string;
+    /** 来源给的小字（“第 3 章”）；标签写的就是文件名时为 null。 */
+    readonly detail: string | null;
     readonly address: string;
     readonly editor: string;
 }
@@ -25,6 +27,12 @@ export function tabHints(subjects: ReadonlyArray<HintSubject>, names: {readonly 
         if (same.length < 2) continue;
         const addresses = [...new Set(same.map((subject) => subject.address))];
         const directory = addresses.length > 1 ? directoryHints(addresses, names.root) : new Map<string, string>();
+        // 给了小字的先用小字，还撞在一起（同一章有两个文件）就附文件名，两个地址的文件名或目录必有一处不同。
+        if (addresses.length > 1) for (const subject of same) {
+            if (subject.detail === null) continue;
+            const clash = same.some((other) => other.address !== subject.address && other.detail === subject.detail);
+            directory.set(subject.address, clash ? nameOf(subject.address) : subject.detail);
+        }
         for (const subject of same) {
             const parts = [directory.get(subject.address)];
             // 同一个文件开着几种编辑器：再附编辑器名。
@@ -37,7 +45,7 @@ export function tabHints(subjects: ReadonlyArray<HintSubject>, names: {readonly 
 }
 
 /** 每个地址取最短的、在这组里唯一的上级目录后缀；到根仍不唯一时用根名加完整目录。 */
-function directoryHints(addresses: ReadonlyArray<string>, root: RootName): ReadonlyMap<string, string> {
+function directoryHints(addresses: ReadonlyArray<string>, root: RootName): Map<string, string> {
     const parents = new Map(addresses.map((address) => {
         const {scheme, path} = addressOf(address);
         return [address, {segments: path.split("/").slice(0, -1), scheme}] as const;

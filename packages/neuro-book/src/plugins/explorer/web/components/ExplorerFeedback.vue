@@ -4,8 +4,10 @@ import {IconButton} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed} from "vue";
 
+import FailureDetail from "nbook/ui/failure/FailureDetail.vue";
+
 import type {BatchAction, Notice, OperationReport, Unknown} from "../controller";
-import {actionText, itemText, noticeText} from "../feedback-text";
+import {actionText, itemText, noticeDetail, noticeText, reportDetail} from "../feedback-text";
 import {useExplorerText} from "../text";
 
 const props = defineProps<{
@@ -48,6 +50,7 @@ const reportView = computed(() => {
             return {address: item.target === null ? item.address : `${item.address} → ${item.target}`, status: item.result.status, lines};
         }),
         manifests: report.manifests.map((issue) => text("feedback.manifestNotUpdated", {action: actionText(port, report.action), path: issue.path, reason: issue.detail})),
+        detail: reportDetail(report),
         truncated: report.truncated,
     };
 });
@@ -77,7 +80,10 @@ const reportView = computed(() => {
         </div>
         <div v-if="notice !== null" class="flex items-start gap-2" data-explorer-notice>
             <span class="i-lucide-info mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
-            <p class="min-w-0 flex-1 whitespace-pre-line break-words select-text" role="status">{{ noticeLine }}</p>
+            <div class="flex min-w-0 flex-1 flex-col items-start gap-1">
+                <p class="max-w-full whitespace-pre-line break-words select-text" role="status">{{ noticeLine }}</p>
+                <FailureDetail :key="noticeLine" :detail="noticeDetail(notice)" align="start" />
+            </div>
             <IconButton size="sm" icon-class="i-lucide-x" :aria-label="text('feedback.dismiss')" :title="text('feedback.dismiss')" @click="emit('dismiss')" />
         </div>
         <section v-if="reportView !== null" class="flex flex-col gap-1 select-text" data-explorer-report :aria-label="reportView.title">
@@ -92,6 +98,7 @@ const reportView = computed(() => {
                     <span v-for="line in item.lines" :key="line" class="block">{{ line }}</span>
                 </li>
             </ul>
+            <FailureDetail :key="reportView.detail ?? ''" class="pl-5" :detail="reportView.detail" align="start" />
             <p v-for="line in reportView.manifests" :key="line" class="break-words pl-5">{{ line }}</p>
             <p v-if="reportView.truncated" class="pl-5">{{ text("feedback.report.truncated") }}</p>
         </section>

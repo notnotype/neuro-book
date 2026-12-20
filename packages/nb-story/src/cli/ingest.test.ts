@@ -204,7 +204,7 @@ describe("按书关闭数值与秘密（输出 18）", () => {
         const requests = env.endpoint.bodies.length;
         const refused = await run(["ingest", file, "--no-secrets", ...env.common, "--json"]);
         expect({code: refused.code, error: json(refused.stdout).error!.code}).toEqual({code: 2, error: "invalid_params"});
-        expect(json(refused.stdout).error!.message).toContain("只能在新建时设");
+        expect(json(refused.stdout).error!.message).toContain("secrets");
         expect(await sourceFile("sample")).toBe(saved);
         expect(env.endpoint.bodies.length).toBe(requests);
 

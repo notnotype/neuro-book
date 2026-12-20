@@ -9,6 +9,7 @@ import {join} from "node:path";
 
 import type {LogEvent} from "@notnotype/nb-harness/kernel/contracts";
 
+import {because, detailText} from "../contract/problems";
 import {openTestBook, type TestBook} from "../../testing/api";
 import {startEndpoint} from "../../testing/openai-endpoint";
 import {answerCall, askScripted, call, messageText, prepareScripted, systemText, TEST_KEY_ENV, testConfig, toolNames, toolResults, type Step} from "../../testing/qa";
@@ -157,6 +158,9 @@ describe("章数上限（输出 5、验收 2）", () => {
         expect(toolResults(model, 4)[0]!.text.startsWith("1.3  ")).toBe(true);
         expect(toolResults(model, 5)[0]!.isError).toBe(true);
         expect(outcome.result).toMatchObject({status: "answered", rejections: 1, chaptersRead: [1, 2]});
+        // 日志里带码：网页按它认没读的那次与退回的那次，不看文字。
+        const {events} = await storedLog(outcome.result.id);
+        expect(ofType(events, "toolResult").map(event => dataOf<{details?: {code?: string}}>(event).details?.code)).toEqual([undefined, undefined, "chapter_limit", undefined, "answer_rejected", undefined]);
     });
 
     test("反复超限不绕过上限：每次都没读，已读的章不变", async () => {
@@ -294,6 +298,8 @@ describe("文字回复（输出 10、24，验收 13）与用量（输出 11）",
         for (const step of steps) {
             const {outcome} = await askScripted(book, [step], {at: P});
             expect(outcome.result).toMatchObject({status: "failed", answer: null, reply: null, error: {code: "no_answer"}});
+            // 记录里的 message 是诊断，英文（qa.md 的“记录”）。
+            expect(outcome.result.error!.message).toMatch(/^[\x20-\x7e]+$/u);
         }
     });
 
@@ -381,7 +387,7 @@ describe("运行中删除书（“时序与寿命”、验收 7）", () => {
 async function storedLog(id: string): Promise<{header: {id: string; profile: string}; events: LogEvent[]}> {
     const generation = (await book.api.library.readMeta("fox")).generation;
     const {log} = await new QaRecords(book.api.library, "fox").getWithLog(id, generation);
-    if (!log.ok) throw new Error(log.problem);
+    if (!log.ok) throw new Error(detailText(log.problem));
     const parsed = parseSessionLog(log.jsonl);
     if (!parsed.ok) throw new Error(parsed.problem);
     return parsed;
@@ -626,7 +632,7 @@ describe("对话与追问（输出 5、26，验收 14、15、17）", () => {
         expect(older).not.toBe(original);
         const {log: _log, ...fixed} = conversation;
         await new QaRecords(book.api.library, "fox").save({...fixed, id: olderId}, older, {expectTurns: 0, expectChanges: 0});
-        expect((await attempt(olderId)).message).toContain("早先版本");
+        expect(await attempt(olderId)).toMatchObject({problem: "not-continuable", params: {detail: because("log-earlier-version")}});
 
         // 旧格式的日志（nb-session 的条目，第一行是 session_snapshot，换引擎之前存的）：只能查看。
         const legacy = join(import.meta.dir, "../../tests/fixtures/legacy-qa-logs/graph-structured");
@@ -634,7 +640,7 @@ describe("对话与追问（输出 5、26，验收 14、15、17）", () => {
         const record = JSON.parse(await readFile(join(legacy, scenario.original.recordFile), "utf8")) as Record<string, unknown>;
         await writeFile(join(dir, scenario.original.recordFile), JSON.stringify({...record, generation: conversation.generation}));
         await writeFile(join(dir, scenario.original.logFile), await readFile(join(legacy, scenario.original.logFile)));
-        expect((await attempt(scenario.original.conversation)).message).toContain("早先版本");
+        expect(await attempt(scenario.original.conversation)).toMatchObject({problem: "not-continuable", params: {detail: because("log-earlier-version")}});
     });
 });
 
@@ -895,13 +901,13 @@ describe("每一轮的模型（t16）", () => {
 
     test("早先版本的 Profile 或旧格式的日志开始的对话不能续问", () => {
         const profileChanged = (version: string) => ({type: "profileChanged", data: {profile: "story.qa", manifest: [{id: "story.qa", version}]}}) as unknown as LogEvent;
-        expect(continuationProblem(null)).toContain("早先版本");
-        expect(continuationProblem([profileChanged("4")])).toContain("早先版本");
-        expect(continuationProblem([])).toContain("早先版本");
+        expect(continuationProblem(null)).toEqual(because("log-earlier-version"));
+        expect(continuationProblem([profileChanged("4")])).toEqual(because("log-earlier-version"));
+        expect(continuationProblem([])).toEqual(because("log-earlier-version"));
         expect(continuationProblem([profileChanged("5")])).toBeNull();
         // 看最后一条：换过 Profile 版本的以最后一次为准。
         expect(continuationProblem([profileChanged("4"), profileChanged("5")])).toBeNull();
-        expect(continuationProblem([profileChanged("5"), profileChanged("4")])).toContain("早先版本");
+        expect(continuationProblem([profileChanged("5"), profileChanged("4")])).toEqual(because("log-earlier-version"));
     });
 
     test("同一对话来回换接口：Chat Completions、Responses、再回 Chat，请求照发，第一轮的日志不变", async () => {

@@ -6,7 +6,7 @@
 import {expect} from "@playwright/test";
 import type {Locator, Page} from "@playwright/test";
 
-import {explorerRow, viewHead, viewRoot} from "./explorer";
+import {explorerRow, viewHead, viewRoot, widenSidebar} from "./explorer";
 
 export type SessionScope = "open" | "all";
 
@@ -40,6 +40,8 @@ export async function setSessionScope(page: Page, scope: SessionScope): Promise<
 
 export async function setSessionLog(page: Page, shown: boolean): Promise<void> {
     const button = sessionsAction(page, "toggle-session-log");
+    // 缺省宽度下这个开关收在“⋯”里。
+    await widenSidebar(page);
     await expect(button).toHaveAttribute("aria-pressed", /^(true|false)$/u);
     if (await button.getAttribute("aria-pressed") !== String(shown)) await button.click();
     await expect(button).toHaveAttribute("aria-pressed", String(shown));

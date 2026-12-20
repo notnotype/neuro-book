@@ -3,8 +3,10 @@
  * 标签条（同名 .md）：工具面板与编辑组共用的语义、键盘、多行、分区与宽度适配。外观由宿主写，这里只有结构必需的样式。
  */
 import {DropdownMenu, useTabsAdapt} from "@notnotype/nb-ui/components";
+import {playContentEnter, useActiveSlide} from "@notnotype/nb-ui/composables";
 import {moveRoving, rovingMove} from "@notnotype/nb-ui/utils";
-import {computed, nextTick, ref, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, onBeforeUpdate, onMounted, onUpdated, ref, watch} from "vue";
+import type {CSSProperties} from "vue";
 
 export interface TabStripItem {
     /** 写到 `data-panel-tab`，事件原样带回。 */
@@ -48,9 +50,11 @@ const props = withDefaults(defineProps<{
     panelIdOf?: (id: string) => string;
     /** 这个标签留着盒子、看不见：它正被拖着，跟手的是拖影，别的标签让出它的位置。 */
     placeholder?: string | null;
-    /** 同一行里换位时滑过去（只在拖动中开：平时换序直接到位）。跨行不动画。 */
+    /** 标签增减、换序时别的标签滑到新位置，新标签淡入；关掉的标签立刻离开。缺省关。 */
     animateMoves?: boolean;
-}>(), {placeholder: null, animateMoves: false, partitions: undefined, overflow: "scroll", maxItemWidth: 96, moreLabel: "", moreIconClass: "", dragHint: "", tabIdOf: undefined, panelIdOf: undefined});
+    /** 宿主自己算每个标签多宽（像素，含 `action`）；不给的标签按内容。 */
+    widthOf?: (id: string) => number | undefined;
+}>(), {widthOf: undefined, placeholder: null, animateMoves: false, partitions: undefined, overflow: "scroll", maxItemWidth: 96, moreLabel: "", moreIconClass: "", dragHint: "", tabIdOf: undefined, panelIdOf: undefined});
 
 const emit = defineEmits<{
     (event: "activate", id: string): void;
@@ -62,6 +66,8 @@ const emit = defineEmits<{
     (event: "keep", id: string): void;
     /** 右键、Shift+F10 或菜单键；坐标是视口坐标。 */
     (event: "context-menu", id: string, at: {readonly x: number; readonly y: number}): void;
+    /** 指针进了、离开了整条标签条（含 `trailing`）。 */
+    (event: "hover", inside: boolean): void;
 }>();
 
 defineSlots<{
@@ -69,6 +75,8 @@ defineSlots<{
     tab?(props: {item: TabStripItem; active: boolean}): unknown;
     /** 按钮之后的东西（关闭、图钉）：按钮不能嵌按钮。 */
     action?(props: {item: TabStripItem; active: boolean}): unknown;
+    /** 标签区后面、不跟着滚的东西。 */
+    trailing?(): unknown;
 }>();
 
 const rootEl = ref<HTMLElement | null>(null);
@@ -86,6 +94,12 @@ const adapt = useTabsAdapt({
     layer: measureEl,
     list: listEl,
 });
+/** 宿主给了宽度就用它的。 */
+function frameStyle(item: TabStripItem): CSSProperties | undefined {
+    if (truncating.value) return {maxWidth: `${String(props.maxItemWidth)}px`, ...(adapt.value.level === 3 ? {flexShrink: 1} : {})};
+    const width = props.widthOf?.(item.id);
+    return width === undefined ? undefined : {width: `${String(width)}px`};
+}
 const truncating = computed(() => adaptive.value && adapt.value.level >= 1);
 const iconOnly = (item: TabStripItem): boolean => adaptive.value && adapt.value.level >= 2 && item.id !== props.active && item.iconClass !== undefined;
 const moreItems = computed(() => (adaptive.value ? props.items.filter((item) => adapt.value.hidden.has(item.id)).map((item) => ({label: item.title, id: item.id, ...(item.iconClass === undefined ? {} : {iconClass: item.iconClass})})) : []));
@@ -109,6 +123,33 @@ const tabStop = computed(() => props.active ?? props.items[0]?.id ?? null);
 
 const tabElement = (id: string): HTMLElement | null => listEl.value?.querySelector<HTMLElement>(`[data-panel-tab="${CSS.escape(id)}"]`) ?? null;
 
+/** 这个元素横着放不下、而且让滚。只是溢出（选中那张的脚伸到外面）、或者裁掉溢出的不算。 */
+const scrollsSideways = (element: HTMLElement): boolean => element.scrollWidth > element.clientWidth && !["hidden", "clip", "visible"].includes(getComputedStyle(element).overflowX);
+const scrollers = (): ReadonlyArray<HTMLElement> => (listEl.value === null ? [] : [listEl.value, ...listEl.value.querySelectorAll<HTMLElement>(".nb-tab-strip__row")]);
+
+/** 横滚的那一段左边、右边还有没有没露出来的：宿主据此画渐隐。 */
+function markEdges(): void {
+    for (const scroller of scrollers()) {
+        const sideways = scrollsSideways(scroller);
+        scroller.toggleAttribute("data-scroll-start", sideways && scroller.scrollLeft > 1);
+        scroller.toggleAttribute("data-scroll-end", sideways && scroller.scrollWidth - scroller.clientWidth - scroller.scrollLeft > 1);
+    }
+}
+
+/** 竖着的滚轮横着滚：先是指针所在的那一行，它不滚就轮到并排的别的行。折行的标签区竖着滚，不拦；滚到头也不拦。 */
+function onWheel(event: WheelEvent): void {
+    if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+    const own = event.target instanceof Element ? event.target.closest<HTMLElement>(".nb-tab-strip__row") : null;
+    if (own?.dataset.layout === "wrap") return;
+    const others = rows.value.every((row) => row.layout === "scroll") ? scrollers() : [];
+    const scroller = [...(own === null ? [] : [own]), ...others].find(scrollsSideways);
+    if (scroller === undefined) return;
+    const step = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaMode === 2 ? event.deltaY * scroller.clientWidth : event.deltaY;
+    const before = scroller.scrollLeft;
+    scroller.scrollLeft += step;
+    if (scroller.scrollLeft !== before) event.preventDefault();
+}
+
 /** 把活动标签滚到完整可见：横向滚它所在的那一行，纵向滚整个标签区。只动标签条自己的滚动。 */
 function reveal(id: string): void {
     // 等下一帧再量：新标签刚插入、或刚换了单行与多行时宽度还没落定，太早量会差几像素。
@@ -118,11 +159,14 @@ function reveal(id: string): void {
         if (tab === null || tab === undefined || strip === null) return;
         const row = tab.parentElement;
         const box = tab.getBoundingClientRect();
-        if (row !== null && row.scrollWidth > row.clientWidth) {
-            const view = row.getBoundingClientRect();
+        for (const scroller of [row, strip]) {
+            if (scroller === null || !scrollsSideways(scroller)) continue;
+            const view = scroller.getBoundingClientRect();
+            // 宿主在两端画渐隐时写 `scroll-padding-inline`，标签停在渐隐之外。
+            const margin = Number.parseFloat(getComputedStyle(scroller).scrollPaddingInlineStart) || 0;
             // 滚动量向外取整：`scrollLeft` 会被截到整像素，差的零点几像素会让标签边缘仍被裁掉。
-            if (box.left < view.left) row.scrollLeft -= Math.ceil(view.left - box.left);
-            else if (box.right > view.right) row.scrollLeft += Math.ceil(box.right - view.right);
+            if (box.left < view.left + margin) scroller.scrollLeft -= Math.ceil(view.left + margin - box.left);
+            else if (box.right > view.right - margin) scroller.scrollLeft += Math.ceil(box.right - view.right + margin);
         }
         const view = strip.getBoundingClientRect();
         if (box.top < view.top) strip.scrollTop -= Math.ceil(view.top - box.top);
@@ -132,6 +176,18 @@ function reveal(id: string): void {
 watch(() => [props.active, wraps.value] as const, ([id]) => {
     if (id !== null) reveal(id);
 }, {immediate: true});
+/** 标签区的大小变了（分屏、拖窄、组变矮）：标签会重新折行，活动标签可能落到看不见的行里，再滚一次。用户自己滚动不改大小，不受影响。 */
+let resized: ResizeObserver | null = null;
+onMounted(() => {
+    markEdges();
+    if (typeof ResizeObserver !== "function" || listEl.value === null) return;
+    resized = new ResizeObserver(() => {
+        markEdges();
+        if (props.active !== null) reveal(props.active);
+    });
+    resized.observe(listEl.value);
+});
+onBeforeUnmount(() => resized?.disconnect());
 
 function focusTab(id: string | undefined): void {
     if (id === undefined) return;
@@ -207,21 +263,59 @@ function onContextMenu(event: MouseEvent, id: string): void {
     emit("context-menu", id, {x: event.clientX, y: event.clientY});
 }
 
-defineExpose({focusTab: (id: string) => tabElement(id)?.focus()});
+/** 选中块（`.nb-tab-marker`）从旧标签滑到新标签；拖动中标签自己在动，直接到位。 */
+useActiveSlide({
+    active: () => props.active,
+    marker: () => listEl.value?.querySelector<HTMLElement>(".nb-tab-marker") ?? null,
+    skip: () => props.placeholder !== null,
+    sameRow: true,
+});
+
+/**
+ * 新标签淡入。条里原来没有标签时不放：那是恢复上次的标签，不是这一次操作带出来的；拖动预览里进出的标签由拖动自己交代。
+ * `done` 立刻叫：淡入不占着 `TransitionGroup` 的进场状态，淡入到一半被关掉也立刻离开。
+ */
+let wasEmpty = props.items.length === 0;
+/** 更新前每个标签所在的行（排版位置，不含换位的位移）。 */
+const rowTops = new Map<Element, number>();
+const frames = (): ReadonlyArray<HTMLElement> => [...(listEl.value?.querySelectorAll<HTMLElement>(".nb-tab-frame") ?? [])];
+onBeforeUpdate(() => {
+    rowTops.clear();
+    if (!props.animateMoves || !wraps.value) return;
+    for (const frame of frames()) rowTops.set(frame, frame.offsetTop);
+});
+onUpdated(() => {
+    wasEmpty = props.items.length === 0;
+    markEdges();
+    if (rowTops.size === 0) return;
+    // 折到别的行的标签直接到位：斜着飞会横扫整条标签条。`TransitionGroup` 的更新在本组件之前，位移的过渡这时已经起好。
+    for (const frame of frames()) {
+        const before = rowTops.get(frame);
+        if (before === undefined || before === frame.offsetTop || typeof frame.getAnimations !== "function") continue;
+        for (const animation of frame.getAnimations()) if ((animation as Animation & {transitionProperty?: string}).transitionProperty === "transform") animation.finish();
+    }
+});
+function onEnter(element: Element, done: () => void): void {
+    if (props.animateMoves && !wasEmpty && props.placeholder === null) playContentEnter(element as HTMLElement);
+    done();
+}
+
+defineExpose({focusTab: (id: string) => tabElement(id)?.focus(), reveal});
 </script>
 
 <template>
-    <div ref="rootEl" class="nb-tab-strip" data-tab-strip :data-tabs-level="adaptive ? adapt.level : undefined">
-        <div ref="listEl" role="tablist" :aria-label="label" class="nb-tab-strip__list" @keydown="onKeydown">
-            <TransitionGroup v-for="row in rows" :key="row.id" tag="div" class="nb-tab-strip__row" :css="false" :move-class="animateMoves ? 'nb-tab-frame--moving' : 'nb-tab-frame--still'" :data-tab-row="row.id" :data-tab-row-partition="row.partition" :data-layout="row.layout">
+    <div ref="rootEl" class="nb-tab-strip" data-tab-strip @pointerenter="emit('hover', true)" @pointerleave="emit('hover', false)" :data-tabs-level="adaptive ? adapt.level : undefined">
+        <div ref="listEl" role="tablist" :aria-label="label" class="nb-tab-strip__list" @keydown="onKeydown" @wheel="onWheel" @scroll.capture.passive="markEdges">
+            <TransitionGroup v-for="row in rows" :key="row.id" tag="div" class="nb-tab-strip__row" :css="false" :move-class="animateMoves ? 'nb-tab-frame--moving' : 'nb-tab-frame--still'" :data-tab-row="row.id" :data-tab-row-partition="row.partition" :data-layout="row.layout" @enter="onEnter">
                 <div
                     v-for="item in row.items"
                     :key="item.id"
                     class="nb-tab-frame"
                     :class="{'is-active': item.id === active, 'nb-tab-frame--placeholder': item.id === placeholder}"
                     :aria-hidden="item.id === placeholder ? 'true' : undefined"
-                    :style="truncating ? {maxWidth: `${maxItemWidth}px`, ...(adapt.level === 3 ? {flexShrink: 1} : {})} : undefined"
+                    :style="frameStyle(item)"
                 >
+                    <span v-if="item.id === active" class="nb-tab-marker" aria-hidden="true"></span>
                     <button
                         v-bind="item.attrs"
                         :id="tabIdOf?.(item.id)"
@@ -251,6 +345,7 @@ defineExpose({focusTab: (id: string) => tabElement(id)?.focus()});
                 </div>
             </TransitionGroup>
         </div>
+        <slot name="trailing"></slot>
         <DropdownMenu v-if="moreItems.length > 0" :items="moreItems" align="end" @select="(id: string) => emit('activate', id)">
             <button type="button" class="nb-tab nb-tab--more nb-ui-focus-ring-inset" data-tabs-more>
                 {{ moreLabel }} {{ moreItems.length }}<span class="nb-tab__chevron" :class="moreIconClass" aria-hidden="true"></span>
@@ -301,6 +396,18 @@ defineExpose({focusTab: (id: string) => tabElement(id)?.focus()});
     min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;
+}
+
+/* 选中块画在这一行所有标签的文字下面：滑动时经过别的标签，不盖住它们的字。 */
+.nb-tab-strip__row {
+    isolation: isolate;
+}
+
+.nb-tab-marker {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
 }
 
 .nb-tab-strip__row[data-layout="wrap"] {

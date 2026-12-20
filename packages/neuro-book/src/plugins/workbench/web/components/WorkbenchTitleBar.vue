@@ -17,6 +17,7 @@ import type {MenuEntry, MenuGroup} from "../titlebar/menu-model";
 import {titlebarLevel} from "../titlebar/yield";
 import type {TitlebarWidths} from "../titlebar/yield";
 import WorkbenchItemStrip from "./WorkbenchItemStrip.vue";
+import "./panel-metrics.css";
 
 type Part = "sidebar" | "panel" | "auxiliarybar";
 type LayoutButton = {readonly pressed: boolean; readonly disabled: boolean};
@@ -517,7 +518,7 @@ onBeforeUnmount(() => {
                 </Button>
                 <span class="workbench-titlebar__divider" aria-hidden="true"></span>
             </template>
-            <Menubar v-if="!isSceneMode && showMenubar" v-model="menubarOpen" :menus="menubar" size="sm" variant="flat" data-titlebar-menu-entry @select="(item) => select(item.id)" />
+            <Menubar v-if="!isSceneMode && showMenubar" v-model="menubarOpen" :menus="menubar" size="sm" variant="flat" class="workbench-titlebar__menubar" data-titlebar-menu-entry @select="(item) => select(item.id)" />
             <DropdownMenu v-else :items="compactItems" align="start" @select="select" @update:open="(open: boolean) => { dropdownOpen = open; }">
                 <IconButton size="sm" icon-class="i-lucide-menu" :aria-label="text('titlebar.menuButton')" :title="text('titlebar.menuButton')" class="workbench-titlebar__button" data-titlebar-menu-entry />
             </DropdownMenu>
@@ -722,7 +723,7 @@ onBeforeUnmount(() => {
                     :title="text(TOGGLE_KEYS[part])"
                     :aria-pressed="layout[part].pressed"
                     :disabled="layout[part].disabled"
-                    :class="{'workbench-titlebar__layout--pressed': layout[part].pressed}"
+                    class="workbench-titlebar__layout"
                     :data-titlebar-layout="part"
                     @click="emit('toggle-part', part)"
                 />
@@ -776,9 +777,9 @@ onBeforeUnmount(() => {
                 <span v-if="project !== null" class="i-lucide-chevron-down h-3.5 w-3.5 shrink-0"></span>
             </Button>
             <span class="workbench-titlebar__measure-divider" data-measure="divider"></span>
-            <!-- 菜单栏的复本：与 nb-ui Menubar 的 sm、flat 触发器同样的间距、内边距与字号；那边改了这里要跟着改。 -->
+            <!-- 菜单栏的复本：与 nb-ui Menubar 的 sm、flat 触发器同样的间距与内边距，字号与字重同下面的 `.workbench-titlebar__menubar`；那边改了这里要跟着改。 -->
             <span class="inline-flex items-center gap-0.5" data-measure="menubar">
-                <span v-for="group in menubar" :key="group.id" class="px-2 py-0.5 text-[length:var(--text-xs)] font-medium">{{ group.label }}</span>
+                <span v-for="group in menubar" :key="group.id" class="px-2 py-0.5">{{ group.label }}</span>
             </span>
             <IconButton size="sm" icon-class="i-lucide-menu" aria-label="" class="workbench-titlebar__button" data-measure="menu-icon" />
             <kbd class="workbench-titlebar__kbd" data-measure="shortcut">{{ searchShortcut }}</kbd>
@@ -804,14 +805,15 @@ onBeforeUnmount(() => {
     align-items: center;
     gap: var(--space-2);
     width: 100%;
-    height: 36px;
+    height: 44px;
     min-width: 0;
-    padding-inline: var(--space-2);
+    /* 两端与岛的外沿对齐；左边的标志再往里 5px（`__start`），和状态栏的第一个字同一条竖线。 */
+    padding-inline: 8px;
     /* 卡片外壳里标题栏落在窗体底上、不画底线（ui/workbench-shell.md 输出 38）：两者都是主题变量，缺省是平铺的样子。 */
     background: var(--shell-chrome-surface, var(--bg-panel));
     border-bottom: var(--border-w) solid var(--shell-chrome-line, var(--divider));
-    color: var(--text-main);
-    font-size: var(--text-xs);
+    color: var(--shell-chrome-text, var(--text-main));
+    font-size: var(--text-sm);
     user-select: none;
 }
 
@@ -835,7 +837,7 @@ onBeforeUnmount(() => {
 
 /* macOS 的红绿灯在窗口左上角，左栏开头给它们留位（变量由宿主在 `<html>` 上给，其它平台是 0）；同样留在栏里，搜索仍在窗口正中。 */
 .workbench-titlebar__start {
-    padding-inline-start: var(--nb-window-controls-start, 0px);
+    padding-inline-start: max(5px, var(--nb-window-controls-start, 0px));
 }
 
 .workbench-titlebar__center {
@@ -926,11 +928,12 @@ onBeforeUnmount(() => {
     width: var(--border-w);
     height: 16px;
     margin-inline: var(--space-1);
-    background: var(--divider);
+    background: var(--border-strong);
+    opacity: 0.6;
 }
 
 .workbench-titlebar__project-icon {
-    color: var(--text-muted);
+    color: var(--shell-chrome-text-muted, var(--text-muted));
 }
 
 .workbench-titlebar__button {
@@ -944,18 +947,29 @@ onBeforeUnmount(() => {
     gap: var(--space-2);
     width: 100%;
     min-width: 0;
-    height: 26px;
+    height: 28px;
     justify-content: flex-start;
-    background: color-mix(in srgb, var(--text-main) 4.5%, transparent);
-    border-color: color-mix(in srgb, var(--divider) 85%, transparent);
+    background: var(--workbench-wash-hover);
+    border-color: transparent;
     box-shadow: none;
-    color: var(--text-secondary);
+    color: var(--shell-chrome-text-muted, var(--text-secondary));
     font-size: inherit;
+    font-weight: var(--weight-normal);
 }
 
 .workbench-titlebar__search:hover {
-    background: color-mix(in srgb, var(--text-main) 7%, transparent);
-    border-color: color-mix(in srgb, var(--border-strong) 72%, transparent);
+    background: var(--workbench-wash-selected);
+    border-color: transparent;
+    color: var(--text-main);
+}
+
+.workbench-titlebar__menubar :deep([role="menuitem"]) {
+    color: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+}
+
+.workbench-titlebar__menubar :deep([role="menuitem"]:is(:hover, [data-state="open"])) {
     color: var(--text-main);
 }
 
@@ -970,16 +984,17 @@ onBeforeUnmount(() => {
 
 .workbench-titlebar__kbd {
     flex: 0 0 auto;
-    color: var(--text-muted);
+    color: var(--shell-chrome-text-muted, var(--text-muted));
     font-family: var(--font-ui);
-    font-size: var(--text-2xs);
+    font-size: var(--text-xs);
 }
 
 /* 项目名与旁边的菜单文字同色（图标与下拉箭头仍是淡的）：名字淡一档时，在一排深色文字里像是没对齐。 */
 .workbench-titlebar__project {
     min-width: 0;
     max-width: 220px;
-    color: var(--text-main);
+    color: inherit;
+    font-weight: inherit;
 }
 
 .workbench-titlebar__project-name,
@@ -993,6 +1008,51 @@ onBeforeUnmount(() => {
 .workbench-titlebar__layout--pressed {
     background: var(--accent-bg);
     color: var(--accent-text);
+}
+
+/*
+ * 布局按钮：开着时图标里对应的那一格涂实，不铺底色（几块并排的灰底比旁边的模式切换还重，输出 50）。图标是 16px 的 lucide `panel-*`，
+ * 涂实的一格叠在它上面，尺寸按图标的 24 格坐标换算：外框从 3 到 21，分隔在 9 与 15。
+ */
+.workbench-titlebar__layout {
+    position: relative;
+    color: inherit;
+}
+
+.workbench-titlebar__layout[aria-pressed="true"] {
+    color: var(--text-main);
+}
+
+.workbench-titlebar__layout::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 12px;
+    height: 12px;
+    margin: -6px 0 0 -6px;
+    border-radius: 1.5px;
+    background: currentColor;
+    clip-path: var(--workbench-layout-cell);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--motion-base) ease-out;
+}
+
+.workbench-titlebar__layout[aria-pressed="true"]::after {
+    opacity: 1;
+}
+
+.workbench-titlebar__layout[data-titlebar-layout="sidebar"] {
+    --workbench-layout-cell: inset(0 8px 0 0);
+}
+
+.workbench-titlebar__layout[data-titlebar-layout="panel"] {
+    --workbench-layout-cell: inset(8px 0 0 0);
+}
+
+.workbench-titlebar__layout[data-titlebar-layout="auxiliarybar"] {
+    --workbench-layout-cell: inset(0 0 0 8px);
 }
 
 .workbench-titlebar--scene {

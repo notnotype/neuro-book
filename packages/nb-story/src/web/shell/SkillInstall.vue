@@ -23,7 +23,7 @@ async function install(agent: AgentId, force: boolean): Promise<void> {
         results.value = {...results.value, [agent]: {ok: true, text: `${STATE_TEXT[result.state]}：${result.path}${result.leftover === undefined ? "" : `（旧目录没删干净，请手动删除：${result.leftover.path}）`}`}};
     } catch (caught) {
         if (!(caught instanceof StoryCallError)) throw caught;
-        results.value = {...results.value, [agent]: {ok: false, text: caught.code === "skill_exists" ? "目标位置已有内容不同的 Skill（可能是你改过的）。换成随包的内容会删掉目录里多出的文件。" : caught.message, needsForce: caught.code === "skill_exists"}};
+        results.value = {...results.value, [agent]: {ok: false, text: caught.code === "skill_exists" ? "目标位置已有内容不同的 Skill（可能是你改过的）。换成随包的内容会删掉目录里多出的文件。" : caught.text, needsForce: caught.code === "skill_exists"}};
     } finally {
         busy.value = null;
     }

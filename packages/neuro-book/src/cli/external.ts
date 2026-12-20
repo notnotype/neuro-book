@@ -58,10 +58,10 @@ const CLIENT_NAME_LIMIT = 64;
 export function clientNameOf(flag: string | undefined, env: Readonly<Record<string, string | undefined>>): string {
     const given = (flag ?? env.NBOOK_CLIENT)?.trim();
     if (given !== undefined && given !== "") {
-        if (given.length > CLIENT_NAME_LIMIT) throw new CliFailure("usage", `--client 的名字不能超过 ${String(CLIENT_NAME_LIMIT)} 个字符`, 2);
+        if (given.length > CLIENT_NAME_LIMIT) throw new CliFailure("usage", {zh: `--client 的名字不能超过 ${String(CLIENT_NAME_LIMIT)} 个字符`, en: `--client takes at most ${String(CLIENT_NAME_LIMIT)} characters`}, 2);
         return given;
     }
-    if (flag !== undefined) throw new CliFailure("usage", "--client 不能为空", 2);
+    if (flag !== undefined) throw new CliFailure("usage", {zh: "--client 不能为空", en: "--client must not be empty"}, 2);
     if (env.CLAUDECODE === "1" || (env.CLAUDE_CODE_ENTRYPOINT ?? "") !== "") return "claude-code";
     if ((env.CODEX_THREAD_ID ?? "") !== "" || (env.CODEX_SANDBOX_NETWORK_DISABLED ?? "") !== "") return "codex";
     return "shell";
@@ -135,7 +135,7 @@ function sameProject(given: string, bound: ProjectSummary | null, cwd: string): 
 async function chooseProject(flags: ExternalFlags, context: ExternalContext): Promise<ProjectChoice> {
     const explicit = projectOption(flags, context);
     if (explicit !== undefined) {
-        if (explicit.trim() === "") throw new CliFailure("usage", "--project 不能为空", 2);
+        if (explicit.trim() === "") throw new CliFailure("usage", {zh: "--project 不能为空", en: "--project must not be empty"}, 2);
         return {reference: projectArgument(context.cwd, explicit), discovered: false};
     }
     const id = await discoverProjectId(context.cwd);
@@ -146,35 +146,35 @@ async function chooseProject(flags: ExternalFlags, context: ExternalContext): Pr
 function businessFailure(code: string, context: {readonly reference?: string | null}): CliFailure {
     switch (code) {
         case "not-external-session":
-            return new CliFailure(code, "这个会话不是外部会话（可能是 NeuroBook 里的对话，或从外部会话分出去的）；去掉 --session 与 NBOOK_SESSION 让 nbook 自己建立会话", 1);
+            return new CliFailure(code, {zh: "这个会话不是外部会话（可能是 NeuroBook 里的对话，或从外部会话分出去的）；去掉 --session 与 NBOOK_SESSION 让 nbook 自己建立会话", en: "This is not an external session; drop --session and NBOOK_SESSION to let nbook create one"}, 1);
         case "project-not-found":
-            return new CliFailure(code, `找不到作品 ${context.reference ?? ""}；运行 nbook project list 看已登记的作品，或在作品目录里运行`, 1, {project: context.reference ?? null});
+            return new CliFailure(code, {zh: `找不到作品 ${context.reference ?? ""}；运行 nbook project list 看已登记的作品，或在作品目录里运行`, en: `No project ${context.reference ?? ""}; run nbook project list, or run inside a project directory`}, 1, {project: context.reference ?? null});
         case "session-busy":
-            return new CliFailure(code, "外部会话正在被别处建立，稍后重试", 1);
+            return new CliFailure(code, {zh: "外部会话正在被别处建立，稍后重试", en: "The external session is being created elsewhere; retry later"}, 1);
         case "session-incomplete":
-            return new CliFailure(code, "外部会话的记录不完整，实例没能补好；请用户看一下 NeuroBook 的诊断", 1);
+            return new CliFailure(code, {zh: "外部会话的记录不完整，实例没能补好；请用户看一下 NeuroBook 的诊断", en: "The record of the external session is incomplete and could not be repaired; ask the user to check the NeuroBook diagnostics"}, 1);
         case "agent-stopping":
-            return new CliFailure("agent-unavailable", "实例的 Agent 服务正在停止；稍后重试", 1);
+            return new CliFailure("agent-unavailable", {zh: "实例的 Agent 服务正在停止；稍后重试", en: "The Agent service of the instance is stopping; retry later"}, 1);
         case "missing-key":
-            return new CliFailure("usage", "建立外部会话需要作品或工作目录", 2);
+            return new CliFailure("usage", {zh: "建立外部会话需要作品或工作目录", en: "An external session requires a project or a working directory"}, 2);
         case "external-disabled":
-            return new CliFailure(code, "用户在 NeuroBook 设置里关闭了“允许外部 Agent 调用”；请用户在设置的权限分组里打开，不要绕开", 1);
+            return new CliFailure(code, {zh: "用户在 NeuroBook 设置里关闭了“允许外部 Agent 调用”；请用户在设置的权限分组里打开，不要绕开", en: "The user turned off external Agent access in the NeuroBook settings; ask the user to allow it, do not work around it"}, 1);
         case "not-external-tool":
-            return new CliFailure(code, "没有这个工具，或它没有开放给外部调用；运行 nbook tool list 看能调用的工具", 1);
+            return new CliFailure(code, {zh: "没有这个工具，或它没有开放给外部调用；运行 nbook tool list 看能调用的工具", en: "No such tool, or it is not open to external calls; run nbook tool list"}, 1);
         case "invalid-call-id":
-            return new CliFailure("usage", "调用号只能用字母、数字、下划线与连字符，长度 8 到 64", 2);
+            return new CliFailure("usage", {zh: "调用号只能用字母、数字、下划线与连字符，长度 8 到 64", en: "A call id only takes letters, digits, underscores and hyphens, 8 to 64 characters"}, 2);
         case "call-cancelled":
-            return new CliFailure(code, "调用在排队时被取消，没有执行；可以重试", 1);
+            return new CliFailure(code, {zh: "调用在排队时被取消，没有执行；可以重试", en: "The call was cancelled while queued and did not run; it can be retried"}, 1);
         case "invalid-address":
-            return new CliFailure(code, "地址写法不对；形如 project://manuscripts.binder 或 user://AGENTS.md", 1);
+            return new CliFailure(code, {zh: "地址写法不对；形如 project://manuscripts.binder 或 user://AGENTS.md", en: "Invalid address; write it like project://manuscripts.binder or user://AGENTS.md"}, 1);
         case "no-project":
-            return new CliFailure(code, "这个地址要作品，当前会话没有绑定作品；加 --project，或在作品目录里运行", 1);
+            return new CliFailure(code, {zh: "这个地址要作品，当前会话没有绑定作品；加 --project，或在作品目录里运行", en: "The address requires a project but the session has none; add --project or run inside a project directory"}, 1);
         case "not-found":
-            return new CliFailure(code, "没有这个地址对应的东西", 1);
+            return new CliFailure(code, {zh: "没有这个地址对应的东西", en: "Nothing exists at this address"}, 1);
         case "address-denied":
-            return new CliFailure(code, "这个地址不允许外部读取", 1);
+            return new CliFailure(code, {zh: "这个地址不允许外部读取", en: "External reads of this address are not allowed"}, 1);
         default:
-            return new CliFailure(code, `实例返回了失败码 ${code}`, 1);
+            return new CliFailure(code, {zh: `实例返回了失败码 ${code}`, en: `The instance returned the failure code ${code}`}, 1);
     }
 }
 
@@ -196,7 +196,7 @@ export function unwrap<Value>(
 export async function openExternalSession(context: ExternalContext, flags: ExternalFlags): Promise<ExternalSession> {
     const client = clientNameOf(flags.client, context.env);
     const given = flags.session ?? (context.env.NBOOK_SESSION?.trim() || undefined);
-    if (given !== undefined && given.trim() === "") throw new CliFailure("usage", "--session 不能为空", 2);
+    if (given !== undefined && given.trim() === "") throw new CliFailure("usage", {zh: "--session 不能为空", en: "--session must not be empty"}, 2);
     // 先定作品再连实例：用法错误不必等连接。
     const choice = given === undefined ? await chooseProject(flags, context) : {reference: null, discovered: false};
     // 给了会话就不再按作品取：服务端对会话只核对归属，`--project` 若指向别的作品要明说，不能静默写进会话原来绑的那本。
@@ -209,7 +209,7 @@ export async function openExternalSession(context: ExternalContext, flags: Exter
         // 当前目录里发现的作品没登记：与没有作品一样按工作目录建会话，不当失败。
         if (!opened.ok && opened.code === "project-not-found" && choice.discovered) opened = await open(null);
         const value = unwrap(opened, agentExternalContract.id, {reference: choice.reference});
-        if (named !== undefined && !sameProject(named, value.project, context.cwd)) throw new CliFailure("usage", `--project（或 NBOOK_PROJECT）${named} 与会话 ${value.session} 绑定的作品${value.project === null ? "（没有绑定作品）" : ` ${value.project.name}`} 不是同一本；去掉其中一个，或换一个会话`, 2);
+        if (named !== undefined && !sameProject(named, value.project, context.cwd)) throw new CliFailure("usage", {zh: `--project（或 NBOOK_PROJECT）${named} 与会话 ${value.session} 绑定的作品${value.project === null ? "（没有绑定作品）" : ` ${value.project.name}`} 不是同一本；去掉其中一个，或换一个会话`, en: `--project (or NBOOK_PROJECT) ${named} differs from the project of the session ${value.session}${value.project === null ? " (none)" : `, ${value.project.name}`}; drop one of them or use another session`}, 2);
         return {connection, external, session: value.session, project: value.project, created: value.created};
     } catch (error) {
         connection.close();

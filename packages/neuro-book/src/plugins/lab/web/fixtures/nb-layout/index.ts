@@ -30,21 +30,24 @@ const splitterSubjectFixture = defineSubjectFixture<typeof Splitter>({
         {id: "disabled", label: "禁用拖动", input: {props: {direction: "horizontal", disabled: true, panels: [{id: "outline", defaultSizePx: 220, sizing: "fixed"}, {id: "editor", sizing: "weight"}]}, slots: {"panel-outline": true, "panel-editor": true}}},
         // 上下分区各自收起（SplitterSectionsScene）：夹具自己持有收起状态，这里的输入只是占位，场景 id 决定画哪一份。
         {id: "sections", label: "上下分区，各自收起", input: {props: {direction: "vertical", panels: []}}},
+        // 面板内容的层级与分隔线（SplitterStackingScene），输入同样只是占位；断言在 e2e/lab-splitter.e2e.ts。
+        {id: "stacking", label: "吸顶栏与就地浮层", input: {props: {panels: []}}},
     ],
     subject: nbLayoutSubject("Splitter"),
 });
 
 /**
- * Splitter 的夹具：一个组件只登记一份，所以“sections”场景在这里分流给自己持有收起状态的包装组件，别的场景照旧透传。
+ * Splitter 的夹具：一个组件只登记一份，所以“sections”“stacking”场景在这里分流给自己持有状态的包装组件，别的场景照旧透传。
  */
 const splitterFixture: LabFixture = {
     ...splitterSubjectFixture,
     load: async () => {
-        const [generic, sections] = await Promise.all([splitterSubjectFixture.load(), import("./SplitterSectionsScene.vue")]);
+        const [generic, sections, stacking] = await Promise.all([splitterSubjectFixture.load(), import("./SplitterSectionsScene.vue"), import("./SplitterStackingScene.vue")]);
+        const own: Readonly<Record<string, Component>> = {sections: sections.default, stacking: stacking.default};
         return defineComponent({
             name: "SplitterFixture",
             props: {scene: {type: String, required: true}, input: {type: Object, default: undefined}},
-            setup: (props) => () => h(props.scene === "sections" ? sections.default : generic, {scene: props.scene, input: props.input}),
+            setup: (props) => () => h(own[props.scene] ?? generic, {scene: props.scene, input: props.input}),
         });
     },
 };

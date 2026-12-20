@@ -352,6 +352,37 @@ describe("Spec workbench.files-explorer 增量刷新的依赖", () => {
         await until(at, "再展开后新文件出现", () => row(controller, "project://plain/later.md") !== undefined);
     });
 
+    it.skipIf(privileged)("过期的目录再展开时列不出：只列一次，失败挂在目录行上；之后由用户重新列出恢复", async () => {
+        const at = await world({"locked/a.md": "L", "plain/a.md": "A"});
+        const controller = explorer(at, {expanded: ["project://", "project://locked"]});
+        await until(at, "locked 列出", () => row(controller, "project://locked/a.md") !== undefined);
+        controller.click("project://locked", {toggle: false, range: false}, "row");
+        await writeFile(join(at.scene.project, "locked", "later.md"), "L");
+        await processed(at, "locked/later.md");
+        expect(controller.model.slots.value.get("project://locked")?.stale).toBe(true);
+        await chmod(join(at.scene.project, "locked"), 0o000);
+        // 改权限本身也是目录的一次变化：等它到了再展开，否则它会在失败之后合理地引起一次重列。
+        await processed(at, "locked");
+
+        const listings = () => at.tap.requests.filter((request) => request.method === "list" && (request.input as {path: string}).path === "locked").length;
+        const before = listings();
+        controller.click("project://locked", {toggle: false, range: false}, "row");
+        await until(at, "locked 失败", () => entry(controller, "project://locked").problem?.kind === "error");
+        // 观察窗口：同一条链路上再走几个来回，其间别处的变化也会让模型重新核对可见的目录。自动重试的话，每个来回都会多列一次。
+        for (const name of ["one.md", "two.md"]) {
+            await writeFile(join(at.scene.project, "plain", name), "B");
+            await processed(at, `plain/${name}`);
+            expect(await at.client.list("project://plain")).toMatchObject({ok: true});
+        }
+        expect(listings() - before).toBe(1);
+        expect(entry(controller, "project://locked").problem).toMatchObject({kind: "error", code: "permission-denied"});
+
+        await chmod(join(at.scene.project, "locked"), 0o755);
+        controller.model.retry("project://locked");
+        await until(at, "重新列出后新文件出现", () => row(controller, "project://locked/later.md") !== undefined);
+        expect(entry(controller, "project://locked").problem).toBeNull();
+    });
+
     it("断线重连后重新核对：断线期间的外部变化出现", async () => {
         const at = await world();
         const controller = explorer(at, {expanded: ["project://", "project://plain"]});

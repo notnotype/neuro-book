@@ -163,7 +163,9 @@ type ToolCallView = {
     /** `denied`：没有执行（用户或规则拒绝、还没开始就停了）。`unknown`：开始了但不知道有没有执行完，要用户核对。说明在 `note`。 */
     status: "streaming" | "running" | "success" | "error" | "invalid" | "denied" | "unknown";
     note?: Text;
-    args: JsonValue; result?: ToolResultView; error?: string;
+    args: JsonValue; result?: ToolResultView; error?: string;   // error 是工具交回的原文，多半写给模型看
+    code?: string;         // 失败码：harness 适配器取内核记在结果上的，没有时取 details.code；成功与没有码时不带
+    failure?: Text;        // 按失败码写给用户的一句，宿主写好；harness 适配器经选项 toolFailureTextOf 取
     invocation?: string;   // 这次调用的唯一身份（harness 适配器从 toolStarted 取）
     children?: ToolCallView[];   // 它在执行中经代码调的工具（嵌套调用，harness/runtime.md 输出 90），按受理的先后
     startedAt?: number;          // 开始执行的时刻，毫秒
@@ -272,7 +274,7 @@ Markdown 扩展在本规范中只预留，不要求实现。
   - 思考折叠时露出第一行纯文字（去掉 Markdown 标记，去完是空的往下找，首尾相接的几段粗体小标题只露出第一段），点击展开全文（Markdown）；
   - 系统提示词显示为一行，点开看全文；
   - 两条 assistant 消息之间有一道细分隔，让人能数出消息边界。
-  - 每一次工具调用（单行、组内一项、出错单独露出的一项、卡片）都能点开看详情：渲染器登记了详情组件时用它（内置：`read` 为带行号的文件内容，`edit`、`write`、`apply_patch` 为 diff，`bash`、`execute_sql` 为命令与输出）；没有登记的工具显示原始参数 JSON、结果正文与结构化结果 JSON，开发者据此对照底层调用。出错时错误信息在最上方；有详情组件但出错且没有结果时附上原始参数。代码块超过最大高度时内部滚动，长行在块内横向滚动。调用带 `approvedBy` 时，详情的最后一行用小字写它：不论详情走哪一支（出错、结果还没到、详情组件、通用的参数与结果）都在详情末尾，卡片里父调用与子调用的详情各画各的；放不下时换行、不截断，出现时淡入；没有时不留这一行。
+  - 每一次工具调用（单行、组内一项、出错单独露出的一项、卡片）都能点开看详情：渲染器登记了详情组件时用它（内置：`read` 为带行号的文件内容，`edit`、`write`、`apply_patch` 为 diff，`bash`、`execute_sql` 为命令与输出）；没有登记的工具显示原始参数 JSON、结果正文与结构化结果 JSON，开发者据此对照底层调用。出错时错误信息在最上方：带 `failure` 时先写这一句，`error` 的原文在它下面、用次要文字色；没有时只有原文。有详情组件但出错且没有结果时附上原始参数。代码块超过最大高度时内部滚动，长行在块内横向滚动。调用带 `approvedBy` 时，详情的最后一行用小字写它：不论详情走哪一支（出错、结果还没到、详情组件、通用的参数与结果）都在详情末尾，卡片里父调用与子调用的详情各画各的；放不下时换行、不截断，出现时淡入；没有时不留这一行。
 - 工具组在运行中保持折叠，组头实时显示正在执行的那一项；组内有工具出错时，出错项单独露出。
 - 卡片最多嵌套一层。
 - **轮末汇总**：只占一行，放不下时换行。改动文件条注意力低于回复气泡：它按路径合并本轮改动过的文件，每个文件一枚按内容宽度的小标签（只有细分隔线描边，文字用次级色），写文件名与增删行数，同名文件带上级目录，完整路径在悬停提示里；点击发出 `file.openDiff`，超过 5 个时其余收成“+N”；没改文件时不显示。同一行靠右是用量，显示用时、tokens、输入、输出、缓存读取与费用，悬停显示明细。用时是这一轮各次运行自己跑的时间之和：运行之间的空档（出错、停止、中断之后到继续之间）不计，等你批准与回答的时间照计（运行没停）；仍按消息开始时间近似；状态栏的运行计时是单次运行，不是这一轮的和。已知限制：被中断的运行在最后一个事件之后的那段时间不计入用时（优雅关闭与崩溃在日志里分不出来，宁小勿大）。
@@ -359,6 +361,7 @@ Markdown 扩展在本规范中只预留，不要求实现。
 - 停靠区：消息流与输入框之间的一块，放 `async: true` 的提问与带 `source` 的事项（后代会话的审批、提问、模式切换请求）。内容与同步向导相同（`AgentWizardFrame` 的 `docked` 变体），不替换输入框；是单独的组件，出现与事项变化时不移动焦点（焦点已在停靠区里时，翻页、收起、展开之后放回对应的按钮），播报经视图层常驻、视觉隐藏的 `role="status"` 区（文字带来源）。`ctx.interaction.placement` 为 `dock` 时阻塞的事项也进停靠区、没有同步向导：答完一个时焦点在停靠区里的，放到停靠区的容器上，都答完回输入框，换了会话不算答完；“本会话都批准”或“一直批准”一并提交同一会话里同一记住范围的其余审批（向导里是顺带选上，停靠区一次一个，所以由视图补）。一次一个事项：标题行有“第 n / m 个”与上一个、下一个（提问事项另接“第 k / j 题”，换事项时从第一题开始），每个单独提交（`input.submit` 带 `sessionId`），没有“全部拒绝”“终止本轮”。能收起成一条，写有几个与第一个的前半句。最高为对话视图高度的 40%（视图根节点是尺寸容器），内容区内滚动；在待发消息列表与可用性提示的上面。带 `source` 的标题写“子代理「名字」要……”，图标换成 `source.icon`，标题行有打开子会话的按钮（`session.select {sessionId}`）；后代会话的模式切换请求不带 `approval`（宿主不知道那个会话的审批模式），向导不问审批模式、批准不改它。标题放不下时省略号截断，计数与按钮固定在右边（同步向导同样）。同步向导出现时停靠区收成一条，排在向导下面；同步向导消失后回到用户原来的展开或收起。阴影只留很轻的一层、圆角同输入框（nb-ui 设计语言“停靠的面不用浮层的阴影档”），收起与展开相同。元素钩子 `data-agent-dock`，与同步向导的 `data-agent-wizard` 分开。
 - `user` 消息带 `author` 时，头像与名称用它，不用“用户”角色。harness 适配器的选项 `authorOf(by)` 由宿主给，把路径事件上的 `by` 换成 `author`；不给时都是用户。
 - harness 适配器的选项 `approvalTextOf({by, cause})` 由宿主给，把 `toolStarted.approval` 与 `nestedToolStarted.approval`（[`harness/runtime.md`](../harness/runtime.md) 输出 17、96）换成调用的 `approvedBy`；交回 `undefined` 或不给时没有这一行。`cause` 是审批的来源，与待处理事项的 `source`（来自后代会话）是两回事；视图不解释 `cause`，文案由宿主写。
+- harness 适配器的选项 `toolFailureTextOf({tool, code, details})` 由宿主给，把失败的调用（顶层与嵌套）的失败码换成 `failure`；交回 `undefined` 或不给时没有这一句。码是领域自己的，本包不认识，也不按码拼键。
 - （planned）过期：`pendingInputs` 的一项可以是占位 `{id, expired: {title: Text}}`（宿主写好的工具与目标或第一题），画在它原来的位置（向导或停靠区）：一行“已过期 · <title>”加“知道了”（发出 `interaction.dismissExpired {id}`），不算等你处理、不替换输入框，状态栏的“等你批准”不数它；什么时候去掉由宿主定（[`agent/conversation.md`](../agent/conversation.md) 输出 62）。harness 适配器把 `toolResult` 的码 `expired`、`expired-run` 换成调用的 `denied` 与各自的 `note`（“你不在，到期未批准”“你不在，这次没有再问”），不归到“被规则拒绝”。
 - harness 适配器把路径上的 `reloaded`、`contextCleared`（[`harness/runtime.md`](../harness/runtime.md) 输出 131、132）各合成一条系统消息，`source` 分别是 `reloaded`、`context_cleared`，`text` 为空；它们不是计数消息。
 - harness 适配器标出计数消息：`countedSeq(消息 id)` 对由不带工具调用的 `assistant` 事件合成的消息给事件的 seq，其余（模型失败时的半截文字、停止时补的空回复、正在生成的、带工具调用的）为 null；之后被标成停止的那条仍算。选项 `pinned()` 为真时，压缩失败出固定会话的说法（见“用法档”），在合成那一刻读；宿主要在应用路径之前给出。

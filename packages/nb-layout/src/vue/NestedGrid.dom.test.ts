@@ -1835,6 +1835,12 @@ describe("NestedGrid 内容层", () => {
             expect(frame("a").style.clipPath).toBe("");
         });
 
+        it("形状另给了 `content`：内容外层按它裁，外框照旧按外层的形状裁", async () => {
+            const {frame, content} = await collapseWithShape(() => ({...SHAPE, content: {inset: ["5px", "7px", "9px", "3px"], radius: ["9px", "10px", "11px", "12px"]}}));
+            expect(frame("a").style.clipPath).toBe("inset(4px 6px 8px 2px round 10px 11px 12px 13px)");
+            expect(content("x").style.clipPath).toBe("inset(32px 7px 9px 3px round 0 0 11px 12px)");
+        });
+
         it("形状伸出外框（负内缩加 fill）：伸出去的部分用外框的投影画成 fill 的颜色，这块外框压到别的外框下面（输出 53、54）", async () => {
             const {frame} = await collapseWithShape(() => ({inset: ["0px", "-6px", "0px", "0px"], radius: ["0px", "8px", "8px", "0px"], fill: "rgb(1, 2, 3)"}));
             expect(frame("a").style.boxShadow).toContain("rgb(1, 2, 3)");

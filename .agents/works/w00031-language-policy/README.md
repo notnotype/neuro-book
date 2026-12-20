@@ -3,7 +3,7 @@ schema: nbook.work/v1
 workId: w00031-language-policy
 issueId: null
 status: active
-updated: 2026-11-10
+updated: 2026-12-19
 ---
 
 # 语言政策与错误处理
@@ -39,12 +39,12 @@ updated: 2026-11-10
 | [t01](tasks/t01-adr/README.md) | 语言政策 ADR 0034（完成） |
 | [t02](tasks/t02-error-audit/README.md) | 错误处理只读审查与通道矩阵（完成） |
 | [t03](tasks/t03-failure-projection/README.md) | 失败投影：总则、共用件与命令一域（完成） |
-| [t06](tasks/t06-editor-files-failures/README.md) | 编辑器、文件客户端与资源管理器（未开工） |
-| [t07](tasks/t07-window-failure-page/README.md) | 窗口失败页与握手（未开工） |
-| [t08](tasks/t08-platform-failures/README.md) | 设置、存储、项目与插件平台（未开工） |
-| [t09](tasks/t09-agent-qa-failures/README.md) | Agent 与问答（未开工） |
-| [t10](tasks/t10-story-web-cli-failures/README.md) | nb-story 网页与两个命令行（未开工） |
-| [t11](tasks/t11-nbdev-failures/README.md) | nbdev（未开工） |
-| [t12](tasks/t12-sdk-example-failures/README.md) | SDK 示例（未开工） |
+| [t06](tasks/t06-editor-files-failures/README.md) | 编辑器、文件客户端与资源管理器（完成） |
+| [t07](tasks/t07-window-failure-page/README.md) | 窗口失败页与握手（完成） |
+| [t08](tasks/t08-platform-failures/README.md) | 设置、存储、项目与插件平台（完成） |
+| [t09](tasks/t09-agent-qa-failures/README.md) | Agent 与问答（完成） |
+| [t10](tasks/t10-story-web-cli-failures/README.md) | nb-story 网页与两个命令行（完成） |
+| [t11](tasks/t11-nbdev-failures/README.md) | nbdev（完成） |
+| [t12](tasks/t12-sdk-example-failures/README.md) | SDK 示例（完成） |
 | [t04](tasks/t04-migration/README.md) | 开发诊断改英文，与失败投影解绑（未开工） |
 | [t05](tasks/t05-prompt-language-eval/README.md) | 提示词中英文对照评测（搁置） |

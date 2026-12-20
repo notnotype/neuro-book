@@ -11,12 +11,13 @@ import type {LayoutDoc} from "./layout-doc";
 
 /** 呈现树（docs/specs/ui/workbench-layout.md 输出 5 到 7、10、11、13）。 */
 
+const HEAD = 32;
 const OPTIONS: LayoutProjectionOptions = {
     constraints: (id, panel) => (panel.role === "editor"
         ? {minimumSize: {width: 220, height: 120}, maximumSize: {width: Number.POSITIVE_INFINITY, height: Number.POSITIVE_INFINITY}}
         : {minimumSize: {width: id === "sidebar" ? 160 : 160, height: 80}, maximumSize: {width: Number.POSITIVE_INFINITY, height: Number.POSITIVE_INFINITY}}),
     barThickness: (bar) => (bar === "activitybar" ? 48 : 22),
-    headHeight: 32,
+    headHeight: HEAD,
     collapseThreshold: 24,
     sashSize: 1,
 };
@@ -299,10 +300,10 @@ describe("带容器的区域", () => {
 
         const side = childOf(open.projection.input, "side");
         expect(side?.collapse).toEqual({collapsed: false, collapsedSize: 0, collapseThreshold: OPTIONS.collapseThreshold, expandThreshold: OPTIONS.collapseThreshold});
-        expect(childOf(open.projection.input, "s1")?.collapse).toMatchObject({collapsed: false, collapsedSize: OPTIONS.headHeight});
+        expect(childOf(open.projection.input, "s1")?.collapse).toMatchObject({collapsed: false, collapsedSize: HEAD});
 
         const titleRow = solve(regions({s1: {container: "A", collapsed: true}}), EXTENT);
-        expect(titleRow.layout.sizes.s1?.height).toBe(OPTIONS.headHeight);
+        expect(titleRow.layout.sizes.s1?.height).toBe(HEAD);
         expect(titleRow.layout.sizes.s1?.width).toBe(open.layout.sizes.s1?.width);
     });
 
@@ -344,8 +345,8 @@ describe("带容器的区域", () => {
         expect(solve(widened, EXTENT).layout.sizes.s1?.width).toBe(300);
         // 切到两个分节都显示的状态：s1 的 `collapsed` 重新起作用。
         const both = solve({...widened, panels: {...widened.panels, s2: {...(widened.panels.s2 as LayoutDoc["panels"][string]), container: "A"}}}, EXTENT);
-        expect(both.layout.sizes.s1?.height).toBe(OPTIONS.headHeight);
-        expect(childOf(both.projection.input, "s1")?.collapse).toMatchObject({collapsed: true, collapsedSize: OPTIONS.headHeight});
+        expect(both.layout.sizes.s1?.height).toBe(HEAD);
+        expect(childOf(both.projection.input, "s1")?.collapse).toMatchObject({collapsed: true, collapsedSize: HEAD});
     });
 
     it("底部面板是一排：区域拖到零是高度为 0；分节没有收起策略，它们之间的缝停在最小宽度", () => {
@@ -374,7 +375,7 @@ describe("带容器的区域", () => {
             ...overrides,
         });
         const open = solve(doc(), EXTENT);
-        expect(childOf(open.projection.input, "s1")?.collapse).toMatchObject({collapsedSize: OPTIONS.headHeight});
+        expect(childOf(open.projection.input, "s1")?.collapse).toMatchObject({collapsedSize: HEAD});
         for (const id of ["s2", "s3", "pair", "p1", "p2", "p3", "stack"]) expect(childOf(open.projection.input, id)?.collapse).toBeUndefined();
 
         const zero = solve(doc({sidebar: {...ANCHORS.sidebar, entries: ["A"], collapsed: true}, panel: {...ANCHORS.panel, collapsed: true}}), EXTENT);
@@ -430,7 +431,7 @@ describe("带容器的区域", () => {
         const before = heights(two, ["s1", "s2"]);
         const closed = enter(two, "side", 0);
         expect(closed.panels.s1?.collapsed).toBe(true);
-        expect(heights(closed, ["s1"])).toEqual([OPTIONS.headHeight]);
+        expect(heights(closed, ["s1"])).toEqual([HEAD]);
         const reopened = enter(closed, "side", 0);
         expect(reopened.panels.s1?.collapsed).toBeUndefined();
         expect(heights(reopened, ["s1", "s2"])).toEqual(before);
@@ -491,7 +492,7 @@ describe("带容器的区域", () => {
         expect(shapeOfInput(plain.projection.input)).toBe("V[H[activitybar,V[sidebar,tool],V[ea,panel],auxiliarybar],statusbar]");
         expect(childOf(plain.projection.input, "side")?.collapse).toBeUndefined();
         expect(childOf(plain.projection.input, "auxiliarybar")?.collapse).toMatchObject({collapsed: false, collapsedSize: 0});
-        expect(plain.layout.sizes.sidebar?.height).toBe(OPTIONS.headHeight);
+        expect(plain.layout.sizes.sidebar?.height).toBe(HEAD);
         expect(plain.layout.sizes.sidebar?.width).toBeGreaterThan(0);
     });
 
@@ -502,11 +503,11 @@ describe("带容器的区域", () => {
             const capped: Partial<LayoutProjectionOptions> = {constraints: (id, panel) => (id === "s2" ? {minimumSize: {width: 160, height: 80}, maximumSize: {width: Number.POSITIVE_INFINITY, height: 300}} : OPTIONS.constraints(id, panel))};
             const {projection, layout} = solve(all, EXTENT, capped);
             expect([...projection.fillers]).toEqual(["s2"]);
-            expect(childOf(projection.input, "s1")?.collapse).toMatchObject({collapsed: true, collapsedSize: OPTIONS.headHeight});
+            expect(childOf(projection.input, "s1")?.collapse).toMatchObject({collapsed: true, collapsedSize: HEAD});
             const s2 = childOf(projection.input, "s2");
-            expect([s2?.collapse, s2?.sizing, s2?.minimumSize?.height]).toEqual([undefined, "weight", OPTIONS.headHeight]);
-            expect(layout.sizes.s1?.height).toBe(OPTIONS.headHeight);
-            expect(layout.sizes.s2?.height).toBe((layout.sizes.side?.height ?? 0) - OPTIONS.headHeight - 1);
+            expect([s2?.collapse, s2?.sizing, s2?.minimumSize?.height]).toEqual([undefined, "weight", HEAD]);
+            expect(layout.sizes.s1?.height).toBe(HEAD);
+            expect(layout.sizes.s2?.height).toBe((layout.sizes.side?.height ?? 0) - HEAD - 1);
             expect(layout.issues).toEqual([]);
 
             const one = solve(regions({s1: {container: "A", collapsed: true}}), EXTENT);
@@ -548,7 +549,7 @@ describe("带容器的区域", () => {
             });
             const {projection, layout} = solve(doc, EXTENT, {regionStrip: (region) => (region === "sidebar" ? null : {height: 32, mergeSole: true})});
             expect([...projection.fillers]).toEqual(["a2"]);
-            expect(layout.sizes.a2?.height).toBe((layout.sizes["aux:sections"]?.height ?? 0) - OPTIONS.headHeight - 1);
+            expect(layout.sizes.a2?.height).toBe((layout.sizes["aux:sections"]?.height ?? 0) - HEAD - 1);
             expect(layout.issues).toEqual([]);
         });
     });
@@ -610,7 +611,7 @@ describe("带容器的区域", () => {
             expect(sole.layout.sizes.a1?.height).toBe(EXTENT.height - 22 - 32);
             const both = strip(aux({a1: {container: "X"}, a2: {container: "X"}}));
             expect(both.projection.strips).toEqual([{region: "auxiliarybar", leaf: "strip:auxiliarybar", merged: null}]);
-            expect(childOf(both.projection.input, "a1")?.collapse).toMatchObject({collapsed: false, collapsedSize: OPTIONS.headHeight});
+            expect(childOf(both.projection.input, "a1")?.collapse).toMatchObject({collapsed: false, collapsedSize: HEAD});
         });
 
         it("隐藏、拖到零时照样包着、并不并不变，入口条跟着整个区域为零；放不下收走一节时按文档数，剩下那一节不并", () => {

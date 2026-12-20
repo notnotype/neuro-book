@@ -7,4 +7,14 @@
  */
 :root {
     --workbench-fold-inset: 15px;
+    /* 侧轨按钮与标题栏搜索框的三档叠色（docs/specs/ui/workbench-shell.md 输出 50）：文字色的透明度，落在哪种底上都看得出，不用强调色。 */
+    --workbench-wash-hover: color-mix(in srgb, var(--text-main) 6%, transparent);
+    --workbench-wash-selected: color-mix(in srgb, var(--text-main) 10%, transparent);
+    --workbench-wash-pressed: color-mix(in srgb, var(--text-main) 16%, transparent);
+}
+
+:root[data-nb-appearance="dark"] {
+    --workbench-wash-hover: color-mix(in srgb, var(--text-main) 7%, transparent);
+    --workbench-wash-selected: color-mix(in srgb, var(--text-main) 12%, transparent);
+    --workbench-wash-pressed: color-mix(in srgb, var(--text-main) 18%, transparent);
 }

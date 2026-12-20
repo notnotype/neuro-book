@@ -4,6 +4,14 @@
         "connecting": "正在连接服务端",
         "opening": "正在打开"
     },
+    "entryBlocked": {
+        "missing-service": "需要的服务 {{key}} 没有提供",
+        "location-mismatch": "需要的服务 {{key}} 不在这个位置提供",
+        "provider-blocked": "提供 {{key}} 的插件受阻",
+        "provider-failed": "提供 {{key}} 的插件激活失败",
+        "dependency-cycle": "依赖成环（{{key}}）",
+        "version-mismatch": "{{key}} 的版本不在要求的范围里"
+    },
     "failure": {
         "starting": {
             "title": "正在连接服务端…"
@@ -46,7 +54,8 @@
             "copy": "复制正文",
             "copied": "已复制",
             "textLabel": "{{path}} 未保存的正文"
-        }
+        },
+        "detail": "详情"
     },
     "desktopFrame": {
         "controls": "窗口",

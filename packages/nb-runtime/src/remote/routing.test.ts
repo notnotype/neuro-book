@@ -1335,7 +1335,7 @@ describe("Spec plugin-channel WebSocket 传输第 6 条：路由停止", () => {
         expect(link.frames).toEqual([{type: "reject", reason: "stopping", message: expect.any(String)}]);
 
         const fromBrowser = t.remote(t.browser1).use(echo);
-        expect(await fromBrowser.at("server").whoami({})).toMatchObject({ok: false, code: "unavailable", detail: "服务端正在停止"});
+        expect(await fromBrowser.at("server").whoami({})).toMatchObject({ok: false, code: "unavailable", detail: expect.any(String)});
         expect(await fromBrowser.at({client: "browser-2"}).whoami({})).toMatchObject({ok: false, code: "unavailable"});
         expect(await fromBrowser.at("server").events.ticks.subscribe({topic: "a"}, () => undefined)).toMatchObject({ok: false, code: "unavailable"});
         expect(t.probes.hub.consumers).toEqual([]);

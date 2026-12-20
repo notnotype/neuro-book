@@ -356,7 +356,7 @@ export class RemoteNodeImpl implements RemoteNode {
                 onSubscribe: (frame, channel, signal) => void this.handleSubscribe(frame, channel, signal),
                 onRelease: (frame) => this.handleRelease(frame),
                 onInvalidFrame: () => this.#record("invalid-frame", null, null),
-                onClose: () => resolve({ok: false, reason: "disconnected", message: "链路在握手完成前关闭"}),
+                onClose: () => resolve({ok: false, reason: "disconnected", message: "The link closed before the handshake finished"}),
             },
             this.#clock,
         );
@@ -414,10 +414,10 @@ export class RemoteNodeImpl implements RemoteNode {
             return binding !== null && binding.id === this.#binding.id && binding.generation === this.#binding.generation ? null : PROJECT_GONE;
         }
         if (this.#bindRequest === null) {
-            return binding === null ? null : {ok: false, reason: "role", message: "没有请求绑定，服务端却回复了绑定"};
+            return binding === null ? null : {ok: false, reason: "role", message: "The server replied with a binding that was not requested"};
         }
         if (binding === null) {
-            return {ok: false, reason: "project-unavailable", message: "服务端没有回复绑定"};
+            return {ok: false, reason: "project-unavailable", message: "The server did not reply with a binding"};
         }
         this.#binding = binding;
         this.#instance = Object.freeze({...this.#instance, project: {id: binding.id, generation: binding.generation}});
@@ -444,7 +444,7 @@ export class RemoteNodeImpl implements RemoteNode {
 
     /** 没有上游时远程调用与订阅的结果。 */
     #offline(): {readonly ok: false; readonly code: "unavailable"; readonly detail: string} {
-        return {ok: false, code: "unavailable", detail: this.#terminal === null ? "本实例没有连到服务端" : `${this.#terminal.message}`};
+        return {ok: false, code: "unavailable", detail: this.#terminal === null ? "This instance is not connected to the server" : this.#terminal.message};
     }
 
     access(caller: RemoteCallerContext): RemoteAccess {
@@ -1163,8 +1163,8 @@ export class RemoteNodeImpl implements RemoteNode {
     }
 }
 
-const SERVER_RESTARTED: Extract<RemoteConnectResult, {ok: false}> = Object.freeze({ok: false, reason: "server-restarted", message: "服务端已换进程，本实例需要重新启动"});
-const PROJECT_GONE: Extract<RemoteConnectResult, {ok: false}> = Object.freeze({ok: false, reason: "project-gone", message: "绑定的项目代次已结束，本实例需要重新启动"});
+const SERVER_RESTARTED: Extract<RemoteConnectResult, {ok: false}> = Object.freeze({ok: false, reason: "server-restarted", message: "The server process was replaced; this instance has to start over"});
+const PROJECT_GONE: Extract<RemoteConnectResult, {ok: false}> = Object.freeze({ok: false, reason: "project-gone", message: "The bound project generation has ended; this instance has to start over"});
 
 /** 内核自带的实例查询，由服务端路由直接回答。 */
 export const INSTANCES_CONTRACT = "runtime/instances";

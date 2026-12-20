@@ -16,6 +16,7 @@ import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 
 import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
+import {closeShownTab} from "./support/tabs";
 
 const paragraphs = (count: number): string => `${Array.from({length: count}, (_, index) => `第 ${String(index + 1)} 段。山路上没有别的行人。`).join("\n\n")}\n`;
 const lines = (count: number): string => `${Array.from({length: count}, (_, index) => `第 ${String(index + 1)} 行`).join("\n")}\n`;
@@ -67,7 +68,7 @@ async function open(page: Page): Promise<void> {
         if (await folder.getAttribute("aria-expanded", {timeout: 3000}) !== "true") await folder.click({timeout: 3000});
         await expect(item(page, "project://notes/long.md")).toBeVisible({timeout: 1000});
     }).toPass();
-    for (let guard = 0; guard < 10 && await page.locator("[data-editor-tab-close]").count() > 0; guard += 1) await page.locator("[data-editor-tab-close]").first().click();
+    for (let guard = 0; guard < 10 && await page.locator("[data-editor-tab-close]").count() > 0; guard += 1) await closeShownTab(page);
 }
 
 /** 关闭按钮在标签按钮之外，按标签 id 对上。 */

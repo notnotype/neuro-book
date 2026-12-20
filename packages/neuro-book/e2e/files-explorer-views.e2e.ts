@@ -21,7 +21,7 @@ import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 
 import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
-import {collapseAllButton, EXPLORER_VIEWS, expandRow, expandSection, explorerRow, rootsOf, sectionTitle, selectedIn, viewHead, viewRoot, viewTree} from "./support/explorer";
+import {collapseAllButton, EXPLORER_VIEWS, expandRow, expandSection, explorerRow, rootsOf, sectionTitle, selectedIn, viewHead, viewRoot, viewTree, widenSidebar} from "./support/explorer";
 import type {ExplorerView} from "./support/explorer";
 import {sessionsEmpty} from "./support/sessions-view";
 
@@ -110,9 +110,33 @@ test("打开作品：侧栏“项目”从上到下是文件、会话、Agent �
     await enterIdeMode(page);
     await ready(page);
     await expectDefaultSections(page);
-    // 缺省侧栏宽度下文件视图的五个标题动作都画得出，没有哪个收进“⋯”。
-    await expect(viewHead(page, "files").locator("[data-title-action]")).toHaveCount(5);
-    await expect(viewHead(page, "files").locator("[data-title-actions-more]")).toHaveCount(0);
+});
+
+for (const {view, order} of [
+    {view: "files", order: ["新建文件", "全部收起", "新建文件夹", "刷新", "显示清单文件"]},
+    {view: "sessions", order: ["新对话", "查看全部会话", "全部收起", "显示会话日志"]},
+] as const) test(`${EXPLORER_VIEWS[view].title}视图的标题动作：缺省宽度下放不下的收进“⋯”，键盘打得开，露出的与收着的合起来一个不少；露出来的是“${order[0]}”与“${order[1]}”；拉宽后都画得出`, async ({page}) => {
+    await open(page);
+    const head = viewHead(page, view);
+    const shown = (): Promise<(string | null)[]> => head.locator("[data-title-action]").evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
+    const more = head.getByRole("button", {name: "更多操作"});
+    await expect(more).toBeVisible();
+    const outside = await shown();
+    expect(outside).toEqual(order.slice(0, 2));
+
+    await more.focus();
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("menu");
+    await expect(menu).toBeVisible();
+    const inside = await menu.locator('[role^="menuitem"]').evaluateAll((entries) => entries.map((entry) => (entry.textContent ?? "").trim()));
+    expect([...outside, ...inside]).toEqual(order);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(more).toBeFocused();
+
+    await widenSidebar(page);
+    expect(await shown()).toEqual(order);
+    await expect(more).toHaveCount(0);
 });
 
 test("每个视图只列自己的根：名字是中文（项目根是作品目录名），每个视图只有一组、没有组间分隔；参考资料的三个根只读带锁，别的没有；会话视图没有根行", async ({page}) => {

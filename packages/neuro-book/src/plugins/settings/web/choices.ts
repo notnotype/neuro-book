@@ -19,7 +19,7 @@ import type {MaybeRefOrGetter} from "vue";
 import {isFormText} from "@notnotype/nb-form";
 import type {OptionSource} from "@notnotype/nb-form";
 import type {FormOptionSources} from "@notnotype/nb-form/vue";
-import type {ContributionDescriptor, ContributionHandle, EntryState, TriggerActivationResult} from "@notnotype/nb-runtime/plugins";
+import type {ContributionDescriptor, ContributionHandle, TriggerActivationResult} from "@notnotype/nb-runtime/plugins";
 
 import type {WindowPlugins} from "nbook/shared/host";
 
@@ -34,18 +34,13 @@ type ChoicesHandle = ContributionHandle<SettingsChoicesDeclaration, SettingsChoi
 /** 一次交付的 `source()` 结果；`problem` 是调用本身出的错。 */
 type Provided = {readonly source: MaybeRefOrGetter<unknown>; readonly problem: null} | {readonly source: null; readonly problem: string};
 
-/** 不可用的原因写本插件目录里的键（`choices.*`），表单显示时经翻译端口翻译。 */
+/** 不可用的原因写本插件目录里的键（`choices.*`），表单显示时经翻译端口翻译；诊断原文只进诊断日志。 */
 function unavailable(key: SettingsTextKey & `choices.${string}`, params: Readonly<Record<string, string>>): OptionSource {
     return {status: "unavailable", reason: settingsText(key, params)};
 }
 
 function messageOf(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
-}
-
-function entryReason(state: EntryState): string {
-    if (state.blocked !== null) return `${state.blocked.reason}: ${state.blocked.key}`;
-    return state.failure?.error?.message ?? state.failure?.reason ?? state.status;
 }
 
 /** 选项源的形状（`ui.forms` 输出 11），值只能是字符串（配置项的动态选项只用在字符串上）；不合格时给出原因。 */
@@ -135,12 +130,13 @@ export class ChoiceSourceRegistry {
         // 句柄还在表里但已不 published：入口开始停止、撤回还在排队。
         if (handle !== undefined) return unavailable("choices.stopped", {plugin: known.plugin});
         const state = known.entry === null ? null : this.#plugins?.entryState({plugin: known.plugin, entry: known.entry}) ?? null;
-        if (state?.status === "blocked" || state?.status === "failed") return unavailable("choices.unavailable", {reason: entryReason(state)});
+        // 受阻与激活失败的原文内核已经记了诊断，行上的提示只说插件没能运行。
+        if (state?.status === "blocked" || state?.status === "failed") return unavailable("choices.notRunning", {plugin: known.plugin});
         if (state?.status === "stopping" || state?.status === "closed") return unavailable("choices.stopped", {plugin: known.plugin});
         // “不能按需激活”只对这一次登记成立：入口离开“已登记未激活”（激活、停止、重新登记）之后重新核对。
         if (state?.status !== "registered") this.#notActivatable.delete(id);
         const unreachable = this.#notActivatable.get(id);
-        if (unreachable !== undefined && state?.status === "registered") return unavailable("choices.notActivatable", {reason: unreachable});
+        if (unreachable !== undefined && state?.status === "registered") return unavailable("choices.notActivatable", {});
         // 不在 computed 里改状态：触发与它引起的版本号变化放到求值之后。
         if (state?.status === "registered") queueMicrotask(() => this.#activate(id));
         return {status: "loading"};
@@ -169,7 +165,7 @@ export class ChoiceSourceRegistry {
         }
         if (problem === null) return value as OptionSource;
         this.#once(`${id}\n${String(handle.generation)}\n${problem}`, `Choice provider ${id} failed: ${problem}`);
-        return unavailable("choices.unavailable", {reason: problem});
+        return unavailable("choices.unavailable", {id});
     }
 
     #activate(id: string): void {

@@ -8,7 +8,7 @@
 import {defineComponent, h, onBeforeUnmount} from "vue";
 import type {Component, PropType} from "vue";
 
-import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
+import type {SettingsPageContext, SettingsPageWriteFailure} from "nbook/plugins/settings/web/contracts";
 import type {NotificationInput} from "nbook/plugins/workbench/shared/contracts";
 
 import {avatarUrl, presetAvatarUrl} from "../shared/contracts";
@@ -80,7 +80,7 @@ export function botsPage(component: Component, deps: BotsPageDeps): Component {
                 loadImage: loadAvatarSource,
                 presetAvatar: presetAvatarUrl,
                 ...(deps.memory === null ? {} : {memory: deps.memory}),
-                reportWriteFailure: (subject: string, failure: {readonly reason: string; readonly uncertain?: boolean}) => props.context.reportWriteFailure(subject, failure),
+                reportWriteFailure: (subject: string, failure: SettingsPageWriteFailure) => props.context.reportWriteFailure(subject, failure),
                 onOpenProfile: (key: string) => deps.openProfile(key),
             });
         },

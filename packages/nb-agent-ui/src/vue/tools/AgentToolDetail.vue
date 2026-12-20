@@ -34,7 +34,8 @@ const adapted = computed(() => adapter.value !== null || diffLines.value !== nul
 
 <template>
     <div class="agent-tool-detail" :data-tool-call-id="props.call.invocation ?? props.call.id">
-        <p v-if="props.call.error" class="agent-tool-detail__error">{{ props.call.error }}</p>
+        <p v-if="props.call.failure !== undefined" class="agent-tool-detail__error" data-tool-failure>{{ text(props.call.failure) }}</p>
+        <p v-if="props.call.error" :class="props.call.failure === undefined ? 'agent-tool-detail__error' : 'agent-tool-detail__raw'" data-tool-error>{{ props.call.error }}</p>
         <!-- 出错且没有结果时，适配内容没东西可画，附上原始参数以便看是什么参数导致的 -->
         <AgentCodeBlock
             v-if="adapted && props.call.error && !props.call.result"
@@ -87,6 +88,13 @@ const adapted = computed(() => adapter.value !== null || diffLines.value !== nul
 
 .agent-tool-detail__error {
     color: var(--status-danger);
+    font-size: var(--text-xs);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.agent-tool-detail__raw {
+    color: var(--text-secondary);
     font-size: var(--text-xs);
     white-space: pre-wrap;
     overflow-wrap: anywhere;

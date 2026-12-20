@@ -13,6 +13,8 @@ import {Type} from "typebox";
 import type {Static, TLiteral, TSchema, TUnion} from "typebox";
 import {Compile} from "typebox/compile";
 
+import {because, type NestedProblem} from "../contract/problems";
+
 export const DATASET_SCHEMA = "neurobook.memory.v9";
 
 export const ENTITY_KINDS = ["person", "persona", "group", "place", "item", "concept", "task", "other"] as const;
@@ -280,10 +282,10 @@ export function featuresOf(features?: Partial<BookFeatures>): BookFeatures {
  * 数据集与开关冲突的那一项：关掉了某类，却带着这类记录。导入时据此拒绝（docs/specs/story/queries.md 的 `book.import`），
  * 书里就一定没有关掉的那类记录，查询不用逐个判断开关。
  */
-export function featureConflict(dataset: Dataset): string | null {
+export function featureConflict(dataset: Dataset): NestedProblem | null {
     const features = featuresOf(dataset.book.features);
-    if (!features.ledger && dataset.ledger.length) return `book.features.ledger 是 false，却有 ${dataset.ledger.length} 条数值记录`;
-    if (!features.secrets && dataset.secrets.length) return `book.features.secrets 是 false，却有 ${dataset.secrets.length} 个秘密`;
+    if (!features.ledger && dataset.ledger.length) return because("ledger-off-with-records", {count: dataset.ledger.length});
+    if (!features.secrets && dataset.secrets.length) return because("secrets-off-with-records", {count: dataset.secrets.length});
     return null;
 }
 

@@ -11,6 +11,12 @@ import {ref} from "vue";
 import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
 import type {ViewLocation} from "@notnotype/nb-plugin-sdk/workbench";
 
+import {provideText} from "nbook/shared/testing/text-port";
+import {createHostTextEngine} from "nbook/web/host/text-engine";
+
+import enUS from "../locales/en-US.json";
+import zhCN from "../locales/zh-CN.json";
+import {plugin} from "../shared/contracts";
 import type {FocusSource, Today} from "../shared/contracts";
 import FocusPanel from "./FocusPanel.vue";
 import {createFocusStore} from "./focus-store";
@@ -44,7 +50,7 @@ function memorySource(clock: ManualClock) {
         subscribe: async (listener, options) => {
             if (refuseNext) {
                 refuseNext = false;
-                return {ok: false, code: "unavailable"};
+                return {ok: false, code: "unavailable", detail: "server entry failed to activate"};
             }
             push = listener;
             onEnd = options.onEnd;
@@ -69,11 +75,13 @@ async function panel(prepare?: (memory: ReturnType<typeof memorySource>) => void
     const memory = memorySource(clock);
     prepare?.(memory);
     const store = createFocusStore(memory.source, clock);
-    const wrapper = mount(FocusPanel, {props: {context: {id: "example.focus.panel", generation: 1, visible: ref(true), location: ref<ViewLocation>("sidebar")}, store}, attachTo: document.body});
+    const engine = createHostTextEngine({locale: "zh-CN", strict: true});
+    engine.register(plugin.id, {"zh-CN": zhCN, "en-US": enUS}, "zh-CN");
+    const wrapper = mount(FocusPanel, {global: {provide: provideText(engine.port)}, props: {context: {id: "example.focus.panel", generation: 1, visible: ref(true), location: ref<ViewLocation>("sidebar")}, store}, attachTo: document.body});
     mounted.push(wrapper);
     await store.connect();
     await flushPromises();
-    return {wrapper, clock, memory};
+    return {wrapper, clock, memory, engine};
 }
 
 const announcement = (wrapper: Awaited<ReturnType<typeof panel>>["wrapper"]) => wrapper.get("[data-focus-announcement]");
@@ -145,10 +153,16 @@ describe("FocusPanel", () => {
         expect(announcement(wrapper).text()).toBe("完成了一次专注");
     });
 
-    it("订阅失败：不停在“正在读取…”，给出原因与“重新同步”，点了之后显示今天的数据", async () => {
-        const {wrapper} = await panel((memory) => memory.failSubscribe());
+    it("订阅失败：不停在“正在读取…”，按码给出原因与“重新同步”，原文只在“详情”里，切换语言跟着换；重新同步后显示今天的数据", async () => {
+        const {wrapper, engine} = await panel((memory) => memory.failSubscribe());
         expect(wrapper.text()).not.toContain("正在读取");
-        expect(wrapper.get("[role=alert]").text()).toContain("unavailable");
+        expect(wrapper.get("[role=alert]").text()).toBe(zhCN.errors.unavailable);
+        engine.setLocale("en-US");
+        await flushPromises();
+        expect(wrapper.get("[role=alert]").text()).toBe(enUS.errors.unavailable);
+        expect(wrapper.text()).not.toContain("server entry failed to activate");
+        await click(wrapper, "[data-focus-problem-detail] button");
+        expect(wrapper.get("[data-focus-problem-detail]").text()).toContain("server entry failed to activate");
         await click(wrapper, "[data-focus-resync]");
         expect(wrapper.get("[data-focus-today]").text()).toBe("今天完成 0 次，共 0 分钟");
         expect(wrapper.find("[role=alert]").exists()).toBe(false);
@@ -160,7 +174,7 @@ describe("FocusPanel", () => {
         memory.end("provider-stopped");
         await flushPromises();
         expect(wrapper.get("[data-focus-today]").text()).toBe("今天完成 0 次，共 0 分钟");
-        expect(wrapper.get("[role=alert]").text()).toContain("provider-stopped");
+        expect(wrapper.get("[role=alert]").text()).toBe(zhCN.errors["sync-ended"]);
         // 断开期间别处开始了一次。
         await memory.source.start();
         await click(wrapper, "[data-focus-resync]");

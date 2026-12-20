@@ -35,7 +35,7 @@ const title = computed(() => (props.tier === null ? "" : `${props.tier} 级（${
                     <span class="tier-badge" :data-tier="props.tier">{{ props.tier }}</span>{{ props.tier }} 级
                     <Badge v-if="props.flag" size="sm" variant="soft" tone="neutral" class="ml-1.5 font-normal">{{ FLAG_WORDS[props.flag] }}</Badge>
                 </div>
-                <p v-if="explained.error.value" class="verdict text-[var(--status-danger)]">依据没取到：{{ explained.error.value.message }}</p>
+                <p v-if="explained.error.value" class="verdict text-[var(--status-danger)]">依据没取到：{{ explained.error.value.text }}</p>
                 <p v-else-if="!explained.data.value" class="verdict text-[var(--text-secondary)]">正在取依据……</p>
                 <template v-else>
                     <p class="verdict">{{ verdict }}</p>

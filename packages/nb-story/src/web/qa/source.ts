@@ -18,7 +18,7 @@
 import type {MessageView} from "@notnotype/nb-agent-ui";
 
 import {QA_FIRST_TURN_RUNNING, QA_FIRST_TURN_UNSAVED, type QaRecordView, type QaRunView, type ViewerResult} from "../../contract/contract";
-import {StoryCallError, type StoryClient, type SubscriptionEnd} from "../host/client";
+import {callErrorText, StoryCallError, type StoryClient, type SubscriptionEnd} from "../host/client";
 import {messagesFromRecord} from "./record-messages";
 import {createQaTranscript, type QaTranscript} from "./turn-transcripts";
 import {composeMessages, createMessageCache, type MessageCache, type TurnInfo} from "./turns";
@@ -26,6 +26,7 @@ import {composeMessages, createMessageCache, type MessageCache, type TurnInfo} f
 export interface QaSourceState {
     readonly phase: "loading" | "ready" | "failed";
     /** `phase` 为 failed 时：读对话失败的码与说明（例如对话被删了）。 */
+    /** `message` 是给用户的文字。 */
     readonly error: {readonly code: string; readonly message: string} | null;
     readonly record: QaRecordView | null;
     /** 服务里这个对话运行中或刚结束的一轮。 */
@@ -223,7 +224,7 @@ export function createQaSource(options: QaSourceOptions): QaSource {
                 return;
             }
             const code = error instanceof StoryCallError ? error.code : "internal";
-            state = {...LOADING, phase: "failed", error: {code, message: error instanceof Error ? error.message : String(error)}};
+            state = {...LOADING, phase: "failed", error: {code, message: callErrorText(error)}};
             emit();
             return;
         }

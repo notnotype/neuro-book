@@ -190,32 +190,22 @@ function snap(dpr: number): (() => void) | null {
     const rect = element.getBoundingClientRect();
     const box = horizontal ? rect.width : rect.height;
     const origin = horizontal ? rect.x : rect.y;
-    const center = origin + box / 2;
     /**
-     * 1 CSS px 的线盒在 dpr 1.25 上会被抗锯齿摊成两条更淡的线，横竖看起来就不一致，
-     * 所以两层装饰各自按自己的性质对到设备像素网格：
-     * - 3px 装饰带看**中心**：中心落在设备像素上、两侧对称，视觉重心才压在接缝上；
-     * - 1px 静止接缝看**近端边**：这条线只有边缘落在设备像素边界上才是实的（dpr 1、2 都成立），
-     *   按中心对齐反而会把它自己摊成两条半透明的线。
-     * 缩放容器里 rect 是视口 px，位移要换回本地 CSS px，才能和 `sashBandBox` 的坐标系
+     * 两层装饰都把**近端边**对到设备像素上：边不在设备像素边界上的线会发虚，或者被浏览器整条挪到一侧。
+     * 不按中心对齐：装饰带 3px、接缝 1px 都是奇数，dpr 1 时中心落在整像素上，两边就都在半个像素上，线偏离接缝。
+     * 两层用同一条规则，整数 dpr 下装饰带总是接缝两侧各多 1px。
+     * 缩放容器里 rect 是视口 px，对齐后要换回本地 CSS px，才能和 `sashBandBox` 的坐标系
      * （接缝与前后面板同尺度）对上。
      */
     const scale = Number.isFinite(box) && box > 0 && Number.isFinite(sashPx) && sashPx > 0 ? box / sashPx : 1;
-    const snappedCenter = Math.round(center * dpr) / dpr;
-    const band = sashBandBox({
-        sashPx,
-        beforePx: props.beforePx,
-        afterPx: props.afterPx,
-        alignmentDeltaPx: (snappedCenter - center) / scale,
-    });
+    const alignStart = (startPx: number): number => (Math.round((origin + startPx * scale) * dpr) / dpr - origin) / scale;
+    const band = sashBandBox({sashPx, beforePx: props.beforePx, afterPx: props.afterPx, alignStart});
     /**
      * 接缝只认自己的盒：它标记的是边界本身，前后面板收起与否都不该把它推开，
      * 不套用装饰带的相邻面板扩展范围；设备像素对齐最多偏移半个设备像素。
      * 接缝盒没测到就不写——宁可不画，也不画一条位置不确定的线。
      */
-    const seamStartPx = Number.isFinite(box) && box > 0
-        ? (Math.round((center - SEAM_THICKNESS_PX * scale / 2) * dpr) / dpr - origin) / scale
-        : null;
+    const seamStartPx = Number.isFinite(box) && box > 0 ? alignStart((sashPx - SEAM_THICKNESS_PX) / 2) : null;
     const line = lineEl;
     const seam = seamEl;
     const lineSize = line !== null && band !== null ? readLineSize(line) : Number.NaN;
@@ -236,8 +226,8 @@ function readLineSize(target: HTMLElement): number {
 }
 
 /**
- * 线芯：主题经 `--nb-layout-sash-line-size` 把线画得比装饰带细（例如 1px 加发光）。装饰带按中心对齐设备像素，细线在里面居中
- * 会摊成两条半透明的线，所以细线芯对齐静止接缝（近端边落在设备像素上，奇数宽都是实的），再夹进装饰带，不越出去
+ * 线芯：主题经 `--nb-layout-sash-line-size` 把线画得比装饰带细（例如 1px 加发光）。细线在装饰带里居中时，边不一定落在
+ * 设备像素上，所以细线芯对齐静止接缝（近端边落在设备像素上，奇数宽都是实的），再夹进装饰带，不越出去
  * 被祖先裁掉。不比装饰带细时清掉变量，线芯铺满装饰带，就是原来的样子。
  */
 function writeLineCore(target: HTMLElement, band: SashBandBox, seamStartPx: number | null, size: number): void {
@@ -353,11 +343,18 @@ onBeforeUnmount(() => {
 
 .nb-splitter__sash--vertical {
     width: 100%;
-    cursor: row-resize;
 }
 
 .nb-splitter__sash--horizontal {
     height: 100%;
+}
+
+/* 拖不动的线（停用、两侧都挪不动、0 宽接缝）不写光标，沿用宿主的：缩放光标只说明“这里能拖”。 */
+.nb-splitter__sash--vertical:not([aria-disabled="true"]) {
+    cursor: row-resize;
+}
+
+.nb-splitter__sash--horizontal:not([aria-disabled="true"]) {
     cursor: col-resize;
 }
 

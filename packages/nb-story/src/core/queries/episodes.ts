@@ -2,6 +2,7 @@
  * 情节、主线与本章变化：`episodes.list`、`arcs.list`、`chapter.digest`（docs/specs/story/queries.md 输出 13）。
  */
 
+import {problem} from "../../contract/problems";
 import type {StoryParams, StoryResult} from "../../contract/contract";
 import {StoryError} from "../errors";
 import {firstRef, matches, nodeRef, participants, refs, type QueryContext} from "./context";
@@ -59,8 +60,8 @@ export function arcsList(ctx: QueryContext): StoryResult<"arcs.list"> {
 export function chapterDigest(ctx: QueryContext, params: StoryParams<"chapter.digest">): StoryResult<"chapter.digest"> {
     const {view, grouping, index} = ctx;
     const source = index.chapters.get(params.chapter);
-    if (!source) throw new StoryError("position_out_of_range", `没有第 ${params.chapter} 章`);
-    if (params.chapter > view.at.chapter) throw new StoryError("beyond_position", `第 ${params.chapter} 章在阅读位置之后`);
+    if (!source) throw new StoryError(problem("chapter-missing", {chapter: params.chapter}));
+    if (params.chapter > view.at.chapter) throw new StoryError(problem("chapter-beyond-position", {chapter: params.chapter}));
     const inChapter = (at: {chapter: number}) => at.chapter === params.chapter;
     const progressed: StoryResult<"chapter.digest">["questions"]["progressed"] = [];
     for (const question of view.questions) {

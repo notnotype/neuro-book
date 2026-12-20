@@ -56,7 +56,7 @@
 - `answers record`：写一份代录的答复（`submittedBy.kind: "agent-transcribed"`）；`--set`、`--comment` 的题号不合格式、或同一道题给了两次时报 `usage`。`answers --since` 不是答复 id 的写法时报 `usage`。`answers ack`：写一份确认，并把 `--include` 列出的记录（相对主工作区根，只收 `.agents/works/` 下的普通文件；目录与被 `.gitignore` 忽略的文件在写任何东西之前报 `usage`）放进同一个提交。`--through` 填读答复时输出里的 `cursor`：只确认 id 不大于它的未确认答复（同一个 `answers/` 目录里 id 在锁内单调生成，不大于游标就是会话读之前已落位），比它新的留着、给 `newer_answers_unacked`。不给 `--through` 时确认锁内看到的全部未确认答复，其中可能有会话没读过的，给 `ack_without_through`。要确认的答复为空时不写，给 `already_acked`，`--include` 的文件也不提交；但有上次提交失败的残留时照样把残留与 `--include` 的文件一起补交（见下文“提交失败后的补救”）。
 - 这些写入都要求：Work README 与 Task README 已提交到 `master`（否则 `work_not_committed`、`task_not_committed`）；Task 的来源是 `master`（判定同 `task status`：来自分支的 Work 里，只在 `master` 上的 Task 或经 nbdev 领号的 Task 可以写，否则 `branch_maintained_record`）。发布、答复、确认都不改 Task README 的 `updated`。
 - 写完之后续期调用者在这个 Task 上的租约，再把“谁写的”记进运行时的 provenance（见 [文件格式](file-formats.md#provenance)）；入库的文件里没有会话。
-- 写进记录的文字（标题、目标、说明、备注、文字答复）拒绝 C0 控制字符（允许制表符）；换行只在正文类字段里允许，标题必须是一行。标题报 `invalid_title`，其余报 `invalid_text`（`details.field`）。面板的写接口用同一份规则。
+- 写进记录的文字（标题、目标、说明、备注、文字答复）拒绝 C0 控制字符（允许制表符）；换行只在正文类字段里允许，标题必须是一行。标题报 `invalid_title`，其余报 `invalid_text`（`details.field`；`details.reason` 是原因的码：`multiple_lines` 或 `control_char`）。面板的写接口用同一份规则。
 - 每次写事务在 `git add` 之前重读本次写入的每个文件：与写入的内容不同（别的进程在落位之后又改了它）就不提交，报 `changed_after_write`（`details.writtenPaths`），文件留在工作区；提交里混进了不是这次写的内容时给 `commit_included_foreign_changes`。
 
 ### 开发服务、worktree、查找与截图（t14）

@@ -156,14 +156,14 @@ describe("SettingsWindow", () => {
     it("写入失败：发通知，控件回到层里的实际值；结果未知另有提示", async () => {
         const {host, notices} = await scene("write-failed");
         expect(selected(themeSetting.key)).toBe("macOS");
-        segment(themeSetting.key, "NeuroBook").click();
+        segment(themeSetting.key, "米黄").click();
         await flushPromises();
-        expect(notices.map(shown)).toEqual([{tone: "warning", title: t("model.notSavedTitle"), message: t("model.notSaved", {title: "主题", reason: t("writeFailure.writeFailed", {detail: "场景让写入失败"})})}]);
+        expect(notices.map(shown)).toEqual([{tone: "warning", title: t("model.notSavedTitle"), message: t("model.notSaved", {title: "主题", reason: t("writeFailure.write-failed")})}]);
         expect(selected(themeSetting.key)).toBe("macOS");
         host.user.failWrites("unknown-outcome");
-        segment(themeSetting.key, "NeuroBook").click();
+        segment(themeSetting.key, "米黄").click();
         await flushPromises();
-        expect(shown(notices[1])).toEqual({tone: "warning", title: t("model.unknownTitle"), message: t("model.notSaved", {title: "主题", reason: t("writeFailure.unknownOutcome")})});
+        expect(shown(notices[1])).toEqual({tone: "warning", title: t("model.unknownTitle"), message: t("model.notSaved", {title: "主题", reason: t("writeFailure.unknown-outcome")})});
     });
 
     it("层文件无效：标题区右侧的警告是按钮，悬停提示写原因、修复前的后果与路径，控件停用；层连不上是不能点的文字；恢复后警告消失", async () => {
@@ -293,7 +293,7 @@ describe("SettingsWindow", () => {
 
         await scene("choices-unavailable");
         expect(row().querySelector("[data-settings-row-reason]")?.getAttribute("data-tone")).toBe("muted");
-        expect(describedText(control())).toContain("无法加载选项：模板库读不到：权限不足");
+        expect(describedText(control())).toContain(t("choices.notRunning", {plugin: "example.notes"}));
         expect(row().querySelector("[data-settings-row-reasons]")).toBeNull();
         expect(control().hasAttribute("disabled")).toBe(true);
     });
@@ -428,10 +428,14 @@ describe("page 页面的寿命（输出 6）", () => {
         created.window.openWindow({section: "x.page.main"});
         render(created.window);
         await flushPromises();
-        expect(one("[data-settings-page-state='entry-failed']").textContent).toContain("读不到片段库");
+        one("[data-settings-page-state='entry-failed'] [data-failure-detail-toggle]").click();
+        await flushPromises();
+        expect(one("[data-settings-page-state='entry-failed'] [data-failure-detail-text]").textContent).toBe("读不到片段库");
         one("[data-settings-page-retry-entry]").click();
         await flushPromises();
-        expect(one("[data-settings-page-state='render-failed']").textContent).toContain("页面出错了");
+        one("[data-settings-page-state='render-failed'] [data-failure-detail-toggle]").click();
+        await flushPromises();
+        expect(one("[data-settings-page-state='render-failed'] [data-failure-detail-text]").textContent).toContain("页面出错了");
         crash = false;
         one("[data-settings-page-retry-render]").click();
         await flushPromises();

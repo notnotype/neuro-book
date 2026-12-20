@@ -21,7 +21,8 @@ type Props = {view: Omit<OnboardingView, "message">; error: string | null; accou
  * 场景 id 是 `english` 或以 `-english` 结尾的用英文界面。
  */
 const THEMES = [
-    {id: "nbook", name: "NeuroBook", thumbnails: THEME_THUMBNAILS.nbook ?? null},
+    {id: "nbook", name: "米黄", thumbnails: THEME_THUMBNAILS.nbook ?? null},
+    {id: "xiang", name: "缃黄", thumbnails: THEME_THUMBNAILS.xiang ?? null},
     {id: "macos", name: "macOS", thumbnails: THEME_THUMBNAILS.macos ?? null},
     {id: "eye-green", name: "护眼绿", thumbnails: THEME_THUMBNAILS["eye-green"] ?? null},
     {id: "eye-sepia", name: "护眼米黄", thumbnails: THEME_THUMBNAILS["eye-sepia"] ?? null},

@@ -21,6 +21,8 @@ import type {HostLocale} from "nbook/shared/host-locales";
 import {defineSetting, SETTINGS_FAILURES, SETTINGS_POINT} from "nbook/shared/settings";
 import type {SettingDefinition, SettingLayer, SettingsFailure, SettingsService} from "nbook/shared/settings";
 
+import {settingsFailureRef} from "nbook/shared/settings-failure-text";
+import {LAYER_TEXT_PROBLEMS} from "./layer-text-problems";
 import type {WrittenSettingsSectionDeclaration} from "./sections";
 import {settingsText} from "./text";
 
@@ -121,20 +123,22 @@ export function displayLocale(settings: SettingsService): DisplayLocale {
 
 const RevisionSchema = Type.Object({boot: Type.String(), seq: Type.Integer({minimum: 0})}, {additionalProperties: false});
 const ProblemSchema = Type.Object({key: Type.String(), reason: Type.Union([Type.Literal("invalid-value"), Type.Literal("layer-not-allowed")])}, {additionalProperties: false});
+/** 设置文件不合格的原因：码与重复的键名。 */
+const TextProblemSchema = Type.Object({code: Type.Enum(LAYER_TEXT_PROBLEMS), key: Type.Optional(Type.String())}, {additionalProperties: false});
 const ValuesSchema = Type.Record(Type.String(), Type.Unknown());
 const PositionSchema = Type.Object({line: Type.Integer({minimum: 1}), column: Type.Integer({minimum: 1})}, {additionalProperties: false});
 
 /**
- * `path`：这一层文件的绝对路径，拥有者不发时缺省（configuration.md 输出 23）；`reason`、`position`：无效时不含位置的原因与
- * 出错处，没有语法位置的无效（读不出文件）缺省（输出 5）。都只加可选字段，合同版本不变。
+ * `path`：这一层文件的绝对路径，拥有者不发时缺省（configuration.md 输出 23）；`problem`、`position`：无效时的原因（码与参数）与
+ * 出错处，没有语法位置的无效（读不出文件）缺省（输出 5）。
  */
 export const LayerSnapshotSchema = Type.Union([
     Type.Object({status: Type.Literal("ok"), revision: RevisionSchema, values: ValuesSchema, problems: Type.Array(ProblemSchema), path: Type.Optional(Type.String())}, {additionalProperties: false}),
-    Type.Object({status: Type.Literal("invalid"), revision: RevisionSchema, values: ValuesSchema, problems: Type.Array(ProblemSchema), detail: Type.String(), reason: Type.Optional(Type.String()), position: Type.Optional(PositionSchema), path: Type.Optional(Type.String())}, {additionalProperties: false}),
+    Type.Object({status: Type.Literal("invalid"), revision: RevisionSchema, values: ValuesSchema, problems: Type.Array(ProblemSchema), detail: Type.String(), problem: Type.Optional(TextProblemSchema), position: Type.Optional(PositionSchema), path: Type.Optional(Type.String())}, {additionalProperties: false}),
 ]);
 
-/** `position`：`invalid-text` 时文本里出错的地方。 */
-const SettingsFailedDetail = Type.Object({code: Type.Enum(SETTINGS_FAILURES), detail: Type.String(), position: Type.Optional(PositionSchema)}, {additionalProperties: false});
+/** `problem`、`position`：`invalid-text` 时的原因与文本里出错的地方。 */
+const SettingsFailedDetail = Type.Object({code: Type.Enum(SETTINGS_FAILURES), detail: Type.String(), problem: Type.Optional(TextProblemSchema), position: Type.Optional(PositionSchema)}, {additionalProperties: false});
 const Written = Type.Object({snapshot: LayerSnapshotSchema}, {additionalProperties: false});
 /** 设置文件的全文；`revision` 是原始文本的摘要，文件不存在时 `exists` 为假、`text` 为空串。 */
 const TextRead = Type.Object({text: Type.String(), revision: Type.String(), exists: Type.Boolean()}, {additionalProperties: false});
@@ -173,10 +177,10 @@ const events = {
     text: {filter: NoFilter, payload: Type.Object({revision: Type.String()}, {additionalProperties: false})},
 } as const;
 
-/** 版本 2 加了 `readText`、`writeText` 与 `text` 事件（两份合同一起升）。 */
-export const userSettingsContract = defineRemoteService({id: "nbook.settings/user", version: 2, provider: "server", callers: ["browser", "tui", "project"], methods, events});
+/** 版本 2 加了 `readText`、`writeText` 与 `text` 事件；版本 3 把设置文件不合格的原因从句子换成码（两份合同一起升）。 */
+export const userSettingsContract = defineRemoteService({id: "nbook.settings/user", version: 3, provider: "server", callers: ["browser", "tui", "project"], methods, events});
 
-export const projectSettingsContract = defineRemoteService({id: "nbook.settings/project", version: 2, provider: "project", callers: ["browser", "tui"], methods, events});
+export const projectSettingsContract = defineRemoteService({id: "nbook.settings/project", version: 3, provider: "project", callers: ["browser", "tui"], methods, events});
 
 export type SettingsContract = typeof userSettingsContract | typeof projectSettingsContract;
 
@@ -218,8 +222,8 @@ export async function switchSetting<T extends string>(options: {
     }
     const result = await settings.update(setting, value);
     if (result.ok) return {ok: true, value: null};
-    const reason = options.text.t(settingsText("switch.failed", {code: result.code, detail: result.detail}));
-    return {ok: false, code: COMMAND_FAILURES[result.code], reason};
+    const reason = options.text.t(settingsText("switch.failed", {reason: options.text.t(settingsFailureRef(result.code))}));
+    return {ok: false, code: COMMAND_FAILURES[result.code], reason, detail: result.detail};
 }
 
 const COMMAND_FAILURES: Record<SettingsFailure, CommandFailureCode> = {

@@ -65,8 +65,8 @@ async function editA(page: Page, typed: string): Promise<void> {
 test("标题栏 36px、状态栏 22px；四个菜单的条目由各插件贡献、逐项与约定一致，禁用项带原因，旧桌面专属项都不出现", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await open(page);
-    expect((await titlebar(page).boundingBox())?.height).toBe(36);
-    expect((await page.locator("[data-workbench-status-bar]").boundingBox())?.height).toBe(22);
+    expect((await titlebar(page).boundingBox())?.height).toBe(44);
+    expect((await page.locator("[data-workbench-status-bar]").boundingBox())?.height).toBe(28);
     await expect(titlebar(page)).toHaveAttribute("data-titlebar-level", "0");
 
     const labels: string[] = [];

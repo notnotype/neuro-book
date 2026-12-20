@@ -17,7 +17,7 @@ import {agentExternalContract, CALL_ID_PATTERN} from "nbook/plugins/agent/shared
 import {connectInstance, failureOfRoute} from "./instance";
 import {unwrap, openExternalSession} from "./external";
 import type {ExternalContext, ExternalFlags, ExternalSession} from "./external";
-import {CliFailure, createOutput} from "./output";
+import {CliFailure, createOutput, asGiven, type CliText} from "./output";
 
 type ToolItem = Extract<Awaited<ReturnType<RemoteUse<typeof agentExternalContract>["tools"]>>, {readonly ok: true}>["value"]["items"][number];
 type CallValue = Extract<Awaited<ReturnType<RemoteUse<typeof agentExternalContract>["call"]>>, {readonly ok: true}>["value"];
@@ -51,7 +51,7 @@ export async function describeTool(context: ExternalContext, flags: ExternalFlag
     try {
         const {items} = unwrap(await held.external.tools({session: held.session}), CONTRACT);
         const item = items.find((each) => each.name === name || each.id === name);
-        if (item === undefined) throw new CliFailure("not-external-tool", `没有叫 ${name} 的开放工具；运行 nbook tool list 看能调用的工具（说明里写的是列表里的名字或完整 id）`, 1, {tool: name});
+        if (item === undefined) throw new CliFailure("not-external-tool", {zh: `没有叫 ${name} 的开放工具；运行 nbook tool list 看能调用的工具（说明里写的是列表里的名字或完整 id）`, en: `No open tool is called ${name}; run nbook tool list (describe takes the listed name or the full id)`}, 1, {tool: name});
         const example = exampleArguments(item.parameters);
         const call = callExample(item.name, example, process.platform);
         const text = [
@@ -129,13 +129,13 @@ export interface CallOptions {
 const QUOTES_SWALLOWED = /^\s*\{\s*[^"'\s{}[\]:,]+\s*:/u;
 
 export async function readArguments(options: Pick<CallOptions, "json" | "argsFile">, readStdin: () => Promise<string> = () => Bun.stdin.text()): Promise<Record<string, unknown>> {
-    if (options.json !== undefined && options.argsFile !== undefined) throw new CliFailure("usage", "参数只能给一处：位置参数 JSON 或 --args-file", 2);
+    if (options.json !== undefined && options.argsFile !== undefined) throw new CliFailure("usage", {zh: "参数只能给一处：位置参数 JSON 或 --args-file", en: "Give the arguments once: as JSON or with --args-file"}, 2);
     let text = options.json ?? "";
     if (options.argsFile !== undefined) {
         try {
             text = options.argsFile === "-" ? await readStdin() : await readFile(options.argsFile, "utf8");
         } catch (error) {
-            throw new CliFailure("usage", `读不了参数文件 ${options.argsFile}：${error instanceof Error ? error.message : String(error)}`, 2);
+            throw new CliFailure("usage", {zh: `读不了参数文件 ${options.argsFile}：${error instanceof Error ? error.message : String(error)}`, en: `Cannot read the arguments file ${options.argsFile}: ${error instanceof Error ? error.message : String(error)}`}, 2);
         }
     }
     // 带 BOM 的标准输入（PowerShell 管道常见）不是用户的错。
@@ -145,10 +145,11 @@ export async function readArguments(options: Pick<CallOptions, "json" | "argsFil
     try {
         parsed = JSON.parse(text);
     } catch (error) {
-        const hint = QUOTES_SWALLOWED.test(text) ? "；看起来 PowerShell 或 cmd 吞掉了引号，改用 --args-file - 从标准输入传参数" : "";
-        throw new CliFailure("usage", `参数不是合法的 JSON（${error instanceof Error ? error.message : String(error)}）${hint}`, 2);
+        const swallowed = QUOTES_SWALLOWED.test(text);
+        const hint = swallowed ? "；看起来 PowerShell 或 cmd 吞掉了引号，改用 --args-file - 从标准输入传参数" : "";
+        throw new CliFailure("usage", {zh: `参数不是合法的 JSON（${error instanceof Error ? error.message : String(error)}）${hint}`, en: `The arguments are not valid JSON (${error instanceof Error ? error.message : String(error)})${swallowed ? "; the shell seems to have dropped the quotes, pass them on stdin with --args-file -" : ""}`}, 2);
     }
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new CliFailure("usage", "参数必须是一个 JSON 对象", 2);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new CliFailure("usage", {zh: "参数必须是一个 JSON 对象", en: "The arguments must be a JSON object"}, 2);
     return parsed as Record<string, unknown>;
 }
 
@@ -167,15 +168,15 @@ export interface ToolOutcome {
 }
 
 /** 失败时说清楚调用号：这是“先读回确认”的依据。 */
-function unknownOutcome(tool: string, callId: string, session: ExternalSession, why: string, fields: Readonly<Record<string, unknown>>): CliFailure {
-    return new CliFailure("unknown-outcome", `调用 ${tool} 没有得到确定的结果（${why}），写入可能已经发生。调用号 ${callId}：先读回确认；要再试就加 --call-id ${callId}，不会重复写入`, 1, {tool, callId, session: session.session, project: session.project, ...fields});
+function unknownOutcome(tool: string, callId: string, session: ExternalSession, why: CliText, fields: Readonly<Record<string, unknown>>): CliFailure {
+    return new CliFailure("unknown-outcome", {zh: `调用 ${tool} 没有得到确定的结果（${why.zh}），写入可能已经发生。调用号 ${callId}：先读回确认；要再试就加 --call-id ${callId}，不会重复写入`, en: `The call to ${tool} has no definite result (${why.en}); it may have written already. Call id ${callId}: read back first, retry only with --call-id ${callId}, which never writes twice`}, 1, {tool, callId, session: session.session, project: session.project, ...fields});
 }
 
 /** 发一次调用并按“调用号与重发”处理不确定的结果；成功交回工具结果（工具自己的失败也在其中），连接层与合同失败抛 `CliFailure`。 */
 export async function invokeTool(context: ExternalContext, flags: ExternalFlags, input: {readonly tool: string; readonly args: Record<string, unknown>; readonly callId?: string; readonly timeout?: number}): Promise<ToolOutcome> {
     const callId = input.callId ?? randomUUID();
-    if (!CALL_ID_PATTERN.test(callId)) throw new CliFailure("usage", "--call-id 只能用字母、数字、下划线与连字符，长度 8 到 64", 2);
-    if (input.timeout !== undefined && !(input.timeout > 0)) throw new CliFailure("usage", "--timeout 必须是大于 0 的秒数", 2);
+    if (!CALL_ID_PATTERN.test(callId)) throw new CliFailure("usage", {zh: "--call-id 只能用字母、数字、下划线与连字符，长度 8 到 64", en: "--call-id only takes letters, digits, underscores and hyphens, 8 to 64 characters"}, 2);
+    if (input.timeout !== undefined && !(input.timeout > 0)) throw new CliFailure("usage", {zh: "--timeout 必须是大于 0 的秒数", en: "--timeout takes a number of seconds greater than 0"}, 2);
     const {tool} = input;
 
     // 总的期限：覆盖第一次与重发，到点由命令行取消。
@@ -185,7 +186,7 @@ export async function invokeTool(context: ExternalContext, flags: ExternalFlags,
     try {
         const send = (use: ExternalSession["external"]) => use.call({session: held.session, callId, tool, args: input.args}, {signal: controller.signal});
         let outcome = await send(held.external);
-        const timedOut = (): CliFailure => unknownOutcome(tool, callId, held, `--timeout ${String(input.timeout)} 秒到点，命令行取消了调用，没有重发`, {timeout: input.timeout});
+        const timedOut = (): CliFailure => unknownOutcome(tool, callId, held, {zh: `--timeout ${String(input.timeout)} 秒到点，命令行取消了调用，没有重发`, en: `cancelled after --timeout ${String(input.timeout)} s, not sent again`}, {timeout: input.timeout});
         if (!outcome.ok && controller.signal.aborted) throw timedOut();
         if (!outcome.ok && retryable(outcome)) {
             context.output.hint(`链路中断，没有拿到调用 ${tool} 的结果；用同一个调用号 ${callId} 重发一次`);
@@ -198,12 +199,15 @@ export async function invokeTool(context: ExternalContext, flags: ExternalFlags,
                 held = {...held, connection};
                 again = connection.use(agentExternalContract);
             } catch (error) {
-                if (error instanceof CliFailure) throw unknownOutcome(tool, callId, held, `重连失败：${error.message}`, {reconnect: error.code});
+                if (error instanceof CliFailure) throw unknownOutcome(tool, callId, held, {zh: `重连失败：${error.text}`, en: `reconnecting failed: ${error.message}`}, {reconnect: error.code});
                 throw error;
             }
             outcome = await send(again);
             if (!outcome.ok && controller.signal.aborted) throw timedOut();
-            if (!outcome.ok && retryable(outcome)) throw unknownOutcome(tool, callId, held, `重发后仍没有结果：${failureOfRoute(outcome, CONTRACT).message}`, {});
+            if (!outcome.ok && retryable(outcome)) {
+                const again = failureOfRoute(outcome, CONTRACT);
+                throw unknownOutcome(tool, callId, held, {zh: `重发后仍没有结果：${again.text}`, en: `still no result after sending it again: ${again.message}`}, {});
+            }
         }
         const value = unwrap(outcome, CONTRACT);
         return {tool, callId, session: held.session, project: held.project, value};
@@ -228,7 +232,7 @@ export function printToolOutcome(context: ExternalContext, outcome: ToolOutcome,
     if (value.status === "error") {
         output.hint(`工具 ${tool} 失败，码 ${value.code ?? "tool-failed"}`);
         const {text: _text, ...rest} = fields;
-        throw new CliFailure(value.code ?? "tool-failed", value.text, 1, {text: value.text, ...rest});
+        throw new CliFailure(value.code ?? "tool-failed", asGiven(value.text), 1, {text: value.text, ...rest});
     }
     output.result(value.text, fields);
 }

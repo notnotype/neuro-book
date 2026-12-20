@@ -195,7 +195,7 @@ const colors = (id: "text-color" | "highlight"): ReadonlyArray<PaletteColor> => 
     <div
         ref="bar"
         class="markdown-toolbar"
-        :class="[`markdown-toolbar--${placement}`, placement === 'bottom' ? 'nb-ui-popover-surface' : '']"
+        :class="[`markdown-toolbar--${placement}`, placement === 'bottom' ? 'nb-ui-popover-surface' : 'nb-ui-expand']"
         :style="placement === 'full' ? {} : {flexBasis: `${needed}px`, width: `${needed}px`}"
         @mousedown.prevent
     >

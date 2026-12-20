@@ -51,6 +51,8 @@ export interface ExplorerSessionOptions {
     /** 第一次挂上视图时调用：打开偏好记录。 */
     readonly createStore: () => ExplorerStore;
     readonly report: (error: unknown) => void;
+    /** 预期之内的失败（名字被拒、目录列不出）的码与原文：界面上只写得下原因，原文记进诊断。`report` 只收意外的错误。 */
+    readonly recordFailure?: (message: string) => void;
 }
 
 export interface ExplorerSession {
@@ -147,6 +149,7 @@ export function createExplorerSession(options: ExplorerSessionOptions): Explorer
                 actions.saveMountedExpanded(limitBranches(limitSessions(mounted, (scheme) => sessionSchemes.has(scheme), EXPANDED_SESSIONS_LIMIT), EXPANDED_LIMIT));
             },
             report: options.report,
+            ...(options.recordFailure === undefined ? {} : {recordFailure: options.recordFailure}),
         });
     };
 

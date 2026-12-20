@@ -158,12 +158,12 @@ describe("切换界面语言", () => {
         await expect(readFile(cancelled.userFile, "utf8")).rejects.toThrow();
     });
 
-    it("配置写入失败转换为命令失败：文件当前无效为 execution-error，原因带配置的失败码", async () => {
+    it("配置写入失败转换为命令失败：文件当前无效为 execution-error，原因按配置的失败码取文字", async () => {
         const created = await world("{\"nbook.settings/locale\": ");
         const a = await window(created, "w-a", picker(() => ({kind: "cancelled"})));
         const result = await a.commands!.execute(SWITCH_LOCALE_COMMAND, {locale: "en-US"}, {source: "user"});
         expect(result).toMatchObject({ok: false, code: "execution-error"});
-        expect(result.ok ? "" : result.reason).toContain("layer-invalid");
+        expect(result.ok ? "" : result.reason).toContain(texts.t("writeFailure.layer-invalid"));
         await writeFile(created.userFile, "{}");
         await waitUntil("文件修好后可写", async () => {
             created.clock.advance(RELOAD_DELAY_MS);

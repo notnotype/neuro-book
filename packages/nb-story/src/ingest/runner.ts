@@ -14,10 +14,11 @@ import {randomUUID} from "node:crypto";
 
 import type {FileLock} from "@notnotype/nb-flock";
 
+import {problem} from "../contract/problems";
 import type {BookFeatures} from "../core/dataset";
 import {StoryError} from "../core/errors";
 import {bookIdFromTitle, isValidBookId, type Library} from "../core/library";
-import type {IngestEvent, JobOutcome} from "./job";
+import {localFailure, type IngestEvent, type JobOutcome} from "./job";
 import {chapterWaits} from "./retry-policy";
 import {applyPlan, planFromSaved, planFromText, type IngestPlan} from "./start";
 import {IngestStore, type IngestState, type Price, type RunnerKind} from "./store";
@@ -75,13 +76,13 @@ export interface StartInput {
  */
 export async function startIngest(input: StartInput): Promise<{plan: IngestPlan; runner: Runner | null}> {
     const id = input.id ?? (input.text !== undefined ? bookIdFromTitle(input.title ?? "") : undefined);
-    if (!id) throw new StoryError("invalid_params", "没有给原文，也没有给书 id");
+    if (!id) throw new StoryError(problem("ingest-without-source"));
     // 书 id 拼进锁与记录的路径：在碰任何文件之前校验（实现审查第 15 条）；书库格式不认识时什么都不写、不发请求（第 3 条）。
-    if (!isValidBookId(id)) throw new StoryError("invalid_params", `书 id 只能用小写字母、数字与短横线：${id}`);
+    if (!isValidBookId(id)) throw new StoryError(problem("book-id-invalid", {book: id}));
     await input.library.ensureWritable();
     const store = new IngestStore(input.library, id);
     const lock = await store.tryLock();
-    if (!lock) throw new StoryError("ingest_running", `书 ${id} 已有抽取任务在运行`);
+    if (!lock) throw new StoryError(problem("ingest-running", {book: id}));
     try {
         // 判定在锁里做：两个发起者不会都以为是新建。
         const plan = input.text !== undefined ? await planFromText(input.library, {text: input.text, title: input.title ?? "", id, ...(input.features ? {features: input.features} : {})}) : await planFromSaved(input.library, id, input.features);
@@ -129,7 +130,7 @@ function launch(input: StartInput, plan: IngestPlan, store: IngestStore, lock: F
         finished = true;
         if (graceTimer) clearTimeout(graceTimer);
         worker.terminate();
-        const stopReason = outcome.kind === "failed" ? {kind: "failed" as const, code: outcome.code, ...(outcome.errorKind ? {errorKind: outcome.errorKind} : {}), message: outcome.message} : outcome.kind === "stopped" ? {kind: "user" as const} : null;
+        const stopReason = outcome.kind === "failed" ? {...outcome} : outcome.kind === "stopped" ? {kind: "user" as const} : null;
         // 先记下任务结束（用时按它算），再放锁：放锁之后别人看到的进度要是完整的。
         void Promise.allSettled([runStart, store.appendActivity({kind: "run-end", run, at: new Date().toISOString()}), writeState({state: "stopped", retry: null, stopReason})]).then(results => {
             for (const result of results) if (result.status === "rejected") console.error(`写抽取记录失败：${result.reason instanceof Error ? result.reason.message : String(result.reason)}`);
@@ -152,9 +153,9 @@ function launch(input: StartInput, plan: IngestPlan, store: IngestStore, lock: F
     };
     worker.onerror = (event: ErrorEvent) => {
         event.preventDefault();
-        finish({kind: "failed", code: "model_failed", errorKind: "local", message: `抽取线程出错：${event.message}`});
+        finish(localFailure(`The ingest worker failed: ${event.message}`));
     };
-    worker.addEventListener("close", () => finish(stopRequested ? {kind: "stopped"} : {kind: "failed", code: "model_failed", errorKind: "local", message: "抽取线程意外退出"}));
+    worker.addEventListener("close", () => finish(stopRequested ? {kind: "stopped"} : localFailure("The ingest worker exited unexpectedly")));
 
     const start: WorkerStart = {type: "start", libraryRoot: input.library.root, id: plan.id, endpoint: input.endpoint, price: input.price, recall: input.recall, personaCheck: input.personaCheck, run, stop: stopBuffer,
         chapterWaitsMs: input.timing?.chapterWaitsMs ?? chapterWaits(input.autoResume ?? 3),

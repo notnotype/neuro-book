@@ -34,7 +34,7 @@ export type OpenedResult =
 export async function recordOpened(sources: LastOpenedSources, id: string): Promise<OpenedResult> {
     const listed = await sources.projects.list();
     if (!listed.ok) return {ok: false, code: "registry-invalid", detail: listed.detail};
-    if (!listed.value.some((project) => project.id === id)) return {ok: false, code: "unknown-project", detail: `没有登记 id 为 ${id} 的作品`};
+    if (!listed.value.some((project) => project.id === id)) return {ok: false, code: "unknown-project", detail: `No project is registered with id ${id}`};
     const opened = await sources.storage.open(LAST_OPENED_RECORD);
     if (!opened.ok) return {ok: false, code: "write-failed", detail: `${opened.code}: ${opened.detail}`};
     const value = {id};

@@ -18,8 +18,9 @@ import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 import {approveWrites, chatInput, endpointControl, newAgentSession, openConversationAt, sendMessage, sessionIdsIn} from "./agent-chat";
 import {enterIdeMode, PACKAGE_ROOT, startProbeServer, startProductServer, track} from "./fixtures";
 import type {ProbeServer, ProcessHandle, ProductServer} from "./fixtures";
-import {collapseAllButton, collapseSection, expandRow, expandSection, explorerRow, selectedIn, viewHead, viewRoot, viewTree} from "./support/explorer";
+import {collapseAllButton, collapseSection, expandRow, expandSection, explorerRow, selectedIn, viewHead, viewRoot, viewTree, widenSidebar} from "./support/explorer";
 import {sessionMark, setSessionLog, setSessionScope, shownSessions, WHEEL_TO_END, wheelSessions} from "./support/sessions-view";
+import {closeShownTab} from "./support/tabs";
 
 const MANIFEST = `<?xml version="1.0" encoding="UTF-8"?>
 <content>
@@ -141,6 +142,7 @@ async function open(page: Page, bound = true): Promise<void> {
     await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(tree(page)).toBeVisible();
+    await widenSidebar(page);
     // 这些用例测文件视图：收起会话分节，让文件树占满侧栏的高度（大目录、拖到空白处都靠它的高度）。
     await collapseSection(page, "sessions");
 }
@@ -190,7 +192,7 @@ async function sampleFolderMotion(page: Page, folder: string) {
     }, folder);
 }
 
-test("项目根是作品名、标题行五个动作；目录开合子项不盖相邻行，已滚动长活页夹同样成立；鼠标与键盘焦点线、减少动态（验收 18、19）", async ({page}, testInfo) => {
+test("项目根是作品名、侧栏够宽时标题行五个动作；目录开合子项不盖相邻行，已滚动长活页夹同样成立；鼠标与键盘焦点线、减少动态（验收 18、19）", async ({page}, testInfo) => {
     await page.emulateMedia({reducedMotion: "no-preference"});
     await open(page);
     // 作品没有书名：项目根显示目录原名。
@@ -623,6 +625,15 @@ async function dragOver(page: Page, from: string, to: string, offset = 0.5): Pro
     const box = await item(page, to).boundingBox();
     if (box === null) throw new Error(`${to} 不在页面上`);
     await page.mouse.move(box.x + box.width / 2, box.y + box.height * offset, {steps: 6});
+    // 起点靠近树的上下沿时，按住的那一下会让树自己滚起来，上面量的位置就旧了：离开边缘、树停下之后照现在的位置再移一次，移到不动为止。
+    await expect.poll(async () => {
+        const now = await item(page, to).boundingBox();
+        if (now === null) return Number.NaN;
+        const moved = Math.abs(now.y - box.y);
+        Object.assign(box, now);
+        if (moved > 0) await page.mouse.move(now.x + now.width / 2, now.y + now.height * offset, {steps: 2});
+        return moved;
+    }).toBe(0);
 }
 
 const order = async (): Promise<string[]> => [...(await readFile(join(projectDir, "order.content", "content.xml"), "utf8")).matchAll(/name="([^"]+)"/gu)].map((match) => match[1] as string);
@@ -767,8 +778,15 @@ test("行的样子与设置（验收 21、23、29）：中文数字排序、内�
     const focused = await paint();
     await page.locator("[data-editor-group-active]").click();
     await expect(tree(page)).not.toBeFocused();
-    // 底色与字色有过渡：等到字色与没选中的行相同，再比底色。
-    const plain = await item(page, "project://卷/第三章.md").evaluate((row) => getComputedStyle(row).color);
+    // 底色与字色有过渡：等到字色换成正文的主色，再比底色。没选中的行字色淡一档，不能拿来比。
+    const plain = await item(page, "project://卷/第三章.md").evaluate((row) => {
+        const probe = row.ownerDocument.createElement("span");
+        probe.style.color = "var(--text-main)";
+        row.append(probe);
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return color;
+    });
     await expect.poll(async () => (await paint()).color).toBe(plain);
     expect(plain).not.toBe(focused.color);
     expect((await paint()).background).not.toBe(focused.background);
@@ -778,7 +796,9 @@ test("行的样子与设置（验收 21、23、29）：中文数字排序、内�
     await page.locator('[data-panel-tab="view:nbook.explorer"]').click({button: "right"});
     const menu = page.getByRole("menu");
     await expect(menu).toBeVisible();
+    // 视图多时菜单自己滚动：先把这一项滚进来再量，滚在外面的不算被盖住。
     const covered = await menu.getByRole("menuitem").evaluateAll((items) => items.filter((entry) => {
+        entry.scrollIntoView({block: "nearest"});
         const box = entry.getBoundingClientRect();
         const top = document.elementFromPoint(box.left + 12, box.top + box.height / 2);
         return top === null || !entry.contains(top);
@@ -982,6 +1002,8 @@ test("拖到编辑组经外壳的落点登记查到，不读 data-editor-group�
 
 /** 按下资源树的一行、拖到 `to`：拖动在这一步之后进行中。 */
 async function dragRow(page: Page, address: string, to: {x: number; y: number}): Promise<void> {
+    // 用例共用的目录会越攒越长，行可能在树的可见范围之外：按坐标拖之前先滚进来，不然按中的是下面的分节标题。
+    await item(page, address).scrollIntoViewIfNeeded();
     const from = await center(page, address);
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
@@ -1073,7 +1095,7 @@ test("文件拖出树走工作台的落点（docs/specs/ui/workbench-layout.md �
     await expect(windows).toHaveCount(1);
 
     // 收拾：窗与新组不留给后面的用例。
-    for (let guard = 0; guard < 8 && await page.locator("[data-editor-tab-close]").count() > 0; guard += 1) await page.locator("[data-editor-tab-close]").first().click();
+    for (let guard = 0; guard < 8 && await page.locator("[data-editor-tab-close]").count() > 0; guard += 1) await closeShownTab(page);
     await expect(windows).toHaveCount(0);
     await filesAction(page, "collapse-all").click();
 });
@@ -1159,8 +1181,8 @@ test("边缘滚动中松手：文件落到松手时指针下的位置（docs/spe
 });
 
 test.describe("触摸（docs/specs/ui/layout-drag.md 验收 5）", () => {
-    // 另外三个视图的节头占掉文件树的高度：窗口加高，拖动的起点与终点同时在视野里。
-    test.use({hasTouch: true, viewport: {width: 1280, height: 820}});
+    // 另外三个视图的节头占掉文件树的高度，前面的用例又往 plain 里留下文件：窗口加高，拖动的起点与终点同时在视野里。
+    test.use({hasTouch: true, viewport: {width: 1280, height: 1100}});
 
     test("行上按下带 1 px 抖动，按住后拖到别的目录：不被隐式捕获的换手取消，也不让给树的滚动", async ({page}) => {
         await open(page);
@@ -1338,6 +1360,7 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         await page.goto(new URL("/?project=book", agentServer.url).href);
         await enterIdeMode(page);
         await expect(tree(page)).toBeVisible();
+        await widenSidebar(page);
     };
     /** 新建一个会话并让 Agent 往 `session://` 写一个文件，返回新会话的 id（写会话自己的目录不问，直接等回复）。 */
     const startSessionWith = async (page: Page, name: string, content: string): Promise<string> => {
@@ -1403,6 +1426,8 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         await openConversationAt(page, agentServer.url);
         // 刚打开的页面没有指定开着哪个对话，在“全部”里找前面建的会话。
         await setSessionScope(page, "all");
+        // 缺省宽度下会话视图的“全部收起”在“⋯”里。
+        await widenSidebar(page);
         const mount = `sessions://${sessionId}`;
         await expand(page, mount);
         await expand(page, "project://pad");
@@ -1472,6 +1497,8 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
 
     test("当前对话与跟随：“开着的”里是右侧面板正在看的会话并展开；“全部”里切换后新的当前会话带圆点、滚进视野、不展开；关掉“跟随当前对话”后只换列出的会话与圆点，不展开", async ({page}) => {
         await openConversationAt(page, agentServer.url);
+        // 缺省宽度下会话视图的“全部收起”在“⋯”里。
+        await widenSidebar(page);
         const first = sessionId;
         const second = await startSessionWith(page, "z.md", "# z\n");
         const mountA = `sessions://${first}`;

@@ -32,8 +32,8 @@ export function describeFailure(error: unknown): WriteFailure {
     if (error.status === 0) return {...base, message: "连接中途断开了，这次写入可能已经生效，也可能没有。不要直接再提交一次", action: "unknown", writtenPaths: []};
     if (error.code === "lock_timeout") return {...base, message: "等别的写入超时（30 秒），这次什么都没写", action: "retry", writtenPaths: []};
     if (error.code === "warming_up") return {...base, message: "面板正在启动，稍后再试", action: "retry", writtenPaths: []};
-    if (error.code === "commit_failed") return {...base, message: `已写入、没有提交：${written.join("、")}。在终端检查后手动提交这些路径`, action: "none", writtenPaths: written};
-    if (error.code === "changed_after_write") return {...base, message: `你的改动已在工作区，没有提交：写完之后、提交之前有别的进程又改了 ${written.join("、")}。在终端检查后手动提交`, action: "none", writtenPaths: written};
+    if (error.code === "commit_failed") return {...base, message: "已写入、没有提交。在终端检查后手动提交下面的路径", action: "none", writtenPaths: written};
+    if (error.code === "changed_after_write") return {...base, message: "你的改动已在工作区，没有提交：写完之后、提交之前有别的进程又改了下面的文件。在终端检查后手动提交", action: "none", writtenPaths: written};
     if (error.code === "uncommitted_changes") return {...base, message: error.message, action: "confirm_uncommitted", writtenPaths: []};
     if (error.code === "hash_mismatch") return {...base, message: "文件在你打开之后被改过", action: "show_diff", writtenPaths: []};
     if (RELOAD_CODES.has(error.code)) return {...base, message: `${error.message}（已重新载入）`, action: "reload", writtenPaths: []};
@@ -115,7 +115,7 @@ const anchorOf = (problem: ListedProblem): string | null => (typeof problem.fiel
 
 /**
  * 失败的结果。`anchored` 是这一页的表单能显示问题的字段或题号：落在其中的问题只在表单里报一次，结果里写“表单里标出了 N 处”。
- * 其余问题进 `items`，与 `message` 相同的不再列；已写入未提交的路径若 `message` 里已经写了，也不再列。
+ * 其余问题进 `items`，与 `message` 相同的不再列；已写入未提交的路径只在 `items` 里列。
  */
 export function failureNotice(title: string, failure: WriteFailure, anchored: ReadonlySet<string> = new Set()): Notice {
     const listed = Array.isArray(failure.details.problems) ? (failure.details.problems as ListedProblem[]) : [];
@@ -133,9 +133,7 @@ export function failureNotice(title: string, failure: WriteFailure, anchored: Re
         const where = typeof problem.questionId === "string" ? problem.questionId : typeof problem.field === "string" ? problem.field : null;
         items.push(where ? `${where}：${reason}` : reason);
     }
-    for (const path of failure.writtenPaths) {
-        if (!failure.message.includes(path)) items.push(`已写入、未提交：${path}`);
-    }
+    for (const path of failure.writtenPaths) items.push(`已写入、未提交：${path}`);
     const outcome: NoticeOutcome = failure.action === "unknown" ? "unknown" : failure.action === "show_diff" || failure.action === "confirm_uncommitted" || failure.action === "reload" ? "conflict" : "failure";
     return {
         outcome,

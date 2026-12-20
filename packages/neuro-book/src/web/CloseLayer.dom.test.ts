@@ -22,17 +22,19 @@ function ask() {
     const ui = createCloseUi({document, exemptRoots: () => []});
     const port = createHostTextEngine({locale: "zh-CN", strict: true}).port;
     mounted.push(mount(CloseLayer, {props: {ui}, global: {provide: {[TEXT_PORT_KEY as symbol]: port}}, attachTo: document.body}));
-    const answer = ui.prompts.ask({kind: "participant-failed", reason: "读不到未保存的文件"}, new AbortController().signal);
+    const answer = ui.prompts.ask({kind: "participant-failed", detail: "Error: cannot read drafts"}, new AbortController().signal);
     return answer;
 }
 
 const button = (name: string): HTMLButtonElement | undefined => [...document.body.querySelectorAll<HTMLButtonElement>("[data-close-prompt] button")].find((item) => item.textContent?.trim() === name);
 
 describe("CloseLayer 的询问", () => {
-    it("写出原因与两颗按钮；点“仍然关闭”答复 close", async () => {
+    it("原文收在“详情”里，给两颗按钮；点“仍然关闭”答复 close", async () => {
         const answer = ask();
         await vi.waitFor(() => expect(button("仍然关闭")).toBeDefined());
-        expect(document.body.querySelector("[data-close-reason]")?.textContent).toBe("读不到未保存的文件");
+        expect(document.body.querySelector("[data-close-prompt]")?.textContent).not.toContain("cannot read drafts");
+        document.body.querySelector<HTMLButtonElement>("[data-close-detail] button")?.click();
+        await vi.waitFor(() => expect(document.body.querySelector("[data-close-reason]")?.textContent).toBe("Error: cannot read drafts"));
         button("仍然关闭")?.click();
         await expect(answer).resolves.toBe("close");
     });

@@ -1,6 +1,7 @@
 import type {DefaultTreeAdapterMap} from "parse5";
 import {cssReferences, scriptImports, srcsetUrls, type TextReference} from "./references.js";
-import {controlCharProblem} from "./text-rules.js";
+import {problemText} from "./problem-text.js";
+import {controlCharProblem, type TextProblem} from "./text-rules.js";
 
 /**
  * 提问：题的定义、页面里的提问标记（`data-nbdev-*`）与答复取值的校验。格式见 docs/file-formats.md 的“提问标记”。
@@ -77,7 +78,23 @@ export const MARKUP = {
     skip: "data-nbdev-skip",
 } as const;
 
-export type DefinitionProblem = {code: string; message: string};
+/** 题的定义不合规之处；说明由调用方经 `problemText` 取。 */
+export type DefinitionProblem =
+    | {code: "invalid_question_id"; params: {id: string}}
+    | {code: "invalid_question_type"; params: {type: string; allowed: readonly string[]}}
+    | {code: "label_missing"}
+    | {code: "label_too_long"; params: {max: number}}
+    | {code: "options_missing" | "options_not_allowed"; params: {type: string}}
+    | {code: "invalid_option_value" | "duplicate_option" | "option_label_missing" | "invalid_recommend"; params: {value: string}}
+    | {code: "duplicate_option_label"; params: {label: string}}
+    | {code: "option_label_too_long"; params: {value: string; max: number}};
+
+/** 答复取值不合规的原因；说明由调用方经 `problemText` 取。 */
+export type AnswerProblem =
+    | {code: "not_an_option"; params: {allowed: readonly string[]}}
+    | {code: "nothing_selected" | "duplicate_selection" | "text_missing" | "not_boolean"}
+    | {code: "text_too_long"; params: {max: number}}
+    | TextProblem;
 
 function isQuestionType(value: unknown): value is QuestionType {
     return typeof value === "string" && (QUESTION_TYPES as readonly string[]).includes(value);
@@ -86,49 +103,49 @@ function isQuestionType(value: unknown): value is QuestionType {
 /** 校验一道题的定义（页面标记与 `nbdev ask` 共用）；返回全部问题，空数组表示合规。 */
 export function validateQuestionDefinition(definition: {id: string; type: string; label: string; options: readonly QuestionOption[]; recommend: readonly string[]}): DefinitionProblem[] {
     const problems: DefinitionProblem[] = [];
-    const add = (code: string, message: string) => problems.push({code, message});
-    if (!QUESTION_ID_PATTERN.test(definition.id)) add("invalid_question_id", `题号只能用小写字母、数字与连字符，以字母或数字开头，最长 63 个字符：${definition.id}`);
-    if (!isQuestionType(definition.type)) add("invalid_question_type", `题的类型只能是 ${QUESTION_TYPES.join("、")}：${definition.type}`);
-    if (definition.label === "") add("label_missing", "题没有题目：写 data-nbdev-label，或在范围里放一个标题");
-    else if (definition.label.length > MAX_LABEL_LENGTH) add("label_too_long", `题目超过 ${MAX_LABEL_LENGTH} 字，写一个简短的 data-nbdev-label`);
+    if (!QUESTION_ID_PATTERN.test(definition.id)) problems.push({code: "invalid_question_id", params: {id: definition.id}});
+    if (!isQuestionType(definition.type)) problems.push({code: "invalid_question_type", params: {type: definition.type, allowed: QUESTION_TYPES}});
+    if (definition.label === "") problems.push({code: "label_missing"});
+    else if (definition.label.length > MAX_LABEL_LENGTH) problems.push({code: "label_too_long", params: {max: MAX_LABEL_LENGTH}});
     const choice = definition.type === "single" || definition.type === "multi";
-    if (choice && definition.options.length < 2) add("options_missing", `${definition.type} 题至少要两个选项`);
-    if (!choice && definition.options.length > 0) add("options_not_allowed", `${definition.type} 题不能有选项`);
+    if (choice && definition.options.length < 2) problems.push({code: "options_missing", params: {type: definition.type}});
+    if (!choice && definition.options.length > 0) problems.push({code: "options_not_allowed", params: {type: definition.type}});
     const seen = new Set<string>();
     const labels = new Set<string>();
     for (const option of definition.options) {
-        if (!QUESTION_ID_PATTERN.test(option.value)) add("invalid_option_value", `选项值只能用小写字母、数字与连字符：${option.value}`);
-        if (seen.has(option.value)) add("duplicate_option", `选项值重复：${option.value}`);
+        if (!QUESTION_ID_PATTERN.test(option.value)) problems.push({code: "invalid_option_value", params: {value: option.value}});
+        if (seen.has(option.value)) problems.push({code: "duplicate_option", params: {value: option.value}});
         // 同名的选项在面板上分不清；选项名取自选项里的文字时，常常两个都取到“打开”这样的按钮字。
-        else if (option.label !== "" && labels.has(option.label)) add("duplicate_option_label", `选项名重复：${option.label}；给选项写不同的 data-nbdev-label，按钮加 data-nbdev-skip`);
+        else if (option.label !== "" && labels.has(option.label)) problems.push({code: "duplicate_option_label", params: {label: option.label}});
         seen.add(option.value);
         labels.add(option.label);
-        if (option.label === "") add("option_label_missing", `选项 ${option.value} 没有名称`);
-        else if (option.label.length > MAX_OPTION_LABEL_LENGTH) add("option_label_too_long", `选项 ${option.value} 的名称超过 ${MAX_OPTION_LABEL_LENGTH} 字，给它写 data-nbdev-label`);
+        if (option.label === "") problems.push({code: "option_label_missing", params: {value: option.value}});
+        else if (option.label.length > MAX_OPTION_LABEL_LENGTH) problems.push({code: "option_label_too_long", params: {value: option.value, max: MAX_OPTION_LABEL_LENGTH}});
     }
     for (const value of definition.recommend) {
-        if (!choice || !seen.has(value)) add("invalid_recommend", `推荐的选项不在选项里：${value}`);
+        if (!choice || !seen.has(value)) problems.push({code: "invalid_recommend", params: {value}});
     }
     return problems;
 }
 
 /** 校验一个答复取值；合法返回 null，否则返回原因。单选与多选始终允许内置 `BUILTIN_OTHER_VALUE`，`confirm` 的取值是布尔值。 */
-export function validateAnswerValue(question: Pick<QuestionDefinition, "type" | "options">, value: unknown): string | null {
+export function validateAnswerValue(question: Pick<QuestionDefinition, "type" | "options">, value: unknown): AnswerProblem | null {
     const allowed = new Set(question.options.map((option) => option.value));
+    const notAnOption = {code: "not_an_option", params: {allowed: [...allowed, BUILTIN_OTHER_VALUE]}} as const;
     const choiceOk = (entry: unknown): entry is string => typeof entry === "string" && (allowed.has(entry) || entry === BUILTIN_OTHER_VALUE);
     switch (question.type) {
     case "single":
-        return choiceOk(value) ? null : `只能是选项之一：${[...allowed, BUILTIN_OTHER_VALUE].join("、")}`;
+        return choiceOk(value) ? null : notAnOption;
     case "multi":
-        if (!Array.isArray(value) || value.length === 0) return "要选至少一个选项";
-        if (new Set(value).size !== value.length) return "选项重复";
-        return value.every(choiceOk) ? null : `只能从选项里选：${[...allowed, BUILTIN_OTHER_VALUE].join("、")}`;
+        if (!Array.isArray(value) || value.length === 0) return {code: "nothing_selected"};
+        if (new Set(value).size !== value.length) return {code: "duplicate_selection"};
+        return value.every(choiceOk) ? null : notAnOption;
     case "text":
-        if (typeof value !== "string" || value.trim() === "") return "要填非空的文字";
-        if (value.length > MAX_TEXT_ANSWER_LENGTH) return `文字超过 ${MAX_TEXT_ANSWER_LENGTH} 字`;
+        if (typeof value !== "string" || value.trim() === "") return {code: "text_missing"};
+        if (value.length > MAX_TEXT_ANSWER_LENGTH) return {code: "text_too_long", params: {max: MAX_TEXT_ANSWER_LENGTH}};
         return controlCharProblem(value, true);
     case "confirm":
-        return typeof value === "boolean" ? null : "只能是 true 或 false";
+        return typeof value === "boolean" ? null : {code: "not_boolean"};
     }
 }
 
@@ -310,7 +327,7 @@ export async function parseQuestionMarkup(html: string, page: string): Promise<P
         const recommend = (attribute(element, MARKUP.recommend) ?? "").split(",").map((value) => value.trim()).filter((value) => value !== "");
         if (seenIds.has(id)) problem(element, id, "duplicate_question", `题号重复：${id}`);
         seenIds.add(id);
-        for (const entry of validateQuestionDefinition({id, type, label, options, recommend})) problem(element, id, entry.code, `题 ${id}：${entry.message}`);
+        for (const entry of validateQuestionDefinition({id, type, label, options, recommend})) problem(element, id, entry.code, `题 ${id}：${problemText(entry)}`);
         if (isQuestionType(type)) {
             result.questions.push({id, type, label, options, required: hasAttribute(element, MARKUP.required), recommend, page, line: element.sourceCodeLocation?.startLine ?? null});
         }
