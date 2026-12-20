@@ -275,7 +275,8 @@ describe("Spec workbench.files-explorer 验收 2、4：内容文件夹的动作�
         select(controller, "project://plain/sub");
         expect(await controller.convert()).toEqual({ok: true});
         expect((await lstat(join(at.scene.project, "plain", "sub.content"))).isDirectory()).toBe(true);
-        await until(at, "转换后的目录被选中", () => controller.selection.value.focus === "project://plain/sub.content");
+        // 选择在改名事件到时就跟到新地址，行要等父目录重列才出现；动作按行上的对象冻结，等行出现再做下一步。
+        await until(at, "转换后的目录出现并被选中", () => controller.selection.value.focus === "project://plain/sub.content" && controller.rows.value.some((row) => row.id === "project://plain/sub.content"));
         expect(await controller.convert()).toEqual({ok: true});
         expect((await lstat(join(at.scene.project, "plain", "sub"))).isDirectory()).toBe(true);
         expect(filesWrites(at.tap.requests).map((request) => (request.input as {expected?: string}).expected)).toEqual([expect.any(String), expect.any(String)]);

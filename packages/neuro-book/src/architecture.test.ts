@@ -58,6 +58,11 @@ function sourceFiles(directory: string): string[] {
     });
 }
 
+/** 一个目录自己的源码文件，不进下级。 */
+const sourceFilesIn = (directory: string): string[] => readdirSync(directory, {withFileTypes: true}).filter((entry) => entry.isFile() && /\.(ts|vue)$/u.test(entry.name) && !entry.name.endsWith(".test.ts")).map((entry) => join(directory, entry.name));
+
+const directoriesIn = (directory: string): string[] => readdirSync(directory, {withFileTypes: true}).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+
 function importsOf(file: string): ImportUse[] {
     const at = relative(SRC, file);
     return sourceImports(file, readFileSync(file, "utf8")).map(({specifier, typeOnly, dynamic}) => ({file: at, specifier, typeOnly, ...(dynamic ? {dynamic} : {})}));
@@ -261,8 +266,23 @@ describe("通用插件管理的边界", () => {
 });
 
 describe("包内依赖方向", () => {
-    it("前后端、共用代码与插件之间只按目录约定引用", () => {
-        expect(violationsOf([...sourceFiles(SRC), ...sourceFiles(EXAMPLE_PLUGINS)].flatMap(importsOf))).toEqual([]);
+    // 规则逐条导入判定、不跨文件，按目录分开跑结论一样。全部源码合成一条要解析两千多个文件，冷启动就要约 4 秒，机器一忙就超过
+    // 单条用例的上限；分开以后每条只解析自己那一片，失败时也直接看到是哪个目录。目录名现读，新增的目录自动在内。
+    const PLUGINS = join(SRC, "plugins");
+    const areas: ReadonlyArray<readonly [string, () => string[]]> = [
+        ["src 下的单个文件", () => sourceFilesIn(SRC)],
+        ...directoriesIn(SRC).filter((name) => name !== "plugins" && name !== "testing").map((name): readonly [string, () => string[]] => [name, () => sourceFiles(join(SRC, name))]),
+        ["plugins 下的单个文件", () => sourceFilesIn(PLUGINS)],
+        ...directoriesIn(PLUGINS).map((name): readonly [string, () => string[]] => [`plugins/${name}`, () => sourceFiles(join(PLUGINS, name))]),
+        ["示例插件", () => sourceFiles(EXAMPLE_PLUGINS)],
+    ];
+
+    it.each(areas)("前后端、共用代码与插件之间只按目录约定引用：%s", (_name, files) => {
+        expect(violationsOf(files().flatMap(importsOf))).toEqual([]);
+    });
+
+    it("分开的几片合起来就是全部源码", () => {
+        expect(areas.flatMap(([, files]) => files()).sort()).toEqual([...sourceFiles(SRC), ...sourceFiles(EXAMPLE_PLUGINS)].sort());
     });
 
     it("装配运行实例一律经 src/application.ts：内核的 createApplication 只在那里导入（漏传平台档案时内置插件的贡献会被拒）", () => {

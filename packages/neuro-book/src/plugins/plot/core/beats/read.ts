@@ -224,7 +224,7 @@ export function beatLabels(view: CanonReadView, beat: StoryChange): ResolvedLabe
     return out;
 }
 
-/** 拍的卡片色条颜色：第一个没隐藏的解析后标签的调色板格名；没有或不认识时返回 null（中性色；输出 21）。 */
+/** 拍的标签圆点颜色：第一个没隐藏的解析后标签的调色板格名；没有或不认识时返回 null（中性色；输出 21）。 */
 export function beatCardColor(view: CanonReadView, beat: StoryChange): PaletteColor | null {
     const visible = beatLabels(view, beat).find((label) => !label.data.hidden);
     return visible?.paletteColor ?? null;

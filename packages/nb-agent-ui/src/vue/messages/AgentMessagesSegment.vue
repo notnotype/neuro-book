@@ -268,7 +268,8 @@ watch(() => props.targets, () => {
  * 起点在点击处理里量（发请求之前）：等 `expanded` 变了再量，同一次更新里外壳已经翻了状态、底段已经藏了。经命令或别处发起的展开收起没有起点，直接换。
  * 宿主拒了请求（窗口太窄）时 `expanded` 不变：`tooNarrow` 变真就清掉记下的起点；没走到那一步的（请求失败、被撤回）过了 ORIGIN_TTL 毫秒不认，
  * 免得下一次别处发起的展开用上很久以前的位置。
- * 动画进行中根上写 `data-messages-moving`（e2e 的可观察信号）；减少动态效果时时长令牌是 0，不做动画，也不写这个属性。
+ * 动画进行中根上写 `data-messages-moving`（e2e 的可观察信号）。减少动态效果时没有位移，只剩离场那一半原地淡出（`--motion-fast` 不归零，
+ * nb-ui 的 design-language“减弱动效是把位移换成淡入淡出”），不算在动，不写这个属性。
  */
 const ORIGIN_TTL = 1000;
 type Mover = "toggle" | "bot" | "sessions";
@@ -354,8 +355,9 @@ watch(() => props.expanded, (expanded) => {
 /**
  * 离场的那一半（展开时窄列上的项、收起时的列表）淡出时按离场那一刻的位置绝对定位，不占位：进场的那一半照常排在最终位置。
  * 横向锚在不动的那条边上，同列表的贴边：右轨朝左长、右缘不动，按 `right` 锚；画在自己的位置上（浮动窗朝右长）按 `left` 锚。
- * 写 `data-messages-leaving`，焦点交接按它认（见上面的 watch）。
+ * 写 `data-messages-leaving`，焦点交接按它认（见上面的 watch）。有位移的过渡里淡出也算在动；离场中途偏好可能变，所以记下算过的那几个，离完只减它们。
  */
+const countedLeaves = new Set<Element>();
 function holdInPlace(element: Element): void {
     if (!(element instanceof HTMLElement)) return;
     const parent = element.offsetParent instanceof HTMLElement ? element.offsetParent : null;
@@ -366,10 +368,12 @@ function holdInPlace(element: Element): void {
     element.style.width = `${String(element.offsetWidth)}px`;
     element.style.height = `${String(element.offsetHeight)}px`;
     element.setAttribute("data-messages-leaving", "");
-    if (motionMs("--motion-fast") > 0) moving.value += 1;
+    if (motionMs("--motion-layout") <= 0) return;
+    countedLeaves.add(element);
+    moving.value += 1;
 }
 function leaveDone(element: Element): void {
-    if (element instanceof HTMLElement && element.hasAttribute("data-messages-leaving") && motionMs("--motion-fast") > 0) moving.value = Math.max(0, moving.value - 1);
+    if (countedLeaves.delete(element)) moving.value -= 1;
 }
 onBeforeUnmount(cancelMoves);
 

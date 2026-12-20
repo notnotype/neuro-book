@@ -36,7 +36,18 @@ export interface ProcessHandle {
     waitFor(pattern: RegExp): Promise<RegExpExecArray>;
 }
 
+/**
+ * 还活着的被测进程。正常由各用例自己停；测试进程退出时这里还有的就发 SIGTERM，不留在机器上占内存：启动函数等就绪超时时
+ * 抛错，调用方拿不到句柄；收尾里前一步抛了错，后面的停止也走不到。Playwright 在用例失败后换一个测试进程，所以不会拖到整轮结束。
+ */
+const running = new Set<ChildProcessWithoutNullStreams>();
+process.on("exit", () => {
+    for (const child of running) child.kill("SIGTERM");
+});
+
 export function track(child: ChildProcessWithoutNullStreams): ProcessHandle {
+    running.add(child);
+    child.on("exit", () => running.delete(child));
     let output = "";
     child.stdout.on("data", (chunk: Buffer) => {
         output += chunk.toString("utf8");

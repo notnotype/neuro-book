@@ -201,8 +201,14 @@ describe("模型来源（service.md“模型来源”）", () => {
 
 describe("协议检测（输出 21）", () => {
     it("地址框里改了地址直接点检测：先写地址再检测、焦点留在按钮上；四行结果，当前的“正在用”，点“用这个”后跟着换；之后换了密钥整块置灰、不能再采纳；换服务商时结果不留", async () => {
-        // 写入要过一会儿才生效：页面不等写完就检测时，检测读到的是旧地址。
-        const {store} = await render({slowWrites: true});
+        // 写入要过一会儿才生效：页面不等写完就检测时，检测读到的是旧地址。检测的结果扣到看完“正在检测”再放：不扣的话，
+        // 整批跑时一次重绘就比写入那 20 毫秒长，还没断言检测已经完了。
+        const held = Promise.withResolvers<undefined>();
+        const {store} = await render({slowWrites: true}, (remote) => ({...remote, detectApi: async (...input) => {
+            const result = await remote.detectApi(...input);
+            await held.promise;
+            return result;
+        }}));
         const relay = "https://relay.example.com/v1";
         const url = query<HTMLInputElement>("[data-url-input] input, input[data-url-input]");
         await type(url, relay);
@@ -216,6 +222,7 @@ describe("协议检测（输出 21）", () => {
         expect(document.activeElement).toBe(start);
         expect(start.hasAttribute("data-api-detect-cancel")).toBe(true);
         expect(start.textContent).toContain("取消协议检测");
+        held.resolve(undefined);
         await waitUntil("结果出来", () => document.querySelectorAll("[data-api-detect-row]").length === 4, {timeoutMs: 10_000});
         expect(query("[data-api-detect-announce]").textContent).toBe("检测完成：2 种协议能用");
         // 检测读到的是新地址：草稿先写进去了。

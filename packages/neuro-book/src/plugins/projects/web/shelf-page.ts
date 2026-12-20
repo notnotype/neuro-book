@@ -16,8 +16,8 @@ import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 import type {Text, TextParams} from "@notnotype/nb-ui/text";
 import type {TextPort} from "@notnotype/nb-ui/text-port";
 
+import {LAUNCH_SCENE_PARAM} from "nbook/plugins/workbench/shared/contracts";
 import type {NotificationHandle, Notifications} from "nbook/plugins/workbench/shared/contracts";
-import {LAUNCH_SCENE_PARAM} from "nbook/plugins/workbench/shared/scenes";
 import type {WindowNavigation} from "nbook/shared/host";
 import type {SettingsService} from "nbook/shared/settings";
 import {settingsFailureRef} from "nbook/shared/settings-failure-text";

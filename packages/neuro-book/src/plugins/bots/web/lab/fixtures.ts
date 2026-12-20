@@ -114,7 +114,8 @@ export const fixtures: LabFixture[] = [
         component: "BotAvatar",
         scenes: [
             {id: "image", label: "有图", input: {props: {src: sampleAvatar(SAMPLE_BOTS[0]!), name: "星璃", size: 72}}},
-            {id: "initial", label: "取不到图：首字", input: {props: {src: "/api/nbook.bots/avatar/none", name: "星璃", size: 72}}},
+            // 地址本身就解不出图：走组件的加载失败分支，又不向开发服务发一个必然 404 的请求（Lab 的遍历用例把控制台错误算问题）。
+            {id: "initial", label: "取不到图：首字", input: {props: {src: "data:image/png;base64,", name: "星璃", size: 72}}},
             {id: "small", label: "左列里的 18px", input: {props: {src: null, name: "诺娃", size: 18}}},
         ],
         load: async () => createSubjectFixture<typeof BotAvatar>((await import("nbook/plugins/bots/web/components/BotAvatar.vue")).default),

@@ -103,6 +103,7 @@ export const formFixtures: LabFixture[] = [
             {id: "inline", label: "像正文：悬停显淡底，聚焦才是字段", input: {props: {variant: "inline", placeholder: "场景标题"}, model: {modelValue: "深夜对质"}}},
             {id: "inline-invalid", label: "像正文、出错：平时也描红边", input: {props: {variant: "inline", invalid: true, placeholder: "场景标题"}, model: {modelValue: ""}}},
         ],
+        frame: "w-full px-4",
         subject: nbUiSubject("Input"),
     }),
     defineSubjectFixture<typeof DateInput>({
@@ -159,6 +160,7 @@ export const formFixtures: LabFixture[] = [
             {id: "autosize-min", label: "autosize 带框：至少 4 行，随内容长到 10 行，可拖高", input: {props: {autosize: true, minRows: 4, maxRows: 10}, model: {modelValue: "客厅只开了一盏灶台灯，星瑾把蒙着灰的旧魔偶轻轻摆在两人中间，没先发火。"}}},
             {id: "inline", label: "像正文：一句话随内容长高，聚焦才是字段", input: {props: {variant: "inline", autosize: true, rows: 1, placeholder: "一句话"}, model: {modelValue: "旧魔偶停摆后，星瑾把白车、晚饭与旧部下的疑点摊上餐桌，逼哥哥说出真相。"}}},
         ],
+        frame: "w-full px-4",
         subject: nbUiSubject("Textarea"),
     }),
     defineSubjectFixture<typeof Select>({

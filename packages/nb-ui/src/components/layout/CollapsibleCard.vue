@@ -61,7 +61,7 @@ const statusIcon = computed(() => {
                 @click="collapsible && emit('update:expanded', !props.expanded)"
             >
                 <span v-if="props.icon !== undefined" :class="[props.icon, 'nb-collapsible-card__icon']" aria-hidden="true" />
-                <span class="nb-collapsible-card__title">{{ props.title }}</span>
+                <span class="nb-collapsible-card__title" :title="props.title">{{ props.title }}</span>
                 <span v-if="props.subtitle" class="nb-collapsible-card__subtitle">{{ props.subtitle }}</span>
                 <Spinner v-if="props.status === 'running'" size="sm" v-bind="props.runningLabel === undefined ? {} : {label: props.runningLabel}" class="nb-collapsible-card__spinner" />
                 <span v-else-if="statusIcon" :class="[statusIcon, 'nb-collapsible-card__status']" aria-hidden="true" />
@@ -123,8 +123,13 @@ button.nb-collapsible-card__trigger:hover {
     color: var(--text-muted);
 }
 
+/* 摘要没有基准宽度、先收完；还放不下时标题才截断，不把状态与箭头挤出卡片。 */
 .nb-collapsible-card__title {
-    flex-shrink: 0;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-weight: var(--weight-medium);
 }
 

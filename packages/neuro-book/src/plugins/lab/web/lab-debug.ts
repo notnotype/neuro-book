@@ -6,7 +6,7 @@
  */
 import type {LabClippedFocus, LabDebugApi, LabOverflowOffender, LabSmallTarget, LabStageMeasure} from "../shared/debug-api";
 
-import {ringSelectors} from "./focus-rules";
+import {outlineDrawnInside, ringSelectors} from "./focus-rules";
 import type {RingSelector} from "./focus-rules";
 import {describeNode} from "./inspect";
 
@@ -150,11 +150,12 @@ function drawsRing(style: CSSStyleDeclaration): boolean {
     const outlineStyle = style.getPropertyValue("outline-style");
     const outlineWidth = style.getPropertyValue("outline-width");
     const outlineColor = style.getPropertyValue("outline-color");
+    if (outlineDrawnInside(outlineWidth, style.getPropertyValue("outline-offset"))) return false;
     return outlineStyle !== "" && outlineStyle !== "none" && outlineWidth !== "0px" && outlineWidth !== "0" && outlineColor !== "transparent";
 }
 
 /**
- * 从样式表找“聚焦后会画焦点环”的选择器：含焦点伪类且声明了外阴影或 outline 的规则，只画内阴影的不算（怎么从选择器里认出画环的元素见
+ * 从样式表找“聚焦后会画焦点环”的选择器：含焦点伪类且声明了外阴影或 outline 的规则，只画在元素里面的（内阴影、内缩的 outline）不算（怎么从选择器里认出画环的元素见
  * focus-rules.ts）。环不一定画在焦点元素自己身上（`:focus-within`、`:has(... :focus-visible)` 把环画在外框上），
  * 所以不能按“可聚焦”猜。嵌套规则按 `&` 接上父选择器。跨源样式表读不到规则，跳过。
  */

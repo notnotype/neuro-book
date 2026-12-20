@@ -77,7 +77,7 @@ function onKeydown(event: KeyboardEvent): void {
     flex-shrink: 0;
     flex-direction: column;
     gap: 2px;
-    padding: 0 var(--space-3) var(--space-2) var(--space-2);
+    padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
     overflow-y: auto;
     border-right: var(--border-w) solid var(--divider);
 }

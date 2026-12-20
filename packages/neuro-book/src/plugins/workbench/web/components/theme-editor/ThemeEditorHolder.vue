@@ -5,6 +5,7 @@ import {onScopeDispose, useTemplateRef, watch} from "vue";
 // 主题包的缺省配色来自装载整套主题包的模块，不能进首屏：这个组件只在编辑器打开时才加载。
 import {baseColors} from "nbook/ui/theme/product-themes";
 
+import {userThemeAssetUrl} from "../../themes";
 import type {ThemeEntry} from "../../themes";
 import ThemeEditor from "./ThemeEditor.vue";
 import {ThemeEditorModel} from "./theme-editor-model";
@@ -34,6 +35,7 @@ const transfer: ThemeTransfer = {
     importArchive: (archive) => model.trackAssetWork(() => importArchive(model, archive)),
     uploadScene: (blob) => model.trackAssetWork(() => uploadScene(blob)),
     uploadIcon: (blob) => model.trackAssetWork(() => uploadIcon(blob)),
+    assetUrl: userThemeAssetUrl,
     copyAssets: (entry) => model.trackAssetWork(() => copyPluginAssets(entry, (path) => props.session.assetUrl(entry, path))),
     statUnusedAssets: (keep) => sweepAssets({keep}),
     removeUnusedAssets: (keep, names) => sweepAssets({keep, names}),

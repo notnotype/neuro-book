@@ -166,6 +166,14 @@ export interface BeatTag {
     readonly hidden: boolean;
 }
 
+/** 一拍画出来的标签：按标注次序去掉隐藏的与读不到的。圆点取第一个的颜色，写名字也只写这些（plot.beats 输出 21）。 */
+export function shownTagsOf(idx: BeatIndex, tags: readonly string[]): readonly BeatTag[] {
+    return tags.flatMap((id) => {
+        const tag = idx.tagById.get(id);
+        return tag === undefined || tag.hidden ? [] : [tag];
+    });
+}
+
 export interface BeatDecisionOption {
     readonly id: string;
     readonly label: string;

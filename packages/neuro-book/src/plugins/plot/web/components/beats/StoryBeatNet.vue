@@ -159,6 +159,7 @@ import {
     sceneJoinRefusal,
     sceneUnits,
     setCrossOrder,
+    shownTagsOf,
     solveBeatTimes,
     tellingNote,
     tellingsOf,
@@ -2458,7 +2459,7 @@ const whyLabels = computed<WhyLabel[]>(() => {
 const viaLabels = computed(() => [...visibleEdges.value, ...shownLongEdges.value].filter((e) => e.via !== undefined));
 
 /**
- * 拍的标签（颜色与名字），按拍缓存到模型变了为止：平移、缩放时模板每帧重算一遍，每次给拍卡一个新数组，拍卡就跟着每帧重画。
+ * 拍画出来的标签（没隐藏的，颜色与名字），按拍缓存到模型变了为止：平移、缩放时模板每帧重算一遍，每次给拍卡一个新数组，拍卡就跟着每帧重画。
  */
 let tagCacheFor: BeatIndex | null = null;
 let tagCache = new Map<string, BeatCardTag[]>();
@@ -2469,7 +2470,7 @@ function cardTags(b: Beat): BeatCardTag[] {
     }
     let tags = tagCache.get(b.id);
     if (!tags) {
-        tags = b.tags.map((id) => idx.value.tagById.get(id)).filter((t): t is NonNullable<typeof t> => Boolean(t)).map((t) => ({id: t.id, name: t.name, hue: t.hue}));
+        tags = shownTagsOf(idx.value, b.tags).map((t) => ({id: t.id, name: t.name, hue: t.hue}));
         tagCache.set(b.id, tags);
     }
     return tags;
@@ -3546,10 +3547,11 @@ function onMoreSelect(id: string) {
     else if (id === "reorganize") reorganize();
     else if (id.startsWith("dir:")) dirChoice.value = id.slice(4) as DirectionChoice;
 }
-/** 色条的图例：这条世界线上用到的标签（按拍数）与颜色。 */
-const legendTags = computed<LegendTag[]>(() =>
-    findIndex.value.tags.map((t) => ({id: t.id, name: t.name, hue: idx.value.tagById.get(t.id)?.hue ?? "var(--border-strong)", count: t.count})).sort((a, b) => b.count - a.count),
-);
+/** 圆点的图例：这条世界线上用到的标签（按拍数）与颜色。隐藏的标签不画圆点，也不列在这里；查找里仍能按它找。 */
+const legendTags = computed<LegendTag[]>(() => {
+    const counts = new Map(findIndex.value.tags.map((t) => [t.id, t.count]));
+    return shownTagsOf(idx.value, [...counts.keys()]).map((t) => ({id: t.id, name: t.name, hue: t.hue, count: counts.get(t.id)!})).sort((a, b) => b.count - a.count);
+});
 function onLegendTag(id: string) {
     legendOpen.value = false;
     setQuery(addChip(findQuery.value, {kind: "tag", id}));
@@ -5893,7 +5895,7 @@ const problemBeatCount = computed(() => [...findIndex.value.problemsOf.entries()
             </div>
 
             <div class="bn-head-group is-end">
-                <!-- 图例与按键：色条是哪个标签、几种样子与线、记号、全部快捷键（窄顶栏里收进“更多”） -->
+                <!-- 图例与按键：圆点是哪个标签、几种样子与线、记号、全部快捷键（窄顶栏里收进“更多”） -->
                 <span v-if="!narrow" ref="legendAnchor" class="bn-legend-anchor">
                     <Button size="sm" :variant="legendOpen ? 'secondary' : 'ghost'" focus-ring="inset" icon-class="i-lucide-map" aria-label="图例与按键" title="图例与按键 (?)" :aria-expanded="legendOpen" aria-haspopup="dialog" data-bn-legend-trigger @click="toggleLegend">
                         <span class="bn-btn-text">图例</span>

@@ -123,19 +123,21 @@ test.describe("开发模式", () => {
     test("store 与 Vue 共用同一份响应式运行时：预构建的 @vue/reactivity 与 vue 导出同一个 ref", async ({page}) => {
         devTmp = await createTestTmpRoot("neuro-book-e2e", "state-dev");
         const dev = await startDevSession(join(devTmp, "state"));
+        // 从浏览器外面记请求：`performance` 的资源记录缺省只留前 250 条，开发模式一页上千个模块，要找的可能排在后面。
+        const loaded: string[] = [];
+        page.on("request", (request) => loaded.push(request.url()));
         try {
             await page.goto(dev.pageUrl);
             await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
             // 用页面实际加载的模块地址（带版本参数）取同一个模块实例；地址不同会得到另一个实例。
-            const same = await page.evaluate(async () => {
-                const loaded = performance.getEntriesByType("resource").map((entry) => entry.name);
+            const same = await page.evaluate(async (loaded) => {
                 const vue = loaded.find((name) => name.includes("/.vite/deps/vue.js"));
                 // 没进预构建时它按 node_modules 里的路径单独加载，同样要找出来比较。
                 const reactivity = loaded.find((name) => name.includes("/.vite/deps/@vue_reactivity.js") || /\/@vue\/reactivity\/.+\.js(?:\?|$)/u.test(name));
                 if (vue === undefined || reactivity === undefined) return `没有加载：${vue === undefined ? "vue" : "@vue/reactivity"}`;
                 const [vueModule, reactivityModule] = await Promise.all([import(vue), import(reactivity)]) as [{ref: unknown}, {ref: unknown}];
                 return vueModule.ref === reactivityModule.ref;
-            });
+            }, loaded);
             expect(same).toBe(true);
         } finally {
             dev.child.kill("SIGTERM");

@@ -32,6 +32,7 @@
 
 ### 修复
 
+- `CollapsibleCard` 的长标题在一行里截断，不再把卡片撑宽。
 - `Popover` 里套 `DropdownMenu`：菜单还在离场时按 Esc，关掉的是气泡，不再被正在退场的菜单吃掉。
 - `Popover` 的小尖与面板连成一块，没有接缝。
 - `Popover` 有触发器时，`label` 给的可读名字不再被触发器的文字盖掉。

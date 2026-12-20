@@ -36,7 +36,20 @@ const THEME: UserTheme = {
 /** 对比度有不合格项的一套：弱化文字太淡。 */
 const FAILING: UserTheme = {...THEME, declaration: {...THEME.declaration, light: {...THEME.declaration.light, colors: {...THEME.declaration.light.colors, "--text-muted": "#dcd2bd"}}}};
 
-/** 带图标覆盖、工作态场景和一个没发布的提供者的一套（素材文件在 Lab 里读不到：预览位置是空的，行与控件照常）。 */
+const svgUrl = (content: string): string => `data:image/svg+xml,${encodeURIComponent(content)}`;
+/** 一张 16:9 的夜景：天、月亮、两层山；取景框要有看得出位置的图才看得清。 */
+const landscape = (sky: string, hill: string, light: string): string => svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900"><rect width="1600" height="900" fill="${sky}"/><circle cx="1180" cy="230" r="90" fill="${light}"/><path d="M0 640 420 380 760 600 1120 340 1600 620V900H0Z" fill="${hill}" opacity=".55"/><path d="M0 760 360 560 820 780 1240 560 1600 740V900H0Z" fill="${hill}"/></svg>`);
+const iconSvg = (path: string): string => svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`);
+
+/** 素材文件名到图：产品里由文件服务按文件名给，Lab 没有那些文件，直接给内嵌的图。 */
+const ASSETS: Readonly<Record<string, string>> = {
+    [`${"a".repeat(64)}.webp`]: landscape("#33435c", "#16202f", "#f3e3b4"),
+    [`${"b".repeat(64)}.webp`]: landscape("#8a5a4a", "#3a2230", "#ffd9a0"),
+    [`${"c".repeat(64)}.svg`]: iconSvg("M4 4h11l5 5v11H4zM14 4v6h6"),
+    [`${"d".repeat(64)}.svg`]: iconSvg("M3 7V5h6l2 2h8v3M3 7v12h16l3-9H6l-3 9"),
+};
+
+/** 带图标覆盖、工作态场景和一个没发布的提供者的一套。 */
 const WITH_ASSETS: UserTheme = {
     ...THEME,
     declaration: {
@@ -65,6 +78,7 @@ const transfer: ThemeTransfer = {
     importArchive: async () => ({ok: false, message: {key: "importFailed", params: {reason: "Lab"}}}),
     uploadScene: async () => ({ok: false, reason: "Lab"}),
     uploadIcon: async () => ({ok: false, reason: "Lab"}),
+    assetUrl: (name) => ASSETS[name] ?? null,
     copyAssets: async (entry) => ({ok: true, declaration: entry.declaration}),
     // Lab 里能点“清理素材”看确认行与结果：统计给两个、真删都成功。
     statUnusedAssets: async () => ({ok: true, value: {removable: [{name: `${"a".repeat(64)}.webp`, bytes: 120_000}, {name: `${"b".repeat(64)}.svg`, bytes: 800}]}}),

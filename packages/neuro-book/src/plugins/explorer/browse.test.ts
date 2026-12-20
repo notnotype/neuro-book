@@ -257,6 +257,22 @@ describe("Spec workbench.files-explorer 增量刷新的依赖", () => {
         expect(controller.model.expanded.value.has("project://plain/sub2")).toBe(true);
     });
 
+    it("展开的目录改名：新目录比父目录先列出时选择与焦点仍跟随", async () => {
+        const at = await world();
+        const controller = explorer(at, {expanded: ["project://", "project://plain", "project://plain/sub"]});
+        await until(at, "plain/sub 列出", () => row(controller, "project://plain/sub/x.md") !== undefined);
+        controller.click("project://plain/sub/x.md", {toggle: false, range: false}, "row");
+        // 父目录的重列扣住：这期间它手里还是改名前的列表，画不出新目录。
+        const held = at.tap.hold((request) => request.method === "list" && (request.input as {path: string}).path === "plain");
+        expect(await at.client.rename("project://plain/sub", "sub2")).toEqual({ok: true, value: {}});
+        await until(at, "新目录列出", () => controller.model.slots.value.get("project://plain/sub2")?.listing != null);
+        await held.arrived;
+        expect(row(controller, "project://plain/sub2/x.md")).toBeUndefined();
+        held.release();
+        await until(at, "新地址的行出现", () => row(controller, "project://plain/sub2/x.md") !== undefined);
+        expect(controller.selection.value).toMatchObject({selected: ["project://plain/sub2/x.md"], focus: "project://plain/sub2/x.md"});
+    });
+
     it("揭示一个地址：展开各级祖先，列出之后选中它、焦点给它；行出现之前点了别的行，揭示作废", async () => {
         const at = await world();
         const controller = explorer(at, {expanded: ["project://"]});

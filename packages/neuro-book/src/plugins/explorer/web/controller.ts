@@ -349,14 +349,22 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
         report: options.report,
         ...(options.recordFailure === undefined ? {} : {recordFailure: options.recordFailure}),
     });
-    /** 祖先都展开、但有祖先还没有列出结果：这个地址还看不到，不等于不在了。 */
+    /**
+     * 祖先都展开、但有祖先还没有列出结果，或者手里的列表里没有通往它的那一项、正在重列：这个地址还看不到，不等于不在了。
+     * 后一种在目录改名后出现：旧父目录与新目录同时重列，新目录先回来时父目录手里还是改名前的列表。
+     */
     const pending = (id: string): boolean => {
         let unlisted = false;
+        let child = id;
         for (let ancestor = parentAddress(id); ancestor !== null; ancestor = parentAddress(ancestor)) {
             if (!model.expanded.value.has(ancestor)) return false;
-            if (model.slots.value.get(ancestor)?.listing == null) unlisted = true;
+            const directory = ancestor;
+            const wanted = child;
+            const slot = model.slots.value.get(directory);
+            if (slot?.listing == null || (slot.loading && !slot.listing.entries.some((entry) => childAddress(directory, entry.name) === wanted))) unlisted = true;
             // 直接看得见的挂载点上面没有要等的目录。
             if (model.isPinned(ancestor)) break;
+            child = ancestor;
         }
         return unlisted;
     };

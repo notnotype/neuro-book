@@ -1286,8 +1286,8 @@ test.describe("右键菜单的贡献项（docs/specs/workbench/files-explorer.md
 
         await item(page, "project://a.md").click({button: "right"});
         await expect(page.getByRole("menu")).toBeVisible();
-        // 最后一节“引用到对话”是 nbook.agent 往同一个贡献点贡献的（w00058 t02），每个贡献节前都有一条分隔线。
-        expect((await entries(page)).slice(-7)).toEqual(["删除Delete", "---", "测试右键项", "---", "测试固定参数", "---", "引用到对话"]);
+        // 后两节是内置插件往同一个贡献点贡献的：“引用到对话”来自 nbook.agent（w00058 t02），查看本章的两项来自 nbook.plot、只对 .md。每个贡献节前都有一条分隔线。
+        expect((await entries(page)).slice(-10)).toEqual(["删除Delete", "---", "测试右键项", "---", "测试固定参数", "---", "引用到对话", "---", "在章节编排中查看本章", "在因果网中查看本章"]);
         await page.getByRole("menuitem", {name: "测试右键项"}).click();
         await expect(page.getByText(`收到 ${JSON.stringify({addresses: ["project://a.md"]})}`)).toBeVisible();
 
@@ -1719,10 +1719,12 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
     });
 
     test("右键“引用到对话”（conversation.md 输出 28）：文件行的菜单里有，点了引用插进输入框、焦点在输入框里；根行没有；消息视图没有画出来时先展开它再插", async ({page}) => {
-        // 刚打开页面，对话还没带到前面：消息视图没有画着的输入框。
+        // 收起右栏：消息视图没有画着的输入框。先等它画出来过，收起才说明问题。
         await openBook(page);
         await expect(item(page, "project://a.md")).toBeVisible();
-        await expect(composer(page)).toHaveCount(0);
+        await expect(composer(page)).toBeVisible();
+        await page.locator('[data-titlebar-layout="auxiliarybar"]').click();
+        await expect(composer(page)).toBeHidden();
         // 根行没有这一项（对照：同一个菜单里有别的项，不是空菜单）。
         const rootMenu = await menuItems(page, "project://");
         expect(rootMenu.length).toBeGreaterThan(0);

@@ -86,8 +86,15 @@ const boxStyle = computed(() => {
 const measuredWidth = ref(0);
 const measuredHeight = ref(0);
 
+/**
+ * 浮层落点已经在文档里：场景内容等它为真才渲染。浮层在渲染那一刻查落点，查不到就退回 body、之后不再查；外壳等偏好读完才出现，
+ * 场景这时往往已经加载好，画布与一开始就开着的对话框会在同一次渲染里创建，遮罩就盖住整个 Lab。
+ */
+const overlayReady = ref(false);
+
 let resizeObserver: ResizeObserver | null = null;
 onMounted(() => {
+    overlayReady.value = true;
     if (boxRef.value && typeof ResizeObserver !== "undefined") {
         resizeObserver = new ResizeObserver((entries) => {
             for (const entry of entries) {
@@ -250,7 +257,7 @@ function handleKeydown(axis: ResizeAxis, event: KeyboardEvent): void {
                 :style="boxStyle"
             >
                 <div class="nb-lab-stage-content h-full w-full overflow-auto">
-                    <slot></slot>
+                    <slot v-if="overlayReady"></slot>
                 </div>
 
                 <!-- 场景里居中类浮层（对话框、抽屉、快速输入）的落点：它是尺寸容器，`fixed inset-0` 的遮罩铺满画布而不是整个窗口，

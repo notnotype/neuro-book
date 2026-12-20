@@ -35,7 +35,7 @@ type Props = {
     model: ThemeEditorModel;
     themes: ReadonlyArray<ThemeEntry>;   // “复制自…”的候选，来自主题目录
     closable?: boolean;                  // 画“关闭”按钮；缺省画
-    transfer: ThemeTransfer;             // 导出、导入、上传场景图与图标、复制插件主题素材、清理未使用素材的实现，请求由持有者发
+    transfer: ThemeTransfer;             // 导出、导入、上传场景图与图标、复制插件主题素材、清理未使用素材的实现，以及素材文件名对应的图片地址；请求由持有者发
 };
 type Emits = {close: []};
 ```
