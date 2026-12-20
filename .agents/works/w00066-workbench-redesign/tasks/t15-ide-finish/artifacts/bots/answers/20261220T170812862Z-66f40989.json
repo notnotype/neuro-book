@@ -1,0 +1,23 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t15-ide-finish",
+    "artifactId": "bots",
+    "answerId": "20261220T170812862Z-66f40989",
+    "artifactVersion": 1,
+    "contentHash": "28ff4ef9c7bd8580742a4464e9e8b36e6a9a9356158faa583615efbc2edb0190",
+    "submittedAt": "2026-12-20T17:08:07.032Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t15-bt-look": "fix",
+        "t15-bt-sess": "right",
+        "t15-bt-avatar": "keep"
+    },
+    "comments": {
+        "t15-bt-sess": "这两种应该都是可以的呀，用户是可以自由拖动的吧？默认放右边吧"
+    },
+    "note": null
+}
