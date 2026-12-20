@@ -122,6 +122,8 @@ owners:
 4. 每次启动生成一个运行标识 `runId`，经浏览器引导交给窗口（[`runtime.browser-host`](browser-host.md)）。服务端认领成功之后读重启标记、读完即删（认领不到的进程不碰它）；带 `--restarted` 时把标记里的 `runId` 作为 `restartedFrom` 交给窗口，否则为空。标记不按时间判断新旧，`writtenAt` 只用于诊断。
 5. 认领套接字上也能请求重启：请求 `{"type":"restart"}` 等同带 `force` 的重启请求，应答在第 3 条“先应答”的位置发出：通过回 `{ok: true}`，被拒回 `{ok: false, code: "restart-unavailable", reason}`；认领之后、服务端装配好之前收到时 `reason` 是 `not-ready`。认领套接字只有同一用户连得上，所以不另做来源检查；命令行的 `nbook restart`（[`runtime.cli`](cli.md) 输出 15）经它。
 
+**停止的通知（planned）：** 宿主能力 `serverStoppingKey`（服务端位置）：`onStopping(listener) → release`。停止序列第 1 步封闭接纳的同一个同步段里，每个登记的监听者调用一次；停止已经开始之后才登记的立即调用。给会长时间占着在途请求的插件用（例如等用户批准的外部调用）：据此提前结束等待，不拖满排空的上限。监听者抛错记诊断，不影响别的监听者与停止。入口停止时它的登记随之撤下。
+
 **在跑的工作：** 停止服务端会中断一些还在进行的工作（Agent 的运行、后台命令、插件的后台任务）。关掉桌面版最后一个窗口之前要能问出它们（[`runtime.browser-host`](browser-host.md) 输出 10）：
 
 - 宿主能力 `runningWorkKey`（服务端位置）：`register(reporter) → release`。登记方是插件的服务端入口；`reporter()` 同步交回此刻在跑、停止服务端会中断的工作，每项 `{text}`（文字值，[`ui/i18n`](../ui/i18n.md)；字符串原样显示，要随界面语言变就交文字引用），没有时交空列表。入口停止时它的登记随之撤下。

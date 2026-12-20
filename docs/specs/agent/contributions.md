@@ -95,7 +95,7 @@ owners:
 实现还可以带三个同步的纯函数：`approval(args, ctx) => {title, summary} | undefined`，给这个工具的审批卡标题与一句话摘要（[conversation.md](conversation.md) 输出 73；`ctx.text` 把带参数的文字翻译成当前语言，拼“新建 2 个、修改 1 个”要用）；`title(call)`，按这次调用的状态与结果给 `card`、`line` 那一行的标题，没给或返回 `undefined` 时用声明的静态 `title`；`phrase(calls)`，给折叠的过程行写一句话（[conversation.md](conversation.md) 输出 71）：收到这条链里这个工具成功的调用，被拒、出错与运行中的不给，返回 `undefined` 表示不写，想把某几次（例如没有写入的）排除在外就在收到的 `calls` 里滤掉、滤光了返回 `undefined`，写了就不再把这些调用算进“另有 N 次操作”；几个工具各登记一个贡献、写同一句时，折叠行只写一次。`card`、`line` 的 `load` 可以不给，不给时展开后画对话视图的缺省详情（原始参数与结果）；`node` 一定要给。
 `approval`、`title`、`phrase` 抛错，或返回的形状不对（`approval` 的 `title`、`summary` 不是文字，`title`、`phrase` 返回的不是文字），都当作没给：审批卡按显示名、静态标题、不写那一句，并写诊断 `tool-card-failed`。同一个贡献的同一个回调只写一次（它们每次渲染都被问，不刷屏），贡献撤回后清掉，修好重新发布再坏会再写；审批卡文字翻译失败（文字引用坏了）时同样按显示名画，同一个工具只写一次诊断。
 29. **工具声明的 `book` 标记。** `agent.tools` 的声明加可选 `book?: true`：这个工具有 `project` 参数，会话没有所属书时必须写（[`agent/permissions.md`](permissions.md) 输出 29）。只有带标记的工具受影响；标记不进日志，日志里的工具记录仍只有 id 与版本。
-30. **工具声明的 `external` 标记与声明义务。** `agent.tools` 的声明加可选 `external?: true`：声明这个工具能被外部 Agent 经命令行调用（[`agent.external`](external.md)）。只有带标记、且声明里没有 `invokes`、`foreground`、`finish`，也没有 `codeCallable: false` 的工具才开放；不满足时外部调用得 `not-external-tool`。带标记而效果不总是 `read` 的工具，声明承诺：用同一个调用标识重新执行不会重复写入（写入按请求 id 去重）；这是提供方的义务，贡献层不检查。标记不进日志，不影响应用内 Agent 看到的声明。
+30. **工具声明的 `external` 标记与声明义务。** `agent.tools` 的声明加可选 `external?: true`：声明这个工具能被外部 Agent 经命令行调用（[`agent.external`](external.md)）。只有带标记、且声明里没有 `invokes`、`foreground`、`finish`，也没有 `codeCallable: false` 的工具才开放；不满足时外部调用得 `not-external-tool`。带标记而效果不总是 `read` 的工具，声明承诺：用同一个调用标识重新执行不会重复写入（写入按请求 id 去重）；这是提供方的义务，贡献层不检查。标记不进日志，不影响应用内 Agent 看到的声明。（planned）`external` 也可以写 `"once"`：同样开放，但不承诺重发安全，标明是重发的调用不执行（[`agent.external`](external.md) 输出 19）。
 
 ## 状态与转换
 
