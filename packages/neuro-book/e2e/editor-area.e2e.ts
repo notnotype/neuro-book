@@ -617,9 +617,10 @@ test("多行标签：现场打开后固定标签单独一行、普通标签换�
     await page.setViewportSize({width: 1440, height: 560});
     await strip.locator("[data-tab-row=\"normal\"] [data-editor-tab]").last().click();
     await expect.poll(activeGap).toEqual({above: 0, below: 0, end: true});
-    const wideTop = await activeTop();
+    const rows = async () => new Set((await geometry()).map((tab) => tab.top)).size;
+    const wideRows = await rows();
     await page.setViewportSize({width: 1000, height: 560});
-    await expect.poll(activeTop).not.toBe(wideTop);
+    await expect.poll(rows).toBeGreaterThan(wideRows);
     await expect.poll(activeGap).toEqual({above: 0, below: 0, end: true});
     await strip.locator("[data-tab-row=\"pinned\"] [data-editor-tab]").click();
 

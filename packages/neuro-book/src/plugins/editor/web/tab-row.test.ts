@@ -27,6 +27,14 @@ describe("放得下与收窄", () => {
         expect(total(layout.widths)).toBeLessThanOrEqual(750 - 2 * TAB_ROW_LEAD);
     });
 
+    test("只有一张、名字比这一行还长：它收窄到刚好放得下，不出“全部标签”；再窄也留得下图标与一个字", () => {
+        const one = (width: number) => layoutTabRow({items: items(1, 0, 200), active: "t0", width});
+        expect(one(160)).toMatchObject({overflow: false});
+        expect(one(160).widths.get("t0")).toBe(160 - 2 * TAB_ROW_LEAD);
+        expect(one(73)).toMatchObject({overflow: false});
+        expect(one(73).widths.get("t0")).toBe(72);
+    });
+
     test("任意张数与宽度：不滚动时都放得下；滚动时没选中的正好是下限，选中的在滚动区里看得全", () => {
         for (let count = 1; count <= 15; count += 1) {
             for (const pinned of [0, 1, 2, 6]) {

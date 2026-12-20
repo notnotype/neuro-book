@@ -69,6 +69,9 @@ export function layoutTabRow({items, active, width}: {readonly items: ReadonlyAr
         return result(capped(low).map((value, at) => (items[at]?.id === active ? value : Math.max(least(items[at] as TabRowItem), Math.floor(value)))), false, true);
     }
 
+    // 只有一张：名单帮不上忙，不为它摆按钮，把地方留给标签自己。
+    if (items.length === 1) return result(items.map((item) => Math.max(TAB_ROW_ACTIVE_MIN, Math.min(item.full, room))), false, true);
+
     const view = width - TAB_ROW_LIST_BUTTON - 2 * TAB_ROW_LEAD;
     const pins = items.filter((item) => item.pinned);
     const normals = items.filter((item) => !item.pinned);

@@ -1426,6 +1426,8 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         await openConversationAt(page, agentServer.url);
         // 刚打开的页面没有指定开着哪个对话，在“全部”里找前面建的会话。
         await setSessionScope(page, "all");
+        // 缺省宽度下会话视图的“全部收起”在“⋯”里。
+        await widenSidebar(page);
         const mount = `sessions://${sessionId}`;
         await expand(page, mount);
         await expand(page, "project://pad");
