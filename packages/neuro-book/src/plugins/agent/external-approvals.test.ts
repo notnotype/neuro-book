@@ -19,6 +19,10 @@ import {createStoppingNotices} from "nbook/server/stopping";
 import {serverStoppingKey} from "nbook/shared/host";
 
 import {APPROVAL_WAIT_MS} from "./backend/external/approvals";
+import type {Rule} from "./shared/permissions";
+import {agentSessionsContract} from "./shared/remote";
+import {createExternalApprovals} from "./web/external-approvals";
+import type {ExternalApprovals} from "./web/external-approvals";
 import {externalApprovalsContract} from "./shared/external-approvals";
 import type {ExternalApprovalItem} from "./shared/external-approvals";
 import {agentTool} from "./shared/points";
@@ -91,6 +95,8 @@ interface Scene {
     readonly w: AgentWorld;
     readonly path: string;
     readonly approvals: ReturnType<typeof useApprovals>;
+    /** 这个窗口的远程入口：窗口里那张卡的数据层用它。 */
+    readonly remote: Awaited<ReturnType<AgentWorld["window"]>>["remote"];
     items(): Promise<readonly ExternalApprovalItem[]>;
     /** 等到恰好有 `count` 张卡。 */
     waiting(count: number): Promise<readonly ExternalApprovalItem[]>;
@@ -103,9 +109,10 @@ async function scene(userSettings: Record<string, unknown> = {}, options: {reado
     const path = options.path ?? join(root, `w${String(counter)}`);
     const w = await agentWorld(path, {plugins: [contributor, ledgerPlugin], userSettings, ...(options.capabilities === undefined ? {} : {capabilities: options.capabilities})});
     worlds.push(w);
-    const approvals = useApprovals((await w.window(`window-${String(counter)}`)).remote);
+    const {remote} = await w.window(`window-${String(counter)}`);
+    const approvals = useApprovals(remote);
     const items = async (): Promise<readonly ExternalApprovalItem[]> => ok(await approvals.list({})).items;
-    return {w, path, approvals, items, waiting: async (count) => {
+    return {w, path, approvals, remote, items, waiting: async (count) => {
         let last: readonly ExternalApprovalItem[] = [];
         await waitUntil(`等 ${String(count)} 张审批卡`, async () => (last = await items()).length === count);
         return last;
@@ -275,6 +282,97 @@ describe("内置的读写工具", () => {
         expect(ok(await editing)).toMatchObject({status: "ok"});
         expect(ok(await codex.call("edit", args, {callId, resend: true}))).toMatchObject({status: "error", code: "resend-refused"});
         expect(await readFile(file, "utf8")).toBe("甲乙\n");
+    });
+});
+
+describe("窗口里的卡", () => {
+    /** 产品的数据层接在真实窗口上；`saveRules` 决定写用户规则成不成。 */
+    async function cards(s: Scene, saveRules: "saved" | "failed" = "saved"): Promise<{readonly view: ExternalApprovals; readonly notices: string[]; readonly rules: Rule[]; shows(count: number): Promise<unknown>}> {
+        const notices: string[] = [];
+        const rules: Rule[] = [];
+        const stop = new AbortController();
+        stops.push(stop);
+        const view = createExternalApprovals({
+            remote: s.approvals,
+            sessions: s.remote.use(agentSessionsContract),
+            card: () => undefined,
+            translate: (ref) => ref.key,
+            rememberRules: async (added) => {
+                rules.push(...added);
+                return saveRules === "saved" ? {ok: true} as never : {ok: false, code: "write-failed"} as never;
+            },
+            notify: (message) => void notices.push(message.key),
+            report: (message) => {
+                throw new Error(message);
+            },
+        });
+        await view.start(stop.signal);
+        return {view, notices, rules, shows: (count) => waitUntil(`卡上有 ${String(count)} 个事项`, () => view.items.value.length === count)};
+    }
+    const stops: AbortController[] = [];
+    afterEach(() => {
+        for (const stop of stops.splice(0)) stop.abort();
+    });
+
+    test("事项自己出现，带来源、为什么问与改前改后；大改动分段读回来也是全的", async () => {
+        const s = await scene();
+        const file = join(s.w.stateRoot, "user", "notes.md");
+        await mkdir(join(s.w.stateRoot, "user"), {recursive: true});
+        const before = "旧的一行，很长的正文。\n".repeat(7_700);
+        await writeFile(file, before);
+        const {view, shows} = await cards(s);
+        const codex = await client(s.w);
+        const long = "新的一行，很长的正文。\n".repeat(7_700);
+        ok(await codex.call("read", {path: "user://notes.md"}));
+        const writing = codex.call("write", {path: "user://notes.md", content: long});
+        await shows(1);
+        await waitUntil("预览读完", () => view.items.value[0]?.preview.state === "ready");
+        const [item] = view.items.value;
+        // 这么大的预览放不进一条消息，走的是分段读。
+        expect(ok(await s.approvals.preview({id: item!.id}))).toMatchObject({kind: "oversized"});
+        expect(item).toMatchObject({toolId: "nbook.agent.write", tool: "write", source: {kind: "external", name: "codex"}, remember: false});
+        expect(item!.source?.place).toBeUndefined();
+        expect(item!.reason).not.toBe("");
+        expect(item!.preview).toMatchObject({files: [{kind: "diff", before, after: long}]});
+        await view.answer(item!.id, {decision: "deny", note: "太长"});
+        expect(ok(await writing)).toMatchObject({status: "error", code: "user-denied"});
+        expect(view.items.value).toEqual([]);
+    });
+
+    test("以后都允许：写进用户规则，同工具在等的一起批准；规则存不下也批准，只是告诉用户", async () => {
+        for (const saved of ["saved", "failed"] as const) {
+            executed = [];
+            const s = await scene();
+            const {view, shows, rules, notices} = await cards(s, saved);
+            const first = (await client(s.w)).call(WRITE, {tag: "一"});
+            await shows(1);
+            const second = (await client(s.w)).call(OTHER, {tag: "二"});
+            await shows(2);
+            const write = view.items.value.find((item) => item.toolId === WRITE)!;
+            await view.answer(write.id, {decision: "allow-always"});
+            expect(ok(await first).status).toBe("ok");
+            expect(rules).toEqual([{tool: WRITE, action: "allow"}]);
+            expect(notices).toEqual(saved === "saved" ? [] : [expect.stringContaining("ruleNotSaved")]);
+            // 别的工具的事项还在。
+            expect(view.items.value.map((item) => item.toolId)).toEqual([OTHER]);
+            await view.answer(view.items.value[0]!.id, {decision: "allow"});
+            expect(ok(await second).status).toBe("ok");
+        }
+    });
+
+    test("别的窗口先答了：这边的卡随之消失，再点不报错、不改结果", async () => {
+        const s = await scene();
+        const {view, shows, notices} = await cards(s);
+        const writing = (await client(s.w)).call(WRITE, {tag: "x"});
+        await shows(1);
+        const {id} = view.items.value[0]!;
+        const elsewhere = s.approvals.resolve({id, decision: "deny"});
+        await view.answer(id, {decision: "allow"});
+        ok(await elsewhere);
+        expect(ok(await writing)).toMatchObject({status: "error", code: "user-denied"});
+        expect(executed).toEqual([]);
+        expect(notices).toEqual([]);
+        expect(view.items.value).toEqual([]);
     });
 });
 

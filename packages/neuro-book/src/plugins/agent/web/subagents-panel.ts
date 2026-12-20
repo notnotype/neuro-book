@@ -7,7 +7,7 @@ import {shallowRef} from "vue";
 import type {RunResult} from "@notnotype/nb-harness/kernel/contracts";
 
 import type {TreeItem} from "../shared/subagents";
-import {displayToolName} from "./session-host";
+import {displayToolName} from "./approval-view";
 import {RUN_REASON, shortTarget, waitingOf} from "./subagent-card";
 import type {Step, WaitingFor} from "./subagent-card";
 

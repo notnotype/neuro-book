@@ -6,8 +6,11 @@
 
 import type {ComputedRef, InjectionKey} from "vue";
 
+import type {PendingInputSource} from "../../types";
+import type {AgentTextApi} from "../text";
+
 export type DockFrame = {
-    readonly source?: {readonly sessionId: string; readonly name: string; readonly icon: string};
+    readonly source?: PendingInputSource;
     /** “第 n / m 个”；只有一个时不给。 */
     readonly count?: string;
     /** 不可用时不给。 */
@@ -15,5 +18,12 @@ export type DockFrame = {
     readonly next?: () => void;
     readonly open?: () => void;
 };
+
+/** 带来源的一句：标题行、收起的小条与读屏播报都这样写。 */
+export function sourceLine(t: AgentTextApi["t"], source: PendingInputSource, what: string): string {
+    const {name, place} = source;
+    if (source.kind !== "external") return t("dock.fromSubagent", {name, what});
+    return place === undefined ? t("dock.fromExternal", {name, what}) : t("dock.fromExternalIn", {name, place, what});
+}
 
 export const dockFrameKey: InjectionKey<ComputedRef<DockFrame>> = Symbol("nb-agent-ui/dock-frame");

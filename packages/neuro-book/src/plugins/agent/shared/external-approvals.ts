@@ -16,7 +16,7 @@ const ItemSchema = Type.Object({
     id: Type.String({minLength: 1}),
     /** 调用方自报的客户端名；查不到时为空串。 */
     client: Type.String(),
-    project: Type.Union([Type.Null(), Type.Object({id: Type.String(), name: Type.String()}, {additionalProperties: false})]),
+    project: Type.Union([Type.Null(), Type.Object({id: Type.String(), name: Type.String(), /** 书名；没有起书名、身份文件读不出时为 null，界面写短名。 */ title: Type.Union([Type.Null(), Type.String()])}, {additionalProperties: false})]),
     /** 工具 id。 */
     tool: Type.String({minLength: 1}),
     /** 长文字截短过：完整的改动看 `preview`。 */

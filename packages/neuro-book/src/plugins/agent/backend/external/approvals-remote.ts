@@ -12,19 +12,21 @@ import type {ExternalApprovals, PendingApproval} from "./approvals";
 
 export interface ApprovalsRemoteOptions {
     readonly approvals: ExternalApprovals;
+    /** 作品的书名；没有或读不出为 null。 */
+    readonly titleOf: (project: string) => Promise<string | null>;
     readonly previews: PreviewTokens;
     readonly preview: (item: PendingApproval, signal: AbortSignal) => Promise<ApprovalPreview>;
 }
 
-export function externalApprovalsRemote({approvals, previews, preview}: ApprovalsRemoteOptions): RemoteImplementation<typeof externalApprovalsContract> {
+export function externalApprovalsRemote({approvals, titleOf, previews, preview}: ApprovalsRemoteOptions): RemoteImplementation<typeof externalApprovalsContract> {
     return {
         methods: {
-            list: (_input, context) => context.ok({items: approvals.list().map(({id, client, project, tool, args, effect, reason, cause, remember, requestedAt}) => ({
-                id, client, project: project === null ? null : {id: project.id, name: project.name}, tool, args: trimRequest(args as JsonValue) as Record<string, unknown>, effect, requestedAt,
+            list: async (_input, context) => context.ok({items: await Promise.all(approvals.list().map(async ({id, client, project, tool, args, effect, reason, cause, remember, requestedAt}) => ({
+                id, client, project: project === null ? null : {id: project.id, name: project.name, title: await titleOf(project.id)}, tool, args: trimRequest(args as JsonValue) as Record<string, unknown>, effect, requestedAt,
                 ...(reason === undefined ? {} : {reason}),
                 ...(cause === undefined ? {} : {cause}),
                 ...(remember === undefined ? {} : {remember}),
-            }))}),
+            })))}),
             preview: async ({id}, context) => {
                 const item = approvals.get(id);
                 if (item === undefined) return context.fail("unknown-interaction");

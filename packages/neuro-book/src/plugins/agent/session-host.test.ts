@@ -52,7 +52,8 @@ import type {OwnerContact, OwnerContactsState, OwnerReminder, SessionOwnerProvid
 import {agentBrowserPlugin} from "./web/plugin";
 import {createRecentSessions, createSessionList} from "./web/session-list";
 import {agentCatalogs} from "./web/text";
-import {activeCallsOf, createSessionHost, displayToolName, pendingWithin, RELEASE_DELAY_MS} from "./web/session-host";
+import {displayToolName} from "./web/approval-view";
+import {activeCallsOf, createSessionHost, pendingWithin, RELEASE_DELAY_MS} from "./web/session-host";
 import type {PaintStart, SessionHost, SessionHostDeps, SessionOwners} from "./web/session-host";
 import type {JobItem, TreeItem} from "./shared/subagents";
 import {OPEN_REQUEST_ACTION, OPEN_REQUESTS_ACTION} from "./web/request-entries";

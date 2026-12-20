@@ -16,6 +16,8 @@ import type {AgentProfileDeclaration, AgentToolDeclaration} from "./points";
 
 /** 别的内置插件贡献 Profile 用（跨插件的运行时导入只能指向合同，contributions.md 输出 7）：声明的助手与贡献点 id。 */
 export {agentProfile, PROFILES_POINT} from "./points";
+/** 外部调用的两项设置（总开关、审批方式）与它们所在的分区：`nbook.mcp-server` 的设置页写出现状、把用户带过去改。 */
+export {agentSettings, RUN_GUARDS_SECTION} from "./settings";
 /** 模式扩展的 id：别的插件的 Profile 在声明里按它引用（contributions.md 输出 26）。 */
 export {AGENT_MODES_EXTENSION} from "./permissions";
 export type {AgentProfileImplementation} from "./points";

@@ -1,0 +1,162 @@
+/**
+ * 外部 Agent 的审批卡的数据与应答（docs/specs/agent/external.md 输出 18、20）：订阅之后取清单，`changed` 时重取；每个事项取一次
+ * 改前改后的预览；把用户点的换成远程调用。画在页面上的是 `components/ExternalApprovals.vue`。
+ *
+ * 用 `bun test` 能导入，所以不碰 `.vue` 与 DOM。
+ */
+
+import {computed, defineComponent, h, markRaw, shallowRef, watch} from "vue";
+import type {Component, ComputedRef} from "vue";
+
+import type {ApprovalPreviewView, PendingApprovalView} from "@notnotype/nb-agent-ui";
+import type {RemoteClient} from "@notnotype/nb-runtime/remote";
+import type {TextRef} from "@notnotype/nb-ui/text";
+
+import type {WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
+import type {SettingWriteResult} from "nbook/shared/settings";
+
+import type {ExternalApprovalItem, externalApprovalsContract} from "../shared/external-approvals";
+import type {Rule} from "../shared/permissions";
+import type {agentSessionsContract} from "../shared/remote";
+import {agentText} from "../shared/text";
+import {approvalPreviewView, approvalView} from "./approval-view";
+import type {ApprovalViewDeps} from "./approval-view";
+import {rulesToRemember} from "./permission-rules";
+
+export interface ExternalApprovalsDeps {
+    readonly remote: RemoteClient<typeof externalApprovalsContract>;
+    /** 放不进一条消息的预览从对话那边的合同分段读。 */
+    readonly sessions: Pick<RemoteClient<typeof agentSessionsContract>, "previewChunk">;
+    readonly card: NonNullable<ApprovalViewDeps["card"]>;
+    readonly translate: (ref: TextRef) => string;
+    readonly rememberRules: (rules: readonly Rule[]) => Promise<SettingWriteResult>;
+    /** 用户点了却没成的：告诉用户。 */
+    readonly notify: (message: TextRef) => void;
+    readonly report: (message: string) => void;
+}
+
+/** 向导交来的决定。`allow-always` 先写用户规则，再按“本次运行期间都批准”应答。 */
+export interface ExternalAnswer {
+    readonly decision: "allow" | "allow-session" | "allow-always" | "deny";
+    readonly note?: string;
+}
+
+export interface ExternalApprovals {
+    readonly items: ComputedRef<readonly PendingApprovalView[]>;
+    answer(id: string, answer: ExternalAnswer): Promise<void>;
+    start(signal: AbortSignal): Promise<void>;
+}
+
+/** 页面浮层：第一次有事项时才加载组件（对话视图的 Vue 层不小），打开窗口不多花时间。 */
+export function externalApprovalsOverlay(approvals: ExternalApprovals, report: (message: string) => void): WorkbenchOverlayImplementation {
+    return {
+        load: async () => defineComponent({
+            name: "ExternalApprovalsOverlay",
+            setup() {
+                const view = shallowRef<Component | null>(null);
+                let loading = false;
+                watch(() => approvals.items.value.length > 0, (any) => {
+                    if (!any || loading) return;
+                    loading = true;
+                    import("./components/ExternalApprovals.vue").then((module) => {
+                        view.value = markRaw(module.default);
+                    }, (error: unknown) => {
+                        // 下一个事项来时再试一次。
+                        loading = false;
+                        report(`card: ${String(error)}`);
+                    });
+                }, {immediate: true});
+                return () => (view.value === null ? null : h(view.value, {
+                    items: approvals.items.value,
+                    onAnswer: (id: string, answer: ExternalAnswer) => void approvals.answer(id, answer),
+                }));
+            },
+        }),
+    };
+}
+
+export function createExternalApprovals(deps: ExternalApprovalsDeps): ExternalApprovals {
+    const raw = shallowRef<readonly ExternalApprovalItem[]>([]);
+    const previews = shallowRef<ReadonlyMap<string, ApprovalPreviewView>>(new Map());
+    /** 点过、服务端还没回话的：先不显示，用户不会对同一张卡再点一次；没成的放回来。 */
+    const answering = shallowRef<ReadonlySet<string>>(new Set());
+
+    const loadPreview = async (id: string): Promise<void> => {
+        const result = await deps.remote.preview({id});
+        const view: ApprovalPreviewView = result.ok ? await approvalPreviewView(result.value, (token, index) => deps.sessions.previewChunk({token, index})) : {state: "failed"};
+        if (raw.value.some((item) => item.id === id)) previews.value = new Map(previews.value).set(id, view);
+    };
+
+    // 只有最后发出的那次读取算数：`changed` 连着来时先发的可能后到。
+    let turn = 0;
+    const refresh = async (): Promise<void> => {
+        turn += 1;
+        const mine = turn;
+        const result = await deps.remote.list({});
+        if (mine !== turn) return;
+        if (!result.ok) {
+            deps.report(`list: ${result.code}`);
+            return;
+        }
+        const {items} = result.value;
+        const before = new Set(raw.value.map((item) => item.id));
+        const now = new Set(items.map((item) => item.id));
+        raw.value = items;
+        previews.value = new Map([...previews.value].filter(([id]) => now.has(id)));
+        for (const item of items) if (!before.has(item.id)) void loadPreview(item.id);
+    };
+
+    const viewDeps: ApprovalViewDeps = {
+        card: deps.card,
+        translate: deps.translate,
+        // 外部会话没有 Agent 模式，“为什么问”里不会出现模式名。
+        modeName: (mode) => mode,
+    };
+    const items = computed(() => raw.value.filter((item) => !answering.value.has(item.id)).map((item) => approvalView({id: item.id, callId: item.id, request: item, preview: previews.value.get(item.id)}, {
+        source: {
+            // 同一个客户端在同一本作品上就是同一个来源；向导不用它打开什么。
+            sessionId: `${item.client}\n${item.project?.id ?? ""}`,
+            name: item.client === "" ? deps.translate(agentText("externalApprovals.unnamed")) : item.client,
+            icon: "i-lucide-plug",
+            kind: "external",
+            ...(item.project === null ? {} : {place: item.project.title ?? item.project.name}),
+        },
+    }, viewDeps)));
+
+    const mark = (id: string, on: boolean): void => {
+        const next = new Set(answering.value);
+        if (on) next.add(id);
+        else next.delete(id);
+        answering.value = next;
+    };
+
+    return {
+        items,
+        async answer(id, {decision, note}) {
+            const item = raw.value.find((candidate) => candidate.id === id);
+            if (item === undefined || answering.value.has(id)) return;
+            mark(id, true);
+            // 存不下规则也批准：用户已经点了同意，这次不受影响，只是以后还会问（permissions.md 输出 23）。
+            const rules = decision === "allow-always" ? rulesToRemember(item) : [];
+            const saved = rules.length === 0 ? null : await deps.rememberRules(rules);
+            const result = await deps.remote.resolve({id, decision: decision === "allow-always" ? "allow-session" : decision, ...(note === undefined ? {} : {note})});
+            // 别的窗口先答了，或者调用方已经不等了：卡随清单消失，不算没成。
+            if (!result.ok && result.code !== "unknown-interaction") deps.notify(agentText("conversation.reject.other", {code: result.code}));
+            else {
+                raw.value = raw.value.filter((candidate) => candidate.id !== id);
+                if (saved?.ok === false) deps.notify(agentText("conversation.reject.ruleNotSaved", {code: saved.code}));
+            }
+            mark(id, false);
+            await refresh();
+        },
+        async start(signal) {
+            const subscription = await deps.remote.events.changed.subscribe({}, () => void refresh(), {onResync: () => void refresh()});
+            if (!subscription.ok) {
+                deps.report(`subscribe: ${subscription.code}`);
+                return;
+            }
+            signal.addEventListener("abort", () => subscription.value.release(), {once: true});
+            await refresh();
+        },
+    };
+}

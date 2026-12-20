@@ -31,7 +31,7 @@ import {displayLocale, OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT, settingsKey}
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import {PUBLIC_STATE_POINT} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {notificationsKey, quickPickKey, VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL, viewHeadOf, WORKBENCH_COMPANIONS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import {notificationsKey, quickPickKey, VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL, viewHeadOf, WORKBENCH_COMPANIONS_POINT, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {CompanionMode, CompanionPosition} from "nbook/plugins/workbench/shared/companions";
 import type {TitlebarMenuItemDeclaration, ViewHeadOptIn, ViewOwnHeadOptIn, ViewRailOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ItemDeclaration} from "nbook/plugins/workbench/shared/items";
@@ -77,6 +77,8 @@ import {contactStatusText} from "./work-text";
 import {createWorkTray} from "./work-tray";
 import type {WorkTray} from "./work-tray";
 import {modelErrorText} from "@notnotype/nb-agent-ui";
+import {externalApprovalsContract} from "../shared/external-approvals";
+import {createExternalApprovals, externalApprovalsOverlay} from "./external-approvals";
 import {pickableProfiles} from "./profile-options";
 import {createRulesWriter} from "./permission-writes";
 import {permissionsPage} from "./permission-page";
@@ -118,6 +120,8 @@ export const CONVERSATION_PAGE = "nbook.agent.conversation";
 type ConversationPosition = "view" | "page" | "desk";
 
 const ACTIVITY_ITEM = "nbook.agent.activity";
+/** 外部 Agent 的审批卡（`workbench.overlays`，docs/specs/agent/external.md 输出 20）。 */
+const EXTERNAL_APPROVALS_OVERLAY = "nbook.agent.external-approvals";
 /** 书房案头看板娘那一格上的入口（`projects.desk`）。 */
 const DESK_CONTRIBUTION = "nbook.agent.desk";
 /** 场景模式写作景里的 AI 搭子（`workbench.companions`）。 */
@@ -237,6 +241,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             {capability: EDITOR_PAGES_POINT, id: CONVERSATION_PAGE, declaration: PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: REQUESTS_PAGE, declaration: REQUESTS_PAGE_DECLARATION},
             {capability: WORKBENCH_STATUSBAR_ITEMS_POINT, id: ACTIVITY_ITEM, declaration: ACTIVITY_DECLARATION},
+            {capability: WORKBENCH_OVERLAYS_POINT, id: EXTERNAL_APPROVALS_OVERLAY, declaration: {}},
             {capability: PROJECTS_DESK_POINT, id: DESK_CONTRIBUTION, declaration: {}},
             {capability: WORKBENCH_COMPANIONS_POINT, id: COMPANION_CONTRIBUTION, declaration: {order: 0}},
             {capability: EXPLORER_CONVERSATION_SOURCE_POINT, id: CONVERSATIONS_CONTRIBUTION, declaration: {}},
@@ -723,6 +728,16 @@ export const agentBrowserPlugin: PluginDefinition = {
                 const snapshot = await opened.handle.read();
                 return snapshot.status === "ok" ? draftOf(snapshot.value, session, clock.now()) : null;
             };
+            const externalApprovals = createExternalApprovals({
+                remote: context.remote.use(externalApprovalsContract),
+                sessions: remote,
+                card: approvalCard,
+                translate: (ref) => text.t(ref),
+                rememberRules: (rules) => rulesWriter.append(rules),
+                notify: (message) => void notifications.notify({tone: "warning", message}),
+                report: (message) => report("external-approvals-failed", message),
+            });
+            if (browser.location?.pathname.startsWith("/lab") !== true) void externalApprovals.start(context.signal);
             /** 对话位置（右栏的消息视图、编辑区页面、书房的面板）共用的依赖；`position` 分开最近用过的记录与 Skill 初始化的确认框。 */
             const hostDeps = (position: ConversationPosition): SessionHostDeps => ({
                     remote,
@@ -1531,6 +1546,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                         report,
                     })},
                     [WORKBENCH_STATUSBAR_ITEMS_POINT]: {[ACTIVITY_ITEM]: item},
+                    [WORKBENCH_OVERLAYS_POINT]: {[EXTERNAL_APPROVALS_OVERLAY]: externalApprovalsOverlay(externalApprovals, (message) => report("external-approvals-failed", message))},
                     [COMMANDS_POINT]: commandImplementations,
                     [EXPLORER_CONTEXT_POINT]: menuImplementations(REFERENCE_MENU_ITEMS),
                     [WORKBENCH_TITLEBAR_MENU_POINT]: menuImplementations(HELP_MENU_ITEMS),

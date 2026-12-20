@@ -39,6 +39,21 @@ describe("AgentDock", () => {
         view.unmount();
     });
 
+    it("外部 Agent 的事项：标题写客户端与作品、没有打开子会话、会话档的按钮写到重启为止；没有作品时只写客户端", async () => {
+        const external = {sessionId: "external-1", name: "codex", icon: "i-lucide-plug", kind: "external" as const};
+        const view = dock([{...approval("a"), source: {...external, place: "星瑕"}}]);
+        expect(view.get(".acv-wizard-frame__title").text()).toBe("「codex」在《星瑕》：修改文件");
+        expect(view.find("[data-dock-open]").exists()).toBe(false);
+        expect(view.get("[data-approval-decision='allow-session']").text()).toBe("本次运行期间都批准");
+        await view.get("[data-wizard-collapse]").trigger("click");
+        expect(view.get("[data-dock-collapsed]").text()).toContain("「codex」在《星瑕》：要你批准 write");
+        view.unmount();
+        const bare = dock([{...approval("a"), source: external, remember: {label: "git diff *"}}]);
+        expect(bare.get(".acv-wizard-frame__title").text()).toBe("「codex」：修改文件");
+        expect(bare.get("[data-approval-decision='allow-session']").text()).toBe("本次运行期间都批准 git diff *");
+        bare.unmount();
+    });
+
     it("代码里调的工具的事项（带 within）：收起的小条也写明是哪个工具里的调用", () => {
         const view = dock([{...approval("a"), within: {tool: "eval"}}], {held: true});
         expect(view.get("[data-dock-collapsed]").text()).toContain("子代理「核对员」：eval 里的调用：");
