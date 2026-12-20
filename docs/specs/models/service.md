@@ -187,6 +187,9 @@ type Roles = {items: Array<{id: string; axis: "gradient" | "specialist"; name: s
     - **owner**：nb-models 的核心只接受宿主给的 `adjustHeaders(url, headers, configured)`（`configured` 是用户配的头，`env:` 已解析、名字小写），不写应用名；头的内容、地址判断与应用版本在 `nbook.models`（`backend/attribution.ts`）。
 28. **列表里带的窗口。** OpenAI 兼容的列表里某一行带正整数的 `max_model_len`（vLLM）时，读作这一行的上下文窗口来源值；不带或不是正整数时窗口留空，不猜（生产栈的路由会省掉这个字段）；原有的 `context_length`、`context_window` 读法不变。LM Studio 与 Ollama 的 `/v1/models` 不带窗口：添加之后每个模型都缺窗口、不启用，要逐个补（已知限制）。
 29. **添加服务商不绑角色。** `addProvider` 不改变任何角色的绑定：添加前没绑定的角色添加后仍没绑定（全空仍全空），已绑定的不变。
+30. **检测分得清没有这个模型。**（planned）`check` 失败时的 `code`：服务商说没有这个模型为 `model-not-found`（404 或 400，且错误的类型、码或文字指向模型），别的 404、405 为 `not-found`（这个地址上没有接口）；`kind` 不变，仍是 `provider`。对话请求的归类不变。
+31. **没添加的模板的模型行。**（planned）`templateModels({template, ids})` 按 id 取打包目录里的名字、上下文窗口与单价，一次至多 20 个，没有的不交回；没有这个模板为 `unknown-template`。合同版本升到 7。
+32. **Claude 用密钥。**（planned）`anthropic` 模板能用 API Key 添加：目录把它归在要登录的一类，是因为它另有订阅登录；官方接口认 `x-api-key`。名字写“Anthropic (Claude)”，不提订阅。其它要登录的模板不变。
 
 ## 状态与转换
 
