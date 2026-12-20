@@ -197,8 +197,8 @@ owners:
 
 | 视图 | id | 列什么 | 标题动作 |
 |---|---|---|---|
-| 文件 | `nbook.explorer` | 项目根、用户资产根 | 新建文件、新建文件夹、刷新、全部收起、显示清单文件 |
-| 会话 | `nbook.explorer.sessions` | 见“会话视图” | 查看全部会话（按下即“全部”）、新对话、全部收起、显示会话日志 |
+| 文件 | `nbook.explorer` | 项目根、用户资产根 | 新建文件、全部收起、新建文件夹、刷新、显示清单文件（次序 planned：侧栏窄时先露出排在前面的） |
+| 会话 | `nbook.explorer.sessions` | 见“会话视图” | 新对话、查看全部会话（按下即“全部”）、全部收起、显示会话日志（次序 planned，同上） |
 | Agent 设定 | `nbook.explorer.agent` | `agent` 组里不按会话起名的方案（Profile 笔记、Bot） | 刷新、全部收起 |
 | 参考资料 | `nbook.explorer.reference` | `reference` 组的方案（Skill、表情、文档） | 刷新、全部收起 |
 
