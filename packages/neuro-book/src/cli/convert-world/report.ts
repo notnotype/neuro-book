@@ -119,7 +119,7 @@ export function buildReport(converted: Converted, log: OldLog, titles: ReadonlyM
     ]);
     section("time-dropped", "去掉的时间说法", "说的是“在并进自己的计划之前或之后”。", true, changes.flatMap((change) => (state.change.has(change.id) ? (change.when ?? []).flatMap((statement) => ((statement.kind === "after" || statement.kind === "before") && redirected(statement.of) === change.id ? [{ids: [change.id, statement.of], text: `${named(change.id)}${statement.quote === undefined ? "" : `：“${statement.quote}”`}`}] : [])) : [])));
 
-    section("time-split", "换了写法的“同时”", "新版把写成“同时”的几拍算在最早那一拍所在的章。下面的拍与它离得远，照搬会让这一拍的设定变化在各章都读不到，所以换成“不早于”加“不晚于”：时间不变，先后各算各的。", true, changes.flatMap((change) => (state.change.has(change.id) ? (state.change.get(change.id)!.when ?? []).flatMap((statement) => (statement.kind === "before" && [change.id, statement.of].some((id) => projection.untied.has(id)) && statement.gap !== undefined && "unit" in statement.gap && statement.gap.min === 0 && statement.gap.max === undefined ? [{ids: [change.id, statement.of], text: `${named(change.id)} 与 ${named(statement.of)}${statement.quote === undefined ? "" : `：“${statement.quote}”`}`}] : [])) : [])));
+    section("time-split", "换了写法的“同时”", "时间的意思没有变，只是写法换了，不用核对。新版把写成“同时”的几拍算在最早那一拍所在的章；下面的拍与它离得远，照搬的话它的设定变化会读不到，或者撤销别的拍以后就读不到，所以换成“不早于”加“不晚于”，先后各算各的。", false, changes.flatMap((change) => (state.change.has(change.id) ? (state.change.get(change.id)!.when ?? []).flatMap((statement) => (statement.kind === "before" && [change.id, statement.of].some((id) => projection.untied.has(id)) && statement.gap !== undefined && "unit" in statement.gap && statement.gap.min === 0 && statement.gap.max === undefined ? [{ids: [change.id, statement.of], text: `${named(change.id)} 与 ${named(statement.of)}${statement.quote === undefined ? "" : `：“${statement.quote}”`}`}] : [])) : [])));
 
     /* 文字 */
     section("text-cut", "一句话太长、截断了的", "新版一拍有一句最多 200 字的“一句话”与更长的“描述”。一句话取原文的第一句，太长的截断；原文完整地在描述里。", true, changes.flatMap((change) => (state.change.has(change.id) && sentenceOf(change.text).cut ? [{ids: [change.id], text: named(change.id)}] : [])));
@@ -175,6 +175,10 @@ export function buildReport(converted: Converted, log: OldLog, titles: ReadonlyM
     const told = (edge: boolean) => [...state.change.values()].flatMap((change) => change.told.flatMap((telling) => (isAdded(telling.id, old) && (telling.edge !== undefined) === edge ? [{ids: [change.id, telling.id], text: `${named(change.id)}：${chapterName(telling.chapter!)}${telling.edge === undefined ? "" : telling.edge === "start" ? "开头" : "末尾"}`}] : [])));
     section("told-edge", "补上“在某一章写下”的拍", "旧版按拍所在的章算，新版按讲到哪里算。这些拍没有写讲在哪里（多半是在某一章直接改了设定），或讲在别处、单靠它读不到。补上这一条，读到那一章时才算得上它们；在应用里这几条写着“从旧版转换时补上”。", false, told(true));
     section("told-outline", "补上安排在哪一章的计划", "这些计划原来只安放在某一章、没有细纲。新版写成“打算在这一章讲”。", false, told(false));
+
+    const undo = undoDifferences(converted, oldLines, named, nth, lineName);
+    section("undo-early", "撤销别的拍以后，可能提前算进来的", UNDO_EARLY, false, undo.early);
+    section("undo-split", "撤销一次兑现以后，仍然算着的计划", UNDO_SPLIT, false, undo.split);
 
     section("not-revertable", "还原不了的改动记录", "这几次改动太大，超过新版一次写入的上限。内容都在，只是不能整次还原；要撤掉其中的东西就逐条改。", true, tooLarge(converted).map(({revision, title, reason}) => ({ids: [revision], text: `${revision}「${title}」：${reason}`})));
 
@@ -326,6 +330,55 @@ function readingChanges(converted: Converted, oldLines: OldLines, named: (id: st
     return items;
 }
 
+const UNDO_EARLY = "有的拍在前面的章里就提前讲到了，排的先后却在后面。现在各章照原来的算；撤销别的拍以后，从提前讲到的那一章起就可能把它、连同排在它前面的拍算进来。最后一章末尾不受影响。";
+const UNDO_SPLIT = "一条计划只写成了一部分时，剩下的会拆成另一条计划。旧版撤销写成的那一拍，拆出来的计划就不再算；新版照样算，不要的话把它也撤销。只影响“按计划”读到的。";
+
+/**
+ * 转换以后撤销一拍，读数会与旧版撤销同一拍不同的两处（Spec“边界与兼容”）。转换那一刻两版还一样，所以不在“换了从哪一章起算”里，只能按
+ * 现在的讲述与拆分推出可能受影响的章。
+ */
+function undoDifferences(converted: Converted, oldLines: OldLines, named: (id: string) => string, nth: (index: number) => string, lineName: (id: string) => string): {readonly early: ReportItem[]; readonly split: ReportItem[]} {
+    const {order, state, table, layout} = converted;
+    const early: ReportItem[] = [];
+    const split: ReportItem[] = [];
+    const seen = new Map<string, Map<string, string>>();
+    for (const line of mains(converted)) {
+        const main = converted.mains.get(line)!;
+        const prefix = line === MAIN_LINE ? "" : `${lineName(line)}：`;
+        const here = new Map<string, string>();
+        seen.set(line, here);
+        // 继承来的、与父线上说法一样的不重复列。
+        const add = (items: ReportItem[], key: string, ids: readonly string[], text: string) => {
+            here.set(key, text);
+            if (line === MAIN_LINE || seen.get(table.lines.get(line)!.parent)?.get(key) !== text) items.push({ids, text: `${prefix}${text}`});
+        };
+        const view = [...state.change.values()].filter((change) => counted(change) && table.visible(line, change.id)).sort((a, b) => compareRanks(rankOf(a), rankOf(b)));
+        /** 排到这一拍为止，改了设定的拍最晚从哪一章末尾起算。 */
+        let latest = -1;
+        for (const change of view) {
+            if (change.patches.length > 0) latest = Math.max(latest, Math.min(oldLines.start(line, change.id) ?? -1, order.ids.length));
+            const told = change.told.flatMap((telling) => {
+                const index = telling.edge === undefined && telling.chapter !== undefined && (telling.source === "chapter" || telling.source === "outline") && main.classify(telling.id) !== "main" ? order.index(telling.chapter) : undefined;
+                return index === undefined || index >= latest ? [] : [index];
+            });
+            if (told.length === 0) continue;
+            const from = Math.min(...told);
+            add(early, `early ${change.id}`, [change.id], `${named(change.id)}${from === latest - 1 ? `：${nth(from)}末尾` : `：${nth(from)}到${nth(latest - 1)}的末尾`}`);
+        }
+        const ends = order.ids.map((chapter) => main.resolve({kind: "chapter", chapter, edge: "end"}) as Rank);
+        for (const change of view) {
+            if (change.booked === true || change.patches.length === 0) continue;
+            const from = ends.findIndex((end) => compareRanks(rankOf(change), end) < 0);
+            if (from < 0) continue;
+            for (const link of layout.final.change.get(change.id)?.links ?? []) {
+                const by = link.kind === "splitFrom" ? state.change.get(link.by) : undefined;
+                if (by?.status === "active" && table.visible(line, by.id)) add(split, `split ${change.id} ${by.id}`, [by.id, change.id], `撤销 ${named(by.id)} 以后，${named(change.id)}仍从${nth(from)}末尾起算`);
+            }
+        }
+    }
+    return {early, split};
+}
+
 /** 各章开头多算进来的、安放在本章的拍。 */
 function startChanges(converted: Converted, list: (ids: readonly string[]) => string, chapterName: (id: string) => string): ReportItem[] {
     const {order, mains, state, layout} = converted;
@@ -369,7 +422,8 @@ function countsOf(converted: Converted): ReportCounts {
 export function reportText(report: Report): string {
     const {before, after, revisions} = report.counts;
     const review = report.sections.filter((section) => section.review);
-    const info = report.sections.filter((section) => !section.review);
+    const undo = [{id: "undo-early", note: UNDO_EARLY}, {id: "undo-split", note: UNDO_SPLIT}];
+    const info = report.sections.filter((section) => !section.review && !undo.some(({id}) => id === section.id));
     const write = (section: ReportSection): string[] => [`### ${section.title}（${String(section.items.length)}）`, "", ...(section.note === "" ? [] : [section.note, ""]), ...section.items.map((item) => `- ${item.text}`), ""];
     const row = (name: string, was: number | undefined, now: number | undefined, why = ""): string => `| ${name} | ${was === undefined ? "—" : String(was)} | ${now === undefined ? "—" : String(now)} | ${why} |`;
     return [
@@ -397,6 +451,13 @@ export function reportText(report: Report): string {
         "## 要你核对的",
         "",
         ...(review.length === 0 ? ["没有。", ""] : review.flatMap(write)),
+        // 两处不同不管这部作品碰没碰到都写：以后写下的拍也会碰到。
+        "## 以后撤销拍时，与旧版不同的两处",
+        "",
+        ...undo.flatMap(({id, note}) => {
+            const items = report.sections.find((section) => section.id === id)?.items ?? [];
+            return [`${note}${items.length === 0 ? "这部作品现在没有这样的。" : `这部作品里有 ${String(items.length)} 处：`}`, "", ...items.map((item) => `- ${item.text}`), ...(items.length === 0 ? [] : [""])];
+        }),
         ...(info.length === 0 ? [] : ["## 另外做了这些", "", ...info.flatMap(write)]),
     ].join("\n");
 }

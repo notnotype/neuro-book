@@ -218,6 +218,8 @@ describe("兑现链与别的推断（验收 3）", () => {
             expect(light.told).toHaveLength(1);
         });
         expect(section(result, "time-split")).toHaveLength(1);
+        // 只是写法换了，不和要核对的混在一起。
+        expect(result.report.sections.find(({id}) => id === "time-split")!.review).toBe(false);
     });
 
     test("出场的章删了、未排章的出场：没有拍碰过的藏到最后一拍，碰过的从最早那一拍起出场，那些拍照样改得了", async () => {
@@ -432,7 +434,7 @@ describe("少见的写法（验收 8）", () => {
     });
 
     test("每一次修订之后，出场与核对点指着的拍都已经写下", async () => {
-        for (const name of ["corners", "chains", "rework", "xingxia", "reversed", "undo"] as const) {
+        for (const name of ["corners", "chains", "rework", "xingxia", "reversed", "undo", "together"] as const) {
             const {root} = await converted(name);
             await withWorld(root, (_service, world) => {
                 const changes = new Set<string>();
@@ -453,17 +455,31 @@ describe("少见的写法（验收 8）", () => {
         }
     });
 
+    test("以后撤销拍时与旧版不同的两处：报告总写着，有这样的拍就列出受影响的章", async () => {
+        const {result} = await converted("undo");
+        expect(section(result, "undo-early")).toEqual([expect.stringMatching(/「她还了二十」：第 1 章.*到第 2 章.*的末尾$/u)]);
+        expect(section(result, "undo-split")).toEqual([]);
+        expect(result.text).toContain("## 以后撤销拍时，与旧版不同的两处");
+        expect(result.text).toContain("这部作品里有 1 处：");
+        expect(result.text).toContain("这部作品现在没有这样的。");
+        expect(section((await converted("lineage")).result, "undo-split")).toEqual([expect.stringMatching(/撤销 .*「主线做成了一半」 以后，.*「剩下的一半」仍从第 1 章/u)]);
+    });
+
     test("核对点的位置只在它最后要指的那一拍写下时才换，中间别的拍来去不改它", async () => {
-        const {root} = await converted("corners");
-        await withWorld(root, (_service, world) => {
-            const check = world().revisions.find((revision) => revision.title === "写第一章以前先核对")!.ops[0] as {readonly ref: {readonly id: string}};
-            const touched = world().revisions.filter((revision) => revision.ops.some((op) => op.kind !== "chapters" && op.ref.kind === "check" && op.ref.id === check.ref.id));
-            expect(touched.map((revision) => revision.title)).toEqual(["写第一章以前先核对", "写成另一处"]);
-        });
+        for (const [name, titles] of [["corners", ["写第一章以前先核对", "写成另一处"]], ["undo", ["先核对第四章", "核对的数写错了", "拆出剩下的"]]] as const) {
+            const {root} = await converted(name);
+            await withWorld(root, (_service, world) => {
+                const check = world().revisions.find((revision) => revision.title === titles[0])!.ops[0] as {readonly ref: {readonly id: string}};
+                const touched = world().revisions.filter((revision) => revision.ops.some((op) => op.kind !== "chapters" && op.ref.kind === "check" && op.ref.id === check.ref.id));
+                expect(touched.map((revision) => revision.title)).toEqual([...titles]);
+                // 作者那次只改了数，改动记录里位置没有跟着变。
+                for (const revision of touched.filter(({title}) => title === "核对的数写错了")) expect(revision.ops.flatMap((op) => (op.kind === "modify" ? op.fields.map((field) => field.path.split(".")[0]) : []))).not.toContain("place");
+            });
+        }
     });
 
     test("旧版改得动的拍，转换后一句话照样改得动", async () => {
-        for (const name of ["xingxia", "in-place", "chains", "forks", "rework", "corners", "lineage", "reversed", "undo"] as const) {
+        for (const name of ["xingxia", "in-place", "chains", "forks", "rework", "corners", "lineage", "reversed", "undo", "together"] as const) {
             const {root, result} = await converted(name);
             const kept = new Set(result.report.sections.find((item) => item.id === "cause-kept")?.items.flatMap((item) => item.ids));
             await withWorld(root, async (service, world) => {
@@ -493,11 +509,30 @@ describe("转换以后再撤销、还原（验收 13）", () => {
         expect(section(result, "told-edge").join("\n")).toContain("「她还了二十」");
     });
 
+    test("讲在本章、后面却接着倒叙的，与写成“同时”、中间隔着别的拍的：撤销后面的拍，它们照样从原来那一章算起", async () => {
+        const {root} = await converted("together");
+        await withWorld(root, async (service, world) => {
+            const undone = async (text: string) => {
+                const change = beat(world(), text);
+                await written(service.publish(request(service, "撤销", [{ref: {kind: "change", id: change.id}, after: {...structuredClone(change), status: "undone", undoneReason: "不要了"}}])));
+            };
+            expect([money(world(), "阿宁", "actual"), money(world(), "邻居", "actual")]).toEqual([[100, 79, 79, 79, 79], [100, 108, 108, 108, 108]]);
+            await undone("她又花了一文");
+            expect([money(world(), "阿宁", "actual"), money(world(), "邻居", "actual")]).toEqual([[100, 80, 80, 80, 80], [100, 108, 108, 108, 108]]);
+            await undone("邻居那时存了八文");
+            expect(money(world(), "阿宁", "actual")).toEqual([100, 80, 80, 80, 80]);
+        });
+    });
+
     test("还原去掉过的原句：它回到正文里的先后，后面那一拍不被挤掉", async () => {
         const {root} = await converted("undo");
         await withWorld(root, async (service, world) => {
             await written(revert(service, world(), "去掉第一笔的原句", true));
             expect(money(world(), "小满", "actual")).toEqual([100, 130, 130, 130]);
+            // 正文里三句的先后就是这三拍的号，一个不重。
+            const orders = ["她收到信", "小满捡到十文", "小满又捡到二十文"].map((text) => beat(world(), text).told.find((telling) => telling.source === "chapter")!.order!);
+            expect(orders[0]).toBeLessThan(orders[1]!);
+            expect(orders[1]).toBeLessThan(orders[2]!);
         });
     });
 
@@ -508,6 +543,16 @@ describe("转换以后再撤销、还原（验收 13）", () => {
             expect(alone.ok === false && alone.failure.code).toBe("has-dependents");
             await written(revert(service, world(), "邻居第一次存", true));
             expect(money(world(), "邻居", "planned")).toEqual([100, 120, 120, 120]);
+        });
+    });
+
+    test("计划兑现过两次、又由先后更早的那次拆出剩余：还原那次兑现，拆出来的一起还原", async () => {
+        const {root} = await converted("undo");
+        await withWorld(root, async (service, world) => {
+            await written(revert(service, world(), "补写前面一趟", true));
+            expect(beat(world(), "锁上旧宅的门")).toBeDefined();
+            expect(beat(world(), "先搬走了书")).toBeUndefined();
+            expect(beat(world(), "还差一张桌子")).toBeUndefined();
         });
     });
 
@@ -1021,6 +1066,19 @@ describe("转换期间失去了锁", () => {
 });
 
 describe("失锁以后别的转换命令接手", () => {
+    test("换上以前写下的每一个文件都在这次自己的目录里：别的转换命令同时在写也碰不到一起", async () => {
+        const root = await segmented();
+        const world = join(root, ".nbook", "world");
+        const created: string[] = [];
+        const files: ConvertFiles = {...diskFiles, create: async (path, bytes) => {
+            created.push(path);
+            await diskFiles.create(path, bytes);
+        }};
+        await convertWorld(root, {files});
+        expect(created.some((path) => path.endsWith("conversion.json.tmp"))).toBe(true);
+        expect(created.filter((path) => !path.startsWith(join(world, "converting-")))).toEqual([]);
+    });
+
     test("写记录的当口被接手：别人写下的记录不被盖掉", async () => {
         const root = await segmented();
         const record = join(root, ".nbook", "world", "conversion.json");

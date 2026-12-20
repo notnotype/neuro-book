@@ -60,7 +60,7 @@ async function writeBinder(root: string, chapters: readonly string[], lines: Rea
 async function newProject(name: string, id: number): Promise<string> {
     const root = join(out, name, "project");
     await mkdir(join(root, ".nbook"), {recursive: true});
-    await writeFile(join(root, ".nbook", "project.json"), `${JSON.stringify({schema: 1, id: `00000000-0000-4000-8000-00000000000${String(id)}`, title: name})}\n`);
+    await writeFile(join(root, ".nbook", "project.json"), `${JSON.stringify({schema: 1, id: `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`, title: name})}\n`);
     await writeBinder(root, ["1", "2", "3", "4", "5"]);
     return root;
 }
@@ -309,7 +309,7 @@ async function reversed(): Promise<void> {
     await stop();
 }
 
-/** 转换以后再撤销、还原时要与旧版一致的几种：靠同章别的拍才读得到的、去掉过的原句、两条先后兑现同一计划、计划在前写成在后、结束点的章删了；另有一条回溯的线，带过去一笔。 */
+/** 转换以后再撤销、还原时要与旧版一致的几种：靠同章别的拍才读得到的、去掉过的原句、两条先后兑现同一计划、计划在前写成在后、结束点的章删了；另有一条回溯的线，带过去一笔；先后兑现两次的计划，又由先后更早的那次拆出剩余；一个先写下的核对点，前面后来陆续插进几拍。 */
 async function undo(): Promise<void> {
     const root = await newProject("undo", 9);
     const {service, stop} = await open(root);
@@ -345,9 +345,40 @@ async function undo(): Promise<void> {
     await w.put("回溯", [written("tmp:g", at("3", 50), "回到天刚亮", {nature: "fork", fork: {line: "tmp:back", name: "回溯线", parent: "main", cut: w.of("tmp:k"), trigger: w.of("tmp:b"), type: "rollback", who: zhou, carry: [{entry: zhou, path: "panel.存款"}]}} as any)]);
     await w.put("回溯线上", [plan("tmp:m", at("3", 60, w.of("tmp:back")), "回溯线上的计划", {patches: [add(5, "tmp:zhou")]})]);
     await w.put("撤销切口", [w.change("tmp:k", {status: "undone", undoneReason: "不要这一拍"})]);
+
+    const check = (id: string, value: number) => ({ref: {kind: "check", id}, after: {id, at: {entry: zhou, path: "panel.存款"}, value, told: {source: "note"}, place: at("4", 50)}}) as Puts[number];
+    await w.put("先核对第四章", [check("tmp:h", 121)]);
+    await w.put("搬家的计划", [plan("tmp:s", at("4", 20), "分几趟搬完")]);
+    await w.put("搬最后一趟", [written("tmp:s1", at("4", 30), "锁上旧宅的门", {links: [{kind: "fulfills", plan: w.of("tmp:s")}]})]);
+    await w.put("核对的数写错了", [check(w.of("tmp:h"), 120)]);
+    await w.put("补写前面一趟", [written("tmp:s2", at("4", 25), "先搬走了书", {links: [{kind: "fulfills", plan: w.of("tmp:s")}]})]);
+    await w.put("拆出剩下的", [plan("tmp:s3", at("4", 40), "还差一张桌子", {links: [{kind: "splitFrom", plan: w.of("tmp:s"), by: w.of("tmp:s2")}]})]);
     await writeBinder(root, ["1", "2", "3", "4"]);
     await service.setChapters(["1", "2", "3", "4"]);
     await readings("undo", service);
+    await stop();
+}
+
+/**
+ * 第二章末尾的三笔，各自靠自己都读不到：一笔在这一章讲到，但后面接着倒叙了三拍；一笔写成与第一章同时，中间隔着倒叙的三拍；最后一笔就地记下。
+ * 撤销最后的，前面的还要在。
+ */
+async function together(): Promise<void> {
+    const root = await newProject("together", 10);
+    const {service, stop} = await open(root);
+    const w = new Writer(service, "together");
+    await w.put("开局", [person("tmp:ning", "阿宁", 100), person("tmp:lin", "邻居", 100)]);
+    const add = (value: number, who: string) => ({op: "add" as const, at: {entry: w.of(who), path: "panel.存款"}, value});
+    await w.put("第一章", [
+        written("tmp:x", at("1", 10), "她回来了", {told: [inText("1", "阿宁回到旧宅")]}),
+        written("tmp:e1", at("1", 20), "写信的人坐下", {told: [inText("2", "信上只有一行字")]}),
+        written("tmp:e2", at("1", 30), "写信的人落笔", {told: [inText("2", "别回来")]}),
+        written("tmp:e3", at("1", 40), "写信的人走了", {told: [inText("2", "她把信折好")]}),
+    ]);
+    await w.put("第二章", [written("tmp:a", at("2", 10), "她为这封信付了二十", {told: [inText("2", "找到一封信")], patches: [add(-20, "tmp:ning")]})]);
+    await w.put("与第一章同时", [written("tmp:y", at("2", 20), "邻居那时存了八文", {when: [{kind: "after", of: w.of("tmp:x"), gap: {min: 0, max: 0, unit: "minute"}, basis: {kind: "author"}}], patches: [add(8, "tmp:lin")]})]);
+    await w.put("末尾记一笔", [written("tmp:g", at("2", 30), "她又花了一文", {patches: [add(-1, "tmp:ning")]})]);
+    await readings("together", service);
     await stop();
 }
 
@@ -513,6 +544,6 @@ async function scale(): Promise<void> {
 
 if (process.argv[3] === "scale") await scale();
 else {
-    const samples: Readonly<Record<string, () => Promise<unknown>>> = {xingxia, chains, "in-place": inPlace, forks, rework, corners, lineage, reversed, undo};
+    const samples: Readonly<Record<string, () => Promise<unknown>>> = {xingxia, chains, "in-place": inPlace, forks, rework, corners, lineage, reversed, undo, together};
     for (const [name, make] of Object.entries(samples)) if (process.argv[3] === undefined || process.argv[3] === name) await make();
 }

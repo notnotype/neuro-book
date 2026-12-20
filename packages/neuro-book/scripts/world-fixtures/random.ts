@@ -130,6 +130,9 @@ async function compare(root: string, old: OldAnswer, totals: Record<"differences
                 if (was === money) continue;
                 const last = line === "main" && mode === "actual" && chapter === old.chapters.at(-1);
                 const explained = !last && typeof money === "number" && was !== null && reachable(valuesOf(reported, id, "panel.存款") as number[], money - was, valuesOf(new Set([...later(chapter), ...split].filter((item) => !reported.has(item))), id, "panel.存款") as number[]);
+                // 只靠“提前算进来”或“拆出的计划照样算”才说得通的，报告要写到这一章。
+                const at = old.chapters.indexOf(chapter) + 1;
+                if (explained && !reachable(valuesOf(reported, id, "panel.存款") as number[], money - was) && !undoCovers(result.report.sections, at)) problems.push(`撤销 ${undone} 以后，${key} ${id} 的存款旧版是 ${String(was)}，现在是 ${String(money)}：报告没有写会影响第 ${String(at)} 章`);
                 if (!explained) problems.push(`撤销 ${undone} 以后，${last ? "最后一章 " : ""}${key} ${id} 的存款旧版是 ${String(was)}，现在是 ${String(money)}`);
             }
             const back = await service.revert(reply.revision.id, false, {requestId: `b${undone}`, by: {kind: "author"}, title: "恢复"});
@@ -148,6 +151,14 @@ async function compare(root: string, old: OldAnswer, totals: Record<"differences
         }
     });
     return problems;
+}
+
+/** 报告“以后撤销拍时”两处里，有没有哪一条说到第几章：提前算进来的写着起止两章，照样算的计划从写着的那一章起一直算。 */
+function undoCovers(sections: readonly {readonly id: string; readonly items: readonly {readonly text: string}[]}[], at: number): boolean {
+    const chapters = (text: string): number[] => [...text.matchAll(/第 (\d+) 章/gu)].map((match) => Number(match[1]));
+    const items = (id: string) => sections.find((section) => section.id === id)?.items ?? [];
+    return items("undo-early").some(({text}) => Math.min(...chapters(text)) <= at && at <= Math.max(...chapters(text)))
+        || items("undo-split").some(({text}) => Math.min(...chapters(text)) <= at);
 }
 
 const {values} = parseArgs({options: {from: {type: "string"}, count: {type: "string"}}});
