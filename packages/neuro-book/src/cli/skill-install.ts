@@ -33,11 +33,15 @@ export interface InstallResult {
 export type SkillErrorCode = "skill-exists" | "skill-target-invalid" | "skill-install-failed";
 
 export class SkillInstallError extends Error {
+    /** 给人看的中文；`message` 是英文的开发诊断。 */
+    readonly text: string;
+
     constructor(
         readonly code: SkillErrorCode,
-        message: string,
+        text: {readonly zh: string; readonly en: string},
     ) {
-        super(message);
+        super(text.en);
+        this.text = text.zh;
         this.name = "SkillInstallError";
     }
 }
@@ -51,7 +55,10 @@ export function skillTarget(options: {agent?: SkillAgent; dir?: string; home?: s
     if (options.dir !== undefined) return join(resolve(options.dir), SKILL_NAME);
     const variable = process.platform === "win32" ? "USERPROFILE" : "HOME";
     const home = options.home ?? process.env[variable] ?? "";
-    if (!isAbsolute(home)) throw new SkillInstallError("skill-install-failed", `${variable} 不是绝对路径（${home === "" ? "空" : home}），找不到用户级 Skill 目录；设好 ${variable}，或用 --dir 指定目录`);
+    if (!isAbsolute(home)) throw new SkillInstallError("skill-install-failed", {
+        zh: `${variable} 不是绝对路径（${home === "" ? "空" : home}），找不到用户级 Skill 目录；设好 ${variable}，或用 --dir 指定目录`,
+        en: `${variable} is not an absolute path (${home === "" ? "empty" : home}); set it or use --dir`,
+    });
     return join(home, ...AGENT_SKILL_DIRS[options.agent ?? "claude"], SKILL_NAME);
 }
 
@@ -60,10 +67,10 @@ export async function installSkill(source: string, target: string, force: boolea
     const staging = join(parent, `.${SKILL_NAME}-skill-${randomUUID()}`);
     try {
         const existing = await targetKind(target);
-        if (existing === "invalid") throw new SkillInstallError("skill-target-invalid", `${target} 是符号链接或文件，不是 Skill 目录；不跟随、不覆盖`);
+        if (existing === "invalid") throw new SkillInstallError("skill-target-invalid", {zh: `${target} 是符号链接或文件，不是 Skill 目录；不跟随、不覆盖`, en: `${target} is a symbolic link or a file, not a Skill directory; it is neither followed nor overwritten`});
         if (existing === "directory") {
             if (await sameTree(source, target)) return {state: "unchanged"};
-            if (!force) throw new SkillInstallError("skill-exists", `${target} 已存在且内容不同；加 --force 换成随包的内容（目录里多出的文件会被删掉）`);
+            if (!force) throw new SkillInstallError("skill-exists", {zh: `${target} 已存在且内容不同；加 --force 换成随包的内容（目录里多出的文件会被删掉）`, en: `${target} exists with different content; --force replaces it with the bundled one`});
         }
         await mkdir(parent, {recursive: true});
         await cp(source, staging, {recursive: true, errorOnExist: true, force: false});
@@ -91,7 +98,7 @@ export async function installSkill(source: string, target: string, force: boolea
         await rm(staging, {recursive: true, force: true});
         if (error instanceof SkillInstallError) throw error;
         const code = (error as NodeJS.ErrnoException).code ?? "unknown";
-        throw new SkillInstallError("skill-install-failed", `装到 ${target} 失败（${code}）：${(error as Error).message}`);
+        throw new SkillInstallError("skill-install-failed", {zh: `装到 ${target} 失败（${code}）：${(error as Error).message}`, en: `Installing to ${target} failed (${code}): ${(error as Error).message}`});
     }
 }
 
@@ -101,7 +108,10 @@ async function targetKind(target: string): Promise<"absent" | "directory" | "inv
         return stats.isDirectory() ? "directory" : "invalid";
     } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return "absent";
-        throw new SkillInstallError("skill-install-failed", `读不了 ${target}（${(error as NodeJS.ErrnoException).code ?? "unknown"}）`);
+        throw new SkillInstallError("skill-install-failed", {
+            zh: `读不了 ${target}（${(error as NodeJS.ErrnoException).code ?? "unknown"}）`,
+            en: `Cannot read ${target} (${(error as NodeJS.ErrnoException).code ?? "unknown"})`,
+        });
     }
 }
 

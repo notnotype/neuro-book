@@ -229,7 +229,7 @@ describe("断线与换对话", () => {
     const early = (): LogEvent[] => two.turns[1]!.events.filter(event => event.seq <= two.turns[1]!.events.find(item => item.type === "input")!.seq);
 
     test("推送断开：按 1、2、4… 秒退避重连；同一个运行还在跑就沿用原来的转录，已画的消息对象不变，重复的事件不重复画", async () => {
-        const h = harness([got({run: secondRun()}), new StoryCallError("network", "连不上"), got({run: secondRun()})]);
+        const h = harness([got({run: secondRun()}), new StoryCallError({code: "network", message: "offline"}), got({run: secondRun()})]);
         await h.settle();
         h.send({type: "snapshot", run: secondRun(), events: early()});
         const before = h.source.state().messages;
@@ -295,7 +295,7 @@ describe("断线与换对话", () => {
     });
 
     test("对话读不到（被删了）：给出失败的码", async () => {
-        const h = harness([new StoryCallError("qa_record_not_found", "没有问答记录 c")]);
+        const h = harness([new StoryCallError({code: "qa_record_not_found", message: "No QA record c"})]);
         await h.settle();
         expect(h.source.state()).toMatchObject({phase: "failed", error: {code: "qa_record_not_found"}});
     });

@@ -39,7 +39,7 @@ onMounted(() => void scrollToHighlight());
                 <StateBadge v-for="state in LEGEND" :key="state" :state="state" />
                 <span class="ml-2 text-[length:var(--text-xs)] text-[var(--text-muted)]">“没有记录”不等于不知道：原文没写这个人对这件事的反应。</span>
             </div>
-            <PageState :loading="matrix.loading.value && !matrix.data.value" :error="matrix.error.value?.message ?? null" @retry="matrix.reload()" />
+            <PageState :loading="matrix.loading.value && !matrix.data.value" :error="matrix.error.value?.text ?? null" @retry="matrix.reload()" />
             <p v-if="matrix.data.value && matrix.data.value.rows.length === 0" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">到这里还没有秘密</p>
             <div v-if="matrix.data.value && matrix.data.value.rows.length" class="overflow-x-auto">
                 <table class="story-table matrix" data-testid="secrets-matrix">

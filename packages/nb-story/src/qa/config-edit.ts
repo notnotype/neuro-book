@@ -3,10 +3,11 @@
  * 配置重新过 schema 与语义校验（`configProblems`），所以字段之间的约束只在那两处。
  */
 
+import {detailText} from "../contract/problems";
 import {EFFORTS, ENV_NAME_PATTERN, PROVIDER_APIS, PROVIDER_ID_PATTERN} from "../contract/config-schema";
 import {configProblems, LEGACY_PROVIDER_ID, parseQaConfig, type ConfigCatalog, type Effort, type ProviderConfig, type QaConfig} from "./config";
 
-/** 字段名不认识、值的写法不对，或要去掉必填字段：用法错误，不是配置错误。 */
+/** 字段名不认识、值的写法不对，或要去掉必填字段：用法错误，不是配置错误。`message` 是给用户的文字：用法错误只写到标准错误，不进 `--json`。 */
 export class ConfigEditError extends Error {
     constructor(message: string) {
         super(message);
@@ -186,7 +187,7 @@ export function setConfigField(config: QaConfig, name: string, text: string, sou
 
 function checked(config: QaConfig, catalog: ConfigCatalog | null): QaConfig {
     const problems = configProblems(config, catalog);
-    if (problems.length > 0) throw new ConfigEditError(problems.slice(0, 3).join("；"));
+    if (problems.length > 0) throw new ConfigEditError(problems.slice(0, 3).map(item => detailText(item)).join("；"));
     return config;
 }
 

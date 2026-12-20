@@ -453,7 +453,7 @@ describe("后端宿主的 RPC 端口（同进程，Spec server-host 场景 12、
         await waitUntil("RPC 端口停止接纳新升级", async () => (await upgradeStatus(rpcPort)) === 503);
         // 路由先停止接纳、再排空：已连接的客户端经原链路发来的新请求被拒，不会在排空期间被派发执行。
         client.send(holdRequest("r2", "late"));
-        expect(await client.next((frame) => frame.type === "result" && frame.id === "r2")).toMatchObject({outcome: {ok: false, code: "unavailable", detail: "服务端正在停止"}});
+        expect(await client.next((frame) => frame.type === "result" && frame.id === "r2")).toMatchObject({outcome: {ok: false, code: "unavailable", detail: expect.any(String)}});
         expect(probe.holds.has("late")).toBe(false);
         expect(probe.closed).toBe(false);
         probe.holds.get("long")!.release("finished");

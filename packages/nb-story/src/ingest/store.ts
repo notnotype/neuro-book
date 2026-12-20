@@ -23,6 +23,7 @@ import {join} from "node:path";
 
 import {tryLock, type FileLock} from "@notnotype/nb-flock";
 
+import {problem} from "../contract/problems";
 import type {BookFeatures, SourceChapter} from "../core/dataset";
 import {StoryError, systemErrorCode} from "../core/errors";
 import type {Library} from "../core/library";
@@ -55,8 +56,11 @@ export type ActivityLine =
 
 export type RunnerKind = "cli" | "serve";
 
+/** 早先版本写的没有 `problem` 与 `params`（`storedFailureText`）。 */
+type StoredFailure = {kind: "failed"; code: string; errorKind?: string; message: string; problem?: string; params?: object};
+
 /** 停下的原因：用户停止、失败（码与归类）、运行它的进程已退出。 */
-export type StopReason = {kind: "user"} | {kind: "failed"; code: string; errorKind?: string; message: string} | {kind: "exited"};
+export type StopReason = {kind: "user"} | StoredFailure | {kind: "exited"};
 
 export interface IngestState {
     /** 这次任务的编号：用量按它分“这次”与“历次”。 */
@@ -116,7 +120,7 @@ export class IngestStore {
             if (error instanceof StoryError && error.code === "book_not_found") return false;
             throw error;
         });
-        if (book) throw new StoryError("book_exists", `书 id ${this.id} 已被导入占用`);
+        if (book) throw new StoryError(problem("book-id-of-import", {book: this.id}));
         const parent = join(this.#library.root, ".ingest");
         await mkdir(parent, {recursive: true});
         const staging = join(parent, `.claim-${randomUUID()}`);
@@ -127,7 +131,7 @@ export class IngestStore {
         } catch (error) {
             await rm(staging, {recursive: true, force: true});
             const code = systemErrorCode(error);
-            if (code === "ENOTEMPTY" || code === "EEXIST") throw new StoryError("book_exists", `书 id ${this.id} 已被占用`, {cause: error});
+            if (code === "ENOTEMPTY" || code === "EEXIST") throw new StoryError(problem("book-id-taken", {book: this.id}), {cause: error});
             throw error;
         }
     }

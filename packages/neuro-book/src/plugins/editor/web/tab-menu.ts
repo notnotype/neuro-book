@@ -15,9 +15,10 @@ import type {DisplayText, TextResolver} from "nbook/shared/localized-text";
 
 import type {EditorTabContextItemDeclaration} from "../shared/contracts";
 import {editorText} from "../shared/text";
-import type {ActionResult, EditorArea} from "./area";
+import type {ActionResult, BatchCloseResult, EditorArea} from "./area";
 import type {EditorTab} from "./groups/groups";
 import {nameOf} from "./documents/address";
+import {notSaved} from "./documents/save-outcome";
 
 /** 资源管理器的“在资源管理器中显示”（docs/specs/workbench/files-explorer.md）：命令 id 是公开接口，不引它的插件代码。 */
 const REVEAL_COMMAND = "nbook.files.reveal";
@@ -48,18 +49,18 @@ const file = (tab: EditorTab): boolean => tab.kind === "file";
 const pinned = (tab: EditorTab): boolean => tab.kind === "file" && tab.pinned === true;
 const FLOAT_KEY = "own:float";
 const always = (): boolean => true;
-const batch = async (result: Promise<{readonly ok: boolean; readonly reason?: DisplayText}>): Promise<ActionResult> => {
+const batch = async (result: Promise<BatchCloseResult>): Promise<ActionResult> => {
     const settled = await result;
-    return settled.ok ? {ok: true} : {ok: false, reason: settled.reason ?? ""};
+    return settled.ok ? {ok: true} : settled;
 };
 
 /** 编辑器自己的项，按节排。 */
 const OWN: ReadonlyArray<ReadonlyArray<OwnAction>> = [
     [
         {key: "own:close", label: editorText("tabMenu.close"), shown: always, run: async (area, tab) => {
+            const result = await area.close(tab.id);
             // 用户在询问里取消不是失败。
-            await area.close(tab.id);
-            return {ok: true};
+            return result === "closed" || result === "cancelled" ? {ok: true} : notSaved(tab.address, result);
         }},
         {key: "own:close-others", label: editorText("tabMenu.closeOthers"), shown: always, run: (area, tab) => batch(area.closeOthers(tab.id))},
         {key: "own:close-to-right", label: editorText("tabMenu.closeToRight"), shown: always, run: (area, tab) => batch(area.closeToRight(tab.id))},

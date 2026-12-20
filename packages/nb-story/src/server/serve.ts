@@ -15,6 +15,7 @@ import {join} from "node:path";
 
 import {onProcessTermination} from "@notnotype/nb-harness";
 
+import {printFailure} from "../cli/failure";
 import {createStoryApi} from "../core/api";
 import {defaultLibraryRoot} from "../core/library";
 import {coordinatedLibrary} from "../ingest/coordinator";
@@ -67,10 +68,13 @@ async function warnIfWebBundleStale(io: CliIo): Promise<void> {
     }
 }
 
+const detailOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
 export async function serveCommand(options: ServeOptions, io: CliIo): Promise<number> {
-    const fail = (code: string, message: string): number => {
-        if (options.json) io.stdout(JSON.stringify({ok: false, error: {code, message}}));
-        else io.stderr(message);
+    // 启动失败只写说明，不带“错误（码）”：这条命令的失败只有这几种，都是没起来。
+    const fail = (code: string, text: string, message: string): number => {
+        if (options.json) printFailure(io, true, {code, text, message});
+        else io.stderr(text);
         return 3;
     };
     const library = options.library ?? defaultLibraryRoot();
@@ -79,11 +83,11 @@ export async function serveCommand(options: ServeOptions, io: CliIo): Promise<nu
         await mkdir(library, {recursive: true});
         lock = acquireServeLock(library);
     } catch (error) {
-        return fail("serve_failed", `启动失败：书库目录 ${library} 用不了（${error instanceof Error ? error.message : String(error)}）`);
+        return fail("serve_failed", `启动失败：书库目录 ${library} 用不了（${detailOf(error)}）`, `The library directory ${library} is not usable: ${detailOf(error)}`);
     }
     if (!lock) {
         const url = await registeredUrl(library);
-        return fail("already_running", `这个书库已有服务在运行${url ? `：${url}` : ""}`);
+        return fail("already_running", `这个书库已有服务在运行${url ? `：${url}` : ""}`, `A service is already running for this library${url ? `: ${url}` : ""}`);
     }
 
     const instance = randomUUID();
@@ -106,7 +110,7 @@ export async function serveCommand(options: ServeOptions, io: CliIo): Promise<nu
         });
     } catch (error) {
         lock.release();
-        return fail("serve_failed", `启动失败：${error instanceof Error ? error.message : String(error)}`);
+        return fail("serve_failed", `启动失败：${detailOf(error)}`, `The service could not start: ${detailOf(error)}`);
     }
 
     const port = server.port!;
@@ -148,7 +152,7 @@ export async function serveCommand(options: ServeOptions, io: CliIo): Promise<nu
         await server.stop(true);
         await lock.withdraw();
         lock.release();
-        return fail("serve_failed", `写服务登记失败：${error instanceof Error ? error.message : String(error)}`);
+        return fail("serve_failed", `写服务登记失败：${detailOf(error)}`, `Writing the service registration failed: ${detailOf(error)}`);
     }
 
     await warnIfWebBundleStale(io);

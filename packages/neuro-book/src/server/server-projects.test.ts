@@ -189,7 +189,7 @@ describe("Spec projects 输出 11：服务端停止", () => {
         t.server.requestStop("test");
         expect(await t.server.projects.acquire("book", "late")).toMatchObject({status: "rejected", reason: "admission-closed"});
         process.kill(pid, "SIGUSR2");
-        expect(await socket.next((frame) => frame.type === "welcome" || frame.type === "reject")).toMatchObject({type: "reject", reason: "project-unavailable", message: "服务端正在停止"});
+        expect(await socket.next((frame) => frame.type === "welcome" || frame.type === "reject")).toMatchObject({type: "reject", reason: "project-unavailable", message: expect.any(String)});
         expect((await t.server.stopped).exitCode).toBe(0);
         expect(alive(pid)).toBe(false);
     });

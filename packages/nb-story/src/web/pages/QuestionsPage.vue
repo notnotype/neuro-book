@@ -89,7 +89,7 @@ function toggle(id: string): void {
                 <SegmentedControl v-model="sort" size="xs" :options="[{value: 'recent', label: '最近有进展'}, {value: 'raised', label: '按提出顺序'}]" aria-label="排序" />
                 <div class="w-44"><Input v-model="text" size="sm" icon-class="i-lucide-search" placeholder="按字或人物搜" /></div>
             </div>
-            <PagedList class="mt-2" :items="main" :total="list.total.value" :loading="list.loading.value" :has-more="list.hasMore.value" :error="list.error.value?.message ?? null" empty-text="没有悬念" @more="list.more()" @retry="list.reload()">
+            <PagedList class="mt-2" :items="main" :total="list.total.value" :loading="list.loading.value" :has-more="list.hasMore.value" :error="list.error.value?.text ?? null" empty-text="没有悬念" @more="list.more()" @retry="list.reload()">
                 <template #item="{item}">
                     <article class="question" data-testid="question" :data-question="item.id">
                         <button type="button" class="flex w-full items-baseline gap-2 text-left" :aria-expanded="expanded.has(item.id)" @click="toggle(item.id)">

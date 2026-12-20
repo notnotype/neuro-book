@@ -21,6 +21,7 @@
  * 写诊断，免得页面一直不能用。
  */
 
+import {describeDiagnosticError} from "@notnotype/nb-runtime/diagnostics";
 import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
@@ -32,7 +33,7 @@ import type {WindowState} from "./window";
 
 /** 宿主自己的三种询问。 */
 export type ClosePrompt =
-    | {readonly kind: "participant-failed"; readonly reason: string}
+    | {readonly kind: "participant-failed"; readonly detail: string}
     | {readonly kind: "rescued-lost"; readonly paths: ReadonlyArray<string>}
     /** `uncertain`：有取不到的项目或插件，或整个取不到。 */
     | {readonly kind: "work"; readonly items: RunningWorkReport["items"]; readonly uncertain: boolean};
@@ -92,10 +93,6 @@ function aborted(signal: AbortSignal): Promise<"aborted"> {
         if (signal.aborted) resolve("aborted");
         else signal.addEventListener("abort", () => resolve("aborted"), {once: true});
     });
-}
-
-function describe(error: unknown): string {
-    return error instanceof Error ? error.message : String(error);
 }
 
 export function createCloseQuery(options: CloseQueryOptions): CloseQuery {
@@ -173,7 +170,7 @@ export function createCloseQuery(options: CloseQueryOptions): CloseQuery {
                 continue;
             }
             options.report({level: "warn", event: "browser-host.close.participant-failed", message: "关闭前的检查出错", error: outcome.error});
-            const choice = await options.prompts.ask({kind: "participant-failed", reason: describe(outcome.error)}, query.controller.signal);
+            const choice = await options.prompts.ask({kind: "participant-failed", detail: describeDiagnosticError(outcome.error)}, query.controller.signal);
             if (ended(query)) return "ended";
             if (choice === "cancel") return "deny";
         }

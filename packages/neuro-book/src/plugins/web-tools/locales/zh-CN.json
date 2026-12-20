@@ -92,8 +92,7 @@
         "bad-response": "{{provider}} 的响应解析不了",
         "failed": "{{provider}} 出错了",
         "unavailable": "网页工具没有运行",
-        "unknown-outcome": "可能没有保存，以页面上显示的为准",
-        "other": "失败了（{{code}}）"
+        "unknown-outcome": "可能没有保存，以页面上显示的为准"
     },
     "rules": {
         "title": "搜索规则",

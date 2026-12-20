@@ -12,9 +12,12 @@ import {computed, nextTick, onMounted, onUnmounted, ref, useId, watch} from "vue
 
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import type {SettingDefinition, SettingsService} from "nbook/shared/settings";
+import {settingsFailureRef} from "nbook/shared/settings-failure-text";
 import {fullTime} from "nbook/shared/short-time";
+import FailureDetail from "nbook/ui/failure/FailureDetail.vue";
 import SettingsActionRow from "nbook/ui/settings/SettingsActionRow.vue";
 import SettingsRow from "nbook/ui/settings/SettingsRow.vue";
+import {remoteFailureText} from "nbook/web/failure-text";
 
 import {isCustomProxyAddress} from "../../shared/contracts";
 import type {EgressSummaryView} from "../../shared/contracts";
@@ -43,16 +46,8 @@ onUnmounted(() => props.store.cancelTest());
 const mode = computed(() => props.settings.get(proxyMode));
 const url = computed(() => props.settings.get(proxyUrl));
 
-/** 远程调用与写入的失败码写成说法；表里没有的写码本身。 */
-const failureText = (code: string): string => {
-    switch (code) {
-        case "unavailable": return text("page.remote.unavailable");
-        case "timeout": return text("page.remote.timeout");
-        case "unknown-outcome": return text("page.remote.unknownOutcome");
-        case "cancelled": return text("page.remote.cancelled");
-        default: return text("page.remote.other", {code});
-    }
-};
+/** 测试与更新目录这两次远程调用没做成的原因；本插件没有自己的业务失败码。 */
+const failureText = (code: string): string => port.t(remoteFailureText(code));
 
 /** 在途的写入：点“测试”时先等它（框里刚交出的地址要写完才测得到）。 */
 let pending: Promise<unknown> = Promise.resolve();
@@ -63,7 +58,7 @@ async function write<T>(setting: SettingDefinition<T>, name: "proxyMode" | "prox
     pending = run;
     const result = await run;
     if (result.ok) return true;
-    props.reportWriteFailure(text(`settings.${name}.title`), {reason: text("page.writeFailed", {reason: failureText(result.code)}), uncertain: result.code === "unknown-outcome"});
+    props.reportWriteFailure(text(`settings.${name}.title`), {reason: text("page.writeFailed", {reason: port.t(settingsFailureRef(result.code))}), detail: result.detail, uncertain: result.code === "unknown-outcome"});
     return false;
 }
 
@@ -186,13 +181,19 @@ const testStatus = computed((): {tone: "info" | "success" | "danger" | "muted"; 
     const result = state.result;
     if (!result.ok) {
         if (result.reason === "proxy-unsupported" || result.reason === "proxy-invalid" || result.reason === "proxy-unreadable") return {tone: "danger", text: text(`page.errors.${result.reason}`)};
-        return {tone: result.reason === "cancelled" ? "muted" : "danger", text: text(`page.test.failures.${result.reason}`, {message: result.message, status: String(result.status ?? "")})};
+        return {tone: result.reason === "cancelled" ? "muted" : "danger", text: text(`page.test.failures.${result.reason}`, {status: String(result.status ?? "")})};
     }
     const values = {ip: result.ip ?? "?", ms: String(result.elapsedMs)};
     // 没走代理时不说“连接成功”：通的是直连，不是代理（docs/specs/network/egress.md）。
     if (result.summary.route === "bypassed") return {tone: "info", text: text("page.test.bypassed", values)};
     if (result.summary.route === "direct") return {tone: "info", text: text("page.test.direct", values)};
     return {tone: "success", text: result.ip === null ? text("page.test.okNoIp", values) : text("page.test.ok", values)};
+});
+
+/** 连不上时底层的报错原文，收在“详情”里。 */
+const testDetail = computed(() => {
+    const state = props.store.test.value;
+    return state.status === "done" && !state.result.ok && state.result.reason === "unreachable" ? state.result.message : null;
 });
 
 // ---- 模型目录 ----
@@ -306,6 +307,7 @@ async function update(): Promise<void> {
                         </span>
                     </Button>
                 </SettingsActionRow>
+                <FailureDetail :detail="testDetail" align="start" />
             </Collapsible>
         </section>
 

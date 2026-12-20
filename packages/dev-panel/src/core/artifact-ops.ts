@@ -46,12 +46,13 @@ import {touchCallerLease, type LeaseOptions} from "./lease-ops.js";
 import type {LeaseRecord} from "./leases.js";
 import {resolveWritableTask} from "./operations.js";
 import {verifiedProvenance, writeProvenance, type ProvenanceAction} from "./provenance.js";
-import {isEarlierPageQuestion, validateAnswerValue, validateQuestionDefinition, type MarkupProblem, type MarkupQuestion, type QuestionOption, type QuestionType} from "./questions.js";
+import {isEarlierPageQuestion, validateAnswerValue, validateQuestionDefinition, type AnswerProblem, type DefinitionProblem, type MarkupProblem, type MarkupQuestion, type QuestionOption, type QuestionType} from "./questions.js";
 import {listTaskIds, listWorkIds} from "./records.js";
 import {WORKS_ROOT, type RepoContext} from "./repo.js";
 import {chooseExecutionCheckout, taskSourceInBranchWork} from "./sources.js";
 import {matchRef, readTransitionState} from "./status.js";
 import {runWriteTransaction, type CommitOutcome, type TransactionOptions, type WriteTx} from "./transaction.js";
+import {problemText} from "./problem-text.js";
 import {assertPlainText} from "./text-rules.js";
 
 /**
@@ -440,11 +441,11 @@ export async function askQuestions(context: RepoContext, input: {workRef: string
     const artifactId = input.artifactId ?? QUESTIONS_ARTIFACT;
     assertArtifactId(artifactId);
     if (input.questions.length === 0) throw new NbdevError("usage", "没有要登记的题");
-    const problems: Array<{questionId: string; code: string; message: string}> = [];
+    const problems: Array<DefinitionProblem & {questionId: string; message: string}> = [];
     for (const spec of input.questions) {
         for (const problem of validateQuestionDefinition({id: spec.id, type: spec.type, label: spec.label, options: spec.options ?? [], recommend: spec.recommend ?? []})) {
             // 与页面标记的问题一样，消息自己写明是哪道题：普通输出逐条列出时不另拼题号。
-            problems.push({questionId: spec.id, code: problem.code, message: `题 ${spec.id}：${problem.message}`});
+            problems.push({questionId: spec.id, ...problem, message: `题 ${spec.id}：${problemText(problem)}`});
         }
         if (spec.about) assertAbout(spec.about);
     }
@@ -636,7 +637,7 @@ export async function submitAnswer(context: RepoContext, input: AnswerInput, opt
             if (!definition) throw new NbdevError("question_not_found", `v${targetVersion} 里没有题 ${questionId}`, {details: {...ref, questionId}});
             values[questionId] = parseRawValue(definition.type, questionId, text);
         }
-        const problems: Array<{questionId: string; reason: string}> = [];
+        const problems: Array<AnswerProblem & {questionId: string; reason: string}> = [];
         for (const [questionId, value] of Object.entries(values)) {
             const definition = target.questions.find((question) => question.id === questionId);
             if (!definition) throw new NbdevError("question_not_found", `v${targetVersion} 里没有题 ${questionId}`, {details: {...ref, questionId}});
@@ -644,8 +645,8 @@ export async function submitAnswer(context: RepoContext, input: AnswerInput, opt
             if (isEarlierPageQuestion(live)) {
                 throw new NbdevError("question_earlier", `题 ${questionId} 是 v${live.since} 的题，已经答过，v${latest.version} 的页面上没有了，不能再改答`, {details: {...ref, questionId, since: live.since}});
             }
-            const reason = validateAnswerValue(definition, value);
-            if (reason) problems.push({questionId, reason});
+            const problem = validateAnswerValue(definition, value);
+            if (problem) problems.push({questionId, ...problem, reason: problemText(problem)});
         }
         for (const [questionId, comment] of Object.entries(input.comments ?? {})) {
             if (!target.questions.some((question) => question.id === questionId)) throw new NbdevError("question_not_found", `说明写给了不存在的题 ${questionId}`, {details: {...ref, questionId}});

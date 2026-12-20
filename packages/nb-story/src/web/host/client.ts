@@ -8,6 +8,7 @@ import {inject, type InjectionKey} from "vue";
 import {createParser} from "eventsource-parser";
 
 import type {QaFrame, StoryMethod, ViewerMethod, ViewerParams, ViewerResult} from "../../contract/contract";
+import {failureText} from "../../contract/problems";
 
 /** 推送多久没有收到任何字节就当断了：两个心跳间隔多一点（服务端每 20 秒一次）。 */
 const SUBSCRIBE_IDLE_MS = 45_000;
@@ -28,17 +29,40 @@ export interface StoryClient {
     subscribe(book: string, conversation: string, subscriber: QaSubscriber): {close(): void};
 }
 
-/** 查询失败：`code` 是 docs/specs/story/queries.md 的失败码；服务内部出错时为 "internal"。 */
+/** 服务给的失败；问题名与参数可能没有（服务比页面旧，或响应不是它给的）。 */
+export interface StoryCallFailure {
+    readonly code: string;
+    /** 英文的开发诊断。 */
+    readonly message: string;
+    readonly problem?: string | undefined;
+    readonly params?: unknown;
+    readonly candidates?: {id: string; label: string; note: string}[] | undefined;
+}
+
+/**
+ * 查询失败：`code` 是 docs/specs/story/queries.md 的失败码，服务内部出错时为 "internal"，连不上时为 "network"。页面显示
+ * `text`；`message` 是英文的开发诊断，只进控制台。
+ */
 export class StoryCallError extends Error {
     readonly code: string;
+    readonly text: string;
     readonly candidates: {id: string; label: string; note: string}[];
 
-    constructor(code: string, message: string, candidates: {id: string; label: string; note: string}[] = []) {
-        super(message);
+    constructor(failure: StoryCallFailure) {
+        super(failure.message);
         this.name = "StoryCallError";
-        this.code = code;
-        this.candidates = candidates;
+        this.code = failure.code;
+        this.text = failureText(failure);
+        this.candidates = failure.candidates ?? [];
     }
+}
+
+/** 页面自己的意外（不是服务给的失败）包成同一种错误，读的一方只认一种；文字说的是这次请求，不怪服务。原错由调用方写进控制台。 */
+export const pageError = (caught: unknown): StoryCallError => new StoryCallError({code: "page", message: String(caught)});
+
+/** 一次调用没成时给用户的文字。不是服务给的失败（页面自己的意外）时是中性的一句，原错由调用方写进控制台。 */
+export function callErrorText(error: unknown): string {
+    return error instanceof StoryCallError ? error.text : "请求没有完成";
 }
 
 export const STORY_CLIENT: InjectionKey<StoryClient> = Symbol("nb-story client");
@@ -115,12 +139,12 @@ export function createHttpClient(onUnauthorized: () => void): StoryClient {
             } catch (error) {
                 // 中止照原样抛给调用方（它据此丢弃结果）；其余网络失败统一成失败码 network，页面按查询失败显示。
                 if (options.signal?.aborted) throw error;
-                throw new StoryCallError("network", "连不上查看器的服务，确认 nbstory serve 还在运行");
+                throw new StoryCallError({code: "network", message: `Cannot reach the service: ${String(error)}`});
             }
-            const body = (await response.json().catch(() => null)) as {code?: string; message?: string; candidates?: []} | null;
+            const body = (await response.json().catch(() => null)) as Partial<StoryCallFailure> | null;
             if (response.ok) return body as never;
             if (response.status === 401) onUnauthorized();
-            throw new StoryCallError(body?.code ?? "internal", body?.message ?? `请求失败（${response.status}）`, body?.candidates ?? []);
+            throw new StoryCallError({...body, code: body?.code ?? "internal", message: body?.message ?? `HTTP ${response.status}`});
         },
     };
 }

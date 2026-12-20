@@ -122,9 +122,10 @@ export const markdownBrowserPlugin: PluginDefinition = {
                 files: context.services.require(filesKey),
                 find: projectFiles === null ? null : async (input, options) => {
                     const found = await projectFiles.find({query: input.query, limit: input.limit, extensions: [...input.extensions]}, options);
-                    // 远程失败的 `detail` 是任意结构的原因：卡片只显示一行说明，不是字符串时用码。
-                    return found.ok ? {ok: true, value: found.value} : {ok: false, detail: typeof found.detail === "string" ? found.detail : String(found.code)};
+                    // 远程失败的 `detail` 是任意结构：不是字符串时没有原文可记。
+                    return found.ok ? {ok: true, value: found.value} : {ok: false, code: found.code, detail: typeof found.detail === "string" ? found.detail : ""};
                 },
+                report: (message) => diagnostics.record({level: "warn", event: "markdown.media.list-failed", message, source: {plugin: descriptor.id}}),
                 bound,
                 settings: settings.status === "resolved"
                     ? {location: () => settings.instance.get(imageLocationSetting), folder: () => settings.instance.get(imageFolderSetting)}

@@ -45,25 +45,25 @@ describe("重取 RPC 端点", () => {
         expect(seen).toHaveLength(1);
     });
 
-    it("协议版本不是本页面的：交回 incompatible，原因写明本页面的版本；先于结构校验", async () => {
+    it("协议版本不是本页面的：交回 incompatible，原因写明两边的版本；先于结构校验", async () => {
         const url = serveBootstrap(() => Response.json({protocolVersion: BROWSER_PROTOCOL_VERSION + 1}));
-        expect(await refreshEndpoint(createConnection(url), live())).toEqual({incompatible: `服务端的引导协议版本已不是 ${String(BROWSER_PROTOCOL_VERSION)}`});
+        expect(await refreshEndpoint(createConnection(url), live())).toEqual({incompatible: expect.stringMatching(new RegExp(`${String(BROWSER_PROTOCOL_VERSION + 1)}.*${String(BROWSER_PROTOCOL_VERSION)}`, "u"))});
     });
 
     it("版本相同但结构不符，或没有声明版本：交回 retry", async () => {
         const broken = serveBootstrap(() => Response.json({...valid, rpc: {port: 0, path: "/"}}));
-        expect(await refreshEndpoint(createConnection(broken), live())).toEqual({retry: "引导响应的结构不符合协议"});
+        expect(await refreshEndpoint(createConnection(broken), live())).toEqual({retry: expect.any(String)});
         const unversioned = serveBootstrap(() => Response.json({rpc: valid.rpc}));
-        expect(await refreshEndpoint(createConnection(unversioned), live())).toEqual({retry: "引导响应的结构不符合协议"});
+        expect(await refreshEndpoint(createConnection(unversioned), live())).toEqual({retry: expect.any(String)});
     });
 
     it("取引导失败（服务端正在重启回 503、服务端不在）：交回 retry，原因是连接对象给的", async () => {
         const restarting = serveBootstrap(() => Response.json({error: {code: "server-starting"}}, {status: 503}));
-        expect(await refreshEndpoint(createConnection(restarting), live())).toEqual({retry: "服务端暂不可用（HTTP 503，server-starting）"});
+        expect(await refreshEndpoint(createConnection(restarting), live())).toEqual({retry: expect.stringMatching(/503.*server-starting/u)});
 
         const gone = serveBootstrap(() => Response.json(valid));
         await stops.pop()!();
-        expect(await refreshEndpoint(createConnection(gone), live())).toEqual({retry: "无法连接服务端"});
+        expect(await refreshEndpoint(createConnection(gone), live())).toEqual({retry: expect.any(String)});
     });
 
     it("signal 中止：在途的引导请求被取消，交回 retry 而不抛错", async () => {
@@ -77,7 +77,7 @@ describe("重取 RPC 端点", () => {
         const refreshing = refreshEndpoint(createConnection(url), controller.signal);
         await requested.promise;
         controller.abort();
-        expect(await refreshing).toEqual({retry: "无法连接服务端"});
+        expect(await refreshing).toEqual({retry: expect.any(String)});
         held.resolve(Response.json(valid));
     });
 });

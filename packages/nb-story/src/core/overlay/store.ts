@@ -16,6 +16,7 @@ import {randomUUID} from "node:crypto";
 import {link, readdir, readFile, unlink, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import {problem} from "../../contract/problems";
 import {StoryError, systemErrorCode} from "../errors";
 import {OVERLAY_FORMAT, overlayProblems} from "./schema";
 import type {OverlayFile} from "./schema";
@@ -48,7 +49,7 @@ async function readVersion(dir: string, version: number, generation: string): Pr
         throw error;
     }
     if (typeof value === "object" && value !== null && "format" in value && typeof value.format === "number" && value.format !== OVERLAY_FORMAT) {
-        throw new StoryError("unsupported_format", `修订文件 ${fileName(version)} 的格式版本 ${value.format} 不认识`);
+        throw new StoryError(problem("revisions-format", {file: fileName(version), format: value.format}));
     }
     if (overlayProblems(value) !== null) return null;
     const file = value as OverlayFile;
@@ -66,7 +67,7 @@ export async function readOverlay(dir: string, generation: string): Promise<Over
         // 列目录之后文件被别的进程回收时，列出的版本都读不到：再列一次；确实一个都没有就是没有。
         if (versions.length === 0 || (await versionsIn(dir))[0] === versions[0]) return null;
     }
-    throw new StoryError("revision_conflict", "修订文件一直在被别的进程更新，这次没读稳，请再试一次");
+    throw new StoryError(problem("revisions-read-busy"));
 }
 
 /** 书目录现在还是 `generation` 这一代：写入前后各核对一次，书被删除并用同 id 换了一代时不碰新一代的目录。 */
@@ -75,10 +76,10 @@ async function assertGeneration(dir: string, generation: string): Promise<void> 
     try {
         meta = JSON.parse(await readFile(join(dir, "book.json"), "utf8"));
     } catch (error) {
-        if (systemErrorCode(error) === "ENOENT" || systemErrorCode(error) === "ENOTDIR") throw new StoryError("book_not_found", "书已被删除");
+        if (systemErrorCode(error) === "ENOENT" || systemErrorCode(error) === "ENOTDIR") throw new StoryError(problem("open-book-removed"));
         throw error;
     }
-    if (typeof meta !== "object" || meta === null || !("generation" in meta) || meta.generation !== generation) throw new StoryError("book_not_found", "书已换了一代");
+    if (typeof meta !== "object" || meta === null || !("generation" in meta) || meta.generation !== generation) throw new StoryError(problem("open-book-regenerated"));
 }
 
 export interface OverlayWrite<T> {
@@ -108,7 +109,7 @@ export async function writeOverlay<T>(dir: string, generation: string, mutate: (
             await writeFile(temp, JSON.stringify(next, null, 2));
             await link(temp, target);
         } catch (error) {
-            if (systemErrorCode(error) === "ENOENT") throw new StoryError("book_not_found", "书已被删除");
+            if (systemErrorCode(error) === "ENOENT") throw new StoryError(problem("open-book-removed"));
             if (systemErrorCode(error) !== "EEXIST") throw error;
             // 目标已存在：别的进程刚发布了同一个版本（重读再算），或是别的一代遗留的同名文件、写坏的文件（核对书目录仍是这一代再删）。
             // 读不了的原因不是“内容坏了”时（权限、格式版本不认识）原样抛出，不删别人的文件。
@@ -130,7 +131,7 @@ export async function writeOverlay<T>(dir: string, generation: string, mutate: (
         for (const version of await versionsIn(dir)) if (version <= next.version - KEEP_VERSIONS) await unlinkIfThere(join(dir, fileName(version)));
         return {file: next, result: written.result};
     }
-    throw new StoryError("revision_conflict", "修订文件一直被别的进程更新，这次没写成，请再试一次");
+    throw new StoryError(problem("revisions-write-busy"));
 }
 
 /** 删一个文件；已经不在了（别的进程回收了）不算错，其它失败照常抛。 */

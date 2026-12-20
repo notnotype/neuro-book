@@ -40,7 +40,7 @@ watch([() => route.params.id, attempt], async ([id]) => {
             return;
         }
         if (caught instanceof StoryCallError) {
-            error.value = caught.message;
+            error.value = caught.text;
             return;
         }
         throw caught;

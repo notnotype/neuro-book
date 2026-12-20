@@ -9,6 +9,8 @@ import {computed, inject, nextTick, onMounted, provide, ref, useTemplateRef, wat
 import {playContentEnter} from "@notnotype/nb-ui/composables";
 import {useText} from "@notnotype/nb-ui/text-port";
 import NeuroBookMark from "nbook/ui/brand/NeuroBookMark.vue";
+import FailureDetail from "nbook/ui/failure/FailureDetail.vue";
+import {filesFailureText} from "nbook/web/files-failure-text";
 
 import type {EditorArea, EditorControlHandle} from "../area";
 import type {EditorState} from "../editor-registry";
@@ -25,6 +27,7 @@ import {createWheelAccumulator} from "nbook/shared/wheel-steps";
 import {editorWheelZoomKey, wheelZoomTarget} from "../wheel-zoom";
 
 import {addressAt, addressOf} from "../documents/address";
+import {openFailureText, saveFailureText} from "../documents/save-outcome";
 import {fileLabel} from "../tab-label";
 import {LOST_TAB_ADDRESS} from "../groups/groups";
 import EditorBreadcrumbs from "./EditorBreadcrumbs.vue";
@@ -110,11 +113,11 @@ const listCrumb = async (address: string, signal: AbortSignal): Promise<Breadcru
     // 挂载方案的根是虚拟目录：条目都是挂载点，显示注册方给的标题（会话名），地址由服务端给。
     if (path === "" && scheme !== "project" && scheme !== "user") {
         const root = await props.area.listRoot(scheme, signal);
-        if (!root.ok) return {ok: false, reason: root.detail === "" ? root.code : root.detail};
+        if (!root.ok) return {ok: false, reason: port.t(filesFailureText(root.code))};
         return {ok: true, entries: root.value.entries.map((entry) => ({name: entry.title ?? entry.name, kind: "directory", address: entry.address}))};
     }
     const result = await props.area.list(address, signal);
-    if (!result.ok) return {ok: false, reason: result.detail === "" ? result.code : result.detail};
+    if (!result.ok) return {ok: false, reason: port.t(filesFailureText(result.code))};
     // 内容根的清单文件不列（资源管理器缺省也不显示它）。
     return {ok: true, entries: result.value.entries.filter((entry) => entry.role !== "manifest").map((entry) => ({name: entry.name, kind: entry.kind, address: addressAt(scheme, path === "" ? entry.name : `${path}/${entry.name}`)}))};
 };
@@ -139,7 +142,7 @@ const onBreadcrumbEscape = (): void => {
     returnFocus();
 };
 
-type GroupBanner = {readonly tone: "warning" | "danger"; readonly text: string; readonly actions: ReadonlyArray<{readonly id: string; readonly label: string; readonly run: () => void}>};
+type GroupBanner = {readonly tone: "warning" | "danger"; readonly text: string; /** 诊断原文，收在“详情”里。 */ readonly detail?: string; readonly actions: ReadonlyArray<{readonly id: string; readonly label: string; readonly run: () => void}>};
 
 const banner = computed((): GroupBanner | null => {
     const current = file.value;
@@ -164,11 +167,11 @@ const banner = computed((): GroupBanner | null => {
             {id: "overwrite", label: t("banner.overwrite"), run: () => void props.area.overwrite()},
         ]};
     }
-    if (current.ended.value !== null) return {tone: "danger", text: t("banner.ended", {reason: current.ended.value}), actions: []};
+    if (current.ended.value !== null) return {tone: "danger", text: t("banner.ended"), detail: current.ended.value, actions: []};
     if (current.status.value === "deleted") return {tone: "warning", text: current.dirty.value ? t("banner.deleted") : t("banner.deletedClean"), actions: []};
     if (current.diskChanged.value) return {tone: "warning", text: t("banner.diskChanged"), actions: [{id: "reload", label: t("banner.reload"), run: () => void props.area.revert()}]};
     const problem = current.saveProblem.value;
-    if (problem !== null) return {tone: "danger", text: problem.code === "unknown-outcome" ? t("banner.saveUnknown") : t("banner.saveFailed", {reason: problem.detail || problem.code}), actions: problem.code === "unknown-outcome" ? [] : [{id: "retry", label: t("banner.retrySave"), run: () => void props.area.save()}]};
+    if (problem !== null) return {tone: "danger", text: problem.code === "unknown-outcome" ? t("banner.saveUnknown") : t("banner.saveFailed", {reason: port.t(saveFailureText(problem.code))}), detail: problem.detail, actions: problem.code === "unknown-outcome" ? [] : [{id: "retry", label: t("banner.retrySave"), run: () => void props.area.save()}]};
     return null;
 });
 
@@ -182,13 +185,12 @@ watch(() => banner.value?.tone ?? null, (tone, before) => {
 });
 
 /** 读取失败：不是 UTF-8 文本时说明原因、不给重试（输出 37 第 3 步），其余给重试。 */
-const failure = computed((): {readonly text: string; readonly retry: boolean} | null => {
+const failure = computed((): {readonly text: string; readonly detail: string; readonly retry: boolean} | null => {
     const current = document.value;
     if (current === null || current.status.value !== "failed") return null;
-    if (current.failure.value?.code === "not-text") return {text: t("document.notText", {name: fileLabel(props.area, current.target.value.path, port)}), retry: false};
-    // 与保存失败的提示一样给文件服务的说明，没有说明时才给失败码。
+    if (current.failure.value?.code === "not-text") return {text: t("document.notText", {name: fileLabel(props.area, current.target.value.path, port)}), detail: "", retry: false};
     const problem = current.failure.value;
-    return {text: t("document.openFailed", {name: fileLabel(props.area, current.target.value.path, port), reason: problem?.detail || problem?.code || ""}), retry: true};
+    return {text: t("document.openFailed", {name: fileLabel(props.area, current.target.value.path, port), reason: port.t(openFailureText(problem?.code ?? ""))}), detail: problem?.detail ?? "", retry: true};
 });
 
 /**
@@ -339,6 +341,7 @@ provide(editorImmersiveKey, computed(() => props.focus));
             <p v-else-if="unavailable === 'pending'" class="editor-group__pending" role="status" data-editor-pending>{{ t("document.editorLoading") }}</p>
             <div v-else-if="failure !== null" class="flex flex-col items-start gap-2 p-6 text-sm" role="alert" data-editor-failure>
                 <p>{{ failure.text }}</p>
+                <FailureDetail :key="failure.detail" :detail="failure.detail" align="start" />
                 <Button v-if="failure.retry" size="sm" variant="secondary" @click="document !== null && area.documents.retry(document)">{{ t("document.retry") }}</Button>
             </div>
             <!-- 页面标签：渲染页面贡献的组件；贡献方停了时说明，不显示别的。滚动条叠在内容上（`OverlayScrollbar`，同工作台视图）：
@@ -382,6 +385,7 @@ provide(editorImmersiveKey, computed(() => props.focus));
                             <span class="mt-px size-3.5 shrink-0" :class="banner.tone === 'danger' ? 'i-lucide-circle-x text-[var(--status-danger)]' : 'i-lucide-alert-triangle text-[var(--status-warning)]'" aria-hidden="true" />
                             <span class="min-w-0 break-words">{{ banner.text }}</span>
                         </span>
+                        <FailureDetail v-if="banner.detail !== undefined" :key="banner.detail" :detail="banner.detail" align="start" />
                         <span v-if="banner.actions.length > 0" class="flex min-w-0 max-w-full flex-wrap items-center gap-2">
                             <Button v-for="action in banner.actions" :key="action.id" size="sm" variant="secondary" :data-editor-banner-action="action.id" @click="action.run()">{{ action.label }}</Button>
                         </span>

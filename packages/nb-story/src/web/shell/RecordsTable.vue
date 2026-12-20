@@ -62,8 +62,8 @@ const minor = useMinorCount(statements.extra, () => JSON.stringify([props.entity
                     </tr>
                 </tbody>
             </table>
-            <PagedList v-if="kind === 'knowledge'" :items="[]" :total="knowledge.total.value" :loading="knowledge.loading.value" :has-more="knowledge.hasMore.value" :error="knowledge.error.value?.message ?? null" @more="knowledge.more()" @retry="knowledge.reload()"><template #item /></PagedList>
-            <PagedList v-else :items="[]" :total="statements.total.value" :loading="statements.loading.value" :has-more="statements.hasMore.value" :error="statements.error.value?.message ?? null" @more="statements.more()" @retry="statements.reload()"><template #item /></PagedList>
+            <PagedList v-if="kind === 'knowledge'" :items="[]" :total="knowledge.total.value" :loading="knowledge.loading.value" :has-more="knowledge.hasMore.value" :error="knowledge.error.value?.text ?? null" @more="knowledge.more()" @retry="knowledge.reload()"><template #item /></PagedList>
+            <PagedList v-else :items="[]" :total="statements.total.value" :loading="statements.loading.value" :has-more="statements.hasMore.value" :error="statements.error.value?.text ?? null" @more="statements.more()" @retry="statements.reload()"><template #item /></PagedList>
         </div>
     </div>
 </template>

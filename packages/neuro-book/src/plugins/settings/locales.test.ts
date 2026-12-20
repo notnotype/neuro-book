@@ -12,6 +12,8 @@ import {describe, expect, it} from "bun:test";
 
 import {flattenCatalog} from "@notnotype/nb-ui/text";
 
+import {SETTINGS_FAILURES} from "nbook/shared/settings";
+import {settingsFailureRef} from "nbook/shared/settings-failure-text";
 import {SETTINGS_UI_KEYS} from "nbook/ui/settings/text";
 
 import enUS from "./locales/en-US.json";
@@ -26,7 +28,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "settings.locale.title": {"zh-CN": "界面语言", "en-US": "Display Language"},
     "switch.current": {"zh-CN": "当前", "en-US": "current"},
     "switch.placeholder": {"zh-CN": "选中后立即生效", "en-US": "Takes effect immediately"},
-    "switch.failed": {"zh-CN": "配置写入失败（{code}）：{detail}", "en-US": "Settings write failed ({code}): {detail}"},
+    "switch.failed": {"zh-CN": "没有切换：{reason}", "en-US": "Not switched: {reason}"},
     "commands.switch-locale.title": {"zh-CN": "切换界面语言", "en-US": "Change Display Language"},
     "commands.category": {"zh-CN": "设置", "en-US": "Settings"},
     "commands.open.title": {"zh-CN": "打开设置", "en-US": "Open Settings"},
@@ -58,7 +60,6 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "window.invalidAt": {"zh-CN": "第 {line} 行第 {column} 列：{reason}", "en-US": "Line {line}, column {column}: {reason}"},
     "window.cannotSave": {"zh-CN": "修复前，这一层的设置无法保存", "en-US": "Settings on this layer can't be saved until it is fixed"},
     "window.fixAt": {"zh-CN": "第 {line} 行第 {column} 列：{reason}，改好后保存", "en-US": "Line {line}, column {column}: {reason}. Save once it's fixed"},
-    "window.fixHere": {"zh-CN": "{reason}，改好后保存", "en-US": "{reason}. Save once it's fixed"},
     "window.unavailable": {"zh-CN": "暂时无法连接，无法保存", "en-US": "Temporarily unreachable; can't save"},
     "window.empty": {"zh-CN": "没有可以显示的设置", "en-US": "There are no settings to show"},
     "window.search": {"zh-CN": "搜索设置", "en-US": "Search settings"},
@@ -84,30 +85,30 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "file.escTabKey": {"zh-CN": "移出编辑区", "en-US": "leaves the editor"},
     "file.saveKey": {"zh-CN": "保存", "en-US": "saves"},
     "file.loading": {"zh-CN": "正在读取设置文件", "en-US": "Reading the settings file"},
-    "file.readFailed": {"zh-CN": "无法读取设置文件：{detail}", "en-US": "Could not read the settings file: {detail}"},
+    "file.readFailed": {"zh-CN": "无法读取设置文件", "en-US": "Could not read the settings file"},
     "file.reread": {"zh-CN": "重新读取", "en-US": "Reload"},
     "file.saveAnyway": {"zh-CN": "仍然保存", "en-US": "Save Anyway"},
     "file.changedElsewhere": {"zh-CN": "文件已在别处被修改。“重新读取”会放弃这里的更改，“仍然保存”会覆盖别处的修改。", "en-US": "The file was changed elsewhere. Reload discards your changes here; Save Anyway overwrites the other changes."},
     "file.conflict": {"zh-CN": "未保存：文件已在别处被修改。“重新读取”会放弃这里的更改，“仍然保存”会覆盖别处的修改。", "en-US": "Not saved: the file was changed elsewhere. Reload discards your changes here; Save Anyway overwrites the other changes."},
-    "file.invalidText": {"zh-CN": "未保存：第 {line} 行第 {column} 列：{detail}", "en-US": "Not saved: line {line}, column {column}: {detail}"},
-    "file.failed": {"zh-CN": "未保存：{detail}", "en-US": "Not saved: {detail}"},
+    "file.invalidText": {"zh-CN": "未保存：第 {line} 行第 {column} 列：{reason}", "en-US": "Not saved: line {line}, column {column}: {reason}"},
+    "file.failed": {"zh-CN": "未保存：{reason}", "en-US": "Not saved: {reason}"},
     "list.excludedUser": {"zh-CN": "{titles}仅可在用户设置中修改", "en-US": "{titles}: can only be changed in user settings"},
     "list.excludedProject": {"zh-CN": "{titles}仅可在本作品中设置", "en-US": "{titles}: can only be set for a book"},
     "list.notSaved": {"zh-CN": "未保存：{reason}", "en-US": "Not saved: {reason}"},
     "list.separator": {"zh-CN": "、", "en-US": ", "},
     // 下面四条是选项提供者不可用的原因，晚于上面的迁移：抄自提交 452ae72bf 的 `web/choices.ts`。
     "choices.missing": {"zh-CN": "无法加载选项：没有选项提供者 {id}", "en-US": "Can't load options: there is no option provider {id}"},
-    "choices.unavailable": {"zh-CN": "无法加载选项：{reason}", "en-US": "Can't load options: {reason}"},
+    "choices.unavailable": {"zh-CN": "无法加载选项：选项提供者 {id} 出错", "en-US": "Can't load options: the option provider {id} failed"},
     "choices.stopped": {"zh-CN": "无法加载选项：插件 {plugin} 已停止", "en-US": "Can't load options: plugin {plugin} has stopped"},
-    "choices.notActivatable": {"zh-CN": "无法加载选项：插件没有声明打开设置时提供选项：{reason}", "en-US": "Can't load options: the plugin does not provide options when settings open: {reason}"},
+    "choices.notActivatable": {"zh-CN": "无法加载选项：插件没有声明打开设置时提供选项", "en-US": "Can't load options: the plugin does not provide options when settings open"},
     "pageFrame.declared": {"zh-CN": "正在等待这个分区所属的插件启动", "en-US": "Waiting for this section's plugin to start"},
     "pageFrame.blocked": {"zh-CN": "这个分区所属的插件无法启动：{reason}", "en-US": "This section's plugin cannot start: {reason}"},
-    "pageFrame.failed": {"zh-CN": "这个分区所属的插件启动失败：{reason}", "en-US": "This section's plugin failed to start: {reason}"},
-    "pageFrame.stopped": {"zh-CN": "这个分区所属的插件已停止（{reason}）", "en-US": "This section's plugin stopped ({reason})"},
-    "pageFrame.notActivatable": {"zh-CN": "插件没有声明打开分区时激活：{reason}", "en-US": "The plugin does not activate when this section opens: {reason}"},
+    "pageFrame.failed": {"zh-CN": "这个分区所属的插件启动失败", "en-US": "This section's plugin failed to start"},
+    "pageFrame.stopped": {"zh-CN": "这个分区所属的插件已停止", "en-US": "This section's plugin stopped"},
+    "pageFrame.notActivatable": {"zh-CN": "插件没有声明打开分区时激活", "en-US": "The plugin does not activate when this section opens"},
     "pageFrame.loading": {"zh-CN": "正在加载这个分区", "en-US": "Loading this section"},
-    "pageFrame.loadFailed": {"zh-CN": "这个分区加载失败：{reason}", "en-US": "This section failed to load: {reason}"},
-    "pageFrame.renderFailed": {"zh-CN": "这个分区出错：{reason}", "en-US": "This section crashed: {reason}"},
+    "pageFrame.loadFailed": {"zh-CN": "这个分区加载失败", "en-US": "This section failed to load"},
+    "pageFrame.renderFailed": {"zh-CN": "这个分区出错了", "en-US": "This section crashed"},
     "pageFrame.retry": {"zh-CN": "重试", "en-US": "Retry"},
     "pageFrame.reload": {"zh-CN": "重新加载", "en-US": "Reload"},
     "row.reset": {"zh-CN": "恢复默认", "en-US": "Reset to Default"},
@@ -131,13 +132,38 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "applies.next-run": {"zh-CN": "下次运行生效", "en-US": "Applies on next run"},
     "applies.next-session": {"zh-CN": "下次会话生效", "en-US": "Applies to the next session"},
     "applies.restart": {"zh-CN": "重启后生效", "en-US": "Applies after restart"},
-    "writeFailure.layerInvalid": {"zh-CN": "设置文件有错误，修好之后才能保存", "en-US": "the settings file has errors; fix it first"},
-    "writeFailure.writeFailed": {"zh-CN": "写不进设置文件（{detail}）", "en-US": "could not write the settings file ({detail})"},
+    "window.unreadable": {"zh-CN": "无法读取设置文件", "en-US": "The settings file could not be read"},
+    "fileErrors.invalid-symbol": {"zh-CN": "无效的符号", "en-US": "invalid symbol"},
+    "fileErrors.invalid-number": {"zh-CN": "数字的写法不对", "en-US": "invalid number"},
+    "fileErrors.key-expected": {"zh-CN": "这里应当是带引号的键名", "en-US": "a quoted key is expected here"},
+    "fileErrors.value-expected": {"zh-CN": "这里缺一个值", "en-US": "a value is missing here"},
+    "fileErrors.colon-expected": {"zh-CN": "键名后面缺冒号", "en-US": "a colon is missing after the key"},
+    "fileErrors.comma-expected": {"zh-CN": "缺逗号", "en-US": "a comma is missing"},
+    "fileErrors.close-brace-expected": {"zh-CN": "缺右花括号 }", "en-US": "a closing brace } is missing"},
+    "fileErrors.close-bracket-expected": {"zh-CN": "缺右方括号 ]", "en-US": "a closing bracket ] is missing"},
+    "fileErrors.trailing-content": {"zh-CN": "结尾之后还有多余的内容", "en-US": "there is extra content after the end"},
+    "fileErrors.invalid-comment": {"zh-CN": "注释的写法不对", "en-US": "invalid comment"},
+    "fileErrors.unterminated-comment": {"zh-CN": "注释没有结束", "en-US": "the comment is not closed"},
+    "fileErrors.unterminated-string": {"zh-CN": "字符串没有结束", "en-US": "the string is not closed"},
+    "fileErrors.unterminated-number": {"zh-CN": "数字没有结束", "en-US": "the number is incomplete"},
+    "fileErrors.invalid-unicode": {"zh-CN": "Unicode 转义的写法不对", "en-US": "invalid Unicode escape"},
+    "fileErrors.invalid-escape": {"zh-CN": "转义字符不对", "en-US": "invalid escape character"},
+    "fileErrors.invalid-character": {"zh-CN": "无效的字符", "en-US": "invalid character"},
+    "fileErrors.not-object": {"zh-CN": "最外层必须是一个对象 { … }", "en-US": "the top level must be an object { … }"},
+    "fileErrors.duplicate-key": {"zh-CN": "键 {key} 出现了多次", "en-US": "the key {key} appears more than once"},
+    "choices.notRunning": {"zh-CN": "无法加载选项：插件 {plugin} 没能启动", "en-US": "Can't load options: plugin {plugin} could not start"},
+    "writeFailure.layer-invalid": {"zh-CN": "设置文件有错误，修好之后才能保存", "en-US": "the settings file has errors; fix it first"},
+    "writeFailure.write-failed": {"zh-CN": "写不进设置文件", "en-US": "could not write the settings file"},
+    "writeFailure.invalid-value": {"zh-CN": "这个值不能用", "en-US": "this value cannot be used"},
+    "writeFailure.unknown-outcome": {"zh-CN": "可能没有保存，以设置文件为准", "en-US": "it may not have been saved; the settings file is authoritative"},
+    "writeFailure.denied": {"zh-CN": "不允许从这里改", "en-US": "it cannot be changed from here"},
+    "writeFailure.undeclared": {"zh-CN": "没有这一项设置，它的插件可能已停用", "en-US": "this setting does not exist; its plugin may be disabled"},
+    "writeFailure.layer-not-allowed": {"zh-CN": "这一项不能在这一层设置", "en-US": "it cannot be set on this layer"},
+    "writeFailure.no-project": {"zh-CN": "没有打开作品，不能设置“本作品”", "en-US": "no book is open, so there is no book layer"},
+    "writeFailure.read-failed": {"zh-CN": "读不出设置文件", "en-US": "could not read the settings file"},
+    "writeFailure.invalid-text": {"zh-CN": "设置文件的内容格式有误", "en-US": "the content of the settings file is not valid"},
     "writeFailure.unavailable": {"zh-CN": "暂时连不上，没有保存", "en-US": "temporarily unreachable; nothing was saved"},
-    "writeFailure.invalidValue": {"zh-CN": "这个值不能用（{detail}）", "en-US": "this value cannot be used ({detail})"},
-    "writeFailure.unknownOutcome": {"zh-CN": "可能没有保存，以设置文件为准", "en-US": "it may not have been saved; the settings file is authoritative"},
     "writeFailure.conflict": {"zh-CN": "设置文件在别处改过了", "en-US": "the settings file was changed elsewhere"},
-    "writeFailure.other": {"zh-CN": "{code}：{detail}", "en-US": "{code}: {detail}"},
 };
 
 /**
@@ -178,10 +204,16 @@ describe("nbook.settings 的目录", () => {
         expect(Object.keys(settingsCatalogs.catalogs).sort()).toEqual(["en-US", "zh-CN"]);
     });
 
-    it("共享前端组件的键表：每个键都在源语言目录里，且 row、pageList、saveBar、value、applies、writeFailure 下的键都在表里", () => {
+    it("写入失败：共用的码表恰好覆盖目录里 writeFailure 下的键", () => {
+        const refs = SETTINGS_FAILURES.map((code) => settingsFailureRef(code));
+        expect(new Set(refs.map((ref) => ref.ns))).toEqual(new Set(["nbook.settings"]));
+        expect(refs.map((ref) => ref.key).sort()).toEqual(Object.keys(flattenCatalog(zhCN)).filter((key) => key.startsWith("writeFailure.")).sort());
+    });
+
+    it("共享前端组件的键表：每个键都在源语言目录里，且 row、pageList、saveBar、value、applies 下的键都在表里", () => {
         const present = new Set(Object.keys(flattenCatalog(zhCN)).map(baseKey));
         for (const key of SETTINGS_UI_KEYS) expect({key, present: present.has(key)}).toEqual({key, present: true});
-        const owned = [...present].filter((key) => /^(?:row|pageList|saveBar|value|applies|writeFailure)\./u.test(key)).sort();
+        const owned = [...present].filter((key) => /^(?:row|pageList|saveBar|value|applies)\./u.test(key)).sort();
         expect(owned).toEqual([...SETTINGS_UI_KEYS].sort());
     });
 });

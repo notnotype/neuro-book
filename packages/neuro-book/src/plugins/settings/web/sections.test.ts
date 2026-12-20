@@ -323,7 +323,7 @@ describe("分区目录与交付状态", () => {
         const delivery = computed(() => source.delivery("x.page.main"));
         expect(delivery.value).toEqual({kind: "declared"});
         expect((await application.plugins.activate({plugin: "x.page", entry: "browser"})).status).toBe("failed");
-        expect(delivery.value).toEqual({kind: "entry-failed", reason: "样例入口按开关激活失败"});
+        expect(delivery.value).toEqual({kind: "entry-failed", detail: "样例入口按开关激活失败"});
         toggle.fail = false;
         expect(await source.retry("x.page.main")).toEqual({status: "activated"});
         expect(delivery.value).toEqual({kind: "available"});

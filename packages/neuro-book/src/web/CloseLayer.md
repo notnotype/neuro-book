@@ -21,7 +21,7 @@ type Props = {
 
 - **层**：一个模态对话框 `[data-close-layer]`，标题“正在关闭…”，没有按钮，Escape 与点遮罩都不关它。它关完（`closed`）之后把焦点还给盖层之前的位置。
 - **询问**：叠在层上的第二个模态对话框 `[data-close-prompt]`（nb-ui 的 `AlertDialog`，角色 `alertdialog`），三种：
-  - 关闭前的检查出错：原因写在 `[data-close-reason]`；
+  - 关闭前的检查出错：诊断原文收在“详情”（`[data-close-detail]`）里，展开后在 `[data-close-reason]`；
   - 宿主页上未保存的正文会丢失：文件路径列在 `[data-close-items]`；
   - 在跑的工作会被中断：各项按窗口语言显示在 `[data-close-items]`，取不到时多一行 `[data-close-uncertain]`。
 - 按钮“取消”`[data-alert-cancel]`（打开时的焦点）与“仍然关闭”`[data-alert-confirm]`（`AlertDialog` 自带的标记）；Escape 等于取消（`AlertDialog` 发 `cancel`），点遮罩不关。

@@ -3,6 +3,7 @@
  * token 的写法。书架、导入页、进度页与书的顶栏共用。
  */
 
+import {failureText, MODEL_FAILURE_TEXT, storedFailureText} from "../../contract/problems";
 import type {IngestStatusView} from "../../contract/contract";
 
 type Step = NonNullable<NonNullable<IngestStatusView["current"]>["step"]>;
@@ -21,16 +22,6 @@ export function ingestBadge(status: Pick<IngestStatusView, "state" | "runner" | 
     return {text: "已停下", tone: "neutral", dot: false};
 }
 
-const KIND_TEXT: Record<string, string> = {
-    auth: "认证失败",
-    quota: "额度用尽",
-    rate_limit: "被限流",
-    network: "网络或服务出错",
-    provider: "模型拒绝了请求",
-    context_overflow: "超出上下文窗口",
-    local: "本机出错",
-};
-
 /** 停下的原因（一句）；运行中与抽完时为 null。 */
 export function stopText(status: IngestStatusView): string | null {
     if (status.state !== "stopped") return null;
@@ -38,8 +29,14 @@ export function stopText(status: IngestStatusView): string | null {
     // 徽标已经写着“已停下”，这里说是怎么停的。
     if (!reason || reason.kind === "user") return "手动停下了";
     if (reason.kind === "exited") return "运行它的进程已退出";
-    const what = reason.code === "ingest_bad_reply" ? "模型的回复不成形" : (reason.errorKind ? KIND_TEXT[reason.errorKind] : undefined) ?? reason.code;
+    const what = reason.code === "ingest_bad_reply" ? "模型的回复不成形" : (reason.errorKind ? MODEL_FAILURE_TEXT[reason.errorKind] : undefined) ?? failureText({code: reason.code});
     return `第 ${status.committed + 1} 章失败：${what}`;
+}
+
+/** 停下原因下面那行小字：是哪一种失败、服务的原话；不是失败停下的为 null。 */
+export function stopDetail(status: IngestStatusView): string | null {
+    const reason = status.stopReason;
+    return reason?.kind === "failed" ? storedFailureText(reason) : null;
 }
 
 /** 失败停下时的下一步。 */

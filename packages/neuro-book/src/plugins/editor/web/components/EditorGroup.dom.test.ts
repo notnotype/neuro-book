@@ -12,6 +12,8 @@ import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 import {TEXT_PORT_KEY} from "@notnotype/nb-ui/text-port";
 
 import {createMemoryFiles} from "nbook/plugins/explorer/web/lab/memory-files";
+import {filesCatalogs} from "nbook/plugins/files/web/text";
+import type {FilesService} from "nbook/plugins/files/shared/contracts";
 import {createMemoryEditorPanels} from "nbook/plugins/workbench/shared/editor-panels";
 import {createHostTextEngine} from "nbook/web/host/text-engine";
 
@@ -33,13 +35,14 @@ const Control = defineComponent({
     setup: (props, {emit}) => () => h("div", {onClick: () => emit("leave"), "data-stub-control": props.label, "data-visible": String(props.visible), "data-readonly": String(props.readonly), "data-bound": String(props.binding !== null)}),
 });
 
-function scene(autoSave?: AutoSaveSettings) {
+function scene(autoSave?: AutoSaveSettings, broken: Partial<FilesService> = {}) {
     const memory = createMemoryFiles({project: [["a.md", "甲\n"], ["b.md", "乙\n"], ["c.md", "丙\n"]], user: []});
-    const area = createEditorArea({files: memory.files, clock: systemClock, panels: createMemoryEditorPanels(), workspaceKey: "test", generation: 1, initial: null, ...(autoSave === undefined ? {} : {autoSave: () => autoSave}), report: (error) => {
+    const area = createEditorArea({files: {...memory.files, ...broken}, clock: systemClock, panels: createMemoryEditorPanels(), workspaceKey: "test", generation: 1, initial: null, ...(autoSave === undefined ? {} : {autoSave: () => autoSave}), report: (error) => {
         throw error;
     }});
     const text = createHostTextEngine({locale: "zh-CN", strict: true});
     text.register("nbook.editor", editorCatalogs.catalogs, editorCatalogs.source);
+    text.register("nbook.files", filesCatalogs.catalogs, filesCatalogs.source);
     cleanups.push(() => memory.dispose(), () => area.dispose());
     const show = (tabId: string | null) => {
         const wrapper = mount(EditorGroup, {props: {area, groupId: area.groups.activeGroup.value, tabId, control: () => ({kind: "ready" as const, component: Control})}, attachTo: document.body, global: {provide: {[TEXT_PORT_KEY as symbol]: text.port}}});
@@ -110,6 +113,37 @@ describe("EditorGroup：一个标签的内容", () => {
         expect(await area.close(tabId)).toBe("closed");
         await nextTick();
         expect(wrapper.find("[data-stub-control]").exists()).toBe(false);
+    });
+
+    it("打开失败、保存失败：说明按码给原因，不带码与原文；原文收在“详情”里（输出 14）", async () => {
+        const refused = async () => ({ok: false, code: "permission-denied", detail: "EACCES: a.md"}) as const;
+        const texts = (block: {text(): string}) => {
+            expect(block.text()).toContain("没有权限");
+            expect(block.text()).not.toMatch(/permission-denied|EACCES/u);
+        };
+
+        const unreadable = scene(undefined, {read: refused});
+        const opened = unreadable.area.open("project://a.md", {mode: "permanent"});
+        const closed = unreadable.show(opened.ok ? opened.tabId : "");
+        await waitUntil("读取失败", () => closed.find("[data-editor-failure]").exists());
+        const failure = closed.get("[data-editor-failure]");
+        texts(failure);
+        await failure.get("[data-failure-detail-toggle]").trigger("click");
+        expect(failure.get("[data-failure-detail-text]").text()).toBe("EACCES: a.md");
+
+        const readonly = scene(undefined, {write: refused});
+        const tab = readonly.area.open("project://a.md", {mode: "permanent"});
+        const shown = readonly.show(tab.ok ? tab.tabId : "");
+        await waitUntil("控件拿到绑定", () => shown.find("[data-bound=\"true\"]").exists());
+        const binding = readonly.area.binding(readonly.area.groups.activeGroup.value);
+        if (binding?.kind !== "text") throw new Error("没有绑定");
+        binding.commit(binding.revision.value, "甲（改）\n");
+        expect((await readonly.area.save()).ok).toBe(false);
+        await nextTick();
+        const banner = shown.get("[data-editor-banner]");
+        texts(banner);
+        await banner.get("[data-failure-detail-toggle]").trigger("click");
+        expect(banner.get("[data-failure-detail-text]").text()).toBe("EACCES: a.md");
     });
 
     it("不活动的页面标签不渲染页面", async () => {

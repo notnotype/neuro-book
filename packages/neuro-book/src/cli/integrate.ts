@@ -38,9 +38,9 @@ const EXIT: Record<SkillInstallError["code"], 1 | 2> = {"skill-exists": 2, "skil
 export async function integrate(context: {readonly output: Output}, options: IntegrateOptions): Promise<void> {
     const {output} = context;
     const agent = INTEGRATE_AGENTS.find((each) => each === options.agent);
-    if (agent === undefined) throw new CliFailure("usage", `不认识的 Agent ${options.agent}；可用的：${INTEGRATE_AGENTS.join("、")}`, 2);
+    if (agent === undefined) throw new CliFailure("usage", {zh: `不认识的 Agent ${options.agent}；可用的：${INTEGRATE_AGENTS.join("、")}`, en: `Unknown Agent ${options.agent}; available: ${INTEGRATE_AGENTS.join(", ")}`}, 2);
     const source = locateAgentSkill();
-    if (source === null) throw new CliFailure("skill-install-failed", "找不到随应用包的 Skill（agent-skill/neuro-book）；装的应用包不完整，重装 NeuroBook", 1);
+    if (source === null) throw new CliFailure("skill-install-failed", {zh: "找不到随应用包的 Skill（agent-skill/neuro-book）；装的应用包不完整，重装 NeuroBook", en: "The bundled Skill (agent-skill/neuro-book) is missing; the package is incomplete, reinstall NeuroBook"}, 1);
     try {
         const target = skillTarget({agent, dir: options.dir});
         const {state, leftover} = await installSkill(source, target, options.force);
@@ -48,7 +48,7 @@ export async function integrate(context: {readonly output: Output}, options: Int
         const note = leftover === undefined ? "" : `\n旧目录没能删掉（${leftover.code}），留在 ${leftover.path}，确认后手动删除`;
         output.result(`${text}${note}`, {path: target, state, ...(leftover === undefined ? {} : {leftover})});
     } catch (error) {
-        if (error instanceof SkillInstallError) throw new CliFailure(error.code, error.message, EXIT[error.code]);
+        if (error instanceof SkillInstallError) throw new CliFailure(error.code, {zh: error.text, en: error.message}, EXIT[error.code]);
         throw error;
     }
 }

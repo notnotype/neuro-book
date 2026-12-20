@@ -273,8 +273,8 @@ describe("Spec workbench.editor 输出 6–8：打开与切换", () => {
         expect(opened).toMatchObject({ok: false});
         expect(reasonText(opened)).toBe("当前视图有一块写不回 Markdown");
         expect(reasonText(opened, "en-US")).toBe("A block in the current view cannot be written back as Markdown");
-        expect(noticeText(at.area)).toBe("这个视图有一块写不回 Markdown：先在组顶部定位并修改它，或采用当前正文");
-        expect(noticeText(at.area, "en-US")).toBe("A block in this view cannot be written back as Markdown: first use Show Block at the top of the group and change it, or choose Use Current Text");
+        expect(noticeText(at.area)).toBe("这个视图有一块写不回 Markdown：先在编辑区底部的提示里定位并修改它，或采用当前正文");
+        expect(noticeText(at.area, "en-US")).toBe("A block in this view cannot be written back as Markdown: first use Show Block in the message at the bottom of the editor and change it, or choose Use Current Text");
         const reopened = at.area.reopenWith(CODE_EDITOR);
         expect(reopened).toMatchObject({ok: false});
         expect(reasonText(reopened)).toBe("当前视图有一块写不回 Markdown");
@@ -282,8 +282,8 @@ describe("Spec workbench.editor 输出 6–8：打开与切换", () => {
         expect(right.blocked()).toBe(true);
         const saved = await at.area.save();
         expect(saved).toMatchObject({ok: false});
-        expect(reasonText(saved)).toBe("有视图写不回 Markdown，没有保存：先在组顶部定位并修改，或采用当前正文");
-        expect(reasonText(saved, "en-US")).toBe("A view cannot be written back as Markdown, so nothing was saved: first use Show Block at the top of the group and change it, or choose Use Current Text");
+        expect(reasonText(saved)).toBe("有视图写不回 Markdown，没有保存：先在编辑区底部的提示里定位并修改，或采用当前正文");
+        expect(reasonText(saved, "en-US")).toBe("A view cannot be written back as Markdown, so nothing was saved: first use Show Block in the message at the bottom of the editor and change it, or choose Use Current Text");
         at.area.unblock(groupId(at));
         expect(right.blocked()).toBe(false);
         expect(at.area.open("project://b.md", {mode: "preview"})).toMatchObject({ok: true});
@@ -1731,6 +1731,83 @@ describe("Spec workbench.editor 输出 49–51：移动、固定与批量关闭"
         expect(previews()).toEqual([["project://a.md", false], ["project://b.md", false], ["project://c.md", true]]);
     });
 
+    /** 打开一个文件并改掉正文。 */
+    async function dirty(at: World, name: string, text: string): Promise<string> {
+        at.area.open(`project://${name}`, {mode: "permanent"});
+        await ready(at);
+        const binding = textBinding(at.area, groupId(at))!;
+        binding.commit(binding.revision.value, text);
+        return activeTabId(at);
+    }
+    /** 写已经发出、回复没有到，此时断线：窗口得到结果未知。 */
+    async function loseReply(at: World, run: () => Promise<unknown>): Promise<unknown> {
+        const held = at.tap.hold((request) => request.method === "write");
+        const running = run();
+        await held.arrived;
+        at.scene.windowLink.disconnect();
+        const result = await running;
+        held.release();
+        return result;
+    }
+    const closeSaving = async (at: World, run: () => Promise<unknown>): Promise<unknown> => {
+        const closing = run();
+        await until(at, "问", () => at.area.dialog.value !== null);
+        at.area.answer("save");
+        return closing;
+    };
+
+    it("单个关闭：确定没写进去、没有确认，各自带着那次保存的失败，标签留着；取消是另一种", async () => {
+        const at = await world();
+        const conflicted = await dirty(at, "b.md", "B（改）");
+        await writeFile(join(at.scene.project, "b.md"), "外部");
+        expect(await closeSaving(at, () => at.area.close(conflicted))).toMatchObject({outcome: "refused", code: "conflict"});
+
+        const lost = await dirty(at, "a.md", "A（改）");
+        expect(await loseReply(at, () => closeSaving(at, () => at.area.close(lost)))).toMatchObject({outcome: "unknown", code: "unknown-outcome"});
+        expect(at.area.groups.find(lost)).not.toBeNull();
+        expect(at.area.groups.find(conflicted)).not.toBeNull();
+    });
+
+    it("批量关闭：停在没有确认的那个文件，说法与没保存成的不同", async () => {
+        const at = await world();
+        await dirty(at, "a.md", "A（改）");
+        const keep = at.area.open("project://b.md", {mode: "permanent"});
+        if (!keep.ok) throw new Error("b.md did not open");
+        const result = await loseReply(at, () => closeSaving(at, () => at.area.closeOthers(keep.tabId)));
+        expect(result).toEqual({ok: false, closed: 0, reason: editorText("refusal.batchSaveUnknown", {count: 0, address: "project://a.md"}), detail: expect.stringContaining("project://a.md: unknown-outcome")});
+    });
+
+    it("全部保存：有没确认的就先要求核对，两种分别计数，逐个文件写进详情", async () => {
+        const at = await world();
+        await dirty(at, "a.md", "A（改）");
+        await dirty(at, "b.md", "B（改）");
+        // 第一个文件丢了回复，之后的在断线期间发不出去。
+        const mixed = await loseReply(at, () => at.area.saveAll());
+        expect(mixed).toMatchObject({ok: false, reason: editorText("refusal.saveAllMixed", {unknown: 1, failed: 1})});
+        const lines = (mixed as {detail: string}).detail.split("\n");
+        expect(lines[0]).toStartWith("project://a.md: unknown-outcome");
+        expect(lines[1]).toStartWith("project://b.md: ");
+        expect(lines).toHaveLength(2);
+    });
+
+    it("移到已经开着同一文件的组：没保存成时说标签还开着，原文在详情里", async () => {
+        const at = await world();
+        at.area.open("project://a.md", {mode: "permanent"});
+        await ready(at);
+        expect(at.area.split("right")).toEqual({ok: true});
+        const [left, right] = [groupAt(at, 0), groupAt(at, 1)];
+        const one = await boundIn(at, left);
+        const two = await boundIn(at, right);
+        const base = one.revision.value;
+        one.commit(base, "一");
+        expect(two.commit(base, "二")).toMatchObject({status: "conflict"});
+        await writeFile(join(at.scene.project, "a.md"), "外部");
+        const moving = tabId(at, 1, "a.md");
+        const moved = await closeSaving(at, () => at.area.moveTab(moving, {group: left}));
+        expect(moved).toEqual({ok: false, reason: editorText("refusal.notSaved"), detail: "project://a.md: conflict"});
+        expect(at.area.groups.find(moving)).not.toBeNull();
+    });
+
     it("关闭已保存：先结算视图输入，留下要保存的与固定的；保存失败时批量停下", async () => {
         const at = await world();
         for (const name of ["a.md", "b.md", "c.json", "a.html"]) at.area.open(`project://${name}`, {mode: "permanent"});
@@ -1747,7 +1824,7 @@ describe("Spec workbench.editor 输出 49–51：移动、固定与批量关闭"
         const closing = at.area.closeToRight(tabId(at, 0, "a.md"));
         await until(at, "问", () => at.area.dialog.value !== null);
         at.area.answer("save");
-        expect(await closing).toMatchObject({ok: false, closed: 0});
+        expect(await closing).toEqual({ok: false, closed: 0, reason: editorText("refusal.batchSaveFailed", {count: 0, address: "project://b.md"}), detail: "project://b.md: conflict"});
         expect(names(at, 0)).toEqual(["a.md", "b.md"]);
         expect(await readFile(join(at.scene.project, "b.md"), "utf8")).toBe("外部");
     });

@@ -19,6 +19,8 @@ import type {ComputedRef} from "vue";
 import type {RemoteSubscription, RuntimeClock} from "@notnotype/nb-plugin-sdk";
 
 import type {FocusSource, Today} from "../shared/contracts";
+import {detailText} from "./failure-text";
+import type {FocusProblem} from "./failure-text";
 
 export interface FocusView {
     /** 拿到第一份“今天”之前为假：视图与状态栏这时不显示数字，免得先显示一个错的 0。 */
@@ -28,8 +30,8 @@ export interface FocusView {
     readonly remainingMs: number;
     readonly completed: number;
     readonly minutes: number;
-    /** 最近一次同步或操作失败的原因；下一次成功后清空。 */
-    readonly problem: string | null;
+    /** 最近一次同步或操作的失败；下一次成功后清空。只有码与原文，句子由 `failure-text.ts` 在显示时取。 */
+    readonly problem: FocusProblem | null;
     /** 订阅还在：服务端的变化会推过来。为假时数据可能是旧的。 */
     readonly synced: boolean;
     /** 最近结束的一次是怎么结束的；`seq` 每结束一次加一，同样的结束连着发生两次也看得出来。 */
@@ -60,7 +62,7 @@ export function createFocusStore(source: FocusSource, clock: RuntimeClock): Focu
     /** 服务端时间减本地时间；用它把本地时钟换算成服务端的“现在”。 */
     let offset = 0;
     const now = shallowRef(clock.now());
-    const problem = shallowRef<string | null>(null);
+    const problem = shallowRef<FocusProblem | null>(null);
     let cancelTick: (() => void) | null = null;
     let subscription: RemoteSubscription | null = null;
     const synced = shallowRef(false);
@@ -102,14 +104,14 @@ export function createFocusStore(source: FocusSource, clock: RuntimeClock): Focu
         tick();
     };
 
-    const fail = (detail: string): void => {
-        problem.value = detail;
+    const fail = (failure: {readonly code: string; readonly detail?: unknown}): void => {
+        problem.value = {code: failure.code, detail: detailText(failure.detail)};
     };
 
     async function refresh(): Promise<void> {
         const result = await source.today();
         if (result.ok) apply(result.value);
-        else fail(`读不到今天的专注：${result.code}`);
+        else fail(result);
     }
 
     const connect = (): Promise<void> => (connecting ??= (async () => {
@@ -124,13 +126,13 @@ export function createFocusStore(source: FocusSource, clock: RuntimeClock): Focu
                 subscription = null;
                 synced.value = false;
                 connecting = null;
-                fail(`与服务端的同步结束了：${reason}`);
+                fail({code: "sync-ended", detail: reason});
                 first.resolve();
             },
         });
         if (!subscribed.ok) {
             connecting = null;
-            fail(`订阅不了专注状态：${subscribed.code}`);
+            fail(subscribed);
             return;
         }
         if (disposed) {
@@ -147,14 +149,14 @@ export function createFocusStore(source: FocusSource, clock: RuntimeClock): Focu
         if (result.ok) apply(result.value);
         // 别的窗口刚开始了一次：按服务端的状态显示，不算出错。
         else if (result.code === "already-running") await refresh();
-        else fail(`开始不了：${result.code}`);
+        else fail(result);
     }
 
     async function cancel(): Promise<void> {
         const result = await source.cancel();
         if (result.ok) apply(result.value);
         else if (result.code === "not-running") await refresh();
-        else fail(`放弃不了：${result.code}`);
+        else fail(result);
     }
 
     return {

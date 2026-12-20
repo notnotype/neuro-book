@@ -46,6 +46,7 @@ import type {AncestorItem, JobItem, TreeItem} from "../shared/subagents";
 import {agentText} from "../shared/text";
 import {heldReason} from "./held-reason";
 import {approvalAsk, approvalSource} from "./approval-cause";
+import {toolFailureText} from "./tool-failure-text";
 import {mergeHeld} from "./resume-merge";
 import {APPROVAL_OPTIONS, UNKNOWN_OUTCOME} from "./session-settings";
 import type {SubagentStore} from "./subagent-store";
@@ -424,6 +425,9 @@ export interface PaintStart {
 type Current = {
     readonly id: string;
     readonly transcript: KernelTranscript;
+    /** `transcript.problems()` 里已经看过的条数与记过的内容（`reportProblems`）。 */
+    problemsRead: number;
+    readonly reported: Set<string>;
     release: (() => void) | null;
     /** 正在拼大事件或重取路径时，后面的帧排在这里。 */
     chain: Promise<void>;
@@ -780,9 +784,23 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         else queueWork(target, () => processFrame(target, frame));
     }
 
+    /**
+     * 会话里认不出的事件多半来自更新的版本，用户做不了什么，只记诊断。重取路径会把同样的事件再读一遍，所以一个会话里同一条只记一次。
+     */
+    function reportProblems(target: Current): void {
+        for (const {source, reason} of target.transcript.problems().slice(target.problemsRead)) {
+            const key = `${source}: ${reason}`;
+            if (target.reported.has(key)) continue;
+            target.reported.add(key);
+            deps.report("conversation-event-unrecognized", `session ${target.id}: ${key}`);
+        }
+        target.problemsRead = target.transcript.problems().length;
+    }
+
     /** 等用户的事项变了：给新的审批取预览；运行状态变了：开关计时。 */
     function afterChange(target: Current): void {
         if (current !== target || disposed) return;
+        reportProblems(target);
         // 一次运行写了新的路径：可能多出分叉（重试、编辑重发），结束时取一次。
         const status = target.transcript.run().status;
         if (status === "idle" && lastRunStatus !== "idle") void loadBranchPoints(target);
@@ -1277,7 +1295,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
         // 作者按祖先算：祖先与路径一起取，路径上的话应用之前就到了（`authorOf` 读的是 `target.ancestors`）。
         const owners = deps.owners;
-        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref))}), release: null, chain: Promise.resolve(), failed: null, loading: true, branchPoints: [], tree: [], jobs: [], ancestors: [], ancestorsRead: false, owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null, clearing: new Set()};
+        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref)), toolFailureTextOf: toolFailureText}), problemsRead: 0, reported: new Set(), release: null, chain: Promise.resolve(), failed: null, loading: true, branchPoints: [], tree: [], jobs: [], ancestors: [], ancestorsRead: false, owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null, clearing: new Set()};
         current = target;
         // 换了会话之后不再沿用结果未知的插件命令的指令 id（conversation.md 输出 69），切回来也不沿用。
         pendingPlugin = null;

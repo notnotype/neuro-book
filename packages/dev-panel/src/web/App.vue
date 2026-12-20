@@ -142,7 +142,8 @@ const panels = computed<SplitterPanelConfig[]>(() => [
         // 否则收起时键盘要先经过一条看不见的分隔线才到“展开左栏”。expandThreshold 只在拖动中途反悔时用到。
         collapse: {collapsedSize: 0, restoreSize: navWidth.value, collapseThreshold: 80, expandThreshold: 80, collapsed: narrow.value || navFolded.value} satisfies NavCollapse,
     },
-    {id: CONTENT, minSizePx: 360, sizing: "weight"},
+    // 页面里就地渲染的 fixed 浮层（速览面板、产物的全屏）要盖住左栏与分隔线：缺省的面板自成层叠上下文，浮层出不去。
+    {id: CONTENT, minSizePx: 360, sizing: "weight", overflow: "visible"},
 ]);
 /** 左栏宽 0（收起、窄屏）时整块 inert：宽 0 与裁切不会把条目移出 Tab 顺序和读屏树。 */
 const navHidden = computed(() => narrow.value || navFolded.value);

@@ -22,6 +22,16 @@ import type {StartContext, StartOptions} from "./existing-instance";
 import {CliFailure} from "./output";
 import type {ReadyReport} from "./supervise";
 
+/** 服务端配置不合法的英文诊断，按码；中文的整句（带收到的值）由 `ServerConfigError` 给，只在终端里显示。 */
+const CONFIG_FAILURES: Readonly<Record<string, string>> = {
+    "unknown-argument": "The server does not know one of its arguments",
+    "missing-state-root": "NBOOK_STATE_ROOT is missing",
+    "invalid-duration": "A project time limit (NBOOK_PROJECT_*_MS) is not a valid number of milliseconds",
+    "invalid-port": "NBOOK_PORT or NBOOK_RPC_PORT is not an integer from 0 to 65535",
+    "non-loopback-host": "NBOOK_HOST is not a loopback address",
+    "invalid-origin": "NBOOK_ALLOWED_ORIGINS has an entry that is not a loopback http origin",
+};
+
 /** 打包产物里 Web 产物在 `server/` 旁的 `web/`；源码运行时用包里构建好的 `dist/web`。 */
 function defaultWebRoot(): string {
     return import.meta.path.endsWith(".js") ? join(import.meta.dir, "..", "web") : join(import.meta.dir, "..", "..", "dist", "web");
@@ -31,8 +41,8 @@ export async function start(context: StartContext, options: StartOptions): Promi
     const taken = await awaitFreeStateRoot<StateRootClaim>(context, options, async () => {
         const claimed = await claimNeuroBook({stateRoot: context.stateRoot, kind: "product", report: claimReport});
         if (claimed.ok) return {taken: claimed.claim};
-        if (claimed.reason === "unwritable") throw new CliFailure("state-root-unwritable", `状态根 ${context.stateRoot} 不可写：${claimed.detail}`, 1, {stateRoot: context.stateRoot});
-        if (claimed.reason === "failed") throw new CliFailure("claim-failed", `无法认领状态根 ${context.stateRoot}：${claimed.detail}`, 1, {stateRoot: context.stateRoot});
+        if (claimed.reason === "unwritable") throw new CliFailure("state-root-unwritable", {zh: `状态根 ${context.stateRoot} 不可写：${claimed.detail}`, en: `The state root ${context.stateRoot} is not writable: ${claimed.detail}`}, 1, {stateRoot: context.stateRoot});
+        if (claimed.reason === "failed") throw new CliFailure("claim-failed", {zh: `无法认领状态根 ${context.stateRoot}：${claimed.detail}`, en: `Cannot claim the state root ${context.stateRoot}: ${claimed.detail}`}, 1, {stateRoot: context.stateRoot});
         // 没应答或被别人抢先认领了：下一轮去问它。
         return "again";
     });
@@ -55,7 +65,7 @@ async function serve(claim: StateRootClaim, context: StartContext, options: Star
         config = readServerConfig(["--stop-stdin", ...(supervised ? ["--restart-supervised"] : []), ...(options.restarted === true ? ["--restarted"] : [])], env, context.cwd);
     } catch (error) {
         await claim.release();
-        if (error instanceof ServerConfigError) throw new CliFailure(`config-${error.code}`, error.message, 2);
+        if (error instanceof ServerConfigError) throw new CliFailure(`config-${error.code}`, {zh: error.message, en: CONFIG_FAILURES[error.code] ?? `The server configuration is invalid (${error.code})`}, 2);
         throw error;
     }
     // 安全模式与服务端入口同一个开关：插件准备读进程环境（plugin-install 的“输入与前置条件”）。
@@ -80,8 +90,8 @@ async function serve(claim: StateRootClaim, context: StartContext, options: Star
         // 进程的退出码由 runServerProcess 定（迁移没有放行时是 78 或 79，cli.md 输出 8），这里只写结果对象。
         onStartupFailed: ({message, causes}) => {
             const first = causes.find((cause) => cause.message !== null)?.message ?? message;
-            const lead = causes[0]?.source === "state-migration" ? "数据整理没有完成" : "服务端启动失败";
-            context.output.failure(new CliFailure("startup-failed", `${lead}：${first}（详情见上面的致命诊断与 ${join(context.stateRoot, "logs")}）`, 1, {stateRoot: context.stateRoot, causes}));
+            const migrating = causes[0]?.source === "state-migration";
+            context.output.failure(new CliFailure("startup-failed", {zh: `${migrating ? "数据整理没有完成" : "服务端启动失败"}：${first}（详情见上面的致命诊断与 ${join(context.stateRoot, "logs")}）`, en: `${migrating ? "The state migration did not finish" : "The server failed to start"}: ${first} (see causes and ${join(context.stateRoot, "logs")})`}, 1, {stateRoot: context.stateRoot, causes}));
         },
     });
 }

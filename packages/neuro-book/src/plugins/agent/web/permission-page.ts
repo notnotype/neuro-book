@@ -46,7 +46,7 @@ export function permissionsPage(component: Component, deps: {
             });
             const reportIfFailed = (result: SettingWriteResult): void => {
                 if (result.ok) return;
-                props.context.reportWriteFailure(deps.text.t(agentText("permissions.notSaved")), {reason: settingsFailureText(result.code, result.detail, deps.text), uncertain: result.code === "unknown-outcome"});
+                props.context.reportWriteFailure(deps.text.t(agentText("permissions.notSaved")), {reason: settingsFailureText(result.code, deps.text), detail: result.detail, uncertain: result.code === "unknown-outcome"});
             };
             const write = <T>(setting: SettingDefinition<T>, value: T): void => void deps.settings.update(setting, value as never).then(reportIfFailed);
             const writeRules = (rules: Rule[]): void => {

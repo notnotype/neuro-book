@@ -15,6 +15,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {gunzipSync} from "node:zlib";
 
+import {problem, failureBody, type FailureBody, type SkillErrorCode} from "../contract/problems";
 import {schemaProblems} from "../core/api";
 import {StoryError, type StoryErrorCode} from "../core/errors";
 import {bookIdFromTitle, type Library} from "../core/library";
@@ -26,9 +27,9 @@ import {ingestStatus, ingestStatuses} from "../ingest/status";
 import {decodeUtf8, MAX_SOURCE_BYTES} from "../ingest/text";
 import {ingestModel, loadQaConfig, personaCheckEnabled, recallModel, type QaConfig} from "../qa/config";
 import {QaError, type QaErrorCode} from "../qa/errors";
-import {AGENT_SKILL_DIRS, installSkill, SKILL_SOURCE, SkillInstallError, skillTarget, type SkillErrorCode} from "../cli/skill";
+import {AGENT_SKILL_DIRS, installSkill, SKILL_SOURCE, SkillInstallError, skillTarget} from "../cli/skill";
 
-export type IngestOutcome<M extends IngestMethod> = {ok: true; value: ViewerResult<M>} | {ok: false; error: {code: StoryErrorCode | QaErrorCode | SkillErrorCode; message: string}};
+export type IngestOutcome<M extends IngestMethod> = {ok: true; value: ViewerResult<M>} | {ok: false; error: FailureBody<StoryErrorCode | QaErrorCode | SkillErrorCode>};
 
 export interface IngestService {
     call<M extends IngestMethod>(method: M, params: unknown): Promise<IngestOutcome<M>>;
@@ -48,16 +49,16 @@ export function base64Bytes(content: string): number {
 
 /** 网页提交的原文：base64 解码，再按与命令行相同的规则检查大小与编码。 */
 function decodeContent(content: string): string {
-    if (content.length % 4 !== 0 || !BASE64.test(content)) throw new StoryError("invalid_params", "content 不是 base64");
+    if (content.length % 4 !== 0 || !BASE64.test(content)) throw new StoryError(problem("content-not-base64"));
     // 解码前就能算出字节数：超过上限的不解码。
     const bytes = base64Bytes(content);
-    if (bytes > MAX_SOURCE_BYTES) throw new StoryError("ingest_bad_text", `原文文件有 ${(bytes / 1024 / 1024).toFixed(1)} MiB，超过 32 MiB 的上限`);
+    if (bytes > MAX_SOURCE_BYTES) throw new StoryError(problem("source-too-large", {bytes}));
     return decodeUtf8(Buffer.from(content, "base64"));
 }
 
 function titleOf(params: {title?: string; id?: string}): string {
     const title = params.title ?? params.id;
-    if (title === undefined) throw new StoryError("invalid_params", "要给书名（title）或书 id（id）");
+    if (title === undefined) throw new StoryError(problem("title-or-id-missing"));
     return title;
 }
 
@@ -79,14 +80,14 @@ export function createIngestService(options: {library: Library; configPath?: str
             throw error;
         });
         let model: {id: string; source: "ingest.model" | "model"} | null = null;
-        let modelProblem: string | null = null;
+        let modelProblem: FailureBody | null = null;
         if (config !== null) {
             try {
                 const {id, source} = ingestModel(config);
                 model = {id, source};
             } catch (error) {
                 if (!(error instanceof QaError)) throw error;
-                modelProblem = error.message;
+                modelProblem = failureBody(error);
             }
         }
         const {source: _source, ...rest} = plan;
@@ -101,10 +102,10 @@ export function createIngestService(options: {library: Library; configPath?: str
     }
 
     async function start(params: ViewerParams<"ingest.start">): Promise<ViewerResult<"ingest.start">> {
-        if (closing) throw new StoryError("ingest_running", "服务正在停止，不再接受新的抽取");
+        if (closing) throw new StoryError(problem("service-stopping"));
         const source = "book" in params ? {id: params.book} : {text: decodeContent(params.content), title: titleOf(params), ...(params.id === undefined ? {} : {id: params.id})};
         const id = source.id ?? bookIdFromTitle("title" in source ? source.title : "");
-        if (starting.has(id) || runners.has(id)) throw new StoryError("ingest_running", `书 ${id} 已有抽取任务在运行`);
+        if (starting.has(id) || runners.has(id)) throw new StoryError(problem("ingest-running", {book: id}));
         const launched = (async () => {
             const config = await loadConfig();
             const recall = recallModel(config);
@@ -140,30 +141,30 @@ export function createIngestService(options: {library: Library; configPath?: str
             return {};
         }
         const status = await ingestStatus(library, params.book);
-        if (!status) throw new StoryError("book_not_found", `书 ${params.book} 没有抽取记录`);
+        if (!status) throw new StoryError(problem("book-without-ingest", {book: params.book}));
         // 网页只能停本服务里的任务（ingest.md 的“状态与转换”）。
-        if (status.state === "running") throw new StoryError("ingest_running", "这本书正在命令行里抽取，在运行它的终端里按 Ctrl-C 停止");
+        if (status.state === "running") throw new StoryError(problem("ingest-running-in-cli"));
         return {};
     }
 
     async function status(params: ViewerParams<"ingest.status">): Promise<ViewerResult<"ingest.status">> {
         if (params.book === undefined) return {books: await ingestStatuses(library)};
         const one = await ingestStatus(library, params.book);
-        if (!one) throw new StoryError("book_not_found", `书 ${params.book} 没有抽取记录`);
+        if (!one) throw new StoryError(problem("book-without-ingest", {book: params.book}));
         return {books: [one]};
     }
 
     /** V9 记忆图文件：base64 解码（gzip 压缩的先解开），写到临时目录里交给书库导入，导入完删掉临时文件。 */
     async function importGraph(params: ViewerParams<"book.importGraph">): Promise<ViewerResult<"book.importGraph">> {
-        if (params.content.length % 4 !== 0 || !BASE64.test(params.content)) throw new StoryError("invalid_params", "content 不是 base64");
+        if (params.content.length % 4 !== 0 || !BASE64.test(params.content)) throw new StoryError(problem("content-not-base64"));
         const bytes = base64Bytes(params.content);
-        if (bytes > MAX_SOURCE_BYTES) throw new StoryError("ingest_bad_text", `文件超过 32 MiB 的上限`);
+        if (bytes > MAX_SOURCE_BYTES) throw new StoryError(problem("upload-too-large"));
         let raw = Buffer.from(params.content, "base64");
         if (raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b) {
             try {
                 raw = gunzipSync(raw, {maxOutputLength: 4 * MAX_SOURCE_BYTES});
             } catch {
-                throw new StoryError("invalid_params", "gzip 文件解不开");
+                throw new StoryError(problem("gzip-broken"));
             }
         }
         let title = params.title;
@@ -172,7 +173,7 @@ export function createIngestService(options: {library: Library; configPath?: str
                 const meta = (JSON.parse(raw.toString("utf8")) as {book?: {title?: unknown}}).book?.title;
                 if (typeof meta === "string" && meta !== "") title = meta;
             } catch {
-                throw new StoryError("unsupported_format", "文件不是 JSON，不是 V9 记忆图");
+                throw new StoryError(problem("graph-not-json"));
             }
         }
         title ??= params.id;
@@ -185,7 +186,7 @@ export function createIngestService(options: {library: Library; configPath?: str
             } catch {
                 looksV9 = false;
             }
-            throw new StoryError(looksV9 ? "invalid_params" : "unsupported_format", looksV9 ? "文件里没有书名，请给书名（title）或书 id（id）" : "文件不是 V9 记忆图");
+            throw new StoryError(looksV9 ? problem("graph-without-title") : problem("graph-not-v9"));
         }
         const dir = await mkdtemp(join(tmpdir(), "nbstory-import-"));
         try {
@@ -200,7 +201,7 @@ export function createIngestService(options: {library: Library; configPath?: str
 
     async function installSkillFor(params: ViewerParams<"skill.install">): Promise<ViewerResult<"skill.install">> {
         // 只认固定的两个位置：网页不能指定目录（命令行的 --dir 不给网页）。
-        if (!Object.hasOwn(AGENT_SKILL_DIRS, params.agent)) throw new StoryError("invalid_params", `agent 只能是 ${Object.keys(AGENT_SKILL_DIRS).join("、")}`);
+        if (!Object.hasOwn(AGENT_SKILL_DIRS, params.agent)) throw new StoryError(problem("skill-agent-unknown", {agents: Object.keys(AGENT_SKILL_DIRS)}));
         const target = skillTarget({agent: params.agent});
         const result = await installSkill(SKILL_SOURCE, target, params.force === true);
         return {state: result.state, path: target, ...(result.leftover === undefined ? {} : {leftover: result.leftover})};
@@ -220,13 +221,13 @@ export function createIngestService(options: {library: Library; configPath?: str
             try {
                 const spec = INGEST_METHODS[method];
                 const invalid = schemaProblems(spec.input, params);
-                if (invalid) throw new StoryError("invalid_params", `参数不符合 ${method} 的 schema：${invalid}`);
+                if (invalid) throw new StoryError(problem("params-invalid", {method, detail: invalid}));
                 const value = await (handlers[method] as (params: unknown) => Promise<unknown>)(params);
                 const broken = schemaProblems(spec.output, value);
                 if (broken) throw new Error(`${method} 的结果不符合合同：${broken}`);
                 return {ok: true, value: value as ViewerResult<typeof method>};
             } catch (error) {
-                if (error instanceof StoryError || error instanceof QaError || error instanceof SkillInstallError) return {ok: false, error: {code: error.code, message: error.message}};
+                if (error instanceof StoryError || error instanceof QaError || error instanceof SkillInstallError) return {ok: false, error: failureBody<StoryErrorCode | QaErrorCode | SkillErrorCode>(error)};
                 throw error;
             }
         },

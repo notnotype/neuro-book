@@ -59,7 +59,7 @@ export interface DocumentCoordinator {
     /** 结算这些文档的视图输入、等在途保存，再挡住它们的新保存；有未裁决输入、写不出的视图或磁盘冲突时为 blocked，不取租约。 */
     begin(addresses: ReadonlyArray<string>): Promise<LeaseResult>;
     /** 保存这些地址下的 dirty 文档，逐项结果；有未裁决输入、写不出的视图或磁盘冲突的项不保存、为失败。 */
-    save(addresses: ReadonlyArray<string>): Promise<ReadonlyArray<{readonly address: string; readonly ok: boolean; readonly code?: string}>>;
+    save(addresses: ReadonlyArray<string>): Promise<ReadonlyArray<{readonly address: string; readonly ok: boolean; readonly code?: string; /** 给用户的原因；保存的码是编辑器自己的，调用方不按码取文字。 */ readonly reason?: DisplayText; /** 诊断原文，只进“详情”。 */ readonly detail?: string}>>;
     /** 本窗口的保存形成了从 `token` 起的目录项身份链时返回链尾的令牌，否则原样返回。 */
     translate(address: string, token: string): string;
     /** 用户确认删除并删除成功后：关闭这些地址及其后代的文档与标签、丢弃正文。 */

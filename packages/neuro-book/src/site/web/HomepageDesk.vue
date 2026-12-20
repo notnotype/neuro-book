@@ -40,6 +40,7 @@ import type {EditorState} from "nbook/plugins/editor/web/editor-registry";
 import {BUILTIN_CATALOG} from "nbook/plugins/editor/web/editors";
 import {createEditorTabMenu} from "nbook/plugins/editor/web/tab-menu";
 import {editorCatalogs} from "nbook/plugins/editor/web/text";
+import {filesCatalogs} from "nbook/plugins/files/web/text";
 import {explorerCatalogs} from "nbook/plugins/explorer/web/text";
 import {nbookMarkdownHost} from "nbook/plugins/markdown/web/host";
 import {createMarkdownMedia, markdownMediaKey} from "nbook/plugins/markdown/web/media";
@@ -116,6 +117,7 @@ const record = (..._args: unknown[]): void => undefined;
 // ── 文字：桌上的零件共用一个端口，登记各自插件的目录（Lab 窗口的端口里没有它们）──
 const engine = createHostTextEngine({locale: "zh-CN"});
 engine.register("nbook.editor", editorCatalogs.catalogs, editorCatalogs.source);
+engine.register("nbook.files", filesCatalogs.catalogs, filesCatalogs.source);
 engine.register("nbook.markdown", markdownCatalogs.catalogs, markdownCatalogs.source);
 engine.register("nbook.explorer", explorerCatalogs.catalogs, explorerCatalogs.source);
 engine.register("nbook.agent", agentCatalogs.catalogs, agentCatalogs.source);

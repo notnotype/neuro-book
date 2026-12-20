@@ -78,7 +78,7 @@
             "bypassed": "The test target didn't go through the proxy (direct): exit IP {{ip}}, {{ms}} ms",
             "direct": "Direct: exit IP {{ip}}, {{ms}} ms",
             "failures": {
-                "unreachable": "Couldn't connect: {{message}}",
+                "unreachable": "Couldn't connect",
                 "timeout": "No response within 10 seconds",
                 "cancelled": "Cancelled",
                 "bad-response": "The test target returned HTTP {{status}}"
@@ -106,13 +106,6 @@
                 "storage": "the catalog couldn't be saved"
             }
         },
-        "writeFailed": "Not saved: {{reason}}",
-        "remote": {
-            "unavailable": "the service isn't running",
-            "timeout": "timed out",
-            "unknownOutcome": "the connection dropped and the result is unknown",
-            "cancelled": "cancelled",
-            "other": "failed ({{code}})"
-        }
+        "writeFailed": "Not saved: {{reason}}"
     }
 }

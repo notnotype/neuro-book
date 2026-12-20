@@ -33,6 +33,7 @@ import type {FileHandle} from "node:fs/promises";
 import {homedir} from "node:os";
 import {join} from "node:path";
 
+import {problem} from "../contract/problems";
 import {featureConflict, featuresOf, validateDataset} from "./dataset";
 import type {BookFeatures, Dataset, Position} from "./dataset";
 import {StoryError, systemErrorCode} from "./errors";
@@ -155,7 +156,7 @@ export class Library {
         await this.assertWritable();
         const meta = await this.readMeta(id);
         assertBookFormat(meta);
-        if (meta.generation !== generation) throw new StoryError("book_not_found", `书 ${id} 已换了一代`);
+        if (meta.generation !== generation) throw new StoryError(problem("book-regenerated", {book: id}));
         return this.bookDir(id);
     }
 
@@ -180,7 +181,7 @@ export class Library {
     /** 一本可用的书的信息；不存在、已删除或还在导入时报 `book_not_found`。 */
     async readMeta(id: string): Promise<BookMeta> {
         const meta = BOOK_ID_PATTERN.test(id) ? await this.readMetaOrNull(id) : null;
-        if (!meta) throw new StoryError("book_not_found", `书库里没有书 ${id}`);
+        if (!meta) throw new StoryError(problem("book-missing", {book: id}));
         return meta;
     }
 
@@ -189,8 +190,8 @@ export class Library {
         if (book !== undefined) return (await this.readMeta(book)).id;
         const books = await this.listBooks();
         if (books.length === 1) return books[0]!.id;
-        if (books.length === 0) throw new StoryError("book_not_found", "书库里还没有书");
-        throw new StoryError("book_ambiguous", `书库里有 ${books.length} 本书，请指定 book：${books.map(item => item.id).join("、")}`);
+        if (books.length === 0) throw new StoryError(problem("library-empty"));
+        throw new StoryError(problem("book-unspecified", {books: books.map(item => item.id)}));
     }
 
     /**
@@ -202,10 +203,10 @@ export class Library {
      * 两次不一样，就关掉重来，这次查询从新的版本开始。
      */
     async pinBook(id: string): Promise<PinnedBook> {
-        if (!BOOK_ID_PATTERN.test(id)) throw new StoryError("book_not_found", `书库里没有书 ${id}`);
+        if (!BOOK_ID_PATTERN.test(id)) throw new StoryError(problem("book-missing", {book: id}));
         for (let attempt = 0; attempt < 5; attempt += 1) {
             const before = await this.readMetaOrNull(id);
-            if (!before) throw new StoryError("book_not_found", `书库里没有书 ${id}`);
+            if (!before) throw new StoryError(problem("book-missing", {book: id}));
             let handle: FileHandle;
             try {
                 handle = await open(join(this.root, id, before.graph), "r");
@@ -223,31 +224,31 @@ export class Library {
             await handle.close();
         }
         // 连续几次都碰上换代或新版本，几乎只会是有进程在不停地删除与导入同一本书。
-        throw new StoryError("book_not_found", `书 ${id} 正在被反复删除与导入，没能固定一代`);
+        throw new StoryError(problem("book-unstable", {book: id}));
     }
 
     /** 导入 V9 数据集，成功后返回新书的 id 与这一代的代号。失败时书库不变。 */
     async importBook(input: {file: string; title: string; id?: string}): Promise<{id: string; generation: string}> {
         await this.assertWritable();
         const id = input.id ?? bookIdFromTitle(input.title);
-        if (!BOOK_ID_PATTERN.test(id)) throw new StoryError("invalid_params", `书 id 只能用小写字母、数字与短横线：${id}`);
+        if (!BOOK_ID_PATTERN.test(id)) throw new StoryError(problem("book-id-invalid", {book: id}));
         let bytes: Buffer;
         try {
             bytes = await readFile(input.file);
         } catch (error) {
-            throw new StoryError("invalid_params", `读不了导入文件 ${input.file}`, {cause: error});
+            throw new StoryError(problem("import-unreadable", {file: input.file}), {cause: error});
         }
         let parsed: unknown;
         try {
             parsed = JSON.parse(bytes.toString("utf8")) as unknown;
         } catch (error) {
-            throw new StoryError("unsupported_format", "导入文件不是 JSON", {cause: error});
+            throw new StoryError(problem("import-not-json"), {cause: error});
         }
-        const problem = validateDataset(parsed);
-        if (problem) throw new StoryError("unsupported_format", `导入文件不是 V9 记忆图：${problem}`);
+        const invalid = validateDataset(parsed);
+        if (invalid) throw new StoryError(problem("import-not-graph", {detail: invalid}));
         const dataset = parsed as Dataset;
         const conflict = featureConflict(dataset);
-        if (conflict) throw new StoryError("unsupported_format", `导入文件的开关与记录冲突：${conflict}`);
+        if (conflict) throw new StoryError(problem("import-features-conflict", {detail: conflict}));
 
         const generation = randomUUID();
         const meta: BookMeta = {
@@ -266,9 +267,9 @@ export class Library {
         };
 
         const hold = this.#coordinator ? await this.#coordinator.lock(id) : {release: () => undefined};
-        if (!hold) throw new StoryError("book_exists", `书 id ${id} 正在抽取`);
+        if (!hold) throw new StoryError(problem("book-id-ingesting", {book: id}));
         try {
-            if (await this.hasIngest(id)) throw new StoryError("book_exists", `书 id ${id} 已被抽取占用`);
+            if (await this.hasIngest(id)) throw new StoryError(problem("book-id-of-ingest", {book: id}));
             await this.publishNewBook(id, generation, meta, [["graph.json", bytes]]);
         } finally {
             hold.release();
@@ -305,7 +306,7 @@ export class Library {
                 await handle.close();
             }
         }
-        throw new StoryError("book_not_found", `书 ${id} 正在被反复提交或删除，没能读到一致的抽取数据`);
+        throw new StoryError(problem("book-data-unstable", {book: id}));
     }
 
     /**
@@ -334,7 +335,7 @@ export class Library {
         }
         const current = await this.readMeta(commit.id);
         assertBookFormat(current);
-        if (current.generation !== commit.generation) throw new StoryError("book_not_found", `书 ${commit.id} 已被删除或换了一代`);
+        if (current.generation !== commit.generation) throw new StoryError(problem("book-removed-or-regenerated", {book: commit.id}));
         const revision = current.revision + 1;
         const dir = this.bookDir(commit.id);
         const graph = `graph-${revision}.json`;
@@ -374,7 +375,7 @@ export class Library {
             await rm(staging, {recursive: true, force: true});
             const code = systemErrorCode(error);
             if (code === "ENOTEMPTY" || code === "EEXIST") {
-                throw new StoryError("book_exists", `书 id ${id} 已被占用`, {cause: error});
+                throw new StoryError(problem("book-id-taken", {book: id}), {cause: error});
             }
             throw error;
         }
@@ -393,21 +394,21 @@ export class Library {
      */
     async removeBook(id: string): Promise<void> {
         await this.assertWritable();
-        if (!BOOK_ID_PATTERN.test(id)) throw new StoryError("book_not_found", `书库里没有书 ${id}`);
+        if (!BOOK_ID_PATTERN.test(id)) throw new StoryError(problem("book-missing", {book: id}));
         await this.#coordinator?.stopLocal?.(id);
         const pass = this.#coordinator ? await this.#coordinator.lock(id) : {release: () => undefined};
-        if (!pass) throw new StoryError("ingest_running", `书 ${id} 正在别的进程里抽取，先在那里停下它`);
+        if (!pass) throw new StoryError(problem("ingest-running-elsewhere", {book: id}));
         try {
             // 拿到独占权之后再看书与抽取记录：等待期间本进程的任务可能刚好发布了第 1 章（实现审查第 1 条）。
             const meta = await this.readMetaOrNull(id);
             const ingest = await this.hasIngest(id);
-            if (!meta && !ingest) throw new StoryError("book_not_found", `书库里没有书 ${id}`);
+            if (!meta && !ingest) throw new StoryError(problem("book-missing", {book: id}));
             if (meta) assertBookFormat(meta);
             if (meta) {
                 try {
                     await this.discard(id);
                 } catch (error) {
-                    if (systemErrorCode(error) === "ENOENT") throw new StoryError("book_not_found", `书 ${id} 已被删除`, {cause: error});
+                    if (systemErrorCode(error) === "ENOENT") throw new StoryError(problem("book-removed", {book: id}), {cause: error});
                     throw error;
                 }
             }
@@ -443,7 +444,7 @@ export class Library {
         await this.assertWritable();
         assertBookFormat(await this.readMeta(id));
         const viewBytes = Buffer.byteLength(JSON.stringify(view ?? null), "utf8");
-        if (viewBytes > MAX_VIEW_BYTES) throw new StoryError("state_too_large", `界面状态 ${viewBytes} 字节，超过上限 ${MAX_VIEW_BYTES}`);
+        if (viewBytes > MAX_VIEW_BYTES) throw new StoryError(problem("view-state-too-large", {bytes: viewBytes, limit: MAX_VIEW_BYTES}));
         const state: ReadingState = {position, view: view ?? null, savedAt: new Date().toISOString()};
         const target = join(this.root, id, "reading.json");
         const temp = `${target}.${randomUUID()}.tmp`;
@@ -452,7 +453,7 @@ export class Library {
             await rename(temp, target);
         } catch (error) {
             await rm(temp, {force: true});
-            if (systemErrorCode(error) === "ENOENT") throw new StoryError("book_not_found", `书 ${id} 已被删除`, {cause: error});
+            if (systemErrorCode(error) === "ENOENT") throw new StoryError(problem("book-removed", {book: id}), {cause: error});
             throw error;
         }
         return state;
@@ -477,7 +478,7 @@ export class Library {
         try {
             const value = await readJson(path);
             if (isObject(value) && value.format === LIBRARY_FORMAT) return;
-            throw new StoryError("unsupported_format", `书库格式版本不认识（${path}），只能读`);
+            throw new StoryError(problem("library-format", {path}));
         } catch (error) {
             if (systemErrorCode(error) !== "ENOENT") throw error;
         }
@@ -488,7 +489,7 @@ export class Library {
 
 /** 单本书的格式版本不认识时只读。 */
 function assertBookFormat(meta: BookMeta): void {
-    if (meta.format !== LIBRARY_FORMAT) throw new StoryError("unsupported_format", `书 ${meta.id} 的格式版本 ${meta.format} 不认识，只能读`);
+    if (meta.format !== LIBRARY_FORMAT) throw new StoryError(problem("book-format", {book: meta.id, format: meta.format}));
 }
 
 /** pinBook 固定下来的一代。 */

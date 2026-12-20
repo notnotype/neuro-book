@@ -16,8 +16,9 @@ import {hostClockKey} from "@notnotype/nb-plugin-sdk";
 import type {CommandResult} from "@notnotype/nb-plugin-sdk/commands";
 import {statusItem, view} from "@notnotype/nb-plugin-sdk/workbench";
 
-import {cancelCommand, plugin, sessionsContract, startCommand, toggleCommand} from "../shared/contracts";
+import {cancelCommand, plugin, sessionsContract, startCommand, text, toggleCommand} from "../shared/contracts";
 import type {FocusSource} from "../shared/contracts";
+import {problemText} from "./failure-text";
 import {createFocusStore, formatRemaining} from "./focus-store";
 
 /**
@@ -54,7 +55,9 @@ export const focusBrowserPlugin = plugin.definition([plugin.entry({
         const run = (action: () => Promise<void>) => async (): Promise<CommandResult<null>> => {
             await action();
             const problem = store.view.value.problem;
-            return problem === null ? {ok: true, value: null} : {ok: false, code: "execution-error", reason: problem};
+            if (problem === null) return {ok: true, value: null};
+            // `reason` 是通知的正文，给目录里的引用；原文放 `detail`，通知里点“详情”才看得到。
+            return {ok: false, code: "execution-error", reason: problemText(problem.code), ...(problem.detail === null ? {} : {detail: problem.detail})};
         };
         return {contributions: {
             panel: panel.implement(() => ({store})),
@@ -62,7 +65,7 @@ export const focusBrowserPlugin = plugin.definition([plugin.entry({
                 text: () => {
                     const current = store.view.value;
                     // 读不到时不停在“…”：状态是警告，打开视图能看到原因与“重新同步”。
-                    if (!current.ready) return current.problem === null ? "…" : "专注：读不到";
+                    if (!current.ready) return current.problem === null ? "…" : text("statusItems.status.unreadable");
                     return current.running ? `专注 ${formatRemaining(current.remainingMs)}` : `今天 ${String(current.completed)} 个番茄`;
                 },
                 tooltip: () => (store.view.value.running ? "点一下放弃这次专注" : "点一下开始专注"),

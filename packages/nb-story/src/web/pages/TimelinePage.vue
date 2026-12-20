@@ -44,7 +44,7 @@ const days = computed(() => Math.max(0, ...(timeline.data.value?.points ?? []).m
                 <h1 class="story-page-title mb-0">时间线 <span class="sub">截至{{ book.atLabel.value }}<template v-if="timeline.data.value">，{{ timeline.data.value.points.length }} 个时间点，故事里过了 {{ days }} 天</template></span></h1>
                 <SegmentedControl v-model="order" class="ml-auto" size="xs" :options="[{value: 'story', label: '按故事时间'}, {value: 'source', label: '按章节'}]" aria-label="排法" />
             </div>
-            <PageState :loading="timeline.loading.value && !timeline.data.value" :error="timeline.error.value?.message ?? null" @retry="timeline.reload()" />
+            <PageState :loading="timeline.loading.value && !timeline.data.value" :error="timeline.error.value?.text ?? null" @retry="timeline.reload()" />
             <section v-for="group in groups" :key="group.key" class="day">
                 <h2 class="day-title">{{ group.title }}<small>{{ group.points.length }} 个点</small></h2>
                 <ul class="min-w-0 flex-1">

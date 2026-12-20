@@ -36,7 +36,7 @@ export interface StateRootInput {
  */
 export function resolveStateRoot(input: StateRootInput): string {
     if (input.option !== undefined) {
-        if (input.option.trim() === "") throw new CliFailure("usage", "--state-root 不能为空", 2);
+        if (input.option.trim() === "") throw new CliFailure("usage", {zh: "--state-root 不能为空", en: "--state-root must not be empty"}, 2);
         return resolve(input.cwd, input.option.trim());
     }
     const env = input.env.NBOOK_STATE_ROOT?.trim();

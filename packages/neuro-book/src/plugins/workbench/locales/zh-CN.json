@@ -354,11 +354,11 @@
     "viewFrame": {
         "declared": "正在等待视图所属的插件启动",
         "blocked": "视图所属的插件无法启动：{{reason}}",
-        "failed": "视图所属的插件启动失败：{{reason}}",
-        "stopped": "视图所属的插件已停止（{{reason}}）",
+        "failed": "视图所属的插件启动失败",
+        "stopped": "视图所属的插件已停止",
         "loading": "正在加载视图",
-        "loadFailed": "视图加载失败：{{reason}}",
-        "renderFailed": "视图出错：{{reason}}",
+        "loadFailed": "视图加载失败",
+        "renderFailed": "视图出错了",
         "reload": "重新加载"
     },
     "viewActions": {
@@ -370,7 +370,7 @@
         "showPanel": "显示面板",
         "hidePanel": "隐藏面板",
         "unsaved": "布局未保存：{{reason}}",
-        "unread": "布局未读取，正在用默认布局（{{reason}}）",
+        "unread": "布局未读取，正在用默认布局：{{reason}}",
         "discard": "放弃",
         "reasons": {
             "unavailable": "存储暂时不可用",
@@ -379,7 +379,18 @@
             "io-error": "读写出错",
             "corrupt": "记录已损坏",
             "unsupported-version": "记录的版本不支持",
-            "provider-stopped": "存储服务已停止"
+            "provider-stopped": "存储服务已停止",
+            "invalid-value": "内容不合要求",
+            "too-large": "内容太大",
+            "protected": "记录受保护，不能改",
+            "originals-full": "留存的原记录太多",
+            "definition-conflict": "两处对这条记录的定义不一致",
+            "no-client": "窗口还没有登记",
+            "no-project": "没有打开作品",
+            "invalid-resource": "记录所属的文件地址无效",
+            "denied": "不允许改这条记录",
+            "busy": "存储正忙",
+            "save-gate": "布局内容有问题，没有写入"
         },
         "notifications": "通知",
         "notificationsUnread": "通知：{{count}} 条没看过"

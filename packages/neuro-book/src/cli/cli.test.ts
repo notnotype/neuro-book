@@ -476,7 +476,7 @@ describe("启动失败", () => {
         expect(text.stderr()).toContain("nbook：服务端启动失败");
     }, 30_000);
 
-    it("状态迁移没有放行：结果对象是 startup-failed，原因来自 state-migration，说明以“数据整理没有完成”开头；读不懂账本以 78、有不认识的迁移以 79 退出", async () => {
+    it("状态迁移没有放行：结果对象是 startup-failed，原因来自 state-migration；读不懂账本以 78、有不认识的迁移以 79 退出", async () => {
         const unknown = JSON.stringify({schema: 1, writtenBy: "99.0.0", migrations: [{id: "9999-from-the-future", state: "applied", version: "99.0.0"}]});
         for (const [ledger, reason, exitCode] of [["{not json", "ledger-unreadable", 78], [unknown, "newer", 79]] as const) {
             const root = nextRoot();
@@ -485,7 +485,6 @@ describe("启动失败", () => {
             const failed = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
             const result = await failed.result;
             expect(result).toMatchObject({ok: false, code: "startup-failed", causes: [{source: "state-migration", reason}]});
-            expect(String(result.message)).toStartWith("数据整理没有完成");
             expect(await failed.exit).toBe(exitCode);
             expect((await queryNeuroBook(root)).state).toBe("none");
         }
@@ -496,7 +495,10 @@ describe("用法", () => {
     it("拼错的命令、不认识的选项、不合法的端口：以 2 退出，带码 usage；--version 与 --help 以 0 退出", async () => {
         for (const args of [["strat"], ["--bogus"], ["start", "--port", "70000"]]) {
             const attempt = run(["--json", ...args]);
-            expect(await attempt.result).toMatchObject({ok: false, code: "usage"});
+            const result = await attempt.result;
+            expect(result).toMatchObject({ok: false, code: "usage"});
+            // `--json` 的说明是给开发者的英文诊断（cli.md 输出 1）；文本模式的是中文，见下面的 typo。
+            expect(String(result.message)).not.toMatch(/\p{Script=Han}/u);
             expect(await attempt.exit).toBe(2);
         }
         const typo = run(["strat"]);
@@ -654,15 +656,15 @@ describe("nbook plugin（真实进程）", () => {
         const root = nextRoot();
         expect((await json(["plugin", "install", await pluginSource("persona", "2.0.0"), "--state-root", root])).result).toMatchObject({ok: true});
         expect((await json(["plugin", "install", await pluginSource("plain", "2.0.0"), "--state-root", root])).result).toMatchObject({ok: true});
-        // 降级要确认，预览文字就在失败信息里。
+        // 降级要确认，文本模式的失败说明就是预览文字。
         const older = await pluginSource("persona", "1.0.0");
         const presets = [1, 2].map((n) => ({capability: "bots.presets", id: `example.persona${String(n)}`, declaration: {name: "小禾", persona: "persona.md", avatar: "avatar.png"}}));
         await writeFile(join(older, "package.json"), JSON.stringify({publisher: "example", name: "persona", version: "1.0.0", engines: {neurobook: `^${PRODUCT_VERSION}`}, contributes: [{capability: "agent.profiles", id: "example.prof", declaration: {}}, ...presets]}));
-        const withPresets = await json(["plugin", "install", older, "--state-root", root]);
-        expect(withPresets).toMatchObject({exit: 2, result: {ok: false, code: "confirmation-required"}});
-        expect(String(withPresets.result.message)).toContain("带有：1 个 Profile、2 个 bot 预设");
-        const plain = await json(["plugin", "install", await pluginSource("plain", "1.0.0"), "--state-root", root]);
-        expect(String(plain.result.message)).toContain("带有：没有贡献");
+        const withPresets = await runText(["plugin", "install", older, "--state-root", root]);
+        expect(withPresets.exit).toBe(2);
+        expect(withPresets.stderr).toContain("带有：1 个 Profile、2 个 bot 预设");
+        const plain = await runText(["plugin", "install", await pluginSource("plain", "1.0.0"), "--state-root", root]);
+        expect(plain.stderr).toContain("带有：没有贡献");
     }, 30_000);
 
     it("降级要 --yes：没有时以 2 退出、码 confirmation-required，不动登记表；加上之后装成", async () => {
@@ -715,7 +717,8 @@ describe("nbook plugin（真实进程）", () => {
         expect(attempt).toMatchObject({exit: 1, result: {ok: false, code: "manifest-invalid"}});
         const problems = attempt.result.problems as string[];
         expect(problems.length).toBeGreaterThan(0);
-        for (const problem of problems) expect(String(attempt.result.message).split(problem).length - 1).toBe(1);
+        const readable = await runText(["plugin", "install", broken, "--state-root", nextRoot()]);
+        for (const problem of problems) expect(readable.stderr.split(problem).length - 1).toBe(1);
     }, 30_000);
 
     it("用法与提示：plugin 不跟子命令以 2 退出；路径不是插件目录时提示确认路径与 nbooke build", async () => {
@@ -1661,7 +1664,6 @@ describe("nbook plugin market（plugin-marketplace 输出 2 到 5、16，验收 
 
         const asked = await marketJson(["plugin", "install", "example.third-demo", "--state-root", root], env);
         expect(asked).toMatchObject({exit: 2, result: {ok: false, code: "confirmation-required", preview: {market: {key: "one", official: false}}}});
-        expect(JSON.stringify(asked.result)).toContain("第三方市场");
         expect(thirdParty((await marketJson(["plugin", "list", "--state-root", root], env)).result).map((plugin) => plugin.id)).toEqual(["example.official-demo"]);
         expect(await marketJson(["plugin", "install", "example.third-demo", "--yes", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true, plugin: {id: "example.third-demo"}}});
 

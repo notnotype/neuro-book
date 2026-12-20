@@ -2,7 +2,8 @@
 import {Button, Field, Input, Select, Textarea, RadioGroup} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 import {SLUG_PATTERN} from "../../core/ids.js";
-import {controlCharProblem, titleProblem} from "../../core/text-rules.js";
+import {problemText} from "../../core/problem-text.js";
+import {controlCharProblem, titleProblem, type TextProblem} from "../../core/text-rules.js";
 import {TASK_FORM_FIELDS} from "../host/create-fields.js";
 import type {PreviewProblem} from "../host/types.js";
 
@@ -18,10 +19,11 @@ const workOptions = computed(() => props.works.map((work) => ({value: work.workI
 
 const errors = computed(() => {
     const value = props.modelValue;
+    const reason = (problem: TextProblem | null) => (problem ? problemText(problem) : "");
     const found: Record<string, string> = {};
     if (value.slug !== "" && !SLUG_PATTERN.test(value.slug)) found.slug = "只能是小写字母、数字与连字符";
-    if (value.title !== "") found.title = titleProblem(value.title) ?? "";
-    if (value.goal !== "") found.goal = controlCharProblem(value.goal, true) ?? "";
+    if (value.title !== "") found.title = reason(titleProblem(value.title));
+    if (value.goal !== "") found.goal = reason(controlCharProblem(value.goal, true));
     // 只吸收表单里有的字段：预览本身失败（`preview`）只在预览区显示，不挡提交。
     for (const problem of props.problems) if (TASK_FORM_FIELDS.has(problem.field)) found[problem.field] ||= problem.message;
     return found;

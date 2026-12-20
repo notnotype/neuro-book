@@ -7,6 +7,7 @@
 
 import {createHash} from "node:crypto";
 
+import {problem} from "../contract/problems";
 import {StoryError} from "./errors";
 
 interface CursorBody {
@@ -65,7 +66,7 @@ export function paginate<T>(items: readonly T[], request: PageRequest): {items: 
     if (request.cursor !== undefined) {
         const body = decodeCursor(request.cursor);
         if (!body || body.g !== request.generation || body.h !== request.digest || body.o > items.length) {
-            throw new StoryError("cursor_invalid", "分页游标已失效（书被删除、换了一代、抽取进度变了或参数不同），请从第一页重新取");
+            throw new StoryError(problem("cursor-stale"));
         }
         offset = body.o;
     }

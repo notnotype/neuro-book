@@ -49,7 +49,7 @@ export interface CreateOptions extends CallIdOption {
  * 在当前目录下悄悄建出同名目录，所以在这里按用法错误拒绝。
  */
 export async function projectCreate(context: ProjectContext, name: string, options: CreateOptions): Promise<void> {
-    if (options.parent !== undefined && !looksLikePath(options.parent)) throw new CliFailure("usage", `--parent 只收目录，不收作品短名；要建在当前目录下的 ${options.parent} 里写 ./${options.parent}`, 2);
+    if (options.parent !== undefined && !looksLikePath(options.parent)) throw new CliFailure("usage", {zh: `--parent 只收目录，不收作品短名；要建在当前目录下的 ${options.parent} 里写 ./${options.parent}`, en: `--parent takes a directory, not a project name; write ./${options.parent} for a subdirectory of the current one`}, 2);
     return callTool(context, {
         tool: "project_create",
         args: {name, ...(options.parent === undefined ? {} : {parent: directoryArgument(context.cwd, options.parent)}), ...(options.description === undefined ? {} : {description: options.description}), ...(options.color === undefined ? {} : {color: options.color})},

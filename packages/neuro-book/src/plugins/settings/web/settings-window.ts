@@ -14,6 +14,7 @@
  * `dirty` 调用不再算数。会离开当前页面的动作都经 `requestLeave`：页面报了未保存时先等用户确认（输出 22）。
  */
 
+import {describeDiagnosticError} from "@notnotype/nb-runtime/diagnostics";
 import {computed, effectScope, markRaw, readonly, ref, shallowReactive, shallowRef, watch} from "@vue/reactivity";
 import type {ComputedRef, Ref} from "@vue/reactivity";
 import type {Component} from "vue";
@@ -29,7 +30,7 @@ import type {SettingDefinition, SettingLayer, SettingsFailure, SettingsService, 
 
 import {SETTINGS_SECTION_CATEGORIES} from "../shared/contracts";
 import type {SettingsCatalogView, SettingsSectionCategory} from "../shared/contracts";
-import type {LayerTextPosition} from "../shared/layers";
+import type {LayerTextPosition, LayerTextProblem} from "../shared/layers";
 import {settingsText} from "../shared/text";
 import type {SettingsTextKey} from "../shared/text";
 import type {LayerFile} from "../shared/remote-link";
@@ -174,7 +175,7 @@ export type SettingsLeaveTarget =
  * 读不出文件这类没有语法位置的无效为 null：只写 `detail`、打开文件时不定位。
  */
 export type SettingsLayerNotice =
-    | {readonly kind: "invalid"; readonly path: string | null; readonly detail: string; readonly reason: string | null; readonly position: LayerTextPosition | null}
+    | {readonly kind: "invalid"; readonly path: string | null; readonly detail: string; readonly problem: LayerTextProblem | null; readonly position: LayerTextPosition | null}
     | {readonly kind: "unavailable"};
 
 /** 等设置文件视图用一次的定位（输出 13）：`layer` 是要定位的那一层的文件。 */
@@ -491,11 +492,11 @@ export function createSettingsWindow(options: SettingsWindowOptions): SettingsWi
 
     // 通知交文字引用，视口显示时才翻（docs/specs/workbench/notifications.md 输出 9），切换语言后已显示的通知随之换文字；代入的
     // 设置项标题与失败原因只能是字符串，是发通知时按当前语言翻好的片段。
-    const notifyNotSaved = (title: string, reason: string, uncertain: boolean): void => {
-        options.notify({tone: "warning", title: settingsText(uncertain ? "model.unknownTitle" : "model.notSavedTitle"), message: settingsText("model.notSaved", {title, reason})});
+    const notifyNotSaved = (title: string, reason: string, uncertain: boolean, detail: string | undefined): void => {
+        options.notify({tone: "warning", title: settingsText(uncertain ? "model.unknownTitle" : "model.notSavedTitle"), message: settingsText("model.notSaved", {title, reason}), ...(detail === undefined ? {} : {detail})});
     };
     const notifyFailure = (setting: WindowSetting, code: SettingsFailure, detail: string): void => {
-        notifyNotSaved(options.text.t(setting.definition.declaration.title), settingsFailureText(code, detail, options.text), code === "unknown-outcome");
+        notifyNotSaved(options.text.t(setting.definition.declaration.title), settingsFailureText(code, options.text), code === "unknown-outcome", detail);
     };
 
     const editing: SettingsService = {
@@ -535,7 +536,7 @@ export function createSettingsWindow(options: SettingsWindowOptions): SettingsWi
     /** 当前标签那一层的说明（输出 13）；层正常时为 null。 */
     const layerNotice = computed<SettingsLayerNotice | null>(() => {
         const state = source.layer(layer.value);
-        if (state.status === "invalid") return {kind: "invalid", path: state.path, detail: state.detail, reason: state.reason ?? null, position: state.position ?? null};
+        if (state.status === "invalid") return {kind: "invalid", path: state.path, detail: state.detail, problem: state.problem ?? null, position: state.position ?? null};
         if (state.status === "unavailable" || state.status === "pending") return {kind: "unavailable"};
         return null;
     });
@@ -551,7 +552,7 @@ export function createSettingsWindow(options: SettingsWindowOptions): SettingsWi
                 if (value) dirtyVisit.value = token;
                 else if (dirtyVisit.value === token) dirtyVisit.value = null;
             };
-            const reportWriteFailure = (subject: string, failure: SettingsPageWriteFailure): void => notifyNotSaved(subject, failure.reason, failure.uncertain === true);
+            const reportWriteFailure = (subject: string, failure: SettingsPageWriteFailure): void => notifyNotSaved(subject, failure.reason, failure.uncertain === true, failure.detail);
             const focus = computed(() => (pendingFocus.value?.section === id ? pendingFocus.value.focus : null));
             const takeFocus = (): string | null => {
                 const pending = pendingFocus.value;
@@ -592,7 +593,7 @@ export function createSettingsWindow(options: SettingsWindowOptions): SettingsWi
         // 等待期间交付被撤回、窗口关闭（两者都让实例回到 waiting）或又发起了新加载：这次结果作废。
         if (instance.generation !== generation || instance.status !== "loading") return;
         if (result.status === "stale") instance.status = "waiting";
-        else if (result.status === "failed") Object.assign(instance, {status: "load-failed", error: result.error instanceof Error ? result.error.message : String(result.error)});
+        else if (result.status === "failed") Object.assign(instance, {status: "load-failed", error: describeDiagnosticError(result.error)});
         else Object.assign(instance, {status: "ready", component: markRaw(result.component)});
     };
 

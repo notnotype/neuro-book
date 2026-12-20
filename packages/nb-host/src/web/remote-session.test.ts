@@ -200,7 +200,7 @@ describe("远程服务链路的退避重连", () => {
 
         view.clock.advance(500);
         await waitUntil("第 1 次重连失败", () => view.failures.length === 1);
-        expect(view.failures).toEqual(["重连出错：应用的实现出错"]);
+        expect(view.failures).toEqual(["Reconnecting failed: 应用的实现出错"]);
 
         mode = "throw-on-abort";
         view.clock.advance(1000);
@@ -210,7 +210,7 @@ describe("远程服务链路的退避重连", () => {
         // 抛错之后的处理都在微任务里；等一轮宏任务让它走完，再看有没有记失败或排下一次。
         await new Promise((resolve) => setImmediate(resolve));
         view.clock.advance(60_000);
-        expect(view.failures).toEqual(["重连出错：应用的实现出错"]);
+        expect(view.failures).toEqual(["Reconnecting failed: 应用的实现出错"]);
         expect(aborted).toHaveLength(1);
     });
 

@@ -55,7 +55,7 @@ describe("WorkbenchStatusBar", () => {
         expect(wrapper.emitted("discard")).toEqual([["customizations"]]);
 
         await wrapper.setProps({problems: [{record: "side", kind: "unread", code: "weird-code"}]});
-        expect(wrapper.get("[data-status-problem]").text()).toBe("布局未读取，正在用默认布局（weird-code）");
+        expect(wrapper.get("[data-status-problem]").text()).toBe("布局未读取，正在用默认布局：收到了无法识别的结果（weird-code）");
         // 读不到时没有重试与放弃：除了铃铛只剩面板按钮。
         expect(wrapper.findAll("button").filter((button) => button.attributes("data-status-notifications") === undefined).map((button) => button.text())).toEqual(["隐藏面板"]);
     });

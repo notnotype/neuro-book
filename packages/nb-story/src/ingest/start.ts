@@ -3,6 +3,7 @@
  * 追加还是已经抽完。预览只判定不写；开始时调用方先拿到这个 id 的抽取锁，再判定并占用或追加（`applyPlan`）。
  */
 
+import {problem, type Problem} from "../contract/problems";
 import {featuresOf, type BookFeatures} from "../core/dataset";
 import {StoryError} from "../core/errors";
 import {bookIdFromTitle, isValidBookId, type Library} from "../core/library";
@@ -34,13 +35,11 @@ export interface IngestPlan {
  * `invalid_params`；命令行按这个类型以退出码 2 退出，其余 `invalid_params`（读不了原文文件等）照旧是 1。
  */
 export class IngestUsageError extends StoryError {
-    constructor(message: string) {
-        super("invalid_params", message);
+    constructor(problem: Problem<"invalid_params">) {
+        super(problem);
         this.name = "IngestUsageError";
     }
 }
-
-const FEATURE_NAMES: Record<keyof BookFeatures, string> = {ledger: "记录数值", secrets: "记录秘密"};
 
 /** 已有抽取记录时的开关：没给的项沿用保存值；给了而与保存值不同时报 `IngestUsageError`，什么都不改。 */
 function savedFeatures(saved: IngestSource, requested: Partial<BookFeatures> | undefined): BookFeatures {
@@ -48,7 +47,7 @@ function savedFeatures(saved: IngestSource, requested: Partial<BookFeatures> | u
     for (const key of ["ledger", "secrets"] as const) {
         const wanted = requested?.[key];
         if (wanted === undefined || wanted === features[key]) continue;
-        throw new IngestUsageError(`书 ${saved.id} 新建时定的是“${FEATURE_NAMES[key]}”${features[key] ? "开" : "关"}，开关只能在新建时设；要换请删除这本书后重抽`);
+        throw new IngestUsageError(problem("ingest-features-fixed", {book: saved.id, feature: key, on: features[key]}));
     }
     return features;
 }
@@ -57,7 +56,7 @@ function savedFeatures(saved: IngestSource, requested: Partial<BookFeatures> | u
 export async function planFromText(library: Library, input: {text: string; title: string; id?: string; features?: Partial<BookFeatures>}): Promise<IngestPlan> {
     const split = splitChapters(input.text);
     const id = input.id ?? bookIdFromTitle(input.title);
-    if (!isValidBookId(id)) throw new StoryError("invalid_params", `书 id 只能用小写字母、数字与短横线：${id}`);
+    if (!isValidBookId(id)) throw new StoryError(problem("book-id-invalid", {book: id}));
     const store = new IngestStore(library, id);
     const existing = await store.readSource();
     const listing = split.chapters.map(chapter => ({chapter: chapter.chapter, title: chapter.title, chars: countChars(chapter.paragraphs.join(""))}));
@@ -67,7 +66,7 @@ export async function planFromText(library: Library, input: {text: string; title
             if (error instanceof StoryError && error.code === "book_not_found") return false;
             throw error;
         });
-        if (imported) throw new StoryError("book_exists", `书 id ${id} 是导入数据文件得来的书，不能抽取；换一个书名或 --id`);
+        if (imported) throw new StoryError(problem("book-id-imported", {book: id}));
         const features = featuresOf(input.features);
         const source: IngestSource = {id, title: input.title, chapters: split.chapters, preambleChars: split.preambleChars, volumeLines: split.volumeLines, createdAt: new Date().toISOString(), features};
         return {...base, title: input.title, action: "new", newChapters: 0, committed: 0, source, features};
@@ -77,11 +76,11 @@ export async function planFromText(library: Library, input: {text: string; title
     // 已保存的每一章都要与文件里的相同（标题与每一段）；不同或文件少了章就拒绝，什么都不改。
     for (const saved of existing.chapters) {
         const incoming = split.chapters[saved.chapter - 1];
-        if (!incoming) throw new StoryError("ingest_text_changed", `原文文件只有 ${split.chapters.length} 章，比已保存的 ${existing.chapters.length} 章少；改稿重抽不支持`);
+        if (!incoming) throw new StoryError(problem("source-fewer-chapters", {chapters: split.chapters.length, saved: existing.chapters.length}));
         if (incoming.sha256 === saved.sha256 && incoming.title === saved.title) continue;
         const paragraph = saved.paragraphs.findIndex((text, index) => incoming.paragraphs[index] !== text);
         const at = paragraph < 0 ? saved.paragraphs.length + 1 : paragraph + 1;
-        throw new StoryError("ingest_text_changed", `第 ${saved.chapter} 章与已保存的不一样（第 ${at} 段起不同）；改稿重抽不支持：换一个书名重新抽，或删掉这本书后重抽`);
+        throw new StoryError(problem("source-chapter-changed", {chapter: saved.chapter, paragraph: at}));
     }
     const {data} = await readCommitted(library, id);
     const newChapters = split.chapters.length - existing.chapters.length;
@@ -95,9 +94,9 @@ export async function planFromText(library: Library, input: {text: string; title
 
 /** 不给原文，用保存的原文接着抽。 */
 export async function planFromSaved(library: Library, id: string, requested?: Partial<BookFeatures>): Promise<IngestPlan> {
-    if (!isValidBookId(id)) throw new StoryError("invalid_params", `书 id 只能用小写字母、数字与短横线：${id}`);
+    if (!isValidBookId(id)) throw new StoryError(problem("book-id-invalid", {book: id}));
     const existing = await new IngestStore(library, id).readSource();
-    if (!existing) throw new StoryError("book_not_found", `书 ${id} 没有抽取记录`);
+    if (!existing) throw new StoryError(problem("book-without-ingest", {book: id}));
     const features = savedFeatures(existing, requested);
     const {data} = await readCommitted(library, id);
     return {

@@ -25,6 +25,12 @@
         "empty": "No snippets yet"
     },
     "page": {
-        "notSaved": "Not saved ({{code}}): {{detail}}"
+        "notSaved": "Not saved ({{code}})",
+        "detail": "Details"
+    },
+    "errors": {
+        "invalid-value": "Not saved: a name needs 1 to 40 characters, and the text at most 2000",
+        "layer-invalid": "Not saved: the settings file has a format error; fix it first",
+        "unknown-outcome": "Not sure whether it was saved: no reply came back. Check the list above first"
     }
 }

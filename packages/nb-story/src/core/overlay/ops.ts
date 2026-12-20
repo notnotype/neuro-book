@@ -5,6 +5,7 @@
  * 决定相同是空操作，不同的以后一个为准、先前的留在历史里（输出 10）。
  */
 
+import {problem} from "../../contract/problems";
 import {openBookIndex} from "../book-index";
 import type {BookIndex} from "../book-index";
 import type {Dataset, Entity, Position, Statement} from "../dataset";
@@ -44,10 +45,10 @@ function nextLinkStatementId(file: OverlayFile): string {
 /** 依据位置：“章.段”，必须是已抽取的原文里真有的一段。 */
 function parseEvidence(index: BookIndex, text: string): Position {
     const parsed = parsePositionText(text);
-    if (!parsed || parsed.paragraph === undefined) throw new StoryError("evidence_invalid", `依据位置要写成“章.段”，例如 5.75：${text}`);
+    if (!parsed || parsed.paragraph === undefined) throw new StoryError(problem("evidence-form", {text}));
     const chapter = index.chapters.get(parsed.chapter);
-    if (!chapter) throw new StoryError("evidence_invalid", `第 ${parsed.chapter} 章没有抽取（依据位置 ${text}）`);
-    if (parsed.paragraph < 1 || parsed.paragraph > chapter.paragraphs.length) throw new StoryError("evidence_invalid", `第 ${parsed.chapter} 章没有第 ${parsed.paragraph} 段（共 ${chapter.paragraphs.length} 段）`);
+    if (!chapter) throw new StoryError(problem("evidence-chapter-missing", {chapter: parsed.chapter, text}));
+    if (parsed.paragraph < 1 || parsed.paragraph > chapter.paragraphs.length) throw new StoryError(problem("evidence-paragraph-missing", {chapter: parsed.chapter, paragraph: parsed.paragraph, last: chapter.paragraphs.length}));
     return {chapter: parsed.chapter, paragraph: parsed.paragraph};
 }
 
@@ -55,18 +56,18 @@ function parseEvidence(index: BookIndex, text: string): Position {
 function findEntity(dataset: Dataset, text: string, evidence: Position): Entity {
     const byId = dataset.entities.find(entity => entity.id === text);
     const found = byId ? [byId] : dataset.entities.filter(entity => entity.names.some(name => name.text === text && comparePosition(name.at, evidence) <= 0));
-    if (found.length === 0) throw new StoryError("revision_target_not_found", `书里没有叫“${text}”的对象，或它在 ${formatPosition(evidence)} 之前还没出现`);
+    if (found.length === 0) throw new StoryError(problem("revision-entity-unknown", {entity: text, at: formatPosition(evidence)}));
     if (found.length > 1) {
-        throw new StoryError("entity_ambiguous", `“${text}”对应 ${found.length} 个对象，请改用 id：${found.map(entity => entity.id).join("、")}`, {candidates: found.map(entity => ({id: entity.id, label: displayName(entity, evidence), note: entity.label}))});
+        throw new StoryError(problem("revision-entity-ambiguous", {entity: text, ids: found.map(entity => entity.id)}), {candidates: found.map(entity => ({id: entity.id, label: displayName(entity, evidence), note: entity.label}))});
     }
     const entity = found[0]!;
-    if (comparePosition(entity.at, evidence) > 0) throw new StoryError("revision_target_not_found", `对象 ${entity.id} 在 ${formatPosition(evidence)} 之前还没出现`);
+    if (comparePosition(entity.at, evidence) > 0) throw new StoryError(problem("revision-entity-not-yet", {entity: entity.id, at: formatPosition(evidence)}));
     return entity;
 }
 
 function findStatement(dataset: Dataset, id: string): Statement {
     const statement = dataset.statements.find(item => item.id === id);
-    if (!statement) throw new StoryError("revision_target_not_found", `书里没有说法 ${id}`);
+    if (!statement) throw new StoryError(problem("statement-missing", {statement: id}));
     return statement;
 }
 
@@ -105,7 +106,7 @@ function build(index: BookIndex, original: Dataset, current: OverlayFile, params
         case "revisions.confirm":
         case "revisions.reject": {
             const statement = findStatement(original, params.statement);
-            if (params.method === "revisions.confirm" ? !isCandidateIdentity(statement) : !isRejectableIdentity(statement)) throw new StoryError("revision_not_candidate", params.method === "revisions.confirm" ? `说法 ${statement.id} 不是候选身份说法，不能确认` : `说法 ${statement.id} 不是连两个对象的身份说法，不能驳回`);
+            if (params.method === "revisions.confirm" ? !isCandidateIdentity(statement) : !isRejectableIdentity(statement)) throw new StoryError(problem(params.method === "revisions.confirm" ? "statement-not-confirmable" : "statement-not-rejectable", {statement: statement.id}));
             const op = params.method === "revisions.confirm" ? "identity.confirm" : "identity.reject";
             const old = currentDecision(original, current, statement);
             if (old?.op === op) return {items: current.items, result: old.id, unchanged: true};
@@ -117,7 +118,7 @@ function build(index: BookIndex, original: Dataset, current: OverlayFile, params
             const evidence = parseEvidence(index, params.evidence);
             const a = findEntity(original, params.a, evidence);
             const b = findEntity(original, params.b, evidence);
-            if (a.id === b.id) throw new StoryError("revision_conflict", "要连的两个是同一个对象");
+            if (a.id === b.id) throw new StoryError(problem("link-same-entity"));
             const statement = nextLinkStatementId(current);
             const revision = {...base("user", evidence, [entityAnchor(a), entityAnchor(b)], {state: "adopted"}), op: "identity.link", params: {a: a.id, b: b.id, certainty: params.certainty, statement}} as Rev;
             return {items: [...current.items, revision], result: revision.id};
@@ -125,7 +126,7 @@ function build(index: BookIndex, original: Dataset, current: OverlayFile, params
         case "revisions.kind": {
             const evidence = parseEvidence(index, params.evidence);
             const entity = findEntity(original, params.entity, evidence);
-            if (kindAt(entity, current, applyOverlay(original, current).resolved, evidence) === params.kind) throw new StoryError("revision_conflict", `${displayName(entity, evidence)}在 ${formatPosition(evidence)} 已经是这个种类`);
+            if (kindAt(entity, current, applyOverlay(original, current).resolved, evidence) === params.kind) throw new StoryError(problem("kind-unchanged", {entity: displayName(entity, evidence), at: formatPosition(evidence)}));
             const revision = {...base("user", evidence, [entityAnchor(entity)], {state: "adopted"}), op: "kind.set", params: {entity: entity.id, kind: params.kind}} as Rev;
             return {items: [...current.items, revision], result: revision.id};
         }
@@ -133,8 +134,8 @@ function build(index: BookIndex, original: Dataset, current: OverlayFile, params
             const evidence = parseEvidence(index, params.evidence);
             const from = findEntity(original, params.from, evidence);
             const to = findEntity(original, params.to, evidence);
-            if (from.id === to.id) throw new StoryError("revision_conflict", "称呼要挪给另一个对象");
-            if (!from.names.some(name => name.text === params.text)) throw new StoryError("revision_target_not_found", `${displayName(from, evidence)}名下没有称呼“${params.text}”`);
+            if (from.id === to.id) throw new StoryError(problem("move-to-same-entity"));
+            if (!from.names.some(name => name.text === params.text)) throw new StoryError(problem("name-missing", {entity: displayName(from, evidence), text: params.text}));
             // 套上已有修订之后什么都不会变（称呼早已属于目标、from 在依据位置之后也没有它）：不写一条空的修订。
             const effective = applyOverlay(original, current).dataset;
             const fromNow = effective.entities.find(entity => entity.id === from.id);
@@ -143,17 +144,17 @@ function build(index: BookIndex, original: Dataset, current: OverlayFile, params
                 !toNow?.names.some(name => name.text === params.text && comparePosition(name.at, evidence) <= 0) ||
                 fromNow?.names.some(name => name.text === params.text && comparePosition(name.at, evidence) >= 0) ||
                 effective.mentions.some(mention => mention.entity === from.id && mention.text === params.text && comparePosition(mention.at, evidence) >= 0);
-            if (!changes) throw new StoryError("revision_conflict", `称呼“${params.text}”从 ${formatPosition(evidence)} 起已经属于${displayName(to, evidence)}`);
+            if (!changes) throw new StoryError(problem("name-already-moved", {text: params.text, entity: displayName(to, evidence), at: formatPosition(evidence)}));
             const revision = {...base("user", evidence, [entityAnchor(from), entityAnchor(to)], {state: "adopted"}), op: "name.move", params: {text: params.text, from: from.id, to: to.id}} as Rev;
             return {items: [...current.items, revision], result: revision.id};
         }
         case "revisions.undo": {
             const target = current.items.find(item => item.id === params.revision);
             if (!target) {
-                if (/^st:/u.test(params.revision)) throw new StoryError("revision_conflict", "待确认与已自动关闭的项没有可撤销的决定");
-                throw new StoryError("revision_not_found", `没有修订 ${params.revision}`);
+                if (/^st:/u.test(params.revision)) throw new StoryError(problem("nothing-to-undo"));
+                throw new StoryError(problem("revision-missing", {revision: params.revision}));
             }
-            if (target.state === "withdrawn") throw new StoryError("revision_conflict", `修订 ${target.id} 已经撤销过了`);
+            if (target.state === "withdrawn") throw new StoryError(problem("revision-already-undone", {revision: target.id}));
             const items = current.items.map(item => (item.id === target.id ? ({...item, state: "withdrawn", decidedAt: now, history: [...item.history, {at: now, state: "withdrawn", note: "用户撤销"}]} as Rev) : item));
             return {items, result: target.id};
         }

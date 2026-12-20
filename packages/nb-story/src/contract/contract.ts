@@ -22,6 +22,9 @@ function oneOf<const T extends readonly string[]>(values: T) {
     return Type.Union(values.map(value => Type.Literal(value))) as unknown as ReturnType<typeof Type.Union<{-readonly [K in keyof T]: ReturnType<typeof Type.Literal<T[K]>>}>>;
 }
 
+/** 结果里带的一个失败（contract/problems.ts 的 `FailureBody`）：网页按问题名与码取文字，`message` 是英文诊断。 */
+const FailureSchema = Type.Object({code: Type.String(), message: Type.String(), problem: Type.String(), params: Type.Object({})});
+
 /**
  * 首轮还没有记录时，`qa.get` 的 `continuable` 给的两种原因。服务端读到“记录不存在”时按运行状态给；网页数据源在看着首轮结束时
  * 自己换成其中一种（不等重读），所以两边共用这两句。
@@ -611,7 +614,8 @@ const IngestStatusSchema = Type.Object({
     runner: Type.Union([oneOf(["cli", "serve"] as const), Type.Null()]),
     stopReason: Type.Union([
         Type.Object({kind: Type.Literal("user")}),
-        Type.Object({kind: Type.Literal("failed"), code: Type.String(), errorKind: Type.Optional(Type.String()), message: Type.String()}),
+        // 早先的状态文件没有问题名与参数，`message` 是中文：按码显示，原文照放。
+        Type.Object({kind: Type.Literal("failed"), errorKind: Type.Optional(Type.String()), code: Type.String(), message: Type.String(), problem: Type.Optional(Type.String()), params: Type.Optional(Type.Object({}))}),
         Type.Object({kind: Type.Literal("exited")}),
         Type.Null(),
     ]),
@@ -647,7 +651,7 @@ const IngestPlanSchema = Type.Object({
     /** 抽取会用的模型；配置读不出来、或没写抽取模型而问答的默认模型不能给抽取用时为 null（开始时得到 qa_unconfigured）。 */
     model: Type.Union([Type.Object({id: Type.String(), source: oneOf(["ingest.model", "model"] as const)}), Type.Null()]),
     /** 配置读得出来、但抽取没有能用的模型时的原因（例如“抽取要单独写模型”）；其余为 null。 */
-    modelProblem: Type.Union([Type.String(), Type.Null()]),
+    modelProblem: Type.Union([FailureSchema, Type.Null()]),
     /** 生效的开关：新建时是请求值（没给的项为开），已有抽取记录时是保存的值。 */
     features: Features,
 });
@@ -875,7 +879,7 @@ export const QA_METHODS = {
             Type.Object({state: Type.Literal("absent"), config: Type.Unknown(), ...ConfigState}),
             Type.Object({state: Type.Literal("valid"), config: ConfigSchema, ...ConfigState}),
             /** 文件读不成或不合格式：只给原因（不回传原文：里面可能有贴错的密钥），可以整份重写。 */
-            Type.Object({state: Type.Literal("invalid"), problem: Type.String(), ...ConfigState}),
+            Type.Object({state: Type.Literal("invalid"), problem: FailureSchema, ...ConfigState}),
         ]),
         effect: "read",
         errors: {invalid_params: Type.Object({})},
@@ -917,7 +921,7 @@ export const QA_METHODS = {
             thinking: Type.Union([Type.String(), Type.Null()]),
             ms: Type.Number(),
             /** 没通过时的原因（模型错误已经遮盖过密钥）。 */
-            error: Type.Union([Type.Object({kind: Type.String(), message: Type.String()}), Type.Null()]),
+            error: Type.Union([Type.Object({kind: Type.String(), ...FailureSchema.properties}), Type.Null()]),
         }),
         effect: "read",
         errors: {invalid_params: Type.Object({}), qa_unconfigured: Type.Object({})},

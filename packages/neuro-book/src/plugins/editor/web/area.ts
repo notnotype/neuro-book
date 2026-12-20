@@ -25,6 +25,8 @@ import type {BytesEditorBinding, EditorBinding, EditorControlHandle, EditorFileT
 import {AUTO_SAVE_OFF, createAutoSave} from "./auto-save";
 import type {AutoSaveSettings} from "./auto-save";
 import {addressAt, addressOf} from "./documents/address";
+import {failureLine, notSaved, saveOutcomeOf, saveRefused} from "./documents/save-outcome";
+import type {SaveFailure} from "./documents/save-outcome";
 import {createDocumentStore} from "./documents/store";
 import type {DocumentReference, DocumentStore, TextDocument} from "./documents/store";
 import {BINARY_TAB_EDITOR, BUILTIN_CATALOG, editorRefusal, previewEditorFor, resolveEditor} from "./editors";
@@ -53,8 +55,10 @@ export interface CloseDialog {
 /** 桌面窗口关闭时的询问（输出 66）：`ask` 问“全部保存 / 不保存 / 取消”，`failed` 说明“全部保存”之后仍没存好的文件。 */
 export interface WindowCloseDialog {
     readonly kind: "ask" | "failed";
-    /** 至多 5 个；`problem` 是上一次保存失败的原因，`conflict` 是与磁盘上的版本冲突（要到那份文档上选重新载入或覆盖）。 */
+    /** 至多 5 个；`problem` 是上一次保存没成的码（`SaveCode`），`conflict` 是与磁盘上的版本冲突（要到那份文档上选重新载入或覆盖）。 */
     readonly documents: ReadonlyArray<{readonly path: string; readonly problem: string | null; readonly conflict: boolean}>;
+    /** 有没有保存结果没确认的，没列出来的也算：说明里不能一概说没有保存。 */
+    readonly unconfirmed: boolean;
     /** 没列出来的个数。 */
     readonly more: number;
     /** 能不能“全部保存”：有写不出（输出 61）或磁盘冲突（输出 15）的文档时不能。 */
@@ -109,10 +113,23 @@ export interface EditorAreaOptions {
  * 动作的结果。`reason` 是文字值（多为 `nbook.editor` 目录里的文字引用），由显示它的一方（菜单、通知）经翻译端口按当前语言
  * 翻译：编辑器区是纯 TS、测试直接创建，不收翻译器。
  */
-export type ActionResult = {readonly ok: true} | {readonly ok: false; readonly reason: DisplayText};
+export type ActionResult = {readonly ok: true} | ActionFailure;
+
+/** `detail`：失败码与诊断原文，只进通知的“详情”。 */
+export interface ActionFailure {
+    readonly ok: false;
+    readonly reason: DisplayText;
+    readonly detail?: string;
+}
+
+/**
+ * 关闭一个标签的结果：`cancelled` 是用户在询问里取消，或标签在等待期间已经不在了。没保存成时标签还开着，带上那次保存的失败：
+ * 确定没写进去与不确定有没有写进去，用户接着要做的事不同，不能都当成取消。
+ */
+export type CloseResult = "closed" | "cancelled" | SaveFailure;
 
 /** 批量关闭的结果（输出 51）：`closed` 是关掉的个数，停下时 `reason` 写明停在哪个文件、为什么。 */
-export type BatchCloseResult = {readonly ok: true; readonly closed: number} | {readonly ok: false; readonly closed: number; readonly reason: DisplayText};
+export type BatchCloseResult = {readonly ok: true; readonly closed: number} | (ActionFailure & {readonly closed: number});
 
 /** 打开成功时给出标签 id：继续写作的定位绑定到这个标签。 */
 export type OpenResult = {readonly ok: true; readonly tabId: string} | {readonly ok: false; readonly reason: DisplayText};
@@ -221,7 +238,7 @@ export interface EditorArea {
     moveToFloat(tabId: string, rect: LayoutFloatRect, options?: MoveOptions): ActionResult;
     focusGroup(groupId: string): void;
     /** 关闭标签；文档最后一个标签且需要结算时先问，问的结果出来之前 Promise 不结束。 */
-    close(tabId: string): Promise<"closed" | "cancelled">;
+    close(tabId: string): Promise<CloseResult>;
     /** 批量关闭（输出 51）：标签所在组里除它以外的、它右侧的、不需要保存的标签；都跳过固定标签。 */
     closeOthers(tabId: string): Promise<BatchCloseResult>;
     closeToRight(tabId: string): Promise<BatchCloseResult>;
@@ -759,7 +776,8 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
 
     const windowDialogOf = (kind: WindowCloseDialog["kind"], pending: ReadonlyArray<TextDocument>): WindowCloseDialog => ({
         kind,
-        documents: pending.slice(0, WINDOW_CLOSE_LISTED).map((document) => ({path: document.target.value.path, problem: document.saveProblem.value?.detail ?? null, conflict: document.conflict.value !== null})),
+        documents: pending.slice(0, WINDOW_CLOSE_LISTED).map((document) => ({path: document.target.value.path, problem: document.saveProblem.value?.code ?? null, conflict: document.conflict.value !== null})),
+        unconfirmed: pending.some((document) => document.saveProblem.value !== null && saveOutcomeOf(document.saveProblem.value.code) === "unknown"),
         more: Math.max(0, pending.length - WINDOW_CLOSE_LISTED),
         saveable: !pending.some((document) => document.blocked.value.size > 0 || document.conflict.value !== null),
     });
@@ -813,7 +831,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
      * 自己的未裁决输入；否则文档需要结算时问。选“保存”后保存期间还能输入：保存完回到开头再结算、再看要不要问，直到没有
      * 要结算的东西或用户取消。
      */
-    const closeOne = async (tabId: string): Promise<"closed" | "cancelled" | "failed" | "gone"> => {
+    const closeOne = async (tabId: string): Promise<CloseResult | "gone"> => {
         const hadFocus = focused.value;
         /** 选了“不保存”、又没有别的能编辑的标签时要还原的文档。 */
         let discarded: TextDocument | null = null;
@@ -864,7 +882,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
             // 保存这个视图看到的内容：它的未裁决输入先成为正文。
             if (nowOwn !== null && nowOwn.unresolved()) documents.resolve(document, nowOwn.token, "keep-view");
             const saved = await documents.save(document);
-            if (!saved.ok) return "failed";
+            if (!saved.ok) return {outcome: saveOutcomeOf(saved.code), code: saved.code, detail: saved.detail ?? ""};
         }
         // 先让控件交出光标：这会换掉标签对象，所以记位置用下面重新取的那个。
         const closing = groups.find(tabId);
@@ -880,7 +898,10 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
         if (hadFocus) focusActive();
         return "closed";
     };
-    const closeTab = async (tabId: string): Promise<"closed" | "cancelled"> => ((await closeOne(tabId)) === "closed" ? "closed" : "cancelled");
+    const closeTab = async (tabId: string): Promise<CloseResult> => {
+        const result = await closeOne(tabId);
+        return result === "gone" ? "cancelled" : result;
+    };
 
     /**
      * 批量关闭（输出 51）：开始时定下要关的标签，逐个按 `closeOne` 关；用户取消或保存失败就停，已关的不恢复。同一时刻只有
@@ -904,7 +925,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
                 const outcome = await closeOne(id);
                 if (outcome === "closed") closed += 1;
                 else if (outcome === "cancelled") return {ok: false, closed, reason: editorText("refusal.batchCancelled", {count: closed, address: where.tab.address})};
-                else if (outcome === "failed") return {ok: false, closed, reason: editorText("refusal.batchSaveFailed", {count: closed, address: where.tab.address})};
+                else if (outcome !== "gone") return {ok: false, closed, reason: editorText(outcome.outcome === "unknown" ? "refusal.batchSaveUnknown" : "refusal.batchSaveFailed", {count: closed, address: where.tab.address}), detail: failureLine(where.tab.address, outcome)};
             }
             return {ok: true, closed};
         } finally {
@@ -942,7 +963,8 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
             if (target.active !== twin.id && !leave(target.id)) return {ok: false, reason: refusal(target.id, "target")};
             groups.activate(twin.id);
             const outcome = await closeOne(tabId);
-            if (outcome !== "closed" && outcome !== "gone") return {ok: false, reason: editorText(outcome === "failed" ? "refusal.saveFailed" : "refusal.cancelled")};
+            if (outcome === "cancelled") return {ok: false, reason: editorText("refusal.cancelled")};
+            if (outcome !== "closed" && outcome !== "gone") return notSaved(moving.address, outcome);
             // 关掉之后再把留下的那个放到落点（位置与固定区）；它已经在那里、或没给位置时不动。
             if (exact !== null && groups.find(twin.id)?.group.id === target.id) groups.moveTab(twin.id, exact);
             focusAfterMove();
@@ -1277,13 +1299,20 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
             if (document === null) return {ok: false, reason: editorText("refusal.noActiveDocument")};
             const result = await documents.save(document);
             if (result.ok) return {ok: true};
-            // 写不出（输出 61）：保存不发出写入，说明原因。
-            return {ok: false, reason: result.code === "unrepresentable" ? editorText("refusal.saveUnrepresentable") : result.code};
+            return saveRefused(document.target.value.path, result);
         },
         saveAll: async () => {
             const results = await documents.coordinator.save(openRoots());
             const failed = results.filter((result) => !result.ok);
-            return failed.length === 0 ? {ok: true} : {ok: false, reason: failed.map((result) => `${result.address}：${result.code ?? ""}`).join("；")};
+            if (failed.length === 0) return {ok: true};
+            const unknown = failed.filter((result) => saveOutcomeOf(result.code ?? "") === "unknown").length;
+            const others = failed.length - unknown;
+            return {
+                ok: false,
+                // 有没确认的时先要求核对：它们可能已经写进去了，不能并进“没有保存成”。
+                reason: unknown === 0 ? editorText("refusal.saveAllFailed", {count: others}) : others === 0 ? editorText("refusal.saveAllUnknown", {count: unknown}) : editorText("refusal.saveAllMixed", {unknown, failed: others}),
+                detail: failed.map((result) => failureLine(result.address, {code: result.code ?? "", detail: result.detail ?? ""})).join("\n"),
+            };
         },
         revert: async () => {
             const document = activeDocument.value;
@@ -1295,7 +1324,7 @@ export function createEditorArea(options: EditorAreaOptions): EditorArea {
             const document = activeDocument.value;
             if (document === null) return {ok: false, reason: editorText("refusal.noActiveDocument")};
             const result = await documents.overwrite(document);
-            return result.ok ? {ok: true} : {ok: false, reason: result.code};
+            return result.ok ? {ok: true} : saveRefused(document.target.value.path, result);
         },
         resolve: (groupId, choice) => {
             const current = activeBound(groupId);

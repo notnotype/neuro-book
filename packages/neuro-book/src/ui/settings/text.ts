@@ -31,13 +31,6 @@ export const SETTINGS_UI_KEYS = [
     "applies.next-run",
     "applies.next-session",
     "applies.restart",
-    "writeFailure.layerInvalid",
-    "writeFailure.writeFailed",
-    "writeFailure.unavailable",
-    "writeFailure.invalidValue",
-    "writeFailure.unknownOutcome",
-    "writeFailure.conflict",
-    "writeFailure.other",
 ] as const;
 
 export type SettingsUiKey = (typeof SETTINGS_UI_KEYS)[number];

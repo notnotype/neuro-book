@@ -129,7 +129,7 @@ type SettingWriteResult = {ok: true} | {ok: false; code: SettingsFailure; detail
 2. **同键**：两条声明用同一个键时两条都被拒，与登记顺序无关。
 3. **每个实例都知道全部声明**：声明在描述里，服务端、项目实例与窗口都登记全部插件的声明，不论声明者在本位置有没有入口、入口是否已激活。
 4. **层的校验**：拥有者逐键校验文件内容：已声明、符合 schema、本层允许的键进入层快照；不符合 schema 或本层不允许的键被丢弃，记一条诊断（键与原因，不含值），同一份文件内容只记一次；没有声明的键（插件未装或已停用）留在文件里、不进层快照、不报错。
-5. **层无效**：文件无法解析、根不是对象、同一键出现多次（任意深度）时，层为 `invalid`：层快照保留上一份有效内容（启动时即无效则为空），写入为 `layer-invalid`，文件不被改动；文件修好后层恢复为 `ok`。无效的层快照除了 `detail`，还带不含位置的原因 `reason` 与出错位置 `position: {line, column}`（同输出 24 `invalid-text` 的位置写法；出错处无法定位时没有 `position`）。
+5. **层无效**：文件无法解析、根不是对象、同一键出现多次（任意深度）时，层为 `invalid`：层快照保留上一份有效内容（启动时即无效则为空），写入为 `layer-invalid`，文件不被改动；文件修好后层恢复为 `ok`。无效的层快照除了 `detail`（英文诊断），还带错误码 `problem: {code, key?}`（文件解析不了时；窗口按码取界面语言的文字，`key` 是重复的键名）与出错位置 `position: {line, column}`（同输出 24 `invalid-text` 的位置写法；出错处无法定位时没有 `position`）。
 6. **合成**：每个键取本实例可用、且声明允许的层里最具体的值，没有则取默认值；对象值整体覆盖，不合并。
 7. **读取**：`get` 同步、不失败，返回深冻结的值；在 `@vue/reactivity` 的 computed 或 effect 里读时，值变化后重新求值。`inspect` 同样是响应式的，层状态变化（变为 `invalid`、恢复、`unavailable`）时重新求值。读取方改不动读到的值，也影响不到别的读取方。
 8. **变化通知**：`onDidChange` 在本实例的有效值变化时调用一次，给出变化的键；同一次层更新只调用一次；层状态变化而有效值不变时不调用。
@@ -168,7 +168,7 @@ type SettingWriteResult = {ok: true} | {ok: false; code: SettingsFailure; detail
 
 24. **设置文件的全文**：两份远程合同（版本 2）另有 `readText`、`writeText` 与事件 `text`，给设置窗口的“设置文件”视图（[`settings.window`](settings-window.md) 输出 23）。调用方核对同用户编辑（输出 19）：只接受 `nbook.settings` 自己、没有经过代理的请求，别的一律 `denied`。
     - `readText() → {text, revision, exists}`：这一层文件的原始文本；`revision` 是文件原始字节的 SHA-256 十六进制，与层快照的修订号无关；文件不存在时 `exists` 为假、`text` 为空串、`revision` 是空字节的摘要。文件存在但读不了，或不是合法的 UTF-8，为 `read-failed`（替换字符写回去会改掉用户文件里的字节）。
-    - `writeText({text, revision}) → {revision, snapshot}`：在拥有者的写入队列与写入锁里，以磁盘上的当前文本为准：当前文件原始字节的摘要不是 `revision` 为 `conflict`，文件不变；`text` 按读取的检查不过（语法错误、根不是对象、任意深度的重复键）为 `invalid-text`，失败详情的 `detail` 是不带位置的中文原因、另带 `position: {line, column}`（从 1 起，BOM 不算，列按 UTF-16 码元），文件与快照不变。通过后原样写入（注释、格式、未声明的键都照 `text`），不合 schema 或本层不允许的键照写、按输出 5 丢弃并列入问题；成功带回新的修订号与写后的层快照。层 `invalid` 时照样可以写，这是修好文件的路。写盘失败同输出 14。
+    - `writeText({text, revision}) → {revision, snapshot}`：在拥有者的写入队列与写入锁里，以磁盘上的当前文本为准：当前文件原始字节的摘要不是 `revision` 为 `conflict`，文件不变；`text` 按读取的检查不过（语法错误、根不是对象、任意深度的重复键）为 `invalid-text`，失败详情的 `detail` 是英文诊断、另带错误码 `problem`（同输出 5）与 `position: {line, column}`（从 1 起，BOM 不算，列按 UTF-16 码元），文件与快照不变。通过后原样写入（注释、格式、未声明的键都照 `text`），不合 schema 或本层不允许的键照写、按输出 5 丢弃并列入问题；成功带回新的修订号与写后的层快照。层 `invalid` 时照样可以写，这是修好文件的路。写盘失败同输出 14。
     - 事件 `text`：订阅先推一次当前文本的修订号，之后原始文本变了就推（监视到的外部修改与本拥有者的任何写入），只改注释、格式也推；层快照照旧只在内容变了时发布（输出 10）。
 
 ### 比较后写入
@@ -226,7 +226,7 @@ type SettingWriteResult = {ok: true} | {ok: false; code: SettingsFailure; detail
 ## 边界与兼容
 
 - **owner**：`nbook.settings` 拥有配置文件、层快照、贡献点 `settings.properties` 与三端入口；内核提供顶层声明式贡献的登记、按调用方门面与跨实例委托。
-- **公开接口**：`defineSetting`、`SettingDefinition`、`SettingsService` 与失败码（`nbook/shared/settings`）；`settingsKey`。声明字段只增不改，新增的可选字段不影响旧声明；已删除的 `restart` 由 `applies` 取代。远程服务 `nbook.settings/user`、`nbook.settings/project` 是本插件实例之间的协议，别的插件直接调用也只能写自己声明的项，用户编辑与整份读写方法只对 `nbook.settings` 自己开放；版本 2 加了 `readText`、`writeText` 与 `text` 事件，两份一起升，打包 smoke 里手写的请求帧随之改版本。
+- **公开接口**：`defineSetting`、`SettingDefinition`、`SettingsService` 与失败码（`nbook/shared/settings`）；`settingsKey`。声明字段只增不改，新增的可选字段不影响旧声明；已删除的 `restart` 由 `applies` 取代。远程服务 `nbook.settings/user`、`nbook.settings/project` 是本插件实例之间的协议，别的插件直接调用也只能写自己声明的项，用户编辑与整份读写方法只对 `nbook.settings` 自己开放；版本 2 加了 `readText`、`writeText` 与 `text` 事件，版本 3 把设置文件不合格的原因从句子换成错误码，两份一起升，打包 smoke 里手写的请求帧随之改版本。
 - **信任**：项目层可能来自别人的仓库，靠作者规则（只允许用户层）挡住能改本机行为的项；命名空间与声明者核对防误用，不防恶意的受信代码（[ADR 0022](../../adr/0022-extensible-platform-and-plugin-trust.md)）。
 
 ## 验收与 Smoke

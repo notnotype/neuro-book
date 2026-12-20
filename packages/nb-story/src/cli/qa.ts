@@ -5,6 +5,7 @@
  * 先把位置参数解析成动作并检查用法，再解析书：用法错误的退出码不随书库里有几本书而变。
  */
 
+import {failureOf, printFailure} from "./failure";
 import {Library} from "../core/library";
 import {StoryError} from "../core/errors";
 import {QaRecords} from "../core/qa-records";
@@ -72,11 +73,8 @@ export async function qaCommand(options: {library: string | undefined; params: R
         }
     } catch (error) {
         if (!(error instanceof StoryError)) throw error;
-        if (json) io.stdout(JSON.stringify({ok: false, error: {code: error.code, message: error.message}}));
-        else {
-            const next = error.code === "qa_record_not_found" ? "用 nbstory qa 查看这本书的记录" : error.code === "qa_record_broken" ? `用 nbstory qa rm ${action.kind === "show" || action.kind === "remove" ? action.id : "<记录 id>"} 删除它` : NEXT_STEP[error.code];
-            io.stderr(`错误（${error.code}）：${error.message}${next ? `\n下一步：${next}` : ""}`);
-        }
+        const next = error.code === "qa_record_not_found" ? "用 nbstory qa 查看这本书的记录" : error.code === "qa_record_broken" ? `用 nbstory qa rm ${action.kind === "show" || action.kind === "remove" ? action.id : "<记录 id>"} 删除它` : NEXT_STEP[error.code];
+        printFailure(io, json, failureOf(error), next);
         return 1;
     }
 }

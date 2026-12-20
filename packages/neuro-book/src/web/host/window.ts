@@ -14,7 +14,7 @@ import {BrowserRuntimeHost, ConnectionError, createRemoteSession} from "@notnoty
 import type {BrowserHost, DiagnosticsConsole, PageLifecycleTarget, RemoteSession, RpcEndpoint} from "@notnotype/nb-host/web";
 import {manifestFormat, NEUROBOOK_PLATFORM} from "@notnotype/nb-plugin-format/neurobook";
 import type {StopResult} from "@notnotype/nb-runtime/application";
-import {createDiagnosticsStore, mechanismObservers, recordingEmergency} from "@notnotype/nb-runtime/diagnostics";
+import {createDiagnosticsStore, describeDiagnosticError, mechanismObservers, recordingEmergency} from "@notnotype/nb-runtime/diagnostics";
 import type {DiagnosticInput, DiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
@@ -74,9 +74,9 @@ export type WindowState =
     | {readonly status: "ready"; readonly instanceId: string; readonly root: WorkbenchRoot; readonly connection: "online" | "offline"; readonly project: WindowProject["project"]}
     /**
      * connection-failed 可以原地重试；其余要刷新页面（换外壳，或与新的服务端进程重新握手）才可能恢复。`rescued` 是
-     * 转入终态时插件交出的未保存正文。
+     * 转入终态时插件交出的未保存正文。`detail` 是开发诊断原文（英文、已脱敏），只进失败页的“详情”；主文案按 `status` 取。
      */
-    | {readonly status: WindowFailure; readonly reason: string; readonly rescued?: ReadonlyArray<RescuedText>};
+    | {readonly status: WindowFailure; readonly detail: string | null; readonly rescued?: ReadonlyArray<RescuedText>};
 
 export type ReadyWindowState = Extract<WindowState, {status: "ready"}>;
 
@@ -222,7 +222,7 @@ export function createBrowserWindow(options: BrowserWindowOptions): BrowserWindo
         try {
             raw = await options.connection.bootstrap(options.project ?? null);
         } catch (error) {
-            if (!closed) setState({status: "connection-failed", reason: describe(error)});
+            if (!closed) setState({status: "connection-failed", detail: describeDiagnosticError(error)});
             return;
         }
         if (closed) return;
@@ -235,7 +235,7 @@ export function createBrowserWindow(options: BrowserWindowOptions): BrowserWindo
             ({selected, endpoint, projectTitle, catalogIndex, runId} = selectPlugins(raw, builtin, definitions, hostPlugins));
         } catch (error) {
             if (!(error instanceof BootstrapRejected)) throw error;
-            setState({status: error.kind, reason: error.message});
+            setState({status: error.kind, detail: describeDiagnosticError(error)});
             return;
         }
         // 绑定项目时握手可能要等项目子进程启动几秒：这段时间加载页显示书名。
@@ -282,12 +282,12 @@ export function createBrowserWindow(options: BrowserWindowOptions): BrowserWindo
                         if (closed || state.status !== "ready" || state.instanceId !== instanceId) return;
                         // 等待期间用户可能又敲了字：回退时重新收集。
                         const left = rescue.collect();
-                        setState(left.length === 0 ? {status: next, reason: reason ?? next} : {status: next, reason: reason ?? next, rescued: left});
+                        setState(left.length === 0 ? {status: next, detail: reason} : {status: next, detail: reason, rescued: left});
                         void host?.destroy();
                     }, RELOAD_FALLBACK_MS);
                     return;
                 }
-                setState(rescued.length === 0 ? {status: next, reason: reason ?? next} : {status: next, reason: reason ?? next, rescued});
+                setState(rescued.length === 0 ? {status: next, detail: reason} : {status: next, detail: reason, rescued});
                 if (next === "server-restarted" || next === "project-gone" || next === "incompatible") void host?.destroy();
             },
             onRetryFailed: (reason) => store.record({level: "info", event: "browser-host.reconnect.failed", message: "重连没有成功，稍后再试", data: {reason}}),
@@ -296,7 +296,7 @@ export function createBrowserWindow(options: BrowserWindowOptions): BrowserWindo
         const first = await current.start(endpoint);
         if (!first.ok) {
             current.close();
-            if (!closed) setState({status: first.failure, reason: first.reason});
+            if (!closed) setState({status: first.failure, detail: first.reason});
             return;
         }
         if (closed) {
@@ -406,7 +406,7 @@ export function createBrowserWindow(options: BrowserWindowOptions): BrowserWindo
             const startup = await application.startup;
             if (closed) return;
             if (startup.status !== "available" || root === null) {
-                throw new Error(startup.failures.map((failure) => `${failure.source}：${failure.error?.message ?? failure.reason}`).join("；") || `运行实例 ${startup.status}`);
+                throw new Error(startup.failures.map((failure) => `${failure.source}: ${failure.error?.message ?? failure.reason}`).join("; ") || `Runtime instance is ${startup.status}`);
             }
             readyNotifications = notifications;
             setState({status: "ready", instanceId, root, connection: "online", project});
@@ -414,7 +414,7 @@ export function createBrowserWindow(options: BrowserWindowOptions): BrowserWindo
             store.record({level: "error", event: "browser-host.startup.failed", message: "窗口运行实例启动失败", error});
             await host?.destroy();
             current.close();
-            if (!closed) setState({status: "startup-failed", reason: describe(error)});
+            if (!closed) setState({status: "startup-failed", detail: describeDiagnosticError(error)});
         }
     };
 
@@ -475,28 +475,28 @@ function selectPlugins(
 ): {readonly selected: SelectedPlugin[]; readonly endpoint: RpcEndpoint; readonly projectTitle: string | null; readonly catalogIndex: BrowserBootstrap["catalogs"]; readonly runId: string | null} {
     const version = declaredProtocolVersion(raw);
     if (version !== null && version !== BROWSER_PROTOCOL_VERSION) {
-        throw new BootstrapRejected("incompatible", `服务端的引导协议版本是 ${String(version)}，本页面是 ${String(BROWSER_PROTOCOL_VERSION)}`);
+        throw new BootstrapRejected("incompatible", `The server speaks bootstrap protocol ${String(version)}, this page speaks ${String(BROWSER_PROTOCOL_VERSION)}`);
     }
-    if (!Value.Check(BrowserBootstrapSchema, raw)) throw new BootstrapRejected("startup-failed", "引导响应的结构不符合协议");
+    if (!Value.Check(BrowserBootstrapSchema, raw)) throw new BootstrapRejected("startup-failed", "The bootstrap response does not match the protocol");
     const selected: SelectedPlugin[] = [];
     for (const plugin of raw.plugins) {
-        if (selected.some((item) => item.id === plugin.id)) throw new BootstrapRejected("startup-failed", `引导集合中插件重复：${plugin.id}`);
+        if (selected.some((item) => item.id === plugin.id)) throw new BootstrapRejected("startup-failed", `Duplicate plugin in the bootstrap set: ${plugin.id}`);
         const local = builtin.find((item) => item.id === plugin.id);
         if (local === undefined) {
             // 内置插件（发布者是保留的发布者）本页面没有：外壳与服务端不是同一次构建，刷新即可对齐。
-            if (manifestFormat.isBuiltinId(plugin.id)) throw new BootstrapRejected("incompatible", `本页面没有服务端启用的浏览器插件 ${plugin.id}@${plugin.version}`);
+            if (manifestFormat.isBuiltinId(plugin.id)) throw new BootstrapRejected("incompatible", `This page was built without ${plugin.id}@${plugin.version}, which the server has enabled`);
             // 第三方插件不在构建里：按引导带来的清单登记（入口的代码在激活时经插件文件端点取回）。清单服务端已校验过，这里用
             // 同一个清单格式再读一遍，读不过说明外壳与服务端不是同一次构建。
             const read = manifestFormat.read(plugin.manifest);
             if (read.status !== "valid" || read.manifest.id !== plugin.id || read.manifest.version !== plugin.version) {
-                throw new BootstrapRejected("incompatible", `服务端给的第三方插件 ${plugin.id}@${plugin.version} 的清单本页面读不了`);
+                throw new BootstrapRejected("incompatible", `This page cannot read the manifest of the third-party plugin ${plugin.id}@${plugin.version}`);
             }
-            if (plugin.files === undefined) throw new BootstrapRejected("incompatible", `服务端给的第三方插件 ${plugin.id}@${plugin.version} 没有文件地址`);
+            if (plugin.files === undefined) throw new BootstrapRejected("incompatible", `The server gave no file address for the third-party plugin ${plugin.id}@${plugin.version}`);
             selected.push({id: plugin.id, kind: "third-party", manifest: read.manifest, files: plugin.files});
             continue;
         }
         if (local.version !== plugin.version) {
-            throw new BootstrapRejected("incompatible", `本页面构建的插件 ${plugin.id} 是 ${local.version}，服务端启用的是 ${plugin.version}`);
+            throw new BootstrapRejected("incompatible", `This page was built with ${plugin.id}@${local.version}, the server has enabled ${plugin.version}`);
         }
         if (isBrowserHostPlugin(plugin.id)) {
             selected.push({id: plugin.id, kind: "host", factory: hostPlugins[plugin.id]});
@@ -504,15 +504,15 @@ function selectPlugins(
         }
         // 没有浏览器入口的插件只登记描述里的顶层声明（runtime/plugin-manifest.md 输出 11）。
         const definition = definitions[plugin.id];
-        if (local.locations.includes("browser") && definition === undefined) throw new BootstrapRejected("startup-failed", `浏览器插件 ${plugin.id} 没有装配定义`);
+        if (local.locations.includes("browser") && definition === undefined) throw new BootstrapRejected("startup-failed", `No definition was assembled for the browser plugin ${plugin.id}`);
         try {
             selected.push({id: plugin.id, kind: "definition", definition: definitionAt("browser", local, definition)});
         } catch (error) {
-            throw new BootstrapRejected("startup-failed", describe(error));
+            throw new BootstrapRejected("startup-failed", error instanceof Error ? error.message : String(error));
         }
     }
     for (const id of REQUIRED_PLUGINS) {
-        if (!selected.some((item) => item.id === id)) throw new BootstrapRejected("startup-failed", `引导集合缺少必需插件 ${id}`);
+        if (!selected.some((item) => item.id === id)) throw new BootstrapRejected("startup-failed", `The bootstrap set lacks the required plugin ${id}`);
     }
     return {selected, endpoint: raw.rpc, projectTitle: raw.project?.title ?? null, catalogIndex: raw.catalogs, runId: raw.runId ?? null};
 }
@@ -591,10 +591,6 @@ function createLinkState(report: (error: unknown) => void): {readonly connection
             }
         },
     };
-}
-
-function describe(error: unknown): string {
-    return error instanceof Error ? error.message : String(error);
 }
 
 /** 一个窗口实例的抢救提供者表：提供者抛错只记诊断，不挡住其它提供者与终态页。 */
