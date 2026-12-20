@@ -6,7 +6,7 @@ import type {Component} from "vue";
 import {defineComponent, h} from "vue";
 
 import type {DropFeedbackOverlay, DropIndicatorLabel, DropSectorsOverlay, FloatWindowHandles, NestedGrid, SortableList, Splitter} from "@notnotype/nb-layout/vue";
-import type {TabStrip} from "@notnotype/nb-workbench-layout/vue";
+import type {TabStack, TabStrip} from "@notnotype/nb-workbench-layout/vue";
 
 import {defineLabFixture} from "../define";
 import type {LabFixture} from "../define";
@@ -124,6 +124,15 @@ export const nbLayoutFixtures: LabFixture[] = [
                 {id: "none", label: "没有落点", input: {props: {rect: null, sectors: [], active: null}}},
             ];
         })(),
+    }),
+    defineLabFixture<typeof TabStack>({
+        component: "TabStack",
+        // 输入只是占位（类型要求登记必填的项），夹具自己持有标签与选中项：换位、关闭要真的改得动。
+        scenes: [
+            {id: "default", label: "放得下：几张纸叠着", input: {props: {items: [], active: null, label: "标签"}}},
+            {id: "piles", label: "放不下：收进左右两摞", input: {props: {items: [], active: null, label: "标签"}}},
+        ],
+        load: async () => (await import("./TabStackFixture.vue")).default,
     }),
     defineLabFixture<typeof TabStrip>({
         component: "TabStrip",
