@@ -160,6 +160,22 @@ describe("就地改（验收 2）", () => {
 });
 
 describe("兑现链与别的推断（验收 3）", () => {
+    test("不按先后写成、写成又重写：前因与时间说法跟到此刻写成的那一拍", async () => {
+        const {root} = await converted("rework");
+        await withWorld(root, async (service, world) => {
+            expect(await differences("rework", world())).toEqual({});
+            const changes = [...world().data.changes.values()];
+            const rewritten = changes.find((change) => change.text === "她翻墙进去")!;
+            const letter = changes.find((change) => change.text === "信箱里有一封信")!;
+            expect(changes.map((change) => [change.text, change.status])).toEqual([["信箱里有一封信", "active"], ["她站在门口", "undone"], ["她翻墙进去", "active"]]);
+            expect(letter.causedBy).toEqual([{change: rewritten.id}]);
+            expect(letter.when).toMatchObject([{kind: "after", of: rewritten.id}]);
+            // 历史也跟着：还原“第一章重写”以后，前因又是重写以前写成的那一拍。
+            await written(service.revert(world().revisions.at(-1)!.id, true, {requestId: "undo-rewrite", by: {kind: "author"}, title: "还原"}));
+            expect(world().data.changes.get(letter.id)!.causedBy).toEqual([{change: changes.find((change) => change.text === "她站在门口")!.id}]);
+        });
+    });
+
     test("合并、取代、拆分、撤销的兑现：留下该留的，引用改指，报告逐条列出", async () => {
         const {root, result} = await converted("chains");
         await withWorld(root, async (_service, world) => {

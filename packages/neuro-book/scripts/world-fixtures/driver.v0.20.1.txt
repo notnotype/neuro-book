@@ -2,7 +2,7 @@
  * 在 v0.20.1 的代码里跑的样本驱动（`make.ts` 把它放进取出的旧代码里运行）：经旧的世界宿主真实写出几部作品的世界日志，
  * 再用旧的引擎把各章末尾的值读出来。存成 `.txt` 是因为它导入的是旧版的模块，当前版本的类型检查读不了它。
  *
- * 用法：bun run driver.ts <输出目录>；每部作品写成 <输出目录>/<名字>/{project/,readings.json}。
+ * 用法：bun run driver.ts <输出目录> [<样本名>|scale]；每部作品写成 <输出目录>/<名字>/{project/,readings.json}。
  */
 import {mkdir, writeFile} from "node:fs/promises";
 import {join} from "node:path";
@@ -264,6 +264,27 @@ async function forks(): Promise<void> {
     await stop();
 }
 
+/** 有因果、有时间说法的计划不按先后写成：后一章先写成，前一章写成以后又撤掉重写。 */
+async function rework(): Promise<void> {
+    const root = await newProject("rework", 5);
+    const {service, stop} = await open(root);
+    const w = new Writer(service, "rework");
+    await w.put("开局", [person("tmp:ning", "阿宁", 1000)]);
+    await w.put("计划", [
+        plan("tmp:p1", at("1", 10), "阿宁回到旧宅", {told: [outline("1", "回宅")]}),
+        plan("tmp:p2", at("2", 10), "她找到信", {told: [outline("2", "找信")], causedBy: ["tmp:p1"], when: [{kind: "after", of: "tmp:p1", gap: {min: 1, max: 1, unit: "day"}, basis: {kind: "author"}}]}),
+    ]);
+    const spend = (value: number) => ({op: "add" as const, at: {entry: w.of("tmp:ning"), path: "panel.存款"}, value});
+    await w.put("先写成第二章", [written("tmp:c2", at("2", 11), "信箱里有一封信", {told: [inText("2", "她在信箱里找到一封信")], links: [{kind: "fulfills", plan: w.of("tmp:p2")}], patches: [spend(-2)]})]);
+    await w.put("再写成第一章", [written("tmp:c1", at("1", 11), "她站在门口", {told: [inText("1", "阿宁回到旧宅")], links: [{kind: "fulfills", plan: w.of("tmp:p1")}], patches: [spend(-1)]})]);
+    await w.put("第一章重写", [
+        w.change("tmp:c1", {status: "undone", undoneReason: "重写"}),
+        written("tmp:c1b", at("1", 12), "她翻墙进去", {told: [inText("1", "门没有开")], links: [{kind: "fulfills", plan: w.of("tmp:p1")}], patches: [spend(-4)]}),
+    ]);
+    await readings("rework", service);
+    await stop();
+}
+
 /** 旧引擎算出的值：每条线、每章末尾、实际模式；最后一章另读按计划。只记与初值不同的条目，初值单独存一份。 */
 async function readings(name: string, service: WorldService): Promise<void> {
     const entries = [...service.world.data.entries.keys()];
@@ -320,8 +341,6 @@ async function scale(): Promise<void> {
 
 if (process.argv[3] === "scale") await scale();
 else {
-    await xingxia();
-    await chains();
-    await inPlace();
-    await forks();
+    const samples: Readonly<Record<string, () => Promise<unknown>>> = {xingxia, chains, "in-place": inPlace, forks, rework};
+    for (const [name, make] of Object.entries(samples)) if (process.argv[3] === undefined || process.argv[3] === name) await make();
 }

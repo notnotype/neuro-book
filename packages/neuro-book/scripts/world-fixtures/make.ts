@@ -3,7 +3,8 @@
  * 写出日志，连同旧引擎读出的各章末尾的值，放进 `src/cli/convert-world/testing/fixtures/<名字>/`。日志不手写：手写的只会是
  * 我们以为旧版会写的样子。
  *
- *   bun scripts/world-fixtures/make.ts                      # 四部样本
+ *   bun scripts/world-fixtures/make.ts                      # 全部样本
+ *   bun scripts/world-fixtures/make.ts --only rework        # 只生成一部，别的样本不动
  *   bun scripts/world-fixtures/make.ts --scale <输出目录>    # 另外生成规模样本（200 章、约 4000 拍），不进仓库
  *
  * 旧代码用当前检出的外部依赖，只有当时的工作区包换成取出来的那一份。每次生成的时间戳与随机 id 不同，重新生成后样本整份替换。
@@ -42,7 +43,7 @@ async function checkout(target: string): Promise<string> {
     return join(target, "packages", "neuro-book");
 }
 
-const {values} = parseArgs({options: {scale: {type: "string"}}});
+const {values} = parseArgs({options: {scale: {type: "string"}, only: {type: "string"}}});
 const temporary = await createTestTmpRoot("world-fixtures");
 try {
     const app = await checkout(temporary);
@@ -52,7 +53,7 @@ try {
     } else {
         const out = join(temporary, "out");
         await mkdir(out);
-        await run(["bun", "run", "driver.ts", out], app);
+        await run(["bun", "run", "driver.ts", out, ...(values.only === undefined ? [] : [values.only])], app);
         for (const name of await readdir(out)) {
             const target = join(fixtures, name);
             await rm(target, {recursive: true, force: true});

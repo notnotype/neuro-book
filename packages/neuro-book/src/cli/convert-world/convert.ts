@@ -330,21 +330,26 @@ function convertRevisions(log: OldLog, layout: Layout, projection: Projection, e
         links = projection.links(state);
         const again = new Map<string, {kind: OldKind; id: string}>();
         const add = (item: {kind: OldKind; id: string}) => again.set(`${item.kind}:${item.id}`, item);
-        const spread = (id: string) => {
-            for (const item of dependents.get(id)?.values() ?? []) add(item);
+        // 计划的前因、时间说法并在兑现它的那一拍上：要重算一条计划，就要连它（以前与现在）并进的那一拍一起算。
+        const reach = (item: {kind: OldKind; id: string}) => {
+            add(item);
+            if (item.kind === "change") for (const into of [before.target.get(item.id), links.target.get(item.id)]) if (into !== undefined) add({kind: "change", id: into});
         };
+        const spread = (id: string) => {
+            for (const item of dependents.get(id)?.values() ?? []) reach(item);
+        };
+        const touchedChanges = new Set<string>();
         for (const item of touched) {
             depend(item.kind, item.id);
-            add(item);
+            reach(item);
             spread(item.id);
-            // 计划改了，它并进的那条拍跟着变。
-            const into = links.target.get(item.id);
-            if (into !== undefined) add({kind: "change", id: into});
+            if (item.kind === "change") touchedChanges.add(item.id);
         }
+        // 引用一条计划的，换算后引用的是它并进的那一拍：那一拍改了，它们也要重算。
+        for (const [plan, into] of links.target) if (touchedChanges.has(into)) spread(plan);
         for (const id of changedTargets(before, links)) {
-            add({kind: "change", id});
+            reach({kind: "change", id});
             spread(id);
-            for (const into of [before.target.get(id), links.target.get(id)]) if (into !== undefined) add({kind: "change", id: into});
         }
         return convertRevision(revision, [...again.values()], state, links, projection, current);
     })}));
