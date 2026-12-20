@@ -98,6 +98,11 @@ test("五步走完：外观与偏好写进配置，外框宽高每步每个子�
     const loaded = await page.locator("[data-theme-card] img").evaluateAll((images) => images.map((image) => (image as HTMLImageElement).naturalWidth > 0));
     expect(loaded.length).toBe(7);
     expect(loaded.every(Boolean)).toBe(true);
+    // 两排卡片同一套列：宽与间隔相同，明暗的三张和上面的头三张左边对齐。
+    const columns = (selector: string) => page.locator(selector).evaluateAll((cards) => cards.map((card) => card.getBoundingClientRect()).map(({left, width}) => ({left: Math.round(left * 10) / 10, width: Math.round(width * 10) / 10})));
+    const themes = await columns("[data-theme-card]");
+    expect(await columns("[data-scheme-card]")).toEqual(themes.slice(0, 3));
+    for (const [index, card] of themes.slice(1).entries()) expect(card.left - (themes[index]!.left + themes[index]!.width)).toBeCloseTo(12, 0);
     await measure("第 1 步（暗色）");
 
     // 第 2 步：登录。没登录时前进按钮是“跳过此步”：不登录也能往下走。
