@@ -1,6 +1,6 @@
 /**
  * 主工作台首页的验收（生产构建的后端与前端，本机 Chrome）：叠页标签放不下时怎么收、连续关闭、分屏与合并
- * （docs/specs/workbench/editor.md 输出 75 到 77、验收 56、57），章节标签写章名（输出 78、验收 58），三座浮岛的对齐（docs/specs/ui/workbench-shell.md 输出 50、验收 50），
+ * （docs/specs/workbench/editor.md 输出 75 到 77、验收 56、57），章节标签写章名（输出 78、验收 58）、面包屑整段收起（输出 60、验收 59），三座浮岛的对齐（docs/specs/ui/workbench-shell.md 输出 50、验收 50），
  * 米黄与缃黄各自的亮暗（docs/specs/theme/skins.md 输出 20、验收 20）。过渡的中间帧在 `workbench-motion.e2e.ts`。
  */
 
@@ -272,6 +272,40 @@ test("章节的标签写章名，和章节目录一样：没有章名的写第�
     // 左边的章节目录写的是同样的名字。
     await page.locator('[data-titlebar-mode-switch] [data-value="scene"]').click();
     await expect(page.locator("[data-chapters-view] [data-chapter] .chapters-row__name")).toHaveText(["好哥哥真难当", "雨", "第 3 章", "雨"]);
+});
+
+test("面包屑放不下时整段收起：先收中间的目录，再只留最后一段，再不显示；任何宽度都没有半截的字，宽回来时恢复", async ({page}) => {
+    await open(page);
+    const folder = page.locator('[data-explorer-row="project://manuscripts.binder"]');
+    if (await folder.getAttribute("aria-expanded") !== "true") await folder.click();
+    await page.locator(`[data-explorer-row="${chapterAddress(CHAPTERS[0]!)}"]`).dblclick();
+    await activeHead(page).locator("[data-editor-toolbar-toggle]").click();
+    const crumbs = page.locator("[data-editor-group-active] [data-editor-breadcrumbs]");
+    await expect(crumbs).toBeVisible();
+    const look = () => crumbs.evaluate((nav) => {
+        const box = nav.getBoundingClientRect();
+        const shown = [...nav.querySelectorAll<HTMLElement>("button, [data-crumb-arrow], [data-crumb=more]")].filter((element) => element.getClientRects().length > 0);
+        return {
+            kinds: shown.filter((element) => element.matches("button")).map((element) => element.dataset.breadcrumbSegment ?? ""),
+            more: shown.some((element) => element.dataset.crumb === "more"),
+            cut: shown.filter((element) => element.getBoundingClientRect().right > box.right + 0.5 || element.scrollWidth > element.clientWidth + 1).length,
+            arrowFirst: shown[0]?.dataset.crumbArrow !== undefined,
+        };
+    });
+    const whole = ["root", "dir", "file", "heading"];
+    const seen = new Set<string>();
+    const widths = Array.from({length: 24}, (_, index) => 1900 - index * 50);
+    for (const width of [...widths, ...widths.toReversed()]) {
+        await page.setViewportSize({width, height: 900});
+        await expect.poll(async () => (await look()).cut).toBe(0);
+        const now = await look();
+        expect(now.arrowFirst).toBe(false);
+        expect([whole, ["root", "file", "heading"], ["heading"], []]).toContainEqual(now.kinds);
+        expect(now.more).toBe(now.kinds.length === 3);
+        seen.add(now.kinds.join(" "));
+    }
+    expect((await look()).kinds).toEqual(whole);
+    expect(seen.size).toBeGreaterThanOrEqual(3);
 });
 
 for (const width of [1440, 1280]) {

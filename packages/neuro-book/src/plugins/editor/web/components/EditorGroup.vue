@@ -294,9 +294,10 @@ provide(editorImmersiveKey, computed(() => props.focus));
             v-show="!focus"
             class="editor-group__chrome flex min-w-0 shrink-0 items-center bg-[var(--panel-surface)]"
             :data-editor-chrome-hidden="focus ? '' : undefined"
+            data-crumb-room
         >
             <Transition name="nb-ui-expand" :css="chromeMotion">
-                <div v-if="crumbs.segments.length > 0 || pageCrumbs.length > 0" class="nb-ui-expand min-w-0 flex-[1_1_160px]">
+                <div v-if="crumbs.segments.length > 0 || pageCrumbs.length > 0" class="nb-ui-expand min-w-0 flex-[1_0_auto]">
                     <EditorBreadcrumbs
                         v-if="crumbs.segments.length > 0"
                         :segments="crumbs.segments"
