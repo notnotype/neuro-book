@@ -1,0 +1,417 @@
+/**
+ * 把一份旧日志换成新日志（docs/specs/canon/conversion.md 输出 3 到 13）：先按最后的状态定好全书的表，再逐条修订换算。只在内存里算，
+ * 不读写文件。
+ *
+ * 定表的先后有讲究，后一步用前一步的结果：
+ * 1. 旧全序给出先后键，按它换出全部的拍；
+ * 2. 在新的拍上去掉会成环的前因，再挪因果倒置的后果（挪动改先后，所以之后重新给键）；
+ * 3. 按挪完的先后算各章的开头、末尾，旧版算进来而新版读不到的补讲述；
+ * 4. 最后定出场与核对点指着哪一拍：它们要指挪完以后的先后。
+ */
+
+import {
+    buildMarkRegistry, buildRecordRegistry, buildRegistry, buildTagRegistry, changeLine, changeRank, ChapterOrder, compareIds, compareRanks, diffValues, idListsOf, lineTable, mainOrder, MAIN_LINE, newReferences, referencesOf, sameJson, timeGroups,
+} from "@notnotype/nb-canon";
+import type {LineTable, MainOrder, Op, Point, Rank, Reference, ReferenceContext, Revision, StoryChange, WorldData} from "@notnotype/nb-canon";
+
+import {BUILTIN_COMPONENTS} from "nbook/plugins/canon/shared/components";
+import {BUILTIN_TAG_DECLARATIONS} from "nbook/plugins/canon/shared/tags";
+import {PALETTE_COLORS, PLOT_COMPONENTS, PLOT_MARKS, PLOT_PLUGIN_ID, PLOT_RECORDS} from "nbook/plugins/plot/shared/declarations";
+
+import {applyRevision, compareOldRanks, emptyState, lineOf, oldRank} from "./format2";
+import type {OldChange, OldKind, OldLog, OldRevision, OldState, Placement} from "./format2";
+import {Layout} from "./layout";
+import {emptyNewState, NEW_KINDS, Projection} from "./project";
+import type {Links, NewKind, NewState} from "./project";
+
+/** 应用内置的登记：转换命令在应用外跑，用户自装插件登记的种类不在，它们的引用照旧修订里存的留着。 */
+export const REGISTRIES = {
+    registry: buildRegistry([...BUILTIN_COMPONENTS, ...PLOT_COMPONENTS]),
+    marks: buildMarkRegistry(PLOT_MARKS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration}))),
+    records: buildRecordRegistry(PLOT_RECORDS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration}))),
+    tags: buildTagRegistry(BUILTIN_TAG_DECLARATIONS.map(({id, declaration}) => ({plugin: "nbook.canon", declaration: {...declaration, id}}))),
+};
+
+export interface ConvertInput {
+    readonly log: OldLog;
+    /** 活页夹此刻的章序。 */
+    readonly chapters: readonly string[];
+    readonly chapterText: (chapter: string) => string | undefined;
+}
+
+/** 因果倒置的处理（输出 7）。 */
+export interface CausalFixes {
+    /** 去掉的会成环的前因。 */
+    readonly dropped: readonly {readonly cause: string; readonly effect: string}[];
+    /** 挪到某个前因之后的拍。 */
+    readonly moved: readonly {readonly cause: string; readonly changes: readonly string[]}[];
+    /** 挪了会改掉世界线，没挪的倒置。 */
+    readonly kept: readonly {readonly cause: string; readonly effect: string}[];
+}
+
+export interface Converted {
+    readonly segments: readonly {readonly name: string; readonly revisions: readonly Revision[]}[];
+    readonly order: ChapterOrder;
+    readonly layout: Layout;
+    readonly projection: Projection;
+    readonly links: Links;
+    readonly state: NewState;
+    readonly data: WorldData;
+    readonly table: LineTable;
+    readonly causal: CausalFixes;
+    /** 各条线的讲述主序，按线 id。 */
+    readonly mains: ReadonlyMap<string, MainOrder>;
+}
+
+export function convertLog(input: ConvertInput): Converted {
+    const order = new ChapterOrder(input.chapters);
+    const layout = new Layout(input.log, order, input.chapterText, PALETTE_COLORS);
+    const projection = new Projection(layout);
+    for (const segment of input.log.segments) for (const revision of segment.revisions) for (const op of revision.ops) {
+        // 连接只会写在新建与整个改写 `links` 的改动里；撤销会带回旧值，所以凡是历史上有过连接的都记下。
+        if (op.kind === "chapters" || op.ref.kind !== "change") continue;
+        const links = op.kind === "modify" ? op.fields.flatMap((field) => (field.path === "links" ? [field.before, field.after] : [])) : [(op.kind === "create" ? op.after : op.before) as OldChange].map((change) => change.links);
+        if (links.some((list) => Array.isArray(list) && list.length > 0)) projection.noteLinks(op.ref.id);
+    }
+    const number = () => {
+        const state = projection.all(layout.final);
+        layout.numberTellings([...state.change.values()].flatMap((change) => change.told.map((telling) => ({telling, rank: layout.rankOf(layout.final.change.get(change.id)!)}))));
+    };
+    number();
+    const causal = fixCauses(layout, projection, order);
+    layout.rekey();
+    let state = projection.all(layout.final);
+    let data = dataOf(state, layout);
+    let table = lineTable(data, order);
+    const moved = new Set(causal.moved.flatMap((item) => item.changes));
+    cover(layout, projection, data, table, order, moved);
+    number();
+    projection.pointFor = pointFinder(layout, table, state, order, moved);
+    state = projection.all(layout.final);
+    data = dataOf(state, layout);
+    table = lineTable(data, order);
+    const segments = convertRevisions(input.log, layout, projection, state);
+    const mains = new Map([MAIN_LINE, ...table.lines.keys()].map((line) => [line, viewOrder(data, table, order, line)]));
+    return {segments, order, layout, projection, links: projection.links(layout.final), state, data, table, causal, mains};
+}
+
+function dataOf(state: NewState, layout: Layout): WorldData {
+    return {version: 0, entries: state.entry, changes: state.change, checks: state.check, decisions: state.decision, suggestions: state.suggestion, records: state.record, createdAt: layout.createdAt};
+}
+
+/** 一条线的视图里的变更。 */
+function viewOf(data: WorldData, table: LineTable, line: string): ReadonlyMap<string, StoryChange> {
+    return new Map([...data.changes].filter(([id]) => table.visible(line, id)));
+}
+
+function viewOrder(data: WorldData, table: LineTable, order: ChapterOrder, line: string): MainOrder {
+    const view = viewOf(data, table, line);
+    return mainOrder(view, order, timeGroups(view));
+}
+
+/* ---------- 因果（输出 7） ---------- */
+
+function fixCauses(layout: Layout, projection: Projection, order: ChapterOrder): CausalFixes {
+    const {change: changes} = projection.all(layout.final);
+    const groups = timeGroups(changes);
+    const nodeOf = (id: string): string => groups.groupOf(id) ?? id;
+    const dropped = breakCycles(changes, nodeOf, layout.positions());
+    for (const {cause, effect} of dropped) projection.droppedCauses.add(`${effect}\u0000${cause}`);
+
+    const gone = new Set(dropped.map(({cause, effect}) => `${effect}\u0000${cause}`));
+    const table = lineTable({...dataOf({...emptyNewState(), change: changes}, layout)}, order);
+    const edges: {cause: string; effect: string}[] = [];
+    const effects = new Map<string, string[]>();
+    let position = layout.positions();
+    const line = (id: string): string => changeLine(changes.get(id)!);
+    for (const change of changes.values()) for (const {change: cause} of change.causedBy ?? []) {
+        if (gone.has(`${change.id}\u0000${cause}`) || change.status === "undone" || (changes.get(cause)?.status ?? "undone") === "undone") continue;
+        if (!position.has(cause) || !position.has(change.id) || !table.visible(line(change.id), cause) || nodeOf(cause) === nodeOf(change.id)) continue;
+        edges.push({cause, effect: change.id});
+        effects.set(cause, [...(effects.get(cause) ?? []), change.id]);
+    }
+    const members = new Map<string, string[]>();
+    for (const id of changes.keys()) if (groups.groupOf(id) !== undefined && position.has(id)) members.set(nodeOf(id), [...(members.get(nodeOf(id)) ?? []), id]);
+    const forks = [...table.lines.values()].map((entry) => entry.fork.fork);
+    const anchors = new Set(forks.flatMap((fork) => [fork.cut, ...(fork.trigger === undefined ? [] : [fork.trigger]), ...(fork.endAt === undefined ? [] : [fork.endAt])]));
+
+    /** 从倒置的后果起，沿后果的方向收齐不晚于前因的下游与它们的同时组。 */
+    const groupFor = (cause: string, seeds: readonly string[]): string[] => {
+        const limit = position.get(cause)!;
+        const found = new Set<string>();
+        const stack = [...seeds];
+        while (stack.length > 0) {
+            const id = stack.pop()!;
+            if (found.has(id) || id === cause || position.get(id)! > limit) continue;
+            found.add(id);
+            stack.push(...(members.get(nodeOf(id)) ?? []), ...(effects.get(id) ?? []));
+        }
+        return [...found].sort((a, b) => position.get(a)! - position.get(b)!);
+    };
+    /** 挪过去会不会改掉世界线：切口、触发处、结束点自己动了，或子线从父线继承的拍被挪到了切口之后。 */
+    const breaksLine = (ids: readonly string[], cause: string): boolean => ids.some((id) => anchors.has(id) || forks.some((fork) => line(id) !== fork.line && table.visible(fork.line, id) && position.get(cause)! >= position.get(fork.cut)!));
+
+    const moved: {cause: string; changes: string[]}[] = [];
+    const stuck = new Set<string>();
+    for (;;) {
+        let first: string | undefined;
+        for (const {cause, effect} of edges) {
+            if (stuck.has(cause) || position.get(cause)! < position.get(effect)!) continue;
+            if (first === undefined || position.get(cause)! < position.get(first)!) first = cause;
+        }
+        if (first === undefined) break;
+        const cause = first;
+        const ids = groupFor(cause, edges.filter((edge) => edge.cause === cause && position.get(edge.effect)! <= position.get(cause)!).map((edge) => edge.effect));
+        if (ids.length === 0 || breaksLine(ids, cause)) {
+            stuck.add(cause);
+            continue;
+        }
+        layout.moveAfter(ids, cause);
+        position = layout.positions();
+        moved.push({cause, changes: ids});
+    }
+    return {dropped, moved, kept: edges.filter(({cause, effect}) => position.get(cause)! >= position.get(effect)!)};
+}
+
+/** 去掉成环的前因：同时组缩成一个点，环上优先去掉先后最倒的那条边。旧版只禁止不缩点的环，所以只有“同时”能造出新的环。 */
+function breakCycles(changes: ReadonlyMap<string, StoryChange>, nodeOf: (id: string) => string, position: ReadonlyMap<string, number>): {cause: string; effect: string}[] {
+    const dropped: {cause: string; effect: string}[] = [];
+    const gone = new Set<string>();
+    const members = new Map<string, string[]>();
+    for (const id of changes.keys()) members.set(nodeOf(id), [...(members.get(nodeOf(id)) ?? []), id]);
+    const edgesOf = (node: string) => members.get(node)!.flatMap((effect) => (changes.get(effect)!.causedBy ?? []).map(({change: cause}) => ({cause, effect})).filter((edge) => changes.has(edge.cause) && !gone.has(`${edge.effect}\u0000${edge.cause}`)));
+    const done = new Set<string>();
+    /** 从一个点起找一个环，返回环上的边；显式的栈，长因果链不会撑爆调用栈。 */
+    const findCycle = (root: string): {cause: string; effect: string}[] | null => {
+        const path: {readonly node: string; readonly edges: {cause: string; effect: string}[]; next: number}[] = [{node: root, edges: edgesOf(root), next: 0}];
+        const depth = new Map([[root, 0]]);
+        while (path.length > 0) {
+            const top = path.at(-1)!;
+            const edge = top.edges[top.next];
+            if (edge === undefined) {
+                path.pop();
+                depth.delete(top.node);
+                done.add(top.node);
+                continue;
+            }
+            top.next += 1;
+            const node = nodeOf(edge.cause);
+            const at = depth.get(node);
+            if (at !== undefined) return path.slice(at).map((item) => item.edges[item.next - 1]!);
+            if (done.has(node)) continue;
+            depth.set(node, path.length);
+            path.push({node, edges: edgesOf(node), next: 0});
+        }
+        return null;
+    };
+    for (const root of members.keys()) {
+        if (done.has(root)) continue;
+        for (let cycle = findCycle(root); cycle !== null; cycle = findCycle(root)) {
+            const lead = ({cause, effect}: {cause: string; effect: string}): number => (position.get(cause) ?? 0) - (position.get(effect) ?? 0);
+            const worst = cycle.reduce((found, edge) => (lead(edge) > lead(found) ? edge : found));
+            dropped.push(worst);
+            gone.add(`${worst.effect}\u0000${worst.cause}`);
+        }
+    }
+    return dropped;
+}
+
+/* ---------- 各章读得到什么（输出 10） ---------- */
+
+/** 这条拍在旧版从哪一章的末尾起算进来；前史是 -1，没有先后的是 null。 */
+export function oldChapter(layout: Layout, id: string): number | null {
+    const rank = layout.rankOf(layout.final.change.get(id)!);
+    return rank === null ? null : rank[0] === 0 ? -1 : rank[1];
+}
+
+const counts = (change: StoryChange): boolean => change.at !== undefined && change.certainty !== "idea" && change.status === "active";
+const afterRank = (change: StoryChange): Rank => [change.at!, change.id, 1, ""];
+
+/** 旧版某一章末尾算进来、按讲述换算却读不到的拍：给其中先后最晚的那条补一条这一章的手记讲述，末尾就换算到它之后。 */
+function cover(layout: Layout, projection: Projection, data: WorldData, table: LineTable, order: ChapterOrder, moved: ReadonlySet<string>): void {
+    if (order.ids.length === 0) return;
+    const depth = (line: string): number => table.ancestors(line).length;
+    const lines = [MAIN_LINE, ...[...table.lines.keys()].filter((line) => table.lines.get(line)!.exists && table.lines.get(line)!.unbuildable === null).sort((a, b) => depth(a) - depth(b) || compareIds(a, b))];
+    for (const line of lines) {
+        const view = viewOf(data, table, line);
+        const main = mainOrder(view, order, timeGroups(view));
+        const byChapter = new Map<number, StoryChange[]>();
+        for (const change of view.values()) {
+            const chapter = oldChapter(layout, change.id);
+            if (!counts(change) || chapter === null || moved.has(change.id)) continue;
+            byChapter.set(chapter, [...(byChapter.get(chapter) ?? []), change]);
+        }
+        const latest = (changes: readonly StoryChange[], than: StoryChange | undefined): StoryChange | undefined => changes.reduce<StoryChange | undefined>((found, change) => (found === undefined || compareRanks(changeRank(change.id, change.at!), changeRank(found.id, found.at!)) > 0 ? change : found), than);
+        const added = (edge: "start" | "end", index: number): StoryChange[] => [...view.values()].filter((change) => (projection.coverage.get(change.id) ?? []).some((item) => item.edge === edge && order.index(item.chapter) === index));
+        let covered: Rank | null = null;
+        const raise = (rank: Rank) => {
+            if (covered === null || compareRanks(rank, covered) > 0) covered = rank;
+        };
+        const supply = (change: StoryChange, chapter: string, edge: "start" | "end") => {
+            projection.coverage.set(change.id, [...(projection.coverage.get(change.id) ?? []), {chapter, edge}]);
+            raise(afterRank(change));
+        };
+        let need = latest(byChapter.get(-1) ?? [], undefined);
+        for (const [index, chapter] of order.ids.entries()) {
+            const edge = (name: "start" | "end"): Rank => main.resolve({kind: "chapter", chapter, edge: name}) as Rank;
+            for (const name of index === 0 ? (["start", "end"] as const) : (["end"] as const)) {
+                if (name === "end") need = latest(byChapter.get(index) ?? [], need);
+                raise(edge(name));
+                for (const change of added(name, index)) raise(afterRank(change));
+                if (need !== undefined && compareRanks(afterRank(need), covered!) > 0) supply(need, chapter, name);
+            }
+        }
+    }
+}
+
+/* ---------- 出场与核对点（输出 11） ---------- */
+
+function pointFinder(layout: Layout, table: LineTable, state: NewState, order: ChapterOrder, moved: ReadonlySet<string>): Projection["pointFor"] {
+    const sorted = [...state.change.values()].flatMap((change) => {
+        const rank = layout.rankOf(layout.final.change.get(change.id)!);
+        return rank === null || change.at === undefined || moved.has(change.id) || change.certainty === "idea" ? [] : [{id: change.id, rank, line: changeLine(change)}];
+    }).sort((a, b) => compareOldRanks(a.rank, b.rank));
+    return (placement: Placement, version: number, id: string): Point | null => {
+        const rank = oldRank(order, placement, version, id);
+        if (rank === null) return null;
+        const line = lineOf(placement);
+        let low = 0;
+        let high = sorted.length;
+        while (low < high) {
+            const middle = (low + high) >>> 1;
+            if (compareOldRanks(sorted[middle]!.rank, rank) < 0) low = middle + 1;
+            else high = middle;
+        }
+        for (let index = low - 1; index >= 0; index -= 1) {
+            const item = sorted[index]!;
+            if (table.visible(line, item.id)) return {kind: "after", change: item.id, ...(item.line === line ? {} : {line})};
+        }
+        return line === MAIN_LINE ? {kind: "initial"} : {kind: "initial", line};
+    };
+}
+
+/* ---------- 逐条修订（输出 3） ---------- */
+
+/** 旧引用里由位置、连接与剧情线带来的那些路径：形状变了，按新对象重新列。 */
+const STRUCTURAL = /^(?:links\[|lines\[|at\.line$|causedBy\[|when\[|fork\.|appears|place|anchor|about\[|marks\[\d+\]\.labels\[)/u;
+
+function convertRevisions(log: OldLog, layout: Layout, projection: Projection, expected: NewState): {name: string; revisions: Revision[]}[] {
+    const state = emptyState();
+    const current = emptyNewState();
+    /** 剧情变更的 id → 换算结果会随它改变的旧对象：引用它的、与它有连接的。 */
+    const dependents = new Map<string, Map<string, {kind: OldKind; id: string}>>();
+    const depend = (kind: OldKind, id: string) => {
+        const note = (on: string | undefined) => {
+            if (on === undefined || on === id) return;
+            const found = dependents.get(on) ?? new Map<string, {kind: OldKind; id: string}>();
+            found.set(`${kind}:${id}`, {kind, id});
+            dependents.set(on, found);
+        };
+        if (kind === "change") {
+            const change = state.change.get(id);
+            if (change === undefined) return;
+            for (const cause of change.causedBy ?? []) note(cause);
+            for (const statement of change.when ?? []) if ("of" in statement) note(statement.of);
+            for (const point of [change.fork?.cut, change.fork?.trigger, change.fork?.endAt]) note(point);
+            for (const link of change.links) if (link.kind === "splitFrom") note(link.by);
+            for (const patch of change.patches) if (patch.basis?.kind === "derived") note(patch.basis.check);
+        }
+        if (kind === "entry") for (const basis of Object.values(state.entry.get(id)?.initBasis ?? {})) if (basis.kind === "derived") note(basis.check);
+        if (kind === "check") note(state.check.get(id)?.anchor?.change);
+        if (kind === "decision") for (const item of state.decision.get(id)?.about ?? []) {
+            if (item.kind === "change") note(item.id);
+            if (item.kind === "diagnostic" && Array.isArray(item.key.objects)) for (const object of item.key.objects as {id?: unknown}[]) if (typeof object?.id === "string") note(object.id);
+        }
+    };
+    let links = projection.links(state);
+    const segments = log.segments.map(({name, revisions}) => ({name, revisions: revisions.map((revision) => {
+        const touched = applyRevision(state, revision);
+        const before = links;
+        links = projection.links(state);
+        const again = new Map<string, {kind: OldKind; id: string}>();
+        const add = (item: {kind: OldKind; id: string}) => again.set(`${item.kind}:${item.id}`, item);
+        const spread = (id: string) => {
+            for (const item of dependents.get(id)?.values() ?? []) add(item);
+        };
+        for (const item of touched) {
+            depend(item.kind, item.id);
+            add(item);
+            spread(item.id);
+            // 计划改了，它并进的那条拍跟着变。
+            const into = links.target.get(item.id);
+            if (into !== undefined) add({kind: "change", id: into});
+        }
+        for (const id of changedTargets(before, links)) {
+            add({kind: "change", id});
+            spread(id);
+            for (const into of [before.target.get(id), links.target.get(id)]) if (into !== undefined) add({kind: "change", id: into});
+        }
+        return convertRevision(revision, [...again.values()], state, links, projection, current);
+    })}));
+    // 逐条换算只重算受影响的对象；这里用整份换算核对没有漏算。
+    for (const kind of NEW_KINDS) {
+        const [a, b] = [current[kind] as ReadonlyMap<string, unknown>, expected[kind] as ReadonlyMap<string, unknown>];
+        for (const id of new Set([...a.keys(), ...b.keys()])) if (!sameJson(a.get(id), b.get(id))) throw new ConversionBug(`逐条换算与整份换算的 ${kind} ${id} 不同`);
+    }
+    return segments;
+}
+
+/** 转换器自己的错：旧世界没动过，把它原样报给开发者。 */
+export class ConversionBug extends Error {}
+
+/** 去向、并进来的计划或设想与否变了的拍。 */
+function changedTargets(before: Links, after: Links): Set<string> {
+    const changed = new Set<string>();
+    for (const id of new Set([...before.target.keys(), ...after.target.keys()])) if (before.target.get(id) !== after.target.get(id)) changed.add(id);
+    for (const id of new Set([...before.merged.keys(), ...after.merged.keys()])) if (!sameJson(before.merged.get(id) ?? [], after.merged.get(id) ?? [])) changed.add(id);
+    for (const id of new Set([...before.idea, ...after.idea])) if (before.idea.has(id) !== after.idea.has(id)) changed.add(id);
+    return changed;
+}
+
+function convertRevision(revision: OldRevision, again: readonly {readonly kind: OldKind; readonly id: string}[], state: OldState, links: Links, projection: Projection, current: NewState): Revision {
+    const ops: Op[] = revision.ops.filter((op) => op.kind === "chapters");
+    const context = (entries: ReadonlyMap<string, unknown>): ReferenceContext => ({...REGISTRIES, entry: (id) => entries.get(id) as never});
+    const before = context(new Map(current.entry));
+    const pairs: {kind: NewKind; before: unknown; after: unknown}[] = [];
+    const changed: {kind: NewKind; id: string; before: unknown; after: unknown}[] = [];
+    for (const {kind, id} of again) {
+        const values = new Map(projection.project(kind, id, state, links).map((item) => [item.kind, item.value]));
+        for (const slot of projection.slots(kind, id)) {
+            const was = (current[slot.kind] as ReadonlyMap<string, unknown>).get(slot.id);
+            const now = values.get(slot.kind);
+            if (!sameJson(was, now)) changed.push({...slot, before: was, after: now});
+        }
+    }
+    changed.sort((a, b) => NEW_KINDS.indexOf(a.kind) - NEW_KINDS.indexOf(b.kind) || compareIds(a.id, b.id));
+    for (const {kind, id, before: was, after: now} of changed) {
+        const ref = {kind, id};
+        const table = current[kind] as Map<string, unknown>;
+        pairs.push({kind, before: was, after: now});
+        if (now === undefined) {
+            ops.push({ref, kind: "delete", before: was});
+            table.delete(id);
+        } else {
+            ops.push(was === undefined ? {ref, kind: "create", after: now} : {ref, kind: "modify", fields: diffValues(was, now, idListsOf(kind))});
+            table.set(id, now);
+        }
+    }
+    const after = context(current.entry);
+    const refs: Pick<Reference, "path" | "target">[] = [];
+    const listed = new Set<string>();
+    const list = (path: string, target: Reference["target"]) => {
+        const key = `${path}\u0000${target.kind}\u0000${target.id}`;
+        if (!listed.has(key)) refs.push({path, target});
+        listed.add(key);
+    };
+    for (const pair of pairs) if (pair.after !== undefined) for (const {path, target} of newReferences(pair.before === undefined ? [] : referencesOf(pair.kind, pair.before, before), referencesOf(pair.kind, pair.after, after))) list(path, target);
+    const redirect = (id: string): string => links.target.get(id) ?? id;
+    // 旧修订存下的引用里有些来自用户自装的插件，这里没有它们的登记，列不出来：照旧的留着。
+    const exists = (kind: string, id: string): boolean => kind === "line" || ((current as unknown as Record<string, ReadonlyMap<string, unknown>>)[kind]?.has(id) ?? false);
+    for (const {path, target} of revision.refs ?? []) {
+        if (STRUCTURAL.test(path)) continue;
+        const id = target.kind === "change" ? redirect(target.id) : target.id;
+        if (exists(target.kind, id)) list(path, {...target, id});
+    }
+    const {ops: _ops, refs: _refs, impact: {rekeyed: _rekeyed, ...impact}, ...rest} = revision;
+    return {...rest, ops, impact: {...impact, broken: [...new Set(impact.broken.map(redirect))], ...(impact.brokenOn === undefined ? {} : {brokenOn: impact.brokenOn.map((item) => ({...item, change: redirect(item.change)}))})}, ...(refs.length === 0 ? {} : {refs})} as Revision;
+}

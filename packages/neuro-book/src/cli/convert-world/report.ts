@@ -1,0 +1,316 @@
+/**
+ * 转换报告（docs/specs/canon/conversion.md 输出 13）：前后数量的对照，与带推断、要作者核对的每一条。数据与文字分开：
+ * `report.json` 给程序读，`report.md` 给作者读。
+ */
+
+import {changeLine, changeRank, compareIds, compareRanks, MAIN_LINE} from "@notnotype/nb-canon";
+import type {Mark, Rank, StoryChange} from "@notnotype/nb-canon";
+
+import {MARK_IDS} from "nbook/plugins/plot/shared/declarations";
+
+import {oldChapter} from "./convert";
+import type {Converted} from "./convert";
+import {lineOf} from "./format2";
+import type {OldChange, OldLog, Placement} from "./format2";
+import {PLOTLINE} from "./layout";
+import {labelName} from "./project";
+import {sentenceOf} from "./sentence";
+
+export interface ReportItem {
+    /** 这一条说到的对象。 */
+    readonly ids: readonly string[];
+    readonly text: string;
+}
+
+export interface ReportSection {
+    readonly id: string;
+    readonly title: string;
+    /** 为什么会这样、要看什么。 */
+    readonly note: string;
+    /** 要作者核对；为 false 的只是说明做了什么。 */
+    readonly review: boolean;
+    readonly items: readonly ReportItem[];
+}
+
+export interface ReportCounts {
+    readonly revisions: number;
+    readonly before: Readonly<Record<string, number>>;
+    readonly after: Readonly<Record<string, number>>;
+}
+
+export interface Report {
+    readonly schema: 1;
+    readonly from: 2;
+    readonly to: 3;
+    /** 转换目录（备份与报告），相对作品目录；试运行没有。 */
+    readonly directory: string | null;
+    readonly counts: ReportCounts;
+    readonly sections: readonly ReportSection[];
+}
+
+const short = (text: string): string => {
+    const line = text.trim().replace(/\s+/gu, " ");
+    return line === "" ? "（没有文字）" : [...line].length <= 40 ? line : `${[...line].slice(0, 40).join("")}…`;
+};
+
+export function buildReport(converted: Converted, log: OldLog, titles: ReadonlyMap<string, string>, directory: string | null): Report {
+    const {layout, links, state, table, order, causal} = converted;
+    const old = layout.final;
+    const named = (id: string): string => {
+        const change = old.change.get(id);
+        if (change !== undefined) return `${id}「${short(change.text)}」`;
+        const entry = old.entry.get(id);
+        return entry === undefined ? id : `${id}「${entry.init.name}」`;
+    };
+    const list = (ids: readonly string[]): string => ids.map(named).join("、");
+    const chapterName = (id: string): string => {
+        const index = order.index(id);
+        const title = titles.get(id);
+        return index === undefined ? `已经删除的章（编号 ${id}）` : `第 ${String(index + 1)} 章${title === undefined || title === "" ? "" : `“${title}”`}`;
+    };
+    const nth = (index: number): string => (index < 0 ? "开篇以前" : chapterName(order.ids[index]!));
+    const where = (at: Placement): string => (at.kind === "chapter" ? chapterName(at.chapter) : at.kind === "prehistory" ? "前史" : "未排章");
+    const lineName = (id: string): string => (id === MAIN_LINE ? "主线" : `世界线 ${id}“${table.lines.get(id)?.fork.fork.name ?? ""}”`);
+    const sections: ReportSection[] = [];
+    const section = (id: string, title: string, note: string, review: boolean, items: readonly ReportItem[]) => {
+        if (items.length > 0) sections.push({id, title, note, review, items});
+    };
+    const changes = [...old.change.values()].sort((a, b) => compareIds(a.id, b.id));
+    const redirected = (id: string): string => links.target.get(id) ?? id;
+
+    if (log.torn > 0) section("torn-tail", "没写完的最后一行", "旧日志末尾有半行没写完（多半是当时断电或强退），旧版打开时也会丢掉它。备份里原样留着。", true, [{ids: [], text: `丢掉了 ${String(log.torn)} 个字节`}]);
+
+    /* 兑现链 */
+    section("merged", "计划并进了写成的拍", "新版一拍从设想到写成是同一个对象，没有另外的“计划”。下面的计划并进了兑现它的那一拍，留下写成那条的编号与内容。“没有带过来”的内容只在备份与改动记录里。", true, [...links.merged].sort((a, b) => compareIds(a[0], b[0])).flatMap(([written, plans]) => plans.map((plan) => {
+        const {carried, left} = mergedParts(converted, old.change.get(written)!, old.change.get(plan)!, named);
+        return {ids: [plan, written], text: `计划 ${named(plan)} 并进 ${named(written)}${carried.length === 0 ? "" : `；带过来：${carried.join("、")}`}${left.length === 0 ? "" : `；没有带过来：${left.join("、")}`}`};
+    })));
+    section("replaced", "被取代的计划", "只留下取代它的新计划；旧计划不再出现，改动记录里还看得到。", true, [...links.replaced].sort((a, b) => compareIds(a[0], b[0])).map(([plan, by]) => ({ids: [plan, by], text: `${named(plan)} 由 ${named(by)} 取代`})));
+    section("not-merged", "写了“兑现”但没有合并的", "", true, changes.flatMap((change) => (change.kind !== "written" || change.status !== "active" ? [] : change.links.flatMap((link) => {
+        const plan = link.kind === "fulfills" ? old.change.get(link.plan) : undefined;
+        if (plan === undefined || (links.merged.get(change.id) ?? []).includes(plan.id)) return [];
+        const replacedBy = links.replaced.get(plan.id);
+        const why = plan.status === "undone" ? "那条计划已经撤销"
+            : replacedBy !== undefined ? `那条计划已经由 ${named(replacedBy)} 取代`
+            : lineOf(plan.at) !== lineOf(change.at) ? `两条不在同一条世界线上（计划在${lineName(lineOf(plan.at))}，写成的在${lineName(lineOf(change.at))}），两条都留着`
+            : links.target.has(plan.id) ? `那条计划已经并进先后更晚的 ${named(links.target.get(plan.id)!)}`
+            : "合并会少掉一条世界线，两条都留着";
+        return [{ids: [change.id, plan.id], text: `${named(change.id)} 兑现 ${named(plan.id)}：${why}`}];
+    }))));
+    section("idea", "转成设想的计划", "它们是某次兑现时拆出来的剩余部分，而那次兑现后来撤销了，旧版因此不把它们算进任何地方。还要的话改成“定了”。", true, [...links.idea].filter((id) => state.change.has(id)).sort(compareIds).map((id) => ({ids: [id], text: named(id)})));
+
+    /* 因果 */
+    section("redirected", "改指的引用", "原来指着并掉的、被取代的计划，现在指着留下的那一拍。", true, redirects(converted, named));
+    section("cause-moved", "因为前因在后而挪了先后的拍", "新版里前因一定早于后果。下面的拍连同接在它后面的挪到了前因之后，原来那一章的末尾不再算它们的设定变化。", true, causal.moved.map(({cause, changes: ids}) => ({ids: [cause, ...ids], text: `${list(ids)} 挪到 ${named(cause)} 之后`})));
+    section("cause-kept", "前因在后、没有挪的", "挪动会改掉某条世界线的切口、触发处、结束点或它继承的内容，所以照旧留着。之后改到它们时应用会要你先处理。", true, causal.kept.map(({cause, effect}) => ({ids: [effect, cause], text: `${named(effect)} 的前因 ${named(cause)} 排在它后面`})));
+    section("cause-dropped", "去掉的前因", "这些前因会让因果绕成圈：“同时”发生的几拍在新版里算一个点，合并计划也会让一拍指着自己。", true, [
+        ...causal.dropped.map(({cause, effect}) => ({ids: [effect, cause], text: `${named(effect)} 不再以 ${named(cause)} 为前因`})),
+        ...changes.flatMap((change) => (state.change.has(change.id) ? (change.causedBy ?? []).filter((cause) => cause !== change.id && redirected(cause) === change.id).map((cause) => ({ids: [change.id, cause], text: `${named(change.id)} 原来以并进自己的计划 ${named(cause)} 为前因`})) : [])),
+    ]);
+    section("time-dropped", "去掉的时间说法", "说的是“在并进自己的计划之前或之后”。", true, changes.flatMap((change) => (state.change.has(change.id) ? (change.when ?? []).flatMap((statement) => ((statement.kind === "after" || statement.kind === "before") && redirected(statement.of) === change.id ? [{ids: [change.id, statement.of], text: `${named(change.id)}${statement.quote === undefined ? "" : `：“${statement.quote}”`}`}] : [])) : [])));
+
+    /* 文字 */
+    section("text-cut", "一句话太长、截断了的", "新版一拍有一句最多 200 字的“一句话”与更长的“描述”。一句话取原文的第一句，太长的截断；原文完整地在描述里。", true, changes.flatMap((change) => (state.change.has(change.id) && sentenceOf(change.text).cut ? [{ids: [change.id], text: named(change.id)}] : [])));
+    section("text-empty", "原来没有文字的拍", "新版要有一句话，写成了“（没有文字）”。", true, changes.flatMap((change) => (state.change.has(change.id) && change.text.trim() === "" ? [{ids: [change.id], text: change.id}] : [])));
+
+    /* 剧情线 */
+    const labels = [...layout.labels].sort((a, b) => compareIds(a[0], b[0])).filter(([id]) => old.entry.has(id));
+    section("labels", "剧情线变成了标签", "新版的剧情线是拍上的标签。颜色是自动给的，可以改。", true, labels.map(([id, label]) => {
+        const entry = old.entry.get(id)!;
+        const parent = entry.parent === null ? undefined : old.entry.get(entry.parent);
+        const name = labelName(entry);
+        return {ids: [id, label.id], text: `${named(id)} → 标签 ${label.id}“${name}”${entry.deleted === true && entry.type === PLOTLINE ? "（已删除）" : ""}${label.dropEntry ? "" : `；条目另外留着，因为${label.reasons.join("、")}`}${parent !== undefined && layout.labels.has(parent.id) ? `；原来在剧情线“${parent.init.name}”下面，标签没有上下级` : ""}`};
+    }));
+
+    /* 先后、出场、核对点 */
+    section("chapter-gone", "所在的章已经删除的拍", "旧版里它们不参与任何计算；新版里是“没有先后”的拍。要用的话在因果网里给它排先后。", true, changes.flatMap((change) => (state.change.has(change.id) && change.at.kind === "chapter" && !order.has(change.at.chapter) ? [{ids: [change.id], text: `${named(change.id)}，原来在${chapterName(change.at.chapter)}`}] : [])));
+    section("check-dropped", "去掉的核对点", "所在的章已经删除、也没有挂在哪一拍上，旧版从不比较它们。", true, [...old.check.values()].filter((check) => !state.check.has(check.id)).map((check) => ({ids: [check.id], text: `${check.id}：${named(check.at.entry)} 的 ${check.at.path} 应当是 ${String(check.value)}${check.told.quote === undefined ? "" : `（“${short(check.told.quote)}”）`}`})));
+    section("appears", "换了写法的出场位置", "新版的出场写成“某一拍之后”。", true, [...old.entry.values()].flatMap((entry) => {
+        if (entry.appears === undefined || !state.entry.has(entry.id)) return [];
+        const now = state.entry.get(entry.id)!.appears;
+        return [{ids: [entry.id], text: `${named(entry.id)}：原来在${where(entry.appears)}，现在${now === undefined ? "从头就有" : now.kind === "initial" ? "从最开头" : `在 ${named(now.change)} 之${now.kind === "after" ? "后" : "前"}`}`}];
+    }));
+
+    /* 读数 */
+    section("reading", "换了从哪一章起算的拍", "新版的“第 N 章末尾”按讲到哪里换算，不按安放在哪一章。下面的拍现在从另一章的末尾起算进来，会影响那几章读到的设定。", true, readingChanges(converted, named, nth, lineName));
+    section("reading-start", "在章开头就算进来的拍", "旧版的“第 N 章开头”不含这一章的任何内容；新版是这一章讲到的第一拍之前，排在它前面而没有讲述的拍会先算进来。", false, startChanges(converted, list, chapterName));
+    section("child-line", "支线里看不到的计划", "旧版的支线带着分叉以前在父线写下的计划；新版的支线只继承切口以前的拍。要用的话在支线上重新排一拍。", true, [...table.lines.values()].flatMap((line) => {
+        const created = layout.createdAt.get(line.fork.id) ?? 0;
+        const ids = [...state.change.values()].filter((change) => changeLine(change) !== line.id && change.booked !== true && change.status === "active" && change.certainty !== "idea" && (layout.createdAt.get(change.id) ?? 0) < created && table.visible(line.parent, change.id) && !table.visible(line.id, change.id)).map((change) => change.id);
+        return ids.length === 0 ? [] : [{ids: [line.id, ...ids], text: `${lineName(line.id)}：${list(ids)}`}];
+    }));
+    section("line-unbuildable", "建不出来的世界线", "这条线的切口或触发处没有先后（多半是所在的章删了），线上的内容暂时读不到。给切口排上先后就会恢复。", true, [...table.lines.values()].filter((line) => line.unbuildable !== null).map((line) => ({ids: [line.id, line.fork.id], text: `${lineName(line.id)}（${line.unbuildable!}）`})));
+
+    /* 补的讲述 */
+    const told = (edge: boolean) => [...state.change.values()].flatMap((change) => change.told.flatMap((telling) => (isAdded(telling.id, old) && (telling.edge !== undefined) === edge ? [{ids: [change.id, telling.id], text: `${named(change.id)}：${chapterName(telling.chapter!)}${telling.edge === undefined ? "" : telling.edge === "start" ? "开头" : "末尾"}`}] : [])));
+    section("told-edge", "补上“在某一章写下”的拍", "这些拍原来没有写讲在哪里（多半是在某一章直接改了设定）。补上这一条，读到那一章时才算得上它们。", false, told(true));
+    section("told-outline", "补上安排在哪一章的计划", "这些计划原来只安放在某一章、没有细纲。新版写成“打算在这一章讲”。", false, told(false));
+
+    return {schema: 1, from: 2, to: 3, directory, counts: countsOf(converted), sections};
+}
+
+/** 补上的讲述在旧世界里没有。 */
+function isAdded(id: string, old: Converted["layout"]["final"]): boolean {
+    let known = KNOWN.get(old);
+    if (known === undefined) KNOWN.set(old, (known = new Set([...old.change.values()].flatMap((change) => change.told.map((telling) => telling.id)))));
+    return !known.has(id);
+}
+const KNOWN = new WeakMap<object, Set<string>>();
+
+const plain = (marks: readonly Mark[] | undefined): readonly Mark[] => (marks ?? []).filter((mark) => mark.kind !== MARK_IDS.node);
+
+/** 一条计划并进写成的拍时，带过来的与没带过来的。 */
+function mergedParts(converted: Converted, written: OldChange, plan: OldChange, named: (id: string) => string): {readonly carried: string[]; readonly left: string[]} {
+    const {links, layout, projection} = converted;
+    const after = converted.state.change.get(written.id);
+    const carried: string[] = [];
+    const left: string[] = [];
+    if (after === undefined) return {carried, left};
+    const name = (id: string): string => `“${converted.layout.final.entry.get(id)?.init.name ?? id}”`;
+    if ((plan.when ?? []).length > 0) ((written.when ?? []).length > 0 ? left : carried).push("时间");
+    const lines = plan.lines.filter((line) => !written.lines.includes(line) && layout.labels.has(line));
+    if (lines.length > 0) carried.push(`剧情线${lines.map(name).join("")}`);
+    const first = layout.firstLocated(written.told);
+    if (first === undefined) {
+        if (plan.told.length > 0) carried.push("细纲里的讲述");
+    } else {
+        const own = new Set(written.told.flatMap((telling) => telling.marks ?? []).map((mark) => mark.foreshadow));
+        const nodes = plan.told.flatMap((telling) => telling.marks ?? []).filter((mark) => mark.kind === MARK_IDS.node && typeof mark.foreshadow === "string");
+        const moved = nodes.filter((mark) => !own.has(mark.foreshadow) && (after.told.find((telling) => telling.id === first.id)?.marks ?? []).some((other) => other.kind === MARK_IDS.node && other.foreshadow === mark.foreshadow));
+        if (moved.length > 0) carried.push(`伏笔${moved.map((mark) => name(mark.foreshadow as string)).join("")}的节点`);
+        const marks = plan.told.flatMap((telling) => plain(telling.marks));
+        if (marks.length > 0) left.push(`讲述上的标注（${marks.map((mark) => JSON.stringify(mark)).join("、")}）`);
+    }
+    const causes = (plan.causedBy ?? []).map((cause) => links.target.get(cause) ?? cause).filter((cause) => cause !== written.id);
+    const own = new Set((written.causedBy ?? []).map((cause) => links.target.get(cause) ?? cause));
+    const more = [...new Set(causes)].filter((cause) => !own.has(cause));
+    const fits = more.filter((cause) => projection.causeFits(cause, written.id) && !projection.droppedCauses.has(`${written.id}\u0000${cause}`));
+    if (fits.length > 0) carried.push(`前因 ${fits.map(named).join("、")}`);
+    const later = more.filter((cause) => !fits.includes(cause));
+    if (later.length > 0) left.push(`不早于它的前因 ${later.map(named).join("、")}`);
+    if (plan.text.trim() !== written.text.trim()) left.push("计划的文字");
+    const cast = (plan.cast ?? []).filter((member) => !(written.cast ?? []).some((other) => other.who === member.who && other.label === member.label));
+    if (cast.length > 0) left.push(`参与者 ${cast.map((member) => (member.who === undefined ? `“${member.label ?? ""}”` : name(member.who))).join("")}`);
+    if (plan.patches.length > 0) left.push(`打算的设定变化 ${plan.patches.map((patch) => `${name(patch.at.entry)} ${patch.at.path} ${patch.op} ${JSON.stringify(patch.value) ?? ""}`).join("；")}`);
+    if (plain(plan.marks).length > 0) left.push(`拍上的标注（${plain(plan.marks).map((mark) => JSON.stringify(mark)).join("、")}）`);
+    return {carried, left};
+}
+
+/** 改指了的引用，按引用者列。 */
+function redirects(converted: Converted, named: (id: string) => string): ReportItem[] {
+    const {layout: {final}, links: {target}, state} = converted;
+    const items: ReportItem[] = [];
+    const note = (owner: string, label: string, what: string, from: string | undefined) => {
+        const to = from === undefined ? undefined : target.get(from);
+        if (to !== undefined && to !== owner) items.push({ids: [owner, from!, to], text: `${label}的${what}：${named(from!)} → ${named(to)}`});
+    };
+    for (const change of final.change.values()) {
+        if (!state.change.has(change.id)) continue;
+        for (const cause of change.causedBy ?? []) note(change.id, named(change.id), "前因", cause);
+        for (const statement of change.when ?? []) if (statement.kind === "after" || statement.kind === "before") note(change.id, named(change.id), "时间说法", statement.of);
+        note(change.id, named(change.id), "切口", change.fork?.cut);
+        note(change.id, named(change.id), "触发处", change.fork?.trigger);
+        note(change.id, named(change.id), "结束点", change.fork?.endAt);
+    }
+    for (const check of final.check.values()) if (state.check.has(check.id)) note(check.id, `核对点 ${check.id}`, "挂靠", check.anchor?.change);
+    for (const decision of final.decision.values()) for (const about of decision.about) if (about.kind === "change") note(decision.id, `决策 ${decision.id}「${short(decision.text)}」`, "关联", about.id);
+    return items;
+}
+
+const rankOf = (change: StoryChange): Rank => changeRank(change.id, change.at!);
+const counted = (change: StoryChange): boolean => change.at !== undefined && change.certainty !== "idea" && change.status === "active";
+
+/** 从哪一章的末尾起算进来，旧版与新版不同的拍；支线只列自己线上的，继承来的在父线下已经列过。 */
+function readingChanges(converted: Converted, named: (id: string) => string, nth: (index: number) => string, lineName: (id: string) => string): ReportItem[] {
+    const {order, mains, state, layout, table} = converted;
+    const items: ReportItem[] = [];
+    if (order.ids.length === 0) return items;
+    for (const [line, main] of mains) {
+        const ends = order.ids.map((chapter) => main.resolve({kind: "chapter", chapter, edge: "end"}) as Rank);
+        for (const change of state.change.values()) {
+            if (!counted(change) || changeLine(change) !== line || !table.visible(line, change.id)) continue;
+            const was = oldChapter(layout, change.id);
+            if (was === null) continue;
+            const now = ends.findIndex((end) => compareRanks(rankOf(change), end) < 0);
+            // 前史在旧版从第一章开头起就算进来，按章末尾比时与第一章相同。
+            if (now === Math.max(was, 0)) continue;
+            items.push({ids: [change.id], text: `${line === MAIN_LINE ? "" : `${lineName(line)}：`}${named(change.id)}：原来从${nth(was)}末尾起，现在${now < 0 ? "在各章末尾都读不到，只在按先后读时算" : `从${nth(now)}末尾起`}`});
+        }
+    }
+    return items;
+}
+
+/** 各章开头多算进来的、安放在本章的拍。 */
+function startChanges(converted: Converted, list: (ids: readonly string[]) => string, chapterName: (id: string) => string): ReportItem[] {
+    const {order, mains, state, layout} = converted;
+    const main = mains.get(MAIN_LINE)!;
+    const byChapter = new Map<number, StoryChange[]>();
+    for (const change of state.change.values()) {
+        const was = oldChapter(layout, change.id);
+        if (!counted(change) || was === null || changeLine(change) !== MAIN_LINE) continue;
+        byChapter.set(was, [...(byChapter.get(was) ?? []), change]);
+    }
+    return order.ids.flatMap((chapter, index) => {
+        const start = main.resolve({kind: "chapter", chapter, edge: "start"}) as Rank;
+        const ids = (byChapter.get(index) ?? []).filter((change) => compareRanks(rankOf(change), start) < 0).map((change) => change.id);
+        return ids.length === 0 ? [] : [{ids, text: `${chapterName(chapter)}：${list(ids)}`}];
+    });
+}
+
+function countsOf(converted: Converted): ReportCounts {
+    const {layout: {final: old}, state} = converted;
+    const told = (changes: Iterable<{readonly told: readonly {readonly source: string}[]}>, source: string): number => [...changes].reduce((total, change) => total + change.told.filter((telling) => telling.source === source).length, 0);
+    const size = (values: Iterable<unknown>): number => [...values].length;
+    return {
+        revisions: converted.segments.reduce((total, segment) => total + segment.revisions.length, 0),
+        before: {
+            entries: old.entry.size, changes: old.change.size,
+            written: size([...old.change.values()].filter((change) => change.kind === "written")), plans: size([...old.change.values()].filter((change) => change.kind === "plan")),
+            checks: old.check.size, decisions: old.decision.size, suggestions: old.suggestion.size,
+            chapterTellings: told(old.change.values(), "chapter"), outlineTellings: told(old.change.values(), "outline"),
+        },
+        after: {
+            entries: state.entry.size, labels: state.record.size, changes: state.change.size,
+            booked: size([...state.change.values()].filter((change) => change.booked === true)), unbooked: size([...state.change.values()].filter((change) => change.booked !== true)),
+            checks: state.check.size, decisions: state.decision.size, suggestions: state.suggestion.size,
+            chapterTellings: told(state.change.values(), "chapter"), outlineTellings: told(state.change.values(), "outline"),
+            chapters: converted.order.ids.length,
+        },
+    };
+}
+
+/** 给作者读的报告。 */
+export function reportText(report: Report): string {
+    const {before, after, revisions} = report.counts;
+    const review = report.sections.filter((section) => section.review);
+    const info = report.sections.filter((section) => !section.review);
+    const write = (section: ReportSection): string[] => [`### ${section.title}（${String(section.items.length)}）`, "", ...(section.note === "" ? [] : [section.note, ""]), ...section.items.map((item) => `- ${item.text}`), ""];
+    const row = (name: string, was: number | undefined, now: number | undefined, why = ""): string => `| ${name} | ${was === undefined ? "—" : String(was)} | ${now === undefined ? "—" : String(now)} | ${why} |`;
+    return [
+        "# 世界转换报告",
+        "",
+        report.directory === null ? "这是试运行：没有改动任何文件。" : `世界日志已从格式 2 换成格式 3。原来的日志逐字节备份在 \`${report.directory.replaceAll("\\", "/")}/log/\`；确认转换无误以后可以删掉这个目录。`,
+        "",
+        "## 数量对照",
+        "",
+        "| | 转换前 | 转换后 | 说明 |",
+        "|---|---|---|---|",
+        row("改动记录", revisions, revisions, "每一条都留着"),
+        row("条目", before.entries, after.entries, before.entries === after.entries ? "" : "少掉的是变成标签的剧情线"),
+        row("标签", undefined, after.labels, "由剧情线变来"),
+        row("剧情变更（拍）", before.changes, after.changes, before.changes === after.changes ? "" : "少掉的是并掉的、被取代的计划"),
+        row("写成的", before.written, after.booked),
+        row("计划", before.plans, after.unbooked),
+        row("正文讲述", before.chapterTellings, after.chapterTellings),
+        row("细纲讲述", before.outlineTellings, after.outlineTellings, before.outlineTellings === after.outlineTellings ? "" : "并掉的计划的细纲讲述不再单列；没有细纲的计划补了一条"),
+        row("核对点", before.checks, after.checks),
+        row("决策", before.decisions, after.decisions),
+        row("正文建议", before.suggestions, after.suggestions),
+        row("章", undefined, after.chapters, "取自活页夹，没有改动"),
+        "",
+        "## 要你核对的",
+        "",
+        ...(review.length === 0 ? ["没有。", ""] : review.flatMap(write)),
+        ...(info.length === 0 ? [] : ["## 另外做了这些", "", ...info.flatMap(write)]),
+    ].join("\n");
+}

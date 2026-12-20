@@ -1,0 +1,327 @@
+/**
+ * 在 v0.20.1 的代码里跑的样本驱动（`make.ts` 把它放进取出的旧代码里运行）：经旧的世界宿主真实写出几部作品的世界日志，
+ * 再用旧的引擎把各章末尾的值读出来。存成 `.txt` 是因为它导入的是旧版的模块，当前版本的类型检查读不了它。
+ *
+ * 用法：bun run driver.ts <输出目录>；每部作品写成 <输出目录>/<名字>/{project/,readings.json}。
+ */
+import {mkdir, writeFile} from "node:fs/promises";
+import {join} from "node:path";
+
+import type {Placement, StoryChangeDraft, WriteRequest} from "@notnotype/nb-canon";
+import type {WorldService} from "@notnotype/nb-canon/node";
+
+import {createWorldHost} from "./src/plugins/canon/backend/world-host";
+import {BUILTIN_COMPONENTS, PANEL_COMPONENT, PERSON_COMPONENT} from "./src/plugins/canon/shared/components";
+import {BUILTIN_TAG_DECLARATIONS} from "./src/plugins/canon/shared/tags";
+import {COMPONENT_IDS, MARK_IDS, PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID} from "./src/plugins/plot/shared/declarations";
+import {writeCanonSample} from "./src/server/dev/xingxia";
+
+const out = process.argv[2]!;
+type Puts = WriteRequest["puts"];
+const author = {kind: "author"} as const;
+
+function hostOf(root: string) {
+    const host = createWorldHost(root, (input) => {
+        if (input.level === "error") throw new Error(`${input.event}: ${input.message}`);
+    });
+    host.setComponents([...BUILTIN_COMPONENTS, ...PLOT_COMPONENTS]);
+    host.setTags(BUILTIN_TAG_DECLARATIONS.map(({id, declaration}) => ({plugin: "nbook.canon", declaration: {...declaration, id}})));
+    host.setMarks(PLOT_MARKS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})));
+    host.setDiagnostics(PLOT_DIAGNOSTICS.map((declaration) => ({plugin: PLOT_PLUGIN_ID, declaration})));
+    return host;
+}
+
+async function open(root: string): Promise<{service: WorldService; stop: () => Promise<void>}> {
+    const host = hostOf(root);
+    const service = await host.ready();
+    if ("code" in service) throw new Error(`世界没有打开：${service.code}`);
+    return {service, stop: async () => {
+        await service.idle();
+        await host.stop();
+    }};
+}
+
+const CHAPTER_TEXTS: Readonly<Record<string, string>> = {
+    "1": "阿宁回到旧宅。\n\n她把钥匙插进锁孔，门没有开。\n\n邻居说，屋主三年前就搬走了。",
+    "2": "她在信箱里找到一封信。\n\n信上只有一行字：别回来。\n\n她把信折好，放进口袋。她把信折好，放进口袋。",
+    "3": "",
+    "4": "",
+    "5": "",
+};
+
+async function writeBinder(root: string, chapters: readonly string[], lines: Readonly<Record<string, string>> = {}): Promise<void> {
+    const dir = join(root, "manuscripts.binder");
+    await mkdir(dir, {recursive: true});
+    for (const [id, text] of Object.entries(CHAPTER_TEXTS)) await writeFile(join(dir, `${id.padStart(5, "0")}-第${id}章.md`), text);
+    await writeFile(join(dir, "binder.xml"), `<binder nextId="6">${chapters.map((id) => `<chapter id="${id}"${lines[id] === undefined ? "" : ` line="${lines[id]}"`}/>`).join("")}</binder>\n`);
+}
+
+async function newProject(name: string, id: number): Promise<string> {
+    const root = join(out, name, "project");
+    await mkdir(join(root, ".nbook"), {recursive: true});
+    await writeFile(join(root, ".nbook", "project.json"), `${JSON.stringify({schema: 1, id: `00000000-0000-4000-8000-00000000000${String(id)}`, title: name})}\n`);
+    await writeBinder(root, ["1", "2", "3", "4", "5"]);
+    return root;
+}
+
+const at = (chapter: string, key: number, line?: string): Placement => ({kind: "chapter", chapter, key, ...(line === undefined ? {} : {line})});
+const before = (order: number): Placement => ({kind: "prehistory", order});
+const written = (id: string, place: Placement, text: string, extra: Partial<StoryChangeDraft> = {}): Puts[number] => ({ref: {kind: "change", id}, after: {id, kind: "written", text, at: place, told: [], involves: [], lines: [], links: [], patches: [], status: "active", by: author, ...extra}});
+const plan = (id: string, place: Placement, text: string, extra: Partial<StoryChangeDraft> = {}): Puts[number] => written(id, place, text, {kind: "plan", ...extra});
+const inText = (chapter: string, quote: string, marks?: readonly unknown[], nth?: number) => ({source: "chapter" as const, chapter, quote, ...(nth === undefined ? {} : {nth}), ...(marks === undefined ? {} : {marks: marks as never})});
+const outline = (chapter: string, anchor: string, marks?: readonly unknown[]) => ({source: "outline" as const, chapter, anchor, ...(marks === undefined ? {} : {marks: marks as never})});
+
+let orders = 0;
+const person = (id: string, name: string, money: number | null): Puts[number] => ({ref: {kind: "entry", id}, after: {id, type: "人物", parent: null, folder: "人物", order: (orders += 1), init: {name, aliases: [], summary: "", text: [], data: {
+    character: {type: PERSON_COMPONENT, version: 1, enabled: true, fields: {}},
+    panel: {type: PANEL_COMPONENT, version: 1, enabled: true, fields: {存款: money}, declared: [{id: "存款", label: "存款", kind: "number"}, {id: "近况", label: "近况", kind: "text", precision: "semantic"}]},
+}}, ...(money === null ? {} : {initBasis: {"panel.存款": {kind: "author"}}})}}) as Puts[number];
+const plotline = (id: string, name: string, extra: Record<string, unknown> = {}, init: Record<string, unknown> = {}): Puts[number] => ({ref: {kind: "entry", id}, after: {id, type: "剧情线", parent: null, folder: "剧情线", order: (orders += 1), init: {name, aliases: [], summary: "", text: [], data: {}, ...init}, ...extra}}) as Puts[number];
+const foreshadow = (id: string, name: string): Puts[number] => ({ref: {kind: "entry", id}, after: {id, type: "伏笔", parent: null, folder: "伏笔", order: (orders += 1), init: {name, aliases: [], summary: "", text: [], data: {fs: {type: COMPONENT_IDS.foreshadow, version: 1, enabled: true, fields: {种类: "setupPayoff", 重要程度: "side", 意图: "active", 答案: null, 物件: [], 相关: [], 参考间隔: null}}}}}}) as Puts[number];
+const node = (entry: string, role: string) => ({kind: MARK_IDS.node, version: 1, foreshadow: entry, role});
+
+class Writer {
+    readonly ids: Record<string, string> = {};
+    count = 0;
+    constructor(readonly service: WorldService, readonly name: string) {}
+
+    of(id: string): string {
+        const found = this.ids[id];
+        if (found === undefined) throw new Error(`没有 ${id}`);
+        return found;
+    }
+
+    async put(title: string, puts: Puts): Promise<string> {
+        const result = await this.service.publish({requestId: `${this.name}-${String(++this.count)}`, by: author, what: "edit", title, baseVersion: this.service.status().version, puts});
+        if (!result.ok) throw new Error(`“${title}”发布失败：${JSON.stringify(result.failure)}`);
+        Object.assign(this.ids, result.ids);
+        return result.revision.id;
+    }
+
+    /** 改一条已有的剧情变更。 */
+    change(id: string, extra: Partial<StoryChangeDraft>): Puts[number] {
+        const real = this.of(id);
+        const stored = this.service.object({kind: "change", id: real}).object as StoryChangeDraft;
+        return {ref: {kind: "change", id: real}, after: {...stored, ...extra}};
+    }
+
+    entry(id: string, change: (entry: any) => unknown): Puts[number] {
+        const real = this.of(id);
+        return {ref: {kind: "entry", id: real}, after: change(structuredClone(this.service.object({kind: "entry", id: real}).object)) as never};
+    }
+}
+
+/** 兑现、取代、拆分、撤销，剧情线，因果倒置，同时组造成的环，长文字，未排章，已删的章。 */
+async function chains(): Promise<string> {
+    const root = await newProject("chains", 2);
+    const {service, stop} = await open(root);
+    const w = new Writer(service, "chains");
+    await w.put("开局", [
+        person("tmp:ning", "阿宁", 1000), person("tmp:lin", "邻居", null),
+        plotline("tmp:l1", "归乡"), plotline("tmp:l2", "旧案", {}, {summary: "三年前的失踪案"}), plotline("tmp:l3", "改名前"), plotline("tmp:l4", "不要了"),
+        foreshadow("tmp:f1", "那封信"), foreshadow("tmp:f2", "钥匙"),
+    ]);
+    const ning = w.of("tmp:ning");
+    const [l1, l2, l3, l4, f1, f2] = ["tmp:l1", "tmp:l2", "tmp:l3", "tmp:l4", "tmp:f1", "tmp:f2"].map((id) => w.of(id)) as [string, string, string, string, string, string];
+    await w.put("支线", [plotline("tmp:l5", "支线", {parent: l1})]);
+    const spend = (value: number) => ({op: "add" as const, at: {entry: ning, path: "panel.存款"}, value});
+    const note = (value: string) => ({op: "note" as const, at: {entry: ning, path: "panel.近况"}, value});
+    await w.put("前史与计划", [
+        written("tmp:h1", before(1), "阿宁离开旧宅。那年她十六岁，带走了一把钥匙。", {lines: [l1], patches: [note("离家")]}),
+        written("tmp:h2", before(2), "屋主搬走"),
+        plan("tmp:p1", at("1", 10), "阿宁回到旧宅", {told: [outline("1", "回宅", [node(f2, "plant")])], lines: [l1, l3], causedBy: ["tmp:h1"], cast: [{who: ning, role: "present"}], when: [{kind: "after", of: "tmp:h1", gap: {min: 3, max: 3, unit: "year"}, basis: {kind: "author"}}]}),
+        plan("tmp:p2", at("2", 10), "她收到电报", {told: [outline("2", "电报")], lines: [l4]}),
+        plan("tmp:p4", at("2", 20), "她读信并决定报警", {told: [outline("2", "读信", [node(f1, "plant")])], lines: [l2]}),
+        plan("tmp:p5", at("3", 10), "她去警局"),
+        plan("tmp:p6", at("2", 40), "她折信", {told: [outline("2", "折信")], causedBy: ["tmp:p4"]}),
+        plan("tmp:p7", at("3", 30), "她住进旅馆", {told: [outline("3", "旅馆", [node(f1, "echo")])], patches: [spend(-50)]}),
+        plan("tmp:u1", {kind: "unscheduled"}, "也许她会离开", {causedBy: ["tmp:p5"], lines: [l5of(w)]}),
+        plan("tmp:d1", at("5", 10), "第五章的安排", {told: [outline("5", "尾声")]}),
+    ]);
+    await w.put("取代电报", [plan("tmp:p3", at("2", 10), "她收到一封信", {told: [outline("2", "来信")], links: [{kind: "replaces", plan: w.of("tmp:p2")}], lines: [l1]})]);
+    await w.put("引用计划的", [
+        written("tmp:e1", at("1", 5), "门没有开", {told: [inText("1", "门没有开")], causedBy: [w.of("tmp:p1")], lines: [l1]}),
+        plan("tmp:x1", at("3", 20), "她等消息", {causedBy: [w.of("tmp:p2"), w.of("tmp:p4"), w.of("tmp:p3")], when: [{kind: "after", of: w.of("tmp:p4"), gap: {min: 1, max: 1, unit: "day"}, basis: {kind: "author"}}]}),
+        {ref: {kind: "decision", id: "tmp:q1"}, after: {id: "tmp:q1", text: "要不要报警", status: "pending", about: [{kind: "change", id: w.of("tmp:p4")}, {kind: "entry", id: l2}], hints: []}},
+        {ref: {kind: "decision", id: "tmp:q2"}, after: {id: "tmp:q2", text: "电报还是信", status: "pending", about: [{kind: "change", id: w.of("tmp:p2")}], hints: []}},
+    ] as Puts);
+    await w.put("第一章写成", [
+        written("tmp:c1", at("1", 12), "阿宁站在旧宅门口。她没有敲门。", {told: [inText("1", "阿宁回到旧宅"), inText("1", "她把钥匙插进锁孔")], links: [{kind: "fulfills", plan: w.of("tmp:p1")}], patches: [spend(-100), note("回到旧宅")], cast: [{who: ning, role: "present"}]}),
+        written("tmp:c1b", at("1", 20), "邻居说屋主搬走了", {told: [inText("1", "屋主三年前就搬走了")], causedBy: ["tmp:c1", w.of("tmp:p1")], lines: [l2]}),
+    ]);
+    await w.put("第二章写成", [
+        written("tmp:c3", at("2", 15), "信箱里有一封信", {told: [inText("2", "她在信箱里找到一封信")], links: [{kind: "fulfills", plan: w.of("tmp:p3")}]}),
+        written("tmp:c4", at("2", 25), "她读完信", {told: [inText("2", "别回来")], links: [{kind: "fulfills", plan: w.of("tmp:p4")}], patches: [spend(-7)]}),
+        plan("tmp:p4b", at("3", 15), "她决定报警", {links: [{kind: "splitFrom", plan: w.of("tmp:p4"), by: "tmp:c4"}], causedBy: ["tmp:c4"]}),
+        written("tmp:c6a", at("2", 41), "她把信折了一次", {told: [inText("2", "她把信折好", undefined, 1)], links: [{kind: "fulfills", plan: w.of("tmp:p6")}]}),
+        written("tmp:c6b", at("2", 43), "她又折了一次", {told: [inText("2", "她把信折好", undefined, 2)], links: [{kind: "fulfills", plan: w.of("tmp:p6")}]}),
+    ]);
+    await w.put("核对点", [
+        {ref: {kind: "check", id: "tmp:k1"}, after: {id: "tmp:k1", at: {entry: ning, path: "panel.存款"}, value: 900, told: {source: "chapter", chapter: "1", quote: "阿宁回到旧宅"}, place: at("1", 13), anchor: {change: w.of("tmp:c1"), side: "after"}}},
+        {ref: {kind: "check", id: "tmp:k2"}, after: {id: "tmp:k2", at: {entry: ning, path: "panel.存款"}, value: 800, told: {source: "chapter", chapter: "2", quote: "别回来"}, place: at("2", 30)}},
+        {ref: {kind: "check", id: "tmp:k3"}, after: {id: "tmp:k3", at: {entry: ning, path: "panel.存款"}, value: 1000, told: {source: "note"}, place: before(0)}},
+        {ref: {kind: "check", id: "tmp:k4"}, after: {id: "tmp:k4", at: {entry: ning, path: "panel.存款"}, value: 1, told: {source: "note"}, place: at("5", 1)}},
+        {ref: {kind: "check", id: "tmp:k5"}, after: {id: "tmp:k5", at: {entry: ning, path: "panel.存款"}, value: 900, told: {source: "note"}, place: at("2", 24), anchor: {change: w.of("tmp:p4"), side: "before"}}},
+    ] as Puts);
+    const fulfilled = await w.put("去警局写成", [
+        written("tmp:c5", at("3", 11), "她走进警局", {links: [{kind: "fulfills", plan: w.of("tmp:p5")}], patches: [spend(-3)]}),
+        plan("tmp:p5b", at("4", 10), "警察回访", {links: [{kind: "splitFrom", plan: w.of("tmp:p5"), by: "tmp:c5"}]}),
+    ]);
+    if (fulfilled === "") throw new Error("没有修订");
+    await w.put("撤掉去警局", [w.change("tmp:c5", {status: "undone", undoneReason: "不去了"})]);
+    await w.put("旅馆写成但没有原句", [written("tmp:c7", at("3", 31), "她在旅馆住下", {links: [{kind: "fulfills", plan: w.of("tmp:p7")}], patches: [spend(-60)]})]);
+    await w.put("因晚于果", [
+        written("tmp:i1", at("2", 60), "她想起那通电话", {told: [inText("2", "别回来")]}),
+        written("tmp:i2", at("1", 30), "她早就接到过电话", {told: [inText("1", "邻居说")], causedBy: ["tmp:i1"]}),
+        written("tmp:i3", at("1", 35), "邻居也接到过", {told: [inText("1", "屋主三年前")], causedBy: ["tmp:i2"]}),
+    ]);
+    const same = {min: 0, max: 0, unit: "minute" as const};
+    await w.put("同时的两件", [
+        written("tmp:s1", at("2", 70), "钟敲了一下", {told: [inText("2", "信上只有一行字")]}),
+        written("tmp:s2", at("2", 71), "猫跳下来", {when: [{kind: "after", of: "tmp:s1", gap: same, basis: {kind: "author"}}]}),
+        written("tmp:s3", at("2", 72), "她回头", {causedBy: ["tmp:s2"]}),
+    ]);
+    await w.put("同时的一件又以后一件为因", [w.change("tmp:s1", {causedBy: [w.of("tmp:s3")]})]);
+    const long = "她沿着河走了很久".repeat(30);
+    await w.put("文字", [
+        written("tmp:t1", at("2", 80), `${long}，直到天亮`, {standalone: true}),
+        written("tmp:t2", at("2", 81), "第一行没有标点\n第二行接着说。第三句。"),
+        written("tmp:t3", at("2", 82), "她说：“别走！留下来。”然后关上门。屋里安静了。"),
+        written("tmp:t4", at("2", 83), ""),
+        written("tmp:t5", at("2", 84), "拿不准的一条", {status: "held", held: {reason: "unsure", note: "原文有歧义"}, patches: [spend(-1)]}),
+        written("tmp:t6", at("2", 85), "剧情线也写进了正文", {lines: [l2, l4], told: [{source: "message", anchor: "m-1"}]}),
+    ]);
+    await w.put("剧情线改名与删除", [w.entry("tmp:l3", (entry) => ({...entry, init: {...entry.init, name: "改名后"}})), w.entry("tmp:l4", (entry) => ({...entry, deleted: true}))]);
+    await w.put("出场", [w.entry("tmp:lin", (entry) => ({...entry, appears: at("1", 20)}))]);
+    await w.put("还原用的改动", [w.entry("tmp:ning", (entry) => ({...entry, init: {...entry.init, summary: "离家三年的人"}}))]);
+    const reverted = await service.revert(service.world.revisions.at(-1)!.id, false, {requestId: "chains-revert", by: author, title: "还原简介"});
+    if (!reverted.ok) throw new Error(JSON.stringify(reverted.failure));
+    await writeBinder(root, ["1", "2", "3", "4"]);
+    await service.setChapters(["1", "2", "3", "4"]);
+    await readings("chains", service);
+    await stop();
+    return root;
+}
+
+const l5of = (w: Writer): string => w.of("tmp:l5");
+
+/** 在某一章就地改、记一笔：写下的变更没有讲述。 */
+async function inPlace(): Promise<void> {
+    const root = await newProject("in-place", 3);
+    const {service, stop} = await open(root);
+    const w = new Writer(service, "in-place");
+    await w.put("开局", [person("tmp:ning", "阿宁", 1000)]);
+    const ning = w.of("tmp:ning");
+    const money = {entry: ning, path: "panel.存款"};
+    const read = (value: unknown) => ({value, version: service.status().version});
+    const end = (chapter: string, edge: "start" | "end" = "end") => ({kind: "chapter" as const, chapter, edge});
+    const check = (result: {ok: boolean; failure?: unknown}) => {
+        if (!result.ok) throw new Error(JSON.stringify(result.failure));
+    };
+    check(await service.editInPlace({requestId: "edit-1", by: author, position: end("2"), at: money, value: 500, read: read(1000), intent: "story"}) as never);
+    check(await service.recordDelta({requestId: "edit-2", by: author, position: end("3"), at: money, delta: -20, reason: "买车票", read: read(500)}) as never);
+    check(await service.recordNote({requestId: "edit-3", by: author, position: end("3", "start"), at: {entry: ning, path: "panel.近况"}, text: "病了一场", read: read(null)}) as never);
+    await w.put("第一章写成", [written("tmp:c1", at("1", 5), "回到旧宅", {told: [inText("1", "阿宁回到旧宅")], patches: [{op: "add", at: money, value: -1}]}), written("tmp:h", before(1), "从前借过钱", {patches: [{op: "add", at: money, value: 10}]})]);
+    check(await service.editEntries({requestId: "edit-4", by: author, what: "edit", title: "第四章一起改", baseVersion: service.status().version, position: end("4"), intent: "story", ops: [{op: "set", at: {entry: ning, path: "entry.summary"}, value: "搬去了南方", read: ""}, {op: "add", at: money, delta: 100, read: 489}]} as never) as never);
+    check(await service.editInPlace({requestId: "edit-5", by: {kind: "agent", session: "s1"}, position: {kind: "initial"}, at: {entry: ning, path: "entry.name"}, value: "林宁", read: read("阿宁"), intent: "creative"}) as never);
+    await readings("in-place", service);
+    await stop();
+}
+
+/** 分支、回溯、计划线与跨线兑现；活页夹里有一章讲子线。 */
+async function forks(): Promise<void> {
+    const root = await newProject("forks", 4);
+    const {service, stop} = await open(root);
+    const w = new Writer(service, "forks");
+    await w.put("开局", [person("tmp:ning", "阿宁", 1000), person("tmp:lin", "邻居", 10)]);
+    const ning = w.of("tmp:ning");
+    const spend = (value: number) => ({op: "add" as const, at: {entry: ning, path: "panel.存款"}, value});
+    await w.put("主线", [
+        written("tmp:a1", at("1", 10), "回到旧宅", {told: [inText("1", "阿宁回到旧宅")], patches: [spend(-1)]}),
+        written("tmp:a2", at("1", 20), "插钥匙", {told: [inText("1", "她把钥匙插进锁孔")], patches: [spend(-2)]}),
+        written("tmp:a3", at("2", 10), "找到信", {told: [inText("2", "她在信箱里找到一封信")], patches: [spend(-4)]}),
+        plan("tmp:ap", at("3", 10), "主线的安排", {patches: [spend(-8)]}),
+    ]);
+    const branch = {nature: "fork" as const};
+    await w.put("分支", [written("tmp:f1", at("2", 5), "如果她没有回头", {...branch, fork: {line: "tmp:lb", name: "没有回头", parent: "main", cut: w.of("tmp:a2"), type: "if", who: ning}})]);
+    const lb = w.of("tmp:lb");
+    await w.put("分支上", [
+        written("tmp:b1", at("2", 10, lb), "她转身离开", {told: [inText("2", "信上只有一行字")], patches: [spend(-16)]}),
+        plan("tmp:b2", at("3", 10, lb), "她上了火车", {told: [outline("3", "火车")], patches: [spend(-32)]}),
+        plan("tmp:b3", at("4", 10, lb), "她到站", {}),
+    ]);
+    await w.put("分支到此为止", [w.change("tmp:f1", {fork: {line: lb, name: "没有回头", parent: "main", cut: w.of("tmp:a2"), type: "if", who: ning, end: "stop", endAt: w.of("tmp:b3")}})]);
+    await w.put("分支的火车写成", [written("tmp:b2w", at("3", 12, lb), "火车开动", {links: [{kind: "fulfills", plan: w.of("tmp:b2")}], patches: [spend(-64)]})]);
+    await w.put("回溯", [written("tmp:f2", at("2", 50), "时间倒回", {...branch, fork: {line: "tmp:lr", name: "重来一次", parent: "main", cut: w.of("tmp:a1"), trigger: w.of("tmp:a3"), type: "rollback", who: ning, carry: [{entry: ning, path: "panel.存款"}]}})]);
+    const lr = w.of("tmp:lr");
+    await w.put("回溯线上", [written("tmp:r1", at("3", 10, lr), "这次她敲了门", {patches: [spend(-128)]})]);
+    await w.put("计划线", [plan("tmp:f3", at("4", 50), "也许还有一条路", {...branch, fork: {line: "tmp:lp", name: "另一条路", parent: "main", cut: w.of("tmp:a3"), type: "branch"}})]);
+    await w.put("计划线上", [plan("tmp:z1", at("4", 60, w.of("tmp:lp")), "另一条路上的事", {patches: [spend(-256)]})]);
+    await w.put("跨线兑现", [written("tmp:x1", at("4", 5, lb), "在分支上做成了主线的安排", {links: [{kind: "fulfills", plan: w.of("tmp:ap")}], told: []})]);
+    await writeBinder(root, ["1", "2", "3", "4", "5"], {"5": lb});
+    await service.setChapters(["1", "2", "3", "4", "5"], new Map([["5", [{from: 1, line: lb}]]]));
+    await readings("forks", service);
+    await stop();
+}
+
+/** 旧引擎算出的值：每条线、每章末尾、实际模式；最后一章另读按计划。只记与初值不同的条目，初值单独存一份。 */
+async function readings(name: string, service: WorldService): Promise<void> {
+    const entries = [...service.world.data.entries.keys()];
+    const compact = (view: any) => view === null || typeof view === "string" ? view : {deleted: view.deleted, appeared: view.appeared, name: view.name, aliases: view.aliases, summary: view.summary, text: view.text.map((block: any) => block.source), fields: Object.fromEntries(Object.entries(view.namespaces).flatMap(([ns, data]: [string, any]) => Object.entries(data.fields).map(([field, state]: [string, any]) => [`${ns}.${field}`, state.value])))};
+    const at = (position: any, mode: "actual" | "planned") => Object.fromEntries(entries.map((id) => {
+        const read = service.entry(id, position, mode) as any;
+        return [id, typeof read === "string" ? read : compact(read.view)];
+    }));
+    const initial = at({kind: "initial"}, "actual");
+    const diff = (views: Record<string, unknown>) => Object.fromEntries(Object.entries(views).filter(([id, view]) => JSON.stringify(view) !== JSON.stringify(initial[id])));
+    const chapters = service.world.options.order.ids;
+    const lines = ["main", ...(service.lines() as any).lines.filter((line: any) => line.id !== "main").map((line: any) => line.id)];
+    const ends: Record<string, unknown> = {};
+    for (const line of lines) for (const [index, chapter] of chapters.entries()) {
+        const position = {kind: "chapter", chapter, edge: "end", line};
+        ends[`${line}/${chapter}/actual`] = diff(at(position, "actual"));
+        if (index === chapters.length - 1) ends[`${line}/${chapter}/planned`] = diff(at(position, "planned"));
+    }
+    await writeFile(join(out, name, "readings.json"), `${JSON.stringify({version: service.status().version, chapters, lines, initial, ends}, null, 1)}\n`);
+}
+
+async function xingxia(): Promise<void> {
+    const root = join(out, "xingxia", "project");
+    await writeCanonSample(root, {plot: true, story: true, tags: true, modules: true, projectId: "00000000-0000-4000-8000-000000000001"});
+    const {service, stop} = await open(root);
+    await readings("xingxia", service);
+    await stop();
+}
+
+/** 规模样本：200 章、约 4000 拍，一半先有计划再兑现，每次写入一章。 */
+async function scale(): Promise<void> {
+    const root = join(out, "project");
+    const dir = join(root, "manuscripts.binder");
+    await mkdir(join(root, ".nbook"), {recursive: true});
+    await mkdir(dir, {recursive: true});
+    await writeFile(join(root, ".nbook", "project.json"), `${JSON.stringify({schema: 1, id: "00000000-0000-4000-8000-000000000009", title: "规模"})}\n`);
+    const chapters = Array.from({length: 200}, (_, index) => String(index + 1));
+    for (const chapter of chapters) await writeFile(join(dir, `${chapter.padStart(5, "0")}-第${chapter}章.md`), Array.from({length: 20}, (_, index) => `第${chapter}章的第${String(index + 1)}件事，写在这一段里。`).join("\n\n"));
+    await writeFile(join(dir, "binder.xml"), `<binder nextId="201">${chapters.map((id) => `<chapter id="${id}"/>`).join("")}</binder>\n`);
+    const {service, stop} = await open(root);
+    const w = new Writer(service, "scale");
+    await w.put("开局", [...Array.from({length: 50}, (_, index) => person(`tmp:p${String(index)}`, `人物${String(index)}`, 1000)), plotline("tmp:l1", "主线"), plotline("tmp:l2", "副线")]);
+    for (const chapter of chapters) {
+        await w.put(`第${chapter}章的计划`, Array.from({length: 10}, (_, index) => plan(`tmp:c${chapter}p${String(index)}`, at(chapter, index * 2), `打算写第${chapter}章的第${String(index + 1)}件事`, {told: [outline(chapter, `b${String(index)}`)], lines: [w.of(index % 2 === 0 ? "tmp:l1" : "tmp:l2")]})));
+        await w.put(`第${chapter}章写成`, Array.from({length: 15}, (_, index) => written(`tmp:c${chapter}w${String(index)}`, at(chapter, index), `第${chapter}章的第${String(index + 1)}件事。细节若干。`, {
+            told: [inText(chapter, `第${chapter}章的第${String(index + 1)}件事`)],
+            patches: [{op: "add", at: {entry: w.of(`tmp:p${String(index)}`), path: "panel.存款"}, value: -1}],
+            links: index < 8 ? [{kind: "fulfills", plan: w.of(`tmp:c${chapter}p${String(index)}`)}] : [],
+            ...(index === 0 ? {} : {causedBy: [`tmp:c${chapter}w${String(index - 1)}`]}),
+        })));
+    }
+    await stop();
+}
+
+if (process.argv[3] === "scale") await scale();
+else {
+    await xingxia();
+    await chains();
+    await inPlace();
+    await forks();
+}

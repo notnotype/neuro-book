@@ -101,7 +101,7 @@ function program(): Command {
             const {status} = await import("./status");
             await status({stateRoot: stateRootOf(globals), output: createOutput(globals.json === true)});
         });
-    const project = nbook.command("project").description("作品管理（除 check 外要求实例在运行）：列出、查看、新建、登记、检查作品；与 NeuroBook 里的 Agent 用同一批工具");
+    const project = nbook.command("project").description("作品管理（除 check 与 convert-world 外要求实例在运行）：列出、查看、新建、登记、检查作品，转换旧格式的世界；与 NeuroBook 里的 Agent 用同一批工具");
     const projectContext = async (command: Command) => {
         const globals = command.optsWithGlobals<GlobalOptions>();
         return {stateRoot: stateRootOf(globals), output: createOutput(globals.json === true), cwd: process.cwd(), env: process.env};
@@ -154,6 +154,15 @@ function program(): Command {
         .action(async (target: string | undefined, options: {fix?: boolean; callId?: string}, command: Command) => {
             const {projectCheck} = await import("./project-check");
             await projectCheck(await projectContext(command), target, options);
+        });
+    project
+        .command("convert-world")
+        .description("把 0.13 到 0.20 写的世界日志换成这一版的格式：先备份，再转换、核对、换上，另写一份报告；不要求实例在运行，先关掉正开着这部作品的 NeuroBook")
+        .argument("[引用或目录]", "作品的短名或 id，或作品目录（含里面的子目录）；缺省是当前目录")
+        .option("--dry-run", "只算不写：把报告写到标准输出，不改动任何文件")
+        .action(async (target: string | undefined, options: {dryRun?: boolean}, command: Command) => {
+            const {projectConvertWorld} = await import("./project-convert");
+            await projectConvertWorld(await projectContext(command), target, options);
         });
     const service = nbook.command("service").description("把 nbook start 注册成用户级系统服务，让它在后台常驻（目前只有 Linux 的 systemd）");
     const serviceContext = async (command: Command) => {
