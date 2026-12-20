@@ -66,11 +66,16 @@ owners:
     - 批准后执行；拒绝得 `user-denied`，用户的附言写在回话里。
     - 满 5 分钟没有人应答得 `approval-expired`，回话请外部 Agent 告诉用户打开 NeuroBook 处理后再试。没有窗口开着时一样：不自动放行，也不留着以后执行；等待期间打开的窗口能看到这张卡并应答。
     - 调用方取消或断开得 `call-cancelled`；应用停止得 `agent-stopping`。
-    - 除了批准，每一种结局都没有执行工具，审批卡随之消失；之后到达的应答不起作用。
-19. （planned）**不承诺重发安全的工具。** 声明写 `external: "once"` 的工具照常开放。`call` 的输入可带 `resend: true`，表示这是用同一调用号再发一次；`"once"` 的工具带它时不执行，得 `status: "error"`、`code: "outcome-unknown"`，回话请调用方先读回，确认没有写进去再作为新的调用发。`external: true` 的工具不受影响。输出 12 的承诺只对 `external: true`。
-20. （planned）**审批卡。** 有外部调用在等批准时，书架页与工作台页的右下角出现停靠的审批卡，内容与按钮同对话里的审批（[`agent.conversation`](conversation.md) 输出 11、12、63、73），标题写是哪个客户端、哪本作品。几张时一次显示一张，能翻页，能收成一条；不抢焦点，出现时有读屏播报。一个窗口应答了，别的窗口随之消失。
+    - 应用开始停止之后才走到询问的调用不出卡，立即得 `agent-stopping`。
+    - 除了批准，每一种结局都表示这一次调用没有执行工具，审批卡随之消失；之后到达的应答不起作用。
+    - 选“本会话都批准”时，同一外部会话里等着的、同一工具且记住的范围相同的其它审批一起批准。
+    - 等级不是 `read` 的调用带 `resend: true`（输出 19）而没有得到批准时，以上各码都换成 `unknown-outcome`：这一次没有执行，但上一次可能已经写了，回话写明原因并请调用方先读回。
+19. （planned）**重发与不承诺重发安全的工具。** `call` 的输入可带 `resend: true`，表示这是用同一调用号再发一次。声明写 `external: "once"` 的工具照常开放，但带 `resend` 时不执行，得 `status: "error"`、`code: "resend-refused"`，回话请调用方先读回，确认没有写进去再去掉调用号重新调用。`external: true` 的工具带 `resend` 照常执行。输出 12 的承诺只对 `external: true`。
+20. （planned）**审批卡。** 有外部调用在等批准时，书架页与工作台页的右下角出现停靠的审批卡，内容与按钮同对话里的审批（[`agent.conversation`](conversation.md) 输出 11、12、63、73），标题写是哪个客户端、哪本作品。“本会话都批准”在这里写成“本次运行期间都批准”：它的范围是这个客户端名在这本作品上的全部调用，到应用重启为止。客户端名存在外部会话的会话头里。几张时一次显示一张，能翻页，能收成一条；不抢焦点，出现时有读屏播报。一个窗口应答了，别的窗口随之消失。
 21. （planned）**没有作品也没有工作目录。** `open` 两样都不给时按客户端名建立一个不绑作品的外部会话，取代 `missing-key`。
 22. （planned）**图片。** 工具交回的图片不进远程合同的结果，回话写明有几张、用 `nbook path` 取本机路径；应用内的调用方（[`agent.mcp-server`](mcp-server.md)）拿得到图片。
+23. （planned）**写入留下的依据。** 外部调用经文件工具改文件时，文件服务的记账者收到这次写入的来源（外部会话与调用标识）与改前改后的内容，与应用内 Agent 的写入是同一条通道。
+24. （planned）**清单按会话给。** `tools` 的输入可带外部会话 id：带了时参数 schema 是那个会话实际校验用的一份（没有作品时带书的工具的 `project` 列为必填）；不带时是声明原样。
 
 ## 状态与转换
 
@@ -111,16 +116,17 @@ owners:
 | 13 | `call-cancelled` | 排队中的 `call` 被取消，没有执行 | 可以重发 |
 | 14 | `invalid-address`、`no-project`、`not-found`、`address-denied` | `resolve` 的地址写法不对、要作品而会话没有、没有这个地址对应的东西、不允许外部读取 | 按回话改地址 |
 | 15 | （planned）`rule-denied`、`user-denied`、`approval-expired`、`intercept-failed` | 规则拒绝、用户拒绝、没人应答、判定出错（都以 `status: "error"` 的结果交回） | 没有执行；按回话换个做法，或请用户处理后再试 |
-| 16 | （planned）`outcome-unknown` | 重发了 `external: "once"` 的工具（以结果交回） | 先读回确认 |
+| 16 | （planned）`resend-refused` | 重发了 `external: "once"` 的工具（以结果交回） | 这一次没有执行；先读回确认，确实没写进去再去掉调用号重新调用 |
+| 17 | （planned）`unknown-outcome` | 重发的写入调用没有得到批准（以结果交回） | 上一次可能已经写了；先读回确认 |
 
 调用方断开、超时或应用重启发生在 `call` 之后时，调用方不知道是否生效：用同一调用号重发是安全的（写入按请求 id 去重），或先读回确认。命令行把这类情形统一报 `unknown-outcome`（见 [`runtime.cli`](../runtime/cli.md)）。
 
 ## 边界与兼容
 
 - **owner**：`nbook.agent`。远程合同的传输、认领与重连属于 [`runtime.server-host`](../runtime/server-host.md)；工具声明字段 `external` 属于 [`agent.contributions`](contributions.md)；命令行属于 [`runtime.cli`](../runtime/cli.md)。
-- **合同版本**：远程合同 `nbook.agent/external` 为版本 1；调用方与实例版本不同时是否继续，由命令行按 [`runtime.cli`](../runtime/cli.md) 的版本差异规则处理。
+- **合同版本**：远程合同 `nbook.agent/external` 为版本 1；调用方与实例版本不同时是否继续，由命令行按 [`runtime.cli`](../runtime/cli.md) 的版本差异规则处理。（planned）升到版本 2：重发要标明、`open` 的语义与错误码都变了，旧的 `nbook` 连新应用（或反过来）得到版本不符，要一起更新，不能带着旧的重发规则写文件。
 - **首批开放工具**：设定工具 `canon_lookup`、`canon_tree`、`canon_read`、`canon_write` 与剧情的方法，以及作品管理的 `project_list`、`project_info`、`project_check`、`project_create`、`project_add`、`project_fix`（见各自 Spec）。（planned）另有内置的 `read`、`grep`、`glob`（`external: true`）与 `write`、`edit`（替换写法，`external: "once"`，[`agent.builtin-tools`](builtin-tools.md)）。其它工具默认不开放；`shell`、`ask`、`switch_mode`、hashline 写法的 `edit` 不开放。
-- **已知限制**：本地的任何进程都能调用外部合同，保护随认证插件的现状；`read` 总得到空，依赖会话内状态的工具不能开放；大结果的产物没有单独的清理；服务端不保存结果，丢结果靠重发或读回。
+- **已知限制**：本地的任何进程都能调用外部合同，保护随认证插件的现状；`read` 总得到空，依赖会话内状态的工具不能开放；大结果的产物没有单独的清理；服务端不保存结果，丢结果靠重发或读回。（planned）能不能撤销与自己的 Agent 相同：设定与剧情的写入能按修订还原；正文等文件的写入目前在应用里不能还原，只留下输出 23 的依据。审批不是安全边界：调用方的身份是自报的，本机的恶意进程能绕过它。
 
 ## 验收与 Smoke
 
@@ -137,8 +143,9 @@ owners:
 11. **设置关闭的即时性。** 一次长调用执行中把设置关掉：它正常完成；之后新的 `call` 失败。
 12. （planned）**审批。** `ask` 下 `write project://…`：出一张卡，等待期间同一会话的 `read` 照常返回；批准后文件写入，拒绝、到期、取消、关总开关、停止应用各得对应的码且文件没变。用户规则拒绝 `write` 时不出卡，得 `rule-denied`；`allow-writes` 下不出卡。写 `session://` 不出卡。
 13. （planned）**记住。** 选“本会话都批准”后同一外部会话再写不问，换客户端名照问，重启应用后照问。
-14. （planned）**重发。** `edit` 把“甲”换成“甲乙”，再带 `resend: true` 发一次：得 `outcome-unknown`，文件里只有一个“乙”；`canon_write` 带 `resend: true` 照验收 8。
-15. （planned）**停止。** 有卡在等时停止应用：调用得 `agent-stopping`，停止不等满排空上限，退出码 0。
+14. （planned）**重发。** `edit` 把“甲”换成“甲乙”，再带 `resend: true` 发一次：得 `resend-refused`，文件里只有一个“乙”；`canon_write` 带 `resend: true` 照验收 8；`canon_write` 批准并写入后带 `resend: true` 再发、用户拒绝，得 `unknown-outcome` 而不是 `user-denied`。
+15. （planned）**停止。** 有卡在等、另有一个写入还在排队时停止应用：两个调用都得 `agent-stopping`，停止不等满排空上限，退出码 0。
+16. （planned）**依据。** 外部 `write` 批准后，文件服务的记账者收到的来源是这个外部会话，带改前与改后的内容。
 
 Smoke：真实应用在运行时，用 `nbook tool call` 写一条设定、再 `nbook tool call` 读回，核对修订来源。
 

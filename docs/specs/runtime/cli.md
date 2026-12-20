@@ -124,11 +124,11 @@ owners:
 26. **桌面版终端里的 nbook 与桌面更新。** 桌面版的“在终端里使用 nbook”（[`runtime.desktop-shell`](desktop-shell.md) 输出 41）装的 `nbook` 与应用包里的是同一个命令，由这份桌面安装自带的 Bun 运行。只有这种运行（由桌面安装里的 Bun 起、且桌面版在用的更新占用标记存在）在做任何事之前（包括 `--version`、`--help`）登记“在用这份安装”，让桌面更新认出它并等它关掉（见 [`runtime.desktop-update`](desktop-update.md) 输出 12）；npm 或 bun 全局装的 `nbook` 不登记、不受影响。桌面壳正在换上（或正在判断占用者）时，命令不等、不重试，以 1 退出、码 `desktop-updating`，说明“NeuroBook 正在更新，稍后再试”，且不留占用标记。登记用的标记打不开（权限、杀毒软件占着）时照常运行，标准错误写一行警告，`--json` 的 `warnings` 里加 `{code: "install-lock-failed"}`；这次运行不算在用，桌面壳可能照常换上。登记持到进程退出：短命令只占一两秒，长驻的 `nbook start` 开着时桌面更新推迟到它关掉之后。
 27. （planned）**mcp。** `nbook mcp [--project <引用或目录>] [--client <名>]`：在标准输入输出上说 MCP（一行一条 JSON-RPC），逐条转给实例的 MCP 入口（[`agent.mcp-server`](../agent/mcp-server.md)），应答原样写回；供客户端配置成本地命令。作品与客户端名的取法同输出 20，`--json` 与 `--session` 不适用，以 2 退出。标准输出只有 MCP 消息，别的文字写标准错误。
     - 每条请求现找实例：应用重启、换了端口之后，下一条请求就接上，客户端不用重连。
-    - 没有实例、实例不应答或正在停止时进程不退出：`tools/call` 得 `isError` 的结果，写明 NeuroBook 没有在运行、请用户打开；其余请求得 JSON-RPC 错误。
+    - 没有实例、实例不应答、正在停止或入口不在（HTTP 404、503）时进程不退出：`tools/call` 得 `isError` 的结果，写明 NeuroBook 没有在运行或不可用、请用户打开；其余请求得 JSON-RPC 错误。
     - 应答到达之前链路断了时不重发：`tools/call` 得 `isError`、码 `unknown-outcome`，提示先读回确认。
     - `notifications/cancelled` 与标准输入结束都中止对应的转发（标准输入结束后进程以 0 退出）。
     - 已知限制：桌面版装的 `nbook` 运行期间算在用这份安装（输出 26），外部 Agent 开着时桌面更新会推迟；桌面版用户用地址连接没有这个问题。
-28. （planned）**外部写入的批准。** 写入类的工具调用按 [`agent.external`](../agent/external.md) 输出 18 可能要等用户在 NeuroBook 里批准，`tool call` 与 `project create`、`add`、`check --fix` 都算；等待超过 2 秒时标准错误写一行说明在等什么。没批准时以 1 退出，码是 `user-denied`、`rule-denied`、`approval-expired` 等。自动重发与显式给出的 `--call-id` 都标明是重发；遇到 `external: "once"` 的工具（`write`、`edit`）重发不执行，以 1 退出、码 `outcome-unknown`。
+28. （planned）**外部写入的批准。** 写入类的工具调用按 [`agent.external`](../agent/external.md) 输出 18 可能要等用户在 NeuroBook 里批准，`tool call` 与 `project create`、`add`、`check --fix` 都算；等待超过 2 秒时标准错误写一行说明在等什么。没批准时以 1 退出，码是 `user-denied`、`rule-denied`、`approval-expired` 等。自动重发与显式给出的 `--call-id` 都标明是重发；遇到 `external: "once"` 的工具（`write`、`edit`）重发不执行，以 1 退出、码 `resend-refused`，提示先读回、确实没写进去再去掉 `--call-id` 重新调用；没得到批准的重发以 1 退出、码 `unknown-outcome`（上一次可能已经写了）。随包的 Skill 按工具分开教这两种。
 
 ## 状态与转换
 

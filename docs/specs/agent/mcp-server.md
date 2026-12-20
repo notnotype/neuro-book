@@ -15,9 +15,10 @@ Codex、Claude Code 这类外部 Agent 经 MCP 连上正在运行的 NeuroBook�
 
 不承诺：
 
-- 不是 MCP 客户端：NeuroBook 去连别人的 MCP 服务归 w00036。
+- 不是 MCP 客户端：NeuroBook 去连别人的 MCP 服务是另一个能力。
 - 不提供 MCP 的资源、提示词、采样与补全；只有工具。
-- 不做本机认证：本机的任何进程都能连（同 [`runtime.server-host`](../runtime/server-host.md) 的已知限制），写入由审批拦。
+- 不做本机认证：本机的任何进程都能连（同 [`runtime.server-host`](../runtime/server-host.md) 的已知限制）。审批拦的是照规矩用工具的 Agent，不防本机的恶意进程：能在本机跑命令的程序本来就能直接改文件。
+- 不提供撤销：哪些写入能还原见 [`agent.external`](external.md) 的已知限制。
 - 不通知工具清单的变化：插件启停之后，客户端重新列一次才看到。
 - 不让外部 Agent 的对话出现在 NeuroBook 里；会话凭据只留了位置（输出 4）。
 
@@ -32,22 +33,22 @@ Codex、Claude Code 这类外部 Agent 经 MCP 连上正在运行的 NeuroBook�
 
 - 应用在运行，`nbook.agent` 与 `nbook.mcp-server` 都启用。
 - 入口收 `POST`，正文是 MCP 的 JSON-RPC；协议版本 2026-07-28 与 2025 的各版都认。`GET`、`DELETE` 得 405。
-- 地址参数：`client`（客户端名，至多 64 个字符，可省）、`project`（作品的 id、短名或目录的绝对路径，可省）。
+- 地址参数：`client`（客户端名，1 到 64 个字符、不含控制字符，可省）、`project`（作品的 id、短名或目录的绝对路径，可省）。
 - 设置：`nbook.agent/externalCalls`（总开关）、`nbook.agent/externalApprovalMode`（[`agent.permissions`](permissions.md) 输出 31）。
 
 ## 输出与可观察行为
 
-1. **每个请求自带身份。** 服务端不保存连接：客户端名与绑定从每个请求的地址读，应用重启之后客户端接着发请求就能用，不必重新连接。客户端名依次取地址的 `client`、新协议请求自报的客户端名、`mcp`。
+1. **每个请求自带身份。** 服务端不保存连接：客户端名与绑定从每个请求的地址读，应用重启之后客户端接着发请求就能用，不必重新连接。客户端名取地址的 `client`，没写就是 `mcp`；不看协议里自报的名字（旧协议的后续请求不带它，换协议版本就会换成另一个外部会话）。只有调用工具才建立外部会话，连接、列清单与 `guide` 不建。
 2. **绑定。** 地址给了 `project` 就绑那一本，与同名客户端经命令行绑同一本书时是同一个外部会话。没给时不绑：带书的工具要写 `project` 参数，文件工具要写 `projects://<短名>/…`，`project://` 得 `no-project`。给了却找不到这本书时，工具清单照常给出，每次调用得失败 `project-not-found`。
 3. **网页连不上。** 请求带 `Origin` 头一律得 403，不论来源是不是应用自己的页面；`Host` 的核对同 [`runtime.server-host`](../runtime/server-host.md)。
 4. **凭据的位置。** 请求带 `Authorization` 头一律得 401，不按普通连接处理。这个头留给以后 NeuroBook 启动外部程序时发的会话凭据：带凭据的请求只按凭据定会话，不看地址参数。
-5. **工具清单。** 列出全部开放工具与一个 `guide`。名字用工具的对外名，`.` 换成 `_`（`canon.edit` 列成 `canon_edit`）；换完同名的几个都不列，写诊断 `mcp-tool-name-conflict`。说明与参数 schema 原样；效果固定为读的标只读。总开关关着时照样列出。
+5. **工具清单。** 列出全部开放工具与一个 `guide`。名字用工具的对外名，`.` 换成 `_`（`canon.edit` 列成 `canon_edit`）；换完同名的几个都不列，写诊断 `mcp-tool-name-conflict`。说明原样；参数 schema 是这条连接实际校验用的那一份：没绑书时，带书的工具的 `project` 列为必填。效果固定为读的标只读。总开关关着时照样列出。
 6. **`guide`。** 没有参数，交回绑定的作品、作品的规则文件正文与作品、写作两份指引（[`agent.external`](external.md) 输出 14）。不写任何东西，不受总开关影响。
 7. **连接时的说明。** 服务端的说明文字写绑了哪本书（或没绑）、地址写法、写入可能要等用户批准、先调 `guide`。
 8. **调用。** 每次调用由服务端生成新的调用号，客户端重复发同样的调用就是两次调用。校验、审批、并发、执行与诊断按 [`agent.external`](external.md)。
 9. **结果。** 成功交文字；图片另交图片内容。失败交 `isError`，文字第一行是失败码。超限的结果文字截短，末尾写产物的地址，可以用 `read` 读到全文。工具的结构化值不交出。
-10. **等待批准。** 等用户期间，请求带了进度标识时每 10 秒发一条进度，文字写在等用户在 NeuroBook 里批准。
-11. **取消。** 连接断开、新协议关流、旧协议的 `notifications/cancelled` 都取消那次调用：在等批准的撤下审批卡、不执行，在排队的离队，已在执行的不打断。
+10. **等待批准。** 工具调用的应答一律是事件流：响应头立即发出，等待期间至多 15 秒有一次保活，客户端不会因为长时间收不到字节而断开。请求带了进度标识时另外每 10 秒发一条进度，文字写在等用户在 NeuroBook 里批准。
+11. **取消。** 连接断开、新协议关流、旧协议的 `notifications/cancelled` 都取消那次调用：在等批准的撤下审批卡、不执行，在排队的离队，已在执行的不打断。旧协议的取消是另一个请求，按 `initialize` 应答里给的 `Mcp-Session-Id` 与请求号找到原来的调用；取消请求没带这个头时不取消任何调用。这个头只用来配对取消，服务端不验证它，应用重启后照样能用。
 12. **设置页。** 设置的 AI 分类里有“外部 Agent（MCP）”页：总开关与审批方式；选作品（缺省当前打开的，可以不绑）；Codex 与 Claude Code 各一段配置，按所选作品与连接方式（地址或 `nbook` 命令）写好，能复制。地址里的端口是应用此刻的端口。Codex 的配置带 `tool_timeout_sec = 360`。
 
 ## 状态与转换
@@ -71,9 +72,10 @@ Codex、Claude Code 这类外部 Agent 经 MCP 连上正在运行的 NeuroBook�
 | 3 | 正文不是 JSON、过大 | HTTP 415 或 JSON-RPC 错误、413 |
 | 4 | 没有这个工具 | `isError`，`not-external-tool` |
 | 5 | 总开关关着 | `isError`，`external-disabled`，文字请用户在设置里打开 |
-| 6 | `nbook.agent` 停用或在停止 | `isError`，`agent-unavailable` 或 `agent-stopping` |
-| 7 | 拒绝、到期等审批的结局 | `isError`，码见 [`agent.external`](external.md) 输出 18 |
-| 8 | 应用没开 | 直连地址时客户端报连接失败；经转发命令时见 [`runtime.cli`](../runtime/cli.md) 输出 27 |
+| 6 | `nbook.agent` 或 `nbook.mcp-server` 停用 | 入口不在，HTTP 404 或 503；经转发命令时按“没有在运行或不可用”报 |
+| 7 | `nbook.agent` 正在停止 | `isError`，`agent-stopping` |
+| 8 | 拒绝、到期等审批的结局 | `isError`，码见 [`agent.external`](external.md) 输出 18 |
+| 9 | 应用没开 | 直连地址时客户端报连接失败；经转发命令时见 [`runtime.cli`](../runtime/cli.md) 输出 27 |
 
 ## 边界与兼容
 
@@ -85,13 +87,13 @@ Codex、Claude Code 这类外部 Agent 经 MCP 连上正在运行的 NeuroBook�
 
 1. 官方 MCP 客户端连入口，列出的工具含 `read`、`grep`、`glob`、`write`、`edit`、`canon_read`、`guide`，不含 `shell`。
 2. 绑了书：`read project://…` 交回正文；`edit` 改一处、批准后文件改变，来源是外部会话。
-3. 没绑书：`canon_read` 不写 `project` 得 `invalid-arguments`；`read projects://<短名>/…` 成功。
+3. 没绑书：清单里 `canon_read` 的 `project` 是必填，不写得 `invalid-arguments`；`read projects://<短名>/…` 成功。
 4. 新旧两代协议各走一遍验收 1、2。
 5. 带 `Origin`（含应用自己的页面来源）得 403，工具没有执行；没有 `Origin` 的照常。
 6. 带 `Authorization` 得 401。
 7. 写入弹审批卡；拒绝并写附言，客户端得 `user-denied` 与附言，文件没变。
-8. 等批准时客户端取消或断开，卡片消失；之后再点批准不会执行。
-9. 等批准时带进度标识的客户端收到进度。
+8. 等批准时客户端取消或断开，卡片消失；之后再点批准不会执行。两个旧协议客户端用同一个请求号各有一次在途调用，一个取消不影响另一个。
+9. 等批准时带进度标识的客户端收到进度；不带进度标识的请求也先收到响应头与保活。
 10. 应用重启之后，同一个客户端实例接着调用成功，外部会话 id 不变。
 11. `read` 一张图片，客户端收到图片内容。
 12. 地址给了不存在的作品：能列工具，调用得 `project-not-found`。
