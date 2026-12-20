@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t15-ide-finish",
+    "artifactId": "bots",
+    "ackId": "20261220T170911246Z-7ff46600",
+    "answers": [
+        "20261220T170812862Z-66f40989"
+    ],
+    "through": "20261220T170812862Z-66f40989",
+    "included": [
+        ".agents/works/w00066-workbench-redesign/tasks/t15-ide-finish/README.md"
+    ],
+    "ackedAt": "2026-12-20T17:09:11.246Z"
+}
