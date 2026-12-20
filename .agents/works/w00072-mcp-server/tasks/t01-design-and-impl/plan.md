@@ -47,7 +47,11 @@
 | `ask`、`switch_mode` | 不开 | 外部会话没有对话与模式，外部 Agent 有自己的提问 |
 | `eval`、子代理、任务、表情、网页、页面引导 | 不开 | 依赖运行、窗口或嵌套调用；外部 Agent 自己有 |
 
-`call` 的输入加可选 `resend: true`：工具是 `"once"` 且带它时不执行，交回 `{status: "error", code: "outcome-unknown"}`，文字写“先读回确认，确认没写进去再重新调用”。命令行自动重发与用户给 `--call-id` 时都带 `resend`；不加服务端的调用记录（w00035 设计审查两轮都在那套机制上出问题）。MCP 入口的调用号由服务端每次新生成，不存在重发。
+`call` 的输入加可选 `resend: true`：工具是 `"once"` 且带它时不执行，交回 `{status: "error", code: "resend-refused"}`，文字写“先读回，确实没写进去再去掉 --call-id 重新调用”。命令行自动重发与用户给 `--call-id` 时都带 `resend`；不加服务端的调用记录（w00035 设计审查两轮都在那套机制上出问题）。MCP 入口的调用号由服务端每次新生成，不存在重发。
+
+重发且等级不是 `read` 时，没有得到批准的结局一律换成 `unknown-outcome`：这一次没执行，上一次可能写了。
+
+远程合同 `nbook.agent/external` 升到版本 2：旧 `nbook` 配新应用时不带 `resend`，会把 `write`、`edit` 执行两遍。代价是两边要一起更新，写进 CHANGELOG。
 
 ### 3.2 外部写入的审批：`backend/external/approvals.ts`、`call.ts`
 
@@ -56,6 +60,10 @@
 **审批模式**取新设置 `nbook.agent/externalApprovalMode`：`ask`（缺省，每次询问）或 `allow-writes`（放行写入）。不给 `auto`：审批模型判的依据是用户亲手打的字，外部会话里没有；不给 `yolo`：它连写用户设置都不问。
 
 **等用户**：`ExternalApprovals` 在内存里记待批准的事项（会话、客户端、作品、工具、参数、来源、`remember`、提出时刻）。应答是批准、本会话都批准、拒绝（可带附言）。“本会话都批准”记在内存里，按外部会话、应用重启即清：外部会话的 id 永久不变，写进盘里等于永久放行。“以后都允许”走现有的用户规则。
+
+- 记住的内容按内核的形状存：有 `remember` 对象时存对象本身（进 `rememberedRules`），没有时存工具 id（进 `remembered`）；`info.tool` 用 nb-harness 导出的 `toolInfo`。
+- 应答“本会话都批准”在服务端顺带批准同一会话、同一工具、同一条记住内容的其余事项；`remember: false` 的事项拒绝这种应答。
+- 客户端名写进外部会话的会话头（id 是哈希，查不回名字），审批卡与以后的历史用它显示。
 
 **先后**（`ExternalCalls.#run`）：
 
@@ -66,7 +74,7 @@
 
 “没人在界面前”就是上面的 5 分钟到期：不自动放行、不留着以后执行；文字请外部 Agent 告诉用户打开 NeuroBook 再试。窗口在等待期间打开，也能看到并应答。
 
-**停止**：宿主加能力 `serverStoppingKey`（`onStopping(listener)`），在 `src/server/start.ts` 的 `stopping` 钩子里与封闭接纳同一同步段触发；`nbook.agent` 据此立即结束全部等待，不让一张卡拖满 20 秒排空。
+**停止**：宿主加能力 `serverStoppingKey`（`onStopping(listener)`），在 `src/server/start.ts` 的 `stopping` 钩子里与封闭接纳同一同步段触发；`nbook.agent` 据此置停止标志并立即结束全部等待，之后的询问也立即以 `agent-stopping` 结束（停止时还在排队的写入会走到这里），不让一张卡拖满 20 秒排空。`nbook.agent` 自己的 `stop()` 置同一个标志。
 
 **适用范围**：`nbook tool call` 与 MCP 走同一个 `call`，都过审批；只给 MCP 加的话，外部 Agent 换成命令行就绕过去了。`nbook project create/add/check --fix` 同样要批准。命令行等待时在标准错误写一句“等你在 NeuroBook 里批准”：合同加事件不值得，命令行发出写入类调用 2 秒没有结果就写这句。
 
@@ -96,14 +104,16 @@
 
 **连接是谁、绑哪本书**：每个请求自带，服务端不存连接。
 
-- 客户端名依次取地址里的 `client`、新协议请求里的 `clientInfo.name`、`mcp`。
+- 客户端名取地址里的 `client`，没有就是 `mcp`。长度与控制字符在 `ExternalSessions.open` 里查。只有 `tools/call` 才 `open`；列清单与 `guide` 按作品算，不建会话。
 - `project` 是作品的 id、短名或目录。绑了书：与命令行同一个外部会话（键是客户端名与作品 id）。没绑：会话键用新的一类 `unbound`（`open` 现在两样都空会得 `missing-key`），带书的工具 `project` 必填，文件工具写全局地址 `projects://<短名>/…`。作品找不到：工具清单照给，每次调用交回说明，不让整个服务连不上。
 
-**工具**：名字取对外名，`canon.edit` 换成 `canon_edit`（各家模型接口只收字母、数字、`_`、`-`）；换完撞名的都不列并记诊断。只读的标 `readOnlyHint`。说明与参数原样。另加一个 `guide`：交回 `context` 的作品、规则文件与两份写作指引。`initialize` 的 `instructions` 写绑了哪本书、地址写法、写入可能要等用户批准、先调 `guide`。
+**工具**：名字取对外名，`canon.edit` 换成 `canon_edit`（各家模型接口只收字母、数字、`_`、`-`）；换完撞名的都不列并记诊断。只读的标 `readOnlyHint`。说明原样，参数用 `declarationFor` 按有没有绑书给出的那一份（没绑时 `project` 必填）。另加一个 `guide`：交回 `context` 的作品、规则文件与两份写作指引。`initialize` 的 `instructions` 写绑了哪本书、地址写法、写入可能要等用户批准、先调 `guide`。
 
 **结果**：文字原样；图片交图片内容；失败为 `isError`，文字开头带码；不交 `structuredContent`（有的客户端会拿它代替文字）。超限的结果照 `agent.external` 输出 10 存成产物，文字末尾写产物地址，用 `read` 读得到。
 
-**等待与取消**：等用户批准期间，请求带了进度标识就每 10 秒发一条进度“等你在 NeuroBook 里批准”。取消认三样：连接断开、新协议的关流、旧协议的 `notifications/cancelled`。旧协议里取消是另一个请求，所以在 `initialize` 的应答里给一个随机的 `Mcp-Session-Id`，按（它、请求号）找到在途的调用；服务端不验证、不保存它，重启后旧的照样能用。
+**等待与取消**：等用户批准期间，请求带了进度标识就每 10 秒发一条进度“等你在 NeuroBook 里批准”。取消认三样：连接断开、新协议的关流、旧协议的 `notifications/cancelled`。旧协议里取消是另一个请求，所以在 `initialize` 的应答里给一个随机的 `Mcp-Session-Id`，按（它、请求号）找到在途的调用；服务端不验证、不保存它，重启后旧的照样能用。没带这个头的取消不配对；请求号区分数字与字符串；同号可以有两个在途，结束即删。
+
+`createMcpHandler` 传 `responseMode: "sse"`：缺省在没有中途消息时连响应头都不发，Node 客户端 300 秒整断开，正好撞上 5 分钟的等待。
 
 ### 3.6 留给“外部 Agent 当会话用”
 
@@ -170,7 +180,7 @@
 
 ## 8. 不做与风险
 
-- 不做本机认证：本机任何进程都能连，与现有的 RPC 与 `nbook` 一致；审批缺省每次询问，挡住的是写入，不挡读。
-- 不做正文的撤销：随 w00048，自己的 Bot 现在也没有。
+- 不做本机认证：本机任何进程都能连，与现有的 RPC 与 `nbook` 一致；审批缺省每次询问，拦的是照规矩用工具的 Agent，不防本机恶意进程。
+- 不做正文的撤销：正文历史另立一件事，自己的 Bot 现在也没有；设定、剧情能按修订还原。这里只保证每次写入经文件服务的记账者带出来源与改前改后的内容，并用测试守住。
 - 不做工具清单变化的通知：插件启停后客户端要重连才看到新清单。
 - 风险：用户没复制超时配置时，Codex 60 秒就放弃等待；这时卡片撤下、不执行，用户会看到卡片自己消失。

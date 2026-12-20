@@ -1,0 +1,141 @@
+w00072 t01 设计审查（第 1 轮，Opus，只读）2026-12-20
+对象：plan.md 与 185f8175c。路径省略前缀：agent/ = packages/neuro-book/src/plugins/agent/，cli/ = packages/neuro-book/src/cli/。
+“探针”= 用官方 SDK 2.6.0 接上真实的 nb-host createDispatcher 与 HttpAdmission 在 Bun 1.4.4 上跑。
+
+[1] 重要：重发可重发的写工具时，第二张审批卡会让调用方得到“没有执行”的假结论
+- 位置：plan 3.1、3.2；agent/external.md 输出 18 最后一条、输出 19；runtime/cli.md 输出 28
+- 触发：ask 模式下 `nbook tool call canon_write`，用户批准、写入提交，结果回来之前链路断了。命令行用同一调用号自动重发（带 resend）。
+  canon_write 是 external: true，所以照常走判定，又弹一张卡。用户以为重复了点拒绝，或 5 分钟没理。
+- 结果：命令行得到 user-denied 或 approval-expired，按输出 18“除了批准，每一种结局都没有执行工具”，外部 Agent 会认定没写进去，
+  换新调用号再写，于是重复写入。现在没有审批时，重发由写入层认出请求 id 交回原结果，不会这样。
+- 依据：cli/tool.ts:191-212（重发后直接采用第二次的结果）；canon/backend/agent-core.ts publishEdits 第 1 步（按 requestId 查到已发布就交回
+  repeated，但这一步在审批之后才走得到）。
+- 怎么改：resend: true 且工具不是“只读等级”时，凡是以没批准告终的（user-denied、rule-denied、approval-expired、agent-stopping、
+  external-disabled、call-cancelled）都不能说“没有执行”：结果改成不确定（同 unknown-outcome），文字写“这一次没有执行，但上一次可能已经写了，
+  先读回”。Spec 输出 18 最后一条同时限定为“这一次调用”。验收 14 加一条：批准并写入后丢结果，重发时拒绝，得到不确定而不是 user-denied。
+
+[2] 重要：合同仍是版本 1，新旧版本混用时 "once" 的保证失效，canon_write 的重发也会坏
+- 位置：plan 3.1（call 的输入加可选 resend）；agent/external.md 的“合同版本”
+- 情形 A：旧 nbook（全局装的）配新应用。旧命令行断线后自动重发不带 resend，服务端当成新的一次，write、edit 执行两遍；
+  allow-writes 或用户已有放行规则时没有任何提示。
+- 情形 B：新 nbook 配旧应用。call 的输入是 additionalProperties: false，带 resend 的请求得 invalid-input，映射成 instance-error；
+  原来安全的 canon_write 自动重发与 --call-id 重试全部失败，而且失败码不是 unknown-outcome。
+- 依据：agent/shared/external.ts:95（additionalProperties: false）、:128（version: 1）；cli/tool.ts:157-205（重发条件与重发）；
+  runtime/cli.md 输出 18（版本不同只警告、照常执行，只有合同版本不同才拒绝）。
+- 怎么改：合同升到版本 2。两边不同时得到 version-changed，命令行已有 instance-version-differs 的提示。合同加字段、加错误码、改 open 的语义
+  本来也该升。代价是旧 nbook 连不上新应用，要一起更新；写进 CHANGELOG。
+
+[3] 重要：停止只结束“此刻在等的”，停止之后才走到询问的调用会重新挂住排空
+- 位置：plan 3.2“停止”；runtime/server-host.md 的“停止的通知”
+- 触发：应用开始停止时，一个写入调用正排在会话锁里、在激活提供方，或在判定里（读项目规则、取判定对象都要等）。stopping 钩子触发时它还没
+  登记待批准，钩子过后才登记并弹卡。
+- 结果：排空要等这个请求（HTTP 与 RPC 都等已接纳的请求），没人应答就等满 20 秒，停止记为失败、退出码不是 0，正是这个能力要避免的。
+  “停止已经开始之后才登记的立即调用”说的是监听者的登记，nbook.agent 只在激活时登记一次，管不到这里。
+- 依据：nb-host/src/server/start.ts:378-396（stopping 与排空在同一同步段开始，只调一次）；nb-host/src/http/admission.ts drain（20 秒）；
+  agent/backend/external/call.ts:116-159（入队、读会话头、激活、判定之间都有 await）。
+- 怎么改：ExternalApprovals 收到通知后置一个停止标志，之后的 request 立即以 agent-stopping 结束。同一个标志也在入口自己的 stop()
+  （agent/backend/plugin.ts:242）里置上：nbook.agent 单独停止时宿主的 stopping 不触发。测试加一条“停止时还在排队的写入”。
+
+[4] 重要：没绑作品时，列出的参数里 project 是可选的，调用却要求必填
+- 位置：plan 3.5“没绑……带书的工具 project 必填”；agent/mcp-server.md 输出 5“说明与参数 schema 原样”
+- 触发：MCP 地址没给 project，模型按清单调用 canon_read 不写 project。
+- 结果：每次都先得 invalid-arguments。命令行的清单另带 book 字段提示“要作品”，MCP 的工具没有这个位置，模型只能靠试错。
+- 依据：agent/backend/external/remote.ts:63-73 交出的是 tool.declaration.parameters（原始声明）；按会话把 project 改成必填的是
+  AgentTools.declarationFor（agent/backend/tools.ts:216、307-310），只在 call 里用（external/call.ts:146）。
+- 怎么改：清单也用 declarationFor(id, 会话上下文)，externalAgentKey.tools 与远程 tools 一起改；Spec 输出 5 写“没绑时 project 必填”。
+
+[5] 建议：直接用 AgentDock 会丢掉“本会话都批准”顺带处理同类的那一步
+- 位置：plan 3.3“内容是现成的 AgentDock”
+- 触发：同一外部会话并行发来三个 edit，三张卡。用户在第一张上选“本会话都批准”。
+- 结果：后两张仍然在等，要逐张再点；不点的满 5 分钟得 approval-expired。对话里不会这样。
+- 依据：顺带提交在 nb-agent-ui/src/vue/AgentConversationView.vue 的 rememberAlongside（约 416-427 行），不在 AgentDock.vue（submit 只发当前一条）。
+- 怎么改：放到服务端：resolve 收到“本会话都批准”时，把同一会话、同一工具、同一条记住内容的其余事项一起批准。多窗口也只有一份逻辑。
+  同时服务端要拒绝对 remember: false 的事项选 allow-session（内核在 nb-harness/src/kernel/run/interaction.ts:165 查，外部这条路没有内核替它查）。
+
+[6] 建议：旧协议的取消配对可行，但要写清三个条件
+- 位置：plan 3.5“等待与取消”
+- 探针结论：断开连接（包括还没收到任何字节时断开）在新旧协议里都会触发处理器的 signal。官方客户端走旧协议时，取消只另发一条
+  notifications/cancelled，原来的流不断开，处理器收不到信号（2 秒后仍在途）；SDK 把这条通知交给一个新建的实例，默认处理对原调用无效。
+  所以配对确实需要。initialize 应答里加的 Mcp-Session-Id 会被官方客户端带在之后每个请求上，包括那条通知；在每请求的 Server 上自己登记
+  notifications/cancelled 处理器能收到。
+- 条件：(1) 取消请求没有 Mcp-Session-Id 时不配对。旧协议客户端的请求号都从小整数开始，把“没有头”当成一个键，会取消别的客户端同号的调用。
+  (2) 请求号按类型区分，1 与 "1" 不是同一个。(3) 只配对同一个头的在途调用，结束就删；旧协议允许一批里两条同号请求，表里要能放两个。
+- 依据：SDK server dist/index.mjs 的 createLegacyStatelessFallback（每个 POST 一个新实例）、handlePostRequest（只有通知时回 202）。
+
+[7] 建议：客户端名与“会话”的来历要收紧
+- 位置：plan 3.5“连接是谁”、3.2“本会话都批准”；agent/mcp-server.md 输出 1、6
+- 问题 A：旧协议里 initialize 之后的请求拿不到 clientInfo（探针里为 undefined），同一个客户端走旧协议叫 mcp、走新协议叫自报的名字，升级后
+  换了外部会话，来源与记住的放行都断开；所有没写 client 的旧客户端又共用一个会话，一个得到“本会话都批准”，别的也不再问。
+- 问题 B：externalAgentKey 是本地服务，不经远程合同的 schema，64 字上限、非空这些检查（agent/shared/external.ts 的 open 输入）不会自动生效；
+  地址参数与 clientInfo.name 都不可信，名字直接显示在审批卡上。
+- 问题 C：open 会在磁盘上建会话（external/sessions.ts:220），而 guide 写的是“不写任何东西”；每换一个 client 参数就多一个永久会话目录，
+  列清单、连接时不该触发。
+- 怎么改：去掉 clientInfo 这一级，只认地址的 client，没有就是 mcp（设置页生成的配置总带 client）。名字的长度与控制字符检查放进
+  ExternalSessions.open。只有 tools/call 才 open；guide 与清单按作品算，不建会话，或把 Spec 那句改掉。
+- 另外按钮写“本会话都批准”，实际范围是这个客户端名加这本书、到应用重启为止，包括之后新开的 Codex 对话。外部卡片上应换一句能看懂范围的字。
+
+[8] 建议：nbook.agent 不可用时，Spec 写的 isError 到不了
+- 位置：agent/mcp-server.md 失败表第 6 行；plan 3.4、3.5
+- 触发：用户停用 nbook.agent。若 nbook.mcp-server 把 externalAgentKey 当必需依赖，它的入口受阻，路由不挂，客户端得到 HTTP 404 或 503，
+  不是 isError 的 agent-unavailable。
+- 依据：nb-runtime/src/plugins/blocked.ts:155-163（必需依赖缺失即受阻）；nb-host/src/http/dispatch.ts:131-142。
+- 怎么改：二选一写定。简单的是承认 HTTP 失败、改 Spec 那一行，并让 nbook mcp 把 404、503 也换成“没有在运行或不可用”的结果。
+
+[9] 建议："once" 的重发：首次带 --call-id 永远执行不了，失败码也容易看错
+- 位置：plan 3.1；runtime/cli.md 输出 28
+- 触发：外部 Agent 第一次调用 write 就自己给了 --call-id（选项是公开的），被当成重发，永远得 outcome-unknown。
+- 另外 Skill 现在教的是“确实没写进去才重试，重试带同一个 --call-id”（agent-skill/neuro-book/SKILL.md:40、references/cli.md:34），对 write、edit
+  正好走不通；而 outcome-unknown（这次没执行）与已有的 unknown-outcome（可能写了）只差词序，意思不同，Agent 很容易按错的那条做。
+- 怎么改：换一个不会混的码（例如 resend-refused），回话明说“去掉 --call-id 重新调用”；Skill 那两处分工具写。行为本身不必改。
+
+[10] 建议：审批不是安全边界，Spec 的说法偏强
+- 位置：agent/mcp-server.md“不做本机认证……写入由审批拦”；plan 第 8 节“挡住的是写入”
+- 事实：RPC 握手里的调用方种类是自报的，没有认证。有 shell 的外部 Agent 可以自称 browser 调 nbook.agent/external-approvals 的 resolve 批准自己，
+  也可以直接经 nbook.settings/user 把 externalApprovalMode 改成 allow-writes（这份合同本来就允许 tui），或直接写文件。
+- 依据：cli/instance.ts:94（自己填 kind: "tui"）；nb-runtime/src/remote/node.ts:813（只比自报的 location）；
+  nb-host/src/server/rpc-listener.ts:55-80（只看路径、升级与 Origin）；settings/shared/contracts.ts:181（callers 含 tui）。
+- 怎么改：不用加机制，这与现有的信任边界一致。把“写入由审批拦”改成“审批拦的是照规矩走工具的 Agent，不防本机恶意进程”，设置页不要承诺更多。
+
+[11] 建议：开发者问过的“能不能撤销”，Spec 里没有答
+- 位置：plan 第 1 节、第 8 节；agent/mcp-server.md
+- 事实：正文文件的改动在应用里没有撤销，plan 第 8 节写了，但两份 Spec 的已知限制都没写。开放 write 之后外部 Agent 能整份覆盖正文，
+  allow-writes 下不经确认。与自己的 Bot 相同，但开发者问外部改稿时同时问了审批与撤销。
+- 怎么改：写进 agent.external 的已知限制，交付时向开发者明说“设定、剧情能按修订还原，正文改动目前不能”。
+
+[12] 建议：判定脱离内核时还缺两样
+- 位置：plan 3.2“判定”
+- info.tool 要 toolInfo(declaration)，它没有公开导出（nb-harness/src/kernel/tool-call.ts 只导出三个函数），需要一起导出，不要另拼一份。
+- 记住的放行要按内核的形状存：有 remember 对象时存这个对象本身（钩子读它的 rules，hook.ts:94-100），没有时存工具 id；两类分别进
+  rememberedRules 与 remembered（nb-harness/src/kernel/state/kernel-state.ts:232-233）。存混了不会报错，只是记住不生效、每次照问。
+- 其余核对过没有问题：read 恒为 undefined 时 modeOf 得 normal（agent/backend/agent.ts:327）；ask、allow-writes 两档走不到 model（judge.ts 的 decide）。
+
+[13] 重要：新协议缺省的应答方式在等批准时一个字节都不发，Node 客户端正好在 5 分钟断开
+- 位置：plan 第 2 节（createMcpHandler 的缺省选项）、3.5“等待与取消”
+- 触发：新协议客户端没带进度标识，审批卡等了接近 5 分钟。
+- 结果：SDK 的 responseMode 缺省是 auto，处理器不发中途消息就连响应头都不发，保活也只在升级成流之后才有。探针：Node 的 fetch 在 301 秒以
+  UND_ERR_HEADERS_TIMEOUT 失败（Bun 的 fetch 等到 305 秒仍成功）。审批上限也是 5 分钟，再加排队与执行就超过它：客户端看到的是网络错误，
+  而不是 approval-expired；用户在最后几秒点了批准时，写入可能已发生而客户端不知道。
+- 依据：SDK server dist/createMcpHandler-*.d.mts 的 responseMode 与 keepAliveMs 说明；/tmp 探针输出 node 301020 fail / bun 305002 ok。
+  旧协议总是流式，15 秒一条保活，不受影响（探针里响应头随第一条保活在 15 秒到达）。
+- 怎么改：createMcpHandler 传 responseMode: "sse"，保活用缺省的 15 秒。测试用不带进度标识的新协议请求，断言等待期间收到了保活或响应头。
+
+核对过、没有发现问题的
+- 锁与执行次数：放锁再等、批准后重排，不会漏执行也不会执行两遍；取消发生在批准之后、取到锁之前时由 SessionLock.acquire 抛出，不执行。
+  先到的写在等批准时会被后到的放行写超过，Spec 输出 18 已写明；同一会话里不问的写入仍按到达顺序。
+- 会话持有：等待期间持有 lease 没有冲突。提供方撤回再发布时包装会重建（agent/backend/tools.ts 的 #ensure），已撤回且没有新的一代时执行得
+  tool-unavailable；edit-replace 在执行时才读基线，不依赖等待之前的快照。
+- 断开：RPC 链路断开会中止服务端的 signal（nb-runtime/src/remote/peer.ts 的 #onClose）；HTTP 见第 6 条。
+- 读的范围：与自己的 Bot 相同，不更宽。别的会话的日志、别的作品都读得到，Bot 现在也一样；模型密钥在 agent/credentials.db，设置在状态根的
+  settings.json，都不在 user:// 或任何方案里。没绑书时 project:// 的用户规则与作品自己的规则文件不生效，是 permissions.md 已记的限制。
+- 网页：跨源 POST 总带 Origin（沙箱 iframe 为 null），一律 403；重绑定由 Host 检查挡住；SDK 另外只收 application/json。三条够用。
+- 排空：流式应答结束即归还计数（探针里结束等待后 1 毫秒内排空）。新协议的 subscriptions/listen 在没声明清单变化时立即结束，不会挂住停止；
+  以后若声明 listChanged，要在停止时调 handler.close()。
+- 3.6 的位置：留得住。MCP 只认 externalAgentKey、服务按会话选执行方式这一层不用推翻；以后 open 加一种“按凭据”的输入即可。
+
+范围
+- 可以删：clientInfo 这一级取名（第 7 条）。别的没有发现多做的；停止通知与取消配对都有实测依据，不能删。
+- nbook mcp 是唯一可以后移的整片（两家客户端都能直连地址）；留着的理由是端口顺延后地址会失效，建议留。
+- 漏的：撤销的交代（第 11 条）。
+
+共 13 条：重要 5（1、2、3、4、13），建议 8（5 到 12）。
+未验证：真实 Codex、Claude Code 的超时与取消行为；Windows、macOS。

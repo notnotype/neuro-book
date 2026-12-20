@@ -23,8 +23,8 @@ updated: 2026-12-20
 
 ## 当前状态
 
-2026-12-20：设计与 Spec 草稿写完，交 Opus 审查。
+2026-12-20：设计与 Spec 过了 Opus 审查，[13 条](evidences/design-review-1.txt)全部采纳并改完（[处理](evidences/design-review-1-disposition.txt)），开工 S1。
 
 ## 下一步
 
-处理审查意见后按计划的切片 S1 到 S6 实施。
+按计划的切片 S1 到 S6 实施。

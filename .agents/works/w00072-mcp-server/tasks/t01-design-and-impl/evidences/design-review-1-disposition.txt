@@ -1,0 +1,17 @@
+w00072 t01 设计审查第 1 轮的处理 2026-12-20：13 条全部采纳，已改进 plan.md 与 Spec
+
+1  重发没得到批准改为 unknown-outcome；agent.external 输出 18、失败 17、验收 14。
+2  合同升到版本 2；agent.external “合同版本”，CHANGELOG 写明要一起更新。
+3  停止标志，之后的询问立即 agent-stopping；nbook.agent 的 stop() 也置；验收 15。
+4  清单用按会话的声明；agent.external 输出 24、agent.mcp-server 输出 5。
+5  服务端顺带批准同类事项，remember:false 拒绝“本会话都批准”。
+6  取消配对的三个条件写进 plan 3.5 与 agent.mcp-server 输出 11。
+7  去掉 clientInfo 一级；名字检查放进 open；只有调用才建会话；按钮文字写清范围。
+8  承认 HTTP 404/503，nbook mcp 换成“没有在运行或不可用”。
+9  码改名 resend-refused，Skill 分工具教。
+10 说法改弱：审批不是安全边界。
+11 已知限制写明正文写入目前不能还原；另加输出 23 与验收 16 守住来源与改前改后的依据。
+12 导出 toolInfo；记住的内容按内核形状存。
+13 responseMode: "sse"；agent.mcp-server 输出 10、验收 9。
+
+自查补充：外部会话 id 是哈希，客户端名另存进会话头。
