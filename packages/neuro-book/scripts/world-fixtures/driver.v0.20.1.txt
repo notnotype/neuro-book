@@ -309,6 +309,48 @@ async function reversed(): Promise<void> {
     await stop();
 }
 
+/** 转换以后再撤销、还原时要与旧版一致的几种：靠同章别的拍才读得到的、去掉过的原句、两条先后兑现同一计划、计划在前写成在后、结束点的章删了；另有一条回溯的线，带过去一笔。 */
+async function undo(): Promise<void> {
+    const root = await newProject("undo", 9);
+    const {service, stop} = await open(root);
+    const w = new Writer(service, "undo");
+    await w.put("开局", [person("tmp:ning", "阿宁", 100), person("tmp:man", "小满", 100), person("tmp:lin", "邻居", 100), person("tmp:zhou", "老周", 100)]);
+    const add = (value: number, who: string) => ({op: "add" as const, at: {entry: w.of(who), path: "panel.存款"}, value});
+    await w.put("第三章的账在第一章讲过", [written("tmp:a", at("3", 10), "她还了二十", {told: [inText("1", "阿宁回到旧宅")], patches: [add(-20, "tmp:ning")]})]);
+    await w.put("第二章", [written("tmp:c", at("2", 10), "她收到信", {told: [inText("2", "找到一封信")]})]);
+    await w.put("第三章末尾记一笔", [written("tmp:b", at("3", 20), "她又花了一文", {patches: [add(-1, "tmp:ning")]})]);
+
+    await w.put("小满的两笔", [
+        written("tmp:r1", at("2", 20), "小满捡到十文", {told: [inText("2", "信上只有一行字")], patches: [add(10, "tmp:man")]}),
+        written("tmp:r2", at("2", 21), "小满又捡到二十文", {told: [inText("2", "别回来")], patches: [add(20, "tmp:man")]}),
+    ]);
+    await w.put("去掉第一笔的原句", [w.change("tmp:r1", {told: []})]);
+
+    await w.put("邻居存钱的计划", [plan("tmp:p", at("2", 30), "邻居存二十", {patches: [add(20, "tmp:lin")]})]);
+    await w.put("邻居第一次存", [written("tmp:w1", at("2", 31), "邻居存了十文", {links: [{kind: "fulfills", plan: w.of("tmp:p")}], patches: [add(10, "tmp:lin")]})]);
+    await w.put("邻居第二次存", [written("tmp:w2", at("3", 30), "邻居又存了十文", {links: [{kind: "fulfills", plan: w.of("tmp:p")}], patches: [add(10, "tmp:lin")]})]);
+
+    await w.put("老周的计划", [plan("tmp:q", at("2", 40), "老周存二十", {patches: [add(20, "tmp:zhou")]})]);
+    await w.put("老周写成", [written("tmp:q1", at("4", 10), "老周存了二十", {links: [{kind: "fulfills", plan: w.of("tmp:q")}], patches: [add(20, "tmp:zhou")]})]);
+
+    const fork = {line: "tmp:l", name: "支线", parent: "main", cut: w.of("tmp:c"), type: "branch"};
+    await w.put("支线", [written("tmp:f", at("2", 50), "岔开", {nature: "fork", fork} as any)]);
+    const line = w.of("tmp:l");
+    await w.put("支线上", [written("tmp:x4", at("4", 10, line), "支线第四章"), plan("tmp:x5", at("5", 10, line), "在第五章停下")]);
+    await w.put("支线停在第五章", [w.change("tmp:f", {fork: {...fork, line, end: "stop", endAt: w.of("tmp:x5")}} as any)]);
+    await w.put("提前写成", [written("tmp:x3", at("3", 10, line), "第三章就停下了", {links: [{kind: "fulfills", plan: w.of("tmp:x5")}]})]);
+
+    const zhou = w.of("tmp:zhou");
+    await w.put("第三章开头", [written("tmp:k", at("3", 5), "天刚亮")]);
+    await w.put("回溯", [written("tmp:g", at("3", 50), "回到天刚亮", {nature: "fork", fork: {line: "tmp:back", name: "回溯线", parent: "main", cut: w.of("tmp:k"), trigger: w.of("tmp:b"), type: "rollback", who: zhou, carry: [{entry: zhou, path: "panel.存款"}]}} as any)]);
+    await w.put("回溯线上", [plan("tmp:m", at("3", 60, w.of("tmp:back")), "回溯线上的计划", {patches: [add(5, "tmp:zhou")]})]);
+    await w.put("撤销切口", [w.change("tmp:k", {status: "undone", undoneReason: "不要这一拍"})]);
+    await writeBinder(root, ["1", "2", "3", "4"]);
+    await service.setChapters(["1", "2", "3", "4"]);
+    await readings("undo", service);
+    await stop();
+}
+
 /** 各种边角：补写前面的章、兑现所在的章删了、撤销了挂靠的拍、依据指着核对点、叙述兑现计划、别的程序多写的字段、同一个键上的出场、拆分晚于兑现、模块配好了还没填的剧情线、去掉过的原句、引着正文的计划。 */
 async function corners(): Promise<void> {
     const root = await newProject("corners", 6);
@@ -471,6 +513,6 @@ async function scale(): Promise<void> {
 
 if (process.argv[3] === "scale") await scale();
 else {
-    const samples: Readonly<Record<string, () => Promise<unknown>>> = {xingxia, chains, "in-place": inPlace, forks, rework, corners, lineage, reversed};
+    const samples: Readonly<Record<string, () => Promise<unknown>>> = {xingxia, chains, "in-place": inPlace, forks, rework, corners, lineage, reversed, undo};
     for (const [name, make] of Object.entries(samples)) if (process.argv[3] === undefined || process.argv[3] === name) await make();
 }

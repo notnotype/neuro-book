@@ -3,7 +3,7 @@
  * 被旧版拒收的照样跳过。同一个种子总是同一串写入：改动取随机数的次序会让以前记下的种子对不上。
  *
  * 用法：bun run driver.ts <输出目录> <起始种子> <个数>；每部写成 <输出目录>/<种子>/{project/,old.json}。
- * old.json 是旧版的答案：各条线各章末尾的读数、每条剧情变更的补丁、逐条只改一句话时收不收。
+ * old.json 是旧版的答案：各条线各章末尾的读数、每条剧情变更的补丁、逐条只改一句话时收不收、逐条撤销以后各章末尾的存款。
  */
 import {cp, mkdir, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
@@ -216,19 +216,34 @@ async function makeWorld(seed: number): Promise<void> {
     }
 
     const view = (read: any) => (typeof read === "string" ? read : {appeared: read.view.appeared, summary: read.view.summary, money: read.view.namespaces.panel?.fields?.存款?.value ?? null});
-    const readings: Record<string, unknown> = {};
-    for (const line of [...new Set(lines())]) for (const chapter of service.world.options.order.ids) for (const mode of ["actual", "planned"]) {
-        readings[`${line}/${chapter}/${mode}`] = Object.fromEntries(entriesOf("人物").map((item) => [item.id, view(service.entry(item.id, {kind: "chapter", chapter, edge: "end", line}, mode))]));
-    }
+    const readings = readingsOf(service, view);
     const patches = Object.fromEntries(allChanges().filter((change) => change.patches.length > 0).map((change) => [change.id, change.patches.map((item: any) => ({entry: item.at.entry, path: item.at.path, value: item.value}))]));
-    const answer = {version: service.status().version, chapters: service.world.options.order.ids, readings, patches};
+    // 每一拍排在第几章（前史是 -1），与哪次兑现拆出了哪些计划：撤销一拍以后的差别要靠它们解释。
+    const order: string[] = service.world.options.order.ids;
+    const placed = Object.fromEntries(allChanges().flatMap((change) => (change.at.kind === "unscheduled" || (change.at.kind === "chapter" && !order.includes(change.at.chapter)) ? [] : [[change.id, change.at.kind === "chapter" ? order.indexOf(change.at.chapter) : -1]])));
+    const splits = allChanges().flatMap((change) => change.links.flatMap((link: any) => (link.kind === "splitFrom" ? [{by: link.by, plan: change.id}] : [])));
+    const answer = {version: service.status().version, chapters: order, readings, patches, placed, splits};
     await service.idle();
     await host.stop();
-    await writeFile(join(out, String(seed), "old.json"), JSON.stringify({...answer, rewrites: await rewrites(root, join(out, String(seed), "scratch"))}));
+    await writeFile(join(out, String(seed), "old.json"), JSON.stringify({...answer, ...(await tried(root, join(out, String(seed), "scratch")))}));
 }
 
-/** 在一份副本上逐条只改一句话：旧版收不收。已撤销的分叉另记，转换后它的切口可能挪过。 */
-async function rewrites(root: string, scratch: string): Promise<Record<string, string>> {
+/** 每条线每一章末尾的人物：键是 `<线>/<章>/<模式>`。 */
+function readingsOf(service: any, view: (read: any) => unknown): Record<string, Record<string, unknown>> {
+    const found: Record<string, Record<string, unknown>> = {};
+    const people = [...service.world.data.entries.values()].filter((item: any) => item.type === "人物" && item.deleted !== true);
+    const lines = ["main", ...[...service.world.data.changes.values()].filter((change: any) => change.fork !== undefined && change.status === "active").map((change: any) => change.fork.line)];
+    for (const line of [...new Set(lines)]) for (const chapter of service.world.options.order.ids) for (const mode of ["actual", "planned"]) {
+        found[`${line}/${chapter}/${mode}`] = Object.fromEntries(people.map((item: any) => [item.id, view(service.entry(item.id, {kind: "chapter", chapter, edge: "end", line}, mode))]));
+    }
+    return found;
+}
+
+/**
+ * 在一份副本上逐条试两件事。只改一句话：旧版收不收；已撤销的分叉另记，转换后它的切口可能挪过。撤销一条生效的：之后各章末尾的存款，读完
+ * 再恢复；分叉撤销以后那条线就没了，不试。
+ */
+async function tried(root: string, scratch: string): Promise<{rewrites: Record<string, string>; undone: Record<string, unknown>}> {
     await cp(root, scratch, {recursive: true});
     const host = hostOf(scratch);
     const service: any = await host.ready();
@@ -237,10 +252,21 @@ async function rewrites(root: string, scratch: string): Promise<Record<string, s
         const reply = await service.publish({requestId: `w${change.id}`, by: author, what: "edit", title: "改一句话", baseVersion: service.status().version, puts: [{ref: {kind: "change", id: change.id}, after: {...structuredClone(change), text: "改"}}]});
         found[change.id] = !reply.ok ? "refused" : change.fork !== undefined && change.status === "undone" ? "undone-fork" : "accepted";
     }
+    const undone: Record<string, unknown> = {};
+    const money = (read: any) => (typeof read === "string" ? read : read.view.namespaces.panel?.fields?.存款?.value ?? null);
+    for (const change of [...service.world.data.changes.values()] as any[]) {
+        if (change.status !== "active" || change.fork !== undefined) continue;
+        const stored = structuredClone(service.world.data.changes.get(change.id));
+        const reply = await service.publish({requestId: `u${change.id}`, by: author, what: "edit", title: "撤销", baseVersion: service.status().version, puts: [{ref: {kind: "change", id: change.id}, after: {...stored, status: "undone", undoneReason: "x"}}]});
+        if (!reply.ok) continue;
+        undone[change.id] = readingsOf(service, money);
+        // 用还原恢复：它不重新校验出场之类，旧版随机写入里有现在已经不合规则、却一直留着的拍。
+        if (!(await service.revert(reply.revision.id, false, {requestId: `b${change.id}`, by: author, title: "恢复"})).ok) throw new Error(`${change.id} 撤销以后还原不回来`);
+    }
     await service.idle();
     await host.stop();
     await rm(scratch, {recursive: true, force: true});
-    return found;
+    return {rewrites: found, undone};
 }
 
 for (let seed = from; seed < from + count; seed += 1) await makeWorld(seed);

@@ -153,8 +153,9 @@ export class WorldStore {
 
     /** 先落下记录，再从最后一段到第一段逐个换上。换之前那一段要还是备份里的样子。 */
     async swap(record: SwapRecord): Promise<void> {
-        // 先写临时文件再改名：记录要么完整、要么不存在，再运行时不会读到半份。
-        const temporary = join(this.world, `${RECORD}.tmp`);
+        // 先写临时文件再改名：记录要么完整、要么不存在，再运行时不会读到半份。临时文件放在这次独有的暂存目录里，失锁以后别的转换命令
+        // 正在写它自己的记录时，两边碰不到一起。
+        const temporary = join(this.world, record.staging, `${RECORD}.tmp`);
         await this.write(temporary, `${JSON.stringify(record)}\n`);
         await this.#stillHeld();
         await this.files.rename(temporary, join(this.world, RECORD));
@@ -180,9 +181,9 @@ export class WorldStore {
 
     /**
      * 用备份还原换到一半的日志，然后去掉记录。按记录逐段比，空的段与去掉的段也一样：
-     * - 还是原来的，或仍是格式 2、已经空了的（没换上，锁丢了以后旧版应用又往里写过、截掉过半行）：不动；
+     * - 还是原来的，或原来的完整行一行不少（没换上，锁丢了以后旧版应用在后面接着写过、截掉过半行）：不动；
      * - 是换上的那一份：用备份换回来；
-     * - 都不是：有别的程序写过，停下来交给人处理，不拿旧备份盖掉它。
+     * - 都不是：有别的程序写过，或少了行，停下来交给人处理，不拿旧备份盖掉它，也不把剩下的当成完整的日志。
      * 备份先核对摘要，坏了的不拿来用。
      */
     async restore(record: SwapRecord): Promise<void> {
@@ -190,13 +191,13 @@ export class WorldStore {
             const path = join(this.log, name);
             const now = await this.#digest(path);
             if (now === before) continue;
-            if (now !== after) {
-                const bytes = now === null ? null : await this.files.read(path);
-                if (bytes !== null && (bytes.length === 0 || formatOf(bytes) === 2)) continue;
-                throw new Error(`${path} 在转换以后又被改过，没有用备份覆盖它`);
-            }
             const bytes = await this.files.read(join(this.world, record.backup, name));
             if (sha256(bytes) !== before) throw new Error(`备份 ${join(record.backup, name)} 与换上以前记下的摘要不同`);
+            if (now !== after) {
+                const lines = bytes.subarray(0, bytes.lastIndexOf(0x0a) + 1);
+                if (now !== null && Buffer.compare((await this.files.read(path)).subarray(0, lines.length), lines) === 0) continue;
+                throw new Error(`${path} 在转换以后又被改过或少了内容，没有用备份覆盖它`);
+            }
             const temporary = join(this.world, record.staging, `${name}.restore`);
             await this.files.mkdirp(dirname(temporary));
             await this.write(temporary, bytes);
@@ -210,7 +211,6 @@ export class WorldStore {
     async finish(record: SwapRecord): Promise<void> {
         await this.#stillHeld();
         await this.files.remove(join(this.world, RECORD));
-        await this.files.remove(join(this.world, `${RECORD}.tmp`));
         await this.files.remove(join(this.world, record.staging));
     }
 }

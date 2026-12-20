@@ -10,7 +10,7 @@
  */
 
 import {
-    buildMarkRegistry, buildRecordRegistry, buildRegistry, buildTagRegistry, changeLine, changeRank, ChapterOrder, compareIds, compareRanks, diffValues, ID_PREFIX, IdAllocator, idListsOf, lineTable, mainOrder, MAIN_LINE, newReferences, referencesOf, sameJson, timeGroups,
+    buildMarkRegistry, buildRecordRegistry, buildRegistry, buildTagRegistry, changeLine, changeRank, ChapterOrder, compareIds, compareOrdinals, compareRanks, diffValues, ID_PREFIX, IdAllocator, idListsOf, lineTable, mainOrder, MAIN_LINE, newReferences, referencesOf, sameJson, timeGroups,
 } from "@notnotype/nb-canon";
 import type {LineTable, MainOrder, Op, Point, Rank, Reference, ReferenceContext, Revision, StoryChange, WorldData} from "@notnotype/nb-canon";
 
@@ -97,7 +97,7 @@ export function convertLog(input: ConvertInput): Converted {
         state = projection.all(layout.final);
         data = dataOf(state, layout);
         // 同时组按组里最早那一拍算在哪一章，离得远的组员补了讲述也并不进主序：把它从组里拆出来，从头再定一遍。
-        const tied = unread(layout, data, table, order, moved);
+        const tied = [...new Set([...unread(layout, data, table, order, moved), ...loose(data, table, order)])];
         if (tied.length === 0) break;
         for (const id of tied) projection.untied.add(id);
     }
@@ -253,11 +253,13 @@ function lineEnds(layout: Layout, state: NewState): Map<string, string | null> {
     for (const change of state.change.values()) {
         const endAt = layout.final.change.get(change.id)?.fork?.endAt;
         const was = endAt === undefined ? undefined : layout.final.change.get(endAt);
-        const end = was === undefined ? null : layout.rankOf(was);
-        if (end === null) continue;
-        const onLine = [...state.change.values()].filter((item) => item.line === change.fork!.line && item.at !== undefined && compareOldRanks(layout.rankOf(layout.final.change.get(item.id)!)!, end) <= 0);
-        const last = onLine.reduce<StoryChange | undefined>((latest, item) => (latest === undefined || compareRanks(afterRank(item), afterRank(latest)) > 0 ? item : latest), undefined);
+        if (was === undefined) continue;
+        // 原来的结束点没有先后（所在的章删了）时旧版不拦任何一拍，这条线上的全算在结束以前。
+        const end = layout.rankOf(was);
         const now = state.change.get(change.fork!.endAt!);
+        if (end === null && now?.at === undefined) continue;
+        const onLine = [...state.change.values()].filter((item) => item.line === change.fork!.line && item.at !== undefined && (end === null || compareOldRanks(layout.rankOf(layout.final.change.get(item.id)!)!, end) <= 0));
+        const last = onLine.reduce<StoryChange | undefined>((latest, item) => (latest === undefined || compareRanks(afterRank(item), afterRank(latest)) > 0 ? item : latest), undefined);
         if (now?.at !== undefined && (last === undefined || compareRanks(afterRank(last), afterRank(now)) <= 0)) continue;
         found.set(change.id, last?.id ?? null);
     }
@@ -272,6 +274,13 @@ export function oldChapter(layout: Layout, id: string): number | null {
     return rank === null ? null : rank[0] === 0 ? -1 : rank[1];
 }
 
+/** 某一章的开头或末尾该算进来的拍。 */
+interface Wanted {
+    readonly chapter: string;
+    readonly edge: "start" | "end";
+    readonly change: StoryChange;
+}
+
 const counts = (change: StoryChange): boolean => change.at !== undefined && change.certainty !== "idea" && change.status === "active";
 const afterRank = (change: StoryChange): Rank => [change.at!, change.id, 1, ""];
 
@@ -279,19 +288,9 @@ const afterRank = (change: StoryChange): Rank => [change.at!, change.id, 1, ""];
  * 一条线上，旧版在各章末尾（第一章另加开头）算进来的拍里先后最晚的一条。挪到前因之后的拍（输出 7）从前因算进来的那一章起才算：它讲在
  * 更早的章里，先后却更晚，不补的话会被当成预叙，哪一章都算不进来。
  */
-function wanted(layout: Layout, view: ReadonlyMap<string, StoryChange>, order: ChapterOrder, moved: ReadonlySet<string>): {readonly chapter: string; readonly edge: "start" | "end"; readonly change: StoryChange}[] {
-    const byChapter = new Map<number, StoryChange[]>();
-    // 挪动是插在前因紧后面，所以往前最近的、没挪过的那一拍就是它跟着的前因。
-    let anchor = -1;
-    for (const change of [...view.values()].filter((item) => item.at !== undefined).sort((a, b) => compareRanks(afterRank(a), afterRank(b)))) {
-        const own = oldChapter(layout, change.id);
-        if (own === null) continue;
-        if (!moved.has(change.id)) anchor = own;
-        if (!counts(change)) continue;
-        const chapter = moved.has(change.id) ? Math.max(own, anchor) : own;
-        byChapter.set(chapter, [...(byChapter.get(chapter) ?? []), change]);
-    }
-    const found: {chapter: string; edge: "start" | "end"; change: StoryChange}[] = [];
+function wanted(layout: Layout, view: ReadonlyMap<string, StoryChange>, order: ChapterOrder, moved: ReadonlySet<string>): Wanted[] {
+    const byChapter = sinceChapter(layout, view, moved);
+    const found: Wanted[] = [];
     let latest: StoryChange | undefined;
     const raise = (index: number) => {
         for (const change of byChapter.get(index) ?? []) if (latest === undefined || compareRanks(afterRank(change), afterRank(latest)) > 0) latest = change;
@@ -305,18 +304,48 @@ function wanted(layout: Layout, view: ReadonlyMap<string, StoryChange>, order: C
     return found;
 }
 
+/** 一条线上的拍，按该从哪一章的末尾起算；-1 是前史，从第一章开头起。 */
+function sinceChapter(layout: Layout, view: ReadonlyMap<string, StoryChange>, moved: ReadonlySet<string>): ReadonlyMap<number, readonly StoryChange[]> {
+    const byChapter = new Map<number, StoryChange[]>();
+    // 挪动是插在前因紧后面，所以往前最近的、没挪过的那一拍就是它跟着的前因。
+    let anchor = -1;
+    for (const change of [...view.values()].filter((item) => item.at !== undefined).sort((a, b) => compareRanks(afterRank(a), afterRank(b)))) {
+        const own = oldChapter(layout, change.id);
+        if (own === null) continue;
+        if (!moved.has(change.id)) anchor = own;
+        if (!counts(change)) continue;
+        const chapter = moved.has(change.id) ? Math.max(own, anchor) : own;
+        byChapter.set(chapter, [...(byChapter.get(chapter) ?? []), change]);
+    }
+    return byChapter;
+}
+
 /** 建得出来的线，祖先在前。 */
 function buildable(table: LineTable): string[] {
     const depth = (line: string): number => table.ancestors(line).length;
     return [MAIN_LINE, ...[...table.lines.keys()].filter((line) => table.lines.get(line)!.exists && table.lines.get(line)!.unbuildable === null).sort((a, b) => depth(a) - depth(b) || compareIds(a, b))];
 }
 
-/** 旧版某一章末尾算进来、按讲述换算却读不到的拍：给其中先后最晚的那条补一条这一章的手记讲述，末尾就换算到它之后。 */
+/**
+ * 旧版某一章末尾算进来的拍，改了设定、靠自己的讲述到那时读不到的，各补一条这一章的手记讲述。只给先后最晚的一拍补也能让末尾换算到它
+ * 之后，但别的就全靠它：作者以后撤销它，它们的设定变化会跟着从所有章里消失，而旧版只少撤销的那一笔。没改设定的拍不影响读数，只在它正好
+ * 是最晚的一拍时才补。
+ */
 function cover(layout: Layout, projection: Projection, data: WorldData, table: LineTable, order: ChapterOrder, moved: ReadonlySet<string>): void {
     for (const line of buildable(table)) {
         const view = viewOf(data, table, line);
         const main = viewOrder(data, table, order, line);
+        const steady = steadyTellings(view, order);
         // 祖先线上补过的，这条线继承来的也算。
+        for (const [index, changes] of sinceChapter(layout, view, moved)) {
+            const chapter = order.ids[Math.max(index, 0)];
+            if (chapter === undefined) continue;
+            const edge = index < 0 ? "start" : "end";
+            // 只认就在这一章、而且与别的讲述都不冲突的：此刻碰巧在主序上的，别的拍一撤销就可能不在了。
+            const holds = (change: StoryChange): boolean => (projection.coverage.get(change.id) ?? []).some((item) => item.chapter === chapter && item.edge === edge)
+                || change.told.some((telling) => telling.chapter === chapter && (telling.edge === undefined ? edge === "end" && steady.has(telling.id) : telling.edge === edge));
+            for (const change of changes) if (change.patches.length > 0 && !holds(change)) projection.coverage.set(change.id, [...(projection.coverage.get(change.id) ?? []), {chapter, edge}]);
+        }
         const added = [...view.values()].flatMap((change) => (projection.coverage.get(change.id) ?? []).map((item) => ({chapter: order.index(item.chapter)!, edge: item.edge, rank: afterRank(change)})));
         for (const {chapter, edge, change} of wanted(layout, view, order, moved)) {
             const index = order.index(chapter)!;
@@ -326,6 +355,55 @@ function cover(layout: Layout, projection: Projection, data: WorldData, table: L
             added.push({chapter: index, edge, rank: afterRank(change)});
         }
     }
+}
+
+/**
+ * 一条线上一定在主序上的正文与细纲讲述：比它讲得早的都不比它晚发生，比它讲得晚的都不比它早发生。主序是最长的一串，与谁都不冲突的总在里面；
+ * 撤销别的拍只会让讲述变少，它还在。
+ */
+function steadyTellings(view: ReadonlyMap<string, StoryChange>, order: ChapterOrder): ReadonlySet<string> {
+    const groups = timeGroups(view);
+    const told = [...view.values()].filter(counts).flatMap((change) => change.told.flatMap((telling) => {
+        const chapter = telling.edge === undefined && (telling.source === "chapter" || telling.source === "outline") && telling.chapter !== undefined ? order.index(telling.chapter) : undefined;
+        return chapter === undefined ? [] : [{id: telling.id, chapter, order: telling.order ?? 0, value: groups.ordinal(change.id)!}];
+    })).sort((a, b) => a.chapter - b.chapter || a.order - b.order || compareIds(a.id, b.id));
+    const steady = new Set<string>();
+    let top = told[0]?.value;
+    for (const item of told) {
+        if (compareOrdinals(item.value, top!) < 0) continue;
+        top = item.value;
+        steady.add(item.id);
+    }
+    let bottom = told.at(-1)?.value;
+    for (const item of told.reverse()) {
+        if (compareOrdinals(item.value, bottom!) > 0) steady.delete(item.id);
+        else bottom = item.value;
+    }
+    return steady;
+}
+
+/**
+ * 写成“同时”、中间却隔着别的拍的那些里，靠补上的讲述才读得到的：补的讲述按组里最早那一拍算先后，前面讲到隔着的那一拍以后就并不进主序，
+ * 要靠更晚的拍带着才算得进来，作者撤销那一拍它就从所有章里消失。
+ */
+function loose(data: WorldData, table: LineTable, order: ChapterOrder): string[] {
+    const found = new Set<string>();
+    for (const line of buildable(table)) {
+        const view = viewOf(data, table, line);
+        const groups = timeGroups(view);
+        const steady = steadyTellings(view, order);
+        const sorted = [...view.values()].filter(counts).sort((a, b) => compareRanks(afterRank(a), afterRank(b)));
+        /** 组 → 它最早那一拍以后，出现过几拍不是这一组的。 */
+        const outside = new Map<string, {members: number; from: number}>();
+        for (const [index, change] of sorted.entries()) {
+            const group = groups.groupOf(change.id);
+            if (group === undefined) continue;
+            const seen = outside.get(group) ?? {members: 0, from: index};
+            if (index - seen.from > seen.members && change.patches.length > 0 && !change.told.some((telling) => steady.has(telling.id))) found.add(change.id);
+            outside.set(group, {...seen, members: seen.members + 1});
+        }
+    }
+    return [...found];
 }
 
 /** 补过讲述以后仍然读不到的拍里，在同时组里的那些。`data` 是补过以后的。 */
@@ -482,7 +560,7 @@ function convertRevisions(log: OldLog, layout: Layout, projection: Projection, e
             spread(id);
         }
         for (const item of again.values()) depend(item.kind, item.id);
-        return convertRevision(revision, [...again.values()], state, links, projection, current);
+        return convertRevision(revision, [...again.values()], state, before, links, projection, current);
     })}));
     // 逐条换算只重算受影响的对象；这里用整份换算核对没有漏算。
     for (const kind of NEW_KINDS) {
@@ -528,7 +606,7 @@ function changedTargets(before: Links, after: Links): Set<string> {
     return changed;
 }
 
-function convertRevision(revision: OldRevision, again: readonly {readonly kind: OldKind; readonly id: string}[], state: OldState, links: Links, projection: Projection, current: NewState): Revision {
+function convertRevision(revision: OldRevision, again: readonly {readonly kind: OldKind; readonly id: string}[], state: OldState, linksBefore: Links, links: Links, projection: Projection, current: NewState): Revision {
     const ops: Op[] = revision.ops.filter((op) => op.kind === "chapters");
     const context = (entries: ReadonlyMap<string, unknown>): ReferenceContext => ({...REGISTRIES, entry: (id) => entries.get(id) as never});
     const before = context(new Map(current.entry));
@@ -568,6 +646,10 @@ function convertRevision(revision: OldRevision, again: readonly {readonly kind: 
     // 旧修订存下的引用里有些来自用户自装的插件，这里没有它们的登记，列不出来：照旧的留着。
     const exists = (kind: string, id: string): boolean => kind === "line" || ((current as unknown as Record<string, ReadonlyMap<string, unknown>>)[kind]?.has(id) ?? false);
     for (const {path, target} of revision.refs ?? []) {
+        // 又兑现、取代一条已经并掉的计划：记成依赖它并进的那一拍。新对象里没有这层连接，少了它，还原上一次兑现会把计划带回来，与还在的
+        // 这一次重复算。
+        const earlier = target.kind === "change" && /^links\[\d+\]\.plan$/u.test(path) ? linksBefore.target.get(target.id) : undefined;
+        if (earlier !== undefined && current.change.has(earlier)) list(path, {...target, id: earlier});
         if (STRUCTURAL.test(path)) continue;
         const id = target.kind === "change" ? redirect(target.id) : target.id;
         if (exists(target.kind, id)) list(path, {...target, id});

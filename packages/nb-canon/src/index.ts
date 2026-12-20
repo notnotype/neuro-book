@@ -28,7 +28,7 @@ export {isValidKey, keyBetween, keysBetween, type OrderExhausted} from "./order/
 export {KeyIndex} from "./order/key-index";
 export {mainOrder, type MainOrder, type TellingClass} from "./order/main-order";
 export {isLost, pointLine, resolvePoint, type PointLost} from "./order/points";
-export {timeGroups, type TimeGroups} from "./order/groups";
+export {compareOrdinals, timeGroups, type TimeGroups} from "./order/groups";
 export {landingAt, keyIndexOf} from "./world/landing";
 export {changeLine, lineTable, MAIN_LINE, type LineEntry, type LineTable} from "./lines/table";
 export {newReferences, referencesOf, type Reference, type ReferenceContext} from "./world/references";

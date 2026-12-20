@@ -1,6 +1,6 @@
 /**
  * 随机旧世界的转换比对（docs/specs/canon/conversion.md）：旧代码按种子写出一批随机作品并给出旧版的答案，逐部转换、用这一版的世界宿主
- * 打开，查四件事。有任何一处不对就以 1 退出。怎么跑见同目录的 README.md；它不是测试，默认不跑。
+ * 打开，查五件事。有任何一处不对就以 1 退出。怎么跑见同目录的 README.md；它不是测试，默认不跑。
  *
  * 1. 能转换，打开后可写，版本号相同，讲述编号不重复。
  * 2. 主线最后一章末尾的实际存款与旧版一分不差：存款只有加减，先后怎么挪都不影响总数，少算、多算一拍一定看得见。简介是写入，不同时
@@ -8,6 +8,9 @@
  * 3. 别的读数（每条线、每一章末尾、实际与按计划）不同时要对得上报告：存款差的数额恰好能由“要你核对的”里列出的、改过这笔存款的几拍
  *    加减凑出来；简介不同时，列出的拍里要有改过这个简介的。凑得出不等于就是这几拍造成的，但差一笔没列出来的会被发现。
  * 4. 旧版收下的“只改一句话”，转换后照样收。
+ * 5. 逐条撤销一拍，与旧版撤销同一拍以后的存款比。主线最后一章末尾的实际存款照样一分不差；中间各章只许把排在更后面的拍提前算进来
+ *    （它或别的拍提前讲过，撤销以后上了主序），不许少算，报告列过的除外；撤销一次兑现时，旧版不再算它拆出的计划，新版没有这层连接。
+ *    支线可能随切口一起没了，那时两版都读不出来。
  */
 
 import {cp, readdir, readFile} from "node:fs/promises";
@@ -33,7 +36,13 @@ interface OldAnswer {
     readonly readings: Readonly<Record<string, Readonly<Record<string, Reading | string>>>>;
     /** 剧情变更 → 它的补丁。 */
     readonly patches: Readonly<Record<string, readonly {readonly entry: string; readonly path: string; readonly value: unknown}[]>>;
+    /** 有先后的拍排在第几章，前史是 -1。 */
+    readonly placed: Readonly<Record<string, number>>;
+    /** 哪次兑现拆出了哪条计划。 */
+    readonly splits: readonly {readonly by: string; readonly plan: string}[];
     readonly rewrites: Readonly<Record<string, "accepted" | "refused" | "undone-fork">>;
+    /** 撤销了哪一条 → 之后各章末尾的存款，键同 `readings`。 */
+    readonly undone: Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, number | null | string>>>>>>;
 }
 
 const whole = (name: string, text: string | undefined, fallback: number, least: number): number => {
@@ -45,15 +54,16 @@ const whole = (name: string, text: string | undefined, fallback: number, least: 
     return value;
 };
 
-/** 差额能不能由其中几笔加上或减去凑出来。 */
-function reachable(values: readonly number[], delta: number): boolean {
+/** 差额能不能由 `values` 里几笔加上或减去，再加上 `more` 里几笔凑出来。 */
+function reachable(values: readonly number[], delta: number, more: readonly number[] = []): boolean {
     let sums = new Set([0]);
     for (const value of values) sums = new Set([...sums].flatMap((sum) => [sum, sum + value, sum - value]));
+    for (const value of more) sums = new Set([...sums].flatMap((sum) => [sum, sum + value]));
     return sums.has(delta);
 }
 
 /** 转换一部作品并比对，返回不对的地方；`totals` 累计看得出这一批碰没碰到要查的情形。 */
-async function compare(root: string, old: OldAnswer, totals: Record<"differences" | "split" | "undoneForks", number>): Promise<string[]> {
+async function compare(root: string, old: OldAnswer, totals: Record<"differences" | "split" | "undoneForks" | "undone" | "changes" | "added", number>): Promise<string[]> {
     const problems: string[] = [];
     const result = await convertWorld(root);
     if (result.state !== "converted") return [`没有转换：${result.state}`];
@@ -67,6 +77,8 @@ async function compare(root: string, old: OldAnswer, totals: Record<"differences
         if (service.status().state !== "writable") problems.push(`打开后是 ${service.status().state}`);
         if (service.status().version !== old.version) problems.push(`版本是 ${String(service.status().version)}，旧版是 ${String(old.version)}`);
         const tellings = [...world().data.changes.values()].flatMap((change) => change.told.map((telling) => telling.id));
+        totals.changes += world().data.changes.size;
+        totals.added += result.report.sections.filter((section) => section.id === "told-edge").reduce((sum, section) => sum + section.items.length, 0);
         if (new Set(tellings).size !== tellings.length) problems.push("讲述编号有重复");
 
         /** 这几拍里改过这个地址的补丁的值。 */
@@ -98,6 +110,35 @@ async function compare(root: string, old: OldAnswer, totals: Record<"differences
             }
         }
 
+        for (const [undone, readings] of Object.entries(old.undone)) {
+            const stored = structuredClone(world().data.changes.get(undone));
+            // 并掉的、被取代的计划不再是对象，没有东西可以撤销。
+            if (stored === undefined) continue;
+            totals.undone += 1;
+            const later = (chapter: string): string[] => Object.entries(old.placed).flatMap(([item, at]) => (item !== undone && at > old.chapters.indexOf(chapter) ? [item] : []));
+            const split = old.splits.flatMap(({by, plan}) => (by === undone ? [plan] : []));
+            const reply = await service.publish({requestId: `u${undone}`, by: {kind: "author"}, what: "edit", title: "撤销", baseVersion: service.status().version, puts: [{ref: {kind: "change", id: undone}, after: {...stored, status: "undone", undoneReason: "x"}}]});
+            if (!reply.ok) {
+                problems.push(`${undone} 旧版撤销得了，现在被拒收：${JSON.stringify(reply.failure).slice(0, 200)}`);
+                continue;
+            }
+            for (const [key, views] of Object.entries(readings)) for (const [id, was] of Object.entries(views)) {
+                const [line, chapter, mode] = key.split("/") as [string, string, "actual" | "planned"];
+                const now = world().line(line)?.engine.entry(id, {kind: "chapter", chapter, edge: "end", line}, mode) ?? null;
+                if (typeof was === "string" || ((now === null || typeof now === "string") && line !== "main")) continue;
+                const money = now === null || typeof now === "string" ? now : (now.namespaces.panel?.fields.存款?.value ?? null) as number | null;
+                if (was === money) continue;
+                const last = line === "main" && mode === "actual" && chapter === old.chapters.at(-1);
+                const explained = !last && typeof money === "number" && was !== null && reachable(valuesOf(reported, id, "panel.存款") as number[], money - was, valuesOf(new Set([...later(chapter), ...split].filter((item) => !reported.has(item))), id, "panel.存款") as number[]);
+                if (!explained) problems.push(`撤销 ${undone} 以后，${last ? "最后一章 " : ""}${key} ${id} 的存款旧版是 ${String(was)}，现在是 ${String(money)}`);
+            }
+            const back = await service.revert(reply.revision.id, false, {requestId: `b${undone}`, by: {kind: "author"}, title: "恢复"});
+            if (!back.ok) {
+                problems.push(`${undone} 撤销以后恢复不了：${JSON.stringify(back.failure).slice(0, 200)}`);
+                break;
+            }
+        }
+
         for (const change of [...world().data.changes.values()]) {
             const reply = await service.publish({requestId: `w${change.id}`, by: {kind: "author"}, what: "edit", title: "改一句话", baseVersion: service.status().version, puts: [{ref: {kind: "change", id: change.id}, after: {...structuredClone(change), text: "改"}}]});
             if (reply.ok || old.rewrites[change.id] === "refused") continue;
@@ -116,7 +157,7 @@ const count = whole("count", values.count, 20, 1);
 await withOldCode("world-random", async ({temporary, drive}) => {
     const out = join(temporary, "worlds");
     await drive(`random-driver.${REF}.txt`, [out, String(from), String(count)]);
-    const totals = {differences: 0, split: 0, undoneForks: 0};
+    const totals = {differences: 0, split: 0, undoneForks: 0, undone: 0, changes: 0, added: 0};
     let failed = 0;
     for (const seed of (await readdir(out)).sort((a, b) => Number(a) - Number(b))) {
         const root = join(temporary, "converted", seed);
@@ -126,6 +167,6 @@ await withOldCode("world-random", async ({temporary, drive}) => {
         if (problems.length > 0) failed += 1;
         for (const problem of problems) console.error(`种子 ${seed}：${problem}`);
     }
-    console.log(`种子 ${String(from)} 到 ${String(from + count - 1)}：${String(count)} 部里 ${String(failed)} 部有不对的地方；读数不同且已说明的 ${String(totals.differences)} 处，换了写法的“同时” ${String(totals.split)} 处，已撤销的分叉改不动的 ${String(totals.undoneForks)} 处`);
+    console.log(`种子 ${String(from)} 到 ${String(from + count - 1)}：${String(count)} 部里 ${String(failed)} 部有不对的地方；读数不同且已说明的 ${String(totals.differences)} 处，换了写法的“同时” ${String(totals.split)} 处，已撤销的分叉改不动的 ${String(totals.undoneForks)} 处，逐条撤销比过 ${String(totals.undone)} 拍，${String(totals.changes)} 拍里补了 ${String(totals.added)} 条章里的讲述`);
     if (failed > 0) process.exitCode = 1;
 });

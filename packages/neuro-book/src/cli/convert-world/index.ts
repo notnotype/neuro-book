@@ -97,7 +97,7 @@ async function convertHeld(root: string, store: WorldStore, lock: HeldLock, opti
         if (error instanceof ConversionBug) throw new ConvertFailure("verify-failed", `转换结果没有通过核对，世界没有改动：${error.message}`);
         throw error;
     }
-    const unrevertable = options.dryRun === true || options.acceptUnrevertable === true ? [] : tooLarge(converted);
+    const unrevertable = options.dryRun === true || options.acceptUnrevertable === true ? [] : tooLarge(converted).flatMap(({undone, ...item}) => (undone ? [] : [item]));
     if (unrevertable.length > 0) {
         const listed = unrevertable.map(({revision, title, reason}) => `  ${revision}「${title}」：${reason}`).join("\n");
         throw new ConvertFailure("confirmation-required", `有 ${String(unrevertable.length)} 次改动转换以后不能再整次还原，因为超过了新版一次写入的上限；内容不会少，只是以后要撤掉就得逐条改：\n${listed}\n世界还没有改动。可能要还原它们的话，先在旧版 NeuroBook 里还原，再来转换；不需要就加 --yes 再运行一次`, {unrevertable});
@@ -161,6 +161,8 @@ async function convertHeld(root: string, store: WorldStore, lock: HeldLock, opti
             await store.restore(record);
         } catch (failed) {
             if (failed instanceof LockLost) throw taken(failed);
+            // 最后一次改名已经生效、只是落盘时报了错，接着还原也写不进：世界其实换完了，应用打得开，说成“还原失败”会让人拿备份盖回去。
+            if (await store.swapped(record).catch(() => false)) return {state: "converted", report, text, directory: join(".nbook", "world", directory), leftover: messageOf(error)};
             throw new ConvertFailure("restore-failed", `换上新日志时失败（${messageOf(error)}），用备份还原也失败了（${messageOf(failed)}）。原来的世界完整地在 ${backup}；修好磁盘再运行一次，命令会先还原`, {backup});
         }
         throw new ConvertFailure("write-failed", `换上新日志时失败，已经用备份还原，世界没有改动：${messageOf(error)}`, {backup});

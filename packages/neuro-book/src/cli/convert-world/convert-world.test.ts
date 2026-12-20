@@ -175,7 +175,8 @@ describe("就地改（验收 2）", () => {
             };
             expect([money("1"), money("2"), money("3"), money("4")]).toEqual([1009, 509, 489, 589]);
         });
-        expect(section(result, "told-edge")).toHaveLength(4);
+        // 四笔就地改的，与前史里的一笔。
+        expect(section(result, "told-edge")).toHaveLength(5);
     });
 });
 
@@ -431,7 +432,7 @@ describe("少见的写法（验收 8）", () => {
     });
 
     test("每一次修订之后，出场与核对点指着的拍都已经写下", async () => {
-        for (const name of ["corners", "chains", "rework", "xingxia", "reversed"] as const) {
+        for (const name of ["corners", "chains", "rework", "xingxia", "reversed", "undo"] as const) {
             const {root} = await converted(name);
             await withWorld(root, (_service, world) => {
                 const changes = new Set<string>();
@@ -452,8 +453,17 @@ describe("少见的写法（验收 8）", () => {
         }
     });
 
+    test("核对点的位置只在它最后要指的那一拍写下时才换，中间别的拍来去不改它", async () => {
+        const {root} = await converted("corners");
+        await withWorld(root, (_service, world) => {
+            const check = world().revisions.find((revision) => revision.title === "写第一章以前先核对")!.ops[0] as {readonly ref: {readonly id: string}};
+            const touched = world().revisions.filter((revision) => revision.ops.some((op) => op.kind !== "chapters" && op.ref.kind === "check" && op.ref.id === check.ref.id));
+            expect(touched.map((revision) => revision.title)).toEqual(["写第一章以前先核对", "写成另一处"]);
+        });
+    });
+
     test("旧版改得动的拍，转换后一句话照样改得动", async () => {
-        for (const name of ["xingxia", "in-place", "chains", "forks", "rework", "corners", "lineage", "reversed"] as const) {
+        for (const name of ["xingxia", "in-place", "chains", "forks", "rework", "corners", "lineage", "reversed", "undo"] as const) {
             const {root, result} = await converted(name);
             const kept = new Set(result.report.sections.find((item) => item.id === "cause-kept")?.items.flatMap((item) => item.ids));
             await withWorld(root, async (service, world) => {
@@ -466,6 +476,64 @@ describe("少见的写法（验收 8）", () => {
             });
         }
     }, 60_000);
+});
+
+describe("转换以后再撤销、还原（验收 13）", () => {
+    const revert = (service: WorldService, world: World, title: string, withDependents: boolean) => service.revert(revisionOf(world, title), withDependents, {requestId: `revert-${title}`, by: {kind: "author"}, title: "还原"});
+
+    test("撤销同一章里最后的一拍：只少它自己那一笔，别的拍照样从原来那一章算起；补上的讲述认得出", async () => {
+        const {root, result} = await converted("undo");
+        await withWorld(root, async (service, world) => {
+            expect(money(world(), "阿宁", "actual")).toEqual([100, 100, 79, 79]);
+            const last = beat(world(), "她又花了一文");
+            await written(service.publish(request(service, "撤销", [{ref: {kind: "change", id: last.id}, after: {...structuredClone(last), status: "undone", undoneReason: "记错了"}}])));
+            expect(money(world(), "阿宁", "actual")).toEqual([100, 100, 80, 80]);
+            expect(beat(world(), "她还了二十").told).toEqual([expect.objectContaining({source: "chapter", chapter: "1"}), expect.objectContaining({source: "note", chapter: "3", edge: "end", quote: expect.stringContaining("从旧版转换时补上")})]);
+        });
+        expect(section(result, "told-edge").join("\n")).toContain("「她还了二十」");
+    });
+
+    test("还原去掉过的原句：它回到正文里的先后，后面那一拍不被挤掉", async () => {
+        const {root} = await converted("undo");
+        await withWorld(root, async (service, world) => {
+            await written(revert(service, world(), "去掉第一笔的原句", true));
+            expect(money(world(), "小满", "actual")).toEqual([100, 130, 130, 130]);
+        });
+    });
+
+    test("两条先后兑现同一个计划：还原第一条要连第二条一起，计划回来以后不与它重复算", async () => {
+        const {root} = await converted("undo");
+        await withWorld(root, async (service, world) => {
+            const alone = await revert(service, world(), "邻居第一次存", false);
+            expect(alone.ok === false && alone.failure.code).toBe("has-dependents");
+            await written(revert(service, world(), "邻居第一次存", true));
+            expect(money(world(), "邻居", "planned")).toEqual([100, 120, 120, 120]);
+        });
+    });
+
+    test("计划在前、写成在后：报告写明中间那几章按计划读时不再算它", async () => {
+        const {root, result} = await converted("undo");
+        const old = await oldReadings("undo");
+        expect(["1", "2", "3", "4"].map((chapter) => (old.ends[`main/${chapter}/planned`]!.e4 as OldView | undefined)?.fields["panel.存款"] ?? 100)).toEqual([100, 100, 120, 120]);
+        await withWorld(root, (_service, world) => expect(money(world(), "老周", "planned")).toEqual([100, 100, 100, 120]));
+        expect(section(result, "merged").join("\n")).toMatch(/「老周存二十」 并进 .*按计划读时，原来从第 3 章.*末尾起就算它打算的设定变化，现在到第 4 章.*写成了才算/u);
+    });
+
+    test("回溯带过去一笔的那一章，旧版算写过了：线上的计划推到下一章才算，报告写明", async () => {
+        const {result} = await converted("undo");
+        const old = await oldReadings("undo");
+        const line = old.lines.at(-1)!;
+        // 旧读数只记与开局不同的：第三章末尾还没算这条计划，第四章才加上五文。
+        expect(old.ends[`${line}/3/planned`]!.e4).toBeUndefined();
+        expect((old.ends[`${line}/4/planned`]!.e4 as OldView).fields["panel.存款"]).toBe(105);
+        expect(section(result, "reading").join("\n")).toMatch(/「回溯线上的计划」（计划）：原来从第 4 章.*末尾起，现在从第 3 章.*末尾起/u);
+    });
+
+    test("结束点原来的章删了、计划又提前写成：线上后面的拍照样在线里，报告写明换了结束点", async () => {
+        const {root, result} = await converted("undo");
+        await withWorld(root, (_service, world) => expect(beat(world(), "岔开").fork!.endAt).toBe(beat(world(), "支线第四章").id));
+        expect(section(result, "line-end")).toHaveLength(1);
+    });
 });
 
 describe("分叉（验收 4）", () => {
@@ -524,11 +592,11 @@ describe("分叉（验收 4）", () => {
 
 describe("转换以后还原不了的改动记录（验收 10）", () => {
     /** 旧版收得下的一批计划，接在样本的日志后面。 */
-    async function withPlans(batches: readonly {readonly title: string; readonly ops: readonly unknown[]}[]): Promise<string> {
+    async function withPlans(batches: readonly {readonly title: string; readonly ops: readonly unknown[]; readonly more?: Readonly<Record<string, unknown>>}[]): Promise<string> {
         const root = await placeSample(tmp, "reversed");
         const path = join(logDir(root), "000001.jsonl");
         const last = JSON.parse((await readFile(path, "utf8")).trimEnd().split("\n").at(-1)!) as {version: number};
-        await appendFile(path, batches.map(({title, ops}, index) => `${JSON.stringify({...last, id: `r${String(last.version + index + 1)}`, version: last.version + index + 1, baseVersion: last.version + index, requestId: `batch-${String(index)}`, title, ops, refs: undefined, idMap: undefined})}\n`).join(""));
+        await appendFile(path, batches.map(({title, ops, more}, index) => `${JSON.stringify({...last, id: `r${String(last.version + index + 1)}`, version: last.version + index + 1, baseVersion: last.version + index, requestId: `batch-${String(index)}`, title, ops, refs: undefined, idMap: undefined, ...more})}\n`).join(""));
         return root;
     }
     const create = (id: string, kind: "plan" | "written", text: string, links: readonly unknown[] = []) => ({ref: {kind: "change", id}, kind: "create", after: {id, kind, text, at: {kind: "chapter", chapter: "3", key: Number(id.slice(1))}, told: [], involves: [], lines: [], links, patches: [], status: "active", by: {kind: "author"}}});
@@ -540,6 +608,13 @@ describe("转换以后还原不了的改动记录（验收 10）", () => {
             {title: "太大的一次", ops: [create("c200", "written", "都写成了", Array.from({length: 6}, (_, index) => ({kind: "fulfills", plan: `c${String(index + 101)}`})))]},
         ])},
     ];
+    test("那一次已经在旧版里还原掉了：不再拦，报告里仍列出", async () => {
+        const plans = Array.from({length: 2001}, (_, index) => create(`c${String(index + 101)}`, "plan", `第 ${String(index)} 条`));
+        const root = await withPlans([{title: "太大的一次", ops: plans}, {title: "还原", ops: plans.map(({ref, after}) => ({ref, kind: "delete", before: after})), more: {what: "revert", reverts: ["r7"]}}]);
+        const result = await convertWorld(root);
+        expect(result.state === "converted" && section(result, "not-revertable")).toHaveLength(2);
+    });
+
     for (const item of cases) test(`${item.name}：转换以前先停下来列出它，日志不动；作者接受了才转换，别的改动照样能还原`, async () => {
         const root = await item.place();
         const before = await logBytes(root);
@@ -616,6 +691,25 @@ describe("重复运行与残缺的日志（验收 5）", () => {
         expect(result.state).toBe("converted");
         expect((await stat(path)).size).not.toBe(before);
         expect(await withWorld(root, (service) => [service.status().state, service.status().version])).toEqual(["writable", 1]);
+    });
+
+    test("旧版应用停在前面某一行：换上的段也不与旧段任何一行的末尾一样长", async () => {
+        const ends = (text: string): number[] => [...text].flatMap((character, index) => (character === "\n" ? [index + 1] : []));
+        const plain = await placeSample(tmp, "in-place");
+        await convertWorld(plain);
+        const length = (await logBytes(plain))["000001.jsonl"]!.length;
+        const root = await placeSample(tmp, "in-place");
+        const path = join(logDir(root), "000001.jsonl");
+        const old = await readFile(path, "latin1");
+        // 往第一行里添空格不改变转换结果，正好把倒数第二行的末尾推到换算以后的长度。
+        const before = ends(old).at(-2)!;
+        expect(length).toBeGreaterThan(before);
+        await writeFile(path, old.replace("}\n", `${" ".repeat(length - before)}}\n`), "latin1");
+        const taken = ends(await readFile(path, "latin1"));
+        expect(taken).toContain(length);
+        expect((await convertWorld(root)).state).toBe("converted");
+        expect(taken).not.toContain((await logBytes(root))["000001.jsonl"]!.length);
+        expect(await openState(root)).toBe("writable");
     });
 
     test("以前的备份、作者自己起的相近名字都不动：同一时刻再转换另起一个目录", async () => {
@@ -827,6 +921,25 @@ describe("中途失败（验收 6）", () => {
     }
 });
 
+describe("最后一次改名已经生效、落盘时才报错", () => {
+    test("还原也写不进：世界其实换完了，照转换完成返回，再运行只收尾", async () => {
+        const root = await segmented();
+        let broken = false;
+        const guard = <A extends unknown[]>(run: (...args: A) => Promise<void>) => (...args: A): Promise<void> => (broken ? Promise.reject(new Error("EIO")) : run(...args));
+        const files: ConvertFiles = {...diskFiles, create: guard(diskFiles.create), remove: guard(diskFiles.remove), mkdirp: guard(diskFiles.mkdirp), rename: async (from, to) => {
+            if (broken) throw new Error("EIO");
+            await diskFiles.rename(from, to);
+            if (to !== join(logDir(root), "000001.jsonl")) return;
+            broken = true;
+            throw new Error("EIO");
+        }};
+        const result = await convertWorld(root, {files});
+        expect(result.state === "converted" && result.leftover).toContain("EIO");
+        expect(await openState(root)).toBe("writable");
+        expect(await convertWorld(root)).toEqual({state: "nothing-to-do", recovered: true, log: "current"});
+    });
+});
+
 describe("磁盘只写进一部分却报成功", () => {
     test("写下的每一个文件都读回来核对：不会换上残缺的日志、备份、报告或恢复记录", async () => {
         const short = (at: number) => {
@@ -907,7 +1020,64 @@ describe("转换期间失去了锁", () => {
     });
 });
 
+describe("失锁以后别的转换命令接手", () => {
+    test("写记录的当口被接手：别人写下的记录不被盖掉", async () => {
+        const root = await segmented();
+        const record = join(root, ".nbook", "world", "conversion.json");
+        const files: ConvertFiles = {...diskFiles, create: async (path, bytes) => {
+            await diskFiles.create(path, bytes);
+            if (!path.endsWith("conversion.json.tmp")) return;
+            const lock = join(root, ".nbook", "locks", "world.lock");
+            await rm(lock, {recursive: true});
+            await mkdir(lock);
+            await writeFile(record, "别人的记录");
+        }};
+        expect((await failure(convertWorld(root, {files}))).code).toBe("world-locked");
+        expect(await readFile(record, "utf8")).toBe("别人的记录");
+    });
+});
+
 describe("日志被不守锁的程序动过", () => {
+    /** 换上末段以后磁盘坏了，当场还原也写不进：停在一半，记录与备份都在。 */
+    async function halfway(): Promise<string> {
+        const root = await segmented();
+        let renames = 0;
+        const files: ConvertFiles = {...diskFiles, rename: (from, to) => (to.startsWith(logDir(root)) && (renames += 1) > 1 ? Promise.reject(new Error("EIO")) : diskFiles.rename(from, to))};
+        expect((await failure(convertWorld(root, {files}))).code).toBe("restore-failed");
+        return root;
+    }
+    const backupOf = async (root: string): Promise<string> => join(root, ".nbook", "world", (JSON.parse(await readFile(join(root, ".nbook", "world", "conversion.json"), "utf8")) as {backup: string}).backup);
+
+    const damaged: readonly {readonly name: string; readonly segment: string; readonly lines: number}[] = [
+        {name: "末段清空了", segment: "000016.jsonl", lines: 0},
+        {name: "末段是旧内容但少了几行", segment: "000016.jsonl", lines: 2},
+        {name: "还没换的首段清空了", segment: "000001.jsonl", lines: 0},
+        {name: "还没换的首段少了几行", segment: "000001.jsonl", lines: 3},
+    ];
+    for (const item of damaged) test(`停在一半以后${item.name}：不把剩下的当成完整的日志，记录留着；放回去就能接着收拾`, async () => {
+        const root = await halfway();
+        const path = join(logDir(root), item.segment);
+        const kept = await readFile(path);
+        const old = (await readFile(join(await backupOf(root), item.segment), "utf8")).split("\n").slice(0, item.lines);
+        await writeFile(path, old.map((line) => `${line}\n`).join(""));
+        const bytes = await logBytes(root);
+        const stopped = await failure(convertWorld(root));
+        expect([stopped.code, stopped.message]).toEqual(["restore-failed", expect.stringContaining(item.segment)]);
+        expect(await logBytes(root)).toEqual(bytes);
+        await writeFile(path, kept);
+        const result = await convertWorld(root);
+        expect(result.state === "converted" && result.report.counts.revisions).toBe(21);
+    });
+
+    test("停在一半以后备份坏了：不拿它还原，日志与记录都不动", async () => {
+        const root = await halfway();
+        await appendFile(join(await backupOf(root), "000016.jsonl"), "{}\n");
+        const bytes = await logBytes(root);
+        expect((await failure(convertWorld(root))).code).toBe("restore-failed");
+        expect(await logBytes(root)).toEqual(bytes);
+        expect(await readFile(join(root, ".nbook", "world", "conversion.json"), "utf8")).toContain("000016.jsonl");
+    });
+
     test("换上以前某一段变了：不盖掉它，那一行还在", async () => {
         const root = await segmented();
         let bytes: Awaited<ReturnType<typeof logBytes>> = {};

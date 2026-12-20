@@ -57,6 +57,9 @@ export interface Coverage {
     readonly edge: "start" | "end";
 }
 
+/** 补上的讲述带的话：界面把它显示在讲述那一行，作者认得出不是自己写下的。 */
+const ADDED = "从旧版转换时补上：原来算在这一章，按所在的章补记";
+
 const isNode = (mark: Mark): mark is Mark & {foreshadow: string} => mark.kind === MARK_IDS.node && typeof mark.foreshadow === "string";
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
@@ -319,7 +322,7 @@ export class Projection {
     }
 
     #edgeTelling(old: OldChange, chapter: string, edge: "start" | "end"): Telling {
-        return {id: this.layout.addedTelling(old.id, `${edge} ${chapter}`), source: "note", chapter, edge, anchor: this.layout.requestOf.get(old.id)!};
+        return {id: this.layout.addedTelling(old.id, `${edge} ${chapter}`), source: "note", chapter, edge, quote: ADDED, anchor: this.layout.requestOf.get(old.id)!};
     }
 
     /** 安放在某一章、却没有一条讲在章序里的讲述：照搬会在各章都读不到（输出 10）。 */
@@ -328,7 +331,7 @@ export class Projection {
         if (old.at.kind !== "chapter" || !order.has(old.at.chapter)) return told;
         if (told.some((telling) => (telling.source === "chapter" || telling.source === "outline") && telling.chapter !== undefined && order.has(telling.chapter))) return told;
         const {chapter} = old.at;
-        if (old.kind === "plan") return [...told, {id: this.layout.addedTelling(old.id, `outline ${chapter}`), source: "outline", chapter}];
+        if (old.kind === "plan") return [...told, {id: this.layout.addedTelling(old.id, `outline ${chapter}`), source: "outline", chapter, quote: ADDED}];
         const own = told.findIndex((telling) => (telling.source === "ui" || telling.source === "note") && telling.chapter === undefined);
         if (own >= 0) return told.map((telling, index) => (index === own ? {...telling, chapter, edge: "end" as const} : telling));
         return [...told, this.#edgeTelling(old, chapter, "end")];

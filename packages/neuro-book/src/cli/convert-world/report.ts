@@ -86,7 +86,10 @@ export function buildReport(converted: Converted, log: OldLog, titles: ReadonlyM
     /* 兑现链 */
     section("merged", "计划并进了写成的拍", "新版一拍从设想到写成是同一个对象，没有另外的“计划”。下面的计划并进了兑现它的那一拍，留下写成那条的编号与内容；写成的拍自己有正文讲述时，计划的细纲讲述只带伏笔节点。“没有带过来”的内容只在备份与改动记录里。", true, [...links.merged].sort((a, b) => compareIds(a[0], b[0])).flatMap(([written, plans]) => plans.map((plan) => {
         const {carried, left} = mergedParts(converted, old.change.get(written)!, old.change.get(plan)!, named);
-        return {ids: [plan, written], text: `计划 ${named(plan)} 并进 ${named(written)}${carried.length === 0 ? "" : `；带过来：${carried.join("、")}`}${left.length === 0 ? "" : `；没有带过来：${left.join("、")}`}`};
+        const [from, to] = [plan, written].map((id) => oldLines.start(lineOf(old.change.get(plan)!.at), id)) as [number | null, number | null];
+        // 旧版按计划读，写成以前的几章仍算计划自己的设定变化；并掉以后那几章什么也不算。
+        const gap = from !== null && to !== null && Math.max(from, 0) < to && old.change.get(plan)!.patches.length > 0 ? `；按计划读时，原来从${nth(Math.max(from, 0))}末尾起就算它打算的设定变化，现在到${nth(to)}写成了才算` : "";
+        return {ids: [plan, written], text: `计划 ${named(plan)} 并进 ${named(written)}${gap}${carried.length === 0 ? "" : `；带过来：${carried.join("、")}`}${left.length === 0 ? "" : `；没有带过来：${left.join("、")}`}`};
     })));
     section("replaced", "被取代的计划", "只留下取代它的新计划；旧计划不再出现，改动记录里还看得到。", true, [...links.replaced].sort((a, b) => compareIds(a[0], b[0])).map(([plan, by]) => ({ids: [plan, by], text: `${named(plan)} 由 ${named(by)} 取代`})));
     section("not-merged", "写了“兑现”或“取代”但没有合并的", "", true, changes.flatMap((change) => (change.status !== "active" || !state.change.has(change.id) ? [] : change.links.flatMap((link) => {
@@ -170,7 +173,7 @@ export function buildReport(converted: Converted, log: OldLog, titles: ReadonlyM
 
     /* 补的讲述 */
     const told = (edge: boolean) => [...state.change.values()].flatMap((change) => change.told.flatMap((telling) => (isAdded(telling.id, old) && (telling.edge !== undefined) === edge ? [{ids: [change.id, telling.id], text: `${named(change.id)}：${chapterName(telling.chapter!)}${telling.edge === undefined ? "" : telling.edge === "start" ? "开头" : "末尾"}`}] : [])));
-    section("told-edge", "补上“在某一章写下”的拍", "这些拍原来没有写讲在哪里（多半是在某一章直接改了设定）。补上这一条，读到那一章时才算得上它们。", false, told(true));
+    section("told-edge", "补上“在某一章写下”的拍", "旧版按拍所在的章算，新版按讲到哪里算。这些拍没有写讲在哪里（多半是在某一章直接改了设定），或讲在别处、单靠它读不到。补上这一条，读到那一章时才算得上它们；在应用里这几条写着“从旧版转换时补上”。", false, told(true));
     section("told-outline", "补上安排在哪一章的计划", "这些计划原来只安放在某一章、没有细纲。新版写成“打算在这一章讲”。", false, told(false));
 
     section("not-revertable", "还原不了的改动记录", "这几次改动太大，超过新版一次写入的上限。内容都在，只是不能整次还原；要撤掉其中的东西就逐条改。", true, tooLarge(converted).map(({revision, title, reason}) => ({ids: [revision], text: `${revision}「${title}」：${reason}`})));
@@ -182,6 +185,8 @@ export interface TooLarge {
     readonly revision: string;
     readonly title: string;
     readonly reason: string;
+    /** 它已经被后面的修订还原掉了，或它自己就是一次还原：再要还原它的机会很小，转换前不拦，只在报告里列。 */
+    readonly undone: boolean;
 }
 
 /**
@@ -189,12 +194,16 @@ export interface TooLarge {
  * 还原写下的与这条修订改的是同一批对象的前后两面，大小相当，所以按修订自己量。
  */
 export function tooLarge(converted: Converted): TooLarge[] {
-    return converted.segments.flatMap((segment) => segment.revisions.flatMap((revision) => {
+    const revisions = converted.segments.flatMap((segment) => segment.revisions);
+    // 从最后往前：还原掉的那次还原不算数。
+    const undone = new Set<string>();
+    for (const revision of [...revisions].reverse()) if (!undone.has(revision.id)) for (const id of revision.reverts ?? []) undone.add(id);
+    return revisions.flatMap((revision) => {
         const objects = revision.ops.filter((op) => op.kind !== "chapters").length;
         const bytes = Buffer.byteLength(JSON.stringify({format: 3, ...revision})) + 1;
         const why = [...(objects > MAX_REQUEST_OBJECTS ? [`改了 ${String(objects)} 个对象，上限 ${String(MAX_REQUEST_OBJECTS)}`] : []), ...(bytes > LINE_LIMIT ? [`有 ${String(bytes)} 字节，上限 ${String(LINE_LIMIT)}`] : [])];
-        return why.length === 0 ? [] : [{revision: revision.id, title: short(revision.title), reason: why.join("；")}];
-    }));
+        return why.length === 0 ? [] : [{revision: revision.id, title: short(revision.title), reason: why.join("；"), undone: undone.has(revision.id) || revision.reverts !== undefined}];
+    });
 }
 
 /** 建得出来的世界线，父线在子线之前。 */
