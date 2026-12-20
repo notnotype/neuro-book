@@ -56,6 +56,7 @@ import {
 } from "../../../core/beats/tellings";
 import type {PerspectiveLink} from "../../../core/beats/types";
 import {ENTRY_TYPES} from "../../../shared/declarations";
+import {arrangeDirectionFor, arrangeSideFits, NARROW_WIDTH, SIDE_WIDTH} from "../../beats/arrange-defaults";
 import {useRealBeatEditHost} from "../../beats/beat-edit-host";
 import {ORIGIN_LABEL, type PlotBeatsSharedStore, type UndoStep} from "../../beats/shared-store";
 import {
@@ -131,6 +132,7 @@ const props = withDefaults(
         initialShowPovLine?: boolean;
         initialThreadTag?: string | null;
         initialSelected?: string | null;
+        /** 侧栏开着还是收着；null 是作者还没动过，按可用宽度定（`arrangeSideFits`）。 */
         initialSideOpen?: boolean | null;
         initialChapter?: string | null;
         initialLegend?: boolean;
@@ -161,6 +163,8 @@ const props = withDefaults(
 const emit = defineEmits<{
     (event: "update:direction", dir: DirChoice): void;
     (event: "update:layout", layout: ArrangeLayout): void;
+    /** 侧栏被打开或收起（不含挂载时按宽度定的那一次），宿主存下来，下次挂载经 `initialSideOpen` 交回。 */
+    (event: "update:side-open", open: boolean): void;
     (event: "open-causal-net", beatId: string | null): void;
 }>();
 
@@ -228,6 +232,7 @@ function timeOf(I: BeatIndex, b: Beat): string | null {
 // ---------------------------------------------------------------------------
 
 const rootRef = ref<HTMLElement | null>(null);
+const splitRef = ref<InstanceType<typeof Splitter> | null>(null);
 const canvasRef = ref<HTMLElement | null>(null);
 const scrollRef = ref<HTMLElement | null>(null);
 const hLanesRef = ref<InstanceType<typeof StoryBeatArrangeHLanes> | null>(null);
@@ -235,6 +240,9 @@ const sideRef = ref<InstanceType<typeof StoryBeatArrangeSide> | null>(null);
 const ghostRef = ref<HTMLElement | null>(null);
 
 const rootW = ref(1280);
+/** 顶栏以下的整块地方，画布与侧栏都算在内；侧栏开合不改变它。 */
+const areaW = ref(1280);
+const areaH = ref(800);
 const canvasW = ref(1000);
 const canvasH = ref(800);
 const viewW = ref(1000);
@@ -243,7 +251,8 @@ const scrollX = ref(0);
 const scrollY = ref(0);
 
 const dirChoice = ref<DirChoice>(props.initialDirection);
-const dir = computed<ArrangeDir>(() => (dirChoice.value === "auto" ? (canvasW.value >= canvasH.value ? "horizontal" : "vertical") : dirChoice.value));
+// 自动方向看整块地方、不看画布：按画布算的话，打开侧栏画布变窄（窄版是变矮），方向会自己跳。
+const dir = computed<ArrangeDir>(() => (dirChoice.value === "auto" ? arrangeDirectionFor(areaW.value, areaH.value) : dirChoice.value));
 const directionOptions: SegmentedControlOption[] = [
     {value: "auto", label: "自动"},
     {value: "horizontal", label: "横向"},
@@ -293,14 +302,25 @@ function togglePinPov(povId: string) {
     pinnedPovId.value = pinnedPovId.value === povId ? null : povId;
 }
 
-const narrow = computed(() => rootW.value < 760);
+const narrow = computed(() => rootW.value < NARROW_WIDTH);
 const ultraNarrow = computed(() => rootW.value > 0 && rootW.value < 380);
 const narrowTopbar = computed(() => rootW.value < 1080);
-const sideOpen = ref<boolean>(props.initialSideOpen ?? true);
+/** 作者的选择，盖过 `sideFits`；null 是还没动过。 */
+const sideChoice = ref<boolean | null>(props.initialSideOpen);
+/** 缺省开不开，挂载时量到尺寸定一次：开着编排时窗口或旁边的栏变宽变窄，侧栏不自己开合。 */
+const sideFits = ref(true);
+const sideOpen = computed<boolean>({
+    get: () => sideChoice.value ?? sideFits.value,
+    set: (open) => {
+        if (open === sideOpen.value) return;
+        sideChoice.value = open;
+        emit("update:side-open", open);
+    },
+});
 const splitMotion = ref(false);
 const panels = computed<SplitterPanelConfig[]>(() => [
     {id: "canvas", label: "章节", sizing: "weight", minSizePx: narrow.value ? 200 : 320, defaultSizePx: 1000},
-    {id: "side", label: "编排侧栏", sizing: "fixed", minSizePx: 236, maxSizePx: 440, defaultSizePx: 300, collapse: {collapsed: !sideOpen.value, collapsedSize: 0}},
+    {id: "side", label: "编排侧栏", sizing: "fixed", minSizePx: 236, maxSizePx: 440, defaultSizePx: SIDE_WIDTH, collapse: {collapsed: !sideOpen.value, collapsedSize: 0}},
 ]);
 function onSplitEnd(collapsed: Readonly<Record<string, boolean>> | undefined) {
     if (collapsed && "side" in collapsed) sideOpen.value = !collapsed.side;
@@ -3372,6 +3392,11 @@ function measureLayout() {
     const canvas = canvasRef.value;
     const sc = scrollRef.value;
     if (root && root.clientWidth > 0) rootW.value = root.clientWidth;
+    const area = splitRef.value?.$el as HTMLElement | undefined;
+    if (area && area.clientWidth > 0 && area.clientHeight > 0) {
+        areaW.value = area.clientWidth;
+        areaH.value = area.clientHeight;
+    }
     if (canvas && canvas.clientWidth > 0 && canvas.clientHeight > 0) {
         canvasW.value = canvas.clientWidth;
         canvasH.value = canvas.clientHeight;
@@ -3427,7 +3452,7 @@ onMounted(() => {
     const canvas = canvasRef.value;
     const sc = scrollRef.value;
     measureLayout();
-    if (props.initialSideOpen === null && rootW.value < 760) sideOpen.value = false;
+    sideFits.value = arrangeSideFits(areaW.value, areaH.value);
     resizeObserver = new ResizeObserver(measureLayout);
     if (root) resizeObserver.observe(root);
     if (canvas) resizeObserver.observe(canvas);
@@ -3855,6 +3880,7 @@ function onChapterHeadClick(chapterId: string) {
 
         <!-- 主区：横向 Splitter（窄屏退化为上下 Splitter） -->
         <Splitter
+            ref="splitRef"
             class="sba-split"
             :direction="narrow ? 'vertical' : 'horizontal'"
             :panels="panels"
@@ -4790,6 +4816,10 @@ function onChapterHeadClick(chapterId: string) {
 }
 .sba:focus {
     outline: none;
+}
+/* 挂载时才量得到宽度、定下侧栏开不开；那一次直接就位，不播收起的过渡。 */
+.sba[data-ba-ready="false"] {
+    --nb-layout-motion-move: 0ms;
 }
 
 /* ---- 顶栏三组（承袭旧版 .sa-head） ---- */

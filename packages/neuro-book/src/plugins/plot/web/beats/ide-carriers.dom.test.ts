@@ -214,6 +214,18 @@ describe("F-1 准全屏剧情大画布浮层（PlotCanvasOverlay）", () => {
         modeRadios[1]!.click();
         await waitUntil("浮层切换到章节编排", () => document.querySelector("[data-plot-canvas-stage='arrange'] [data-story-beat-arrange]") !== null, {timeoutMs: 12_000});
 
+        // 收起章节编排的侧栏，切去因果网再回来：仍然收着，不回到缺省
+        const sideToggle = () => document.querySelector<HTMLElement>("[data-plot-canvas-stage='arrange'] [data-ba-region='head'] [data-ba-side-toggle]");
+        expect(sideToggle()!.getAttribute("aria-pressed")).toBe("true");
+        sideToggle()!.click();
+        await nextTick();
+        expect(sideToggle()!.getAttribute("aria-pressed")).toBe("false");
+        modeRadios[0]!.click();
+        await waitUntil("切回因果网", () => document.querySelector("[data-plot-canvas-stage='causal-net'] [data-beat-net]") !== null, {timeoutMs: 12_000});
+        modeRadios[1]!.click();
+        await waitUntil("再切到章节编排", () => sideToggle() !== null, {timeoutMs: 12_000});
+        expect(sideToggle()!.getAttribute("aria-pressed")).toBe("false");
+
         // 切到「双视图对照」：两侧同时挂真实因果网与章节编排
         modeRadios[2]!.click();
         await waitUntil(

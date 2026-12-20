@@ -96,7 +96,7 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         cleanups.push(() => store.dispose());
         expect(store.arrangeOpen.value).toBe(false);
 
-        const state = reactive<ChapterArrangePageState>({direction: "horizontal", layout: "single"});
+        const state = reactive<ChapterArrangePageState>({direction: "horizontal", layout: "single", sideOpen: null});
         const wrapper = mount(ChapterArrangePage, {
             props: {reads, beatsStore: store, state},
             global: {provide: provideText(port)},
@@ -209,7 +209,7 @@ describe("章节编排界面（plot.chapter-arrange & plot.beat-editor）", () =
         cleanups.push(() => store.dispose());
 
         const openedCausalNet: Array<string | null> = [];
-        const state = reactive<ChapterArrangePageState>({direction: "horizontal", layout: "single"});
+        const state = reactive<ChapterArrangePageState>({direction: "horizontal", layout: "single", sideOpen: null});
         const wrapper = mount(ChapterArrangePage, {
             props: {
                 reads,

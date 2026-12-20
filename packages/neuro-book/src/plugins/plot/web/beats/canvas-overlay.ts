@@ -35,6 +35,8 @@ export interface PlotCanvasOverlayController {
     readonly netDirection: ShallowRef<"auto" | "horizontal" | "vertical">;
     readonly arrangeDirection: ShallowRef<"auto" | "horizontal" | "vertical">;
     readonly arrangeLayout: ShallowRef<"single" | "lanes">;
+    /** 只看章节编排时的侧栏开合；null 是作者还没动过。双视图对照里总是先收着，不读也不写它。 */
+    readonly arrangeSideOpen: ShallowRef<boolean | null>;
 
     openOverlay(options?: OpenPlotCanvasOptions): void;
     closeOverlay(options?: ClosePlotCanvasOptions): void;
@@ -63,6 +65,7 @@ export function createPlotCanvasOverlayController(options: {
     const netDirection = shallowRef<"auto" | "horizontal" | "vertical">("auto");
     const arrangeDirection = shallowRef<"auto" | "horizontal" | "vertical">("auto");
     const arrangeLayout = shallowRef<"single" | "lanes">("single");
+    const arrangeSideOpen = shallowRef<boolean | null>(null);
     let savedFocus: FocusableTarget | null = null;
 
     function captureActiveElement(explicit?: FocusableTarget | null): void {
@@ -128,6 +131,7 @@ export function createPlotCanvasOverlayController(options: {
         netDirection,
         arrangeDirection,
         arrangeLayout,
+        arrangeSideOpen,
         openOverlay,
         closeOverlay,
         toggleOverlay,

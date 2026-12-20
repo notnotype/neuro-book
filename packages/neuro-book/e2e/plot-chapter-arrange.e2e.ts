@@ -18,8 +18,7 @@ import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 test.describe.configure({mode: "serial"});
-// 横排要画布宽于高：编辑区放得下编排侧栏时它缺省开着，1600 宽时画布只剩五百来像素，会自动换成竖排。
-test.use({viewport: {width: 1920, height: 900}});
+test.use({viewport: {width: 1600, height: 900}});
 
 let tmp = "";
 let server: ProductServer;
@@ -197,4 +196,48 @@ test("星瑕样本完整章节编排流程：未讲拍讲进章、编辑一拍�
     await expect(page.locator("[data-ba-chapter-head]", {hasText: "临时插章"})).toBeVisible();
     await expect(page.locator(`[data-ba-beat="${firstPoolBeatId}"]`).first()).toContainText("编排校对");
     await expect(page.locator("[data-ba-pov-sec]")).toContainText("星瑾视角");
+});
+
+test("第一次打开：1600 宽时横排、侧栏收着，点开侧栏方向不变；作者的选择切走再回来还在；1920 宽时侧栏开着", async ({page}) => {
+    const root = arrangeRoot(page);
+    const toggle = page.locator('[data-ba-region="head"] [data-ba-side-toggle]');
+    const direction = async (name: "自动" | "纵向") => {
+        await page.locator("[data-ba-view-btn]").click();
+        await page.locator("[data-ba-view-popover] [data-ba-dir-choice]").getByRole("radio", {name}).click();
+        await page.keyboard.press("Escape");
+        await expect(page.locator("[data-ba-view-popover]")).toBeHidden();
+    };
+    const expectLook = async (dir: "horizontal" | "vertical", side: boolean) => {
+        await expect(root).toHaveAttribute("data-ba-ready", "true", {timeout: 15_000});
+        await expect(toggle).toHaveAttribute("aria-pressed", String(side));
+        await expect(page.locator("[data-ba-pool]")).toBeVisible({visible: side});
+        await expect(root).toHaveAttribute("data-ba-dir", dir);
+    };
+    await openChapterArrange(page);
+    await expectLook("horizontal", false);
+
+    // 点开侧栏后画布比高还窄，方向仍按整块地方判
+    await toggle.click();
+    await expectLook("horizontal", true);
+    await expect.poll(() => page.locator("[data-ba-canvas]").evaluate((el) => el.clientWidth < el.clientHeight)).toBe(true);
+    await expect(root).toHaveAttribute("data-ba-dir", "horizontal");
+
+    // 页面标签切走就卸载：作者打开过的侧栏、选过的方向在切回来时还在
+    await direction("纵向");
+    await expectLook("vertical", true);
+    await sidebarNav(page).getByRole("button", {name: "因果网", exact: true}).click();
+    await expect(root).toHaveCount(0);
+    await sidebarNav(page).getByRole("button", {name: "章节编排", exact: true}).click();
+    await expectLook("vertical", true);
+    await toggle.click();
+    await expectLook("vertical", false);
+    await direction("自动");
+    await expectLook("horizontal", false);
+
+    // 刷新回到缺省；宽窗口里剩给画布的地方够宽，侧栏开着
+    await page.setViewportSize({width: 1920, height: 900});
+    await page.reload();
+    await expectLook("horizontal", true);
+    await toggle.click();
+    await expectLook("horizontal", false);
 });
