@@ -224,6 +224,62 @@ export interface AgentRuntimeService {
 
 export const agentKey: ServiceKey<AgentService> = defineServiceKey<AgentService>("nbook.agent/agent");
 
+export interface ExternalProject {
+    readonly id: string;
+    readonly name: string;
+    readonly path: string;
+}
+
+/** 一个开放给外部的工具；`parameters` 是校验用的那一份（没有作品时带书的工具的 `project` 必填）。 */
+export interface ExternalToolItem {
+    readonly id: string;
+    readonly name: string;
+    readonly plugin: string;
+    readonly description: string;
+    readonly parameters: Readonly<Record<string, unknown>>;
+    readonly returns?: Readonly<Record<string, unknown>>;
+    readonly effect: "read" | "write" | "exec" | "varies";
+    readonly group?: string;
+    readonly book: boolean;
+}
+
+/** 外部 Agent 开工要知道的：作品、规则文件与两份指引（docs/specs/agent/external.md 输出 14）。 */
+export interface ExternalGuide {
+    readonly project: ExternalProject | null;
+    readonly rules: ReadonlyArray<{readonly address: string; readonly path: string | null; readonly exists: boolean; readonly text?: string}>;
+    readonly guide: {readonly work: string; readonly writing: string};
+}
+
+/** 一次外部调用的结果。`status` 为 `error` 时 `code` 是工具、审批或调用合同的失败码。 */
+export interface ExternalCallResult {
+    readonly status: "ok" | "error";
+    readonly code?: string;
+    readonly text: string;
+    readonly truncated?: true;
+    /** 结果太长时全文的地址（`sessions://…`）。 */
+    readonly artifact?: string;
+    readonly images?: ReadonlyArray<{readonly data: string; readonly mime: string}>;
+}
+
+/**
+ * 外部 Agent 的调用（docs/specs/agent/external.md），给同进程的入口用（MCP 服务端）：与远程合同 `nbook.agent/external` 同一份实现、
+ * 同一套会话、审批与并发规则；多出来的是远程合同带不了的图片与“在等用户批准”的回告。
+ *
+ * 入口只负责说清是哪个客户端、哪本作品，不碰会话：以后 NeuroBook 启动的外部 Agent 把调用写进它自己的对话时，换的是这里的会话，
+ * 入口不用改。
+ */
+export interface ExternalAgentService {
+    /** 按 id、短名或目录找已登记的作品。 */
+    project(reference: string): Promise<ExternalProject | null>;
+    /** 能调的工具；`project` 是作品 id，没有作品时为 null。 */
+    tools(project: string | null): Promise<readonly ExternalToolItem[]>;
+    guide(project: ExternalProject | null, signal: AbortSignal): Promise<ExternalGuide>;
+    /** 在（客户端名、作品）的外部会话里调一次工具，会话没有就建。每次都是新的调用，没有重发。`onWaiting`：开始等用户批准。 */
+    call(input: {readonly client: string; readonly project: string | null; readonly tool: string; readonly args: Readonly<Record<string, unknown>>}, options: {readonly signal: AbortSignal; readonly onWaiting?: () => void}): Promise<ExternalCallResult>;
+}
+
+export const externalAgentKey: ServiceKey<ExternalAgentService> = defineServiceKey<ExternalAgentService>("nbook.agent/external-agent");
+
 /**
  * 有归属的会话的归属插件（agent/conversation.md 输出 53）：贡献点 `agent.sessionOwners`，只收浏览器入口的贡献，贡献 id 以贡献方插件 id
  * 开头，每个插件至多一条（第二条 `nbook.agent` 不接、记诊断）。声明是空对象，实现是 `SessionOwnerProvider`：消息视图的 bot 一页列它的

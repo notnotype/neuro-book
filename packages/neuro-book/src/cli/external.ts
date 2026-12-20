@@ -155,8 +155,8 @@ function businessFailure(code: string, context: {readonly reference?: string | n
             return new CliFailure(code, {zh: "外部会话的记录不完整，实例没能补好；请用户看一下 NeuroBook 的诊断", en: "The record of the external session is incomplete and could not be repaired; ask the user to check the NeuroBook diagnostics"}, 1);
         case "agent-stopping":
             return new CliFailure("agent-unavailable", {zh: "实例的 Agent 服务正在停止；稍后重试", en: "The Agent service of the instance is stopping; retry later"}, 1);
-        case "missing-key":
-            return new CliFailure("usage", {zh: "建立外部会话需要作品或工作目录", en: "An external session requires a project or a working directory"}, 2);
+        case "invalid-client":
+            return new CliFailure("usage", {zh: "客户端名要有看得见的字符，至多 64 个，不能带控制字符；改 --client 或 NBOOK_CLIENT", en: "The client name needs visible characters, at most 64, without control characters; change --client or NBOOK_CLIENT"}, 2);
         case "external-disabled":
             return new CliFailure(code, {zh: "用户在 NeuroBook 设置里关闭了“允许外部 Agent 调用”；请用户在设置的权限分组里打开，不要绕开", en: "The user turned off external Agent access in the NeuroBook settings; ask the user to allow it, do not work around it"}, 1);
         case "not-external-tool":

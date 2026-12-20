@@ -22,7 +22,7 @@ import type {ProjectsService} from "nbook/shared/projects";
 import {descriptor} from "../../plugin";
 import {EXTERNAL_PROFILE} from "../../shared/contracts";
 import type {AgentRuntimeService} from "../../shared/contracts";
-import {EXTERNAL_SESSION_PREFIX, SESSION_ID_PATTERN} from "../../shared/external";
+import {CLIENT_NAME_PATTERN, EXTERNAL_SESSION_PREFIX, SESSION_ID_PATTERN} from "../../shared/external";
 import type {AgentTools} from "../tools";
 
 /** `session-busy` 时重读会话头的退避（毫秒）；5 次后仍忙就原样交回。 */
@@ -38,7 +38,7 @@ export type HeaderResult = {readonly ok: true; readonly header: SessionHeader} |
 
 export type OpenResult =
     | {readonly ok: true; readonly session: string; readonly project: ProjectInfo | null; readonly created: boolean}
-    | {readonly ok: false; readonly code: "not-external-session" | "project-not-found" | "missing-key" | "session-busy" | "session-incomplete" | "agent-stopping"; readonly detail?: unknown};
+    | {readonly ok: false; readonly code: "not-external-session" | "invalid-client" | "project-not-found" | "session-busy" | "session-incomplete" | "agent-stopping"; readonly detail?: unknown};
 
 export interface OpenInput {
     readonly client: {readonly name: string; readonly version?: string};
@@ -80,7 +80,7 @@ export function isExternalSessionId(session: string): boolean {
 const stopping = (error: unknown): boolean => typeof error === "object" && error !== null && (error as {code?: unknown}).code === "unavailable";
 
 /** 键 → 会话 id：JSON 数组编码，`a|b`+`c` 与 `a`+`b|c` 不会撞。 */
-export function externalSessionId(client: string, kind: "project" | "cwd", key: string): string {
+export function externalSessionId(client: string, kind: "project" | "cwd" | "unbound", key: string): string {
     const digest = createHash("sha256").update(JSON.stringify([client, kind, key])).digest("hex").slice(0, 16);
     return `${EXTERNAL_SESSION_PREFIX}${digest}`;
 }
@@ -100,6 +100,8 @@ export class ExternalSessions {
     readonly #entries = new Map<string, Entry>();
     /** 进行中的 `open`，按会话 id 单飞。 */
     readonly #opening = new Map<string, Promise<OpenResult>>();
+    /** 会话 id 是哈希，查不回客户端名：审批卡要显示它，所以记下每个会话是谁开的。 */
+    readonly #clients = new Map<string, string>();
 
     constructor(private readonly options: ExternalSessionsOptions) {}
 
@@ -178,7 +180,20 @@ export class ExternalSessions {
         return found === null ? null : {id: found.id, name: found.name, path: found.path};
     }
 
+    /** 这个会话是哪个客户端的；本次运行里没有 `open` 过（拿着旧句柄直接调用）时为 null。 */
+    clientOf(session: string): string | null {
+        return this.#clients.get(session) ?? null;
+    }
+
     async open(input: OpenInput): Promise<OpenResult> {
+        if (!CLIENT_NAME_PATTERN.test(input.client.name)) return {ok: false, code: "invalid-client"};
+        const opened = await this.#open(input);
+        // 拿着句柄来的只补空缺：会话是按别的名字建的时候，不让后来的改掉它。
+        if (opened.ok && (input.session === null || !this.#clients.has(opened.session))) this.#clients.set(opened.session, input.client.name);
+        return opened;
+    }
+
+    async #open(input: OpenInput): Promise<OpenResult> {
         if (input.session !== null) {
             const header = await this.#guard(() => this.externalHeader(input.session!));
             if (!header.ok) return header;
@@ -194,12 +209,12 @@ export class ExternalSessions {
         } else if (input.cwd !== null) {
             id = externalSessionId(input.client.name, "cwd", await normalizedCwd(input.cwd));
         } else {
-            return {ok: false, code: "missing-key"};
+            id = externalSessionId(input.client.name, "unbound", "");
         }
         const running = this.#opening.get(id);
         // 合进别人正在开的会话：会话是那一次建的，这一次只算复用。
         if (running !== undefined) return running.then((result) => result.ok ? {...result, created: false} : result);
-        const started = this.#ensure(id, project).finally(() => {
+        const started = this.#ensure(id, project, input.client.name).finally(() => {
             if (this.#opening.get(id) === started) this.#opening.delete(id);
         });
         this.#opening.set(id, started);
@@ -215,9 +230,9 @@ export class ExternalSessions {
         }
     }
 
-    async #ensure(id: string, project: ProjectInfo | null): Promise<OpenResult> {
+    async #ensure(id: string, project: ProjectInfo | null, client: string): Promise<OpenResult> {
         for (let attempt = 0; ; attempt += 1) {
-            const created = await this.#guard(() => this.options.service.create({profile: EXTERNAL_PROFILE, id, owner: {plugin: descriptor.id, id}, ...(project === null ? {} : {project: project.id})}));
+            const created = await this.#guard(() => this.options.service.create({profile: EXTERNAL_PROFILE, id, initial: {client}, owner: {plugin: descriptor.id, id}, ...(project === null ? {} : {project: project.id})}));
             if (created.ok) return {ok: true, session: id, project, created: true};
             if (created.code === "agent-stopping") return {ok: false, code: "agent-stopping"};
             if (created.code === "session-exists") return this.#reuse(id, project);

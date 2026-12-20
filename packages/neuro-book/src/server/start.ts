@@ -30,7 +30,7 @@ import type {PluginsPreparation} from "nbook/plugin-platform/backend/startup";
 import {productPlugins} from "nbook/manifest";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import type {PluginDescriptor} from "nbook/manifest";
-import {clockKey, runningWorkKey, serverRestartKey, startupEnvKey, stateRootKey, userDirectoriesKey} from "nbook/shared/host";
+import {clockKey, runningWorkKey, serverRestartKey, serverStoppingKey, startupEnvKey, stateRootKey, userDirectoriesKey} from "nbook/shared/host";
 import type {ServerRestart} from "nbook/shared/host";
 import {projectsKey} from "nbook/shared/projects";
 import {pluginVersionSatisfies} from "nbook/plugin-platform/shared/versions";
@@ -43,6 +43,8 @@ import type {MigratedStateRoot} from "./state-migrations/token";
 import {createPluginCatalogsRoute, createPluginFilesRoute} from "./plugin-files";
 import {createRunningWork, createRunningWorkRoute, mergeRunningWork} from "./running-work";
 import type {RunningWorkRegistry} from "./running-work";
+import {createStoppingNotices} from "./stopping";
+import type {StoppingNotices} from "./stopping";
 import {takeRestartMarker, writeRestartMarker} from "./restart-marker";
 import {startupEnv} from "./startup-env";
 import {resolveUserDirectories} from "./user-directories";
@@ -157,6 +159,8 @@ export function startServer(options: StartServerOptions): RunningServer {
     // 在跑的工作的登记表要写诊断，诊断存储由 nb-host 建好后才经宿主接口与宿主能力的上下文交来（两处是同一个存储，先到的那处建）。
     let runningWork: RunningWorkRegistry | null = null;
     const runningWorkOf = (store: DiagnosticsStore): RunningWorkRegistry => (runningWork ??= createRunningWork((record) => void store.record(record)));
+    let stoppingNotices: StoppingNotices | null = null;
+    const stoppingNoticesOf = (store: DiagnosticsStore): StoppingNotices => (stoppingNotices ??= createStoppingNotices((record) => void store.record(record)));
 
     // 本次启动的身份与上一个进程交来的重启标记（docs/specs/runtime/server-host.md）。认领已经成功才读，读完即删；没有 `--restarted`
     // 时标记也读也删（上一次重启没接上留下的陈旧标记不能留给下一次），但不交出 `restartedFrom`。
@@ -208,6 +212,7 @@ export function startServer(options: StartServerOptions): RunningServer {
         },
         stopping: () => {
             projects?.stopAdmission();
+            stoppingNotices?.notify();
         },
         problems: () => projects?.shutdownProblems() ?? [],
     });
@@ -275,6 +280,7 @@ export function startServer(options: StartServerOptions): RunningServer {
             {id: "host.user-directories", key: userDirectoriesKey, create: () => userDirectories},
             {id: "host.clock", key: clockKey, create: () => systemClock},
             {id: "host.running-work", key: runningWorkKey, create: () => runningWorkOf(context.store).provision},
+            {id: "host.server-stopping", key: serverStoppingKey, create: () => stoppingNoticesOf(context.store).provision},
             {id: "host.server-restart", key: serverRestartKey, create: () => serverRestartOf(context.store)},
             {
                 id: "host.plugin-inventory",

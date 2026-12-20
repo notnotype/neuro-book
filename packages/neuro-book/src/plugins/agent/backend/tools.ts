@@ -222,7 +222,7 @@ export class AgentTools {
      * 声明了 `external` 的工具（不判开放判据：判据见 `externalProblem`，调用方据此区分“没标记”与“标了但不满足”）。顺序同声明的列出顺序。
      */
     externalTools(): readonly ExternalTool[] {
-        return this.#resolved().entries.flatMap(({descriptor}) => descriptor.declaration.external === true
+        return this.#resolved().entries.flatMap(({descriptor}) => descriptor.declaration.external !== undefined
             ? [{id: descriptor.id, plugin: descriptor.plugin, declaration: descriptor.declaration, names: toolNames(descriptor.id, descriptor.declaration)}]
             : []);
     }

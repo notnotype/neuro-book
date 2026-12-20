@@ -27,7 +27,8 @@ import type {Interactions} from "./interaction.js";
 import {backoffDelay, EMPTY_REPLY_RETRIES, isEmptyReply, NO_RETRY, nextTimeouts, retryDelay, retryProgress} from "./retry.js";
 import {readyEntries, takeInputDrafts, type SettleRequest} from "./settle.js";
 import {emptyTurnDraft, hasWake, opensEmptyTurn} from "./wake.js";
-import {ABORT_GRACE_MS, runTools, toolInfo, type ToolBox} from "./tools.js";
+import {toolInfo} from "./tool-call.js";
+import {ABORT_GRACE_MS, runTools, type ToolBox} from "./tools.js";
 import {ctrl, interrupting, RunStoppedError} from "./writes.js";
 
 export interface RunHost {

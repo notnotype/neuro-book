@@ -33,7 +33,8 @@ import {branchPointsOf, pathEventsAfter, rewindCommand, rewindTargets, siblingsO
 import {RunControl} from "../run/control.js";
 import {recoveryDrafts} from "../run/recover.js";
 import {runResultOf} from "../run/results.js";
-import {ToolBox, toolInfo} from "../run/tools.js";
+import {toolInfo} from "../run/tool-call.js";
+import {ToolBox} from "../run/tools.js";
 import {canonicalJson} from "../log/json.js";
 import {isSessionOwner} from "../log/validate.js";
 import {deepFreeze} from "../state/freeze.js";

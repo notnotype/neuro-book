@@ -96,7 +96,7 @@ function progressOf(path: readonly LogEvent[], runId: string): {startedAt?: numb
 /** 审批请求里的长字符串（`write` 的整份正文）截到这么多字：停靠区的预览另经 `approvalPreview` 取，这里只要看得出是什么。 */
 const REQUEST_STRING_CHARS = 2_000;
 
-function trimRequest(value: JsonValue): JsonValue {
+export function trimRequest(value: JsonValue): JsonValue {
     if (typeof value === "string") return [...value].length <= REQUEST_STRING_CHARS ? value : `${[...value].slice(0, REQUEST_STRING_CHARS).join("")}…（已截断，共 ${String([...value].length)} 字）`;
     if (Array.isArray(value)) return value.map(trimRequest);
     if (value !== null && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, trimRequest(item)]));

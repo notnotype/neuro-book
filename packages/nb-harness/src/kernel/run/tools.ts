@@ -13,7 +13,7 @@
 
 import {createHash} from "node:crypto";
 import {jsonProblem as logValueProblem, providerNameProblem, providerToolName, TOOL_NAME_LIMIT, toolIdProblem} from "../api/index.js";
-import type {ApprovalCtx, ApproveHook, InvokeOptions, JsonValue, KernelEvents, EventData, ModelCaller, NestedOutcome, ReplyEvent, Resources, ToolCall, ToolContext, ToolDeclaration, ToolImplementation, ToolInfo, ToolImage, ToolResult, ToolSessionContext, ToolStatus, SessionEnv, ToolApproval} from "../api/index.js";
+import type {ApprovalCtx, ApproveHook, InvokeOptions, JsonValue, KernelEvents, EventData, ModelCaller, NestedOutcome, ReplyEvent, Resources, ToolCall, ToolContext, ToolDeclaration, ToolImplementation, ToolImage, ToolResult, ToolSessionContext, ToolStatus, SessionEnv, ToolApproval} from "../api/index.js";
 import type {EventDraft, SessionCore} from "../dispatch/core.js";
 import {HANDLER_TIMEOUT_MS} from "../dispatch/reactions.js";
 import {canonicalJson} from "../log/json.js";
@@ -21,7 +21,7 @@ import {hostReader, interceptCtx, type ViewEnvironment} from "../extension/ctx.j
 import {deepFreeze} from "../state/freeze.js";
 import {chainLayers, failureDrafts, runChain, type ChainFailure} from "./chain.js";
 import type {Interactions} from "./interaction.js";
-import {argumentProblems, effectOf, normalizeResult} from "./tool-call.js";
+import {argumentProblems, effectOf, normalizeResult, toolInfo} from "./tool-call.js";
 import {ctrl, interrupting, RunStoppedError} from "./writes.js";
 
 /** 中止之后等进行中的工具完成的时间（runtime.md 输出 25）。 */
@@ -30,11 +30,6 @@ export const ABORT_GRACE_MS = 2_000;
 export const YIELD_TOOL = "yield";
 
 type ToolResultData = EventData<KernelEvents["toolResult"]>;
-
-export function toolInfo(declaration: ToolDeclaration): ToolInfo {
-    const {strict: _strict, customFormat: _customFormat, ...info} = declaration;
-    return info;
-}
 
 /** 生效工具集与工具实现：每个会话一个。 */
 export class ToolBox {

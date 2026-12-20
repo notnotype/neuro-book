@@ -900,6 +900,9 @@ describe("nbook project（真实进程，cli.md 输出 23）", () => {
     /** 起一个真实的服务端，交回状态根与停止它的办法；`cwd` 是命令行的工作目录（相对路径按它解析）。 */
     async function instance() {
         const root = nextRoot();
+        await mkdir(root, {recursive: true});
+        // 这里看的是命令行，写入不出审批卡；审批见下面“等批准时停止”与 plugins/agent/external-approvals.test.ts。
+        await writeFile(join(root, "settings.json"), JSON.stringify({"nbook.agent/externalApprovalMode": "allow-writes"}));
         const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
         await server.result;
         return {
@@ -913,6 +916,22 @@ describe("nbook project（真实进程，cli.md 输出 23）", () => {
 
     const projectJson = (root: string, args: readonly string[], cwd?: string) => json(["project", ...args, "--state-root", root], {}, cwd === undefined ? {} : {cwd});
     const detailsOf = (result: Record<string, unknown>) => result.details as Record<string, unknown>;
+
+    it("等批准时停止服务端：命令行先提示在等用户批准，停止后当场得到失败；服务端正常退出，不等满排空的上限", async () => {
+        const root = nextRoot();
+        const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
+        await server.result;
+        const work = join(tmp, `approval-cwd-${String(sequence)}`);
+        await mkdir(work, {recursive: true});
+        const creating = run(["project", "create", "雾港", "--state-root", root, "--json"], {}, {cwd: work});
+        await waitUntil("命令行提示在等批准", () => creating.stderr().includes("等用户批准"), {timeoutMs: 30_000});
+        server.signal("SIGINT");
+        // 排空满 20 秒还有请求在途时停止算失败、退出码不是 0。
+        expect(await server.exit).toBe(0);
+        expect(await creating.exit).toBe(1);
+        expect(await creating.result).toMatchObject({ok: false, code: "agent-unavailable"});
+        expect(await readdir(work)).toEqual([]);
+    }, 90_000);
 
     it("没有实例：码 no-instance、以 1 退出，不建状态根", async () => {
         const root = nextRoot();
@@ -982,6 +1001,9 @@ describe("nbook project（真实进程，cli.md 输出 23）", () => {
 describe("nbook project check（真实进程，cli.md 输出 23，projects.md 输出 27 到 29）", () => {
     async function instance() {
         const root = nextRoot();
+        await mkdir(root, {recursive: true});
+        // 这里看的是命令行，写入不出审批卡；审批见下面“等批准时停止”与 plugins/agent/external-approvals.test.ts。
+        await writeFile(join(root, "settings.json"), JSON.stringify({"nbook.agent/externalApprovalMode": "allow-writes"}));
         const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
         await server.result;
         return {

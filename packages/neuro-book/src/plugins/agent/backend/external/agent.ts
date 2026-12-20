@@ -1,0 +1,114 @@
+/**
+ * 外部 Agent 看得到的东西（docs/specs/agent/external.md 输出 4、14）：工具清单、规则文件与指引；以及同进程的入口用的
+ * `externalAgentKey`。远程合同的实现（`remote.ts`）取同一份清单与指引。
+ */
+
+import type {ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
+
+import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
+
+import {EXTERNAL_PROFILE} from "../../shared/contracts";
+import type {ExternalAgentService, ExternalCallResult, ExternalGuide, ExternalProject, ExternalToolItem} from "../../shared/contracts";
+import type {OwnerRoots} from "../../shared/owner-roots";
+import {WORK, WRITING} from "../builtin/profiles/main";
+import type {ProjectNames} from "../project-names";
+import {sessionResources} from "../resources";
+import type {AgentTools} from "../tools";
+import type {CallOutcome, ExternalCalls} from "./call";
+import type {ExternalSessions} from "./sessions";
+import {headBytes} from "./text";
+
+/** 规则文件读多少字节（与对话开场同一个上限）。 */
+const RULES_LIMIT_BYTES = 32 * 1024;
+const RULE_ADDRESSES = ["user://AGENTS.md", "project://AGENTS.md"] as const;
+
+export interface ExternalAgentOptions {
+    readonly sessions: ExternalSessions;
+    readonly calls: ExternalCalls;
+    readonly tools: Pick<AgentTools, "current" | "declarationFor" | "hasEffectFunction">;
+    readonly files: WorkspaceFiles;
+    readonly ownerRoots: OwnerRoots;
+    readonly projectNames: ProjectNames;
+}
+
+/** 连接层的失败换成一次失败的结果：同进程的入口只有“结果”一种出口。 */
+const REFUSED: Readonly<Record<Extract<CallOutcome, {ok: false}>["code"], string>> = {
+    "external-disabled": "The user turned off external Agent access in the NeuroBook settings. Ask the user to allow it; do not work around it.",
+    "not-external-tool": "There is no such tool, or it is not open to external agents.",
+    "not-external-session": "The external session is not usable.",
+    "agent-stopping": "NeuroBook is stopping. The tool was not run; try again after it is running again.",
+    "call-cancelled": "The call was cancelled before the tool ran.",
+    "invalid-call-id": "The call id is not valid.",
+};
+
+const OPEN_FAILED = {
+    "invalid-client": "The client name must be 1 to 64 characters without control characters.",
+    "project-not-found": "There is no such project in NeuroBook. Call project_list to see the registered projects.",
+    "session-busy": "The external session is being created elsewhere; try again later.",
+    "session-incomplete": "The record of the external session is incomplete. Ask the user to check the NeuroBook diagnostics.",
+    "agent-stopping": REFUSED["agent-stopping"],
+    "not-external-session": REFUSED["not-external-session"],
+} as const;
+
+export class ExternalAgent implements ExternalAgentService {
+    constructor(private readonly options: ExternalAgentOptions) {}
+
+    project(reference: string): Promise<ExternalProject | null> {
+        return this.options.sessions.project(reference);
+    }
+
+    async tools(project: string | null): Promise<readonly ExternalToolItem[]> {
+        const items: ExternalToolItem[] = [];
+        for (const tool of this.options.calls.openTools()) {
+            // 等级随不随参数变要提供方激活了才知道；激活失败不影响列出。
+            await this.options.tools.current(tool.id).catch(() => null);
+            const {declaration} = tool;
+            const shown = this.options.tools.declarationFor(tool.id, project === null ? {} : {project});
+            if (shown === undefined) continue;
+            items.push({
+                id: tool.id,
+                name: tool.names[0]!,
+                plugin: tool.plugin,
+                description: shown.description,
+                parameters: shown.parameters as Readonly<Record<string, unknown>>,
+                ...(declaration.returns === undefined ? {} : {returns: declaration.returns}),
+                effect: this.options.tools.hasEffectFunction(tool.id) ? "varies" : declaration.effect,
+                ...(declaration.group === undefined ? {} : {group: declaration.group}),
+                book: declaration.book === true,
+            });
+        }
+        return items;
+    }
+
+    /** 不建会话：只读规则文件用得到的是作品，`external-guide` 只是上下文必填的会话 id。 */
+    guide(project: ExternalProject | null, signal: AbortSignal): Promise<ExternalGuide> {
+        return this.guideIn({sessionId: "external-guide", profile: EXTERNAL_PROFILE, ...(project === null ? {} : {project: project.id})}, project, signal);
+    }
+
+    async guideIn(context: ToolSessionContext, project: ExternalProject | null, signal: AbortSignal): Promise<ExternalGuide> {
+        const resources = sessionResources(this.options.files, context, null, this.options.ownerRoots, this.options.projectNames);
+        const rules = [];
+        for (const address of RULE_ADDRESSES) {
+            if (address.startsWith("project://") && context.project === undefined) continue;
+            const located = await resources.readPath(address, {signal});
+            if (!located.ok || located.value.kind !== "file") {
+                rules.push({address, path: null, exists: false});
+                continue;
+            }
+            const read = await resources.read(address, {signal});
+            const text = read.ok ? new TextDecoder().decode(headBytes(read.value.bytes, RULES_LIMIT_BYTES)) : undefined;
+            rules.push({address, path: located.value.path, exists: true, ...(text === undefined ? {} : {text})});
+        }
+        return {project, rules, guide: {work: WORK, writing: WRITING}};
+    }
+
+    async call(input: Parameters<ExternalAgentService["call"]>[0], options: Parameters<ExternalAgentService["call"]>[1]): Promise<ExternalCallResult> {
+        const refused = (code: string, text: string): ExternalCallResult => ({status: "error", code, text});
+        const opened = await this.options.sessions.open({client: {name: input.client}, cwd: null, project: input.project, session: null});
+        if (!opened.ok) return refused(opened.code, OPEN_FAILED[opened.code]);
+        const outcome = await this.options.calls.call({session: opened.session, callId: crypto.randomUUID(), tool: input.tool, args: input.args}, options);
+        if (!outcome.ok) return refused(outcome.code, REFUSED[outcome.code]);
+        const {details: _details, effect: _effect, ...result} = outcome.value;
+        return result;
+    }
+}

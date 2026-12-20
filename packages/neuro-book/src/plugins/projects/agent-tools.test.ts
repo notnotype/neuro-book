@@ -155,6 +155,7 @@ async function world(options: {readonly rules?: ReadonlyArray<unknown>; readonly
             await mkdir(stateRoot, {recursive: true});
             await writeFile(join(stateRoot, "settings.json"), JSON.stringify({
                 ...localModelSettings(endpoint.baseUrl),
+                "nbook.agent/externalApprovalMode": "allow-writes",
                 "nbook.agent/modelRetries": 0,
                 "nbook.network/catalogAutoUpdate": false,
                 "nbook.projects/library": place.library,

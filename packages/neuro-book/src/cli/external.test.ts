@@ -100,7 +100,7 @@ async function registerBook(stateRoot: string, directory: string): Promise<{read
     await mkdir(join(directory, "manuscripts.binder"), {recursive: true});
     await writeFile(join(directory, "manuscripts.binder", "binder.xml"), BINDER);
     await mkdir(stateRoot, {recursive: true});
-    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false}));
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false, "nbook.agent/externalApprovalMode": "allow-writes"}));
     const registered = await createProjectRegistry({stateRoot, cwd: tmp, home: join(tmp, "home")}).register(directory);
     if (!registered.ok) throw new Error(registered.detail);
     return {path: registered.project.path, id: registered.project.id, name: registered.project.name};
@@ -121,6 +121,8 @@ beforeAll(async () => {
     main = {stateRoot: mainRoot, rpcUrl: mainInstance.rpcUrl as string};
 
     const hangRoot = nextRoot();
+    await mkdir(hangRoot, {recursive: true});
+    await writeFile(join(hangRoot, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false, "nbook.agent/externalApprovalMode": "allow-writes"}));
     hangLog = join(tmp, "hang.log");
     const fixture = Bun.spawn(["bun", FIXTURE, "--stop-stdin"], {env: cleanEnv({NBOOK_STATE_ROOT: hangRoot, NBOOK_PORT: "0", NBOOK_RPC_PORT: "0", NBOOK_TEST_PLUGINS: "test.external-tools", NBOOK_TEST_CALL_LOG: hangLog}), stdin: "pipe", stdout: "ignore", stderr: "ignore"});
     children.add(fixture);
@@ -435,6 +437,31 @@ describe("断链与重发（cli.md 输出 21，验收 14）", () => {
         expect(retried).toMatchObject({exit: 0, result: {status: "ok"}});
         const history = await onServer(main, ["tool", "call", "canon_read", "--args-file", "-"], {stdin: JSON.stringify({entry: "丙", show: ["history"]})});
         expect((history.result.text as string).match(/建丙/gu)).toHaveLength(1);
+    }, 90_000);
+});
+
+describe("write 与 edit 不能重发（cli.md 输出 28）", () => {
+    it("edit 写进去了、结果丢了：重发不执行，以 1 退出、码 resend-refused，文件只改了一次；去掉调用号重新调用照常", async () => {
+        const note = join(book.path, "notes.md");
+        await writeFile(note, "甲\n");
+        const edit = {path: "project://notes.md", old_string: "甲", new_string: "甲乙"};
+        const proxy = dropResultProxy(main.rpcUrl, 1);
+        const stateRoot = nextRoot();
+        const claimed = await claimNeuroBook({stateRoot, kind: "product", version: PRODUCT_VERSION, report: () => undefined});
+        if (!claimed.ok) throw new Error(claimed.reason);
+        try {
+            claimed.claim.publish({url: "http://127.0.0.1:1/", rpcUrl: proxy.url, extra: {plugins: {safeMode: false, items: []}}});
+            const lost = await onServer({stateRoot, rpcUrl: proxy.url}, ["tool", "call", "edit", "--args-file", "-"], {stdin: JSON.stringify(edit)});
+            expect(lost).toMatchObject({exit: 1, result: {ok: false, code: "resend-refused"}});
+            expect(proxy.state).toEqual({callRequests: 2, dropped: 1});
+            expect(await readFile(note, "utf8")).toBe("甲乙\n");
+        } finally {
+            proxy.stop();
+            await claimed.claim.release();
+        }
+        const again = await onServer(main, ["tool", "call", "edit", "--args-file", "-"], {stdin: JSON.stringify({...edit, old_string: "甲乙", new_string: "丙"})});
+        expect(again).toMatchObject({exit: 0, result: {ok: true, status: "ok", effect: "write"}});
+        expect(await readFile(note, "utf8")).toBe("丙\n");
     }, 90_000);
 });
 

@@ -172,9 +172,11 @@ const paths = new Map<AgentWorld, {readonly path: string; readonly userSettings:
 async function world(userSettings: Record<string, unknown> = {}): Promise<AgentWorld> {
     counter += 1;
     const path = join(root, `w${String(counter)}`);
-    const created = await agentWorld(path, {plugins: [contributor], userSettings});
+    // 这个文件看的是会话、锁与结果，写入一律放行；审批见 external-approvals.test.ts。
+    const settings = {"nbook.agent/externalApprovalMode": "allow-writes", ...userSettings};
+    const created = await agentWorld(path, {plugins: [contributor], userSettings: settings});
     worlds.push(created);
-    paths.set(created, {path, userSettings});
+    paths.set(created, {path, userSettings: settings});
     return created;
 }
 
@@ -268,11 +270,21 @@ describe("外部会话的开法", () => {
         expect(await external.open({client: {name: "c"}, cwd: join(root, "cwd", "absolute-ok"), project: null, session: null})).toMatchObject({ok: true});
     });
 
-    test("没有目录也没有作品：missing-key；找不到的作品：project-not-found", async () => {
+    test("没有目录也没有作品：按客户端名建一个不绑作品的会话；找不到的作品：project-not-found", async () => {
         const w = await world();
         const {external} = await w.tui("tui-keys");
-        expect(await external.open({client: {name: "c"}, cwd: null, project: null, session: null})).toMatchObject({ok: false, code: "missing-key"});
+        const bare = ok(await external.open({client: {name: "c"}, cwd: null, project: null, session: null}));
+        expect(bare).toEqual({session: externalSessionId("c", "unbound", ""), project: null, created: true});
+        expect(ok(await external.open({client: {name: "c"}, cwd: null, project: null, session: null}))).toEqual({...bare, created: false});
         expect(await external.open({client: {name: "c"}, cwd: null, project: "no-such-book", session: null})).toMatchObject({ok: false, code: "project-not-found"});
+    });
+
+    test("客户端名要显示在审批卡上：带控制字符、能改变文字方向的字符或只有空白的得 invalid-client，不建会话", async () => {
+        const w = await world();
+        const {external} = await w.tui("tui-names");
+        for (const name of ["a\nb", "co\u202edex", "  "]) {
+            expect(await external.open({client: {name}, cwd: null, project: null, session: null})).toMatchObject({ok: false, code: "invalid-client"});
+        }
     });
 
     test("手里已有句柄时只核对归属，原样交回，不认识的句柄得 not-external-session", async () => {

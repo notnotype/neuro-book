@@ -1,13 +1,13 @@
 /**
- * 外部调用的执行（`nbook.agent/external` 的 `call` 与 `tools`）。设计见 w00035 t01 的 plan/external.md“外部调用”。
+ * 外部调用的执行与审批（docs/specs/agent/external.md）：`nbook.agent/external` 与 `externalAgentKey` 的 `call` 都到这里。
  *
  * 不改内核运行循环，也不另写工具执行：同一个工具的外部调用与模型调用走同一个包装与提供方（`AgentTools.create`），参数校验、读写等级与
  * 结果归一用 nb-harness 公开的 `kernel/tool-call`，与内核同一份实现。服务端不存调用结果、不按调用号去重：重发由写入层按请求
  * id `agent:<会话>:<invocation>` 去重，`invocation` 是 `<外部会话>:<callId>`，所以两个会话用同一个调用号也不撞。
  */
 
-import type {ToolContext, ToolDeclaration, ToolEffect} from "@notnotype/nb-harness/kernel/contracts";
-import {normalizeToolResult, toolArgumentProblems, toolEffect} from "@notnotype/nb-harness/kernel/tool-call";
+import type {ApproveHook, JsonValue, ModelCaller, ToolContext, ToolDeclaration, ToolEffect, ToolImage} from "@notnotype/nb-harness/kernel/contracts";
+import {normalizeToolResult, toolArgumentProblems, toolEffect, toolInfo} from "@notnotype/nb-harness/kernel/tool-call";
 
 import type {SettingsService} from "nbook/shared/settings";
 import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
@@ -16,16 +16,20 @@ import {CALL_ID_PATTERN, externalProblem, RESULT_HEAD_BYTES, RESULT_LIMIT_BYTES}
 import {agentSettings} from "../../shared/settings";
 import {sessionArtifacts} from "../resources";
 import type {AgentTools, ExternalTool} from "../tools";
+import type {ApprovalEnd, ApprovalRequest, ExternalApprovals} from "./approvals";
 import {ExternalCallCancelled, SessionLock} from "./lock";
 import type {ExternalSessions, SessionLease} from "./sessions";
 import {isExternalSessionId} from "./sessions";
-import {headOf} from "./text";
+import {headOf, notApprovedText, resentText} from "./text";
 
 export interface ExternalCallOptions {
     readonly sessions: ExternalSessions;
     readonly tools: AgentTools;
     readonly settings: SettingsService;
     readonly files: WorkspaceFiles;
+    /** 与会话里的工具调用同一个审批钩子（permissions.md 输出 31）。 */
+    readonly approve: ApproveHook;
+    readonly approvals: ExternalApprovals;
     /** 排障诊断（info 级）：只在放行写调用并执行完时记一条，不含参数与结果。 */
     readonly record: (event: string, message: string, data: Readonly<Record<string, unknown>>) => void;
     /** warn 级：声明了 `external` 却不满足开放判据。 */
@@ -37,6 +41,8 @@ export interface CallInput {
     readonly callId: string;
     readonly tool: string;
     readonly args: Readonly<Record<string, unknown>>;
+    /** 用同一个调用号再发一次：上一次可能已经执行过。 */
+    readonly resend?: true;
 }
 
 export interface CallOutput {
@@ -47,27 +53,27 @@ export interface CallOutput {
     readonly effect: ToolEffect;
     readonly truncated?: true;
     readonly artifact?: string;
+    /** 工具交回的图片；远程合同不带它。 */
+    readonly images?: readonly ToolImage[];
 }
 
 export type CallOutcome =
     | {readonly ok: true; readonly value: CallOutput}
     | {readonly ok: false; readonly code: "not-external-session" | "external-disabled" | "invalid-call-id" | "not-external-tool" | "call-cancelled" | "agent-stopping"};
 
-/** 一次放行判定的输入（`admitExternal`）。 */
-export interface ExternalAdmission {
-    readonly session: string;
-    readonly tool: string;
-    readonly callId: string;
-    readonly effect: ToolEffect;
-    readonly args: Readonly<Record<string, unknown>>;
+export interface CallOptions {
+    readonly signal: AbortSignal;
+    /** 开始等用户批准时调一次。 */
+    readonly onWaiting?: () => void;
 }
 
-/**
- * 外部调用的放行出口：第一版恒放行。以后接审批（ADE）时只改这里，合同不变；它在取到会话锁之后、执行工具之前判。
- */
-export function admitExternal(_call: ExternalAdmission): {readonly ok: true} {
-    return {ok: true};
-}
+/** 一轮（取锁到放锁）的结局：有了结果，或要先问用户。 */
+type Round = {readonly kind: "done"; readonly outcome: CallOutcome} | {readonly kind: "ask"; readonly request: ApprovalRequest};
+
+/** 外部会话的审批模式只有每次询问与放行写入，判定走不到审批模型（permissions.md 输出 31）。 */
+const NO_MODEL = new Proxy({}, {get: () => {
+    throw new Error("external calls are never reviewed by a model");
+}}) as ModelCaller;
 
 export class ExternalCalls {
     /** 每个外部会话一把读写锁；空闲后从表里摘掉。 */
@@ -94,14 +100,51 @@ export class ExternalCalls {
     }
 
     /**
-     * 外部调用的入口。会话锁按调用到达的先后排队：到达时只做不用等的判断（开关、调用号、会话 id 的形状、工具名），
+     * 外部调用的入口。要问用户的调用走两轮：第一轮在锁里判出要问，放掉锁等应答，免得一张没人理的卡挡住这个会话后面的调用；批准后
+     * 重新排队，轮到时把开关与工具再核对一遍才执行。
+     *
+     * 会话锁按调用到达的先后排队：到达时只做不用等的判断（开关、调用号、会话 id 的形状、工具名），
      * 之后立刻入队，读会话头、激活提供方这些要等的前奏都放在拿到锁之后。否则先到的写调用会因为它的插件还没激活，
      * 被后到、已激活插件的调用抢在前面。
      *
      * 代价：会话不存在或不归外部会话时，调用也要先过这把锁才得到 `not-external-session`。锁按会话 id 分，不存在的会话上
      * 没有别的持有者，不会白等；存在的外部会话上，这样的调用只会是持有它的句柄的客户端自己发的。
      */
-    async call(input: CallInput, signal: AbortSignal): Promise<CallOutcome> {
+    async call(input: CallInput, options: CallOptions): Promise<CallOutcome> {
+        const first = await this.#round(input, options.signal, false);
+        if (first.kind === "done") return first.outcome;
+        options.onWaiting?.();
+        const end = await this.options.approvals.request(first.request, options.signal);
+        if (end.kind !== "allowed") return this.#notApproved(first.request, input, end);
+        const second = await this.#round(input, options.signal, true);
+        if (second.kind === "ask") throw new Error("an approved external call asked again");
+        return second.outcome;
+    }
+
+    /** 取锁、校验、判定，能执行的当场执行。`approved`：用户已经批准，不再判。 */
+    async #round(input: CallInput, signal: AbortSignal, approved: boolean): Promise<Round> {
+        const done = (outcome: CallOutcome): Round => ({kind: "done", outcome});
+        const checked = await this.#check(input);
+        if (!checked.ok) return done(checked);
+        const {tool} = checked;
+        const release = await this.#enter(input.session, tool.declaration.concurrency ?? "exclusive", signal);
+        if (release === null) return done({ok: false, code: "call-cancelled"});
+        try {
+            const held = await this.options.sessions.lease(input.session);
+            if (!held.ok) return done(held);
+            try {
+                return await this.#run(held.lease, tool, input, signal, approved);
+            } finally {
+                held.lease.release();
+            }
+        } finally {
+            release();
+            this.#forget(input.session);
+        }
+    }
+
+    /** 不用排队的检查。 */
+    async #check(input: CallInput): Promise<{readonly ok: true; readonly tool: ExternalTool} | Extract<CallOutcome, {ok: false}>> {
         if (!this.options.settings.get(agentSettings.settings.externalCalls)) return {ok: false, code: "external-disabled"};
         if (!CALL_ID_PATTERN.test(input.callId)) return {ok: false, code: "invalid-call-id"};
         if (!isExternalSessionId(input.session)) return {ok: false, code: "not-external-session"};
@@ -113,20 +156,7 @@ export class ExternalCalls {
             held.lease.release();
             return {ok: false, code: "not-external-tool"};
         }
-        const release = await this.#enter(input.session, tool.declaration.concurrency ?? "exclusive", signal);
-        if (release === null) return {ok: false, code: "call-cancelled"};
-        try {
-            const held = await this.options.sessions.lease(input.session);
-            if (!held.ok) return held;
-            try {
-                return await this.#run(held.lease, tool, input, signal);
-            } finally {
-                held.lease.release();
-            }
-        } finally {
-            release();
-            this.#forget(input.session);
-        }
+        return {ok: true, tool};
     }
 
     /** 入队取锁；排队时（含到达时已取消）被取消得 null，空锁当场摘掉。 */
@@ -140,22 +170,78 @@ export class ExternalCalls {
         }
     }
 
-    async #run(lease: SessionLease, tool: ExternalTool, input: CallInput, signal: AbortSignal): Promise<CallOutcome> {
+    async #run(lease: SessionLease, tool: ExternalTool, input: CallInput, signal: AbortSignal, approved: boolean): Promise<Round> {
+        const failed = (code: string, text: string): Round => ({kind: "done", outcome: {ok: true, value: {status: "error", code, text, effect}}});
         // 先激活提供方：读写等级可能由实现按参数求（`varies`），没激活时算出来的是声明里最保守的那个。激活失败交给包装，执行时得 `tool-unavailable`。
         await this.options.tools.current(tool.id).catch(() => null);
         const declaration = this.options.tools.declarationFor(tool.id, lease.context);
         // 工具在 find 与这里之间被撤回（插件停用）：与没有这个工具一样。
-        if (declaration === undefined) return {ok: false, code: "not-external-tool"};
+        if (declaration === undefined) return {kind: "done", outcome: {ok: false, code: "not-external-tool"}};
         const problems = toolArgumentProblems(declaration.parameters, input.args);
         const effect = toolEffect(declaration, input.args);
-        if (problems !== null) return {ok: true, value: {status: "error", code: "invalid-arguments", text: `Invalid arguments for ${input.tool}: ${problems}`, effect}};
-        // 放行在锁里判：第一版恒放行，以后接审批要等用户时，排在后面的调用会跟着等，到时把排队与审批的先后一起重新设计。
-        admitExternal({session: lease.session, tool: tool.id, callId: input.callId, effect, args: input.args});
+        if (problems !== null) return failed("invalid-arguments", `Invalid arguments for ${input.tool}: ${problems}`);
+        if (input.resend === true && tool.declaration.external === "once") {
+            return failed("resend-refused", `${input.tool} was not run: this call repeats an earlier call id, and running ${input.tool} twice could change the content twice. Read the content back first. If the earlier call did not take effect, call ${input.tool} again as a new call, without the old call id.`);
+        }
+        if (!approved) {
+            const verdict = await this.#judge(lease, declaration, input, effect, signal);
+            if (verdict.kind === "denied") {
+                if (signal.aborted) return {kind: "done", outcome: {ok: false, code: "call-cancelled"}};
+                return input.resend === true && effect !== "read" ? failed("unknown-outcome", resentText(input.tool, verdict.text)) : failed(verdict.code, verdict.text);
+            }
+            if (verdict.kind === "ask") return verdict;
+        }
         const output = await this.#execute(lease, tool, declaration, input, signal, effect);
         if (effect !== "read") {
             this.options.record("agent.external-call", `external call ${tool.id} finished with ${output.status}`, {session: lease.session, tool: tool.id, callId: input.callId, status: output.status, ...(output.code === undefined ? {} : {code: output.code})});
         }
-        return {ok: true, value: output};
+        return {kind: "done", outcome: {ok: true, value: output}};
+    }
+
+    /** 与内核的 `judge` 同一个钩子、同样的失败处理：钩子抛错只拒绝这一次调用（`intercept-failed`）。 */
+    async #judge(lease: SessionLease, declaration: ToolDeclaration, input: CallInput, effect: ToolEffect, signal: AbortSignal): Promise<{readonly kind: "allowed"} | {readonly kind: "denied"; readonly code: string; readonly text: string} | Extract<Round, {kind: "ask"}>> {
+        const {session, context} = lease;
+        const remembered = this.options.approvals.remembered(session);
+        try {
+            // 外部会话没有扩展状态：`read` 什么都读不到，所以也没有 Agent 模式的闸门。
+            const verdict = await this.options.approve({id: input.callId, tool: declaration.id, args: input.args}, {
+                tool: toolInfo(declaration),
+                effect,
+                mode: this.options.settings.get(agentSettings.settings.externalApprovalMode),
+                readOnly: false,
+                remembered: remembered.tools,
+                rememberedRules: remembered.rules,
+            }, {signal, sessionId: session, context, model: NO_MODEL, read: () => undefined});
+            if (verdict.verdict === "allow") return {kind: "allowed"};
+            if (verdict.verdict === "deny") {
+                const reason = verdict.rejection.params?.reason;
+                return {kind: "denied", code: verdict.rejection.code, text: `The call to ${input.tool} was denied (${verdict.rejection.code}).${typeof reason === "string" ? ` ${reason}` : ""}`};
+            }
+            return {kind: "ask", request: {
+                session,
+                client: this.options.sessions.clientOf(session) ?? "",
+                project: context.project === undefined ? null : await this.options.sessions.project(context.project),
+                callId: input.callId,
+                tool: declaration.id,
+                args: input.args,
+                effect,
+                ...(verdict.reason === undefined ? {} : {reason: verdict.reason}),
+                ...(verdict.cause === undefined ? {} : {cause: verdict.cause as JsonValue}),
+                ...(verdict.remember === undefined ? {} : {remember: verdict.remember as JsonValue}),
+            }};
+        } catch (error) {
+            if (!signal.aborted) this.options.report("external-approval-failed", `the approval hook threw for ${declaration.id}; the external call is denied: ${error instanceof Error ? error.message : String(error)}`, {session, tool: declaration.id});
+            return {kind: "denied", code: "intercept-failed", text: `The call to ${input.tool} was denied because approval failed.`};
+        }
+    }
+
+    /** 等用户但没有得到批准。重发的写入不能说“没有执行”：上一次可能已经写了，换成不确定的结果。 */
+    #notApproved(request: ApprovalRequest, input: CallInput, end: Exclude<ApprovalEnd, {kind: "allowed"}>): CallOutcome {
+        const {code, text} = notApprovedText(input.tool, end);
+        const error = (code: string, text: string): CallOutcome => ({ok: true, value: {status: "error", code, text, effect: request.effect}});
+        if (input.resend === true && request.effect !== "read") return error("unknown-outcome", resentText(input.tool, text));
+        if (code === "call-cancelled" || code === "agent-stopping" || code === "external-disabled") return {ok: false, code};
+        return error(code, text);
     }
 
     async #execute(lease: SessionLease, tool: ExternalTool, declaration: ToolDeclaration, input: CallInput, signal: AbortSignal, effect: ToolEffect): Promise<CallOutput> {
@@ -171,10 +257,12 @@ export class ExternalCalls {
         };
         let output: CallOutput;
         let encoded: number;
+        let images: readonly ToolImage[] | undefined;
         try {
             const result = normalizeToolResult(await lease.wrapper(tool.id).execute(input.args, context), `tool ${declaration.id}`);
             const code = result.code ?? (result.status === "denied" ? "denied" : undefined);
             output = {status: result.status === undefined || result.status === "ok" ? "ok" : "error", ...(code === undefined ? {} : {code}), text: result.text, ...(result.details === undefined ? {} : {details: result.details}), effect};
+            images = result.images;
             // 编码也在 try 里：`details` 里放了循环引用或 BigInt 的工具，写入多半已经发生，不能让它变成链路错误而不是一次工具失败。
             encoded = Buffer.byteLength(JSON.stringify(output), "utf8");
         } catch (error) {
@@ -182,7 +270,8 @@ export class ExternalCalls {
             output = {status: "error", code: "tool-threw", text: `Tool ${declaration.id} failed: ${error instanceof Error ? error.message : String(error)}`, effect};
             encoded = Buffer.byteLength(JSON.stringify(output), "utf8");
         }
-        return this.#limit(lease, output, encoded);
+        const limited = await this.#limit(lease, output, encoded);
+        return images === undefined || images.length === 0 ? limited : {...limited, images};
     }
 
     /** 编码后超过上限：全文存成产物，`text` 只留开头，`details` 去掉。 */
