@@ -1,0 +1,260 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00070-onboarding-and-writing-loop",
+    "taskId": "t07-book-start-ui",
+    "artifactId": "review",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "一起开书 · 第 2 轮",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "0fa0f1f3199db25a3c2ca63e6a769bc33052553ea86624e4d192a3338cf0a54b",
+    "files": [
+        "index.html",
+        "r1/seat-1.html",
+        "r1/seat-2.html",
+        "r1/seat-3.html",
+        "r1/shots/seat-1.webp",
+        "r1/shots/seat-2.webp",
+        "r1/shots/seat-3.webp",
+        "r2/a/index.html",
+        "r2/b/app.js",
+        "r2/b/assets/stats.png",
+        "r2/b/data.js",
+        "r2/b/icons.js",
+        "r2/b/index.html",
+        "r2/b/land.js",
+        "r2/b/layout.js",
+        "r2/b/sheet.css",
+        "r2/b/workbench.css",
+        "r2/c/fonts/fraunces-latin.woff2",
+        "r2/c/fonts/noto-serif-sc-101-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-101-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-102-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-102-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-103-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-103-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-104-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-104-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-105-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-105-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-106-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-106-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-107-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-107-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-108-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-108-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-109-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-109-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-110-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-110-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-111-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-111-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-112-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-112-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-113-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-113-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-114-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-114-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-115-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-115-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-116-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-116-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-117-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-117-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-118-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-118-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-119-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-119-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-32-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-32-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-34-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-34-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-51-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-51-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-54-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-54-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-68-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-68-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-71-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-71-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-74-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-74-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-81-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-81-600-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-83-400-normal.woff2",
+        "r2/c/fonts/noto-serif-sc-83-600-normal.woff2",
+        "r2/c/fonts/wenkai-10.woff2",
+        "r2/c/fonts/wenkai-11.woff2",
+        "r2/c/fonts/wenkai-12.woff2",
+        "r2/c/fonts/wenkai-13.woff2",
+        "r2/c/fonts/wenkai-14.woff2",
+        "r2/c/fonts/wenkai-15.woff2",
+        "r2/c/fonts/wenkai-256.woff2",
+        "r2/c/fonts/wenkai-257.woff2",
+        "r2/c/fonts/wenkai-26.woff2",
+        "r2/c/fonts/wenkai-27.woff2",
+        "r2/c/fonts/wenkai-28.woff2",
+        "r2/c/fonts/wenkai-29.woff2",
+        "r2/c/fonts/wenkai-3.woff2",
+        "r2/c/fonts/wenkai-30.woff2",
+        "r2/c/fonts/wenkai-31.woff2",
+        "r2/c/fonts/wenkai-32.woff2",
+        "r2/c/fonts/wenkai-33.woff2",
+        "r2/c/fonts/wenkai-4.woff2",
+        "r2/c/fonts/wenkai-5.woff2",
+        "r2/c/fonts/wenkai-6.woff2",
+        "r2/c/fonts/wenkai-7.woff2",
+        "r2/c/fonts/wenkai-8.woff2",
+        "r2/c/fonts/wenkai-9.woff2",
+        "r2/c/index.html",
+        "r2/shots/a.webp",
+        "r2/shots/b.webp",
+        "r2/shots/c.webp"
+    ],
+    "questions": [
+        {
+            "id": "t07-r1-base",
+            "type": "single",
+            "label": "拿哪一稿做底子？",
+            "options": [
+                {
+                    "value": "1",
+                    "label": "第 1 稿（建议）"
+                },
+                {
+                    "value": "2",
+                    "label": "第 2 稿"
+                },
+                {
+                    "value": "3",
+                    "label": "第 3 稿"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "1"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t07-r1-entry",
+            "type": "single",
+            "label": "纯手搓时，藏起来的入口放哪？",
+            "options": [
+                {
+                    "value": "file",
+                    "label": "“文件”菜单最后一组（建议）"
+                },
+                {
+                    "value": "help",
+                    "label": "“帮助”菜单最后一项"
+                },
+                {
+                    "value": "both",
+                    "label": "两处都放"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "file"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t07-r2-look",
+            "type": "single",
+            "label": "喜欢哪一稿的样子？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "甲 · 线装书"
+                },
+                {
+                    "value": "b",
+                    "label": "乙 · 旧地图"
+                },
+                {
+                    "value": "c",
+                    "label": "丙 · 布面书（建议）"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "c"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "t07-r2-place",
+            "type": "single",
+            "label": "开书放在哪里？",
+            "options": [
+                {
+                    "value": "scene",
+                    "label": "自己占一格，和“场景”“IDE”并排（建议）"
+                },
+                {
+                    "value": "window",
+                    "label": "浮着的大窗口，收进状态栏"
+                },
+                {
+                    "value": "page",
+                    "label": "占满整页，用完就走"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "scene"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "t07-r2-stats",
+            "type": "single",
+            "label": "统计放在哪里？",
+            "options": [
+                {
+                    "value": "window",
+                    "label": "浮着的大窗口（建议）"
+                },
+                {
+                    "value": "page",
+                    "label": "占满整页"
+                },
+                {
+                    "value": "tab",
+                    "label": "还是编辑器标签"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "window"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-20T15:22:14.165Z"
+}

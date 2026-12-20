@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>星瑕 - NeuroBook</title>
+<link rel="stylesheet" href="workbench.css">
+<link rel="stylesheet" href="sheet.css">
+</head>
+<body>
+
+<!-- 工作台：只为离开与回来，照现有界面搭个样子 -->
+<div class="wb">
+    <header class="wb-title">
+        <span class="wb-logo"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 4.5C4 3.7 4.7 3 5.5 3S7 3.7 7 4.5V6h10V4.5c0-.8.7-1.5 1.5-1.5S20 3.700 20 4.500V10H4zM3 11.500h18v3H3zM2 16h20v5H2z"/></svg>NeuroBook</span>
+        <button class="wb-work" type="button"><i data-i="book-open"></i>星瑕<i data-i="chevron-down" class="s"></i></button>
+        <nav class="wb-menu">
+            <button type="button" id="menu-file" aria-haspopup="menu" aria-expanded="false">文件</button>
+            <button type="button">编辑</button><button type="button">视图</button><button type="button">帮助</button>
+        </nav>
+        <div class="wb-search"><i data-i="search"></i>搜索命令<kbd>Ctrl+Shift+P</kbd></div>
+        <div class="wb-tools">
+            <button type="button" id="mode" aria-label="切换深色"><i data-i="moon" class="to-dark"></i><i data-i="sun" class="to-light"></i></button>
+            <i data-i="panel-left"></i><i data-i="panel-bottom"></i><i data-i="panel-right"></i>
+        </div>
+    </header>
+
+    <div class="wb-body">
+        <section class="isle isle-side">
+            <div class="rail">
+                <button type="button" class="rail-b"><i data-i="folder-kanban"></i></button>
+                <button type="button" class="rail-b on"><i data-i="book"></i></button>
+                <button type="button" class="rail-b"><i data-i="list-tree"></i></button>
+                <span class="grow"></span>
+                <button type="button" class="rail-b" id="open-stats" aria-label="统计"><i data-i="chart-column"></i></button>
+                <button type="button" class="rail-b round"><i data-i="user"></i></button>
+                <button type="button" class="rail-b"><i data-i="settings"></i></button>
+            </div>
+            <div class="tree">
+                <h3>故事</h3>
+                <p><i data-i="network"></i>因果网</p>
+                <p><i data-i="columns-3"></i>章节编排</p>
+                <p><i data-i="bookmark"></i>伏笔账本</p>
+                <p><i data-i="eye-off"></i>谁知道什么</p>
+                <p><i data-i="circle-help"></i>待定与约束</p>
+                <hr>
+                <div id="tree-groups"></div>
+            </div>
+        </section>
+
+        <section class="isle isle-main">
+            <div class="tabs"><span class="tab"><i data-i="book-open"></i>欢迎</span><span class="tab on"><i data-i="file-text"></i>新章节<i data-i="x" class="s"></i></span></div>
+            <div class="page">
+                <div class="prose" contenteditable="plaintext-only" spellcheck="false" aria-label="新章节正文">
+                    <h1>新章节</h1>
+                    <p>六点四十分，星家的厨房里响起了今天的第一声警报。</p>
+                    <p>“没着火。”星瑕对着天花板上的感应器说，“只是焦了一点。”</p>
+                    <p>先写到这里。他为什么会在厨房，还没想好。</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="isle isle-chat">
+            <div class="chat">
+                <h3><i data-i="feather"></i>新对话</h3>
+                <span class="grow"></span>
+                <div class="chat-in"><span>说点什么</span><button type="button" aria-label="发送"><i data-i="arrow-up"></i></button></div>
+            </div>
+            <div class="rail">
+                <button type="button" class="rail-b on"><i data-i="messages-square"></i></button>
+                <button type="button" class="rail-b"><i data-i="scroll-text"></i></button>
+                <button type="button" class="rail-b"><i data-i="square-pen"></i></button>
+                <span class="grow"></span>
+                <button type="button" class="rail-b"><i data-i="bot"></i></button>
+                <button type="button" class="rail-b"><i data-i="history"></i></button>
+            </div>
+        </section>
+    </div>
+
+    <footer class="wb-status">
+        <span>星瑕</span>
+        <button type="button" id="chip" hidden><svg class="chip-hill" viewBox="0 0 20 14" aria-hidden="true"><path d="M1 13C5 13 5 8 8 8s3 5 11 5M4 13c3 0 3-9 6-9s3 9 7 9M7.500 13c1.500 0 1-12 3-12s1.500 12 4 12"/></svg><span id="chip-text"></span></button>
+        <span class="grow"></span>
+        <span class="look" id="look"><b>看稿</b></span>
+        <span class="grow"></span>
+        <span>今日 46 字</span>
+        <span><i data-i="git-branch"></i>故事线：按章节自动</span>
+        <i data-i="bell"></i>
+        <span>显示面板</span>
+    </footer>
+</div>
+
+<div class="menu" id="file-menu" role="menu" hidden>
+    <button role="menuitem" type="button">新建作品…</button>
+    <button role="menuitem" type="button">打开作品…</button>
+    <button role="menuitem" type="button" id="menu-start">和 AI 一起开书…</button>
+    <hr>
+    <button role="menuitem" type="button">导入…</button>
+    <button role="menuitem" type="button">导出…</button>
+    <hr>
+    <button role="menuitem" type="button">设置…<kbd>Ctrl+,</kbd></button>
+</div>
+
+<div class="veil" id="veil" hidden></div>
+
+<!-- 一起开书 -->
+<section class="sheet" id="sheet" role="dialog" aria-label="和 AI 一起开书" data-stage="idea" hidden>
+    <canvas id="land" aria-hidden="true"></canvas>
+    <div class="grain" aria-hidden="true"></div>
+    <div class="folds" aria-hidden="true"></div>
+    <svg id="routes" aria-hidden="true"></svg>
+
+    <button class="away" type="button" data-away="sheet">收起<i data-i="chevrons-down"></i></button>
+
+    <!-- 1 想法 -->
+    <div class="idea" id="p-idea">
+        <label class="ask" for="f-idea">这本书从哪句话开始？</label>
+        <textarea id="f-idea" rows="1" spellcheck="false" placeholder="一句话就够"></textarea>
+        <p class="blanks">
+            <span class="blank"><label for="f-genre">写成</label><span class="grow-in"><input id="f-genre" size="1" autocomplete="off" spellcheck="false" placeholder="什么题材"></span></span>
+            <span class="blank"><label for="f-tone">读起来</label><span class="grow-in"><input id="f-tone" size="1" autocomplete="off" spellcheck="false" placeholder="什么口吻"></span></span>
+            <span class="blank no"><label for="f-avoid">不要</label><span class="grow-in"><input id="f-avoid" size="1" autocomplete="off" spellcheck="false" placeholder="说教、后宫、突然死人"></span></span>
+        </p>
+        <button class="ink-btn" type="button" id="go">先写世界观与人物</button>
+    </div>
+
+    <!-- 2 草稿 -->
+    <header class="cartouche" id="p-cart">
+        <h2>世界观与人物<span class="drafts" id="drafts"></span></h2>
+        <p class="from" id="from"></p>
+    </header>
+    <div class="names" id="names"></div>
+    <button class="plain turn" type="button" id="turn"></button>
+
+    <article class="near" id="near" aria-label="这一条的全文" hidden>
+        <h2 id="n-name" contenteditable="plaintext-only" spellcheck="false"></h2>
+        <p id="n-sum" contenteditable="plaintext-only" spellcheck="false"></p>
+        <p id="n-text" contenteditable="plaintext-only" spellcheck="false"></p>
+        <p id="n-rel"></p>
+        <div class="near-acts">
+            <button type="button" class="plain" id="n-back"><i data-i="chevron-left"></i>回到全图</button>
+            <button type="button" class="plain" id="n-drop">去掉这一条</button>
+            <span class="grow"></span>
+            <button type="button" class="plain" id="n-prev" aria-label="上一条"></button>
+            <button type="button" class="plain" id="n-next" aria-label="下一条"></button>
+        </div>
+    </article>
+
+    <!-- 3 写进去了 -->
+    <div class="done" id="p-done">
+        <h2>世界<br>有了</h2>
+        <p id="done-count" role="status"></p>
+        <button class="ink-btn" type="button" id="outline">接着写大纲</button>
+        <button class="plain" type="button" id="visit">去书里看看</button>
+    </div>
+
+    <div class="slip" id="slip" hidden></div>
+
+    <footer class="margin">
+        <ol class="scale" id="scale" aria-label="四段进度"></ol>
+        <button class="plain doubt" type="button" id="doubt" aria-expanded="false" aria-controls="slip"></button>
+        <form class="redo" id="redo">
+            <input id="f-redo" autocomplete="off" spellcheck="false" aria-label="写一句，让它重来" placeholder="哪里不对，写一句让它重来">
+            <button type="submit" class="plain red" id="redo-go">重来</button>
+        </form>
+        <p class="busy" id="busy" role="status"></p>
+        <button class="plain" type="button" id="stop">停下</button>
+        <button class="ink-btn" type="button" id="commit">写进书里</button>
+    </footer>
+</section>
+
+<!-- 同一种窗口装统计：内容是现在的统计页截图 -->
+<section class="sheet sheet-stats" id="stats" role="dialog" aria-label="统计" hidden>
+    <div class="grain" aria-hidden="true"></div>
+    <div class="folds" aria-hidden="true"></div>
+    <button class="away" type="button" data-away="stats">收起<i data-i="chevrons-down"></i></button>
+    <div class="stats-pic"><img src="assets/stats.png" alt="统计：写作与模型用量，近 30 天"></div>
+</section>
+
+<script src="icons.js"></script>
+<script src="data.js"></script>
+<script src="land.js"></script>
+<script src="layout.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
