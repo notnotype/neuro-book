@@ -316,9 +316,11 @@ export interface UsageRow {
     readonly model: string;
     readonly requests: number;
     readonly failures: number;
+    /** 没走缓存的输入 token：不含 `cacheRead` 与 `cacheWrite`，三者相加才是送给模型的全部输入。 */
     readonly input: number;
     readonly output: number;
     readonly cacheRead: number;
+    /** 服务商不单独报缓存写时为 0，那部分算在 `input` 里，三者之和不变。 */
     readonly cacheWrite: number;
     /** 有单价的请求的估算费用之和，微美元。 */
     readonly costMicroUsd: number;
@@ -387,9 +389,10 @@ export function usageTotals(rows: ReadonlyArray<UsageRow>): UsageRow {
     return total;
 }
 
-/** 缓存命中：缓存读占输入的比例；没有输入时为 null。 */
+/** 缓存命中：缓存读占全部输入（输入、缓存读、缓存写之和）的比例，与对话状态栏同一算法；全部输入为 0 时为 null。 */
 export function cacheRate(row: UsageRow): number | null {
-    return row.input === 0 ? null : row.cacheRead / row.input;
+    const prompt = row.input + row.cacheRead + row.cacheWrite;
+    return prompt === 0 ? null : row.cacheRead / prompt;
 }
 
 /** 失败率：没有请求时为 null。 */

@@ -99,7 +99,7 @@
             "cost": "Est. cost",
             "cache": "Cache hits"
         },
-        "cache": "Cache read {{read}}, cache write {{write}}",
+        "cache": "Plus cache read {{read}}, cache write {{write}}",
         "unpriced_one": "{{count, number}} request has no price and is not included",
         "unpriced_other": "{{count, number}} requests have no price and are not included",
         "noPrice": "No price",
@@ -178,7 +178,7 @@
             "perWords": "{{value}} per 10K words"
         },
         "tokens": {
-            "label": "Tokens",
+            "label": "Tokens (excl. cache)",
             "split": "{{input}} in, {{output}} out"
         },
         "cache": {

@@ -171,14 +171,17 @@ describe("统计页", () => {
     });
 
     describe("模型用量表", () => {
-        /** 一个模型：5 次请求（2 次失败、2 次没有单价）、输入 1,234,567（写成 123.5万）、输出 2,500、缓存读 1,000 写 200、费用 1.50 美元；另一个模型全没有单价。 */
+        /**
+         * 一个模型：5 次请求（2 次失败、2 次没有单价）、输入 1,234,567（写成 123.5万）、输出 2,500、缓存读 3,500,000 写 265,433（三部分合
+         * 500 万，命中 70%）、费用 1.50 美元；另一个模型输入 200 万、不报缓存、全没有单价（合计命中 50%）。
+         */
         const USAGE_DAYS: StatsDay[] = [{day: TODAY, metrics: {
             [USAGE_METRICS.requests]: {"m/priced": 5, "m/free": 1},
             [USAGE_METRICS.failures]: {"m/priced": 2},
-            [USAGE_METRICS.input]: {"m/priced": 1_234_567, "m/free": 80},
+            [USAGE_METRICS.input]: {"m/priced": 1_234_567, "m/free": 2_000_000},
             [USAGE_METRICS.output]: {"m/priced": 2500},
-            [USAGE_METRICS.cacheRead]: {"m/priced": 1000},
-            [USAGE_METRICS.cacheWrite]: {"m/priced": 200},
+            [USAGE_METRICS.cacheRead]: {"m/priced": 3_500_000},
+            [USAGE_METRICS.cacheWrite]: {"m/priced": 265_433},
             [USAGE_METRICS.cost]: {"m/priced": 1_500_000},
             [USAGE_METRICS.unpriced]: {"m/priced": 2, "m/free": 1},
         }}];
@@ -198,18 +201,24 @@ describe("统计页", () => {
         it("每个模型一行，按费用排，写请求、失败率、输入与输出 token、缓存命中与估算费用，最后一行合计", async () => {
             const {root} = await render({year: ready(USAGE_DAYS), tab: "models"});
             expect([...root().querySelectorAll("th")].map((head) => head.textContent?.trim())).toEqual(["模型", "请求", "失败率", "输入 token", "输出 token", "缓存命中", "估算费用"]);
-            expect(cells(rowOf(root, "m/priced"))).toEqual(["m/priced", "5", "40%", "123.5万", "2,500", "0%", "$1.50+"]);
-            expect(cells(rowOf(root, "m/free"))).toEqual(["m/free", "1", "0%", "80", "0", "0%", "—"]);
+            expect(cells(rowOf(root, "m/priced"))).toEqual(["m/priced", "5", "40%", "123.5万", "2,500", "70%", "$1.50+"]);
+            expect(cells(rowOf(root, "m/free"))).toEqual(["m/free", "1", "0%", "200.0万", "0", "0%", "—"]);
             const total = root().querySelector("[data-stats-model][data-total], [data-total]")!.closest("tr")!;
-            expect(cells(total)).toEqual(["合计", "6", "33.3%", "123.5万", "2,500", "0%", "$1.50+"]);
+            expect(cells(total)).toEqual(["合计", "6", "33.3%", "323.5万", "2,500", "50%", "$1.50+"]);
             // 失败率到 3% 用警示色。
             expect(rowOf(root, "m/priced").querySelector(".stats-page__warn")?.textContent).toBe("40%");
             expect(rowOf(root, "m/free").querySelector(".stats-page__warn")).toBeNull();
         });
 
-        it("输入的悬停写完整的输入数与缓存读写", async () => {
+        it("关键数的缓存命中与合计行一致，副标写缓存读", async () => {
+            const {figures, notes} = await render({year: ready(USAGE_DAYS), tab: "models"});
+            expect(figures()).toMatchObject({tokens: "323.7万", cache: "50%"});
+            expect(notes()).toMatchObject({tokens: "输入 323.5万，输出 2,500", cache: "缓存读 350.0万"});
+        });
+
+        it("输入的悬停写完整的输入数，另写不在其中的缓存读写", async () => {
             const {root} = await render({year: ready(USAGE_DAYS), tab: "models"});
-            expect(await hinted(root, "m/priced", 3)).toEqual(["1,234,567", "其中缓存读 1,000，缓存写 200"]);
+            expect(await hinted(root, "m/priced", 3)).toEqual(["1,234,567", "另有缓存读 3,500,000，缓存写 265,433"]);
         });
 
         it("费用后有“+”：悬停写几次请求没有单价、没有算进去", async () => {
