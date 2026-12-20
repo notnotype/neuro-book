@@ -636,7 +636,7 @@ Apple 自己给 Liquid Glass 配了 Reduce Transparency / Increase Contrast 两�
 | 换选中项 | 点面板标签、设置分区 | 选中块从旧项滑到新项 | `--motion-move`，布局 | 交代从哪一项到哪一项 | nb-ui `useActiveSlide` |
 | 换编辑器标签 | 点标签、方向键 | 选中的那张纸从旧标签滑到同一行的新标签；换了行的直接到位 | `--motion-move`，布局 | 选中的是哪一张、从哪里换过来 | nb-workbench-layout `TabStrip` |
 | 编辑器标签增减、换序 | 打开、关闭、拖动 | 新标签原处淡入，关掉的立刻离开，别的滑过来补位 | 淡入 `--motion-base`；补位 `--motion-move`，布局 | 看清谁来了、谁补了位 | `TabStrip`；工具面板的标签用它的 `animateMoves` |
-| 换正文 | 换标签、正文读完 | 稿纸从下面升 40px 上来并淡入，滚动位置不变 | 位移 `--motion-move`；淡入 `--motion-base`，布局 | 和标签抽上来是同一下 | nb-ui `playContentEnter` 的 `distance` |
+| 换正文 | 换标签、正文读完 | 稿纸从下面升 40px 上来并淡入，滚动位置不变 | 位移 `--motion-move`；淡入 `--motion-base`，布局 | 和选中的纸滑过去是同一下 | nb-ui `playContentEnter` 的 `distance` |
 | 换分区内容 | 设置换分区、换层 | 新内容淡入，并从选中块移动的那一侧挪进来约 6px | 淡入 `--motion-base`；位移 `--motion-move`，布局 | 内容与选中块说同一个方向 | nb-ui `playContentEnter` |
 | 一行随状态出现 | 排版工具条、面包屑、编辑区状态条、操作行的结果 | 高度展开或收起，同时淡入淡出 | 高度 `--motion-move`；透明度 `--motion-fast`，布局 | 邻近内容是让开，不是跳开 | `.nb-ui-expand`，详见下文 |
 | 展开与收起一组 | 分节标题、树的文件夹 | 箭头转、行滑出或滑回 | `--motion-move`，布局 | 说明谁属于谁，下面的行不跳 | nb-ui `Collapsible`、nb-tree |
