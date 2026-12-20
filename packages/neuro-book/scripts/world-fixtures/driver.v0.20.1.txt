@@ -264,7 +264,7 @@ async function forks(): Promise<void> {
     await stop();
 }
 
-/** 有因果、有时间说法的计划不按先后写成：后一章先写成，前一章写成以后又撤掉重写；写过的章里还有没兑现的计划；出场的章删了、未排章的出场。 */
+/** 有因果、有时间说法的计划不按先后写成：后一章先写成，前一章写成以后又撤掉重写；写过的章里还有没兑现的计划；出场的章删了、未排章的出场；与前面某一章同时、就地写下的。 */
 async function rework(): Promise<void> {
     const root = await newProject("rework", 5);
     const {service, stop} = await open(root);
@@ -278,14 +278,15 @@ async function rework(): Promise<void> {
         plan("tmp:p1", at("1", 10), "阿宁回到旧宅", {told: [outline("1", "回宅")]}),
         plan("tmp:p2", at("2", 10), "她找到信", {told: [outline("2", "找信")], causedBy: ["tmp:p1"], when: [{kind: "after", of: "tmp:p1", gap: {min: 1, max: 1, unit: "day"}, basis: {kind: "author"}}]}),
     ]);
-    const spend = (value: number) => ({op: "add" as const, at: {entry: w.of("tmp:ning"), path: "panel.存款"}, value});
-    await w.put("先写成第二章", [written("tmp:c2", at("2", 11), "信箱里有一封信", {told: [inText("2", "她在信箱里找到一封信")], links: [{kind: "fulfills", plan: w.of("tmp:p2")}], patches: [spend(-2)]})]);
+    const spend = (value: number, who = "tmp:ning") => ({op: "add" as const, at: {entry: w.of(who), path: "panel.存款"}, value});
+    await w.put("先写成第二章", [written("tmp:c2", at("2", 11), "信箱里有一封信", {told: [inText("2", "她在信箱里找到一封信")], links: [{kind: "fulfills", plan: w.of("tmp:p2")}], patches: [spend(-2), spend(5, "tmp:boss")]})]);
     await w.put("再写成第一章", [written("tmp:c1", at("1", 11), "她站在门口", {told: [inText("1", "阿宁回到旧宅")], links: [{kind: "fulfills", plan: w.of("tmp:p1")}], patches: [spend(-1)]})]);
     await w.put("第一章重写", [
         w.change("tmp:c1", {status: "undone", undoneReason: "重写"}),
         written("tmp:c1b", at("1", 12), "她翻墙进去", {told: [inText("1", "门没有开")], links: [{kind: "fulfills", plan: w.of("tmp:p1")}], patches: [spend(-4)]}),
     ]);
     await w.put("写过的章里还没兑现的计划", [plan("tmp:p3", at("1", 20), "她买车票", {patches: [spend(-100)]})]);
+    await w.put("与第一章同时", [written("tmp:s3", at("3", 10), "与此同时，邻居关了灯", {when: [{kind: "after", of: w.of("tmp:c1b"), gap: {min: 0, max: 0, unit: "minute"}, basis: {kind: "author"}}], patches: [spend(-8)]})]);
     await writeBinder(root, ["1", "2", "3", "4"]);
     await service.setChapters(["1", "2", "3", "4"]);
     await readings("rework", service);

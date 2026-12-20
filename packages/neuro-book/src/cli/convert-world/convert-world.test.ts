@@ -164,7 +164,7 @@ describe("兑现链与别的推断（验收 3）", () => {
         const {root} = await converted("rework");
         await withWorld(root, async (service, world) => {
             expect(Object.keys(await differences("rework", world())).filter((key) => !key.endsWith("appeared"))).toEqual(["main/1/planned e1 panel.存款"]);
-            const changes = [...world().data.changes.values()].filter((change) => change.booked === true);
+            const changes = [...world().data.changes.values()].filter((change) => change.booked === true && change.line === undefined && change.text !== "与此同时，邻居关了灯");
             const rewritten = changes.find((change) => change.text === "她翻墙进去")!;
             const letter = changes.find((change) => change.text === "信箱里有一封信")!;
             expect(changes.map((change) => [change.text, change.status])).toEqual([["信箱里有一封信", "active"], ["她站在门口", "undone"], ["她翻墙进去", "active"]]);
@@ -185,12 +185,29 @@ describe("兑现链与别的推断（验收 3）", () => {
         expect(section(result, "reading")).toEqual([expect.stringMatching(/「她买车票」（计划）：原来从第 2 章.*末尾起，现在从第 1 章.*末尾起$/u)]);
     });
 
-    test("出场的章删了、未排章的出场：旧版一直没出场，现在到最后一拍之后才出场，报告写明", async () => {
+    test("与前面某一章同时、就地写下的拍：它的设定变化照旧从自己那一章算进来，时间约束不变", async () => {
         const {root, result} = await converted("rework");
-        await withWorld(root, (_service, world) => {
-            const appeared = (id: string, chapter: string) => (world().line().engine.entry(id, {kind: "chapter", chapter, edge: "end"}, "actual") as EntryView).appeared;
-            const hidden = [...world().data.entries.values()].filter((entry) => ["看门人", "幕后的人"].includes(entry.init.name)).map((entry) => entry.id);
-            expect(hidden.map((id) => [appeared(id, "1"), appeared(id, "2")])).toEqual([[false, true], [false, true]]);
+        await withWorld(root, async (_service, world) => {
+            // 第 3 章末尾的值与旧版相同（存款 -8）：比对里没有列出它。
+            expect(Object.keys(await differences("rework", world())).filter((key) => key.startsWith("main/3/") && !key.endsWith("appeared"))).toEqual([]);
+            const changes = [...world().data.changes.values()];
+            const light = changes.find((change) => change.text === "与此同时，邻居关了灯")!;
+            const first = changes.find((change) => change.text === "她翻墙进去")!;
+            expect(light.when).toMatchObject([{kind: "after", of: first.id, gap: {min: 0}}, {kind: "before", of: first.id, gap: {min: 0}}]);
+            expect(light.told).toHaveLength(1);
+        });
+        expect(section(result, "time-split")).toHaveLength(1);
+    });
+
+    test("出场的章删了、未排章的出场：没有拍碰过的藏到最后一拍，碰过的从最早那一拍起出场，那些拍照样改得了", async () => {
+        const {root, result} = await converted("rework");
+        await withWorld(root, async (service, world) => {
+            const idOf = (name: string) => [...world().data.entries.values()].find((entry) => entry.init.name === name)!.id;
+            const appeared = (id: string) => ["1", "2", "3"].map((chapter) => (world().line().engine.entry(id, {kind: "chapter", chapter, edge: "end"}, "actual") as EntryView).appeared);
+            expect(appeared(idOf("看门人"))).toEqual([false, false, true]);
+            expect(appeared(idOf("幕后的人"))).toEqual([false, true, true]);
+            const letter = [...world().data.changes.values()].find((change) => change.text === "信箱里有一封信")!;
+            await written(service.publish(request(service, "改一句话", [{ref: {kind: "change", id: letter.id}, after: {...structuredClone(letter), text: "信箱里有两封信"}}])));
         });
         const items = section(result, "appears");
         expect(items).toHaveLength(2);

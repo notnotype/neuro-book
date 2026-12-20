@@ -5,7 +5,7 @@
  * 定表的先后有讲究，后一步用前一步的结果：
  * 1. 旧全序给出先后键，按它换出全部的拍；
  * 2. 在新的拍上去掉会成环的前因，再挪因果倒置的后果（挪动改先后，所以之后重新给键）；
- * 3. 按挪完的先后算各章的开头、末尾，旧版算进来而新版读不到的补讲述；
+ * 3. 按挪完的先后算各章的开头、末尾，旧版算进来而新版读不到的补讲述；补了仍读不到的是同时组的缘故，拆组以后从第 1 步重来；
  * 4. 最后定出场与核对点指着哪一拍：它们要指挪完以后的先后。
  */
 
@@ -77,18 +77,32 @@ export function convertLog(input: ConvertInput): Converted {
         const state = projection.all(layout.final);
         layout.numberTellings([...state.change.values()].flatMap((change) => change.told.map((telling) => ({telling, rank: layout.rankOf(layout.final.change.get(change.id)!)}))));
     };
-    number();
-    const causal = fixCauses(layout, projection, order);
-    layout.rekey();
-    let state = projection.all(layout.final);
-    let data = dataOf(state, layout);
-    let table = lineTable(data, order);
-    const moved = new Set(causal.moved.flatMap((item) => item.changes));
-    cover(layout, projection, data, table, order, moved);
-    number();
+    let causal: CausalFixes;
+    let state: NewState;
+    let data: WorldData;
+    let table: LineTable;
+    let moved: ReadonlySet<string>;
+    for (;;) {
+        layout.resetOrder();
+        projection.droppedCauses.clear();
+        projection.coverage.clear();
+        number();
+        causal = fixCauses(layout, projection, order);
+        layout.rekey();
+        data = dataOf(projection.all(layout.final), layout);
+        table = lineTable(data, order);
+        moved = new Set(causal.moved.flatMap((item) => item.changes));
+        cover(layout, projection, data, table, order, moved);
+        number();
+        state = projection.all(layout.final);
+        data = dataOf(state, layout);
+        // 同时组按组里最早那一拍算在哪一章，离得远的组员补了讲述也并不进主序：把它从组里拆出来，从头再定一遍。
+        const tied = unread(layout, data, table, order, moved);
+        if (tied.length === 0) break;
+        for (const id of tied) projection.untied.add(id);
+    }
     projection.pointFor = pointFinder(layout, table, state, order, moved);
-    const last = [...data.changes.values()].filter((change) => counts(change) && changeLine(change) === MAIN_LINE).reduce<StoryChange | undefined>((found, change) => (found === undefined || compareRanks(afterRank(change), afterRank(found)) > 0 ? change : found), undefined);
-    if (last !== undefined) projection.lastPoint = {kind: "after", change: last.id};
+    projection.hiddenPoint = hiddenFinder(data);
     state = projection.all(layout.final);
     data = dataOf(state, layout);
     table = lineTable(data, order);
@@ -242,41 +256,61 @@ export function oldPlanChapters(layout: Layout): ReadonlyMap<string, number> {
 const counts = (change: StoryChange): boolean => change.at !== undefined && change.certainty !== "idea" && change.status === "active";
 const afterRank = (change: StoryChange): Rank => [change.at!, change.id, 1, ""];
 
+/** 一条线上，旧版在各章末尾（第一章另加开头）算进来的拍里先后最晚的一条。 */
+function wanted(layout: Layout, view: ReadonlyMap<string, StoryChange>, order: ChapterOrder, moved: ReadonlySet<string>): {readonly chapter: string; readonly edge: "start" | "end"; readonly change: StoryChange}[] {
+    const byChapter = new Map<number, StoryChange[]>();
+    for (const change of view.values()) {
+        const chapter = oldChapter(layout, change.id);
+        if (!counts(change) || chapter === null || moved.has(change.id)) continue;
+        byChapter.set(chapter, [...(byChapter.get(chapter) ?? []), change]);
+    }
+    const found: {chapter: string; edge: "start" | "end"; change: StoryChange}[] = [];
+    let latest: StoryChange | undefined;
+    const raise = (index: number) => {
+        for (const change of byChapter.get(index) ?? []) if (latest === undefined || compareRanks(afterRank(change), afterRank(latest)) > 0) latest = change;
+    };
+    raise(-1);
+    for (const [index, chapter] of order.ids.entries()) {
+        if (index === 0 && latest !== undefined) found.push({chapter, edge: "start", change: latest});
+        raise(index);
+        if (latest !== undefined) found.push({chapter, edge: "end", change: latest});
+    }
+    return found;
+}
+
+/** 建得出来的线，祖先在前。 */
+function buildable(table: LineTable): string[] {
+    const depth = (line: string): number => table.ancestors(line).length;
+    return [MAIN_LINE, ...[...table.lines.keys()].filter((line) => table.lines.get(line)!.exists && table.lines.get(line)!.unbuildable === null).sort((a, b) => depth(a) - depth(b) || compareIds(a, b))];
+}
+
 /** 旧版某一章末尾算进来、按讲述换算却读不到的拍：给其中先后最晚的那条补一条这一章的手记讲述，末尾就换算到它之后。 */
 function cover(layout: Layout, projection: Projection, data: WorldData, table: LineTable, order: ChapterOrder, moved: ReadonlySet<string>): void {
-    if (order.ids.length === 0) return;
-    const depth = (line: string): number => table.ancestors(line).length;
-    const lines = [MAIN_LINE, ...[...table.lines.keys()].filter((line) => table.lines.get(line)!.exists && table.lines.get(line)!.unbuildable === null).sort((a, b) => depth(a) - depth(b) || compareIds(a, b))];
-    for (const line of lines) {
+    for (const line of buildable(table)) {
         const view = viewOf(data, table, line);
-        const main = mainOrder(view, order, timeGroups(view));
-        const byChapter = new Map<number, StoryChange[]>();
-        for (const change of view.values()) {
-            const chapter = oldChapter(layout, change.id);
-            if (!counts(change) || chapter === null || moved.has(change.id)) continue;
-            byChapter.set(chapter, [...(byChapter.get(chapter) ?? []), change]);
-        }
-        const latest = (changes: readonly StoryChange[], than: StoryChange | undefined): StoryChange | undefined => changes.reduce<StoryChange | undefined>((found, change) => (found === undefined || compareRanks(changeRank(change.id, change.at!), changeRank(found.id, found.at!)) > 0 ? change : found), than);
-        const added = (edge: "start" | "end", index: number): StoryChange[] => [...view.values()].filter((change) => (projection.coverage.get(change.id) ?? []).some((item) => item.edge === edge && order.index(item.chapter) === index));
-        let covered: Rank | null = null;
-        const raise = (rank: Rank) => {
-            if (covered === null || compareRanks(rank, covered) > 0) covered = rank;
-        };
-        const supply = (change: StoryChange, chapter: string, edge: "start" | "end") => {
+        const main = viewOrder(data, table, order, line);
+        // 祖先线上补过的，这条线继承来的也算。
+        const added = [...view.values()].flatMap((change) => (projection.coverage.get(change.id) ?? []).map((item) => ({chapter: order.index(item.chapter)!, edge: item.edge, rank: afterRank(change)})));
+        for (const {chapter, edge, change} of wanted(layout, view, order, moved)) {
+            const index = order.index(chapter)!;
+            const reached = [main.resolve({kind: "chapter", chapter, edge}) as Rank, ...added.filter((item) => item.chapter < index || (item.chapter === index && (edge === "end" || item.edge === "start"))).map((item) => item.rank)];
+            if (reached.some((rank) => compareRanks(afterRank(change), rank) <= 0)) continue;
             projection.coverage.set(change.id, [...(projection.coverage.get(change.id) ?? []), {chapter, edge}]);
-            raise(afterRank(change));
-        };
-        let need = latest(byChapter.get(-1) ?? [], undefined);
-        for (const [index, chapter] of order.ids.entries()) {
-            const edge = (name: "start" | "end"): Rank => main.resolve({kind: "chapter", chapter, edge: name}) as Rank;
-            for (const name of index === 0 ? (["start", "end"] as const) : (["end"] as const)) {
-                if (name === "end") need = latest(byChapter.get(index) ?? [], need);
-                raise(edge(name));
-                for (const change of added(name, index)) raise(afterRank(change));
-                if (need !== undefined && compareRanks(afterRank(need), covered!) > 0) supply(need, chapter, name);
-            }
+            added.push({chapter: index, edge, rank: afterRank(change)});
         }
     }
+}
+
+/** 补过讲述以后仍然读不到的拍里，在同时组里的那些。`data` 是补过以后的。 */
+function unread(layout: Layout, data: WorldData, table: LineTable, order: ChapterOrder, moved: ReadonlySet<string>): string[] {
+    const found = new Set<string>();
+    for (const line of buildable(table)) {
+        const view = viewOf(data, table, line);
+        const main = viewOrder(data, table, order, line);
+        const groups = timeGroups(view);
+        for (const {chapter, edge, change} of wanted(layout, view, order, moved)) if (groups.groupOf(change.id) !== undefined && compareRanks(afterRank(change), main.resolve({kind: "chapter", chapter, edge}) as Rank) > 0) found.add(change.id);
+    }
+    return [...found];
 }
 
 /* ---------- 出场与核对点（输出 11） ---------- */
@@ -302,6 +336,24 @@ function pointFinder(layout: Layout, table: LineTable, state: NewState, order: C
             if (table.visible(line, item.id)) return {kind: "after", change: item.id, ...(item.line === line ? {} : {line})};
         }
         return line === MAIN_LINE ? {kind: "initial"} : {kind: "initial", line};
+    };
+}
+
+/**
+ * 旧版一直算没出场的条目：已经有拍改它、提到它的，放在最早的那一拍之前，否则那些拍排在出场以前，以后连改一句话都会被拒收；没有的放在
+ * 主线最后一拍之后，照旧藏着。
+ */
+function hiddenFinder(data: WorldData): Projection["hiddenPoint"] {
+    const sorted = [...data.changes.values()].filter((change) => counts(change) && changeLine(change) === MAIN_LINE).sort((a, b) => compareRanks(afterRank(a), afterRank(b)));
+    const first = new Map<string, string>();
+    for (const change of sorted) {
+        const touched = [...change.patches.map((patch) => patch.at.entry), ...change.involves, ...(change.cast ?? []).flatMap((member) => [member.who, member.as])];
+        for (const entry of touched) if (entry !== undefined && !first.has(entry)) first.set(entry, change.id);
+    }
+    const last = sorted.at(-1);
+    return (entry) => {
+        const change = first.get(entry);
+        return change !== undefined ? {kind: "before", change} : last === undefined ? {kind: "initial"} : {kind: "after", change: last.id};
     };
 }
 

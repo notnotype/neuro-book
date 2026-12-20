@@ -45,6 +45,13 @@ export function verifyConverted(converted: Converted, revisions: readonly Revisi
         }
     }
 
+    const tellings = new Set<string>();
+    // 只查读取位置的讲述：它们都是这次补的，旧日志里没有。
+    for (const change of data.changes.values()) for (const telling of change.told) if (telling.edge !== undefined) {
+        if (tellings.has(telling.id)) problems.push(`讲述 ${telling.id} 补了两遍`);
+        tellings.add(telling.id);
+    }
+
     const keys = new Map<string, string>();
     const exists = (id: string | undefined, where: string) => {
         if (id !== undefined && !data.changes.has(id)) problems.push(`${where} 指着不存在的剧情变更 ${id}`);

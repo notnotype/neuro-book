@@ -56,10 +56,12 @@ export class Projection {
     /** 因为会成环而去掉的前因：`后果\0前因`。 */
     readonly droppedCauses = new Set<string>();
     readonly coverage = new Map<string, Coverage[]>();
+    /** 从同时组里拆出来的拍（输出 10）：它与别的拍的“同时”换成“不早于”加“不晚于”，时间不变，先后各算各的。 */
+    readonly untied = new Set<string>();
     /** 条目出场、核对点的位置换成先后上的点，由最后状态的先后与线视图定；还没定时是初值。 */
     pointFor: (placement: Placement, version: number, id: string) => Point | null = () => ({kind: "initial"});
-    /** 主线最后一拍之后：出场的位置在旧版没有先后的条目放在这里。 */
-    lastPoint: Point = {kind: "initial"};
+    /** 出场的位置在旧版没有先后的条目，出场放在哪里（输出 11）。 */
+    hiddenPoint: (entry: string) => Point = () => ({kind: "initial"});
     readonly #linked = new Set<string>();
     /** 最后的状态里被分叉当作切口、触发处、结束点的，与分叉本身：不转设想，否则那条线就没了。 */
     readonly #anchors = new Set<string>();
@@ -155,7 +157,7 @@ export class Projection {
         }
         const {appears, ...rest} = old;
         // 旧版里出场的位置没有先后（未排章、章已删）就一直算没出场；新版没有这种写法，去掉出场会让藏着的条目从第一章露出来。
-        const at = appears === undefined ? null : this.pointFor(appears, this.layout.createdAt.get(id)!, id) ?? this.lastPoint;
+        const at = appears === undefined ? null : this.pointFor(appears, this.layout.createdAt.get(id)!, id) ?? this.hiddenPoint(id);
         const parent = rest.parent === null || this.layout.labels.get(rest.parent)?.dropEntry !== true ? rest.parent : null;
         const entry: Entry = {...rest, parent, ...(at === null ? {} : {appears: at}), ...(rest.initBasis === undefined ? {} : {initBasis: Object.fromEntries(Object.entries(rest.initBasis).map(([address, basis]) => [address, this.#basis(basis, state)]))})};
         found.unshift({kind: "entry", id, value: entry});
@@ -265,7 +267,7 @@ export class Projection {
             if (inherited.length > 0) told = told.map((telling) => (telling.id === first.id ? {...telling, marks: [...(telling.marks ?? []), ...inherited]} : telling));
         }
         told = this.#supplement(old, told);
-        for (const {chapter, edge} of this.coverage.get(old.id) ?? []) told.push(this.#edgeTelling(old, chapter, edge));
+        for (const {chapter, edge} of this.coverage.get(old.id) ?? []) if (!told.some((telling) => telling.chapter === chapter && telling.edge === edge)) told.push(this.#edgeTelling(old, chapter, edge));
         return {told: told.map((telling) => (telling.chapter !== undefined && (telling.edge !== undefined || telling.source === "chapter" || telling.source === "outline") ? {...telling, order: this.layout.numberOf(telling)} : telling)), first};
     }
 
@@ -293,7 +295,10 @@ export class Projection {
             const basis = own.length === 0 && first !== undefined && statement.basis.kind === "telling" ? {kind: "telling" as const, id: first.id} : statement.basis;
             if (statement.kind !== "after" && statement.kind !== "before") return [{...statement, basis}];
             const of = links.target.get(statement.of) ?? statement.of;
-            return of === old.id ? [] : [{...statement, of, basis}];
+            if (of === old.id) return [];
+            if (!isSimultaneous(statement) || !(this.untied.has(old.id) || this.untied.has(of))) return [{...statement, of, basis}];
+            const gap = {min: 0, unit: statement.gap.unit};
+            return [{...statement, kind: "after" as const, of, basis, gap}, {...statement, kind: "before" as const, of, basis, gap}];
         });
     }
 
@@ -306,6 +311,13 @@ export class Projection {
         }
         return result;
     }
+}
+
+type Statement = NonNullable<StoryChange["when"]>[number];
+
+/** 写成“同时”的说法（model.md 输出 42）：起点对起点、间隔恰为零的 `after`。 */
+export function isSimultaneous(statement: Statement): statement is Statement & {readonly kind: "after"; readonly of: string; readonly gap: {readonly min: 0; readonly max: 0; readonly unit: "minute" | "hour" | "day" | "month" | "year"}} {
+    return statement.kind === "after" && statement.edge !== "end" && statement.gap !== undefined && "unit" in statement.gap && statement.gap.min === 0 && statement.gap.max === 0;
 }
 
 /** 标签名：1 到 100 个码元。 */

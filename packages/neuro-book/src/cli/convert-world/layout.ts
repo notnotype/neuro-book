@@ -69,12 +69,11 @@ export class Layout {
                 if (rank !== null) this.#slots.set(slotOf(id, change.at), rank);
             }
         }
-        this.#sequence = [...this.#slots].sort((a, b) => compareOldRanks(a[1], b[1])).map(([slot]) => slot);
         for (const change of this.final.change.values()) {
             const slot = slotOf(change.id, change.at);
             if (this.#slots.has(slot)) this.#finalKey.set(change.id, slot);
         }
-        this.rekey();
+        this.resetOrder();
         this.#planLabels(lined, mentions, colors);
     }
 
@@ -102,6 +101,12 @@ export class Layout {
     }
 
     /* ---------- 先后 ---------- */
+
+    /** 回到旧全序，丢掉挪动过的。 */
+    resetOrder(): void {
+        this.#sequence = [...this.#slots].sort((a, b) => compareOldRanks(a[1], b[1])).map(([slot]) => slot);
+        this.rekey();
+    }
 
     /** 按 `#sequence` 一次生成全书的键。 */
     rekey(): void {

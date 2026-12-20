@@ -1,5 +1,5 @@
 {
- "version": 8,
+ "version": 9,
  "chapters": [
   "1",
   "2",
@@ -148,6 +148,28 @@
      "panel.存款": 994,
      "panel.近况": null
     }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": false,
+    "name": "幕后的人",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 6,
+     "panel.近况": null
+    }
    }
   },
   "main/2/planned": {
@@ -172,6 +194,28 @@
      "panel.存款": 894,
      "panel.近况": null
     }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": false,
+    "name": "幕后的人",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 6,
+     "panel.近况": null
+    }
    }
   },
   "main/3/actual": {
@@ -193,7 +237,29 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 994,
+     "panel.存款": 986,
+     "panel.近况": null
+    }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": false,
+    "name": "幕后的人",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 6,
      "panel.近况": null
     }
    }
@@ -217,7 +283,29 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 894,
+     "panel.存款": 886,
+     "panel.近况": null
+    }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": false,
+    "name": "幕后的人",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 6,
      "panel.近况": null
     }
    }
@@ -241,7 +329,29 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 994,
+     "panel.存款": 986,
+     "panel.近况": null
+    }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": false,
+    "name": "幕后的人",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 6,
      "panel.近况": null
     }
    }
@@ -265,7 +375,29 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 894,
+     "panel.存款": 886,
+     "panel.近况": null
+    }
+   },
+   "e3": {
+    "deleted": false,
+    "appeared": false,
+    "name": "幕后的人",
+    "aliases": [],
+    "summary": "",
+    "text": [],
+    "fields": {
+     "character.性别": null,
+     "character.年龄": null,
+     "character.身份": null,
+     "character.所属": null,
+     "character.性格": null,
+     "character.背景": null,
+     "character.说话方式": null,
+     "character.现在的状态": null,
+     "character.现在在哪": null,
+     "character.生死": null,
+     "panel.存款": 6,
      "panel.近况": null
     }
    }

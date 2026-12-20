@@ -54,7 +54,7 @@ const short = (text: string): string => {
 };
 
 export function buildReport(converted: Converted, log: OldLog, titles: ReadonlyMap<string, string>, directory: string | null): Report {
-    const {layout, links, state, table, order, causal} = converted;
+    const {layout, links, projection, state, table, order, causal} = converted;
     const old = layout.final;
     const named = (id: string): string => {
         const change = old.change.get(id);
@@ -109,6 +109,8 @@ export function buildReport(converted: Converted, log: OldLog, titles: ReadonlyM
     ]);
     section("time-dropped", "去掉的时间说法", "说的是“在并进自己的计划之前或之后”。", true, changes.flatMap((change) => (state.change.has(change.id) ? (change.when ?? []).flatMap((statement) => ((statement.kind === "after" || statement.kind === "before") && redirected(statement.of) === change.id ? [{ids: [change.id, statement.of], text: `${named(change.id)}${statement.quote === undefined ? "" : `：“${statement.quote}”`}`}] : [])) : [])));
 
+    section("time-split", "换了写法的“同时”", "新版把写成“同时”的几拍算在最早那一拍所在的章。下面的拍与它离得远，照搬会让这一拍的设定变化在各章都读不到，所以换成“不早于”加“不晚于”：时间不变，先后各算各的。", true, changes.flatMap((change) => (state.change.has(change.id) ? (state.change.get(change.id)!.when ?? []).flatMap((statement) => (statement.kind === "before" && [change.id, statement.of].some((id) => projection.untied.has(id)) && statement.gap !== undefined && "unit" in statement.gap && statement.gap.min === 0 && statement.gap.max === undefined ? [{ids: [change.id, statement.of], text: `${named(change.id)} 与 ${named(statement.of)}${statement.quote === undefined ? "" : `：“${statement.quote}”`}`}] : [])) : [])));
+
     /* 文字 */
     section("text-cut", "一句话太长、截断了的", "新版一拍有一句最多 200 字的“一句话”与更长的“描述”。一句话取原文的第一句，太长的截断；原文完整地在描述里。", true, changes.flatMap((change) => (state.change.has(change.id) && sentenceOf(change.text).cut ? [{ids: [change.id], text: named(change.id)}] : [])));
     section("text-empty", "原来没有文字的拍", "新版要有一句话，写成了“（没有文字）”。", true, changes.flatMap((change) => (state.change.has(change.id) && change.text.trim() === "" ? [{ids: [change.id], text: change.id}] : [])));
@@ -125,7 +127,7 @@ export function buildReport(converted: Converted, log: OldLog, titles: ReadonlyM
     /* 先后、出场、核对点 */
     section("chapter-gone", "所在的章已经删除的拍", "旧版里它们不参与任何计算；新版里是“没有先后”的拍。要用的话在因果网里给它排先后。", true, changes.flatMap((change) => (state.change.has(change.id) && change.at.kind === "chapter" && !order.has(change.at.chapter) ? [{ids: [change.id], text: `${named(change.id)}，原来在${chapterName(change.at.chapter)}`}] : [])));
     section("check-dropped", "去掉的核对点", "所在的章已经删除、也没有挂在哪一拍上，旧版从不比较它们。", true, [...old.check.values()].filter((check) => !state.check.has(check.id)).map((check) => ({ids: [check.id], text: `${check.id}：${named(check.at.entry)} 的 ${check.at.path} 应当是 ${String(check.value)}${check.told.quote === undefined ? "" : `（“${short(check.told.quote)}”）`}`})));
-    section("appears", "换了写法的出场位置", "新版的出场写成“某一拍之后”。旧版里一直算没出场的，放在此刻主线的最后一拍之后：从讲到那一拍的那一章末尾起就算出场了，不对就改。", true, [...old.entry.values()].flatMap((entry) => {
+    section("appears", "换了写法的出场位置", "新版的出场写成“某一拍之后”。旧版里一直算没出场的：已经有拍改它、提到它的，放在最早的那一拍之前；没有的放在此刻主线的最后一拍之后，从讲到那一拍的那一章末尾起就算出场了。不对就改。", true, [...old.entry.values()].flatMap((entry) => {
         if (entry.appears === undefined || !state.entry.has(entry.id)) return [];
         const now = state.entry.get(entry.id)!.appears;
         const at = entry.appears;
