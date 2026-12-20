@@ -56,6 +56,7 @@ describe("放得下与收窄", () => {
 describe("放不下时的固定标签", () => {
     test("占不到四成就停在左边；太多、太窄、或者全是固定的就整排一起滚", () => {
         expect(layoutTabRow({items: items(15, 2), active: "t9", width: 1000})).toMatchObject({overflow: true, pinsStay: true});
+        expect(layoutTabRow({items: items(7, 2), active: "t6", width: 640})).toMatchObject({overflow: true, pinsStay: true});
         expect(layoutTabRow({items: items(15, 6), active: "t9", width: 1000})).toMatchObject({overflow: true, pinsStay: false});
         expect(layoutTabRow({items: items(7, 2), active: "t6", width: 353})).toMatchObject({overflow: true, pinsStay: false});
         expect(layoutTabRow({items: items(9, 9), active: "t6", width: 700})).toMatchObject({overflow: true, pinsStay: false});

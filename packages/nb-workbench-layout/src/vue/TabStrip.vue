@@ -66,6 +66,8 @@ const emit = defineEmits<{
     (event: "keep", id: string): void;
     /** 右键、Shift+F10 或菜单键；坐标是视口坐标。 */
     (event: "context-menu", id: string, at: {readonly x: number; readonly y: number}): void;
+    /** 指针进了、离开了整条标签条（含 `trailing`）。 */
+    (event: "hover", inside: boolean): void;
 }>();
 
 defineSlots<{
@@ -121,8 +123,8 @@ const tabStop = computed(() => props.active ?? props.items[0]?.id ?? null);
 
 const tabElement = (id: string): HTMLElement | null => listEl.value?.querySelector<HTMLElement>(`[data-panel-tab="${CSS.escape(id)}"]`) ?? null;
 
-/** 这个元素横着放不下、而且让滚。标签区（宿主可以让几行并排、整个横滚）缺省裁掉横向溢出，不算。 */
-const scrollsSideways = (element: HTMLElement): boolean => element.scrollWidth > element.clientWidth && !["hidden", "clip"].includes(getComputedStyle(element).overflowX);
+/** 这个元素横着放不下、而且让滚。只是溢出（选中那张的脚伸到外面）、或者裁掉溢出的不算。 */
+const scrollsSideways = (element: HTMLElement): boolean => element.scrollWidth > element.clientWidth && !["hidden", "clip", "visible"].includes(getComputedStyle(element).overflowX);
 const scrollers = (): ReadonlyArray<HTMLElement> => (listEl.value === null ? [] : [listEl.value, ...listEl.value.querySelectorAll<HTMLElement>(".nb-tab-strip__row")]);
 
 /** 横滚的那一段左边、右边还有没有没露出来的：宿主据此画渐隐。 */
@@ -302,7 +304,7 @@ defineExpose({focusTab: (id: string) => tabElement(id)?.focus(), reveal});
 </script>
 
 <template>
-    <div ref="rootEl" class="nb-tab-strip" data-tab-strip :data-tabs-level="adaptive ? adapt.level : undefined">
+    <div ref="rootEl" class="nb-tab-strip" data-tab-strip @pointerenter="emit('hover', true)" @pointerleave="emit('hover', false)" :data-tabs-level="adaptive ? adapt.level : undefined">
         <div ref="listEl" role="tablist" :aria-label="label" class="nb-tab-strip__list" @keydown="onKeydown" @wheel="onWheel" @scroll.capture.passive="markEdges">
             <TransitionGroup v-for="row in rows" :key="row.id" tag="div" class="nb-tab-strip__row" :css="false" :move-class="animateMoves ? 'nb-tab-frame--moving' : 'nb-tab-frame--still'" :data-tab-row="row.id" :data-tab-row-partition="row.partition" :data-layout="row.layout" @enter="onEnter">
                 <div

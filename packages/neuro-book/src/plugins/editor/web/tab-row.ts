@@ -72,10 +72,11 @@ export function layoutTabRow({items, active, width}: {readonly items: ReadonlyAr
     const view = width - TAB_ROW_LIST_BUTTON - 2 * TAB_ROW_LEAD;
     const pins = items.filter((item) => item.pinned);
     const normals = items.filter((item) => !item.pinned);
-    // 按“最长的那张被选中”算，不看此刻选中的是谁：换标签时固定标签不会一会儿停住一会儿跟着滚。
+    // 两个条件都不看此刻选中的是谁，换标签时固定标签不会一会儿停住一会儿跟着滚：占几成按都收窄时算，剩下的地方按最长的固定标签被选中时算。
     const widest = (group: ReadonlyArray<TabRowItem>): number => Math.max(0, ...group.map((item) => item.full));
-    const pinned = sum(pins.map(least)) + Math.max(0, ...pins.map((item) => item.full - least(item)));
-    const pinsStay = pins.length === 0 || (normals.length > 0 && pinned <= view * PINNED_SHARE && view - gap - pinned >= widest(normals));
+    const pinned = sum(pins.map(least));
+    const grown = pinned + Math.max(0, ...pins.map((item) => item.full - least(item)));
+    const pinsStay = pins.length === 0 || (normals.length > 0 && pinned <= width * PINNED_SHARE && view - gap - grown >= widest(normals));
     const widths = items.map((item) => (item.id === active ? Math.max(TAB_ROW_ACTIVE_MIN, Math.min(item.full, view)) : least(item)));
     return result(widths, true, pinsStay);
 }

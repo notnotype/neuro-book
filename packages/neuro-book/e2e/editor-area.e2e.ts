@@ -17,7 +17,7 @@ import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 import {enterIdeMode, startProbeServer, startProductServer} from "./fixtures";
 import type {ProbeServer, ProductServer} from "./fixtures";
 import {collapseSection} from "./support/explorer";
-import {closeShownTab} from "./support/tabs";
+import {closeShownTab, tabBarLook} from "./support/tabs";
 
 /** 含方言、CRLF、`*` 列表、标准 ruby 与 frontmatter 的章节：编辑器的写法与它不同，用来看字节保持。 */
 const DIALECT = [
@@ -292,7 +292,7 @@ test("单击以预览打开、再单击替换预览、双击转正；编辑后 C
     await expect(tabs(page).first()).not.toHaveAttribute("data-editor-tab-preview", "");
     await item(page, "project://notes/a.md").click();
     await expect(labels(page)).toHaveText(["b.md", "a.md"]);
-    await expect(page.locator("[data-tab-tucked]")).toHaveCount(0);
+    await expect(page.locator("[data-editor-all-tabs]")).toHaveCount(0);
     // 标签条与标签之间不画边框线；活动标签不加粗，是与正文同色的一块；切换活动标签时各标签宽度不变（editor.md 输出 53）。
     const looks = () => page.locator("[data-editor-tabs]").evaluate((list) => {
         const wrappers = [...list.querySelectorAll("[data-editor-tab]")].map((tab) => tab.parentElement!);
@@ -459,17 +459,13 @@ test("标签栏的样子：活动标签是与正文同色的一张纸、没有�
         probe.remove();
         const strip = group.querySelector("[data-editor-tabs]")!;
         const frames = [...strip.querySelectorAll("[data-editor-tab]")].map((tab) => tab.parentElement!);
-        const layer = (frame: Element, name: string) => getComputedStyle(frame.querySelector(`.nb-tab-stack__${name}`)!);
         const reveal = (frame: Element) => getComputedStyle(frame.querySelector(".editor-tab__reveal")!).visibility;
-        const borders = (frame: Element) => [frame, frame.querySelector(".nb-tab")!, frame.querySelector(".nb-tab-stack__page")!].map((element) => {
-            const {borderTopWidth, borderLeftWidth} = getComputedStyle(element);
-            return `${borderTopWidth} ${borderLeftWidth}`;
-        });
         return {
-            page: layer(frames[3]!, "page").backgroundColor === panel,
-            pages: frames.map((frame) => layer(frame, "page").opacity),
-            sheets: layer(frames[1]!, "sheet").backgroundColor === sheet,
-            borders: [...new Set(frames.flatMap(borders))],
+            page: getComputedStyle(frames[3]!.querySelector(".nb-tab-marker")!).backgroundColor === panel,
+            pages: frames.map((frame) => frame.querySelector(".nb-tab-marker") !== null),
+            sheets: getComputedStyle(frames[1]!, "::before").backgroundColor === sheet,
+            // 并排，互不压着：每张的纸都收在自己的外框里。
+            inside: frames.every((frame) => ["left", "right"].every((side) => Number.parseFloat(getComputedStyle(frame, "::before").getPropertyValue(side)) >= 0)),
             italic: frames.some((frame) => getComputedStyle(frame.querySelector("[data-editor-tab-label]")!).fontStyle !== "normal"),
             closes: frames.map(reveal),
             actions: getComputedStyle(group.querySelector("[data-editor-title-actions]")!).opacity,
@@ -477,7 +473,7 @@ test("标签栏的样子：活动标签是与正文同色的一张纸、没有�
     });
     await page.locator("[data-editor-group-active] [data-editor-content]").hover();
     const shown = await style();
-    expect(shown).toMatchObject({page: true, pages: ["0", "0", "0", "1"], sheets: true, borders: ["0px 0px"], italic: false});
+    expect(shown).toMatchObject({page: true, pages: [false, false, false, true], sheets: true, inside: true, italic: false});
     expect(shown.closes).toEqual(["hidden", "hidden", "hidden", "visible"]);
     await expect.poll(async () => (await style()).actions).toBe("1");
     await page.locator("[data-editor-tab]").filter({hasText: "b.md"}).hover();
@@ -491,14 +487,14 @@ test("标签栏的样子：活动标签是与正文同色的一张纸、没有�
     await page.locator("[data-editor-tab]").filter({hasText: "c.md"}).click({button: "right"});
     await page.getByRole("menu").getByRole("menuitem", {name: "固定", exact: true}).click();
     const rows = () => page.locator("[data-editor-group-head-active] [data-tab-row]").evaluateAll((nodes) => nodes.map((row) => [row.getAttribute("data-tab-row"), [...row.querySelectorAll("[data-editor-tab-label]")].map((label) => label.textContent)]));
-    await expect.poll(rows).toEqual([["all", ["c.md", "a.md", "b.md", "d.md"]]]);
+    await expect.poll(rows).toEqual([["pinned", ["c.md"]], ["normal", ["a.md", "b.md", "d.md"]]]);
     await page.reload();
     await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
-    await expect.poll(rows).toEqual([["all", ["c.md", "a.md", "b.md", "d.md"]]]);
+    await expect.poll(rows).toEqual([["pinned", ["c.md"]], ["normal", ["a.md", "b.md", "d.md"]]]);
     await page.locator("[data-editor-tab-unpin]").click();
     await expect(page.locator("[data-editor-tab-unpin]")).toHaveCount(0);
-    expect(await rows()).toEqual([["all", ["c.md", "a.md", "b.md", "d.md"]]]);
+    expect(await rows()).toEqual([["normal", ["c.md", "a.md", "b.md", "d.md"]]]);
     await closeAll(page);
 });
 
@@ -533,9 +529,9 @@ test("标签固定一行：组只有 120px 高时正文仍有一行、标题动�
     await closeAll(page);
 });
 
-// 覆盖 workbench/editor.md 输出 76：固定标签。
-test("叠页的固定标签：标签多时仍露在最前、缩到名字开头加图钉，全名靠悬停与读屏；收进摞的只有普通标签；固定得太多才收走多余的，选中的始终露面", async ({page}) => {
-    await page.setViewportSize({width: 1280, height: 800});
+// 覆盖 workbench/editor.md 输出 76：一行滚动时的固定标签。
+test("一行滚动的固定标签：停在左边不动，普通标签自己滚；固定得太多、组太窄时整排一起滚，选中的始终完整可见", async ({page}) => {
+    await page.setViewportSize({width: 1440, height: 800});
     await open(page);
     await closeAll(page);
     const names = ["a", "b", "c", "d", "e", "h", "i", "u", "v", "w"];
@@ -551,48 +547,33 @@ test("叠页的固定标签：标签多时仍露在最前、缩到名字开头�
         await item(page, `project://notes/${name}.md`).dblclick();
         if (index < 2) await pin();
     }
-    const visible = () => strip.locator(".nb-tab-frame:not([data-tab-tucked]) [data-editor-tab-label]").allTextContents();
-    await expect(strip.locator("[data-tab-tucked]")).not.toHaveCount(0);
-    expect((await visible()).slice(0, 2)).toEqual(["a.md", "b.md"]);
-    await expect(strip.locator("[data-tab-tucked] [data-editor-tab-pinned]")).toHaveCount(0);
-    await expect(strip.locator("[data-tab-compact]")).toHaveCount(2);
+    const seenActive = async () => (await tabBarLook(strip)).tabs.find((tab) => tab.active)?.seen;
+    await expect.poll(async () => (await tabBarLook(strip)).scroll.most).toBeGreaterThan(0);
+    await expect.poll(seenActive).toBe(true);
+    const before = await tabBarLook(strip);
+    expect(before).toMatchObject({flow: false, rows: 1, overlaps: 0});
+    expect(before.tabs.slice(0, 2).map((tab) => tab.pinned)).toEqual([true, true]);
+    // 指着固定标签滚滚轮：普通标签滚，固定的不动。
+    await strip.locator("[data-editor-tab]").first().hover();
+    await page.mouse.wheel(0, -2000);
+    await expect.poll(async () => (await tabBarLook(strip)).scroll.left).toBe(0);
+    const after = await tabBarLook(strip);
+    expect(after.tabs.slice(0, 2).map((tab) => tab.left)).toEqual(before.tabs.slice(0, 2).map((tab) => tab.left));
+    expect(after.tabs[2]?.left).toBeGreaterThan(before.tabs[2]?.left ?? 0);
 
-    const first = strip.getByRole("tab", {name: /^a\.md/u});
-    const frame = strip.locator(".nb-tab-frame").first();
-    const width = () => frame.evaluate((element) => Math.round(element.getBoundingClientRect().width));
-    await page.mouse.move(700, 600);
-    await expect.poll(width).toBe(64);
-    // 不画文件图标；名字开头露出约两个汉字宽，不压到图钉。
-    const parts = () => frame.evaluate((element) => {
-        const width = (part: string) => Math.round(element.querySelector(part)!.getBoundingClientRect().width);
-        const [label, pin] = ["[data-editor-tab-label]", ".editor-tab__action .i-lucide-pin"].map((part) => element.querySelector(part)!.getBoundingClientRect());
-        return {icon: width(".editor-tab__icon"), label: width("[data-editor-tab-label]"), apart: label!.right <= pin!.left, pin: pin!.width > 0 && pin!.right <= element.getBoundingClientRect().right};
-    });
-    await expect.poll(parts).toEqual({icon: 0, label: 28, apart: true, pin: true});
-    await frame.hover({position: {x: 18, y: 20}});
-    await expect.poll(width).toBeGreaterThan(64);
-    await expect.poll(async () => (await parts()).icon).toBe(16);
-    await page.mouse.move(700, 600);
-    await expect.poll(width).toBe(64);
-    await first.click();
-    await expect(first).toHaveAttribute("aria-selected", "true");
-    await expect.poll(width).toBeGreaterThan(64);
-
-    // 都固定、组又窄：多出来的进左边那一摞，选中的露着。
     for (const name of names.slice(2)) {
         await item(page, `project://notes/${name}.md`).dblclick();
         await pin();
     }
     await page.setViewportSize({width: 1000, height: 800});
-    await expect(strip.locator("[data-tab-tucked] [data-editor-tab-pinned]")).not.toHaveCount(0);
-    await expect(strip.locator("[data-tab-pile=\"before\"]")).toBeVisible();
-    expect((await visible())).toContain("w.md");
+    await expect.poll(async () => (await tabBarLook(strip)).flow).toBe(true);
+    await expect.poll(seenActive).toBe(true);
     await expect(activeTab).toHaveText(/^w\.md/u);
     await closeAll(page);
 });
 
 // 覆盖 workbench/editor.md 输出 54、59 与验收 29：缺省一行；打开后现场换成多行，固定标签单独一行，至多三行再在标签区里滚动，↑/↓ 换行、拖动按行选落点，组矮时让出高度；关掉换回来。
-test("多行标签：现场打开后固定标签单独一行、普通标签换行、至多三行；↑/↓ 换行，拖到下一行的标签后面；组只有 120px 高时正文仍有一行、标题动作可点；没有左右两摞，关掉换回一行", async ({page}) => {
+test("多行标签：现场打开后固定标签单独一行、普通标签换行、至多三行；↑/↓ 换行，拖到下一行的标签后面；组只有 120px 高时正文仍有一行、标题动作可点；互不覆盖，关掉换回一行", async ({page}) => {
     await page.setViewportSize({width: 1000, height: 560});
     await open(page);
     await closeAll(page);
@@ -611,7 +592,7 @@ test("多行标签：现场打开后固定标签单独一行、普通标签换�
     // 现场切换：焦点还在原来的标签上，它完整可见。
     await expect(activeTab).toBeFocused();
     await expect(activeTab).toHaveText(/^w\.md/u);
-    await expect(strip.locator("[data-tab-tucked]")).toHaveCount(0);
+    await expect(strip.locator("[data-editor-all-tabs]")).toHaveCount(0);
     await expect(strip.locator("[data-tab-row=\"pinned\"] [data-editor-tab]")).toHaveCount(1);
     await expect(strip.locator("[data-tab-row=\"normal\"] [data-editor-tab]")).toHaveCount(names.length - 1);
     const geometry = () => strip.evaluate((element) => [...element.querySelectorAll("[data-editor-tab]")].map((tab) => ({top: Math.round(tab.getBoundingClientRect().top), active: tab.getAttribute("aria-selected") === "true"})));
@@ -1059,15 +1040,15 @@ test("头在外框里：正文从头下面开始；标签再多头也不长高�
     await closeAll(page);
 });
 
-test("键盘拖标签：有标签收在摞里时，停靠点都在标签条里（docs/specs/ui/workbench-layout.md 输出 31）", async ({page}) => {
-    // 露面的不止被拖的那一张，条里才有别的位置可停；又放不下十个。
-    await page.setViewportSize({width: 1600, height: 800});
+test("键盘拖标签：有标签滚在外面时，停靠点都在标签条里（docs/specs/ui/workbench-layout.md 输出 31）", async ({page}) => {
+    // 放不下十个，条里又看得见好几个。
+    await page.setViewportSize({width: 1440, height: 800});
     await open(page);
     await closeAll(page);
     for (const name of ["a", "b", "c", "d", "e", "h", "i", "u", "v", "w"]) await item(page, `project://notes/${name}.md`).dblclick();
     const strip = page.locator("[data-editor-group-head-active] [data-editor-tabs]");
-    // 确实有标签收进了摞：不然这个用例什么都没验。
-    await expect(strip.locator("[data-tab-tucked]")).not.toHaveCount(0);
+    // 确实有标签滚在外面：不然这个用例什么都没验。
+    await expect.poll(async () => (await tabBarLook(strip)).scroll.most).toBeGreaterThan(0);
     const stripBox = (await strip.boundingBox())!;
     await page.locator("[data-editor-group-head-active] [data-editor-tab][aria-selected=\"true\"]").focus();
     await page.keyboard.press("Space");
@@ -1092,21 +1073,24 @@ test("键盘拖标签：有标签收在摞里时，停靠点都在标签条里�
     await closeAll(page);
 });
 
-test("拖动的边界：有标签收在右边的摞里时，拖到看得见的最后一个后面落在它的后继之前；只有一个固定标签的组，拖到正文中央是添加为标签，放下固定不变", async ({page}) => {
-    // 要放得下几个标签、又放不下十个：被拖的第二个标签不能正好是看得见的最后一个。
-    await page.setViewportSize({width: 1600, height: 800});
+test("拖动的边界：有标签滚在右边外面时，拖到看得见的最后一个后面落在它的后继之前；只有一个固定标签的组，拖到正文中央是添加为标签，放下固定不变", async ({page}) => {
+    // 要看得见几个标签、又放不下十个：被拖的第二个标签不能正好是看得见的最后一个。
+    await page.setViewportSize({width: 1440, height: 800});
     await open(page);
     await closeAll(page);
     for (const name of ["a", "b", "c", "d", "e", "h", "i", "u", "v", "w"]) await item(page, `project://notes/${name}.md`).dblclick();
     const strip = page.locator("[data-editor-group-head-active] [data-editor-tabs]");
-    // 选中的是最后打开的那一张，它一定露面：从它走到第一张。
+    // 选中的是最后打开的那一张：从它走到第一张，条滚回最左。
     await page.locator("[data-editor-group-head-active] [data-editor-tab][aria-selected=\"true\"]").focus();
     await page.keyboard.press("Home");
-    await expect(strip.locator("[data-tab-tucked=after]")).not.toHaveCount(0);
+    await expect.poll(async () => (await tabBarLook(strip)).scroll).toMatchObject({left: 0});
+    expect((await tabBarLook(strip)).scroll.most).toBeGreaterThan(0);
     const names = () => page.locator("[data-editor-group-head-active] [data-editor-tab-label]").allTextContents();
     const edge = await strip.evaluate((element) => {
         const frames = [...element.querySelectorAll("[data-editor-tab]")].map((tab) => tab.parentElement!);
-        const index = frames.findIndex((frame) => frame.dataset.tabTucked === "after") - 1;
+        // 右端 24px 是边缘滚动的带子：取整张都在它左边的最后一个。
+        const end = element.querySelector('[data-tab-row="normal"]')!.getBoundingClientRect().right - 30;
+        const index = frames.findLastIndex((frame) => frame.getBoundingClientRect().right <= end);
         const box = frames[index]!.getBoundingClientRect();
         return {index, right: box.right, y: box.top + box.height / 2, name: frames[index]!.querySelector("[data-editor-tab-label]")!.textContent, next: frames[index + 1]!.querySelector("[data-editor-tab-label]")!.textContent};
     });
@@ -2265,7 +2249,7 @@ test.describe("每个标签一个控件（docs/specs/workbench/editor.md 术语�
         });
     }
 
-    test("拖到另一组的那一摞上松手：并进那一组，不弹回（输出 55、76）", async ({page}) => {
+    test("拖到另一组的“全部标签”按钮上松手：并进那一组，不弹回（输出 55、76）", async ({page}) => {
         await page.setViewportSize({width: 1440, height: 900});
         const names = ["pile-a.md", "pile-b.md", "pile-c.md", "pile-d.md"];
         await Promise.all(names.map((name) => writeFile(join(projectDir, "notes", name), "甲\n")));
@@ -2274,13 +2258,13 @@ test.describe("每个标签一个控件（docs/specs/workbench/editor.md 术语�
         await item(page, "project://notes/pile-a.md").dblclick();
         await page.locator("[data-editor-group-head-active] [data-title-action-key=\"own:split-right\"]").click();
         await expect(heads(page)).toHaveCount(2);
-        // 右组接着开三个：窄，放不下的收进摞。左组只留一个不同的文件用来拖。
+        // 右组接着开三个：窄，放不下，出现“全部标签”按钮。左组只留一个不同的文件用来拖。
         for (const name of names.slice(1)) await item(page, `project://notes/${name}`).dblclick();
         await heads(page).nth(0).locator("[data-editor-tab]").click();
         await writeFile(join(projectDir, "notes/pile-moved.md"), "乙\n");
         await item(page, "project://notes/pile-moved.md").dblclick();
-        const pile = await heads(page).nth(1).locator("[data-tab-pile]").first().boundingBox();
-        if (pile === null) throw new Error("右组没有摞");
+        const pile = await heads(page).nth(1).locator("[data-editor-all-tabs]").boundingBox();
+        if (pile === null) throw new Error("右组没有“全部标签”按钮");
         await dragFrom(page, heads(page).nth(0).locator("[data-editor-tab]").filter({hasText: "pile-moved.md"}), {x: pile.x + pile.width / 2, y: pile.y + pile.height / 2});
         await expect(heads(page).nth(1).locator("[data-editor-tab]").filter({hasText: "pile-moved.md"})).toHaveCount(1);
         await expect(heads(page).nth(0).locator("[data-editor-tab]").filter({hasText: "pile-moved.md"})).toHaveCount(0);
@@ -2550,7 +2534,7 @@ test.describe("实时布局（docs/specs/ui/workbench-layout.md“实时布局�
         await expect.poll(() => frame.evaluate((element) => {
             const context = document.createElement("canvas").getContext("2d");
             if (context === null) return -1;
-            context.fillStyle = getComputedStyle(element.querySelector(".nb-tab-stack__sheet")!).backgroundColor;
+            context.fillStyle = getComputedStyle(element, "::before").backgroundColor;
             context.fillRect(0, 0, 1, 1);
             return context.getImageData(0, 0, 1, 1).data[3];
         })).toBe(255);

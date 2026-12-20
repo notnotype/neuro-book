@@ -6,7 +6,7 @@
 import {DropdownMenu, IconButton} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {TabStrip} from "@notnotype/nb-workbench-layout/vue";
-import {computed, nextTick, useTemplateRef} from "vue";
+import {computed, nextTick, useTemplateRef, watch} from "vue";
 
 import {editorTabKey} from "nbook/plugins/workbench/shared/contracts";
 import FileIcon from "nbook/ui/file-icons/FileIcon.vue";
@@ -101,6 +101,14 @@ const row = useTabRow({
 const widthOf = (id: string): number | undefined => (props.wrap ? undefined : row.layout.value.widths.get(id));
 const overflow = computed(() => !props.wrap && row.layout.value.overflow);
 
+/**
+ * 宽度重新算过（字体读到了、改窗口、标签增减）：选中的那张可能被挤出去，再滚回来。比的是算出来的数，所以打字标成未保存不会把用户滚开的
+ * 位置拉回来；冻着宽度时不滚，关闭按钮要留在指针下面。
+ */
+watch(() => JSON.stringify([row.layout.value.pinsStay, row.layout.value.overflow, [...row.layout.value.widths.values()]]), () => {
+    if (!props.wrap && row.layout.value.slack === 0 && active.value !== null) bar.value?.reveal(active.value);
+}, {flush: "post"});
+
 /** 固定的在前、普通的在后；没有固定标签时不留空的一段。 */
 const partitions = computed(() => {
     const normal = {id: "normal", layout: props.wrap ? "wrap" as const : "scroll" as const};
@@ -131,6 +139,11 @@ function pick(key: string): void {
     emit("activate", idOf(key));
     void nextTick(() => bar.value?.focusTab(key));
 }
+/** 名单长到要滚动时，打开就滚到当前项。等一帧：菜单排好了、还没画出来。 */
+const MENU_CLASS = "editor-tabs-menu min-w-[160px]";
+function revealCurrent(open: boolean): void {
+    if (open) requestAnimationFrame(() => document.querySelector(".editor-tabs-menu [aria-checked=true]")?.scrollIntoView({block: "center"}));
+}
 </script>
 
 <template>
@@ -155,8 +168,7 @@ function pick(key: string): void {
         @keep="(key: string) => emit('keep', idOf(key))"
         @close="(key: string) => emit('close', idOf(key))"
         @reorder="(key: string, delta: -1 | 1) => emit('move', idOf(key), delta)"
-        @pointerenter="onPointer(true)"
-        @pointerleave="onPointer(false)"
+        @hover="onPointer"
         @context-menu="(key: string, at: {x: number; y: number}) => emit('menu', idOf(key), at.x, at.y)"
     >
         <template #tab="{item}">
@@ -199,7 +211,7 @@ function pick(key: string): void {
             </button>
         </template>
         <template #trailing>
-            <DropdownMenu v-if="overflow" :items="allTabs" align="end" root-class="editor-tabs__all" wrap @select="pick">
+            <DropdownMenu v-if="overflow" :items="allTabs" align="end" root-class="editor-tabs__all" :menu-class="MENU_CLASS" wrap @update:open="revealCurrent" @select="pick">
                 <IconButton size="xs" icon-class="i-lucide-chevron-down" :aria-label="allTabsLabel" :title="allTabsLabel" data-editor-all-tabs data-no-drag-start />
             </DropdownMenu>
             <span ref="probe" class="editor-tabs__probe" aria-hidden="true">章名 Aa</span>
@@ -297,16 +309,16 @@ function pick(key: string): void {
     overflow: visible;
 }
 
-/* 还有没露出来的标签：那一侧渐隐。 */
-.editor-tabs--line :deep([data-scroll-start]) {
+/* 还有没露出来的标签：那一侧渐隐；多行时是固定标签那一行。 */
+.editor-tabs :deep([data-scroll-start]) {
     mask-image: linear-gradient(to right, transparent, #000 var(--editor-tab-fade));
 }
 
-.editor-tabs--line :deep([data-scroll-end]) {
+.editor-tabs :deep([data-scroll-end]) {
     mask-image: linear-gradient(to left, transparent, #000 var(--editor-tab-fade));
 }
 
-.editor-tabs--line :deep([data-scroll-start][data-scroll-end]) {
+.editor-tabs :deep([data-scroll-start][data-scroll-end]) {
     mask-image: linear-gradient(to right, transparent, #000 var(--editor-tab-fade), #000 calc(100% - var(--editor-tab-fade)), transparent);
 }
 
@@ -326,10 +338,8 @@ function pick(key: string): void {
 /* 全部标签：占 36px，和右边的按钮同一条中线。 */
 .editor-tabs__all {
     flex: none;
-    width: 36px;
-    height: 24px;
-    padding-inline: 6px;
-    margin-top: 4px;
+    align-self: flex-start;
+    margin: 4px 8px 0 4px;
 }
 
 /* 量尺：和标签同一套字体、加粗。 */

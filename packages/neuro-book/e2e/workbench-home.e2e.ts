@@ -1,5 +1,5 @@
 /**
- * 主工作台首页的验收（生产构建的后端与前端，本机 Chrome）：叠页标签放不下时怎么收、连续关闭、分屏与合并
+ * 主工作台首页的验收（生产构建的后端与前端，本机 Chrome）：标签放不下时怎么滚、全部标签的名单、连续关闭、分屏与合并
  * （docs/specs/workbench/editor.md 输出 75 到 77、验收 56、57），章节标签写章名（输出 78、验收 58）、面包屑整段收起（输出 60、验收 59），三座浮岛的对齐（docs/specs/ui/workbench-shell.md 输出 50、验收 50），
  * 米黄与缃黄各自的亮暗（docs/specs/theme/skins.md 输出 20、验收 20）。过渡的中间帧在 `workbench-motion.e2e.ts`。
  */
@@ -14,6 +14,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
+import {tabBarLook} from "./support/tabs";
 
 let tmp = "";
 let stateRoot = "";
@@ -52,7 +53,8 @@ const heads = (page: Page) => page.locator("[data-editor-group-head]");
 const activeHead = (page: Page) => page.locator("[data-editor-group-head-active]");
 const tabs = (page: Page) => activeHead(page).locator("[data-editor-tab]");
 const tab = (page: Page, name: string) => tabs(page).filter({hasText: name});
-const pile = (page: Page, side: "before" | "after") => activeHead(page).locator(`[data-tab-pile="${side}"]`);
+const allTabs = (page: Page) => activeHead(page).locator("[data-editor-all-tabs]");
+const strip = (page: Page) => tabBarLook(activeHead(page).locator("[data-editor-tabs]"));
 
 async function open(page: Page, width = 1440): Promise<void> {
     await page.setViewportSize({width, height: 900});
@@ -78,105 +80,102 @@ async function openTabs(page: Page, count: number): Promise<void> {
     }
 }
 
-interface Strip {
-    /** 露面的标签，从左到右：名字、左右边、名字有没有被截断。 */
-    readonly shown: ReadonlyArray<{readonly name: string; readonly left: number; readonly right: number; readonly cut: boolean; readonly active: boolean}>;
-    readonly tucked: number;
-    readonly rows: number;
-    readonly scrolls: boolean;
-    readonly left: number;
-    readonly right: number;
-}
-const strip = (page: Page): Promise<Strip> => activeHead(page).locator("[data-editor-tabs]").evaluate((element) => {
-    const box = element.getBoundingClientRect();
-    const frames = [...element.querySelectorAll<HTMLElement>(".nb-tab-frame")];
-    const shown = frames.filter((frame) => frame.dataset.tabTucked === undefined).map((frame) => {
-        const rect = frame.getBoundingClientRect();
-        const label = frame.querySelector("[data-editor-tab-label]") as HTMLElement;
-        return {name: label.textContent ?? "", left: rect.left, right: rect.right, cut: label.scrollWidth > label.clientWidth, active: frame.querySelector("[aria-selected=true]") !== null};
-    });
-    return {
-        shown,
-        tucked: frames.length - shown.length,
-        rows: new Set(frames.map((frame) => Math.round(frame.getBoundingClientRect().top))).size,
-        scrolls: [element, ...element.querySelectorAll("[role=tablist]")].some((node) => node.scrollLeft > 0 || ["auto", "scroll"].includes(getComputedStyle(node).overflowX)),
-        left: box.left,
-        right: box.right,
-    };
-});
-const countOf = async (page: Page, side: "before" | "after"): Promise<number> => (await pile(page, side).count() === 0 ? 0 : Number(await pile(page, side).textContent()));
-
 for (const count of [2, 7, 15]) {
-    test(`${String(count)} 个标签：始终一行、不滚动，选中的完整可见；两摞的张数加露面的等于总数`, async ({page}) => {
+    test(`${String(count)} 个标签：始终一行、互不覆盖，选中的完整可见；放不下才滚动，才有“全部标签”按钮`, async ({page}) => {
         await open(page);
         await openTabs(page, count);
+        await expect.poll(async () => (await strip(page)).tabs.find((entry) => entry.active)?.seen).toBe(true);
         const seen = await strip(page);
-        expect(seen).toMatchObject({rows: 1, scrolls: false});
-        expect(seen.shown.length + seen.tucked).toBe(count);
-        expect(await countOf(page, "before") + await countOf(page, "after")).toBe(seen.tucked);
-        const active = seen.shown.find((entry) => entry.active);
+        expect(seen).toMatchObject({rows: 1, overlaps: 0});
+        expect(seen.tabs).toHaveLength(count);
+        const active = seen.tabs.find((entry) => entry.active);
         // 名字显示全，或者已经到一张标签的上限 224px（输出 76）。
         expect(active?.name).toBe(fileOf(NAMES[count - 1] as string));
         expect(active?.cut === false || (active?.right ?? 0) - (active?.left ?? 0) >= 223.5).toBe(true);
-        for (const entry of seen.shown) {
-            expect(entry.left).toBeGreaterThanOrEqual(seen.left - 0.5);
-            expect(entry.right).toBeLessThanOrEqual(seen.right + 0.5);
-        }
+        // 没选中的收窄，不低于 120px；名字短的按全宽。
+        for (const entry of seen.tabs) if (entry.cut && !entry.active) expect(entry.right - entry.left).toBeGreaterThanOrEqual(119.5);
         // 标题动作先让：摆得下时按钮露着，摆不下时都收进“⋯”，标签栏右边不空着一块。
         const buttons = activeHead(page).locator("[data-title-action-key]");
         if (count === 2) {
-            expect(seen.shown.map((entry) => entry.cut)).toEqual([false, false]);
+            expect(seen.tabs.map((entry) => entry.cut)).toEqual([false, false]);
             await expect(buttons).not.toHaveCount(0);
         } else {
-            expect(seen.tucked).toBeGreaterThan(0);
-            expect(seen.shown.length).toBeGreaterThan(1);
             await expect(buttons).toHaveCount(0);
             await expect(activeHead(page).locator("[data-title-actions-more]")).toBeVisible();
         }
+        if (count === 15) expect(seen.scroll.most).toBeGreaterThan(0);
+        await expect(allTabs(page)).toHaveCount(seen.scroll.most > 0 ? 1 : 0);
     });
 }
 
-test("收在摞里的标签：点开名单选一个，它打开并露面；Home、End 与方向键走到的都可见并有焦点；右栏收起再打开，露面的不变", async ({page}) => {
+test("放不下时：滚轮横着滚，“全部标签”名单写全部名字、当前项打勾，选一个就打开并滚到可见；Home、End 与方向键走到的都完整可见并有焦点", async ({page}) => {
     await open(page);
     await openTabs(page, 15);
+    const fullySeen = (index: number) => expect.poll(async () => (await strip(page)).tabs[index]?.seen).toBe(true);
     await tabs(page).last().focus();
     await page.keyboard.press("Home");
     await expect(tabs(page).first()).toBeFocused();
     await expect(tabs(page).first()).toHaveAttribute("aria-selected", "true");
-    await expect(pile(page, "before")).toHaveCount(0);
+    await expect.poll(async () => (await strip(page)).scroll.left).toBe(0);
 
-    await pile(page, "after").click();
-    const menu = page.getByRole("menu");
-    await expect(menu.getByRole("menuitem")).toHaveCount(await countOf(page, "after"));
-    await menu.getByRole("menuitem").last().click();
+    await tabs(page).first().hover();
+    await page.mouse.wheel(0, 300);
+    await expect.poll(async () => (await strip(page)).scroll.left).toBeGreaterThan(200);
+
+    await allTabs(page).click();
+    const entries = page.getByRole("menu").getByRole("menuitemradio");
+    await expect(entries).toHaveCount(15);
+    await expect(entries.first()).toHaveAttribute("aria-checked", "true");
+    expect((await entries.allTextContents()).map((name) => name.trim())).toEqual(NAMES.slice(0, 15).map(fileOf));
+    await entries.last().click();
     await expect(tabs(page).last()).toHaveAttribute("aria-selected", "true");
-    await expect(tabs(page).last()).toBeVisible();
+    await fullySeen(14);
     await expect(page.locator("[data-editor-group-active] [data-editor-prose]:visible")).toContainText("第十五章 尾声的正文");
+
+    // 当前项在名单末尾：打开就滚到它。
+    await allTabs(page).click();
+    await expect(entries.last()).toHaveAttribute("aria-checked", "true");
+    await expect(entries.last()).toBeInViewport({ratio: 0.9});
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+
+    await tabs(page).last().focus();
 
     await page.keyboard.press("Home");
     for (let step = 1; step < 15; step += 1) {
         await page.keyboard.press("ArrowRight");
         await expect(tabs(page).nth(step)).toBeFocused();
-        await expect(tabs(page).nth(step)).toBeVisible();
+        await fullySeen(step);
     }
     await page.keyboard.press("ArrowRight");
     await expect(tabs(page).first()).toBeFocused();
+});
 
-    await tabs(page).first().click();
-    const before = (await strip(page)).shown.map((entry) => entry.name);
-    const toggle = page.locator('[data-titlebar-layout="auxiliarybar"]');
-    await toggle.click();
-    await expect.poll(async () => (await strip(page)).shown.length).toBeGreaterThan(before.length);
-    await toggle.click();
-    await expect.poll(async () => (await strip(page)).shown.map((entry) => entry.name)).toEqual(before);
+test("拖标签到标签条的一端：条自己滚过去，放在滚出来的位置上", async ({page}) => {
+    await open(page);
+    await openTabs(page, 15);
+    await tabs(page).last().focus();
+    await page.keyboard.press("Home");
+    await expect.poll(async () => (await strip(page)).scroll.left).toBe(0);
+    const source = await tabs(page).nth(1).boundingBox();
+    const bar = await activeHead(page).locator('[data-tab-row="normal"]').boundingBox();
+    if (source === null || bar === null) throw new Error("没有标签条");
+    const y = source.y + source.height / 2;
+    await page.mouse.move(source.x + 40, y);
+    await page.mouse.down();
+    await page.mouse.move(source.x + 60, y, {steps: 3});
+    await page.mouse.move(bar.x + bar.width - 6, y, {steps: 8});
+    await expect.poll(async () => {
+        const {left, most} = (await strip(page)).scroll;
+        return most > 0 && left >= most - 2;
+    }).toBe(true);
+    await page.mouse.up();
+    await expect.poll(async () => (await tabs(page).locator("[data-editor-tab-label]").allTextContents()).indexOf(fileOf(NAMES[1] as string))).toBeGreaterThanOrEqual(12);
 });
 
 test("连续关闭：指针不动连点三次，关掉三张不同的标签，每次之后指针下仍是关闭按钮；离开标签栏后重新摆匀", async ({page}) => {
     await open(page);
     await openTabs(page, 7);
-    // 回到最前面：后面的收在右边那一摞里，从左往右关。
-    await tabs(page).last().focus();
-    await page.keyboard.press("Home");
     await tab(page, NAMES[1] as string).click();
     const close = activeHead(page).locator("[data-editor-tab-close]");
     const target = await tab(page, NAMES[1] as string).locator("xpath=..").locator("[data-editor-tab-close]").boundingBox();
@@ -193,12 +192,11 @@ test("连续关闭：指针不动连点三次，关掉三张不同的标签，�
         await expect(activeHead(page).locator(`[data-editor-tab-close="${id ?? ""}"]`)).toHaveCount(0);
         await expect.poll(under).not.toBeNull();
     }
-    await expect(activeHead(page).locator("[data-tab-stack-held]")).toHaveCount(1);
     await page.locator("[data-editor-group-active] [data-editor-content]").hover();
-    await expect(page.locator("[data-tab-stack-held]")).toHaveCount(0);
+    await expect.poll(async () => (await strip(page)).tabs.find((entry) => entry.active)?.cut).toBe(false);
     const settled = await strip(page);
-    expect(settled.shown.length + settled.tucked).toBe(4);
-    expect(settled.shown.find((entry) => entry.active)?.cut).toBe(false);
+    expect(settled).toMatchObject({overlaps: 0});
+    expect(settled.tabs).toHaveLength(4);
 });
 
 test("分屏：两张纸在同一座岛上，中间的缝露出岛的底色；各组的标签各摆各的；关掉一组后剩下的占满", async ({page}) => {
@@ -246,7 +244,7 @@ test("分屏：两张纸在同一座岛上，中间的缝露出岛的底色；�
     expect(await look()).toEqual([whole]);
 });
 
-test("章节的标签写章名，和章节目录一样：没有章名的写第几章，重名的附第几章；悬停提示是完整地址；读屏名称与摞的名单跟着", async ({page}) => {
+test("章节的标签写章名，和章节目录一样：没有章名的写第几章，重名的附第几章；悬停提示是完整地址；读屏名称与“全部标签”的名单跟着", async ({page}) => {
     await open(page);
     const folder = page.locator('[data-explorer-row="project://manuscripts.binder"]');
     if (await folder.getAttribute("aria-expanded") !== "true") await folder.click();
@@ -262,10 +260,10 @@ test("章节的标签写章名，和章节目录一样：没有章名的写第�
     await expect(activeHead(page).locator("[data-editor-tab-hint]")).toHaveText(["第 2 章", "第 4 章"]);
     await expect(activeHead(page).getByRole("button", {name: "关闭 第 3 章"})).toHaveCount(1);
 
-    // 再开几份文件把章节挤进摞：名单里照样写章名与第几章。
-    await openTabs(page, 7);
-    await pile(page, "before").click();
-    const names = await page.getByRole("menuitem").allTextContents();
+    // 再开几份文件，放不下时“全部标签”的名单里照样写章名与第几章。
+    await openTabs(page, 9);
+    await allTabs(page).click();
+    const names = await page.getByRole("menuitemradio").allTextContents();
     expect(names.map((name) => name.trim())).toEqual(expect.arrayContaining(["好哥哥真难当", "雨 · 第 2 章", "第 3 章"]));
     await page.keyboard.press("Escape");
 
@@ -370,7 +368,7 @@ test("米黄是缺省主题、缃黄可以换上；各自的亮色与深色，�
             ground,
             island: color(document.querySelector('[data-shell-card="g0"]')),
             paper: color(document.querySelector("[data-editor-group-active]")),
-            page: color(document.querySelector("[data-editor-tab][aria-selected=true]")!.parentElement!.querySelector(".nb-tab-stack__page")),
+            page: color(document.querySelector("[data-editor-tab][aria-selected=true]")!.parentElement!.querySelector(".nb-tab-marker")),
         };
     });
     try {

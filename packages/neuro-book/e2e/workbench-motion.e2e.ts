@@ -93,11 +93,14 @@ async function box(target: Locator): Promise<{x: number; y: number; width: numbe
     return rect;
 }
 
-/** 选中的那张纸在自己的外框里还差多少没升到位（像素）。 */
-const rising = (page: Page, name: string): Promise<number> => frame(page, name).evaluate((element) => (element.querySelector(".nb-tab-stack__page") as Element).getBoundingClientRect().top - element.getBoundingClientRect().top);
+/** 选中块此刻画在自己的外框左边多远（像素）：换标签时从旧标签滑过来。 */
+const sliding = (page: Page, name: string): Promise<number> => frame(page, name).evaluate((element) => {
+    // 量外框要去掉它自己补位的位移：选中块画在外框里，两者一起动。
+    return (element.querySelector(".nb-tab-marker") as Element).getBoundingClientRect().left - element.getBoundingClientRect().left;
+});
 const right = (rect: {x: number; width: number}): number => rect.x + rect.width;
 
-test("标签：关掉中间一个，它立刻离开、沉下去的影子不算标签，后面的滑过来补位；新打开的从下面升上来", async ({page}) => {
+test("标签：关掉中间一个，它立刻离开，后面的滑过来补位；新打开的淡入", async ({page}) => {
     await page.emulateMedia({reducedMotion: "no-preference"});
     await openThree(page);
     await slowDown(page);
@@ -107,14 +110,10 @@ test("标签：关掉中间一个，它立刻离开、沉下去的影子不算�
     await expect(tab(page, "b-second.md")).toHaveCount(0);
     await expect(tabs(page)).toHaveCount(2);
     await freeze(page, 0.1);
-    await expect(page.locator(".nb-tab-stack__ghosts > *")).toHaveCount(1);
-    const sliding = await box(frame(page, "c-the-third.md"));
-    expect(sliding.x).toBeLessThan(third.x - 1);
+    const moving = await box(frame(page, "c-the-third.md"));
+    expect(moving.x).toBeLessThan(third.x - 1);
     await finish(page);
-    await expect(page.locator(".nb-tab-stack__ghosts > *")).toHaveCount(0);
-    // 指针还在标签栏里：补上来的右边对齐刚关掉的那张；离开之后才重新摆匀。
-    expect(right(await box(frame(page, "c-the-third.md")))).toBeCloseTo(right(second), 0);
-    expect(sliding.x).toBeGreaterThan((await box(frame(page, "c-the-third.md"))).x + 1);
+    expect(moving.x).toBeGreaterThan((await box(frame(page, "c-the-third.md"))).x + 1);
     await content(page).hover();
     await finish(page);
     expect((await box(frame(page, "c-the-third.md"))).x).toBeCloseTo(second.x, 0);
@@ -122,27 +121,24 @@ test("标签：关掉中间一个，它立刻离开、沉下去的影子不算�
     await page.locator('[data-explorer-row="project://notes/b-second.md"]').dblclick();
     await expect(tab(page, "b-second.md")).toHaveAttribute("aria-selected", "true");
     await freeze(page, 0.1);
-    const row = (await box(page.locator("[data-editor-tabs]"))).y;
-    const entering = (await box(frame(page, "b-second.md"))).y;
+    expect(Number(await frame(page, "b-second.md").evaluate((element) => getComputedStyle(element).opacity))).toBeLessThan(1);
     await finish(page);
-    const landed = (await box(frame(page, "b-second.md"))).y;
-    expect(entering).toBeGreaterThan(landed + 1);
-    expect(landed).toBeGreaterThanOrEqual(row);
+    expect(Number(await frame(page, "b-second.md").evaluate((element) => getComputedStyle(element).opacity))).toBe(1);
 });
 
-test("换标签：新的那张从下面抽上来，正文跟着从下面升上来并淡入；半路点回去从此刻的样子折返，终态不留位移", async ({page}) => {
+test("换标签：选中的那张从旧标签滑过来，正文跟着从下面升上来并淡入；半路点回去从此刻的样子折返，终态不留位移", async ({page}) => {
     await page.emulateMedia({reducedMotion: "no-preference"});
     await openThree(page);
     await slowDown(page);
     const body = await box(content(page));
-    expect(await rising(page, "c-the-third.md")).toBe(0);
+    expect(await sliding(page, "c-the-third.md")).toBeCloseTo(0, 0);
 
     await tab(page, "a.md").click();
     await expect(tab(page, "a.md")).toHaveAttribute("aria-selected", "true");
     await freeze(page, 0.1);
-    const halfway = await rising(page, "a.md");
+    // a 在左边：选中块从右边滑过来，还没到。
+    const halfway = await sliding(page, "a.md");
     expect(halfway).toBeGreaterThan(1);
-    expect(halfway).toBeLessThan((await box(frame(page, "a.md"))).height - 1);
     const lifting = await box(content(page));
     expect(lifting.y).toBeGreaterThan(body.y + 1);
     expect(lifting.y).toBeLessThan(body.y + 40);
@@ -152,9 +148,10 @@ test("换标签：新的那张从下面抽上来，正文跟着从下面升上�
     await tab(page, "c-the-third.md").click();
     await expect(tab(page, "c-the-third.md")).toHaveAttribute("aria-selected", "true");
     await freeze(page, 0);
-    expect(await rising(page, "a.md")).toBeCloseTo(halfway, 0);
+    // 从此刻的位置折返，不跳回 a。
+    expect(await sliding(page, "c-the-third.md")).toBeLessThan(-1);
     await finish(page);
-    expect(await rising(page, "c-the-third.md")).toBe(0);
+    expect(await sliding(page, "c-the-third.md")).toBeCloseTo(0, 0);
     expect(await box(content(page))).toEqual(body);
 });
 
@@ -241,13 +238,11 @@ test("减弱动效：标签、工具条都直接到位，没有位移动画，�
     const switched = await freeze(page, 0.1);
     expect(switched).toContain("opacity");
     expect(switched.filter((name) => moving.includes(name))).toEqual([]);
-    expect(await rising(page, "a.md")).toBe(0);
+    expect(await sliding(page, "a.md")).toBeCloseTo(0, 0);
 
     const second = await box(frame(page, "b-second.md"));
     await tab(page, "b-second.md").click({button: "middle"});
     await expect(tab(page, "b-second.md")).toHaveCount(0);
-    await expect(page.locator(".nb-tab-stack__ghosts > *")).toHaveCount(0);
-    expect(right(await box(frame(page, "c-the-third.md")))).toBeCloseTo(right(second), 0);
     await content(page).hover();
     await expect.poll(async () => Math.round((await box(frame(page, "c-the-third.md"))).x)).toBe(Math.round(second.x));
 

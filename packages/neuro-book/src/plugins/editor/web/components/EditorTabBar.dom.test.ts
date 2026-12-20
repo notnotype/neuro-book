@@ -24,7 +24,7 @@ function bar(tabs: TabItem[] = TABS, wrap = false) {
     return wrapper;
 }
 
-const tab = (wrapper: ReturnType<typeof bar>, id: string) => wrapper.get(`[data-editor-tab="${id}"]`);
+const tab = (wrapper: ReturnType<typeof bar>, id: string) => wrapper.get<HTMLElement>(`[data-editor-tab="${id}"]`);
 
 /** 标签栏量到的宽度由测试给：happy-dom 不排版。 */
 async function widthTo(wrapper: ReturnType<typeof bar>, width: number): Promise<void> {

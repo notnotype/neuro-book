@@ -77,6 +77,8 @@ type Props = {
     tabIdOf?: (id: string) => string;
     /** 标签控制的内容的 DOM id，写到 `aria-controls`。 */
     panelIdOf?: (id: string) => string;
+    /** 宿主自己算每个标签多宽（像素，含 `action`）；不给的按内容。 */
+    widthOf?: (id: string) => number | undefined;
 };
 
 type Emits = {
@@ -86,6 +88,8 @@ type Emits = {
     (event: "keep", id: string): void;
     /** 坐标是视口坐标；键盘打开时是标签左下角。 */
     (event: "context-menu", id: string, at: {x: number; y: number}): void;
+    /** 指针进了、离开了整条标签条（含 `trailing`）。 */
+    (event: "hover", inside: boolean): void;
 };
 
 type Slots = {
@@ -93,9 +97,12 @@ type Slots = {
     tab?(props: {item: TabStripItem; active: boolean}): unknown;
     /** 按钮之后的东西（关闭、图钉）：按钮不能嵌按钮。 */
     action?(props: {item: TabStripItem; active: boolean}): unknown;
+    /** 标签区后面、不跟着滚的东西。 */
+    trailing?(): unknown;
 };
 
-type Exposed = {focusTab(id: string): void};
+/** `reveal`：把这个标签滚到完整可见。 */
+type Exposed = {focusTab(id: string): void; reveal(id: string): void};
 ```
 
 attrs 落在根上。
@@ -106,6 +113,7 @@ attrs 落在根上。
 |---|---|
 | `[data-tab-strip]` | 根 |
 | `.nb-tab-strip__list` | 标签区（`role="tablist"`），上限高度与纵向滚动写在这里 |
+| `data-scroll-start`、`data-scroll-end` | 横滚的那一段（一行，或整个标签区）左边、右边还有没露出来的标签 |
 | `[data-tab-row]`、`[data-layout]` | 一行；`data-tab-row-partition` 是它的分区 |
 | `.nb-tab-frame`、`.is-active` | 一个标签的外框 |
 | `.nb-tab-frame--placeholder` | `placeholder` 那个标签：看不见、留着位置。宿主在条里排序时让它显示出来跟着指针（写 `visibility` 与 `translate`），它会盖在邻居上，宿主给它不透明的底 |
