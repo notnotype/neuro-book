@@ -1,0 +1,97 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t15-ide-finish",
+    "artifactId": "bots",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "消息与 Bot · 定稿",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "28ff4ef9c7bd8580742a4464e9e8b36e6a9a9356158faa583615efbc2edb0190",
+    "files": [
+        "draft.html",
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "t15-bt-look",
+            "type": "single",
+            "label": "就按这一稿做？",
+            "options": [
+                {
+                    "value": "yes",
+                    "label": "就按它做"
+                },
+                {
+                    "value": "fix",
+                    "label": "大体可以，有几处要改"
+                },
+                {
+                    "value": "no",
+                    "label": "不行，重画"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "yes"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t15-bt-sess",
+            "type": "single",
+            "label": "会话视图放哪边？",
+            "options": [
+                {
+                    "value": "left",
+                    "label": "左边栏，和“文件”并列，看会话时聊天还在"
+                },
+                {
+                    "value": "right",
+                    "label": "右边，和“消息”并列"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "left"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t15-bt-avatar",
+            "type": "single",
+            "label": "切到“剧情”时，Bot 头像还留在右侧图标栏上？",
+            "options": [
+                {
+                    "value": "keep",
+                    "label": "留着，不漏消息"
+                },
+                {
+                    "value": "hide",
+                    "label": "跟着消息视图走"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "keep"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-20T16:58:55.163Z"
+}
