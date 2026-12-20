@@ -17,13 +17,13 @@ import {ConversionBug, convertLog} from "./convert";
 import type {Converted} from "./convert";
 import {OldLogProblem, parseLog, segmentNames} from "./format2";
 import type {OldLog} from "./format2";
-import {buildReport, reportText} from "./report";
+import {buildReport, reportText, tooLarge} from "./report";
 import type {Report} from "./report";
 import {CONVERSIONS, diskFiles, KEEP, LockLost, NEXT, sha256, STAGING, WorldStore} from "./store";
 import type {ConvertFiles, Segment, SwapRecord} from "./store";
 import {openConverted, verifyConverted} from "./verify";
 
-export type ConvertFailureCode = "format-unsupported" | "log-invalid" | "binder-invalid" | "world-locked" | "verify-failed" | "read-failed" | "write-failed" | "restore-failed";
+export type ConvertFailureCode = "format-unsupported" | "log-invalid" | "binder-invalid" | "world-locked" | "verify-failed" | "read-failed" | "write-failed" | "restore-failed" | "confirmation-required";
 
 export class ConvertFailure extends Error {
     constructor(readonly code: ConvertFailureCode, message: string, readonly fields: Readonly<Record<string, unknown>> = {}) {
@@ -34,6 +34,8 @@ export class ConvertFailure extends Error {
 
 export interface ConvertOptions {
     readonly dryRun?: boolean;
+    /** 作者已经知道有几次改动转换后不能再整次还原，照样转换；不给时遇到这种改动就停下，什么也不写。 */
+    readonly acceptUnrevertable?: boolean;
     readonly files?: ConvertFiles;
     readonly now?: () => Date;
 }
@@ -94,6 +96,11 @@ async function convertHeld(root: string, store: WorldStore, lock: HeldLock, opti
         if (error instanceof OldLogProblem) throw new ConvertFailure(error.code, error.message, {segment: error.segment, line: error.line});
         if (error instanceof ConversionBug) throw new ConvertFailure("verify-failed", `转换结果没有通过核对，世界没有改动：${error.message}`);
         throw error;
+    }
+    const unrevertable = options.dryRun === true || options.acceptUnrevertable === true ? [] : tooLarge(converted);
+    if (unrevertable.length > 0) {
+        const listed = unrevertable.map(({revision, title, reason}) => `  ${revision}「${title}」：${reason}`).join("\n");
+        throw new ConvertFailure("confirmation-required", `有 ${String(unrevertable.length)} 次改动转换以后不能再整次还原，因为超过了新版一次写入的上限；内容不会少，只是以后要撤掉就得逐条改：\n${listed}\n世界还没有改动。可能要还原它们的话，先在旧版 NeuroBook 里还原，再来转换；不需要就加 --yes 再运行一次`, {unrevertable});
     }
     const fresh = converted.segments.flatMap(({name, revisions}, index): Segment[] => {
         // 只有半行的末段换完是空的，不留：旧版应用还开着时，会把它当成自己刚开的空段接着写。

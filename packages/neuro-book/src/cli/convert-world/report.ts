@@ -159,8 +159,10 @@ export function buildReport(converted: Converted, log: OldLog, titles: ReadonlyM
     section("reading", "换了从哪一章起算的拍", "新版的“第 N 章末尾”按讲到哪里换算，不按安放在哪一章。下面的拍现在从另一章的末尾起算进来，会影响那几章读到的设定。旧版把已经写过的章里没兑现的计划推到下一章才算，新版不推。拆出来的计划，旧版要在那条线上看得到拆出它的那次兑现才算，新版继承来的都算。计划只影响“按计划”读到的。", true, readingChanges(converted, oldLines, named, nth, lineName));
     section("reading-start", "在章开头就算进来的拍", "旧版的“第 N 章开头”不含这一章的任何内容；新版是这一章讲到的第一拍之前，排在它前面而没有讲述的拍会先算进来。", false, startChanges(converted, list, chapterName));
     section("child-line", "支线里看不到的计划", "旧版的支线带着分叉以前在父线写下的计划，支线的支线也带着；新版的支线只继承切口以前的拍。要用的话在支线上重新排一拍。", true, mains(converted).flatMap((line) => {
-        const ids = line === MAIN_LINE ? [] : [...state.change.values()].filter((change) => change.booked !== true && change.status === "active" && change.certainty !== "idea" && oldLines.counts(line, change.id) && !table.visible(line, change.id)).map((change) => change.id);
-        return ids.length === 0 ? [] : [{ids: [line, ...ids], text: `${lineName(line)}：${list(ids)}`}];
+        if (line === MAIN_LINE) return [];
+        // 并掉的计划看留下的那一拍：它在切口之后写成时，支线上原来还没兑现的这条计划就跟着没了。
+        const gone = changes.filter((change) => change.kind === "plan" && !table.visible(line, redirected(change.id)) && oldLines.open(line, change.id));
+        return gone.length === 0 ? [] : [{ids: [line, ...gone.map((change) => change.id)], text: `${lineName(line)}：${gone.map((change) => `${named(change.id)}${links.target.has(change.id) ? `（并进了 ${named(redirected(change.id))}）` : ""}`).join("、")}`}];
     }));
     section("line-planned", "只有计划定义的世界线", "旧版按实际读时没有这条线，线上写成的也不算；新版里线由定了的分叉定义，按实际读、按计划读都有它。", true, mains(converted).flatMap((line) => (oldLines.lines.get(line)?.planned === true ? [{ids: [line, oldLines.lines.get(line)!.fork.id], text: lineName(line)}] : [])));
     section("line-end", "换了结束点的世界线", "原来的结束点是一条并掉的、被取代的计划，留下的那一拍没有先后，或排在这条线别的拍前面，不能当结束点。现在用这条线上原来不晚于结束点的最后一拍。", true, [...projection.lineEnds].filter(([id]) => state.change.has(id)).map(([id, last]) => ({ids: [id, ...(last === null ? [] : [last])], text: `${lineName(old.change.get(id)!.fork!.line)}：原来到 ${named(old.change.get(id)!.fork!.endAt!)}，现在${last === null ? "没有结束点，一直往下" : `到 ${named(last)}`}`})));
@@ -171,14 +173,28 @@ export function buildReport(converted: Converted, log: OldLog, titles: ReadonlyM
     section("told-edge", "补上“在某一章写下”的拍", "这些拍原来没有写讲在哪里（多半是在某一章直接改了设定）。补上这一条，读到那一章时才算得上它们。", false, told(true));
     section("told-outline", "补上安排在哪一章的计划", "这些计划原来只安放在某一章、没有细纲。新版写成“打算在这一章讲”。", false, told(false));
 
-    section("not-revertable", "还原不了的改动记录", "这几次改动太大，超过新版一次写入的上限。内容都在，只是不能整次还原；要撤掉其中的东西就逐条改。", true, converted.segments.flatMap((segment) => segment.revisions.flatMap((revision) => {
+    section("not-revertable", "还原不了的改动记录", "这几次改动太大，超过新版一次写入的上限。内容都在，只是不能整次还原；要撤掉其中的东西就逐条改。", true, tooLarge(converted).map(({revision, title, reason}) => ({ids: [revision], text: `${revision}「${title}」：${reason}`})));
+
+    return {schema: 1, from: 2, to: 3, directory, counts: countsOf(converted), sections};
+}
+
+export interface TooLarge {
+    readonly revision: string;
+    readonly title: string;
+    readonly reason: string;
+}
+
+/**
+ * 转换以后再也不能整次还原的修订：还原是一次写入，受新版一次写多少对象、一行多长的上限约束，旧版没有前一条，合并兑现链又会让一行变长。
+ * 还原写下的与这条修订改的是同一批对象的前后两面，大小相当，所以按修订自己量。
+ */
+export function tooLarge(converted: Converted): TooLarge[] {
+    return converted.segments.flatMap((segment) => segment.revisions.flatMap((revision) => {
         const objects = revision.ops.filter((op) => op.kind !== "chapters").length;
         const bytes = Buffer.byteLength(JSON.stringify({format: 3, ...revision})) + 1;
         const why = [...(objects > MAX_REQUEST_OBJECTS ? [`改了 ${String(objects)} 个对象，上限 ${String(MAX_REQUEST_OBJECTS)}`] : []), ...(bytes > LINE_LIMIT ? [`有 ${String(bytes)} 字节，上限 ${String(LINE_LIMIT)}`] : [])];
-        return why.length === 0 ? [] : [{ids: [revision.id], text: `${revision.id}「${short(revision.title)}」：${why.join("；")}`}];
-    })));
-
-    return {schema: 1, from: 2, to: 3, directory, counts: countsOf(converted), sections};
+        return why.length === 0 ? [] : [{revision: revision.id, title: short(revision.title), reason: why.join("；")}];
+    }));
 }
 
 /** 建得出来的世界线，父线在子线之前。 */

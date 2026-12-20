@@ -1,5 +1,5 @@
 /**
- * `nbook project convert-world [<引用或目录>] [--dry-run]`（docs/specs/canon/conversion.md）：把 0.13 到 0.20 写的世界日志换成
+ * `nbook project convert-world [<引用或目录>] [--dry-run] [--yes]`（docs/specs/canon/conversion.md）：把 0.13 到 0.20 写的世界日志换成
  * 这一版的格式。直接读写磁盘，不要求实例在运行；与实例之间靠世界日志的锁互斥。
  */
 
@@ -11,10 +11,23 @@ import {findProject, pathReference} from "nbook/server/projects/find";
 import {createProjectRegistry} from "nbook/server/projects/registry";
 
 import {convertWorld, ConvertFailure} from "./convert-world";
-import type {ConvertResult} from "./convert-world";
+import type {ConvertFailureCode, ConvertResult} from "./convert-world";
 import type {ExternalContext} from "./external";
 import {projectArgument} from "./external";
 import {CliFailure} from "./output";
+
+/** `--json` 里的英文诊断，按码一句；具体的原因（磁盘的报错、哪一段哪一行）在结果对象的 `detail` 与别的字段里。 */
+const DIAGNOSTICS: Readonly<Record<ConvertFailureCode, string>> = {
+    "format-unsupported": "The world log contains a format this command cannot convert",
+    "log-invalid": "The old world log is not valid; nothing was changed",
+    "binder-invalid": "The binder manifest cannot be read, so the chapter order is unknown; nothing was changed",
+    "world-locked": "The world log is in use or its lock was lost; close NeuroBook and run the command again",
+    "verify-failed": "The converted log did not pass verification; the original world was not changed",
+    "read-failed": "The world or the manuscript cannot be read; nothing was changed",
+    "write-failed": "Writing the backup or the new log failed; the original world was not changed",
+    "restore-failed": "An interrupted conversion could not be restored; the original world is complete in the backup",
+    "confirmation-required": "Some revisions can no longer be reverted after the conversion, see unrevertable; run again with --yes to accept that",
+};
 
 /** 参数指的作品目录：登记过的按短名、id 或目录（含子目录）找整本作品，没登记的认这个目录本身。 */
 async function projectRoot(context: ExternalContext, target: string): Promise<string> {
@@ -25,17 +38,17 @@ async function projectRoot(context: ExternalContext, target: string): Promise<st
     const directory = pathReference(target, {home: homedir()});
     if (directory !== null && (await stat(directory).catch(() => null))?.isDirectory() === true) return directory;
     // 登记表坏了而参数是目录时照样能转换；只有按短名找才离不开登记表。
-    if (!listed.ok) throw new CliFailure(listed.reason, listed.detail, 1);
-    throw new CliFailure("project-not-found", `找不到作品 ${target}，它也不是一个存在的目录；运行 nbook project list 看已登记的作品`, 1, {project: target});
+    if (!listed.ok) throw new CliFailure(listed.reason, {zh: `项目登记表无法读取：${listed.detail}`, en: listed.detail}, 1);
+    throw new CliFailure("project-not-found", {zh: `找不到作品 ${target}，它也不是一个存在的目录；运行 nbook project list 看已登记的作品`, en: `No project ${target}, and it is not an existing directory; run nbook project list`}, 1, {project: target});
 }
 
-export async function projectConvertWorld(context: ExternalContext, target: string | undefined, options: {readonly dryRun?: boolean}): Promise<void> {
+export async function projectConvertWorld(context: ExternalContext, target: string | undefined, options: {readonly dryRun?: boolean; readonly yes?: boolean}): Promise<void> {
     const root = await projectRoot(context, target === undefined ? context.cwd : projectArgument(context.cwd, target));
     let result: ConvertResult;
     try {
-        result = await convertWorld(root, {dryRun: options.dryRun === true});
+        result = await convertWorld(root, {dryRun: options.dryRun === true, acceptUnrevertable: options.yes === true});
     } catch (error) {
-        if (error instanceof ConvertFailure) throw new CliFailure(error.code, error.message, 1, {project: root, ...error.fields});
+        if (error instanceof ConvertFailure) throw new CliFailure(error.code, {zh: error.message, en: DIAGNOSTICS[error.code]}, error.code === "confirmation-required" ? 2 : 1, {project: root, detail: error.message, ...error.fields});
         throw error;
     }
     if (result.state === "nothing-to-do") {

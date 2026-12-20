@@ -73,6 +73,13 @@ export class OldLines {
         return this.#state.change.get(id)!.links.every((link) => link.kind !== "splitFrom" || this.visible(line, link.by));
     }
 
+    /** 这条线按计划读时算不算这条计划：算它，而且在这条线上看不到兑现、取代它的。 */
+    open(line: string, id: string): boolean {
+        const plan = this.#state.change.get(id);
+        if (plan?.kind !== "plan" || plan.status !== "active" || !this.counts(line, id)) return false;
+        return ![...this.#state.change.values()].some((change) => change.status === "active" && this.visible(line, change.id) && change.links.some((link) => link.kind !== "splitFrom" && link.plan === id && (link.kind === "replaces" ? change.kind === "plan" : change.kind === "written" && this.layout.rankOf(change) !== null)));
+    }
+
     /** 这条线上带过去的值（自己的与看得到的祖先线的）排在哪里。 */
     #carried(line: string): readonly OldRank[] {
         if (line === MAIN || this.#unbuildable(line)) return [];

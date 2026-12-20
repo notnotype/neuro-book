@@ -12,7 +12,7 @@ import {BUILTIN_TAG_DECLARATIONS} from "nbook/plugins/canon/shared/tags";
 import {PLOT_COMPONENTS, PLOT_DIAGNOSTICS, PLOT_MARKS, PLOT_PLUGIN_ID, PLOT_RECORDS} from "nbook/plugins/plot/shared/declarations";
 
 const FIXTURES = join(import.meta.dir, "fixtures");
-export type SampleName = "xingxia" | "chains" | "in-place" | "forks" | "rework" | "corners" | "lineage";
+export type SampleName = "xingxia" | "chains" | "in-place" | "forks" | "rework" | "corners" | "lineage" | "reversed";
 
 export interface OldView {
     readonly deleted: boolean;

@@ -294,6 +294,21 @@ async function rework(): Promise<void> {
     await stop();
 }
 
+/** 因在全书最后、果在第一章：转换时果要挪到最后一拍之后。 */
+async function reversed(): Promise<void> {
+    const root = await newProject("reversed", 8);
+    const {service, stop} = await open(root);
+    const w = new Writer(service, "reversed");
+    await w.put("开局", [person("tmp:ning", "阿宁", 1000)]);
+    const spend = (value: number) => ({op: "add" as const, at: {entry: w.of("tmp:ning"), path: "panel.存款"}, value});
+    await w.put("第一章", [written("tmp:c1", at("1", 10), "她早就知道", {told: [inText("1", "阿宁回到旧宅")], patches: [spend(-1)]})]);
+    await w.put("第二章", [written("tmp:c2", at("2", 10), "她收到信", {told: [inText("2", "找到一封信")], patches: [spend(-2)]})]);
+    await w.put("最后一章", [written("tmp:c5", at("5", 10), "有人告诉了她", {patches: [spend(-4)]})]);
+    await w.put("补上前因", [w.change("tmp:c1", {causedBy: [w.of("tmp:c5")]})]);
+    await readings("reversed", service);
+    await stop();
+}
+
 /** 各种边角：补写前面的章、兑现所在的章删了、撤销了挂靠的拍、依据指着核对点、叙述兑现计划、别的程序多写的字段、同一个键上的出场、拆分晚于兑现、模块配好了还没填的剧情线、去掉过的原句、引着正文的计划。 */
 async function corners(): Promise<void> {
     const root = await newProject("corners", 6);
@@ -361,7 +376,7 @@ async function corners(): Promise<void> {
     await stop();
 }
 
-/** 支线的支线，与父线、子线各写各的：父线写过的章里子线的计划、分叉以前写下的计划、子线取代父线的计划、只在子线上露面的人。 */
+/** 支线的支线，与父线、子线各写各的：父线写过的章里子线的计划、分叉以前写下的计划、子线取代父线的计划、切口以前的计划在切口之后做成一半、只在子线上露面的人。 */
 async function lineage(): Promise<void> {
     const root = await newProject("lineage", 7);
     const {service, stop} = await open(root);
@@ -375,9 +390,14 @@ async function lineage(): Promise<void> {
         plan("tmp:p4", at("4", 10), "主线第四章的计划", {patches: [spend(2)]}),
     ]);
     const branch = (id: string, place: Placement, line: string, name: string, parent: string, cut: string): Puts[number] => written(id, place, `${name}的分叉`, {nature: "fork", fork: {line, name, parent, cut, type: "branch"}} as any);
+    await w.put("分两次做的计划", [plan("tmp:s0", at("2", 5), "切口以前的计划", {patches: [spend(64)]})]);
     await w.put("子线", [branch("tmp:f1", at("2", 20), "tmp:la", "子线", "main", w.of("tmp:c2"))]);
     const la = w.of("tmp:la");
     await w.put("主线第三章写成", [written("tmp:c3", at("3", 10), "主线第三章", {patches: [spend(4)]})]);
+    await w.put("主线做成一半", [
+        written("tmp:s1", at("3", 12), "主线做成了一半", {links: [{kind: "fulfills", plan: w.of("tmp:s0")}], patches: [spend(40)]}),
+        plan("tmp:s2", at("1", 5), "剩下的一半", {links: [{kind: "splitFrom", plan: w.of("tmp:s0"), by: "tmp:s1"}], patches: [spend(24)]}),
+    ]);
     await w.put("子线上", [
         written("tmp:a2", at("2", 30, la), "子线第二章", {patches: [spend(8)]}),
         plan("tmp:a3", at("3", 10, la), "子线第三章的计划", {told: [outline("2", "提前讲")], patches: [spend(16)]}),
@@ -451,6 +471,6 @@ async function scale(): Promise<void> {
 
 if (process.argv[3] === "scale") await scale();
 else {
-    const samples: Readonly<Record<string, () => Promise<unknown>>> = {xingxia, chains, "in-place": inPlace, forks, rework, corners, lineage};
+    const samples: Readonly<Record<string, () => Promise<unknown>>> = {xingxia, chains, "in-place": inPlace, forks, rework, corners, lineage, reversed};
     for (const [name, make] of Object.entries(samples)) if (process.argv[3] === undefined || process.argv[3] === name) await make();
 }

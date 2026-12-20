@@ -160,7 +160,8 @@ function program(): Command {
         .description("把 0.13 到 0.20 写的世界日志换成这一版的格式：先备份，再转换、核对、换上，另写一份报告；不要求实例在运行，先关掉正开着这部作品的 NeuroBook")
         .argument("[引用或目录]", "作品的短名或 id，或作品目录（含里面的子目录）；缺省是当前目录")
         .option("--dry-run", "只算不写：把报告写到标准输出，不改动任何文件")
-        .action(async (target: string | undefined, options: {dryRun?: boolean}, command: Command) => {
+        .option("--yes", "有的改动太大、转换后不能再整次还原时，照样转换；不加时列出它们并停下")
+        .action(async (target: string | undefined, options: {dryRun?: boolean; yes?: boolean}, command: Command) => {
             const {projectConvertWorld} = await import("./project-convert");
             await projectConvertWorld(await projectContext(command), target, options);
         });

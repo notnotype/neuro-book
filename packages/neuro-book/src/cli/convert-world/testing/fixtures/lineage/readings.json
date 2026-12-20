@@ -1,5 +1,5 @@
 {
- "version": 12,
+ "version": 14,
  "chapters": [
   "1",
   "2",
@@ -80,7 +80,7 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 1001,
+     "panel.存款": 1025,
      "panel.近况": null
     }
    }
@@ -105,7 +105,7 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 1001,
+     "panel.存款": 1025,
      "panel.近况": null
     }
    }
@@ -129,7 +129,7 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 1004,
+     "panel.存款": 1044,
      "panel.近况": null
     }
    }
@@ -153,7 +153,7 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 1005,
+     "panel.存款": 1069,
      "panel.近况": null
     }
    }
@@ -177,7 +177,7 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 1004,
+     "panel.存款": 1044,
      "panel.近况": null
     }
    }
@@ -201,7 +201,7 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 1007,
+     "panel.存款": 1071,
      "panel.近况": null
     }
    }
@@ -225,7 +225,7 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 1004,
+     "panel.存款": 1044,
      "panel.近况": null
     }
    }
@@ -249,7 +249,7 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 1007,
+     "panel.存款": 1071,
      "panel.近况": null
     }
    }
@@ -347,7 +347,7 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 1008,
+     "panel.存款": 1072,
      "panel.近况": null
     }
    }
@@ -417,7 +417,7 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 1024,
+     "panel.存款": 1088,
      "panel.近况": null
     }
    },
@@ -509,7 +509,7 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 1058,
+     "panel.存款": 1122,
      "panel.近况": null
     }
    },
@@ -629,7 +629,7 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 1024,
+     "panel.存款": 1088,
      "panel.近况": null
     }
    }
@@ -677,7 +677,7 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 1058,
+     "panel.存款": 1122,
      "panel.近况": null
     }
    }
@@ -725,7 +725,7 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 1058,
+     "panel.存款": 1122,
      "panel.近况": null
     }
    }
@@ -800,7 +800,7 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 1001,
+     "panel.存款": 1065,
      "panel.近况": null
     }
    }
@@ -825,7 +825,7 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 1001,
+     "panel.存款": 1065,
      "panel.近况": null
     }
    }
@@ -850,7 +850,7 @@
      "character.现在的状态": null,
      "character.现在在哪": null,
      "character.生死": null,
-     "panel.存款": 1003,
+     "panel.存款": 1067,
      "panel.近况": null
     }
    }

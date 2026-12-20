@@ -234,6 +234,17 @@ describe("兑现链与别的推断（验收 3）", () => {
         for (const item of items) expect(item).toContain("旧版里一直算没出场");
     });
 
+    test("前因在全书最后一章：第一章的拍挪到它之后，从最后一章起算，不从所有章里消失；报告写明", async () => {
+        const {root, result} = await converted("reversed");
+        await withWorld(root, async (service, world) => {
+            // 旧版 999、997、997、997、993：第一章那一笔 1 现在从最后一章才算，总数不变。
+            expect(money(world(), "阿宁", "actual")).toEqual([1000, 998, 998, 998, 993]);
+            await written(rewrite(service, beat(world(), "她早就知道"), "她后来才知道"));
+        });
+        expect(section(result, "cause-moved")).toEqual([expect.stringMatching(/「她早就知道」 挪到 .*「有人告诉了她」 之后$/u)]);
+        expect(section(result, "reading")).toEqual([expect.stringMatching(/「她早就知道」：原来从第 1 章.*末尾起，现在从第 5 章.*末尾起$/u)]);
+    });
+
     test("合并、取代、拆分、撤销的兑现：留下该留的，引用改指，报告逐条列出", async () => {
         const {root, result} = await converted("chains");
         await withWorld(root, async (_service, world) => {
@@ -404,7 +415,8 @@ describe("少见的写法（验收 8）", () => {
             await revert("删掉简介");
             expect([...world().data.entries.values()].find((entry) => entry.init.name === "寻亲")?.init.summary).toBe("失散多年的姐姐回来认亲");
             await revert("补写第一章");
-            expect(world().line()!.engine.pending({kind: "chapter", chapter: "4", edge: "end"}, "actual").filter((item) => item.kind === "point-lost")).toEqual([]);
+            const pending = world().line()!.engine.pending({kind: "chapter", chapter: "4", edge: "end"}, "actual");
+            expect(typeof pending === "string" ? pending : pending.filter((item) => item.kind === "point-lost")).toEqual([]);
         });
     });
 
@@ -419,7 +431,7 @@ describe("少见的写法（验收 8）", () => {
     });
 
     test("每一次修订之后，出场与核对点指着的拍都已经写下", async () => {
-        for (const name of ["corners", "chains", "rework", "xingxia"] as const) {
+        for (const name of ["corners", "chains", "rework", "xingxia", "reversed"] as const) {
             const {root} = await converted(name);
             await withWorld(root, (_service, world) => {
                 const changes = new Set<string>();
@@ -441,7 +453,7 @@ describe("少见的写法（验收 8）", () => {
     });
 
     test("旧版改得动的拍，转换后一句话照样改得动", async () => {
-        for (const name of ["xingxia", "in-place", "chains", "forks", "rework", "corners", "lineage"] as const) {
+        for (const name of ["xingxia", "in-place", "chains", "forks", "rework", "corners", "lineage", "reversed"] as const) {
             const {root, result} = await converted(name);
             const kept = new Set(result.report.sections.find((item) => item.id === "cause-kept")?.items.flatMap((item) => item.ids));
             await withWorld(root, async (service, world) => {
@@ -460,14 +472,17 @@ describe("分叉（验收 4）", () => {
     test("支线的支线：看不到的计划、起算的章、跨线取代各按自己那条线写进报告", async () => {
         const {root, result} = await converted("lineage");
         expect(section(result, "child-line")).toEqual([
-            expect.stringMatching(/“子线”：c\d+「主线第四章的计划」$/u),
-            expect.stringMatching(/“停下的线”：c\d+「主线第四章的计划」$/u),
-            expect.stringMatching(/“孙线”：c\d+「主线第四章的计划」、c\d+「子线第三章的计划」、c\d+「子线的新计划」$/u),
+            expect.stringMatching(/“子线”：c\d+「主线第四章的计划」、c\d+「切口以前的计划」（并进了 c\d+「主线做成了一半」）$/u),
+            expect.stringMatching(/“停下的线”：c\d+「主线第四章的计划」、c\d+「切口以前的计划」（并进了 c\d+「主线做成了一半」）$/u),
+            expect.stringMatching(/“孙线”：c\d+「主线第四章的计划」、c\d+「切口以前的计划」（并进了 c\d+「主线做成了一半」）、c\d+「子线第三章的计划」、c\d+「子线的新计划」$/u),
         ]);
-        // 主线第三章写过，子线没有：子线的计划在旧版照第三章算；子线第四章自己写过，才推到第五章。
+        // 主线第三章写过，子线没有：子线的计划在旧版照第三章算；子线第四章自己写过，才推到第五章。拆出“剩下的一半”的那次兑现在切口之后，
+        // 旧版支线上不算它。
         expect(section(result, "reading")).toEqual([
+            expect.stringMatching(/“子线”：.*「剩下的一半」（计划）：原来在这条线上不算，现在从第 1 章.*末尾起$/u),
             expect.stringMatching(/“子线”：.*「子线第三章的计划」（计划）：原来从第 4 章.*末尾起，现在从第 2 章.*末尾起$/u),
             expect.stringMatching(/“子线”：.*「子线的新计划」（计划）：原来从第 5 章.*末尾起，现在从第 4 章.*末尾起$/u),
+            expect.stringMatching(/“停下的线”：.*「剩下的一半」（计划）：原来在这条线上不算，现在从第 1 章.*末尾起$/u),
         ]);
         expect(section(result, "not-merged")).toEqual([expect.stringMatching(/「子线的新计划」 取代 .*「主线的旧计划」.*按计划读.*“子线”、.*“孙线”时/u)]);
         await withWorld(root, async (_service, world) => {
@@ -505,6 +520,48 @@ describe("分叉（验收 4）", () => {
         expect(section(result, "child-line").join()).toContain("主线的安排");
         expect(section(result, "not-merged")).toEqual([expect.stringContaining("不在同一条世界线上")]);
     });
+});
+
+describe("转换以后还原不了的改动记录（验收 10）", () => {
+    /** 旧版收得下的一批计划，接在样本的日志后面。 */
+    async function withPlans(batches: readonly {readonly title: string; readonly ops: readonly unknown[]}[]): Promise<string> {
+        const root = await placeSample(tmp, "reversed");
+        const path = join(logDir(root), "000001.jsonl");
+        const last = JSON.parse((await readFile(path, "utf8")).trimEnd().split("\n").at(-1)!) as {version: number};
+        await appendFile(path, batches.map(({title, ops}, index) => `${JSON.stringify({...last, id: `r${String(last.version + index + 1)}`, version: last.version + index + 1, baseVersion: last.version + index, requestId: `batch-${String(index)}`, title, ops, refs: undefined, idMap: undefined})}\n`).join(""));
+        return root;
+    }
+    const create = (id: string, kind: "plan" | "written", text: string, links: readonly unknown[] = []) => ({ref: {kind: "change", id}, kind: "create", after: {id, kind, text, at: {kind: "chapter", chapter: "3", key: Number(id.slice(1))}, told: [], involves: [], lines: [], links, patches: [], status: "active", by: {kind: "author"}}});
+
+    const cases: readonly {readonly name: string; readonly reason: RegExp; readonly place: () => Promise<string>}[] = [
+        {name: "一次写了 2001 条计划", reason: /2001 个对象，上限 2000/u, place: () => withPlans([{title: "太大的一次", ops: Array.from({length: 2001}, (_, index) => create(`c${String(index + 101)}`, "plan", `第 ${String(index)} 条`))}])},
+        {name: "一次兑现了六条很长的计划，并进来以后一行超过 4 MiB", reason: /字节，上限 4194304/u, place: () => withPlans([
+            ...Array.from({length: 6}, (_, index) => ({title: `长计划 ${String(index)}`, ops: [create(`c${String(index + 101)}`, "plan", "长".repeat(240_000))]})),
+            {title: "太大的一次", ops: [create("c200", "written", "都写成了", Array.from({length: 6}, (_, index) => ({kind: "fulfills", plan: `c${String(index + 101)}`})))]},
+        ])},
+    ];
+    for (const item of cases) test(`${item.name}：转换以前先停下来列出它，日志不动；作者接受了才转换，别的改动照样能还原`, async () => {
+        const root = await item.place();
+        const before = await logBytes(root);
+        const stopped = await failure(convertWorld(root));
+        expect(stopped.code).toBe("confirmation-required");
+        expect(stopped.fields.unrevertable).toEqual([{revision: expect.stringMatching(/^r\d+$/u), title: "太大的一次", reason: expect.stringMatching(item.reason)}]);
+        expect(stopped.message).toContain("太大的一次");
+        expect(await logBytes(root)).toEqual(before);
+        expect(await readdir(join(root, ".nbook", "world"))).toEqual(["log"]);
+
+        const preview = await convertWorld(root, {dryRun: true});
+        expect(preview.state === "dry-run" && section(preview, "not-revertable")).toHaveLength(1);
+
+        const result = await convertWorld(root, {acceptUnrevertable: true});
+        if (result.state !== "converted") throw new Error(result.state);
+        await withWorld(root, async (service, world) => {
+            expect(service.status().state).toBe("writable");
+            const refused = await service.revert(revisionOf(world(), "太大的一次"), true, {requestId: "revert-large", by: {kind: "author"}, title: "还原"});
+            expect(refused.ok === false && refused.failure.code).toBe("too-large");
+            await written(service.revert(revisionOf(world(), "第二章"), true, {requestId: "revert-small", by: {kind: "author"}, title: "还原"}));
+        });
+    }, 60_000);
 });
 
 describe("重复运行与残缺的日志（验收 5）", () => {
@@ -942,6 +999,11 @@ describe("命令行", () => {
         await writeFile(join(root, "manuscripts.binder", "binder.xml"), "<binder><chapter");
         const broken = await nbook(["--json", "project", "convert-world", root]);
         expect([broken.exit, (JSON.parse(broken.stdout) as {code: string}).code]).toEqual([1, "binder-invalid"]);
+        // `message` 是英文诊断，具体说明在 `detail`；终端里是中文。
+        const failed = JSON.parse(broken.stdout) as {message: string; detail: string};
+        expect(failed.message).toMatch(/^[\x20-\x7e]+$/u);
+        expect(failed.detail).toContain("活页夹清单");
+        expect((await nbook(["project", "convert-world", root])).stderr).toContain("活页夹清单");
         const missing = await nbook(["--json", "project", "convert-world", join(tmp, "nowhere")]);
         expect([missing.exit, (JSON.parse(missing.stdout) as {code: string}).code]).toEqual([1, "project-not-found"]);
     }, 60_000);
