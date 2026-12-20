@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t61-canon-format-converter
-status: in_progress
+status: done
 updated: 2026-12-20
 ---
 
@@ -15,7 +15,7 @@ updated: 2026-12-20
 
 ## 当前状态
 
-**做完了，等协调者核对后合入。** omp 审查 33 条与 Claude 复审 9 条都处理完了，已并入 `master` 的 `72f051334`。按派工说明，Task 记录写在本分支，不提交到 `master`。
+**已合入本地 `master`，没有推送。** 分支末尾提交 `095cc63f0`，由协调者 2026-12-20 用 `--no-ff` 合入，合并提交 `ec8385284`。omp 审查 33 条与 Claude 复审 9 条都处理完了；复审以后的改动由协调者读过差异认可，不再请人复审。合后检查见“验证”。
 
 - 命令：`nbook project convert-world [<引用或目录>] [--dry-run] [--yes]`，代码在 `packages/neuro-book/src/cli/convert-world/`。应用与 Agent 的“世界格式太旧”提示里写上了这个命令；`CHANGELOG.md` 的 `[Unreleased]` 有新增与不兼容各一条。
 - 样本：`scripts/world-fixtures/make.ts` 从标签 `v0.20.1` 取出旧代码，真的跑旧的世界宿主写出十部作品（审查后加了 `corners`、`lineage`、`reversed`、`undo` 与 `together`），连同旧引擎读出的各章末尾的值，放在 `convert-world/testing/fixtures/`。
@@ -146,7 +146,18 @@ updated: 2026-12-20
 
 没跑的：浏览器 e2e（界面只改了旧格式横幅的一句文案，由上面的 dom 用例守着）、Windows 上的改名、真实断电。
 
+### 合后检查
+
+在合并提交 `ec8385284` 上跑，重任务照旧 `--slots 1`。
+
+| 检查 | 结果 |
+|---|---|
+| 转换命令的全部测试（`src/cli/convert-world`） | 94 过、0 失败（26 秒） |
+| `nb-canon` 整包 | 1189 过、0 失败（367 秒） |
+| 应用类型检查三段 | 三段都以 0 退出 |
+| 剧情 beats 与章节编排（`plot/core/beats`、`plot/web/beats`） | bun 段 36 过，vitest 段 4 个文件 9 过，都没有失败 |
+| `governance:check`、`docs:check` | 都通过 |
+
 ## 下一步
 
-1. 协调者核对末尾提交、审查处理与“已知限制”，通知后再合入 `master`；`master` 前进了就先并入、重跑受影响的测试。
-2. 复审（审 `59a3c0a6e`）之后又改了每拍各补讲述、报告两处说明、“同时”拆组与支线视图，没有再请人审，靠用例、变异检查与随机比对守着；要不要再审由协调者定。
+没有要接着做的。“已知限制”里的几条没有另开 Task。
