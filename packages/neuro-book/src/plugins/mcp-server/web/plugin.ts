@@ -1,5 +1,5 @@
 /**
- * `nbook.mcp-server` 的浏览器入口：向设置窗口贡献“外部 Agent（MCP）”页（docs/specs/agent/mcp-server.md 输出 12）。窗口第一次显示
+ * `nbook.mcp-server` 的浏览器入口：向设置窗口贡献“外部 Agent”页（docs/specs/agent/mcp-server.md 输出 12）。窗口第一次显示
  * 这页时才激活。用渲染函数包页面：插件的合同测试在 bun test 里导入插件，bun 不能加载 `.vue`。
  */
 
@@ -28,7 +28,7 @@ const PAGE: WrittenSettingsPageDeclaration = {
     order: 45,
     layout: "column",
     layers: ["user"],
-    keywords: [mcpServerText("keywords.codex"), mcpServerText("keywords.claudeCode"), mcpServerText("keywords.connect")],
+    keywords: [mcpServerText("keywords.codex"), mcpServerText("keywords.claudeCode"), mcpServerText("keywords.connect"), mcpServerText("keywords.mcp")],
 };
 
 /** 这个文件也在后端的类型检查范围里，没有 DOM 类型：剪贴板从 `globalThis` 取。 */

@@ -22,6 +22,8 @@ import type NewProfileDialog from "nbook/plugins/agent/web/components/NewProfile
 import type SkillsSettingsPage from "nbook/plugins/agent/web/components/SkillsSettingsPage.vue";
 import type {SkillEntry} from "nbook/plugins/agent/shared/skills";
 import type SkillInitDialog from "nbook/plugins/agent/web/components/SkillInitDialog.vue";
+import {externalApprovalSamples} from "./external-approval-samples";
+import type ExternalApprovals from "nbook/plugins/agent/web/components/ExternalApprovals.vue";
 
 /**
  * 场景登记。这不是第二份组件清单——组件清单由 component-index 扫文档得到，
@@ -259,5 +261,14 @@ export const fixtures: LabFixture[] = [
             {id: "failed", label: "失败：中间换成安装输出", input: {props: {name: "epub-export", phase: "failed", plan: {lock: true, packages: 23, dependencies: ["epub-gen-memory", "jszip", "turndown", "yaml"]}, failure: {code: "install-failed", output: "bun install v1.4.4\nResolving dependencies\nResolved, downloaded and extracted [12]\nerror: GET https://registry.npmjs.org/epub-gen-memory - ETIMEDOUT\nerror: epub-gen-memory@^1.1.2 failed to resolve"}}, model: {open: true}}},
         ],
         load: async () => withAgentPageText(createSubjectFixture<typeof SkillInitDialog>((await import("nbook/plugins/agent/web/components/SkillInitDialog.vue")).default)),
+    }),    defineLabFixture<typeof ExternalApprovals>({
+        component: "ExternalApprovals",
+        scenes: [
+            {id: "one", label: "一个事项：改前改后与三个放行选项", input: {props: {items: externalApprovalSamples("one")}}},
+            {id: "several", label: "三个事项：两个客户端、两本作品，能翻页、收成一条", input: {props: {items: externalApprovalSamples("several")}}},
+            {id: "long", label: "改动很长：卡里滚动，最高到窗口的 60%", input: {props: {items: externalApprovalSamples("long")}}},
+            {id: "english", label: "英文界面（按 390 宽看按钮换行）", input: {props: {items: externalApprovalSamples("english")}}},
+        ],
+        load: async () => withAgentPageText((await import("./ExternalApprovalsFixture.vue")).default),
     }),
 ];

@@ -2,7 +2,7 @@
     "settingsPages": {
         "nbook": {
             "mcp-server": {
-                "title": "外部 Agent（MCP）",
+                "title": "外部 Agent",
                 "description": "让 Codex、Claude Code 用 NeuroBook 的工具读写作品"
             }
         }
@@ -10,7 +10,8 @@
     "keywords": {
         "codex": "Codex",
         "claudeCode": "Claude Code",
-        "connect": "接入外部 Agent"
+        "connect": "接入外部 Agent",
+        "mcp": "MCP"
     },
     "page": {
         "access": {

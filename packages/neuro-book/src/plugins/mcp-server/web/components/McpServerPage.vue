@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 设置窗口的“外部 Agent（MCP）”页（同名 .md；docs/specs/agent/mcp-server.md 输出 12）。 */
+/** 设置窗口的“外部 Agent”页（同名 .md；docs/specs/agent/mcp-server.md 输出 12）。 */
 import {Button, SegmentedControl, Select} from "@notnotype/nb-ui/components";
 import {computed, onMounted, ref} from "vue";
 
@@ -17,6 +17,8 @@ const props = defineProps<{
     current: Project | null;
     loadProjects: () => Promise<ReadonlyArray<Project> | null>;
     copy: (text: string) => Promise<boolean>;
+    /** 设置窗口给每页的上下文：这一页用不到，声明它免得落成根元素上的属性。 */
+    context?: unknown;
 }>();
 const emit = defineEmits<{"change-access": []}>();
 
@@ -103,10 +105,12 @@ const outcome = (client: ClientId, config: string): "copied" | "failed" | null =
     flex-direction: column;
 }
 
+/* 右边让出设置行控件右边那一格（`SettingsActionRow` 的 `__cell`，24px 加控件间距）：复制按钮与代码框的右缘对齐上面的控件。 */
 .mcp-server-page__client {
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
+    padding-right: calc(24px + var(--space-3));
 }
 
 .mcp-server-page__head {

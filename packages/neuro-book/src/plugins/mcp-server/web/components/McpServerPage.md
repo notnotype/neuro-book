@@ -1,12 +1,12 @@
 ---
 标签: [state:local, state:inject]
-标题: 外部 Agent（MCP）设置页
+标题: 外部 Agent 设置页
 别名: ["MCP 设置", "External agents"]
 ---
 
 # McpServerPage
 
-设置窗口 AI 分类里的“外部 Agent（MCP）”页（[`agent/mcp-server.md`](../../../../../../../docs/specs/agent/mcp-server.md) 输出 12）：选好作品与连接方式，把 Codex、Claude Code 各自的接入配置复制走。配置按此刻的选择现算，复制出来的与显示的是同一份文字。外部 Agent 能不能写、要不要问，是 `nbook.agent` 的两项设置：配置层不让别的插件写它们，所以这里只显示现状，按钮把用户带到那两项所在的分区。
+设置窗口 AI 分类里的“外部 Agent”页（[`agent/mcp-server.md`](../../../../../../../docs/specs/agent/mcp-server.md) 输出 12）：选好作品与连接方式，把 Codex、Claude Code 各自的接入配置复制走。配置按此刻的选择现算，复制出来的与显示的是同一份文字。外部 Agent 能不能写、要不要问，是 `nbook.agent` 的两项设置：配置层不让别的插件写它们，所以这里只显示现状，按钮把用户带到那两项所在的分区。
 
 ## 布局
 
@@ -32,6 +32,8 @@ type Props = {
     loadProjects: () => Promise<ReadonlyArray<{readonly id: string; readonly title: string}> | null>;
     /** 写系统剪贴板，交回成没成。 */
     copy: (text: string) => Promise<boolean>;
+    /** 设置窗口给每页的上下文：这一页用不到。 */
+    context?: unknown;
 };
 type Emits = {
     /** 点了“更改”：宿主打开那两项设置所在的分区。 */
