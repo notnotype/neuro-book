@@ -53,6 +53,8 @@ export type ConnectResult =
     | {readonly ok: false; readonly failure: ConnectFailureCode; readonly provider: string | null; readonly raw: string | null; readonly keySaved: boolean};
 
 export interface ModelConnector {
+    /** 只做找到或建出这家、写改过的项、写密钥，不拉列表、不检测（“测一下”之前）。中止时交回 null。 */
+    prepare(request: ConnectRequest, options: {readonly signal: AbortSignal}): Promise<{readonly ok: true; readonly provider: string} | {readonly ok: false; readonly failure: ConnectFailureCode; readonly provider: string | null; readonly raw: string | null; readonly keySaved: boolean} | null>;
     connect(request: ConnectRequest, options: {readonly signal: AbortSignal; readonly progress?: (progress: ConnectProgress) => void}): Promise<ConnectResult | null>;
     /** 把主力绑到这个模型。由调用方决定什么时候绑（面板在“开始用”，引导在主力还空着时）。 */
     bindMain(reference: string): Promise<{readonly ok: true} | {readonly ok: false; readonly code: string}>;
@@ -135,17 +137,18 @@ export function createModelConnector(options: ModelConnectorOptions): ModelConne
         }
     }
 
-    async function connect(request: ConnectRequest, {signal, progress}: {readonly signal: AbortSignal; readonly progress?: (progress: ConnectProgress) => void}): Promise<ConnectResult | null> {
+    type Prepared = {readonly ok: true; readonly provider: string; readonly keySaved: boolean; readonly local: boolean} | {readonly ok: false; readonly failure: ConnectFailureCode; readonly provider: string | null; readonly raw: string | null; readonly keySaved: boolean};
+
+    /** 第 1 到 3 步：找到或建出这家、写用户改过的项、写密钥。“测一下”也先走这一段（connect.md 输出 5）。中止时交回 null。 */
+    async function prepare(request: ConnectRequest, signal: AbortSignal): Promise<Prepared | null> {
         let keySaved = false;
-        const failed = (failure: ConnectFailureCode, provider: string | null, raw: string | null = null): ConnectResult => ({ok: false, failure, provider, raw, keySaved});
-        progress?.({phase: "connecting"});
+        const failed = (failure: ConnectFailureCode, provider: string | null, raw: string | null = null): Prepared => ({ok: false, failure, provider, raw, keySaved});
         const template = await templateOf(request.template);
-        const place = {local: isLocal(template, request.template)};
+        const local = isLocal(template, request.template);
         const before = await snapshot();
         if (signal.aborted) return null;
         if (before === null) return failed("unavailable", null);
 
-        // 1. 找到或建出这家。
         let existing = existingOf(before, request);
         let provider: string;
         if (existing === undefined) {
@@ -166,7 +169,6 @@ export function createModelConnector(options: ModelConnectorOptions): ModelConne
             provider = existing.id;
         }
 
-        // 2. 用户改过的项，3. 密钥。
         const patch = changedPatch(existing, request);
         if (Object.keys(patch).length > 0) {
             const updated = await remote.updateProvider({id: provider, patch});
@@ -186,6 +188,17 @@ export function createModelConnector(options: ModelConnectorOptions): ModelConne
             const hasKey = now?.key.kind === "stored" || (now?.key.kind === "env" && now.key.found);
             if (!keyless && !hasKey) return failed("auth", provider);
         }
+        return {ok: true, provider, keySaved, local};
+    }
+
+    async function connect(request: ConnectRequest, {signal, progress}: {readonly signal: AbortSignal; readonly progress?: (progress: ConnectProgress) => void}): Promise<ConnectResult | null> {
+        progress?.({phase: "connecting"});
+        const prepared = await prepare(request, signal);
+        if (prepared === null) return null;
+        if (!prepared.ok) return prepared;
+        const {provider, keySaved} = prepared;
+        const place = {local: prepared.local};
+        const failed = (failure: ConnectFailureCode, raw: string | null = null): ConnectResult => ({ok: false, failure, provider, raw, keySaved});
 
         // 手填的模型名：加进列表。原来就有这一行时记下，检测说没有这个模型时只去掉这次新加的（输出 12）。
         let addedManual = false;
@@ -198,7 +211,7 @@ export function createModelConnector(options: ModelConnectorOptions): ModelConne
             if (row === null || !row.enabled || request.model.contextWindow !== undefined) {
                 const upserted = await remote.upsertModel({provider, model: {id: request.model.id, enabled: true, ...(row === null ? {origin: "manual" as const} : {}), ...window}});
                 if (signal.aborted) return null;
-                if (!upserted.ok) return failed(upserted.code === "model-incomplete" ? "window" : "unavailable", provider, upserted.code);
+                if (!upserted.ok) return failed(upserted.code === "model-incomplete" ? "window" : "unavailable", upserted.code);
             }
             addedManual = known.ok && row === null;
         }
@@ -206,13 +219,13 @@ export function createModelConnector(options: ModelConnectorOptions): ModelConne
         // 4. 拉一次列表，等它拉完。`no-credentials` 不算失败：不要密钥的这家照样往下走，由检测下结论。
         const refreshed = await remote.refreshSource({provider});
         if (signal.aborted) return null;
-        if (!refreshed.ok && refreshed.code !== "no-credentials") return failed("unavailable", provider, refreshed.code);
+        if (!refreshed.ok && refreshed.code !== "no-credentials") return failed("unavailable", refreshed.code);
         const deadline = clock.now() + (isBlankTemplate(request.template) ? options.listingTimeoutMs ?? LISTING_TIMEOUT_MS : options.catalogWaitMs ?? CATALOG_WAIT_MS);
         let settled: SnapshotProvider | undefined;
         for (;;) {
             settled = (await snapshot())?.providers.find((item) => item.id === provider);
             if (signal.aborted) return null;
-            if (settled === undefined) return failed("unavailable", provider);
+            if (settled === undefined) return failed("unavailable");
             if (!settled.source.refreshing || clock.now() >= deadline) break;
             await sleep(POLL_MS);
             if (signal.aborted) return null;
@@ -229,33 +242,34 @@ export function createModelConnector(options: ModelConnectorOptions): ModelConne
         } else {
             const picked = await pick(provider, request.prefer ?? []);
             if (signal.aborted) return null;
-            if (picked === null) return failed("unavailable", provider);
+            if (picked === null) return failed("unavailable");
             progress?.({phase: "listed", count: picked.listed});
             model = picked.row;
             if (model === null) {
                 // 一个能用的都没有：列表报了错就按原因说；没报错时，有缺窗口的就是缺窗口，否则是没拿到名单。
                 const error = settled.source.error;
                 const fromListing = error === null ? null : listingFailureOf(error.reason, place);
-                return failed(fromListing ?? (picked.incomplete ? "window" : "no-model"), provider, error?.message ?? null);
+                return failed(fromListing ?? (picked.incomplete ? "window" : "no-model"), error?.message ?? null);
             }
         }
-        if (model === null) return failed("no-model", provider);
+        if (model === null) return failed("no-model");
 
         // 6. 真的连一次。
         progress?.({phase: "checking"});
         const started = clock.now();
         const checked = await remote.check({provider, model: model.id});
         if (signal.aborted) return null;
-        if (!checked.ok) return failed(checked.code === "unknown-model" ? "no-model" : "unavailable", provider, checked.code);
+        if (!checked.ok) return failed(checked.code === "unknown-model" ? "no-model" : "unavailable", checked.code);
         if (!checked.value.ok) {
             const failure = connectFailureOf(checked.value, place);
             if (failure === "model" && addedManual) await remote.removeModel({provider, id: model.id});
-            return failed(failure, provider, checked.value.raw);
+            return failed(failure, checked.value.raw);
         }
         return {ok: true, provider, model, reference: `${provider}/${model.id}`, ms: Math.max(1, Math.round(clock.now() - started))};
     }
 
     return {
+        prepare: (request, {signal}) => prepare(request, signal),
         connect,
         async bindMain(reference) {
             const result = await remote.setRole({id: MAIN_ROLE, model: reference});

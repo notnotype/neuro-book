@@ -26,6 +26,8 @@ const endpoint = Bun.serve({
         const path = new URL(request.url).pathname;
         if (path.endsWith("/models")) return Response.json({object: "list", data: [{id: "qwen3:8b", object: "model", context_length: 32_000}, {id: "gemma3:12b", object: "model", context_length: 32_000}]});
         await request.text();
+        // 只会说 Chat Completions：别的格式的路径一律 404（“测一下”的那三种）。
+        if (!path.endsWith("/chat/completions")) return Response.json({error: {message: `no route ${path}`}}, {status: 404});
         if (rejectNext) {
             rejectNext = false;
             return Response.json({error: {message: "Rate limit reached"}}, {status: 429});
@@ -123,6 +125,22 @@ describe("接上与开始用（输出 6、7）", () => {
         expect(panel.view.value.page).toBe("pick-model");
         const snapshot = await client.snapshot({});
         expect(snapshot.ok && snapshot.value.providers.length).toBe(1);
+    });
+
+    it("测一下：先按现在填的存下，选错了格式就换成通的那一种；之后改地址收掉结果（输出 5）", async () => {
+        const {client, panel} = await open();
+        await panel.choose(RELAY_TARGET);
+        panel.set("url", BASE);
+        panel.set("key", KEY);
+        panel.set("modelName", "qwen3:8b");
+        panel.set("api", "anthropic-messages");
+        await panel.detect();
+        expect(panel.view.value.detect).toEqual({state: "switched", api: "openai-completions"});
+        expect(panel.view.value.current.api).toBe("openai-completions");
+        const snapshot = await client.snapshot({});
+        expect(snapshot.ok && snapshot.value.providers[0]!.api).toBe("openai-completions");
+        panel.set("url", `${BASE}/`);
+        expect(panel.view.value.detect).toBeNull();
     });
 
     it("返回让在途的连接作废，迟到的结果不改界面", async () => {

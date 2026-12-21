@@ -58,6 +58,19 @@ export interface KeyDraft {
     readonly autoAdd: boolean | null;
 }
 
+export interface CurrentSettings {
+    readonly api: string;
+    readonly apis: readonly string[];
+    readonly auth: "default" | "bearer" | "none";
+    readonly autoAdd: boolean;
+    readonly headers: Readonly<Record<string, string>>;
+}
+
+export type DetectState = {readonly state: "running"} | {readonly state: "same"} | {readonly state: "switched"; readonly api: string} | {readonly state: "none"; readonly reason: string};
+
+const ALL_APIS = ["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"] as const;
+const BLANK_DEFAULT_API: Readonly<Record<string, string>> = {"blank-openai": "openai-completions", "blank-anthropic": "anthropic-messages", "blank-gemini": "google-generative-ai", "blank-local": "openai-completions"};
+
 export interface ConnectedModel {
     readonly provider: string;
     readonly row: ModelRow;
@@ -83,6 +96,10 @@ export interface PanelView {
     readonly binding: boolean;
     readonly bindFailed: boolean;
     readonly templates: readonly Template[];
+    /** “更多”里各项现在生效的值（这家已有时取它的，否则取模板的），草稿里没改的项按它显示。 */
+    readonly current: CurrentSettings;
+    /** “测一下”的结果；改了地址、密钥、格式或认证后收掉（输出 5）。 */
+    readonly detect: DetectState | null;
     /** 推荐卡上用的那个模型的单价（取不到为 null，不显示价钱）。 */
     readonly recommendedPrice: readonly [number, number, number, number] | null;
 }
@@ -102,6 +119,8 @@ export interface ConnectPanelState {
     /** 全部模型页：这家能用的模型，按名字过滤。 */
     allModels(): Promise<readonly ModelRow[]>;
     pickModel(row: ModelRow): void;
+    /** “测一下”：按现在填的先存下，再试四种接口格式；别的通过时换成那一种（输出 5）。 */
+    detect(): Promise<void>;
     openAllModels(): void;
     use(): Promise<void>;
     reset(): void;
@@ -118,6 +137,7 @@ const emptyDraft = (): KeyDraft => ({key: "", region: null, local: "ollama", url
 const initialView = (): PanelView => ({
     page: "pick", from: "pick", direction: "forward", target: null, draft: emptyDraft(), keySaved: false, phase: "idle", count: 0, failure: null, raw: null,
     connected: null, chosen: null, binding: false, bindFailed: false, templates: [], recommendedPrice: null,
+    current: {api: "openai-completions", apis: ALL_APIS, auth: "default", autoAdd: true, headers: {}}, detect: null,
 });
 
 const localUrl = (app: LocalApp): string => `http://localhost:${String(LOCAL_APPS[app].port)}/v1`;
@@ -182,7 +202,17 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         const template = templateOf(target);
         const draft: KeyDraft = {...draft0, region: template !== undefined && template.regions.length > 0 ? template.regions.find((region) => region.id === "cn")?.id ?? template.regions[0]!.id : null};
         const from = view.value.page === "all" ? "all" : "pick";
-        patch({page: "key", from, direction: "forward", target, draft: {...draft, url: defaultUrl(target, draft)}, keySaved: false, ...leaveKey(), connected: null, chosen: null, bindFailed: false});
+        const templateId = templateIdOf(target);
+        const tpl = templateOf(templateId);
+        const blankApi = BLANK_DEFAULT_API[templateId];
+        const fromTemplate: CurrentSettings = {
+            api: blankApi ?? tpl?.routes[0]?.api ?? "openai-completions",
+            apis: blankApi !== undefined ? ALL_APIS : (tpl?.routes.map((route) => route.api) ?? ALL_APIS),
+            auth: templateId === "blank-local" || tpl?.access === "keyless" ? "none" : "default",
+            autoAdd: true,
+            headers: {},
+        };
+        patch({page: "key", from, direction: "forward", target, draft: {...draft, url: defaultUrl(target, draft)}, keySaved: false, ...leaveKey(), connected: null, chosen: null, bindFailed: false, current: fromTemplate, detect: null});
         // 同一模板在设置里已经有一家：沿用它，存过密钥时框里写“已经填过”（输出 4）。
         const now = await snapshot();
         if (view.value.target !== target) return;
@@ -192,7 +222,8 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         let draftNow = view.value.draft;
         if (existing.baseUrl !== null && (target === LOCAL_TARGET || target === RELAY_TARGET)) draftNow = {...draftNow, url: existing.baseUrl};
         if (existing.region !== null) draftNow = {...draftNow, region: existing.region, url: defaultUrl(target, {...draftNow, region: existing.region})};
-        patch({keySaved, draft: draftNow});
+        const api = existing.api ?? existing.templateApi ?? fromTemplate.api;
+        patch({keySaved, draft: draftNow, current: {api, apis: fromTemplate.apis.includes(api) ? fromTemplate.apis : [...fromTemplate.apis, api], auth: existing.auth, autoAdd: existing.followSource, headers: existing.headers}});
     }
 
     function back(): boolean {
@@ -214,7 +245,8 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         // 换了本机软件或地区：地址跟着换成那一个的缺省地址（用户改过地址的也换，与定稿一致：选哪个就填哪个的地址）。
         if ((field === "local" || field === "region") && current.target !== null) draft = {...draft, url: defaultUrl(current.target, draft)};
         // 改了输入，上一次的失败说明作废（输出 6）。密钥框里清掉的“已经填过”不变。
-        patch({draft, ...(current.failure !== null && current.phase === "idle" ? {failure: null, raw: null} : {})});
+        const connection = field === "url" || field === "key" || field === "api" || field === "auth" || field === "headers" || field === "region" || field === "local";
+        patch({draft, ...(current.failure !== null && current.phase === "idle" ? {failure: null, raw: null} : {}), ...(connection && current.detect?.state !== "running" ? {detect: null} : {})});
     }
 
     /** 现在填的内容换成共用流程的请求；只放改过的项（输出 5）。 */
@@ -276,6 +308,54 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         patch({phase: "idle", page: "pick-model", direction: "forward", connected: {provider: result.provider, row: result.model}, chosen: result.model, keySaved: true, draft: {...view.value.draft, key: ""}, bindFailed: false});
     }
 
+    async function detect(): Promise<void> {
+        const current = view.value;
+        if (current.target === null || current.phase !== "idle" || current.detect?.state === "running") return;
+        const request = requestOf(current.target, current.draft);
+        if (request === null) {
+            patch({failure: "address", raw: null});
+            return;
+        }
+        cancel();
+        const mine = new AbortController();
+        inflight = mine;
+        patch({detect: {state: "running"}});
+        const prepared = await connector.prepare(request, {signal: mine.signal});
+        if (prepared === null || mine.signal.aborted) return;
+        if (!prepared.ok) {
+            patch({detect: null, failure: prepared.failure, raw: prepared.raw, ...(prepared.keySaved ? {keySaved: true, draft: {...view.value.draft, key: ""}} : {})});
+            return;
+        }
+        if (prepared.provider !== null && (current.target === LOCAL_TARGET || current.target === RELAY_TARGET)) created.set(current.target, prepared.provider);
+        const modelId = current.draft.modelName.trim();
+        const result = await remote.detectApi({provider: prepared.provider, ...(modelId === "" ? {} : {model: modelId})});
+        if (mine.signal.aborted) return;
+        inflight = null;
+        if (!result.ok) {
+            patch({detect: {state: "none", reason: result.code}});
+            return;
+        }
+        const api = current.draft.api ?? current.current.api;
+        if (result.value.results.some((row) => row.api === api && row.ok)) {
+            patch({detect: {state: "same"}});
+            return;
+        }
+        const working = result.value.results.find((row) => row.ok);
+        if (working === undefined) {
+            const first = result.value.results.find((row) => row.api === api) ?? result.value.results[0];
+            patch({detect: {state: "none", reason: first === undefined ? "" : first.status === null ? first.code ?? first.message : `${String(first.status)} ${first.message}`.trim()}});
+            return;
+        }
+        const adopted = await remote.adoptApi({provider: prepared.provider, api: working.api, connection: working.connection});
+        if (mine.signal.aborted) return;
+        if (!adopted.ok) {
+            patch({detect: {state: "none", reason: adopted.code}});
+            return;
+        }
+        // 已经写进设置：草稿里不再算改动，显示的现值换成它。
+        patch({detect: {state: "switched", api: working.api}, draft: {...view.value.draft, api: null}, current: {...view.value.current, api: working.api, apis: view.value.current.apis.includes(working.api) ? view.value.current.apis : [...view.value.current.apis, working.api]}});
+    }
+
     async function usableRows(provider: string): Promise<ModelRow[]> {
         const rows: ModelRow[] = [];
         let revision: string | undefined;
@@ -300,6 +380,7 @@ export function createConnectPanel(options: ConnectPanelOptions): ConnectPanelSt
         back,
         set,
         connect,
+        detect,
         async commonModels() {
             const connected = view.value.connected;
             if (connected === null) return [];
