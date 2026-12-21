@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>一起开书 · 四版创世星穹分镜脚本（v6）</title>
+<title>一起开书 · A↔D 融合星穹创世活原型（v7）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
@@ -26,62 +26,49 @@
 <body data-nbdev-ui="custom">
 <main class="max-w-[1480px] mx-auto px-5 py-7 space-y-7">
   <header>
-    <h1 class="text-2xl font-semibold">一起开书 · 四版创世星穹分镜脚本</h1>
-    <p class="text-sm mt-1 opacity-75">吸收 Claude 故事分镜画风与你的最新建议重做（纯 Antigravity Gemini 制作，0 耗 Claude 额度）：彻底去掉 SaaS 表单底栏，改为「语音优先 + 无框打字退步」，完整展示两幕创世节奏（格 1–5 同一 3D 星球内聊完一句即触发后台工具→魂环/云海/命星瞬间质变；格 6 3D→4D 升维转场；格 7–8 4D 时间星轨、暗金伏笔丝与俯冲落笔）。默认亮色象牙星纸，右上可一键切暗色静谧银河。</p>
+    <h1 class="text-2xl font-semibold">一起开书 · A↔D 融合星穹创世活原型（v7）</h1>
+    <p class="text-sm mt-1 opacity-75">按你的最新定调融合方案 A + D（纯 Antigravity Gemini 制作，0 耗 Claude 额度）：开局先是星河，撒种后星光旋转汇聚成星球；统一只留一道精致世界观「星环」，人物为外侧虚线卫星轨「命星」；说话/打字发送后化作光丝飞向高空「星璃引导星」，后台落定再回传光丝铸星环与命星；点卫星或右上角可在「A 居中沉浸」与「D 左侧超大巨星 + 右侧无框表单」间丝滑切换。</p>
   </header>
 
   <section class="panel">
-    <div class="flex items-center justify-between gap-3 px-4 py-3">
-      <h2 class="text-base font-semibold">四版完整氛围图 + 32 格动效分镜（点氛围图右下角可试看「说一句 → 后台落定质变」，点分镜格可全屏重播）</h2>
-      <div class="flex items-center gap-2">
-        <button type="button" class="btn" data-nbdev-skip onclick="full('s6/index.html','一起开书 · 四版创世星穹分镜脚本')">全屏查看</button>
+    <div class="flex items-center justify-between gap-3 px-4 py-3 flex-wrap">
+      <h2 class="text-base font-semibold">活交互舞台（先点「撒下种子」看星河聚星，再点底部试说句看光丝往返铸星，点卫星/按钮切 D 态）</h2>
+      <div class="flex items-center gap-2 flex-wrap">
+        <button type="button" class="btn" data-nbdev-skip onclick="full('s7/index.html#nebula','1 星河选种')">全屏从星河开始</button>
+        <button type="button" class="btn" data-nbdev-skip onclick="full('s7/index.html#a','2 A 态 · 居中聊创')">直达 A 态</button>
+        <button type="button" class="btn" data-nbdev-skip onclick="full('s7/index.html#d','2 D 态 · 巨星与表单')">直达 D 态</button>
+        <button type="button" class="btn" data-nbdev-skip onclick="full('s7/index.html#ascend','3 升维 · 故事星预告')">看升维预告</button>
       </div>
     </div>
-    <div data-nbdev-embed="s6/index.html" data-height="900"></div>
+    <div data-nbdev-embed="s7/index.html" data-height="840"></div>
   </section>
 
-  <section data-nbdev-question="t07-s6-direction" data-nbdev-recommend="a" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">四套无框创世分镜，最认可哪一套（或哪几套的哪一块融合）？</h2>
+  <section data-nbdev-question="t07-s7-fusion" data-nbdev-recommend="pass" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">这套 A↔D 融合原型（星河聚星 + 单一星环 + 命星卫星 + 光丝往返引导星 + 左侧超大巨星表单），第一幕体验达标吗？</h2>
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 items-start">
-      <button type="button" class="card" data-nbdev-option="a" data-nbdev-label="A · 魂环铸星" onclick="pick(this)">
-        <img src="s6/a.webp" alt="A 魂环铸星" />
-        <span class="meta"><span class="name">A · 魂环铸星（建议）</span><span class="desc">居中立体星球 × 三重 3D 倾斜魂环 × 底部极细声波星弦</span></span>
+      <button type="button" class="card" data-nbdev-option="pass" data-nbdev-label="第一幕定调通过，进入下一环" onclick="pick(this)">
+        <img src="s7/02-mode-a.webp" alt="A 态居中聊创" />
+        <span class="meta"><span class="name">第一幕定调通过（建议）</span><span class="desc">星河聚星、光丝往返与 A↔D 切换都对味，接下来专攻「升维与剧情因果」</span></span>
       </button>
-      <button type="button" class="card" data-nbdev-option="b" data-nbdev-label="B · 星轨微距 · 沿光成界" onclick="pick(this)">
-        <img src="s6/b.webp" alt="B 星轨微距" />
-        <span class="meta"><span class="name">B · 星轨微距 · 沿光成界</span><span class="desc">前景斜掠巨幅魂环特写 × 星轨本身即声波示波器 × 远端初生星球</span></span>
+      <button type="button" class="card" data-nbdev-option="tweak-ribbon" data-nbdev-label="光丝动效或引导星意象还要再调" onclick="pick(this)">
+        <img src="s7/03-ribbon.webp" alt="光丝飞向引导星" />
+        <span class="meta"><span class="name">光丝动效 / 引导星再打磨</span><span class="desc">在下方写明想改的传输节奏、丝带形态或 AI 意象</span></span>
       </button>
-      <button type="button" class="card" data-nbdev-option="c" data-nbdev-label="C · 微尘雕塑 · 粒子创世" onclick="pick(this)">
-        <img src="s6/c.webp" alt="C 微尘雕塑" />
-        <span class="meta"><span class="name">C · 微尘雕塑 · 粒子创世</span><span class="desc">漫天金屑双旋臂现场雕塑星胚 × 星核随声音呼吸 × 右侧无框注记</span></span>
+      <button type="button" class="card" data-nbdev-option="tweak-d" data-nbdev-label="D 态巨星比例或右侧表单还要微调" onclick="pick(this)">
+        <img src="s7/04-mode-d.webp" alt="D 态左侧巨星与表单" />
+        <span class="meta"><span class="name">D 态巨星或右侧表单微调</span><span class="desc">在下方写明星球大小、位置或要增减哪些表单字段</span></span>
       </button>
-      <button type="button" class="card" data-nbdev-option="d" data-nbdev-label="D · 星穹典籍 · 无框双域" onclick="pick(this)">
-        <img src="s6/d.webp" alt="D 星穹典籍" />
-        <span class="meta"><span class="name">D · 星穹典籍 · 无框双域</span><span class="desc">左半巨幅半裁星体魂环 × 右半无框宋楷留白 + 赤星声纹微印</span></span>
-      </button>
-    </div>
-    <textarea class="note" rows="2" aria-label="对方案与融合的意见" placeholder="比如：用 A 的居中魂环星球 + B 的 3D→4D 星轨转场，或用 D 的无框双栏排版；也说说这版 Gemini 质量是否达标、是否还需改派 Claude"></textarea>
-  </section>
-
-  <section data-nbdev-question="t07-s6-arc" data-nbdev-recommend="keep" data-nbdev-type="single" data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">两幕创世节奏（1–3 步 3D 星球后台落定质变 → 3D→4D 升维 → 4–5 步大纲与暗金伏笔丝 → 俯冲入星），是否就按这套定稿？</h2>
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start">
-      <button type="button" class="card" data-nbdev-option="keep" data-nbdev-label="两幕结构与质变反馈都对，可以定调" onclick="pick(this)">
-        <span class="meta"><span class="name">两幕结构与质变反馈都对（建议）</span><span class="desc">就按这套进入真机或交互原型定稿，不用再派 Claude 重画草稿</span></span>
-      </button>
-      <button type="button" class="card" data-nbdev-option="refine" data-nbdev-label="方向对，但还想微调部分分镜或视觉" onclick="pick(this)">
-        <span class="meta"><span class="name">方向对，再局部精修一轮</span><span class="desc">在下方写明想调的镜头、转场或文字引导</span></span>
-      </button>
-      <button type="button" class="card" data-nbdev-option="claude" data-nbdev-label="还是等 Claude 额度重置后再出终稿" onclick="pick(this)">
-        <span class="meta"><span class="name">等今晚 23:00 Claude 重置后由 Claude 精修</span><span class="desc">把这版结构作为输入，交 Claude Opus 做最终打磨</span></span>
+      <button type="button" class="card" data-nbdev-option="redo-causal" data-nbdev-label="第一幕可以，现在重点重做剧情因果" onclick="pick(this)">
+        <img src="s7/07-ascend.webp" alt="升维故事星预告" />
+        <span class="meta"><span class="name">第一幕过关 · 立刻专攻剧情因果</span><span class="desc">基于“星球收束为故事星节点”，单开一轮深做大纲/细纲/伏笔因果图</span></span>
       </button>
     </div>
-    <textarea class="note" rows="2" aria-label="对两幕结构与 3D→4D 的补充" placeholder="补充对 3D→4D 升维转场、后台工具质变动效或某一步骤的调整想法" oninput="note('t07-s6-arc', this.value)"></textarea>
+    <textarea class="note" rows="2" aria-label="对 A↔D 融合原型的详细意见" placeholder="写下你觉得最爽的地方，以及任何还想微调的细节（比如星河密度、星环样式、引导星位置、D 态表单字段）"></textarea>
   </section>
 </main>
 <script>
-const QS = ['t07-s6-direction', 't07-s6-arc'];
-document.querySelector('[data-nbdev-question="t07-s6-direction"] .note').addEventListener('input', e => note('t07-s6-direction', e.target.value));
+const QS = ['t07-s7-fusion'];
+document.querySelector('[data-nbdev-question="t07-s7-fusion"] .note').addEventListener('input', e => note('t07-s7-fusion', e.target.value));
 function full(p, t) {
   if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
   else window.open(p, '_blank');
