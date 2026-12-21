@@ -1,0 +1,25 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t17-ui-kit-and-plot-forms",
+    "artifactId": "review",
+    "answerId": "20261221T163851910Z-08f93db7",
+    "artifactVersion": 1,
+    "contentHash": "adb863ae4edeb99344c85107e985942d86fdde2d1b9eb3b18b40956da44d4ef9",
+    "submittedAt": "2026-12-21T16:38:48.905Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "ui-kit-showcase": "blend",
+        "plot-foreshadow-form": "__other__",
+        "canon-entry-form": "blend"
+    },
+    "comments": {
+        "ui-kit-showcase": "以这个甲为基座吧，甲很多地方都做得比较好。\n这个下拉的 drop down 和这一个下拉的 input，这里的宽度要一样吧？我记得nbui它是专门调了这一个的，Nbui的这些地方做得比较完善\n---\n还有，我想知道这次是不是自由设计啊？那么自由设计之后，后面是不是也要改 nbui  的组件？\n---\n哎，我记得 nbui 是有这个主题系统的，它的主题系统好像能改的东西比较多吧，连组件都能改的那种。\n不知道我们这次改的是不是组件这一块，还是说 nbui 一些不好用的地方也一起改。\n---\n甲，这里是不是有些地方不够圆呐？比如说这个 radio 的按钮\n---\n甲，这里的这个组件台比较好看\n---\n伏笔账本这个地方，我不太喜欢“未回收、久未提起、待牌回收、已放弃”这一行的展示模式，所以伏笔账本的交互得重新做一下吧",
+        "plot-foreshadow-form": "打翻重做",
+        "canon-entry-form": "这个要实际一点啊。我记得 neurobook 内部有一些交互，你可以给它做上去，或者直接在那个基础上进行修改都没有问题。反正这次要实际一点，。因为我这么说，是看你没有把编辑给做上去，所以下一版你要把编辑交互怎么做的也做上去啊"
+    },
+    "note": null
+}
