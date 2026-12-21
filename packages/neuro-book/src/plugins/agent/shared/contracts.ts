@@ -261,6 +261,8 @@ export interface ExternalCallResult {
     /** 结果太长时全文的地址（`sessions://…`）。 */
     readonly artifact?: string;
     readonly images?: ReadonlyArray<{readonly data: string; readonly mime: string}>;
+    /** 工具的结构化值，与远程合同交给命令行的是同一份；结果超长时已并进产物、这里没有。 */
+    readonly details?: unknown;
 }
 
 /**

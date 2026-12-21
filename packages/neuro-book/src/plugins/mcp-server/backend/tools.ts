@@ -54,11 +54,20 @@ export function failed(code: string, text: string): CallToolResult {
     return {isError: true, content: [{type: "text", text: `${code}\n${text}`}]};
 }
 
+/**
+ * 有的工具把数据放在结构化值里、文字只写摘要（`canon_history` 的文字只有条数）：结构化值以 JSON 作第二段文字交出，外部 Agent 拿到的
+ * 与命令行 `nbook tool call` 的 `details` 是同一份。不用 `structuredContent`：它要配 `outputSchema`，工具没有声明返回的形状。
+ */
 export function toolResult(result: ExternalCallResult): CallToolResult {
     const tail = result.truncated !== true ? "" : `\n\n（结果太长，后面的没有给出${result.artifact === undefined ? "" : `；全文在 ${result.artifact}，用 read 分页读`}）`;
-    if (result.status === "error") return failed(result.code ?? "tool-failed", `${result.text}${tail}`);
+    const details = result.details === undefined ? [] : [{type: "text" as const, text: JSON.stringify(result.details)}];
+    if (result.status === "error") {
+        const refused = failed(result.code ?? "tool-failed", `${result.text}${tail}`);
+        return {...refused, content: [...refused.content, ...details]};
+    }
     return {content: [
         {type: "text", text: `${result.text}${tail}`},
+        ...details,
         ...(result.images ?? []).map((image) => ({type: "image" as const, data: image.data, mimeType: image.mime})),
     ]};
 }

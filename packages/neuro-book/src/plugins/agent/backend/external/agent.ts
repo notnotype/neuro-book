@@ -108,7 +108,7 @@ export class ExternalAgent implements ExternalAgentService {
         if (!opened.ok) return refused(opened.code, OPEN_FAILED[opened.code]);
         const outcome = await this.options.calls.call({session: opened.session, callId: crypto.randomUUID(), tool: input.tool, args: input.args}, options);
         if (!outcome.ok) return refused(outcome.code, REFUSED[outcome.code]);
-        const {details: _details, effect: _effect, ...result} = outcome.value;
+        const {effect: _effect, ...result} = outcome.value;
         return result;
     }
 }

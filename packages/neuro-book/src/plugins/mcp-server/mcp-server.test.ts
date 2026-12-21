@@ -191,6 +191,15 @@ describe.each([...ERAS])("%s", (era) => {
         expect(guide).toContain("# 写作");
     });
 
+    test("工具的结构化值以 JSON 跟在文字后面：canon_history 的文字只有条数，修订列表在第二段", async () => {
+        const client = await connect(era);
+        const parts = (await call(client, "canon_history", {limit: 5})).content;
+        expect(parts[0]?.type === "text" && parts[0].text).toContain("条修订");
+        const second = parts[1];
+        expect(second?.type).toBe("text");
+        expect(Array.isArray((JSON.parse(second?.type === "text" ? second.text : "null") as {revisions?: unknown}).revisions)).toBe(true);
+    });
+
     test("没绑作品：清单里 canon_read 的 project 必填，不写得 invalid-arguments；按短名能读；project:// 不行", async () => {
         const client = await connect(era, {project: null});
         const tool = (await client.listTools()).tools.find((item) => item.name === "canon_read")!;
