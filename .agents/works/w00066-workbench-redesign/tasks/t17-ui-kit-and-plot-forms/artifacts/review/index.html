@@ -3,21 +3,20 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>NeuroBook 发版前置 UI 评审 · 组件展示台精修 × 伏笔新范式 × 剧情设定真机编辑（r2）</title>
+<title>NeuroBook 发版前置 UI 评审 · r3 唯一融合精修终稿</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
   :root { color-scheme: light dark; }
   body { margin: 0; background: var(--bg-main, #edeae2); color: var(--text-main, #1f1d1a); font-family: var(--font-ui, "PingFang SC", "Noto Sans CJK SC", sans-serif); -webkit-font-smoothing: antialiased; }
   .panel { background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 18px; overflow: hidden; }
-  .tabs { display: inline-flex; gap: 3px; padding: 3px; border-radius: 12px; background: var(--bg-subtle, #ebe6dc); }
-  .tab { border: 0; background: transparent; color: var(--text-secondary, #4d4942); border-radius: 9px; padding: 6px 14px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: background .16s ease, color .16s ease, box-shadow .16s ease; }
-  .tab:hover { color: var(--text-main, #1f1d1a); }
-  .tab[aria-current="true"] { background: var(--bg-panel, #fdfbf7); color: var(--text-main, #1f1d1a); box-shadow: 0 1px 3px rgba(53,47,39,.12); }
   .btn { border: 1px solid var(--border-color, #dcd6ca); background: var(--bg-panel, #fdfbf7); color: inherit; border-radius: 10px; padding: 6px 13px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; transition: background .15s ease, border-color .15s ease; }
   .btn:hover { background: var(--bg-hover, #e6e1d7); }
-  .stage-wrap { position: relative; width: 100%; height: 840px; background: #edeae2; border-top: 1px solid var(--border-color, #dcd6ca); }
-  .stage-frame { display: block; width: 100%; height: 100%; border: 0; }
+  .stage-wrap { position: relative; width: 100%; min-height: 860px; background: #edeae2; border-top: 1px solid var(--border-color, #dcd6ca); }
+  .closeup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+  .closeup-card { background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 14px; overflow: hidden; }
+  .closeup-card img { display: block; width: 100%; height: auto; background: #fdfbf7; }
+  .closeup-card .cap { padding: 10px 12px; font-size: 12.5px; color: var(--text-secondary, #4d4942); border-top: 1px solid var(--border-color, #dcd6ca); }
   .card { display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1.5px solid var(--border-color, #dcd6ca); border-radius: 16px; overflow: hidden; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, transform .18s ease; }
   .card:hover { border-color: var(--border-strong, #c3bcb0); transform: translateY(-1px); }
   .card[data-selected="true"] { border-color: var(--accent-main, #2b5f7e); box-shadow: 0 0 0 1.5px var(--accent-main, #2b5f7e); }
@@ -31,187 +30,84 @@
 </style>
 </head>
 <body data-nbdev-ui="custom">
-<main class="max-w-[1560px] mx-auto px-5 py-6 space-y-7">
+<main class="max-w-[1560px] mx-auto px-5 py-6 space-y-6">
   <header class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-semibold">r2 · 组件展示台精修 × 伏笔账本三套新范式 × 剧情设定真机完整编辑</h1>
-      <p class="text-sm mt-1 opacity-75">① 组件台以 r1 甲为基座，全量 Select 下拉严格等宽（0.00px 误差）+ Radio/单选卡全面更圆润 + 标清主题令牌与 nb-ui 源码边界；② 伏笔账本彻底去掉旧 5 分段表格，三席各出全新范式；③ 剧情设定页 1:1 贴合真机 canon 完整编辑交互（ConfirmBar 双意图/来历/添加资料/数值面板记一笔/数据表 ElementDialog）。</p>
+      <h1 class="text-2xl font-semibold">r3 唯一融合精修终稿 · 组件展示台 × 伏笔脉络轴 × 剧情设定真机页</h1>
+      <p class="text-sm mt-1 opacity-75">已修复评审板内嵌空白问题（改用官方 data-nbdev-embed 可直接行内试玩），并逐条修净 r2 全部 7 项细节：删单选卡片组、纯圆胶囊开关、文字/危险按钮聚焦零内线、Checkbox 0.00px 居中、极简青黛实心圆 Radio、伏笔右侧高层级悬浮抽屉零挤压左侧丝弦且浅槽分段滑块 0.04px 内对齐、重做顶栏/新建伏笔/待排构想浮笺并融入丙稿视角与乙稿提醒。</p>
     </div>
-    <div class="flex items-center gap-2 text-xs">
-      <a class="btn" href="r2-opt1/index.html" data-nbdev-skip onclick="event.preventDefault();full('r2-opt1/index.html','甲 · 叙事时间脉络轴')">全屏 · 甲</a>
-      <a class="btn" href="r2-opt2/index.html" data-nbdev-skip onclick="event.preventDefault();full('r2-opt2/index.html','乙 · 创作焦距分流板')">全屏 · 乙</a>
-      <a class="btn" href="r2-opt3/index.html" data-nbdev-skip onclick="event.preventDefault();full('r2-opt3/index.html','丙 · 多维线索卷宗桌')">全屏 · 丙</a>
+    <div class="flex items-center gap-2">
+      <a class="btn" href="r3-final/index.html" data-nbdev-skip onclick="event.preventDefault();full('r3-final/index.html','r3 唯一融合精修终稿')">全屏沉浸验货</a>
     </div>
   </header>
 
   <section class="panel">
     <div class="flex items-center justify-between gap-3 px-4 py-3 flex-wrap">
-      <div class="tabs" role="tablist" aria-label="切换 r2 盲评席位">
-        <a class="tab" href="r2-opt1/index.html" data-seat="r2-opt1" aria-current="true" data-nbdev-skip onclick="event.preventDefault();switchSeat('r2-opt1')">甲 · 叙事时间脉络轴</a>
-        <a class="tab" href="r2-opt2/index.html" data-seat="r2-opt2" aria-current="false" data-nbdev-skip onclick="event.preventDefault();switchSeat('r2-opt2')">乙 · 创作焦距分流板</a>
-        <a class="tab" href="r2-opt3/index.html" data-seat="r2-opt3" aria-current="false" data-nbdev-skip onclick="event.preventDefault();switchSeat('r2-opt3')">丙 · 多维线索卷宗桌</a>
-      </div>
-      <div class="flex items-center gap-2">
-        <span class="text-xs opacity-70">页内顶栏切「组件展示台 / 伏笔 / 剧情设定」，点任意字段、节点或按钮均可真实编辑保存</span>
-        <button type="button" class="btn" onclick="fullCurrent()">全屏试玩当前稿</button>
-      </div>
+      <h2 class="text-base font-semibold">活交互行内舞台（默认亮色，右上角一键切纸墨夜；顶栏切换「组件展示台 / 伏笔脉络轴 / 剧情设定」直接点击试玩）</h2>
+      <a class="btn" href="r3-final/index.html" data-nbdev-skip onclick="event.preventDefault();full('r3-final/index.html','r3 唯一融合精修终稿')">全屏打开</a>
     </div>
     <div class="stage-wrap">
-      <iframe id="live-stage" class="stage-frame" src="r2-opt1/index.html" title="r2 活交互评审舞台"></iframe>
+      <div id="live-stage" data-nbdev-embed="r3-final/index.html" data-height="860"></div>
     </div>
   </section>
 
-  <!-- Q1: 组件展示台精修定稿 -->
-  <section data-nbdev-question="r2-kit-confirm" data-q="r2-kit-confirm" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">1. 组件展示台精修（甲稿基座 + 严格等宽下拉 + 圆润 Radio/单选卡）可以直接定稿进 nb-ui 升级与 Lab 吗？</h2>
+  <section class="space-y-3">
+    <h2 class="text-base font-semibold">关键精修特写核验（均经 Playwright 几何断言复测）</h2>
+    <div class="closeup-grid">
+      <div class="closeup-card">
+        <img src="r3-final/02-controls-closeup.webp" alt="控件细节特写：聚焦零内线、纯圆开关、极简Radio、居中Checkbox" />
+        <div class="cap">文字/危险聚焦零内框线（borderWidth=0） · 纯圆胶囊开关 · 青黛实心圆+小白点 Radio · Checkbox 图标 0.00px 绝对居中</div>
+      </div>
+      <div class="closeup-card">
+        <img src="r3-final/04-plot-overlay-drawer.webp" alt="伏笔脉络轴与高层级悬浮侧边栏" />
+        <div class="cap">高层级悬浮浮岛抽屉（打开前后左侧丝弦宽度差 0px） · 抽屉内全部浅槽分段滑块偏差 ≤ 0.04px</div>
+      </div>
+      <div class="closeup-card">
+        <img src="r3-final/05-plot-unplanned-and-lens.webp" alt="按人物视角与待排构想浮笺" />
+        <div class="cap">融合丙稿「按卷/按人物/按物件」透镜 + 右下角「待排章 3」向上浮出构想浮笺一键落轴</div>
+      </div>
+    </div>
+  </section>
+
+  <section data-nbdev-question="r3-final-approve" data-q="r3-final-approve" data-nbdev-recommend="approve" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">这套 r3 唯一融合精修终稿（控件体系 + 伏笔脉络轴 + 剧情设定真机页）可以直接定稿，等今晚 Claude 重置后按此推进实装吗？</h2>
     <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-start">
-      <button type="button" class="card" data-nbdev-option="approve" data-nbdev-label="定稿通过，按此升级 themes/nbook 令牌、nb-ui 控件与 Lab 展示台" onclick="pick(this,'r2-opt1')">
+      <button type="button" class="card" data-nbdev-option="approve" data-nbdev-label="定稿通过，今晚 Claude 重置后按此推进 nb-ui 升级与伏笔/设定实装（同时可开场景模式盲评）" onclick="pick(this)">
         <span class="thumbs">
-          <img src="r2-opt1/01-kit-light.webp" alt="甲 展示台精修" />
-          <img src="r2-opt2/01-kit-light.webp" alt="乙 单选与单选卡" />
+          <img src="r3-final/01-kit-light.webp" alt="r3 组件展示台" />
+          <img src="r3-final/03-plot-timeline.webp" alt="r3 伏笔脉络轴" />
+          <img src="r3-final/06-canon-entry.webp" alt="r3 剧情设定真机页" />
+          <img src="r3-final/07-dark-mode.webp" alt="r3 纸墨夜暗色" />
         </span>
         <span class="meta">
-          <span class="name">定稿通过（进入实装队列）</span>
-          <span class="desc">等宽下拉与圆润 Radio/复选/单选卡均已到位，可直接指导 nb-ui 升级与 Lab 展示台</span>
+          <span class="name">定稿通过（建议）</span>
+          <span class="desc">锁定这套终稿为发版前置 UI 实装蓝本，接下来转场做「场景模式三景专属组件」盲评</span>
         </span>
       </button>
 
-      <button type="button" class="card" data-nbdev-option="tweak" data-nbdev-label="大体可以，还有个别控件细节微调（下方写明）" onclick="pick(this,'r2-opt3')">
-        <span class="thumbs">
-          <img src="r2-opt3/01-kit-light.webp" alt="丙 展示台" />
-          <img src="r2-opt3/06-dark-mode.webp" alt="暗色模式" />
-        </span>
+      <button type="button" class="card" data-nbdev-option="tweak" data-nbdev-label="大体满意，还有 1–2 处小细节再调一下" onclick="pick(this)">
         <span class="meta">
-          <span class="name">局部微调后定稿</span>
-          <span class="desc">在下方写明哪一两个控件还需要再收细节</span>
+          <span class="name">再微调 1–2 处后定稿</span>
+          <span class="desc">在下方写明哪一处控件或交互还要再打磨</span>
         </span>
       </button>
 
-      <button type="button" class="card" data-nbdev-option="rework" data-nbdev-label="仍需较大调整（下方写明）" onclick="pick(this)">
+      <button type="button" class="card" data-nbdev-option="rework" data-nbdev-label="仍有不满意的地方需要重做" onclick="pick(this)">
         <span class="meta">
-          <span class="name">仍需大改</span>
+          <span class="name">继续较大调整</span>
           <span class="desc">在下方说明不满意的地方</span>
         </span>
       </button>
     </div>
-    <textarea class="note" rows="2" aria-label="对组件展示台精修的意见" placeholder="可选：如某稿的 Radio 卡片或某个控件手感更喜欢，写在这里"></textarea>
-  </section>
-
-  <!-- Q2: 伏笔账本三套全新范式 -->
-  <section data-nbdev-question="r2-plot-paradigm" data-q="r2-plot-paradigm" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">2. 彻底打翻旧 5 分段表格后，这 3 套全新伏笔账本范式选哪一套？</h2>
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-3.5 items-start">
-      <button type="button" class="card" data-nbdev-option="r2-opt1" data-nbdev-label="甲 · 跨章叙事时间脉络轴（真实章位尺 + 朱砂当前线 + 底部待排构想匣 + 右滑纸笺）" onclick="pick(this,'r2-opt1')">
-        <span class="thumbs">
-          <img src="r2-opt1/02-plot-new.webp" alt="甲 脉络轴主视图" />
-          <img src="r2-opt1/03-plot-edit.webp" alt="甲 右滑纸笺" />
-        </span>
-        <span class="meta">
-          <span class="name">甲 · 跨章叙事时间脉络轴</span>
-          <span class="desc">按 1–120 章真实坐标拉出伏笔丝弦与第 42 章朱砂线，底部构想匣一键排章，右滑纸笺编排</span>
-        </span>
-      </button>
-
-      <button type="button" class="card" data-nbdev-option="r2-opt2" data-nbdev-label="乙 · 创作焦距分流板（置顶此刻该留心 + 故事线活页卡 + 底部折叠已收束）" onclick="pick(this,'r2-opt2')">
-        <span class="thumbs">
-          <img src="r2-opt2/02-plot-new.webp" alt="乙 创作焦距流" />
-          <img src="r2-opt2/03-plot-edit.webp" alt="乙 焦距编辑纸笺" />
-        </span>
-        <span class="meta">
-          <span class="name">乙 · 创作焦距分流板</span>
-          <span class="desc">「此刻该留心」自动浮出超期/未排回收卡并一步记呼应，主线支线活页卡直观无表格感</span>
-        </span>
-      </button>
-
-      <button type="button" class="card" data-nbdev-option="r2-opt3" data-nbdev-label="丙 · 多维线索卷宗桌（按卷宗/人物/物件透视 + 悬念温度计 + 横向故事拍卡片）" onclick="pick(this,'r2-opt3')">
-        <span class="thumbs">
-          <img src="r2-opt3/02-plot-new.webp" alt="丙 多维卷宗桌" />
-          <img src="r2-opt3/03-plot-edit.webp" alt="丙 卷宗编辑" />
-        </span>
-        <span class="meta">
-          <span class="name">丙 · 多维线索卷宗桌</span>
-          <span class="desc">支持按卷宗/人物/物件三种透镜自动聚合左侧目录，右侧悬念温度计 + 横向故事拍工作纸</span>
-        </span>
-      </button>
-
-      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="融合多稿（下方点名各取哪块）" onclick="pick(this)">
-        <span class="meta">
-          <span class="name">融合多稿 / 再调</span>
-          <span class="desc">如“默认进甲的时间脉络轴，同时可切丙的人物/物件透镜”或“吸收乙的此刻该留心”，在下方写明</span>
-        </span>
-      </button>
-    </div>
-    <textarea class="note" rows="2" aria-label="对伏笔新范式的意见" placeholder="可选：写下对新伏笔交互的感受、融合想法或继续调整的方向"></textarea>
-  </section>
-
-  <!-- Q3: 真机级剧情设定条目页与编辑交互 -->
-  <section data-nbdev-question="r2-canon-editing" data-q="r2-canon-editing" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">3. 真机级剧情设定条目页（ConfirmBar 双意图 + 数值面板记一笔 + 数据表与 ElementDialog），选哪一稿为实装蓝本？</h2>
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-3.5 items-start">
-      <button type="button" class="card" data-nbdev-option="r2-opt1" data-nbdev-label="甲 · 横排多分页 + 藏书票立绘与锚定 ConfirmBar" onclick="pick(this,'r2-opt1')">
-        <span class="thumbs">
-          <img src="r2-opt1/04-canon-confirmbar.webp" alt="甲 人物页与ConfirmBar" />
-          <img src="r2-opt1/05-canon-panel-table.webp" alt="甲 数值面板" />
-        </span>
-        <span class="meta">
-          <span class="name">甲 · 横排分页 · 藏书票气质</span>
-          <span class="desc">1:1 贴合真机横排分页与锚定编辑卡，藏书票立绘与数值面板/记一笔层次克制</span>
-        </span>
-      </button>
-
-      <button type="button" class="card" data-nbdev-option="r2-opt2" data-nbdev-label="乙 · 横排多分页 + 极简留白与精排数值流水" onclick="pick(this,'r2-opt2')">
-        <span class="thumbs">
-          <img src="r2-opt2/04-canon-confirmbar.webp" alt="乙 人物页与ConfirmBar" />
-          <img src="r2-opt2/05-canon-panel-table.webp" alt="乙 数值面板与记一笔" />
-        </span>
-        <span class="meta">
-          <span class="name">乙 · 横排分页 · 出版极简留白</span>
-          <span class="desc">人物卡与数值面板「体力是怎么来的」流水极其舒朗，暗色数据表与 ElementDialog 干净</span>
-        </span>
-      </button>
-
-      <button type="button" class="card" data-nbdev-option="r2-opt3" data-nbdev-label="丙 · 左竖排分页 + 宽敞信息密度" onclick="pick(this,'r2-opt3')">
-        <span class="thumbs">
-          <img src="r2-opt3/04-canon-confirmbar.webp" alt="丙 竖排分页与ConfirmBar" />
-          <img src="r2-opt3/05-canon-panel-table.webp" alt="丙 数据表与ElementDialog" />
-        </span>
-        <span class="meta">
-          <span class="name">丙 · 左竖排分页 · 高效长卷</span>
-          <span class="desc">左侧竖排分页条配右侧宽敞编辑区，多模块条目切页快，数据表行内展开来历直观</span>
-        </span>
-      </button>
-
-      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="融合多稿 / 还有编辑交互要补" onclick="pick(this)">
-        <span class="meta">
-          <span class="name">融合多稿 / 微调</span>
-          <span class="desc">在下方写明哪块编辑交互还要调整或融合</span>
-        </span>
-      </button>
-    </div>
-    <textarea class="note" rows="2" aria-label="对剧情设定条目页的意见" placeholder="可选：写下对条目页排版、ConfirmBar 编辑体验或数值/数据表交互的建议"></textarea>
+    <textarea class="note" rows="3" aria-label="对 r3 终稿的终审意见" placeholder="写下你的终审意见，或顺便告诉我要不要立刻启动「场景模式三景专属组件」盲评"></textarea>
   </section>
 </main>
 <script>
-const QS = ['r2-kit-confirm', 'r2-plot-paradigm', 'r2-canon-editing'];
-const SEATS = {
-  'r2-opt1': { url: 'r2-opt1/index.html', title: '甲 · 叙事时间脉络轴' },
-  'r2-opt2': { url: 'r2-opt2/index.html', title: '乙 · 创作焦距分流板' },
-  'r2-opt3': { url: 'r2-opt3/index.html', title: '丙 · 多维线索卷宗桌' }
-};
-let curSeat = 'r2-opt1';
-function switchSeat(key) {
-  if (!SEATS[key]) return;
-  curSeat = key;
-  document.getElementById('live-stage').src = SEATS[key].url;
-  document.querySelectorAll('.tab[data-seat]').forEach(el => {
-    el.setAttribute('aria-current', el.dataset.seat === key ? 'true' : 'false');
-  });
-}
+const QS = ['r3-final-approve'];
 function full(p, t) {
   if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
   else window.open(p, '_blank');
 }
-function fullCurrent() { full(SEATS[curSeat].url, SEATS[curSeat].title); }
 function paint(q, val) {
   const want = [].concat(val || []);
   document.querySelectorAll(`[data-q="${q}"] .card`).forEach(b => {
@@ -220,12 +116,11 @@ function paint(q, val) {
     b.setAttribute('aria-pressed', String(on));
   });
 }
-function pick(b, seat) {
+function pick(b) {
   const q = b.closest('[data-q]').getAttribute('data-q');
   const val = b.getAttribute('data-nbdev-option');
   if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(q, val);
   paint(q, val);
-  if (seat && SEATS[seat]) switchSeat(seat);
 }
 function note(q, text) { if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(q, text); }
 QS.forEach(q => {

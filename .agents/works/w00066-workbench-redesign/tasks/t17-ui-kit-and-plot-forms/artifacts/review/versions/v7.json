@@ -1,0 +1,308 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t17-ui-kit-and-plot-forms",
+    "artifactId": "review",
+    "version": 7,
+    "supersedes": 6,
+    "action": "publish",
+    "kind": "review",
+    "title": "r3 唯一融合精修终稿（组件展示台 × 伏笔脉络轴 × 剧情设定真机页）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "eb19761f1781f70d327566dba1c88aa8bb71666486a7d6cadcce599f202cc896",
+    "files": [
+        "index.html",
+        "opt1/01-kit-light.webp",
+        "opt1/03-ledger-light.webp",
+        "opt1/04-ledger-form.webp",
+        "opt1/05-canon-entry.webp",
+        "opt1/06-canon-dialog-dark.webp",
+        "opt1/index.html",
+        "opt2/01-kit-light.webp",
+        "opt2/03-ledger-light.webp",
+        "opt2/04-ledger-form.webp",
+        "opt2/05-canon-entry.webp",
+        "opt2/06-canon-dialog-dark.webp",
+        "opt2/index.html",
+        "opt3/01-kit-light.webp",
+        "opt3/03-ledger-light.webp",
+        "opt3/04-ledger-form.webp",
+        "opt3/05-canon-entry.webp",
+        "opt3/06-canon-dialog-dark.webp",
+        "opt3/index.html",
+        "r2-opt1/01-kit-light.webp",
+        "r2-opt1/02-plot-new.webp",
+        "r2-opt1/03-plot-edit.webp",
+        "r2-opt1/04-canon-confirmbar.webp",
+        "r2-opt1/05-canon-panel-table.webp",
+        "r2-opt1/index.html",
+        "r2-opt2/01-kit-light.webp",
+        "r2-opt2/02-plot-new.webp",
+        "r2-opt2/03-plot-edit.webp",
+        "r2-opt2/04-canon-confirmbar.webp",
+        "r2-opt2/05-canon-panel-table.webp",
+        "r2-opt2/index.html",
+        "r2-opt3/01-kit-light.webp",
+        "r2-opt3/02-plot-new.webp",
+        "r2-opt3/03-plot-edit.webp",
+        "r2-opt3/04-canon-confirmbar.webp",
+        "r2-opt3/05-canon-panel-table.webp",
+        "r2-opt3/06-dark-mode.webp",
+        "r2-opt3/index.html",
+        "r3-final/01-kit-light.webp",
+        "r3-final/02-controls-closeup.webp",
+        "r3-final/03-plot-timeline.webp",
+        "r3-final/04-plot-overlay-drawer.webp",
+        "r3-final/05-plot-unplanned-and-lens.webp",
+        "r3-final/06-canon-entry.webp",
+        "r3-final/07-dark-mode.webp",
+        "r3-final/index.html"
+    ],
+    "questions": [
+        {
+            "id": "ui-kit-showcase",
+            "type": "single",
+            "label": "1. 全站 UI 组件展示台（五态矩阵 + 业务字段族 + 浮层确认）选哪一稿为底？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "甲 · 左栏目录 + 活页纸面展示台"
+                },
+                {
+                    "value": "opt2",
+                    "label": "乙 · 大画幅极简画廊 + 表单组合微场景"
+                },
+                {
+                    "value": "opt3",
+                    "label": "丙 · 左栏实时调参台（明暗/密度/校验态）"
+                },
+                {
+                    "value": "blend",
+                    "label": "融合多稿（下方点名各取哪块）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 3,
+                "by": {
+                    "workId": "w00066-workbench-redesign",
+                    "taskId": "t17-ui-kit-and-plot-forms",
+                    "artifactId": "review",
+                    "questionId": "r2-kit-confirm"
+                }
+            }
+        },
+        {
+            "id": "plot-foreshadow-form",
+            "type": "single",
+            "label": "2. 伏笔账本 & 伏笔编辑表单（替代旧 631 行小弹窗）选哪一稿？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "甲 · 左账本 + 右缘滑出活页纸笺"
+                },
+                {
+                    "value": "opt2",
+                    "label": "乙 · 出版目录 + 原地展开双栏纸带"
+                },
+                {
+                    "value": "opt3",
+                    "label": "丙 · 主从双栏精密编目台（常驻详情纸）"
+                },
+                {
+                    "value": "blend",
+                    "label": "融合多稿（下方点名各取哪块）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 4,
+                "by": {
+                    "workId": "w00066-workbench-redesign",
+                    "taskId": "t17-ui-kit-and-plot-forms",
+                    "artifactId": "review",
+                    "questionId": "r2-plot-paradigm"
+                }
+            }
+        },
+        {
+            "id": "canon-entry-form",
+            "type": "single",
+            "label": "3. 剧情设定条目页（原地编辑 + 记一笔流水 + 双意图 ElementDialog）选哪一稿？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "甲 · 双列浮岛（左档案与关系 + 右常驻流水）"
+                },
+                {
+                    "value": "opt2",
+                    "label": "乙 · 无框精排人物志 + 悬停显槽原地改"
+                },
+                {
+                    "value": "opt3",
+                    "label": "丙 · 左档案目录锚点 + 右精装设定长卷"
+                },
+                {
+                    "value": "blend",
+                    "label": "融合多稿（下方点名各取哪块）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "superseded",
+                "in": 5,
+                "by": {
+                    "workId": "w00066-workbench-redesign",
+                    "taskId": "t17-ui-kit-and-plot-forms",
+                    "artifactId": "review",
+                    "questionId": "r2-canon-editing"
+                }
+            }
+        },
+        {
+            "id": "r2-kit-confirm",
+            "type": "single",
+            "label": "1. 组件展示台精修（甲稿基座 + 严格等宽下拉 + 圆润 Radio/单选卡）可以直接定稿进 nb-ui 升级与 Lab 吗？",
+            "options": [
+                {
+                    "value": "approve",
+                    "label": "定稿通过，按此升级 themes/nbook 令牌、nb-ui 控件与 Lab 展示台"
+                },
+                {
+                    "value": "tweak",
+                    "label": "大体可以，还有个别控件细节微调（下方写明）"
+                },
+                {
+                    "value": "rework",
+                    "label": "仍需较大调整（下方写明）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": {
+                "kind": "withdrawn",
+                "in": 6,
+                "reason": "closed"
+            }
+        },
+        {
+            "id": "r2-plot-paradigm",
+            "type": "single",
+            "label": "2. 彻底打翻旧 5 分段表格后，这 3 套全新伏笔账本范式选哪一套？",
+            "options": [
+                {
+                    "value": "r2-opt1",
+                    "label": "甲 · 跨章叙事时间脉络轴（真实章位尺 + 朱砂当前线 + 底部待排构想匣 + 右滑纸笺）"
+                },
+                {
+                    "value": "r2-opt2",
+                    "label": "乙 · 创作焦距分流板（置顶此刻该留心 + 故事线活页卡 + 底部折叠已收束）"
+                },
+                {
+                    "value": "r2-opt3",
+                    "label": "丙 · 多维线索卷宗桌（按卷宗/人物/物件透视 + 悬念温度计 + 横向故事拍卡片）"
+                },
+                {
+                    "value": "blend",
+                    "label": "融合多稿（下方点名各取哪块）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": {
+                "kind": "withdrawn",
+                "in": 6,
+                "reason": "closed"
+            }
+        },
+        {
+            "id": "r2-canon-editing",
+            "type": "single",
+            "label": "3. 真机级剧情设定条目页（ConfirmBar 双意图 + 数值面板记一笔 + 数据表与 ElementDialog），选哪一稿为实装蓝本？",
+            "options": [
+                {
+                    "value": "r2-opt1",
+                    "label": "甲 · 横排多分页 + 藏书票立绘与锚定 ConfirmBar"
+                },
+                {
+                    "value": "r2-opt2",
+                    "label": "乙 · 横排多分页 + 极简留白与精排数值流水"
+                },
+                {
+                    "value": "r2-opt3",
+                    "label": "丙 · 左竖排分页 + 宽敞信息密度"
+                },
+                {
+                    "value": "blend",
+                    "label": "融合多稿 / 还有编辑交互要补"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 2,
+            "outcome": {
+                "kind": "withdrawn",
+                "in": 6,
+                "reason": "closed"
+            }
+        },
+        {
+            "id": "r3-final-approve",
+            "type": "single",
+            "label": "这套 r3 唯一融合精修终稿（控件体系 + 伏笔脉络轴 + 剧情设定真机页）可以直接定稿，等今晚 Claude 重置后按此推进实装吗？",
+            "options": [
+                {
+                    "value": "approve",
+                    "label": "定稿通过，今晚 Claude 重置后按此推进 nb-ui 升级与伏笔/设定实装（同时可开场景模式盲评）"
+                },
+                {
+                    "value": "tweak",
+                    "label": "大体满意，还有 1–2 处小细节再调一下"
+                },
+                {
+                    "value": "rework",
+                    "label": "仍有不满意的地方需要重做"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "approve"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 7,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-21T17:34:55.198Z"
+}
