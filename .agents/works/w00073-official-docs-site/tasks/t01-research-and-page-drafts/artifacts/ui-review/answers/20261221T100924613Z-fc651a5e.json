@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00073-official-docs-site",
+    "taskId": "t01-research-and-page-drafts",
+    "artifactId": "ui-review",
+    "answerId": "20261221T100924613Z-fc651a5e",
+    "artifactVersion": 2,
+    "contentHash": "143ea9aedfcf1cb3c211d7d2616f8233a29556588bf8de1226d7fe12b6fad7ef",
+    "submittedAt": "2026-12-21T10:09:21.621Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "w73-docs-ui-r2": "opt3"
+    },
+    "comments": {
+        "w73-docs-ui-r2": "对，融合一下吧：\n1. 方案一：辅导部分我看挺不错的；教程左侧的目录做得也比较好，因为它用的是辅导风格。不过你还是可以优化一下，比如加上“本章目录”、进度条或者“回顶”功能，让整体页面更加高级专注一点。\n2. 方案二：页面的分布（如教程、实战指南、AI 入口、参考手册）感觉挺不错的，可以参考。因为方案一那边内容比较少，比如 GitHub 链接这些外链你好像没有放上去，整个网页的尾页也没有做。\n3. 方案三：首屏我觉得比较好，可以拿过来参考一下。"
+    },
+    "note": null
+}
