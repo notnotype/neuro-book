@@ -46,8 +46,11 @@ export type ConnectProgress = {readonly phase: "connecting"} | {readonly phase: 
 
 export type ConnectResult =
     | {readonly ok: true; readonly provider: string; readonly model: ModelRow; readonly reference: string; readonly ms: number}
-    /** `provider` 是已经建好、留着的那一家（还没建出来时为 null）；`raw` 是服务商的原话或远程调用的码，给“他们的原话”。 */
-    | {readonly ok: false; readonly failure: ConnectFailureCode; readonly provider: string | null; readonly raw: string | null};
+    /**
+     * `provider` 是已经建好、留着的那一家（还没建出来时为 null）；`raw` 是服务商的原话或远程调用的码，给“他们的原话”；`keySaved` 是这次
+     * 给的密钥已经存下，界面可以清掉密钥框、下次不用重贴。
+     */
+    | {readonly ok: false; readonly failure: ConnectFailureCode; readonly provider: string | null; readonly raw: string | null; readonly keySaved: boolean};
 
 export interface ModelConnector {
     connect(request: ConnectRequest, options: {readonly signal: AbortSignal; readonly progress?: (progress: ConnectProgress) => void}): Promise<ConnectResult | null>;
@@ -133,7 +136,8 @@ export function createModelConnector(options: ModelConnectorOptions): ModelConne
     }
 
     async function connect(request: ConnectRequest, {signal, progress}: {readonly signal: AbortSignal; readonly progress?: (progress: ConnectProgress) => void}): Promise<ConnectResult | null> {
-        const failed = (failure: ConnectFailureCode, provider: string | null, raw: string | null = null): ConnectResult => ({ok: false, failure, provider, raw});
+        let keySaved = false;
+        const failed = (failure: ConnectFailureCode, provider: string | null, raw: string | null = null): ConnectResult => ({ok: false, failure, provider, raw, keySaved});
         progress?.({phase: "connecting"});
         const template = await templateOf(request.template);
         const place = {local: isLocal(template, request.template)};
@@ -174,6 +178,7 @@ export function createModelConnector(options: ModelConnectorOptions): ModelConne
             const written = await remote.setKey({provider, value: key});
             if (signal.aborted) return null;
             if (!written.ok && written.code !== "partially-applied") return failed(written.code === "invalid-value" ? "auth" : "unavailable", provider, written.code);
+            keySaved = written.ok || written.detail.key.kind !== "none";
         } else {
             const now = (await snapshot())?.providers.find((item) => item.id === provider);
             if (signal.aborted) return null;

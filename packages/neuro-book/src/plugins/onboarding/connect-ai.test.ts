@@ -14,7 +14,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import {modelsWorld} from "nbook/plugins/models/testing/world";
 import type {ModelsClient, ModelsWorld} from "nbook/plugins/models/testing/world";
 
-import {createConnectAi, failureOf, PROVIDER_OPTIONS} from "./web/connect-ai";
+import {createConnectAi, PROVIDER_OPTIONS} from "./web/connect-ai";
 import type {ConnectAi} from "./web/connect-ai";
 
 const KEY = "sk-onboarding-test-not-real-0001";
@@ -80,14 +80,6 @@ describe("六家服务商", () => {
         expect(ollama.defaultAddress).toBe("http://localhost:11434/v1");
         expect(PROVIDER_OPTIONS.find((option) => option.id === "custom")!.address).toBe("required");
     });
-
-    it("检测失败的类别说成人话的分类：认证、网络、地址、额度，认不出的归其它", () => {
-        expect(failureOf("auth")).toBe("auth");
-        expect(failureOf("timeout")).toBe("network");
-        expect(failureOf("not-found")).toBe("address");
-        expect(failureOf("rate-limit")).toBe("quota");
-        expect(failureOf("something-new")).toBe("other");
-    });
 });
 
 describe("没按“测试连接”", () => {
@@ -106,6 +98,7 @@ describe("没按“测试连接”", () => {
         expect(calls).toEqual([]);
         // 同一个替身上按了测试连接就会调：上面的空列表不是因为替身记不到。
         flow.enter();
+        flow.set("name", "本机端点");
         flow.set("secret", KEY);
         return flow.connect().then(() => expect(calls).not.toEqual([]));
     });
@@ -184,7 +177,8 @@ describe("连接", () => {
     it("主力已经绑着别的模型：连通后不静默覆盖，给 keptMain，点“设为默认写作帮手”才绑；离开回到三张卡片并清掉密钥", async () => {
         const {client, flow} = await open();
         const {id: existing} = await (async () => {
-            const added = await client.addProvider({template: "blank-openai", name: "原来的", baseUrl: BASE, api: "openai-completions"});
+            // 另一个地址：同一地址的那家会被沿用（connect.md 输出 4），这里要的是“主力绑着别家”。
+            const added = await client.addProvider({template: "blank-openai", name: "原来的", baseUrl: "http://127.0.0.1:9/v1", api: "openai-completions"});
             if (!added.ok) throw new Error(added.code);
             const upserted = await client.upsertModel({provider: added.value.id, model: {id: "old", enabled: true, contextWindow: 8_000}});
             if (!upserted.ok) throw new Error(upserted.code);

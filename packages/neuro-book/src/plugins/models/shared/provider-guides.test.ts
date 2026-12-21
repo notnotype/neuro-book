@@ -14,8 +14,8 @@ import {PROVIDER_GUIDES, ProviderGuideSchema} from "./provider-guides";
 
 describe("拿密钥的资料（输出 14）", () => {
     it("每一条都合格：键都认识、网址都是 https、有网址就写了核实的日期与依据", () => {
-        for (const [id, guide] of Object.entries(data)) {
-            expect(Value.Check(ProviderGuideSchema, guide), id).toBe(true);
+        for (const [id, raw] of Object.entries(data as Record<string, unknown>)) expect(Value.Check(ProviderGuideSchema, raw), id).toBe(true);
+        for (const [id, guide] of Object.entries(PROVIDER_GUIDES)) {
             const urls = [guide.keyUrl, guide.keyUrlGlobal, guide.topUpUrl].filter((url) => url !== undefined);
             if (urls.length > 0) expect(guide.checked, id).toBeDefined();
         }
