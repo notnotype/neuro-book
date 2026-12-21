@@ -1,0 +1,4597 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NeuroBook · 控件展示台与剧情表单（席位二 · 现代编辑出版极简无框派）</title>
+<style>
+/* ==========================================================================
+   L1 · NeuroBook set-4 配色与几何令牌（昼 · 宣纸白 / 夜 · 纸墨夜）
+   ========================================================================== */
+:root,
+:root[data-theme="light"] {
+  --bg-main: #edeae2;
+  --bg-sidebar: #f5f2eb;
+  --bg-panel: #fdfbf7;
+  --bg-input: #fdfbf7;
+  --bg-subtle: #ebe6dc;
+  --bg-subtle-hover: #e2dcd0;
+  --bg-subtle-active: #d8d1c4;
+  --bg-recess: #f7f4ed;
+  --border-color: #dcd6ca;
+  --border-strong: #c8c1b3;
+  --divider: rgba(31, 29, 26, 0.08);
+  --divider-soft: rgba(31, 29, 26, 0.055);
+
+  --text-main: #1f1d1a;
+  --text-secondary: #4d4942;
+  --text-muted: #605b52;
+  --text-faint: #8a8377;
+
+  --accent-main: #2b5f7e;
+  --accent-hover: #24526e;
+  --accent-active: #1d445c;
+  --accent-soft: rgba(43, 95, 126, 0.10);
+  --accent-soft-hover: rgba(43, 95, 126, 0.16);
+  --accent-ring: rgba(43, 95, 126, 0.34);
+
+  --status-success: #256d3d;
+  --status-success-soft: rgba(37, 109, 61, 0.10);
+  --status-warning: #8b5413;
+  --status-warning-soft: rgba(139, 84, 19, 0.11);
+  --status-danger: #b4372d;
+  --status-danger-hover: #9c2d24;
+  --status-danger-soft: rgba(180, 55, 45, 0.10);
+  --status-danger-soft-hover: rgba(180, 55, 45, 0.16);
+  --status-info: #1d637d;
+  --status-info-soft: rgba(29, 99, 125, 0.10);
+
+  /* 光学毛玻璃与阴影三档 */
+  --overlay-surface: rgba(253, 251, 247, 0.84);
+  --overlay-surface-solid: #fdfbf7;
+  --overlay-border: rgba(31, 29, 26, 0.10);
+  --overlay-item-hover: rgba(31, 29, 26, 0.065);
+  --overlay-blur: blur(12px) saturate(130%);
+
+  --shadow-paper-chip: 0 1px 2px rgba(31, 29, 26, 0.08), 0 0 0 0.5px rgba(31, 29, 26, 0.05);
+  --shadow-folio: 0 1px 2px rgba(31, 29, 26, 0.04), 0 12px 36px rgba(31, 29, 26, 0.055), 0 0 0 1px rgba(31, 29, 26, 0.055);
+  --shadow-popover: 0 0 0 1px rgba(31, 29, 26, 0.08), 0 8px 24px rgba(31, 29, 26, 0.11), 0 2px 6px rgba(31, 29, 26, 0.05);
+  --shadow-dialog: 0 0 0 1px rgba(31, 29, 26, 0.09), 0 24px 64px rgba(31, 29, 26, 0.16), 0 6px 18px rgba(31, 29, 26, 0.07);
+  --shadow-bar: 0 0 0 1px rgba(31, 29, 26, 0.09), 0 12px 32px rgba(31, 29, 26, 0.14);
+  --backdrop-scrim: rgba(31, 29, 26, 0.18);
+
+  --switch-off-bg: #d9d3c7;
+  --slider-track: #e1dbd0;
+  --scrollbar-thumb: rgba(31, 29, 26, 0.18);
+  --scrollbar-thumb-hover: rgba(31, 29, 26, 0.30);
+
+  /* 同心圆角与控件几何 */
+  --radius-window: 24px;
+  --radius-card: 16px;
+  --radius-menu: 14px;
+  --radius-menu-item: 9px;
+  --radius-control: 12px;
+  --radius-control-sm: 10px;
+  --radius-trough-inner: 9px;
+  --radius-switch: 11px;
+  --radius-switch-thumb: 8px;
+  --radius-slider-thumb: 8px;
+  --radius-tag: 8px;
+
+  --control-h-md: 34px;
+  --control-h-sm: 28px;
+  --menu-item-h: 30px;
+
+  /* 排版字体栈（拉丁在前，CJK在后） */
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-display: "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+  --font-emphasis: "Kaiti SC", "STKaiti", "LXGW WenKai", "KaiTi", "FangSong", serif;
+
+  /* 动效令牌 */
+  --ease-layout: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-leave: cubic-bezier(0.4, 0, 1, 1);
+  --motion-fast: 140ms;
+  --motion-base: 210ms;
+  --motion-layout: 280ms;
+}
+
+:root[data-theme="dark"] {
+  --bg-main: #181614;
+  --bg-sidebar: #201d1a;
+  --bg-panel: #26231f;
+  --bg-input: #34302a;
+  --bg-subtle: #1d1a17;
+  --bg-subtle-hover: #28241f;
+  --bg-subtle-active: #322d27;
+  --bg-recess: #201d19;
+  --chip-paper-dark: #3b362f;
+  --border-color: #3d3730;
+  --border-strong: #524a40;
+  --divider: rgba(237, 231, 220, 0.085);
+  --divider-soft: rgba(237, 231, 220, 0.05);
+
+  --text-main: #ede7dc;
+  --text-secondary: #beb6a8;
+  --text-muted: #989082;
+  --text-faint: #756e63;
+
+  --accent-main: #6da4c4;
+  --accent-hover: #7db1cf;
+  --accent-active: #5d94b5;
+  --accent-soft: rgba(109, 164, 196, 0.16);
+  --accent-soft-hover: rgba(109, 164, 196, 0.24);
+  --accent-ring: rgba(109, 164, 196, 0.42);
+
+  --status-success: #5aa873;
+  --status-success-soft: rgba(90, 168, 115, 0.15);
+  --status-warning: #d49a4c;
+  --status-warning-soft: rgba(212, 154, 76, 0.16);
+  --status-danger: #e06c62;
+  --status-danger-hover: #eb7c73;
+  --status-danger-soft: rgba(224, 108, 98, 0.16);
+  --status-danger-soft-hover: rgba(224, 108, 98, 0.24);
+  --status-info: #62aac2;
+  --status-info-soft: rgba(98, 170, 194, 0.16);
+
+  --overlay-surface: rgba(42, 38, 33, 0.86);
+  --overlay-surface-solid: #2d2924;
+  --overlay-border: rgba(237, 231, 220, 0.12);
+  --overlay-item-hover: rgba(237, 231, 220, 0.085);
+
+  --shadow-paper-chip: 0 1px 3px rgba(0, 0, 0, 0.34), inset 0 0.5px 0 rgba(255, 255, 255, 0.08);
+  --shadow-folio: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 18px 48px rgba(0, 0, 0, 0.44), 0 0 0 1px rgba(237, 231, 220, 0.07);
+  --shadow-popover: 0 0 0 1px rgba(237, 231, 220, 0.11), 0 14px 36px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.28);
+  --shadow-dialog: 0 0 0 1px rgba(237, 231, 220, 0.12), 0 28px 72px rgba(0, 0, 0, 0.58), 0 8px 20px rgba(0, 0, 0, 0.34);
+  --shadow-bar: 0 0 0 1px rgba(237, 231, 220, 0.12), 0 14px 38px rgba(0, 0, 0, 0.52);
+  --backdrop-scrim: rgba(10, 9, 8, 0.44);
+
+  --switch-off-bg: #403b34;
+  --slider-track: #3e3932;
+  --scrollbar-thumb: rgba(237, 231, 220, 0.18);
+  --scrollbar-thumb-hover: rgba(237, 231, 220, 0.32);
+}
+
+/* ==========================================================================
+   Reset & Base（严格禁用中文斜体、原生丑陋滚动条）
+   ========================================================================== */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  transition: background-color var(--motion-base) var(--ease-layout), color var(--motion-base) var(--ease-layout);
+}
+
+/* 绝对禁用斜体，强调走楷体 */
+em, i, cite, q, blockquote {
+  font-style: normal;
+  font-family: var(--font-emphasis);
+}
+
+/* 5px 透明轨细滚动条 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+*::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+button, input, textarea, select {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+button {
+  user-select: none;
+  cursor: pointer;
+  border: none;
+  background: none;
+  padding: 0;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* 统一可访问焦点环 */
+.nb-focus:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 4px var(--accent-main);
+}
+
+/* ==========================================================================
+   外壳与单层安静顶栏（无双层叠叠乐顶栏）
+   ========================================================================== */
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 14px clamp(16px, 2.6vw, 36px) 48px;
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+.topbar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 6px 16px;
+  user-select: none;
+}
+
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brand-mark {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background-color: var(--text-main);
+  color: var(--bg-panel);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.brand-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-main);
+  letter-spacing: 0.01em;
+}
+
+.brand-sep {
+  width: 1px;
+  height: 12px;
+  background-color: var(--border-strong);
+  opacity: 0.55;
+}
+
+.brand-book {
+  font-size: 13px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 主宣纸画幅 Folio Sheet */
+.folio {
+  position: relative;
+  background-color: var(--bg-panel);
+  border-radius: var(--radius-window);
+  box-shadow: var(--shadow-folio);
+  padding: clamp(20px, 2.2vw, 30px) clamp(24px, 3.2vw, 44px) clamp(28px, 3vw, 44px);
+  min-height: calc(100vh - 102px);
+  transition: background-color var(--motion-base) var(--ease-layout), box-shadow var(--motion-base) var(--ease-layout);
+}
+
+.view-pane {
+  display: none;
+}
+.view-pane.is-active {
+  display: block;
+}
+
+/* ==========================================================================
+   L2 · set-4 核心控件系统（浅槽放纸、同心圆角、光学毛玻璃）
+   ========================================================================== */
+
+/* 按钮家族 */
+.nb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--control-h-md);
+  padding: 0 15px;
+  border-radius: var(--radius-control);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color var(--motion-fast) var(--ease-layout),
+              color var(--motion-fast) var(--ease-layout),
+              transform 90ms var(--ease-layout),
+              box-shadow var(--motion-fast) var(--ease-layout),
+              opacity var(--motion-fast) var(--ease-layout);
+}
+.nb-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.nb-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.nb-btn-sm {
+  height: var(--control-h-sm);
+  padding: 0 11px;
+  border-radius: var(--radius-control-sm);
+  font-size: 13px;
+}
+
+.nb-btn-primary {
+  background-color: var(--accent-main);
+  color: #fdfbf7;
+}
+:root[data-theme="dark"] .nb-btn-primary {
+  color: #161412;
+}
+.nb-btn-primary:hover:not(:disabled),
+.nb-btn-primary.is-hover {
+  background-color: var(--accent-hover);
+}
+.nb-btn-primary:active:not(:disabled),
+.nb-btn-primary.is-active {
+  background-color: var(--accent-active);
+}
+
+.nb-btn-secondary {
+  background-color: var(--bg-subtle);
+  color: var(--text-main);
+}
+.nb-btn-secondary:hover:not(:disabled),
+.nb-btn-secondary.is-hover {
+  background-color: var(--bg-subtle-hover);
+}
+.nb-btn-secondary:active:not(:disabled),
+.nb-btn-secondary.is-active {
+  background-color: var(--bg-subtle-active);
+}
+
+.nb-btn-danger {
+  background-color: var(--status-danger-soft);
+  color: var(--status-danger);
+}
+.nb-btn-danger:hover:not(:disabled),
+.nb-btn-danger.is-hover {
+  background-color: var(--status-danger-soft-hover);
+}
+.nb-btn-danger-solid {
+  background-color: var(--status-danger);
+  color: #fdfbf7;
+}
+.nb-btn-danger-solid:hover:not(:disabled) {
+  background-color: var(--status-danger-hover);
+}
+
+.nb-btn-text {
+  background-color: transparent;
+  color: var(--accent-main);
+  padding: 0 11px;
+}
+.nb-btn-text:hover:not(:disabled),
+.nb-btn-text.is-hover {
+  background-color: var(--accent-soft);
+}
+.nb-btn-text:active:not(:disabled),
+.nb-btn-text.is-active {
+  background-color: var(--accent-soft-hover);
+}
+
+.nb-btn-text-danger {
+  background-color: transparent;
+  color: var(--status-danger);
+  padding: 0 11px;
+}
+.nb-btn-text-danger:hover:not(:disabled),
+.nb-btn-text-danger.is-hover {
+  background-color: var(--status-danger-soft);
+}
+.nb-btn-text-danger:active:not(:disabled),
+.nb-btn-text-danger.is-active {
+  background-color: var(--status-danger-soft-hover);
+}
+
+.nb-btn-ghost {
+  background-color: transparent;
+  color: var(--text-secondary);
+  padding: 0 10px;
+}
+.nb-btn-ghost:hover:not(:disabled) {
+  background-color: var(--bg-subtle);
+  color: var(--text-main);
+}
+
+/* 静态聚焦演示类（展示台专用） */
+.is-focus-demo {
+  box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 4px var(--accent-main) !important;
+}
+
+/* 输入框 */
+.nb-input {
+  width: 100%;
+  height: var(--control-h-md);
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  font-size: 13.5px;
+  line-height: 20px;
+  transition: border-color var(--motion-fast) var(--ease-layout),
+              box-shadow var(--motion-fast) var(--ease-layout),
+              background-color var(--motion-fast) var(--ease-layout);
+}
+.nb-input::placeholder {
+  color: var(--text-faint);
+}
+.nb-input:hover:not(:disabled),
+.nb-input.is-hover {
+  border-color: var(--border-strong);
+}
+.nb-input:focus,
+.nb-input.is-focus {
+  outline: none;
+  border-color: var(--accent-main);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.nb-input.is-active {
+  border-color: var(--accent-main);
+}
+.nb-input.is-invalid,
+.nb-input[aria-invalid="true"] {
+  border-color: var(--status-danger);
+  box-shadow: 0 0 0 3px var(--status-danger-soft);
+}
+.nb-input:disabled {
+  background-color: var(--bg-recess);
+  border-color: var(--divider);
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+
+.nb-textarea {
+  width: 100%;
+  min-height: 78px;
+  padding: 9px 12px;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  font-size: 13.5px;
+  line-height: 1.65;
+  resize: vertical;
+  transition: border-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+.nb-textarea:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+.nb-textarea:focus {
+  outline: none;
+  border-color: var(--accent-main);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.nb-textarea:disabled {
+  background-color: var(--bg-recess);
+  border-color: var(--divider);
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+
+/* 浅槽分段控件（滑动纸块，严格用 transform 位移） */
+.nb-segmented {
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  align-items: center;
+  height: var(--control-h-md);
+  padding: 3px;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-subtle);
+  user-select: none;
+}
+.nb-segmented.nb-segmented-auto {
+  display: inline-flex;
+  gap: 0;
+}
+.nb-segmented-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  height: 28px;
+  border-radius: var(--radius-trough-inner);
+  background-color: var(--bg-panel);
+  box-shadow: var(--shadow-paper-chip);
+  pointer-events: none;
+  transition: transform var(--motion-base) var(--ease-layout), width var(--motion-base) var(--ease-layout);
+  z-index: 1;
+}
+:root[data-theme="dark"] .nb-segmented-thumb {
+  background-color: var(--chip-paper-dark);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.42), inset 0 0.5px 0 rgba(255, 255, 255, 0.13);
+}
+
+.nb-seg-btn {
+  position: relative;
+  z-index: 2;
+  height: 28px;
+  padding: 0 13px;
+  border-radius: var(--radius-trough-inner);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: color var(--motion-fast) var(--ease-layout);
+}
+.nb-seg-btn:hover:not(:disabled) {
+  color: var(--text-main);
+}
+.nb-seg-btn.is-selected {
+  color: var(--text-main);
+}
+.nb-seg-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-main);
+}
+.nb-seg-count {
+  font-size: 12px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.nb-seg-btn.is-selected .nb-seg-count {
+  color: var(--text-muted);
+}
+
+/* 静态分段（用于五态展示矩阵） */
+.nb-seg-static {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h-md);
+  padding: 3px;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-subtle);
+}
+.nb-seg-static-item {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-trough-inner);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.nb-seg-static-item.is-selected {
+  background-color: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: var(--shadow-paper-chip);
+}
+:root[data-theme="dark"] .nb-seg-static-item.is-selected {
+  background-color: var(--chip-paper-dark);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.42), inset 0 0.5px 0 rgba(255, 255, 255, 0.13);
+}
+.nb-seg-static-sep {
+  width: 1px;
+  height: 12px;
+  background-color: var(--border-strong);
+  opacity: 0.45;
+}
+
+/* 开关（44×24 浅槽 11px，内纸块 20×18 8px） */
+.nb-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 44px;
+  height: 24px;
+  padding: 3px;
+  border-radius: var(--radius-switch);
+  background-color: var(--switch-off-bg);
+  transition: background-color var(--motion-base) var(--ease-layout), opacity var(--motion-fast) var(--ease-layout);
+  flex-shrink: 0;
+}
+.nb-switch[aria-checked="true"] {
+  background-color: var(--accent-main);
+}
+.nb-switch-thumb {
+  width: 20px;
+  height: 18px;
+  border-radius: var(--radius-switch-thumb);
+  background-color: #fdfbf7;
+  box-shadow: 0 1px 2px rgba(31, 29, 26, 0.16);
+  transform: translateX(0);
+  transition: transform var(--motion-base) var(--ease-layout);
+}
+:root[data-theme="dark"] .nb-switch-thumb {
+  background-color: #ede7dc;
+}
+.nb-switch[aria-checked="true"] .nb-switch-thumb {
+  transform: translateX(18px);
+}
+.nb-switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* 浅槽加减数字 Stepper（12px 槽内嵌 9px 纸块） */
+.nb-stepper {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  justify-self: start;
+  height: var(--control-h-md);
+  padding: 3px;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-subtle);
+  gap: 2px;
+  user-select: none;
+}
+.nb-stepper-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-trough-inner);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  font-size: 15px;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.nb-stepper-btn:hover:not(:disabled) {
+  background-color: var(--bg-subtle-hover);
+  color: var(--text-main);
+}
+.nb-stepper-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.nb-stepper-val {
+  min-width: 46px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-trough-inner);
+  background-color: var(--bg-panel);
+  box-shadow: var(--shadow-paper-chip);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+}
+:root[data-theme="dark"] .nb-stepper-val {
+  background-color: var(--chip-paper-dark);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.42), inset 0 0.5px 0 rgba(255, 255, 255, 0.13);
+}
+.nb-stepper-unit {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-left: 3px;
+  font-weight: 400;
+}
+
+/* 滑块（8px 竖纸钮） */
+.nb-slider-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 148px;
+}
+.nb-slider {
+  position: relative;
+  flex: 1;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.nb-slider-track {
+  position: relative;
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background-color: var(--slider-track);
+}
+.nb-slider-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background-color: var(--accent-main);
+}
+.nb-slider-tick {
+  position: absolute;
+  top: 8px;
+  width: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background-color: var(--text-faint);
+  opacity: 0.65;
+  transform: translateX(-50%);
+}
+.nb-slider-thumb {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 22px;
+  border-radius: var(--radius-slider-thumb);
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 1px 3px rgba(31, 29, 26, 0.14);
+  transform: translate(-50%, -50%);
+  transition: border-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+:root[data-theme="dark"] .nb-slider-thumb {
+  background-color: #4f483f;
+  border-color: #786f62;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45), inset 0 0.5px 0 rgba(255, 255, 255, 0.16);
+}
+.nb-slider:hover .nb-slider-thumb {
+  border-color: var(--accent-main);
+}
+.nb-slider input[type="range"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  margin: 0;
+}
+.nb-slider-readout {
+  min-width: 34px;
+  text-align: right;
+  font-size: 13px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 毛玻璃下拉触发器与弹层 */
+.nb-select-wrap {
+  position: relative;
+  display: inline-block;
+  width: 100%;
+}
+.nb-select-trigger {
+  width: 100%;
+  height: var(--control-h-md);
+  padding: 0 10px 0 12px;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  font-size: 13.5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  transition: border-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+.nb-select-trigger:hover:not(:disabled),
+.nb-select-trigger.is-hover {
+  border-color: var(--border-strong);
+}
+.nb-select-trigger[aria-expanded="true"],
+.nb-select-trigger.is-focus {
+  border-color: var(--accent-main);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.nb-select-trigger:disabled {
+  background-color: var(--bg-recess);
+  border-color: var(--divider);
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+.nb-select-chevron {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: transform var(--motion-fast) var(--ease-layout);
+}
+.nb-select-trigger[aria-expanded="true"] .nb-select-chevron {
+  transform: rotate(180deg);
+}
+
+/* 光学毛玻璃弹出菜单（唯一登记基座） */
+.nb-glass-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 100%;
+  z-index: 60;
+  padding: 5px;
+  border-radius: var(--radius-menu);
+  background-color: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--shadow-popover);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px) scale(0.98);
+  transform-origin: top center;
+  transition: opacity var(--motion-fast) var(--ease-layout),
+              transform var(--motion-fast) var(--ease-layout),
+              visibility var(--motion-fast);
+}
+.nb-glass-menu.is-open {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0) scale(1);
+}
+.nb-glass-menu-static {
+  position: relative;
+  top: 0;
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  z-index: 2;
+}
+.nb-menu-item {
+  width: 100%;
+  height: var(--menu-item-h);
+  padding: 0 10px 0 8px;
+  border-radius: var(--radius-menu-item);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-main);
+  text-align: left;
+  transition: background-color 110ms var(--ease-layout);
+}
+.nb-menu-item:hover,
+.nb-menu-item.is-highlighted {
+  background-color: var(--overlay-item-hover);
+}
+.nb-menu-check {
+  width: 15px;
+  height: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-main);
+  flex-shrink: 0;
+}
+.nb-menu-meta {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-faint);
+}
+.nb-menu-sep {
+  height: 1px;
+  margin: 4px 8px;
+  background-color: var(--divider);
+}
+.nb-menu-search {
+  padding: 4px 4px 6px;
+}
+.nb-menu-search input {
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-panel);
+  font-size: 12.5px;
+}
+
+/* 芯片与标签输入（克制素雅，严禁彩虹胶囊） */
+.nb-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.nb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px 0 10px;
+  border-radius: var(--radius-tag);
+  background-color: var(--bg-subtle);
+  color: var(--text-main);
+  font-size: 12.5px;
+  line-height: 1;
+}
+.nb-chip-note {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.nb-chip-remove {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.nb-chip-remove:hover {
+  background-color: var(--bg-subtle-hover);
+  color: var(--text-main);
+}
+
+/* ==========================================================================
+   视图一：组件展示台（现代编辑出版大画幅画廊）
+   ========================================================================== */
+.folio-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 16px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--divider);
+}
+.folio-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-main);
+  letter-spacing: -0.01em;
+}
+.folio-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.showcase-section {
+  margin-bottom: 48px;
+}
+.showcase-section:last-child {
+  margin-bottom: 0;
+}
+.showcase-section.is-hidden {
+  display: none;
+}
+
+.section-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+.section-heading h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.section-heading span {
+  font-size: 12.5px;
+  color: var(--text-faint);
+}
+
+/* 五态矩阵（复刻 final-kit.png 极简无框呼吸感） */
+.kit-matrix {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 92px repeat(5, minmax(0, 1fr));
+  row-gap: 10px;
+  column-gap: 18px;
+  align-items: center;
+}
+.kit-col-head {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+  padding-bottom: 4px;
+}
+.kit-row-label {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.kit-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 下半区：毛玻璃浮层展示 + 同心圆角几何表（无框版） */
+.kit-specimen-split {
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--divider);
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 44px;
+  align-items: start;
+}
+
+.glass-stage {
+  position: relative;
+  min-height: 174px;
+  padding: 6px 0 4px;
+}
+.glass-backdrop-prose {
+  font-family: var(--font-display);
+  font-size: 15px;
+  line-height: 1.95;
+  color: var(--text-muted);
+  max-width: 340px;
+  user-select: none;
+  opacity: 0.72;
+}
+.glass-float-demo {
+  position: absolute;
+  top: 14px;
+  left: 24px;
+  min-width: 0;
+  width: 224px;
+}
+
+.geometry-spec {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 78px 64px;
+  row-gap: 6px;
+  column-gap: 16px;
+  font-size: 13px;
+  align-items: baseline;
+}
+.geometry-head {
+  font-size: 12px;
+  color: var(--text-faint);
+  padding-bottom: 4px;
+}
+.geometry-name {
+  color: var(--text-secondary);
+}
+.geometry-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-main);
+}
+
+/* 表单与业务输入族 + 迷你表单组合微场景 */
+.fields-gallery-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) 1px minmax(0, 0.92fr);
+  gap: 36px;
+  align-items: start;
+}
+.inset-vline {
+  width: 1px;
+  align-self: stretch;
+  margin: 12px 0;
+  background-color: var(--divider);
+}
+
+.field-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 640px;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.field-label {
+  padding-top: 7px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  line-height: 20px;
+}
+.field-control-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.field-inline-reason {
+  font-size: 12.5px;
+  color: var(--text-faint);
+  line-height: 1.5;
+}
+
+/* 固定高度校验状态槽（出错不推开布局） */
+.fixed-status-slot {
+  min-height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.fixed-status-slot.is-error {
+  color: var(--status-danger);
+}
+.fixed-status-slot.is-ok {
+  color: var(--status-success);
+}
+
+/* 成段正文行内编辑器（静默如稿纸，悬停显槽，字不跳） */
+.inline-prose-box {
+  position: relative;
+  border-radius: var(--radius-control);
+  padding: 10px 12px;
+  margin: -10px -12px;
+  transition: background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+  cursor: text;
+}
+.inline-prose-box:hover {
+  background-color: var(--bg-recess);
+}
+.inline-prose-box.is-editing {
+  background-color: var(--bg-input);
+  box-shadow: 0 0 0 1px var(--accent-main), 0 0 0 4px var(--accent-soft);
+}
+.inline-prose-display,
+.inline-prose-textarea {
+  display: block;
+  width: 100%;
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  line-height: 1.85;
+  color: var(--text-main);
+  letter-spacing: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  resize: none;
+}
+.inline-prose-textarea:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+/* 迷你表单组合微场景（柔和暖纸微差，无重框） */
+.mini-scene {
+  background-color: var(--bg-sidebar);
+  border-radius: var(--radius-card);
+  padding: 24px 26px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.mini-scene-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.mini-scene-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.mini-scene-bar {
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* 浮层与确认触发带 */
+.overlay-launcher-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ==========================================================================
+   视图二：伏笔账本 & 阅读即编辑（Inline Expand）
+   ========================================================================== */
+.ledger-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 24px;
+}
+.ledger-tools-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.search-wrap {
+  position: relative;
+  width: 240px;
+}
+.search-wrap svg {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-faint);
+  pointer-events: none;
+}
+.search-wrap .nb-input {
+  padding-left: 33px;
+}
+
+/* 书目级极简无框表头与行 */
+.ledger-head-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.55fr) 96px 142px minmax(230px, 1.35fr) 32px;
+  gap: 18px;
+  padding: 0 14px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-faint);
+  border-bottom: 1px solid var(--divider);
+  user-select: none;
+}
+
+.ledger-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.ledger-item {
+  border-bottom: 1px solid var(--divider-soft);
+}
+.ledger-item:last-child {
+  border-bottom: none;
+}
+
+.ledger-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.55fr) 96px 142px minmax(230px, 1.35fr) 32px;
+  gap: 18px;
+  align-items: center;
+  padding: 15px 14px;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.ledger-row:hover {
+  background-color: var(--bg-recess);
+}
+.ledger-item.is-expanded > .ledger-row {
+  background-color: var(--bg-sidebar);
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+}
+
+.ledger-title-block {
+  min-width: 0;
+}
+.ledger-title-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ledger-name {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.importance-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.imp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+}
+.imp-dot.main { background-color: var(--accent-main); }
+.imp-dot.sub { background-color: var(--text-faint); }
+.imp-dot.minor { background-color: transparent; border: 1.5px solid var(--text-faint); }
+
+.ledger-meta-line {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stage-text {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.stage-text.is-warn { color: var(--status-warning); }
+.stage-text.is-done { color: var(--status-success); }
+.stage-text.is-muted { color: var(--text-faint); }
+
+.mention-col {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.mention-next {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+
+/* 等距节点短轨（NodeBand） */
+.node-band {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  height: 30px;
+}
+.node-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  max-width: 248px;
+}
+.node-track::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 50%;
+  height: 1px;
+  background-color: var(--border-strong);
+  opacity: 0.6;
+  z-index: 0;
+}
+.node-btn {
+  position: relative;
+  z-index: 1;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: transparent;
+  transition: transform var(--motion-fast) var(--ease-layout), background-color var(--motion-fast);
+}
+.node-btn:hover {
+  background-color: var(--accent-soft);
+  transform: scale(1.12);
+}
+.node-glyph {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background-color: var(--bg-panel);
+  border: 2px solid var(--text-secondary);
+  display: block;
+}
+.node-btn[data-role="plant"] .node-glyph {
+  background-color: var(--accent-main);
+  border-color: var(--accent-main);
+}
+.node-btn[data-role="echo"] .node-glyph {
+  background-color: var(--bg-panel);
+  border-color: var(--accent-main);
+}
+.node-btn[data-role="mislead"] .node-glyph {
+  background-color: var(--bg-panel);
+  border-color: var(--status-warning);
+  border-radius: 2px;
+  transform: rotate(45deg);
+  width: 9px;
+  height: 9px;
+}
+.node-btn[data-role="partial"] .node-glyph {
+  background: linear-gradient(90deg, var(--accent-main) 50%, var(--bg-panel) 50%);
+  border-color: var(--accent-main);
+}
+.node-btn[data-role="payoff"] .node-glyph {
+  background-color: var(--status-success);
+  border-color: var(--status-success);
+}
+.node-btn[data-unscheduled="true"] .node-glyph {
+  background-color: var(--bg-panel);
+  border: 1.5px dashed var(--text-faint);
+}
+
+.node-tip {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%) translateY(2px);
+  padding: 3px 8px;
+  border-radius: 7px;
+  background-color: var(--text-main);
+  color: var(--bg-panel);
+  font-size: 11.5px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms var(--ease-layout), transform 120ms var(--ease-layout);
+  z-index: 20;
+}
+.node-btn:hover .node-tip,
+.node-btn:focus-visible .node-tip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.row-chevron {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+  transition: transform var(--motion-base) var(--ease-layout), color var(--motion-fast);
+}
+.ledger-item.is-expanded .row-chevron {
+  transform: rotate(180deg);
+  color: var(--text-main);
+}
+
+/* 阅读即编辑 · 平滑就地展开纸带 */
+.inline-expand-shell {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--motion-layout) var(--ease-layout), opacity var(--motion-base) var(--ease-layout);
+}
+.ledger-item.is-expanded .inline-expand-shell {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.inline-expand-inner {
+  overflow: hidden;
+}
+.inline-editor-paper {
+  background-color: var(--bg-sidebar);
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  padding: 16px 24px 18px;
+  margin-bottom: 10px;
+}
+
+.inline-editor-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) 1px minmax(0, 0.92fr);
+  gap: 28px;
+  align-items: start;
+}
+
+.editor-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.editor-subhead h3 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.compact-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.compact-field {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.compact-label {
+  padding-top: 7px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* 关联设定行 */
+.link-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.link-row-item {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) 28px;
+  gap: 8px;
+  align-items: center;
+}
+
+/* 右栏节点列表与编辑器 */
+.node-pills-rail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.node-rail-item {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 9px;
+  background-color: var(--bg-panel);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 1px var(--divider);
+  transition: background-color var(--motion-fast), box-shadow var(--motion-fast), color var(--motion-fast);
+}
+.node-rail-item:hover {
+  color: var(--text-main);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+.node-rail-item.is-selected {
+  color: var(--accent-main);
+  box-shadow: 0 0 0 1.5px var(--accent-main);
+  font-weight: 500;
+}
+
+/* 派生节点只读柔提示（严禁 border-left！） */
+.derived-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 13px;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-panel);
+  box-shadow: 0 0 0 1px var(--divider);
+  margin-bottom: 14px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.inline-editor-footer {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.footer-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ==========================================================================
+   视图三：剧情设定条目页（精排人物志 · 悬停显槽原地编辑）
+   ========================================================================== */
+.canon-sheet {
+  max-width: 840px;
+  margin: 0 auto;
+}
+
+.canon-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 18px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--divider);
+}
+.canon-meta-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+.canon-title-editable {
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-main);
+  margin: 0 0 12px;
+  padding: 2px 8px;
+  margin-left: -8px;
+  border-radius: 10px;
+  display: inline-block;
+  cursor: text;
+  transition: background-color var(--motion-fast);
+}
+.canon-title-editable:hover {
+  background-color: var(--bg-recess);
+}
+.canon-title-input {
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-main);
+  background-color: var(--bg-input);
+  border: 1px solid var(--accent-main);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  border-radius: 10px;
+  padding: 1px 7px;
+  margin: 0 0 12px -8px;
+  width: 240px;
+}
+
+.canon-section {
+  margin-bottom: 28px;
+}
+.canon-section:last-child {
+  margin-bottom: 12px;
+}
+.canon-sec-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.canon-sec-title h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+/* 基础档案 · 平时无边框，悬停柔显浅槽，点击原地输入字不跳 */
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 36px;
+  row-gap: 10px;
+}
+.profile-item {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+}
+.profile-key {
+  font-size: 13px;
+  color: var(--text-faint);
+  user-select: none;
+}
+.frameless-field {
+  position: relative;
+  min-height: 34px;
+  padding: 6px 10px;
+  margin-left: -10px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--text-main);
+  cursor: text;
+  border: 1px solid transparent;
+  transition: background-color var(--motion-fast) var(--ease-layout),
+              border-color var(--motion-fast) var(--ease-layout),
+              box-shadow var(--motion-fast) var(--ease-layout);
+}
+.frameless-field:hover {
+  background-color: var(--bg-recess);
+  border-color: var(--divider);
+}
+.frameless-field.is-editing {
+  background-color: var(--bg-input);
+  border-color: var(--accent-main);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.frameless-field.is-dirty .pf-text::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 7px;
+  vertical-align: 1px;
+  border-radius: 999px;
+  background-color: var(--status-warning);
+}
+.frameless-inline-input {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--text-main);
+}
+.frameless-inline-input:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+/* 记一笔纸墨输入带（RecordForm） */
+.record-band {
+  background-color: var(--bg-sidebar);
+  border-radius: var(--radius-card);
+  padding: 16px 20px;
+  margin-bottom: 18px;
+}
+.record-band-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.record-band-label {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.record-inputs-exact {
+  display: grid;
+  grid-template-columns: 130px 104px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+.record-inputs-semantic {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+/* 流水记录列表（出版编目感） */
+.log-list {
+  display: flex;
+  flex-direction: column;
+}
+.log-row {
+  display: grid;
+  grid-template-columns: 76px 108px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: baseline;
+  padding: 11px 8px;
+  border-bottom: 1px solid var(--divider-soft);
+  font-size: 13.5px;
+}
+.log-row:last-child {
+  border-bottom: none;
+}
+.log-ch {
+  font-size: 12.5px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.log-delta {
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.log-delta.pos { color: var(--status-success); }
+.log-delta.neg { color: var(--status-warning); }
+.log-text {
+  color: var(--text-main);
+}
+
+/* 人物关系与知情秘密无框双列 */
+.canon-two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+}
+.relation-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.relation-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  margin: 0 -12px;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.relation-row:hover {
+  background-color: var(--bg-recess);
+}
+.relation-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.relation-role {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin-left: 6px;
+  font-weight: 400;
+}
+.relation-desc {
+  margin-top: 3px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+.relation-edit-hint {
+  font-size: 12px;
+  color: var(--accent-main);
+  opacity: 0;
+  transition: opacity var(--motion-fast);
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+.relation-row:hover .relation-edit-hint {
+  opacity: 1;
+}
+
+/* ==========================================================================
+   浮层家族：FloatingWindow、SidePanel、ConfirmBar、AlertDialog
+   ========================================================================== */
+.modal-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background-color: var(--backdrop-scrim);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity var(--motion-base) var(--ease-layout), visibility var(--motion-base);
+}
+.modal-scrim.is-open {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* 非模态浮动窗口（不糊背景、不强制阻断） */
+.floating-window {
+  position: fixed;
+  z-index: 90;
+  top: 50%;
+  left: 50%;
+  width: min(620px, calc(100vw - 40px));
+  max-height: calc(100vh - 56px);
+  overflow-y: auto;
+  border-radius: var(--radius-window);
+  background-color: var(--bg-panel);
+  box-shadow: var(--shadow-dialog);
+  padding: 26px 30px 24px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -48%) scale(0.97);
+  transition: opacity var(--motion-base) var(--ease-layout),
+              transform var(--motion-base) var(--ease-layout),
+              visibility var(--motion-base);
+}
+:root[data-theme="dark"] .floating-window {
+  background-color: #2c2823;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), var(--shadow-dialog);
+}
+.floating-window.is-open {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+/* 对话框不是三段式盒子：标题是首块，按钮是末块，统一留白 */
+.dialog-head-block {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.dialog-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.dialog-close-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+.dialog-close-btn:hover {
+  background-color: var(--bg-subtle);
+  color: var(--text-main);
+}
+
+.dialog-body-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.dialog-footer-block {
+  margin-top: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dialog-status-line {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  min-height: 20px;
+}
+.dialog-status-line.is-warn {
+  color: var(--status-warning);
+}
+
+/* 语义锚点轻提示 */
+.intent-anchor-band {
+  padding: 12px 14px;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-sidebar);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.intent-anchor-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.intent-anchor-hint {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+/* 不可逆删除确认框（无 ×，紧凑圆角，动作名按钮） */
+.alert-dialog {
+  width: min(400px, calc(100vw - 32px));
+  border-radius: 18px;
+  background-color: var(--bg-panel);
+  box-shadow: var(--shadow-dialog);
+  padding: 24px 26px 22px;
+  transform: scale(0.96);
+  transition: transform var(--motion-base) var(--ease-layout);
+}
+.modal-scrim.is-open .alert-dialog {
+  transform: scale(1);
+}
+.alert-title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.alert-desc {
+  margin: 0 0 20px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+  max-width: 34em;
+}
+.alert-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+/* 右滑纸笺 SidePanel（不挡整页） */
+.side-panel {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  width: min(390px, calc(100vw - 32px));
+  z-index: 85;
+  border-radius: var(--radius-window);
+  background-color: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--shadow-dialog);
+  padding: 24px 24px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  transform: translateX(calc(100% + 28px));
+  opacity: 0;
+  visibility: hidden;
+  transition: transform var(--motion-layout) var(--ease-layout),
+              opacity var(--motion-base) var(--ease-layout),
+              visibility var(--motion-layout);
+}
+.side-panel.is-open {
+  transform: translateX(0);
+  opacity: 1;
+  visibility: visible;
+}
+.side-panel-body {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* 底部浮动确认条 ConfirmBar */
+.confirm-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  z-index: 75;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 10px 8px 18px;
+  border-radius: 16px;
+  background-color: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--shadow-bar);
+  transform: translate(-50%, 22px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform var(--motion-base) var(--ease-layout),
+              opacity var(--motion-base) var(--ease-layout),
+              visibility var(--motion-base);
+}
+.confirm-bar.is-open {
+  transform: translate(-50%, 0);
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.confirm-bar-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background-color: var(--status-warning);
+  flex-shrink: 0;
+}
+.confirm-bar-text {
+  font-size: 13.5px;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 轻反馈状态条（已提前挂载，不移焦点） */
+.status-toast {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 100;
+  padding: 9px 15px;
+  border-radius: 12px;
+  background-color: var(--text-main);
+  color: var(--bg-panel);
+  font-size: 13px;
+  box-shadow: var(--shadow-popover);
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition: opacity var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+}
+.status-toast.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* 响应式适配（1280px 及更窄视口无横向溢出） */
+@media (max-width: 1180px) {
+  .kit-matrix {
+    grid-template-columns: 78px repeat(5, minmax(0, 1fr));
+    column-gap: 12px;
+  }
+  .fields-gallery-grid {
+    grid-template-columns: 1fr;
+  }
+  .inset-vline {
+    display: none;
+  }
+  .inline-editor-cols {
+    grid-template-columns: 1fr;
+  }
+  .ledger-head-row,
+  .ledger-row {
+    grid-template-columns: minmax(190px, 1.4fr) 86px 124px minmax(190px, 1.2fr) 28px;
+    gap: 12px;
+  }
+}
+
+@media (max-width: 820px) {
+  .topbar {
+    grid-template-columns: 1fr auto;
+  }
+  .topbar-nav-wrap {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .profile-grid,
+  .canon-two-col,
+  .kit-specimen-split {
+    grid-template-columns: 1fr;
+  }
+  .record-inputs-exact {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- 单层安静顶栏 -->
+  <header class="topbar">
+    <div class="topbar-brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>
+      </span>
+      <span class="brand-name">NeuroBook</span>
+      <span class="brand-sep" aria-hidden="true"></span>
+      <span class="brand-book tabular">《星瑕》· 第 42 / 120 章</span>
+    </div>
+
+    <div class="topbar-nav-wrap">
+      <nav class="nb-segmented nb-segmented-auto" id="mainViewSeg" role="tablist" aria-label="视图切换">
+        <span class="nb-segmented-thumb" aria-hidden="true"></span>
+        <button class="nb-seg-btn is-selected" role="tab" aria-selected="true" data-view="kit">组件展示台</button>
+        <button class="nb-seg-btn" role="tab" aria-selected="false" data-view="ledger">伏笔账本</button>
+        <button class="nb-seg-btn" role="tab" aria-selected="false" data-view="canon">剧情设定</button>
+      </nav>
+    </div>
+
+    <div class="topbar-actions">
+      <button class="nb-btn nb-btn-secondary nb-btn-sm" id="themeToggleBtn" aria-label="切换明暗外观">
+        <svg id="themeIconSun" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <svg id="themeIconMoon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        <span id="themeToggleLabel">昼 · 宣纸白</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 主宣纸画幅 -->
+  <main class="folio">
+
+    <!-- ====================================================================
+         视图一：全站 UI 组件展示台
+         ==================================================================== -->
+    <section class="view-pane is-active" id="view-kit" aria-label="全站 UI 组件展示台">
+      <div class="folio-head">
+        <div>
+          <h1 class="folio-title">控件与表单样板</h1>
+          <p class="folio-sub">承接 set-4 浅槽放纸与同心圆角，扩展至表单字段、浮窗与确认条</p>
+        </div>
+        <div class="nb-segmented nb-segmented-auto" id="kitCategorySeg" role="tablist" aria-label="展示台分类">
+          <span class="nb-segmented-thumb" aria-hidden="true"></span>
+          <button class="nb-seg-btn is-selected" role="tab" aria-selected="true" data-cat="all">全部画廊</button>
+          <button class="nb-seg-btn" role="tab" aria-selected="false" data-cat="base">基础五态</button>
+          <button class="nb-seg-btn" role="tab" aria-selected="false" data-cat="fields">表单字段族</button>
+          <button class="nb-seg-btn" role="tab" aria-selected="false" data-cat="overlays">浮层与确认</button>
+        </div>
+      </div>
+
+      <!-- 分类 A：基础控件五态交互矩阵 -->
+      <div class="showcase-section" data-section="base">
+        <div class="section-heading">
+          <h2>基础控件五态</h2>
+          <span>均可直接点击、切换与聚焦</span>
+        </div>
+
+        <div class="kit-matrix">
+          <!-- 表头 -->
+          <div></div>
+          <div class="kit-col-head">常态</div>
+          <div class="kit-col-head">悬停</div>
+          <div class="kit-col-head">聚焦</div>
+          <div class="kit-col-head">按下</div>
+          <div class="kit-col-head">停用</div>
+
+          <!-- 主按钮 -->
+          <div class="kit-row-label">主按钮</div>
+          <div class="kit-cell"><button class="nb-btn nb-btn-primary" onclick="notify('点击了主按钮：加上')">加上</button></div>
+          <div class="kit-cell"><button class="nb-btn nb-btn-primary is-hover" onclick="notify('主按钮悬停态')">加上</button></div>
+          <div class="kit-cell"><button class="nb-btn nb-btn-primary is-focus-demo" onclick="notify('主按钮聚焦态')">加上</button></div>
+          <div class="kit-cell"><button class="nb-btn nb-btn-primary is-active" onclick="notify('主按钮按下态')">加上</button></div>
+          <div class="kit-cell"><button class="nb-btn nb-btn-primary" disabled>加上</button></div>
+
+          <!-- 次按钮 -->
+          <div class="kit-row-label">次按钮</div>
+          <div class="kit-cell"><button class="nb-btn nb-btn-secondary" onclick="notify('点击了次按钮：先不改')">先不改</button></div>
+          <div class="kit-cell"><button class="nb-btn nb-btn-secondary is-hover" onclick="notify('次按钮悬停态')">先不改</button></div>
+          <div class="kit-cell"><button class="nb-btn nb-btn-secondary is-focus-demo" onclick="notify('次按钮聚焦态')">先不改</button></div>
+          <div class="kit-cell"><button class="nb-btn nb-btn-secondary is-active" onclick="notify('次按钮按下态')">先不改</button></div>
+          <div class="kit-cell"><button class="nb-btn nb-btn-secondary" disabled>先不改</button></div>
+
+          <!-- 危险按钮 -->
+          <div class="kit-row-label">危险按钮</div>
+          <div class="kit-cell"><button class="nb-btn nb-btn-danger" onclick="openAlertDialog('kit')">删掉伏笔</button></div>
+          <div class="kit-cell"><button class="nb-btn nb-btn-danger is-hover" onclick="openAlertDialog('kit')">删掉伏笔</button></div>
+          <div class="kit-cell"><button class="nb-btn nb-btn-danger is-focus-demo" onclick="openAlertDialog('kit')">删掉伏笔</button></div>
+          <div class="kit-cell"><button class="nb-btn nb-btn-danger-solid" onclick="openAlertDialog('kit')">删掉伏笔</button></div>
+          <div class="kit-cell"><button class="nb-btn nb-btn-danger" disabled>删掉伏笔</button></div>
+
+          <!-- 文字按钮 -->
+          <div class="kit-row-label">文字按钮</div>
+          <div class="kit-cell">
+            <button class="nb-btn nb-btn-text" onclick="notify('已还原默认值')">还原</button>
+            <button class="nb-btn nb-btn-text-danger" onclick="notify('可删掉此项')">删掉</button>
+          </div>
+          <div class="kit-cell">
+            <button class="nb-btn nb-btn-text is-hover">还原</button>
+            <button class="nb-btn nb-btn-text-danger is-hover">删掉</button>
+          </div>
+          <div class="kit-cell">
+            <button class="nb-btn nb-btn-text is-focus-demo">还原</button>
+            <button class="nb-btn nb-btn-text-danger is-focus-demo">删掉</button>
+          </div>
+          <div class="kit-cell">
+            <button class="nb-btn nb-btn-text is-active">还原</button>
+            <button class="nb-btn nb-btn-text-danger is-active">删掉</button>
+          </div>
+          <div class="kit-cell">
+            <button class="nb-btn nb-btn-text" disabled>还原</button>
+            <button class="nb-btn nb-btn-text-danger" disabled>删掉</button>
+          </div>
+
+          <!-- 输入框 -->
+          <div class="kit-row-label">输入框</div>
+          <div class="kit-cell"><input class="nb-input" value="插图" aria-label="输入框常态" /></div>
+          <div class="kit-cell"><input class="nb-input is-hover" value="插图" aria-label="输入框悬停" /></div>
+          <div class="kit-cell"><input class="nb-input is-focus" value="插图" aria-label="输入框聚焦" /></div>
+          <div class="kit-cell"><input class="nb-input is-active" value="插图" aria-label="输入框按下" /></div>
+          <div class="kit-cell"><input class="nb-input" value="不能改" disabled aria-label="输入框停用" /></div>
+
+          <!-- 毛玻璃下拉 -->
+          <div class="kit-row-label">毛玻璃下拉</div>
+          <div class="kit-cell">
+            <div class="nb-select-wrap" data-select="kit-lang">
+              <button class="nb-select-trigger" type="button" aria-expanded="false" onclick="toggleSelectMenu(this)">
+                <span class="select-label">简体中文</span>
+                <svg class="nb-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="nb-glass-menu" role="listbox">
+                <button class="nb-menu-item is-highlighted" type="button" onclick="pickSelectOption(this, '简体中文')"><span class="nb-menu-check">✓</span><span>简体中文</span></button>
+                <button class="nb-menu-item" type="button" onclick="pickSelectOption(this, '繁體中文')"><span class="nb-menu-check"></span><span>繁體中文</span></button>
+                <button class="nb-menu-item" type="button" onclick="pickSelectOption(this, 'English')"><span class="nb-menu-check"></span><span>English</span></button>
+                <div class="nb-menu-sep"></div>
+                <button class="nb-menu-item" type="button" onclick="pickSelectOption(this, '日本語')"><span class="nb-menu-check"></span><span>日本語</span></button>
+              </div>
+            </div>
+          </div>
+          <div class="kit-cell">
+            <button class="nb-select-trigger is-hover" type="button"><span>简体中文</span><svg class="nb-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+          </div>
+          <div class="kit-cell">
+            <button class="nb-select-trigger is-focus" type="button"><span>简体中文</span><svg class="nb-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+          </div>
+          <div class="kit-cell">
+            <button class="nb-select-trigger is-active" type="button"><span>简体中文</span><svg class="nb-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+          </div>
+          <div class="kit-cell">
+            <button class="nb-select-trigger" type="button" disabled><span>简体中文</span><svg class="nb-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
+          </div>
+
+          <!-- 浅槽分段 -->
+          <div class="kit-row-label">浅槽分段</div>
+          <div class="kit-cell">
+            <div class="nb-segmented nb-segmented-auto" id="kitFontSeg" role="radiogroup" aria-label="字体分段">
+              <span class="nb-segmented-thumb"></span>
+              <button class="nb-seg-btn is-selected" type="button" data-val="宋">宋</button>
+              <button class="nb-seg-btn" type="button" data-val="楷">楷</button>
+              <button class="nb-seg-btn" type="button" data-val="黑">黑</button>
+            </div>
+          </div>
+          <div class="kit-cell">
+            <div class="nb-seg-static"><span class="nb-seg-static-item is-selected">宋</span><span class="nb-seg-static-item" style="color:var(--text-main)">楷</span><span class="nb-seg-static-sep"></span><span class="nb-seg-static-item">黑</span></div>
+          </div>
+          <div class="kit-cell">
+            <div class="nb-seg-static"><span class="nb-seg-static-item is-selected is-focus-demo">宋</span><span class="nb-seg-static-item">楷</span><span class="nb-seg-static-sep"></span><span class="nb-seg-static-item">黑</span></div>
+          </div>
+          <div class="kit-cell">
+            <div class="nb-seg-static"><span class="nb-seg-static-item is-selected">宋</span><span class="nb-seg-static-item" style="background:var(--bg-subtle-hover)">楷</span><span class="nb-seg-static-item">黑</span></div>
+          </div>
+          <div class="kit-cell" style="opacity:0.45">
+            <div class="nb-seg-static"><span class="nb-seg-static-item is-selected">宋</span><span class="nb-seg-static-item">楷</span><span class="nb-seg-static-sep"></span><span class="nb-seg-static-item">黑</span></div>
+          </div>
+
+          <!-- 开关 -->
+          <div class="kit-row-label">开关</div>
+          <div class="kit-cell">
+            <button class="nb-switch" role="switch" aria-checked="true" aria-label="开态开关" onclick="toggleSwitch(this)"><span class="nb-switch-thumb"></span></button>
+            <button class="nb-switch" role="switch" aria-checked="false" aria-label="关态开关" onclick="toggleSwitch(this)"><span class="nb-switch-thumb"></span></button>
+          </div>
+          <div class="kit-cell">
+            <button class="nb-switch" role="switch" aria-checked="true" aria-label="悬停开关" onclick="toggleSwitch(this)"><span class="nb-switch-thumb"></span></button>
+            <button class="nb-switch" role="switch" aria-checked="false" aria-label="悬停关开关" onclick="toggleSwitch(this)"><span class="nb-switch-thumb"></span></button>
+          </div>
+          <div class="kit-cell">
+            <button class="nb-switch is-focus-demo" role="switch" aria-checked="true" aria-label="聚焦开关" onclick="toggleSwitch(this)"><span class="nb-switch-thumb"></span></button>
+            <button class="nb-switch is-focus-demo" role="switch" aria-checked="false" aria-label="聚焦关开关" onclick="toggleSwitch(this)"><span class="nb-switch-thumb"></span></button>
+          </div>
+          <div class="kit-cell">
+            <button class="nb-switch" role="switch" aria-checked="true" aria-label="按下开关" onclick="toggleSwitch(this)"><span class="nb-switch-thumb"></span></button>
+            <button class="nb-switch" role="switch" aria-checked="false" aria-label="按下关开关" onclick="toggleSwitch(this)"><span class="nb-switch-thumb"></span></button>
+          </div>
+          <div class="kit-cell">
+            <button class="nb-switch" role="switch" aria-checked="true" disabled aria-label="停用开"><span class="nb-switch-thumb"></span></button>
+            <button class="nb-switch" role="switch" aria-checked="false" disabled aria-label="停用关"><span class="nb-switch-thumb"></span></button>
+          </div>
+
+          <!-- 加减数字 -->
+          <div class="kit-row-label">加减数字</div>
+          <div class="kit-cell">
+            <div class="nb-stepper" data-min="1" data-max="99">
+              <button class="nb-stepper-btn" type="button" aria-label="减少" onclick="stepVal(this,-1)">−</button>
+              <span class="nb-stepper-val">14</span>
+              <button class="nb-stepper-btn" type="button" aria-label="增加" onclick="stepVal(this,1)">+</button>
+            </div>
+          </div>
+          <div class="kit-cell">
+            <div class="nb-stepper"><button class="nb-stepper-btn" type="button" onclick="stepVal(this,-1)">−</button><span class="nb-stepper-val">14</span><button class="nb-stepper-btn" type="button" style="background:var(--bg-subtle-hover)" onclick="stepVal(this,1)">+</button></div>
+          </div>
+          <div class="kit-cell">
+            <div class="nb-stepper"><button class="nb-stepper-btn" type="button" onclick="stepVal(this,-1)">−</button><span class="nb-stepper-val is-focus-demo">14</span><button class="nb-stepper-btn" type="button" onclick="stepVal(this,1)">+</button></div>
+          </div>
+          <div class="kit-cell">
+            <div class="nb-stepper"><button class="nb-stepper-btn" type="button" onclick="stepVal(this,-1)">−</button><span class="nb-stepper-val">14</span><button class="nb-stepper-btn" type="button" onclick="stepVal(this,1)">+</button></div>
+          </div>
+          <div class="kit-cell" style="opacity:0.45">
+            <div class="nb-stepper"><button class="nb-stepper-btn" type="button" disabled>−</button><span class="nb-stepper-val">14</span><button class="nb-stepper-btn" type="button" disabled>+</button></div>
+          </div>
+
+          <!-- 滑块 -->
+          <div class="kit-row-label">滑块</div>
+          <div class="kit-cell">
+            <div class="nb-slider-wrap">
+              <div class="nb-slider" data-slider>
+                <div class="nb-slider-track"><div class="nb-slider-fill" style="width:62%"></div><span class="nb-slider-tick" style="left:50%"></span></div>
+                <div class="nb-slider-thumb" style="left:62%"></div>
+                <input type="range" min="12" max="24" value="18" aria-label="常态滑块" oninput="syncSlider(this)" />
+              </div>
+              <span class="nb-slider-readout">18</span>
+            </div>
+          </div>
+          <div class="kit-cell">
+            <div class="nb-slider-wrap">
+              <div class="nb-slider" data-slider>
+                <div class="nb-slider-track"><div class="nb-slider-fill" style="width:62%"></div><span class="nb-slider-tick" style="left:50%"></span></div>
+                <div class="nb-slider-thumb" style="left:62%;border-color:var(--accent-main)"></div>
+                <input type="range" min="12" max="24" value="18" aria-label="悬停滑块" oninput="syncSlider(this)" />
+              </div>
+            </div>
+          </div>
+          <div class="kit-cell">
+            <div class="nb-slider-wrap">
+              <div class="nb-slider" data-slider>
+                <div class="nb-slider-track"><div class="nb-slider-fill" style="width:62%"></div><span class="nb-slider-tick" style="left:50%"></span></div>
+                <div class="nb-slider-thumb is-focus-demo" style="left:62%"></div>
+                <input type="range" min="12" max="24" value="18" aria-label="聚焦滑块" oninput="syncSlider(this)" />
+              </div>
+            </div>
+          </div>
+          <div class="kit-cell">
+            <div class="nb-slider-wrap">
+              <div class="nb-slider" data-slider>
+                <div class="nb-slider-track"><div class="nb-slider-fill" style="width:62%"></div><span class="nb-slider-tick" style="left:50%"></span></div>
+                <div class="nb-slider-thumb" style="left:62%"></div>
+                <input type="range" min="12" max="24" value="18" aria-label="按下滑块" oninput="syncSlider(this)" />
+              </div>
+            </div>
+          </div>
+          <div class="kit-cell" style="opacity:0.42">
+            <div class="nb-slider-wrap">
+              <div class="nb-slider">
+                <div class="nb-slider-track"><div class="nb-slider-fill" style="width:62%"></div><span class="nb-slider-tick" style="left:50%"></span></div>
+                <div class="nb-slider-thumb" style="left:62%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 底部光学毛玻璃样本 + 同心圆角几何表 -->
+        <div class="kit-specimen-split">
+          <div class="glass-stage">
+            <div class="glass-backdrop-prose">
+              旧账本里的匿名签字、钟楼十一点没有响。<br/>
+              星瑕把伞收起来，抖了抖，水珠落在石阶上，<br/>
+              纸页在台灯下发暖，她数到第七下，钟声仍未落下。<br/>
+              守钟人低头拧着抹布，没有抬头。
+            </div>
+            <div class="nb-glass-menu nb-glass-menu-static glass-float-demo" id="specimenGlassMenu" role="listbox" aria-label="毛玻璃菜单样本">
+              <button class="nb-menu-item" type="button" onclick="selectSpecimenItem(this)"><span class="nb-menu-check">✓</span><span>简体中文</span></button>
+              <button class="nb-menu-item is-highlighted" type="button" onclick="selectSpecimenItem(this)"><span class="nb-menu-check"></span><span>繁體中文</span></button>
+              <button class="nb-menu-item" type="button" onclick="selectSpecimenItem(this)"><span class="nb-menu-check"></span><span>English</span></button>
+              <div class="nb-menu-sep"></div>
+              <button class="nb-menu-item" type="button" onclick="selectSpecimenItem(this)"><span class="nb-menu-check"></span><span style="color:var(--text-faint)">日本語</span></button>
+            </div>
+          </div>
+
+          <div class="geometry-spec" aria-label="同心圆角几何刻度">
+            <div class="geometry-head">部件</div>
+            <div class="geometry-head" style="text-align:right">圆角</div>
+            <div class="geometry-head" style="text-align:right">高</div>
+
+            <div class="geometry-name">窗口（FloatingWindow）</div>
+            <div class="geometry-num">24</div>
+            <div class="geometry-num"></div>
+
+            <div class="geometry-name">卡片、左栏与纸带</div>
+            <div class="geometry-num">16</div>
+            <div class="geometry-num"></div>
+
+            <div class="geometry-name">弹出菜单，里面一项</div>
+            <div class="geometry-num">14, 9</div>
+            <div class="geometry-num">30</div>
+
+            <div class="geometry-name">按钮、输入框、下拉</div>
+            <div class="geometry-num">12</div>
+            <div class="geometry-num">34</div>
+
+            <div class="geometry-name">小按钮</div>
+            <div class="geometry-num">10</div>
+            <div class="geometry-num">28</div>
+
+            <div class="geometry-name">分段与数字，里面的纸</div>
+            <div class="geometry-num">12, 9</div>
+            <div class="geometry-num">34, 28</div>
+
+            <div class="geometry-name">开关，里面的纸</div>
+            <div class="geometry-num">11, 8</div>
+            <div class="geometry-num">24, 18</div>
+
+            <div class="geometry-name">滑块竖纸钮</div>
+            <div class="geometry-num">8</div>
+            <div class="geometry-num">22</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 分类 B：表单与业务输入族 + 迷你表单组合微场景 -->
+      <div class="showcase-section" data-section="fields">
+        <div class="section-heading">
+          <h2>表单与业务输入族</h2>
+          <span>对应 canon FieldInput 与伏笔表单 7 类控件</span>
+        </div>
+
+        <div class="fields-gallery-grid">
+          <!-- 左：7 类真实控件逐项展示 -->
+          <div class="field-stack">
+            <!-- 1. NumberInput 带单位 -->
+            <div class="field-row">
+              <label class="field-label">参考间隔</label>
+              <div class="field-control-col">
+                <div style="display:flex;align-items:center;gap:12px">
+                  <div class="nb-stepper" data-min="1" data-max="60" data-unit="章">
+                    <button class="nb-stepper-btn" type="button" onclick="stepVal(this,-1)">−</button>
+                    <span class="nb-stepper-val">12<span class="nb-stepper-unit">章</span></span>
+                    <button class="nb-stepper-btn" type="button" onclick="stepVal(this,1)">+</button>
+                  </div>
+                  <span class="field-inline-reason">超过此间隔未提及，账本标为久未提起</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 2. SuggestInput 输入即展开毛玻璃建议 -->
+            <div class="field-row">
+              <label class="field-label" for="kitSuggest">常驻地点</label>
+              <div class="field-control-col">
+                <div class="nb-select-wrap" id="kitSuggestWrap">
+                  <input class="nb-input" id="kitSuggest" value="南城旧邮局阁楼" placeholder="输入地点或意象，实时建议" autocomplete="off"
+                         onfocus="openSuggestMenu('kitSuggestWrap')" oninput="filterSuggestMenu('kitSuggestWrap', this.value)" />
+                  <div class="nb-glass-menu" role="listbox">
+                    <button class="nb-menu-item" type="button" onclick="pickSuggest('kitSuggest','南城旧邮局阁楼')"><span>南城旧邮局阁楼</span><span class="nb-menu-meta">地点</span></button>
+                    <button class="nb-menu-item" type="button" onclick="pickSuggest('kitSuggest','钟楼石阶下')"><span>钟楼石阶下</span><span class="nb-menu-meta">地点</span></button>
+                    <button class="nb-menu-item" type="button" onclick="pickSuggest('kitSuggest','青石街修表铺')"><span>青石街修表铺</span><span class="nb-menu-meta">地点</span></button>
+                    <button class="nb-menu-item" type="button" onclick="pickSuggest('kitSuggest','西站旧售票厅')"><span>西站旧售票厅</span><span class="nb-menu-meta">地点</span></button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 3. Select 毛玻璃下拉 -->
+            <div class="field-row">
+              <label class="field-label">伏笔种类</label>
+              <div class="field-control-col">
+                <div class="nb-select-wrap">
+                  <button class="nb-select-trigger" type="button" aria-expanded="false" onclick="toggleSelectMenu(this)">
+                    <span class="select-label">悬疑谜团</span>
+                    <svg class="nb-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <div class="nb-glass-menu" role="listbox">
+                    <button class="nb-menu-item" type="button" onclick="pickSelectOption(this, '铺垫与回收')"><span class="nb-menu-check"></span><span>铺垫与回收</span></button>
+                    <button class="nb-menu-item is-highlighted" type="button" onclick="pickSelectOption(this, '悬疑谜团')"><span class="nb-menu-check">✓</span><span>悬疑谜团</span></button>
+                    <button class="nb-menu-item" type="button" onclick="pickSelectOption(this, '预言')"><span class="nb-menu-check"></span><span>预言</span></button>
+                    <button class="nb-menu-item" type="button" onclick="pickSelectOption(this, '意象母题')"><span class="nb-menu-check"></span><span>意象母题</span></button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. Switch 整行标签可点 -->
+            <div class="field-row">
+              <label class="field-label" for="kitSwitchCanon">计入时间线</label>
+              <div class="field-control-col" style="padding-top:5px">
+                <label style="display:inline-flex;align-items:center;gap:10px;cursor:pointer;user-select:none">
+                  <button class="nb-switch" id="kitSwitchCanon" type="button" role="switch" aria-checked="true" onclick="toggleSwitch(this)"><span class="nb-switch-thumb"></span></button>
+                  <span style="font-size:13.5px;color:var(--text-secondary)">随当前章位自动推算快照</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- 5. EntryPicker 条目引用选择器 -->
+            <div class="field-row">
+              <label class="field-label">答案知识点</label>
+              <div class="field-control-col">
+                <div class="nb-select-wrap" id="kitEntryPicker">
+                  <button class="nb-select-trigger" type="button" aria-expanded="false" onclick="toggleSelectMenu(this)">
+                    <span class="select-label">星父早年契约 <span style="color:var(--text-faint);margin-left:6px;font-size:12px">事件 · 第 4 卷</span></span>
+                    <svg class="nb-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <div class="nb-glass-menu" role="listbox">
+                    <div class="nb-menu-search"><input type="text" placeholder="搜索《星瑕》设定条目…" oninput="filterEntryPicker(this)" /></div>
+                    <button class="nb-menu-item is-highlighted" type="button" onclick="pickEntryOption(this, '星父早年契约', '事件 · 第 4 卷')"><span class="nb-menu-check">✓</span><span>星父早年契约</span><span class="nb-menu-meta">事件</span></button>
+                    <button class="nb-menu-item" type="button" onclick="pickEntryOption(this, '钟楼停摆真相', '真相 · 主线')"><span class="nb-menu-check"></span><span>钟楼停摆真相</span><span class="nb-menu-meta">真相</span></button>
+                    <button class="nb-menu-item" type="button" onclick="pickEntryOption(this, '半枚铜徽来历', '物件 · 线索')"><span class="nb-menu-check"></span><span>半枚铜徽来历</span><span class="nb-menu-meta">物件</span></button>
+                    <button class="nb-menu-item" type="button" onclick="pickEntryOption(this, '西站夜班车名录', '档案 · 支线')"><span class="nb-menu-check"></span><span>西站夜班车名录</span><span class="nb-menu-meta">档案</span></button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 6. PeoplePicker 多选人物芯片（支持增删与附注） -->
+            <div class="field-row">
+              <label class="field-label">知情人物</label>
+              <div class="field-control-col">
+                <div class="nb-chip-list" id="kitPeopleChips"></div>
+                <div style="display:flex;gap:8px;margin-top:4px">
+                  <div class="nb-select-wrap" style="max-width:170px">
+                    <button class="nb-select-trigger" style="height:30px;font-size:12.5px" type="button" aria-expanded="false" onclick="toggleSelectMenu(this)">
+                      <span class="select-label">+ 选人物</span>
+                      <svg class="nb-select-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                    </button>
+                    <div class="nb-glass-menu" role="listbox">
+                      <button class="nb-menu-item" type="button" onclick="addKitPerson('周伯', '守口如瓶')"><span>周伯</span><span class="nb-menu-meta">守钟人</span></button>
+                      <button class="nb-menu-item" type="button" onclick="addKitPerson('林疏', '暗中核对')"><span>林疏</span><span class="nb-menu-meta">警署文书</span></button>
+                      <button class="nb-menu-item" type="button" onclick="addKitPerson('顾清晏', '目击半程')"><span>顾清晏</span><span class="nb-menu-meta">药房掌柜</span></button>
+                    </div>
+                  </div>
+                  <input class="nb-input" id="kitPersonNoteInput" style="height:30px;font-size:12.5px;max-width:210px" placeholder="附注（可选，如：隐瞒半数）" />
+                </div>
+              </div>
+            </div>
+
+            <!-- 7. 成段正文行内编辑器 -->
+            <div class="field-row">
+              <label class="field-label">正文行内编</label>
+              <div class="field-control-col">
+                <div class="inline-prose-box" id="kitProseBox" onclick="activateInlineProse('kitProseBox')">
+                  <p class="inline-prose-display" id="kitProseDisplay">雨在七点差五分停住。她把伞靠在石阶旁，袖口露出一截浅淡旧疤——那是十年前<em>钟楼失火夜</em>留下的印记，至今无人问起。</p>
+                  <textarea class="inline-prose-textarea" id="kitProseInput" rows="3" style="display:none" onblur="commitInlineProse('kitProseBox')"></textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="inset-vline" aria-hidden="true"></div>
+
+          <!-- 右：表单组合微场景 -->
+          <div class="mini-scene" aria-label="表单组合微场景">
+            <div class="mini-scene-head">
+              <h3 class="mini-scene-title">组合样板 · 快速登记线索</h3>
+              <button class="nb-btn nb-btn-ghost nb-btn-sm" type="button" onclick="toggleMiniValidation()">模拟校验错误</button>
+            </div>
+
+            <div class="compact-form">
+              <div class="compact-field">
+                <label class="compact-label" for="miniName">线索名</label>
+                <input class="nb-input" id="miniName" value="旧邮戳上的错印年份" oninput="validateMiniScene()" />
+              </div>
+              <div class="compact-field">
+                <label class="compact-label">归属层级</label>
+                <div class="nb-segmented" id="miniLevelSeg" style="width:100%">
+                  <span class="nb-segmented-thumb"></span>
+                  <button class="nb-seg-btn is-selected" type="button" data-val="主线">主线</button>
+                  <button class="nb-seg-btn" type="button" data-val="支线">支线</button>
+                  <button class="nb-seg-btn" type="button" data-val="细微">细微</button>
+                </div>
+              </div>
+              <div class="compact-field">
+                <label class="compact-label">关联章位</label>
+                <div class="nb-stepper" data-min="1" data-max="120" data-unit="章">
+                  <button class="nb-stepper-btn" type="button" onclick="stepVal(this,-1)">−</button>
+                  <span class="nb-stepper-val">42<span class="nb-stepper-unit">章</span></span>
+                  <button class="nb-stepper-btn" type="button" onclick="stepVal(this,1)">+</button>
+                </div>
+              </div>
+              <div class="compact-field">
+                <label class="compact-label" for="miniLocked">归档锁</label>
+                <div>
+                  <input class="nb-input" id="miniLocked" value="已随第 40 章锁定" disabled aria-describedby="miniLockedReason" />
+                  <div class="field-inline-reason" id="miniLockedReason" style="margin-top:4px">所在卷已封稿，解除封稿后方可改写</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 固定高度状态行：校验不推动布局 -->
+            <div class="fixed-status-slot" id="miniStatusSlot" role="alert" aria-live="polite"></div>
+
+            <div class="mini-scene-bar">
+              <button class="nb-btn nb-btn-text nb-btn-sm" type="button" onclick="resetMiniScene()">还原</button>
+              <button class="nb-btn nb-btn-primary nb-btn-sm" id="miniSaveBtn" type="button" onclick="saveMiniScene()">记入草稿</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 分类 C：浮层、纸笺与确认族 -->
+      <div class="showcase-section" data-section="overlays">
+        <div class="section-heading">
+          <h2>浮层、纸笺与确认族</h2>
+          <span>按是否需要对照主页面分流：浮窗不挡页，删除确认写明动作</span>
+        </div>
+        <div class="overlay-launcher-row">
+          <button class="nb-btn nb-btn-secondary" type="button" onclick="openDemoFloatingWindow()">打开 FloatingWindow 浮窗</button>
+          <button class="nb-btn nb-btn-secondary" type="button" onclick="openSidePanel()">展开右滑纸笺</button>
+          <button class="nb-btn nb-btn-secondary" type="button" onclick="showConfirmBar('展示台样板 · 已改动 2 项参数', () => notify('已保存样板改动'), () => notify('已撤销样板改动'))">唤出底部确认条</button>
+          <button class="nb-btn nb-btn-danger" type="button" onclick="openAlertDialog('kit')">预览不可逆删除确认框</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         视图二：伏笔账本 & 阅读即编辑（Inline Expand）
+         ==================================================================== -->
+    <section class="view-pane" id="view-ledger" aria-label="伏笔账本">
+      <div class="folio-head">
+        <div>
+          <h1 class="folio-title">伏笔账本</h1>
+          <p class="folio-sub tabular">点击任意行就地展开双栏纸面编辑，点短轨节点直达该节点</p>
+        </div>
+        <button class="nb-btn nb-btn-primary" type="button" onclick="openNewForeshadowModal()">+ 新建伏笔</button>
+      </div>
+
+      <div class="ledger-toolbar">
+        <div class="nb-segmented nb-segmented-auto" id="ledgerFilterSeg" role="tablist" aria-label="伏笔筛选">
+          <span class="nb-segmented-thumb"></span>
+          <button class="nb-seg-btn is-selected" role="tab" aria-selected="true" data-filter="open">未回收 <span class="nb-seg-count" data-count="open">5</span></button>
+          <button class="nb-seg-btn" role="tab" aria-selected="false" data-filter="stale">久未提起 <span class="nb-seg-count" data-count="stale">2</span></button>
+          <button class="nb-seg-btn" role="tab" aria-selected="false" data-filter="unscheduled">待排回收 <span class="nb-seg-count" data-count="unscheduled">3</span></button>
+          <button class="nb-seg-btn" role="tab" aria-selected="false" data-filter="dropped">已放弃 <span class="nb-seg-count" data-count="dropped">1</span></button>
+          <button class="nb-seg-btn" role="tab" aria-selected="false" data-filter="all">全部 <span class="nb-seg-count" data-count="all">7</span></button>
+        </div>
+
+        <div class="ledger-tools-right">
+          <div class="search-wrap">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input class="nb-input" id="ledgerSearch" placeholder="搜伏笔、物件或条目" oninput="renderLedger()" aria-label="搜索伏笔" />
+          </div>
+        </div>
+      </div>
+
+      <div class="ledger-head-row" aria-hidden="true">
+        <div>伏笔与关联物件</div>
+        <div>阶段</div>
+        <div>上次提到 / 接下来</div>
+        <div>等距节点短轨</div>
+        <div></div>
+      </div>
+
+      <div class="ledger-list" id="ledgerList"></div>
+    </section>
+
+    <!-- ====================================================================
+         视图三：剧情设定条目页 & 通用记录表单（精排人物志）
+         ==================================================================== -->
+    <section class="view-pane" id="view-canon" aria-label="剧情设定条目页">
+      <div class="canon-sheet">
+        <div class="canon-header">
+          <div>
+            <div class="canon-meta-top tabular">
+              <span>人物条目</span>
+              <span>·</span>
+              <span>章位快照：第 42 章</span>
+            </div>
+            <div id="canonTitleWrap">
+              <h1 class="canon-title-editable" id="canonTitleDisplay" onclick="startCanonTitleEdit()" title="点击原地修改条目名">星瑕</h1>
+              <input class="canon-title-input" id="canonTitleInput" style="display:none" value="星瑕" onblur="finishCanonTitleEdit()" onkeydown="if(event.key==='Enter')this.blur()" />
+            </div>
+            <div class="nb-chip-list" id="canonTagsList"></div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;padding-top:18px">
+            <button class="nb-btn nb-btn-secondary nb-btn-sm" type="button" onclick="openElementDialog(null, 'secret')">+ 记知情秘密</button>
+            <button class="nb-btn nb-btn-primary nb-btn-sm" type="button" onclick="openElementDialog(null, 'relation')">+ 添加关系</button>
+          </div>
+        </div>
+
+        <!-- 模块 1：基础档案（无框静默，悬停显槽，原地编辑不跳动） -->
+        <div class="canon-section">
+          <div class="canon-sec-title">
+            <h2>基础档案</h2>
+            <span style="font-size:12px;color:var(--text-faint)">悬停显槽，点字即改</span>
+          </div>
+          <div class="profile-grid" id="canonProfileGrid"></div>
+        </div>
+
+        <!-- 模块 2：外貌与关键段落（稿纸宋体原地编辑） -->
+        <div class="canon-section">
+          <div class="canon-sec-title">
+            <h2>外貌与人物小传</h2>
+          </div>
+          <div class="inline-prose-box" id="canonBioBox" onclick="activateCanonBio()">
+            <p class="inline-prose-display" id="canonBioDisplay"></p>
+            <textarea class="inline-prose-textarea" id="canonBioInput" rows="4" style="display:none" onblur="commitCanonBio()"></textarea>
+          </div>
+        </div>
+
+        <!-- 模块 3：随身物品与状态流水（RecordForm 记一笔） -->
+        <div class="canon-section">
+          <div class="canon-sec-title">
+            <h2>随身物品与状态流水</h2>
+          </div>
+
+          <div class="record-band">
+            <div class="record-band-top">
+              <span class="record-band-label">记一笔</span>
+              <div class="nb-segmented nb-segmented-auto" id="recordModeSeg" role="tablist" aria-label="记录档位">
+                <span class="nb-segmented-thumb"></span>
+                <button class="nb-seg-btn is-selected" type="button" data-mode="exact">精确档</button>
+                <button class="nb-seg-btn" type="button" data-mode="semantic">语义档</button>
+              </div>
+            </div>
+
+            <div class="record-inputs-exact" id="recordExactRow">
+              <div class="nb-select-wrap">
+                <button class="nb-select-trigger" id="recordTargetBtn" type="button" aria-expanded="false" onclick="toggleSelectMenu(this)">
+                  <span class="select-label">银币</span>
+                  <svg class="nb-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="nb-glass-menu" role="listbox">
+                  <button class="nb-menu-item is-highlighted" type="button" onclick="pickSelectOption(this, '银币')"><span class="nb-menu-check">✓</span><span>银币</span></button>
+                  <button class="nb-menu-item" type="button" onclick="pickSelectOption(this, '随身物件')"><span class="nb-menu-check"></span><span>随身物件</span></button>
+                  <button class="nb-menu-item" type="button" onclick="pickSelectOption(this, '伤势体力')"><span class="nb-menu-check"></span><span>伤势体力</span></button>
+                  <button class="nb-menu-item" type="button" onclick="pickSelectOption(this, '线索进度')"><span class="nb-menu-check"></span><span>线索进度</span></button>
+                </div>
+              </div>
+              <input class="nb-input tabular" id="recordDeltaInput" value="-2 枚" placeholder="变化量" aria-label="变化量" />
+              <input class="nb-input" id="recordExactNote" placeholder="发生了什么（如：在旧邮局买通看门人）" aria-label="发生了什么" onkeydown="if(event.key==='Enter')submitRecord()" />
+              <button class="nb-btn nb-btn-primary" type="button" onclick="submitRecord()">记入流水</button>
+            </div>
+
+            <div class="record-inputs-semantic" id="recordSemanticRow" style="display:none">
+              <input class="nb-input" id="recordSemanticNote" placeholder="只记一句此刻变化（如：把半枚铜徽缝进大衣内衬）" aria-label="语义记录" onkeydown="if(event.key==='Enter')submitRecord()" />
+              <button class="nb-btn nb-btn-primary" type="button" onclick="submitRecord()">记入流水</button>
+            </div>
+          </div>
+
+          <div class="log-list" id="canonLogList"></div>
+        </div>
+
+        <!-- 模块 4：人物关系与知情秘密 -->
+        <div class="canon-section">
+          <div class="canon-two-col">
+            <div>
+              <div class="canon-sec-title">
+                <h2>人物关系</h2>
+                <button class="nb-btn nb-btn-text nb-btn-sm" type="button" onclick="openElementDialog(null, 'relation')">+ 添加</button>
+              </div>
+              <div class="relation-list" id="canonRelationsList"></div>
+            </div>
+            <div>
+              <div class="canon-sec-title">
+                <h2>知情秘密</h2>
+                <button class="nb-btn nb-btn-text nb-btn-sm" type="button" onclick="openElementDialog(null, 'secret')">+ 添加</button>
+              </div>
+              <div class="relation-list" id="canonSecretsList"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ========================================================================
+     浮层一：FloatingWindow — 新建伏笔（Tab 1 属性 / Tab 2 初始节点挂载）
+     ======================================================================== -->
+<div class="floating-window" id="newForeshadowWin" role="dialog" aria-labelledby="newFsTitle">
+  <div class="dialog-head-block">
+    <h2 class="dialog-title" id="newFsTitle">新建伏笔</h2>
+    <div style="display:flex;align-items:center;gap:10px">
+      <div class="nb-segmented nb-segmented-auto" id="newFsTabSeg">
+        <span class="nb-segmented-thumb"></span>
+        <button class="nb-seg-btn is-selected" type="button" data-tab="attr">伏笔属性</button>
+        <button class="nb-seg-btn" type="button" data-tab="node">初始节点</button>
+      </div>
+      <button class="dialog-close-btn" type="button" aria-label="关闭窗口" onclick="closeFloatingWindow('newForeshadowWin')">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="newFsPanelAttr" class="dialog-body-stack">
+    <div class="compact-field">
+      <label class="compact-label" for="nfName">伏笔名</label>
+      <input class="nb-input" id="nfName" placeholder="例如：寄给空屋的挂号信" oninput="markNewFsDirty()" />
+    </div>
+    <div class="compact-field">
+      <label class="compact-label">种类</label>
+      <div class="nb-select-wrap">
+        <button class="nb-select-trigger" id="nfKindBtn" type="button" aria-expanded="false" onclick="toggleSelectMenu(this)">
+          <span class="select-label">铺垫与回收</span>
+          <svg class="nb-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="nb-glass-menu" role="listbox">
+          <button class="nb-menu-item is-highlighted" type="button" onclick="pickSelectOption(this, '铺垫与回收')"><span class="nb-menu-check">✓</span><span>铺垫与回收</span></button>
+          <button class="nb-menu-item" type="button" onclick="pickSelectOption(this, '悬疑谜团')"><span class="nb-menu-check"></span><span>悬疑谜团</span></button>
+          <button class="nb-menu-item" type="button" onclick="pickSelectOption(this, '预言')"><span class="nb-menu-check"></span><span>预言</span></button>
+          <button class="nb-menu-item" type="button" onclick="pickSelectOption(this, '意象母题')"><span class="nb-menu-check"></span><span>意象母题</span></button>
+        </div>
+      </div>
+    </div>
+    <div class="compact-field">
+      <label class="compact-label">重要程度</label>
+      <div class="nb-segmented" id="nfImpSeg" style="width:100%">
+        <span class="nb-segmented-thumb"></span>
+        <button class="nb-seg-btn is-selected" type="button" data-val="主线">主线</button>
+        <button class="nb-seg-btn" type="button" data-val="支线">支线</button>
+        <button class="nb-seg-btn" type="button" data-val="细微">细微</button>
+      </div>
+    </div>
+    <div class="compact-field">
+      <label class="compact-label">参考间隔</label>
+      <div class="nb-stepper" id="nfGapStepper" data-min="2" data-max="50" data-unit="章">
+        <button class="nb-stepper-btn" type="button" onclick="stepVal(this,-1)">−</button>
+        <span class="nb-stepper-val">12<span class="nb-stepper-unit">章</span></span>
+        <button class="nb-stepper-btn" type="button" onclick="stepVal(this,1)">+</button>
+      </div>
+    </div>
+    <div class="compact-field">
+      <label class="compact-label" for="nfObject">敏感物件</label>
+      <input class="nb-input" id="nfObject" placeholder="多个物件用顿号隔开，如：牛皮信封、红蜡印" oninput="markNewFsDirty()" />
+    </div>
+  </div>
+
+  <div id="newFsPanelNode" class="dialog-body-stack" style="display:none">
+    <div class="compact-field">
+      <label class="compact-label">挂载目标</label>
+      <div class="nb-segmented" id="nfMountSeg" style="width:100%">
+        <span class="nb-segmented-thumb"></span>
+        <button class="nb-seg-btn is-selected" type="button" data-val="beat">挂在已有故事拍</button>
+        <button class="nb-seg-btn" type="button" data-val="outline">选章新建细纲</button>
+      </div>
+    </div>
+    <div class="compact-field">
+      <label class="compact-label">所在章节</label>
+      <div class="nb-stepper" id="nfChapterStepper" data-min="1" data-max="120" data-unit="章">
+        <button class="nb-stepper-btn" type="button" onclick="stepVal(this,-1)">−</button>
+        <span class="nb-stepper-val">42<span class="nb-stepper-unit">章</span></span>
+        <button class="nb-stepper-btn" type="button" onclick="stepVal(this,1)">+</button>
+      </div>
+    </div>
+    <div class="compact-field">
+      <label class="compact-label">节点角色</label>
+      <div class="nb-select-wrap">
+        <button class="nb-select-trigger" id="nfRoleBtn" type="button" aria-expanded="false" onclick="toggleSelectMenu(this)">
+          <span class="select-label">埋设</span>
+          <svg class="nb-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="nb-glass-menu" role="listbox">
+          <button class="nb-menu-item is-highlighted" type="button" onclick="pickSelectOption(this, '埋设')"><span class="nb-menu-check">✓</span><span>埋设</span></button>
+          <button class="nb-menu-item" type="button" onclick="pickSelectOption(this, '呼应')"><span class="nb-menu-check"></span><span>呼应</span></button>
+          <button class="nb-menu-item" type="button" onclick="pickSelectOption(this, '误导')"><span class="nb-menu-check"></span><span>误导</span></button>
+          <button class="nb-menu-item" type="button" onclick="pickSelectOption(this, '部分揭晓')"><span class="nb-menu-check"></span><span>部分揭晓</span></button>
+          <button class="nb-menu-item" type="button" onclick="pickSelectOption(this, '回收')"><span class="nb-menu-check"></span><span>回收</span></button>
+        </div>
+      </div>
+    </div>
+    <div class="compact-field">
+      <label class="compact-label" for="nfNote">节点备注</label>
+      <textarea class="nb-textarea" id="nfNote" placeholder="写明这一章读者会看到什么信号" oninput="markNewFsDirty()"></textarea>
+    </div>
+  </div>
+
+  <div class="dialog-footer-block">
+    <div class="dialog-status-line" id="newFsStatus"></div>
+    <div class="footer-actions-right">
+      <button class="nb-btn nb-btn-secondary" type="button" onclick="closeFloatingWindow('newForeshadowWin')">取消</button>
+      <button class="nb-btn nb-btn-primary" type="button" onclick="createNewForeshadow()">创建伏笔</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================================
+     浮层二：FloatingWindow — ElementDialog（剧情设定关系/秘密编辑浮窗）
+     ======================================================================== -->
+<div class="floating-window" id="elementDialogWin" role="dialog" aria-labelledby="elDialogTitle">
+  <div class="dialog-head-block">
+    <h2 class="dialog-title" id="elDialogTitle">编辑人物关系</h2>
+    <button class="dialog-close-btn" type="button" aria-label="关闭浮窗" onclick="requestCloseElementDialog()">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+
+  <div class="dialog-body-stack">
+    <!-- NeuroBook 特色：修改意图浅槽分段 + 语义锚点轻提示 -->
+    <div class="intent-anchor-band">
+      <div class="intent-anchor-row">
+        <span style="font-size:13px;font-weight:500;color:var(--text-secondary)">修改意图</span>
+        <div class="nb-segmented nb-segmented-auto" id="elIntentSeg" role="radiogroup" aria-label="修改意图">
+          <span class="nb-segmented-thumb"></span>
+          <button class="nb-seg-btn is-selected" type="button" data-intent="fix">创作修正</button>
+          <button class="nb-seg-btn" type="button" data-intent="advance">故事推进</button>
+        </div>
+      </div>
+      <div class="intent-anchor-hint tabular" id="elIntentHint">直接修订既有设定，不额外写入章节演进记录。</div>
+    </div>
+
+    <div class="compact-field">
+      <label class="compact-label" for="elName">对象或条目</label>
+      <input class="nb-input" id="elName" placeholder="例如：沈砚" oninput="markElementDirty()" />
+    </div>
+    <div class="compact-field">
+      <label class="compact-label" for="elRole">定位标签</label>
+      <input class="nb-input" id="elRole" placeholder="例如：旧报社记者 / 知情程度" oninput="markElementDirty()" />
+    </div>
+    <div class="compact-field" id="elTrustRow">
+      <label class="compact-label">信任度</label>
+      <div class="nb-slider-wrap" style="width:100%">
+        <div class="nb-slider" data-slider>
+          <div class="nb-slider-track"><div class="nb-slider-fill" id="elTrustFill" style="width:65%"></div><span class="nb-slider-tick" style="left:50%"></span></div>
+          <div class="nb-slider-thumb" id="elTrustThumb" style="left:65%"></div>
+          <input type="range" id="elTrustRange" min="0" max="100" value="65" aria-label="信任度" oninput="syncSlider(this);markElementDirty()" />
+        </div>
+        <span class="nb-slider-readout" id="elTrustReadout">65</span>
+      </div>
+    </div>
+    <div class="compact-field">
+      <label class="compact-label" for="elDesc">详细备注</label>
+      <textarea class="nb-textarea" id="elDesc" placeholder="记录关系脉络、隐瞒内容或当前张力" oninput="markElementDirty()"></textarea>
+    </div>
+  </div>
+
+  <div class="dialog-footer-block">
+    <div class="dialog-status-line" id="elDialogStatus"></div>
+    <div class="footer-actions-right">
+      <button class="nb-btn nb-btn-text-danger" id="elDeleteBtn" type="button" style="display:none" onclick="deleteEditingElement()">移除此条</button>
+      <button class="nb-btn nb-btn-secondary" type="button" onclick="requestCloseElementDialog()">取消</button>
+      <button class="nb-btn nb-btn-primary" type="button" onclick="saveElementDialog()">保存设定</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================================
+     浮层三：右滑纸笺 SidePanel（展示台样板，不挡整页）
+     ======================================================================== -->
+<aside class="side-panel" id="demoSidePanel" aria-label="右滑纸笺样板">
+  <div class="dialog-head-block" style="margin-bottom:4px">
+    <h2 class="dialog-title">右滑纸笺 · 随手批注</h2>
+    <button class="dialog-close-btn" type="button" aria-label="关闭纸笺" onclick="closeSidePanel()">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div class="side-panel-body">
+    <p style="margin:0;font-size:13.5px;color:var(--text-secondary);line-height:1.7">
+      贴右缘浮出的半透明毛玻璃纸笺，不遮盖正文与左侧表单，适合临时检索设定或随手记一段灵感。
+    </p>
+    <div>
+      <label style="display:block;font-size:12.5px;color:var(--text-muted);margin-bottom:6px">摘录对象</label>
+      <input class="nb-input" value="第 42 章 · 钟楼石阶" />
+    </div>
+    <div>
+      <label style="display:block;font-size:12.5px;color:var(--text-muted);margin-bottom:6px">随手批注</label>
+      <textarea class="nb-textarea" rows="5">下一次让周伯提到铜摆锤时，不要直接点破年份，只写他下意识摸了摸袖口。</textarea>
+    </div>
+  </div>
+  <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:8px">
+    <button class="nb-btn nb-btn-secondary nb-btn-sm" type="button" onclick="closeSidePanel()">收起</button>
+    <button class="nb-btn nb-btn-primary nb-btn-sm" type="button" onclick="closeSidePanel();notify('已记入随手批注')">存入批注</button>
+  </div>
+</aside>
+
+<!-- ========================================================================
+     浮层四：不可逆删除确认框 AlertDialog（模态，无 ×，写明动作）
+     ======================================================================== -->
+<div class="modal-scrim" id="alertScrim" role="presentation" onclick="if(event.target===this)closeAlertDialog()">
+  <div class="alert-dialog" role="alertdialog" aria-modal="true" aria-labelledby="alertTitle" aria-describedby="alertDesc">
+    <h2 class="alert-title" id="alertTitle">删除这条伏笔？</h2>
+    <p class="alert-desc" id="alertDesc">删除后，这条伏笔及名下 4 个节点记录将从《星瑕》账本中永久移除，无法撤销。</p>
+    <div class="alert-actions">
+      <button class="nb-btn nb-btn-secondary" type="button" onclick="closeAlertDialog()">保留伏笔</button>
+      <button class="nb-btn nb-btn-danger-solid" id="alertConfirmBtn" type="button" onclick="confirmAlertAction()">永久删除伏笔</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================================
+     底部浮动确认条 ConfirmBar + 预挂载状态播报
+     ======================================================================== -->
+<div class="confirm-bar" id="globalConfirmBar" role="region" aria-label="未保存修改确认条">
+  <span class="confirm-bar-dot" aria-hidden="true"></span>
+  <span class="confirm-bar-text" id="confirmBarText">已修改 1 处内容</span>
+  <button class="nb-btn nb-btn-ghost nb-btn-sm" type="button" id="confirmBarUndo">撤销</button>
+  <button class="nb-btn nb-btn-primary nb-btn-sm" type="button" id="confirmBarSave">保存修改</button>
+</div>
+
+<div class="status-toast" id="statusToast" role="status" aria-live="polite"></div>
+
+<script>
+/* ==========================================================================
+   核心状态与《星瑕》真实业务数据
+   ========================================================================== */
+const CURRENT_CHAPTER = 42;
+
+const ROLE_LABELS = {
+  plant: '埋设',
+  echo: '呼应',
+  mislead: '误导',
+  partial: '部分揭晓',
+  payoff: '回收'
+};
+
+const ALL_ENTRIES = [
+  { name: '星父早年契约', type: '事件' },
+  { name: '钟楼停摆真相', type: '真相' },
+  { name: '火灾夜救人旧事', type: '往事' },
+  { name: '半枚铜徽来历', type: '物件' },
+  { name: '西站夜班车名录', type: '档案' },
+  { name: '旧邮局地下室', type: '地点' }
+];
+
+let kitPeople = [
+  { name: '星瑕', note: '知晓半数' },
+  { name: '沈砚', note: '持有复印页' }
+];
+
+let foreshadows = [
+  {
+    id: 'fs-1',
+    name: '旧账本里的匿名签字',
+    kind: '铺垫与回收',
+    importance: '主线',
+    intent: '追踪中',
+    gap: 12,
+    answer: '星父早年契约',
+    objects: ['旧牛皮账本', '青墨钢笔'],
+    links: [
+      { entry: '沈砚', note: '曾拍下末页字迹' },
+      { entry: '旧邮局地下室', note: '账本最初藏匿处' }
+    ],
+    nodes: [
+      { id: 'n1', chapter: 4, role: 'plant', mount: 'beat', note: '星瑕翻出夹在货单后的匿名签字，墨色偏青。', derived: false },
+      { id: 'n2', chapter: 19, role: 'echo', mount: 'beat', note: '沈砚核对报社旧稿，发现同款左手收笔。', derived: true, sourceBeat: '第 19 章 · 拍 3「账页核对」' },
+      { id: 'n3', chapter: 34, role: 'mislead', mount: 'outline', note: '林疏误将其指认为钟楼前会计的代签。', derived: false },
+      { id: 'n4', chapter: null, role: 'payoff', mount: 'outline', note: '待排回收：当面比对星父旧信封真迹。', derived: false }
+    ]
+  },
+  {
+    id: 'fs-2',
+    name: '钟楼十一点未响',
+    kind: '悬疑谜团',
+    importance: '主线',
+    intent: '追踪中',
+    gap: 14,
+    answer: '钟楼停摆真相',
+    objects: ['铜摆锤'],
+    links: [
+      { entry: '周伯', note: '当夜值守且刻意隐瞒' }
+    ],
+    nodes: [
+      { id: 'n21', chapter: 8, role: 'plant', mount: 'beat', note: '雨停在七点差五分，十一点整钟楼异常沉寂。', derived: false },
+      { id: 'n22', chapter: 26, role: 'echo', mount: 'beat', note: '修表铺老徒弟提起铜摆锤轻了二两。', derived: false },
+      { id: 'n23', chapter: 39, role: 'partial', mount: 'beat', note: '阁楼灰尘里露出重新焊过的吊环痕。', derived: true, sourceBeat: '第 39 章 · 拍 2「钟室积灰」' },
+      { id: 'n24', chapter: null, role: 'payoff', mount: 'outline', note: '待排回收：揭晓停钟是为了掩盖暗门启闭声。', derived: false }
+    ]
+  },
+  {
+    id: 'fs-3',
+    name: '星瑕左腕旧疤',
+    kind: '意象母题',
+    importance: '主线',
+    intent: '追踪中',
+    gap: 15,
+    answer: '火灾夜救人旧事',
+    objects: ['褪色绷带'],
+    links: [
+      { entry: '顾清晏', note: '当年曾替她敷药' }
+    ],
+    nodes: [
+      { id: 'n31', chapter: 2, role: 'plant', mount: 'beat', note: '递伞时袖口滑落，露出一寸斜向旧疤。', derived: false },
+      { id: 'n32', chapter: 14, role: 'echo', mount: 'outline', note: '梅雨季隐隐发烫，她下意识按住左腕。', derived: false }
+    ]
+  },
+  {
+    id: 'fs-4',
+    name: '第三份车票存根',
+    kind: '悬疑谜团',
+    importance: '支线',
+    intent: '追踪中',
+    gap: 12,
+    answer: '西站夜班车名录',
+    objects: ['硬纸车票', '蓝墨邮戳'],
+    links: [
+      { entry: '林疏', note: '暗中调取西站发车簿' }
+    ],
+    nodes: [
+      { id: 'n41', chapter: 11, role: 'plant', mount: 'beat', note: '大衣内袋抖出两张同日同次车票的第三截存根。', derived: false },
+      { id: 'n42', chapter: 23, role: 'echo', mount: 'beat', note: '售票员证实那班夜车中途多停了三分钟。', derived: false },
+      { id: 'n43', chapter: 41, role: 'partial', mount: 'outline', note: '存根背面印着半枚修表铺编号。', derived: false },
+      { id: 'n44', chapter: 56, role: 'payoff', mount: 'outline', note: '第五十六章西站对质收回。', derived: false }
+    ]
+  },
+  {
+    id: 'fs-5',
+    name: '停电夜门缝里的低语',
+    kind: '预言',
+    importance: '支线',
+    intent: '追踪中',
+    gap: 14,
+    answer: '钟楼停摆真相',
+    objects: ['煤油灯'],
+    links: [],
+    nodes: [
+      { id: 'n51', chapter: 16, role: 'plant', mount: 'beat', note: '停电夜门外有人轻声念出“第三声响前别回头”。', derived: false },
+      { id: 'n52', chapter: null, role: 'payoff', mount: 'outline', note: '待排回收：辨认出说话人正是周伯。', derived: false }
+    ]
+  },
+  {
+    id: 'fs-6',
+    name: '母亲留下的半枚铜徽',
+    kind: '铺垫与回收',
+    importance: '主线',
+    intent: '追踪中',
+    gap: 12,
+    answer: '半枚铜徽来历',
+    objects: ['半枚铜徽'],
+    links: [
+      { entry: '星瑕', note: '贴身缝在大衣内衬' }
+    ],
+    nodes: [
+      { id: 'n61', chapter: 1, role: 'plant', mount: 'beat', note: '开篇点出断口整齐的半枚暗铜徽章。', derived: false },
+      { id: 'n62', chapter: 18, role: 'echo', mount: 'beat', note: '典当行老师傅一眼认出徽背暗纹。', derived: false },
+      { id: 'n63', chapter: 31, role: 'partial', mount: 'beat', note: '沈砚带来另一半拓片，合缝严丝。', derived: false },
+      { id: 'n64', chapter: 40, role: 'payoff', mount: 'beat', note: '第 40 章合徽开启旧邮局暗匣，全线收回。', derived: false }
+    ]
+  },
+  {
+    id: 'fs-7',
+    name: '亲戚误传的归期',
+    kind: '铺垫与回收',
+    importance: '细微',
+    intent: '已放弃',
+    gap: 18,
+    answer: '',
+    objects: ['旧明信片'],
+    links: [],
+    nodes: [
+      { id: 'n71', chapter: 6, role: 'plant', mount: 'outline', note: '姑母随口称星父冬至前必归。', derived: false },
+      { id: 'n72', chapter: 15, role: 'echo', mount: 'outline', note: '改为单线追查契约后，此分支不再展开。', derived: false }
+    ]
+  }
+];
+
+let ledgerFilter = 'open';
+let expandedFsId = null;
+let selectedNodeIdByFs = {};
+let pendingDeleteTarget = null;
+
+/* 视图三：星瑕条目数据 */
+let canonOriginal = {
+  title: '星瑕',
+  tags: ['主角', '钟楼守望者', '旧账目知情者'],
+  profile: [
+    { key: 'alias', label: '别名', value: '阿瑕' },
+    { key: 'age', label: '年龄', value: '22 岁' },
+    { key: 'home', label: '常驻地', value: '南城旧邮局阁楼' },
+    { key: 'job', label: '公开身份', value: '青石街修表铺学徒' },
+    { key: 'status', label: '当前状态', value: '持半枚铜徽追查钟楼停摆案' },
+    { key: 'motive', label: '核心动机', value: '查清十年前钟楼停摆与父亲失踪真相' }
+  ],
+  bio: '身形清瘦，常穿一件袖口微磨的青灰呢大衣。左腕内侧有一寸斜向旧疤，阴雨天会隐隐发烫。惯于在听人说话时先垂眼看对方的手，极少当面拆穿谎言，却把每个细节记在随身的小纸片上。'
+};
+
+let canonDraft = JSON.parse(JSON.stringify(canonOriginal));
+
+let canonLogs = [
+  { id: 'l1', chapter: 42, target: '银币', delta: '-3 枚', tone: 'neg', text: '在旧邮局后巷买通守夜人，换得地下室钥匙半小时。' },
+  { id: 'l2', chapter: 40, target: '随身物件', delta: '+1 份', tone: 'pos', text: '以合拢的铜徽打开暗匣，取得星父早年契约副本。' },
+  { id: 'l3', chapter: 37, target: '伤势体力', delta: '语义记', tone: 'neutral', text: '淋雨在钟楼石阶枯等两小时，夜里微烧未歇。' }
+];
+
+let canonRelations = [
+  { id: 'r1', name: '沈砚', role: '旧报社记者', trust: 68, desc: '互换过匿名签字的线索，彼此信得过一半，但各自留着最关键的一页。' },
+  { id: 'r2', name: '周伯', role: '钟楼守钟人', trust: 52, desc: '看着星瑕长大的长辈，总在提到十年前冬夜时岔开话题。' },
+  { id: 'r3', name: '林疏', role: '南城警署文书', trust: 40, desc: '表面照章查案，实则在暗中比对西站夜班车名录。' }
+];
+
+let canonSecrets = [
+  { id: 's1', name: '匿名签字实为父亲左手笔迹', role: '第 19 章获知', trust: 85, desc: '只有星瑕和沈砚比对过星父旧信封上的折笔习惯。' },
+  { id: 's2', name: '铜摆锤曾被人拆下调重', role: '第 39 章获知', trust: 75, desc: '钟室吊环有新焊痕迹，说明当夜停摆绝非年久失修。' }
+];
+
+let editingElementCtx = null; // { kind: 'relation'|'secret', id: string|null, dirty: boolean, intent: 'fix'|'advance' }
+let confirmBarCallbacks = { onSave: null, onUndo: null };
+let toastTimer = null;
+
+/* ==========================================================================
+   工具函数：滑动纸块分段、毛玻璃菜单、轻反馈
+   ========================================================================== */
+function updateSegmentedThumb(container) {
+  if (!container) return;
+  const thumb = container.querySelector('.nb-segmented-thumb');
+  const active = container.querySelector('.nb-seg-btn.is-selected');
+  if (!thumb || !active) return;
+  const offset = active.offsetLeft - 3;
+  thumb.style.width = active.offsetWidth + 'px';
+  thumb.style.transform = `translateX(${offset}px)`;
+}
+
+function initAllSegmented() {
+  document.querySelectorAll('.nb-segmented').forEach(seg => {
+    updateSegmentedThumb(seg);
+    seg.querySelectorAll('.nb-seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        seg.querySelectorAll('.nb-seg-btn').forEach(b => {
+          b.classList.remove('is-selected');
+          if (b.getAttribute('role') === 'tab') b.setAttribute('aria-selected', 'false');
+        });
+        btn.classList.add('is-selected');
+        if (btn.getAttribute('role') === 'tab') btn.setAttribute('aria-selected', 'true');
+        updateSegmentedThumb(seg);
+      });
+    });
+  });
+}
+
+function notify(msg) {
+  const el = document.getElementById('statusToast');
+  el.textContent = msg;
+  el.classList.add('is-visible');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('is-visible'), 2400);
+}
+
+function closeAllMenus(except = null) {
+  document.querySelectorAll('.nb-glass-menu.is-open').forEach(menu => {
+    if (menu !== except && !menu.classList.contains('nb-glass-menu-static')) {
+      menu.classList.remove('is-open');
+      const trig = menu.previousElementSibling;
+      if (trig && trig.hasAttribute('aria-expanded')) trig.setAttribute('aria-expanded', 'false');
+    }
+  });
+}
+
+function toggleSelectMenu(trigger) {
+  const menu = trigger.nextElementSibling;
+  const isOpen = menu.classList.contains('is-open');
+  closeAllMenus(menu);
+  menu.classList.toggle('is-open', !isOpen);
+  trigger.setAttribute('aria-expanded', String(!isOpen));
+  const search = menu.querySelector('.nb-menu-search input');
+  if (!isOpen && search) {
+    search.value = '';
+    filterEntryPicker(search);
+    setTimeout(() => search.focus(), 40);
+  }
+}
+
+function pickSelectOption(item, label) {
+  const menu = item.closest('.nb-glass-menu');
+  const wrap = menu.closest('.nb-select-wrap');
+  const trig = wrap.querySelector('.nb-select-trigger');
+  const labelSpan = trig.querySelector('.select-label');
+  if (labelSpan) labelSpan.textContent = label;
+  menu.querySelectorAll('.nb-menu-item').forEach(btn => {
+    btn.classList.remove('is-highlighted');
+    const c = btn.querySelector('.nb-menu-check');
+    if (c) c.textContent = '';
+  });
+  item.classList.add('is-highlighted');
+  const check = item.querySelector('.nb-menu-check');
+  if (check) check.textContent = '✓';
+  menu.classList.remove('is-open');
+  trig.setAttribute('aria-expanded', 'false');
+}
+
+function pickEntryOption(item, name, meta) {
+  const menu = item.closest('.nb-glass-menu');
+  const wrap = menu.closest('.nb-select-wrap');
+  const trig = wrap.querySelector('.nb-select-trigger');
+  trig.querySelector('.select-label').innerHTML = `${escapeHtml(name)} <span style="color:var(--text-faint);margin-left:6px;font-size:12px">${escapeHtml(meta)}</span>`;
+  menu.querySelectorAll('.nb-menu-item').forEach(btn => {
+    btn.classList.remove('is-highlighted');
+    const c = btn.querySelector('.nb-menu-check');
+    if (c) c.textContent = '';
+  });
+  item.classList.add('is-highlighted');
+  const check = item.querySelector('.nb-menu-check');
+  if (check) check.textContent = '✓';
+  menu.classList.remove('is-open');
+  trig.setAttribute('aria-expanded', 'false');
+}
+
+function filterEntryPicker(input) {
+  const q = input.value.trim();
+  const menu = input.closest('.nb-glass-menu');
+  menu.querySelectorAll('.nb-menu-item').forEach(btn => {
+    btn.style.display = (!q || btn.textContent.includes(q)) ? 'flex' : 'none';
+  });
+}
+
+function openSuggestMenu(wrapId) {
+  const wrap = document.getElementById(wrapId);
+  const menu = wrap.querySelector('.nb-glass-menu');
+  closeAllMenus(menu);
+  menu.classList.add('is-open');
+}
+
+function filterSuggestMenu(wrapId, val) {
+  const wrap = document.getElementById(wrapId);
+  const menu = wrap.querySelector('.nb-glass-menu');
+  menu.classList.add('is-open');
+  const q = val.trim();
+  menu.querySelectorAll('.nb-menu-item').forEach(btn => {
+    btn.style.display = (!q || btn.textContent.includes(q)) ? 'flex' : 'none';
+  });
+}
+
+function pickSuggest(inputId, val) {
+  const input = document.getElementById(inputId);
+  input.value = val;
+  closeAllMenus();
+  notify(`已选用建议：${val}`);
+}
+
+function selectSpecimenItem(btn) {
+  const menu = btn.closest('.nb-glass-menu');
+  menu.querySelectorAll('.nb-menu-item').forEach(b => {
+    b.classList.remove('is-highlighted');
+    b.querySelector('.nb-menu-check').textContent = '';
+  });
+  btn.classList.add('is-highlighted');
+  btn.querySelector('.nb-menu-check').textContent = '✓';
+}
+
+function toggleSwitch(btn) {
+  const cur = btn.getAttribute('aria-checked') === 'true';
+  btn.setAttribute('aria-checked', String(!cur));
+}
+
+function stepVal(btn, delta) {
+  const box = btn.closest('.nb-stepper');
+  const valEl = box.querySelector('.nb-stepper-val');
+  const unit = box.dataset.unit || '';
+  const min = Number(box.dataset.min ?? 0);
+  const max = Number(box.dataset.max ?? 999);
+  const cur = parseInt(valEl.textContent, 10) || 0;
+  const next = Math.max(min, Math.min(max, cur + delta));
+  valEl.innerHTML = unit ? `${next}<span class="nb-stepper-unit">${unit}</span>` : String(next);
+}
+
+function syncSlider(input) {
+  const slider = input.closest('.nb-slider');
+  const min = Number(input.min || 0);
+  const max = Number(input.max || 100);
+  const val = Number(input.value);
+  const pct = ((val - min) / (max - min)) * 100;
+  slider.querySelector('.nb-slider-fill').style.width = pct + '%';
+  slider.querySelector('.nb-slider-thumb').style.left = pct + '%';
+  const readout = slider.parentElement.querySelector('.nb-slider-readout');
+  if (readout) readout.textContent = String(val);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
+/* ==========================================================================
+   顶栏视图切换 & 明暗主题切换
+   ========================================================================== */
+function switchView(viewName) {
+  document.querySelectorAll('.view-pane').forEach(p => p.classList.remove('is-active'));
+  const target = document.getElementById('view-' + viewName);
+  if (target) target.classList.add('is-active');
+
+  const seg = document.getElementById('mainViewSeg');
+  seg.querySelectorAll('.nb-seg-btn').forEach(b => {
+    const isTarget = b.dataset.view === viewName;
+    b.classList.toggle('is-selected', isTarget);
+    b.setAttribute('aria-selected', String(isTarget));
+  });
+  updateSegmentedThumb(seg);
+  // 切换后刷新可见区域内的 segmented thumb 位置
+  requestAnimationFrame(() => {
+    target.querySelectorAll('.nb-segmented').forEach(updateSegmentedThumb);
+  });
+}
+
+function setTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  const isDark = theme === 'dark';
+  document.getElementById('themeIconSun').style.display = isDark ? 'none' : 'inline';
+  document.getElementById('themeIconMoon').style.display = isDark ? 'inline' : 'none';
+  document.getElementById('themeToggleLabel').textContent = isDark ? '夜 · 纸墨夜' : '昼 · 宣纸白';
+}
+
+/* ==========================================================================
+   视图一：展示台交互逻辑（PeoplePicker / 行内正文 / 迷你组合场景 / 浮层）
+   ========================================================================== */
+function renderKitPeople() {
+  const host = document.getElementById('kitPeopleChips');
+  host.innerHTML = kitPeople.map((p, idx) => `
+    <span class="nb-chip">
+      <span>${escapeHtml(p.name)}</span>
+      ${p.note ? `<span class="nb-chip-note">· ${escapeHtml(p.note)}</span>` : ''}
+      <button class="nb-chip-remove" type="button" aria-label="移除 ${escapeHtml(p.name)}" onclick="removeKitPerson(${idx})">×</button>
+    </span>
+  `).join('');
+}
+
+function addKitPerson(name, defaultNote) {
+  const customNote = document.getElementById('kitPersonNoteInput').value.trim();
+  if (!kitPeople.some(p => p.name === name)) {
+    kitPeople.push({ name, note: customNote || defaultNote });
+    renderKitPeople();
+    notify(`已加入知情人物：${name}`);
+  }
+  document.getElementById('kitPersonNoteInput').value = '';
+  closeAllMenus();
+}
+
+function removeKitPerson(idx) {
+  const removed = kitPeople.splice(idx, 1)[0];
+  renderKitPeople();
+  if (removed) notify(`已移除 ${removed.name}`);
+}
+
+function activateInlineProse(boxId) {
+  const box = document.getElementById(boxId);
+  if (box.classList.contains('is-editing')) return;
+  const display = box.querySelector('.inline-prose-display');
+  const ta = box.querySelector('.inline-prose-textarea');
+  ta.value = display.textContent.trim();
+  display.style.display = 'none';
+  ta.style.display = 'block';
+  box.classList.add('is-editing');
+  ta.focus();
+}
+
+function commitInlineProse(boxId) {
+  const box = document.getElementById(boxId);
+  const display = box.querySelector('.inline-prose-display');
+  const ta = box.querySelector('.inline-prose-textarea');
+  const next = ta.value.trim();
+  if (next) display.textContent = next;
+  ta.style.display = 'none';
+  display.style.display = 'block';
+  box.classList.remove('is-editing');
+}
+
+let miniErrorForced = false;
+function toggleMiniValidation() {
+  miniErrorForced = !miniErrorForced;
+  const input = document.getElementById('miniName');
+  const slot = document.getElementById('miniStatusSlot');
+  if (miniErrorForced) {
+    input.classList.add('is-invalid');
+    input.setAttribute('aria-invalid', 'true');
+    slot.className = 'fixed-status-slot is-error';
+    slot.textContent = '线索名与第 11 章已有条目重名，请换一个区分名。';
+  } else {
+    input.classList.remove('is-invalid');
+    input.removeAttribute('aria-invalid');
+    slot.className = 'fixed-status-slot';
+    slot.textContent = '';
+  }
+}
+
+function validateMiniScene() {
+  miniErrorForced = false;
+  const input = document.getElementById('miniName');
+  const slot = document.getElementById('miniStatusSlot');
+  const btn = document.getElementById('miniSaveBtn');
+  if (!input.value.trim()) {
+    input.classList.add('is-invalid');
+    slot.className = 'fixed-status-slot is-error';
+    slot.textContent = '请先填写线索名再记入草稿。';
+    btn.disabled = true;
+  } else {
+    input.classList.remove('is-invalid');
+    slot.className = 'fixed-status-slot';
+    slot.textContent = '';
+    btn.disabled = false;
+  }
+}
+
+function resetMiniScene() {
+  document.getElementById('miniName').value = '旧邮戳上的错印年份';
+  validateMiniScene();
+  notify('已还原样板字段');
+}
+
+function saveMiniScene() {
+  const slot = document.getElementById('miniStatusSlot');
+  slot.className = 'fixed-status-slot is-ok';
+  slot.textContent = '已记入第 42 章线索草稿。';
+  notify('线索草稿已保存');
+}
+
+/* ==========================================================================
+   视图二：伏笔账本 & 阅读即编辑双栏纸带
+   ========================================================================== */
+function computeFsMeta(fs) {
+  const mentioned = fs.nodes.filter(n => n.chapter !== null && n.chapter <= CURRENT_CHAPTER).sort((a, b) => a.chapter - b.chapter);
+  const lastNode = mentioned[mentioned.length - 1];
+  const lastCh = lastNode ? lastNode.chapter : null;
+  const since = lastCh !== null ? Math.max(0, CURRENT_CHAPTER - lastCh) : 0;
+  const isPayoffDone = fs.nodes.some(n => n.role === 'payoff' && n.chapter !== null && n.chapter <= CURRENT_CHAPTER);
+  const hasUnscheduledPayoff = fs.nodes.some(n => n.role === 'payoff' && n.chapter === null);
+  const isDropped = fs.intent === '已放弃';
+  const isOpen = !isDropped && !isPayoffDone;
+  const isStale = isOpen && since >= fs.gap;
+
+  let stage = '追踪中';
+  let stageClass = '';
+  if (isDropped) { stage = '已放弃'; stageClass = 'is-muted'; }
+  else if (isPayoffDone) { stage = '已回收'; stageClass = 'is-done'; }
+  else if (isStale) { stage = '久未提起'; stageClass = 'is-warn'; }
+
+  const nextScheduled = fs.nodes.find(n => n.chapter !== null && n.chapter > CURRENT_CHAPTER);
+  let nextLabel = '待排后续';
+  if (isDropped) nextLabel = '不再推进';
+  else if (isPayoffDone) nextLabel = `第 ${lastCh} 章已收回`;
+  else if (hasUnscheduledPayoff) nextLabel = '待排回收';
+  else if (nextScheduled) nextLabel = `拟第 ${nextScheduled.chapter} 章${ROLE_LABELS[nextScheduled.role]}`;
+
+  return { lastCh, since, isOpen, isStale, hasUnscheduledPayoff, isDropped, isPayoffDone, stage, stageClass, nextLabel };
+}
+
+function updateLedgerCounts() {
+  const counts = { open: 0, stale: 0, unscheduled: 0, dropped: 0, all: foreshadows.length };
+  foreshadows.forEach(fs => {
+    const m = computeFsMeta(fs);
+    if (m.isOpen) counts.open++;
+    if (m.isStale) counts.stale++;
+    if (m.hasUnscheduledPayoff && !m.isDropped) counts.unscheduled++;
+    if (m.isDropped) counts.dropped++;
+  });
+  Object.entries(counts).forEach(([k, v]) => {
+    const el = document.querySelector(`[data-count="${k}"]`);
+    if (el) el.textContent = String(v);
+  });
+  updateSegmentedThumb(document.getElementById('ledgerFilterSeg'));
+}
+
+function renderLedger() {
+  updateLedgerCounts();
+  const q = (document.getElementById('ledgerSearch')?.value || '').trim();
+  const list = document.getElementById('ledgerList');
+
+  const filtered = foreshadows.filter(fs => {
+    const m = computeFsMeta(fs);
+    if (ledgerFilter === 'open' && !m.isOpen) return false;
+    if (ledgerFilter === 'stale' && !m.isStale) return false;
+    if (ledgerFilter === 'unscheduled' && !(m.hasUnscheduledPayoff && !m.isDropped)) return false;
+    if (ledgerFilter === 'dropped' && !m.isDropped) return false;
+    if (q) {
+      const hay = [fs.name, fs.kind, fs.answer, ...fs.objects, ...fs.links.map(l => l.entry)].join(' ');
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    list.innerHTML = `
+      <div style="padding:48px 16px;text-align:center;color:var(--text-muted)">
+        <p style="margin:0 0 12px">当前筛选下没有匹配的伏笔。</p>
+        <button class="nb-btn nb-btn-secondary nb-btn-sm" type="button" onclick="clearLedgerFilters()">清除筛选</button>
+      </div>
+    `;
+    return;
+  }
+
+  list.innerHTML = filtered.map(fs => {
+    const m = computeFsMeta(fs);
+    const isExp = expandedFsId === fs.id;
+    const impClass = fs.importance === '主线' ? 'main' : (fs.importance === '支线' ? 'sub' : 'minor');
+    const selectedNodeId = selectedNodeIdByFs[fs.id] || (fs.nodes[0] && fs.nodes[0].id);
+    const activeNode = fs.nodes.find(n => n.id === selectedNodeId) || fs.nodes[0];
+
+    const nodesHtml = fs.nodes.map(n => {
+      const tipText = `${n.chapter !== null ? '第 ' + n.chapter + ' 章' : '未排章'} · ${ROLE_LABELS[n.role]}`;
+      return `
+        <button class="node-btn" type="button" data-role="${n.role}" data-unscheduled="${n.chapter === null}"
+                aria-label="${escapeHtml(tipText)}"
+                onclick="event.stopPropagation();openFsNode('${fs.id}','${n.id}')">
+          <span class="node-glyph"></span>
+          <span class="node-tip">${escapeHtml(tipText)}</span>
+        </button>
+      `;
+    }).join('');
+
+    const objLine = [...fs.objects, ...fs.links.map(l => l.entry)].slice(0, 3).join(' · ') || fs.kind;
+
+    return `
+      <article class="ledger-item ${isExp ? 'is-expanded' : ''}" data-fs-id="${fs.id}">
+        <div class="ledger-row" onclick="toggleExpandFs('${fs.id}')" role="button" tabindex="0" aria-expanded="${isExp}"
+             onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleExpandFs('${fs.id}')}">
+          <div class="ledger-title-block">
+            <div class="ledger-title-line">
+              <span class="ledger-name">${escapeHtml(fs.name)}</span>
+              <span class="importance-mark"><span class="imp-dot ${impClass}"></span>${escapeHtml(fs.importance)}</span>
+            </div>
+            <div class="ledger-meta-line">
+              <span>${escapeHtml(fs.kind)}</span>
+              <span>·</span>
+              <span>${escapeHtml(objLine)}</span>
+            </div>
+          </div>
+
+          <div class="stage-text ${m.stageClass}">${escapeHtml(m.stage)}</div>
+
+          <div class="mention-col">
+            <div>${m.lastCh !== null ? `第 ${m.lastCh} 章（${m.since} 章前）` : '尚未入章'}</div>
+            <div class="mention-next">${escapeHtml(m.nextLabel)}</div>
+          </div>
+
+          <div class="node-band">
+            <div class="node-track">${nodesHtml}</div>
+          </div>
+
+          <span class="row-chevron" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </span>
+        </div>
+
+        <div class="inline-expand-shell">
+          <div class="inline-expand-inner">
+            ${isExp ? buildInlineFsEditor(fs, activeNode) : ''}
+          </div>
+        </div>
+      </article>
+    `;
+  }).join('');
+
+  requestAnimationFrame(() => {
+    list.querySelectorAll('.nb-segmented').forEach(seg => {
+      updateSegmentedThumb(seg);
+      seg.querySelectorAll('.nb-seg-btn').forEach(btn => {
+        btn.onclick = () => {
+          seg.querySelectorAll('.nb-seg-btn').forEach(b => b.classList.remove('is-selected'));
+          btn.classList.add('is-selected');
+          updateSegmentedThumb(seg);
+        };
+      });
+    });
+  });
+}
+
+function buildInlineFsEditor(fs, activeNode) {
+  const objectsChips = fs.objects.map((obj, i) => `
+    <span class="nb-chip">
+      <span>${escapeHtml(obj)}</span>
+      <button class="nb-chip-remove" type="button" aria-label="移除 ${escapeHtml(obj)}" onclick="removeFsObject('${fs.id}', ${i})">×</button>
+    </span>
+  `).join('');
+
+  const linksHtml = fs.links.map((lk, i) => `
+    <div class="link-row-item">
+      <input class="nb-input" style="height:30px;font-size:12.5px" value="${escapeHtml(lk.entry)}" data-link-entry="${i}" aria-label="关联条目" />
+      <input class="nb-input" style="height:30px;font-size:12.5px" value="${escapeHtml(lk.note)}" data-link-note="${i}" placeholder="简短备注" aria-label="关联备注" />
+      <button class="nb-chip-remove" type="button" aria-label="删除关联" onclick="removeFsLink('${fs.id}', ${i})">×</button>
+    </div>
+  `).join('');
+
+  const railHtml = fs.nodes.map(n => `
+    <button class="node-rail-item ${activeNode && activeNode.id === n.id ? 'is-selected' : ''}" type="button"
+            onclick="selectFsNode('${fs.id}','${n.id}')">
+      <span>${n.chapter !== null ? '第 ' + n.chapter + ' 章' : '未排章'}</span>
+      <span style="color:var(--text-faint)">·</span>
+      <span>${ROLE_LABELS[n.role]}</span>
+    </button>
+  `).join('');
+
+  const isDerived = activeNode && activeNode.derived;
+
+  return `
+    <div class="inline-editor-paper" id="editor-${fs.id}">
+      <div class="inline-editor-cols">
+        <!-- 左栏：伏笔属性表单 -->
+        <div>
+          <div class="editor-subhead">
+            <h3>伏笔属性</h3>
+          </div>
+          <div class="compact-form">
+            <div class="compact-field">
+              <label class="compact-label">伏笔名</label>
+              <input class="nb-input" data-f="name" value="${escapeHtml(fs.name)}" />
+            </div>
+
+            <div class="compact-field">
+              <label class="compact-label">种类</label>
+              <div class="nb-select-wrap" data-f-select="kind">
+                <button class="nb-select-trigger" type="button" aria-expanded="false" onclick="toggleSelectMenu(this)">
+                  <span class="select-label">${escapeHtml(fs.kind)}</span>
+                  <svg class="nb-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="nb-glass-menu" role="listbox">
+                  ${['铺垫与回收','悬疑谜团','预言','意象母题'].map(k => `
+                    <button class="nb-menu-item ${fs.kind===k?'is-highlighted':''}" type="button" onclick="pickSelectOption(this,'${k}')"><span class="nb-menu-check">${fs.kind===k?'✓':''}</span><span>${k}</span></button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <div class="compact-field">
+              <label class="compact-label">重要程度</label>
+              <div class="nb-segmented" data-f-seg="importance" style="width:100%">
+                <span class="nb-segmented-thumb"></span>
+                ${['主线','支线','细微'].map(v => `<button class="nb-seg-btn ${fs.importance===v?'is-selected':''}" type="button" data-val="${v}">${v}</button>`).join('')}
+              </div>
+            </div>
+
+            <div class="compact-field">
+              <label class="compact-label">追踪意图</label>
+              <div class="nb-segmented" data-f-seg="intent" style="width:100%">
+                <span class="nb-segmented-thumb"></span>
+                ${['追踪中','已放弃'].map(v => `<button class="nb-seg-btn ${fs.intent===v?'is-selected':''}" type="button" data-val="${v}">${v}</button>`).join('')}
+              </div>
+            </div>
+
+            <div class="compact-field">
+              <label class="compact-label">参考间隔</label>
+              <div class="nb-stepper" data-f-gap data-min="1" data-max="60" data-unit="章">
+                <button class="nb-stepper-btn" type="button" onclick="stepVal(this,-1)">−</button>
+                <span class="nb-stepper-val">${fs.gap}<span class="nb-stepper-unit">章</span></span>
+                <button class="nb-stepper-btn" type="button" onclick="stepVal(this,1)">+</button>
+              </div>
+            </div>
+
+            <div class="compact-field">
+              <label class="compact-label">答案知识点</label>
+              <div class="nb-select-wrap" data-f-select="answer">
+                <button class="nb-select-trigger" type="button" aria-expanded="false" onclick="toggleSelectMenu(this)">
+                  <span class="select-label">${escapeHtml(fs.answer || '暂未指定答案条目')}</span>
+                  <svg class="nb-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="nb-glass-menu" role="listbox">
+                  <div class="nb-menu-search"><input type="text" placeholder="搜《星瑕》条目…" oninput="filterEntryPicker(this)" /></div>
+                  ${ALL_ENTRIES.map(e => `
+                    <button class="nb-menu-item ${fs.answer===e.name?'is-highlighted':''}" type="button" onclick="pickSelectOption(this,'${e.name}')"><span class="nb-menu-check">${fs.answer===e.name?'✓':''}</span><span>${e.name}</span><span class="nb-menu-meta">${e.type}</span></button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <div class="compact-field">
+              <label class="compact-label">敏感物件</label>
+              <div>
+                <div class="nb-chip-list" style="margin-bottom:6px">${objectsChips}</div>
+                <div style="display:flex;gap:6px">
+                  <input class="nb-input" style="height:28px;font-size:12.5px;max-width:190px" id="addObjInput-${fs.id}" placeholder="输入物件名回车添加"
+                         onkeydown="if(event.key==='Enter'){event.preventDefault();addFsObject('${fs.id}')}" />
+                  <button class="nb-btn nb-btn-secondary nb-btn-sm" type="button" onclick="addFsObject('${fs.id}')">加上</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="compact-field">
+              <label class="compact-label">关联设定</label>
+              <div class="link-rows">
+                ${linksHtml}
+                <div><button class="nb-btn nb-btn-text nb-btn-sm" type="button" style="padding-left:4px" onclick="addFsLink('${fs.id}')">+ 添一条关联设定</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="inset-vline" aria-hidden="true"></div>
+
+        <!-- 右栏：节点短轨与增改表单 -->
+        <div>
+          <div class="editor-subhead">
+            <h3>节点排布（共 ${fs.nodes.length} 处）</h3>
+            <button class="nb-btn nb-btn-text nb-btn-sm" type="button" onclick="addNewFsNode('${fs.id}')">+ 记一个节点</button>
+          </div>
+
+          <div class="node-pills-rail">${railHtml}</div>
+
+          ${isDerived ? `
+            <div class="derived-notice">
+              <span>此节点派生自 ${escapeHtml(activeNode.sourceBeat)}，正文改动会同步更新。</span>
+              <button class="nb-btn nb-btn-text nb-btn-sm" type="button" onclick="notify('已定位至原故事拍：${escapeHtml(activeNode.sourceBeat)}')">跳至原节拍</button>
+            </div>
+          ` : ''}
+
+          ${activeNode ? `
+          <div class="compact-form" data-node-id="${activeNode.id}">
+            <div class="compact-field">
+              <label class="compact-label">挂载目标</label>
+              <div class="nb-segmented" data-n-seg="mount" style="width:100%;${isDerived?'opacity:0.5;pointer-events:none':''}">
+                <span class="nb-segmented-thumb"></span>
+                <button class="nb-seg-btn ${activeNode.mount==='beat'?'is-selected':''}" type="button" data-val="beat">已有故事拍</button>
+                <button class="nb-seg-btn ${activeNode.mount==='outline'?'is-selected':''}" type="button" data-val="outline">选章新建细纲</button>
+              </div>
+            </div>
+
+            <div class="compact-field">
+              <label class="compact-label">所在章节</label>
+              <div style="display:flex;align-items:center;gap:10px">
+                <input class="nb-input tabular" data-n="chapter" style="max-width:110px" type="number" min="1" max="120"
+                       value="${activeNode.chapter !== null ? activeNode.chapter : ''}" placeholder="未排章" ${isDerived ? 'disabled' : ''} />
+                <span class="field-inline-reason">留空即记为「未排章」</span>
+              </div>
+            </div>
+
+            <div class="compact-field">
+              <label class="compact-label">节点角色</label>
+              <div class="nb-select-wrap" data-n-select="role">
+                <button class="nb-select-trigger" type="button" aria-expanded="false" ${isDerived ? 'disabled' : ''} onclick="toggleSelectMenu(this)">
+                  <span class="select-label">${ROLE_LABELS[activeNode.role]}</span>
+                  <svg class="nb-select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="nb-glass-menu" role="listbox">
+                  ${Object.entries(ROLE_LABELS).map(([k, lbl]) => `
+                    <button class="nb-menu-item ${activeNode.role===k?'is-highlighted':''}" type="button" onclick="pickSelectOption(this,'${lbl}')"><span class="nb-menu-check">${activeNode.role===k?'✓':''}</span><span>${lbl}</span></button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <div class="compact-field">
+              <label class="compact-label">节点备注</label>
+              <textarea class="nb-textarea" data-n="note" rows="3" ${isDerived ? 'disabled' : ''}>${escapeHtml(activeNode.note)}</textarea>
+            </div>
+          </div>
+          ` : ''}
+        </div>
+      </div>
+
+      <div class="inline-editor-footer">
+        <button class="nb-btn nb-btn-text-danger nb-btn-sm" type="button" onclick="openAlertDialog('fs', '${fs.id}')">删除伏笔</button>
+        <div class="footer-actions-right">
+          <button class="nb-btn nb-btn-secondary nb-btn-sm" type="button" onclick="toggleExpandFs('${fs.id}')">收起</button>
+          <button class="nb-btn nb-btn-primary nb-btn-sm" type="button" onclick="saveInlineFs('${fs.id}')">保存改动</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function toggleExpandFs(fsId) {
+  expandedFsId = (expandedFsId === fsId) ? null : fsId;
+  renderLedger();
+}
+
+function openFsNode(fsId, nodeId) {
+  expandedFsId = fsId;
+  selectedNodeIdByFs[fsId] = nodeId;
+  renderLedger();
+}
+
+function selectFsNode(fsId, nodeId) {
+  selectedNodeIdByFs[fsId] = nodeId;
+  renderLedger();
+}
+
+function addFsObject(fsId) {
+  const input = document.getElementById('addObjInput-' + fsId);
+  const val = input.value.trim();
+  if (!val) return;
+  const fs = foreshadows.find(f => f.id === fsId);
+  if (fs && !fs.objects.includes(val)) {
+    fs.objects.push(val);
+    renderLedger();
+    notify(`已添敏感物件：${val}`);
+  }
+}
+
+function removeFsObject(fsId, idx) {
+  const fs = foreshadows.find(f => f.id === fsId);
+  if (!fs) return;
+  fs.objects.splice(idx, 1);
+  renderLedger();
+}
+
+function addFsLink(fsId) {
+  const fs = foreshadows.find(f => f.id === fsId);
+  if (!fs) return;
+  fs.links.push({ entry: '星瑕', note: '' });
+  renderLedger();
+}
+
+function removeFsLink(fsId, idx) {
+  const fs = foreshadows.find(f => f.id === fsId);
+  if (!fs) return;
+  fs.links.splice(idx, 1);
+  renderLedger();
+}
+
+function addNewFsNode(fsId) {
+  const fs = foreshadows.find(f => f.id === fsId);
+  if (!fs) return;
+  const nid = 'n-' + Date.now();
+  fs.nodes.push({ id: nid, chapter: CURRENT_CHAPTER, role: 'echo', mount: 'outline', note: '', derived: false });
+  selectedNodeIdByFs[fsId] = nid;
+  renderLedger();
+  notify('已新增第 42 章呼应节点');
+}
+
+function saveInlineFs(fsId) {
+  const fs = foreshadows.find(f => f.id === fsId);
+  const root = document.getElementById('editor-' + fsId);
+  if (!fs || !root) return;
+
+  const newName = root.querySelector('[data-f="name"]').value.trim();
+  if (newName) fs.name = newName;
+  fs.kind = root.querySelector('[data-f-select="kind"] .select-label').textContent.trim();
+  fs.importance = root.querySelector('[data-f-seg="importance"] .is-selected').dataset.val;
+  fs.intent = root.querySelector('[data-f-seg="intent"] .is-selected').dataset.val;
+  fs.gap = parseInt(root.querySelector('[data-f-gap] .nb-stepper-val').textContent, 10) || 12;
+  const ans = root.querySelector('[data-f-select="answer"] .select-label').textContent.trim();
+  fs.answer = ans === '暂未指定答案条目' ? '' : ans;
+
+  root.querySelectorAll('[data-link-entry]').forEach(el => {
+    const idx = Number(el.dataset.linkEntry);
+    if (fs.links[idx]) fs.links[idx].entry = el.value.trim();
+  });
+  root.querySelectorAll('[data-link-note]').forEach(el => {
+    const idx = Number(el.dataset.linkNote);
+    if (fs.links[idx]) fs.links[idx].note = el.value.trim();
+  });
+
+  const nodeForm = root.querySelector('[data-node-id]');
+  if (nodeForm) {
+    const node = fs.nodes.find(n => n.id === nodeForm.dataset.nodeId);
+    if (node && !node.derived) {
+      const chRaw = nodeForm.querySelector('[data-n="chapter"]').value.trim();
+      node.chapter = chRaw === '' ? null : Math.max(1, Math.min(120, parseInt(chRaw, 10)));
+      const roleLabel = nodeForm.querySelector('[data-n-select="role"] .select-label').textContent.trim();
+      const roleKey = Object.keys(ROLE_LABELS).find(k => ROLE_LABELS[k] === roleLabel) || 'echo';
+      node.role = roleKey;
+      node.mount = nodeForm.querySelector('[data-n-seg="mount"] .is-selected').dataset.val;
+      node.note = nodeForm.querySelector('[data-n="note"]').value.trim();
+    }
+  }
+
+  renderLedger();
+  notify(`已保存「${fs.name}」的修改`);
+}
+
+function clearLedgerFilters() {
+  ledgerFilter = 'all';
+  document.getElementById('ledgerSearch').value = '';
+  const seg = document.getElementById('ledgerFilterSeg');
+  seg.querySelectorAll('.nb-seg-btn').forEach(b => b.classList.toggle('is-selected', b.dataset.filter === 'all'));
+  updateSegmentedThumb(seg);
+  renderLedger();
+}
+
+/* 新建伏笔 FloatingWindow */
+function openNewForeshadowModal() {
+  document.getElementById('nfName').value = '';
+  document.getElementById('nfObject').value = '';
+  document.getElementById('nfNote').value = '';
+  document.getElementById('newFsStatus').textContent = '';
+  const win = document.getElementById('newForeshadowWin');
+  win.classList.add('is-open');
+  requestAnimationFrame(() => {
+    win.querySelectorAll('.nb-segmented').forEach(updateSegmentedThumb);
+    document.getElementById('nfName').focus();
+  });
+}
+
+function markNewFsDirty() {
+  document.getElementById('newFsStatus').textContent = '';
+}
+
+function createNewForeshadow() {
+  const name = document.getElementById('nfName').value.trim();
+  const status = document.getElementById('newFsStatus');
+  if (!name) {
+    status.className = 'dialog-status-line is-warn';
+    status.textContent = '请先填写伏笔名再创建。';
+    document.getElementById('nfName').focus();
+    return;
+  }
+  const kind = document.querySelector('#nfKindBtn .select-label').textContent.trim();
+  const importance = document.querySelector('#nfImpSeg .is-selected').dataset.val;
+  const gap = parseInt(document.querySelector('#nfGapStepper .nb-stepper-val').textContent, 10) || 12;
+  const objs = document.getElementById('nfObject').value.split(/[、,，]/).map(s => s.trim()).filter(Boolean);
+  const ch = parseInt(document.querySelector('#nfChapterStepper .nb-stepper-val').textContent, 10) || CURRENT_CHAPTER;
+  const roleLabel = document.querySelector('#nfRoleBtn .select-label').textContent.trim();
+  const roleKey = Object.keys(ROLE_LABELS).find(k => ROLE_LABELS[k] === roleLabel) || 'plant';
+  const note = document.getElementById('nfNote').value.trim() || `第 ${ch} 章初设。`;
+
+  const id = 'fs-' + Date.now();
+  foreshadows.unshift({
+    id, name, kind, importance, intent: '追踪中', gap, answer: '',
+    objects: objs, links: [],
+    nodes: [{ id: 'n-' + Date.now(), chapter: ch, role: roleKey, mount: 'beat', note, derived: false }]
+  });
+  expandedFsId = id;
+  closeFloatingWindow('newForeshadowWin');
+  renderLedger();
+  notify(`已新建伏笔「${name}」`);
+}
+
+/* ==========================================================================
+   视图三：剧情设定条目页（原地编辑 + ConfirmBar + RecordForm + ElementDialog）
+   ========================================================================== */
+function countCanonDirty() {
+  let n = 0;
+  if (canonDraft.title !== canonOriginal.title) n++;
+  if (canonDraft.bio !== canonOriginal.bio) n++;
+  canonDraft.profile.forEach((p, i) => {
+    if (p.value !== canonOriginal.profile[i].value) n++;
+  });
+  return n;
+}
+
+function syncCanonConfirmBar() {
+  const dirtyCount = countCanonDirty();
+  if (dirtyCount > 0) {
+    showConfirmBar(
+      `星瑕条目 · 已改动 ${dirtyCount} 处设定`,
+      () => {
+        canonOriginal = JSON.parse(JSON.stringify(canonDraft));
+        hideConfirmBar();
+        renderCanon();
+        notify(`已保存 ${dirtyCount} 处人物设定`);
+      },
+      () => {
+        canonDraft = JSON.parse(JSON.stringify(canonOriginal));
+        hideConfirmBar();
+        renderCanon();
+        notify('已撤销未保存修改');
+      }
+    );
+  } else {
+    hideConfirmBar();
+  }
+}
+
+function renderCanon() {
+  document.getElementById('canonTitleDisplay').textContent = canonDraft.title;
+  document.getElementById('canonTitleInput').value = canonDraft.title;
+
+  // 标签条
+  const tagsEl = document.getElementById('canonTagsList');
+  tagsEl.innerHTML = canonDraft.tags.map((t, i) => `
+    <span class="nb-chip">
+      <span>${escapeHtml(t)}</span>
+      <button class="nb-chip-remove" type="button" aria-label="移除标签 ${escapeHtml(t)}" onclick="removeCanonTag(${i})">×</button>
+    </span>
+  `).join('') + `
+    <button class="nb-btn nb-btn-ghost nb-btn-sm" id="addCanonTagBtn" type="button" style="height:26px;font-size:12.5px" onclick="promptCanonTag()">+ 添标签</button>
+    <input class="nb-input" id="addCanonTagInput" style="display:none;width:130px;height:26px;font-size:12.5px;padding:0 8px" placeholder="回车添标签"
+           onblur="commitCanonTag()" onkeydown="if(event.key==='Enter')this.blur();if(event.key==='Escape'){this.value='';this.blur()}" />
+  `;
+
+  // 基础档案无框双列
+  const grid = document.getElementById('canonProfileGrid');
+  grid.innerHTML = canonDraft.profile.map((item, idx) => {
+    const isDirty = item.value !== canonOriginal.profile[idx].value;
+    return `
+      <div class="profile-item">
+        <span class="profile-key">${escapeHtml(item.label)}</span>
+        <div class="frameless-field ${isDirty ? 'is-dirty' : ''}" id="pf-${idx}" onclick="editProfileField(${idx})">
+          <span class="pf-text">${escapeHtml(item.value)}</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  // 小传段落
+  document.getElementById('canonBioDisplay').textContent = canonDraft.bio;
+
+  // 流水记录
+  const logList = document.getElementById('canonLogList');
+  logList.innerHTML = canonLogs.map(row => `
+    <div class="log-row">
+      <span class="log-ch">第 ${row.chapter} 章</span>
+      <span class="log-delta ${row.tone}">${escapeHtml(row.target)} ${escapeHtml(row.delta)}</span>
+      <span class="log-text">${escapeHtml(row.text)}</span>
+      <button class="nb-btn nb-btn-ghost nb-btn-sm" type="button" style="height:24px;font-size:12px;color:var(--text-faint)" onclick="removeLog('${row.id}')">撤回</button>
+    </div>
+  `).join('');
+
+  // 人物关系
+  document.getElementById('canonRelationsList').innerHTML = canonRelations.map(r => `
+    <div class="relation-row" onclick="openElementDialog('${r.id}','relation')" role="button" tabindex="0">
+      <div>
+        <div><span class="relation-title">${escapeHtml(r.name)}</span><span class="relation-role">${escapeHtml(r.role)} · 信任 ${r.trust}</span></div>
+        <div class="relation-desc">${escapeHtml(r.desc)}</div>
+      </div>
+      <span class="relation-edit-hint">编辑</span>
+    </div>
+  `).join('');
+
+  // 知情秘密
+  document.getElementById('canonSecretsList').innerHTML = canonSecrets.map(s => `
+    <div class="relation-row" onclick="openElementDialog('${s.id}','secret')" role="button" tabindex="0">
+      <div>
+        <div><span class="relation-title">${escapeHtml(s.name)}</span><span class="relation-role">${escapeHtml(s.role)}</span></div>
+        <div class="relation-desc">${escapeHtml(s.desc)}</div>
+      </div>
+      <span class="relation-edit-hint">编辑</span>
+    </div>
+  `).join('');
+}
+
+function startCanonTitleEdit() {
+  document.getElementById('canonTitleDisplay').style.display = 'none';
+  const input = document.getElementById('canonTitleInput');
+  input.style.display = 'inline-block';
+  input.focus();
+  input.select();
+}
+
+function finishCanonTitleEdit() {
+  const input = document.getElementById('canonTitleInput');
+  const val = input.value.trim();
+  if (val) canonDraft.title = val;
+  input.style.display = 'none';
+  const disp = document.getElementById('canonTitleDisplay');
+  disp.textContent = canonDraft.title;
+  disp.style.display = 'inline-block';
+  syncCanonConfirmBar();
+}
+
+function promptCanonTag() {
+  document.getElementById('addCanonTagBtn').style.display = 'none';
+  const input = document.getElementById('addCanonTagInput');
+  input.style.display = 'inline-block';
+  input.focus();
+}
+
+function commitCanonTag() {
+  const input = document.getElementById('addCanonTagInput');
+  const val = input.value.trim();
+  if (val && !canonDraft.tags.includes(val)) {
+    canonDraft.tags.push(val);
+    canonOriginal.tags.push(val);
+    notify(`已添标签：${val}`);
+  }
+  renderCanon();
+}
+
+function removeCanonTag(idx) {
+  const removed = canonDraft.tags.splice(idx, 1)[0];
+  canonOriginal.tags.splice(idx, 1);
+  renderCanon();
+  if (removed) notify(`已移除标签：${removed}`);
+}
+
+function editProfileField(idx) {
+  const box = document.getElementById('pf-' + idx);
+  if (!box || box.classList.contains('is-editing')) return;
+  box.classList.add('is-editing');
+  const cur = canonDraft.profile[idx].value;
+  box.innerHTML = `<input class="frameless-inline-input" value="${escapeHtml(cur)}" />`;
+  const input = box.querySelector('input');
+  input.focus();
+  input.setSelectionRange(cur.length, cur.length);
+  const finish = () => {
+    const val = input.value.trim();
+    if (val) canonDraft.profile[idx].value = val;
+    renderCanon();
+    syncCanonConfirmBar();
+  };
+  input.addEventListener('blur', finish);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') input.blur();
+    if (e.key === 'Escape') {
+      input.value = cur;
+      input.blur();
+    }
+  });
+}
+
+function activateCanonBio() {
+  const box = document.getElementById('canonBioBox');
+  if (box.classList.contains('is-editing')) return;
+  const disp = document.getElementById('canonBioDisplay');
+  const ta = document.getElementById('canonBioInput');
+  ta.value = canonDraft.bio;
+  disp.style.display = 'none';
+  ta.style.display = 'block';
+  box.classList.add('is-editing');
+  ta.focus();
+}
+
+function commitCanonBio() {
+  const box = document.getElementById('canonBioBox');
+  const disp = document.getElementById('canonBioDisplay');
+  const ta = document.getElementById('canonBioInput');
+  const val = ta.value.trim();
+  if (val) canonDraft.bio = val;
+  ta.style.display = 'none';
+  disp.textContent = canonDraft.bio;
+  disp.style.display = 'block';
+  box.classList.remove('is-editing');
+  syncCanonConfirmBar();
+}
+
+function submitRecord() {
+  const mode = document.querySelector('#recordModeSeg .is-selected').dataset.mode;
+  if (mode === 'exact') {
+    const target = document.querySelector('#recordTargetBtn .select-label').textContent.trim();
+    const delta = document.getElementById('recordDeltaInput').value.trim() || '变动';
+    const note = document.getElementById('recordExactNote').value.trim();
+    if (!note) {
+      notify('请填写发生了什么');
+      document.getElementById('recordExactNote').focus();
+      return;
+    }
+    const tone = delta.startsWith('+') ? 'pos' : (delta.startsWith('-') ? 'neg' : 'neutral');
+    canonLogs.unshift({ id: 'l-' + Date.now(), chapter: CURRENT_CHAPTER, target, delta, tone, text: note });
+    document.getElementById('recordExactNote').value = '';
+  } else {
+    const note = document.getElementById('recordSemanticNote').value.trim();
+    if (!note) {
+      notify('请用一句话记下此刻变化');
+      document.getElementById('recordSemanticNote').focus();
+      return;
+    }
+    canonLogs.unshift({ id: 'l-' + Date.now(), chapter: CURRENT_CHAPTER, target: '状态变化', delta: '语义记', tone: 'neutral', text: note });
+    document.getElementById('recordSemanticNote').value = '';
+  }
+  renderCanon();
+  notify('已记入第 42 章流水');
+}
+
+function removeLog(id) {
+  canonLogs = canonLogs.filter(l => l.id !== id);
+  renderCanon();
+  notify('已撤回该条流水');
+}
+
+/* ElementDialog（FloatingWindow） */
+function openElementDialog(id, kind) {
+  const list = kind === 'relation' ? canonRelations : canonSecrets;
+  const item = id ? list.find(x => x.id === id) : null;
+  editingElementCtx = { kind, id, dirty: false, intent: 'fix' };
+
+  document.getElementById('elDialogTitle').textContent = item
+    ? (kind === 'relation' ? `编辑关系 · ${item.name}` : '编辑知情秘密')
+    : (kind === 'relation' ? '添加人物关系' : '添加知情秘密');
+  document.getElementById('elName').value = item ? item.name : '';
+  document.getElementById('elRole').value = item ? item.role : '';
+  document.getElementById('elDesc').value = item ? item.desc : '';
+  document.getElementById('elTrustRow').style.display = kind === 'relation' ? 'grid' : 'none';
+  const trustVal = item ? item.trust : 50;
+  const range = document.getElementById('elTrustRange');
+  range.value = trustVal;
+  syncSlider(range);
+
+  document.getElementById('elDeleteBtn').style.display = item ? 'inline-flex' : 'none';
+  document.getElementById('elDialogStatus').textContent = '';
+  document.getElementById('elDialogStatus').className = 'dialog-status-line';
+
+  // 重置修改意图分段
+  const intentSeg = document.getElementById('elIntentSeg');
+  intentSeg.querySelectorAll('.nb-seg-btn').forEach(b => b.classList.toggle('is-selected', b.dataset.intent === 'fix'));
+  updateIntentHint('fix');
+
+  const win = document.getElementById('elementDialogWin');
+  win.classList.add('is-open');
+  requestAnimationFrame(() => {
+    updateSegmentedThumb(intentSeg);
+    document.getElementById('elName').focus();
+  });
+}
+
+function updateIntentHint(intent) {
+  const hint = document.getElementById('elIntentHint');
+  if (editingElementCtx) editingElementCtx.intent = intent;
+  hint.textContent = intent === 'fix'
+    ? '创作修正：直接修订既有设定，不额外写入章节演进记录。'
+    : `故事推进：按第 ${CURRENT_CHAPTER} 章剧情演变写入，保留前文旧态可回溯。`;
+}
+
+function markElementDirty() {
+  if (!editingElementCtx) return;
+  editingElementCtx.dirty = true;
+  const st = document.getElementById('elDialogStatus');
+  st.className = 'dialog-status-line';
+  st.textContent = '有未保存的改动';
+}
+
+function requestCloseElementDialog() {
+  if (editingElementCtx && editingElementCtx.dirty) {
+    const st = document.getElementById('elDialogStatus');
+    if (st.dataset.armed === '1') {
+      st.dataset.armed = '0';
+      closeFloatingWindow('elementDialogWin');
+      return;
+    }
+    st.dataset.armed = '1';
+    st.className = 'dialog-status-line is-warn';
+    st.textContent = '尚未保存改动，再点一次取消即放弃。';
+    return;
+  }
+  closeFloatingWindow('elementDialogWin');
+}
+
+function saveElementDialog() {
+  if (!editingElementCtx) return;
+  const name = document.getElementById('elName').value.trim();
+  const role = document.getElementById('elRole').value.trim();
+  const desc = document.getElementById('elDesc').value.trim();
+  const trust = Number(document.getElementById('elTrustRange').value);
+
+  if (!name) {
+    const st = document.getElementById('elDialogStatus');
+    st.className = 'dialog-status-line is-warn';
+    st.textContent = '请填写对象或条目名。';
+    return;
+  }
+
+  const list = editingElementCtx.kind === 'relation' ? canonRelations : canonSecrets;
+  if (editingElementCtx.id) {
+    const target = list.find(x => x.id === editingElementCtx.id);
+    if (target) { target.name = name; target.role = role; target.desc = desc; target.trust = trust; }
+  } else {
+    list.push({ id: 'el-' + Date.now(), name, role: role || (editingElementCtx.kind==='relation'?'关联人物':'第 42 章获知'), desc, trust });
+  }
+
+  const intentLabel = editingElementCtx.intent === 'advance' ? '按故事推进写入第 42 章' : '已修订条目设定';
+  closeFloatingWindow('elementDialogWin');
+  renderCanon();
+  notify(`${name} · ${intentLabel}`);
+}
+
+function deleteEditingElement() {
+  if (!editingElementCtx || !editingElementCtx.id) return;
+  if (editingElementCtx.kind === 'relation') {
+    canonRelations = canonRelations.filter(x => x.id !== editingElementCtx.id);
+  } else {
+    canonSecrets = canonSecrets.filter(x => x.id !== editingElementCtx.id);
+  }
+  closeFloatingWindow('elementDialogWin');
+  renderCanon();
+  notify('已移除该条设定');
+}
+
+/* ==========================================================================
+   通用浮层与确认条控制
+   ========================================================================== */
+function openDemoFloatingWindow() {
+  openElementDialog('r1', 'relation');
+}
+
+function closeFloatingWindow(id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.remove('is-open');
+  const st = document.getElementById('elDialogStatus');
+  if (st) st.dataset.armed = '0';
+}
+
+function openSidePanel() {
+  document.getElementById('demoSidePanel').classList.add('is-open');
+}
+function closeSidePanel() {
+  document.getElementById('demoSidePanel').classList.remove('is-open');
+}
+
+function showConfirmBar(text, onSave, onUndo) {
+  document.getElementById('confirmBarText').textContent = text;
+  confirmBarCallbacks = { onSave, onUndo };
+  document.getElementById('globalConfirmBar').classList.add('is-open');
+}
+function hideConfirmBar() {
+  document.getElementById('globalConfirmBar').classList.remove('is-open');
+}
+
+function openAlertDialog(type, id = null) {
+  pendingDeleteTarget = { type, id };
+  const title = document.getElementById('alertTitle');
+  const desc = document.getElementById('alertDesc');
+  const btn = document.getElementById('alertConfirmBtn');
+  if (type === 'fs' && id) {
+    const fs = foreshadows.find(f => f.id === id);
+    title.textContent = `删除伏笔「${fs ? fs.name : ''}」？`;
+    desc.textContent = `删除后，该伏笔及名下 ${fs ? fs.nodes.length : 0} 个节点记录将从《星瑕》账本中永久移除，无法撤销。`;
+    btn.textContent = '永久删除伏笔';
+  } else {
+    title.textContent = '永久删除这条伏笔？';
+    desc.textContent = '删除后，这条伏笔及名下 4 个节点记录将从《星瑕》账本中永久移除，无法撤销。';
+    btn.textContent = '永久删除伏笔';
+  }
+  document.getElementById('alertScrim').classList.add('is-open');
+}
+
+function closeAlertDialog() {
+  document.getElementById('alertScrim').classList.remove('is-open');
+  pendingDeleteTarget = null;
+}
+
+function confirmAlertAction() {
+  if (pendingDeleteTarget && pendingDeleteTarget.type === 'fs' && pendingDeleteTarget.id) {
+    const removed = foreshadows.find(f => f.id === pendingDeleteTarget.id);
+    foreshadows = foreshadows.filter(f => f.id !== pendingDeleteTarget.id);
+    if (expandedFsId === pendingDeleteTarget.id) expandedFsId = null;
+    renderLedger();
+    notify(`已永久删除伏笔「${removed ? removed.name : ''}」`);
+  } else {
+    notify('已执行删除动作（样板演示）');
+  }
+  closeAlertDialog();
+}
+
+/* ==========================================================================
+   初始化与全局事件绑定
+   ========================================================================== */
+document.addEventListener('DOMContentLoaded', () => {
+  renderKitPeople();
+  renderLedger();
+  renderCanon();
+  initAllSegmented();
+
+  // 顶栏主视图切换
+  document.querySelectorAll('#mainViewSeg .nb-seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchView(btn.dataset.view));
+  });
+
+  // 展示台分类筛选
+  document.querySelectorAll('#kitCategorySeg .nb-seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const cat = btn.dataset.cat;
+      document.querySelectorAll('.showcase-section').forEach(sec => {
+        sec.classList.toggle('is-hidden', cat !== 'all' && sec.dataset.section !== cat);
+      });
+      requestAnimationFrame(() => {
+        document.querySelectorAll('#view-kit .nb-segmented').forEach(updateSegmentedThumb);
+      });
+    });
+  });
+
+  // 伏笔筛选切换
+  document.querySelectorAll('#ledgerFilterSeg .nb-seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      ledgerFilter = btn.dataset.filter;
+      renderLedger();
+    });
+  });
+
+  // 新建伏笔 Tab 切换
+  document.querySelectorAll('#newFsTabSeg .nb-seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.tab;
+      document.getElementById('newFsPanelAttr').style.display = tab === 'attr' ? 'flex' : 'none';
+      document.getElementById('newFsPanelNode').style.display = tab === 'node' ? 'flex' : 'none';
+      requestAnimationFrame(() => {
+        document.querySelectorAll('#newForeshadowWin .nb-segmented').forEach(updateSegmentedThumb);
+      });
+    });
+  });
+
+  // 记一笔 精确档/语义档切换
+  document.querySelectorAll('#recordModeSeg .nb-seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.mode;
+      document.getElementById('recordExactRow').style.display = mode === 'exact' ? 'grid' : 'none';
+      document.getElementById('recordSemanticRow').style.display = mode === 'semantic' ? 'grid' : 'none';
+    });
+  });
+
+  // ElementDialog 修改意图分段
+  document.querySelectorAll('#elIntentSeg .nb-seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      updateIntentHint(btn.dataset.intent);
+      markElementDirty();
+    });
+  });
+
+  // 明暗主题切换
+  document.getElementById('themeToggleBtn').addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme');
+    setTheme(cur === 'dark' ? 'light' : 'dark');
+  });
+
+  // ConfirmBar 按钮
+  document.getElementById('confirmBarSave').addEventListener('click', () => {
+    if (confirmBarCallbacks.onSave) confirmBarCallbacks.onSave();
+    hideConfirmBar();
+  });
+  document.getElementById('confirmBarUndo').addEventListener('click', () => {
+    if (confirmBarCallbacks.onUndo) confirmBarCallbacks.onUndo();
+    hideConfirmBar();
+  });
+
+  // 点外部关闭毛玻璃菜单
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.nb-select-wrap')) closeAllMenus();
+  });
+
+  // Escape 关闭浮层
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      closeAllMenus();
+      closeAlertDialog();
+      closeSidePanel();
+      closeFloatingWindow('newForeshadowWin');
+      closeFloatingWindow('elementDialogWin');
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    document.querySelectorAll('.nb-segmented').forEach(updateSegmentedThumb);
+  });
+});
+</script>
+</body>
+</html>

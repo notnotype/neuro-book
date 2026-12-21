@@ -1,0 +1,128 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t17-ui-kit-and-plot-forms",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "全站组件展示台 × 伏笔与剧情设定表单盲评（r1）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "adb863ae4edeb99344c85107e985942d86fdde2d1b9eb3b18b40956da44d4ef9",
+    "files": [
+        "index.html",
+        "opt1/01-kit-light.webp",
+        "opt1/03-ledger-light.webp",
+        "opt1/04-ledger-form.webp",
+        "opt1/05-canon-entry.webp",
+        "opt1/06-canon-dialog-dark.webp",
+        "opt1/index.html",
+        "opt2/01-kit-light.webp",
+        "opt2/03-ledger-light.webp",
+        "opt2/04-ledger-form.webp",
+        "opt2/05-canon-entry.webp",
+        "opt2/06-canon-dialog-dark.webp",
+        "opt2/index.html",
+        "opt3/01-kit-light.webp",
+        "opt3/03-ledger-light.webp",
+        "opt3/04-ledger-form.webp",
+        "opt3/05-canon-entry.webp",
+        "opt3/06-canon-dialog-dark.webp",
+        "opt3/index.html"
+    ],
+    "questions": [
+        {
+            "id": "ui-kit-showcase",
+            "type": "single",
+            "label": "1. 全站 UI 组件展示台（五态矩阵 + 业务字段族 + 浮层确认）选哪一稿为底？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "甲 · 左栏目录 + 活页纸面展示台"
+                },
+                {
+                    "value": "opt2",
+                    "label": "乙 · 大画幅极简画廊 + 表单组合微场景"
+                },
+                {
+                    "value": "opt3",
+                    "label": "丙 · 左栏实时调参台（明暗/密度/校验态）"
+                },
+                {
+                    "value": "blend",
+                    "label": "融合多稿（下方点名各取哪块）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "plot-foreshadow-form",
+            "type": "single",
+            "label": "2. 伏笔账本 & 伏笔编辑表单（替代旧 631 行小弹窗）选哪一稿？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "甲 · 左账本 + 右缘滑出活页纸笺"
+                },
+                {
+                    "value": "opt2",
+                    "label": "乙 · 出版目录 + 原地展开双栏纸带"
+                },
+                {
+                    "value": "opt3",
+                    "label": "丙 · 主从双栏精密编目台（常驻详情纸）"
+                },
+                {
+                    "value": "blend",
+                    "label": "融合多稿（下方点名各取哪块）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "canon-entry-form",
+            "type": "single",
+            "label": "3. 剧情设定条目页（原地编辑 + 记一笔流水 + 双意图 ElementDialog）选哪一稿？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "甲 · 双列浮岛（左档案与关系 + 右常驻流水）"
+                },
+                {
+                    "value": "opt2",
+                    "label": "乙 · 无框精排人物志 + 悬停显槽原地改"
+                },
+                {
+                    "value": "opt3",
+                    "label": "丙 · 左档案目录锚点 + 右精装设定长卷"
+                },
+                {
+                    "value": "blend",
+                    "label": "融合多稿（下方点名各取哪块）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-21T16:27:13.141Z"
+}
