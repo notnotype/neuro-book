@@ -48,9 +48,9 @@
       </div>
       <div class="flex items-center gap-2 flex-wrap">
         <button type="button" class="btn" data-nbdev-skip onclick="fullCurrent()">全屏试玩当前方案</button>
-        <button type="button" class="btn" data-nbdev-skip onclick="full('s8/opt1/index.html','方案一')">全屏方案一</button>
-        <button type="button" class="btn" data-nbdev-skip onclick="full('s8/opt2/index.html','方案二')">全屏方案二</button>
-        <button type="button" class="btn" data-nbdev-skip onclick="full('s8/opt3/index.html','方案三')">全屏方案三</button>
+        <a class="btn" style="text-decoration:none" href="s8/opt1/index.html" data-nbdev-skip onclick="event.preventDefault();full('s8/opt1/index.html','方案一')">全屏方案一</a>
+        <a class="btn" style="text-decoration:none" href="s8/opt2/index.html" data-nbdev-skip onclick="event.preventDefault();full('s8/opt2/index.html','方案二')">全屏方案二</a>
+        <a class="btn" style="text-decoration:none" href="s8/opt3/index.html" data-nbdev-skip onclick="event.preventDefault();full('s8/opt3/index.html','方案三')">全屏方案三</a>
       </div>
     </div>
     <div class="stage-wrap">
