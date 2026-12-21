@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00073-official-docs-site",
+    "taskId": "t01-research-and-page-drafts",
+    "artifactId": "ui-review",
+    "answerId": "20261221T103427938Z-ce509922",
+    "artifactVersion": 3,
+    "contentHash": "926b0066c6513ea121ace7f43e8a1004941393688f0de305c07b5530d7471c39",
+    "submittedAt": "2026-12-21T10:34:25.342Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "w73-docs-ui-r3-final": "approve"
+    },
+    "comments": {},
+    "note": null
+}
