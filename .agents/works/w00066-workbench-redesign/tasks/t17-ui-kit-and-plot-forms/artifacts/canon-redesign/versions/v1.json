@@ -1,0 +1,97 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t17-ui-kit-and-plot-forms",
+    "artifactId": "canon-redesign",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "剧情设定条目页（canon）自由设计 × 完整数据交互盲评（r1）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "c069a4cfca25aca75d4df8146c34cc9afaf07885e6ee1ccfa50b42d4269120af",
+    "files": [
+        "index.html",
+        "opt1/01-hero-light.webp",
+        "opt1/02-edit-dual-intent.webp",
+        "opt1/03-timeline-snapshot.webp",
+        "opt1/05-location-entry.webp",
+        "opt1/06-dark-mode.webp",
+        "opt1/index.html",
+        "opt2/01-hero-light.webp",
+        "opt2/02-edit-dual-intent.webp",
+        "opt2/05-location-entry.webp",
+        "opt2/06-dark-mode.webp",
+        "opt2/index.html",
+        "opt3/01-hero-light.webp",
+        "opt3/02-edit-dual-intent.webp",
+        "opt3/03-timeline-snapshot.webp",
+        "opt3/05-location-entry.webp",
+        "opt3/06-dark-mode.webp",
+        "opt3/index.html"
+    ],
+    "questions": [
+        {
+            "id": "canon-overall-direction",
+            "type": "single",
+            "label": "1. 剧情设定条目页的整体版式、颜值与时间点导航，选哪一稿为基座？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "甲 · 非对称策展长卷 + 左侧垂直变化时光轨"
+                },
+                {
+                    "value": "opt2",
+                    "label": "乙 · 7:5 模块化活页手账台 + 顶部整合时光胶囊"
+                },
+                {
+                    "value": "opt3",
+                    "label": "丙 · 杂志级单栏书房档案册 + 顶部时光书签带"
+                },
+                {
+                    "value": "blend",
+                    "label": "融合多稿（下方点名各取哪块）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "canon-edit-interaction",
+            "type": "single",
+            "label": "2. 字段编辑、双意图写入（从最初起 / 从第 N 章起）与演变来历溯源，哪种交互最顺手？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "甲 · 原地锚定毛玻璃微纸笺 + 字段下方展开来历"
+                },
+                {
+                    "value": "opt2",
+                    "label": "乙 · 右侧悬浮编辑与溯源工坊抽屉（上编下溯、零挤压）"
+                },
+                {
+                    "value": "opt3",
+                    "label": "丙 · 原地无跳动展开编辑卡 + 原地柔展来历链"
+                },
+                {
+                    "value": "blend",
+                    "label": "融合或调整（下方写明）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-21T18:00:05.744Z"
+}

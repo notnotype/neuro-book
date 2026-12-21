@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>NeuroBook 剧情设定条目页（canon）自由设计 × 完整数据交互盲评（r1）</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
+<script src="/_nbdev/libs/tailwind.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; background: var(--bg-main, #edeae2); color: var(--text-main, #1f1d1a); font-family: var(--font-ui, "PingFang SC", "Noto Sans CJK SC", sans-serif); -webkit-font-smoothing: antialiased; }
+  .panel { background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 18px; overflow: hidden; }
+  .tabs { display: inline-flex; gap: 3px; padding: 3px; border-radius: 12px; background: var(--bg-subtle, #ebe6dc); }
+  .tab { border: 0; background: transparent; color: var(--text-secondary, #4d4942); border-radius: 9px; padding: 6px 14px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: background .16s ease, color .16s ease, box-shadow .16s ease; }
+  .tab:hover { color: var(--text-main, #1f1d1a); }
+  .tab[aria-current="true"] { background: var(--bg-panel, #fdfbf7); color: var(--text-main, #1f1d1a); box-shadow: 0 1px 3px rgba(53,47,39,.12); }
+  .btn { border: 1px solid var(--border-color, #dcd6ca); background: var(--bg-panel, #fdfbf7); color: inherit; border-radius: 10px; padding: 6px 13px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; transition: background .15s ease, border-color .15s ease; }
+  .btn:hover { background: var(--bg-hover, #e6e1d7); }
+  .stage-wrap { position: relative; width: 100%; min-height: 860px; background: #edeae2; border-top: 1px solid var(--border-color, #dcd6ca); }
+  .seat-pane[hidden] { display: none; }
+  .card { display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1.5px solid var(--border-color, #dcd6ca); border-radius: 16px; overflow: hidden; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, transform .18s ease; }
+  .card:hover { border-color: var(--border-strong, #c3bcb0); transform: translateY(-1px); }
+  .card[data-selected="true"] { border-color: var(--accent-main, #2b5f7e); box-shadow: 0 0 0 1.5px var(--accent-main, #2b5f7e); }
+  .thumbs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--border-color, #dcd6ca); }
+  .thumbs img { display: block; width: 100%; aspect-ratio: 16/10; object-fit: cover; object-position: top; }
+  .card .meta { display: block; padding: 12px 14px 14px; }
+  .card .name { display: block; font-size: 15px; font-weight: 600; }
+  .card .desc { display: block; font-size: 12.5px; color: var(--text-secondary, #4d4942); margin-top: 4px; line-height: 1.5; }
+  .note { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 10px 12px; font: inherit; font-size: 13.5px; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 12px; resize: vertical; }
+  :focus-visible { outline: 2px solid var(--accent-main, #2b5f7e); outline-offset: 2px; }
+</style>
+</head>
+<body data-nbdev-ui="custom">
+<main class="max-w-[1560px] mx-auto px-5 py-6 space-y-6">
+  <header class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-semibold">剧情设定条目页（canon）自由设计 × 完整数据交互 · 3 席盲评（r1）</h1>
+      <p class="text-sm mt-1 opacity-75">三席彻底跳出旧 EntryPage 呆板骨架，统一继承 r3 定稿新控件（纯圆开关、极简青黛实心圆 Radio、居中 Checkbox、等宽毛玻璃下拉、零左边框色条），并把 canon 五大数据闭环做实：时间点/故事线/推演快照联动、从最初起 vs 从当前章起双意图写入与影响预览、单字段来历溯源、数值面板与记一笔、列表元素脏态守卫与星瑕↔南城旧钟楼双类型泛化。</p>
+    </div>
+    <div class="flex items-center gap-2 text-xs">
+      <a class="btn" href="opt1/index.html" data-nbdev-skip onclick="event.preventDefault();full('opt1/index.html','甲 · 策展长卷与垂直时光轨')">全屏 · 甲</a>
+      <a class="btn" href="opt2/index.html" data-nbdev-skip onclick="event.preventDefault();full('opt2/index.html','乙 · 活页手账与溯源工坊抽屉')">全屏 · 乙</a>
+      <a class="btn" href="opt3/index.html" data-nbdev-skip onclick="event.preventDefault();full('opt3/index.html','丙 · 书房档案册与时光书签带')">全屏 · 丙</a>
+    </div>
+  </header>
+
+  <section class="panel">
+    <div class="flex items-center justify-between gap-3 px-4 py-3 flex-wrap">
+      <div class="tabs" role="tablist" aria-label="切换剧情设定盲评席位">
+        <button type="button" class="tab" data-seat="opt1" aria-current="true" onclick="switchSeat('opt1')">甲 · 策展长卷 × 垂直时光轨</button>
+        <button type="button" class="tab" data-seat="opt2" aria-current="false" onclick="switchSeat('opt2')">乙 · 活页手账 × 溯源工坊抽屉</button>
+        <button type="button" class="tab" data-seat="opt3" aria-current="false" onclick="switchSeat('opt3')">丙 · 书房档案册 × 时光书签带</button>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="text-xs opacity-70">已用官方 data-nbdev-embed 挂载，可直接在下方行内切换章节、故事线、双意图编辑与「南城旧钟楼」</span>
+        <button type="button" class="btn" onclick="fullCurrent()">全屏试玩当前稿</button>
+      </div>
+    </div>
+    <div class="stage-wrap">
+      <div class="seat-pane" data-pane="opt1" data-nbdev-embed="opt1/index.html" data-height="860" data-title="甲 · 策展长卷与垂直时光轨"></div>
+      <div class="seat-pane" data-pane="opt2" data-nbdev-embed="opt2/index.html" data-height="860" data-title="乙 · 活页手账与溯源工坊抽屉" hidden></div>
+      <div class="seat-pane" data-pane="opt3" data-nbdev-embed="opt3/index.html" data-height="860" data-title="丙 · 书房档案册与时光书签带" hidden></div>
+    </div>
+  </section>
+
+  <!-- Q1: 整体版式与视觉基调 -->
+  <section data-nbdev-question="canon-overall-direction" data-q="canon-overall-direction" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">1. 剧情设定条目页的整体版式、颜值与时间点导航，选哪一稿为基座？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-3.5 items-start">
+      <button type="button" class="card" data-nbdev-option="opt1" data-nbdev-label="甲 · 非对称策展长卷 + 左侧垂直变化时光轨" onclick="pick(this,'opt1')">
+        <span class="thumbs">
+          <img src="opt1/01-hero-light.webp" alt="甲 首屏" />
+          <img src="opt1/03-timeline-snapshot.webp" alt="甲 垂直时光轨推演" />
+          <img src="opt1/05-location-entry.webp" alt="甲 南城旧钟楼" />
+          <img src="opt1/06-dark-mode.webp" alt="甲 纸墨夜" />
+        </span>
+        <span class="meta">
+          <span class="name">甲 · 策展长卷 × 垂直时光轨</span>
+          <span class="desc">左岛放藏书票名帖 + 纵贯全书的垂直变化时光轨，右岛开阔策展长卷配楷体名言引文</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="opt2" data-nbdev-label="乙 · 7:5 模块化活页手账台 + 顶部整合时光胶囊" onclick="pick(this,'opt2')">
+        <span class="thumbs">
+          <img src="opt2/01-hero-light.webp" alt="乙 活页手账台" />
+          <img src="opt2/02-edit-dual-intent.webp" alt="乙 溯源工坊抽屉" />
+          <img src="opt2/05-location-entry.webp" alt="乙 南城旧钟楼" />
+          <img src="opt2/06-dark-mode.webp" alt="乙 纸墨夜抽屉" />
+        </span>
+        <span class="meta">
+          <span class="name">乙 · 模块化活页手账台</span>
+          <span class="desc">告别隐藏分页，一屏不对称 7:5 铺开基础档案、数值仪表与关系卡，支持单块聚焦全展</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="opt3" data-nbdev-label="丙 · 杂志级单栏书房档案册 + 顶部时光书签带" onclick="pick(this,'opt3')">
+        <span class="thumbs">
+          <img src="opt3/01-hero-light.webp" alt="丙 书房档案册" />
+          <img src="opt3/03-timeline-snapshot.webp" alt="丙 时光书签带推演" />
+          <img src="opt3/05-location-entry.webp" alt="丙 南城旧钟楼" />
+          <img src="opt3/06-dark-mode.webp" alt="丙 纸墨夜" />
+        </span>
+        <span class="meta">
+          <span class="name">丙 · 书房档案册 × 时光书签带</span>
+          <span class="desc">极少框线、高留白单栏杂志专访感，顶缘 1–120 章时光书签带一目了然</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="融合多稿（下方点名各取哪块）" onclick="pick(this)">
+        <span class="meta">
+          <span class="name">融合多稿 / 再调</span>
+          <span class="desc">如“用丙的顶缘时光书签带 + 乙的右侧溯源工坊抽屉”或“甲的左轨 + 乙的活页卡”，在下方点名</span>
+        </span>
+      </button>
+    </div>
+    <textarea class="note" rows="2" aria-label="对剧情设定页整体版式与视觉的意见" placeholder="可选：点名最喜欢哪稿的哪一块，或指出不够好看的地方"></textarea>
+  </section>
+
+  <!-- Q2: 编辑交互与数据交换方式 -->
+  <section data-nbdev-question="canon-edit-interaction" data-q="canon-edit-interaction" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">2. 字段编辑、双意图写入（从最初起 / 从第 N 章起）与演变来历溯源，哪种交互最顺手？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-3.5 items-start">
+      <button type="button" class="card" data-nbdev-option="opt1" data-nbdev-label="甲 · 原地锚定毛玻璃微纸笺 + 字段下方展开来历" onclick="pick(this,'opt1')">
+        <span class="thumbs">
+          <img src="opt1/02-edit-dual-intent.webp" alt="甲 锚定微纸笺与来历" />
+          <img src="opt1/01-hero-light.webp" alt="甲 正文" />
+        </span>
+        <span class="meta">
+          <span class="name">甲 · 锚定微纸笺</span>
+          <span class="desc">点击值就近浮出毛玻璃微纸笺，点章标原地展开演变链，手停原地视线不跳</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="opt2" data-nbdev-label="乙 · 右侧悬浮编辑与溯源工坊抽屉（上编下溯、零挤压）" onclick="pick(this,'opt2')">
+        <span class="thumbs">
+          <img src="opt2/02-edit-dual-intent.webp" alt="乙 编辑与溯源工坊抽屉" />
+          <img src="opt2/06-dark-mode.webp" alt="乙 暗色抽屉" />
+        </span>
+        <span class="meta">
+          <span class="name">乙 · 右侧悬浮溯源工坊抽屉</span>
+          <span class="desc">与伏笔脉络轴抽屉风格统一，上半段双意图编辑、下半段同屏看完整演变时间线</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="opt3" data-nbdev-label="丙 · 原地无跳动展开编辑卡 + 原地柔展来历链" onclick="pick(this,'opt3')">
+        <span class="thumbs">
+          <img src="opt3/02-edit-dual-intent.webp" alt="丙 原地展开编辑与来历" />
+          <img src="opt3/01-hero-light.webp" alt="丙 档案行" />
+        </span>
+        <span class="meta">
+          <span class="name">丙 · 原地内联展开卡</span>
+          <span class="desc">不弹浮层不遮前后文，点哪行就在哪行下方平滑展开双意图编辑或演变时间轴</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="融合或调整（下方写明）" onclick="pick(this)">
+        <span class="meta">
+          <span class="name">融合 / 调整</span>
+          <span class="desc">如短字段原地快改、长文与溯源走右侧抽屉，在下方写明</span>
+        </span>
+      </button>
+    </div>
+    <textarea class="note" rows="2" aria-label="对编辑交互与数据交换的意见" placeholder="可选：对双意图、影响预览、数值记一笔或关系浮窗的建议"></textarea>
+  </section>
+</main>
+<script>
+const QS = ['canon-overall-direction', 'canon-edit-interaction'];
+const SEATS = {
+  opt1: { url: 'opt1/index.html', title: '甲 · 策展长卷与垂直时光轨' },
+  opt2: { url: 'opt2/index.html', title: '乙 · 活页手账与溯源工坊抽屉' },
+  opt3: { url: 'opt3/index.html', title: '丙 · 书房档案册与时光书签带' }
+};
+let curSeat = 'opt1';
+function switchSeat(key) {
+  if (!SEATS[key]) return;
+  curSeat = key;
+  document.querySelectorAll('.seat-pane[data-pane]').forEach(el => {
+    el.hidden = el.dataset.pane !== key;
+  });
+  document.querySelectorAll('.tab[data-seat]').forEach(el => {
+    el.setAttribute('aria-current', el.dataset.seat === key ? 'true' : 'false');
+  });
+}
+function full(p, t) {
+  if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
+  else window.open(p, '_blank');
+}
+function fullCurrent() { full(SEATS[curSeat].url, SEATS[curSeat].title); }
+function paint(q, val) {
+  const want = [].concat(val || []);
+  document.querySelectorAll(`[data-q="${q}"] .card`).forEach(b => {
+    const on = want.includes(b.getAttribute('data-nbdev-option'));
+    b.dataset.selected = String(on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+}
+function pick(b, seat) {
+  const q = b.closest('[data-q]').getAttribute('data-q');
+  const val = b.getAttribute('data-nbdev-option');
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(q, val);
+  paint(q, val);
+  if (seat && SEATS[seat]) switchSeat(seat);
+}
+function note(q, text) { if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(q, text); }
+QS.forEach(q => {
+  const ta = document.querySelector(`[data-q="${q}"] .note`);
+  if (ta) ta.addEventListener('input', e => note(q, e.target.value));
+});
+window.addEventListener('DOMContentLoaded', () => {
+  if (!window.nbdev) return;
+  if (window.nbdev.draft && window.nbdev.draft.onChange) {
+    window.nbdev.draft.onChange(s => { if (s && s.answers) QS.forEach(q => paint(q, s.answers[q])); });
+  }
+});
+</script>
+</body>
+</html>
