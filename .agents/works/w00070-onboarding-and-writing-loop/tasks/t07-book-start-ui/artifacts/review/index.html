@@ -3,20 +3,16 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>一起开书 · 第一幕星穹创世 3 方案盲评（v8）</title>
+<title>一起开书 · s9 四幕星穹创世活原型（寻星·多轨·地平线·飞星填格）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
   :root { color-scheme: light dark; }
   body { margin: 0; background: var(--bg-main, #f4efe6); color: var(--text-main, #1f1d1a); font-family: var(--font-ui, "PingFang SC", "Noto Sans CJK SC", sans-serif); -webkit-font-smoothing: antialiased; }
   .panel { background: var(--bg-panel, #fdfbf7); border: 1px solid var(--divider, rgba(0,0,0,.11)); border-radius: 16px; overflow: hidden; }
-  .tabs { display: inline-flex; gap: 6px; padding: 4px; border-radius: 999px; background: color-mix(in srgb, var(--text-main, #1f1d1a) 5%, transparent); }
-  .tab { border: 0; background: transparent; color: inherit; border-radius: 999px; padding: 6px 16px; font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; transition: background .16s ease, color .16s ease, box-shadow .16s ease; }
-  .tab:hover { background: color-mix(in srgb, var(--text-main, #1f1d1a) 7%, transparent); }
-  .tab[aria-selected="true"] { background: var(--bg-panel, #fffdf9); color: #871222; box-shadow: 0 1px 4px rgba(0,0,0,.08); font-weight: 600; }
-  .btn { border: 1px solid var(--divider, rgba(0,0,0,.16)); background: transparent; color: inherit; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer; transition: background .15s ease; }
+  .btn { border: 1px solid var(--divider, rgba(0,0,0,.16)); background: transparent; color: inherit; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; transition: background .15s ease; }
   .btn:hover { background: color-mix(in srgb, var(--text-main, #1f1d1a) 6%, transparent); }
-  .stage-wrap { position: relative; width: 100%; height: 840px; background: #f6f0e4; border-top: 1px solid var(--divider, rgba(0,0,0,.08)); }
+  .stage-wrap { position: relative; width: 100%; height: 860px; background: #f5efe4; border-top: 1px solid var(--divider, rgba(0,0,0,.08)); }
   .stage-frame { display: block; width: 100%; height: 100%; border: 0; }
   .card { display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1.5px solid var(--divider, rgba(0,0,0,.13)); border-radius: 14px; overflow: hidden; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, transform .18s ease; }
   .card:hover { border-color: color-mix(in srgb, var(--text-main, #1f1d1a) 38%, transparent); transform: translateY(-1px); }
@@ -32,102 +28,83 @@
 </head>
 <body data-nbdev-ui="custom">
 <main class="max-w-[1520px] mx-auto px-5 py-6 space-y-6">
-  <header class="flex flex-wrap items-end justify-between gap-4">
-    <div>
-      <h1 class="text-2xl font-semibold">一起开书 · 第一幕星穹创世 3 方案自由设计盲评（v8）</h1>
-      <p class="text-sm mt-1 opacity-75">3 席独立 WebGL2 着色器重做，均默认亮色象牙星纸（右上角可切暗夜银河）。建议每套都亲手走一遍：选题材看星河变幻 → 点种看凝星高潮 → 点底部试说句看四拍光丝铸星环/命星 → 切 D 态看左侧巨星与右侧无框表单。</p>
-    </div>
+  <header>
+    <h1 class="text-2xl font-semibold">一起开书 · s9 四幕星穹创世活原型（v10）</h1>
+    <p class="text-sm mt-1 opacity-75">基于方案二恒定粒子与凝星爆破底层重做（已加 ACES 控光压住暗夜过曝 + 重塑高级书卷 UI + 星璃独立顶部星冕位）。推荐完整体验四幕：① 幕一寻星点「凡人修仙传」看星璃即时发散定制星 → ② 幕二切 6 套世界风貌看左侧缥缈聚核实时变幻，点「确认创世」看凝星爆破 → ③ 幕三切「夜·银河」加两条规则看流式画圆生出多条倾角星轨 → ④ 幕四星球沉作地平线，点演练句或手打「张三，男，喜欢打篮球」看发光词核飞星填格！</p>
   </header>
 
   <section class="panel">
     <div class="flex items-center justify-between gap-3 px-4 py-3 flex-wrap">
-      <div class="tabs" role="tablist" aria-label="切换盲评方案">
-        <button type="button" class="tab" role="tab" aria-selected="true" data-opt="opt1" data-nbdev-skip onclick="switchOpt('opt1', this)">方案一</button>
-        <button type="button" class="tab" role="tab" aria-selected="false" data-opt="opt2" data-nbdev-skip onclick="switchOpt('opt2', this)">方案二</button>
-        <button type="button" class="tab" role="tab" aria-selected="false" data-opt="opt3" data-nbdev-skip onclick="switchOpt('opt3', this)">方案三</button>
-      </div>
+      <h2 class="text-base font-semibold">s9 完整四幕活交互舞台（默认亮色象牙星纸，右上角一键切「夜·银河」）</h2>
       <div class="flex items-center gap-2 flex-wrap">
-        <button type="button" class="btn" data-nbdev-skip onclick="fullCurrent()">全屏试玩当前方案</button>
-        <a class="btn" style="text-decoration:none" href="s8/opt1/index.html" data-nbdev-skip onclick="event.preventDefault();full('s8/opt1/index.html','方案一')">全屏方案一</a>
-        <a class="btn" style="text-decoration:none" href="s8/opt2/index.html" data-nbdev-skip onclick="event.preventDefault();full('s8/opt2/index.html','方案二')">全屏方案二</a>
-        <a class="btn" style="text-decoration:none" href="s8/opt3/index.html" data-nbdev-skip onclick="event.preventDefault();full('s8/opt3/index.html','方案三')">全屏方案三</a>
+        <a class="btn" href="s9/index.html" data-nbdev-skip onclick="event.preventDefault();full('s9/index.html','s9 四幕星穹创世')">全屏沉浸体验（强烈推荐）</a>
       </div>
     </div>
     <div class="stage-wrap">
-      <iframe id="live-stage" class="stage-frame" src="s8/opt1/index.html" title="一起开书活交互舞台"></iframe>
+      <iframe id="live-stage" class="stage-frame" src="s9/index.html" title="一起开书 s9 四幕活原型"></iframe>
     </div>
   </section>
 
-  <section data-nbdev-question="t07-s8-blind" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">盲评定调：三套 WebGL2 自由设计方案，你最喜欢哪一版（或点名融合哪几块）？</h2>
+  <section data-nbdev-question="t07-s9-four-acts" data-nbdev-recommend="pass" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">这套 s9 四幕体验（寻星发散 → 缥缈聚核确认 → 差异化多轨创世 → 地平线星纹席位 + 飞星填格），可以定稿进工程实装了吗？</h2>
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5 items-start">
-      <button type="button" class="card" data-nbdev-option="opt1" data-nbdev-label="定调方案一" onclick="pick(this)">
+      <button type="button" class="card" data-nbdev-option="pass" data-nbdev-label="s9 四幕定调通过，准备按此落真机" onclick="pick(this)">
         <span class="thumbs">
-          <img src="s8/opt1/02-condense-mid.webp" alt="方案一 凝星漩涡" />
-          <img src="s8/opt1/03-mode-a-light.webp" alt="方案一 A 态" />
-          <img src="s8/opt1/06-mode-d-light.webp" alt="方案一 D 态" />
-          <img src="s8/opt1/04-mode-a-dark.webp" alt="方案一 暗色" />
+          <img src="s9/01-act1-starhunt-light.webp" alt="幕一 寻星" />
+          <img src="s9/04-act3-planet-multiring-dark.webp" alt="幕三 多轨星球" />
+          <img src="s9/06-act4-horizon-flying-tokens.webp" alt="幕四 飞星填格" />
+          <img src="s9/07-act4-horizon-cast-dark.webp" alt="幕四 双席位羁绊" />
         </span>
         <span class="meta">
-          <span class="name">方案一</span>
-          <span class="desc">星砂拖尾旋臂坍缩 · 精密刻度星环 · 极简天文星仪感</span>
+          <span class="name">定调通过（建议）</span>
+          <span class="desc">四幕节奏、暗夜控光、星璃落位与飞星填格都对味，以此为真机实装蓝本</span>
         </span>
       </button>
 
-      <button type="button" class="card" data-nbdev-option="opt2" data-nbdev-label="定调方案二" onclick="pick(this)">
+      <button type="button" class="card" data-nbdev-option="polish-act12" data-nbdev-label="幕一寻星或幕二创世确认单还想微调" onclick="pick(this)">
         <span class="thumbs">
-          <img src="s8/opt2/02-condense-mid.webp" alt="方案二 凝星漩涡" />
-          <img src="s8/opt2/03-mode-a-light.webp" alt="方案二 A 态" />
-          <img src="s8/opt2/06-mode-d-light.webp" alt="方案二 D 态" />
-          <img src="s8/opt2/04-mode-a-dark.webp" alt="方案二 暗色" />
+          <img src="s9/01-act1-starhunt-light.webp" alt="幕一 寻星" />
+          <img src="s9/02-act2-genesis-confirm-light.webp" alt="幕二 创世确认单" />
+          <img src="s9/03-act3-condense-dark.webp" alt="凝星坍缩" />
+          <img src="s9/04-act3-planet-multiring-dark.webp" alt="多轨星球" />
         </span>
         <span class="meta">
-          <span class="name">方案二</span>
-          <span class="desc">宣纸星墨烟岚旋涡 · 浮岛云海彩釉球体 · 金箔星尘环与朱砂/青玉命星</span>
+          <span class="name">微调幕一 / 幕二（寻星与聚核）</span>
+          <span class="desc">在下方写明灵感发散交互、聚核造型或创世确认单字段想怎么调</span>
         </span>
       </button>
 
-      <button type="button" class="card" data-nbdev-option="opt3" data-nbdev-label="定调方案三" onclick="pick(this)">
+      <button type="button" class="card" data-nbdev-option="polish-act34" data-nbdev-label="幕三多轨或幕四飞星填格动效再打磨" onclick="pick(this)">
         <span class="thumbs">
-          <img src="s8/opt3/02-condense-mid.webp" alt="方案三 凝星漩涡" />
-          <img src="s8/opt3/03-mode-a-light.webp" alt="方案三 A 态" />
-          <img src="s8/opt3/06-mode-d-light.webp" alt="方案三 D 态" />
-          <img src="s8/opt3/04-mode-a-dark.webp" alt="方案三 暗色" />
+          <img src="s9/04-act3-planet-multiring-dark.webp" alt="幕三 多轨星球" />
+          <img src="s9/06-act4-horizon-flying-tokens.webp" alt="幕四 飞星填格" />
+          <img src="s9/07-act4-horizon-cast-dark.webp" alt="幕四 双席位" />
+          <img src="s9/03-act3-condense-dark.webp" alt="暗夜爆破" />
         </span>
         <span class="meta">
-          <span class="name">方案三</span>
-          <span class="desc">电影级晨昏线与夜侧城市灯火 · 真 3D 球影投环卡西尼缝 · 纵深巨星压迫感</span>
+          <span class="name">微调幕三 / 幕四（多轨与飞星填格）</span>
+          <span class="desc">在下方写明多轨样式、地平线比例、飞星落格速度或星纹席位怎么改更爽</span>
         </span>
       </button>
 
-      <button type="button" class="card" data-nbdev-option="mix" data-nbdev-label="融合多稿（下方点名各取哪块）" onclick="pick(this)">
+      <button type="button" class="card" data-nbdev-option="rethink" data-nbdev-label="还有较大改动想法（下方说明）" onclick="pick(this)">
         <span class="thumbs">
-          <img src="s8/opt1/01-nebula-light.webp" alt="星河初见 1" />
-          <img src="s8/opt2/05-ribbon-flight.webp" alt="光丝飞传 2" />
-          <img src="s8/opt3/05-ribbon-flight.webp" alt="双色光丝 3" />
-          <img src="s8/opt3/01-nebula-light.webp" alt="星河初见 3" />
+          <img src="s9/02-act2-genesis-confirm-light.webp" alt="幕二" />
+          <img src="s9/06-act4-horizon-flying-tokens.webp" alt="幕四" />
+          <img src="s9/03-act3-condense-dark.webp" alt="幕三坍缩" />
+          <img src="s9/07-act4-horizon-cast-dark.webp" alt="幕四羁绊" />
         </span>
         <span class="meta">
-          <span class="name">融合多稿（点名取精华）</span>
-          <span class="desc">在下方直接点名：哪一版的星河凝星 + 哪一版的星球/星环 + 哪一版的 D 态表单与光丝</span>
+          <span class="name">还有其他想法（下方细聊）</span>
+          <span class="desc">直接写下你想换的感觉、视觉元素或新的交互点子</span>
         </span>
       </button>
     </div>
-    <textarea class="note" rows="3" aria-label="盲评意见与融合点名" placeholder="写下你的直观感受或点名融合（例如：方案一的星河坍缩 + 方案二的云海质感 + 方案三的暗色星环与 D 态表单）"></textarea>
+    <textarea class="note" rows="3" aria-label="对 s9 四幕活原型的反馈" placeholder="写下你亲手试玩后的直观感受（比如哪一幕最爽、暗夜亮度够不够克制、飞星填格的节奏顺不顺手）"></textarea>
   </section>
 </main>
 <script>
-let currentOpt = 'opt1';
-const NAMES = { opt1: '方案一', opt2: '方案二', opt3: '方案三' };
-const QS = ['t07-s8-blind'];
-
-function switchOpt(opt, btn) {
-  currentOpt = opt;
-  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', String(t === btn)));
-  const frame = document.getElementById('live-stage');
-  frame.src = `s8/${opt}/index.html`;
-}
-function fullCurrent() { full(`s8/${currentOpt}/index.html`, NAMES[currentOpt]); }
+const QS = ['t07-s9-four-acts'];
 function full(p, t) {
   if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
   else window.open(p, '_blank');
@@ -147,7 +124,7 @@ function pick(b) {
   paint(q, val);
 }
 function note(q, text) { if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(q, text); }
-document.querySelector('[data-nbdev-question="t07-s8-blind"] .note').addEventListener('input', e => note('t07-s8-blind', e.target.value));
+document.querySelector('[data-nbdev-question="t07-s9-four-acts"] .note').addEventListener('input', e => note('t07-s9-four-acts', e.target.value));
 window.addEventListener('DOMContentLoaded', () => {
   if (!window.nbdev) return;
   if (window.nbdev.draft && window.nbdev.draft.onChange) {
