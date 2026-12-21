@@ -86,6 +86,18 @@ describe("editLayerText", () => {
         expect(twoSpaces).toBe("{\n  \"x.ui/theme\": \"nbook\",\n  \"x.ui/editor.fontSize\": 14\n}\n");
     });
 
+    it("顶层键与 { 同行时，反复写嵌套值文本不再变长：缩进只看顶层键，看不出时用四个空格", () => {
+        const value = [{id: "p0", models: [{id: "x", enabled: true}]}, {id: "p1", models: []}];
+        let text = "{\"a\": false, \"other.plugin/list\": [\n        {\"b\": 1}\n    ]}";
+        const lengths: number[] = [];
+        for (let round = 0; round < 4; round += 1) {
+            text = textOf(editLayerText(text, "x.ui/providers", {kind: "set", value: [...value, {id: `p${String(round)}`, models: []}]}));
+            lengths.push(text.length);
+        }
+        expect(lengths[3]! - lengths[2]!).toBe(lengths[2]! - lengths[1]!);
+        expect(text).toContain("\n        {\n            \"id\": \"p0\",");
+    });
+
     it("新增键：最后一个键的行尾注释仍跟着它，不规则空白与单行写法不动，尾随逗号的风格沿用", () => {
         expect(textOf(editLayerText("{\"unrelated\"  :  1 /* 行尾 */}", theme.key, {kind: "set", value: "macos"}))).toBe("{\"unrelated\"  :  1, /* 行尾 */ \"x.ui/theme\": \"macos\"}");
         expect(textOf(editLayerText("{\n    \"a\":   1 // 说明\n}\n", theme.key, {kind: "set", value: "macos"}))).toBe("{\n    \"a\":   1, // 说明\n    \"x.ui/theme\": \"macos\"\n}\n");
