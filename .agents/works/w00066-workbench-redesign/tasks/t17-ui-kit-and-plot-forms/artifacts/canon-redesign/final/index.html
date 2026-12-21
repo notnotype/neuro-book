@@ -1904,10 +1904,10 @@ button { user-select: none; }
 .backlink-item.is-open .backlink-caret { transform: rotate(90deg); }
 
 /* ==========================================================================
-   ④ 王牌交互：右侧高层级悬浮「编辑与溯源工坊抽屉」
+   ④ 王牌交互：右侧高层级悬浮「书房批注便笺抽屉」
    - position: fixed，0px 挤压左侧活页网格
-   - 上半段：精准表单 + 双意图浅槽 + 固定高度「发生了什么」（0px 跳动）+ 固定高度实时影响预览
-   - 下半段：同屏完整演变来历时间线（OriginList）
+   - 上半段：值本身为主角 + 一体化暖纸微槽变更块（0px 跳动）+ 极简操作行
+   - 下半段：柔和明度分界承接演变来历时间线（无粗暴分割线）
    ========================================================================== */
 .drawer-scrim {
   position: fixed;
@@ -1921,11 +1921,19 @@ button { user-select: none; }
 .drawer-scrim.is-open { opacity: 1; pointer-events: auto; }
 
 .workshop-drawer {
+  --drawer-well-bg: #f5f2e9;
+  --drawer-well-hover: #f1ede2;
+  --drawer-well-border: rgba(98, 86, 68, 0.095);
+  --drawer-well-focus-bg: #fdfbf7;
+  --drawer-seg-track: #e9e4d9;
+  --drawer-ledger-bg: #f7f4ec;
+  --drawer-ledger-edge: rgba(98, 86, 68, 0.085);
+
   position: fixed;
   top: 12px;
   right: 12px;
   bottom: 12px;
-  width: 476px;
+  width: 460px;
   max-width: calc(100vw - 24px);
   z-index: 620;
   border-radius: var(--r-drawer);
@@ -1944,6 +1952,15 @@ button { user-select: none; }
     opacity var(--motion-base) var(--ease-layout),
     visibility 0s linear var(--motion-layout);
 }
+[data-theme="dark"] .workshop-drawer {
+  --drawer-well-bg: #201d1a;
+  --drawer-well-hover: #23201c;
+  --drawer-well-border: rgba(237, 231, 220, 0.075);
+  --drawer-well-focus-bg: #2c2823;
+  --drawer-seg-track: #181614;
+  --drawer-ledger-bg: #201d1a;
+  --drawer-ledger-edge: rgba(237, 231, 220, 0.065);
+}
 .workshop-drawer.is-open {
   opacity: 1;
   pointer-events: auto;
@@ -1957,130 +1974,611 @@ button { user-select: none; }
 
 .drawer-header {
   flex: 0 0 auto;
-  padding: 16px 20px 13px;
+  padding: 20px 24px 10px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  border-bottom: 1px solid var(--divider);
 }
-.drawer-head-info { min-width: 0; flex: 1 1 auto; }
+.drawer-head-info {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
 .drawer-kicker {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   font-size: 11.5px;
+  line-height: 16px;
   color: var(--text-muted);
-  margin-bottom: 3px;
+  letter-spacing: 0.01em;
+}
+.drawer-ro-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--status-warning);
+  font-weight: 500;
+}
+.drawer-ro-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 99px;
+  background-color: var(--status-warning);
+  flex-shrink: 0;
+}
+.drawer-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 .drawer-title {
   margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 23px;
+  font-size: 20px;
+  font-weight: 620;
+  line-height: 27px;
+  letter-spacing: -0.01em;
   color: var(--text-main);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.drawer-dirty-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background-color: var(--status-warning);
+  box-shadow: 0 0 0 3px var(--status-warning-soft);
+  flex-shrink: 0;
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-spring);
+}
+.drawer-dirty-dot.is-visible {
+  opacity: 1;
+  transform: scale(1);
 }
 
 .drawer-scroll {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 16px 20px 24px;
+  padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 18px;
 }
 
-.workshop-section { display: flex; flex-direction: column; gap: 12px; }
-.workshop-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.workshop-sec-title { font-size: 12.5px; font-weight: 600; color: var(--text-secondary); }
+.drawer-edit-plane {
+  flex: 0 0 auto;
+  padding: 6px 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
 
-.field-block { display: flex; flex-direction: column; gap: 6px; }
+.drawer-ledger-plane {
+  flex: 1 0 auto;
+  padding: 18px 24px 28px;
+  background-color: var(--drawer-ledger-bg);
+  box-shadow: inset 0 1px 0 var(--drawer-ledger-edge);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.workshop-section { display: flex; flex-direction: column; gap: 14px; }
+.workshop-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.workshop-sec-title { font-size: 12px; font-weight: 600; color: var(--text-muted); letter-spacing: 0.02em; }
+
+.field-block { display: flex; flex-direction: column; gap: 5px; }
 .field-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.field-label { font-size: 12.5px; font-weight: 500; color: var(--text-secondary); line-height: 18px; }
+.field-label { font-size: 11.5px; font-weight: 500; color: var(--text-muted); line-height: 16px; }
 .field-hint { font-size: 11.5px; color: var(--text-muted); }
 
-/* 固定高度「发生了什么」槽（切换双意图时高度严格 0.00px 跳动） */
-.intent-note-slot {
-  height: 58px;
+/* 主角值编辑区：温润暖纸微槽，无粗重边框，聚焦轻浮青黛光环 */
+.hero-value-input,
+.hero-value-textarea {
+  width: 100%;
+  background-color: var(--drawer-well-bg);
+  color: var(--text-main);
+  border: 1px solid var(--drawer-well-border);
+  border-radius: 14px;
+  outline: none;
+  transition:
+    background-color var(--motion-fast) var(--ease-layout),
+    border-color var(--motion-fast) var(--ease-layout),
+    box-shadow var(--motion-fast) var(--ease-layout);
+}
+.hero-value-input {
+  min-height: 50px;
+  padding: 12px 16px;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+}
+.hero-value-textarea {
+  padding: 14px 16px;
+  font-size: 15px;
+  line-height: 26px;
+  min-height: 124px;
+  resize: vertical;
+}
+.hero-value-textarea--passage {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  line-height: 27px;
+}
+.hero-value-input::placeholder,
+.hero-value-textarea::placeholder { color: var(--text-placeholder); }
+.hero-value-input:hover:not(:disabled),
+.hero-value-textarea:hover:not(:disabled) {
+  background-color: var(--drawer-well-hover);
+  border-color: var(--border-input);
+}
+.hero-value-input:focus,
+.hero-value-textarea:focus {
+  background-color: var(--drawer-well-focus-bg);
+  border-color: var(--accent-main);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.hero-value-input:disabled,
+.hero-value-textarea:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+/* 次级紧凑暖纸输入框（关系 / 物品 / 数值表单共用） */
+.paper-input,
+.paper-textarea {
+  width: 100%;
+  background-color: var(--drawer-well-bg);
+  color: var(--text-main);
+  border: 1px solid var(--drawer-well-border);
+  border-radius: 11px;
+  outline: none;
+  transition:
+    background-color var(--motion-fast) var(--ease-layout),
+    border-color var(--motion-fast) var(--ease-layout),
+    box-shadow var(--motion-fast) var(--ease-layout);
+}
+.paper-input {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 13.5px;
+  line-height: 20px;
+}
+.paper-textarea {
+  padding: 10px 12px;
+  font-size: 13.5px;
+  line-height: 22px;
+  min-height: 76px;
+  resize: vertical;
+}
+.paper-input::placeholder,
+.paper-textarea::placeholder { color: var(--text-placeholder); }
+.paper-input:hover:not(:disabled),
+.paper-textarea:hover:not(:disabled) {
+  background-color: var(--drawer-well-hover);
+  border-color: var(--border-input);
+}
+.paper-input:focus,
+.paper-textarea:focus {
+  background-color: var(--drawer-well-focus-bg);
+  border-color: var(--accent-main);
+  box-shadow: 0 0 0 2.5px var(--accent-soft);
+}
+.paper-input:disabled,
+.paper-textarea:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.nb-select-trigger--paper {
+  height: 38px;
+  border-radius: 11px;
+  background-color: var(--drawer-well-bg);
+  border-color: var(--drawer-well-border);
+}
+.nb-select-trigger--paper:hover:not(:disabled) {
+  background-color: var(--drawer-well-hover);
+  border-color: var(--border-input);
+}
+.nb-select-trigger--paper:focus-visible,
+.nb-select-trigger--paper.is-open {
+  background-color: var(--drawer-well-focus-bg);
+  border-color: var(--accent-main);
+  box-shadow: 0 0 0 2.5px var(--accent-soft);
+}
+
+.paper-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+/* 一体化暖纸微槽「变更批注块」（写入意图 + 轻盈批注行 + 静谧单行影响预览，严格 0.00px 跳动） */
+.change-tray {
   display: flex;
   flex-direction: column;
-  justify-content: flex-start;
-  gap: 5px;
-  transition: opacity var(--motion-fast) var(--ease-layout), visibility var(--motion-fast) var(--ease-layout);
+  gap: 9px;
+  padding: 12px 13px 11px;
+  border-radius: 14px;
+  background-color: var(--drawer-well-bg);
+  border: 1px solid var(--drawer-well-border);
 }
-.intent-note-slot.is-hidden {
+.change-tray-seg {
+  background-color: var(--drawer-seg-track);
+}
+[data-theme="dark"] .change-tray-seg {
+  box-shadow: inset 0 0 0 1px rgba(255, 248, 235, 0.05);
+}
+
+.change-note-stage {
+  position: relative;
+  height: 38px;
+  border-top: 1px solid var(--drawer-ledger-edge);
+  padding-top: 6px;
+}
+.change-note-layer {
+  position: absolute;
+  inset: 6px 0 0 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
+  transition: opacity var(--motion-fast) var(--ease-layout), visibility var(--motion-fast) var(--ease-layout);
+}
+.change-note-layer.is-active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.change-note-icon {
+  color: var(--text-placeholder);
+  flex-shrink: 0;
+  transition: color var(--motion-fast) var(--ease-layout);
+}
+.change-note-layer:focus-within .change-note-icon {
+  color: var(--accent-main);
+}
+.change-note-input {
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 13px;
+  line-height: 20px;
+  outline: none;
+  box-shadow: inset 0 -1px 0 transparent;
+  transition: box-shadow var(--motion-fast) var(--ease-layout);
+}
+.change-note-input::placeholder { color: var(--text-placeholder); }
+.change-note-input:focus {
+  box-shadow: inset 0 -1.5px 0 var(--accent-main);
+}
+.change-note-input:disabled {
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+.change-note-muted {
+  font-size: 12.5px;
+  line-height: 20px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* 实时影响预览区（固定高度 86px，0.00px 跳动，0 左边框色条） */
-.impact-preview-box {
-  height: 86px;
-  padding: 11px 13px;
-  border-radius: 12px;
-  background-color: var(--bg-inset);
-  border: 1px solid var(--border-soft);
+.change-note-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  border-top: 1px solid var(--drawer-ledger-edge);
+  padding-top: 6px;
+}
+.change-note-inline:focus-within .change-note-icon {
+  color: var(--accent-main);
+}
+
+.change-impact-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 18px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-muted);
+  transition: color var(--motion-fast) var(--ease-layout);
+}
+.change-impact-line.is-warn {
+  color: var(--status-warning);
+}
+.change-impact-dot {
+  width: 5.5px;
+  height: 5.5px;
+  border-radius: 99px;
+  background-color: var(--accent-main);
+  flex-shrink: 0;
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.change-impact-dot.is-warn {
+  background-color: var(--status-warning);
+}
+.change-impact-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 数值记一笔：雕塑感读数头与算珠快捷加减 */
+.metric-hero-stage {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background-color: var(--drawer-well-bg);
+  border: 1px solid var(--drawer-well-border);
+}
+.metric-hero-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.metric-hero-nums {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.metric-hero-val {
+  font-family: var(--font-mono);
+  font-size: 26px;
+  line-height: 30px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+}
+.metric-hero-cap {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.metric-hero-unit {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.metric-hero-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  background-color: var(--accent-soft);
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+}
+.metric-hero-pos {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.metric-tray-inputs {
+  display: grid;
+  gap: 8px;
+}
+.metric-tray-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 10px;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--drawer-well-border);
+  transition: border-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+[data-theme="dark"] .metric-tray-cell {
+  background-color: #292520;
+}
+.metric-tray-cell:focus-within {
+  border-color: var(--accent-main);
+  box-shadow: 0 0 0 2.5px var(--accent-soft);
+}
+.metric-tray-cell-label {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.metric-tray-cell input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-main);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: right;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+.metric-tray-cell input::placeholder { color: var(--text-placeholder); font-weight: 400; }
+
+.delta-quick-row {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 5px;
-  overflow: hidden;
 }
-.impact-preview-box--warn {
-  background-color: var(--status-warning-soft);
-  border-color: rgba(139, 84, 19, 0.20);
-}
-.impact-route-line { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 550; color: var(--text-main); }
-.impact-dot { width: 6px; height: 6px; border-radius: 99px; background-color: var(--accent-main); flex-shrink: 0; }
-.impact-dot--warn { background-color: var(--status-warning); }
-.impact-detail-list {
-  margin: 0; padding: 0 0 0 13px; list-style: none;
-  display: flex; flex-direction: column; gap: 2px;
-  font-size: 12px; line-height: 18px; color: var(--text-secondary);
-}
-
-.drawer-actions-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; }
-.drawer-actions-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-
-.delta-quick-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .delta-chip {
-  height: 26px; padding: 0 9px; border-radius: 8px;
-  border: 1px solid var(--border-input); background-color: var(--bg-input);
-  color: var(--text-secondary); font-family: var(--font-mono); font-size: 12px; cursor: pointer;
-  transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+  height: 27px;
+  padding: 0 4px;
+  border-radius: 8px;
+  border: 0;
+  background-color: var(--bg-panel);
+  box-shadow: var(--shadow-paper-chip);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-layout),
+    color var(--motion-fast) var(--ease-layout),
+    transform var(--motion-fast) var(--ease-layout);
 }
-.delta-chip:hover:not(:disabled) { border-color: var(--accent-main); color: var(--accent-text); background-color: var(--accent-soft); }
+[data-theme="dark"] .delta-chip {
+  background-color: #2d2924;
+}
+.delta-chip:hover:not(:disabled) {
+  color: var(--accent-text);
+  background-color: var(--accent-soft);
+  box-shadow: none;
+}
+.delta-chip:active:not(:disabled) { transform: scale(0.96); }
+.delta-chip:disabled { opacity: 0.42; cursor: not-allowed; }
 
-.workshop-divider { height: 1px; background-color: var(--divider); margin: 0 4px; }
+/* 极简操作行 */
+.drawer-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+.drawer-actions-row > .nb-btn--ghost-danger {
+  margin-left: -10px;
+}
+.drawer-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.btn-kbd {
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0.62;
+  margin-left: 1px;
+}
 
-/* 下半段：OriginList 演变来历时间线 */
+.drawer-overview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background-color: var(--drawer-well-bg);
+  border: 1px solid var(--drawer-well-border);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+/* 下半段：精致演变来历时间线（无粗暴分割线，纤细竖轨 + 空实小珠 + 楷体批注） */
 .origin-timeline { display: flex; flex-direction: column; gap: 0; position: relative; }
-.origin-item { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; position: relative; padding-bottom: 14px; }
-.origin-item:last-child { padding-bottom: 0; }
-.origin-rail { display: flex; flex-direction: column; align-items: center; padding-top: 5px; }
-.origin-node {
-  width: 9px; height: 9px; border-radius: 99px;
-  border: 2px solid var(--accent-main); background-color: var(--bg-panel); flex-shrink: 0; z-index: 2;
+.origin-item {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 11px;
+  position: relative;
+  padding-bottom: 15px;
 }
-.origin-item:first-child .origin-node { background-color: var(--accent-main); box-shadow: 0 0 0 3px var(--accent-soft); }
-.origin-item--planned .origin-node { border-color: var(--status-warning); background-color: var(--status-warning); box-shadow: 0 0 0 3px var(--status-warning-soft); }
-.origin-item--base .origin-node { border-color: var(--border-strong); background-color: var(--bg-panel); }
-.origin-stem { flex: 1 1 auto; width: 1px; background-color: var(--divider); margin-top: 4px; }
+.origin-item:last-child { padding-bottom: 0; }
+.origin-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 6px;
+}
+.origin-node {
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  border: 1.5px solid var(--accent-main);
+  background-color: var(--drawer-ledger-bg);
+  flex-shrink: 0;
+  z-index: 2;
+}
+.origin-item:first-child .origin-node {
+  background-color: var(--accent-main);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.origin-item--planned .origin-node {
+  border-color: var(--status-warning);
+  background-color: var(--status-warning);
+  box-shadow: 0 0 0 3px var(--status-warning-soft);
+}
+.origin-item--base .origin-node {
+  border-color: var(--border-strong);
+  background-color: var(--drawer-ledger-bg);
+}
+.origin-stem {
+  flex: 1 1 auto;
+  width: 1px;
+  background-color: var(--border-soft);
+  margin-top: 5px;
+}
 .origin-item:last-child .origin-stem { display: none; }
 
-.origin-content { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.origin-content { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .origin-meta-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.origin-pos { font-size: 12px; font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.origin-val { font-size: 13.5px; font-weight: 550; color: var(--text-main); user-select: text; word-break: break-word; }
-.origin-delta { font-family: var(--font-mono); font-size: 12px; font-weight: 600; padding: 1px 6px; border-radius: 6px; }
+.origin-pos {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.origin-item:first-child .origin-pos { color: var(--text-secondary); }
+.origin-val {
+  font-size: 13.5px;
+  line-height: 21px;
+  font-weight: 500;
+  color: var(--text-main);
+  user-select: text;
+  word-break: break-word;
+}
+.origin-delta {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 0 6px;
+  height: 19px;
+  line-height: 19px;
+  border-radius: 99px;
+  font-variant-numeric: tabular-nums;
+}
 .origin-delta--up { background-color: var(--status-success-soft); color: var(--status-success); }
 .origin-delta--down { background-color: var(--status-danger-soft); color: var(--status-danger); }
-.origin-note { font-family: var(--font-emphasis); font-size: 13px; line-height: 20px; color: var(--text-muted); user-select: text; }
+.origin-note {
+  font-family: var(--font-emphasis);
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--text-muted);
+  user-select: text;
+}
 
 /* ==========================================================================
    ⑤ 脏态守卫 / 危险删除 AlertDialog（r3 标准：无 ×，明确命名动作按钮）
@@ -2314,10 +2812,13 @@ button { user-select: none; }
   <div class="drawer-header">
     <div class="drawer-head-info">
       <div id="drawer-kicker" class="drawer-kicker"></div>
-      <h2 id="drawer-title" class="drawer-title">编辑与溯源工坊</h2>
+      <div class="drawer-title-row">
+        <h2 id="drawer-title" class="drawer-title">编辑与溯源工坊</h2>
+        <span id="drawer-dirty-dot" class="drawer-dirty-dot" title="有未保存改动" aria-label="有未保存改动"></span>
+      </div>
     </div>
     <button type="button" id="drawer-close-btn" class="nb-icon-btn nb-icon-btn--sm" aria-label="关闭工坊抽屉" title="关闭（Esc）">
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4.2 4.2 11.8 11.8M11.8 4.2 4.2 11.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none"><path d="M4.2 4.2 11.8 11.8M11.8 4.2 4.2 11.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
     </button>
   </div>
   <div id="drawer-scroll" class="drawer-scroll"></div>
@@ -4572,27 +5073,26 @@ button { user-select: none; }
   function computeImpactPreview(d) {
     const stopMeta = getStopMeta(state.pos);
     const lineName = getLineLabel(state.line);
-    if (state.pos === 0 || d.intent === 'creative') {
+    if (state.pos === 0) {
       return {
-        warn: state.pos > 0,
-        route: '写入落点：开书最初设定（基线）',
-        lines: state.pos > 0
-          ? ['将直接覆写最初设定值，并向后顺延影响所有未单独改写的章节。', '提示：若是剧情推进导致的变化，请改选右侧「剧情里变了」。']
-          : ['当前就在最初设定，修改直接生效于全书起点。']
+        warn: false,
+        line: '修改直接写入开书最初设定'
+      };
+    }
+    if (d.intent === 'creative') {
+      return {
+        warn: true,
+        line: '将覆写最初设定，并顺延影响未单独改写的后续章节'
       };
     }
     return {
       warn: false,
-      route: `写入落点：${stopMeta.short} · ${lineName}（新建剧情变更事件）`,
-      lines: [
-        `仅从 ${stopMeta.short} 起生效，回看更早章节仍完整保留旧值。`,
-        '保存后同步刷新时光书签带变更计数与下方演变来历时间线。'
-      ]
+      line: `仅从${stopMeta.short}（${lineName}）起生效，不改更早章节快照`
     };
   }
 
   function renderOriginTimeline(list, showDelta = false) {
-    if (!list || list.length === 0) return `<div class="field-hint">暂无历史演变记录。</div>`;
+    if (!list || list.length === 0) return `<div class="field-hint">暂无历史演变记录</div>`;
     const rev = [...list].reverse();
     return `
       <div class="origin-timeline">
@@ -4612,7 +5112,7 @@ button { user-select: none; }
               </div>
               <div class="origin-content">
                 <div class="origin-meta-row">
-                  <span class="origin-pos">${escHtml(posLbl)}${item.planned ? '（推演）' : ''}</span>
+                  <span class="origin-pos">${escHtml(posLbl)}${item.planned ? ' · 推演' : ''}</span>
                   ${deltaBadge}
                 </div>
                 <div class="origin-val">${escHtml(item.value)}${item.max != null ? ` / ${escHtml(item.max)}` : ''}</div>
@@ -4623,6 +5123,65 @@ button { user-select: none; }
       </div>`;
   }
 
+  function renderChangeTrayHtml(d, stopMeta, ro, placeholderText) {
+    const showDualIntent = state.pos > 0;
+    const intentIdx = d.intent === 'creative' ? 0 : 1;
+    const noteVisible = showDualIntent && d.intent === 'story';
+    const preview = computeImpactPreview(d);
+    return `
+      <div class="change-tray" id="dw-change-tray">
+        ${showDualIntent ? `
+          <div id="dw-intent-seg" class="nb-seg nb-seg--sm nb-seg--full change-tray-seg" style="--seg-count:2; --seg-idx:${intentIdx};" role="radiogroup" aria-label="选择生效范围">
+            <div class="nb-seg-thumb" aria-hidden="true"></div>
+            <button type="button" class="nb-seg-btn ${d.intent === 'creative' ? 'is-active' : ''}" data-dw-intent="creative" ${ro ? 'disabled' : ''}>从最初起</button>
+            <button type="button" class="nb-seg-btn ${d.intent === 'story' ? 'is-active' : ''}" data-dw-intent="story" ${ro ? 'disabled' : ''}>从${escHtml(stopMeta.short)}起</button>
+          </div>
+          <div id="dw-note-slot" class="change-note-stage">
+            <div id="dw-note-layer-input" class="change-note-layer ${noteVisible ? 'is-active' : ''}" ${noteVisible ? '' : 'inert'}>
+              <svg class="change-note-icon" width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M11.3 2.7a1.5 1.5 0 0 1 2.1 2.1L5.6 12.6l-3 .8.8-3 7.9-7.7Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/></svg>
+              <input type="text" id="dw-note-input" class="change-note-input" value="${escHtml(d.note)}" placeholder="${escHtml(placeholderText)}" aria-label="发生了什么" ${ro ? 'disabled' : ''} />
+            </div>
+            <div id="dw-note-layer-static" class="change-note-layer ${noteVisible ? '' : 'is-active'}" aria-hidden="${noteVisible ? 'true' : 'false'}">
+              <span class="change-note-muted">直接修订开书基线，不另增章节变更记录</span>
+            </div>
+          </div>
+        ` : ''}
+        <div class="change-impact-line ${preview.warn ? 'is-warn' : ''}" id="dw-impact-box">
+          <span class="change-impact-dot ${preview.warn ? 'is-warn' : ''}" id="dw-impact-dot" aria-hidden="true"></span>
+          <span class="change-impact-text" id="dw-impact-route">${escHtml(preview.line)}</span>
+        </div>
+      </div>`;
+  }
+
+  function bindChangeTrayIntent(bodyEl, d, onAfterToggle) {
+    bodyEl.querySelectorAll('[data-dw-intent]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        d.intent = btn.dataset.dwIntent;
+        const seg = document.getElementById('dw-intent-seg');
+        seg.style.setProperty('--seg-idx', d.intent === 'creative' ? '0' : '1');
+        seg.querySelectorAll('[data-dw-intent]').forEach(b => b.classList.toggle('is-active', b.dataset.dwIntent === d.intent));
+        const show = d.intent === 'story';
+        const inLayer = document.getElementById('dw-note-layer-input');
+        const stLayer = document.getElementById('dw-note-layer-static');
+        if (inLayer && stLayer) {
+          inLayer.classList.toggle('is-active', show);
+          if (show) inLayer.removeAttribute('inert');
+          else inLayer.setAttribute('inert', '');
+          stLayer.classList.toggle('is-active', !show);
+          stLayer.setAttribute('aria-hidden', show ? 'true' : 'false');
+        }
+        const nextPrev = computeImpactPreview(d);
+        const box = document.getElementById('dw-impact-box');
+        if (box) box.classList.toggle('is-warn', nextPrev.warn);
+        const dot = document.getElementById('dw-impact-dot');
+        if (dot) dot.classList.toggle('is-warn', nextPrev.warn);
+        const route = document.getElementById('dw-impact-route');
+        if (route) route.textContent = nextPrev.line;
+        if (onAfterToggle) onAfterToggle();
+      });
+    });
+  }
+
   function updateDrawerHeaderBadge() {
     const d = state.drawer;
     if (!d) return;
@@ -4630,9 +5189,10 @@ button { user-select: none; }
     const dirty = isDrawerDirty();
     document.getElementById('drawer-kicker').innerHTML = `
       <span>${escHtml(d.section)}</span>
-      ${ro ? `<span class="nb-tag nb-tag--sm nb-tag--warning">推演只读</span>` : ''}
-      ${dirty ? `<span class="nb-tag nb-tag--sm nb-tag--warning">未保存改动</span>` : ''}
+      ${ro ? `<span class="drawer-ro-inline"><span class="drawer-ro-dot" aria-hidden="true"></span>推演只读</span>` : ''}
     `;
+    const dot = document.getElementById('drawer-dirty-dot');
+    if (dot) dot.classList.toggle('is-visible', dirty);
   }
 
   function renderDrawer() {
@@ -4647,7 +5207,7 @@ button { user-select: none; }
     updateDrawerHeaderBadge();
     const bodyEl = document.getElementById('drawer-scroll');
 
-    /* --- 场景 A：通用字段 / 状态 / MDX 段落 / 形象编辑 + 双意图零跳动 + 完整来历 --- */
+    /* --- 场景 A：通用字段 / 状态 / MDX 段落 / 形象编辑 + 一体化暖纸变更块（0px 跳动）+ 柔和明度分界来历 --- */
     if (['meta', 'fact', 'state', 'passage', 'look'].includes(d.type)) {
       let origin = d.origin || [{ pos: 0, line: 'main', planned: false, value: d.initialValue, note: '条目基线' }];
       if (d.type === 'fact') {
@@ -4661,65 +5221,29 @@ button { user-select: none; }
         origin = snap.look[d.key].origin;
       }
 
-      const showDualIntent = state.pos > 0;
-      const intentIdx = d.intent === 'creative' ? 0 : 1;
-      const noteVisible = showDualIntent && d.intent === 'story';
-      const preview = computeImpactPreview(d);
       const canSave = !ro && d.value.trim() !== '' && isDrawerDirty();
 
       bodyEl.innerHTML = `
-        <section class="workshop-section" id="dw-form-section" aria-label="编辑设定值">
-          <div class="field-block">
-            <div class="field-head">
-              <label class="field-label" for="dw-val-input">当前值（${escHtml(stopMeta.short)}）</label>
-              <span class="field-hint">${d.multiline ? '⌘/Ctrl + 回车保存' : '回车保存'}</span>
-            </div>
-            ${d.multiline
-              ? `<textarea id="dw-val-input" class="nb-textarea" rows="4" ${ro ? 'disabled' : ''}>${escHtml(d.value)}</textarea>`
-              : `<input type="text" id="dw-val-input" class="nb-input" value="${escHtml(d.value)}" ${ro ? 'disabled' : ''} />`}
-          </div>
+        <section class="drawer-edit-plane" id="dw-form-section" aria-label="编辑设定值">
+          ${d.multiline
+            ? `<textarea id="dw-val-input" class="hero-value-textarea ${d.type === 'passage' ? 'hero-value-textarea--passage' : ''}" rows="4" aria-label="${escHtml(d.label)}" placeholder="写下「${escHtml(d.label)}」的设定…" ${ro ? 'disabled' : ''}>${escHtml(d.value)}</textarea>`
+            : `<input type="text" id="dw-val-input" class="hero-value-input" value="${escHtml(d.value)}" aria-label="${escHtml(d.label)}" placeholder="输入「${escHtml(d.label)}」…" ${ro ? 'disabled' : ''} />`}
 
-          ${showDualIntent ? `
-            <div class="field-block">
-              <span class="field-label">写入意图</span>
-              <div id="dw-intent-seg" class="nb-seg nb-seg--sm nb-seg--full" style="--seg-count:2; --seg-idx:${intentIdx};" role="radiogroup" aria-label="选择写入意图">
-                <div class="nb-seg-thumb" aria-hidden="true"></div>
-                <button type="button" class="nb-seg-btn ${d.intent === 'creative' ? 'is-active' : ''}" data-dw-intent="creative" ${ro ? 'disabled' : ''}>从最初起（改最初设定）</button>
-                <button type="button" class="nb-seg-btn ${d.intent === 'story' ? 'is-active' : ''}" data-dw-intent="story" ${ro ? 'disabled' : ''}>从${escHtml(stopMeta.short)}起（剧情里变了）</button>
-              </div>
-            </div>
-
-            <div id="dw-note-slot" class="intent-note-slot ${noteVisible ? '' : 'is-hidden'}" ${noteVisible ? '' : 'inert'}>
-              <label class="field-label" for="dw-note-input">发生了什么（记入演变来历）</label>
-              <input type="text" id="dw-note-input" class="nb-input nb-input--sm" value="${escHtml(d.note)}" placeholder="例：第 ${state.pos} 章深夜对谈后局势生变" ${ro ? 'disabled' : ''} />
-            </div>
-          ` : ''}
-
-          <div class="impact-preview-box ${preview.warn ? 'impact-preview-box--warn' : ''}" id="dw-impact-box">
-            <div class="impact-route-line">
-              <span class="impact-dot ${preview.warn ? 'impact-dot--warn' : ''}" id="dw-impact-dot" aria-hidden="true"></span>
-              <span id="dw-impact-route">${escHtml(preview.route)}</span>
-            </div>
-            <ul class="impact-detail-list" id="dw-impact-list">
-              ${preview.lines.map(l => `<li>${escHtml(l)}</li>`).join('')}
-            </ul>
-          </div>
+          ${renderChangeTrayHtml(d, stopMeta, ro, `发生了什么（选填，记入${stopMeta.short}来历）…`)}
 
           <div class="drawer-actions-row">
-            ${d.canRemove ? `<button type="button" id="dw-remove-field-btn" class="nb-btn nb-btn--ghost-danger nb-btn--sm" ${ro ? 'disabled' : ''}>移除此项</button>` : '<span></span>'}
+            ${d.canRemove ? `<button type="button" id="dw-remove-field-btn" class="nb-btn nb-btn--ghost-danger nb-btn--sm" ${ro ? 'disabled' : ''}>移除</button>` : '<span></span>'}
             <div class="drawer-actions-right">
               <button type="button" id="dw-cancel-btn" class="nb-btn nb-btn--ghost-neutral nb-btn--sm">取消</button>
-              <button type="button" id="dw-save-btn" class="nb-btn nb-btn--primary nb-btn--sm" ${canSave ? '' : 'disabled'}>保存到设定集</button>
+              <button type="button" id="dw-save-btn" class="nb-btn nb-btn--primary nb-btn--sm" ${canSave ? '' : 'disabled'}><span>保存</span><span class="btn-kbd" aria-hidden="true">↵</span></button>
             </div>
           </div>
         </section>
 
-        <div class="workshop-divider"></div>
-
-        <section class="workshop-section" aria-label="演变来历时间线">
+        <section class="drawer-ledger-plane" aria-label="演变来历">
           <div class="workshop-sec-head">
-            <span class="workshop-sec-title">演变来历时间线（OriginList）</span>
-            <span class="field-hint tnum">共 ${origin.length} 条记录</span>
+            <span class="workshop-sec-title">演变来历</span>
+            <span class="field-hint tnum">${origin.length} 条</span>
           </div>
           ${renderOriginTimeline(origin, false)}
         </section>
@@ -4774,27 +5298,16 @@ button { user-select: none; }
           commitSave();
         }
       });
-
-      bodyEl.querySelectorAll('[data-dw-intent]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          d.intent = btn.dataset.dwIntent;
-          const seg = document.getElementById('dw-intent-seg');
-          seg.style.setProperty('--seg-idx', d.intent === 'creative' ? '0' : '1');
-          seg.querySelectorAll('[data-dw-intent]').forEach(b => b.classList.toggle('is-active', b.dataset.dwIntent === d.intent));
-          const slot = document.getElementById('dw-note-slot');
-          const show = d.intent === 'story';
-          slot.classList.toggle('is-hidden', !show);
-          if (show) slot.removeAttribute('inert');
-          else slot.setAttribute('inert', '');
-          const nextPrev = computeImpactPreview(d);
-          const box = document.getElementById('dw-impact-box');
-          box.classList.toggle('impact-preview-box--warn', nextPrev.warn);
-          document.getElementById('dw-impact-dot').classList.toggle('impact-dot--warn', nextPrev.warn);
-          document.getElementById('dw-impact-route').textContent = nextPrev.route;
-          document.getElementById('dw-impact-list').innerHTML = nextPrev.lines.map(l => `<li>${escHtml(l)}</li>`).join('');
-          syncSave();
+      if (noteInp) {
+        noteInp.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commitSave();
+          }
         });
-      });
+      }
+
+      bindChangeTrayIntent(bodyEl, d, syncSave);
 
       document.getElementById('dw-cancel-btn').addEventListener('click', requestCloseDrawer);
       document.getElementById('dw-save-btn').addEventListener('click', commitSave);
@@ -4823,7 +5336,7 @@ button { user-select: none; }
       return;
     }
 
-    /* --- 场景 B：数值记一笔（精确档 / 语义档 + 看本体 / 看上限 + 完整流水） --- */
+    /* --- 场景 B：数值记一笔（雕塑读数头 + 一体化记账批注块 + 柔和明度分界流水） --- */
     if (d.type === 'metric') {
       const m = snap.metrics.find(x => x.key === d.key);
       if (!m) return;
@@ -4832,77 +5345,89 @@ button { user-select: none; }
       const modeIdx = d.recordMode === 'exact' ? 0 : 1;
       const ledgerIdx = d.ledgerOn === 'value' ? 0 : 1;
       const activeOrigin = hasCap && d.ledgerOn === 'max' ? m.capOrigin : m.origin;
+      const pct = hasCap ? Math.max(0, Math.min(100, Math.round((m.value / m.max) * 100))) : 0;
+      const fillCls = pct < 35 ? 'metric-bar-fill--warn' : (pct >= 80 ? 'metric-bar-fill--good' : '');
 
       bodyEl.innerHTML = `
-        <section class="workshop-section" aria-label="数值记一笔">
-          <div style="display:flex;align-items:baseline;justify-content:space-between;padding:10px 13px;border-radius:12px;background-color:var(--bg-inset);border:1px solid var(--border-soft);">
-            <span class="field-label">${escHtml(stopMeta.short)}当前读数</span>
-            <span class="metric-val" style="font-size:18px;">${escHtml(m.value)}${hasCap ? `<span class="metric-cap">/ ${escHtml(m.max)}</span>` : ''}${m.unit ? `<span class="metric-unit-gap">${escHtml(m.unit)}</span>` : ''}</span>
-          </div>
-
+        <section class="drawer-edit-plane" id="dw-form-section" aria-label="数值记一笔">
           ${isNum ? `
-            <div class="field-block">
-              <span class="field-label">记账精度</span>
-              <div class="nb-seg nb-seg--sm nb-seg--full" style="--seg-count:2; --seg-idx:${modeIdx};" role="radiogroup" aria-label="选择记账精度">
-                <div class="nb-seg-thumb" aria-hidden="true"></div>
-                <button type="button" class="nb-seg-btn ${d.recordMode === 'exact' ? 'is-active' : ''}" data-rec-mode="exact" ${ro ? 'disabled' : ''}>精确档（加减数值）</button>
-                <button type="button" class="nb-seg-btn ${d.recordMode === 'semantic' ? 'is-active' : ''}" data-rec-mode="semantic" ${ro ? 'disabled' : ''}>语义档（只记状态变化）</button>
-              </div>
-            </div>
-          ` : ''}
-
-          ${isNum && d.recordMode === 'exact' ? `
-            <div style="display:grid;grid-template-columns:${hasCap ? '1fr 1fr' : '1fr'};gap:10px;">
-              <div class="field-block">
-                <label class="field-label" for="dw-delta-input">本体增减（如 -10 或 +15）</label>
-                <input type="number" id="dw-delta-input" class="nb-input mono" value="${escHtml(d.deltaStr)}" placeholder="0" ${ro ? 'disabled' : ''} />
+            <div class="metric-hero-stage">
+              <div class="metric-hero-top">
+                <div class="metric-hero-nums">
+                  <span class="metric-hero-val">${escHtml(m.value)}</span>
+                  ${hasCap ? `<span class="metric-hero-cap">/ ${escHtml(m.max)}</span>` : ''}
+                  ${m.unit ? `<span class="metric-hero-unit">${escHtml(m.unit)}</span>` : ''}
+                  <span id="dw-metric-next-badge" class="metric-hero-next" hidden></span>
+                </div>
+                <span class="metric-hero-pos">${escHtml(stopMeta.short)}</span>
               </div>
               ${hasCap ? `
-                <div class="field-block">
-                  <label class="field-label" for="dw-cap-delta-input">上限增减（可选）</label>
-                  <input type="number" id="dw-cap-delta-input" class="nb-input mono" value="${escHtml(d.capDeltaStr)}" placeholder="0" ${ro ? 'disabled' : ''} />
-                </div>` : ''}
+                <div class="metric-bar-track">
+                  <div id="dw-metric-hero-fill" class="metric-bar-fill ${fillCls}" style="width:${pct}%;"></div>
+                </div>
+              ` : ''}
             </div>
-            <div class="delta-quick-row">
-              ${[-20, -10, -5, 5, 10, 20].map(v => `<button type="button" class="delta-chip" data-quick-delta="${v}" ${ro ? 'disabled' : ''}>${v > 0 ? '+' : ''}${v}</button>`).join('')}
-            </div>
-          ` : ''}
+          ` : `
+            <input type="text" id="dw-sem-val" class="hero-value-input" value="${escHtml(d.semanticValue)}" aria-label="${escHtml(m.label)}" placeholder="写下此刻的状态演变…" ${ro ? 'disabled' : ''} />
+          `}
 
-          ${!isNum ? `
-            <div class="field-block">
-              <label class="field-label" for="dw-sem-val">新的语义状态</label>
-              <input type="text" id="dw-sem-val" class="nb-input" value="${escHtml(d.semanticValue)}" placeholder="描述此刻的状态演变" ${ro ? 'disabled' : ''} />
-            </div>
-          ` : ''}
+          <div class="change-tray">
+            ${isNum ? `
+              <div class="nb-seg nb-seg--sm nb-seg--full change-tray-seg" style="--seg-count:2; --seg-idx:${modeIdx};" role="radiogroup" aria-label="选择记账方式">
+                <div class="nb-seg-thumb" aria-hidden="true"></div>
+                <button type="button" class="nb-seg-btn ${d.recordMode === 'exact' ? 'is-active' : ''}" data-rec-mode="exact" ${ro ? 'disabled' : ''}>精确记账</button>
+                <button type="button" class="nb-seg-btn ${d.recordMode === 'semantic' ? 'is-active' : ''}" data-rec-mode="semantic" ${ro ? 'disabled' : ''}>语义记录</button>
+              </div>
+            ` : ''}
 
-          <div class="field-block">
-            <label class="field-label" for="dw-metric-note">${isNum && d.recordMode === 'semantic' ? '语义变动记录' : '发生了什么（记入流水）'}</label>
-            <input type="text" id="dw-metric-note" class="nb-input nb-input--sm" value="${escHtml(d.note)}" placeholder="例：夜探茶棚消耗体力 / 换药后缓解" ${ro ? 'disabled' : ''} />
+            ${isNum && d.recordMode === 'exact' ? `
+              <div class="metric-tray-inputs" style="grid-template-columns:${hasCap ? 'repeat(2, minmax(0, 1fr))' : '1fr'};">
+                <label class="metric-tray-cell" for="dw-delta-input">
+                  <span class="metric-tray-cell-label">本体增减</span>
+                  <input type="number" id="dw-delta-input" value="${escHtml(d.deltaStr)}" placeholder="±0" ${ro ? 'disabled' : ''} />
+                </label>
+                ${hasCap ? `
+                  <label class="metric-tray-cell" for="dw-cap-delta-input">
+                    <span class="metric-tray-cell-label">上限增减</span>
+                    <input type="number" id="dw-cap-delta-input" value="${escHtml(d.capDeltaStr)}" placeholder="±0" ${ro ? 'disabled' : ''} />
+                  </label>
+                ` : ''}
+              </div>
+              <div class="delta-quick-row">
+                ${[-20, -10, -5, 5, 10, 20].map(v => `<button type="button" class="delta-chip" data-quick-delta="${v}" ${ro ? 'disabled' : ''}>${v > 0 ? '+' : ''}${v}</button>`).join('')}
+              </div>
+            ` : ''}
+
+            <div class="change-note-inline">
+              <svg class="change-note-icon" width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M11.3 2.7a1.5 1.5 0 0 1 2.1 2.1L5.6 12.6l-3 .8.8-3 7.9-7.7Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/></svg>
+              <input type="text" id="dw-metric-note" class="change-note-input" value="${escHtml(d.note)}" placeholder="${isNum && d.recordMode === 'semantic' ? '记一笔状态变化（如：气息略稳、余毒未清）…' : '发生了什么（选填，记入流水）…'}" aria-label="流水批注" ${ro ? 'disabled' : ''} />
+            </div>
+
+            <div class="change-impact-line" id="dw-metric-impact">
+              <span class="change-impact-dot" aria-hidden="true"></span>
+              <span class="change-impact-text tnum" id="dw-metric-preview">记入${escHtml(stopMeta.short)}（${escHtml(getLineLabel(state.line))}）流水并即时重算</span>
+            </div>
           </div>
-
-          <div class="field-hint tnum" id="dw-metric-preview">写入 ${escHtml(stopMeta.short)} · ${escHtml(getLineLabel(state.line))} 流水并即时重算</div>
 
           <div class="drawer-actions-row">
             <span></span>
             <div class="drawer-actions-right">
               <button type="button" id="dw-cancel-btn" class="nb-btn nb-btn--ghost-neutral nb-btn--sm">取消</button>
-              <button type="button" id="dw-metric-submit" class="nb-btn nb-btn--primary nb-btn--sm" disabled>记入一笔</button>
+              <button type="button" id="dw-metric-submit" class="nb-btn nb-btn--primary nb-btn--sm" disabled><span>记入</span><span class="btn-kbd" aria-hidden="true">↵</span></button>
             </div>
           </div>
         </section>
 
-        <div class="workshop-divider"></div>
-
-        <section class="workshop-section" aria-label="数值演变流水">
+        <section class="drawer-ledger-plane" aria-label="数值演变流水">
           <div class="workshop-sec-head">
-            <span class="workshop-sec-title">${hasCap && d.ledgerOn === 'max' ? `${escHtml(m.label)}上限流水` : `${escHtml(m.label)}演变流水`}</span>
+            <span class="workshop-sec-title">${hasCap && d.ledgerOn === 'max' ? '上限流水' : '演变流水'}</span>
             ${hasCap ? `
-              <div class="nb-seg nb-seg--xs" style="--seg-count:2; --seg-idx:${ledgerIdx}; width:144px;" role="tablist" aria-label="切换看本体或看上限">
+              <div class="nb-seg nb-seg--xs change-tray-seg" style="--seg-count:2; --seg-idx:${ledgerIdx}; width:136px;" role="tablist" aria-label="切换看本体或看上限">
                 <div class="nb-seg-thumb" aria-hidden="true"></div>
                 <button type="button" class="nb-seg-btn ${d.ledgerOn === 'value' ? 'is-active' : ''}" data-ledger-on="value">看本体</button>
                 <button type="button" class="nb-seg-btn ${d.ledgerOn === 'max' ? 'is-active' : ''}" data-ledger-on="max">看上限</button>
               </div>
-            ` : `<span class="field-hint tnum">共 ${activeOrigin.length} 条</span>`}
+            ` : `<span class="field-hint tnum">${activeOrigin.length} 条</span>`}
           </div>
           ${renderOriginTimeline(activeOrigin, true)}
         </section>
@@ -4924,21 +5449,31 @@ button { user-select: none; }
         const sb = document.getElementById('dw-metric-submit');
         if (sb) sb.disabled = !ok;
         const pv = document.getElementById('dw-metric-preview');
-        if (pv && isNum && d.recordMode === 'exact' && (okD || okCD)) {
+        const nextBadge = document.getElementById('dw-metric-next-badge');
+        const fillEl = document.getElementById('dw-metric-hero-fill');
+        if (isNum && d.recordMode === 'exact' && (okD || okCD)) {
           const nm = hasCap && okCD ? Math.max(1, m.max + pcd) : m.max;
           const nv = okD ? Math.max(0, nm != null ? Math.min(nm, m.value + pd) : m.value + pd) : m.value;
-          pv.textContent = `预计记账后：${nv}${nm != null ? ` / ${nm}` : ''}${m.unit}（写入 ${stopMeta.short} 流水）`;
+          if (pv) pv.textContent = `记账后 ${nv}${nm != null ? ` / ${nm}` : ''}${m.unit} · 写入${stopMeta.short}流水`;
+          if (nextBadge) {
+            nextBadge.textContent = `→ ${nv}${nm != null ? ` / ${nm}` : ''}`;
+            nextBadge.hidden = false;
+          }
+          if (fillEl && hasCap && nm) {
+            const npct = Math.max(0, Math.min(100, Math.round((nv / nm) * 100)));
+            fillEl.style.width = `${npct}%`;
+          }
+        } else {
+          if (pv) pv.textContent = `记入${stopMeta.short}（${getLineLabel(state.line)}）流水并即时重算`;
+          if (nextBadge) nextBadge.hidden = true;
+          if (fillEl && hasCap) fillEl.style.width = `${pct}%`;
         }
         updateDrawerHeaderBadge();
       };
-      const di = document.getElementById('dw-delta-input'); if (di) di.addEventListener('input', () => { d.deltaStr = di.value; refreshM(); });
-      const cdi = document.getElementById('dw-cap-delta-input'); if (cdi) cdi.addEventListener('input', () => { d.capDeltaStr = cdi.value; refreshM(); });
-      const svi = document.getElementById('dw-sem-val'); if (svi) svi.addEventListener('input', () => { d.semanticValue = svi.value; refreshM(); });
-      const mni = document.getElementById('dw-metric-note'); if (mni) mni.addEventListener('input', () => { d.note = mni.value; refreshM(); });
-      refreshM();
 
-      document.getElementById('dw-cancel-btn').addEventListener('click', requestCloseDrawer);
-      document.getElementById('dw-metric-submit').addEventListener('click', () => {
+      const submitMetric = () => {
+        const sb = document.getElementById('dw-metric-submit');
+        if (!sb || sb.disabled) return;
         if (isNum && d.recordMode === 'exact') {
           entry.events.push({
             id: 'ev-' + Date.now(), pos: state.pos, line: state.line, planned: false,
@@ -4955,92 +5490,96 @@ button { user-select: none; }
         }
         d.deltaStr = ''; d.capDeltaStr = ''; d.note = '';
         renderAll(); renderDrawer();
-      });
+      };
+
+      const di = document.getElementById('dw-delta-input');
+      if (di) {
+        di.addEventListener('input', () => { d.deltaStr = di.value; refreshM(); });
+        di.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitMetric(); } });
+      }
+      const cdi = document.getElementById('dw-cap-delta-input');
+      if (cdi) {
+        cdi.addEventListener('input', () => { d.capDeltaStr = cdi.value; refreshM(); });
+        cdi.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitMetric(); } });
+      }
+      const svi = document.getElementById('dw-sem-val');
+      if (svi) {
+        svi.addEventListener('input', () => { d.semanticValue = svi.value; refreshM(); });
+        svi.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitMetric(); } });
+      }
+      const mni = document.getElementById('dw-metric-note');
+      if (mni) {
+        mni.addEventListener('input', () => { d.note = mni.value; refreshM(); });
+        mni.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitMetric(); } });
+      }
+      refreshM();
+
+      document.getElementById('dw-cancel-btn').addEventListener('click', requestCloseDrawer);
+      document.getElementById('dw-metric-submit').addEventListener('click', submitMetric);
       return;
     }
 
-    /* --- 场景 C：关系模块编辑与新增（严格等宽 EntryPicker + 双意图零跳动 + 脏态守卫） --- */
+    /* --- 场景 C：关系模块编辑与新增（严格等宽 EntryPicker + 暖纸表单 + 一体化变更块 0px 跳动） --- */
     if (d.type === 'rel') {
       const existing = d.itemId ? snap.relations.find(x => x.id === d.itemId) : null;
       const originList = existing ? existing.origin : [];
-      const showDualIntent = state.pos > 0;
-      const intentIdx = d.intent === 'creative' ? 0 : 1;
-      const noteVisible = showDualIntent && d.intent === 'story';
-      const preview = computeImpactPreview(d);
       const refObj = d.refId ? CANON_DIRECTORY.find(c => c.id === d.refId) : null;
 
       bodyEl.innerHTML = `
-        <section class="workshop-section">
+        <section class="drawer-edit-plane" id="dw-form-section" aria-label="编辑关系">
           <div class="field-block">
-            <div class="field-head">
-              <span class="field-label">关联设定条目（EntryPicker）</span>
-              <span class="field-hint">可搜索引用已有条目</span>
-            </div>
-            <button type="button" id="dw-entry-picker" class="nb-select-trigger" aria-haspopup="listbox" aria-expanded="false" ${ro ? 'disabled' : ''}>
+            <span class="field-label">关联设定条目</span>
+            <button type="button" id="dw-entry-picker" class="nb-select-trigger nb-select-trigger--paper" aria-haspopup="listbox" aria-expanded="false" ${ro ? 'disabled' : ''}>
               <span class="sel-text">${refObj ? `${escHtml(refObj.name)}（${escHtml(refObj.kind)}）` : '不关联已有条目（自由命名）'}</span>
               <svg class="nb-select-caret" width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M4.2 6.2 8 10l3.8-3.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
           </div>
 
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div class="paper-field-grid">
             <div class="field-block">
               <label class="field-label" for="dw-rel-name">对象名称</label>
-              <input type="text" id="dw-rel-name" class="nb-input nb-input--sm" value="${escHtml(d.name)}" ${ro ? 'disabled' : ''} />
+              <input type="text" id="dw-rel-name" class="paper-input" value="${escHtml(d.name)}" placeholder="人物或组织名" ${ro ? 'disabled' : ''} />
             </div>
             <div class="field-block">
               <label class="field-label" for="dw-rel-call">称呼</label>
-              <input type="text" id="dw-rel-call" class="nb-input nb-input--sm" value="${escHtml(d.call)}" placeholder="如 陈伯 / 沈书吏" ${ro ? 'disabled' : ''} />
+              <input type="text" id="dw-rel-call" class="paper-input" value="${escHtml(d.call)}" placeholder="如 陈伯 / 沈书吏" ${ro ? 'disabled' : ''} />
             </div>
           </div>
 
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div class="paper-field-grid">
             <div class="field-block">
               <label class="field-label" for="dw-rel-role">关系</label>
-              <input type="text" id="dw-rel-role" class="nb-input nb-input--sm" value="${escHtml(d.relation)}" placeholder="如 暗中同盟" ${ro ? 'disabled' : ''} />
+              <input type="text" id="dw-rel-role" class="paper-input" value="${escHtml(d.relation)}" placeholder="如 暗中同盟" ${ro ? 'disabled' : ''} />
             </div>
             <div class="field-block">
-              <label class="field-label" for="dw-rel-att">态度（语义档）</label>
-              <input type="text" id="dw-rel-att" class="nb-input nb-input--sm" value="${escHtml(d.attitude)}" placeholder="如 审慎互信" ${ro ? 'disabled' : ''} />
+              <label class="field-label" for="dw-rel-att">态度</label>
+              <input type="text" id="dw-rel-att" class="paper-input" value="${escHtml(d.attitude)}" placeholder="如 审慎互信" ${ro ? 'disabled' : ''} />
             </div>
           </div>
 
           <div class="field-block">
             <label class="field-label" for="dw-rel-detail">备注与细节</label>
-            <textarea id="dw-rel-detail" class="nb-textarea" rows="3" ${ro ? 'disabled' : ''}>${escHtml(d.detail)}</textarea>
+            <textarea id="dw-rel-detail" class="paper-textarea" rows="3" placeholder="写下这段关系的缘由与羁绊…" ${ro ? 'disabled' : ''}>${escHtml(d.detail)}</textarea>
           </div>
 
-          ${showDualIntent ? `
-            <div class="field-block">
-              <span class="field-label">写入意图</span>
-              <div id="dw-intent-seg" class="nb-seg nb-seg--sm nb-seg--full" style="--seg-count:2; --seg-idx:${intentIdx};" role="radiogroup">
-                <div class="nb-seg-thumb" aria-hidden="true"></div>
-                <button type="button" class="nb-seg-btn ${d.intent === 'creative' ? 'is-active' : ''}" data-dw-intent="creative" ${ro ? 'disabled' : ''}>从最初起（改设定）</button>
-                <button type="button" class="nb-seg-btn ${d.intent === 'story' ? 'is-active' : ''}" data-dw-intent="story" ${ro ? 'disabled' : ''}>从${escHtml(stopMeta.short)}起（剧情里变了）</button>
-              </div>
-            </div>
-            <div id="dw-note-slot" class="intent-note-slot ${noteVisible ? '' : 'is-hidden'}" ${noteVisible ? '' : 'inert'}>
-              <label class="field-label" for="dw-note-input">发生了什么</label>
-              <input type="text" id="dw-note-input" class="nb-input nb-input--sm" value="${escHtml(d.note)}" placeholder="例：交换密信后达成默契" ${ro ? 'disabled' : ''} />
-            </div>
-          ` : ''}
-
-          <div class="impact-preview-box ${preview.warn ? 'impact-preview-box--warn' : ''}" id="dw-impact-box">
-            <div class="impact-route-line">
-              <span class="impact-dot ${preview.warn ? 'impact-dot--warn' : ''}" id="dw-impact-dot"></span>
-              <span id="dw-impact-route">${escHtml(preview.route)}</span>
-            </div>
-            <ul class="impact-detail-list" id="dw-impact-list">${preview.lines.map(l => `<li>${escHtml(l)}</li>`).join('')}</ul>
-          </div>
+          ${renderChangeTrayHtml(d, stopMeta, ro, '发生了什么（选填，如：交换密信后达成默契）…')}
 
           <div class="drawer-actions-row">
-            ${!d.isNew ? `<button type="button" id="dw-rel-remove" class="nb-btn nb-btn--ghost-danger nb-btn--sm" ${ro ? 'disabled' : ''}>移除此关系</button>` : '<span></span>'}
+            ${!d.isNew ? `<button type="button" id="dw-rel-remove" class="nb-btn nb-btn--ghost-danger nb-btn--sm" ${ro ? 'disabled' : ''}>移除</button>` : '<span></span>'}
             <div class="drawer-actions-right">
               <button type="button" id="dw-cancel-btn" class="nb-btn nb-btn--ghost-neutral nb-btn--sm">取消</button>
-              <button type="button" id="dw-rel-save" class="nb-btn nb-btn--primary nb-btn--sm" ${(!ro && d.name.trim() && (d.isNew || isDrawerDirty())) ? '' : 'disabled'}>${d.isNew ? '添加到关系' : '保存修改'}</button>
+              <button type="button" id="dw-rel-save" class="nb-btn nb-btn--primary nb-btn--sm" ${(!ro && d.name.trim() && (d.isNew || isDrawerDirty())) ? '' : 'disabled'}><span>${d.isNew ? '添加' : '保存'}</span><span class="btn-kbd" aria-hidden="true">↵</span></button>
             </div>
           </div>
         </section>
-        ${!d.isNew ? `<div class="workshop-divider"></div><section class="workshop-section"><div class="workshop-sec-head"><span class="workshop-sec-title">演变来历（OriginList）</span><span class="field-hint tnum">共 ${originList.length} 条</span></div>${renderOriginTimeline(originList, false)}</section>` : ''}
+        ${!d.isNew ? `
+          <section class="drawer-ledger-plane" aria-label="演变来历">
+            <div class="workshop-sec-head">
+              <span class="workshop-sec-title">演变来历</span>
+              <span class="field-hint tnum">${originList.length} 条</span>
+            </div>
+            ${renderOriginTimeline(originList, false)}
+          </section>` : ''}
       `;
 
       const picker = document.getElementById('dw-entry-picker');
@@ -5077,24 +5616,7 @@ button { user-select: none; }
       const ni = document.getElementById('dw-note-input');
       if (ni) ni.addEventListener('input', e => { d.note = e.target.value; syncRel(); });
 
-      bodyEl.querySelectorAll('[data-dw-intent]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          d.intent = btn.dataset.dwIntent;
-          const seg = document.getElementById('dw-intent-seg');
-          seg.style.setProperty('--seg-idx', d.intent === 'creative' ? '0' : '1');
-          seg.querySelectorAll('[data-dw-intent]').forEach(b => b.classList.toggle('is-active', b.dataset.dwIntent === d.intent));
-          const slot = document.getElementById('dw-note-slot');
-          const show = d.intent === 'story';
-          slot.classList.toggle('is-hidden', !show);
-          if (show) slot.removeAttribute('inert'); else slot.setAttribute('inert', '');
-          const np = computeImpactPreview(d);
-          document.getElementById('dw-impact-box').classList.toggle('impact-preview-box--warn', np.warn);
-          document.getElementById('dw-impact-dot').classList.toggle('impact-dot--warn', np.warn);
-          document.getElementById('dw-impact-route').textContent = np.route;
-          document.getElementById('dw-impact-list').innerHTML = np.lines.map(l => `<li>${escHtml(l)}</li>`).join('');
-          syncRel();
-        });
-      });
+      bindChangeTrayIntent(bodyEl, d, syncRel);
 
       document.getElementById('dw-cancel-btn').addEventListener('click', requestCloseDrawer);
       document.getElementById('dw-rel-save').addEventListener('click', () => {
@@ -5137,35 +5659,46 @@ button { user-select: none; }
       return;
     }
 
-    /* --- 场景 D：物品栏编辑与新增 --- */
+    /* --- 场景 D：物品栏编辑与新增（统一暖纸微槽与柔和明度分界） --- */
     if (d.type === 'inv') {
       const existing = d.itemId ? snap.inventory.find(x => x.id === d.itemId) : null;
       const originList = existing ? existing.origin : [];
       bodyEl.innerHTML = `
-        <section class="workshop-section">
-          <div style="display:grid;grid-template-columns:1fr 96px;gap:10px;">
+        <section class="drawer-edit-plane" id="dw-form-section" aria-label="编辑物品">
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) 88px;gap:10px;">
             <div class="field-block">
               <label class="field-label" for="dw-inv-name">物品名称</label>
-              <input type="text" id="dw-inv-name" class="nb-input" value="${escHtml(d.name)}" ${ro ? 'disabled' : ''} />
+              <input type="text" id="dw-inv-name" class="paper-input" value="${escHtml(d.name)}" placeholder="输入物品名" ${ro ? 'disabled' : ''} />
             </div>
             <div class="field-block">
               <label class="field-label" for="dw-inv-qty">数量</label>
-              <input type="number" id="dw-inv-qty" class="nb-input mono" value="${escHtml(d.qty)}" min="1" ${ro ? 'disabled' : ''} />
+              <input type="number" id="dw-inv-qty" class="paper-input mono" value="${escHtml(d.qty)}" min="1" ${ro ? 'disabled' : ''} />
             </div>
           </div>
           <div class="field-block">
             <label class="field-label" for="dw-inv-desc">物品说明</label>
-            <textarea id="dw-inv-desc" class="nb-textarea" rows="3" ${ro ? 'disabled' : ''}>${escHtml(d.detail)}</textarea>
+            <textarea id="dw-inv-desc" class="paper-textarea" rows="3" placeholder="材质、来历或特殊用途…" ${ro ? 'disabled' : ''}>${escHtml(d.detail)}</textarea>
+          </div>
+          <div class="change-impact-line">
+            <span class="change-impact-dot" aria-hidden="true"></span>
+            <span class="change-impact-text">${state.pos === 0 ? '直接更新开书最初随身物品' : `仅从${escHtml(stopMeta.short)}（${escHtml(getLineLabel(state.line))}）起生效，不改更早章节`}</span>
           </div>
           <div class="drawer-actions-row">
-            ${!d.isNew ? `<button type="button" id="dw-inv-rem" class="nb-btn nb-btn--ghost-danger nb-btn--sm" ${ro ? 'disabled' : ''}>移除此物</button>` : '<span></span>'}
+            ${!d.isNew ? `<button type="button" id="dw-inv-rem" class="nb-btn nb-btn--ghost-danger nb-btn--sm" ${ro ? 'disabled' : ''}>移除</button>` : '<span></span>'}
             <div class="drawer-actions-right">
               <button type="button" id="dw-cancel-btn" class="nb-btn nb-btn--ghost-neutral nb-btn--sm">取消</button>
-              <button type="button" id="dw-inv-save" class="nb-btn nb-btn--primary nb-btn--sm" ${(!ro && d.name.trim() && (d.isNew || isDrawerDirty())) ? '' : 'disabled'}>${d.isNew ? '收入物品栏' : '保存修改'}</button>
+              <button type="button" id="dw-inv-save" class="nb-btn nb-btn--primary nb-btn--sm" ${(!ro && d.name.trim() && (d.isNew || isDrawerDirty())) ? '' : 'disabled'}><span>${d.isNew ? '收入' : '保存'}</span><span class="btn-kbd" aria-hidden="true">↵</span></button>
             </div>
           </div>
         </section>
-        ${!d.isNew ? `<div class="workshop-divider"></div><section class="workshop-section"><div class="workshop-sec-head"><span class="workshop-sec-title">演变来历（OriginList）</span><span class="field-hint tnum">共 ${originList.length} 条</span></div>${renderOriginTimeline(originList, false)}</section>` : ''}
+        ${!d.isNew ? `
+          <section class="drawer-ledger-plane" aria-label="演变来历">
+            <div class="workshop-sec-head">
+              <span class="workshop-sec-title">演变来历</span>
+              <span class="field-hint tnum">${originList.length} 条</span>
+            </div>
+            ${renderOriginTimeline(originList, false)}
+          </section>` : ''}
       `;
       const syncI = () => { document.getElementById('dw-inv-save').disabled = !(!ro && d.name.trim() && (d.isNew || isDrawerDirty())); updateDrawerHeaderBadge(); };
       document.getElementById('dw-inv-name').addEventListener('input', e => { d.name = e.target.value; syncI(); });
@@ -5202,7 +5735,7 @@ button { user-select: none; }
       return;
     }
 
-    /* --- 场景 E：添加一项资料（真实 components.ts presets + 恢复已删项 + 自定义字段） --- */
+    /* --- 场景 E：添加一项资料（预设 + 恢复已删项 + 自定义字段） --- */
     if (d.type === 'add-fact') {
       const arrKey = entry.kind === '人物' ? 'personFacts' : 'placeFacts';
       const existingKeys = new Set(entry.base[arrKey].map(f => f.key));
@@ -5210,17 +5743,17 @@ button { user-select: none; }
       const removed = entry.base.removedFacts || [];
 
       bodyEl.innerHTML = `
-        <section class="workshop-section">
+        <section class="drawer-edit-plane">
           <div class="field-block">
             <span class="field-label">添加方式</span>
             <div class="nb-radio-group" role="radiogroup">
               <div class="nb-radio-item" role="radio" tabindex="0" aria-checked="${d.addMode === 'preset' ? 'true' : 'false'}" data-add-mode="preset">
                 <span class="nb-radio-circle"><span class="nb-radio-dot"></span></span>
-                <span>从内置预设或已删项选择</span>
+                <span>从预设或已删项选择</span>
               </div>
               <div class="nb-radio-item" role="radio" tabindex="0" aria-checked="${d.addMode === 'custom' ? 'true' : 'false'}" data-add-mode="custom">
                 <span class="nb-radio-circle"><span class="nb-radio-dot"></span></span>
-                <span>新建自定义字段</span>
+                <span>自定义字段</span>
               </div>
             </div>
           </div>
@@ -5234,13 +5767,13 @@ button { user-select: none; }
                 </div>
               </div>` : ''}
             <div class="field-block">
-              <span class="field-label">内置预设资料（来自 components.ts）</span>
-              <div style="display:flex;flex-direction:column;gap:5px;">
+              <span class="field-label">常用资料预设</span>
+              <div style="display:flex;flex-direction:column;gap:4px;">
                 ${presets.map(p => `
                   <button type="button" class="struct-row" data-pick-preset="${escHtml(p.id)}">
                     <div class="struct-row-main">
                       <span class="struct-row-name">${escHtml(p.label)}</span>
-                      <span class="struct-row-desc">参考值：${escHtml(p.defaultVal)}</span>
+                      <span class="struct-row-desc">${escHtml(p.defaultVal)}</span>
                     </div>
                     <span class="nb-tag nb-tag--sm nb-tag--accent">加入</span>
                   </button>`).join('')}
@@ -5248,18 +5781,18 @@ button { user-select: none; }
             </div>
           ` : `
             <div class="field-block">
-              <label class="field-label" for="dw-cf-label">自定义资料名称</label>
-              <input type="text" id="dw-cf-label" class="nb-input" value="${escHtml(d.customLabel)}" placeholder="例：惯用手 / 暗室机关" />
+              <label class="field-label" for="dw-cf-label">资料名称</label>
+              <input type="text" id="dw-cf-label" class="paper-input" value="${escHtml(d.customLabel)}" placeholder="例：惯用手 / 暗室机关" />
             </div>
             <div class="field-block">
               <label class="field-label" for="dw-cf-val">初始设定值</label>
-              <input type="text" id="dw-cf-val" class="nb-input" value="${escHtml(d.customValue)}" placeholder="输入最初设定值" />
+              <input type="text" id="dw-cf-val" class="paper-input" value="${escHtml(d.customValue)}" placeholder="输入最初设定值" />
             </div>
             <div class="drawer-actions-row">
               <span></span>
               <div class="drawer-actions-right">
                 <button type="button" id="dw-cancel-btn" class="nb-btn nb-btn--ghost-neutral nb-btn--sm">取消</button>
-                <button type="button" id="dw-cf-add" class="nb-btn nb-btn--primary nb-btn--sm" ${d.customLabel.trim() ? '' : 'disabled'}>添加到资料卡</button>
+                <button type="button" id="dw-cf-add" class="nb-btn nb-btn--primary nb-btn--sm" ${d.customLabel.trim() ? '' : 'disabled'}><span>添加</span><span class="btn-kbd" aria-hidden="true">↵</span></button>
               </div>
             </div>
           `}
@@ -5292,51 +5825,52 @@ button { user-select: none; }
     if (d.type === 'add-metric') {
       const hasCapChecked = d.metricMax !== null;
       bodyEl.innerHTML = `
-        <section class="workshop-section">
+        <section class="drawer-edit-plane">
           <div class="field-block">
-            <span class="field-label">常用数值预设（一点即加）</span>
+            <span class="field-label">常用数值预设</span>
             <div style="display:flex;flex-wrap:wrap;gap:6px;">
               ${PANEL_PRESETS.map(p => `<button type="button" class="nb-btn nb-btn--secondary nb-btn--xs" data-add-mpreset="${escHtml(p.key)}">+ ${escHtml(p.label)}${p.max ? '/上限' : ''}</button>`).join('')}
             </div>
           </div>
-          <div class="workshop-divider"></div>
-          <div class="field-block">
-            <label class="field-label" for="dw-nm-label">自定义数值名称</label>
-            <input type="text" id="dw-nm-label" class="nb-input" value="${escHtml(d.metricLabel)}" placeholder="例：线索掌握度 / 心境" />
-          </div>
-          <div class="field-block">
-            <span class="field-label">记录形态</span>
-            <div class="nb-radio-group" role="radiogroup">
-              <div class="nb-radio-item" role="radio" tabindex="0" aria-checked="${d.metricMode === 'numeric' ? 'true' : 'false'}" data-nm-mode="numeric">
-                <span class="nb-radio-circle"><span class="nb-radio-dot"></span></span>
-                <span>精确数值</span>
-              </div>
-              <div class="nb-radio-item" role="radio" tabindex="0" aria-checked="${d.metricMode === 'semantic' ? 'true' : 'false'}" data-nm-mode="semantic">
-                <span class="nb-radio-circle"><span class="nb-radio-dot"></span></span>
-                <span>语义状态</span>
-              </div>
-            </div>
-          </div>
-          ${d.metricMode === 'numeric' ? `
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-              <div class="field-block"><label class="field-label" for="dw-nm-init">初始值</label><input type="number" id="dw-nm-init" class="nb-input mono" value="${escHtml(d.metricInit)}" /></div>
-              <div class="field-block"><label class="field-label" for="dw-nm-unit">单位</label><input type="text" id="dw-nm-unit" class="nb-input" value="${escHtml(d.metricUnit)}" placeholder="文 / %" /></div>
+          <div class="change-tray">
+            <div class="field-block">
+              <label class="field-label" for="dw-nm-label">数值名称</label>
+              <input type="text" id="dw-nm-label" class="paper-input" value="${escHtml(d.metricLabel)}" placeholder="例：线索掌握度 / 心境" />
             </div>
             <div class="field-block">
-              <div class="nb-check-item" role="checkbox" tabindex="0" aria-checked="${hasCapChecked ? 'true' : 'false'}" id="dw-nm-cap-check">
-                <span class="nb-check-box"><svg class="nb-check-svg" viewBox="0 0 12 12" fill="none"><path class="nb-check-tick" d="M2.2 6.3 4.8 8.9 9.8 3.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-                <span>启用上限与进度条</span>
+              <span class="field-label">记录形态</span>
+              <div class="nb-radio-group" role="radiogroup">
+                <div class="nb-radio-item" role="radio" tabindex="0" aria-checked="${d.metricMode === 'numeric' ? 'true' : 'false'}" data-nm-mode="numeric">
+                  <span class="nb-radio-circle"><span class="nb-radio-dot"></span></span>
+                  <span>精确数值</span>
+                </div>
+                <div class="nb-radio-item" role="radio" tabindex="0" aria-checked="${d.metricMode === 'semantic' ? 'true' : 'false'}" data-nm-mode="semantic">
+                  <span class="nb-radio-circle"><span class="nb-radio-dot"></span></span>
+                  <span>语义状态</span>
+                </div>
               </div>
-              ${hasCapChecked ? `<input type="number" id="dw-nm-max" class="nb-input nb-input--sm mono" value="${escHtml(d.metricMax)}" />` : ''}
             </div>
-          ` : `
-            <div class="field-block"><label class="field-label" for="dw-nm-sem">初始语义描述</label><input type="text" id="dw-nm-sem" class="nb-input" value="${escHtml(d.metricSemanticInit)}" placeholder="例：平静克制" /></div>
-          `}
+            ${d.metricMode === 'numeric' ? `
+              <div class="paper-field-grid">
+                <div class="field-block"><label class="field-label" for="dw-nm-init">初始值</label><input type="number" id="dw-nm-init" class="paper-input mono" value="${escHtml(d.metricInit)}" /></div>
+                <div class="field-block"><label class="field-label" for="dw-nm-unit">单位</label><input type="text" id="dw-nm-unit" class="paper-input" value="${escHtml(d.metricUnit)}" placeholder="文 / %" /></div>
+              </div>
+              <div class="field-block">
+                <div class="nb-check-item" role="checkbox" tabindex="0" aria-checked="${hasCapChecked ? 'true' : 'false'}" id="dw-nm-cap-check">
+                  <span class="nb-check-box"><svg class="nb-check-svg" viewBox="0 0 12 12" fill="none"><path class="nb-check-tick" d="M2.2 6.3 4.8 8.9 9.8 3.3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                  <span>启用上限与进度条</span>
+                </div>
+                ${hasCapChecked ? `<input type="number" id="dw-nm-max" class="paper-input mono" value="${escHtml(d.metricMax)}" />` : ''}
+              </div>
+            ` : `
+              <div class="field-block"><label class="field-label" for="dw-nm-sem">初始语义描述</label><input type="text" id="dw-nm-sem" class="paper-input" value="${escHtml(d.metricSemanticInit)}" placeholder="例：平静克制" /></div>
+            `}
+          </div>
           <div class="drawer-actions-row">
             <span></span>
             <div class="drawer-actions-right">
               <button type="button" id="dw-cancel-btn" class="nb-btn nb-btn--ghost-neutral nb-btn--sm">取消</button>
-              <button type="button" id="dw-nm-submit" class="nb-btn nb-btn--primary nb-btn--sm" ${d.metricLabel.trim() ? '' : 'disabled'}>添加数值</button>
+              <button type="button" id="dw-nm-submit" class="nb-btn nb-btn--primary nb-btn--sm" ${d.metricLabel.trim() ? '' : 'disabled'}><span>添加</span><span class="btn-kbd" aria-hidden="true">↵</span></button>
             </div>
           </div>
         </section>`;
@@ -5377,11 +5911,16 @@ button { user-select: none; }
         note: ev.note || '剧情变更事件'
       }));
       bodyEl.innerHTML = `
-        <section class="workshop-section">
-          <div class="impact-preview-box">
-            <div class="impact-route-line"><span class="impact-dot"></span><span>当前视点：${escHtml(stopMeta.short)} · ${escHtml(getLineLabel(state.line))}</span></div>
-            <ul class="impact-detail-list"><li>以下为截至当前章位生效的全部事件流（共 ${timeline.length} 条，按时间倒序）。</li></ul>
+        <section class="drawer-edit-plane">
+          <div class="drawer-overview-bar">
+            <span class="change-impact-line">
+              <span class="change-impact-dot" aria-hidden="true"></span>
+              <span>当前视点：${escHtml(stopMeta.short)} · ${escHtml(getLineLabel(state.line))}</span>
+            </span>
+            <span class="field-hint tnum">${timeline.length} 条</span>
           </div>
+        </section>
+        <section class="drawer-ledger-plane" aria-label="全部事件流">
           ${renderOriginTimeline(timeline, false)}
         </section>`;
     }
