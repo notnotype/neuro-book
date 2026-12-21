@@ -53,6 +53,7 @@
     "packages/nb-site-server",
     "packages/nb-site-contract-tests",
     "packages/nb-site-web",
+    "packages/docs-site",
     "packages/nb-site-novels-web",
     "packages/nb-site-market-web",
     "packages/nb-site-shell",

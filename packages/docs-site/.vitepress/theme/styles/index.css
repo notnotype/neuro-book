@@ -1,0 +1,12 @@
+/*
+ * 样式入口。层序 theme、utilities 给 Tailwind；不引 preflight：外壳的重置与排印以定稿原型的 site.css 为准，
+ * preflight 会改掉按钮、列表与标题的缺省样式，让移植的外观走样。
+ * site.css 与 prose.css 不分层，优先级高于 Tailwind 原子类；页面与小组件里需要的布局细调用原子类。
+ */
+@layer theme, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@import "./fonts.css";
+@import "./site.css";
+@import "./prose.css";

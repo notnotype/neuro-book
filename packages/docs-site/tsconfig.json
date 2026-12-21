@@ -1,0 +1,15 @@
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "ESNext",
+        "moduleResolution": "Bundler",
+        "strict": true,
+        "noEmit": true,
+        "skipLibCheck": true,
+        "jsx": "preserve",
+        "lib": ["ES2022", "DOM", "DOM.Iterable"],
+        "types": ["bun", "node", "vitepress/client"]
+    },
+    "include": [".vitepress/**/*.ts", ".vitepress/**/*.vue", "tests/**/*.ts", "e2e/**/*.ts"],
+    "exclude": [".vitepress/dist", ".vitepress/cache"]
+}

@@ -207,6 +207,25 @@
         "vue-tsc": "^3.3.7",
       },
     },
+    "packages/docs-site": {
+      "name": "@notnotype/docs-site",
+      "version": "0.1.0",
+      "dependencies": {
+        "@notnotype/nb-ui": "workspace:*",
+        "lxgw-wenkai-screen-web": "1.530.0",
+        "vue": "^3.5.24",
+      },
+      "devDependencies": {
+        "@playwright/test": "^1.62.1",
+        "@tailwindcss/vite": "^4.3.3",
+        "@types/bun": "^1.3.14",
+        "@types/node": "^26.1.0",
+        "tailwindcss": "^4.3.3",
+        "vitepress": "2.0.0-alpha.18",
+        "vue-tsc": "^3.3.7",
+        "yaml": "^2.8.2",
+      },
+    },
     "packages/file-snapshot-cache": {
       "name": "@notnotype/file-snapshot-cache",
       "version": "0.1.0",
@@ -1887,6 +1906,8 @@
     "@notnotype/cosmos": ["@notnotype/cosmos@workspace:packages/cosmos"],
 
     "@notnotype/dev-panel": ["@notnotype/dev-panel@workspace:packages/dev-panel"],
+
+    "@notnotype/docs-site": ["@notnotype/docs-site@workspace:packages/docs-site"],
 
     "@notnotype/file-snapshot-cache": ["@notnotype/file-snapshot-cache@workspace:packages/file-snapshot-cache"],
 
@@ -4864,6 +4885,10 @@
 
     "@notnotype/dev-panel/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
 
+    "@notnotype/docs-site/@types/bun": ["@types/bun@1.4.2", "", { "dependencies": { "bun-types": "1.4.2" } }, "sha512-GimotNn7+ZV0uVArItBbriZsR1oNf0+WTzPkdcFrzShI7k2norL0uzEaJT8T33dWr7O/c9ZDuAFQrctKCi72oQ=="],
+
+    "@notnotype/docs-site/@types/node": ["@types/node@26.2.0", "", { "dependencies": { "undici-types": "~8.3.0" } }, "sha512-5IviulTZeRNp2vAJ514cc/HUlY5nZ9fCbq9DMyC52BrhFZACo3nI0R7qBxhQmo/d27NFe96ur/b7Wwxklda+kg=="],
+
     "@notnotype/nb-agent-ui/@types/bun": ["@types/bun@1.4.2", "", { "dependencies": { "bun-types": "1.4.2" } }, "sha512-GimotNn7+ZV0uVArItBbriZsR1oNf0+WTzPkdcFrzShI7k2norL0uzEaJT8T33dWr7O/c9ZDuAFQrctKCi72oQ=="],
 
     "@notnotype/nb-agent-ui/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
@@ -5431,6 +5456,10 @@
     "@notnotype/dev-panel/@types/bun/bun-types": ["bun-types@1.4.2", "", { "dependencies": { "@types/node": "*" } }, "sha512-bxV1FgK7yBIzjRe5zBozIM4Bem11ZJcCXSrjWRG3YWLt8yFDePu4cLjpebO8OvPeIE9trbyPF4fuj3Cia4Fj3w=="],
 
     "@notnotype/dev-panel/@types/node/undici-types": ["undici-types@8.3.0", "", {}, "sha512-j375ScV60dom+YkPFIfTLcOiPxkN/buHz5GobjLhixFuANaNs3C9l4GmrWqejgXWJ7BbJcFYpTEUkS1Ge8bpZQ=="],
+
+    "@notnotype/docs-site/@types/bun/bun-types": ["bun-types@1.4.2", "", { "dependencies": { "@types/node": "*" } }, "sha512-bxV1FgK7yBIzjRe5zBozIM4Bem11ZJcCXSrjWRG3YWLt8yFDePu4cLjpebO8OvPeIE9trbyPF4fuj3Cia4Fj3w=="],
+
+    "@notnotype/docs-site/@types/node/undici-types": ["undici-types@8.3.0", "", {}, "sha512-j375ScV60dom+YkPFIfTLcOiPxkN/buHz5GobjLhixFuANaNs3C9l4GmrWqejgXWJ7BbJcFYpTEUkS1Ge8bpZQ=="],
 
     "@notnotype/nb-agent-ui/@types/bun/bun-types": ["bun-types@1.4.2", "", { "dependencies": { "@types/node": "*" } }, "sha512-bxV1FgK7yBIzjRe5zBozIM4Bem11ZJcCXSrjWRG3YWLt8yFDePu4cLjpebO8OvPeIE9trbyPF4fuj3Cia4Fj3w=="],
 
