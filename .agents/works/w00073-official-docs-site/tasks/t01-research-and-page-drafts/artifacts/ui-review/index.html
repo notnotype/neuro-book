@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>NeuroBook 官方文档站 · UI 与小组件外壳 3 方案盲评（r1）</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
+<script src="/_nbdev/libs/tailwind.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; background: var(--bg-main, #f4efe6); color: var(--text-main, #1f1d1a); font-family: var(--font-ui, "PingFang SC", "Noto Sans CJK SC", sans-serif); -webkit-font-smoothing: antialiased; }
+  .panel { background: var(--bg-panel, #fdfbf7); border: 1px solid var(--divider, rgba(0,0,0,.11)); border-radius: 16px; overflow: hidden; }
+  .tabs { display: inline-flex; gap: 6px; padding: 4px; border-radius: 999px; background: color-mix(in srgb, var(--text-main, #1f1d1a) 5%, transparent); }
+  .tab { border: 0; background: transparent; color: inherit; border-radius: 999px; padding: 6px 16px; font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; transition: background .16s ease, color .16s ease, box-shadow .16s ease; }
+  .tab:hover { background: color-mix(in srgb, var(--text-main, #1f1d1a) 7%, transparent); }
+  .tab[aria-selected="true"] { background: var(--bg-panel, #fffdf9); color: #734f2b; box-shadow: 0 1px 4px rgba(0,0,0,.08); font-weight: 600; }
+  .btn { border: 1px solid var(--divider, rgba(0,0,0,.16)); background: transparent; color: inherit; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; transition: background .15s ease; }
+  .btn:hover { background: color-mix(in srgb, var(--text-main, #1f1d1a) 6%, transparent); }
+  .stage-wrap { position: relative; width: 100%; height: 860px; background: #f6f2ea; border-top: 1px solid var(--divider, rgba(0,0,0,.08)); }
+  .stage-frame { display: block; width: 100%; height: 100%; border: 0; }
+  .card { display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1.5px solid var(--divider, rgba(0,0,0,.13)); border-radius: 14px; overflow: hidden; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, transform .18s ease; }
+  .card:hover { border-color: color-mix(in srgb, var(--text-main, #1f1d1a) 38%, transparent); transform: translateY(-1px); }
+  .card[data-selected="true"] { border-color: #734f2b; box-shadow: 0 0 0 1.5px #734f2b; }
+  .thumbs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--divider, rgba(0,0,0,.08)); }
+  .thumbs img { display: block; width: 100%; aspect-ratio: 16/10; object-fit: cover; object-position: top; }
+  .card .meta { display: block; padding: 12px 14px 14px; }
+  .card .name { display: block; font-size: 15px; font-weight: 600; }
+  .card .desc { display: block; font-size: 12.5px; opacity: .76; margin-top: 4px; line-height: 1.5; }
+  .note { width: 100%; box-sizing: border-box; margin-top: 12px; padding: 10px 12px; font: inherit; font-size: 14px; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1px solid var(--divider, rgba(0,0,0,.16)); border-radius: 12px; resize: vertical; }
+  :focus-visible { outline: 2px solid #734f2b; outline-offset: 2px; }
+</style>
+</head>
+<body data-nbdev-ui="custom">
+<main class="max-w-[1520px] mx-auto px-5 py-6 space-y-6">
+  <header>
+    <h1 class="text-2xl font-semibold">NeuroBook 官方文档站 · UI 与小组件外壳 3 方案盲评（r1）</h1>
+    <p class="text-sm mt-1 opacity-75">3 席独立 Antigravity 设计（亮色默认，顶栏可切暗色）。每套均内含可真实点击切换的首页、T6 教程页（《星瑕》边读边变人物卡 + 蛋糕账本 + AI 等价版切换）、R1 参考页（单数地址试算器 + 页顶「在 AI 中打开 ▾」毛玻璃下拉）与 ⌘K 全站目录搜索。</p>
+  </header>
+
+  <section class="panel">
+    <div class="flex items-center justify-between gap-3 px-4 py-3 flex-wrap">
+      <div class="tabs" role="tablist" aria-label="切换文档站方案">
+        <button type="button" class="tab" role="tab" aria-selected="true" data-opt="opt1" data-nbdev-skip onclick="switchOpt('opt1', this)">方案一</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-opt="opt2" data-nbdev-skip onclick="switchOpt('opt2', this)">方案二</button>
+        <button type="button" class="tab" role="tab" aria-selected="false" data-opt="opt3" data-nbdev-skip onclick="switchOpt('opt3', this)">方案三</button>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <button type="button" class="btn" data-nbdev-skip onclick="fullCurrent()">全屏体验当前方案</button>
+        <a class="btn" href="r1/opt1/index.html" data-nbdev-skip onclick="event.preventDefault();full('r1/opt1/index.html','方案一')">全屏方案一</a>
+        <a class="btn" href="r1/opt2/index.html" data-nbdev-skip onclick="event.preventDefault();full('r1/opt2/index.html','方案二')">全屏方案二</a>
+        <a class="btn" href="r1/opt3/index.html" data-nbdev-skip onclick="event.preventDefault();full('r1/opt3/index.html','方案三')">全屏方案三</a>
+      </div>
+    </div>
+    <div class="stage-wrap">
+      <iframe id="live-stage" class="stage-frame" src="r1/opt1/index.html" title="NeuroBook 文档站活原型舞台"></iframe>
+    </div>
+  </section>
+
+  <section data-nbdev-question="w73-docs-ui-r1" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">盲评定调：三套文档站视觉与小组件外壳方案，选哪一套作为 VitePress 主题底子（或点名融合）？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5 items-start">
+      <button type="button" class="card" data-nbdev-option="opt1" data-nbdev-label="定调方案一" onclick="pick(this)">
+        <span class="thumbs">
+          <img src="r1/opt1/01-home-light.webp" alt="方案一 首页" />
+          <img src="r1/opt1/02-tutorial-t6-light.webp" alt="方案一 T6 教程" />
+          <img src="r1/opt1/03-tutorial-t6-dark.webp" alt="方案一 暗色" />
+          <img src="r1/opt1/05-reference-r1-light.webp" alt="方案一 R1 参考" />
+        </span>
+        <span class="meta">
+          <span class="name">方案一</span>
+          <span class="desc">暖米灰案台 + 宣纸浮岛三栏 · 书脊铜棕点缀 · 与 NeuroBook 应用最同源</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="opt2" data-nbdev-label="定调方案二" onclick="pick(this)">
+        <span class="thumbs">
+          <img src="r1/opt2/01-home-light.webp" alt="方案二 首页" />
+          <img src="r1/opt2/02-tutorial-t6-light.webp" alt="方案二 T6 教程" />
+          <img src="r1/opt2/03-tutorial-t6-dark.webp" alt="方案二 暗色" />
+          <img src="r1/opt2/05-reference-r1-light.webp" alt="方案二 R1 参考" />
+        </span>
+        <span class="meta">
+          <span class="name">方案二</span>
+          <span class="desc">无框通栏宣纸书卷 · 极轻开放发丝线 · 现代精装出版物呼吸感</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="opt3" data-nbdev-label="定调方案三" onclick="pick(this)">
+        <span class="thumbs">
+          <img src="r1/opt3/01-home-light.webp" alt="方案三 首页" />
+          <img src="r1/opt3/02-tutorial-t6-light.webp" alt="方案三 T6 教程" />
+          <img src="r1/opt3/03-tutorial-t6-dark.webp" alt="方案三 暗色" />
+          <img src="r1/opt3/05-reference-r1-light.webp" alt="方案三 R1 参考" />
+        </span>
+        <span class="meta">
+          <span class="name">方案三</span>
+          <span class="desc">首页内嵌可玩《星瑕》标本 · 松墨绿克制强调 · 迷你工作台标本窗外壳</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="mix" data-nbdev-label="融合多稿（下方点名组合）" onclick="pick(this)">
+        <span class="thumbs">
+          <img src="r1/opt1/01-home-light.webp" alt="组合参考 1" />
+          <img src="r1/opt2/02-tutorial-t6-light.webp" alt="组合参考 2" />
+          <img src="r1/opt3/02-tutorial-t6-light.webp" alt="组合参考 3" />
+          <img src="r1/opt3/01-home-light.webp" alt="组合参考 4" />
+        </span>
+        <span class="meta">
+          <span class="name">融合多稿（点名取精华）</span>
+          <span class="desc">在下方写明：哪套的整体布局/配色 + 哪套的首页 + 哪套的小组件外壳与 AI 下拉</span>
+        </span>
+      </button>
+    </div>
+    <textarea class="note" rows="3" aria-label="对文档站 UI 方案的意见" placeholder="写下你喜欢的方案、局部细节或点名融合组合（例如：方案二的出版排版 + 方案三的首页标本与小组件外壳）"></textarea>
+  </section>
+</main>
+<script>
+let currentOpt = 'opt1';
+const NAMES = { opt1: '方案一', opt2: '方案二', opt3: '方案三' };
+const QS = ['w73-docs-ui-r1'];
+function switchOpt(opt, btn) {
+  currentOpt = opt;
+  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', String(t === btn)));
+  document.getElementById('live-stage').src = `r1/${opt}/index.html`;
+}
+function fullCurrent() { full(`r1/${currentOpt}/index.html`, NAMES[currentOpt]); }
+function full(p, t) {
+  if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
+  else window.open(p, '_blank');
+}
+function paint(q, val) {
+  const want = [].concat(val || []);
+  document.querySelectorAll(`[data-nbdev-question="${q}"] .card`).forEach(b => {
+    const on = want.includes(b.getAttribute('data-nbdev-option'));
+    b.dataset.selected = String(on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+}
+function pick(b) {
+  const q = b.closest('[data-nbdev-question]').getAttribute('data-nbdev-question');
+  const val = b.getAttribute('data-nbdev-option');
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(q, val);
+  paint(q, val);
+}
+function note(q, text) { if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(q, text); }
+document.querySelector('[data-nbdev-question="w73-docs-ui-r1"] .note').addEventListener('input', e => note('w73-docs-ui-r1', e.target.value));
+window.addEventListener('DOMContentLoaded', () => {
+  if (!window.nbdev) return;
+  if (window.nbdev.draft && window.nbdev.draft.onChange) {
+    window.nbdev.draft.onChange(s => { if (s && s.answers) QS.forEach(q => paint(q, s.answers[q])); });
+  }
+});
+</script>
+</body>
+</html>
