@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00073-official-docs-site",
+    "taskId": "t01-research-and-page-drafts",
+    "artifactId": "ui-review",
+    "ackId": "20261221T101101537Z-fd404bb7",
+    "answers": [
+        "20261221T100924613Z-fc651a5e"
+    ],
+    "through": "20261221T100924613Z-fc651a5e",
+    "included": [
+        ".agents/works/w00073-official-docs-site/tasks/t01-research-and-page-drafts/README.md"
+    ],
+    "ackedAt": "2026-12-21T10:11:01.537Z"
+}
