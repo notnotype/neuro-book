@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t17-ui-kit-and-plot-forms",
+    "artifactId": "canon-redesign",
+    "ackId": "20261221T185428646Z-245d3d8f",
+    "answers": [
+        "20261221T185408078Z-bccfd813"
+    ],
+    "through": "20261221T185408078Z-bccfd813",
+    "included": [
+        ".agents/works/w00066-workbench-redesign/tasks/t17-ui-kit-and-plot-forms/README.md"
+    ],
+    "ackedAt": "2026-12-21T18:54:28.646Z"
+}
