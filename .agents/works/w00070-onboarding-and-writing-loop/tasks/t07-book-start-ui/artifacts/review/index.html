@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>一起开书 · 四版双线星空脚本</title>
+<title>一起开书 · 四版创世星穹分镜脚本（v6）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
@@ -16,7 +16,7 @@
   .card img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; }
   .card .meta { display: block; padding: 10px 14px 12px; }
   .card .name { display: block; font-size: 14px; font-weight: 600; }
-  .card .desc { display: block; font-size: 12.5px; opacity: .72; margin-top: 2px; }
+  .card .desc { display: block; font-size: 12.5px; opacity: .74; margin-top: 2px; line-height: 1.48; }
   .btn { border: 1px solid var(--divider, rgba(0,0,0,.16)); background: transparent; color: inherit; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer; }
   .btn:hover { background: color-mix(in srgb, var(--text-main, #1f1d1a) 6%, transparent); }
   .note { width: 100%; box-sizing: border-box; margin-top: 12px; padding: 10px 12px; font: inherit; font-size: 14px; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1px solid var(--divider, rgba(0,0,0,.16)); border-radius: 12px; resize: vertical; }
@@ -26,63 +26,62 @@
 <body data-nbdev-ui="custom">
 <main class="max-w-[1480px] mx-auto px-5 py-7 space-y-7">
   <header>
-    <h1 class="text-2xl font-semibold">一起开书 · 四版双线星空交互脚本</h1>
-    <p class="text-sm mt-1 opacity-75">默认亮色象牙星纸，右上可切暗色银河。支持点「开口说（试听）」体验语音声波点亮星空、键盘直接输入退步、纯手写 4 卡、点击天幕星标原地细调，以及收官 1.2 秒高潮动画。</p>
+    <h1 class="text-2xl font-semibold">一起开书 · 四版创世星穹分镜脚本</h1>
+    <p class="text-sm mt-1 opacity-75">吸收 Claude 故事分镜画风与你的最新建议重做（纯 Antigravity Gemini 制作，0 耗 Claude 额度）：彻底去掉 SaaS 表单底栏，改为「语音优先 + 无框打字退步」，完整展示两幕创世节奏（格 1–5 同一 3D 星球内聊完一句即触发后台工具→魂环/云海/命星瞬间质变；格 6 3D→4D 升维转场；格 7–8 4D 时间星轨、暗金伏笔丝与俯冲落笔）。默认亮色象牙星纸，右上可一键切暗色静谧银河。</p>
   </header>
 
   <section class="panel">
     <div class="flex items-center justify-between gap-3 px-4 py-3">
-      <h2 class="text-base font-semibold">活交互舞台（顶部可切 A / B / C / D 与四案总览）</h2>
+      <h2 class="text-base font-semibold">四版完整氛围图 + 32 格动效分镜（点氛围图右下角可试看「说一句 → 后台落定质变」，点分镜格可全屏重播）</h2>
       <div class="flex items-center gap-2">
-        <button type="button" class="btn" data-nbdev-skip onclick="full('starlight/index.html#a','A · 星云凝星')">全屏试玩</button>
-        <button type="button" class="btn" data-nbdev-skip onclick="full('starlight/index.html#grid','四案同屏总览')">四案同屏</button>
+        <button type="button" class="btn" data-nbdev-skip onclick="full('s6/index.html','一起开书 · 四版创世星穹分镜脚本')">全屏查看</button>
       </div>
     </div>
-    <div data-nbdev-embed="starlight/index.html" data-height="820"></div>
+    <div data-nbdev-embed="s6/index.html" data-height="900"></div>
   </section>
 
-  <section data-nbdev-question="t07-star-story" data-nbdev-recommend="c" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">四条星空成长故事线，选哪一条作为主底子？</h2>
+  <section data-nbdev-question="t07-s6-direction" data-nbdev-recommend="a" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">四套无框创世分镜，最认可哪一套（或哪几套的哪一块融合）？</h2>
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 items-start">
-      <button type="button" class="card" data-nbdev-option="a" data-nbdev-label="A · 星云凝星" onclick="pick(this)">
-        <img src="starlight/a.webp" alt="A 星云凝星" />
-        <span class="meta"><span class="name">A · 星云凝星</span><span class="desc">星雾随话语坍缩成新星，四颗卫星沿倾角轨道落锁</span></span>
+      <button type="button" class="card" data-nbdev-option="a" data-nbdev-label="A · 魂环铸星" onclick="pick(this)">
+        <img src="s6/a.webp" alt="A 魂环铸星" />
+        <span class="meta"><span class="name">A · 魂环铸星（建议）</span><span class="desc">居中立体星球 × 三重 3D 倾斜魂环 × 底部极细声波星弦</span></span>
       </button>
-      <button type="button" class="card" data-nbdev-option="b" data-nbdev-label="B · 星穹织星座" onclick="pick(this)">
-        <img src="starlight/b.webp" alt="B 星穹织星座" />
-        <span class="meta"><span class="name">B · 星穹织星座</span><span class="desc">赤星主星坐镇古典星图，金线自织专属星座</span></span>
+      <button type="button" class="card" data-nbdev-option="b" data-nbdev-label="B · 星轨微距 · 沿光成界" onclick="pick(this)">
+        <img src="s6/b.webp" alt="B 星轨微距" />
+        <span class="meta"><span class="name">B · 星轨微距 · 沿光成界</span><span class="desc">前景斜掠巨幅魂环特写 × 星轨本身即声波示波器 × 远端初生星球</span></span>
       </button>
-      <button type="button" class="card" data-nbdev-option="c" data-nbdev-label="C · 流光落银河" onclick="pick(this)">
-        <img src="starlight/c.webp" alt="C 流光落银河" />
-        <span class="meta"><span class="name">C · 流光落银河（建议）</span><span class="desc">语音声波化流星划入银河，逐句唤醒沉睡星河</span></span>
+      <button type="button" class="card" data-nbdev-option="c" data-nbdev-label="C · 微尘雕塑 · 粒子创世" onclick="pick(this)">
+        <img src="s6/c.webp" alt="C 微尘雕塑" />
+        <span class="meta"><span class="name">C · 微尘雕塑 · 粒子创世</span><span class="desc">漫天金屑双旋臂现场雕塑星胚 × 星核随声音呼吸 × 右侧无框注记</span></span>
       </button>
-      <button type="button" class="card" data-nbdev-option="d" data-nbdev-label="D · 星环脉冲" onclick="pick(this)">
-        <img src="starlight/d.webp" alt="D 星环脉冲" />
-        <span class="meta"><span class="name">D · 星环脉冲</span><span class="desc">五重星环随步骤咔哒展开，收官双极脉冲圣光</span></span>
+      <button type="button" class="card" data-nbdev-option="d" data-nbdev-label="D · 星穹典籍 · 无框双域" onclick="pick(this)">
+        <img src="s6/d.webp" alt="D 星穹典籍" />
+        <span class="meta"><span class="name">D · 星穹典籍 · 无框双域</span><span class="desc">左半巨幅半裁星体魂环 × 右半无框宋楷留白 + 赤星声纹微印</span></span>
       </button>
     </div>
-    <textarea class="note" rows="2" aria-label="对星空成长线与融合的意见" placeholder="比如：以 C 的语音流星唤醒银河为主，收官借 D 的双极圣光，或想调整哪一处动画节奏"></textarea>
+    <textarea class="note" rows="2" aria-label="对方案与融合的意见" placeholder="比如：用 A 的居中魂环星球 + B 的 3D→4D 星轨转场，或用 D 的无框双栏排版；也说说这版 Gemini 质量是否达标、是否还需改派 Claude"></textarea>
   </section>
 
-  <section data-nbdev-question="t07-star-voice" data-nbdev-recommend="both" data-nbdev-type="single" data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">语音优先 + 文字无缝退步 + 点击星标细调，这套交互节奏顺手吗？</h2>
+  <section data-nbdev-question="t07-s6-arc" data-nbdev-recommend="keep" data-nbdev-type="single" data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">两幕创世节奏（1–3 步 3D 星球后台落定质变 → 3D→4D 升维 → 4–5 步大纲与暗金伏笔丝 → 俯冲入星），是否就按这套定稿？</h2>
     <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-start">
-      <button type="button" class="card" data-nbdev-option="both" data-nbdev-label="顺手，按这套进入定稿" onclick="pick(this)">
-        <span class="meta"><span class="name">顺手，按这套进入定稿（建议）</span><span class="desc">保留语音星辉、文字退步、手写 4 卡与点星细调</span></span>
+      <button type="button" class="card" data-nbdev-option="keep" data-nbdev-label="两幕结构与质变反馈都对，可以定调" onclick="pick(this)">
+        <span class="meta"><span class="name">两幕结构与质变反馈都对（建议）</span><span class="desc">就按这套进入真机或交互原型定稿，不用再派 Claude 重画草稿</span></span>
       </button>
-      <button type="button" class="card" data-nbdev-option="more-drama" data-nbdev-label="氛围和收官高潮再华丽一档" onclick="pick(this)">
-        <span class="meta"><span class="name">氛围和收官高潮再华丽一档</span><span class="desc">流程对，但想用 Three.js / 更强粒子光效再拉满</span></span>
+      <button type="button" class="card" data-nbdev-option="refine" data-nbdev-label="方向对，但还想微调部分分镜或视觉" onclick="pick(this)">
+        <span class="meta"><span class="name">方向对，再局部精修一轮</span><span class="desc">在下方写明想调的镜头、转场或文字引导</span></span>
       </button>
-      <button type="button" class="card" data-nbdev-option="adjust" data-nbdev-label="交互结构还要调整" onclick="pick(this)">
-        <span class="meta"><span class="name">交互结构还要调整</span><span class="desc">在下方写明想改的步骤或交互</span></span>
+      <button type="button" class="card" data-nbdev-option="claude" data-nbdev-label="还是等 Claude 额度重置后再出终稿" onclick="pick(this)">
+        <span class="meta"><span class="name">等今晚 23:00 Claude 重置后由 Claude 精修</span><span class="desc">把这版结构作为输入，交 Claude Opus 做最终打磨</span></span>
       </button>
     </div>
-    <textarea class="note" rows="2" aria-label="对交互与语音体验的补充" placeholder="补充你的感受或修改建议" oninput="note('t07-star-voice', this.value)"></textarea>
+    <textarea class="note" rows="2" aria-label="对两幕结构与 3D→4D 的补充" placeholder="补充对 3D→4D 升维转场、后台工具质变动效或某一步骤的调整想法" oninput="note('t07-s6-arc', this.value)"></textarea>
   </section>
 </main>
 <script>
-const QS = ['t07-star-story', 't07-star-voice'];
-document.querySelector('[data-nbdev-question="t07-star-story"] .note').addEventListener('input', e => note('t07-star-story', e.target.value));
+const QS = ['t07-s6-direction', 't07-s6-arc'];
+document.querySelector('[data-nbdev-question="t07-s6-direction"] .note').addEventListener('input', e => note('t07-s6-direction', e.target.value));
 function full(p, t) {
   if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
   else window.open(p, '_blank');
