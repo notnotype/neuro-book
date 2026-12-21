@@ -7,9 +7,30 @@
         "noEmit": true,
         "skipLibCheck": true,
         "jsx": "preserve",
-        "lib": ["ES2022", "DOM", "DOM.Iterable"],
-        "types": ["bun", "node", "vitepress/client"]
+        "lib": [
+            "ES2022",
+            "DOM",
+            "DOM.Iterable"
+        ],
+        "types": [
+            "bun",
+            "node",
+            "vitepress/client"
+        ],
+        "paths": {
+            "#nb-canon-service": [
+                "../nb-canon/src/service/service.ts"
+            ]
+        }
     },
-    "include": [".vitepress/**/*.ts", ".vitepress/**/*.vue", "tests/**/*.ts", "e2e/**/*.ts"],
-    "exclude": [".vitepress/dist", ".vitepress/cache"]
+    "include": [
+        ".vitepress/**/*.ts",
+        ".vitepress/**/*.vue",
+        "tests/**/*.ts",
+        "e2e/**/*.ts"
+    ],
+    "exclude": [
+        ".vitepress/dist",
+        ".vitepress/cache"
+    ]
 }

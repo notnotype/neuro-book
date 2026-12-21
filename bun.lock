@@ -211,8 +211,10 @@
       "name": "@notnotype/docs-site",
       "version": "0.1.0",
       "dependencies": {
+        "@notnotype/nb-canon": "workspace:*",
         "@notnotype/nb-ui": "workspace:*",
         "lxgw-wenkai-screen-web": "1.530.0",
+        "path-browserify": "^1.0.1",
         "vue": "^3.5.24",
       },
       "devDependencies": {

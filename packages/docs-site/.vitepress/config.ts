@@ -125,6 +125,15 @@ export default defineConfig<DocsThemeConfig>({
   },
   vite: {
     plugins: [tailwindcss(), serveAiMarkdown()],
+    // 世界引擎那一块约 760 KB（gzip 约 210 KB），只在挂了 canon 小组件的页面按需加载
+    build: { chunkSizeWarningLimit: 900 },
+    resolve: {
+      // 小组件在浏览器里跑真实的世界服务：它不在 nb-canon 的浏览器入口里，按源码路径引入；所依赖的 node:path 换成浏览器版
+      alias: [
+        { find: "#nb-canon-service", replacement: fileURLToPath(new URL("../../nb-canon/src/service/service.ts", import.meta.url)) },
+        { find: "node:path", replacement: "path-browserify" },
+      ],
+    },
   },
   async buildEnd(siteConfig) {
     await writeAiArtifacts({

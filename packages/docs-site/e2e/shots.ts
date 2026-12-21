@@ -43,6 +43,28 @@ async function audit(page: Page) {
   });
 }
 
+/**
+ * T6 两个小组件接的是真实世界引擎：读到第 4 句（订蛋糕）时存款 21,500；蛋糕改成 2,000 后核对提醒消失、余额 19,800。
+ * 数字与页面里的 AI 等价表一致，等价表就是这里的期望值。
+ */
+async function checkWorldEngine(page: Page): Promise<string[]> {
+  const problems: string[] = [];
+  const replay = page.locator('[data-widget="CanonReadingReplay"]');
+  await replay.locator(".char-row").nth(2).locator(".char-val").filter({ hasNotText: "…" }).waitFor({ timeout: 15000 });
+  await replay.getByRole("option").nth(3).click();
+  const deposit = await replay.locator(".char-row").nth(2).locator(".char-val").textContent();
+  if (deposit?.trim() !== "21,500") problems.push(`读到订蛋糕时存款应为 21,500，实际 ${deposit}`);
+  const ledger = page.locator('[data-widget="CanonLedgerPlayground"]');
+  await ledger.locator(".reconcile-banner").waitFor({ timeout: 15000 });
+  const before = await ledger.locator(".reconcile-banner").textContent();
+  if (!before?.includes("21,500")) problems.push(`蛋糕 300 时提醒里应有 21,500：${before}`);
+  await ledger.getByRole("button", { name: "2,000" }).click();
+  await ledger.locator(".reconcile-banner.matched").waitFor({ timeout: 15000 });
+  const bal = await ledger.locator(".ledger-row.editable .ledger-bal").textContent();
+  if (bal?.trim() !== "19,800") problems.push(`蛋糕 2,000 时余额应为 19,800，实际 ${bal}`);
+  return problems;
+}
+
 const browser = await chromium.launch({ channel: "chrome" });
 const report: Record<string, unknown>[] = [];
 let failed = false;
@@ -62,6 +84,12 @@ for (const vp of VIEWPORTS) {
     await page.goto(base + path, { waitUntil: "networkidle" });
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(600);
+    if (path === "/tutorials/world-engine" && vp.name === "1440-light") {
+      errors.push(...(await checkWorldEngine(page)));
+      await page.locator('[data-widget="CanonReadingReplay"]').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: join(outDir, `${vp.name}-t6-widgets.png`) });
+    }
     const result = await audit(page);
     const slug = path === "/" ? "home" : path.slice(1).replace(/\//g, "-");
     await page.screenshot({ path: join(outDir, `${vp.name}-${slug}.png`), fullPage: false });
