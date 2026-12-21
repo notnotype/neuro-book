@@ -1,0 +1,2330 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>一起开书 · 四版双线星空交互脚本</title>
+<style>
+  /* ================= 1. 令牌体系（对齐 nb-ui 宣纸白 & 银河夜） ================= */
+  :root, [data-theme="light"] {
+    color-scheme: light;
+    --bg-canvas: #f3efe6;
+    --bg-canvas-deep: #e8e1d3;
+    --bg-glass: rgba(253, 251, 247, 0.84);
+    --bg-glass-strong: rgba(253, 251, 247, 0.94);
+    --bg-subtle: rgba(237, 232, 221, 0.72);
+    --bg-input: rgba(255, 254, 250, 0.92);
+    --bg-hover: rgba(168, 118, 47, 0.09);
+    --text-main: #1f1d1a;
+    --text-secondary: #534d44;
+    --text-muted: #766f64;
+    --text-ai: #275878;
+    --text-author: #1f1d1a;
+    --border-soft: rgba(112, 96, 72, 0.16);
+    --border-strong: rgba(112, 96, 72, 0.30);
+    --accent-gold: #a8762f;
+    --accent-gold-soft: rgba(168, 118, 47, 0.14);
+    --accent-crimson: #871222;
+    --accent-crimson-soft: rgba(135, 18, 34, 0.10);
+    --accent-blue: #2b5f7e;
+    --shadow-float: 0 12px 38px rgba(48, 40, 28, 0.12), 0 1px 2px rgba(48, 40, 28, 0.08);
+    --shadow-pill: 0 4px 16px rgba(48, 40, 28, 0.10);
+    --font-ui: "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    --font-serif: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif;
+    --font-emphasis: "KaiTi", "STKaiti", "Kaiti SC", "Noto Serif CJK SC", serif;
+    --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --bg-canvas: #0a0d18;
+    --bg-canvas-deep: #05070e;
+    --bg-glass: rgba(17, 20, 34, 0.76);
+    --bg-glass-strong: rgba(20, 24, 40, 0.92);
+    --bg-subtle: rgba(30, 35, 58, 0.62);
+    --bg-input: rgba(26, 31, 50, 0.88);
+    --bg-hover: rgba(225, 178, 133, 0.12);
+    --text-main: #f2ece1;
+    --text-secondary: #c4bdd0;
+    --text-muted: #948ea6;
+    --text-ai: #9cc8e6;
+    --text-author: #f6efe2;
+    --border-soft: rgba(225, 198, 165, 0.16);
+    --border-strong: rgba(225, 198, 165, 0.32);
+    --accent-gold: #e1b285;
+    --accent-gold-soft: rgba(225, 178, 133, 0.16);
+    --accent-crimson: #d95a6a;
+    --accent-crimson-soft: rgba(217, 90, 106, 0.16);
+    --accent-blue: #7eb5d6;
+    --shadow-float: 0 18px 50px rgba(0, 0, 0, 0.56), 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-pill: 0 6px 20px rgba(0, 0, 0, 0.42);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-canvas);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 0.45s var(--ease-smooth), color 0.35s ease;
+  }
+
+  button, input, textarea {
+    font: inherit;
+    color: inherit;
+  }
+  button { cursor: pointer; }
+  :focus-visible {
+    outline: 2px solid var(--accent-gold);
+    outline-offset: 2px;
+  }
+
+  /* ================= 2. 主舞台布局 ================= */
+  .app {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  #sky-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    z-index: 1;
+  }
+
+  /* 顶部极简单层悬浮条（绝不双层顶栏） */
+  .topbar {
+    position: relative;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 20px;
+    pointer-events: none;
+  }
+  .topbar > * { pointer-events: auto; }
+
+  .pill-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--bg-glass);
+    backdrop-filter: blur(18px) saturate(1.25);
+    -webkit-backdrop-filter: blur(18px) saturate(1.25);
+    border: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-pill);
+  }
+
+  .seg-btn {
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    padding: 6px 13px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color 0.22s ease, color 0.22s ease, transform 0.22s var(--ease-spring);
+  }
+  .seg-btn:hover { color: var(--text-main); background: var(--bg-hover); }
+  .seg-btn[aria-pressed="true"] {
+    background: var(--bg-glass-strong);
+    color: var(--text-main);
+    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.08);
+    font-weight: 600;
+  }
+
+  .step-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: var(--bg-glass);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-pill);
+  }
+  .step-dot-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    background: transparent;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    color: var(--text-muted);
+    transition: color 0.2s ease, background-color 0.2s ease;
+  }
+  .step-dot-btn:hover { color: var(--text-main); background: var(--bg-hover); }
+  .step-dot-btn.active {
+    color: var(--text-main);
+    font-weight: 600;
+    background: var(--accent-gold-soft);
+  }
+  .step-dot-btn.done { color: var(--text-secondary); }
+  .step-star {
+    width: 10px;
+    height: 10px;
+    display: inline-block;
+    transition: transform 0.45s var(--ease-spring);
+  }
+  .step-dot-btn.active .step-star,
+  .step-dot-btn.done .step-star { transform: rotate(90deg) scale(1.1); }
+
+  .action-btn {
+    border: 1px solid var(--border-soft);
+    background: var(--bg-glass);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    color: var(--text-secondary);
+    padding: 6px 13px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: var(--shadow-pill);
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  }
+  .action-btn:hover { color: var(--text-main); border-color: var(--border-strong); background: var(--bg-glass-strong); }
+  .action-btn.primary {
+    background: var(--accent-crimson);
+    border-color: transparent;
+    color: #fdfbf7;
+  }
+  [data-theme="dark"] .action-btn.primary {
+    background: var(--accent-gold);
+    color: #161311;
+  }
+  .action-btn.primary:hover { filter: brightness(1.07); }
+
+  /* ================= 3. 星空可点击锚点层 ================= */
+  .sky-stage {
+    position: relative;
+    flex: 1;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  .variant-caption {
+    position: absolute;
+    top: 6px;
+    left: 24px;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .variant-title {
+    font-family: var(--font-serif);
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--text-main);
+    opacity: 0.92;
+  }
+  .variant-sub {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  /* 星空中央/飘浮的书名铭文 */
+  .sky-book-title {
+    position: absolute;
+    left: 50%;
+    top: 12%;
+    transform: translate(-50%, 0);
+    text-align: center;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.6s ease, transform 0.6s var(--ease-smooth);
+  }
+  .sky-book-title.visible {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  .sky-book-title .name {
+    font-family: var(--font-serif);
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    color: var(--text-main);
+    text-shadow: 0 2px 18px rgba(168, 118, 47, 0.22);
+  }
+  .sky-book-title .genre-tag {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--text-muted);
+    letter-spacing: 0.08em;
+  }
+
+  /* 星空上真实可点击的设定星标 */
+  .star-anchor {
+    position: absolute;
+    transform: translate(-50%, -50%) scale(0.84);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.5s ease, transform 0.55s var(--ease-spring), border-color 0.2s ease, box-shadow 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px 7px 10px;
+    border-radius: 999px;
+    background: var(--bg-glass);
+    backdrop-filter: blur(14px) saturate(1.2);
+    -webkit-backdrop-filter: blur(14px) saturate(1.2);
+    border: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-pill);
+    max-width: 240px;
+    text-align: left;
+  }
+  .star-anchor.unlocked {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  .star-anchor:hover {
+    transform: translate(-50%, -50%) scale(1.05);
+    border-color: var(--accent-gold);
+    box-shadow: 0 0 0 3px var(--accent-gold-soft), var(--shadow-pill);
+  }
+  .star-anchor.selected {
+    border-color: var(--accent-crimson);
+    background: var(--bg-glass-strong);
+    box-shadow: 0 0 0 3px var(--accent-crimson-soft), var(--shadow-float);
+  }
+  [data-theme="dark"] .star-anchor.selected {
+    border-color: var(--accent-gold);
+    box-shadow: 0 0 0 3px var(--accent-gold-soft), var(--shadow-float);
+  }
+  .star-anchor .glyph {
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: var(--accent-gold-soft);
+    color: var(--accent-gold);
+    font-size: 11px;
+    transition: transform 0.45s var(--ease-spring);
+  }
+  .star-anchor.just-locked .glyph { transform: rotate(90deg) scale(1.2); }
+  .star-anchor .meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .star-anchor .role {
+    font-size: 11px;
+    color: var(--text-muted);
+    line-height: 1.2;
+  }
+  .star-anchor .val {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-ai);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .star-anchor.author-owned .val { color: var(--text-author); }
+  .star-anchor .lock-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--accent-crimson);
+    flex-shrink: 0;
+    display: none;
+  }
+  .star-anchor.author-owned .lock-dot { display: inline-block; }
+
+  /* 点击星标弹出的毛玻璃细调卡（无左边框装饰条！） */
+  .inspector {
+    position: absolute;
+    right: 24px;
+    top: 14%;
+    width: 320px;
+    max-width: calc(100vw - 48px);
+    background: var(--bg-glass-strong);
+    backdrop-filter: blur(22px) saturate(1.3);
+    -webkit-backdrop-filter: blur(22px) saturate(1.3);
+    border: 1px solid var(--border-strong);
+    border-radius: 18px;
+    padding: 16px 18px;
+    box-shadow: var(--shadow-float);
+    pointer-events: auto;
+    z-index: 25;
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+    transition: opacity 0.25s ease, transform 0.28s var(--ease-smooth);
+    display: none;
+  }
+  .inspector.open {
+    display: block;
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  .inspector-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .inspector-role {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent-gold);
+    letter-spacing: 0.04em;
+  }
+  .inspector-owner {
+    font-size: 11px;
+    color: var(--text-muted);
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--bg-subtle);
+  }
+  .inspector input, .inspector textarea {
+    width: 100%;
+    border: 1px solid var(--border-soft);
+    background: var(--bg-input);
+    border-radius: 11px;
+    padding: 8px 11px;
+    margin-bottom: 10px;
+    transition: border-color 0.2s ease;
+  }
+  .inspector input:focus, .inspector textarea:focus {
+    outline: none;
+    border-color: var(--accent-gold);
+  }
+  .inspector input { font-weight: 600; font-size: 14px; }
+  .inspector textarea { resize: vertical; min-height: 76px; font-size: 13px; line-height: 1.55; }
+  .inspector-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .mini-btn {
+    border: 1px solid var(--border-soft);
+    background: transparent;
+    color: var(--text-secondary);
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+  }
+  .mini-btn:hover { background: var(--bg-hover); color: var(--text-main); border-color: var(--border-strong); }
+
+  /* ================= 4. 底部现实线浮岛操作台 ================= */
+  .dock-wrap {
+    position: relative;
+    z-index: 20;
+    display: flex;
+    justify-content: center;
+    padding: 0 20px 22px;
+    pointer-events: none;
+  }
+  .dock {
+    pointer-events: auto;
+    width: 100%;
+    max-width: 780px;
+    background: var(--bg-glass);
+    backdrop-filter: blur(22px) saturate(1.3);
+    -webkit-backdrop-filter: blur(22px) saturate(1.3);
+    border: 1px solid var(--border-soft);
+    border-radius: 22px;
+    padding: 18px 22px;
+    box-shadow: var(--shadow-float);
+    transition: transform 0.35s var(--ease-smooth), opacity 0.35s ease;
+  }
+
+  /* 步 1：选模板 */
+  .tpl-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .dock-heading {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--text-main);
+  }
+  .search-input {
+    border: 1px solid var(--border-soft);
+    background: var(--bg-input);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 13px;
+    width: 220px;
+    max-width: 100%;
+  }
+  .group-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .chip {
+    border: 1px solid var(--border-soft);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    transition: all 0.2s ease;
+  }
+  .chip:hover { border-color: var(--accent-gold); color: var(--text-main); }
+  .chip.active {
+    background: var(--accent-gold-soft);
+    border-color: var(--accent-gold);
+    color: var(--text-main);
+    font-weight: 600;
+  }
+  .tpl-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .tpl-card {
+    border: 1px solid var(--border-soft);
+    background: var(--bg-input);
+    border-radius: 14px;
+    padding: 10px 12px;
+    text-align: left;
+    transition: border-color 0.2s ease, transform 0.22s var(--ease-spring), box-shadow 0.2s ease;
+  }
+  .tpl-card:hover { border-color: var(--accent-gold); transform: translateY(-1px); }
+  .tpl-card.picked {
+    border-color: var(--accent-crimson);
+    box-shadow: 0 0 0 2px var(--accent-crimson-soft);
+  }
+  [data-theme="dark"] .tpl-card.picked {
+    border-color: var(--accent-gold);
+    box-shadow: 0 0 0 2px var(--accent-gold-soft);
+  }
+  .tpl-card .t-name { font-weight: 600; font-size: 13.5px; color: var(--text-main); }
+  .tpl-card .t-desc { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+  /* 步 2：题书名 */
+  .title-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin: 12px 0;
+  }
+  .big-input {
+    flex: 1;
+    border: 1px solid var(--border-soft);
+    background: var(--bg-input);
+    border-radius: 14px;
+    padding: 11px 16px;
+    font-size: 16px;
+    font-family: var(--font-serif);
+    font-weight: 600;
+  }
+  .big-input:focus { outline: none; border-color: var(--accent-gold); }
+
+  /* 步 3：语音优先 + 文字无缝退步 */
+  .prompt-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .lyra-ask {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .brand-emblem {
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+  }
+  .ask-text {
+    font-family: var(--font-serif);
+    font-size: 15.5px;
+    font-weight: 500;
+    color: var(--text-main);
+  }
+  .ask-text .quote-emph {
+    font-family: var(--font-emphasis);
+    color: var(--accent-gold);
+  }
+
+  .voice-text-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px 6px 8px;
+    border-radius: 16px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-soft);
+    transition: border-color 0.25s ease, box-shadow 0.25s ease;
+  }
+  .voice-text-bar:focus-within,
+  .voice-text-bar.listening {
+    border-color: var(--accent-gold);
+    box-shadow: 0 0 0 3px var(--accent-gold-soft);
+  }
+
+  .mic-btn {
+    border: 0;
+    border-radius: 12px;
+    padding: 9px 14px;
+    background: var(--accent-crimson);
+    color: #fdfbf7;
+    font-size: 13px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: transform 0.22s var(--ease-spring), filter 0.2s ease, background-color 0.25s ease;
+  }
+  [data-theme="dark"] .mic-btn {
+    background: var(--accent-gold);
+    color: #151210;
+  }
+  .mic-btn:hover { transform: scale(1.02); filter: brightness(1.06); }
+  .mic-btn.recording {
+    background: #b93142;
+    color: #fff;
+  }
+  [data-theme="dark"] .mic-btn.recording {
+    background: #f0c28f;
+    color: #151210;
+  }
+
+  .wave-bars {
+    display: inline-flex;
+    align-items: center;
+    gap: 2.5px;
+    height: 14px;
+  }
+  .wave-bars span {
+    width: 2.5px;
+    height: 5px;
+    border-radius: 99px;
+    background: currentColor;
+    transition: height 0.08s ease;
+  }
+
+  .seed-input {
+    flex: 1;
+    border: 0;
+    background: transparent;
+    padding: 8px 6px;
+    font-size: 14px;
+    min-width: 120px;
+  }
+  .seed-input:focus { outline: none; }
+
+  .send-btn {
+    border: 1px solid var(--border-soft);
+    background: var(--bg-subtle);
+    color: var(--text-main);
+    border-radius: 11px;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .send-btn:hover { border-color: var(--accent-gold); background: var(--accent-gold-soft); }
+
+  /* 原话回声条（保留作者原词，绝不改写） */
+  .seed-echo {
+    margin-top: 10px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: var(--bg-subtle);
+    font-size: 13px;
+    color: var(--text-secondary);
+    display: none;
+    line-height: 1.55;
+  }
+  .seed-echo.visible { display: block; }
+  .seed-echo .guess {
+    font-family: var(--font-emphasis);
+    color: var(--text-ai);
+  }
+
+  /* 底部轻辅助区 */
+  .dock-foot {
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .helper-chips {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  /* 纯手写 4 卡模式 */
+  .manual-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .manual-card {
+    background: var(--bg-input);
+    border: 1px solid var(--border-soft);
+    border-radius: 14px;
+    padding: 10px 12px;
+  }
+  .manual-card label {
+    display: block;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+  .manual-card input {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    font-size: 13.5px;
+    color: var(--text-main);
+    padding: 2px 0;
+  }
+  .manual-card input:focus { outline: none; }
+
+  /* 破冰 6 扇门 */
+  .doors-row {
+    margin-top: 10px;
+    display: none;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .doors-row.open { display: flex; }
+
+  /* ================= 5. 收官高潮 → 第一章洁净稿纸 ================= */
+  .chapter-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 28px;
+    background: var(--bg-canvas);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.75s var(--ease-smooth);
+  }
+  .chapter-overlay.open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .chapter-sheet {
+    width: 100%;
+    max-width: 680px;
+    background: var(--bg-glass-strong);
+    border: 1px solid var(--border-soft);
+    border-radius: 22px;
+    padding: 36px 42px;
+    box-shadow: var(--shadow-float);
+    text-align: center;
+  }
+  .crest-svg {
+    width: 72px;
+    height: 72px;
+    margin: 0 auto 14px;
+    display: block;
+  }
+  .chapter-sheet h2 {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 24px;
+    letter-spacing: 0.08em;
+  }
+  .chapter-epigraph {
+    margin: 12px auto 22px;
+    max-width: 480px;
+    font-family: var(--font-emphasis);
+    font-size: 15px;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+  .chapter-chips {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+  }
+  .chapter-firstline {
+    text-align: left;
+    padding: 16px 20px;
+    border-radius: 14px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-soft);
+    font-family: var(--font-serif);
+    font-size: 16px;
+    color: var(--text-main);
+    min-height: 68px;
+    margin-bottom: 20px;
+  }
+  .cursor-blink {
+    display: inline-block;
+    width: 2px;
+    height: 1.1em;
+    background: var(--accent-gold);
+    vertical-align: -2px;
+    margin-left: 2px;
+    animation: nb-blink 1.05s steps(2, start) infinite;
+  }
+  @keyframes nb-blink { to { visibility: hidden; } }
+
+  /* ================= 6. 四案同屏总览模式 ================= */
+  .grid-overlay {
+    position: absolute;
+    inset: 0;
+    padding: 66px 20px 20px;
+    background: var(--bg-canvas);
+    z-index: 15;
+    display: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .grid-overlay.open { display: grid; }
+  .mini-stage-card {
+    position: relative;
+    border-radius: 18px;
+    overflow: hidden;
+    border: 1px solid var(--border-soft);
+    background: var(--bg-canvas);
+    box-shadow: var(--shadow-pill);
+    cursor: pointer;
+    transition: border-color 0.2s ease, transform 0.25s var(--ease-spring);
+  }
+  .mini-stage-card:hover { border-color: var(--accent-gold); transform: translateY(-2px); }
+  .mini-stage-card canvas { width: 100%; height: 100%; display: block; }
+  .mini-stage-label {
+    position: absolute;
+    left: 14px;
+    bottom: 12px;
+    right: 14px;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 13px;
+    border-radius: 12px;
+    background: var(--bg-glass);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--border-soft);
+  }
+  .mini-stage-label strong { font-family: var(--font-serif); font-size: 14px; }
+  .mini-stage-label span { font-size: 12px; color: var(--text-muted); }
+
+  /* Brand think 旋转流光 */
+  @keyframes nb-spin { to { transform: rotate(360deg); } }
+  .brand-ring-spin {
+    transform-origin: 50% 50%;
+    animation: nb-spin 9s linear infinite;
+  }
+
+  @media (max-width: 820px) {
+    .topbar { flex-wrap: wrap; padding: 10px 12px; }
+    .manual-grid { grid-template-columns: 1fr; }
+    .grid-overlay { grid-template-columns: 1fr; grid-template-rows: repeat(4, 1fr); }
+    .inspector { right: 12px; left: 12px; width: auto; top: 8%; }
+    .dock { padding: 14px 14px; border-radius: 18px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .brand-ring-spin, .cursor-blink { animation: none !important; }
+    * { transition-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <canvas id="sky-canvas" aria-hidden="true"></canvas>
+
+  <!-- 顶部极简单层导航 -->
+  <header class="topbar">
+    <div class="pill-group" role="group" aria-label="选择星空故事线方案">
+      <button type="button" class="seg-btn" data-variant="a" aria-pressed="true">A 星云凝星</button>
+      <button type="button" class="seg-btn" data-variant="b" aria-pressed="false">B 星穹织星座</button>
+      <button type="button" class="seg-btn" data-variant="c" aria-pressed="false">C 流光落银河</button>
+      <button type="button" class="seg-btn" data-variant="d" aria-pressed="false">D 星环脉冲</button>
+      <button type="button" class="seg-btn" id="btn-grid" aria-pressed="false">四案总览</button>
+    </div>
+
+    <nav class="step-bar" aria-label="开书进度">
+      <button type="button" class="step-dot-btn" data-step="1">
+        <svg class="step-star" viewBox="0 0 12 12"><path d="M6 0.5 Q7.2 4.8 11.5 6 Q7.2 7.2 6 11.5 Q4.8 7.2 0.5 6 Q4.8 4.8 6 0.5Z" fill="currentColor"/></svg>
+        1 选模板
+      </button>
+      <button type="button" class="step-dot-btn" data-step="2">
+        <svg class="step-star" viewBox="0 0 12 12"><path d="M6 0.5 Q7.2 4.8 11.5 6 Q7.2 7.2 6 11.5 Q4.8 7.2 0.5 6 Q4.8 4.8 6 0.5Z" fill="currentColor"/></svg>
+        2 题书名
+      </button>
+      <button type="button" class="step-dot-btn active" data-step="3">
+        <svg class="step-star" viewBox="0 0 12 12"><path d="M6 0.5 Q7.2 4.8 11.5 6 Q7.2 7.2 6 11.5 Q4.8 7.2 0.5 6 Q4.8 4.8 6 0.5Z" fill="currentColor"/></svg>
+        3 世界观与人物
+      </button>
+    </nav>
+
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button type="button" class="action-btn" id="btn-theme" title="切换亮色象牙纸墨与暗色银河星空">切至暗色银河</button>
+      <button type="button" class="action-btn" id="btn-demo">重演全流程</button>
+    </div>
+  </header>
+
+  <!-- 星空互动舞台与可点击节点 -->
+  <section class="sky-stage" id="sky-stage">
+    <div class="variant-caption">
+      <div class="variant-title" id="v-title">A · 星云凝星</div>
+      <div class="variant-sub" id="v-sub">星雾随话语坍缩成新星，四颗卫星入轨落锁，点任意星可原地细调</div>
+    </div>
+
+    <div class="sky-book-title" id="sky-book-title">
+      <div class="name" id="sky-book-name">《空站牌与白鹿》</div>
+      <div class="genre-tag" id="sky-book-genre">都市异能 · 轻奇幻</div>
+    </div>
+
+    <!-- 4 个真实可点击的星空设定锚点 -->
+    <div id="anchors-layer"></div>
+
+    <!-- 点击星标弹出的光学毛玻璃细调卡 -->
+    <aside class="inspector" id="inspector" aria-label="设定节点细调">
+      <div class="inspector-head">
+        <span class="inspector-role" id="ins-role">主角</span>
+        <span class="inspector-owner" id="ins-owner">AI 初稿 · 点击即可改写</span>
+      </div>
+      <input type="text" id="ins-name" aria-label="名称" placeholder="名字或标题" />
+      <textarea id="ins-desc" aria-label="细节" placeholder="一句话或细节"></textarea>
+      <div class="inspector-actions">
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="mini-btn" id="ins-alt">换个方向</button>
+          <button type="button" class="mini-btn" id="ins-clear">划掉</button>
+        </div>
+        <button type="button" class="action-btn primary" id="ins-save" style="padding:5px 14px;font-size:12px;">收进星空</button>
+      </div>
+    </aside>
+  </section>
+
+  <!-- 底部现实线浮岛操作台 -->
+  <section class="dock-wrap">
+    <div class="dock" id="dock">
+      <!-- STEP 1: 选模板 -->
+      <div id="panel-step-1" style="display:none;">
+        <div class="tpl-top">
+          <h2 class="dock-heading">挑一片起笔的世界底色</h2>
+          <input type="search" class="search-input" id="tpl-search" placeholder="搜题材：规则怪谈、仙侠、空白…" />
+        </div>
+        <div class="group-row" id="tpl-groups"></div>
+        <div class="tpl-cards" id="tpl-cards"></div>
+        <div class="dock-foot">
+          <span style="font-size:12px;color:var(--text-muted);">滑过或选中题材，星空会随之微微调色</span>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="mini-btn" id="btn-to-step3-direct">先去聊灵感</button>
+            <button type="button" class="action-btn primary" id="btn-step1-next">下一步 · 题书名</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 2: 题书名（可跳过后置） -->
+      <div id="panel-step-2" style="display:none;">
+        <div class="tpl-top" style="margin-bottom:4px;">
+          <h2 class="dock-heading">给这颗新星起个名字</h2>
+          <span style="font-size:12px;color:var(--text-muted);">还没想好也没关系，聊完世界观再定名也行</span>
+        </div>
+        <div class="title-row">
+          <input type="text" class="big-input" id="book-title-input" value="空站牌与白鹿" placeholder="输入书名，每个字都会化作金屑落进星核…" />
+        </div>
+        <div class="dock-foot">
+          <button type="button" class="mini-btn" id="btn-skip-title">写完设定再起名</button>
+          <button type="button" class="action-btn primary" id="btn-step2-next">点亮星核 · 进世界观</button>
+        </div>
+      </div>
+
+      <!-- STEP 3: 世界观与人物（语音优先 + 文字退步 + 纯手写切换） -->
+      <div id="panel-step-3">
+        <div class="prompt-line">
+          <div class="lyra-ask">
+            <svg class="brand-emblem" viewBox="0 0 100 100" aria-hidden="true">
+              <circle cx="50" cy="50" r="36" fill="none" stroke="var(--accent-gold)" stroke-width="2.5" stroke-dasharray="140 86" class="brand-ring-spin" opacity="0.72"/>
+              <path d="M50 18 Q56 44 82 50 Q56 56 50 82 Q44 56 18 50 Q44 44 50 18Z" fill="var(--accent-crimson)"/>
+              <circle cx="76" cy="24" r="3.5" fill="var(--accent-gold)"/>
+            </svg>
+            <div class="ask-text" id="ask-prompt">你心里那个世界，先看见了什么？<span class="quote-emph">开口说，或者直接写一句。</span></div>
+          </div>
+          <div class="pill-group" style="padding:2px;">
+            <button type="button" class="seg-btn" id="mode-ai" aria-pressed="true" style="padding:4px 10px;font-size:12px;">语音 / 聊着长</button>
+            <button type="button" class="seg-btn" id="mode-manual" aria-pressed="false" style="padding:4px 10px;font-size:12px;">自己填 4 张卡</button>
+          </div>
+        </div>
+
+        <!-- AI 语音/文字统一输入栏 -->
+        <div id="ai-mode-body">
+          <div class="voice-text-bar" id="voice-bar">
+            <button type="button" class="mic-btn" id="btn-mic">
+              <span class="wave-bars" id="wave-bars" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span>
+              </span>
+              <span id="mic-label">开口说（试听）</span>
+            </button>
+            <input type="text" class="seed-input" id="seed-input" placeholder="也可以直接打字……比如：下雨，女孩在空白站牌旁陪一头白鹿等车" />
+            <button type="button" class="send-btn" id="btn-send-seed">落进星空</button>
+          </div>
+
+          <div class="seed-echo" id="seed-echo"></div>
+
+          <div class="doors-row" id="doors-row">
+            <button type="button" class="chip" data-door="有个在雨里等人的女孩，站牌上是空白的">有个画面</button>
+            <button type="button" class="chip" data-door="一座每天午夜会少掉一条街的旧城">有个地方</button>
+            <button type="button" class="chip" data-door="在这里说出真名的人，会替对方背走一段记忆">有条怪规矩</button>
+            <button type="button" class="chip" data-door="表面温和的旧书店老板，其实在回收失控的梦">有个人</button>
+            <button type="button" class="chip" data-door="像一场醒来后还记得温度的秋夜长雨">有种感觉</button>
+            <button type="button" class="chip" data-door="半句灵感：她推开门，却发现门后是十年前的——">给半句话</button>
+          </div>
+
+          <div class="dock-foot">
+            <div class="helper-chips">
+              <button type="button" class="mini-btn" id="btn-stuck">还说不上来</button>
+              <button type="button" class="mini-btn" id="btn-grow-all">就这样，长出来</button>
+              <button type="button" class="mini-btn" id="btn-shuffle">换个方向</button>
+            </div>
+            <button type="button" class="action-btn primary" id="btn-finish">写入书架 · 开启第一章</button>
+          </div>
+        </div>
+
+        <!-- 纯手写 4 核心空（无 AI 照样点亮星空） -->
+        <div id="manual-mode-body" style="display:none;">
+          <div class="manual-grid" id="manual-grid"></div>
+          <div class="dock-foot">
+            <span style="font-size:12px;color:var(--text-muted);">每填完一格，天幕上的对应星辰即刻点亮落锁</span>
+            <button type="button" class="action-btn primary" id="btn-finish-manual">写入书架 · 开启第一章</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 四案同屏总览 -->
+  <section class="grid-overlay" id="grid-overlay" aria-label="四版方案同屏动态对比">
+    <div class="mini-stage-card" data-open-variant="a">
+      <canvas id="mini-a"></canvas>
+      <div class="mini-stage-label"><strong>A · 星云凝星</strong><span>星雾坍缩成新星 × 四卫星入轨</span></div>
+    </div>
+    <div class="mini-stage-card" data-open-variant="b">
+      <canvas id="mini-b"></canvas>
+      <div class="mini-stage-label"><strong>B · 星穹织星座</strong><span>古典星图 × 金线自织专属星座</span></div>
+    </div>
+    <div class="mini-stage-card" data-open-variant="c">
+      <canvas id="mini-c"></canvas>
+      <div class="mini-stage-label"><strong>C · 流光落银河</strong><span>语音化流星 × 逐句唤醒沉睡星河</span></div>
+    </div>
+    <div class="mini-stage-card" data-open-variant="d">
+      <canvas id="mini-d"></canvas>
+      <div class="mini-stage-label"><strong>D · 星环脉冲</strong><span>五重星环落锁 × 收官双极脉冲圣光</span></div>
+    </div>
+  </section>
+
+  <!-- 收官高潮后的洁净第一章稿纸 -->
+  <section class="chapter-overlay" id="chapter-overlay" aria-label="第一章已就绪">
+    <div class="chapter-sheet">
+      <svg class="crest-svg" viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="40" fill="none" stroke="var(--accent-gold)" stroke-width="1.6" stroke-dasharray="5 4"/>
+        <circle cx="50" cy="50" r="29" fill="none" stroke="var(--accent-gold)" stroke-width="1.2" opacity="0.6"/>
+        <path d="M50 15 Q56 44 85 50 Q56 56 50 85 Q44 56 15 50 Q44 44 50 15Z" fill="var(--accent-crimson)"/>
+        <circle cx="50" cy="50" r="5" fill="#fdfbf7"/>
+      </svg>
+      <h2 id="ch-title">《空站牌与白鹿》</h2>
+      <p class="chapter-epigraph" id="ch-epigraph">“下雨，一个小女孩坐在空白站牌的公交站，旁边坐着一头很大的鹿，她是来送它上车的。”</p>
+      <div class="chapter-chips" id="ch-chips"></div>
+      <div class="chapter-firstline" id="ch-firstline">第一章 · 空白站牌<br><br>雨丝斜斜落在生锈的玻璃顶棚上，空白站牌被车灯擦亮了一瞬。<span class="cursor-blink"></span></div>
+      <div style="display:flex;justify-content:center;gap:10px;">
+        <button type="button" class="action-btn" id="btn-back-stage">返回星空继续微调</button>
+        <button type="button" class="action-btn primary" id="btn-replay-climax">再看一次收官高潮</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  /* ================= 数据与文案（对齐 guide.md 26 题材 + 4 核心空 + 规矩） ================= */
+  const VARIANT_META = {
+    a: { title: "A · 星云凝星", sub: "语音与文字让星雾坍缩凝聚成新星，四颗卫星沿倾角轨道弹性落锁，点击星标即可细调" },
+    b: { title: "B · 星穹织星座", sub: "赤星主星坐镇古典星图，每落一笔点亮一颗星并由流光自织金线，换方向即重排星座" },
+    c: { title: "C · 流光落银河", sub: "专为语音倾吐打磨：声波实时化作流星划入银河，逐句把沉睡夜空唤醒至满天璀璨" },
+    d: { title: "D · 星环脉冲", sub: "五重精密星环随步骤「咔」地弹性展开，收官一瞬齐齐对齐、射出贯通银河的双极圣光" }
+  };
+
+  const TEMPLATE_GROUPS = [
+    { id: "all", name: "推荐", tint: 0 },
+    { id: "east", name: "东方幻想", tint: 165 },
+    { id: "west", name: "西式与跨界", tint: 248 },
+    { id: "scifi", name: "科幻与末世", tint: 205 },
+    { id: "hist", name: "历史与古代", tint: 36 },
+    { id: "romance", name: "言情", tint: 342 },
+    { id: "modern", name: "现代与现实", tint: 28 },
+    { id: "mystery", name: "悬疑与惊悚", tint: 222 },
+    { id: "form", name: "同人与载体", tint: 278 }
+  ];
+
+  const TEMPLATES = [
+    { id: "urban-fantasy", group: "west", name: "都市异能 · 轻奇幻", desc: "日常街角藏着一条只对少数人显形的规矩", tags: ["都市", "异能", "奇幻", "灵气复苏"], tint: 248 },
+    { id: "xianxia", group: "east", name: "东方仙侠", desc: "宗门、道心与逆天而行的代价", tags: ["仙侠", "修仙", "宗门", "东方"], tint: 165 },
+    { id: "mystery-rule", group: "mystery", name: "规则怪谈 · 悬疑", desc: "必须遵守却彼此矛盾的纸条与禁令", tags: ["规则怪谈", "悬疑", "推理", "惊悚"], tint: 222 },
+    { id: "ancient-hist", group: "hist", name: "架空历史 · 朝堂", desc: "旧制度将倾时，小人物与大势的错身", tags: ["历史", "古言", "架空", "朝堂"], tint: 36 },
+    { id: "scifi-star", group: "scifi", name: "星际与未来", desc: "漫长航程里的孤独文明与时间错位", tags: ["科幻", "星际", "末世"], tint: 205 },
+    { id: "blank", group: "all", name: "空白手稿", desc: "不预填任何设定，只留一片干净星空", tags: ["空白", "纯手写"], tint: 40 },
+    { id: "sample", group: "all", name: "体验样书《星瑕》", desc: "一键载入完整样书，边逛边上手", tags: ["样书", "星瑕"], tint: 352 }
+  ];
+
+  const VOICE_SCRIPT = [
+    {
+      speech: "下雨，一个小女孩坐在空白站牌的公交站，旁边坐着一头很大的鹿……",
+      followUp: "站牌是空白的。那她在等什么？",
+      unlockIndex: 0
+    },
+    {
+      speech: "等接白鹿走的末班车。她是来送它的，镇上的人其实早就都搬走了。",
+      followUp: "她来送它。送完以后，这里有什么规矩逼着白鹿必须离开？",
+      unlockIndex: 1
+    },
+    {
+      speech: "雾季一到，没被人类记住名字的旧兽就会在镇上慢慢变透明，只有搭上白车才能去山那边。",
+      followUp: "那她要是没送成，或者跟着上车了，会失去什么？",
+      unlockIndex: 2
+    },
+    {
+      speech: "她会彻底忘了镇上还留着的一盏灯——其实那盏灯是等她哥哥回来的。",
+      followUp: "我听明白了。四个星位都已落定，随时点星空里的任意一颗细调，或直接开启第一章。",
+      unlockIndex: 3
+    }
+  ];
+
+  const DEFAULT_NODES = [
+    {
+      key: "hero", role: "主角", symbol: "✦",
+      name: "林汐 · 守站女孩",
+      desc: "留在空镇里的小女孩，眼下最想在雾季封路前把最后那头大白鹿送上末班车。",
+      altName: "陈屿 · 失眠站长",
+      altDesc: "最后一个还没撤离的旧公交站管理员，坚持在雨夜里点亮空白站牌。",
+      owner: "ai", unlocked: false
+    },
+    {
+      key: "foe", role: "阻力", symbol: "◈",
+      name: "封镇的秋雾与旧钟",
+      desc: "每晚十一点后吞没道路的灰白浓雾，会把所有没有登记去向的旅人拉回原处。",
+      altName: "巡路人 · 归档者",
+      altDesc: "负责清点撤离名单的冷漠列车员，坚持没有名字的乘客绝不准登车。",
+      owner: "ai", unlocked: false
+    },
+    {
+      key: "rule", role: "规矩", symbol: "◎",
+      name: "忘名即消散",
+      desc: "镇上凡是没人再唤起名字的生灵，雾季一到便会逐日变透明；唯有记住它的真名并亲手送行，才能保住实体。",
+      altName: "空白站牌只显真心",
+      altDesc: "站牌上没有线路，只有站在灯下的人心里最放不下的地名，才会浮现成车次。",
+      owner: "ai", unlocked: false
+    },
+    {
+      key: "stake", role: "赌注", symbol: "✧",
+      name: "窗台那盏等人的灯",
+      desc: "一旦送完白鹿，镇子就会彻底封存；她要么跟着离开从此失散，要么独自留下守住那盏等哥哥回来的灯。",
+      altName: "白鹿角上的旧铃铛",
+      altDesc: "那是哥哥临走前系在鹿角上的唯一信物；若赶不上今晚这班车，铃铛和记忆都会一起沉进雾里。",
+      owner: "ai", unlocked: false
+    }
+  ];
+
+  /* ================= 应用状态 ================= */
+  const state = {
+    variant: "a",
+    theme: "light",
+    step: 3,
+    mode: "ai", // "ai" | "manual"
+    gridOpen: false,
+    template: TEMPLATES[0],
+    group: "all",
+    bookTitle: "空站牌与白鹿",
+    seedLines: [],
+    voiceRound: 0,
+    recording: false,
+    voiceEnergy: 0,
+    thinking: false,
+    constellationLayout: 0,
+    nodes: DEFAULT_NODES.map(n => ({ ...n })),
+    selectedNode: null,
+    hoveredNode: null,
+    finale: 0, // 0 idle, >0 animating climax
+    finaleActive: false,
+    reducedMotion: window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  };
+
+  /* ================= 4 套星空 Canvas 粒子与动效引擎 ================= */
+  function easeOutBack(t) {
+    const c1 = 1.70158, c3 = c1 + 1;
+    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  }
+  function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+
+  class StarfieldRenderer {
+    constructor(canvas, variantGetter, miniMode = false) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext("2d");
+      this.getVariant = variantGetter;
+      this.miniMode = miniMode;
+      this.w = 1;
+      this.h = 1;
+      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.t = 0;
+      this.mx = 0.5;
+      this.my = 0.42;
+      this.energy = 0;
+      this.wake = miniMode ? 0.85 : 0.18;
+      this.nebulaTight = miniMode ? 0.82 : 0.14;
+      this.motes = [];
+      this.comets = [];
+      this.pulses = [];
+      this.nodeLockAnim = [0, 0, 0, 0];
+      this.bgStars = Array.from({ length: miniMode ? 120 : 280 }, (_, i) => ({
+        x: Math.random(),
+        y: Math.random(),
+        r: Math.random() < 0.14 ? 1.5 + Math.random() * 1.2 : 0.5 + Math.random() * 0.9,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.5 + Math.random() * 1.4,
+        hue: (i % 7 === 0) ? 1 : 0
+      }));
+      // 3D 星云粒子（方案 A）
+      this.nebulaPts = Array.from({ length: miniMode ? 180 : 380 }, (_, i) => {
+        const phi = Math.acos(1 - 2 * ((i + 0.5) / (miniMode ? 180 : 380)));
+        const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+        const arm = i % 3;
+        return {
+          phi, theta, arm,
+          rad: 0.35 + Math.random() * 0.95,
+          size: 0.7 + Math.random() * 1.8,
+          warm: Math.random()
+        };
+      });
+      // 银河粒子（方案 C）
+      this.galaxyPts = Array.from({ length: miniMode ? 220 : 540 }, (_, i) => {
+        const u = Math.random();
+        const spread = (Math.random() - 0.5) * 2;
+        const gauss = spread * Math.abs(spread) * 0.22;
+        return {
+          u,
+          v: gauss,
+          size: Math.random() < 0.12 ? 1.6 + Math.random() * 1.4 : 0.55 + Math.random() * 1.0,
+          speed: 0.008 + Math.random() * 0.014,
+          tw: Math.random() * Math.PI * 2,
+          warm: Math.random()
+        };
+      });
+      this.resize();
+    }
+
+    resize() {
+      const rect = this.canvas.getBoundingClientRect();
+      this.w = Math.max(1, rect.width);
+      this.h = Math.max(1, rect.height);
+      this.canvas.width = Math.round(this.w * this.dpr);
+      this.canvas.height = Math.round(this.h * this.dpr);
+      this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    }
+
+    emitBurst(fromX, fromY, toX, toY, count = 18) {
+      for (let i = 0; i < count; i++) {
+        this.motes.push({
+          x: fromX + (Math.random() - 0.5) * 44,
+          y: fromY + (Math.random() - 0.5) * 14,
+          sx: fromX + (Math.random() - 0.5) * 44,
+          sy: fromY + (Math.random() - 0.5) * 14,
+          cx: (fromX + toX) * 0.5 + (Math.random() - 0.5) * 180,
+          cy: Math.min(fromY, toY) - 40 - Math.random() * 130,
+          tx: toX + (Math.random() - 0.5) * 32,
+          ty: toY + (Math.random() - 0.5) * 32,
+          p: -Math.random() * 0.22,
+          speed: 0.85 + Math.random() * 0.55,
+          r: 1.2 + Math.random() * 2.1
+        });
+      }
+      this.pulses.push({ x: toX, y: toY, p: 0 });
+    }
+
+    emitShootingStar() {
+      const cx = this.w * (0.25 + Math.random() * 0.5);
+      const cy = this.h * (0.18 + Math.random() * 0.26);
+      this.comets.push({
+        sx: this.w * (0.36 + Math.random() * 0.28),
+        sy: this.h * 0.72,
+        cx: cx + (Math.random() - 0.5) * 140,
+        cy: cy - 70,
+        tx: cx,
+        ty: cy,
+        p: 0,
+        speed: 1.15 + Math.random() * 0.45
+      });
+    }
+
+    getAnchorCoords(variant) {
+      const cx = this.w * 0.5;
+      const cy = this.h * (this.miniMode ? 0.46 : 0.36);
+      const rx = Math.min(this.w * 0.30, 340);
+      const ry = Math.min(this.h * 0.16, 128);
+      if (variant === "a") {
+        const angles = [-2.55, -0.58, 0.55, 2.52];
+        return angles.map((a, i) => {
+          const rot = a + (this.miniMode ? this.t * 0.08 : Math.sin(this.t * 0.25 + i) * 0.04);
+          return { x: cx + Math.cos(rot) * (rx * (0.86 + (i % 2) * 0.16)), y: cy + Math.sin(rot) * (ry * 0.92) };
+        });
+      }
+      if (variant === "b") {
+        const layouts = [
+          [[-0.25, -0.09], [0.24, -0.10], [-0.17, 0.11], [0.22, 0.09]],
+          [[-0.28, 0.02], [-0.08, -0.13], [0.16, -0.11], [0.27, 0.06]],
+          [[-0.20, -0.12], [0.27, -0.04], [-0.24, 0.08], [0.14, 0.12]]
+        ];
+        const pts = layouts[state.constellationLayout % layouts.length];
+        return pts.map(([dx, dy]) => ({ x: cx + dx * this.w, y: cy + dy * this.h }));
+      }
+      if (variant === "c") {
+        const xs = [-0.28, -0.10, 0.10, 0.28];
+        return xs.map((dx, i) => {
+          const curve = -Math.sin((dx + 0.35) * 4.1) * this.h * 0.08;
+          return { x: cx + dx * this.w, y: cy + curve + (i % 2 === 0 ? -18 : 16) };
+        });
+      }
+      // d: pulsar rings
+      const pAngles = [-2.68, -0.46, 0.48, 2.66];
+      return pAngles.map((a, i) => {
+        const rr = (0.72 + i * 0.12) * Math.min(this.w * 0.29, 320);
+        return { x: cx + Math.cos(a) * rr, y: cy + Math.sin(a) * rr * 0.44 };
+      });
+    }
+
+    drawStar4(ctx, x, y, r, color, rot = 0, alpha = 1) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(0, -r);
+      ctx.quadraticCurveTo(r * 0.18, -r * 0.18, r, 0);
+      ctx.quadraticCurveTo(r * 0.18, r * 0.18, 0, r);
+      ctx.quadraticCurveTo(-r * 0.18, r * 0.18, -r, 0);
+      ctx.quadraticCurveTo(-r * 0.18, -r * 0.18, 0, -r);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    draw(dt) {
+      const ctx = this.ctx;
+      const w = this.w, h = this.h;
+      const variant = this.getVariant();
+      const dark = state.theme === "dark";
+      const unlockedCount = this.miniMode ? 4 : state.nodes.filter(n => n.unlocked).length;
+      const progress = this.miniMode
+        ? 0.85
+        : clamp01((state.step - 1) * 0.14 + (state.seedLines.length > 0 ? 0.18 : 0) + unlockedCount * 0.17);
+
+      if (!state.reducedMotion) this.t += dt;
+      const targetEnergy = this.miniMode ? 0.15 : state.voiceEnergy;
+      this.energy += (targetEnergy - this.energy) * Math.min(1, dt * 8);
+      this.wake += (clamp01(0.14 + progress * 0.86 + this.energy * 0.22) - this.wake) * Math.min(1, dt * 3);
+      this.nebulaTight += (clamp01(0.15 + progress * 0.85) - this.nebulaTight) * Math.min(1, dt * 2.5);
+
+      const finale = this.miniMode ? 0 : state.finale;
+      const cx = w * 0.5 + (this.mx - 0.5) * (this.miniMode ? 0 : -14);
+      const cy = h * (this.miniMode ? 0.46 : 0.36) + (this.my - 0.42) * (this.miniMode ? 0 : -8);
+
+      // 1. 底景：亮色温润象牙纸墨 vs 暗色安静银河夜空
+      const bgGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(w, h) * 0.85);
+      if (dark) {
+        bgGrad.addColorStop(0, `rgba(24, 30, 56, ${0.86 + this.wake * 0.14})`);
+        bgGrad.addColorStop(0.45, "#0d1122");
+        bgGrad.addColorStop(1, "#05070e");
+      } else {
+        bgGrad.addColorStop(0, "#fdfbf6");
+        bgGrad.addColorStop(0.55, "#f3eee3");
+        bgGrad.addColorStop(1, "#e7dfd0");
+      }
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // 极淡的银河底雾（暗色为深蓝银白微星河，亮色为极克制的宣纸淡金晕染）
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-0.22);
+      const mist = ctx.createRadialGradient(0, 0, 8, 0, 0, w * 0.56);
+      if (dark) {
+        mist.addColorStop(0, `rgba(176, 188, 238, ${0.07 + this.wake * 0.10})`);
+        mist.addColorStop(0.42, `rgba(130, 118, 194, ${0.04 + this.wake * 0.07})`);
+        mist.addColorStop(1, "rgba(0,0,0,0)");
+      } else {
+        mist.addColorStop(0, `rgba(196, 148, 72, ${0.07 + this.wake * 0.08})`);
+        mist.addColorStop(0.5, `rgba(135, 18, 34, ${0.025 + this.wake * 0.03})`);
+        mist.addColorStop(1, "rgba(243,239,230,0)");
+      }
+      ctx.scale(1.6, 0.55);
+      ctx.fillStyle = mist;
+      ctx.beginPath();
+      ctx.arc(0, 0, w * 0.52, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 2. 背景微星
+      for (const s of this.bgStars) {
+        const tw = 0.45 + 0.55 * Math.sin(this.t * s.speed + s.phase);
+        const a = (dark ? (0.16 + this.wake * 0.55) : (0.12 + this.wake * 0.28)) * tw;
+        ctx.fillStyle = dark
+          ? (s.hue ? `rgba(235, 206, 165, ${a})` : `rgba(226, 234, 255, ${a})`)
+          : (s.hue ? `rgba(135, 18, 34, ${a * 0.85})` : `rgba(148, 106, 44, ${a})`);
+        ctx.beginPath();
+        ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const anchors = this.getAnchorCoords(variant);
+      const gold = dark ? "#e7c090" : "#a8762f";
+      const goldSoft = dark ? "rgba(231, 192, 144, 0.34)" : "rgba(168, 118, 47, 0.30)";
+      const crimson = dark ? "#e06d7d" : "#871222";
+      const pearl = dark ? "#fff8ed" : "#6c4b1e";
+
+      // 3. 四版核心视觉引擎分支
+      if (variant === "a") {
+        this.drawVariantA(ctx, cx, cy, anchors, dark, gold, goldSoft, crimson, pearl, progress, finale);
+      } else if (variant === "b") {
+        this.drawVariantB(ctx, cx, cy, anchors, dark, gold, goldSoft, crimson, pearl, progress, finale);
+      } else if (variant === "c") {
+        this.drawVariantC(ctx, cx, cy, anchors, dark, gold, goldSoft, crimson, pearl, progress, finale);
+      } else {
+        this.drawVariantD(ctx, cx, cy, anchors, dark, gold, goldSoft, crimson, pearl, progress, finale);
+      }
+
+      // 4. 语音/打字触发的飞星与金屑（Brand motes + 流星弧线）
+      for (let i = this.motes.length - 1; i >= 0; i--) {
+        const m = this.motes[i];
+        m.p += dt * m.speed;
+        if (m.p >= 1) { this.motes.splice(i, 1); continue; }
+        if (m.p < 0) continue;
+        const u = m.p;
+        const x = (1 - u) * (1 - u) * m.sx + 2 * (1 - u) * u * m.cx + u * u * m.tx;
+        const y = (1 - u) * (1 - u) * m.sy + 2 * (1 - u) * u * m.cy + u * u * m.ty;
+        const al = Math.sin(u * Math.PI);
+        ctx.fillStyle = dark ? `rgba(244, 214, 168, ${al})` : `rgba(168, 118, 47, ${al * 0.9})`;
+        ctx.beginPath();
+        ctx.arc(x, y, m.r * (1 - u * 0.35), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (let i = this.comets.length - 1; i >= 0; i--) {
+        const c = this.comets[i];
+        c.p += dt * c.speed;
+        if (c.p >= 1) {
+          this.pulses.push({ x: c.tx, y: c.ty, p: 0 });
+          this.comets.splice(i, 1);
+          continue;
+        }
+        const steps = 10;
+        for (let k = 0; k < steps; k++) {
+          const u = Math.max(0, c.p - k * 0.022);
+          const x = (1 - u) * (1 - u) * c.sx + 2 * (1 - u) * u * c.cx + u * u * c.tx;
+          const y = (1 - u) * (1 - u) * c.sy + 2 * (1 - u) * u * c.cy + u * u * c.ty;
+          const fade = (1 - k / steps) * Math.sin(c.p * Math.PI);
+          ctx.fillStyle = dark ? `rgba(255, 236, 198, ${fade})` : `rgba(158, 96, 30, ${fade * 0.85})`;
+          ctx.beginPath();
+          ctx.arc(x, y, (3.2 - k * 0.24), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 5. 涟漪光环
+      for (let i = this.pulses.length - 1; i >= 0; i--) {
+        const p = this.pulses[i];
+        p.p += dt * 1.15;
+        if (p.p >= 1) { this.pulses.splice(i, 1); continue; }
+        ctx.save();
+        ctx.strokeStyle = dark ? `rgba(235, 200, 150, ${(1 - p.p) * 0.55})` : `rgba(168, 118, 47, ${(1 - p.p) * 0.45})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 12 + p.p * 74, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    /* -------- A · 星云凝星：3D 旋转星云坍缩 + 四卫星轨道落锁 -------- */
+    drawVariantA(ctx, cx, cy, anchors, dark, gold, goldSoft, crimson, pearl, progress, finale) {
+      const baseR = Math.min(this.w, this.h) * (this.miniMode ? 0.24 : 0.175);
+      const shrink = 1.55 - this.nebulaTight * 0.65 - this.energy * 0.10 + (finale > 0 ? Math.sin(finale * Math.PI) * 0.22 : 0);
+
+      // 外围四条倾斜引力星轨
+      for (let i = 0; i < 4; i++) {
+        const unlocked = this.miniMode || state.nodes[i].unlocked;
+        if (!unlocked && progress < 0.25) continue;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate((i - 1.5) * 0.22);
+        ctx.strokeStyle = unlocked ? goldSoft : (dark ? "rgba(225,198,165,0.09)" : "rgba(148,108,52,0.10)");
+        ctx.lineWidth = unlocked ? 1.25 : 0.8;
+        ctx.setLineDash(unlocked ? [] : [4, 6]);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, Math.min(this.w * 0.30, 340) * (0.86 + (i % 2) * 0.16), Math.min(this.h * 0.16, 128) * 0.92, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3D 旋转球面/星盘粒子云
+      const rotY = this.t * (0.28 + this.energy * 0.6 + (state.thinking ? 0.55 : 0));
+      const rotX = 0.36;
+      for (const p of this.nebulaPts) {
+        const swirl = p.theta + rotY * (0.7 + p.arm * 0.18);
+        const r = baseR * p.rad * shrink;
+        const x0 = r * Math.sin(p.phi) * Math.cos(swirl);
+        const y0 = r * Math.cos(p.phi) * (0.58 + this.nebulaTight * 0.35);
+        const z0 = r * Math.sin(p.phi) * Math.sin(swirl);
+        const y1 = y0 * Math.cos(rotX) - z0 * Math.sin(rotX);
+        const z1 = y0 * Math.sin(rotX) + z0 * Math.cos(rotX);
+        const scale = 320 / (320 + z1);
+        const sx = cx + x0 * scale;
+        const sy = cy + y1 * scale;
+        const alpha = clamp01((scale - 0.45) * 0.95) * (dark ? 0.85 : 0.65);
+        ctx.fillStyle = dark
+          ? (p.warm > 0.45 ? `rgba(240, 204, 152, ${alpha})` : `rgba(174, 198, 255, ${alpha})`)
+          : (p.warm > 0.55 ? `rgba(168, 118, 47, ${alpha})` : `rgba(135, 18, 34, ${alpha * 0.58})`);
+        ctx.beginPath();
+        ctx.arc(sx, sy, Math.max(0.5, p.size * scale), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 核心凝聚发光新星
+      const coreR = (14 + this.nebulaTight * 26 + this.energy * 9 + finale * 18) * (this.miniMode ? 0.72 : 1);
+      const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, coreR * 2.7);
+      if (dark) {
+        glow.addColorStop(0, "rgba(255, 248, 232, 0.96)");
+        glow.addColorStop(0.32, "rgba(232, 188, 128, 0.48)");
+        glow.addColorStop(0.7, "rgba(135, 108, 196, 0.14)");
+        glow.addColorStop(1, "rgba(0,0,0,0)");
+      } else {
+        glow.addColorStop(0, "rgba(255, 252, 242, 0.98)");
+        glow.addColorStop(0.28, "rgba(196, 140, 56, 0.42)");
+        glow.addColorStop(0.62, "rgba(135, 18, 34, 0.10)");
+        glow.addColorStop(1, "rgba(243,239,230,0)");
+      }
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreR * 2.7, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Brand 风格外环彗星流光（思考或语音时绕圈）
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(-0.18);
+      const hr = coreR * 1.65;
+      ctx.strokeStyle = goldSoft;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, hr, hr * 0.36, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      const cometA = this.t * (state.thinking ? 2.6 : 1.15);
+      const cometX = Math.cos(cometA) * hr;
+      const cometY = Math.sin(cometA) * hr * 0.36;
+      this.drawStar4(ctx, cometX, cometY, 6 + this.energy * 3, dark ? "#fff6e5" : crimson, cometA, 0.95);
+      ctx.restore();
+
+      // 中央赤星纹章
+      this.drawStar4(ctx, cx, cy, coreR * 0.56, dark ? "#fff5e4" : crimson, this.t * 0.12 + finale * Math.PI * 0.5, 0.95);
+
+      // 卫星节点与引力金丝
+      anchors.forEach((pt, i) => {
+        const unlocked = this.miniMode || state.nodes[i].unlocked;
+        if (!unlocked) return;
+        ctx.save();
+        ctx.strokeStyle = dark ? "rgba(235, 200, 148, 0.25)" : "rgba(168, 118, 47, 0.24)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.quadraticCurveTo((cx + pt.x) * 0.5, (cy + pt.y) * 0.5 - 22, pt.x, pt.y);
+        ctx.stroke();
+        this.drawStar4(ctx, pt.x, pt.y, this.miniMode ? 5 : 8, i === 0 ? crimson : gold, this.t * 0.3 + i, 0.95);
+        ctx.restore();
+      });
+    }
+
+    /* -------- B · 星穹织星座：皇家星图刻度 + 流光笔尖自织金线 -------- */
+    drawVariantB(ctx, cx, cy, anchors, dark, gold, goldSoft, crimson, pearl, progress, finale) {
+      const maxR = Math.min(this.w * 0.42, this.h * 0.44);
+      // 古典天文星图同心刻度环
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(this.t * 0.025 + state.constellationLayout * 0.4);
+      [0.42, 0.72, 1.0].forEach((k, idx) => {
+        ctx.strokeStyle = dark ? `rgba(225, 198, 160, ${0.09 + idx * 0.03})` : `rgba(130, 102, 58, ${0.12 + idx * 0.03})`;
+        ctx.lineWidth = idx === 1 ? 1.1 : 0.8;
+        ctx.setLineDash(idx === 2 ? [3, 7] : []);
+        ctx.beginPath();
+        ctx.arc(0, 0, maxR * k, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+      // 12 宫方位短刻度
+      ctx.setLineDash([]);
+      for (let d = 0; d < 24; d++) {
+        const a = (d / 24) * Math.PI * 2;
+        const inner = maxR * (d % 2 === 0 ? 0.94 : 0.97);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+        ctx.lineTo(Math.cos(a) * maxR, Math.sin(a) * maxR);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 星座路径：主星 -> 4 个节点连线
+      const pathPts = [{ x: cx, y: cy }];
+      anchors.forEach((pt, i) => {
+        if (this.miniMode || state.nodes[i].unlocked) pathPts.push(pt);
+      });
+
+      if (pathPts.length > 1) {
+        ctx.save();
+        ctx.strokeStyle = dark ? "rgba(236, 202, 148, 0.58)" : "rgba(162, 110, 38, 0.52)";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(pathPts[0].x, pathPts[0].y);
+        for (let i = 1; i < pathPts.length; i++) ctx.lineTo(pathPts[i].x, pathPts[i].y);
+        if (pathPts.length >= 5) ctx.lineTo(pathPts[1].x, pathPts[1].y);
+        ctx.stroke();
+
+        // 流光沿星座连线巡游（Brand sweep 灵感）
+        const totalSegs = pathPts.length - 1;
+        const sweepT = ((this.t * (0.35 + this.energy * 0.8) + finale * 2.2) % totalSegs);
+        const segIdx = Math.floor(sweepT);
+        const segU = sweepT - segIdx;
+        const p0 = pathPts[segIdx], p1 = pathPts[Math.min(segIdx + 1, pathPts.length - 1)];
+        const lx = p0.x + (p1.x - p0.x) * segU;
+        const ly = p0.y + (p1.y - p0.y) * segU;
+        this.drawStar4(ctx, lx, ly, 7 + finale * 8, dark ? "#fff8e8" : crimson, this.t * 2, 0.95);
+        ctx.restore();
+      }
+
+      // 中央「赤星之节」主星（四角星 + 断环）
+      const ringR = this.miniMode ? 18 : 28 + this.energy * 6;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(this.t * 0.22 + finale * Math.PI);
+      ctx.strokeStyle = gold;
+      ctx.lineWidth = 2.2;
+      for (let q = 0; q < 4; q++) {
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, q * Math.PI * 0.5 + 0.18, (q + 1) * Math.PI * 0.5 - 0.18);
+        ctx.stroke();
+      }
+      ctx.restore();
+      this.drawStar4(ctx, cx, cy, ringR * 0.72, crimson, 0, 0.95);
+      this.drawStar4(ctx, cx, cy, ringR * 0.30, "#fdfbf7", 0, 0.9);
+
+      // 星座节点星芒
+      anchors.forEach((pt, i) => {
+        const unlocked = this.miniMode || state.nodes[i].unlocked;
+        if (!unlocked) {
+          ctx.fillStyle = dark ? "rgba(225,198,160,0.18)" : "rgba(152,114,58,0.22)";
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 3, 0, Math.PI * 2);
+          ctx.fill();
+          return;
+        }
+        const glow = ctx.createRadialGradient(pt.x, pt.y, 1, pt.x, pt.y, 26);
+        glow.addColorStop(0, dark ? "rgba(248, 224, 180, 0.65)" : "rgba(180, 128, 48, 0.36)");
+        glow.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 26, 0, Math.PI * 2);
+        ctx.fill();
+        this.drawStar4(ctx, pt.x, pt.y, this.miniMode ? 6 : 10, i === 0 ? crimson : gold, Math.PI * 0.25 * (i % 2), 0.98);
+      });
+    }
+
+    /* -------- C · 流光落银河：声波流星逐句唤醒沉睡星河 -------- */
+    drawVariantC(ctx, cx, cy, anchors, dark, gold, goldSoft, crimson, pearl, progress, finale) {
+      const w = this.w, h = this.h;
+      const wake = clamp01(this.wake + finale * 0.4);
+
+      // 斜贯画布的丝绸银河光带（柔焦多层羽化光晕，绝无硬边！）
+      ctx.save();
+      for (let x = 0; x <= w; x += 36) {
+        const u = x / w;
+        const y = cy - Math.sin(u * Math.PI * 1.4 - 0.3) * h * 0.14 + (u - 0.5) * h * 0.12;
+        const rad = (72 + wake * 62 + this.energy * 28) * (this.miniMode ? 0.55 : 1);
+        const puff = ctx.createRadialGradient(x, y, 2, x, y, rad);
+        const edgeFade = Math.sin(u * Math.PI);
+        if (dark) {
+          puff.addColorStop(0, `rgba(218, 212, 248, ${(0.045 + wake * 0.085) * edgeFade})`);
+          puff.addColorStop(0.45, `rgba(148, 164, 228, ${(0.025 + wake * 0.045) * edgeFade})`);
+          puff.addColorStop(1, "rgba(0,0,0,0)");
+        } else {
+          puff.addColorStop(0, `rgba(198, 152, 78, ${(0.055 + wake * 0.075) * edgeFade})`);
+          puff.addColorStop(0.48, `rgba(162, 112, 54, ${(0.025 + wake * 0.035) * edgeFade})`);
+          puff.addColorStop(1, "rgba(243,239,230,0)");
+        }
+        ctx.fillStyle = puff;
+        ctx.beginPath();
+        ctx.arc(x, y, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 540 颗沿银河流动的星尘粒子（随 wake 逐渐苏醒）
+      const activeCount = Math.floor(this.galaxyPts.length * (0.22 + wake * 0.78));
+      for (let i = 0; i < activeCount; i++) {
+        const g = this.galaxyPts[i];
+        const u = (g.u + this.t * g.speed * (0.4 + wake * 0.9 + this.energy * 1.4)) % 1;
+        const baseY = cy - Math.sin(u * Math.PI * 1.4 - 0.3) * h * 0.14 + (u - 0.5) * h * 0.12;
+        const spreadY = g.v * h * (0.55 + wake * 0.45);
+        const x = u * w;
+        const y = baseY + spreadY + Math.sin(this.t * 1.2 + g.tw) * (2 + this.energy * 7);
+        const tw = 0.5 + 0.5 * Math.sin(this.t * 2.1 + g.tw);
+        const alpha = (0.22 + wake * 0.72) * tw * Math.sin(u * Math.PI);
+        ctx.fillStyle = dark
+          ? (g.warm > 0.42 ? `rgba(246, 216, 170, ${alpha})` : `rgba(186, 210, 255, ${alpha})`)
+          : (g.warm > 0.5 ? `rgba(168, 118, 47, ${alpha * 0.92})` : `rgba(135, 18, 34, ${alpha * 0.55})`);
+        ctx.beginPath();
+        ctx.arc(x, y, g.size * (0.8 + wake * 0.45), 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 语音实时声波星弧（说话时在银河下方跳动）
+      if (this.energy > 0.04) {
+        ctx.save();
+        ctx.strokeStyle = dark ? `rgba(245, 214, 165, ${this.energy * 0.65})` : `rgba(168, 118, 47, ${this.energy * 0.55})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (let x = w * 0.22; x <= w * 0.78; x += 6) {
+          const nu = (x - w * 0.22) / (w * 0.56);
+          const env = Math.sin(nu * Math.PI);
+          const wave = Math.sin(nu * 26 - this.t * 10) * 18 * this.energy * env;
+          const y = cy + h * 0.18 + wave;
+          if (x === w * 0.22) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 4 枚河带星屿浮标
+      anchors.forEach((pt, i) => {
+        const unlocked = this.miniMode || state.nodes[i].unlocked;
+        if (!unlocked) return;
+        const g = ctx.createRadialGradient(pt.x, pt.y, 1, pt.x, pt.y, 34);
+        g.addColorStop(0, dark ? "rgba(255, 234, 194, 0.72)" : "rgba(196, 142, 62, 0.36)");
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 34, 0, Math.PI * 2);
+        ctx.fill();
+        this.drawStar4(ctx, pt.x, pt.y, this.miniMode ? 6 : 10, i === 0 ? crimson : gold, this.t * 0.4 + i, 0.96);
+      });
+    }
+
+    /* -------- D · 星环脉冲：五重倾斜星环落锁 + 双极脉冲圣光 -------- */
+    drawVariantD(ctx, cx, cy, anchors, dark, gold, goldSoft, crimson, pearl, progress, finale) {
+      const unlockedCount = this.miniMode ? 4 : state.nodes.filter(n => n.unlocked).length;
+      const ringCount = Math.min(5, 1 + unlockedCount + (state.seedLines.length > 0 ? 1 : 0));
+      const maxRx = Math.min(this.w * 0.31, 340) * (this.miniMode ? 0.78 : 1);
+
+      // 脉冲双极圣光束（平时微柔呼吸，收官高潮华丽绽放贯通天幕！）
+      const beamStrength = clamp01(0.16 + progress * 0.36 + this.energy * 0.25 + finale * 1.1);
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(finale > 0 ? (1 - finale) * -0.14 : -0.14);
+      const beamW = (10 + beamStrength * 30 + finale * 48) * (this.miniMode ? 0.6 : 1);
+      const beamGrad = ctx.createLinearGradient(-beamW, 0, beamW, 0);
+      if (dark) {
+        beamGrad.addColorStop(0, "rgba(0,0,0,0)");
+        beamGrad.addColorStop(0.35, `rgba(218, 198, 255, ${beamStrength * 0.22})`);
+        beamGrad.addColorStop(0.5, `rgba(255, 246, 224, ${beamStrength * 0.85})`);
+        beamGrad.addColorStop(0.65, `rgba(235, 198, 148, ${beamStrength * 0.22})`);
+        beamGrad.addColorStop(1, "rgba(0,0,0,0)");
+      } else {
+        beamGrad.addColorStop(0, "rgba(243,239,230,0)");
+        beamGrad.addColorStop(0.35, `rgba(168, 118, 47, ${beamStrength * 0.16})`);
+        beamGrad.addColorStop(0.5, `rgba(255, 251, 240, ${beamStrength * 0.92})`);
+        beamGrad.addColorStop(0.65, `rgba(135, 18, 34, ${beamStrength * 0.12})`);
+        beamGrad.addColorStop(1, "rgba(243,239,230,0)");
+      }
+      ctx.fillStyle = beamGrad;
+      ctx.fillRect(-beamW, -this.h, beamW * 2, this.h * 2);
+      ctx.restore();
+
+      // 5 层精密香槟金与月银星环（随步骤依次展开 + Brand comet 流光绕圈）
+      for (let r = 0; r < 5; r++) {
+        const active = r < ringCount;
+        const frac = 0.34 + r * 0.165;
+        const rx = maxRx * frac;
+        const ry = rx * (0.36 + (r % 2) * 0.06);
+        const tilt = (r - 2) * 0.12 * (1 - finale * 0.85);
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(tilt);
+        ctx.strokeStyle = active
+          ? (r % 2 === 0 ? gold : (dark ? "rgba(206, 220, 252, 0.58)" : "rgba(135, 18, 34, 0.34)"))
+          : (dark ? "rgba(225,198,165,0.08)" : "rgba(150,114,58,0.10)");
+        ctx.lineWidth = active ? (r === 0 ? 2 : 1.35) : 0.7;
+        ctx.setLineDash(r === 3 ? [6, 5] : []);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 活跃环上的 Brand 流光点
+        if (active) {
+          const speed = (r % 2 === 0 ? 1 : -1) * (0.55 + r * 0.14) * (state.thinking ? 2.1 : 1);
+          const a = this.t * speed + r * 1.4;
+          const px = Math.cos(a) * rx;
+          const py = Math.sin(a) * ry;
+          this.drawStar4(ctx, px, py, 5 + (r === 0 ? 2 : 0), dark ? "#fff5df" : crimson, a, 0.9);
+        }
+        ctx.restore();
+      }
+
+      // 珍珠白脉冲星核
+      const coreR = (16 + progress * 14 + this.energy * 8 + finale * 22) * (this.miniMode ? 0.7 : 1);
+      const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, coreR * 3);
+      glow.addColorStop(0, dark ? "rgba(255, 252, 245, 1)" : "rgba(255, 253, 248, 1)");
+      glow.addColorStop(0.32, dark ? "rgba(235, 200, 152, 0.55)" : "rgba(196, 144, 62, 0.42)");
+      glow.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreR * 3, 0, Math.PI * 2);
+      ctx.fill();
+      this.drawStar4(ctx, cx, cy, coreR * 0.75, dark ? "#ffffff" : crimson, this.t * 0.25 + finale * Math.PI * 0.5, 0.96);
+
+      // 环上 4 枚星珠锚点
+      anchors.forEach((pt, i) => {
+        const unlocked = this.miniMode || state.nodes[i].unlocked;
+        if (!unlocked) return;
+        this.drawStar4(ctx, pt.x, pt.y, this.miniMode ? 5.5 : 9, i === 0 ? crimson : gold, this.t * 0.35 + i, 0.98);
+      });
+    }
+  }
+
+  /* ================= 初始化渲染器与 UI 绑定 ================= */
+  const mainCanvas = document.getElementById("sky-canvas");
+  const mainSky = new StarfieldRenderer(mainCanvas, () => state.variant, false);
+  const miniSkies = {
+    a: new StarfieldRenderer(document.getElementById("mini-a"), () => "a", true),
+    b: new StarfieldRenderer(document.getElementById("mini-b"), () => "b", true),
+    c: new StarfieldRenderer(document.getElementById("mini-c"), () => "c", true),
+    d: new StarfieldRenderer(document.getElementById("mini-d"), () => "d", true)
+  };
+
+  window.addEventListener("resize", () => {
+    mainSky.resize();
+    Object.values(miniSkies).forEach(s => s.resize());
+    positionAnchors();
+  });
+  window.addEventListener("pointermove", e => {
+    mainSky.mx = e.clientX / Math.max(1, window.innerWidth);
+    mainSky.my = e.clientY / Math.max(1, window.innerHeight);
+  });
+
+  /* ================= 渲染星空锚点 ================= */
+  const anchorsLayer = document.getElementById("anchors-layer");
+  const anchorEls = state.nodes.map((n, i) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "star-anchor";
+    btn.dataset.index = String(i);
+    btn.innerHTML = `<span class="glyph">${n.symbol}</span><span class="meta"><span class="role">${n.role}</span><span class="val"></span></span><span class="lock-dot" title="已由你定稿"></span>`;
+    btn.addEventListener("click", () => openInspector(i));
+    anchorsLayer.appendChild(btn);
+    return btn;
+  });
+
+  const skyStageEl = document.getElementById("sky-stage");
+  function positionAnchors() {
+    const coords = mainSky.getAnchorCoords(state.variant);
+    const stageTop = skyStageEl.getBoundingClientRect().top;
+    anchorEls.forEach((el, i) => {
+      const n = state.nodes[i];
+      el.style.left = `${coords[i].x}px`;
+      el.style.top = `${coords[i].y - stageTop + 36}px`;
+      el.querySelector(".val").textContent = n.name;
+      el.classList.toggle("unlocked", n.unlocked && !state.gridOpen);
+      el.classList.toggle("selected", state.selectedNode === i);
+      el.classList.toggle("author-owned", n.owner === "author");
+    });
+  }
+
+  function unlockNode(idx, animateBurst = true) {
+    const n = state.nodes[idx];
+    if (!n) return;
+    const wasUnlocked = n.unlocked;
+    n.unlocked = true;
+    const coords = mainSky.getAnchorCoords(state.variant);
+    const el = anchorEls[idx];
+    if (animateBurst && !wasUnlocked) {
+      mainSky.emitBurst(mainSky.w * 0.5, mainSky.h * 0.74, coords[idx].x, coords[idx].y, 20);
+      el.classList.add("just-locked");
+      setTimeout(() => el.classList.remove("just-locked"), 650);
+    }
+    positionAnchors();
+    renderManualGrid();
+  }
+
+  /* ================= 细调毛玻璃弹窗 ================= */
+  const inspector = document.getElementById("inspector");
+  const insRole = document.getElementById("ins-role");
+  const insOwner = document.getElementById("ins-owner");
+  const insName = document.getElementById("ins-name");
+  const insDesc = document.getElementById("ins-desc");
+
+  function openInspector(idx) {
+    state.selectedNode = idx;
+    const n = state.nodes[idx];
+    insRole.textContent = `${n.symbol} ${n.role}`;
+    insOwner.textContent = n.owner === "author" ? "已由你定稿 · AI 不再改动" : "AI 初稿 · 改写即归你";
+    insName.value = n.name;
+    insDesc.value = n.desc;
+    inspector.classList.add("open");
+    positionAnchors();
+  }
+  function closeInspector() {
+    state.selectedNode = null;
+    inspector.classList.remove("open");
+    positionAnchors();
+  }
+
+  document.getElementById("ins-save").addEventListener("click", () => {
+    if (state.selectedNode === null) return;
+    const idx = state.selectedNode;
+    const n = state.nodes[idx];
+    n.name = insName.value.trim() || n.name;
+    n.desc = insDesc.value.trim() || n.desc;
+    n.owner = "author";
+    const coords = mainSky.getAnchorCoords(state.variant);
+    mainSky.emitBurst(coords[idx].x, coords[idx].y, mainSky.w * 0.5, mainSky.h * 0.36, 14);
+    closeInspector();
+    renderManualGrid();
+  });
+
+  document.getElementById("ins-alt").addEventListener("click", () => {
+    if (state.selectedNode === null) return;
+    const idx = state.selectedNode;
+    const n = state.nodes[idx];
+    const tmpN = n.name, tmpD = n.desc;
+    n.name = n.altName; n.desc = n.altDesc;
+    n.altName = tmpN; n.altDesc = tmpD;
+    n.owner = "ai";
+    state.constellationLayout++;
+    openInspector(idx);
+    const coords = mainSky.getAnchorCoords(state.variant);
+    mainSky.emitBurst(mainSky.w * 0.5, mainSky.h * 0.36, coords[idx].x, coords[idx].y, 16);
+  });
+
+  document.getElementById("ins-clear").addEventListener("click", () => {
+    if (state.selectedNode === null) return;
+    state.nodes[state.selectedNode].unlocked = false;
+    closeInspector();
+    renderManualGrid();
+  });
+
+  /* ================= 模板 & 书名 & 步骤切换 ================= */
+  const tplGroupsEl = document.getElementById("tpl-groups");
+  const tplCardsEl = document.getElementById("tpl-cards");
+  const tplSearchEl = document.getElementById("tpl-search");
+
+  function renderTemplates() {
+    tplGroupsEl.innerHTML = TEMPLATE_GROUPS.map(g =>
+      `<button type="button" class="chip ${state.group === g.id ? "active" : ""}" data-group="${g.id}">${g.name}</button>`
+    ).join("");
+    tplGroupsEl.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+      state.group = b.dataset.group;
+      renderTemplates();
+    }));
+
+    const q = tplSearchEl.value.trim();
+    const list = TEMPLATES.filter(t => {
+      if (q) return t.name.includes(q) || t.desc.includes(q) || t.tags.some(tg => tg.includes(q));
+      return state.group === "all" ? true : t.group === state.group;
+    });
+    tplCardsEl.innerHTML = list.map(t =>
+      `<button type="button" class="tpl-card ${state.template.id === t.id ? "picked" : ""}" data-tid="${t.id}"><div class="t-name">${t.name}</div><div class="t-desc">${t.desc}</div></button>`
+    ).join("");
+    tplCardsEl.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+      state.template = TEMPLATES.find(x => x.id === b.dataset.tid) || TEMPLATES[0];
+      document.getElementById("sky-book-genre").textContent = state.template.name;
+      mainSky.emitBurst(mainSky.w * 0.5, mainSky.h * 0.72, mainSky.w * 0.5, mainSky.h * 0.36, 22);
+      renderTemplates();
+    }));
+  }
+  tplSearchEl.addEventListener("input", renderTemplates);
+
+  const bookTitleInput = document.getElementById("book-title-input");
+  const skyBookTitle = document.getElementById("sky-book-title");
+  const skyBookName = document.getElementById("sky-book-name");
+  bookTitleInput.addEventListener("input", () => {
+    state.bookTitle = bookTitleInput.value.trim() || "未命名新星";
+    skyBookName.textContent = `《${state.bookTitle}》`;
+    skyBookTitle.classList.add("visible");
+    mainSky.emitBurst(mainSky.w * 0.5, mainSky.h * 0.75, mainSky.w * 0.5, mainSky.h * 0.36, 4);
+  });
+
+  function setStep(n) {
+    state.step = n;
+    [1, 2, 3].forEach(k => {
+      document.getElementById(`panel-step-${k}`).style.display = k === n ? "block" : "none";
+      const btn = document.querySelector(`.step-dot-btn[data-step="${k}"]`);
+      btn.classList.toggle("active", k === n);
+      btn.classList.toggle("done", k < n);
+    });
+    if (n >= 2) skyBookTitle.classList.add("visible");
+    closeInspector();
+  }
+  document.querySelectorAll(".step-dot-btn").forEach(b => b.addEventListener("click", () => setStep(Number(b.dataset.step))));
+  document.getElementById("btn-step1-next").addEventListener("click", () => setStep(2));
+  document.getElementById("btn-to-step3-direct").addEventListener("click", () => setStep(3));
+  document.getElementById("btn-skip-title").addEventListener("click", () => {
+    skyBookName.textContent = "《待题名》";
+    setStep(3);
+  });
+  document.getElementById("btn-step2-next").addEventListener("click", () => {
+    skyBookName.textContent = `《${state.bookTitle}》`;
+    skyBookTitle.classList.add("visible");
+    mainSky.emitBurst(mainSky.w * 0.5, mainSky.h * 0.74, mainSky.w * 0.5, mainSky.h * 0.36, 26);
+    setStep(3);
+  });
+
+  /* ================= 步 3：语音优先 + 文字无缝退步 + 纯手写 ================= */
+  const voiceBar = document.getElementById("voice-bar");
+  const btnMic = document.getElementById("btn-mic");
+  const micLabel = document.getElementById("mic-label");
+  const waveBars = Array.from(document.querySelectorAll("#wave-bars span"));
+  const seedInput = document.getElementById("seed-input");
+  const seedEcho = document.getElementById("seed-echo");
+  const askPrompt = document.getElementById("ask-prompt");
+  const doorsRow = document.getElementById("doors-row");
+
+  let voiceTimer = null;
+  function stopVoiceSim() {
+    state.recording = false;
+    state.voiceEnergy = 0;
+    voiceBar.classList.remove("listening");
+    btnMic.classList.remove("recording");
+    micLabel.textContent = state.voiceRound < VOICE_SCRIPT.length ? "继续开口说" : "再说一句补充";
+    waveBars.forEach(b => b.style.height = "5px");
+    if (voiceTimer) { clearInterval(voiceTimer); voiceTimer = null; }
+  }
+
+  function commitSeedText(text, forcedUnlockIdx = null) {
+    const clean = text.trim();
+    if (!clean) return;
+    state.seedLines.push(clean);
+    seedInput.value = "";
+    seedEcho.classList.add("visible");
+    seedEcho.innerHTML = `原话留存：「${state.seedLines.join(" / ")}」 <span class="guess">· 刚点亮对应星位，点天幕上的星标即可细调</span>`;
+    mainSky.emitShootingStar();
+    mainSky.emitBurst(mainSky.w * 0.5, mainSky.h * 0.74, mainSky.w * 0.5, mainSky.h * 0.36, 18);
+
+    // 解锁下一颗星并给出简短追问
+    const nextIdx = forcedUnlockIdx !== null
+      ? forcedUnlockIdx
+      : state.nodes.findIndex(n => !n.unlocked);
+    if (nextIdx >= 0 && nextIdx < state.nodes.length) {
+      state.thinking = true;
+      setTimeout(() => {
+        state.thinking = false;
+        // 如果用户自己输入了定制内容且不在默认剧本里，把原词写进对应星位描述
+        if (forcedUnlockIdx === null && state.seedLines.length === 1 && !clean.includes("白鹿")) {
+          state.nodes[0].name = clean.slice(0, 10);
+          state.nodes[0].desc = clean;
+          state.nodes[0].owner = "author";
+        }
+        unlockNode(nextIdx, true);
+      }, 360);
+    }
+  }
+
+  btnMic.addEventListener("click", () => {
+    if (state.recording) { stopVoiceSim(); return; }
+    const round = VOICE_SCRIPT[Math.min(state.voiceRound, VOICE_SCRIPT.length - 1)];
+    state.recording = true;
+    voiceBar.classList.add("listening");
+    btnMic.classList.add("recording");
+    micLabel.textContent = "聆听中…";
+    let charPos = 0;
+    seedInput.value = "";
+    voiceTimer = setInterval(() => {
+      charPos += 2;
+      seedInput.value = round.speech.slice(0, charPos);
+      state.voiceEnergy = 0.55 + Math.random() * 0.45;
+      waveBars.forEach(b => b.style.height = `${4 + Math.round(Math.random() * 11)}px`);
+      if (charPos % 10 === 0) mainSky.emitShootingStar();
+      if (charPos >= round.speech.length) {
+        stopVoiceSim();
+        commitSeedText(round.speech, round.unlockIndex);
+        askPrompt.innerHTML = `${round.followUp}`;
+        state.voiceRound = Math.min(VOICE_SCRIPT.length, state.voiceRound + 1);
+      }
+    }, 65);
+  });
+
+  document.getElementById("btn-send-seed").addEventListener("click", () => {
+    stopVoiceSim();
+    const val = seedInput.value.trim();
+    if (!val) { seedInput.focus(); return; }
+    commitSeedText(val);
+    const shortWord = val.slice(0, 6);
+    askPrompt.innerHTML = `「${shortWord}」……<span class="quote-emph">往旁边再看一眼，是谁挡在前面？</span>`;
+  });
+  seedInput.addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); document.getElementById("btn-send-seed").click(); }
+    else {
+      state.voiceEnergy = 0.32;
+      setTimeout(() => { if (!state.recording) state.voiceEnergy = 0; }, 180);
+    }
+  });
+
+  document.getElementById("btn-stuck").addEventListener("click", () => {
+    doorsRow.classList.toggle("open");
+  });
+  doorsRow.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    doorsRow.classList.remove("open");
+    seedInput.value = b.dataset.door;
+    document.getElementById("btn-send-seed").click();
+  }));
+
+  document.getElementById("btn-grow-all").addEventListener("click", () => {
+    stopVoiceSim();
+    if (state.seedLines.length === 0) {
+      state.seedLines.push("下雨，小女孩在空白站牌旁陪一头大白鹿等末班车。");
+      seedEcho.classList.add("visible");
+      seedEcho.innerHTML = `原话留存：「${state.seedLines[0]}」 <span class="guess">· 四个星位已依次落锁，点任意星可细调</span>`;
+    }
+    state.nodes.forEach((_, idx) => {
+      setTimeout(() => unlockNode(idx, true), idx * 210);
+    });
+    askPrompt.innerHTML = `世界已初具星形。<span class="quote-emph">点天幕上任意一颗星细调，满意就直接开书。</span>`;
+  });
+
+  document.getElementById("btn-shuffle").addEventListener("click", () => {
+    state.constellationLayout++;
+    state.nodes.forEach((n, idx) => {
+      if (n.owner !== "author" && n.unlocked) {
+        const tn = n.name, td = n.desc;
+        n.name = n.altName; n.desc = n.altDesc;
+        n.altName = tn; n.altDesc = td;
+      }
+    });
+    mainSky.emitBurst(mainSky.w * 0.5, mainSky.h * 0.36, mainSky.w * 0.5, mainSky.h * 0.36, 26);
+    positionAnchors();
+    renderManualGrid();
+  });
+
+  /* 纯手写 4 卡模式 */
+  const manualGrid = document.getElementById("manual-grid");
+  function renderManualGrid() {
+    manualGrid.innerHTML = state.nodes.map((n, i) => `
+      <div class="manual-card">
+        <label>${n.symbol} ${n.role}</label>
+        <input type="text" data-m-idx="${i}" value="${n.unlocked ? n.name : ""}" placeholder="写下${n.role}，回车即点亮对应星位…" />
+      </div>
+    `).join("");
+    manualGrid.querySelectorAll("input").forEach(inp => {
+      inp.addEventListener("input", () => {
+        const i = Number(inp.dataset.mIdx);
+        const v = inp.value.trim();
+        if (v) {
+          state.nodes[i].name = v;
+          state.nodes[i].owner = "author";
+          unlockNode(i, !state.nodes[i].unlocked);
+        }
+      });
+    });
+  }
+
+  const modeAiBtn = document.getElementById("mode-ai");
+  const modeManualBtn = document.getElementById("mode-manual");
+  function setInputMode(m) {
+    state.mode = m;
+    modeAiBtn.setAttribute("aria-pressed", String(m === "ai"));
+    modeManualBtn.setAttribute("aria-pressed", String(m === "manual"));
+    document.getElementById("ai-mode-body").style.display = m === "ai" ? "block" : "none";
+    document.getElementById("manual-mode-body").style.display = m === "manual" ? "block" : "none";
+    if (m === "manual") renderManualGrid();
+  }
+  modeAiBtn.addEventListener("click", () => setInputMode("ai"));
+  modeManualBtn.addEventListener("click", () => setInputMode("manual"));
+
+  /* ================= 收官 1.2s 高潮动画 → 第一章洁净稿纸 ================= */
+  const chapterOverlay = document.getElementById("chapter-overlay");
+  function triggerFinale() {
+    stopVoiceSim();
+    closeInspector();
+    state.nodes.forEach((n, i) => { if (!n.unlocked) n.unlocked = true; });
+    positionAnchors();
+    state.finaleActive = true;
+    state.finale = 0.01;
+    mainSky.emitBurst(mainSky.w * 0.5, mainSky.h * 0.72, mainSky.w * 0.5, mainSky.h * 0.36, 40);
+    setTimeout(() => {
+      document.getElementById("ch-title").textContent = `《${state.bookTitle}》`;
+      document.getElementById("ch-epigraph").textContent = state.seedLines.length
+        ? `“${state.seedLines[0]}”`
+        : "“下雨，一个小女孩坐在空白站牌的公交站，旁边坐着一头很大的鹿，她是来送它上车的。”";
+      document.getElementById("ch-chips").innerHTML = state.nodes.map(n =>
+        `<span class="chip">${n.symbol} ${n.role} · ${n.name}</span>`
+      ).join("");
+      chapterOverlay.classList.add("open");
+    }, state.reducedMotion ? 60 : 1150);
+  }
+  document.getElementById("btn-finish").addEventListener("click", triggerFinale);
+  document.getElementById("btn-finish-manual").addEventListener("click", triggerFinale);
+  document.getElementById("btn-back-stage").addEventListener("click", () => {
+    chapterOverlay.classList.remove("open");
+    state.finaleActive = false;
+    state.finale = 0;
+  });
+  document.getElementById("btn-replay-climax").addEventListener("click", () => {
+    chapterOverlay.classList.remove("open");
+    state.finaleActive = false;
+    state.finale = 0;
+    setTimeout(triggerFinale, 120);
+  });
+
+  /* ================= 切换方案 / 四案总览 / 亮暗主题 / 重演 ================= */
+  const gridOverlay = document.getElementById("grid-overlay");
+  const btnGrid = document.getElementById("btn-grid");
+
+  function setVariant(v) {
+    state.variant = v;
+    state.gridOpen = false;
+    gridOverlay.classList.remove("open");
+    btnGrid.setAttribute("aria-pressed", "false");
+    document.querySelectorAll(".seg-btn[data-variant]").forEach(b =>
+      b.setAttribute("aria-pressed", String(b.dataset.variant === v))
+    );
+    document.getElementById("v-title").textContent = VARIANT_META[v].title;
+    document.getElementById("v-sub").textContent = VARIANT_META[v].sub;
+    positionAnchors();
+  }
+  document.querySelectorAll(".seg-btn[data-variant]").forEach(b =>
+    b.addEventListener("click", () => setVariant(b.dataset.variant))
+  );
+
+  btnGrid.addEventListener("click", () => {
+    state.gridOpen = !state.gridOpen;
+    gridOverlay.classList.toggle("open", state.gridOpen);
+    btnGrid.setAttribute("aria-pressed", String(state.gridOpen));
+    closeInspector();
+    if (state.gridOpen) {
+      requestAnimationFrame(() => Object.values(miniSkies).forEach(s => s.resize()));
+    }
+    positionAnchors();
+  });
+  document.querySelectorAll(".mini-stage-card").forEach(c =>
+    c.addEventListener("click", () => setVariant(c.dataset.openVariant))
+  );
+
+  const btnTheme = document.getElementById("btn-theme");
+  function setTheme(t) {
+    state.theme = t;
+    document.documentElement.dataset.theme = t;
+    btnTheme.textContent = t === "light" ? "切至暗色银河" : "切至亮色象牙纸";
+  }
+  btnTheme.addEventListener("click", () => setTheme(state.theme === "light" ? "dark" : "light"));
+
+  document.getElementById("btn-demo").addEventListener("click", () => {
+    stopVoiceSim();
+    chapterOverlay.classList.remove("open");
+    state.finaleActive = false;
+    state.finale = 0;
+    state.seedLines = [];
+    state.voiceRound = 0;
+    state.nodes = DEFAULT_NODES.map(n => ({ ...n, unlocked: false }));
+    seedEcho.classList.remove("visible");
+    askPrompt.innerHTML = `你心里那个世界，先看见了什么？<span class="quote-emph">开口说，或者直接写一句。</span>`;
+    setStep(3);
+    positionAnchors();
+    setTimeout(() => btnMic.click(), 220);
+  });
+
+  // 支持 URL hash 直达（#a #b #c #d #grid，以及 #dark）
+  function applyHash() {
+    const h = location.hash.replace("#", "").toLowerCase();
+    if (h.includes("dark")) setTheme("dark");
+    else if (h.includes("light")) setTheme("light");
+    if (h.startsWith("grid")) btnGrid.click();
+    else if (["a", "b", "c", "d"].includes(h[0])) setVariant(h[0]);
+  }
+
+  /* ================= 初始演示态（打开即有两颗星点亮，不用空白等点） ================= */
+  renderTemplates();
+  setStep(3);
+  state.nodes[0].unlocked = true;
+  state.nodes[1].unlocked = true;
+  state.seedLines = ["下雨，一个小女孩坐在空白站牌的公交站，旁边坐着一头很大的鹿。"];
+  seedEcho.classList.add("visible");
+  seedEcho.innerHTML = `原话留存：「${state.seedLines[0]}」 <span class="guess">· 点“开口说（试听）”继续唤醒星海，或点击天幕上的星标细调</span>`;
+  skyBookTitle.classList.add("visible");
+  applyHash();
+  positionAnchors();
+
+  /* ================= 60fps 动画循环 ================= */
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    if (state.finaleActive && state.finale < 1) {
+      state.finale = Math.min(1, state.finale + dt / 1.15);
+    }
+    mainSky.draw(dt);
+    if (state.gridOpen) {
+      Object.values(miniSkies).forEach(s => s.draw(dt));
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  document.body.dataset.ready = "true";
+})();
+</script>
+</body>
+</html>
