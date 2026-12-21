@@ -1,0 +1,131 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t18-scenes-redesign",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "场景模式三景专属组件重设计（写作 / 设定 / Agent）盲评（r1）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "749358ab0177e3e6aa5eafea8cd2008bf5b2af27e3990cfd446518b8c22b8872",
+    "files": [
+        "index.html",
+        "opt1/01-writing-clean.webp",
+        "opt1/02-writing-tools.webp",
+        "opt1/03-canon-overview.webp",
+        "opt1/04-canon-entry.webp",
+        "opt1/05-agent-stage.webp",
+        "opt1/06-dark-mode.webp",
+        "opt1/index.html",
+        "opt2/01-writing-clean.webp",
+        "opt2/02-writing-tools.webp",
+        "opt2/03-canon-overview.webp",
+        "opt2/04-canon-entry.webp",
+        "opt2/05-agent-stage.webp",
+        "opt2/06-dark-mode.webp",
+        "opt2/index.html",
+        "opt3/01-writing-clean.webp",
+        "opt3/02-writing-tools.webp",
+        "opt3/03-canon-overview.webp",
+        "opt3/04-canon-entry.webp",
+        "opt3/05-agent-stage.webp",
+        "opt3/06-dark-mode.webp",
+        "opt3/index.html"
+    ],
+    "questions": [
+        {
+            "id": "scene-writing",
+            "type": "single",
+            "label": "1. 「写作景」专属组件（精装章目栏 + 正文速查卡/参考栏 + W-5 硫酸纸批注 + FA-1 随写助手）选哪一稿？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "甲 · 精装浮岛一体化写作台（参考浮岛 + 自动避让 FA-1）"
+                },
+                {
+                    "value": "opt2",
+                    "label": "乙 · 极致书房降噪（右侧边栏眉批式硫酸纸 + 轻浮珠 FA-1）"
+                },
+                {
+                    "value": "opt3",
+                    "label": "丙 · 职业长篇态势协同（卷进度/日更条 + 本场人物与伏笔微缩脉络参考岛）"
+                },
+                {
+                    "value": "blend",
+                    "label": "融合多稿（下方点名各取哪块）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "scene-canon",
+            "type": "single",
+            "label": "2. 「设定景」专属组件（设定档案/伏笔脉络双切 + 图鉴总览墙 ↔ 活页详情衔接）选哪一稿？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "甲 · 藏书票图鉴墙 + 常用活页直达"
+                },
+                {
+                    "value": "opt2",
+                    "label": "乙 · 精装世界观画册图鉴 + 书房批注抽屉"
+                },
+                {
+                    "value": "opt3",
+                    "label": "丙 · 三态速切资料馆（与写作景实时同步改动）"
+                },
+                {
+                    "value": "blend",
+                    "label": "融合多稿（下方点名各取哪块）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "scene-agent",
+            "type": "single",
+            "label": "3. 「Agent 景」专属组件（去 Session 化 Bot 名单 + 派出去的活 Diff 托盘 + 对照正文浮岛）选哪一稿？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "甲 · t15/bots 原汁原味主舞台 + 对照正文高亮撤销"
+                },
+                {
+                    "value": "opt2",
+                    "label": "乙 · 静谧书案对谈室 + 字符级行内红绿 Diff"
+                },
+                {
+                    "value": "opt3",
+                    "label": "丙 · 高频多任务手风琴连续批复台"
+                },
+                {
+                    "value": "blend",
+                    "label": "融合多稿（下方点名各取哪块）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-21T19:02:02.863Z"
+}

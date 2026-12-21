@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>NeuroBook 场景模式三景专属组件重设计 · 3 席盲评（r1）</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
+<script src="/_nbdev/libs/tailwind.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; background: var(--bg-main, #edeae2); color: var(--text-main, #1f1d1a); font-family: var(--font-ui, "PingFang SC", "Noto Sans CJK SC", sans-serif); -webkit-font-smoothing: antialiased; }
+  .panel { background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 18px; overflow: hidden; }
+  .tabs { display: inline-flex; gap: 3px; padding: 3px; border-radius: 12px; background: var(--bg-subtle, #ebe6dc); }
+  .tab { border: 0; background: transparent; color: var(--text-secondary, #4d4942); border-radius: 9px; padding: 6px 14px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: background .16s ease, color .16s ease, box-shadow .16s ease; }
+  .tab:hover { color: var(--text-main, #1f1d1a); }
+  .tab[aria-current="true"] { background: var(--bg-panel, #fdfbf7); color: var(--text-main, #1f1d1a); box-shadow: 0 1px 3px rgba(53,47,39,.12); }
+  .btn { border: 1px solid var(--border-color, #dcd6ca); background: var(--bg-panel, #fdfbf7); color: inherit; border-radius: 10px; padding: 6px 13px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; transition: background .15s ease, border-color .15s ease; }
+  .btn:hover { background: var(--bg-hover, #e6e1d7); }
+  .stage-wrap { position: relative; width: 100%; min-height: 860px; background: #edeae2; border-top: 1px solid var(--border-color, #dcd6ca); }
+  .seat-pane[hidden] { display: none; }
+  .card { display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1.5px solid var(--border-color, #dcd6ca); border-radius: 16px; overflow: hidden; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, transform .18s ease; }
+  .card:hover { border-color: var(--border-strong, #c3bcb0); transform: translateY(-1px); }
+  .card[data-selected="true"] { border-color: var(--accent-main, #2b5f7e); box-shadow: 0 0 0 1.5px var(--accent-main, #2b5f7e); }
+  .thumbs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--border-color, #dcd6ca); }
+  .thumbs img { display: block; width: 100%; aspect-ratio: 16/10; object-fit: cover; object-position: top; }
+  .card .meta { display: block; padding: 12px 14px 14px; }
+  .card .name { display: block; font-size: 15px; font-weight: 600; }
+  .card .desc { display: block; font-size: 12.5px; color: var(--text-secondary, #4d4942); margin-top: 4px; line-height: 1.5; }
+  .note { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 10px 12px; font: inherit; font-size: 13.5px; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 12px; resize: vertical; }
+  :focus-visible { outline: 2px solid var(--accent-main, #2b5f7e); outline-offset: 2px; }
+</style>
+</head>
+<body data-nbdev-ui="custom">
+<main class="max-w-[1560px] mx-auto px-5 py-6 space-y-6">
+  <header class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-semibold">场景模式三景专属组件重设计（写作 / 设定 / Agent）· 3 席盲评（r1）</h1>
+      <p class="text-sm mt-1 opacity-75">三席均承接现行浮岛外壳、t17 定稿新控件与刚通过的活页设定/伏笔脉络/Bot 心智，支持官方 data-nbdev-embed 直接行内试玩并保留切换状态；三个场景可各选各的或点名融合。</p>
+    </div>
+    <div class="flex items-center gap-2 text-xs">
+      <a class="btn" href="opt1/index.html" data-nbdev-skip onclick="event.preventDefault();full('opt1/index.html','甲 · 精装浮岛无缝一体')">全屏 · 甲</a>
+      <a class="btn" href="opt2/index.html" data-nbdev-skip onclick="event.preventDefault();full('opt2/index.html','乙 · 极致沉浸书房降噪')">全屏 · 乙</a>
+      <a class="btn" href="opt3/index.html" data-nbdev-skip onclick="event.preventDefault();full('opt3/index.html','丙 · 职业长篇创作效能')">全屏 · 丙</a>
+    </div>
+  </header>
+
+  <section class="panel">
+    <div class="flex items-center justify-between gap-3 px-4 py-3 flex-wrap">
+      <div class="tabs" role="tablist" aria-label="切换场景模式盲评席位">
+        <button type="button" class="tab" data-seat="opt1" aria-current="true" onclick="switchSeat('opt1')">甲 · 精装浮岛无缝一体</button>
+        <button type="button" class="tab" data-seat="opt2" aria-current="false" onclick="switchSeat('opt2')">乙 · 极致沉浸书房降噪</button>
+        <button type="button" class="tab" data-seat="opt3" aria-current="false" onclick="switchSeat('opt3')">丙 · 职业长篇创作效能</button>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="text-xs opacity-70">页内中央浅槽切换「写作 / 设定 / Agent」，右上角一键切纸墨夜暗色</span>
+        <button type="button" class="btn" onclick="fullCurrent()">全屏试玩当前稿</button>
+      </div>
+    </div>
+    <div class="stage-wrap">
+      <div class="seat-pane" data-pane="opt1" data-nbdev-embed="opt1/index.html" data-height="860" data-title="甲 · 精装浮岛无缝一体"></div>
+      <div class="seat-pane" data-pane="opt2" data-nbdev-embed="opt2/index.html" data-height="860" data-title="乙 · 极致沉浸书房降噪" hidden></div>
+      <div class="seat-pane" data-pane="opt3" data-nbdev-embed="opt3/index.html" data-height="860" data-title="丙 · 职业长篇创作效能" hidden></div>
+    </div>
+  </section>
+
+  <!-- Q1: 写作景 -->
+  <section data-nbdev-question="scene-writing" data-q="scene-writing" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">1. 「写作景」专属组件（精装章目栏 + 正文速查卡/参考栏 + W-5 硫酸纸批注 + FA-1 随写助手）选哪一稿？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-3.5 items-start">
+      <button type="button" class="card" data-nbdev-option="opt1" data-nbdev-label="甲 · 精装浮岛一体化写作台（参考浮岛 + 自动避让 FA-1）" onclick="pick(this,'opt1')">
+        <span class="thumbs">
+          <img src="opt1/01-writing-clean.webp" alt="甲 写作净案" />
+          <img src="opt1/02-writing-tools.webp" alt="甲 写作工具齐开" />
+        </span>
+        <span class="meta">
+          <span class="name">甲 · 精装浮岛无缝一体</span>
+          <span class="desc">最贴近现行 IDE 外壳，章目清爽、段间柔和硫酸纸卡与参考浮岛衔接自然</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="opt2" data-nbdev-label="乙 · 极致书房降噪（右侧边栏眉批式硫酸纸 + 轻浮珠 FA-1）" onclick="pick(this,'opt2')">
+        <span class="thumbs">
+          <img src="opt2/01-writing-clean.webp" alt="乙 写作净案" />
+          <img src="opt2/02-writing-tools.webp" alt="乙 边栏硫酸纸与参考" />
+        </span>
+        <span class="meta">
+          <span class="name">乙 · 边栏眉批硫酸纸</span>
+          <span class="desc">硫酸纸落在正文右侧留白不打断行距，平时极静谧、呼唤时丝滑浮现</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="opt3" data-nbdev-label="丙 · 职业长篇态势协同（卷进度/日更条 + 本场人物与伏笔微缩脉络参考岛）" onclick="pick(this,'opt3')">
+        <span class="thumbs">
+          <img src="opt3/01-writing-clean.webp" alt="丙 写作净案" />
+          <img src="opt3/02-writing-tools.webp" alt="丙 本场态势参考岛" />
+        </span>
+        <span class="meta">
+          <span class="name">丙 · 职业长篇态势参考</span>
+          <span class="desc">左栏带卷进度/快筛/日更条，右栏同屏看本场人物状态与伏笔微缩脉络并原地快记呼应</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="融合多稿（下方点名各取哪块）" onclick="pick(this)">
+        <span class="meta">
+          <span class="name">融合多稿</span>
+          <span class="desc">如“乙的边栏硫酸纸 + 丙的本场态势参考岛”，在下方点名</span>
+        </span>
+      </button>
+    </div>
+    <textarea class="note" rows="2" aria-label="对写作景的意见" placeholder="可选：写下对章目栏、硫酸纸批注、参考栏或浮动随写助手的意见"></textarea>
+  </section>
+
+  <!-- Q2: 设定景 -->
+  <section data-nbdev-question="scene-canon" data-q="scene-canon" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">2. 「设定景」专属组件（设定档案/伏笔脉络双切 + 图鉴总览墙 ↔ 活页详情衔接）选哪一稿？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-3.5 items-start">
+      <button type="button" class="card" data-nbdev-option="opt1" data-nbdev-label="甲 · 藏书票图鉴墙 + 常用活页直达" onclick="pick(this,'opt1')">
+        <span class="thumbs">
+          <img src="opt1/03-canon-overview.webp" alt="甲 设定图鉴" />
+          <img src="opt1/04-canon-entry.webp" alt="甲 设定活页" />
+        </span>
+        <span class="meta">
+          <span class="name">甲 · 藏书票图鉴与直达</span>
+          <span class="desc">左栏分类+常用活页直达，卡片布局规整利落，无缝衔接到活页批注抽屉与伏笔轴</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="opt2" data-nbdev-label="乙 · 精装世界观画册图鉴 + 书房批注抽屉" onclick="pick(this,'opt2')">
+        <span class="thumbs">
+          <img src="opt2/03-canon-overview.webp" alt="乙 精装图鉴画册" />
+          <img src="opt2/04-canon-entry.webp" alt="乙 活页与批注抽屉" />
+        </span>
+        <span class="meta">
+          <span class="name">乙 · 世界观精装画册</span>
+          <span class="desc">留白与线描印章徽记高级感强，总览画册与活页批注抽屉视觉过渡最柔和</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="opt3" data-nbdev-label="丙 · 三态速切资料馆（与写作景实时同步改动）" onclick="pick(this,'opt3')">
+        <span class="thumbs">
+          <img src="opt3/03-canon-overview.webp" alt="丙 设定总览" />
+          <img src="opt3/04-canon-entry.webp" alt="丙 活页与抽屉" />
+        </span>
+        <span class="meta">
+          <span class="name">丙 · 三态效能资料馆</span>
+          <span class="desc">左栏直接列出全条目带变更章位，活页内修改状态实时回写写作景参考岛</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="融合多稿（下方点名各取哪块）" onclick="pick(this)">
+        <span class="meta">
+          <span class="name">融合多稿</span>
+          <span class="desc">在下方注明设定景总览、目录或联动细节的取舍</span>
+        </span>
+      </button>
+    </div>
+    <textarea class="note" rows="2" aria-label="对设定景的意见" placeholder="可选：写下对设定景图鉴、左栏或活页衔接的建议"></textarea>
+  </section>
+
+  <!-- Q3: Agent 景 -->
+  <section data-nbdev-question="scene-agent" data-q="scene-agent" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">3. 「Agent 景」专属组件（去 Session 化 Bot 名单 + 派出去的活 Diff 托盘 + 对照正文浮岛）选哪一稿？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-3.5 items-start">
+      <button type="button" class="card" data-nbdev-option="opt1" data-nbdev-label="甲 · t15/bots 原汁原味主舞台 + 对照正文高亮撤销" onclick="pick(this,'opt1')">
+        <span class="thumbs">
+          <img src="opt1/05-agent-stage.webp" alt="甲 Agent 舞台" />
+          <img src="opt1/06-dark-mode.webp" alt="甲 纸墨夜" />
+        </span>
+        <span class="meta">
+          <span class="name">甲 · 经典主舞台 + 采纳撤销</span>
+          <span class="desc">紧贴 t15/bots 定稿节奏，Diff 整段清晰对比，采纳写入右侧正文并支持一键撤销</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="opt2" data-nbdev-label="乙 · 静谧书案对谈室 + 字符级行内红绿 Diff" onclick="pick(this,'opt2')">
+        <span class="thumbs">
+          <img src="opt2/05-agent-stage.webp" alt="乙 Agent 对谈室" />
+          <img src="opt2/06-dark-mode.webp" alt="乙 纸墨夜" />
+        </span>
+        <span class="meta">
+          <span class="name">乙 · 书案对谈 + 字符级 Diff</span>
+          <span class="desc">字符级删改标注极其清晰易审，对话节奏温润安静、像与星璃对坐改稿</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="opt3" data-nbdev-label="丙 · 高频多任务手风琴连续批复台" onclick="pick(this,'opt3')">
+        <span class="thumbs">
+          <img src="opt3/05-agent-stage.webp" alt="丙 Agent 批复台" />
+          <img src="opt3/06-dark-mode.webp" alt="丙 纸墨夜" />
+        </span>
+        <span class="meta">
+          <span class="name">丙 · 多任务连续批复台</span>
+          <span class="desc">多件待点头任务走单展手风琴，采纳一条自动展开下一条并同步高亮右侧正文</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="融合多稿（下方点名各取哪块）" onclick="pick(this)">
+        <span class="meta">
+          <span class="name">融合多稿</span>
+          <span class="desc">如“乙的字符级 Diff + 丙的多任务连续批复”，在下方写明</span>
+        </span>
+      </button>
+    </div>
+    <textarea class="note" rows="2" aria-label="对 Agent 景的意见" placeholder="可选：写下对 Bot 名单、派出去的活托盘、Diff 样式或对照正文的建议"></textarea>
+  </section>
+</main>
+<script>
+const QS = ['scene-writing', 'scene-canon', 'scene-agent'];
+const SEATS = {
+  opt1: { url: 'opt1/index.html', title: '甲 · 精装浮岛无缝一体' },
+  opt2: { url: 'opt2/index.html', title: '乙 · 极致沉浸书房降噪' },
+  opt3: { url: 'opt3/index.html', title: '丙 · 职业长篇创作效能' }
+};
+let curSeat = 'opt1';
+function switchSeat(key) {
+  if (!SEATS[key]) return;
+  curSeat = key;
+  document.querySelectorAll('.seat-pane[data-pane]').forEach(el => {
+    el.hidden = el.dataset.pane !== key;
+  });
+  document.querySelectorAll('.tab[data-seat]').forEach(el => {
+    el.setAttribute('aria-current', el.dataset.seat === key ? 'true' : 'false');
+  });
+}
+function full(p, t) {
+  if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
+  else window.open(p, '_blank');
+}
+function fullCurrent() { full(SEATS[curSeat].url, SEATS[curSeat].title); }
+function paint(q, val) {
+  const want = [].concat(val || []);
+  document.querySelectorAll(`[data-q="${q}"] .card`).forEach(b => {
+    const on = want.includes(b.getAttribute('data-nbdev-option'));
+    b.dataset.selected = String(on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+}
+function pick(b, seat) {
+  const q = b.closest('[data-q]').getAttribute('data-q');
+  const val = b.getAttribute('data-nbdev-option');
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(q, val);
+  paint(q, val);
+  if (seat && SEATS[seat]) switchSeat(seat);
+}
+function note(q, text) { if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(q, text); }
+QS.forEach(q => {
+  const ta = document.querySelector(`[data-q="${q}"] .note`);
+  if (ta) ta.addEventListener('input', e => note(q, e.target.value));
+});
+window.addEventListener('DOMContentLoaded', () => {
+  if (!window.nbdev) return;
+  if (window.nbdev.draft && window.nbdev.draft.onChange) {
+    window.nbdev.draft.onChange(s => { if (s && s.answers) QS.forEach(q => paint(q, s.answers[q])); });
+  }
+});
+</script>
+</body>
+</html>
