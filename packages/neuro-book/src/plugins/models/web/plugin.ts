@@ -1,6 +1,6 @@
 /**
  * `nbook.models` 浏览器入口：向设置窗口贡献“服务商与模型”“模型角色”两页（docs/specs/models/settings-pages.md）。窗口第一次显示
- * 任一页时才激活；激活时建两页共用的数据模块，入口停用时释放它的订阅。
+ * 任一页时才激活；激活时建两页共用的数据模块，入口停用时释放它的订阅。另一个入口 `connect` 提供接上模型面板（`connect-entry.ts`）。
  */
 
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
@@ -11,6 +11,7 @@ import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared
 import {settingsPage} from "nbook/ui/settings/settings-page";
 
 import {descriptor} from "../plugin";
+import {connectEntry} from "./connect-entry";
 import {modelsSettingsContract} from "../shared/contracts";
 import {PROVIDERS_SECTION, ROLES_SECTION} from "../shared/settings";
 import {modelsText} from "../shared/text";
@@ -41,5 +42,5 @@ export const modelsBrowserPlugin: PluginDefinition = {
                 [ROLES_SECTION]: settingsPage(async () => modelsPage((await import("./components/RolesPage.vue")).default, store)),
             }}};
         },
-    })],
+    }), connectEntry],
 };
