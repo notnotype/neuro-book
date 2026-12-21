@@ -1,0 +1,260 @@
+/**
+ * 接上模型的流程（docs/specs/models/connect.md“状态与转换”与输出 4 到 13）：找到或建出服务商、写用户改过的项、写密钥、拉一次列表
+ * 并等它拉完、挑一个模型、真的连一次。接上模型面板与新手引导的“连接 AI”共用这一份。纯逻辑，不碰 DOM；全部经远程合同
+ * `nbook.models/settings` 写，和设置页同一条写入路径。时钟与远程由调用方注入，测试用真实的模型服务端加本机假端点。
+ *
+ * 顺序有讲究：
+ * - 先写地址、代理、请求头，再写密钥。密钥一写下服务端就会去拉列表，要用对的地址与代理。
+ * - 总是再调一次 `refreshSource`，然后等 `refreshing` 变回 false：改了地址、沿用已存的密钥、不要密钥、关了自动更新时，服务端都不会
+ *   自己去拉。旧的 `error` 在新一轮开始时不清，所以要看 `refreshing`，不能单看 `error`。
+ * - 目录模板自带成员，等列表最多 `catalogWaitMs` 就往下走；空白模板只有列表里的成员，等到落定（上限 `listingTimeoutMs`）。
+ *
+ * 作废：`signal` 中止后不再写任何东西，已经写下的（服务商、密钥）留着（输出 13），交回 null。
+ */
+
+import {isBlankTemplate} from "@notnotype/nb-models/config";
+import type {ModelRow, ModelsSnapshot, SnapshotProvider, Template} from "@notnotype/nb-models/contract";
+import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
+import type {RemoteUse} from "@notnotype/nb-runtime/remote";
+
+import {connectFailureOf, listingFailureOf} from "./connect-failure";
+import type {ConnectFailureCode} from "./connect-failure";
+import type {modelsSettingsContract} from "./contracts";
+
+type Remote = RemoteUse<typeof modelsSettingsContract>;
+type ProviderPatch = Parameters<Remote["updateProvider"]>[0]["patch"];
+
+export interface ConnectRequest {
+    readonly template: string;
+    /** 调用方这次自己建过的那一家（空白模板）：先用它，不另建。 */
+    readonly provider?: string;
+    /** 空白模板建新的一家时的名称（中转站取地址的主机名，本机取软件名）。 */
+    readonly name?: string;
+    /** 有地区的模板选的地区。 */
+    readonly region?: string;
+    /** 密钥；空串是不改：沿用已存的，或这家不要密钥。 */
+    readonly key: string;
+    /** “更多”里用户改过的项；没改的不要放进来，免得把跟随模板的项写死。 */
+    readonly patch?: Omit<ProviderPatch, "name" | "region">;
+    /** 用户手填的模型名（与窗口）：加进这家的列表并用它，不替用户挑。 */
+    readonly model?: {readonly id: string; readonly contextWindow?: number};
+    /** 替用户挑模型的顺序：取第一个启用且能用的，都没有时取列表里第一个能用的。 */
+    readonly prefer?: readonly string[];
+}
+
+export type ConnectProgress = {readonly phase: "connecting"} | {readonly phase: "listed"; readonly count: number} | {readonly phase: "checking"};
+
+export type ConnectResult =
+    | {readonly ok: true; readonly provider: string; readonly model: ModelRow; readonly reference: string; readonly ms: number}
+    /** `provider` 是已经建好、留着的那一家（还没建出来时为 null）；`raw` 是服务商的原话或远程调用的码，给“他们的原话”。 */
+    | {readonly ok: false; readonly failure: ConnectFailureCode; readonly provider: string | null; readonly raw: string | null};
+
+export interface ModelConnector {
+    connect(request: ConnectRequest, options: {readonly signal: AbortSignal; readonly progress?: (progress: ConnectProgress) => void}): Promise<ConnectResult | null>;
+    /** 把主力绑到这个模型。由调用方决定什么时候绑（面板在“开始用”，引导在主力还空着时）。 */
+    bindMain(reference: string): Promise<{readonly ok: true} | {readonly ok: false; readonly code: string}>;
+}
+
+export interface ModelConnectorOptions {
+    readonly remote: Remote;
+    readonly clock: RuntimeClock;
+    /** 空白模板等列表落定的上限（毫秒）。 */
+    readonly listingTimeoutMs?: number;
+    /** 目录模板等列表的上限（毫秒）：它自带目录里的成员，列表没拉完也能接着走。 */
+    readonly catalogWaitMs?: number;
+}
+
+const LISTING_TIMEOUT_MS = 20_000;
+const CATALOG_WAIT_MS = 8_000;
+const POLL_MS = 300;
+const MAIN_ROLE = "main";
+
+/** 这家连的是不是这台电脑上的服务：本机服务模板与不要密钥的目录模板（Ollama 这类）。 */
+const isLocal = (template: Template | undefined, id: string): boolean => id === "blank-local" || template?.access === "keyless";
+
+export function createModelConnector(options: ModelConnectorOptions): ModelConnector {
+    const {remote, clock} = options;
+    let templates: readonly Template[] | null = null;
+
+    const sleep = (ms: number): Promise<void> => new Promise((resolve) => void clock.schedule(resolve, ms));
+    const snapshot = async (): Promise<ModelsSnapshot | null> => {
+        const result = await remote.snapshot({});
+        return result.ok ? result.value : null;
+    };
+    const templateOf = async (id: string): Promise<Template | undefined> => {
+        if (templates === null) {
+            const result = await remote.templates({});
+            if (result.ok) templates = result.value;
+        }
+        return templates?.find((item) => item.id === id);
+    };
+
+    /** 用户改过、而且与这家现在的值不同的项：只写这些（输出 5）。 */
+    function changedPatch(existing: SnapshotProvider, request: ConnectRequest): ProviderPatch {
+        const patch: Record<string, unknown> = {};
+        if (request.region !== undefined && request.region !== existing.region) patch.region = request.region;
+        for (const [field, value] of Object.entries(request.patch ?? {})) {
+            if (value === undefined) continue;
+            const current = (existing as unknown as Record<string, unknown>)[field];
+            if (JSON.stringify(current) !== JSON.stringify(value)) patch[field] = value;
+        }
+        return patch as ProviderPatch;
+    }
+
+    /** 已有的那一家：目录模板按模板 id；空白模板先认调用方给的 id，再认同一模板、同一地址的那家（输出 4 的最后一条）。 */
+    function existingOf(now: ModelsSnapshot, request: ConnectRequest): SnapshotProvider | undefined {
+        if (!isBlankTemplate(request.template)) return now.providers.find((provider) => provider.template === request.template);
+        const mine = request.provider === undefined ? undefined : now.providers.find((provider) => provider.id === request.provider);
+        if (mine !== undefined) return mine;
+        const address = request.patch?.baseUrl;
+        return address === undefined || address === null ? undefined : now.providers.find((provider) => provider.template === request.template && provider.baseUrl === address);
+    }
+
+    /** 读这家能用的模型：先按偏好，再取能用的第一个。交回列表里的总数，给“找到 N 个模型”。 */
+    async function pick(provider: string, prefer: readonly string[]): Promise<{readonly row: ModelRow | null; readonly listed: number; readonly incomplete: boolean} | null> {
+        const listed = await remote.providerModels({provider, scope: "listed", offset: 0, limit: 200});
+        if (!listed.ok) return null;
+        // 只看第一页：判“缺窗口”用来挑说法，几百个模型的服务商不至于第一页全齐而后面缺。
+        const incomplete = listed.value.rows.some((row) => row.status === "incomplete");
+        if (prefer.length > 0) {
+            const preferred = await remote.modelsByReference({references: prefer.map((id) => `${provider}/${id}`)});
+            const hit = preferred.ok ? preferred.value.find((item) => item.row !== null && item.row.enabled && item.row.usable)?.row ?? null : null;
+            if (hit !== null) return {row: hit, listed: listed.value.total, incomplete};
+        }
+        // 列表已按系列与名字排好；取第一个启用且能用的，第一页没有时往后翻。
+        let page = listed.value;
+        for (;;) {
+            const usable = page.rows.find((row) => row.enabled && row.usable);
+            if (usable !== undefined || page.nextOffset === null) return {row: usable ?? null, listed: listed.value.total, incomplete};
+            const next = await remote.providerModels({provider, scope: "listed", offset: page.nextOffset, limit: 200, revision: page.revision});
+            if (!next.ok) return {row: null, listed: listed.value.total, incomplete};
+            page = next.value;
+        }
+    }
+
+    async function connect(request: ConnectRequest, {signal, progress}: {readonly signal: AbortSignal; readonly progress?: (progress: ConnectProgress) => void}): Promise<ConnectResult | null> {
+        const failed = (failure: ConnectFailureCode, provider: string | null, raw: string | null = null): ConnectResult => ({ok: false, failure, provider, raw});
+        progress?.({phase: "connecting"});
+        const template = await templateOf(request.template);
+        const place = {local: isLocal(template, request.template)};
+        const before = await snapshot();
+        if (signal.aborted) return null;
+        if (before === null) return failed("unavailable", null);
+
+        // 1. 找到或建出这家。
+        let existing = existingOf(before, request);
+        let provider: string;
+        if (existing === undefined) {
+            const added = await remote.addProvider({
+                template: request.template,
+                ...(request.region === undefined ? {} : {region: request.region}),
+                ...(request.name === undefined ? {} : {name: request.name}),
+                ...(request.patch?.baseUrl === undefined || request.patch.baseUrl === null ? {} : {baseUrl: request.patch.baseUrl}),
+                ...(request.patch?.api === undefined || request.patch.api === null ? {} : {api: request.patch.api}),
+            });
+            if (signal.aborted) return null;
+            if (!added.ok) return failed(added.code === "invalid-value" ? "address" : added.code === "unavailable" ? "unavailable" : "other", null, added.code);
+            provider = added.value.id;
+            existing = (await snapshot())?.providers.find((item) => item.id === provider);
+            if (signal.aborted) return null;
+            if (existing === undefined) return failed("unavailable", provider);
+        } else {
+            provider = existing.id;
+        }
+
+        // 2. 用户改过的项，3. 密钥。
+        const patch = changedPatch(existing, request);
+        if (Object.keys(patch).length > 0) {
+            const updated = await remote.updateProvider({id: provider, patch});
+            if (signal.aborted) return null;
+            if (!updated.ok) return failed(updated.code === "invalid-value" ? "address" : "unavailable", provider, updated.code);
+        }
+        const key = request.key.trim();
+        if (key !== "") {
+            const written = await remote.setKey({provider, value: key});
+            if (signal.aborted) return null;
+            if (!written.ok && written.code !== "partially-applied") return failed(written.code === "invalid-value" ? "auth" : "unavailable", provider, written.code);
+        } else {
+            const now = (await snapshot())?.providers.find((item) => item.id === provider);
+            if (signal.aborted) return null;
+            const keyless = now?.auth === "none" || now?.key.kind === "keyless";
+            const hasKey = now?.key.kind === "stored" || (now?.key.kind === "env" && now.key.found);
+            if (!keyless && !hasKey) return failed("auth", provider);
+        }
+
+        // 手填的模型名：加进列表。原来就有这一行时记下，检测说没有这个模型时只去掉这次新加的（输出 12）。
+        let addedManual = false;
+        if (request.model !== undefined) {
+            const known = await remote.modelsByReference({references: [`${provider}/${request.model.id}`]});
+            if (signal.aborted) return null;
+            const row = known.ok ? known.value[0]?.row ?? null : null;
+            const window = request.model.contextWindow === undefined ? {} : {contextWindow: request.model.contextWindow};
+            // 原来就在列表里的只在要启用或补窗口时写，来历不改；不在的整条按手加写。
+            if (row === null || !row.enabled || request.model.contextWindow !== undefined) {
+                const upserted = await remote.upsertModel({provider, model: {id: request.model.id, enabled: true, ...(row === null ? {origin: "manual" as const} : {}), ...window}});
+                if (signal.aborted) return null;
+                if (!upserted.ok) return failed(upserted.code === "model-incomplete" ? "window" : "unavailable", provider, upserted.code);
+            }
+            addedManual = known.ok && row === null;
+        }
+
+        // 4. 拉一次列表，等它拉完。`no-credentials` 不算失败：不要密钥的这家照样往下走，由检测下结论。
+        const refreshed = await remote.refreshSource({provider});
+        if (signal.aborted) return null;
+        if (!refreshed.ok && refreshed.code !== "no-credentials") return failed("unavailable", provider, refreshed.code);
+        const deadline = clock.now() + (isBlankTemplate(request.template) ? options.listingTimeoutMs ?? LISTING_TIMEOUT_MS : options.catalogWaitMs ?? CATALOG_WAIT_MS);
+        let settled: SnapshotProvider | undefined;
+        for (;;) {
+            settled = (await snapshot())?.providers.find((item) => item.id === provider);
+            if (signal.aborted) return null;
+            if (settled === undefined) return failed("unavailable", provider);
+            if (!settled.source.refreshing || clock.now() >= deadline) break;
+            await sleep(POLL_MS);
+            if (signal.aborted) return null;
+        }
+
+        // 5. 挑模型。
+        let model: ModelRow | null;
+        if (request.model !== undefined) {
+            const found = await remote.modelsByReference({references: [`${provider}/${request.model.id}`]});
+            model = found.ok ? found.value[0]?.row ?? null : null;
+            const listed = await remote.providerModels({provider, scope: "listed", offset: 0, limit: 1});
+            if (signal.aborted) return null;
+            progress?.({phase: "listed", count: listed.ok ? listed.value.total : 0});
+        } else {
+            const picked = await pick(provider, request.prefer ?? []);
+            if (signal.aborted) return null;
+            if (picked === null) return failed("unavailable", provider);
+            progress?.({phase: "listed", count: picked.listed});
+            model = picked.row;
+            if (model === null) {
+                // 一个能用的都没有：列表报了错就按原因说；没报错时，有缺窗口的就是缺窗口，否则是没拿到名单。
+                const error = settled.source.error;
+                const fromListing = error === null ? null : listingFailureOf(error.reason, place);
+                return failed(fromListing ?? (picked.incomplete ? "window" : "no-model"), provider, error?.message ?? null);
+            }
+        }
+        if (model === null) return failed("no-model", provider);
+
+        // 6. 真的连一次。
+        progress?.({phase: "checking"});
+        const started = clock.now();
+        const checked = await remote.check({provider, model: model.id});
+        if (signal.aborted) return null;
+        if (!checked.ok) return failed(checked.code === "unknown-model" ? "no-model" : "unavailable", provider, checked.code);
+        if (!checked.value.ok) {
+            const failure = connectFailureOf(checked.value, place);
+            if (failure === "model" && addedManual) await remote.removeModel({provider, id: model.id});
+            return failed(failure, provider, checked.value.raw);
+        }
+        return {ok: true, provider, model, reference: `${provider}/${model.id}`, ms: Math.max(1, Math.round(clock.now() - started))};
+    }
+
+    return {
+        connect,
+        async bindMain(reference) {
+            const result = await remote.setRole({id: MAIN_ROLE, model: reference});
+            return result.ok ? {ok: true} : {ok: false, code: result.code};
+        },
+    };
+}
