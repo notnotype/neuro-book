@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>NeuroBook 发版前置 UI 盲评 · 组件展示台 × 伏笔与剧情设定表单（r1）</title>
+<title>NeuroBook 发版前置 UI 评审 · 组件展示台精修 × 伏笔新范式 × 剧情设定真机编辑（r2）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
@@ -34,182 +34,171 @@
 <main class="max-w-[1560px] mx-auto px-5 py-6 space-y-7">
   <header class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-semibold">组件展示台 × 伏笔与剧情设定表单 · 3 席盲评（r1）</h1>
-      <p class="text-sm mt-1 opacity-75">三稿均承接已通过的 set-4 控件体系（暖纸案台、浅槽放纸、同心圆角、毛玻璃下拉），默认亮色、页内右上角一键切暗色；三块可各选各的或点名融合。</p>
+      <h1 class="text-2xl font-semibold">r2 · 组件展示台精修 × 伏笔账本三套新范式 × 剧情设定真机完整编辑</h1>
+      <p class="text-sm mt-1 opacity-75">① 组件台以 r1 甲为基座，全量 Select 下拉严格等宽（0.00px 误差）+ Radio/单选卡全面更圆润 + 标清主题令牌与 nb-ui 源码边界；② 伏笔账本彻底去掉旧 5 分段表格，三席各出全新范式；③ 剧情设定页 1:1 贴合真机 canon 完整编辑交互（ConfirmBar 双意图/来历/添加资料/数值面板记一笔/数据表 ElementDialog）。</p>
     </div>
-    <div class="flex items-center gap-2 text-xs opacity-75">
-      <a class="btn" href="opt1/index.html" data-nbdev-skip onclick="event.preventDefault();full('opt1/index.html','甲稿 · 浮岛与右滑纸笺')">全屏 · 甲</a>
-      <a class="btn" href="opt2/index.html" data-nbdev-skip onclick="event.preventDefault();full('opt2/index.html','乙稿 · 出版极简无框')">全屏 · 乙</a>
-      <a class="btn" href="opt3/index.html" data-nbdev-skip onclick="event.preventDefault();full('opt3/index.html','丙稿 · 精工主从双栏')">全屏 · 丙</a>
+    <div class="flex items-center gap-2 text-xs">
+      <a class="btn" href="r2-opt1/index.html" data-nbdev-skip onclick="event.preventDefault();full('r2-opt1/index.html','甲 · 叙事时间脉络轴')">全屏 · 甲</a>
+      <a class="btn" href="r2-opt2/index.html" data-nbdev-skip onclick="event.preventDefault();full('r2-opt2/index.html','乙 · 创作焦距分流板')">全屏 · 乙</a>
+      <a class="btn" href="r2-opt3/index.html" data-nbdev-skip onclick="event.preventDefault();full('r2-opt3/index.html','丙 · 多维线索卷宗桌')">全屏 · 丙</a>
     </div>
   </header>
 
   <section class="panel">
     <div class="flex items-center justify-between gap-3 px-4 py-3 flex-wrap">
-      <div class="tabs" role="tablist" aria-label="切换盲评席位">
-        <a class="tab" href="opt1/index.html" data-seat="opt1" aria-current="true" data-nbdev-skip onclick="event.preventDefault();switchSeat('opt1')">甲 · 浮岛与右滑纸笺</a>
-        <a class="tab" href="opt2/index.html" data-seat="opt2" aria-current="false" data-nbdev-skip onclick="event.preventDefault();switchSeat('opt2')">乙 · 出版极简无框</a>
-        <a class="tab" href="opt3/index.html" data-seat="opt3" aria-current="false" data-nbdev-skip onclick="event.preventDefault();switchSeat('opt3')">丙 · 精工主从双栏</a>
+      <div class="tabs" role="tablist" aria-label="切换 r2 盲评席位">
+        <a class="tab" href="r2-opt1/index.html" data-seat="r2-opt1" aria-current="true" data-nbdev-skip onclick="event.preventDefault();switchSeat('r2-opt1')">甲 · 叙事时间脉络轴</a>
+        <a class="tab" href="r2-opt2/index.html" data-seat="r2-opt2" aria-current="false" data-nbdev-skip onclick="event.preventDefault();switchSeat('r2-opt2')">乙 · 创作焦距分流板</a>
+        <a class="tab" href="r2-opt3/index.html" data-seat="r2-opt3" aria-current="false" data-nbdev-skip onclick="event.preventDefault();switchSeat('r2-opt3')">丙 · 多维线索卷宗桌</a>
       </div>
       <div class="flex items-center gap-2">
-        <span id="stage-hint" class="text-xs opacity-70">上方顶栏可切「组件展示台 / 伏笔账本 / 剧情设定」，点任意行或字段可实时试玩</span>
+        <span class="text-xs opacity-70">页内顶栏切「组件展示台 / 伏笔 / 剧情设定」，点任意字段、节点或按钮均可真实编辑保存</span>
         <button type="button" class="btn" onclick="fullCurrent()">全屏试玩当前稿</button>
       </div>
     </div>
     <div class="stage-wrap">
-      <iframe id="live-stage" class="stage-frame" src="opt1/index.html" title="UI 组件展示台与伏笔剧情设定表单盲评舞台"></iframe>
+      <iframe id="live-stage" class="stage-frame" src="r2-opt1/index.html" title="r2 活交互评审舞台"></iframe>
     </div>
   </section>
 
-  <!-- Q1: 组件展示台 -->
-  <section data-nbdev-question="ui-kit-showcase" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">1. 全站 UI 组件展示台（五态矩阵 + 业务字段族 + 浮层确认）选哪一稿为底？</h2>
+  <!-- Q1: 组件展示台精修定稿 -->
+  <section data-nbdev-question="r2-kit-confirm" data-q="r2-kit-confirm" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">1. 组件展示台精修（甲稿基座 + 严格等宽下拉 + 圆润 Radio/单选卡）可以直接定稿进 nb-ui 升级与 Lab 吗？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-start">
+      <button type="button" class="card" data-nbdev-option="approve" data-nbdev-label="定稿通过，按此升级 themes/nbook 令牌、nb-ui 控件与 Lab 展示台" onclick="pick(this,'r2-opt1')">
+        <span class="thumbs">
+          <img src="r2-opt1/01-kit-light.webp" alt="甲 展示台精修" />
+          <img src="r2-opt2/01-kit-light.webp" alt="乙 单选与单选卡" />
+        </span>
+        <span class="meta">
+          <span class="name">定稿通过（进入实装队列）</span>
+          <span class="desc">等宽下拉与圆润 Radio/复选/单选卡均已到位，可直接指导 nb-ui 升级与 Lab 展示台</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="tweak" data-nbdev-label="大体可以，还有个别控件细节微调（下方写明）" onclick="pick(this,'r2-opt3')">
+        <span class="thumbs">
+          <img src="r2-opt3/01-kit-light.webp" alt="丙 展示台" />
+          <img src="r2-opt3/06-dark-mode.webp" alt="暗色模式" />
+        </span>
+        <span class="meta">
+          <span class="name">局部微调后定稿</span>
+          <span class="desc">在下方写明哪一两个控件还需要再收细节</span>
+        </span>
+      </button>
+
+      <button type="button" class="card" data-nbdev-option="rework" data-nbdev-label="仍需较大调整（下方写明）" onclick="pick(this)">
+        <span class="meta">
+          <span class="name">仍需大改</span>
+          <span class="desc">在下方说明不满意的地方</span>
+        </span>
+      </button>
+    </div>
+    <textarea class="note" rows="2" aria-label="对组件展示台精修的意见" placeholder="可选：如某稿的 Radio 卡片或某个控件手感更喜欢，写在这里"></textarea>
+  </section>
+
+  <!-- Q2: 伏笔账本三套全新范式 -->
+  <section data-nbdev-question="r2-plot-paradigm" data-q="r2-plot-paradigm" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">2. 彻底打翻旧 5 分段表格后，这 3 套全新伏笔账本范式选哪一套？</h2>
     <div class="grid grid-cols-1 md:grid-cols-4 gap-3.5 items-start">
-      <button type="button" class="card" data-nbdev-option="opt1" data-nbdev-label="甲 · 左栏目录 + 活页纸面展示台" onclick="pick(this,'opt1')">
+      <button type="button" class="card" data-nbdev-option="r2-opt1" data-nbdev-label="甲 · 跨章叙事时间脉络轴（真实章位尺 + 朱砂当前线 + 底部待排构想匣 + 右滑纸笺）" onclick="pick(this,'r2-opt1')">
         <span class="thumbs">
-          <img src="opt1/01-kit-light.webp" alt="甲 展示台" />
-          <img src="opt1/06-canon-dialog-dark.webp" alt="甲 暗色浮窗" />
+          <img src="r2-opt1/02-plot-new.webp" alt="甲 脉络轴主视图" />
+          <img src="r2-opt1/03-plot-edit.webp" alt="甲 右滑纸笺" />
         </span>
         <span class="meta">
-          <span class="name">甲 · 浮岛活页展示台</span>
-          <span class="desc">左目录跳锚点，右侧分块试玩基础五态、7 类设定字段与圆角令牌标尺</span>
+          <span class="name">甲 · 跨章叙事时间脉络轴</span>
+          <span class="desc">按 1–120 章真实坐标拉出伏笔丝弦与第 42 章朱砂线，底部构想匣一键排章，右滑纸笺编排</span>
         </span>
       </button>
 
-      <button type="button" class="card" data-nbdev-option="opt2" data-nbdev-label="乙 · 大画幅极简画廊 + 表单组合微场景" onclick="pick(this,'opt2')">
+      <button type="button" class="card" data-nbdev-option="r2-opt2" data-nbdev-label="乙 · 创作焦距分流板（置顶此刻该留心 + 故事线活页卡 + 底部折叠已收束）" onclick="pick(this,'r2-opt2')">
         <span class="thumbs">
-          <img src="opt2/01-kit-light.webp" alt="乙 展示台" />
-          <img src="opt2/06-canon-dialog-dark.webp" alt="乙 暗色浮窗" />
+          <img src="r2-opt2/02-plot-new.webp" alt="乙 创作焦距流" />
+          <img src="r2-opt2/03-plot-edit.webp" alt="乙 焦距编辑纸笺" />
         </span>
         <span class="meta">
-          <span class="name">乙 · 大画幅极简画廊</span>
-          <span class="desc">最贴近 set-4 控件页原貌，单页展板 + 迷你表单组合实景样板</span>
+          <span class="name">乙 · 创作焦距分流板</span>
+          <span class="desc">「此刻该留心」自动浮出超期/未排回收卡并一步记呼应，主线支线活页卡直观无表格感</span>
         </span>
       </button>
 
-      <button type="button" class="card" data-nbdev-option="opt3" data-nbdev-label="丙 · 左栏实时调参台（明暗/密度/校验态）" onclick="pick(this,'opt3')">
+      <button type="button" class="card" data-nbdev-option="r2-opt3" data-nbdev-label="丙 · 多维线索卷宗桌（按卷宗/人物/物件透视 + 悬念温度计 + 横向故事拍卡片）" onclick="pick(this,'r2-opt3')">
         <span class="thumbs">
-          <img src="opt3/01-kit-light.webp" alt="丙 展示台" />
-          <img src="opt3/06-canon-dialog-dark.webp" alt="丙 暗色浮窗" />
+          <img src="r2-opt3/02-plot-new.webp" alt="丙 多维卷宗桌" />
+          <img src="r2-opt3/03-plot-edit.webp" alt="丙 卷宗编辑" />
         </span>
         <span class="meta">
-          <span class="name">丙 · 左栏实时调参台</span>
-          <span class="desc">左栏一键切昼夜、舒展/紧凑密度与常态/停用/校验演示态，附实时参数读数</span>
+          <span class="name">丙 · 多维线索卷宗桌</span>
+          <span class="desc">支持按卷宗/人物/物件三种透镜自动聚合左侧目录，右侧悬念温度计 + 横向故事拍工作纸</span>
         </span>
       </button>
 
       <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="融合多稿（下方点名各取哪块）" onclick="pick(this)">
         <span class="meta">
-          <span class="name">融合多稿</span>
-          <span class="desc">各取所长，在下方写明展示台要保留哪稿的结构或哪块控件细节</span>
+          <span class="name">融合多稿 / 再调</span>
+          <span class="desc">如“默认进甲的时间脉络轴，同时可切丙的人物/物件透镜”或“吸收乙的此刻该留心”，在下方写明</span>
         </span>
       </button>
     </div>
-    <textarea class="note" rows="2" aria-label="对组件展示台的意见" placeholder="可选：对展示台或某类控件（圆角/阴影/下拉/密度）的补充意见"></textarea>
+    <textarea class="note" rows="2" aria-label="对伏笔新范式的意见" placeholder="可选：写下对新伏笔交互的感受、融合想法或继续调整的方向"></textarea>
   </section>
 
-  <!-- Q2: 伏笔账本与伏笔表单 -->
-  <section data-nbdev-question="plot-foreshadow-form" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">2. 伏笔账本 &amp; 伏笔编辑表单（替代旧 631 行小弹窗）选哪一稿？</h2>
+  <!-- Q3: 真机级剧情设定条目页与编辑交互 -->
+  <section data-nbdev-question="r2-canon-editing" data-q="r2-canon-editing" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">3. 真机级剧情设定条目页（ConfirmBar 双意图 + 数值面板记一笔 + 数据表与 ElementDialog），选哪一稿为实装蓝本？</h2>
     <div class="grid grid-cols-1 md:grid-cols-4 gap-3.5 items-start">
-      <button type="button" class="card" data-nbdev-option="opt1" data-nbdev-label="甲 · 左账本 + 右缘滑出活页纸笺" onclick="pick(this,'opt1')">
+      <button type="button" class="card" data-nbdev-option="r2-opt1" data-nbdev-label="甲 · 横排多分页 + 藏书票立绘与锚定 ConfirmBar" onclick="pick(this,'r2-opt1')">
         <span class="thumbs">
-          <img src="opt1/03-ledger-light.webp" alt="甲 伏笔账本" />
-          <img src="opt1/04-ledger-form.webp" alt="甲 右滑纸笺" />
+          <img src="r2-opt1/04-canon-confirmbar.webp" alt="甲 人物页与ConfirmBar" />
+          <img src="r2-opt1/05-canon-panel-table.webp" alt="甲 数值面板" />
         </span>
         <span class="meta">
-          <span class="name">甲 · 右滑活页纸笺</span>
-          <span class="desc">点击行或节点从右缘滑出 460px 纸笺，左侧节点短轨仍可见并同步联动</span>
+          <span class="name">甲 · 横排分页 · 藏书票气质</span>
+          <span class="desc">1:1 贴合真机横排分页与锚定编辑卡，藏书票立绘与数值面板/记一笔层次克制</span>
         </span>
       </button>
 
-      <button type="button" class="card" data-nbdev-option="opt2" data-nbdev-label="乙 · 出版目录 + 原地展开双栏纸带" onclick="pick(this,'opt2')">
+      <button type="button" class="card" data-nbdev-option="r2-opt2" data-nbdev-label="乙 · 横排多分页 + 极简留白与精排数值流水" onclick="pick(this,'r2-opt2')">
         <span class="thumbs">
-          <img src="opt2/03-ledger-light.webp" alt="乙 伏笔账本" />
-          <img src="opt2/04-ledger-form.webp" alt="乙 原地展开表单" />
+          <img src="r2-opt2/04-canon-confirmbar.webp" alt="乙 人物页与ConfirmBar" />
+          <img src="r2-opt2/05-canon-panel-table.webp" alt="乙 数值面板与记一笔" />
         </span>
         <span class="meta">
-          <span class="name">乙 · 原地展开双栏纸带</span>
-          <span class="desc">平时极简目录，点行原地展开左属性/右节点双栏编辑，新建走居中浮窗</span>
+          <span class="name">乙 · 横排分页 · 出版极简留白</span>
+          <span class="desc">人物卡与数值面板「体力是怎么来的」流水极其舒朗，暗色数据表与 ElementDialog 干净</span>
         </span>
       </button>
 
-      <button type="button" class="card" data-nbdev-option="opt3" data-nbdev-label="丙 · 主从双栏精密编目台（常驻详情纸）" onclick="pick(this,'opt3')">
+      <button type="button" class="card" data-nbdev-option="r2-opt3" data-nbdev-label="丙 · 左竖排分页 + 宽敞信息密度" onclick="pick(this,'r2-opt3')">
         <span class="thumbs">
-          <img src="opt3/03-ledger-light.webp" alt="丙 主从双栏账本" />
-          <img src="opt3/04-ledger-form.webp" alt="丙 节点编排与浮层" />
+          <img src="r2-opt3/04-canon-confirmbar.webp" alt="丙 竖排分页与ConfirmBar" />
+          <img src="r2-opt3/05-canon-panel-table.webp" alt="丙 数据表与ElementDialog" />
         </span>
         <span class="meta">
-          <span class="name">丙 · 主从双栏编目台</span>
-          <span class="desc">左栏紧凑目录+迷你短轨，右栏常驻开阔工作纸与节点脉冲卡，长篇高频免开合</span>
+          <span class="name">丙 · 左竖排分页 · 高效长卷</span>
+          <span class="desc">左侧竖排分页条配右侧宽敞编辑区，多模块条目切页快，数据表行内展开来历直观</span>
         </span>
       </button>
 
-      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="融合多稿（下方点名各取哪块）" onclick="pick(this)">
+      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="融合多稿 / 还有编辑交互要补" onclick="pick(this)">
         <span class="meta">
-          <span class="name">融合多稿</span>
-          <span class="desc">如“用乙的短轨外观 + 甲的右滑纸笺”或“丙的节点脉冲卡”，在下方注明</span>
+          <span class="name">融合多稿 / 微调</span>
+          <span class="desc">在下方写明哪块编辑交互还要调整或融合</span>
         </span>
       </button>
     </div>
-    <textarea class="note" rows="2" aria-label="对伏笔账本与表单的意见" placeholder="可选：写下伏笔账本或编辑表单的喜好与调整建议"></textarea>
-  </section>
-
-  <!-- Q3: 剧情设定条目页与记录表单 -->
-  <section data-nbdev-question="canon-entry-form" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">3. 剧情设定条目页（原地编辑 + 记一笔流水 + 双意图 ElementDialog）选哪一稿？</h2>
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-3.5 items-start">
-      <button type="button" class="card" data-nbdev-option="opt1" data-nbdev-label="甲 · 双列浮岛（左档案与关系 + 右常驻流水）" onclick="pick(this,'opt1')">
-        <span class="thumbs">
-          <img src="opt1/05-canon-entry.webp" alt="甲 人物条目页" />
-          <img src="opt1/06-canon-dialog-dark.webp" alt="甲 关系编辑浮窗" />
-        </span>
-        <span class="meta">
-          <span class="name">甲 · 双列呼吸浮岛</span>
-          <span class="desc">左栏基础档案/外貌/关系，右栏独立流水浮岛，顶栏带章节快照切换</span>
-        </span>
-      </button>
-
-      <button type="button" class="card" data-nbdev-option="opt2" data-nbdev-label="乙 · 无框精排人物志 + 悬停显槽原地改" onclick="pick(this,'opt2')">
-        <span class="thumbs">
-          <img src="opt2/05-canon-entry.webp" alt="乙 精排人物志" />
-          <img src="opt2/06-canon-dialog-dark.webp" alt="乙 关系编辑浮窗" />
-        </span>
-        <span class="meta">
-          <span class="name">乙 · 极简无框人物志</span>
-          <span class="desc">单列宽敞阅读态，平时无框、悬停显浅槽点字即改，底部托起确认条</span>
-        </span>
-      </button>
-
-      <button type="button" class="card" data-nbdev-option="opt3" data-nbdev-label="丙 · 左档案目录锚点 + 右精装设定长卷" onclick="pick(this,'opt3')">
-        <span class="thumbs">
-          <img src="opt3/05-canon-entry.webp" alt="丙 设定档案纸" />
-          <img src="opt3/06-canon-dialog-dark.webp" alt="丙 暗色关系浮窗" />
-        </span>
-        <span class="meta">
-          <span class="name">丙 · 左目录 + 精装设定纸</span>
-          <span class="desc">左栏目录锚点/标签/速览，右栏楷体暖纸引文与记一笔精确/语义双模式</span>
-        </span>
-      </button>
-
-      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="融合多稿（下方点名各取哪块）" onclick="pick(this)">
-        <span class="meta">
-          <span class="name">融合多稿</span>
-          <span class="desc">在下方点名设定条目页、记一笔或元素弹窗分别想取哪稿</span>
-        </span>
-      </button>
-    </div>
-    <textarea class="note" rows="2" aria-label="对剧情设定条目页与表单的意见" placeholder="可选：写下设定条目页、记一笔或元素编辑浮窗的意见"></textarea>
+    <textarea class="note" rows="2" aria-label="对剧情设定条目页的意见" placeholder="可选：写下对条目页排版、ConfirmBar 编辑体验或数值/数据表交互的建议"></textarea>
   </section>
 </main>
 <script>
-const QS = ['ui-kit-showcase', 'plot-foreshadow-form', 'canon-entry-form'];
+const QS = ['r2-kit-confirm', 'r2-plot-paradigm', 'r2-canon-editing'];
 const SEATS = {
-  opt1: { url: 'opt1/index.html', title: '甲 · 浮岛与右滑纸笺' },
-  opt2: { url: 'opt2/index.html', title: '乙 · 出版极简无框' },
-  opt3: { url: 'opt3/index.html', title: '丙 · 精工主从双栏' }
+  'r2-opt1': { url: 'r2-opt1/index.html', title: '甲 · 叙事时间脉络轴' },
+  'r2-opt2': { url: 'r2-opt2/index.html', title: '乙 · 创作焦距分流板' },
+  'r2-opt3': { url: 'r2-opt3/index.html', title: '丙 · 多维线索卷宗桌' }
 };
-let curSeat = 'opt1';
+let curSeat = 'r2-opt1';
 function switchSeat(key) {
   if (!SEATS[key]) return;
   curSeat = key;
@@ -225,14 +214,14 @@ function full(p, t) {
 function fullCurrent() { full(SEATS[curSeat].url, SEATS[curSeat].title); }
 function paint(q, val) {
   const want = [].concat(val || []);
-  document.querySelectorAll(`[data-nbdev-question="${q}"] .card`).forEach(b => {
+  document.querySelectorAll(`[data-q="${q}"] .card`).forEach(b => {
     const on = want.includes(b.getAttribute('data-nbdev-option'));
     b.dataset.selected = String(on);
     b.setAttribute('aria-pressed', String(on));
   });
 }
 function pick(b, seat) {
-  const q = b.closest('[data-nbdev-question]').getAttribute('data-nbdev-question');
+  const q = b.closest('[data-q]').getAttribute('data-q');
   const val = b.getAttribute('data-nbdev-option');
   if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(q, val);
   paint(q, val);
@@ -240,7 +229,7 @@ function pick(b, seat) {
 }
 function note(q, text) { if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(q, text); }
 QS.forEach(q => {
-  const ta = document.querySelector(`[data-nbdev-question="${q}"] .note`);
+  const ta = document.querySelector(`[data-q="${q}"] .note`);
   if (ta) ta.addEventListener('input', e => note(q, e.target.value));
 });
 window.addEventListener('DOMContentLoaded', () => {
