@@ -3,20 +3,16 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>NeuroBook 官方文档站 · UI 第 2 轮高阶精修 3 方案盲评（r2）</title>
+<title>NeuroBook 官方文档站 · r3 唯一融合终稿终审</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
   :root { color-scheme: light dark; }
   body { margin: 0; background: var(--bg-main, #f1ede5); color: var(--text-main, #1f1d1a); font-family: var(--font-ui, "PingFang SC", "Noto Sans CJK SC", sans-serif); -webkit-font-smoothing: antialiased; }
   .panel { background: var(--bg-panel, #fcfbf7); border: 1px solid var(--divider, rgba(0,0,0,.1)); border-radius: 18px; overflow: hidden; }
-  .tabs { display: inline-flex; gap: 6px; padding: 4px; border-radius: 999px; background: color-mix(in srgb, var(--text-main, #1f1d1a) 5%, transparent); }
-  .tab { border: 0; background: transparent; color: inherit; border-radius: 999px; padding: 6px 16px; font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; transition: background .16s ease, color .16s ease, box-shadow .16s ease; }
-  .tab:hover { background: color-mix(in srgb, var(--text-main, #1f1d1a) 7%, transparent); }
-  .tab[aria-selected="true"] { background: var(--bg-panel, #fffdf9); color: #734f2b; box-shadow: 0 1px 4px rgba(0,0,0,.08); font-weight: 600; }
   .btn { border: 1px solid var(--divider, rgba(0,0,0,.15)); background: transparent; color: inherit; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; transition: background .15s ease; }
   .btn:hover { background: color-mix(in srgb, var(--text-main, #1f1d1a) 6%, transparent); }
-  .stage-wrap { position: relative; width: 100%; height: 860px; background: #f3efe7; border-top: 1px solid var(--divider, rgba(0,0,0,.08)); }
+  .stage-wrap { position: relative; width: 100%; height: 880px; background: #f3efe7; border-top: 1px solid var(--divider, rgba(0,0,0,.08)); }
   .stage-frame { display: block; width: 100%; height: 100%; border: 0; }
   .card { display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; background: var(--bg-panel, #fcfbf7); border: 1.5px solid var(--divider, rgba(0,0,0,.12)); border-radius: 16px; overflow: hidden; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, transform .18s ease; }
   .card:hover { border-color: color-mix(in srgb, var(--text-main, #1f1d1a) 36%, transparent); transform: translateY(-1px); }
@@ -33,97 +29,69 @@
 <body data-nbdev-ui="custom">
 <main class="max-w-[1520px] mx-auto px-5 py-6 space-y-6">
   <header>
-    <h1 class="text-2xl font-semibold">NeuroBook 官方文档站 · 第 2 轮高阶精修 3 方案盲评（r2）</h1>
-    <p class="text-sm mt-1 opacity-75">按你的 r1 反馈全面重做：① 全站统一采用「霞鹜文楷（LXGW WenKai）」字体（0 缺字）；② 严格同心圆角 + 5px 透明轨隐形悬浮细滚动条；③ 去掉廉价灰框卡片墙，贴近 NeuroBook 本体浮岛器物高级感；④ 首屏加入真正活着的动态三联剧场（《星瑕》落笔 → 世界引擎实时重算 → 星璃审批落锁），亮色默认、顶栏一键切黑曜石夜读。</p>
+    <h1 class="text-2xl font-semibold">NeuroBook 官方文档站 · r3 唯一融合终稿（v3）</h1>
+    <p class="text-sm mt-1 opacity-75">严格按你的 r2 点名融合三稿精华：① r2 方案三黄金分栏首屏与双段烫金光丝三联联动舞台；② r2 方案一精密同心浮岛三栏与浮岛左目录，并深度升级右侧「本章目录」（阅读进度条 + 回到顶部 + 专注阅读模式）；③ r2 方案二完整 6 项顶栏分区，补齐 GitHub 外链与书卷三栏页尾 Footer；全站统一霞鹜文楷（0 缺字）与隐形 5px 透明轨细滚动条。</p>
   </header>
 
   <section class="panel">
     <div class="flex items-center justify-between gap-3 px-4 py-3 flex-wrap">
-      <div class="tabs" role="tablist" aria-label="切换 r2 方案">
-        <button type="button" class="tab" role="tab" aria-selected="true" data-opt="opt1" data-nbdev-skip onclick="switchOpt('opt1', this)">方案一</button>
-        <button type="button" class="tab" role="tab" aria-selected="false" data-opt="opt2" data-nbdev-skip onclick="switchOpt('opt2', this)">方案二</button>
-        <button type="button" class="tab" role="tab" aria-selected="false" data-opt="opt3" data-nbdev-skip onclick="switchOpt('opt3', this)">方案三</button>
-      </div>
+      <h2 class="text-base font-semibold">r3 融合终稿活交互舞台（默认亮色棉纸，右上角一键切黑曜石夜读；可亲手试阅读进度条、回顶、专注阅读、活小组件与 AI 下拉）</h2>
       <div class="flex items-center gap-2 flex-wrap">
-        <button type="button" class="btn" data-nbdev-skip onclick="fullCurrent()">全屏体验当前方案</button>
-        <a class="btn" href="r2/opt1/index.html" data-nbdev-skip onclick="event.preventDefault();full('r2/opt1/index.html','r2 方案一')">全屏方案一</a>
-        <a class="btn" href="r2/opt2/index.html" data-nbdev-skip onclick="event.preventDefault();full('r2/opt2/index.html','r2 方案二')">全屏方案二</a>
-        <a class="btn" href="r2/opt3/index.html" data-nbdev-skip onclick="event.preventDefault();full('r2/opt3/index.html','r2 方案三')">全屏方案三</a>
+        <a class="btn" href="r3-final/index.html" data-nbdev-skip onclick="event.preventDefault();full('r3-final/index.html','文档站 r3 融合终稿')">全屏沉浸验货</a>
       </div>
     </div>
     <div class="stage-wrap">
-      <iframe id="live-stage" class="stage-frame" src="r2/opt1/index.html" title="NeuroBook 文档站 r2 活原型舞台"></iframe>
+      <iframe id="live-stage" class="stage-frame" src="r3-final/index.html" title="NeuroBook 官方文档站 r3 融合终稿"></iframe>
     </div>
   </section>
 
-  <section data-nbdev-question="w73-docs-ui-r2" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">r2 高阶精修盲评：这三版（全站霞鹜文楷 + 动态首屏 + 同心圆角/隐形细滚动条），哪一版的高级感最对味？</h2>
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5 items-start">
-      <button type="button" class="card" data-nbdev-option="opt1" data-nbdev-label="定调 r2 方案一" onclick="pick(this)">
+  <section data-nbdev-question="w73-docs-ui-r3-final" data-nbdev-recommend="approve" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">这套 r3 融合终稿（方案三首屏光丝 + 方案一浮岛/升级本章目录 + 方案二 6 分区/GitHub/书卷页尾）可以直接定稿、开始搭 VitePress 真站了吗？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-start">
+      <button type="button" class="card" data-nbdev-option="approve" data-nbdev-label="定稿通过，开始搭 VitePress 真站并补齐第一批稳定页" onclick="pick(this)">
         <span class="thumbs">
-          <img src="r2/opt1/01-home-hero-light.webp" alt="r2 方案一 首屏亮" />
-          <img src="r2/opt1/02-home-hero-dark.webp" alt="r2 方案一 首屏暗" />
-          <img src="r2/opt1/03-tutorial-t6-light.webp" alt="r2 方案一 T6 教程" />
-          <img src="r2/opt1/05-reference-r1-light.webp" alt="r2 方案一 R1 参考" />
+          <img src="r3-final/01-home-hero-light.webp" alt="终稿首屏亮" />
+          <img src="r3-final/03-home-footer-light.webp" alt="终稿书目与页尾" />
+          <img src="r3-final/04-tutorial-t6-light.webp" alt="终稿 T6 浮岛与本章目录" />
+          <img src="r3-final/05-tutorial-t6-dark.webp" alt="终稿 T6 暗色与进度条" />
         </span>
         <span class="meta">
-          <span class="name">r2 方案一</span>
-          <span class="desc">悬浮胶囊顶栏 + 精密同心浮岛三栏 · 居中动态活窗与精致审批微卡</span>
+          <span class="name">定稿通过（建议）</span>
+          <span class="desc">视觉与细节全部达标，按此作为 VitePress + Vue 3 + Tailwind v4 真站主题落盘</span>
         </span>
       </button>
 
-      <button type="button" class="card" data-nbdev-option="opt2" data-nbdev-label="定调 r2 方案二" onclick="pick(this)">
+      <button type="button" class="card" data-nbdev-option="tweak-minor" data-nbdev-label="整体满意，还有 1–2 处小细节微调" onclick="pick(this)">
         <span class="thumbs">
-          <img src="r2/opt2/01-home-hero-light.webp" alt="r2 方案二 首屏亮" />
-          <img src="r2/opt2/02-home-hero-dark.webp" alt="r2 方案二 首屏暗" />
-          <img src="r2/opt2/03-tutorial-t6-light.webp" alt="r2 方案二 T6 教程" />
-          <img src="r2/opt2/05-reference-r1-light.webp" alt="r2 方案二 R1 参考" />
+          <img src="r3-final/02-home-hero-dark.webp" alt="终稿首屏暗" />
+          <img src="r3-final/06-reference-r1-light.webp" alt="终稿 R1 与 AI 下拉" />
+          <img src="r3-final/04-tutorial-t6-light.webp" alt="终稿 T6 亮" />
+          <img src="r3-final/03-home-footer-light.webp" alt="终稿页尾" />
         </span>
         <span class="meta">
-          <span class="name">r2 方案二</span>
-          <span class="desc">去重框宣纸通栏书卷 · 居中大气排印与全景活页剧场 · 极简阅读呼吸感</span>
+          <span class="name">局部微调后定稿</span>
+          <span class="desc">在下方写明哪一处小细节（间距、字号、配色、页尾或本章目录）还要再收一收</span>
         </span>
       </button>
 
-      <button type="button" class="card" data-nbdev-option="opt3" data-nbdev-label="定调 r2 方案三" onclick="pick(this)">
+      <button type="button" class="card" data-nbdev-option="rework" data-nbdev-label="还需要较大调整（下方说明）" onclick="pick(this)">
         <span class="thumbs">
-          <img src="r2/opt3/01-home-hero-light.webp" alt="r2 方案三 首屏亮" />
-          <img src="r2/opt3/02-home-hero-dark.webp" alt="r2 方案三 首屏暗" />
-          <img src="r2/opt3/03-tutorial-t6-light.webp" alt="r2 方案三 T6 教程" />
-          <img src="r2/opt3/05-reference-r1-light.webp" alt="r2 方案三 R1 参考" />
+          <img src="r3-final/01-home-hero-light.webp" alt="终稿首屏" />
+          <img src="r3-final/05-tutorial-t6-dark.webp" alt="终稿暗色" />
+          <img src="r3-final/06-reference-r1-light.webp" alt="终稿 R1" />
+          <img src="r3-final/02-home-hero-dark.webp" alt="终稿首屏暗" />
         </span>
         <span class="meta">
-          <span class="name">r2 方案三</span>
-          <span class="desc">黄金分栏首屏 + 双段烫金光丝三联联动舞台 · 高克重棉纸与黑曜石书斋</span>
-        </span>
-      </button>
-
-      <button type="button" class="card" data-nbdev-option="mix" data-nbdev-label="融合多稿（下方点名各取哪块）" onclick="pick(this)">
-        <span class="thumbs">
-          <img src="r2/opt1/01-home-hero-light.webp" alt="融合参考 1" />
-          <img src="r2/opt3/01-home-hero-light.webp" alt="融合参考 3" />
-          <img src="r2/opt2/03-tutorial-t6-light.webp" alt="融合参考 2" />
-          <img src="r2/opt3/02-home-hero-dark.webp" alt="融合参考 4" />
-        </span>
-        <span class="meta">
-          <span class="name">融合多稿（点名取精华）</span>
-          <span class="desc">在下方写明：哪套的首屏构图与动效 + 哪套的正文浮岛/排版 + 哪套的小组件外壳</span>
+          <span class="name">再大改一轮</span>
+          <span class="desc">在下方写清还不满意的地方</span>
         </span>
       </button>
     </div>
-    <textarea class="note" rows="3" aria-label="对 r2 高阶精修方案的评价" placeholder="写下你觉得眼前一亮的地方、还要细抠的细节，或点名融合哪几块"></textarea>
+    <textarea class="note" rows="3" aria-label="对 r3 融合终稿的审阅意见" placeholder="写下你的终审感受或任何局部微调点"></textarea>
   </section>
 </main>
 <script>
-let currentOpt = 'opt1';
-const NAMES = { opt1: 'r2 方案一', opt2: 'r2 方案二', opt3: 'r2 方案三' };
-const QS = ['w73-docs-ui-r2'];
-function switchOpt(opt, btn) {
-  currentOpt = opt;
-  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', String(t === btn)));
-  document.getElementById('live-stage').src = `r2/${opt}/index.html`;
-}
-function fullCurrent() { full(`r2/${currentOpt}/index.html`, NAMES[currentOpt]); }
+const QS = ['w73-docs-ui-r3-final'];
 function full(p, t) {
   if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
   else window.open(p, '_blank');
@@ -143,7 +111,7 @@ function pick(b) {
   paint(q, val);
 }
 function note(q, text) { if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(q, text); }
-document.querySelector('[data-nbdev-question="w73-docs-ui-r2"] .note').addEventListener('input', e => note('w73-docs-ui-r2', e.target.value));
+document.querySelector('[data-nbdev-question="w73-docs-ui-r3-final"] .note').addEventListener('input', e => note('w73-docs-ui-r3-final', e.target.value));
 window.addEventListener('DOMContentLoaded', () => {
   if (!window.nbdev) return;
   if (window.nbdev.draft && window.nbdev.draft.onChange) {

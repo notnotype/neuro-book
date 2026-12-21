@@ -1,0 +1,145 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00073-official-docs-site",
+    "taskId": "t01-research-and-page-drafts",
+    "artifactId": "ui-review",
+    "version": 3,
+    "supersedes": 2,
+    "action": "publish",
+    "kind": "review",
+    "title": "NeuroBook 官方文档站 · UI 与小组件外壳 3 方案盲评（r1）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "926b0066c6513ea121ace7f43e8a1004941393688f0de305c07b5530d7471c39",
+    "files": [
+        "index.html",
+        "r1/opt1/01-home-light.webp",
+        "r1/opt1/02-tutorial-t6-light.webp",
+        "r1/opt1/03-tutorial-t6-dark.webp",
+        "r1/opt1/05-reference-r1-light.webp",
+        "r1/opt1/index.html",
+        "r1/opt2/01-home-light.webp",
+        "r1/opt2/02-tutorial-t6-light.webp",
+        "r1/opt2/03-tutorial-t6-dark.webp",
+        "r1/opt2/05-reference-r1-light.webp",
+        "r1/opt2/index.html",
+        "r1/opt3/01-home-light.webp",
+        "r1/opt3/02-tutorial-t6-light.webp",
+        "r1/opt3/03-tutorial-t6-dark.webp",
+        "r1/opt3/05-reference-r1-light.webp",
+        "r1/opt3/index.html",
+        "r2/opt1/01-home-hero-light.webp",
+        "r2/opt1/02-home-hero-dark.webp",
+        "r2/opt1/03-tutorial-t6-light.webp",
+        "r2/opt1/05-reference-r1-light.webp",
+        "r2/opt1/index.html",
+        "r2/opt2/01-home-hero-light.webp",
+        "r2/opt2/02-home-hero-dark.webp",
+        "r2/opt2/03-tutorial-t6-light.webp",
+        "r2/opt2/05-reference-r1-light.webp",
+        "r2/opt2/index.html",
+        "r2/opt3/01-home-hero-light.webp",
+        "r2/opt3/02-home-hero-dark.webp",
+        "r2/opt3/03-tutorial-t6-light.webp",
+        "r2/opt3/05-reference-r1-light.webp",
+        "r2/opt3/index.html",
+        "r3-final/01-home-hero-light.webp",
+        "r3-final/02-home-hero-dark.webp",
+        "r3-final/03-home-footer-light.webp",
+        "r3-final/04-tutorial-t6-light.webp",
+        "r3-final/05-tutorial-t6-dark.webp",
+        "r3-final/06-reference-r1-light.webp",
+        "r3-final/index.html"
+    ],
+    "questions": [
+        {
+            "id": "w73-docs-ui-r1",
+            "type": "single",
+            "label": "盲评定调：三套文档站视觉与小组件外壳方案，选哪一套作为 VitePress 主题底子（或点名融合）？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "定调方案一"
+                },
+                {
+                    "value": "opt2",
+                    "label": "定调方案二"
+                },
+                {
+                    "value": "opt3",
+                    "label": "定调方案三"
+                },
+                {
+                    "value": "mix",
+                    "label": "融合多稿（下方点名组合）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "w73-docs-ui-r2",
+            "type": "single",
+            "label": "r2 高阶精修盲评：这三版（全站霞鹜文楷 + 动态首屏 + 同心圆角/隐形细滚动条），哪一版的高级感最对味？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "定调 r2 方案一"
+                },
+                {
+                    "value": "opt2",
+                    "label": "定调 r2 方案二"
+                },
+                {
+                    "value": "opt3",
+                    "label": "定调 r2 方案三"
+                },
+                {
+                    "value": "mix",
+                    "label": "融合多稿（下方点名各取哪块）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "w73-docs-ui-r3-final",
+            "type": "single",
+            "label": "这套 r3 融合终稿（方案三首屏光丝 + 方案一浮岛/升级本章目录 + 方案二 6 分区/GitHub/书卷页尾）可以直接定稿、开始搭 VitePress 真站了吗？",
+            "options": [
+                {
+                    "value": "approve",
+                    "label": "定稿通过，开始搭 VitePress 真站并补齐第一批稳定页"
+                },
+                {
+                    "value": "tweak-minor",
+                    "label": "整体满意，还有 1–2 处小细节微调"
+                },
+                {
+                    "value": "rework",
+                    "label": "还需要较大调整（下方说明）"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "approve"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 3,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-21T10:25:13.350Z"
+}
