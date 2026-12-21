@@ -89,7 +89,9 @@ describe("模板表（输出 19）", () => {
         expect(templates.get("openrouter")).toMatchObject({addable: true, reason: null, group: "gateway", logo: "openrouter", routes: [{api: "openai-responses", baseUrl: "https://openrouter.ai/api/v1"}]});
         expect(templates.get("openrouter")!.modelCount).toBeGreaterThan(500);
         expect(templates.get("moonshot")!.regions.map((region) => region.id)).toEqual(["global", "cn"]);
-        expect(templates.get("anthropic")).toMatchObject({addable: false, reason: "login", access: "login"});
+        // Claude 另有订阅登录，官方接口也认 API Key：按要密钥列出，名字不提订阅（输出 32）；别的登录类不变。
+        expect(templates.get("anthropic")).toMatchObject({addable: true, reason: null, access: "key", name: "Anthropic (Claude)"});
+        expect(templates.get("openai-codex")).toMatchObject({addable: false, reason: "login", access: "login"});
         expect(templates.get("cloudflare-ai-gateway")).toMatchObject({addable: false, reason: "needs-address"});
         expect(templates.get("cursor")).toMatchObject({addable: false, reason: "login"});
         expect(templates.get("amazon-bedrock")!.addable).toBe(false);
@@ -100,6 +102,19 @@ describe("模板表（输出 19）", () => {
         expect(["blank-openai", "blank-anthropic", "blank-gemini", "blank-local"].map((id) => templates.get(id)!.access)).toEqual(["key", "key", "key", "keyless"]);
         // 没有对话模型也没登记要列出的服务商（检索、语音）不在表里。
         expect(templates.has("web")).toBe(false);
+    });
+
+    it("没添加的模板也能按 id 取模型的名字、窗口与单价；没有的 id 不交回，没有的模板被拒（输出 31）", async () => {
+        const {call} = await start();
+        const priced = chatModels("deepseek").find((model) => model.price !== null)!;
+        // 目录没标价的模型（单价全为 0 的当未知）：交回 null，界面据此不显示价钱。
+        const unpriced = chatModels("alibaba-coding-plan").find((model) => model.price === null)!;
+        const rows = await call("templateModels", {template: "deepseek", ids: [priced.id, "no-such-model"]});
+        expect(rows).toEqual({ok: true, value: [{id: priced.id, name: priced.name, contextWindow: priced.contextWindow, price: [priced.price!.input, priced.price!.output, priced.price!.cacheRead ?? 0, priced.price!.cacheWrite ?? 0]}]});
+        expect(await call("templateModels", {template: "alibaba-coding-plan", ids: [unpriced.id]})).toMatchObject({ok: true, value: [{id: unpriced.id, price: null}]});
+        expect(await call("templateModels", {template: "no-such", ids: []})).toMatchObject({ok: false, code: "unknown-template"});
+        // 没添加过：模板表的查询不建服务商。
+        expect(await call("snapshot", {})).toMatchObject({ok: true, value: {providers: []}});
     });
 });
 
@@ -123,7 +138,7 @@ describe("按模板添加与复制（输出 5、19、20）", () => {
         const {call} = await start();
         expect(await call("addProvider", {template: "blank-openai"})).toMatchObject({ok: false, code: "invalid-value"});
         expect(await call("addProvider", {template: "blank-openai", name: "本机", baseUrl: "ftp://x"})).toMatchObject({ok: false, code: "invalid-value"});
-        expect(await call("addProvider", {template: "anthropic"})).toMatchObject({ok: false, code: "template-unavailable"});
+        expect(await call("addProvider", {template: "openai-codex"})).toMatchObject({ok: false, code: "template-unavailable"});
         expect(await call("addProvider", {template: "no-such"})).toMatchObject({ok: false, code: "unknown-template"});
         expect(await call("addProvider", {template: "moonshot", region: "mars"})).toMatchObject({ok: false, code: "invalid-value"});
         const id = await added(call, {template: "blank-anthropic", name: "My Gateway", baseUrl: "https://gw.example.com/v1"});

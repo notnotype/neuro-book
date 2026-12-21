@@ -23,6 +23,8 @@ import type {ModelsWorld} from "./testing/world";
 const KEY = "sk-models-test-not-real-0001";
 const seen: {path: string; authorization: string | null}[] = [];
 let failNext = false;
+/** 下一次对话请求（任何协议的路径）回这个：照各家真实形状造的失败。 */
+let replyNext: (() => Response) | null = null;
 let overloadedNext = false;
 const endpoint = Bun.serve({
     port: 0,
@@ -32,6 +34,11 @@ const endpoint = Bun.serve({
         seen.push({path, authorization: request.headers.get("authorization")});
         if (path.endsWith("/models")) return Response.json({object: "list", data: [{id: "qwen3:8b", object: "model"}, {id: "gemma3:12b", object: "model"}]});
         await request.text();
+        if (replyNext !== null) {
+            const reply = replyNext;
+            replyNext = null;
+            return reply();
+        }
         // 只会说 OpenAI Chat Completions：别的协议的路径一律 404（协议检测的那三行）。
         if (!path.endsWith("/chat/completions")) return Response.json({error: {message: `no route ${path}`}}, {status: 404});
         if (overloadedNext) {
@@ -367,6 +374,28 @@ describe("检测（输出 11、12）", () => {
         expect(failed).toMatchObject({ok: false, kind: "auth"});
         expect(JSON.stringify(failed)).not.toContain(KEY);
         expect(ok(await client.templates({})).find((template) => template.id === "deepseek")).toMatchObject({addable: true});
+    });
+
+    test("服务商说没有这个模型为 model-not-found，地址上没有接口为 not-found，类别仍是 provider（输出 30）", async () => {
+        const w = await world();
+        const client = await w.window("w");
+        const id = await addLocal(client);
+        ok(await client.setKey({provider: id, value: KEY}));
+        replyNext = () => Response.json({error: {message: "The model `qwen3:8b` does not exist or you do not have access to it.", type: "invalid_request_error", param: null, code: "model_not_found"}}, {status: 404});
+        expect(ok(await client.check({provider: id, model: "qwen3:8b"}))).toMatchObject({ok: false, kind: "provider", code: "model-not-found"});
+        replyNext = () => new Response("Not Found", {status: 404});
+        expect(ok(await client.check({provider: id, model: "qwen3:8b"}))).toMatchObject({ok: false, kind: "provider", code: "not-found"});
+    });
+
+    test("Claude 用 API Key 加得上，Anthropic 说没有这个模型也认得（输出 30、32）", async () => {
+        const w = await world();
+        const client = await w.window("w");
+        const {id} = ok(await client.addProvider({template: "anthropic"}));
+        ok(await client.updateProvider({id, patch: {baseUrl: BASE.replace(/\/v1$/u, "")}}));
+        ok(await client.setKey({provider: id, value: KEY}));
+        ok(await client.upsertModel({provider: id, model: {id: "claude-9", enabled: true, contextWindow: 200_000}}));
+        replyNext = () => Response.json({type: "error", error: {type: "not_found_error", message: "model: claude-9"}}, {status: 404});
+        expect(ok(await client.check({provider: id, model: "claude-9"}))).toMatchObject({ok: false, kind: "provider", code: "model-not-found"});
     });
 });
 

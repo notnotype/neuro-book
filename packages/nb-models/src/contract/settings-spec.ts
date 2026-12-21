@@ -8,7 +8,7 @@ import type {RemoteContract} from "@notnotype/nb-runtime/remote";
 import {Type} from "typebox";
 
 import {ModelConfigSchema, ProviderProxySchema, RoleEffort} from "../config/shapes";
-import {Api, ApiDetectionSchema, Auth, CheckResultSchema, Headers, KeyStatusSchema, ModelRowSchema, ModelsSnapshotSchema, Nullable, TemplateSchema} from "./shapes";
+import {Api, ApiDetectionSchema, Auth, CheckResultSchema, Headers, KeyStatusSchema, ModelRowSchema, ModelsSnapshotSchema, Nullable, TemplateModelSchema, TemplateSchema} from "./shapes";
 
 const Detail = Type.Object({detail: Type.String()}, {additionalProperties: false});
 const SettingsDetail = Type.Object({code: Type.String(), detail: Type.String()}, {additionalProperties: false});
@@ -37,6 +37,16 @@ const ReferencedRow = Type.Object({provider: Type.String(), ...ModelRowSchema.pr
 const methods = {
     templates: {input: Type.Object({}, {additionalProperties: false}), output: Type.Array(TemplateSchema), effect: "read"},
     snapshot: {input: Type.Object({}, {additionalProperties: false}), output: ModelsSnapshotSchema, effect: "read"},
+    /**
+     * 还没添加的模板里几个模型的名字、上下文窗口与单价（输出 31）：读打包目录，不读在线目录，所以没联网也有。没有的 id 不交回；
+     * 没有这个模板为 `unknown-template`。
+     */
+    templateModels: {
+        input: Type.Object({template: Type.String(), ids: Type.Array(Type.String({minLength: 1, maxLength: 256}), {maxItems: 20})}, {additionalProperties: false}),
+        output: Type.Array(TemplateModelSchema),
+        effect: "read",
+        errors: {"unknown-template": Detail},
+    },
     /** 按模板建一份服务商：空白模板必须给名称与地址；有地区的模板给地区。id 由名称生成，同模板可以建多份。 */
     addProvider: {
         input: Type.Object({template: Type.String(), region: Type.Optional(Type.String()), name: Type.Optional(Type.String({minLength: 1})), baseUrl: Type.Optional(Type.String({minLength: 1})), api: Type.Optional(Api)}, {additionalProperties: false}),
@@ -174,7 +184,7 @@ const methods = {
 const events = {changed: {filter: Type.Object({}, {additionalProperties: false}), payload: ModelsSnapshotSchema}} as const;
 
 /** 设置页用的远程合同的定义，缺 id。 */
-export const modelsSettingsSpec = {version: 6, provider: "server", callers: ["browser"], methods, events} as const;
+export const modelsSettingsSpec = {version: 7, provider: "server", callers: ["browser"], methods, events} as const;
 
 /** 应用以 `modelsSettingsSpec` 定义出的合同的类型；服务核心的远程实现按它写。 */
 export type ModelsSettingsContract = RemoteContract<typeof methods, typeof events, typeof modelsSettingsSpec.provider>;

@@ -11,7 +11,7 @@
 import {createHash, createHmac, randomBytes} from "node:crypto";
 
 import type {ModelPort, ModelQuery, ModelRequest, ModelResolution} from "@notnotype/nb-harness/kernel/contracts";
-import {buildResolution, DIRECT_ROUTE, envRefName, envValue, listingFlavor, listingHeaders, probeProtocol, requestAuth, templateRoutes} from "@notnotype/nb-harness/models";
+import {buildResolution, chatModels, DIRECT_ROUTE, envRefName, envValue, listingFlavor, listingHeaders, probeProtocol, requestAuth, templateRoutes} from "@notnotype/nb-harness/models";
 import type {CredentialStore, KeyAccess, ModelTarget, NetworkRoute, ProviderTarget, StartupEnv, WireApi} from "@notnotype/nb-harness/models";
 import {eventSource} from "@notnotype/nb-runtime/remote";
 import type {RemoteImplementation, RemoteOutcome} from "@notnotype/nb-runtime/remote";
@@ -29,6 +29,7 @@ import {chooseModel} from "./choice";
 import {checkPng, ICON_NAME} from "./icons";
 import {availableMembers, enabledOf, findMember, listedMembers, windowOf} from "./members";
 import type {MemberRow, MemberSources, SourceModel} from "./members";
+import {missingOf} from "./model-missing";
 import {createSources} from "./sources";
 import type {SourceStore} from "./sources";
 import type {ConfigKey, ConfigSlot, ModelsConfigStore, SlotWriteResult} from "./store";
@@ -810,7 +811,12 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
         const maxTokens = Math.min(CHECK_MAX_OUTPUT, built.resolution.info.maxOutput ?? CHECK_MAX_OUTPUT);
         const response = await built.resolution.call({...probe, model: built.resolution.info.id, params: {maxTokens}}, combined, () => undefined);
         if (response.stopReason === "aborted") return {ok: false, kind: "network", code: timeout.aborted ? "timeout" : "cancelled", raw: ""};
-        if (response.stopReason === "error") return {ok: false, kind: response.error?.kind ?? "provider", code: response.error?.code ?? null, raw: response.error?.message ?? ""};
+        if (response.stopReason === "error") {
+            const kind = response.error?.kind ?? "provider";
+            // 服务商的 404 分不清没有这个模型与地址不对，从原文认（输出 30）；对话请求的归类不动，只在检测这里补码。
+            const code = response.error?.code ?? (kind === "provider" && response.error !== undefined ? missingOf(response.error) : null);
+            return {ok: false, kind, code, raw: response.error?.message ?? ""};
+        }
         return {ok: true};
     }
 
@@ -860,6 +866,17 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
         methods: {
             templates: (_input, ctx) => ctx.ok(listTemplates().map((template) => structuredClone(template) as Template)),
             snapshot: (_input, ctx) => ctx.ok(snapshot()),
+            templateModels: (input, ctx) => {
+                const template = templateOf(input.template);
+                if (template === undefined) return ctx.fail("unknown-template", {detail: `no template ${input.template}`});
+                const catalog = new Map(chatModels(template.id).map((model) => [model.id, model]));
+                return ctx.ok(input.ids.flatMap((id) => {
+                    const model = catalog.get(id);
+                    if (model === undefined) return [];
+                    const price = model.price === null ? null : [model.price.input, model.price.output, model.price.cacheRead ?? 0, model.price.cacheWrite ?? 0] as [number, number, number, number];
+                    return [{id, name: model.name, contextWindow: model.contextWindow, price}];
+                }));
+            },
             addProvider: (input, ctx) => queue(async () => {
                 const template = templateOf(input.template);
                 if (template === undefined) return ctx.fail("unknown-template", {detail: `no template ${input.template}`});
