@@ -15,13 +15,14 @@
 import {isBlankTemplate} from "@notnotype/nb-models/config";
 import type {ModelRow, ModelsSnapshot, SnapshotProvider, Template} from "@notnotype/nb-models/contract";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
-import type {RemoteUse} from "@notnotype/nb-runtime/remote";
+import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 
 import {connectFailureOf, listingFailureOf} from "./connect-failure";
 import type {ConnectFailureCode} from "./connect-failure";
 import type {modelsSettingsContract} from "./contracts";
 
-type Remote = RemoteUse<typeof modelsSettingsContract>;
+/** 只要求方法表（`RemoteClient`）：窗口的 `remote.use` 与 Lab 的内存替身都能给。 */
+type Remote = RemoteClient<typeof modelsSettingsContract>;
 type ProviderPatch = Parameters<Remote["updateProvider"]>[0]["patch"];
 
 export interface ConnectRequest {

@@ -3,9 +3,9 @@ import {computed} from "vue";
 
 import {Select, Switch} from "@notnotype/nb-ui/components";
 
-import HeadersEditor from "../components/HeadersEditor.vue";
-import {useModelsText} from "../text";
-import type {KeyDraft, ProxyChoice} from "./panel-state";
+import HeadersEditor from "../HeadersEditor.vue";
+import {useModelsText} from "../../text";
+import type {KeyDraft, ProxyChoice} from "../../connect/panel-state";
 
 /**
  * 填密钥页的“更多”（同名 .md，connect.md 输出 5）：代理、接口地址与还原、接口格式与“测一下”、密钥怎么带、请求头、模型名与窗口、

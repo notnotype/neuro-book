@@ -3,10 +3,10 @@ import {computed, ref} from "vue";
 
 import type {Template} from "@notnotype/nb-models/contract";
 
-import {guideOf} from "../../shared/contracts";
-import ProviderIcon from "../components/ProviderIcon.vue";
-import {useModelsText} from "../text";
-import {LOCAL_TARGET, RELAY_TARGET} from "./panel-state";
+import {guideOf} from "../../../shared/contracts";
+import ProviderIcon from "../ProviderIcon.vue";
+import {useModelsText} from "../../text";
+import {LOCAL_TARGET, RELAY_TARGET} from "../../connect/panel-state";
 
 /**
  * 别的接法（同名 .md，connect.md 输出 3）：自己填的三种在上，其余模板按分组列，能用的在前，不能添加的停用并写原因。搜索按显示名、

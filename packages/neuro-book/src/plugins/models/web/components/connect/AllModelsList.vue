@@ -3,10 +3,10 @@ import {computed, onMounted, ref} from "vue";
 
 import type {ModelRow} from "@notnotype/nb-models/contract";
 
-import {modelCost} from "../../shared/contracts";
-import {useModelsText} from "../text";
-import {priceText} from "./format";
-import type {ConnectPanelState} from "./panel-state";
+import {modelCost} from "../../../shared/contracts";
+import {useModelsText} from "../../text";
+import {priceText} from "../../connect/format";
+import type {ConnectPanelState} from "../../connect/panel-state";
 
 /** 全部模型（同名 .md，connect.md 输出 7）：这家能用的模型，能搜；点一个就选它并回到选模型页。行尾写读 10 万字约多少钱。 */
 const props = defineProps<{panel: ConnectPanelState}>();

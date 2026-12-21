@@ -3,12 +3,12 @@ import {computed, nextTick, ref} from "vue";
 
 import {Button, SegmentedControl} from "@notnotype/nb-ui/components";
 
-import {guideOf} from "../../shared/contracts";
-import {useModelsText} from "../text";
+import {guideOf} from "../../../shared/contracts";
+import {useModelsText} from "../../text";
 import ConnectFailureNote from "./ConnectFailureNote.vue";
 import ConnectMore from "./ConnectMore.vue";
-import {LOCAL_APPS, LOCAL_TARGET, RELAY_TARGET} from "./panel-state";
-import type {ConnectPanelState, KeyDraft, LocalApp} from "./panel-state";
+import {LOCAL_APPS, LOCAL_TARGET, RELAY_TARGET} from "../../connect/panel-state";
+import type {ConnectPanelState, KeyDraft, LocalApp} from "../../connect/panel-state";
 
 /**
  * 填密钥（同名 .md，connect.md 输出 4 到 6、10）：地区或本机软件、怎么拿到密钥的一句话、地址与密钥、失败说明、主按钮、“更多”。

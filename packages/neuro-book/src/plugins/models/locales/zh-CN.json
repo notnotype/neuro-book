@@ -577,8 +577,8 @@
             "title": "模型是什么？",
             "intro": "会读会写的 AI，住在各家公司的服务器上。你跟助手说话时，你的话和它要看的稿子会发给你选的那一家，回答再传回来。",
             "costQ": "要花多少钱？",
-            "cost": "用多少算多少，直接付给那一家。按 1 美元约 7 元、一个字约一个计费单位估：{example}",
-            "costExample": "DeepSeek 读 10 万字约 {price}。",
+            "cost": "用多少算多少，直接付给那一家。按 1 美元约 7 元、一个字约一个计费单位估：{{example}}",
+            "costExample": "DeepSeek 读 10 万字约 {{price}}。",
             "keyQ": "密钥是什么？",
             "key": "那一家认出你的凭据，在他们的网站上创建。它能花你的钱，别发给别人。"
         },
@@ -590,7 +590,7 @@
             "relay": "中转站或别的地址",
             "chatgpt": "ChatGPT 账号",
             "notReady": "还没做好",
-            "none": "没有“{query}”，有地址和密钥也能接",
+            "none": "没有“{{query}}”，有地址和密钥也能接",
             "groups": {
                 "china": "国内",
                 "international": "国外",
@@ -611,12 +611,12 @@
                 "global": "国际站"
             },
             "localApp": "用的是哪个软件",
-            "how": "到{site}注册，充一点钱，创建一把密钥，复制回来。",
-            "howGoogle": "到{site}用谷歌账号登录，创建一把密钥，复制回来。",
-            "howPlan": "到{site}买一个套餐，创建一把密钥，复制回来。",
-            "howGeneric": "到 {name} 的网站注册，找到“API 密钥”那一页，创建一把，复制回来。",
-            "howLocal": "装好 {app}，在里面下载一个模型，让它开着。",
-            "howLocalNoLink": "把 {app} 的服务开起来，带上要用的模型。",
+            "how": "到{{site}}注册，充一点钱，创建一把密钥，复制回来。",
+            "howGoogle": "到{{site}}用谷歌账号登录，创建一把密钥，复制回来。",
+            "howPlan": "到{{site}}买一个套餐，创建一把密钥，复制回来。",
+            "howGeneric": "到 {{name}} 的网站注册，找到“API 密钥”那一页，创建一把，复制回来。",
+            "howLocal": "装好 {{app}}，在里面下载一个模型，让它开着。",
+            "howLocalNoLink": "把 {{app}} 的服务开起来，带上要用的模型。",
             "address": "接口地址",
             "localAddress": "它的地址",
             "key": "密钥",
@@ -628,8 +628,8 @@
             "hide": "藏起来",
             "join": "接上",
             "more": "更多",
-            "connecting": "正在连 {name}",
-            "listed": "找到 {count} 个模型",
+            "connecting": "正在连 {{name}}",
+            "listed": "找到 {{count}} 个模型",
             "checking": "试着说一句话"
         },
         "more": {
@@ -648,8 +648,8 @@
             "detect": "测一下",
             "detecting": "正在测",
             "detectSame": "没选错",
-            "detectSwitched": "换成了 {api}",
-            "detectNone": "四种都不通：{reason}",
+            "detectSwitched": "换成了 {{api}}",
+            "detectNone": "四种都不通：{{reason}}",
             "auth": "密钥怎么带",
             "auths": {
                 "default": "跟着接口格式",
@@ -679,25 +679,25 @@
                 "action": "再试一次"
             },
             "network": {
-                "title": "连不上 {name}",
+                "title": "连不上 {{name}}",
                 "body": "看看网络通不通。要用代理的话，填上地址：",
                 "abroadBody": "要开代理才能连。填上代理的地址：",
                 "action": "再试一次",
                 "proxyAction": "用代理再试"
             },
             "model": {
-                "title": "没有“{model}”这个模型",
+                "title": "没有“{{model}}”这个模型",
                 "body": "密钥和地址都对，换一个模型就行。",
                 "action": "从能用的里挑"
             },
             "busy": {
-                "title": "{name} 正忙",
+                "title": "{{name}} 正忙",
                 "body": "等一分钟再试。",
                 "action": "再试一次"
             },
             "local": {
-                "title": "没找到 {app}",
-                "body": "打开它再试。地址一般以 {port}/v1 结尾。",
+                "title": "没找到 {{app}}",
+                "body": "打开它再试。地址一般以 {{port}}/v1 结尾。",
                 "link": "去下载",
                 "action": "再试一次"
             },
@@ -729,14 +729,14 @@
             "raw": "他们的原话"
         },
         "model": {
-            "connected": "{name} 接上了",
+            "connected": "{{name}} 接上了",
             "main": "主力模型",
-            "reads": "一次能读约 {wan} 万字",
+            "reads": "一次能读约 {{wan}} 万字",
             "readsMillion": "一次能读约 100 万字",
             "free": "不花钱",
             "plan": "算在套餐里",
-            "cost": "读 10 万字约 {read}，写 1 万字约 {write}",
-            "all": "全部 {count} 个",
+            "cost": "读 10 万字约 {{read}}，写 1 万字约 {{write}}",
+            "all": "全部 {{count}} 个",
             "use": "开始用",
             "bindFailed": "没有设成主力，再点一次试试。",
             "search": "找一个模型",
@@ -745,9 +745,9 @@
         },
         "price": {
             "belowCent": "不到 1 分",
-            "fen": "{n} 分",
-            "mao": "{n} 毛",
-            "yuan": "{n} 元"
+            "fen": "{{n}} 分",
+            "mao": "{{n}} 毛",
+            "yuan": "{{n}} 元"
         }
     }
 }

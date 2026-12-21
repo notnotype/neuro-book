@@ -3,14 +3,14 @@ import {computed, nextTick, onMounted, ref, watch} from "vue";
 
 import {IconButton, OverlayScrollbar} from "@notnotype/nb-ui/components";
 
-import {guideOf} from "../../shared/contracts";
-import ProviderIcon from "../components/ProviderIcon.vue";
-import {useModelsText} from "../text";
+import {guideOf} from "../../../shared/contracts";
+import ProviderIcon from "../ProviderIcon.vue";
+import {useModelsText} from "../../text";
 import AllModelsList from "./AllModelsList.vue";
 import AllProviders from "./AllProviders.vue";
 import ModelQuestions from "./ModelQuestions.vue";
-import {LOCAL_APPS, LOCAL_TARGET, RELAY_TARGET} from "./panel-state";
-import type {ConnectPanelState} from "./panel-state";
+import {LOCAL_APPS, LOCAL_TARGET, RELAY_TARGET} from "../../connect/panel-state";
+import type {ConnectPanelState} from "../../connect/panel-state";
 import PickModel from "./PickModel.vue";
 import PickProvider from "./PickProvider.vue";
 import ProviderKeyForm from "./ProviderKeyForm.vue";

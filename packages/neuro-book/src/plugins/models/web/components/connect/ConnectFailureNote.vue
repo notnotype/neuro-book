@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import {computed} from "vue";
 
-import type {ConnectFailureCode} from "../../shared/contracts";
-import {useModelsText} from "../text";
+import type {ConnectFailureCode} from "../../../shared/contracts";
+import {useModelsText} from "../../text";
 
 /**
  * 接不上时的说明（同名 .md，connect.md 输出 10）：一句原因、一句怎么办、旁边一个去处，能展开看“他们的原话”。用户能补好或等好的

@@ -34,7 +34,7 @@ export const connectEntry = defineEntry({
         context.onStop(() => panel.dispose());
         let loaded: Promise<Component> | null = null;
         const service: ConnectPanelService = {
-            load: () => (loaded ??= import("./connect/ConnectPanel.vue").then((module) => boundPanel(module.default, panel))),
+            load: () => (loaded ??= import("./components/connect/ConnectPanel.vue").then((module) => boundPanel(module.default, panel))),
             reset: () => panel.reset(),
         };
         return {services: [provideService(connectPanelKey, service)]};

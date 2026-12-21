@@ -3,11 +3,11 @@ import {computed} from "vue";
 
 import type {Template} from "@notnotype/nb-models/contract";
 
-import {guideOf, modelCost} from "../../shared/contracts";
-import ProviderIcon from "../components/ProviderIcon.vue";
-import {useModelsText} from "../text";
-import {priceText} from "./format";
-import {COMMON_TARGETS, RECOMMENDED} from "./panel-state";
+import {guideOf, modelCost} from "../../../shared/contracts";
+import ProviderIcon from "../ProviderIcon.vue";
+import {useModelsText} from "../../text";
+import {priceText} from "../../connect/format";
+import {COMMON_TARGETS, RECOMMENDED} from "../../connect/panel-state";
 
 /** 选一家（同名 .md，connect.md 输出 1）：推荐的一家、常用的四家、“别的接法”。 */
 const props = defineProps<{

@@ -4,11 +4,11 @@ import {computed, ref, watch} from "vue";
 import type {ModelRow} from "@notnotype/nb-models/contract";
 import {Button, DropdownMenu} from "@notnotype/nb-ui/components";
 
-import {guideOf, modelCost} from "../../shared/contracts";
-import {useModelsText} from "../text";
-import {priceText, readsText} from "./format";
-import {LOCAL_TARGET} from "./panel-state";
-import type {ConnectPanelState} from "./panel-state";
+import {guideOf, modelCost} from "../../../shared/contracts";
+import {useModelsText} from "../../text";
+import {priceText, readsText} from "../../connect/format";
+import {LOCAL_TARGET} from "../../connect/panel-state";
+import type {ConnectPanelState} from "../../connect/panel-state";
 
 /**
  * 选模型（同名 .md，connect.md 输出 7）：只显示替用户选好的一个，点它出菜单换常用的几个或打开全部；“开始用”把它绑给主力。

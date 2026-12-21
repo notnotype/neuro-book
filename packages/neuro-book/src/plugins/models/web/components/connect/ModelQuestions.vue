@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import {computed} from "vue";
 
-import {modelCost} from "../../shared/contracts";
-import {useModelsText} from "../text";
-import {priceText} from "./format";
+import {modelCost} from "../../../shared/contracts";
+import {useModelsText} from "../../text";
+import {priceText} from "../../connect/format";
 
 /** “模型是什么？”（同名 .md，connect.md 输出 1）：三段问答；价钱的例子取推荐那家的单价，取不到时不举例。 */
 const props = defineProps<{recommendedPrice: readonly [number, number, number, number] | null}>();

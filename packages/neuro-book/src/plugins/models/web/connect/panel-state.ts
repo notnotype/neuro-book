@@ -13,12 +13,13 @@ import type {Ref} from "vue";
 import type {ProviderProxy} from "@notnotype/nb-models/config";
 import type {ModelRow, ModelsSnapshot, Template} from "@notnotype/nb-models/contract";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
-import type {RemoteUse} from "@notnotype/nb-runtime/remote";
+import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 
 import {createModelConnector, guideOf} from "../../shared/contracts";
 import type {ConnectFailureCode, ConnectRequest, modelsSettingsContract} from "../../shared/contracts";
 
-type Remote = RemoteUse<typeof modelsSettingsContract>;
+/** 只要求方法表（`RemoteClient`）：窗口的 `remote.use` 与 Lab 的内存替身都能给。 */
+type Remote = RemoteClient<typeof modelsSettingsContract>;
 
 export type ConnectPage = "pick" | "ask" | "all" | "key" | "pick-model" | "all-models";
 
