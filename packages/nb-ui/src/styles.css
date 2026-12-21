@@ -108,6 +108,51 @@
 }
 
 /*
+ * 隔一道缝的实线焦点（按钮、开关、单选、复选、分段、数字）：只画 outline，不改边框色、不叠光晕。
+ * 文字按钮与危险文字按钮没有底色，光晕的两层 box-shadow 在圆角处会被抗锯齿描出一道内圈浅灰线，outline 没有这个问题
+ * （w00066 t17 定稿）。outline 随 border-radius 画圆角（Chromium 94 起），所以胶囊、圆钮的环也是同形的。
+ * 常态先写一条透明的 outline，聚焦时只换颜色，环是淡入的：用它的组件在自己的 transition 列表里带上 `outline-color`
+ * （这里在 components 层，模板上的 `transition-[…]` 原子类会整条盖掉这里写的 transition）。强制配色模式下透明的
+ * outline 会被画成系统色，常态那条只在非强制配色时写。
+ * `.nb-ui-focus-ring-offset-within` 给焦点落在里面的元素上、环画在外框上的组合控件（数字输入的槽）。
+ */
+.nb-ui-focus-ring-offset,
+.nb-ui-focus-ring-offset-within {
+    outline-offset: var(--focus-outline-offset);
+}
+
+@media (forced-colors: none) {
+    .nb-ui-focus-ring-offset,
+    .nb-ui-focus-ring-offset-within {
+        outline: var(--focus-outline-width) solid transparent;
+        outline-offset: var(--focus-outline-offset);
+    }
+}
+
+.nb-ui-focus-ring-offset:focus-visible,
+.nb-ui-focus-ring-offset-within:has(:focus-visible) {
+    outline: var(--focus-outline-width) solid var(--focus-outline);
+    outline-offset: var(--focus-outline-offset);
+}
+
+/*
+ * 浅槽与槽里的纸（分段、数字输入）：能拨的东西是一道浅槽，选中的是放在槽里的一张纸，和编辑器标签的那张纸同一种材料。
+ * 槽是层级色阶里“凹”的那一档（往下压一点正文色），纸是面板色加抬起阴影；槽边是 1 描边加 2 内边距，纸的圆角从槽推出：
+ * max(2px, 槽圆角 − 3px)（防负值见设计语言“同心圆角”）。
+ */
+.nb-ui-trough {
+    border: var(--border-w) solid color-mix(in srgb, var(--border-color) 50%, transparent);
+    background-color: color-mix(in srgb, var(--text-main) 7%, transparent);
+    border-radius: var(--radius-control);
+}
+
+.nb-ui-trough-paper {
+    background-color: var(--bg-panel);
+    box-shadow: var(--elevation-raised), 0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 14%, transparent);
+    border-radius: max(2px, calc(var(--radius-control) - 2px - var(--border-w)));
+}
+
+/*
  * 表单控件状态基座（单一来源）。
  * 所有字段类控件（Input/NumberInput/Select/Textarea）
  * 的边框与聚焦辉光都从这里出，invalid 由组件根据 Field context 追加 .nb-ui-control-invalid。

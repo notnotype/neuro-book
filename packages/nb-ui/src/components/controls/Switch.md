@@ -8,14 +8,14 @@
 
 ## 布局
 
-开关是固定宽高的 inline-flex 圆角轨道，滑块沿水平方向移动。`sm`、`md`、`lg` 分别为 28×16px、36×20px、44×24px；滑块分别为 12px、16px、20px。给了 `label` 时，根是 `<label>`：文字与开关横排、竖直居中，间距 `--space-4`，文字缺省是主文字色，`labelTone: "secondary"` 时是次要色（`--text-secondary`，和旁边的小标签同一档，同 `Checkbox`），字号跟开关的尺寸：`sm` 是 `--text-xs`（放在紧凑的行里，与旁边的小标签同一档），`md`、`lg` 是 `--text-sm`；`labelPosition` 决定文字在开关前（`start`，例如“暗拍 ◯”放在一行的右端）还是后（`end`，缺省，同 `Checkbox`）。给了 `description` 时文字成两行：标题下紧跟一行说明，字号 `--text-xs`、颜色 `--text-muted`、与标题隔 2px（同 `Checkbox` 的 `description`，两处写法保持一致）；说明可以随父级宽度换行，开关在整块文字旁竖直居中；整行两端对齐（文字推左、开关推右）由调用方给根 `class`（例如 `w-full justify-between`）。没有 `label` 时只有开关本身。
+开关是固定宽高的纯圆胶囊外槽（`--radius-pill`），里面一颗纯圆的纸球沿水平方向滑动（w00066 t17 定稿）。`sm`、`md`、`lg` 分别为 32×18px、44×24px、52×28px；球离槽边 3px（1px 透明描边加 2px 内边距），球径分别为 12px、18px、22px，滑行距离是宽减去两侧 3px 再减球径。关着时槽是 16% 的正文色，开着时是 `--accent-main`；球取 `--control-knob`（缺省面板色，nbook 暗色里是接近正文色的暖纸色，免得陷进槽里）。给了 `label` 时，根是 `<label>`：文字与开关横排、竖直居中，间距 `--space-4`，文字缺省是主文字色，`labelTone: "secondary"` 时是次要色（`--text-secondary`，和旁边的小标签同一档，同 `Checkbox`），字号跟开关的尺寸：`sm` 是 `--text-xs`（放在紧凑的行里，与旁边的小标签同一档），`md`、`lg` 是 `--text-sm`；`labelPosition` 决定文字在开关前（`start`，例如“暗拍 ◯”放在一行的右端）还是后（`end`，缺省，同 `Checkbox`）。给了 `description` 时文字成两行：标题下紧跟一行说明，字号 `--text-xs`、颜色 `--text-muted`、与标题隔 2px（同 `Checkbox` 的 `description`，两处写法保持一致）；说明可以随父级宽度换行，开关在整块文字旁竖直居中；整行两端对齐（文字推左、开关推右）由调用方给根 `class`（例如 `w-full justify-between`）。没有 `label` 时只有开关本身。
 
 在 `390×844` 窄屏中尺寸保持不变；需要与文字组合时由父级控制间距和换行，开关自身不提供滚动或折行。
 
 ## 交互
 
 - 点击开关在开启/关闭之间切换；受控模式下通过 `update:modelValue` 请求父组件回写，非受控模式下由上游原语暂存变化。
-- 键盘激活行为、焦点移动与 `role="switch"` 的语义由 Reka Switch 原语负责；组件提供可见焦点环。
+- 键盘激活行为、焦点移动与 `role="switch"` 的语义由 Reka Switch 原语负责；焦点是隔一道缝的实线外环（`.nb-ui-focus-ring-offset`，宽 `--focus-outline-width`、缝 `--focus-outline-offset`），不改描边色。
 - `disabled` 为真时不可点击或键盘激活，轨道降低透明度。
 - `name` 传给原语用于表单关联；`ariaLabel` 为开关提供可访问名称，没有缺省值：缺省的名称会盖过字段标签。放在 `Field` 里时，开关的 id 取字段上下文的 `inputId`，名字经 `<label for>` 来自字段标签，`aria-describedby` 与出错时的 `aria-invalid` 也来自上下文；不在 `Field` 里时由调用方给 `ariaLabel`，或给 `label`：点文字也切换，开关经 `aria-labelledby` 以这段文字为名字（`ariaLabel` 给了时以它为准）；给了 `description` 时说明经 `aria-describedby` 并入开关的描述，排在 `Field` 上下文的描述之后；没有 `label` 时调用方自己传的 `aria-describedby` 排在最前，不被盖掉。组件挂载或卸载时不主动转移焦点。禁用时文字一起降透明度、指针是禁止；只读时文字不画成可点。
 
@@ -63,7 +63,7 @@ type SwitchSlots = {};
 
 ## 状态
 
-- 默认：按当前布尔值显示关闭或开启轨道，滑块在对应位置。
+- 默认：按当前布尔值显示关闭或开启轨道，滑块在对应位置。切换时球的位移走 `--motion-move` 与 `--ease-layout`，槽色走 `--motion-base`；焦点环的颜色淡入走 `--motion-base`。
 - 禁用：不可交互并降低透明度；不会发出新的值事件。
 - **只读**（`readonly`）：可以聚焦（Tab 与点击），写 `aria-readonly`；点击、空格与 Enter 都不切换，不发出 `update:modelValue`；光标不变成手形。
 - **出错**（`invalid` 或 Field 的出错）：写 `aria-invalid`，轨道借那 1px 边框描红，尺寸不变。

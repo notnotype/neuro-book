@@ -94,7 +94,7 @@ function variantClass(): string {
     }
     if (props.variant === "primary") {
         // 同 Button 的主按钮：窄处只剩图标的主操作（例如只有加号的“新建”）用它。
-        return "bg-[var(--accent-main)] text-[var(--text-inverse)] shadow-[0_1px_2px_color-mix(in_srgb,var(--accent-main)_25%,transparent)] hover:bg-[color-mix(in_srgb,var(--accent-main)_86%,var(--text-main))] hover:shadow-[0_2.5px_8px_color-mix(in_srgb,var(--accent-main)_40%,transparent)] active:shadow-[0_1px_2px_color-mix(in_srgb,var(--accent-main)_20%,transparent)]";
+        return "bg-[var(--accent-main)] text-[var(--text-inverse)] shadow-[var(--button-primary-shadow)] hover:bg-[color-mix(in_srgb,var(--accent-main)_86%,var(--text-main))] hover:shadow-[var(--button-primary-shadow-hover)] active:shadow-[var(--button-primary-shadow-active)]";
     }
     if (props.variant === "danger") {
         return "text-[var(--text-muted)] hover:bg-[color-mix(in_srgb,var(--status-danger)_16%,transparent)] hover:text-[var(--status-danger)] active:bg-[color-mix(in_srgb,var(--status-danger)_24%,transparent)] disabled:hover:bg-transparent";
@@ -110,7 +110,7 @@ function variantClass(): string {
 
 function iconButtonClass(extraClass: unknown): string {
     return cn(
-        "inline-flex shrink-0 items-center justify-center border-[length:var(--border-w)] border-transparent box-border no-underline transition-[background-color,color,transform,box-shadow] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] not-disabled:active:scale-[0.93] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:transform-none aria-disabled:pointer-events-none aria-disabled:opacity-40 cursor-pointer",
+        "inline-flex shrink-0 items-center justify-center border-[length:var(--border-w)] border-transparent box-border no-underline transition-[background-color,color,transform,box-shadow,outline-color] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] not-disabled:active:scale-[0.93] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:transform-none aria-disabled:pointer-events-none aria-disabled:opacity-40 cursor-pointer",
         focusRingClass(props.focusRing),
         sizeClass(),
         variantClass(),

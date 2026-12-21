@@ -4,11 +4,11 @@
 
 # NumberInput
 
-`NumberInput` 是以字符串保存数字编辑过程的单行数字控件。它用 `text` input 加 `inputmode="decimal"` 保留空字符串、负号和小数点等中间态，同时提供不进入 Tab 顺序的上下步进按钮、边界钳制、方向键步进和 Enter 提交；它与只提供原生数字属性的 `Input type="number"` 不同。
+`NumberInput` 是以字符串保存数字编辑过程的单行数字控件。它用 `text` input 加 `inputmode="decimal"` 保留空字符串、负号和小数点等中间态，同时提供不进入 Tab 顺序的减、加两颗步进按钮、边界钳制、方向键步进和 Enter 提交；它与只提供原生数字属性的 `Input type="number"` 不同。
 
 ## 布局
 
-根节点是全宽、可收缩的控制容器：左侧为可伸缩的等宽字体输入区，右侧为上下排列的两个微型步进按钮，中间以竖线分隔。按钮固定在容器右侧，不参与正常 Tab 顺序；输入区可在 `390×844` 下收缩，长值不会把步进器推出控件。
+根节点是全宽、可收缩的一道浅槽（`.nb-ui-trough`，与 `SegmentedControl` 同一种槽，w00066 t17 定稿）：左边是减、右边是加，中间是槽里的一张纸（`.nb-ui-trough-paper`），数字居中、等宽数字、中等字重。纸与两颗按钮都比槽矮 2×(描边 + 2px)，圆角从槽推出 `max(2px, --radius-control − 2px − --border-w)`；按钮是正方形，不参与正常 Tab 顺序。输入区可在 `390×844` 下收缩，长值不会把按钮推出控件。
 
 `size="sm"` 使用紧凑高度与字号；`size="md"`（缺省）使用标准高度。`title` 作用于根控制容器，不是原生 input 的独立 prop。
 
@@ -80,10 +80,10 @@ type NumberInputSlots = {
 
 - **默认/空值**：输入区为空，步进仍可按 `step` 与 min/max 计算下一值。
 - **受控**：父组件通过 `modelValue` 决定显示值；输入和步进结果必须由父组件回写才能持续显示。
-- **聚焦**：容器边框转 `--focus-outline`，外加 `--focus-ring` 光晕；悬停不改边框。禁用时不画这圈高亮。
+- **聚焦**：输入框聚焦时整道槽外画隔一道缝的实线外环（`.nb-ui-focus-ring-offset-within`），颜色淡入走 `--motion-fast`；悬停不改边框。步进按钮悬停铺 10% 正文色、按下缩到 0.93，走 `--motion-fast`。
 - **禁用**：输入与两个步进按钮均 disabled，容器降低不透明度。
 - **只读**：输入保留值但不允许修改，两个步进按钮禁用；外观与可编辑时相同，不像停用那样变淡（与 `Input` 等其它控件的只读一致）；Enter 提交行为见「交互」。
-- **错误**：Field 的 invalid 上下文使容器使用错误样式，并给 input 设置 `aria-invalid`。
+- **错误**：Field 的 invalid 上下文使槽的描边换成 `--status-danger`，并给 input 设置 `aria-invalid`。
 - **加载中、空数据**：没有专用状态；宿主通过 disabled、placeholder 或外部文案表达。
 
 ## 不支持

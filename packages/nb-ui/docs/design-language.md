@@ -290,7 +290,7 @@ Ant Design / Arco / TDesign 三家的排版规范页也都取不到正文。别�
 | `--control-h-sm`、`-md`、`-lg` | 控件高度三档 | 缺省在 `src/tokens.css`，主题覆盖 |
 | `--menu-item-h`、`--menu-item-font`、`--menu-pad` | 弹出列表一行的高度、字号与外框内边距 | 同上 |
 | `--radius-control` | 输入类控件的圆角 | 同上 |
-| `--radius-button-sm`、`--radius-button-md`、`--radius-button-lg` | `Button`、`IconButton` 按尺寸的圆角（缺省 6、8、10，nbook 三档都是 6；aurora、editorial、macos 不设，沿用缺省，不是各自 `--radius-control` 的函数） | 同上 |
+| `--radius-button-sm`、`--radius-button-md`、`--radius-button-lg` | `Button`、`IconButton` 按尺寸的圆角（缺省 6、8、10，nbook 是 10、12、12；aurora、editorial、macos 不设，沿用缺省，不是各自 `--radius-control` 的函数） | 同上 |
 | `--radius-inline` | 比控件更小的一档：行内文字链接的焦点环收角、命中词标亮、行内小标记（缺省 3，各主题不覆盖） | 同上 |
 | `--radius-tag` | 成块的标签（`Chip`、`TagInput` 的项）：控件圆角减 1px，不低于 `--radius-inline`（nbook 5、editorial 3、aurora 7、macos 9） | 同上 |
 | `--radius-panel` | 面板与默认浮层的外圈圆角 | 同上 |
@@ -303,7 +303,11 @@ Ant Design / Arco / TDesign 三家的排版规范页也都取不到正文。别�
 与输入框并排时等高，圆角按尺寸取 `--radius-button-*`，不是胶囊；`touch` 档（`Button`、`IconButton`）是定值 44px，取 `--radius-button-lg`：44px 是手指的约束，不是密度偏好，不随主题变。`IconButton` 的 `2xs`、`xs`、`lg` 是定值，
 它多放在定宽的竖条与定高的工具条里。这几个静态类在 `src/styles.css` 登记，不依赖 Tailwind 对 arbitrary value 的扫描。
 
-nbook 的窗口圆角取值有出处（macOS 26 窗口圆角的实测，见调研文档）；Apple 自己没公布这个数。面板、气泡与输入框是 10，开发者 2026-11-05 定。
+nbook 的窗口圆角取值有出处（macOS 26 窗口圆角的实测，见调研文档）；Apple 自己没公布这个数。
+nbook 的圆角一层套一层往里减（w00066 t15、t17 定稿，开发者 2026-12-21 定，取代 2026-11-05 的“面板、气泡与输入框都是 10”）：
+窗口与对话框 24，卡片、左栏与面板 16，弹出菜单 14（里面一项 9、高 30），控件与按钮 12（高 34），小按钮 10（高 28），
+分段与数字是 12 的浅槽里放 9 的纸（高 34、纸高 28），开关是纯圆胶囊；工作台的岛与 nb-layout 的卡片不跟着变，仍是 12。
+卡片和窗口跟着控件加大，是为了不让控件和卡片一样圆：同一屏里外层总比里层圆。
 `macos` 主题的面板圆角保持更早的目测近似，那是用户已经认可的观感。
 
 ### 同心圆角
@@ -413,7 +417,7 @@ CSS 侧从 Chrome 139 起有 `corner-shape`，技术上做得出来。本库试�
 4. **按钮平分整行还是右对齐，看框窄不窄**，不看它是不是对话框。窄框（决定）平分，
    宽框（表单）右对齐——宽框里平分会得到两根夸张的长条，而且按钮离它要确认的字段太远。
 
-按钮：`Button` 取 `--control-h-*`，圆角取 `--radius-button-*`（缺省 6 / 8 / 10px，nbook 三档都是 6px），不是胶囊。Apple UI Kit 里按钮是整颗胶囊，
+按钮：`Button` 取 `--control-h-*`，圆角取 `--radius-button-*`（缺省 6 / 8 / 10px，nbook 是 10 / 12 / 12px），不是胶囊。Apple UI Kit 里按钮是整颗胶囊，
 高度刻度的读数见调研文档；这与本库现状不同，现状以 `Button.vue` 为准。
 
 ---
@@ -526,7 +530,7 @@ Noto Sans CJK SC 覆盖 Linux 与装了 Noto 的环境。
 依据 WCAG 2.2 的 1.4.3 与 1.4.11（AA），四种内置组合（nbook、macos × 亮、暗）都要满足：
 
 1. **文字 4.5:1。** `--text-main`、`--text-secondary`、`--text-muted`、强调色与状态色的文字，对它们实际落的底（`--bg-main`、`--bg-panel`、`--bg-sidebar`、`--bg-hover`，强调与状态色叠在面板上的淡底）都不低于 4.5:1；18.66px 粗体或 24px 以上的大字 3:1。次要文字没有豁免，WCAG 只豁免装饰与停用控件里的字。
-2. **控件的状态与焦点 3:1。** 选中态、焦点指示对相邻色不低于 3:1；停用的控件不要求。焦点环的实色那一圈（`--focus-ring` 最内圈）取 `--focus-outline`、2px，没有边框的控件（ghost 按钮、行）靠它也够 3:1。
+2. **控件的状态与焦点 3:1。** 选中态、焦点指示对相邻色不低于 3:1；停用的控件不要求。焦点环的实色那一圈（`--focus-ring` 最内圈，或按钮类控件隔一道缝的 outline）取 `--focus-outline`、2px，没有边框的控件（ghost 按钮、行）靠它也够 3:1。
 3. **已知偏离：输入框的边框。** 靠完整边框辨认的输入框，WCAG 要求边框对底色 3:1；nbook、macos 的轻边框约 1.4:1，这是向 macOS 低对比边框看齐的观感取舍，开发者 2026-11-23 定不改。
 
 用例在应用的 `packages/neuro-book/src/ui/theme/builtin-colorways-contrast.dom.test.ts`，与主题编辑器的对比度检查用同一段计算（[`theme/editor.md`](../../../docs/specs/theme/editor.md) 输出 14），改配色表时会被挡下。
@@ -1121,6 +1125,11 @@ Apple 的做法里**面上没有渐变**：Materials 那页从头到尾没提过
 现象：因果网图原型的画布整层用 `transform: translate() scale()` 平移缩放、常年挂着 `will-change: transform`。开发者说卡片不清晰，鼠标移到卡上会清楚一瞬间，然后慢慢又糊；打开时那一层的位移是 `translate(-12491px, -1022.5px)`（w00039 t54 第 24 轮）。
 根因：挂着 `will-change: transform` 的层，Chrome 只在开始时按当时的缩放与子像素位置栅格化一次，之后位移差了半像素、缩放变了都拿这张旧图挪过去合成，不重画，字就糊。悬停时卡片的过渡让它临时单独成层、按当前位置重画，所以清楚一下；过渡结束并回大层，又糊了。
 判据：平移缩放的画布层只在视野正在动（拖动、滚轮、视野动画）时挂 `will-change`，停下一百多毫秒就摘掉，让浏览器按当前缩放重画；位移按设备像素取整（`Math.round(v * devicePixelRatio) / devicePixelRatio`）。验收：缩放、平移停下以后读那一层的计算样式 `will-change` 应为 `auto`、位移是设备像素的整数倍；在 1.5 倍屏下截一张卡的局部，和改前并排看字的边缘。
+
+**97. 透明底的按钮聚焦时，光晕里面多出一道浅灰的内圈线**
+现象：文字按钮、危险文字按钮聚焦后，焦点环里面贴着按钮边多一道发灰的细线，像双层框（w00066 t17 评审图 2）。
+根因：旧的焦点环同时改 1px 边框色（`--focus-outline`）并叠两层 `box-shadow` 扩散环；没有底色的按钮四周只有这几层，Chromium 画圆角时抗锯齿把深色的那层往里溢出约半个像素，与边框之间留出一道没盖住的缝。有底色的按钮把这道缝盖住了，所以只在透明底的按钮上看得到。
+判据：按钮、开关、单选、复选、分段与数字的焦点只画 outline（`.nb-ui-focus-ring-offset`：宽 `--focus-outline-width`、隔 `--focus-outline-offset` 的缝），不改边框色、不叠 box-shadow；outline 跟着 `border-radius` 画圆角。验收在 Lab 里 Tab 到透明底的按钮，放大截图看环里面没有第二道线，并读计算样式：四边 `border-width` 为 0 或边框透明、`box-shadow` 里没有焦点那几层。
 
 ### B. DOM / 组件
 

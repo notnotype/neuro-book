@@ -36,7 +36,7 @@ const isButton = computed(() => props.as === "button");
     <ElementRoot
         :as="props.as"
         :type="isButton ? 'button' : undefined"
-        class="rounded-[var(--radius-inline)] outline-none"
+        class="rounded-[var(--radius-inline)]"
         :class="[
             focusRingClass(props.focusRing),
             props.tone === 'accent' ? 'text-[var(--accent-text)]' : 'text-inherit',

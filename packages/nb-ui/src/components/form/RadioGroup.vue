@@ -121,23 +121,21 @@ function handleUpdate(value: unknown): void {
                 <RadioGroupItem
                     :value="option.value"
                     :disabled="option.disabled"
-                    class="nb-ui-focus-ring relative flex shrink-0 items-center justify-center rounded-full border border-[color-mix(in_srgb,var(--text-main)_20%,transparent)] bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)] transition-[background-color,border-color,transform,box-shadow] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] disabled:cursor-not-allowed disabled:active:transform-none focus-visible:border-[var(--focus-outline)] data-[state=checked]:border-[var(--accent-main)] data-[state=checked]:focus-visible:border-[var(--focus-outline)] data-[state=checked]:bg-[var(--accent-main)]"
+                    class="nb-ui-focus-ring-offset relative flex shrink-0 items-center justify-center rounded-full border-[1.5px] border-[color-mix(in_srgb,var(--text-main)_26%,transparent)] bg-[var(--bg-panel)] transition-[background-color,border-color,transform,outline-color] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] disabled:cursor-not-allowed disabled:active:transform-none data-[state=checked]:border-[var(--accent-main)] data-[state=checked]:bg-[var(--accent-main)]"
                     :class="[
-                        tile ? 'h-[18px] w-[18px] mt-[calc((1lh-18px)/2)]' : props.size === 'sm' ? 'h-4 w-4 mt-[calc((1lh-16px)/2)]' : 'h-5 w-5 mt-[calc((1lh-20px)/2)]',
+                        props.size === 'sm' && !tile ? 'h-4 w-4 mt-[calc((1lh-16px)/2)]' : 'h-[18px] w-[18px] mt-[calc((1lh-18px)/2)]',
                         // 选项框出错时只写 aria-invalid，不描红圆钮：由调用方把题干标成出错（w00053 t04 决定 8）。
                         isInvalid && !tile ? '!border-[color:var(--status-danger)]' : '',
                         // 只读不画成可点：悬停不描边、按下不缩。
                         props.readonly ? '' : 'hover:border-[var(--accent-main)] group-not-disabled:active:scale-[0.92]',
                     ]"
                 >
+                    <!-- 实心的强调色圆加正中一颗纸色小圆点（w00066 t17 定稿，不画双层靶心）。点常驻，靠缩放出现与消失，可折返。 -->
                     <RadioGroupIndicator
-                        class="flex items-center justify-center transition-transform motion-reduce:transition-none [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"
-                    >
-                        <span
-                            class="block rounded-full bg-[var(--text-inverse)] shadow-sm"
-                            :class="props.size === 'sm' ? 'h-1.5 w-1.5' : 'h-2 w-2'"
-                        />
-                    </RadioGroupIndicator>
+                        force-mount
+                        class="block rounded-full bg-[var(--control-knob)] scale-0 data-[state=checked]:scale-100 transition-transform motion-reduce:transition-none [transition-duration:var(--motion-base)] [transition-timing-function:var(--ease-layout)]"
+                        :class="props.size === 'sm' && !tile ? 'h-[5px] w-[5px]' : 'h-1.5 w-1.5'"
+                    />
                 </RadioGroupItem>
 
                 <div class="min-w-0 flex-1">

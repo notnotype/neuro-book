@@ -69,7 +69,6 @@ describe("nb-ui components", () => {
     it("uses the theme-controlled md height and padding classes for single-line controls", () => {
         const wrappers = [
             mount(Input, {props: {modelValue: "abc"}}),
-            mount(NumberInput, {props: {modelValue: "3"}}),
             mount(Select, {props: {modelValue: "md", options: [{label: "Markdown", value: "md"}]}}),
         ];
 
@@ -79,6 +78,12 @@ describe("nb-ui components", () => {
             expect(control.classes()).toContain("nb-ui-control-px");
             wrapper.unmount();
         }
+
+        // 数字输入是一道浅槽：高度同样取主题的控件高度档，左右是减与加、中间是槽里的纸，不另加水平内边距。
+        const number = mount(NumberInput, {props: {modelValue: "3"}});
+        expect(number.classes()).toEqual(expect.arrayContaining(["nb-ui-trough", "nb-ui-control-h-md"]));
+        expect(number.findAll("button").map((button) => button.attributes("aria-label"))).toEqual(["减少", "增加"]);
+        expect(number.get("input").classes()).toContain("nb-ui-trough-paper");
     });
 
     it("renders the required mark; an error keeps the layout: the description stays and the reason is only for assistive tech", () => {
@@ -164,7 +169,7 @@ describe("nb-ui components", () => {
         const inset = mount(IconButton, {props: {title: "刷新", size: "xs", focusRing: "inset"}}).get("button");
         const button = mount(Button, {props: {focusRing: "inset"}, slots: {default: "未保存 2 个"}});
 
-        expect(outer.classes()).toContain("nb-ui-focus-ring");
+        expect(outer.classes()).toContain("nb-ui-focus-ring-offset");
         expect(outer.classes()).not.toContain("nb-ui-focus-ring-inset");
         expect(inset.classes()).toEqual(expect.arrayContaining(["nb-ui-focus-ring-inset", "h-[24px]", "w-[24px]"]));
         expect(inset.classes()).not.toContain("nb-ui-focus-ring");

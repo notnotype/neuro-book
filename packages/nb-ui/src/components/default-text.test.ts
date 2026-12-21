@@ -73,7 +73,7 @@ const CASES: readonly Case[] = [
     {name: "Drawer 关闭按钮", component: Drawer, props: {open: true, title: "设定详情"}, read: attr("[role=dialog] button[aria-label]", "aria-label"), zh: "关闭", en: "Close", override: {props: {closeLabel: "收起"}, expected: "收起"}},
     {name: "Drawer 无标题时的读屏名", component: Drawer, props: {open: true}, read: text("[role=dialog] h2"), zh: "面板", en: "Panel"},
     {name: "Input 清空按钮", component: Input, props: {modelValue: "x", clearable: true}, read: attr("button[aria-label]", "aria-label"), zh: "清空输入", en: "Clear input", override: {props: {clearLabel: "清掉"}, expected: "清掉"}},
-    {name: "NumberInput 增加按钮", component: NumberInput, props: {modelValue: "1"}, read: attr("button[aria-label]", "aria-label"), zh: "增加", en: "Increase", override: {props: {incrementLabel: "加一"}, expected: "加一"}},
+    {name: "NumberInput 增加按钮", component: NumberInput, props: {modelValue: "1"}, read: attr("button[aria-label]:last-of-type", "aria-label"), zh: "增加", en: "Increase", override: {props: {incrementLabel: "加一"}, expected: "加一"}},
     {name: "Slider 滑块名", component: Slider, props: {modelValue: [10, 20]}, read: attr("[role=slider]", "aria-label"), zh: "滑块 1", en: "Slider 1", override: {props: {ariaLabel: "音量"}, expected: "音量"}},
     {name: "InfoTip 读屏名", component: InfoTip, props: {text: "说明文字"}, read: attr("button", "aria-label"), zh: "说明", en: "Info", override: {props: {label: "主题色说明"}, expected: "主题色说明"}},
     {name: "Notification 详情按钮", component: Notification, props: {hasDetail: true, message: "m"}, read: text("[data-notification-detail]"), zh: "详情", en: "Details", override: {props: {detailLabel: "查看原文"}, expected: "查看原文"}},

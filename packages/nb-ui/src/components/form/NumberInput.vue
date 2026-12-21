@@ -53,7 +53,19 @@ const text = useUiText();
 const incrementText = computed(() => props.incrementLabel ?? text("numberInput.increase"));
 const decrementText = computed(() => props.decrementLabel ?? text("numberInput.decrease"));
 const isInvalid = computed(() => props.invalid || field?.invalid.value === true);
-const controlSizeClass = computed(() => props.size === "sm" ? "nb-ui-control-h-sm px-[calc(var(--control-px)*0.75)] text-[length:var(--text-xs)]" : "nb-ui-control-h-md nb-ui-control-px text-[length:var(--text-sm)]");
+/*
+ * 左右是减与加，中间是槽里那张纸上的数字（w00066 t17 定稿，原来是右边上下两个小箭头）：仍能直接打字、用上下键。
+ * 槽高取控件高度档，纸与两颗按钮都比槽矮 2×(描边 + 2px 内边距)，圆角从槽推出（同 SegmentedControl）。
+ */
+const controlSizeClass = computed(() => props.size === "sm" ? "nb-ui-control-h-sm text-[length:var(--text-xs)]" : "nb-ui-control-h-md text-[length:var(--text-sm)]");
+const innerSizeClass = computed(() => props.size === "sm"
+    ? "h-[calc(var(--control-h-sm)-4px-var(--border-w)*2)]"
+    : "h-[calc(var(--control-h-md)-4px-var(--border-w)*2)]");
+const stepButtonSizeClass = computed(() => props.size === "sm"
+    ? "w-[calc(var(--control-h-sm)-4px-var(--border-w)*2)]"
+    : "w-[calc(var(--control-h-md)-4px-var(--border-w)*2)]");
+const innerRadius = "rounded-[max(2px,calc(var(--radius-control)-2px-var(--border-w)))]";
+const stepButtonClass = "flex shrink-0 items-center justify-center text-[var(--text-secondary)] hover:bg-[color-mix(in_srgb,var(--text-main)_10%,transparent)] hover:text-[var(--text-main)] not-disabled:active:scale-[0.93] not-disabled:active:bg-[color-mix(in_srgb,var(--text-main)_16%,transparent)] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent disabled:active:transform-none cursor-pointer transition-[background-color,color,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]";
 const stepAmount = computed(() => {
     const parsed = Number.parseFloat(props.step || "1");
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
@@ -128,11 +140,22 @@ function decimalPlaces(value: string): number {
 
 <template>
     <div
-        class="nb-ui-control flex w-full min-w-0 items-center rounded-[var(--radius-control)] border bg-[var(--control-surface)] text-[var(--text-main)] focus-within:outline-none"
-        :class="[controlSizeClass, isInvalid ? 'nb-ui-control-invalid' : '', props.disabled ? 'cursor-default opacity-60' : props.readonly ? 'cursor-default' : '']"
+        class="nb-ui-trough nb-ui-focus-ring-offset-within flex w-full min-w-0 items-center gap-[2px] p-[2px] text-[var(--text-main)] transition-[outline-color,border-color,opacity] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"
+        :class="[controlSizeClass, isInvalid ? '!border-[color:var(--status-danger)]' : '', props.disabled ? 'cursor-default opacity-50' : props.readonly ? 'cursor-default' : '']"
         :title="props.title"
     >
-        <!-- 用自定义步进按钮替代浏览器原生 spinner：原生 spinner 的样式任何 CSS 都够不着 -->
+        <!-- 步进按钮不进 Tab 顺序：键盘用上下键步进，两颗按钮是给指针的。原生 spinner 的样式任何 CSS 都够不着，所以自己画。 -->
+        <button
+            type="button"
+            :aria-label="decrementText"
+            :title="decrementText"
+            tabindex="-1"
+            :class="[stepButtonClass, innerSizeClass, stepButtonSizeClass, innerRadius]"
+            :disabled="props.disabled || props.readonly"
+            @click="stepValueBy('down')"
+        >
+            <span class="i-lucide-minus h-3.5 w-3.5" aria-hidden="true"></span>
+        </button>
         <input
             :value="props.modelValue"
             :id="props.id || field?.inputId.value || undefined"
@@ -146,34 +169,21 @@ function decimalPlaces(value: string): number {
             :autofocus="props.autofocus"
             :aria-describedby="field?.ariaDescribedby.value"
             :aria-invalid="isInvalid || undefined"
-            class="min-w-0 flex-1 bg-transparent font-mono text-[inherit] text-[var(--text-main)] outline-none placeholder:text-[var(--text-muted)]"
+            class="nb-ui-trough-paper min-w-0 flex-1 px-1 text-center tabular-nums [font-weight:var(--weight-medium)] text-[inherit] text-[var(--text-main)] outline-none placeholder:text-[var(--text-muted)] placeholder:[font-weight:normal]"
+            :class="[innerSizeClass, innerRadius]"
             @input="updateValue(($event.target as HTMLInputElement).value)"
             @keydown="handleKeydown"
         >
-        <!-- macOS 经典微型双联微调器 -->
-        <div class="flex flex-col items-center justify-center border-l border-[color-mix(in_srgb,var(--text-main)_12%,transparent)] pl-1 -mr-1 shrink-0 select-none">
-            <button
-                type="button"
-                :aria-label="incrementText"
-                :title="incrementText"
-                tabindex="-1"
-                class="flex h-3.5 w-5 items-center justify-center rounded-[3px] text-[var(--text-muted)] hover:bg-[color-mix(in_srgb,var(--text-main)_12%,transparent)] hover:text-[var(--text-main)] not-disabled:active:scale-95 not-disabled:active:bg-[color-mix(in_srgb,var(--text-main)_20%,transparent)] disabled:cursor-not-allowed disabled:opacity-30 disabled:active:transform-none cursor-pointer transition-[background-color,color,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"
-                :disabled="props.disabled || props.readonly"
-                @click="stepValueBy('up')"
-            >
-                <span class="i-lucide-chevron-up h-3 w-3" aria-hidden="true"></span>
-            </button>
-            <button
-                type="button"
-                :aria-label="decrementText"
-                :title="decrementText"
-                tabindex="-1"
-                class="flex h-3.5 w-5 items-center justify-center rounded-[3px] text-[var(--text-muted)] hover:bg-[color-mix(in_srgb,var(--text-main)_12%,transparent)] hover:text-[var(--text-main)] not-disabled:active:scale-95 not-disabled:active:bg-[color-mix(in_srgb,var(--text-main)_20%,transparent)] disabled:cursor-not-allowed disabled:opacity-30 disabled:active:transform-none cursor-pointer transition-[background-color,color,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"
-                :disabled="props.disabled || props.readonly"
-                @click="stepValueBy('down')"
-            >
-                <span class="i-lucide-chevron-down h-3 w-3" aria-hidden="true"></span>
-            </button>
-        </div>
+        <button
+            type="button"
+            :aria-label="incrementText"
+            :title="incrementText"
+            tabindex="-1"
+            :class="[stepButtonClass, innerSizeClass, stepButtonSizeClass, innerRadius]"
+            :disabled="props.disabled || props.readonly"
+            @click="stepValueBy('up')"
+        >
+            <span class="i-lucide-plus h-3.5 w-3.5" aria-hidden="true"></span>
+        </button>
     </div>
 </template>

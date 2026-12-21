@@ -11,12 +11,15 @@ import type {ControlSize} from "../shared-types";
 defineOptions({inheritAttrs: false});
 
 /**
- * 分段选择器（SegmentedControl · 经典 macOS 系统蓝平滑滑动体系）。
+ * 分段选择器：一道浅槽，选中的是放在槽里的一张纸（w00066 t17 定稿，原来是实心强调色的滑块）。
  *
  * 视觉与动效规范：
- * 1. 底座：圆角消费 var(--radius-control)，10% 柔灰实底 + 1px 细微反光外框；
- * 2. 指示块：纯正 Apple 蓝（var(--accent-main)）+ 纯白反色文字 + 舒缓物理滑动动画（消费 var(--motion-move) 与 var(--ease-layout)）；
- * 3. 分隔线：未选中项之间配备 1px 细微竖向分隔线，在选中项相邻两侧智能平滑消隐；
+ * 1. 底座：`.nb-ui-trough`（styles.css），圆角 var(--radius-control)，槽边是 1 描边加 2 内边距；
+ * 2. 指示块：`.nb-ui-trough-paper` 的纸，字用正文色，按 var(--motion-move) 与 var(--ease-layout) 滑到选中段；
+ *    纸的圆角从槽推出 max(2px, 槽圆角 − 2px − 描边)，四角与槽同心；
+ * 3. 分隔线：未选中项之间有 1px 竖线，在选中项两侧淡出；
+ * 9. 焦点：环画在整道槽外（隔一道缝的实线，`.nb-ui-focus-ring-offset-within`）；方向键即选中，焦点所在就是那张纸。
+ *    只读时方向键只移焦点、纸不动，焦点所在的段另画一圈内嵌焦点线。
  * 4. 无障碍与键盘：支持标准 WAI-ARIA RadioGroup 模式与 ArrowLeft/ArrowRight/Home/End 键盘巡检。
  * 5. 在表单里（三项以内、没有说明的单选）照表单控件的统一合同：名字来自 `Field` 的组形态，停用、只读、出错同其它控件
  *    （docs/specs/ui/forms.md 输出 26–28）。
@@ -29,7 +32,7 @@ defineOptions({inheritAttrs: false});
  */
 
 export type SegmentedControlValue = string | number | boolean | null;
-export type SegmentedControlSize = Extract<ControlSize, "xs" | "sm" | "touch">;
+export type SegmentedControlSize = Extract<ControlSize, "xs" | "sm" | "md" | "touch">;
 /** `pill`：极简胶囊/顶导场景切换条（浅托盘 + 浮起胶囊指示块 + 正文字色，不被锁死成高饱和实蓝框）。 */
 export type SegmentedControlVariant = "solid" | "raised" | "keys" | "pill";
 
@@ -58,7 +61,7 @@ const props = withDefaults(defineProps<{
     invalid?: boolean;
     /** 必填：写 `aria-required`；与 `Field` 上下文的必填取或。 */
     required?: boolean;
-    /** 外观：`solid` 是蓝色实底的滑块；`raised` 见组件头第 6 条；`keys` 见第 8 条；`pill` 为极简胶囊切换条。 */
+    /** 外观：`solid` 是浅槽里的纸；`raised` 见组件头第 6 条；`keys` 见第 8 条；`pill` 为极简胶囊切换条。 */
     variant?: SegmentedControlVariant;
     /** 当前值是跟随来的、不是明确选的：只画细框（组件头第 7 条）。 */
     inherited?: boolean;
@@ -175,22 +178,26 @@ const segmentLayoutClass = computed(() => {
     return [props.fullWidth ? "grid w-full" : "inline-grid", "grid-flow-col auto-cols-[minmax(0,1fr)]"];
 });
 
-/** 滑块：solid 是蓝色实底；raised / pill 是浮起的面板色；跟随来的（inherited）退成强调色细框；可经 `indicatorClass` 覆写。 */
+/** 滑块：solid 是槽里的纸；raised / pill 是浮起的面板色；跟随来的（inherited）退成强调色细框；可经 `indicatorClass` 覆写。 */
 const resolvedIndicatorClass = computed(() => {
     const base = "absolute top-[2px] bottom-[2px] left-[2px] pointer-events-none transition-[transform,width,background-color,color,box-shadow] [transition-duration:var(--motion-move)] [transition-timing-function:var(--ease-layout)] will-change-transform";
-    const radius = pill.value ? "rounded-[var(--radius-pill)]" : "rounded-[max(2px,calc(var(--radius-control)-2px))]";
+    const radius = pill.value ? "rounded-[var(--radius-pill)]" : segmentRadius;
     const tone = props.inherited
         ? "bg-transparent shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent-main)_55%,transparent)]"
         : raised.value || pill.value
             ? "bg-[var(--bg-panel)] shadow-[var(--elevation-raised)]"
-            : "bg-[var(--accent-main)] text-[var(--text-inverse)] shadow-[0_2px_8px_color-mix(in_srgb,var(--accent-main)_38%,transparent),0_0_0_1px_color-mix(in_srgb,var(--accent-main)_30%,transparent)]";
+            : "nb-ui-trough-paper";
     return cn(base, radius, tone, props.indicatorClass);
 });
+
+/** 段与纸的圆角：从槽的圆角减去 2px 内边距与描边，与槽同心（设计语言“同心圆角”）。 */
+const segmentRadius = "rounded-[max(2px,calc(var(--radius-control)-2px-var(--border-w)))]";
 
 /** 根容器外观：经 `cn()` 合并调用方 `class`，允许覆盖圆角、内边距、背景与描边。 */
 function rootClass(extraClass: unknown): string {
     return cn(
-        "relative max-w-full items-stretch select-none box-border outline-none",
+        "relative max-w-full items-stretch select-none box-border",
+        keys.value ? "" : "nb-ui-focus-ring-offset-within transition-[outline-color,opacity] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]",
         keys.value ? "" : pill.value ? "rounded-[var(--radius-pill)] border-[length:var(--border-w)] p-[2px]" : "rounded-[var(--radius-control)] border-[length:var(--border-w)] p-[2px]",
         keys.value
             ? ""
@@ -198,7 +205,7 @@ function rootClass(extraClass: unknown): string {
                 ? "border-transparent bg-[color-mix(in_srgb,var(--text-main)_6%,transparent)]"
                 : pill.value
                     ? "border-[color-mix(in_srgb,var(--border-color)_70%,transparent)] bg-[color-mix(in_srgb,var(--text-main)_5%,transparent)]"
-                    : "border-[color-mix(in_srgb,var(--border-color)_50%,transparent)] bg-[color-mix(in_srgb,var(--text-main)_10%,transparent)]",
+                    : "nb-ui-trough",
         segmentLayoutClass.value,
         isInvalid.value ? "!border-[color:var(--status-danger)]" : "",
         props.disabled ? "opacity-45" : "",
@@ -206,25 +213,28 @@ function rootClass(extraClass: unknown): string {
     );
 }
 
-/** 选中项的字色：压在蓝底上的是反色；pill 用正文色；浮起的与跟随来的细框里是强调色（跟随来的不加粗）。 */
+/** 选中项的字色：纸上与 pill 用正文色；浮起的与跟随来的细框里是强调色。 */
 function selectedTextClass(): string[] {
     if (props.inherited) return ["text-[var(--accent-text)]"];
     if (keys.value) return ["text-[var(--accent-text)] font-semibold border-[var(--accent-main)] bg-[color-mix(in_srgb,var(--accent-main)_10%,var(--bg-panel))]"];
     if (pill.value) return ["text-[var(--text-main)]", props.wrap ? "bg-[var(--bg-panel)] shadow-[var(--elevation-raised)]" : ""];
     if (raised.value) return ["text-[var(--accent-text)]"];
-    return ["text-[var(--text-inverse)] font-semibold", props.wrap ? "bg-[var(--accent-main)]" : ""];
+    return ["text-[var(--text-main)]", props.wrap ? "nb-ui-trough-paper" : ""];
 }
 
 function optionButtonClass(option: SegmentedControlOption): string {
     const selected = isSelected(option);
     return cn(
-        "nb-ui-focus-ring relative z-10 inline-flex min-w-0 items-center justify-center gap-1.5 [font-weight:var(--weight-medium)] transition-[color,transform,opacity] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] disabled:cursor-not-allowed disabled:hover:bg-transparent",
-        pill.value ? "rounded-[var(--radius-pill)]" : "rounded-[max(2px,calc(var(--radius-control)-2px))]",
+        keys.value ? "nb-ui-focus-ring-offset" : props.readonly ? "nb-ui-focus-ring-inset" : "outline-none",
+        "relative z-10 inline-flex min-w-0 items-center justify-center gap-1.5 [font-weight:var(--weight-medium)] transition-[color,transform,opacity,outline-color] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] disabled:cursor-not-allowed disabled:hover:bg-transparent",
+        pill.value ? "rounded-[var(--radius-pill)]" : segmentRadius,
         props.wrap ? "flex-auto" : "",
         keys.value
             ? `${props.size === "touch" ? "h-[44px] " : "h-10 "}px-2 text-[length:var(--text-md)] tabular-nums border-[length:var(--border-w)] border-[var(--divider)] bg-[var(--bg-panel)] !rounded-[var(--radius-menu)] ![transition-property:color,background-color,border-color,transform]`
             : props.size === "touch"
                 ? "h-[calc(44px-4px-var(--border-w)*2)] px-3 text-[length:var(--text-md)] after:absolute after:inset-x-0 after:-inset-y-[calc(2px+var(--border-w))]"
+                : props.size === "md"
+                    ? (option.label ? "h-[calc(var(--control-h-md)-4px-var(--border-w)*2)] px-3.5 text-[length:var(--text-sm)]" : "h-[calc(var(--control-h-md)-4px-var(--border-w)*2)] px-2.5 text-[length:var(--text-sm)]")
                 : props.size === "xs"
                     ? (option.label ? "h-[calc(24px-4px-var(--border-w)*2)] px-2 text-[length:var(--text-xs)]" : "h-[calc(24px-4px-var(--border-w)*2)] px-1.5 text-[length:var(--text-xs)]")
                     : (option.label ? "h-[calc(var(--control-h-sm)-4px-var(--border-w)*2)] px-3 text-xs" : "h-[calc(var(--control-h-sm)-4px-var(--border-w)*2)] px-2 text-xs"),
@@ -294,7 +304,7 @@ function handleKeydown(event: KeyboardEvent): void {
         ></div>
 
         <!-- 选项按钮列表 -->
-        <!-- 整组的高度对齐同档控件：sm 是 --control-h-sm，xs 是 24px（同 IconButton 的 xs），touch 是 44px。段高等于它减去根的 2px 内边距与上下边框。 -->
+        <!-- 整组的高度对齐同档控件：sm 是 --control-h-sm，md 是 --control-h-md（与输入框、按钮并排），xs 是 24px（同 IconButton 的 xs），touch 是 44px。段高等于它减去根的 2px 内边距与上下边框。 -->
         <button
             v-for="(option, idx) in props.options"
             :key="optionKey(option)"
@@ -322,8 +332,7 @@ function handleKeydown(event: KeyboardEvent): void {
             <span v-if="option.label" class="truncate">{{ option.label }}</span>
             <span
                 v-if="option.count !== undefined"
-                class="ml-0.5 rounded-full px-1.5 py-[0.05rem] text-[length:var(--text-2xs)] font-mono leading-none transition-colors"
-                :class="isSelected(option) && !pill ? 'bg-[color-mix(in_srgb,var(--text-inverse)_22%,transparent)] text-[var(--text-inverse)]' : 'bg-[color-mix(in_srgb,var(--text-main)_12%,transparent)] text-[var(--text-secondary)]'"
+                class="ml-0.5 rounded-full px-1.5 py-[0.05rem] text-[length:var(--text-2xs)] font-mono leading-none bg-[color-mix(in_srgb,var(--text-main)_12%,transparent)] text-[var(--text-secondary)]"
             >
                 {{ option.count }}
             </span>

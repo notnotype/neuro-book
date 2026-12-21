@@ -24,6 +24,11 @@ const props = withDefaults(defineProps<{
     size?: SliderSize;
     name?: string;
     ariaLabel?: string;
+    /**
+     * 画在轨道下方的刻度点（取值，落在 min 到 max 之外的不画），缺省不画。最常见的是给一个缺省值，
+     * 让人拖走以后还看得出原来在哪（w00066 t17 定稿的“缺省刻度点”）。只是标记，不吸附、不改步长。
+     */
+    marks?: number[];
 } & /* @vue-ignore */ HTMLAttributes>(), {
     modelValue: undefined,
     defaultValue: () => [0],
@@ -35,6 +40,7 @@ const props = withDefaults(defineProps<{
     size: "md",
     name: undefined,
     ariaLabel: undefined,
+    marks: () => [],
 });
 
 const text = useUiText();
@@ -72,23 +78,45 @@ function handleValueCommit(val: number[]) {
     }
 }
 
-// 尺寸映射
+/*
+ * 尺寸：细轨道加一颗竖着的圆角纸钮（w00066 t17 定稿，原来是圆钮）。钮沿轨道方向窄、垂直方向高，
+ * 纵向滑块把钮横过来。钮的长宽同时决定刻度点的位置（见 markStyle），改这里要一起改 KNOB。
+ */
+const KNOB = {sm: {along: 10, across: 18}, md: {along: 12, across: 22}, lg: {along: 14, across: 26}} as const;
+
 const trackSizeClass = computed(() => {
     if (props.orientation === "vertical") {
-        if (props.size === "sm") return "w-1 h-full";
-        if (props.size === "lg") return "w-2.5 h-full";
-        return "w-1.5 h-full";
+        if (props.size === "sm") return "w-[2px] h-full";
+        if (props.size === "lg") return "w-1 h-full";
+        return "w-[3px] h-full";
     }
-    if (props.size === "sm") return "h-1 w-full";
-    if (props.size === "lg") return "h-2.5 w-full";
-    return "h-1.5 w-full";
+    if (props.size === "sm") return "h-[2px] w-full";
+    if (props.size === "lg") return "h-1 w-full";
+    return "h-[3px] w-full";
 });
 
-const thumbSizeClass = computed(() => {
-    if (props.size === "sm") return "h-3.5 w-3.5";
-    if (props.size === "lg") return "h-5.5 w-5.5";
-    return "h-4.5 w-4.5";
+const thumbStyle = computed(() => {
+    const knob = KNOB[props.size];
+    const vertical = props.orientation === "vertical";
+    return {
+        width: `${vertical ? knob.across : knob.along}px`,
+        height: `${vertical ? knob.along : knob.across}px`,
+        borderRadius: `${knob.along / 2}px`,
+    };
 });
+
+const visibleMarks = computed(() => props.marks.filter((mark) => mark >= props.min && mark <= props.max && props.max > props.min));
+
+/**
+ * 刻度点与钮的中心对齐：reka 把钮收在轨道两端以内，钮中心在 p% 处再挪 半钮宽 ×(1 − p/50)
+ * （reka-ui `Slider/utils` 的 getThumbInBoundsOffset），点按同一条式子摆。纵向从下往上数。
+ */
+function markStyle(mark: number): Record<string, string> {
+    const percent = ((mark - props.min) / (props.max - props.min)) * 100;
+    const half = KNOB[props.size].along / 2;
+    const position = `calc(${percent}% + ${half * (1 - percent / 50)}px)`;
+    return props.orientation === "vertical" ? {bottom: position} : {left: position};
+}
 
 // Thumb 数量推导
 const thumbCount = computed(() => {
@@ -110,14 +138,14 @@ const thumbCount = computed(() => {
         :name="props.name"
         class="relative flex items-center select-none touch-none cursor-pointer data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45"
         :class="[
-            props.orientation === 'vertical' ? 'flex-col h-full min-h-[100px] w-5 justify-center' : 'w-full min-w-[80px] h-5',
+            props.orientation === 'vertical' ? 'flex-col h-full min-h-[100px] w-7 justify-center' : 'w-full min-w-[80px] h-7',
         ]"
         @update:model-value="handleUpdate"
         @value-commit="handleValueCommit"
     >
         <!-- 轨道底槽 -->
         <SliderTrack
-            class="relative grow rounded-[var(--radius-pill)] bg-[color-mix(in_srgb,var(--text-main)_12%,transparent)] overflow-hidden transition-colors"
+            class="relative grow rounded-[var(--radius-pill)] bg-[color-mix(in_srgb,var(--text-main)_16%,transparent)] overflow-hidden"
             :class="trackSizeClass"
         >
             <!-- 激活范围高亮条 -->
@@ -128,13 +156,23 @@ const thumbCount = computed(() => {
             />
         </SliderTrack>
 
-        <!-- 滑块 Thumb -->
+        <!-- 刻度点：在轨道外侧（横向在下、纵向在右），钮压不住它；装饰性的，读屏不读。 -->
+        <span
+            v-for="mark in visibleMarks"
+            :key="mark"
+            class="pointer-events-none absolute h-[3px] w-[3px] rounded-full bg-[var(--text-muted)]"
+            :class="props.orientation === 'vertical' ? 'left-[calc(50%+6px)] translate-y-1/2' : 'top-[calc(50%+6px)] -translate-x-1/2'"
+            :style="markStyle(mark)"
+            aria-hidden="true"
+            data-slider-mark
+        />
+        <!-- 纸钮：悬停与拖动时描边换强调色；焦点是隔一道缝的实线外环。按下不缩放：钮跟着指针走，缩放读成抖动。 -->
         <SliderThumb
             v-for="index in thumbCount"
             :key="index"
             :aria-label="props.ariaLabel || text('slider.thumb', {index})"
-            class="nb-ui-focus-ring block rounded-[var(--radius-pill)] bg-[var(--bg-panel)] shadow-[0_1px_3px_color-mix(in_srgb,var(--shadow-color)_20%,transparent),0_0_0_1px_color-mix(in_srgb,var(--text-main)_14%,transparent)] transition-[transform,box-shadow] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] hover:scale-110 not-disabled:active:scale-95 disabled:hover:scale-100 disabled:cursor-not-allowed"
-            :class="thumbSizeClass"
+            class="nb-ui-focus-ring-offset block box-border border-[length:var(--border-w)] border-[color-mix(in_srgb,var(--text-main)_24%,transparent)] bg-[var(--control-knob)] shadow-[0_1px_2px_color-mix(in_srgb,var(--shadow-color)_22%,transparent)] transition-[border-color,outline-color] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] hover:border-[var(--accent-main)] active:border-[var(--accent-main)] focus-visible:border-[var(--accent-main)] data-[disabled]:hover:border-[color-mix(in_srgb,var(--text-main)_24%,transparent)] data-[disabled]:cursor-not-allowed"
+            :style="thumbStyle"
         />
     </SliderRoot>
 </template>

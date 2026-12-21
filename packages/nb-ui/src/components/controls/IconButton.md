@@ -8,7 +8,7 @@
 
 ## 布局
 
-按钮是固定正方形的 inline-flex：`2xs` 为 14×14px（图标 12px，用在整行可点的标题行里当展开标记，离裁切边至少 4px），`xs` 为 24×24px（一行 32px 的头部里用，四周各留 4px，外扩焦点光晕不被头部所在的面板裁掉），`sm`、`md` 的边长取主题的 `--control-h-sm`、`--control-h-md`（nbook 是 28、34px），与同档的 `Button`、`Select` 放在一行时同高，`lg` 为 38×38px，`touch` 是触控档，44×44px（手指的约束，不是密度偏好，不取主题令牌；手机与触控场景用它，调用方不再覆写尺寸或加一层 44px 的外壳）。`xs` 和 `sm` 的圆角取 `--radius-button-sm`，`md` 取 `--radius-button-md`，`lg` 与 `touch` 取 `--radius-button-lg`（缺省 6、8、10px，nbook 都是 6px），`2xs` 是 4px。`2xs`、`xs`、`lg`、`touch` 的边长不随主题变：它们放在定宽的竖条与定高的头部里（活动栏 48px 宽、32px 的面板头），随主题长高会被裁。图标和默认插槽内容在正方形内居中，不换行；按钮不会根据内容扩张。窄屏仍保持正方形，连续按钮应由父级安排间距，内容过多时由父级处理布局。
+按钮是固定正方形的 inline-flex：`2xs` 为 14×14px（图标 12px，用在整行可点的标题行里当展开标记，离裁切边至少 4px），`xs` 为 24×24px（一行 32px 的头部里用，四周各留 4px，外扩的焦点环（宽 2 加缝 2）不被头部所在的面板裁掉），`sm`、`md` 的边长取主题的 `--control-h-sm`、`--control-h-md`（nbook 是 28、34px），与同档的 `Button`、`Select` 放在一行时同高，`lg` 为 38×38px，`touch` 是触控档，44×44px（手指的约束，不是密度偏好，不取主题令牌；手机与触控场景用它，调用方不再覆写尺寸或加一层 44px 的外壳）。`xs` 和 `sm` 的圆角取 `--radius-button-sm`，`md` 取 `--radius-button-md`，`lg` 与 `touch` 取 `--radius-button-lg`（缺省 6、8、10px，nbook 是 10、12、12px），`2xs` 是 4px。`2xs`、`xs`、`lg`、`touch` 的边长不随主题变：它们放在定宽的竖条与定高的头部里（活动栏 48px 宽、32px 的面板头），随主题长高会被裁。图标和默认插槽内容在正方形内居中，不换行；按钮不会根据内容扩张。窄屏仍保持正方形，连续按钮应由父级安排间距，内容过多时由父级处理布局。
 
 ## 交互
 
@@ -18,11 +18,11 @@
   - `default` 常态透明、图标取次要文字色；悬停出现淡底、图标转 `--text-main`，按下底色再深。
   - `danger` 与 `accent` 常态透明，图标分别取 `--text-muted` 与 `--accent-text`；悬停出现对应状态色或强调色的淡底，图标转为该色，按下底色加深。
   - `secondary` 常态就有 `--text-main` 的淡色半透明底，悬停与按下依次加深。
-  - `primary` 同 `Button` 的主按钮：强调色实底、反色图标，悬停加深并带投影。给窄处只剩图标的主操作用（例如只有加号的“新建”）。
+  - `primary` 同 `Button` 的主按钮：强调色实底、反色图标，悬停加深并带投影（同一组 `--button-primary-shadow*` 令牌）。给窄处只剩图标的主操作用（例如只有加号的“新建”）。
 - 按下时整体缩小到 0.93，`disabled` 时不缩放。
 - `disabled` 为真时使用原生 disabled，不响应点击，并显示降低透明度的禁用态。`primary` 禁用时换成次按钮的禁用样子（同 [`Button`](Button.md)）。
 - 可通过鼠标或键盘 Tab 聚焦；原生按钮支持 Enter/Space 激活。组件挂载、卸载时不主动转移焦点。
-- 焦点缺省画外扩光晕；`focusRing="inset"` 时画内嵌焦点线，给填满所在的条、四周没有余地的按钮用（光晕会被条裁掉）。
+- 焦点缺省画隔一道缝的实线外环（同 `Button`）；`focusRing="inset"` 时画内嵌焦点线，给填满所在的条、四周没有余地的按钮用（外环会被条裁掉）。
 - `title` 同时提供浏览器悬停提示和在缺少 `ariaLabel` 时的可访问名称；明确的 `ariaLabel` 优先于 `title`。
 
 ## 数据
@@ -45,7 +45,7 @@ type IconButtonProps = {
     disabled?: boolean;
     /** 由 nb-ui 图标系统消费的图标 class；默认空字符串 */
     iconClass?: string;
-    /** 焦点画法；默认 "outer"（外扩光晕），"inset" 画内嵌焦点线 */
+    /** 焦点画法；默认 "outer"（隔一道缝的实线外环），"inset" 画内嵌焦点线 */
     focusRing?: FocusRingStyle;
     /** 根元素或组件；默认 "button"；写 "a" 或链接组件得到按钮外观的链接 */
     as?: string | Component;

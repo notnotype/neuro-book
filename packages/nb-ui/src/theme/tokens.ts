@@ -115,7 +115,20 @@ export const nbThemeMetricTokens = [
 ] as const;
 
 /** 装饰：渐变面、内阴影、抬起阴影、焦点环。全关就是「低 chrome」那一档 */
-export const nbThemeDecorTokens = ["--surface-raise", "--inset-shadow", "--elevation-raised", "--focus-ring", "--focus-outline"] as const;
+export const nbThemeDecorTokens = [
+    "--surface-raise",
+    "--inset-shadow",
+    "--elevation-raised",
+    "--focus-ring",
+    "--focus-outline",
+    "--focus-outline-width",
+    "--focus-outline-offset",
+    "--button-primary-shadow",
+    "--button-primary-shadow-hover",
+    "--button-primary-shadow-active",
+    "--button-secondary-shadow-hover",
+    "--button-danger-shadow-hover",
+] as const;
 
 /**
  * 角色映射：控件的面用哪个配色变量、描边用不用色、分隔靠线还是靠底色。
@@ -125,6 +138,7 @@ export const nbThemeRoleTokens = [
     "--control-surface",
     "--control-outline",
     "--control-outline-hover",
+    "--control-knob",
     "--button-surface",
     "--button-outline",
     "--panel-surface",

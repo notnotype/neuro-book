@@ -114,23 +114,25 @@ function handleChange(event: Event): void {
         >
         <!-- 上外边距让方框落在标签第一行的竖直中线上（1lh 是继承来的行高）；行高比方框矮时是负的，方框上下各探出一点，照样居中。方框要与 input 同级，peer-focus-visible 才画得出焦点环。 -->
         <span
-            class="inline-flex shrink-0 items-center justify-center border transition-[background-color,border-color,color,box-shadow,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] not-disabled:group-active:scale-[0.92]"
+            class="inline-flex shrink-0 items-center justify-center border-[1.5px] [outline:var(--focus-outline-width)_solid_transparent] [outline-offset:var(--focus-outline-offset)] transition-[background-color,border-color,color,outline-color,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] not-disabled:group-active:scale-[0.92] forced-colors:[outline-style:none] forced-colors:peer-focus-visible:[outline-style:solid]"
             :class="[
-                isSmall ? 'h-[15px] w-[15px] rounded-[4px]' : 'h-[18px] w-[18px] rounded-[5px]',
+                isSmall ? 'h-[15px] w-[15px] rounded-[5px]' : 'h-[18px] w-[18px] rounded-[6px]',
                 hasText() ? (isSmall ? 'mt-[calc((1lh-15px)/2)]' : 'mt-[calc((1lh-18px)/2)]') : '',
                 (isChecked || isIndeterminate)
-                    ? 'border-[var(--accent-main)] bg-[linear-gradient(180deg,var(--accent-main)_0%,color-mix(in_srgb,var(--accent-main)_88%,#000000)_100%)] text-[var(--text-inverse)] shadow-[0_2px_6px_color-mix(in_srgb,var(--accent-main)_35%,transparent)]'
-                    : 'border-[color-mix(in_srgb,var(--text-main)_20%,transparent)] bg-[color-mix(in_srgb,var(--bg-panel)_90%,transparent)] text-transparent group-hover:border-[color-mix(in_srgb,var(--text-main)_35%,transparent)] shadow-[inset_0_1px_1.5px_color-mix(in_srgb,var(--shadow-color)_10%,transparent)]',
+                    ? 'border-[var(--accent-main)] bg-[var(--accent-main)] text-[var(--text-inverse)]'
+                    : 'border-[color-mix(in_srgb,var(--text-main)_26%,transparent)] bg-[var(--bg-panel)] text-transparent group-hover:border-[color-mix(in_srgb,var(--text-main)_40%,transparent)]',
+                // 焦点是隔一道缝的实线外环（同 Button），不改方框的边色；出错时环与边都是危险色。
                 showsInvalid
-                    ? '!border-[color:var(--status-danger)] peer-focus-visible:border-[color:var(--status-danger)] peer-focus-visible:shadow-[0_0_0_3px_color-mix(in_srgb,var(--status-danger)_24%,transparent)]'
-                    : 'peer-focus-visible:border-[color:var(--focus-outline)] peer-focus-visible:shadow-[var(--focus-ring)]',
+                    ? '!border-[color:var(--status-danger)] peer-focus-visible:[outline-color:var(--status-danger)]'
+                    : 'peer-focus-visible:[outline-color:var(--focus-outline)]',
             ]"
         >
-            <svg v-if="isIndeterminate" viewBox="0 0 16 16" fill="none" class="text-white pointer-events-none" :class="isSmall ? 'h-3 w-3' : 'h-3.5 w-3.5'">
-                <path d="M4 8H12" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+            <!-- 勾与横线画在同一个 12×12 的画布里，画布与方框的几何中心重合（w00066 t17 定稿：偏差 0）；字色随方框的 text-[var(--text-inverse)]。 -->
+            <svg v-if="isIndeterminate" viewBox="0 0 12 12" fill="none" class="block shrink-0 pointer-events-none" :class="isSmall ? 'h-2.5 w-2.5' : 'h-3 w-3'" aria-hidden="true">
+                <path d="M3 6H9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
             </svg>
-            <svg v-else-if="isChecked" viewBox="0 0 16 16" fill="none" class="text-white pointer-events-none" :class="isSmall ? 'h-3 w-3' : 'h-3.5 w-3.5'">
-                <path d="M3.5 8.2L6.3 11.2L12.5 4.8" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <svg v-else-if="isChecked" viewBox="0 0 12 12" fill="none" class="block shrink-0 pointer-events-none" :class="isSmall ? 'h-2.5 w-2.5' : 'h-3 w-3'" aria-hidden="true">
+                <path d="M2.5 6.2L5 8.7L9.5 3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
         </span>
         <span v-if="hasText()" class="inline-flex flex-col">
