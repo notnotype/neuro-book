@@ -25,7 +25,7 @@ updated: 2026-12-21
 
 2026-12-21，额度重置后接着做，停在提交点（上下文到七成）。S1 到 S5 做完；S6 做了一半。分支已变基到 master（`97c335802`），工作树干净，没有残留进程。分支末提交 `de2354128`。
 
-S5 补完（`a47daf5a8`）：
+S5 补完（`0a3520597`）：
 
 - 应用包的 vue-tsc（web 与浏览器测试两份）、后端 tsc 都通过；变基后后端 tsc 复查通过。
 - 新加 `mcp-server/locales.test.ts`、`web/client-configs.test.ts`（Codex 那段用 `Bun.TOML` 读回）、`McpServerPage.dom.test.ts` 6 条；两个组件的 Lab 场景（`McpServerPage` 7 个、`ExternalApprovals` 4 个），`nbdev shot` 宽窄两档量不出溢出、裁字与过小目标；`e2e/external-approvals.e2e.ts` 2 条（生产构建、真实 Chrome、官方 MCP 客户端：卡底部居中、不抢焦点、拒绝带附言文件不变、批准后改变；设置页现状与“更改”跳到运行可靠性）。
