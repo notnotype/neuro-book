@@ -9,6 +9,8 @@ import Input from "./Input.vue";
 import NumberInput from "./NumberInput.vue";
 import Select from "../popup/Select.vue";
 import Textarea from "./Textarea.vue";
+import Slider from "./Slider.vue";
+import RadioGroup from "./RadioGroup.vue";
 
 describe("phase 2 form control contracts", () => {
     it("keeps Input numeric attributes, prefix slot and focus event", async () => {
@@ -279,13 +281,13 @@ describe("phase 2 form control contracts", () => {
         labelled.unmount();
     });
 
-    it("uses a literal black endpoint and restores the keyboard focus ring on the visual checkbox", () => {
-        const wrapper = mount(Checkbox, {props: {modelValue: true}});
-        const visual = wrapper.get("input + span");
+    it("draws the keyboard focus on the visual checkbox as an offset outline, danger-coloured when invalid", () => {
+        const visual = mount(Checkbox, {props: {modelValue: true}}).get("input + span");
+        expect(visual.classes()).toContain("peer-focus-visible:[outline-color:var(--focus-outline)]");
+        expect(visual.classes().some((className) => className.includes("shadow"))).toBe(false);
 
-        expect(visual.classes().some((className) => className.includes("#000000"))).toBe(true);
-        expect(visual.classes()).toContain("peer-focus-visible:border-[color:var(--focus-outline)]");
-        expect(visual.classes()).toContain("peer-focus-visible:shadow-[var(--focus-ring)]");
+        const invalid = mount(Checkbox, {props: {modelValue: false, invalid: true}}).get("input + span");
+        expect(invalid.classes()).toContain("peer-focus-visible:[outline-color:var(--status-danger)]");
     });
 });
 
@@ -337,5 +339,36 @@ describe("复选框与开关的文字色", () => {
             expect(secondary.get("label").classes()).not.toContain("text-[var(--text-main)]");
             expect(normal.get("label").classes()).toContain("text-[var(--text-main)]");
         }
+    });
+});
+
+describe("滑块的刻度点", () => {
+    it("只画范围内的点，位置与 reka 收在轨道内的钮中心一致：两端各收半个钮宽", () => {
+        const wrapper = mount(Slider, {props: {modelValue: 50, min: 0, max: 100, marks: [0, 50, 100, 120]}});
+        const marks = wrapper.findAll("[data-slider-mark]");
+        // 120 在范围外，不画。
+        expect(marks).toHaveLength(3);
+        // 钮宽 12：0 处中心在 6px，正中在 50%，100 处在 100% − 6px。
+        expect(marks.map((mark) => mark.attributes("style"))).toEqual([
+            "left: calc(0% + 6px);",
+            "left: calc(50% + 0px);",
+            "left: calc(100% + -6px);",
+        ]);
+        expect(marks.every((mark) => mark.attributes("aria-hidden") === "true")).toBe(true);
+    });
+
+    it("不给刻度时一个点都不画", () => {
+        expect(mount(Slider, {props: {modelValue: 10}}).findAll("[data-slider-mark]")).toHaveLength(0);
+    });
+});
+
+describe("单选的圆点", () => {
+    it("圆点常驻、按选中与否缩放：切换时有过渡，不是插拔", async () => {
+        const wrapper = mount(RadioGroup, {props: {modelValue: "a", options: [{label: "居中单栏", value: "a"}, {label: "双页对照", value: "b"}]}});
+        const dots = () => wrapper.findAll("[role='radio'] > span");
+        expect(dots()).toHaveLength(2);
+        expect(dots().map((dot) => dot.attributes("data-state"))).toEqual(["checked", "unchecked"]);
+        await wrapper.setProps({modelValue: "b"});
+        expect(dots().map((dot) => dot.attributes("data-state"))).toEqual(["unchecked", "checked"]);
     });
 });

@@ -12,6 +12,11 @@
         "access": "public"
     },
     "type": "module",
+    "sideEffects": [
+        "**/*.css",
+        "./src/text-port/index.ts",
+        "./themes/*/index.ts"
+    ],
     "exports": {
         ".": "./src/index.ts",
         "./nuxt": "./src/module.ts",

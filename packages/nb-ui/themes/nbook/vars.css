@@ -78,40 +78,38 @@
     --stack-gap: 16px;
 
     /*
-     * 20px 是有出处的：Chromium 的提交记录写明 macOS 12–15 窗口圆角用 9pt，
-     * macOS 26 Tahoe 用 20pt（Electron 为对齐 Tahoe 取 24pt）。Apple 自己没公布这个数。
+     * 窗口的 24px 有出处：Chromium 的提交记录写明 macOS 12–15 窗口圆角用 9pt，
+     * macOS 26 Tahoe 用 20pt，Electron 为对齐 Tahoe 取 24pt。Apple 自己没公布这个数。
      * macos 主题里的 18px 是更早的目测近似，本轮不动它——那是用户已经认可的观感。
      *
      * 内嵌形状按同心律取值。Apple 的官方落点是 UIKit 的 containerConcentricRadius 与
      * SwiftUI 的 ConcentricRectangle（半径随嵌套层次自动递减），但**「子半径 = 父半径 − padding」
      * 这个具体公式不是 HIG 原文**，只是一个够用的近似，别当官方规范引用。
+     *
+     * 圆角一层套一层往里减（w00066 t15 set-4 与 t17 定稿，开发者 2026-12-21 定）：窗口 24，隔 8 的缝是卡片与左栏 16；
+     * 菜单 14，减去 1 的描边与 4 的内边距是里面一项 9；控件 12，减去 3 的槽边（1 描边加 2 内边距）是槽里那张纸 9。
+     * 卡片和窗口跟着控件加大，免得控件和卡片一样圆。工作台的岛不跟着变，仍是 --shell-card-radius 的 12。
      */
-    --radius-control: 6px;
+    --radius-control: 12px;
     --radius-control-lg: var(--radius-pill);
-    /* 按钮三档一个值（开发者 2026-11-05，w00032 t17）：高度差还在，圆角不随尺寸变。 */
-    --radius-button-sm: 6px;
-    --radius-button-md: 6px;
-    --radius-button-lg: 6px;
-    --radius-panel: 10px;
-    /* 外框 8px、内边距 4px，推出列表项 8 − 1 − 4 = 3px。 */
-    --radius-menu: 8px;
+    /* 小按钮（28 高）10，常规与大按钮 12：圆角随尺寸收一档，同高的按钮与输入框同圆。 */
+    --radius-button-sm: 10px;
+    --radius-button-md: 12px;
+    --radius-button-lg: 12px;
+    --radius-panel: 16px;
+    /* 外框 14px、内边距 4px，推出列表项 14 − 1 − 4 = 9px。 */
+    --radius-menu: 14px;
     --menu-pad: 4px;
     --radius-pill: 999px;
+    /* nb-layout 的卡片是工作台的岛，跟着岛的 12，不跟 --radius-panel 的 16。 */
+    --layout-card-radius: var(--shell-card-radius);
     /*
-     * 对话框的圆角单列一档，现在和窗口一样是 12px（开发者 2026-11-05 调小，w00032 t17；原来是 macOS 27 UI Kit
-     * 的 26px，和面板、控件放一起太圆）。保留这一档，主题可以让对话框比窗口圆。
+     * 对话框与浮动窗口（设置窗口这类）同一档 24：它们是窗口，最外层的圆角最大，里面的卡片 16、控件 12 才同心。
+     * 小确认框（AlertDialog）同一档：它叠在窗口上，圆角不大于底下的窗口。
      */
-    --radius-dialog: 12px;
-    /*
-     * 小确认框（AlertDialog）与浮动窗口同一档：它叠在窗口上（例如设置窗口里的“放弃改动”），圆角不该大于底下的窗口；
-     * 对话框调大时画在 360–420px 宽的小框上会像胶囊，不像对话框。
-     */
+    --radius-dialog: 24px;
     --radius-dialog-compact: var(--radius-window);
-    /*
-     * 浮动窗口（例如设置窗口）取工作台卡片的圆角（12px）：它常开、占大半个屏幕，和外壳的部件卡片是同一类面，圆角
-     * 统一成一档（开发者 2026-10-23 定，w00027 t10）。
-     */
-    --radius-window: var(--shell-card-radius);
+    --radius-window: 24px;
     /*
      * 这里曾经有 `--corner-shape: squircle`（Apple 的角是超椭圆，同一份官方文件把它记作
      * 「Smooth / Apple (60%)」）。撤掉了：Chromium 的 backdrop-filter 不跟随 corner-shape
@@ -451,6 +449,8 @@
         0 1px 3px color-mix(in srgb, var(--shadow-color) 40%, transparent);
     --shell-chrome-text: var(--text-muted);
     --shell-chrome-text-muted: color-mix(in srgb, var(--text-muted) 84%, var(--bg-main));
+    /* 开关与滑块的钮：暗色里面板色陷进槽里，钮取接近正文色的暖纸色，两态都读得出是一张纸。 */
+    --control-knob: color-mix(in srgb, var(--text-main) 86%, var(--bg-panel));
     --editor-tab-sheet-hover: color-mix(in srgb, var(--editor-tab-sheet) 45%, var(--panel-surface));
     --editor-tab-sheet-press: color-mix(in srgb, var(--editor-tab-sheet) 92%, var(--text-main));
     /* 浮层现在消费单独的 8px 纯 blur；完整的 14px 折射强档及其纯 blur fallback 只给大容器。

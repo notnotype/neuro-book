@@ -200,6 +200,23 @@
         0 0 0 3.5px color-mix(in srgb, var(--accent-main) 18%, transparent),
         0 1px 6px color-mix(in srgb, var(--accent-main) 22%, transparent);
     --focus-outline: color-mix(in srgb, var(--accent-main) 80%, var(--control-outline, var(--border-color)));
+    /*
+     * 按钮、开关、单选、复选、分段与数字的焦点是隔一道缝的实线 outline（`.nb-ui-focus-ring-offset`），不是光晕：
+     * 透明底的文字按钮叠两层 box-shadow 时，Chromium 的圆角抗锯齿会把内圈描成一道浅灰线（w00066 t17）。
+     * 外扩量是宽加偏移，比光晕的实色部分多出偏移这一截，贴边的工具条改用 inset。
+     */
+    --focus-outline-width: 2px;
+    --focus-outline-offset: 2px;
+
+    /*
+     * 按钮的投影单列成令牌：主按钮常态一层贴地的影、悬停浮起、按下回落；次按钮与危险按钮只在悬停时有。
+     * 要扁平按钮的主题或下游把它们写成 none（box-shadow 一条属性只能整体覆写，所以每个状态一个变量）。
+     */
+    --button-primary-shadow: 0 1px 2px color-mix(in srgb, var(--accent-main) 25%, transparent);
+    --button-primary-shadow-hover: 0 2.5px 8px color-mix(in srgb, var(--accent-main) 40%, transparent);
+    --button-primary-shadow-active: 0 1px 2px color-mix(in srgb, var(--accent-main) 20%, transparent);
+    --button-secondary-shadow-hover: 0 2px 6px color-mix(in srgb, var(--shadow-color, #000) 12%, transparent);
+    --button-danger-shadow-hover: 0 2.5px 8px color-mix(in srgb, var(--status-danger) 40%, transparent);
 
     /* 角色映射——本轮最容易被忽略的一层。
        控件的面用哪个配色变量、描边用不用色、分隔靠线还是靠底色，这是**主题决策不是颜色决策**；
@@ -209,6 +226,8 @@
     --control-outline: var(--border-color);
     /* 字段悬停时的边色；缺省与常态相同（悬停不改边），主题要提示“可点”时加深它 */
     --control-outline-hover: var(--control-outline);
+    /* 开关与滑块的钮（纸做的那颗）：缺省是面板色；暗色里面板色陷进槽里的主题改成更亮的纸色（nbook 就是）。 */
+    --control-knob: var(--bg-panel);
     --button-surface: var(--bg-input);
     --button-outline: var(--border-color);
     --panel-surface: var(--bg-panel);

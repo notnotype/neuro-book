@@ -103,6 +103,21 @@ describe("diffRows", () => {
         expect(diffRows(before, edited).rows[0]!.left!.length).toBeGreaterThan(1);
     });
 
+    it("两道门槛可以放宽：整章重写互相对照时照样标到字，缺省值不变", () => {
+        const before = Array.from({length: 500}, (_, index) => `甲${String.fromCodePoint(0x4e00 + index)}`).join("");
+        const after = Array.from({length: 500}, (_, index) => `甲${String.fromCodePoint(0x5e00 + index)}`).join("");
+        // 比例放到 1：差一半的也逐字标出来，没变的“甲”留着不标。逐字比这一对要几十毫秒，整包并行跑时会用完缺省的 150 毫秒预算，
+        // 预算放宽，这条只验门槛。
+        const loose = diffRows(before, after, {maxEditRatio: 1, budgetMs: 10_000}).rows[0]!.left!;
+        expect(loose.length).toBeGreaterThan(1);
+        expect(loose.some((piece) => !piece.mark && piece.text.startsWith("甲"))).toBe(true);
+        // 长度上限放到 3000：2202 字的一对行按字比，只标最后那个字。
+        const long = diffRows(`${"甲".repeat(1100)}旧`, `${"甲".repeat(1100)}新`, {maxCharDiffLength: 3000, budgetMs: 10_000}).rows[0]!;
+        expect(marked(long.left)).toEqual(["旧"]);
+        // 收紧也行：上限 6 时 8 个字的一对行只标到行。
+        expect(diffRows("甲乙丙旧", "甲乙丙新", {maxCharDiffLength: 6}).rows[0]!.left).toEqual([{text: "甲乙丙旧", mark: true}]);
+    });
+
     it("预算用完之后的都只标到行", () => {
         const {rows} = diffRows("甲旧\n乙旧", "甲新\n乙新", {budgetMs: 0});
         expect(rows.map((row) => marked(row.left))).toEqual([["甲旧"], ["乙旧"]]);

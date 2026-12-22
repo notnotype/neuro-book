@@ -8,17 +8,17 @@
 
 ## 布局
 
-根节点是可点击的 `label`，内部横向排列视觉 checkbox 和文字列。视觉 checkbox 按 `size`：`md`（缺省）18×18px、圆角 5px、文字 `--text-sm`；`sm` 15×15px、圆角 4px、文字 `--text-xs`，给紧凑的行（窗口的拖动条、表格行）用。方框落在标签第一行的竖直中线上（按继承来的行高算；行高比方框矮时上下各探出一点，照样居中），有 description 或标签换行时仍对齐第一行；默认插槽里的内容自己换了字号或行高时，方框仍按根的行高对齐，要对齐就把字号与行高写在根上（`class`）；文字列包含标签和可选的 description；标签很长时文字列可以随父级宽度换行，复选框本身不会被压扁。没有 `label`、`description` 与默认插槽时不画文字列，根节点只有方框，方框也不按行高下移。`390×844` 下不改变结构，描述继续位于标签下方。
+根节点是可点击的 `label`，内部横向排列视觉 checkbox 和文字列。视觉 checkbox 按 `size`：`md`（缺省）18×18px、圆角 6px、文字 `--text-sm`；`sm` 15×15px、圆角 5px、文字 `--text-xs`，给紧凑的行（窗口的拖动条、表格行）用。方框落在标签第一行的竖直中线上（按继承来的行高算；行高比方框矮时上下各探出一点，照样居中），有 description 或标签换行时仍对齐第一行；默认插槽里的内容自己换了字号或行高时，方框仍按根的行高对齐，要对齐就把字号与行高写在根上（`class`）；文字列包含标签和可选的 description；标签很长时文字列可以随父级宽度换行，复选框本身不会被压扁。没有 `label`、`description` 与默认插槽时不画文字列，根节点只有方框，方框也不按行高下移。`390×844` 下不改变结构，描述继续位于标签下方。
 
 真实 `<input type="checkbox">` 是屏幕阅读器可见但视觉隐藏的 peer 元素（`sr-only`，绝对定位）。根节点是定位上下文，隐藏的原生 input 跟着 label 走，聚焦它不会让外层的滚动容器跟着滚动（例如放在 nb-layout 的 `Splitter` 一格里的滚动列表）；真实浏览器验收见 `packages/nb-ui/e2e/checkbox.spec.ts`。视觉层依据 `modelValue` 与 `indeterminate` 显示勾号或短横，并依据 `Field` 上下文接收 id、required、invalid 和描述关联。
 
-外观：文字缺省是正文色，`labelTone: "secondary"` 时是次要色（`--text-secondary`，和旁边的小标签、`Field` 的小号标签同一档；说明文字照旧是更淡的 `--text-muted`），不用调用方写样式盖。未选中是面板色底加细边框，悬停时边框加深。选中与半选是 `--accent-main` 实底，勾号和短横是白色粗线。焦点画 `--focus-ring`，出错时改画 `--status-danger`。按下时方框缩小到 0.92，禁用时不缩。
+外观：文字缺省是正文色，`labelTone: "secondary"` 时是次要色（`--text-secondary`，和旁边的小标签、`Field` 的小号标签同一档；说明文字照旧是更淡的 `--text-muted`），不用调用方写样式盖。未选中是面板色底加 1.5px 的细边框，悬停时边框加深。选中与半选是 `--accent-main` 的平涂实底（不再有渐变与投影），勾号和短横取 `--text-inverse`。勾与短横画在同一个 12×12 的画布里（`sm` 缩到 10×10），画布与方框的几何中心重合（w00066 t17 定稿：偏差 0）。焦点是隔一道缝的实线外环（outline，宽 `--focus-outline-width`、缝 `--focus-outline-offset`），不改方框的边色；出错时环与边都是 `--status-danger`。底色、边色与环色的变化走 `--motion-fast`。按下时方框缩小到 0.92，禁用时不缩。
 
 ## 交互
 
 - 点击整个 label 或使用原生 checkbox 的键盘操作切换选中状态，组件发出布尔值 `update:modelValue`。
 - 当 `modelValue` 为 `"indeterminate"` 或 `indeterminate` 为 true 时显示半选短横，并把 `aria-checked` 设为 `mixed`。
-- 获得原生 input 焦点时发出 `focus`，视觉层显示主题 focus ring。
+- 获得原生 input 焦点时发出 `focus`，键盘聚焦时方框外画焦点环。
 - `disabled` 时原生 input 不可操作，label 显示禁止光标并降低不透明度。
 - `required` 传给原生 input；若外层有 `Field`，字段的 required 也会生效。
 

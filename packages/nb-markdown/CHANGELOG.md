@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 改动
+
+- `package.json` 声明了 `sideEffects`（样式文件与登记缺省文案的 `src/host/text.ts`），打包器可以摇掉没用到的模块。只读的 `./display` 仍要带上编辑器的 schema 与 ProseMirror 模型，体积见 README 的“按需加载”。
+
 ## [0.4.0] - 2026-12-15
 
 ### 不兼容的改动

@@ -124,14 +124,21 @@ function labelRootClass(extraClass: unknown): string {
     );
 }
 
+/*
+ * 纯圆胶囊外槽加纯圆的白纸球（w00066 t17 定稿）：md 是 44×24、球 18，槽边是 1 的透明描边加 2 的内边距，
+ * 球离槽边 3，滑行距离 = 宽 − 2×3 − 球径。sm、lg 按同一条式子各收放一档。
+ * 透明描边只在出错时描红；焦点是隔一道缝的实线外环，不改描边色。
+ */
+const geometry = computed(() => {
+    if (props.size === "sm") return {track: "h-[18px] w-8", thumb: "h-3 w-3 data-[state=checked]:translate-x-[14px]"};
+    if (props.size === "lg") return {track: "h-7 w-[52px]", thumb: "h-[22px] w-[22px] data-[state=checked]:translate-x-6"};
+    return {track: "h-6 w-11", thumb: "h-[18px] w-[18px] data-[state=checked]:translate-x-5"};
+});
+
 function trackClass(extraClass: unknown): string {
     return cn(
-        "nb-ui-focus-ring relative inline-flex shrink-0 items-center rounded-full border border-transparent focus-visible:border-[var(--focus-outline)] transition-colors [transition-duration:var(--motion-base)] [transition-timing-function:var(--ease-layout)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 bg-[color-mix(in_srgb,var(--text-main)_16%,transparent)] data-[state=checked]:bg-[var(--accent-main)]",
-        // 内边距必须与那 1px 透明边框（焦点环靠它上色）一起算：内容高 = 轨道高 − 2×边框 − 2×内边距。
-        // `p-0.5` 会让 md 的内容区只剩 14px，装不下 16px 的滑块——滑块会从轨道右上角溢出去。
-        props.size === "sm" ? "h-4 w-7 p-px" : "",
-        props.size === "md" ? "h-5 w-9 p-px" : "",
-        props.size === "lg" ? "h-6 w-11 p-px" : "",
+        "nb-ui-focus-ring-offset relative inline-flex shrink-0 items-center rounded-[var(--radius-pill)] border border-transparent p-[2px] transition-[background-color,outline-color,opacity] [transition-duration:var(--motion-base)] [transition-timing-function:var(--ease-layout)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 bg-[color-mix(in_srgb,var(--text-main)_16%,transparent)] data-[state=checked]:bg-[var(--accent-main)]",
+        geometry.value.track,
         // 出错时借那 1px 透明边框描红，尺寸不变。
         isInvalid.value ? "!border-[color:var(--status-danger)]" : "",
         // 只读不画成可点。
@@ -140,11 +147,10 @@ function trackClass(extraClass: unknown): string {
     );
 }
 
+/* 球取 --control-knob：反色在暗色里是近黑，会陷进强调色的槽里。 */
 const thumbClass = computed(() => [
-    "pointer-events-none block rounded-full bg-[var(--text-inverse)] shadow-[0_1px_2px_color-mix(in_srgb,var(--shadow-color)_25%,transparent)] transition-transform [transition-duration:var(--motion-move)] [transition-timing-function:var(--ease-layout)] will-change-transform translate-x-0",
-    props.size === "sm" ? "h-3 w-3 data-[state=checked]:translate-x-3" : "",
-    props.size === "md" ? "h-4 w-4 data-[state=checked]:translate-x-4" : "",
-    props.size === "lg" ? "h-5 w-5 data-[state=checked]:translate-x-5" : "",
+    "pointer-events-none block rounded-full bg-[var(--control-knob)] shadow-[0_1px_2px_color-mix(in_srgb,var(--shadow-color)_28%,transparent),0_0_0_0.5px_color-mix(in_srgb,var(--shadow-color)_12%,transparent)] transition-transform [transition-duration:var(--motion-move)] [transition-timing-function:var(--ease-layout)] will-change-transform translate-x-0",
+    geometry.value.thumb,
 ]);
 </script>
 

@@ -8,7 +8,7 @@
 
 ## 布局
 
-按钮是 `inline-flex`，内容水平居中并保持单行。`xs` 是定值 24px、字号 `--text-xs`（同 `IconButton`、`SegmentedControl` 的 `xs`），用在列表行与分区标题行里的小操作，不随主题变；`sm`、`md`、`lg` 的高度取主题的 `--control-h-sm`、`--control-h-md`、`--control-h-lg`，字号取 `--text-xs`、`--text-sm`、`--text-md`；`touch` 是触控档，定值 44px，字号、间距同 `lg`，圆角取 `--radius-button-lg`：44px 是手指的约束，不是密度偏好，不取主题令牌（任何主题的 `lg` 都不到 44px），手机与触控场景用它，调用方不再覆写高度或加一层 44px 的外壳；按钮内的图标和文字按间距排列。圆角取主题的 `--radius-button-sm`、`--radius-button-md`、`--radius-button-lg`（缺省 6、8、10px，nbook 三档都是 6px），与同档的 `IconButton` 一致。按钮带 1px 透明边框，边框占位，各变体与状态之间尺寸不抖动。`block` 为 `true` 时按钮占满父容器宽度，否则宽度由插槽和图标内容决定。内容变长时按钮不会换行，父级负责提供可用宽度；组件自身不提供横向滚动。
+按钮是 `inline-flex`，内容水平居中并保持单行。`xs` 是定值 24px、字号 `--text-xs`（同 `IconButton`、`SegmentedControl` 的 `xs`），用在列表行与分区标题行里的小操作，不随主题变；`sm`、`md`、`lg` 的高度取主题的 `--control-h-sm`、`--control-h-md`、`--control-h-lg`，字号取 `--text-xs`、`--text-sm`、`--text-md`；`touch` 是触控档，定值 44px，字号、间距同 `lg`，圆角取 `--radius-button-lg`：44px 是手指的约束，不是密度偏好，不取主题令牌（任何主题的 `lg` 都不到 44px），手机与触控场景用它，调用方不再覆写高度或加一层 44px 的外壳；按钮内的图标和文字按间距排列。圆角取主题的 `--radius-button-sm`、`--radius-button-md`、`--radius-button-lg`（缺省 6、8、10px，nbook 是 10、12、12px），与同档的 `IconButton` 一致。按钮带 1px 透明边框，边框占位，各变体与状态之间尺寸不抖动。`block` 为 `true` 时按钮占满父容器宽度，否则宽度由插槽和图标内容决定。内容变长时按钮不会换行，父级负责提供可用宽度；组件自身不提供横向滚动。
 
 `as` 渲染成链接时外观不变，另加 `no-underline`，不显示下划线。
 
@@ -18,12 +18,12 @@
 
 - 点击按原生按钮语义触发；`type` 决定它是普通按钮、提交按钮还是重置按钮。
 - `variant` 只改变材质与语义颜色：`primary` 为主操作，`secondary` 为次操作，`subtle` 为低强调操作，`danger` 为危险操作，`ghost` 为透明背景操作，`accent` 是强调色的文字按钮（透明底、`--accent-text` 的字，悬停铺一层强调色淡底；同 `IconButton` 的 `accent`），给列表末尾“+ 关联未回收伏笔”这类附带操作，`danger-ghost` 是透明底的危险操作（字色取 `--status-danger` 往正文色混 65%，悬停铺 12% 的危险色淡底，按下 20%），给评论治理里的“删除”“下架”这类行内操作；可恢复的操作（隐藏）不用它；实底的 `danger` 留给对话框的确认键与设置页的危险区。缺省是 `secondary`：一块区域（对话框、面板头、工具条、一张卡片）至多一个主按钮，主按钮要写明 `variant="primary"`（[设计语言](../../../docs/design-language.md)“分组与层次”第 3 条）。
-  - `primary` 是 `--accent-main` 实底配 `--text-inverse` 文字，悬停加深并带同色柔晕。`danger` 同理，取 `--status-danger`。
+  - `primary` 是 `--accent-main` 实底配 `--text-inverse` 文字，悬停加深并带同色柔晕。`danger` 同理，取 `--status-danger`。投影全部取主题令牌：主按钮常态、悬停、按下分别是 `--button-primary-shadow`、`-hover`、`-active`，次按钮与危险按钮悬停时是 `--button-secondary-shadow-hover`、`--button-danger-shadow-hover`；要扁平按钮的主题或下游把它们写成 `none`。
   - `secondary` 常态是 `--text-main` 的淡色半透明底，没有边框；悬停与按下底色依次加深，悬停带柔晕。
   - `subtle` 常态是更淡的半透明底，`ghost` 常态透明；两者悬停时淡入底板、文字转 `--text-main`。
 - 按下时整体缩小到 0.975。`disabled` 或 `loading` 时不缩放，也不显示悬停阴影。
 - `loading` 显示旋转加载图标，并把按钮置为原生 disabled；加载时不显示 `iconClass` 图标，也不接受点击。加载图标与 `iconClass` 图标同尺寸，带图标的按钮进入加载时宽度不变；没有图标的按钮多出图标与间距，宽度会变。加载时根节点带 `aria-busy="true"`。
-- `disabled` 或 `loading` 时显示禁用样式、不可聚焦操作；两者都为假时保留可见焦点环和按下反馈。焦点缺省画外扩光晕；`focusRing="inset"` 时画内嵌焦点线，给填满所在的条、四周没有余地的按钮用（例如状态栏条目）。
+- `disabled` 或 `loading` 时显示禁用样式、不可聚焦操作；两者都为假时保留可见焦点环和按下反馈。焦点缺省画隔一道缝的实线外环（outline，宽 `--focus-outline-width`、缝 `--focus-outline-offset`，不改边框、不叠光晕：文字按钮与危险文字按钮叠两层 box-shadow 时圆角处会描出一道内圈浅灰线，w00066 t17）；`focusRing="inset"` 时画内嵌焦点线，给填满所在的条、四周没有余地的按钮用（例如状态栏条目）。
 - 键盘行为由原生 `<button>` 提供：聚焦后可用 Enter 或 Space 触发。组件出现或消失不主动移动焦点。
 - `as` 不写时根是 `<button>`。写 `"a"` 或路由库的链接组件（`:as="RouterLink" :to="…"`）时根是链接：`href`、`to`、`target` 等经 attribute 透传，库不依赖路由库；不写 `type`；链接的键盘与中键、Ctrl 点击、复制链接地址都由链接自己提供，读屏念成“链接”。去另一页用它，不在按钮上写 `router.push`。
 - 链接的禁用与加载（`disabled`、`loading`）没有原生 `disabled`：根节点写 `aria-disabled="true"` 与 `tabindex="-1"`（移出 Tab 顺序），鼠标点不到（`pointer-events: none`），键盘或程序触发的点击在捕获阶段被截断（取消默认跳转，截断同元素上后挂的监听，所以组件自己的导航监听也不执行）。
@@ -47,11 +47,11 @@ type ButtonProps = {
     loading?: boolean;
     /** 图标 CSS class；默认空字符串 */
     iconClass?: string;
-    /** 按钮末尾的按键提示，如 "↵"；画成跟着按钮字色的键帽（Kbd 的 tone="inherit"），不进可访问名，禁用与加载时跟着按钮一起变淡；默认不给 */
+    /** 按钮末尾的按键提示，如 "↵"；画成跟着按钮字色的原生 `<kbd>` 键帽（`.nb-ui-kbd--inherit`），不进可访问名，禁用与加载时跟着按钮一起变淡；默认不给 */
     kbd?: string;
     /** 原生 button type；默认 "button"；as 不是 button 时不写 */
     type?: "button" | "submit" | "reset";
-    /** 焦点画法；默认 "outer"（外扩光晕），"inset" 画内嵌焦点线 */
+    /** 焦点画法；默认 "outer"（隔一道缝的实线外环），"inset" 画内嵌焦点线 */
     focusRing?: "outer" | "inset";
     /** 根元素或组件；默认 "button"；写 "a" 或链接组件得到按钮外观的链接 */
     as?: string | Component;

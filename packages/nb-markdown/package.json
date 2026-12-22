@@ -12,6 +12,10 @@
         "access": "public"
     },
     "type": "module",
+    "sideEffects": [
+        "**/*.css",
+        "./src/host/text.ts"
+    ],
     "exports": {
         ".": "./src/index.ts",
         "./language": "./src/language/index.ts",

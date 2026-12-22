@@ -4,7 +4,6 @@ import type {ButtonHTMLAttributes, Component} from "vue";
 import {Primitive} from "reka-ui";
 import {cn} from "../../utils/cn";
 import type {ClassValue} from "../../utils/cn";
-import Kbd from "../display/Kbd.vue";
 import {focusRingClass} from "./focus-ring";
 import type {FocusRingStyle} from "./focus-ring";
 import type {ControlSize} from "../shared-types";
@@ -75,9 +74,9 @@ function onInactiveClick(event: MouseEvent): void {
 
 /*
  * 尺寸与材质：
- * - 紧凑尺寸与精致圆角（sm / md / lg 取主题的控件高度与 xs / sm / md 字号，圆角 6 / 8 / 10px）
- * - 纯净半透层次（Secondary 为 8% 浅底，Hover 跃升至 18% 饱满实底 + 2px 触觉柔光底影）
- * - Primary/Danger 绑定品牌与状态色 + 柔光底晕
+ * - sm / md / lg 取主题的控件高度与 xs / sm / md 字号，圆角按尺寸取 --radius-button-*
+ * - 次按钮是 8% 的浅底，悬停加深到 18%；主按钮与危险按钮是强调色与状态色的实底
+ * - 投影全部取 --button-*-shadow 令牌（tokens.css），主题或下游写成 none 就是扁平按钮
  */
 function sizeClass(): string {
     // touch 是定值 44px：手指的约束，不是密度偏好，不取主题的控件高度；字号、间距与圆角同 lg。
@@ -106,13 +105,13 @@ function variantClass(): string {
         return "bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)] text-[var(--text-main)]";
     }
     if (props.variant === "secondary") {
-        return "bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)] text-[var(--text-main)] hover:bg-[color-mix(in_srgb,var(--text-main)_18%,transparent)] hover:shadow-[0_2px_6px_color-mix(in_srgb,var(--shadow-color)_12%,transparent)] active:bg-[color-mix(in_srgb,var(--text-main)_24%,transparent)] disabled:hover:bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)]";
+        return "bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)] text-[var(--text-main)] hover:bg-[color-mix(in_srgb,var(--text-main)_18%,transparent)] hover:shadow-[var(--button-secondary-shadow-hover)] active:bg-[color-mix(in_srgb,var(--text-main)_24%,transparent)] disabled:hover:bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)]";
     }
     if (props.variant === "subtle") {
         return "bg-[color-mix(in_srgb,var(--text-main)_5%,transparent)] text-[var(--text-secondary)] hover:bg-[color-mix(in_srgb,var(--text-main)_14%,transparent)] hover:text-[var(--text-main)]";
     }
     if (props.variant === "danger") {
-        return "bg-[var(--status-danger)] text-[var(--text-inverse)] hover:bg-[color-mix(in_srgb,var(--status-danger)_86%,var(--text-main))] hover:shadow-[0_2.5px_8px_color-mix(in_srgb,var(--status-danger)_40%,transparent)] disabled:hover:bg-[var(--status-danger)]";
+        return "bg-[var(--status-danger)] text-[var(--text-inverse)] hover:bg-[color-mix(in_srgb,var(--status-danger)_86%,var(--text-main))] hover:shadow-[var(--button-danger-shadow-hover)] disabled:hover:bg-[var(--status-danger)]";
     }
     if (props.variant === "accent") {
         // 强调色的文字按钮，同 IconButton 的 accent：列表末尾的“+ 关联未回收伏笔”这类附带操作。禁用时悬停不铺底。
@@ -126,12 +125,12 @@ function variantClass(): string {
     if (props.variant === "ghost") {
         return "bg-transparent text-[var(--text-secondary)] hover:bg-[color-mix(in_srgb,var(--text-main)_10%,transparent)] hover:text-[var(--text-main)]";
     }
-    return "bg-[var(--accent-main)] text-[var(--text-inverse)] shadow-[0_1px_2px_color-mix(in_srgb,var(--accent-main)_25%,transparent)] hover:bg-[color-mix(in_srgb,var(--accent-main)_86%,var(--text-main))] hover:shadow-[0_2.5px_8px_color-mix(in_srgb,var(--accent-main)_40%,transparent)] active:shadow-[0_1px_2px_color-mix(in_srgb,var(--accent-main)_20%,transparent)] disabled:hover:bg-[var(--accent-main)]";
+    return "bg-[var(--accent-main)] text-[var(--text-inverse)] shadow-[var(--button-primary-shadow)] hover:bg-[color-mix(in_srgb,var(--accent-main)_86%,var(--text-main))] hover:shadow-[var(--button-primary-shadow-hover)] active:shadow-[var(--button-primary-shadow-active)] disabled:hover:bg-[var(--accent-main)]";
 }
 
 function buttonClass(extraClass: unknown): string {
     return cn(
-        "inline-flex items-center justify-center font-medium whitespace-nowrap no-underline outline-none select-none box-border border border-transparent cursor-pointer transition-[background-color,box-shadow,color,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] not-disabled:active:scale-[0.975] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:shadow-none disabled:active:transform-none aria-disabled:pointer-events-none aria-disabled:opacity-40",
+        "inline-flex items-center justify-center font-medium whitespace-nowrap no-underline select-none box-border border border-transparent cursor-pointer transition-[background-color,box-shadow,color,transform,outline-color] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] not-disabled:active:scale-[0.975] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:shadow-none disabled:active:transform-none aria-disabled:pointer-events-none aria-disabled:opacity-40",
         focusRingClass(props.focusRing),
         sizeClass(),
         props.block ? "w-full" : "",
@@ -166,7 +165,7 @@ function rootAttrs(attrs: Record<string, unknown>): Record<string, unknown> {
         <slot />
         <!-- 提示的是快捷键，按钮的名字仍是文字：键帽放进 aria-hidden，读屏与按文字找按钮的测试都不受影响。 -->
         <span v-if="props.kbd" class="inline-flex shrink-0" aria-hidden="true" data-button-kbd>
-            <Kbd tone="inherit" family="ui" :size="props.size === 'lg' || props.size === 'touch' ? 'md' : 'sm'">{{ props.kbd }}</Kbd>
+            <kbd class="nb-ui-kbd nb-ui-kbd--ui nb-ui-kbd--inherit" :class="props.size === 'lg' || props.size === 'touch' ? '' : 'nb-ui-kbd--sm'">{{ props.kbd }}</kbd>
         </span>
     </ElementRoot>
 </template>

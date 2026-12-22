@@ -19,26 +19,17 @@ const props = withDefaults(defineProps<{
     tone: "default",
 });
 
-const toneClass = (): string => (props.tone === "inherit"
-    ? "border border-transparent bg-[color-mix(in_srgb,currentColor_14%,transparent)] text-[color-mix(in_srgb,currentColor_75%,transparent)]"
-    : "border border-[color:var(--control-outline)] bg-[var(--bg-subtle)] text-[var(--text-main)] shadow-[var(--elevation-raised)]");
-
-function sizeClass(): string {
-    if (props.size === "sm") {
-        return "h-4 min-w-[16px] px-1 text-[length:var(--text-2xs)] rounded-[calc(var(--radius-control)*0.6)]";
-    }
-    if (props.size === "lg") {
-        return "h-6 min-w-[24px] px-2 text-[length:var(--text-sm)] rounded-[calc(var(--radius-control)*0.8)]";
-    }
-    return "h-5 min-w-[20px] px-1.5 text-[length:var(--text-xs)] rounded-[calc(var(--radius-control)*0.7)]";
-}
+/* 样子全在 `.nb-ui-kbd`（styles.css），这里只按属性挑修饰类。 */
+const kbdClass = (): string[] => [
+    "nb-ui-kbd",
+    props.size === "sm" ? "nb-ui-kbd--sm" : props.size === "lg" ? "nb-ui-kbd--lg" : "",
+    props.family === "ui" ? "nb-ui-kbd--ui" : "",
+    props.tone === "inherit" ? "nb-ui-kbd--inherit" : "",
+];
 </script>
 
 <template>
-    <kbd
-        class="inline-flex items-center justify-center font-medium select-none whitespace-nowrap"
-        :class="[toneClass(), sizeClass(), props.family === 'ui' ? '[font-family:var(--font-ui)]' : 'font-mono']"
-    >
+    <kbd :class="kbdClass()">
         <slot />
     </kbd>
 </template>

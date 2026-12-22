@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from "vitest";
-import {applyColorway} from "./apply-colorway";
+import {applyColorway, overrideAccent} from "./apply-colorway";
 import {NB_UI_COLORWAY_HOST_CLASS, nbColorwayVarKeys} from "./colorway-contract";
 import {
     defaultDarkColorway,
@@ -144,5 +144,30 @@ describe("nb-ui colorway store", () => {
         expect(document.documentElement.dataset.nbAppearance).toBe("light");
 
         localStorage.removeItem("test-colorway-appearance");
+    });
+});
+
+describe("overrideAccent", () => {
+    const light = {"--color-scheme": "light", "--accent-main": "#2b5f7e", "--text-main": "#1f1d1a", "--border-color": "#dcd6ca", "--bg-panel": "#fdfbf7"};
+    const dark = {...light, "--color-scheme": "dark", "--text-main": "#ede7dc", "--border-color": "#38332d"};
+
+    it("换掉强调色的五个变量，其余照原表，原表不被改", () => {
+        const next = overrideAccent(light, {main: "#b23a28"});
+        expect(next).toEqual({
+            ...light,
+            "--accent-main": "#b23a28",
+            "--accent-text": "color-mix(in srgb, #b23a28 82%, #1f1d1a)",
+            "--accent-bg": "color-mix(in srgb, #b23a28 11%, transparent)",
+            "--selection-bg": "color-mix(in srgb, #b23a28 22%, transparent)",
+            "--border-accent": "color-mix(in srgb, #b23a28 46%, #dcd6ca)",
+        });
+        expect(light["--accent-main"]).toBe("#2b5f7e");
+    });
+
+    it("暗色的淡底与选区更浓；给了字色就用给的", () => {
+        const next = overrideAccent(dark, {main: "#e06854", text: "#f08a78"});
+        expect(next["--accent-bg"]).toBe("color-mix(in srgb, #e06854 16%, transparent)");
+        expect(next["--selection-bg"]).toBe("color-mix(in srgb, #e06854 30%, transparent)");
+        expect(next["--accent-text"]).toBe("#f08a78");
     });
 });

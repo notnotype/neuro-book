@@ -241,6 +241,6 @@ describe("统一的属性（输出 26）", () => {
         const input = mount(Input, {props: {modelValue: "x", clearable: true, clearLabel: "Clear"}});
         expect(input.get("button").attributes("aria-label")).toBe("Clear");
         const number = mount(NumberInput, {props: {modelValue: "1", incrementLabel: "Increase", decrementLabel: "Decrease"}});
-        expect(number.findAll("button").map((button) => button.attributes("aria-label"))).toEqual(["Increase", "Decrease"]);
+        expect(number.findAll("button").map((button) => button.attributes("aria-label"))).toEqual(["Decrease", "Increase"]);
     });
 });

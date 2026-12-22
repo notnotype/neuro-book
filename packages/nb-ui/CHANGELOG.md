@@ -8,6 +8,9 @@
 
 - 删掉 `Banner` 组件与类型 `BannerTone`：它作为文档流里的满宽块随状态插拔，会推动下面的内容。按语义换成固定高度的状态槽、停在区块边缘的状态条、`NotificationStack`（一次性的操作结果）或占内容位置的失败说明。
 - `reka-ui` 下限从 `^2.10.1` 提到 `^2.12.0`。带来三处行为变化：`Popover`、`AnchoredPopover`、`SuggestionMenu`、`Tooltip` 的内容改为异步挂载，页面上第一次打开时晚不止一拍（打开后要聚焦或量里面的元素，盯着模板 ref 出现，不要数 `nextTick`）；`Menubar` 用左右键换过组之后按 Esc，焦点回到换到的那一组的标题，不再回最初那组；关着的 `Select` 上按字母键会直接选中匹配的项（同原生下拉框），只读时仍不改值。
+- nbook 主题换了一套圆角（窗口与对话框 24、卡片与面板 16、菜单 14、控件与按钮 12、小按钮 10；工作台的岛与 nb-layout 的卡片仍是 12）。用 `--radius-panel` 画卡片的页面跟着变圆；`--radius-window` 不再跟 `--shell-card-radius` 走。
+- `SegmentedControl` 的缺省外观改成浅槽里的一张纸，选中项不再是强调色实底与反色字；`NumberInput` 改成左减右加、中间是槽里的纸，数字居中，两颗按钮的 DOM 顺序变成“减少、增加”；`Switch` 改成纯圆胶囊（`md` 44×24、`sm` 32×18、`lg` 52×28），比原来宽高都大一档；`Slider` 的钮改成竖着的圆角纸钮，钮按下不再缩放；`RadioGroup` 的 `md` 圆钮从 20 收到 18；`Checkbox` 的选中底去掉渐变与投影。
+- `Button`、`IconButton`、`Switch`、`RadioGroup`、`Checkbox`、`Slider`、`SegmentedControl`、`NumberInput` 的键盘焦点改成隔一道缝的实线外环（outline，`.nb-ui-focus-ring-offset`），不再改边框色、不再叠光晕；外扩量是 4px，比原来的实色 2px 多一截，贴边的工具条里请传 `focusRing="inset"`。给这些组件写了 `outline-none` 的调用方会把焦点环压掉。
 - `Button`、`IconButton` 的 `primary`、`Button` 的 `danger` 禁用时换成次按钮的禁用样子，不再是淡掉的实色。用 `disabled` 表示“正在进行”的主按钮会变成灰底，改用 `loading`。
 
 ### 新增
@@ -19,9 +22,16 @@
 - `Badge`、`Chip` 加 `color`（任意 CSS 颜色的分类色），`TagInput` 加 `itemColors`；`Chip` 加 `shape="pill"`。
 - 新组件 `ObjectHeader`（编辑一个对象的窗口抬头，从 `FloatingWindow` 里拆出，可单独使用）与 `InlineNotice`（字段或一行操作旁的一句状态）。
 - 新增圆角令牌 `--radius-tag`。
+- 新增令牌：`--button-primary-shadow`（及 `-hover`、`-active`）、`--button-secondary-shadow-hover`、`--button-danger-shadow-hover`，按钮的投影全部从这里取，写成 `none` 就是扁平按钮；`--focus-outline-width`、`--focus-outline-offset`（焦点外环的宽与缝）；`--control-knob`（开关、滑块与单选圆点那颗纸）。
+- 样式基座加 `.nb-ui-focus-ring-offset`（及 `-within`）、`.nb-ui-trough` 与 `.nb-ui-trough-paper`（浅槽与槽里的纸）。
+- `SegmentedControl` 加 `size="md"`（取 `--control-h-md`，与输入框并排）；`Slider` 加 `marks`（轨道旁的刻度点，常用来标缺省值）。
 - `@notnotype/nb-ui/composables` 加两个动效：`useActiveSlide`（选中块从旧项滑到新项）与 `playContentEnter`（同一块地方换上来的内容淡入）。半路再触发都从此刻的样子接着走，减弱动效时没有位移；`playContentEnter` 的 `distance` 改位移的远近。另导出 `motionMs`、`layoutEase`：脚本里起动画时读时长与缓动令牌。
 - 样式基座加 `.nb-ui-expand`：配 `<Transition name="nb-ui-expand">`，随状态出现的一行按高度展开与收起。
 - `DropdownMenu` 等菜单：长到要滚动、里面有勾着的 radio 项时，用指针打开就滚到那一项。
+- `@notnotype/nb-ui/colorway` 加 `overrideAccent(base, {main, text?})`：在一套现成配色上换品牌强调色，按原表的明暗推出 `--accent-text`、`--accent-bg`、`--selection-bg`、`--border-accent`，不改原表。
+- `@notnotype/nb-ui/diff` 的 `diffRows` 选项加 `maxEditRatio`、`maxCharDiffLength`（缺省仍是 0.2、2000），整章对照可以放宽按字比的门槛；选项类型导出为 `DiffRowsOptions`。
+- 样式基座加 `.nb-ui-kbd`（及 `--sm`、`--lg`、`--ui`、`--inherit`）：原生 `<kbd>` 的键帽样子。
+- `package.json` 声明了 `sideEffects`（样式文件、主题入口与登记缺省文案的 `src/text-port/index.ts`），从 `./components` 按名字导入时只留用到的组件。
 
 ### 改动
 
@@ -32,6 +42,8 @@
 
 ### 修复
 
+- `NumberInput` 上写的 `aria-label` 等读屏属性改为落到中间的数字框，原先落在外层容器上、读屏读不到。
+- `QuickPick`、`SuggestionMenu` 与 `Button` 的 `kbd` 不再经废弃的 `Kbd` 组件画键帽，改成原生 `<kbd class="nb-ui-kbd">`；`Kbd` 的键帽圆角不再跟着控件圆角变成胶囊。
 - `CollapsibleCard` 的长标题在一行里截断，不再把卡片撑宽。
 - `Popover` 里套 `DropdownMenu`：菜单还在离场时按 Esc，关掉的是气泡，不再被正在退场的菜单吃掉。
 - `Popover` 的小尖与面板连成一块，没有接缝。

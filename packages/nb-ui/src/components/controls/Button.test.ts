@@ -147,8 +147,8 @@ describe("Button 的按键提示", () => {
         expect(hint.attributes("aria-hidden")).toBe("true");
         const key = hint.get("kbd");
         expect(key.text()).toBe("↵");
-        expect(key.classes().join(" ")).toContain("currentColor");
-        expect(key.classes().join(" ")).not.toContain("--bg-subtle");
+        // 跟字色的键帽（`.nb-ui-kbd--inherit`：字色的淡底、无描边无阴影），不是一块亮白。
+        expect(key.classes()).toEqual(expect.arrayContaining(["nb-ui-kbd", "nb-ui-kbd--inherit"]));
         expect(wrapper.attributes("aria-label")).toBeUndefined();
     });
 
