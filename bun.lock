@@ -1053,6 +1053,7 @@
         "@notnotype/nb-flock": "workspace:*",
         "@notnotype/nb-form": "workspace:*",
         "@notnotype/nb-harness": "workspace:*",
+        "@notnotype/nb-history": "workspace:*",
         "@notnotype/nb-host": "workspace:*",
         "@notnotype/nb-markdown": "workspace:*",
         "@notnotype/nb-markdown-core": "workspace:*",

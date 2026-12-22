@@ -11,6 +11,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import type {InstalledPlugin} from "nbook/plugin-platform/backend/installed";
 import {serverHostModules} from "nbook/backend/plugin-host-modules";
 import {canonProjectPlugin} from "nbook/plugins/canon/backend/plugin";
+import {historyProjectPlugin} from "nbook/plugins/history/backend/plugin";
 import {plotProjectPlugin} from "nbook/plugins/plot/backend/plugin";
 import {thirdPartyDefinitionsAt} from "nbook/plugin-platform/backend/loader";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
@@ -49,6 +50,7 @@ export const projectPluginDefinitions: Readonly<Record<string, PluginDefinition>
     "nbook.settings": settingsBackendPlugin,
     "nbook.stats": statsProjectPlugin,
     "nbook.files": filesBackendPlugin,
+    "nbook.history": historyProjectPlugin,
     "nbook.markdown": markdownProjectPlugin,
     "nbook.projects": projectsProjectPlugin,
     "nbook.canon": canonProjectPlugin,

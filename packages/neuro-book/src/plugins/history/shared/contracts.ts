@@ -1,0 +1,118 @@
+/**
+ * `nbook.history` 对别的插件公开的合同（docs/specs/workspace/history.md）：项目实例提供的远程服务 `nbook.history/project`
+ * （列出改动、按条目撤回），与浏览器里的撤回服务 `historyRevertKey`（先结算编辑器里的文档再撤回）。
+ */
+
+import {Type} from "typebox";
+import type {Static} from "typebox";
+
+import {defineRemoteService} from "@notnotype/nb-runtime/remote";
+import {defineServiceKey} from "@notnotype/nb-runtime/services";
+import type {ServiceKey} from "@notnotype/nb-runtime/services";
+
+/** 一次至多撤回或列出的条目数。 */
+export const MAX_ENTRIES = 1000;
+
+/**
+ * 选哪些改动：会话与这一轮工具调用的 `invocation`（不给 `entries` 时是这个会话的全部改动，只能用来列出），或操作分组的 id。
+ */
+const SelectorSchema = Type.Union([
+    Type.Object({session: Type.String({minLength: 1}), entries: Type.Optional(Type.Array(Type.String({minLength: 1}), {maxItems: MAX_ENTRIES}))}, {additionalProperties: false}),
+    Type.Object({groups: Type.Array(Type.String({minLength: 1}), {minItems: 1, maxItems: MAX_ENTRIES})}, {additionalProperties: false}),
+]);
+export type ChangeSelector = Static<typeof SelectorSchema>;
+
+/** 谁改的：与 Files 的写入来源同一套词（docs/specs/workspace/resources.md 的“写入来源”）。 */
+const SourceSchema = Type.Union([
+    Type.Object({kind: Type.Literal("user"), restore: Type.Optional(Type.Literal(true))}, {additionalProperties: false}),
+    Type.Object({kind: Type.Literal("agent"), session: Type.String(), entry: Type.Optional(Type.String())}, {additionalProperties: false}),
+    Type.Object({kind: Type.Literal("system"), plugin: Type.String()}, {additionalProperties: false}),
+    Type.Object({kind: Type.Literal("external")}, {additionalProperties: false}),
+]);
+export type ChangeSource = Static<typeof SourceSchema>;
+
+const EntrySchema = Type.Object({
+    /** 账本里的条目 id：`revert` 按它选。 */
+    id: Type.Integer(),
+    /** 相对作品根的路径。 */
+    path: Type.String(),
+    op: Type.Union([Type.Literal("created"), Type.Literal("edited"), Type.Literal("deleted"), Type.Literal("other")]),
+    reverted: Type.Boolean(),
+}, {additionalProperties: false});
+export type ChangeEntry = Static<typeof EntrySchema>;
+
+const GroupSchema = Type.Object({
+    /** 操作分组 id；不在任何组里的条目各成一组，id 为 null。 */
+    id: Type.Union([Type.String(), Type.Null()]),
+    title: Type.String(),
+    source: SourceSchema,
+    /** 组里第一条改动的时刻（ISO 8601）。 */
+    at: Type.String(),
+    reverted: Type.Boolean(),
+    entries: Type.Array(EntrySchema),
+}, {additionalProperties: false});
+export type ChangeGroup = Static<typeof GroupSchema>;
+
+const ChangesSchema = Type.Object({
+    /** 本实例没有接管账本时为 false（docs/specs/workspace/history.md 输出 12），这时 `groups` 为空：不是“没有改动”。 */
+    available: Type.Boolean(),
+    groups: Type.Array(GroupSchema),
+}, {additionalProperties: false});
+export type Changes = Static<typeof ChangesSchema>;
+
+const FileResultSchema = Type.Object({
+    path: Type.String(),
+    result: Type.Union([
+        Type.Literal("reverted"),
+        Type.Literal("deleted"),
+        Type.Literal("unchanged"),
+        Type.Literal("conflict"),
+        Type.Literal("missing"),
+        Type.Literal("unavailable"),
+        Type.Literal("failed"),
+    ]),
+    /** `failed` 时写入接口的失败码。 */
+    code: Type.Optional(Type.String()),
+}, {additionalProperties: false});
+export type FileRevertResult = Static<typeof FileResultSchema>;
+
+const RevertSchema = Type.Object({
+    /** `blocked`：预检有文件撤不了，一个都没写；`partial`：提交时有文件没撤成，已撤的不回滚。 */
+    status: Type.Union([Type.Literal("reverted"), Type.Literal("nothing"), Type.Literal("blocked"), Type.Literal("partial")]),
+    /** 这次撤回自成的组（`reverted`、`partial` 时有），可以再撤回（重做）。 */
+    group: Type.Optional(Type.String()),
+    files: Type.Array(FileResultSchema),
+}, {additionalProperties: false});
+export type RevertResult = Static<typeof RevertSchema>;
+
+const Detail = Type.Object({detail: Type.String()}, {additionalProperties: false});
+
+const methods = {
+    changes: {input: Type.Object({selector: SelectorSchema}, {additionalProperties: false}), output: ChangesSchema, effect: "read", errors: {}},
+    revert: {
+        input: Type.Object({entries: Type.Array(Type.Integer({minimum: 1}), {minItems: 1, maxItems: MAX_ENTRIES})}, {additionalProperties: false}),
+        output: RevertSchema,
+        effect: "write",
+        errors: {"history-unavailable": Detail, "not-found": Type.Object({ids: Type.Array(Type.Integer())}, {additionalProperties: false})},
+    },
+} as const;
+
+/** 只开放给浏览器：服务端与外部 Agent 发起的撤回不经编辑器的结算，本片不开。 */
+export const historyProjectContract = defineRemoteService({id: "nbook.history/project", version: 1, provider: "project", callers: ["browser"], methods});
+
+/** 浏览器里的撤回只接受明确的一轮（会话加这一轮的调用）或几个分组；不接受整个会话。 */
+export type RevertSelector = {readonly session: string; readonly entries: ReadonlyArray<string>} | {readonly groups: ReadonlyArray<string>};
+
+export type RevertOutcome =
+    | RevertResult
+    /** 编辑器里有文档挡着（保存失败、未裁决输入、写不出、磁盘冲突），没有发出撤回。 */
+    | {readonly status: "documents-blocked"; readonly documents: ReadonlyArray<string>}
+    /** 没撤成：本实例没接管账本、远程调用失败等；`code` 是失败码。 */
+    | {readonly status: "failed"; readonly code: string};
+
+export interface HistoryRevert {
+    /** 撤回选中的改动：先保存并挡住窗口里开着的这些文件的文档，撤回结束（含失败）后放开。 */
+    revert(selector: RevertSelector): Promise<RevertOutcome>;
+}
+
+export const historyRevertKey: ServiceKey<HistoryRevert> = defineServiceKey<HistoryRevert>("nbook.history/revert");

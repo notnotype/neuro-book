@@ -34,6 +34,9 @@ export {decodeText, renderVirtual} from "@notnotype/nb-harness/kit/files";
 export type {AgentOnBehalf, AuthorizeResult, MountDeclaration, MountedSchemeSpec, SchemeCaller, SchemeOperation, SchemePresentation, SchemeRoot, ServerFilesResult, VirtualEntry, VirtualListing} from "./schemes";
 // 写入接口（docs/specs/workspace/resources.md 的“写入接口”）。
 export {baselineOf, workspaceFilesKey} from "./workspace-files";
+// 记账槽（docs/specs/workspace/resources.md 的“记账槽”）：给 `nbook.history` 用，形状还会随记账改，不进插件 SDK。
+export {LEDGER_POINT} from "./ledger";
+export type {Ledger, LedgerContent, LedgerEntry} from "./ledger";
 export type {CallOptions, CommitOptions, ReadPath, StagedSink, WorkspaceFiles} from "./workspace-files";
 
 /**

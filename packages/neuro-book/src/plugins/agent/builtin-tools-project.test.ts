@@ -127,7 +127,7 @@ async function scene(): Promise<{readonly files: WorkspaceFiles; readonly names:
                 implementation = await tools[tool]!.create(session, services);
                 built.set(tool, implementation);
             }
-            const call = {signal: new AbortController().signal, callId: "call-1", sessionId: session.sessionId, initial: undefined, read: () => undefined} as unknown as ToolContext;
+            const call = {signal: new AbortController().signal, callId: "call-1", invocation: "invocation-1", sessionId: session.sessionId, initial: undefined, read: () => undefined} as unknown as ToolContext;
             return await implementation.execute(args, call) as ToolResult;
         };
     };
