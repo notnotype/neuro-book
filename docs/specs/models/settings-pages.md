@@ -53,7 +53,7 @@ owners:
 
 ### 模型角色
 
-13. **角色表**：每行角色图标、角色名、说明、绑定的模型（可搜索的下拉，只列启用且可用的模型；在页面里按名称与 id 过滤，一次至多列 100 项，当前绑定的名字按引用取，不在前 100 项里也显示）、默认思考档（分档下拉，选项取自绑定模型的推理能力：可跟随模型、能关闭时有“关闭”；模型不能调档或未绑定时置灰并写原因；已存的档位不在选项里时说明实际用哪一档，规则见 [`models/service.md`](service.md) 输出 18）；未绑定的标红写“未绑定”，绑定的模型不可用时写原因（目录里没有了、没启用、没有密钥）。表上方一句说明解析规则（对话里没选、Profile 没指定时用“主力”；未绑定时报错并指向这一页，不换用别的模型）。选择立即写（`setRole`）。
+13. **角色表**：每行角色图标、角色名、说明、绑定的模型（可搜索的下拉，只列启用且可用的模型；在页面里按名称与 id 过滤，一次至多列 100 项，当前绑定的名字按引用取，不在前 100 项里也显示）、默认思考档（分档下拉，选项取自绑定模型的推理能力：可跟随模型、能关闭时有“关闭”；模型不能调档或未绑定时置灰并写原因；已存的档位不在选项里时说明实际用哪一档，规则见 [`models/service.md`](service.md) 输出 18）；未绑定的标红写“未绑定”，绑定的模型不可用时写原因（目录里没有了、没启用、没有密钥；用 ChatGPT 登录的服务商写要先登录）。表上方一句说明解析规则（对话里没选、Profile 没指定时用“主力”；未绑定时报错并指向这一页，不换用别的模型）。选择立即写（`setRole`）。
 14. **专精角色**：表下“添加专精角色”（`addRole`），自建的可改名与说明（`updateRole`）、可删（`removeRole`）；内置的不可删。
 
 ### 两页共有
@@ -61,7 +61,7 @@ owners:
 15. **写入失败**：远程方法失败时经页面上下文的 `reportWriteFailure` 交给窗口通知（[`settings/settings-window.md`](../settings/settings-window.md) 输出 14），控件回到快照里的实际值；`unknown-outcome` 为“可能没有保存”，之后重取快照；`partially-applied` 按返回的实际密钥状态显示。
 16. **跟随变化**：快照的 `changed` 事件到达时两页刷新（别的窗口、设置文件视图的改动即时可见）；正在编辑的输入框不被打断，失焦时以快照为准。
 17. **只读**：远程合同不可用时写控件停用并在标题区说明；本作品标签下两页按分区规则停用。
-18. **打开到指定位置**：两页读页面上下文的 `focus`（[`settings/settings-window.md`](../settings/settings-window.md) 输出 15），等第一份快照到了再取走（`takeFocus`）并定位。角色页：值是角色 id，滚到这个角色那一行，焦点放在它的模型下拉上（不是思考档下拉）。服务商页：值是已添加的服务商 id 时选中这家、焦点放在 API 密钥框上（不要认证的服务商没有密钥框，只选中）；值是 `add` 时打开“添加服务商”窗口。认不出的值取走后什么都不做。窗口已开在这一页时再来一次照样定位。
+18. **打开到指定位置**：两页读页面上下文的 `focus`（[`settings/settings-window.md`](../settings/settings-window.md) 输出 15），等第一份快照到了再取走（`takeFocus`）并定位。角色页：值是角色 id，滚到这个角色那一行，焦点放在它的模型下拉上（不是思考档下拉）。服务商页：值是已添加的服务商 id 时选中这家、焦点放在 API 密钥框上（用 ChatGPT 登录的放在登录按钮上，登录中时它是“取消登录”；不要认证的与已登录的没有可聚焦的，只选中）；值是 `add` 时打开“添加服务商”窗口。认不出的值取走后什么都不做。窗口已开在这一页时再来一次照样定位。
 19. **服务商的标题区与图标**：详情顶上左边是图标按钮，中间是名称（`h3`），右边“复制一份”；删除仍在列表条目上（输出 12）。
     - **图标**：点图标开面板，三个页签：“内置”（搜索框加网格，只列模板用到的、图标表里有的）、“上传”（选一张图片，在页面里缩成边长不超过 128 像素的 PNG 再经 `setIcon` 上传；不收 SVG）、“首字母”。服务商有自己的图标时底部有“恢复模板的图标”。失败原因（不是图片、读取失败、不收 SVG、缩后仍过大、服务端拒收）写在面板里一行 `role="alert"`；上传与写入期间面板的控件停用。
     - **名称**：点名称或铅笔就地改，回车或失焦提交，Esc 取消；空名或没改时回退，不报错；与别家重名时输入框下写“已有同名服务商”、留在编辑状态。
@@ -75,13 +75,14 @@ owners:
     - 换服务商、离开页面时取消在途的检测，结果不跨服务商留。
 22. **补窗口的入口。** 缺上下文窗口的模型行（输出 7）里，“缺上下文窗口”是一个按钮：点了打开这个模型的编辑对话框（输出 9），焦点在“上下文窗口”字段；填好保存后开关可用。键盘与读屏同其它按钮，可访问名称里带模型名。
 23. **用 ChatGPT 登录。** 登录型服务商（[`models/service.md`](service.md) 输出 33）在页面上：
-    - 添加对话框里“ChatGPT”一行写“用 ChatGPT 账号登录，用订阅额度，不需要 API Key”，点了即添加，新服务商成为当前项（没有密钥框可聚焦）。
-    - 详情的连接区：API 密钥框换成“ChatGPT 账号”一栏，没有地址、接口格式、地区与检测协议，高级里没有认证方式与请求头（代理照旧）。一栏里一行写状态，旁边一个按钮：没登录写“还没有登录”、按钮“用 ChatGPT 登录”；登录中写“在浏览器里完成登录后回到这里”、按钮“取消登录”；已登录写“已登录：<邮箱>”、栏头右边“退出登录”；登录失效写“登录已失效，请重新登录”、按钮“重新登录”。状态行 `aria-live="polite"`。
-    - 点登录：调 `login`，拿到授权地址经窗口导航的 `openExternal` 在系统浏览器里打开；被拦下时状态行下给一个链接“浏览器没有打开？点这里打开登录页”，登录不再是“登录中”时去掉。`login` 失败走写入失败的通知（输出 15）。
+    - 添加对话框里“ChatGPT”一行写“用 ChatGPT 账号登录，用订阅额度，不需要 API Key”，点了即添加，新服务商成为当前项（没有密钥框可聚焦）；添加过登录型服务商时这一行写“已添加”（输出 3），不算 OpenAI 那一行。
+    - 详情的连接区：API 密钥框换成“ChatGPT 账号”一栏，没有地址、接口格式、地区与检测协议，高级里没有认证方式与请求头（代理照旧，标题旁只写“代理”）；模型区没登录时写“先登录才能拉取”。一栏里一行写状态，旁边一个按钮（登录与取消是同一个按钮，只换文字、图标与动作，焦点留在原处；登录成功、退出后按钮与“退出登录”互换时焦点交给换上来的那个）：没登录写“还没有登录”、按钮“用 ChatGPT 登录”；登录中写“在浏览器里完成登录后回到这里”、按钮“取消登录”；已登录写“已登录：<邮箱>”、栏头右边“退出登录”；登录失效写“登录已失效，请重新登录”、按钮“重新登录”。状态行 `aria-live="polite"`。
+    - 点登录：调 `login`，拿到授权地址经窗口导航的 `openExternal` 在系统浏览器里打开；被拦下时状态行下给一个链接“浏览器没有打开？点这里打开登录页”，登录不再是“登录中”时去掉。`login` 失败走写入失败的通知（输出 15）。同一家的登录或退出请求在途时不再发，退出在途时状态行写“正在退出…”。
     - 上一次登录没成功时（不在登录中）状态行下红字写原因：没有同意授权、账号没有授予套餐额度的权限、超时、没有完成。
     - 额度用完（快照的 `limited`）时红字写“ChatGPT 套餐额度已用完”，后面一个“管理用量”链接到 `https://chatgpt.com/settings/usage`，新标签页打开。
-    - 退出登录：调 `logout`；注销没确认（`revoked: false`）时在栏里写一句“已在本机退出，但没能向 OpenAI 确认注销；可以在 ChatGPT 的设置里断开这个应用”，下一次登录时去掉。
+    - 退出登录：调 `logout`；注销没确认（`revoked: false`）时在栏里写一句“已在本机退出，但没能向 OpenAI 确认注销；可以在 ChatGPT 的设置里断开这个应用”，这家再登录（本窗口或别处）或没了时去掉。
     - 列表（输出 1）的行尾：没登录或登录中像缺密钥那样标登录图标，登录失效与额度用完标错误图标，悬停写原因。
+    - 对话的提示卡（[`agent/conversation.md`](../agent/conversation.md) 输出 42）对没登录的登录型服务商写“还没有登录”，按钮“去登录”，打开这一页定位到这家（输出 18）。新手引导找已有的服务商时不把登录型服务商当成 OpenAI。
     - 外观沿用连接区现有的字段、按钮与提示的样式；OpenAI 界面指南里的“Continue with ChatGPT”按钮样式、首次登录的提示与“Using ChatGPT plan”标签交给定稿，不在本条。
 
 ## 状态与转换
@@ -116,7 +117,7 @@ owners:
 5. 检测协议与检测全部（本机假端点只会说 OpenAI Chat Completions）：列表里没有能用的模型时填一个再检测；四种协议各实收恰好一次请求，只有 Chat Completions 通过、标“正在用”；换了密钥后结果块置灰。列表换成 24 个启用的模型后“检测全部”先确认个数，再点一次按钮收起、什么都不发、焦点回到按钮，确认后 24 个逐个检完。
 6. 本机服务（本机假的 OpenAI 兼容端点，不要密钥，`/v1/models` 回三个模型（其中一个 id 像向量模型）、都不带窗口）：添加对话框里搜“Ollama”命中“本机服务”，第一步的行尾有“不要密钥”；进第二步，名称是“本机服务”、地址是 `http://localhost:11434/v1`、下面有三个端口的小字、没有密钥行；改成假端点的地址后添加，列表里两个对话模型缺上下文窗口、开关停用（像向量模型的不自动加入）；点其中一个的“缺上下文窗口”，编辑对话框打开、焦点在“上下文窗口”；填 8192 保存，这个模型的开关可用。添加之后“模型角色”页的绑定没有变化。
 
-7. 用 ChatGPT 登录（输出 23）：添加后详情里是登录块、没有密钥框与地址、协议；点登录交出授权地址，打不开时给链接，登录中可以取消；已登录写账号、额度用完给“管理用量”、退出后回到没登录；失效与上次失败写原因与对应按钮；列表行尾标出没登录与失效。
+7. 用 ChatGPT 登录（输出 23）：添加后详情里是登录块、没有密钥框与地址、协议，高级里只有代理；点登录交出授权地址，打不开时给链接，登录中可以取消（失效的取消后仍是失效）；已登录写账号、额度用完给“管理用量”、退出后回到没登录；登录、取消、退出时焦点不掉；退出没能确认注销写说明、再登录时去掉；`login` 失败走通知；失效与上次失败写原因与对应按钮；列表行尾标出没登录、失效与额度用完；添加窗口里 ChatGPT 算已添加；定位到登录型服务商时聚焦登录按钮；角色页写要先登录。
 
 Smoke：`e2e/models.e2e.ts`。
 
@@ -138,5 +139,5 @@ Smoke：`e2e/models.e2e.ts`。
 - 批准依据：本机服务模板的入口（输出 2、3 的相应补充）、搜索范围、补窗口的入口（输出 22）与验收 6 依据开发者 2026-12-14 在 [w00043 t38](../../../.agents/works/w00043-neurobot/tasks/t38-bot-onboarding/README.md) 的决定 1（添加流程的缺口照计划做，不自动绑角色），逐句核对见 [`promotion-check.txt`](../../../.agents/works/w00043-neurobot/tasks/t38-bot-onboarding/evidences/promotion-check.txt)。
 - 批准依据：用 ChatGPT 登录（输出 23、验收 7）：开发者 2026-12-20 的要求经 Orca 协调者转达（[w00075 t01](../../../.agents/works/w00075-chatgpt-oauth/tasks/t01-verify-and-implement/README.md)），要求外观沿用现有设置页、定稿另有人画。实现在分支 `notnotype/w72-chatgpt-oauth`，合入要开发者点头。
 - 实现入口：[`web/plugin.ts`](../../../packages/neuro-book/src/plugins/models/web/plugin.ts)、[`web/models-store.ts`](../../../packages/neuro-book/src/plugins/models/web/models-store.ts)、[`shared/selection.ts`](../../../packages/neuro-book/src/plugins/models/shared/selection.ts)（选用数据）、[`web/icon-scale.ts`](../../../packages/neuro-book/src/plugins/models/web/icon-scale.ts)、[`web/components/`](../../../packages/neuro-book/src/plugins/models/web/components/ProvidersPage.vue)（`ProvidersPage`、`RolesPage` 与它们的部件）
-- 合同测试：[`models-store.test.ts`](../../../packages/neuro-book/src/plugins/models/web/models-store.test.ts)（真实服务端与远程合同，检测打到本机端点）、[`selection.test.ts`](../../../packages/neuro-book/src/plugins/models/shared/selection.test.ts)（只重读变了的服务商、到齐后一次换引用、换代重读）；组件：`AddProviderDialog`、`ProviderHeader`、`ProvidersPage`（含输出 20 的重新拉取与类型不明一组、输出 21 的协议检测、输出 8 的检测全部确认）、`AllModelsView`（含结果未知）、`ModelEditDialog`、`RolesPage` 的 dom 测试；结果块 `ApiDetectResults` 由 `ProvidersPage` 的 dom 测试与 Lab 场景覆盖；定位（输出 18）：[`pages-focus.dom.test.ts`](../../../packages/neuro-book/src/plugins/models/web/components/pages-focus.dom.test.ts)；用 ChatGPT 登录（输出 23）：`packages/neuro-book/src/plugins/models/web/components/ProvidersPage.login.dom.test.ts`
+- 合同测试：[`models-store.test.ts`](../../../packages/neuro-book/src/plugins/models/web/models-store.test.ts)（真实服务端与远程合同，检测打到本机端点）、[`selection.test.ts`](../../../packages/neuro-book/src/plugins/models/shared/selection.test.ts)（只重读变了的服务商、到齐后一次换引用、换代重读）；组件：`AddProviderDialog`、`ProviderHeader`、`ProvidersPage`（含输出 20 的重新拉取与类型不明一组、输出 21 的协议检测、输出 8 的检测全部确认）、`AllModelsView`（含结果未知）、`ModelEditDialog`、`RolesPage` 的 dom 测试；结果块 `ApiDetectResults` 由 `ProvidersPage` 的 dom 测试与 Lab 场景覆盖；定位（输出 18）：[`pages-focus.dom.test.ts`](../../../packages/neuro-book/src/plugins/models/web/components/pages-focus.dom.test.ts)；用 ChatGPT 登录（输出 23）：`packages/neuro-book/src/plugins/models/web/components/ProvidersPage.login.dom.test.ts`、`pages-focus.dom.test.ts` 与 `RolesPage.dom.test.ts` 的登录型一例
 - Smoke：[`models.e2e.ts`](../../../packages/neuro-book/e2e/models.e2e.ts)（验收 1–5 与删除的焦点）；Lab 场景 `ProvidersPage`、`RolesPage` 与各部件（`lab-scenes.e2e.ts` 逐个检查溢出与焦点环）；输出 18：`agent-conversation.e2e.ts` 里点“去绑定”后设置窗口开在角色页、焦点在那个角色上

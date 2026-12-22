@@ -1,0 +1,69 @@
+# 后端审查：用 ChatGPT 登录（HEAD 327bdc6cf）
+
+## 1. 中：刷新已在服务端轮换成功，但随后取 JWKS／验 ID 令牌失败时，新令牌被丢弃，下一次刷新必然 `invalid_grant`、登录被打成要重新登录
+
+- 位置：`packages/nb-models/src/core/chatgpt-login.ts` 第 140-174 行 `credentialFrom`（刷新路径第 278-280 行）；`core.ts` 的 `refreshLogin`（`!outcome.dead` 分支只抛 `login-refresh-failed`，不写库）。
+- 问题：刷新响应带 `id_token` 时，`credentialFrom` 要再发一次 `GET jwks` 并验签。这一步网络抖一下（或 JWKS 换钥、jose 抛错），函数就返回 `failed`，`refresh` 归为暂时失败（`dead: false`），新的访问令牌与**已轮换的刷新令牌**一并丢掉，库里留着旧刷新令牌。服务端已经让旧刷新令牌作废，所以下一次刷新得 `invalid_grant`（真实服务上可能是 `refresh_token_reused`，还可能触发整族作废），这时被判失效、清空令牌、状态转 `expired`。
+- 触发与后果：一次 JWKS 请求失败（20 秒超时、断网瞬间、代理抖动）就让用户必须重新在浏览器登录；Spec 输出 33 承诺“网络错……凭据不动”，实际变成了失效。每次刷新都多一次网络往返也放大了概率（JWKS 没有缓存）。
+- 复现（真实运行时，本机假服务）：用 `createChatgptAuth` 对 `startFakeChatgpt()` 登录，再用 `jwks` 指向不通端口的另一个实例 `refresh(cred)`，然后用正常实例对同一 `cred` 再 `refresh`。结果：
+  `refresh with JWKS down: {"ok":false,"dead":false,"detail":"the ID token could not be verified (TypeError)"}`、`server rotated: true`、`retry with stored refresh token: {"ok":false,"dead":true,"detail":"the refresh was refused (400 invalid_grant)"}`。脚本在 `/tmp/nbrev/rotation.ts`。
+- 建议：刷新路径拿到令牌响应后先把访问令牌与新刷新令牌交回写库，再对 ID 令牌做验证；验证因网络失败时保留新令牌、沿用上次的 `subject`（刷新没有 nonce，ID 令牌只是更新邮箱用），或刷新时根本不验 ID 令牌（账号已由刷新令牌绑定）；签名真的不对才判失败，且同样不能丢新刷新令牌。JWKS 可以按进程缓存。补一条“刷新时 JWKS 不通，令牌仍轮换并可继续用”的用例。
+
+## 2. 中：系统提示词对推理模型以 `role: "developer"` 留在 `input` 里，改写只合并 `role: "system"`，而 pi-ai 的 Responses 路径从不产出 `system`，这段合并是死代码
+
+- 位置：`packages/nb-harness/src/models/chatgpt.ts` 第 157-174 行 `sanitizeChatgptPayload`；pi-ai `providers/openai-responses.ts` 第 1590-1606 行（`policy.messages.systemRole === "developer"` 时把系统提示词放进 `input` 的 developer 消息，否则放进顶层 `instructions`）。
+- 问题：核实文档写的是“不收 `role: "system"` 的消息（用 `instructions`）”。pi-ai 对 OpenAI 推理模型（订阅通道上能用的几乎都是）发 developer 消息，对非推理模型发 `instructions`，两条路都不会出现 `role: "system"`，所以改写里合并 system 的分支永远不触发；developer 消息原样发出。
+- 复现（真实 pi-ai 的 `buildParams` 加本分支的 `sanitizeChatgptPayload`）：`gpt-5.2 reasoning= true instructions= undefined input roles= ["developer","user"]`；`gpt-4.1 reasoning= false instructions= "SYS PROMPT" input roles= ["user"]`。脚本在 `/tmp/nbrev/devrole.ts`。
+- 触发与后果：通道如果和拒收 system 一样拒收 developer（文档的意思是系统级说明走 `instructions`；未用真实账号验证），所有推理模型的请求都会以 `subscription_sharing_unsupported_capability` 失败，也就是这个功能主路径不可用；即便通道收，也和 Spec 输出 33“系统消息并进 `instructions`”的意图不符。假服务不检查角色，测试的 `REQUEST.system` 为空，所以测不出来。
+- 建议：把 `developer` 与 `system` 一起并进 `instructions`（保持先后），或给目标设置让 pi-ai 不用 developer 角色；假订阅通道按文档拒收 system/developer，用例带上系统提示词并断言请求体只有 `instructions`。真实账号登录时顺带确认 developer 是否被收。
+
+## 3. 中：删登录型服务商时在写队列里等注销的网络请求，断网时整个设置写队列（含所有服务商的令牌刷新写回）被堵约 1 分钟
+
+- 位置：`packages/nb-models/src/core/core.ts` `removeProvider`（第 1089-1097 行附近，`queue(async () => { … await auth.revoke(login) … })`）；`chatgpt-login.ts` 第 284-301 行（每次 20 秒超时，重试两次，退避 0.5 秒与 1.5 秒）。
+- 问题：`logout` 特意把注销放在队列外（注释写了原因），`removeProvider` 却在队列里 `await auth.revoke`。连不上 `auth.openai.com`（离线、被墙、代理不通）时，三次各 20 秒超时加退避，约 62 秒内队列不动。
+- 触发与后果：这段时间里任何设置写入（改角色、加模型、setKey）都挂着；所有登录型服务商的刷新写回（`refreshLogin` 的写回走同一队列）也挂着，正在进行的会话要等这一分钟才拿到令牌。Spec 输出 33 自己规定“刷新的网络请求不进写队列”，这里与同一取舍矛盾。
+- 建议：照 `logout` 的做法，先在队列外读行并注销（或直接在队列外起一个不等待的注销），再进队列做删配置与删凭据；注销结果只记诊断不影响删除，本来就不需要在队列里等。
+
+## 4. 低：退出或删除与在途的刷新交错时，刚轮换出的新刷新令牌既没写库也没注销，`revoked: true` 却留着一枚有效的刷新令牌
+
+- 位置：`core.ts` `logout`（队列外读 `before` 并注销）、`removeProvider`、`refreshLogin`（写回时发现库里那行已变就丢弃结果）。
+- 问题（从代码推断，未在真实服务验证注销语义）：刷新请求发出后，用户点退出：`logout` 读到的是刷新前的行，注销的是旧刷新令牌（已被轮换作废，授权服务按 RFC 7009 也回 200，于是 `revoked: true`）；刷新随后成功，写回时若先于 logout 的删行进队列，就把新令牌写进库、紧接着被删；若晚于删行，则发现库里没有这一行而丢弃。两种情况下新刷新令牌都没被注销。`removeProvider` 同理（注销在队列里，刷新写回排在它后面，结果被丢弃）。
+- 后果：用户以为已断开，但服务端仍有一枚有效刷新令牌（只在进程内存里出现过，没泄露到别处）；OpenAI 是否在注销旧令牌时连带作废整族不确定。概率低（只在刷新的几百毫秒窗口里退出）。
+- 建议：`logout`／`removeProvider` 先等这家在途的刷新结束（`await refreshing.get(id)?.catch(() => undefined)`）再读要注销的行；或在 `refreshLogin` 写回时发现行已被删、且这次刷新拿到了新令牌，就把新刷新令牌也注销掉（不等结果）。
+
+## 5. 低：宿主没开 ChatGPT 登录时，凭据库里已有的登录行照样显示“已登录”并能发请求，与 Spec“一直是没登录”不符
+
+- 位置：`packages/nb-models/src/core/core.ts` `keyStatusOf`（登录分支不看 `auth`）、`loginIdentity`／`keyReady`、`bearerOf`（第 826-835 行：令牌没到期就直接交出，只有刷新时才检查 `auth === null`）。
+- 问题：`deps.chatgpt` 不给时，设置里已有的登录型服务商若库里有有效登录行，快照为 `signed-in`、解析成功、请求带着令牌发出，直到令牌快到期才以 `login-required` 失败。Spec 输出 33 写“宿主没开时……设置里已有的登录型服务商一直是没登录”。
+- 触发：同一状态根换成不开这项能力的宿主（或以后某个发行版关掉它）打开；后果是界面状态与能力开关不一致，最多一小时内仍在用订阅额度。
+- 建议：`auth === null` 时 `loginIdentity` 返回 null（快照按 `signed-out`），`bearerOf` 一开始就抛 `login-required`；补一条“没开时已有登录行也不可用”的用例。
+
+## 6. 低：回调正在换令牌时超时或被取消，浏览器仍显示“已登录 ChatGPT”，换到的令牌被丢弃且不注销
+
+- 位置：`packages/nb-models/src/core/chatgpt-login.ts` 第 217-229 行：`finish(outcome)` 在已结束时是空操作，但返回的页面按 `outcome.ok` 选，不看这次登录是否已经以超时／取消结束。
+- 触发：用户在第 10 分钟附近完成授权，或在换令牌的几秒里点了取消／重新登录。
+- 后果：浏览器告诉用户成功，应用里却是 `timeout`（或回到未登录），用户困惑；这次授权在 OpenAI 侧已经产生一枚刷新令牌，没写库也没注销。
+- 建议：`finish` 返回是否真的结束了这次登录，没结束就回失败页；已拿到令牌却不再采用时调用一次 `revoke`（不等结果）。
+
+## 7. 低：合同版本从 6 直接跳到 8，但没有版本 7 的 `templateModels` 与 `check` 的 `model-not-found`；与并行分支的版本 7 合入顺序相关
+
+- 位置：`packages/nb-models/src/contract/settings-spec.ts`（`version: 8`）；Spec 输出 12 写“版本 8 = 版本 7 加 login……”。master 与本分支的方法表都没有 `templateModels`；`notnotype/w66-nomodel-impl`、`notnotype/w66-t15-bots-impl` 是版本 7 并带 `templateModels`，都还没合入。
+- 后果：本分支先合入时，master 上的“版本 8”缺 Spec 说的版本 7 内容，浏览器端按版本号判断能力会出错；后合入的一方在这一行冲突，需要有人手工把两份方法表与版本号合成一致的 8（或本分支先用 7、后合入的再升）。
+- 建议：合入前与 w66 约定顺序；若本分支先合，版本号改为 7 并同步 Spec 的版本说明，或等 w66 合入后变基再定 8。
+
+## 8. 低：测试缺口——Spec 输出 33 里几条安全相关的规则没有用例，部分断言不足以证明所述行为
+
+- 位置：`packages/nb-models/src/core/chatgpt.test.ts`、`packages/nb-models/src/testing/fake-chatgpt.ts`。
+- 没有用例的行为：ID 令牌验不过（签名、issuer、audience、过期、nonce 不符）为 `failed`；重新登录时回调发回的 client 与保存的不同为 `failed`；10 分钟超时；请求得 401 后记成到期、下一次先刷新；刷新回来没有订阅 scope 转 `expired`；`role: system`（以及 developer，见第 2 条）并进 `instructions`（`REQUEST.system` 为空，改写的这部分从没跑过）；`previous_response_id` 的请求以错误结束；登录成功后自动按账号拉一次列表（第一个用例手动调了 `refreshSource`，自动拉取没被证明）；退出与在途刷新交错。
+- 断言不足：“凭据库按行存”用例只断言值，没断言“同一账号更新原行”（行 id 不变）、“写登录行删掉这家的 API Key 行”（用例先写登录行后写 API Key，反方向没测）、“换账号时旧账号行删掉”，也没有关库重开后读回（`clientId`、`hostId`、`nbLogin` 等额外字段靠 OMP 原样序列化，本次核对 OMP 的 `serializeCredential` 确实整份 JSON 存，但没有测试守住）。
+- 假服务：`/v1/responses` 不检查请求体里被禁的字段与角色，只靠用例里逐个 `toBeUndefined`；建议假通道按文档拒收（返回 `subscription_sharing_unsupported_capability`），这样以后 pi-ai 新增字段或换角色会直接让用例失败。
+
+## 核对过、没发现问题的点（供参考）
+
+- 令牌外泄：`ompCall` 的 `secrets` 含访问令牌（`apiKey` 就是它），请求体观察与错误原文都经遮盖；刷新、登录失败说明只带状态码与错误码（假服务的 `error_description` 故意回显刷新令牌，用例断言没进诊断）；快照只有邮箱。
+- 地址：`targetOf`、`effectiveBaseUrl` 对登录型服务商不读 `baseUrl`／`api`／`region`；生产环境下目标不钉 `baseUrl`、取目录行的地址，但打包目录里 `openai` 的 73 行全是 `https://api.openai.com/v1`，在线目录的地址取自 OMP 描述符常量而非远端数据，`wireGuard` 与之同源，现状一致。
+- OMP 凭据库：`serializeCredential` 把 OAuth 行整份 JSON 存（额外字段能读回）；OAuth `upsert` 会删这家的 API Key 行、API Key `upsert` 不碰 OAuth 行；身份取 `account:<accountId>`，与注释一致。
+- pi-ai Responses 的重试（严格工具回退、ZDR/过期链重试）都再走 `applyPayloadReplacement`，即再调 `onPayload`；流中途的暂时重试复用已改写的同一请求体。
+- `check` 不在写队列里，不会与刷新写回互等。
+
+审查完成

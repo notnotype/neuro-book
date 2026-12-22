@@ -19,7 +19,26 @@ Orca 协调者 2026-12-22 转达主人 12-20 的要求。代码在分支 `notnot
 
 ## 当前状态
 
-核实完成：正式路线（动态注册，无需审核与 client secret）今天可用，推荐走它；与 OMP 的 Codex 登录差别见[核实页](verification.md)。按[计划](plan.md)实现完，分支提交见下；独立审查待做。
+核实完成：正式路线（动态注册，无需审核与 client secret）今天可用，推荐走它；与 OMP 的 Codex 登录差别见[核实页](verification.md)。按[计划](plan.md)实现完并经独立审查，审查意见全部处理（见下），分支 `notnotype/w72-chatgpt-oauth` 待主人点头合入。真实账号的登录没验（下面的步骤）。
+
+### 审查与处理
+
+后端审查（Opus，[报告](evidences/impl-review-backend.txt)）8 条、前端审查（Sonnet，[报告](evidences/impl-review-frontend.txt)）11 条，核实后都成立，全部改了：
+
+- 后端：刷新时 ID 令牌验不过照收新令牌、沿用上次账户（服务端已轮换，丢了就得重新登录）；pi-ai 对推理模型发的 `developer` 角色一并并进 `instructions`（preview 收不收 `developer` 没有文档，走已知可行的路）；删服务商的注销移出写队列；退出或删掉期间刷新换来的令牌注销掉（重新登录了的不注销，免得服务商按账户连新登录一起收回）；宿主没开登录时不认库里的登录行；换令牌期间登录超时或被取消时回调页说没登上、注销换到的令牌；补 9 条用例（含超时、401 后刷新、另一个 client、凭据按行）与 nb-harness 的请求体单测；五处修正各做了变异，都被用例拦住。
+- 前端：新手引导不把登录型服务商当 OpenAI；模型区、角色页、对话提示卡对登录型服务商说登录（提示卡按钮“去登录”，定位时聚焦登录按钮）；登录与取消合成一个按钮，登录成功、退出后焦点交给换上来的按钮；在途的登录、退出不重发，退出在途写“正在退出…”；添加窗口里 ChatGPT 一行算已添加；高级标题只写“代理”；注销说明在再登录或服务商没了时去掉；颜色变量改正；三个组件的同名 `.md` 补上；Lab 假远端按真实语义改并补用例（焦点交接与“已添加”做了变异，都被拦住）。新手引导那两处判断没加用例：能走到的路径要把假密钥发到真实的 OpenAI 列表接口，不能在测试里跑；改动是两处查找条件。
+
+Spec 随之补了：`models/service.md` 输出 33 与验收 10、`models/settings-pages.md` 输出 13、18、23 与验收 7、`agent/conversation.md` 输出 42。
+
+### 提交与验证
+
+分支提交：`9fc276a1c`（服务端：登录、令牌、请求规则）、`c7415bf1f`（服务商页的登录块与 Lab 场景）、`327bdc6cf`（注释）、`a03662d0d`（后端审查意见）、`9e5515531`（前端审查意见）。
+
+验证（2026-12-22，审查修改之后）：nb-models `bun test` 112 过；nb-harness 的 `src/models`、`tests/models.test.ts`、`tests/listing.test.ts` 46 过；neuro-book `src/plugins/models/web` 的 vitest 73 过，`onboarding/connect-ai.test.ts` 与 `agent/web/model-notice.test.ts` 10 过；nb-models、nb-harness、neuro-book 的 typecheck 通过；`governance:check` 通过。审查前跑过的全量（nb-harness 全部、neuro-book `test:bun`）没有在审查修改后重跑，改动没碰到它们以外的代码路径。没跑 e2e，没起开发服务。
+
+### 合入要注意
+
+远程合同 `nbook.models/settings` 本分支定为版本 8：还没合入的分支 `notnotype/w66-nomodel-impl` 已用版本 7（`templateModels`）。两边谁先合，后合的一方变基时核对版本号与 `settings-spec.test.ts` 的方法表。
 
 ## 主人要点的步骤（真实登录，Agent 没登）
 
@@ -35,4 +54,4 @@ Orca 协调者 2026-12-22 转达主人 12-20 的要求。代码在分支 `notnot
 
 ## 下一步
 
-实现、测试、独立审查，写主人照着点的步骤。
+主人按上面的步骤真实登录一次并回报；点头后合入（先看合同版本与 w66 的先后）。合入前在开发服务上把登录块的主路径点一遍（本轮只有 dom 测试与 Lab 假远端，没起开发服务看动效）。

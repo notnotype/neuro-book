@@ -1,0 +1,81 @@
+# 审查报告：用 ChatGPT 登录（前端）
+
+审查对象：分支 notnotype/w72-chatgpt-oauth，HEAD 327bdc6cf，只读。结论来自读代码与编译模板，未起开发服务、未跑测试或 e2e。
+下列路径相对 packages/neuro-book/src/plugins/。
+
+## 1. 中：新手引导把 ChatGPT 登录型服务商当成 OpenAI（API Key）复用
+
+- 位置：`onboarding/web/connect-ai.ts:151`、`:211`、`:220`（本分支未改，但由本功能引入）。
+- 问题：引导按 `provider.template === option.template` 找已有服务商。ChatGPT 登录型服务商的实例模板正是 `openai`（`packages/nb-models/src/core/core.ts` 的 addProvider）。
+- 触发与后果：先在设置里添加过 ChatGPT，再从帮助菜单“打开新手引导”选 OpenAI。贴了密钥时拿到 ChatGPT 那家的 id，`setKey` 得 `invalid-value`，引导报“其他错误”；没贴密钥时 `key.kind` 是 `login`，报鉴权失败。即使另有一家带密钥的 OpenAI，只要 ChatGPT 排在前面也一样。用户在引导里接不上 OpenAI。
+- 改法：两处查找排除 `provider.key.kind === "login"`，并补一条引导的用例。
+
+## 2. 中：登录型服务商的模型区提示“先填密钥才能拉取”
+
+- 位置：`models/web/components/ProviderDetail.vue:511`（`data-source-needs-key`，文案 `models.source.needsKey`）。
+- 触发与后果：ChatGPT 服务商处于没登录、登录中或失效时（刚添加完就是），连接区没有密钥框，模型区却写“先填密钥才能拉取”，让用户去找不存在的密钥框。同类通用文案还有角色页 `RolesPage.vue:232` 的“绑定的模型 X 没有密钥”（没登录时后端给 `no-credentials`）。
+- 改法：登录型服务商换一条文案（“先登录 ChatGPT 才能拉取”，中英各一），角色页按服务商是否登录型区分。
+
+## 3. 中：对话提示卡对没登录的 ChatGPT 写“设置密钥”，点开后焦点没有落点
+
+- 位置：`agent/web/model-notice.ts:78-91`（本分支未改）；`models/web/components/ProvidersPage.vue` 的 `focusKeyInput`。
+- 触发与后果：角色绑定到 ChatGPT 的模型，没登录或登录失效时发消息（`packages/nb-models/src/core/core.ts` 给 `no-credentials` 加 provider）。卡片写“ChatGPT 还没有设置密钥”“要用 ChatGPT 的密钥”、按钮“设置密钥”；打开设置后 `focusKeyInput()` 找不到 `[data-key-input]`，什么都没聚焦。
+- 改法：卡片按 `key.kind === "login"` 换文案与按钮（“登录 ChatGPT”）；定位时没有密钥框就聚焦 `[data-login-start]`（或登录中的取消按钮），Spec 输出 18 与 23 相应补一句。
+
+## 4. 中：登录、取消、退出后键盘焦点掉到页面上
+
+- 位置：`models/web/components/ProviderDetail.vue:356`、`:365-366`。
+- 问题：“用 ChatGPT 登录”与“取消登录”是 `v-if` / `v-else-if` 两个 `Button`，Vue 给两支不同的 key（用 compiler-dom 编译核实为 key 0 与 1），状态一变整个元素换掉；“退出登录”在状态变化后直接移除。
+- 触发与后果：键盘用户按回车登录、取消或退出，聚焦元素被摘掉，焦点落到 body，要从头 Tab；读屏用户同样丢位置。同文件“检测协议”按钮的注释明确要求“同一个按钮只换文字与动作（换成另一个元素焦点会掉）”。
+- 改法：登录与取消合成一个 `Button`，只换文字、图标与动作（同检测协议那样）；退出后把焦点交给这个按钮。补一条断言 `document.activeElement` 的用例。
+
+## 5. 低：添加对话框把“OpenAI”标成“已添加”，“ChatGPT”永远不标
+
+- 位置：`models/web/components/ProvidersPage.vue:349`（`addedTemplates` 只取 `provider.template`）。
+- 触发与后果：只添加过 ChatGPT 时，添加窗口里 OpenAI 一行显示“已添加 / 再添加一份”（可访问名称也带“已添加”），ChatGPT 一行没有任何标记。与 Spec 输出 3 不符。
+- 改法：`provider.key.kind === "login" ? "chatgpt" : provider.template`。注意 Lab 假远端把实例模板存成 `chatgpt`（见第 11 条），现有场景与测试看不出。
+
+## 6. 低：登录型服务商的“高级”标题仍写“认证方式、请求头、代理”
+
+- 位置：`models/web/components/ProviderDetail.vue:448`（`connection.advancedHint`）。
+- 触发与后果：ChatGPT 服务商收起与展开时标题都写这三项，展开后只有代理；与 Spec 输出 23“高级里没有认证方式与请求头”不符。
+- 改法：`login !== null` 时只写“代理”（或不写提示）。
+
+## 7. 低：退出“没能确认注销”的说明在重新登录后可能仍在
+
+- 位置：`models/web/components/ProvidersPage.vue:192`、`:199-204`、`:205-206`。
+- 问题：`loginNotices` 只在本页面点登录时清掉。
+- 触发与后果：退出得到 `revoked: false` 后，在另一个窗口登录，本窗口同时显示“已登录：x”和“已在本机退出，但没能向 OpenAI 确认注销”；删掉这家再添加 ChatGPT，新服务商拿到同一个 id，也带着旧说明。
+- 改法：`watch(providers)` 里，这家不存在、或状态变成 `pending`、`signed-in` 时一并删掉说明。
+
+## 8. 低：登录与退出在途时按钮不停用、没有反馈
+
+- 位置：`models/web/components/ProviderDetail.vue:356`、`:366`；`ProvidersPage.vue:205`、`:220`。
+- 触发与后果：（1）`login` 返回前、`pending` 快照到达前连点或连按回车，发出两次 `login`；后一次取消前一次，但前一次返回后仍调 `openExternal`，多开一个已经作废的授权页。（2）注销刷新令牌要联网，单次超时 20 秒、共三次，断网或服务端慢时“退出登录”最长约 1 分钟毫无变化，用户会以为没点上。
+- 改法：页面按服务商记“在途”，期间按钮停用或显示 loading（注意别因此换元素丢焦点）。
+
+## 9. 低：状态行用了不存在的颜色变量
+
+- 位置：`models/web/components/ProviderDetail.vue:697`，`color: var(--text-primary)`。
+- 问题：`packages/nb-ui` 与应用里都没有定义 `--text-primary`（全仓只有这一处使用），声明在计算时无效、退回继承色。
+- 改法：用 `var(--text-main)`。
+
+## 10. 低：改了组件的输入与事件，没有同步同名 .md
+
+- 位置：`models/web/components/ProviderDetail.md`、`ProvidersPage.md`（以及行尾状态有变化的 `ProviderRail.md`）。
+- 问题：`docs/standards/code/components.md` 要求改组件必同步同名 `.md`。`loginLink`、`loginNotice`、`openExternal` 与 `login`、`cancel-login`、`logout` 事件都没写进去；`ProvidersPage.md` 还写着页面上下文只拆成 `writable` 等几个属性。
+- 改法：补上登录块的行为与这些属性、事件。
+
+## 11. 低：假远端与真实服务不一致，测试缺几条行为
+
+- 位置：`models/web/lab/fake-remote.ts:115-117`、`:257` 起；`models/web/components/ProvidersPage.login.dom.test.ts`。
+- 问题：（1）假 `addProvider` 把 ChatGPT 实例的 `template` 存成 `chatgpt`，真实服务存 `openai`，正好盖住第 1、5 条。（2）假 `cancelLogin` 一律回 `signed-out` 并清账号，真实服务对失效的那家取消后仍是 `expired`。（3）假 `logout` 恒 `revoked: true`，Spec 输出 23 的“没能确认注销”说明及“下一次登录时去掉”没有任何用例；高级里隐藏认证方式与请求头、`login` 失败走写入通知、行尾的额度用完也没断言。现有断言未发现空过。
+- 改法：假远端按真实语义改（模板 `openai`、取消回到原状态、可配置 `revoked: false`），补上述用例。
+
+## 已核对、没发现问题的部分
+
+- 密钥框、地址、地区、接口格式、检测协议、服务商级认证方式与请求头对登录型服务商都不渲染；模型编辑对话框没有按模型改地址或协议的入口，未发现能把令牌引到别处的界面入口。
+- `windowNavigationKey` 是每个浏览器窗口清单里登记的本地能力（`web/host/window.ts`），account、editor、workbench 等已同样依赖；Lab 场景直接挂组件、不激活该插件；不会让别的窗口激活失败。桌面壳的 `window.open` 替身返回非空对象，`target="_blank"` 链接经壳交系统浏览器。
+- 链接与说明按服务商 id 分开存，详情按 `:key="current.id"` 重建，换服务商不串。
+
+审查完成
