@@ -30,6 +30,7 @@ export const fixtures: LabFixture[] = [
             {id: "providers-english", label: "英文界面", input: {props: {writable: true}}},
             {id: "providers-focus-key", label: "从对话的“设置密钥”打开：选中 OpenAI、焦点在密钥框", input: {props: {writable: true}}},
             {id: "providers-focus-add", label: "从对话的“添加服务商”打开：添加窗口开着", input: {props: {writable: true}}},
+            {id: "providers-chatgpt", label: "用 ChatGPT 登录：已登录但额度用完、登录失效；点登录会先“登录中”再变成已登录", input: {props: {writable: true}}},
         ],
         load: async () => withModelsText((await import("./ModelsPageFixture.vue")).default),
     }),

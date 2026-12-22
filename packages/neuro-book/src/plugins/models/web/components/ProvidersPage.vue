@@ -39,7 +39,12 @@ const props = withDefaults(defineProps<{
     focus?: string | null;
     /** 取走 `focus` 并清空（页面上下文的 `takeFocus`）。写成函数类型：写成 `SettingsPageContext["takeFocus"]` 时，Vue 编译器按方法的返回值生成运行时校验（String | Null），开发模式下传函数会报类型不符。 */
     takeFocus?: () => string | null;
-}>(), {focus: null, takeFocus: () => null});
+    /**
+     * 在系统浏览器里打开地址（窗口导航服务的 `openExternal`），交回是否被拦下：用 ChatGPT 登录时打开授权页。不给时一律当作被拦下，
+     * 授权页地址显示成链接让用户自己点。
+     */
+    openExternal?: (href: string) => "opened" | "blocked";
+}>(), {focus: null, takeFocus: () => null, openExternal: () => "blocked" as const});
 
 const text = useModelsText();
 const port = useText();
@@ -178,6 +183,47 @@ async function setKey(provider: SnapshotProvider, value: string): Promise<void> 
 async function clearKey(provider: SnapshotProvider): Promise<void> {
     const result = await tracked(props.store.call("clearKey", {provider: provider.id}));
     if (!result.ok) report(text("subject.key", {provider: provider.name}), result.failure);
+}
+
+// ---- 用 ChatGPT 登录（settings-pages.md 输出 22）----
+/** 浏览器没能打开授权页时的地址，按服务商；登录不再是“登录中”时去掉。 */
+const loginLinks = ref(new Map<string, string>());
+/** 退出登录没能向 OpenAI 确认注销时的说明，按服务商；下一次登录时去掉。 */
+const loginNotices = ref(new Map<string, string>());
+function setEntry(map: typeof loginLinks, id: string, value: string | null): void {
+    const next = new Map(map.value);
+    if (value === null) next.delete(id);
+    else next.set(id, value);
+    map.value = next;
+}
+watch(providers, (list) => {
+    for (const id of loginLinks.value.keys()) {
+        const key = list.find((item) => item.id === id)?.key;
+        if (key?.kind !== "login" || key.state !== "pending") setEntry(loginLinks, id, null);
+    }
+});
+async function startLogin(provider: SnapshotProvider): Promise<void> {
+    setEntry(loginNotices, provider.id, null);
+    const result = await props.store.call("login", {provider: provider.id});
+    if (!result.ok) {
+        report(text("subject.login", {provider: provider.name}), result.failure);
+        return;
+    }
+    // 拿到地址就打开；被拦下（浏览器拦了弹窗、没有系统浏览器）时把地址交给详情显示成链接。
+    setEntry(loginLinks, provider.id, props.openExternal(result.value.url) === "blocked" ? result.value.url : null);
+}
+async function cancelLogin(provider: SnapshotProvider): Promise<void> {
+    setEntry(loginLinks, provider.id, null);
+    const result = await props.store.call("cancelLogin", {provider: provider.id});
+    if (!result.ok) report(text("subject.login", {provider: provider.name}), result.failure);
+}
+async function logout(provider: SnapshotProvider): Promise<void> {
+    const result = await props.store.call("logout", {provider: provider.id});
+    if (!result.ok) {
+        report(text("subject.login", {provider: provider.name}), result.failure);
+        return;
+    }
+    setEntry(loginNotices, provider.id, result.value.revoked ? null : text("connection.login.notRevoked"));
 }
 
 async function updateProvider(provider: SnapshotProvider, patch: ProviderPatch): Promise<void> {
@@ -656,6 +702,11 @@ function focusVisible(selectors: readonly string[]): void {
                         @manage="void openManage(current!)"
                         :source-error="sourceErrors.get(current.id) ?? ''"
                         @refresh-source="refreshSource(current!)"
+                        :login-link="loginLinks.get(current.id) ?? ''"
+                        :login-notice="loginNotices.get(current.id) ?? ''"
+                        @login="startLogin(current!)"
+                        @cancel-login="cancelLogin(current!)"
+                        @logout="logout(current!)"
                     />
                 </template>
                 <template v-else>

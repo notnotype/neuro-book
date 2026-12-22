@@ -15,13 +15,20 @@ import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 
 import {LabFixtureControls, type LabFixtureProps, useLabEventSink} from "nbook/plugins/lab/web/scene-kit";
 import {createFakeModelsRemote} from "./fake-remote";
-import {SAMPLE_SNAPSHOT} from "./sample";
+import {SAMPLE_LOGIN_PROVIDERS, SAMPLE_SNAPSHOT} from "./sample";
 
 const props = defineProps<LabFixtureProps>();
 const record = useLabEventSink();
 
 const empty = props.scene.includes("empty");
-const fake = createFakeModelsRemote(empty ? {providers: [], roles: SAMPLE_SNAPSHOT.roles.map((role) => ({...role, model: null, status: "unbound"})), catalog: SAMPLE_SNAPSHOT.catalog} : SAMPLE_SNAPSHOT, {unavailable: props.scene.endsWith("-readonly")});
+const chatgpt = props.scene.includes("chatgpt");
+const initial = empty ? {providers: [], roles: SAMPLE_SNAPSHOT.roles.map((role) => ({...role, model: null, status: "unbound" as const})), catalog: SAMPLE_SNAPSHOT.catalog} : chatgpt ? {...SAMPLE_SNAPSHOT, providers: [...SAMPLE_LOGIN_PROVIDERS, ...SAMPLE_SNAPSHOT.providers]} : SAMPLE_SNAPSHOT;
+const fake = createFakeModelsRemote(initial, {unavailable: props.scene.endsWith("-readonly")});
+/** 打开授权页：记进事件；“ChatGPT 登录”场景当作被浏览器拦下，详情里显示成链接。 */
+const openExternal = (href: string): "opened" | "blocked" => {
+    record("openExternal", {href});
+    return "blocked";
+};
 const failing = ref(props.scene.endsWith("-write-failed"));
 fake.failWrites(failing.value);
 const store = createModelsStore(fake.remote);
@@ -34,7 +41,7 @@ function toggleFailing(): void {
 
 const reportWriteFailure: SettingsPageContext["reportWriteFailure"] = (subject, failure) => record("reportWriteFailure", {subject, ...failure});
 
-const FOCUS: Readonly<Record<string, string>> = {"roles-focus": "polish", "providers-focus-key": "openai", "providers-focus-add": "add"};
+const FOCUS: Readonly<Record<string, string>> = {"roles-focus": "polish", "providers-focus-key": "openai", "providers-focus-add": "add", "providers-chatgpt": "chatgpt"};
 const focus = ref<string | null>(FOCUS[props.scene] ?? null);
 const takeFocus = (): string | null => {
     const value = focus.value;
@@ -50,7 +57,7 @@ const takeFocus = (): string | null => {
         </LabFixtureControls>
         <div class="models-page-fixture" :class="{'models-page-fixture--narrow': scene.includes('-narrow')}">
             <RolesPage v-if="scene.startsWith('roles')" :store="store" :writable="true" :report-write-failure="reportWriteFailure" :focus="focus" :take-focus="takeFocus" data-lab-subject />
-            <ProvidersPage v-else :store="store" :writable="true" :report-write-failure="reportWriteFailure" :focus="focus" :take-focus="takeFocus" data-lab-subject />
+            <ProvidersPage v-else :store="store" :writable="true" :report-write-failure="reportWriteFailure" :focus="focus" :take-focus="takeFocus" :open-external="openExternal" data-lab-subject />
         </div>
     </div>
 </template>

@@ -7,6 +7,7 @@ import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 
 import {SETTINGS_PAGES_POINT, settingsPageEvent} from "nbook/plugins/settings/shared/contracts";
+import {windowNavigationKey} from "nbook/shared/host";
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import {settingsPage} from "nbook/ui/settings/settings-page";
 
@@ -30,15 +31,18 @@ export const modelsBrowserPlugin: PluginDefinition = {
         id: "browser",
         location: "browser",
         activationEvents: [settingsPageEvent(PROVIDERS_SECTION), settingsPageEvent(ROLES_SECTION)],
+        dependencies: [{key: windowNavigationKey}],
         contributions: [
             {capability: SETTINGS_PAGES_POINT, id: PROVIDERS_SECTION, declaration: PROVIDERS_PAGE},
             {capability: SETTINGS_PAGES_POINT, id: ROLES_SECTION, declaration: ROLES_PAGE},
         ],
         activate: (context) => {
             const store = createModelsStore(context.remote.use(modelsSettingsContract));
+            const navigation = context.services.require(windowNavigationKey);
+            const openExternal = (href: string) => navigation.openExternal(href);
             context.onStop(() => store.dispose());
             return {contributions: {[SETTINGS_PAGES_POINT]: {
-                [PROVIDERS_SECTION]: settingsPage(async () => modelsPage((await import("./components/ProvidersPage.vue")).default, store)),
+                [PROVIDERS_SECTION]: settingsPage(async () => modelsPage((await import("./components/ProvidersPage.vue")).default, store, openExternal)),
                 [ROLES_SECTION]: settingsPage(async () => modelsPage((await import("./components/RolesPage.vue")).default, store)),
             }}};
         },

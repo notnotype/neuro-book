@@ -73,6 +73,12 @@ export const SAMPLE_PROVIDERS: SnapshotProvider[] = [
     provider({id: "ollama", template: "blank-openai", name: "本地 Ollama", baseUrl: "http://127.0.0.1:11434/v1", auth: "none", key: {kind: "keyless"}, followSource: false}, SAMPLE_ROWS.ollama!),
 ];
 
+/** 用 ChatGPT 登录的两家：已登录但额度用完、登录已失效（“ChatGPT 登录”场景）。 */
+export const SAMPLE_LOGIN_PROVIDERS: SnapshotProvider[] = [
+    provider({id: "chatgpt", template: "openai", name: "ChatGPT", baseUrl: "https://api.openai.com/v1", templateBaseUrl: "https://api.openai.com/v1", api: "openai-responses", templateApi: "openai-responses", key: {kind: "login", state: "signed-in", account: "writer@example.com", error: null, limited: true}}, SAMPLE_ROWS.openai!),
+    provider({id: "chatgpt-work", template: "openai", name: "ChatGPT（工作）", baseUrl: "https://api.openai.com/v1", templateBaseUrl: "https://api.openai.com/v1", api: "openai-responses", templateApi: "openai-responses", key: {kind: "login", state: "expired", account: "team@example.com", error: null, limited: false}}, SAMPLE_ROWS.openai!),
+];
+
 const role = (id: string, axis: SnapshotRole["axis"], model: string | null, status: SnapshotRole["status"], extra: Partial<SnapshotRole> = {}): SnapshotRole => ({id, axis, builtin: true, name: "", description: "", model, effort: null, icon: null, status, ...extra});
 
 export const SAMPLE_ROLES: SnapshotRole[] = [
@@ -94,6 +100,7 @@ const template = (id: string, name: string, group: Template["group"], patch: Par
 
 export const SAMPLE_TEMPLATES: Template[] = [
     template("openai", "OpenAI", "international", {modelCount: 66}),
+    template("chatgpt", "ChatGPT", "international", {logo: "openai", modelCount: 66, access: "login", routes: [{api: "openai-responses", baseUrl: "https://api.openai.com/v1"}]}),
     template("anthropic", "Anthropic (Claude)", "international", {modelCount: 19}),
     template("openai-codex", "OpenAI Codex (ChatGPT Plus/Pro)", "international", {addable: false, reason: "login", modelCount: 0, access: "login"}),
     template("google", "Google Gemini", "international", {modelCount: 51}),

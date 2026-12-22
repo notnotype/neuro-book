@@ -1,5 +1,5 @@
 /**
- * 模型服务两页在 Lab 里用的远程合同替身（合同版本 6）：服务商与模型行在内存里，写方法照服务端的语义改它们并推 `changed`
+ * 模型服务两页在 Lab 里用的远程合同替身（合同版本 8）：服务商与模型行在内存里，写方法照服务端的语义改它们并推 `changed`
  * （docs/specs/models/service.md 输出 12 到 15 里页面看得到的部分）。每个返回值与事件都过一遍 JSON 编解码，像真实链路那样不带
  * 共享引用与函数。只服务 Lab 场景，不进测试：页面与服务端的真实来回由 `e2e/models.e2e.ts` 验。
  * 检测、协议检测与拉取不发请求，给固定的结果（协议检测：两种 OpenAI 通过，Anthropic 404，Gemini 400）；连接版本由地址、协议与密钥
@@ -118,7 +118,8 @@ export function createFakeModelsRemote(initial: ModelsSnapshot, options: {readon
             const state: ProviderState = {
                 meta: {
                     id, template, region: region ?? null, name: display, icon: null, baseUrl: baseUrl ?? (blank ? null : `https://api.${id}.example`), templateBaseUrl: blank ? null : `https://api.${id}.example`,
-                    api: api ?? "openai-completions", templateApi: "openai-completions", auth: "default", headers: {}, proxy: null, key: {kind: "none"}, followSource: true, source: SOURCE_CATALOG,
+                    api: api ?? (template === "chatgpt" ? "openai-responses" : "openai-completions"), templateApi: "openai-completions", auth: "default", headers: {}, proxy: null,
+                    key: template === "chatgpt" ? {kind: "login", state: "signed-out", account: null, error: null, limited: false} : {kind: "none"}, followSource: true, source: SOURCE_CATALOG,
                     modelCount: 0, enabledCount: 0, excludedCount: 0, modelsRevision: "r1", connection: "",
                 },
                 secret: "",
@@ -241,6 +242,39 @@ export function createFakeModelsRemote(initial: ModelsSnapshot, options: {readon
             roles = roles.filter((role) => role.id !== id);
             publish();
             return ok(null);
+        },
+        // 用 ChatGPT 登录：先是登录中，过一会儿像用户在浏览器里点了同意那样变成已登录（Lab 看状态切换用）。
+        login: async ({provider}) => {
+            if (failing) return {ok: false as const, code: "login-unavailable" as const, detail: {detail: "Lab 场景：登录开不了"}};
+            const state = providers.get(provider);
+            if (state === undefined) return unknown(provider);
+            const account = state.meta.key.kind === "login" ? state.meta.key.account : null;
+            state.meta = {...state.meta, key: {kind: "login", state: "pending", account, error: null, limited: false}};
+            publish();
+            setTimeout(() => {
+                if (state.meta.key.kind !== "login" || state.meta.key.state !== "pending") return;
+                state.meta = {...state.meta, key: {kind: "login", state: "signed-in", account: account ?? "writer@example.com", error: null, limited: false}};
+                state.version += 1;
+                publish();
+            }, 2500);
+            return ok({url: "https://auth.openai.com/api/accounts/authorize?client_id=dynamic_agent_client"});
+        },
+        cancelLogin: async ({provider}) => {
+            const state = providers.get(provider);
+            if (state === undefined) return unknown(provider);
+            if (state.meta.key.kind === "login" && state.meta.key.state === "pending") {
+                state.meta = {...state.meta, key: {kind: "login", state: "signed-out", account: null, error: null, limited: false}};
+                publish();
+            }
+            return ok(null);
+        },
+        logout: async ({provider}) => {
+            if (failing) return {ok: false as const, code: "credentials-unavailable" as const, detail: {detail: "Lab 场景：凭据库写不进去"}};
+            const state = providers.get(provider);
+            if (state === undefined) return unknown(provider);
+            state.meta = {...state.meta, key: {kind: "login", state: "signed-out", account: null, error: null, limited: false}};
+            publish();
+            return ok({revoked: true});
         },
         setKey: async ({provider, value}) => setKey(provider, value.startsWith("env:") ? {kind: "env", name: value.slice(4), found: false} : {kind: "stored"}, value),
         clearKey: async ({provider}) => setKey(provider, {kind: "none"}, ""),

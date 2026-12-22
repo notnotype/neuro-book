@@ -51,7 +51,10 @@
         "envMissing": "Variable not set",
         "checkFailed": "A model failed its check",
         "models_one": "{{count}} model",
-        "models_other": "{{count}} models"
+        "models_other": "{{count}} models",
+        "loginMissing": "Not signed in to ChatGPT",
+        "loginExpired": "ChatGPT sign-in expired",
+        "usageLimited": "ChatGPT plan usage limit reached"
     },
     "empty": {
         "title": "No providers yet",
@@ -150,6 +153,29 @@
                 "proxy-unreadable": "Couldn't read the system proxy settings",
                 "other": "Failed ({{code}})"
             }
+        },
+        "login": {
+            "label": "ChatGPT account",
+            "hint": "Once signed in, requests to this provider use your ChatGPT plan, no API key needed. Tokens stay in the local credential store, not in the settings file.",
+            "signedOut": "Not signed in.",
+            "start": "Sign in with ChatGPT",
+            "pending": "Finish signing in in your browser, then come back here.",
+            "reopen": "Browser didn't open? Open the sign-in page",
+            "cancel": "Cancel sign-in",
+            "signedIn": "Signed in as {{account}}",
+            "signedInNoAccount": "Signed in",
+            "logout": "Sign out",
+            "expired": "The sign-in has expired. Sign in again.",
+            "relogin": "Sign in again",
+            "errors": {
+                "denied": "The authorization was not approved on the ChatGPT page.",
+                "missing-scope": "This account did not grant use of its plan; the plan may not support it.",
+                "timeout": "The sign-in timed out. Try again.",
+                "failed": "The sign-in did not complete. Try again."
+            },
+            "limited": "Your ChatGPT plan usage limit has been reached.",
+            "manageUsage": "Manage usage",
+            "notRevoked": "Signed out on this device, but OpenAI did not confirm the revocation. You can disconnect the app in ChatGPT settings."
         }
     },
     "headers": {
@@ -376,7 +402,10 @@
             "global": "International",
             "cn": "Mainland China"
         },
-        "loading": "Loading"
+        "loading": "Loading",
+        "login": {
+            "hint": "Sign in with your ChatGPT account and use your plan, no API key needed"
+        }
     },
     "all": {
         "empty": "No enabled models",
@@ -474,7 +503,8 @@
         "key": "{{provider}} key",
         "provider": "provider “{{name}}”",
         "model": "model “{{name}}”",
-        "role": "role “{{name}}”"
+        "role": "role “{{name}}”",
+        "login": "Sign-in for {{provider}}"
     },
     "failure": {
         "invalid-value": "The value is not valid",
@@ -497,7 +527,8 @@
         "template-unavailable": "This provider template is not available now",
         "catalog-disabled": "The online catalog is turned off on this machine",
         "no-model": "No model to detect with",
-        "connection-changed": "The address or API key changed after detection. Detect again."
+        "connection-changed": "The address or API key changed after detection. Detect again.",
+        "login-unavailable": "Sign-in is not available here: the local sign-in callback could not start"
     },
     "header": {
         "rename": "Rename",
