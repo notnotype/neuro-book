@@ -104,10 +104,10 @@ owners:
 ### 全局页面的共同行为
 
 2. **页头、面包屑与视觉纪律。** 页头见术语；面包屑为“故事 › 页面名”，点“故事”显示故事视图（`nbook.view.open`）。全部使用设计 Token，禁止写死字面色值；剧情线归属用小圆点加线名（主线 `--accent-main`，支线 `--text-muted`），不用色条或整卡着色，不借状态色当分类色（planned：剧情线归属改为标签，画成第一个没隐藏的标签颜色的圆点，[`plot.beats`](beats.md) 输出 21）；所有表格固定等高行与对齐列，数字用 `tabular-nums`，交互浮层与控件显现不引起布局抖动。
-3. **标签自己的状态。** 位置、“按计划”、分段筛选、模式切换、选中节点、选的人、右栏展开与收起，是这个标签自己的状态：切走再回来不变；关掉或刷新以后回到缺省。窗口在看的线不是标签的状态，换线以后按新线重读（planned：因果网与章节编排除外：因果网看的线是它自己的状态，章节编排按各章讲的线读，见 [`plot.causal-net`](causal-net.md) 与 [`plot.chapter-arrange`](chapter-arrange.md) 的输入）。
+3. **标签自己的状态。** 位置、“按计划”、分段筛选、伏笔账本的看法、卷、“需留心”与搜索词、模式切换、选中节点、选的人、右栏展开与收起，是这个标签自己的状态：切走再回来不变；关掉或刷新以后回到缺省。窗口在看的线不是标签的状态，换线以后按新线重读（planned：因果网与章节编排除外：因果网看的线是它自己的状态，章节编排按各章讲的线读，见 [`plot.causal-net`](causal-net.md) 与 [`plot.chapter-arrange`](chapter-arrange.md) 的输入）。
 4. **读取、写入与失败。** 新鲜度、断开与重连同 [`canon.author-ui`](../canon/author-ui.md) 输出 26、27；本窗口所有剧情写入均经窗口读取协调层（`world.write`）发布，确保成功返回前已完成本窗口重读并统一处理 `unknown-outcome` 查结局。锚定浮层绑定打开时的读取戳、线、位置与对象基线；换线、筛选切换或锚点移除时关闭或提示重新核对后才允许提交，避免旧行误写到新线或新位置。读取失败保留旧内容，原因与“重试”跟在内容后面、超出视口时吸在底部（出现时已经画出的内容不移动）；写入失败把错误原因写在对应锚定浮层或表单内，不丢失作者输入。
 5. **名字与链接。** 每行的主名字（秘密、伏笔、目标、人、剧情线）、宽表表头的人名、“和它有关的”里的条目是链接，点了打开对应条目页；删了的条目写“已删除的条目”。
-6. **宽度。** 常规表页内容列封顶 1100 像素，窄于 640 像素时切换为竖排列表无横向滚动；故事编排工作台占满编辑区宽，窄至 390 像素编辑区时退化为单栏（左栏承载树/待收编与右栏局部因果收为可切换抽屉），无横向滚动且控件全部键盘可达。（planned：故事编排的这一句删除，两个新标签的窄版见 [`plot.causal-net`](causal-net.md) 输出 27 与 [`plot.chapter-arrange`](chapter-arrange.md) 输出 25）
+6. **宽度。** 常规表页内容列封顶 1100 像素，窄于 640 像素时切换为竖排列表无横向滚动；伏笔账本占满编辑区宽，只有脉络轴自己可以横向滚动，页头与整页不横向溢出；故事编排工作台占满编辑区宽，窄至 390 像素编辑区时退化为单栏（左栏承载树/待收编与右栏局部因果收为可切换抽屉），无横向滚动且控件全部键盘可达。（planned：故事编排的这一句删除，两个新标签的窄版见 [`plot.causal-net`](causal-net.md) 输出 27 与 [`plot.chapter-arrange`](chapter-arrange.md) 输出 25）
 
 ### 故事编排（双树工作台）
 
@@ -125,22 +125,35 @@ owners:
 
 ### 伏笔账本（可写）
 
-10. **行、列与状态一致。** 一行一个伏笔（[`plot.foreshadowing`](foreshadowing.md) 输出 9）：固定等高行，列依次为名字与重要程度（主线/支线/次要）、阶段（还没埋/埋了/呼应中/收了一部分/收了/已放弃）、上次提到（`tabular-nums`，久没提以警告色标“N 章没提”）、接下来（有未兑现后续计划时写该计划，否则未收完写“待排回收”；若虽有非回收计划但无回收计划，独立标“待排回收”，不出现矛盾的“没有打算”）、节点带（实心为已写、虚线为计划，所选位置标记，带图例）（planned：“计划”读作没写的讲述上的节点，“未兑现后续计划”读作所选位置之后、还没落到正文的讲述上的节点，[`plot.foreshadowing`](foreshadowing.md) 输出 4、9）与关联芯片（区分一般关联设定 `相关` 与敏感依赖 `物件`）。
-11. **分段筛选与就地写入。** 分段筛选清晰标明“还没收（缺省）”“很久没提”“待排回收”“已放弃”“全部”及各自条数。页头提供“+ 新建伏笔”（在不挡页面的浮动窗口里填，关窗时有没保存的改动先问是否放弃）；行内与节点带支持通过锚定浮层直接新增/编辑/删除伏笔节点（选章或未排章、角色 `plant`/`echo`/`mislead`/`partial`/`payoff` 与写手提示；planned：节点挂在一拍的一条讲述上，选拍与讲述，没有未排章）、编辑伏笔属性（重要程度、意图、答案、关联设定与敏感物件）。
+10. **跨章脉络轴。** 页面把每个伏笔（[`plot.foreshadowing`](foreshadowing.md) 输出 9）画成同一条章节坐标上的一行“丝弦”，一次列全、不分页，包括收了的与放弃的。
+   - **坐标**：上沿吸顶的刻度尺写章号、卷（活页夹的顶层分组）的范围与所选位置所在章的朱砂章签；朱砂针从章签贯穿到画布底。章按可用宽度均分，每章不足 8 像素时轴横向滚动，首次出现时把所选位置滚进视野；名字列始终停在左边。
+   - **名字列**：重要程度色点（主线、支线、次要）、名字、种类与状态。状态是下面之一：“已放弃”；“第 N 章已收”；“已隔 N 章未提”（久没提，警告色）；“打算第 N 章埋下”或“还没埋”；“上次提到 第 N 章”。
+   - **珠子**：有节点的章各一颗，同一章的几个节点并成一颗，形状按角色区分（埋下、呼应、误导、收一部分、收）；已写的描实边，打算写的描虚边，全由悬念答案派生的另有角标。珠子的读屏名字写出章、角色与“打算写”等状态。
+   - **线**：已写的节点之间是实线；没收完也没放弃的，从最后写的节点到所选位置是虚线，久没提时用警告色；所选位置之后到最晚的打算写的节点是点线。收了的与放弃的各有自己的状态色，不画到所选位置的虚线。
+   - **键盘**：上下键换行，左右键在这一行的名字与珠子之间走，Enter 或空格打开抽屉。
+   - **空与失败**：没有伏笔时写“还没有伏笔”并给“新建伏笔”；搜索筛空时写“没有符合的伏笔”并给“清除筛选”；读取失败同输出 4，读到过的丝弦照常显示。
+11. **工具条、抽屉、待排与新建。** 轴上不就地编辑，写入都经下面的抽屉、待排构想与新建窗口。按计划读、作品只读或断开时不能写，写入控件停用并写明原因，看法、筛选与查看照常可用。
+   - **工具条**在页头里、标题与“在看”的下面占整行，不另起顶栏：看法“按卷脉络”“按人物”“按物件”；有两卷以上时的卷下拉（全书或某一卷，决定轴画哪一段章）；有久没提的伏笔时出现“需留心”与条数，按下后突出这些行、其余压淡而不移走；搜索（名字、种类、关联条目的名字与说明，空白分开的几个词都要有）；“+ 新建伏笔”。按人物分组取答案、敏感物件与一般关联里的人物，按物件分组只取敏感物件；一个伏笔可以同时在几组里，没有可归的放在最后一组。编辑区变窄时工具条折行，标签不截断。
+   - **编辑抽屉**：点名字或一行的空白处打开，停在“伏笔属性”；点珠子打开，停在“节点编排”并选中那一章的节点。抽屉浮在右侧、从窗口顶到底，脉络轴的位置与宽度不变，页面压一层约 8% 的遮罩。点遮罩、Esc、收起按钮与“取消”都收起抽屉，有没保存的改动时先问“放弃没保存的修改？”；收起后焦点回到那一行的名字。换线、换位置、切换“按计划”或那个伏笔不在了时抽屉直接收起；打开以后世界变过时提示，仍可保存。
+     - “伏笔属性”改名字、种类、重要程度、追踪（追踪中、已放弃）、参考间隔、答案知识点、敏感物件与一般关联（可带说明）。
+     - “节点编排”按章列出节点，可新建、改与删除。新节点可以选章新建一拍，也可以挂到已有的拍上：选一条讲述，或在所选章补一条细纲讲述；选角色并写写手提示。还没写的节点可以换章，已写进正文的跟着正文走、不能换章；悬念答案派生的节点只读，源是条目时可以“打开源条目”。“到这一章”打开章节编排并定位到那一章。
+     - “保存”先写属性、再写节点，都成功才收起；失败时抽屉留着输入，原因写在底部。“删除节点”点了就写入。“删除伏笔”要二次确认：条目进回收、可在条目页恢复，拍上的节点标注留在原处、不再画进脉络轴。
+   - **待排构想**：画布右下角的浮钮写“待排章”与条数，点了向上展开浮笺；右下角收着写作搭子时浮钮让到它上面。一个节点都没有的伏笔列为“排埋设”，“待排回收”（`unplanned`）的列为“排回收”，放弃的不列。每条带一个建议章：埋设是所选位置的下一章；回收是上次提到之后隔一个参考间隔（没设按 5 章），且不早于所选位置的下一章；都不超过最后一章。改好章号后“落轴”在那一章新建一拍并挂上节点，成功后这一条离开浮笺，失败原因写在浮笺里。“新构想”打开新建窗口并预选“先放待排”。
+   - **新建伏笔**：不挡页面的圆角浮动窗口，填名字（必填）、种类、重要程度与放到哪：“排入章节”（缺省，埋在所选位置的下一章，可改）或“先放待排”；没有章时只能先放待排。改过名字、种类或重要程度后关窗先问是否放弃；失败时窗口留着输入并写明原因。
 
 ### 谁知道什么（可写）
 
 12. **矩阵与分段筛选。** 按主体分组列出保密以上知识点（行头与表头吸顶固定），列为选中的人物（至多 12 列，缺省取前 3 位主要角色）、“别的人”、读者进度与“打算怎么揭”（揭示计划与关联决策）。分段筛选为“全部”“只有读者知道”“读者还不知道”“没打算怎么揭”及条数。
-13. **就地写入。** 页头提供“+ 新建秘密”（浮动窗口，同新建伏笔）；点任一角色格子打开锚定浮层，可就地设置该角色的初始知情或按所选章新增知情变更（planned：新增的知情变更在所选读取位置上写，同 [`canon.revisions`](../canon/revisions.md) 输出 8 的读取位置的讲述）（选程度、误信内容、知情方式、传话人；若角色尚未启用 `nbook.plot.knowing` 模块或缺少显式行，保存时原子补建模块/行；若处于不可写状态则明示原因）；点“打算怎么揭”格可新建揭示计划（章 + 暗示/明说）或挂接待定决策。（planned：“揭示计划”改为带揭示标注、还没落到正文的讲述，[`plot.knowledge`](knowledge.md) 输出 14）
+13. **就地写入。** 页头提供“+ 新建秘密”（在不挡页面的浮动窗口里填，关窗时有没保存的改动先问是否放弃）；点任一角色格子打开锚定浮层，可就地设置该角色的初始知情或按所选章新增知情变更（planned：新增的知情变更在所选读取位置上写，同 [`canon.revisions`](../canon/revisions.md) 输出 8 的读取位置的讲述）（选程度、误信内容、知情方式、传话人；若角色尚未启用 `nbook.plot.knowing` 模块或缺少显式行，保存时原子补建模块/行；若处于不可写状态则明示原因）；点“打算怎么揭”格可新建揭示计划（章 + 暗示/明说）或挂接待定决策。（planned：“揭示计划”改为带揭示标注、还没落到正文的讲述，[`plot.knowledge`](knowledge.md) 输出 14）
 
 ### 待定与约束（可写）
 
 14. **两段清单。** 分“待定问题”（按到期章紧急度排序，到期章不晚于最新章的以警告色标“第 N 章到期”）与“已定约束”（展示结论、理由、约束清单与挂点条目/章），另可切看“已放弃 / 被取代”。
-15. **新建、拍板与作者确认授权。** 页头提供“+ 新建待定”（浮动窗口，同新建伏笔）；行内点击或通过锚定浮层可编辑待定问题的候选、到期章、挂点，并支持“拍板定稿”（填结论、理由、约束）、“放弃”、“重开为待定”与“新决策取代旧决策”。（planned：候选是几组设想拍的决策只在因果网里管，见 [`plot.beats`](beats.md) 输出 24；本页列出它们、不能就地改候选）受保护决策转换点击确认后携带 `authorConfirm` 与预览版本经宿主轻量浏览器确认通道签发并原子发布（[`canon.revisions`](../canon/revisions.md) 输出 21），服务端普通 Agent 工具不可绕过此通道直接定稿。
+15. **新建、拍板与作者确认授权。** 页头提供“+ 新建待定”（浮动窗口，同新建秘密）；行内点击或通过锚定浮层可编辑待定问题的候选、到期章、挂点，并支持“拍板定稿”（填结论、理由、约束）、“放弃”、“重开为待定”与“新决策取代旧决策”。（planned：候选是几组设想拍的决策只在因果网里管，见 [`plot.beats`](beats.md) 输出 24；本页列出它们、不能就地改候选）受保护决策转换点击确认后携带 `authorConfirm` 与预览版本经宿主轻量浏览器确认通道签发并原子发布（[`canon.revisions`](../canon/revisions.md) 输出 21），服务端普通 Agent 工具不可绕过此通道直接定稿。
 
 ### 目标表（保留全局页）
 
-16. **按人分组与筛选。** 经命令 `nbook.plot.open-goals` 或人物页“目标”分页入口打开。按主要角色分组列出进行/受挫目标（含隐秘标记、对称冲突、前提知识点、`premiseChanged` 提示与动过章数），支持“也列达成与放弃的”开关与按持有者筛选，以及在浮动窗口里新建目标（同新建伏笔）、锚定浮层就地编辑目标。
+16. **按人分组与筛选。** 经命令 `nbook.plot.open-goals` 或人物页“目标”分页入口打开。按主要角色分组列出进行/受挫目标（含隐秘标记、对称冲突、前提知识点、`premiseChanged` 提示与动过章数），支持“也列达成与放弃的”开关与按持有者筛选，以及在浮动窗口里新建目标（同新建秘密）、锚定浮层就地编辑目标。
 
 ### 人物与秘密条目页的分页
 
@@ -190,8 +203,8 @@ owners:
 1. **统一“故事”侧栏与默认隐藏目标。**（与新模型冲突：“故事编排”一行改指章节编排，侧栏四个入口随统一侧栏的 Task 改写）Given 带剧情数据的星瑕样本，When 打开作品，Then 活动栏仅有一个“故事”视图（无独立“剧情”图标），顶部依次为“故事编排”“伏笔账本”“谁知道什么”“待定与约束”四行，下方条目树不含种类为“目标”的子条目，人物节点不因只挂着目标而出现空展开箭头。
 2. **人物页五核心分页与合并关系。** When 打开星瑾条目页，Then 分页顺序为“人物”“关系”“目标”“知道什么”“经历”；“关系”呈四列对齐表含关系/备注/态度/起因/称呼并可就地编辑；“目标”可新建、编辑目标且新建后不在左侧条目树显现；“知道什么”无底部重复原始“字段”块并可就地设置知情；“经历”可添加一条前史事件（planned：改为添加一拍暗线拍，见输出 20）。
 3. **双树故事编排。**（planned：删除，由 [`plot.causal-net`](causal-net.md) 与 [`plot.chapter-arrange`](chapter-arrange.md) 的验收取代）When 打开“故事编排”，Then 左栏展示前史、卷→章承载树（可点图标直达章节正文）与未排章池；写章编排新建章内拍默认中性未接因，右栏“局部因果”按本章是否存在跨章因果/未接因自动展开或收起；切到“因果梳理”，左抽屉含未接因与已写章节“悬尾未接”拍，大纲支持 `Tab`/`Shift+Tab`/`Enter` 建因生果并可切到 SVG 画布；制造早于前因倒置后呈现危险色提示，点击行内浮层修正后倒置消失。
-4. **三张可写总览页与决策授权。** When 在“伏笔账本”新建伏笔（区分一般关联设定与敏感物件）并补一个呼应计划而不排回收，Then “接下来”显示该呼应计划且独立标“待排回收”，无“没有打算”矛盾；在“谁知道什么”点击格子修改角色知情并刷新保持一致；在“待定与约束”新建待定后由作者拍板定稿，宿主签发浏览器来源并成功转为已定约束，改动记录可追溯授权。
-5. **换线与响应式。** Given 样本含回溯分叉，When 切换故事线，Then 故事编排（planned：去掉“故事编排”）、总览表与人物页按新线无缝刷新；在窄宽度下常规表页无横向滚动。
+4. **三张可写总览页与决策授权。** When 在“伏笔账本”新建伏笔并排进第 N 章，Then 脉络轴上多一行，第 N 章有一颗打算写的珠子；打开抽屉改名并保存，脉络轴不让宽、收起后显示新名字；删掉它的节点后这一条进“待排章”，落轴到另一章后离开待排，刷新后仍是写进去的样子；在“谁知道什么”点击格子修改角色知情并刷新保持一致；在“待定与约束”新建待定后由作者拍板定稿，宿主签发浏览器来源并成功转为已定约束，改动记录可追溯授权。
+5. **换线与响应式。** Given 样本含回溯分叉，When 切换故事线，Then 故事编排（planned：去掉“故事编排”）、总览表与人物页按新线无缝刷新；在窄宽度下常规表页无横向滚动，伏笔账本只有脉络轴自己横向滚动。
 
 Smoke：`bun run --cwd packages/neuro-book test:e2e -- e2e/plot-author.e2e.ts`（涵盖验收 1 到 5）与 `e2e/canon-write.e2e.ts`（涵盖 Agent `eval` `canon` 扩展编排）。
 
@@ -202,7 +215,7 @@ Smoke：`bun run --cwd packages/neuro-book test:e2e -- e2e/plot-author.e2e.ts`�
 
 ## 证据
 
-- 批准依据：w00039/t48 三轮设计评审最终批准记录（`.agents/works/w00039-novel-writing-plugins/tasks/t48-plot-unify/artifacts/review/index.html` v1–v7，开发者 2026-12-03/12-04 确认范围、目标方案 B、统一侧栏、五核心分页、可写总览表与双树故事编排工作台）；原有 t16/t31 记录。
-- 实现入口：[`plot/web/plugin.ts`](../../../packages/neuro-book/src/plugins/plot/web/plugin.ts)、[`plot/backend/author.ts`](../../../packages/neuro-book/src/plugins/plot/backend/author.ts)、[`plot/backend/server.ts`](../../../packages/neuro-book/src/plugins/plot/backend/server.ts)、[`plot/shared/author.ts`](../../../packages/neuro-book/src/plugins/plot/shared/author.ts)、[`plot/core/author/`](../../../packages/neuro-book/src/plugins/plot/core/author/)
-- 合同测试：[`secrets-page.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/secrets-page.dom.test.ts)、[`tables-pages.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/tables-pages.dom.test.ts)、[`entry-views.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/entry-views.dom.test.ts)、[`node-world.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/node-world.dom.test.ts)、[`knowing.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/author/knowing.test.ts)、[`secrets.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/author/secrets.test.ts)、[`tables.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/author/tables.test.ts)、[`xingxia.test.ts`](../../../packages/neuro-book/src/server/dev/xingxia.test.ts)
+- 批准依据：w00039/t48 三轮设计评审最终批准记录（`.agents/works/w00039-novel-writing-plugins/tasks/t48-plot-unify/artifacts/review/index.html` v1–v7，开发者 2026-12-03/12-04 确认范围、目标方案 B、统一侧栏、五核心分页、可写总览表与双树故事编排工作台）；原有 t16/t31 记录；输出 10、11 的脉络轴、抽屉、待排与新建：w00066/t17 `review` 评审板 v7 定稿，实装后的视觉与交互由开发者 2026-12-22 在事项 #87 批准（[Task 记录](../../../.agents/works/w00066-workbench-redesign/tasks/t17-ui-kit-and-plot-forms/README.md)）。
+- 实现入口：[`plot/web/plugin.ts`](../../../packages/neuro-book/src/plugins/plot/web/plugin.ts)、[`plot/backend/author.ts`](../../../packages/neuro-book/src/plugins/plot/backend/author.ts)、[`plot/backend/server.ts`](../../../packages/neuro-book/src/plugins/plot/backend/server.ts)、[`plot/shared/author.ts`](../../../packages/neuro-book/src/plugins/plot/shared/author.ts)、[`plot/core/author/`](../../../packages/neuro-book/src/plugins/plot/core/author/)、[`ForeshadowBoard.vue`](../../../packages/neuro-book/src/plugins/plot/web/components/ForeshadowBoard.vue)、[`foreshadow-timeline.ts`](../../../packages/neuro-book/src/plugins/plot/web/foreshadow-timeline.ts)、[`foreshadow-writes.ts`](../../../packages/neuro-book/src/plugins/plot/web/foreshadow-writes.ts)
+- 合同测试：[`foreshadow-timeline.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/foreshadow-timeline.test.ts)、[`decisions-page.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/decisions-page.dom.test.ts)、[`secrets-page.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/secrets-page.dom.test.ts)、[`tables-pages.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/tables-pages.dom.test.ts)、[`entry-views.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/web/entry-views.dom.test.ts)、[`node-world.dom.test.ts`](../../../packages/neuro-book/src/plugins/plot/node-world.dom.test.ts)、[`knowing.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/author/knowing.test.ts)、[`secrets.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/author/secrets.test.ts)、[`tables.test.ts`](../../../packages/neuro-book/src/plugins/plot/core/author/tables.test.ts)、[`xingxia.test.ts`](../../../packages/neuro-book/src/server/dev/xingxia.test.ts)
 - Smoke：[`plot-author.e2e.ts`](../../../packages/neuro-book/e2e/plot-author.e2e.ts)
