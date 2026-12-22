@@ -49,6 +49,7 @@ import {createAgentActivity} from "./web/activity";
 import {createContactOpener} from "./web/contact-opener";
 import type {ContactOpener} from "./web/contact-opener";
 import type {OwnerContact, OwnerContactsState, OwnerReminder, SessionOwnerProvider} from "./shared/contracts";
+import {gatedProvider} from "./web/owner-providers";
 import {agentBrowserPlugin} from "./web/plugin";
 import {createRecentSessions, createSessionList} from "./web/session-list";
 import {agentCatalogs} from "./web/text";
@@ -4551,6 +4552,61 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         back();
         stop();
     });
+
+    test("同一个归属有两场会话（conversation.md 输出 53）：看第二场只推进它自己的“看到”，未读线按它自己的画；它的子会话头点根回到第二场", async () => {
+        const w = await world({"nbook.agent/profileSettings": {[PROFILE]: {approvalMode: "ask"}, [MAIN_PROFILE]: {approvalMode: "yolo"}}});
+        const mainId = await ownedSession(w);
+        const created = await w.service.create({profile: MAIN_PROFILE, owner: {id: "lyra"}});
+        if (!created.ok) throw new Error(created.code);
+        const sideId = created.value.id;
+        const [mainReply] = await replies(w, mainId, ["主聊天的一句"]);
+        const [first, second] = await replies(w, sideId, ["副聊天第一句", "副聊天第二句"]);
+        endpoint.scriptFor("先读一遍", "读完了");
+        endpoint.script({tool: "agent_spawn", args: {profile: "nbook.agent.adhoc", prompt: "先读一遍", initial: {role: "设定核对员"}}}, "派完了");
+        const sent = await created.value.send({commandId: crypto.randomUUID(), input: {text: "派"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+        await created.value.waitRun(sent.value.runId);
+
+        // 归属插件按会话记“看到”：主聊天还有一条没看，副聊天看过第一句。
+        const seen = shallowRef<ReadonlyMap<string, number>>(new Map([[mainId, 0], [sideId, first!.seq]]));
+        const raw: SessionOwnerProvider = {
+            contacts: shallowRef<readonly OwnerContact[]>([{id: "lyra", name: "星璃", unread: 1, seenSeq: 0, last: null, sessionId: mainId, unavailable: null}]),
+            state: shallowRef<OwnerContactsState>({kind: "ready"}),
+            reload: () => undefined,
+            open: async (_id, sessionId = mainId) => ({ok: true, sessionId}),
+            seenOf: (chat) => seen.value.get(chat.sessionId) ?? null,
+            seen: ({sessionId}, seq) => {
+                seen.value = new Map([...seen.value, [sessionId, Math.max(seq, seen.value.get(sessionId) ?? 0)]]);
+            },
+        };
+        const provider = gatedProvider({published: true, implementation: () => raw});
+        const base = await ownersFor(w, {lyra: {name: "星璃"}});
+        const {plugin} = await base.ownerOf(mainId) as SessionOwner;
+        const owners: SessionOwners = {...base, seenOf: (owner, sessionId) => provider.seenOf({ownerId: owner.id, sessionId})};
+        const h = await harness(w, {owners});
+        const opener = createContactOpener({host: h.host, providers: () => [{plugin, provider}], activity: () => [], hasModel: () => true, ownerOf: owners.ownerOf});
+        const stop = opener.watchSeen(() => true);
+        await opener.openSession(sideId);
+        await until("副聊天读完、看到交上去了", () => h.ctx().availability.status === "ready" && (seen.value.get(sideId)! > second!.seq || seen.value.get(mainId)! > 0) || undefined);
+        expect(h.host.sessionId.value).toBe(sideId);
+        expect(seen.value.get(mainId)).toBe(0);
+        expect(h.ctx().dividers).toEqual({day: true, unreadFrom: second!.id});
+
+        const tree = await h.client.tree({sessionId: sideId});
+        if (!tree.ok) throw new Error(tree.code);
+        await opener.openSession(tree.value[0]!.id);
+        await until("子会话", () => h.ctx().session?.id === tree.value[0]!.id && (h.ctx().session?.path?.length ?? 0) > 0 || undefined);
+        const rootId = h.ctx().session!.path![0]!.id;
+        expect(rootId).toBe(sideId);
+        h.host.act({type: "session.select", sessionId: rootId});
+        await until("回到第二场", () => h.ctx().session?.id === sideId && h.ctx().availability.status === "ready" || undefined);
+
+        // 回主聊天：它自己的未读还在。
+        await opener.openContact(`${plugin}/lyra`);
+        await until("主聊天", () => h.ctx().session?.id === mainId && h.ctx().availability.status === "ready" || undefined);
+        expect(h.ctx().dividers).toEqual({day: true, unreadFrom: mainReply!.id});
+        stop();
+    }, 40_000);
 
     test("归属插件读“看到”出错：记诊断，聊天照常打开、不画未读线（归属已知与晚到两条路）", async () => {
         const w = await world();

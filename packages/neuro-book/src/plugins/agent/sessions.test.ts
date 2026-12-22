@@ -541,6 +541,164 @@ describe("有归属的会话（输出 23–27）", () => {
         expect(await client.archive({sessionId: child, commandId: cid(), archived: true})).toMatchObject({ok: true});
     });
 
+    /** 登记一个拿着 `agentKey` 的插件，交回它的门面与停止它的句柄。 */
+    async function keeperOf(w: AgentWorld, id: string): Promise<{readonly facade: AgentService; stop(): Promise<unknown>}> {
+        let captured: AgentService | null = null;
+        const registered = await w.register({id, entries: [defineEntry({id: "server", location: "server", activationEvents: ["onStartup"], dependencies: [{key: agentKey}], activate: (context) => {
+            captured = context.services.require(agentKey);
+            return {};
+        }})]});
+        await w.settings.hub.plugins.activate({plugin: id, entry: "server"});
+        if (captured === null) throw new Error(`${id} did not get the agent service`);
+        return {facade: captured, stop: () => registered.stop()};
+    }
+    const created = async (facade: AgentService, owner?: string) => {
+        const result = await facade.create({profile: WRITER, ...(owner === undefined ? {} : {owner: {id: owner}})});
+        if (!result.ok) throw new Error(result.code);
+        return result.value;
+    };
+
+    test("输出 36：归属插件不打开会话就读到自己会话的索引（带每次运行最后回复的 seq）；没有归属的、别的插件的、子会话得 not-owner，不在的得 session-not-found；list 照旧不列", async () => {
+        const w = await world();
+        const {facade} = await keeperOf(w, "test.keeper");
+        const mine = await created(facade, "lyra");
+        await runOnServer(w, mine.id, "你好");
+        const replySeq = (await mine.path()).findLast((event) => event.type === "assistant")!.seq;
+        // 运行收口之后起标题还会用一下会话，空闲计时随之重来：每次看之前都推一次时钟。
+        await waitUntil("空闲后关闭", async () => {
+            w.settings.clock.advance(IDLE_CLOSE_MS);
+            return !(await locked(w, mine.id));
+        });
+        const read = await facade.entry(mine.id);
+        expect(read).toMatchObject({ok: true, value: {id: mine.id, owner: {plugin: "test.keeper", id: "lyra"}, runs: [{reason: "completed", seq: replySeq}]}});
+        expect(await locked(w, mine.id)).toBe(false);
+        const listed = await facade.list({background: undefined, archived: undefined});
+        expect(listed.ok && listed.value.map((entry) => entry.id)).not.toContain(mine.id);
+
+        const {facade: other} = await keeperOf(w, "test.other");
+        // 同一个 `owner.id`，归属的是别的插件。
+        const theirs = await created(other, "lyra");
+        const plain = await created(facade);
+        expect(await facade.entry(theirs.id)).toEqual({ok: false, code: "not-owner"});
+        expect(await other.entry(mine.id)).toEqual({ok: false, code: "not-owner"});
+        expect(await facade.entry(plain.id)).toEqual({ok: false, code: "not-owner"});
+        expect(await facade.entry("nope")).toMatchObject({ok: false, code: "session-not-found"});
+    });
+
+    test("输出 37：索引变化只说自己的会话，隔 1 秒以上、中间的合并不丢，通知时 entry 已是新的；监听者抛错不影响别的；调用方停止后不再调", async () => {
+        const w = await world();
+        const {facade, stop} = await keeperOf(w, "test.keeper");
+        const calls: string[][] = [];
+        const titles: Promise<unknown>[] = [];
+        facade.onSessionsChanged(() => {
+            throw new Error("listener bug");
+        });
+        facade.onSessionsChanged((ids) => {
+            calls.push([...ids]);
+            titles.push(facade.entry(ids[0]!).then((entry) => (entry.ok ? entry.value.title : entry.code)));
+        });
+        const cancelled: string[][] = [];
+        const cancel = facade.onSessionsChanged((ids) => cancelled.push([...ids]));
+        cancel();
+        const a = await created(facade, "lyra");
+        await waitUntil("新建的会话通知到", () => {
+            w.settings.clock.advance(0);
+            return calls.length === 1;
+        });
+        expect(calls).toEqual([[a.id]]);
+
+        const b = await created(facade, "lyra");
+        const plain = await created(facade);
+        for (const session of [a, b, plain]) expect((await session.setTitle({commandId: cid(), title: "改了"})).ok).toBe(true);
+        w.settings.clock.advance(999);
+        await Promise.all(titles);
+        expect(calls).toHaveLength(1);
+        w.settings.clock.advance(1);
+        await waitUntil("攒着的一次通知到", () => calls.length === 2);
+        expect(calls[1]!.toSorted()).toEqual([a.id, b.id].toSorted());
+        expect(await titles[1]).toBe("改了");
+        expect(cancelled).toEqual([]);
+
+        expect((await w.service.session(a.id).setTitle({commandId: cid(), title: "又改了"})).ok).toBe(true);
+        await stop();
+        w.settings.clock.advance(5000);
+        expect((await w.service.session(b.id).setTitle({commandId: cid(), title: "又改了"})).ok).toBe(true);
+        w.settings.clock.advance(5000);
+        await w.service.session(b.id).snapshot();
+        expect(calls).toHaveLength(2);
+    });
+
+    test("输出 37：活动带上根与归属，后代与后台会话也算，别的插件与没有归属的不算；内容没变不调", async () => {
+        const w = await world();
+        const {facade} = await keeperOf(w, "test.keeper");
+        const {facade: other} = await keeperOf(w, "test.other");
+        const result = await facade.create({profile: MAIN_PROFILE, background: true, owner: {id: "lyra"}});
+        if (!result.ok) throw new Error(result.code);
+        const mine = result.value;
+        const seen: string[] = [];
+        const theirs: unknown[] = [];
+        facade.onActivityChanged((items) => seen.push(JSON.stringify(items)));
+        other.onActivityChanged((items) => theirs.push(items));
+        expect(facade.activity()).toEqual([]);
+        const childHold = endpoint.holdFor("先读一遍");
+        endpoint.scriptFor("先读一遍", "读完了");
+        endpoint.script({tool: "agent_spawn", args: {profile: "nbook.agent.adhoc", prompt: "先读一遍", initial: {role: "设定核对员"}}}, "好");
+        const sent = await mine.send({commandId: cid(), input: {text: "派"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+        await childHold.arrived;
+        const owner = {plugin: "test.keeper", id: "lyra"};
+        const running = facade.activity();
+        expect(running).toHaveLength(2);
+        for (const item of running) expect(item).toMatchObject({state: "running", root: mine.id, owner});
+        expect(running.map((item) => item.id)).toContain(mine.id);
+        expect(other.activity()).toEqual([]);
+        // 子会话的索引不经归属给：只有根会话带归属。
+        expect(await facade.entry(running.find((item) => item.id !== mine.id)!.id)).toEqual({ok: false, code: "not-owner"});
+        childHold.release();
+        await mine.waitRun(sent.value.runId);
+        await waitUntil("都空闲了", () => facade.activity().length === 0);
+
+        const before = seen.length;
+        expect(seen.at(-1)).toBe("[]");
+        for (let index = 1; index < seen.length; index += 1) expect(seen[index]).not.toBe(seen[index - 1]!);
+        const plain = await created(w.service);
+        await runOnServer(w, plain.id, "普通会话");
+        expect(seen).toHaveLength(before);
+        expect(theirs).toEqual([]);
+    });
+
+    test("输出 37：每次实际打开通知一次，带事件数；新建的、复用已打开的、别人的不算；重启之后照样认得归属", async () => {
+        const path = join(root, `opened-${String((counter += 1))}`);
+        const options = {plugins: [contributor], userSettings: localModelSettings(endpoint.baseUrl)};
+        const first = await agentWorld(path, options);
+        const before = await keeperOf(first, "test.keeper");
+        const none: unknown[] = [];
+        before.facade.onSessionOpened((opened) => none.push(opened));
+        const mine = await created(before.facade, "lyra");
+        const plain = await created(before.facade);
+        await mine.snapshot();
+        expect(none).toEqual([]);
+        await first.close();
+
+        const w = await agentWorld(path, options);
+        worlds.push(w);
+        const {facade} = await keeperOf(w, "test.keeper");
+        const {facade: other} = await keeperOf(w, "test.other");
+        const opened: {sessionId: string; openMs: number; events: number}[] = [];
+        const theirs: unknown[] = [];
+        facade.onSessionOpened((item) => opened.push(item));
+        other.onSessionOpened((item) => theirs.push(item));
+        await facade.session(plain.id).snapshot();
+        const {head} = await facade.session(mine.id).snapshot();
+        await facade.session(mine.id).path();
+        expect(opened).toEqual([{sessionId: mine.id, openMs: expect.any(Number), events: head}]);
+        w.settings.clock.advance(IDLE_CLOSE_MS);
+        await waitUntil("空闲后关闭", async () => !(await locked(w, mine.id)));
+        await facade.session(mine.id).snapshot();
+        expect(opened).toHaveLength(2);
+        expect(theirs).toEqual([]);
+    });
+
     test("输出 25：有归属的前台会话在跑时 running() 照样算它；列表不列它", async () => {
         const w = await world();
         const created = await w.service.create({profile: WRITER, owner: {id: "front"}});

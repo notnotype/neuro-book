@@ -570,7 +570,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     providers.value = providers.value.filter((entry) => entry.id !== handle.id);
                 },
             };
-            const providerOf = (plugin: string): SessionOwnerProvider | null => providers.value.find((entry) => entry.plugin === plugin)?.provider ?? null;
+            const providerOf = (plugin: string): OwnerProvider | null => providers.value.find((entry) => entry.plugin === plugin)?.provider ?? null;
             /** 会话头读不到、打开前就能确定打不开的码：`focus-session` 交回失败（conversation.md 输出 53）。 */
             const UNOPENABLE: ReadonlySet<string> = new Set(["session-not-found", "log-corrupt", "needs-migration"]);
             /** 会话的归属表：插件级一份，几个宿主与 `focus-session` 共用。会话头里的归属建会话时定下、不会变，读到就记住。 */
@@ -595,8 +595,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                     const contact = providerOf(owner.plugin)?.contacts.value.find((candidate) => candidate.id === owner.id);
                     return contact === undefined ? null : {name: contact.name, ...(contact.avatar === undefined ? {} : {avatar: contact.avatar})};
                 },
-                seenOf: (owner) => providerOf(owner.plugin)?.contacts.value.find((candidate) => candidate.id === owner.id)?.seenSeq ?? null,
-                reminders: (owner) => providerOf(owner.plugin)?.reminders?.(owner.id) ?? [],
+                seenOf: (owner, sessionId) => providerOf(owner.plugin)?.seenOf({ownerId: owner.id, sessionId}) ?? null,
+                reminders: (owner, sessionId) => providerOf(owner.plugin)?.reminders({ownerId: owner.id, sessionId}) ?? [],
             };
             /** 会话树的根有没有归属（这个会话本身，或它的祖先链里的根）：`focus-session` 据此决定打开到消息视图。读不到时当成没有，照旧。 */
             const ownedTree = async (id: string): Promise<boolean> => {

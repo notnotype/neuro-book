@@ -20,7 +20,24 @@ function handleOf(provider: SessionOwnerProvider) {
     return handle;
 }
 
+const MAIN = {ownerId: "lyra", sessionId: "bot-lyra"};
+const SIDE = {ownerId: "lyra", sessionId: "bot-lyra.c1"};
+
 describe("经句柄用提供者", () => {
+    it("“看到”按会话取（输出 53）：提供者没有 seenOf 时主对话取联系人的 seenSeq、别的场为 null；有时都问它", () => {
+        const base: SessionOwnerProvider = {
+            contacts: shallowRef([{id: "lyra", name: "星璃", unread: 0, seenSeq: 9, last: null, sessionId: "bot-lyra", unavailable: null}]),
+            state: shallowRef({kind: "ready" as const}),
+            reload: () => undefined,
+            open: async () => ({ok: true, sessionId: "bot-lyra"}),
+            seen: () => undefined,
+        };
+        const without = gatedProvider(handleOf(base));
+        expect([without.seenOf(MAIN), without.seenOf(SIDE)]).toEqual([9, null]);
+        const withSeen = gatedProvider(handleOf({...base, seenOf: ({sessionId}) => (sessionId === "bot-lyra.c1" ? 3 : null)}));
+        expect([withSeen.seenOf(MAIN), withSeen.seenOf(SIDE)]).toEqual([null, 3]);
+    });
+
     it("停了之后读不到联系人、不记看到；打开在途时停了，结果作废", async () => {
         const seen: [string, number][] = [];
         let finish!: (value: {ok: true; sessionId: string}) => void;
@@ -31,7 +48,7 @@ describe("经句柄用提供者", () => {
             open: () => new Promise((resolve) => {
                 finish = resolve;
             }),
-            seen: (id, seq) => void seen.push([id, seq]),
+            seen: ({sessionId}, seq) => void seen.push([sessionId, seq]),
         };
         const handle = handleOf(provider);
         const gated = gatedProvider(handle);
@@ -42,8 +59,9 @@ describe("经句柄用提供者", () => {
         expect(await opening).toEqual({ok: false, code: "provider-stopped"});
         expect(gated.contacts.value).toEqual([]);
         expect(gated.state.value).toEqual({kind: "loading"});
-        gated.seen("lyra", 5);
+        gated.seen(MAIN, 5);
         expect(seen).toEqual([]);
+        expect(gated.seenOf(MAIN)).toBeNull();
         expect(await gated.open("lyra")).toEqual({ok: false, code: "provider-stopped"});
     });
 
@@ -102,7 +120,7 @@ describe("经句柄用提供者", () => {
         expect(asked).toEqual([["lyra", false], ["lyra", true]]);
     });
 
-    it("提醒转给提供者、按归属人取；没有 reminders 的提供者当作没有；停了之后读不到（conversation.md 输出 74）", () => {
+    it("提醒转给提供者、按那一场聊天取；没有 reminders 的提供者当作没有；停了之后读不到（conversation.md 输出 74）", () => {
         const asked: string[] = [];
         const reminder = {id: "persona", text: "人设改过了", action: {kind: "reload" as const, label: "应用"}};
         const base = {
@@ -112,15 +130,15 @@ describe("经句柄用提供者", () => {
             open: async () => ({ok: true as const, sessionId: "bot-lyra"}),
             seen: () => undefined,
         };
-        const withReminders = handleOf({...base, reminders: (ownerId) => (asked.push(ownerId), ownerId === "lyra" ? [reminder] : [])});
+        const withReminders = handleOf({...base, reminders: ({sessionId}) => (asked.push(sessionId), sessionId === "bot-lyra" ? [reminder] : [])});
         const gated = gatedProvider(withReminders);
-        expect(gated.reminders("lyra")).toEqual([reminder]);
-        expect(gated.reminders("other")).toEqual([]);
-        expect(asked).toEqual(["lyra", "other"]);
+        expect(gated.reminders(MAIN)).toEqual([reminder]);
+        expect(gated.reminders(SIDE)).toEqual([]);
+        expect(asked).toEqual(["bot-lyra", "bot-lyra.c1"]);
         withReminders.published = false;
-        expect(gated.reminders("lyra")).toEqual([]);
-        expect(asked).toEqual(["lyra", "other"]);
+        expect(gated.reminders(MAIN)).toEqual([]);
+        expect(asked).toEqual(["bot-lyra", "bot-lyra.c1"]);
 
-        expect(gatedProvider(handleOf(base)).reminders("lyra")).toEqual([]);
+        expect(gatedProvider(handleOf(base)).reminders(MAIN)).toEqual([]);
     });
 });

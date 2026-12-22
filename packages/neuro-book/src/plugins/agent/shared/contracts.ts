@@ -6,7 +6,7 @@ import type {ContributionPointDefinition} from "@notnotype/nb-runtime/plugins";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
-import type {CreateSessionOptions, Issuer, JsonValue, RunResult, SessionApi, SessionHeader, SessionIndexEntry, StorageResult, UserInput} from "@notnotype/nb-harness/kernel/contracts";
+import type {CreateSessionOptions, Issuer, JsonValue, RunResult, SessionApi, SessionHeader, SessionIndexEntry, SessionOwner, StorageResult, UserInput} from "@notnotype/nb-harness/kernel/contracts";
 import type {SessionHold} from "@notnotype/nb-harness/kit/sessions";
 
 import type {Text} from "@notnotype/nb-ui/text";
@@ -181,8 +181,44 @@ export interface SessionViewOptions {
     readonly source?: {readonly label: string; readonly ref?: string; readonly at?: number};
 }
 
+/** 归属调用方插件的会话树里，在跑、等用户或留着话的一条（sessions.md 输出 37）。 */
+export interface OwnedActivity {
+    readonly id: string;
+    readonly state: "running" | "waiting" | "held";
+    /** 根会话：归属在它的会话头上。 */
+    readonly root: string;
+    readonly owner: SessionOwner;
+}
+
+/** 归属调用方插件的一个会话实际打开了一次。 */
+export interface OwnedSessionOpened {
+    readonly sessionId: string;
+    readonly openMs: number;
+    /** 打开时日志里的事件数。 */
+    readonly events: number;
+}
+
+export type OwnedEntryResult = StorageResult<SessionIndexEntry> | {readonly ok: false; readonly code: "not-owner"; readonly detail?: undefined};
+
+/**
+ * 归属插件读自己的会话（sessions.md 输出 36、37）：只说会话头 `owner.plugin` 是调用方的会话，活动另含它们的后代。三个监听都交回退订
+ * 函数，调用方停止（门面作废）时一并取消；监听者抛错只写诊断。
+ */
+export interface OwnedSessionsAccess {
+    /** 一个会话的索引条目，不打开会话。不归调用方的得 `not-owner`。 */
+    entry(sessionId: string): Promise<OwnedEntryResult>;
+    /** 索引写过之后调，带上一次以来写过的会话 id；调用时 `entry` 已读得到新的。两次之间至少隔 1 秒，中间的合并。 */
+    onSessionsChanged(listener: (sessionIds: readonly string[]) => void): () => void;
+    /** 此刻的活动，后台会话也算。只看打开着的会话。 */
+    activity(): readonly OwnedActivity[];
+    /** `activity()` 的内容变了才调。 */
+    onActivityChanged(listener: (items: readonly OwnedActivity[]) => void): () => void;
+    /** 每次实际打开之后调；复用已打开的、新建的不算。 */
+    onSessionOpened(listener: (opened: OwnedSessionOpened) => void): () => void;
+}
+
 /** 别的插件经 `agentKey` 拿到的门面：按调用方生成，视图的发出者见 `SessionViewOptions`。 */
-export interface AgentService {
+export interface AgentService extends OwnedSessionsAccess {
     /** 建会话；交回的是视图（sessions.md 输出 6）。`owner` 见 `AgentCreateOptions`。 */
     create(options: AgentCreateOptions, view?: SessionViewOptions): Promise<CreateResult>;
     /** 某个会话的视图：本身不持引用，每次调用时打开。 */
@@ -221,6 +257,8 @@ export interface AgentRuntimeService {
     toolCatalog: AgentService["toolCatalog"];
     onProfilesChanged: AgentService["onProfilesChanged"];
     running: AgentService["running"];
+    /** 一个归属插件看得到的那一份；门面按调用方取。 */
+    owned(plugin: string): OwnedSessionsAccess;
     startTask(options: StartTaskOptions, issuer?: Issuer): Promise<StartTaskResult & {readonly result?: Promise<RunResult>}>;
 }
 
@@ -340,6 +378,12 @@ export interface OwnerReminder {
     readonly action?: {readonly kind: "reload"; readonly label: string};
 }
 
+/** 一个联系人的一场聊天：几个会话的 `owner` 可以相同，说到具体一场时带会话 id（agent/conversation.md 输出 53）。 */
+export interface OwnedChat {
+    readonly ownerId: string;
+    readonly sessionId: string;
+}
+
 /**
  * 归属插件的实现。`contacts`、`state` 是响应式的值（浏览器一侧给 Vue 的 ref；共用合同不带 Vue 类型，写成只读的 `value`），消息视图与
  * 视图的计数在计算里读它们。
@@ -350,17 +394,22 @@ export interface SessionOwnerProvider {
     /** 重读联系人（读不到时的“重试”）。 */
     reload(): void;
     /**
-     * 这个联系人的会话上此刻要显示的提醒（conversation.md 输出 74）。响应式：在 Vue 的计算里读，读到的 `ref` 变了宿主跟着重画。可选：
+     * 这一场聊天上此刻要显示的提醒（conversation.md 输出 74）。响应式：在 Vue 的计算里读，读到的 `ref` 变了宿主跟着重画。可选：
      * 没有它的提供者没有提醒。
      */
-    reminders?(ownerId: string): readonly OwnerReminder[];
+    reminders?(chat: OwnedChat): readonly OwnerReminder[];
     /**
-     * 取这个联系人的主对话（建或持有），交回会话 id。失败带 `unavailable` 时是归属插件标明的“联系人不能用”与原因文字：聊天区按不能用
-     * 处理（同联系人带 `unavailable` 的盖层），不当成普通的打开失败。
+     * 取这个联系人的主对话（建或持有），交回会话 id；带 `sessionId` 时取那一场别的聊天。失败带 `unavailable` 时是归属插件标明的
+     * “不能用”与原因文字：聊天区按不能用处理（同联系人带 `unavailable` 的盖层），不当成普通的打开失败。
      */
-    open(id: string): Promise<{readonly ok: true; readonly sessionId: string} | {readonly ok: false; readonly code: string; readonly unavailable?: string}>;
-    /** 看到了 `seq`（聊天区已经应用到的日志 seq）。 */
-    seen(id: string, seq: number): void;
+    open(id: string, sessionId?: string): Promise<{readonly ok: true; readonly sessionId: string} | {readonly ok: false; readonly code: string; readonly unavailable?: string}>;
+    /** 在这一场里看到了 `seq`（聊天区已经应用到的日志 seq）。 */
+    seen(chat: OwnedChat, seq: number): void;
+    /**
+     * 这一场“看到”的位置，没有或还没读到为 null；响应式，未读线据此画。可选：没有它的提供者，主对话取联系人的 `seenSeq`，别的场
+     * 没有未读线。
+     */
+    seenOf?(chat: OwnedChat): number | null;
     /**
      * 置顶或取消（agent/conversation.md 输出 53）：成功后联系人的 `pinnedAt` 由归属插件推来再变，调用方不先改本地。可选：没有它的提供者
      * 不出置顶入口。

@@ -2241,23 +2241,24 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         const store = createBotsStore({bots: client, report: () => undefined, signal: controller.signal});
         const provider = createOwnerProvider(store, boundText<typeof zhCN>(testTextPort("zh-CN", {[BOTS_TEXT_NAMESPACE]: botsCatalogs}), BOTS_TEXT_NAMESPACE), client);
         await waitUntil("联系人到了", () => store.items.value.length === 1);
-        expect(provider.reminders?.("lyra")).toEqual([]);
-        expect(provider.reminders?.("nobody")).toEqual([]);
+        const mainChat = {ownerId: "lyra", sessionId: "bot-lyra"};
+        expect(provider.reminders?.(mainChat)).toEqual([]);
+        expect(provider.reminders?.({ownerId: "nobody", sessionId: "bot-nobody"})).toEqual([]);
 
         await writeFile(join(dir, "persona.md"), "乙\n");
         await writeFile(join(dir, "memory", "x.md"), "---\nalwaysLoad: [\n---\n");
         await waitUntil("推来了状态", () => {
             w.settings.clock.advance(HEALTH_DEBOUNCE_MS);
-            return (provider.reminders?.("lyra") ?? []).length === 2;
+            return (provider.reminders?.(mainChat) ?? []).length === 2;
         });
-        expect(provider.reminders?.("lyra")).toEqual([
+        expect(provider.reminders?.(mainChat)).toEqual([
             {id: "persona-changed", text: "人设改过了", action: {kind: "reload", label: "应用"}},
             {id: "memory-problem", text: "记忆文件头写坏了"},
         ]);
         expect(await main.reload({commandId: crypto.randomUUID()})).toMatchObject({ok: true});
         await waitUntil("应用之后人设提醒消失", () => {
             w.settings.clock.advance(HEALTH_DEBOUNCE_MS);
-            return provider.reminders?.("lyra")?.map((item) => item.id).join() === "memory-problem";
+            return provider.reminders?.(mainChat)?.map((item) => item.id).join() === "memory-problem";
         });
         controller.abort();
     });

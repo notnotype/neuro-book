@@ -40,6 +40,7 @@ import {JobCenter} from "./jobs/center";
 import {agentRunningWork, SessionTitles} from "./running-work";
 import {agentTaskRows} from "./task-rows";
 import {RequestOwners} from "./requests";
+import {OwnedSessions} from "./owned-sessions";
 import {ownedTrees, SessionCatalog, trackedStore} from "./session-catalog";
 import {ChildRuns} from "./subagents/children";
 import {JobDelivery} from "./jobs/delivery";
@@ -264,11 +265,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
     const treeSpend = new TreeSpend(relations);
     const titles = new SessionTitles();
     /** 有归属的根会话（sessions.md 输出 23、25）：后台任务清单不给它们的树出会话的行（jobs.md 输出 20），`rows()` 同步要用，记在内存里。 */
-    const owned = new Set<string>();
-    // 根按会话关系表的认法：调用方不是会话的就是根（例如 Workflow 起的会话）。
-    const noteOwned = (entry: Pick<SessionIndexEntry, "id" | "owner" | "caller">): void => {
-        if (entry.owner !== undefined && entry.caller?.kind !== "session") owned.add(entry.id);
-    };
+    const owned = new OwnedSessions({table: () => sessions!, entry: (id) => store.entry(id), catalog, relations, clock: options.clock, report: options.report});
     /** 后台会话（会话头的 `background`）。和有归属的根会话一样没人在窗口前，`unattended` 按派发链用它。 */
     const background = new Set<string>();
     const scanned = await store.list();
@@ -278,7 +275,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
         treeSpend.load(scanned.value);
         titles.load(scanned.value);
         for (const entry of scanned.value) {
-            noteOwned(entry);
+            owned.note(entry);
             if (entry.background) background.add(entry.id);
         }
     }
@@ -370,7 +367,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
         if (header.ok) {
             const {caller, origin, owner} = header.value;
             relations.register({id, ...(caller === undefined ? {} : {caller}), ...(origin === undefined ? {} : {origin: origin.session})});
-            noteOwned({id, owner, caller});
+            owned.note({id, owner, caller});
             const entry = await store.entry(id);
             if (entry.ok) titles.set(id, entry.value.title);
         }
@@ -388,7 +385,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
     sessions = new SessionTable({host, clock: options.clock, beforeOpen: async () => {
         void refreshNames();
         await activateExtensions();
-    }, closed: (id) => {
+    }, opened: (opened) => owned.opened(opened), closed: (id) => {
         restore.forget(id);
         internal.delete(id);
         delivery?.sessionClosed(id);
@@ -401,7 +398,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
         if (!created.ok) return created;
         if (createOptions.caller !== undefined) relations.register({id: created.value.id, caller: createOptions.caller});
         // 建好就记，在第一次运行之前：清单不会先给它出一行会话行。
-        noteOwned({id: created.value.id, owner: createOptions.owner, caller: createOptions.caller});
+        owned.note({id: created.value.id, owner: createOptions.owner, caller: createOptions.caller});
         if (createOptions.background === true) background.add(created.value.id);
         const view = table.view(created.value.id);
         // Profile 设置里的审批模式是新会话的初值（contributions.md 输出 13）。
@@ -488,6 +485,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
             table.gate();
             return table.running();
         },
+        owned: (plugin) => owned.accessFor(plugin),
     };
 
     // 程序自己的会话由标题生成器认定（新建的，或核对过、复用的）；id 被普通会话占着的不认，那是用户的会话，照常报。
@@ -651,6 +649,19 @@ export function agentFacade(service: AgentRuntimeService, consumer: ConsumerIden
     const check = (): void => {
         if (revoked) throw new ServiceRevokedError(agentKey.name, consumer, "released");
     };
+    /**
+     * 建一个订阅、登记进这个门面：作废时一起取消。取消不过作废的门：作废时正是靠它收掉订阅，调用方作废之后再取消也不该抛错。
+     */
+    const tracked = (subscribe: () => () => void): (() => void) => {
+        check();
+        const unsubscribe = subscribe();
+        const cancel = (): void => {
+            if (subscriptions.delete(cancel)) unsubscribe();
+        };
+        subscriptions.add(cancel);
+        return cancel;
+    };
+    const own = service.owned(plugin);
     const hostIssuer = (source: SessionViewOptions["source"]): Issuer =>
         Object.freeze({kind: "host", source: Object.freeze({plugin, label: source?.label ?? plugin, ...(source?.ref === undefined ? {} : {ref: source.ref}), ...(source?.at === undefined ? {} : {at: source.at})})});
     const issuerOf = (view: SessionViewOptions | undefined): Issuer => (view?.asUser === true ? USER : hostIssuer(view?.source));
@@ -671,16 +682,7 @@ export function agentFacade(service: AgentRuntimeService, consumer: ConsumerIden
             check();
             return guarded(view.as(restamp(next)));
         };
-        // 取消不过作废的门：作废时正是靠它收掉订阅，调用方作废之后再取消也不该抛错。
-        wrapped.subscribe = (listener: Parameters<SessionApi["subscribe"]>[0]) => {
-            check();
-            const unsubscribe = view.subscribe(listener);
-            const cancel = (): void => {
-                if (subscriptions.delete(cancel)) unsubscribe();
-            };
-            subscriptions.add(cancel);
-            return cancel;
-        };
+        wrapped.subscribe = (listener: Parameters<SessionApi["subscribe"]>[0]) => tracked(() => view.subscribe(listener));
         return wrapped as unknown as SessionApi;
     };
     const facade: AgentService = {
@@ -714,17 +716,19 @@ export function agentFacade(service: AgentRuntimeService, consumer: ConsumerIden
             check();
             return service.toolCatalog();
         },
-        // 同 `subscribe`：登记进这个门面的订阅，作废时一起取消；取消不过作废的门。
-        onProfilesChanged: (listener) => {
-            check();
-            const unsubscribe = service.onProfilesChanged(listener);
-            const cancel = (): void => {
-                if (subscriptions.delete(cancel)) unsubscribe();
-            };
-            subscriptions.add(cancel);
-            return cancel;
-        },
+        onProfilesChanged: (listener) => tracked(() => service.onProfilesChanged(listener)),
         running: () => service.running(),
+        entry: async (id) => {
+            check();
+            return await own.entry(id);
+        },
+        onSessionsChanged: (listener) => tracked(() => own.onSessionsChanged(listener)),
+        activity: () => {
+            check();
+            return own.activity();
+        },
+        onActivityChanged: (listener) => tracked(() => own.onActivityChanged(listener)),
+        onSessionOpened: (listener) => tracked(() => own.onSessionOpened(listener)),
     };
     revokers.set(facade, () => {
         revoked = true;

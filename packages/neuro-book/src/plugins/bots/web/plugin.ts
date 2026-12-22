@@ -86,17 +86,21 @@ export function createOwnerProvider(store: BotsStore, t: BoundText<typeof zhCN>,
             pinnedAt: item.pinnedAt,
         }))),
         state: computed((): OwnerContactsState => store.listState.value),
-        reminders: (id) => {
-            const item = store.items.value.find((candidate) => candidate.id === id);
+        // 列表项里的健康状态说的是主对话附着的人设与记忆，只挂在主对话上。
+        reminders: ({ownerId, sessionId}) => {
+            const item = sessionId === mainSessionId(ownerId) ? store.items.value.find((candidate) => candidate.id === ownerId) : undefined;
             return item === undefined ? [] : botReminders(item.health, t);
         },
         reload: () => store.reload(),
-        open: async (id) => {
+        open: async (id, sessionId) => {
+            if (sessionId !== undefined && sessionId !== mainSessionId(id)) return {ok: true, sessionId};
             const opened = await store.ensureMain(id);
             if (opened.ok) return opened;
             return opened.unavailable === undefined ? {ok: false, code: opened.code} : {ok: false, code: opened.code, unavailable: unavailableText(opened.unavailable, t)};
         },
-        seen: (id, seq) => store.markSeen(id, seq),
+        seen: ({ownerId, sessionId}, seq) => {
+            if (sessionId === mainSessionId(ownerId)) store.markSeen(ownerId, seq);
+        },
         setPinned: async (id, pinned) => {
             const result = await bots.setPinned({botId: id, pinned});
             return result.ok ? {ok: true} : {ok: false, code: result.code};

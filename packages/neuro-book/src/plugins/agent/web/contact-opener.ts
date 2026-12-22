@@ -46,6 +46,8 @@ export interface PendingContact {
     readonly key: string;
     readonly name: string;
     readonly step: PendingStep;
+    /** 打开的是主对话之外的一场时，那一场的会话 id；主对话没有这一项。 */
+    readonly sessionId?: string;
     /** `failed` 的失败码。 */
     readonly code?: string;
     /** `unavailable` 的原因文字：归属插件按当前语言写好的（联系人的 `unavailable` 或 `open` 失败带的）。 */
@@ -78,7 +80,8 @@ export interface ContactOpener {
     retry(key: string): Promise<void>;
     /**
      * 按会话 id 进主对话的入口（输出 53）：`id` 是某个联系人的主对话（联系人的 `sessionId`）时同点那个联系人；不是时读会话头，归属的
-     * 联系人已不在（`vanished`）就盖“找不到这个 bot”（`missing`）、不打开；其余宿主照常打开。联系人列表还在读时等它读完再定，读失败时
+     * 联系人还在的是它的另一场聊天，经归属插件的 `open(id, sessionId)` 打开；联系人已不在（`vanished`）就盖“找不到这个 bot”
+     * （`missing`）、不打开；其余宿主照常打开。联系人列表还在读时等它读完再定，读失败时
      * 照常打开。子会话不是任何联系人的主对话、会话头也不带归属，照常打开。
      *
      * `wanted`：调用方的“还要不要”，在每个等待点之后（列表读完、模型读到、`open` 回来）、宿主打开之前问一次，不要了就作废、撤掉盖层。
@@ -178,6 +181,53 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
     let modelWait: {readonly asked: number; readonly wanted: () => boolean} | null = null;
     const always = (): boolean => true;
 
+    /**
+     * 打开联系人的另一场聊天。同 `ask` 的先后规则（只认最新的号、每个等待点后问 `wanted`、没有模型先等），但不看联系人的
+     * `unavailable`：那说的是主对话，这一场能不能用只由归属插件的 `open` 回答，打不开也只盖这一场（输出 53）。
+     */
+    async function askChat(key: string, sessionId: string, retrying: boolean, wanted: () => boolean = always): Promise<void> {
+        const found = find(key);
+        if (found === null) return;
+        if (!retrying && pending.value === null && host.sessionId.value === sessionId) return;
+        const asked = (asking += 1);
+        const cover = {key, name: found.name, sessionId};
+        const model = options.hasModel();
+        if (model !== true) {
+            modelWait = {asked, wanted};
+            pending.value = {...cover, step: model === false ? "no-model" : "opening"};
+            return;
+        }
+        pending.value = {...cover, step: "opening"};
+        const since = recovered.get(key) ?? 0;
+        const opened = await found.provider.open(found.id, sessionId);
+        if (asked !== asking) return;
+        if (!wanted()) {
+            cancel();
+            return;
+        }
+        if (!opened.ok) {
+            if (host.sessionId.value === sessionId) host.detach();
+            pending.value = opened.unavailable === undefined
+                ? {...cover, step: "failed", code: opened.code}
+                : {...cover, step: "unavailable", reason: opened.unavailable};
+            // 取的途中联系人变回能用：这个“不能用”可能是那之前判的，再开一次。
+            if (opened.unavailable !== undefined && (recovered.get(key) ?? 0) !== since) void askChat(key, sessionId, true);
+            return;
+        }
+        opening = true;
+        try {
+            await host.open(sessionId);
+        } finally {
+            opening = false;
+        }
+        if (asked === asking) pending.value = null;
+    }
+
+    /** 盖层上的那一次再来一遍：盖的是主对话就开主对话，是另一场就开那一场。 */
+    const again = (waiting: PendingContact, retrying: boolean, wanted: () => boolean = always): Promise<void> => waiting.sessionId === undefined
+        ? ask(waiting.key, retrying, wanted)
+        : askChat(waiting.key, waiting.sessionId, retrying, wanted);
+
     async function ask(key: string, retrying: boolean, wanted: () => boolean = always): Promise<void> {
         const found = find(key);
         if (found === null) return;
@@ -249,8 +299,8 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
             const covering = waiting !== null && waiting.key === key && waiting.step === "unavailable";
             if (unavailable === null) {
                 recovered.set(key, (recovered.get(key) ?? 0) + 1);
-                if (covering) void ask(key, true);
-            } else if (covering) {
+                if (covering) void again(waiting, true);
+            } else if (covering && waiting.sessionId === undefined) {
                 pending.value = {...waiting, reason: unavailable};
             } else if (waiting === null && sessionId !== null && host.sessionId.value === sessionId) {
                 const found = find(key);
@@ -269,7 +319,7 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
         if (model === true) {
             const wanted = modelWait?.asked === asking ? modelWait.wanted : always;
             if (!wanted()) cancel();
-            else void ask(waiting.key, false, wanted);
+            else void again(waiting, false, wanted);
         }
         else if (model === false && waiting.step === "opening") pending.value = {...waiting, step: "no-model"};
     });
@@ -313,6 +363,10 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
             pending.value = {key: contactKey(owner), name: owner.id, step: "missing"};
             return;
         }
+        if (typeof owner === "object" && owner !== null && find(contactKey(owner)) !== null) {
+            await askChat(contactKey(owner), id, false, wanted);
+            return;
+        }
         await host.open(id);
     }
 
@@ -322,12 +376,12 @@ export function createContactOpener(options: ContactOpenerOptions): ContactOpene
         find,
         vanished,
         openContact: (key) => ask(key, false),
-        retry: (key) => ask(key, true),
+        retry: (key) => (pending.value?.key === key ? again(pending.value, true) : ask(key, true)),
         openSession,
         cancel,
-        watchSeen: (active) => watch(() => [host.owner.value, host.shownSeq.value, active(), pending.value] as const, ([owner, seq, isActive, waiting]) => {
-            if (!owner || !isActive || waiting !== null || seq === 0) return;
-            options.providers().find((entry) => entry.plugin === owner.plugin)?.provider.seen(owner.id, seq);
+        watchSeen: (active) => watch(() => [host.owner.value, host.sessionId.value, host.shownSeq.value, active(), pending.value] as const, ([owner, sessionId, seq, isActive, waiting]) => {
+            if (!owner || sessionId === null || !isActive || waiting !== null || seq === 0) return;
+            options.providers().find((entry) => entry.plugin === owner.plugin)?.provider.seen({ownerId: owner.id, sessionId}, seq);
         }, {immediate: true}),
     };
 }

@@ -42,11 +42,12 @@ function provider(initial: OwnerContact[] = [{id: "lyra", name: "星璃", unread
         reload: () => {
             reloads += 1;
         },
-        open: (id) => {
-            opens.push(id);
+        // 带会话 id 取的是那一场别的聊天，记那一场的会话 id。
+        open: (id, sessionId) => {
+            opens.push(sessionId ?? id);
             return next();
         },
-        seen: (id, seq) => void seen.push([id, seq]),
+        seen: ({sessionId}, seq) => void seen.push([sessionId, seq]),
         setPinned: async (id, pinned) => {
             pins.push([id, pinned]);
             return pinAnswer;
@@ -65,6 +66,9 @@ function provider(initial: OwnerContact[] = [{id: "lyra", name: "星璃", unread
 
 /** 一直发布着的贡献句柄。 */
 const published = (provider: SessionOwnerProvider) => gatedProvider({published: true, implementation: () => provider});
+
+/** 会话头里的归属：`bot-lyra` 与 `bot-lyra.c1` 都是星璃的，别的会话没有归属。 */
+const ownerOfId = (id: string): SessionOwner | null => (id.startsWith("bot-") ? {plugin: "nbook.bots", id: id.slice(4).split(".")[0]!} : null);
 
 function setup(options: {hasModel?: boolean | null; contacts?: OwnerContact[]} = {}) {
     const bots = provider(options.contacts);
@@ -89,7 +93,7 @@ function setup(options: {hasModel?: boolean | null; contacts?: OwnerContact[]} =
             sessionId.value = id;
             // 同真宿主：换了会话，已应用的 seq 从 0 起。
             shownSeq.value = 0;
-            owner.value = id.startsWith("bot-") ? {plugin: "nbook.bots", id: id.slice(4)} : null;
+            owner.value = ownerOfId(id);
             const waiting = hold;
             hold = null;
             if (waiting !== null) await waiting;
@@ -107,6 +111,7 @@ function setup(options: {hasModel?: boolean | null; contacts?: OwnerContact[]} =
         providers: () => providers.value,
         activity: () => activity.value,
         hasModel: () => hasModel.value,
+        ownerOf: async (id) => ownerOfId(id),
     });
     const model = createMessagesModel({
         host,
@@ -204,17 +209,17 @@ describe("消息视图的状态", () => {
         expect(bots.seen).toEqual([]);
         active.value = true;
         await nextTick();
-        expect(bots.seen).toEqual([["lyra", 7]]);
+        expect(bots.seen).toEqual([["bot-lyra", 7]]);
         await host.open("s1");
         host.shownSeq.value = 9;
         await nextTick();
-        expect(bots.seen).toEqual([["lyra", 7]]);
+        expect(bots.seen).toEqual([["bot-lyra", 7]]);
         await host.open("bot-lyra");
         bots.answer(() => new Promise(() => undefined));
         void model.openContact("nbook.bots/vega");
         host.shownSeq.value = 11;
         await nextTick();
-        expect(bots.seen).toEqual([["lyra", 7]]);
+        expect(bots.seen).toEqual([["bot-lyra", 7]]);
         stop();
     });
 
@@ -336,6 +341,65 @@ describe("联系人不能用（conversation.md 输出 53，bots/view.md 输出 3
         expect(bots.opens).toEqual(["lyra"]);
         expect(opened).toEqual([]);
         expect(model.pending.value).toMatchObject({step: "failed", code: "session-busy"});
+    });
+
+    it("另一场聊天：主对话不能用时照样经提供者的 open 打开；开着时联系人变不能用、变回来都不动它；看到只记这一场", async () => {
+        const {opener, bots, opened, host, detaches} = setup();
+        const stop = opener.watchSeen(() => true);
+        bots.change("lyra", {unavailable: REASON});
+        bots.answer(async () => ({ok: true, sessionId: "bot-lyra.c1"}));
+        await opener.openSession("bot-lyra.c1");
+        expect(bots.opens).toEqual(["bot-lyra.c1"]);
+        expect(opened).toEqual(["bot-lyra.c1"]);
+        host.shownSeq.value = 4;
+        bots.change("lyra", {unavailable: null});
+        bots.change("lyra", {unavailable: REASON});
+        await settle();
+        expect(detaches()).toBe(0);
+        expect(host.sessionId.value).toBe("bot-lyra.c1");
+        expect(opener.pending.value).toBeNull();
+        expect(bots.seen).toEqual([["bot-lyra.c1", 4]]);
+        // 已经开着，再按会话 id 进不重取。
+        await opener.openSession("bot-lyra.c1");
+        expect(opened).toEqual(["bot-lyra.c1"]);
+        stop();
+    });
+
+    it("另一场聊天打不开只盖这一场：联系人的原因不换掉它的字，重试与变回能用取的都是这一场；点联系人照常进主对话", async () => {
+        const {opener, bots, opened} = setup();
+        bots.answer(async () => ({ok: false, code: "unknown-chat"}));
+        await opener.openSession("bot-lyra.c1");
+        expect(opener.pending.value).toEqual({key: "nbook.bots/lyra", name: "星璃", sessionId: "bot-lyra.c1", step: "failed", code: "unknown-chat"});
+        bots.answer(async () => ({ok: false, code: "bot-unavailable", unavailable: "这一场的原因"}));
+        await opener.retry("nbook.bots/lyra");
+        bots.change("lyra", {unavailable: REASON});
+        expect(opener.pending.value).toMatchObject({sessionId: "bot-lyra.c1", step: "unavailable", reason: "这一场的原因"});
+        bots.answer(async () => ({ok: true, sessionId: "bot-lyra.c1"}));
+        bots.change("lyra", {unavailable: null});
+        await settle();
+        expect(bots.opens).toEqual(["bot-lyra.c1", "bot-lyra.c1", "bot-lyra.c1"]);
+        expect(opened).toEqual(["bot-lyra.c1"]);
+        expect(opener.pending.value).toBeNull();
+        bots.answer(async () => ({ok: true, sessionId: "bot-lyra"}));
+        await opener.openContact("nbook.bots/lyra");
+        expect(opened).toEqual(["bot-lyra.c1", "bot-lyra"]);
+    });
+
+    it("另一场聊天等模型：没有模型先盖着，配好了打开的是这一场；途中点了别的联系人就作废", async () => {
+        const {opener, bots, opened, hasModel} = setup({hasModel: false});
+        await opener.openSession("bot-lyra.c1");
+        expect(opener.pending.value).toMatchObject({sessionId: "bot-lyra.c1", step: "no-model"});
+        expect(bots.opens).toEqual([]);
+        const slow = deferred<OpenResult>();
+        bots.answer(() => slow.promise);
+        hasModel.value = true;
+        await settle();
+        expect(bots.opens).toEqual(["bot-lyra.c1"]);
+        bots.answer(async () => ({ok: true, sessionId: "bot-vega"}));
+        await opener.openContact("nbook.bots/vega");
+        slow.resolve({ok: true, sessionId: "bot-lyra.c1"});
+        await settle();
+        expect(opened).toEqual(["bot-vega"]);
     });
 
     it("首次点联系人只附着一次：取的途中联系人推成有主对话、未读与名字变了，这次取的结果照样打开", async () => {

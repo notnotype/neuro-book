@@ -115,11 +115,20 @@ export interface SessionActivity {
     readonly compacting?: true;
 }
 
+/** 一次实际的打开（sessions.md 输出 37）：`openMs` 同 `hold` 的 `opened`，`events` 是打开时日志里的事件数。 */
+export interface SessionOpened {
+    readonly header: SessionHeader;
+    readonly openMs: number;
+    readonly events: number;
+}
+
 export interface SessionTableOptions {
     readonly host: AgentHost;
     readonly clock: SessionTableClock;
     /** 建会话或打开会话之前调：激活扩展的提供方（contributions.md 输出 2）。 */
     readonly beforeOpen: () => Promise<void>;
+    /** 会话实际打开了（复用已开的、新建的不算）：等这次打开的调用接着跑之前，在同一个同步段里调。不许抛错。 */
+    readonly opened?: (opened: SessionOpened) => void;
     /** 会话关了：放掉按会话持有的内存（行锚的快照）。 */
     readonly closed?: (sessionId: string) => void;
     /** `fork` 建了新会话：宿主据此登记（例如记进会话的父子关系：fork 一个子会话得到的仍是同一个父会话的子会话）。 */
@@ -417,7 +426,7 @@ export class SessionTable {
             }
             // 建会话在这期间登记了同 id 的表项（它持着锁，宿主交回的是同一个句柄）：这个表项不接管句柄，不跟状态、不计空闲。
             if (this.#entries.get(entry.id) !== entry) return {ok: true, superseded: true};
-            const {header, buffer} = await opened.value.snapshot();
+            const {header, buffer, head} = await opened.value.snapshot();
             entry.background = header.background === true;
             entry.questions = header.questions;
             entry.session = opened.value;
@@ -427,7 +436,9 @@ export class SessionTable {
             entry.heldAt = entry.held ? this.options.clock.now() : null;
             this.#watch(entry, opened.value);
             if (entry.held) this.#activityChanged();
-            return {ok: true, openMs: this.options.clock.now() - started};
+            const openMs = this.options.clock.now() - started;
+            this.options.opened?.({header, openMs, events: head});
+            return {ok: true, openMs};
         } catch (error) {
             this.#forget(entry);
             this.options.report("session-open-failed", `opening session ${entry.id} threw`, {session: entry.id, message: error instanceof Error ? error.message : String(error)});

@@ -6,16 +6,16 @@ import {replyText, runLine, type ContentBlock, type EventData, type IndexedRun, 
 const INDEXED_RUNS = 20;
 
 /**
- * 折叠索引的状态：索引本身，加上跨批次带着、不写进 `index.json` 的“这次运行到目前为止最后一条回复的文字”，收口时按 `runLine`
- * 算成 `runs[].line`（与子代理工具结果的取法相同）。回复与收口常在不同的批里写下，所以要带着；打开会话时从全部事件重折
- * （`jsonl-store.ts`），重启之后照样对得上。
+ * 折叠索引的状态：索引本身，加上跨批次带着、不写进 `index.json` 的“这次运行到目前为止最后一条回复”，收口时把它的文字按 `runLine`
+ * 算成 `runs[].line`（与子代理工具结果的取法相同），把它的 seq 写成 `runs[].seq`。回复与收口常在不同的批里写下，所以要带着；
+ * 打开会话时从全部事件重折（`jsonl-store.ts`），重启之后照样对得上。
  *
  * 折叠按写下的先后，不按路径：回退到运行中途接着跑（`runResumed`）时清空，接着跑的回复从头记；接着跑之前就收口的，
  * 首句可能缺，不会取到被丢下的那条分支上的。
  */
 export interface IndexFold {
     readonly index: SessionIndexEntry;
-    readonly reply: string | null;
+    readonly reply: {readonly seq: number; readonly text: string} | null;
 }
 
 export const startFold = (header: SessionHeader): IndexFold => ({index: emptyIndex(header), reply: null});
@@ -54,7 +54,7 @@ export function advanceIndex(fold: IndexFold, events: readonly LogEvent[]): Inde
     for (const event of events) {
         const data = event.data as Record<string, unknown>;
         if (event.type === "runStarted" || event.type === "runResumed") reply = null;
-        else if (event.type === "assistant") reply = replyText(data.content as readonly ContentBlock[]);
+        else if (event.type === "assistant") reply = {seq: event.seq, text: replyText(data.content as readonly ContentBlock[])};
         next = {
             ...next,
             ...spendAfter(next, event),
@@ -79,11 +79,11 @@ function spendAfter(index: SessionIndexEntry, event: LogEvent): Pick<SessionInde
     return {spend: {cost: spend.cost + (usage.cost ?? 0), unpriced: spend.unpriced + (usage.cost === null ? 1 : 0)}};
 }
 
-function runsAfter(index: SessionIndexEntry, event: LogEvent, reply: string | null): Pick<SessionIndexEntry, "runs"> | null {
+function runsAfter(index: SessionIndexEntry, event: LogEvent, reply: IndexFold["reply"]): Pick<SessionIndexEntry, "runs"> | null {
     if (event.type !== "runEnded") return null;
     const data = event.data as EventData<KernelEvents["runEnded"]>;
-    const line = runLine(reply ?? "", data.result);
-    const run: IndexedRun = {runId: data.runId, reason: data.reason, endedAt: event.at, ...(line === undefined ? {} : {line})};
+    const line = runLine(reply?.text ?? "", data.result);
+    const run: IndexedRun = {runId: data.runId, reason: data.reason, endedAt: event.at, ...(line === undefined ? {} : {line}), ...(reply === null ? {} : {seq: reply.seq})};
     return {runs: [...(index.runs ?? []), run].slice(-INDEXED_RUNS)};
 }
 
