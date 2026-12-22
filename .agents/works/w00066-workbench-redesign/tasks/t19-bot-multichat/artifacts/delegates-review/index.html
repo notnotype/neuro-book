@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Bot 写作版委托单 + 确认卡片 · 6 席自由设计盲评（r1）</title>
+<title>Bot 写作版委托单 + 确认卡片 r2（吸收 Orca 优秀结构 × 书房原生创新）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
@@ -11,10 +11,10 @@
   body { margin: 0; background: var(--bg-main, #edeae2); color: var(--text-main, #1f1d1a); font-family: var(--font-ui, "PingFang SC", "Noto Sans CJK SC", sans-serif); -webkit-font-smoothing: antialiased; }
   .panel { background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 18px; overflow: hidden; }
   .tabs { display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px; border-radius: 12px; background: var(--bg-subtle, #ebe6dc); }
-  .tab { border: 0; background: transparent; color: var(--text-secondary, #4d4942); border-radius: 9px; padding: 6px 13px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background .16s ease, color .16s ease, box-shadow .16s ease; }
+  .tab { border: 0; background: transparent; color: var(--text-secondary, #4d4942); border-radius: 9px; padding: 6px 14px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background .16s ease, color .16s ease, box-shadow .16s ease; }
   .tab:hover { color: var(--text-main, #1f1d1a); }
   .tab[aria-current="true"] { background: var(--bg-panel, #fdfbf7); color: var(--text-main, #1f1d1a); box-shadow: 0 1px 3px rgba(53,47,39,.12); }
-  .btn { border: 1px solid var(--border-color, #dcd6ca); background: var(--bg-panel, #fdfbf7); color: inherit; border-radius: 10px; padding: 6px 12px; font: inherit; font-size: 12.5px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; transition: background .15s ease, border-color .15s ease; }
+  .btn { border: 1px solid var(--border-color, #dcd6ca); background: var(--bg-panel, #fdfbf7); color: inherit; border-radius: 10px; padding: 6px 12px; font: inherit; font-size: 12.5px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; transition: background .15s ease; }
   .btn:hover { background: var(--bg-hover, #e6e1d7); }
   .stage-wrap { position: relative; width: 100%; min-height: 860px; background: #edeae2; border-top: 1px solid var(--border-color, #dcd6ca); }
   .seat-pane[hidden] { display: none; }
@@ -26,7 +26,7 @@
   .card .meta { display: block; padding: 12px 14px 14px; }
   .card .name { display: block; font-size: 14.5px; font-weight: 600; }
   .card .desc { display: block; font-size: 12.5px; color: var(--text-secondary, #4d4942); margin-top: 4px; line-height: 1.5; }
-  .choice-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+  .choice-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
   .note { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 10px 12px; font: inherit; font-size: 13.5px; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 12px; resize: vertical; }
   :focus-visible { outline: 2px solid var(--accent-main, #2b5f7e); outline-offset: 2px; }
 </style>
@@ -35,161 +35,79 @@
 <main class="max-w-[1560px] mx-auto px-5 py-6 space-y-7">
   <header class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-semibold">Bot 写作版委托单 + 确认卡片 · 6 席自由设计盲评（r1）</h1>
-      <p class="text-sm mt-1 opacity-75">6 套完全不同交互隐喻，均已内嵌为可直接试玩的活原型（含剧情走向多选 / 第 42 章红绿改稿 Diff 与撤回这一步 / 跨章设定伏笔批量入库 / 纸墨夜切换）；配套底层契约见 Spec 草案 <code>.local/bot-delegates-r1/delegates-spec-draft.md</code>。</p>
+      <h1 class="text-2xl font-semibold">Bot 写作版委托单 + 确认卡片 · r2（Orca 优秀结构 × NeuroBook 书房创新）</h1>
+      <p class="text-sm mt-1 opacity-75">按你的反馈与两张 Orca 截图重构：保留「顶栏轻切页 + 单行状态分组总览 + 详情顶部横向子会话胶囊 + 嵌入式确认卡 + 底部 1/N ∧ ∨ 上下文回复框」，用宣纸暖白/纸墨夜与 t17 圆角控件重写，叠加《星瑕》真稿纸硫酸纸对照与落墨撤回安全网。配套 Spec v2：<code>.local/bot-delegates-r2/delegates-spec-v2.md</code>。</p>
     </div>
-    <div class="flex flex-wrap items-center gap-1.5">
-      <a class="btn" href="opt1/index.html" data-nbdev-skip onclick="event.preventDefault();full('opt1/index.html','甲 · 案头笺纸流')">全屏 · 甲</a>
-      <a class="btn" href="opt2/index.html" data-nbdev-skip onclick="event.preventDefault();full('opt2/index.html','乙 · 活页交办册')">全屏 · 乙</a>
-      <a class="btn" href="opt3/index.html" data-nbdev-skip onclick="event.preventDefault();full('opt3/index.html','丙 · 导演场记连批台')">全屏 · 丙</a>
-      <a class="btn" href="opt4/index.html" data-nbdev-skip onclick="event.preventDefault();full('opt4/index.html','丁 · 稿纸同屏联动批注')">全屏 · 丁</a>
-      <a class="btn" href="opt5/index.html" data-nbdev-skip onclick="event.preventDefault();full('opt5/index.html','戊 · 极简出版编审风')">全屏 · 戊</a>
-      <a class="btn" href="opt6/index.html" data-nbdev-skip onclick="event.preventDefault();full('opt6/index.html','己 · 跨景轻浮岛协同台')">全屏 · 己</a>
-    </div>
+    <button type="button" class="btn" onclick="fullCurrent()">全屏试玩当前稿</button>
   </header>
 
   <section class="panel">
     <div class="flex items-center justify-between gap-3 px-4 py-3 flex-wrap">
-      <div class="tabs" role="tablist" aria-label="切换 6 席自由设计">
-        <button type="button" class="tab" data-seat="opt1" aria-current="true" onclick="switchSeat('opt1')">甲 · 案头笺纸流</button>
-        <button type="button" class="tab" data-seat="opt2" aria-current="false" onclick="switchSeat('opt2')">乙 · 活页交办册</button>
-        <button type="button" class="tab" data-seat="opt3" aria-current="false" onclick="switchSeat('opt3')">丙 · 导演场记连批台</button>
-        <button type="button" class="tab" data-seat="opt4" aria-current="false" onclick="switchSeat('opt4')">丁 · 稿纸同屏联动批注</button>
-        <button type="button" class="tab" data-seat="opt5" aria-current="false" onclick="switchSeat('opt5')">戊 · 极简出版编审风</button>
-        <button type="button" class="tab" data-seat="opt6" aria-current="false" onclick="switchSeat('opt6')">己 · 跨景轻浮岛协同台</button>
+      <div class="tabs" role="tablist" aria-label="切换 r2 三个方案">
+        <button type="button" class="tab" data-seat="r2-opt1" aria-current="true" onclick="switchSeat('r2-opt1')">甲 · 宣纸编目总览 × 活页书案详情</button>
+        <button type="button" class="tab" data-seat="r2-opt2" aria-current="false" onclick="switchSeat('r2-opt2')">乙 · 稿纸同屏书房 × 沉浸侧轨交办台</button>
+        <button type="button" class="tab" data-seat="r2-opt3" aria-current="false" onclick="switchSeat('r2-opt3')">丙 · 出版编辑部清样流 × 键盘极速连批</button>
       </div>
-      <button type="button" class="btn" onclick="fullCurrent()">全屏试玩当前稿</button>
+      <button type="button" class="btn" onclick="fullCurrent()">全屏</button>
     </div>
     <div class="stage-wrap">
-      <div class="seat-pane" data-pane="opt1" data-nbdev-embed="opt1/index.html" data-height="860" data-title="甲 · 案头笺纸流"></div>
-      <div class="seat-pane" data-pane="opt2" data-nbdev-embed="opt2/index.html" data-height="860" data-title="乙 · 活页交办册" hidden></div>
-      <div class="seat-pane" data-pane="opt3" data-nbdev-embed="opt3/index.html" data-height="860" data-title="丙 · 导演场记连批台" hidden></div>
-      <div class="seat-pane" data-pane="opt4" data-nbdev-embed="opt4/index.html" data-height="860" data-title="丁 · 稿纸同屏联动批注" hidden></div>
-      <div class="seat-pane" data-pane="opt5" data-nbdev-embed="opt5/index.html" data-height="860" data-title="戊 · 极简出版编审风" hidden></div>
-      <div class="seat-pane" data-pane="opt6" data-nbdev-embed="opt6/index.html" data-height="860" data-title="己 · 跨景轻浮岛协同台" hidden></div>
+      <div class="seat-pane" data-pane="r2-opt1" data-nbdev-embed="r2-opt1/index.html" data-height="860" data-title="甲 · 宣纸编目总览 × 活页书案详情"></div>
+      <div class="seat-pane" data-pane="r2-opt2" data-nbdev-embed="r2-opt2/index.html" data-height="860" data-title="乙 · 稿纸同屏书房 × 沉浸侧轨交办台" hidden></div>
+      <div class="seat-pane" data-pane="r2-opt3" data-nbdev-embed="r2-opt3/index.html" data-height="860" data-title="丙 · 出版编辑部清样流 × 键盘极速连批" hidden></div>
     </div>
   </section>
 
-  <section data-nbdev-question="delegate-ui-pick" data-q="delegate-ui-pick" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">1. 「委托单 + 确认卡片」的外观与交互方向，你倾向选哪一席（或点名融合）？</h2>
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-start">
-      <button type="button" class="card" data-nbdev-option="opt1" data-nbdev-label="甲 · 案头笺纸流" onclick="pick(this,'opt1')">
-        <span class="thumbs">
-          <img src="opt1/thumb1.webp" alt="甲 · 案头笺纸流 图1" />
-          <img src="opt1/thumb2.webp" alt="甲 · 案头笺纸流 图2" />
-        </span>
-        <span class="meta">
-          <span class="name">甲 · 案头笺纸流</span>
-          <span class="desc">主聊天顶缘暖纸笺条，点开左滑出不挤压聊天的书房批注卡，平时闲聊零侵入。</span>
-        </span>
+  <section data-nbdev-question="r2-ui-pick" data-q="r2-ui-pick" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">1. r2 三席（均已融合 Orca 结构与书房稿纸联动），你选哪一席作为定稿底子（或点名融合）？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-start">
+      <button type="button" class="card" data-nbdev-option="r2-opt1" data-nbdev-label="甲 · 宣纸编目总览 × 活页书案详情" onclick="pick(this,'r2-opt1')">
+        <span class="thumbs"><img src="r2-opt1/thumb1.webp" alt="甲 · 宣纸编目总览 × 活页书案详情 总览" /><img src="r2-opt1/thumb2.webp" alt="甲 · 宣纸编目总览 × 活页书案详情 详情对照" /></span>
+        <span class="meta"><span class="name">甲 · 宣纸编目总览 × 活页书案详情</span><span class="desc">左轨切书房搭子（星璃/阿砚/小满），中栏「总览[3]/聊天/记忆」极简状态分组 + 详情顶部子会话胶囊（可原地展开日志抽屉）+ 底部 1/3 ∧ ∨ 贴图语音回复框，右侧一键滑出《星瑕》硫酸纸对照稿纸与逐段开关采纳。</span></span>
       </button>
-      <button type="button" class="card" data-nbdev-option="opt2" data-nbdev-label="乙 · 活页交办册" onclick="pick(this,'opt2')">
-        <span class="thumbs">
-          <img src="opt2/thumb1.webp" alt="乙 · 活页交办册 图1" />
-          <img src="opt2/thumb2.webp" alt="乙 · 活页交办册 图2" />
-        </span>
-        <span class="meta">
-          <span class="name">乙 · 活页交办册</span>
-          <span class="desc">书房三栏可收折活页夹，内带子代理步骤珠链，按待拍板/在跑/已落盘以纸面轻分层。</span>
-        </span>
+      <button type="button" class="card" data-nbdev-option="r2-opt2" data-nbdev-label="乙 · 稿纸同屏书房 × 沉浸侧轨交办台" onclick="pick(this,'r2-opt2')">
+        <span class="thumbs"><img src="r2-opt2/thumb1.webp" alt="乙 · 稿纸同屏书房 × 沉浸侧轨交办台 总览" /><img src="r2-opt2/thumb2.webp" alt="乙 · 稿纸同屏书房 × 沉浸侧轨交办台 详情对照" /></span>
+        <span class="meta"><span class="name">乙 · 稿纸同屏书房 × 沉浸侧轨交办台</span><span class="desc">边写边协同主力姿态：左半屏常驻宣纸稿纸 + 段内直接叠出 W-5 硫酸纸改稿对照，右半屏完整承载总览分组 → 详情子会话芯片 → 嵌入式确认卡与底部 1/3 ∧ ∨ 顺手转交办/语音速批框，顶部可一键扩宽编审。</span></span>
       </button>
-      <button type="button" class="card" data-nbdev-option="opt3" data-nbdev-label="丙 · 导演场记连批台" onclick="pick(this,'opt3')">
-        <span class="thumbs">
-          <img src="opt3/thumb1.webp" alt="丙 · 导演场记连批台 图1" />
-          <img src="opt3/thumb2.webp" alt="丙 · 导演场记连批台 图2" />
-        </span>
-        <span class="meta">
-          <span class="name">丙 · 导演场记连批台</span>
-          <span class="desc">主聊天底部轻停靠条一键呼出毛玻璃居中叠卡连批台，全键盘快捷键（1-4/P/S/Enter/Z）高速批完。</span>
-        </span>
-      </button>
-      <button type="button" class="card" data-nbdev-option="opt4" data-nbdev-label="丁 · 稿纸同屏联动批注" onclick="pick(this,'opt4')">
-        <span class="thumbs">
-          <img src="opt4/thumb1.webp" alt="丁 · 稿纸同屏联动批注 图1" />
-          <img src="opt4/thumb2.webp" alt="丁 · 稿纸同屏联动批注 图2" />
-        </span>
-        <span class="meta">
-          <span class="name">丁 · 稿纸同屏联动批注</span>
-          <span class="desc">把 W-5 硫酸纸叠层直接铺回左侧稿纸对应段落，右侧拍板卡与左侧正文实时双向联动落墨。</span>
-        </span>
-      </button>
-      <button type="button" class="card" data-nbdev-option="opt5" data-nbdev-label="戊 · 极简出版编审风" onclick="pick(this,'opt5')">
-        <span class="thumbs">
-          <img src="opt5/thumb1.webp" alt="戊 · 极简出版编审风 图1" />
-          <img src="opt5/thumb2.webp" alt="戊 · 极简出版编审风 图2" />
-        </span>
-        <span class="meta">
-          <span class="name">戊 · 极简出版编审风</span>
-          <span class="desc">彻底去卡片墙，走出版清样排版（宋体版头 + 楷体责编按语 + 开放式细分割线 + 双栏校对）。</span>
-        </span>
-      </button>
-      <button type="button" class="card" data-nbdev-option="opt6" data-nbdev-label="己 · 跨景轻浮岛协同台" onclick="pick(this,'opt6')">
-        <span class="thumbs">
-          <img src="opt6/thumb1.webp" alt="己 · 跨景轻浮岛协同台 图1" />
-          <img src="opt6/thumb2.webp" alt="己 · 跨景轻浮岛协同台 图2" />
-        </span>
-        <span class="meta">
-          <span class="name">己 · 跨景轻浮岛协同台</span>
-          <span class="desc">写作景宣纸稿面右下角悬浮 L1 光学毛玻璃协同岛（可收成星璃浮标），跨场景原地连批不切页。</span>
-        </span>
+      <button type="button" class="card" data-nbdev-option="r2-opt3" data-nbdev-label="丙 · 出版编辑部清样流 × 键盘极速连批" onclick="pick(this,'r2-opt3')">
+        <span class="thumbs"><img src="r2-opt3/thumb1.webp" alt="丙 · 出版编辑部清样流 × 键盘极速连批 总览" /><img src="r2-opt3/thumb2.webp" alt="丙 · 出版编辑部清样流 × 键盘极速连批 详情对照" /></span>
+        <span class="meta"><span class="name">丙 · 出版编辑部清样流 × 键盘极速连批</span><span class="desc">零卡片墙的出版清样排版（开放式细线 + 宋体标题 + 楷体责编按语），总览按 Enter 直入连批，详情页 1-3 拍板 / 2/3 ∧ ∨ 跨交办连翻 / P 侧滑开原章硫酸纸透视 / Z 一键撤回落盘。</span></span>
       </button>
       <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="融合多席（下方点名各取哪块）" onclick="pick(this)">
         <span class="meta">
-          <span class="name">融合多席（点名各取哪块）</span>
-          <span class="desc">例如「甲的案头笺纸入口 + 丙的快捷键连批台 + 丁的左侧稿纸硫酸纸联动」，在下方意见框点名。</span>
+          <span class="name">融合多席（下方点名各取哪块）</span>
+          <span class="desc">例如「甲的左搭子轨与总览 + 乙的左侧稿纸段内硫酸纸 + 丙的键盘连批与清样留白」，在下方写明或直接 Ctrl+V 贴截图圈选。</span>
         </span>
       </button>
     </div>
-    <textarea class="note" rows="2" aria-label="对外观与交互的意见" placeholder="可选：点名你最喜欢哪几席的哪些局部交互，或不想保留的元素"></textarea>
+    <textarea class="note" rows="2" aria-label="对 r2 外观与交互的意见" placeholder="可选：点名你喜欢哪几处设计，或直接粘贴截图指出细节"></textarea>
   </section>
 
-  <section data-nbdev-question="spec-auto-create" data-q="spec-auto-create" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-2">2. 【Spec 规则 1/4】Bot 能不能自己主动立交办单？</h2>
+  <section data-nbdev-question="r2-multi-bot-entry" data-q="r2-multi-bot-entry" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-2">2. 【大白话确认 1/2】多个搭子都有事等你拍板时，要不要多一个“合在一起看”的小入口？</h2>
     <div class="choice-row">
-      <button type="button" class="card" data-nbdev-option="explicit-plus-propose" data-nbdev-label="明确交代的大活直接立进行中、顺口提议立 planned 等点头、闲聊绝不建单（推荐）" onclick="pick(this)"><span class="meta"><span class="name">明确交代直接立，提议立计划待点头，闲聊绝不建单（推荐）</span><span class="desc">不偷偷烧模型，也省去每次手动建单的繁琐。</span></span></button>
-      <button type="button" class="card" data-nbdev-option="manual-only" data-nbdev-label="仅允许作者手动点「立为交办」才建单" onclick="pick(this)"><span class="meta"><span class="name">仅手动建单</span><span class="desc">最克制，Bot 永远只聊天，必须作者点按钮才成交办单。</span></span></button>
+      <button type="button" class="card" data-nbdev-option="book-aggregate" data-nbdev-label="加一个“本书待拍板”汇总入口，用 1/N 一口气答完所有搭子的事（推荐）" onclick="pick(this)"><span class="meta"><span class="name">加一个“本书待拍板”汇总入口，一口气答完（推荐）</span><span class="desc">写《星瑕》时不用切星璃、阿砚、小满三个界面，用 1/N 一次过批完；也能切回只看单个搭子。</span></span></button>
+      <button type="button" class="card" data-nbdev-option="per-bot-only" data-nbdev-label="按搭子各自点进去处理就够了，不用额外汇总入口" onclick="pick(this)"><span class="meta"><span class="name">按搭子各自点进去处理就够了</span><span class="desc">心智最像 Orca，每个 Bot 管自己那一页的「需要你」。</span></span></button>
     </div>
-    <textarea class="note" rows="1" aria-label="规则 1 备注" placeholder="可选备注"></textarea>
+    <textarea class="note" rows="1" aria-label="确认 1 备注" placeholder="可选备注"></textarea>
   </section>
 
-  <section data-nbdev-question="spec-return-rewrite" data-q="spec-return-rewrite" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-2">3. 【Spec 规则 2/4】点「退回重写」后原卡片怎么处理？</h2>
+  <section data-nbdev-question="r2-bot-propose" data-q="r2-bot-propose" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-2">3. 【大白话确认 2/2】聊天时 Bot 自己顺手提议的额外长活，怎么落进总览？</h2>
     <div class="choice-row">
-      <button type="button" class="card" data-nbdev-option="refresh-in-place" data-nbdev-label="原卡片标为重写中并原地刷新新版确认卡（推荐）" onclick="pick(this)"><span class="meta"><span class="name">原地刷新新版确认卡（推荐）</span><span class="desc">连批队列不乱，新版就地接替原位，历史可折叠回看。</span></span></button>
-      <button type="button" class="card" data-nbdev-option="void-and-new" data-nbdev-label="原卡片作废，修改意见回到普通聊天，由 Bot 发全新卡片" onclick="pick(this)"><span class="meta"><span class="name">作废原卡，在聊天里重发新卡</span><span class="desc">记录更像线性时间流，但同一件事会出现多张卡片。</span></span></button>
+      <button type="button" class="card" data-nbdev-option="planned-first" data-nbdev-label="先放进「已计划」，等你点一下「开始做」再动工（推荐，不偷偷烧额度）" onclick="pick(this)"><span class="meta"><span class="name">先放进「已计划」，等你点「开始做」再动工（推荐）</span><span class="desc">你明确交代的大活直接进「进行中」开干；Bot 自己顺口提议的先待命，绝不背着你烧额度。</span></span></button>
+      <button type="button" class="card" data-nbdev-option="direct-in-progress" data-nbdev-label="允许 Bot 判断有必要时直接立成「进行中」开干" onclick="pick(this)"><span class="meta"><span class="name">允许直接立成「进行中」开干</span><span class="desc">更省心自动化，但会主动消耗模型额度。</span></span></button>
     </div>
-    <textarea class="note" rows="1" aria-label="规则 2 备注" placeholder="可选备注"></textarea>
-  </section>
-
-  <section data-nbdev-question="spec-batch-scope" data-q="spec-batch-scope" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-2">4. 【Spec 规则 3/4】多个 Bot / 多本书的待拍板卡片是否合在一起连批？</h2>
-    <div class="choice-row">
-      <button type="button" class="card" data-nbdev-option="per-book-all-bots" data-nbdev-label="默认按当前打开作品汇总全部搭子连批，可切单搭子或全部作品（推荐）" onclick="pick(this)"><span class="meta"><span class="name">按当前作品汇总全部搭子连批（推荐）</span><span class="desc">写《星瑕》时一次批完星璃、阿砚、小满的交办，又不会混进另一本书。</span></span></button>
-      <button type="button" class="card" data-nbdev-option="per-bot-strict" data-nbdev-label="严格按单个 Bot 隔离，点进哪个搭子只批哪个搭子的卡" onclick="pick(this)"><span class="meta"><span class="name">严格按单个 Bot 隔离</span><span class="desc">边界最清晰，但多搭子协作时要切着看。</span></span></button>
-    </div>
-    <textarea class="note" rows="1" aria-label="规则 3 备注" placeholder="可选备注"></textarea>
-  </section>
-
-  <section data-nbdev-question="spec-undo-state" data-q="spec-undo-state" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-2">5. 【Spec 规则 4/4】批准落盘后点「撤回这一步」，交办单回到什么状态？</h2>
-    <div class="choice-row">
-      <button type="button" class="card" data-nbdev-option="reopen-needs-you" data-nbdev-label="安全回退文件/设定后退回「待你拍板（needs-you）」并在聊天补记说明（推荐）" onclick="pick(this)"><span class="meta"><span class="name">退回「待你拍板」（推荐）</span><span class="desc">方便立刻重选、退回重写或手改，不会把整件活直接作废。</span></span></button>
-      <button type="button" class="card" data-nbdev-option="mark-cancelled" data-nbdev-label="回退文件/设定后直接将交办单置为已取消（cancelled）" onclick="pick(this)"><span class="meta"><span class="name">直接置为已取消</span><span class="desc">撤回即彻底收尾，想改再重新交代。</span></span></button>
-    </div>
-    <textarea class="note" rows="1" aria-label="规则 4 备注" placeholder="可选备注"></textarea>
+    <textarea class="note" rows="1" aria-label="确认 2 备注" placeholder="可选备注"></textarea>
   </section>
 </main>
 <script>
-const QS = ['delegate-ui-pick', 'spec-auto-create', 'spec-return-rewrite', 'spec-batch-scope', 'spec-undo-state'];
+const QS = ['r2-ui-pick', 'r2-multi-bot-entry', 'r2-bot-propose'];
 const SEATS = {
-  opt1: { url: 'opt1/index.html', title: '甲 · 案头笺纸流' },
-  opt2: { url: 'opt2/index.html', title: '乙 · 活页交办册' },
-  opt3: { url: 'opt3/index.html', title: '丙 · 导演场记连批台' },
-  opt4: { url: 'opt4/index.html', title: '丁 · 稿纸同屏联动批注' },
-  opt5: { url: 'opt5/index.html', title: '戊 · 极简出版编审风' },
-  opt6: { url: 'opt6/index.html', title: '己 · 跨景轻浮岛协同台' }
+  'r2-opt1': { url: 'r2-opt1/index.html', title: '甲 · 宣纸编目总览 × 活页书案详情' },
+  'r2-opt2': { url: 'r2-opt2/index.html', title: '乙 · 稿纸同屏书房 × 沉浸侧轨交办台' },
+  'r2-opt3': { url: 'r2-opt3/index.html', title: '丙 · 出版编辑部清样流 × 键盘极速连批' }
 };
-let curSeat = 'opt1';
+let curSeat = 'r2-opt1';
 function switchSeat(key) {
   if (!SEATS[key]) return;
   curSeat = key;

@@ -1,0 +1,3852 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-nb-theme="nbook" data-nb-appearance="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NeuroBook · 稿纸同屏书房 × 沉浸侧轨交办台（r2 席位二）</title>
+<style>
+/* ==========================================================================
+   L1 · NeuroBook nbook 主题令牌基座（宣纸白默认 + 纸墨夜切换）
+   严格消费语义变量，零硬编码工程蓝灰，零左边框装饰色条，零中文斜体
+   ========================================================================== */
+:root {
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-display: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Noto Serif CJK HK", "Noto Serif CJK TC", "Songti SC", "STSong", "FZShuSong-Z01", "SimSun", Georgia, serif;
+  --font-emphasis: "LXGW WenKai", "霞鹜文楷", KaiTi, STKaiti, "楷体", "Kaiti SC", "Noto Serif CJK SC", serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+
+  /* 字号与字重（nbook 中文加一档刻度） */
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-md: 15px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --leading-tight: 1.35;
+  --leading-ui: 1.5;
+  --tracking-ui: 0;
+
+  /* 圆角同心阶梯（w00066 t17 定稿） */
+  --radius-island: 14px;
+  --radius-panel: 16px;
+  --radius-menu: 14px;
+  --radius-control: 12px;
+  --radius-control-inner: 9px;
+  --radius-button-sm: 10px;
+  --radius-button-md: 12px;
+  --radius-tag: 9px;
+  --radius-inline: 4px;
+  --radius-pill: 999px;
+
+  /* 控件尺寸 */
+  --control-h-sm: 28px;
+  --control-h-md: 34px;
+  --control-h-lg: 40px;
+
+  /* 动效曲线与时长 */
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+  --motion-move: 280ms;
+  --motion-layout: 420ms;
+  --ease-layout: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-loop: cubic-bezier(0.4, 0, 0.6, 1);
+
+  /* 昼（宣纸白 · 默认） */
+  --color-scheme: light;
+  --bg-main: #edeae2;
+  --bg-panel: #fdfbf7;
+  --bg-sidebar: #f5f2eb;
+  --bg-subtle: #f1ede4;
+  --bg-input: #fdfbf7;
+  --bg-hover: #e8e3d9;
+  --bg-elevated: #ffffff;
+  --text-main: #1f1d1a;
+  --text-secondary: #4d4942;
+  --text-muted: #666057;
+  --text-inverse: #fdfbf7;
+  --border-color: #dcd6ca;
+  --border-soft: rgba(31, 29, 26, 0.08);
+  --border-strong: #c3bcb0;
+  --divider: rgba(31, 29, 26, 0.085);
+
+  /* 青黛主强调色 */
+  --accent-main: #2b5f7e;
+  --accent-bg: rgba(43, 95, 126, 0.10);
+  --accent-bg-strong: rgba(43, 95, 126, 0.17);
+  --accent-text: #22506c;
+  --border-accent: rgba(43, 95, 126, 0.36);
+  --selection-bg: rgba(43, 95, 126, 0.20);
+
+  /* 语义状态色（与青黛清晰拉开） */
+  --status-needs: #c6581c;
+  --status-needs-bg: rgba(198, 88, 28, 0.11);
+  --status-needs-border: rgba(198, 88, 28, 0.26);
+
+  --status-warning: #9a6314;
+  --status-warning-bg: rgba(154, 99, 20, 0.11);
+  --status-warning-border: rgba(154, 99, 20, 0.26);
+
+  --status-success: #256d3d;
+  --status-success-bg: rgba(37, 109, 61, 0.10);
+  --status-success-border: rgba(37, 109, 61, 0.26);
+
+  --status-danger: #b4372d;
+  --status-danger-bg: rgba(180, 55, 45, 0.09);
+  --status-danger-border: rgba(180, 55, 45, 0.25);
+
+  --status-info: #1d637d;
+  --status-info-bg: rgba(29, 99, 125, 0.10);
+
+  /* 写作 Diff 语义（柔玫瑰删 / 青瓷增） */
+  --diff-del-bg: rgba(180, 55, 45, 0.085);
+  --diff-del-mark: rgba(180, 55, 45, 0.17);
+  --diff-del-text: #942b23;
+  --diff-add-bg: rgba(37, 109, 61, 0.09);
+  --diff-add-mark: rgba(37, 109, 61, 0.17);
+  --diff-add-text: #1c5830;
+
+  /* 稿纸联动与 W-5 硫酸纸 */
+  --paper-link-bg: rgba(198, 88, 28, 0.07);
+  --paper-link-ring: rgba(198, 88, 28, 0.20);
+  --vellum-bg: rgba(253, 250, 243, 0.90);
+  --vellum-border: rgba(154, 99, 20, 0.24);
+  --vellum-shadow: 0 10px 30px -10px rgba(53, 47, 39, 0.16), 0 1px 2px rgba(53, 47, 39, 0.08);
+
+  /* 光学毛玻璃与浮岛投影 */
+  --shadow-color: #352f27;
+  --island-shadow: 0 1px 2px rgba(53, 47, 39, 0.05), 0 8px 24px -10px rgba(53, 47, 39, 0.08);
+  --glass-bg: rgba(253, 251, 247, 0.86);
+  --glass-border: rgba(31, 29, 26, 0.09);
+  --elevation-popover: 0 0 0 1px rgba(31, 29, 26, 0.08), 0 8px 24px -6px rgba(53, 47, 39, 0.14);
+  --focus-outline: #2b5f7e;
+  --seg-trough: #eae5db;
+  --seg-thumb: #fdfbf7;
+  --seg-thumb-shadow: 0 1px 2px rgba(53, 47, 39, 0.10), 0 0 0 1px rgba(31, 29, 26, 0.05);
+  --control-knob: #fdfbf7;
+  --scrollbar-thumb: rgba(31, 29, 26, 0.18);
+  --scrollbar-thumb-hover: rgba(31, 29, 26, 0.32);
+}
+
+/* 夜（纸墨夜 · 沉静墨黑案台，纸亮于桌） */
+:root[data-nb-appearance="dark"] {
+  --color-scheme: dark;
+  --bg-main: #181614;
+  --bg-panel: #26231f;
+  --bg-sidebar: #201d1a;
+  --bg-subtle: #23201c;
+  --bg-input: #2e2a25;
+  --bg-hover: #332f2a;
+  --bg-elevated: #302c27;
+  --text-main: #ede7dc;
+  --text-secondary: #c5bdb2;
+  --text-muted: #9e968b;
+  --text-inverse: #181614;
+  --border-color: #3a352f;
+  --border-soft: rgba(237, 231, 220, 0.08);
+  --border-strong: #4d4740;
+  --divider: rgba(237, 231, 220, 0.085);
+
+  --accent-main: #6da4c4;
+  --accent-bg: rgba(109, 164, 196, 0.15);
+  --accent-bg-strong: rgba(109, 164, 196, 0.24);
+  --accent-text: #85bad8;
+  --border-accent: rgba(109, 164, 196, 0.40);
+  --selection-bg: rgba(109, 164, 196, 0.30);
+
+  --status-needs: #eb8446;
+  --status-needs-bg: rgba(235, 132, 70, 0.15);
+  --status-needs-border: rgba(235, 132, 70, 0.34);
+
+  --status-warning: #e3a247;
+  --status-warning-bg: rgba(227, 162, 71, 0.14);
+  --status-warning-border: rgba(227, 162, 71, 0.32);
+
+  --status-success: #52bd77;
+  --status-success-bg: rgba(82, 189, 119, 0.14);
+  --status-success-border: rgba(82, 189, 119, 0.32);
+
+  --status-danger: #ed877c;
+  --status-danger-bg: rgba(237, 135, 124, 0.14);
+  --status-danger-border: rgba(237, 135, 124, 0.32);
+
+  --status-info: #6bc4d8;
+  --status-info-bg: rgba(107, 196, 216, 0.14);
+
+  --diff-del-bg: rgba(237, 135, 124, 0.12);
+  --diff-del-mark: rgba(237, 135, 124, 0.22);
+  --diff-del-text: #f5a69d;
+  --diff-add-bg: rgba(82, 189, 119, 0.12);
+  --diff-add-mark: rgba(82, 189, 119, 0.22);
+  --diff-add-text: #7ed99b;
+
+  --paper-link-bg: rgba(235, 132, 70, 0.11);
+  --paper-link-ring: rgba(235, 132, 70, 0.28);
+  --vellum-bg: rgba(44, 40, 35, 0.92);
+  --vellum-border: rgba(227, 162, 71, 0.28);
+  --vellum-shadow: 0 14px 36px -8px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(237, 231, 220, 0.08);
+
+  --shadow-color: #000000;
+  --island-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 28px -10px rgba(0, 0, 0, 0.45);
+  --glass-bg: rgba(38, 35, 31, 0.86);
+  --glass-border: rgba(237, 231, 220, 0.09);
+  --elevation-popover: 0 0 0 1px rgba(237, 231, 220, 0.10), 0 14px 36px -6px rgba(0, 0, 0, 0.60);
+  --focus-outline: #7eb5d6;
+  --seg-trough: #191714;
+  --seg-thumb: #302c27;
+  --seg-thumb-shadow: 0 1px 2px rgba(0, 0, 0, 0.40), 0 0 0 1px rgba(237, 231, 220, 0.08);
+  --control-knob: #ede7dc;
+  --scrollbar-thumb: rgba(237, 231, 220, 0.18);
+  --scrollbar-thumb-hover: rgba(237, 231, 220, 0.32);
+}
+
+/* ==========================================================================
+   基础重置与全局约束（严禁中文斜体、焦点零内线）
+   ========================================================================== */
+*, *::before, *::after {
+  box-sizing: border-box;
+  font-style: normal;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  letter-spacing: var(--tracking-ui);
+  -webkit-font-smoothing: antialiased;
+  color-scheme: var(--color-scheme);
+}
+
+button, input, textarea, select {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+  font-style: normal;
+}
+
+button {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  user-select: none;
+}
+
+button:focus-visible,
+[tabindex]:focus-visible,
+textarea:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--focus-outline);
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.emphasis-kai {
+  font-family: var(--font-emphasis);
+  font-style: normal;
+}
+
+/* 细滚动条 */
+.nb-scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+  scrollbar-gutter: stable;
+}
+.nb-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+.nb-scroll::-webkit-scrollbar-track { background: transparent; }
+.nb-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 999px;
+}
+.nb-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+/* ==========================================================================
+   整页工作台骨架（书房浮岛架构：极简顶栏 + 左右双岛咬合）
+   ========================================================================== */
+.studio-app {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  background-color: var(--bg-main);
+  padding: 0 10px 10px 10px;
+  gap: 8px;
+}
+
+/* 顶栏：极简无横线，与工作台背景融为一体 */
+.studio-topbar {
+  height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+  gap: 12px;
+  user-select: none;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text-main);
+  padding: 4px 8px;
+  border-radius: var(--radius-button-sm);
+}
+
+.brand-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.book-crumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.book-crumb-sep {
+  color: var(--text-muted);
+  opacity: 0.55;
+}
+
+.book-crumb-ch {
+  color: var(--text-main);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar-center-mobile {
+  display: none;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* 通用按钮（t17 圆润 10px/12px） */
+.nb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--control-h-sm);
+  padding: 0 11px;
+  border-radius: var(--radius-button-sm);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text-secondary);
+  background-color: transparent;
+  border: 1px solid transparent;
+  transition: background-color var(--motion-fast) var(--ease-layout),
+              color var(--motion-fast) var(--ease-layout),
+              border-color var(--motion-fast) var(--ease-layout),
+              transform var(--motion-fast) var(--ease-layout);
+  white-space: nowrap;
+}
+.nb-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-main);
+}
+.nb-btn:active {
+  transform: scale(0.98);
+}
+
+.nb-btn--surface {
+  background-color: var(--bg-panel);
+  border-color: var(--border-color);
+  color: var(--text-main);
+}
+.nb-btn--surface:hover {
+  border-color: var(--border-strong);
+  background-color: var(--bg-panel);
+}
+
+.nb-btn--active {
+  background-color: var(--accent-bg);
+  border-color: var(--border-accent);
+  color: var(--accent-text);
+}
+.nb-btn--active:hover {
+  background-color: var(--accent-bg-strong);
+  color: var(--accent-text);
+}
+
+.nb-btn--primary {
+  height: var(--control-h-md);
+  padding: 0 14px;
+  border-radius: var(--radius-button-md);
+  background-color: var(--accent-main);
+  color: var(--text-inverse);
+  border-color: transparent;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--accent-main) 26%, transparent);
+}
+.nb-btn--primary:hover {
+  background-color: color-mix(in srgb, var(--accent-main) 90%, var(--text-main));
+  color: var(--text-inverse);
+}
+
+.nb-btn--secondary {
+  height: var(--control-h-md);
+  padding: 0 14px;
+  border-radius: var(--radius-button-md);
+  background-color: var(--bg-panel);
+  border-color: var(--border-color);
+  color: var(--text-main);
+}
+.nb-btn--secondary:hover {
+  background-color: var(--bg-hover);
+}
+
+.nb-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-button-sm);
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+  flex-shrink: 0;
+}
+.nb-icon-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-main);
+}
+
+/* ==========================================================================
+   主体双浮岛区（左侧宣纸稿纸 + 右侧 Bot 沉浸侧轨交办台）
+   ========================================================================== */
+.studio-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+  position: relative;
+}
+
+/* 左侧：宣纸稿纸浮岛 */
+.manuscript-island {
+  flex: 1 1 56%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-island);
+  box-shadow: var(--island-shadow);
+  position: relative;
+  overflow: hidden;
+  transition: flex-basis var(--motion-layout) var(--ease-layout),
+              opacity var(--motion-base) var(--ease-layout);
+}
+
+.studio-workspace.is-bot-expanded .manuscript-island {
+  flex: 0 0 28%;
+  min-width: 280px;
+}
+
+.studio-workspace.is-manuscript-hidden .manuscript-island {
+  display: none;
+}
+
+/* 稿纸页眉条（极素、无双层顶栏） */
+.manuscript-header {
+  height: 46px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 22px;
+  gap: 12px;
+  user-select: none;
+}
+
+.manuscript-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+  min-width: 0;
+}
+
+.manuscript-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.manuscript-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* t17 纯圆胶囊开关（硫酸纸对照开关） */
+.nb-switch-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+  padding: 4px 6px;
+  border-radius: var(--radius-button-sm);
+}
+.nb-switch-label:hover {
+  color: var(--text-main);
+}
+.nb-switch {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  background-color: var(--border-strong);
+  transition: background-color var(--motion-base) var(--ease-layout);
+  flex-shrink: 0;
+}
+.nb-switch[aria-checked="true"] {
+  background-color: var(--accent-main);
+}
+.nb-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-pill);
+  background-color: var(--control-knob);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.20);
+  transition: transform var(--motion-base) var(--ease-spring);
+}
+.nb-switch[aria-checked="true"] .nb-switch-thumb {
+  transform: translateX(14px);
+}
+
+/* 开放式短分隔线（两端留白，不顶边） */
+.open-divider {
+  height: 1px;
+  background-color: var(--divider);
+  margin: 0 20px;
+  flex-shrink: 0;
+}
+
+/* 稿纸正文滚动区 */
+.manuscript-body {
+  flex: 1;
+  min-height: 0;
+  padding: 32px 36px 88px 36px;
+  user-select: text;
+}
+
+.manuscript-column {
+  max-width: 36em;
+  margin: 0 auto;
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  line-height: 1.92;
+  color: var(--text-main);
+}
+
+.chapter-heading-wrap {
+  margin-bottom: 28px;
+}
+
+.chapter-vol {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.chapter-title {
+  font-family: var(--font-display);
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.35;
+  margin: 0 0 12px 0;
+  color: var(--text-main);
+}
+
+.chapter-epigraph {
+  font-family: var(--font-emphasis);
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: var(--text-muted);
+  padding: 10px 14px;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-subtle);
+  margin: 0;
+}
+
+/* 正文段落与联动高亮（严禁 border-left 装饰条！采用柔纸底晕 + 页边微圆点） */
+.para-block {
+  position: relative;
+  margin: 0 -14px 18px -14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-control);
+  transition: background-color var(--motion-move) var(--ease-layout),
+              box-shadow var(--motion-move) var(--ease-layout);
+}
+
+.para-block p {
+  margin: 0;
+  text-indent: 2em;
+}
+
+.para-block.is-linked {
+  background-color: var(--paper-link-bg);
+  box-shadow: inset 0 0 0 1px var(--paper-link-ring);
+}
+
+.para-block.is-inked {
+  background-color: color-mix(in srgb, var(--status-success) 5%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-success) 16%, transparent);
+}
+
+.para-anchor-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--status-needs);
+  user-select: none;
+}
+
+.para-anchor-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.para-anchor-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background-color: var(--status-needs);
+  flex-shrink: 0;
+}
+
+.para-block.is-inked .para-anchor-bar {
+  color: var(--status-success);
+}
+.para-block.is-inked .para-anchor-dot {
+  background-color: var(--status-success);
+}
+
+/* W-5 硫酸纸改稿对照叠层（轻盈铺于联动段落上方，无左色条） */
+.vellum-sheet {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-control);
+  background-color: var(--vellum-bg);
+  backdrop-filter: blur(8px) saturate(120%);
+  border: 1px solid var(--vellum-border);
+  box-shadow: var(--vellum-shadow);
+  font-family: var(--font-display);
+  font-size: 15px;
+  line-height: 1.85;
+  transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-base) var(--ease-layout);
+}
+
+.vellum-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.vellum-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+  color: var(--status-warning);
+}
+
+.vellum-prose {
+  margin: 0;
+  text-indent: 2em;
+  color: var(--text-main);
+}
+
+.diff-del {
+  background-color: var(--diff-del-bg);
+  color: var(--diff-del-text);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--diff-del-text) 58%, transparent);
+  padding: 1px 1.5px;
+  border-radius: var(--radius-inline);
+}
+
+.diff-add {
+  background-color: var(--diff-add-bg);
+  color: var(--diff-add-text);
+  padding: 1px 1.5px;
+  border-radius: var(--radius-inline);
+}
+
+.vellum-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--divider);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+
+.vellum-note {
+  font-family: var(--font-emphasis);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* 稿纸底部安全撤回轻条（常驻挂载 aria-live 容器，避免跳动） */
+.undo-float-wrap {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 20;
+  pointer-events: none;
+  max-width: calc(100% - 32px);
+}
+
+.undo-toast {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  border-radius: var(--radius-pill);
+  background-color: var(--glass-bg);
+  backdrop-filter: blur(10px) saturate(130%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--elevation-popover);
+  font-size: 13px;
+  color: var(--text-main);
+  white-space: nowrap;
+  transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-base) var(--ease-spring);
+}
+
+.undo-toast.is-hidden {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+}
+
+.undo-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background-color: var(--status-success);
+  flex-shrink: 0;
+}
+
+.undo-action {
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-bg);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+.undo-action:hover {
+  background-color: var(--accent-bg-strong);
+}
+
+/* ==========================================================================
+   右侧：NeuroBook Bot 沉浸侧轨交办台浮岛
+   ========================================================================== */
+.bot-island {
+  flex: 0 0 512px;
+  width: 512px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-sidebar);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-island);
+  box-shadow: var(--island-shadow);
+  overflow: hidden;
+  transition: flex-basis var(--motion-layout) var(--ease-layout),
+              width var(--motion-layout) var(--ease-layout);
+}
+
+.studio-workspace.is-bot-expanded .bot-island {
+  flex: 1 1 72%;
+  width: auto;
+}
+
+.studio-workspace.is-manuscript-hidden .bot-island {
+  flex: 1 1 100%;
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+}
+
+/* Bot 顶栏：t17 浅槽分段控件（无上边框 Tab！） */
+.bot-topbar {
+  padding: 10px 14px 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.seg-control {
+  display: inline-flex;
+  align-items: center;
+  background-color: var(--seg-trough);
+  padding: 3px;
+  border-radius: var(--radius-control);
+  gap: 2px;
+}
+
+.seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-control-inner);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout),
+              color var(--motion-fast) var(--ease-layout),
+              box-shadow var(--motion-fast) var(--ease-layout);
+  white-space: nowrap;
+}
+
+.seg-btn:hover {
+  color: var(--text-main);
+}
+
+.seg-btn.is-active {
+  background-color: var(--seg-thumb);
+  color: var(--text-main);
+  box-shadow: var(--seg-thumb-shadow);
+}
+
+.seg-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.seg-badge--needs {
+  background-color: var(--status-needs);
+  color: #ffffff;
+}
+
+.seg-badge--muted {
+  background-color: var(--bg-hover);
+  color: var(--text-secondary);
+}
+
+.bot-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Bot 主内容滚动容器 */
+.bot-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* --------------------------------------------------------------------------
+   视图 1：总览（完整吸收 Orca 图 1 单行状态分组清单 + NeuroBook 暖纸精修）
+   -------------------------------------------------------------------------- */
+.overview-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 8px 16px 24px 16px;
+}
+
+.bot-identity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 4px 16px 4px;
+}
+
+.bot-id-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.bot-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent-main) 18%, var(--bg-panel)), var(--bg-panel));
+  border: 1px solid var(--border-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-text);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.bot-avatar-status {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background-color: var(--status-success);
+  border: 2px solid var(--bg-sidebar);
+}
+
+.bot-id-meta {
+  min-width: 0;
+}
+
+.bot-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bot-subline {
+  font-size: 12px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.bot-subline-needs {
+  color: var(--status-needs);
+  font-weight: 500;
+}
+
+/* 状态分组清单（零卡片墙！单行极简，等高同列） */
+.status-group {
+  margin-bottom: 18px;
+}
+
+.status-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 6px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.status-group-count {
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.delegate-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.delegate-row {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 7px 10px;
+  border-radius: var(--radius-button-sm);
+  text-align: left;
+  width: 100%;
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.delegate-row:hover {
+  background-color: var(--bg-hover);
+}
+
+.delegate-row-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.status-dot-needs {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background-color: var(--status-needs);
+  box-shadow: 0 0 0 3px var(--status-needs-bg);
+}
+
+.delegate-row-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.delegate-row-scope {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-width: 34px;
+}
+
+.delegate-row-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.delegate-row.is-closed .delegate-row-title {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.delegate-row-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.delegate-row-subcount {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-soft);
+  color: var(--text-muted);
+}
+
+.fold-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 6px 38px;
+  font-size: 12px;
+  color: var(--text-muted);
+  border-radius: var(--radius-button-sm);
+  margin-top: 2px;
+}
+.fold-toggle-btn:hover {
+  color: var(--text-main);
+  background-color: var(--bg-hover);
+}
+
+/* 总览底部快捷入口（类似 Orca 底部「自动化 >」，转译为写作巡检） */
+.overview-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 10px;
+  margin-top: 8px;
+  border-top: 1px solid var(--divider);
+  font-size: 13px;
+  color: var(--text-secondary);
+  border-radius: var(--radius-button-sm);
+  width: 100%;
+}
+.overview-footer-row:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-main);
+}
+
+/* --------------------------------------------------------------------------
+   视图 2：交办详情（吸收 Orca 图 2：返回栏 + 子会话芯片条 + 时间流 + 拍板卡 + 底部回复框）
+   -------------------------------------------------------------------------- */
+.detail-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.detail-header {
+  padding: 6px 16px 10px 16px;
+  flex-shrink: 0;
+}
+
+.detail-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px 0 4px;
+  border-radius: var(--radius-button-sm);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+.back-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-main);
+}
+
+.detail-title {
+  font-size: 15.5px;
+  font-weight: 600;
+  line-height: 1.38;
+  color: var(--text-main);
+  margin: 0 0 6px 0;
+}
+
+.detail-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 500;
+}
+.status-pill--needs {
+  background-color: var(--status-needs-bg);
+  color: var(--status-needs);
+}
+.status-pill--running {
+  background-color: var(--status-warning-bg);
+  color: var(--status-warning);
+}
+.status-pill--closed {
+  background-color: var(--status-success-bg);
+  color: var(--status-success);
+}
+.status-pill--planned {
+  background-color: var(--bg-hover);
+  color: var(--text-secondary);
+}
+
+.anchor-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+.anchor-jump-btn:hover {
+  border-color: var(--border-accent);
+  background-color: var(--accent-bg);
+}
+
+/* 顶部关联子会话芯片条（吸收 Orca 图 2 精华 + 书房圆润工艺） */
+.session-chips-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.session-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-tag);
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  font-size: 12px;
+  color: var(--text-secondary);
+  max-width: 240px;
+  transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+}
+.session-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--text-main);
+}
+.session-chip.is-selected {
+  border-color: var(--border-accent);
+  background-color: var(--accent-bg);
+  color: var(--accent-text);
+}
+
+.session-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pulse-ring {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: 1.5px solid var(--status-warning);
+  border-top-color: transparent;
+  animation: nb-spin 1.1s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes nb-spin {
+  to { transform: rotate(360deg); }
+}
+
+.chip-stop-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+.chip-stop-btn:hover {
+  background-color: var(--status-danger-bg);
+  color: var(--status-danger);
+}
+
+.session-chip-more {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-tag);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-soft);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.session-chip-more:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-main);
+}
+
+/* 展开的子会话摘要抽屉（原位轻滑展开） */
+.session-drawer {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  font-size: 12.5px;
+}
+
+.session-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-weight: 500;
+  color: var(--text-main);
+}
+
+.session-drawer-body {
+  color: var(--text-secondary);
+  line-height: 1.55;
+  margin: 0;
+}
+
+/* 进展时间流滚动区 */
+.timeline-scroll {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  padding: 10px 16px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.timeline-entry {
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  padding: 12px 14px;
+  user-select: text;
+}
+
+.timeline-entry--user {
+  background-color: var(--bg-subtle);
+  border-color: var(--border-soft);
+}
+
+.timeline-entry--decision {
+  border-color: var(--status-needs-border);
+  box-shadow: 0 2px 12px -4px color-mix(in srgb, var(--status-needs) 12%, transparent);
+}
+
+.timeline-entry--resolved {
+  border-color: var(--status-success-border);
+}
+
+.entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  user-select: none;
+}
+
+.entry-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.entry-avatar-mini {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background-color: var(--accent-bg);
+  color: var(--accent-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.entry-avatar-mini--user {
+  background-color: var(--bg-hover);
+  color: var(--text-main);
+}
+
+.entry-time {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.entry-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+
+.entry-text strong {
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+.decision-question {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-main);
+  margin: 10px 0 12px 0;
+}
+
+/* --------------------------------------------------------------------------
+   嵌入式确认形态 A：剧情走向多选（含 1/2/3 序号、推荐星标、t17 青黛 Radio）
+   -------------------------------------------------------------------------- */
+.choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.choice-option {
+  display: grid;
+  grid-template-columns: 20px 22px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  text-align: left;
+  width: 100%;
+  transition: border-color var(--motion-fast) var(--ease-layout),
+              background-color var(--motion-fast) var(--ease-layout);
+}
+
+.choice-option:hover {
+  border-color: var(--border-strong);
+  background-color: var(--bg-hover);
+}
+
+.choice-option.is-selected {
+  border-color: var(--accent-main);
+  background-color: var(--accent-bg);
+}
+
+/* t17 青黛实心圆 + 小白点 Radio */
+.nb-radio {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-strong);
+  background-color: var(--bg-panel);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+}
+
+.choice-option.is-selected .nb-radio {
+  border-color: var(--accent-main);
+  background-color: var(--accent-main);
+}
+
+.nb-radio-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background-color: var(--text-inverse);
+  transform: scale(0);
+  transition: transform var(--motion-fast) var(--ease-spring);
+}
+
+.choice-option.is-selected .nb-radio-dot {
+  transform: scale(1);
+}
+
+.choice-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 6px;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.choice-content {
+  min-width: 0;
+}
+
+.choice-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  line-height: 1.45;
+}
+
+.choice-desc {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin-top: 3px;
+  line-height: 1.5;
+}
+
+.choice-rec {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--accent-text);
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-bg);
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+   嵌入式确认形态 B：正文改稿红绿 Diff（支持行内 / 扩宽双栏切换）
+   -------------------------------------------------------------------------- */
+.diff-card {
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-subtle);
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.diff-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--divider);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.diff-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.diff-stat-del { color: var(--diff-del-text); font-weight: 500; }
+.diff-stat-add { color: var(--diff-add-text); font-weight: 500; }
+
+.diff-body {
+  padding: 12px 14px;
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  line-height: 1.85;
+  color: var(--text-main);
+  background-color: var(--bg-panel);
+}
+
+.diff-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  background-color: var(--divider);
+}
+
+.diff-pane {
+  background-color: var(--bg-panel);
+  padding: 12px 14px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.diff-pane-label {
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+/* --------------------------------------------------------------------------
+   嵌入式确认形态 C：伏笔与设定三态批量入库（t17 0.00px 居中 Checkbox）
+   -------------------------------------------------------------------------- */
+.canon-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.canon-item {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  transition: border-color var(--motion-fast) var(--ease-layout), opacity var(--motion-fast) var(--ease-layout);
+}
+
+.canon-item.is-ignored {
+  opacity: 0.56;
+}
+
+/* t17 0.00px 居中 Checkbox */
+.nb-check-btn {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  margin-top: -1px;
+}
+
+.nb-check-box {
+  width: 18px;
+  height: 18px;
+  border-radius: 5.5px;
+  border: 1.5px solid var(--border-strong);
+  background-color: var(--bg-panel);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
+}
+
+.nb-check-box[data-state="accept"] {
+  background-color: var(--accent-main);
+  border-color: var(--accent-main);
+  color: var(--text-inverse);
+}
+
+.nb-check-box[data-state="hold"] {
+  background-color: var(--status-warning-bg);
+  border-color: var(--status-warning);
+  color: var(--status-warning);
+}
+
+.canon-main {
+  min-width: 0;
+}
+
+.canon-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.canon-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.canon-kind {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: var(--radius-inline);
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+}
+
+.canon-desc {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  margin-top: 3px;
+  line-height: 1.5;
+}
+
+.canon-state-chip {
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+.canon-state-chip--accept { background-color: var(--accent-bg); color: var(--accent-text); }
+.canon-state-chip--hold { background-color: var(--status-warning-bg); color: var(--status-warning); }
+.canon-state-chip--ignore { background-color: var(--bg-hover); color: var(--text-muted); }
+
+/* 决策卡底部动作行（一块区域至多一个 primary 按钮） */
+.decision-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--divider);
+  flex-wrap: wrap;
+}
+
+.decision-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.decision-btn-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* --------------------------------------------------------------------------
+   底部常驻上下文回复框（完整吸收 Orca 图 2 + 1/N ∧ ∨ + 顺手转交办 + 语音速批）
+   -------------------------------------------------------------------------- */
+.reply-dock-wrap {
+  padding: 8px 14px 14px 14px;
+  flex-shrink: 0;
+  background-color: var(--bg-sidebar);
+}
+
+.reply-dock {
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+  overflow: hidden;
+  transition: border-color var(--motion-fast) var(--ease-layout);
+}
+
+.reply-dock:focus-within {
+  border-color: var(--border-accent);
+}
+
+.reply-context-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  background-color: var(--bg-subtle);
+  border-bottom: 1px solid var(--divider);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.reply-context-text {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reply-textarea {
+  width: 100%;
+  min-height: 40px;
+  max-height: 112px;
+  resize: none;
+  border: none;
+  background: transparent;
+  padding: 8px 12px 4px 12px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-main);
+  outline: none;
+}
+
+.reply-textarea:focus-visible {
+  outline: none;
+}
+
+.reply-textarea::placeholder {
+  color: var(--text-muted);
+}
+
+/* 语音速批波形条 */
+.voice-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background-color: var(--accent-bg);
+  border-top: 1px solid var(--border-accent);
+  font-size: 12.5px;
+  color: var(--accent-text);
+}
+
+.voice-waves {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 16px;
+}
+
+.voice-waves span {
+  width: 2.5px;
+  border-radius: 99px;
+  background-color: var(--accent-main);
+  animation: nb-wave 900ms var(--ease-loop) infinite;
+}
+.voice-waves span:nth-child(1) { height: 7px; animation-delay: 0ms; }
+.voice-waves span:nth-child(2) { height: 14px; animation-delay: 140ms; }
+.voice-waves span:nth-child(3) { height: 10px; animation-delay: 280ms; }
+.voice-waves span:nth-child(4) { height: 15px; animation-delay: 420ms; }
+.voice-waves span:nth-child(5) { height: 8px; animation-delay: 560ms; }
+
+@keyframes nb-wave {
+  0%, 100% { transform: scaleY(0.5); }
+  50% { transform: scaleY(1.1); }
+}
+
+.reply-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px 8px 8px;
+}
+
+.reply-tools-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dock-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-button-sm);
+  font-size: 12px;
+  color: var(--text-secondary);
+  background-color: transparent;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+  white-space: nowrap;
+}
+.dock-pill-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-main);
+}
+.dock-pill-btn.is-active {
+  background-color: var(--accent-bg);
+  color: var(--accent-text);
+}
+
+.reply-tools-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+/* 1 / 3 ∧ ∨ 翻题器 */
+.stepper-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.stepper-count {
+  padding: 0 4px;
+  min-width: 34px;
+  text-align: center;
+}
+
+.send-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-main);
+  color: var(--text-inverse);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform var(--motion-fast) var(--ease-layout), opacity var(--motion-fast) var(--ease-layout);
+}
+.send-btn:hover {
+  opacity: 0.92;
+}
+.send-btn:active {
+  transform: scale(0.94);
+}
+
+/* --------------------------------------------------------------------------
+   视图 3：主聊 & 副聊视图（演示「日常闲聊绝不建单」vs「明确大活自动立单挂接」）
+   -------------------------------------------------------------------------- */
+.chat-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 16px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.chat-sub-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px 8px 16px;
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.subchat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  font-size: 12.5px;
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.subchat-pill.is-active {
+  background-color: var(--accent-bg);
+  border-color: var(--border-accent);
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.msg-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.msg-bubble {
+  padding: 12px 14px;
+  border-radius: var(--radius-control);
+  font-size: 13.5px;
+  line-height: 1.65;
+  max-width: 94%;
+  user-select: text;
+}
+
+.msg-bubble--user {
+  align-self: flex-end;
+  background-color: var(--accent-bg);
+  color: var(--text-main);
+  border: 1px solid var(--border-accent);
+}
+
+.msg-bubble--bot {
+  align-self: flex-start;
+  background-color: var(--bg-panel);
+  color: var(--text-main);
+  border: 1px solid var(--border-soft);
+}
+
+.msg-footnote {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 8px;
+}
+
+.spawned-links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--divider);
+}
+
+.spawned-link-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-button-sm);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  font-size: 12.5px;
+  color: var(--text-main);
+  text-align: left;
+  width: 100%;
+}
+.spawned-link-row:hover {
+  border-color: var(--border-accent);
+  background-color: var(--accent-bg);
+}
+
+/* --------------------------------------------------------------------------
+   视图 4：作品设定与 Bot 记忆（批准入库后实时联动新增）
+   -------------------------------------------------------------------------- */
+.memory-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 16px 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.memory-section-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 0 4px;
+  margin-bottom: 6px;
+}
+
+.memory-card {
+  background-color: var(--bg-panel);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+  padding: 12px 14px;
+}
+
+.memory-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--divider);
+  font-size: 13px;
+}
+.memory-row:last-child {
+  border-bottom: none;
+  padding-bottom: 2px;
+}
+.memory-row:first-child {
+  padding-top: 2px;
+}
+
+.memory-row-title {
+  font-weight: 500;
+  color: var(--text-main);
+}
+
+.memory-row-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.memory-new-tag {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background-color: var(--status-success-bg);
+  color: var(--status-success);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   响应式适配（<= 860px 含 390x844 窄屏：零水平溢出、单岛切换）
+   ========================================================================== */
+@media (max-width: 860px) {
+  .studio-app {
+    padding: 0 6px 6px 6px;
+    gap: 6px;
+  }
+
+  .book-crumb,
+  .desktop-only {
+    display: none !important;
+  }
+
+  .topbar-center-mobile {
+    display: inline-flex;
+  }
+
+  .studio-workspace {
+    gap: 0;
+  }
+
+  .manuscript-island,
+  .bot-island,
+  .studio-workspace.is-bot-expanded .manuscript-island,
+  .studio-workspace.is-bot-expanded .bot-island {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .studio-workspace[data-mobile-pane="bot"] .manuscript-island {
+    display: none;
+  }
+
+  .studio-workspace[data-mobile-pane="manuscript"] .bot-island {
+    display: none;
+  }
+
+  .manuscript-body {
+    padding: 20px 18px 80px 18px;
+  }
+
+  .manuscript-header {
+    padding: 0 14px;
+  }
+
+  .bot-topbar {
+    padding: 8px 10px 6px 10px;
+  }
+
+  .seg-btn {
+    padding: 0 9px;
+    font-size: 12.5px;
+  }
+
+  .diff-split {
+    grid-template-columns: 1fr;
+  }
+
+  .reply-dock-wrap {
+    padding: 6px 10px 10px 10px;
+  }
+
+  .dock-pill-label-hide-sm {
+    display: none;
+  }
+
+  .delegate-row-scope {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="studio-app" id="app">
+  <!-- 顶部极简书房顶栏 -->
+  <header class="studio-topbar">
+    <div class="topbar-left">
+      <div class="brand-mark">
+        <span class="brand-dot" aria-hidden="true">墨</span>
+        <span>NeuroBook</span>
+      </div>
+      <div class="book-crumb" aria-label="当前作品与章节">
+        <span class="book-crumb-sep">/</span>
+        <span>《星瑕》</span>
+        <span class="book-crumb-sep">/</span>
+        <span class="book-crumb-ch" id="topbar-chapter-label">第四十二章 · 雪夜问剑</span>
+      </div>
+    </div>
+
+    <!-- 窄屏双视图切换 -->
+    <div class="topbar-center-mobile">
+      <div class="seg-control" role="tablist" aria-label="视图切换">
+        <button class="seg-btn is-active" id="mobile-tab-bot" role="tab" aria-selected="true" onclick="setMobilePane('bot')">
+          <span>交办台</span>
+        </button>
+        <button class="seg-btn" id="mobile-tab-paper" role="tab" aria-selected="false" onclick="setMobilePane('manuscript')">
+          <span>稿纸</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <button class="nb-btn nb-btn--surface desktop-only" id="btn-expand-bot" onclick="toggleBotExpand()" aria-pressed="false" title="将右栏扩宽为全幅编审模式">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5l-4.5 4.5M2.5 13.5l4.5-4.5"/></svg>
+        <span id="expand-bot-label">扩宽编审</span>
+      </button>
+      <button class="nb-btn nb-btn--surface desktop-only" id="btn-toggle-paper" onclick="toggleManuscriptVisible()" aria-pressed="true" title="显示或收起左侧稿纸">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M9 2.5v11"/></svg>
+        <span id="toggle-paper-label">同屏稿纸</span>
+      </button>
+      <button class="nb-btn nb-btn--surface" id="btn-theme" onclick="toggleTheme()" aria-label="切换昼夜主题">
+        <svg id="theme-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 10.1A5.5 5.5 0 0 1 5.9 2.8a5.5 5.5 0 1 0 7.3 7.3Z"/></svg>
+        <span id="theme-label">纸墨夜</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 主体双浮岛 -->
+  <main class="studio-workspace" id="workspace" data-mobile-pane="bot">
+    <!-- 左侧：宣纸稿纸浮岛 -->
+    <section class="manuscript-island" aria-label="《星瑕》宣纸稿纸">
+      <div class="manuscript-header">
+        <div class="manuscript-meta">
+          <span class="manuscript-meta-pill">第一卷 · 寒山雪</span>
+          <span class="tabular" id="word-count-label">3,420 字</span>
+          <span id="paper-sync-status">与青墨联动中</span>
+        </div>
+        <div class="manuscript-tools">
+          <label class="nb-switch-label" for="vellum-switch">
+            <span>硫酸纸对照</span>
+            <button type="button" role="switch" id="vellum-switch" class="nb-switch" aria-checked="false" onclick="toggleVellum()">
+              <span class="nb-switch-thumb"></span>
+            </button>
+          </label>
+        </div>
+      </div>
+      <div class="open-divider"></div>
+
+      <div class="manuscript-body nb-scroll" id="manuscript-scroll">
+        <article class="manuscript-column" id="manuscript-content">
+          <!-- 动态渲染《星瑕》第四十二章正文与联动高亮 / W-5 硫酸纸 -->
+        </article>
+      </div>
+
+      <!-- 安全撤回浮条（常驻 aria-live，不挤动文档流） -->
+      <div class="undo-float-wrap" role="status" aria-live="polite">
+        <div class="undo-toast is-hidden" id="undo-toast">
+          <span class="undo-dot" aria-hidden="true"></span>
+          <span id="undo-toast-text">已落墨至第四十二章</span>
+          <button type="button" class="undo-action" id="undo-toast-btn" onclick="triggerUndo()">撤回</button>
+          <button type="button" class="nb-icon-btn" style="width:22px;height:22px" aria-label="关闭提示" onclick="dismissUndo()">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右侧：NeuroBook Bot 沉浸侧轨交办台浮岛 -->
+    <aside class="bot-island" aria-label="青墨 · Bot 交办台">
+      <div class="bot-topbar">
+        <div class="seg-control" role="tablist" aria-label="Bot 视图">
+          <button class="seg-btn is-active" id="tab-overview" role="tab" aria-selected="true" onclick="switchBotTab('overview')">
+            <span>总览</span>
+            <span class="seg-badge seg-badge--needs tabular" id="tab-needs-badge">3</span>
+          </button>
+          <button class="seg-btn" id="tab-chat" role="tab" aria-selected="false" onclick="switchBotTab('chat')">
+            <span>聊天</span>
+          </button>
+          <button class="seg-btn" id="tab-memory" role="tab" aria-selected="false" onclick="switchBotTab('memory')">
+            <span>记忆</span>
+            <span class="seg-badge seg-badge--muted tabular" id="tab-memory-badge">6</span>
+          </button>
+        </div>
+        <div class="bot-topbar-actions">
+          <button class="nb-icon-btn" title="定位到下一条待拍板" aria-label="跳到下一条待拍板" onclick="jumpToNextPending()">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.2l2 1.3"/></svg>
+          </button>
+          <button class="nb-icon-btn" title="新建多步交办" aria-label="新建交办" onclick="focusNewDelegate()">
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="open-divider" style="margin: 0 14px;"></div>
+
+      <div class="bot-stage" id="bot-stage">
+        <!-- 动态渲染：总览 / 交办详情 / 聊天(主聊+副聊) / 记忆 -->
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+/* ==========================================================================
+   《星瑕》真实写作样本数据与全交互状态机
+   ========================================================================== */
+const ORIGINAL_PARA_2 = "「你若以为这把断剑护得住山门，便太小瞧北境的雪了。」沈砚秋没有回头，指节敲在冰冷的木栏上，一字一句像在替宗门念训诫，「剑修守的从来不是一块碑，而是活人。你今日执意下山，究竟是为了替师兄讨公道，还是为了证明自己没白练这十年剑？」";
+
+const REVISED_PARA_2 = "「断剑护不住山门。」沈砚秋没回头，指节在结霜的木栏上轻轻一磕，惊落半寸积雪，「剑鞘里的冰化不了，你下山这一趟，是替师兄讨债，还是怕自己十年白练？」";
+
+const state = {
+  theme: 'light',
+  botExpanded: false,
+  manuscriptVisible: true,
+  mobilePane: 'bot',
+  vellumOpen: false,
+  activeTab: 'overview',      // 'overview' | 'detail' | 'chat' | 'memory'
+  activeDelegateId: null,
+  activeChatId: 'main',       // 'main' | 'sub-villain' | 'sub-temple'
+  diffMode: 'inline',         // 'inline' | 'split'
+  showAllClosed: false,
+  showAllSessions: false,
+  selectedSessionId: null,
+  replyContextDismissed: false,
+  voiceActive: false,
+  turnIntoDelegateMode: false,
+  draftInput: '',
+  linkedParaId: null,
+  manuscriptInked: false,
+  lastUndo: null,             // { type, delegateId, message, prevData }
+
+  manuscript: {
+    chapter: '第四十二章 · 雪夜问剑',
+    volume: '第一卷 · 寒山雪',
+    epigraph: '寒山无尽雪，旧刃照霜痕。欲问青岚路，先收袖底温。',
+    paragraphs: [
+      {
+        id: 'p1',
+        text: '子时的雪下得极静，青岚宗外门回廊的灯笼被风吹得偏了半寸，在石阶上拖出一道昏黄的影。顾长风立在廊尾，手里那截包着麻布的断剑沉得发涩，指缝里还沾着方才从藏剑阁带出来的松烟灰。'
+      },
+      {
+        id: 'p2',
+        text: ORIGINAL_PARA_2,
+        diffDelegateId: 'del-diff'
+      },
+      {
+        id: 'p3',
+        text: '回廊尽头忽然传来一声极轻的铁器相击，不是风铃，更像是谁在暗处松开了剑格。顾长风喉结微动，把麻布又往掌心里攥紧了半分，没答话，只听见远处山门钟楼缓缓撞过三更。',
+        plotDelegateId: 'del-choice'
+      }
+    ]
+  },
+
+  delegates: [
+    {
+      id: 'del-diff',
+      status: 'needs',        // 'needs' | 'running' | 'planned' | 'closed'
+      kind: 'diff',           // 'diff' | 'canon' | 'choice' | 'running' | 'simple'
+      shortScope: '42章',
+      scope: '第四十二章 · 改稿',
+      chapterAnchor: '第四十二章 第 2 段',
+      linkedParaId: 'p2',
+      title: '第四十二章雪夜对话削弱说教感',
+      timeAgo: '6分钟前',
+      createdAt: '今天 16:48',
+      question: '按「收束台词、借敲雪动作透出压迫感」改好第 2 段，是否直接落墨写入第四十二章？',
+      diffStats: { del: 49, add: 31 },
+      diffSegments: [
+        { type: 'same', text: '「' },
+        { type: 'del', text: '你若以为这把' },
+        { type: 'same', text: '断剑护' },
+        { type: 'del', text: '得住山门，便太小瞧北境的雪了' },
+        { type: 'add', text: '不住山门' },
+        { type: 'same', text: '。」沈砚秋没' },
+        { type: 'del', text: '有' },
+        { type: 'same', text: '回头，指节' },
+        { type: 'del', text: '敲在冰冷的木栏上，一字一句像在替宗门念训诫，「剑修守的从来不是一块碑，而是活人。你今日执意下山，究竟是为了替师兄讨公道，还是为了证明自己没白练这十年剑' },
+        { type: 'add', text: '在结霜的木栏上轻轻一磕，惊落半寸积雪，「剑鞘里的冰化不了，你下山这一趟，是替师兄讨债，还是怕自己十年白练' },
+        { type: 'same', text: '？」' }
+      ],
+      sessions: [
+        { id: 's-d1', title: '比对前十章沈砚秋语感', status: 'done', summary: '抽取第一卷第 8、19、34 章沈砚秋出场对白 14 句：平均句长 11 字，极少使用「从来不是……而是……」类说教复句，偏好用微动作截断情绪。' },
+        { id: 's-d2', title: '重拟雪夜问剑三版备选', status: 'done', summary: '产出三版压缩稿，选中第 2 版：字数由 108 字收至 74 字，保留「断剑」「十年」双锚点，以「惊落半寸积雪」替代直白情绪描写。' }
+      ],
+      timeline: [
+        {
+          id: 'tl-d1',
+          author: '青墨',
+          isUser: false,
+          time: '16:50',
+          text: '已核对第一卷沈砚秋全部出场对白。原稿第 2 段里「剑修守的从来不是一块碑……」语气偏像旁白说教，冲淡了两人冷峙的张力。'
+        }
+      ],
+      resolvedNote: null
+    },
+    {
+      id: 'del-canon',
+      status: 'needs',
+      kind: 'canon',
+      shortScope: '卷一',
+      scope: '第一卷 1–30章',
+      chapterAnchor: '第一卷 设定池',
+      linkedParaId: null,
+      title: '第一卷三十章伏笔与设定批量入库',
+      timeAgo: '18分钟前',
+      createdAt: '今天 16:36',
+      question: '从第一卷前 30 章捞出 4 条未入库伏笔与物件设定，请勾选确认写入作品记忆（点复选框可在「入库 / 存疑 / 忽略」间切换）：',
+      canonItems: [
+        { id: 'c1', title: '断剑「星瑕」缺口映雪不化', kind: '器物伏笔', chapter: '第 7 / 42 章', desc: '剑刃第三寸微缺处沾雪即融却不留水渍，暗示剑胚掺有北境赤霜铁。', state: 'accept' },
+        { id: 'c2', title: '寒山寺残碑抹去的三字年号', kind: '世界观', chapter: '第 14 章', desc: '青岚宗旧志与山门碑文纪年差了整整十二年，留待卷二宗门夜审揭破。', state: 'accept' },
+        { id: 'c3', title: '沈砚秋左手旧伤逢阴雨微颤', kind: '人物细节', chapter: '第 19 / 27 章', desc: '前两处描写略有出入（19 章为右手，27 章为左手），建议先存疑统一。', state: 'hold' },
+        { id: 'c4', title: '外门驿站掌柜口音带南越腔', kind: '闲笔待定', chapter: '第 22 章', desc: '仅出现一次的环境闲笔，暂不作为主线伏笔占用记忆槽。', state: 'ignore' }
+      ],
+      sessions: [
+        { id: 's-c1', title: '通读第一卷 1–15 章', status: 'done', summary: '扫描 4.6 万字，提取器物线索 5 条、纪年矛盾 1 处。' },
+        { id: 's-c2', title: '通读第一卷 16–30 章', status: 'done', summary: '扫描 5.1 万字，定位沈砚秋旧伤左右手笔误与南越口音闲笔。' },
+        { id: 's-c3', title: '与既有设定库去重比对', status: 'done', summary: '对比现有 6 条记忆，剔除 9 条已收录设定，归拢为 4 条待确认候选项。' }
+      ],
+      timeline: [
+        {
+          id: 'tl-c1',
+          author: '青墨',
+          isUser: false,
+          time: '16:40',
+          text: '三个子会话已把第一卷前 30 章通读去重完毕，顺手抓出第 19 章与第 27 章沈砚秋旧伤「左右手不一致」的小破绽，已标成「存疑暂缓」。'
+        }
+      ],
+      resolvedNote: null
+    },
+    {
+      id: 'del-choice',
+      status: 'needs',
+      kind: 'choice',
+      shortScope: '43章',
+      scope: '第四十三章 · 剧情',
+      chapterAnchor: '第四十二章 尾段',
+      linkedParaId: 'p3',
+      title: '卷二破局走向：沈砚秋雪夜是否亮出断剑',
+      timeAgo: '42分钟前',
+      createdAt: '今天 16:12',
+      question: '紧接第四十二章尾段「暗处松开剑格」，下一章沈砚秋要不要当场亮出半截真剑？',
+      selectedChoice: 'opt-1',
+      options: [
+        {
+          id: 'opt-1',
+          num: 1,
+          title: '只露出半寸剑格，由钟声打断，把真正出剑留给宗门夜审',
+          desc: '守住克制节奏，让顾长风带着疑心独自下山，第四十三章冲突张力更足。',
+          recommended: true
+        },
+        {
+          id: 'opt-2',
+          num: 2,
+          title: '雪夜直接交手三招，借剑气削断灯笼绳，逼出赤霜铁伏笔',
+          desc: '节奏立刻拉快，爽点提前兑现，但需同步补写山门守夜人为何未惊动。',
+          recommended: false
+        },
+        {
+          id: 'opt-3',
+          num: 3,
+          title: '不亮剑，改为把藏剑阁旧钥匙抛进雪堆，让顾长风自己捡',
+          desc: '文戏留白最强，强化师徒隔阂，后续需补一段藏剑阁密室戏。',
+          recommended: false
+        }
+      ],
+      sessions: [
+        { id: 's-p1', title: '复盘卷二前五章节拍', status: 'done', summary: '若第四十二章末直接打斗，会与第四十四章「山门拦截」的动作戏撞峰；半露剑格+钟声收束最稳。' },
+        { id: 's-p2', title: '核对赤霜铁首次显露时机', status: 'done', summary: '赤霜铁特性已在第 7 章铺垫过，延后到夜审公堂爆发更有反转感。' },
+        { id: 's-p3', title: '试写三案过渡首段', status: 'done', summary: '三案均已验证与第四十二章尾段衔接无断层。' }
+      ],
+      timeline: [
+        {
+          id: 'tl-p1',
+          author: '青墨',
+          isUser: false,
+          time: '16:15',
+          text: '已沿着第四十二章尾段「暗处松开剑格」往下推演三条分支，均已对齐卷二前五章的冲突节拍。'
+        }
+      ],
+      resolvedNote: null
+    },
+    {
+      id: 'del-running',
+      status: 'running',
+      kind: 'running',
+      shortScope: '43章',
+      scope: '第四十三章 · 推演',
+      chapterAnchor: '第四十三章 细纲',
+      linkedParaId: null,
+      title: '推演第四十三章宗门夜审节奏与视角',
+      timeAgo: '12分钟前',
+      createdAt: '今天 16:42',
+      question: null,
+      sessions: [
+        { id: 's-r1', title: '拆解长老团各派立场与证词', status: 'running', summary: '正在比对执律长老与藏剑阁主在第一卷的表态，已完成 2/3，预计 1 分钟内回报。' },
+        { id: 's-r2', title: '测算顾长风单视角信息差', status: 'done', summary: '确认采用顾长风限制视角，把沈砚秋暗中递状留到章末反转。' }
+      ],
+      timeline: [
+        {
+          id: 'tl-r1',
+          author: '青墨',
+          isUser: false,
+          time: '16:43',
+          text: '已派出两个子会话分别核对长老团立场与单视角信息差，完成后会在本单整理成拍板细纲交给你。'
+        }
+      ]
+    },
+    {
+      id: 'del-planned',
+      status: 'planned',
+      kind: 'simple',
+      shortScope: '全书',
+      scope: '全书 · 脉络',
+      chapterAnchor: '人物关系图谱',
+      linkedParaId: null,
+      title: '梳理第一卷至第二卷人物关系与时间线',
+      timeAgo: '2小时前',
+      createdAt: '今天 14:30',
+      question: null,
+      sessions: [
+        { id: 's-pl1', title: '等待第一卷伏笔入库完成', status: 'done', summary: '前置依赖「第一卷三十章伏笔与设定批量入库」，待你拍板入库后自动开工。' }
+      ],
+      timeline: [
+        {
+          id: 'tl-pl1',
+          author: '青墨',
+          isUser: false,
+          time: '14:30',
+          text: '已排入计划：等你拍板完第一卷伏笔入库，立即基于最新设定库生成全书时间线与人物关系表。'
+        }
+      ]
+    },
+    {
+      id: 'del-closed-1',
+      status: 'closed',
+      kind: 'simple',
+      shortScope: '41章',
+      scope: '第四十一章 · 考据',
+      chapterAnchor: '第四十一章 碑文',
+      linkedParaId: null,
+      title: '校对第四十一章寒山寺碑文用典与平仄',
+      timeAgo: '昨天',
+      createdAt: '昨天 21:14',
+      question: null,
+      sessions: [
+        { id: 's-cl1', title: '古碑骈文韵脚核验', status: 'done', summary: '修正两处失黏，已落墨至第四十一章并同步记入世界观条目。' }
+      ],
+      timeline: [
+        { id: 'tl-cl1', author: '青墨', isUser: false, time: '昨天 21:20', text: '已完成韵脚修正并经你确认落墨至第四十一章。' }
+      ]
+    },
+    {
+      id: 'del-closed-2',
+      status: 'closed',
+      kind: 'simple',
+      shortScope: '全书',
+      scope: '全书 · 设定',
+      chapterAnchor: '青岚宗设定',
+      linkedParaId: null,
+      title: '统一「青岚宗」外门服饰与令牌称谓',
+      timeAgo: '2天前',
+      createdAt: '12月20日',
+      question: null,
+      sessions: [
+        { id: 's-cl2', title: '全书 40 章称谓检索替换', status: 'done', summary: '将 7 处「青色道袍」统一为「素青短褐」，保留 1 处大典仪服不动。' }
+      ],
+      timeline: [
+        { id: 'tl-cl2', author: '青墨', isUser: false, time: '12月20日', text: '全书 7 处外门服饰称谓已统一完成。' }
+      ]
+    },
+    {
+      id: 'del-closed-3',
+      status: 'closed',
+      kind: 'simple',
+      shortScope: '38章',
+      scope: '第三十八章 · 改稿',
+      chapterAnchor: '第三十八章',
+      linkedParaId: null,
+      title: '压缩第三十八章药炉旁独白节奏',
+      timeAgo: '3天前',
+      createdAt: '12月19日',
+      question: null,
+      sessions: [{ id: 's-cl3', title: '删冗与气口校读', status: 'done', summary: '删去 210 字重复心理独白，已落墨。' }],
+      timeline: [{ id: 'tl-cl3', author: '青墨', isUser: false, time: '12月19日', text: '已确认写入第三十八章。' }],
+      folded: true
+    },
+    {
+      id: 'del-closed-4',
+      status: 'closed',
+      kind: 'simple',
+      shortScope: '卷一',
+      scope: '第一卷 · 目录',
+      chapterAnchor: '第一卷 卷标',
+      linkedParaId: null,
+      title: '拟定第一卷三十章四字章回题名',
+      timeAgo: '4天前',
+      createdAt: '12月18日',
+      question: null,
+      sessions: [{ id: 's-cl4', title: '章回题名意象统筹', status: 'done', summary: '选定「雪夜问剑」等 30 组四字题名。' }],
+      timeline: [{ id: 'tl-cl4', author: '青墨', isUser: false, time: '12月18日', text: '已写入全卷目录。' }],
+      folded: true
+    },
+    {
+      id: 'del-closed-5',
+      status: 'closed',
+      kind: 'simple',
+      shortScope: '人物',
+      scope: '人物卡 · 沈砚秋',
+      chapterAnchor: '人物设定',
+      linkedParaId: null,
+      title: '补全沈砚秋十年前北境守关履历',
+      timeAgo: '5天前',
+      createdAt: '12月17日',
+      question: null,
+      sessions: [{ id: 's-cl5', title: '年表对齐核查', status: 'done', summary: '已入库至人物记忆。' }],
+      timeline: [{ id: 'tl-cl5', author: '青墨', isUser: false, time: '12月17日', text: '人物卡已更新完毕。' }],
+      folded: true
+    }
+  ],
+
+  chats: {
+    main: {
+      title: '主聊 · 书房日常',
+      messages: [
+        {
+          id: 'm1',
+          isUser: true,
+          time: '16:05',
+          text: '今晚稍微有点卡文，雪夜里人呼出的白气怎么写能不落俗套？'
+        },
+        {
+          id: 'm2',
+          isUser: false,
+          time: '16:05',
+          text: '可以不写「白雾袅袅」，改借光影或停顿去写：比如「话音落地前，那口白气先被廊灯照散了」，或者「他停了半拍，呼出来的热气在剑鞘铁箍上凝出一层极薄的霜」。这样气口也跟着慢下来。',
+          noDelegateNote: '日常随口探讨 · 未立交办单'
+        },
+        {
+          id: 'm3',
+          isUser: true,
+          time: '16:35',
+          text: '好，受用了。另外帮我办两件大活：把第一卷前三十章的伏笔全捞一遍核对入库，顺手把第四十二章雪夜对话里沈砚秋的说教感压下去。'
+        },
+        {
+          id: 'm4',
+          isUser: false,
+          time: '16:36',
+          text: '明白，这两件都需要跨章对照与动稿，我已自动立成两条交办单并派出子会话并行跑完，现在都在等你拍板：',
+          spawnedIds: ['del-diff', 'del-canon']
+        }
+      ]
+    },
+    'sub-villain': {
+      title: '副聊 · 卷二反派动机',
+      messages: [
+        { id: 'sv1', isUser: true, time: '昨天 20:10', text: '执律长老当年是不是故意放走了北境信使？' },
+        { id: 'sv2', isUser: false, time: '昨天 20:11', text: '如果他不是纯粹叛宗，而是为了换取宗门十二年喘息期，第四十三章夜审时他的辩词会更有分量。需要我把这条线并进「第四十三章夜审推演」吗？', spawnedIds: ['del-running'] }
+      ]
+    },
+    'sub-temple': {
+      title: '副聊 · 寒山寺地理',
+      messages: [
+        { id: 'st1', isUser: true, time: '12月20日', text: '藏剑阁离山门钟楼步行大概要多久？' },
+        { id: 'st2', isUser: false, time: '12月20日', text: '按第一卷设定，雪夜石阶约走一炷香（十五分钟），足够顾长风从廊尾听见三更钟声时刚好走到石桥。', noDelegateNote: '地理考据闲聊 · 未立交办单' }
+      ]
+    }
+  },
+
+  memories: [
+    { id: 'mem-1', title: '青岚宗外门常服统一为「素青短褐」', scope: '服饰设定', date: '12月20日' },
+    { id: 'mem-2', title: '顾长风携带麻布裹断剑，剑长二尺七寸', scope: '人物器物', date: '12月18日' },
+    { id: 'mem-3', title: '沈砚秋语感约束：短句克制，禁旁白式说教', scope: '写作风格', date: '12月17日' },
+    { id: 'mem-4', title: '山门钟楼三更敲九响，雪夜可闻及藏剑阁', scope: '地理声景', date: '12月16日' },
+    { id: 'mem-5', title: '北境赤霜铁遇热则寒，遇寒反融雪', scope: '世界观', date: '12月15日' },
+    { id: 'mem-6', title: '第一卷与卷二时间跨度为冬至后七日', scope: '时间线', date: '12月14日' }
+  ]
+};
+
+/* ==========================================================================
+   工具函数
+   ========================================================================== */
+function getPendingDelegates() {
+  return state.delegates.filter(d => d.status === 'needs');
+}
+
+function getDelegate(id) {
+  return state.delegates.find(d => d.id === id);
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/* ==========================================================================
+   顶栏与全局视图控制
+   ========================================================================== */
+function toggleTheme() {
+  state.theme = state.theme === 'light' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-nb-appearance', state.theme);
+  const label = document.getElementById('theme-label');
+  const icon = document.getElementById('theme-icon');
+  if (state.theme === 'dark') {
+    label.textContent = '宣纸白';
+    icon.innerHTML = '<circle cx="8" cy="8" r="3.2"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/>';
+  } else {
+    label.textContent = '纸墨夜';
+    icon.innerHTML = '<path d="M13.2 10.1A5.5 5.5 0 0 1 5.9 2.8a5.5 5.5 0 1 0 7.3 7.3Z"/>';
+  }
+}
+
+function toggleBotExpand() {
+  state.botExpanded = !state.botExpanded;
+  if (state.botExpanded && !state.manuscriptVisible) {
+    state.manuscriptVisible = true;
+  }
+  if (state.botExpanded) {
+    state.diffMode = 'split';
+  } else {
+    state.diffMode = 'inline';
+  }
+  syncWorkspaceClasses();
+  renderBotStage();
+}
+
+function toggleManuscriptVisible() {
+  state.manuscriptVisible = !state.manuscriptVisible;
+  if (!state.manuscriptVisible) {
+    state.botExpanded = false;
+  }
+  syncWorkspaceClasses();
+}
+
+function syncWorkspaceClasses() {
+  const ws = document.getElementById('workspace');
+  ws.classList.toggle('is-bot-expanded', state.botExpanded);
+  ws.classList.toggle('is-manuscript-hidden', !state.manuscriptVisible);
+  ws.setAttribute('data-mobile-pane', state.mobilePane);
+
+  const btnExpand = document.getElementById('btn-expand-bot');
+  const lblExpand = document.getElementById('expand-bot-label');
+  btnExpand.classList.toggle('nb-btn--active', state.botExpanded);
+  btnExpand.setAttribute('aria-pressed', String(state.botExpanded));
+  lblExpand.textContent = state.botExpanded ? '收窄同屏' : '扩宽编审';
+
+  const btnPaper = document.getElementById('btn-toggle-paper');
+  const lblPaper = document.getElementById('toggle-paper-label');
+  btnPaper.classList.toggle('nb-btn--active', state.manuscriptVisible);
+  btnPaper.setAttribute('aria-pressed', String(state.manuscriptVisible));
+  lblPaper.textContent = state.manuscriptVisible ? '同屏稿纸' : '展开稿纸';
+}
+
+function setMobilePane(pane) {
+  state.mobilePane = pane;
+  document.getElementById('workspace').setAttribute('data-mobile-pane', pane);
+  const tBot = document.getElementById('mobile-tab-bot');
+  const tPaper = document.getElementById('mobile-tab-paper');
+  tBot.classList.toggle('is-active', pane === 'bot');
+  tBot.setAttribute('aria-selected', String(pane === 'bot'));
+  tPaper.classList.toggle('is-active', pane === 'manuscript');
+  tPaper.setAttribute('aria-selected', String(pane === 'manuscript'));
+}
+
+function toggleVellum() {
+  state.vellumOpen = !state.vellumOpen;
+  if (state.vellumOpen && !state.linkedParaId) {
+    state.linkedParaId = 'p2';
+  }
+  renderManuscript();
+}
+
+/* ==========================================================================
+   Bot 导航与详情跳转
+   ========================================================================== */
+function switchBotTab(tab) {
+  state.activeTab = tab;
+  if (tab !== 'detail') {
+    state.selectedSessionId = null;
+    state.showAllSessions = false;
+  }
+  if (tab === 'overview') {
+    state.linkedParaId = null;
+    state.vellumOpen = false;
+  }
+  renderAll();
+}
+
+function openDelegate(id) {
+  const d = getDelegate(id);
+  if (!d) return;
+  state.activeTab = 'detail';
+  state.activeDelegateId = id;
+  state.selectedSessionId = null;
+  state.showAllSessions = false;
+  state.replyContextDismissed = false;
+  state.voiceActive = false;
+  state.linkedParaId = d.linkedParaId || null;
+  state.vellumOpen = (d.id === 'del-diff' && d.status === 'needs');
+  renderAll();
+  if (d.linkedParaId) {
+    scrollManuscriptToPara(d.linkedParaId);
+  }
+  if (d.status === 'needs') {
+    setTimeout(() => {
+      const sc = document.getElementById('timeline-scroll');
+      const dec = document.querySelector('.timeline-entry--decision');
+      if (sc && dec) {
+        const topPos = Math.max(0, dec.offsetTop - 10);
+        const fitBottom = Math.max(0, dec.offsetTop + dec.offsetHeight - sc.clientHeight + 16);
+        sc.scrollTop = Math.min(topPos, fitBottom);
+      }
+    }, 10);
+  }
+}
+
+function jumpToNextPending() {
+  const pending = getPendingDelegates();
+  if (pending.length === 0) {
+    switchBotTab('overview');
+    return;
+  }
+  if (state.activeTab !== 'detail' || !pending.some(p => p.id === state.activeDelegateId)) {
+    openDelegate(pending[0].id);
+    return;
+  }
+  const idx = pending.findIndex(p => p.id === state.activeDelegateId);
+  const next = pending[(idx + 1) % pending.length];
+  openDelegate(next.id);
+}
+
+function stepPending(delta) {
+  const pending = getPendingDelegates();
+  if (pending.length === 0) return;
+  let idx = pending.findIndex(p => p.id === state.activeDelegateId);
+  if (idx === -1) idx = 0;
+  else idx = (idx + delta + pending.length) % pending.length;
+  openDelegate(pending[idx].id);
+}
+
+function focusNewDelegate() {
+  state.activeTab = 'chat';
+  state.activeChatId = 'main';
+  state.turnIntoDelegateMode = true;
+  renderAll();
+  setTimeout(() => {
+    const el = document.getElementById('dock-input');
+    if (el) el.focus();
+  }, 30);
+}
+
+function scrollManuscriptToPara(paraId) {
+  if (!state.manuscriptVisible) {
+    state.manuscriptVisible = true;
+    syncWorkspaceClasses();
+  }
+  const el = document.getElementById('para-' + paraId);
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+
+function jumpToManuscriptAnchor(paraId) {
+  if (window.innerWidth <= 860) {
+    setMobilePane('manuscript');
+  }
+  state.linkedParaId = paraId || 'p2';
+  if (state.activeDelegateId === 'del-diff') {
+    state.vellumOpen = true;
+  }
+  renderManuscript();
+  scrollManuscriptToPara(state.linkedParaId);
+}
+
+/* ==========================================================================
+   业务动作：批准改稿、勾选入库、剧情拍板、子会话控制、撤回网、自由回复
+   ========================================================================== */
+function approveDiff() {
+  const d = getDelegate('del-diff');
+  if (!d || d.status !== 'needs') return;
+  const p2 = state.manuscript.paragraphs.find(p => p.id === 'p2');
+  const prevText = p2.text;
+  p2.text = REVISED_PARA_2;
+  state.manuscriptInked = true;
+  state.vellumOpen = false;
+  d.status = 'closed';
+  d.timeAgo = '刚刚';
+  d.resolvedNote = '已批准落墨写入《星瑕》第四十二章第 2 段。';
+  d.timeline.push({
+    id: 'tl-d-done-' + Date.now(),
+    author: '你',
+    isUser: true,
+    time: '刚刚',
+    text: '批准落墨：采纳压缩稿，写入第四十二章第 2 段。'
+  });
+
+  showUndo({
+    type: 'diff',
+    delegateId: 'del-diff',
+    message: '已落墨至第四十二章第 2 段',
+    prevData: { text: prevText }
+  });
+  renderAll();
+}
+
+function selectChoice(delegateId, optId) {
+  const d = getDelegate(delegateId);
+  if (!d) return;
+  d.selectedChoice = optId;
+  renderBotStage();
+}
+
+function confirmChoice(delegateId) {
+  const d = getDelegate(delegateId);
+  if (!d || d.status !== 'needs') return;
+  const picked = d.options.find(o => o.id === d.selectedChoice) || d.options[0];
+  d.status = 'closed';
+  d.timeAgo = '刚刚';
+  d.resolvedNote = '已定案：' + picked.title;
+  d.timeline.push({
+    id: 'tl-ch-done-' + Date.now(),
+    author: '你',
+    isUser: true,
+    time: '刚刚',
+    text: '定案第 ' + picked.num + ' 案：' + picked.title
+  });
+  d.timeline.push({
+    id: 'tl-ch-bot-' + Date.now(),
+    author: '青墨',
+    isUser: false,
+    time: '刚刚',
+    text: '收到。已将此走向写入卷二细纲，并同步通知「第四十三章宗门夜审」子会话沿此衔接。'
+  });
+  showUndo({
+    type: 'choice',
+    delegateId,
+    message: '已定案第四十三章走向（第 ' + picked.num + ' 案）',
+    prevData: { selectedChoice: picked.id }
+  });
+  renderAll();
+}
+
+function cycleCanonItem(itemId) {
+  const d = getDelegate('del-canon');
+  if (!d || d.status !== 'needs') return;
+  const item = d.canonItems.find(c => c.id === itemId);
+  if (!item) return;
+  const order = ['accept', 'hold', 'ignore'];
+  item.state = order[(order.indexOf(item.state) + 1) % order.length];
+  renderBotStage();
+}
+
+function approveCanon() {
+  const d = getDelegate('del-canon');
+  if (!d || d.status !== 'needs') return;
+  const accepted = d.canonItems.filter(c => c.state === 'accept');
+  const held = d.canonItems.filter(c => c.state === 'hold');
+  const addedIds = [];
+  accepted.forEach(item => {
+    const newId = 'mem-new-' + item.id;
+    if (!state.memories.some(m => m.id === newId)) {
+      state.memories.unshift({
+        id: newId,
+        title: item.title,
+        scope: item.kind + ' · ' + item.chapter,
+        date: '刚刚入库',
+        isNew: true
+      });
+      addedIds.push(newId);
+    }
+  });
+  d.status = 'closed';
+  d.timeAgo = '刚刚';
+  d.resolvedNote = `已入库 ${accepted.length} 条设定${held.length ? '，' + held.length + ' 条标为存疑暂缓' : ''}。`;
+  d.timeline.push({
+    id: 'tl-c-done-' + Date.now(),
+    author: '你',
+    isUser: true,
+    time: '刚刚',
+    text: `确认入库 ${accepted.length} 条伏笔设定${held.length ? '，暂缓 ' + held.length + ' 条待核对' : ''}。`
+  });
+
+  showUndo({
+    type: 'canon',
+    delegateId: 'del-canon',
+    message: `已写入 ${accepted.length} 条设定至作品记忆`,
+    prevData: { addedIds }
+  });
+  renderAll();
+}
+
+function showUndo(payload) {
+  state.lastUndo = payload;
+  const toast = document.getElementById('undo-toast');
+  const text = document.getElementById('undo-toast-text');
+  text.textContent = payload.message;
+  toast.classList.remove('is-hidden');
+}
+
+function dismissUndo() {
+  const toast = document.getElementById('undo-toast');
+  toast.classList.add('is-hidden');
+}
+
+function triggerUndo() {
+  const u = state.lastUndo;
+  if (!u) return;
+  const d = getDelegate(u.delegateId);
+  if (u.type === 'diff') {
+    const p2 = state.manuscript.paragraphs.find(p => p.id === 'p2');
+    p2.text = u.prevData.text;
+    state.manuscriptInked = false;
+    state.vellumOpen = true;
+  } else if (u.type === 'canon') {
+    state.memories = state.memories.filter(m => !u.prevData.addedIds.includes(m.id));
+  }
+  if (d) {
+    d.status = 'needs';
+    d.resolvedNote = null;
+    d.timeAgo = '刚刚退回';
+    d.timeline.push({
+      id: 'tl-undo-' + Date.now(),
+      author: '青墨',
+      isUser: false,
+      time: '刚刚',
+      text: '已原样撤回上次写入，该交办已回到「需要你」，可重新调整或直接提修改意见。'
+    });
+  }
+  state.lastUndo = null;
+  dismissUndo();
+  renderAll();
+}
+
+function toggleSessionChip(sessionId) {
+  state.selectedSessionId = state.selectedSessionId === sessionId ? null : sessionId;
+  renderBotStage();
+}
+
+function stopRunningSession(delegateId, sessionId, ev) {
+  ev.stopPropagation();
+  const d = getDelegate(delegateId);
+  if (!d) return;
+  const s = d.sessions.find(x => x.id === sessionId);
+  if (!s) return;
+  s.status = 'done';
+  s.title = s.title + '（已手动暂停）';
+  s.summary = '已按你的指令暂停该子会话，保留前 2/3 进度，随时可续跑。';
+  d.timeline.push({
+    id: 'tl-stop-' + Date.now(),
+    author: '青墨',
+    isUser: false,
+    time: '刚刚',
+    text: '已暂停正在运行的子会话，当前整理进度已安全保存。'
+  });
+  renderBotStage();
+}
+
+function toggleDiffMode(mode) {
+  state.diffMode = mode;
+  renderBotStage();
+}
+
+function toggleVoice() {
+  state.voiceActive = !state.voiceActive;
+  if (state.voiceActive) {
+    state.draftInput = '保留「惊落半寸积雪」，把后半句改成更冷淡的半句留白。';
+  }
+  renderBotStage();
+  if (state.voiceActive) {
+    const el = document.getElementById('dock-input');
+    if (el) el.value = state.draftInput;
+  }
+}
+
+function toggleTurnIntoDelegate() {
+  state.turnIntoDelegateMode = !state.turnIntoDelegateMode;
+  renderBotStage();
+}
+
+function submitDock() {
+  const input = document.getElementById('dock-input');
+  const val = (input ? input.value : state.draftInput).trim();
+  if (!val) return;
+  state.draftInput = '';
+  state.voiceActive = false;
+
+  if (state.turnIntoDelegateMode) {
+    const newId = 'del-new-' + Date.now();
+    state.delegates.unshift({
+      id: newId,
+      status: 'running',
+      kind: 'running',
+      scope: '新立交办',
+      chapterAnchor: '第四十二章',
+      linkedParaId: 'p2',
+      title: val.length > 26 ? val.slice(0, 26) + '…' : val,
+      timeAgo: '刚刚',
+      createdAt: '刚刚',
+      question: null,
+      sessions: [
+        { id: 's-new-' + Date.now(), title: '拆解写作要求并检索前文', status: 'running', summary: '已立单启动子会话，正在结合《星瑕》既有设定与第四十二章上下文处理你的交代。' }
+      ],
+      timeline: [
+        { id: 'tl-u-' + Date.now(), author: '你', isUser: true, time: '刚刚', text: val },
+        { id: 'tl-b-' + Date.now(), author: '青墨', isUser: false, time: '刚刚', text: '已为你立成独立交办并派出子会话处理，出稿后会在本单亮起橙点请你拍板。' }
+      ]
+    });
+    state.turnIntoDelegateMode = false;
+    openDelegate(newId);
+    return;
+  }
+
+  if (state.activeTab === 'detail' && state.activeDelegateId) {
+    const d = getDelegate(state.activeDelegateId);
+    if (d) {
+      d.timeline.push({
+        id: 'tl-u-' + Date.now(),
+        author: '你',
+        isUser: true,
+        time: '刚刚',
+        text: val
+      });
+      d.sessions.unshift({
+        id: 's-rev-' + Date.now(),
+        title: '按你的新意见返修重拟',
+        status: 'running',
+        summary: '已收到你的返修意见：「' + val + '」，正在基于原稿重新打磨。'
+      });
+      d.timeline.push({
+        id: 'tl-b-' + Date.now(),
+        author: '青墨',
+        isUser: false,
+        time: '刚刚',
+        text: '收到你的意见，已新派一个子会话按此方向返修，不用重填表单，改好后会直接在下方更新拍板稿。'
+      });
+      renderAll();
+      scrollTimelineBottom();
+    }
+  } else if (state.activeTab === 'chat') {
+    const chat = state.chats[state.activeChatId];
+    chat.messages.push({ id: 'mu-' + Date.now(), isUser: true, time: '刚刚', text: val });
+    const isBigTask = /全部|批量|改稿|重写|入库|梳理|三十章|推演/.test(val);
+    if (isBigTask) {
+      const newId = 'del-auto-' + Date.now();
+      state.delegates.unshift({
+        id: newId,
+        status: 'running',
+        kind: 'running',
+        scope: '自动立单',
+        chapterAnchor: '《星瑕》',
+        linkedParaId: null,
+        title: val.length > 24 ? val.slice(0, 24) + '…' : val,
+        timeAgo: '刚刚',
+        createdAt: '刚刚',
+        question: null,
+        sessions: [{ id: 's-auto-' + Date.now(), title: '自动拆解多步任务', status: 'running', summary: '由聊天里的明确大活自动立单并挂接子会话。' }],
+        timeline: [{ id: 'tl-a-' + Date.now(), author: '青墨', isUser: false, time: '刚刚', text: '已自动立单并开始处理，完工后会在总览提醒你拍板。' }]
+      });
+      chat.messages.push({
+        id: 'mb-' + Date.now(),
+        isUser: false,
+        time: '刚刚',
+        text: '这是需要跨章处理的多步活，我已自动立成一条交办并挂接子会话，你可以随时点进去看进度：',
+        spawnedIds: [newId]
+      });
+    } else {
+      chat.messages.push({
+        id: 'mb-' + Date.now(),
+        isUser: false,
+        time: '刚刚',
+        text: '这一处可以直接按冷笔收住——只写动作与声响，不解释人物心境，读起来会更贴近《星瑕》的雪夜气口。',
+        noDelegateNote: '日常随口探讨 · 未立交办单'
+      });
+    }
+    renderAll();
+  }
+}
+
+function scrollTimelineBottom() {
+  setTimeout(() => {
+    const el = document.getElementById('timeline-scroll');
+    if (el) el.scrollTop = el.scrollHeight;
+  }, 40);
+}
+
+/* ==========================================================================
+   渲染：左侧《星瑕》宣纸稿纸 + W-5 硫酸纸改稿对照
+   ========================================================================== */
+function renderManuscript() {
+  const sw = document.getElementById('vellum-switch');
+  sw.setAttribute('aria-checked', String(state.vellumOpen));
+
+  const syncLabel = document.getElementById('paper-sync-status');
+  const diffDel = getDelegate('del-diff');
+  if (state.manuscriptInked) {
+    syncLabel.textContent = '第 2 段已落墨更新';
+  } else if (state.linkedParaId === 'p2') {
+    syncLabel.textContent = '联动 · 第 2 段待改稿';
+  } else if (state.linkedParaId === 'p3') {
+    syncLabel.textContent = '联动 · 尾段待定走向';
+  } else {
+    syncLabel.textContent = '与青墨同屏协同';
+  }
+
+  const wordCount = state.manuscriptInked ? '3,386 字' : '3,420 字';
+  document.getElementById('word-count-label').textContent = wordCount;
+
+  const container = document.getElementById('manuscript-content');
+  const parasHtml = state.manuscript.paragraphs.map(p => {
+    const isLinked = state.linkedParaId === p.id;
+    const isInked = p.id === 'p2' && state.manuscriptInked;
+    const showVellum = p.id === 'p2' && state.vellumOpen && diffDel.status === 'needs';
+
+    let anchorBar = '';
+    if (isInked) {
+      anchorBar = `
+        <div class="para-anchor-bar">
+          <span class="para-anchor-left"><span class="para-anchor-dot"></span>已按青墨改稿落墨</span>
+          <button type="button" class="nb-btn" style="height:24px;font-size:12px" onclick="openDelegate('del-diff')">查看记录</button>
+        </div>`;
+    } else if (isLinked && p.id === 'p2' && diffDel.status === 'needs') {
+      anchorBar = `
+        <div class="para-anchor-bar">
+          <span class="para-anchor-left"><span class="para-anchor-dot"></span>青墨待拍板 · 雪夜对话改稿对照</span>
+          <button type="button" class="nb-btn" style="height:24px;font-size:12px" onclick="toggleVellum()">${state.vellumOpen ? '收起硫酸纸' : '叠出硫酸纸'}</button>
+        </div>`;
+    } else if (isLinked && p.id === 'p3') {
+      anchorBar = `
+        <div class="para-anchor-bar">
+          <span class="para-anchor-left"><span class="para-anchor-dot"></span>卷二破局分岔锚点 · 待拍板下一章走向</span>
+        </div>`;
+    }
+
+    let vellumHtml = '';
+    if (showVellum) {
+      const segs = diffDel.diffSegments.map(s => {
+        if (s.type === 'del') return `<span class="diff-del">${escapeHtml(s.text)}</span>`;
+        if (s.type === 'add') return `<span class="diff-add">${escapeHtml(s.text)}</span>`;
+        return escapeHtml(s.text);
+      }).join('');
+      vellumHtml = `
+        <div class="vellum-sheet" id="vellum-overlay">
+          <div class="vellum-head">
+            <span class="vellum-badge">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.5 6h5M5.5 9.5h3.5"/></svg>
+              硫酸纸改稿对照
+            </span>
+            <span class="tabular" style="color:var(--text-muted)">删 49 字 · 增 31 字</span>
+          </div>
+          <p class="vellum-prose">${segs}</p>
+          <div class="vellum-foot">
+            <span class="vellum-note">按语：收去旁白式训诫，借磕雪留出师徒冷峙气口。</span>
+            <button type="button" class="nb-btn nb-btn--primary" style="height:28px;padding:0 12px;font-size:12.5px" onclick="approveDiff()">批准落墨</button>
+          </div>
+        </div>`;
+    }
+
+    return `
+      <div class="para-block ${isLinked ? 'is-linked' : ''} ${isInked ? 'is-inked' : ''}" id="para-${p.id}">
+        ${anchorBar}
+        <p>${escapeHtml(p.text)}</p>
+        ${vellumHtml}
+      </div>`;
+  }).join('');
+
+  container.innerHTML = `
+    <div class="chapter-heading-wrap">
+      <div class="chapter-vol">${escapeHtml(state.manuscript.volume)}</div>
+      <h1 class="chapter-title">${escapeHtml(state.manuscript.chapter)}</h1>
+      <p class="chapter-epigraph">${escapeHtml(state.manuscript.epigraph)}</p>
+    </div>
+    ${parasHtml}
+  `;
+}
+
+/* ==========================================================================
+   渲染：右侧 Bot 顶栏徽标与主体阶段
+   ========================================================================== */
+function renderBotHeaderBadges() {
+  const pendingCount = getPendingDelegates().length;
+  const badge = document.getElementById('tab-needs-badge');
+  badge.textContent = String(pendingCount);
+  badge.style.display = pendingCount > 0 ? 'inline-flex' : 'none';
+
+  document.getElementById('tab-memory-badge').textContent = String(state.memories.length);
+
+  ['overview', 'chat', 'memory'].forEach(t => {
+    const el = document.getElementById('tab-' + t);
+    const active = state.activeTab === t || (t === 'overview' && state.activeTab === 'detail');
+    el.classList.toggle('is-active', active);
+    el.setAttribute('aria-selected', String(active));
+  });
+}
+
+function renderStatusIcon(status) {
+  if (status === 'needs') {
+    return '<span class="status-dot-needs" aria-label="需要你"></span>';
+  }
+  if (status === 'running') {
+    return '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-label="进行中"><circle cx="8" cy="8" r="6" stroke="var(--status-warning)" stroke-width="1.6" stroke-opacity="0.3"/><path d="M8 2a6 6 0 0 1 6 6" stroke="var(--status-warning)" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="8" r="2" fill="var(--status-warning)"/></svg>';
+  }
+  if (status === 'planned') {
+    return '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-label="已计划"><circle cx="8" cy="8" r="5.6" stroke="var(--text-muted)" stroke-width="1.5" stroke-dasharray="2.4 2.4"/></svg>';
+  }
+  return '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-label="已关闭"><circle cx="8" cy="8" r="6" stroke="var(--status-success)" stroke-width="1.5"/><path d="M5.4 8.2l1.8 1.8 3.5-3.8" stroke="var(--status-success)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+}
+
+function renderOverview() {
+  const groups = [
+    { key: 'needs', label: '需要你', items: state.delegates.filter(d => d.status === 'needs') },
+    { key: 'running', label: '进行中', items: state.delegates.filter(d => d.status === 'running') },
+    { key: 'planned', label: '已计划', items: state.delegates.filter(d => d.status === 'planned') },
+    { key: 'closed', label: '已关闭', items: state.delegates.filter(d => d.status === 'closed') }
+  ];
+
+  const pendingCount = groups[0].items.length;
+  const runningCount = groups[1].items.length;
+
+  const groupsHtml = groups.map(g => {
+    if (g.items.length === 0) return '';
+    let visibleItems = g.items;
+    let hiddenCount = 0;
+    if (g.key === 'closed' && !state.showAllClosed) {
+      visibleItems = g.items.filter(d => !d.folded);
+      hiddenCount = g.items.length - visibleItems.length;
+    }
+
+    const rowsHtml = visibleItems.map(d => `
+      <button type="button" class="delegate-row ${d.status === 'closed' ? 'is-closed' : ''}" onclick="openDelegate('${d.id}')">
+        <span class="delegate-row-icon">${renderStatusIcon(d.status)}</span>
+        <span class="delegate-row-main">
+          <span class="delegate-row-scope tabular">${escapeHtml(d.shortScope || d.scope)}</span>
+          <span class="delegate-row-title">${escapeHtml(d.title)}</span>
+        </span>
+        <span class="delegate-row-right tabular">
+          <span>${escapeHtml(d.timeAgo)}</span>
+        </span>
+      </button>
+    `).join('');
+
+    const foldBtn = g.key === 'closed' && (hiddenCount > 0 || state.showAllClosed)
+      ? `<button type="button" class="fold-toggle-btn" onclick="state.showAllClosed = !state.showAllClosed; renderBotStage();">${state.showAllClosed ? '收起较早记录' : `再显示 ${hiddenCount} 项`}</button>`
+      : '';
+
+    return `
+      <section class="status-group" aria-label="${g.label}">
+        <div class="status-group-header">
+          <span>${g.label}</span>
+          <span class="status-group-count tabular">${g.items.length}</span>
+        </div>
+        <div class="delegate-list">${rowsHtml}</div>
+        ${foldBtn}
+      </section>`;
+  }).join('');
+
+  return `
+    <div class="overview-scroll nb-scroll">
+      <div class="bot-identity">
+        <div class="bot-id-left">
+          <div class="bot-avatar" aria-hidden="true">青<span class="bot-avatar-status"></span></div>
+          <div class="bot-id-meta">
+            <div class="bot-name">青墨 · 首席编审</div>
+            <div class="bot-subline tabular">
+              <span>《星瑕》专属 Bot</span>
+              <span>·</span>
+              ${pendingCount > 0 ? `<span class="bot-subline-needs">${pendingCount} 项需要你</span>` : `<span>全部已拍板</span>`}
+              ${runningCount > 0 ? `<span>· ${runningCount} 项进行中</span>` : ''}
+            </div>
+          </div>
+        </div>
+        <button type="button" class="nb-btn nb-btn--surface" onclick="switchBotTab('chat')">去聊天</button>
+      </div>
+      ${groupsHtml}
+      <button type="button" class="overview-footer-row" onclick="switchBotTab('memory')">
+        <span>作品记忆与定稿设定（${state.memories.length} 条）</span>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
+      </button>
+    </div>
+  `;
+}
+
+function renderDecisionBlock(d) {
+  if (!d.question) return '';
+
+  if (d.status === 'closed') {
+    return `
+      <div class="timeline-entry timeline-entry--resolved">
+        <div class="entry-head">
+          <span class="entry-author">
+            <span class="entry-avatar-mini">青</span>
+            <span>青墨</span>
+            <span class="status-pill status-pill--closed">已落定</span>
+          </span>
+          <span class="entry-time tabular">${escapeHtml(d.timeAgo)}</span>
+        </div>
+        <p class="entry-text">${escapeHtml(d.resolvedNote || '已完成确认并归档。')}</p>
+        ${state.lastUndo && state.lastUndo.delegateId === d.id ? `
+          <div class="decision-actions">
+            <span class="decision-hint">如改变主意，可一键退回原样</span>
+            <button type="button" class="nb-btn nb-btn--secondary" style="height:30px" onclick="triggerUndo()">撤回并重审</button>
+          </div>` : ''}
+      </div>`;
+  }
+
+  let bodyHtml = '';
+  let actionsHtml = '';
+
+  if (d.kind === 'diff') {
+    const inlineSegs = d.diffSegments.map(s => {
+      if (s.type === 'del') return `<span class="diff-del">${escapeHtml(s.text)}</span>`;
+      if (s.type === 'add') return `<span class="diff-add">${escapeHtml(s.text)}</span>`;
+      return escapeHtml(s.text);
+    }).join('');
+
+    const diffViewHtml = state.diffMode === 'split'
+      ? `<div class="diff-split">
+           <div class="diff-pane">
+             <div class="diff-pane-label">原稿（108 字）</div>
+             <div>${escapeHtml(ORIGINAL_PARA_2)}</div>
+           </div>
+           <div class="diff-pane">
+             <div class="diff-pane-label" style="color:var(--diff-add-text)">建议改稿（74 字）</div>
+             <div>${escapeHtml(REVISED_PARA_2)}</div>
+           </div>
+         </div>`
+      : `<div class="diff-body">${inlineSegs}</div>`;
+
+    bodyHtml = `
+      <div class="diff-card">
+        <div class="diff-toolbar">
+          <div class="diff-stats tabular">
+            <span class="diff-stat-del">- ${d.diffStats.del} 字</span>
+            <span class="diff-stat-add">+ ${d.diffStats.add} 字</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:4px">
+            <button type="button" class="nb-btn ${state.diffMode === 'inline' ? 'nb-btn--active' : ''}" style="height:24px;padding:0 8px;font-size:11.5px" onclick="toggleDiffMode('inline')">行内对照</button>
+            <button type="button" class="nb-btn ${state.diffMode === 'split' ? 'nb-btn--active' : ''}" style="height:24px;padding:0 8px;font-size:11.5px" onclick="toggleDiffMode('split')">双栏对照</button>
+          </div>
+        </div>
+        ${diffViewHtml}
+      </div>`;
+
+    actionsHtml = `
+      <div class="decision-actions">
+        <button type="button" class="nb-btn" style="font-size:12.5px" onclick="jumpToManuscriptAnchor('p2')">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.5 6h5M5.5 9.5h3.5"/></svg>
+          <span>${state.vellumOpen ? '稿纸硫酸纸已展开' : '在稿纸叠出硫酸纸'}</span>
+        </button>
+        <div class="decision-btn-group">
+          <button type="button" class="nb-btn nb-btn--primary" onclick="approveDiff()">批准落墨至第四十二章</button>
+        </div>
+      </div>`;
+  } else if (d.kind === 'canon') {
+    const acceptCount = d.canonItems.filter(c => c.state === 'accept').length;
+    const holdCount = d.canonItems.filter(c => c.state === 'hold').length;
+    const rows = d.canonItems.map(c => {
+      const checkSvg = c.state === 'accept'
+        ? '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2L5 8.7L9.5 3.5"/></svg>'
+        : c.state === 'hold'
+          ? '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 6h6"/></svg>'
+          : '';
+      const chipText = c.state === 'accept' ? '入库' : c.state === 'hold' ? '存疑暂缓' : '忽略';
+      return `
+        <div class="canon-item ${c.state === 'ignore' ? 'is-ignored' : ''}">
+          <button type="button" class="nb-check-btn" role="checkbox" aria-checked="${c.state === 'accept' ? 'true' : c.state === 'hold' ? 'mixed' : 'false'}" aria-label="${escapeHtml(c.title)}" onclick="cycleCanonItem('${c.id}')">
+            <span class="nb-check-box" data-state="${c.state}">${checkSvg}</span>
+          </button>
+          <div class="canon-main" onclick="cycleCanonItem('${c.id}')" style="cursor:pointer">
+            <div class="canon-title-row">
+              <span class="canon-title">${escapeHtml(c.title)}</span>
+              <span class="canon-kind">${escapeHtml(c.kind)} · ${escapeHtml(c.chapter)}</span>
+            </div>
+            <div class="canon-desc">${escapeHtml(c.desc)}</div>
+          </div>
+          <button type="button" class="canon-state-chip canon-state-chip--${c.state}" onclick="cycleCanonItem('${c.id}')">${chipText}</button>
+        </div>`;
+    }).join('');
+
+    bodyHtml = `<div class="canon-list">${rows}</div>`;
+    actionsHtml = `
+      <div class="decision-actions">
+        <span class="decision-hint tabular">将入库 ${acceptCount} 条${holdCount ? ' · 暂缓 ' + holdCount + ' 条' : ''}</span>
+        <div class="decision-btn-group">
+          <button type="button" class="nb-btn nb-btn--primary" onclick="approveCanon()">写入所选设定（${acceptCount}）</button>
+        </div>
+      </div>`;
+  } else if (d.kind === 'choice') {
+    const opts = d.options.map(o => {
+      const selected = d.selectedChoice === o.id;
+      return `
+        <button type="button" class="choice-option ${selected ? 'is-selected' : ''}" role="radio" aria-checked="${selected}" onclick="selectChoice('${d.id}', '${o.id}')">
+          <span class="nb-radio"><span class="nb-radio-dot"></span></span>
+          <span class="choice-num tabular">${o.num}</span>
+          <span class="choice-content">
+            <div class="choice-title">${escapeHtml(o.title)}</div>
+            <div class="choice-desc">${escapeHtml(o.desc)}</div>
+          </span>
+          ${o.recommended ? '<span class="choice-rec">★ 推荐</span>' : '<span></span>'}
+        </button>`;
+    }).join('');
+    bodyHtml = `<div class="choice-list" role="radiogroup" aria-label="剧情走向选择">${opts}</div>`;
+    actionsHtml = `
+      <div class="decision-actions">
+        <span class="decision-hint">也可直接在下方输入框提新想法让青墨重推</span>
+        <div class="decision-btn-group">
+          <button type="button" class="nb-btn nb-btn--primary" onclick="confirmChoice('${d.id}')">按此案推进下一章</button>
+        </div>
+      </div>`;
+  }
+
+  return `
+    <div class="timeline-entry timeline-entry--decision">
+      <div class="entry-head">
+        <span class="entry-author">
+          <span class="entry-avatar-mini">青</span>
+          <span>青墨</span>
+          <span class="status-pill status-pill--needs">● 需要你</span>
+        </span>
+        <span class="entry-time tabular">${escapeHtml(d.timeAgo)}</span>
+      </div>
+      <div class="decision-question">${escapeHtml(d.question)}</div>
+      ${bodyHtml}
+      ${actionsHtml}
+    </div>`;
+}
+
+function renderReplyDock(contextLabel) {
+  const pending = getPendingDelegates();
+  const curIdx = pending.findIndex(p => p.id === state.activeDelegateId);
+  const showStepper = pending.length > 0 && state.activeTab === 'detail';
+  const stepNum = curIdx >= 0 ? curIdx + 1 : 1;
+
+  const showContext = contextLabel && !state.replyContextDismissed && !state.turnIntoDelegateMode;
+
+  return `
+    <div class="reply-dock-wrap">
+      <div class="reply-dock">
+        ${showContext ? `
+          <div class="reply-context-bar">
+            <span class="reply-context-text">
+              <span class="status-dot-needs" style="width:7px;height:7px;box-shadow:none;flex-shrink:0"></span>
+              <span>回复：${escapeHtml(contextLabel)}</span>
+            </span>
+            <button type="button" class="nb-icon-btn" style="width:20px;height:20px" aria-label="取消关联问题" onclick="state.replyContextDismissed = true; renderBotStage();">
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+            </button>
+          </div>` : ''}
+        ${state.turnIntoDelegateMode ? `
+          <div class="reply-context-bar" style="color:var(--accent-text)">
+            <span class="reply-context-text">
+              <span>✦ 发送后将顺手立为新交办并派出子会话</span>
+            </span>
+            <button type="button" class="nb-icon-btn" style="width:20px;height:20px" aria-label="取消转交办" onclick="toggleTurnIntoDelegate()">
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+            </button>
+          </div>` : ''}
+        <textarea
+          id="dock-input"
+          class="reply-textarea"
+          rows="2"
+          placeholder="${state.turnIntoDelegateMode ? '交代这件多步写作活的目标与章节范围…' : (state.activeTab === 'chat' ? '和青墨随口聊聊（日常闲聊不建单，明确大活自动立单）…' : '直接提意见让青墨重拟，或按上方按钮拍板…')}"
+          oninput="state.draftInput = this.value"
+          onkeydown="if((event.metaKey || event.ctrlKey || !event.shiftKey) && event.key === 'Enter' && !event.isComposing){ event.preventDefault(); submitDock(); }"
+        >${escapeHtml(state.draftInput)}</textarea>
+        ${state.voiceActive ? `
+          <div class="voice-bar">
+            <span style="display:inline-flex;align-items:center;gap:8px">
+              <span class="voice-waves" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
+              <span>语音速批已转写，点右侧发送即可</span>
+            </span>
+            <button type="button" class="nb-btn" style="height:24px;font-size:12px" onclick="toggleVoice()">取消</button>
+          </div>` : ''}
+        <div class="reply-footer">
+          <div class="reply-tools-left">
+            <button type="button" class="dock-pill-btn ${state.turnIntoDelegateMode ? 'is-active' : ''}" onclick="toggleTurnIntoDelegate()" title="把这条输入顺手转成一条新交办">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h10M3 8h6.5M3 11.5h4.5M11.5 9.5v4M9.5 11.5h4"/></svg>
+              <span class="dock-pill-label-hide-sm">顺手转交办</span>
+            </button>
+            <button type="button" class="dock-pill-btn ${state.voiceActive ? 'is-active' : ''}" onclick="toggleVoice()" title="语音速批">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.2" width="4" height="7.2" rx="2"/><path d="M3.8 7.5a4.2 4.2 0 0 0 8.4 0M8 11.7v2.3"/></svg>
+              <span class="dock-pill-label-hide-sm">语音速批</span>
+            </button>
+          </div>
+          <div class="reply-tools-right">
+            ${showStepper ? `
+              <div class="stepper-box tabular" aria-label="切换待拍板交办">
+                <span class="stepper-count">${stepNum} / ${pending.length}</span>
+                <button type="button" class="nb-icon-btn" style="width:24px;height:24px" aria-label="上一条待拍板" onclick="stepPending(-1)">
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10l4-4 4 4"/></svg>
+                </button>
+                <button type="button" class="nb-icon-btn" style="width:24px;height:24px" aria-label="下一条待拍板" onclick="stepPending(1)">
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+                </button>
+              </div>` : ''}
+            <button type="button" class="send-btn" aria-label="发送" onclick="submitDock()">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12.5V3.5M4.2 7.2L8 3.5l3.8 3.7"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderDetail() {
+  const d = getDelegate(state.activeDelegateId);
+  if (!d) return renderOverview();
+
+  const statusText = d.status === 'needs' ? '需要你' : d.status === 'running' ? '进行中' : d.status === 'planned' ? '已计划' : '已关闭';
+  const statusClass = d.status === 'needs' ? 'needs' : d.status === 'running' ? 'running' : d.status === 'planned' ? 'planned' : 'closed';
+
+  const maxChips = state.showAllSessions ? d.sessions.length : 2;
+  const visibleSessions = d.sessions.slice(0, maxChips);
+  const moreCount = d.sessions.length - visibleSessions.length;
+
+  const chipsHtml = visibleSessions.map(s => {
+    const isSel = state.selectedSessionId === s.id;
+    const leadIcon = s.status === 'running'
+      ? '<span class="pulse-ring" aria-hidden="true"></span>'
+      : '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="var(--status-success)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.2l3 3 6-6.4"/></svg>';
+    const stopBtn = s.status === 'running'
+      ? `<span role="button" tabindex="0" class="chip-stop-btn" title="暂停该子会话" aria-label="暂停子会话" onclick="stopRunningSession('${d.id}','${s.id}',event)">
+           <svg width="9" height="9" viewBox="0 0 10 10" fill="currentColor"><rect x="1.5" y="1.5" width="7" height="7" rx="1.5"/></svg>
+         </span>`
+      : '';
+    return `
+      <button type="button" class="session-chip ${isSel ? 'is-selected' : ''}" onclick="toggleSessionChip('${s.id}')">
+        ${leadIcon}
+        <span class="session-chip-label">${escapeHtml(s.title)}</span>
+        ${stopBtn}
+      </button>`;
+  }).join('');
+
+  const moreBtn = moreCount > 0
+    ? `<button type="button" class="session-chip-more tabular" onclick="state.showAllSessions = true; renderBotStage();">+${moreCount}</button>`
+    : '';
+
+  const activeSession = d.sessions.find(s => s.id === state.selectedSessionId);
+  const drawerHtml = activeSession ? `
+    <div class="session-drawer">
+      <div class="session-drawer-head">
+        <span>子会话脉络 · ${escapeHtml(activeSession.title)}</span>
+        <button type="button" class="nb-icon-btn" style="width:20px;height:20px" aria-label="收起子会话摘要" onclick="toggleSessionChip('${activeSession.id}')">
+          <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+        </button>
+      </div>
+      <p class="session-drawer-body">${escapeHtml(activeSession.summary)}</p>
+    </div>` : '';
+
+  const timelineHtml = d.timeline.map(t => `
+    <div class="timeline-entry ${t.isUser ? 'timeline-entry--user' : ''}">
+      <div class="entry-head">
+        <span class="entry-author">
+          <span class="entry-avatar-mini ${t.isUser ? 'entry-avatar-mini--user' : ''}">${t.isUser ? '我' : '青'}</span>
+          <span>${escapeHtml(t.author)}</span>
+        </span>
+        <span class="entry-time tabular">${escapeHtml(t.time)}</span>
+      </div>
+      <p class="entry-text">${escapeHtml(t.text)}</p>
+    </div>
+  `).join('');
+
+  return `
+    <div class="detail-view">
+      <div class="detail-header">
+        <div class="detail-nav-row">
+          <button type="button" class="back-btn" onclick="switchBotTab('overview')">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3.5L5 8l4.5 4.5"/></svg>
+            <span>总览</span>
+          </button>
+          ${d.linkedParaId ? `
+            <button type="button" class="anchor-jump-btn" onclick="jumpToManuscriptAnchor('${d.linkedParaId}')">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 4h10M3 8h7M3 12h5"/></svg>
+              <span>定位 · ${escapeHtml(d.chapterAnchor)}</span>
+            </button>` : ''}
+        </div>
+        <h2 class="detail-title">${escapeHtml(d.title)}</h2>
+        <div class="detail-meta-row">
+          <span class="status-pill status-pill--${statusClass}">${statusText}</span>
+          <span>${escapeHtml(d.scope)}</span>
+          <span>·</span>
+          <span class="tabular">建于 ${escapeHtml(d.createdAt)}</span>
+        </div>
+        <div class="session-chips-bar" aria-label="关联子会话">
+          ${chipsHtml}
+          ${moreBtn}
+        </div>
+        ${drawerHtml}
+      </div>
+      <div class="open-divider" style="margin: 0 16px;"></div>
+
+      <div class="timeline-scroll nb-scroll" id="timeline-scroll">
+        ${timelineHtml}
+        ${renderDecisionBlock(d)}
+      </div>
+
+      ${renderReplyDock(d.status === 'needs' ? d.title : null)}
+    </div>
+  `;
+}
+
+function renderChat() {
+  const chatKeys = Object.keys(state.chats);
+  const subBar = chatKeys.map(k => `
+    <button type="button" class="subchat-pill ${state.activeChatId === k ? 'is-active' : ''}" onclick="state.activeChatId = '${k}'; renderBotStage();">
+      <span>${escapeHtml(state.chats[k].title)}</span>
+    </button>
+  `).join('');
+
+  const cur = state.chats[state.activeChatId];
+  const msgsHtml = cur.messages.map(m => {
+    const spawned = (m.spawnedIds || []).map(id => {
+      const d = getDelegate(id);
+      if (!d) return '';
+      const pillText = d.status === 'needs' ? '需要你' : d.status === 'running' ? '进行中' : '已关闭';
+      const pillClass = d.status === 'needs' ? 'needs' : d.status === 'running' ? 'running' : 'closed';
+      return `
+        <button type="button" class="spawned-link-row" onclick="openDelegate('${d.id}')">
+          <span style="display:flex;align-items:center;gap:7px;min-width:0">
+            ${renderStatusIcon(d.status)}
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(d.title)}</span>
+          </span>
+          <span class="status-pill status-pill--${pillClass}" style="padding:1px 7px;font-size:11px;flex-shrink:0">${pillText}</span>
+        </button>`;
+    }).join('');
+
+    return `
+      <div class="msg-group">
+        <div class="msg-bubble ${m.isUser ? 'msg-bubble--user' : 'msg-bubble--bot'}">
+          <div>${escapeHtml(m.text)}</div>
+          ${m.noDelegateNote ? `<div class="msg-footnote">${escapeHtml(m.noDelegateNote)}</div>` : ''}
+          ${spawned ? `<div class="spawned-links">${spawned}</div>` : ''}
+        </div>
+      </div>`;
+  }).join('');
+
+  return `
+    <div class="detail-view">
+      <div class="chat-sub-bar" aria-label="主聊与副聊切换">${subBar}</div>
+      <div class="open-divider" style="margin: 0 16px;"></div>
+      <div class="chat-scroll nb-scroll">${msgsHtml}</div>
+      ${renderReplyDock(null)}
+    </div>
+  `;
+}
+
+function renderMemory() {
+  const rows = state.memories.map(m => `
+    <div class="memory-row">
+      <div style="min-width:0">
+        <div class="memory-row-title">${escapeHtml(m.title)}</div>
+        <div class="memory-row-sub">${escapeHtml(m.scope)}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+        ${m.isNew ? '<span class="memory-new-tag">新入库</span>' : ''}
+        <span class="entry-time tabular">${escapeHtml(m.date)}</span>
+      </div>
+    </div>
+  `).join('');
+
+  return `
+    <div class="memory-scroll nb-scroll">
+      <div>
+        <div class="memory-section-title">青墨共享记忆 · 《星瑕》已确认设定（${state.memories.length}）</div>
+        <div class="memory-card">${rows}</div>
+      </div>
+      <div>
+        <div class="memory-section-title">写作协同契约</div>
+        <div class="memory-card">
+          <div class="memory-row">
+            <div>
+              <div class="memory-row-title">日常闲聊零建单，明确大活自动立单</div>
+              <div class="memory-row-sub">主聊与多场副聊共用本记忆库，所有派出的子会话归属青墨统一调度。</div>
+            </div>
+          </div>
+          <div class="memory-row">
+            <div>
+              <div class="memory-row-title">正文改动与设定入库均留安全撤回点</div>
+              <div class="memory-row-sub">批准后实时落墨，随时可一键原样退回并重回「需要你」。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderBotStage() {
+  renderBotHeaderBadges();
+  const stage = document.getElementById('bot-stage');
+  if (state.activeTab === 'overview') {
+    stage.innerHTML = renderOverview();
+  } else if (state.activeTab === 'detail') {
+    stage.innerHTML = renderDetail();
+  } else if (state.activeTab === 'chat') {
+    stage.innerHTML = renderChat();
+  } else if (state.activeTab === 'memory') {
+    stage.innerHTML = renderMemory();
+  }
+}
+
+function renderAll() {
+  syncWorkspaceClasses();
+  renderManuscript();
+  renderBotStage();
+}
+
+/* 支持 nbdev 沙箱嵌入与 URL 参数调试 */
+(function init() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('theme') === 'dark') {
+    state.theme = 'dark';
+    document.documentElement.setAttribute('data-nb-appearance', 'dark');
+    document.getElementById('theme-label').textContent = '宣纸白';
+    document.getElementById('theme-icon').innerHTML = '<circle cx="8" cy="8" r="3.2"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/>';
+  }
+  const view = params.get('view');
+  if (view === 'diff') {
+    openDelegate('del-diff');
+    return;
+  } else if (view === 'choice') {
+    openDelegate('del-choice');
+    return;
+  } else if (view === 'canon') {
+    openDelegate('del-canon');
+    return;
+  } else if (view === 'chat') {
+    switchBotTab('chat');
+    return;
+  }
+  renderAll();
+})();
+</script>
+</body>
+</html>
