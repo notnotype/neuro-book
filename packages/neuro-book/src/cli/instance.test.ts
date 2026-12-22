@@ -98,7 +98,7 @@ describe("连接实例：真实服务端", () => {
         [full, withoutAgent] = await Promise.all([
             startServer({NBOOK_TEST_PLUGINS: "test.remote-probe"}),
             // 去掉 nbook.agent 与依赖它的 nbook.bots：服务端照常起来，只是没有它们的合同。
-            startServer({NBOOK_EXCLUDE_PLUGINS: "nbook.agent,nbook.bots"}),
+            startServer({NBOOK_EXCLUDE_PLUGINS: "nbook.agent,nbook.bots,nbook.mcp-server"}),
         ]);
     }, 90_000);
 
