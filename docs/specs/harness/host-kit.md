@@ -82,7 +82,7 @@ type SessionFilesFactory = (context: ToolSessionContext, owner: string | null) =
    - `signal` 在提交之前触发为 `cancelled`，目标保持原样；
    - 宿主不许写的位置为 `permission-denied`，不露出的位置为 `protected-path`，解析后落在根外为 `outside-root`；写虚拟根为 `permission-denied`；方案本身不支持写时（只读的方案）为 `unsupported-capability`，在授权之前就拒绝。
 7. **列出**：`list` 对目录交回一层目录项，不读文件内容；对虚拟根交回 `VirtualListing`。不存在为 `not-found`，是文件为 `not-a-directory`。
-8. **按调用绑定**：`call({callId, signal}, info?)` 交回绑定一次工具调用的 `read` 与 `write`：经它的写入在宿主的记录里属于这次调用（同一次调用的写入可以与别的调用区分开），`info.title` 给了时作这次调用的标题，否则用工厂的 `owner`，两者都没有时用宿主自己的缺省标题；调用的 `signal` 合进每次读写，触发后在途与之后的写都以 `cancelled` 结束。工具每次执行只调一次 `call`，复用交回的对象。
+8. **按调用绑定**：`call({invocation, signal}, info?)`（直接传工具的上下文；`invocation` 是这次调用跨回复唯一的身份）交回绑定一次工具调用的 `read` 与 `write`：经它的写入在宿主的记录里属于这次调用（同一次调用的写入可以与别的调用区分开），`info.title` 给了时作这次调用的标题，否则用工厂的 `owner`，两者都没有时用宿主自己的缺省标题；调用的 `signal` 合进每次读写，触发后在途与之后的写都以 `cancelled` 结束。工具每次执行只调一次 `call`，复用交回的对象。
 9. **失败经结果交回**：所有方法的预期失败都经 `{ok: false, code, detail}` 交回，不抛错；`detail` 用地址描述，不带服务端的绝对路径。失败码是开放字符串：下面“失败与恢复”表里的码含义固定，套件只按这些码分支；其余码（宿主自己的）由套件原样交给模型。
 10. **布局**：`layout` 给套件用到的几处地址，都可以写单数地址：
     - `working`：`shell` 的工作目录，`grep`、`glob` 不给根时的缺省根；
