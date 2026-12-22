@@ -194,7 +194,8 @@ const Display = Type.Optional(Type.Union([Type.String(), Type.Null()]));
 
 /** 写入来源（docs/specs/workspace/resources.md 的“写入来源”）。`agent` 只由服务端文件服务替 `nbook.agent` 写上。 */
 const SourceSchema = Type.Union([
-    Type.Object({kind: Type.Literal("user"), plugin: Type.Union([Type.String(), Type.Null()])}, {additionalProperties: false}),
+    // `restore`：作者经历史撤回或恢复（`nbook.history` 经写入接口的 `as: {restore: true}` 写上，docs/specs/workspace/history.md）。
+    Type.Object({kind: Type.Literal("user"), plugin: Type.Union([Type.String(), Type.Null()]), restore: Type.Optional(Type.Literal(true))}, {additionalProperties: false}),
     Type.Object({kind: Type.Literal("system"), plugin: Type.Union([Type.String(), Type.Null()])}, {additionalProperties: false}),
     // `entry`：经写入接口按一次工具调用绑定时，这次调用的条目 id（docs/specs/agent/resources.md 输出 10）。
     Type.Object({kind: Type.Literal("agent"), session: Type.String(), entry: Type.Optional(Type.String())}, {additionalProperties: false}),
@@ -278,11 +279,12 @@ const CALLERS = ["browser", "tui", "project", "server"];
  * 版本 2：t69 加了文件操作与 `renamed` 事件（版本 1 的订阅方会丢掉改名事件）。版本 3：t71 的保存回执带目录项身份。版本 4：t86 加了
  * `realPath` 与目录项的 `leaf`。版本 6：w00032 t08 的事件来源加了 `agent`（旧订阅方校验不过会静默丢掉这些事件，所以两份合同
  * 一起升），写方法加了 `as`。版本 7：w00032 t26 加了 `commit` 与 `realPath` 的 `follow`、全部写方法的 `as` 与 `group`，事件带
- * `group`、Agent 来源带 `entry`。版本 8：w00032 t28 加了 `find`。
+ * `group`、Agent 来源带 `entry`。版本 8：w00032 t28 加了 `find`。版本 9：w00048 t01 的用户来源加了 `restore`（旧订阅方校验不过会丢掉
+ * 撤回产生的事件）。
  */
-export const projectFilesContract = defineRemoteService({id: "nbook.files/project", version: 8, provider: "project", callers: CALLERS, methods, events});
+export const projectFilesContract = defineRemoteService({id: "nbook.files/project", version: 9, provider: "project", callers: CALLERS, methods, events});
 
-export const userFilesContract = defineRemoteService({id: "nbook.files/user", version: 8, provider: "server", callers: CALLERS, methods, events});
+export const userFilesContract = defineRemoteService({id: "nbook.files/user", version: 9, provider: "server", callers: CALLERS, methods, events});
 
 /**
  * 浏览器访问已注册的方案（docs/specs/workspace/resources.md 的“浏览器访问已注册的方案”）：方法与 `user://` 合同同名同形状，

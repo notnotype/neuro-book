@@ -3,7 +3,7 @@
  * `nbook.agent` 按内核给的会话上下文构造，不经共享服务交出。这里只有类型，不拖实现。
  */
 
-import type {ServerFilesResult, StagedSink, WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
+import type {ChangeGroup, ServerFilesResult, StagedSink, WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 import type {ToolContext} from "@notnotype/nb-harness/kernel/contracts";
 
 /** `no-owner-root`：归属插件登记的单数地址用在了不归它的会话里（resources.md 输出 22）。 */
@@ -16,12 +16,15 @@ type Bound<F> = {[K in keyof F]: F[K] extends (...args: infer A) => Promise<Serv
 
 /** 按会话绑定的写入接口（输出 10）：方法同 `WorkspaceFiles`，地址先改写，来源是这个会话。 */
 export interface SessionCalls extends Bound<Omit<WorkspaceFiles, "group">> {
-    group<T>(info: {readonly title: string; readonly note?: string}, run: (scoped: SessionCalls) => Promise<T>): Promise<T>;
+    group<T>(info: {readonly title: string; readonly note?: string}, run: (scoped: SessionCalls, group: ChangeGroup) => Promise<T>): Promise<T>;
 }
 
-/** 一次工具调用：条目 id 与终止信号（`ToolContext` 的 `callId`、`signal`）；代码里调的工具另有父调用（`within`，输出 17）。 */
+/**
+ * 一次工具调用（直接传 `ToolContext` 即可）：`invocation` 是这次调用跨回复唯一的身份，写入的来源按它记条目 id（`callId`
+ * 只在同一条回复里不重复，不能用来认出一次调用）；`signal` 是终止信号；代码里调的工具另有父调用（`within`，输出 17）。
+ */
 export interface ToolCall {
-    readonly callId: string;
+    readonly invocation: string;
     readonly signal: AbortSignal;
     readonly within?: {readonly tool: string; readonly invocation: string};
 }

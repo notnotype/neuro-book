@@ -89,7 +89,7 @@ const note: AgentToolImplementation = {
     create: (_session, services) => ({
         execute: async (args, context) => {
             // 经 `services.resources` 读写 `bot://` 地址；每次调用带上 `callId` 与 `signal`，审批与取消才对得上。
-            const files = services.resources.call({callId: context.callId, signal: context.signal}, {title: "记录勘误"});
+            const files = services.resources.call(context, {title: "记录勘误"});
             const line = `- ${String(args.where)}：「${String(args.before)}」改为「${String(args.after)}」\n`;
             const address = "bot://memory/corrections.md";
             const updated = await files.update(address, (text) => text + line);

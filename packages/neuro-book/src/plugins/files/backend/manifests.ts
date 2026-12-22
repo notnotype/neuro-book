@@ -8,6 +8,7 @@ import {decodeText} from "@notnotype/nb-harness/kit/files";
 import type {ManifestIssue} from "../shared/contracts";
 import type {ChangeHub} from "./changes";
 import {BODY_NAME, folderKindOf, MANIFEST_NAME, parseManifest} from "./folder-kinds";
+import type {LedgerSlot} from "./ledger-slot";
 import {applyEdit, itemAt} from "./manifest-edit";
 import type {Edit, ItemNode, Level} from "./manifest-edit";
 import type {Admit, RootedFailure, RootedRoot} from "./rooted";
@@ -63,6 +64,8 @@ export interface ManifestContext {
     readonly folderKinds?: boolean;
     /** 落点的授权（见 `Admit`）：搬运与改名的目标、执行时重新解析出的源。挂载方案按每次请求的调用方给，项目与 `user://` 不给。 */
     readonly admit?: Admit;
+    /** 记账槽：单个文件的删除交给它（docs/specs/workspace/resources.md 的“记账槽”）；挂载方案没有。 */
+    readonly ledger?: LedgerSlot;
 }
 
 /** 按根是否认内容文件夹取 `placeOf` 与 `listedPlace`：不认时一律不在内容树里。 */

@@ -63,7 +63,7 @@ export function sessionResources(files: WorkspaceFiles, context: ToolSessionCont
                 if (within !== undefined) return nestedGroup(`${context.sessionId}/${within.invocation}`, () => files.group({title: within.tool}, async (group) => group));
                 return (grouped ??= files.group({title: info?.title ?? toolId ?? "Agent", ...(info?.note === undefined ? {} : {note: info.note})}, async (group) => group));
             };
-            return bind(lazy(scoped), view, {agent: {...self, entry: call.callId}}, call.signal);
+            return bind(lazy(scoped), view, {agent: {...self, entry: call.invocation}}, call.signal);
         },
     };
 }
@@ -186,7 +186,7 @@ function bind(files: WorkspaceFiles, view: View, as: NonNullable<CallOptions["as
         move: (items, options) => all(items, (item, rewrite) => ({...item, source: rewrite(item.source), target: rewrite(item.target)}), (rewritten) => files.move(rewritten, with_(options))),
         copy: (items, options) => all(items, (item, rewrite) => ({...item, source: rewrite(item.source), target: rewrite(item.target)}), (rewritten) => files.copy(rewritten, with_(options))),
         delete: (items, options) => all(items, (item, rewrite) => ({...item, address: rewrite(item.address)}), (rewritten) => files.delete(rewritten, with_(options))),
-        group: (info, run) => files.group(info, (scoped) => run(bind(scoped, view, as, signal))),
+        group: (info, run) => files.group(info, (scoped, group) => run(bind(scoped, view, as, signal), group)),
     };
     return calls;
 }

@@ -167,15 +167,16 @@ async function openBackend(context: ActivationContext, scheme: "user" | "project
     const changes = createChangeHub({root, controlDirectory: placed.options.controlDirectory, clock: context.services.require(clockKey), record});
     context.scope.register({kind: "files-changes", label: `${descriptor.id} ${scheme}`, value: changes, release: (value) => value.close()});
     const diagnose = (event: string, detail: string, cause: string): void => record("warn", event, detail, {cause});
-    const operations = createOperations({root, changes, diagnose});
+    const ledger = new LedgerSlot({root: scheme, clock: context.services.require(clockKey), record});
+    const operations = createOperations({root, changes, diagnose, ledger});
     const batch = createBatch({
         root,
         changes,
         diagnose,
+        ledger,
         stopped: (operation, detail) => record("info", "files.batch.stopped", detail, {operation}),
     });
     const report = (event: string, error: unknown): void => record("warn", `files.${event}`, "暂存文件的收尾出错", {}, error);
-    const ledger = new LedgerSlot({root: scheme, clock: context.services.require(clockKey), record});
     // 项目的暂存目录在根的真实路径下（`.nbook/staging/`）；`user://` 的在状态根下，不在根里。
     const staging = await ensureStagingDirectory(placed.staging.base ?? root.real, placed.staging.segments);
     let commit: StagingCommit | null = null;

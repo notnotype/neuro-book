@@ -10,6 +10,8 @@
  * 改目标清单时持锁，复制过程本身不持锁：大目录的复制不挡住其它操作。
  */
 
+import {readCurrent} from "nbook/backend/staged-commit";
+
 import type {ManifestIssue} from "../shared/contracts";
 import type {ChangeHub, OperationEvent, Origin} from "./changes";
 import {copyEntry, deleteEntry, moveEntry} from "./entry-ops";
@@ -20,6 +22,7 @@ import {captureItem, editManifest, manifestOf, treePlaces} from "./manifests";
 import type {ManifestContext, ManifestWrite} from "./manifests";
 import {entryToken} from "./rooted";
 import type {ResolvedEntry, ResolvedSlot, RootedFailure, RootedRoot} from "./rooted";
+import {KEEP_BYTES} from "./staging";
 
 /** 一项的结果：清单没改成的说明在两种结果里都可能有（文件已改、清单失败是部分完成）。 */
 export type ItemOutcome = {readonly ok: true; readonly manifests: ReadonlyArray<ManifestIssue>} | {readonly ok: false; readonly failure: EntryFailure; readonly manifests: ReadonlyArray<ManifestIssue>};
@@ -195,7 +198,13 @@ export function createCommitter(context: ManifestContext): Committer {
                 if ("ok" in entry) return failed(entry);
                 const lost = await held();
                 if (lost !== null) return failed(lost);
+                // 单个文件的删除交记账槽：删前读出改前内容（32 MB 内带字节），删成功后再交。没有记账者时不为它多读一遍。
+                const ledger = context.ledger;
+                const recorded = ledger?.active === true && entry.stats.isFile() ? await readCurrent(entry.absolute, entry.stats, KEEP_BYTES).catch(() => null) : null;
                 const deleted = await deleteEntry(entry, (path) => changes.expect({absent: [path]}));
+                if (deleted.ok && ledger !== undefined && recorded !== null && recorded !== "modified") {
+                    await ledger.record({path: entry.path, op: "deleted", before: {hash: recorded.hash, bytes: recorded.bytes}, after: null, source: origin.source, ...(origin.group === undefined ? {} : {group: origin.group})});
+                }
                 const removed = deleted.ok ? [entry.path] : (deleted.partial?.removed ?? []);
                 const events: OperationEvent[] = removed.map((path) => ({type: "deleted", path}));
                 const issues: ManifestIssue[] = [];

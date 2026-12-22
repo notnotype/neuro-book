@@ -258,7 +258,7 @@ function fixTool(services: ProjectsAgentServices): AgentToolImplementation {
                 const context = checkContextOf(target.project);
                 const results = await runChecks(entries, context);
                 // 写入经会话绑定的资源接口：来源是调用它的会话，一次修复成一个操作分组（History 里一条）。
-                const write = tools.resources.call({callId: ctx.callId, signal: ctx.signal}, {title: `修复作品“${target.project.name}”的检查问题`});
+                const write = tools.resources.call(ctx, {title: `修复作品“${target.project.name}”的检查问题`});
                 const fixContext: FixContext = {...context, write, address: (path) => `projects://${target.project.id}/${path}`};
                 const report = fixReport(target.project.name, await fixChecks(entries, results, fixContext));
                 return {text: report.text, details: report.details as JsonValue as {readonly [key: string]: JsonValue}};

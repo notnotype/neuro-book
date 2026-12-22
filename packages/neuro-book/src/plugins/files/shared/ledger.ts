@@ -27,9 +27,10 @@ export interface LedgerEntry {
     readonly root: "project" | "user";
     /** 相对根的真实路径。 */
     readonly path: string;
-    readonly op: "write" | "created";
+    /** `deleted`：单个文件的删除，`after` 为 null；目录删除、改名、移动不交记账槽。 */
+    readonly op: "write" | "created" | "deleted";
     readonly before: LedgerContent | null;
-    readonly after: LedgerContent;
+    readonly after: LedgerContent | null;
     readonly source: ChangeSource;
     readonly group?: ChangeGroup;
 }

@@ -7,7 +7,7 @@
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
-import type {Baseline, BatchResult, CommitExpect, Identified, Listing, OperationDone} from "./contracts";
+import type {Baseline, BatchResult, ChangeGroup, CommitExpect, Identified, Listing, OperationDone} from "./contracts";
 import type {AgentOnBehalf, ServerFilesResult, VirtualListing} from "./schemes";
 
 export type {Baseline, CommitExpect} from "./contracts";
@@ -16,10 +16,11 @@ export type {ServerFilesResult} from "./schemes";
 export interface CallOptions {
     readonly signal?: AbortSignal;
     /**
-     * 只接受服务端的 `nbook.agent`：注明代表哪个 Agent 会话（`entry` 是一次工具调用的条目 id）。别的调用方带了为
-     * `invalid-input`。
+     * 注明写入代表谁，别的调用方带了为 `invalid-input`：
+     * - `agent`：只接受服务端的 `nbook.agent`，代表哪个 Agent 会话（`entry` 是一次工具调用的 `invocation`）；
+     * - `restore`：只接受 `nbook.history`，这是作者经历史的撤回或恢复，来源记为带还原标记的用户。
      */
-    readonly as?: {readonly agent: AgentOnBehalf & {readonly entry?: string}};
+    readonly as?: {readonly agent: AgentOnBehalf & {readonly entry?: string}} | {readonly restore: true};
 }
 
 export interface CommitOptions extends CallOptions {
@@ -69,8 +70,8 @@ export interface WorkspaceFiles {
     copy(items: ReadonlyArray<{readonly source: string; readonly target: string; readonly expected?: string}>, options?: CallOptions): Promise<ServerFilesResult<BatchResult>>;
     delete(items: ReadonlyArray<{readonly address: string; readonly expected?: string}>, options?: CallOptions): Promise<ServerFilesResult<BatchResult>>;
 
-    /** 操作分组：经 `scoped` 的写入与文件操作带同一个组；不回滚。 */
-    group<T>(info: {readonly title: string; readonly note?: string}, run: (scoped: WorkspaceFiles) => Promise<T>): Promise<T>;
+    /** 操作分组：经 `scoped` 的写入与文件操作带同一个组（`group` 是它的 id 与标题，写入方据此认出自己的组）；不回滚。 */
+    group<T>(info: {readonly title: string; readonly note?: string}, run: (scoped: WorkspaceFiles, group: ChangeGroup) => Promise<T>): Promise<T>;
 }
 
 

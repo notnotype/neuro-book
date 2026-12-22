@@ -413,8 +413,8 @@ describe("写入接口的会话绑定版", () => {
         await waitUntil("订阅就绪", () => messages.some((message) => message.kind === "ready"));
         const signal = new AbortController().signal;
         const within = {tool: "nbook.agent.eval", invocation: `parent-${id}`};
-        expect(await resources.call({callId: "nested-1", signal, within}).write("user://甲.md", "甲", {expect: "absent"})).toMatchObject({ok: true});
-        expect(await resources.call({callId: "nested-2", signal, within}).write("user://乙.md", "乙", {expect: "absent"})).toMatchObject({ok: true});
+        expect(await resources.call({invocation: "nested-1", signal, within}).write("user://甲.md", "甲", {expect: "absent"})).toMatchObject({ok: true});
+        expect(await resources.call({invocation: "nested-2", signal, within}).write("user://乙.md", "乙", {expect: "absent"})).toMatchObject({ok: true});
         const events = (): FileChange[] => messages.flatMap((message) => (message.kind === "batch" ? message.events : [])).filter((event) => ["甲.md", "乙.md"].includes(event.path));
         await waitUntil("两条事件", () => events().length === 2);
         expect(events().map((event) => event.source.kind === "agent" ? event.source.entry : null).sort()).toEqual(["nested-1", "nested-2"]);
@@ -432,7 +432,7 @@ describe("写入接口的会话绑定版", () => {
         await writeFile(join(w.stateRoot, "user", "旧.md"), "要删的");
 
         const controller = new AbortController();
-        const at = resources.call({callId: "call-1", signal: controller.signal});
+        const at = resources.call({invocation: "call-1", signal: controller.signal});
         expect(await at.write("user://上.md", "上半", {expect: "absent"})).toMatchObject({ok: true});
         expect(await at.write("user://下.md", "下半", {expect: "absent"})).toMatchObject({ok: true});
         expect(await at.delete([{address: "user://旧.md"}])).toMatchObject({ok: true});
@@ -459,14 +459,17 @@ describe("写入接口的会话绑定版", () => {
         await waitUntil("订阅就绪", () => messages.some((message) => message.kind === "ready"));
 
         const signal = new AbortController().signal;
-        expect(await resources.call({callId: "call-a", signal}, {title: "整理大纲"}).write("user://甲.md", "甲", {expect: "absent"})).toMatchObject({ok: true});
-        expect(await resources.call({callId: "call-b", signal}).write("user://乙.md", "乙", {expect: "absent"})).toMatchObject({ok: true});
+        expect(await resources.call({invocation: "call-a", signal}, {title: "整理大纲"}).write("user://甲.md", "甲", {expect: "absent"})).toMatchObject({ok: true});
+        expect(await resources.call({invocation: "call-b", signal}).write("user://乙.md", "乙", {expect: "absent"})).toMatchObject({ok: true});
         const events = (): FileChange[] => messages.flatMap((message) => (message.kind === "batch" ? message.events : [])).filter((event) => ["甲.md", "乙.md"].includes(event.path));
         await waitUntil("两条事件", () => events().length === 2);
         const byPath = Object.fromEntries(events().map((event) => [event.path, event.group]));
         expect(byPath["甲.md"]?.title).toBe("整理大纲");
         expect(byPath["乙.md"]?.title).toBe(GRAB);
         expect(byPath["甲.md"]?.id).not.toBe(byPath["乙.md"]?.id);
+        // 来源的条目 id 是这次调用跨回复唯一的 invocation（agent/resources.md 输出 10）。
+        const entries = Object.fromEntries(events().map((event) => [event.path, event.source.kind === "agent" ? event.source.entry : null]));
+        expect(entries).toEqual({"甲.md": "call-a", "乙.md": "call-b"});
     });
 });
 
