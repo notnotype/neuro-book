@@ -15,16 +15,21 @@ updated: 2026-12-21
 
 ## 当前状态
 
-2026-12-21 停在提交点：上下文到约七成，按派单先回报。切片 A、B、C 做完，D 到 G 没开始。
+2026-12-22 停在提交点（派单 task_a380aec38993，上下文压缩过一次，按派单先回报）。切片 A 到 D 做完，E 做了主体，F、G 没开始。
 
-- **分支** `notnotype/w66-nomodel-impl`（没推送、没合入），在 `c0d97f023` 之上五个提交：
+- **分支** `notnotype/w66-nomodel-impl`（没推送、没合入），在 `c0d97f023` 之上 12 个提交：
   - `ec371bd11` 修设置文件越写越长（见下面“卡死的原因”）。
   - `739bba035` 切片 A：`check` 分清没有这个模型（`model-not-found`）与地址不对（`not-found`）；Claude 用密钥添加，名字“Anthropic (Claude)”；`templateModels`，合同版本 7。
   - `be0617c75` 切片 B：`plugins/models/shared/` 的 `connector.ts`、`connect-failure.ts`、`provider-guides.json/.ts`、`cny.ts`、`needs-model.ts`，经 `contracts.ts` 转出。
-  - `3c5d958f9` 切片 C：引导的 `connect-ai.ts` 改用共用流程；失败码加 `busy`、`model`，“额度”那句去掉“请求太频繁”；`rate-limit` 这类不存在的类别名随旧分类一起删掉。
-  - `aa51c568e` 变更记录。
-- **测过的**：nb-models 全部（105 条）；`plugins/models/` 全部；`connector.test.ts` 13 条（真服务端加本机假端点：401、402、429、没有这个模型、拒绝连接、本机没开、地址不对、缺窗口、作废、沿用同一家）；`provider-guides`、`cny`、`connect-failure` 的测试；`onboarding/` 全部；`AddProviderDialog.dom.test.ts`；`architecture.test.ts`；应用的 typecheck 三段都过。变异检查：“原来就有的模型不删”改坏后用例失败。
-- **没测的**：e2e（还没写 `no-model.e2e.ts`，也没重跑 bots-chat 与引导的 e2e）；`governance:check`、`docs:check` 没跑；界面一处没做。
+  - `3c5d958f9` 切片 C：引导的 `connect-ai.ts` 改用共用流程；失败码加 `busy`、`model`。`aa51c568e` 变更记录。
+  - `47e2b79fc`、`6d74def6f`、`bc4dc8f7b`、`7782f6b5e` 切片 D：`models/web/connect/panel-state.ts`（六页：选一家、问答、全部、填密钥、选模型、全部模型）、`format.ts`；窗口服务 `connectPanelKey`（入口 `connect-entry.ts`，组件动态加载）；`web/components/connect/` 九个组件各带 `.md`；Lab 场景 `ConnectPanel` 19 个（七种失败、英文、390 宽）；`ConnectPanel.dom.test.ts`。
+  - `7be979230`、`0e527732d` 切片 E 主体：`agent/web/model-gate.ts`（`hasModelOf` 按 Profile 指名的服务商判断；`createModelConnect` 管面板开在哪个位置，有了模型自动收起，没有面板服务时回落到设置）；`ModelDoor.vue`（定稿第一屏，插图复制自定稿 `lyra-tea.webp`）；`ContactCover` 加 `no-model` 一步、面板画在盖层里；消息视图、写作搭子、书房面板三处都接上，旧的“添加服务商”按钮删掉；文案改成“现在就能写 / 接上模型”。
+  - `8ae06680b` 两份组件文档的 frontmatter、英文“能读多少字”的占位符（改为 `{{wan}}0k`）。
+- **测过的**：nb-models 全部；`plugins/models/` 全部加 `architecture.test.ts`；connector、panel-state、provider-guides、cny、connect-failure；`onboarding/` 全部；vitest `src/plugins/agent/web` 与 `lab/web/fixtures` 共 163 条；bun `src/plugins/agent/web` 134 条；应用 typecheck 三段都过；`governance:check`、`docs:check` 通过（0 失败，存量警告 261 条不在范围）；e2e `bots-chat.e2e.ts` 的“没有配模型的状态根点星璃”一条通过（第一屏写出星璃、有“接上模型”）。变异检查：“原来就有的模型不删”改坏后用例失败。
+- **没做、没测的**：
+  - 切片 E 剩下：输入框上方的“没有服务商”提示卡（`model-notice.ts` 的 `add-provider`）仍是去设置，没改成在原处打开面板；帮助菜单的 `nbook.help.connect-model`、`nbook.help.learn-agent` 命令与公开状态 `nbook.agent/needsModel`、`canLearn`；入口激活后就读模型快照。
+  - 切片 F（四步教学：nb-agent-ui 的 `composer-top` 插槽、`composer.fill` 的 transient、`lesson.ts`、`LessonBar.vue`，撤回端口传 null）没开始。
+  - 切片 G：`e2e/no-model.e2e.ts`（七种失败走一遍）没写；引导的 e2e 没重跑；真实页面截图（1600×900、1366×768、亮暗、390 宽，与定稿并排）没截；Spec 核对晋升没做。
 - **与计划不同的地方**：
   - Claude 在官方地址上只发 `x-api-key`，是从 pi-ai 的 `anthropic-headers.ts` 读出来的：本机测试只能用非官方地址，那时 pi-ai 另加 `Authorization: Bearer`，所以“发的是 x-api-key”这条没有实测，只测了加得上、认得 Anthropic 说没有这个模型。
   - 引导里自定义服务商没填名称或地址时，现在一个远程调用都不发（以前先读一次快照）；同一地址的中转站沿用原来那一家（connect.md 输出 4），引导的测试照这两点改了。
@@ -48,7 +53,7 @@ updated: 2026-12-21
 
 ## 下一步
 
-1. 切片 D：`plugins/models/web/connect/` 的面板（第二个浏览器入口与 `connectPanelKey`、`panel-state.ts`、九个组件各带 `.md` 与 Lab）。动手前重读 ui-development 的 SKILL、nb-ui 的两份规范、frontend.md、components.md 与定稿的 `src/app.js`、`src/style.css`。
-2. 切片 E、F、G 照 `plan.md`。E 开头先搜 e2e 里的旧定位点（`data-messages-add-provider`、`data-companion-add-model`）。
-3. 合入前：e2e 三个文件、`governance:check`、`docs:check`、Spec 核对晋升（service.md 输出 30 到 32 已有实现与测试，可以先核）。
+1. 切片 E 收尾：`model-notice.ts` 的提示卡改成在原处打开面板；帮助菜单两条命令与公开状态；入口激活即读快照。
+2. 切片 F、G 照 `plan.md`。G 的截图用 `nbdev dev start` 起开发服务，在消息视图与写作搭子里各截第一屏、面板七种失败与选模型。
+3. 合入前：e2e 三个文件（no-model、bots-chat、onboarding）、`governance:check`、`docs:check`、Spec 核对晋升（service 输出 30 到 32、connect、first-run 7、conversation 76、79 到 81）。
 4. 合入要主人点头。
