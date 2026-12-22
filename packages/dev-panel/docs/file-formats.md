@@ -59,6 +59,7 @@ Work 与 Task 的 README 由 Work 规则定义（`.agents/works/README.md`）。
 .local/agent/
 ├── registry.json            # 登记表
 ├── panel.json               # 在跑的面板（nbdev.panel/v1），见“面板的运行时文件”
+├── answer-attachments/      # 已提交答复的图片，不清理，见“答复的图片附件”
 ├── registry.json.lock/      # 写事务的锁目录（事务进行中才有）
 │   └── owner.json           # 持锁者：nbdev.lock-owner/v1，token、pid、进程启动时刻、命令行、cwd
 └── run/
@@ -175,8 +176,7 @@ artifacts/<artifactId>/
 ├── versions/v<N>.json             # 发布记录：nbdev 写，之后不改
 └── answers/
     ├── <答复 id>.json              # 答复：只追加
-    ├── ack-<id>.json              # 确认
-    └── attachments/<答复 id>/<序号>.<png|jpg|webp|gif>  # 答复的图片附件：与答复同一个提交
+    └── ack-<id>.json              # 确认
 ```
 
 - `versions/`、`answers/` 只由 nbdev（以后加上面板）写；会话只写页面文件。
@@ -297,21 +297,28 @@ artifacts/<artifactId>/
 
 ### 答复的图片附件
 
-开发者在评审板上贴的截图、参考图，随答复入库，会话用 `nbdev answers` 读到路径后直接看图。答复文件里：
+开发者在评审板上贴的截图、参考图。图片本身只存本机、不进 Git（截图入库后仓库只增不减），在主工作区的：
+
+```text
+.local/agent/answer-attachments/<workId>/<taskId>/<产物>/<答复 id>/<序号>.<png|jpg|webp|gif>
+```
+
+会话用 `nbdev answers` 读到绝对路径后直接看图，从哪个 worktree 读都是主工作区的这一份。入库的答复文件里只有元数据：
 
 ```json
 "attachments": [
-    {"path": "answers/attachments/20261012T213012345Z-1a2b3c4d/1.png", "questionId": "home-layout",
+    {"key": "20261012T213012345Z-1a2b3c4d/1.png", "questionId": "home-layout",
      "name": "屏幕截图 2026-10-12.png", "mime": "image/png", "size": 182344, "width": 1440, "height": 900},
-    {"path": "answers/attachments/20261012T213012345Z-1a2b3c4d/2.jpg", "questionId": null,
+    {"key": "20261012T213012345Z-1a2b3c4d/2.jpg", "questionId": null,
      "name": "参考.jpg", "mime": "image/jpeg", "size": 90211, "width": 800, "height": null}
 ]
 ```
 
 - `questionId` 是附在哪道题上（与说明同一条规则：题要在答复针对的那一版里，没有取值时不能是之前几版的题），`null` 是附在整份答复的备注上。只附图片、不填取值与备注也算一份有内容的答复。
 - 只收 PNG、JPEG、WebP 与 GIF（不收 SVG：它能带脚本），单张不超过 10 MiB，一份最多 20 张。种类与宽高在锁内按文件头重新认（`src/core/attachments.ts`，用 `image-meta`），不信浏览器给的类型与扩展名；认不出、空文件、超限都在写任何东西之前报 `invalid_attachment`（`details.reason`：`unsupported_type`、`empty`、`too_large`）。`width`、`height` 读不出时为 `null`。
-- `path` 相对产物目录，由 nbdev 按答复 id 与序号生成，扩展名按认出的种类；`name` 是原文件名的最后一段，去掉控制字符、收成一行、最长 120 个字符，空了写“图片 N”，只用于显示。读取时 `path` 必须是 `answers/attachments/<这份答复的 id>/<序号>.<与 mime 相符的扩展名>`，否则整份答复按读不出处理（`unreadable_artifact_record`），手改的文件指不到产物目录之外。
-- 图片先于答复文件落位，与答复文件同一个路径限定的提交（提交信息末尾写“（含 N 张图片）”）；提交失败时它们与答复一样算 `answers/` 里的残留，下一次写这个产物时补交。之后不改、不删（答复只追加）。
+- `key` 是 `<答复 id>/<序号>.<扩展名>`，接在 `<产物>/` 后面就是文件，由 nbdev 按答复 id 与序号生成，扩展名按认出的种类；`name` 是原文件名的最后一段，去掉控制字符、收成一行、最长 120 个字符，空了写“图片 N”，只用于显示。读取时 `key` 的目录名必须是这份答复的 id、扩展名与 `mime` 相符，否则整份答复按读不出处理（`unreadable_artifact_record`），手改的文件指不到别处。
+- 图片与答复在同一个写事务里落位，图片在前；答复提交失败不影响图片，提交里只有答复文件（提交信息末尾写“（附 N 张图片）”）。落位中途失败时删掉已落位的图。
+- 图没有别的副本，nbdev 从不清理这个目录（7 天清理只管草稿暂存 `run/answer-uploads/`）；手工删掉、或在另一台机器上读同一份答复时，`nbdev answers` 给 `exists: false`，面板画“本地附件不存在”的占位，答复照常可读。
 - 面板上贴的图提交之前先暂存在运行时目录里，见“面板的运行时文件”。
 
 ### 确认 `answers/ack-<id>.json`

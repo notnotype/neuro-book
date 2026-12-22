@@ -48,7 +48,7 @@ interface AnswerFormProps {
     revealable?: boolean;
     /** 还在上传与上传失败的图（`host/answer-uploads.ts` 的 `UploadJob`：key、questionId、name、state、preview、error）；可选，默认空 */
     uploads?: UploadJob[];
-    /** 产物目录在产物来源上的地址：已答的题下面画答复里的图；可选，没有时不画 */
+    /** 取已提交图片的地址前缀（`ArtifactPageData.attachmentBase`）：已答的题下面画答复里的图；可选，没有时不画 */
     attachmentBase?: string | null;
 }
 /** `host/answers.ts`：取值、哪些题改过、各题的说明与说明框是否展开、哪些已答的题点了“改答”、整份的备注 */

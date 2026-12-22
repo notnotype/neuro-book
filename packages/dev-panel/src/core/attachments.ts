@@ -1,7 +1,8 @@
 import {imageMeta} from "image-meta";
 
 /**
- * 答复的图片附件：开发者在评审板上贴的截图、参考图，随答复一起写进 `answers/attachments/<答复 id>/` 并入库。
+ * 答复的图片附件：开发者在评审板上贴的截图、参考图，随答复一起提交。图片本身只存本机的 `.local/`
+ * （answer-attachments.ts），不进 Git，免得仓库随截图膨胀；入库的答复文件里只有这里的元数据。
  * 格式见 docs/file-formats.md 的“答复的图片附件”。
  *
  * 本模块只放纯函数与常量（类型白名单、魔数识别、文件名与存放路径的规则），前端也直接导入它做上传前的检查，
@@ -12,7 +13,7 @@ import {imageMeta} from "image-meta";
 /** 收哪几种图片，以及各自落盘的扩展名。不收 SVG：它能带脚本，产物来源会把它当页面回。 */
 export const ATTACHMENT_TYPES = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif"} as const;
 export type AttachmentMime = keyof typeof ATTACHMENT_TYPES;
-/** 单张上限 10 MiB：够一张 4K 截图的 PNG，又不至于让一份答复把仓库撑大。 */
+/** 单张上限 10 MiB：够一张 4K 截图的 PNG，又不至于让一份答复占掉太多磁盘。 */
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 /** 一份答复最多带几张。 */
 export const MAX_ATTACHMENTS_PER_ANSWER = 20;
@@ -20,12 +21,12 @@ export const MAX_ATTACHMENTS_PER_ANSWER = 20;
 export const MAX_ATTACHMENT_NAME_LENGTH = 120;
 
 /**
- * 答复文件里的一条附件。`path` 相对产物目录（与发布记录的 `files` 同一个基准），由 nbdev 在锁内按答复 id 与序号生成，
- * 不来自用户输入；读取时按 `ATTACHMENT_PATH_PATTERN` 校验并要求目录名就是这份答复的 id，手改的文件指不到别处。
+ * 答复文件里的一条附件。`key` 是 `<答复 id>/<序号>.<扩展名>`，相对本机存这个产物附件的目录，由 nbdev 在锁内生成，
+ * 不来自用户输入；读取时按 `ATTACHMENT_KEY_PATTERN` 校验并要求目录名就是这份答复的 id，手改的文件指不到别处。
  * `questionId` 为 null 表示附在整份答复的备注上。
  */
 export type AnswerAttachment = {
-    path: string;
+    key: string;
     questionId: string | null;
     name: string;
     mime: AttachmentMime;
@@ -34,7 +35,7 @@ export type AnswerAttachment = {
     height: number | null;
 };
 
-export const ATTACHMENT_PATH_PATTERN = /^answers\/attachments\/([0-9]{8}T[0-9]{9}Z-[0-9a-f]{8})\/([1-9][0-9]{0,2})\.(png|jpg|webp|gif)$/u;
+export const ATTACHMENT_KEY_PATTERN = /^([0-9]{8}T[0-9]{9}Z-[0-9a-f]{8})\/([1-9][0-9]{0,2})\.(png|jpg|webp|gif)$/u;
 
 const TYPE_BY_META: Record<string, AttachmentMime> = {png: "image/png", jpg: "image/jpeg", webp: "image/webp", gif: "image/gif"};
 
@@ -78,9 +79,9 @@ export function attachmentName(raw: string, index: number): string {
     return name === "" ? `图片 ${index}` : name;
 }
 
-/** 第 `index` 张（从 1 起）落在哪里，相对产物目录。 */
-export function attachmentPath(answerId: string, index: number, extension: string): string {
-    return `answers/attachments/${answerId}/${index}.${extension}`;
+/** 第 `index` 张（从 1 起）的键。 */
+export function attachmentKey(answerId: string, index: number, extension: string): string {
+    return `${answerId}/${index}.${extension}`;
 }
 
 /** 读回答复文件里的附件列表；形状不对时给原因（整份答复按读不出处理，与别的字段一致）。旧答复没有这个字段，读成空列表。 */
@@ -92,14 +93,14 @@ export function parseAttachments(value: unknown, answerId: string, isQuestionId:
     for (const entry of value as unknown[]) {
         if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return {problem: "attachments 的元素不是对象"};
         const item = entry as Record<string, unknown>;
-        const match = typeof item.path === "string" ? ATTACHMENT_PATH_PATTERN.exec(item.path) : null;
-        if (!match || match[1] !== answerId || seen.has(item.path as string)) return {problem: "attachments 的 path 不合规"};
-        seen.add(item.path as string);
+        const match = typeof item.key === "string" ? ATTACHMENT_KEY_PATTERN.exec(item.key) : null;
+        if (!match || match[1] !== answerId || seen.has(item.key as string)) return {problem: "attachments 的 key 不合规"};
+        seen.add(item.key as string);
         if (item.questionId !== null && (typeof item.questionId !== "string" || !isQuestionId(item.questionId))) return {problem: "attachments 的 questionId 不合规"};
         if (typeof item.name !== "string" || !isAttachmentMime(item.mime) || ATTACHMENT_TYPES[item.mime] !== match[3]) return {problem: "attachments 的 name 或 mime 不合规"};
         const positive = (size: unknown) => typeof size === "number" && Number.isInteger(size) && size > 0;
         if (!positive(item.size) || (item.width !== null && !positive(item.width)) || (item.height !== null && !positive(item.height))) return {problem: "attachments 的 size、width 或 height 不合规"};
-        attachments.push({path: item.path as string, questionId: item.questionId as string | null, name: item.name, mime: item.mime, size: item.size as number, width: item.width as number | null, height: item.height as number | null});
+        attachments.push({key: item.key as string, questionId: item.questionId as string | null, name: item.name, mime: item.mime, size: item.size as number, width: item.width as number | null, height: item.height as number | null});
     }
     return {attachments};
 }

@@ -239,7 +239,7 @@ export function createWriteHandler(deps: WriteDeps) {
             submittedAt: new Date().toISOString(),
             attachments: uploads.map((upload, index) => ({questionId: refs[index]!.questionId, name: upload.meta.name, bytes: upload.bytes})),
         }, options(req));
-        // 答复已写进主工作区（提交失败时也已落位）：暂存的原图不再需要；没写成（上面抛错）时留着，开发者改了再交还用得上。
+        // 答复与图片已落位（提交失败时也是）：暂存的原图不再需要；没写成（上面抛错）时留着，开发者改了再交还用得上。
         await removeUploads(state.context.mainRoot, refs.map((entry) => entry.uploadId));
         return respond(outcome, "answer", {workId, taskId, artifactId});
     }

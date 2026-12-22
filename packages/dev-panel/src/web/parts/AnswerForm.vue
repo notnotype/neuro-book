@@ -4,7 +4,7 @@ import {computed} from "vue";
 import {problemText} from "../../core/problem-text.js";
 import {controlCharProblem} from "../../core/text-rules.js";
 import {includesOtherValue, validateAnswerValue} from "../../core/questions.js";
-import {answerAttachmentUrl, answerText, chosenQuestions, clearDraftQuestion, draftAttachmentKey, draftAttachmentUrl, editingValue, groupQuestions, isNewQuestion, setDraftValue, staleText, submittedAttachments, submittedValue, type AnswerDraft} from "../host/answers.js";
+import {ATTACHMENT_MISSING_TEXT, answerAttachmentUrl, answerText, chosenQuestions, clearDraftQuestion, draftAttachmentKey, draftAttachmentUrl, editingValue, groupQuestions, isNewQuestion, setDraftValue, staleText, submittedAttachments, submittedValue, type AnswerDraft} from "../host/answers.js";
 import type {UploadJob} from "../host/answer-uploads.js";
 import {relativeTime} from "../host/format.js";
 import type {AnswerAttachment, QuestionState} from "../host/types.js";
@@ -31,7 +31,7 @@ const props = defineProps<{
     revealable?: boolean;
     /** 还在上传与上传失败的图（宿主的 `useAnswerUploads`）；传完的已在草稿的 `attachments` 里。 */
     uploads?: UploadJob[];
-    /** 产物目录在产物来源上的地址：已答的题下面画答复里的图；没有时不画。 */
+    /** 取已提交图片的地址前缀（`ArtifactPageData.attachmentBase`）：已答的题下面画答复里的图；没有时不画。 */
     attachmentBase?: string | null;
 }>();
 const emit = defineEmits<{
@@ -77,11 +77,11 @@ function removeTile(key: string): void {
         emit("dismissUpload", key);
     }
 }
-/** 已入库的答复里附在这道题上的图（只读）。 */
+/** 已提交的答复里附在这道题上的图（只读）。 */
 function answeredTiles(attachments: readonly AnswerAttachment[] | undefined): AttachmentTile[] {
     const base = props.attachmentBase;
     if (!base || !attachments) return [];
-    return attachments.map((attachment) => ({key: attachment.path, name: attachment.name, src: answerAttachmentUrl(base, attachment.path), state: "ready", error: null, width: attachment.width, height: attachment.height, size: attachment.size}));
+    return attachments.map((attachment) => ({key: attachment.key, name: attachment.name, src: answerAttachmentUrl(base, attachment.key), state: "ready", error: null, missingText: ATTACHMENT_MISSING_TEXT, width: attachment.width, height: attachment.height, size: attachment.size}));
 }
 const uploading = computed(() => (props.uploads ?? []).some((job) => job.state === "uploading"));
 /** 这次会带上的图（附在不交的题上的不算，见 submittedAttachments）。 */

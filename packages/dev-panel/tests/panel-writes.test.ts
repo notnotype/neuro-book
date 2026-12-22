@@ -2,7 +2,7 @@ import {afterEach, describe, expect, test} from "bun:test";
 import {spawn} from "node:child_process";
 import {randomBytes} from "node:crypto";
 import {once} from "node:events";
-import {mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
+import {mkdir, readdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {acquireRecordsLock} from "../src/core/lock.js";
 import {readRegistry} from "../src/core/registry.js";
@@ -212,7 +212,7 @@ describe("答复的图片附件", () => {
     }
     const uploaded = (result: {body: Body}) => result.body.data.upload as {uploadId: string; mime: string; name: string; width: number; height: number};
 
-    test("贴图先暂存（种类按文件头认）、缩略图只给登录后的请求；提交后图与答复同一个提交入库、暂存删掉，产物来源按 attachmentBase 给原图", async () => {
+    test("贴图先暂存（种类按文件头认）、缩略图只给登录后的请求；提交后图落在 .local/、提交里只有答复文件、暂存删掉，按 attachmentBase 取原图", async () => {
         const fixture = await published("write-answer-attachments");
         const panel = await startPanel(fixture);
         // 浏览器按扩展名报 image/jpeg，内容其实是 PNG。
@@ -233,25 +233,41 @@ describe("答复的图片附件", () => {
             attachments: [{uploadId: uploaded(first).uploadId, questionId: "layout"}, {uploadId: uploaded(second).uploadId, questionId: null}],
         });
         expect([posted.status, posted.body.errors]).toEqual([200, []]);
-        const answer = posted.body.data.answer as {answerId: string; attachments: Array<{path: string; questionId: string | null; name: string}>};
-        expect(answer.attachments.map((entry) => [entry.path, entry.questionId, entry.name])).toEqual([
-            [`answers/attachments/${answer.answerId}/1.png`, "layout", "屏幕截图 2026-12-22.jpg"],
-            [`answers/attachments/${answer.answerId}/2.gif`, null, "图片 1"],
+        const answer = posted.body.data.answer as {answerId: string; attachments: Array<{key: string; questionId: string | null; name: string}>};
+        expect(answer.attachments.map((entry) => [entry.key, entry.questionId, entry.name])).toEqual([
+            [`${answer.answerId}/1.png`, "layout", "屏幕截图 2026-12-22.jpg"],
+            [`${answer.answerId}/2.gif`, null, "图片 1"],
         ]);
         expect((await git(fixture.main, "show", "--name-only", "--format=%s", "HEAD")).split("\n").filter(Boolean)).toEqual([
-            "docs(w00001): t01 面板记下 review 的答复（含 2 张图片）",
+            "docs(w00001): t01 面板记下 review 的答复（附 2 张图片）",
             `${ARTIFACT_DIR}/answers/${answer.answerId}.json`,
-            `${ARTIFACT_DIR}/answers/attachments/${answer.answerId}/1.png`,
-            `${ARTIFACT_DIR}/answers/attachments/${answer.answerId}/2.gif`,
         ]);
         expect((await panel.get(first.body.data.url as string)).status).toBe(404);
 
         const view = await panel.get("/api/artifact/w00001-seed/t01-seed/review");
         const base = view.body.data.attachmentBase as string;
-        const original = await fetch(`${base}/${answer.attachments[0]!.path}`);
+        expect(base).toBe("/api/answer-attachments/w00001-seed/t01-seed/review");
+        const cookie = {headers: {Cookie: panel.cookie}};
+        const url = `${panel.server.url}${base}/${answer.attachments[0]!.key}`;
+        const original = await fetch(url, cookie);
         expect([original.status, original.headers.get("content-type"), new Uint8Array(await original.arrayBuffer())]).toEqual([200, "image/png", imageBytes("png")]);
-        const states = view.body.data.questions as Array<{question: {id: string}; answer: {attachments: Array<{path: string}>} | null}>;
-        expect(states.find((state) => state.question.id === "layout")?.answer?.attachments.map((entry) => entry.path)).toEqual([answer.attachments[0]!.path]);
+        const states = view.body.data.questions as Array<{question: {id: string}; answer: {attachments: Array<{key: string}>} | null}>;
+        expect(states.find((state) => state.question.id === "layout")?.answer?.attachments.map((entry) => entry.key)).toEqual([answer.attachments[0]!.key]);
+
+        expect((await fetch(url)).status).toBe(401);
+        const local = join(fixture.main, ".local/agent/answer-attachments/w00001-seed/t01-seed/review", answer.answerId);
+        // 目录里的别的文件、指到别处的符号链接、越出目录的地址都取不到。
+        await writeFile(join(local, "notes.txt"), "x");
+        await symlink(join(fixture.main, ".gitignore"), join(local, "3.png"));
+        // 带编码斜杠的地址在进路由之前就按坏地址拒掉（400）。
+        for (const [path, status] of [[`${answer.answerId}/notes.txt`, 404], [`${answer.answerId}/3.png`, 404], [`${answer.answerId}/..%2f1.png`, 400]] as const) {
+            expect([path, (await fetch(`${panel.server.url}${base}/${path}`, cookie)).status]).toEqual([path, status]);
+        }
+        // 另一台机器只有 Git 里的答复：图 404，产物页照常给出答复与附件的描述。
+        await rm(local, {recursive: true});
+        expect((await fetch(url, cookie)).status).toBe(404);
+        const without = await panel.get("/api/artifact/w00001-seed/t01-seed/review");
+        expect([without.status, (without.body.data.answers as Array<{attachments: unknown[]}>)[0]!.attachments.length]).toEqual([200, 2]);
     }, 30_000);
 
     test("上传的拒绝：类型 415、不是图片 400、超过 10 MB 413、缺 CSRF 403；答复引用的暂存不在 404、字段不对 400，都不写；没交成（含旧版本 409）的暂存留着", async () => {

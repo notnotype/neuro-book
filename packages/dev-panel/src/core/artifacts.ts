@@ -431,7 +431,7 @@ export async function readArtifact(root: string, ref: ArtifactRef, options: {ver
 // ---------- 现算 ----------
 
 export type QuestionStateName = "open" | "answered" | "withdrawn" | "superseded";
-/** `attachments`：那份答复里附在这道题上的图片（路径相对产物目录）。 */
+/** `attachments`：那份答复里附在这道题上的图片。 */
 export type AnswerUse = {answerId: string; value: unknown; artifactVersion: number; submittedAt: string; comment: string | null; attachments: AnswerAttachment[]};
 /** 旧答复为什么作废：`stale_value` 是按它针对的那一版合法、按最新一版不合法（选项后来改了）；`invalid_value` 是按它针对的那一版也不合法（手改坏的文件，或那一版读不出）。 */
 export type StaleCode = "stale_value" | "invalid_value";

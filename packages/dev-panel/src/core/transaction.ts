@@ -5,7 +5,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {isNbdevError, NbdevError, systemErrorCode, type Warning} from "./errors.js";
 import {gitOutput, runGit, splitLines, splitNul, type GitResult} from "./git.js";
 import {acquireRecordsLock, agentPaths, DEFAULT_LOCK_WAIT_MS, prepareAgentDirectories, type RecordsLock} from "./lock.js";
-import {claimTask, claimWork, importScanned, readRegistry, setTaskHome, writeRegistry, type Registry, type RegistryBy} from "./registry.js";
+import {AGENT_LOCAL_ROOT, claimTask, claimWork, importScanned, readRegistry, setTaskHome, writeRegistry, type Registry, type RegistryBy} from "./registry.js";
 import {unsafePathReason} from "./paths.js";
 import {assertMainWritable, listCheckouts, WORKS_ROOT, type CheckoutInfo, type RepoContext} from "./repo.js";
 import {scannedIds, scanNumbers, type NumberScan} from "./scan.js";
@@ -45,8 +45,13 @@ export type WriteTx = {
     setHome(workId: string, taskId: string, home: string): boolean;
     /** 新目录：落位时整体改名到位，目标必须不存在。`files` 的键是相对目标目录的路径。 */
     createDirectory(targetDir: string, files: Readonly<Record<string, string>>): void;
-    /** 新文件：落位时独占创建（先写临时文件，再 link 到目标）。二进制内容（答复的图片附件）原样落盘，不转码。 */
-    createFile(target: string, content: string | Uint8Array): void;
+    /** 新文件：落位时独占创建（先写临时文件，再 link 到目标）。 */
+    createFile(target: string, content: string): void;
+    /**
+     * 只留在本机、不进 Git 的新文件（答复的图片附件）：目标在 `.local/agent/` 下，与别的操作一起先写临时文件、确认锁还在再按登记的顺序落位，
+     * 但不进提交，也不算 `writtenPaths`。落位中途失败时删掉已落位的，不留没有记录引用的文件。
+     */
+    createLocalFile(target: string, content: Uint8Array): void;
     /** 改已有文件：落位前重读，sha256 与 `expectedHash` 不同就报 `hash_mismatch`。 */
     replaceFile(target: string, content: string, expectedHash: string): void;
     /**
@@ -63,10 +68,11 @@ export type TransactionResult<T> = {result: T; commit: CommitOutcome; warnings: 
 
 type Operation =
     | {kind: "directory"; target: string; files: Readonly<Record<string, string>>}
-    | {kind: "file"; target: string; content: string | Uint8Array}
+    | {kind: "file"; target: string; content: string}
+    | {kind: "local"; target: string; content: Uint8Array}
     | {kind: "replace"; target: string; content: string; expectedHash: string};
 
-export function sha256(text: string | Uint8Array): string {
+export function sha256(text: string | Buffer): string {
     return createHash("sha256").update(text).digest("hex");
 }
 
@@ -78,6 +84,14 @@ function normalizeRecordPath(path: string): string {
         throw new NbdevError("unsafe_path", `只能写 ${WORKS_ROOT}/ 下的记录：${path}`, {details: {path}});
     }
     return normalized;
+}
+
+/** 本机文件只能写在 `.local/agent/` 下，不含 `..`。`.local/` 属于用户区、可能整个是符号链接，所以不查链接（与登记表、租约一样）。 */
+function normalizeLocalPath(path: string): string {
+    if (!path.startsWith(`${AGENT_LOCAL_ROOT}/`) || path.split("/").some((segment) => segment === "" || segment === "." || segment === "..")) {
+        throw new NbdevError("unsafe_path", `只能写 ${AGENT_LOCAL_ROOT}/ 下的本机文件：${path}`, {details: {path}});
+    }
+    return path;
 }
 
 /** 仓库里的任意文件：段检查与面板读文件的守卫相同（拒绝 `..`、`.git`、`node_modules`、`.env*`、`.local` 等）。 */
@@ -112,7 +126,9 @@ async function pathExists(path: string): Promise<boolean> {
     }
 }
 
+/** 这个操作写进仓库、要提交的路径；本机文件不提交，没有。 */
 function operationPaths(operation: Operation): string[] {
+    if (operation.kind === "local") return [];
     if (operation.kind === "directory") return Object.keys(operation.files).map((file) => `${operation.target}/${file}`);
     return [operation.target];
 }
@@ -120,7 +136,7 @@ function operationPaths(operation: Operation): string[] {
 /** 在动第一个目标之前查完全部冲突：路径护栏、目标已存在、哈希不一致。 */
 async function validateOperations(mainRoot: string, operations: readonly Operation[], included: readonly string[]): Promise<void> {
     for (const operation of operations) {
-        await assertNoSymlinkOnPath(mainRoot, operation.target);
+        if (operation.kind !== "local") await assertNoSymlinkOnPath(mainRoot, operation.target);
         const absolute = resolve(mainRoot, operation.target);
         if (operation.kind === "replace") {
             const current = await readFile(absolute).catch((error: unknown) => {
@@ -181,7 +197,7 @@ async function applyOperation(mainRoot: string, operation: Operation, stagedPath
         // Linux 的 rename 能覆盖空目录，所以落位前再查一次；检查与改名之间只剩不经锁的手工建目录。
         if (await pathExists(absolute)) throw new NbdevError("target_exists", `目标已存在：${operation.target}`, {details: {path: operation.target}});
         await rename(stagedPath, absolute);
-    } else if (operation.kind === "file") {
+    } else if (operation.kind === "file" || operation.kind === "local") {
         try {
             await link(stagedPath, absolute);
         } catch (error) {
@@ -262,7 +278,7 @@ export async function resolveCommitOutcome(mainRoot: string, input: {
  * 路径限定的提交会把它的改动当成我们的一起提交。不一样就不提交，报 `changed_after_write`。
  * 返回各路径应有的 blob：写入的按写入的内容算（`--path` 让 Git 按这个路径的属性过滤，与 `git add` 一致），一起提交的现有文件按工作区算。
  */
-async function verifyWritten(mainRoot: string, paths: readonly string[], written: ReadonlyMap<string, string | Uint8Array>): Promise<Map<string, string>> {
+async function verifyWritten(mainRoot: string, paths: readonly string[], written: ReadonlyMap<string, string>): Promise<Map<string, string>> {
     const changed: string[] = [];
     for (const [path, content] of written) {
         if (sha256(await readFile(resolve(mainRoot, path))) !== sha256(content)) changed.push(path);
@@ -291,7 +307,7 @@ async function foreignChanges(mainRoot: string, sha: string, expectedBlobs: Read
 }
 
 /** `foreign`：自己的提交里与写入内容不同的路径（见 `foreignChanges`）。 */
-async function commitPaths(mainRoot: string, input: {paths: readonly string[]; written: ReadonlyMap<string, string | Uint8Array>; message: string; startHead: string; budgetMs: number}): Promise<{commit: CommitOutcome; foreign: string[]}> {
+async function commitPaths(mainRoot: string, input: {paths: readonly string[]; written: ReadonlyMap<string, string>; message: string; startHead: string; budgetMs: number}): Promise<{commit: CommitOutcome; foreign: string[]}> {
     const lockState: GitLockState = {
         indexLockPath: (await gitOutput(mainRoot, ["rev-parse", "--path-format=absolute", "--git-path", "index.lock"], {readOnly: true})).trim(),
         deadline: Date.now() + input.budgetMs,
@@ -448,6 +464,9 @@ async function attemptTransaction<T>(
             createFile(target, content) {
                 operations.push({kind: "file", target: normalizeRecordPath(target), content});
             },
+            createLocalFile(target, content) {
+                operations.push({kind: "local", target: normalizeLocalPath(target), content});
+            },
             replaceFile(target, content, expectedHash) {
                 operations.push({kind: "replace", target: normalizeRecordPath(target), content, expectedHash});
             },
@@ -476,12 +495,16 @@ async function attemptTransaction<T>(
         if (registryChanged) await writeRegistry(mainRoot, registry);
         // 登记表已写：此后丢锁不能再悄悄重算，否则本次领的号会变成没人用的 claimed。
         if (operations.length > 0) await recordsLock.assertHealthy("落位");
+        const placedLocal: string[] = [];
         try {
             for (const [index, operation] of operations.entries()) {
                 await applyOperation(mainRoot, operation, staged[index]!);
                 written.push(...operationPaths(operation));
+                if (operation.kind === "local") placedLocal.push(operation.target);
             }
         } catch (error) {
+            // 删不掉只是多留一个没人引用的本机文件，不盖过真正的错误。
+            await Promise.allSettled(placedLocal.map((target) => rm(resolve(mainRoot, target), {force: true})));
             throw withWrittenPaths(error, written);
         }
         if (!repoWrites || message === null || paths.length === 0) {
@@ -491,9 +514,9 @@ async function attemptTransaction<T>(
         // 提交阶段里任何一条 Git 调用失败时，文件都已经写在主工作区、号已经领了：错误里带上 writtenPaths，免得调用方重跑领第二个号。
         let commit: CommitOutcome;
         try {
-            const writtenContent = new Map(operations.flatMap((operation): Array<[string, string | Uint8Array]> => operation.kind === "directory"
+            const writtenContent = new Map(operations.flatMap((operation): Array<[string, string]> => operation.kind === "directory"
                 ? Object.entries(operation.files).map(([file, content]) => [`${operation.target}/${file}`, content])
-                : [[operation.target, operation.content]]));
+                : operation.kind === "local" ? [] : [[operation.target, operation.content]]));
             const committed = await commitPaths(mainRoot, {paths, written: writtenContent, message, startHead, budgetMs: options.gitLockWaitMs ?? DEFAULT_GIT_LOCK_WAIT_MS});
             commit = committed.commit;
             if (commit.committed && committed.foreign.length > 0) {

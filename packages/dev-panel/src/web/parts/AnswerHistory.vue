@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {Button, Collapsible} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
-import {answerAttachmentUrl} from "../host/answers.js";
+import {ATTACHMENT_MISSING_TEXT, answerAttachmentUrl} from "../host/answers.js";
 import {relativeTime} from "../host/format.js";
 import type {AnswerRecord, QuestionState} from "../host/types.js";
 import AttachmentStrip, {type AttachmentTile} from "./AttachmentStrip.vue";
@@ -20,7 +20,7 @@ function tiles(answer: AnswerRecord): AttachmentTile[] {
     const base = props.attachmentBase;
     if (!base) return [];
     return (answer.attachments ?? []).map((attachment) => ({
-        key: attachment.path, name: attachment.name, src: answerAttachmentUrl(base, attachment.path), state: "ready", error: null,
+        key: attachment.key, name: attachment.name, src: answerAttachmentUrl(base, attachment.key), state: "ready", error: null, missingText: ATTACHMENT_MISSING_TEXT,
         width: attachment.width, height: attachment.height, size: attachment.size,
         caption: attachment.questionId === null ? "备注" : labels.value.get(attachment.questionId) ?? attachment.questionId,
     }));

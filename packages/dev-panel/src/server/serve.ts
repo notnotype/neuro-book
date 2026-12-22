@@ -2,6 +2,7 @@ import {randomBytes, timingSafeEqual} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import type {Server, ServerWebSocket} from "bun";
 import type {HerdrClient} from "../herdr/client.js";
+import {readAnswerAttachment} from "../core/answer-attachments.js";
 import {readUpload} from "../core/answer-uploads.js";
 import {NbdevError, isNbdevError, systemErrorCode, type Warning} from "../core/errors.js";
 import type {RepoContext} from "../core/repo.js";
@@ -127,6 +128,9 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
     }), {status, headers: {...SECURITY_HEADERS, "Content-Type": "application/json; charset=utf-8"}});
     const notFound = () => envelope(null, [], {code: "not_found", message: "找不到"}, 404);
 
+    /** 答复的图片（草稿里的与已提交的）：地址对应的内容不变，可以缓存。 */
+    const imageResponse = (bytes: Uint8Array<ArrayBuffer>, mime: string) => new Response(bytes, {headers: {...SECURITY_HEADERS, "Content-Type": mime, "Cache-Control": "private, max-age=86400", "Content-Security-Policy": "default-src 'none'; sandbox"}});
+
     const audit = createAuditWriter(auditPaths(options.env), state.instanceId);
     const locks = new PaneLocks();
     const controls = new ControlRegistry();
@@ -213,7 +217,14 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
             if (route === "answer-uploads" && rest.length === 1) {
                 const upload = await readUpload(context.mainRoot, rest[0]!);
                 if (!upload) return notFound();
-                return new Response(upload.bytes, {headers: {...SECURITY_HEADERS, "Content-Type": upload.meta.mime, "Cache-Control": "private, max-age=86400", "Content-Security-Policy": "default-src 'none'; sandbox"}});
+                return imageResponse(upload.bytes, upload.meta.mime);
+            }
+            // 已提交答复里的图（core/answer-attachments.ts）：只在提交它的那台机器上有，没有回 404，前端画“本地附件不存在”。
+            if (route === "answer-attachments" && rest.length === 5) {
+                const [workId, taskId, artifactId, ...key] = rest as [string, string, string, string, string];
+                const image = await readAnswerAttachment(context.mainRoot, {workId, taskId, artifactId}, key.join("/"));
+                if (!image) return notFound();
+                return imageResponse(image.bytes, image.mime);
             }
             if (route === "docs" && rest.length === 1 && rest[0] === "tree") {
                 const view = await docsTreeView(state, url.searchParams.get("checkout") ?? "main");

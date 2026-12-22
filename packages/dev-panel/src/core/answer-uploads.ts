@@ -6,9 +6,9 @@ import {NbdevError, systemErrorCode} from "./errors.js";
 import {agentPaths} from "./lock.js";
 
 /**
- * 面板上贴进答复草稿、还没提交的图片（运行时数据，不入库）：`.local/agent/run/answer-uploads/<uploadId>.{bin,json}`。
+ * 面板上贴进答复草稿、还没提交的图片（运行时数据，不入库；提交后的图另存在 answer-attachments.ts 的目录里，不受这里的清理影响）：`.local/agent/run/answer-uploads/<uploadId>.{bin,json}`。
  *
- * 为什么先暂存、提交时再入库：贴图的那一刻就要有缩略图、能当场报“不是图片”“太大”；草稿存在浏览器里，离开页面、
+ * 为什么先暂存、提交时再落位：贴图的那一刻就要有缩略图、能当场报“不是图片”“太大”；草稿存在浏览器里，离开页面、
  * 面板重启后回来还在，草稿里只记 `uploadId`，图也得活过这些。提交答复时面板按 `uploadId` 取出原图交给 `submitAnswer`，
  * 在写事务里按文件头重新认一遍再落位（暂存区在 `.local/` 下，不可信），成功后删掉暂存。
  * 没提交的暂存过 7 天清掉：每次暂存新图时顺带扫一遍，不另起定时器。
@@ -66,7 +66,7 @@ export async function stageUpload(mainRoot: string, input: {bytes: Uint8Array; n
 }
 
 /** 按 id 读回；id 不合格式、文件不在或描述读不出都当没有（null）。 */
-export async function readUpload(mainRoot: string, uploadId: string): Promise<{meta: UploadMeta; bytes: Uint8Array} | null> {
+export async function readUpload(mainRoot: string, uploadId: string): Promise<{meta: UploadMeta; bytes: Uint8Array<ArrayBuffer>} | null> {
     if (!UPLOAD_ID_PATTERN.test(uploadId)) return null;
     const files = filesOf(mainRoot, uploadId);
     let meta: UploadMeta;
@@ -97,7 +97,7 @@ export async function requireUploads(mainRoot: string, uploadIds: readonly strin
     return found;
 }
 
-/** 提交成功后删掉暂存；删不掉不影响已入库的答复，留给过期清理。 */
+/** 提交成功后删掉暂存；删不掉不影响已写下的答复，留给过期清理。 */
 export async function removeUploads(mainRoot: string, uploadIds: readonly string[]): Promise<void> {
     for (const uploadId of uploadIds) {
         if (!UPLOAD_ID_PATTERN.test(uploadId)) continue;

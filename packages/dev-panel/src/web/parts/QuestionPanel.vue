@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {Badge, Collapsible} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
-import {answerAttachmentUrl, answerText, groupQuestions, isNewQuestion, staleText} from "../host/answers.js";
+import {ATTACHMENT_MISSING_TEXT, answerAttachmentUrl, answerText, groupQuestions, isNewQuestion, staleText} from "../host/answers.js";
 import {relativeTime} from "../host/format.js";
 import type {AnswerAttachment, QuestionState, VersionQuestion} from "../host/types.js";
 import AttachmentStrip, {type AttachmentTile} from "./AttachmentStrip.vue";
@@ -23,7 +23,7 @@ const TYPE_LABEL: Record<VersionQuestion["type"], string> = {single: "单选", m
 function tiles(attachments: readonly AnswerAttachment[] | undefined): AttachmentTile[] {
     const base = props.attachmentBase;
     if (!base || !attachments) return [];
-    return attachments.map((attachment) => ({key: attachment.path, name: attachment.name, src: answerAttachmentUrl(base, attachment.path), state: "ready", error: null, width: attachment.width, height: attachment.height, size: attachment.size}));
+    return attachments.map((attachment) => ({key: attachment.key, name: attachment.name, src: answerAttachmentUrl(base, attachment.key), state: "ready", error: null, missingText: ATTACHMENT_MISSING_TEXT, width: attachment.width, height: attachment.height, size: attachment.size}));
 }
 
 function outcomeText(state: QuestionState): string {

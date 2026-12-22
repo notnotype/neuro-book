@@ -13,12 +13,13 @@ export type AttachmentTile = {
     height: number | null;
     size: number | null;
     caption?: string | null;
+    missingText?: string | null;
 };
 
 const props = withDefaults(defineProps<{items: AttachmentTile[]; removable?: boolean; label: string}>(), {removable: false});
 const emit = defineEmits<{remove: [key: string]}>();
 
-/** 读不出的图（入库的图不在这个 checkout、暂存过期）：按键记下，换成“图片坏了”的格子。 */
+/** 读不出的图（已提交的图不在这台机器上、暂存过期）：按键记下，换成占位格子；给了 `missingText` 的写明，不当成出错。 */
 const broken = ref<Record<string, boolean>>({});
 const previewKey = ref<string | null>(null);
 const preview = computed(() => props.items.find((item) => item.key === previewKey.value && item.src !== null) ?? null);
@@ -53,6 +54,10 @@ function details(item: AttachmentTile): string {
                     <!-- 按顶部裁切：截图的要点（标题、顶栏、报错）通常在上方。 -->
                     <img :src="item.src" alt="" class="size-full object-cover object-top" decoding="async" draggable="false" @error="broken = {...broken, [item.key]: true}">
                 </button>
+                <div v-else-if="item.state === 'ready' && item.missingText" class="nbdev-tile-face nbdev-secondary flex size-full flex-col items-center justify-center gap-0.5 p-1" :title="`${item.name} · ${item.missingText}`" role="img" :aria-label="`${item.name}：${item.missingText}`">
+                    <span class="i-lucide-image-off size-4 shrink-0" aria-hidden="true" />
+                    <span class="nbdev-tile-missing text-center" aria-hidden="true">{{ item.missingText }}</span>
+                </div>
                 <div v-else class="nbdev-tile-face flex size-full items-center justify-center" :title="item.error ?? item.name" role="img" :aria-label="item.state === 'failed' ? `${item.name}没有附上` : `${item.name}读不出`">
                     <span v-if="item.state === 'uploading'" class="i-lucide-image size-5 nbdev-secondary" aria-hidden="true" />
                     <span v-else class="i-lucide-image-off size-5 nbdev-danger" aria-hidden="true" />
@@ -82,6 +87,10 @@ function details(item: AttachmentTile): string {
     border: var(--border-w, 1px) solid var(--divider);
     border-radius: var(--radius-control);
     background: var(--bg-subtle);
+}
+.nbdev-tile-missing {
+    font-size: var(--text-xs);
+    line-height: 1.2;
 }
 .nbdev-tile-face:disabled {
     cursor: progress;

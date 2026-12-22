@@ -40,7 +40,8 @@ import {
     type VersionAction,
     type VersionQuestion,
 } from "./artifacts.js";
-import {attachmentName, attachmentPath, imageProblemText, inspectImage, MAX_ATTACHMENTS_PER_ANSWER, type AnswerAttachment} from "./attachments.js";
+import {attachmentLocalPath, attachmentExists} from "./answer-attachments.js";
+import {attachmentKey, attachmentName, imageProblemText, inspectImage, MAX_ATTACHMENTS_PER_ANSWER, type AnswerAttachment} from "./attachments.js";
 import {NbdevError, systemErrorCode, type Warning} from "./errors.js";
 import {gitOutput, splitNul} from "./git.js";
 import {touchCallerLease, type LeaseOptions} from "./lease-ops.js";
@@ -693,11 +694,11 @@ export async function submitAnswer(context: RepoContext, input: AnswerInput, opt
         await includeResidue(tx, context.mainRoot, ref);
         const now = new Date();
         const answerId = nextRecordId((await listAnswerFileNames(context.mainRoot, ref)).map((name) => name.slice(0, -".json".length)), now);
-        // 图片先于答复文件落位：中途失败时不会留下一份指向缺失文件的答复（残留由下一次写这个产物补交）。
+        // 图片只存本机（answer-attachments.ts），先于答复文件落位：中途失败时不会留下一份指向缺失文件的答复。
         const attachments: AnswerAttachment[] = images.map((image, index) => {
-            const path = attachmentPath(answerId, index + 1, image.extension);
-            tx.createFile(`${artifactDirPath(ref)}/${path}`, image.bytes);
-            return {path, questionId: image.questionId, name: image.name, mime: image.mime, size: image.bytes.byteLength, width: image.width, height: image.height};
+            const key = attachmentKey(answerId, index + 1, image.extension);
+            tx.createLocalFile(attachmentLocalPath({workId, taskId, artifactId: input.artifactId}, key), image.bytes);
+            return {key, questionId: image.questionId, name: image.name, mime: image.mime, size: image.bytes.byteLength, width: image.width, height: image.height};
         });
         const answer: AnswerRecord = {
             schema: "nbdev.answer/v1",
@@ -720,7 +721,7 @@ export async function submitAnswer(context: RepoContext, input: AnswerInput, opt
         content = serialize(attachments.length > 0 ? answer : withoutAttachments);
         tx.createFile(path, content);
         const verb = input.submittedBy.kind === "agent-transcribed" ? "代录" : options.caller?.kind === "developer" ? "面板记下" : "记下";
-        const withImages = attachments.length > 0 ? `（含 ${attachments.length} 张图片）` : "";
+        const withImages = attachments.length > 0 ? `（附 ${attachments.length} 张图片）` : "";
         return {message: commitMessage(workId, taskId, `${verb} ${input.artifactId} 的答复${withImages}`), result: {workId, taskId, artifactId: input.artifactId, answer, path}};
     });
     const lease = await afterWrite(context, {workId: result.workId, taskId: result.taskId, action: "answers record"}, content ? [{path: result.path, content, action: "record"}] : [], options, warnings);
@@ -814,21 +815,22 @@ export type ArtifactAnswersView = {
     /** 范围内答复（`--since` 时只是更新的那些）带的全部图片，按答复 id 与序号排；会话直接读 `absolutePath` 看图。 */
     attachments: AttachmentView[];
 };
-/** 读答复时给出的一张图：答复文件里的那条，加上属于哪份答复、相对仓库根的路径与本机的绝对路径。 */
-export type AttachmentView = AnswerAttachment & {answerId: string; repoPath: string; absolutePath: string};
+/**
+ * 读答复时给出的一张图：答复文件里的那条，加上属于哪份答复、本机的绝对路径（总在主工作区的 `.local/` 下，从哪个 worktree 读都一样）。
+ * 图不进 Git，答复是在另一台机器上交的时候 `exists` 为 false，`absolutePath` 那里没有文件。
+ */
+export type AttachmentView = AnswerAttachment & {answerId: string; absolutePath: string; exists: boolean};
 export type AnswersResult = {artifacts: ArtifactAnswersView[]; cursor: string | null; scope: ArtifactRef[]; warnings: Warning[]};
 
-function attachmentViews(directory: string, ref: ArtifactRef, answers: readonly AnswerRecord[]): AttachmentView[] {
-    const repoDir = artifactDirPath(ref);
-    return answers.flatMap((answer) => answer.attachments.map((attachment) => ({
-        ...attachment,
-        answerId: answer.answerId,
-        repoPath: `${repoDir}/${attachment.path}`,
-        absolutePath: resolve(directory, attachment.path),
+async function attachmentViews(mainRoot: string, ref: {workId: string; taskId: string; artifactId: string}, answers: readonly AnswerRecord[]): Promise<AttachmentView[]> {
+    return Promise.all(answers.flatMap((answer) => answer.attachments.map(async (attachment) => {
+        const absolutePath = resolve(mainRoot, attachmentLocalPath(ref, attachment.key));
+        return {...attachment, answerId: answer.answerId, absolutePath, exists: await attachmentExists(absolutePath)};
     })));
 }
 
-function answersView(root: string, snapshot: ArtifactSnapshot & {latest: ArtifactVersion}): ArtifactAnswersView {
+/** `root` 是记录所在的 checkout，`mainRoot` 是主工作区：图片只存在后者的 `.local/` 下。 */
+async function answersView(mainRoot: string, root: string, snapshot: ArtifactSnapshot & {latest: ArtifactVersion}): Promise<ArtifactAnswersView> {
     const states = questionStates(snapshot.latest, snapshot.answers, snapshot.answeredVersions);
     const {latest} = snapshot;
     const directory = resolve(root, artifactDirPath(snapshot.ref));
@@ -849,7 +851,7 @@ function answersView(root: string, snapshot: ArtifactSnapshot & {latest: Artifac
         unacked: unackedAnswers(snapshot.answers, snapshot.acks).map((answer) => answer.answerId),
         cursor: snapshot.answers.at(-1)?.answerId ?? null,
         directory,
-        attachments: attachmentViews(directory, snapshot.ref, snapshot.answers),
+        attachments: await attachmentViews(mainRoot, {workId: latest.workId, taskId: latest.taskId!, artifactId: snapshot.ref.artifactId}, snapshot.answers),
     };
 }
 
@@ -858,8 +860,8 @@ function select(views: readonly ArtifactAnswersView[], query: AnswersQuery): Art
     if (query.since !== undefined) {
         return views.flatMap((view) => {
             const newer = answersAfter(view.answers, query.since!);
-            const ref = {workId: view.workId, taskId: view.taskId, artifactId: view.artifactId};
-            return newer.length > 0 ? [{...view, answers: newer, attachments: attachmentViews(view.directory, ref, newer)}] : [];
+            const ids = new Set(newer.map((answer) => answer.answerId));
+            return newer.length > 0 ? [{...view, answers: newer, attachments: view.attachments.filter((attachment) => ids.has(attachment.answerId))}] : [];
         });
     }
     if (query.filter === "pending") {
@@ -915,16 +917,16 @@ export async function resolveAnswersScope(context: RepoContext, query: AnswersQu
 /** `nbdev answers`：读答复、题的状态与确认。只读（续期租约由命令行边界做）。`scope` 是调用方已经算好的范围（命令行为续期租约先算了一次）。 */
 export async function readAnswers(context: RepoContext, query: AnswersQuery, scope?: AnswersScope): Promise<AnswersResult> {
     if (query.since !== undefined) assertCursor(query.since, "--since");
-    return readScope((scope ?? await resolveAnswersScope(context, query)).artifacts, query);
+    return readScope(context.mainRoot, (scope ?? await resolveAnswersScope(context, query)).artifacts, query);
 }
 
-async function readScope(entries: readonly ScopeEntry[], query: AnswersQuery): Promise<AnswersResult> {
+async function readScope(mainRoot: string, entries: readonly ScopeEntry[], query: AnswersQuery): Promise<AnswersResult> {
     const warnings: Warning[] = [];
     const views: ArtifactAnswersView[] = [];
     for (const {root, ref} of entries) {
         const snapshot = await readArtifact(root, ref);
         warnings.push(...snapshot.warnings);
-        if (snapshot.latest) views.push(answersView(root, {...snapshot, latest: snapshot.latest}));
+        if (snapshot.latest) views.push(await answersView(mainRoot, root, {...snapshot, latest: snapshot.latest}));
     }
     const artifacts = select(views, query);
     const cursor = views.flatMap((view) => (view.cursor ? [view.cursor] : [])).sort().at(-1) ?? null;
@@ -951,12 +953,12 @@ export async function waitForAnswers(context: RepoContext, query: AnswersQuery, 
     // 先列 known、再完整读：反过来的话，完整读之后、列 known 之前落位的答复会被记成“看过了”，却不在读到的结果里，要等到超时才返回。
     const known = new Map<string, string>();
     for (const ref of watched) known.set(keyOf(ref), await listing(ref));
-    const first = await readScope(scope.artifacts, effective);
+    const first = await readScope(context.mainRoot, scope.artifacts, effective);
     if (first.artifacts.length > 0) return first;
     // 只等一个产物、它已经关了：挂上就永远等不到。等整个 Task 时不看（Task 里关掉的老产物很常见）。
     if (query.artifactId !== undefined && scope.artifacts.length === 1) {
         const snapshot = await readArtifact(scope.artifacts[0]!.root, scope.artifacts[0]!.ref);
-        if (snapshot.latest?.state === "closed") return {...first, artifacts: [answersView(scope.artifacts[0]!.root, {...snapshot, latest: snapshot.latest})]};
+        if (snapshot.latest?.state === "closed") return {...first, artifacts: [await answersView(context.mainRoot, scope.artifacts[0]!.root, {...snapshot, latest: snapshot.latest})]};
     }
     if (watched.length === 0) {
         first.warnings.push({code: "wait_scope_empty", message: "范围里还没有产物，照常等；等待期间新建的产物会加入范围", details: {tasks: scope.tasks.map((task) => `${task.workId}/${task.taskId}`)}});
@@ -990,7 +992,7 @@ export async function waitForAnswers(context: RepoContext, query: AnswersQuery, 
             if (names === known.get(keyOf(ref))) continue;
             known.set(keyOf(ref), names);
             const snapshot = await readArtifact(context.mainRoot, ref);
-            if (snapshot.latest) views.set(keyOf(ref), answersView(context.mainRoot, {...snapshot, latest: snapshot.latest}));
+            if (snapshot.latest) views.set(keyOf(ref), await answersView(context.mainRoot, context.mainRoot, {...snapshot, latest: snapshot.latest}));
         }
         const selected = select([...views.values()], effective);
         // `views` 里只有等待期间变过的产物：这时才没题可答的，是刚被关掉或撤完的；已经没题的老产物不会让等待立刻返回。

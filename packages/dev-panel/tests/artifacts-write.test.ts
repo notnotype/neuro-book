@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, test} from "bun:test";
 import {randomBytes} from "node:crypto";
-import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
+import {chmod, mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join, resolve} from "node:path";
 import {ackAnswers, askQuestions, closeArtifact, publishArtifact, readAnswers, submitAnswer, supersedeQuestion, withdrawQuestion, withdrawUnanswered, type ArtifactOpOptions} from "../src/core/artifact-ops.js";
 import {answerPath, currentContentHash, readArtifact, unackedAnswers, versionPath, type ArtifactRef} from "../src/core/artifacts.js";
@@ -472,7 +472,7 @@ describe("内置「其他」与跳过直接提交（t26）", () => {
 describe("答复的图片附件", () => {
     const developer = {kind: "developer", device: "local"} as const;
 
-    test("图片按文件头认种类与尺寸，与答复同一个提交落在 answers/attachments/<答复 id>/；nbdev answers 的文字与 JSON 都给出本机绝对路径", async () => {
+    test("图片按文件头认种类与尺寸，只落在 .local/ 下、不进提交；nbdev answers 的文字与 JSON 都给出本机绝对路径", async () => {
         const {fixture, context} = await setup("answers-attachments");
         await fixture.write(`${DIR}/index.html`, page());
         await publishArtifact(context, {...TARGET, kind: "design"}, asBob);
@@ -492,27 +492,30 @@ describe("答复的图片附件", () => {
         });
         if (!outcome.commit.committed) throw new Error("应已提交");
         const answerId = outcome.data.answer.answerId;
-        const files = [1, 2, 3].map((index) => `${DIR}/answers/attachments/${answerId}/${index}.${["png", "webp", "gif"][index - 1]}`);
-        expect(await changedPaths(fixture, outcome.commit.sha)).toEqual([outcome.data.path, ...files].sort());
+        const files = [1, 2, 3].map((index) => `.local/agent/answer-attachments/${REF.workId}/${REF.taskId}/review/${answerId}/${index}.${["png", "webp", "gif"][index - 1]}`);
+        expect(await changedPaths(fixture, outcome.commit.sha)).toEqual([outcome.data.path]);
+        // 不只是没跟这次一起提交：工作区里也没有等着被 git add 带走的图。
+        expect(await git(fixture.main, "status", "--porcelain", "-uall")).toBe("");
+        expect((await git(fixture.main, "ls-files")).split("\n").filter((path) => /\.(?:png|webp|gif)$/u.test(path))).toEqual([]);
         expect(outcome.commit.sha).toBe((await git(fixture.main, "log", "-1", "--format=%H")).trim());
-        expect(await git(fixture.main, "log", "-1", "--format=%s")).toContain("（含 3 张图片）");
+        expect(await git(fixture.main, "log", "-1", "--format=%s")).toContain("（附 3 张图片）");
         expect(new Uint8Array(await readFile(join(fixture.main, files[0]!)))).toEqual(imageBytes("png"));
 
         const stored = JSON.parse(await readFile(join(fixture.main, outcome.data.path), "utf8"));
         expect(stored.attachments).toEqual([
-            {path: `answers/attachments/${answerId}/1.png`, questionId: "layout", name: "bug.jpg", mime: "image/png", size: imageBytes("png").byteLength, width: IMAGE_SIZES.png[0], height: IMAGE_SIZES.png[1]},
-            {path: `answers/attachments/${answerId}/2.webp`, questionId: null, name: "参考 图.webp", mime: "image/webp", size: imageBytes("webp").byteLength, width: IMAGE_SIZES.webp[0], height: IMAGE_SIZES.webp[1]},
-            {path: `answers/attachments/${answerId}/3.gif`, questionId: "approve", name: "图片 3", mime: "image/gif", size: imageBytes("gif").byteLength, width: IMAGE_SIZES.gif[0], height: IMAGE_SIZES.gif[1]},
+            {key: `${answerId}/1.png`, questionId: "layout", name: "bug.jpg", mime: "image/png", size: imageBytes("png").byteLength, width: IMAGE_SIZES.png[0], height: IMAGE_SIZES.png[1]},
+            {key: `${answerId}/2.webp`, questionId: null, name: "参考 图.webp", mime: "image/webp", size: imageBytes("webp").byteLength, width: IMAGE_SIZES.webp[0], height: IMAGE_SIZES.webp[1]},
+            {key: `${answerId}/3.gif`, questionId: "approve", name: "图片 3", mime: "image/gif", size: imageBytes("gif").byteLength, width: IMAGE_SIZES.gif[0], height: IMAGE_SIZES.gif[1]},
         ]);
 
         const read = await readAnswers(context, {workRef: "w00001", taskRef: "t01", artifactId: "review", filter: "all"});
         const view = read.artifacts[0]!;
-        expect(view.attachments.map((entry) => [entry.answerId, entry.questionId, entry.repoPath, entry.absolutePath])).toEqual(
-            files.map((file, index) => [answerId, ["layout", null, "approve"][index], file, join(fixture.main, file)]),
+        expect(view.attachments.map((entry) => [entry.answerId, entry.questionId, entry.exists, entry.absolutePath])).toEqual(
+            files.map((file, index) => [answerId, ["layout", null, "approve"][index], true, join(fixture.main, file)]),
         );
         // 题的答案带上附在这道题上的图；approve 没有取值，它的图只在答复与 attachments 里。
-        expect(view.questions.map((state) => [state.question.id, state.answer?.attachments.map((entry) => entry.path) ?? null])).toEqual([
-            ["layout", [`answers/attachments/${answerId}/1.png`]],
+        expect(view.questions.map((state) => [state.question.id, state.answer?.attachments.map((entry) => entry.key) ?? null])).toEqual([
+            ["layout", [`${answerId}/1.png`]],
             ["approve", null],
         ]);
 
@@ -557,15 +560,54 @@ describe("答复的图片附件", () => {
         expect(plain.data.answer.attachments).toEqual([]);
     });
 
-    test("读答复时附件路径必须是这份答复自己的目录：手改成别处的答复按读不出处理，给警告", async () => {
+    test("图不在这台机器上（只同步了 Git）：答复照常读，exists 为 false，文字写明本地附件不存在；从别的 worktree 读给的也是主工作区的路径", async () => {
+        const {fixture, context} = await setup("answers-attachments-missing");
+        await fixture.write(`${DIR}/index.html`, page());
+        await publishArtifact(context, {...TARGET, kind: "design"}, asBob);
+        const outcome = await submitAnswer(context, {...TARGET, values: {layout: "cards"}, submittedBy: developer, attachments: [{questionId: "layout", name: "a.png", bytes: imageBytes("png")}]});
+        const query = {workRef: "w00001", taskRef: "t01", artifactId: "review", filter: "all"} as const;
+        const path = join(fixture.main, ".local/agent/answer-attachments", REF.workId, REF.taskId!, "review", outcome.data.answer.answerId, "1.png");
+
+        const worktree = join(fixture.main, ".worktree/other");
+        await git(fixture.main, "worktree", "add", "-q", "-b", "other", worktree);
+        const fromWorktree = await readAnswers(await locateRepository(worktree), query);
+        expect(fromWorktree.artifacts[0]!.attachments.map((entry) => [entry.absolutePath, entry.exists])).toEqual([[path, true]]);
+
+        await rm(join(fixture.main, ".local/agent/answer-attachments"), {recursive: true});
+        const read = await readAnswers(context, query);
+        expect(read.warnings).toEqual([]);
+        expect(read.artifacts[0]!.questions[0]!.answer?.value).toBe("cards");
+        expect(read.artifacts[0]!.attachments.map((entry) => [entry.absolutePath, entry.exists])).toEqual([[path, false]]);
+        const text = await fixture.cli(["answers", "w00001", "t01", "review"]);
+        expect([text.exitCode, text.stdout.includes("（本地附件不存在")]).toEqual([0, true]);
+    });
+
+    test("答复文件落不了位时，已落位的图一起删掉，不留没有答复引用的图", async () => {
+        const {fixture, context} = await setup("answers-attachments-rollback");
+        await fixture.write(`${DIR}/index.html`, page());
+        await publishArtifact(context, {...TARGET, kind: "design"}, asBob);
+        const answers = join(fixture.main, DIR, "answers");
+        await mkdir(answers, {recursive: true});
+        await chmod(answers, 0o555);
+        try {
+            await expect(submitAnswer(context, {...TARGET, values: {layout: "cards"}, submittedBy: developer, attachments: [{questionId: null, name: "a.png", bytes: imageBytes("png")}]})).rejects.toThrow();
+        } finally {
+            await chmod(answers, 0o755);
+        }
+        // 图确实落过位（答复目录建出来了），然后被删掉。
+        const left = await readdir(join(fixture.main, ".local/agent/answer-attachments"), {recursive: true, withFileTypes: true});
+        expect([left.length > 0, left.filter((entry) => !entry.isDirectory())]).toEqual([true, []]);
+    });
+
+    test("读答复时附件的键必须是这份答复自己的目录：手改成别处的答复按读不出处理，给警告", async () => {
         const {fixture, context} = await setup("answers-attachments-tampered");
         await fixture.write(`${DIR}/index.html`, page());
         await publishArtifact(context, {...TARGET, kind: "design"}, asBob);
         const outcome = await submitAnswer(context, {...TARGET, values: {layout: "cards"}, submittedBy: developer, attachments: [{questionId: null, name: "a.png", bytes: imageBytes("png")}]});
         const file = join(fixture.main, outcome.data.path);
         const record = JSON.parse(await readFile(file, "utf8"));
-        for (const path of ["../../../../../../../etc/passwd", "answers/attachments/20200101T000000000Z-00000000/1.png", `answers/attachments/${outcome.data.answer.answerId}/1.svg`]) {
-            await writeFile(file, JSON.stringify({...record, attachments: [{...record.attachments[0], path}]}));
+        for (const key of ["../../../../../../../etc/passwd", "20200101T000000000Z-00000000/1.png", `${outcome.data.answer.answerId}/1.svg`]) {
+            await writeFile(file, JSON.stringify({...record, attachments: [{...record.attachments[0], key}]}));
             const snapshot = await readArtifact(fixture.main, REF);
             expect([snapshot.answers.length, snapshot.warnings.map((warning) => warning.code)]).toEqual([0, ["unreadable_artifact_record"]]);
         }

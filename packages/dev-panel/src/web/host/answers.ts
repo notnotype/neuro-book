@@ -122,9 +122,12 @@ export function draftAttachmentUrl(uploadId: string): string {
     return `/api/answer-uploads/${encodeURIComponent(uploadId)}`;
 }
 
-/** 答复里一张已入库的图的地址：产物目录在产物来源上的地址加相对路径。 */
-export function answerAttachmentUrl(base: string, path: string): string {
-    return `${base}/${path.split("/").map(encodeURIComponent).join("/")}`;
+/** 图不在这台机器上时格子里写的话（图片不进 Git，只存在提交答复的那台机器上）。 */
+export const ATTACHMENT_MISSING_TEXT = "本地附件不存在";
+
+/** 已提交的答复里一张图的地址：`attachmentBase` 加图的 `key`。 */
+export function answerAttachmentUrl(base: string, key: string): string {
+    return `${base}/${key.split("/").map(encodeURIComponent).join("/")}`;
 }
 
 /**
