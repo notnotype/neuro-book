@@ -39,7 +39,7 @@ import {PART_COMMAND_DECLARATIONS, partCommands} from "./commands/part-commands"
 import {SCENE_COMMAND_DECLARATIONS, sceneCommands} from "./commands/scene-commands";
 import {VIEW_COMMAND_DECLARATIONS, viewCommands} from "./commands/view-commands";
 import {appearanceSetting, dragCardRefreshSetting, dragCardShrinkSetting, dragFeelSetting, dropSectorsSetting, dropSplitSetting, editorPanelsKey, notificationsKey, quickPickKey, THEME_CHOICES_PROVIDER, themeSetting, WORKBENCH_EDITOR_AREA_POINT, WORKBENCH_PAGES_POINT, WORKBENCH_SCENES_POINT, workbenchCatalogKey} from "../shared/contracts";
-import type {EditorPanelsService, EditorSaveGate, NotificationInput, SceneDeclaration} from "../shared/contracts";
+import type {EditorPanelsService, EditorSaveGate, EditorTabInfo, NotificationInput, SceneDeclaration} from "../shared/contracts";
 import {createEditorPanels} from "../shared/editor-panels";
 import {scenesPoint} from "../shared/scenes";
 import {launchSceneOf, withoutLaunchScene} from "./launch-scene";
@@ -86,6 +86,7 @@ import {layoutDocStoreFor} from "./state/layout-doc-store";
 import type {LayoutDocStore} from "./state/layout-doc-store";
 import {workbenchState, workbenchStateBindings} from "./state/public-state";
 import {buildSceneCatalog, sceneStoreFor} from "./state/scene-store";
+import {createSceneTabs} from "./state/scene-tabs";
 import {unresolvedContainerRefs} from "./state/containers";
 import {viewContainerCatalog, ViewRegistry} from "./views/registry";
 
@@ -249,27 +250,37 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                 }, {once: true});
                 return store;
             });
+            const editorTabInfo = shallowRef<EditorTabInfo | null>(null);
+            const sceneTabs = createSceneTabs({
+                scenes,
+                document: () => (layout.current.value?.state.ready === true ? layout.current.value.actions.document() : null),
+                info: editorTabInfo,
+                signal: context.signal,
+            });
             // 双维状态（场景 / IDE 与当前场景）实时投影到布局 store，不改写底层布局记录。
             const stopSceneSync = watch(
                 [() => layout.current.value, () => scenes.state.mode, () => scenes.state.activeScene, () => scenes.state.ephemeral],
                 ([store, mode, activeScene, ephemeral]) => {
                     if (store === null) return;
-                    store.actions.acceptSceneProjection(mode === "scene" && activeScene !== null ? {scene: activeScene, ephemeral} : null);
+                    store.actions.acceptSceneProjection(mode === "scene" && activeScene !== null ? {scene: activeScene, ephemeral, tabShown: sceneTabs.shown} : null);
                 },
                 {immediate: true},
             );
             context.signal.addEventListener("abort", () => stopSceneSync(), {once: true});
             // 编辑器的结构操作只在 `ready` 之后才来，那时 store 已经建好（外壳挂载时 `acquire`）。
             const editorPanels: EditorPanelsService = {
-                ...createEditorPanels({
+                ...sceneTabs.wrap(createEditorPanels({
                     document: () => (layout.current.value as LayoutDocStore).actions.document(),
                     rendered: () => (layout.current.value as LayoutDocStore).actions.rendered(),
                     apply: (operation, options) => (layout.current.value as LayoutDocStore).actions.apply(operation, options),
                     policy: createLayoutPolicy(),
-                }),
+                })),
                 ready: computed(() => layout.current.value?.state.ready === true),
                 acceptSaveGate: (gate) => {
                     editorSaveGate = gate;
+                },
+                acceptTabInfo: (info) => {
+                    editorTabInfo.value = info;
                 },
                 flush: () => void layout.current.value?.actions.save(),
             };
@@ -343,7 +354,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                 shell: {load: async () => {
                     layout.acquire();
                     return (await import("./components/WorkbenchShell.vue")).default;
-                }, props: () => ({layout: layout.acquire(), scenes, commands, views, editorArea, companions, companionHost: CompanionHost, reportCompanionCorner: (reserve: number) => {
+                }, props: () => ({layout: layout.acquire(), scenes, sceneTabs, commands, views, editorArea, companions, companionHost: CompanionHost, reportCompanionCorner: (reserve: number) => {
                     companionCorner.value = reserve;
                 }, chrome, project: projectTitle, dropSectors: settings.get(dropSectorsSetting), dragFeel: settings.get(dragFeelSetting), dragCardShrink: settings.get(dragCardShrinkSetting), dragCardRefresh: settings.get(dragCardRefreshSetting), dropSplit: settings.get(dropSplitSetting), unreadNotifications: notifications.center.unread.value, attachPaneFocus: (move: PaneFocusMover) => {
                     movePaneFocus = move;

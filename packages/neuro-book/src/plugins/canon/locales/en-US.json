@@ -609,6 +609,9 @@
         },
         "lineReady": {
             "reason": "The line table is not read yet"
+        },
+        "multiLine": {
+            "reason": "The work has a single storyline"
         }
     },
     "revisions": {

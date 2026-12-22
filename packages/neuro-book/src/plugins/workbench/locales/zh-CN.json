@@ -172,6 +172,12 @@
                 },
                 "toggle-companion": {
                     "title": "展开或收起写作助手"
+                },
+                "toggle-scene-view": {
+                    "title": "展开或收起场景视图"
+                },
+                "toggle-stage-editor": {
+                    "title": "展开或收起对照文档"
                 }
             },
             "settings": {
@@ -435,6 +441,9 @@
         },
         "hasNotifications": {
             "reason": "通知中心是空的"
+        },
+        "sceneStage": {
+            "reason": "当前场景不以对话为主舞台"
         }
     },
     "themes": {
@@ -712,21 +721,32 @@
     "scenes": {
         "writing": {
             "title": "写作",
-            "description": "专注正文写作与章节目录，按需唤出浮动的写作助手与设定参考"
+            "description": "专注正文写作与章节目录，按需唤出写作助手、设定参考与本场速查",
+            "actions": {
+                "reference": "设定参考",
+                "cheat": "本场速查"
+            }
         },
         "canon": {
             "title": "设定",
-            "description": "浏览与编辑世界设定条目，按需展开待处理与改动记录"
+            "description": "浏览与编辑世界设定条目，按需展开待处理与改动记录",
+            "actions": {
+                "pending": "待处理"
+            }
         },
         "agent": {
             "title": "Agent",
-            "description": "宽敞的对话与 Bot 协作主舞台，按需展开对照文档"
+            "description": "宽敞的对话与 Bot 协作主舞台，按需展开对照文档",
+            "actions": {
+                "stageEditor": "对照文档"
+            }
         }
     },
     "sceneCommands": {
         "pickScene": "选择工作场景",
         "pickPlaceholder": "输入场景名快速切换",
         "noScenes": "没有可用的工作场景",
-        "unknownScene": "没有这个工作场景：{{sceneId}}"
+        "unknownScene": "没有这个工作场景：{{sceneId}}",
+        "viewNotOffered": "当前场景里没有这个视图"
     }
 }

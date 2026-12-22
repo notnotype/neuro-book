@@ -29,8 +29,9 @@ export function layoutContents(doc: LayoutDoc, editorHeadHeight: (panel: string)
     return Object.entries(doc.panels).flatMap(([id, panel]): GridContentInput[] => {
         const insetTop = panel.role === "editor" ? editorHeadHeight(id) : headless.has(id) ? 0 : headHeight(id);
         // 空的编辑组也要一块内容：空态的提示在里面。
-        if (panel.role === "editor" && panel.tabs.length === 0) return [{key: `editor:${id}`, leaf: id, insetTop, active: true}];
-        return panel.tabs.map((tab) => ({key: tabKey(tab), leaf: id, insetTop, active: panel.active === tabKey(tab)}));
+        const empty: GridContentInput[] = panel.role === "editor" && (panel.tabs.length === 0 || panel.active === null) ? [{key: `editor:${id}`, leaf: id, insetTop, active: true}] : [];
+        // 场景里没有属于它的标签时（`scene-projection.ts`）标签都在、没有一个活动：画空态，标签的内容照样停放着。
+        return [...empty, ...panel.tabs.map((tab) => ({key: tabKey(tab), leaf: id, insetTop, active: panel.active === tabKey(tab)}))];
     });
 }
 

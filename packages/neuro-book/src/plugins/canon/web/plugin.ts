@@ -25,7 +25,7 @@ import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import type {EditorPageDeclaration} from "nbook/plugins/editor/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {notificationsKey, quickPickKey, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import {CANON_SCENE_ID, notificationsKey, quickPickKey, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
 import type {ItemDeclaration, OverlayDeclaration} from "nbook/plugins/workbench/shared/contracts";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
 import type {ItemImplementation, ViewImplementation, WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
@@ -115,6 +115,10 @@ export const canonState = definePublicState("nbook.canon", {
     /** 窗口在看的线（输出 34）：空串是按章节自动。 */
     line: {type: "string", unready: ""},
     lineReady: {type: "boolean", unready: false, reason: canonText("state.lineReady.reason")},
+    /** 可选的线多于一条：标题栏的世界线胶囊据此出现。 */
+    multiLine: {type: "boolean", unready: false, reason: canonText("state.multiLine.reason")},
+    /** 待处理的条数：场景动作的计数读它。 */
+    pendingCount: {type: "number", unready: 0},
 });
 /** 状态栏左侧；标题由约定键补（`statusItems.pending-count.title`）。 */
 const PENDING_COUNT_DECLARATION: Written<ItemDeclaration, "title"> = {alignment: "left", order: 10, priority: 40, command: {id: SHOW_PENDING_COMMAND}, when: {requires: [canonState.key("hasPending")]}};
@@ -240,7 +244,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                 windowLine.release();
                 world?.dispose();
             }, {once: true});
-            const publicState = bindingsOf(canonState, {hasPending: computed(() => (pendingCount.count.value ?? 0) > 0), line: computed(() => windowLine.line.value), lineReady: windowLine.ready});
+            const publicState = bindingsOf(canonState, {hasPending: computed(() => (pendingCount.count.value ?? 0) > 0), line: computed(() => windowLine.line.value), lineReady: windowLine.ready, multiLine: computed(() => windowLine.ready.value && windowLine.options.value.length > 1), pendingCount: computed(() => pendingCount.count.value ?? 0)});
             const lineItem: ItemImplementation = {
                 text: () => lineItemText(windowLine),
                 icon: () => ({name: "i-lucide-git-branch"}),
@@ -328,7 +332,21 @@ export const canonBrowserPlugin: PluginDefinition = {
                 const read = publicStateService.instance.read(EDITOR_ACTIVE_DOCUMENT_KEY);
                 return read.status === "ready" && typeof read.value === "string" && read.value !== "" ? read.value : null;
             };
-            const sidebarItems = () => context.declarations.list<SidebarItemDeclaration>(CANON_SIDEBAR_ITEMS_POINT)
+            /**
+             * 写作景与设定景的左栏只有条目树：剧情页的入口在因果景、编排景里（它们用同一个视图），IDE 模式全都有。
+             * 读不到工作台的状态（测试窗口）时照画。
+             */
+            const plotEntriesShown = (): boolean => {
+                if (publicStateService.status !== "resolved") return true;
+                const read = (key: string): unknown => {
+                    const value = publicStateService.instance.read(key);
+                    return value.status === "ready" ? value.value : null;
+                };
+                if (read(WORKBENCH_MODE_STATE) !== "scene") return true;
+                const scene = read(WORKBENCH_ACTIVE_SCENE_STATE);
+                return scene !== WRITING_SCENE_ID && scene !== CANON_SCENE_ID;
+            };
+            const sidebarItems = () => (plotEntriesShown() ? context.declarations.list<SidebarItemDeclaration>(CANON_SIDEBAR_ITEMS_POINT) : [])
                 .map((item) => ({
                     id: item.id,
                     title: item.declaration.title!,

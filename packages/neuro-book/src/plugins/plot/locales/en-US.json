@@ -703,5 +703,23 @@
         "droppedTitle": "Drop decision: {{text}}",
         "reopenedTitle": "Reopen decision: {{text}}",
         "supersededTitle": "Supersede decision: {{text}}"
+    },
+    "scenes": {
+        "causal": {
+            "title": "Causality",
+            "description": "See causes and consequences across the whole book, with foreshadowing, secrets and open decisions on the left",
+            "actions": {
+                "dualView": "Compare chapters",
+                "decisions": "Open decisions"
+            }
+        },
+        "arrange": {
+            "title": "Arrange",
+            "description": "Place story beats into chapters across the whole screen, with the chapter cheat sheet on demand",
+            "actions": {
+                "dualView": "Side by side",
+                "cheat": "Chapter cheat sheet"
+            }
+        }
     }
 }

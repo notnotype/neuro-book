@@ -2,6 +2,8 @@
  * 工作台双维与场景命令（w00066/t05）：
  * - `nbook.view.set-mode`：在场景模式与 IDE 全功能模式之间切换（省略参数时直接反转）；
  * - `nbook.view.select-scene`：切换到指定场景（省略参数时打开命令面板选择器列出全部已注册场景）；
+ * - `nbook.view.toggle-scene-view`：把当前场景左岛可换看的视图、右栏按需打开的视图换上或收回（场景动作用）；
+ * - `nbook.view.toggle-stage-editor`：Agent 景的对照文档；
  * - `nbook.view.toggle-companion`：在写作/设定等场景下展开或收起写作搭子浮层（`workbench.companions`），展开回到收起前的形态。
  */
 
@@ -11,11 +13,13 @@ import {Type} from "typebox";
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
 
 import type {QuickPick} from "../../shared/contracts";
+import {TOGGLE_SCENE_VIEW_COMMAND, TOGGLE_STAGE_EDITOR_COMMAND} from "../../shared/scenes";
 import type {WorkbenchMode} from "../../shared/scenes";
 import {workbenchText} from "../../shared/text";
 import type {LayoutDocStore} from "../state/layout-doc-store";
 import {viewKey} from "../state/layout-present";
 import {workbenchState} from "../state/public-state";
+import {sceneAuxView, sceneSidebarView} from "../state/scene-store";
 import type {SceneStore} from "../state/scene-store";
 
 export const SET_MODE_COMMAND = "nbook.view.set-mode";
@@ -45,6 +49,23 @@ export const SCENE_COMMAND_DECLARATIONS = {
         keybinding: "Mod+Alt+S",
         expose: {agent: "never"},
         when: {requires: [workbenchState.key("layoutReady")]},
+    },
+    [TOGGLE_SCENE_VIEW_COMMAND]: {
+        category: workbenchText("categories.view"),
+        description: "In scene mode, show or put away one of the views the current scene offers on demand: a view of its left panel, or a view of its right panel.",
+        args: Type.Object({viewId: Id}, {additionalProperties: false}),
+        effect: "write",
+        // 要给视图 id，命令面板里选不了：由场景动作与快捷键带参数执行。
+        expose: {agent: "never", human: false},
+        when: {requires: [workbenchState.key("layoutReady")]},
+    },
+    [TOGGLE_STAGE_EDITOR_COMMAND]: {
+        category: workbenchText("categories.view"),
+        description: "In a conversation-stage scene, show or hide the documents beside the conversation.",
+        args: Type.Object({}, {additionalProperties: false}),
+        effect: "write",
+        expose: {agent: "never"},
+        when: {requires: [workbenchState.key("layoutReady"), workbenchState.key("sceneStage")]},
     },
     [TOGGLE_COMPANION_COMMAND]: {
         category: workbenchText("categories.view"),
@@ -118,6 +139,32 @@ export function sceneCommands(
                 if (picked.kind === "unavailable") return {ok: false, code: "unavailable", reason: picked.reason};
                 if (picked.kind !== "item") return DONE;
                 return activateScene(picked.id);
+            },
+        },
+        [TOGGLE_SCENE_VIEW_COMMAND]: {
+            run: (raw) => {
+                if (layout() === null) return {ok: false, code: "unavailable", reason: workbenchText("layout.notOpen")};
+                const {viewId} = raw as {readonly viewId: string};
+                const scene = scenes.state.mode === "scene" ? scenes.state.activeScene : null;
+                const tabs = scene?.declaration.sidebarTabs ?? [];
+                if (scene !== null && (scene.declaration.onDemandAuxViews ?? []).includes(viewId)) {
+                    scenes.actions.setAuxView(scene.id, sceneAuxView(scene, scenes.state.ephemeral) === viewId ? null : viewId);
+                    return DONE;
+                }
+                if (scene !== null && tabs.includes(viewId)) {
+                    // 正看着它、侧栏也开着才换回缺省的那个；侧栏收着时按它是要看见它。
+                    const showing = sceneSidebarView(scene, scenes.state.ephemeral) === viewId && layout()!.actions.partVisible("sidebar");
+                    scenes.actions.showSidebarView(scene.id, showing ? tabs[0]! : viewId);
+                    return DONE;
+                }
+                return {ok: false, code: "unavailable", reason: workbenchText("sceneCommands.viewNotOffered")};
+            },
+        },
+        [TOGGLE_STAGE_EDITOR_COMMAND]: {
+            run: () => {
+                if (layout() === null) return {ok: false, code: "unavailable", reason: workbenchText("layout.notOpen")};
+                scenes.actions.toggleStageEditorOpen();
+                return DONE;
             },
         },
         [TOGGLE_COMPANION_COMMAND]: {

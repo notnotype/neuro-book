@@ -2,7 +2,8 @@
  * 工作台双维与场景状态 store（w00066/t05）：
  * - 持久化 `mode`（`"scene"` 默认 / `"ide"`）与 `activeSceneId`（默认写作景，所选场景不存在时自动回落到首个已注册场景）；
  * - 收集并排序所有 `workbench.scenes` 贡献声明（内置与第三方插件，不写死 3 个），同时预留 `registerCustomScene` / `unregisterCustomScene` 接口供后续用户保存自定义场景；
- * - 维护每个场景内的临时开关覆盖（如写作景按需打开设定参考侧栏、Agent 景按需打开对照文档、场景内按需展开底部面板等），不污染底层 IDE 布局文档。
+ * - 维护每个场景内的临时开关覆盖（左岛换看哪个视图、右栏按需打开哪个视图、Agent 景的对照文档、底部面板等），不污染底层 IDE 布局文档；
+ *   每个场景停在哪个编辑器标签不在这里，见 `scene-tabs.ts`。
  */
 
 import {manifestFormat} from "@notnotype/nb-plugin-format/neurobook";
@@ -62,8 +63,10 @@ const INITIAL_DEFAULTS: SceneDefaults = {mode: "scene", assist: "light"};
 
 /** 场景内的临时交互覆写，仅在内存存活，不改写用户 IDE 布局记录。 */
 export interface SceneEphemeralState {
-    /** 写作景按需打开的设定参考侧栏（切侧栏查看 `nbook.canon.entries`）。 */
-    readonly referenceOpen: boolean;
+    /** 左岛换看的视图（键为场景 id，值是场景 `sidebarTabs` 里的一个）；没有这一键就是缺省的那个。 */
+    readonly sidebarView: Readonly<Record<string, string>>;
+    /** 右栏按需打开着的视图（键为场景 id，值是场景 `onDemandAuxViews` 里的一个）；没有这一键就是收着。 */
+    readonly auxView: Readonly<Record<string, string>>;
     /** Agent 景按需打开的对照编辑区。 */
     readonly stageEditorOpen: boolean;
     /** 场景内用户显式打开/关闭的底部面板（键为场景 id）。 */
@@ -75,12 +78,33 @@ export interface SceneEphemeralState {
 }
 
 const INITIAL_EPHEMERAL: SceneEphemeralState = {
-    referenceOpen: false,
+    sidebarView: {},
+    auxView: {},
     stageEditorOpen: false,
     panelOpen: {},
     sidebarHidden: {},
     agentRailCollapsed: false,
 };
+
+/** 去掉一个键；没有这个键时交回同一个对象，读它的不重算。 */
+function without<T>(record: Readonly<Record<string, T>>, key: string): Readonly<Record<string, T>> {
+    if (!(key in record)) return record;
+    const {[key]: _dropped, ...rest} = record;
+    return rest;
+}
+
+/** 左岛此刻看的视图：用户换过就是换的那个，否则是 `sidebarTabs` 的第一个；场景没有声明 `sidebarTabs` 时为 null。 */
+export function sceneSidebarView(scene: SceneEntry, ephemeral: SceneEphemeralState): string | null {
+    const tabs = scene.declaration.sidebarTabs ?? [];
+    const chosen = ephemeral.sidebarView[scene.id];
+    return chosen !== undefined && tabs.includes(chosen) ? chosen : (tabs[0] ?? null);
+}
+
+/** 右栏此刻按需打开着的视图；收着、或声明里没有它时为 null。 */
+export function sceneAuxView(scene: SceneEntry, ephemeral: SceneEphemeralState): string | null {
+    const open = ephemeral.auxView[scene.id];
+    return open !== undefined && (scene.declaration.onDemandAuxViews ?? []).includes(open) ? open : null;
+}
 
 function defineSceneStore(bound: boolean) {
     return defineStore("workbench-scene", ({persist}) => {
@@ -152,7 +176,17 @@ function defineSceneStore(bound: boolean) {
         const companion = computed<CompanionStateRecord>(() => (companionNarrow.value && !companionOpenedInNarrow.value
             ? {...companionCurrent.value, mode: "collapsed"}
             : companionCurrent.value));
+        function collapseCompanion(): void {
+            companionOpenedInNarrow.value = false;
+            if (companionCurrent.value.mode !== "collapsed") commitCompanion({...companionCurrent.value, mode: "collapsed"});
+        }
+        /** 搭子展开时收起当前场景的右岛：两样都占右缘，同时只留一样。 */
+        function closeAuxView(): void {
+            const auxView = without(ephemeral.value.auxView, activeSceneId.value);
+            if (auxView !== ephemeral.value.auxView) ephemeral.value = {...ephemeral.value, auxView};
+        }
         function expandShownCompanion(): void {
+            closeAuxView();
             companionOpenedInNarrow.value = companionNarrow.value;
             const shown = companionCurrent.value;
             if (shown.mode === "collapsed") commitCompanion({...shown, mode: shown.restore});
@@ -196,16 +230,27 @@ function defineSceneStore(bound: boolean) {
                     commitState({mode: "scene", activeSceneId: sceneId});
                     return true;
                 },
-                setReferenceOpen(open: boolean): void {
-                    if (ephemeral.value.referenceOpen === open) return;
-                    ephemeral.value = {...ephemeral.value, referenceOpen: open};
+                /** 左岛换看 `viewId`（要在场景的 `sidebarTabs` 里）；收着的侧栏一并展开，不然换了也看不到。 */
+                showSidebarView(sceneId: string, viewId: string): void {
+                    const scene = scenes.value.find((entry) => entry.id === sceneId);
+                    if (scene === undefined || !(scene.declaration.sidebarTabs ?? []).includes(viewId)) return;
+                    ephemeral.value = {
+                        ...ephemeral.value,
+                        sidebarView: {...ephemeral.value.sidebarView, [sceneId]: viewId},
+                        sidebarHidden: {...ephemeral.value.sidebarHidden, [sceneId]: false},
+                    };
                 },
-                toggleReferenceOpen(): boolean {
-                    const next = !ephemeral.value.referenceOpen;
-                    // 打开参考时撤掉“藏起侧栏”的覆写，否则按下去什么也看不到。
-                    const sidebarHidden = next ? {} : ephemeral.value.sidebarHidden;
-                    ephemeral.value = {...ephemeral.value, referenceOpen: next, sidebarHidden};
-                    return next;
+                /** 在右栏按需打开 `viewId`（要在场景的 `onDemandAuxViews` 里）；null 收起。右岛与展开的搭子都在右缘，打开时收起搭子。 */
+                setAuxView(sceneId: string, viewId: string | null): void {
+                    if (viewId === null) {
+                        const auxView = without(ephemeral.value.auxView, sceneId);
+                        if (auxView !== ephemeral.value.auxView) ephemeral.value = {...ephemeral.value, auxView};
+                        return;
+                    }
+                    const scene = scenes.value.find((entry) => entry.id === sceneId);
+                    if (scene === undefined || !(scene.declaration.onDemandAuxViews ?? []).includes(viewId)) return;
+                    if (ephemeral.value.auxView[sceneId] !== viewId) ephemeral.value = {...ephemeral.value, auxView: {...ephemeral.value.auxView, [sceneId]: viewId}};
+                    collapseCompanion();
                 },
                 setStageEditorOpen(open: boolean): void {
                     if (ephemeral.value.stageEditorOpen === open) return;
@@ -227,6 +272,7 @@ function defineSceneStore(bound: boolean) {
                 /** 搭子浮层换形态；换到展开形态时记作 `restore`，收起后回到它。 */
                 setCompanionMode(nextMode: CompanionStateRecord["mode"]): void {
                     companionOpenedInNarrow.value = companionNarrow.value && nextMode !== "collapsed";
+                    if (nextMode !== "collapsed") closeAuxView();
                     const shown = companionCurrent.value;
                     commitCompanion({...shown, mode: nextMode, restore: nextMode === "collapsed" ? shown.restore : nextMode});
                 },
@@ -246,8 +292,7 @@ function defineSceneStore(bound: boolean) {
                     if (companion.value.mode === "collapsed") {
                         expandShownCompanion();
                     } else {
-                        companionOpenedInNarrow.value = false;
-                        commitCompanion({...companionCurrent.value, mode: "collapsed"});
+                        collapseCompanion();
                     }
                     return companion.value.mode;
                 },

@@ -21,13 +21,13 @@ import TitleActions from "nbook/ui/menus/TitleActions.vue";
 import {buttonBudget, NO_TITLE_ACTIONS} from "nbook/ui/menus/title-actions";
 import type {TitleActionsModel} from "nbook/ui/menus/title-actions";
 
-import {WORKBENCH_FILE_DROP} from "../../shared/contracts";
+import {editorTabKey, WORKBENCH_FILE_DROP} from "../../shared/contracts";
 import type {ViewRailRequestResult, WorkbenchFileDrop, WorkbenchFileDropHost} from "../../shared/contracts";
 import {editorTabIdOf} from "../../shared/editor-panels";
 import {DOCK_COMMAND, FLOAT_COMMAND, SET_PANEL_COLLAPSED_COMMAND, TOGGLE_PANEL_MAXIMIZED_COMMAND} from "../commands/panel-commands";
 import {MOVE_VIEW_COMMAND, moveTargetItem, moveTargetsFor} from "../commands/view-commands";
 import {AGENT_CONVERSATION_VIEW_ID, SELECT_SCENE_COMMAND, SET_MODE_COMMAND} from "../commands/scene-commands";
-import {WRITING_SCENE_ID} from "../../shared/scenes";
+import {TOGGLE_SCENE_VIEW_COMMAND, WRITING_SCENE_ID} from "../../shared/scenes";
 import type {CompanionMode, CompanionPosition} from "../../shared/companions";
 import type {WorkbenchMode} from "../../shared/scenes";
 import {workbenchText} from "../../shared/text";
@@ -36,7 +36,9 @@ import {OPEN_VIEW_COMMAND} from "../../shared/views";
 import {NOTIFICATIONS_VIEW} from "../notifications";
 import type {FloatRailState, LayoutDocStore} from "../state/layout-doc-store";
 import type {CompanionSource} from "../companions";
+import {sceneSidebarView} from "../state/scene-store";
 import type {SceneStore} from "../state/scene-store";
+import type {SceneTabs} from "../state/scene-tabs";
 import {canResetContainer, containerHomeRegion, containerMoveTargets, containerRegion, regionContainers, regionSections, viewSection} from "../state/containers";
 import {entriesOnRail, focusLandings, isSoleWindow, layoutStructureKey, mergedSections, panelTitle, regionEntries, regionEntryIntent, regionVisible, standbyViews, titleOnlyPanels, viewIdOf, viewKey} from "../state/layout-present";
 import type {ContainerEntry, FocusLanding} from "../state/layout-present";
@@ -81,6 +83,8 @@ const props = defineProps<{
     layout: LayoutDocStore;
     /** 场景与双维状态 store；未给时按传统 IDE 外壳运行。 */
     scenes?: SceneStore;
+    /** 场景里哪些编辑器标签画出来、哪块编辑组不画标签条；与 `scenes` 成对给。 */
+    sceneTabs?: Pick<SceneTabs, "shown" | "stagePanel">;
     /** 写作搭子（`workbench.companions`）：浮动 Agent 场景里挂的轻浮层；没有时场景里不画搭子，标题栏也没有它的开合入口。 */
     companions?: CompanionSource;
     /** 搭子的承载组件（`createCompanionHost`），与 `companions` 成对给。 */
@@ -265,11 +269,12 @@ onBeforeUnmount(() => {
 const COMPANION_NARROW_WINDOW = 640;
 watch(() => windowWidth.value < COMPANION_NARROW_WINDOW, (narrow) => props.scenes?.actions.setCompanionNarrow(narrow), {immediate: true});
 onBeforeUnmount(() => window.removeEventListener("resize", onWindowResize));
+const CANON_ENTRIES_VIEW = "nbook.canon.entries";
 const writingReferenceState = computed(() => {
     if (workbenchMode.value !== "scene" || activeScene.value?.id !== WRITING_SCENE_ID) return null;
     // 只有已加载设定条目视图时才提供“设定参考”快捷切换。
-    if (!catalog.value.has("nbook.canon.entries")) return null;
-    return {open: props.scenes?.state.ephemeral.referenceOpen === true};
+    if (!catalog.value.has(CANON_ENTRIES_VIEW)) return null;
+    return {open: props.scenes !== undefined && sceneSidebarView(activeScene.value, props.scenes.state.ephemeral) === CANON_ENTRIES_VIEW};
 });
 const stageEditorState = computed(() => {
     if (workbenchMode.value !== "scene" || activeScene.value?.declaration.primaryRegion !== "auxiliarybar") return null;
@@ -289,6 +294,10 @@ const scenePanelState = computed(() => {
 
 /** 场景模式里声明了编辑区沉浸的场景（写作景）：编辑组收起面包屑与格式工具条。IDE 模式永远不收。 */
 const focusEditor = computed(() => workbenchMode.value === "scene" && activeScene.value?.declaration.focusEditor === true);
+/** 主画布占着的那块编辑组：不画标签条与面包屑。IDE 模式里是 null。 */
+const stagePanel = computed(() => props.sceneTabs?.stagePanel() ?? null);
+/** 场景的标签条只列属于它的标签；没有场景的宿主全都列。 */
+const editorTabShown = (tabId: string): boolean => props.sceneTabs?.shown(editorTabKey(tabId)) ?? true;
 
 function run(id: string, args: Record<string, unknown> = {}): void {
     void props.commands.execute(id, args, {source: "user"});
@@ -314,7 +323,7 @@ function editorContextOf(panelId: string): EditorAreaContext {
     let context = editorContexts.get(panelId);
     if (context === undefined) {
         // 浮动窗盖在最大化的面板上面，不算被盖住。
-        context = {visible: computed(() => state.value.maximized === null || state.value.maximized === panelId || isFloating(doc.value, panelId)), focus: focusEditor};
+        context = {visible: computed(() => state.value.maximized === null || state.value.maximized === panelId || isFloating(doc.value, panelId)), focus: computed(() => focusEditor.value || stagePanel.value === panelId)};
         editorContexts.set(panelId, context);
     }
     return context;
@@ -1358,7 +1367,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                     @select-scene="(sceneId) => run(SELECT_SCENE_COMMAND, {sceneId})"
                     @set-mode="(mode) => run(SET_MODE_COMMAND, {mode})"
                     @toggle-companion="scenes?.actions.toggleCompanion()"
-                    @toggle-writing-reference="scenes?.actions.toggleReferenceOpen()"
+                    @toggle-writing-reference="run(TOGGLE_SCENE_VIEW_COMMAND, {viewId: CANON_ENTRIES_VIEW})"
                     @toggle-stage-editor="scenes?.actions.toggleStageEditorOpen()"
                 />
                 <div v-else class="workbench-shell__titlebar">
@@ -1451,7 +1460,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                 </template>
                 <template #head="{panelId, idPrefix}">
                     <template v-if="renderedDoc.panels[panelId]?.role === 'editor'">
-                        <component :is="editorArea.head" v-if="editorArea !== null" :key="editorArea.id" :panel-id="panelId" :dragging-tab="dragPlaceholder" :frame-actions="editorFrameActions(panelId)" :focus="focusEditor" />
+                        <component :is="editorArea.head" v-if="editorArea !== null" :key="editorArea.id" :panel-id="panelId" :dragging-tab="dragPlaceholder" :frame-actions="editorFrameActions(panelId)" :focus="focusEditor || stagePanel === panelId" :strip="stagePanel !== panelId" :tab-shown="editorTabShown" />
                     </template>
                     <WorkbenchPanelHead v-else v-bind="toolHeadProps(panelId, idPrefix)" v-on="toolHeadEvents(panelId)" @vue:mounted="onHeadMounted(panelId)">
                         <template v-if="headActions.has(panelId)" #actions>

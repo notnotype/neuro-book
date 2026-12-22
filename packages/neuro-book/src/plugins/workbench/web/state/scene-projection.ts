@@ -7,17 +7,18 @@
 import {isFloating, regionNodeOf, setActiveContainer, setBarHidden, setContainerRail, setPanelHidden, treeLeaves} from "@notnotype/nb-workbench-layout";
 import type {LayoutDoc, PanelName} from "@notnotype/nb-workbench-layout";
 
-import {WRITING_SCENE_ID} from "../../shared/scenes";
 import {regionAnchor, regionSections} from "./containers";
+import {sceneAuxView, sceneSidebarView} from "./scene-store";
 import type {SceneEntry, SceneEphemeralState} from "./scene-store";
 
-const CANON_ENTRIES_CONTAINER = "view:nbook.canon.entries";
 const AGENT_CONVERSATION_CONTAINER = "view:nbook.agent.conversation";
 const EMPTY_SET: ReadonlySet<string> = new Set();
 
 export interface SceneProjectionSpec {
     readonly scene: SceneEntry;
     readonly ephemeral: SceneEphemeralState;
+    /** 这个标签此刻在场景里画不画（`scene-tabs.ts`）；不给时全都画。 */
+    readonly tabShown?: (key: string) => boolean;
 }
 
 export interface ProjectedScene {
@@ -47,14 +48,16 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
     next = applyResult(next, setBarHidden(next, "activitybar", !wantActivityBar));
     next = applyResult(next, setBarHidden(next, "statusbar", !wantStatusBar));
 
-    // 2. 侧栏：按场景声明的容器（写作景打开“设定参考”时临时切到设定条目树；窄屏 < 640px 默认收起以让正文占满视口）
-    const usingWritingReference = scene.id === WRITING_SCENE_ID && ephemeral.referenceOpen;
-    const desiredSidebarContainer = usingWritingReference ? CANON_ENTRIES_CONTAINER : (decl.sidebarContainer ?? null);
+    // 2. 侧栏：按场景声明的容器；用户换看了 `sidebarTabs` 里别的视图时是那个视图的容器。窄屏 < 640px 默认收起以让正文占满视口。
+    const sidebarView = sceneSidebarView(scene, ephemeral);
+    const switchedSidebar = sidebarView !== null && sidebarView !== decl.sidebarTabs?.[0];
+    const switchedContainer = switchedSidebar ? (regionSections(next, "sidebar").find((section) => section.viewId === sidebarView)?.container ?? null) : null;
+    const desiredSidebarContainer = switchedContainer ?? decl.sidebarContainer ?? null;
     const sidebarHiddenOverride = ephemeral.sidebarHidden[scene.id];
     const narrowViewport = viewportWidth > 0 && viewportWidth < 640;
     const sidebarHidden = sidebarHiddenOverride !== undefined
         ? sidebarHiddenOverride
-        : (desiredSidebarContainer === null || (narrowViewport && !usingWritingReference));
+        : (desiredSidebarContainer === null || narrowViewport);
     const sidebarAnchor = regionAnchor(next, "sidebar");
     if (sidebarAnchor !== null) {
         if (sidebarHidden) {
@@ -88,12 +91,15 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
         }
     }
 
-    // 4. 右栏（Agent 呈现：floating / stage / docked）
+    // 4. 右栏（Agent 呈现：floating / stage / docked）。floating 只把消息视图拿出右栏，右栏本身留给按需打开的视图：没有打开时整个收着。
     const agentMode = decl.agentMode ?? "floating";
+    const auxView = sceneAuxView(scene, ephemeral);
+    const auxSection = auxView === null ? undefined : regionSections(next, "auxiliarybar").find((section) => section.viewId === auxView);
     const auxAnchor = regionAnchor(next, "auxiliarybar");
     if (auxAnchor !== null) {
         if (agentMode === "floating") {
-            next = applyResult(next, setPanelHidden(next, auxAnchor, true));
+            next = applyResult(next, setPanelHidden(next, auxAnchor, auxSection === undefined));
+            if (auxSection !== undefined) next = applyResult(next, setActiveContainer(next, auxAnchor, auxSection.container));
         } else {
             next = applyResult(next, setPanelHidden(next, auxAnchor, false));
             if (agentMode === "stage" && next.panels[auxAnchor]?.entries?.includes(AGENT_CONVERSATION_CONTAINER) === true) {
@@ -114,11 +120,12 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
     // 5. 收集场景级过滤隐藏的面板
     const removed = new Set<string>();
 
-    // 5a. 侧栏同容器视图过滤（例如写作景只留 nbook.explorer，隐藏 sessions/agent/reference 分节）
-    if (!sidebarHidden && !usingWritingReference && decl.visibleViews !== undefined && decl.visibleViews.length > 0 && sidebarAnchor !== null) {
+    // 5a. 侧栏同容器视图过滤：只留场景的视图，换看别的视图时只留换看的那个
+    const sidebarViews = switchedContainer !== null && sidebarView !== null ? [sidebarView] : (decl.visibleViews ?? []);
+    if (!sidebarHidden && sidebarViews.length > 0 && sidebarAnchor !== null) {
         const activeSidebarContainer = next.panels[sidebarAnchor]?.activeContainer ?? null;
         if (activeSidebarContainer !== null) {
-            const allowed = new Set(decl.visibleViews);
+            const allowed = new Set(sidebarViews);
             const sections = regionSections(next, "sidebar").filter((section) => section.container === activeSidebarContainer);
             const hasMatch = sections.some((section) => section.viewId !== null && allowed.has(section.viewId));
             if (hasMatch) {
@@ -131,7 +138,28 @@ export function projectSceneLayout(doc: LayoutDoc, spec: SceneProjectionSpec, vi
         }
     }
 
-    // 5b. Agent 景主舞台：不打开“对照文档”时把编辑区与隐藏区域从呈现树移除，让真实消息视图自动吸收全部宽度
+    // 5b. 右栏按需打开时只留打开的那个视图：用户把它和消息视图放在同一个容器里也一样
+    if (agentMode === "floating" && auxSection !== undefined) {
+        for (const section of regionSections(next, "auxiliarybar")) {
+            if (section.container === auxSection.container && section.viewId !== auxView) removed.add(section.panel);
+        }
+    }
+
+    // 5c. 活动标签不属于这个场景的编辑组不画；一组都不剩时留下第一组，画成空的编辑组。标签都还在文档里，内容停放、不卸载
+    const {tabShown} = spec;
+    if (tabShown !== undefined) {
+        const groups = treeLeaves(next.tree.root).map((leaf) => leaf.id).filter((id) => next.panels[id]?.role === "editor");
+        const foreign = groups.filter((id) => {
+            const active = next.panels[id]?.active ?? null;
+            return active !== null && !tabShown(active);
+        });
+        const kept = foreign.length > 0 && foreign.length === groups.length ? groups[0] : undefined;
+        for (const id of foreign) if (id !== kept) removed.add(id);
+        const blank = kept === undefined ? undefined : next.panels[kept];
+        if (kept !== undefined && blank !== undefined) next = {...next, panels: {...next.panels, [kept]: {...blank, active: null}}};
+    }
+
+    // 5d. Agent 景主舞台：不打开“对照文档”时把编辑区与隐藏区域从呈现树移除，让真实消息视图自动吸收全部宽度
     const isStage = decl.primaryRegion === "auxiliarybar";
     const showEditorWithStage = ephemeral.stageEditorOpen || decl.showEditorWithStage === true;
     const auxHasSections = auxAnchor !== null && regionSections(next, "auxiliarybar").length > 0;

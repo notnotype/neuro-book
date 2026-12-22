@@ -89,6 +89,7 @@ async function open(layoutReady = true): Promise<Opened> {
         panels: {
             ...createMemoryEditorPanels(),
             ready,
+            acceptTabInfo: () => undefined,
             acceptSaveGate: (next) => {
                 gate = next;
             },

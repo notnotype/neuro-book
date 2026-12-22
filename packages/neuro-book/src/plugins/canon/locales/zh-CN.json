@@ -607,6 +607,9 @@
         },
         "lineReady": {
             "reason": "还没读到线表"
+        },
+        "multiLine": {
+            "reason": "作品只有一条故事线"
         }
     },
     "revisions": {

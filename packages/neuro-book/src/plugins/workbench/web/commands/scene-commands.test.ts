@@ -22,6 +22,7 @@ import type {QuickPick} from "../../shared/contracts";
 import {OPEN_VIEW_COMMAND, viewCommands} from "./view-commands";
 import {
     AGENT_SCENE_ID,
+    TOGGLE_SCENE_VIEW_COMMAND,
     BUILTIN_SCENE_CONTRIBUTIONS,
     CANON_SCENE_ID,
     WRITING_SCENE_ID,
@@ -64,6 +65,7 @@ const TEST_VIEWS: ViewCatalog = new Map([
     ["nbook.explorer", {title: "文件", icon: "i-lucide-files", location: "sidebar", container: PROJECT_VIEW_CONTAINER, order: 0, layout: "fill"}],
     ["nbook.canon.entries", {title: "设定", icon: "i-lucide-book", location: "sidebar", order: 10, layout: "fill"}],
     ["nbook.canon.chapters", {title: "章节", icon: "i-lucide-list", location: "sidebar", order: 5, layout: "fill"}],
+    ["nbook.plot.chapter-cheat", {title: "本章小抄", icon: "i-lucide-scroll-text", location: "auxiliarybar", order: 20, layout: "fill", revealRegion: false}],
     [AGENT_CONVERSATION_VIEW_ID, {title: "消息", icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", confinedTo: "auxiliarybar"}],
 ]);
 
@@ -200,6 +202,14 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(await views[OPEN_VIEW_COMMAND].run({viewId: AGENT_CONVERSATION_VIEW_ID})).toEqual({ok: true, value: null});
         expect(scenes.state.mode).toBe("scene");
         expect(scenes.state.companion.mode).toBe("float");
+        // 场景备着的视图：设定参考换进左岛，本场速查展开成右岛并让搭子收起；IDE 的布局不动。
+        const before = layout.actions.document();
+        expect(await views[OPEN_VIEW_COMMAND].run({viewId: "nbook.canon.entries"})).toEqual({ok: true, value: null});
+        expect(await views[OPEN_VIEW_COMMAND].run({viewId: "nbook.plot.chapter-cheat"})).toEqual({ok: true, value: null});
+        expect(scenes.state.mode).toBe("scene");
+        expect(scenes.state.ephemeral).toMatchObject({sidebarView: {[WRITING_SCENE_ID]: "nbook.canon.entries"}, auxView: {[WRITING_SCENE_ID]: "nbook.plot.chapter-cheat"}});
+        expect(scenes.state.companion.mode).toBe("collapsed");
+        expect(layout.actions.document()).toBe(before);
         // 资源管理器不在写作景的侧栏白名单里：换到 IDE 模式。
         expect(await views[OPEN_VIEW_COMMAND].run({viewId: "nbook.explorer"})).toEqual({ok: true, value: null});
         expect(scenes.state.mode).toBe("ide");
@@ -209,6 +219,33 @@ describe("场景与双维命令与 Storage 持久化", () => {
         companionReady = false;
         expect(await views[OPEN_VIEW_COMMAND].run({viewId: AGENT_CONVERSATION_VIEW_ID})).toEqual({ok: true, value: null});
         expect(scenes.state.mode).toBe("ide");
+    });
+
+    it("场景视图的开关：再按一次收回；当前场景没有备着它时说明原因；展开搭子会收起右岛", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const {layout, scenes, commands} = await openSceneWindow(world, "w1");
+        layout.actions.acceptSceneProjection({scene: scenes.state.activeScene!, ephemeral: scenes.state.ephemeral});
+        const cheat = {viewId: "nbook.plot.chapter-cheat"};
+        expect(await commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat)).toEqual({ok: true, value: null});
+        expect(scenes.state.ephemeral.auxView).toEqual({[WRITING_SCENE_ID]: cheat.viewId});
+        expect(await commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat)).toEqual({ok: true, value: null});
+        expect(scenes.state.ephemeral.auxView).toEqual({});
+
+        await commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat);
+        await commands[TOGGLE_COMPANION_COMMAND].run({});
+        expect(scenes.state.companion.mode).toBe("float");
+        expect(scenes.state.ephemeral.auxView).toEqual({});
+
+        const entries = {viewId: "nbook.canon.entries"};
+        await commands[TOGGLE_SCENE_VIEW_COMMAND].run(entries);
+        expect(scenes.state.ephemeral.sidebarView[WRITING_SCENE_ID]).toBe(entries.viewId);
+        await commands[TOGGLE_SCENE_VIEW_COMMAND].run(entries);
+        expect(scenes.state.ephemeral.sidebarView[WRITING_SCENE_ID]).toBe("nbook.canon.chapters");
+
+        await commands[SELECT_SCENE_COMMAND].run({sceneId: AGENT_SCENE_ID});
+        expect(await commands[TOGGLE_SCENE_VIEW_COMMAND].run(cheat)).toMatchObject({ok: false, code: "unavailable"});
     });
 
     it("引导里选的写作偏好只是缺省：没有记录时按它开模式与搭子，用户自己动过之后不再被它改", async () => {
