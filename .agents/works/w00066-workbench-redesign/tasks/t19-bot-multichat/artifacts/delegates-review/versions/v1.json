@@ -1,0 +1,168 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t19-bot-multichat",
+    "artifactId": "delegates-review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "Bot 写作版委托单 + 确认卡片 · 6 席盲评（r1）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "b7607e5e19dd1649a9128b8b25ebf4b2335a1986bf53761b68436eaa1ba03440",
+    "files": [
+        "index.html",
+        "opt1/index.html",
+        "opt1/thumb1.webp",
+        "opt1/thumb2.webp",
+        "opt2/index.html",
+        "opt2/thumb1.webp",
+        "opt2/thumb2.webp",
+        "opt3/index.html",
+        "opt3/thumb1.webp",
+        "opt3/thumb2.webp",
+        "opt4/index.html",
+        "opt4/thumb1.webp",
+        "opt4/thumb2.webp",
+        "opt5/index.html",
+        "opt5/thumb1.webp",
+        "opt5/thumb2.webp",
+        "opt6/index.html",
+        "opt6/thumb1.webp",
+        "opt6/thumb2.webp"
+    ],
+    "questions": [
+        {
+            "id": "delegate-ui-pick",
+            "type": "single",
+            "label": "1. 「委托单 + 确认卡片」的外观与交互方向，你倾向选哪一席（或点名融合）？",
+            "options": [
+                {
+                    "value": "opt1",
+                    "label": "甲 · 案头笺纸流"
+                },
+                {
+                    "value": "opt2",
+                    "label": "乙 · 活页交办册"
+                },
+                {
+                    "value": "opt3",
+                    "label": "丙 · 导演场记连批台"
+                },
+                {
+                    "value": "opt4",
+                    "label": "丁 · 稿纸同屏联动批注"
+                },
+                {
+                    "value": "opt5",
+                    "label": "戊 · 极简出版编审风"
+                },
+                {
+                    "value": "opt6",
+                    "label": "己 · 跨景轻浮岛协同台"
+                },
+                {
+                    "value": "blend",
+                    "label": "融合多席（下方点名各取哪块）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "spec-auto-create",
+            "type": "single",
+            "label": "2. 【Spec 规则 1/4】Bot 能不能自己主动立交办单？",
+            "options": [
+                {
+                    "value": "explicit-plus-propose",
+                    "label": "明确交代的大活直接立进行中、顺口提议立 planned 等点头、闲聊绝不建单（推荐）"
+                },
+                {
+                    "value": "manual-only",
+                    "label": "仅允许作者手动点「立为交办」才建单"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "spec-return-rewrite",
+            "type": "single",
+            "label": "3. 【Spec 规则 2/4】点「退回重写」后原卡片怎么处理？",
+            "options": [
+                {
+                    "value": "refresh-in-place",
+                    "label": "原卡片标为重写中并原地刷新新版确认卡（推荐）"
+                },
+                {
+                    "value": "void-and-new",
+                    "label": "原卡片作废，修改意见回到普通聊天，由 Bot 发全新卡片"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "spec-batch-scope",
+            "type": "single",
+            "label": "4. 【Spec 规则 3/4】多个 Bot / 多本书的待拍板卡片是否合在一起连批？",
+            "options": [
+                {
+                    "value": "per-book-all-bots",
+                    "label": "默认按当前打开作品汇总全部搭子连批，可切单搭子或全部作品（推荐）"
+                },
+                {
+                    "value": "per-bot-strict",
+                    "label": "严格按单个 Bot 隔离，点进哪个搭子只批哪个搭子的卡"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "spec-undo-state",
+            "type": "single",
+            "label": "5. 【Spec 规则 4/4】批准落盘后点「撤回这一步」，交办单回到什么状态？",
+            "options": [
+                {
+                    "value": "reopen-needs-you",
+                    "label": "安全回退文件/设定后退回「待你拍板（needs-you）」并在聊天补记说明（推荐）"
+                },
+                {
+                    "value": "mark-cancelled",
+                    "label": "回退文件/设定后直接将交办单置为已取消（cancelled）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-22T08:57:35.476Z"
+}
