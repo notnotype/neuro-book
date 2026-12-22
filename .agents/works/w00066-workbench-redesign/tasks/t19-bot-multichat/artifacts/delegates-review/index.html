@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Bot 界面与交办单 · r5 红框精修终稿（零双顶栏 · 零大横幅 · 全新书房聊天）</title>
+<title>Bot 界面与交办单 · r6 终稿收口（星瑕 0px 齐平 · 全量状态动效矩阵实装）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
@@ -13,11 +13,6 @@
   .btn { border: 1px solid var(--border-color, #dcd6ca); background: var(--bg-panel, #fdfbf7); color: inherit; border-radius: 10px; padding: 6px 12px; font: inherit; font-size: 12.5px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; transition: background .15s ease; }
   .btn:hover { background: var(--bg-hover, #e6e1d7); }
   .stage-wrap { position: relative; width: 100%; min-height: 880px; background: #edeae2; border-top: 1px solid var(--border-color, #dcd6ca); }
-  .shot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
-  .shot-card { background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 14px; overflow: hidden; }
-  .shot-card img { display: block; width: 100%; aspect-ratio: 16/10; object-fit: cover; object-position: top; border-bottom: 1px solid var(--border-color, #dcd6ca); }
-  .shot-card .cap { padding: 9px 12px; font-size: 12.5px; color: var(--text-secondary, #4d4942); line-height: 1.45; }
-  .shot-card .cap strong { color: var(--text-main, #1f1d1a); font-weight: 600; }
   .choice-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
   .card { display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1.5px solid var(--border-color, #dcd6ca); border-radius: 15px; overflow: hidden; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, transform .18s ease; }
   .card:hover { border-color: var(--border-strong, #c3bcb0); transform: translateY(-1px); }
@@ -26,6 +21,13 @@
   .name { display: block; font-size: 14.5px; font-weight: 600; }
   .desc { display: block; font-size: 12.5px; color: var(--text-secondary, #4d4942); margin-top: 4px; line-height: 1.55; }
   .note { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 10px 12px; font: inherit; font-size: 13.5px; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 12px; resize: vertical; }
+  table.mx { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.mx th, table.mx td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border-color, #dcd6ca); vertical-align: top; line-height: 1.5; }
+  table.mx th { font-weight: 600; color: var(--text-secondary, #4d4942); background: var(--bg-subtle, #ebe6dc); }
+  details.digest { background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 14px; padding: 12px 16px; font-size: 13px; }
+  details.digest summary { cursor: pointer; font-weight: 600; }
+  .align-box { display: grid; grid-template-columns: 280px 1fr; gap: 16px; align-items: center; background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 14px; padding: 12px 16px; }
+  .align-box img { width: 100%; border-radius: 10px; border: 1px solid var(--border-color, #dcd6ca); }
   :focus-visible { outline: 2px solid var(--accent-main, #2b5f7e); outline-offset: 2px; }
 </style>
 </head>
@@ -33,67 +35,75 @@
 <main class="max-w-[1560px] mx-auto px-5 py-6 space-y-6">
   <header class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-semibold">Bot 界面与交办单 · r5 红框精修终稿（3 处红框已全修净）</h1>
-      <p class="text-sm mt-1 opacity-75">逐项修净你在 r4 圈出的全部 3 张红框：① 主页「需要你」改零间隙平铺列表（彻底消除两条橙底白缝）；② 彻底删除聊天双层顶栏并全面重做书房对话流（模型/审批轻收进悬浮输入框工具栏）；③ 彻底删除记忆页顶部两条巨型横幅（异常标记下沉到行内，点开异常文件才就地提示）。</p>
+      <h1 class="text-2xl font-semibold">Bot 界面与交办单 · r6 终稿收口（星瑕 0.00px 齐平 + 9 大组件状态与动效矩阵）</h1>
+      <p class="text-sm mt-1 opacity-75">已把左侧 6 行 <code>星瑕</code> 标对齐到 0.00px 同一右缘（停止键改为悬停原位交叉淡换），修齐全部浮岛四边连续 1px 圆角边框；先列出全部 9 大组件域的状态，再逐对实装了原地可打断的丝滑状态切换动效（同步写入终稿 Spec）。</p>
     </div>
-    <button type="button" class="btn" onclick="fullCurrent()">全屏试玩终稿</button>
+    <button type="button" class="btn" onclick="fullCurrent()">全屏体验终稿动效</button>
   </header>
 
   <section class="panel">
     <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
       <div class="text-xs opacity-75">
-        重点验这 3 处：① 看「主页」需要你两行已零间隙平铺 → ② 切「聊天」看全新书房对话流（零双层顶栏、内嵌可展开派出去的活与已立为交办、悬浮输入框）→ ③ 切「记忆与文件」看顶部彻底零大横幅（点左侧 <code>old-notes.md</code> 才就地显修复条）。
+        实测动效推荐操作：① 悬停左侧第 1 行看 <code>星瑕 ↔ ■</code> 原位交叉淡换 + 折展 Bot/聊天树 → ② 点击顶栏 <code>主页 / 聊天 / 记忆与文件</code> 看滑动宣纸滑块 → ③ 点主页筛选图标、进交办详情切 <code>清样双栏/行内红绿</code>、点「批准落墨」看稿纸绿意呼吸 → ④ 点 <code>⚙️</code> 体验页面钻取与纯圆胶囊开关微弹性手感 → ⑤ 点 <code>纸墨夜</code> 看昼夜平滑过渡。
       </div>
       <button type="button" class="btn" onclick="fullCurrent()">全屏</button>
     </div>
     <div class="stage-wrap">
-      <div class="seat-pane" data-nbdev-embed="r5-polish/index.html" data-height="880" data-title="Bot 界面与交办单 · r5 红框精修终稿"></div>
+      <div class="seat-pane" data-nbdev-embed="r6-final/index.html" data-height="880" data-title="Bot 界面与交办单 · r6 终稿（含全量状态动效）"></div>
     </div>
   </section>
 
-  <section class="shot-grid">
-    <figure class="shot-card">
-      <img src="r5-polish/home.webp" alt="主页需要你零间隙平铺" />
-      <figcaption class="cap"><strong>红框 1 已修 · 主页零间隙平铺</strong>：去掉厚橙底与行间白缝，四分组统一清爽平铺 + 开放式发丝线，朱砂点与「3 张待拍板」克制突出。</figcaption>
-    </figure>
-    <figure class="shot-card">
-      <img src="r5-polish/chat.webp" alt="全新书房聊天视图" />
-      <figcaption class="cap"><strong>红框 2 已修 · 零双顶栏全新聊天</strong>：删净第二层横条；居中 780px 舒展对话流 + 内嵌可点击派出会话/交办锚点 + 悬浮圆角输入框（含模型与审批下拉）。</figcaption>
-    </figure>
-    <figure class="shot-card">
-      <img src="r5-polish/memory.webp" alt="记忆与文件零顶部大横幅" />
-      <figcaption class="cap"><strong>红框 3 已修 · 零顶部巨型横幅</strong>：双栏直接顶齐展开；<code>头损坏</code> 仅轻标在异常行上、点开才就地显修复条；快照提示缩为右上小图标。</figcaption>
-    </figure>
-    <figure class="shot-card">
-      <img src="r5-polish/dark-chat.webp" alt="纸墨夜全新聊天视图" />
-      <figcaption class="cap"><strong>纸墨夜暗色聊天（同步 #66 Agent 景）</strong>：四阶深黑色阶与五景工作台严丝合缝，定稿后直接合流为 #66 第 5 景。</figcaption>
-    </figure>
+  <section class="align-box">
+    <img src="r6-final/align.webp" alt="星瑕 6 行 0.00px 右对齐特写" />
+    <div class="text-xs space-y-1.5 leading-relaxed">
+      <div class="text-sm font-semibold">星瑕右对齐 2× 实拍核验（Playwright 实测 6 行右缘 <code>delta === 0.00px</code>）</div>
+      <p class="opacity-80">停止键 <code>■</code> 改用固定右缘槽位绝对覆盖、静止态零占位；鼠标悬停或聚焦运行中会话时，<code>星瑕</code> 与 <code>■</code> 原位交叉淡换（<code>140ms</code>），绝不把该行挤歪。同时修掉了悬停 Bot 行快捷按钮盖住展开箭头的小问题，并把左/中/右浮岛统一改用不被裁切的连续四边 <code>1px solid</code> 圆角边框。</p>
+    </div>
   </section>
 
-  <section data-nbdev-question="r5-final-verdict" data-q="r5-final-verdict" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-2.5">1. 修净 3 处红框 + 重做聊天视图后的 r5 终稿，现在是否达标定稿？</h2>
+  <details class="digest" open>
+    <summary>9 大组件域「先列状态 → 状态间动画」完整矩阵（同步写入 delegates-spec-final.md，全程零 transition:all、可中途折返、支持减弱动效归零）</summary>
+    <div class="mt-3 overflow-x-auto">
+      <table class="mx">
+        <thead>
+          <tr><th>组件域</th><th>全部状态</th><th>需要动画的状态转换对</th><th>动效形式与时长</th><th>刻意不加动画的状态</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>A. 侧栏三层树与头像轨</strong></td><td>收起 / 展开 / 静止 / 悬停 / 展开 274px / 头像轨 58px</td><td>收起 ↔ 展开；静止 ↔ 悬停（星瑕↔■）；274px ↔ 58px</td><td>箭头旋转 90° + <code>grid-template-rows: 0fr↔1fr</code>（220ms）；停止键原位交叉淡换（140ms）；栏宽平滑缩放（260ms）</td><td>首屏已展开态、搜索实时过滤重排（避免打字拖尾）</td></tr>
+          <tr><td><strong>B. 顶栏三分区</strong></td><td>主页 / 聊天 / 记忆与文件 / 独立会话列表</td><td>任意分区 A ↔ B；有选中 ↔ 无选中</td><td>持久化真实宣纸滑块 <code>translateX + width</code>（220ms）；进出独立列表 <code>opacity</code> 淡隐（140ms）</td><td>首载定位、窗口/右岛缩放同步（单帧吸附防乱飞）</td></tr>
+          <tr><td><strong>C. 主页筛选抽屉</strong></td><td>默认收起 / 展开筛选；芯片未选 / 选中</td><td>收起 ↔ 展开；芯片切换</td><td><code>grid-template-rows: 0fr↔1fr</code> + <code>opacity</code>（220ms / 140ms）</td><td>筛选结果行重排与数字跳变（用 <code>tabular-nums</code> 稳住）</td></tr>
+          <tr><td><strong>D. 主舞台钻取与切换</strong></td><td>一级页 / 二级页（详情、设置、派出会话）/ 三级页（定时提醒）</td><td>钻取前进；返回上一级；同级切换；切 Bot</td><td>前进 <code>translateX(12px→0)</code>、返回 <code>-12px→0</code>（220ms）；同级随滑块同向 <code>±8px</code>；切 Bot 轻淡入（140ms）</td><td>首载与同页局部刷新（勾选/打字不重播整页入场）</td></tr>
+          <tr><td><strong>E. 交办详情清样与翻题</strong></td><td>双栏 / 行内；待批准 / 已落盘 / 撤回；翻题 1/N</td><td>双栏 ↔ 行内；落墨 ↔ 撤回；翻题 k ↔ k±1</td><td>分段滑块 220ms + 段体淡切 140ms；落墨微缩放 + 松绿光晕与稿纸呼吸高亮；翻题标题 <code>translateY(±7px→0)</code></td><td>勾选单段 hunk 仅轻淡透明度；翻题数字原位不弹跳</td></tr>
+          <tr><td><strong>F. 右侧对照稿纸岛</strong></td><td>收起 / 展开 396px；段落常态 / 锚定 / 落墨</td><td>收起 ↔ 展开；点击对照锚定高亮</td><td><code>width + flex-basis + opacity</code>（260ms），内胆定宽 396px 零折行抖动；段落暖橙/松绿呼吸过渡</td><td>稿纸字数实时统计（直接 <code>tabular-nums</code>）</td></tr>
+          <tr><td><strong>G. 聊天视图</strong></td><td>派出去的活收起/展开；历史/新消息；发送键弱化/激活</td><td>折叠条展收；新发消息入场；发送键状态</td><td><code>grid-template-rows</code> 220ms；新消息上浮 10px（Bot 滞后 70ms）；发送键 <code>scale + color</code> 140ms</td><td>已有历史消息、逐字键入</td></tr>
+          <tr><td><strong>H. 记忆与文件</strong></td><td>切文件；异常文件修复条隐/显；常驻开关</td><td>切文件；异常修复条滑出/修完收起；常驻联动 32 KiB 条</td><td>内容轻淡入 140ms；修复条 <code>0fr↔1fr</code> 220ms；进度条宽与色平滑过渡 180ms</td><td>源码编辑器键入文字</td></tr>
+          <tr><td><strong>I. 毛玻璃浮层 / 开关 / 昼夜</strong></td><td>下拉关/开；纯圆开关关/开/按压；light/dark</td><td>下拉与弹窗开合；开关滑动与按压拉伸；昼夜切换</td><td>毛玻璃按锚点 <code>scale(0.97→1)</code> 140ms；开关微弹性曲线 <code>cubic-bezier(0.34,1.32,0.64,1)</code> + 按压拉伸；昼夜挂载瞬时过渡类 260ms</td><td>菜单项快速划过仅底色响应；禁用按钮静止无按压反馈</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+
+  <section data-nbdev-question="r6-final-signoff" data-q="r6-final-signoff" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-2.5">1. r6 终稿（星瑕 0px 齐平 + 9 大组件状态动效矩阵实装）是否正式定稿并晋升 delegates.md Spec？</h2>
     <div class="choice-row">
-      <button type="button" class="card" data-nbdev-option="approve-r5" data-nbdev-label="达标定稿，作为 #65 Bot 与 #66 Agent 景的唯一视觉与交互终稿（推荐）" onclick="pick(this)">
-        <span class="meta"><span class="name">达标定稿，同步锁定为 #65 与 #66 Agent 景终稿（推荐）</span><span class="desc">主页、全新聊天、记忆页与苹果风设置页全部过关，同时晋升 delegates.md Spec 排入后续实装。</span></span>
+      <button type="button" class="card" data-nbdev-option="lock-r6" data-nbdev-label="正式定稿，晋升 docs/specs/bots/delegates.md 并作为 #65 与 #66 Agent 景唯一终稿（推荐）" onclick="pick(this)">
+        <span class="meta"><span class="name">正式定稿，晋升 Spec 并锁定为 #65 &amp; #66 Agent 景终稿（推荐）</span><span class="desc">外观、对齐与状态动效全部满意，待 multichat-impl 合入后即按此实装。</span></span>
       </button>
-      <button type="button" class="card" data-nbdev-option="minor-tweak" data-nbdev-label="基本过关，实装时顺手微调下方备注细节" onclick="pick(this)">
-        <span class="meta"><span class="name">基本过关，实装时顺手按备注微调</span><span class="desc">不再出原型轮次，把下方备注写入 Spec/实装单。</span></span>
-      </button>
-      <button type="button" class="card" data-nbdev-option="rework-r5" data-nbdev-label="还有不满意处，按下方说明/贴图继续修" onclick="pick(this)">
-        <span class="meta"><span class="name">还有不满意处，继续修原型</span><span class="desc">在下方圈图或文字指出。</span></span>
+      <button type="button" class="card" data-nbdev-option="tweak-r6" data-nbdev-label="还有个别细节/动效节奏想微调（写下方备注）" onclick="pick(this)">
+        <span class="meta"><span class="name">还有个别细节/动效想微调</span><span class="desc">在下方说明具体想调哪一条。</span></span>
       </button>
     </div>
-    <textarea class="note" rows="2" aria-label="对 r5 终稿的补充意见" placeholder="可选：补充细节意见，或直接 Ctrl+V 贴图"></textarea>
+    <textarea class="note" rows="2" aria-label="对 r6 终稿与动效的备注" placeholder="可选：补充对具体状态动效或细节的意见"></textarea>
   </section>
 </main>
 
 <script>
-const QS = ['r5-final-verdict'];
+const QS = ['r6-final-signoff'];
 function fullCurrent() {
   if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) {
-    window.nbdev.stage.openFullscreen('r5-polish/index.html', 'Bot 界面与交办单 · r5 红框精修终稿');
+    window.nbdev.stage.openFullscreen('r6-final/index.html', 'Bot 界面与交办单 · r6 终稿（含全量状态动效）');
   } else {
-    window.open('r5-polish/index.html', '_blank');
+    window.open('r6-final/index.html', '_blank');
   }
 }
 function paint(q, val) {
