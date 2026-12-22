@@ -88,12 +88,11 @@ owners:
 
    | 调用方 | 读、列出、取真实路径、复制的源 | 写、新建（浏览器另有删除、改名、移动） |
    |---|---|---|
-   | 这个 bot 的主对话：会话 id 等于按 bot 记录里的 bot id 算出的 `bot-<bot id>` | 可以 | `persona.md` 与 `memory/` 下可以；别的位置 `permission-denied` |
-   | 别的 Agent 会话（含这个 bot 派的子代理、fork 出的会话、别的 bot 的主对话） | 可以 | `permission-denied` |
+   | 这个 bot 在用的聊天（[`chats.md`](chats.md)）：主对话，会话 id 等于按 bot 记录里的 bot id 算出的 `bot-<bot id>`；与在用的副聊天，会话 id 以聊天记录为准 | 可以 | `persona.md` 与 `memory/` 下可以；别的位置 `permission-denied` |
+   | 别的 Agent 会话（含这个 bot 派的子代理、fork 出的会话、别的 bot 的聊天，与这个 bot 正在新开的、删除了的、不能用的副聊天） | 可以 | `permission-denied` |
    | 浏览器（用户）、服务端插件（不代表会话） | 可以 | `persona.md` 与 `memory/` 下可以；别的位置 `permission-denied` |
 
-   - （planned）第一行说的“主对话”改成“这个 bot 在用的聊天”（[`chats.md`](chats.md) 的主聊天与 `active` 的副聊天）：按聊天记录里的会话 id 判，几场都能写；正在新开的、删除了的、不能用的聊天与第二行同。
-   - 判断主对话只看会话 id 与 bot 记录，不读会话头的 `owner`。
+   - 判断只看会话 id、bot 记录与聊天记录，不读会话头的 `owner`。
    - “别的位置”包括头像文件、在 bot 目录根下新建的任何名字，以及改名或移动成这些名字：头像只经“Bot”页换（`nbook.bots` 自己写头像与建 bot 不经这个方案）。
    - `.created.json` 对所有调用方都是 `protected-path`，列出时不出现。挂载点内第一段按自有目录的段名规则比（[`agent/permissions.md`](../agent/permissions.md) 输出 26）：与 `.created.json` 大写、小写两个方向比相同的，以及在 Windows 上可能是别名的段（像短名的、以点或空格结尾的、含 `:` 的），都按它处理。
    - 能写的两项按名字照字面比：`Persona.md`、`MEMORY/a.md` 这类别的写法都是 `permission-denied`。
@@ -222,4 +221,5 @@ Smoke：`packages/neuro-book/src/plugins/bots/` 的插件测试（真实内核�
 - 批准依据：输出 11、失败表的 `bots.health-check-failed`、`bots.health-watch-failed` 与验收 8依据开发者 2026-12-13 在 [w00043 t36](../../../.agents/works/w00043-neurobot/tasks/t36-bot-health-and-approval/README.md) 的决定 1–4 与两轮实现审查的处理。
 - 实现入口：[`backend/scheme.ts`](../../../packages/neuro-book/src/plugins/bots/backend/scheme.ts)（方案 `bots`、写授权）、[`backend/memory.ts`](../../../packages/neuro-book/src/plugins/bots/backend/memory.ts)（两个扩展：快照、额度与提示）、[`backend/plugin.ts`](../../../packages/neuro-book/src/plugins/bots/backend/plugin.ts)（登记方案与扩展、建容器）、[`plugin.ts`](../../../packages/neuro-book/src/plugins/bots/plugin.ts)（`agent.ownerRoots` 声明）、[`backend/profile.ts`](../../../packages/neuro-book/src/plugins/bots/backend/profile.ts)（岗位 Profile 的模板）、[`backend/create.ts`](../../../packages/neuro-book/src/plugins/bots/backend/create.ts)（建出空的 `memory/`）、[`backend/memory-contract.ts`](../../../packages/neuro-book/src/plugins/bots/backend/memory-contract.ts)（读取导出的契约）；`bot://` 的改写与自有根在 [`agent/shared/owner-roots.ts`](../../../packages/neuro-book/src/plugins/agent/shared/owner-roots.ts)；[`health.ts`](../../../packages/neuro-book/src/plugins/bots/backend/health.ts)
 - 合同测试：[`backend/scheme.test.ts`](../../../packages/neuro-book/src/plugins/bots/backend/scheme.test.ts)（输出 1、2，验收 4 的方案部分）、[`backend/memory.test.ts`](../../../packages/neuro-book/src/plugins/bots/backend/memory.test.ts)（输出 5–9）、[`backend/service.test.ts`](../../../packages/neuro-book/src/plugins/bots/backend/service.test.ts)（根的变化）、[`bots.test.ts`](../../../packages/neuro-book/src/plugins/bots/bots.test.ts)（“bots:// 与 bot://”输出 1–4 与验收 1，“新建与删除 bot”里删除后根的 `changed` 与墓碑不挂 `bots://`，“人设与常驻记忆”验收 1–4、6，“读取导出”用例与“星璃岗位”里的 fork 用例守输出 5 的读取导出与 fork 一句）、[`agent/owner-roots.test.ts`](../../../packages/neuro-book/src/plugins/agent/owner-roots.test.ts) 与 [`agent/permissions.test.ts`](../../../packages/neuro-book/src/plugins/agent/permissions.test.ts)（自有根与审批）；验收 5：[`e2e/bots-chat.e2e.ts`](../../../packages/neuro-book/e2e/bots-chat.e2e.ts)、[`e2e/files-explorer.e2e.ts`](../../../packages/neuro-book/e2e/files-explorer.e2e.ts)（“Bot”根）；[`bots-health.e2e.ts`](../../../packages/neuro-book/e2e/bots-health.e2e.ts)
+- 批准依据：按在用的聊天授权写入（输出 2）见 [`chats.md`](chats.md)；测试在 [`chats.test.ts`](../../../packages/neuro-book/src/plugins/bots/chats.test.ts)（验收 2、3、6）与 `backend/scheme.test.ts`。
 - Smoke：[`bots.test.ts`](../../../packages/neuro-book/src/plugins/bots/bots.test.ts)（真实内核、真实 `nbook.agent`、本机假端点）

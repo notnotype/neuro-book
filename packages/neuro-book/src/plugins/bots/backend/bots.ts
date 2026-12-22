@@ -15,6 +15,9 @@
  * 置顶得 `unknown-bot`、不会把删掉的 bot 写回置顶记录。改名不进这条链，走存储的条件保存；链上的任务只增减自己那一个 bot、不拿读回的整份
  * 记录替换 `#bots`，所以不会盖掉同时完成的改名。
  *
+ * 副聊天（chats.md，`BotChats`）的新开、收起、删除也排在这条写入链上：删除 bot 之后到的得 `unknown-bot`，之前到的先做完、跟着 bot 一起删。
+ * 聊天记录在交出列表之前读完；上次没做完的新开与删除在交出列表之后排进链里补做，不挡列表与主对话。
+ *
  * 置顶记录（`PinnedBots`，输出 24）在交出列表的同时开始读：读完之前 `list()` 的 `pinnedAt` 都是 null、`setPinned` 等它，读到置顶时推一次。
  */
 
@@ -22,10 +25,11 @@ import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 import type {AgentService} from "nbook/plugins/agent/shared/contracts";
 
-import {BOTS_PLUGIN, DEFAULT_BOT, DEFAULT_PRESET, normalizeBotName} from "../shared/contracts";
-import type {BotAvatar, BotHealth, BotItem, BotNameProblem} from "../shared/contracts";
+import {BOTS_PLUGIN, DEFAULT_BOT, DEFAULT_PRESET, MAIN_CHAT, normalizeBotName} from "../shared/contracts";
+import type {BotAvatar, BotHealth, BotItem, BotNameProblem, ChatItem} from "../shared/contracts";
 import {avatarState} from "./avatar";
 import type {AvatarWrites} from "./avatar";
+import type {BotChats, CreateChatResult, OpenChatResult, RemoveChatResult, SetFoldedResult} from "./chats";
 import {allocateBotId, createBot, entomb, errnoText, markRemoved, placeBot, recoverBots} from "./create";
 import type {BotFilesOptions} from "./create";
 import {HEALTHY} from "./health";
@@ -44,6 +48,8 @@ export interface BotServiceOptions {
     readonly presets: PresetTable;
     readonly main: MainConversations;
     readonly unread: UnreadTracker;
+    /** 几场聊天（chats.md）：改记录的方法只经写入链调。 */
+    readonly chats: Pick<BotChats, "load" | "stop" | "idle" | "touch" | "summary" | "items" | "create" | "open" | "setFolded" | "remove" | "removeAll" | "recover" | "unfinished" | "markSeen">;
     /** 人设与记忆的状态（memory.md 输出 11）；不给时都是“没有问题”。 */
     readonly health?: {item(botId: string): BotHealth};
     /** 置顶记录（bots.md 输出 24）：后台任务读完 bot 记录后由这里读一次，之后只经写入链写。 */
@@ -94,6 +100,8 @@ export interface PresetItem {
 const NO_AVATAR: BotAvatar = {version: null, custom: false};
 /** 停止信号到后，写入链上没开始或在提交点之前放手的任务交回它（bots.md“时序与寿命”）。 */
 const STOPPED = {ok: false, code: "unavailable"} as const;
+const UNKNOWN_BOT = {ok: false, code: "unknown-bot"} as const;
+type UnknownBot = typeof UNKNOWN_BOT;
 
 export class BotService {
     #bots: readonly BotRecord[] = [];
@@ -139,7 +147,7 @@ export class BotService {
     }
 
     list(): BotItem[] {
-        return this.#bots.map((bot) => ({id: bot.id, name: bot.name, main: this.options.main.state(bot.id), ...this.options.unread.item(bot.id), avatar: this.#avatars.get(bot.id) ?? NO_AVATAR, profile: bot.profile, pinnedAt: this.options.pinned.get(bot.id), health: this.options.health?.item(bot.id) ?? HEALTHY}));
+        return this.#bots.map((bot) => ({id: bot.id, name: bot.name, main: this.options.main.state(bot.id), ...this.options.unread.item(bot.id), avatar: this.#avatars.get(bot.id) ?? NO_AVATAR, profile: bot.profile, pinnedAt: this.options.pinned.get(bot.id), health: this.options.health?.item(bot.id) ?? HEALTHY, chats: this.options.chats.summary(bot.id)}));
     }
 
     /** 后台任务读完记录、建完 bot（或停止、出错）之后 resolve。 */
@@ -269,6 +277,7 @@ export class BotService {
                 await this.options.main.retire(bot);
                 this.options.unread.untrack(botId);
                 this.options.unread.forget(botId);
+                await this.options.chats.removeAll(botId);
                 if (signal.aborted) return {ok: true};
                 const dropped = await store.remove(botId);
                 if (!dropped.ok) {
@@ -308,6 +317,54 @@ export class BotService {
             if (result.changed) this.changed();
             if (!result.ok) return {ok: false, code: "storage-failed", detail: result.detail};
             return {ok: true, pinnedAt: result.pinnedAt};
+        });
+    }
+
+    /** 一个 bot 的几场聊天（chats.md 输出 2）；没有这个 bot 为 null。 */
+    async chats(botId: string): Promise<ChatItem[] | null> {
+        await this.#loaded;
+        const bot = this.#bot(botId);
+        return bot === undefined ? null : this.options.chats.items(bot);
+    }
+
+    /** 新开一场副聊天（chats.md 输出 3）。`title` 去掉首尾空白，空的当作没有给。 */
+    createChat(botId: string, title: string | undefined): Promise<CreateChatResult | UnknownBot> {
+        const trimmed = title?.trim() ?? "";
+        return this.#serial<CreateChatResult | UnknownBot>(async () => {
+            const bot = this.#bot(botId);
+            return bot === undefined ? UNKNOWN_BOT : this.options.chats.create(bot, trimmed === "" ? null : trimmed);
+        });
+    }
+
+    /** 收起或展开一场副聊天（chats.md 输出 4）。 */
+    setFolded(botId: string, chatId: string, folded: boolean): Promise<SetFoldedResult | UnknownBot | typeof STOPPED> {
+        return this.#serial<SetFoldedResult | UnknownBot>(async () => (this.has(botId) ? this.options.chats.setFolded(botId, chatId, folded) : UNKNOWN_BOT));
+    }
+
+    /** 删除一场副聊天（chats.md 输出 11）。 */
+    removeChat(botId: string, chatId: string): Promise<RemoveChatResult | UnknownBot | typeof STOPPED> {
+        return this.#serial<RemoveChatResult | UnknownBot>(async () => (this.has(botId) ? this.options.chats.remove(botId, chatId) : UNKNOWN_BOT));
+    }
+
+    /** 打开一场聊天（chats.md 输出 5）：主聊天同 `ensureMain`。 */
+    async openChat(botId: string, chatId: string): Promise<EnsureResult | OpenChatResult> {
+        if (chatId === MAIN_CHAT) return this.ensureMain(botId);
+        await this.#loaded;
+        const bot = this.#bot(botId);
+        return bot === undefined ? UNKNOWN_BOT : this.options.chats.open(bot, chatId);
+    }
+
+    #bot(botId: string): BotRecord | undefined {
+        return this.#bots.find((bot) => bot.id === botId);
+    }
+
+    /**
+     * 补做上次没做完的新开与删除（chats.md“状态与转换”），排进写入链。`orphans`：bot 记录读全了，可以收拾 bot 不在的那些聊天。
+     */
+    #recoverChats(orphans: boolean): void {
+        this.#serial(() => this.options.chats.recover({orphans})).catch((error: unknown) => {
+            if (this.options.signal.aborted) return;
+            this.options.report("chat-recover-failed", `finishing the chats left over from the last run failed: ${error instanceof Error ? error.message : String(error)}`);
         });
     }
 
@@ -371,11 +428,11 @@ export class BotService {
         return this.#bots.some((bot) => bot.id === botId);
     }
 
-    /** 记“看到”（main-conversation.md 的未读）。 */
-    async markSeen(botId: string, through: number): Promise<SeenResult | {readonly ok: false; readonly code: "unknown-bot"}> {
+    /** 记“看到”（main-conversation.md 的未读，chats.md 输出 6）；缺省是主聊天。 */
+    async markSeen(botId: string, through: number, chatId: string = MAIN_CHAT): Promise<SeenResult | {readonly ok: false; readonly code: "unknown-bot" | "unknown-chat"}> {
         await this.#loaded;
-        if (!this.has(botId)) return {ok: false, code: "unknown-bot"};
-        return this.options.unread.markSeen(botId, through);
+        if (!this.has(botId)) return UNKNOWN_BOT;
+        return chatId === MAIN_CHAT ? this.options.unread.markSeen(botId, through) : this.options.chats.markSeen(botId, chatId, through);
     }
 
     /** 主对话（main-conversation.md 输出 1）：后台任务读完记录、建完 bot 之前到的等它。 */
@@ -392,6 +449,7 @@ export class BotService {
     }
 
     changed(): void {
+        this.options.chats.touch();
         for (const listener of this.#listeners) listener();
     }
 
@@ -416,6 +474,8 @@ export class BotService {
         this.#markLoaded();
         await this.#running;
         await this.#pinsRead;
+        this.options.chats.stop();
+        await this.options.chats.idle();
     }
 
     async #run(): Promise<void> {
@@ -427,6 +487,8 @@ export class BotService {
         if (signal.aborted) return;
         const files: BotFilesOptions = {root: this.options.root, store, report: (code, message, data) => this.options.report(code, message, data)};
         let read = await store.read();
+        const invalid = read.ok ? read.invalid ?? [] : [];
+        for (const {id, detail} of invalid) this.options.report("record-item-invalid", `one bot record can't be used and is left as it is: ${detail}`, {bot: id, detail});
         if (read.ok && !signal.aborted) read = await recoverBots(files, read.bots, this.options.inform);
         if (!read.ok) this.#unreadable = read.detail;
         if (!(await this.#accept(read))) return;
@@ -437,12 +499,16 @@ export class BotService {
             else if (!signal.aborted && !(await this.#accept(await createBot(files, preset, DEFAULT_BOT, this.options.clock.now()), "create-failed"))) return;
         }
         if (signal.aborted) return;
+        // 交出列表之前读完：写授权从一开始就按记录判。读不到时只有主聊天，不影响 bot。
+        await this.options.chats.load(() => this.#bots);
+        if (signal.aborted) return;
         this.#unsubscribeProfiles = this.options.onProfilesChanged(() => this.#recheckAll());
         // 置顶记录不挡交出列表与持有主对话：读到时推一次。读的过程不抛错（读不到的写诊断、当成没有置顶）。
         this.#pinsRead = this.options.pinned.load().then(() => {
             if (this.#bots.some((bot) => this.options.pinned.get(bot.id) !== null)) this.changed();
         });
         this.#markLoaded();
+        this.#recoverChats(!invalid.some((item) => item.id === null));
         for (const bot of this.#bots) {
             if (signal.aborted) return;
             await this.options.main.ensure(bot, {create: false}).catch((error: unknown) => {
@@ -454,6 +520,9 @@ export class BotService {
     /** 目录变了：每个 bot 排一次重判，各自排在自己的链上，互不等；重判哪些状态由 `MainConversations.recheck` 定。 */
     #recheckAll(): void {
         if (this.options.signal.aborted) return;
+        // 副聊天能不能用按目录现判：没有主对话状态变化时也要推。bot 不能用时留着的新开，恢复之后补做。
+        this.options.chats.touch();
+        if (this.options.chats.unfinished()) this.#recoverChats(false);
         for (const bot of this.#bots) {
             this.options.main.recheck(bot).catch((error: unknown) => {
                 if (error instanceof BotsStopping) return;

@@ -42,22 +42,22 @@ owners:
 
 1. **身份。** 主聊天的会话 id 是 `bot-<bot id>`，副聊天是 `bot-<bot id>.c<序号>`。聊天 id 与会话 id 在记录里分开存，调用方不从会话 id 推聊天 id。副聊天的归属后果同主对话（[`main-conversation.md`](main-conversation.md) 输出 5）：不进会话列表，`rewind`、`switchBranch`、`archive`、`changeProfile` 得 `owned-session`；标题就是会话的标题，`setTitle` 照常。
 2. **列出。** `chats({botId})` 交回一组，主聊天在第一个，其余按最后一条消息从新到旧、没有消息的按建的时间排在一起比。每项：
-   - `chatId`、`sessionId`、`title`（没有为 null）、`folded`、`project`（null）、`createdAt`（主聊天为 null）；
+   - `chatId`、`sessionId`、`title`（没有为 null；主聊天恒为 null，界面用 bot 的名字）、`folded`、`project`（null）、`createdAt`（主聊天为 null）；
    - `unread`、`unreadMore`、`seenSeq`、`latestSeq`、`last`（输出 6）；
    - `activity`：这一场自己的 `idle`、`running`、`waiting`（在等用户，或有只有用户能放行的留着的话）；
    - `dispatched: {running, waiting}`：这一场派出的会话（各级后代）里在跑的与在等用户的个数；
-   - `main`：主聊天的持有状态，副聊天为 null；`unavailable`：这一场不能用时是 `{code}`，能用为 null（输出 9）。
+   - `main`：主聊天的持有状态，副聊天为 null；`unavailable`：不能用时是 `{code}`，能用为 null。码是这一场的（输出 9），或整个 bot 不能用时 bot 的那一个（[`main-conversation.md`](main-conversation.md) 输出 10、[`bots.md`](bots.md) 输出 6）。
 
    正在新开的不列，删除了的不列。算它们都不打开会话。
 3. **新开。** `createChat({botId, title?})` → `{chatId, sessionId}`。Profile 用 bot 记录里的；模型、推理档、审批模式、只读与 Agent 模式抄主聊天此刻的，之后各改各的；主聊天还没建时用新会话的缺省。交回时 `chats` 里已有它、`chatsChanged` 已推出。每个 bot 至多 100 场副聊天，满了得 `too-many-chats`；bot 不能用得 `bot-unavailable`（[`main-conversation.md`](main-conversation.md) 输出 10）。
    - 先在记录里占下序号，再建会话、写标题与设置，最后才算在用；中途失败的不留在记录里，写诊断 `bots.chat-create-failed`，得 `chat-create-failed`，占掉的序号不再用。已经建出来的会话留在会话库里，不进任何列表。
    - 序号从记录里的下一个起，会话库里已有同 id 会话的跳过，所以不会把以前删掉的聊天认回来。
    - 中途进程被杀：下次启动从断的那一步接着做完，不多建一场；会话 id 被别的会话占着、或参数对不上时不改那个会话，照上面算失败。
-4. **收起。** `setFolded({botId, chatId, folded})` → `{folded}`：几个窗口共用，重启后还在；收起的照常能发话、照常数未读。没变时不写、不推。主聊天得 `main-chat`。
-5. **打开。** `openChat({botId, chatId})` → `{sessionId}`：只核对这一场在用、能用，交回会话 id；主聊天同 `ensureMain`。副聊天不持有：没有引用、没有运行 30 秒后会话关闭（[`agent/sessions.md`](../agent/sessions.md) 输出 6）；服务端启动不打开副聊天。副聊天每次实际打开写诊断 `bots.chat-opened`（info，带 bot、聊天、会话 id、事件数与毫秒数），超过 2,000 毫秒另写 `bots.chat-open-slow`（warning）。
+4. **收起。** `setFolded({botId, chatId, folded})` → `{folded}`：几个窗口共用，重启后还在；收起的照常能发话、照常数未读。没变时不写、不推。主聊天得 `main-chat`，这一场不能用得 `chat-unavailable`。
+5. **打开。** `openChat({botId, chatId})` → `{sessionId}`：只核对这一场在用、能用，交回会话 id；整个 bot 不能用时得 `bot-unavailable`；主聊天同 `ensureMain`。副聊天不持有：没有引用、没有运行 30 秒后会话关闭（[`agent/sessions.md`](../agent/sessions.md) 输出 6）；服务端启动不打开副聊天。副聊天每次实际打开写诊断 `bots.chat-opened`（info，带 bot、聊天、会话 id、事件数与毫秒数），超过 2,000 毫秒另写 `bots.chat-open-slow`（warning）。
 6. **未读与看到。** `markSeen({botId, chatId?, through})` → `{seenSeq}`：不带 `chatId` 或是 `main` 时同主对话（[`main-conversation.md`](main-conversation.md) 输出 7）；带副聊天的 id 时记那一场自己的“看到”，只进不退，`through` 截到 `latestSeq`，几个窗口共用、重启后还在。几场的“看到”互不影响。副聊天的计数取自会话索引（[`harness/session.md`](../harness/session.md) 输出 22），不打开会话：
-   - `unread`：`runs` 里正常完成、有回复、回复的 `seq` 大于“看到”的运行数；`unreadMore`：索引留着的 20 次全在“看到”之后、更早的可能还有时为 true，界面写成“20+”；主聊天恒为 false；
-   - `latestSeq`：最近一次这样的运行的 `seq`，没有时等于 `seenSeq`；`last`：它的首句与收口时刻 `{text, at}`，没有为 null；
+   - `unread`：`runs` 里正常完成、有回复（`line` 与 `seq` 都有）、回复的 `seq` 大于“看到”的运行数；`unreadMore`：索引留着的 20 次全在“看到”之后、更早的可能还有时为 true，界面写成“20+”；主聊天恒为 false；
+   - `latestSeq`：最近一次这样的运行的 `seq`，没有时等于 `seenSeq`；`last`：它的首句与收口时刻 `{text, at}`，首句按 [`bots.md`](bots.md) 输出 7 的摘要规则整理，没有为 null；
    - 索引读不到时 `unread` 为 null。
 7. **变化。** 事件 `chatsChanged` 的载荷是 `{botId}`：这个 bot 的 `chats` 结果变了时推，由索引与活动引起的两次之间至少隔 1 秒。先订阅后取 `chats`，`onResync` 重取。
 8. **bot 一层的合计。** `list()` 的项带 `chats: {count, unreadOthers, waiting, dispatched: {running, waiting}}`：`count` 是副聊天数，`unreadOthers` 是有未读的副聊天数，`waiting` 是自己在等用户的聊天数（含主聊天），`dispatched` 是全部聊天的合计。`list()` 的 `unread`、`last` 仍只说主聊天。变了推 `botsChanged`。
@@ -114,3 +114,6 @@ Smoke：`packages/neuro-book/src/plugins/bots/chats.test.ts`（真实内核、�
 ## 证据
 
 - 批准依据：[w00066 t19 设计](../../../.agents/works/w00066-workbench-redesign/tasks/t19-bot-multichat/design.md) 第二、六、八节；第十节四条按开发者的答复，由实现这一片的派工说明转达。
+- 实现入口：[`backend/chats.ts`](../../../packages/neuro-book/src/plugins/bots/backend/chats.ts)（记录、新开、删除、未读与 `chats`）、[`backend/unread.ts`](../../../packages/neuro-book/src/plugins/bots/backend/unread.ts)（“看到”）、[`backend/scheme.ts`](../../../packages/neuro-book/src/plugins/bots/backend/scheme.ts)（写授权）、[`backend/plugin.ts`](../../../packages/neuro-book/src/plugins/bots/backend/plugin.ts)（远程方法）、[`web/side-chats.ts`](../../../packages/neuro-book/src/plugins/bots/web/side-chats.ts)（窗口侧的数据，还没有界面用它）。
+- 合同测试：[`chats.test.ts`](../../../packages/neuro-book/src/plugins/bots/chats.test.ts)（测试名标着验收编号）。验收 1 的老状态根由上一版的代码生成，来历见 [`testing/fixtures/pre-chats/README.md`](../../../packages/neuro-book/src/plugins/bots/testing/fixtures/pre-chats/README.md)。
+- Smoke：`chats.test.ts`；内存与耗时的探针（2026-12-22，本机，10 场各 10,014 条事件、日志各 4.36 MB，同一进程里堆回收后读数）：堆 49.7 MB，开一场后 61.6 MB，十场都开着 166.1 MB，每场约 11.6 MB；打开一场 615 毫秒，其余九场同时打开 3,226 毫秒（负载约 370，耗时只作上限参考）。全关着时 `list()` 1.8 毫秒，11 项的 `chats()` 7.8 毫秒。在设计定的 300 MB 之内，不做检查点快照。

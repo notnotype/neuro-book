@@ -112,8 +112,8 @@ export async function entomb(root: string, botId: string): Promise<void> {
 /** 删除之后 bot 目录改成的墓碑名（bots.md 输出 23）：以 `.` 开头，启动时不当成 bot 目录；名字能反推出用过的 id（输出 22）。 */
 export const tombstoneName = (botId: string): string => `.removed-${botId}`;
 
-/** 读会话头得这几个码时这个 id 用过（bots.md 输出 22）：日志在，只是读不懂或要迁移、只建了一半。 */
-const HEADER_TAKEN = new Set(["log-corrupt", "needs-migration", "session-incomplete"]);
+/** 读会话头得这几个码时这个 id 用过（bots.md 输出 22，副聊天的序号同此，chats.md 输出 3）：日志在，只是读不懂或要迁移、只建了一半。 */
+export const HEADER_TAKEN: ReadonlySet<string> = new Set(["log-corrupt", "needs-migration", "session-incomplete"]);
 
 export type AllocatedId = {readonly ok: true; readonly botId: string} | {readonly ok: false; readonly code: "create-failed"; readonly detail: string} | {readonly ok: false; readonly code: "unavailable"};
 

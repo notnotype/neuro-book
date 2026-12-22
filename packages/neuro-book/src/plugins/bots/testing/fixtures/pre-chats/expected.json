@@ -1,0 +1,24 @@
+{
+    "id": "lyra",
+    "name": "星璃",
+    "main": {
+        "state": "held"
+    },
+    "unread": 1,
+    "latestSeq": 43,
+    "seenSeq": 32,
+    "last": {
+        "text": "还没看的一句 第二行",
+        "at": 3000
+    },
+    "avatar": {
+        "version": "e866f1b74c8d8ccf510b325fe8c1e6ba",
+        "custom": false
+    },
+    "profile": "nbook.bots.companion",
+    "pinnedAt": 3000,
+    "health": {
+        "personaChanged": false,
+        "memory": []
+    }
+}

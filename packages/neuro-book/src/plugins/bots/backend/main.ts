@@ -61,7 +61,7 @@ export class BotsStopping extends Error {
 const RETIRED: EnsureResult = {ok: false, code: "unknown-bot"};
 
 /**
- * 以用户的身份停下主对话正在跑的一轮（bots.md 输出 23 的第 3、5 步，agent/sessions.md 输出 21）：门面缺省的发出者是宿主，内核只让宿主停
+ * 以用户的身份停下一场聊天正在跑的一轮（主对话见 bots.md 输出 23 的第 3、5 步，副聊天见 chats.md 输出 11；agent/sessions.md 输出 21）：门面缺省的发出者是宿主，内核只让宿主停
  * 自己开的运行，主对话的轮次多是用户经远程发话开的。`running()` 里没有它时不调：停一个没打开的会话会冷打开整份日志。
  *
  * 停的是读快照时在跑的那一轮（带 `runId`），缓冲区缺省一并清空；等审批、提问的那一轮由内核随它结算，这里不另发 `resolve`。没停下
@@ -69,15 +69,14 @@ const RETIRED: EnsureResult = {ok: false, code: "unknown-bot"};
  * （别处在这期间发了话）就算停不下。
  * 停不下时交回原因（码或错误的说明），不抛。
  */
-export async function stopMainRun(agent: Pick<AgentService, "running" | "session">, botId: string): Promise<{readonly ok: true} | {readonly ok: false; readonly detail: string}> {
-    const sessionId = mainSessionId(botId);
+export async function stopRun(agent: Pick<AgentService, "running" | "session">, sessionId: string, commandId: string): Promise<{readonly ok: true} | {readonly ok: false; readonly detail: string}> {
     if (!agent.running().includes(sessionId)) return {ok: true};
     try {
         const session = agent.session(sessionId, {asUser: true});
         const {status} = await session.snapshot();
         if (status.state === "idle") return {ok: true};
         if (status.state === "broken") return {ok: false, detail: status.code};
-        const aborted = await session.abort({commandId: `bot-remove-${botId}-${randomUUID()}`, runId: status.runId});
+        const aborted = await session.abort({commandId, runId: status.runId});
         if (!aborted.ok) return {ok: false, detail: aborted.code};
         if (aborted.value.aborted || !agent.running().includes(sessionId)) return {ok: true};
         // 这一轮正在写收口批时内核同样交回 `aborted: false`（不再受理停止），而会话还算在跑：快照里仍是它就等它收口再判。
@@ -94,6 +93,9 @@ export async function stopMainRun(agent: Pick<AgentService, "running" | "session
         return {ok: false, detail: error instanceof Error ? error.message : String(error)};
     }
 }
+
+/** 删除 bot 时停下主对话在跑的一轮。 */
+export const stopMainRun = (agent: Pick<AgentService, "running" | "session">, botId: string): ReturnType<typeof stopRun> => stopRun(agent, mainSessionId(botId), `bot-remove-${botId}-${randomUUID()}`);
 
 export class MainConversations {
     readonly #states = new Map<string, MainState>();
@@ -189,7 +191,7 @@ export class MainConversations {
             throw new BotsStopping();
         }
         // 目录这一步每次都判，已持有的也判（目录变化的重判正是经这里放掉持有）；快照只在持有成功之后读，已持有的快照变化由帧触发。
-        const unavailable = this.#availability(bot);
+        const unavailable = this.availability(bot);
         if (unavailable !== null) return this.#unavailable(bot, unavailable);
         if (this.#holds.has(bot.id)) return {ok: true, sessionId};
         this.#retries.get(bot.id)?.();
@@ -222,8 +224,12 @@ export class MainConversations {
         }
     }
 
-    /** 目录这一步（输出 10 的判定表“目录里”的几行）：不可用时交回原因。状态是 `error` 的继续用上一次的包，算能用。 */
-    #availability(bot: BotRecord): BotUnavailable | null {
+    /**
+     * 不打开会话就判得出的不可用（副聊天也按它判）：bot 记录里这一项不能用（bots.md 输出 6），或目录这一步（输出 10 的判定表“目录里”的
+     * 几行）。能用为 null。Profile 状态是 `error` 的继续用上一次的包，算能用。
+     */
+    availability(bot: BotRecord): BotUnavailable | null {
+        if (bot.problem !== undefined) return {code: bot.problem, profile: bot.profile};
         const entry = this.options.agent.profiles().find((profile) => profile.key === bot.profile);
         if (entry === undefined) return {code: "unknown-profile", profile: bot.profile};
         if (entry.status === "unavailable") return {code: "profile-unavailable", profile: bot.profile, ...(entry.problem === undefined ? {} : {problem: entry.problem})};

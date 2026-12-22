@@ -19,14 +19,19 @@ import {Type} from "typebox";
 import type {LogEvent} from "@notnotype/nb-harness/kernel/contracts";
 
 import type {AgentService} from "nbook/plugins/agent/shared/contracts";
-import {defineRecord} from "nbook/shared/storage";
+import {defineRecord, MAX_RECORD_MAX_BYTES} from "nbook/shared/storage";
 import type {RecordHandle, StorageService} from "nbook/shared/storage";
 
-import {BOT_ID_PATTERN, mainSessionId} from "../shared/contracts";
+import {mainSessionId} from "../shared/contracts";
 import type {BotLast} from "../shared/contracts";
 import {messageSummary} from "./summary";
 
-const SEEN_RECORD = defineRecord({key: "bots-seen", scope: "user", locality: "shared", version: 1, schema: Type.Object({seen: Type.Record(Type.String({pattern: BOT_ID_PATTERN}), Type.Integer({minimum: 0}))})});
+/**
+ * 键：主聊天是 bot id，副聊天是 `<bot id>/<聊天 id>`（chats.md“副作用与数据”）。只有主对话的版本写的 schema 对别的键不核对、写入时原样
+ * 带着，所以加这种键不升版本，装回旧版本也读得了。
+ */
+const SEEN_KEY = "^[a-z0-9-]{1,40}(/c[1-9][0-9]*)?$";
+const SEEN_RECORD = defineRecord({key: "bots-seen", scope: "user", locality: "shared", version: 1, maxBytes: MAX_RECORD_MAX_BYTES, schema: Type.Object({seen: Type.Record(Type.String({pattern: SEEN_KEY}), Type.Integer({minimum: 0}))})});
 type Seen = {seen: Record<string, number>};
 
 /** 补数时一页读多少条。 */
@@ -173,16 +178,35 @@ export class UnreadTracker {
         return {ok: true, seenSeq: saved.seenSeq};
     }
 
-    async #save(botId: string, seq: number): Promise<SeenResult> {
+    /** 一场副聊天的“看到”（chats.md 输出 6），键是 `<bot id>/<聊天 id>`；没看过为 0。它的未读由 `chats.ts` 按会话索引算。 */
+    seenOf(key: string): number {
+        return this.#seen.get(key) ?? 0;
+    }
+
+    /** 存一场副聊天的“看到”，只进不退；截到最新一条由调用方做。 */
+    async saveSeen(key: string, seq: number): Promise<SeenResult> {
+        const saved = await this.#save(key, seq);
+        if (!saved.ok) return saved;
+        const seenSeq = Math.max(this.seenOf(key), saved.seenSeq);
+        this.#seen.set(key, seenSeq);
+        return {ok: true, seenSeq};
+    }
+
+    /** 副聊天删除了：丢掉内存里的“看到”。存储里那一项留着，聊天 id 不再用。 */
+    forgetSeen(key: string): void {
+        this.#seen.delete(key);
+    }
+
+    async #save(key: string, seq: number): Promise<SeenResult> {
         if (this.#handle === null) return {ok: false, code: "storage-failed", detail: "“看到”的记录打不开"};
-        const merge = (value: Seen | null): Seen => ({seen: {...value?.seen, [botId]: Math.max(value?.seen[botId] ?? 0, seq)}});
+        const merge = (value: Seen | null): Seen => ({seen: {...value?.seen, [key]: Math.max(value?.seen[key] ?? 0, seq)}});
         const updated = await this.#handle.update(merge);
-        if (updated.ok) return {ok: true, seenSeq: updated.value.seen[botId]!};
+        if (updated.ok) return {ok: true, seenSeq: updated.value.seen[key]!};
         if (updated.code === "corrupt" || updated.code === "unsupported-version") {
             // 读不懂的记录不当成要保护的数据：换成只有内存里那份的新值（`reset` 先把原件存进原件区）。
             const fresh = merge({seen: Object.fromEntries(this.#seen)});
             const reset = await this.#handle.reset(fresh, {expect: updated.revision});
-            if (reset.ok) return {ok: true, seenSeq: fresh.seen[botId]!};
+            if (reset.ok) return {ok: true, seenSeq: fresh.seen[key]!};
             return {ok: false, code: "storage-failed", detail: `${reset.code}: ${reset.detail}`};
         }
         return {ok: false, code: "storage-failed", detail: `${updated.code}: ${updated.detail}`};

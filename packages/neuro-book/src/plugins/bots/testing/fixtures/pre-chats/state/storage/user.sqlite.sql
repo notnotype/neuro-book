@@ -1,0 +1,11 @@
+PRAGMA foreign_keys=OFF;
+BEGIN TRANSACTION;
+CREATE TABLE meta (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+INSERT INTO meta VALUES('format','1');
+INSERT INTO meta VALUES('next_revision','4');
+CREATE TABLE records (owner TEXT NOT NULL, key TEXT NOT NULL, resource TEXT NOT NULL, client TEXT NOT NULL, revision INTEGER NOT NULL, version INTEGER NOT NULL, value TEXT, updated_at INTEGER NOT NULL, PRIMARY KEY (owner, key, resource, client));
+INSERT INTO records VALUES('nbook.bots','bots','','',1,1,'{"bots":[{"id":"lyra","name":"星璃","preset":"nbook.bots.lyra","profile":"nbook.bots.companion","createdAt":0}]}',1797938841321);
+INSERT INTO records VALUES('nbook.bots','bots-seen','','',2,1,'{"seen":{"lyra":32}}',1797938841906);
+INSERT INTO records VALUES('nbook.bots','bots-pinned','','',3,1,'{"pinned":{"lyra":3000}}',1797938841972);
+CREATE TABLE originals (id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, key TEXT NOT NULL, resource TEXT NOT NULL, client TEXT NOT NULL, revision INTEGER NOT NULL, version INTEGER NOT NULL, value TEXT, bytes INTEGER NOT NULL, saved_at INTEGER NOT NULL);
+COMMIT;

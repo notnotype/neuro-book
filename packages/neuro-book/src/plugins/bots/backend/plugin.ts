@@ -25,9 +25,9 @@ import {clockKey, stateRootKey} from "nbook/shared/host";
 
 import {descriptor} from "../plugin";
 import {BOTS_PLUGIN, botsContract, DEFAULT_PRESET, MEMORY_EXTENSION, MEMORY_LIMIT_EXTENSION, PRESETS_POINT, presetsPoint} from "../shared/contracts";
-import type {BotUnavailable} from "../shared/contracts";
 import {BotService} from "./bots";
 import {locateBuiltinBots} from "./builtin-root";
+import {BotChats} from "./chats";
 import {PinnedBots} from "./pinned";
 import {BotsStopping, MainConversations} from "./main";
 import {HealthTracker, PersonaFingerprints} from "./health";
@@ -68,6 +68,15 @@ async function readLyraPersona(locate: PresetLocator, report: (code: string, mes
 
 /** `ensureMain` 失败时带详情的码（合同里这些码的详情是 `{detail?}`）。`bot-unavailable` 的详情是不可用的原因本身，另外映射。 */
 const DETAILED = new Set(Object.keys(botsContract.methods.ensureMain.errors).filter((code) => code !== "unknown-bot" && code !== "owner-mismatch" && code !== "bot-unavailable"));
+
+type EnsureCodes = "unknown-bot" | "owner-mismatch" | "bot-unavailable" | "open-failed";
+/** 主对话没打开的失败交回调用方：`ensureMain` 与主聊天的 `openChat` 同一套码。没声明的码抛错，由通道按提供方失败交回。 */
+function failEnsure<R>(call: {fail(code: EnsureCodes, detail: never): R}, failed: {readonly code: string; readonly detail?: unknown}): R {
+    if (failed.code === "unknown-bot" || failed.code === "owner-mismatch") return call.fail(failed.code, {} as never);
+    if (failed.code === "bot-unavailable") return call.fail("bot-unavailable", failed.detail as never);
+    if (!DETAILED.has(failed.code)) throw new Error(`ensureMain failed with an undeclared code: ${failed.code}`);
+    return call.fail(failed.code as "open-failed", (failed.detail === undefined ? {} : {detail: failed.detail}) as never);
+}
 
 /** `locateBuiltin` 找自己的预设文件的根：缺省按应用的安装找，测试传别的来模拟安装里没有这个目录。 */
 export function createBotsBackendPlugin(locateBuiltin: () => string | null = locateBuiltinBots): PluginDefinition {
@@ -128,6 +137,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                 await mkdir(root, {recursive: true}).catch((error: unknown) => {
                     report("container-failed", `建不出 bot 目录的容器 ${root}：${error instanceof Error ? error.message : String(error)}`, {path: root});
                 });
+                const chats = new BotChats({agent, storage, clock, signal: context.signal, report: record, unread, main, summaryChanged: () => service?.changed()});
                 const avatarWrites = new AvatarWrites();
                 service = new BotService({
                     store: "read" in opened ? opened : null,
@@ -135,6 +145,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                     presets,
                     main,
                     unread,
+                    chats,
                     health,
                     pinned: new PinnedBots({storage, clock, report}),
                     agent,
@@ -177,6 +188,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                             container: root,
                             bots: () => bots.list(),
                             has: (botId) => bots.has(botId),
+                            sideChat: (botId, sessionId) => chats.isActive(botId, sessionId),
                             onRecordsChanged: (listener) => bots.onRecordsChanged(listener),
                         })},
                     },
@@ -184,10 +196,74 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                     remote: [provideRemote(botsContract, () => ({
                         methods: {
                             list: (_input, call) => call.ok(bots.list()),
-                            markSeen: async ({botId, through}, call) => {
-                                const seen = await bots.markSeen(botId, through);
+                            markSeen: async ({botId, chatId, through}, call) => {
+                                const seen = await bots.markSeen(botId, through, chatId);
                                 if (seen.ok) return call.ok({seenSeq: seen.seenSeq});
-                                return seen.code === "unknown-bot" ? call.fail("unknown-bot", {}) : call.fail("storage-failed", {detail: seen.detail});
+                                if (seen.code === "storage-failed") return call.fail("storage-failed", {detail: seen.detail});
+                                return seen.code === "unknown-bot" ? call.fail("unknown-bot", {}) : call.fail("unknown-chat", {});
+                            },
+                            chats: async ({botId}, call) => {
+                                const items = await bots.chats(botId);
+                                return items === null ? call.fail("unknown-bot", {}) : call.ok(items);
+                            },
+                            createChat: async ({botId, title}, call) => {
+                                const created = await bots.createChat(botId, title);
+                                if (created.ok) return call.ok({chatId: created.chatId, sessionId: created.sessionId});
+                                switch (created.code) {
+                                    case "bot-unavailable":
+                                        return call.fail("bot-unavailable", created.reason);
+                                    case "chat-create-failed":
+                                        return call.fail("chat-create-failed", {code: created.step});
+                                    case "storage-failed":
+                                        return call.fail("storage-failed", {detail: created.detail});
+                                    case "unavailable":
+                                        throw new BotsStopping();
+                                    case "unknown-bot":
+                                        return call.fail("unknown-bot", {});
+                                    case "too-many-chats":
+                                        return call.fail("too-many-chats", {});
+                                }
+                            },
+                            openChat: async ({botId, chatId}, call) => {
+                                const opened = await bots.openChat(botId, chatId);
+                                if (opened.ok) return call.ok({sessionId: opened.sessionId});
+                                if (opened.code === "unknown-chat") return call.fail("unknown-chat", {});
+                                if ("reason" in opened) return opened.code === "chat-unavailable" ? call.fail("chat-unavailable", {code: opened.reason}) : call.fail("bot-unavailable", opened.reason);
+                                return failEnsure(call, opened);
+                            },
+                            setFolded: async ({botId, chatId, folded}, call) => {
+                                const result = await bots.setFolded(botId, chatId, folded);
+                                if (result.ok) return call.ok({folded: result.folded});
+                                switch (result.code) {
+                                    case "chat-unavailable":
+                                        return call.fail("chat-unavailable", {code: result.reason});
+                                    case "storage-failed":
+                                        return call.fail("storage-failed", {detail: result.detail});
+                                    case "unavailable":
+                                        throw new BotsStopping();
+                                    case "unknown-bot":
+                                        return call.fail("unknown-bot", {});
+                                    case "unknown-chat":
+                                        return call.fail("unknown-chat", {});
+                                    case "main-chat":
+                                        return call.fail("main-chat", {});
+                                }
+                            },
+                            removeChat: async ({botId, chatId}, call) => {
+                                const removed = await bots.removeChat(botId, chatId);
+                                if (removed.ok) return call.ok({});
+                                switch (removed.code) {
+                                    case "storage-failed":
+                                        return call.fail("storage-failed", {detail: removed.detail});
+                                    case "unavailable":
+                                        throw new BotsStopping();
+                                    case "unknown-bot":
+                                        return call.fail("unknown-bot", {});
+                                    case "unknown-chat":
+                                        return call.fail("unknown-chat", {});
+                                    case "main-chat":
+                                        return call.fail("main-chat", {});
+                                }
                             },
                             rename: async ({botId, name}, call) => {
                                 const renamed = await bots.rename(botId, name);
@@ -244,12 +320,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                             },
                             ensureMain: async ({botId}, call) => {
                                 const ensured = await bots.ensureMain(botId);
-                                if (ensured.ok) return call.ok({sessionId: ensured.sessionId});
-                                if (ensured.code === "unknown-bot") return call.fail("unknown-bot", {});
-                                if (ensured.code === "owner-mismatch") return call.fail("owner-mismatch", {});
-                                if (ensured.code === "bot-unavailable") return call.fail("bot-unavailable", ensured.detail as BotUnavailable);
-                                if (!DETAILED.has(ensured.code)) throw new Error(`ensureMain failed with an undeclared code: ${ensured.code}`);
-                                return call.fail(ensured.code as "open-failed", ensured.detail === undefined ? {} : {detail: ensured.detail as Record<string, unknown>});
+                                return ensured.ok ? call.ok({sessionId: ensured.sessionId}) : failEnsure(call, ensured);
                             },
                         },
                         events: {
@@ -257,6 +328,13 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                                 subscribe(_filter, sink, call) {
                                     if (call.signal.aborted) return;
                                     const stop = bots.onChanged(() => sink.next(bots.list()));
+                                    call.signal.addEventListener("abort", stop, {once: true});
+                                },
+                            },
+                            chatsChanged: {
+                                subscribe(_filter, sink, call) {
+                                    if (call.signal.aborted) return;
+                                    const stop = chats.onChanged((botId) => sink.next({botId}));
                                     call.signal.addEventListener("abort", stop, {once: true});
                                 },
                             },
