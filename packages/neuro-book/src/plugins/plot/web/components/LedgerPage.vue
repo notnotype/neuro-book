@@ -126,7 +126,9 @@ const loadEntries = async (): Promise<readonly EntryOption[]> => {
         >
             <template #head="{toolbar}">
                 <PageHead :title="text('editorPages.ledger.title')" :position="state.position" :planned="state.planned" fluid @update:position="(value: string) => (state.position = value)" @update:planned="(value: boolean) => (state.planned = value)">
-                    <ForeshadowToolbar class="mt-3" v-bind="toolbar" />
+                    <template #toolbar>
+                        <ForeshadowToolbar v-bind="toolbar" />
+                    </template>
                 </PageHead>
             </template>
         </ForeshadowBoard>

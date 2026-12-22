@@ -109,16 +109,16 @@ const save = async (): Promise<void> => {
                 </Field>
                 <Field v-if="placement === 'chapter'" :label="text('timeline.create.chapter')">
                     <div class="flex items-center gap-2">
-                        <NumberInput class="w-32" min="1" :max="String(Math.max(1, total))" :model-value="chapter" :disabled="saving" :invalid="chapterValue === null" data-ledger-create-chapter @update:model-value="(value: string) => (chapter = value)" @submit="save" />
+                        <div class="w-32 shrink-0"><NumberInput min="1" :max="String(Math.max(1, total))" :model-value="chapter" :disabled="saving" :invalid="chapterValue === null" data-ledger-create-chapter @update:model-value="(value: string) => (chapter = value)" @submit="save" /></div>
                         <span class="shrink-0 text-[length:var(--text-xs)] text-[var(--text-secondary)]">{{ text("timeline.drawer.chapterUnit") }}</span>
                     </div>
                 </Field>
             </div>
             <p role="alert" class="min-h-[18px] text-[length:var(--text-xs)] text-[var(--status-danger)]">{{ error }}</p>
         </form>
-        <template #footer="{cancel}">
-            <Button variant="ghost" :disabled="saving" @click="cancel()">{{ text("timeline.drawer.cancel") }}</Button>
-            <Button :loading="saving" data-ledger-create-submit @click="save">{{ text("timeline.create.submit") }}</Button>
+        <template #footer="{cancel, fillsRow}">
+            <Button variant="ghost" :class="{'flex-1': fillsRow}" :disabled="saving" @click="cancel()">{{ text("timeline.drawer.cancel") }}</Button>
+            <Button variant="primary" :class="{'flex-1': fillsRow}" :loading="saving" data-ledger-create-submit @click="save">{{ text("timeline.create.submit") }}</Button>
         </template>
     </FloatingWindow>
 </template>

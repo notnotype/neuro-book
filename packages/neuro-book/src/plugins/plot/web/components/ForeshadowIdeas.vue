@@ -90,28 +90,30 @@ const placeItem = async (item: UnplacedItem & {readonly suggested: number}): Pro
         <template #header-extra>
             <span class="tabular-nums">{{ text("timeline.unplaced.count", {count: items.length}) }}</span>
         </template>
-        <div class="flex flex-col px-4 pb-2" data-fs-unplaced>
-            <p v-if="items.length === 0" class="px-1 py-3 text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("timeline.unplaced.empty") }}</p>
+        <div class="flex flex-col" data-fs-unplaced>
+            <p v-if="items.length === 0" class="py-3 text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("timeline.unplaced.empty") }}</p>
             <article v-for="item in items" :key="keyOf(item)" class="fs-idea" data-fs-unplaced-item :data-fs-unplaced-role="item.role">
                 <div class="flex items-center justify-between gap-2">
                     <h4 class="min-w-0 truncate text-[length:var(--text-sm)] font-semibold text-[var(--text-main)]">{{ nameOf(item.row.id) }}</h4>
                     <span class="fs-idea-role">{{ text(item.role === "plant" ? "timeline.unplaced.plant" : "timeline.unplaced.payoff") }}</span>
                 </div>
                 <div class="flex items-center justify-end gap-2">
-                    <span class="text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ text("timeline.unplaced.chapter") }}</span>
-                    <NumberInput
-                        class="w-28"
-                        size="sm"
-                        min="1"
-                        :max="String(Math.max(1, total))"
-                        :model-value="valueOf(item)"
-                        :disabled="disabledReason !== '' || placing !== null"
-                        :invalid="chapterOf(item) === null"
-                        :aria-label="text('timeline.unplaced.chapter')"
-                        data-fs-unplaced-chapter
-                        @update:model-value="(value: string) => (chosen = {...chosen, [keyOf(item)]: value})"
-                        @submit="placeItem(item)"
-                    />
+                    <span class="whitespace-nowrap text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ text("timeline.unplaced.chapter") }}</span>
+                    <!-- NumberInput 的根是全宽的槽，宽度由外面这层给。 -->
+                    <div class="w-28 shrink-0">
+                        <NumberInput
+                            size="sm"
+                            min="1"
+                            :max="String(Math.max(1, total))"
+                            :model-value="valueOf(item)"
+                            :disabled="disabledReason !== '' || placing !== null"
+                            :invalid="chapterOf(item) === null"
+                            :aria-label="text('timeline.unplaced.chapter')"
+                            data-fs-unplaced-chapter
+                            @update:model-value="(value: string) => (chosen = {...chosen, [keyOf(item)]: value})"
+                            @submit="placeItem(item)"
+                        />
+                    </div>
                     <Button
                         size="sm"
                         variant="secondary"
@@ -123,7 +125,7 @@ const placeItem = async (item: UnplacedItem & {readonly suggested: number}): Pro
                     >{{ text("timeline.unplaced.place") }}</Button>
                 </div>
             </article>
-            <p role="alert" class="min-h-0 px-1 text-[length:var(--text-xs)] text-[var(--status-danger)]">{{ error }}</p>
+            <p role="alert" class="min-h-0 text-[length:var(--text-xs)] text-[var(--status-danger)]">{{ error }}</p>
         </div>
         <template #footer-leading>
             <span v-if="disabledReason !== ''" class="text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ disabledReason }}</span>

@@ -16,7 +16,7 @@
 ### 新增
 
 - `Select`：选项值可以是空字符串（“不限”这类），选中后 `modelValue` 仍是 `""`；加 `variant="inline"`，嵌进别的字段外框里的小选择。
-- `Popover` 加 `title` 属性与 `header-extra`、`footer`、`footer-leading` 插槽，给任一个就分成头、身、脚三段。
+- `Popover` 加 `title` 属性与 `header-extra`、`footer`、`footer-leading` 插槽，给任一个就分成头、身、脚三段；在 `contentClass` 里限了最大高度时，身在头脚之间滚动；头、身、脚的左右留白按说明取 16px（之前误取 8px 的 `--space-4`）。
 - `SuggestionMenu` 的项加 `description` 第二行说明与 `activeHint` 键帽，加 `item-label` 插槽。
 - `Button` 加 `kbd`（按钮末尾的按键提示）；`Kbd` 加 `tone="inherit"`。
 - `Badge`、`Chip` 加 `color`（任意 CSS 颜色的分类色），`TagInput` 加 `itemColors`；`Chip` 加 `shape="pill"`。

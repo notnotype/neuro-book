@@ -41,6 +41,8 @@ const emit = defineEmits<{
 defineSlots<{
     /** 标题下面的一行（例如保密档）。 */
     default?(): unknown;
+    /** 标题与“在看”下面整行的工具条，占满列宽。 */
+    toolbar?(): unknown;
 }>();
 
 const port = useText();
@@ -89,6 +91,10 @@ const readOnly = computed(() => readOnlyNotice(props.world));
                     @update:line="(value: string) => props.windowLine.set(value)"
                 />
             </div>
+        </div>
+        <!-- 整行的工具条：放在标题与“在看”下面、占满列宽，不与“在看”抢同一行的宽度。 -->
+        <div v-if="$slots.toolbar" class="mx-auto mt-3" :class="column" data-page-head-toolbar>
+            <slot name="toolbar" />
         </div>
     </header>
 </template>

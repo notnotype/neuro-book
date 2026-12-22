@@ -144,9 +144,10 @@ describe("卷、待排与刻度", () => {
     });
 
     it("刻度间隔取 1、2、5 的十倍数里够宽的最小一个；第一章总在", () => {
-        expect(tickStep(10)).toBe(5);
-        expect(tickStep(4.4)).toBe(10);
-        expect(tickStep(0.5)).toBe(100);
+        expect(tickStep(20)).toBe(5);
+        expect(tickStep(10)).toBe(10);
+        expect(tickStep(4.4)).toBe(20);
+        expect(tickStep(0.5)).toBe(200);
         expect(ticksOf(1, 120, 10)).toEqual([1, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120]);
         expect(ticksOf(31, 60, 10)).toEqual([31, 40, 50, 60]);
     });

@@ -246,7 +246,8 @@ defineExpose({select, openCreate});
             </Transition>
             <!-- 有数据又失败了（重读失败）：读到的照常画，失败的那一条浮在底部，不推动脉络轴。 -->
             <ReadFailure v-if="failure !== null && rows.length > 0" class="absolute inset-x-6 bottom-16 z-20" :failure="failure" @retry="emit('retry')" />
-            <div v-if="rows.length > 0" class="absolute bottom-4 right-5 z-20">
+            <!-- 工作台右下角收着写作搭子时（--workbench-corner-reserve，见 WorkbenchShell.md）往上让，不被胶囊盖住。 -->
+            <div v-if="rows.length > 0" class="absolute right-5 bottom-[calc(16px+var(--workbench-corner-reserve,0px))] z-20">
                 <ForeshadowIdeas :items="unplaced" :names="names" :total="total" :blocked-reason="blockedReason" :place="place" @create-idea="openCreate(true)" />
             </div>
         </div>

@@ -59,7 +59,9 @@ const LABEL_GAP = 22;
 
 const scroller = shallowRef<HTMLElement | null>(null);
 const width = useContainerWidth(scroller);
-const meta = computed(() => (Number.isFinite(width.value) && width.value < 640 ? META_NARROW : META_WIDE));
+/** 窄屏：名字栏收窄，丝弦名与副行改为折行而不是省略号截断，图例让给条数。 */
+const narrow = computed(() => Number.isFinite(width.value) && width.value < 640);
+const meta = computed(() => (narrow.value ? META_NARROW : META_WIDE));
 const span = computed(() => Math.max(1, props.to - props.from));
 /** 量不到宽度时（组件测试）按 1024 排。 */
 const available = computed(() => Math.max(0, (Number.isFinite(width.value) ? width.value : 1024) - meta.value - 24));
@@ -80,6 +82,8 @@ const bands = computed(() =>
         }),
 );
 const nowVisible = computed(() => props.now > 0 && inRange(props.now));
+/** 朱砂章号标签约 60px 宽，盖在刻度数字上：挨着它的刻度数字让位，刻度线照画。 */
+const underCap = (tick: number): boolean => nowVisible.value && Math.abs(x(tick) - x(props.now)) < 40;
 const laneCount = computed(() => new Set(props.groups.flatMap((group) => group.lanes.map((lane) => lane.id))).size);
 
 const SHORT = {main: "timeline.importanceShort.main", side: "timeline.importanceShort.side", minor: "timeline.importanceShort.minor"} as const;
@@ -148,16 +152,19 @@ const onBeadKey = (event: KeyboardEvent): void => {
     }
 };
 
-/* ---------- 第一次排好后把所选位置滚进视野 ---------- */
+/* ---------- 轴第一次放不下、要横向滚动时，把所选位置滚进视野 ----------
+ * 只在真的滚过之后才算居中过：轴放得下时没有可滚的，等之后变窄（宽度先量到大的、再收窄）放不下了再居中一次；
+ * 居中过之后不再动，读者自己滚到哪里就停在哪里。 */
 let centered = false;
 watch(
-    [() => trackWidth.value, () => props.now, () => laneCount.value],
+    [() => trackWidth.value, () => props.now, () => laneCount.value, () => available.value],
     async () => {
         if (centered || scroller.value === null || laneCount.value === 0 || !Number.isFinite(width.value)) return;
+        if (!nowVisible.value || trackWidth.value <= available.value) return;
         centered = true;
         await nextTick();
         const el = scroller.value;
-        if (el === null || !nowVisible.value || trackWidth.value <= available.value) return;
+        if (el === null) return;
         el.scrollLeft = Math.max(0, x(props.now) - available.value / 2);
     },
     {flush: "post"},
@@ -165,13 +172,13 @@ watch(
 </script>
 
 <template>
-    <div ref="scroller" class="fs-scroller" data-fs-timeline :style="{'--fs-meta': `${meta}px`}">
+    <div ref="scroller" class="fs-scroller" :class="{'is-narrow': narrow}" data-fs-timeline :style="{'--fs-meta': `${meta}px`}">
         <div class="fs-canvas" :style="{width: `${meta + trackWidth + 24}px`}">
             <!-- 刻度尺：吸顶；左上角是条数与重要程度的图例 -->
             <div class="fs-ruler">
                 <div class="fs-corner">
-                    <span class="tabular-nums">{{ text("timeline.corner", {count: laneCount}) }}</span>
-                    <span class="fs-legend" aria-hidden="true">
+                    <span class="whitespace-nowrap tabular-nums">{{ text("timeline.corner", {count: laneCount}) }}</span>
+                    <span v-if="!narrow" class="fs-legend" aria-hidden="true">
                         <span v-for="key in (['main', 'side', 'minor'] as const)" :key="key" class="inline-flex items-center gap-1">
                             <span class="fs-dot" :class="`fs-dot--${key}`" />{{ text(SHORT[key]) }}
                         </span>
@@ -180,7 +187,7 @@ watch(
                 <div class="fs-ruler-track" :style="{width: `${trackWidth}px`}" aria-hidden="true">
                     <span v-for="band in bands" :key="band.title + band.left" class="fs-band" :style="{left: `${band.left}px`, width: `${band.width}px`}">{{ band.title }}</span>
                     <span v-for="tick in ticks" :key="tick" class="fs-tick" :style="{left: `${x(tick)}px`}">
-                        <span>{{ tick }}</span>
+                        <span :class="{invisible: underCap(tick)}">{{ tick }}</span>
                         <span class="fs-tick-mark" />
                     </span>
                     <span v-if="nowVisible" class="fs-now-cap" :style="{left: `${x(now)}px`}" data-fs-now>{{ text("timeline.now", {index: now}) }}</span>
@@ -198,7 +205,10 @@ watch(
                 <section v-for="group in groups" :key="group.key" class="fs-group" :data-fs-group="group.entry ?? ''">
                     <div v-if="lens !== 'volume'" class="fs-group-head">
                         <div class="fs-group-title">
-                            <span class="fs-group-badge" aria-hidden="true">{{ groupTitle(group).slice(0, 1) }}</span>
+                            <span class="fs-group-badge" :class="{'fs-group-badge--none': group.entry === null}" aria-hidden="true">
+                                <span v-if="group.entry === null" class="i-lucide-minus size-3.5" />
+                                <template v-else>{{ groupTitle(group).slice(0, 1) }}</template>
+                            </span>
                             <h3 class="font-semibold text-[var(--text-main)]">{{ groupTitle(group) }}</h3>
                             <span class="text-[var(--text-muted)] tabular-nums">{{ text("timeline.group.meta", {count: group.lanes.length}) }}</span>
                         </div>
@@ -229,13 +239,13 @@ watch(
                                 @keydown="onNameKey"
                             >
                                 <span class="fs-dot" :class="`fs-dot--${lane.importance}`" aria-hidden="true" />
-                                <span class="truncate">{{ nameOf(lane.id) }}</span>
+                                <span :class="narrow ? 'min-w-0' : 'truncate'">{{ nameOf(lane.id) }}</span>
                                 <span v-if="lane.attention" class="fs-breath" aria-hidden="true" />
                             </button>
                             <p class="fs-sub">
-                                <span class="truncate">{{ kindLabel(lane.row.kind) }}</span>
+                                <span :class="narrow ? '' : 'truncate'">{{ kindLabel(lane.row.kind) }}</span>
                                 <span aria-hidden="true">·</span>
-                                <span class="truncate tabular-nums" :class="{'text-[var(--status-warning)]': status(lane).warning, 'text-[var(--status-success)]': status(lane).success}" data-fs-status>{{ status(lane).text }}</span>
+                                <span class="tabular-nums" :class="{truncate: !narrow, 'text-[var(--status-warning)]': status(lane).warning, 'text-[var(--status-success)]': status(lane).success}" data-fs-status>{{ status(lane).text }}</span>
                             </p>
                         </div>
                         <div class="fs-track" :style="{width: `${trackWidth}px`}">
@@ -283,8 +293,11 @@ watch(
     scroll-padding-top: 60px;
     scroll-padding-left: var(--fs-meta);
 }
+/* 纵向排成一列、丝弦区撑满剩下的高度：行少时网格线与朱砂针仍画到看板底，不在最后一行下面断掉。 */
 .fs-canvas {
     position: relative;
+    display: flex;
+    flex-direction: column;
     min-width: 100%;
     min-height: 100%;
     padding-bottom: 72px;
@@ -371,6 +384,7 @@ watch(
 /* ---------- 丝弦 ---------- */
 .fs-body {
     position: relative;
+    flex: 1 0 auto;
     padding-top: 6px;
 }
 .fs-overlay {
@@ -437,6 +451,11 @@ watch(
     color: var(--accent-text);
     font-weight: var(--weight-strong);
 }
+/* “没关联人物/物件”不是一个条目，不取名字的头一个字，画一条短横、底色退成中性。 */
+.fs-group-badge--none {
+    background: var(--bg-subtle);
+    color: var(--text-muted);
+}
 
 .fs-lane {
     --fs-lane-bg: var(--panel-surface);
@@ -485,7 +504,8 @@ watch(
     min-width: 0;
     align-items: center;
     gap: 7px;
-    padding: 1px 6px;
+    /* 上下 2px：可点区域不低于 24px（开发规范“可点区域与焦点”）。 */
+    padding: 2px 6px;
     margin-left: -6px;
     border-radius: var(--radius-inline);
     color: var(--text-main);
@@ -503,6 +523,20 @@ watch(
     color: var(--text-muted);
     font-size: var(--text-xs);
     white-space: nowrap;
+}
+/* 窄屏折行：圆点与呼吸点对齐第一行，副行可以换行。 */
+.fs-scroller.is-narrow .fs-name {
+    align-items: flex-start;
+}
+.fs-scroller.is-narrow .fs-name > .fs-dot,
+.fs-scroller.is-narrow .fs-name > .fs-breath {
+    margin-top: 0.55em;
+}
+.fs-scroller.is-narrow .fs-sub {
+    flex-wrap: wrap;
+    row-gap: 0;
+    column-gap: 4px;
+    white-space: normal;
 }
 .fs-dot {
     width: 7px;

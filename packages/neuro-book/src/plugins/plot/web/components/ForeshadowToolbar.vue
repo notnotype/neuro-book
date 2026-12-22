@@ -45,49 +45,52 @@ const volumeOptions = computed(() => [
 </script>
 
 <template>
-    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2" role="toolbar" :aria-label="text('editorPages.ledger.title')" data-fs-toolbar>
-        <div class="flex min-w-0 flex-wrap items-center gap-2">
-            <SegmentedControl size="sm" :aria-label="text('timeline.lens.label')" :options="lensOptions" :model-value="lens" data-fs-lens @update:model-value="(value) => emit('update:lens', value as TimelineLens)" />
-            <Select
-                v-if="volumes.length >= 2"
-                size="sm"
-                width="13rem"
-                :aria-label="text('timeline.range.label')"
-                :options="volumeOptions"
-                :model-value="volume === null ? 'all' : String(volume)"
-                data-fs-volume
-                @update:model-value="(value: string) => emit('update:volume', value === 'all' ? null : Number(value))"
-            />
-        </div>
-        <div class="flex min-w-0 flex-wrap items-center gap-2 max-[480px]:w-full">
-            <button
-                v-if="attentionCount > 0"
-                type="button"
-                class="fs-attention nb-ui-focus-ring-offset"
-                :aria-pressed="attention"
-                :title="text('timeline.attentionHint')"
-                data-fs-attention
-                @click="emit('update:attention', !attention)"
-            >
-                <span class="fs-attention-dot" aria-hidden="true" />
-                <span>{{ text("timeline.attention") }}</span>
-                <span class="fs-attention-count tabular-nums">{{ attentionCount }}</span>
-            </button>
-            <Input
-                class="w-52 max-[480px]:min-w-0 max-[480px]:flex-1"
-                size="sm"
-                icon-class="i-lucide-search"
-                clearable
-                :placeholder="text('timeline.search')"
-                :aria-label="text('timeline.search')"
-                :model-value="query"
-                data-fs-search
-                @update:model-value="(value: string) => emit('update:query', value)"
-            />
-            <Button size="sm" variant="primary" :disabled="blockedReason !== ''" :title="blockedReason || undefined" data-ledger-create @click="emit('create')">
-                <span class="i-lucide-plus size-3.5" aria-hidden="true" />
-                <span>{{ text("ledger.create") }}</span>
-            </Button>
+    <!-- 窄于 480px（按工具条自己的宽度，不按窗口）时右半边占满一行，搜索框另起一行铺满，占位文字不被截断。 -->
+    <div class="@container" role="toolbar" :aria-label="text('editorPages.ledger.title')" data-fs-toolbar>
+        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+                <SegmentedControl size="sm" :aria-label="text('timeline.lens.label')" :options="lensOptions" :model-value="lens" data-fs-lens @update:model-value="(value) => emit('update:lens', value as TimelineLens)" />
+                <Select
+                    v-if="volumes.length >= 2"
+                    size="sm"
+                    width="13rem"
+                    :aria-label="text('timeline.range.label')"
+                    :options="volumeOptions"
+                    :model-value="volume === null ? 'all' : String(volume)"
+                    data-fs-volume
+                    @update:model-value="(value: string) => emit('update:volume', value === 'all' ? null : Number(value))"
+                />
+            </div>
+            <div class="flex min-w-0 flex-wrap items-center gap-2 @max-[480px]:w-full">
+                <button
+                    v-if="attentionCount > 0"
+                    type="button"
+                    class="fs-attention nb-ui-focus-ring-offset"
+                    :aria-pressed="attention"
+                    :title="text('timeline.attentionHint')"
+                    data-fs-attention
+                    @click="emit('update:attention', !attention)"
+                >
+                    <span class="fs-attention-dot" aria-hidden="true" />
+                    <span>{{ text("timeline.attention") }}</span>
+                    <span class="fs-attention-count tabular-nums">{{ attentionCount }}</span>
+                </button>
+                <Input
+                    class="w-52 @max-[480px]:order-last @max-[480px]:w-full @max-[480px]:basis-full"
+                    size="sm"
+                    icon-class="i-lucide-search"
+                    clearable
+                    :placeholder="text('timeline.search')"
+                    :aria-label="text('timeline.search')"
+                    :model-value="query"
+                    data-fs-search
+                    @update:model-value="(value: string) => emit('update:query', value)"
+                />
+                <Button class="@max-[480px]:ml-auto" size="sm" variant="primary" :disabled="blockedReason !== ''" :title="blockedReason || undefined" data-ledger-create @click="emit('create')">
+                    <span class="i-lucide-plus size-3.5" aria-hidden="true" />
+                    <span>{{ text("ledger.create") }}</span>
+                </Button>
+            </div>
         </div>
     </div>
 </template>

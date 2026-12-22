@@ -183,7 +183,7 @@ export function suggestedChapter(item: UnplacedItem, chapters: ChapterIndex, now
 }
 
 /** 刻度间隔：相邻两个刻度至少隔 `minGap` 像素，取 1、2、5、10、20、50…… 里够大的最小一个。 */
-export function tickStep(pxPerChapter: number, minGap = 44): number {
+export function tickStep(pxPerChapter: number, minGap = 88): number {
     if (pxPerChapter <= 0) return 1;
     for (let scale = 1; ; scale *= 10) {
         for (const step of [1, 2, 5]) {
