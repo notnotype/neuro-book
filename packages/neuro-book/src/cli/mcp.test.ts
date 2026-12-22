@@ -163,6 +163,50 @@ describe("应用在运行", () => {
     }, 30_000);
 });
 
+describe("转发命令自己", () => {
+    test("标准输入结束：进程以 0 退出", async () => {
+        const child = Bun.spawn(["bun", nbook, "mcp", "--state-root", stateRoot, "--client", "codex", "--project", book.name], {env: env(), stdin: "pipe", stdout: "ignore", stderr: "ignore"});
+        child.stdin.end();
+        expect(await child.exited).toBe(0);
+    }, 30_000);
+
+    test("实例在运行但没有 MCP 入口（404）：工具调用得 isError，写明 NeuroBook 不可用，客户端不掉线", async () => {
+        const root = join(tmp, "without-mcp");
+        const fixture = Bun.spawn(["bun", join(import.meta.dir, "..", "server", "testing", "fixture-entry.ts"), "--stop-stdin"], {
+            env: {...env(), NBOOK_STATE_ROOT: root, NBOOK_PORT: "0", NBOOK_RPC_PORT: "0", NBOOK_EXCLUDE_PLUGINS: "nbook.mcp-server"},
+            stdin: "pipe",
+            stdout: "ignore",
+            stderr: "ignore",
+        });
+        try {
+            await waitUntil("服务端就绪", async () => {
+                const found = await queryNeuroBook(root);
+                return found.state === "running" && found.instance.status === "ready";
+            }, {timeoutMs: 60_000, intervalMs: 100});
+            // 只看工具调用：手动起转发命令，直接发一条旧协议的调用；标准输入结束会中止在途的转发，所以读到应答再关。
+            const forward = Bun.spawn(["bun", nbook, "mcp", "--state-root", root, "--client", "codex"], {env: env(), stdin: "pipe", stdout: "pipe", stderr: "ignore"});
+            forward.stdin.write(`${JSON.stringify({jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "read", arguments: {path: "project://chapter.md"}}})}\n`);
+            await forward.stdin.flush();
+            const reader = forward.stdout.pipeThrough(new TextDecoderStream()).getReader();
+            let received = "";
+            while (!received.includes("\n")) {
+                const chunk = await reader.read();
+                if (chunk.done) break;
+                received += chunk.value;
+            }
+            forward.stdin.end();
+            expect(await forward.exited).toBe(0);
+            const answer = (JSON.parse(received.split("\n")[0]!) as {id?: number; result?: CallToolResult});
+            expect(answer.id).toBe(1);
+            expect(answer.result?.isError).toBe(true);
+            expect(textOf(answer.result!)).toContain("不可用");
+        } finally {
+            fixture.stdin.end();
+            await fixture.exited;
+        }
+    }, 90_000);
+});
+
 describe("应用关掉与重开", () => {
     test("关掉时工具调用得 no-instance，客户端不掉线；重开（换了端口）之后同一个客户端接着调", async () => {
         if (app === null) await startApp();
