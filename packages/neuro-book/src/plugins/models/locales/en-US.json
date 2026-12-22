@@ -94,6 +94,7 @@
         },
         "advanced": "Advanced",
         "advancedHint": "Authentication, headers, proxy",
+        "advancedHintLogin": "Proxy",
         "auth": {
             "label": "Authentication",
             "hint": "Which header carries the key. By default it follows the API format: Authorization: Bearer for OpenAI-style APIs, x-api-key for Anthropic",
@@ -156,7 +157,7 @@
         },
         "login": {
             "label": "ChatGPT account",
-            "hint": "Once signed in, requests to this provider use your ChatGPT plan, no API key needed. Tokens stay in the local credential store, not in the settings file.",
+            "hint": "Once signed in, requests to this provider use your ChatGPT plan, no API key needed.",
             "signedOut": "Not signed in.",
             "start": "Sign in with ChatGPT",
             "pending": "Finish signing in in your browser, then come back here.",
@@ -165,6 +166,7 @@
             "signedIn": "Signed in as {{account}}",
             "signedInNoAccount": "Signed in",
             "logout": "Sign out",
+            "signingOut": "Signing out…",
             "expired": "The sign-in has expired. Sign in again.",
             "relogin": "Sign in again",
             "errors": {
@@ -231,6 +233,7 @@
             "catalog": "Using the built-in model catalog; no list from the provider yet",
             "none": "No model list from the provider yet",
             "needsKey": "Enter a key before refreshing",
+            "needsLogin": "Sign in before refreshing",
             "reasons": {
                 "auth": "the key was rejected",
                 "not-found": "this provider has no model list endpoint",
@@ -424,7 +427,8 @@
         "unbound": "Unbound",
         "status": {
             "unknown-model": "The bound model {{model}} is unavailable: gone from the catalog or disabled",
-            "no-credentials": "The bound model {{model}} has no key"
+            "no-credentials": "The bound model {{model}} has no key",
+            "no-login": "The bound model {{model}} needs you to sign in to its provider"
         },
         "add": "Add specialist role",
         "newName": "New role",

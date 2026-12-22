@@ -92,6 +92,7 @@
         },
         "advanced": "高级",
         "advancedHint": "认证方式、请求头、代理",
+        "advancedHintLogin": "代理",
         "auth": {
             "label": "认证方式",
             "hint": "密钥放在哪个请求头里。缺省按接口格式：OpenAI 系是 Authorization: Bearer，Anthropic 是 x-api-key",
@@ -154,7 +155,7 @@
         },
         "login": {
             "label": "ChatGPT 账号",
-            "hint": "登录后，这家服务商的请求用你的 ChatGPT 套餐额度，不需要 API Key。令牌存在本机的凭据库，不进设置文件。",
+            "hint": "登录后，这家服务商的请求用你的 ChatGPT 套餐额度，不需要 API Key。",
             "signedOut": "还没有登录。",
             "start": "用 ChatGPT 登录",
             "pending": "在浏览器里完成登录后回到这里。",
@@ -163,6 +164,7 @@
             "signedIn": "已登录：{{account}}",
             "signedInNoAccount": "已登录",
             "logout": "退出登录",
+            "signingOut": "正在退出…",
             "expired": "登录已失效，请重新登录。",
             "relogin": "重新登录",
             "errors": {
@@ -229,6 +231,7 @@
             "catalog": "用内置的模型目录，还没有拉到服务商的列表",
             "none": "还没有拉到服务商的模型列表",
             "needsKey": "先填密钥才能拉取",
+            "needsLogin": "先登录才能拉取",
             "reasons": {
                 "auth": "密钥被拒绝",
                 "not-found": "这家服务商没有模型列表接口",
@@ -422,7 +425,8 @@
         "unbound": "未绑定",
         "status": {
             "unknown-model": "绑定的模型 {{model}} 不可用：目录里没有了或没启用",
-            "no-credentials": "绑定的模型 {{model}} 没有密钥"
+            "no-credentials": "绑定的模型 {{model}} 没有密钥",
+            "no-login": "绑定的模型 {{model}} 要先登录服务商"
         },
         "add": "添加专精角色",
         "newName": "新角色",

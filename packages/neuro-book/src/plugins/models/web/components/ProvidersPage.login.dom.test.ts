@@ -35,10 +35,11 @@ async function render(opened: "opened" | "blocked") {
     const store = createModelsStore(fake.remote);
     stores.push(store);
     const external: string[] = [];
-    const wrapper = mount(ProvidersPage, {global, props: {store, writable: true, reportWriteFailure: () => undefined, openExternal: (href: string) => (external.push(href), opened)}, attachTo: document.body});
+    const reported: string[] = [];
+    const wrapper = mount(ProvidersPage, {global, props: {store, writable: true, reportWriteFailure: (subject: string) => void reported.push(subject), openExternal: (href: string) => (external.push(href), opened)}, attachTo: document.body});
     mounted.push(wrapper);
     await waitUntil("服务商详情", () => document.querySelector("[data-provider-detail]") !== null, {timeoutMs: 10_000});
-    return {store, external};
+    return {store, external, fake, reported};
 }
 const query = <T extends Element>(selector: string): T => {
     const found = document.body.querySelector<T>(selector);
@@ -61,6 +62,12 @@ describe("用 ChatGPT 登录（输出 23）", () => {
         await waitUntil("选中新服务商", () => document.querySelector("[data-provider-detail='chatgpt-2']") !== null, {timeoutMs: 10_000});
         expect(loginState()).toBe("signed-out");
         for (const selector of ["[data-key-input]", "[data-url-input]", "[data-api-select]"]) expect(document.querySelector(selector)).toBeNull();
+        expect(query("[data-source-needs-key]").textContent).toContain("先登录");
+        // 高级里只有代理：认证方式与请求头是定的。
+        expect(query("[data-provider-advanced]").textContent).not.toContain("认证方式");
+        query<HTMLButtonElement>("[data-provider-advanced]").click();
+        await waitUntil("展开高级", () => document.querySelector("[data-proxy-select]") !== null, {timeoutMs: 10_000});
+        expect(query("[data-provider-detail]").textContent).not.toContain("请求头");
 
         query<HTMLButtonElement>("[data-login-start]").click();
         await waitUntil("登录中", () => loginState() === "pending", {timeoutMs: 10_000});
@@ -110,5 +117,64 @@ describe("用 ChatGPT 登录（输出 23）", () => {
         await select("chatgpt-denied");
         expect(query("[data-login-error]").textContent).toContain("没有同意授权");
         expect(query("[data-login-start]").textContent).toContain("用 ChatGPT 登录");
+    });
+
+    it("键盘操作：登录、取消是同一个按钮；登录成功后焦点到“退出登录”，退出后回到登录按钮", async () => {
+        await render("opened");
+        await select("chatgpt-denied");
+        const button = query<HTMLButtonElement>("[data-login-start]");
+        button.focus();
+        button.click();
+        await waitUntil("登录中", () => loginState() === "pending", {timeoutMs: 10_000});
+        expect(document.activeElement).toBe(button);
+        expect(button.hasAttribute("data-login-cancel")).toBe(true);
+        // 假远端过 2.5 秒像用户点了同意那样变成已登录。
+        await waitUntil("已登录", () => loginState() === "signed-in", {timeoutMs: 10_000});
+        expect(document.activeElement).toBe(query("[data-login-logout]"));
+        query<HTMLButtonElement>("[data-login-logout]").click();
+        await waitUntil("退出后没登录", () => loginState() === "signed-out", {timeoutMs: 10_000});
+        expect(document.activeElement).toBe(query("[data-login-start]"));
+    });
+
+    it("退出没能确认注销：写说明；再登录时去掉", async () => {
+        const {fake} = await render("opened");
+        fake.failRevoke(true);
+        await select("chatgpt");
+        query<HTMLButtonElement>("[data-login-logout]").click();
+        await waitUntil("说明", () => document.querySelector("[data-login-notice]") !== null, {timeoutMs: 10_000});
+        expect(query("[data-login-notice]").textContent).toContain("没能向 OpenAI 确认注销");
+        expect(loginState()).toBe("signed-out");
+        query<HTMLButtonElement>("[data-login-start]").click();
+        await waitUntil("登录中", () => loginState() === "pending", {timeoutMs: 10_000});
+        expect(document.querySelector("[data-login-notice]")).toBeNull();
+    });
+
+    it("登录开不了：交给窗口通知，状态不变", async () => {
+        const {fake, reported} = await render("opened");
+        await select("chatgpt-denied");
+        fake.failWrites(true);
+        query<HTMLButtonElement>("[data-login-start]").click();
+        await waitUntil("通知", () => reported.length > 0, {timeoutMs: 10_000});
+        expect(reported[0]).toContain("ChatGPT（被拒）");
+        expect(loginState()).toBe("signed-out");
+    });
+
+    it("登录失效时取消登录：回到失效，账号还在", async () => {
+        const {store} = await render("opened");
+        await select("chatgpt-work");
+        query<HTMLButtonElement>("[data-login-start]").click();
+        await waitUntil("登录中", () => loginState() === "pending", {timeoutMs: 10_000});
+        query<HTMLButtonElement>("[data-login-cancel]").click();
+        await waitUntil("回到失效", () => loginState() === "expired", {timeoutMs: 10_000});
+        expect(store.snapshot.value?.providers.find((item) => item.id === "chatgpt-work")?.key).toMatchObject({state: "expired", account: "team@example.com"});
+    });
+
+    it("左栏标出额度用完；添加窗口里 ChatGPT 一行算已添加", async () => {
+        await render("opened");
+        expect(query("[data-provider-rail-item='chatgpt'] [data-provider-status]").getAttribute("data-provider-status")).toBe("error");
+        expect(query("[data-provider-rail-item='chatgpt']").textContent).toContain("额度已用完");
+        query<HTMLButtonElement>("[data-provider-add]").click();
+        await waitUntil("添加窗口有 ChatGPT", () => document.querySelector("[data-add-provider='chatgpt']") !== null, {timeoutMs: 10_000});
+        expect(query("[data-add-provider='chatgpt']").textContent).toContain("已添加");
     });
 });

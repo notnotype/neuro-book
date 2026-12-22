@@ -7,7 +7,7 @@ import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 
 import {createFakeModelsRemote} from "nbook/plugins/models/web/lab/fake-remote";
-import {SAMPLE_ROWS, SAMPLE_SNAPSHOT, sampleRow} from "nbook/plugins/models/web/lab/sample";
+import {SAMPLE_LOGIN_PROVIDERS, SAMPLE_ROWS, SAMPLE_SNAPSHOT, sampleRow} from "nbook/plugins/models/web/lab/sample";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import type {ModelRow, ModelsSnapshot} from "@notnotype/nb-models/contract";
@@ -131,5 +131,15 @@ describe("自建角色的图标", () => {
         expect(document.querySelector("[data-role-row='main'] .i-lucide-star")).not.toBeNull();
         expect(document.querySelector("[data-role-row='polish'] [data-role-icon]")).not.toBeNull();
         expect(document.querySelector("[data-role-row='main'] [data-role-icon]")).toBeNull();
+    });
+});
+
+describe("角色绑定的模型没有凭据", () => {
+    it("服务商要密钥时写没有密钥；用 ChatGPT 登录的写要先登录", async () => {
+        const model = `chatgpt-work/${SAMPLE_ROWS.openai![0]!.id}`;
+        const roles = SAMPLE_SNAPSHOT.roles.map((role) => (role.id === "main" ? {...role, model, status: "no-credentials" as const} : role.id === "fast" ? {...role, status: "no-credentials" as const} : role));
+        await render({...SAMPLE_SNAPSHOT, providers: [...SAMPLE_LOGIN_PROVIDERS, ...SAMPLE_SNAPSHOT.providers], roles}, {...SAMPLE_ROWS, "chatgpt-work": SAMPLE_ROWS.openai!});
+        expect(document.querySelector("[data-role-row='main'] [data-role-problem]")?.textContent).toContain("要先登录服务商");
+        expect(document.querySelector("[data-role-row='fast'] [data-role-problem]")?.textContent).toContain("没有密钥");
     });
 });

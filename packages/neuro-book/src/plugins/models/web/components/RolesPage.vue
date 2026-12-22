@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {referenceOf} from "@notnotype/nb-models/config";
+import {referenceOf, splitReference} from "@notnotype/nb-models/config";
 import type {RoleConfig} from "@notnotype/nb-models/config";
 import type {ModelRow, SnapshotRole} from "@notnotype/nb-models/contract";
 import {Badge, Button, DropdownMenu, IconButton, Input, SearchSelect, Select, Tooltip} from "@notnotype/nb-ui/components";
@@ -229,7 +229,12 @@ async function removeRole(role: SnapshotRole): Promise<void> {
 
 function problem(role: SnapshotRole): string {
     if (role.status === "unknown-model") return text("roles.status.unknown-model", {model: role.model ?? ""});
-    if (role.status === "no-credentials") return text("roles.status.no-credentials", {model: role.model ?? ""});
+    if (role.status === "no-credentials") {
+        // 用 ChatGPT 登录的服务商没有密钥可设：说登录（settings-pages.md 输出 23）。
+        const provider = role.model === null ? undefined : splitReference(role.model)?.provider;
+        const signIn = snapshot.value?.providers.find((item) => item.id === provider)?.key.kind === "login";
+        return text(signIn ? "roles.status.no-login" : "roles.status.no-credentials", {model: role.model ?? ""});
+    }
     return "";
 }
 </script>

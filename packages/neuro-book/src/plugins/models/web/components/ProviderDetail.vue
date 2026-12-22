@@ -49,7 +49,9 @@ const props = withDefaults(defineProps<{
     loginLink?: string;
     /** 登录型服务商：退出登录没能向 OpenAI 确认注销时的说明；没有为空。 */
     loginNotice?: string;
-}>(), {rows: () => [], rowsLoading: false, rowsFailure: "", template: null, checks: () => new Map(), roleUsage: () => new Map(), disabled: false, resetToken: 0, checkError: "", sourceError: "", detect: () => ({status: "idle"}), checkRun: null, loginLink: "", loginNotice: ""});
+    /** 登录型服务商：页面发出、还没回来的登录或退出请求；期间按钮不再发请求，退出时状态行写“正在退出”。 */
+    loginBusy?: "login" | "logout" | null;
+}>(), {rows: () => [], rowsLoading: false, rowsFailure: "", template: null, checks: () => new Map(), roleUsage: () => new Map(), disabled: false, resetToken: 0, checkError: "", sourceError: "", detect: () => ({status: "idle"}), checkRun: null, loginLink: "", loginNotice: "", loginBusy: null});
 
 const emit = defineEmits<{
     (e: "set-key", value: string): void;
@@ -89,6 +91,26 @@ const keyReady = computed(() => props.provider.key.kind === "stored" || props.pr
 /** 用订阅账号登录的服务商：密钥一栏换成登录，地址、协议、地区与认证方式是定的，不显示。 */
 const login = computed(() => (props.provider.key.kind === "login" ? props.provider.key : null));
 const USAGE_URL = "https://chatgpt.com/settings/usage";
+/** 登录与取消是同一个按钮，只换文字、图标与动作（换成另一个元素焦点会掉）。请求在途时不再发。 */
+function loginAction(): void {
+    if (login.value === null || props.loginBusy !== null) return;
+    if (login.value.state === "pending") emit("cancel-login");
+    else emit("login");
+}
+function logoutAction(): void {
+    if (props.loginBusy === null) emit("logout");
+}
+/**
+ * 登录成功后登录按钮让位给“退出登录”，退出后反过来：焦点在其中一个上时，交给换上来的那个，免得落到页面上。
+ * 在 DOM 更新之前看焦点（`flush: "pre"`），更新后再交。
+ */
+watch(() => login.value?.state, async () => {
+    const active = document.activeElement;
+    if (active === null || (active.id !== `${id}-login` && active.id !== `${id}-logout`)) return;
+    await nextTick();
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    (document.getElementById(`${id}-login`) ?? document.getElementById(`${id}-logout`))?.focus();
+}, {flush: "pre"});
 const port = useText();
 /** 时间按界面语言写（不跟浏览器的语言）。 */
 const timeOf = (at: number): string => fullTime(at, port.locale.value);
@@ -353,17 +375,28 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                 <div v-if="login !== null" class="provider-detail__field" :data-login-state="login.state">
                     <div class="provider-detail__field-head">
                         <span class="provider-detail__label">{{ text("connection.login.label") }}<InfoTip :text="text('connection.login.hint')" /></span>
-                        <button v-if="login.state === 'signed-in'" type="button" class="provider-detail__link provider-detail__link--danger nb-ui-focus-ring" :disabled="disabled" data-login-logout @click="emit('logout')">{{ text("connection.login.logout") }}</button>
+                        <button v-if="login.state === 'signed-in'" :id="`${id}-logout`" type="button" class="provider-detail__link provider-detail__link--danger nb-ui-focus-ring" :disabled="disabled" :aria-busy="loginBusy === 'logout'" data-login-logout @click="logoutAction">{{ text("connection.login.logout") }}</button>
                     </div>
                     <div class="provider-detail__inline">
                         <p class="provider-detail__grow provider-detail__login-status" aria-live="polite" data-login-status>
-                            <template v-if="login.state === 'signed-in'">{{ login.account === null ? text("connection.login.signedInNoAccount") : text("connection.login.signedIn", {account: login.account}) }}</template>
+                            <template v-if="loginBusy === 'logout'">{{ text("connection.login.signingOut") }}</template>
+                            <template v-else-if="login.state === 'signed-in'">{{ login.account === null ? text("connection.login.signedInNoAccount") : text("connection.login.signedIn", {account: login.account}) }}</template>
                             <template v-else-if="login.state === 'pending'">{{ text("connection.login.pending") }}</template>
                             <template v-else-if="login.state === 'expired'">{{ text("connection.login.expired") }}</template>
                             <template v-else>{{ text("connection.login.signedOut") }}</template>
                         </p>
-                        <Button v-if="login.state === 'pending'" size="sm" variant="secondary" icon-class="i-lucide-square" data-login-cancel @click="emit('cancel-login')">{{ text("connection.login.cancel") }}</Button>
-                        <Button v-else-if="login.state !== 'signed-in'" size="sm" variant="primary" icon-class="i-lucide-log-in" :disabled="disabled" data-login-start @click="emit('login')">{{ login.state === "expired" ? text("connection.login.relogin") : text("connection.login.start") }}</Button>
+                        <Button
+                            v-if="login.state !== 'signed-in'"
+                            :id="`${id}-login`"
+                            size="sm"
+                            :variant="login.state === 'pending' ? 'secondary' : 'primary'"
+                            :icon-class="login.state === 'pending' ? 'i-lucide-square' : 'i-lucide-log-in'"
+                            :disabled="login.state !== 'pending' && disabled"
+                            :aria-busy="loginBusy === 'login'"
+                            :data-login-cancel="login.state === 'pending' ? '' : undefined"
+                            :data-login-start="login.state === 'pending' ? undefined : ''"
+                            @click="loginAction"
+                        >{{ login.state === "pending" ? text("connection.login.cancel") : login.state === "expired" ? text("connection.login.relogin") : text("connection.login.start") }}</Button>
                     </div>
                     <a v-if="login.state === 'pending' && loginLink !== ''" class="provider-detail__link nb-ui-focus-ring" :href="loginLink" target="_blank" rel="noopener noreferrer" data-login-link>{{ text("connection.login.reopen") }}</a>
                     <p v-if="login.error !== null && login.state !== 'pending'" class="provider-detail__hint provider-detail__hint--error" role="alert" data-login-error>{{ text(`connection.login.errors.${login.error}`) }}</p>
@@ -445,7 +478,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                     <template #trigger>
                         <button type="button" class="provider-detail__advanced nb-ui-focus-ring" data-provider-advanced>
                             <span class="i-lucide-chevron-right provider-detail__advanced-icon" aria-hidden="true" />
-                            {{ text("connection.advanced") }}<span class="provider-detail__muted">{{ text("connection.advancedHint") }}</span>
+                            {{ text("connection.advanced") }}<span class="provider-detail__muted">{{ login === null ? text("connection.advancedHint") : text("connection.advancedHintLogin") }}</span>
                         </button>
                     </template>
                     <div class="provider-detail__advanced-body">
@@ -508,7 +541,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
                     data-source-refresh
                     @click="emit('refresh-source')"
                 >{{ text("models.source.refresh") }}</Button>
-                <span v-if="!keyReady" class="provider-detail__hint" data-source-needs-key>{{ text("models.source.needsKey") }}</span>
+                <span v-if="!keyReady" class="provider-detail__hint" data-source-needs-key>{{ login === null ? text("models.source.needsKey") : text("models.source.needsLogin") }}</span>
             </div>
             <p v-if="sourceError !== ''" class="provider-detail__hint provider-detail__hint--error" role="alert" data-source-error>{{ sourceError }}</p>
             <label class="provider-detail__follow">
@@ -694,7 +727,7 @@ const checking = computed(() => props.checkRun !== null || props.rows.some((mode
     user-select: text;
     font-size: var(--text-sm);
     line-height: var(--leading-ui);
-    color: var(--text-primary);
+    color: var(--text-main);
 }
 
 .provider-detail__advanced {

@@ -261,7 +261,7 @@ export interface SessionHostDeps {
     /** 模型库的分组（服务商的名字与图标引用）；模型行只带 `groupId`。 */
     readonly groups: () => readonly ComposerGroupView[];
     /** 模型服务快照里的服务商（提示卡查名字、判断一家都没有）；还没读到、模型服务不在时为 null。 */
-    readonly providers: () => readonly {readonly id: string; readonly name: string}[] | null;
+    readonly providers: () => ModelNoticeInput["providers"];
     readonly profiles: () => readonly ProfileEntry[];
     readonly copy: (text: string) => void;
     /** 打开设置；给了 `target` 时到那个分区、交给那一页 `focus`（settings-window.md 输出 15）。 */

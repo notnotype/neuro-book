@@ -8,7 +8,7 @@ import {afterEach, describe, expect, it} from "vitest";
 import {ref} from "vue";
 
 import {createFakeModelsRemote} from "nbook/plugins/models/web/lab/fake-remote";
-import {SAMPLE_SNAPSHOT} from "nbook/plugins/models/web/lab/sample";
+import {SAMPLE_LOGIN_PROVIDERS, SAMPLE_SNAPSHOT} from "nbook/plugins/models/web/lab/sample";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -39,8 +39,8 @@ function pending(initial: string | null) {
     return {focus, takeFocus};
 }
 
-function render(page: typeof RolesPage | typeof ProvidersPage, focus: ReturnType<typeof pending>) {
-    const store = createModelsStore(createFakeModelsRemote(SAMPLE_SNAPSHOT).remote);
+function render(page: typeof RolesPage | typeof ProvidersPage, focus: ReturnType<typeof pending>, snapshot = SAMPLE_SNAPSHOT) {
+    const store = createModelsStore(createFakeModelsRemote(snapshot).remote);
     stores.push(store);
     const wrapper = mount(page, {
         global,
@@ -74,6 +74,13 @@ describe("打开设置时定位", () => {
         render(ProvidersPage, focus);
         await waitUntil("聚焦密钥框", () => document.activeElement?.closest("[data-key-input]") !== null && document.activeElement?.closest("[data-key-input]") !== undefined, {timeoutMs: 10_000});
         expect(document.querySelector("[data-provider-rail-item='openai']")?.getAttribute("aria-current")).toBe("page");
+    });
+
+    it("服务商页：用 ChatGPT 登录的服务商没有密钥框，聚焦登录按钮", async () => {
+        const focus = pending("chatgpt-work");
+        render(ProvidersPage, focus, {...SAMPLE_SNAPSHOT, providers: [...SAMPLE_LOGIN_PROVIDERS, ...SAMPLE_SNAPSHOT.providers]});
+        await waitUntil("聚焦登录按钮", () => document.activeElement?.hasAttribute("data-login-start") === true, {timeoutMs: 10_000});
+        expect(document.querySelector("[data-provider-rail-item='chatgpt-work']")?.getAttribute("aria-current")).toBe("page");
     });
 
     it("服务商页：add 打开添加窗口", async () => {

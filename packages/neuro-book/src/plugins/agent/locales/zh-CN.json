@@ -291,6 +291,12 @@
                 "bodyRole": "“{{role}}”角色绑定的模型要用 {{provider}} 的密钥。",
                 "bodyModel": "{{model}} 要用 {{provider}} 的密钥。",
                 "action": "设置密钥"
+            },
+            "signIn": {
+                "title": "{{provider}} 还没有登录",
+                "bodyRole": "“{{role}}”角色绑定的模型要先登录 {{provider}}。",
+                "bodyModel": "{{model}} 要先登录 {{provider}}。",
+                "action": "去登录"
             }
         },
         "mode": {

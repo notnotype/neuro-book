@@ -19,6 +19,17 @@
 | 检测进行中 | 同一个按钮换成“取消协议检测”（只换文字、图标与动作，不换元素，所以焦点留在原处；不停用），点了发 `cancel-detect` |
 | 其余 | “检测协议”，点了发 `detect` |
 
+用 ChatGPT 登录的服务商（快照的 `key.kind` 为 `login`，[`models/settings-pages.md`](../../../../../../../docs/specs/models/settings-pages.md) 输出 23）：密钥框换成登录块，接口地址、地区、接口格式与检测协议不显示，“高级”里只有代理（标题旁写“代理”）。登录块的标签旁是说明提示，已登录时标签行右端是“退出登录”；下面一行是状态（`aria-live="polite"`）与一个按钮：
+
+| 状态 | 状态行 | 按钮 |
+|---|---|---|
+| `signed-out` | 还没有登录 | “用 ChatGPT 登录”，点了发 `login` |
+| `pending` | 在浏览器里完成登录后回到这里；页面交进来 `loginLink` 时下面给“浏览器没有打开？”的链接 | 同一个按钮换成“取消登录”（只换文字、图标与动作，焦点留在原处），点了发 `cancel-login` |
+| `signed-in` | 已登录：账号 | 没有；“退出登录”发 `logout` |
+| `expired` | 登录已失效 | “重新登录”，点了发 `login` |
+
+登录成功时按钮让位给“退出登录”，退出后反过来：焦点在其中一个上时交给换上来的那个，不落到页面上。页面交进来 `loginBusy` 时按钮与“退出登录”不再发事件（不停用，停用会让焦点掉），退出在途时状态行写“正在退出…”。上一次登录没成功的原因（`error`）、额度用完（`limited`，带“管理用量”链接）写在下面（`role="alert"`）；退出没能确认注销时页面交进来 `loginNotice`，写在最下面（`role="status"`）。没登录时来源一行写“先登录才能拉取”。
+
 来源一行按快照的 `source` 写（[`models/service.md`](../../../../../../../docs/specs/models/service.md)“模型来源”），`aria-live="polite"`：
 
 | 状态 | 文字 | “重新拉取” |
@@ -55,6 +66,9 @@ defineProps<{
     sourceError?: string;                                   // “重新拉取”没被受理的原因，写在来源一行下，缺省空
     detect?: ApiDetectState;                                // 这家的协议检测，页面持有，缺省 {status: "idle"}
     checkRun?: CheckRun | null;                             // 进行中的“检测全部”的进度，缺省 null
+    loginLink?: string;                                     // 登录型：浏览器没能打开授权页时的地址，缺省空
+    loginNotice?: string;                                   // 登录型：退出没能确认注销时的说明，缺省空
+    loginBusy?: "login" | "logout" | null;                  // 登录型：页面发出、还没回来的登录或退出，缺省 null
 }>();
 defineEmits<{
     (e: "set-key", value: string): void;                    // 原文或 `env:<变量名>`
@@ -73,10 +87,13 @@ defineEmits<{
     (e: "detect", model?: string): void;                    // 检测协议；`model` 是没有可用模型时用户在结果块里填的
     (e: "cancel-detect"): void;
     (e: "adopt", api: Api, connection: string): void;       // 结果块里点“用这个”，带那一行的连接版本
+    (e: "login"): void;                                     // 登录型：开始登录（页面拿授权地址去浏览器打开）
+    (e: "cancel-login"): void;
+    (e: "logout"): void;
 }>();
 ```
 
-钩子：`data-region-select`、`data-api-select`、`data-api-detect-start`、`data-api-detect-cancel`、`data-api-detect-needs-key`、`data-models-check-progress`、`data-models-check-announce`、`data-source-status`、`data-source-refresh`、`data-source-needs-key`、`data-source-error`、`data-follow-source`、`data-models-search`、`data-models-more`、`data-rows-failure`、`data-models-add`。
+钩子：`data-region-select`、`data-api-select`、`data-api-detect-start`、`data-api-detect-cancel`、`data-api-detect-needs-key`、`data-models-check-progress`、`data-models-check-announce`、`data-source-status`、`data-source-refresh`、`data-source-needs-key`、`data-source-error`、`data-follow-source`、`data-models-search`、`data-models-more`、`data-rows-failure`、`data-models-add`；登录块：`data-login-state`（值为状态）、`data-login-status`、`data-login-start`、`data-login-cancel`（同一个按钮按状态挂其一）、`data-login-logout`、`data-login-link`、`data-login-error`、`data-login-limited`、`data-login-usage`、`data-login-notice`。
 
 没有 slots 与 expose，attrs 落在根元素上。
 

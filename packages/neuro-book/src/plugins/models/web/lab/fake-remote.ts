@@ -1,7 +1,7 @@
 /**
  * 模型服务两页在 Lab 里用的远程合同替身（合同版本 8）：服务商与模型行在内存里，写方法照服务端的语义改它们并推 `changed`
  * （docs/specs/models/service.md 输出 12 到 15 里页面看得到的部分）。每个返回值与事件都过一遍 JSON 编解码，像真实链路那样不带
- * 共享引用与函数。只服务 Lab 场景，不进测试：页面与服务端的真实来回由 `e2e/models.e2e.ts` 验。
+ * 共享引用与函数。Lab 场景与页面的 dom 测试共用；页面与服务端的真实来回由 `e2e/models.e2e.ts` 验。
  * 检测、协议检测与拉取不发请求，给固定的结果（协议检测：两种 OpenAI 通过，Anthropic 404，Gemini 400）；连接版本由地址、协议与密钥
  * 状态拼出（真实服务是 HMAC，这里只要“配置变了就变”）；`failWrites` 打开时所有写方法以 `settings-unavailable` 失败（看窗口通知）。
  */
@@ -18,6 +18,8 @@ import {generatedRows, SAMPLE_CANDIDATES, SAMPLE_ROWS, SAMPLE_TEMPLATES, sampleR
 export interface FakeModelsRemote {
     readonly remote: ModelsRemote;
     failWrites(on: boolean): void;
+    /** 打开时退出登录照样删掉登录、但交回 `revoked: false`（真实服务没能向授权服务确认注销时那样）。 */
+    failRevoke(on: boolean): void;
 }
 
 const json = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -45,6 +47,9 @@ export function createFakeModelsRemote(initial: ModelsSnapshot, options: {readon
     let roles: SnapshotRole[] = json(initial.roles);
     let catalog: ModelsSnapshot["catalog"] = json(initial.catalog);
     let failing = false;
+    let revokeFails = false;
+    /** 登录型服务商开始登录前的状态：取消时回到它。 */
+    const beforeLogin = new Map<string, Extract<KeyStatus, {kind: "login"}>>();
     const listeners = new Set<(snapshot: ModelsSnapshot) => void>();
 
     const connectionOf = (state: Pick<ProviderState, "meta" | "secret">, api = state.meta.api): string => `${api ?? ""}@${state.meta.baseUrl ?? state.meta.templateBaseUrl ?? ""}#${state.meta.key.kind}:${state.secret}`;
@@ -117,7 +122,8 @@ export function createFakeModelsRemote(initial: ModelsSnapshot, options: {readon
             const rows = blank ? [] : template === "openrouter" ? generatedRows(600) : (SAMPLE_ROWS[template] ?? generatedRows(found?.modelCount ?? 3)).map((row) => ({...row}));
             const state: ProviderState = {
                 meta: {
-                    id, template, region: region ?? null, name: display, icon: null, baseUrl: baseUrl ?? (blank ? null : `https://api.${id}.example`), templateBaseUrl: blank ? null : `https://api.${id}.example`,
+                    // 用 ChatGPT 登录的实例模板是 `openai`（同真实服务）。
+                    id, template: template === "chatgpt" ? "openai" : template, region: region ?? null, name: display, icon: null, baseUrl: baseUrl ?? (blank ? null : `https://api.${id}.example`), templateBaseUrl: blank ? null : `https://api.${id}.example`,
                     api: api ?? (template === "chatgpt" ? "openai-responses" : "openai-completions"), templateApi: "openai-completions", auth: "default", headers: {}, proxy: null,
                     key: template === "chatgpt" ? {kind: "login", state: "signed-out", account: null, error: null, limited: false} : {kind: "none"}, followSource: true, source: SOURCE_CATALOG,
                     modelCount: 0, enabledCount: 0, excludedCount: 0, modelsRevision: "r1", connection: "",
@@ -249,6 +255,7 @@ export function createFakeModelsRemote(initial: ModelsSnapshot, options: {readon
             const state = providers.get(provider);
             if (state === undefined) return unknown(provider);
             const account = state.meta.key.kind === "login" ? state.meta.key.account : null;
+            if (state.meta.key.kind === "login" && state.meta.key.state !== "pending") beforeLogin.set(provider, state.meta.key);
             state.meta = {...state.meta, key: {kind: "login", state: "pending", account, error: null, limited: false}};
             publish();
             setTimeout(() => {
@@ -263,7 +270,8 @@ export function createFakeModelsRemote(initial: ModelsSnapshot, options: {readon
             const state = providers.get(provider);
             if (state === undefined) return unknown(provider);
             if (state.meta.key.kind === "login" && state.meta.key.state === "pending") {
-                state.meta = {...state.meta, key: {kind: "login", state: "signed-out", account: null, error: null, limited: false}};
+                // 取消回到登录前的样子（失效的仍是失效、账号还在），同真实服务按库里那一行算。
+                state.meta = {...state.meta, key: {...(beforeLogin.get(provider) ?? {kind: "login", state: "signed-out", account: null, error: null, limited: false}), error: null}};
                 publish();
             }
             return ok(null);
@@ -274,7 +282,7 @@ export function createFakeModelsRemote(initial: ModelsSnapshot, options: {readon
             if (state === undefined) return unknown(provider);
             state.meta = {...state.meta, key: {kind: "login", state: "signed-out", account: null, error: null, limited: false}};
             publish();
-            return ok({revoked: true});
+            return ok({revoked: !revokeFails});
         },
         setKey: async ({provider, value}) => setKey(provider, value.startsWith("env:") ? {kind: "env", name: value.slice(4), found: false} : {kind: "stored"}, value),
         clearKey: async ({provider}) => setKey(provider, {kind: "none"}, ""),
@@ -344,6 +352,8 @@ export function createFakeModelsRemote(initial: ModelsSnapshot, options: {readon
     };
     return {remote, failWrites: (on) => {
         failing = on;
+    }, failRevoke: (on) => {
+        revokeFails = on;
     }};
 }
 

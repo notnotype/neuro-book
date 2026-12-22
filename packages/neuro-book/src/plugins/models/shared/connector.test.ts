@@ -104,6 +104,18 @@ describe("接上（输出 4、6、8）", () => {
         expect((await snapshotOf(client)).providers).toHaveLength(1);
     });
 
+    it("设置里只有用 ChatGPT 登录的那家时，接 OpenAI 另建一家，不沿用它（输出 4，service.md 输出 33）", async () => {
+        const {client, connector} = await open();
+        const login = await client.addProvider({template: "chatgpt"});
+        if (!login.ok) throw new Error(login.code);
+        // 不给密钥：停在 auth，不会真的请求 OpenAI。
+        const result = await run(connector, {template: "openai", key: ""});
+        expect(result).toMatchObject({ok: false, failure: "auth"});
+        const providers = (await snapshotOf(client)).providers;
+        expect(providers.map((provider) => [provider.template, provider.key.kind])).toEqual([["openai", "login"], ["openai", "none"]]);
+        expect(result?.provider).toBe(providers[1]!.id);
+    });
+
     it("要密钥却没填也没存过：不发请求，直接是 auth；已经建好的那家留着（输出 13）", async () => {
         const {client, connector} = await open();
         expect(await run(connector, relay({key: ""}))).toMatchObject({ok: false, failure: "auth"});

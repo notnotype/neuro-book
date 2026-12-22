@@ -291,6 +291,12 @@
                 "bodyRole": "The model bound to the “{{role}}” role needs a {{provider}} key.",
                 "bodyModel": "{{model}} needs a {{provider}} key.",
                 "action": "Set key"
+            },
+            "signIn": {
+                "title": "{{provider}} isn't signed in",
+                "bodyRole": "The model bound to the “{{role}}” role needs you to sign in to {{provider}}.",
+                "bodyModel": "{{model}} needs you to sign in to {{provider}}.",
+                "action": "Sign in"
             }
         },
         "mode": {

@@ -81,6 +81,9 @@ describe("接上模型面板", () => {
         expect(chatgpt).toBeNull();
         await type("[data-connect-search]", "");
         expect(document.querySelector<HTMLButtonElement>("[data-connect-provider='openai-codex']")!.disabled).toBe(true);
+        // 要登录的 ChatGPT 模板不收密钥，不当成能填密钥的一家列出来。
+        expect(document.querySelector("[data-connect-provider='openai']")).not.toBeNull();
+        expect(document.querySelector("[data-connect-provider='chatgpt']")).toBeNull();
     });
 
     it("中转站：地址与密钥都填了才能点；更多里收起时不可聚焦（输出 4、5）", async () => {
