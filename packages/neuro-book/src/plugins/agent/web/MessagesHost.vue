@@ -283,8 +283,12 @@ async function createBot(presetId: string): Promise<void> {
 const focused = useWindowFocus();
 model.watchSeen(() => props.context.visible.value && focused.value);
 
-/** 把引用插进聊天区的输入框；聊天区被盖住（选 bot、主对话还在取）时输入框用不了，交回 false。 */
-defineExpose({insertIntoComposer: (text: string): boolean => cover.value === null && (conversationRef.value?.insertIntoComposer(text) ?? false)});
+defineExpose({
+    /** 把引用插进聊天区的输入框；聊天区被盖住（选 bot、主对话还在取）时输入框用不了，交回 false。 */
+    insertIntoComposer: (text: string): boolean => cover.value === null && (conversationRef.value?.insertIntoComposer(text) ?? false),
+    /** 别的视图里打开、新建了对话（“会话”视图，conversation.md 输出 82）：走同一条揭示通道，揭示完、`settled` 落定后焦点交给输入框。 */
+    revealAndFocus: (settled?: Promise<unknown>): void => void revealAndFocus(settled),
+});
 </script>
 
 <template>

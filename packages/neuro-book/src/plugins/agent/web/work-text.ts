@@ -23,7 +23,7 @@ export function stepSay(t: AgentT): StepSay {
         const rawWord = String(vars["word"] ?? "") || t("conversation.dispatch.steps.unknownWord");
         const word = more > 0 ? t("conversation.dispatch.steps.quotedMore", {word: rawWord, more}) : t("conversation.dispatch.steps.quoted", {word: rawWord});
         const form = count > 1 && mode === "done" ? "many" : mode;
-        const params = {file, host, word, action: String(vars["action"] ?? ""), count, rest: count - 1};
+        const params = {file, host, word, action: String(vars["action"] ?? ""), count};
         return t(`conversation.dispatch.steps.${key}.${form}` as Parameters<AgentT>[0], params);
     };
 }

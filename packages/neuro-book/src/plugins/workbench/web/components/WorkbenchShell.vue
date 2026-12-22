@@ -420,6 +420,8 @@ const railSegment = computed((): ToolStripSegment | null => {
     if (rail === null || rail.bounds === null || rail.viewId === null) return null;
     const status = instances.instances.get(rail.viewId)?.status;
     return {
+        viewId: rail.viewId,
+        guest: rail.guestContainer !== undefined,
         expanded: rail.expanded,
         loading: status === "loading",
         width: rail.expanded ? rail.width : rail.requested,

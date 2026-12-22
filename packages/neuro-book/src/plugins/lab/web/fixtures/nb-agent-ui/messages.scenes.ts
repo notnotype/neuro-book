@@ -1,9 +1,10 @@
 /**
- * “消息”视图的外框与列表（AgentMessages.md、AgentMessagesList.md）。头像是内联的图（产品里是 `nbook.bots` 的头像地址）。
+ * “消息”视图的外框与列表（AgentMessages.md、AgentMessagesList.md）与加号的浮层内容（AgentAddBot.md）。头像是内联的图（产品里是 `nbook.bots` 的头像地址）。
  */
 
+import type {AgentAddBot} from "@notnotype/nb-agent-ui/lab";
 import type {AgentMessages, AgentMessagesList, AgentMessagesSegment} from "@notnotype/nb-agent-ui/vue";
-import type {MessagesContactSection} from "@notnotype/nb-agent-ui";
+import type {MessagesAddBot, MessagesContactSection} from "@notnotype/nb-agent-ui";
 
 import type {LabFixtureDefinition} from "../define";
 import {orderContacts, pluginOrderOf, withPinned} from "./messages-host";
@@ -101,4 +102,16 @@ export const agentMessagesListScenes: ListScene[] = [
     {id: "english", label: "英文界面", input: {props: {...list, sections: SECTIONS_EN, locale: "en-US"}, model: {botQuery: ""}}},
     {id: "pinned", label: "织女置顶了：时间前面一个淡色图钉；右键或“更多”出“取消置顶”", input: {props: {...list, sections: PINNED}, model: {botQuery: ""}}},
     {id: "pinned-english", label: "英文，Vega 置顶了", input: {props: {...list, sections: PINNED_EN, locale: "en-US"}, model: {botQuery: ""}}},
+];
+
+type AddBotScene = LabFixtureDefinition<typeof AgentAddBot>["scenes"][number];
+const addBot = (patch: Partial<MessagesAddBot>): MessagesAddBot => ({open: true, presets: PRESETS, creating: null, problem: null, ...patch});
+
+export const agentAddBotScenes: AddBotScene[] = [
+    {id: "ready", label: "三个预设，一个一行", input: {props: {state: addBot({})}}},
+    {id: "creating", label: "正在建“资料员”：那一行转圈，别的行不能点", input: {props: {state: addBot({creating: "nbook.bots/researcher"})}}},
+    {id: "problem", label: "建失败：原因写在那一行下面", input: {props: {state: addBot({problem: {presetId: "nbook.bots/editor", message: "没建成（storage-failed）"}})}}},
+    {id: "loading", label: "读预设中（200 毫秒后才显示）", input: {props: {state: addBot({presets: {kind: "loading"}})}}},
+    {id: "failed", label: "读不到预设：原因与重试", input: {props: {state: addBot({presets: {kind: "failed", message: "读不到可用的预设（disconnected）。"}})}}},
+    {id: "english", label: "英文界面", input: {props: {state: addBot({}), locale: "en-US"}}},
 ];

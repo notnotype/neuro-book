@@ -33,7 +33,8 @@ export const railEntries = (page: Page, region: RailRegion = "auxiliarybar"): Lo
 export const railEntry = (page: Page, container: string, region: RailRegion = "auxiliarybar"): Locator => rail(page, region).locator(`[data-tool-band] [data-tool-entry="${container}"]`);
 /** 只含这个视图的容器的入口（入口带上写着它那个视图的 id）。 */
 export const railEntryOfView = (page: Page, viewId: string, region: RailRegion = "auxiliarybar"): Locator => rail(page, region).locator(`[data-tool-band] [data-tool-view="${viewId}"]`);
-export const railSegment = (page: Page, segment: "main" | "foot", region: RailRegion = "auxiliarybar"): Locator => rail(page, region).locator(`[data-rail-segment="${segment}"]`);
+/** 视图段的三个位置：`head` 是展开时顶行右端那一格（ui/workbench-layout.md 输出 50）。 */
+export const railSegment = (page: Page, segment: "main" | "foot" | "head", region: RailRegion = "auxiliarybar"): Locator => rail(page, region).locator(`[data-rail-segment="${segment}"]`);
 
 /** 入口带上的入口，从上到下；用户容器的 id 是随机的，写成 `custom`。 */
 export const railEntryIds = (page: Page, region: RailRegion = "auxiliarybar"): Promise<string[]> => railEntries(page, region).evaluateAll((elements) => elements.map((element) => {

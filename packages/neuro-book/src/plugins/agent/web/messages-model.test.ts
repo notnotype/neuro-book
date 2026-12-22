@@ -187,9 +187,9 @@ describe("消息视图的状态", () => {
         expect(model.selected.value).toEqual({kind: "session", id: "s1"});
     });
 
-    it("没有打开会话时写“选一个 bot”；开着会话或点了联系人、还在取时不写", async () => {
+    it("一进来没有会话时不写“选一个 bot”（聊天区能直接写）；开着会话时不写", async () => {
         const {model, host} = setup();
-        expect(model.pickBot.value).toBe(true);
+        expect(model.pickBot.value).toBe(false);
         await host.open("s1");
         expect(model.pickBot.value).toBe(false);
     });

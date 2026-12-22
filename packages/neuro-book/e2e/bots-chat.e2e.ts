@@ -676,8 +676,7 @@ type Surface = "strip" | "list";
 async function showSurface(page: Page, surface: Surface): Promise<void> {
     const wanted = surface === "list" ? "expanded" : "collapsed";
     if (await aux(page).getAttribute("data-rail-state") !== wanted) {
-        if (surface === "list") await aux(page).locator("[data-rail-segment=\"foot\"] [data-messages-open=\"bot\"]").click();
-        else await aux(page).locator("[data-rail-toggle]").click();
+        await aux(page).locator("[data-rail-toggle]").click();
     }
     await expect(aux(page)).toHaveAttribute("data-rail-state", wanted);
     if (surface === "list") await expect(botList(page)).toBeVisible();

@@ -22,8 +22,11 @@ const props = defineProps<{
 }>();
 defineSlots<{lead?: () => unknown}>();
 
-/** 切到了一个会话（选中或新建）：下拉要关，左栏视图要把对话带到前面。 */
-const emit = defineEmits<{opened: []}>();
+/**
+ * 切到了一个会话（选中或新建）：下拉要关，“会话”视图要把对话带到前面。新建时带上新建之前开着的会话 id：宿主据此等聊天区换成新会话
+ * 再给焦点（换之前给的焦点会跟着旧的输入框丢掉）；选中时是 null。
+ */
+const emit = defineEmits<{opened: [created: {readonly from: string | null} | null]}>();
 
 const scope = computed(() => (props.store.canScope ? {value: props.store.scope.value} : null));
 const renaming = ref<{sessionId: string; title: string} | null>(null);
@@ -59,12 +62,15 @@ async function onAction(action: AgentViewAction): Promise<void> {
     if (action.type === "session.create" && action.profileKey === undefined) {
         const profile = await props.pickProfile();
         if (profile === null) return;
+        const from = props.host.sessionId.value;
         props.host.act(profile === undefined ? action : {...action, profileKey: profile});
-        emit("opened");
+        emit("opened", {from});
         return;
     }
+    const from = props.host.sessionId.value;
     props.host.act(action);
-    if (action.type === "session.select") emit("opened");
+    if (action.type === "session.select") emit("opened", null);
+    else if (action.type === "session.create") emit("opened", {from});
     else if (action.type === "session.archive" || action.type === "session.restore") void props.store.refresh();
 }
 

@@ -6,7 +6,7 @@
  * 段内的联系人按显示次序交给组件（`orderContacts`，输出 53“显示次序”）；置顶只调提供者，不先改本地：次序等提供者推来新的 `pinnedAt` 再变。
  */
 
-import {computed} from "vue";
+import {computed, ref, watch} from "vue";
 import type {ComputedRef, ShallowRef} from "vue";
 
 import type {MessagesContactSection} from "@notnotype/nb-agent-ui";
@@ -39,7 +39,7 @@ export interface MessagesModel {
     readonly selected: ComputedRef<{readonly kind: "contact"; readonly key: string} | {readonly kind: "session"; readonly id: string} | null>;
     /** 点了联系人、聊天出现之前；聊天区显示着宿主的对话时为 null。 */
     readonly pending: ShallowRef<PendingContact | null>;
-    /** 没有打开会话：不画会隐式新建的第一屏，写“选一个 bot”（输出 2）。 */
+    /** 没有打开会话、上一个开着的是 bot（例如她被删了）：不画会隐式新建的第一屏，写“选一个 bot”（输出 2）。 */
     readonly pickBot: ComputedRef<boolean>;
     openContact(key: string): Promise<void>;
     /** 盖层上的“重试”（`ContactOpener.retry`）。 */
@@ -88,7 +88,16 @@ export function createMessagesModel(options: MessagesModelOptions): MessagesMode
         return id === null ? null : {kind: "session" as const, id};
     });
 
-    const pickBot = computed(() => pending.value === null && host.sessionId.value === null);
+    /**
+     * 上一个开着的是不是 bot（点了联系人，或开着的会话有归属）：她被删、对话被撤下之后才写“选一个 bot”。一进来还没有会话、或上一个是普通会话时
+     * 聊天区照旧是能直接写的新对话（旧版只在停在 Bot 页时盖，新版没有页，按“上一个是谁”判）。
+     */
+    const lastWasBot = ref(Boolean(host.owner.value));
+    watch([host.sessionId, host.owner, pending], ([id, owner, waiting]) => {
+        if (waiting !== null || owner) lastWasBot.value = true;
+        else if (id !== null && owner === null) lastWasBot.value = false;
+    }, {flush: "sync"});
+    const pickBot = computed(() => pending.value === null && host.sessionId.value === null && lastWasBot.value);
 
     async function pinContact(key: string, pinned: boolean): Promise<void> {
         for (const {plugin, provider} of options.providers()) {

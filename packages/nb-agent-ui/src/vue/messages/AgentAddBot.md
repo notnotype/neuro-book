@@ -1,5 +1,5 @@
 ---
-标签: [state:local]
+标签: [state:local, state:inject]
 别名: ["添一位 Bot", "Add a bot"]
 ---
 

@@ -36,6 +36,8 @@ const parts = computed(() => (["wait", "run", "fail"] as const).filter((state) =
 
 const view = computed((): "summary" | "list" | "item" => (props.tray.detail !== null ? "item" : props.tray.open ? "list" : "summary"));
 const current = computed((): AgentWorkView | null => (props.tray.detail === null ? null : props.tray.works.find((work) => work.id === props.tray.detail?.id) ?? null));
+/** 看一件时停靠区让开（审批卡高，会把经过挤出卡外）；看的正是等你的那件时留着，来这里就是为了答它。 */
+const showDock = computed(() => view.value !== "item" || current.value?.state === "wait");
 
 /** 做完的多于 2 件时收起来；组件自己记，换会话时宿主重建组件。 */
 const doneOpen = ref(false);
@@ -48,19 +50,31 @@ const doneFolded = computed(() => done.value.length > 2 && !doneOpen.value);
 const rootRef = ref<HTMLElement | null>(null);
 /** 从清单点进去的那一件：返回时焦点回到它的行。 */
 let returnTo: string | null = null;
+/**
+ * 换了一面之后焦点要去的那一面。清单与“看一件”是 out-in 的过渡：旧的一面退场完新的才挂上，
+ * 下一拍可能还找不到新的一面，就留着等过渡的 after-enter 再放；“看一件”要等经过读到才挂上时同理。
+ */
+let focusPending: "item" | "list" | null = null;
 watch(view, async (next, previous) => {
+    focusPending = next === "item" ? "item" : previous === "item" && next === "list" ? "list" : null;
     await nextTick();
+    placeFocus();
+});
+
+function placeFocus(): void {
     const root = rootRef.value;
-    if (root === null) return;
-    if (next === "item") {
-        root.querySelector<HTMLElement>("[data-work-back]")?.focus();
-        return;
-    }
-    if (previous === "item" && next === "list") {
+    if (root === null || focusPending === null) return;
+    if (focusPending === "item") {
+        const back = root.querySelector<HTMLElement>("[data-work-item] [data-work-back]");
+        if (back === null) return;
+        back.focus();
+    } else {
+        if (root.querySelector("[data-work-list]") === null) return;
         const row = returnTo === null ? null : root.querySelector<HTMLElement>(`[data-work-row="${CSS.escape(returnTo)}"]`);
         (row ?? root.querySelector<HTMLElement>("[data-work-summary]"))?.focus();
     }
-});
+    focusPending = null;
+}
 
 function show(id: string): void {
     returnTo = id;
@@ -92,8 +106,8 @@ function show(id: string): void {
             </button>
             <Button v-if="settled" size="sm" variant="ghost" data-work-dismiss @click="emit('action', {type: 'work.dismiss'})">{{ t("work.dismiss") }}</Button>
         </div>
-        <slot name="dock" />
-        <Transition name="acv-work-swap" mode="out-in">
+        <slot v-if="showDock" name="dock" />
+        <Transition name="acv-work-swap" mode="out-in" @after-enter="placeFocus">
             <div v-if="view === 'list'" key="list" class="acv-work__list" data-work-list>
                 <button
                     v-for="work in [...unfinished, ...(doneFolded ? [] : done)]"

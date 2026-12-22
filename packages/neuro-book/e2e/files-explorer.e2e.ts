@@ -15,7 +15,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
-import {approveWrites, chatInput, endpointControl, newAgentSession, openConversationAt, sendMessage, sessionIdsIn} from "./agent-chat";
+import {approveWrites, chatInput, endpointControl, newAgentSession, openConversationAt, openSessionsView, sendMessage, sessionIdsIn} from "./agent-chat";
 import {enterIdeMode, PACKAGE_ROOT, startProbeServer, startProductServer, track} from "./fixtures";
 import type {ProbeServer, ProcessHandle, ProductServer} from "./fixtures";
 import {collapseAllButton, collapseSection, expandRow, expandSection, explorerRow, selectedIn, viewHead, viewRoot, viewTree, widenSidebar} from "./support/explorer";
@@ -1484,13 +1484,11 @@ test.describe("Agent 的资源在资源管理器里（w00058 t01 切片 4、5）
         await setSessionScope(page, "open");
     });
 
-    /** 在右轨的会话列表里按标题切到那个会话。 */
+    /** 在“会话”视图里按标题切到那个会话（conversation.md 输出 82）：点了回到消息视图，标题换成它。 */
     const switchTo = async (page: Page, title: string): Promise<void> => {
-        const list = page.locator("[data-messages-list-panel]");
-        if (!(await list.isVisible())) await page.locator("[data-messages-open=\"sessions\"]").click();
-        await expect(list).toBeVisible();
+        const list = await openSessionsView(page);
         await list.locator("[data-panel-row]").filter({hasText: title}).click();
-        await expect(list.locator("[data-panel-row][aria-current=\"true\"]").filter({hasText: title})).toBeVisible();
+        await expect(page.locator("[data-panel-tab=\"view:nbook.agent.conversation\"] [data-header-title]")).toHaveText(title);
     };
     /** 两帧：切换后的展开与滚动在下一次渲染里做，要断言“没有发生”时先等过它。 */
     const settle = (page: Page): Promise<void> => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));

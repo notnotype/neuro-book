@@ -105,6 +105,16 @@ describe("AgentWorkTray 清单与看一件", () => {
         expect(actionsOf(view).at(-1)).toEqual({type: "work.again", id: "d"});
     });
 
+    it("看一件时停靠区让开，看的是等你的那件时留着；汇总的“等你”一直在", async () => {
+        const view = mountTray(tray({open: true, detail: detail()}));
+        expect(view.text()).not.toContain("停靠区");
+        expect(view.get("[data-work-count='wait']").text()).toBe("1 件等你");
+        await view.setProps({tray: tray({open: true, detail: detail({id: "a"})})});
+        expect(view.text()).toContain("停靠区");
+        await view.setProps({tray: tray({open: true})});
+        expect(view.text()).toContain("停靠区");
+    });
+
     it("经过还在读时写“正在读经过…”", () => {
         const view = mountTray(tray({open: true, detail: detail({steps: null})}));
         expect(view.find("[data-work-steps-loading]").exists()).toBe(true);

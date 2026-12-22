@@ -43,8 +43,8 @@ const props = defineProps<{
     /** 点了一件活：回到消息视图、那个 bot 的主对话里摊开它。 */
     showWork: (contact: string, root: string, workId: string) => void;
     stopWork: (root: string, workId: string) => void;
-    /** “自己开的”里选了会话或新建了：把消息视图带到前面。 */
-    opened: () => void;
+    /** “自己开的”里选了会话或新建了：把消息视图带到前面、焦点给输入框；新建时带新建之前的会话 id（见 SessionPanelHost 的 `opened`）。 */
+    opened: (created: {readonly from: string | null} | null) => void;
 }>();
 
 const t = useAgentPageText();
@@ -139,7 +139,7 @@ function retry(key: string): void {
 
 <template>
     <div ref="rootRef" class="h-full w-full" data-session-groups>
-        <SessionPanelHost :store="props.list" :host="props.host" :pick-profile="props.pickProfile" :labels="props.labels" :list-title="groups.length > 0 ? t('conversation.dispatch.own') : null" @opened="props.opened()">
+        <SessionPanelHost :store="props.list" :host="props.host" :pick-profile="props.pickProfile" :labels="props.labels" :list-title="groups.length > 0 ? t('conversation.dispatch.own') : null" @opened="props.opened">
             <template #lead>
                 <AgentWorkGroups :groups="groups" :highlight="highlight" :locale="props.locale" @toggle-group="toggle" @show-work="show" @stop-work="stop" @retry-group="retry" />
             </template>

@@ -756,7 +756,7 @@ describe("AgentConversationComposer 追问一件活", () => {
     it("空的不发；不追问时没有那一行", async () => {
         const empty = mountComposer({ctx: ctx(), followUp: {title: "查霜降的旧俗"}});
         await empty.get(".acv-composer__primary").trigger("click");
-        expect(actionsOf(empty).filter((action) => action.type === "work.followUp")).toEqual([]);
+        expect(actionsOf(empty)).toEqual([]);
         empty.unmount();
 
         const plain = mountComposer({ctx: ctx()});

@@ -610,37 +610,37 @@
                     "done": "Read “{{file}}”",
                     "now": "Reading “{{file}}”",
                     "want": "read “{{file}}”",
-                    "many": "Read “{{file}}” and {{rest}} more"
+                    "many": "Read “{{file}}” and others ({{count}} in all)"
                 },
                 "write": {
                     "done": "Wrote “{{file}}”",
                     "now": "Writing “{{file}}”",
                     "want": "write “{{file}}”",
-                    "many": "Wrote “{{file}}” and {{rest}} more"
+                    "many": "Wrote “{{file}}” and others ({{count}} in all)"
                 },
                 "edit": {
                     "done": "Edited “{{file}}”",
                     "now": "Editing “{{file}}”",
                     "want": "edit “{{file}}”",
-                    "many": "Edited “{{file}}” and {{rest}} more"
+                    "many": "Edited “{{file}}” and others ({{count}} edits)"
                 },
                 "grep": {
                     "done": "Searched for {{word}}",
                     "now": "Searching for {{word}}",
                     "want": "search for {{word}}",
-                    "many": "Searched for {{word}} and {{rest}} more"
+                    "many": "Searched for {{word}} and more ({{count}} searches)"
                 },
                 "glob": {
                     "done": "Looked for files like {{word}}",
                     "now": "Looking for files like {{word}}",
                     "want": "look for files like {{word}}",
-                    "many": "Looked for files like {{word}} and {{rest}} more"
+                    "many": "Looked for files like {{word}} and more ({{count}} searches)"
                 },
                 "search": {
                     "done": "Searched the web for {{word}}",
                     "now": "Searching the web for {{word}}",
                     "want": "search the web for {{word}}",
-                    "many": "Searched the web for {{word}} and {{rest}} more"
+                    "many": "Searched the web for {{word}} and more ({{count}} searches)"
                 },
                 "fetch": {
                     "done": "Opened a page on {{host}}",

@@ -106,7 +106,7 @@ describe("WorkbenchToolStrip", () => {
 
 describe("WorkbenchToolStrip 的视图段（docs/specs/ui/workbench-layout.md 输出 50）", () => {
     const labels = {handle: "调整侧轨宽度"};
-    const segment = (overrides: Partial<ToolStripSegment> = {}): ToolStripSegment => ({expanded: false, loading: false, width: 260, bounds: {minimum: 200, maximum: 420, width: 260}, revision: 1, handleDisabled: false, labels, ...overrides});
+    const segment = (overrides: Partial<ToolStripSegment> = {}): ToolStripSegment => ({viewId: "sample.rail", guest: false, expanded: false, loading: false, width: 260, bounds: {minimum: 200, maximum: 420, width: 260}, revision: 1, handleDisabled: false, labels, ...overrides});
     const messages = {...entry("view:m", "消息"), current: true, pressed: true};
     const mountRail = (value: ToolStripSegment | null, entries: ToolStripEntry[] = [messages]) => mount(WorkbenchToolStrip, {props: {label: "右栏的侧轨", moreLabel: "更多", entries, region: "auxiliarybar", segment: value}, attachTo: document.body});
     const band = (wrapper: ReturnType<typeof mountRail>) => wrapper.get<HTMLElement>("[data-tool-band]").element;
@@ -264,5 +264,23 @@ describe("WorkbenchToolStrip 的视图段（docs/specs/ui/workbench-layout.md �
         await props;
         await nextTick();
         expect(document.activeElement).toBe(toggle);
+    });
+
+    it("切到没有视图段的容器、右轨换成借给常驻视图的那一段（展开状态不变）：焦点所在的项被拆掉时交给按下的入口，不给常驻视图的按钮", async () => {
+        const wrapper = mountRail(segment(), [{...messages, pressed: true}]);
+        await nextTick();
+        const main = wrapper.get('[data-rail-segment="main"]').element;
+        const item = document.createElement("button");
+        main.append(item);
+        item.focus();
+        // 常驻视图的段换进来：它自己的展开按钮也在，但属于别的容器。
+        const props = wrapper.setProps({segment: segment({viewId: "nbook.agent.conversation", guest: true})});
+        item.remove();
+        const guestToggle = document.createElement("button");
+        guestToggle.setAttribute("data-rail-toggle", "");
+        wrapper.get('[data-rail-segment="foot"]').element.append(guestToggle);
+        await props;
+        await nextTick();
+        expect(document.activeElement?.hasAttribute("data-tool-entry")).toBe(true);
     });
 });

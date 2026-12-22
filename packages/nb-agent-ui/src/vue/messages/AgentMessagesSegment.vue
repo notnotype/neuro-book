@@ -697,11 +697,6 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
     pointer-events: none;
 }
 
-/* 汇总里有等你处理：warning 色，并且换成方角，不只靠颜色区分（有的主题里强调色与 warning 同色）。 */
-.acv-segment__count[data-messages-summary-waiting] {
-    border-radius: 4px;
-    background: var(--status-warning);
-}
 
 .acv-segment__dot {
     position: absolute;

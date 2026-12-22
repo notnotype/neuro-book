@@ -16,6 +16,7 @@ import {expect, test} from "@playwright/test";
 import type {Locator, Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
+import {openSessionsView} from "./agent-chat";
 import {enterIdeMode, startProductServer} from "./fixtures";
 import {sectionTitle} from "./support/explorer";
 import type {ProductServer} from "./fixtures";
@@ -114,9 +115,9 @@ const tabLabel = (page: Page) => page.locator("[data-editor-tab-label]", {hasTex
 const crumbs = (page: Page) => page.locator("[data-editor-breadcrumbs]");
 const blockType = (page: Page) => page.locator(".markdown-block-type");
 const sessionPanel = (page: Page) => page.locator("[data-agent-session-panel]");
-/** 会话面板在右轨的完整列表里（conversation.md 输出 57）：点底段“会话历史”展开右轨才有。 */
+/** 会话面板在“会话”视图里（conversation.md 输出 82）。 */
 const openSessionPanel = async (page: Page): Promise<void> => {
-    await page.locator('[data-messages-open="sessions"]').click();
+    await openSessionsView(page);
     await expect(sessionPanel(page)).toBeVisible();
 };
 

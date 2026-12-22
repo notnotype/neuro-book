@@ -53,6 +53,10 @@ export interface ToolStripItem {
  * 展开时还有轨宽手柄。展开收起按钮是视图画的（`data-rail-toggle`），侧轨不画。宽度都是卡片宽。
  */
 export interface ToolStripSegment {
+    /** 借着视图段的视图：换了视图（例如切到别的容器时借给常驻的视图段）也要做焦点交接。 */
+    readonly viewId: string;
+    /** 借给常驻视图的（当前容器不是它的，views.md 输出 21 的 `guest`）。 */
+    readonly guest: boolean;
     /** 此刻生效的展开状态（被预算拒绝时是 false）。 */
     readonly expanded: boolean;
     /** 视图还在加载：`main` 里画骨架，厚度不变、不带动画。 */
@@ -151,14 +155,18 @@ function onSegmentFocusOut(event: FocusEvent): void {
     const next = event.relatedTarget;
     if (next instanceof Node && !inSegment(next)) segmentFocused = false;
 }
-// 比字符串：getter 返回新数组的话，拖轨宽时 `segment` 每帧换新对象，回调跟着每帧跑。
-watch(() => (props.segment === null ? "gone" : String(props.segment.expanded)), () => {
+// 比字符串：getter 返回新数组的话，拖轨宽时 `segment` 每帧换新对象，回调跟着每帧跑。带上视图 id：切到没有视图段的容器时右轨换成借给
+// 常驻视图（views.md 输出 21 的 `persistent`）的那一段，展开状态可能不变，原来那段的元素照样拆了。借给常驻视图时焦点交给按下的入口：
+// 那一段的展开按钮属于别的容器，点它会切走。
+watch(() => (props.segment === null ? "gone" : `${props.segment.viewId}:${String(props.segment.expanded)}`), () => {
     if (!segmentFocused) return;
     void nextTick(() => {
         const focused = document.activeElement;
         if (focused !== null && focused !== document.body && focused.closest("[hidden]") === null) return;
         segmentFocused = false;
-        const target = navEl.value?.querySelector<HTMLElement>("[data-rail-toggle]") ?? navEl.value?.querySelector<HTMLElement>("[data-tool-entry][aria-pressed='true']") ?? null;
+        const pressed = navEl.value?.querySelector<HTMLElement>("[data-tool-entry][aria-pressed='true']") ?? null;
+        const toggle = props.segment?.guest === true ? null : navEl.value?.querySelector<HTMLElement>("[data-rail-toggle]") ?? null;
+        const target = toggle ?? pressed;
         target?.focus({preventScroll: true});
     });
 });

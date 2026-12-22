@@ -99,7 +99,7 @@ describe("经过的说法（输出 84）", () => {
         expect(phraseOf({tool: "nbook.web.fetch", args: {url: "https://example.org/a"}}, "done", say)).toBe("打开了example.org的网页");
         expect(phraseOf({tool: "nbook.agent.shell", args: {command: "ls"}}, "now", say)).toBe("在跑一条命令");
         expect(phraseOf({tool: "nbook.agent.ask"}, "now", say)).toBe("在等你回答");
-        expect(phraseOf({tool: "nbook.agent.read", args: {path: "project://正文/第一章.md"}}, "done", stepSay(en), {count: 5})).toBe("Read “第一章” and 4 more");
+        expect(phraseOf({tool: "nbook.agent.read", args: {path: "project://正文/第一章.md"}}, "done", stepSay(en), {count: 5})).toBe("Read “第一章” and others (5 in all)");
     });
 });
 

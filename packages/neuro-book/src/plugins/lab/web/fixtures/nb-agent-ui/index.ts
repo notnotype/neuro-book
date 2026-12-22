@@ -7,6 +7,7 @@
 
 import type {AgentConversationView, AgentMessages, AgentMessagesList, AgentMessagesSegment, AgentModelCatalog, AgentRequestTrace, AgentSessionList, AgentSessionPanel, AgentWorkGroups, AgentWorkTray} from "@notnotype/nb-agent-ui/vue";
 import type {
+    AgentAddBot,
     AgentChainSummary,
     AgentCommandDetail,
     AgentConversationComposer,
@@ -54,7 +55,7 @@ import type {Component} from "vue";
 import {defineLabFixture} from "../define";
 import type {LabFixture} from "../define";
 import {defineSubjectFixture} from "../subject-fixture";
-import {agentMessagesListScenes, agentMessagesScenes, agentMessagesSegmentScenes} from "./messages.scenes";
+import {agentAddBotScenes, agentMessagesListScenes, agentMessagesScenes, agentMessagesSegmentScenes} from "./messages.scenes";
 import {agentApprovalWizardScenes, agentCompactionDetailScenes, agentDockScenes, agentModeSwitchWizardScenes, agentQuestionWizardScenes, agentStatusBarScenes, agentWizardFrameScenes, agentWizardScenes} from "./wizard.scenes";
 import {agentModelCatalogScenes} from "./catalog.scenes";
 import {agentSessionChildRowsScenes, agentSessionListScenes, agentSessionPanelScenes} from "./session-list.scenes";
@@ -231,6 +232,8 @@ export const nbAgentUiFixtures: LabFixture[] = [
     defineLabFixture<typeof AgentStatusBar>({component: "AgentStatusBar", scenes: agentStatusBarScenes, load: async () => (await import("./AgentStatusBarFixture.vue")).default}),
     defineSubjectFixture<typeof AgentWizard>({component: "AgentWizard", scenes: agentWizardScenes, subject: agentSubject("AgentWizard"), events: ["action"], class: "w-full"}),
     defineSubjectFixture<typeof AgentDock>({component: "AgentDock", scenes: agentDockScenes, subject: agentSubject("AgentDock"), events: ["action"], frame: "flex w-full flex-col"}),
+    // 加号浮层的内容：外框（Popover）在 AgentMessagesList 里，这里只看内容，宽同浮层。
+    defineSubjectFixture<typeof AgentAddBot>({component: "AgentAddBot", scenes: agentAddBotScenes, subject: agentSubject("AgentAddBot"), events: ["create", "retry"], class: "w-[240px]"}),
     defineSubjectFixture<typeof AgentSessionChildRows>({component: "AgentSessionChildRows", scenes: agentSessionChildRowsScenes, subject: agentSubject("AgentSessionChildRows"), events: ["select", "toggle"], class: "w-[320px]"}),
     defineSubjectFixture<typeof AgentWizardFrame>({component: "AgentWizardFrame", scenes: agentWizardFrameScenes, subject: agentSubject("AgentWizardFrame"), slotPresets: {default: () => "内容区", foot: () => "按钮"}, events: ["collapse"], class: "w-full"}),
     defineSubjectFixture<typeof AgentApprovalWizard>({component: "AgentApprovalWizard", scenes: agentApprovalWizardScenes, subject: agentSubject("AgentApprovalWizard"), events: ["update:state", "submit", "denyAll", "collapse"], class: "w-full"}),

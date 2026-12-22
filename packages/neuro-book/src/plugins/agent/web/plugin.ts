@@ -491,7 +491,8 @@ export const agentBrowserPlugin: PluginDefinition = {
              * 交接，先挂新的、后卸旧的或反过来）：每个实例在自己的 `setup` 里取一个函数 ref，各记各的，卸掉哪个删哪个，用最后挂上的。
              * 没有画着的对话时命令先揭示消息视图，要插的文字留在 `pendingReference`，消息视图的对话挂上时取走。
              */
-            type ComposerHandle = {insertIntoComposer(text: string): boolean};
+            /** `revealAndFocus` 只有消息视图有（MessagesHost）：搭子与页面上的对话没有揭示通道。 */
+            type ComposerHandle = {insertIntoComposer(text: string): boolean; revealAndFocus?(settled?: Promise<unknown>): void};
             const composers = new Map<ConversationPosition, readonly ComposerHandle[]>();
             /** 画着的写作搭子个数。搭子与消息视图都是 `view` 位置：搭子在场时停放着的消息视图不画对话，引用、草稿与弹框才只有一份。 */
             const companionMounted = shallowRef(0);
@@ -672,6 +673,35 @@ export const agentBrowserPlugin: PluginDefinition = {
                 }
                 workTrayAt("view", host).handle({type: "work.show", id: workId});
                 await revealMessages();
+            }
+            /**
+             * “会话”视图里选了、新建了会话（conversation.md 输出 57 的“打开”、82）：消息视图走它自己的揭示通道，揭示完焦点交给输入框。
+             * 新建时等消息视图的宿主换下 `created.from`（最多 `FOCUS_WORK_WITHIN_MS`）再给：换之前给的焦点会跟着旧的输入框丢掉。
+             * 写作搭子占着 `view` 位置时没有消息视图的通道，只揭示。
+             */
+            function openedFromGroups(created: {readonly from: string | null} | null): void {
+                const messages = composerAt("view");
+                if (messages?.revealAndFocus === undefined) {
+                    void revealMessages();
+                    return;
+                }
+                if (created === null) {
+                    messages.revealAndFocus();
+                    return;
+                }
+                const host = hostAt("view");
+                messages.revealAndFocus(new Promise<void>((resolve) => {
+                    const cancel = clock.schedule(() => {
+                        stop();
+                        resolve();
+                    }, FOCUS_WORK_WITHIN_MS);
+                    const stop = watch(host.sessionId, (id) => {
+                        if (id === created.from) return;
+                        cancel();
+                        queueMicrotask(() => stop());
+                        resolve();
+                    }, {immediate: true});
+                }));
             }
             /** “会话”视图里一行的“停掉”：这件活与它的后代此刻在跑的运行各停一次（同“看一件”的停掉，conversation.md 输出 83）。 */
             async function stopWork(root: string, workId: string): Promise<void> {
@@ -1238,7 +1268,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                             searchRequest: groupsSearch,
                             showWork: (contact: string, root: string, workId: string) => void focusWork(contact, root, workId),
                             stopWork: (root: string, workId: string) => void stopWork(root, workId),
-                            opened: () => void revealMessages(),
+                            opened: openedFromGroups,
                         });
                     },
                 });
