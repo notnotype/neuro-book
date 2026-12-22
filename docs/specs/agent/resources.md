@@ -77,7 +77,7 @@ interface AgentOwnerRootDeclaration {
 7. **临时目录**：每个会话一个，在系统临时目录下按状态根分区（同一用户的两个状态根互不影响）。服务端启动时删除本状态根分区里已不存在或已归档的会话的目录；归档当下不删。
 8. **产品文档**：`docs://builtin/sdk/README.md` 是插件 SDK 的作者文档，`docs://builtin/sdk/GUIDELINES.md` 是插件规范（命名、版本、发布物、README 与许可、安全与隐私），其中链接的附表与 Spec 都在 `docs://builtin/sdk/` 下可读；开发时与安装后读到的是同一份生成产物。
 9. **内核的资源接口**：内核的 `resolve` 返回改写后的全局地址（校验不过的原样返回）；`read` 读文本，`not-found` 时为空，其它失败抛出。抛出的错误带失败码（`ResourceReadError.code`，例如 `no-project`、`permission-denied`、`not-text`），调用方按码判断。
-10. **写入接口的会话绑定版**：资源视图是写入接口（[`workspace.resources`](../workspace/resources.md) 的“写入接口”）按会话绑定的版本：方法、参数、结果与失败码都同写入接口，改写照第 1 条；只有写与文件操作按第 4 条判权限，读与列出按方案的读授权（读别的会话的 `session.jsonl`、`docs://` 与虚拟根照旧可以）；来源记为该会话；不另有一套方法。`call(ctx, {title?, note?})` 交回绑定一次工具调用的门面：来源另带这次调用的条目 id，工具调用的 `signal` 合进每次调用，这次调用里的写入与文件操作自动成一个操作分组，标题缺省为工具 id，工具可以给。
+10. **写入接口的会话绑定版**：资源视图是写入接口（[`workspace.resources`](../workspace/resources.md) 的“写入接口”）按会话绑定的版本：方法、参数、结果与失败码都同写入接口，改写照第 1 条；只有写与文件操作按第 4 条判权限，读与列出按方案的读授权（读别的会话的 `session.jsonl`、`docs://` 与虚拟根照旧可以）；来源记为该会话；不另有一套方法。`call(ctx, {title?, note?})` 交回绑定一次工具调用的门面：来源另带这次调用的条目 id（planned：改为这次调用的 `invocation`，跨回复唯一；`callId` 只在同一条回复里不重复），工具调用的 `signal` 合进每次调用，这次调用里的写入与文件操作自动成一个操作分组，标题缺省为工具 id，工具可以给。
 11. **宿主写全文**：`artifacts/` 只有宿主能写。工具工厂的 `services.artifacts.save(label, write)` 以宿主身份（来源是 `nbook.agent`，不代表会话）在这个会话的 `artifacts/` 下新建一份全文：文件名由它生成（`<label>-<uuid>.log`），写入函数正常结束即提交，交回全局地址；`label` 只收单段、不含路径分隔符，否则 `invalid-address`。它不收工具调用的取消信号，入口停止时才丢弃。
 
 12. `home/jobs/` 只有宿主能写：后台命令的输出（[`jobs.md`](jobs.md) 输出 7）写在这里，Agent 经资源视图写 `jobs/` 下得 `permission-denied`，读照常。
