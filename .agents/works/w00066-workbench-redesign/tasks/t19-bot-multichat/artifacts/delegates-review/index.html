@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Bot 写作版委托单 + 确认卡片 r2（吸收 Orca 优秀结构 × 书房原生创新）</title>
+<title>Bot 界面与委托单 r3 · 完整三层侧边栏高工艺版（38 项真实能力 0 阉割）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
@@ -26,7 +26,6 @@
   .card .meta { display: block; padding: 12px 14px 14px; }
   .card .name { display: block; font-size: 14.5px; font-weight: 600; }
   .card .desc { display: block; font-size: 12.5px; color: var(--text-secondary, #4d4942); margin-top: 4px; line-height: 1.5; }
-  .choice-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
   .note { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 10px 12px; font: inherit; font-size: 13.5px; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 12px; resize: vertical; }
   :focus-visible { outline: 2px solid var(--accent-main, #2b5f7e); outline-offset: 2px; }
 </style>
@@ -35,79 +34,61 @@
 <main class="max-w-[1560px] mx-auto px-5 py-6 space-y-7">
   <header class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-semibold">Bot 写作版委托单 + 确认卡片 · r2（Orca 优秀结构 × NeuroBook 书房创新）</h1>
-      <p class="text-sm mt-1 opacity-75">按你的反馈与两张 Orca 截图重构：保留「顶栏轻切页 + 单行状态分组总览 + 详情顶部横向子会话胶囊 + 嵌入式确认卡 + 底部 1/N ∧ ∨ 上下文回复框」，用宣纸暖白/纸墨夜与 t17 圆角控件重写，叠加《星瑕》真稿纸硫酸纸对照与落墨撤回安全网。配套 Spec v2：<code>.local/bot-delegates-r2/delegates-spec-v2.md</code>。</p>
+      <h1 class="text-2xl font-semibold">Bot 界面与委托单 · r3（先调研 38 项完整功能 → 完整三层侧边栏重构）</h1>
+      <p class="text-sm mt-1 opacity-75">按你的两张截图与「简约 ≠ 简单（默认收起但不丢功能）」原则彻底重做：补回「Bot → 🏠主聊天/💬副聊天 → 派出会话（sessions）」三层折叠侧边栏、彻底消灭空旷大白顶栏、补全记忆 32 KiB 管理 / 人设与定时提醒 / 独立会话列表 / 外部 Codex 标 / 三栏稿纸硫酸纸对照与落墨撤回。完整 38 项调研清单：<code>.local/bot-delegates-r3/00-bot-feature-audit.md</code>。</p>
     </div>
     <button type="button" class="btn" onclick="fullCurrent()">全屏试玩当前稿</button>
   </header>
 
   <section class="panel">
     <div class="flex items-center justify-between gap-3 px-4 py-3 flex-wrap">
-      <div class="tabs" role="tablist" aria-label="切换 r2 三个方案">
-        <button type="button" class="tab" data-seat="r2-opt1" aria-current="true" onclick="switchSeat('r2-opt1')">甲 · 宣纸编目总览 × 活页书案详情</button>
-        <button type="button" class="tab" data-seat="r2-opt2" aria-current="false" onclick="switchSeat('r2-opt2')">乙 · 稿纸同屏书房 × 沉浸侧轨交办台</button>
-        <button type="button" class="tab" data-seat="r2-opt3" aria-current="false" onclick="switchSeat('r2-opt3')">丙 · 出版编辑部清样流 × 键盘极速连批</button>
+      <div class="tabs" role="tablist" aria-label="切换 r3 三个侧边栏方案">
+        <button type="button" class="tab" data-seat="r3-opt1" aria-current="true" onclick="switchSeat('r3-opt1')">甲 · 精装侧栏三层树 × 宣纸书房指挥台</button>
+        <button type="button" class="tab" data-seat="r3-opt2" aria-current="false" onclick="switchSeat('r3-opt2')">乙 · 苹果级双轨侧栏 × 温润器物编审台</button>
+        <button type="button" class="tab" data-seat="r3-opt3" aria-current="false" onclick="switchSeat('r3-opt3')">丙 · 书房三栏无缝流 × 高密度出版质感</button>
       </div>
       <button type="button" class="btn" onclick="fullCurrent()">全屏</button>
     </div>
     <div class="stage-wrap">
-      <div class="seat-pane" data-pane="r2-opt1" data-nbdev-embed="r2-opt1/index.html" data-height="860" data-title="甲 · 宣纸编目总览 × 活页书案详情"></div>
-      <div class="seat-pane" data-pane="r2-opt2" data-nbdev-embed="r2-opt2/index.html" data-height="860" data-title="乙 · 稿纸同屏书房 × 沉浸侧轨交办台" hidden></div>
-      <div class="seat-pane" data-pane="r2-opt3" data-nbdev-embed="r2-opt3/index.html" data-height="860" data-title="丙 · 出版编辑部清样流 × 键盘极速连批" hidden></div>
+      <div class="seat-pane" data-pane="r3-opt1" data-nbdev-embed="r3-opt1/index.html" data-height="860" data-title="甲 · 精装侧栏三层树 × 宣纸书房指挥台"></div>
+      <div class="seat-pane" data-pane="r3-opt2" data-nbdev-embed="r3-opt2/index.html" data-height="860" data-title="乙 · 苹果级双轨侧栏 × 温润器物编审台" hidden></div>
+      <div class="seat-pane" data-pane="r3-opt3" data-nbdev-embed="r3-opt3/index.html" data-height="860" data-title="丙 · 书房三栏无缝流 × 高密度出版质感" hidden></div>
     </div>
   </section>
 
-  <section data-nbdev-question="r2-ui-pick" data-q="r2-ui-pick" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">1. r2 三席（均已融合 Orca 结构与书房稿纸联动），你选哪一席作为定稿底子（或点名融合）？</h2>
+  <section data-nbdev-question="r3-ui-pick" data-q="r3-ui-pick" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">1. r3 三席（完整三层侧边栏 + 紧凑 44px 顶栏 + 38 项能力全齐），选哪一席作为最终外观底子（或点名融合）？</h2>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-start">
-      <button type="button" class="card" data-nbdev-option="r2-opt1" data-nbdev-label="甲 · 宣纸编目总览 × 活页书案详情" onclick="pick(this,'r2-opt1')">
-        <span class="thumbs"><img src="r2-opt1/thumb1.webp" alt="甲 · 宣纸编目总览 × 活页书案详情 总览" /><img src="r2-opt1/thumb2.webp" alt="甲 · 宣纸编目总览 × 活页书案详情 详情对照" /></span>
-        <span class="meta"><span class="name">甲 · 宣纸编目总览 × 活页书案详情</span><span class="desc">左轨切书房搭子（星璃/阿砚/小满），中栏「总览[3]/聊天/记忆」极简状态分组 + 详情顶部子会话胶囊（可原地展开日志抽屉）+ 底部 1/3 ∧ ∨ 贴图语音回复框，右侧一键滑出《星瑕》硫酸纸对照稿纸与逐段开关采纳。</span></span>
+      <button type="button" class="card" data-nbdev-option="r3-opt1" data-nbdev-label="甲 · 精装侧栏三层树 × 宣纸书房指挥台" onclick="pick(this,'r3-opt1')">
+        <span class="thumbs"><img src="r3-opt1/thumb1.webp" alt="甲 · 精装侧栏三层树 × 宣纸书房指挥台 侧栏总览" /><img src="r3-opt1/thumb2.webp" alt="甲 · 精装侧栏三层树 × 宣纸书房指挥台 详情对照" /></span>
+        <span class="meta"><span class="name">甲 · 精装侧栏三层树 × 宣纸书房指挥台</span><span class="desc">286px 暖纸浮岛三层侧栏（Bot → 主/副聊天 → 派出会话与作品标 + 底部独立会话列表），单行 44px 紧致顶栏（主页/聊天/记忆/人设与提醒），详情页顶部子会话芯片 + 正文红绿 Diff + 底部贴图/语音/翻题框 + 右侧三栏稿纸硫酸纸对照。</span></span>
       </button>
-      <button type="button" class="card" data-nbdev-option="r2-opt2" data-nbdev-label="乙 · 稿纸同屏书房 × 沉浸侧轨交办台" onclick="pick(this,'r2-opt2')">
-        <span class="thumbs"><img src="r2-opt2/thumb1.webp" alt="乙 · 稿纸同屏书房 × 沉浸侧轨交办台 总览" /><img src="r2-opt2/thumb2.webp" alt="乙 · 稿纸同屏书房 × 沉浸侧轨交办台 详情对照" /></span>
-        <span class="meta"><span class="name">乙 · 稿纸同屏书房 × 沉浸侧轨交办台</span><span class="desc">边写边协同主力姿态：左半屏常驻宣纸稿纸 + 段内直接叠出 W-5 硫酸纸改稿对照，右半屏完整承载总览分组 → 详情子会话芯片 → 嵌入式确认卡与底部 1/3 ∧ ∨ 顺手转交办/语音速批框，顶部可一键扩宽编审。</span></span>
+      <button type="button" class="card" data-nbdev-option="r3-opt2" data-nbdev-label="乙 · 苹果级双轨侧栏 × 温润器物编审台" onclick="pick(this,'r3-opt2')">
+        <span class="thumbs"><img src="r3-opt2/thumb1.webp" alt="乙 · 苹果级双轨侧栏 × 温润器物编审台 侧栏总览" /><img src="r3-opt2/thumb2.webp" alt="乙 · 苹果级双轨侧栏 × 温润器物编审台 详情对照" /></span>
+        <span class="meta"><span class="name">乙 · 苹果级双轨侧栏 × 温润器物编审台</span><span class="desc">左侧 44px 极细图标条 + 256px 三层可收折树（精确呼应 Orca 侧栏顺手双轨结构，但以温润宣纸器物感重写），44px 紧致顶栏零空旷，支持右侧独立《星瑕》第 42 章硫酸纸对照浮岛与落墨撤回闭环。</span></span>
       </button>
-      <button type="button" class="card" data-nbdev-option="r2-opt3" data-nbdev-label="丙 · 出版编辑部清样流 × 键盘极速连批" onclick="pick(this,'r2-opt3')">
-        <span class="thumbs"><img src="r2-opt3/thumb1.webp" alt="丙 · 出版编辑部清样流 × 键盘极速连批 总览" /><img src="r2-opt3/thumb2.webp" alt="丙 · 出版编辑部清样流 × 键盘极速连批 详情对照" /></span>
-        <span class="meta"><span class="name">丙 · 出版编辑部清样流 × 键盘极速连批</span><span class="desc">零卡片墙的出版清样排版（开放式细线 + 宋体标题 + 楷体责编按语），总览按 Enter 直入连批，详情页 1-3 拍板 / 2/3 ∧ ∨ 跨交办连翻 / P 侧滑开原章硫酸纸透视 / Z 一键撤回落盘。</span></span>
+      <button type="button" class="card" data-nbdev-option="r3-opt3" data-nbdev-label="丙 · 书房三栏无缝流 × 高密度出版质感" onclick="pick(this,'r3-opt3')">
+        <span class="thumbs"><img src="r3-opt3/thumb1.webp" alt="丙 · 书房三栏无缝流 × 高密度出版质感 侧栏总览" /><img src="r3-opt3/thumb2.webp" alt="丙 · 书房三栏无缝流 × 高密度出版质感 详情对照" /></span>
+        <span class="meta"><span class="name">丙 · 书房三栏无缝流 × 高密度出版质感</span><span class="desc">272px 三层折叠树侧栏 + 单行融合顶栏零空白带 + 主页内嵌快捷状态筛（全部/需要你/进行中/已计划/已关闭）+ 出版级双栏红绿清样对照卡与 32 KiB 记忆额度管理，38 项能力全齐。</span></span>
       </button>
-      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="融合多席（下方点名各取哪块）" onclick="pick(this)">
+      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="融合多席（下方点名各取哪块或贴图圈选）" onclick="pick(this)">
         <span class="meta">
-          <span class="name">融合多席（下方点名各取哪块）</span>
-          <span class="desc">例如「甲的左搭子轨与总览 + 乙的左侧稿纸段内硫酸纸 + 丙的键盘连批与清样留白」，在下方写明或直接 Ctrl+V 贴截图圈选。</span>
+          <span class="name">融合多席（点名各取哪块）</span>
+          <span class="desc">如「甲的侧栏单轨紧凑度 + 乙的左侧细图标条/详情排版 + 丙的清样双栏对比」，在下方文字说明或直接 Ctrl+V 贴图。</span>
         </span>
       </button>
     </div>
-    <textarea class="note" rows="2" aria-label="对 r2 外观与交互的意见" placeholder="可选：点名你喜欢哪几处设计，或直接粘贴截图指出细节"></textarea>
-  </section>
-
-  <section data-nbdev-question="r2-multi-bot-entry" data-q="r2-multi-bot-entry" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-2">2. 【大白话确认 1/2】多个搭子都有事等你拍板时，要不要多一个“合在一起看”的小入口？</h2>
-    <div class="choice-row">
-      <button type="button" class="card" data-nbdev-option="book-aggregate" data-nbdev-label="加一个“本书待拍板”汇总入口，用 1/N 一口气答完所有搭子的事（推荐）" onclick="pick(this)"><span class="meta"><span class="name">加一个“本书待拍板”汇总入口，一口气答完（推荐）</span><span class="desc">写《星瑕》时不用切星璃、阿砚、小满三个界面，用 1/N 一次过批完；也能切回只看单个搭子。</span></span></button>
-      <button type="button" class="card" data-nbdev-option="per-bot-only" data-nbdev-label="按搭子各自点进去处理就够了，不用额外汇总入口" onclick="pick(this)"><span class="meta"><span class="name">按搭子各自点进去处理就够了</span><span class="desc">心智最像 Orca，每个 Bot 管自己那一页的「需要你」。</span></span></button>
-    </div>
-    <textarea class="note" rows="1" aria-label="确认 1 备注" placeholder="可选备注"></textarea>
-  </section>
-
-  <section data-nbdev-question="r2-bot-propose" data-q="r2-bot-propose" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-2">3. 【大白话确认 2/2】聊天时 Bot 自己顺手提议的额外长活，怎么落进总览？</h2>
-    <div class="choice-row">
-      <button type="button" class="card" data-nbdev-option="planned-first" data-nbdev-label="先放进「已计划」，等你点一下「开始做」再动工（推荐，不偷偷烧额度）" onclick="pick(this)"><span class="meta"><span class="name">先放进「已计划」，等你点「开始做」再动工（推荐）</span><span class="desc">你明确交代的大活直接进「进行中」开干；Bot 自己顺口提议的先待命，绝不背着你烧额度。</span></span></button>
-      <button type="button" class="card" data-nbdev-option="direct-in-progress" data-nbdev-label="允许 Bot 判断有必要时直接立成「进行中」开干" onclick="pick(this)"><span class="meta"><span class="name">允许直接立成「进行中」开干</span><span class="desc">更省心自动化，但会主动消耗模型额度。</span></span></button>
-    </div>
-    <textarea class="note" rows="1" aria-label="确认 2 备注" placeholder="可选备注"></textarea>
+    <textarea class="note" rows="3" aria-label="对 r3 外观与交互的意见" placeholder="可选：点名喜欢哪几处、还要微调哪里，或直接 Ctrl+V 粘贴截图指出细节"></textarea>
   </section>
 </main>
 <script>
-const QS = ['r2-ui-pick', 'r2-multi-bot-entry', 'r2-bot-propose'];
+const QS = ['r3-ui-pick'];
 const SEATS = {
-  'r2-opt1': { url: 'r2-opt1/index.html', title: '甲 · 宣纸编目总览 × 活页书案详情' },
-  'r2-opt2': { url: 'r2-opt2/index.html', title: '乙 · 稿纸同屏书房 × 沉浸侧轨交办台' },
-  'r2-opt3': { url: 'r2-opt3/index.html', title: '丙 · 出版编辑部清样流 × 键盘极速连批' }
+  'r3-opt1': { url: 'r3-opt1/index.html', title: '甲 · 精装侧栏三层树 × 宣纸书房指挥台' },
+  'r3-opt2': { url: 'r3-opt2/index.html', title: '乙 · 苹果级双轨侧栏 × 温润器物编审台' },
+  'r3-opt3': { url: 'r3-opt3/index.html', title: '丙 · 书房三栏无缝流 × 高密度出版质感' }
 };
-let curSeat = 'r2-opt1';
+let curSeat = 'r3-opt1';
 function switchSeat(key) {
   if (!SEATS[key]) return;
   curSeat = key;
