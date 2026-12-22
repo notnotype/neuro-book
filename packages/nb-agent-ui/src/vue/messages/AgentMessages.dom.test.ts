@@ -1,13 +1,14 @@
 /**
- * AgentMessages、AgentMessagesSegment 与 AgentMessagesList（同名 .md）：视图段送进侧轨的两个位置或画在右边缘、换位置不重挂；收着的各项与底段，
- * 展开的列表、聚焦搜索与 Esc。中段按高度截几项的规则在 `src/messages-segment-fit.test.ts`；真实的轨宽、过渡与 roving 在 e2e 与 Lab 里看。
+ * AgentMessages、AgentMessagesSegment 与 AgentMessagesList（同名 .md）：视图段送进侧轨的三个位置（main、foot、展开时顶行的 head）或画在右边缘、
+ * 换位置不重挂；收着的一组头像与“+N”、底段的展开收起按钮；展开的名单、顶行的搜索与加号、聚焦搜索与 Esc；常驻（guest）时不标当前。
+ * 中段按高度截几项的规则在 `src/messages-segment-fit.test.ts`；真实的轨宽、过渡与 roving 在 e2e 与 Lab 里看。
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it, vi} from "vitest";
 import {defineComponent, h, nextTick, onMounted, ref, TransitionGroup} from "vue";
 
-import type {MessagesContactSection} from "../../types";
+import type {MessagesAddBot, MessagesContactSection} from "../../types";
 import AgentMessages from "./AgentMessages.vue";
 import AgentMessagesList from "./AgentMessagesList.vue";
 import type {MessagesSegmentPlacement} from "./placement";
@@ -22,11 +23,13 @@ const SECTIONS: MessagesContactSection[] = [{
     state: {kind: "ready"},
     contacts: [
         {key: "nbook.bots/lyra", name: "星璃", unread: 2, activity: "idle", last: {text: "这周的简报写好了。", at: NOW - 60_000}},
-        {key: "nbook.bots/vega", name: "织女", unread: null, activity: "waiting", last: null},
-        {key: "nbook.bots/nova", name: "新星", unread: 0, activity: "running", last: {text: "旧的话", at: NOW - 120_000}},
+        {key: "nbook.bots/vega", name: "织女", unread: null, activity: "waiting", last: null, status: {kind: "waiting", text: "等你点头：查霜降的旧俗"}},
+        {key: "nbook.bots/nova", name: "新星", unread: 0, activity: "running", last: {text: "旧的话", at: NOW - 120_000}, status: {kind: "running", text: "在做 3 件事"}},
     ],
 }];
-const RECENT = [{id: "s1", title: "第三章节奏调整", icon: "i-lucide-feather"}, {id: "s2", title: "人物卡补全", icon: "i-lucide-feather"}];
+/** 多于 8 个：顶行才有搜索按钮。 */
+const MANY: MessagesContactSection[] = [{...SECTIONS[0]!, contacts: [...SECTIONS[0]!.contacts, ...["天枢", "天璇", "天玑", "天权", "玉衡", "开阳"].map((name, index) => ({key: `nbook.bots/s${index}`, name, unread: null, activity: "idle" as const, last: null}))]}];
+const ADD: MessagesAddBot = {open: false, presets: {kind: "ready", items: [{id: "p.default", name: "通用助手"}, {id: "p.research", name: "资料员"}]}, creating: null, problem: null};
 
 let chatMounts = 0;
 const Chat = defineComponent({setup: () => {
@@ -36,92 +39,94 @@ const Chat = defineComponent({setup: () => {
     return () => h("div", {"data-probe-chat": ""}, [h("textarea", {"data-probe-input": ""})]);
 }});
 
-/** 侧轨的替身：工作台给视图的两个位置。 */
-function railTargets(): {main: HTMLElement; foot: HTMLElement} {
-    const main = document.createElement("div");
-    main.setAttribute("data-probe-main", "");
-    const foot = document.createElement("div");
-    foot.setAttribute("data-probe-foot", "");
-    document.body.append(main, foot);
-    return {main, foot};
+/** 侧轨的替身：工作台给视图的三个位置（顶行的 head 只在展开时给）。 */
+function railTargets(): {main: HTMLElement; foot: HTMLElement; head: HTMLElement} {
+    const [main, foot, head] = ["main", "foot", "head"].map((name) => {
+        const element = document.createElement("div");
+        element.setAttribute(`data-probe-${name}`, "");
+        return element;
+    });
+    document.body.append(head!, main!, foot!);
+    return {main: main!, foot: foot!, head: head!};
 }
 
-/** 像宿主那样持有几个受控值。 */
-function mountFrame(initial: {placement?: MessagesSegmentPlacement; expanded?: boolean; selected?: {kind: "contact"; key: string} | {kind: "session"; id: string}; weak?: boolean; sections?: MessagesContactSection[]; botsOnly?: boolean} = {}) {
+/** 像宿主那样持有几个受控值；展开时把顶行元素交出去。 */
+function mountFrame(initial: {placement?: MessagesSegmentPlacement; expanded?: boolean; selected?: {kind: "contact"; key: string} | {kind: "session"; id: string}; weak?: boolean; guest?: boolean; sections?: MessagesContactSection[]; addBot?: MessagesAddBot | null} = {}) {
     chatMounts = 0;
     const sections = ref<MessagesContactSection[]>(initial.sections ?? SECTIONS);
-    const placement = ref<MessagesSegmentPlacement>(initial.placement ?? {kind: "rail", width: 48, ...railTargets()});
+    const targets = railTargets();
     const expanded = ref(initial.expanded ?? false);
-    const tab = ref<"bot" | "sessions">("bot");
+    const placement = ref<MessagesSegmentPlacement | null>(initial.placement ?? null);
+    const addBot = ref<MessagesAddBot | null>(initial.addBot === undefined ? ADD : initial.addBot);
+    const placed = (): MessagesSegmentPlacement => placement.value ?? {kind: "rail", width: 48, main: targets.main, foot: targets.foot, head: expanded.value ? targets.head : null, guest: initial.guest ?? false};
     const botQuery = ref("");
     const events: unknown[][] = [];
     const record = (name: string) => (...args: unknown[]) => events.push([name, ...args]);
-    const frameRef = ref<{focusSearch(page: "bot" | "sessions"): void} | null>(null);
+    const frameRef = ref<{focusSearch(): void} | null>(null);
     const Host = defineComponent({setup: () => () => h(AgentMessages, {
         ref: frameRef,
-        placement: placement.value,
+        placement: placed(),
         expanded: expanded.value,
-        tab: tab.value,
         botQuery: botQuery.value,
         sections: sections.value,
         selected: initial.selected ?? {kind: "contact", key: "nbook.bots/lyra"},
-        recentSessions: RECENT,
         weak: initial.weak ?? false,
-        botsOnly: initial.botsOnly ?? false,
+        addBot: addBot.value,
         now: NOW,
         locale: "zh-CN",
-        "onUpdate:tab": (next: "bot" | "sessions") => {
-            tab.value = next;
-            events.push(["update:tab", next]);
-        },
         "onUpdate:botQuery": (next: string) => {
             botQuery.value = next;
         },
         onOpenContact: record("open-contact"),
-        onOpenSession: record("open-session"),
-        onNewSession: record("new-session"),
         onShowList: record("show-list"),
         onEscapeSearch: record("escape-search"),
         onToggleExpanded: record("toggle-expanded"),
+        onAddBotOpen: record("add-bot-open"),
+        onAddBot: record("add-bot"),
         // 第三个参数是交回结果的回调（`settled`），宿主的替身不用它：只记联系人与目标值。
         onPinContact: (key: string, pinned: boolean) => events.push(["pin-contact", key, pinned]),
-    }, {default: () => h(Chat), sessions: () => h("div", {"data-probe-sessions": ""}, [h("input", {"data-probe-session-search": ""})])})});
+    }, {default: () => h(Chat)})});
     const wrapper = mount(Host, {attachTo: document.body});
     const frame = () => frameRef.value!;
-    return {wrapper, placement, expanded, tab, botQuery, events, frame, sections};
+    return {wrapper, placement, expanded, botQuery, events, frame, sections, targets, addBot};
 }
 
 const $ = <T extends Element = HTMLElement>(selector: string): T | null => document.querySelector<T>(selector);
 const $$ = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)];
-const shown = (element: HTMLElement): boolean => element.style.display !== "none";
 
 describe("AgentMessages 与 AgentMessagesSegment", () => {
-    it("送进侧轨：中段与底段各在侧轨给的元素里，各项带 data-rail-item；视图里只有聊天区", () => {
-        const {wrapper, placement} = mountFrame();
-        const {main, foot} = placement.value as {main: HTMLElement; foot: HTMLElement};
-        const segment = main.querySelector<HTMLElement>("[data-messages-segment]")!;
+    it("送进侧轨：头像在 main、展开收起按钮在 foot，各项带 data-rail-item；收着时没有新对话与会话；视图里只有聊天区", () => {
+        const {wrapper, targets} = mountFrame();
+        const segment = targets.main.querySelector<HTMLElement>("[data-messages-segment]")!;
         expect(segment.getAttribute("data-messages-segment-state")).toBe("collapsed");
-        expect([...main.querySelectorAll("[data-strip-contact]")].map((item) => item.getAttribute("data-strip-contact"))).toEqual(["nbook.bots/lyra", "nbook.bots/vega", "nbook.bots/nova"]);
-        expect(main.querySelector("[data-messages-new-session]")).not.toBeNull();
-        expect([...main.querySelectorAll("[data-strip-session]")].map((item) => item.textContent?.trim())).toEqual(["第", "人"]);
-        expect([...foot.querySelectorAll("[data-messages-open]")].map((item) => item.getAttribute("data-messages-open"))).toEqual(["bot", "sessions"]);
-        for (const item of [...main.querySelectorAll("button"), ...foot.querySelectorAll("button")]) expect(item.hasAttribute("data-rail-item")).toBe(true);
+        expect([...targets.main.querySelectorAll("[data-strip-contact]")].map((item) => item.getAttribute("data-strip-contact"))).toEqual(["nbook.bots/lyra", "nbook.bots/vega", "nbook.bots/nova"]);
+        expect(document.querySelector("[data-messages-new-session], [data-strip-session], [data-messages-open]")).toBeNull();
+        expect(targets.foot.querySelector("[data-rail-toggle]")).not.toBeNull();
+        for (const item of [...targets.main.querySelectorAll("button"), ...targets.foot.querySelectorAll("button")]) expect(item.hasAttribute("data-rail-item")).toBe(true);
+        expect(targets.head.childElementCount).toBe(0);
         expect(wrapper.find("[data-messages-chat] [data-probe-chat]").exists()).toBe(true);
         expect(wrapper.find("[data-messages-segment]").exists()).toBe(false);
         wrapper.unmount();
     });
 
-    it("收着：当前 bot 带 aria-current 与竖条；未读写数字、等你处理是另一种形状的点；名称带未读与等你处理；汇总徽标有等你处理时另有标记", () => {
+    it("收着：当前 bot 带 aria-current 与竖条；未读写数字、等你处理是另一种形状的点；名称带未读与等你处理", () => {
         const {wrapper} = mountFrame();
         const [lyra, vega, nova] = $$("[data-strip-contact]");
         expect([lyra!.getAttribute("aria-current"), vega!.getAttribute("aria-current")]).toEqual(["true", null]);
-        expect(lyra!.closest(".acv-segment__row")!.querySelector(".acv-segment__bar")).not.toBeNull();
+        expect(lyra!.closest(".acv-segment__row")!.querySelector(".acv-segment__bar")!.hasAttribute("data-shown")).toBe(true);
         expect(lyra!.querySelector(".acv-segment__count")?.textContent).toBe("2");
         expect([vega!.hasAttribute("data-strip-waiting"), vega!.querySelector(".acv-segment__dot") !== null, vega!.querySelector(".acv-segment__count")]).toEqual([true, true, null]);
         expect(nova!.querySelector(".acv-segment__count, .acv-segment__dot")).toBeNull();
         expect([lyra!.getAttribute("aria-label"), vega!.getAttribute("aria-label"), nova!.getAttribute("aria-label")]).toEqual(["星璃，2 条未读", "织女，等你处理", "新星"]);
-        const summary = $("[data-messages-open='bot'] [data-messages-summary]")!;
-        expect([summary.textContent, summary.hasAttribute("data-messages-summary-waiting")]).toEqual(["2", true]);
+        wrapper.unmount();
+    });
+
+    it("常驻（guest，右栏当前是别的视图）：头像照样在、能点，但没有哪个是当前", () => {
+        const {wrapper, events} = mountFrame({guest: true});
+        expect($$("[data-strip-contact]").map((item) => item.getAttribute("aria-current"))).toEqual([null, null, null]);
+        expect($$(".acv-segment__bar[data-shown]")).toHaveLength(0);
+        $("[data-strip-contact='nbook.bots/vega']")!.click();
+        expect(events).toEqual([["open-contact", "nbook.bots/vega"]]);
         wrapper.unmount();
     });
 
@@ -142,87 +147,105 @@ describe("AgentMessages 与 AgentMessagesSegment", () => {
         wrapper.unmount();
     });
 
-    it("当前会话描边（aria-current）；区域隐藏或拖到零时退成弱的（data-rail-weak）", () => {
+    it("聊天区开着没有归属的会话时没有哪个头像是当前；区域隐藏或拖到零时退成弱的（data-rail-weak）", () => {
         const {wrapper} = mountFrame({selected: {kind: "session", id: "s2"}, weak: true});
-        expect($$("[data-strip-session]").map((item) => item.getAttribute("aria-current"))).toEqual([null, "true"]);
+        expect($$("[data-strip-contact]").map((item) => item.getAttribute("aria-current"))).toEqual([null, null, null]);
         expect($("[data-messages-segment]")!.hasAttribute("data-rail-weak")).toBe(true);
         wrapper.unmount();
     });
 
-    it("点 bot、会话、新对话发事件；收着时点底段的按钮或“+N”发 show-list；展开着时底段藏起来，列表底部的导航切页", async () => {
-        const {wrapper, expanded, events, tab, placement} = mountFrame();
-        $("[data-strip-contact='nbook.bots/vega']")!.click();
-        $("[data-strip-session='s1']")!.click();
-        $("[data-messages-new-session]")!.click();
-        $("[data-messages-open='sessions']")!.click();
-        expect(events).toEqual([["open-contact", "nbook.bots/vega"], ["open-session", "s1"], ["new-session"], ["show-list", "sessions"]]);
-
-        events.length = 0;
-        expanded.value = true;
-        await nextTick();
-        // 底段的元素还在侧轨给的位置里（不拆），只是整段藏起来、不进 Tab。
-        const {foot} = placement.value as {foot: HTMLElement};
-        expect(foot.querySelector<HTMLElement>(".acv-segment__foot")!.hidden).toBe(true);
-        const nav = $("[data-messages-nav]")!;
-        expect([...nav.querySelectorAll("[data-messages-tab]")].map((item) => [item.getAttribute("data-messages-tab"), item.getAttribute("aria-selected")])).toEqual([["bot", "true"], ["sessions", "false"]]);
-        // 未读合计在 Bot 一项上：中性色的数字；有等你处理时另有标记；读屏名带上它。
-        const summary = nav.querySelector("[data-messages-tab='bot'] [data-messages-summary]")!;
-        expect([summary.textContent, summary.hasAttribute("data-messages-summary-waiting")]).toEqual(["2", true]);
-        expect(nav.querySelector("[data-messages-tab='bot']")!.getAttribute("aria-label")).toBe("Bot，等你处理");
-        nav.querySelector<HTMLElement>("[data-messages-tab='sessions']")!.click();
-        await nextTick();
-        expect(events).toEqual([["update:tab", "sessions"]]);
-        expect(tab.value).toBe("sessions");
-        expect(nav.querySelector("[data-messages-tab='sessions']")!.getAttribute("aria-selected")).toBe("true");
-
-        expanded.value = false;
-        await nextTick();
-        expect(foot.querySelector<HTMLElement>(".acv-segment__foot")!.hidden).toBe(false);
-        expect($("[data-messages-nav]")).toBeNull();
+    it("放不下时并成“+N”：藏起来的里有等你处理的写点，只有未读写合计；点“+N”发 show-list", async () => {
+        const {wrapper, events} = mountFrame({sections: MANY});
+        Object.defineProperty($("[data-messages-segment]")!, "clientHeight", {configurable: true, get: () => 120});
+        await flushPromises();
+        // 高 120：扣掉内边距与短线共 17，每格 40，两格：一个头像加“+N”（当前的星璃留着）。
+        expect([$$("[data-strip-contact]").map((item) => item.getAttribute("data-strip-contact")), $("[data-strip-more]")?.textContent?.trim().startsWith("+8")]).toEqual([["nbook.bots/lyra"], true]);
+        expect($("[data-strip-more] [data-strip-more-waiting]")).not.toBeNull();
+        $("[data-strip-more]")!.click();
+        expect(events).toEqual([["show-list"]]);
         wrapper.unmount();
     });
 
-    it("展开：中段是完整列表；宿主请求展开之后调 focusSearch，列表挂上就聚焦这一页的搜索框；Esc 在已空的框里发 escape-search", async () => {
-        const {wrapper, expanded, frame, events} = mountFrame();
-        frame().focusSearch("bot");
+    it("展开：中段是名单、顶行（加号）送进 head；宿主请求展开之后调 focusSearch，名单挂上就聚焦第一行；底段的按钮展开时也在", async () => {
+        const {wrapper, expanded, frame, targets} = mountFrame();
+        frame().focusSearch();
         expanded.value = true;
         await nextTick();
         await nextTick();
         expect($("[data-messages-segment]")!.getAttribute("data-messages-segment-state")).toBe("expanded");
-        const search = $<HTMLInputElement>("[data-messages-page='bot'] input")!;
-        expect(document.activeElement).toBe(search);
-        search.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
-        expect(events).toEqual([["escape-search"]]);
-
-        // 展开着再调：直接聚焦。
-        (document.activeElement as HTMLElement).blur();
-        frame().focusSearch("bot");
-        expect(document.activeElement).toBe(search);
+        expect(targets.head.querySelector("[data-messages-add-bot]")).not.toBeNull();
+        // 不到 9 个没有搜索按钮：焦点给第一行。
+        expect(targets.head.querySelector("[data-messages-search-open]")).toBeNull();
+        expect(document.activeElement).toBe($("[data-messages-contact='nbook.bots/lyra']"));
+        expect(targets.foot.querySelector<HTMLElement>("[data-rail-toggle]")!.closest<HTMLElement>(".acv-segment__foot")!.hidden).toBe(false);
         wrapper.unmount();
     });
 
-    it("收起再展开：bot 页的搜索词留在宿主", async () => {
-        const {wrapper, expanded, frame, botQuery} = mountFrame({expanded: true});
-        const input = () => $<HTMLInputElement>("[data-messages-page='bot'] input")!;
-        input().value = "璃";
+    it("12 个 bot：顶行有搜索按钮，点了整行换成搜索框（标 data-rail-head-wide）；Esc 有字先清空、已空收起并发 escape-search；搜索词留在宿主", async () => {
+        const {wrapper, expanded, targets, botQuery, events} = mountFrame({sections: MANY, expanded: true});
+        await nextTick();
+        targets.head.querySelector<HTMLElement>("[data-messages-search-open]")!.click();
+        await nextTick();
+        expect(targets.head.querySelector("[data-rail-head-wide]")).not.toBeNull();
+        const input = () => targets.head.querySelector<HTMLInputElement>("[data-messages-search] input, input[data-messages-search]")!;
+        expect(document.activeElement).toBe(input());
+        input().value = "天";
         input().dispatchEvent(new Event("input", {bubbles: true}));
         await nextTick();
-        expect(botQuery.value).toBe("璃");
+        expect([botQuery.value, $$("[data-messages-contact]").length]).toEqual(["天", 4]);
+        input().dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        await nextTick();
+        expect([botQuery.value, events]).toEqual(["", []]);
+        input().dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+        await nextTick();
+        expect(events).toEqual([["escape-search"]]);
+        expect(targets.head.querySelector("[data-messages-search]")).toBeNull();
+        expect(targets.head.querySelector("[data-messages-search-open]")).not.toBeNull();
+
+        // 收起再展开：搜索词在宿主那边，留着。
+        targets.head.querySelector<HTMLElement>("[data-messages-search-open]")!.click();
+        await nextTick();
+        input().value = "璃";
+        input().dispatchEvent(new Event("input", {bubbles: true}));
         expanded.value = false;
         await nextTick();
-        expect($("[data-messages-page='bot']")).toBeNull();
-        frame().focusSearch("sessions");
         expanded.value = true;
         await nextTick();
-        expect(input().value).toBe("璃");
+        expect(botQuery.value).toBe("璃");
         expect($$("[data-messages-contact]")).toHaveLength(1);
         wrapper.unmount();
     });
 
-    it("展开收起按钮是视图段的：中段第一项，收着与展开是同一个元素，收着时才进侧轨的工具条；被拒时给“窗口太窄”", async () => {
-        const {wrapper, placement, expanded, events} = mountFrame();
-        const {main} = placement.value as {main: HTMLElement};
-        const toggle = main.querySelector<HTMLElement>("[data-messages-segment] > :first-child [data-rail-toggle]")!;
+    it("加号：点了发 add-bot-open；浮层里点预设发 add-bot；正在建时那一行转圈、别的行不能点；失败的原因写在那一行下面", async () => {
+        const {wrapper, expanded, targets, events, addBot} = mountFrame();
+        expanded.value = true;
+        await nextTick();
+        targets.head.querySelector<HTMLElement>("[data-messages-add-bot]")!.click();
+        await flushPromises();
+        expect(events).toEqual([["add-bot-open", true]]);
+        addBot.value = {...ADD, open: true};
+        await flushPromises();
+        $("[data-add-bot-preset='p.research']")!.click();
+        expect(events.at(-1)).toEqual(["add-bot", "p.research"]);
+        addBot.value = {...ADD, open: true, creating: "p.research"};
+        await flushPromises();
+        expect([$("[data-add-bot-preset='p.research']")!.getAttribute("aria-busy") === "true", $<HTMLButtonElement>("[data-add-bot-preset='p.default']")!.disabled]).toEqual([true, true]);
+        addBot.value = {...ADD, open: true, problem: {presetId: "p.default", message: "没建成（storage-failed）"}};
+        await flushPromises();
+        expect($("[data-add-bot-problem]")?.textContent).toContain("storage-failed");
+        wrapper.unmount();
+    });
+
+    it("宿主不给加号（addBot 为 null）：顶行没有加号", async () => {
+        const {wrapper, targets} = mountFrame({expanded: true, addBot: null});
+        await nextTick();
+        expect(targets.head.querySelector("[data-messages-add-bot]")).toBeNull();
+        wrapper.unmount();
+    });
+
+    it("展开收起按钮是视图段的：在底段，收着与展开是同一个元素、都进侧轨的工具条；被拒时给“窗口太窄”", async () => {
+        const {wrapper, targets, expanded, events, placement} = mountFrame();
+        const toggle = targets.foot.querySelector<HTMLElement>("[data-rail-toggle]")!;
         expect(toggle.hasAttribute("data-messages-segment-toggle")).toBe(true);
         expect([toggle.getAttribute("aria-label"), toggle.getAttribute("aria-expanded"), toggle.hasAttribute("data-rail-item")]).toEqual(["展开", "false", true]);
         toggle.click();
@@ -230,42 +253,38 @@ describe("AgentMessages 与 AgentMessagesSegment", () => {
 
         expanded.value = true;
         await nextTick();
-        expect(main.querySelector("[data-rail-toggle]")).toBe(toggle);
-        expect([toggle.getAttribute("aria-expanded"), toggle.hasAttribute("data-rail-item")]).toEqual(["true", false]);
+        expect(targets.foot.querySelector("[data-rail-toggle]")).toBe(toggle);
+        expect([toggle.getAttribute("aria-expanded"), toggle.hasAttribute("data-rail-item")]).toEqual(["true", true]);
 
         // 宿主拒了展开、仍放不下（workbench-layout 输出 50 的“预算”）：收着时按钮上给“窗口太窄”，展开着不给。
         expanded.value = false;
-        placement.value = {...(placement.value as {kind: "rail"; main: HTMLElement; foot: HTMLElement; width: number}), tooNarrow: true};
+        placement.value = {kind: "rail", width: 48, main: targets.main, foot: targets.foot, head: null, tooNarrow: true};
         await nextTick();
-        expect(main.querySelector("[data-rail-toggle]")).toBe(toggle);
+        expect(targets.foot.querySelector("[data-rail-toggle]")).toBe(toggle);
         expect([toggle.hasAttribute("data-rail-too-narrow"), toggle.getAttribute("aria-description")]).toEqual([true, "窗口太窄"]);
         wrapper.unmount();
     });
 
-    it("从侧轨换到右边缘：同一个列表与按钮搬过来、搜索词还在（浏览器里的焦点与滚动 happy-dom 测不出），聊天区不重挂；none 时藏起来、换回来还是同一个视图段", async () => {
-        const {wrapper, placement, expanded, events} = mountFrame({expanded: true});
+    it("从侧轨换到右边缘：同一个名单与按钮搬过来、搜索词还在，聊天区不重挂；none 时藏起来、换回来还是同一个视图段", async () => {
+        const {wrapper, placement, expanded, events, botQuery} = mountFrame({expanded: true, sections: MANY});
         const list = $("[data-messages-list-panel]")!;
         const toggle = $("[data-rail-toggle]")!;
-        const input = $<HTMLInputElement>("[data-messages-page='bot'] input")!;
-        input.value = "织";
-        input.dispatchEvent(new Event("input", {bubbles: true}));
+        botQuery.value = "天";
         placement.value = {kind: "edge", width: 260};
         await nextTick();
         const edge = wrapper.get<HTMLElement>("[data-float-rail]");
         expect(edge.element.style.width).toBe("260px");
         expect(edge.element.contains(list)).toBe(true);
         expect(edge.element.querySelector("[data-rail-toggle]")).toBe(toggle);
-        expect($<HTMLInputElement>("[data-messages-page='bot'] input")!.value).toBe("织");
+        // 右边缘没有顶行那一格：名单自己的顶行画在名单最上面。
+        expect(edge.element.querySelector("[data-messages-head]")).not.toBeNull();
+        expect($$("[data-messages-contact]").length).toBe(4);
         expect(chatMounts).toBe(1);
 
         expanded.value = false;
         await nextTick();
-        // 右边缘：按钮在中段最上面（顶格“回到停靠”的下面），底段画在中段下面。
-        expect(edge.element.querySelector("[data-messages-segment] > :first-child [data-rail-toggle]")).toBe(toggle);
-        expect(edge.element.querySelector("[data-messages-open='bot']")).not.toBeNull();
         toggle.click();
         expect(events.at(-1)).toEqual(["toggle-expanded"]);
-        expect(toggle.hasAttribute("data-rail-too-narrow")).toBe(false);
         placement.value = {kind: "edge", width: 260, tooNarrow: true};
         await nextTick();
         expect(toggle.hasAttribute("data-rail-too-narrow")).toBe(true);
@@ -285,70 +304,23 @@ describe("AgentMessages 与 AgentMessagesSegment", () => {
 });
 
 describe("AgentMessagesList", () => {
-    const list = (sections: readonly MessagesContactSection[], tab: "bot" | "sessions" = "bot") => mount(AgentMessagesList, {
-        props: {tab, sections, selectedContact: "nbook.bots/lyra", now: NOW, locale: "zh-CN"},
-        slots: {sessions: () => h("div", {"data-probe-sessions": ""}, "会话面板")},
+    const list = (sections: readonly MessagesContactSection[]) => mount(AgentMessagesList, {
+        props: {sections, selectedContact: "nbook.bots/lyra", now: NOW, locale: "zh-CN"},
         attachTo: document.body,
     });
+    const search = async (wrapper: ReturnType<typeof list>, value: string) => {
+        if (!wrapper.find("[data-messages-search]").exists()) await wrapper.get("[data-messages-search-open]").trigger("click");
+        await wrapper.get("[data-messages-search] input, input[data-messages-search]").setValue(value);
+    };
 
-    it("两个标签：bot 标签带未读合计，点标签发 update:tab；会话页是插槽", async () => {
-        const wrapper = list(SECTIONS);
-        expect(wrapper.get("[data-messages-tab='bot']").text()).toContain("2");
-        expect(wrapper.get("[data-messages-tab='bot']").attributes("aria-controls")).toBe(wrapper.get("[data-messages-page='bot']").attributes("id"));
-        await wrapper.get("[data-messages-tab='sessions']").trigger("click");
-        expect(wrapper.emitted("update:tab")).toEqual([["sessions"]]);
-        const sessions = list(SECTIONS, "sessions");
-        expect(shown(sessions.get<HTMLElement>("[data-messages-page='sessions']").element)).toBe(true);
-        expect(sessions.get("[data-probe-sessions]").text()).toBe("会话面板");
-    });
-
-    it("两个标签是一组 tablist：当前页是 Tab 停靠点，方向键换页并把焦点带过去，到头回绕", async () => {
-        const tab = ref<"bot" | "sessions">("bot");
-        const wrapper = mount({render: () => h(AgentMessagesList, {
-            tab: tab.value,
-            sections: SECTIONS,
-            selectedContact: null,
-            now: NOW,
-            locale: "zh-CN",
-            "onUpdate:tab": (next: "bot" | "sessions") => {
-                tab.value = next;
-            },
-        })}, {attachTo: document.body});
-        const bot = wrapper.get<HTMLElement>("[data-messages-tab='bot']");
-        const sessions = wrapper.get<HTMLElement>("[data-messages-tab='sessions']");
-        expect(wrapper.get("[role='tablist']").attributes("aria-label")).toBe("消息列表");
-        expect([bot.attributes("aria-selected"), bot.attributes("tabindex"), sessions.attributes("aria-selected"), sessions.attributes("tabindex")]).toEqual(["true", "0", "false", "-1"]);
-
-        bot.element.focus();
-        await bot.trigger("keydown", {key: "ArrowRight"});
-        await nextTick();
-        expect(tab.value).toBe("sessions");
-        expect(document.activeElement).toBe(sessions.element);
-        expect([sessions.attributes("aria-selected"), sessions.attributes("tabindex"), bot.attributes("tabindex")]).toEqual(["true", "0", "-1"]);
-
-        await sessions.trigger("keydown", {key: "ArrowRight"});
-        await nextTick();
-        expect(tab.value).toBe("bot");
-        expect(document.activeElement).toBe(bot.element);
-
-        await bot.trigger("keydown", {key: "End"});
-        await nextTick();
-        expect(tab.value).toBe("sessions");
-        expect(document.activeElement).toBe(sessions.element);
-        await sessions.trigger("keydown", {key: "Home"});
-        await nextTick();
-        expect(tab.value).toBe("bot");
-        expect(document.activeElement).toBe(bot.element);
-        wrapper.unmount();
-    });
-
-    it("bot 行：第二行在跑写“正在回复…”、等你写“等你处理”、平时写最后一句话、没有写还没有消息；未读数；选中的行", () => {
+    it("一个 bot 一行：第二行有 status 写它（等你点头是警示、在做是蓝字），没有写最后一句话，都没有写还没有消息；未读数；选中的行；没有“Bot / 会话”两个标签", () => {
         const wrapper = list(SECTIONS);
         const rows = wrapper.findAll("[data-messages-contact]");
-        expect(rows.map((row) => row.find(".acv-messages-list__second").text())).toEqual(["这周的简报写好了。", "等你处理", "正在回复…"]);
-        expect(rows[1]!.get(".acv-messages-list__second").attributes("data-activity")).toBe("waiting");
+        expect(rows.map((row) => row.find(".acv-messages-list__second").text())).toEqual(["这周的简报写好了。", "等你点头：查霜降的旧俗", "在做 3 件事"]);
+        expect(rows.slice(1).map((row) => row.get("[data-messages-status]").attributes("data-activity"))).toEqual(["waiting", "running"]);
         expect(rows.map((row) => row.find("[data-messages-unread]").exists())).toEqual([true, false, false]);
         expect(rows[0]!.attributes("aria-current")).toBe("true");
+        expect(wrapper.find("[role='tablist'], [data-messages-tab], [data-messages-nav]").exists()).toBe(false);
         const quiet = list([{key: "a", state: {kind: "ready"}, contacts: [{key: "a/x", name: "安静", unread: null, activity: "idle", last: null}]}]);
         expect(quiet.get(".acv-messages-list__second").text()).toBe("还没有消息");
     });
@@ -368,81 +340,37 @@ describe("AgentMessagesList", () => {
     });
 
     it("bot 行的名字：联系人的 name 变了（别处改名）行上的文字跟着变，选中与未读不动；搜索按新名字筛", async () => {
-        const named = (name: string): MessagesContactSection[] => [{key: "nbook.bots", state: {kind: "ready"}, contacts: [{key: "nbook.bots/lyra", name, unread: 2, activity: "idle", last: null}]}];
+        const named = (name: string): MessagesContactSection[] => [{key: "nbook.bots", state: {kind: "ready"}, contacts: [{key: "nbook.bots/lyra", name, unread: 2, activity: "idle", last: null}, ...MANY[0]!.contacts.slice(1)]}];
         const wrapper = list(named("星璃"));
-        const row = () => wrapper.get("[data-messages-contact]");
+        const row = () => wrapper.get("[data-messages-contact='nbook.bots/lyra']");
         expect(row().get(".acv-messages-list__name").text()).toBe("星璃");
         await wrapper.setProps({sections: named("小璃")});
         expect(row().get(".acv-messages-list__name").text()).toBe("小璃");
         expect(row().attributes("aria-current")).toBe("true");
         expect(row().find("[data-messages-unread]").exists()).toBe(true);
-        await wrapper.get("[data-messages-search] input, input[data-messages-search]").setValue("星");
+        await search(wrapper, "星璃");
         expect(wrapper.find("[data-messages-no-match]").exists()).toBe(true);
-        await wrapper.get("[data-messages-search] input, input[data-messages-search]").setValue("小");
+        await search(wrapper, "小");
         expect(wrapper.findAll("[data-messages-contact]")).toHaveLength(1);
         wrapper.unmount();
     });
 
-    it("搜索按名字筛；没有命中写没有匹配；加载中、失败（重试发 retry-contacts）、空", async () => {
-        const wrapper = list(SECTIONS);
-        await wrapper.get("[data-messages-search] input, input[data-messages-search]").setValue("璃");
+    it("顶行没有那一格时画在名单最上面；搜索按名字筛、没有命中写没有匹配；加载中、失败（重试发 retry-contacts）、空写“还没有 bot”", async () => {
+        const wrapper = list(MANY);
+        expect(wrapper.get("[data-messages-head]").classes()).toContain("is-inline");
+        await search(wrapper, "璃");
         expect(wrapper.findAll("[data-messages-contact]")).toHaveLength(1);
-        await wrapper.get("[data-messages-search] input, input[data-messages-search]").setValue("不存在");
+        await search(wrapper, "不存在");
         expect(wrapper.find("[data-messages-no-match]").exists()).toBe(true);
+        await wrapper.get("[data-messages-search-close]").trigger("click");
+        expect([wrapper.find("[data-messages-search]").exists(), wrapper.findAll("[data-messages-contact]").length]).toEqual([false, 9]);
 
         expect(list([{key: "a", state: {kind: "loading"}, contacts: []}]).find("[data-messages-loading]").exists()).toBe(true);
         const failed = list([{key: "a", state: {kind: "failed", message: "读不到 bot 列表（disconnected）。"}, contacts: []}]);
         expect(failed.get("[data-messages-failed='a']").text()).toContain("disconnected");
         await failed.get("[data-messages-retry='a']").trigger("click");
         expect(failed.emitted("retry-contacts")).toEqual([["a"]]);
-        expect(list([{key: "a", state: {kind: "ready"}, contacts: []}]).find("[data-messages-empty]").exists()).toBe(true);
-    });
-
-    it("搜索框里 Esc：有字先清空（bot 页的词经 v-model:botQuery 交回），已空时发 escape-search；会话页插槽里的搜索框同样", async () => {
-        const query = ref("璃");
-        const escapes: string[] = [];
-        const sessionQuery = ref("第三章");
-        const wrapper = mount({render: () => h(AgentMessagesList, {
-            tab: "bot",
-            sections: SECTIONS,
-            selectedContact: null,
-            now: NOW,
-            locale: "zh-CN",
-            botQuery: query.value,
-            "onUpdate:botQuery": (next: string) => {
-                query.value = next;
-            },
-            onEscapeSearch: () => escapes.push("escape"),
-        }, {sessions: () => h("input", {"data-probe-session-search": "", value: sessionQuery.value, onInput: (event: Event) => {
-            sessionQuery.value = (event.target as HTMLInputElement).value;
-        }})})}, {attachTo: document.body});
-        const input = wrapper.get<HTMLInputElement>("[data-messages-page='bot'] input");
-        expect(input.element.value).toBe("璃");
-        expect(wrapper.findAll("[data-messages-contact]")).toHaveLength(1);
-        await input.trigger("keydown", {key: "Escape"});
-        expect(query.value).toBe("");
-        expect(escapes).toEqual([]);
-        await input.trigger("keydown", {key: "Escape"});
-        expect(escapes).toEqual(["escape"]);
-
-        const session = wrapper.get<HTMLInputElement>("[data-probe-session-search]");
-        await session.trigger("keydown", {key: "Escape"});
-        expect(sessionQuery.value).toBe("");
-        expect(escapes).toEqual(["escape"]);
-        wrapper.unmount();
-    });
-
-    it("focusSearch 把焦点给这一页的搜索框：bot 页是自己的，会话页是插槽里的第一个输入框", async () => {
-        const wrapper = mount(AgentMessagesList, {
-            props: {tab: "bot", sections: SECTIONS, selectedContact: null, now: NOW, locale: "zh-CN"},
-            slots: {sessions: () => h("input", {"data-probe-session-search": ""})},
-            attachTo: document.body,
-        });
-        (wrapper.vm as unknown as {focusSearch(page: "bot" | "sessions"): void}).focusSearch("bot");
-        expect(document.activeElement).toBe(wrapper.get("[data-messages-page='bot'] input").element);
-        (wrapper.vm as unknown as {focusSearch(page: "bot" | "sessions"): void}).focusSearch("sessions");
-        expect(document.activeElement).toBe(wrapper.get("[data-probe-session-search]").element);
-        wrapper.unmount();
+        expect(list([{key: "a", state: {kind: "ready"}, contacts: []}]).get("[data-messages-empty]").text()).toBe("还没有 bot");
     });
 });
 
@@ -455,24 +383,32 @@ describe("置顶入口、图钉与换位时的焦点（docs/specs/agent/conversa
 
     /**
      * 像宿主那样持有 `sections`：置顶事件记下来，次序由用例自己换（宿主调置顶、等推送之后才换）；每次置顶交来的 `settled` 也记下，
-     * 用例在“宿主有了结果”的那一刻调它。
+     * 用例在“宿主有了结果”的那一刻调它。搜索词也由宿主持有（`query`）：不到 9 个 bot 时名单上没有搜索按钮，用例直接写词。
      */
     function hostList(initial: MessagesContactSection[]) {
         const sections = ref(initial);
+        const query = ref("");
         const pins: Array<[string, boolean]> = [];
         const settles: Array<() => void> = [];
         const wrapper = mount({render: () => h(AgentMessagesList, {
-            tab: "bot",
             sections: sections.value,
             selectedContact: null,
             now: NOW,
             locale: "zh-CN",
+            botQuery: query.value,
+            "onUpdate:botQuery": (next: string) => {
+                query.value = next;
+            },
             onPinContact: (key: string, pinned: boolean, settled: () => void) => {
                 pins.push([key, pinned]);
                 settles.push(settled);
             },
         })}, {attachTo: document.body});
-        return {wrapper, sections, pins, settles};
+        const search = async (value: string): Promise<void> => {
+            query.value = value;
+            await flushPromises();
+        };
+        return {wrapper, sections, pins, settles, search};
     }
     const row = (key: string) => $(`[data-messages-contact='nbook.bots/${key}']`)!;
     const avatar = (key: string) => $(`[data-strip-contact='nbook.bots/${key}']`)!;
@@ -482,7 +418,7 @@ describe("置顶入口、图钉与换位时的焦点（docs/specs/agent/conversa
     /**
      * 挂上收着的外框，再给侧轨的中段一个高度：happy-dom 没有布局，`clientHeight` 总是 0，收着的侧轨按高 0 放头像，
      * 一个都放不下、全收进“+N”。中段测高的 watcher 在挂上之后的下一轮刷新里才读，所以要在第一次 await 之前给。
-     * 高 600 放得下三个 bot；高 257 时（扣掉内边距与短线共 17，每格 40）共 6 格，去掉“新对话”、展开与留给会话的 2 格，bot 只剩 2 格：一个头像加“+N”。
+     * 高 600 放得下三个 bot；高 120 时（扣掉内边距与短线共 17，每格 40）共 2 格：一个头像加“+N”。
      */
     function mountStrip(sections: MessagesContactSection[], height = 600, selected?: {kind: "session"; id: string}) {
         const mounted = mountFrame({sections, ...(selected === undefined ? {} : {selected})});
@@ -540,8 +476,8 @@ describe("置顶入口、图钉与换位时的焦点（docs/specs/agent/conversa
     });
 
     it("每行有“更多”按钮（同会话面板的行），点了出同一个菜单，选了之后焦点回到它；搜索中的行同样有", async () => {
-        const {wrapper, pins} = hostList(ordered(LYRA, VEGA));
-        await wrapper.get("[data-messages-search] input, input[data-messages-search]").setValue("织");
+        const {wrapper, pins, search} = hostList(ordered(LYRA, VEGA));
+        await search("织");
         expect(keysOf("[data-messages-contact-more]", "data-messages-contact-more")).toEqual(["nbook.bots/vega"]);
         const more = $("[data-messages-contact-more='nbook.bots/vega']")!;
         expect([more.getAttribute("aria-label"), more.getAttribute("aria-haspopup")]).toEqual(["更多", "menu"]);
@@ -742,7 +678,7 @@ describe("置顶入口、图钉与换位时的焦点（docs/specs/agent/conversa
     });
 
     it("侧轨头像：聚焦的头像因换位收进“+N”时，焦点落到“+N”上", async () => {
-        const {wrapper, sections} = mountStrip(ordered(LYRA, VEGA, NOVA), 257, {kind: "session", id: "s1"});
+        const {wrapper, sections} = mountStrip(ordered(LYRA, VEGA, NOVA), 120, {kind: "session", id: "s1"});
         await flushPromises();
         expect([keysOf("[data-strip-contact]", "data-strip-contact"), $("[data-strip-more]")?.textContent?.trim()]).toEqual([["nbook.bots/lyra"], "+2"]);
         avatar("lyra").focus();
@@ -764,8 +700,8 @@ describe("置顶入口、图钉与换位时的焦点（docs/specs/agent/conversa
     });
 
     it("搜索命中多行时照 sections 交来的次序画，不另排", async () => {
-        const {wrapper, sections} = hostList(ordered(NOVA, VEGA, LYRA));
-        await wrapper.get("[data-messages-search] input, input[data-messages-search]").setValue("星");
+        const {wrapper, sections, search} = hostList(ordered(NOVA, VEGA, LYRA));
+        await search("星");
         expect(keysOf("[data-messages-contact]", "data-messages-contact")).toEqual(["nbook.bots/nova", "nbook.bots/lyra"]);
         sections.value = ordered(LYRA, VEGA, NOVA);
         await flushPromises();
@@ -795,7 +731,7 @@ describe("置顶入口、图钉与换位时的焦点（docs/specs/agent/conversa
     });
 
     it("列表换位的移动过渡：只换次序时走会动的 move-class；行的集合变了、在搜索、第一次有最后一句话时走不动的那个", async () => {
-        const {wrapper, sections} = hostList(ordered(LYRA, VEGA, NOVA));
+        const {wrapper, sections, search} = hostList(ordered(LYRA, VEGA, NOVA));
         const moveClass = (): unknown => wrapper.findComponent(TransitionGroup).props("moveClass");
         const MOVING = "acv-messages-list__item--moving";
         const STILL = "acv-messages-list__item--still";
@@ -812,10 +748,10 @@ describe("置顶入口、图钉与换位时的焦点（docs/specs/agent/conversa
         await reorder(LYRA, NOVA);
         expect(moveClass()).toBe(MOVING);
         // 在搜索：两行都命中，只换次序也直接换。
-        await wrapper.get("[data-messages-search] input, input[data-messages-search]").setValue("星");
+        await search("星");
         await reorder(NOVA, LYRA);
         expect(moveClass()).toBe(STILL);
-        await wrapper.get("[data-messages-search] input, input[data-messages-search]").setValue("");
+        await search("");
         await reorder(LYRA, NOVA);
         expect(moveClass()).toBe(MOVING);
         // 之前每行的 last 都是 null，第一次有了最后一句话（启动时数完未读那次）。
@@ -841,32 +777,5 @@ describe("置顶入口、图钉与换位时的焦点（docs/specs/agent/conversa
         await vi.waitFor(() => expect(tip()).not.toBeNull());
         expect(tip()).toBe("织女");
         wrapper.unmount();
-    });
-
-    it("botsOnly 为真时隐藏底部“Bot / 会话”切换导航与会话入口，仅展示 Bot 联系人", async () => {
-        const mounted = mountFrame({
-            sections: ordered(LYRA, VEGA),
-            expanded: true,
-            botsOnly: true,
-        });
-        mounted.tab.value = "sessions";
-        await flushPromises();
-        expect($("[data-messages-nav]")).toBeNull();
-        expect($("[data-messages-page='sessions']")).toBeNull();
-        expect($("[data-messages-page='bot']")).not.toBeNull();
-        expect(row("lyra")).not.toBeNull();
-        mounted.wrapper.unmount();
-
-        const collapsed = mountFrame({
-            sections: ordered(LYRA, VEGA),
-            expanded: false,
-            botsOnly: true,
-        });
-        await flushPromises();
-        expect($("[data-messages-new-session]")).toBeNull();
-        expect($("[data-messages-open='sessions']")).toBeNull();
-        expect($("[data-strip-session]")).toBeNull();
-        expect($("[data-messages-open='bot']")).not.toBeNull();
-        collapsed.wrapper.unmount();
     });
 });

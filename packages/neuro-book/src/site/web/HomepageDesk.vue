@@ -89,7 +89,7 @@ import {withBlobs} from "./desk-blobs";
 import type {DeskBlobs} from "./desk-blobs";
 import {createDeskEditing} from "./desk-editing";
 import {createDeskExplorer} from "./desk-explorer";
-import {ACT_FOUR_APPEND, ACT_FOUR_NOW, ACT_FOUR_PROFILES, createDeskLyra, createDeskStickers, LYRA_RECENT_SESSIONS, lyraMessagesSections} from "./desk-lyra";
+import {ACT_FOUR_APPEND, ACT_FOUR_NOW, ACT_FOUR_PROFILES, createDeskLyra, createDeskStickers, lyraMessagesSections} from "./desk-lyra";
 import {BOOK_TITLE, CANON_GROUPS, CATALOG, DESK_REGION_WIDTHS, KNOCK_MESSAGES, OPEN_FILES, PROJECT_FILES, TOUR_MESSAGES, VIEWS} from "./sample";
 import type {OpenFile} from "./sample";
 
@@ -315,7 +315,6 @@ provide(toolActionKey, (tool) => toolActionOf(lyraRegistry, tool));
 const lyraSeenErrors = createSeenErrors(ACT_FOUR_NOW);
 const lyraRunResults = createRunResults(() => undefined);
 const lyraMode = ref<AgentViewMode>("turns");
-const lyraMessagesTab = ref<"bot" | "sessions">("bot");
 const lyraBotQuery = ref("");
 const lyraSections = computed(() => lyraMessagesSections(LYRA_AVATAR));
 const lyraFloating = computed(() => lyraFloatPanel() !== null);
@@ -1216,14 +1215,12 @@ onBeforeUnmount(() => {
                 <component :is="explorer.Host" v-else-if="contentKey === 'view:explorer'" :context="explorer.context" class="h-full w-full" />
                 <AgentMessages
                     v-else-if="contentKey === 'view:lyra'"
-                    v-model:tab="lyraMessagesTab"
                     v-model:bot-query="lyraBotQuery"
                     class="hp-desk__lyra h-full w-full"
                     :placement="lyraFloating ? {kind: 'edge', width: 48} : {kind: 'none'}"
                     :expanded="false"
                     :sections="lyraSections"
                     :selected="{kind: 'contact', key: 'nbook.bots/lyra'}"
-                    :recent-sessions="LYRA_RECENT_SESSIONS"
                     :now="lyra.now"
                     locale="zh-CN"
                 >

@@ -5,7 +5,7 @@ import type {LayoutDoc} from "@notnotype/nb-workbench-layout";
 
 import {workbenchText} from "../../shared/text";
 import {defaultLayoutDoc} from "./default-tree";
-import {moveContainerTo, sectionLanding, settleContainers} from "./containers";
+import {moveContainerTo, regionAnchor, sectionLanding, settleContainers} from "./containers";
 import type {ContainerCatalog} from "./containers";
 import type {VisibilityFacts} from "./layout-present";
 import {effectiveVisibleTabs, focusLandings, isSoleWindow, layoutContents, layoutStructureKey, moveTargetsOf, panelTitle, regionEntries, regionEntryIntent, regionVisible, standbyViews, titleOnlyPanels} from "./layout-present";
@@ -249,6 +249,18 @@ describe("隐藏的区域照样加载的那一节（views.md 输出 21 的“借
     test("当前容器有几节时不列：借不出视图段，不为它们多加载", () => {
         const paired = withPanel(doc(), OUTLINE, {container: doc().panels[FILES]?.container as string});
         expect([...standbyViews(withPanel(paired, "sidebar", {hidden: true}), RAILED)]).toEqual([]);
+    });
+
+    test("常驻的视图段（输出 50）：右栏当前容器借不出视图段时，声明常驻的那个总加载（区域显示着也列）；当前容器自己借得出时不列", () => {
+        // 把“文件”挪进右栏、成了当前容器。
+        const moved = moveContainerTo(doc(), "view:files", "auxiliarybar", createLayoutPolicy());
+        if (!moved.ok) throw new Error(moved.message);
+        const away = settleContainers(moved.doc);
+        expect(away.panels[regionAnchor(away, "auxiliarybar") ?? ""]?.activeContainer).toBe("view:files");
+        const noFiles = (viewId: string) => viewId !== "files" && RAILED(viewId);
+        expect([...standbyViews(away, noFiles, (viewId) => viewId === "chat")]).toEqual(["chat"]);
+        expect([...standbyViews(away, noFiles)]).toEqual([]);
+        expect([...standbyViews(away, RAILED, (viewId) => viewId === "chat")]).toEqual([]);
     });
 
     test("没声明视图段的视图不列：加载了也没有东西借给侧轨，照旧第一次有效可见才加载", () => {

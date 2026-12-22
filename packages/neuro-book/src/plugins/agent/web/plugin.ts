@@ -44,6 +44,7 @@ import {windowProjectKey} from "nbook/shared/projects";
 import {defineRecord} from "nbook/shared/storage";
 import {bindingsOf, definePublicState} from "nbook/shared/store/public";
 import {windowTextKey, windowTextPort} from "nbook/shared/window-text";
+import {boundText} from "nbook/shared/use-plugin-text";
 import {providerIcon} from "nbook/ui/provider-icons";
 import {settingsFailureText} from "nbook/ui/settings/setting-text";
 
@@ -67,9 +68,12 @@ import {createToolCards, translatedApproval} from "./tool-cards";
 import {createStatusLineWriter} from "./status-line-writes";
 import {statusLinePage, statusCatalog} from "./status-line-page";
 import {profileAllowlist} from "../shared/profile-allowlist";
-import {agentText} from "../shared/text";
+import {AGENT_TEXT_NAMESPACE, agentText} from "../shared/text";
+import type zhCN from "../locales/zh-CN.json";
 import {settingsPage} from "nbook/ui/settings/settings-page";
 import {createAgentActivity} from "./activity";
+import {contactStatusOf, createDispatchTrees, worksOf} from "./dispatch";
+import {contactStatusText} from "./work-text";
 import {pickableProfiles} from "./profile-options";
 import {createRulesWriter} from "./permission-writes";
 import {permissionsPage} from "./permission-page";
@@ -591,8 +595,39 @@ export const agentBrowserPlugin: PluginDefinition = {
                 ensureStarted();
                 return (await commands.execute(OPEN_VIEW_COMMAND, {viewId: CONVERSATION_VIEW})).ok;
             }
-            /** 要消息视图展开列表的哪一页（命令“搜索会话”）：视图挂着时马上取走，没挂上的话挂上时取。 */
-            const listRequest = shallowRef<"bot" | "sessions" | null>(null);
+            /** 要消息视图展开名单：视图挂着时马上取走，没挂上的话挂上时取。 */
+            const listRequest = shallowRef(false);
+
+            /**
+             * 派出去的活（conversation.md 输出 83）的树，按根借用；聊天、“会话”视图与名单第二行共用一份。名单上主对话有后代在动的联系人借一份，
+             * 第二行才写得出活的标题（bots/view.md 输出 2）。
+             */
+            const dispatchTrees = createDispatchTrees({remote, report: (code, message) => report(code, message)});
+            context.signal.addEventListener("abort", () => dispatchTrees.dispose(), {once: true});
+            const agentT = boundText<typeof zhCN>(text, AGENT_TEXT_NAMESPACE);
+            const busyRoots = computed(() => {
+                const contacts = new Set(providers.value.flatMap((entry) => entry.provider.contacts.value.flatMap((contact) => (contact.sessionId === null ? [] : [contact.sessionId]))));
+                return [...new Set(activity.items.value.filter((item) => item.id !== item.root && contacts.has(item.root)).map((item) => item.root))].sort();
+            });
+            const busyBorrows = new Map<string, () => void>();
+            watch(busyRoots, (roots) => {
+                for (const [root, release] of [...busyBorrows]) {
+                    if (roots.includes(root)) continue;
+                    release();
+                    busyBorrows.delete(root);
+                }
+                for (const root of roots) if (!busyBorrows.has(root)) busyBorrows.set(root, dispatchTrees.borrow(root));
+            }, {immediate: true});
+            const contactStatus = (sessionId: string | null): {readonly kind: "waiting" | "running"; readonly text: string} | null => {
+                if (sessionId === null) return null;
+                const items = activity.items.value.filter((item) => item.root === sessionId);
+                const own = items.find((item) => item.id === sessionId)?.state;
+                const self = own === "running" || own === "waiting" ? own : "idle";
+                const below = items.filter((item) => item.id !== sessionId);
+                const branchBusy = below.some((item) => item.state === "waiting") ? "waiting" : below.some((item) => item.state === "running") ? "running" : "idle";
+                const tree = dispatchTrees.trees.value.get(sessionId)?.items ?? null;
+                return contactStatusText(contactStatusOf(self, tree === null ? null : worksOf(sessionId, tree), branchBusy), agentT);
+            };
 
             // 归属插件的单数地址（resources.md 输出 21、22）：与服务端按同一批顶层声明挑一次，诊断只由服务端写。
             const ownerRoots = validOwnerRoots(context.declarations);
@@ -963,7 +998,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                             // 右栏是消息视图（聊天区加借给右轨的视图段）；编辑区页面照旧只有对话，会话列表在头的下拉里。
                             if (position === "page" || props.context === null) return focusable(position, h(ConversationHost, {...conversation, head, ref: handleRef}));
                             if (companionMounted.value > 0 && !(props.context as ViewContext).visible.value) return focusable(position, h("div"));
-                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, opener: messagesOpener(), list, providers: providers.value, hasModel: hasModel.value, modelConnect, connectPosition: position, reveal: revealMessages, listRequest, report, notify: (message: string) => void notifications.notify({tone: "warning", message}), ref: handleRef}));
+                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, opener: messagesOpener(), list, providers: providers.value, hasModel: hasModel.value, modelConnect, connectPosition: position, reveal: revealMessages, listRequest, statusOf: contactStatus, report, notify: (message: string) => void notifications.notify({tone: "warning", message}), ref: handleRef}));
                         };
                     },
                 });
@@ -1220,7 +1255,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     ensureStarted();
                     const shown = await commands.execute(OPEN_VIEW_COMMAND, {viewId: CONVERSATION_VIEW});
                     if (!shown.ok) return shown;
-                    listRequest.value = "sessions";
+                    listRequest.value = true;
                     return done;
                 }},
                 [OPEN_IN_EDITOR_COMMAND]: {run: async () => {

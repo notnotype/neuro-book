@@ -11,7 +11,6 @@ import type {
     CompactionView,
     MessageView,
     MessagesContactSection,
-    MessagesRecentSession,
     PendingApprovalView,
     PendingModeSwitchView,
     ToolCallView,
@@ -280,11 +279,6 @@ export function lyraMessagesSections(avatar: string): readonly MessagesContactSe
         }],
     }];
 }
-
-export const LYRA_RECENT_SESSIONS: readonly MessagesRecentSession[] = [
-    {id: "hp-s1", title: "第六章暗梯提纲", icon: "i-lucide-clipboard-list"},
-    {id: "hp-s2", title: "前五章伏笔核对", icon: "i-lucide-book-open-check"},
-];
 
 /** 首页草稿里的星璃表情解析器：只认副本里的 `:lyra/开心:`（不跨插件导入 stickers 内置素材）。 */
 export const createDeskStickers = (): StickerResolver => async (ref) => {

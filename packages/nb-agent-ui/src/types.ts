@@ -895,8 +895,13 @@ export type MessagesContact = {
     readonly avatar?: string;
     /** 未读数；还没数完为 null，不写。 */
     readonly unread: number | null;
-    /** 第二行：在跑、等你处理，或平时（写最后一句话）。 */
+    /** 在跑、等你处理，或平时：头像上的标记与读屏名按它。 */
     readonly activity: "idle" | "running" | "waiting";
+    /**
+     * 名单一行的第二行（docs/specs/bots/view.md 输出 2）：宿主按“等你点头、在做、有新话、最近一句”的次序定好写哪一样；`waiting` 警示色、
+     * `running` 蓝字。不给或为 null 时写最后一句话。
+     */
+    readonly status?: {readonly kind: "waiting" | "running"; readonly text: string} | null;
     readonly last: {readonly text: string; readonly at: number} | null;
     /**
      * 置顶值：给了且不是 null 就是置顶了，画图钉、菜单写“取消置顶”；null 或不给是没置顶。组件只看有没有，不按它排：次序由宿主排好再交
@@ -910,16 +915,19 @@ export type MessagesContact = {
     readonly pinnable?: boolean;
 };
 
+/** 名单顶上的“添一位 Bot”（docs/specs/bots/view.md 输出 10）：浮层开没开、预设读到没有、在建哪一个、哪一个出了问题，都由宿主给。 */
+export type MessagesAddBot = {
+    readonly open: boolean;
+    readonly presets: {readonly kind: "loading"} | {readonly kind: "failed"; readonly message: string} | {readonly kind: "ready"; readonly items: readonly {readonly id: string; readonly name: string}[]};
+    /** 正在建、或建好了还在等它出现在名单里的预设；没有为 null。 */
+    readonly creating: string | null;
+    /** 写在那一行下面的原因（建失败、建好了却没出现）；没有为 null。 */
+    readonly problem: {readonly presetId: string; readonly message: string} | null;
+};
+
 /** 一个贡献方的联系人：读到没有与读到的联系人。 */
 export type MessagesContactSection = {
     readonly key: string;
     readonly state: {readonly kind: "loading"} | {readonly kind: "ready"} | {readonly kind: "failed"; readonly message: string};
     readonly contacts: readonly MessagesContact[];
-};
-
-/** 消息视图段里的一个最近会话：收着时画成写标题首字的方块。 */
-export type MessagesRecentSession = {
-    readonly id: string;
-    readonly title: string;
-    readonly icon: string;
 };

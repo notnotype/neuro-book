@@ -1236,6 +1236,38 @@ describe("视图容器：切换与搬动（输出 22、42、44）", () => {
             expect([store.actions.railWidthOf(X1), store.actions.railWidthOf(other!)]).toEqual([48, 48]);
         });
 
+        it("常驻的视图段（输出 50）：当前容器借不出视图段时借给声明常驻的那个，标 guest；它的展开请求一次写入里切过去并展开，太窄时照样切过去", async () => {
+            const opened = await open();
+            opened.store.actions.acceptRailBounds((viewId) => (viewId === "test.x1" ? {...BOUNDS, persistent: true} : null));
+            opened.store.actions.acceptExtent({width: 1440, height: 900});
+            const {store} = opened;
+            expect(store.actions.moveView("test.s4", {newContainerIn: "auxiliarybar"}).ok).toBe(true);
+            const other = store.state.rail?.container;
+            expect(other === undefined || other === X1).toBe(false);
+            expect(store.state.rail).toMatchObject({container: other, viewId: "test.x1", guestContainer: X1, expanded: false, width: 48});
+
+            const before = store.state.field.queue;
+            expect(store.actions.requestGuestRailExpanded(X1)).toEqual({ok: true, result: "done"});
+            expect(store.state.field.queue).toBe(before + 1);
+            expect(store.state.rail).toMatchObject({container: X1, viewId: "test.x1", expanded: true, width: 260});
+            expect(store.state.rail).not.toHaveProperty("guestContainer");
+            expect(anchorOf(store, "auxiliarybar")?.rail).toEqual({[X1]: {expanded: true}});
+
+            // 太窄：切过去、不展开，按钮上标窗口太窄。
+            expect(store.actions.requestRailExpanded(X1, false)).toEqual({ok: true, result: "done"});
+            expect(store.actions.revealView("test.s4").ok).toBe(true);
+            expect(store.state.rail).toMatchObject({container: other, guestContainer: X1});
+            store.actions.acceptExtent({width: 1000, height: 900});
+            expect(store.actions.requestGuestRailExpanded(X1)).toEqual({ok: true, result: "too-narrow"});
+            expect(store.state.rail).toMatchObject({container: X1, expanded: false, tooNarrow: true});
+        });
+
+        it("没声明常驻的视图段不借给别的容器：当前容器借不出时侧轨没有视图段", async () => {
+            const {store} = await railed();
+            expect(store.actions.moveView("test.s4", {newContainerIn: "auxiliarybar"}).ok).toBe(true);
+            expect([store.state.rail?.bounds ?? null, store.state.rail?.guestContainer]).toEqual([null, undefined]);
+        });
+
         it("轨宽：取整、夹进声明的范围，等于缺省时不写；收着时写的宽照样留着，展开时按它", async () => {
             const {store} = await railed();
             expect(store.actions.commitRailWidth(X1, 300.4).ok).toBe(true);

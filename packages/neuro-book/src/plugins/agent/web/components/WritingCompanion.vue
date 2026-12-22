@@ -76,10 +76,8 @@ const model = createMessagesModel({
     host: props.host,
     opener: props.opener,
     providers: () => props.providers,
-    // 不画最近会话与会话页：搭子是按 bot 聊天的入口。
-    sessions: () => [],
     selectSession: (id) => props.host.act({type: "session.select", sessionId: id}),
-    texts: {contactsFailed: (code) => t("conversation.messages.contactsFailed", {code}), untitled: () => t("conversation.messages.untitled"), pinFailed: (pinned, code) => pinFailedText(pinned, code, t)},
+    texts: {contactsFailed: (code) => t("conversation.messages.contactsFailed", {code}), pinFailed: (pinned, code) => pinFailedText(pinned, code, t)},
     notify: (message) => props.notify(message),
 });
 const {sections, selected, pending, pickBot} = model;

@@ -554,6 +554,15 @@
                 "provider-stopped": "not available right now; try again later",
                 "connection": "couldn't reach the service",
                 "other": "something went wrong ({{code}})"
+            },
+            "addBotFailed": "Couldn't add it ({{code}}).",
+            "addBotLate": "Added, but it isn't in the list yet.",
+            "status": {
+                "waitingOne": "Needs your OK: {{title}}",
+                "waitingMany": "Needs your OK on {{count}}",
+                "waitingSelf": "Needs your OK",
+                "runningMany": "Working on {{count}} things",
+                "replying": "Replying…"
             }
         },
         "lesson": {
@@ -573,6 +582,105 @@
                 "check": "Look for anything that doesn't line up",
                 "plan": "Help me think through the next chapter",
                 "cast": "List everyone who appears"
+            }
+        },
+        "dispatch": {
+            "untitled": "Untitled task",
+            "line": {
+                "pending": "Needs your OK: {{what}}",
+                "pendingQuestion": "Asking you: {{what}}",
+                "pendingPlain": "Needs your OK",
+                "waiting": "Waiting for you",
+                "question": "Waiting for the bot that sent it",
+                "busy": "Working",
+                "failed": "Didn't work",
+                "interrupted": "Interrupted",
+                "aborted": "Stopped",
+                "unknown": "Status unknown"
+            },
+            "you": "You: {{text}}",
+            "failedSuffix": "{{text}} (failed)",
+            "stopFailed": "Couldn't stop it ({{code}}).",
+            "continueFailed": "Couldn't carry on ({{code}}).",
+            "followUpFailed": "Couldn't send it ({{code}}).",
+            "steps": {
+                "read": {
+                    "done": "Read “{{file}}”",
+                    "now": "Reading “{{file}}”",
+                    "want": "read “{{file}}”",
+                    "many": "Read “{{file}}” and {{rest}} more"
+                },
+                "write": {
+                    "done": "Wrote “{{file}}”",
+                    "now": "Writing “{{file}}”",
+                    "want": "write “{{file}}”",
+                    "many": "Wrote “{{file}}” and {{rest}} more"
+                },
+                "edit": {
+                    "done": "Edited “{{file}}”",
+                    "now": "Editing “{{file}}”",
+                    "want": "edit “{{file}}”",
+                    "many": "Edited “{{file}}” and {{rest}} more"
+                },
+                "grep": {
+                    "done": "Searched for {{word}}",
+                    "now": "Searching for {{word}}",
+                    "want": "search for {{word}}",
+                    "many": "Searched for {{word}} and {{rest}} more"
+                },
+                "glob": {
+                    "done": "Looked for files like {{word}}",
+                    "now": "Looking for files like {{word}}",
+                    "want": "look for files like {{word}}",
+                    "many": "Looked for files like {{word}} and {{rest}} more"
+                },
+                "search": {
+                    "done": "Searched the web for {{word}}",
+                    "now": "Searching the web for {{word}}",
+                    "want": "search the web for {{word}}",
+                    "many": "Searched the web for {{word}} and {{rest}} more"
+                },
+                "fetch": {
+                    "done": "Opened a page on {{host}}",
+                    "now": "Opening a page on {{host}}",
+                    "want": "open a page on {{host}}",
+                    "many": "Opened {{count}} pages on {{host}}"
+                },
+                "shell": {
+                    "done": "Ran a command",
+                    "now": "Running a command",
+                    "want": "run a command",
+                    "many": "Ran {{count}} commands"
+                },
+                "spawn": {
+                    "done": "Sent out another task",
+                    "now": "Sending out a task",
+                    "want": "send out a task",
+                    "many": "Sent out {{count}} more tasks"
+                },
+                "send": {
+                    "done": "Passed a note to a task",
+                    "now": "Passing a note to a task",
+                    "want": "pass a note to a task",
+                    "many": "Passed {{count}} notes to tasks"
+                },
+                "ask": {
+                    "done": "Asked you a question",
+                    "now": "Waiting for your answer",
+                    "want": "ask you a question",
+                    "many": "Asked you {{count}} questions"
+                },
+                "other": {
+                    "done": "{{action}} {{file}}",
+                    "now": "{{action}} {{file}}",
+                    "want": "{{action}} {{file}}",
+                    "many": "{{action}} {{file}} ({{count}} times)"
+                },
+                "unknownFile": "a file",
+                "unknownWord": "something",
+                "unknownHost": "a site",
+                "quoted": "“{{word}}”",
+                "quotedMore": "“{{word}}” and {{more}} more"
             }
         }
     },

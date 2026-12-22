@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /**
- * “消息”视图借给侧轨的一段（同名 .md）：收着是快切的一列，展开是完整列表；按 `expanded` 换画法，不看宽度。
- * 展开收起按钮是视图段自己的（docs/specs/ui/workbench-layout.md 输出 50 的“三段”）：中段的第一个子元素，收着时排在头像上面，展开时定位到列表区的右上角，
- * 两种是同一个元素，焦点跟着它走。展开时底段藏起来，它的两项由列表底部的导航接替。
+ * “消息”视图借给侧轨的一段（同名 .md）：收着是一组 bot 头像，展开是名单（一个 bot 一行）；按 `expanded` 换画法，不看宽度。
+ * 展开收起按钮是视图段自己的，画在底段（docs/specs/ui/workbench-layout.md 输出 50 的“三段”）：收着与展开是同一个元素、都在底段，焦点跟着它走。
+ * 展开时名单的顶行（搜索、加号）送进侧轨给的 `head`（同一份输出 50 的“展开时的版式”），没有 `head`（浮动窗、Lab）时画在名单最上面。
+ * 借着常驻视图段（`guest`，当前容器不是消息视图）时只画收着的画法，不画当前 bot 的竖条。
  *
  * 中段与底段各一个 `Teleport`：给了 `targets` 时送进侧轨的 `main`、`foot`，不给时 `disabled`，按顺序画在组件自己的根里（浮动窗的右边缘、Lab）。
  * 两种是同一个实例，换位置时搜索词、当前页这些状态都在；DOM 是被搬过去的（`insertBefore`），焦点与滚动位置在搬完后放回去（见下面 `lastFocus`）。
@@ -12,19 +13,21 @@ import {useLayoutExtent} from "@notnotype/nb-layout/vue";
 import {ContextMenu, Tooltip} from "@notnotype/nb-ui/components";
 import type {ContextMenuCloseReason, ContextMenuItem} from "@notnotype/nb-ui/components";
 
-import type {AgentLocale, MessagesContact, MessagesContactSection, MessagesRecentSession} from "../../types";
+import type {AgentLocale, MessagesAddBot, MessagesContact, MessagesContactSection} from "../../types";
 import {provideAgentText} from "../text";
 import AgentMessagesList from "./AgentMessagesList.vue";
 import {fitSegment} from "../../messages-segment-fit";
 
 const props = withDefaults(defineProps<{
     expanded: boolean;
-    targets?: {readonly main: HTMLElement; readonly foot: HTMLElement} | null;
+    targets?: {readonly main: HTMLElement; readonly foot: HTMLElement; readonly head: HTMLElement | null} | null;
     sections: readonly MessagesContactSection[];
     selected: {readonly kind: "contact"; readonly key: string} | {readonly kind: "session"; readonly id: string} | null;
-    recentSessions: readonly MessagesRecentSession[];
-    tab: "bot" | "sessions";
     weak?: boolean;
+    /** 借着常驻视图段：当前容器不是消息视图（ui/workbench-layout.md 输出 50 的“常驻的视图段”）。不画当前 bot 的竖条。 */
+    guest?: boolean;
+    /** “添一位 Bot”的数据（宿主给；不给时不画加号）。 */
+    addBot?: MessagesAddBot | null;
     /** 展开按钮给“窗口太窄”：宿主拒了展开请求、仍放不下（`data-rail-too-narrow`）。 */
     tooNarrow?: boolean;
     /** 此刻生效的宽（卡片宽）：展开的列表按它排，宽度过渡中内容不跟着挤；不给时列表随外框。 */
@@ -32,16 +35,16 @@ const props = withDefaults(defineProps<{
     now: number;
     locale?: AgentLocale;
     tooltipSide?: "left" | "right";
-    /** 仅展示 bot 联系人：收起时隐藏“新对话”与最近会话，展开时隐藏底部“Bot / 会话”切换导航（Agent 景主舞台用）。默认 false。 */
-    botsOnly?: boolean;
-}>(), {targets: null, weak: false, tooNarrow: false, width: null, locale: undefined, tooltipSide: "left", botsOnly: false});
+}>(), {targets: null, weak: false, guest: false, addBot: null, tooNarrow: false, width: null, locale: undefined, tooltipSide: "left"});
 
 const emit = defineEmits<{
-    "update:tab": [tab: "bot" | "sessions"];
     "open-contact": [key: string];
-    "open-session": [id: string];
-    "new-session": [];
-    "show-list": [tab: "bot" | "sessions"];
+    /** “+N”：请求展开名单。 */
+    "show-list": [];
+    /** “添一位 Bot”的浮层开或关（宿主开时去读预设）。 */
+    "add-bot-open": [open: boolean];
+    /** 用这个预设建一个 bot。 */
+    "add-bot": [presetId: string];
     "retry-contacts": [sectionKey: string];
     "escape-search": [];
     /** 展开收起按钮：宿主转成展开请求（右轨与浮动窗都是）。 */
@@ -49,8 +52,6 @@ const emit = defineEmits<{
     /** 头像或列表行的置顶菜单里选了“置顶”（true）或“取消置顶”：宿主调置顶、按新次序交回 `sections`，有了结果调 `settled`（同 AgentMessagesList）。 */
     "pin-contact": [key: string, pinned: boolean, settled: () => void];
 }>();
-
-defineSlots<{sessions(): unknown}>();
 
 /** bot 页的搜索词：视图段收起时列表拿掉，宿主绑着它才留得住；不绑时这里记。 */
 const botQuery = defineModel<string>("botQuery", {default: ""});
@@ -64,19 +65,23 @@ const footRef = ref<HTMLElement | null>(null);
 const extent = useLayoutExtent(mainRef);
 const contacts = computed(() => props.sections.flatMap((section) => section.contacts));
 const currentBot = computed(() => (props.selected?.kind === "contact" ? props.selected.key : null));
-const currentSession = computed(() => (props.selected?.kind === "session" ? props.selected.id : null));
 const fit = computed(() => fitSegment({
     height: extent.value?.height ?? null,
-    // “新对话”与展开按钮（botsOnly 时只有展开按钮）。
-    fixed: props.botsOnly ? 1 : 2,
+    // 中段只有头像（展开按钮在底段）。
+    fixed: 0,
     bots: contacts.value,
-    sessions: props.botsOnly ? [] : props.recentSessions,
+    sessions: [] as never[],
     isCurrentBot: (contact) => contact.key === currentBot.value,
-    isCurrentSession: (session) => session.id === currentSession.value,
+    isCurrentSession: () => false,
 }));
 
-const unreadTotal = computed(() => contacts.value.reduce((sum, contact) => sum + (contact.unread ?? 0), 0));
-const anyWaiting = computed(() => contacts.value.some((contact) => contact.activity === "waiting"));
+/** “+N”上标收进去的 bot 的合计（conversation.md 输出 57 的“收着，一组头像”）：有等你的画等你的标记，否则写未读合计。 */
+const hidden = computed(() => {
+    const shown = new Set(fit.value.bots.map((contact) => contact.key));
+    return contacts.value.filter((contact) => !shown.has(contact.key));
+});
+const hiddenUnread = computed(() => hidden.value.reduce((sum, contact) => sum + (contact.unread ?? 0), 0));
+const hiddenWaiting = computed(() => hidden.value.some((contact) => contact.activity === "waiting"));
 
 const initial = (text: string): string => Array.from(text.trim())[0] ?? "?";
 /**
@@ -189,10 +194,10 @@ onUpdated(() => {
 
 // ─── 底段与展开 ───────────────────────────────────────────────────────────
 
-/** 收着时的“+N”与底段两项：请求展开并切到那一页（展开后这些项都不在，切页由列表底部的导航做）。 */
-function openPage(page: "bot" | "sessions"): void {
+/** 收着时的“+N”：请求展开名单。 */
+function openList(): void {
     recordOrigins(true);
-    emit("show-list", page);
+    emit("show-list");
 }
 
 function onToggle(): void {
@@ -201,24 +206,23 @@ function onToggle(): void {
 }
 
 const listRef = ref<InstanceType<typeof AgentMessagesList> | null>(null);
-/** 宿主请求展开、还没挂上列表时要给焦点的那一页：挂上后给。 */
-const pendingFocus = ref<"bot" | "sessions" | null>(null);
-function focusSearch(page: "bot" | "sessions"): void {
+/** 宿主请求展开、还没挂上名单时要给焦点：挂上后给。 */
+const pendingFocus = ref(false);
+function focusSearch(): void {
     if (props.expanded && listRef.value !== null) {
-        listRef.value.focusSearch(page);
+        listRef.value.focusSearch();
         return;
     }
-    pendingFocus.value = page;
+    pendingFocus.value = true;
 }
 watch(listRef, (list) => {
-    const page = pendingFocus.value;
-    if (list === null || page === null) return;
-    pendingFocus.value = null;
-    void nextTick(() => list.focusSearch(page));
+    if (list === null || !pendingFocus.value) return;
+    pendingFocus.value = false;
+    void nextTick(() => list.focusSearch());
 });
 // 宿主只在请求展开成功后才调 `focusSearch`；列表挂上之前又收起了，记下的那一页作废，下次展开不抢焦点。
 watch(() => props.expanded, (expanded) => {
-    if (!expanded) pendingFocus.value = null;
+    if (!expanded) pendingFocus.value = false;
 });
 
 defineExpose({focusSearch});
@@ -232,7 +236,7 @@ defineExpose({focusSearch});
  */
 let lastFocus: HTMLElement | null = null;
 const scrolled = new Map<HTMLElement, number>();
-const insideSegment = (node: Node | null): boolean => node !== null && [mainRef.value, footRef.value].some((root) => root?.contains(node) === true);
+const insideSegment = (node: Node | null): boolean => node !== null && [mainRef.value, footRef.value, props.targets?.head ?? null].some((root) => root?.contains(node) === true);
 function onFocusIn(event: FocusEvent): void {
     if (event.target instanceof HTMLElement) lastFocus = event.target;
 }
@@ -272,25 +276,19 @@ watch(() => props.targets, () => {
  * nb-ui 的 design-language“减弱动效是把位移换成淡入淡出”），不算在动，不写这个属性。
  */
 const ORIGIN_TTL = 1000;
-type Mover = "toggle" | "bot" | "sessions";
+type Mover = "toggle";
 let origins: {readonly at: number; readonly expanded: boolean; readonly rects: ReadonlyMap<Mover, DOMRect>} | null = null;
 const toggleRef = ref<HTMLElement | null>(null);
 
 /** 每个会移动的项此刻在哪个元素上：要移动的元素与对齐用的图标（两头图标的中心对上）。 */
-function moverOf(key: Mover, expanded: boolean): {readonly element: HTMLElement; readonly anchor: HTMLElement} | null {
-    if (key === "toggle") return toggleRef.value === null ? null : {element: toggleRef.value, anchor: toggleRef.value};
-    if (!expanded) {
-        const button = footRef.value?.querySelector<HTMLElement>(`[data-messages-open="${key}"]`) ?? null;
-        return button === null ? null : {element: button, anchor: button};
-    }
-    const tab = mainRef.value?.querySelector<HTMLElement>(`[data-messages-nav] [data-messages-tab="${key}"]`) ?? null;
-    const icon = tab?.firstElementChild;
-    return tab === null || !(icon instanceof HTMLElement) ? null : {element: tab, anchor: icon};
+function moverOf(_key: Mover, _expanded: boolean): {readonly element: HTMLElement; readonly anchor: HTMLElement} | null {
+    // 展开收起按钮在底段原地不动（输出 50 的“展开时的版式”）；浮动窗里底段跟着窗变宽，按钮从窄列滑到名单右下角。
+    return toggleRef.value === null ? null : {element: toggleRef.value, anchor: toggleRef.value};
 }
 
 function recordOrigins(expanding: boolean): void {
     const rects = new Map<Mover, DOMRect>();
-    for (const key of ["toggle", "bot", "sessions"] as const) {
+    for (const key of ["toggle"] as const) {
         const mover = moverOf(key, props.expanded);
         if (mover !== null) rects.set(key, mover.anchor.getBoundingClientRect());
     }
@@ -392,6 +390,12 @@ function onListAnimationEnd(event: AnimationEvent): void {
 }
 
 const state = computed(() => (props.expanded ? "expanded" : "collapsed"));
+/** “+N”的读屏名：个数，再拼上收进去的等你处理或未读。 */
+const moreLabel = computed(() => {
+    const base = t("messages.moreBots", {count: fit.value.more});
+    if (hiddenWaiting.value) return t("messages.contactWaiting", {name: base});
+    return hiddenUnread.value > 0 ? t("messages.contactUnread", {name: base, count: hiddenUnread.value}) : base;
+});
 const toggleTip = computed(() => (props.expanded ? t("messages.collapse") : props.tooNarrow ? t("messages.tooNarrow") : t("messages.expand")));
 const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
 </script>
@@ -411,36 +415,17 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                 :data-rail-weak="props.weak ? '' : undefined"
                 :data-messages-moving="moving > 0 ? '' : undefined"
             >
-                <!-- 收着与展开是同一个元素（只换类与属性），焦点不经 body；展开时不进侧轨的纵向工具条，是列表区里的普通按钮。 -->
-                <div class="acv-segment__toggle-slot" :class="{'acv-segment__toggle-slot--expanded': props.expanded}">
-                    <Tooltip :text="toggleTip" :side="props.expanded ? 'bottom' : props.tooltipSide">
-                        <button
-                            ref="toggleRef"
-                            type="button"
-                            class="acv-segment__item acv-segment__toggle nb-ui-focus-ring"
-                            :aria-label="t('messages.expand')"
-                            :aria-expanded="props.expanded"
-                            :aria-description="tooNarrowShown ? t('messages.tooNarrow') : undefined"
-                            :data-rail-too-narrow="tooNarrowShown ? '' : undefined"
-                            :data-rail-item="props.expanded ? undefined : ''"
-                            data-rail-toggle
-                            data-messages-segment-toggle
-                            @click="onToggle"
-                        >
-                            <span :class="props.expanded ? 'i-lucide-panel-right-close' : 'i-lucide-panel-right-open'" class="acv-segment__icon" aria-hidden="true" />
-                        </button>
-                    </Tooltip>
-                </div>
+                <span v-if="!props.expanded" class="acv-segment__divider acv-segment__divider--top" aria-hidden="true" />
                 <Transition name="acv-strip" @before-leave="holdInPlace" @after-leave="leaveDone" @leave-cancelled="leaveDone">
                 <div v-if="!props.expanded" class="acv-segment__strip">
                     <div v-for="contact in fit.bots" :key="contact.key" class="acv-segment__row">
-                        <span class="acv-segment__bar" :data-shown="contact.key === currentBot ? '' : undefined" aria-hidden="true" />
+                        <span class="acv-segment__bar" :data-shown="contact.key === currentBot && !props.guest ? '' : undefined" aria-hidden="true" />
                         <Tooltip :text="contactTip(contact)" :side="props.tooltipSide">
                             <button
                                 type="button"
                                 class="acv-segment__item acv-segment__item--bot nb-ui-focus-ring"
                                 :aria-label="contactLabel(contact)"
-                                :aria-current="contact.key === currentBot ? 'true' : undefined"
+                                :aria-current="contact.key === currentBot && !props.guest ? 'true' : undefined"
                                 :data-strip-contact="contact.key"
                                 :data-strip-waiting="contact.activity === 'waiting' ? '' : undefined"
                                 :data-contact-pinned="isPinned(contact) ? '' : undefined"
@@ -458,32 +443,13 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                     </div>
                     <div v-if="fit.more > 0" class="acv-segment__row">
                         <Tooltip :text="t('messages.moreBots', {count: fit.more})" :side="props.tooltipSide">
-                            <button type="button" class="acv-segment__item acv-segment__item--more nb-ui-focus-ring" :aria-label="t('messages.moreBots', {count: fit.more})" data-strip-more data-rail-item @click="openPage('bot')">+{{ fit.more }}</button>
+                            <button type="button" class="acv-segment__item acv-segment__item--more nb-ui-focus-ring" :aria-label="moreLabel" data-strip-more data-rail-item @click="openList">
+                                +{{ fit.more }}
+                                <span v-if="hiddenWaiting" class="acv-segment__dot" data-strip-more-waiting aria-hidden="true" />
+                                <span v-else-if="hiddenUnread > 0" class="acv-segment__count" data-strip-more-unread aria-hidden="true">{{ hiddenUnread > 99 ? "99+" : hiddenUnread }}</span>
+                            </button>
                         </Tooltip>
                     </div>
-                    <template v-if="!props.botsOnly">
-                        <span class="acv-segment__divider" aria-hidden="true" />
-                        <div class="acv-segment__row">
-                            <Tooltip :text="t('messages.newSession')" :side="props.tooltipSide">
-                                <button type="button" class="acv-segment__item nb-ui-focus-ring" :aria-label="t('messages.newSession')" data-messages-new-session data-rail-item @click="emit('new-session')">
-                                    <span class="i-lucide-square-pen acv-segment__icon" aria-hidden="true" />
-                                </button>
-                            </Tooltip>
-                        </div>
-                        <div v-for="session in fit.sessions" :key="session.id" class="acv-segment__row">
-                            <Tooltip :text="session.title" :side="props.tooltipSide">
-                                <button
-                                    type="button"
-                                    class="acv-segment__item acv-segment__item--session nb-ui-focus-ring"
-                                    :aria-label="session.title"
-                                    :aria-current="session.id === currentSession ? 'true' : undefined"
-                                    :data-strip-session="session.id"
-                                    data-rail-item
-                                    @click="emit('open-session', session.id)"
-                                >{{ initial(session.title) }}</button>
-                            </Tooltip>
-                        </div>
-                    </template>
                 </div>
                 </Transition>
                 <Transition name="acv-list" @before-leave="holdInPlace" @after-leave="leaveDone" @leave-cancelled="leaveDone">
@@ -491,59 +457,46 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
                     <AgentMessagesList
                         ref="listRef"
                         v-model:bot-query="botQuery"
-                        :tab="props.tab"
                         :sections="props.sections"
                         :selected-contact="currentBot"
                         :now="props.now"
                         :locale="props.locale"
-                        :bots-only="props.botsOnly"
-                        @update:tab="emit('update:tab', $event)"
+                        :head-target="props.targets?.head ?? null"
+                        :add-bot="props.addBot"
                         @open-contact="emit('open-contact', $event)"
+                        @add-bot-open="emit('add-bot-open', $event)"
+                        @add-bot="emit('add-bot', $event)"
                         @retry-contacts="emit('retry-contacts', $event)"
                         @escape-search="emit('escape-search')"
                         @pin-contact="(key, pinned, settled) => emit('pin-contact', key, pinned, settled)"
-                    >
-                        <template #sessions><slot name="sessions" /></template>
-                    </AgentMessagesList>
+                    />
                 </div>
                 </Transition>
             </div>
         </Teleport>
         <Teleport :to="props.targets?.foot ?? 'body'" :disabled="props.targets === null">
-            <!-- 展开时整段藏起来（列表底部的导航接替），Teleport 的目标不拆：收起时原地回来。 -->
-            <div ref="footRef" class="acv-segment__foot" :hidden="props.expanded" @focusin="onFocusIn" @focusout="onFocusOut">
-                <Tooltip :text="t('messages.allBots')" :side="props.tooltipSide">
-                    <button
-                        type="button"
-                        class="acv-segment__item nb-ui-focus-ring"
-                        :aria-label="t('messages.allBots')"
-                        data-messages-open="bot"
-                        data-rail-item
-                        @click="openPage('bot')"
-                    >
-                        <span class="i-lucide-bot acv-segment__icon" aria-hidden="true" />
-                        <span
-                            v-if="unreadTotal > 0"
-                            class="acv-segment__count"
-                            data-messages-summary
-                            :data-messages-summary-waiting="anyWaiting ? '' : undefined"
-                            aria-hidden="true"
-                        >{{ unreadTotal > 99 ? "99+" : unreadTotal }}</span>
-                        <span v-else-if="anyWaiting" class="acv-segment__dot" data-messages-summary data-messages-summary-waiting aria-hidden="true" />
-                    </button>
-                </Tooltip>
-                <Tooltip v-if="!props.botsOnly" :text="t('messages.history')" :side="props.tooltipSide">
-                    <button
-                        type="button"
-                        class="acv-segment__item nb-ui-focus-ring"
-                        :aria-label="t('messages.history')"
-                        data-messages-open="sessions"
-                        data-rail-item
-                        @click="openPage('sessions')"
-                    >
-                        <span class="i-lucide-history acv-segment__icon" aria-hidden="true" />
-                    </button>
-                </Tooltip>
+            <!-- 底段只有展开收起按钮（输出 50），收着与展开都在。 -->
+            <div ref="footRef" class="acv-segment__foot" @focusin="onFocusIn" @focusout="onFocusOut">
+                <!-- 收着与展开是同一个元素（只换类与属性），焦点不经 body；两种状态都在底段、都是侧轨工具条里的一项。 -->
+                <div class="acv-segment__toggle-slot" :class="{'acv-segment__toggle-slot--expanded': props.expanded}">
+                    <Tooltip :text="toggleTip" :side="props.expanded ? 'top' : props.tooltipSide">
+                        <button
+                            ref="toggleRef"
+                            type="button"
+                            class="acv-segment__item acv-segment__toggle nb-ui-focus-ring"
+                            :aria-label="t('messages.expand')"
+                            :aria-expanded="props.expanded"
+                            :aria-description="tooNarrowShown ? t('messages.tooNarrow') : undefined"
+                            :data-rail-too-narrow="tooNarrowShown ? '' : undefined"
+                            data-rail-item
+                            data-rail-toggle
+                            data-messages-segment-toggle
+                            @click="onToggle"
+                        >
+                            <span :class="props.expanded ? 'i-lucide-panel-right-close' : 'i-lucide-panel-right-open'" class="acv-segment__icon" aria-hidden="true" />
+                        </button>
+                    </Tooltip>
+                </div>
             </div>
         </Teleport>
         <ContextMenu :open="menuOpen" :x="menu?.x ?? 0" :y="menu?.y ?? 0" :items="menuItems" @request-close="onMenuClose" @closed="onMenuClosed" />
@@ -627,16 +580,10 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
     width: 100%;
 }
 
-/*
- * 展开时按钮在列表区右上角，与第一行的搜索框同一条中线（搜索行上内边距 8、框高 `--control-h-sm`，按钮 26）；
- * 列表第一行按 `--acv-list-inset-end` 让出它的宽与间距（见下面 `.acv-segment__list`）。
- */
+/* 展开时按钮在名单右下角（底段横排、靠右，输出 50）：小一号，与名单行的操作按钮同一档。 */
 .acv-segment__toggle-slot--expanded {
-    position: absolute;
-    top: calc(8px + (var(--control-h-sm) - 26px) / 2);
-    right: 8px;
-    z-index: 1;
-    width: auto;
+    justify-content: flex-end;
+    padding-inline-end: 4px;
 }
 
 .acv-segment__toggle-slot--expanded .acv-segment__toggle {
@@ -727,28 +674,6 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
     font-weight: 600;
 }
 
-/* 会话方块：写标题首字；当前会话描边（只突出这一层，不另加底色）。 */
-.acv-segment__item--session {
-    width: 30px;
-    height: 30px;
-    margin-block: 3px;
-    border-radius: 7px;
-    background: var(--bg-subtle);
-    box-shadow: inset 0 0 0 var(--border-w) var(--border-color);
-    color: var(--text-secondary);
-    font-size: var(--text-xs);
-    font-weight: 600;
-}
-
-.acv-segment__item--session[aria-current="true"] {
-    box-shadow: inset 0 0 0 1.5px var(--accent-main);
-    color: var(--text-main);
-}
-
-[data-rail-weak] .acv-segment__item--session[aria-current="true"] {
-    box-shadow: inset 0 0 0 1.5px var(--border-strong);
-}
-
 .acv-segment__icon {
     width: 18px;
     height: 18px;
@@ -798,10 +723,6 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
     background: var(--border-color);
 }
 
-.acv-segment__foot[hidden] {
-    display: none;
-}
-
 .acv-segment__foot {
     display: flex;
     flex: 0 0 auto;
@@ -818,11 +739,10 @@ const tooNarrowShown = computed(() => props.tooNarrow && !props.expanded);
 }
 
 /*
- * 展开后的列表页晚于宽度过渡淡入：宽度长出来的过程中不挤着显示名字。底部导航不跟着淡入：它是底段两项移过来的，移动的过程中要看得见。
+ * 展开后的名单晚于宽度过渡淡入：宽度长出来的过程中不挤着显示名字。
  * 减少动效时宽度过渡是 0、不用等，列表页直接淡入。
  */
 .acv-segment__list {
-    --acv-list-inset-end: 30px;
     display: flex;
     flex-shrink: 0;
     flex-direction: column;

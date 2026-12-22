@@ -554,6 +554,15 @@
                 "provider-stopped": "暂时用不了，稍后再试",
                 "connection": "连不上服务",
                 "other": "出错了（{{code}}）"
+            },
+            "addBotFailed": "没建成（{{code}}）",
+            "addBotLate": "建好了，但还没出现在名单里",
+            "status": {
+                "waitingOne": "等你点头：{{title}}",
+                "waitingMany": "等你点头 {{count}} 件",
+                "waitingSelf": "等你点头",
+                "runningMany": "在做 {{count}} 件事",
+                "replying": "正在回复…"
             }
         },
         "lesson": {
@@ -573,6 +582,105 @@
                 "check": "看看前后有没有对不上的地方",
                 "plan": "下一章怎么写，陪我想想",
                 "cast": "把出场的人理一遍"
+            }
+        },
+        "dispatch": {
+            "untitled": "没起名的活",
+            "line": {
+                "pending": "等你点头：{{what}}",
+                "pendingQuestion": "等你回答：{{what}}",
+                "pendingPlain": "等你点头",
+                "waiting": "等你处理",
+                "question": "在等派它的 bot 回答",
+                "busy": "在做",
+                "failed": "没成",
+                "interrupted": "中断了",
+                "aborted": "停掉了",
+                "unknown": "状态未知"
+            },
+            "you": "你：{{text}}",
+            "failedSuffix": "{{text}}，没成",
+            "stopFailed": "没停下（{{code}}）",
+            "continueFailed": "没能接着做（{{code}}）",
+            "followUpFailed": "没发出去（{{code}}）",
+            "steps": {
+                "read": {
+                    "done": "读了《{{file}}》",
+                    "now": "在读《{{file}}》",
+                    "want": "读《{{file}}》",
+                    "many": "读了《{{file}}》等 {{count}} 篇"
+                },
+                "write": {
+                    "done": "写好《{{file}}》",
+                    "now": "在写《{{file}}》",
+                    "want": "写《{{file}}》",
+                    "many": "写好《{{file}}》等 {{count}} 篇"
+                },
+                "edit": {
+                    "done": "改了《{{file}}》",
+                    "now": "在改《{{file}}》",
+                    "want": "改《{{file}}》",
+                    "many": "改了《{{file}}》等 {{count}} 处"
+                },
+                "grep": {
+                    "done": "找了{{word}}",
+                    "now": "在找{{word}}",
+                    "want": "找{{word}}",
+                    "many": "找了{{word}}等 {{count}} 次"
+                },
+                "glob": {
+                    "done": "找了{{word}}这样的文件",
+                    "now": "在找{{word}}这样的文件",
+                    "want": "找{{word}}这样的文件",
+                    "many": "找了{{word}}这样的文件等 {{count}} 次"
+                },
+                "search": {
+                    "done": "上网搜了{{word}}",
+                    "now": "在上网搜{{word}}",
+                    "want": "上网搜{{word}}",
+                    "many": "上网搜了{{word}}等 {{count}} 次"
+                },
+                "fetch": {
+                    "done": "打开了{{host}}的网页",
+                    "now": "在打开{{host}}的网页",
+                    "want": "打开{{host}}的网页",
+                    "many": "打开了{{host}}等 {{count}} 个网页"
+                },
+                "shell": {
+                    "done": "跑了一条命令",
+                    "now": "在跑一条命令",
+                    "want": "跑一条命令",
+                    "many": "跑了 {{count}} 条命令"
+                },
+                "spawn": {
+                    "done": "又派出一件活",
+                    "now": "在派出一件活",
+                    "want": "派出一件活",
+                    "many": "又派出 {{count}} 件活"
+                },
+                "send": {
+                    "done": "给派出的活捎了话",
+                    "now": "在给派出的活捎话",
+                    "want": "给派出的活捎话",
+                    "many": "给派出的活捎了 {{count}} 次话"
+                },
+                "ask": {
+                    "done": "问了你一个问题",
+                    "now": "在等你回答",
+                    "want": "问你一个问题",
+                    "many": "问了你 {{count}} 个问题"
+                },
+                "other": {
+                    "done": "{{action}}{{file}}",
+                    "now": "{{action}}{{file}}",
+                    "want": "{{action}}{{file}}",
+                    "many": "{{action}}{{file}} 等 {{count}} 次"
+                },
+                "unknownFile": "文件",
+                "unknownWord": "内容",
+                "unknownHost": "一个",
+                "quoted": "“{{word}}”",
+                "quotedMore": "“{{word}}”等 {{more}} 条"
             }
         }
     },

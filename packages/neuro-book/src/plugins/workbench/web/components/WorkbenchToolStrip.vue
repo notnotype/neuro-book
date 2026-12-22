@@ -109,8 +109,8 @@ const emit = defineEmits<{
     (event: "run-item", id: string): void;
     /** 入口的右键菜单（键盘是菜单键）；坐标是视口坐标。 */
     (event: "context-menu", id: string, at: {readonly x: number; readonly y: number}): void;
-    /** 视图段的两个位置挂上或拆掉（拆掉时都是 null）：宿主转给视图（`ViewRail.placement`）。 */
-    (event: "segment-elements", main: HTMLElement | null, foot: HTMLElement | null): void;
+    /** 视图段的几个位置挂上或拆掉（拆掉时都是 null）：宿主转给视图（`ViewRail.placement`）。`head` 是展开时顶行右端那一格。 */
+    (event: "segment-elements", main: HTMLElement | null, foot: HTMLElement | null, head: HTMLElement | null): void;
     /** 轨宽手柄拖动中的宽；null 是撤回预览。宿主按它重算呈现，不写文档。 */
     (event: "segment-width-preview", width: number | null): void;
     /** 轨宽手柄落账（松手、键盘、双击）。 */
@@ -119,9 +119,10 @@ const emit = defineEmits<{
 
 const mainEl = ref<HTMLElement | null>(null);
 const footEl = ref<HTMLElement | null>(null);
+const headEl = ref<HTMLElement | null>(null);
 // 位置挂上、拆掉都告诉宿主：视图按它 `Teleport`，拆掉之前宿主先把视图段的位置改成 `none`（同一次更新里，`flush: "sync"` 之前的 watchEffect 已经跑完）。
-watch([mainEl, footEl], ([main, foot]) => emit("segment-elements", main, foot), {flush: "post", immediate: true});
-onBeforeUnmount(() => emit("segment-elements", null, null));
+watch([mainEl, footEl, headEl], ([main, foot, head]) => emit("segment-elements", main, foot, head), {flush: "post", immediate: true});
+onBeforeUnmount(() => emit("segment-elements", null, null, null));
 
 /** 手柄在侧轨朝区域的那一边：右轨在左边。 */
 const handle = useRailHandle({
@@ -142,7 +143,7 @@ const handle = useRailHandle({
  * 焦点明确去了视图段外面（`relatedTarget` 在外）时清掉。
  */
 let segmentFocused = false;
-const inSegment = (node: Node): boolean => (mainEl.value?.contains(node) ?? false) || (footEl.value?.contains(node) ?? false);
+const inSegment = (node: Node): boolean => (mainEl.value?.contains(node) ?? false) || (footEl.value?.contains(node) ?? false) || (headEl.value?.contains(node) ?? false);
 function onSegmentFocusIn(): void {
     segmentFocused = true;
 }
@@ -213,8 +214,14 @@ watch(mainEl, (next, previous) => {
 watch(() => props.segment?.expanded === true, () => void nextTick(measureBand));
 onBeforeUnmount(() => observer?.disconnect());
 
+/**
+ * 右轨的入口带竖排最多 6 格（输出 50 的“三段”，开发者 2026-12-20 定稿）：多于 6 个时露 5 个、第 6 格是“更多”。左轨（活动栏）不受这条限制。
+ */
+const RIGHT_RAIL_CELLS = 6;
 const strip = computed(() => {
-    const room = available.value;
+    const measured = available.value;
+    const capped = props.region === "auxiliarybar" && bandAxis.value === "y" && bandEl.value !== null;
+    const room = measured === null || !capped ? measured : Math.min(measured, RIGHT_RAIL_CELLS * ITEM_PX + (RIGHT_RAIL_CELLS - 1) * (Number.parseFloat(getComputedStyle(bandEl.value!).rowGap) || 0));
     if (room === null || bandEl.value === null) return {shown: props.entries.map((entry) => entry.id), hidden: [] as string[]};
     const style = getComputedStyle(bandEl.value);
     const gap = Number.parseFloat(bandAxis.value === "x" ? style.columnGap : style.rowGap) || 0;
@@ -259,7 +266,7 @@ let lastItem: HTMLElement | null = null;
 function railItems(): HTMLElement[] {
     const root = navEl.value;
     if (root === null) return [];
-    const hiddenParts = [bandShown.value ? null : bandEl.value, props.segment?.expanded === true ? footEl.value : null];
+    const hiddenParts = [bandShown.value ? null : bandEl.value];
     return [...root.querySelectorAll<HTMLElement>("[data-rail-item]")].filter((element) => !element.hasAttribute("disabled") && element.closest("[aria-hidden='true'], [hidden]") === null && !hiddenParts.some((part) => part?.contains(element) === true));
 }
 
@@ -383,6 +390,8 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
         </div>
         <!-- 视图段（输出 50 的“三段”）：`main` 与 `foot` 由工作台画、视图 Teleport 进来，两处都是拖动的拒收区，松手是取消。 -->
         <template v-if="segment !== null">
+            <!-- 展开时顶行右端给视图段的一格（输出 50 的“展开时的版式”）：视图把顶行的按钮送进来，排在入口带后面、列表前面（焦点顺序）；收着时不显示，宿主交给视图的是 null。 -->
+            <div ref="headEl" class="workbench-tool-strip__segment-head" data-rail-segment="head" data-drop-refuse @focusin="onSegmentFocusIn" @focusout="onSegmentFocusOut"></div>
             <div ref="mainEl" class="workbench-tool-strip__segment" data-rail-segment="main" data-drop-refuse @focusin="onSegmentFocusIn" @focusout="onSegmentFocusOut">
                 <div v-if="segment.loading" class="workbench-tool-strip__skeleton" data-rail-loading aria-hidden="true"></div>
             </div>
@@ -621,7 +630,7 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
 
 /*
  * 有视图段时（输出 50 的“三段”）：入口带按内容高，视图段的 `main` 吃掉中间剩下的高度、自己滚动，底段贴底。
- * 展开时（输出 50 的“展开时的版式”）没有窄列：一列，入口带横排在顶上（只有一个容器时不画），`main` 占满剩下的，底段藏起来（它的项由视图画进列表底部）。
+ * 展开时（输出 50 的“展开时的版式”）没有窄列：顶行左边是横排的入口带（只有一个容器时不画）、右边是视图段的 `head`，`main` 占满剩下的，底段在最下面（只有展开收起按钮）。
  */
 .workbench-tool-strip[data-rail-segment-host] > .workbench-tool-strip__entries {
     flex: 0 1 auto;
@@ -653,10 +662,14 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
     display: none;
 }
 
+.workbench-tool-strip__segment-head {
+    display: none;
+}
+
 .workbench-tool-strip[data-rail-state="expanded"] {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: start;
     padding-block: 0;
 }
@@ -664,6 +677,7 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
 /* 横排的入口带：一行，左起排，放不下的收进“更多”；上下各留 4px 给焦点光环，底下一条细线和列表分开。 */
 .workbench-tool-strip[data-rail-state="expanded"] > .workbench-tool-strip__entries {
     grid-row: 1;
+    grid-column: 1;
     flex-direction: row;
     align-items: center;
     padding-block: var(--space-1);
@@ -673,15 +687,47 @@ watch(() => props.entries.map((entry) => `${entry.id}${entry.pressed ? "*" : ""}
     border-bottom: var(--border-w) solid var(--border-color);
 }
 
+/* 顶行右端（输出 50）：与入口带同一行、同一条底线；入口带不出现（只有一个容器）时这一格照样在右端。 */
+.workbench-tool-strip[data-rail-state="expanded"] > .workbench-tool-strip__segment-head {
+    display: flex;
+    grid-row: 1;
+    grid-column: 2;
+    align-items: center;
+    align-self: stretch;
+    gap: var(--space-1);
+    padding-inline: var(--space-1) var(--space-2);
+    border-bottom: var(--border-w) solid var(--border-color);
+}
+
+.workbench-tool-strip[data-rail-state="expanded"] > .workbench-tool-strip__segment-head:empty {
+    display: none;
+}
+
+/* 视图段要整行（例如搜索时，标 `data-rail-head-wide`）：顶行只给它，入口带这时不显示。 */
+.workbench-tool-strip[data-rail-state="expanded"] > .workbench-tool-strip__segment-head:has([data-rail-head-wide]) {
+    grid-column: 1 / -1;
+    padding-inline-start: var(--space-2);
+}
+
+.workbench-tool-strip[data-rail-state="expanded"]:has(> .workbench-tool-strip__segment-head [data-rail-head-wide]) > .workbench-tool-strip__entries {
+    display: none;
+}
+
 .workbench-tool-strip[data-rail-state="expanded"] > .workbench-tool-strip__segment {
     grid-row: 2;
+    grid-column: 1 / -1;
     align-self: stretch;
     align-items: stretch;
     height: 100%;
 }
 
+/* 展开时底段不藏（输出 50）：只剩展开收起按钮，排在名单右下角。 */
 .workbench-tool-strip[data-rail-state="expanded"] > .workbench-tool-strip__segment-foot {
-    display: none;
+    grid-row: 3;
+    grid-column: 1 / -1;
+    flex-direction: row;
+    justify-content: flex-end;
+    padding: var(--space-1) var(--space-2);
 }
 
 .workbench-tool-strip[data-rail-state="expanded"] > .workbench-tool-strip__footer {

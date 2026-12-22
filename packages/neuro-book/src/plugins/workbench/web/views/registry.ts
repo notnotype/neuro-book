@@ -68,7 +68,8 @@ function railBoundsOf(implementation: ViewImplementation): ViewRailBounds | null
     if (bounds === undefined) return null;
     const {width, minimum, maximum, chatMinimum} = bounds;
     const positive = [width, minimum, maximum, chatMinimum].every((value) => typeof value === "number" && Number.isFinite(value) && value > 0);
-    return positive && minimum <= maximum && width >= minimum && width <= maximum ? {width, minimum, maximum, chatMinimum} : null;
+    if (!positive || minimum > maximum || width < minimum || width > maximum) return null;
+    return bounds.persistent === true ? {width, minimum, maximum, chatMinimum, persistent: true} : {width, minimum, maximum, chatMinimum};
 }
 
 /**

@@ -111,13 +111,14 @@ describe("WorkbenchToolStrip 的视图段（docs/specs/ui/workbench-layout.md �
     const mountRail = (value: ToolStripSegment | null, entries: ToolStripEntry[] = [messages]) => mount(WorkbenchToolStrip, {props: {label: "右栏的侧轨", moreLabel: "更多", entries, region: "auxiliarybar", segment: value}, attachTo: document.body});
     const band = (wrapper: ReturnType<typeof mountRail>) => wrapper.get<HTMLElement>("[data-tool-band]").element;
 
-    it("有视图段：画出 main 与 foot（拒收区）并交给宿主；侧轨不画展开按钮（是视图的）；展开时入口带横排，只有一个容器时不画；没有视图段时交回 null", async () => {
+    it("有视图段：画出 main、foot 与顶行的 head（拒收区）并交给宿主；侧轨不画展开按钮（是视图的）；展开时入口带横排，只有一个容器时不画；没有视图段时交回 null", async () => {
         const wrapper = mountRail(segment());
         await nextTick();
         const main = wrapper.get('[data-rail-segment="main"]').element;
         const foot = wrapper.get('[data-rail-segment="foot"]').element;
-        expect([main.hasAttribute("data-drop-refuse"), foot.hasAttribute("data-drop-refuse")]).toEqual([true, true]);
-        expect(wrapper.emitted("segment-elements")?.at(-1)).toEqual([main, foot]);
+        const head = wrapper.get('[data-rail-segment="head"]').element;
+        expect([main, foot, head].map((element) => element.hasAttribute("data-drop-refuse"))).toEqual([true, true, true]);
+        expect(wrapper.emitted("segment-elements")?.at(-1)).toEqual([main, foot, head]);
         expect(wrapper.find("[data-rail-toggle]").exists()).toBe(false);
         expect([wrapper.get("nav").attributes("data-rail-state"), band(wrapper).dataset.toolBandAxis, band(wrapper).style.display]).toEqual(["collapsed", "y", ""]);
         expect(wrapper.find("[data-rail-handle]").exists()).toBe(false);
@@ -135,15 +136,18 @@ describe("WorkbenchToolStrip 的视图段（docs/specs/ui/workbench-layout.md �
         await wrapper.setProps({segment: null});
         await nextTick();
         expect(wrapper.find("[data-rail-segment]").exists()).toBe(false);
-        expect(wrapper.emitted("segment-elements")?.at(-1)).toEqual([null, null]);
+        expect(wrapper.emitted("segment-elements")?.at(-1)).toEqual([null, null, null]);
     });
 
-    it("展开后入口带横排：方向键改左右；藏起来的部分（展开时的底段，视图没写 `hidden` 也算；只有一个容器时的入口带）不进工具条", async () => {
+    it("展开后入口带横排：方向键改左右；顶行的 head 排在入口带后面，底段展开时也在（输出 50）；只有一个容器时藏起来的入口带不进工具条", async () => {
         const wrapper = mountRail(segment({expanded: true}), [messages, entry("view:o", "大纲")]);
         await nextTick();
         const footItem = document.createElement("button");
         footItem.setAttribute("data-rail-item", "");
         wrapper.get('[data-rail-segment="foot"]').element.append(footItem);
+        const headItem = document.createElement("button");
+        headItem.setAttribute("data-rail-item", "");
+        wrapper.get('[data-rail-segment="head"]').element.append(headItem);
         await new Promise((resolve) => setTimeout(resolve, 0));
         const [first, second] = wrapper.findAll<HTMLElement>("[data-tool-entry]").map((item) => item.element);
         first!.focus();
@@ -151,18 +155,19 @@ describe("WorkbenchToolStrip 的视图段（docs/specs/ui/workbench-layout.md �
         expect(document.activeElement).toBe(first);
         first!.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true, cancelable: true}));
         expect(document.activeElement).toBe(second);
-        // 往后走过入口是手柄，不落进藏起来的底段。
+        // 往后走过入口是顶行的 head，再往后是底段与手柄。
         second!.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true, cancelable: true}));
-        expect(document.activeElement).toBe(wrapper.get("[data-rail-handle]").element);
+        expect(document.activeElement).toBe(headItem);
+        headItem.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true, cancelable: true}));
+        expect(document.activeElement).toBe(footItem);
         second!.dispatchEvent(new KeyboardEvent("keydown", {key: "End", bubbles: true, cancelable: true}));
         expect(document.activeElement).toBe(wrapper.get("[data-rail-handle]").element);
 
-        // 只有一个容器：入口带藏起来，工具条里只剩手柄。
+        // 只有一个容器：入口带藏起来，工具条从顶行的 head 起。
         await wrapper.setProps({entries: [messages]});
-        const handle = wrapper.get<HTMLElement>("[data-rail-handle]").element;
-        handle.focus();
-        handle.dispatchEvent(new KeyboardEvent("keydown", {key: "Home", bubbles: true, cancelable: true}));
-        expect(document.activeElement).toBe(handle);
+        headItem.focus();
+        headItem.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowLeft", bubbles: true, cancelable: true}));
+        expect(document.activeElement).toBe(headItem);
     });
 
     it("轨宽手柄的键盘：右轨往左（ArrowLeft）变宽，每次 10；Home 与双击回缺省；到了上限不再提交；最大化时没有手柄", async () => {

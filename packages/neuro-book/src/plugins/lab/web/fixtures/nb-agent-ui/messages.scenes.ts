@@ -28,14 +28,13 @@ const SECTIONS_EN: MessagesContactSection[] = [{
         {key: "nbook.bots/vega", name: "Vega", unread: null, activity: "waiting", last: null},
     ],
 }];
-const RECENT = [
-    {id: "s1", title: "第三章节奏调整", icon: "i-lucide-feather"},
-    {id: "s2", title: "人物卡补全", icon: "i-lucide-feather"},
-    {id: "s3", title: "伏笔清单核对", icon: "i-lucide-search"},
-    {id: "s4", title: "开篇三章重写", icon: "i-lucide-feather"},
-    {id: "s5", title: "设定集整理", icon: "i-lucide-feather"},
-    {id: "s6", title: "大纲第二稿", icon: "i-lucide-feather"},
-];
+/** 名单第二行（bots/view.md 输出 2）：等你点头、在做，写在“最近一句”的位置。 */
+const STATUSED: MessagesContactSection[] = [{...SECTIONS[0]!, contacts: SECTIONS[0]!.contacts.map((contact) => (contact.key === "nbook.bots/vega"
+    ? {...contact, status: {kind: "waiting" as const, text: "等你点头：查霜降的旧俗"}}
+    : contact.key === "nbook.bots/nova" ? {...contact, status: {kind: "running" as const, text: "在做 3 件事"}} : contact))}];
+/** 12 个 bot：名单顶行出搜索，收着时并成“+N”。 */
+const TWELVE: MessagesContactSection[] = [{...SECTIONS[0]!, contacts: [...SECTIONS[0]!.contacts, ...["天枢", "天璇", "天玑", "天权", "玉衡", "开阳", "摇光", "北辰", "南箕"].map((name, index) => ({key: `nbook.bots/star-${index}`, name, unread: index === 2 ? 1 : null, activity: "idle" as const, last: {text: `${name}的上一句话`, at: now - (index + 2) * 3_600_000}}))]}];
+const PRESETS = {kind: "ready" as const, items: [{id: "nbook.bots/default", name: "通用助手"}, {id: "nbook.bots/researcher", name: "资料员"}, {id: "nbook.bots/editor", name: "审稿人"}]};
 /** bot 多到收着时放不下：并成“+N”。 */
 const MANY: MessagesContactSection[] = [{...SECTIONS[0]!, contacts: [...SECTIONS[0]!.contacts, ...["天枢", "天璇", "天玑", "天权", "玉衡"].map((name, index) => ({key: `nbook.bots/extra-${index}`, name, unread: null, activity: "idle" as const, last: null}))]}];
 
@@ -46,18 +45,25 @@ const PINNED_EN = pinned(SECTIONS_EN, "nbook.bots/vega");
 
 type FrameScene = LabFixtureDefinition<typeof AgentMessages>["scenes"][number];
 // 场景名以 docked 开头的挂替身侧轨（AgentMessagesFixture.vue），`placement` 由夹具换成侧轨的两个元素；带 -200、-420 的按那个轨宽展开。
-const frame = {placement: {kind: "none" as const}, sections: SECTIONS, selected: {kind: "contact" as const, key: "nbook.bots/lyra"}, recentSessions: RECENT, now, locale: "zh-CN" as const};
-const model = {tab: "bot" as const, botQuery: ""};
+const frame = {placement: {kind: "none" as const}, sections: SECTIONS, selected: {kind: "contact" as const, key: "nbook.bots/lyra"}, now, locale: "zh-CN" as const, addBot: {open: false, presets: PRESETS, creating: null, problem: null}};
+const model = {botQuery: ""};
 const shut = {...frame, expanded: false};
 const open = {...frame, expanded: true};
 
 export const agentMessagesScenes: FrameScene[] = [
-    {id: "docked", label: "停靠在右轨，收着：bot、短线、新对话与最近会话、底段；当前 bot 竖条、未读数字、等你处理的圆点", input: {props: shut, model}},
-    {id: "docked-session", label: "停靠收着，当前是一个会话：方块描边", input: {props: {...shut, selected: {kind: "session", id: "s2"}}, model}},
+    {id: "docked", label: "停靠在右轨，收着：一组 bot 头像，底段是展开按钮；当前 bot 竖条、未读数字、等你处理的圆点", input: {props: shut, model}},
+    {id: "docked-session", label: "停靠收着，聊天区开着一个没有归属的会话：没有哪个头像是当前", input: {props: {...shut, selected: {kind: "session", id: "s2"}}, model}},
     {id: "docked-weak", label: "停靠收着，右栏隐藏或拖到零：当前退成弱描边", input: {props: {...shut, weak: true}, model}},
-    {id: "docked-short", label: "停靠收着、高度不够：bot 并成“+N”，最近会话从末尾截，当前会话仍在", input: {props: {...shut, sections: MANY, selected: {kind: "session", id: "s6"}}, model}},
-    {id: "docked-expanded", label: "停靠展开 300：完整列表的 bot 页", input: {props: open, model}},
-    {id: "docked-expanded-sessions", label: "停靠展开：会话页，“会话历史”按下", input: {props: open, model: {...model, tab: "sessions"}}},
+    {id: "docked-short", label: "停靠收着、高度不够：bot 并成“+N”，当前 bot 仍在", input: {props: {...shut, sections: MANY, selected: {kind: "contact", key: "nbook.bots/extra-4"}}, model}},
+    {id: "docked-expanded", label: "停靠展开 300：名单，顶行右端是加号（不到 9 个 bot 没有搜索）", input: {props: open, model}},
+    {id: "docked-expanded-status", label: "停靠展开：第二行写等你点头（警示色）与在做（蓝字）", input: {props: {...open, sections: STATUSED}, model}},
+    {id: "docked-expanded-twelve", label: "停靠展开、12 个 bot：顶行出搜索按钮，点了整行换成输入框", input: {props: {...open, sections: TWELVE}, model}},
+    {id: "docked-twelve", label: "停靠收着、12 个 bot：头像放不下的并成“+N”", input: {props: {...shut, sections: TWELVE}, model}},
+    {id: "docked-guest", label: "常驻：右栏当前是别的视图，头像还在、没有当前竖条", input: {props: shut, model}},
+    {id: "docked-expanded-add", label: "加号的浮层：三个预设", input: {props: {...open, addBot: {open: true, presets: PRESETS, creating: null, problem: null}}, model}},
+    {id: "docked-expanded-add-creating", label: "加号的浮层：正在建“资料员”，别的行不能点", input: {props: {...open, addBot: {open: true, presets: PRESETS, creating: "nbook.bots/researcher", problem: null}}, model}},
+    {id: "docked-expanded-add-failed", label: "加号的浮层：建失败，原因写在那一行下面", input: {props: {...open, addBot: {open: true, presets: PRESETS, creating: null, problem: {presetId: "nbook.bots/editor", message: "没建成（storage-failed）"}}}, model}},
+    {id: "docked-expanded-add-loading-failed", label: "加号的浮层：预设读不到，原因与重试", input: {props: {...open, addBot: {open: true, presets: {kind: "failed", message: "没建成（disconnected）"}, creating: null, problem: null}}, model}},
     {id: "docked-expanded-200", label: "停靠展开到最窄 200", input: {props: open, model}},
     {id: "docked-expanded-420", label: "停靠展开到最宽 420", input: {props: open, model}},
     {id: "docked-expanded-390-english", label: "英文 390 宽、展开：长名字与长摘要截断", input: {props: {...open, sections: SECTIONS_EN, locale: "en-US"}, model}},
@@ -74,12 +80,12 @@ export const agentMessagesScenes: FrameScene[] = [
 ];
 
 type SegmentScene = LabFixtureDefinition<typeof AgentMessagesSegment>["scenes"][number];
-const segment = {sections: SECTIONS, selected: {kind: "contact" as const, key: "nbook.bots/lyra"}, recentSessions: RECENT, now, locale: "zh-CN" as const};
+const segment = {sections: SECTIONS, selected: {kind: "contact" as const, key: "nbook.bots/lyra"}, now, locale: "zh-CN" as const};
 // 不给 `targets`：画在自己的位置上（AgentMessagesSegmentFixture.vue 按收着 48、展开 300 给宽）。
 export const agentMessagesSegmentScenes: SegmentScene[] = [
-    {id: "collapsed", label: "收着：bot、短线、新对话与最近会话、底段", input: {props: {...segment, expanded: false}, model}},
-    {id: "collapsed-short", label: "收着、高度不够：“+N”，最近会话从末尾截", input: {props: {...segment, expanded: false, sections: MANY}, model}},
-    {id: "collapsed-waiting-only", label: "收着、没有未读只有等你处理：“全部 bot”上是 warning 圆点", input: {props: {...segment, expanded: false, sections: [{...SECTIONS[0]!, contacts: SECTIONS[0]!.contacts.map((contact) => ({...contact, unread: 0}))}]}, model}},
+    {id: "collapsed", label: "收着：一组 bot 头像，底段是展开按钮", input: {props: {...segment, expanded: false}, model}},
+    {id: "collapsed-short", label: "收着、高度不够：“+N”", input: {props: {...segment, expanded: false, sections: MANY}, model}},
+    {id: "collapsed-waiting-only", label: "收着、放不下的里有等你处理的：“+N”上是 warning 圆点", input: {props: {...segment, expanded: false, sections: [{...MANY[0]!, contacts: MANY[0]!.contacts.map((contact) => ({...contact, unread: 0, ...(contact.key === "nbook.bots/extra-4" ? {activity: "waiting" as const} : {})}))}]}, model}},
     {id: "expanded", label: "展开 300：完整列表", input: {props: {...segment, expanded: true}, model}},
     {id: "collapsed-pinned", label: "收着，织女置顶了：排在 bot 一组最前，悬停提示“织女，已置顶”", input: {props: {...segment, expanded: false, sections: PINNED}, model}},
     {id: "expanded-200-english", label: "英文、展开到最窄 200", input: {props: {...segment, expanded: true, sections: SECTIONS_EN, locale: "en-US"}, model}},
@@ -88,11 +94,11 @@ export const agentMessagesSegmentScenes: SegmentScene[] = [
 type ListScene = LabFixtureDefinition<typeof AgentMessagesList>["scenes"][number];
 const list = {sections: SECTIONS, selectedContact: "nbook.bots/lyra", now, locale: "zh-CN" as const};
 export const agentMessagesListScenes: ListScene[] = [
-    {id: "bots", label: "bot 一页：最后一句话、正在回复、等你处理、未读", input: {props: list, model: {tab: "bot"}}},
-    {id: "loading", label: "联系人加载中", input: {props: {...list, sections: [{key: "nbook.bots", state: {kind: "loading"}, contacts: []}]}, model: {tab: "bot"}}},
-    {id: "failed", label: "联系人读不到：原因与重试", input: {props: {...list, sections: [{key: "nbook.bots", state: {kind: "failed", message: "读不到 bot 列表（disconnected）。"}, contacts: []}]}, model: {tab: "bot"}}},
-    {id: "empty", label: "还没有 bot", input: {props: {...list, sections: [{key: "nbook.bots", state: {kind: "ready"}, contacts: []}]}, model: {tab: "bot"}}},
-    {id: "english", label: "英文界面", input: {props: {...list, sections: SECTIONS_EN, locale: "en-US"}, model: {tab: "bot"}}},
-    {id: "pinned", label: "织女置顶了：时间前面一个淡色图钉；右键或“更多”出“取消置顶”", input: {props: {...list, sections: PINNED}, model: {tab: "bot"}}},
-    {id: "pinned-english", label: "英文，Vega 置顶了", input: {props: {...list, sections: PINNED_EN, locale: "en-US"}, model: {tab: "bot"}}},
+    {id: "bots", label: "名单：最后一句话、正在回复、等你处理、未读", input: {props: list, model: {botQuery: ""}}},
+    {id: "loading", label: "联系人加载中", input: {props: {...list, sections: [{key: "nbook.bots", state: {kind: "loading"}, contacts: []}]}, model: {botQuery: ""}}},
+    {id: "failed", label: "联系人读不到：原因与重试", input: {props: {...list, sections: [{key: "nbook.bots", state: {kind: "failed", message: "读不到 bot 列表（disconnected）。"}, contacts: []}]}, model: {botQuery: ""}}},
+    {id: "empty", label: "还没有 bot", input: {props: {...list, sections: [{key: "nbook.bots", state: {kind: "ready"}, contacts: []}]}, model: {botQuery: ""}}},
+    {id: "english", label: "英文界面", input: {props: {...list, sections: SECTIONS_EN, locale: "en-US"}, model: {botQuery: ""}}},
+    {id: "pinned", label: "织女置顶了：时间前面一个淡色图钉；右键或“更多”出“取消置顶”", input: {props: {...list, sections: PINNED}, model: {botQuery: ""}}},
+    {id: "pinned-english", label: "英文，Vega 置顶了", input: {props: {...list, sections: PINNED_EN, locale: "en-US"}, model: {botQuery: ""}}},
 ];

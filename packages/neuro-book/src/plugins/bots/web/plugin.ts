@@ -60,8 +60,18 @@ export const BOTS_PAGE: WrittenSettingsPageDeclaration = {
  * 的失败同样带原因，聊天区据此按“不能用”处理。
  *
  * 置顶（view.md 输出 8）直接调远程、不经 `store`：不先改本地，`pinnedAt` 等 `botsChanged` 推来再变。
+ *
+ * 名单的加号（view.md 输出 10）：`presets` 列此刻的预设，`create` 用预设的显示名建 bot（取最近一次列出的名字；没列过时先列一次）。
+ * 建好后远程已推出新列表，联系人随 `store` 到，调用方等它出现再打开。
  */
-export function createOwnerProvider(store: BotsStore, t: BoundText<typeof zhCN>, bots: Pick<RemoteClient<typeof botsContract>, "setPinned">): SessionOwnerProvider {
+export function createOwnerProvider(store: BotsStore, t: BoundText<typeof zhCN>, bots: Pick<RemoteClient<typeof botsContract>, "setPinned" | "presets" | "create">): SessionOwnerProvider {
+    let listed = new Map<string, string>();
+    const listPresets = async (): Promise<{ok: true; items: {id: string; name: string}[]} | {ok: false; code: string}> => {
+        const result = await bots.presets({});
+        if (!result.ok) return {ok: false, code: result.code};
+        listed = new Map(result.value.map((preset) => [preset.id, preset.name]));
+        return {ok: true, items: result.value.map(({id, name}) => ({id, name}))};
+    };
     return {
         contacts: computed(() => store.items.value.map((item) => ({
             id: item.id,
@@ -90,6 +100,17 @@ export function createOwnerProvider(store: BotsStore, t: BoundText<typeof zhCN>,
         setPinned: async (id, pinned) => {
             const result = await bots.setPinned({botId: id, pinned});
             return result.ok ? {ok: true} : {ok: false, code: result.code};
+        },
+        presets: listPresets,
+        create: async (presetId) => {
+            if (!listed.has(presetId)) {
+                const again = await listPresets();
+                if (!again.ok) return again;
+            }
+            const name = listed.get(presetId);
+            if (name === undefined) return {ok: false, code: "unknown-preset"};
+            const created = await bots.create({preset: presetId, name});
+            return created.ok ? {ok: true, id: created.value.botId} : {ok: false, code: created.code};
         },
     };
 }

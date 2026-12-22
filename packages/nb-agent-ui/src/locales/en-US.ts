@@ -515,6 +515,11 @@ export default {
         pinned: "Pinned",
         contactPinned: "{{name}}, pinned",
         more: "More",
+        searchClose: "Close search",
+        addBot: "Add a bot",
+        addBotLoading: "Loading bots…",
+        addBotEmpty: "No presets available",
+        addBotCreating: "Adding {{name}}",
     },
     panel: {
         tree: {

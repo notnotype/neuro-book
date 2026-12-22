@@ -506,6 +506,11 @@ export default {
         pinned: "已置顶",
         contactPinned: "{{name}}，已置顶",
         more: "更多",
+        searchClose: "不找了",
+        addBot: "添一位 Bot",
+        addBotLoading: "正在读可用的 Bot…",
+        addBotEmpty: "没有可用的预设",
+        addBotCreating: "正在添 {{name}}",
     },
     panel: {
         tree: {
