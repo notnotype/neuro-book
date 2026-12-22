@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed} from "vue";
+import {computed, useAttrs} from "vue";
 import {useUiText} from "../../text-port";
 import {useFieldContext} from "./field-context";
 import type {ControlSize} from "../shared-types";
@@ -48,7 +48,17 @@ const emit = defineEmits<{
     (e: "update:modelValue", value: string): void;
 }>();
 
+defineOptions({inheritAttrs: false});
+
 const field = useFieldContext();
+const attrs = useAttrs();
+/** 读屏属性（`aria-*`、`role`）落在中间的输入上，写在外层读屏读不到；其余（class、data-*、监听）落在槽上。 */
+const splitAttrs = computed(() => {
+    const aria: Record<string, unknown> = {};
+    const root: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(attrs)) (key.startsWith("aria-") || key === "role" ? aria : root)[key] = value;
+    return {aria, root};
+});
 const text = useUiText();
 const incrementText = computed(() => props.incrementLabel ?? text("numberInput.increase"));
 const decrementText = computed(() => props.decrementLabel ?? text("numberInput.decrease"));
@@ -140,6 +150,7 @@ function decimalPlaces(value: string): number {
 
 <template>
     <div
+        v-bind="splitAttrs.root"
         class="nb-ui-trough nb-ui-focus-ring-offset-within flex w-full min-w-0 items-center gap-[2px] p-[2px] text-[var(--text-main)] transition-[outline-color,border-color,opacity] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"
         :class="[controlSizeClass, isInvalid ? '!border-[color:var(--status-danger)]' : '', props.disabled ? 'cursor-default opacity-50' : props.readonly ? 'cursor-default' : '']"
         :title="props.title"
@@ -157,6 +168,7 @@ function decimalPlaces(value: string): number {
             <span class="i-lucide-minus h-3.5 w-3.5" aria-hidden="true"></span>
         </button>
         <input
+            v-bind="splitAttrs.aria"
             :value="props.modelValue"
             :id="props.id || field?.inputId.value || undefined"
             :name="props.name || undefined"

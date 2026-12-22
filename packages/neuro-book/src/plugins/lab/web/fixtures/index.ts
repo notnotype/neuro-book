@@ -29,6 +29,7 @@ import type FixtureExample from "../components/FixtureExample.vue";
 import type HighlightBox from "../components/HighlightBox.vue";
 import type MarkdownView from "../components/MarkdownView.vue";
 import type SurfaceTierDemo from "../components/SurfaceTierDemo.vue";
+import type UiKitShowcase from "../components/UiKitShowcase.vue";
 import type ViewportCanvas from "../components/ViewportCanvas.vue";
 import {collectLabFixtures, defineLabFixture, type LabFixture} from "./define";
 import {draftFixtures} from "../drafts";
@@ -234,6 +235,11 @@ export const labFixtures: LabFixture[] = [
         component: "SurfaceTierDemo", noInput: "该组件没有可编辑输入",
         scenes: [{id: "default", label: "5 档对照"}],
         load: async () => (await import("./SurfaceTierDemoFixture.vue")).default,
+    }),
+    defineLabFixture<typeof UiKitShowcase>({
+        component: "UiKitShowcase", noInput: "展示台的演示数据写在组件里",
+        scenes: [{id: "default", label: "全站组件"}],
+        load: async () => (await import("./UiKitShowcaseFixture.vue")).default,
     }),
     defineSubjectFixture<typeof TitleActions>({
         component: "TitleActions",

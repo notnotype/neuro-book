@@ -92,7 +92,9 @@ export function deriveDisplayMode(name: string, kind?: LabComponentKind): LabDis
         name === "CodeEditorView" ||
         name === "WorkbenchStatusBar" ||
         name === "DesktopTitleBar" ||
-        name === "DesktopTitleBarChrome"
+        name === "DesktopTitleBarChrome" ||
+        // 全站组件展示台是一整页可滚动的样张，撑满画布才有地方滚。
+        name === "UiKitShowcase"
     ) {
         return "fill";
     }

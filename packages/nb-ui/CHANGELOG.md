@@ -42,6 +42,7 @@
 
 ### 修复
 
+- `NumberInput` 上写的 `aria-label` 等读屏属性改为落到中间的数字框，原先落在外层容器上、读屏读不到。
 - `QuickPick`、`SuggestionMenu` 与 `Button` 的 `kbd` 不再经废弃的 `Kbd` 组件画键帽，改成原生 `<kbd class="nb-ui-kbd">`；`Kbd` 的键帽圆角不再跟着控件圆角变成胶囊。
 - `CollapsibleCard` 的长标题在一行里截断，不再把卡片撑宽。
 - `Popover` 里套 `DropdownMenu`：菜单还在离场时按 Esc，关掉的是气泡，不再被正在退场的菜单吃掉。

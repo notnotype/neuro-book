@@ -72,7 +72,7 @@ type NumberInputSlots = {
 };
 ```
 
-`modelValue` 是受控值：输入事件和步进事件只发出新字符串，不在组件内部保存模型副本。组件没有 expose API。根节点是单个控制容器，未声明 attrs、`class` 和 `style` 按 Vue 默认行为落到该容器；它们不会自动转发到原生 input。
+`modelValue` 是受控值：输入事件和步进事件只发出新字符串，不在组件内部保存模型副本。组件没有 expose API。根节点是槽。未声明的 `aria-*` 与 `role` 落到中间的原生 input（独立使用时写 `aria-label` 给数字框起名），其余 attrs、`class`、`style` 与监听落到槽上。
 
 组件通过 `useFieldContext()` 可选读取 input id、required、`aria-describedby` 和 invalid，并将这些语义属性应用到原生 input 或控制器样式。没有 Field 时仍可独立使用。
 

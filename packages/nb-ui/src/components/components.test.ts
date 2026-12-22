@@ -84,6 +84,12 @@ describe("nb-ui components", () => {
         expect(number.classes()).toEqual(expect.arrayContaining(["nb-ui-trough", "nb-ui-control-h-md"]));
         expect(number.findAll("button").map((button) => button.attributes("aria-label"))).toEqual(["减少", "增加"]);
         expect(number.get("input").classes()).toContain("nb-ui-trough-paper");
+
+        // 独立使用时的名字要落在数字框上才读得到；其余属性留在槽上。
+        const named = mount(NumberInput, {props: {modelValue: "3"}, attrs: {"aria-label": "字号", "data-probe": "size"}});
+        expect(named.get("input").attributes("aria-label")).toBe("字号");
+        expect(named.attributes("aria-label")).toBeUndefined();
+        expect(named.attributes("data-probe")).toBe("size");
     });
 
     it("renders the required mark; an error keeps the layout: the description stays and the reason is only for assistive tech", () => {
