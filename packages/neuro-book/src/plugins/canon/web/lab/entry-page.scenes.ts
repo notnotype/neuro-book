@@ -4,6 +4,7 @@ import type EntryPageNav from "nbook/plugins/canon/web/components/entry-page/Ent
 import type ComponentChecklist from "nbook/plugins/canon/web/components/entry-page/ComponentChecklist.vue";
 import type EntryPropertiesDialog from "nbook/plugins/canon/web/components/entry-page/EntryPropertiesDialog.vue";
 import type ViewPointPicker from "nbook/plugins/canon/web/components/entry-page/ViewPointPicker.vue";
+import type TimelineBand from "nbook/plugins/canon/web/components/entry-page/TimelineBand.vue";
 import type PageNotices from "nbook/plugins/canon/web/components/entry-page/PageNotices.vue";
 import type WorldStatus from "nbook/plugins/canon/web/components/entry-page/WorldStatus.vue";
 
@@ -164,6 +165,29 @@ export const fixtures: LabFixture[] = [
             ];
         })(),
         load: async () => (await import("./ViewPointPickerFixture.vue")).default,
+    }),
+    defineLabFixture<typeof TimelineBand>({
+        component: "TimelineBand",
+        scenes: (() => {
+            type Node = {value: string; chapter: string | null; label: string; note: string; count: number; planned: boolean; volume: number};
+            const at = (index: number, count: number, note = "", volume = -1, planned = false): Node => ({value: `c${String(index)}:end`, chapter: `c${String(index)}`, label: `第 ${String(index)} 章`, note, count, planned, volume});
+            const initial: Node = {value: "initial", chapter: null, label: "最初", note: "", count: 0, planned: false, volume: -1};
+            const notes: Record<number, string> = {8: "钟楼停摆", 28: "拆穿假印泥", 42: "重开主钟"};
+            const marks = [1, 3, 5, 8, 10, 12, 15, 19, 22, 25, 28, 31, 34, 36, 38, 40, 42];
+            const volumeOf = (index: number): number => (index <= 15 ? 0 : index <= 31 ? 1 : 2);
+            const long = [initial, ...marks.map((index) => at(index, index === 28 ? 10 : index === 8 ? 6 : index === 42 ? 4 : 1, notes[index] ?? "", volumeOf(index)))];
+            const planned = [...long, ...[48, 55, 60, 74].map((index) => at(index, 1, index === 48 ? "夜探渡口茶棚" : "", 2, true))];
+            const volumes = [{title: "卷一", first: "c1:end"}, {title: "卷二", first: "c19:end"}, {title: "卷三", first: "c34:end"}];
+            const english = [{...initial, label: "Initial"}, ...[3, 12, 27].map((index) => ({...at(index, 2, "The clock tower stopped ringing at midnight"), label: `Chapter ${String(index)}`}))];
+            return [
+                {id: "sample", label: "长篇：18 个变动节点、三卷，选着第 42 章", input: {props: {nodes: long, volumes}, model: {modelValue: "c42:end"}}},
+                {id: "planned", label: "算上计划：后面多出 4 个计划里的章", input: {props: {nodes: planned, volumes}, model: {modelValue: "c48:end"}}},
+                {id: "few", label: "短篇：放得下，两头的按钮不可用", input: {props: {nodes: long.slice(0, 4)}, model: {modelValue: "c5:end"}}},
+                {id: "locked", label: "有没提交的主文字：锁着", input: {props: {nodes: long, volumes, locked: "先提交或放弃正在写的主文字"}, model: {modelValue: "c42:end"}}},
+                {id: "long-english", label: "英文、长的一句", input: {props: {nodes: english}, model: {modelValue: "c12:end"}}},
+            ];
+        })(),
+        load: async () => (await import("./TimelineBandFixture.vue")).default,
     }),
     defineLabFixture<typeof PageNotices>({
         component: "PageNotices",
