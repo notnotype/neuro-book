@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t01-impl
-status: planned
-updated: 2026-11-16
+status: active
+updated: 2026-12-22
 ---
 
 # nb-history 接入的计划与实施
