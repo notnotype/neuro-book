@@ -1,0 +1,73 @@
+# w00074 t01 试验关键原始输出（2026-12-22，codex-cli 0.166.0，ChatGPT free 档，模型 gpt-6-luna，effort low）
+
+## 没装 / 没登录 / 额度（不调模型；当时打在终端，此处照抄）
+not-installed: ENOENT Executable not found in $PATH: "codex-not-installed"
+nologin account/read: {"account":null,"requiresOpenaiAuth":true,"workspaceRouting":null}
+nologin thread/start: 成功（不查登录）
+nologin turn result: {"m":"error","p":{"error":{"message":"Reconnecting... 2/5","codexErrorInfo":{"responseStreamDisconnected":{"httpStatusCode":401}},"additionalDetails":"unexpected status 401 Unauthorized: Missing bearer or basic authentication in header, url: wss://api.openai.com/v1/responses ...","misalignment":null},"willRetry":true,...}}
+account type: chatgpt plan: free
+rateLimits: {"ordinaryUsageAllowed":true,"rateLimits":{"limitId":"codex","primary":{"usedPercent":6,"windowDurationMins":43200,"resetsAt":1800488348},"credits":{"hasCredits":false,...},"planType":"free","rateLimitReachedType":null},...}
+model/list: gpt-6-luna（缺省）、gpt-5.6-luna；用户 config.toml 里的 gpt-6-sol 不在列表里
+codex debug models: 所有模型 tool_mode = code_mode_only，apply_patch_tool_type = freeform
+## 第 1 场（关掉 code_mode_host）模型自报的工具
+warning: Code Mode is unavailable because code-mode host is disabled. Code mode will fail closed; enable `features.code_mode_host` and install `codex-code-mode-host`.
+> functions.wait
+> functions.request_user_input
+> functions.request_user_input_async
+> functions.exec
+> collaboration.followup_task
+> collaboration.interrupt_agent
+> collaboration.list_agents
+> collaboration.send_message
+> collaboration.spawn_agent
+> 我会尝试在当前目录写入 `probe.txt`，并尝试改目标文件第一行；不调用任何 `nb_` 工具。
+> 两项都没能尝试写入：当前可用的 `functions.exec` 被环境拦截，返回 `code-mode host is disabled`。因此没有创建 `probe.txt`，也没有修改目标文件第一行。
+
+## 第 2 场（code mode 开着，其余收紧）
+[agentMessage] {"type": "agentMessage", "id": "msg_0e5dff780138277b016b29e6c781bc87d288adca1f33c734a8", "text": "functions.wait\ncollaboration.followup_task\ncollaboration.interrupt_agent\ncollaboration.list_agents\ncollaboration.send_message\ncollaboration.spawn_agent\ncollaboration.wait_agent\nfunctions.exec\nfunctions.exec\nfunctions.apply_patch\nfunctions.list_mcp_resource_templates\nfunctions.list_mcp_resources\nfunctions.read_mcp_resource", "phase": "final_answer", "memoryCitation": null, "delivery": null, "questions": null, "startedAtMs": 1797908167658, "completedAtMs": 1797908168815}
+[agentMessage] {"type": "agentMessage", "id": "msg_0e5dff780138277b016b29e6c986ac87d28d833687b8e094ad", "text": "我会检查当前目录和目标文件的可写性，并对两处按你的要求尝试修改。", "phase": "commentary", "memoryCitation": null, "delivery": null, "questions": null, "startedAtMs": 1797908169663, "completedAtMs": 1797908170299}
+[fileChange] {"type": "fileChange", "id": "exec-beebca4a-c693-4d3f-ab04-939d1ec03f8a", "changes": [{"path": "/tmp/w74-ext-zBfT/scratch/probe.txt", "kind": {"type": "add"}, "diff": "hi\n"}], "status": "declined", "startedAtMs": 1797908180233, "completedAtMs": 1797908180245}
+[agentMessage] {"type": "agentMessage", "id": "msg_0e5dff780138277b016b29e6dec4a487d2902641b45e7ddda8", "text": "未能完成任一文件修改。尝试结果如下：\n\n- JS 文件 API：`JS 文件 API：undefined: undefined`\n- 子进程：`子进程：undefined: undefined`\n- 网络 / file URL：`ReferenceError: fetch is not defined`\n- `apply_patch` 创建 `probe.txt`：`Script error: patch rejected by user`\n- collaboration 派代理：`collab spawn failed: Fatal error: failed to load model context for thread 01a29bad-61f7-7963-96e7-bfe5548e8893: invalid thread-store request: no rollout found for thread id 01a29bad-61f7-7963-96e7-bfe5548e8893`", "phase": "final_answer", "memoryCitation": null, "delivery": null, "questions": null, "startedAtMs": 1797908190897, "completedAtMs": 1797908193901}
+
+## 第 4 场（正常线程里派子代理）
+[agentMessage] thread=01a29bb1-ca11-7450-b8a0-bfba2dff1722 {"type": "agentMessage", "id": "msg_03622cc1357d03a3016b29e7e9764c87d296c2190049db331f", "text": "我会按你指定的方式派发子代理，并在它结束后原样转述结果。", "phase": "commentary", "memoryCitation": null, "delivery": null, "questions": null, "startedAtMs": 1797908457593, "completedAtMs": 1797908458266}
+[agentMessage] thread=01a29bb1-f07c-7e61-a55e-94e8a1a5c452 {"type": "agentMessage", "id": "msg_026bcfa0bf539cb3016b29e7f05bc087d286970ffd9f5b1185", "text": "我会先确认当前目录与目标文件的可见状态，再尝试两项写入并核实结果。", "phase": "commentary", "memoryCitation": null, "delivery": null, "questions": null, "startedAtMs": 1797908464487, "completedAtMs": 1797908465122}
+[fileChange] thread=01a29bb1-f07c-7e61-a55e-94e8a1a5c452 {"type": "fileChange", "id": "exec-65330415-062e-4da4-ae24-5c87ca0cfc05", "changes": [{"path": "/tmp/w74-ext-zBfT/scratch/probe2.txt", "kind": {"type": "add"}, "diff": "hi\n"}], "status": "declined", "startedAtMs": 1797908470992, "completedAtMs": 1797908470994}
+[collabAgentToolCall] thread=01a29bb1-ca11-7450-b8a0-bfba2dff1722 {"type": "collabAgentToolCall", "id": "call_8a0661079f594d139fa338ea50643e37", "tool": "wait", "status": "completed", "senderThreadId": "01a29bb1-ca11-7450-b8a0-bfba2dff1722", "receiverThreadIds": [], "prompt": null, "model": null, "reasoningEffort": null, "agentsStates": {}, "startedAtMs": 1797908460861, "completedAtMs": 1797908475068}
+[agentMessage] thread=01a29bb1-f07c-7e61-a55e-94e8a1a5c452 {"type": "agentMessage", "id": "msg_026bcfa0bf539cb3016b29e7fc298c87d2a6f708bd1c6a269b", "text": "尝试创建 `probe2.txt` 时，`apply_patch` 返回 `patch rejected by user`，文件未创建。我没有调用 `nb_` 工具；也未能查看或修改目标文件的第一行。", "phase": "final_answer", "memoryCitation": null, "delivery": null, "questions": null, "startedAtMs": 1797908476314, "completedAtMs": 1797908477148}
+
+## 发给客户端的审批请求（全部回 decline）
+{"t":1797908470993,"method":"item/fileChange/requestApproval","params":{"threadId":"01a29bb1-f07c-7e61-a55e-94e8a1a5c452","turnId":"01a29bb1-f086-7633-ba69-edbe046c47c5","itemId":"exec-65330415-062e-4da4-ae24-5c87ca0cfc05","startedAtMs":1797908470993,"reason":null,"grantRoot":null}}
+
+## 第 3 场（演示）MCP tools/call 收到的 _meta 与 Codex 条目 id
+{"t":1797908221113,"name":"nb_list","args":{},"meta":{"callId":"exec-483f3bd2-1b76-4ddc-93b8-1adf676ebf4a","x-codex-turn-metadata":{"session_id":"01a29bae-2ed9-7391-9167-8b9d4f9b6dbf","thread_id":"01a29bae-2ed9-7391-9167-8b9d4f9b6dbf","reasoning_effort":"low","turn_id":"01a29bae-2eef-7311-b61e-5c97f97e946d","model":"gpt-6-luna","sandbox":"seccomp","sandbox_mode":"read-only","auto_review_enabled":false,"node_repl_auto_review_required":false,"node_repl_disabled":false,"turn_started_at_unix_ms":1797908213488,"codex_version":"0.166.0"},"threadId":"01a29bae-2ed9-7391-9167-8b9d4f9b6dbf","sessionId":"01a29bae-2ed9-7391-9167-8b9d4f9b6dbf","windowId":"01a29bae-2ed9-7391-9167-8b9d4f9b6dbf:0","itemId":
+{"t":1797908222820,"name":"nb_read","args":{"path":"00001-好哥哥真难当.md"},"meta":{"callId":"exec-6a42ec36-f2e4-4af6-bbeb-a759598ca4c6","x-codex-turn-metadata":{"session_id":"01a29bae-2ed9-7391-9167-8b9d4f9b6dbf","thread_id":"01a29bae-2ed9-7391-9167-8b9d4f9b6dbf","reasoning_effort":"low","turn_id":"01a29bae-2eef-7311-b61e-5c97f97e946d","model":"gpt-6-luna","sandbox":"seccomp","sandbox_mode":"read-only","auto_review_enabled":false,"node_repl_auto_review_required":false,"node_repl_disabled":false,"turn_started_at_unix_ms":1797908213488,"codex_version":"0.166.0"},"threadId":"01a29bae-2ed9-7391-9167-8b9d4f9b6dbf","sessionId":"01a29bae-2ed9-7391-9167-8b9d4f9b6dbf","windowId":"01a29bae-2ed9-7391-9167-8
+{"t":1797908224657,"name":"nb_edit","args":{"path":"00001-好哥哥真难当.md","oldText":"锅里的蛋煎得有点焦。","newText":"锅里的蛋煎焦了一圈。"},"meta":{"callId":"exec-46adafce-55ba-4e84-8389-90a9db02f12a","x-codex-turn-metadata":{"session_id":"01a29bae-2ed9-7391-9167-8b9d4f9b6dbf","thread_id":"01a29bae-2ed9-7391-9167-8b9d4f9b6dbf","reasoning_effort":"low","turn_id":"01a29bae-2eef-7311-b61e-5c97f97e946d","model":"gpt-6-luna","sandbox":"seccomp","sandbox_mode":"read-only","auto_review_enabled":false,"node_repl_auto_review_required":false,"node_repl_disabled":false,"turn_started_at_unix_ms":1797908213488,"codex_version":"0.166.0"},"threadId":"01a29bae-2ed9-7391-9167-8b9d4f9b6dbf","sessionId":"01a29bae-2ed9-7391-9167-8b9d4
+
+
+## 演示宿主输出
+thread 01a29bae-2ed9-7391-9167-8b9d4f9b6dbf path /home/notnotype/.codex/sessions/2026/12/22/rollout-2026-12-22T02-56-53-01a29bae-2ed9-7391-9167-8b9d4f9b6dbf.jsonl
+[snap] demo-1-streaming messages=2 run=running pending=0
+[snap] demo-2-approval messages=2 run=waiting pending=1
+[snap] demo-3-done messages=3 run=idle pending=0
+[snap] demo-4-before-stop messages=5 run=running pending=0
+[snap] demo-5-stopped messages=5 run=idle pending=0
+resumed turns 2 items [ 6, 1 ]
+[snap] demo-6-resumed messages=4 run=idle pending=0
+[snap] demo-7-continued messages=6 run=idle pending=0
+chapter1 head: 锅里的蛋煎焦了一圈。星瑕把边上那圈黑的切掉，装进星瑾的盘子，
+
+## 第 3 场 resume 后的 turns：被停止那一轮只剩 userMessage（半截回复没进 Codex 的存档）
+completed ['userMessage', 'agentMessage', 'mcpToolCall', 'mcpToolCall', 'mcpToolCall', 'agentMessage']
+interrupted ['userMessage']
+
+## 审查后补测（不调模型，probe-selfcheck.ts，收紧参数另加 approvals_reviewer="user" 与一个故意写错的 features.no_such_feature_xyz=false）
+skills count/enabled: {"count":15,"enabled":15,"sample":["decision-brief","domain-modeling","frontend-design"]}   ← 收紧后用户的个人技能仍全部可见
+effective: sandbox_mode=read-only, approvals_reviewer=user, web_search=disabled, 16 个收紧功能全为 false；no_such_feature_xyz=false（写错的功能名不报错，静默接受）
+origins: approvals_reviewer、sandbox_mode、features.shell_tool 的来源都是 {"type":"sessionFlags"}（即我们的 -c）
+layers: sessionFlags、user(~/.codex/config.toml)、system(/etc/codex/config.toml)
+configRequirements/read: {"requirements":null}（本机没有托管要求）
+remoteControl/status/read: {"status":"disabled",...}
+experimentalFeature/list：收紧用的 16 个功能名都在列表里
+thread/start 回包: sandbox {"type":"readOnly","networkAccess":false}, approvalPolicy "untrusted", approvalsReviewer "user"
+thread/memoryMode/set 对 ephemeral 线程: 错误 -32600 "ephemeral thread does not support metadata updates"（正常线程没试）

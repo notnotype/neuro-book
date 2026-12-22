@@ -1,0 +1,42 @@
+# 把试验宿主写下的 ctx 快照转成临时的 Lab 场景（只在本地画图用，不提交）。
+import json, sys, os
+EXP = os.environ["EXP"]; OUT = sys.argv[1]
+picks = [
+    ("codex-streaming", "Codex：开一场、发一句，流式回话（工具卡运行中）", "demo-1-streaming"),
+    ("codex-approval", "Codex：经 NeuroBook 的 MCP 改正文，等作者批准", "demo-2-approval"),
+    ("codex-done", "Codex：批准后写入，一轮完成", "demo-3-done"),
+    ("codex-stopped", "Codex：第二轮流到一半按停止", "demo-5-stopped"),
+    ("codex-resumed", "Codex：关掉 app-server 再 thread/resume 接着聊", "demo-7-continued"),
+    ("codex-lockdown", "Codex：收紧后试图绕开 NeuroBook 写文件，被拒", "lockdown2-escape"),
+]
+def fix_args(c):
+    # 试验里的 nb_edit 参数是平的；产品里 MCP 暴露的就是内置 edit，参数同形，这里按内置形状给渲染器。
+    a = c.get("args") or {}
+    if c["name"] == "edit" and "oldText" in a:
+        c["args"] = {"path": a["path"], "edits": [{"oldText": a["oldText"], "newText": a["newText"]}]}
+        c["toolId"] = "nbook.agent.edit"
+    elif c["name"] in ("read", "list"):
+        c["toolId"] = "nbook.agent." + c["name"]
+    return c
+scenes = []
+for sid, label, snap in picks:
+    d = json.load(open(f"{EXP}/snapshots/{snap}.json"))
+    for m in d["messages"]:
+        if m["kind"] == "assistant":
+            m["toolCalls"] = [fix_args(c) for c in m["toolCalls"]]
+    scenes.append({"id": sid, "label": label, "patch": d})
+ts = """// 临时文件：w00074 t01 试验的 Codex 快照（codex app-server 实录，经 codex-transcript 适配）。不提交。
+import type {AgentConversationView} from "@notnotype/nb-agent-ui/vue";
+import type {LabFixtureDefinition} from "../define";
+import {conversationContext} from "./data";
+import {createAgentContext} from "@notnotype/nb-agent-ui";
+type Scene = LabFixtureDefinition<typeof AgentConversationView>["scenes"][number];
+const raw: Array<{id: string; label: string; patch: any}> = %s;
+export const codexScenes: Scene[] = raw.map(({id, label, patch}) => {
+    const base = conversationContext();
+    const ctx = {...base, ...patch, interaction: createAgentContext({interaction: patch.interaction}).interaction, usage: createAgentContext().usage, composer: {...base.composer, modes: [], models: [{key: "gpt-6-luna", label: "GPT-6-Luna", provider: "Codex"}], modelKey: "gpt-6-luna"}};
+    return {id, label, input: {props: {ctx, statusBar: true, newSession: true, teleportTarget: false, locale: "zh-CN"}, model: {viewMode: "turns"}}} as Scene;
+});
+""" % json.dumps(scenes, ensure_ascii=False, indent=1)
+open(OUT, "w").write(ts)
+print("wrote", OUT, len(scenes))

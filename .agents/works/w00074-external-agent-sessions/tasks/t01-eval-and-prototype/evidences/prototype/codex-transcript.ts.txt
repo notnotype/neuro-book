@@ -1,0 +1,175 @@
+// Codex app-server 的线程条目 → nb-agent-ui 的 MessageView[]。这是试验里要留下的核心：外部会话的“适配器”，
+// 地位与 nb-agent-ui 的 kernel-transcript.ts 相同（内核日志 → 消息），视图本身不用改。
+//
+// 分条规则：Codex 一轮里是 userMessage、reasoning、agentMessage、mcpToolCall……按到达先后的条目流；nb-agent-ui 的助手消息
+// 是“一段文字 + 其后的工具调用”。所以 agentMessage 开一条新的助手消息，工具调用挂在当前助手消息上（没有就开一条空文字的），
+// reasoning 进当前（或下一条）助手消息的 thinking。
+import type {AssistantMessageView, MessageView, ToolCallView, UserMessageView} from "../../../home/notnotype/orca/workspaces/neuro-book/w72-ext-agent-eval/packages/nb-agent-ui/src/types";
+
+type Item = {type: string; id: string; [k: string]: any};
+
+export class CodexTranscript {
+    private messages: MessageView[] = [];
+    private current: AssistantMessageView | null = null;
+    private toolIndex = new Map<string, {msg: AssistantMessageView; idx: number}>();
+    private textIndex = new Map<string, AssistantMessageView>();
+    turnStatus: "idle" | "inProgress" = "idle";
+    turnId: string | null = null;
+    turnStartedAt: number | null = null;
+    lastError: string | null = null;
+
+    constructor(private readonly model: string) {}
+
+    snapshot(): MessageView[] {
+        return this.messages.map((m) => (m.kind === "assistant" ? {...m, toolCalls: m.toolCalls.map((c) => ({...c}))} : {...m}));
+    }
+
+    private replace(msg: AssistantMessageView, next: AssistantMessageView) {
+        const i = this.messages.indexOf(msg);
+        this.messages[i] = next;
+        if (this.current === msg) this.current = next;
+        for (const [k, v] of this.textIndex) if (v === msg) this.textIndex.set(k, next);
+        for (const [k, v] of this.toolIndex) if (v.msg === msg) this.toolIndex.set(k, {msg: next, idx: v.idx});
+        return next;
+    }
+
+    private openAssistant(id: string, t: number): AssistantMessageView {
+        const msg: AssistantMessageView = {kind: "assistant", id, timestamp: t, status: "streaming", text: "", thinking: "", model: this.model, toolCalls: [], contentOmitted: false};
+        this.messages.push(msg);
+        this.current = msg;
+        return msg;
+    }
+
+    turnStarted(turnId: string, t: number) {
+        this.turnStatus = "inProgress";
+        this.turnId = turnId;
+        this.turnStartedAt = t;
+        this.lastError = null;
+    }
+
+    turnCompleted(turn: {status: string; error?: {message: string; codexErrorInfo?: unknown} | null}) {
+        this.turnStatus = "idle";
+        const status = turn.status === "completed" ? "done" : turn.status === "interrupted" ? "stopped" : "error";
+        // 本轮所有还在 streaming 的助手消息收口；运行中的工具卡按轮的结局收口（停止的算 denied/unknown 交给宿主判，这里按 unknown）。
+        for (const m of this.messages) {
+            if (m.kind !== "assistant" || m.status !== "streaming") continue;
+            const next = {...m, status: status as AssistantMessageView["status"], toolCalls: m.toolCalls.map((c) => (c.status === "running" || c.status === "streaming" ? {...c, status: (status === "stopped" ? "unknown" : c.status) as ToolCallView["status"]} : c))};
+            if (status === "error" && turn.error) (next as AssistantMessageView).error = turn.error.message;
+            this.replace(m, next);
+        }
+        if (status === "error" && turn.error) this.lastError = turn.error.message;
+        this.current = null;
+    }
+
+    itemStarted(item: Item, t: number) {
+        this.apply(item, t, false);
+    }
+
+    itemCompleted(item: Item, t: number) {
+        this.apply(item, t, true);
+    }
+
+    agentDelta(itemId: string, delta: string, t: number) {
+        let msg = this.textIndex.get(itemId);
+        if (!msg) {
+            msg = this.openAssistant(itemId, t);
+            this.textIndex.set(itemId, msg);
+        }
+        this.replace(msg, {...msg, text: msg.text + delta});
+    }
+
+    reasoningDelta(delta: string, t: number) {
+        const msg = this.current ?? this.openAssistant(`reasoning-${t}`, t);
+        this.replace(msg, {...msg, thinking: msg.thinking + delta});
+    }
+
+    private apply(item: Item, t: number, done: boolean) {
+        switch (item.type) {
+            case "userMessage": {
+                if (this.messages.some((m) => m.id === item.id)) return;
+                const text = (item.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n");
+                const msg: UserMessageView = {kind: "user", id: item.id, timestamp: item.startedAtMs ?? t, intent: "normal", blocks: [{kind: "text", text}], contentOmitted: false};
+                this.messages.push(msg);
+                this.current = null;
+                return;
+            }
+            case "agentMessage": {
+                let msg = this.textIndex.get(item.id);
+                if (!msg) {
+                    // 已有一条只挂了工具、没有文字的助手消息时，新的文字另起一条（文字在工具之前是 nb-agent-ui 的画法）。
+                    msg = this.openAssistant(item.id, item.startedAtMs ?? t);
+                    this.textIndex.set(item.id, msg);
+                }
+                if (done) this.replace(msg, {...msg, text: item.text ?? msg.text});
+                return;
+            }
+            case "reasoning": {
+                if (!done) return;
+                const text = [...(item.summary ?? []), ...(item.content ?? [])].join("\n");
+                if (!text) return;
+                const msg = this.current ?? this.openAssistant(`reasoning-${item.id}`, t);
+                if (!msg.thinking) this.replace(msg, {...msg, thinking: text});
+                return;
+            }
+            case "mcpToolCall":
+            case "dynamicToolCall":
+            case "commandExecution":
+            case "fileChange":
+            case "webSearch": {
+                const view = toolView(item);
+                const known = this.toolIndex.get(item.id);
+                if (known) {
+                    const calls = known.msg.toolCalls.slice();
+                    calls[known.idx] = {...calls[known.idx], ...view, startedAt: calls[known.idx].startedAt};
+                    this.replace(known.msg, {...known.msg, toolCalls: calls});
+                    return;
+                }
+                const msg = this.current ?? this.openAssistant(`tools-${item.id}`, t);
+                const next = this.replace(msg, {...msg, toolCalls: [...msg.toolCalls, {...view, startedAt: item.startedAtMs ?? t}]});
+                this.toolIndex.set(item.id, {msg: next, idx: next.toolCalls.length - 1});
+                return;
+            }
+            default:
+                return;
+        }
+    }
+
+    /** 关掉再打开：thread/resume 交回的 turns 整段重放成消息。 */
+    loadTurns(turns: Array<{id: string; status: string; items: Item[]; error?: any}>) {
+        for (const turn of turns) {
+            for (const item of turn.items) this.apply(item, item.startedAtMs ?? 0, true);
+            this.turnCompleted({status: turn.status, error: turn.error});
+        }
+    }
+
+    toolCallIdFor(tool: string, args: unknown): string | null {
+        // MCP 请求里没有 Codex 的条目 id（见报告“会话绑定”），只能按工具名与参数对：取最近一次参数相同、还在运行的调用。
+        const want = JSON.stringify(args);
+        let found: string | null = null;
+        for (const [id, {msg, idx}] of this.toolIndex) {
+            const c = msg.toolCalls[idx];
+            if (c && c.status === "running" && c.name === tool && JSON.stringify(c.args) === want) found = id;
+        }
+        return found;
+    }
+}
+
+function toolView(item: Item): Omit<ToolCallView, "startedAt"> {
+    const statusOf = (s: string | undefined): ToolCallView["status"] => (s === "completed" ? "success" : s === "failed" || s === "declined" ? "error" : "running");
+    switch (item.type) {
+        case "mcpToolCall": {
+            const text = (item.result?.content ?? []).filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n");
+            const isError = item.result?.isError === true || item.status === "failed";
+            const name = String(item.tool).replace(/^nb_/, "");
+            return {id: item.id, name, toolId: `mcp.${item.server}.${item.tool}`, status: item.status === "inProgress" ? "running" : isError ? "error" : "success", args: item.arguments ?? {}, ...(text ? {result: {text, truncated: false}} : {}), ...(isError ? {error: item.error?.message ?? text} : {})};
+        }
+        case "dynamicToolCall":
+            return {id: item.id, name: item.tool, status: statusOf(item.status), args: item.arguments ?? {}};
+        case "commandExecution":
+            return {id: item.id, name: "shell", status: statusOf(item.status), args: {command: item.command, cwd: item.cwd}, ...(item.aggregatedOutput ? {result: {text: item.aggregatedOutput, truncated: false}} : {})};
+        case "fileChange":
+            return {id: item.id, name: "edit", status: statusOf(item.status), args: {path: item.changes?.[0]?.path ?? ""}};
+        default:
+            return {id: item.id, name: item.type, status: "success", args: {}};
+    }
+}

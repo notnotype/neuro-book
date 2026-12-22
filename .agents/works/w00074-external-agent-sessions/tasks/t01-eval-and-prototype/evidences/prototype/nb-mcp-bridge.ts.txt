@@ -1,0 +1,47 @@
+// 极简 MCP stdio 服务：模拟“NeuroBook 的 MCP”。只做转发：tools/call 交给宿主（HTTP），宿主持有作品、审批与写入。
+// 产品里这一层是 w00072 的 MCP 服务端；这里只为看清 Codex 侧怎么调、调用里带了什么、审批要等多久。
+import {appendFileSync} from "node:fs";
+
+const HOST = process.env.NB_HOST_URL!;
+const TOKEN = process.env.NB_SESSION_TOKEN!;
+const LOG = process.env.NB_BRIDGE_LOG!;
+
+const tools = [
+    {name: "nb_list", description: "列出作品里的章节文件。", inputSchema: {type: "object", properties: {}}, annotations: {readOnlyHint: true}},
+    {name: "nb_read", description: "读一个章节文件的全文。path 用 nb_list 给的文件名。", inputSchema: {type: "object", properties: {path: {type: "string"}}, required: ["path"]}, annotations: {readOnlyHint: true}},
+    {
+        name: "nb_edit",
+        description: "改一个章节文件：把 oldText（必须在文中唯一出现）换成 newText。改动要作者在 NeuroBook 里批准后才写入。",
+        inputSchema: {type: "object", properties: {path: {type: "string"}, oldText: {type: "string"}, newText: {type: "string"}}, required: ["path", "oldText", "newText"]},
+    },
+];
+
+function send(msg: unknown) {
+    process.stdout.write(JSON.stringify(msg) + "\n");
+}
+
+async function handle(msg: any) {
+    appendFileSync(LOG, JSON.stringify({t: Date.now(), msg}) + "\n");
+    if (msg.method === "initialize") {
+        return send({jsonrpc: "2.0", id: msg.id, result: {protocolVersion: msg.params?.protocolVersion ?? "2025-06-18", capabilities: {tools: {}}, serverInfo: {name: "neurobook", version: "0.0.0"}}});
+    }
+    if (msg.method === "tools/list") return send({jsonrpc: "2.0", id: msg.id, result: {tools}});
+    if (msg.method === "tools/call") {
+        const res = await fetch(`${HOST}/tool`, {method: "POST", headers: {"content-type": "application/json", authorization: `Bearer ${TOKEN}`}, body: JSON.stringify({name: msg.params.name, arguments: msg.params.arguments ?? {}, meta: msg.params._meta ?? null})});
+        const body = (await res.json()) as {text: string; isError: boolean};
+        return send({jsonrpc: "2.0", id: msg.id, result: {content: [{type: "text", text: body.text}], isError: body.isError}});
+    }
+    if (msg.id !== undefined) send({jsonrpc: "2.0", id: msg.id, result: {}});
+}
+
+let buf = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (chunk: string) => {
+    buf += chunk;
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (line) void handle(JSON.parse(line));
+    }
+});

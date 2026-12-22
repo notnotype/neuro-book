@@ -1,0 +1,31 @@
+// 不调模型的自检探测：收紧参数下，技能可见性、生效配置与来源、托管要求、远程控制、功能名。
+import {CodexRpc} from "./rpc";
+const EXP = process.env.EXP!;
+// 复用 host.ts 的收紧参数生成（只取函数，不跑阶段）：这里手抄同一份功能表，避免触发 host.ts 的入口。
+const FEATURES = ["shell_tool","unified_exec","view_image","apps","plugins","multi_agent","browser_use","browser_use_external","computer_use","in_app_browser","image_generation","hooks","goals","sleep_tool","tool_suggest","shell_snapshot"];
+const users = (JSON.parse(Bun.spawnSync(["codex","mcp","list","--json"]).stdout.toString()) as any[]).map((s) => s.name);
+const args: string[] = [];
+for (const f of FEATURES) args.push("-c", `features.${f}=false`);
+for (const n of users) args.push("-c", `mcp_servers.${n}.enabled=false`);
+args.push("-c", `web_search="disabled"`, "-c", `sandbox_mode="read-only"`, "-c", `approvals_reviewer="user"`, "-c", `features.no_such_feature_xyz=false`);
+const rpc = new CodexRpc("codex", args, EXP + "/logs/rpc-selfcheck.jsonl", process.env, EXP + "/scratch");
+await rpc.initialize();
+const show = (k: string, v: unknown) => console.log(k, JSON.stringify(v).slice(0, 900));
+const skills = await rpc.request("skills/list", {cwds: [EXP + "/scratch"]}).catch((e) => ({error: e}));
+const all = (skills.data ?? []).flatMap((d: any) => d.skills ?? []);
+show("skills count/enabled:", {count: all.length, enabled: all.filter((s: any) => s.enabled !== false).length, sample: all.slice(0, 3).map((s: any) => s.name)});
+const cfg = await rpc.request("config/read", {includeLayers: true, cwd: EXP + "/scratch"});
+const c = cfg.config ?? {};
+show("effective:", {sandbox_mode: c.sandbox_mode, approvals_reviewer: c.approvals_reviewer, approval_policy: c.approval_policy, web_search: c.web_search, features: Object.fromEntries(FEATURES.map((f) => [f, c.features?.[f]])), no_such: c.features?.no_such_feature_xyz, memories: c.memories ?? c.features?.memories});
+show("origins sample:", Object.fromEntries(Object.entries(cfg.origins ?? {}).filter(([k]) => /sandbox_mode|approvals_reviewer|features\.shell_tool/.test(k))));
+show("layers:", (cfg.layers ?? []).map((l: any) => l.name ?? l.source ?? Object.keys(l)));
+show("requirements:", await rpc.request("configRequirements/read", {}).catch((e) => ({error: e})));
+show("remoteControl:", await rpc.request("remoteControl/status/read", undefined).catch((e) => ({error: e})));
+const feats = await rpc.request("experimentalFeature/list", {limit: 500}).catch((e) => ({error: e}));
+const names = new Set((feats.data ?? []).map((f: any) => f.name));
+show("feature names missing from list:", FEATURES.filter((f) => !names.has(f)));
+const th = await rpc.request("thread/start", {cwd: EXP + "/scratch", sandbox: "read-only", approvalPolicy: "untrusted", approvalsReviewer: "user", ephemeral: true, model: "gpt-6-luna"});
+show("thread/start echo:", {sandbox: th.sandbox, approvalPolicy: th.approvalPolicy, approvalsReviewer: th.approvalsReviewer});
+const mm = await rpc.request("thread/memoryMode/set", {threadId: th.thread.id, mode: "disabled"}).catch((e) => ({error: e}));
+show("memoryMode/set:", mm);
+rpc.kill(); await rpc.exited;

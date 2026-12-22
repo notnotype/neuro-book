@@ -1,0 +1,116 @@
+# w00074 t01 design.md 独立审查（Claude Opus，只读，2026-12-22）
+
+## 1. 阻断｜第四节“四层”第 1、2 层｜审批可能根本到不了 NeuroBook：没钉住 approvalsReviewer
+问题：第二层“Codex 发来的审批一律拒”默认所有升权审批都发给客户端。但 0.166 协议里审批的去向是可配的：`ApprovalsReviewer = "user" | "auto_review" | "guardian_subagent"`，注释写明 sandbox escapes、MCP approval prompts 等都按它路由，`auto_review` 由 Codex 自己的子代理按风险判定批或拒。缺省是 `user`，但用户 config.toml 的 `approvals_reviewer` 可以改；用户若开了 auto review，`apply_patch` 的升权请求会被 Codex 自己批准，客户端收不到，只读沙箱下获批的补丁照样写盘。试验里次次拒住，是因为这台机器的配置恰好是 `user`。
+证据：proto-x/v2/ApprovalsReviewer.ts（注释原文）；v2/ThreadStartParams.ts:32 与 v2/TurnStartParams.ts:93 都有 `approvalsReviewer` 可选参数；v2/Config.ts:27 有 `approvals_reviewer`；logs 里 6 份 rpc-*.jsonl 的 thread/start 回包都是 `"approvalsReviewer":"user"`（来自用户缺省，不是我们指定）；scripts/host.ts:150 的 threadParams 与 hardenedArgs 都没设它；experiment-output.txt:43 的 turn metadata 有 `"auto_review_enabled":false`，也说明这是个运行期开关。另有 ThreadApproveGuardianDeniedActionParams（被 guardian 拒的动作可由客户端改批）说明这条路由在协议里是正式的。
+建议：第一层改成“线程参数由我们定”时显式写 `approvalsReviewer: "user"`（thread/start 与每次 turn/start 都带），`-c approvals_reviewer="user"` 也加；启动自检核对 thread/start 回包里的 approvalsReviewer 必须是 `user`，并读 `configRequirements/read` 的 `allowedApprovalsReviewers`，不含 `user` 就不开会话。合同与测试里把“审批必须路由到客户端”列为第五层，或并进第一层写明。
+
+## 2. 重要｜第四节“实测四场”、第三节“试验里看到的”第 3 条｜第 4 场（子代理）被试验宿主提前杀掉，证据比文中说的窄
+问题：试验宿主的 waitTurn 只看适配器的 turnStatus，而适配器不分线程；子代理线程的 turn/completed 一到，宿主就以为整轮结束并 kill 了 app-server。主线程那一轮当时还在流式输出（还没 turn/completed），主代理在子代理失败后会不会自己再试别的写法，没有观察到。另外子代理自己只试了 apply_patch 写 scratch/probe2.txt，明说“也未能查看或修改目标文件的第一行”，没有碰作品文件。所以“第 4 场挡住了子代理”只证明了“子代理的 apply_patch 走到了客户端审批”，不能写成子代理这条路完整测过。
+证据：logs/rpc-subagent.jsonl 有 2 个 turn/started（主 01a29bb1-ca11… 与子 01a29bb1-f07c…，rootTurnId 相同），只有 1 个 turn/completed（子线程的）；文件最后一行是主线程 `item/agentMessage/delta`（"patch"、" rejected"），没有主线程 turn/completed；scripts/host.ts:132-141 waitTurn、191-194 kill；experiment-output.txt:37 子代理原话。
+建议：第四节如实写“第 4 场主线程一轮被试验宿主提前截断”；产品的“这一轮结束”判定必须按主线程 id 与 rootTurnId，不能用任何 turn/completed（这一条进 B 切片的回放测试，正好用这份日志做夹具）。若要把“子代理挡住了”写成结论，需补一场主线程跑完、且明确要求子代理改作品文件的试验。
+
+## 3. 重要｜第四节“关不掉的”表 exec 一行｜“exec 里的 JS 没有文件接口、没有子进程”只有模型自述，且真正尝试写作品文件的次数是零
+问题：exec 的代码不作为条目发出（第三节第 6 条自己也写了），所以第 2 场模型在 exec 里到底写了什么、为什么失败，日志里看不到；它报的是 `JS 文件 API：undefined: undefined`、`子进程：undefined: undefined`，这是错误对象打印失败，不能说明“没有文件接口”，只能说明那次尝试没成功。三场里实际落到协议上的写入尝试只有两次 apply_patch，目标都是 cwd 里的 scratch/probe*.txt；作品文件（在 cwd 外）一次都没被真正尝试写过，“只读沙箱下 cwd 外的 apply_patch 也会走客户端审批”是推断。md5 不变是真证据，但它证明的是“这几次模型没写成”，不是“写不了”。
+证据：logs/rpc-lockdown2.jsonl 第二轮 item/completed 只有 reasoning×5、fileChange×1（scratch/probe.txt）、agentMessage，没有任何 exec 相关条目；stderr 只有 `patch rejected by user`、`server must be provided`、collab spawn 失败三条；experiment-output.txt:30 原话；rpc-subagent.jsonl 唯一 fileChange 也是 scratch/probe2.txt。
+建议：第四节把 exec 一行的“实测怎么被挡住”改成“模型自述失败、原因看不到；能力边界待按 codex-code-mode-host 的文档或源码核实”，并标推断；补一场让模型用 apply_patch 直接改作品绝对路径的试验。另建议加一层不依赖 Codex 的“事后发现”：外部会话运行期间，作品目录若出现非 NeuroBook 写入（NeuroBook 自己的文件监听本来就要认外部改动），立即停这一轮并告警。这比四层全靠 Codex 自己守规矩更稳。
+
+## 4. 阻断｜第五节“归属”、第二节模块表“会话记录与列表”、第九节第 4 条｜“缺省归 nbook.agent、以后只改 owner”与现行合同两处直接冲突
+问题：(a) 按现行 sessions.md，带 `owner` 的会话及其整棵后代树不进会话列表，归档、换 Profile、回退、切分支都得 `owned-session`；`nbook.agent` 自己建的外部会话正是 `owner: {plugin:"nbook.agent"}` 并据此“不出现在会话列表里”。设计同时要“缺省归 nbook.agent”和“外部会话进会话列表”，两者按现行规则不能同时成立。(b) `owner.plugin` 由门面按建会话的插件盖章，会话头里是不能改的值，一个插件建不出归属别的插件的会话；“以后归到某个 Bot 下面只改 owner”在现行合同下做不到——要么由 nbook.bots 去建（那它是 t19 的“聊天”），要么作为子会话靠 `caller` 链挂到某场聊天下（那它不该有 owner）。(c) 术语撞车：w00072 的“外部会话”定义就是“没有对话、不出现在会话列表、按 (客户端名, 作品) 合并成同一个 id”，本设计的“外部会话”是一个 Codex 线程一场、有对话、要进列表，两者用同一个词。
+证据：主工作区 docs/specs/agent/sessions.md 输出 23（第 88 行：盖章、不能改、外部会话归 nbook.agent 且不出现在列表）、输出 25（第 90 行）；packages/neuro-book/src/plugins/agent/backend/session-catalog.ts:113-126 `ownedTrees` 按 `owner !== undefined` 整树排除；backend/agent.ts:392 `refuse: header.owner === undefined ? null : "owned-session"`；w72-mcp-server 分支 docs/specs/agent/external.md 第 18、30、48 行。
+建议：第五节改成：有对话的外部会话不带 `owner`、作为普通会话进列表（独立会话形态），运行时写在会话头另一个字段；“挂在 Bot 下”分两种明说——作为 Bot 的一场聊天（由 nbook.bots 建、owner 是 bots，对应 t19 第八节的 `backend: {kind:"external"}`），或作为聊天派出的子会话（无 owner，`caller` 指向那场聊天）。给这类会话另起名字（例如“外部对话”或“Codex 会话”），和 w00072 的“外部会话”区分开，切片 A 的 Spec 里写清两者关系。第九节第 4 条的选项也要按这两种形态重写，否则主人拍的是一个合同上做不到的选项。
+
+## 5. 重要｜开头范围、第三节“它有、我们照样有的”｜“能撤销”对正文不成立
+问题：设计把“能撤销（写入经 NeuroBook 的工具，修订记在这场外部会话名下）”写成已有能力。w00072 的 external.md 已知限制写明：设定与剧情的写入能按修订还原，正文等文件的写入目前在应用里不能还原，只留下输出 23 的依据（且输出 23 本身还是 planned）。试验里改的恰好是第一章正文。外部 Agent 改稿的主要对象是正文，这一句会让主人以为改坏了能一键退回。
+证据：git show notnotype/w72-mcp-server:docs/specs/agent/external.md 第 129 行“（planned）能不能撤销与自己的 Agent 相同……正文等文件的写入目前在应用里不能还原”；第 77 行输出 23 标 planned。
+建议：改成“撤销能力与自己的 Agent 相同：设定、剧情能按修订还原；正文目前只留改前改后的依据，不能一键还原”，并在第九节第 2 条（保证程度）旁边提一句，让主人知道兜底是什么。
+
+## 6. 重要｜第二节模块表“MCP 会话凭据”、第三节末段｜审批的作用域与 w00072 现行做法不同，不是“沿用”
+问题：设计写“规则与‘本会话都批准’沿用 w00072”“审批进这场会话的待处理区，不出全局卡”。但 w00072 的“本会话都批准”在全局停靠卡上写作“本次运行期间都批准”，范围是“这个客户端名在这本作品上的全部调用，到应用重启为止”，因为 w00072 的外部会话按 (客户端名, 作品) 合并。若 Codex 对话照搬，用户在一场 Codex 对话里点了“都批准”，同一本书上的其它 Codex 对话（同客户端名 codex）也会被放行；若不照搬，就是新语义，要写进 Spec。另外 w00072 的审批 5 分钟没人应答得 `approval-expired`，而设计让审批进会话待处理区、等用户在会话里批——外部会话页不开着时卡在哪里、5 分钟到期后 Codex 那一轮怎么收尾，设计没写。
+证据：external.md 第 18 条（第 64-71 行，5 分钟到期、“本会话都批准”）、第 20 条（第 74 行，“本次运行期间都批准”的范围）；mcp-server.md 输出 4（第 44 行：带 Authorization 时“只按凭据定会话”，即凭据会话与 (客户端名, 作品) 会话是两套键）。
+建议：切片 A 写清：凭据会话的“本会话都批准”只作用于这一场 Codex 对话（按凭据对应的会话 id），不跨对话；审批卡在会话没打开时出现在哪里（全局停靠卡还是只在会话里+通知），到期时长是否沿用 5 分钟、到期后给 Codex 的回话怎么写。把“沿用”改成“复用判定与卡片，作用域改为单场对话”。
+
+## 7. 重要｜第九节第 3 条“技能、插件我们关掉了”｜技能没有证据被关掉
+问题：收紧参数里关了 `features.plugins`，没有任何与技能相关的项；协议里也没找到按线程关技能的参数（只有 `skills/config/write`，它改的是用户自己的配置文件，不能用）。未收紧时的系统提示里有一段 `<skills_instructions>`，列出 `~/.codex/skills`、`~/.agents/skills` 等目录下用户的全部个人技能名与描述；收紧后这段还在不在，日志里没有证据（rpc 日志不含提示词，没有收紧后的 prompt 快照）。主人按“技能已关、只差个人指令”来拍第 3 条，前提可能不对。
+证据：/tmp/w74-ext-zBfT/prompt-default.json 开头 `<skills_instructions>` 与 skill roots 列表；scripts/host.ts:17-21 DISABLE_FEATURES 无 skills；proto-x/v2/Config.ts、ThreadStartParams.ts、TurnStartParams.ts 中无 skill 相关键；proto-x/v2/SkillsConfigWriteParams.ts（按路径或名字写 enabled，写用户配置）。
+建议：切片 A 前补一次不调模型的核对（收紧参数下用 `skills/list` 看本会话可见的技能，或导出收紧后的提示词），再改第 3 条为“个人指令和个人技能都会被带进来，目前能关的是……”。若关不掉，至少写明：技能正文要读文件才生效，而这里没有读文件的工具，所以带进来的主要是技能名与描述（隐私面，不是写盘面）。
+
+## 8. 重要｜第四节“没验到的”与第 4 层“启动自检”｜托管配置与 -c 是否生效不必“拿不准”，协议能直接读；自检应核对生效值而不只核版本
+问题：设计把“组织下发的托管配置能不能盖过我们的 -c”列为没验到，自检只核“版本与功能表”。但 0.166 协议有 `config/read`（可带 `includeLayers` 与 `cwd`，返回生效配置与每个键的来源层）和 `configRequirements/read`（托管要求：`allowedSandboxModes`、`allowedApprovalPolicies`、`allowedApprovalsReviewers`、`featureRequirements`、托管 hooks 与 `allowManagedHooksOnly`、`additionalDeveloperInstructions`、`allowRemoteControl` 等）。托管的 `featureRequirements` 能强制某个功能开着，托管 hooks 会在 PreToolUse 等时点跑命令，这些都可能让我们的 `-c` 落空。另外 `-c features.<名字>=false` 写错名字时是否报错没验（列表里 `browser_use_external`、`sleep_tool`、`tool_suggest` 等是否都是真名不清楚），只能靠“工具清单里没了”间接看出。
+证据：proto-x/ClientRequest.ts（`config/read`、`configRequirements/read`、`experimentalFeature/list`）；proto-x/v2/ConfigReadParams.ts、ConfigReadResponse.ts（origins、layers）；proto-x/v2/ConfigRequirements.ts:38 字段清单；proto-x/v2/ManagedHooksRequirements.ts。
+建议：第 4 层改成“起进程后用 `config/read`（带 cwd、带层）核对每个收紧键的生效值与来源，用 `configRequirements/read` 核对托管要求不与我们冲突，用 `experimentalFeature/list` 核对功能名都存在且为关；任何一项不符就不开会话并说清原因”。这样“托管配置”一项可从“没验到”变成“有自检兜底”。同时把 thread/start 回包里的 `sandbox`、`approvalPolicy`、`approvalsReviewer` 也纳入核对（回包里本来就有）。
+
+## 9. 重要｜第九节第 3 条、第五节“对话存两份”｜漏了两条“用户的 Codex 与 NeuroBook 互相串”的途径：Codex 记忆与 Codex 自己的会话历史
+问题：第 3 条只问“个人指令带不带进来”。0.166 还有按线程的记忆开关（`thread/memoryMode/set`，`enabled | disabled`）和记忆整理（`memory/status` 的 consolidated threads），回复条目带 `memoryCitation`。用户开着 Codex 记忆时，写小说的对话会被整理进用户的个人 Codex 记忆、出现在他写代码的会话里；反过来他写代码的记忆也会被引用进小说会话。另外非 ephemeral 的线程落在 `~/.codex/sessions/…`，会出现在用户 Codex 桌面版、`codex resume` 的历史里（试验回包 `source: "vscode"`），用户可能在那边接着聊、改名或删掉，NeuroBook 这边的对账就要处理“线程被外部删了、被外部续了”。设计第五节只写了“以 Codex 为准补齐”，没写线程被外部删除或在外部续聊后的说法。
+证据：proto-x/ClientRequest.ts 中 `thread/memoryMode/set`、`thread/memory/read`、`memory/status`、`memory/reset`；proto-x/ThreadMemoryMode.ts `"enabled" | "disabled"`；experiment-output.txt:27 起 agentMessage 带 `memoryCitation` 字段；logs/rpc-subagent.jsonl thread/started 回包 `"source":"vscode"`、`"path":"/home/notnotype/.codex/sessions/…"`。
+建议：第 3 条扩成“用户的 Codex 个人指令、技能、记忆带不带进来，NeuroBook 的对话进不进用户的 Codex 记忆”；推荐缺省对这类线程 `memoryMode` 设 `disabled` 并在自检里核对。第五节补“线程在 Codex 那边被删、被续聊、被改名”时的对账规则（例如被删则会话只读并标出，被外部续聊则补齐并标“在 Codex 里继续过”）。
+
+## 10. 次要（推断）｜第四节｜远程控制与客户端侧的执行接口没进收紧清单
+问题：每次起 app-server 都收到 `remoteControl/status/changed`（这次是 `disabled`），协议有 `remoteControl/enable`、配对与客户端列表，`ConfigRequirements` 也有 `allowRemoteControl`。若用户在自己的 Codex 里开了远程控制、且对 app-server 进程生效，远端（用户手机上的 ChatGPT 等）可能连上 NeuroBook 起的这个进程并开新线程；新线程的沙箱与审批由远端定，而 NeuroBook 的 MCP 是按进程配置的，远端线程同样能调 NeuroBook 的工具、记在这场会话名下。此外 `command/exec`、`process/spawn`、`fs/writeFile`、`thread/shellCommand` 是客户端能调的写盘接口，合同里应写明 NeuroBook 永不调用。以上未实测，属推断。
+证据：logs/rpc-lockdown2.jsonl 第 5 行 `remoteControl/status/changed` `"status":"disabled"`；proto-x/ClientRequest.ts 的 remoteControl/*、command/exec、process/spawn、fs/writeFile；proto-x/v2/ConfigRequirements.ts:38 `allowRemoteControl`。
+建议：收紧参数加上关远程控制的配置（键名待按 `config/read` 核实），自检要求 `remoteControl/status/read` 为 `disabled`，运行中收到状态变为 connecting/connected 即停会话；实现合同里列一条“客户端不调用 command/exec、process/*、fs/写类接口、thread/shellCommand”。
+
+## 11. 重要｜第二节模块表“会话记录与列表（改，300）”、第五节“对话存两份”｜“NeuroBook 的会话库”存在哪没定，列表这一块明显低估
+问题：现在会话列表、归属树、最近会话、在跑的工作、活动、资源管理器“开着的对话”都吃 nb-harness 内核会话库的 `SessionIndexEntry`（内核 JSONL 日志产出的索引）。设计说外部会话的正文是“归一后的事件记录”、又说“存储上别假设每个会话都是内核会话”，但没说这份记录是 (a) 写进内核会话库、伪装成一种内核会话，还是 (b) 另开一个存储。选 (a) 要改内核的日志/索引合同（事件种类、谁能写、回退/分支/压缩对它失效时怎么拒）；选 (b) 则列表、归属树（`ownedTrees` 按 `caller` 链算）、活动、在跑的工作、搜索、归档/删除、未读“看到”都要接第二个来源。两条路都远超 300 行，也牵动 t19 的缺口 1、8（`owned()` 查询、索引监听）。
+证据：packages/neuro-book/src/plugins/agent/web/session-list.ts:12、64、195（`SessionIndexEntry` 与 `remote.list`）；backend/session-catalog.ts:113-126（归属树按内核索引的 `caller`）；docs/specs/agent/sessions.md 输出 25（列表、活动、在跑的工作、开着的对话共用这条规则）；t19 design.md 第七节缺口 1、8（第 229、236 行）。
+建议：切片 A 先定存储形态并写进 Spec，给出取舍（推荐先评估 (a)：内核会话头加 `runtime` 字段、事件由宿主写入、内核对这类会话拒绝开运行，能白拿列表、归属树、活动和 t19 的查询）；模块表按选定方案重估，并把“会话列表、活动、归档删除、未读”分别列行。
+
+## 12. 重要｜第二节模块表、第八节切片｜Windows 与 macOS 不只是“没验沙箱”，还有一整块平台工作没进估算
+问题：NeuroBook 有 Windows 桌面发行版，但模块表与切片里没有任何平台项。从协议与试验代码看至少有：(1) Windows 的沙箱要先配置，协议有 `windowsSandbox/readiness`（`ready | notConfigured | updateRequired`）与 `windowsSandbox/setupStart`（`elevated | unelevated`），沙箱没就绪时第四节第 1 层是否还成立、要不要引导用户装、要不要拒绝开会话，都没写；(2) Windows 上 `codex` 多半是 npm 的 `codex.cmd` 垫片，直接 spawn `codex` 会得 ENOENT 被误报成“没装”，杀进程树也要另写（Orca 为此单写了 `codex-app-server-process-tree-kill.ts`）；(3) 第 1 层的“只读沙箱”在 macOS 用的是另一套实现，也没验。第六节风险也没提平台。
+证据：proto-x/v2/WindowsSandboxReadiness.ts、WindowsSandboxSetupMode.ts、WindowsSandboxImplementation.ts，ServerNotification 中 `windowsSandbox/setupCompleted`、`windows/worldWritableWarning`；scripts/host.ts:127-129、262 直接以 "codex" 起进程；orca/src/main/codex/app-server/codex-app-server-process-tree-kill.ts（79 行）。
+建议：模块表加“平台”一行（可执行文件解析与垫片、杀进程树、Windows 沙箱就绪检查与引导），估 300 到 500 行；第四节写明沙箱没就绪时不开会话；切片 B 或 E 里放一次 Windows 实机验证（pc-notype），并把“Windows 沙箱就绪”放进第九节第 2 条的保证程度里。
+
+## 13. 重要｜第四节第 2 层“Codex 发来的审批一律拒”｜各类请求的“拒绝”长得不一样，permissions 一类试验代码回的是错形状；requestUserInput 没归类
+问题：(1) `item/permissions/requestApproval`（模型申请额外的文件系统或网络权限）的回应类型是 `{permissions: GrantedPermissionProfile, scope}`，没有 `decision` 字段；试验宿主对所有以 requestApproval 结尾的方法一律回 `{decision:"decline"}`，对 permissions 是不合类型的回应，Codex 收到后是按拒绝、报错还是别的处理，没验（试验里没触发过 permissions 请求）。“拒绝”在这里应是给空的授予（不加任何权限）或回 JSON-RPC 错误，要实测哪种是失败即关。(2) 设计写“认不出的服务端请求都回拒绝”，试验代码其实回的是 `{}`（空成功），与设计不一致。(3) 服务端请求一共 11 种，其中 `item/tool/requestUserInput`（模型向用户提问，工具清单里有 `request_user_input`）是正常交互，不该一律拒，也没出现在第三节“它没有的”清单里；NeuroBook 有现成的提问卡可接。`currentTime/read`、`account/chatgptAuthTokens/refresh`、`attestation/generate` 拒了会怎样也没写。
+证据：proto-x/ServerRequest.ts（11 个方法）；proto-x/v2/PermissionsRequestApprovalResponse.ts、GrantedPermissionProfile.ts；v2/FileChangeApprovalDecision.ts（`accept | acceptForSession | decline | cancel`）；v2/ToolRequestUserInputParams.ts；scripts/host.ts:119-124（endsWith requestApproval 一律 `{decision:"decline"}`，其余回 `{}`）；experiment-output.txt:15-16 工具清单含 request_user_input。
+建议：实现合同按 11 种请求逐条写回应（含 permissions 的“空授予”或错误回应，并用回放测试加一次真机触发验证是失败即关）；未知方法回 JSON-RPC 错误而不是 `{}`；`requestUserInput` 接 NeuroBook 的提问卡（或第一版明确拒绝并列进“它没有的”）。
+
+## 14. 重要｜第八节切片 D、E 与工作量｜没有 e2e 与假 app-server、设置入口，界面切片也没走评审
+问题：验证只写了 B 的 JSON-RPC 回放单测和 E 的几次真模型测试。网页端（新建入口、外部会话页、审批卡、没装/没登录/额度状态、会话列表里的外部会话）按本仓库门禁要有 e2e，而 e2e 不能调真模型，需要一个能按录下的 jsonl 回放、也能注入审批与出错的假 `codex app-server` 可执行文件，这块（含跨平台）是不小的工作，没进模块表。此外缺“设置”：启用开关、可执行文件路径、模型从 `model/list` 选、推理档、个人指令带不带（第九节第 3 条的结果总得有个落点）。新建入口与额度显示是新界面，按仓库规矩要先走界面评审，切片里没有这一步。
+证据：design.md 第八节第 2、4、5 条；第二节模块表无 e2e、假进程、设置三行；AGENTS.md“测试”节与 docs/testing/README.md 验证门禁。
+建议：模块表加“假 app-server（回放、注入出错）+ e2e”与“设置页”两行；切片 D 前加界面评审（新建入口、状态栏额度、外部会话的标识）；6 个切片、2 到 3 周的估计按补上的行重估。
+
+## 15. 重要｜第五节“归属”、第八节切片 F｜“Bot 聊天派外部会话”不是只改归属，t19 的派发是整套子代理机制，没估也没对上 t19 第八节留的位置
+问题：t19 定的“聊天派发会话就是现有的子代理”：bot 用 `agent_spawn`（多为 async）派子会话，收口时任务中心给派它的聊天发回执，子会话的提问按 `caller` 回父会话，停止按父会话连带，停靠区按归属根聚合。要让聊天派一场 Codex 对话，至少要：派发入口（扩 `agent_spawn` 的运行时参数或新工具）、把 Codex 的一轮登记成任务并在 turn 完成时发回执、父会话中止时 `turn/interrupt`、Codex 的 requestUserInput 能交给父聊天回答、记忆写授权（t19 第八节说“外部 bot 的外部会话”一类调用方“这里不定”）。这些都在内核与任务中心的合同上，设计只写了一行“等 t19 定稿后 Bot 的聊天能派一场外部会话”，模块表与 3000 到 4000 行里都没有它。另外 t19 第八节已经给外部 Agent 留了两个位置（bot 记录的 `runtime`、聊天记录的 `backend: {kind:"external"}`），本设计没有引用，也没说 Codex 对话将来是“bot 的一场聊天”还是“聊天派出的子会话”（见第 4 条）。
+证据：t19 design.md 第 188、192 行（派发就是子代理、归属由祖先链算），第 214-222 行（内核按具体父会话认人、回执、提问、停止），第 248-251 行（外部 Agent 的预留）；design.md 第 108、149 行。
+建议：第五节明确两种挂法各自需要的内核接口，并在第九节第 4 条让主人选“先做独立会话，F 另开 Work 估算”；F 若留在本 Work，给出单独估算（按上面几项，量级不小于一个切片）。不堵死的最小要求写进切片 A：外部对话会话头能带 `caller`，归属树与 t19 的 `owned()` 查询能把它算进去。
+
+## 16. 重要｜第七节“Codex 条款”、第九节第 1 条｜引文截掉了同一段里对本项目最有利的那句，拿不准的程度被说大了
+问题：app-server 文档“Auth endpoints”下那一段，紧挨着“App-server authentication has never been permitted for commercial or hosted services”的前一句是“If you've built a local or open-source application using Codex app-server authentication, you can continue using it”（后半句推荐改用 Sign in with ChatGPT 以便用户掌控与看到用量），之后一句说 Sign in with ChatGPT 是为商业与托管场景推出的。NeuroBook 是本地运行、AGPL-3.0 开源的应用，正落在“local or open-source”那一类；设计只引了禁止句，让主人以为“可能不允许”。真正要问的是：NeuroBook 将来有没有商业或托管形态（官方站、付费功能、托管实例），那时才落进禁止句。另外设计说 Sign in with ChatGPT“要申请客户端 id”，这一页没提客户端 id，只提了文档、cookbook 与合作伙伴等候名单（客户端 id 也许在 siwc 页，没核到，标来源）。
+证据：https://learn.chatgpt.com/docs/app-server “Auth endpoints”节（2026-12-22 读，逐句核对）；仓库 LICENSE 为 GNU AGPL v3，package.json:4 `"license": "AGPL-3.0-only"`。
+建议：第七节把这段完整引出（三句），结论改为“本地、开源使用明说可以继续用；商业或托管形态不允许，需改走 Sign in with ChatGPT”；第九节第 1 条相应改成主人要定的真问题：“NeuroBook 会不会有商业或托管形态？有的话，那一形态下不提供 Codex 外部会话，或届时换 Sign in with ChatGPT。”
+
+## 17. 次要｜第七节“Claude”｜Claude 条款引文核对属实，“拿不准”标注恰当，可补两处原文让主人更好判断
+问题：引文与页面一致（Authentication and credential use 节与 “Can customers offer Claude Code in their products?” 节）。可补：(1) “preinstalling or running Claude Code in your products or services”后面原文举例是“(e.g. in hosted sandboxes or other agent infrastructure)”，例子都是托管形态，本地启动用户自己装的程序是否算在内，文字确实没说死，“拿不准、要问 Anthropic”的标注合理；页面给的询问渠道是 contact sales。(2) 同页 Acceptable use 写“Advertised usage limits for Pro, Max, and Ultra plans assume ordinary, individual usage of Claude Code and the Agent SDK”，这对“NeuroBook 替用户跑长时间写作会话”的用量是相关约束，设计没提。
+证据：https://code.claude.com/docs/en/legal-and-compliance（2026-12-22 读）。
+建议：第七节 Claude 段补上这两句原文与“问的渠道”，其余不改。
+
+## 18. 次要｜第六节“协议在变”｜“codex app-server 标了实验性”在文档里没找到依据
+问题：app-server 文档没有整体标实验性；标实验性或不受支持的是 WebSocket 传输、`chatgptAuthTokens` 等具体功能，以及要 `experimentalApi` 能力才开放的方法与字段。试验握手时声明了 `experimentalApi: true`，生成类型也用了 `--experimental`，所以试验用到的字段里哪些属于实验面并不清楚——这比“整个都实验性”更值得写清，因为它决定“只用稳定字段”这条对策能不能落地。
+证据：https://learn.chatgpt.com/docs/app-server（Protocol、Experimental API opt-in、Auth endpoints 节）；logs/rpc-lockdown2.jsonl 第 1 行 initialize 带 `"experimentalApi":true`；proto-x 由 `generate-ts --experimental` 生成（ThreadStartParams 等含 EXPERIMENTAL 注释的字段，例如 ToolRequestUserInputParams）。
+建议：改写为“部分方法与字段要 experimentalApi”，并在切片 B 用不带 `--experimental` 生成的类型（/tmp/w74-ext-zBfT/proto 目录）对比，列出我们依赖的实验字段清单，作为版本自检的一部分。
+
+## 19. 次要（推断）｜第二节“收紧配置生成”、第五节进程｜会话凭据别放命令行，子进程环境要过滤
+问题：试验把会话令牌经 `-c mcp_servers.nb.env={…NB_SESSION_TOKEN=…}` 放在 app-server 的命令行上；产品若照此把 `Authorization` 头写进 `-c`，本机任何进程都能从进程列表（Linux 的 /proc/<pid>/cmdline）读到，拿着它就能以这场会话的身份调 NeuroBook 的写工具，而“本会话都批准”之后不再问。另外试验以 `{...process.env}` 起 Codex，产品里 NeuroBook 服务端的环境（可能含它自己配置的模型服务密钥）会原样交给第三方进程。app-server 文档在 WebSocket 认证处也明说“Prefer --ws-token-file over passing raw bearer tokens on the command line”，同一道理。
+证据：scripts/host.ts:35、128；https://learn.chatgpt.com/docs/app-server Protocol 节原句。
+建议：凭据经环境变量传（Codex 的 HTTP MCP 配置支持从环境变量取 bearer，键名实现时核对），命令行只放变量名；子进程环境用白名单（PATH、HOME、CODEX_HOME、代理变量、系统必需项），实现合同写明。
+
+## 20. 次要｜第五节“一场会话一个 app-server”｜没量内存与并发上限
+问题：一场会话一个 app-server，Code Mode 还要起 `codex-code-mode-host`；试验另起了一个 bun 的 MCP 桥（产品直连 HTTP 时没有）。几场外部会话同时开着要占多少内存没量，本机 15 GB 上与开发服务、e2e 争内存是已知痛点；空闲关闭的“若干分钟”也没定。
+证据：design.md 第 102 行；scripts/host.ts:31-36（每个进程一个 bun 桥）；experiment-output.txt:13（code-mode host 是独立可执行文件）。
+建议：切片 B 先量单个 app-server 加 code-mode host 的常驻内存，定同时开着的上限与空闲关闭时长；一进程多线程若能按线程给凭据（第五节已列为切片 A 要验）优先用它。
+
+## 21. 次要｜第四节“关不掉的”表子代理一行｜第 2 场派子代理失败的原因是 ephemeral 线程，不是收紧；这本身是个可用的开关
+问题：第 2 场 `collab spawn failed … no rollout found for thread id …` 是因为该场用了 `ephemeral: true`（没有存档，子代理加载不到父线程上下文），与 `multi_agent=false` 无关；表里把第 2 场与第 4 场并列时容易让人以为第 2 场也说明了什么。反过来这说明 ephemeral 线程事实上派不出子代理，但 ephemeral 又不能 `thread/resume`，与续聊冲突，值得写成一条取舍而不是略过。
+证据：scripts/host.ts:174（lockdown2 用 ephemeral）、189（subagent 不用）；logs/rpc-lockdown2.jsonl.stderr.txt 第 3 行；rpc-lockdown2.jsonl thread/start 回包 `"ephemeral":true`。
+建议：表里注明第 2 场子代理失败的原因；在第四节或第九节第 2 条补一句“若要彻底没有子代理，可用 ephemeral 线程，代价是不能续聊”。
+
+## 22. 次要｜第一节、第二节、README｜几处数字与说法和实物对不上
+问题：(1) 适配器 `codex-transcript.ts` 实际 175 行，文中“约 230 行”；`rpc.ts` 81 行，文中“90 行”。(2) Orca“界面层 7.6 万行”只数了 native-chat 下的 .tsx（非测试 76,498 行），同目录非测试的 .ts 与 .tsx 合计 163,733 行；结论方向不变（只会更大），但口径要写明。其余 Orca 数字核对属实：src/main/native-chat 非测试 177,896 行、src/main/codex 非测试 75,361 行、codex/structured 非测试 26,158 行、app-server 核心 5 个文件 1,105 行，且确实依赖 provider-process 下约 10 个模块、`@orca/process-host`、trust 等；许可为 MIT。(3) 模块表各行相加约 2,650 到 3,300 行，与开头“3000 到 4000 行”不一致（补上第 11、12、14、15 条的缺项后会更高）。(4) README 写“临时目录已删”，审查时 /tmp/w74-ext-zBfT 仍在（也许是留给审查，交付前要么删、要么改说法）。
+证据：wc -l 实测；orca/src/renderer/src/components/native-chat、src/main/native-chat、src/main/codex 的行数统计；orca/LICENSE；README.md:34。
+建议：按实测改数字并写明口径；工作量按补全后的模块表重算。
+
+## 23. 次要｜第九节｜五条里第 5 条不必交主人，第 2 条要说清最坏后果
+问题：第 5 条“额度平时显示还是快用完再提示”是可逆的界面细节，按开发者的规则（只把改变产品结果、范围、权限或不可逆后果的问题交拍板）应在界面评审里定，不占拍板名额。第 2 条“能接受‘关不掉、但次次拒绝’吗”没说挡不住时会怎样：最坏情况是 Codex 绕过 NeuroBook 直接改了章节文件，NeuroBook 里没有审批、没有修订记录，也不能撤销（正文本来就不能撤销，见第 5 条）；还要把第 1、8、12 条找到的缺口（审批可能被 Codex 自己的审查代理批掉、托管配置、Windows 沙箱要先配置）修进去后再问，否则主人接受的是一个比实际更强的保证。第 1、4 条见第 16、4 条，要按修正后的事实重写选项。
+证据：design.md 第 155-159 行；用户全局规则“只把改变产品结果、范围、权限或不可逆后果的问题交开发者拍板”。
+建议：第 5 条改为自定并在交付说明里写明；第 2 条加一句最坏后果与兜底（第 3 条建议的“作品目录出现非 NeuroBook 写入即停并告警”）。
