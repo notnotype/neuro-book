@@ -1,0 +1,14 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t18-scenes-redesign",
+    "artifactId": "review",
+    "ackId": "20261222T131558552Z-bcfefad4",
+    "answers": [
+        "20261222T125415856Z-da39853d",
+        "20261222T131325263Z-5fba21bd"
+    ],
+    "through": "20261222T131325263Z-5fba21bd",
+    "included": [],
+    "ackedAt": "2026-12-22T13:15:58.552Z"
+}
