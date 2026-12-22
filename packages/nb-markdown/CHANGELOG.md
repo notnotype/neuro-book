@@ -6,7 +6,8 @@
 
 ### 改动
 
-- `package.json` 声明了 `sideEffects`（样式文件与登记缺省文案的 `src/host/text.ts`），打包器可以摇掉没用到的模块。只读的 `./display` 仍要带上编辑器的 schema 与 ProseMirror 模型，体积见 README 的“按需加载”。
+- `package.json` 声明了 `sideEffects`（样式文件与登记缺省文案的 `src/host/text.ts`），打包器可以摇掉没用到的模块。
+- `MarkdownDisplay` 的渲染器与缺省语言改为第一次挂上时按需加载：只引 `./display` 的消费方首包里不再有 `@tiptap/*` 与 ProseMirror（Vite 实测首包从约 750 KB 降到 80 KB，其余约 670 KB 成为单独的块）。代价是页面上第一个展示器晚一个块的加载才显示，加载期间是空白占位；之后挂上的照旧同步显示。等第一次显示的测试要等内容出现，不要在挂上后的下一帧就断言。块加载失败时按纯文字显示原文，记诊断 `markdown.component.load-failed`，下一个挂上的展示器重新加载。
 
 ## [0.4.0] - 2026-12-15
 

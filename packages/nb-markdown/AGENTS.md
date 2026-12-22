@@ -7,6 +7,7 @@
 ## 边界
 
 - 纯 TS 入口（`.`，`src/` 根上的文件）只引 `entities`、`@notnotype/nb-ui/text`（文字值的纯数据层，没有外部依赖、不引 Vue）与 `@notnotype/nb-markdown-core` 根入口（不带 `marked`），对编辑内核只许 `import type`：不能带进 DOM 与编辑内核。纯 TS 子路径 `./marked` 仅保留对 `@notnotype/nb-markdown-core/marked` 的兼容再导出。纯 TS 子路径 `./prompt-text`（`src/prompt/text.ts` 与它引到的 `prompt-text.ts`、`prompt-selection.ts`、`prompt-editor.types.ts`）守同样的规则，宿主服务端认 `$` 标签用它；这几份文件里不能引组件与编辑内核。
+- 只读显示入口 `./display`（`src/display/index.ts` 静态引到的文件）不引 `@tiptap/*` 与 ProseMirror：渲染器 `renderer.ts` 与缺省语言只经 `display/engine.ts` 由 `display/load-engine.ts` 动态加载，`MarkdownDisplay.vue` 对它们只许 `import type`。一处静态引用就会把整个编辑内核并回只读消费方的首包；`src/boundary.test.ts` 沿静态导入核对。
 - 全包不引宿主的源码（`nbook/…`、跨包相对路径）与插件内核 `@notnotype/nb-runtime`；源码里 import 的第三方包都在 `package.json` 里声明。`src/boundary.test.ts` 读源码核对，新增文件同样受约束。
 - 不认任何作品的文件方案：链接目标怎样归类由宿主给（`MarkdownTargets`），包里只有认外部链接的缺省规则。
 - 界面文字在本包的目录（`src/locales/`，命名空间 `nb-markdown`），组件经 nb-ui 的翻译端口取（`src/host/text.ts`，取法见 [README](README.md#界面文字)）；纯 TS 入口不翻译 `TextRef`。改文字时同步改 `src/locales.test.ts` 的迁移对照表。

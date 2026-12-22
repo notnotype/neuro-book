@@ -179,6 +179,7 @@
 | `data-sash` | 分隔线 | 值是 `分支 id:序号`：分支是线的父分支，序号从 0 起、是线前面那个孩子的下标，结构变了两者都会变（见“分隔线的身份”）；`data-sash-hover`、`-active`、`-revealed`、`-cross` 是它的状态 |
 | `--nb-layout-motion-layout`、`--nb-layout-ease-layout` | 继承来的 CSS 变量 | 过渡的时长与曲线：装了 nb-ui 时经它的桥接取主题的 `--motion-layout`、`--ease-layout`；减少动态效果时为 0；宿主没给时按缺省（470ms） |
 | `--nb-layout-splitter-seam`、`--nb-layout-splitter-seam-inset` | 继承来的 CSS 变量 | 宿主旋钮，主题不写：分隔线静止接缝的颜色与两端缩进，可以设在子树上 |
+| `--nb-layout-leaf-clip-margin` | 继承来的 CSS 变量 | 宿主旋钮，主题不写，缺省 `0px`：叶的外框与内容容器（`data-leaf-content`）裁切时向外扩出的距离（`overflow-clip-margin`）。`leaf` 插槽里画带外投影的卡片时设成投影伸出的距离，投影不被外框的边切掉；网格根照旧在自己的边上裁，贴着网格边的叶要宿主留出空隙。只对 `leaf` 插槽起作用，内容层不读它 |
 | `--nb-layout-sash-line-*` | 继承来的 CSS 变量 | 悬停线的颜色、粗细、圆角、发光与缩进，装了 nb-ui 时经桥接取主题的 `--sash-line-*`，见 [Splitter](Splitter.md)。全部变量与回退见包的 README |
 
 ## 数据

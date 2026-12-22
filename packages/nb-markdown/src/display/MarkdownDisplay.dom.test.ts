@@ -7,7 +7,7 @@
 
 import {mount} from "@vue/test-utils";
 import {defineComponent, h} from "vue";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -74,6 +74,41 @@ describe("不经插件挂上的展示器", () => {
         expect(reports).toEqual(["markdown.display.failed"]);
         await wrapper.setProps({text: "第二段\n"});
         await waitUntil("新的原文", () => (wrapper.text() === "第二段" ? true : null));
+    });
+});
+
+describe("按需加载渲染器", () => {
+    it("“失败与恢复”：渲染器的块加载失败时按纯文字显示原文、记 markdown.component.load-failed；之后挂上的展示器重新加载、照常显示", async () => {
+        // 换一份模块实例：本文件前面的用例已经把引擎加载进缓存了。宿主的注入键也要取同一份实例里的。
+        vi.resetModules();
+        // test-lint-allow module-mock: 要的是块加载失败（动态 import reject），没有真实实现能在测试里让它失败；只换掉这一个按需加载的模块
+        vi.doMock("./engine", () => {
+            throw new Error("块取不到");
+        });
+        const {default: FreshDisplay} = await import("./MarkdownDisplay.vue");
+        const {provideMarkdownHost: provideFresh} = await import("../host");
+        const reports: string[] = [];
+        const mountFresh = (text: string) => {
+            const Outer = defineComponent({
+                setup: () => {
+                    provideFresh({report: (event) => reports.push(event)});
+                    return () => h(FreshDisplay, {locale: "zh-CN", text});
+                },
+            });
+            const wrapper = mount(Outer, {attachTo: document.body});
+            mounted.push(wrapper);
+            return wrapper;
+        };
+
+        const failed = mountFresh("第一段 **粗**\n");
+        await waitUntil("纯文字", () => (failed.text() === "第一段 **粗**" ? true : null));
+        expect(reports).toEqual(["markdown.component.load-failed"]);
+
+        vi.doUnmock("./engine");
+        const recovered = mountFresh("第二段 **粗**\n");
+        await waitUntil("重新加载后照常显示", () => (recovered.find("strong").exists() ? true : null));
+        expect(recovered.find("strong").text()).toBe("粗");
+        expect(reports).toEqual(["markdown.component.load-failed"]);
     });
 });
 

@@ -44,6 +44,38 @@ function relativeImportsOutside(files: readonly string[], allowed: (target: stri
         .map((specifier) => `${file}: ${specifier}`));
 }
 
+/**
+ * 静态的运行时导入（不含 `import type`、`export type` 与动态的 `import()`）：打包器按它们把模块放进同一个块。写法同
+ * `import-boundary` 的扫描：按文字找，先去掉块注释与整行注释。
+ */
+const STATIC_SPECIFIER = /(?:(?<![\w.-])from\s*|(?<![\w.-])import\s+)["']([^"']+)["']/gu;
+const TYPE_STATEMENT = /\b(?:import|export)\s+type\s[^;]*?\bfrom\s*["'][^"']+["']/gu;
+
+/** 从入口沿静态导入走到的本包源文件与包名（`.css` 这类非脚本文件算走到，不再往里走）。 */
+function staticGraph(entry: string): {readonly files: ReadonlySet<string>; readonly packages: ReadonlySet<string>} {
+    const files = new Set<string>();
+    const packages = new Set<string>();
+    const visit = (file: string): void => {
+        if (files.has(file)) return;
+        files.add(file);
+        if (!/\.(?:ts|vue)$/u.test(file)) return;
+        const text = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//gu, " ").replace(/^[ \t]*\/\/.*$/gmu, "").replace(TYPE_STATEMENT, "");
+        for (const match of text.matchAll(STATIC_SPECIFIER)) {
+            const specifier = match[1]!;
+            if (!specifier.startsWith(".")) {
+                packages.add(specifier);
+                continue;
+            }
+            const base = resolve(dirname(file), specifier);
+            const target = [base, `${base}.ts`, join(base, "index.ts")].find((candidate) => existsSync(candidate) && statSync(candidate).isFile());
+            if (target === undefined) throw new Error(`${file}: 解析不到 ${specifier}`);
+            visit(target);
+        }
+    };
+    visit(entry);
+    return {files, packages};
+}
+
 describe("包的导入", () => {
     it("纯 TS 入口只引 entities、nb-ui 的纯数据层与 src 根上的文件，编辑内核只许 import type", () => {
         expect(scanImports(coreFiles, core)).toEqual([]);
@@ -68,6 +100,14 @@ describe("包的导入", () => {
         expect(scanImports(markedFiles, marked)).toEqual([]);
         const allowed = (target: string): boolean => markedFiles.includes(`${target}.ts`) || markedFiles.includes(target) || (dirname(target) === SOURCE_ROOT && !(existsSync(target) && statSync(target).isDirectory()));
         expect(relativeImportsOutside(markedFiles, allowed)).toEqual([]);
+    });
+
+    it("只读显示入口 display 静态上不引编辑内核：渲染器与缺省语言只经 load-engine 动态加载（只要只读显示的消费方首包里没有 TipTap 与 ProseMirror）", () => {
+        const {files, packages} = staticGraph(join(SOURCE_ROOT, "display", "index.ts"));
+        expect([...packages].filter((name) => /^@tiptap\/|^prosemirror-/u.test(name))).toEqual([]);
+        expect(["display/engine.ts", "display/renderer.ts", "language/syntax/index.ts"].filter((name) => files.has(join(SOURCE_ROOT, name)))).toEqual([]);
+        // 走查本身要真的走过展示器与它的加载器，否则上面两条是空过。
+        expect(files.has(join(SOURCE_ROOT, "display", "MarkdownDisplay.vue")) && files.has(join(SOURCE_ROOT, "display", "load-engine.ts"))).toBe(true);
     });
 
     it("全包只引 package.json 里声明的包与本包的文件（宿主源码与插件内核都不在声明里），开发依赖只许 import type", () => {
