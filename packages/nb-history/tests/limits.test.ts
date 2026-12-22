@@ -23,7 +23,7 @@ describe("snapshot limits", () => {
         }
     });
 
-    test("T9: 二进制文件(含 NUL)只记事件;diff 报 binary;restore 报错", async () => {
+    test("T9: 上限内的二进制文件(含 NUL)存快照、能恢复;diff 报 binary", async () => {
         const ctx = await createContext({maxSnapshotBytes: 1024});
         try {
             const h = ctx.history;
@@ -31,18 +31,17 @@ describe("snapshot limits", () => {
             const entry = await h.performWrite(AGENT_S1, "blob.bin", binary);
 
             const hash = sha256Hex(binary);
-            expect(await h.snapshotBody(hash)).toBeNull();
+            expect(await h.snapshotBody(hash)).toEqual(binary);
 
-            // byte_size 在上限内却没存 body → 推断为二进制
             const diff = await h.textDiff(null, hash);
             expect(diff).toEqual({available: false, reason: "binary"});
 
-            expect(h.restore(USER_1, "blob.bin", entry.id)).rejects.toThrow("无法恢复");
-
-            // 二进制文件的收件箱 / 时间线不受影响(bodyAvailable 如实为 false)
+            await h.performWrite(AGENT_S1, "blob.bin", new Uint8Array([9]));
+            await h.restore(USER_1, "blob.bin", entry.id);
+            expect(await h.snapshotBody(sha256Hex(binary))).toEqual(binary);
             const timeline = await h.timeline("blob.bin");
-            expect(timeline).toHaveLength(1);
-            expect(timeline[0]!.bodyAvailable.after).toBe(false);
+            expect(timeline).toHaveLength(3);
+            expect(timeline[0]!.bodyAvailable.after).toBe(true);
         } finally {
             await ctx.dispose();
         }

@@ -1,3 +1,4 @@
+import {sha256Hex} from "../src/hash";
 import {describe, expect, test} from "bun:test";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -170,8 +171,17 @@ describe("performance smoke", () => {
 
             const dbSize = (await fs.stat(dbPath)).size;
             const walSize = await fs.stat(`${dbPath}-wal`).then((s) => s.size).catch(() => 0);
-            console.log(`P3 体积: db=${(dbSize / 1024 / 1024).toFixed(2)}MB wal=${(walSize / 1024 / 1024).toFixed(2)}MB (快照原文理论值≈2.86MB,101 版全文快照)`);
-            expect(dbSize + walSize).toBeGreaterThan(2.8 * 1024 * 1024); // 数据确实在库里
+            console.log(`P3 体积: db=${(dbSize / 1024 / 1024).toFixed(2)}MB wal=${(walSize / 1024 / 1024).toFixed(2)}MB (快照原文≈2.86MB,101 版全文快照,zstd 单版本压缩)`);
+            // 压缩之后体积不再能证明数据在库里:重新打开,最早与最晚的版本都按原文取得回来。
+            const reopened = await WorkspaceHistory.open({databasePath: dbPath, resolvePath: (p) => nodePath.join(root, p)});
+            try {
+                for (const i of [0, 99]) {
+                    const body = await reopened.snapshotBody(sha256Hex(new TextEncoder().encode(content30k(i))));
+                    expect(body === null ? null : new TextDecoder().decode(body)).toBe(content30k(i));
+                }
+            } finally {
+                await reopened.close();
+            }
         } finally {
             await cleanup(dir);
         }

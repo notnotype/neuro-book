@@ -2,7 +2,7 @@
     "name": "@notnotype/nb-history",
     "version": "0.1.0",
     "private": true,
-    "description": "Workspace 操作日志与文件历史模块:append-only 事件溯源 + 内容寻址快照(SQLite/libsql)",
+    "description": "Workspace 操作日志与文件历史模块:append-only 事件溯源 + 内容寻址快照(bun:sqlite)",
     "type": "module",
     "module": "src/index.ts",
     "exports": {
@@ -14,8 +14,8 @@
         "demo": "bun scripts/demo.ts"
     },
     "dependencies": {
-        "@libsql/client": "^0.17.4",
-        "diff": "^9.0.0"
+        "diff": "^9.0.0",
+        "node-diff3": "^4.0.0"
     },
     "devDependencies": {
         "@types/bun": "^1.3.14",

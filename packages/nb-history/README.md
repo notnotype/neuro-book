@@ -1,6 +1,6 @@
 # @notnotype/nb-history
 
-Workspace 操作日志与文件历史模块:**append-only 事件溯源 + 内容寻址快照**(SQLite / libsql)。为「人类用户、多个 AI 会话、平台系统、外部工具」共同编辑的文件工作区提供:
+Workspace 操作日志与文件历史模块:**append-only 事件溯源 + 内容寻址快照**(SQLite,`bun:sqlite`,只在 Bun 下运行)。为「人类用户、多个 AI 会话、平台系统、外部工具」共同编辑的文件工作区提供:
 
 1. **单文件版本时间线**——任意版本查看 / diff / 恢复,跨改名追踪;
 2. **误删找回**——已删除文件列表 + 一键恢复;
@@ -64,7 +64,11 @@ bun run demo        # 可读的完整走查(时间线→收件箱→多会话→
 
 | 方法 | 作用 |
 |---|---|
-| `WorkspaceHistory.open(options)` | 打开 / 建库建表;注入 config、时钟与 resolvePath(路径语义) |
+| `WorkspaceHistory.open(options)` | 打开 / 建库建表;注入 config、时钟与 resolvePath(路径语义)。库带格式版本(`FORMAT_VERSION`):旧版无版本号的库只加列升级,版本更新的库抛 `HistoryFormatError` |
+| `record(input)` | 宿主在自己的提交里已有改前改后(哈希 + 上限内的内容),交来记一条;不读盘。账上没有的路径不补“外部新建” |
+| `changes(selector)` / `entriesById(ids)` | 按分组 id 或按会话(可再按调用 `entryId`)取条目,每条带“已撤回” |
+| `planRevert(entries, current)` | 只算撤回后的内容(三方合并,`node-diff3`),不写盘不写账;宿主按结果经自己的写入通道提交 |
+| `linkRevert(groupId, entryIds)` | 登记一组撤回撤掉了哪些条目(“已撤回”由它推导,撤回组被撤回即重做) |
 | `performWrite / performDelete / performRename(actor, …)` | 模块代落盘 + 记账(写盘在先,记账紧随) |
 | `registerWrite / registerDelete / registerRename(actor, …)` | 宿主已自行落盘,只补记账 |
 | `registerObservedWrite(actor, path, after)` | 观察型记账:宿主无写前内容时用,before 从账面末态推断;与账面一致返回 null(吸收回声) |
@@ -81,7 +85,7 @@ bun run demo        # 可读的完整走查(时间线→收件箱→多会话→
 | `entry(id)` | 按 id 读单条日志 |
 | `prune()` | 执行保留策略(稀疏化 + 快照引用计数 GC) |
 | `purgePaths(predicate)` | 宿主收紧路径范围时，原子删除匹配日志、acceptance 与孤儿快照；cursor 保留 |
-| `close()` | 释放句柄(含 libsql/bun/Windows 的 GC 协助释放) |
+| `close()` | 并回预写日志、释放句柄 |
 
 ## 语义要点
 
@@ -104,7 +108,7 @@ bun run demo        # 可读的完整走查(时间线→收件箱→多会话→
 
 ## 性能实测
 
-环境:Windows 11 + bun 1.3.14 + @libsql/client 0.17.4,本地 SSD,WAL 模式。
+环境:Windows 11 + bun 1.3.14 + @libsql/client 0.17.4,本地 SSD,WAL 模式(换 bun:sqlite 之前的实测)。
 
 | 项 | 实测 | 阈值 |
 |---|---|---|
@@ -117,13 +121,14 @@ bun run demo        # 可读的完整走查(时间线→收件箱→多会话→
 
 ## 已知限制
 
+0. **新应用经宿主提交记账**:NeuroBook 新应用只用 `record`、`changes`、`planRevert`、`linkRevert` 与查询;`perform*`、`revert`、`restore` 自己写盘的路径只剩旧应用在用,随收件箱接入时去掉(见 `docs/proposals/file-access-and-history.md`)。
 1. **单进程单写者**:写路径经写互斥串行;查询走独立读连接(WAL 一写多读)+ 读事务快照,读写互不阻塞、视图不被中途提交撕裂。多进程同时打开同一库不支持。
-2. **libsql/bun/Windows 句柄惯性**:`close()` 内建「强制 GC + 事件循环拍」协助释放(约 200ms 预算),close 返回后库文件可删(T12 实测)。非 bun 运行时没有 `Bun.gc`,只能等自然 GC——删除库文件前可能需要重试。一次性 CLI 进程末尾仍需显式 `process.exit`(libsql 事件循环句柄不自然退出)。对照:`bun:sqlite` 无此问题(close 即释放),若宿主未来只跑 bun 可考虑换驱动(集成决策,见 NOTES)。
+2. **驱动**:`bun:sqlite`,`close()` 即释放句柄(先把预写日志并回主文件)。旧应用仍按 libsql 的写法依赖本包,旧应用不再维护。
 3. **reconcile 不检测改名**:外部改名表现为 delete + create 两条 external 条目。
 4. **收件箱阻止稀疏**:用户长期不审查时,未接受段永不 prune——宿主应提供 auto-accept 策略(如"N 天未审自动接受")兜底,否则库只增不减。
 5. **inbox 扫描量随审查进度收敛,但零接受是病态全扫**:inbox 带接受位点 SQL 预过滤,用户随写随审时(代表性状态)1 万条库 ≈ 11ms;若用户**从不**审查,退化为全库扫描,1 万条实测 best 32–67ms(随机器负载),可能越过 50ms——这是当前实现对 GOAL P2 阈值的已知偏差。`unseenChanges` 无法预过滤(未见就是未见),5000 条积压 ≈ 18–35ms。十万级条目需要增量化(位点下界预过滤已做,进一步需增量分组 / 分页)——spike 明确不做,方向已记录。
-6. **超限(默认 2MB)/ 二进制版本**只记事件,不可 diff / restore(调用时明确报错 / 标记)。
-7. **无 delta 压缩**:快照是全文,100 版 30KB ≈ 3MB(≈原文总量 + 5%)。中长篇每章每天几十次保存的场景建议:宿主在调用侧节流(如 30s 合并)+ 定期 `prune`。如仍不可接受,相邻版本 delta 存储是明确的后续方案(未实现)。
+6. **超限(默认 32 MB)版本**只记事件,不可 diff / restore;上限内的文本与二进制都存(zstd 压缩),二进制不做 diff。
+7. **无 delta 压缩**:快照是单版本 zstd 压缩的全文。中长篇每章每天几十次保存的场景建议:宿主在调用侧节流(如 30s 合并)+ 定期 `prune`。如仍不可接受,相邻版本 delta 存储是明确的后续方案(未实现)。
 8. **内容未变的保存也记一条 edit**(before == after):如实记录保存动作;不想要就在宿主调用侧跳过。
 
 ## 宿主集成义务
