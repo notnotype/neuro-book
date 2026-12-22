@@ -1,0 +1,13 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t19-bot-multichat",
+    "artifactId": "delegates-review",
+    "ackId": "20261222T091408335Z-c9e58db1",
+    "answers": [
+        "20261222T091033526Z-182cd20c"
+    ],
+    "through": "20261222T091033526Z-182cd20c",
+    "included": [],
+    "ackedAt": "2026-12-22T09:14:08.335Z"
+}
