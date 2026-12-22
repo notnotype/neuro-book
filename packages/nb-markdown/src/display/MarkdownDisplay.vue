@@ -2,17 +2,22 @@
 /**
  * Markdown 展示器（同名 .md；docs/specs/ui/markdown-display.md）：编解码器读入后按 schema 生成页面元素，不建编辑器。语言、
  * 链接的目标分类与诊断出口来自宿主（`useMarkdownHost`），没有提供时用缺省宿主。
+ *
+ * 渲染器与缺省语言带着编辑内核，第一次挂上时才加载（`./load-engine.ts`），加载期间是空白占位（输出“挂上”）。本文件只能
+ * `import type` 它们，静态引用会把编辑内核并回消费方的首包。
  */
 import {onBeforeUnmount, onMounted, ref, watch} from "vue";
 
 import {useMarkdownHost} from "../host";
 import {markdownViewContext, provideMarkdownText} from "../host/text";
-import {defaultMarkdownLanguage} from "../language/syntax";
+import type {MarkdownLanguage} from "../language/language";
 import type {MarkdownLocale} from "../locale";
 import {showsAsChip} from "../targets";
 import "./markdown.css";
 import type {ResolveAsset} from "./MarkdownImage.vue";
-import {DisplayRenderer, schemaFor} from "./renderer";
+import {loadedEngine, loadEngine} from "./load-engine";
+import type {DisplayEngine} from "./load-engine";
+import type {DisplayRenderer} from "./renderer";
 import type {DisplayActivation} from "./static-views";
 
 // `locale` 只在上面没有注入翻译端口时起作用（`../host/text.ts`）。
@@ -34,6 +39,8 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 /** 上一次读入很慢时，下一次读入不早于这个时刻（`performance.now()`）。 */
 let resumeAt = 0;
 let cursor: HTMLElement | null = null;
+/** 卸载后为假：引擎晚到时不再建渲染器。 */
+let alive = true;
 
 /** 读入超过这么久，下一次读入至少隔同样长：长回复流式时每帧整篇重读，不让它占满主线程（输出 6）。 */
 const SLOW_READ_MS = 8;
@@ -79,13 +86,21 @@ const schedule = (): void => {
     }, wait);
 };
 
-onMounted(() => {
+/** 组不成语言、建不起渲染器或引擎加载失败：之后只按纯文字显示原文。 */
+const fallBack = (event: string, message: string, error: unknown): void => {
+    renderer?.destroy();
+    renderer = null;
+    plain = true;
+    report(event, message, error);
+    flush();
+};
+
+const start = (engine: DisplayEngine, hosted: MarkdownLanguage | undefined): void => {
     if (root.value === null) return;
     const document = root.value.ownerDocument;
     try {
-        // 挂上时取定语言（docs/specs/workspace/markdown-syntaxes.md 输出 7）。
-        const language = host.language?.() ?? defaultMarkdownLanguage();
-        renderer = new DisplayRenderer(root.value, language, schemaFor(language), {
+        const language = hosted ?? engine.defaultMarkdownLanguage();
+        renderer = new engine.DisplayRenderer(root.value, language, engine.schemaFor(language), {
             document,
             context,
             text,
@@ -100,12 +115,33 @@ onMounted(() => {
         });
         flush();
     } catch (error) {
-        renderer?.destroy();
-        renderer = null;
-        plain = true;
-        report("markdown.display.failed", "展示器组不成语言，按纯文字显示原文", error);
-        flush();
+        fallBack("markdown.display.failed", "展示器组不成语言，按纯文字显示原文", error);
     }
+};
+
+onMounted(() => {
+    if (root.value === null) return;
+    // 挂上时取定语言（docs/specs/workspace/markdown-syntaxes.md 输出 7）：在这里同步取，不等引擎加载完。
+    let hosted: MarkdownLanguage | undefined;
+    try {
+        hosted = host.language?.();
+    } catch (error) {
+        fallBack("markdown.display.failed", "展示器组不成语言，按纯文字显示原文", error);
+        return;
+    }
+    const engine = loadedEngine();
+    if (engine !== null) {
+        start(engine, hosted);
+        return;
+    }
+    loadEngine().then(
+        (loaded) => {
+            if (alive) start(loaded, hosted);
+        },
+        (error: unknown) => {
+            if (alive) fallBack("markdown.component.load-failed", "展示器的渲染器加载失败，按纯文字显示原文", error);
+        },
+    );
 });
 
 watch(() => props.text, schedule);
@@ -120,6 +156,7 @@ watch(() => text.locale.value, () => {
 watch(() => props.streaming, placeCursor);
 
 onBeforeUnmount(() => {
+    alive = false;
     if (frame !== null) cancelAnimationFrame(frame);
     if (timer !== null) clearTimeout(timer);
     renderer?.destroy();
