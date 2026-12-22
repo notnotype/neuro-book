@@ -211,9 +211,13 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
     /** 登录型服务商的对话地址：由宿主定，不读设置里的覆盖（手改设置文件也不能把令牌引到别处）。 */
     const chatgptBase = deps.chatgpt?.apiBase ?? CHATGPT_API_BASE;
     const loginOf = (id: string): ProviderConfig | undefined => current().find((item) => item.id === id && item.login !== undefined);
+    /**
+     * 这家登录型服务商在库里的登录行；宿主没开登录（`deps.chatgpt` 缺省）时库里的行一概不认：刷新不了，也不该显示成已登录。
+     */
+    const storedLogin = (id: string): LoginCredential | null => (auth === null ? null : credentials.login(id));
     /** 登录的稳定身份：发回的 client 加账号；令牌换了也不变。没登录或要重新登录时为 null。 */
     const loginIdentity = (id: string): string | null => {
-        const login = credentials.login(id);
+        const login = storedLogin(id);
         return login === null || login.needsLogin === true ? null : `login:${login.clientId}:${login.subject}`;
     };
     const access: KeyAccess = {
@@ -471,7 +475,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
 
     const keyStatusOf = (provider: ProviderConfig): KeyStatus => {
         if (provider.login !== undefined) {
-            const login = credentials.login(provider.id);
+            const login = storedLogin(provider.id);
             const state = pendingLogins.has(provider.id) ? "pending" : login === null ? "signed-out" : login.needsLogin === true ? "expired" : "signed-in";
             return {kind: "login", state, account: login?.email ?? null, error: loginErrors.get(provider.id) ?? null, limited: limited.has(provider.id)};
         }
@@ -825,7 +829,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
      * 挡住设置的写入），写回进队列，并在队列里核对库里还是刷新前那一行（期间退出、重新登录过就不写，以库里现在的为准）。
      */
     const bearerOf = async (id: string): Promise<string> => {
-        const login = credentials.login(id);
+        const login = storedLogin(id);
         if (loginOf(id) === undefined || login === null || login.needsLogin === true) throw new KeyUnavailable(`sign in to ChatGPT again to use provider ${id}`, "auth", "login-required");
         if (login.expires - REFRESH_MARGIN_MS > now()) return login.access;
         const inflight = refreshing.get(id);
@@ -840,7 +844,9 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
         return queue(async () => {
             const stored = credentials.login(id);
             if (stored === null || stored.refresh !== login.refresh) {
-                // 期间退出或重新登录了：这次刷新的结果作废，用库里现在的（重新登录得到的仍有效）。
+                // 期间退出或重新登录了：这次刷新的结果作废，用库里现在的（重新登录得到的仍有效）。退出或删掉了的，刷新刚换来的令牌
+                // 既不存也不用，作废它；重新登录了的不去注销，免得服务商按账户把新登录一起收回，旧授权链留到自然过期。
+                if (stored === null && outcome.ok && auth !== null) void auth.revoke(outcome.credential);
                 if (stored !== null && stored.needsLogin !== true && stored.expires - REFRESH_MARGIN_MS > now()) return stored.access;
                 throw new KeyUnavailable(`sign in to ChatGPT again to use provider ${id}`, "auth", "login-required");
             }
@@ -1103,25 +1109,28 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
             }),
             // 删服务商、删模型：先解除角色绑定再删（service.md 输出 15）。两次写入不是一次收口：先解绑的话，后一步失败只留下
             // 未绑定的角色与还在的服务商或模型，重试即可；反过来会留下指向已删模型的绑定。
-            removeProvider: (input, ctx) => queue(async () => {
-                if (!current().some((provider) => provider.id === input.id)) return relay(unknownProvider(input.id));
-                // 登录型服务商：先注销（尽力而为，结果只记诊断），再删配置与凭据。
+            removeProvider: async (input, ctx) => {
+                // 登录型服务商：先注销（尽力而为，结果只记诊断），再删配置与凭据。注销是网络请求（断网时连同退避要等上一阵），
+                // 与退出登录一样不进写队列。
                 if (loginOf(input.id) !== undefined) {
                     dropPendingLogin(input.id);
-                    const login = credentials.login(input.id);
+                    const login = storedLogin(input.id);
                     if (login !== null && auth !== null && !(await auth.revoke(login))) deps.record("warn", "models.login.revoke-failed", "Revoking a ChatGPT sign-in failed; the local credential is removed anyway", {provider: input.id});
+                }
+                return queue(async () => {
+                    if (!current().some((provider) => provider.id === input.id)) return relay(unknownProvider(input.id));
                     loginErrors.delete(input.id);
                     limited.delete(input.id);
-                }
-                const unbound = await unbind(input.id);
-                if (!unbound.ok) return relay(unbound);
-                const step = await withProvider<null>(input.id, () => ({ok: true, value: {provider: null, result: null}}));
-                if (!step.ok) return relay(step);
-                const cleared = await credentialStep(() => credentials.clear(input.id));
-                await collectIcons();
-                await sources.collect();
-                return cleared.ok ? ctx.ok(null) : relay(cleared);
-            }),
+                    const unbound = await unbind(input.id);
+                    if (!unbound.ok) return relay(unbound);
+                    const step = await withProvider<null>(input.id, () => ({ok: true, value: {provider: null, result: null}}));
+                    if (!step.ok) return relay(step);
+                    const cleared = await credentialStep(() => credentials.clear(input.id));
+                    await collectIcons();
+                    await sources.collect();
+                    return cleared.ok ? ctx.ok(null) : relay(cleared);
+                });
+            },
             setIcon: (input, ctx) => queue(async () => {
                 if (!current().some((provider) => provider.id === input.provider)) return relay(unknownProvider(input.provider));
                 const rejected = (reason: string, detail: string) => ctx.fail("icon-rejected", {reason, detail});

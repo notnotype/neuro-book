@@ -12,8 +12,8 @@ import {exportJWK, generateKeyPair, SignJWT} from "jose";
 
 import type {ChatgptEndpoints} from "../core/chatgpt-login";
 
-/** 授权页怎么回：同意、拒绝、同意但没授予订阅额度、新注册却不发回 client。 */
-export type FakeAuthorizeMode = "approve" | "deny" | "no-plan" | "no-client";
+/** 授权页怎么回：同意、拒绝、同意但没授予订阅额度、新注册却不发回 client、重新登录却发回另一个 client。 */
+export type FakeAuthorizeMode = "approve" | "deny" | "no-plan" | "no-client" | "other-client";
 /** 刷新怎么回：正常轮换、刷新令牌已失效（`invalid_grant`）、服务暂时不可用。 */
 export type FakeRefreshMode = "ok" | "dead" | "down";
 
@@ -32,7 +32,12 @@ export interface FakeChatgpt {
     /** 收到的对话请求：认证头与请求体。 */
     readonly responses: ReadonlyArray<{readonly authorization: string | null; readonly body: Record<string, unknown>}>;
     readonly modelListAuthorizations: ReadonlyArray<string | null>;
-    set(patch: {authorize?: FakeAuthorizeMode; refresh?: FakeRefreshMode; revoke?: "ok" | "down"; usageLimit?: boolean; expiresIn?: number}): void;
+    /** `jwks: "down"`：签名公钥读不到（503），ID 令牌验不过。 */
+    set(patch: {authorize?: FakeAuthorizeMode; refresh?: FakeRefreshMode; revoke?: "ok" | "down"; usageLimit?: boolean; expiresIn?: number; jwks?: "ok" | "down"}): void;
+    /** 挂住下一次换令牌或刷新：`reached` 在请求到了时完成，`release` 之后才回应。 */
+    holdToken(): {readonly reached: Promise<void>; readonly release: () => void};
+    /** 服务端作废当前的访问令牌（用户在 ChatGPT 里断开了应用之类）：之后带它的请求得 401，刷新令牌仍有效。 */
+    dropAccess(): void;
     /**
      * 像浏览器那样打开授权地址：取授权页的 302，再请求回环回调；交回回调页的状态码。`state` 给了就把回调里的换成它（模拟别处来的回调）。
      */
@@ -49,7 +54,8 @@ export async function startFakeChatgpt(): Promise<FakeChatgpt> {
     const {privateKey, publicKey} = await generateKeyPair("RS256");
     const jwk = {...(await exportJWK(publicKey)), kid: "fake-1", alg: "RS256", use: "sig"};
     let issuer = "";
-    let mode = {authorize: "approve" as FakeAuthorizeMode, refresh: "ok" as FakeRefreshMode, revoke: "ok" as "ok" | "down", usageLimit: false, expiresIn: 3600};
+    let mode = {authorize: "approve" as FakeAuthorizeMode, refresh: "ok" as FakeRefreshMode, revoke: "ok" as "ok" | "down", usageLimit: false, expiresIn: 3600, jwks: "ok" as "ok" | "down"};
+    let hold: {readonly arrive: () => void; readonly gate: Promise<void>} | null = null;
     const authorizeRequests: Array<Record<string, string>> = [];
     const revoked: Array<Record<string, string>> = [];
     const responses: Array<{authorization: string | null; body: Record<string, unknown>}> = [];
@@ -95,10 +101,17 @@ export async function startFakeChatgpt(): Promise<FakeChatgpt> {
                     back.searchParams.set("code", code);
                     back.searchParams.set("scope", scope);
                     if (fresh && mode.authorize !== "no-client") back.searchParams.set("client_id", clientId);
+                    if (mode.authorize === "other-client") back.searchParams.set("client_id", "oaiapp_fake_other_client_0002");
                     return Response.redirect(back.toString(), 302);
                 }
                 case "/api/accounts/oauth/token": {
                     const body = await form(request);
+                    if (hold !== null) {
+                        const {arrive, gate} = hold;
+                        hold = null;
+                        arrive();
+                        await gate;
+                    }
                     if (body.resource !== "https://api.openai.com/v1") return Response.json({error: "invalid_target"}, {status: 400});
                     if (body.grant_type === "authorization_code") {
                         const grant = codes.get(body.code ?? "");
@@ -120,7 +133,7 @@ export async function startFakeChatgpt(): Promise<FakeChatgpt> {
                     return mode.revoke === "down" ? new Response("unavailable", {status: 503}) : new Response(null, {status: 200});
                 }
                 case "/.well-known/jwks.json":
-                    return Response.json({keys: [jwk]});
+                    return mode.jwks === "down" ? new Response("unavailable", {status: 503}) : Response.json({keys: [jwk]});
                 case "/v1/models": {
                     const authorization = request.headers.get("authorization");
                     modelListAuthorizations.push(authorization);
@@ -164,6 +177,21 @@ export async function startFakeChatgpt(): Promise<FakeChatgpt> {
         modelListAuthorizations,
         set: (patch) => {
             mode = {...mode, ...patch};
+        },
+        holdToken: () => {
+            let arrive!: () => void;
+            let release!: () => void;
+            const reached = new Promise<void>((resolve) => {
+                arrive = resolve;
+            });
+            const gate = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            hold = {arrive, gate};
+            return {reached, release};
+        },
+        dropAccess: () => {
+            current = {...current, access: token("at-dropped")};
         },
         browse: async (address, options = {}) => {
             const authorize = await fetch(address, {redirect: "manual"});

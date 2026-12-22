@@ -20,7 +20,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 /**
  * 把 pi-ai 建好的 Responses 请求体改成订阅通道收的样子（就地改）：去掉不收的字段；`store` 必须为假、`stream` 必须为真；
- * `role: "system"` 的消息不收，内容并进 `instructions`（在原有说明之后，按出现的先后）。
+ * `role: "system"` 的消息不收，内容并进 `instructions`（在原有说明之后，按出现的先后）。pi-ai 对推理模型把系统提示发成
+ * `role: "developer"`；preview 收不收它没有文档，一并并进 `instructions`，两种模型走同一条已知可行的路。
  */
 export function sanitizeChatgptPayload(payload: Record<string, unknown>): void {
     // pi-ai 只在给了 `sessionId` 时按 `previous_response_id` 串接（适配器不给，见 omp.ts 的 `promptCacheKey`）；真出现了就失败，不发残缺的上下文。
@@ -31,7 +32,7 @@ export function sanitizeChatgptPayload(payload: Record<string, unknown>): void {
     if (!Array.isArray(payload.input)) return;
     const system: string[] = [];
     payload.input = payload.input.filter((item: unknown) => {
-        if (!isRecord(item) || item.role !== "system") return true;
+        if (!isRecord(item) || (item.role !== "system" && item.role !== "developer")) return true;
         const text = typeof item.content === "string" ? item.content : Array.isArray(item.content) ? item.content.map((part: unknown) => (isRecord(part) && typeof part.text === "string" ? part.text : "")).join("") : "";
         if (text !== "") system.push(text);
         return false;

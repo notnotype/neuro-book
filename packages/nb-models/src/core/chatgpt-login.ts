@@ -137,6 +137,18 @@ export function createChatgptAuth(options: ChatgptAuthOptions): ChatgptAuth {
         }
     };
 
+    const verifyIdToken = async (idToken: string, clientId: string, nonce: string | null): Promise<{payload: Record<string, unknown>} | {detail: string}> => {
+        try {
+            const keys = await send(endpoints.jwks, {method: "GET"});
+            if (!keys.ok) return {detail: `the signing keys could not be read (${String(keys.status)})`};
+            const verified = await jwtVerify(idToken, createLocalJWKSet((await keys.json()) as Parameters<typeof createLocalJWKSet>[0]), {issuer: endpoints.issuer, audience: clientId, currentDate: new Date(now())});
+            if (nonce !== null && verified.payload.nonce !== nonce) return {detail: "the ID token does not match this sign-in"};
+            return {payload: verified.payload};
+        } catch (error) {
+            return {detail: `the ID token could not be verified (${error instanceof Error ? error.name : "error"})`};
+        }
+    };
+
     /** 换令牌之后：核对 scope、验 ID 令牌，得出登录行。失败时交回原因，不含令牌。 */
     const credentialFrom = async (body: unknown, clientId: string, hostId: string, nonce: string | null, previous: LoginCredential | null): Promise<LoginCredential | {failure: LoginFailure; detail: string}> => {
         if (!isRecord(body)) return {failure: "failed", detail: "the token response is not JSON"};
@@ -146,30 +158,30 @@ export function createChatgptAuth(options: ChatgptAuthOptions): ChatgptAuth {
         if (access === undefined || refresh === undefined || expiresIn === null) return {failure: "failed", detail: "the token response is missing fields"};
         const scopes = typeof body.scope === "string" ? body.scope.split(/\s+/u).filter((item) => item !== "") : [...(previous?.scopes ?? [])];
         if (!scopes.includes(PLAN_SCOPE)) return {failure: "missing-scope", detail: "the sign-in did not grant ChatGPT plan usage"};
-        const idToken = text(body.id_token);
+        const issuedIdToken = text(body.id_token);
+        let idToken = previous?.idToken;
         let subject = previous?.subject;
         let email = previous?.email;
-        if (idToken !== undefined) {
-            try {
-                const keys = await send(endpoints.jwks, {method: "GET"});
-                if (!keys.ok) return {failure: "failed", detail: `the signing keys could not be read (${String(keys.status)})`};
-                const verified = await jwtVerify(idToken, createLocalJWKSet((await keys.json()) as Parameters<typeof createLocalJWKSet>[0]), {issuer: endpoints.issuer, audience: clientId, currentDate: new Date(now())});
-                if (nonce !== null && verified.payload.nonce !== nonce) return {failure: "failed", detail: "the ID token does not match this sign-in"};
+        if (issuedIdToken !== undefined) {
+            const verified = await verifyIdToken(issuedIdToken, clientId, nonce);
+            if ("payload" in verified) {
+                idToken = issuedIdToken;
                 subject = text(verified.payload.sub);
                 email = text(verified.payload.email) ?? email;
-            } catch (error) {
-                return {failure: "failed", detail: `the ID token could not be verified (${error instanceof Error ? error.name : "error"})`};
+            } else if (previous === null) {
+                return {failure: "failed", detail: verified.detail};
             }
+            // 刷新时服务端已经轮换了令牌、旧的作废：新 ID 令牌验不过（签名公钥一时读不到之类）
+            // 就不用它，沿用上一次的账户信息，令牌照收，否则这次刷新拿到的令牌就丢了。
         } else if (nonce !== null) {
             return {failure: "failed", detail: "the token response has no ID token"};
         }
         if (subject === undefined) return {failure: "failed", detail: "the ID token has no subject"};
         if (previous !== null && previous.subject !== subject) return {failure: "failed", detail: "the refreshed token belongs to another account"};
-        const hint = idToken ?? previous?.idToken;
         return {
             access, refresh, expires: now() + expiresIn * 1000, clientId, hostId, subject, scopes,
             ...(email === undefined ? {} : {email}),
-            ...(hint === undefined ? {} : {idToken: hint}),
+            ...(idToken === undefined ? {} : {idToken}),
         };
     };
 
@@ -225,6 +237,11 @@ export function createChatgptAuth(options: ChatgptAuthOptions): ChatgptAuth {
                     handling = false;
                 }
                 if (outcome === null) return new Response("Not found", {status: 404});
+                if (settled) {
+                    // 换令牌期间登录已超时或被取消：调用方不再收这份令牌，作废它，页面说没登上。
+                    if (outcome.ok) void revoke(outcome.credential);
+                    return new Response(failedPage, {status: 400, headers: {"content-type": "text/html; charset=utf-8", "cache-control": "no-store"}});
+                }
                 finish(outcome);
                 return new Response(outcome.ok ? donePage : failedPage, {status: outcome.ok ? 200 : 400, headers: {"content-type": "text/html; charset=utf-8", "cache-control": "no-store"}});
             },
