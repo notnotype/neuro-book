@@ -87,21 +87,25 @@ const REJECT_KEYS = {
     "input-too-large": "conversation.reject.inputTooLarge",
     "input-rejected": "conversation.reject.inputRejected",
     "read-only": "conversation.reject.readOnly",
+    "session-retired": "conversation.reject.sessionRetired",
 } as const;
 /** `compact` 被拒的码（runtime.md 输出 52）。 */
 const COMPACT_REJECT_KEYS = {
     "nothing-to-compact": "conversation.compact.nothingToCompact",
     "no-compaction-model": "conversation.compact.noModel",
     "read-only": "conversation.reject.readOnly",
+    "session-retired": "conversation.reject.sessionRetired",
 } as const;
 /** `reload`、`clear` 被拒的码（agent/conversation.md 输出 65、66）；别的码走 `conversation.history.failed`：这两个命令没有发送任何话，不说“发送失败”。 */
 const RELOAD_REJECT_KEYS = {
     running: "conversation.reload.running",
     "read-only": "conversation.reject.readOnly",
+    "session-retired": "conversation.reject.sessionRetired",
 } as const;
 const CLEAR_REJECT_KEYS = {
     running: "conversation.clear.running",
     "read-only": "conversation.reject.readOnly",
+    "session-retired": "conversation.reject.sessionRetired",
 } as const;
 /**
  * 内置命令在输入框里的先后。`new`、`model` 在浏览器里执行，其余是 `nbook.agent` 登记的宿主命令，在服务端执行（agent/conversation.md

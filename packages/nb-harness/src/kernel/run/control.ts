@@ -117,16 +117,30 @@ export class RunControl {
      * 调用方不能说已中止，runtime.md 输出 33）。没有当前运行或已开始组收口批时交回 null：这次 `abort` 没停下任何运行。
      */
     recordStop(stop: {by: Issuer; keep: boolean; scope: readonly string[]}, command: {commandId: string; argsHash: string}): Promise<number | null> | null {
+        if (!this.#noteStop(stop, command)) return null;
+        return new Promise((resolve) => this.#stopWaiters.push({commandId: command.commandId, resolve}));
+    }
+
+    /**
+     * 退役停下在跑的运行（输出 145）：退役有自己的受理记录、缓冲区也由它的受理批清掉，这里只记谁停的，再触发中止。在队列的一项里调用，
+     * 不等收口：收口也要排队，在这一项里等会等到自己。
+     */
+    stopRetired(by: Issuer): void {
+        if (this.#noteStop({by, keep: true, scope: []}, null)) void this.abort();
+    }
+
+    #noteStop(stop: {by: Issuer; keep: boolean; scope: readonly string[]}, command: {commandId: string; argsHash: string} | null): boolean {
         const active = this.#active;
-        if (active === null || this.#settling === active.runId) return null;
+        if (active === null || this.#settling === active.runId) return false;
         const clear = stop.keep ? [] : [{by: stop.by, scope: stop.scope}];
+        const commands = command === null ? [] : [command];
         // 后到的停止不改 `by` 与 `scope`，只往清空表记自己的一项（见 `StopRecord`）。
-        if (this.#stop === null) this.#stop = {by: stop.by, scope: stop.scope, runId: active.runId, clears: clear, commands: [command]};
+        if (this.#stop === null) this.#stop = {by: stop.by, scope: stop.scope, runId: active.runId, clears: clear, commands};
         else {
             this.#stop.clears.push(...clear);
-            this.#stop.commands.push(command);
+            this.#stop.commands.push(...commands);
         }
-        return new Promise((resolve) => this.#stopWaiters.push({commandId: command.commandId, resolve}));
+        return true;
     }
 
     /** 叶子上有没收口、也没有循环在跑的运行（回退或切分支到运行中途）；`start` 与 `send` 让它接着跑。 */

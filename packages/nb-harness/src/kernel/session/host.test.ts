@@ -651,6 +651,33 @@ describe("插件宿主", () => {
         await host.close(session.id);
     });
 
+    test("输出 145：已退役的会话上插件增减不重新装配、不写日志；撤回的扩展照样清理，撤回等它清理完", async () => {
+        const host = createAgentHost(hostEnv());
+        let cleaned = 0;
+        const watcher = defineExtension({id: "lab.watched", mount: () => () => {
+            cleaned += 1;
+        }});
+        const handle = handleOf(watcher);
+        host.extensions.prepare(handle);
+        host.extensions.published(handle);
+        const created = await host.create({profile: defaultProfile.id});
+        if (!created.ok) throw new Error(created.code);
+        const session = created.value;
+        expect(await session.retire({commandId: "retire"})).toMatchObject({ok: true});
+        const {head} = await session.snapshot();
+        const added = handleOf(counter);
+        host.extensions.prepare(added);
+        host.extensions.published(added);
+        await host.extensions.revoke(handle, "deactivated");
+        expect(cleaned).toBe(1);
+        await waitIdleWrites(session);
+        const after = await session.snapshot();
+        expect([after.head, after.pendingReassembly, after.readOnly]).toEqual([head, null, {code: "session-retired"}]);
+        expect(after.extensions.map((item) => [item.id, item.status])).toEqual([["lab.watched", "revoked"]]);
+        await host.close(session.id);
+        expect(cleaned).toBe(1);
+    });
+
     test("extensions 输出 20、26：运行中排着的外部事实，写它的扩展在写出之前被撤回时丢掉、留诊断", async () => {
         const model = createTestModel();
         const started = gate();

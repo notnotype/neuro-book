@@ -23,6 +23,7 @@ owners:
 - 已知限制：
   - 副聊天的未读按“正常完成、有回复的运行”数，主聊天按最终回复的条数数；一次运行里有几条最终回复时两者差几条。
   - 会话索引只留最近 20 次运行，更早的数不到（输出 6 的 `unreadMore`）。
+  - 退役之后、会话索引跟上之前进程被杀时，这一场重启后还列着，但发话得 `session-retired`；打开一次索引就跟上，`chats` 随之不列它。
   - 副聊天的“在等你”只看打开着的会话：等你处理的会话必定开着；留着的话只在会话开着时算（[`agent/sessions.md`](../agent/sessions.md) 输出 15）。
 
 ## 术语与参与者
@@ -63,12 +64,16 @@ owners:
 8. **bot 一层的合计。** `list()` 的项带 `chats: {count, unreadOthers, waiting, dispatched: {running, waiting}}`：`count` 是副聊天数，`unreadOthers` 是有未读的副聊天数，`waiting` 是自己在等用户的聊天数（含主聊天），`dispatched` 是全部聊天的合计。`list()` 的 `unread`、`last` 仍只说主聊天。变了推 `botsChanged`。
 9. **读不懂的一项。** 聊天记录逐项校验：一项读不懂只让那一场不能用，写诊断 `bots.chat-record-invalid`，不影响别的聊天与别的 bot，原样留在记录里、不改写。聊天 id 与会话 id 读得出的照样列出，`unavailable` 是 `{code: "record-invalid"}`；带有不认识的 `backend` 的是 `{code: "unsupported-backend"}`。这样的一场 `openChat` 得 `chat-unavailable`，写不了 bot 的目录，能删除。整份记录读不懂或读不了时只有主聊天，写诊断 `bots.chats-unreadable`，新开、收起与删除得 `storage-failed`，不改写它。
 10. **写记忆。** 在用的聊天都能写自己 bot 的 `persona.md` 与 `memory/`（[`memory.md`](memory.md) 输出 2）；正在新开的、删除了的、不能用的与聊天派出的子会话只读。
-11. **删除。** `removeChat({botId, chatId})` → `{}`：主聊天得 `main-chat`，不在得 `unknown-chat`。交回时 `chats` 里已没有它、`chatsChanged` 已推出；会话日志与它派出的会话留在会话库里。
-12. **与删除 bot 的先后。** `createChat`、`setFolded`、`removeChat` 与新建、删除、置顶 bot 排在同一条上（[`bots.md`](bots.md) 输出 25）：删除 bot 之后到的得 `unknown-bot`；之前到的先做完，随后跟着 bot 一起删。
+11. **删除。** `removeChat({botId, chatId})` → `{}`：主聊天得 `main-chat`，不在得 `unknown-chat`。交回时 `chats` 里已没有它、`chatsChanged` 已推出；它在跑的一轮、它派出去还在跑的子代理与后台任务都已停下，之后没有任何一方能让它再运行（提醒、回执、唤起、直接发话都得 `session-retired`）；会话日志与它派出的会话留在会话库里，读得到、能从它分叉。按顺序：
+    1. 让会话退役（[`agent/sessions.md`](../agent/sessions.md) 输出 38），这是提交点。退役不了时什么都没变，得 `chat-remove-failed`，写诊断 `bots.chat-retire-failed`。会话不在或打不开时没有可退役的，往下做，打不开的写 `bots.session-retire-skipped`；聊天记录里这一项写着别处的会话 id 时不去动那个会话。
+    2. 记录里改成 `removing`，推 `chatsChanged`。
+    3. 停下它派出去的，停不下的写 `bots.session-work-left`。
+    4. 从记录里拿掉。第 1 步之后出错只写诊断 `bots.chat-remove-failed`，交回成功，剩下的留给下次启动。
+12. **与删除 bot 的先后。** `createChat`、`setFolded`、`removeChat` 与新建、删除、置顶 bot 排在同一条上（[`bots.md`](bots.md) 输出 25）：删除 bot 之后到的得 `unknown-bot`；之前到的先做完，随后跟着 bot 一起删：每一场都照输出 11 退役、停下派出去的，再拿掉这个 bot 的聊天记录。有一场退役不了、或聊天记录读不了时，记录与 bot 目录的删除标记都留着，下次启动从头再做一遍。
 
 ## 状态与转换
 
-副聊天的记录：`creating` →（会话建好、设置写好）→ `active` →（`removeChat`，或删除 bot）→ `removing` →（收拾完）→ 不在记录里。`creating` 失败直接离开记录。启动时 `creating` 的接着新开，`removing` 的接着删除，收拾 bot 不在的那些聊天。
+副聊天的记录：`creating` →（会话建好、设置写好）→ `active` →（会话退役）→ `removing` →（收拾完）→ 不在记录里。`creating` 失败直接离开记录。启动时 `creating` 的接着新开，`removing` 的接着删除，收拾 bot 不在的那些聊天（bot 记录里有读不出 id 的一项时不收拾：没主的可能正是它的）。记录还是 `active`、会话已经退役的，是退役之后、写下 `removing` 之前断的：`chats` 不列它，写不了 bot 的目录，启动时接着删除。
 
 时序与寿命：
 
@@ -90,6 +95,7 @@ owners:
 | `main-chat` | 主聊天不能收起、不能删除 | 不给入口 |
 | `too-many-chats` | 副聊天满了 100 场 | 先删几场 |
 | `chat-create-failed` | 没建成，详情 `{code}` 是断在哪一步交回的码 | 告诉用户，可以再试 |
+| `chat-remove-failed` | 会话退役不了，这一场原样在、能用，详情 `{code}` 是退役交回的码 | 告诉用户，可以再试 |
 | `chat-unavailable` | 这一场不能用，详情 `{code}` 同输出 9 | 告诉用户；可以删除 |
 | `bot-unavailable` | bot 不能用，详情同 [`main-conversation.md`](main-conversation.md) 输出 10 | 告诉用户原因 |
 | `storage-failed` | 聊天记录或“看到”读写不了 | 可以再试 |
@@ -107,13 +113,14 @@ owners:
 4. 重启后副聊天不打开（没有 `bots.chat-opened`）；副聊天跑完一轮、没有订阅，30 秒后关闭；`chats` 的 `unread` 是 1、`last` 是那一轮的首句，算的过程中没有打开它；带 `chatId` 的 `markSeen` 之后为 0，主聊天的未读不变，重启后仍是 0。
 5. 两个窗口：一个 `setFolded`，另一个收到 `chatsChanged` 后读到新值；主聊天的 `setFolded`、`removeChat` 得 `main-chat`；第 101 场得 `too-many-chats`。
 6. 记录里一场读不懂、一场带不认识的 `backend`：这两场不能用，同一个 bot 的别的一场与别的 bot 照常，之后的写入不改写它们。
-7. 新开与删除 bot 同时到：结束后这个 bot 名下没有在用的聊天。
+7. 新开与删除 bot 同时到：结束后这个 bot 名下没有在用的聊天，也没有没退役的会话。
+8. 副聊天空闲、它派出的后台子代理在跑，这时删除它：子代理停下，它的日志里没有新的 `runStarted`；之后给它发话得 `session-retired`，读日志照常；重启后也一样。退役之后、写下 `removing` 之前进程被杀：重启后 `chats` 里没有它，剩下的几步做完。删除 bot 时主对话同样。
 
-Smoke：`packages/neuro-book/src/plugins/bots/chats.test.ts`（真实内核、真实 `nbook.agent`、本机假端点）。
+Smoke：`packages/neuro-book/src/plugins/bots/chats.test.ts`、`retire.test.ts`（真实内核、真实 `nbook.agent`、本机假端点）。
 
 ## 证据
 
 - 批准依据：[w00066 t19 设计](../../../.agents/works/w00066-workbench-redesign/tasks/t19-bot-multichat/design.md) 第二、六、八节；第十节四条按开发者的答复，由实现这一片的派工说明转达。
-- 实现入口：[`backend/chats.ts`](../../../packages/neuro-book/src/plugins/bots/backend/chats.ts)（记录、新开、删除、未读与 `chats`）、[`backend/unread.ts`](../../../packages/neuro-book/src/plugins/bots/backend/unread.ts)（“看到”）、[`backend/scheme.ts`](../../../packages/neuro-book/src/plugins/bots/backend/scheme.ts)（写授权）、[`backend/plugin.ts`](../../../packages/neuro-book/src/plugins/bots/backend/plugin.ts)（远程方法）、[`web/side-chats.ts`](../../../packages/neuro-book/src/plugins/bots/web/side-chats.ts)（窗口侧的数据，还没有界面用它）。
-- 合同测试：[`chats.test.ts`](../../../packages/neuro-book/src/plugins/bots/chats.test.ts)（测试名标着验收编号）。验收 1 的老状态根由上一版的代码生成，来历见 [`testing/fixtures/pre-chats/README.md`](../../../packages/neuro-book/src/plugins/bots/testing/fixtures/pre-chats/README.md)。
+- 实现入口：[`backend/chats.ts`](../../../packages/neuro-book/src/plugins/bots/backend/chats.ts)（记录、新开、删除、未读与 `chats`）、[`backend/retire.ts`](../../../packages/neuro-book/src/plugins/bots/backend/retire.ts)（退役）、[`backend/unread.ts`](../../../packages/neuro-book/src/plugins/bots/backend/unread.ts)（“看到”）、[`backend/scheme.ts`](../../../packages/neuro-book/src/plugins/bots/backend/scheme.ts)（写授权）、[`backend/plugin.ts`](../../../packages/neuro-book/src/plugins/bots/backend/plugin.ts)（远程方法）、[`web/side-chats.ts`](../../../packages/neuro-book/src/plugins/bots/web/side-chats.ts)（窗口侧的数据，还没有界面用它）。
+- 合同测试：[`chats.test.ts`](../../../packages/neuro-book/src/plugins/bots/chats.test.ts)（测试名标着验收编号）；删除与退役（输出 11、12，验收 7、8）：[`retire.test.ts`](../../../packages/neuro-book/src/plugins/bots/retire.test.ts)。验收 1 的老状态根由上一版的代码生成，来历见 [`testing/fixtures/pre-chats/README.md`](../../../packages/neuro-book/src/plugins/bots/testing/fixtures/pre-chats/README.md)。
 - Smoke：`chats.test.ts`；内存与耗时的探针（2026-12-22，本机，10 场各 10,014 条事件、日志各 4.36 MB，同一进程里堆回收后读数）：堆 49.7 MB，开一场后 61.6 MB，十场都开着 166.1 MB，每场约 11.6 MB；打开一场 615 毫秒，其余九场同时打开 3,226 毫秒（负载约 370，耗时只作上限参考）。全关着时 `list()` 1.8 毫秒，11 项的 `chats()` 7.8 毫秒。在设计定的 300 MB 之内，不做检查点快照。

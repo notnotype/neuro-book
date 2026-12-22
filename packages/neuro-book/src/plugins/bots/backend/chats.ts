@@ -8,8 +8,6 @@
  * （`#entries`），`list()` 的合计要同步算。写在 `bot-chats` 里的每一项都按不可信的数据读：读不懂的原样留着，写入时只改自己那一项。
  */
 
-import {randomUUID} from "node:crypto";
-
 import {Type} from "typebox";
 import {Value} from "typebox/value";
 
@@ -24,7 +22,8 @@ import type {RecordHandle, StorageService} from "nbook/shared/storage";
 import {BOTS_PLUGIN, CHAT_ID, CHAT_ID_PATTERN, chatSessionId, MAIN_CHAT, mainSessionId} from "../shared/contracts";
 import type {BotChatsSummary, BotUnavailable, ChatItem, ChatUnavailableCode, MainState} from "../shared/contracts";
 import {HEADER_TAKEN} from "./create";
-import {SLOW_OPEN_MS, stopRun} from "./main";
+import {SLOW_OPEN_MS} from "./main";
+import {retireSession, stopBelow} from "./retire";
 import type {BotRecord} from "./store";
 import {messageSummary} from "./summary";
 import type {SeenResult, UnreadTracker} from "./unread";
@@ -93,7 +92,11 @@ export type OpenChatResult =
     | {readonly ok: false; readonly code: "unknown-chat"}
     | {readonly ok: false; readonly code: "chat-unavailable"; readonly reason: ChatUnavailableCode}
     | {readonly ok: false; readonly code: "bot-unavailable"; readonly reason: BotUnavailable};
-export type RemoveChatResult = {readonly ok: true} | {readonly ok: false; readonly code: "unknown-chat" | "main-chat"} | StorageFailed;
+export type RemoveChatResult =
+    | {readonly ok: true}
+    | {readonly ok: false; readonly code: "unknown-chat" | "main-chat" | "unavailable"}
+    | {readonly ok: false; readonly code: "chat-remove-failed"; readonly step: string}
+    | StorageFailed;
 
 export interface BotChatsOptions {
     readonly agent: AgentService;
@@ -161,7 +164,7 @@ export class BotChats {
     constructor(private readonly options: BotChatsOptions) {}
 
     /**
-     * 后台任务读完 bot 记录之后、交出 `list()` 之前调一次：读聊天记录、开始跟会话的变化。索引在后台读，`items` 等它。`bots` 交回此刻的 bot。
+     * 后台任务收拾删到一半的 bot 之前调一次：读聊天记录、开始跟会话的变化。索引在后台读，`items` 等它。`bots` 交回此刻的 bot。
      */
     async load(bots: () => readonly BotRecord[]): Promise<void> {
         this.#bots = bots;
@@ -201,7 +204,7 @@ export class BotChats {
 
     /** 这个会话是不是这个 bot 在用的副聊天（写授权用，memory.md 输出 2）：只认记录，不看会话 id 的样子，也不看会话头。同步。 */
     isActive(botId: string, sessionId: string): boolean {
-        return this.#book(botId).chats.some((chat) => chat.sessionId === sessionId && chat.phase === "active" && chat.problem === null);
+        return this.#book(botId).chats.some((chat) => chat.sessionId === sessionId && this.#active(chat) && chat.problem === null);
     }
 
     /** `list()` 项的 `chats`（输出 8）。 */
@@ -384,60 +387,82 @@ export class BotChats {
         return saved;
     }
 
-    /** 删除一场副聊天（输出 11）。写下 `removing` 之后不再回头：剩下的出错只写诊断，下次启动接着做。 */
+    /**
+     * 删除一场副聊天（输出 11）。让会话退役是提交点：没做成时什么都没变；做成之后不再回头，剩下的出错只写诊断，下次启动接着做。记录这时
+     * 还是 `active` 也不会再列出来，索引里写着它退役了（`#active`）。
+     */
     async remove(botId: string, chatId: string): Promise<RemoveChatResult> {
         if (chatId === MAIN_CHAT) return {ok: false, code: "main-chat"};
         const unreadable = await this.#ready();
         if (unreadable !== null) return unreadable;
         const chat = this.#listed(botId).find((item) => item.chatId === chatId);
         if (chat === undefined) return {ok: false, code: "unknown-chat"};
+        const failed = await this.#retire(botId, chat);
+        if (failed !== null) return this.options.signal.aborted ? STOPPED : {ok: false, code: "chat-remove-failed", step: failed};
         const marked = await this.#patch(botId, chatId, (item) => ({...item, phase: "removing"}), () => this.#find(botId, chatId)?.phase === "removing");
-        if (!marked.ok) return marked;
+        if (!marked.ok) {
+            await this.#refresh([chat.sessionId]);
+            // 没有会话可退役的（打不开、不是本插件的）索引里看不出来：记录没改成就是什么都没变。
+            if (this.#listed(botId).some((item) => item.chatId === chatId)) return marked;
+            this.#reportLeft(botId, chat, marked.detail);
+        }
         this.#pushNow(botId);
         await this.#finishRemove(botId, chat);
         return {ok: true};
     }
 
-    /** 写下 `removing` 之后：停下它在跑的一轮，再从记录里拿掉。停不下只写诊断。 */
+    /** 退役之后：停下它派出去的，再从记录里拿掉。 */
     async #finishRemove(botId: string, chat: Chat): Promise<void> {
-        const {signal} = this.options;
+        const {signal, agent} = this.options;
         if (signal.aborted) return;
-        await this.#stopRun(botId, chat);
+        if (ownSession(botId, chat)) await stopBelow(agent, chat.sessionId, signal, this.#warn);
         if (signal.aborted) return;
         const dropped = await this.#drop(botId, chat.chatId);
-        if (!dropped.ok) this.options.report("warn", "chat-remove-failed", `chat ${chat.chatId} of bot ${botId} was removed, but its record stays: ${dropped.detail}`, {bot: botId, chat: chat.chatId, detail: dropped.detail});
+        if (!dropped.ok) this.#reportLeft(botId, chat, dropped.detail);
     }
 
-    async #stopRun(botId: string, chat: Chat): Promise<void> {
-        // 读不懂的一项可能写着别的会话的 id：只从记录里拿掉，不去动那个会话。
-        if (!ownSession(botId, chat)) return;
-        const stopped = await stopRun(this.options.agent, chat.sessionId, `bot-chat-remove-${chat.sessionId}-${randomUUID()}`);
-        if (!stopped.ok && !this.options.signal.aborted) this.options.report("warn", "chat-remove-abort-failed", `stopping chat ${chat.chatId} of bot ${botId} failed: ${stopped.detail}`, {bot: botId, chat: chat.chatId, detail: stopped.detail});
+    #reportLeft(botId: string, chat: Chat, detail: string): void {
+        this.#warn("chat-remove-failed", `chat ${chat.chatId} of bot ${botId} was removed, but its record stays: ${detail}`, {bot: botId, chat: chat.chatId, detail});
     }
+
+    /** 让这一场的会话退役；没做成交回码。读不懂的一项可能写着别的会话的 id：只从记录里拿掉，不去动那个会话。 */
+    async #retire(botId: string, chat: Chat): Promise<string | null> {
+        if (!ownSession(botId, chat)) return null;
+        const failed = await retireSession(this.options.agent, chat.sessionId, this.#warn);
+        if (failed !== null && !this.options.signal.aborted) this.#warn("chat-retire-failed", `retiring chat ${chat.chatId} of bot ${botId} failed: ${failed}`, {bot: botId, chat: chat.chatId, code: failed});
+        return failed;
+    }
+
+    readonly #warn = (code: string, text: string, data: Readonly<Record<string, unknown>>): void => this.options.report("warn", code, text, data);
 
     /**
-     * 删除 bot 时（bots.md 输出 23，提交点之后）与启动时收拾 bot 不在的那些：停下它全部副聊天的运行，再把这个 bot 的一项整个拿掉（bot id
-     * 不再分配，下一个序号不用留）。bot 已经不在列表里，不推 `chatsChanged`。
+     * 删除 bot 时（bots.md 输出 23，提交点之后）与启动时收拾 bot 不在的那些：让它全部副聊天退役、停下派出去的，再把这个 bot 的一项整个拿掉
+     * （bot id 不再分配，下一个序号不用留）。bot 已经不在列表里，不推 `chatsChanged`。交回做没做完：有一场退役不了、记录读不了时没做完，
+     * 记录原样留着，下次启动再来。
      */
-    async removeAll(botId: string): Promise<void> {
+    async removeAll(botId: string): Promise<boolean> {
         const {chats} = this.#book(botId);
         this.#throttles.get(botId)?.close();
         this.#throttles.delete(botId);
         this.#pushed.delete(botId);
-        if (this.#unreadable !== null || !this.#books.has(botId)) return;
+        if (this.#unreadable !== null) return false;
+        if (!this.#books.has(botId)) return true;
         // 先同步记成删除中：写授权立刻收回，不等下面的写入。
         this.#books = new Map([...this.#books, [botId, {...this.#book(botId), chats: chats.map((chat) => ({...chat, phase: "removing" as const}))}]]);
+        let done = true;
         for (const chat of chats) {
-            if (this.options.signal.aborted) return;
-            await this.#stopRun(botId, chat);
+            if (this.options.signal.aborted) return false;
+            if (await this.#retire(botId, chat) !== null) done = false;
+            else if (ownSession(botId, chat)) await stopBelow(this.options.agent, chat.sessionId, this.options.signal, this.#warn);
         }
-        if (this.options.signal.aborted) return;
+        if (!done || this.options.signal.aborted) return false;
         const dropped = await this.#write(({[botId]: _dropped, ...rest}) => rest, () => !this.#books.has(botId));
-        if (!dropped.ok) this.options.report("warn", "chat-remove-failed", `bot ${botId} was removed, but its chat records stay: ${dropped.detail}`, {bot: botId, detail: dropped.detail});
+        if (!dropped.ok) this.#warn("chat-remove-failed", `bot ${botId} was removed, but its chat records stay: ${dropped.detail}`, {bot: botId, detail: dropped.detail});
         for (const chat of chats) {
             this.#entries.delete(chat.sessionId);
             this.options.unread.forgetSeen(seenKey(botId, chat.chatId));
         }
+        return dropped.ok;
     }
 
     /** 还有没做完的新开（bot 不能用时留着）：Profile 目录变了再补做。 */
@@ -446,11 +471,13 @@ export class BotChats {
     }
 
     /**
-     * 接着做上次没做完的（“状态与转换”）：`creating` 的接着新开，`removing` 的接着删除。`orphans` 为真时一并收拾 bot 不在的那些；bot 记录
+     * 接着做上次没做完的（“状态与转换”）：`creating` 的接着新开，`removing` 的与已经退役、还没写下 `removing` 的接着删除。`orphans` 为真时一并收拾 bot 不在的那些；bot 记录
      * 里有读不出 id 的项时不给，免得把读不出的那个 bot 的聊天当成没主的。
      */
     async recover(options: {readonly orphans: boolean}): Promise<void> {
         if (this.#unreadable !== null) return;
+        // 退役了没有要看索引。
+        await this.#refreshing;
         const bots = new Map(this.#bots().map((bot) => [bot.id, bot]));
         for (const [botId, book] of this.#books) {
             const bot = bots.get(botId);
@@ -460,8 +487,9 @@ export class BotChats {
             }
             for (const chat of book.chats) {
                 if (this.options.signal.aborted) return;
-                if (chat.phase === "removing") await this.#finishRemove(botId, chat);
-                else if (chat.phase === "creating" && chat.problem === null && this.options.main.availability(bot) === null) await this.#finishCreate(bot, chat);
+                if (chat.phase === "removing" || this.#retired(chat)) {
+                    if (await this.#retire(botId, chat) === null) await this.#finishRemove(botId, chat);
+                } else if (chat.phase === "creating" && chat.problem === null && this.options.main.availability(bot) === null) await this.#finishCreate(bot, chat);
             }
         }
     }
@@ -523,7 +551,16 @@ export class BotChats {
 
     /** 列得出来的：正在新开的与删除了的不列。 */
     #listed(botId: string): Chat[] {
-        return this.#book(botId).chats.filter((chat) => chat.phase === "active");
+        return this.#book(botId).chats.filter((chat) => this.#active(chat));
+    }
+
+    /** 会话已经退役：删到一半，记录还没跟上。 */
+    #retired(chat: Chat): boolean {
+        return this.#entries.get(chat.sessionId)?.retired === true;
+    }
+
+    #active(chat: Chat): boolean {
+        return chat.phase === "active" && !this.#retired(chat);
     }
 
     #find(botId: string, chatId: string): Chat | null {

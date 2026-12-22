@@ -142,6 +142,8 @@ export interface SessionKernelState {
     readonly titleBy: "user" | "auto" | null;
     readonly description: string | null;
     readonly archived: boolean;
+    /** 已退役（runtime.md 输出 145）：不再开运行，只受理 `fork`、`abort` 与再次退役。 */
+    readonly retired: boolean;
     readonly remembered: readonly string[];
     readonly rememberedRules: readonly JsonValue[];
     readonly profile: {readonly id: string; readonly hash: string} | null;
@@ -152,7 +154,7 @@ export interface SessionKernelState {
 export const DEFAULT_CORE_SETTINGS: CoreSettings = {model: null, effort: null, approvalMode: "ask", readOnly: false};
 
 export function initialSessionKernel(core: CoreSettings = DEFAULT_CORE_SETTINGS): SessionKernelState {
-    return {buffer: [], notices: [], wakeGate: {open: false, cause: null}, core, settings: {}, title: null, titleBy: null, description: null, archived: false, remembered: [], rememberedRules: [], profile: null, leafMoves: 0};
+    return {buffer: [], notices: [], wakeGate: {open: false, cause: null}, core, settings: {}, title: null, titleBy: null, description: null, archived: false, retired: false, remembered: [], rememberedRules: [], profile: null, leafMoves: 0};
 }
 
 export function reduceSessionKernel(state: SessionKernelState, event: LogEvent): SessionKernelState {
@@ -228,6 +230,8 @@ export function reduceSessionKernel(state: SessionKernelState, event: LogEvent):
             return {...state, description: data.description as string};
         case "archived":
             return {...state, archived: data.archived as boolean};
+        case "retired":
+            return {...state, retired: true};
         case "approvalRemembered":
             if (data.scope === "rule") return {...state, rememberedRules: [...state.rememberedRules, data.rules as JsonValue]};
             return state.remembered.includes(data.tool as string) ? state : {...state, remembered: [...state.remembered, data.tool as string]};

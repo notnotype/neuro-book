@@ -25,7 +25,7 @@ import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
 import type {AgentService} from "nbook/plugins/agent/shared/contracts";
 
-import {BOTS_PLUGIN, DEFAULT_BOT, DEFAULT_PRESET, MAIN_CHAT, normalizeBotName} from "../shared/contracts";
+import {BOTS_PLUGIN, DEFAULT_BOT, DEFAULT_PRESET, MAIN_CHAT, mainSessionId, normalizeBotName} from "../shared/contracts";
 import type {BotAvatar, BotHealth, BotItem, BotNameProblem, ChatItem} from "../shared/contracts";
 import {avatarState} from "./avatar";
 import type {AvatarWrites} from "./avatar";
@@ -35,6 +35,7 @@ import type {BotFilesOptions} from "./create";
 import {HEALTHY} from "./health";
 import {BotsStopping, stopMainRun} from "./main";
 import type {EnsureResult, MainConversations} from "./main";
+import {retireSession, stopBelow} from "./retire";
 import type {PinnedBots} from "./pinned";
 import type {PresetTable} from "./presets";
 import type {BotRecord, BotStore, ReadBots} from "./store";
@@ -55,7 +56,7 @@ export interface BotServiceOptions {
     /** 置顶记录（bots.md 输出 24）：后台任务读完 bot 记录后由这里读一次，之后只经写入链写。 */
     readonly pinned: PinnedBots;
     /** 分配新 bot 的 id 时读主对话的会话头（bots.md 输出 22）；删除时停下主对话在跑的一轮（输出 23 的第 3 步）。 */
-    readonly agent: Pick<AgentService, "header" | "running" | "session">;
+    readonly agent: Pick<AgentService, "header" | "running" | "session" | "retire" | "stopDescendants">;
     /** 头像写入队：删除在这个 bot 的队里占一个位，等前面的写入做完（bots.md 输出 23 的第 2 步）。 */
     readonly avatarWrites: AvatarWrites;
     /** Profile 目录的变化（`AgentService.onProfilesChanged`）；交回退订函数。 */
@@ -274,10 +275,10 @@ export class BotService {
                 this.#avatars = new Map([...this.#avatars].filter(([id]) => id !== botId));
                 this.changed();
                 this.#recordsChanged();
-                await this.options.main.retire(bot);
+                const mainRetired = await this.options.main.retire(bot);
                 this.options.unread.untrack(botId);
                 this.options.unread.forget(botId);
-                await this.options.chats.removeAll(botId);
+                const chatsRetired = await this.options.chats.removeAll(botId);
                 if (signal.aborted) return {ok: true};
                 const dropped = await store.remove(botId);
                 if (!dropped.ok) {
@@ -292,6 +293,11 @@ export class BotService {
                 if (unpinned.ok && unpinned.changed) this.changed();
                 if (!unpinned.ok) this.options.report("remove-failed", `bot ${botId} 已删除，置顶记录里的项删不掉：${unpinned.detail}`, {bot: botId, step: "pinned", detail: unpinned.detail});
                 if (signal.aborted) return {ok: true};
+                if (!mainRetired || !chatsRetired) {
+                    // 还有会话没退役：删除标记留着，下次启动从 `recoverBots` 再来一遍。
+                    this.options.report("remove-failed", `bot ${botId} was removed, but some of its sessions are not retired`, {bot: botId, step: "retire"});
+                    return {ok: true};
+                }
                 try {
                     await entomb(root, botId);
                 } catch (error) {
@@ -366,6 +372,16 @@ export class BotService {
             if (this.options.signal.aborted) return;
             this.options.report("chat-recover-failed", `finishing the chats left over from the last run failed: ${error instanceof Error ? error.message : String(error)}`);
         });
+    }
+
+    /** 启动时收拾删到一半的 bot（bots.md 输出 23）：它的几场聊天都退役、派出去的停下。交回做没做完。 */
+    async #retireSessions(botId: string): Promise<boolean> {
+        const {agent, signal, report} = this.options;
+        const sessionId = mainSessionId(botId);
+        const failed = await retireSession(agent, sessionId, report);
+        if (failed === null) await stopBelow(agent, sessionId, signal, report);
+        else if (!signal.aborted) report("main-retire-failed", `retiring the main chat of bot ${botId} failed: ${failed}`, {bot: botId, code: failed});
+        return await this.options.chats.removeAll(botId) && failed === null;
     }
 
     #liveIds(): ReadonlySet<string> {
@@ -489,7 +505,10 @@ export class BotService {
         let read = await store.read();
         const invalid = read.ok ? read.invalid ?? [] : [];
         for (const {id, detail} of invalid) this.options.report("record-item-invalid", `one bot record can't be used and is left as it is: ${detail}`, {bot: id, detail});
-        if (read.ok && !signal.aborted) read = await recoverBots(files, read.bots, this.options.inform);
+        if (signal.aborted) return;
+        // 先于收拾删到一半的 bot（它们的聊天也要退役），也先于交出列表（写授权从一开始就按记录判）。读不到时只有主聊天，不影响 bot。
+        await this.options.chats.load(() => this.#bots);
+        if (read.ok && !signal.aborted) read = await recoverBots(files, read.bots, this.options.inform, (botId) => this.#retireSessions(botId));
         if (!read.ok) this.#unreadable = read.detail;
         if (!(await this.#accept(read))) return;
         if (this.#bots.length === 0 && !signal.aborted) {
@@ -498,9 +517,6 @@ export class BotService {
             if (preset === null) this.options.report("default-preset-missing", `缺省预设 ${DEFAULT_PRESET} 不可用，没有建 bot`, {preset: DEFAULT_PRESET});
             else if (!signal.aborted && !(await this.#accept(await createBot(files, preset, DEFAULT_BOT, this.options.clock.now()), "create-failed"))) return;
         }
-        if (signal.aborted) return;
-        // 交出列表之前读完：写授权从一开始就按记录判。读不到时只有主聊天，不影响 bot。
-        await this.options.chats.load(() => this.#bots);
         if (signal.aborted) return;
         this.#unsubscribeProfiles = this.options.onProfilesChanged(() => this.#recheckAll());
         // 置顶记录不挡交出列表与持有主对话：读到时推一次。读的过程不抛错（读不到的写诊断、当成没有置顶）。

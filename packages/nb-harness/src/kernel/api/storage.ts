@@ -42,6 +42,8 @@ export interface SessionIndexEntry {
     readonly createdAt: number;
     readonly lastActivityAt: number;
     readonly turns: number;
+    /** 会话已退役（session.md 输出 33）；没退役的与加这一项之前写的索引没有。 */
+    readonly retired?: true;
     readonly throughSeq: number;
 }
 

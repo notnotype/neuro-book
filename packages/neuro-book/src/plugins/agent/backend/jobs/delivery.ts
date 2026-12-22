@@ -267,7 +267,8 @@ export class JobDelivery {
             this.options.jobs.receiptSettled(owner);
             return;
         }
-        if (UNKNOWN.has(outcome.code) || resending) {
+        // 会话退役了（harness/runtime.md 输出 145）是确定的结果，重发得到它也一样：先前受理过的话，重发会交回那次的结果，到不了这里。
+        if (outcome.code !== "session-retired" && (UNKNOWN.has(outcome.code) || resending)) {
             exit.state = "unconfirmed";
             this.options.jobs.receiptSettled(owner);
             return;
@@ -283,7 +284,7 @@ export class JobDelivery {
             this.options.report("job-receipt-short-failed", `even the short receipt to session ${owner} did not fit: ${short.code}`, {session: owner, code: short.code});
         }
         if (!TRANSIENT.has(outcome.code)) {
-            // 会话不在了、读不懂这类永久送不了的：只留给 `wait`，记诊断。
+            // 会话不在了、已退役、读不懂这类永久送不了的：只留给 `wait`，记诊断。
             this.options.report("job-receipt-undeliverable", `a receipt cannot be delivered to session ${owner}: ${outcome.code}`, {session: owner, code: outcome.code});
             for (const job of members) this.options.jobs.announce(job, exit);
             this.options.jobs.receiptSettled(owner);

@@ -6,31 +6,32 @@
 /**
  * 每个指令可能返回的业务失败码，也是远程方法 `errors` 的来源。界面里“手快会撞上”的指令（`abort`、`remove` 已被取走的）
  * 要么幂等、要么给出可以区分的码。各指令共有的 `command-id-conflict`（同一个 `commandId` 带了别的指令或参数）、
- * `session-closed`、`read-only`、`log-broken` 也逐个列出，表即合同。
+ * `session-closed`、`session-retired`、`read-only`、`log-broken` 也逐个列出，表即合同。
  */
 export const commandErrors = {
-    send: ["empty-input", "input-too-large", "input-rejected", "not-allowed", "input-stale", "no-model", "no-credentials", "unknown-model", "role-unbound", "profile-invalid", "read-only", "command-id-conflict", "session-closed", "log-broken"],
-    enqueue: ["empty-input", "input-too-large", "input-rejected", "no-model", "no-credentials", "unknown-model", "role-unbound", "profile-invalid", "read-only", "command-id-conflict", "session-closed", "log-broken"],
-    edit: ["empty-input", "input-too-large", "input-rejected", "not-allowed", "input-not-found", "input-consumed", "command-id-conflict", "session-closed", "log-broken"],
-    remove: ["not-allowed", "input-not-found", "input-consumed", "command-id-conflict", "session-closed", "log-broken"],
-    notice: ["empty-input", "not-allowed", "notice-too-large", "notice-budget", "command-id-conflict", "session-closed", "log-broken"],
-    removeNotice: ["not-allowed", "notice-not-found", "notice-taken", "command-id-conflict", "session-closed", "log-broken"],
-    resolve: ["unknown-interaction", "already-answered", "not-allowed", "invalid-answer", "input-rejected", "read-only", "command-id-conflict", "session-closed", "log-broken"],
-    start: ["already-running", "nothing-to-continue", "not-allowed", "no-model", "no-credentials", "unknown-model", "role-unbound", "profile-invalid", "read-only", "command-id-conflict", "session-closed", "log-broken"],
+    send: ["empty-input", "input-too-large", "input-rejected", "not-allowed", "input-stale", "no-model", "no-credentials", "unknown-model", "role-unbound", "profile-invalid", "read-only", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
+    enqueue: ["empty-input", "input-too-large", "input-rejected", "no-model", "no-credentials", "unknown-model", "role-unbound", "profile-invalid", "read-only", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
+    edit: ["empty-input", "input-too-large", "input-rejected", "not-allowed", "input-not-found", "input-consumed", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
+    remove: ["not-allowed", "input-not-found", "input-consumed", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
+    notice: ["empty-input", "not-allowed", "notice-too-large", "notice-budget", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
+    removeNotice: ["not-allowed", "notice-not-found", "notice-taken", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
+    resolve: ["unknown-interaction", "already-answered", "not-allowed", "invalid-answer", "input-rejected", "read-only", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
+    start: ["already-running", "nothing-to-continue", "not-allowed", "no-model", "no-credentials", "unknown-model", "role-unbound", "profile-invalid", "read-only", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
     abort: ["not-allowed", "command-id-conflict", "session-closed", "log-broken"],
-    resume: ["nothing-to-resume", "held-by-user", "not-allowed", "no-model", "no-credentials", "unknown-model", "role-unbound", "profile-invalid", "read-only", "command-id-conflict", "session-closed", "log-broken"],
-    release: ["nothing-to-release", "held-by-user", "not-allowed", "no-model", "no-credentials", "unknown-model", "role-unbound", "profile-invalid", "read-only", "command-id-conflict", "session-closed", "log-broken"],
-    rewind: ["running", "unknown-node", "invalid-target", "empty-input", "input-rejected", "not-allowed", "command-id-conflict", "session-closed", "log-broken"],
-    switchBranch: ["running", "unknown-node", "command-id-conflict", "session-closed", "log-broken"],
+    resume: ["nothing-to-resume", "held-by-user", "not-allowed", "no-model", "no-credentials", "unknown-model", "role-unbound", "profile-invalid", "read-only", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
+    release: ["nothing-to-release", "held-by-user", "not-allowed", "no-model", "no-credentials", "unknown-model", "role-unbound", "profile-invalid", "read-only", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
+    rewind: ["running", "unknown-node", "invalid-target", "empty-input", "input-rejected", "not-allowed", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
+    switchBranch: ["running", "unknown-node", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
     fork: ["running", "unknown-node", "command-id-conflict", "session-busy", "log-corrupt", "needs-migration", "session-closed", "log-broken"],
-    compact: ["nothing-to-compact", "no-compaction-model", "read-only", "command-id-conflict", "session-closed", "log-broken"],
-    reload: ["running", "read-only", "command-id-conflict", "session-closed", "log-broken"],
-    clear: ["running", "read-only", "command-id-conflict", "session-closed", "log-broken"],
-    changeSettings: ["unknown-extension", "unknown-key", "invalid-value", "command-id-conflict", "session-closed", "log-broken"],
-    changeProfile: ["running", "unknown-profile", "extension-missing", "dependency-missing", "dependency-cycle", "profile-invalid", "command-id-conflict", "session-closed", "log-broken"],
-    setTitle: ["empty-title", "command-id-conflict", "session-closed", "log-broken"],
-    archive: ["command-id-conflict", "session-closed", "log-broken"],
-    setGeneratedMeta: ["empty-meta", "command-id-conflict", "session-closed", "log-broken"],
+    compact: ["nothing-to-compact", "no-compaction-model", "read-only", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
+    reload: ["running", "read-only", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
+    clear: ["running", "read-only", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
+    changeSettings: ["unknown-extension", "unknown-key", "invalid-value", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
+    changeProfile: ["running", "unknown-profile", "extension-missing", "dependency-missing", "dependency-cycle", "profile-invalid", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
+    setTitle: ["empty-title", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
+    archive: ["command-id-conflict", "session-retired", "session-closed", "log-broken"],
+    setGeneratedMeta: ["empty-meta", "command-id-conflict", "session-retired", "session-closed", "log-broken"],
+    retire: ["not-allowed", "command-id-conflict", "session-closed", "log-broken"],
 } as const;
 
 /**
@@ -40,14 +41,15 @@ export const commandErrors = {
 export const slashCommandErrors = [
     "not-allowed", "args-too-large", "command-id-conflict", "unknown-slash-command", "slash-command-busy", "running",
     "slash-command-threw", "slash-command-rejected", "slash-command-invalid-output", "slash-command-timeout", "leaf-changed", "extension-revoked",
-    "read-only", "session-closed", "log-broken",
+    "read-only", "session-retired", "session-closed", "log-broken",
 ] as const;
 
 /**
  * 只给宿主的指令（docs/specs/harness/runtime.md 输出 72）：把 `SessionApi` 逐个方法暴露成远程服务的层要排除它们。`setGeneratedMeta`
  * 是自动生成的标题与说明，只由宿主写；`notice` 只给会话与宿主，用户的话本来就是新话（输出 112）。
+ * `retire` 不能撤销，由拥有会话的宿主在删除时调（输出 145）。
  */
-export const hostOnlyCommands = ["setGeneratedMeta", "notice"] as const;
+export const hostOnlyCommands = ["setGeneratedMeta", "notice", "retire"] as const;
 export type HostOnlyCommand = (typeof hostOnlyCommands)[number];
 
 /** 存储与打开会话的失败码（`createSession`、`openSession`、`LogStore`）。 */

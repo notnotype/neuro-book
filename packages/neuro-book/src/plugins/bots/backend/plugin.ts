@@ -253,6 +253,8 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                                 const removed = await bots.removeChat(botId, chatId);
                                 if (removed.ok) return call.ok({});
                                 switch (removed.code) {
+                                    case "chat-remove-failed":
+                                        return call.fail("chat-remove-failed", {code: removed.step});
                                     case "storage-failed":
                                         return call.fail("storage-failed", {detail: removed.detail});
                                     case "unavailable":

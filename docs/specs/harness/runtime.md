@@ -275,6 +275,16 @@ owners:
 143. **终止时由宿主收尾。** 长驻的宿主经 `onProcessTermination(callback)` 登记：进程收到 SIGINT、SIGTERM 或 SIGHUP 时调用 `callback(信号)`，它返回的 Promise 完成后进程以它给的退出码退出（不再以 128 加信号号退出）。同一次清理里别的登记与它同时开始，它完成时还没完成的会被截断，所以只在进程里只有这一处要慢慢收尾时用。正常退出时不调用；返回的函数解除登记。
 144. **建会话的初始输入。** 新建会话时，`initial`（不给时按 `{}`）不合 Profile 声明的 `initial` schema 得 `invalid-initial`，不建会话、不写日志；Profile 没声明 `initial` schema 时不校验。
 
+退役：
+
+145. **退役。** `retire()` 让会话从此不再开运行，不能撤销，成功值 `{}`。只给宿主：它在 `hostOnlyCommands` 里；会话身份发得 `not-allowed`，用户与宿主身份都收。
+    - 受理批依次写：缓冲区里的每条话 `inputRemoved{by, reason: "aborted"}`、待发的提醒合成一条 `noticeRemoved{ids, by, reason: "withdrawn"}`（谁发的、是不是 `senderOnly` 都撤）、当前路径上未答的异步提问（没有在跑的运行时，连同暂停的运行留下的同步事项）`interactionResolved{decision: "aborted", by: {kind: "kernel"}, code: "session-retired"}`、会话级事件 `retired{by}`、受理记录。用户的身份在这几条里照例不写 `by`。
+    - 有运行时（对话、只压缩、在等用户的都算），受理批写下后立刻以发出者的身份停下它，收口同输出 30、43：`runEnded{aborted, stoppedBy}`，等着的审批与提问以 `aborted` 结算。`retire` 等运行收口后才交回；交回之后没有在跑的运行。没有运行时不为它开运行。
+    - 只读的会话也能退役。已经退役的再退役照样成功；同一个 `commandId` 重发不再写日志。
+    - 退役之后，别的指令都得 `session-retired`、不写日志，`runSlashCommand` 同样；例外是 `fork`（照常，来源会话多一条受理记录；fork 出来的会话没有退役）与 `abort`（停下还没收口的运行，或交回 `{aborted: false}`）。退役之前受理过的 `commandId` 重发照旧交回第一次的结果。
+    - 三处唤起的判定（输出 116）与收口时推迟的指令（输出 104）都不再开运行。运行的收口途中到达的外部事实照常随收口写出；此后扩展写的外部事实丢掉，写诊断 `late-result-dropped`。
+    - 查询、订阅、`log`、`fork`、预览照常。重开一个已退役的会话不写日志（上次没收口的运行除外，照 [`session.md`](session.md) 输出 15 结算，不唤起、不接着跑），不调扩展的 `mount`；开着时插件或 Profile 的变化不重新装配，撤回的扩展直接摘下。快照的 `readOnly` 是 `{code: "session-retired"}`。
+
 ## 状态与转换
 
 | 运行状态 | 事件 | 下一状态 |
@@ -318,6 +328,7 @@ owners:
 | `no-model`、`no-credentials`、`unknown-model`、`role-unbound` | 模型、凭据或角色没配 | 去设置里配 |
 | `log-broken` | 日志写失败过 | 关闭后重开 |
 | `session-closed` | 会话已关闭 | 重新打开 |
+| `session-retired` | 会话已退役，不再开运行、不再改（输出 145） | 不重发；要接着聊就 `fork` |
 | `session-busy` | 新建或补写 fork 的目标时它的锁被别处占着（目标完整而被别处开着时交回它，不得这个码；[`harness/session.md`](session.md) 输出 31） | 稍后用同一个 `commandId` 重发 |
 | `log-corrupt`、`needs-migration` | fork 的目标已有日志但第一批读不懂、大块内容缺失或格式不认识（[`harness/session.md`](session.md) 输出 31） | 不能复用这个目标；文件原样保留，交用户或修复工具 |
 | `command-id-conflict` | 同一个 `commandId` 带了别的指令或参数（[`harness/session.md`](session.md) 输出 17） | 每条指令用新的 `commandId`；重发才用原来的 |
@@ -381,6 +392,7 @@ owners:
 25. 出错叶子上用户放行留着的话：`resume{mode}` 与 `release` 先接着跑出错那一轮，留着的话随后另开一轮；以不继续的码（`tool-call-loop`、`thinking-loop`、`tools-missing`、`request-invalid`）收口的叶子除外，不先接着跑，留着的话开新运行；压缩进行中收到的 `resume` 推迟到收口，不接着跑出错那一轮。
 26. 首事件超时：模型端两次都不开口，第二次超时后以 `error`、码 `first-event-timeout` 收口，共两次请求，`retry` 为 1 和 1；第一次超时、第二次 503、第三次超时，或超时、空回复、超时，或超时、溢出压缩重发、超时，都照常重发（不连续）；`ctx.model` 两次调用的计数互不累计。
 27. 先保留后清空：运行中缓冲区里有一条就绪的话，用户 `abort{keepQueue: true}`，停止进行中（工具还在跑）用户再 `abort`（缺省），收口后话被清掉（`inputRemoved{reason: "aborted"}`，无 `by`）、缓冲区为空，两个 `abort` 都得 `{aborted: true}`、各有一条 `commandAccepted`，`runEnded.stoppedBy` 是用户；两次受理之间又排的一条话也被清掉，第二次受理之后才排的不在范围里，不被清掉，按输出 104 由下一次运行取走；先缺省后保留仍是清空；宿主先停自己开的运行（只清自己排的）、用户后到缺省停止，用户能取消的话全清；用户先保留、宿主后到缺省停止，只清宿主自己排的，用户的话仍是 `heldBy` 用户。
+28. 退役：空闲时与等审批时各退役一次，运行收口后才交回；之后带唤起的提醒、发话、回答先前的异步提问都得 `session-retired`，日志逐字节不变，重开后也一样，没有新的 `runStarted`；`log` 与 `fork` 照常，fork 出来的能接着聊；同一个 `commandId` 重发不多写。
 
 Smoke：`packages/nb-harness/tests/kernel/kernel.llm.test.ts`（`bun run test:llm`）：一轮对话、重开、再一轮；带工具调用；流式中途中止；回退后重发。
 
@@ -391,3 +403,4 @@ Smoke：`packages/nb-harness/tests/kernel/kernel.llm.test.ts`（`bun run test:ll
 - 批准依据：停止的清空按各次受理累加（输出 30、验收 27、状态与转换里的受理一条；实现在 [`kernel/run/control.ts`](../../../packages/nb-harness/src/kernel/run/control.ts)、[`kernel/run/settle.ts`](../../../packages/nb-harness/src/kernel/run/settle.ts)，测试在 [`kernel/run/buffer.test.ts`](../../../packages/nb-harness/src/kernel/run/buffer.test.ts)“两次停止同一次运行”一组、[`kernel/run/control.test.ts`](../../../packages/nb-harness/src/kernel/run/control.test.ts)“崩溃与恢复”里恢复批时间戳一例）依据开发者 2026-12-14 在 [w00043 t39](../../../.agents/works/w00043-neurobot/tasks/t39-bot-ux-odds/README.md) 的决定（先保留后清空按清空处理），逐句核对见 [`promotion-check.txt`](../../../.agents/works/w00043-neurobot/tasks/t39-bot-ux-odds/evidences/promotion-check.txt)。
 - 批准依据：输出 141（`kernel/tool-call` 三个纯函数公开；实现在 [`kernel/tool-call.ts`](../../../packages/nb-harness/src/kernel/tool-call.ts)、[`kernel/run/tool-call.ts`](../../../packages/nb-harness/src/kernel/run/tool-call.ts)，测试在 [`kernel/tool-call.test.ts`](../../../packages/nb-harness/src/kernel/tool-call.test.ts)）依据开发者 2026-12-15 的决定（[w00035 Work 决定 7 到 9](../../../.agents/works/w00035-nbook-cli/README.md)、[t01 决定 1 到 6](../../../.agents/works/w00035-nbook-cli/tasks/t01-design/README.md)）与已接受的 [t01 计划](../../../.agents/works/w00035-nbook-cli/tasks/t01-design/plan.md)。
 - 批准依据：输出 142、143（进程收尾；实现在 [`kernel/model/process.ts`](../../../packages/nb-harness/src/kernel/model/process.ts)，经 `@notnotype/nb-harness` 与 `/kernel` 导出，测试在宿主 [`nb-story 的 ask.test.ts`](../../../packages/nb-story/src/cli/ask.test.ts)（收到中断信号以 130 退出）与 [`server.test.ts`](../../../packages/nb-story/src/server/server.test.ts)（SIGTERM 后以回调给的退出码退出））与输出 144（实现在 [`kernel/session/session.ts`](../../../packages/nb-harness/src/kernel/session/session.ts)，测试在 [`builtin-profiles.test.ts`](../../../packages/neuro-book/src/plugins/agent/builtin-profiles.test.ts)）；提案 [nb-harness：Profile 定义、工具三层与一次运行的结果](../../proposals/nb-harness-profile-and-tools.md)（accepted，2026-10-15）。
+- 批准依据：退役（输出 145、验收 28）见 [w00066 t19 设计](../../../.agents/works/w00066-workbench-redesign/tasks/t19-bot-multichat/design.md) 第三节；实现在 [`kernel/run/commands.ts`](../../../packages/nb-harness/src/kernel/run/commands.ts)、[`kernel/run/control.ts`](../../../packages/nb-harness/src/kernel/run/control.ts) 与 [`kernel/session/session.ts`](../../../packages/nb-harness/src/kernel/session/session.ts)，测试在 [`kernel/run/retire.test.ts`](../../../packages/nb-harness/src/kernel/run/retire.test.ts) 与 `kernel/session/host.test.ts`（开着时插件增减不重新装配）

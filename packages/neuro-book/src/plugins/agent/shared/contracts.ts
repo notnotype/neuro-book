@@ -198,10 +198,16 @@ export interface OwnedSessionOpened {
     readonly events: number;
 }
 
+/** 让自己的会话退役（sessions.md 输出 38）：失败时是 `not-owner`、读会话头或打开会话的码。 */
+export type RetireSessionResult = {readonly ok: true} | {readonly ok: false; readonly code: string; readonly detail?: unknown};
+
+/** 停下一个会话名下在跑的工作：`stopped` 是停下的、`left` 是停不下的后台任务与子会话的 id。 */
+export type StopDescendantsResult = {readonly ok: true; readonly stopped: readonly string[]; readonly left: readonly string[]} | {readonly ok: false; readonly code: string; readonly detail?: unknown};
+
 export type OwnedEntryResult = StorageResult<SessionIndexEntry> | {readonly ok: false; readonly code: "not-owner"; readonly detail?: undefined};
 
 /**
- * 归属插件读自己的会话（sessions.md 输出 36、37）：只说会话头 `owner.plugin` 是调用方的会话，活动另含它们的后代。三个监听都交回退订
+ * 归属插件读自己的会话、让它退役（sessions.md 输出 36–38）：只说会话头 `owner.plugin` 是调用方的会话，活动另含它们的后代。三个监听都交回退订
  * 函数，调用方停止（门面作废）时一并取消；监听者抛错只写诊断。
  */
 export interface OwnedSessionsAccess {
@@ -215,6 +221,10 @@ export interface OwnedSessionsAccess {
     onActivityChanged(listener: (items: readonly OwnedActivity[]) => void): () => void;
     /** 每次实际打开之后调；复用已打开的、新建的不算。 */
     onSessionOpened(listener: (opened: OwnedSessionOpened) => void): () => void;
+    /** 以用户的身份让自己的会话退役：交回时它没有在跑的运行，之后不再运行。重复调用照样成功。不能撤销。 */
+    retire(sessionId: string): Promise<RetireSessionResult>;
+    /** 以用户的身份停下它名下在跑的子代理与后台任务，不让子会话退役。先 `retire` 它，它们的回执才不会再叫醒它。 */
+    stopDescendants(sessionId: string): Promise<StopDescendantsResult>;
 }
 
 /** 别的插件经 `agentKey` 拿到的门面：按调用方生成，视图的发出者见 `SessionViewOptions`。 */

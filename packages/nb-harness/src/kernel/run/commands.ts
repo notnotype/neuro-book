@@ -74,6 +74,8 @@ export async function accept<K extends CommandName>(host: CommandHost, name: K, 
         if (waitFor !== null) return AFTER_REASSEMBLY;
         // 让出后重新受理时会话可能已经关了（关闭在等装上时排在它前面）：不再跑输入拦截与校验（runtime.md 输出 53）。
         if (host.closed()) return {ok: false, code: "session-closed"} as unknown as CommandResult<K>;
+        // 退役之后只剩复制与再次退役（输出 145）；停止不经这里。重发已在上面按记录交回。
+        if (core.session.kernel.retired && name !== "fork" && name !== "retire") return {ok: false, code: "session-retired"} as unknown as CommandResult<K>;
         const outcome = await decide();
         if (host.closed()) return {ok: false, code: "session-closed"} as unknown as CommandResult<K>;
         if ("fail" in outcome) return {ok: false, code: outcome.fail, ...(outcome.detail === undefined ? {} : {detail: outcome.detail})} as unknown as CommandResult<K>;
@@ -158,8 +160,9 @@ function replay(previous: {name: string; value: JsonValue; seq: number; argsHash
 
 export const isEmpty = (input: UserInput): boolean => input.text.trim() === "" && (input.attachments?.length ?? 0) === 0;
 
-/** 开始运行前就能判定的失败：只读、解析不到模型（码原样交回，见 `ModelResolutionCode`）。 */
+/** 开始运行前就能判定的失败：已退役、只读、解析不到模型（码原样交回，见 `ModelResolutionCode`）。 */
 export function startProblem(host: CommandHost): string | null {
+    if (host.core.session.kernel.retired) return "session-retired";
     if (host.readOnly() !== null) return "read-only";
     const resolution = host.models.resolve({settings: host.core.session.kernel.core, purpose: "turn", profile: host.core.assembly.profile.id});
     return resolution.ok ? null : resolution.code;
@@ -453,6 +456,37 @@ export function abortCommand(host: CommandHost, issuer: Issuer, args: CommandMap
     });
     void control.abort();
     return result;
+}
+
+/**
+ * 退役（runtime.md 输出 145）：清掉还能引出运行的（缓冲区、待发的提醒、未答的提问），写下 `retired`，再停下在跑的运行。
+ *
+ * 交回之前等运行收口，重发的也等：调用方拿到成功就当它不再运行。等在队列之外：收口要排进同一个队列。
+ */
+export async function retireCommand(host: CommandHost, issuer: Issuer, args: CommandMap["retire"]["args"] & {commandId: string}): Promise<CommandResult<"retire">> {
+    const {core, control} = host;
+    const result = await accept(host, "retire", args, (): Outcome<"retire"> => {
+        if (issuer.kind === "session") return {fail: "not-allowed"};
+        // 已经退役的不再写第二条 `retired`，只记这次的受理。
+        if (core.session.kernel.retired) return {value: {}, drafts: []};
+        const {buffer, notices} = core.session.kernel;
+        // 有运行时，它等着的同步事项由收口结算；没有时叶子上可能留着暂停的运行，它的同步事项不会再有谁来结算。
+        const unanswered = core.leafState.kernel.pending.filter((item) => item.async || control.idle);
+        return {
+            value: {},
+            drafts: [
+                ...buffer.map((item): EventDraft => ({type: "inputRemoved", kind: "ctrl", scope: "session", data: {id: item.id, reason: "aborted", ...byField(issuer)} as JsonValue})),
+                ...(notices.length === 0 ? [] : [{type: "noticeRemoved", kind: "ctrl", scope: "session", data: {ids: notices.map((item) => item.id), ...byField(issuer), reason: "withdrawn"} as JsonValue} satisfies EventDraft]),
+                ...unanswered.map((item) => ctrl("interactionResolved", {id: item.id, decision: "aborted", by: {kind: "kernel"}, code: "session-retired"})),
+                {type: "retired", kind: "ctrl", scope: "session", data: {...byField(issuer)} as JsonValue},
+            ],
+            written: async () => control.stopRetired(issuer),
+        };
+    });
+    const active = control.active;
+    if (!result.ok || active === null) return result;
+    await control.waitRun(active.runId);
+    return core.broken ? {ok: false, code: "log-broken"} as CommandResult<"retire"> : result;
 }
 
 /** 缓冲区里的这条还在不在：不在时分清是从没入过队（`input-not-found`），还是已经取走或删掉（`input-consumed`）。 */

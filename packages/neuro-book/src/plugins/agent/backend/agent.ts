@@ -265,7 +265,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
     const treeSpend = new TreeSpend(relations);
     const titles = new SessionTitles();
     /** 有归属的根会话（sessions.md 输出 23、25）：后台任务清单不给它们的树出会话的行（jobs.md 输出 20），`rows()` 同步要用，记在内存里。 */
-    const owned = new OwnedSessions({table: () => sessions!, entry: (id) => store.entry(id), catalog, relations, clock: options.clock, report: options.report});
+    const owned = new OwnedSessions({table: () => sessions!, jobs: () => jobs, entry: (id) => store.entry(id), catalog, relations, clock: options.clock, report: options.report});
     /** 后台会话（会话头的 `background`）。和有归属的根会话一样没人在窗口前，`unattended` 按派发链用它。 */
     const background = new Set<string>();
     const scanned = await store.list();
@@ -721,6 +721,14 @@ export function agentFacade(service: AgentRuntimeService, consumer: ConsumerIden
         entry: async (id) => {
             check();
             return await own.entry(id);
+        },
+        retire: async (id) => {
+            check();
+            return await own.retire(id);
+        },
+        stopDescendants: async (id) => {
+            check();
+            return await own.stopDescendants(id);
         },
         onSessionsChanged: (listener) => tracked(() => own.onSessionsChanged(listener)),
         activity: () => {

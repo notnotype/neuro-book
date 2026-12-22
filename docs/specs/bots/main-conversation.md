@@ -99,8 +99,8 @@ owners:
 - `nbook.bots` 停止时放掉全部持有（[`bots.md`](bots.md) 的“时序与寿命”）。服务端停止时 `nbook.agent` 同时在停，照 [`agent/sessions.md`](../agent/sessions.md) 输出 14 按 `interrupted` 关闭会话，持有不推迟关闭，之后的 `release()` 什么都不做（输出 24）。停止期间到的 `ensureMain` 得通道的 `unavailable`；已经在途的，封住之后得 `provider-error`。
 - 服务端重启后，被中断的运行在打开主对话时照会话的恢复以 `interrupted` 收口，不自动接着跑。
 - 目录变化的通知到达时 `profiles()` 已是新的目录（[`agent/sessions.md`](../agent/sessions.md) 输出 33）；重判排在这个 bot 的链上，在它之前到的 `ensureMain` 先做完。持有状态变成 `unavailable` 时已经放掉持有，推出的 `botsChanged` 里是新状态。
-- 删除 bot（[`bots.md`](bots.md) 输出 23）：主对话这时有运行（在跑，或在等用户批准、回答）时，`nbook.bots` 以用户的身份停下这一轮（[`agent/sessions.md`](../agent/sessions.md) 输出 21 的 `asUser`），缓冲区里排着的话一并清掉，再写删除标记；没有运行时不打开主对话。
-- 删除与 `ensureMain`、后台持有：放掉持有排在这个 bot 的同一条链上（输出 1），在它之前已经开始的 `ensureMain` 与重判先做完，之后的 `ensureMain` 得 `unknown-bot`；`session-busy` 的重试随之取消，迟到的持有立即放掉。删除之后不再持有这个 bot 的主对话、不再数它的未读，`list()` 里没有它。
+- 删除 bot（[`bots.md`](bots.md) 输出 23）：主对话这时有运行（在跑，或在等用户批准、回答）时，`nbook.bots` 以用户的身份停下这一轮（[`agent/sessions.md`](../agent/sessions.md) 输出 21 的 `asUser`），缓冲区里排着的话一并清掉，再写删除标记；没有运行时这一步不打开主对话。写下删除标记之后让它退役，没打开的先打开，之后不再运行。
+- 删除与 `ensureMain`、后台持有：退役与放掉持有排在这个 bot 的同一条链上（输出 1），在它之前已经开始的 `ensureMain` 与重判先做完，之后的 `ensureMain` 得 `unknown-bot`；`session-busy` 的重试随之取消，迟到的持有立即放掉。删除之后不再持有这个 bot 的主对话、不再数它的未读，`list()` 里没有它。
 - 启动时用户级 Profile 可能还没打包好（目录里还没有它），用它的 bot 先记 `unavailable{code: "unknown-profile"}`；打包好、目录变化之后照输出 10 重判，不用重启。
 
 ## 副作用与数据

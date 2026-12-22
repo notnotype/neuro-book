@@ -186,6 +186,7 @@ export class SlashCommands {
         for (let busy = host.assemblyBusy(); busy !== null && !host.closed(); busy = host.assemblyBusy()) await busy;
         if (host.closed()) return fail("session-closed");
         if (core.broken) return fail("log-broken");
+        if (core.session.kernel.retired) return fail("session-retired");
         if (host.readOnly() !== null) return fail("read-only");
         const entry = slashTable(core, host.commands()).get(args.name);
         if (entry === undefined) return fail("unknown-slash-command");
@@ -270,13 +271,15 @@ export class SlashCommands {
      * 写下收集到的 `emit`、`set`（runtime.md 输出 137）：一个写入批，空闲时排一项写下再交回，会话在运行时进收件箱、带上命令开始时的
      * 叶子。写出那一刻判所属扩展（失效或换了定义）与叶子（开始时的叶子已不在当前路径上）。
      */
-    async #write(commandId: string, item: Assembled, definition: object, leaf: string | null, outputs: Outputs): Promise<"now" | "later" | "none" | {fail: "extension-revoked" | "leaf-changed" | "log-broken" | "session-closed"}> {
+    async #write(commandId: string, item: Assembled, definition: object, leaf: string | null, outputs: Outputs): Promise<"now" | "later" | "none" | {fail: "session-retired" | "extension-revoked" | "leaf-changed" | "log-broken" | "session-closed"}> {
         const {core, control, react} = this.host;
         if (outputs.emits.length === 0 && outputs.sets.size === 0) return "none";
         const id = item.definition.id;
         try {
             return await core.queue.run(async () => {
                 if (core.broken) return {fail: "log-broken" as const};
+                // 命令执行的途中会话退役了（输出 145）：之后不再写扩展的事实。
+                if (core.session.kernel.retired) return {fail: "session-retired" as const};
                 if (core.inactive(id) || core.assembly.order.find((each) => each.definition.id === id)?.definition !== definition) return {fail: "extension-revoked" as const};
                 if (!core.onPath(leaf)) return {fail: "leaf-changed" as const};
                 const drafts = draftsOf(core, item, commandId, outputs);

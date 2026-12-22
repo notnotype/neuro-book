@@ -79,6 +79,11 @@ export interface CommandMap {
     archive: {args: {archived: boolean}; value: {}};
     /** 宿主写自动生成的标题与说明，不进远程合同；最近一次标题是用户改的时不改标题，`titleApplied` 为 false（runtime.md 输出 72）。 */
     setGeneratedMeta: {args: {title?: string; description?: string}; value: {titleApplied: boolean}};
+    /**
+     * 退役（runtime.md 输出 145）：之后不再开运行，别的指令得 `session-retired`，不能撤销。有运行时先以发出者的身份停下它，收口后才交回。
+     * 宿主删除会话时用：会话文件还在，但不能让后台的回执再把它叫醒。
+     */
+    retire: {args: {}; value: {}};
 }
 export type CommandName = keyof CommandMap;
 
@@ -220,8 +225,8 @@ export interface SessionSnapshot {
     /** 会话的一句话说明；没写过时为 null。 */
     description: string | null;
     archived: boolean;
-    /** 会话为什么只读（Profile 解析不到、必需工具缺失、重新装配失败）；可写时为 null。 */
-    readOnly: {code: "unknown-profile" | "tools-missing" | "dependency-missing" | "reassembly-failed"} | null;
+    /** 会话为什么只读（已退役、Profile 解析不到、必需工具缺失、重新装配失败）；可写时为 null。 */
+    readOnly: {code: "session-retired" | "unknown-profile" | "tools-missing" | "dependency-missing" | "reassembly-failed"} | null;
     /** 插件装卸之后与当前装配不一致的部分；下一次空闲时自动重新装配。 */
     /** `profile`：Profile 的代码变了、要重新解析（`AgentHost.profilesChanged`）。日志句柄坏了之后为 null：坏会话上不再重新装配。 */
     pendingReassembly: {added: string[]; removed: string[]; profile?: true} | null;

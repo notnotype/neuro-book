@@ -975,7 +975,7 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
     };
     const mainLog = (path: string, botId: string): string => join(path, "state", "agent", "sessions", `bot-${botId}`, "session.jsonl");
 
-    test("验收 5（删除）、输出 22、23：删掉没开过主对话的 lyra-3 再新建不得 lyra-3；删掉开过主对话的 lyra-2：交回时推送已出，list 与 bots:// 里没有，目录成了墓碑，主对话日志的字节不变，ensureMain、rename、markSeen、头像都认不出它；删到只剩一个得 last-bot；重启后不复活", async () => {
+    test("验收 5（删除）、输出 22、23：删掉没开过主对话的 lyra-3 再新建不得 lyra-3；删掉开过主对话的 lyra-2：交回时推送已出，list 与 bots:// 里没有，目录成了墓碑，主对话日志原来的字节不变，ensureMain、rename、markSeen、头像都认不出它；删到只剩一个得 last-bot；重启后不复活", async () => {
         const http = httpRoutes();
         const path = fresh();
         const {w, client, bots} = await open(path, undefined, {plugins: [http.plugin]});
@@ -992,7 +992,10 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
 
         expect(await client.remove({botId: "lyra-2"}).then((result) => [result, pushed.at(-1)?.map((item) => item.id)])).toEqual([{ok: true, value: {}}, ["lyra", "lyra-4"]]);
         expect(ok(await client.list({})).map((item) => item.id)).toEqual(["lyra", "lyra-4"]);
-        expect(await readFile(mainLog(path, "lyra-2"))).toEqual(log);
+        // 原来的字节一个不动，只在后面多了退役（输出 23 第 5 步）。
+        const after = await readFile(mainLog(path, "lyra-2"));
+        expect(after.subarray(0, log.length)).toEqual(log);
+        expect(after.subarray(log.length).toString("utf8").trimEnd().split("\n").map((line) => (JSON.parse(line) as {type: string}).type).filter((type) => type !== "commandAccepted")).toEqual(["retired"]);
         expect((await readdir(bots)).sort()).toEqual([".removed-lyra-2", ".removed-lyra-3", "lyra", "lyra-4"]);
         expect((await readdir(join(bots, ".removed-lyra-2"))).sort()).toEqual([".removed.json", "avatar.webp", "memory", "persona.md"]);
         expect(recorded(path)).toEqual(["lyra", "lyra-4"]);
@@ -1020,7 +1023,7 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         expect(ok(await again.client.list({})).map((item) => item.id)).toEqual(["lyra"]);
         expect(events(again.w, "bots.removed-recovered")).toEqual([]);
         expect((await readdir(bots)).sort()).toEqual([".removed-lyra-2", ".removed-lyra-3", ".removed-lyra-4", "lyra"]);
-        expect(await readFile(mainLog(path, "lyra-2"))).toEqual(log);
+        expect(await readFile(mainLog(path, "lyra-2"))).toEqual(after);
     });
 
     test("memory.md 输出 1：删除 bot 之后订阅 bots:// 根的收到一次 changed，重列时没有它", async () => {
@@ -1071,7 +1074,7 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         const logged = (await readFile(mainLog(path, botId), "utf8")).split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as {type: string; data: Record<string, unknown>});
         expect(logged.filter((event) => event.type === "runEnded").map((event) => [event.data.reason, event.data.stoppedBy])).toEqual([["aborted", {kind: "user"}]]);
         expect(logged.filter((event) => event.type === "inputRemoved").map((event) => event.data.reason)).toEqual(["aborted"]);
-        expect(events(w, "bots.remove-abort-failed")).toEqual([]);
+        expect(events(w, "bots.main-retire-failed")).toEqual([]);
         expect(ok(await client.list({})).map((item) => item.id)).toEqual(["lyra"]);
     });
 
@@ -1098,12 +1101,12 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         expect(logged.filter((event) => event.type === "interactionResolved").map((event) => (event.data as {id: string}).id)).toEqual(requested);
         expect(logged.filter((event) => event.type === "toolResult").map((event) => event.data.status)).not.toContain("ok");
         expect(await readFile(join(bots, `.removed-${botId}`, "persona.md"), "utf8")).toBe(persona);
-        expect(events(w, "bots.remove-abort-failed")).toEqual([]);
+        expect(events(w, "bots.main-retire-failed")).toEqual([]);
         expect(await client.ensureMain({botId})).toMatchObject({ok: false, code: "unknown-bot"});
         expect(ok(await client.list({})).map((item) => item.id)).toEqual(["lyra"]);
     });
 
-    test("输出 23 第 3 步：主对话没在跑、没打开时删除不打开它：删完会话没被打开，日志的字节不变", async () => {
+    test("输出 23 第 3、5 步：主对话没在跑、没打开、Profile 也不在了：照样退役，日志里只多退役的那一条，没有新的运行", async () => {
         const path = fresh();
         const first = await open(path);
         await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
@@ -1117,8 +1120,9 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         await waitUntil("lyra 不可用", async () => ok(await second.client.list({}))[0]?.main.state === "unavailable");
         expect(await locked(second.w, "bot-lyra")).toBe(false);
         expect(await second.client.remove({botId: "lyra"})).toEqual({ok: true, value: {}});
-        expect(await locked(second.w, "bot-lyra")).toBe(false);
-        expect(await readFile(mainLog(path, "lyra"))).toEqual(log);
+        const after = (await readFile(mainLog(path, "lyra"), "utf8"));
+        expect(after.startsWith(log.toString("utf8"))).toBe(true);
+        expect(after.slice(log.toString("utf8").length).trimEnd().split("\n").map((line) => (JSON.parse(line) as {type: string}).type).filter((type) => type !== "commandAccepted")).toEqual(["retired"]);
         expect(ok(await second.client.list({})).map((item) => item.id)).toEqual(["lyra-2"]);
     });
 
@@ -1160,7 +1164,11 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         expect((await readdir(first.bots)).sort()).toEqual([".removed-lyra-2", ".removed-lyra-3", "lyra"]);
         expect(recorded(path)).toEqual(["lyra"]);
         expect(await second.client.ensureMain({botId: "lyra-2"})).toMatchObject({ok: false, code: "unknown-bot"});
-        expect(await locked(second.w, "bot-lyra-2")).toBe(false);
+        // 收拾时为了退役打开过它；没有人持有，空闲之后关上。
+        await waitUntil("空闲后关上", async () => {
+            second.w.settings.clock.advance(IDLE_CLOSE_MS);
+            return !(await locked(second.w, "bot-lyra-2"));
+        });
         expect(await rootNames(second.w)).toEqual(["lyra"]);
         expect(events(second.w, "bots.directory-unknown")).toEqual([]);
     });

@@ -38,7 +38,9 @@ import {NO_CHATS} from "./testing/no-chats";
  * 会话库里没有任何会话：`header` 照 `AgentService` 的合同交回 `session-not-found`，`running()` 是空的；没有运行时删除不取会话视图
  * （真实的会话库由 `bots.test.ts` 测）。
  */
-const NO_SESSIONS: Pick<AgentService, "header" | "running" | "session"> = {
+const NO_SESSIONS: Pick<AgentService, "header" | "running" | "session" | "retire" | "stopDescendants"> = {
+    retire: async () => ({ok: false, code: "session-not-found"}),
+    stopDescendants: async () => ({ok: false, code: "session-not-found"}),
     header: async () => ({ok: false, code: "session-not-found"}),
     running: () => [],
     session: (id) => {
@@ -879,7 +881,7 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
      * 只记调用的先后（真实的放掉持有由 main.test.ts 与 bots.test.ts 测）。`service()` 每次在同一份记录与目录上开一个新服务（重启），
      * 等后台任务读完记录再交回；`{loaded: false}` 时开始后台任务就交回。
      */
-    async function bed(name: string, options: {readonly running?: readonly string[]; readonly abort?: () => Promise<AbortAnswer>; readonly waitRun?: () => Promise<void>; readonly retire?: () => Promise<void>; readonly signal?: AbortSignal} = {}) {
+    async function bed(name: string, options: {readonly running?: readonly string[]; readonly abort?: () => Promise<AbortAnswer>; readonly waitRun?: () => Promise<void>; readonly retire?: () => Promise<void>; readonly retired?: () => boolean; readonly signal?: AbortSignal} = {}) {
         const root = join(tmp, name);
         for (const id of ["lyra", "nova", "vega"]) {
             await mkdir(join(root, id, "memory"), {recursive: true});
@@ -894,7 +896,12 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
         const running = {current: options.running ?? []};
         const run = {current: "run-1"};
         const agent = {
-            header: NO_SESSIONS.header,
+            ...NO_SESSIONS,
+            retire: async (id: string) => {
+                order.push(`agent-retire:${id}`);
+                return options.retired?.() === false ? {ok: false, code: "log-broken"} : {ok: true};
+            },
+            stopDescendants: async () => ({ok: true, stopped: [], left: []}),
             running: () => running.current,
             session: (id: string, view?: {readonly asUser?: boolean}) => ({
                 snapshot: async () => ({status: {state: "running", runId: run.current}}),
@@ -909,13 +916,14 @@ describe("删除 bot（bots.md 输出 23、25 与“时序与寿命”）", () =
                     return answer;
                 },
             }),
-        } as unknown as Pick<AgentService, "header" | "running" | "session">;
+        } as unknown as typeof NO_SESSIONS;
         const main = {
             state: () => ({state: "none"}),
             ensure: async (bot: BotRecord) => ({ok: true, sessionId: `bot-${bot.id}`}),
             retire: async (bot: BotRecord) => {
                 order.push(`retire:${bot.id}`);
                 await options.retire?.();
+                return options.retired?.() ?? true;
             },
         } as unknown as MainConversations;
         const unread = {

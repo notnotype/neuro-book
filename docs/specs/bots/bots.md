@@ -160,19 +160,19 @@ owners:
     3. 读主对话 `bot-<id>` 的会话头得 `session-not-found`（[`agent/sessions.md`](../agent/sessions.md) 输出 28）；读得到，或得 `log-corrupt`、`needs-migration`、`session-incomplete`，都算这个 id 用过。
 
     所以删除过的 bot 的 id（含没开过主对话就删掉的）不再分配，新 bot 不会接手旧 bot 的主对话。读会话头得别的码（例如 `storage-failed`、`unavailable`）、`<状态根>/bots/` 读不了、拼出的 id 不合 bot id 的规则（输出 5）时，这次 `create` 得 `create-failed`（详情带码），不再往下试。
-23. **删除 bot。** 远程方法 `remove({botId})` → `{}`。删除是移出、保留：bot 从 `list()` 与 `bots://` 里消失，bot 目录改成墓碑，主对话的日志与它派出的子会话原样留在会话库里；没有恢复的入口。按顺序：
+23. **删除 bot。** 远程方法 `remove({botId})` → `{}`。删除是移出、保留：bot 从 `list()` 与 `bots://` 里消失，bot 目录改成墓碑，几场聊天的日志与它们派出的子会话留在会话库里；几场聊天都退役（[`agent/sessions.md`](../agent/sessions.md) 输出 38），之后没有任何一方能让它们再运行；没有恢复的入口。按顺序：
     1. 核对：不在得 `unknown-bot`；只剩这一个 bot 得 `last-bot`；bot 记录读不懂、插件存储读不了得 `storage-failed`（详情 `{detail}`）。都不改动。
     2. 等这个 bot 已经排着的头像写入做完（输出 13）。
     3. 主对话这时有运行（在跑，或在等用户批准、回答）：以用户的身份停下这一轮（[`agent/sessions.md`](../agent/sessions.md) 输出 21），缓冲区里排着的话一并清掉。没有运行时不打开主对话。停不下时得 `remove-failed`（详情 `{step: "abort", detail}`）。
     4. 写下删除标记；bot 目录已经不在（记录在、目录被删掉）时先建出空目录再写，之后照常改成墓碑。写不下时得 `remove-failed`（详情 `{step: "mark", detail}`）。
 
     写下删除标记是提交点。在它之前出错（第 1–4 步），bot 照旧在 `list()` 里、能 `ensureMain`，第 3 步已经停下的那一轮不恢复。在它之后不再回头：下面每一步出错都只写诊断 `bots.remove-failed`（带 bot id 与步骤），照样往下做、交回成功，磁盘上没做完的留给下次启动：
-    5. bot 从 `list()` 与 `bots://` 里拿掉、推 `botsChanged`；这之后它的 `ensureMain`、`markSeen`、`setPinned`、`rename` 得 `unknown-bot`，头像路由与头像写入得 404；放掉主对话的持有，不再数它的未读。主对话这时又有了运行（第 3 步之后用户又发了话）时再以用户的身份停一次，停不下只写诊断 `bots.remove-abort-failed`。
+    5. bot 从 `list()` 与 `bots://` 里拿掉、推 `botsChanged`；这之后它的 `ensureMain`、`markSeen`、`setPinned`、`rename` 得 `unknown-bot`，头像路由与头像写入得 404；不再数它的未读。先让主对话退役，再停下它派出去还在跑的子代理与后台任务，然后放掉它的持有；副聊天逐场照做，做完删掉它们的聊天记录（[`chats.md`](chats.md) 输出 11、12）。会话不在、打不开的没有可退役的，算做成，不是 `nbook.bots` 的会话不动，都写 `bots.session-retire-skipped`（会话不在时不写）；停不下的写 `bots.session-work-left`，它们的结果也叫不醒已退役的会话。有一场退役不了时写 `bots.main-retire-failed` 或 `bots.chat-retire-failed`，照样往下做，第 8 步留给下次启动。
     6. 从 bot 记录里删掉它。删不掉时停在这里，第 8 步留给下次启动；第 7 步不再补做，置顶记录里留下的那一项读时忽略，下一次写置顶时清掉（输出 24）。
     7. 从置顶记录里删掉它（输出 24）。删不掉只写诊断：留下的那一项读时忽略。
     8. 把 bot 目录改名成墓碑。
 
-    交回 `{}` 时 `list()` 已没有它、`botsChanged` 已推出。启动时，bot 目录里有删除标记的 bot 算已删除，不进 `list()`、不持有主对话、不挂 `bots://`：bot 记录里还有它就先删掉（删不掉写 `bots.remove-failed`，这次启动照样不交出它，下次启动再收拾），删掉了或记录里本来没有就把目录改成墓碑，写 `bots.removed-recovered`（info）；改不成墓碑时写 `bots.remove-failed`（步骤 `tombstone`），这个 bot 照样不交出，下次启动再试。所以任何一步之间进程被杀，下次启动都是已删除，不复活、不留半个。
+    交回 `{}` 时 `list()` 已没有它、`botsChanged` 已推出。启动时，bot 目录里有删除标记的 bot 算已删除，不进 `list()`、不持有主对话、不挂 `bots://`：bot 记录里还有它就先删掉（删不掉写 `bots.remove-failed`，这次启动照样不交出它，下次启动再收拾），删掉了或记录里本来没有就让它的几场聊天退役（同第 5 步），有一场退役不了时写 `bots.remove-failed`（步骤 `retire`）、目录留到下次启动；都退役了就把目录改成墓碑，写 `bots.removed-recovered`（info）；改不成墓碑时写 `bots.remove-failed`（步骤 `tombstone`），这个 bot 照样不交出，下次启动再试。所以任何一步之间进程被杀，下次启动都是已删除，不复活、不留半个。
 24. **置顶。** `list()` 的项带 `pinnedAt: number | null`，没置顶为 null。远程方法 `setPinned({botId, pinned})` → `{pinnedAt}`：
     - `pinned` 为真：没置顶时记下一个置顶值、交回它；已置顶时不动、交回原值（再置顶不挪位置）。为假：置顶的取消、交回 null；没置顶时不动、交回 null。值没变时不写、不推。
     - 新的置顶值比现有的都大：同一毫秒里连着置顶两个、时钟回拨时，仍是后置顶的值大。
@@ -269,8 +269,10 @@ owners:
 | `create-failed` | `create` 没做成：分配不出 id（输出 22）或复制、就位出错；详情 `{detail}`。远程方法的码，区别于启动时的诊断 `bots.create-failed` | 告诉用户原因；查状态根后重试 |
 | `last-bot` | 要删的是最后一个 bot | 不能删；先新建一个 |
 | `remove-failed` | 删除在提交点之前失败（输出 23），详情 `{step, detail}`：`abort` 是停不下在跑的一轮，`mark` 是写不下删除标记；bot 原样可用 | 告诉用户原因；`abort` 可等这一轮结束或手动停下后重试 |
-| `bots.remove-failed`（诊断） | 删除在提交点之后某一步没做成（带 bot id 与步骤），或启动时删不掉有删除标记的 bot 的记录、改不成墓碑 | 查插件存储与状态根；下次启动接着做 |
-| `bots.remove-abort-failed`（诊断） | 删除第 5 步再次停下主对话的运行失败 | 去主对话或后台任务清单停下 |
+| `bots.remove-failed`（诊断） | 删除在提交点之后某一步没做成（带 bot id 与步骤），或启动时有删除标记的 bot 删不掉记录、有会话退役不了、改不成墓碑 | 查插件存储与状态根；下次启动接着做 |
+| `bots.main-retire-failed`（诊断） | 删除第 5 步主对话退役不了，带码 | 无需处理：下次启动再退役 |
+| `bots.session-retire-skipped`（诊断） | 删除时会话打不开或不是 `nbook.bots` 的，没有退役，带会话 id 与码 | 无需处理 |
+| `bots.session-work-left`（诊断） | 删除时会话派出去的有停不下的，带会话 id 与它们的 id | 去后台任务清单停下 |
 | `bots.remove-mark-unreadable`（诊断） | 启动时查不清某个 bot 目录有没有删除标记（权限、I/O），带 bot id 与错误码：这次跳过这个目录，已登记的照旧交出，未登记的不登记 | 查目录权限；下次启动再查 |
 | `bots.remove-mark-failed`（诊断） | 删除时写不下删除标记（提交点之前），带完整路径与原因；回执是 `remove-failed`，bot 原样 | 查 bot 目录的权限与磁盘后重试 |
 | `bots.removed-recovered`（诊断，info） | 启动时做完了上次没删完的 bot | 无需处理 |

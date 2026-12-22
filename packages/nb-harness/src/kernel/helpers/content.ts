@@ -52,6 +52,7 @@ const CONTENT_FIELDS: Record<KernelEventName, Mapper | null> = {
     titleChanged: async (data, map, type) => ({...data, title: await map.text(data.title as string, {type, field: "title"})}),
     descriptionChanged: async (data, map, type) => ({...data, description: await map.text(data.description as string, {type, field: "description"})}),
     archived: null,
+    retired: null,
     runStarted: null,
     runResumed: null,
     runEnded: async (data, map, type) => {

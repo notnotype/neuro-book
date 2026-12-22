@@ -256,8 +256,10 @@ describe("未读、看到与打开（输出 5、6，验收 4）", () => {
         expect(events(second.w, "bots.chat-opened").map((item) => [item.level, item.data])).toEqual([["info", {bot: "lyra", chat: "c1", session: "bot-lyra.c1", events: expect.any(Number), ms: expect.any(Number)}]]);
         await untilClosed(second, "bot-lyra.c1");
         await waitUntil("副聊天一条未读", async () => (await chat(second.client, "c1")).unread === 1);
+        // 不拿 `toMatchObject` 核对它：Bun 会把 `expect.any` 写回被测对象，下面拿 `latestSeq` 比就什么都相等。
         const counted = await chat(second.client, "c1");
-        expect(counted).toMatchObject({unreadMore: false, seenSeq: 0, latestSeq: expect.any(Number), last: {text: "副聊天的首句", at: expect.any(Number)}});
+        expect(counted.latestSeq).toBeGreaterThan(1);
+        expect([counted.unreadMore, counted.seenSeq, counted.last?.text]).toEqual([false, 0, "副聊天的首句"]);
         expect(await bot(second.client)).toMatchObject({unread: 1, last: {text: "主聊天的一句"}, chats: {count: 1, unreadOthers: 1}});
 
         // 截到最新：给多大都只到 latestSeq；再报小的不退。
@@ -330,9 +332,9 @@ describe("收起、变化与合计（输出 4、7、8，验收 5）", () => {
             at.w.settings.clock.advance(CHATS_PUSH_MS);
             return true;
         });
-        const pushed: number[] = [];
+        const pushed: string[] = [];
         const summaries: BotItem["chats"][] = [];
-        const changed = ok(await at.client.events.chatsChanged.subscribe({}, () => pushed.push(at.w.settings.clock.now())));
+        const changed = ok(await at.client.events.chatsChanged.subscribe({}, ({botId}) => pushed.push(botId)));
         const listed = ok(await at.client.events.botsChanged.subscribe({}, (bots) => summaries.push(bots.find((item) => item.id === "lyra")!.chats)));
 
         world.endpoint.scriptFor("慢慢查", "查完了");
@@ -349,6 +351,17 @@ describe("收起、变化与合计（输出 4、7、8，验收 5）", () => {
         await waitUntil("在等你", async () => (await chat(at.client, "c1")).activity === "waiting");
         expect((await bot(at.client)).chats).toEqual({count: 1, unreadOthers: 0, waiting: 1, dispatched: {running: 0, waiting: 0}});
         await waitUntil("合计推给了窗口", () => summaries.some((item) => item.waiting === 1));
+        // 间隔里的变化攒着：过了一半时收起推的那一次，是紧接着头一次的第二次；攒着的内容它已经带上，到点不再多推。
+        const quiet = async (folded: boolean): Promise<number> => {
+            at.w.settings.clock.advance(CHATS_PUSH_MS / 2);
+            const before = pushed.length;
+            ok(await at.client.setFolded({botId: "lyra", chatId: "c1", folded}));
+            await waitUntil("收起推到", () => pushed.length > before);
+            return pushed.length;
+        };
+        expect(await quiet(true)).toBe(2);
+        expect(await quiet(false)).toBe(3);
+        expect(await quiet(true)).toBe(4);
         // 主聊天自己的那几项不受影响。
         expect(await chat(at.client, "main")).toMatchObject({activity: "idle", dispatched: {running: 0, waiting: 0}});
 
@@ -362,9 +375,8 @@ describe("收起、变化与合计（输出 4、7、8，验收 5）", () => {
         });
         await waitUntil("再推一次", () => {
             at.w.settings.clock.advance(CHATS_PUSH_MS);
-            return pushed.length >= 2;
+            return pushed.length > 4;
         });
-        for (const [index, time] of pushed.entries()) if (index > 0) expect(time - pushed[index - 1]!).toBeGreaterThanOrEqual(CHATS_PUSH_MS);
         changed.release();
         listed.release();
     });
@@ -471,6 +483,19 @@ describe("读不懂的记录（输出 9，验收 6；bots.md 输出 6）", () =>
         for (const result of [await second.client.createChat({botId: "lyra"}), await second.client.setFolded({botId: "lyra", chatId: "c1", folded: true}), await second.client.removeChat({botId: "lyra", chatId: "c1"})]) expect(result).toMatchObject({ok: false, code: "storage-failed"});
         await close(second.w);
         expect(record<unknown>(first.path, "bot-chats")).toEqual({bots: ["不是对象"]});
+    });
+
+    test("状态与转换：bot 记录里有读不出 id 的一项时，不收拾 bot 不在的那些聊天：没主的可能正是它的", async () => {
+        const first = await withMain();
+        ok(await first.client.createChat({botId: "lyra"}));
+        await close(first.w);
+        record<{readonly bots: readonly unknown[]}>(first.path, "bots", (value) => ({bots: [...value.bots, {名字: "没有 id"}]}));
+        record<StoredChats>(first.path, "bot-chats", (value) => ({bots: {...value.bots, lost: {nextSeq: 2, chats: [{...storedChat(1), sessionId: "bot-lost.c1"}]}}}));
+        const second = await open(first.path);
+        // 写入链上的下一件做完时，启动时排进去的收拾已经做完。
+        ok(await second.client.setFolded({botId: "lyra", chatId: "c1", folded: true}));
+        await close(second.w);
+        expect(Object.keys(record<StoredChats>(first.path, "bot-chats")!.bots).sort()).toEqual(["lost", "lyra"]);
     });
 
     test("bots.md 输出 6：bot 记录里一项带 runtime、一项读不懂：这两个 bot 列出来但不能用，别的 bot 照常；之后的写入原样留着它们", async () => {

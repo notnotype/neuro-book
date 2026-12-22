@@ -63,9 +63,9 @@ const contributor: PluginDefinition = (() => {
     }})})]};
 })();
 
-async function world(extra: PluginDefinition[] = []): Promise<AgentWorld> {
+async function world(extra: PluginDefinition[] = [], settings: Readonly<Record<string, unknown>> = {}): Promise<AgentWorld> {
     counter += 1;
-    const created = await agentWorld(join(root, `w${String(counter)}`), {plugins: [contributor, ...extra], userSettings: localModelSettings(endpoint.baseUrl)});
+    const created = await agentWorld(join(root, `w${String(counter)}`), {plugins: [contributor, ...extra], userSettings: {...localModelSettings(endpoint.baseUrl), ...settings}});
     worlds.push(created);
     return created;
 }
@@ -430,7 +430,7 @@ describe("有归属的会话（输出 23–27）", () => {
     }
     const revoked = (error: unknown): boolean => error instanceof Error && error.name === "ServiceRevokedError";
 
-    test("验收 6：插件建有归属的会话并持有：列表不列它，空闲 30 秒后仍开着；远程的 rewind、archive、changeProfile 与归属插件自己视图上的 switchBranch、changeProfile 得 owned-session、日志不变，按版本 3 的合同调用得 version-changed；插件停止后会话照常空闲关闭；远程 create 带 owner 得 invalid-input", async () => {
+    test("验收 6：插件建有归属的会话并持有：列表不列它，空闲 30 秒后仍开着；远程的 rewind、archive、changeProfile 与归属插件自己视图上的 switchBranch、changeProfile 得 owned-session、日志不变，按旧版本的合同调用得 version-changed；插件停止后会话照常空闲关闭；远程 create 带 owner 得 invalid-input", async () => {
         const w = await world();
         let captured: AgentService | null = null;
         const keeper = await w.register({id: "test.keeper", entries: [defineEntry({id: "server", location: "server", activationEvents: ["onStartup"], dependencies: [{key: agentKey}], activate: (context) => {
@@ -458,9 +458,9 @@ describe("有归属的会话（输出 23–27）", () => {
         // 有归属的会话用归属插件建它时定的 Profile，远程与归属插件自己都换不了（输出 26）。
         expect(await client.changeProfile({sessionId: view.id, commandId: cid(), profile: MAIN_PROFILE})).toMatchObject({ok: false, code: "owned-session"});
         expect(await view.changeProfile({commandId: cid(), profile: MAIN_PROFILE})).toMatchObject({ok: false, code: "owned-session"});
-        // changeProfile 多了这个码：按版本 3 的合同连上的窗口不认识它，整个得 version-changed，不把它报成 provider-error。
-        expect(agentSessionsContract.version).toBe(4);
-        expect(await remote.use(defineRemoteService({...agentSessionsContract, version: 3})).changeProfile({sessionId: view.id, commandId: cid(), profile: MAIN_PROFILE})).toMatchObject({ok: false, code: "version-changed"});
+        // 版本 4 多了 changeProfile 的这个码，版本 5 多了 session-retired：旧合同连上的窗口不认识它们，整个得 version-changed，不把它们报成 provider-error。
+        expect(agentSessionsContract.version).toBe(5);
+        for (const version of [3, 4]) expect(await remote.use(defineRemoteService({...agentSessionsContract, version})).changeProfile({sessionId: view.id, commandId: cid(), profile: MAIN_PROFILE})).toMatchObject({ok: false, code: "version-changed"});
         expect(await readFile(logOf(w, view.id))).toEqual(before);
         expect(await client.create({profile: WRITER, owner: {id: "x"}} as never)).toMatchObject({ok: false, code: "invalid-input"});
 
@@ -697,6 +697,125 @@ describe("有归属的会话（输出 23–27）", () => {
         await facade.session(mine.id).snapshot();
         expect(opened).toHaveLength(2);
         expect(theirs).toEqual([]);
+    });
+
+    /** 一个会话的日志里各种事件的个数；日志不经门面读，看得到写了几行。 */
+    const logged = async (w: AgentWorld, sessionId: string): Promise<{readonly lines: number; count(type: string): number}> => {
+        const lines = (await readFile(join(w.stateRoot, "agent", "sessions", sessionId, "session.jsonl"), "utf8")).split("\n").filter((line) => line !== "").map((line) => (JSON.parse(line) as {type?: string}).type);
+        return {lines: lines.length, count: (type) => lines.filter((item) => item === type).length};
+    };
+    const undeliverable = (w: AgentWorld) => w.settings.diagnostics("hub").query({}).records.filter((record) => record.event.endsWith("job-receipt-undeliverable"));
+    const spawn = (prompt: string) => ({tool: "agent_spawn", args: {profile: "nbook.agent.adhoc", prompt, initial: {role: "查资料"}, async: true}});
+    /** 中间一层：临时岗位没有派子代理的工具，用主岗位。 */
+    const spawnMain = (prompt: string) => ({tool: "agent_spawn", args: {profile: MAIN_PROFILE, prompt, async: true}});
+
+    test("输出 38：只让自己的会话退役；没打开的先打开；重复调用照样成功、日志不再多；之后发话得 session-retired，索引带 retired", async () => {
+        const w = await world();
+        const {facade} = await keeperOf(w, "test.keeper");
+        const {facade: other} = await keeperOf(w, "test.other");
+        const mine = await created(facade, "lyra");
+        const plain = await created(facade);
+        const before = await logged(w, mine.id);
+        expect(await other.retire(mine.id)).toEqual({ok: false, code: "not-owner"});
+        expect(await facade.retire(plain.id)).toEqual({ok: false, code: "not-owner"});
+        expect(await facade.retire("nope")).toMatchObject({ok: false, code: "session-not-found"});
+        expect(await other.stopDescendants(mine.id)).toEqual({ok: false, code: "not-owner"});
+        expect(await facade.stopDescendants("nope")).toMatchObject({ok: false, code: "session-not-found"});
+        expect((await logged(w, mine.id)).lines).toBe(before.lines);
+
+        await waitUntil("空闲后关闭", async () => {
+            w.settings.clock.advance(IDLE_CLOSE_MS);
+            return !(await locked(w, mine.id));
+        });
+        expect(await facade.retire(mine.id)).toEqual({ok: true});
+        const after = await logged(w, mine.id);
+        expect(after.count("retired")).toBe(1);
+        expect(await facade.retire(mine.id)).toEqual({ok: true});
+        expect((await logged(w, mine.id)).lines).toBe(after.lines);
+        expect(await mine.send({commandId: cid(), input: {text: "在吗"}})).toMatchObject({ok: false, code: "session-retired"});
+        expect((await mine.snapshot()).readOnly).toEqual({code: "session-retired"});
+        expect(await facade.entry(mine.id)).toMatchObject({ok: true, value: {retired: true}});
+        expect(await facade.stopDescendants(mine.id)).toEqual({ok: true, stopped: [], left: []});
+        await runOnServer(w, plain.id, "别的会话照常");
+    });
+
+    test("输出 38、jobs.md 输出 16：退役之后停下名下的工作：派出去的、孙会话、用户在子会话里自己开的运行都停；回执送不进去，只记一次诊断，会话不再运行；别的会话派的不停", async () => {
+        const w = await world([], {"nbook.agent/profileSettings": {[MAIN_PROFILE]: {agents: {added: [MAIN_PROFILE], removed: []}}}});
+        const {facade} = await keeperOf(w, "test.keeper");
+        const open = async (owner: string) => {
+            const result = await facade.create({profile: MAIN_PROFILE, owner: {id: owner}});
+            if (!result.ok) throw new Error(result.code);
+            return result.value;
+        };
+        const mine = await open("lyra");
+        const others = await open("nova");
+        const finished = endpoint.holdFor("先查完的");
+        const slow = endpoint.holdFor("自己慢慢查");
+        const middle = endpoint.holdFor("派一个孙会话", 2);
+        const grandchild = endpoint.holdFor("孙会话慢慢查");
+        const elsewhere = endpoint.holdFor("别处慢慢查");
+        endpoint.scriptFor("先查完的", "查完了");
+        endpoint.scriptFor("派一个孙会话", spawn("孙会话慢慢查"), "派了");
+        const dispatch = async (session: typeof mine, ...calls: ReturnType<typeof spawn | typeof spawnMain>[]) => {
+            // 假端点按会话的第一条用户消息认请求：几次都登记在同一句上。
+            for (const call of calls) {
+                endpoint.scriptFor(`我是 ${session.id}`, call, "派出去了");
+                await runOnServer(w, session.id, `我是 ${session.id}`);
+            }
+        };
+        await dispatch(mine, spawn("先查完的"), spawn("自己慢慢查"), spawnMain("派一个孙会话"));
+        await dispatch(others, spawn("别处慢慢查"));
+        await Promise.all([finished.arrived, slow.arrived, middle.arrived, grandchild.arrived, elsewhere.arrived]);
+        const childOf = (root: string) => facade.activity().filter((item) => item.root === root).map((item) => item.id);
+        const [elsewhereChild] = childOf(others.id);
+        const runs = (await logged(w, mine.id)).count("runStarted");
+
+        expect(await facade.retire(mine.id)).toEqual({ok: true});
+        // 退役不停名下的：它们还在跑。
+        const below = childOf(mine.id);
+        expect(below).toHaveLength(4);
+        finished.release();
+        await waitUntil("先查完的那个的回执送不进去", () => undeliverable(w).length === 1);
+        // 用户在查完的子会话里自己又开了一次：它不挂在任何后台任务上。
+        const direct = below.find((id) => !childOf(mine.id).includes(id))!;
+        const byUser = endpoint.holdFor("先查完的");
+        const sent = await w.service.session(direct, {asUser: true}).send({commandId: cid(), input: {text: "接着查"}});
+        expect(sent.ok).toBe(true);
+        await byUser.arrived;
+
+        const stopped = await facade.stopDescendants(mine.id);
+        expect(stopped).toMatchObject({ok: true, left: []});
+        expect(childOf(mine.id)).toEqual([]);
+        expect(childOf(others.id)).toEqual([elsewhereChild!]);
+        // 子会话没有退役：用户之后照样能发话。
+        for (const hold of [slow, middle, grandchild, byUser]) hold.release();
+        await runOnServer(w, direct, "再问一句");
+        // 两件一起停下的回执可能并成一条。
+        await waitUntil("停下的两个的回执也送不进去", () => undeliverable(w).length >= 2);
+        expect(undeliverable(w).map((record) => record.data)).toEqual(undeliverable(w).map(() => ({session: mine.id, code: "session-retired"})));
+        expect((await logged(w, mine.id)).count("runStarted")).toBe(runs);
+        elsewhere.release();
+        await waitUntil("别处的照常送回、叫醒", async () => (await logged(w, others.id)).count("runStarted") === 2);
+    });
+
+    test("输出 38：停名下的工作时子代理正在派：等它派出来再停，不漏", async () => {
+        const w = await world();
+        const {facade} = await keeperOf(w, "test.keeper");
+        const result = await facade.create({profile: MAIN_PROFILE, owner: {id: "lyra"}});
+        if (!result.ok) throw new Error(result.code);
+        const mine = result.value;
+        const child = endpoint.holdFor("慢慢查");
+        endpoint.script(spawn("慢慢查"), "派出去了");
+        const sent = await mine.send({commandId: cid(), input: {text: "派"}});
+        if (!sent.ok) throw new Error(sent.code);
+        // 工具一开始就停：这时任务多半还是正在派的。
+        await waitUntil("开始派", async () => (await mine.path()).some((event) => event.type === "toolStarted"));
+        expect(await facade.retire(mine.id)).toEqual({ok: true});
+        expect(await facade.stopDescendants(mine.id)).toMatchObject({ok: true, left: []});
+        child.release();
+        expect(facade.activity()).toEqual([]);
+        expect(w.service.running()).toEqual([]);
+        expect((await logged(w, mine.id)).count("runStarted")).toBe(1);
     });
 
     test("输出 25：有归属的前台会话在跑时 running() 照样算它；列表不列它", async () => {

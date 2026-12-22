@@ -63,6 +63,7 @@ export function advanceIndex(fold: IndexFold, events: readonly LogEvent[]): Inde
             description: event.type === "descriptionChanged" ? (data.description as string) : next.description,
             archived: event.type === "archived" ? (data.archived as boolean) : next.archived,
             turns: event.type === "turnStarted" ? next.turns + 1 : next.turns,
+            ...(event.type === "retired" ? {retired: true as const} : {}),
             lastActivityAt: quiet(event) ? next.lastActivityAt : Math.max(next.lastActivityAt, event.at),
             throughSeq: event.seq,
         };

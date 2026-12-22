@@ -24,6 +24,7 @@ export const kernelEventSpecs = {
     titleChanged: {scope: "session", kind: "ctrl"},
     descriptionChanged: {scope: "session", kind: "ctrl"},
     archived: {scope: "session", kind: "ctrl"},
+    retired: {scope: "session", kind: "ctrl"},
     runStarted: {scope: "path", kind: "ctrl"},
     runEnded: {scope: "path", kind: "ctrl"},
     runResumed: {scope: "session", kind: "ctrl"},

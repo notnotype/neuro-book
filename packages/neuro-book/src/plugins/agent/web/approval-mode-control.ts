@@ -67,6 +67,7 @@ export interface ApprovalModeOptionView {
 
 /** 停用原因的文字：会话交来的码里常见的几种说人话，其余带上码。 */
 const BLOCKED_KEYS = {
+    "session-retired": "approvalControl.blocked.sessionRetired",
     "unknown-profile": "approvalControl.blocked.unknownProfile",
     "tools-missing": "approvalControl.blocked.toolsMissing",
     "dependency-missing": "approvalControl.blocked.dependencyMissing",
@@ -83,6 +84,7 @@ const BLOCKED_KEYS = {
 
 /** 写入被拒的原因：`changeSettings` 的码里常见的几种说人话（会话本身的问题与停用原因同一句），其余带上码。 */
 const REJECTED_KEYS = {
+    "session-retired": "approvalControl.blocked.sessionRetired",
     "invalid-value": "approvalControl.rejected.unsupported",
     "unknown-key": "approvalControl.rejected.unsupported",
     "unknown-extension": "approvalControl.rejected.unsupported",

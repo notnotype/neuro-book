@@ -232,12 +232,12 @@ export const botsContract = defineRemoteService({
             effect: "write",
             errors: {"unknown-bot": NoDetail, "unknown-chat": NoDetail, "main-chat": NoDetail, "chat-unavailable": ChatUnavailableDetail, "storage-failed": Detail},
         },
-        /** 删除一场（chats.md 输出 11）：交回时 `chats` 里已没有它、`chatsChanged` 已推出。 */
+        /** 删除一场（chats.md 输出 11）：交回时 `chats` 里已没有它、`chatsChanged` 已推出，它不会再运行。`chat-remove-failed` 时什么都没变。 */
         removeChat: {
             input: Type.Object({botId: Type.String(), chatId: Type.String()}, {additionalProperties: false}),
             output: Type.Object({}, {additionalProperties: false}),
             effect: "write",
-            errors: {"unknown-bot": NoDetail, "unknown-chat": NoDetail, "main-chat": NoDetail, "storage-failed": Detail},
+            errors: {"unknown-bot": NoDetail, "unknown-chat": NoDetail, "main-chat": NoDetail, "chat-remove-failed": Type.Object({code: Type.String()}, {additionalProperties: false}), "storage-failed": Detail},
         },
         /** 改名（bots.md 输出 10）：交回存下的名字；交回时 `list()` 已是新名字、`botsChanged` 已推出。 */
         rename: {

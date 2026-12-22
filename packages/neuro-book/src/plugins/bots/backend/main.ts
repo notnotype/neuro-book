@@ -19,6 +19,7 @@ import type {AgentService} from "nbook/plugins/agent/shared/contracts";
 
 import {BOTS_PLUGIN, mainSessionId} from "../shared/contracts";
 import type {BotUnavailable, MainState} from "../shared/contracts";
+import {retireSession, stopBelow} from "./retire";
 import type {BotRecord} from "./store";
 
 /** `hold` 得 `session-busy` 时多久再试（main-conversation.md 输出 2）。 */
@@ -61,7 +62,7 @@ export class BotsStopping extends Error {
 const RETIRED: EnsureResult = {ok: false, code: "unknown-bot"};
 
 /**
- * 以用户的身份停下一场聊天正在跑的一轮（主对话见 bots.md 输出 23 的第 3、5 步，副聊天见 chats.md 输出 11；agent/sessions.md 输出 21）：门面缺省的发出者是宿主，内核只让宿主停
+ * 以用户的身份停下主对话正在跑的一轮（bots.md 输出 23 的第 3 步，agent/sessions.md 输出 21）：门面缺省的发出者是宿主，内核只让宿主停
  * 自己开的运行，主对话的轮次多是用户经远程发话开的。`running()` 里没有它时不调：停一个没打开的会话会冷打开整份日志。
  *
  * 停的是读快照时在跑的那一轮（带 `runId`），缓冲区缺省一并清空；等审批、提问的那一轮由内核随它结算，这里不另发 `resolve`。没停下
@@ -69,7 +70,7 @@ const RETIRED: EnsureResult = {ok: false, code: "unknown-bot"};
  * （别处在这期间发了话）就算停不下。
  * 停不下时交回原因（码或错误的说明），不抛。
  */
-export async function stopRun(agent: Pick<AgentService, "running" | "session">, sessionId: string, commandId: string): Promise<{readonly ok: true} | {readonly ok: false; readonly detail: string}> {
+async function stopRun(agent: Pick<AgentService, "running" | "session">, sessionId: string, commandId: string): Promise<{readonly ok: true} | {readonly ok: false; readonly detail: string}> {
     if (!agent.running().includes(sessionId)) return {ok: true};
     try {
         const session = agent.session(sessionId, {asUser: true});
@@ -104,9 +105,13 @@ export class MainConversations {
     readonly #holds = new Map<string, Held>();
     readonly #chains = new Map<string, Promise<unknown>>();
     readonly #retries = new Map<string, () => void>();
-    #sealed = false;
+    readonly #stopping = new AbortController();
 
     constructor(private readonly options: MainConversationsOptions) {}
+
+    get #sealed(): boolean {
+        return this.#stopping.signal.aborted;
+    }
 
     state(botId: string): MainState {
         return this.#states.get(botId) ?? {state: "none"};
@@ -131,27 +136,31 @@ export class MainConversations {
 
     /** 停止信号：同步封住，取消排着的重试。 */
     seal(): void {
-        this.#sealed = true;
+        this.#stopping.abort();
         for (const cancel of this.#retries.values()) cancel();
         this.#retries.clear();
     }
 
     /**
-     * bot 删除了（bots.md 输出 23 的第 5 步，main-conversation.md“时序与寿命”）：同步封住这个 bot、取消它的忙碌重试，再排在它的链上放掉
-     * 持有、清掉状态。已经排在链上的 `ensure` 先做完，所以它拿到的持有也在这一步放掉。这时主对话又有了运行（删除停下那一轮之后用户又发了
-     * 话）就再以用户的身份停一次，停不下只写 `bots.remove-abort-failed`；封住之后不停（`nbook.agent` 也在停）。
+     * bot 删除了（bots.md 输出 23 的第 5 步，main-conversation.md“时序与寿命”）：同步封住这个 bot、取消它的忙碌重试，再排在它的链上让主对话
+     * 退役、停下它派出去的，放掉持有、清掉状态。已经排在链上的 `ensure` 先做完，所以它拿到的持有也在这一步放掉。先退役后放掉持有：会话
+     * 开着，不用再打开一遍。交回退役做没做成；封住之后不做（`nbook.agent` 也在停），留给下次启动。
      */
-    retire(bot: BotRecord): Promise<void> {
+    retire(bot: BotRecord): Promise<boolean> {
         this.#retired.add(bot.id);
         this.#retries.get(bot.id)?.();
         this.#retries.delete(bot.id);
         return this.#enqueue(bot.id, async () => {
-            if (!this.#sealed) {
-                const stopped = await stopMainRun(this.options.agent, bot.id);
-                if (!stopped.ok) this.options.report("warn", "remove-abort-failed", `删除 bot ${bot.id} 时再次停下主对话的运行失败：${stopped.detail}`, {bot: bot.id, detail: stopped.detail});
-            }
+            const {agent, report} = this.options;
+            const sessionId = mainSessionId(bot.id);
+            const warn = (code: string, text: string, data: Readonly<Record<string, unknown>>): void => report("warn", code, text, data);
+            const failed = this.#sealed ? "stopping" : await retireSession(agent, sessionId, warn);
+            // 中途才封住的失败是放手，不是退役不了。
+            if (failed === null) await stopBelow(agent, sessionId, this.#stopping.signal, warn);
+            else if (!this.#sealed) warn("main-retire-failed", `retiring the main chat of bot ${bot.id} failed: ${failed}`, {bot: bot.id, code: failed});
             this.#drop(bot);
             this.#states.delete(bot.id);
+            return failed === null;
         });
     }
 

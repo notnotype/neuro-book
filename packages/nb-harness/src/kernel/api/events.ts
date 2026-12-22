@@ -167,6 +167,8 @@ export interface KernelEvents {
     /** 会话的一句话说明（宿主自动生成，`setGeneratedMeta`）。 */
     descriptionChanged: K<"session", "ctrl", {description: string}>;
     archived: K<"session", "ctrl", {archived: boolean}>;
+    /** 会话退役了：不再开运行、不再受理别的改动，不能撤销（runtime.md 输出 145）。`by` 是退役它的宿主，用户的不写。 */
+    retired: K<"session", "ctrl", {by?: Issuer}>;
 
     // ---- 运行与轮（path）----
     /** `by` 是开这次运行的发出者，用户与旧日志不写（runtime.md 输出 85）。 */

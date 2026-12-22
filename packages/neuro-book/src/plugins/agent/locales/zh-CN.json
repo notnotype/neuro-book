@@ -264,6 +264,7 @@
             "inputTooLarge": "消息过长。",
             "inputRejected": "消息被规则拦截。",
             "readOnly": "当前会话为只读。",
+            "sessionRetired": "这场聊天已经删除，不能再继续。",
             "other": "发送失败（{{code}}）。",
             "ruleNotSaved": "已批准，但规则没有存下，下次还会问（{{code}}）。",
             "stopFailed": "没能停下，它可能还在跑（{{code}}）。"
@@ -1204,6 +1205,7 @@
         },
         "unknown": "没有收到会话的回复",
         "blocked": {
+            "sessionRetired": "这场聊天已经删除",
             "unknownProfile": "会话用的 Profile 不在了，会话只读",
             "toolsMissing": "会话缺少必需的工具，会话只读",
             "dependencyMissing": "会话依赖的扩展不在了，会话只读",
