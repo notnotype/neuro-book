@@ -4,11 +4,12 @@
  * （有久没提的才出）、搜索与“+ 新建伏笔”。受控：值都由宿主给，改了发 `update:*`。页面把它放进 canon 的页头里，和标题、“在看”
  * 合成一块，不另起一条顶栏。
  */
-import {computed} from "vue";
+import {computed, shallowRef} from "vue";
 
 import {Button, Input, SegmentedControl, Select} from "@notnotype/nb-ui/components";
 
 import type {TimelineLens, TimelineVolume} from "../foreshadow-timeline";
+import {useContainerWidth} from "../page-shell";
 import {usePlotText} from "../text";
 
 const props = withDefaults(defineProps<{
@@ -37,6 +38,13 @@ const emit = defineEmits<{
 }>();
 
 const text = usePlotText();
+/**
+ * 工具条窄到放不下三段视角（IDE 布局里侧栏与活动条挤剩的编辑区）时分段改为换行，标签不截断；
+ * 平时不换行，保留滑动的指示块（换行模式没有它，见 nb-ui SegmentedControl.md）。
+ */
+const root = shallowRef<HTMLElement | null>(null);
+const width = useContainerWidth(root);
+const wrapLens = computed(() => Number.isFinite(width.value) && width.value < 320);
 const lensOptions = computed(() => (["volume", "person", "object"] as const).map((value) => ({value, label: text(`timeline.lens.${value}`)})));
 const volumeOptions = computed(() => [
     {value: "all", label: text("timeline.range.all", {from: 1, to: Math.max(1, props.total)})},
@@ -46,10 +54,10 @@ const volumeOptions = computed(() => [
 
 <template>
     <!-- 窄于 480px（按工具条自己的宽度，不按窗口）时右半边占满一行，搜索框另起一行铺满，占位文字不被截断。 -->
-    <div class="@container" role="toolbar" :aria-label="text('editorPages.ledger.title')" data-fs-toolbar>
+    <div ref="root" class="@container" role="toolbar" :aria-label="text('editorPages.ledger.title')" data-fs-toolbar>
         <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <div class="flex min-w-0 flex-wrap items-center gap-2">
-                <SegmentedControl size="sm" :aria-label="text('timeline.lens.label')" :options="lensOptions" :model-value="lens" data-fs-lens @update:model-value="(value) => emit('update:lens', value as TimelineLens)" />
+                <SegmentedControl size="sm" :wrap="wrapLens" :aria-label="text('timeline.lens.label')" :options="lensOptions" :model-value="lens" data-fs-lens @update:model-value="(value) => emit('update:lens', value as TimelineLens)" />
                 <Select
                     v-if="volumes.length >= 2"
                     size="sm"
