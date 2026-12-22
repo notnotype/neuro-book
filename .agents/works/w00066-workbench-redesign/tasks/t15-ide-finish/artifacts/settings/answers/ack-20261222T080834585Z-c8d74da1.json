@@ -1,0 +1,13 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t15-ide-finish",
+    "artifactId": "settings",
+    "ackId": "20261222T080834585Z-c8d74da1",
+    "answers": [
+        "20261222T075927688Z-a5113a59"
+    ],
+    "through": "20261222T075927688Z-a5113a59",
+    "included": [],
+    "ackedAt": "2026-12-22T08:08:34.585Z"
+}
