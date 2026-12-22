@@ -106,6 +106,15 @@ owners:
 
 Smoke：`e2e/no-model.e2e.ts`。
 
+## 实现合同
+
+- **公开入口**：`nbook/plugins/models/shared/contracts` 转出接入流程 `createModelConnector`（`prepare`、`connect`、`bindMain`）、失败码 `ConnectFailureCode` 与 `connectFailureOf`、拿密钥的资料 `PROVIDER_GUIDES`、人民币估价 `cnyOf`、“还没有模型”的判断 `needsModel`，以及窗口服务键 `connectPanelKey`（`load()` 交回面板组件，`reset()` 回到选一家）。
+- **owner 与依赖方向**：流程、失败码与资料在 `nbook.models` 的 `shared/`，面板的状态与组件在它的浏览器入口；新手引导与 `nbook.agent` 只经上面的公开入口用它，面板组件只发 `leave`，接好了没有由宿主看模型快照。流程只调 [`service.md`](service.md) 的远程合同，不碰设置文件与凭据库。
+- **关键不变量**：
+  - 一次只有一次连接在途：换一家、返回、再点一次让旧的作废，迟到的结果不改界面（`panel-state.test.ts`“返回让在途的连接作废”，`connector.test.ts`“作废”）。
+  - 失败不删已建好的服务商与存下的密钥；只有这次手填、被说没有的模型行会去掉（`connector.test.ts` 输出 12、13 两条）。
+  - 主力只在“开始用”之后绑上，另外四个角色不动（`panel-state.test.ts`“开始用之后只有主力绑上”，`e2e/no-model.e2e.ts` 验收 1）。
+
 ## 证据
 
 - 批准依据：开发者 2026-12-20 在 [w00066 t15](../../../.agents/works/w00066-workbench-redesign/tasks/t15-ide-finish/README.md) 的评审板 `nomodel` v2 选“就按它做”。

@@ -122,11 +122,12 @@ type Roles = {items: Array<{id: string; axis: "gradient" | "specialist"; name: s
 9. **来源漂移**：设置里来历是 `source` 的条目在来源里没有了（服务商的列表不再有它，或 OMP 升级后目录里没有了），条目保留、模型行标 `missing`（界面写“服务商已不再提供”，可移除），解析为 `unknown-model`，写一条诊断；用户在界面里重新选。目录里有这一行、但它不能当对话模型发（传输不走 HTTP 请求的 Bedrock、Cursor、Codex，或图片生成这类不是对话类的模型）时，行标 `unsupported`，同样解析为 `unknown-model`。服务商的列表里没有、但用户配置过（设置里有条目，或被角色绑着）且目录里有这一行的模型不算漂移：照常可用、照常解析，行上 `unlisted: true`（界面写“列表里没有”）；没配置过的目录模型仍跟着列表走。账号真用不了时调用以服务商的错误失败（服务商的列表可能不全，例如 DeepSeek 的 `/models` 不列 `deepseek-v4-flash`）。
 10. **`modelsKey`**：`port(profileDefaults?)` 交出所有会话共用的模型端口，`profileDefaults(profile)` 每次解析都调，换 Profile、改 Profile 设置即时生效；`snapshot()` 给出启用的模型、角色及其有效性；`onChange`。
 11. **检测**：`check` 发一条很短的请求（最大输出 min(32, 模型上限)、不带推理、超时 30 秒），结果是通过，或失败的类别、一句话与服务商原文（遮盖过、截到 8 KB）。结果不落盘。服务端没有批量检测：“检测全部”由调用方逐个调 `check`、自己限并发（设置页的做法见 [`models/settings-pages.md`](settings-pages.md) 输出 8）。
-12. **远程合同 `nbook.models/settings`**（版本 6，服务端提供，浏览器调用；相对版本 5：服务商加 `proxy`（快照与 `updateProvider`），模型行加 `unlisted`，快照加在线目录的状态 `catalog`，加 `refreshCatalog`，列表失败原因加 `proxy`；补丁一律“省略不改、`null` 清除”）：
+12. **远程合同 `nbook.models/settings`**（版本 7，服务端提供，浏览器调用；相对版本 6：加 `templateModels`（输出 31），`check` 的失败码加 `model-not-found`（输出 30）；相对版本 5：服务商加 `proxy`（快照与 `updateProvider`），模型行加 `unlisted`，快照加在线目录的状态 `catalog`，加 `refreshCatalog`，列表失败原因加 `proxy`；补丁一律“省略不改、`null` 清除”）：
 
     | 方法 | 读写 | 业务码 |
     |---|---|---|
     | `templates()` | read | 无 |
+    | `templateModels({template, ids})` | read | `unknown-template` |
     | `snapshot()`，事件 `changed` | read | 无 |
     | `addProvider({template, region?, name?, baseUrl?, api?})` | write | `unknown-template`、`template-unavailable`、`invalid-value`、`write-conflict`、`settings-unavailable`、`credentials-unavailable` |
     | `duplicateProvider(id)` | write | `unknown-provider`、`invalid-value`、`write-conflict`、`settings-unavailable`、`credentials-unavailable`、`partially-applied` |
@@ -187,9 +188,9 @@ type Roles = {items: Array<{id: string; axis: "gradient" | "specialist"; name: s
     - **owner**：nb-models 的核心只接受宿主给的 `adjustHeaders(url, headers, configured)`（`configured` 是用户配的头，`env:` 已解析、名字小写），不写应用名；头的内容、地址判断与应用版本在 `nbook.models`（`backend/attribution.ts`）。
 28. **列表里带的窗口。** OpenAI 兼容的列表里某一行带正整数的 `max_model_len`（vLLM）时，读作这一行的上下文窗口来源值；不带或不是正整数时窗口留空，不猜（生产栈的路由会省掉这个字段）；原有的 `context_length`、`context_window` 读法不变。LM Studio 与 Ollama 的 `/v1/models` 不带窗口：添加之后每个模型都缺窗口、不启用，要逐个补（已知限制）。
 29. **添加服务商不绑角色。** `addProvider` 不改变任何角色的绑定：添加前没绑定的角色添加后仍没绑定（全空仍全空），已绑定的不变。
-30. **检测分得清没有这个模型。**（planned）`check` 失败时的 `code`：服务商说没有这个模型为 `model-not-found`（404 或 400，且错误的类型、码或文字指向模型），别的 404、405 为 `not-found`（这个地址上没有接口）；`kind` 不变，仍是 `provider`。对话请求的归类不变。
-31. **没添加的模板的模型行。**（planned）`templateModels({template, ids})` 按 id 取打包目录里的名字、上下文窗口与单价，一次至多 20 个，没有的不交回；没有这个模板为 `unknown-template`。合同版本升到 7。
-32. **Claude 用密钥。**（planned）`anthropic` 模板能用 API Key 添加：目录把它归在要登录的一类，是因为它另有订阅登录；官方接口认 `x-api-key`。名字写“Anthropic (Claude)”，不提订阅。其它要登录的模板不变。
+30. **检测分得清没有这个模型。**`check` 失败时的 `code`：服务商说没有这个模型为 `model-not-found`（404 或 400，且错误的类型、码或文字指向模型），别的 404、405 为 `not-found`（这个地址上没有接口）；`kind` 不变，仍是 `provider`。对话请求的归类不变。
+31. **没添加的模板的模型行。**`templateModels({template, ids})` 按 id 取打包目录里的名字、上下文窗口与单价，一次至多 20 个，没有的不交回；没有这个模板为 `unknown-template`。合同版本升到 7。
+32. **Claude 用密钥。**`anthropic` 模板能用 API Key 添加：目录把它归在要登录的一类，是因为它另有订阅登录；官方接口认 `x-api-key`。名字写“Anthropic (Claude)”，不提订阅。其它要登录的模板不变。
 
 ## 状态与转换
 
