@@ -91,6 +91,7 @@ export const NB_LAYOUT_THEME_VARS: readonly NbLayoutThemeVar[] = [
     {name: "--nb-layout-splitter-seam", kind: "host", fallback: `var(--nb-layout-divider, ${DIVIDER})`},
     {name: "--nb-layout-splitter-seam-inset", kind: "host", fallback: "0px"},
     {name: "--nb-layout-sortable-first-line", kind: "host", fallback: "1lh"},
+    {name: "--nb-layout-leaf-clip-margin", kind: "host", fallback: "0px"},
     {name: "--nb-layout-sortable-held-shadow", kind: "host", fallback: `0 0 0 1px var(--nb-layout-divider, ${DIVIDER}), 0 4px 12px color-mix(in srgb, var(--nb-layout-shadow-color, #000) 14%, transparent)`},
 
     // 组件自己写在行内的几何。

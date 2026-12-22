@@ -1,7 +1,9 @@
 import {afterEach, describe, expect, it, onTestFinished, vi} from "vitest";
+import {compileStyle, parse} from "vue/compiler-sfc";
 import {mount, type VueWrapper} from "@vue/test-utils";
 import {computed, defineComponent, h, nextTick, ref} from "vue";
 import NestedGrid from "./NestedGrid.vue";
+import nestedGridSource from "./NestedGrid.vue?raw";
 import FloatWindowHandles from "./FloatWindowHandles.vue";
 import LeavingHost from "./test-fixtures/LeavingHost.vue";
 import {moveGridFocus} from "./grid-focus";
@@ -232,6 +234,26 @@ describe("NestedGrid 按矩形摆放", () => {
 
         const {style} = wrapper.get<HTMLElement>('[data-leaf="top"] > [data-leaf-content="top"]').element;
         expect([style.width, style.height]).toEqual(["699px", "300px"]);
+    });
+    it("叶裁切的外扩：缺省 0，宿主在祖先上设 --nb-layout-leaf-clip-margin 时外框与叶盒都按它外扩，好让叶里卡片的外投影不被切掉", () => {
+        // 测试的 Vite 不处理组件样式（css 缺省不收），这里把组件自己的样式块编译了贴进页面，读的是真实的规则。
+        const block = parse(nestedGridSource).descriptor.styles[0];
+        if (block === undefined) throw new Error("NestedGrid.vue 没有样式块");
+        const sheet = document.createElement("style");
+        sheet.textContent = compileStyle({source: block.content, filename: "NestedGrid.vue", id: "nested-grid", scoped: false}).code;
+        document.head.append(sheet);
+        onTestFinished(() => sheet.remove());
+        const grid = createGrid<string>({kind: "leaf", id: "only", ref: "only", size: {width: 0, height: 0}}, {sashSize: SASH});
+        const wrapper = mountRenderer(grid.root(), grid.layout(CONTAINER));
+        const clipping = (): Array<{overflow: string; margin: string}> =>
+            ['[data-leaf="only"]', '[data-leaf-content="only"]'].map((selector) => {
+                const computed = getComputedStyle(wrapper.get<HTMLElement>(selector).element);
+                return {overflow: computed.overflow, margin: computed.getPropertyValue("overflow-clip-margin")};
+            });
+
+        expect(clipping()).toEqual([{overflow: "clip", margin: "0px"}, {overflow: "clip", margin: "0px"}]);
+        (wrapper.element.parentElement as HTMLElement).style.setProperty("--nb-layout-leaf-clip-margin", "24px");
+        expect(clipping()).toEqual([{overflow: "clip", margin: "24px"}, {overflow: "clip", margin: "24px"}]);
     });
 });
 

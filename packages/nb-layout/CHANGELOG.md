@@ -7,9 +7,11 @@
 ### 新增
 
 - `GridLeafShape` 多了可选的 `content`（`inset` 与 `radius`）：过渡中内容外层按它裁，不写时同外框。卡片的边线画在卡片外面的宿主用它，免得内容盖住边线。
+- `NestedGrid` 读宿主旋钮 `--nb-layout-leaf-clip-margin`（缺省 `0px`）：叶的外框与叶盒按它外扩裁切的边（`overflow-clip-margin`），`leaf` 插槽里带外投影的浮岛卡片设成投影伸出的距离，投影就不会被切掉。网格根仍在自己的边上裁切，贴着网格边的叶要靠宿主留出空隙。
 
 ### 改动
 
+- `NestedGrid` 的叶盒（`data-leaf-content`）从 `overflow: hidden` 改成 `overflow: clip`，与外框相同：裁的范围不变，但它不再是滚动容器，叶里的 `scrollIntoView`、聚焦不会再把整块叶的内容卷走。
 - `Splitter` 的面板缺省自成层叠上下文（`isolation: isolate`）：面板内容的 `z-index` 不再越过分隔线，贴边的吸顶栏盖不住悬停线。要留意的是在面板里就地渲染、靠 `z-index` 盖住整页的 `position: fixed` 浮层：它现在会被后面的面板与分隔线压住，给那块面板写 `overflow: "visible"`（不裁切也不隔离，和以前一样），或把浮层传送到 `body`。已经写了 `overflow: "visible"` 的面板不变。
 
 ### 修复

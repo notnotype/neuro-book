@@ -834,6 +834,8 @@ defineExpose({
     top: 0;
     left: 0;
     overflow: clip;
+    /* 叶裁切的外扩（宿主旋钮，缺省 0）：叶里画带外投影的浮岛卡片时，宿主设成投影伸出的距离，投影不被外框与叶盒的边切掉。 */
+    overflow-clip-margin: var(--nb-layout-leaf-clip-margin, 0px);
     contain: layout;
 }
 
@@ -989,12 +991,14 @@ defineExpose({
     pointer-events: none;
 }
 
+/* `clip` 而不是 `hidden`：理由同根上的；`overflow-clip-margin` 也只对 `clip` 起作用，外扩与外框同一个旋钮。 */
 .nb-grid-leaf {
     display: flex;
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    overflow: hidden;
+    overflow: clip;
+    overflow-clip-margin: var(--nb-layout-leaf-clip-margin, 0px);
 }
 
 /*
