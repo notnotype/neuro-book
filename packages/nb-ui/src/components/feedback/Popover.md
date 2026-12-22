@@ -12,7 +12,7 @@
 
 ### 头、身、脚
 
-给了 `title` 属性，或 `header-extra`、`footer`、`footer-leading` 插槽之一，面板就分成三段（结构模式）：头（`title` 在左、`header-extra` 在右，右侧是概况一类的次要文字）、身（默认插槽）、脚（`footer-leading` 在左，放次要入口；`footer` 在右，放按钮，间距 6px）。头与脚通栏，左右留白与身的左右内边距同取 16px（面板上的本地变量 `--nb-popover-pad-inline`），脚的上沿一条 `--divider` 分隔线。四者都没给时仍是现在的 12px 内边距纯盒子，类名与结构不变。
+给了 `title` 属性，或 `header-extra`、`footer`、`footer-leading` 插槽之一，面板就分成三段（结构模式）：头（`title` 在左、`header-extra` 在右，右侧是概况一类的次要文字）、身（默认插槽）、脚（`footer-leading` 在左，放次要入口；`footer` 在右，放按钮，间距 6px）。头与脚通栏，左右留白与身的左右内边距同取 16px（面板上的本地变量 `--nb-popover-pad-inline`），脚的上沿一条 `--divider` 分隔线。在 `contentClass` 里限了最大高度（`max-h-*`）时，头脚不动、身在两者之间纵向滚动。四者都没给时仍是现在的 12px 内边距纯盒子，类名与结构不变。
 
 结构模式下面板自己没有内边距，内边距归身：不要在 `contentClass` 里写内边距类（`p-4` 之类），它照样加在面板根上，头脚就不通栏了；要调身的内边距在默认插槽里自己套一层。
 

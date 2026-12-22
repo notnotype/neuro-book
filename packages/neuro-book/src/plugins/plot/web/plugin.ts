@@ -470,7 +470,12 @@ export const plotBrowserPlugin: PluginDefinition = {
                             openCausalNet: (beatId: string | null) => execute(OPEN_CAUSAL_NET_COMMAND, beatId ? {beat: beatId} : {}),
                         }),
                         [SECRETS_PAGE]: tablePage<SecretsPageState>("secrets", () => import("./components/SecretsPage.vue"), () => ({position: "", planned: false, segment: "all", people: null}), {reads, client, open}),
-                        [LEDGER_PAGE]: tablePage<LedgerPageState>("ledger", () => import("./components/LedgerPage.vue"), () => ({position: "", planned: false, segment: "unpaid"}), {reads, client, open}),
+                        [LEDGER_PAGE]: tablePage<LedgerPageState>("ledger", () => import("./components/LedgerPage.vue"), () => ({position: "", planned: false, lens: "volume", attention: false, query: "", volume: null}), {
+                            reads,
+                            client,
+                            open,
+                            openChapter: (chapter: string) => execute(OPEN_ARRANGE_COMMAND, {chapter}),
+                        }),
                         [DECISIONS_PAGE]: tablePage<DecisionsPageState>("decisions", () => import("./components/DecisionsPage.vue"), () => ({position: "", planned: false, segment: "pending"}), {reads, client, open}),
                         [GOALS_PAGE]: tablePage<GoalsPageState>("goals", () => import("./components/GoalsPage.vue"), () => ({position: "", planned: false, holder: null, finished: false, collapsed: []}), {reads, client, open}),
                     },

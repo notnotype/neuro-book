@@ -28,7 +28,10 @@ const props = withDefaults(defineProps<{
     planned?: boolean;
     /** 内容列封顶 1100 像素（表格页）；否则同条目页的 760。 */
     wide?: boolean;
-}>(), {position: "", planned: false, wide: false});
+    /** 不封顶，随页面铺满（横向的画布页）；优先于 `wide`。 */
+    fluid?: boolean;
+}>(), {position: "", planned: false, wide: false, fluid: false});
+const column = computed(() => (props.fluid ? "" : props.wide ? "max-w-[1100px]" : "max-w-[760px]"));
 
 const emit = defineEmits<{
     (event: "update:position", value: string): void;
@@ -38,6 +41,8 @@ const emit = defineEmits<{
 defineSlots<{
     /** 标题下面的一行（例如保密档）。 */
     default?(): unknown;
+    /** 标题与“在看”下面整行的工具条，占满列宽。 */
+    toolbar?(): unknown;
 }>();
 
 const port = useText();
@@ -62,10 +67,10 @@ const readOnly = computed(() => readOnlyNotice(props.world));
 
 <template>
     <header class="border-b border-[var(--divider)] bg-[var(--panel-surface)] px-8 pb-4 max-[480px]:px-4" data-page-head>
-        <div class="mx-auto" :class="props.wide ? 'max-w-[1100px]' : 'max-w-[760px]'">
+        <div class="mx-auto" :class="column">
             <WorldStatus :disconnected="props.world.connection.value === 'ended'" :read-only="readOnly === null ? '' : port.t(readOnly)" @retry="props.world.retry()" />
         </div>
-        <div class="mx-auto flex flex-wrap items-start gap-x-4 gap-y-2" :class="props.wide ? 'max-w-[1100px]' : 'max-w-[760px]'">
+        <div class="mx-auto flex flex-wrap items-start gap-x-4 gap-y-2" :class="column">
             <div class="min-w-0 flex-1 basis-64">
                 <h1 class="text-[length:var(--text-xl)] font-semibold text-[var(--text-main)]">{{ props.title }}</h1>
                 <slot />
@@ -86,6 +91,10 @@ const readOnly = computed(() => readOnlyNotice(props.world));
                     @update:line="(value: string) => props.windowLine.set(value)"
                 />
             </div>
+        </div>
+        <!-- 整行的工具条：放在标题与“在看”下面、占满列宽，不与“在看”抢同一行的宽度。 -->
+        <div v-if="$slots.toolbar" class="mx-auto mt-3" :class="column" data-page-head-toolbar>
+            <slot name="toolbar" />
         </div>
     </header>
 </template>

@@ -198,9 +198,12 @@ let cornerObserver: ResizeObserver | null = null;
 let cornerMutations: MutationObserver | null = null;
 let observedCornerAnchor: HTMLElement | null = null;
 let reportedCorner = -1;
+/** 同一个量也写在外壳根上（`--workbench-corner-reserve`）：页面里贴右下角的浮钮（例如伏笔账本的“待排章”）按它往上让。 */
+const cornerReserve = ref(0);
 function reportCorner(reserve: number): void {
     if (reserve === reportedCorner) return;
     reportedCorner = reserve;
+    cornerReserve.value = reserve;
     props.reportCompanionCorner?.(reserve);
 }
 function measureCorner(anchor: HTMLElement): void {
@@ -1320,7 +1323,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
 
 <template>
     <div ref="hostEl" class="workbench-shell-host" tabindex="-1" @focusin="onHostFocusIn" @contextmenu="onOwnHeadContextMenu">
-        <div class="workbench-shell" data-workbench-shell :data-workbench-mode="workbenchMode ?? 'ide'" :data-workbench-mode-ready="scenes === undefined || scenes.state.ready ? 'true' : undefined" :data-workbench-scene="workbenchMode === 'scene' ? (activeScene?.id ?? '') : undefined" :data-layout-diagnostics="diagnostics" :data-panel-count="panelCount">
+        <div class="workbench-shell" data-workbench-shell :style="{'--workbench-corner-reserve': `${cornerReserve}px`}" :data-workbench-mode="workbenchMode ?? 'ide'" :data-workbench-mode-ready="scenes === undefined || scenes.state.ready ? 'true' : undefined" :data-workbench-scene="workbenchMode === 'scene' ? (activeScene?.id ?? '') : undefined" :data-layout-diagnostics="diagnostics" :data-panel-count="panelCount">
             <div class="workbench-shell__titlebar-slot" data-shell-titlebar :style="{height: titlebarHeight}">
                 <WorkbenchTitleBar
                     v-if="chrome !== undefined"

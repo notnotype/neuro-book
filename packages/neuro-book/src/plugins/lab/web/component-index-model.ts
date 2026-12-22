@@ -86,6 +86,8 @@ export function deriveDisplayMode(name: string, kind?: LabComponentKind): LabDis
         name === "StoryBeatArrange" ||
         name === "CausalNetPage" ||
         name === "ChapterArrangePage" ||
+        name === "ForeshadowBoard" ||
+        name === "ForeshadowTimeline" ||
         /^StoryBeat(?:Net(?:Edit|List|Rail|Side)|Arrange(?:Dock|HLanes|PovEdit|Ruler|Side|ThreadOverlay))$/u.test(name) ||
         name === "AgentChatFlow" ||
         name === "ProjectPickerView" ||

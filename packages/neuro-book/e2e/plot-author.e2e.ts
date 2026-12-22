@@ -127,17 +127,29 @@ test("验收 1：旧“剧情”活动栏入口已退役，统一“故事”侧
     await expect(table.locator("[data-secret-row]")).toHaveText([/软禁处留着的是魔偶/u]);
 });
 
-test("验收 2：伏笔账本“还没收”不含收了与放弃的，“已放弃”里有放弃的那条，没打算的写“待排回收”；经人物页“目标”分页可进全局目标表，有瞒着别人的目标与打架的对方，打开开关多出达成的", async ({page}) => {
+test("验收 2：伏笔脉络轴上收了的、放弃的各有状态色，没打算怎么收的在待排里排回收；打开抽屉左边的脉络轴不让宽、Esc 收起；经人物页“目标”分页可进全局目标表，有瞒着别人的目标与打架的对方，打开开关多出达成的", async ({page}) => {
     await open(page);
     await openTable(page, "伏笔账本");
     const ledger = plotPage(page, "ledger");
-    const rows = ledger.locator("[data-ledger-row]");
-    await expect(rows.first()).toBeVisible();
-    await expect(rows.filter({hasText: "彗的五条建议"})).toHaveCount(0);
-    await expect(rows.filter({hasText: "被划掉的第五条"})).toHaveCount(0);
-    await expect(rows.filter({hasText: "星瑾不吃煎蛋"}).locator("[data-cell=\"next\"]")).toHaveText("待排回收");
-    await ledger.getByRole("radio").filter({hasText: /^已放弃/u}).click();
-    await expect(rows).toHaveText([/被划掉的第五条/u]);
+    const lanes = ledger.locator("[data-fs-lane]");
+    await expect(lanes.first()).toBeVisible();
+    await expect(lanes.filter({hasText: "彗的五条建议"})).toHaveAttribute("data-fs-tone", "paid");
+    await expect(lanes.filter({hasText: "被划掉的第五条"})).toHaveAttribute("data-fs-tone", "dropped");
+    await ledger.locator("[data-fs-unplaced-fab]").click();
+    await expect(page.locator("[data-fs-unplaced-item]", {hasText: "星瑾不吃煎蛋"})).toHaveAttribute("data-fs-unplaced-role", "payoff");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[data-fs-unplaced-item]")).toHaveCount(0);
+
+    // 抽屉浮在画布上：打开前后脉络轴的外框一样大。
+    const timeline = ledger.locator("[data-fs-timeline]");
+    const before = await timeline.boundingBox();
+    await lanes.filter({hasText: "星瑾不吃煎蛋"}).locator("[data-fs-lane-name]").click();
+    const drawer = page.locator("[data-fs-drawer]");
+    await expect(drawer).toBeVisible();
+    await expect(drawer.locator("[data-fs-drawer-title]")).toHaveText("星瑾不吃煎蛋");
+    expect(await timeline.boundingBox()).toEqual(before);
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
 
     // 目标条目不在默认条目树显示；经星瑕人物页「目标」分页右上快捷入口进入全局目标表。
     await openEntry(page, "星瑕", ["人物"]);
@@ -339,8 +351,9 @@ test("验收 6：待定与约束页可打开；390 与 600 像素宽时总览页
         await expect(plotPage(page, "secrets").locator("[data-secrets-table]")).toHaveCount(0);
         await segmentsReadable(plotPage(page, "secrets"));
     });
+    // 脉络轴本身是横向滚动的画布（长篇按章横滚），量页头与工具条，整页不许横向溢出。
     await openTable(page, "伏笔账本");
-    await narrow(plotPage(page, "ledger"), () => segmentsReadable(plotPage(page, "ledger")));
+    await narrow(plotPage(page, "ledger").locator("[data-page-head]"), () => segmentsReadable(plotPage(page, "ledger")));
     // 分页量分页的内容（连同它外面的滚动容器，页头宽了也量得到）；分页的标签条本来就是横着滚的（nb-ui 的 Tabs），不算。
     const panel = entryPage(page).getByRole("tabpanel");
     await openEntry(page, "星瑾", ["人物"]);

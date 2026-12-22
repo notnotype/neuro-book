@@ -82,12 +82,15 @@ function omitClass(attrs: Record<string, unknown>): Record<string, unknown> {
 // `useSlots()` 给的对象不是响应式的，放进 computed 会一直停在第一次的结果（打开后才给 `footer` 时脚不出现）：每次渲染现取。
 const hasHead = (): boolean => (props.title !== undefined && props.title !== "") || slots["header-extra"] !== undefined;
 const hasFoot = (): boolean => slots.footer !== undefined || slots["footer-leading"] !== undefined;
-/** 结构模式：头、身、脚任一给了就是，根上不再有 `p-3`，内边距归身，头脚通栏。 */
+/**
+ * 结构模式：头、身、脚任一给了就是，根上不再有 `p-3`，内边距归身，头脚通栏。根排成纵列、只有身能缩：调用方在
+ * `contentClass` 里限了最大高度时，身在头脚之间滚动，脚不被挤出面板。
+ */
 const structured = (): boolean => hasHead() || hasFoot();
 const contentMergedClass = (extraClass: unknown): string =>
     cn(
         "nb-ui-popover-surface nb-surface-glass-elevated nb-ui-popover-motion relative text-[var(--text-main)] outline-none select-none max-w-[calc(100vw-32px)]",
-        structured() ? "" : "p-3",
+        structured() ? "flex flex-col" : "p-3",
         props.arrow ? "nb-popover--arrow" : "",
         props.contentClass,
         extraClass as ClassValue,
@@ -200,7 +203,7 @@ function onCloseAutoFocus(event: Event): void {
                 :aria-label="props.label ?? (props.title || undefined)"
                 :style="{
                     zIndex: popoverZIndex,
-                    '--nb-popover-pad-inline': 'var(--space-4)',
+                    '--nb-popover-pad-inline': 'var(--space-6)',
                 }"
                 :class="contentMergedClass($attrs.class)"
                 @close-auto-focus="onCloseAutoFocus"
@@ -208,12 +211,12 @@ function onCloseAutoFocus(event: Event): void {
                 @interact-outside="onInteractOutside"
             >
                 <template v-if="structured()">
-                    <div v-if="hasHead()" class="flex items-baseline gap-3 px-[var(--nb-popover-pad-inline)] pt-3" data-popover-head>
+                    <div v-if="hasHead()" class="flex shrink-0 items-baseline gap-3 px-[var(--nb-popover-pad-inline)] pt-3" data-popover-head>
                         <span :id="titleId" class="min-w-0 flex-1 truncate text-[length:var(--text-sm)] [font-weight:var(--weight-strong)]">{{ props.title }}</span>
                         <span v-if="$slots['header-extra']" class="shrink-0 text-[length:var(--text-xs)] text-[var(--text-muted)]"><slot name="header-extra" /></span>
                     </div>
-                    <div ref="bodyRef" class="px-[var(--nb-popover-pad-inline)] py-3" data-popover-body><slot /></div>
-                    <div v-if="hasFoot()" class="flex items-center gap-1.5 border-t-[length:var(--border-w)] border-[color:var(--divider)] px-[var(--nb-popover-pad-inline)] py-2.5" data-popover-foot>
+                    <div ref="bodyRef" class="min-h-0 overflow-y-auto overscroll-contain px-[var(--nb-popover-pad-inline)] py-3" data-popover-body><slot /></div>
+                    <div v-if="hasFoot()" class="flex shrink-0 items-center gap-1.5 border-t-[length:var(--border-w)] border-[color:var(--divider)] px-[var(--nb-popover-pad-inline)] py-2.5" data-popover-foot>
                         <span v-if="$slots['footer-leading']" class="mr-auto flex min-w-0 items-center"><slot name="footer-leading" /></span>
                         <span v-if="$slots.footer" class="ml-auto flex shrink-0 items-center gap-1.5"><slot name="footer" /></span>
                     </div>

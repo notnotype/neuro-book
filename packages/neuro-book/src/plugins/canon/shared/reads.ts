@@ -77,6 +77,8 @@ export interface PageHeadProps {
     readonly planned?: boolean;
     /** 内容列封顶 1100 像素（表格页）；否则 760。 */
     readonly wide?: boolean;
+    /** 不封顶，随页面铺满（横向的画布页，页头要与下面的画布对齐）；优先于 `wide`。 */
+    readonly fluid?: boolean;
 }
 
 /** 主线的 id（nb-canon `lines/table.ts` 的 `MAIN_LINE`；浏览器代码不引 nb-canon 的主入口，这里写字面量）。 */
