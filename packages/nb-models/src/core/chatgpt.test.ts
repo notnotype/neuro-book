@@ -1,0 +1,286 @@
+/**
+ * 用 ChatGPT 登录（docs/specs/models/service.md 输出 33）：真实的凭据库、真实的回环回调与 OMP 的 Responses 适配器，对着本机的假
+ * ChatGPT（`testing/fake-chatgpt.ts`，授权服务加订阅通道）走完登录、发请求、刷新、失效、额度用完、退出与删除。
+ * 时钟是注入的，令牌到期靠推进它。令牌都是假服务现生成的随机串，用例断言它们不出现在诊断与快照里。
+ */
+
+import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
+import {rm} from "node:fs/promises";
+import {join} from "node:path";
+
+import type {CoreSettings, ModelQuery, ModelRequest} from "@notnotype/nb-harness/kernel/contracts";
+import {openCredentials} from "@notnotype/nb-harness/models";
+import type {CredentialStore} from "@notnotype/nb-harness/models";
+import {fail, ok} from "@notnotype/nb-runtime/remote";
+import type {RemoteMethodContext} from "@notnotype/nb-runtime/remote";
+import type {ConsumerIdentity} from "@notnotype/nb-runtime/services";
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
+import type {Static} from "typebox";
+
+import type {ModelsSettingsContract} from "../contract/settings-spec";
+import type {KeyStatus} from "../contract/shapes";
+import {startFakeChatgpt} from "../testing/fake-chatgpt";
+import type {FakeChatgpt} from "../testing/fake-chatgpt";
+import {memoryIconStore, memoryModelsConfig} from "../testing/memory-store";
+import {createModelsCore} from "./core";
+import type {ModelsCore} from "./core";
+
+type Methods = ModelsSettingsContract["methods"];
+
+const CONSUMER: ConsumerIdentity = {instanceId: "browser-1", location: "browser", client: null, plugin: "acme.settings", entry: "browser", generation: null, via: null};
+const CORE: CoreSettings = {model: null, effort: null, approvalMode: "ask", readOnly: false};
+const HOST_ID = "urn:uuid:3f0b7c3e-5d0a-4c55-9a51-0c4d8b1a2e77";
+const query = (model: string): ModelQuery => ({settings: {...CORE, model}, purpose: "turn", profile: "acme.writer"});
+const text = {kind: "text" as const, text: "你好", origin: {kind: "fixed" as const, by: "kernel" as const}};
+/** 带上订阅通道不收的参数：适配器会把它们写进请求体，通道规则要去掉。 */
+const REQUEST: ModelRequest = {purpose: "turn", model: "chat/gpt-5.2", params: {maxTokens: 64, temperature: 0.3}, headers: {}, system: [], messages: [{role: "user", content: [text]}], tools: []};
+
+let tmp = "";
+let sequence = 0;
+let fake: FakeChatgpt;
+const opened: Array<{readonly core: ModelsCore; readonly credentials: CredentialStore}> = [];
+
+beforeAll(async () => {
+    tmp = await createTestTmpRoot("nb-models", "chatgpt");
+    fake = await startFakeChatgpt();
+});
+afterEach(async () => {
+    for (const {core, credentials} of opened.splice(0)) {
+        await core.close();
+        credentials.close();
+    }
+    // 假服务在用例之间复位到“一切正常”：上一个用例改的模式不串到下一个。
+    fake.set({authorize: "approve", refresh: "ok", revoke: "ok", usageLimit: false, expiresIn: 3600});
+});
+afterAll(async () => {
+    await fake.stop();
+    if (tmp !== "") await rm(tmp, {recursive: true, force: true});
+});
+
+async function start(options: {readonly chatgpt?: boolean} = {}) {
+    sequence += 1;
+    const credentials = await openCredentials(join(tmp, `credentials-${String(sequence)}.db`));
+    const records: Array<{readonly event: string; readonly message: string; readonly data: unknown}> = [];
+    const clock = {now: Date.now()};
+    const core = createModelsCore({
+        config: memoryModelsConfig(), credentials, env: {}, secret: "nb-models-test-secret", icons: memoryIconStore(), catalogUrl: null, now: () => clock.now,
+        record: (_level, event, message, data) => void records.push({event, message, data}),
+        ...(options.chatgpt === false ? {} : {chatgpt: {appName: "NeuroBook", hostId: async () => HOST_ID, endpoints: fake.endpoints, apiBase: fake.apiBase, preferredPort: 0, revokeBackoffMs: []}}),
+    });
+    opened.push({core, credentials});
+    await core.start();
+    const remote = core.remote(CONSUMER);
+    const call = <Name extends keyof Methods>(name: Name, input: Static<Methods[Name]["input"]>) =>
+        remote.methods[name](input as never, {signal: new AbortController().signal, ok, fail} as unknown as RemoteMethodContext<Methods[Name]>);
+    const key = (id = "chat"): KeyStatus | undefined => core.service.snapshot().providers.find((item) => item.id === id)?.key;
+    const send = async (model = "chat/gpt-5.2") => {
+        const resolved = core.service.port().resolve(query(model));
+        if (!resolved.ok) throw new Error(`resolve: ${resolved.code}`);
+        return resolved.call(REQUEST, new AbortController().signal, () => undefined);
+    };
+    return {core, credentials, records, clock, call, key, send};
+}
+
+type Started = Awaited<ReturnType<typeof start>>;
+
+/** 添加一家 ChatGPT、登录并等到已登录。 */
+async function signIn(world: Started): Promise<void> {
+    if (world.key() === undefined) expect(await world.call("addProvider", {template: "chatgpt", name: "chat"})).toEqual({ok: true, value: {id: "chat"}});
+    const started = await world.call("login", {provider: "chat"});
+    if (!started.ok) throw new Error(`login: ${started.code}`);
+    expect(await fake.browse(started.value.url)).toBe(200);
+    await waitUntil("已登录", () => world.key()?.kind === "login" && (world.key() as {state: string}).state === "signed-in");
+}
+
+/** 诊断与快照里不能出现任何令牌（发出过的全部，含已轮换掉的）。 */
+function expectNoTokens(world: Started): void {
+    const exposed = JSON.stringify([world.records, world.core.service.snapshot()]);
+    for (const value of fake.issued()) expect(exposed.includes(value)).toBe(false);
+}
+
+describe("用 ChatGPT 登录（输出 33）", () => {
+    it("添加、登录、按账号拉模型列表、发请求：令牌只在请求头里，请求体去掉通道不收的字段", async () => {
+        const world = await start();
+        const template = await world.call("templates", {});
+        expect(template.ok && template.value.find((item) => item.id === "chatgpt")).toMatchObject({addable: true, access: "login"});
+        expect(await world.call("addProvider", {template: "chatgpt", name: "chat"})).toEqual({ok: true, value: {id: "chat"}});
+        expect(world.key()).toEqual({kind: "login", state: "signed-out", account: null, error: null, limited: false});
+        expect(world.core.service.port().resolve(query("chat/gpt-5.2"))).toEqual({ok: false, code: "no-credentials", provider: "chat"});
+
+        const started = await world.call("login", {provider: "chat"});
+        if (!started.ok) throw new Error("login");
+        expect(world.key()).toMatchObject({state: "pending"});
+        // 首次登录是动态注册：带应用名与主机 id，回调地址在 127.0.0.1。
+        const authorize = Object.fromEntries(new URL(started.value.url).searchParams);
+        expect(authorize).toMatchObject({client_id: "dynamic_agent_client", agent_name_hint: "NeuroBook", ext_agent_host_id: HOST_ID, response_type: "code", code_challenge_method: "S256", resource: "https://api.openai.com/v1"});
+        expect(authorize.scope!.split(" ")).toContain("chatgpt.tokens.use.direct");
+        expect(new URL(authorize.redirect_uri!).hostname).toBe("127.0.0.1");
+
+        expect(await fake.browse(started.value.url)).toBe(200);
+        await waitUntil("已登录", () => (world.key() as {state?: string}).state === "signed-in");
+        expect(world.key()).toEqual({kind: "login", state: "signed-in", account: "writer@example.com", error: null, limited: false});
+        expect(world.credentials.login("chat")).toMatchObject({clientId: "oaiapp_fake_issued_client_0001", subject: "user-fake-0001", hostId: HOST_ID});
+
+        // 列表按这个账号拉：只列 visibility 为 list 的。
+        expect(await world.call("refreshSource", {provider: "chat"})).toEqual({ok: true, value: null});
+        await waitUntil("列表拉到", () => world.core.service.snapshot().providers[0]?.source.state === "ok");
+        const rows = await world.call("providerModels", {provider: "chat", offset: 0, limit: 200});
+        expect(rows.ok && rows.value.rows.map((row) => row.id)).toEqual(["gpt-5.2"]);
+        expect(fake.modelListAuthorizations.at(-1)).toBe(`Bearer ${fake.tokens().access}`);
+
+        const response = await world.send();
+        expect(response.stopReason).toBe("stop");
+        const sent = fake.responses.at(-1)!;
+        expect(sent.authorization).toBe(`Bearer ${fake.tokens().access}`);
+        expect(sent.body).toMatchObject({model: "gpt-5.2", store: false, stream: true});
+        for (const field of ["temperature", "max_output_tokens", "previous_response_id", "prompt_cache_retention", "metadata"]) expect(sent.body[field]).toBeUndefined();
+        expectNoTokens(world);
+    });
+
+    it("快到期时自动刷新：并发的请求只刷新一次，刷新令牌轮换后旧的作废", async () => {
+        const world = await start();
+        await signIn(world);
+        const first = fake.tokens();
+        world.clock.now += 3550 * 1000;
+        const before = fake.refreshCount();
+        const [a, b] = await Promise.all([world.send(), world.send()]);
+        expect([a.stopReason, b.stopReason]).toEqual(["stop", "stop"]);
+        expect(fake.refreshCount() - before).toBe(1);
+        expect(fake.tokens().refresh).not.toBe(first.refresh);
+        expect(world.credentials.login("chat")?.refresh).toBe(fake.tokens().refresh);
+        expect(fake.responses.slice(-2).every((item) => item.authorization === `Bearer ${fake.tokens().access}`)).toBe(true);
+        expectNoTokens(world);
+    });
+
+    it("刷新令牌失效：请求以 login-required 失败、状态转成要重新登录；重新登录沿用发回的 client、不再带应用名", async () => {
+        const world = await start();
+        await signIn(world);
+        fake.set({refresh: "dead"});
+        world.clock.now += 3550 * 1000;
+        const response = await world.send();
+        expect(response).toMatchObject({stopReason: "error", error: {kind: "auth", code: "login-required"}});
+        expect(world.key()).toMatchObject({state: "expired", account: "writer@example.com"});
+        expect(world.core.service.port().resolve(query("chat/gpt-5.2"))).toEqual({ok: false, code: "no-credentials", provider: "chat"});
+        expect(world.records.map((item) => item.event)).toContain("models.login.expired");
+
+        fake.set({refresh: "ok"});
+        await signIn(world);
+        const again = fake.authorizeRequests.at(-1)!;
+        expect(again.client_id).toBe("oaiapp_fake_issued_client_0001");
+        expect(again.agent_name_hint).toBeUndefined();
+        expect(again.id_token_hint).toBeDefined();
+        expect((await world.send()).stopReason).toBe("stop");
+        expectNoTokens(world);
+    });
+
+    it("刷新暂时失败：请求以 network 失败、可重试，登录与令牌都留着", async () => {
+        const world = await start();
+        await signIn(world);
+        const stored = world.credentials.login("chat");
+        fake.set({refresh: "down"});
+        world.clock.now += 3550 * 1000;
+        expect(await world.send()).toMatchObject({stopReason: "error", error: {kind: "network", code: "login-refresh-failed", retryable: true}});
+        expect(world.key()).toMatchObject({state: "signed-in"});
+        expect(world.credentials.login("chat")?.refresh).toBe(stored?.refresh);
+        fake.set({refresh: "ok"});
+        expect((await world.send()).stopReason).toBe("stop");
+    });
+
+    it("额度用完：请求只发一次、以 quota 失败，快照标出 limited，下一次成功后清掉", async () => {
+        const world = await start();
+        await signIn(world);
+        fake.set({usageLimit: true});
+        const before = fake.responses.length;
+        // 额度用完不重发：只发了一次，以 quota、chatgpt-usage-limit 结束（重发也不会好）。
+        expect(await world.send()).toMatchObject({stopReason: "error", error: {kind: "quota", code: "chatgpt-usage-limit", status: 429}});
+        expect(fake.responses.length - before).toBe(1);
+        expect(world.key()).toMatchObject({state: "signed-in", limited: true});
+        fake.set({usageLimit: false});
+        expect((await world.send()).stopReason).toBe("stop");
+        expect(world.key()).toMatchObject({limited: false});
+    });
+
+    it("登录没成功：拒绝、没授予订阅额度、新注册没发回 client 各自留下原因；state 不符的回调不算这次登录", async () => {
+        const world = await start();
+        expect(await world.call("addProvider", {template: "chatgpt", name: "chat"})).toMatchObject({ok: true});
+        for (const [mode, reason] of [["deny", "denied"], ["no-plan", "missing-scope"], ["no-client", "failed"]] as const) {
+            fake.set({authorize: mode});
+            const started = await world.call("login", {provider: "chat"});
+            if (!started.ok) throw new Error("login");
+            await fake.browse(started.value.url);
+            await waitUntil(`登录失败：${reason}`, () => (world.key() as {error?: string}).error === reason);
+            expect(world.key()).toMatchObject({state: "signed-out", error: reason});
+            expect(world.credentials.login("chat")).toBeNull();
+        }
+        fake.set({authorize: "approve"});
+        const started = await world.call("login", {provider: "chat"});
+        if (!started.ok) throw new Error("login");
+        expect(world.key()).toMatchObject({state: "pending", error: null});
+        expect(await fake.browse(started.value.url, {state: "forged"})).toBe(404);
+        expect(world.key()).toMatchObject({state: "pending"});
+        expect(await world.call("cancelLogin", {provider: "chat"})).toEqual({ok: true, value: null});
+        expect(world.key()).toMatchObject({state: "signed-out", error: null});
+    });
+
+    it("退出登录：先注销刷新令牌再删登录行；注销失败照样删、交回 revoked: false", async () => {
+        const world = await start();
+        await signIn(world);
+        const refresh = fake.tokens().refresh;
+        expect(await world.call("logout", {provider: "chat"})).toEqual({ok: true, value: {revoked: true}});
+        expect(fake.revoked.at(-1)).toEqual({token: refresh, token_type_hint: "refresh_token", client_id: "oaiapp_fake_issued_client_0001"});
+        expect(world.credentials.login("chat")).toBeNull();
+        expect(world.key()).toMatchObject({state: "signed-out", account: null});
+
+        await signIn(world);
+        fake.set({revoke: "down"});
+        expect(await world.call("logout", {provider: "chat"})).toEqual({ok: true, value: {revoked: false}});
+        expect(world.credentials.login("chat")).toBeNull();
+        expect(world.records.map((item) => item.event)).toContain("models.login.revoke-failed");
+    });
+
+    it("删服务商先注销；登录型服务商不收密钥、协议、地址与认证方式的改动", async () => {
+        const world = await start();
+        await signIn(world);
+        for (const result of [
+            await world.call("setKey", {provider: "chat", value: "sk-not-used"}),
+            await world.call("clearKey", {provider: "chat"}),
+            await world.call("updateProvider", {id: "chat", patch: {baseUrl: "https://evil.example/v1"}}),
+            await world.call("updateProvider", {id: "chat", patch: {api: "openai-completions"}}),
+            await world.call("updateProvider", {id: "chat", patch: {auth: "bearer"}}),
+        ]) expect(result).toMatchObject({ok: false, code: "invalid-value"});
+        expect(await world.call("updateProvider", {id: "chat", patch: {name: "我的 ChatGPT"}})).toEqual({ok: true, value: null});
+        const revokedBefore = fake.revoked.length;
+        expect(await world.call("removeProvider", {id: "chat"})).toEqual({ok: true, value: null});
+        expect(fake.revoked.length).toBe(revokedBefore + 1);
+        expect(world.credentials.login("chat")).toBeNull();
+    });
+
+    it("宿主没开登录：模板表里没有 ChatGPT，也不能添加", async () => {
+        const world = await start({chatgpt: false});
+        const templates = await world.call("templates", {});
+        expect(templates.ok && templates.value.some((item) => item.id === "chatgpt")).toBe(false);
+        expect(await world.call("addProvider", {template: "chatgpt"})).toMatchObject({ok: false, code: "unknown-template"});
+    });
+});
+
+describe("凭据库按行存（输出 2）", () => {
+    it("写 API Key 不碰同一家的登录行，写登录行同一账号更新原行", async () => {
+        sequence += 1;
+        const credentials = await openCredentials(join(tmp, `credentials-${String(sequence)}.db`));
+        try {
+            const login = {access: "a1", refresh: "r1", expires: 1, clientId: "oaiapp_x", hostId: HOST_ID, subject: "sub-1", scopes: ["chatgpt.tokens.use.direct"]};
+            await credentials.setLogin("p", login);
+            await credentials.set("p", "sk-one");
+            await credentials.set("p", "sk-two");
+            expect(credentials.get("p")).toBe("sk-two");
+            expect(credentials.login("p")).toMatchObject({access: "a1", subject: "sub-1"});
+            await credentials.setLogin("p", {...login, access: "a2", refresh: "r2"});
+            expect(credentials.login("p")).toMatchObject({access: "a2", refresh: "r2"});
+            await credentials.clearLogin("p");
+            expect(credentials.login("p")).toBeNull();
+        } finally {
+            credentials.close();
+        }
+    });
+});

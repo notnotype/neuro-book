@@ -22,6 +22,17 @@ export const KeyStatusSchema = Type.Union([
     Type.Object({kind: Type.Literal("stored")}, {additionalProperties: false}),
     Type.Object({kind: Type.Literal("keyless")}, {additionalProperties: false}),
     Type.Object({kind: Type.Literal("env"), name: Type.String(), found: Type.Boolean()}, {additionalProperties: false}),
+    /**
+     * 登录型服务商（输出 33）：`state` 是没登录、等浏览器里完成、已登录、登录失效要重新登录；`account` 是登录的邮箱；`error` 是
+     * 上一次登录没成功的原因，开始新的登录或成功后清掉；`limited` 是最近一次请求以额度用完失败、之后还没有成功的请求。
+     */
+    Type.Object({
+        kind: Type.Literal("login"),
+        state: Type.Union([Type.Literal("signed-out"), Type.Literal("pending"), Type.Literal("signed-in"), Type.Literal("expired")]),
+        account: Nullable(Type.String()),
+        error: Nullable(Type.Union([Type.Literal("denied"), Type.Literal("missing-scope"), Type.Literal("timeout"), Type.Literal("failed")])),
+        limited: Type.Boolean(),
+    }, {additionalProperties: false}),
 ]);
 export type KeyStatus = Static<typeof KeyStatusSchema>;
 

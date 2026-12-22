@@ -11,8 +11,8 @@
 import {createHash, createHmac, randomBytes} from "node:crypto";
 
 import type {ModelPort, ModelQuery, ModelRequest, ModelResolution} from "@notnotype/nb-harness/kernel/contracts";
-import {buildResolution, chatModels, DIRECT_ROUTE, envRefName, envValue, listingFlavor, listingHeaders, probeProtocol, requestAuth, templateRoutes} from "@notnotype/nb-harness/models";
-import type {CredentialStore, KeyAccess, ModelTarget, NetworkRoute, ProviderTarget, StartupEnv, WireApi} from "@notnotype/nb-harness/models";
+import {buildResolution, chatModels, CHATGPT_API_BASE, CHATGPT_USAGE_LIMIT, DIRECT_ROUTE, envRefName, envValue, KeyUnavailable, listingFlavor, listingHeaders, probeProtocol, requestAuth, templateRoutes} from "@notnotype/nb-harness/models";
+import type {CredentialStore, KeyAccess, LoginCredential, ModelTarget, NetworkRoute, ProviderTarget, StartupEnv, WireApi} from "@notnotype/nb-harness/models";
 import {eventSource} from "@notnotype/nb-runtime/remote";
 import type {RemoteImplementation, RemoteOutcome} from "@notnotype/nb-runtime/remote";
 import type {ConsumerIdentity} from "@notnotype/nb-runtime/services";
@@ -25,6 +25,8 @@ import type {BlankTemplate, ModelConfig, ProviderConfig, ProviderIcon, ProviderP
 import type {ModelsService, ProfileModelDefaults} from "../contract/service";
 import type {ModelsSettingsContract} from "../contract/settings-spec";
 import type {ApiCheck, CheckResult, KeyStatus, ModelRow, ModelsSnapshot, RoleStatus, SnapshotProvider, Template} from "../contract/shapes";
+import {createChatgptAuth} from "./chatgpt-login";
+import type {ChatgptAuth, ChatgptEndpoints, LoginAttempt, LoginFailure} from "./chatgpt-login";
 import {chooseModel} from "./choice";
 import {checkPng, ICON_NAME} from "./icons";
 import {availableMembers, enabledOf, findMember, listedMembers, windowOf} from "./members";
@@ -33,7 +35,7 @@ import {missingOf} from "./model-missing";
 import {createSources} from "./sources";
 import type {SourceStore} from "./sources";
 import type {ConfigKey, ConfigSlot, ModelsConfigStore, SlotWriteResult} from "./store";
-import {defaultApi, listTemplates, templateOf} from "./templates";
+import {CHATGPT_TEMPLATE, defaultApi, listTemplates, templateOf} from "./templates";
 
 /** 冲突后重读重来的次数（输出 6）。 */
 const WRITE_ATTEMPTS = 3;
@@ -88,6 +90,12 @@ export interface ModelsCoreDeps {
      * 每次请求现调，所以应用的开关改了从下一次请求起生效；不进凭据身份与解析是否过期的核对（docs/specs/models/service.md 输出 27）。
      */
     readonly adjustHeaders?: (url: URL, headers: Headers, configured: Readonly<Record<string, string>>) => void;
+    /**
+     * 用 ChatGPT 订阅登录（docs/specs/models/service.md 输出 33）。不给时模板表里没有这一项，设置里已有的登录型服务商一直是没登录。
+     * `hostId` 交回这个状态根稳定的主机 id（首次生成后保存）；`appName` 是首次注册时告诉 OpenAI 的名字；`endpoints`（授权服务）与
+     * `apiBase`（订阅通道的对话地址）只给测试，指向本机的假服务。
+     */
+    readonly chatgpt?: {readonly hostId: () => Promise<string>; readonly appName: string; readonly endpoints?: ChatgptEndpoints; readonly apiBase?: string; readonly preferredPort?: number; readonly revokeBackoffMs?: readonly number[]};
     /** 诊断；事件名见各处 `record` 的调用（`models.catalog.*`、`models.sources.*`、`models.credentials.failed` 等）。 */
     readonly record: (level: "info" | "warn", event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 }
@@ -172,6 +180,9 @@ const SETTINGS_FRAME_LIMIT = 768 * 1024;
 /** 一页模型行编码后的上限：给 RPC 信封与转义留出余量。 */
 const PAGE_BYTES = 512 * 1024;
 
+/** 访问令牌在到期前这么久就刷新：请求发出到服务端核对之间留出余量。 */
+const REFRESH_MARGIN_MS = 2 * 60_000;
+
 /** 唯一的随机 128 位标识。 */
 const newUid = (): string => randomBytes(16).toString("hex");
 
@@ -180,7 +191,36 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
     /** 设置里存着的值归一成 v2（v1 的读法见 `normalizeProviders`）；每次都现读现算，服务商数量与条目数都很小。 */
     const providers = (): readonly ProviderConfig[] => normalizeProviders(config.providers.read());
     const roles = (): readonly RoleConfig[] => config.roles.read().items;
-    const access: KeyAccess = {stored: (provider) => credentials.get(provider), env};
+    const now = deps.now ?? Date.now;
+    // ---- 用 ChatGPT 登录（输出 33）的内存状态；凭据本身只在凭据库 ----
+    const auth: ChatgptAuth | null = deps.chatgpt === undefined ? null : createChatgptAuth({
+        appName: deps.chatgpt.appName, now,
+        ...(deps.chatgpt.endpoints === undefined ? {} : {endpoints: deps.chatgpt.endpoints}),
+        ...(deps.chatgpt.preferredPort === undefined ? {} : {preferredPort: deps.chatgpt.preferredPort}),
+        ...(deps.chatgpt.revokeBackoffMs === undefined ? {} : {revokeBackoffMs: deps.chatgpt.revokeBackoffMs}),
+        // 授权服务的请求跟随应用的网络出口（登录型服务商没有自己的代理设置之前，用应用级的）。
+        route: (url) => (deps.routeFor?.(null) ?? DIRECT_ROUTE)(url),
+    });
+    /** 在途的登录，按服务商 id；带着开始时的 `uid`，期间服务商被删了重建的不认。 */
+    const pendingLogins = new Map<string, {readonly attempt: LoginAttempt; readonly uid: string}>();
+    const loginErrors = new Map<string, LoginFailure>();
+    /** 最近一次请求以额度用完失败、之后还没成功过的登录型服务商。 */
+    const limited = new Set<string>();
+    /** 在途的刷新，按服务商 id：并发的请求共用一次刷新（刷新令牌会轮换，并发刷新会让后一个用上作废的令牌）。 */
+    const refreshing = new Map<string, Promise<string>>();
+    /** 登录型服务商的对话地址：由宿主定，不读设置里的覆盖（手改设置文件也不能把令牌引到别处）。 */
+    const chatgptBase = deps.chatgpt?.apiBase ?? CHATGPT_API_BASE;
+    const loginOf = (id: string): ProviderConfig | undefined => current().find((item) => item.id === id && item.login !== undefined);
+    /** 登录的稳定身份：发回的 client 加账号；令牌换了也不变。没登录或要重新登录时为 null。 */
+    const loginIdentity = (id: string): string | null => {
+        const login = credentials.login(id);
+        return login === null || login.needsLogin === true ? null : `login:${login.clientId}:${login.subject}`;
+    };
+    const access: KeyAccess = {
+        stored: (provider) => (loginOf(provider) === undefined ? credentials.get(provider) : loginIdentity(provider)),
+        env,
+        bearer: (provider) => bearerOf(provider),
+    };
     /** 重发归内核（docs/specs/models/service.md 输出 16），所以 HTTP 只发一次。每次请求现读。 */
     const transport = () => {
         const stream = config.stream();
@@ -217,17 +257,26 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
     // ---- 实例到解析的转换 ----
     const regionBaseUrl = (provider: ProviderConfig): string | undefined => (provider.region === undefined ? undefined : templateOf(provider.template)?.regions.find((region) => region.id === provider.region)?.baseUrl);
     /** 空白模板没有目录：协议用实例自己的（建立时写入），缺了用模板的缺省。 */
-    const effectiveApi = (provider: ProviderConfig): WireApi | null => provider.api ?? defaultApi(provider.template);
+    const effectiveApi = (provider: ProviderConfig): WireApi | null => (provider.login !== undefined ? "openai-responses" : provider.api ?? defaultApi(provider.template));
     /** 实例生效的地址：覆盖，其次地区，再次模板给这个协议的路由。 */
     const effectiveBaseUrl = (provider: ProviderConfig): string | null => {
+        if (provider.login !== undefined) return chatgptBase;
         if (provider.baseUrl !== undefined) return provider.baseUrl;
         const region = regionBaseUrl(provider);
         if (region !== undefined) return region;
         const api = effectiveApi(provider);
         return api === null || isBlankTemplate(provider.template) ? null : templateRoutes(provider.template).find((route) => route.api === api)?.baseUrl ?? null;
     };
-    const follows = (provider: ProviderConfig): boolean => !isBlankTemplate(provider.template) && provider.api === undefined && provider.baseUrl === undefined;
+    const follows = (provider: ProviderConfig): boolean => (provider.login !== undefined ? chatgptBase === CHATGPT_API_BASE : !isBlankTemplate(provider.template) && provider.api === undefined && provider.baseUrl === undefined);
     const targetOf = (provider: ProviderConfig): ProviderTarget => {
+        // 登录型服务商：协议与地址是定的（`openai` 模板的 Responses 路由就是订阅通道），设置里的覆盖一概不读。
+        if (provider.login !== undefined) {
+            return {
+                id: provider.id, template: provider.template, follows: follows(provider), auth: "default", api: "openai-responses", defaultApi: "openai-responses", login: provider.login,
+                ...(chatgptBase === CHATGPT_API_BASE ? {} : {baseUrl: chatgptBase}),
+                ...(provider.headers === undefined ? {} : {headers: provider.headers}),
+            };
+        }
         const baseUrl = provider.baseUrl ?? regionBaseUrl(provider);
         const api = isBlankTemplate(provider.template) ? effectiveApi(provider) : provider.api;
         return {
@@ -241,6 +290,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
             ...(baseUrl === undefined ? {} : {baseUrl}),
             ...(provider.apiKeyEnv === undefined ? {} : {apiKeyEnv: provider.apiKeyEnv}),
             ...(provider.headers === undefined ? {} : {headers: provider.headers}),
+            ...(provider.login === undefined ? {} : {login: provider.login}),
         };
     };
     /**
@@ -315,16 +365,17 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
         const baseUrl = effectiveBaseUrl(provider);
         if (api === null || baseUrl === null) return null;
         const blank = isBlankTemplate(provider.template);
-        const flavor = listingFlavor(api, blank ? null : provider.template);
+        const flavor = provider.login === "chatgpt" ? "chatgpt" : listingFlavor(api, blank ? null : provider.template);
         const auth = requestAuth(targetOf(provider), null, access);
         const key = provider.auth === "none" ? null : auth.key;
         const ready = auth.missing.length === 0 && (key !== null || provider.auth === "none");
         // 凭据按真正发出去的头算：协议的缺省认证头随“跟随模板”变（Anthropic 的 `x-api-key` 与 `Authorization`），同一个密钥换了头也是换了认证。
-        const headers = listingHeaders(flavor, key, auth.headers, follows(provider));
+        // 登录型服务商的 `key` 是登录身份：不进请求头，凭据身份按它算（令牌一小时一换，不该让列表缓存跟着失效），令牌每页现取。
+        const headers = listingHeaders(flavor, provider.login === undefined ? key : null, auth.headers, follows(provider));
         return {
             deployment: createHash("sha256").update(`${provider.uid}\n${flavor}\n${api}\n${baseUrl}`).digest("hex").slice(0, 32),
             credential: createHmac("sha256", secret).update(authInput(key, headers)).digest("hex").slice(0, 32),
-            request: ready ? {flavor, baseUrl, headers, route: routeOf(provider)} : null,
+            request: ready ? {flavor, baseUrl, headers, route: routeOf(provider), ...(provider.login === undefined ? {} : {bearer: () => bearerOf(provider.id)})} : null,
         };
     };
     const sources = createSources({
@@ -407,14 +458,29 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
      * 身份（`identityOf`）与解析是否过期（`stillCurrentFor`）的核对，钩子的行为随宿主的开关变，并进去会让开关一拨就换了凭据身份、
      * 作废在用的解析。
      */
-    const build = (provider: ProviderConfig, row: MemberRow) => buildResolution(targetOf(provider), modelTargetOf(row.id, row.entry, row.source), access, {transport, identityOf: identityOf(provider), stillCurrent: stillCurrentFor(provider, row.id), route: routeOf(provider), ...(deps.adjustHeaders === undefined ? {} : {adjustHeaders: deps.adjustHeaders})});
+    const build = (provider: ProviderConfig, row: MemberRow) => {
+        const built = buildResolution(targetOf(provider), modelTargetOf(row.id, row.entry, row.source), access, {transport, identityOf: identityOf(provider), stillCurrent: stillCurrentFor(provider, row.id), route: routeOf(provider), ...(deps.adjustHeaders === undefined ? {} : {adjustHeaders: deps.adjustHeaders})});
+        if (!built.ok || provider.login === undefined) return built;
+        const call = built.resolution.call;
+        return {...built, resolution: {...built.resolution, call: async (...args: Parameters<typeof call>) => {
+            const response = await call(...args);
+            observeLoginResponse(provider.id, response);
+            return response;
+        }}};
+    };
 
     const keyStatusOf = (provider: ProviderConfig): KeyStatus => {
+        if (provider.login !== undefined) {
+            const login = credentials.login(provider.id);
+            const state = pendingLogins.has(provider.id) ? "pending" : login === null ? "signed-out" : login.needsLogin === true ? "expired" : "signed-in";
+            return {kind: "login", state, account: login?.email ?? null, error: loginErrors.get(provider.id) ?? null, limited: limited.has(provider.id)};
+        }
         if (provider.auth === "none") return {kind: "keyless"};
         if (provider.apiKeyEnv !== undefined) return {kind: "env", name: provider.apiKeyEnv, found: envValue(env, provider.apiKeyEnv) !== null};
         return credentials.get(provider.id) === null ? {kind: "none"} : {kind: "stored"};
     };
-    const keyReady = (status: KeyStatus): boolean => status.kind === "stored" || status.kind === "keyless" || (status.kind === "env" && status.found);
+    // 登录中（重新登录）时旧的登录行若仍有效照样能用：可不可用看凭据库，不看状态字段。
+    const keyReady = (status: KeyStatus, provider?: ProviderConfig): boolean => status.kind === "stored" || status.kind === "keyless" || (status.kind === "env" && status.found) || (status.kind === "login" && provider !== undefined && loginIdentity(provider.id) !== null);
 
     /** 一个引用解析成什么：模型端口与角色有效性共用，结论一致（输出 8）。 */
     const resolveReference = (reference: string): ModelResolution => {
@@ -427,7 +493,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
             if (provider === undefined || row === undefined || !enabledOf(row)) return {ok: false, code: "unknown-model"};
             // 目录漂移（输出 9）与上下文窗口不明：先于凭据判断，界面才能指出是模型的问题。
             if (statusOf(row) !== "ok") return {ok: false, code: "unknown-model"};
-            if (!keyReady(keyStatusOf(provider))) return {ok: false, code: "no-credentials", provider: provider.id};
+            if (!keyReady(keyStatusOf(provider), provider)) return {ok: false, code: "no-credentials", provider: provider.id};
             const built = build(provider, row);
             return built.ok ? built.resolution : {ok: false, code: "unknown-model"};
         })();
@@ -753,6 +819,77 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
             return failure("credentials-unavailable", "the credential store could not be written");
         }
     };
+    // ---- 登录型服务商的令牌（输出 33） ----
+    /**
+     * 这次请求用的访问令牌：离到期还远就用库里的；否则刷新，同一家并发的请求共用一次刷新。刷新的网络请求不进写队列（几秒的请求不该
+     * 挡住设置的写入），写回进队列，并在队列里核对库里还是刷新前那一行（期间退出、重新登录过就不写，以库里现在的为准）。
+     */
+    const bearerOf = async (id: string): Promise<string> => {
+        const login = credentials.login(id);
+        if (loginOf(id) === undefined || login === null || login.needsLogin === true) throw new KeyUnavailable(`sign in to ChatGPT again to use provider ${id}`, "auth", "login-required");
+        if (login.expires - REFRESH_MARGIN_MS > now()) return login.access;
+        const inflight = refreshing.get(id);
+        if (inflight !== undefined) return inflight;
+        const run = refreshLogin(id, login).finally(() => refreshing.delete(id));
+        refreshing.set(id, run);
+        return run;
+    };
+    const refreshLogin = async (id: string, login: LoginCredential): Promise<string> => {
+        if (auth === null) throw new KeyUnavailable(`sign-in is not available; provider ${id} cannot refresh its token`, "auth", "login-required");
+        const outcome = await auth.refresh(login);
+        return queue(async () => {
+            const stored = credentials.login(id);
+            if (stored === null || stored.refresh !== login.refresh) {
+                // 期间退出或重新登录了：这次刷新的结果作废，用库里现在的（重新登录得到的仍有效）。
+                if (stored !== null && stored.needsLogin !== true && stored.expires - REFRESH_MARGIN_MS > now()) return stored.access;
+                throw new KeyUnavailable(`sign in to ChatGPT again to use provider ${id}`, "auth", "login-required");
+            }
+            if (outcome.ok) {
+                await credentials.setLogin(id, outcome.credential);
+                return outcome.credential.access;
+            }
+            if (!outcome.dead) {
+                deps.record("warn", "models.login.refresh-failed", "Refreshing a ChatGPT sign-in failed; will try again on the next request", {provider: id, detail: outcome.detail});
+                throw new KeyUnavailable(`the ChatGPT sign-in could not be refreshed (${outcome.detail}); try again later`, "network", "login-refresh-failed");
+            }
+            // 刷新令牌不能用了：清掉令牌、留下注册信息给重新登录（用户在 ChatGPT 设置里断开了应用，或超过 30 天没用）。
+            await credentials.setLogin(id, {...stored, access: "", refresh: "", expires: 0, needsLogin: true});
+            deps.record("warn", "models.login.expired", "A ChatGPT sign-in can no longer be refreshed; the user has to sign in again", {provider: id, detail: outcome.detail});
+            throw new KeyUnavailable(`the ChatGPT sign-in has expired; sign in again to use provider ${id}`, "auth", "login-required");
+        });
+    };
+    /**
+     * 登录型服务商的请求结果：额度用完标记（下一次成功清掉）；401 说明访问令牌在服务端已经不认了（用户断开了应用），把它记成已到期，
+     * 下一次请求先刷新，刷新也失败就转成要重新登录。只改内存与令牌的到期时刻，不改别的。
+     */
+    const observeLoginResponse = (id: string, response: Awaited<ReturnType<Extract<ModelResolution, {ok: true}>["call"]>>): void => {
+        const error = response.stopReason === "error" ? response.error : undefined;
+        const usageLimit = error !== undefined && (error.kind === "quota" || error.message.includes(CHATGPT_USAGE_LIMIT));
+        const succeeded = response.stopReason !== "error" && response.stopReason !== "aborted";
+        if (usageLimit && !limited.has(id)) {
+            limited.add(id);
+            invalidate();
+        } else if (succeeded && limited.has(id)) {
+            limited.delete(id);
+            invalidate();
+        }
+        if (error?.kind === "auth" && error.status === 401) {
+            void queue(async () => {
+                const stored = credentials.login(id);
+                if (stored !== null && stored.needsLogin !== true && stored.expires > 0) await credentials.setLogin(id, {...stored, expires: 0});
+            }).catch((caught: unknown) => deps.record("warn", "models.credentials.failed", "Reading or writing the credential store failed", {error: caught instanceof Error ? caught.message : String(caught)}));
+        }
+    };
+    /** 结束一家在途的登录（取消、服务商被删）：回调服务器随之关掉，结果不再写库。 */
+    const dropPendingLogin = (id: string): void => {
+        const pending = pendingLogins.get(id);
+        if (pending === undefined) return;
+        pendingLogins.delete(id);
+        pending.attempt.cancel();
+    };
+    /** 登录型服务商不收的改动：密钥、协议、地址、地区、认证方式（令牌只能发往订阅通道）。 */
+    const loginLocked = (id: string): Failure | null => (loginOf(id) === undefined ? null : failure("invalid-value", `provider ${id} signs in with ChatGPT; its key, protocol, address, region and authentication cannot be changed`));
+
     const statusNow = (id: string): KeyStatus => {
         const provider = current().find((item) => item.id === id);
         return provider === undefined ? {kind: "none"} : keyStatusOf(provider);
@@ -864,7 +1001,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
 
     const remote = (_consumer: ConsumerIdentity): RemoteImplementation<ModelsSettingsContract> => ({
         methods: {
-            templates: (_input, ctx) => ctx.ok(listTemplates().map((template) => structuredClone(template) as Template)),
+            templates: (_input, ctx) => ctx.ok(listTemplates().filter((template) => auth !== null || template.id !== CHATGPT_TEMPLATE).map((template) => structuredClone(template) as Template)),
             snapshot: (_input, ctx) => ctx.ok(snapshot()),
             templateModels: (input, ctx) => {
                 const template = templateOf(input.template);
@@ -878,6 +1015,17 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
                 }));
             },
             addProvider: (input, ctx) => queue(async () => {
+                if (input.template === CHATGPT_TEMPLATE) {
+                    if (auth === null) return ctx.fail("unknown-template", {detail: `no template ${input.template}`});
+                    if (input.region !== undefined || input.baseUrl !== undefined || input.api !== undefined) return ctx.fail("invalid-value", {detail: "a ChatGPT sign-in provider has a fixed protocol and address"});
+                    // `openai` 模板的实例加 `login`：模型元数据查 `openai` 的目录行，地址、协议跟随模板（正是订阅通道的）。
+                    const step = await createProvider(input.name ?? "ChatGPT", (id, list) => ({
+                        id, uid: newUid(), template: "openai", login: "chatgpt",
+                        name: uniqueName(input.name ?? "ChatGPT", new Set(list.map((item) => item.name.trim().toLowerCase()))),
+                        auth: "default", followSource: true, excluded: [], models: [],
+                    }));
+                    return step.ok ? ctx.ok({id: step.value}) : relay(step);
+                }
                 const template = templateOf(input.template);
                 if (template === undefined) return ctx.fail("unknown-template", {detail: `no template ${input.template}`});
                 if (!template.addable) return ctx.fail("template-unavailable", {detail: `template ${input.template} cannot be added (${template.reason ?? "unavailable"})`});
@@ -919,6 +1067,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
             updateProvider: (input, ctx) => queue(async () => {
                 const step = await withProvider<null>(input.id, (provider, list) => {
                     const {name, region, baseUrl, api, followSource, proxy, ...simple} = input.patch;
+                    if (provider.login !== undefined && (region !== undefined || baseUrl !== undefined || api !== undefined || simple.auth !== undefined)) return loginLocked(provider.id)!;
                     const template = templateOf(provider.template);
                     let next: ProviderConfig = {...provider, ...simple};
                     if (name !== undefined) {
@@ -956,6 +1105,14 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
             // 未绑定的角色与还在的服务商或模型，重试即可；反过来会留下指向已删模型的绑定。
             removeProvider: (input, ctx) => queue(async () => {
                 if (!current().some((provider) => provider.id === input.id)) return relay(unknownProvider(input.id));
+                // 登录型服务商：先注销（尽力而为，结果只记诊断），再删配置与凭据。
+                if (loginOf(input.id) !== undefined) {
+                    dropPendingLogin(input.id);
+                    const login = credentials.login(input.id);
+                    if (login !== null && auth !== null && !(await auth.revoke(login))) deps.record("warn", "models.login.revoke-failed", "Revoking a ChatGPT sign-in failed; the local credential is removed anyway", {provider: input.id});
+                    loginErrors.delete(input.id);
+                    limited.delete(input.id);
+                }
                 const unbound = await unbind(input.id);
                 if (!unbound.ok) return relay(unbound);
                 const step = await withProvider<null>(input.id, () => ({ok: true, value: {provider: null, result: null}}));
@@ -1003,7 +1160,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
                 const revision = revisionOf(provider, keyStatusOf(provider));
                 if (input.revision !== undefined && input.revision !== revision) return ctx.fail("revision-changed", {detail: `${provider.id} changed while its models were being read`});
                 const members = (input.scope === "available" ? availableMembers(provider, sourcesFor(provider)) : listedMembers(provider, sourcesFor(provider))).sort(byMember);
-                const ready = keyReady(keyStatusOf(provider));
+                const ready = keyReady(keyStatusOf(provider), provider);
                 const {page, nextOffset} = pageOf(members, input.offset, input.limit, (row) => rowOf(provider, row, ready));
                 return ctx.ok({rows: page, revision, total: members.length, nextOffset});
             },
@@ -1012,7 +1169,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
                 const revision = createHash("sha256").update(scope.map((provider) => `${provider.id}:${revisionOf(provider, keyStatusOf(provider))}`).join("|")).digest("hex").slice(0, 16);
                 if (input.revision !== undefined && input.revision !== revision) return ctx.fail("revision-changed", {detail: "the model list changed while it was being read"});
                 const items = scope.flatMap((provider) => {
-                    const ready = keyReady(keyStatusOf(provider));
+                    const ready = keyReady(keyStatusOf(provider), provider);
                     return listedMembers(provider, sourcesFor(provider))
                         .filter((row) => (input.usable === true ? usableMember(provider, row, ready) : enabledOf(row)))
                         .sort(byMember)
@@ -1025,7 +1182,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
                 const target = splitReference(reference);
                 const provider = target === null ? undefined : current().find((item) => item.id === target.provider);
                 const row = target === null || provider === undefined ? undefined : findMember(provider, sourcesFor(provider), target.model);
-                return {reference, provider: provider?.id ?? null, row: provider === undefined || row === undefined ? null : rowOf(provider, row, keyReady(keyStatusOf(provider)))};
+                return {reference, provider: provider?.id ?? null, row: provider === undefined || row === undefined ? null : rowOf(provider, row, keyReady(keyStatusOf(provider), provider))};
             })),
             upsertModel: (input, ctx) => queue(async () => {
                 const step = await withProvider<null>(input.provider, (provider) => {
@@ -1100,6 +1257,8 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
             setKey: (input, ctx) => queue(async () => {
                 const outcome = await (async () => {
                     if (!providers().some((item) => item.id === input.provider)) return ctx.fail("unknown-provider", {detail: `no provider ${input.provider}`});
+                    const locked = loginLocked(input.provider);
+                    if (locked !== null) return relay(locked);
                     if (input.value.startsWith("env:")) {
                         const name = envRefName(input.value);
                         if (name === null) return ctx.fail("invalid-value", {detail: "env: must be followed by an environment variable name"});
@@ -1122,12 +1281,81 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
             }),
             clearKey: (input, ctx) => queue(async () => {
                 if (!providers().some((item) => item.id === input.provider)) return ctx.fail("unknown-provider", {detail: `no provider ${input.provider}`});
+                const locked = loginLocked(input.provider);
+                if (locked !== null) return relay(locked);
                 const first = await credentialStep(() => credentials.clear(input.provider));
                 if (!first.ok) return relay(first);
                 if (providers().find((item) => item.id === input.provider)?.apiKeyEnv === undefined) return ctx.ok(statusNow(input.provider));
                 const second = await setApiKeyEnv(input.provider, undefined);
                 return second.ok ? ctx.ok(statusNow(input.provider)) : relay(partial(input.provider, second as Failure));
             }),
+            login: (input, ctx) => queue(async () => {
+                const provider = current().find((item) => item.id === input.provider);
+                if (provider === undefined) return ctx.fail("unknown-provider", {detail: `no provider ${input.provider}`});
+                if (provider.login === undefined) return ctx.fail("invalid-value", {detail: `provider ${provider.id} uses an API key, not a sign-in`});
+                if (auth === null || deps.chatgpt === undefined) return ctx.fail("login-unavailable", {detail: "signing in with ChatGPT is not available in this application"});
+                dropPendingLogin(provider.id);
+                let attempt: LoginAttempt;
+                try {
+                    attempt = await auth.start({hostId: await deps.chatgpt.hostId(), previous: credentials.login(provider.id)});
+                } catch (error) {
+                    deps.record("warn", "models.login.unavailable", "Starting a ChatGPT sign-in failed", {provider: provider.id, error: error instanceof Error ? error.message : String(error)});
+                    return ctx.fail("login-unavailable", {detail: "the local sign-in callback could not be started"});
+                }
+                const {id, uid} = provider;
+                pendingLogins.set(id, {attempt, uid});
+                loginErrors.delete(id);
+                invalidate();
+                void attempt.result.then((outcome) => queue(async () => {
+                    // 取消、被新的登录顶替、服务商被删了重建：这次的结果不算。
+                    if (pendingLogins.get(id)?.attempt !== attempt) return;
+                    pendingLogins.delete(id);
+                    const still = current().find((item) => item.id === id);
+                    if (outcome.ok && still?.uid === uid) {
+                        const written = await credentialStep(() => credentials.setLogin(id, outcome.credential));
+                        if (written.ok) {
+                            limited.delete(id);
+                            deps.record("info", "models.login.succeeded", "Signed in with ChatGPT", {provider: id});
+                            invalidate();
+                            // 换了账号或刚登录：按这个账号拉一次模型列表。
+                            const after = current().find((item) => item.id === id);
+                            if (after !== undefined) sources.refresh(after, "implicit");
+                            return;
+                        }
+                        loginErrors.set(id, "failed");
+                    } else if (!outcome.ok && outcome.reason !== "cancelled") {
+                        loginErrors.set(id, outcome.reason);
+                        deps.record("warn", "models.login.failed", "Signing in with ChatGPT did not complete", {provider: id, reason: outcome.reason, detail: outcome.detail});
+                    }
+                    invalidate();
+                }));
+                return ctx.ok({url: attempt.url});
+            }),
+            cancelLogin: (input, ctx) => queue(async () => {
+                if (!current().some((item) => item.id === input.provider)) return ctx.fail("unknown-provider", {detail: `no provider ${input.provider}`});
+                if (pendingLogins.has(input.provider)) {
+                    dropPendingLogin(input.provider);
+                    invalidate();
+                }
+                return ctx.ok(null);
+            }),
+            logout: async (input, ctx) => {
+                const provider = current().find((item) => item.id === input.provider);
+                if (provider === undefined) return ctx.fail("unknown-provider", {detail: `no provider ${input.provider}`});
+                if (provider.login === undefined) return ctx.fail("invalid-value", {detail: `provider ${provider.id} uses an API key, not a sign-in`});
+                // 注销是网络请求，不进写队列；删行进队列。注销前后都以库里那一行为准。
+                const before = credentials.login(provider.id);
+                const revoked = before === null || auth === null ? before === null : await auth.revoke(before);
+                if (!revoked) deps.record("warn", "models.login.revoke-failed", "Revoking a ChatGPT sign-in failed; the local credential is removed anyway", {provider: provider.id});
+                return queue(async () => {
+                    dropPendingLogin(provider.id);
+                    loginErrors.delete(provider.id);
+                    limited.delete(provider.id);
+                    const cleared = await credentialStep(() => credentials.clearLogin(provider.id));
+                    invalidate();
+                    return cleared.ok ? ctx.ok({revoked}) : relay(cleared);
+                });
+            },
             refreshSource: (input, ctx) => {
                 const provider = current().find((item) => item.id === input.provider);
                 if (provider === undefined) return ctx.fail("unknown-provider", {detail: `no provider ${input.provider}`});
@@ -1152,7 +1380,8 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
                     ?? [...sources.models.values()].find((item) => item.kind === "chat")?.id;
                 const member = model === undefined ? undefined : findMember(provider, sources, model);
                 const target = model === undefined ? null : modelTargetOf(model, member?.entry, member?.source);
-                if (!credentialReady(provider, target)) return ctx.fail("no-credentials", {detail: "no credential for this provider"});
+                // 登录型服务商的协议与地址是定的，不做检测。
+                if (provider.login !== undefined || !credentialReady(provider, target)) return ctx.fail("no-credentials", {detail: "no credential for this provider"});
                 if (model === undefined || target === null) return ctx.fail("no-model", {detail: "no model to check with; give a model id"});
                 const connection = connectionOf(provider);
                 const results = await Promise.all(API_ORDER.map(async (api): Promise<ApiCheck> => {
@@ -1168,6 +1397,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
             adoptApi: (input, ctx) => queue(async () => {
                 // 在写队列里、对着这次从设置层读到的值核对（设置冲突重读时再核对一次）：改用之后的配置必须正是检测试过的那份。
                 const step = await withProvider<null>(input.provider, (provider) => {
+                    if (provider.login !== undefined) return loginLocked(provider.id)!;
                     const next = withApi(provider, input.api);
                     if (connectionOf(next) !== input.connection) return failure("connection-changed", "the provider's address or credential changed after the check; check again");
                     if (effectiveApi(next) === null || effectiveBaseUrl(next) === null) return failure("invalid-value", "this protocol has no address; give an address");
@@ -1184,6 +1414,7 @@ export function createModelsCore(deps: ModelsCoreDeps): ModelsCore {
         remote,
         start: () => sources.start(),
         close: async () => {
+            for (const id of [...pendingLogins.keys()]) dropPendingLogin(id);
             await sources.close();
             offConfig();
             offCredentials();

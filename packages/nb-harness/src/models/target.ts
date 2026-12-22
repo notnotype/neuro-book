@@ -17,9 +17,10 @@ import {getBundledModel, getBundledProviders, type Model} from "@oh-my-pi/pi-cat
 import {buildModel} from "@oh-my-pi/pi-catalog/build";
 import {getLogsDir} from "@oh-my-pi/pi-utils";
 
-import {ompCall, ompModelInfo} from "../kernel/index.js";
+import {KeyUnavailable, ompCall, ompModelInfo} from "../kernel/index.js";
 import type {ModelInfo, ModelResolution, NetworkRoute, OmpFetchFailure, OmpIdentity, OmpTransport} from "../kernel/index.js";
 import {catalogPrice, templateRoutes, unsendableReason, wireApiOf} from "./catalog.js";
+import {chatgptTerminal, sanitizeChatgptPayload} from "./chatgpt.js";
 import type {WireApi} from "./catalog.js";
 import {envRefName, envValue, type StartupEnv} from "./env.js";
 
@@ -52,6 +53,11 @@ export interface ProviderTarget {
     readonly apiKeyEnv?: string;
     readonly auth: AuthMode;
     readonly headers?: Readonly<Record<string, string>>;
+    /**
+     * 用订阅账号登录的服务商（`chatgpt`）：密钥是登录得到的访问令牌，每次请求经 `KeyAccess.bearer` 异步取；请求只发往订阅通道的
+     * 地址、协议必须是 OpenAI Responses，请求体按通道的规则改写（`chatgpt.ts`）。
+     */
+    readonly login?: "chatgpt";
 }
 
 export interface ModelTarget {
@@ -77,9 +83,17 @@ export interface ModelTarget {
 }
 
 export interface KeyAccess {
-    /** 凭据库里这家的 API Key。 */
+    /**
+     * 凭据库里这家的 API Key。登录型服务商给的不是令牌，而是登录的稳定身份（账号与注册，令牌换了也不变；没登录或要重新登录时为
+     * null）：凭据身份、解析是否过期与“有没有凭据”都按它算，访问令牌一小时一换不会作废在用的解析。
+     */
     readonly stored: (provider: string) => string | null;
     readonly env: StartupEnv;
+    /**
+     * 登录型服务商这次请求用的访问令牌：快到期时先刷新。取不到时 reject（要重新登录、刷新暂时失败，用 `KeyUnavailable` 说明）。
+     * 没有登录型服务商的宿主不给。
+     */
+    readonly bearer?: (provider: string) => Promise<string>;
 }
 
 /** 解析时宿主给的挂钩；都不给时按没有身份、不核对“解析后配置是否变过”处理（直接用目标的测试）。 */
@@ -136,6 +150,8 @@ export function buildResolution(provider: ProviderTarget, config: ModelTarget, a
     if (built === null) return {ok: false, code: "unknown-model"};
     if ("unsendable" in built) return {ok: false, code: "transport-unsupported", reason: built.unsendable};
     const {model, priceKnown, api, baseUrl} = built;
+    // 登录型服务商只走 OpenAI Responses；地址由宿主定（不读用户的覆盖，见 nb-models 的 `targetOf`），请求照常经 `wireGuard` 核对。
+    if (provider.login !== undefined && api !== "openai-responses") return {ok: false, code: "unknown-model"};
     const name = `${hooks.publicName ?? provider.id}/${config.id}`;
     const base = ompModelInfo(model, name);
     const compactAt = config.compactAtFor?.(base.contextWindow) ?? config.compactAt;
@@ -165,7 +181,12 @@ export function buildResolution(provider: ProviderTarget, config: ModelTarget, a
                     onRequestDump: discardRequestDump,
                     ...(hooks.transport === undefined ? {} : {transport: hooks.transport()}),
                     ...(hooks.send === undefined ? {} : {send: hooks.send}),
+                    ...(provider.login === undefined ? {} : {rewritePayload: sanitizeChatgptPayload, terminal: chatgptTerminal}),
                     apiKey: () => {
+                        if (provider.login !== undefined) {
+                            if (key === null || access.bearer === undefined) throw new KeyUnavailable(`provider ${provider.id} is not signed in`, "auth", "login-required");
+                            return access.bearer(provider.id);
+                        }
                         if (missing.length > 0 || key === null) throw new Error(`no credential for provider ${provider.id}${missing.length > 0 ? ` (environment variable ${missing.join(", ")} is not set)` : ""}`);
                         return key;
                     },
@@ -209,7 +230,8 @@ export function requestAuth(provider: ProviderTarget, config: Pick<ModelTarget, 
     const missing: string[] = [];
     const headers = resolveHeaders({...provider.headers, ...config?.headers}, access.env, missing);
     const key = keyOf(provider, access, missing);
-    if (key !== null && provider.auth === "bearer") headers.Authorization = `Bearer ${key}`;
+    // 登录型服务商的 `key` 是登录身份，不是令牌，不能放进请求头；令牌由适配器经 `apiKey` 放。
+    if (key !== null && provider.auth === "bearer" && provider.login === undefined) headers.Authorization = `Bearer ${key}`;
     return {key, headers, missing};
 }
 
