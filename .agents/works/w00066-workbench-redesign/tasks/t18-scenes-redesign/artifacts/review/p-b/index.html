@@ -1,0 +1,4300 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NeuroBook · 剧情·因果景 — 《星瑕》结构化推理故事板</title>
+<style>
+/* ==========================================================================
+   L1 · NeuroBook nbook 配色与几何令牌（米黄默认亮色 + 偏黑深色，零硬编码）
+   ========================================================================== */
+:root {
+  /* 亮色 · 米黄（nbook 默认） */
+  --shell-ground: #e6e1d5;
+  --bg-main: #e6e1d5;
+  --bg-sidebar: #f5f2ea;
+  --bg-panel: #fffdf7;
+  --bg-subtle: #ece7dc;
+  --bg-hover: #e5dfd2;
+  --bg-active: #ded7c7;
+  --canvas-recessed: #eee9de;
+
+  --text-main: #1f1c17;
+  --text-secondary: #423f39;
+  --text-muted: #595650;
+  --text-faint: #7b766c;
+
+  --border-color: #dbd6cb;
+  --divider: #e3ded3;
+  --control-border: #cfc9bc;
+  --control-bg: #fffdf7;
+  --control-knob: #fffdf7;
+
+  --accent: #32577d;
+  --accent-hover: #284768;
+  --accent-text: #fffdf7;
+  --accent-soft: color-mix(in srgb, var(--accent) 11%, transparent);
+  --accent-mid: color-mix(in srgb, var(--accent) 24%, transparent);
+
+  --status-info: #32577d;
+  --status-success: #3c694b;
+  --status-warning: #99631a;
+  --status-danger: #a83c32;
+
+  --status-info-soft: color-mix(in srgb, var(--status-info) 11%, transparent);
+  --status-success-soft: color-mix(in srgb, var(--status-success) 11%, transparent);
+  --status-warning-soft: color-mix(in srgb, var(--status-warning) 12%, transparent);
+  --status-danger-soft: color-mix(in srgb, var(--status-danger) 11%, transparent);
+
+  /* 光学毛玻璃与阴影三档 */
+  --overlay-surface: color-mix(in srgb, var(--bg-panel) 84%, transparent);
+  --dialog-surface: color-mix(in srgb, var(--bg-panel) 94%, transparent);
+  --overlay-blur: blur(8px) saturate(130%);
+  --shadow-color: rgba(31, 28, 23, 0.14);
+  --shell-island-shadow: 0 1px 2px rgba(31, 28, 23, 0.06), 0 4px 12px rgba(31, 28, 23, 0.04);
+  --elevation-raised: 0 1px 2px rgba(31, 28, 23, 0.08);
+  --elevation-popover: 0 0 0 1px var(--border-color), 0 8px 24px rgba(31, 28, 23, 0.12);
+  --elevation-dialog: 0 0 0 1px var(--border-color), 0 20px 48px rgba(31, 28, 23, 0.18);
+
+  /* t17 同心圆角与尺寸标尺 */
+  --shell-gap: 8px;
+  --shell-titlebar-h: 44px;
+  --shell-island-head-h: 46px;
+  --shell-card-radius: 12px;
+
+  --radius-window: 24px;
+  --radius-dialog: 24px;
+  --radius-panel: 16px;
+  --radius-card: 14px;
+  --radius-menu: 14px;
+  --radius-control: 12px;
+  --radius-button-md: 12px;
+  --radius-button-sm: 10px;
+  --radius-inner: 9px;
+  --radius-pill: 999px;
+  --menu-pad: 4px;
+
+  --control-h-sm: 28px;
+  --control-h-md: 34px;
+
+  /* 排版（拉丁在前、CJK 在后；字距 0；中文严禁斜体，强调用楷体） */
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-display: Georgia, "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
+  --font-emphasis: "Kaiti SC", "STKaiti", "KaiTi", "BiauKai", "Noto Serif CJK SC", serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, monospace;
+
+  /* 动效令牌 */
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+  --motion-layout: 240ms;
+  --ease-layout: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-nb-appearance="dark"] {
+  /* 偏黑深色 · 米黄·暗（严格向上变亮：窗体 #0e0e0c < 岛 #191815 < 槽 #1e1d19 < 稿纸 #23221d < 悬停 #312f2a） */
+  --shell-ground: #0e0e0c;
+  --bg-main: #0e0e0c;
+  --bg-sidebar: #191815;
+  --bg-subtle: #1e1d19;
+  --bg-panel: #23221d;
+  --bg-hover: #312f2a;
+  --bg-active: #3a3731;
+  --canvas-recessed: #151411;
+
+  --text-main: #e6e2d8;
+  --text-secondary: #bdb8ac;
+  --text-muted: #938e82;
+  --text-faint: #6f6b61;
+
+  --border-color: #2f2d27;
+  --divider: #282620;
+  --control-border: #3b3830;
+  --control-bg: #23221d;
+  --control-knob: #e6e2d8;
+
+  --accent: #93b5da;
+  --accent-hover: #abc7e6;
+  --accent-text: #11151b;
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+  --accent-mid: color-mix(in srgb, var(--accent) 28%, transparent);
+
+  --status-info: #93b5da;
+  --status-success: #79ad88;
+  --status-warning: #d8a657;
+  --status-danger: #d9776c;
+
+  --status-info-soft: color-mix(in srgb, var(--status-info) 15%, transparent);
+  --status-success-soft: color-mix(in srgb, var(--status-success) 15%, transparent);
+  --status-warning-soft: color-mix(in srgb, var(--status-warning) 16%, transparent);
+  --status-danger-soft: color-mix(in srgb, var(--status-danger) 16%, transparent);
+
+  --overlay-surface: color-mix(in srgb, var(--bg-panel) 88%, transparent);
+  --dialog-surface: color-mix(in srgb, var(--bg-panel) 95%, transparent);
+  --shadow-color: rgba(0, 0, 0, 0.45);
+  --shell-island-shadow: 0 1px 3px rgba(0, 0, 0, 0.36), 0 6px 18px rgba(0, 0, 0, 0.24);
+  --elevation-raised: 0 1px 3px rgba(0, 0, 0, 0.38);
+  --elevation-popover: 0 0 0 1px rgba(230, 226, 216, 0.08), 0 12px 30px rgba(0, 0, 0, 0.52);
+  --elevation-dialog: 0 0 0 1px rgba(230, 226, 216, 0.1), 0 24px 56px rgba(0, 0, 0, 0.64);
+}
+
+/* ==========================================================================
+   Reset & Base（严格无中文斜体、tabular-nums、清晰焦点环）
+   ========================================================================== */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  background: var(--shell-ground);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 21px;
+  letter-spacing: 0;
+  -webkit-font-smoothing: antialiased;
+  font-style: normal;
+}
+
+i, em, cite, dfn, var {
+  font-style: normal;
+  font-family: var(--font-emphasis);
+}
+
+button, input, select, textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: 0;
+}
+
+button {
+  cursor: pointer;
+  user-select: none;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.kai-quote {
+  font-family: var(--font-emphasis);
+  font-style: normal;
+  color: var(--text-secondary);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+/* 细滚动条 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-main) 16%, transparent);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-main) 28%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+  }
+}
+
+/* ==========================================================================
+   外壳骨架：单层 44px 标题栏 + 三座 12px 圆角浮岛（无状态栏，底留 8px）
+   ========================================================================== */
+.wb-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  width: 100vw;
+  background: var(--shell-ground);
+  padding: 0 var(--shell-gap) var(--shell-gap) var(--shell-gap);
+}
+
+/* 单层 44px 标题栏：直接落窗体底，不画底线 */
+.wb-titlebar {
+  height: var(--shell-titlebar-h);
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  padding: 0 4px;
+  user-select: none;
+}
+
+.wb-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wb-book-mark {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.wb-book-name {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+
+.wb-book-meta {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 五景顶栏分段器（t17 浅槽放纸：槽 12px，滑块 9px） */
+.scene-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-control);
+  height: 32px;
+  gap: 2px;
+  position: relative;
+}
+
+.scene-seg-btn {
+  height: 24px;
+  padding: 0 11px;
+  border-radius: var(--radius-inner);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.scene-seg-btn:hover {
+  color: var(--text-main);
+}
+
+.scene-seg-btn[aria-current="page"] {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: var(--elevation-raised);
+}
+
+.scene-seg-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  opacity: 0.78;
+}
+.scene-seg-btn[aria-current="page"] svg {
+  color: var(--accent);
+  opacity: 1;
+}
+
+/* 窄屏五景下拉按钮 */
+.scene-mobile-select {
+  display: none;
+}
+
+.wb-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* 通用按钮（sm 28px/10px, md 34px/12px） */
+.nb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--control-h-md);
+  padding: 0 12px;
+  border-radius: var(--radius-button-md);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+}
+
+.nb-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.nb-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.nb-btn-sm {
+  height: var(--control-h-sm);
+  padding: 0 10px;
+  border-radius: var(--radius-button-sm);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.nb-btn-icon {
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  padding: 0;
+  border-radius: var(--radius-button-sm);
+}
+
+.nb-btn-secondary {
+  background: var(--bg-panel);
+  border-color: var(--border-color);
+  color: var(--text-main);
+}
+.nb-btn-secondary:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.nb-btn-ghost {
+  background: transparent;
+  color: var(--text-secondary);
+}
+.nb-btn-ghost:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.nb-btn-ghost[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.nb-btn-primary {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.nb-btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.nb-btn-danger-ghost {
+  color: var(--status-danger);
+}
+.nb-btn-danger-ghost:hover:not(:disabled) {
+  background: var(--status-danger-soft);
+}
+
+.nb-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   三座浮岛工作区
+   ========================================================================== */
+.wb-islands {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: var(--shell-gap);
+  position: relative;
+}
+
+.island {
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-color);
+  border-radius: var(--shell-card-radius);
+  box-shadow: var(--shell-island-shadow);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  transition: width var(--motion-layout) var(--ease-layout), opacity var(--motion-base) var(--ease-layout);
+}
+
+.island-left {
+  width: 268px;
+  flex-shrink: 0;
+}
+
+.island-left.is-collapsed {
+  width: 0;
+  border-width: 0;
+  opacity: 0;
+  margin-right: calc(var(--shell-gap) * -1);
+  pointer-events: none;
+}
+
+.island-center {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-sidebar);
+}
+
+.island-right {
+  width: 344px;
+  flex-shrink: 0;
+}
+
+.island-right.is-collapsed {
+  width: 0;
+  border-width: 0;
+  opacity: 0;
+  margin-left: calc(var(--shell-gap) * -1);
+  pointer-events: none;
+}
+
+/* 岛顶行高统一 46px，三岛标题文字中线差 <= 1px */
+.island-head {
+  height: var(--shell-island-head-h);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 14px;
+  user-select: none;
+}
+
+.island-title {
+  font-size: 13.5px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--text-main);
+  margin: 0;
+  white-space: nowrap;
+}
+
+/* 开放式发丝线：两端各缩进 16px，绝不顶边、绝不交叉成“工”字 */
+.open-divider {
+  height: 1px;
+  background: var(--divider);
+  margin: 0 16px;
+  flex-shrink: 0;
+}
+
+.island-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+
+/* ==========================================================================
+   左岛：因果线索、世界线与百章卷次导览（靠缩进、字重、深浅，少画线）
+   ========================================================================== */
+.nav-section {
+  padding: 12px 10px 14px;
+}
+
+.nav-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px 6px;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.nav-item {
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 8px;
+  border-radius: var(--radius-button-sm);
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.nav-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+
+.nav-item[aria-pressed="true"] {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-weight: 500;
+  box-shadow: var(--elevation-raised);
+}
+
+.nav-item-label {
+  font-size: 13px;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-item-count {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.nav-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  justify-self: center;
+  background: var(--text-faint);
+}
+.nav-dot.tone-accent { background: var(--accent); }
+.nav-dot.tone-warning { background: var(--status-warning); }
+.nav-dot.tone-danger { background: var(--status-danger); }
+.nav-dot.tone-success { background: var(--status-success); }
+
+/* 世界线切换子项 */
+.worldline-btn {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: var(--radius-button-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  border: 1px solid transparent;
+  transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
+}
+
+.worldline-btn:hover {
+  background: var(--bg-hover);
+}
+
+.worldline-btn[aria-pressed="true"] {
+  background: var(--bg-panel);
+  border-color: var(--border-color);
+  box-shadow: var(--elevation-raised);
+}
+
+.worldline-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.worldline-name {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--text-main);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.worldline-sub {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-muted);
+  padding-left: 14px;
+}
+
+/* 卷次快跳 */
+.vol-jump-item {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--radius-button-sm);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.vol-jump-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.vol-jump-item.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.vol-jump-name {
+  font-size: 13px;
+  line-height: 18px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vol-jump-range {
+  font-size: 11.5px;
+  line-height: 18px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   中岛：单层 46px 融合头 + 分卷/分线结构化故事板 + 按需显影 SVG 因果连线
+   ========================================================================== */
+.center-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.center-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* 浅槽放纸分段控件（t17: 槽 12px 高 30px，内纸 9px 高 24px） */
+.seg-control {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  height: 30px;
+  background: var(--bg-subtle);
+  border-radius: var(--radius-control);
+  gap: 2px;
+}
+
+.seg-opt {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-inner);
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+.seg-opt:hover {
+  color: var(--text-main);
+}
+.seg-opt[aria-selected="true"],
+.seg-opt[aria-pressed="true"] {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: var(--elevation-raised);
+}
+
+/* 常驻单行状态/透镜槽（零插拔跳动：高度稳定，切换丝滑） */
+.board-substrip {
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px;
+  background: var(--bg-sidebar);
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text-muted);
+}
+
+.lens-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.lens-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.lens-pill.tone-danger {
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
+}
+
+.lens-pill.tone-warning {
+  background: var(--status-warning-soft);
+  color: var(--status-warning);
+}
+
+.legend-inline {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.legend-line {
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+}
+.legend-line.cause { background: var(--accent); }
+.legend-line.effect { background: var(--status-warning); }
+.legend-line.branch {
+  background: repeating-linear-gradient(90deg, var(--status-danger) 0 4px, transparent 4px 7px);
+}
+
+/* 故事板主视口 */
+.stage-viewport {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: auto;
+  background: var(--canvas-recessed);
+  border-top: 1px solid var(--divider);
+  border-bottom: 1px solid var(--divider);
+  scroll-behavior: smooth;
+}
+
+.board-canvas {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+  padding: 16px 22px 28px;
+  min-height: 100%;
+  width: max-content;
+  min-width: 100%;
+}
+
+/* 按需显影 SVG 因果连线层（指针穿透，不挡卡片点击） */
+.causal-svg-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 6;
+  overflow: visible;
+}
+
+.causal-path {
+  fill: none;
+  stroke-linecap: round;
+  transition: opacity var(--motion-base) var(--ease-layout), stroke-width var(--motion-fast) var(--ease-layout);
+}
+
+.causal-path.is-cause {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.causal-path.is-effect {
+  stroke: var(--status-warning);
+  stroke-width: 2;
+}
+.causal-path.is-branch {
+  stroke: var(--status-danger);
+  stroke-width: 1.8;
+  stroke-dasharray: 5 4;
+}
+.causal-path.is-thread {
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  opacity: 0.78;
+}
+
+.causal-label-bg {
+  fill: var(--bg-panel);
+  stroke: var(--border-color);
+  stroke-width: 1;
+}
+
+.causal-label-text {
+  fill: var(--text-secondary);
+  font-size: 11px;
+  font-family: var(--font-ui);
+  font-weight: 500;
+}
+
+/* 分卷列：结构化故事板列，避免百章自动布局变蜘蛛网 */
+.vol-column {
+  width: 282px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  position: relative;
+  z-index: 2;
+  transition: width var(--motion-layout) var(--ease-layout);
+}
+
+.vol-column.is-folded {
+  width: 62px;
+}
+
+.vol-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 4px 6px;
+  user-select: none;
+}
+
+.vol-column.is-folded .vol-head {
+  flex-direction: column;
+  padding: 8px 4px;
+  gap: 10px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  min-height: 220px;
+  justify-content: flex-start;
+  cursor: pointer;
+}
+
+.vol-title-wrap {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.vol-title {
+  font-size: 13.5px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vol-column.is-folded .vol-title {
+  writing-mode: vertical-rl;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.vol-meta {
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.vol-column.is-folded .vol-meta {
+  writing-mode: horizontal-tb;
+  text-align: center;
+}
+
+.vol-column.is-folded .vol-tracks,
+.vol-column.is-folded .vol-add-btn {
+  display: none;
+}
+
+.vol-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* 轨道泳道分组：不套重卡片，仅用温和标签 + 落点区 */
+.track-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 8px;
+  border-radius: var(--radius-panel);
+  background: color-mix(in srgb, var(--bg-sidebar) 76%, transparent);
+  border: 1px solid transparent;
+  transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+}
+
+.track-group.is-drop-over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.track-group.is-empty-track {
+  display: none;
+}
+
+.board-canvas.is-dragging-any .track-group.is-empty-track {
+  display: flex;
+  border-style: dashed;
+  border-color: var(--border-color);
+  opacity: 0.85;
+}
+
+.track-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.track-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+}
+
+.track-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.track-dot.t-main { background: var(--accent); }
+.track-dot.t-shadow { background: var(--status-warning); }
+.track-dot.t-secret { background: var(--status-danger); }
+
+.track-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 24px;
+}
+
+/* ==========================================================================
+   拍卡（纸笺式索引卡：14px 圆角、宣纸面、零左边框色条、无假胶囊墙）
+   ========================================================================== */
+.beat-card {
+  position: relative;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-card);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: grab;
+  transition:
+    opacity var(--motion-base) var(--ease-layout),
+    border-color var(--motion-fast) var(--ease-layout),
+    box-shadow var(--motion-fast) var(--ease-layout),
+    transform var(--motion-fast) var(--ease-layout),
+    background-color var(--motion-fast) var(--ease-layout);
+}
+
+.beat-card:hover {
+  border-color: var(--control-border);
+  box-shadow: var(--elevation-raised);
+}
+
+.beat-card.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft), var(--elevation-raised);
+  z-index: 4;
+}
+
+.beat-card.is-related-cause {
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--border-color));
+  z-index: 3;
+}
+
+.beat-card.is-related-effect {
+  border-color: color-mix(in srgb, var(--status-warning) 62%, var(--border-color));
+  z-index: 3;
+}
+
+.beat-card.is-related-branch {
+  border-color: color-mix(in srgb, var(--status-danger) 62%, var(--border-color));
+  z-index: 3;
+}
+
+.beat-card.is-dimmed {
+  opacity: 0.48;
+}
+
+.beat-card.is-dragging {
+  opacity: 0.45;
+  transform: scale(0.98);
+  cursor: grabbing;
+}
+
+.beat-card.is-connect-target {
+  border-style: dashed;
+  border-color: var(--accent);
+  cursor: crosshair;
+}
+
+.beat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.beat-loc {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.beat-state-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.beat-state-dot.written { background: var(--status-success); }
+.beat-state-dot.outline { background: var(--status-warning); }
+.beat-state-dot.fork { background: var(--status-danger); }
+
+.beat-pov {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.beat-title {
+  font-size: 13.5px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--text-main);
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.beat-cue {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.beat-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 2px;
+  min-height: 22px;
+}
+
+.beat-deg {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.beat-deg-warn {
+  color: var(--status-danger);
+  font-weight: 500;
+}
+
+.beat-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.beat-card:hover .beat-card-actions,
+.beat-card.is-selected .beat-card-actions,
+.beat-card:focus-within .beat-card-actions {
+  opacity: 1;
+}
+
+.beat-mini-btn {
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.beat-mini-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+
+.vol-add-btn {
+  height: 30px;
+  border-radius: var(--radius-button-sm);
+  border: 1px dashed var(--border-color);
+  color: var(--text-muted);
+  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.vol-add-btn:hover {
+  background: var(--bg-panel);
+  border-color: var(--control-border);
+  color: var(--text-main);
+}
+
+/* ==========================================================================
+   中岛底部常驻因果跳板条（42px，对应真实 StoryBeatArrangeDock）
+   ========================================================================== */
+.causal-dock {
+  height: 42px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px;
+  background: var(--bg-sidebar);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.dock-chain {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.dock-chain::-webkit-scrollbar { display: none; }
+
+.dock-chip {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--radius-inner);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+.dock-chip:hover {
+  border-color: var(--accent);
+  color: var(--text-main);
+}
+.dock-chip.is-current {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.dock-sep {
+  color: var(--text-faint);
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.dock-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   同景子视图：伏笔脉络轴 / 谁知道什么 / 全书目标（复用中岛主舞台，零标签污染）
+   ========================================================================== */
+.subview-wrap {
+  padding: 20px 24px 32px;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.subview-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.subview-title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.subview-note {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+/* 伏笔脉络轴（t17 风格） */
+.fs-board {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-panel);
+  padding: 16px 18px 20px;
+  position: relative;
+}
+
+.fs-ruler {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  align-items: center;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--divider);
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.fs-ticks {
+  display: flex;
+  justify-content: space-between;
+  position: relative;
+  padding: 0 8px;
+}
+
+.fs-row {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  align-items: center;
+  min-height: 48px;
+  border-bottom: 1px solid var(--divider);
+}
+.fs-row:last-child {
+  border-bottom: none;
+}
+
+.fs-row-meta {
+  padding-right: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fs-row-name {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-main);
+}
+
+.fs-row-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.fs-track {
+  position: relative;
+  height: 36px;
+  margin: 0 8px;
+}
+
+.fs-line {
+  position: absolute;
+  top: 50%;
+  height: 2px;
+  background: var(--border-color);
+  transform: translateY(-50%);
+}
+
+.fs-line.is-active {
+  background: color-mix(in srgb, var(--accent) 45%, var(--border-color));
+}
+
+.fs-needle {
+  position: absolute;
+  top: 44px;
+  bottom: 14px;
+  width: 1.5px;
+  background: var(--status-danger);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.fs-needle-tag {
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--status-danger);
+  color: var(--accent-text);
+  font-size: 11px;
+  line-height: 16px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.fs-node {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--bg-panel);
+  border: 2px solid var(--accent);
+  z-index: 3;
+  transition: transform var(--motion-fast) var(--ease-layout);
+}
+.fs-node:hover {
+  transform: translate(-50%, -50%) scale(1.25);
+}
+.fs-node.role-plant { border-color: var(--accent); background: var(--accent); }
+.fs-node.role-echo { border-color: var(--status-warning); background: var(--bg-panel); }
+.fs-node.role-payoff { border-color: var(--status-success); background: var(--status-success); }
+.fs-node.role-warn { border-color: var(--status-danger); background: var(--status-danger); }
+
+.fs-node-tip {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 谁知道什么矩阵 */
+.matrix-panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-panel);
+  overflow-x: auto;
+}
+
+.matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.matrix-table th,
+.matrix-table td {
+  padding: 11px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--divider);
+  vertical-align: middle;
+}
+
+.matrix-table tr:last-child td {
+  border-bottom: none;
+}
+
+.matrix-table th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--bg-subtle) 55%, transparent);
+}
+
+.know-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.know-tag.knows { background: var(--status-success-soft); color: var(--status-success); }
+.know-tag.suspects { background: var(--status-warning-soft); color: var(--status-warning); }
+.know-tag.misbelieves { background: var(--status-danger-soft); color: var(--status-danger); }
+.know-tag.forgot { background: var(--bg-subtle); color: var(--text-muted); }
+.know-tag.unaware { color: var(--text-faint); padding-left: 0; }
+
+/* 全书目标表 */
+.goals-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.goal-item {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-panel);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.goal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.goal-holder {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.goal-name {
+  font-size: 14.5px;
+  line-height: 21px;
+  font-weight: 600;
+  color: var(--text-main);
+  margin: 0;
+}
+
+.goal-detail {
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--text-secondary);
+}
+
+/* ==========================================================================
+   右岛：推理参谋台（无白卡片墙！纯靠间距 + 开放式发丝线成组）
+   ========================================================================== */
+.inspector-body {
+  padding: 10px 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ins-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ins-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ins-section-title {
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--text-main);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ins-count {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 当前拍焦点头（无嵌套大框） */
+.focus-beat-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--text-main);
+  margin: 0;
+}
+
+.focus-beat-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-beat-quote {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-button-sm);
+  background: var(--bg-subtle);
+  font-family: var(--font-emphasis);
+  font-size: 13.5px;
+  line-height: 21px;
+  color: var(--text-secondary);
+}
+
+.causal-link-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.causal-link-row {
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-button-sm);
+  text-align: left;
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.causal-link-row:hover {
+  background: var(--bg-hover);
+}
+
+.causal-dir {
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: center;
+  padding: 1px 0;
+  border-radius: 6px;
+}
+.causal-dir.in { background: var(--accent-soft); color: var(--accent); }
+.causal-dir.out { background: var(--status-warning-soft); color: var(--status-warning); }
+
+.causal-link-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.causal-link-name {
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.causal-link-why {
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 信息差雷达（同心角色状态列表，无重卡片嵌套） */
+.radar-pov-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.pov-chip {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-inner);
+  font-size: 12px;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
+}
+.pov-chip:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.pov-chip[aria-pressed="true"] {
+  background: var(--bg-panel);
+  border-color: var(--border-color);
+  color: var(--text-main);
+  font-weight: 500;
+}
+
+.radar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.radar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px 8px;
+  border-radius: var(--radius-button-sm);
+  background: color-mix(in srgb, var(--bg-panel) 65%, transparent);
+}
+
+.radar-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.radar-secret {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-main);
+}
+
+.radar-detail {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-muted);
+}
+
+.radar-alert-line {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--status-danger);
+}
+
+/* 待定与约束（支持就地签发定案，绝无 border-left 色条） */
+.decision-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.decision-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+}
+
+.decision-row.is-resolved {
+  opacity: 0.72;
+  background: color-mix(in srgb, var(--bg-panel) 55%, transparent);
+}
+
+.decision-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.decision-q {
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 500;
+  color: var(--text-main);
+}
+
+.decision-due {
+  font-size: 11.5px;
+  line-height: 18px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 7px;
+  border-radius: 7px;
+  background: var(--status-warning-soft);
+  color: var(--status-warning);
+}
+
+.decision-due.is-urgent {
+  background: var(--status-danger-soft);
+  color: var(--status-danger);
+  font-weight: 500;
+}
+
+.decision-due.is-done {
+  background: var(--status-success-soft);
+  color: var(--status-success);
+}
+
+.decision-cands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* 极简圆 Radio 候选（t17 控件美学） */
+.radio-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: var(--radius-inner);
+  border: 1px solid var(--border-color);
+  background: var(--bg-sidebar);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-secondary);
+  transition: border-color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+}
+.radio-choice:hover {
+  border-color: var(--accent);
+}
+.radio-choice[aria-checked="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text-main);
+  font-weight: 500;
+}
+
+.radio-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--control-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.radio-choice[aria-checked="true"] .radio-dot {
+  border-color: var(--accent);
+}
+.radio-choice[aria-checked="true"] .radio-dot::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.decision-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.decision-bound {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* 表单字段（就地编辑拍 + 新建浮窗） */
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.field-label {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.nb-input,
+.nb-select,
+.nb-textarea {
+  width: 100%;
+  background: var(--control-bg);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  padding: 0 10px;
+  height: var(--control-h-md);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-main);
+  transition: border-color var(--motion-fast) var(--ease-layout);
+}
+.nb-textarea {
+  height: auto;
+  min-height: 70px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+.nb-input:hover,
+.nb-select:hover,
+.nb-textarea:hover {
+  border-color: var(--accent);
+}
+
+.field-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+/* t17 纯圆胶囊开关（44×24px + 18×18px） */
+.nb-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.nb-switch {
+  width: 44px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+  background: var(--border-color);
+  position: relative;
+  flex-shrink: 0;
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.nb-switch[aria-checked="true"] {
+  background: var(--accent);
+}
+.nb-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--control-knob);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform var(--motion-fast) var(--ease-layout);
+}
+.nb-switch[aria-checked="true"] .nb-switch-knob {
+  transform: translateX(20px);
+}
+
+/* ==========================================================================
+   浮动窗口（t17 24px 圆角，非模态可对照故事板，无三段式分割头尾条）
+   ========================================================================== */
+.float-window {
+  position: fixed;
+  top: 104px;
+  right: 368px;
+  width: 392px;
+  max-width: calc(100vw - 24px);
+  background: var(--dialog-surface);
+  backdrop-filter: var(--overlay-blur);
+  border-radius: var(--radius-window);
+  box-shadow: var(--elevation-dialog);
+  padding: 20px 22px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  opacity: 0;
+  transform: translateY(-8px) scale(0.98);
+  pointer-events: none;
+  transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-base) var(--ease-layout);
+}
+
+.float-window.is-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.float-title {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  margin: 0;
+  color: var(--text-main);
+}
+
+.float-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+/* 浮动状态轻提示（固定在画布右上角浮起，绝不推动任何文档流） */
+.toast-slot {
+  position: fixed;
+  bottom: 58px;
+  left: 50%;
+  transform: translateX(-50%) translateY(10px);
+  background: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  border-radius: var(--radius-menu);
+  box-shadow: var(--elevation-popover);
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-main);
+  z-index: 45;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-base) var(--ease-layout);
+}
+
+.is-hidden {
+  display: none !important;
+}
+
+.toast-slot.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+  pointer-events: auto;
+}
+
+/* ==========================================================================
+   390px 窄屏响应式适配（零页面级水平溢出，不隐藏核心能力）
+   ========================================================================== */
+.mobile-panel-bar {
+  display: none;
+}
+
+.drawer-backdrop {
+  display: none;
+}
+
+@media (max-width: 1120px) {
+  .wb-book-meta {
+    display: none;
+  }
+  .island-left {
+    width: 236px;
+  }
+  .island-right {
+    width: 304px;
+  }
+}
+
+@media (max-width: 820px) {
+  .wb-titlebar {
+    grid-template-columns: auto 1fr auto;
+    gap: 8px;
+  }
+  .scene-seg {
+    display: none;
+  }
+  .scene-mobile-select {
+    display: inline-flex;
+    justify-self: center;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: var(--radius-button-sm);
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-main);
+    max-width: 150px;
+  }
+
+  .mobile-panel-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 0 2px 6px;
+    flex-shrink: 0;
+  }
+
+  .island-left,
+  .island-right {
+    position: fixed;
+    top: 50px;
+    bottom: 8px;
+    width: min(320px, calc(100vw - 24px));
+    z-index: 35;
+    transform: translateX(-110%);
+    opacity: 1;
+    margin: 0;
+    pointer-events: none;
+    transition: transform var(--motion-layout) var(--ease-layout);
+  }
+  .island-left.is-collapsed,
+  .island-right.is-collapsed {
+    width: min(320px, calc(100vw - 24px));
+    border-width: 1px;
+    margin: 0;
+  }
+  .island-left {
+    left: 8px;
+  }
+  .island-left.is-mobile-open {
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+  .island-right {
+    right: 8px;
+    transform: translateX(110%);
+  }
+  .island-right.is-mobile-open {
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+
+  .drawer-backdrop.is-open {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(14, 14, 12, 0.36);
+    z-index: 30;
+  }
+
+  .island-head {
+    padding: 0 10px;
+  }
+  .center-head-left {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .center-head-left::-webkit-scrollbar {
+    display: none;
+  }
+  .center-head-left .seg-opt {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .legend-inline {
+    display: none;
+  }
+  .board-substrip {
+    padding: 0 10px;
+  }
+  .lens-hint-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .center-head-right .seg-control {
+    display: none !important;
+  }
+  .vol-column {
+    width: 266px;
+  }
+  .board-canvas {
+    padding: 12px 12px 24px;
+  }
+  .float-window {
+    right: 12px;
+    left: 12px;
+    width: auto;
+    top: 56px;
+  }
+  .causal-dock {
+    padding: 0 10px;
+  }
+  .dock-right .nb-btn-secondary {
+    display: none;
+  }
+  .wb-actions .hide-mobile {
+    display: none;
+  }
+}
+</style>
+</head>
+<body>
+<div class="wb-shell" id="app">
+  <!-- 单层 44px 融合标题栏：无底线、居中五景分段 -->
+  <header class="wb-titlebar" role="banner">
+    <div class="wb-brand">
+      <span class="wb-book-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+        </svg>
+      </span>
+      <span class="wb-book-name">星瑕</span>
+      <span class="wb-book-meta tabular" id="topMeta">4 卷 · 112 章 · 28 拍</span>
+    </div>
+
+    <!-- 宽屏五景直显 -->
+    <nav class="scene-seg" aria-label="五景切换">
+      <button class="scene-seg-btn" data-scene="writing" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/></svg>
+        <span>写作</span>
+      </button>
+      <button class="scene-seg-btn" data-scene="canon" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M10 2v7l2.5-1.5L15 9V2"/></svg>
+        <span>设定</span>
+      </button>
+      <button class="scene-seg-btn" data-scene="causal" aria-current="page" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg>
+        <span>因果</span>
+      </button>
+      <button class="scene-seg-btn" data-scene="arrange" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>
+        <span>编排</span>
+      </button>
+      <button class="scene-seg-btn" data-scene="agent" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2z"/></svg>
+        <span>Agent</span>
+      </button>
+    </nav>
+
+    <!-- 窄屏五景选择器 -->
+    <select class="scene-mobile-select" aria-label="切换场景" id="mobileSceneSelect">
+      <option value="writing">写作景</option>
+      <option value="canon">设定景</option>
+      <option value="causal" selected>剧情 · 因果景</option>
+      <option value="arrange">剧情 · 编排景</option>
+      <option value="agent">Agent 景</option>
+    </select>
+
+    <div class="wb-actions">
+      <button class="nb-btn nb-btn-sm nb-btn-ghost hide-mobile" id="toggleLeftBtn" type="button" aria-pressed="true" aria-label="切换左侧因果线索栏">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+        <span>线索</span>
+      </button>
+      <button class="nb-btn nb-btn-sm nb-btn-ghost hide-mobile" id="toggleRightBtn" type="button" aria-pressed="true" aria-label="切换右侧参谋台">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>
+        <span>参谋台</span>
+      </button>
+      <button class="nb-btn nb-btn-sm nb-btn-secondary hide-mobile" id="dualPreviewBtn" type="button" aria-label="对照编排景">
+        <span>编排对照</span>
+      </button>
+      <button class="nb-btn nb-btn-icon nb-btn-secondary" id="themeToggleBtn" type="button" aria-label="切换深色外观" title="切换明暗外观">
+        <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 窄屏工具抽屉入口 -->
+  <div class="mobile-panel-bar">
+    <button class="nb-btn nb-btn-sm nb-btn-secondary" id="mobileOpenLeft" type="button">线索与分卷</button>
+    <button class="nb-btn nb-btn-sm nb-btn-secondary" id="mobileOpenRight" type="button">信息差与待定</button>
+  </div>
+
+  <div class="drawer-backdrop" id="drawerBackdrop" aria-hidden="true"></div>
+
+  <!-- 三座圆角浮岛 -->
+  <main class="wb-islands">
+    <!-- 左岛：世界线、剧情悬念聚焦与百章分卷快跳 -->
+    <aside class="island island-left" id="leftIsland" aria-label="因果线索导览">
+      <div class="island-head">
+        <h2 class="island-title">因果线索</h2>
+        <button class="nb-btn nb-btn-icon nb-btn-ghost" id="resetLensBtn" type="button" aria-label="清除聚焦筛选" title="重置聚焦">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+      </div>
+      <div class="open-divider"></div>
+
+      <div class="island-scroll">
+        <!-- 1. 世界线与回溯分叉 -->
+        <section class="nav-section" aria-label="世界线">
+          <div class="nav-section-head">
+            <span>世界线</span>
+            <span class="tabular">2 条</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px;" id="worldlineList"></div>
+        </section>
+
+        <div class="open-divider"></div>
+
+        <!-- 2. 悬念与主线因果链聚焦 -->
+        <section class="nav-section" aria-label="聚焦悬念链路">
+          <div class="nav-section-head">
+            <span>悬念与主线</span>
+            <span class="tabular">按需显影</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:2px;" id="threadList"></div>
+        </section>
+
+        <div class="open-divider"></div>
+
+        <!-- 3. 百章分卷快跳 -->
+        <section class="nav-section" aria-label="分卷快跳">
+          <div class="nav-section-head">
+            <span>全书分卷</span>
+            <span class="tabular">112 章</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:2px;" id="volumeJumpList"></div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- 中岛：因果景主舞台（结构化故事板 + 同景子页切换） -->
+    <section class="island island-center" aria-label="剧情因果主舞台">
+      <div class="island-head">
+        <div class="center-head-left">
+          <div class="seg-control" role="tablist" aria-label="因果景视图">
+            <button class="seg-opt" role="tab" data-subview="board" aria-selected="true" type="button">故事板</button>
+            <button class="seg-opt" role="tab" data-subview="foreshadow" aria-selected="false" type="button">伏笔轴</button>
+            <button class="seg-opt" role="tab" data-subview="secrets" aria-selected="false" type="button">知情表</button>
+            <button class="seg-opt" role="tab" data-subview="goals" aria-selected="false" type="button">目标表</button>
+          </div>
+        </div>
+
+        <div class="center-head-right">
+          <div class="seg-control" id="lineModeControl" role="group" aria-label="因果连线显影方式">
+            <button class="seg-opt" data-linemode="focus" aria-pressed="true" type="button">焦点显影</button>
+            <button class="seg-opt" data-linemode="thread" aria-pressed="false" type="button">整线显影</button>
+            <button class="seg-opt" data-linemode="clean" aria-pressed="false" type="button">清净视图</button>
+          </div>
+          <button class="nb-btn nb-btn-sm nb-btn-primary" id="openNewBeatBtn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            <span>记一拍</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 单行常驻透镜与连线图例条（固定 36px，不插拔文档流） -->
+      <div class="board-substrip" id="boardSubstrip">
+        <div class="lens-status" id="lensStatus"></div>
+        <div class="legend-inline" aria-hidden="true">
+          <span class="legend-item"><span class="legend-line cause"></span>前因</span>
+          <span class="legend-item"><span class="legend-line effect"></span>后果</span>
+          <span class="legend-item"><span class="legend-line branch"></span>回溯与伏笔</span>
+        </div>
+      </div>
+
+      <!-- 主内容视口 -->
+      <div class="stage-viewport" id="stageViewport">
+        <div class="board-canvas" id="boardCanvas"></div>
+      </div>
+
+      <!-- 底部因果跳板条（42px，点击即可顺着前因后果跳跃） -->
+      <footer class="causal-dock" id="causalDock" aria-label="当前拍因果跳板">
+        <div class="dock-chain" id="dockChain"></div>
+        <div class="dock-right">
+          <button class="nb-btn nb-btn-sm nb-btn-ghost" id="connectModeBtn" type="button" aria-pressed="false">牵线</button>
+          <button class="nb-btn nb-btn-sm nb-btn-secondary" id="jumpArrangeBtn" type="button">跳到本章编排</button>
+        </div>
+      </footer>
+    </section>
+
+    <!-- 右岛：推理参谋台（当前拍详析 + 信息差雷达 + 待定与约束） -->
+    <aside class="island island-right" id="rightIsland" aria-label="推理参谋台">
+      <div class="island-head">
+        <div class="seg-control" role="tablist" aria-label="参谋台分区">
+          <button class="seg-opt" role="tab" data-righttab="overview" aria-selected="true" type="button">联动参谋</button>
+          <button class="seg-opt" role="tab" data-righttab="edit" aria-selected="false" type="button">编辑这一拍</button>
+        </div>
+        <button class="nb-btn nb-btn-icon nb-btn-ghost" id="closeRightMobileBtn" type="button" aria-label="收起参谋台">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+      </div>
+      <div class="open-divider"></div>
+
+      <div class="island-scroll">
+        <div class="inspector-body" id="inspectorBody"></div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<!-- 非模态浮动新建节拍窗口（t17 24px 圆角，可边对照故事板边填写） -->
+<div class="float-window" id="newBeatWindow" role="dialog" aria-labelledby="newBeatHeading" aria-hidden="true">
+  <h3 class="float-title" id="newBeatHeading">记下新的一拍</h3>
+  <div class="field-group">
+    <label class="field-label" for="nbTitle">发生了什么</label>
+    <input class="nb-input" id="nbTitle" type="text" placeholder="例如：钟楼地窖里翻出父母留下的旧账本" />
+  </div>
+  <div class="field-row-2">
+    <div class="field-group">
+      <label class="field-label" for="nbVol">所在分卷</label>
+      <select class="nb-select" id="nbVol"></select>
+    </div>
+    <div class="field-group">
+      <label class="field-label" for="nbChapter">章节号</label>
+      <input class="nb-input tabular" id="nbChapter" type="number" min="0" max="150" value="35" />
+    </div>
+  </div>
+  <div class="field-row-2">
+    <div class="field-group">
+      <label class="field-label" for="nbTrack">剧情轨道</label>
+      <select class="nb-select" id="nbTrack">
+        <option value="main">明线 · 伪装与日常</option>
+        <option value="shadow">暗线 · 魔偶与旧账</option>
+        <option value="secret">隐线 · 父母与回溯</option>
+      </select>
+    </div>
+    <div class="field-group">
+      <label class="field-label" for="nbPov">主要视角</label>
+      <select class="nb-select" id="nbPov">
+        <option value="星瑕">星瑕</option>
+        <option value="星瑾">星瑾</option>
+        <option value="彗">彗</option>
+      </select>
+    </div>
+  </div>
+  <div class="field-group">
+    <label class="field-label" for="nbCause">承接的前因</label>
+    <select class="nb-select" id="nbCause"></select>
+  </div>
+  <div class="field-group">
+    <label class="field-label" for="nbWhy">为什么会引发这一拍</label>
+    <input class="nb-input" id="nbWhy" type="text" placeholder="可选，例如：旧部下泄露了旧址编号" />
+  </div>
+  <div class="float-footer">
+    <button class="nb-btn nb-btn-secondary" id="cancelNewBeatBtn" type="button">取消</button>
+    <button class="nb-btn nb-btn-primary" id="submitNewBeatBtn" type="button">落到故事板</button>
+  </div>
+</div>
+
+<!-- 状态播报浮条（WCAG 4.1.3，常驻挂载，不推开文档流） -->
+<div class="toast-slot" id="toastSlot" role="status" aria-live="polite">
+  <span id="toastText"></span>
+  <button class="nb-btn nb-btn-sm nb-btn-secondary" id="toastActionBtn" type="button" style="display:none;"></button>
+</div>
+
+<script>
+(() => {
+  /* ========================================================================
+     1. 真实《星瑕》百章长篇数据（忠实还原 xingxia-plot.ts / xingxia-story.ts，
+        并延展至 4 卷 112 章 + 钟楼 / 残破小瓶 / 旧账本伏笔）
+     ======================================================================== */
+  const VOLUMES = [
+    { id: 'v0', name: '前史 · 灾变与软禁', range: '前史', minCh: 0, maxCh: 0, folded: false },
+    { id: 'v1', name: '第一卷 伪装日常', range: '1–18 章', minCh: 1, maxCh: 18, folded: false },
+    { id: 'v2', name: '第二卷 穹顶之下', range: '19–48 章', minCh: 19, maxCh: 48, folded: false },
+    { id: 'v3', name: '第三卷 钟楼残响', range: '49–82 章', minCh: 49, maxCh: 82, folded: false },
+    { id: 'v4', name: '第四卷 逆时终局', range: '83–112 章', minCh: 83, maxCh: 112, folded: false }
+  ];
+
+  const TRACKS = [
+    { id: 'main', name: '明线 · 伪装与日常', dot: 't-main' },
+    { id: 'shadow', name: '暗线 · 魔偶与旧账', dot: 't-shadow' },
+    { id: 'secret', name: '隐线 · 父母与回溯', dot: 't-secret' }
+  ];
+
+  const WORLDLINES = [
+    { id: 'main', name: '主线', sub: '星瑾拒卡 · 误信哥哥不想回家', tone: 'accent' },
+    { id: 'rollback', name: '重来的那个晚上', sub: '回溯支线 · 星瑕先说出软禁真相', tone: 'danger' }
+  ];
+
+  const THREADS = [
+    { id: 'all', name: '全部节拍', tone: 'accent' },
+    { id: 't-years', name: '哥哥那几年去了哪', tone: 'accent' },
+    { id: 't-puppet', name: '魔偶与钟楼旧账本', tone: 'warning' },
+    { id: 't-parents', name: '父母“死亡”真相', tone: 'danger' },
+    { id: 't-vial', name: '残破小瓶与时间代价', tone: 'success' },
+    { id: 't-check', name: '未接因与待校验', tone: 'danger' }
+  ];
+
+  const INITIAL_BEATS = [
+    // 前史
+    {
+      id: 'b-disaster', vol: 'v0', ch: 0, track: 'secret', state: 'written', pov: '星瑕',
+      title: '6 岁大灾难，父母“死亡”，星瑕觉醒时间回溯救下星瑾',
+      cue: '埋下核心秘密：父母没有死',
+      quote: '钟楼指针停在七点零四分，星瑕第一次把时间拨回三秒前。',
+      threads: ['t-parents', 't-vial'],
+      cast: ['星瑕', '星瑾', '父母'],
+      causes: [],
+      line: 'both'
+    },
+    {
+      id: 'b-taken', vol: 'v0', ch: 0, track: 'shadow', state: 'written', pov: '星瑕',
+      title: '被官方带进魔法少女部，星瑾被送去刻薄亲戚家',
+      cue: '兄妹由此疏远，官方承诺落空',
+      quote: '对策委员会递来一份安置回执，却把星瑾转给了远房亲戚。',
+      threads: ['t-years', 't-puppet'],
+      cast: ['星瑕', '星瑾', '刻薄的亲戚'],
+      causes: [{ from: 'b-disaster', why: '灾后无监护人' }],
+      line: 'both'
+    },
+    {
+      id: 'b-escape', vol: 'v0', ch: 0, track: 'shadow', state: 'written', pov: '彗',
+      title: '官方卸磨杀驴将她软禁，靠彗做的魔偶金蝉脱壳',
+      cue: '伏笔：彗做的魔偶 · 彗知晓软禁内情',
+      quote: '留着魔偶在禁闭室里呼吸，真正的星瑕顺着排水管离开了穹顶。',
+      threads: ['t-years', 't-puppet'],
+      cast: ['星瑕', '彗'],
+      causes: [{ from: 'b-taken', why: '功高震主被安罪名' }],
+      line: 'both'
+    },
+
+    // 第一卷 伪装日常 (1-18 章)
+    {
+      id: 'b-home', vol: 'v1', ch: 1, track: 'main', state: 'written', pov: '星瑕',
+      title: '以哥哥的样子回家接回星瑾，回房卸下认知滤镜',
+      cue: '第 1 章明说：哥哥就是星瑕',
+      quote: '镜子里那个瘦高的少年像水面一样晃了晃，散开了，露出银白长发。',
+      threads: ['t-years'],
+      cast: ['星瑕', '星瑾'],
+      causes: [{ from: 'b-escape', why: '隐退换取自由' }],
+      line: 'both'
+    },
+    {
+      id: 'b-breakfast', vol: 'v1', ch: 1, track: 'main', state: 'written', pov: '星瑕',
+      title: '早餐冷场，星瑾不吃煎蛋；阳台读《如何做个好哥哥》问计于彗',
+      cue: '伏笔：不吃煎蛋 · 划掉彗的第五条建议',
+      quote: '我说过不吃煎蛋。星瑕盯着彗写的第五条看了很久，把它划掉了。',
+      threads: ['t-years'],
+      cast: ['星瑕', '星瑾', '彗'],
+      causes: [{ from: 'b-home', why: '久别同住仍隔阂' }],
+      line: 'both'
+    },
+    {
+      id: 'b-card', vol: 'v1', ch: 2, track: 'main', state: 'written', pov: '星瑕',
+      title: '办卡存两万并订草莓蛋糕，回家前变回哥哥的样子',
+      cue: '伏笔：那张卡 · 淡金色长发拢进帽子',
+      quote: '压在蛋糕旁边的那张卡没动过，她把淡金色的长发拢进帽子。',
+      threads: ['t-years'],
+      cast: ['星瑕'],
+      causes: [{ from: 'b-breakfast', why: '照彗的第二条建议' }],
+      line: 'both'
+    },
+    {
+      id: 'b-refused', vol: 'v1', ch: 2, track: 'main', state: 'written', pov: '星瑾',
+      title: '星瑾没碰那张卡：“你走的那几年，一个电话都没有”',
+      cue: '信息差爆发：星瑾误信哥哥不想回家',
+      quote: '她没有看蛋糕，只把卡推到桌沿，转身关上了房门。',
+      threads: ['t-years'],
+      cast: ['星瑾', '星瑕'],
+      causes: [{ from: 'b-card', why: '用钱补偿触碰心结' }, { from: 'b-taken', why: '亲戚家积怨多年' }],
+      line: 'both'
+    },
+    {
+      id: 'b-rollback', vol: 'v1', ch: 3, track: 'secret', state: 'fork', pov: '星瑕',
+      title: '回溯分叉：星瑕把那个晚上倒回去，没拿卡先说了软禁的事',
+      cue: '回溯切口：第 2 章变回哥哥前 · 星瑾改知情',
+      quote: '这一次她把银行卡留在口袋里，在客厅灯下先开口说了那三年。',
+      threads: ['t-years', 't-vial'],
+      cast: ['星瑕', '星瑾'],
+      causes: [{ from: 'b-refused', why: '不忍看妹妹关门', kind: 'branch' }],
+      line: 'rollback'
+    },
+    {
+      id: 'b-doll-found', vol: 'v1', ch: 3, track: 'shadow', state: 'outline', pov: '星瑾',
+      title: '星瑾在房间角落发现备用魔偶与一只残破小瓶',
+      cue: '伏笔双埋：彗做的魔偶 · 残破小瓶',
+      quote: '小瓶瓶口缺了一角，里面残着极淡的银白星屑。',
+      threads: ['t-puppet', 't-vial'],
+      cast: ['星瑾'],
+      causes: [{ from: 'b-escape', why: '逃脱时带出的备用体' }],
+      line: 'both'
+    },
+    {
+      id: 'b-vial-crack', vol: 'v1', ch: 14, track: 'secret', state: 'written', pov: '彗',
+      title: '彗检验残破小瓶，确认每次回溯都在消耗同一份星核余量',
+      cue: '规则约束：小瓶裂纹已过半',
+      quote: '再倒回去三次，这只小瓶就装不住你的认知滤镜了。',
+      threads: ['t-vial'],
+      cast: ['彗', '星瑕'],
+      causes: [{ from: 'b-doll-found', why: '星瑾把小瓶交给哥哥后转交彗' }],
+      line: 'both'
+    },
+
+    // 第二卷 穹顶之下 (19-48 章)
+    {
+      id: 'b-parent-meet', vol: 'v2', ch: 22, track: 'main', state: 'written', pov: '星瑕',
+      title: '家长会走廊撞见当年经手档案的旧部下',
+      cue: '日常裂缝：旧部下认出星瑕的惯用手势',
+      quote: '对方在签名簿前顿了一秒，低声问了一句“禁闭室最近可安好”。',
+      threads: ['t-years', 't-puppet'],
+      cast: ['星瑕', '星瑾', '旧部下'],
+      causes: [{ from: 'b-refused', why: '星瑕主动替妹参会缓和关系' }],
+      line: 'both'
+    },
+    {
+      id: 'b-convenience', vol: 'v2', ch: 24, track: 'main', state: 'outline', pov: '星瑕',
+      title: '放学顺路在便利店帮星瑾挑创可贴与暖贴',
+      cue: '未接前因 · 独立日常候选拍',
+      quote: '星瑾没说谢谢，却把暖贴塞进了书包最外层。',
+      threads: ['t-check'],
+      cast: ['星瑕', '星瑾'],
+      causes: [],
+      line: 'both'
+    },
+    {
+      id: 'b-inspect', vol: 'v2', ch: 31, track: 'shadow', state: 'written', pov: '彗',
+      title: '魔法少女部巡检组突袭重查旧址魔偶，发现魔力衰变',
+      cue: '当前已写进度附近（第 34 章） · 危机逼近',
+      quote: '旧址封条被扯开，魔偶胸口的同步钟已经慢了整整四小时。',
+      threads: ['t-puppet'],
+      cast: ['彗', '旧部下'],
+      causes: [{ from: 'b-parent-meet', why: '旧部下起疑上报' }, { from: 'b-doll-found', why: '备件离体加速衰变' }],
+      line: 'both'
+    },
+    {
+      id: 'b-ledger-clue', vol: 'v2', ch: 34, track: 'shadow', state: 'written', pov: '星瑕',
+      title: '旧部下暗中塞来半页旧账本，指向城西废弃钟楼',
+      cue: '伏笔核心：旧账本记着灾前撤离名单',
+      quote: '泛黄纸页边缘盖着父母当年的研究所印章，日期是灾变前夜。',
+      threads: ['t-puppet', 't-parents'],
+      cast: ['星瑕', '旧部下'],
+      causes: [{ from: 'b-inspect', why: '旧部下察觉高层要灭口' }],
+      line: 'both'
+    },
+    {
+      id: 'b-sprite-warn', vol: 'v2', ch: 42, track: 'secret', state: 'outline', pov: '星瑕',
+      title: '魔法精灵首次承认：父母的签名仍在穹顶底层协议里生效',
+      cue: '信息差转折：星瑕开始怀疑父母未死',
+      quote: '协议每七年自动续签一次，签发密钥从未注销。',
+      threads: ['t-parents'],
+      cast: ['星瑕', '魔法精灵'],
+      causes: [{ from: 'b-ledger-clue', why: '拿旧账本印章对质精灵' }],
+      line: 'both'
+    },
+
+    // 第三卷 钟楼残响 (49-82 章)
+    {
+      id: 'b-belltower', vol: 'v3', ch: 56, track: 'shadow', state: 'outline', pov: '星瑕',
+      title: '兄妹夜探废弃钟楼，在钟摆夹层取出完整旧账本',
+      cue: '伏笔回收：旧账本全貌 + 星瑾首次目睹实战',
+      quote: '齿轮停摆处压着一只铁盒，里面是联邦十二处实验站的拨款明细。',
+      threads: ['t-puppet', 't-parents'],
+      cast: ['星瑕', '星瑾', '彗'],
+      causes: [{ from: 'b-ledger-clue', why: '循半页账本坐标追查' }, { from: 'b-sprite-warn', why: '核验父母协议真伪' }],
+      line: 'both'
+    },
+    {
+      id: 'b-identity-slip', vol: 'v3', ch: 63, track: 'main', state: 'outline', pov: '星瑾',
+      title: '钟楼围捕中认知滤镜受冲击碎裂，星瑾认出银白长发的“哥哥”',
+      cue: '高潮揭穿：星瑾记起六岁那年的变身',
+      quote: '淡金色帽子落进雨里，星瑾终于接上了六岁记忆里缺掉的那一格。',
+      threads: ['t-years', 't-vial'],
+      cast: ['星瑕', '星瑾'],
+      causes: [{ from: 'b-belltower', why: '巡检组设伏拦截' }, { from: 'b-vial-crack', why: '小瓶裂纹导致滤镜不稳' }],
+      line: 'both'
+    },
+    {
+      id: 'b-parents-alive', vol: 'v3', ch: 78, track: 'secret', state: 'outline', pov: '星瑕',
+      title: '解密旧账本暗码，确认父母被封存于穹顶外环而非遇难',
+      cue: '绝密揭晓：父母没有死（挂待定决策：以何身份回归）',
+      quote: '撤离名单最后一栏写着两个代号，旁边是星瑕六岁生日的日期。',
+      threads: ['t-parents'],
+      cast: ['星瑕', '星瑾', '彗', '父母'],
+      causes: [{ from: 'b-belltower', why: '破解账本数字密码' }, { from: 'b-disaster', why: '呼应灾变夜失踪谜团', kind: 'branch' }],
+      line: 'both'
+    },
+
+    // 第四卷 逆时终局 (83-112 章)
+    {
+      id: 'b-vial-shatter', vol: 'v4', ch: 96, track: 'secret', state: 'outline', pov: '星瑕',
+      title: '残破小瓶彻底碎裂，星瑕失去最后一次回溯退路',
+      cue: '伏笔终极回收：再无重来，只能正面破局',
+      quote: '最后一点星屑散在掌心，这一次的时间线没有撤回键。',
+      threads: ['t-vial', 't-parents'],
+      cast: ['星瑕', '彗'],
+      causes: [{ from: 'b-identity-slip', why: '强行掩护星瑾透支余量' }],
+      line: 'both'
+    },
+    {
+      id: 'b-finale', vol: 'v4', ch: 108, track: 'main', state: 'outline', pov: '星瑾',
+      title: '公开旧账本推翻软禁密令，一家四口在重新走动的钟楼下重逢',
+      cue: '终卷收束：星瑾递回那张早已收好的卡',
+      quote: '钟楼指针越过七点零四分，星瑾笑着喊了一声“姐”。',
+      threads: ['t-years', 't-parents', 't-puppet'],
+      cast: ['星瑕', '星瑾', '彗', '父母'],
+      causes: [{ from: 'b-parents-alive', why: '掌握完整真相证据' }, { from: 'b-vial-shatter', why: '放弃回溯改以公开对决' }],
+      line: 'both'
+    }
+  ];
+
+  // 信息差雷达数据（随选中拍与世界线动态运算）
+  const SECRETS = [
+    {
+      id: 'k1', name: '哥哥就是星瑕', level: '保密', revealCh: 1,
+      readerState: '第 1 章明说',
+      statesByChar: {
+        '星瑕': { status: 'knows', note: '本人，在星瑾面前维系哥哥滤镜' },
+        '星瑾': { status: 'unaware', revealAt: 63, note: '以为哥哥只是失踪三年归来', afterNote: '第 63 章钟楼雨夜识破滤镜' },
+        '彗': { status: 'knows', note: '亲眼见证，称她“瑕”' },
+        '旧部下': { status: 'suspects', revealAt: 22, note: '第 22 章家长会从手势起疑' }
+      }
+    },
+    {
+      id: 'k2', name: '星瑕做过魔法少女', level: '保密', revealCh: 1,
+      readerState: '第 1 章明说',
+      statesByChar: {
+        '星瑕': { status: 'knows', note: '官方明面仍维持其身份' },
+        '星瑾': { status: 'forgot', revealAt: 63, note: '六岁见过变身，后来忘了', afterNote: '钟楼变身唤醒童年记忆' },
+        '彗': { status: 'knows', note: '老搭档兼后勤' },
+        '魔法精灵': { status: 'knows', note: '契约见证者' }
+      }
+    },
+    {
+      id: 'k3', name: '那几年哥哥是被软禁', level: '保密', revealCh: 2,
+      readerState: '第 2 章暗示',
+      statesByChar: {
+        '星瑕': { status: 'knows', note: '刻意瞒着星瑾免她卷入' },
+        '星瑾': {
+          status: 'misbelieves', revealAt: 63,
+          note: '误以为哥哥那几年不想回家、不管她',
+          rollbackStatus: 'knows',
+          rollbackNote: '回溯支线第 3 章：星瑕先开口坦白，星瑾已知情',
+          afterNote: '钟楼脱险后获知软禁全貌'
+        },
+        '彗': { status: 'knows', note: '逃脱现场在场，做魔偶相助' },
+        '旧部下': { status: 'knows', note: '当年经手软禁档案' }
+      }
+    },
+    {
+      id: 'k5', name: '软禁处留着的是魔偶', level: '保密', revealCh: null,
+      readerState: '读者尚不知全貌',
+      statesByChar: {
+        '星瑕': { status: 'knows', note: '脱身替身' },
+        '彗': { status: 'knows', note: '制作者，远程监测衰变' },
+        '星瑾': { status: 'unaware', revealAt: 56, note: '只捡到备用件，不知用途', afterNote: '钟楼前得知魔偶真相' },
+        '旧部下': { status: 'unaware', revealAt: 31, note: '第 31 章巡检前一直以为真人仍在', afterNote: '巡检重查发现魔力异常' }
+      }
+    },
+    {
+      id: 'k4', name: '父母没有死', level: '绝密', revealCh: 78,
+      readerState: '计划第 78 章揭示',
+      statesByChar: {
+        '父母': { status: 'knows', note: '封存于穹顶外环' },
+        '魔法精灵': { status: 'suspects', note: '察觉协议密钥每七年自动续签' },
+        '星瑕': { status: 'unaware', revealAt: 42, note: '一直背负父母遇难愧疚', afterNote: '第 42 章起疑，第 78 章实证' },
+        '星瑾': { status: 'unaware', revealAt: 78, note: '以为父母灾变夜去世', afterNote: '同解密旧账本获知' }
+      }
+    }
+  ];
+
+  // 待定与约束（真实 xingxia-plot.ts 决策 + 长篇钟楼/小瓶约束）
+  const INITIAL_DECISIONS = [
+    {
+      id: 'd1',
+      text: '什么时候让星瑾知道那几年的软禁真相',
+      due: '第 3 章到期',
+      urgent: true,
+      boundBeat: 'b-refused',
+      boundThread: 't-years',
+      candidates: ['第 3 章回溯线先摊牌', '压到第 63 章钟楼雨夜'],
+      selected: 1,
+      status: 'pending'
+    },
+    {
+      id: 'd2',
+      text: '父母在第 78 章以什么身份回来',
+      due: '第 78 章前定',
+      urgent: false,
+      boundBeat: 'b-parents-alive',
+      boundThread: 't-parents',
+      candidates: ['联邦双王', '失忆的普通人'],
+      selected: 0,
+      status: 'pending'
+    },
+    {
+      id: 'd3',
+      text: '残破小瓶的最后一次回溯是否留给救彗',
+      due: '第 96 章前定',
+      urgent: false,
+      boundBeat: 'b-vial-shatter',
+      boundThread: 't-vial',
+      candidates: ['留给星瑾', '救下旧部下与账本'],
+      selected: 0,
+      status: 'pending'
+    }
+  ];
+
+  // 伏笔脉络轴数据（1–112 章）
+  const FORESHADOWS = [
+    {
+      id: 'f1', name: '星瑾不吃煎蛋', importance: '日常小伏笔', status: '静默提醒 · 距上次 33 章',
+      nodes: [
+        { ch: 1, role: 'plant', label: 'Ch.1 埋设' },
+        { ch: 34, role: 'warn', label: '待呼应' }
+      ]
+    },
+    {
+      id: 'f2', name: '那张存两万的卡', importance: '情感主伏笔', status: '呼应中 → 终卷回收',
+      nodes: [
+        { ch: 2, role: 'plant', label: 'Ch.2 埋设' },
+        { ch: 22, role: 'echo', label: 'Ch.22 呼应' },
+        { ch: 108, role: 'payoff', label: 'Ch.108 回收' }
+      ]
+    },
+    {
+      id: 'f3', name: '彗做的魔偶', importance: '悬疑主伏笔', status: '呼应中（第 31 章巡检）',
+      nodes: [
+        { ch: 3, role: 'plant', label: 'Ch.3 发现备件' },
+        { ch: 31, role: 'echo', label: 'Ch.31 巡检衰变' },
+        { ch: 56, role: 'payoff', label: 'Ch.56 真相揭开' }
+      ]
+    },
+    {
+      id: 'f4', name: '钟楼残破小瓶', importance: '规则核心伏笔', status: '裂纹过半 → 第 96 章碎裂',
+      nodes: [
+        { ch: 3, role: 'plant', label: 'Ch.3 捡到小瓶' },
+        { ch: 14, role: 'echo', label: 'Ch.14 彗验裂纹' },
+        { ch: 63, role: 'echo', label: 'Ch.63 滤镜碎裂' },
+        { ch: 96, role: 'payoff', label: 'Ch.96 彻底碎裂' }
+      ]
+    },
+    {
+      id: 'f5', name: '城西钟楼旧账本', importance: '世界观主伏笔', status: '推进中（第 34 章半页）',
+      nodes: [
+        { ch: 34, role: 'plant', label: 'Ch.34 半页残页' },
+        { ch: 56, role: 'echo', label: 'Ch.56 取出全本' },
+        { ch: 78, role: 'echo', label: 'Ch.78 破译父母线索' },
+        { ch: 108, role: 'payoff', label: 'Ch.108 公开破局' }
+      ]
+    },
+    {
+      id: 'f6', name: '彗的五条建议', importance: '已回收', status: '第 2 章已回收（第五条放弃）',
+      nodes: [
+        { ch: 1, role: 'plant', label: 'Ch.1 写下五条' },
+        { ch: 2, role: 'payoff', label: 'Ch.2 第二条翻车' }
+      ]
+    }
+  ];
+
+  // 全书目标表数据
+  const GOALS = [
+    { holder: '星瑕', name: '做个好哥哥，补回欠星瑾的那几年', state: '推进中', tone: 'info', detail: '隐秘前提：哥哥就是星瑕 · 第 2 章受阻后改用陪伴缓和' },
+    { holder: '星瑕', name: '不让星瑾卷入对策委员会软禁案', state: '冲突中', tone: 'warning', detail: '直接冲突：星瑾「弄清哥哥那几年去了哪」' },
+    { holder: '星瑾', name: '弄清哥哥失踪那几年究竟去了哪', state: '第 2 章受挫', tone: 'danger', detail: '第 2 章问不出来回房关门；第 56 章夜探钟楼重燃' },
+    { holder: '星瑕', name: '查清灾变夜父母失踪的旧账真相', state: '待展开', tone: 'info', detail: '第 34 章拿到半页旧账本后正式立项' },
+    { holder: '彗', name: '稳住禁闭室魔偶并帮星瑕当好姐姐', state: '吃紧', tone: 'warning', detail: '第 31 章巡检组突袭后远程同步承压' },
+    { holder: '星瑕', name: '把星瑾从亲戚家接回家同住', state: '已达成', tone: 'success', detail: '第 1 章前已完成，为全书日常起点' }
+  ];
+
+  /* ========================================================================
+     2. 应用状态（单一数据源）
+     ======================================================================== */
+  const state = {
+    appearance: 'light',
+    worldline: 'main',
+    activeThread: 'all',
+    activeSubView: 'board',
+    lineMode: 'focus', // 'focus' | 'thread' | 'clean'
+    rightTab: 'overview', // 'overview' | 'edit'
+    radarPov: '全部',
+    selectedBeatId: 'b-refused',
+    hoveredBeatId: null,
+    connectFromId: null,
+    leftOpen: true,
+    rightOpen: true,
+    mobileDrawer: null, // 'left' | 'right' | null
+    volumes: VOLUMES.map(v => ({ ...v })),
+    beats: INITIAL_BEATS.map(b => ({ ...b, causes: b.causes.map(c => ({ ...c })), threads: [...b.threads], cast: [...b.cast] })),
+    decisions: INITIAL_DECISIONS.map(d => ({ ...d, candidates: [...d.candidates] })),
+    undoSnapshot: null,
+    inversionAlert: null // { fromId, toId }
+  };
+
+  /* ========================================================================
+     3. 辅助计算函数
+     ======================================================================== */
+  function visibleBeats() {
+    return state.beats.filter(b => b.line === 'both' || b.line === state.worldline);
+  }
+
+  function getBeat(id) {
+    return state.beats.find(b => b.id === id) || null;
+  }
+
+  function getVolume(id) {
+    return state.volumes.find(v => v.id === id) || state.volumes[0];
+  }
+
+  function getEffectsOf(beatId) {
+    return visibleBeats().filter(b => b.causes.some(c => c.from === beatId));
+  }
+
+  function getCausesOf(beat) {
+    if (!beat) return [];
+    const vis = new Set(visibleBeats().map(b => b.id));
+    return beat.causes
+      .filter(c => vis.has(c.from))
+      .map(c => ({ beat: getBeat(c.from), why: c.why || '', kind: c.kind || 'normal' }))
+      .filter(x => x.beat);
+  }
+
+  function getThreadBeatIds(threadId) {
+    const vis = visibleBeats();
+    if (threadId === 'all') return new Set(vis.map(b => b.id));
+    if (threadId === 't-check') {
+      return new Set(vis.filter(b => b.causes.length === 0 && b.ch > 0).map(b => b.id));
+    }
+    return new Set(vis.filter(b => b.threads.includes(threadId)).map(b => b.id));
+  }
+
+  function formatChapter(ch) {
+    return ch === 0 ? '前史' : `第 ${ch} 章`;
+  }
+
+  function showToast(text, actionLabel, actionFn) {
+    const slot = document.getElementById('toastSlot');
+    const txt = document.getElementById('toastText');
+    const btn = document.getElementById('toastActionBtn');
+    txt.textContent = text;
+    if (actionLabel && actionFn) {
+      btn.textContent = actionLabel;
+      btn.style.display = 'inline-flex';
+      btn.onclick = () => {
+        actionFn();
+        slot.classList.remove('is-visible');
+      };
+    } else {
+      btn.style.display = 'none';
+      btn.onclick = null;
+    }
+    slot.classList.add('is-visible');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => {
+      slot.classList.remove('is-visible');
+    }, 4500);
+  }
+
+  function saveUndo() {
+    state.undoSnapshot = JSON.stringify(state.beats);
+  }
+
+  function restoreUndo() {
+    if (!state.undoSnapshot) return;
+    state.beats = JSON.parse(state.undoSnapshot);
+    state.undoSnapshot = null;
+    renderAll();
+  }
+
+  /* ========================================================================
+     4. 渲染左岛（世界线 + 悬念透镜 + 百章分卷快跳）
+     ======================================================================== */
+  function renderLeftIsland() {
+    const vis = visibleBeats();
+    document.getElementById('topMeta').textContent = `4 卷 · 112 章 · ${vis.length} 拍`;
+
+    // 世界线
+    const wlEl = document.getElementById('worldlineList');
+    wlEl.innerHTML = WORLDLINES.map(w => `
+      <button class="worldline-btn" type="button" data-wl="${w.id}" aria-pressed="${state.worldline === w.id}">
+        <span class="worldline-top">
+          <span class="worldline-name">
+            <span class="nav-dot tone-${w.tone}"></span>
+            <span>${w.name}</span>
+          </span>
+          <span class="nav-item-count">${w.id === 'main' ? '主' : '回溯'}</span>
+        </span>
+        <span class="worldline-sub">${w.sub}</span>
+      </button>
+    `).join('');
+
+    wlEl.querySelectorAll('[data-wl]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.worldline = btn.dataset.wl;
+        if (state.worldline === 'rollback') {
+          state.selectedBeatId = 'b-rollback';
+          showToast('已切至回溯支线：信息差雷达中星瑾已同步为“知情”');
+        } else {
+          if (state.selectedBeatId === 'b-rollback') state.selectedBeatId = 'b-refused';
+          showToast('已切回主线：星瑾维持“误信哥哥不想回家”');
+        }
+        closeMobileDrawer();
+        renderAll();
+      });
+    });
+
+    // 悬念与主线
+    const thEl = document.getElementById('threadList');
+    thEl.innerHTML = THREADS.map(t => {
+      const count = getThreadBeatIds(t.id).size;
+      return `
+        <button class="nav-item" type="button" data-thread="${t.id}" aria-pressed="${state.activeThread === t.id}">
+          <span class="nav-dot tone-${t.tone}"></span>
+          <span class="nav-item-label">${t.name}</span>
+          <span class="nav-item-count">${count}</span>
+        </button>
+      `;
+    }).join('');
+
+    thEl.querySelectorAll('[data-thread]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeThread = btn.dataset.thread;
+        state.activeSubView = 'board';
+        if (state.activeThread !== 'all') {
+          state.lineMode = 'thread';
+          const ids = [...getThreadBeatIds(state.activeThread)];
+          if (ids.length && !ids.includes(state.selectedBeatId)) {
+            state.selectedBeatId = ids[0];
+          }
+        } else {
+          state.lineMode = 'focus';
+        }
+        closeMobileDrawer();
+        renderAll();
+      });
+    });
+
+    // 百章分卷快跳
+    const vjEl = document.getElementById('volumeJumpList');
+    const selectedBeat = getBeat(state.selectedBeatId);
+    vjEl.innerHTML = state.volumes.map(v => {
+      const count = vis.filter(b => b.vol === v.id).length;
+      const isActive = selectedBeat && selectedBeat.vol === v.id;
+      return `
+        <button class="vol-jump-item ${isActive ? 'is-active' : ''}" type="button" data-voljump="${v.id}">
+          <span class="vol-jump-name">${v.name}</span>
+          <span class="vol-jump-range">${v.range} · ${count}</span>
+        </button>
+      `;
+    }).join('');
+
+    vjEl.querySelectorAll('[data-voljump]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const volId = btn.dataset.voljump;
+        const vol = getVolume(volId);
+        if (vol.folded) vol.folded = false;
+        state.activeSubView = 'board';
+        closeMobileDrawer();
+        renderAll();
+        requestAnimationFrame(() => {
+          const col = document.querySelector(`.vol-column[data-vol="${volId}"]`);
+          if (col) col.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        });
+      });
+    });
+  }
+
+  /* ========================================================================
+     5. 渲染中岛主舞台（故事板 / 伏笔轴 / 知情表 / 目标表）
+     ======================================================================== */
+  function renderCenterHeaderAndStrip() {
+    document.querySelectorAll('[data-subview]').forEach(tab => {
+      tab.setAttribute('aria-selected', String(tab.dataset.subview === state.activeSubView));
+    });
+    document.querySelectorAll('[data-linemode]').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.linemode === state.lineMode));
+    });
+    document.getElementById('lineModeControl').classList.toggle('is-hidden', state.activeSubView !== 'board');
+    document.getElementById('boardSubstrip').classList.toggle('is-hidden', state.activeSubView !== 'board');
+    document.getElementById('causalDock').classList.toggle('is-hidden', state.activeSubView !== 'board');
+
+    const connectBtn = document.getElementById('connectModeBtn');
+    connectBtn.setAttribute('aria-pressed', String(Boolean(state.connectFromId)));
+    connectBtn.textContent = state.connectFromId ? '取消牵线' : '牵线';
+
+    // 单行常驻透镜状态条（含时序倒置守卫，零插拔跳动）
+    const statusEl = document.getElementById('lensStatus');
+    if (state.inversionAlert) {
+      const a = getBeat(state.inversionAlert.fromId);
+      const b = getBeat(state.inversionAlert.toId);
+      statusEl.innerHTML = `
+        <span class="lens-pill tone-danger">时序倒置：原因晚于结果</span>
+        <span>${formatChapter(a.ch)} 无法作为 ${formatChapter(b.ch)} 的前因</span>
+        <button class="nb-btn nb-btn-sm nb-btn-secondary" id="fixInversionBtn" type="button">按时间理顺</button>
+        <button class="nb-btn nb-btn-sm nb-btn-ghost" id="dismissInversionBtn" type="button">忽略</button>
+      `;
+      document.getElementById('fixInversionBtn').onclick = () => {
+        saveUndo();
+        const target = getBeat(state.inversionAlert.fromId);
+        const earlier = getBeat(state.inversionAlert.toId);
+        if (target && earlier) {
+          if (!target.causes.some(c => c.from === earlier.id)) {
+            target.causes.push({ from: earlier.id, why: '按时间理顺因果' });
+          }
+          state.selectedBeatId = target.id;
+        }
+        state.inversionAlert = null;
+        showToast('已按时间先后反向建立因果连线', '撤销', restoreUndo);
+        renderAll();
+      };
+      document.getElementById('dismissInversionBtn').onclick = () => {
+        state.inversionAlert = null;
+        renderCenterHeaderAndStrip();
+      };
+      return;
+    }
+
+    if (state.connectFromId) {
+      const src = getBeat(state.connectFromId);
+      statusEl.innerHTML = `
+        <span class="lens-pill tone-warning">牵线中</span>
+        <span>点击另一张拍卡，作为「${src ? src.title.slice(0, 14) : ''}…」的后果</span>
+      `;
+      return;
+    }
+
+    const th = THREADS.find(t => t.id === state.activeThread) || THREADS[0];
+    const wl = WORLDLINES.find(w => w.id === state.worldline);
+    const modeName = state.lineMode === 'focus' ? '仅显影当前拍因果' : state.lineMode === 'thread' ? '显影当前悬念整链' : '隐藏连线';
+    statusEl.innerHTML = `
+      <span class="lens-pill ${state.worldline === 'rollback' ? 'tone-danger' : ''}">${wl.name} · ${th.name}</span>
+      <span class="lens-hint-text">${modeName}，拖拽拍卡可跨卷调整归属</span>
+    `;
+  }
+
+  function renderMainStage() {
+    const viewport = document.getElementById('stageViewport');
+    if (state.activeSubView === 'board') {
+      viewport.innerHTML = '<div class="board-canvas" id="boardCanvas"></div>';
+      renderStoryboard();
+    } else if (state.activeSubView === 'foreshadow') {
+      renderForeshadowAxis(viewport);
+    } else if (state.activeSubView === 'secrets') {
+      renderSecretsMatrix(viewport);
+    } else {
+      renderGoalsView(viewport);
+    }
+  }
+
+  function renderStoryboard() {
+    const canvas = document.getElementById('boardCanvas');
+    const vis = visibleBeats();
+    const threadIds = getThreadBeatIds(state.activeThread);
+    const focusId = state.hoveredBeatId || state.selectedBeatId;
+    const focusBeat = getBeat(focusId);
+
+    // 计算当前焦点拍的上游前因与下游后果集合
+    const causeIds = new Set();
+    const effectIds = new Set();
+    const branchIds = new Set();
+    if (focusBeat) {
+      focusBeat.causes.forEach(c => {
+        causeIds.add(c.from);
+        if (c.kind === 'branch') branchIds.add(c.from);
+      });
+      vis.forEach(b => {
+        const edge = b.causes.find(c => c.from === focusBeat.id);
+        if (edge) {
+          effectIds.add(b.id);
+          if (edge.kind === 'branch') branchIds.add(b.id);
+        }
+      });
+    }
+
+    let html = '<svg class="causal-svg-layer" id="causalSvg" aria-hidden="true"></svg>';
+
+    for (const vol of state.volumes) {
+      const volBeats = vis.filter(b => b.vol === vol.id);
+      html += `
+        <section class="vol-column ${vol.folded ? 'is-folded' : ''}" data-vol="${vol.id}" aria-label="${vol.name}">
+          <div class="vol-head" data-fold-vol="${vol.id}">
+            <div class="vol-title-wrap">
+              <span class="vol-title">${vol.name}</span>
+              <span class="vol-meta">${vol.range} · ${volBeats.length} 拍</span>
+            </div>
+            <button class="nb-btn nb-btn-icon nb-btn-ghost" type="button" data-fold-btn="${vol.id}" aria-label="${vol.folded ? '展开' : '折叠'}${vol.name}" title="${vol.folded ? '展开本卷' : '折叠本卷'}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                ${vol.folded ? '<path d="m9 18 6-6-6-6"/>' : '<path d="m15 18-6-6 6-6"/>'}
+              </svg>
+            </button>
+          </div>
+          <div class="vol-tracks">
+      `;
+
+      for (const track of TRACKS) {
+        const trackBeats = volBeats
+          .filter(b => b.track === track.id)
+          .sort((a, b) => a.ch - b.ch);
+
+        html += `
+          <div class="track-group ${trackBeats.length === 0 ? 'is-empty-track' : ''}" data-drop-vol="${vol.id}" data-drop-track="${track.id}">
+            <div class="track-label-row">
+              <span class="track-name"><span class="track-dot ${track.dot}"></span>${track.name}</span>
+              <span class="tabular">${trackBeats.length}</span>
+            </div>
+            <div class="track-cards">
+        `;
+
+        for (const b of trackBeats) {
+          const isSelected = b.id === state.selectedBeatId;
+          const inThread = threadIds.has(b.id);
+          const isCause = causeIds.has(b.id);
+          const isEffect = effectIds.has(b.id);
+          const isBranch = branchIds.has(b.id) || b.state === 'fork';
+
+          let dim = false;
+          if (state.activeThread !== 'all' && !inThread) {
+            dim = true;
+          } else if (state.lineMode === 'focus' && focusId && b.id !== focusId && !isCause && !isEffect) {
+            dim = true;
+          }
+
+          const inCount = getCausesOf(b).length;
+          const outCount = getEffectsOf(b.id).length;
+          const noCauseWarn = inCount === 0 && b.ch > 0;
+          const isConnectTarget = state.connectFromId && state.connectFromId !== b.id;
+
+          const classes = [
+            'beat-card',
+            isSelected ? 'is-selected' : '',
+            !isSelected && isBranch && (isCause || isEffect) ? 'is-related-branch' :
+              !isSelected && isCause ? 'is-related-cause' :
+              !isSelected && isEffect ? 'is-related-effect' : '',
+            dim ? 'is-dimmed' : '',
+            isConnectTarget ? 'is-connect-target' : ''
+          ].filter(Boolean).join(' ');
+
+          const stateLabel = b.state === 'written' ? '已写' : b.state === 'fork' ? '回溯' : '细纲';
+
+          html += `
+            <article class="${classes}" data-beat="${b.id}" draggable="true" tabindex="0" aria-selected="${isSelected}">
+              <div class="beat-top">
+                <span class="beat-loc">
+                  <span class="beat-state-dot ${b.state}" aria-hidden="true"></span>
+                  <span>${formatChapter(b.ch)}</span>
+                  <span>${stateLabel}</span>
+                </span>
+                <span class="beat-pov">${b.pov}</span>
+              </div>
+              <h3 class="beat-title">${b.title}</h3>
+              <div class="beat-cue">${b.cue}</div>
+              <div class="beat-foot">
+                <span class="beat-deg">
+                  ${noCauseWarn
+                    ? '<span class="beat-deg-warn">未接前因</span>'
+                    : `<span>因 ${inCount} · 果 ${outCount}</span>`
+                  }
+                </span>
+                <span class="beat-card-actions">
+                  <button class="beat-mini-btn" type="button" data-quick-after="${b.id}" title="顺着这一拍续写后果">+ 后果</button>
+                  <button class="beat-mini-btn" type="button" data-quick-connect="${b.id}" title="从这一拍牵出因果线">牵线</button>
+                </span>
+              </div>
+            </article>
+          `;
+        }
+
+        html += `</div></div>`;
+      }
+
+      html += `
+          </div>
+          <button class="vol-add-btn" type="button" data-vol-add="${vol.id}">+ 在本卷记一拍</button>
+        </section>
+      `;
+    }
+
+    canvas.innerHTML = html;
+    bindBoardInteractions(canvas);
+    requestAnimationFrame(drawCausalLines);
+  }
+
+  function bindBoardInteractions(canvas) {
+    // 折叠/展开分卷
+    canvas.querySelectorAll('[data-fold-btn]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const vol = getVolume(btn.dataset.foldBtn);
+        vol.folded = !vol.folded;
+        renderStoryboard();
+      });
+    });
+    canvas.querySelectorAll('.vol-column.is-folded .vol-head').forEach(head => {
+      head.addEventListener('click', () => {
+        const vol = getVolume(head.dataset.foldVol);
+        vol.folded = false;
+        renderStoryboard();
+      });
+    });
+
+    // 本卷快速加拍
+    canvas.querySelectorAll('[data-vol-add]').forEach(btn => {
+      btn.addEventListener('click', () => openNewBeatModal(btn.dataset.volAdd, state.selectedBeatId));
+    });
+
+    // 拍卡点击、键盘、悬停与拖拽
+    canvas.querySelectorAll('.beat-card').forEach(card => {
+      const id = card.dataset.beat;
+
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        if (state.connectFromId) {
+          handleConnectTo(id);
+          return;
+        }
+        state.selectedBeatId = id;
+        renderAll();
+      });
+
+      card.addEventListener('dblclick', (e) => {
+        if (e.target.closest('button')) return;
+        state.selectedBeatId = id;
+        state.rightTab = 'edit';
+        state.rightOpen = true;
+        renderAll();
+      });
+
+      card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          state.selectedBeatId = id;
+          renderAll();
+        }
+      });
+
+      card.addEventListener('mouseenter', () => {
+        if (state.lineMode === 'focus' && state.hoveredBeatId !== id) {
+          state.hoveredBeatId = id;
+          updateHoverStyles();
+          drawCausalLines();
+        }
+      });
+
+      card.addEventListener('mouseleave', () => {
+        if (state.hoveredBeatId === id) {
+          state.hoveredBeatId = null;
+          updateHoverStyles();
+          drawCausalLines();
+        }
+      });
+
+      // 原生拖拽
+      card.addEventListener('dragstart', (e) => {
+        e.dataTransfer.setData('text/plain', id);
+        e.dataTransfer.effectAllowed = 'move';
+        card.classList.add('is-dragging');
+        canvas.classList.add('is-dragging-any');
+      });
+      card.addEventListener('dragend', () => {
+        card.classList.remove('is-dragging');
+        canvas.classList.remove('is-dragging-any');
+        canvas.querySelectorAll('.track-group.is-drop-over').forEach(g => g.classList.remove('is-drop-over'));
+      });
+    });
+
+    // 快捷按钮：+ 后果 / 牵线
+    canvas.querySelectorAll('[data-quick-after]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const src = getBeat(btn.dataset.quickAfter);
+        openNewBeatModal(src ? src.vol : 'v2', src ? src.id : null);
+      });
+    });
+
+    canvas.querySelectorAll('[data-quick-connect]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.quickConnect;
+        state.selectedBeatId = id;
+        state.connectFromId = state.connectFromId === id ? null : id;
+        renderAll();
+      });
+    });
+
+    // 拖拽落点（支持跨卷与跨轨道拖拽）
+    canvas.querySelectorAll('.track-group').forEach(group => {
+      group.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        group.classList.add('is-drop-over');
+      });
+      group.addEventListener('dragleave', () => {
+        group.classList.remove('is-drop-over');
+      });
+      group.addEventListener('drop', (e) => {
+        e.preventDefault();
+        group.classList.remove('is-drop-over');
+        const beatId = e.dataTransfer.getData('text/plain');
+        const beat = getBeat(beatId);
+        if (!beat) return;
+        const targetVol = group.dataset.dropVol;
+        const targetTrack = group.dataset.dropTrack;
+        if (beat.vol === targetVol && beat.track === targetTrack) return;
+
+        saveUndo();
+        beat.vol = targetVol;
+        beat.track = targetTrack;
+        const vObj = getVolume(targetVol);
+        if (beat.ch < vObj.minCh || beat.ch > vObj.maxCh) {
+          beat.ch = vObj.minCh === 0 ? 0 : Math.min(vObj.maxCh, Math.max(vObj.minCh, beat.ch));
+        }
+        state.selectedBeatId = beat.id;
+        showToast(`已将「${beat.title.slice(0, 12)}…」挪至${vObj.name}`, '撤销', restoreUndo);
+        renderAll();
+      });
+    });
+  }
+
+  function updateHoverStyles() {
+    const canvas = document.getElementById('boardCanvas');
+    if (!canvas) return;
+    const vis = visibleBeats();
+    const threadIds = getThreadBeatIds(state.activeThread);
+    const focusId = state.hoveredBeatId || state.selectedBeatId;
+    const focusBeat = getBeat(focusId);
+
+    const causeIds = new Set();
+    const effectIds = new Set();
+    if (focusBeat) {
+      focusBeat.causes.forEach(c => causeIds.add(c.from));
+      vis.forEach(b => {
+        if (b.causes.some(c => c.from === focusBeat.id)) effectIds.add(b.id);
+      });
+    }
+
+    canvas.querySelectorAll('.beat-card').forEach(el => {
+      const id = el.dataset.beat;
+      const inThread = threadIds.has(id);
+      let dim = false;
+      if (state.activeThread !== 'all' && !inThread) dim = true;
+      else if (state.lineMode === 'focus' && focusId && id !== focusId && !causeIds.has(id) && !effectIds.has(id)) dim = true;
+      el.classList.toggle('is-dimmed', dim);
+    });
+  }
+
+  /* ========================================================================
+     6. 按需显影 SVG 贝塞尔因果连线绘制（核心亮点：零蜘蛛网）
+     ======================================================================== */
+  function drawCausalLines() {
+    const svg = document.getElementById('causalSvg');
+    const canvas = document.getElementById('boardCanvas');
+    if (!svg || !canvas) return;
+
+    svg.setAttribute('width', String(canvas.scrollWidth));
+    svg.setAttribute('height', String(canvas.scrollHeight));
+
+    if (state.lineMode === 'clean') {
+      svg.innerHTML = '';
+      return;
+    }
+
+    const vis = visibleBeats();
+    const focusId = state.hoveredBeatId || state.selectedBeatId;
+    const threadIds = getThreadBeatIds(state.activeThread);
+
+    const edges = [];
+    for (const b of vis) {
+      for (const c of b.causes) {
+        const fromBeat = getBeat(c.from);
+        if (!fromBeat) continue;
+        if (!vis.some(x => x.id === fromBeat.id)) continue;
+
+        if (state.lineMode === 'focus') {
+          if (b.id === focusId) {
+            edges.push({ from: fromBeat.id, to: b.id, why: c.why, role: c.kind === 'branch' ? 'branch' : 'cause' });
+          } else if (fromBeat.id === focusId) {
+            edges.push({ from: fromBeat.id, to: b.id, why: c.why, role: c.kind === 'branch' ? 'branch' : 'effect' });
+          }
+        } else if (state.lineMode === 'thread') {
+          if (threadIds.has(b.id) && threadIds.has(fromBeat.id)) {
+            let role = 'thread';
+            if (c.kind === 'branch') role = 'branch';
+            else if (b.id === focusId) role = 'cause';
+            else if (fromBeat.id === focusId) role = 'effect';
+            edges.push({ from: fromBeat.id, to: b.id, why: c.why, role });
+          }
+        }
+      }
+    }
+
+    const canvasRect = canvas.getBoundingClientRect();
+    let defs = `
+      <defs>
+        <marker id="arrow-cause" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 2 L 8 5 L 1 8" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+        <marker id="arrow-effect" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 2 L 8 5 L 1 8" fill="none" stroke="var(--status-warning)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+        <marker id="arrow-branch" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M 1 2 L 8 5 L 1 8" fill="none" stroke="var(--status-danger)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </marker>
+      </defs>
+    `;
+
+    const cardBoxes = [...canvas.querySelectorAll('.beat-card')].map(el => {
+      const r = el.getBoundingClientRect();
+      return {
+        left: r.left - canvasRect.left - 4,
+        right: r.right - canvasRect.left + 4,
+        top: r.top - canvasRect.top - 3,
+        bottom: r.bottom - canvasRect.top + 3
+      };
+    });
+
+    function collidesAnyCard(x, y, w, h) {
+      const l = x, r = x + w, t = y, b = y + h;
+      return cardBoxes.some(box => !(r <= box.left || l >= box.right || b <= box.top || t >= box.bottom));
+    }
+
+    let pathsHtml = '';
+    let labelsHtml = '';
+
+    edges.forEach((edge, idx) => {
+      const fromEl = canvas.querySelector(`.beat-card[data-beat="${edge.from}"]`);
+      const toEl = canvas.querySelector(`.beat-card[data-beat="${edge.to}"]`);
+      if (!fromEl || !toEl) return;
+
+      const r1 = fromEl.getBoundingClientRect();
+      const r2 = toEl.getBoundingClientRect();
+      const x1Center = r1.left - canvasRect.left + r1.width / 2;
+      const x2Center = r2.left - canvasRect.left + r2.width / 2;
+
+      let sx, sy, ex, ey, cx1, cy1, cx2, cy2;
+      const sameCol = Math.abs(x1Center - x2Center) < 60;
+
+      if (sameCol) {
+        // 同卷上下连接：走右侧干净弧线
+        const offset = 16 + (idx % 3) * 8;
+        sx = r1.right - canvasRect.left;
+        sy = r1.top - canvasRect.top + r1.height * 0.62;
+        ex = r2.right - canvasRect.left;
+        ey = r2.top - canvasRect.top + r2.height * 0.38;
+        cx1 = sx + offset;
+        cy1 = sy;
+        cx2 = ex + offset;
+        cy2 = ey;
+      } else if (x1Center < x2Center) {
+        sx = r1.right - canvasRect.left;
+        sy = r1.top - canvasRect.top + r1.height * 0.5;
+        ex = r2.left - canvasRect.left;
+        ey = r2.top - canvasRect.top + r2.height * 0.5;
+        const midX = (sx + ex) / 2;
+        cx1 = midX;
+        cy1 = sy;
+        cx2 = midX;
+        cy2 = ey;
+      } else {
+        sx = r1.left - canvasRect.left;
+        sy = r1.top - canvasRect.top + r1.height * 0.5;
+        ex = r2.right - canvasRect.left;
+        ey = r2.top - canvasRect.top + r2.height * 0.5;
+        const midX = (sx + ex) / 2;
+        cx1 = midX;
+        cy1 = sy;
+        cx2 = midX;
+        cy2 = ey;
+      }
+
+      const d = `M ${sx.toFixed(1)} ${sy.toFixed(1)} C ${cx1.toFixed(1)} ${cy1.toFixed(1)}, ${cx2.toFixed(1)} ${cy2.toFixed(1)}, ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+      const markerId = edge.role === 'branch' ? 'arrow-branch' : edge.role === 'effect' ? 'arrow-effect' : 'arrow-cause';
+
+      pathsHtml += `<path class="causal-path is-${edge.role}" d="${d}" marker-end="url(#${markerId})" />`;
+
+      // 焦点模式下仅在不压挡任何拍卡文字的空白走廊放极简“为什么”签，碰撞则仅绘清净弧线与端点头
+      if (state.lineMode === 'focus' && edge.why) {
+        const mx = 0.125 * sx + 0.375 * cx1 + 0.375 * cx2 + 0.125 * ex;
+        const my = 0.125 * sy + 0.375 * cy1 + 0.375 * cy2 + 0.125 * ey;
+        const text = edge.why.length > 7 ? edge.why.slice(0, 7) + '…' : edge.why;
+        const w = text.length * 11 + 14;
+        const h = 20;
+        let lx = mx - w / 2;
+        let ly = my - h / 2;
+        if (!collidesAnyCard(lx, ly, w, h)) {
+          labelsHtml += `
+            <g transform="translate(${lx.toFixed(1)}, ${ly.toFixed(1)})">
+              <rect class="causal-label-bg" width="${w.toFixed(1)}" height="${h}" rx="7" />
+              <text class="causal-label-text" x="${(w / 2).toFixed(1)}" y="13.5" text-anchor="middle">${text}</text>
+            </g>
+          `;
+        }
+      }
+    });
+
+    svg.innerHTML = defs + pathsHtml + labelsHtml;
+  }
+
+  /* ========================================================================
+     7. 同景子视图：伏笔脉络轴 / 谁知道什么 / 全书目标
+     ======================================================================== */
+  function renderForeshadowAxis(viewport) {
+    const maxCh = 112;
+    const currentCh = 34;
+    const needleLeft = (currentCh / maxCh) * 100;
+
+    const rowsHtml = FORESHADOWS.map(f => {
+      const chs = f.nodes.map(n => n.ch);
+      const minC = Math.min(...chs);
+      const maxC = Math.max(...chs);
+      const leftPct = (minC / maxCh) * 100;
+      const widthPct = Math.max(2, ((maxC - minC) / maxCh) * 100);
+
+      const nodesHtml = f.nodes.map(n => `
+        <div class="fs-node role-${n.role}" style="left:${(n.ch / maxCh) * 100}%;" title="${f.name} · ${n.label}">
+          <span class="fs-node-tip">${n.label}</span>
+        </div>
+      `).join('');
+
+      return `
+        <div class="fs-row">
+          <div class="fs-row-meta">
+            <span class="fs-row-name">${f.name}</span>
+            <span class="fs-row-sub">${f.status}</span>
+          </div>
+          <div class="fs-track">
+            <div class="fs-line ${f.nodes.some(n => n.role === 'echo') ? 'is-active' : ''}" style="left:${leftPct}%;width:${widthPct}%;"></div>
+            ${nodesHtml}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    viewport.innerHTML = `
+      <div class="subview-wrap">
+        <div class="subview-head">
+          <h2 class="subview-title">伏笔脉络轴</h2>
+          <span class="subview-note tabular">1–112 章全景坐标 · 朱砂针标示当前已写第 34 章</span>
+        </div>
+        <div class="fs-board">
+          <div class="fs-ruler">
+            <span>伏笔名称与状态</span>
+            <div class="fs-ticks">
+              <span>第 1 章</span>
+              <span>第 28 章</span>
+              <span>第 56 章</span>
+              <span>第 84 章</span>
+              <span>第 112 章</span>
+            </div>
+          </div>
+          <div style="position:relative;">
+            <div class="fs-needle" style="left:calc(170px + 8px + (100% - 186px) * ${needleLeft / 100});">
+              <span class="fs-needle-tag">写至第 ${currentCh} 章</span>
+            </div>
+            ${rowsHtml}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderSecretsMatrix(viewport) {
+    const chars = ['星瑕', '星瑾', '彗', '父母', '魔法精灵', '旧部下'];
+    const beat = getBeat(state.selectedBeatId);
+    const ch = beat ? beat.ch : 34;
+
+    const rowsHtml = SECRETS.map(s => {
+      const cells = chars.map(c => {
+        const info = resolveCharSecretState(s, c, ch);
+        return `<td><span class="know-tag ${info.status}" title="${info.note}">${info.label}</span></td>`;
+      }).join('');
+      return `
+        <tr>
+          <td>
+            <div style="font-weight:500;color:var(--text-main);">${s.name}</div>
+            <div style="font-size:11.5px;color:var(--text-muted);">${s.level} · ${s.readerState}</div>
+          </td>
+          ${cells}
+        </tr>
+      `;
+    }).join('');
+
+    viewport.innerHTML = `
+      <div class="subview-wrap">
+        <div class="subview-head">
+          <h2 class="subview-title">谁知道什么</h2>
+          <span class="subview-note tabular">按当前所选拍（${formatChapter(ch)} · ${state.worldline === 'rollback' ? '回溯支线' : '主线'}）实时切片</span>
+        </div>
+        <div class="matrix-panel">
+          <table class="matrix-table">
+            <thead>
+              <tr>
+                <th>秘密与读者知情</th>
+                ${chars.map(c => `<th>${c}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderGoalsView(viewport) {
+    viewport.innerHTML = `
+      <div class="subview-wrap">
+        <div class="subview-head">
+          <h2 class="subview-title">全书目标表</h2>
+          <span class="subview-note">角色核心动机与互搏冲突</span>
+        </div>
+        <div class="goals-grid">
+          ${GOALS.map(g => `
+            <article class="goal-item">
+              <div class="goal-head">
+                <span class="goal-holder">${g.holder}</span>
+                <span class="know-tag ${g.tone === 'success' ? 'knows' : g.tone === 'danger' ? 'misbelieves' : g.tone === 'warning' ? 'suspects' : 'forgot'}">${g.state}</span>
+              </div>
+              <h3 class="goal-name">${g.name}</h3>
+              <div class="goal-detail">${g.detail}</div>
+            </article>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  /* ========================================================================
+     8. 渲染底部因果跳板（前因 -> 本拍 -> 后果）
+     ======================================================================== */
+  function renderCausalDock() {
+    const dock = document.getElementById('dockChain');
+    const beat = getBeat(state.selectedBeatId);
+    if (!beat) {
+      dock.innerHTML = '<span style="color:var(--text-muted);">点击任意拍卡查看上下游因果链路</span>';
+      return;
+    }
+
+    const causes = getCausesOf(beat);
+    const effects = getEffectsOf(beat);
+
+    let parts = [];
+    if (causes.length) {
+      causes.slice(0, 2).forEach(c => {
+        parts.push(`<button class="dock-chip" type="button" data-jump-beat="${c.beat.id}"><span>${formatChapter(c.beat.ch)}</span><span>${c.beat.title.slice(0, 10)}…</span></button>`);
+      });
+      parts.push('<span class="dock-sep" aria-hidden="true">/</span>');
+    }
+
+    parts.push(`<span class="dock-chip is-current"><span>${formatChapter(beat.ch)}</span><span>${beat.title.slice(0, 14)}…</span></span>`);
+
+    if (effects.length) {
+      parts.push('<span class="dock-sep" aria-hidden="true">/</span>');
+      effects.slice(0, 2).forEach(e => {
+        parts.push(`<button class="dock-chip" type="button" data-jump-beat="${e.id}"><span>${formatChapter(e.ch)}</span><span>${e.title.slice(0, 10)}…</span></button>`);
+      });
+    }
+
+    dock.innerHTML = parts.join('');
+    dock.querySelectorAll('[data-jump-beat]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.selectedBeatId = btn.dataset.jumpBeat;
+        renderAll();
+        requestAnimationFrame(() => {
+          const card = document.querySelector(`.beat-card[data-beat="${state.selectedBeatId}"]`);
+          if (card) card.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+        });
+      });
+    });
+  }
+
+  /* ========================================================================
+     9. 渲染右岛参谋台（联动：当前拍 + 信息差雷达 + 待定与约束 / 编辑）
+     ======================================================================== */
+  function resolveCharSecretState(secret, charName, chapter) {
+    const base = secret.statesByChar[charName];
+    if (!base) return { status: 'unaware', label: '未知', note: '尚未接触此线索' };
+
+    if (state.worldline === 'rollback' && base.rollbackStatus && chapter >= 3) {
+      return { status: base.rollbackStatus, label: stateLabelOf(base.rollbackStatus), note: base.rollbackNote };
+    }
+    if (base.revealAt && chapter >= base.revealAt) {
+      const st = base.status === 'unaware' && secret.id === 'k4' && chapter < 78 && charName === '星瑕' ? 'suspects' : 'knows';
+      return { status: st, label: stateLabelOf(st), note: base.afterNote || base.note };
+    }
+    return { status: base.status, label: stateLabelOf(base.status), note: base.note };
+  }
+
+  function stateLabelOf(st) {
+    return { knows: '知情', suspects: '怀疑', misbelieves: '误信', forgot: '遗忘', unaware: '未知' }[st] || '未知';
+  }
+
+  function renderRightIsland() {
+    document.querySelectorAll('[data-righttab]').forEach(t => {
+      t.setAttribute('aria-selected', String(t.dataset.righttab === state.rightTab));
+    });
+
+    const body = document.getElementById('inspectorBody');
+    const beat = getBeat(state.selectedBeatId) || visibleBeats()[0];
+    if (!beat) return;
+
+    if (state.rightTab === 'edit') {
+      renderBeatEditor(body, beat);
+      return;
+    }
+
+    const causes = getCausesOf(beat);
+    const effects = getEffectsOf(beat);
+    const vol = getVolume(beat.vol);
+
+    // 信息差雷达：按当前拍时间切片
+    const povChoices = ['全部', '星瑕', '星瑾', '彗'];
+    const radarRows = SECRETS.map(sec => {
+      const targetChar = state.radarPov === '全部'
+        ? (beat.cast.includes('星瑾') ? '星瑾' : beat.cast[0] || '星瑕')
+        : state.radarPov;
+      const st = resolveCharSecretState(sec, targetChar, beat.ch);
+      const isAsymmetric = st.status === 'misbelieves' || st.status === 'unaware' || st.status === 'suspects';
+      return { sec, targetChar, st, isAsymmetric };
+    }).slice(0, 4);
+
+    // 待定与约束：把与当前拍/当前线相关的排最前
+    const sortedDecisions = [...state.decisions].sort((a, b) => {
+      const aMatch = a.boundBeat === beat.id ? 2 : a.boundThread === state.activeThread ? 1 : 0;
+      const bMatch = b.boundBeat === beat.id ? 2 : b.boundThread === state.activeThread ? 1 : 0;
+      return bMatch - aMatch;
+    });
+
+    const pendingCount = state.decisions.filter(d => d.status === 'pending').length;
+
+    body.innerHTML = `
+      <!-- 1. 当前拍因果详析 -->
+      <section class="ins-section">
+        <div class="focus-beat-meta">
+          <span>${vol.name}</span>
+          <span>${formatChapter(beat.ch)}</span>
+          <span>视角：${beat.pov}</span>
+        </div>
+        <h3 class="focus-beat-title">${beat.title}</h3>
+        <p class="focus-beat-quote">${beat.quote}</p>
+        <div class="causal-link-list">
+          ${causes.map(c => `
+            <button class="causal-link-row" type="button" data-ins-jump="${c.beat.id}">
+              <span class="causal-dir in">前因</span>
+              <span class="causal-link-text">
+                <span class="causal-link-name">${c.beat.title}</span>
+                <span class="causal-link-why">${c.why || '直接引发'}</span>
+              </span>
+              <span class="nav-item-count">${formatChapter(c.beat.ch)}</span>
+            </button>
+          `).join('')}
+          ${effects.map(e => {
+            const rel = e.causes.find(x => x.from === beat.id);
+            return `
+              <button class="causal-link-row" type="button" data-ins-jump="${e.id}">
+                <span class="causal-dir out">后果</span>
+                <span class="causal-link-text">
+                  <span class="causal-link-name">${e.title}</span>
+                  <span class="causal-link-why">${(rel && rel.why) || '顺势推动'}</span>
+                </span>
+                <span class="nav-item-count">${formatChapter(e.ch)}</span>
+              </button>
+            `;
+          }).join('')}
+          ${causes.length === 0 && effects.length === 0 ? '<div style="font-size:12px;color:var(--text-muted);padding:4px 2px;">暂无上下游连线，点底部“牵线”接上因果</div>' : ''}
+        </div>
+      </section>
+
+      <div class="open-divider" style="margin:0;"></div>
+
+      <!-- 2. 信息差雷达（按当前拍实时联动） -->
+      <section class="ins-section" aria-label="信息差雷达">
+        <div class="ins-section-head">
+          <span class="ins-section-title">信息差雷达</span>
+          <span class="ins-count">${formatChapter(beat.ch)} · ${state.worldline === 'rollback' ? '回溯线' : '主线'}</span>
+        </div>
+        <div class="radar-pov-row" role="group" aria-label="按人物查看知情">
+          ${povChoices.map(p => `
+            <button class="pov-chip" type="button" data-radar-pov="${p}" aria-pressed="${state.radarPov === p}">${p}</button>
+          `).join('')}
+        </div>
+        <div class="radar-list">
+          ${radarRows.map(r => `
+            <div class="radar-row">
+              <div class="radar-row-top">
+                <span class="radar-secret">${r.sec.name}</span>
+                <span class="know-tag ${r.st.status}">${r.targetChar} · ${r.st.label}</span>
+              </div>
+              <div class="${r.st.status === 'misbelieves' ? 'radar-alert-line' : 'radar-detail'}">${r.st.note}</div>
+            </div>
+          `).join('')}
+        </div>
+      </section>
+
+      <div class="open-divider" style="margin:0;"></div>
+
+      <!-- 3. 待定与约束（支持就地签发 authorConfirm） -->
+      <section class="ins-section" aria-label="待定与约束">
+        <div class="ins-section-head">
+          <span class="ins-section-title">待定与约束</span>
+          <span class="ins-count">${pendingCount} 项待定</span>
+        </div>
+        <div class="decision-list">
+          ${sortedDecisions.map(d => {
+            const done = d.status === 'decided';
+            return `
+              <div class="decision-row ${done ? 'is-resolved' : ''}">
+                <div class="decision-top">
+                  <span class="decision-q">${d.text}</span>
+                  <span class="decision-due ${done ? 'is-done' : d.urgent ? 'is-urgent' : ''}">${done ? '已定案' : d.due}</span>
+                </div>
+                <div class="decision-cands" role="radiogroup" aria-label="${d.text}">
+                  ${d.candidates.map((c, idx) => `
+                    <button class="radio-choice" type="button" role="radio" aria-checked="${d.selected === idx}" data-dec-pick="${d.id}:${idx}">
+                      <span class="radio-dot" aria-hidden="true"></span>
+                      <span>${c}</span>
+                    </button>
+                  `).join('')}
+                </div>
+                <div class="decision-foot">
+                  <span class="decision-bound">${d.boundBeat === beat.id ? '挂在本拍' : '关联主线约束'}</span>
+                  <button class="nb-btn nb-btn-sm ${done ? 'nb-btn-ghost' : 'nb-btn-secondary'}" type="button" data-dec-confirm="${d.id}">
+                    ${done ? '改回待定' : '签发定案'}
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </section>
+    `;
+
+    body.querySelectorAll('[data-ins-jump]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.selectedBeatId = btn.dataset.insJump;
+        renderAll();
+      });
+    });
+
+    body.querySelectorAll('[data-radar-pov]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.radarPov = btn.dataset.radarPov;
+        renderRightIsland();
+      });
+    });
+
+    body.querySelectorAll('[data-dec-pick]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const [decId, idxStr] = btn.dataset.decPick.split(':');
+        const dec = state.decisions.find(x => x.id === decId);
+        if (dec) {
+          dec.selected = Number(idxStr);
+          renderRightIsland();
+        }
+      });
+    });
+
+    body.querySelectorAll('[data-dec-confirm]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const dec = state.decisions.find(x => x.id === btn.dataset.decConfirm);
+        if (!dec) return;
+        if (dec.status === 'pending') {
+          dec.status = 'decided';
+          showToast(`已签发定案：${dec.candidates[dec.selected]}`);
+        } else {
+          dec.status = 'pending';
+          showToast('已退回待定状态');
+        }
+        renderRightIsland();
+      });
+    });
+  }
+
+  function renderBeatEditor(body, beat) {
+    const causes = getCausesOf(beat);
+    body.innerHTML = `
+      <div class="ins-section">
+        <div class="field-group">
+          <label class="field-label" for="edTitle">拍的内容</label>
+          <textarea class="nb-textarea" id="edTitle">${beat.title}</textarea>
+        </div>
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="field-label" for="edVol">所在分卷</label>
+            <select class="nb-select" id="edVol">
+              ${state.volumes.map(v => `<option value="${v.id}" ${v.id === beat.vol ? 'selected' : ''}>${v.name}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="edCh">章节号</label>
+            <input class="nb-input tabular" id="edCh" type="number" min="0" max="150" value="${beat.ch}" />
+          </div>
+        </div>
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="field-label" for="edTrack">剧情轨道</label>
+            <select class="nb-select" id="edTrack">
+              ${TRACKS.map(t => `<option value="${t.id}" ${t.id === beat.track ? 'selected' : ''}>${t.name}</option>`).join('')}
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="edState">写作状态</label>
+            <select class="nb-select" id="edState">
+              <option value="written" ${beat.state === 'written' ? 'selected' : ''}>已写正文</option>
+              <option value="outline" ${beat.state === 'outline' ? 'selected' : ''}>细纲计划</option>
+              <option value="fork" ${beat.state === 'fork' ? 'selected' : ''}>回溯分叉</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="edCue">伏笔 / 关键批注</label>
+          <input class="nb-input" id="edCue" type="text" value="${beat.cue}" />
+        </div>
+        <label class="nb-switch-row" style="padding:4px 0;">
+          <span class="field-label">标记为独立日常（免前因告警）</span>
+          <button class="nb-switch" id="edStandalone" type="button" role="switch" aria-checked="${beat.threads.includes('t-check') ? 'false' : 'true'}">
+            <span class="nb-switch-knob"></span>
+          </button>
+        </label>
+      </div>
+
+      <div class="open-divider" style="margin:0;"></div>
+
+      <div class="ins-section">
+        <div class="ins-section-head">
+          <span class="ins-section-title">已接前因</span>
+          <span class="ins-count">${causes.length} 条</span>
+        </div>
+        ${causes.length ? causes.map(c => `
+          <div class="causal-link-row" style="grid-template-columns:1fr auto;">
+            <span class="causal-link-text">
+              <span class="causal-link-name">${c.beat.title}</span>
+              <span class="causal-link-why">${c.why || '直接引发'}</span>
+            </span>
+            <button class="nb-btn nb-btn-sm nb-btn-danger-ghost" type="button" data-unlink-cause="${c.beat.id}">断开</button>
+          </div>
+        `).join('') : '<div style="font-size:12px;color:var(--text-muted);">暂无前因连线</div>'}
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;">
+        <button class="nb-btn nb-btn-sm nb-btn-danger-ghost" id="deleteBeatBtn" type="button">删除这一拍</button>
+        <button class="nb-btn nb-btn-sm nb-btn-primary" id="saveBeatBtn" type="button">保存改动</button>
+      </div>
+    `;
+
+    const sw = document.getElementById('edStandalone');
+    sw.addEventListener('click', () => {
+      const next = sw.getAttribute('aria-checked') !== 'true';
+      sw.setAttribute('aria-checked', String(next));
+    });
+
+    body.querySelectorAll('[data-unlink-cause]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        saveUndo();
+        beat.causes = beat.causes.filter(c => c.from !== btn.dataset.unlinkCause);
+        showToast('已断开这条因果连线', '撤销', restoreUndo);
+        renderAll();
+      });
+    });
+
+    document.getElementById('saveBeatBtn').addEventListener('click', () => {
+      saveUndo();
+      beat.title = document.getElementById('edTitle').value.trim() || beat.title;
+      beat.vol = document.getElementById('edVol').value;
+      beat.ch = Number(document.getElementById('edCh').value) || 0;
+      beat.track = document.getElementById('edTrack').value;
+      beat.state = document.getElementById('edState').value;
+      beat.cue = document.getElementById('edCue').value.trim();
+      state.rightTab = 'overview';
+      showToast('已更新这一拍并刷新因果连线', '撤销', restoreUndo);
+      renderAll();
+    });
+
+    document.getElementById('deleteBeatBtn').addEventListener('click', () => {
+      saveUndo();
+      const delId = beat.id;
+      state.beats = state.beats.filter(b => b.id !== delId);
+      state.beats.forEach(b => { b.causes = b.causes.filter(c => c.from !== delId); });
+      state.selectedBeatId = visibleBeats()[0] ? visibleBeats()[0].id : null;
+      state.rightTab = 'overview';
+      showToast('已移除该拍及其连线', '撤销', restoreUndo);
+      renderAll();
+    });
+  }
+
+  /* ========================================================================
+     10. 牵线逻辑与时序倒置守卫（causal-inverted）
+     ======================================================================== */
+  function handleConnectTo(targetId) {
+    const fromId = state.connectFromId;
+    state.connectFromId = null;
+    if (!fromId || fromId === targetId) {
+      renderAll();
+      return;
+    }
+    const fromBeat = getBeat(fromId);
+    const toBeat = getBeat(targetId);
+    if (!fromBeat || !toBeat) return;
+
+    if (fromBeat.ch > toBeat.ch) {
+      state.inversionAlert = { fromId, toId: targetId };
+      renderAll();
+      return;
+    }
+
+    if (!toBeat.causes.some(c => c.from === fromId)) {
+      saveUndo();
+      toBeat.causes.push({ from: fromId, why: '作者牵线建立因果' });
+      state.selectedBeatId = targetId;
+      showToast('已建立新的因果连线', '撤销', restoreUndo);
+    }
+    renderAll();
+  }
+
+  /* ========================================================================
+     11. 新建拍浮动窗口（非模态，t17 24px 圆角）
+     ======================================================================== */
+  function openNewBeatModal(volId, causeId) {
+    const win = document.getElementById('newBeatWindow');
+    const volSel = document.getElementById('nbVol');
+    const causeSel = document.getElementById('nbCause');
+    const chInput = document.getElementById('nbChapter');
+
+    volSel.innerHTML = state.volumes.map(v => `<option value="${v.id}" ${v.id === volId ? 'selected' : ''}>${v.name}</option>`).join('');
+    const vis = visibleBeats();
+    causeSel.innerHTML = '<option value="">无前因（新起线索）</option>' +
+      vis.map(b => `<option value="${b.id}" ${b.id === causeId ? 'selected' : ''}>${formatChapter(b.ch)} · ${b.title.slice(0, 18)}</option>`).join('');
+
+    const vol = getVolume(volId || 'v2');
+    chInput.value = vol.minCh === 0 ? 0 : Math.min(vol.maxCh, Math.max(vol.minCh, 35));
+    document.getElementById('nbTitle').value = '';
+    document.getElementById('nbWhy').value = '';
+
+    win.classList.add('is-open');
+    win.setAttribute('aria-hidden', 'false');
+    document.getElementById('nbTitle').focus();
+  }
+
+  function closeNewBeatModal() {
+    const win = document.getElementById('newBeatWindow');
+    win.classList.remove('is-open');
+    win.setAttribute('aria-hidden', 'true');
+  }
+
+  function submitNewBeat() {
+    const title = document.getElementById('nbTitle').value.trim();
+    if (!title) {
+      document.getElementById('nbTitle').focus();
+      return;
+    }
+    const vol = document.getElementById('nbVol').value;
+    const ch = Number(document.getElementById('nbChapter').value) || 0;
+    const track = document.getElementById('nbTrack').value;
+    const pov = document.getElementById('nbPov').value;
+    const causeId = document.getElementById('nbCause').value;
+    const why = document.getElementById('nbWhy').value.trim();
+
+    saveUndo();
+    const id = 'b-new-' + Date.now();
+    const newBeat = {
+      id,
+      vol,
+      ch,
+      track,
+      state: 'outline',
+      pov,
+      title,
+      cue: causeId ? '新接因果节拍' : '待补伏笔与前因',
+      quote: '尚未落成正文，可在编排景或写作景展开描写。',
+      threads: state.activeThread === 'all' ? ['t-puppet'] : [state.activeThread],
+      cast: [pov],
+      causes: causeId ? [{ from: causeId, why: why || '承接前因' }] : [],
+      line: state.worldline === 'rollback' ? 'rollback' : 'both'
+    };
+
+    const vObj = getVolume(vol);
+    if (vObj.folded) vObj.folded = false;
+    state.beats.push(newBeat);
+    state.selectedBeatId = id;
+    state.activeSubView = 'board';
+    closeNewBeatModal();
+    showToast('新节拍已落到故事板并接入因果网', '撤销', restoreUndo);
+    renderAll();
+
+    requestAnimationFrame(() => {
+      const card = document.querySelector(`.beat-card[data-beat="${id}"]`);
+      if (card) card.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    });
+  }
+
+  /* ========================================================================
+     12. 全局控件与响应式抽屉绑定
+     ======================================================================== */
+  function closeMobileDrawer() {
+    state.mobileDrawer = null;
+    document.getElementById('leftIsland').classList.remove('is-mobile-open');
+    document.getElementById('rightIsland').classList.remove('is-mobile-open');
+    document.getElementById('drawerBackdrop').classList.remove('is-open');
+  }
+
+  function openMobileDrawer(side) {
+    closeMobileDrawer();
+    state.mobileDrawer = side;
+    document.getElementById(side === 'left' ? 'leftIsland' : 'rightIsland').classList.add('is-mobile-open');
+    document.getElementById('drawerBackdrop').classList.add('is-open');
+  }
+
+  function applyTheme(mode) {
+    state.appearance = mode;
+    document.documentElement.setAttribute('data-nb-appearance', mode);
+    const btn = document.getElementById('themeToggleBtn');
+    const icon = document.getElementById('themeIcon');
+    if (mode === 'dark') {
+      btn.setAttribute('aria-label', '切换亮色外观');
+      icon.innerHTML = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>';
+    } else {
+      btn.setAttribute('aria-label', '切换深色外观');
+      icon.innerHTML = '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>';
+    }
+    requestAnimationFrame(drawCausalLines);
+  }
+
+  function renderAll() {
+    document.getElementById('leftIsland').classList.toggle('is-collapsed', !state.leftOpen);
+    document.getElementById('rightIsland').classList.toggle('is-collapsed', !state.rightOpen);
+    document.getElementById('toggleLeftBtn').setAttribute('aria-pressed', String(state.leftOpen));
+    document.getElementById('toggleRightBtn').setAttribute('aria-pressed', String(state.rightOpen));
+
+    renderLeftIsland();
+    renderCenterHeaderAndStrip();
+    renderMainStage();
+    renderCausalDock();
+    renderRightIsland();
+  }
+
+  function bindGlobalEvents() {
+    // 主题切换
+    document.getElementById('themeToggleBtn').addEventListener('click', () => {
+      applyTheme(state.appearance === 'light' ? 'dark' : 'light');
+    });
+
+    // 五景顶栏（演示本景为因果景，点其他景给予轻量定位说明）
+    document.querySelectorAll('.scene-seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const sc = btn.dataset.scene;
+        if (sc === 'causal') return;
+        const names = { writing: '写作景', canon: '设定景', arrange: '编排景', agent: 'Agent 景' };
+        showToast(`当前评审聚焦「剧情·因果景」，真实工作台将无损投影至${names[sc]}`);
+      });
+    });
+
+    document.getElementById('mobileSceneSelect').addEventListener('change', (e) => {
+      if (e.target.value !== 'causal') {
+        showToast('当前原型聚焦「剧情·因果景」单景深耕');
+        e.target.value = 'causal';
+      }
+    });
+
+    // 左/右岛折叠
+    document.getElementById('toggleLeftBtn').addEventListener('click', () => {
+      state.leftOpen = !state.leftOpen;
+      renderAll();
+      setTimeout(drawCausalLines, 260);
+    });
+    document.getElementById('toggleRightBtn').addEventListener('click', () => {
+      state.rightOpen = !state.rightOpen;
+      renderAll();
+      setTimeout(drawCausalLines, 260);
+    });
+    document.getElementById('closeRightMobileBtn').addEventListener('click', () => {
+      if (window.innerWidth <= 820) closeMobileDrawer();
+      else {
+        state.rightOpen = false;
+        renderAll();
+        setTimeout(drawCausalLines, 260);
+      }
+    });
+
+    document.getElementById('mobileOpenLeft').addEventListener('click', () => openMobileDrawer('left'));
+    document.getElementById('mobileOpenRight').addEventListener('click', () => openMobileDrawer('right'));
+    document.getElementById('drawerBackdrop').addEventListener('click', closeMobileDrawer);
+
+    // 重置筛选
+    document.getElementById('resetLensBtn').addEventListener('click', () => {
+      state.activeThread = 'all';
+      state.lineMode = 'focus';
+      state.connectFromId = null;
+      state.inversionAlert = null;
+      renderAll();
+    });
+
+    // 中岛子视图切换
+    document.querySelectorAll('[data-subview]').forEach(tab => {
+      tab.addEventListener('click', () => {
+        state.activeSubView = tab.dataset.subview;
+        renderAll();
+      });
+    });
+
+    // 连线显影模式
+    document.querySelectorAll('[data-linemode]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.lineMode = btn.dataset.linemode;
+        renderAll();
+      });
+    });
+
+    // 右岛页签
+    document.querySelectorAll('[data-righttab]').forEach(tab => {
+      tab.addEventListener('click', () => {
+        state.rightTab = tab.dataset.righttab;
+        renderRightIsland();
+      });
+    });
+
+    // 牵线模式
+    document.getElementById('connectModeBtn').addEventListener('click', () => {
+      if (state.connectFromId) {
+        state.connectFromId = null;
+      } else if (state.selectedBeatId) {
+        state.connectFromId = state.selectedBeatId;
+      }
+      renderAll();
+    });
+
+    // 跳编排景 / 编排对照
+    document.getElementById('jumpArrangeBtn').addEventListener('click', () => {
+      const beat = getBeat(state.selectedBeatId);
+      showToast(`将调用共享选中跳至编排景：${beat ? formatChapter(beat.ch) : '当前章'}`);
+    });
+    document.getElementById('dualPreviewBtn').addEventListener('click', () => {
+      showToast('将触发 F-3 双视图对照（因果故事板 + 章节编排共享撤销栈）');
+    });
+
+    // 新建拍浮窗
+    document.getElementById('openNewBeatBtn').addEventListener('click', () => {
+      const beat = getBeat(state.selectedBeatId);
+      openNewBeatModal(beat ? beat.vol : 'v2', beat ? beat.id : null);
+    });
+    document.getElementById('cancelNewBeatBtn').addEventListener('click', closeNewBeatModal);
+    document.getElementById('submitNewBeatBtn').addEventListener('click', submitNewBeat);
+
+    // 键盘 Esc 关闭牵线/浮窗/抽屉
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeNewBeatModal();
+        closeMobileDrawer();
+        if (state.connectFromId) {
+          state.connectFromId = null;
+          renderAll();
+        }
+      }
+    });
+
+    // 窗口尺寸变化重绘因果连线
+    window.addEventListener('resize', () => {
+      if (state.activeSubView === 'board') drawCausalLines();
+    });
+  }
+
+  bindGlobalEvents();
+  renderAll();
+})();
+</script>
+</body>
+</html>

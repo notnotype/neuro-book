@@ -1,0 +1,3046 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-nb-appearance="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NeuroBook · 剧情·编排景（同轴叙事织机）</title>
+<style>
+  /* ==========================================================================
+   * NeuroBook L1 Semantic Tokens (nbook 米黄 · 亮色默认 / 偏黑深色)
+   * ========================================================================== */
+  :root {
+    --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+    --font-display: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif;
+    --font-emphasis: "Kaiti SC", "STKaiti", "KaiTi", "Noto Serif CJK SC", serif;
+
+    /* Shell & Surfaces (Light: 米黄) */
+    --bg-main: #e6e1d5;
+    --bg-sidebar: #f5f2ea;
+    --bg-panel: #fffdf7;
+    --bg-subtle: #ece7dc;
+    --bg-hover: #e4ded1;
+    --bg-active: #dcd5c6;
+    --overlay-surface: rgba(250, 247, 240, 0.93);
+    --overlay-blur: blur(10px) saturate(130%);
+
+    /* Text */
+    --text-main: #1f1c17;
+    --text-sub: #423f39;
+    --text-muted: #595650;
+    --text-faint: #7a766d;
+
+    /* Borders & Hairlines */
+    --border-color: #dbd6cb;
+    --divider: rgba(66, 63, 57, 0.13);
+    --grid-line: rgba(66, 63, 57, 0.08);
+    --grid-line-strong: rgba(66, 63, 57, 0.15);
+
+    /* Semantic Accents (Indigo / Vermilion / Amber / Forest — Zero Cyan) */
+    --accent: #32577d;
+    --accent-soft: rgba(50, 87, 125, 0.09);
+    --accent-soft-hover: rgba(50, 87, 125, 0.16);
+    --accent-border: rgba(50, 87, 125, 0.34);
+    --accent-text: #ffffff;
+
+    --status-danger: #a8382b;
+    --status-danger-soft: rgba(168, 56, 43, 0.10);
+    --status-warning: #9e6218;
+    --status-warning-soft: rgba(158, 98, 24, 0.11);
+    --status-success: #2f6f4a;
+    --status-success-soft: rgba(47, 111, 74, 0.11);
+    --status-neutral: #7e796f;
+
+    /* POV Dots (Restrained book-ink palette, zero neon/cyan) */
+    --pov-xia: #32577d;
+    --pov-jin: #a44956;
+    --pov-hui: #7b6032;
+    --pov-other: #5f6b56;
+
+    /* Shadows & Elevation */
+    --shell-island-shadow: 0 1px 3px rgba(31, 28, 23, 0.08), 0 0 0 1px var(--border-color);
+    --elevation-raised: 0 1px 2px rgba(31, 28, 23, 0.07);
+    --elevation-popover: 0 6px 20px rgba(31, 28, 23, 0.10), 0 1px 3px rgba(31, 28, 23, 0.06), 0 0 0 1px rgba(31, 28, 23, 0.08);
+    --elevation-dialog: 0 14px 40px rgba(31, 28, 23, 0.14), 0 2px 8px rgba(31, 28, 23, 0.08), 0 0 0 1px rgba(31, 28, 23, 0.09);
+    --control-knob: #fffdf7;
+
+    /* t17 Concentric Radii */
+    --radius-window: 24px;
+    --radius-panel: 16px;
+    --radius-menu: 14px;
+    --radius-island: 12px;
+    --radius-control: 12px;
+    --radius-button-md: 12px;
+    --radius-button-sm: 10px;
+    --radius-inner: 9px;
+    --radius-pill: 999px;
+
+    /* Shell Dimensions (Sized so 6 chapters + Vermilion Needle fit in 1440px first screen!) */
+    --shell-gap: 8px;
+    --titlebar-h: 44px;
+    --island-head-h: 46px;
+    --axis-gutter-w: 196px;
+    --ch-col-w: 196px;
+    --ch-gap: 8px;
+
+    /* Motion */
+    --motion-fast: 140ms;
+    --motion-base: 210ms;
+    --motion-layout: 280ms;
+    --ease-layout: cubic-bezier(0.22, 1, 0.36, 1);
+
+    /* Scrollbar mix */
+    --scrollbar-thumb: rgba(31, 28, 23, 0.18);
+    --scrollbar-thumb-hover: rgba(31, 28, 23, 0.32);
+  }
+
+  :root[data-nb-appearance="dark"] {
+    /* Upward-brighter invariant: ground < island < subtle < paper < hover */
+    --bg-main: #0e0e0c;
+    --bg-sidebar: #191815;
+    --bg-subtle: #1e1d19;
+    --bg-panel: #23221d;
+    --bg-hover: #312f2a;
+    --bg-active: #3a3731;
+    --overlay-surface: rgba(29, 28, 24, 0.94);
+
+    --text-main: #e6e2d8;
+    --text-sub: #bbb5a8;
+    --text-muted: #938e83;
+    --text-faint: #6f6b62;
+
+    --border-color: #2f2d28;
+    --divider: rgba(230, 226, 216, 0.11);
+    --grid-line: rgba(230, 226, 216, 0.06);
+    --grid-line-strong: rgba(230, 226, 216, 0.13);
+
+    --accent: #93b5da;
+    --accent-soft: rgba(147, 181, 218, 0.13);
+    --accent-soft-hover: rgba(147, 181, 218, 0.22);
+    --accent-border: rgba(147, 181, 218, 0.42);
+    --accent-text: #11151a;
+
+    --status-danger: #df6b5d;
+    --status-danger-soft: rgba(223, 107, 93, 0.16);
+    --status-warning: #d89b48;
+    --status-warning-soft: rgba(216, 155, 72, 0.15);
+    --status-success: #5ea97c;
+    --status-success-soft: rgba(94, 169, 124, 0.15);
+    --status-neutral: #7d7970;
+
+    --pov-xia: #93b5da;
+    --pov-jin: #d68490;
+    --pov-hui: #c9ab73;
+    --pov-other: #8ea383;
+
+    --shell-island-shadow: 0 2px 8px rgba(0, 0, 0, 0.42), 0 0 0 1px var(--border-color);
+    --elevation-raised: 0 1px 3px rgba(0, 0, 0, 0.36);
+    --elevation-popover: 0 10px 28px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(230, 226, 216, 0.12);
+    --elevation-dialog: 0 20px 52px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(230, 226, 216, 0.14);
+    --control-knob: #e6e2d8;
+
+    --scrollbar-thumb: rgba(230, 226, 216, 0.18);
+    --scrollbar-thumb-hover: rgba(230, 226, 216, 0.34);
+  }
+
+  /* ==========================================================================
+   * Base Reset (Zero italics, zero horizontal overflow, crisp typography)
+   * ========================================================================== */
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 1.5;
+    letter-spacing: 0;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  em, i, cite, var {
+    font-style: normal;
+    font-family: var(--font-emphasis);
+  }
+
+  button, input, select, textarea {
+    font-family: inherit;
+    font-size: inherit;
+    color: inherit;
+  }
+
+  button {
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    padding: 0;
+    user-select: none;
+  }
+
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .tabular { font-variant-numeric: tabular-nums; }
+  .kai { font-family: var(--font-emphasis); }
+
+  /* Thin scrollbars */
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
+
+  .hide-scrollbar {
+    scrollbar-width: none;
+  }
+  .hide-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* ==========================================================================
+   * Shell Frame: Single 44px Titlebar + Floating Island Workspace
+   * ========================================================================== */
+  .nb-app {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    background: var(--bg-main);
+    overflow: hidden;
+  }
+
+  .nb-titlebar {
+    height: var(--titlebar-h);
+    flex: 0 0 var(--titlebar-h);
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 0 12px;
+    gap: 10px;
+    background: var(--bg-main);
+  }
+
+  .tb-left, .tb-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .tb-right { justify-content: flex-end; }
+
+  .brand-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 6px 0 2px;
+    font-weight: 600;
+    font-size: 13.5px;
+    color: var(--text-main);
+    white-space: nowrap;
+  }
+  .brand-icon { width: 20px; height: 20px; color: var(--text-main); flex-shrink: 0; }
+
+  .book-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: var(--radius-button-sm);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-sub);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    white-space: nowrap;
+  }
+  .book-pill:hover { background: var(--bg-hover); color: var(--text-main); }
+
+  /* 5-Scene Centered Segmented Control */
+  .scene-seg {
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    padding: 2px;
+    border-radius: var(--radius-control);
+    background: var(--bg-subtle);
+    box-shadow: inset 0 0 0 1px rgba(31, 28, 23, 0.04);
+  }
+  .scene-seg-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 12px;
+    border-radius: var(--radius-inner);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-muted);
+    white-space: nowrap;
+    transition: color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+  }
+  .scene-seg-btn:hover:not(.active) { color: var(--text-main); }
+  .scene-seg-btn.active {
+    background: var(--bg-panel);
+    color: var(--text-main);
+    font-weight: 600;
+    box-shadow: var(--elevation-raised);
+  }
+  .scene-seg-btn svg { width: 14px; height: 14px; flex-shrink: 0; opacity: 0.82; }
+  .scene-seg-btn.active svg { color: var(--accent); opacity: 1; }
+
+  .scene-mobile-select {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: var(--radius-button-sm);
+    background: var(--bg-panel);
+    color: var(--text-main);
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: var(--elevation-raised);
+  }
+
+  .tb-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: var(--radius-button-sm);
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-sub);
+    white-space: nowrap;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+  }
+  .tb-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+  .tb-btn:active { transform: scale(0.98); }
+  .tb-btn.is-on { background: var(--accent-soft); color: var(--accent); }
+  .tb-btn-icon { width: 28px; padding: 0; }
+  .tb-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+
+  .mode-switch {
+    display: inline-flex;
+    align-items: center;
+    height: 28px;
+    padding: 2px;
+    border-radius: var(--radius-button-sm);
+    background: var(--bg-subtle);
+  }
+  .mode-switch span {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-muted);
+  }
+  .mode-switch span.active {
+    background: var(--bg-panel);
+    color: var(--text-main);
+    box-shadow: var(--elevation-raised);
+  }
+
+  /* ==========================================================================
+   * Floating Island Body
+   * ========================================================================== */
+  .nb-workspace {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    gap: var(--shell-gap);
+    padding: 0 var(--shell-gap) var(--shell-gap) var(--shell-gap);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .stage-island {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-sidebar);
+    border-radius: var(--radius-island);
+    box-shadow: var(--shell-island-shadow);
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Single-Row Fused Island Head (46px exact, zero double header!) */
+  .island-head {
+    min-height: var(--island-head-h);
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 14px;
+    background: var(--bg-sidebar);
+    position: relative;
+  }
+  .island-head::after {
+    content: "";
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 0;
+    height: 1px;
+    background: var(--divider);
+    pointer-events: none;
+  }
+
+  .ih-left, .ih-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  /* t17 Controls */
+  .ctrl-seg {
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
+    padding: 2px;
+    border-radius: var(--radius-button-sm);
+    background: var(--bg-subtle);
+    flex-shrink: 0;
+  }
+  .ctrl-seg-btn {
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 7.5px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-muted);
+    white-space: nowrap;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+  }
+  .ctrl-seg-btn:hover:not(.active) { color: var(--text-main); }
+  .ctrl-seg-btn.active {
+    background: var(--bg-panel);
+    color: var(--text-main);
+    font-weight: 600;
+    box-shadow: var(--elevation-raised);
+  }
+
+  .ctrl-select-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+  .ctrl-select {
+    appearance: none;
+    height: 30px;
+    padding: 0 28px 0 11px;
+    border-radius: var(--radius-button-sm);
+    border: 1px solid var(--border-color);
+    background: var(--bg-panel);
+    color: var(--text-main);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color var(--motion-fast) var(--ease-layout);
+  }
+  .ctrl-select:hover { border-color: var(--text-faint); }
+  .ctrl-select-chevron {
+    position: absolute;
+    right: 9px;
+    width: 13px;
+    height: 13px;
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+
+  .switch-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 30px;
+    padding: 0 6px;
+    border-radius: var(--radius-button-sm);
+    font-size: 12.5px;
+    color: var(--text-sub);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color var(--motion-fast) var(--ease-layout);
+  }
+  .switch-label:hover { background: var(--bg-subtle); }
+  .nb-switch {
+    position: relative;
+    width: 34px;
+    height: 19px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-active);
+    box-shadow: inset 0 0 0 1px var(--border-color);
+    transition: background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+    flex-shrink: 0;
+  }
+  .nb-switch[aria-checked="true"] {
+    background: var(--accent);
+    box-shadow: inset 0 0 0 1px transparent;
+  }
+  .nb-switch-knob {
+    position: absolute;
+    top: 2.5px;
+    left: 2.5px;
+    width: 14px;
+    height: 14px;
+    border-radius: var(--radius-pill);
+    background: var(--control-knob);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+    transition: transform var(--motion-fast) var(--ease-layout);
+  }
+  .nb-switch[aria-checked="true"] .nb-switch-knob { transform: translateX(15px); }
+
+  .ctrl-search {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 170px;
+  }
+  .ctrl-search svg {
+    position: absolute;
+    left: 9px;
+    width: 13.5px;
+    height: 13.5px;
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+  .ctrl-search input {
+    width: 100%;
+    height: 30px;
+    padding: 0 10px 0 28px;
+    border-radius: var(--radius-button-sm);
+    border: 1px solid var(--border-color);
+    background: var(--bg-panel);
+    color: var(--text-main);
+    font-size: 12.5px;
+    transition: border-color var(--motion-fast) var(--ease-layout);
+  }
+  .ctrl-search input::placeholder { color: var(--text-faint); }
+  .ctrl-search input:focus { border-color: var(--accent); outline: none; }
+
+  .ctrl-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: var(--radius-button-sm);
+    border: 1px solid var(--border-color);
+    background: var(--bg-panel);
+    color: var(--text-sub);
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+  }
+  .ctrl-btn:hover { background: var(--bg-subtle); color: var(--text-main); }
+  .ctrl-btn:active { transform: scale(0.98); }
+  .ctrl-btn.is-active { background: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); }
+  .ctrl-btn.is-warn-active { background: var(--status-warning-soft); border-color: rgba(158, 98, 24, 0.35); color: var(--status-warning); }
+
+  .ctrl-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: var(--radius-button-sm);
+    background: var(--accent);
+    color: var(--accent-text);
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: filter var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+  }
+  .ctrl-btn-primary:hover { filter: brightness(1.07); }
+  .ctrl-btn-primary:active { transform: scale(0.98); }
+
+  .dot-indicator { width: 6.5px; height: 6.5px; border-radius: 999px; display: inline-block; flex-shrink: 0; }
+  .count-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--bg-subtle);
+    color: var(--text-sub);
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .ctrl-btn.is-warn-active .count-chip { background: rgba(158, 98, 24, 0.16); color: var(--status-warning); }
+  .ctrl-btn.is-active .count-chip { background: var(--accent-soft-hover); color: var(--accent); }
+
+  /* ==========================================================================
+   * Co-Axial Master Loom (Rock-Solid Pinned Left Gutter + Synced Right Tracks!)
+   * ========================================================================== */
+  .loom-shell {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Shared 2-column horizontal band: Fixed Left Gutter + Synced Right Scroll Viewport */
+  .coax-band {
+    display: flex;
+    min-width: 0;
+    position: relative;
+  }
+  .coax-left {
+    width: var(--axis-gutter-w);
+    flex: 0 0 var(--axis-gutter-w);
+    min-width: 0;
+    box-shadow: 1px 0 0 var(--divider);
+    position: relative;
+    z-index: 4;
+  }
+  .coax-right {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  /* ---- 1. Top Shared Axis Header ---- */
+  .axis-header-band {
+    flex: 0 0 auto;
+    background: var(--bg-sidebar);
+    border-bottom: 1px solid var(--divider);
+  }
+  .axis-left-stack {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-sidebar);
+  }
+  .vol-gutter-box {
+    height: 26px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--grid-line);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+  .ch-gutter-box {
+    height: 50px;
+    padding: 0 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .rhythm-gutter-box {
+    overflow: hidden;
+    max-height: 62px;
+    opacity: 1;
+    border-top: 1px solid var(--grid-line);
+    transition: max-height var(--motion-layout) var(--ease-layout), opacity var(--motion-base) var(--ease-layout);
+  }
+  .rhythm-gutter-box.is-collapsed {
+    max-height: 0;
+    opacity: 0;
+    border-top-color: transparent;
+  }
+  .rhythm-gutter-inner {
+    height: 60px;
+    padding: 0 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .rhythm-legend-row { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .legend-bar-swatch { width: 10px; height: 8px; border-radius: 2px; background: var(--accent-soft-hover); border: 1px solid var(--accent-border); }
+  .legend-line-swatch { width: 12px; height: 2px; border-radius: 2px; background: var(--accent); }
+
+  .axis-right-inner {
+    width: max-content;
+    min-width: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .vol-tracks {
+    height: 26px;
+    border-bottom: 1px solid var(--grid-line);
+    display: flex;
+    padding: 0 10px;
+    gap: var(--ch-gap);
+  }
+  .vol-group-span {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 0 8px;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--text-muted);
+    position: relative;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color var(--motion-fast) var(--ease-layout);
+  }
+  .vol-group-label {
+    position: sticky;
+    left: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .vol-group-span:hover { color: var(--text-main); }
+  .vol-group-span::after {
+    content: "";
+    position: absolute;
+    right: -4px;
+    top: 5px;
+    bottom: 5px;
+    width: 1px;
+    background: var(--divider);
+  }
+  .vol-group-span:last-child::after { display: none; }
+
+  .ch-header-tracks {
+    height: 50px;
+    display: flex;
+    padding: 0 10px;
+    gap: var(--ch-gap);
+  }
+  .ch-head-cell {
+    width: var(--ch-col-w);
+    flex: 0 0 var(--ch-col-w);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 5px 8px;
+    border-radius: var(--radius-button-sm);
+    transition: background-color var(--motion-fast) var(--ease-layout);
+  }
+  .ch-head-cell:hover { background: rgba(31, 28, 23, 0.03); }
+  :root[data-nb-appearance="dark"] .ch-head-cell:hover { background: rgba(230, 226, 216, 0.04); }
+  .ch-head-cell.is-current { background: var(--status-danger-soft); }
+  .ch-head-cell.is-highlighted-col { background: var(--accent-soft); }
+
+  .ch-head-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .ch-num-group { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+  .ch-num-tag { font-size: 11.5px; font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ch-head-cell.is-current .ch-num-tag { color: var(--status-danger); }
+  .ch-status-dot { width: 5.5px; height: 5.5px; border-radius: 999px; flex-shrink: 0; }
+  .ch-status-written { background: var(--status-success); }
+  .ch-status-writing { background: var(--status-danger); }
+  .ch-status-outline { background: var(--accent); }
+  .ch-status-idea { background: var(--text-faint); }
+
+  .ch-head-actions { display: inline-flex; align-items: center; gap: 4px; }
+  .ch-words { font-size: 11px; color: var(--text-faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ch-open-btn {
+    opacity: 0;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--accent);
+    background: var(--accent-soft);
+    transition: opacity var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+  }
+  .ch-head-cell:hover .ch-open-btn,
+  .ch-head-cell:focus-within .ch-open-btn { opacity: 1; }
+  .ch-open-btn:hover { background: var(--accent-soft-hover); }
+
+  .ch-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-main);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 1px;
+  }
+
+  .rhythm-strip {
+    overflow: hidden;
+    max-height: 62px;
+    opacity: 1;
+    border-top: 1px solid var(--grid-line);
+    transition: max-height var(--motion-layout) var(--ease-layout), opacity var(--motion-base) var(--ease-layout);
+  }
+  .rhythm-strip.is-collapsed {
+    max-height: 0;
+    opacity: 0;
+    border-top-color: transparent;
+  }
+  .rhythm-svg-host { height: 60px; }
+
+  /* ---- 2. Upper Stage: Beat Columns OR POV Matrix ---- */
+  .upper-band {
+    flex: 1 1 56%;
+    min-height: 160px;
+    background: var(--bg-sidebar);
+    overflow: hidden;
+  }
+  .upper-left-scroll {
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    background: var(--bg-sidebar);
+  }
+  .upper-right-scroll {
+    height: 100%;
+    overflow-x: auto;
+    overflow-y: auto;
+  }
+
+  .upper-gutter-pad {
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .gutter-section-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .pov-filter-list { display: flex; flex-direction: column; gap: 2px; }
+  .pov-filter-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    color: var(--text-sub);
+    white-space: nowrap;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+  }
+  .pov-filter-item:hover { background: var(--bg-subtle); color: var(--text-main); }
+  .pov-filter-item.active {
+    background: var(--bg-panel);
+    color: var(--text-main);
+    font-weight: 600;
+    box-shadow: var(--elevation-raised);
+  }
+  .pov-filter-left { display: inline-flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .pov-count { font-size: 11px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+  .gutter-divider { height: 1px; margin: 2px 4px; background: var(--divider); }
+  .gutter-stat-list { display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; color: var(--text-muted); }
+  .gutter-stat-row { display: flex; align-items: center; justify-content: space-between; }
+  .gutter-stat-val { color: var(--text-main); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  .beats-columns {
+    display: flex;
+    align-items: stretch;
+    width: max-content;
+    min-width: 100%;
+    min-height: 100%;
+    padding: 8px 10px 14px 10px;
+    gap: var(--ch-gap);
+  }
+
+  .ch-column {
+    width: var(--ch-col-w);
+    flex: 0 0 var(--ch-col-w);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 4px 2px 10px 2px;
+    position: relative;
+    border-radius: var(--radius-control);
+    transition: background-color var(--motion-fast) var(--ease-layout);
+  }
+  .ch-column::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    background: var(--grid-line);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .ch-column.is-current-col::before {
+    width: 1.5px;
+    background: repeating-linear-gradient(to bottom, var(--status-danger) 0 4px, transparent 4px 8px);
+    opacity: 0.55;
+  }
+  .ch-column.is-drag-over {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1.5px var(--accent-border);
+  }
+  .ch-column.is-beam-active { background: var(--accent-soft); }
+
+  /* Beat Card (Paper surface, zero left-border stripe!) */
+  .beat-card {
+    position: relative;
+    z-index: 1;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-control);
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    cursor: grab;
+    box-shadow: var(--elevation-raised);
+    transition: transform var(--motion-fast) var(--ease-layout),
+                box-shadow var(--motion-fast) var(--ease-layout),
+                border-color var(--motion-fast) var(--ease-layout),
+                opacity var(--motion-base) var(--ease-layout);
+  }
+  .beat-card:hover {
+    border-color: var(--text-faint);
+    box-shadow: 0 3px 10px rgba(31, 28, 23, 0.08);
+  }
+  :root[data-nb-appearance="dark"] .beat-card:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  }
+  .beat-card:active { cursor: grabbing; }
+  .beat-card.is-dragging { opacity: 0.42; transform: scale(0.98); }
+  .beat-card.is-selected {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft-hover), 0 4px 14px rgba(50, 87, 125, 0.14);
+  }
+  .beat-card.is-linked-highlight {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1.5px var(--accent-soft-hover);
+  }
+  .beat-card.is-dimmed { opacity: 0.44; }
+  .beat-card.is-planned { border-style: dashed; background: var(--bg-sidebar); }
+  .beat-card.is-planned.is-selected,
+  .beat-card.is-planned.is-linked-highlight { background: var(--bg-panel); border-style: solid; }
+
+  .beat-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .beat-pov { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; color: var(--text-sub); }
+  .beat-status-tag { font-size: 10.5px; color: var(--text-faint); }
+  .beat-title {
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.44;
+    color: var(--text-main);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .beat-links-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 1px; }
+  .beat-fs-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 19px;
+    padding: 0 6px;
+    border-radius: 6px;
+    font-size: 10.5px;
+    font-weight: 500;
+    background: var(--bg-subtle);
+    color: var(--text-sub);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .beat-fs-tag.role-plant { background: var(--accent-soft); color: var(--accent); }
+  .beat-fs-tag.role-echo { background: var(--status-warning-soft); color: var(--status-warning); }
+  .beat-fs-tag.role-payoff { background: var(--status-success-soft); color: var(--status-success); }
+  .beat-fs-tag.role-fork { background: var(--status-danger-soft); color: var(--status-danger); }
+
+  .ch-add-beat-btn {
+    position: relative;
+    z-index: 1;
+    height: 26px;
+    border-radius: 8px;
+    border: 1px dashed var(--border-color);
+    font-size: 11.5px;
+    color: var(--text-faint);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+  }
+  .ch-column:hover .ch-add-beat-btn,
+  .ch-add-beat-btn:focus-visible { opacity: 1; }
+  .ch-add-beat-btn:hover { background: var(--bg-panel); color: var(--text-main); border-color: var(--text-faint); }
+
+  /* Matrix Lane Styles */
+  .matrix-left-row {
+    height: 116px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--grid-line);
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .matrix-right-row {
+    height: 116px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--grid-line);
+    display: flex;
+    gap: var(--ch-gap);
+    width: max-content;
+    min-width: 100%;
+  }
+  .matrix-cell {
+    width: var(--ch-col-w);
+    flex: 0 0 var(--ch-col-w);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    overflow: hidden;
+  }
+
+  /* ---- 3. Resizable Co-Axial Split Handle ---- */
+  .loom-splitter {
+    flex: 0 0 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px;
+    background: var(--bg-sidebar);
+    border-top: 1px solid var(--divider);
+    border-bottom: 1px solid var(--divider);
+    position: relative;
+    z-index: 7;
+    cursor: row-resize;
+  }
+  .splitter-left { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-muted); cursor: default; white-space: nowrap; }
+  .splitter-title { font-weight: 600; color: var(--text-sub); }
+  .splitter-legend { display: inline-flex; align-items: center; gap: 9px; font-size: 11.5px; color: var(--text-muted); }
+  .splitter-legend-item { display: inline-flex; align-items: center; gap: 4px; }
+  .splitter-grip {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 44px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border-color);
+    transition: background-color var(--motion-fast) var(--ease-layout), width var(--motion-fast) var(--ease-layout);
+  }
+  .loom-splitter:hover .splitter-grip { background: var(--accent); width: 60px; }
+  .splitter-right { display: flex; align-items: center; gap: 6px; cursor: default; }
+  .splitter-mini-btn {
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+  }
+  .splitter-mini-btn:hover { background: var(--bg-subtle); color: var(--text-main); }
+
+  /* ---- 4. Lower Stage: Co-Axial t17 Foreshadow Silk-String Board ---- */
+  .lower-band {
+    flex: 0 0 250px;
+    min-height: 0;
+    background: var(--bg-panel);
+    overflow: hidden;
+    transition: flex-basis var(--motion-layout) var(--ease-layout);
+  }
+  .lower-band.is-collapsed { flex-basis: 0px !important; }
+
+  .lower-left-scroll {
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    background: var(--bg-panel);
+  }
+  .lower-right-scroll {
+    height: 100%;
+    overflow-x: auto;
+    overflow-y: auto;
+    position: relative;
+  }
+
+  .fs-needle-left-head {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    height: 26px;
+    padding: 0 12px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--grid-line);
+    display: flex;
+    align-items: center;
+    font-size: 11px;
+    color: var(--text-faint);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .fs-right-canvas {
+    position: relative;
+    width: max-content;
+    min-width: 100%;
+    min-height: 100%;
+    padding-bottom: 10px;
+  }
+
+  .fs-needle-ruler {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    height: 26px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--grid-line);
+    display: flex;
+    padding: 0 10px;
+    gap: var(--ch-gap);
+  }
+  .fs-needle-cell {
+    width: var(--ch-col-w);
+    flex: 0 0 var(--ch-col-w);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+  .fs-needle-cell:hover { color: var(--text-main); }
+  .vermilion-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 19px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: var(--status-danger);
+    color: #fffdf7;
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 1px 3px rgba(168, 56, 43, 0.28);
+  }
+
+  .fs-grid-overlay {
+    position: absolute;
+    top: 26px;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    pointer-events: none;
+    z-index: 1;
+    display: flex;
+    padding: 0 10px;
+    gap: var(--ch-gap);
+  }
+  .fs-grid-col {
+    width: var(--ch-col-w);
+    flex: 0 0 var(--ch-col-w);
+    position: relative;
+  }
+  .fs-grid-col::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    background: var(--grid-line);
+  }
+  .fs-grid-col.is-current-col::before {
+    width: 1.5px;
+    background: repeating-linear-gradient(to bottom, var(--status-danger) 0 4px, transparent 4px 8px);
+    opacity: 0.82;
+  }
+  .fs-grid-col.is-beam-active { background: var(--accent-soft); }
+
+  .fs-label-item {
+    height: 52px;
+    padding: 6px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-layout), opacity var(--motion-base) var(--ease-layout);
+  }
+  .fs-label-item:hover { background: rgba(31, 28, 23, 0.025); }
+  :root[data-nb-appearance="dark"] .fs-label-item:hover { background: rgba(230, 226, 216, 0.03); }
+  .fs-label-item.is-highlighted { background: var(--accent-soft); }
+  .fs-label-item.is-dimmed { opacity: 0.36; }
+  .fs-label-item.is-dropped .fs-name { color: var(--text-faint); text-decoration: line-through; }
+
+  .fs-label-top { display: flex; align-items: center; justify-content: space-between; gap: 5px; }
+  .fs-name-wrap { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+  .fs-name { font-size: 12.5px; font-weight: 500; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fs-sub { font-size: 11px; color: var(--text-faint); padding-left: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fs-sub-warn { color: var(--status-warning); font-weight: 500; }
+  .fs-sub-done { color: var(--status-success); font-weight: 500; }
+
+  .fs-track-row {
+    height: 52px;
+    position: relative;
+    z-index: 2;
+    transition: opacity var(--motion-base) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+  }
+  .fs-track-row.is-highlighted { background: var(--accent-soft); }
+  .fs-track-row.is-dimmed { opacity: 0.34; }
+
+  .fs-node-hit {
+    cursor: pointer;
+    transition: transform var(--motion-fast) var(--ease-layout);
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .fs-node-hit:hover { transform: scale(1.22); }
+
+  /* ==========================================================================
+   * Bottom Causal Dock (Zero wrapping, crisp single row)
+   * ========================================================================== */
+  .causal-dock {
+    flex: 0 0 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 14px;
+    background: var(--bg-sidebar);
+    border-top: 1px solid var(--divider);
+    font-size: 12.5px;
+    color: var(--text-sub);
+    overflow: hidden;
+  }
+  .dock-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+  .dock-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .dock-meta-kw {
+    font-size: 11.5px;
+    color: var(--text-faint);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .dock-chip-btn {
+    display: inline-flex;
+    align-items: center;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 7px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    color: var(--text-main);
+    font-size: 12px;
+    white-space: nowrap;
+    max-width: 190px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-shrink: 1;
+    transition: border-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+  }
+  .dock-chip-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .dock-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .dock-status-msg { font-size: 12px; color: var(--accent); font-weight: 500; white-space: nowrap; }
+
+  /* ==========================================================================
+   * Docked Right Side Island: 「未讲拍池」(Splitter style, collapsible)
+   * ========================================================================== */
+  .pool-island {
+    width: 268px;
+    flex: 0 0 268px;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-sidebar);
+    border-radius: var(--radius-island);
+    box-shadow: var(--shell-island-shadow);
+    overflow: hidden;
+    transition: width var(--motion-layout) var(--ease-layout),
+                flex-basis var(--motion-layout) var(--ease-layout),
+                opacity var(--motion-base) var(--ease-layout),
+                margin-left var(--motion-layout) var(--ease-layout);
+  }
+  .pool-island.is-collapsed {
+    width: 0;
+    flex-basis: 0;
+    opacity: 0;
+    pointer-events: none;
+    margin-left: calc(var(--shell-gap) * -1);
+    box-shadow: none;
+  }
+  .pool-head {
+    height: var(--island-head-h);
+    flex: 0 0 var(--island-head-h);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px;
+    position: relative;
+  }
+  .pool-head::after {
+    content: "";
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    bottom: 0;
+    height: 1px;
+    background: var(--divider);
+  }
+  .pool-head-title { font-size: 13.5px; font-weight: 600; color: var(--text-main); display: inline-flex; align-items: center; gap: 7px; }
+  .pool-body { flex: 1 1 auto; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .pool-hint { font-size: 12px; color: var(--text-faint); padding: 2px 2px 4px 2px; }
+
+  /* ==========================================================================
+   * Floating Study Inspector Drawer (t17 Zero-Squeeze Overlay, radius 16px)
+   * ========================================================================== */
+  .drawer-backdrop { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
+  .drawer-backdrop.is-open { pointer-events: auto; }
+
+  .study-drawer {
+    position: fixed;
+    top: calc(var(--titlebar-h) + 10px);
+    right: 16px;
+    bottom: 16px;
+    width: 392px;
+    max-width: calc(100vw - 24px);
+    z-index: 45;
+    display: flex;
+    flex-direction: column;
+    background: var(--overlay-surface);
+    backdrop-filter: var(--overlay-blur);
+    -webkit-backdrop-filter: var(--overlay-blur);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--elevation-dialog);
+    transform: translateX(calc(100% + 24px));
+    opacity: 0;
+    pointer-events: none;
+    transition: transform var(--motion-layout) var(--ease-layout), opacity var(--motion-base) var(--ease-layout);
+    overflow: hidden;
+  }
+  .study-drawer.is-open { transform: translateX(0); opacity: 1; pointer-events: auto; }
+
+  .drawer-head { padding: 16px 18px 12px 18px; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .drawer-title { font-size: 16px; font-weight: 600; color: var(--text-main); line-height: 1.35; }
+  .drawer-subtitle { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
+  .drawer-close {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+  }
+  .drawer-close:hover { background: var(--bg-subtle); color: var(--text-main); }
+
+  .drawer-tabs { padding: 0 18px 12px 18px; }
+  .drawer-tabs-seg { display: grid; grid-template-columns: 1fr 1fr; height: 34px; padding: 3px; border-radius: var(--radius-control); background: var(--bg-subtle); }
+  .drawer-tab-btn {
+    height: 28px;
+    border-radius: var(--radius-inner);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+  }
+  .drawer-tab-btn.active { background: var(--bg-panel); color: var(--text-main); font-weight: 600; box-shadow: var(--elevation-raised); }
+
+  .drawer-body { flex: 1 1 auto; overflow-y: auto; padding: 4px 18px 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+  .field-group { display: flex; flex-direction: column; gap: 6px; }
+  .field-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .field-label { font-size: 12.5px; font-weight: 500; color: var(--text-sub); }
+  .field-input, .field-select {
+    width: 100%;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--border-color);
+    background: var(--bg-panel);
+    color: var(--text-main);
+    font-size: 13.5px;
+    padding: 0 12px;
+    height: 34px;
+    transition: border-color var(--motion-fast) var(--ease-layout);
+  }
+  .field-select {
+    appearance: none;
+    padding-right: 30px;
+    cursor: pointer;
+  }
+  .field-input:focus, .field-select:focus { outline: none; border-color: var(--accent); }
+
+  .radio-row { display: flex; align-items: center; gap: 14px; height: 34px; }
+  .nb-radio-label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-main); cursor: pointer; }
+  .nb-radio-circle { width: 16px; height: 16px; border-radius: 999px; border: 1.5px solid var(--text-faint); display: inline-flex; align-items: center; justify-content: center; transition: border-color var(--motion-fast) var(--ease-layout); }
+  .nb-radio-label.checked .nb-radio-circle { border-color: var(--accent); }
+  .nb-radio-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--accent); transform: scale(0); transition: transform var(--motion-fast) var(--ease-layout); }
+  .nb-radio-label.checked .nb-radio-dot { transform: scale(1); }
+
+  .num-stepper { display: flex; align-items: center; height: 34px; padding: 2px; border-radius: var(--radius-control); background: var(--bg-subtle); gap: 2px; }
+  .num-step-btn { width: 28px; height: 28px; border-radius: var(--radius-inner); color: var(--text-sub); font-size: 15px; display: inline-flex; align-items: center; justify-content: center; }
+  .num-step-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+  .num-step-val { flex: 1; height: 28px; border-radius: var(--radius-inner); background: var(--bg-panel); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; box-shadow: var(--elevation-raised); }
+
+  .node-timeline-list { display: flex; flex-direction: column; }
+  .node-timeline-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 4px;
+    border-bottom: 1px solid var(--divider);
+    cursor: pointer;
+    border-radius: 8px;
+    transition: background-color var(--motion-fast) var(--ease-layout);
+  }
+  .node-timeline-item:last-child { border-bottom: none; }
+  .node-timeline-item:hover { background: var(--bg-subtle); }
+  .node-ch-badge { flex: 0 0 50px; font-size: 12px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; padding-top: 2px; }
+  .node-info { flex: 1; min-width: 0; }
+  .node-role-line { font-size: 12px; font-weight: 600; color: var(--text-sub); }
+  .node-beat-text { font-size: 13px; color: var(--text-main); margin-top: 2px; line-height: 1.45; }
+  .node-quote { font-family: var(--font-emphasis); font-size: 12.5px; color: var(--text-muted); margin-top: 3px; }
+
+  .drawer-footer { padding: 12px 18px 14px 18px; display: flex; align-items: center; justify-content: space-between; position: relative; }
+  .drawer-footer::before { content: ""; position: absolute; left: 18px; right: 18px; top: 0; height: 1px; background: var(--divider); }
+  .drawer-danger-btn { height: 32px; padding: 0 10px; border-radius: var(--radius-button-sm); font-size: 13px; color: var(--status-danger); transition: background-color var(--motion-fast) var(--ease-layout); }
+  .drawer-danger-btn:hover { background: var(--status-danger-soft); }
+  .drawer-actions { display: flex; align-items: center; gap: 8px; }
+  .btn-md { height: 34px; padding: 0 14px; border-radius: var(--radius-button-md); font-size: 13px; font-weight: 500; }
+  .btn-secondary { background: var(--bg-panel); border: 1px solid var(--border-color); color: var(--text-main); }
+  .btn-secondary:hover { background: var(--bg-subtle); }
+  .btn-primary { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+  .btn-primary:hover { filter: brightness(1.06); }
+
+  /* F-3 Causal Chain Peek */
+  .causal-peek-panel {
+    position: fixed;
+    top: calc(var(--titlebar-h) + 12px);
+    left: 16px;
+    width: 350px;
+    max-width: calc(100vw - 32px);
+    z-index: 44;
+    background: var(--overlay-surface);
+    backdrop-filter: var(--overlay-blur);
+    -webkit-backdrop-filter: var(--overlay-blur);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--elevation-dialog);
+    padding: 14px 16px;
+    transform: translateY(-10px);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform var(--motion-base) var(--ease-layout), opacity var(--motion-fast) var(--ease-layout);
+  }
+  .causal-peek-panel.is-open { transform: translateY(0); opacity: 1; pointer-events: auto; }
+  .peek-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .peek-title { font-size: 13.5px; font-weight: 600; color: var(--text-main); }
+  .peek-chain { display: flex; flex-direction: column; gap: 8px; }
+  .peek-node { padding: 8px 10px; border-radius: 10px; background: var(--bg-panel); border: 1px solid var(--border-color); font-size: 12.5px; cursor: pointer; transition: border-color var(--motion-fast) var(--ease-layout); }
+  .peek-node:hover { border-color: var(--accent); }
+  .peek-node.is-focus { border-color: var(--accent); background: var(--accent-soft); }
+  .peek-arrow { text-align: center; font-size: 11px; color: var(--text-faint); line-height: 1; }
+
+  /* ==========================================================================
+   * Responsive Adaptation (390×844 Mobile — True Co-Axial Alignment & Zero Overflow)
+   * ========================================================================== */
+  @media (max-width: 960px) {
+    .brand-name, .mode-switch, .tb-btn-text-hide { display: none; }
+    .ctrl-search { width: 132px; }
+    :root { --axis-gutter-w: 152px; --ch-col-w: 184px; }
+  }
+
+  @media (max-width: 640px) {
+    :root {
+      --shell-gap: 6px;
+      --axis-gutter-w: 110px;
+      --ch-col-w: 182px;
+      --ch-gap: 8px;
+    }
+    .nb-titlebar { padding: 0 8px; gap: 6px; }
+    .scene-seg { display: none; }
+    .scene-mobile-select { display: inline-flex; }
+    .book-pill { padding: 0 6px; font-size: 12.5px; }
+
+    .island-head {
+      padding: 8px 10px;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 7px;
+    }
+    .island-head::after { left: 10px; right: 10px; }
+    .ih-left, .ih-right { width: 100%; justify-content: space-between; gap: 6px; }
+    .switch-label { display: none; }
+    .ctrl-select-wrap { flex: 1 1 auto; }
+    .ctrl-select { width: 100%; }
+    .ctrl-search { flex: 1 1 auto; width: auto; }
+
+    .vol-gutter-box { padding: 0 8px; font-size: 10.5px; }
+    .vol-gutter-sum { display: none; }
+    .ch-gutter-box { padding: 0 8px; }
+    .rhythm-gutter-inner { padding: 0 8px; font-size: 10px; }
+    .upper-gutter-pad { padding: 8px 6px; }
+    .pov-filter-item { padding: 0 6px; font-size: 11.5px; }
+    .gutter-stat-list, .gutter-divider { display: none; }
+
+    .fs-needle-left-head { padding: 0 8px; font-size: 10px; }
+    .fs-label-item { padding: 6px 8px; }
+    .fs-name { font-size: 11.5px; }
+    .fs-sub { font-size: 10px; padding-left: 11px; }
+
+    .splitter-legend { display: none; }
+    .loom-splitter { padding: 0 10px; }
+    .causal-dock { padding: 0 10px; font-size: 11.5px; }
+    .dock-hide-mobile { display: none; }
+    .dock-chip-btn { max-width: 110px; }
+
+    .pool-island {
+      position: fixed;
+      top: calc(var(--titlebar-h) + 6px);
+      right: 6px;
+      bottom: 6px;
+      width: calc(100vw - 12px);
+      max-width: 340px;
+      z-index: 42;
+      box-shadow: var(--elevation-dialog);
+    }
+    .pool-island.is-collapsed { margin-left: 0; transform: translateX(110%); }
+    .study-drawer {
+      top: auto;
+      left: 8px;
+      right: 8px;
+      bottom: 8px;
+      width: auto;
+      max-height: 76vh;
+      transform: translateY(110%);
+    }
+    .study-drawer.is-open { transform: translateY(0); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+<div class="nb-app">
+  <!-- Single 44px Window Titlebar -->
+  <header class="nb-titlebar" role="banner">
+    <div class="tb-left">
+      <div class="brand-mark" aria-label="NeuroBook">
+        <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+          <path d="M8 7h6"/>
+          <path d="M8 11h8"/>
+        </svg>
+        <span class="brand-name">NeuroBook</span>
+      </div>
+      <button class="book-pill" type="button" id="btnBookInfo" title="当前作品：《星瑕》 · 3 卷 14 章">
+        <span>星瑕</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+    </div>
+
+    <nav class="scene-seg" aria-label="工作台场景">
+      <button class="scene-seg-btn" type="button" data-scene="writing">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg>
+        <span>写作</span>
+      </button>
+      <button class="scene-seg-btn" type="button" data-scene="canon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><polyline points="10 2 10 10 13 7 16 10 16 2"/></svg>
+        <span>设定</span>
+      </button>
+      <button class="scene-seg-btn" type="button" data-scene="causal">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg>
+        <span>因果</span>
+      </button>
+      <button class="scene-seg-btn active" type="button" data-scene="arrange" aria-current="page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>
+        <span>编排</span>
+      </button>
+      <button class="scene-seg-btn" type="button" data-scene="agent">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
+        <span>Agent</span>
+      </button>
+    </nav>
+
+    <button class="scene-mobile-select" type="button" id="btnMobileScene" aria-label="当前场景：编排">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>
+      <span>编排</span>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+
+    <div class="tb-right">
+      <button class="tb-btn" type="button" id="btnCausalPeek" title="F-3 对照因果链">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/></svg>
+        <span class="tb-btn-text-hide">对照因果</span>
+      </button>
+      <button class="tb-btn" type="button" id="btnTogglePool" title="展开或收起未讲拍池">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>
+        <span class="tb-btn-text-hide">未讲拍</span>
+        <span class="count-chip" id="poolCountBadge">4</span>
+      </button>
+      <button class="tb-btn tb-btn-icon" type="button" id="btnThemeToggle" aria-label="切换明暗主题" title="切换亮色 / 偏黑深色">
+        <svg id="iconMoon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        <svg id="iconSun" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+      </button>
+      <div class="mode-switch" role="group" aria-label="工作台模式">
+        <span class="active">场景</span>
+        <span>IDE</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Floating Island Workspace -->
+  <main class="nb-workspace">
+    <section class="stage-island" aria-label="剧情编排与伏笔合轴工作台">
+      <!-- Single Fused Island Head -->
+      <div class="island-head">
+        <div class="ih-left">
+          <div class="ctrl-seg" role="tablist" aria-label="编排视图形态">
+            <button class="ctrl-seg-btn active" type="button" role="tab" aria-selected="true" data-mode="columns">分栏编排</button>
+            <button class="ctrl-seg-btn" type="button" role="tab" aria-selected="false" data-mode="matrix">视角矩阵</button>
+          </div>
+
+          <div class="ctrl-select-wrap">
+            <select class="ctrl-select" id="selectVolume" aria-label="按卷筛选">
+              <option value="all">全书（1–14 章）</option>
+              <option value="v1">第一卷 伪装日常（1–5 章）</option>
+              <option value="v2">第二卷 穹顶之下（6–10 章）</option>
+              <option value="v3">第三卷 裂镜回声（11–14 章）</option>
+            </select>
+            <svg class="ctrl-select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </div>
+
+          <label class="switch-label" for="switchRhythm" title="显示每章字数柱与拍/伏笔密度曲线">
+            <button class="nb-switch" type="button" role="switch" id="switchRhythm" aria-checked="true" aria-label="显示节奏与字数带">
+              <span class="nb-switch-knob"></span>
+            </button>
+            <span>节奏与字数</span>
+          </label>
+        </div>
+
+        <div class="ih-right">
+          <button class="ctrl-btn" type="button" id="btnWarnOnly" title="仅看久未提及的伏笔">
+            <span class="dot-indicator" style="background:var(--status-warning)"></span>
+            <span>需留心</span>
+            <span class="count-chip" id="warnCountBadge">2</span>
+          </button>
+
+          <div class="ctrl-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="search" id="searchInput" placeholder="搜节拍、人物或伏笔" aria-label="搜索节拍、人物或伏笔" />
+          </div>
+
+          <button class="ctrl-btn-primary" type="button" id="btnNewForeshadow">
+            <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            <span>新建伏笔</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Co-Axial Master Loom: Pinned Left Column + 1:1 Synced Horizontal Right Viewports -->
+      <div class="loom-shell">
+        <!-- 1. Top Axis Header Band -->
+        <div class="coax-band axis-header-band">
+          <div class="coax-left axis-left-stack">
+            <div class="vol-gutter-box">
+              <span>卷章标尺</span>
+              <span class="tabular vol-gutter-sum" id="totalWordSum">51,880 字</span>
+            </div>
+            <div class="ch-gutter-box">
+              <div style="font-size:12.5px;font-weight:600;color:var(--text-main);">同轴章节列</div>
+              <div style="font-size:11px;color:var(--text-faint);" id="currentChSummary">当前写作：第 5 章</div>
+            </div>
+            <div class="rhythm-gutter-box" id="rhythmGutterBox">
+              <div class="rhythm-gutter-inner">
+                <div class="rhythm-legend-row"><span class="legend-line-swatch"></span><span>拍与伏笔密度</span></div>
+                <div class="rhythm-legend-row"><span class="legend-bar-swatch"></span><span>章字数柱</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="coax-right hide-scrollbar" id="scrollHeaderX">
+            <div class="axis-right-inner">
+              <div class="vol-tracks" id="volTracks"></div>
+              <div class="ch-header-tracks" id="chHeaderTracks"></div>
+              <div class="rhythm-strip" id="rhythmStrip">
+                <div class="rhythm-svg-host" id="rhythmSvgHost"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Upper Stage: Beat Columns / POV Matrix -->
+        <div class="coax-band upper-band">
+          <div class="coax-left upper-left-scroll hide-scrollbar" id="upperLeft"></div>
+          <div class="coax-right upper-right-scroll" id="scrollUpper"></div>
+        </div>
+
+        <!-- 3. Resizable Co-Axial Split Handle -->
+        <div class="loom-splitter" id="loomSplitter" title="上下拖动调节编排区与伏笔轴高度">
+          <div class="splitter-left">
+            <span class="splitter-title" id="fsCountLabel">跨章伏笔丝弦 · 9 条</span>
+            <div class="splitter-legend">
+              <span class="splitter-legend-item"><span class="dot-indicator" style="background:var(--accent)"></span>主</span>
+              <span class="splitter-legend-item"><span class="dot-indicator" style="background:var(--status-warning)"></span>支</span>
+              <span class="splitter-legend-item"><span class="dot-indicator" style="background:var(--status-neutral)"></span>次</span>
+            </div>
+          </div>
+          <div class="splitter-grip" aria-hidden="true"></div>
+          <div class="splitter-right">
+            <button class="splitter-mini-btn" type="button" id="btnClearLink" style="display:none">取消高亮</button>
+            <button class="splitter-mini-btn" type="button" id="btnToggleLower">收起伏笔轴</button>
+          </div>
+        </div>
+
+        <!-- 4. Lower Stage: Co-Axial t17 Foreshadow Silk-String Board -->
+        <div class="coax-band lower-band" id="lowerBand">
+          <div class="coax-left lower-left-scroll hide-scrollbar" id="lowerLeft"></div>
+          <div class="coax-right lower-right-scroll" id="scrollLower"></div>
+        </div>
+
+        <!-- 5. Bottom Causal Dock -->
+        <div class="causal-dock" id="causalDock" role="status" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- Docked Collapsible Right Side Island: Unplaced Beats Pool -->
+    <aside class="pool-island is-collapsed" id="poolIsland" aria-label="未讲拍池">
+      <div class="pool-head">
+        <div class="pool-head-title">
+          <span>还没讲的拍</span>
+          <span class="count-chip" id="poolInnerCount">4</span>
+        </div>
+        <button class="drawer-close" type="button" id="btnClosePool" aria-label="收起未讲拍池">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="pool-body" id="poolBody"></div>
+    </aside>
+  </main>
+</div>
+
+<!-- F-3 Causal Chain Quick Peek Overlay -->
+<div class="causal-peek-panel" id="causalPeekPanel" role="dialog" aria-label="因果链对照">
+  <div class="peek-head">
+    <span class="peek-title">因果链快速对照（F-3）</span>
+    <button class="drawer-close" type="button" id="btnClosePeek" aria-label="关闭因果对照">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+    </button>
+  </div>
+  <div class="peek-chain" id="causalPeekChain"></div>
+</div>
+
+<!-- Floating Study Inspector Drawer -->
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+<aside class="study-drawer" id="studyDrawer" aria-label="伏笔与节点批注抽屉"></aside>
+
+<script>
+(() => {
+  /* ========================================================================
+   * Authentic Long-Form 《星瑕》 Dataset
+   * ======================================================================== */
+  const POV_META = {
+    xia:   { id: 'xia',   name: '星瑕', color: 'var(--pov-xia)' },
+    jin:   { id: 'jin',   name: '星瑾', color: 'var(--pov-jin)' },
+    hui:   { id: 'hui',   name: '彗',   color: 'var(--pov-hui)' },
+    other: { id: 'other', name: '群像 / 精灵', color: 'var(--pov-other)' },
+  };
+
+  const VOLUMES = [
+    { id: 'v1', title: '第一卷 伪装日常', chapters: [1, 2, 3, 4, 5] },
+    { id: 'v2', title: '第二卷 穹顶之下', chapters: [6, 7, 8, 9, 10] },
+    { id: 'v3', title: '第三卷 裂镜回声', chapters: [11, 12, 13, 14] },
+  ];
+
+  const CHAPTERS = [
+    { id: 1,  vol: 'v1', title: '不吃煎蛋的早晨',     status: 'written', words: 3420 },
+    { id: 2,  vol: 'v1', title: '两万块与草莓蛋糕',   status: 'written', words: 3860 },
+    { id: 3,  vol: 'v1', title: '房间里的魔偶',       status: 'written', words: 3510 },
+    { id: 4,  vol: 'v1', title: '家长会与旧账',       status: 'written', words: 3290 },
+    { id: 5,  vol: 'v1', title: '暗流初动',           status: 'writing', words: 4120 },
+    { id: 6,  vol: 'v2', title: '雨夜钟楼与旧名',     status: 'outline', words: 3680 },
+    { id: 7,  vol: 'v2', title: '账本里的双王签字',   status: 'outline', words: 3600 },
+    { id: 8,  vol: 'v2', title: '被推回的草莓蛋糕',   status: 'outline', words: 3400 },
+    { id: 9,  vol: 'v2', title: '双线交叉之夜',       status: 'outline', words: 4200 },
+    { id: 10, vol: 'v2', title: '穹顶裂痕',           status: 'outline', words: 4500 },
+    { id: 11, vol: 'v3', title: '重来的那个晚上',     status: 'idea',    words: 3800 },
+    { id: 12, vol: 'v3', title: '旧宅地下的空瓶',     status: 'idea',    words: 3500 },
+    { id: 13, vol: 'v3', title: '钟楼十二响',         status: 'idea',    words: 4600 },
+    { id: 14, vol: 'v3', title: '天亮前的煎蛋',       status: 'idea',    words: 3900 },
+  ];
+
+  const state = {
+    appearance: 'light',
+    viewMode: 'columns',
+    volumeFilter: 'all',
+    povFilter: 'all',
+    showRhythm: true,
+    warnOnly: false,
+    searchQuery: '',
+    currentChapter: 5, // Right inside the 1440px first screen!
+    selectedBeatId: null, // Crisp full-contrast overview on initial load!
+    selectedFsId: null,
+    drawerOpen: false,
+    drawerTab: 'props',
+    poolOpen: false,
+    peekOpen: false,
+    lowerCollapsed: false,
+    lowerHeight: 250,
+    undoStack: [],
+    statusNote: '',
+  };
+
+  let beats = [
+    // Ch 1
+    { id: 'b1_1', ch: 1, pov: 'xia', status: 'written', title: '早餐桌前星瑾仍生闷气，推开煎蛋独自出门上学', quote: '“我说过不吃煎蛋。”', causes: [], effects: ['b1_3', 'b14_2'], fsLinks: [{ fsId: 'fs1', role: 'plant' }] },
+    { id: 'b1_2', ch: 1, pov: 'xia', status: 'written', title: '回房松开认知滤镜，镜中现出银白长发原身', quote: '镜子里那个瘦高的少年像水面一样晃了晃，散开了', causes: [], effects: ['b2_2'], fsLinks: [] },
+    { id: 'b1_3', ch: 1, pov: 'xia', status: 'written', title: '阳台读《如何做个好哥哥》，问彗讨五条建议并划掉第五条', quote: '星瑕盯着第五条看了很久，把它划掉了', causes: ['b1_1'], effects: ['b2_1'], fsLinks: [{ fsId: 'fs3', role: 'plant' }, { fsId: 'fs8', role: 'plant' }] },
+
+    // Ch 2
+    { id: 'b2_1', ch: 2, pov: 'xia', status: 'written', title: '办银行卡存两万零花，订下旧店草莓蛋糕写“给星瑾”', quote: '压在蛋糕旁边的那张卡', causes: ['b1_3'], effects: ['b2_3'], fsLinks: [{ fsId: 'fs2', role: 'plant' }] },
+    { id: 'b2_2', ch: 2, pov: 'xia', status: 'written', title: '回家前变回哥哥模样，将淡金色长发仔细拢进帽子', quote: '淡金色的长发拢进帽子', causes: ['b1_2'], effects: ['b2_3'], fsLinks: [{ fsId: 'fs7', role: 'plant' }] },
+    { id: 'b2_3', ch: 2, pov: 'jin', status: 'written', title: '星瑾没碰银行卡，冷声质问“那几年一个电话都没有”后回房', quote: '第二条，好像也不太对', causes: ['b2_1', 'b2_2'], effects: ['b3_1', 'b11_1'], fsLinks: [{ fsId: 'fs2', role: 'echo' }, { fsId: 'fs3', role: 'payoff' }], forkNote: '回溯切口' },
+
+    // Ch 3
+    { id: 'b3_1', ch: 3, pov: 'jin', status: 'written', title: '清晨玄关处，星瑾将两万块的卡原样推回鞋柜', quote: '卡面在晨光里反出一道冷白', causes: ['b2_3'], effects: ['b4_1'], fsLinks: [{ fsId: 'fs2', role: 'payoff' }] },
+    { id: 'b3_2', ch: 3, pov: 'jin', status: 'written', title: '星瑾在自己房间衣柜夹层发现彗留下的备用魔偶', quote: '指节像瓷器一样凉，瞳孔却映着哥哥的侧脸', causes: ['b2_3'], effects: ['b5_1', 'b7_2'], fsLinks: [{ fsId: 'fs4', role: 'plant' }] },
+    { id: 'b3_3', ch: 3, pov: 'xia', status: 'written', title: '傍晚接星瑾放学，老城钟楼整点钟声罕见迟滞半秒', quote: '分针颤了半格，街上只有星瑕抬起了头', causes: [], effects: ['b5_3', 'b6_2'], fsLinks: [{ fsId: 'fs5', role: 'plant' }] },
+
+    // Ch 4
+    { id: 'b4_1', ch: 4, pov: 'xia', status: 'written', title: '星瑕替星瑾开家长会，教学楼走廊撞见当年经手档案的旧部下', quote: '对方只看了一眼签名，手指就僵在胸牌上', causes: ['b3_1'], effects: ['b5_1', 'b6_2'], fsLinks: [] },
+    { id: 'b4_2', ch: 4, pov: 'xia', status: 'written', title: '放学顺路在便利店帮星瑾挑创可贴与暖贴，气氛略松', quote: '她没道谢，却把暖贴塞进了校服左兜', causes: ['b4_1'], effects: ['b8_1'], fsLinks: [] },
+    { id: 'b4_3', ch: 4, pov: 'jin', status: 'written', title: '整理储物间翻出沾灰旧账本，末尾留有父母失踪后的汇款印', quote: '日期比官方宣布“罹难”晚了整整七个月', causes: [], effects: ['b7_1'], fsLinks: [{ fsId: 'fs6', role: 'plant' }] },
+
+    // Ch 5 (Current writing chapter — Vermilion Needle!)
+    { id: 'b5_1', ch: 5, pov: 'other', status: 'writing', title: '对策委员会魔法少女部巡检组突然下令重查旧址软禁处魔偶', quote: '“把三号软禁室的活体读数再核一遍。”', causes: ['b3_2', 'b4_1'], effects: ['b6_1', 'b9_1'], fsLinks: [{ fsId: 'fs4', role: 'echo' }] },
+    { id: 'b5_2', ch: 5, pov: 'hui', status: 'writing', title: '彗深夜翻窗送来魔偶校准件与一只裂纹渗光的残破小瓶', quote: '“从旧宅井壁撬出来的，不是官方的工艺。”', causes: ['b5_1'], effects: ['b6_3', 'b9_2'], fsLinks: [{ fsId: 'fs9', role: 'plant' }] },
+    { id: 'b5_3', ch: 5, pov: 'xia', status: 'writing', title: '午夜钟楼表盘逆跳三格，魔力波纹精准扫过星家窗口', quote: '有人在拿整座城的表针做校准', causes: ['b3_3'], effects: ['b6_2'], fsLinks: [{ fsId: 'fs5', role: 'echo' }] },
+
+    // Ch 6 (Outline)
+    { id: 'b6_1', ch: 6, pov: 'other', status: 'outline', title: '巡检组雨夜借口排查电路登门星家旧宅，星瑾独自周旋', quote: '门铃响第三下时，星瑾把旧账本滑进了书包夹层', causes: ['b5_1'], effects: ['b7_1'], fsLinks: [] },
+    { id: 'b6_2', ch: 6, pov: 'xia', status: 'outline', title: '星瑕在钟楼顶层截住旧部下，逼问重查令背后真正推手', quote: '雨水顺着齿轮往下淌，旧部下念出销户代号', causes: ['b4_1', 'b5_3'], effects: ['b10_1'], fsLinks: [{ fsId: 'fs5', role: 'echo' }] },
+    { id: 'b6_3', ch: 6, pov: 'xia', status: 'outline', title: '残破小瓶在钟楼雨幕里泛起淡金微光，与星瑕发梢共鸣', quote: '瓶身裂纹像脉络一样亮了一瞬', causes: ['b5_2'], effects: ['b9_2'], fsLinks: [{ fsId: 'fs9', role: 'echo' }] },
+
+    // Ch 7 (Outline)
+    { id: 'b7_1', ch: 7, pov: 'jin', status: 'outline', title: '星瑾对照旧账本编号，查出父母“双王”身份与地下汇款暗线', quote: '收款方都是已废弃的钟楼维修基金', causes: ['b4_3', 'b6_1'], effects: ['b11_2'], fsLinks: [{ fsId: 'fs6', role: 'echo' }] },
+    { id: 'b7_2', ch: 7, pov: 'hui', status: 'outline', title: '彗监测到三号软禁处魔偶核心衰减，只剩不到七十二小时', quote: '“一旦停机，委员会就会发现你早跑了。”', causes: ['b3_2'], effects: ['b9_1'], fsLinks: [{ fsId: 'fs4', role: 'echo' }] },
+
+    // Ch 8 (Outline)
+    { id: 'b8_1', ch: 8, pov: 'jin', status: 'outline', title: '放学巷口遇巡检组截击，星瑕暗中发动半秒回溯护下星瑾', quote: '雨滴在半空停顿刹那，她看见一缕银白长发', causes: ['b4_2'], effects: ['b10_2'], fsLinks: [{ fsId: 'fs7', role: 'echo' }] },
+    { id: 'b8_2', ch: 8, pov: 'jin', status: 'outline', title: '星瑾猛然想起六岁灾难夜曾见过变身后的哥哥背影', quote: '被遗忘的碎片突然合上了缺口', causes: ['b8_1'], effects: ['b10_2'], fsLinks: [] },
+
+    // Ch 9 (Outline)
+    { id: 'b9_1', ch: 9, pov: 'other', status: 'outline', title: '软禁处魔偶彻底失效，对策委员会以“叛逃”启动全城封锁', quote: '警报覆盖了整个旧城区', causes: ['b5_1', 'b7_2'], effects: ['b10_1'], fsLinks: [{ fsId: 'fs4', role: 'payoff' }] },
+    { id: 'b9_2', ch: 9, pov: 'hui', status: 'outline', title: '彗拆解残破小瓶内壁铭文，确认它是父母留下的单向信标', quote: '“他们还活着，一直在等钟楼重启。”', causes: ['b5_2', 'b6_3'], effects: ['b12_1'], fsLinks: [{ fsId: 'fs9', role: 'echo' }] },
+
+    // Ch 10 (Outline)
+    { id: 'b10_1', ch: 10, pov: 'xia', status: 'outline', title: '钟楼大钟停摆触发旧结界，星瑕不再隐匿公开迎战巡检组', quote: '穹顶之上，银白星轨重新点亮', causes: ['b6_2', 'b9_1'], effects: ['b13_1'], fsLinks: [{ fsId: 'fs5', role: 'echo' }] },
+    { id: 'b10_2', ch: 10, pov: 'jin', status: 'outline', title: '兄妹在雨夜钟楼废墟前首次撕破伪装对峙，星瑾听见软禁真相', quote: '“你早该把那几年的事告诉我。”', causes: ['b8_2', 'b10_1'], effects: ['b11_1'], fsLinks: [{ fsId: 'fs7', role: 'payoff' }] },
+
+    // Ch 11 (Idea)
+    { id: 'b11_1', ch: 11, pov: 'xia', status: 'idea', title: '对照回溯子线“重来的那个晚上”：星瑕第一次坦白软禁岁月', quote: '这一次她没有拿出那张卡', causes: ['b2_3', 'b10_2'], effects: ['b12_1'], fsLinks: [], forkNote: '回溯子线汇入' },
+    { id: 'b11_2', ch: 11, pov: 'jin', status: 'idea', title: '星瑾破译旧账本最后三页暗码，锁定父母失踪前的真实坐标', quote: '三组经纬恰好围出旧宅地下密室', causes: ['b7_1'], effects: ['b12_1'], fsLinks: [{ fsId: 'fs6', role: 'payoff' }] },
+
+    // Ch 12 (Idea)
+    { id: 'b12_1', ch: 12, pov: 'xia', status: 'idea', title: '兄妹与彗联手潜入档案库，补全残破小瓶药剂并唤醒信标', quote: '微光稳住，像一条穿过十年的细线', causes: ['b9_2', 'b11_1', 'b11_2'], effects: ['b13_1'], fsLinks: [{ fsId: 'fs9', role: 'payoff' }] },
+
+    // Ch 13 (Idea)
+    { id: 'b13_1', ch: 13, pov: 'xia', status: 'idea', title: '钟楼十二响重启结界，委员会卸磨杀驴旧案向全城公开', quote: '每一声钟鸣都在替六年前那场灾难作证', causes: ['b10_1', 'b12_1'], effects: ['b14_1'], fsLinks: [{ fsId: 'fs5', role: 'payoff' }] },
+
+    // Ch 14 (Idea)
+    { id: 'b14_1', ch: 14, pov: 'other', status: 'idea', title: '信标收到父母跨界回讯，下一卷风暴埋下第一声回响', quote: '“别来找我们，先守好彼此。”', causes: ['b13_1'], effects: [], fsLinks: [] },
+    { id: 'b14_2', ch: 14, pov: 'jin', status: 'idea', title: '清晨厨房烟火初起，星瑾头一回亲手煎了两枚荷包蛋推给哥哥', quote: '“今天尝尝看，不许剩。”', causes: ['b1_1', 'b13_1'], effects: [], fsLinks: [{ fsId: 'fs1', role: 'payoff' }] },
+  ];
+
+  let unplacedBeats = [
+    { id: 'u1', ch: null, pov: 'xia', status: 'idea', title: '适度示弱：故意把晚饭煮糊一次，试探星瑾会不会搭手', quote: '源自彗的第三条建议', causes: [], effects: [], fsLinks: [] },
+    { id: 'u2', ch: null, pov: 'hui', status: 'idea', title: '彗补发一条忠告：“给面子，但别一味惯着妹妹”', quote: '顺手顺走桌上最后一块草莓蛋糕', causes: [], effects: [], fsLinks: [] },
+    { id: 'u3', ch: null, pov: 'jin', status: 'idea', title: '星瑾整理搬家旧箱，追问当年寄往刻薄亲戚家的回信去向', quote: '信封角落压着委员会的邮戳', causes: [], effects: [], fsLinks: [{ fsId: 'fs6', role: 'echo' }] },
+    { id: 'u4', ch: null, pov: 'other', status: 'idea', title: '魔法精灵在阳台察觉父母气息未绝，欲言又止', quote: '“那个味道，六年前散开过一次。”', causes: [], effects: [], fsLinks: [{ fsId: 'fs9', role: 'echo' }] },
+  ];
+
+  let foreshadows = [
+    { id: 'fs1', name: '星瑾不吃煎蛋',         kind: '铺垫回收', importance: 'minor', status: 'active',  refGap: 3, answer: '童年阴影与和解象征', item: '早餐盘',   related: '星瑾 / 星瑕' },
+    { id: 'fs2', name: '那张卡',               kind: '铺垫回收', importance: 'main',  status: 'active',  refGap: 2, answer: '用钱补偿行不通',     item: '银行卡',   related: '星瑕 / 星瑾' },
+    { id: 'fs3', name: '彗的五条建议',         kind: '铺垫回收', importance: 'side',  status: 'active',  refGap: 2, answer: '第二条反成导火索',   item: '便笺',     related: '彗 / 星瑕' },
+    { id: 'fs4', name: '彗做的魔偶',           kind: '铺垫回收', importance: 'main',  status: 'active',  refGap: 3, answer: '软禁处留着的是魔偶', item: '备用魔偶', related: '彗 / 星瑾' },
+    { id: 'fs5', name: '钟楼停摆与结界',       kind: '悬念',     importance: 'main',  status: 'active',  refGap: 3, answer: '旧灾难时间锚点',     item: '老城钟楼', related: '星瑕 / 旧部下' },
+    { id: 'fs6', name: '旧账本里的汇款签字',   kind: '悬念',     importance: 'main',  status: 'active',  refGap: 2, answer: '父母没有死（双王）', item: '旧账本',   related: '父母 / 星瑾' },
+    { id: 'fs9', name: '残破小瓶的微光',       kind: '铺垫回收', importance: 'side',  status: 'active',  refGap: 3, answer: '父母留下的单向信标', item: '残破小瓶', related: '彗 / 父母' },
+    { id: 'fs7', name: '淡金色的长发',         kind: '悬念',     importance: 'side',  status: 'active',  refGap: 2, answer: '认知滤镜残留特征',   item: '帽子',     related: '星瑕 / 星瑾' },
+    { id: 'fs8', name: '被划掉的第五条',       kind: '铺垫回收', importance: 'minor', status: 'dropped', refGap: 3, answer: '已放弃支线',         item: '无',       related: '星瑕' },
+  ];
+
+  /* ========================================================================
+   * Scroll Synchronization (1:1 Co-Axial X Lock + Y Lock for Pinned Left Columns)
+   * ======================================================================== */
+  const scrollHeaderX = document.getElementById('scrollHeaderX');
+  const scrollUpper = document.getElementById('scrollUpper');
+  const scrollLower = document.getElementById('scrollLower');
+  const upperLeft = document.getElementById('upperLeft');
+  const lowerLeft = document.getElementById('lowerLeft');
+
+  let syncingX = false;
+  function syncX(src) {
+    if (syncingX) return;
+    syncingX = true;
+    const x = src.scrollLeft;
+    if (src !== scrollHeaderX) scrollHeaderX.scrollLeft = x;
+    if (src !== scrollUpper) scrollUpper.scrollLeft = x;
+    if (src !== scrollLower) scrollLower.scrollLeft = x;
+    syncingX = false;
+  }
+  scrollHeaderX.addEventListener('scroll', () => syncX(scrollHeaderX), { passive: true });
+  scrollUpper.addEventListener('scroll', () => {
+    syncX(scrollUpper);
+    if (state.viewMode === 'matrix') upperLeft.scrollTop = scrollUpper.scrollTop;
+  }, { passive: true });
+  scrollLower.addEventListener('scroll', () => {
+    syncX(scrollLower);
+    lowerLeft.scrollTop = scrollLower.scrollTop;
+  }, { passive: true });
+  lowerLeft.addEventListener('scroll', () => {
+    scrollLower.scrollTop = lowerLeft.scrollTop;
+  }, { passive: true });
+  upperLeft.addEventListener('scroll', () => {
+    if (state.viewMode === 'matrix') scrollUpper.scrollTop = upperLeft.scrollTop;
+  }, { passive: true });
+
+  /* ========================================================================
+   * Geometry & Deterministic Analysis
+   * ======================================================================== */
+  function getVisibleChapters() {
+    if (state.volumeFilter === 'all') return CHAPTERS;
+    return CHAPTERS.filter(c => c.vol === state.volumeFilter);
+  }
+
+  function getColMetrics() {
+    const style = getComputedStyle(document.documentElement);
+    const colW = parseFloat(style.getPropertyValue('--ch-col-w')) || 196;
+    const gap = parseFloat(style.getPropertyValue('--ch-gap')) || 8;
+    return { colW, gap, padX: 10 };
+  }
+
+  function chapterCenterX(index, metrics) {
+    return metrics.padX + index * (metrics.colW + metrics.gap) + metrics.colW / 2;
+  }
+
+  function computeFsNodes(fs) {
+    const nodes = [];
+    for (const b of beats) {
+      if (!b.fsLinks) continue;
+      for (const l of b.fsLinks) {
+        if (l.fsId === fs.id) {
+          const isPlanned = b.ch > state.currentChapter;
+          nodes.push({
+            ch: b.ch,
+            role: l.role,
+            beatId: b.id,
+            beatTitle: b.title,
+            quote: b.quote,
+            planned: isPlanned,
+          });
+        }
+      }
+    }
+    nodes.sort((a, b) => a.ch - b.ch);
+    return nodes;
+  }
+
+  function computeFsStatus(fs, nodes) {
+    if (fs.status === 'dropped') {
+      return { kind: 'dropped', warn: false, label: `${fs.kind} · 已放弃`, resolved: false };
+    }
+    const writtenNodes = nodes.filter(n => !n.planned);
+    const payoffWritten = writtenNodes.find(n => n.role === 'payoff');
+    if (payoffWritten) {
+      return { kind: 'done', warn: false, label: `${fs.kind} · 第 ${payoffWritten.ch} 章已收`, resolved: true };
+    }
+    if (writtenNodes.length === 0) {
+      const firstPlan = nodes[0];
+      return {
+        kind: 'planned',
+        warn: false,
+        label: firstPlan ? `${fs.kind} · 打算第 ${firstPlan.ch} 章埋下` : `${fs.kind} · 未排章`,
+        resolved: false,
+      };
+    }
+    const lastWrittenCh = writtenNodes[writtenNodes.length - 1].ch;
+    const gap = state.currentChapter - lastWrittenCh;
+    const warn = gap >= fs.refGap;
+    if (warn) {
+      return { kind: 'warn', warn: true, label: `${fs.kind} · 已隔 ${gap} 章未提`, resolved: false, lastWrittenCh };
+    }
+    return { kind: 'active', warn: false, label: `${fs.kind} · 上次提到 第 ${lastWrittenCh} 章`, resolved: false, lastWrittenCh };
+  }
+
+  function getHighlightContext() {
+    const activeBeatIds = new Set();
+    const activeFsIds = new Set();
+    const activeChIds = new Set();
+
+    if (state.selectedBeatId) {
+      const b = beats.find(x => x.id === state.selectedBeatId);
+      if (b) {
+        activeBeatIds.add(b.id);
+        activeChIds.add(b.ch);
+        (b.fsLinks || []).forEach(l => activeFsIds.add(l.fsId));
+        if (activeFsIds.size > 0) {
+          beats.forEach(ob => {
+            if ((ob.fsLinks || []).some(l => activeFsIds.has(l.fsId))) {
+              activeBeatIds.add(ob.id);
+            }
+          });
+        }
+      }
+    } else if (state.selectedFsId) {
+      activeFsIds.add(state.selectedFsId);
+      beats.forEach(b => {
+        if ((b.fsLinks || []).some(l => l.fsId === state.selectedFsId)) {
+          activeBeatIds.add(b.id);
+          activeChIds.add(b.ch);
+        }
+      });
+    }
+
+    const hasFocus = activeBeatIds.size > 0 || activeFsIds.size > 0;
+    return { activeBeatIds, activeFsIds, activeChIds, hasFocus };
+  }
+
+  function matchesSearch(text) {
+    const q = state.searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (text || '').toLowerCase().includes(q);
+  }
+
+  /* ========================================================================
+   * Rendering
+   * ======================================================================== */
+  function renderAll() {
+    const visChapters = getVisibleChapters();
+    const metrics = getColMetrics();
+    const hl = getHighlightContext();
+
+    renderTopAxis(visChapters, metrics, hl);
+    renderRhythmStrip(visChapters, metrics, hl);
+    renderUpperStage(visChapters, hl);
+    renderLowerStage(visChapters, metrics, hl);
+    renderCausalDock();
+    renderPool();
+    renderCausalPeek();
+    if (state.drawerOpen) renderDrawer();
+
+    const warnCount = foreshadows.filter(fs => computeFsStatus(fs, computeFsNodes(fs)).warn).length;
+    document.getElementById('warnCountBadge').textContent = String(warnCount);
+    document.getElementById('poolCountBadge').textContent = String(unplacedBeats.length);
+    document.getElementById('poolInnerCount').textContent = String(unplacedBeats.length);
+    document.getElementById('currentChSummary').textContent = `当前写作：第 ${state.currentChapter} 章`;
+
+    const totalWords = visChapters.reduce((sum, c) => sum + c.words, 0);
+    document.getElementById('totalWordSum').textContent = `${totalWords.toLocaleString('en-US')} 字`;
+
+    document.getElementById('btnClearLink').style.display = hl.hasFocus ? 'inline-flex' : 'none';
+  }
+
+  function renderTopAxis(visChapters, metrics, hl) {
+    const volTracks = document.getElementById('volTracks');
+    const volHtml = [];
+    VOLUMES.forEach(v => {
+      const chs = visChapters.filter(c => c.vol === v.id);
+      if (chs.length === 0) return;
+      const width = chs.length * metrics.colW + (chs.length - 1) * metrics.gap;
+      volHtml.push(`<div class="vol-group-span" style="width:${width}px" data-vol-jump="${v.id}">
+        <span class="vol-group-label"><span>${v.title}</span><span class="tabular" style="opacity:.7">(${chs[0].id}–${chs[chs.length - 1].id})</span></span>
+      </div>`);
+    });
+    volTracks.innerHTML = volHtml.join('');
+
+    const chTracks = document.getElementById('chHeaderTracks');
+    chTracks.innerHTML = visChapters.map(c => {
+      const isCur = c.id === state.currentChapter;
+      const isHl = hl.activeChIds.has(c.id);
+      const statusCls = isCur ? 'ch-status-writing'
+        : c.id < state.currentChapter ? 'ch-status-written'
+        : c.status === 'outline' ? 'ch-status-outline' : 'ch-status-idea';
+      const wordLabel = c.id <= state.currentChapter
+        ? `${c.words.toLocaleString('en-US')} 字`
+        : `约 ${(c.words / 1000).toFixed(1)}k`;
+      return `<div class="ch-head-cell ${isCur ? 'is-current' : ''} ${isHl && !isCur ? 'is-highlighted-col' : ''}" data-ch-head="${c.id}">
+        <div class="ch-head-top">
+          <div class="ch-num-group">
+            <span class="ch-status-dot ${statusCls}"></span>
+            <span class="ch-num-tag">第 ${c.id} 章</span>
+          </div>
+          <div class="ch-head-actions">
+            <span class="ch-words">${wordLabel}</span>
+            <button class="ch-open-btn" type="button" data-open-writing="${c.id}" title="在写作景打开第 ${c.id} 章">写作</button>
+          </div>
+        </div>
+        <div class="ch-title" title="第 ${c.id} 章 ${c.title}">${c.title}</div>
+      </div>`;
+    }).join('');
+  }
+
+  function renderRhythmStrip(visChapters, metrics, hl) {
+    document.getElementById('rhythmStrip').classList.toggle('is-collapsed', !state.showRhythm);
+    document.getElementById('rhythmGutterBox').classList.toggle('is-collapsed', !state.showRhythm);
+
+    const host = document.getElementById('rhythmSvgHost');
+    const totalW = metrics.padX * 2 + visChapters.length * metrics.colW + Math.max(0, visChapters.length - 1) * metrics.gap;
+    const h = 60;
+    const baseLineY = 52;
+    const maxWords = Math.max(...CHAPTERS.map(c => c.words), 5000);
+
+    const points = visChapters.map((c, idx) => {
+      const chBeats = beats.filter(b => b.ch === c.id);
+      const fsTouch = chBeats.reduce((acc, b) => acc + (b.fsLinks ? b.fsLinks.length : 0), 0);
+      const density = chBeats.length * 1.0 + fsTouch * 0.85;
+      return {
+        ch: c.id,
+        x: chapterCenterX(idx, metrics),
+        words: c.words,
+        written: c.id <= state.currentChapter,
+        beatCount: chBeats.length,
+        fsTouch,
+        density,
+      };
+    });
+
+    const maxDensity = Math.max(...points.map(p => p.density), 6);
+    const coords = points.map(p => ({
+      ...p,
+      y: Math.max(10, baseLineY - 8 - (p.density / maxDensity) * 34),
+    }));
+
+    let pathD = '';
+    if (coords.length > 0) {
+      pathD = `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`;
+      for (let i = 0; i < coords.length - 1; i++) {
+        const p0 = coords[i];
+        const p1 = coords[i + 1];
+        const mx = (p0.x + p1.x) / 2;
+        pathD += ` C ${mx.toFixed(1)} ${p0.y.toFixed(1)}, ${mx.toFixed(1)} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+      }
+    }
+
+    // Bottom-anchored editorial word-count histogram bars (clean & unmistakable!)
+    const barsSvg = coords.map(p => {
+      const bw = 18;
+      const bh = Math.max(8, (p.words / maxWords) * 32);
+      const bx = p.x - bw / 2;
+      const by = baseLineY - bh;
+      const isCur = p.ch === state.currentChapter;
+      const fill = p.written
+        ? (isCur ? 'var(--status-danger-soft)' : 'var(--accent-soft-hover)')
+        : 'transparent';
+      const stroke = isCur ? 'var(--status-danger)' : 'var(--accent-border)';
+      const dash = p.written ? '' : 'stroke-dasharray="3 2"';
+      return `<g>
+        <path d="M ${bx.toFixed(1)} ${baseLineY} L ${bx.toFixed(1)} ${(by + 3).toFixed(1)} Q ${bx.toFixed(1)} ${by.toFixed(1)} ${(bx + 3).toFixed(1)} ${by.toFixed(1)} L ${(bx + bw - 3).toFixed(1)} ${by.toFixed(1)} Q ${(bx + bw).toFixed(1)} ${by.toFixed(1)} ${(bx + bw).toFixed(1)} ${(by + 3).toFixed(1)} L ${(bx + bw).toFixed(1)} ${baseLineY} Z"
+          fill="${fill}" stroke="${stroke}" stroke-width="1" ${dash}>
+          <title>第 ${p.ch} 章：${p.words.toLocaleString()} 字 · ${p.beatCount} 拍 · ${p.fsTouch} 处伏笔节点</title>
+        </path>
+        <text x="${(p.x + 14).toFixed(1)}" y="${(baseLineY - 2).toFixed(1)}" font-size="10" fill="var(--text-faint)" style="font-variant-numeric:tabular-nums">${p.beatCount}拍</text>
+      </g>`;
+    }).join('');
+
+    const dotsSvg = coords.map(p => {
+      const isCur = p.ch === state.currentChapter;
+      const isHl = hl.activeChIds.has(p.ch);
+      const r = isHl || isCur ? 4 : 2.8;
+      const fill = isCur ? 'var(--status-danger)' : 'var(--accent)';
+      return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r}" fill="${fill}" stroke="var(--bg-sidebar)" stroke-width="1.5">
+        <title>第 ${p.ch} 章结构密度：${p.beatCount} 拍 / ${p.fsTouch} 处伏笔节点</title>
+      </circle>`;
+    }).join('');
+
+    host.innerHTML = `<svg width="${totalW}" height="${h}" viewBox="0 0 ${totalW} ${h}" style="display:block">
+      <line x1="${metrics.padX}" y1="${baseLineY}" x2="${totalW - metrics.padX}" y2="${baseLineY}" stroke="var(--grid-line-strong)" stroke-width="1" />
+      ${barsSvg}
+      <path d="${pathD}" fill="none" stroke="var(--accent)" stroke-width="1.75" stroke-linecap="round" opacity="0.86"/>
+      ${dotsSvg}
+    </svg>`;
+  }
+
+  function renderBeatCardHtml(b, hl) {
+    const pov = POV_META[b.pov] || POV_META.other;
+    const isSel = state.selectedBeatId === b.id;
+    const isLinked = !isSel && hl.activeBeatIds.has(b.id);
+    const isSearchHit = matchesSearch(b.title + ' ' + b.quote + ' ' + pov.name);
+    const isPovMatch = state.povFilter === 'all' || b.pov === state.povFilter;
+    const isDimmed = (hl.hasFocus && !hl.activeBeatIds.has(b.id)) || !isSearchHit || !isPovMatch;
+    const isPlanned = b.ch !== null && b.ch > state.currentChapter;
+
+    const statusText = b.ch === null ? '待排'
+      : b.ch < state.currentChapter ? '已写'
+      : b.ch === state.currentChapter ? '写作中'
+      : b.status === 'outline' ? '细纲' : '构想';
+
+    const fsTags = (b.fsLinks || []).map(l => {
+      const fs = foreshadows.find(f => f.id === l.fsId);
+      if (!fs) return '';
+      const roleName = l.role === 'plant' ? '埋' : l.role === 'echo' ? '呼' : '收';
+      return `<span class="beat-fs-tag role-${l.role}" title="${fs.name}（${roleName}）">${roleName} · ${fs.name}</span>`;
+    }).join('');
+
+    const forkTag = b.forkNote ? `<span class="beat-fs-tag role-fork">${b.forkNote}</span>` : '';
+
+    return `<article class="beat-card ${isSel ? 'is-selected' : ''} ${isLinked ? 'is-linked-highlight' : ''} ${isDimmed ? 'is-dimmed' : ''} ${isPlanned ? 'is-planned' : ''}"
+      draggable="true"
+      tabindex="0"
+      data-beat-id="${b.id}"
+      aria-label="第 ${b.ch ?? '未排'} 章，${pov.name}视角：${b.title}">
+      <div class="beat-meta">
+        <span class="beat-pov">
+          <span class="dot-indicator" style="background:${pov.color}"></span>
+          <span>${pov.name}</span>
+        </span>
+        <span class="beat-status-tag">${statusText}</span>
+      </div>
+      <div class="beat-title">${b.title}</div>
+      ${(fsTags || forkTag) ? `<div class="beat-links-row">${fsTags}${forkTag}</div>` : ''}
+    </article>`;
+  }
+
+  function renderUpperStage(visChapters, hl) {
+    if (state.viewMode === 'matrix') {
+      const povList = Object.values(POV_META);
+      upperLeft.innerHTML = povList.map(pov => {
+        const count = beats.filter(b => b.pov === pov.id && visChapters.some(c => c.id === b.ch)).length;
+        return `<div class="matrix-left-row">
+          <span class="dot-indicator" style="background:${pov.color};margin-top:5px"></span>
+          <div>
+            <div style="font-size:13px;font-weight:600;color:var(--text-main)">${pov.name}</div>
+            <div style="font-size:11px;color:var(--text-faint)" class="tabular">${count} 拍</div>
+          </div>
+        </div>`;
+      }).join('');
+
+      scrollUpper.innerHTML = povList.map(pov => {
+        const cells = visChapters.map(c => {
+          const cellBeats = beats.filter(b => b.ch === c.id && b.pov === pov.id);
+          return `<div class="matrix-cell" data-drop-ch="${c.id}" data-drop-pov="${pov.id}">
+            ${cellBeats.map(b => renderBeatCardHtml(b, hl)).join('')}
+          </div>`;
+        }).join('');
+        return `<div class="matrix-right-row">${cells}</div>`;
+      }).join('');
+      return;
+    }
+
+    // Standard Horizontal Chapter Columns View
+    const povCounts = { all: 0, xia: 0, jin: 0, hui: 0, other: 0 };
+    beats.forEach(b => {
+      if (visChapters.some(c => c.id === b.ch)) {
+        povCounts.all++;
+        povCounts[b.pov] = (povCounts[b.pov] || 0) + 1;
+      }
+    });
+
+    const povItemsHtml = [
+      { id: 'all', name: '全部视角', color: 'var(--text-muted)' },
+      ...Object.values(POV_META),
+    ].map(p => `<button class="pov-filter-item ${state.povFilter === p.id ? 'active' : ''}" type="button" data-pov-filter="${p.id}">
+      <span class="pov-filter-left">
+        <span class="dot-indicator" style="background:${p.color}"></span>
+        <span>${p.name}</span>
+      </span>
+      <span class="pov-count">${povCounts[p.id] || 0}</span>
+    </button>`).join('');
+
+    const writtenChs = visChapters.filter(c => c.id <= state.currentChapter).length;
+    const linkedBeats = beats.filter(b => visChapters.some(c => c.id === b.ch) && b.fsLinks && b.fsLinks.length > 0).length;
+
+    upperLeft.innerHTML = `<div class="upper-gutter-pad">
+      <div class="gutter-section-title">
+        <span>视角筛选</span>
+        <span class="tabular" style="font-weight:400">${povCounts.all} 拍</span>
+      </div>
+      <div class="pov-filter-list">${povItemsHtml}</div>
+      <div class="gutter-divider"></div>
+      <div class="gutter-stat-list">
+        <div class="gutter-stat-row"><span>已写 / 写作章</span><span class="gutter-stat-val">${writtenChs} / ${visChapters.length}</span></div>
+        <div class="gutter-stat-row"><span>挂伏笔节拍</span><span class="gutter-stat-val">${linkedBeats} 拍</span></div>
+      </div>
+    </div>`;
+
+    const colsHtml = visChapters.map(c => {
+      const chBeats = beats.filter(b => b.ch === c.id);
+      const isCur = c.id === state.currentChapter;
+      const isBeam = hl.activeChIds.has(c.id);
+      return `<div class="ch-column ${isCur ? 'is-current-col' : ''} ${isBeam ? 'is-beam-active' : ''}" data-drop-ch="${c.id}">
+        ${chBeats.map(b => renderBeatCardHtml(b, hl)).join('')}
+        <button class="ch-add-beat-btn" type="button" data-quick-add-beat="${c.id}">+ 第 ${c.id} 章加一拍</button>
+      </div>`;
+    }).join('');
+
+    scrollUpper.innerHTML = `<div class="beats-columns">${colsHtml}</div>`;
+  }
+
+  function renderLowerStage(visChapters, metrics, hl) {
+    const lowerBand = document.getElementById('lowerBand');
+    lowerBand.classList.toggle('is-collapsed', state.lowerCollapsed);
+    if (!state.lowerCollapsed) {
+      lowerBand.style.flexBasis = `${state.lowerHeight}px`;
+    }
+
+    const totalTrackW = metrics.padX * 2 + visChapters.length * metrics.colW + Math.max(0, visChapters.length - 1) * metrics.gap;
+    const chIndexMap = new Map(visChapters.map((c, idx) => [c.id, idx]));
+    const curChIdx = chIndexMap.get(state.currentChapter);
+    const curNeedleX = curChIdx !== undefined ? chapterCenterX(curChIdx, metrics) : null;
+
+    const visibleFs = foreshadows.filter(fs => {
+      const nodes = computeFsNodes(fs);
+      const st = computeFsStatus(fs, nodes);
+      if (state.warnOnly && !st.warn) return false;
+      if (!matchesSearch(fs.name + ' ' + fs.answer + ' ' + fs.related + ' ' + fs.item)) {
+        if (!nodes.some(n => matchesSearch(n.beatTitle))) return false;
+      }
+      return true;
+    });
+
+    document.getElementById('fsCountLabel').textContent = `跨章伏笔丝弦 · ${visibleFs.length} 条`;
+
+    // Left Pinned Foreshadow Labels
+    const leftLabelsHtml = visibleFs.map(fs => {
+      const allNodes = computeFsNodes(fs);
+      const st = computeFsStatus(fs, allNodes);
+      const isHl = hl.activeFsIds.has(fs.id);
+      const isDim = hl.hasFocus && !isHl;
+      const isDropped = fs.status === 'dropped';
+      const impColor = fs.importance === 'main' ? 'var(--accent)'
+        : fs.importance === 'side' ? 'var(--status-warning)' : 'var(--status-neutral)';
+      const subCls = st.warn ? 'fs-sub-warn' : st.resolved ? 'fs-sub-done' : '';
+
+      return `<div class="fs-label-item ${isHl ? 'is-highlighted' : ''} ${isDim ? 'is-dimmed' : ''} ${isDropped ? 'is-dropped' : ''}"
+        data-open-fs-drawer="${fs.id}" title="点击查看并编辑「${fs.name}」">
+        <div class="fs-label-top">
+          <span class="fs-name-wrap">
+            <span class="dot-indicator" style="background:${impColor}"></span>
+            <span class="fs-name">${fs.name}</span>
+          </span>
+          ${st.warn ? `<span class="dot-indicator" style="background:var(--status-warning)" title="久未提及提醒"></span>` : ''}
+        </div>
+        <div class="fs-sub ${subCls}">${st.label}</div>
+      </div>`;
+    }).join('');
+
+    lowerLeft.innerHTML = `<div class="fs-needle-left-head" title="点击右侧章号挪动朱砂当前章针">当前章针</div>${leftLabelsHtml}`;
+
+    // Right Synced Silk-String Tracks
+    const rulerCells = visChapters.map(c => {
+      const isCur = c.id === state.currentChapter;
+      return `<div class="fs-needle-cell" data-set-current-ch="${c.id}" title="点击将朱砂当前章针移至第 ${c.id} 章">
+        ${isCur ? `<span class="vermilion-pill">第 ${c.id} 章</span>` : `<span>${c.id}</span>`}
+      </div>`;
+    }).join('');
+
+    const gridCols = visChapters.map(c => {
+      const isCur = c.id === state.currentChapter;
+      const isBeam = hl.activeChIds.has(c.id);
+      return `<div class="fs-grid-col ${isCur ? 'is-current-col' : ''} ${isBeam ? 'is-beam-active' : ''}"></div>`;
+    }).join('');
+
+    const trackRowsHtml = visibleFs.map(fs => {
+      const allNodes = computeFsNodes(fs);
+      const st = computeFsStatus(fs, allNodes);
+      const visNodes = allNodes.filter(n => chIndexMap.has(n.ch));
+      const isHl = hl.activeFsIds.has(fs.id);
+      const isDim = hl.hasFocus && !isHl;
+      const isDropped = fs.status === 'dropped';
+
+      const cy = 22;
+      const svgParts = [];
+
+      if (visNodes.length > 0) {
+        const pts = visNodes.map(n => ({ ...n, x: chapterCenterX(chIndexMap.get(n.ch), metrics) }));
+
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i];
+          const b = pts[i + 1];
+          const isFutureSeg = b.planned;
+          const isResolvedSeg = b.role === 'payoff' && !b.planned;
+          const stroke = isDropped ? 'var(--status-neutral)'
+            : isResolvedSeg ? 'var(--status-success)'
+            : st.warn ? 'var(--status-warning)'
+            : 'var(--accent)';
+          const dash = (isFutureSeg || st.warn) ? 'stroke-dasharray="4 3.5"' : '';
+          const sw = isHl ? 2.4 : 1.75;
+          svgParts.push(`<line x1="${a.x.toFixed(1)}" y1="${cy}" x2="${b.x.toFixed(1)}" y2="${cy}" stroke="${stroke}" stroke-width="${sw}" ${dash} opacity="${isDropped ? 0.5 : 0.88}" />`);
+        }
+
+        const writtenPts = pts.filter(p => !p.planned);
+        if (!st.resolved && !isDropped && writtenPts.length > 0 && curNeedleX !== null) {
+          const lastW = writtenPts[writtenPts.length - 1];
+          const hasNext = pts.some(p => p.x > lastW.x);
+          if (!hasNext && curNeedleX > lastW.x) {
+            const stroke = st.warn ? 'var(--status-warning)' : 'var(--accent)';
+            svgParts.push(`<line x1="${lastW.x.toFixed(1)}" y1="${cy}" x2="${curNeedleX.toFixed(1)}" y2="${cy}" stroke="${stroke}" stroke-width="${isHl ? 2.2 : 1.6}" stroke-dasharray="4 3.5" opacity="0.82" />`);
+          }
+        }
+
+        pts.forEach(p => {
+          const isActiveNode = state.selectedBeatId === p.beatId;
+          let nodeGraphic = '';
+          if (isDropped) {
+            nodeGraphic = `<circle cx="${p.x.toFixed(1)}" cy="${cy}" r="5.5" fill="var(--status-neutral)" />`;
+          } else if (p.planned) {
+            const cStroke = p.role === 'payoff' ? 'var(--status-success)' : 'var(--accent)';
+            nodeGraphic = `<circle cx="${p.x.toFixed(1)}" cy="${cy}" r="5.5" fill="var(--bg-panel)" stroke="${cStroke}" stroke-width="2" stroke-dasharray="3 2" />`;
+          } else if (p.role === 'payoff') {
+            nodeGraphic = `<circle cx="${p.x.toFixed(1)}" cy="${cy}" r="6.5" fill="var(--status-success)" />
+              <path d="M ${(p.x - 2.6).toFixed(1)} ${cy} L ${(p.x - 0.6).toFixed(1)} ${cy + 2.2} L ${(p.x + 3.0).toFixed(1)} ${cy - 2.2}" fill="none" stroke="#fffdf7" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />`;
+          } else if (p.role === 'echo') {
+            nodeGraphic = `<circle cx="${p.x.toFixed(1)}" cy="${cy}" r="5.5" fill="var(--bg-panel)" stroke="var(--accent)" stroke-width="2" />`;
+          } else {
+            nodeGraphic = `<circle cx="${p.x.toFixed(1)}" cy="${cy}" r="5.5" fill="var(--accent)" />`;
+          }
+
+          const halo = isActiveNode
+            ? `<circle cx="${p.x.toFixed(1)}" cy="${cy}" r="10.5" fill="var(--accent-soft-hover)" stroke="var(--accent)" stroke-width="1.2" />`
+            : '';
+
+          const roleWord = p.role === 'plant' ? '埋下' : p.role === 'echo' ? '呼应' : '回收';
+          svgParts.push(`<g class="fs-node-hit" data-fs-node-fs="${fs.id}" data-fs-node-beat="${p.beatId}">
+            ${halo}
+            ${nodeGraphic}
+            <text x="${p.x.toFixed(1)}" y="${cy + 18}" text-anchor="middle" font-size="10.5" fill="var(--text-faint)" style="font-variant-numeric:tabular-nums">${p.ch}</text>
+            <title>第 ${p.ch} 章 · ${roleWord}：${p.beatTitle}</title>
+          </g>`);
+        });
+      }
+
+      return `<div class="fs-track-row ${isHl ? 'is-highlighted' : ''} ${isDim ? 'is-dimmed' : ''}" data-fs-row="${fs.id}">
+        <svg width="${totalTrackW}" height="52" viewBox="0 0 ${totalTrackW} 52" style="display:block">
+          ${svgParts.join('')}
+        </svg>
+      </div>`;
+    }).join('');
+
+    scrollLower.innerHTML = `<div class="fs-right-canvas">
+      <div class="fs-needle-ruler">${rulerCells}</div>
+      <div class="fs-grid-overlay">${gridCols}</div>
+      ${trackRowsHtml}
+    </div>`;
+  }
+
+  function renderCausalDock() {
+    const dock = document.getElementById('causalDock');
+    const b = beats.find(x => x.id === state.selectedBeatId);
+
+    if (!b) {
+      dock.innerHTML = `<div class="dock-left">
+        <span class="dock-label">同轴联动</span>
+        <span style="color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">点任一节拍高亮关联伏笔丝弦与上下游因果，拖卡片跨章同步移轴</span>
+      </div>
+      <div class="dock-right">
+        ${state.statusNote ? `<span class="dock-status-msg dock-hide-mobile">${state.statusNote}</span>` : ''}
+        ${state.undoStack.length > 0 ? `<button class="ctrl-btn" style="height:26px" type="button" id="btnUndoMove">撤销调序</button>` : ''}
+      </div>`;
+      return;
+    }
+
+    const causeBtns = (b.causes || []).slice(0, 1).map(cid => {
+      const cb = beats.find(x => x.id === cid);
+      return cb ? `<button class="dock-chip-btn dock-hide-mobile" type="button" data-jump-beat="${cb.id}">第 ${cb.ch} 章 · ${cb.title}</button>` : '';
+    }).join('');
+
+    const effectBtns = (b.effects || []).slice(0, 1).map(eid => {
+      const eb = beats.find(x => x.id === eid);
+      return eb ? `<button class="dock-chip-btn dock-hide-mobile" type="button" data-jump-beat="${eb.id}">第 ${eb.ch} 章 · ${eb.title}</button>` : '';
+    }).join('');
+
+    const fsLinksHtml = (b.fsLinks || []).map(l => {
+      const fs = foreshadows.find(f => f.id === l.fsId);
+      return fs ? `<button class="dock-chip-btn" type="button" data-open-fs-drawer="${fs.id}">伏笔 · ${fs.name}</button>` : '';
+    }).join('');
+
+    dock.innerHTML = `<div class="dock-left">
+      <span class="dock-label">第 ${b.ch} 章选中拍</span>
+      ${causeBtns ? `<span class="dock-meta-kw dock-hide-mobile">前因</span>${causeBtns}` : ''}
+      ${effectBtns ? `<span class="dock-meta-kw dock-hide-mobile">后果</span>${effectBtns}` : ''}
+      ${fsLinksHtml ? `<span class="dock-meta-kw">关联</span>${fsLinksHtml}` : ''}
+    </div>
+    <div class="dock-right">
+      ${state.statusNote ? `<span class="dock-status-msg dock-hide-mobile">${state.statusNote}</span>` : ''}
+      ${state.undoStack.length > 0 ? `<button class="ctrl-btn" style="height:26px" type="button" id="btnUndoMove">撤销调序</button>` : ''}
+      <button class="ctrl-btn" style="height:26px" type="button" data-open-writing="${b.ch}">在写作景打开</button>
+    </div>`;
+  }
+
+  function renderPool() {
+    document.getElementById('poolIsland').classList.toggle('is-collapsed', !state.poolOpen);
+    document.getElementById('btnTogglePool').classList.toggle('is-on', state.poolOpen);
+    const body = document.getElementById('poolBody');
+    if (unplacedBeats.length === 0) {
+      body.innerHTML = `<div class="pool-hint">全部构想已排入章节。</div>`;
+      return;
+    }
+    const hl = { activeBeatIds: new Set(), activeFsIds: new Set(), hasFocus: false };
+    body.innerHTML = `<div class="pool-hint">拖入任意章节列，关联伏笔会同步落轴</div>` +
+      unplacedBeats.map(u => renderBeatCardHtml(u, hl)).join('');
+  }
+
+  function renderCausalPeek() {
+    document.getElementById('causalPeekPanel').classList.toggle('is-open', state.peekOpen);
+    document.getElementById('btnCausalPeek').classList.toggle('is-on', state.peekOpen);
+    if (!state.peekOpen) return;
+
+    const focus = beats.find(x => x.id === state.selectedBeatId) || beats[7];
+    const causes = (focus.causes || []).map(id => beats.find(x => x.id === id)).filter(Boolean);
+    const effects = (focus.effects || []).map(id => beats.find(x => x.id === id)).filter(Boolean);
+
+    const nodeBlock = (item, tag, isFocus) => `<div class="peek-node ${isFocus ? 'is-focus' : ''}" data-jump-beat="${item.id}">
+      <div style="font-size:11px;color:var(--text-muted);margin-bottom:2px" class="tabular">${tag} · 第 ${item.ch} 章 · ${(POV_META[item.pov] || POV_META.other).name}</div>
+      <div style="font-weight:500;color:var(--text-main)">${item.title}</div>
+    </div>`;
+
+    const parts = [];
+    if (causes.length) {
+      parts.push(causes.map(c => nodeBlock(c, '前因', false)).join(''));
+      parts.push(`<div class="peek-arrow">↓ 导致</div>`);
+    }
+    parts.push(nodeBlock(focus, '当前拍', true));
+    if (effects.length) {
+      parts.push(`<div class="peek-arrow">↓ 引发</div>`);
+      parts.push(effects.map(e => nodeBlock(e, '后果', false)).join(''));
+    }
+    document.getElementById('causalPeekChain').innerHTML = parts.join('');
+  }
+
+  function renderDrawer() {
+    const drawer = document.getElementById('studyDrawer');
+    const backdrop = document.getElementById('drawerBackdrop');
+    drawer.classList.toggle('is-open', state.drawerOpen);
+    backdrop.classList.toggle('is-open', state.drawerOpen);
+    if (!state.drawerOpen || !state.selectedFsId) return;
+
+    const fs = foreshadows.find(f => f.id === state.selectedFsId);
+    if (!fs) return;
+    const nodes = computeFsNodes(fs);
+    const st = computeFsStatus(fs, nodes);
+    const impText = fs.importance === 'main' ? '主线' : fs.importance === 'side' ? '支线' : '次要';
+
+    let bodyHtml = '';
+    if (state.drawerTab === 'props') {
+      bodyHtml = `
+        <div class="field-group">
+          <label class="field-label" for="fsInputName">伏笔名称</label>
+          <input class="field-input" id="fsInputName" type="text" value="${fs.name}" />
+        </div>
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="field-label" for="fsSelectKind">种类</label>
+            <div class="ctrl-select-wrap" style="width:100%">
+              <select class="field-select" id="fsSelectKind">
+                <option value="铺垫回收" ${fs.kind === '铺垫回收' ? 'selected' : ''}>铺垫回收</option>
+                <option value="悬念" ${fs.kind === '悬念' ? 'selected' : ''}>悬念</option>
+              </select>
+              <svg class="ctrl-select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+          </div>
+          <div class="field-group">
+            <span class="field-label">重要程度</span>
+            <div class="ctrl-seg" style="height:34px;padding:3px;border-radius:var(--radius-control)">
+              <button class="ctrl-seg-btn ${fs.importance === 'main' ? 'active' : ''}" style="flex:1;height:28px" type="button" data-set-imp="main">主线</button>
+              <button class="ctrl-seg-btn ${fs.importance === 'side' ? 'active' : ''}" style="flex:1;height:28px" type="button" data-set-imp="side">支线</button>
+              <button class="ctrl-seg-btn ${fs.importance === 'minor' ? 'active' : ''}" style="flex:1;height:28px" type="button" data-set-imp="minor">次要</button>
+            </div>
+          </div>
+        </div>
+        <div class="field-row-2">
+          <div class="field-group">
+            <span class="field-label">追踪状态</span>
+            <div class="radio-row" role="radiogroup" aria-label="追踪状态">
+              <button type="button" class="nb-radio-label ${fs.status === 'active' ? 'checked' : ''}" data-set-status="active">
+                <span class="nb-radio-circle"><span class="nb-radio-dot"></span></span>
+                <span>追踪中</span>
+              </button>
+              <button type="button" class="nb-radio-label ${fs.status === 'dropped' ? 'checked' : ''}" data-set-status="dropped">
+                <span class="nb-radio-circle"><span class="nb-radio-dot"></span></span>
+                <span>已放弃</span>
+              </button>
+            </div>
+          </div>
+          <div class="field-group">
+            <span class="field-label">参考间隔（章提醒）</span>
+            <div class="num-stepper">
+              <button class="num-step-btn" type="button" data-step-gap="-1" aria-label="减少提醒间隔">−</button>
+              <span class="num-step-val">${fs.refGap}</span>
+              <button class="num-step-btn" type="button" data-step-gap="1" aria-label="增加提醒间隔">+</button>
+            </div>
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label" for="fsInputAnswer">对应答案 / 知识点</label>
+          <input class="field-input" id="fsInputAnswer" type="text" value="${fs.answer}" />
+        </div>
+        <div class="field-row-2">
+          <div class="field-group">
+            <label class="field-label" for="fsInputItem">敏感物件</label>
+            <input class="field-input" id="fsInputItem" type="text" value="${fs.item}" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="fsInputRelated">关联人物</label>
+            <input class="field-input" id="fsInputRelated" type="text" value="${fs.related}" />
+          </div>
+        </div>
+      `;
+    } else {
+      const nodeItems = nodes.length === 0
+        ? `<div style="font-size:13px;color:var(--text-faint);padding:12px 0">尚未挂到任何章节节拍。</div>`
+        : nodes.map(n => {
+            const roleWord = n.role === 'plant' ? '埋下' : n.role === 'echo' ? '呼应' : '回收';
+            const roleColor = n.role === 'payoff' ? 'var(--status-success)' : n.role === 'echo' ? 'var(--status-warning)' : 'var(--accent)';
+            return `<div class="node-timeline-item" data-jump-beat="${n.beatId}">
+              <div class="node-ch-badge">第 ${n.ch} 章</div>
+              <div class="node-info">
+                <div class="node-role-line" style="color:${roleColor}">${roleWord}${n.planned ? '（计划）' : ''}</div>
+                <div class="node-beat-text">${n.beatTitle}</div>
+                ${n.quote ? `<div class="node-quote">“${n.quote.replace(/^[“"]|[”"]$/g, '')}”</div>` : ''}
+              </div>
+            </div>`;
+          }).join('');
+      bodyHtml = `<div class="node-timeline-list">${nodeItems}</div>`;
+    }
+
+    drawer.innerHTML = `
+      <div class="drawer-head">
+        <div>
+          <div class="drawer-title">${fs.name}</div>
+          <div class="drawer-subtitle">${impText} · ${st.label}</div>
+        </div>
+        <button class="drawer-close" type="button" id="btnCloseDrawer" aria-label="关闭批注抽屉">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="drawer-tabs">
+        <div class="drawer-tabs-seg" role="tablist">
+          <button class="drawer-tab-btn ${state.drawerTab === 'props' ? 'active' : ''}" type="button" role="tab" data-drawer-tab="props">伏笔属性</button>
+          <button class="drawer-tab-btn ${state.drawerTab === 'nodes' ? 'active' : ''}" type="button" role="tab" data-drawer-tab="nodes">
+            <span>节点编排</span>
+            <span class="count-chip">${nodes.length}</span>
+          </button>
+        </div>
+      </div>
+      <div class="drawer-body">${bodyHtml}</div>
+      <div class="drawer-footer">
+        <button class="drawer-danger-btn" type="button" id="btnDeleteFs">删除伏笔</button>
+        <div class="drawer-actions">
+          <button class="btn-md btn-secondary" type="button" id="btnCancelDrawer">关闭</button>
+          <button class="btn-md btn-primary" type="button" id="btnSaveDrawer">保存修改</button>
+        </div>
+      </div>
+    `;
+  }
+
+  /* ========================================================================
+   * Actions & Drag-and-Drop
+   * ======================================================================== */
+  function jumpToBeat(beatId) {
+    const b = beats.find(x => x.id === beatId);
+    if (!b) return;
+    state.selectedBeatId = b.id;
+    state.selectedFsId = null;
+    if (state.volumeFilter !== 'all') {
+      const chObj = CHAPTERS.find(c => c.id === b.ch);
+      if (chObj && chObj.vol !== state.volumeFilter) {
+        state.volumeFilter = 'all';
+        document.getElementById('selectVolume').value = 'all';
+      }
+    }
+    renderAll();
+
+    const visChapters = getVisibleChapters();
+    const idx = visChapters.findIndex(c => c.id === b.ch);
+    if (idx >= 0) {
+      const metrics = getColMetrics();
+      const targetX = chapterCenterX(idx, metrics) - scrollUpper.clientWidth / 2;
+      scrollUpper.scrollTo({ left: Math.max(0, targetX), behavior: 'smooth' });
+    }
+  }
+
+  function moveBeatToChapter(beatId, targetCh, targetPov) {
+    const fromPoolIdx = unplacedBeats.findIndex(u => u.id === beatId);
+    if (fromPoolIdx >= 0) {
+      const [item] = unplacedBeats.splice(fromPoolIdx, 1);
+      state.undoStack.push({ type: 'fromPool', beat: { ...item } });
+      item.ch = targetCh;
+      if (targetPov) item.pov = targetPov;
+      item.status = targetCh <= state.currentChapter ? 'written' : 'outline';
+      beats.push(item);
+      state.selectedBeatId = item.id;
+      state.selectedFsId = null;
+      state.statusNote = `已将未讲拍排入第 ${targetCh} 章，伏笔轴已同步`;
+      renderAll();
+      return;
+    }
+
+    const b = beats.find(x => x.id === beatId);
+    if (!b) return;
+    if (b.ch === targetCh && (!targetPov || b.pov === targetPov)) return;
+
+    state.undoStack.push({ type: 'move', beatId: b.id, prevCh: b.ch, prevPov: b.pov });
+    const oldCh = b.ch;
+    b.ch = targetCh;
+    if (targetPov) b.pov = targetPov;
+    state.selectedBeatId = b.id;
+    state.selectedFsId = null;
+    const fsMsg = (b.fsLinks && b.fsLinks.length > 0) ? '，伏笔丝弦已同步随章移动' : '';
+    state.statusNote = `已从第 ${oldCh} 章挪至第 ${targetCh} 章${fsMsg}`;
+    renderAll();
+  }
+
+  function undoLastMove() {
+    const last = state.undoStack.pop();
+    if (!last) return;
+    if (last.type === 'fromPool') {
+      beats = beats.filter(b => b.id !== last.beat.id);
+      unplacedBeats.unshift(last.beat);
+      state.selectedBeatId = null;
+      state.statusNote = '已撤回排入未讲拍';
+    } else if (last.type === 'move') {
+      const b = beats.find(x => x.id === last.beatId);
+      if (b) { b.ch = last.prevCh; b.pov = last.prevPov; state.selectedBeatId = b.id; }
+      state.statusNote = '已撤销上次调序';
+    }
+    renderAll();
+  }
+
+  /* ========================================================================
+   * Event Wiring
+   * ======================================================================== */
+  document.getElementById('btnThemeToggle').addEventListener('click', () => {
+    state.appearance = state.appearance === 'light' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-nb-appearance', state.appearance);
+    document.getElementById('iconMoon').style.display = state.appearance === 'light' ? '' : 'none';
+    document.getElementById('iconSun').style.display = state.appearance === 'dark' ? '' : 'none';
+  });
+
+  document.querySelectorAll('[data-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.viewMode = btn.dataset.mode;
+      document.querySelectorAll('[data-mode]').forEach(b => {
+        const active = b.dataset.mode === state.viewMode;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', String(active));
+      });
+      renderAll();
+    });
+  });
+
+  document.getElementById('selectVolume').addEventListener('change', e => {
+    state.volumeFilter = e.target.value;
+    renderAll();
+    scrollUpper.scrollTo({ left: 0, behavior: 'smooth' });
+  });
+
+  document.getElementById('switchRhythm').addEventListener('click', function () {
+    state.showRhythm = !state.showRhythm;
+    this.setAttribute('aria-checked', String(state.showRhythm));
+    renderAll();
+  });
+
+  document.getElementById('btnWarnOnly').addEventListener('click', function () {
+    state.warnOnly = !state.warnOnly;
+    this.classList.toggle('is-warn-active', state.warnOnly);
+    renderAll();
+  });
+
+  document.getElementById('searchInput').addEventListener('input', e => {
+    state.searchQuery = e.target.value;
+    renderAll();
+  });
+
+  document.getElementById('btnNewForeshadow').addEventListener('click', () => {
+    const newId = 'fs_new_' + Date.now();
+    foreshadows.unshift({
+      id: newId,
+      name: '新伏笔：旧宅阁楼铜钥匙',
+      kind: '铺垫回收',
+      importance: 'side',
+      status: 'active',
+      refGap: 3,
+      answer: '待补充',
+      item: '铜钥匙',
+      related: '星瑕',
+    });
+    state.selectedFsId = newId;
+    state.selectedBeatId = null;
+    state.drawerOpen = true;
+    state.drawerTab = 'props';
+    state.statusNote = '已新建伏笔并打开属性抽屉';
+    renderAll();
+  });
+
+  document.getElementById('btnTogglePool').addEventListener('click', () => { state.poolOpen = !state.poolOpen; renderAll(); });
+  document.getElementById('btnClosePool').addEventListener('click', () => { state.poolOpen = false; renderAll(); });
+  document.getElementById('btnCausalPeek').addEventListener('click', () => { state.peekOpen = !state.peekOpen; renderCausalPeek(); });
+  document.getElementById('btnClosePeek').addEventListener('click', () => { state.peekOpen = false; renderCausalPeek(); });
+
+  document.getElementById('btnToggleLower').addEventListener('click', function () {
+    state.lowerCollapsed = !state.lowerCollapsed;
+    this.textContent = state.lowerCollapsed ? '展开伏笔轴' : '收起伏笔轴';
+    renderAll();
+  });
+  document.getElementById('btnClearLink').addEventListener('click', () => {
+    state.selectedBeatId = null;
+    state.selectedFsId = null;
+    renderAll();
+  });
+
+  // Resizable Horizontal Splitter
+  const splitter = document.getElementById('loomSplitter');
+  let resizing = false, startY = 0, startLowerH = 264;
+  splitter.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    resizing = true;
+    startY = e.clientY;
+    startLowerH = state.lowerHeight;
+    splitter.setPointerCapture(e.pointerId);
+  });
+  splitter.addEventListener('pointermove', e => {
+    if (!resizing) return;
+    state.lowerCollapsed = false;
+    state.lowerHeight = Math.max(120, Math.min(440, startLowerH + (startY - e.clientY)));
+    document.getElementById('lowerBand').style.flexBasis = `${state.lowerHeight}px`;
+  });
+  splitter.addEventListener('pointerup', () => { resizing = false; });
+
+  document.addEventListener('click', e => {
+    const openW = e.target.closest('[data-open-writing]');
+    if (openW) {
+      e.stopPropagation();
+      state.statusNote = `已定位写作景 · 第 ${openW.dataset.openWriting} 章正文`;
+      renderCausalDock();
+      return;
+    }
+
+    const povBtn = e.target.closest('[data-pov-filter]');
+    if (povBtn) { state.povFilter = povBtn.dataset.povFilter; renderAll(); return; }
+
+    const volBtn = e.target.closest('[data-vol-jump]');
+    if (volBtn) {
+      const targetVol = volBtn.dataset.volJump;
+      state.volumeFilter = state.volumeFilter === targetVol ? 'all' : targetVol;
+      document.getElementById('selectVolume').value = state.volumeFilter;
+      renderAll();
+      return;
+    }
+
+    const addBeatBtn = e.target.closest('[data-quick-add-beat]');
+    if (addBeatBtn) {
+      const ch = Number(addBeatBtn.dataset.quickAddBeat);
+      const id = 'b_new_' + Date.now();
+      beats.push({
+        id, ch,
+        pov: state.povFilter === 'all' ? 'xia' : state.povFilter,
+        status: ch <= state.currentChapter ? 'writing' : 'outline',
+        title: `第 ${ch} 章新增节拍（可拖动换章）`,
+        quote: '', causes: [], effects: [], fsLinks: [],
+      });
+      state.selectedBeatId = id;
+      state.selectedFsId = null;
+      state.statusNote = `已在第 ${ch} 章新建一拍`;
+      renderAll();
+      return;
+    }
+
+    const setCur = e.target.closest('[data-set-current-ch]');
+    if (setCur) {
+      state.currentChapter = Number(setCur.dataset.setCurrentCh);
+      state.statusNote = `朱砂当前章针已移至第 ${state.currentChapter} 章`;
+      renderAll();
+      return;
+    }
+
+    const fsNode = e.target.closest('[data-fs-node-fs]');
+    if (fsNode) {
+      e.stopPropagation();
+      state.selectedBeatId = fsNode.dataset.fsNodeBeat;
+      state.selectedFsId = fsNode.dataset.fsNodeFs;
+      state.drawerOpen = true;
+      state.drawerTab = 'nodes';
+      renderAll();
+      return;
+    }
+
+    const openDrawer = e.target.closest('[data-open-fs-drawer]');
+    if (openDrawer) {
+      e.stopPropagation();
+      state.selectedFsId = openDrawer.dataset.openFsDrawer;
+      state.selectedBeatId = null;
+      state.drawerOpen = true;
+      renderAll();
+      return;
+    }
+
+    const beatEl = e.target.closest('[data-beat-id]');
+    if (beatEl && !beatEl.closest('#poolBody')) {
+      const bid = beatEl.dataset.beatId;
+      state.selectedBeatId = state.selectedBeatId === bid ? null : bid;
+      state.selectedFsId = null;
+      renderAll();
+      return;
+    }
+
+    const jumpBtn = e.target.closest('[data-jump-beat]');
+    if (jumpBtn) { jumpToBeat(jumpBtn.dataset.jumpBeat); return; }
+
+    if (e.target.closest('#btnUndoMove')) { undoLastMove(); return; }
+
+    if (e.target.closest('#btnCloseDrawer') || e.target.closest('#btnCancelDrawer') || e.target === document.getElementById('drawerBackdrop')) {
+      state.drawerOpen = false;
+      renderDrawer();
+      return;
+    }
+    const tabBtn = e.target.closest('[data-drawer-tab]');
+    if (tabBtn) { state.drawerTab = tabBtn.dataset.drawerTab; renderDrawer(); return; }
+
+    const impBtn = e.target.closest('[data-set-imp]');
+    if (impBtn && state.selectedFsId) {
+      const fs = foreshadows.find(f => f.id === state.selectedFsId);
+      if (fs) { fs.importance = impBtn.dataset.setImp; renderAll(); }
+      return;
+    }
+    const statusBtn = e.target.closest('[data-set-status]');
+    if (statusBtn && state.selectedFsId) {
+      const fs = foreshadows.find(f => f.id === state.selectedFsId);
+      if (fs) { fs.status = statusBtn.dataset.setStatus; renderAll(); }
+      return;
+    }
+    const gapBtn = e.target.closest('[data-step-gap]');
+    if (gapBtn && state.selectedFsId) {
+      const fs = foreshadows.find(f => f.id === state.selectedFsId);
+      if (fs) { fs.refGap = Math.max(1, Math.min(20, fs.refGap + Number(gapBtn.dataset.stepGap))); renderAll(); }
+      return;
+    }
+    if (e.target.closest('#btnSaveDrawer') && state.selectedFsId) {
+      const fs = foreshadows.find(f => f.id === state.selectedFsId);
+      if (fs && state.drawerTab === 'props') {
+        const nameEl = document.getElementById('fsInputName');
+        const kindEl = document.getElementById('fsSelectKind');
+        const ansEl = document.getElementById('fsInputAnswer');
+        const itemEl = document.getElementById('fsInputItem');
+        const relEl = document.getElementById('fsInputRelated');
+        if (nameEl && nameEl.value.trim()) fs.name = nameEl.value.trim();
+        if (kindEl) fs.kind = kindEl.value;
+        if (ansEl) fs.answer = ansEl.value.trim();
+        if (itemEl) fs.item = itemEl.value.trim();
+        if (relEl) fs.related = relEl.value.trim();
+      }
+      state.drawerOpen = false;
+      state.statusNote = `已保存伏笔「${fs ? fs.name : ''}」`;
+      renderAll();
+      return;
+    }
+    if (e.target.closest('#btnDeleteFs') && state.selectedFsId) {
+      const delId = state.selectedFsId;
+      foreshadows = foreshadows.filter(f => f.id !== delId);
+      beats.forEach(b => { if (b.fsLinks) b.fsLinks = b.fsLinks.filter(l => l.fsId !== delId); });
+      state.selectedFsId = null;
+      state.drawerOpen = false;
+      state.statusNote = '已移除该条伏笔';
+      renderAll();
+      return;
+    }
+  });
+
+  // HTML5 Drag & Drop for Beat Cards
+  let draggedBeatId = null;
+  document.addEventListener('dragstart', e => {
+    const card = e.target.closest('[data-beat-id]');
+    if (!card) return;
+    draggedBeatId = card.dataset.beatId;
+    card.classList.add('is-dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', draggedBeatId);
+  });
+  document.addEventListener('dragend', e => {
+    const card = e.target.closest('[data-beat-id]');
+    if (card) card.classList.remove('is-dragging');
+    document.querySelectorAll('.is-drag-over').forEach(el => el.classList.remove('is-drag-over'));
+    draggedBeatId = null;
+  });
+  document.addEventListener('dragover', e => {
+    const dropCol = e.target.closest('[data-drop-ch]');
+    if (!dropCol || !draggedBeatId) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    document.querySelectorAll('.is-drag-over').forEach(el => { if (el !== dropCol) el.classList.remove('is-drag-over'); });
+    dropCol.classList.add('is-drag-over');
+  });
+  document.addEventListener('drop', e => {
+    const dropCol = e.target.closest('[data-drop-ch]');
+    if (!dropCol || !draggedBeatId) return;
+    e.preventDefault();
+    dropCol.classList.remove('is-drag-over');
+    moveBeatToChapter(draggedBeatId, Number(dropCol.dataset.dropCh), dropCol.dataset.dropPov || null);
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      if (state.drawerOpen) { state.drawerOpen = false; renderDrawer(); }
+      else if (state.peekOpen) { state.peekOpen = false; renderCausalPeek(); }
+      else if (state.selectedBeatId || state.selectedFsId) { state.selectedBeatId = null; state.selectedFsId = null; renderAll(); }
+    }
+  });
+
+  let resizeTimer = null;
+  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderAll, 90); });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>NeuroBook 场景模式三景专属组件重设计 · 3 席盲评（r1）</title>
+<title>NeuroBook 五景工作台重设计 · Round A 10 席中期挑优（v2）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
   :root { color-scheme: light dark; }
   body { margin: 0; background: var(--bg-main, #edeae2); color: var(--text-main, #1f1d1a); font-family: var(--font-ui, "PingFang SC", "Noto Sans CJK SC", sans-serif); -webkit-font-smoothing: antialiased; }
   .panel { background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 18px; overflow: hidden; }
-  .tabs { display: inline-flex; gap: 3px; padding: 3px; border-radius: 12px; background: var(--bg-subtle, #ebe6dc); }
-  .tab { border: 0; background: transparent; color: var(--text-secondary, #4d4942); border-radius: 9px; padding: 6px 14px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: background .16s ease, color .16s ease, box-shadow .16s ease; }
+  .tabs { display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px; border-radius: 12px; background: var(--bg-subtle, #ebe6dc); }
+  .tab { border: 0; background: transparent; color: var(--text-secondary, #4d4942); border-radius: 9px; padding: 6px 13px; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: background .16s ease, color .16s ease, box-shadow .16s ease; }
   .tab:hover { color: var(--text-main, #1f1d1a); }
   .tab[aria-current="true"] { background: var(--bg-panel, #fdfbf7); color: var(--text-main, #1f1d1a); box-shadow: 0 1px 3px rgba(53,47,39,.12); }
-  .btn { border: 1px solid var(--border-color, #dcd6ca); background: var(--bg-panel, #fdfbf7); color: inherit; border-radius: 10px; padding: 6px 13px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; transition: background .15s ease, border-color .15s ease; }
+  .btn { border: 1px solid var(--border-color, #dcd6ca); background: var(--bg-panel, #fdfbf7); color: inherit; border-radius: 10px; padding: 6px 12px; font: inherit; font-size: 12.5px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; transition: background .15s ease; }
   .btn:hover { background: var(--bg-hover, #e6e1d7); }
   .stage-wrap { position: relative; width: 100%; min-height: 860px; background: #edeae2; border-top: 1px solid var(--border-color, #dcd6ca); }
   .seat-pane[hidden] { display: none; }
@@ -24,209 +24,233 @@
   .thumbs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--border-color, #dcd6ca); }
   .thumbs img { display: block; width: 100%; aspect-ratio: 16/10; object-fit: cover; object-position: top; }
   .card .meta { display: block; padding: 12px 14px 14px; }
-  .card .name { display: block; font-size: 15px; font-weight: 600; }
+  .card .name { display: block; font-size: 14.5px; font-weight: 600; }
   .card .desc { display: block; font-size: 12.5px; color: var(--text-secondary, #4d4942); margin-top: 4px; line-height: 1.5; }
+  .choice-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; }
   .note { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 10px 12px; font: inherit; font-size: 13.5px; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 12px; resize: vertical; }
+  details.digest { background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 14px; padding: 12px 16px; font-size: 13px; line-height: 1.6; }
+  details.digest summary { cursor: pointer; font-weight: 600; }
   :focus-visible { outline: 2px solid var(--accent-main, #2b5f7e); outline-offset: 2px; }
 </style>
 </head>
 <body data-nbdev-ui="custom">
-<main class="max-w-[1560px] mx-auto px-5 py-6 space-y-6">
+<main class="max-w-[1560px] mx-auto px-5 py-6 space-y-7">
   <header class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-semibold">场景模式三景专属组件重设计（写作 / 设定 / Agent）· 3 席盲评（r1）</h1>
-      <p class="text-sm mt-1 opacity-75">三席均承接现行浮岛外壳、t17 定稿新控件与刚通过的活页设定/伏笔脉络/Bot 心智，支持官方 data-nbdev-embed 直接行内试玩并保留切换状态；三个场景可各选各的或点名融合。</p>
+      <h1 class="text-2xl font-semibold">五景工作台重设计 · Round A（5 景 × 2 稿 = 10 席中期挑优）</h1>
+      <p class="text-sm mt-1 opacity-75">按你的指示五景均衡投入，跑完 1 侦察 + 10 发散 + 4 维裁判后停在这里请你中期挑优。先在上方逐景试玩 A/B 两稿，下面挑出你喜欢的部分（支持截屏贴图），定调后我立刻开 Round B 做 5 景精修与统一合装。</p>
     </div>
-    <div class="flex items-center gap-2 text-xs">
-      <a class="btn" href="opt1/index.html" data-nbdev-skip onclick="event.preventDefault();full('opt1/index.html','甲 · 精装浮岛无缝一体')">全屏 · 甲</a>
-      <a class="btn" href="opt2/index.html" data-nbdev-skip onclick="event.preventDefault();full('opt2/index.html','乙 · 极致沉浸书房降噪')">全屏 · 乙</a>
-      <a class="btn" href="opt3/index.html" data-nbdev-skip onclick="event.preventDefault();full('opt3/index.html','丙 · 职业长篇创作效能')">全屏 · 丙</a>
-    </div>
+    <button type="button" class="btn" onclick="fullCurrent()">全屏试玩当前稿</button>
   </header>
 
   <section class="panel">
-    <div class="flex items-center justify-between gap-3 px-4 py-3 flex-wrap">
-      <div class="tabs" role="tablist" aria-label="切换场景模式盲评席位">
-        <button type="button" class="tab" data-seat="opt1" aria-current="true" onclick="switchSeat('opt1')">甲 · 精装浮岛无缝一体</button>
-        <button type="button" class="tab" data-seat="opt2" aria-current="false" onclick="switchSeat('opt2')">乙 · 极致沉浸书房降噪</button>
-        <button type="button" class="tab" data-seat="opt3" aria-current="false" onclick="switchSeat('opt3')">丙 · 职业长篇创作效能</button>
+    <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <div class="tabs" role="tablist" aria-label="选择场景">
+        <button type="button" class="tab" data-scene-tab="writing" aria-current="true" onclick="switchScene('writing')">1. 写作景</button>
+        <button type="button" class="tab" data-scene-tab="canon" aria-current="false" onclick="switchScene('canon')">2. 设定景</button>
+        <button type="button" class="tab" data-scene-tab="causal" aria-current="false" onclick="switchScene('causal')">3. 因果景</button>
+        <button type="button" class="tab" data-scene-tab="arrange" aria-current="false" onclick="switchScene('arrange')">4. 编排景</button>
+        <button type="button" class="tab" data-scene-tab="agent" aria-current="false" onclick="switchScene('agent')">5. Agent 景</button>
       </div>
-      <div class="flex items-center gap-2">
-        <span class="text-xs opacity-70">页内中央浅槽切换「写作 / 设定 / Agent」，右上角一键切纸墨夜暗色</span>
-        <button type="button" class="btn" onclick="fullCurrent()">全屏试玩当前稿</button>
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="tabs" id="variant-tabs" role="tablist" aria-label="切换本景 A/B 两稿"></div>
+        <button type="button" class="btn" onclick="fullCurrent()">全屏</button>
       </div>
     </div>
+    <div id="variant-caption" class="px-4 pb-2.5 text-xs opacity-75"></div>
     <div class="stage-wrap">
-      <div class="seat-pane" data-pane="opt1" data-nbdev-embed="opt1/index.html" data-height="860" data-title="甲 · 精装浮岛无缝一体"></div>
-      <div class="seat-pane" data-pane="opt2" data-nbdev-embed="opt2/index.html" data-height="860" data-title="乙 · 极致沉浸书房降噪" hidden></div>
-      <div class="seat-pane" data-pane="opt3" data-nbdev-embed="opt3/index.html" data-height="860" data-title="丙 · 职业长篇创作效能" hidden></div>
+      <div class="seat-pane" data-pane="w-a" data-nbdev-embed="w-a/index.html" data-height="860" data-title="写作 A · 书斋精装沉浸派"></div>
+      <div class="seat-pane" data-pane="w-b" data-nbdev-embed="w-b/index.html" data-height="860" data-title="写作 B · 职业长篇日更效能派" hidden></div>
+      <div class="seat-pane" data-pane="c-a" data-nbdev-embed="c-a/index.html" data-height="860" data-title="设定 A · 博物画册策展派" hidden></div>
+      <div class="seat-pane" data-pane="c-b" data-nbdev-embed="c-b/index.html" data-height="860" data-title="设定 B · 百章高频速查手账派" hidden></div>
+      <div class="seat-pane" data-pane="p-a" data-nbdev-embed="p-a/index.html" data-height="860" data-title="因果 A · 导演时空脉络画布派" hidden></div>
+      <div class="seat-pane" data-pane="p-b" data-nbdev-embed="p-b/index.html" data-height="860" data-title="因果 B · 编辑部故事板推演派" hidden></div>
+      <div class="seat-pane" data-pane="a-a" data-nbdev-embed="a-a/index.html" data-height="860" data-title="编排 A · 双层同轴叙事织机派" hidden></div>
+      <div class="seat-pane" data-pane="a-b" data-nbdev-embed="a-b/index.html" data-height="860" data-title="编排 B · 卷章稿案与小抄协同派" hidden></div>
+      <div class="seat-pane" data-pane="g-a" data-nbdev-embed="g-a/index.html" data-height="860" data-title="Agent A · 书房多搭子协同室派" hidden></div>
+      <div class="seat-pane" data-pane="g-b" data-nbdev-embed="g-b/index.html" data-height="860" data-title="Agent B · 交办委托与批复指挥台派" hidden></div>
     </div>
   </section>
 
-  <!-- Q1: 写作景 -->
-  <section data-nbdev-question="scene-writing" data-q="scene-writing" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">1. 「写作景」专属组件（精装章目栏 + 正文速查卡/参考栏 + W-5 硫酸纸批注 + FA-1 随写助手）选哪一稿？</h2>
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-3.5 items-start">
-      <button type="button" class="card" data-nbdev-option="opt1" data-nbdev-label="甲 · 精装浮岛一体化写作台（参考浮岛 + 自动避让 FA-1）" onclick="pick(this,'opt1')">
-        <span class="thumbs">
-          <img src="opt1/01-writing-clean.webp" alt="甲 写作净案" />
-          <img src="opt1/02-writing-tools.webp" alt="甲 写作工具齐开" />
-        </span>
-        <span class="meta">
-          <span class="name">甲 · 精装浮岛无缝一体</span>
-          <span class="desc">最贴近现行 IDE 外壳，章目清爽、段间柔和硫酸纸卡与参考浮岛衔接自然</span>
-        </span>
-      </button>
+  <details class="digest">
+    <summary>展开看四维裁判团汇总：反向优化现行工作台 3 大 P0 共识与 7 条排雷红线</summary>
+    <div class="mt-3 space-y-2 text-xs opacity-90">
+      <p><strong>三大工作台底座升级（落地即可解决 70% 现行痛点）</strong>：① <code>workbench.scenes</code> 补齐五景（写作/设定/因果/编排/Agent）并扩 <code>stageSurface</code> / <code>tabScope</code>（呈现层按景滤标签、底层 <code>LayoutDoc</code> 零销毁）/ <code>onDemandAuxViews</code>（解封写作景按需右岛）；② 顶栏右侧淘汰 7 按钮硬编码，改为每景 ≤2 枚高频槽 + 明暗 + <code>场景|IDE</code>；③ <code>nb-workbench-layout</code> 补齐侧栏窄轨折叠（48px 因果透镜轨 / 60px Agent 纯头像列）与右缘互斥避让协议。</p>
+      <p><strong>Agent 景共同结构突破</strong>：两稿不约而同把 Agent 景反转为「左 Bot 席位 → 中主聊天 → 右只读对照审阅/批复台」，与写作/设定/因果/编排统一为「左导航 · 中主舞台 · 右辅助」空间肌肉记忆。</p>
+      <p><strong>实拍揪出、Round B 必清理的瑕疵</strong>：<code>w-b</code> 展开随写窗遮正文、<code>c-b</code> 活页/抽屉嵌套白卡、<code>p-a/a-b</code> 连线穿字、<code>g-b</code> 假百分比进度条与窄屏丢切景、4 稿顶栏漏 <code>IDE</code> 切换——这些全部在 Round B 统一收口。</p>
+    </div>
+  </details>
 
-      <button type="button" class="card" data-nbdev-option="opt2" data-nbdev-label="乙 · 极致书房降噪（右侧边栏眉批式硫酸纸 + 轻浮珠 FA-1）" onclick="pick(this,'opt2')">
-        <span class="thumbs">
-          <img src="opt2/01-writing-clean.webp" alt="乙 写作净案" />
-          <img src="opt2/02-writing-tools.webp" alt="乙 边栏硫酸纸与参考" />
-        </span>
-        <span class="meta">
-          <span class="name">乙 · 边栏眉批硫酸纸</span>
-          <span class="desc">硫酸纸落在正文右侧留白不打断行距，平时极静谧、呼唤时丝滑浮现</span>
-        </span>
+  <section data-nbdev-question="pick-writing" data-q="pick-writing" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">1. 「写作景」选哪一稿，或直接采纳融合配方？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-start">
+      <button type="button" class="card" data-nbdev-option="w-a" data-nbdev-label="写作 A · 书斋精装沉浸派" onclick="pick(this,'writing','w-a')">
+        <span class="thumbs"><img src="w-a/thumb1.webp" alt="写作 A · 书斋精装沉浸派 图1" /><img src="w-a/thumb2.webp" alt="写作 A · 书斋精装沉浸派 图2" /></span>
+        <span class="meta"><span class="name">写作 A · 书斋精装沉浸派</span><span class="desc">默认两岛极静谧，左岛 46px 切「章目|设定」，右侧按需呼出 W-5 硫酸纸 + W-4 星瑾之眼与 FA-1 随写窗。</span></span>
       </button>
-
-      <button type="button" class="card" data-nbdev-option="opt3" data-nbdev-label="丙 · 职业长篇态势协同（卷进度/日更条 + 本场人物与伏笔微缩脉络参考岛）" onclick="pick(this,'opt3')">
-        <span class="thumbs">
-          <img src="opt3/01-writing-clean.webp" alt="丙 写作净案" />
-          <img src="opt3/02-writing-tools.webp" alt="丙 本场态势参考岛" />
-        </span>
-        <span class="meta">
-          <span class="name">丙 · 职业长篇态势参考</span>
-          <span class="desc">左栏带卷进度/快筛/日更条，右栏同屏看本场人物状态与伏笔微缩脉络并原地快记呼应</span>
-        </span>
+      <button type="button" class="card" data-nbdev-option="w-b" data-nbdev-label="写作 B · 职业长篇日更效能派" onclick="pick(this,'writing','w-b')">
+        <span class="thumbs"><img src="w-b/thumb1.webp" alt="写作 B · 职业长篇日更效能派 图1" /><img src="w-b/thumb2.webp" alt="写作 B · 职业长篇日更效能派 图2" /></span>
+        <span class="meta"><span class="name">写作 B · 职业长篇日更效能派</span><span class="desc">默认三岛开「本场速查」（在场人物红线 + 可打勾伏笔 + 拍卡），左栏卷进度条 + 右下角今日字数环随写胶囊。</span></span>
       </button>
-
-      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="融合多稿（下方点名各取哪块）" onclick="pick(this)">
+      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="采纳融合配方（或下方点名微调）" onclick="pick(this)">
         <span class="meta">
-          <span class="name">融合多稿</span>
-          <span class="desc">如“乙的边栏硫酸纸 + 丙的本场态势参考岛”，在下方点名</span>
+          <span class="name">采纳融合配方（推荐 · 可下方点名微调）</span>
+          <span class="desc">推荐融合：A 骨（两岛书房静气 + 章目|设定左岛头 + 无硬框 W-5 硫酸纸）+ B 实用件（右下角今日字数环随写胶囊 + 左栏卷进度 + 按需本场速查右岛，并严格互斥防遮正文）</span>
         </span>
       </button>
     </div>
-    <textarea class="note" rows="2" aria-label="对写作景的意见" placeholder="可选：写下对章目栏、硫酸纸批注、参考栏或浮动随写助手的意见"></textarea>
+    <textarea class="note" rows="2" aria-label="对写作景的点名挑优意见" placeholder="可选：直接点名“保留 A 的某块 + 换成 B 的某块”，或指出你觉得不好看想删掉的地方"></textarea>
+  </section>
+  <section data-nbdev-question="pick-canon" data-q="pick-canon" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">2. 「设定景」选哪一稿，或直接采纳融合配方？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-start">
+      <button type="button" class="card" data-nbdev-option="c-a" data-nbdev-label="设定 A · 博物画册策展派" onclick="pick(this,'canon','c-a')">
+        <span class="thumbs"><img src="c-a/thumb1.webp" alt="设定 A · 博物画册策展派 图1" /><img src="c-a/thumb2.webp" alt="设定 A · 博物画册策展派 图2" /></span>
+        <span class="meta"><span class="name">设定 A · 博物画册策展派</span><span class="desc">藏书票双联展签 + 四卷出场频次微缩柱 + 无缝切 t17 零套娃活页与右侧零挤压书房抽屉。</span></span>
+      </button>
+      <button type="button" class="card" data-nbdev-option="c-b" data-nbdev-label="设定 B · 百章高频速查手账派" onclick="pick(this,'canon','c-b')">
+        <span class="thumbs"><img src="c-b/thumb1.webp" alt="设定 B · 百章高频速查手账派 图1" /><img src="c-b/thumb2.webp" alt="设定 B · 百章高频速查手账派 图2" /></span>
+        <span class="meta"><span class="name">设定 B · 百章高频速查手账派</span><span class="desc">左岛 46px 即时搜索 + 分类/卷次/状态多维滤镜，一键「第 1 章 vs 第 42 章」双章状态变化对比与全书变动计数。</span></span>
+      </button>
+      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="采纳融合配方（或下方点名微调）" onclick="pick(this)">
+        <span class="meta">
+          <span class="name">采纳融合配方（推荐 · 可下方点名微调）</span>
+          <span class="desc">推荐融合：A 颜与结构（藏书票图鉴墙首标签 + 设定单行标签 + 零套娃 t17 活页与零挤压抽屉）+ B 核对神技（左岛即时搜/多维滤镜 + 条目内「第 1 章 vs 第 42 章」双章对比与左栏变动计数）</span>
+        </span>
+      </button>
+    </div>
+    <textarea class="note" rows="2" aria-label="对设定景的点名挑优意见" placeholder="可选：直接点名“保留 A 的某块 + 换成 B 的某块”，或指出你觉得不好看想删掉的地方"></textarea>
+  </section>
+  <section data-nbdev-question="pick-causal" data-q="pick-causal" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">3. 「剧情·因果景」选哪一稿，或直接采纳融合配方？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-start">
+      <button type="button" class="card" data-nbdev-option="p-a" data-nbdev-label="因果 A · 导演时空脉络画布派" onclick="pick(this,'causal','p-a')">
+        <span class="thumbs"><img src="p-a/thumb1.webp" alt="因果 A · 导演时空脉络画布派 图1" /><img src="p-a/thumb2.webp" alt="因果 A · 导演时空脉络画布派 图2" /></span>
+        <span class="meta"><span class="name">因果 A · 导演时空脉络画布派</span><span class="desc">四线横向全景泳道 + 顶栏全局世界线 + 「演员视角切换眼」一键看星瑾已知/误信/被瞒 + 零挤压悬浮拍抽屉。</span></span>
+      </button>
+      <button type="button" class="card" data-nbdev-option="p-b" data-nbdev-label="因果 B · 编辑部故事板推演派" onclick="pick(this,'causal','p-b')">
+        <span class="thumbs"><img src="p-b/thumb1.webp" alt="因果 B · 编辑部故事板推演派 图1" /><img src="p-b/thumb2.webp" alt="因果 B · 编辑部故事板推演派 图2" /></span>
+        <span class="meta"><span class="name">因果 B · 编辑部故事板推演派</span><span class="desc">分卷列×可折叠轨道 + 24px 走廊按需显影贝塞尔丝线（百章不炸网）+ 右岛「信息差雷达 + 待定与约束」实时参谋台。</span></span>
+      </button>
+      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="采纳融合配方（或下方点名微调）" onclick="pick(this)">
+        <span class="meta">
+          <span class="name">采纳融合配方（推荐 · 可下方点名微调）</span>
+          <span class="desc">推荐融合：B 抗百章长篇骨架（分卷×轨道结构化故事板 + 按需显影连线防蜘蛛网 + 右侧信息差与待定签发参谋台）+ A 广角与导演工具（全景泳道可切 + 顶栏世界线 + 演员视角切换眼 + 48px 可折左轨 + 零挤压拍抽屉）</span>
+        </span>
+      </button>
+    </div>
+    <textarea class="note" rows="2" aria-label="对因果景的点名挑优意见" placeholder="可选：直接点名“保留 A 的某块 + 换成 B 的某块”，或指出你觉得不好看想删掉的地方"></textarea>
+  </section>
+  <section data-nbdev-question="pick-arrange" data-q="pick-arrange" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">4. 「剧情·编排景」选哪一稿，或直接采纳融合配方？</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-start">
+      <button type="button" class="card" data-nbdev-option="a-a" data-nbdev-label="编排 A · 双层同轴叙事织机派" onclick="pick(this,'arrange','a-a')">
+        <span class="thumbs"><img src="a-a/thumb1.webp" alt="编排 A · 双层同轴叙事织机派 图1" /><img src="a-a/thumb2.webp" alt="编排 A · 双层同轴叙事织机派 图2" /></span>
+        <span class="meta"><span class="name">编排 A · 双层同轴叙事织机派</span><span class="desc">上半卷章排拍 × 下半 t17 跨章伏笔丝弦 0.00px 锁轴 + 朱砂当前章针，拖拍跨章实时平移伏笔节点 + 真实字数节奏带。</span></span>
+      </button>
+      <button type="button" class="card" data-nbdev-option="a-b" data-nbdev-label="编排 B · 卷章稿案与小抄协同派" onclick="pick(this,'arrange','a-b')">
+        <span class="thumbs"><img src="a-b/thumb1.webp" alt="编排 B · 卷章稿案与小抄协同派 图1" /><img src="a-b/thumb2.webp" alt="编排 B · 卷章稿案与小抄协同派 图2" /></span>
+        <span class="meta"><span class="name">编排 B · 卷章稿案与小抄协同派</span><span class="desc">宋体稿案章列 + 两档章号导轨一眼看穿 36 章 + 右岛三合一（小抄/未讲拍/构想匣）+ F-3 双屏自动让位。</span></span>
+      </button>
+      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="采纳融合配方（或下方点名微调）" onclick="pick(this)">
+        <span class="meta">
+          <span class="name">采纳融合配方（推荐 · 可下方点名微调）</span>
+          <span class="desc">推荐融合：B 稿案壳与三合一右岛（宋体章头 + 两档章号导轨 + 右岛小抄/未讲拍/构想匣 + F-3 双屏自动让位）+ A 同轴底轨（可折叠卷内同轴伏笔丝弦底轨取代穿卡斜线 + 可开关真实字数节奏带）</span>
+        </span>
+      </button>
+    </div>
+    <textarea class="note" rows="2" aria-label="对编排景的点名挑优意见" placeholder="可选：直接点名“保留 A 的某块 + 换成 B 的某块”，或指出你觉得不好看想删掉的地方"></textarea>
+  </section>
+  <section data-nbdev-question="pick-agent" data-q="pick-agent" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">5. 「Agent 景」选哪一稿，或直接采纳融合配方？（注：#65 Bot 委托单 r2 定调后也会无缝并入本景）</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5 items-start">
+      <button type="button" class="card" data-nbdev-option="g-a" data-nbdev-label="Agent A · 书房多搭子协同室派" onclick="pick(this,'agent','g-a')">
+        <span class="thumbs"><img src="g-a/thumb1.webp" alt="Agent A · 书房多搭子协同室派 图1" /><img src="g-a/thumb2.webp" alt="Agent A · 书房多搭子协同室派 图2" /></span>
+        <span class="meta"><span class="name">Agent A · 书房多搭子协同室派</span><span class="desc">左极简 Bot 轨 → 中宣纸对谈流与编号锚点 → 右宋体上下文逐块红绿 Diff（保留原稿/采纳/对照落稿切换）+ 底部派出去的活。</span></span>
+      </button>
+      <button type="button" class="card" data-nbdev-option="g-b" data-nbdev-label="Agent B · 交办委托与批复指挥台派" onclick="pick(this,'agent','g-b')">
+        <span class="thumbs"><img src="g-b/thumb1.webp" alt="Agent B · 交办委托与批复指挥台派 图1" /><img src="g-b/thumb2.webp" alt="Agent B · 交办委托与批复指挥台派 图2" /></span>
+        <span class="meta"><span class="name">Agent B · 交办委托与批复指挥台派</span><span class="desc">左 Bot 轨（支持 60px 纯头像折叠）→ 中主聊内嵌剧情多选/Diff 卡 → 右三合一伴随岛（跨 Bot 批复台|对照稿纸|经过）+ 空输入发送键降权。</span></span>
+      </button>
+      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="采纳融合配方（或下方点名微调）" onclick="pick(this)">
+        <span class="meta">
+          <span class="name">采纳融合配方（推荐 · 可下方点名微调）</span>
+          <span class="desc">推荐融合：两稿一致的「左 Bot 轨 → 中主对话 → 右伴随岛」+ B 三合一右岛（批复台|对照审阅|经过，去掉假百分比）+ A 宋体上下文逐块红绿 Diff 与双向编号锚点</span>
+        </span>
+      </button>
+    </div>
+    <textarea class="note" rows="2" aria-label="对Agent 景的点名挑优意见" placeholder="可选：直接点名“保留 A 的某块 + 换成 B 的某块”，或指出你觉得不好看想删掉的地方"></textarea>
   </section>
 
-  <!-- Q2: 设定景 -->
-  <section data-nbdev-question="scene-canon" data-q="scene-canon" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">2. 「设定景」专属组件（设定档案/伏笔脉络双切 + 图鉴总览墙 ↔ 活页详情衔接）选哪一稿？</h2>
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-3.5 items-start">
-      <button type="button" class="card" data-nbdev-option="opt1" data-nbdev-label="甲 · 藏书票图鉴墙 + 常用活页直达" onclick="pick(this,'opt1')">
-        <span class="thumbs">
-          <img src="opt1/03-canon-overview.webp" alt="甲 设定图鉴" />
-          <img src="opt1/04-canon-entry.webp" alt="甲 设定活页" />
-        </span>
-        <span class="meta">
-          <span class="name">甲 · 藏书票图鉴与直达</span>
-          <span class="desc">左栏分类+常用活页直达，卡片布局规整利落，无缝衔接到活页批注抽屉与伏笔轴</span>
-        </span>
-      </button>
-
-      <button type="button" class="card" data-nbdev-option="opt2" data-nbdev-label="乙 · 精装世界观画册图鉴 + 书房批注抽屉" onclick="pick(this,'opt2')">
-        <span class="thumbs">
-          <img src="opt2/03-canon-overview.webp" alt="乙 精装图鉴画册" />
-          <img src="opt2/04-canon-entry.webp" alt="乙 活页与批注抽屉" />
-        </span>
-        <span class="meta">
-          <span class="name">乙 · 世界观精装画册</span>
-          <span class="desc">留白与线描印章徽记高级感强，总览画册与活页批注抽屉视觉过渡最柔和</span>
-        </span>
-      </button>
-
-      <button type="button" class="card" data-nbdev-option="opt3" data-nbdev-label="丙 · 三态速切资料馆（与写作景实时同步改动）" onclick="pick(this,'opt3')">
-        <span class="thumbs">
-          <img src="opt3/03-canon-overview.webp" alt="丙 设定总览" />
-          <img src="opt3/04-canon-entry.webp" alt="丙 活页与抽屉" />
-        </span>
-        <span class="meta">
-          <span class="name">丙 · 三态效能资料馆</span>
-          <span class="desc">左栏直接列出全条目带变更章位，活页内修改状态实时回写写作景参考岛</span>
-        </span>
-      </button>
-
-      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="融合多稿（下方点名各取哪块）" onclick="pick(this)">
-        <span class="meta">
-          <span class="name">融合多稿</span>
-          <span class="desc">在下方注明设定景总览、目录或联动细节的取舍</span>
-        </span>
-      </button>
+  <section data-nbdev-question="global-islands" data-q="global-islands" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-2">6. 【全局取舍 1/3】写作景 &amp; 因果景首屏默认开几座岛？</h2>
+    <div class="choice-row">
+      <button type="button" class="card" data-nbdev-option="two-islands" data-nbdev-label="默认两岛（左导航 + 中主舞台），右岛本场速查/参谋台按需一键展开（推荐）" onclick="pick(this)"><span class="meta"><span class="name">默认两岛，右岛按需一键展开（推荐）</span><span class="desc">1440px 下稿纸与画布呼吸感最像书房，顶栏带红线/待定微点提醒。</span></span></button>
+      <button type="button" class="card" data-nbdev-option="three-islands" data-nbdev-label="默认三岛全开，零点击直接看到本场速查与信息差参谋台" onclick="pick(this)"><span class="meta"><span class="name">默认三岛全开</span><span class="desc">零点击一屏看全态，但 1440px 屏幕稍紧凑。</span></span></button>
     </div>
-    <textarea class="note" rows="2" aria-label="对设定景的意见" placeholder="可选：写下对设定景图鉴、左栏或活页衔接的建议"></textarea>
+    <textarea class="note" rows="1" aria-label="全局 1 备注" placeholder="可选备注"></textarea>
   </section>
 
-  <!-- Q3: Agent 景 -->
-  <section data-nbdev-question="scene-agent" data-q="scene-agent" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">3. 「Agent 景」专属组件（去 Session 化 Bot 名单 + 派出去的活 Diff 托盘 + 对照正文浮岛）选哪一稿？</h2>
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-3.5 items-start">
-      <button type="button" class="card" data-nbdev-option="opt1" data-nbdev-label="甲 · t15/bots 原汁原味主舞台 + 对照正文高亮撤销" onclick="pick(this,'opt1')">
-        <span class="thumbs">
-          <img src="opt1/05-agent-stage.webp" alt="甲 Agent 舞台" />
-          <img src="opt1/06-dark-mode.webp" alt="甲 纸墨夜" />
-        </span>
-        <span class="meta">
-          <span class="name">甲 · 经典主舞台 + 采纳撤销</span>
-          <span class="desc">紧贴 t15/bots 定稿节奏，Diff 整段清晰对比，采纳写入右侧正文并支持一键撤销</span>
-        </span>
-      </button>
-
-      <button type="button" class="card" data-nbdev-option="opt2" data-nbdev-label="乙 · 静谧书案对谈室 + 字符级行内红绿 Diff" onclick="pick(this,'opt2')">
-        <span class="thumbs">
-          <img src="opt2/05-agent-stage.webp" alt="乙 Agent 对谈室" />
-          <img src="opt2/06-dark-mode.webp" alt="乙 纸墨夜" />
-        </span>
-        <span class="meta">
-          <span class="name">乙 · 书案对谈 + 字符级 Diff</span>
-          <span class="desc">字符级删改标注极其清晰易审，对话节奏温润安静、像与星璃对坐改稿</span>
-        </span>
-      </button>
-
-      <button type="button" class="card" data-nbdev-option="opt3" data-nbdev-label="丙 · 高频多任务手风琴连续批复台" onclick="pick(this,'opt3')">
-        <span class="thumbs">
-          <img src="opt3/05-agent-stage.webp" alt="丙 Agent 批复台" />
-          <img src="opt3/06-dark-mode.webp" alt="丙 纸墨夜" />
-        </span>
-        <span class="meta">
-          <span class="name">丙 · 多任务连续批复台</span>
-          <span class="desc">多件待点头任务走单展手风琴，采纳一条自动展开下一条并同步高亮右侧正文</span>
-        </span>
-      </button>
-
-      <button type="button" class="card" data-nbdev-option="blend" data-nbdev-label="融合多稿（下方点名各取哪块）" onclick="pick(this)">
-        <span class="meta">
-          <span class="name">融合多稿</span>
-          <span class="desc">如“乙的字符级 Diff + 丙的多任务连续批复”，在下方写明</span>
-        </span>
-      </button>
+  <section data-nbdev-question="global-worldline" data-q="global-worldline" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-2">7. 【全局取舍 2/3】作品存在多世界线/回溯线时，世界线选择器放哪里？</h2>
+    <div class="choice-row">
+      <button type="button" class="card" data-nbdev-option="top-bar-conditional" data-nbdev-label="条件提级到 44px 顶栏作品名旁，切一次五景联动（单线作品自动隐藏，推荐）" onclick="pick(this)"><span class="meta"><span class="name">顶栏作品名旁条件显示，切一次全五景联动（推荐）</span><span class="desc">普通单线小说完全不占空间；多线/回溯作品一键全局同步切换。</span></span></button>
+      <button type="button" class="card" data-nbdev-option="scene-header-local" data-nbdev-label="留在设定景与因果景的 46px 岛头内部局部切换" onclick="pick(this)"><span class="meta"><span class="name">留在设定景与因果景岛头内局部切换</span><span class="desc">顶栏更极简，但跨景要各自看世界线。</span></span></button>
     </div>
-    <textarea class="note" rows="2" aria-label="对 Agent 景的意见" placeholder="可选：写下对 Bot 名单、派出去的活托盘、Diff 样式或对照正文的建议"></textarea>
+    <textarea class="note" rows="1" aria-label="全局 2 备注" placeholder="可选备注"></textarea>
+  </section>
+
+  <section data-nbdev-question="global-canon-landing" data-q="global-canon-landing" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-2">8. 【全局取舍 3/3】切入「设定景」默认先看到什么？</h2>
+    <div class="choice-row">
+      <button type="button" class="card" data-nbdev-option="gallery-pinned" data-nbdev-label="固定首标签为「藏书票图鉴墙」，右侧保留已打开的设定条目标签（推荐）" onclick="pick(this)"><span class="meta"><span class="name">首标签固定「藏书票图鉴墙」+ 右侧并开条目标签（推荐）</span><span class="desc">首次切入不空旷，点一下切活页、再点切双章对比。</span></span></button>
+      <button type="button" class="card" data-nbdev-option="last-entry" data-nbdev-label="直达上次查看的单条目活页，图鉴墙作为左栏顶部入口按需点入" onclick="pick(this)"><span class="meta"><span class="name">直达上次查看的条目活页</span><span class="desc">老作者高频核对更快，图鉴墙从左栏置顶进入。</span></span></button>
+    </div>
+    <textarea class="note" rows="1" aria-label="全局 3 备注" placeholder="可选备注"></textarea>
   </section>
 </main>
 <script>
-const QS = ['scene-writing', 'scene-canon', 'scene-agent'];
-const SEATS = {
-  opt1: { url: 'opt1/index.html', title: '甲 · 精装浮岛无缝一体' },
-  opt2: { url: 'opt2/index.html', title: '乙 · 极致沉浸书房降噪' },
-  opt3: { url: 'opt3/index.html', title: '丙 · 职业长篇创作效能' }
-};
-let curSeat = 'opt1';
-function switchSeat(key) {
-  if (!SEATS[key]) return;
-  curSeat = key;
-  document.querySelectorAll('.seat-pane[data-pane]').forEach(el => {
-    el.hidden = el.dataset.pane !== key;
-  });
-  document.querySelectorAll('.tab[data-seat]').forEach(el => {
-    el.setAttribute('aria-current', el.dataset.seat === key ? 'true' : 'false');
-  });
+const SCENES = {"writing": [{"id": "w-a", "title": "写作 A · 书斋精装沉浸派", "desc": "默认两岛极静谧，左岛 46px 切「章目|设定」，右侧按需呼出 W-5 硫酸纸 + W-4 星瑾之眼与 FA-1 随写窗。", "url": "w-a/index.html"}, {"id": "w-b", "title": "写作 B · 职业长篇日更效能派", "desc": "默认三岛开「本场速查」（在场人物红线 + 可打勾伏笔 + 拍卡），左栏卷进度条 + 右下角今日字数环随写胶囊。", "url": "w-b/index.html"}], "canon": [{"id": "c-a", "title": "设定 A · 博物画册策展派", "desc": "藏书票双联展签 + 四卷出场频次微缩柱 + 无缝切 t17 零套娃活页与右侧零挤压书房抽屉。", "url": "c-a/index.html"}, {"id": "c-b", "title": "设定 B · 百章高频速查手账派", "desc": "左岛 46px 即时搜索 + 分类/卷次/状态多维滤镜，一键「第 1 章 vs 第 42 章」双章状态变化对比与全书变动计数。", "url": "c-b/index.html"}], "causal": [{"id": "p-a", "title": "因果 A · 导演时空脉络画布派", "desc": "四线横向全景泳道 + 顶栏全局世界线 + 「演员视角切换眼」一键看星瑾已知/误信/被瞒 + 零挤压悬浮拍抽屉。", "url": "p-a/index.html"}, {"id": "p-b", "title": "因果 B · 编辑部故事板推演派", "desc": "分卷列×可折叠轨道 + 24px 走廊按需显影贝塞尔丝线（百章不炸网）+ 右岛「信息差雷达 + 待定与约束」实时参谋台。", "url": "p-b/index.html"}], "arrange": [{"id": "a-a", "title": "编排 A · 双层同轴叙事织机派", "desc": "上半卷章排拍 × 下半 t17 跨章伏笔丝弦 0.00px 锁轴 + 朱砂当前章针，拖拍跨章实时平移伏笔节点 + 真实字数节奏带。", "url": "a-a/index.html"}, {"id": "a-b", "title": "编排 B · 卷章稿案与小抄协同派", "desc": "宋体稿案章列 + 两档章号导轨一眼看穿 36 章 + 右岛三合一（小抄/未讲拍/构想匣）+ F-3 双屏自动让位。", "url": "a-b/index.html"}], "agent": [{"id": "g-a", "title": "Agent A · 书房多搭子协同室派", "desc": "左极简 Bot 轨 → 中宣纸对谈流与编号锚点 → 右宋体上下文逐块红绿 Diff（保留原稿/采纳/对照落稿切换）+ 底部派出去的活。", "url": "g-a/index.html"}, {"id": "g-b", "title": "Agent B · 交办委托与批复指挥台派", "desc": "左 Bot 轨（支持 60px 纯头像折叠）→ 中主聊内嵌剧情多选/Diff 卡 → 右三合一伴随岛（跨 Bot 批复台|对照稿纸|经过）+ 空输入发送键降权。", "url": "g-b/index.html"}]};
+const QS = ['pick-writing', 'pick-canon', 'pick-causal', 'pick-arrange', 'pick-agent', 'global-islands', 'global-worldline', 'global-canon-landing'];
+let curScene = 'writing';
+let curVariant = 'w-a';
+
+function renderVariantTabs() {
+  const box = document.getElementById('variant-tabs');
+  const list = SCENES[curScene] || [];
+  box.innerHTML = list.map(v =>
+    `<button type="button" class="tab" data-variant="${v.id}" aria-current="${v.id === curVariant ? 'true' : 'false'}" onclick="switchVariant('${v.id}')">${v.title}</button>`
+  ).join('');
+  const active = list.find(v => v.id === curVariant) || list[0];
+  document.getElementById('variant-caption').textContent = active ? active.desc : '';
 }
+
+function switchVariant(vid) {
+  curVariant = vid;
+  document.querySelectorAll('.seat-pane[data-pane]').forEach(el => { el.hidden = el.dataset.pane !== vid; });
+  renderVariantTabs();
+}
+
+function switchScene(sid, preferVid) {
+  if (!SCENES[sid]) return;
+  curScene = sid;
+  document.querySelectorAll('.tab[data-scene-tab]').forEach(el => {
+    el.setAttribute('aria-current', el.dataset.sceneTab === sid ? 'true' : 'false');
+  });
+  const nextVid = preferVid || SCENES[sid][0].id;
+  switchVariant(nextVid);
+}
+
 function full(p, t) {
   if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
   else window.open(p, '_blank');
 }
-function fullCurrent() { full(SEATS[curSeat].url, SEATS[curSeat].title); }
+
+function fullCurrent() {
+  const v = (SCENES[curScene] || []).find(x => x.id === curVariant);
+  if (v) full(v.url, v.title);
+}
+
 function paint(q, val) {
   const want = [].concat(val || []);
   document.querySelectorAll(`[data-q="${q}"] .card`).forEach(b => {
@@ -235,19 +259,24 @@ function paint(q, val) {
     b.setAttribute('aria-pressed', String(on));
   });
 }
-function pick(b, seat) {
+
+function pick(b, sid, vid) {
   const q = b.closest('[data-q]').getAttribute('data-q');
   const val = b.getAttribute('data-nbdev-option');
   if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(q, val);
   paint(q, val);
-  if (seat && SEATS[seat]) switchSeat(seat);
+  if (sid && vid) switchScene(sid, vid);
 }
+
 function note(q, text) { if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(q, text); }
+
 QS.forEach(q => {
   const ta = document.querySelector(`[data-q="${q}"] .note`);
   if (ta) ta.addEventListener('input', e => note(q, e.target.value));
 });
+
 window.addEventListener('DOMContentLoaded', () => {
+  renderVariantTabs();
   if (!window.nbdev) return;
   if (window.nbdev.draft && window.nbdev.draft.onChange) {
     window.nbdev.draft.onChange(s => { if (s && s.answers) QS.forEach(q => paint(q, s.answers[q])); });
