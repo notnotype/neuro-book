@@ -1,0 +1,136 @@
+t19 design.md 审查（Opus，只读）
+被审：.agents/works/w00066-workbench-redesign/tasks/t19-bot-multichat/design.md（master 37d62bed1）
+格式：编号 / 严重度 / 稿子位置 / 问题 / 证据 / 建议改法
+
+[1] 阻断 | 二.1 身份（“owner.id 不变，这几样对新聊天自动成立，nb-harness 与 nbook.agent 不用为是哪场聊天改动”）；第九节 conversation.md 一行
+问题：浏览器端的归属机制按 owner 认“联系人”，而联系人只有一个主对话的“看到”。副聊天与主聊天 owner 相同，打开副聊天时浏览器会把副聊天日志的 seq 当成主聊天的“看到”交给 nbook.bots，推进（只进不退）主聊天的 bots-seen，主聊天的未读被错误清掉或错乱；副聊天的未读线基线也取自主聊天的 seenSeq，画错位置；状态栏的人设/记忆提醒按 owner 取，会挂在每场副聊天上；子会话头上祖先路径“点根回主对话”也回不到副聊天。稿子断言“自动成立、不用改动”不属实，且切片 A 的验收没有一条覆盖它。
+证据：packages/neuro-book/src/plugins/agent/web/contact-opener.ts:328-331 watchSeen 用 host.owner.value 与 host.shownSeq.value 调 provider.seen(owner.id, seq)；bots/web/plugin.ts:89 seen: (id, seq) => store.markSeen(id, seq)；agent/web/session-host.ts:489-503 未读线基线 seenOf(target.owner)；session-host.ts:1298 target.owner 取 owners.known(id)（会话头 owner）；agent/web/owner-providers.ts:60 reminders 按 ownerId。Spec agent/conversation.md 输出 53：“看到：消息视图的聊天区开着有归属的会话……把已应用的日志 seq 交给它的归属插件的 seen”；“在 bot 的聊天里打开子会话：……头上祖先路径的根写身份名，点它回主对话”。
+建议改法：把 SessionOwnerProvider 的 seen/seenOf/reminders/open 改为按会话 id（或 {ownerId, sessionId}）而不是按联系人 id，或由 nbook.agent 只在会话 id 等于联系人 sessionId 时调 seen；在第七节缺口清单里补“缺口 7：归属提供者按会话认聊天”，写进 conversation.md 草案；切片 A 加验收：打开副聊天、读到底后主聊天 bots-seen 与 unread 不变，副聊天未读线按自己的“看到”画。
+
+[2] 重要 | 六（“副聊天的未读与最后一句不打开会话就能算：用会话索引的 runs……索引变了靠 sessionsChanged”）；切片 A 验收 4
+问题：runs 带 line、endedAt 这一点属实，但 nbook.bots 在服务端拿不到副聊天的索引条目，也收不到索引变化：agentKey 的 list() 不列有归属的会话及其后代，agentKey 上没有 page，sessionsChanged 是远程事件、不在 agentKey 上。按稿子现有接口只能打开会话读快照，正好违背“不为数未读把每场聊天都打开”。这是一个漏列的缺口，缺口清单写“都落在 nbook.agent”却没有它。
+证据：harness/session.md 输出 22 “runs，最近 20 次收口的运行 {runId, reason, endedAt}（加 line?……）”（属实）；agent/sessions.md 输出 25 “list 的结果不含有归属的会话，也不含它们的后代……远程与 agentKey 一样”；packages/neuro-book/src/plugins/agent/shared/contracts.ts:183-208 AgentService 只有 create/session/hold/header/list/profiles/toolCatalog/onProfilesChanged/running/startTask，没有 page 与索引变化监听；agent/backend/remote.ts:444-452 sessionsChanged 挂在 options.catalog.onWritten 上、只给远程订阅。
+建议改法：缺口清单补一条“agentKey 按 id 读索引条目（含有归属的会话，至少归属插件自己的）+ 索引写入的服务端通知”，或复用缺口 1 的 owned 查询让它也能交回根本身；切片 A 依赖它，先后顺序要改（A 依赖 nbook.agent 的这条接口）。
+
+[3] 重要 | 六（“看到”对副聊天存运行的 endedAt）；切片 A 验收 4 的 markSeen
+问题：副聊天的“看到”改用 endedAt 时刻，但浏览器交回的只有日志 seq（watchSeen 交的是 shownSeq），会话索引的 runs 只有 {runId, reason, endedAt, line}，没有 seq，nbook.bots 无法把“窗口看到 seq N”换算成“哪些运行看过了”；稿子也没定 markSeen 对副聊天的形状（botId+chatId？through 是 seq 还是时刻）。另外口径差异不止 reason：一次运行里用户插话（steer）会产生几条不带工具调用的最终回复，主聊天按消息数各算一条，副聊天按运行只算一条；按墙钟比 endedAt 在改时钟后会漏算或多算。
+证据：harness/session.md 输出 22 runs 只列 {runId, reason, endedAt} 加 line?；agent/web/contact-opener.ts:328-331 交 seq；bots/main-conversation.md 输出 7 “计数消息是……assistant 事件里不带工具调用的……‘看到’是一个日志 seq”。
+建议改法：二选一写死：(a) 索引的 runs 加收口批的 seq（harness 改动，列进缺口），副聊天“看到”也存 seq，与主聊天同口径；(b) 保留 endedAt，但 seen 接口改成由服务端按 sessionId 记“窗口最后看到的运行 runId/endedAt”，浏览器交 runId。并在 chats.md 草案里写明 markSeen({botId, chatId, through}) 的形状与只进不退规则。
+
+[4] 重要 | 二.4 删除的顺序（第 2 步提交、第 3 步停、第 4 步退役）；切片 B 验收 4
+问题：退役排在“停运行、停后台任务”之后，中间有窗口：第 3 步停任务时，没来得及停的后台子代理恰好收口、或被停的任务按用户停送回执，聊天这时还没退役；空闲的聊天唤起门是开着的，带唤起的回执会开一轮。崩溃恢复更糟：提交点（removing 写进 nbook.bots 存储）之后、退役之前崩溃，重启时 nbook.agent 先起、任务账本按“服务重启”给启动会话补送回执（根会话带唤起），nbook.bots 还没来得及补做退役，被删的聊天就被唤起。删除 bot 的现行顺序同样是先停（第 3 步）后标记，套用时同样有这个窗口。
+证据：agent/jobs.md 输出 13 “不论怎样结束（完成、失败、被 Agent 或用户停掉、插件停止、服务重启），启动它的会话恰好收到一次回执”；输出 14 “根会话（会话头没有 caller）的带唤起”；harness/runtime.md 输出 117 门只在“有停止的受理、或以 aborted、error、interrupted 收口”时关，空闲会话的门保持开；packages/neuro-book/src/plugins/agent/backend/jobs/delivery.ts:213-223 wake = isRoot(owner)。
+建议改法：退役先做，并把它当提交点：先 retire（nbook.agent 落盘，幂等），再写 removing、停运行与任务、改日程、删记录；启动时 nbook.bots 把“会话已退役而记录还在”的项按删除补做完。退役不可撤销，所以 retire 之前的核对（main-chat、unknown-chat）要做完。切片 B 验收 4 改成“在 retire 落盘后、removing 写下前杀进程”与“在 removing 写下后、retire 前杀进程（新顺序下不存在）”两例，并断言重启后被删聊天日志里没有新的 runStarted。
+
+[5] 重要 | 七.4 缺口 6 退役（“之后 send、start、resume、release 得 session-retired；发给它的提醒不进缓冲区、不唤起……倾向服务层”）
+问题：在 nbook.agent 的服务层拦不住全部唤起路径：(1) 退役前已经进了日志、还待发的带唤起提醒，内核在“重新装配做完、会话回到能开运行时”等判定点自己唤起，任何一次打开（用户在会话视图里读它、记忆变更提醒打开它）都可能触发，不经服务层；(2) 异步提问不随中止结算，用户之后应答（resolve），回答作为一条输入进缓冲区、空闲时开新的运行，稿子的拦截名单没有 resolve、enqueue；(3) 子会话向父会话的提问提醒（key question:<job>，wake: true）也是一条唤起路径。服务层只拦“新到的调用”，拦不住日志里已有的状态。
+证据：harness/runtime.md 输出 116 “判定在三处：带唤起的提醒受理时；每个收口批……；重新装配做完、会话回到能开运行时”；输出 42 “异步提问的回答……空闲时开新的运行”；输出 43 “异步提问不随中止、关闭会话、重启结算，重开后照样能应答”；agent/backend/jobs/delivery.ts:237 提问提醒 wake: true。
+建议改法：退役落在内核（会话级事件，例如 retired 或把 wakeGate 永久关上并拒绝开运行），或至少在 nbook.agent 退役时同一批里撤回全部待发提醒、关唤起门、结算未答的异步提问，并让会话表（不是 agentKey 门面）在打开时拒绝开运行；拦截名单补 resolve（会开运行的那类）、enqueue。切片 B 验收加：退役前留一条待发的带唤起提醒与一个未答的异步提问，退役后打开会话、应答提问，都不开运行。
+
+[6] 次要 | 二.4 末段（“删除 bot 今天就有同一个缺口……回执唤起已删 bot 的主对话（从 Spec 推断，未验证）”）；切片 B 验收 2
+问题：缺口基本属实，但条件要写准，否则“先写成失败的测试”可能写成空过的：删除时主对话正在跑，第 3 步以用户身份 abort，收口批关上唤起门，之后的带唤起回执只待发、不唤起；只有删除时主对话空闲（async 派完就收了口，最常见的情形）门才开着，回执会冷打开主对话并唤起一轮。另外现状还有一个稿子没点名的后果：async 子代理在 bot 删除后继续跑、继续花钱（删除不停任务）。
+证据：packages/neuro-book/src/plugins/bots/backend/main.ts:72-80 stopMainRun 只在 running() 里有主对话时 abort 那一轮，不碰任务中心；bots.ts:253 remove 只调它；harness/runtime.md 输出 117 关门条件（停止的受理、aborted/error/interrupted 收口）；agent/jobs.md 输出 14 根会话回执带唤起、“发送方不管会话开没开”。
+建议改法：二.4 与切片 B 验收 2 写明复现条件“主对话空闲、async 子代理在跑时删除 bot”，并加一例“主对话在跑时删除”作对照（现状就不唤起）；把“删除后子代理继续花钱”一并列为现状缺口，B 的停任务一起修。
+
+[7] 重要 | 四 日程表（“现有条目全是这种”“放宽……输出 4”“目标聊天被删除：条目改发主聊天”）；二.4 第 5 步；切片 D
+问题：(1) nbook.schedule 还没有实现（Spec 是 planned，w00043 t10 推迟到最后），“现有条目”不存在，切片 D 依赖一个尚未落地的插件，先后表里没写这条依赖。(2) 现行草案按会话头 owner 认“主对话”：副聊天与主聊天 owner 相同，照现行写法副聊天 schedule_add 已经会记成目标 bot、schedule_list 已经列 bot 的条目，稿子说的“放宽”其实是原样行为，反而要新增“按会话 id 认主聊天”才能实现 here 与“副聊天只列自己的”。(3) 删聊天时“改发主聊天”由 nbook.bots 改条目做不到：scheduleKey 只让插件看到、改得了自己建的条目，用户与 Agent 建的看不到；改目标还会让“确认”作废（Agent 或插件改目标即作废）。(4) 到点时已写下的输入快照里是解析好的会话 id，补发会发进已退役的聊天，得 session-retired，输出 9 的失败码表里没有它。(5) update/remove 的权限按“这个会话自己建的”，主聊天改不了副聊天建、目标是 bot 的条目，与“同一个信任域”的说法不一致，稿子没定。
+证据：docs/specs/bots/schedule.md 头 status: planned；.agents/works/w00043-neurobot/tasks/t10-schedule/README.md “2026-11-30 开发者：日程可以先不做，或者最后做”；schedule.md 输出 4 “这个会话是某个 bot 的主对话（会话头 owner 是 nbook.bots 的这个 bot）时目标记成这个 bot”“目标是它、由这个会话自己建的条目能改能删”；输出 5 “只看得到、改得了自己建的条目，别的得 not-found”；输出 3 “Agent 或插件改了提示词或目标，确认作废”；输出 8 快照“解析好的目标会话 id”；输出 7 第 2 步解析目标。
+建议改法：不改条目，改解析：目标 {kind:"bot", id, chat} 到点时由 nbook.schedule 经 nbook.bots 的服务（新接口，例如 botsKey.resolveChat(botId, chatId) → sessionId | 已删除）解析，聊天已删除就落主聊天并记一次状态；快照补发得 session-retired 时同样改投主聊天（或按“目标没了”）。主聊天判定写成“会话 id 等于 nbook.bots 交出的主聊天 id”。把切片 D 写成对 planned 的 schedule.md 直接改写，并在先后里注明依赖 w00043 t10；update/remove 跨聊天的权限明确写一句。
+
+[8] 重要 | 七.4 缺口 3 Agent 工具一半（“agent_send、agent_answer、kill、wait 的 not-owner 判断放宽为对方的根与自己的根同一个 owner、且自己是主聊天”）；切片 E 验收 3
+问题：放宽 nbook.agent 的 not-owner 不够，内核与任务中心按“父会话”这个具体身份认人：(1) agent_answer 是以调用方身份 resolve，内核只收会话头 caller 那个父会话的回答，主聊天答副聊天子会话的 caller 提问会得 not-allowed；(2) 父会话 kill 或连带中止留下的话 heldBy 是那个父会话，只有它能放行，主聊天的不带话 agent_send（start/resume）放不了；“父会话能接着跑的运行”也只认父会话开的；(3) agent_send 以发送者身份登记任务，回执回到主聊天而不是派它的副聊天，副聊天的 jobs、wait 与卡片看不到这次运行，两边账对不上；(4) 子会话的 Agent 模式按 agent_send 调用方收紧，主聊天与副聊天模式不同时效果取决于谁发。稿子的代价只写了“放宽了一条权限边界”。
+证据：harness/runtime.md 输出 41 “提问用户都能答，会话头 questions: caller 时也收 caller 那个父会话的；其余得 not-allowed”；agent/subagents.md 输出 9 “只对自己派出的子会话（会话头 caller.id 是自己）”、输出 10 “叶子上有父会话能接着跑的运行（父会话开的、不是用户停止的）”、输出 16 “留着的话 heldBy 是父会话，父 Agent 再发话或不带话的 agent_send 能放行它们”、输出 13 模式收紧按父会话；agent/jobs.md 输出 13 回执给“启动它的会话”。
+建议改法：二选一定清：(a) 主聊天代管时由 nbook.agent 以“子会话的真父会话（caller.id）”的身份执行这些操作，任务登记到真父会话、回执回真父会话，调用记录写“主聊天代发”；(b) 收窄到主聊天只能 agent_send 带话与 kill，不提供 agent_answer、不带话的继续，并把这些限制写进工具说明。无论哪种，切片 E 验收 3 补 agent_answer caller 提问、kill 后放行、回执去向三例。
+
+[9] 重要 | 四 日程表第 3 行（schedule_add 放宽到“自己所在的 bot 的主聊天”）；三.1 写授权（“和现状同一个已知风险，不新增种类”）；一 理由表
+问题：提案安全一节明写了“日程工具只能给自己所在的会话排，读过外部内容的会话因此不能给别的会话埋一条持久的周期提示词”，这是一条有记录的防线，第一节理由表没列它，第四节直接拆掉了；再叠加第五节的“副聊天可以绑一本书”（作品文件、导入的第三方文字是新的外部内容来源）与第三节的“副聊天也能写常驻记忆”，一场读了外部内容的副聊天能同时给主聊天埋周期提示词、往所有聊天的常驻提示词里写指令，攻击面不是“1 场变 N 场”这么简单，而是“任何一场都能持久影响全部”。稿子把它说成不新增种类，依据不足。
+证据：docs/proposals/neurobot.md 第四节第 13 小节 “Agent 的日程工具只能给自己所在的会话排，读过外部内容的会话因此不能给别的会话埋一条持久的周期提示词（第 6 小节）”；bots/memory.md “常驻记忆与人设效力相同，都不受审批保护”；bots/schedule.md 输出 3 Agent 建的条目“没确认”。
+建议改法：第一节理由表补这一行并给出处理；保留“只排给自己”的缺省（副聊天排的落它自己），要落主聊天时由用户在日程表单里改目标；或者副聊天排给主聊天的条目强制“待你确认”且未确认不发（现行是未确认也发、只少带 userAuthored），在第十节交开发者定。绑书的副聊天是否能写常驻记忆一并写明。
+
+[10] 次要 | 三.3（“用户在编辑器里改记忆不发提醒（现状的人设已变提醒照旧只管人设）”）；二.1 身份
+问题：现行“人设已变 / 记忆有问题”提醒只对主对话做：检查器按 bot 跟踪、指纹按主对话会话 id 取，也只在主对话被持有时出现。副聊天不被持有，用户改人设后副聊天既不自动换、也没有任何提示，一直用旧人设到它下一次压缩或 /reload；稿子没交代副聊天的这块是有意不做还是漏了。结合第 1 条，若浏览器按 owner 取提醒，副聊天上又会显示主聊天的提醒、点“应用”却 /reload 了副聊天，指纹对不上。
+证据：packages/neuro-book/src/plugins/bots/backend/health.ts:142、155、209 都用 mainSessionId(botId)；bots/memory.md 输出 11 “bot 的主对话的状态栏上出现下面两种提醒（没事时不出现，主对话没被持有时也没有……）”。
+建议改法：在第三节写明副聊天的提醒口径：要么按会话（打开着的副聊天也做人设指纹检查），要么明确副聊天不出提醒、并在第 1 条的接口改动里让提醒按会话 id 取，避免挂错。
+
+[11] 重要 | 二.5 与切片 A 验收 1（“升级后起服务端，bot-lyra 目录逐字节不变”）
+问题：这条验收在真实运行时很可能做不到，也就证不了“一句不丢”：起服务端会持有主聊天，打开时内核比对 Profile 哈希、不同就补写 profileChanged{code-updated}；切片 A 改了 nbook.bots（以及之后切片改 nbook.bots.memory 扩展）时首次打开就会追加这一条；打开时索引与日志末尾不一致、或旧索引缺 runs.line 要补写时 index.json 会重写。实施者到时只能放宽断言，放宽到哪里稿子没定。
+证据：harness/session.md 实现合同 “比对 Profile 哈希（不同就写 profileChanged{reason: "code-updated"}）”；session.md 输出 22 “加它之前写的索引打开会话时按日志补上”、输出 19 “打开会话时与日志末尾比对，不一致就重建”；bots/memory.md 已知限制 “装上它们的这个版本第一次打开每个已有会话时，日志里多一条装配变化（profileChanged，原因 code-updated）”。
+建议改法：把验收改成可证伪的两句：日志文件升级前的全部字节是升级后文件的前缀，之后只允许出现列举的事件种类（profileChanged code-updated）；升级前后按同一个 seq 区间读出的对话消息逐条相同、unread/last/seenSeq 相同。另用变异（升级代码里故意改写一条旧事件）确认断言会失败。
+
+[12] 次要 | 二.5（“远程服务升版本，旧窗口照通道规则得 version-changed 重载；没有数据层面的不兼容”）
+问题：只写了 nbook.bots/bots 升版，漏了 nbook.agent/sessions：send、start、resume、release 新增失败码 session-retired，新增 page 的 owned、abortTree、followUp，按先例改失败码要升版（changeProfile 加 owned-session 时就升过）。“没有数据层面的不兼容”也只看了升级方向：回退到旧版本时，若退役是内核事件，旧内核读不懂；若是索引标记，旧版本看不到退役，被删的聊天会照常被回执唤起；旧版本还会把副聊天当作“别的会话”拒写记忆（这一点可接受）。
+证据：agent/sessions.md 输出 26 “changeProfile 的失败码因此多了一个，远程合同 nbook.agent/sessions 升一版：按旧合同调用的窗口连上得 version-changed”。
+建议改法：二.5 补 nbook.agent/sessions 的版本号与 agentKey 视图的码变化；加一段“回退”说明：退役落盘形状选定后写清回退到旧版的后果（或声明不支持回退）。
+
+[13] 重要 | 二.2 chats 的 state 列（“非主聊天只有 none、idle、running、waiting、unavailable”）与 dispatched、四 末行“按聊天分别数”
+问题：这些服务端字段在 agentKey 上都取不到：agentKey 只有 running()（打开着且在跑的会话 id），没有 waiting（activity 只在远程、只看打开着的句柄），没有 tree、jobs；稿子缺口 1 只给 page 加了 agentKey 版本，没给 tree/pending/activity。nbook.bots 要在 list()、chats() 里交 state 与 dispatched 计数，就得为每场聊天每次变化去打开会话或订阅远程事件，与“不打开”的承诺冲突。
+证据：packages/neuro-book/src/plugins/agent/shared/contracts.ts:183-208（AgentService 无 activity/tree/jobs）；agent/sessions.md 输出 15 “远程 activity……只看打开着的句柄”、输出 19 tree/jobs 都是“远程”。
+建议改法：缺口清单补“agentKey 的 activity 与变化监听”（或让缺口 1 的 owned 查询带根本身与 state），并写明 nbook.bots 用哪个事件刷新 chatsChanged、botsChanged，节流多少。
+
+[14] 次要 | 二.3 新开的顺序第 2 步（只处理 session-exists 与 owner-mismatch）
+问题：建会话中途崩溃会留下只有会话头的日志，重启补做第 2 步时 create 可能得 session-incomplete（参数对上会补成完整，参数对不上——例如这期间 bot 改了 Profile——会一直失败）；稿子只写了 session-exists。还有：建会话带了 project，而主对话那套恢复（读会话头比 owner）不比 Profile 与 project，碰到同 id、owner 对、Profile 不同的残留会“当已建”。
+证据：agent/sessions.md 输出 32 “agentKey 的 create……会话头对不上时 create 得 session-incomplete”；bots/main-conversation.md 输出 9 主对话对这个码有专门的处理。
+建议改法：第 2 步补 session-incomplete 的分支（同主对话输出 9：用记录里的参数再建一次，对不上就写诊断、删记录项）；“当已建”时同时比 Profile 与 project。
+
+[15] 重要 | 七.4 缺口 5 followUp（“由 nbook.agent 以父会话的身份发……调用记录写明用户经界面代发”）
+问题：用户亲手打的话以父会话身份进子会话，在内核与审批里就成了“派你的 Agent 写的”：auto 审批不把它当用户授权（用户说“可以删 x”不算数）；循环守卫、费用守卫只认用户本人的新话，followUp 解除不了子会话的 tool-call-loop 停顿；子会话里显示的作者是父 Agent，不是用户。“调用记录写明代发”只能写在 nbook.agent 自己的记录里，内核的 by 是会话身份，没有地方放这句。稿子把它当成纯接口补齐，没有写这些后果。
+证据：agent/permissions.md 输出 20（planned）“派它的 Agent 写的（会话身份的话）与其余宿主发的也给它看，标明不是用户的授权”；agent/run-guards.md 输出 10（planned）“只认用户本人的新话……会话或宿主发的话……不解除”；agent/sessions.md 输出 21 “会话的身份只给 nbook.agent 自己”。
+建议改法：改成两步：以用户身份在子会话里发（作者、授权、守卫都对），再由 nbook.agent 把这次运行登记成父会话名下的任务（复用 agent_send 对“用户自己开的运行，插话时登记一个归调用方的任务”的做法），回执照样回父聊天。若坚持以父会话身份发，第十节交开发者确认“代发的话不算用户授权”这个后果。
+
+[16] 次要 | 七.2 代价（“中间祖先的索引丢了时算不出……这类子会话在会话视图里归未知来源”）
+问题：说法与现行规则相反。祖先链断开时，断开处以下的会话按现行规则会照常出现在普通会话列表里（不再被当作有归属的树），而缺口 1 的 owned 查询从有归属的根往下找，根本走不到它们，会话视图里不会出现，更谈不上“未知来源”。
+证据：agent/sessions.md 输出 25 “中间的祖先没有索引时，断开处以下的会话照常列出（已知限制）”。
+建议改法：改写成“这类子会话回到普通会话列表，不进会话视图（已知限制同 sessions.md 输出 25）”，或者让缺口 1 的查询另交“链断开的后代”并定义它们的去处。
+
+[17] 重要 | 二.3 第 1 步（“在 bot 的链上（与 ensureMain、删除同一条）”）；七.5 末条（删除 bot 时全部聊天一起退役）
+问题：现状不是一条链：ensureMain 排在 MainConversations 的按 bot 链上，删除 bot 排在 BotService 的全局写入链 #serial 上，删除的第 1–4 步（核对、停主对话、写删除标记）不在按 bot 链里，只有第 5 步的 retire 才排进按 bot 链。照稿子把 createChat 放在按 bot 链上，删除 bot 的第 1–4 步期间可以并发新开一场聊天：删除按当时的聊天记录逐个退役，会漏掉这场刚建出的、没退役的聊天，它归一个已删除的 bot、照常能被回执与日程唤起。removeChat 与 bot 删除之间、createChat 与 too-many-chats 计数之间也有同类竞争。
+证据：packages/neuro-book/src/plugins/bots/backend/bots.ts:14 “新建、删除、置顶排成一条写入链（#serial）”、bots.ts:244 remove 在 #serial 里；main.ts:103、117-127 ensure 走 #chains 按 bot 链；main.ts:137-151 retire 只在删除第 5 步排进按 bot 链；bots/main-conversation.md 输出 1 “bot 删除之后（bots.md 输出 23 第 5 步起）ensureMain 得 unknown-bot”。
+建议改法：写明聊天的新开、删除与 bot 删除排在同一条按 bot 的链上（把 bot 删除的第 1–4 步也挪进按 bot 链，或 createChat/removeChat 也走 #serial）；删除 bot 在提交点之前先封住这个 bot 的 createChat（同 ensureMain 的 #retired 做法），提交之后从聊天记录重新枚举再退役。切片 B 加一例：删除 bot 与 createChat 并发，结束后这个 bot 名下没有未退役的会话。
+
+[18] 重要 | 八 外部 Agent 留位（“bot 记录加可选的 runtime……这次只在 Spec 草案里预留语义，不写代码：读到不认识的 runtime 时这个 bot 记不可用，不当成记录读不懂、不影响别的 bot”；“外部 bot 的 profile 可以为 null”；聊天记录的 sessionId 以后改成 {backend, ref}）
+问题：按现行代码，这一条恰恰必须这次写代码才能成立：全部 bot 存在同一份 bots 记录里，单个 bot 的 schema 是 additionalProperties: false、profile 必填字符串，多出 runtime 或 profile 为 null 会让整份记录校验失败，按“记录读不懂”处理，所有 bot 一起不可用，而不是“只这个 bot 不可用”。新加的 bot-chats 记录如果照同样写法，以后的 {backend: "external", ref} 同样会让旧版本把整份聊天记录判成读不懂。现在不放宽，就要等外部 bot 落地那一版再改，届时旧版本（回退或多版本并存）照样读坏。
+证据：packages/neuro-book/src/plugins/bots/backend/store.ts:14-24 BotRecordSchema（id/name/preset/profile/createdAt，additionalProperties: false）与 BOTS_RECORD（bots: Type.Array(BotRecordSchema)）；bots/bots.md 输出 6 “记录读不懂（损坏、版本不认识）时不当成没有 bot：不建新的，写诊断 bots.record-unreadable”。
+建议改法：切片 A 里就把 bot 记录与 bot-chats 的读取改成逐项校验（单项不合只让那一项不可用并写诊断）、runtime 作为可选的开放对象放进 schema；或者明确外部 bot 落地时整份记录升 version 并走迁移，第八节改写成这个方案，不再声称“不写代码也不堵死”。
+
+[19] 重要 | 切片 B 验收 1（“之后人为让子会话再跑完一轮，回执不进已删聊天……有 agent.notice-to-retired”）与验收 2
+问题：这条验收可以空过：用户（或测试）直接在子会话里开的运行不登记任务，本来就不会给父会话送回执，“回执不进已删聊天”在没有退役机制时也成立；而删除时第 3 步已经 killJob 了全部任务，被用户停掉的任务的回执不带唤起，同样证明不了“退役挡住了唤起”。真正要证的是“退役之后仍有带唤起的提醒或开运行的指令打到这场会话”时不开运行。
+证据：agent/subagents.md 输出 10 “用户在子会话里自己开的运行，插话时登记一个归调用方的任务”（只有插话附着时才登记）；agent/jobs.md 输出 14 “只有被用户停掉的几件时不带（唤起）”。
+建议改法：改成可证伪的写法：退役后以宿主身份对它发一条 wake: true 的提醒、对它 send、对它的未答异步提问 resolve，各自断言日志里没有新的 runStarted 且有对应的拒绝或诊断；再用一个“停不下”的任务（测试插件登记、由测试控制何时收口）在退役后收口，断言回执走不可送达路径。先在未实现退役的代码上跑，确认这些断言会失败。另：送回执遇到 session-retired 时，现有账本会按“永久送不了”记 job-receipt-undeliverable（delivery.ts:284-290），只要别把它列进 TRANSIENT；稿子另起的 agent.notice-to-retired 与它的关系要写清，免得一件事两条诊断。
+
+[20] 次要 | 三.2 stale-write（“只管 bot://”）；三.3 变更提醒（“写成功 bot://memory/ 下的文件后”）
+问题：同一个文件有几种写法：bot://memory/x.md、bots://lyra/memory/x.md（聊天按会话 id 有写权，全局地址同样写得进），以及 memory/ 下的链接。若按地址前缀判，换成全局地址或经链接写就绕过了 stale-write，也不触发变更提醒。
+证据：bots/memory.md 输出 2 写授权按调用方、对 bots:// 判；输出 3 bot:// 是 bots://<bot id>/ 的单数写法；输出 8 写入提示 “在这个 bot 的 persona.md 或 memory/ 下写成功一个文件之后”（按落点，不按地址写法）。
+建议改法：两处都写成“按解析后的落点（bots://<bot id>/memory/ 下，含经链接）判”，与输出 8 的写法一致。
+
+[21] 次要 | 三.3 变更提醒的代价（“没打开的聊天发提醒要打开它（写日志）。只发给 30 天内有过活动的聊天”）；六 估算
+问题：一次记忆写入会冷打开最多 99 场副聊天（每场按提案的量级可能上秒、上百 MB），bot 写记忆又很频繁，这个代价和“只持有主聊天、按需打开”的取向相反；“30 天内有过活动”也要读索引（见第 2 条）。另外打开会话本身是唤起判定点之一，见第 5 条。
+证据：harness/runtime.md 输出 112 提醒受理要写日志（noticeQueued）；提案第三节 98,667 条事件打开 1,140 ms、堆增 105 MB；harness/runtime.md 输出 116 “重新装配做完、会话回到能开运行时”判唤起。
+建议改法：只给此刻打开着的聊天发提醒；没打开的由 nbook.bots 记一个“自它上次快照后记忆变过”的标记，在它下一次经 openChat、日程或回执被打开时（或在 mount 时由 nbook.bots.memory 扩展自己比对）补发一条。或者干脆不发提醒、只在副聊天的提示词说明里写“别的聊天可能改过记忆，改前先读”。
+
+[22] 次要 | 十 “要开发者定的”；二.2 改名行（“见第十节的问题清单”）；五 末句（“第十节问题 1”）；七.3（“第十节问题 2”）
+问题：第十节只写“见 Task README”，README 的同名小节写“见 design.md 第十节”，两头互指、都是空的；正文三处引用的“问题 1、问题 2、问题清单”都落空，开发者无从拍板。
+证据：design.md 第十节；README.md “要开发者定的：见 design.md 第十节，审查后定稿”。
+建议改法：在 design.md 第十节写实际问题清单（不超过四条，见本报告末尾建议），README 只链过去。
+
+[23] 次要 | 六 内存与休眠；切片 A–E 验收
+问题：开发者要求定清的“内存与休眠”只有估算（“主 Agent 估算，未实测”），切片验收里没有一条去量：没有“N 场副聊天各跑一轮后空闲 30 秒全部关闭、堆回落”的验收，也没有“10 场同时打开的堆增量”的探针；“副聊天空闲会关闭”这一条在订阅、记忆提醒、派出会话一栏（若订阅了子会话）等路径下是否真能关，没有可证伪的检查。
+证据：design.md 六 “估算（主 Agent 估算，未实测）”；切片 A 验收 4 只断言“重启后不打开副聊天”。
+建议改法：切片 A 加验收：副聊天跑完一轮、窗口退订后 30 秒内它不在打开着的句柄里（注入时钟）；主聊天写记忆触发提醒后副聊天也在 30 秒后关闭；另加一个探针记录 10 场各 1 万条事件同时打开的堆增量，结果写回第六节，超过预算再上检查点快照。
+
+[24] 重要 | 二.2 chats 的 state；十二 Bot 列表一项（“派出的会话在跑几个、等你几个”）；四 末行
+问题：浏览器现在按“活动条目的 root 等于联系人的主对话 id”判联系人在跑、等你处理（联系人行、侧轨头像、书房看板娘的“!”与“等你处理”气泡都靠它）。副聊天本身在等审批、或副聊天派出的子会话在等用户时，root 是副聊天的会话 id，bot 联系人上什么都不显示；开发者说平时只看 bot 与主聊天，这类等待就只能等 30 分钟期限过期。稿子给了 list() 的 dispatched 计数，但没说现有的这些按 root 判的入口要改，也没把“副聊天自己在等你”算进任何联系人级的数字。
+证据：packages/neuro-book/src/plugins/agent/web/contact-opener.ts:100-105 activityOf 按 item.root === sessionId（联系人的 sessionId 即主对话）；agent/conversation.md 输出 54 看板娘 “有等你处理的事（按会话树的根算，同输出 53 的 bot 一页）时换成警示色的 !”。
+建议改法：联系人级的“在跑 / 等你处理”改成按 owner 聚合（根会话的 owner 等于联系人，activity 条目带根的 owner，或由 nbook.bots 交 waiting 合计）；在第十二节把“副聊天自己等你”与“副聊天派出的会话等你”都列进 bot 一项的数据，并在 conversation.md 草案行写明改动。
+
+[25] 次要 | 引用笔误（三.2 “从 builtin-tools.md 输出 5、10 与表推断”；六 “索引变了靠 sessionsChanged（同上输出 35）”；七.4 缺口 1 “agentKey 同样有”）
+问题：(1) edit 的冲突核对在 builtin-tools.md 输出 11（写回时核对这次调用里读到的基线）与 12（陈旧行锚按引擎规则拒绝），输出 5 只讲 read 的分页与标记，输出 10 讲目标必须存在；且 replace 是另一个工具 edit-replace。(2) “同上”指的是 harness/session.md，sessionsChanged 在 agent/sessions.md 输出 35。(3) “agentKey 同样有”与现状不符：agentKey 上现在没有 page。结论基本不受影响，但第 (3) 处会让人以为只是加个参数。
+证据：docs/specs/agent/builtin-tools.md 输出 5、10、11、12 原文；docs/specs/agent/sessions.md 输出 35；packages/neuro-book/src/plugins/agent/shared/contracts.ts:183-208。
+建议改法：改正引用；缺口 1 写成“agentKey 新增 page（或等价的 owned 查询）”。
+
+—— 第 5 维度：建议写进第十节、真正要开发者拍板的（不超过四条）——
+Q1 副聊天的信任范围（对应第 9 条）：副聊天能不能写常驻记忆、能不能把日程排进主聊天？推荐：能写记忆（这正是“共用记忆”的要求），日程缺省落它自己，要进主聊天由用户在日程表单里改目标；绑了书的副聊天同样能写记忆，风险写进已知限制。影响：保住提案第 13 小节“读过外部内容的会话不能给别的会话埋周期提示词”这条防线。
+Q2 主聊天代管别的聊天派出的会话做到哪一步（对应第 8、15 条）：(a) 只看、停、批准审批（停靠区），追问走“以用户身份发、回执回派它的聊天”；(b) 另外让主聊天里的 bot 也能 agent_send/agent_answer 别的聊天的子会话（要以真父会话身份代办）。推荐 (a)：第一版不放宽 Agent 工具的 not-owner。影响：用户在主聊天里的话是否算对子会话的“用户授权”、回执落在哪场聊天。
+Q3 副聊天的动静要不要冒到 bot 这一层（对应第 1、24 条）：副聊天有新回复、副聊天或它派出的会话在等你处理时，bot 联系人的未读角标、状态栏“N 条新消息”、看板娘的“!”算不算它们？推荐：等你处理算（否则只能等 30 分钟过期），未读只给“别的聊天有未读”的小标记、不进数字。
+Q4 第一版范围（对应第五节、七.3、第 7 条）：副聊天绑书做不做；会话视图只列派出的会话还是并入普通会话；切片 D 是否等 nbook.schedule（w00043 t10，目前推迟）落地后再做。推荐：绑书与并入普通会话都不做，切片 D 并进 t10 的 planned Spec 一起做。
+
+残留进程：无（本次审查未启动任何服务或后台进程）。
