@@ -32,6 +32,9 @@ export function clientConfig({client, connection, origin, project}: ConfigInput)
             ...(connection === "address" ? [`url = ${quoted(url)}`] : [`command = "nbook"`, `args = [${args.map(quoted).join(", ")}]`]),
             // Codex 缺省等 60 秒就放弃，短于等用户批准的 5 分钟。
             `tool_timeout_sec = ${String(TOOL_TIMEOUT_SECONDS)}`,
+            // 写入由 NeuroBook 的审批卡把关，Codex 那边不再问一次；不带这项时 `codex exec`（审批为 never）一律不调没标只读的工具，
+            // 写入工具到不了 NeuroBook。开发者 2026-12-22 定（w00072 事项 68）。
+            `default_tools_approval_mode = "approve"`,
         ].join("\n");
     }
     // 地址里的值都经过百分号编码，作品 id 是 UUID：双引号在各种终端里都够用。`--scope user`：在哪个目录运行都算数。

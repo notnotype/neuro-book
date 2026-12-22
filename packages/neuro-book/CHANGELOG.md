@@ -27,7 +27,7 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
   - 新增准全屏沉浸大画布浮层（`Mod+Shift+G` 或正文顶栏「剧情画布」），可在不打乱底层编辑区标签的前提下切换因果网、章节编排与双视图对照，并支持一键退回右分屏对照或全书双视图分屏，按 `Esc` 优先关闭编辑窗再退回正文光标；
   - 新增原生 `nb-layout`「本章小抄」视图（`Mod+Shift+H` 或正文顶栏「本章小抄」），自动跟随当前活动正文章节展示本章拍卡与剧情要点，并支持资源管理器活页夹章节右键直达章节编排或因果网。
 - 外部 Agent（Claude Code、Codex 等）能操作运行中的 NeuroBook，用的是与应用内 Agent 同一套工具：读写文件（`read`、`grep`、`glob`、`write`、`edit`）、设定、剧情与作品管理；不开放 `shell`。
-  - 经 MCP 连接：设置里的“外部 Agent”页给出 Codex 与 Claude Code 各一段能复制的配置，直连应用的地址，或经 `nbook mcp` 转发。只接受本机的连接，网页不能跨站调用。
+  - 经 MCP 连接：设置里的“外部 Agent”页给出 Codex 与 Claude Code 各一段能复制的配置，直连应用的地址，或经 `nbook mcp` 转发；Codex 的配置让写入只在 NeuroBook 里批准一次，`codex exec` 也能调写入工具。只接受本机的连接，网页不能跨站调用。
   - 经 `nbook` 命令：`nbook tool list|describe|call` 列出、查看、调用开放给外部的工具；`nbook context` 打印写作的工作方式与规则文件，`nbook docs` 读应用的文档，`nbook path` 把 `project://` 这类地址换成真实路径，`nbook session` 查看外部会话。
   - 外部 Agent 的写入过 NeuroBook 的权限规则与审批：缺省每次询问，页面底部出现审批卡，可以批准、本次运行期间都批准、以后都允许，或带一句话拒绝；5 分钟没人应答就不执行。设置的“运行可靠性”里可以改成放行写入，或关掉“允许外部 Agent 调用”。
   - 外部 Agent 的写入在作品历史里记为外部会话的来源；设定与剧情的写入能按修订还原，正文等文件的写入目前在应用里还不能撤销。断线时带同一个调用号重发，不会写两次。

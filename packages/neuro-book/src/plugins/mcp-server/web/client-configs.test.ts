@@ -17,13 +17,14 @@ function shellWords(line: string): string[] {
 }
 
 describe("Codex 的配置", () => {
-    it("直连：服务名 neurobook，地址带客户端名与作品，工具超时长过审批等待", () => {
+    it("直连：服务名 neurobook，地址带客户端名与作品，工具超时长过审批等待，工具调用不在 Codex 里另问", () => {
         const parsed = Bun.TOML.parse(clientConfig({client: "codex", connection: "address", origin: ORIGIN, project: PROJECT})) as {mcp_servers: Record<string, Record<string, unknown>>};
         const server = parsed.mcp_servers["neurobook"]!;
         const url = new URL(server["url"] as string);
         expect(url.origin + url.pathname).toBe(ORIGIN + MCP_ENDPOINT_PATH);
         expect(Object.fromEntries(url.searchParams)).toEqual({client: "codex", project: PROJECT});
         expect(server["tool_timeout_sec"]).toBe(TOOL_TIMEOUT_SECONDS);
+        expect(server["default_tools_approval_mode"]).toBe("approve");
         expect(server["command"]).toBeUndefined();
     });
 
@@ -32,6 +33,7 @@ describe("Codex 的配置", () => {
         const server = parsed.mcp_servers["neurobook"]!;
         expect(server["command"]).toBe("nbook");
         expect(server["args"]).toEqual(["mcp", "--client", "codex"]);
+        expect(server["default_tools_approval_mode"]).toBe("approve");
         expect(server["url"]).toBeUndefined();
     });
 });
