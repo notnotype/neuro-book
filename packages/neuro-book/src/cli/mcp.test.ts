@@ -72,9 +72,9 @@ afterAll(async () => {
     if (tmp !== "") await rm(tmp, {recursive: true, force: true});
 }, 60_000);
 
-async function connect(options: {readonly modern?: boolean; readonly args?: readonly string[]; readonly cwd?: string} = {}): Promise<Client> {
+async function connect(options: {readonly modern?: boolean; readonly args?: readonly string[]; readonly cwd?: string; readonly client?: string} = {}): Promise<Client> {
     const client = new Client({name: "mcp-test", version: "1"}, options.modern === true ? {versionNegotiation: {mode: "auto"}} : {});
-    const args = [nbook, "mcp", "--state-root", stateRoot, "--client", "codex", ...(options.args ?? ["--project", book.name])];
+    const args = [nbook, "mcp", "--state-root", stateRoot, "--client", options.client ?? "codex", ...(options.args ?? ["--project", book.name])];
     await client.connect(new StdioClientTransport({command: "bun", args, env: env(), cwd: options.cwd ?? tmp, stderr: "ignore"}));
     clients.push(client);
     return client;
@@ -137,6 +137,23 @@ describe("应用在运行", () => {
         const client = await connect({args: [], cwd: stranger});
         expect(client.getInstructions()).toContain("没有绑定作品");
         expect(codeOf(await call(client, "project_list", {}))).toBeNull();
+    }, 60_000);
+
+    test("只有调用工具才建外部会话；与同名客户端经命令行绑同一本书是同一个外部会话", async () => {
+        /** `nbook session` 取（客户端名、作品）的外部会话，交回是不是这次新建的。 */
+        const session = async (client: string): Promise<{readonly session: string; readonly created: boolean}> => {
+            const child = Bun.spawn(["bun", nbook, "session", "--json", "--state-root", stateRoot, "--client", client, "--project", book.name], {env: env(), stdin: "ignore", stdout: "pipe", stderr: "ignore"});
+            expect(await child.exited).toBe(0);
+            return JSON.parse(await new Response(child.stdout).text()) as {session: string; created: boolean};
+        };
+        const idle = await connect({client: "only-listed"});
+        await idle.listTools();
+        expect(codeOf(await call(idle, "guide", {}))).toBeNull();
+        expect((await session("only-listed")).created).toBe(true);
+
+        const used = await connect({client: "shared"});
+        expect(codeOf(await call(used, "read", {path: "project://chapter.md"}))).toBeNull();
+        expect((await session("shared")).created).toBe(false);
     }, 60_000);
 
     test("--json 用不了：以 2 退出、码 usage", async () => {
