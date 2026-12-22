@@ -1,0 +1,54 @@
+w00072 t01 Spec 晋升前的逐句核对（2026-12-21，分支 notnotype/w72-mcp-server）
+只核对、没晋升：等开发者定 Codex 配置那一项（mcp-server.md 输出 12 可能随之改），再统一补测、改（planned）、请示合入。
+测试路径相对 packages/neuro-book/src。“有”= 有用例断言这句；“缺”= 晋升前要补的；“只在下层”= 断言在 agent 层，MCP 这层走同一个映射没单测。
+
+== agent/mcp-server.md（整份 planned，晋升后改 implemented） ==
+输出 1 每个请求自带身份：重启后同一客户端接着调用、会话不变 —— 有（plugins/mcp-server/mcp-server.test.ts“同一个客户端接着调用，不用重连”；cli/mcp.test.ts“重开之后同一个客户端接着调”；12-21 样例作品实测）。
+  “没写 client 就是 mcp”、“不看协议里自报的名字”、“连接、列清单与 guide 不建外部会话” —— 缺。
+输出 2 绑定：project 绑定、没绑时 project 必填与 projects:// 可用、project:// 得 no-project、找不到得 project-not-found —— 有（“没绑作品”“地址里的作品找不到”）。“与同名客户端经命令行绑同一本书是同一个外部会话” —— 缺（命令行与 MCP 交叉）。
+输出 3 Origin 403 —— 有。Host 核对 —— 只在下层（server-host 的测试）。
+输出 4 Authorization 401 —— 有；“以后按凭据定会话”是留位置的说明，不可测。
+输出 5 工具清单：名字换 _、只读标记、说明原样、没绑时 project 必填、总开关关着照样列 —— 前四项有；“换完同名都不列、写 mcp-tool-name-conflict” —— 缺；“总开关关着照样列出” —— 缺。
+输出 6 guide —— 有（交回作品与写作约定）；“不受总开关影响” —— 缺。
+输出 7 连接说明 —— 部分（断言含书名）；“地址写法、写入要等批准、先调 guide” —— 缺。
+输出 8 每次调用新调用号 —— 只在下层（call.test 调用号；MCP 层“同一个请求号的两个客户端互不影响”间接）。
+输出 9 结果：文字、图片、失败第一行是码、超限截短带产物地址、结构化值第二段 —— 文字、图片、码、结构化值有（12-21 新加）；超限截短在 MCP 层 —— 只在下层（call.test“结果超过上限”）。
+输出 10 等待批准：事件流、15 秒保活、响应头先发、进度每 10 秒 —— 有（“等批准时响应头与保活照发”“带进度的请求”）。
+输出 11 取消：断开、关流、notifications/cancelled、按 Mcp-Session-Id 配对 —— 断开与取消有（两代协议各一遍）；“取消请求没带这个头时不取消任何调用” —— 缺。
+输出 12 设置页 —— 有（McpServerPage.dom.test 6 条、client-configs.test 4 条、e2e/external-approvals.e2e.ts 第 2 条）。待开发者定是否加 default_tools_approval_mode。
+失败表 1、2、4 有；3（415、413）缺；5 external-disabled 经 MCP 缺（下层有）；6 插件停用时 404/503 缺（cli/mcp.test 有“入口不在”的转发说法）；7 agent-stopping 经 MCP 缺（下层有）；8 有（user-denied）；9 有（cli/mcp.test“关掉时 no-instance”）。
+验收 1–7、9–13 有；验收 8“之后再点批准不会执行” —— 有（external-approvals.test“调用方取消”）。验收 2“来源是外部会话” —— 只在下层（external-approvals.test 第 249 行的记账者断言）。
+Smoke —— 做过：12-21 开发服务加样例作品星瑕，官方客户端列 34 个工具、读、改、审批、拒绝、canon_write 后 canon_revert 还原（r30 → r31，读回 not-found）、重启服务端后老客户端不重连接着读、新客户端写入重新出卡；Codex 三次短试第三次读改读全通。
+
+== agent/external.md 的（planned） ==
+第 21 行非目标删除 —— 晋升时删掉旧句。
+输出 1 invalid-client —— 有（sessions.test“客户端名要显示在审批卡上”）。
+输出 17 等批准时关总开关 —— 有（external-approvals.test 186）。
+输出 18 审批 —— 有（136、151、162、174、201、380、403）。
+输出 19 重发 —— 有（271、391；canon 的 resend 见验收 8）。
+输出 20 审批卡 —— 有（ExternalApprovals.dom.test 5 条、external-approvals.test 317/342/363、e2e 第 1 条）；“几张时能翻页、收成一条”只在 AgentDock 的 dom 测试里。
+输出 21 不绑作品 —— 有（sessions.test 273）。
+输出 22 图片 —— 有（mcp-server.test 读图片）；“远程合同不带图片、回话写张数” —— 待查 cli/external.test。
+输出 23 写入依据 —— 有（249）。
+输出 24 清单按会话给 —— 有（mcp-server.test 没绑作品时 project 必填）。
+失败表 15–17 —— 有（同上）。合同版本 2 —— 有（cli/external.test 版本不符，S4 时跑过）。首批开放工具 —— 有（mcp-server.test 列工具）。已知限制 —— 说明性，不测。
+验收 12–16 —— 有（同上各条）。
+
+== agent/permissions.md 输出 31 ==
+外部会话按同一套规则、externalApprovalMode 两档、改了下次生效、已在等的不变、本会话都批准记在内存到停止、以后都允许写用户规则 —— 前几项有（201、215、342）；“改了审批模式下一次判定就生效、已经在等的不变” —— 缺。
+
+== agent/contributions.md 输出 30 的 external: "once" ==
+有（271 edit 重发 resend-refused；contributions 的判据测试在 call.test 410–430）。
+
+== runtime/cli.md 输出 27、28 ==
+27 nbook mcp —— 有（cli/mcp.test 7 条）；“桌面版推迟更新”是已知限制，不测。
+28 外部写入的批准 —— S4 时 cli.test 的“nbook project”与“等批准时停止”跑过；“等待超过 2 秒时标准错误写一行” —— 待查。
+
+== runtime/server-host.md 停止的通知 serverStoppingKey ==
+有（external-approvals.test 403“服务端开始停止”经它提前结束；server.test 26 条通过）。“监听者抛错记诊断不影响别的” —— 缺。
+
+== 晋升前要补的（汇总） ==
+1. mcp-server：缺省客户端名 mcp、自报名字不算、只调用工具才建会话；命令行与 MCP 同一会话；名字冲突诊断；总开关关着照样列工具、guide 不受影响；连接说明的三项；取消没带头时不取消；失败表 3、5、6、7 经 MCP。
+2. permissions 31：改审批模式下一次生效、在等的不变。
+3. server-host：停止监听者抛错不影响别的。
+4. 待查：external 输出 22 的远程合同说法、cli 输出 28 的 2 秒提示。

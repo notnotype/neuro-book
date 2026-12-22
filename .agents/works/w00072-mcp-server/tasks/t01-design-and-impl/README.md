@@ -2,7 +2,7 @@
 schema: nbook.task/v2
 taskId: t01-design-and-impl
 status: active
-updated: 2026-12-21
+updated: 2026-12-22
 ---
 
 # 设计与实现：MCP 服务端、开放编辑工具、外部写入的审批
@@ -23,7 +23,18 @@ updated: 2026-12-21
 
 ## 当前状态
 
-2026-12-21，额度重置后接着做，停在提交点（上下文到七成）。S1 到 S5 做完；S6 做了一半。分支已变基到 master（`97c335802`），工作树干净，没有残留进程。分支末提交 `de2354128`。
+2026-12-22，S6 的收尾验收跑完，停在提交点。分支末提交 `da092a346`，工作树干净，没有残留进程。还差两件：等开发者定 Codex 配置那一项，再补齐 Spec 晋升前缺的测试并晋升，之后请示合入。
+
+12-22 这一轮：
+
+- 样例作品星瑕上实测（官方 MCP 客户端，浏览器探针点批准）：`canon_write` 建人物 e39（修订 r30）→ `canon_revert` 还原（修订 r31）→ 读 e39 得 `not-found`；两次写入都出卡。停掉开发服务再起来（同一端口）：老客户端没重连就接着读通，新客户端读通，写入重新出卡（本次运行期间的批准已清掉），批准后写入。
+- 实测发现并修了一处（`fb4f76b15`）：MCP 丢掉了工具的结构化值，`canon_history`、`canon_query` 这类只在文字里写条数的工具经 MCP 拿不到数据。现在结构化值以 JSON 作第二段文字交出，与命令行的 `details` 同一份；Spec 输出 9 已改，加了测试并做过变异。
+- 另见：设定还原的审批卡标题是“调用工具 revert”，设定插件没给 `canon_revert` 登记卡片说法，应用内的 Bot 同样，不在这次范围。
+- 整份 `cli.test.ts` 77 条全过。
+- `test:affected`：锁文件有改动，它选中了整个仓库 51 项。锁文件只新增了几项（MCP SDK 与 eventsource-parser，自带的 zod 装在嵌套目录），原有包的版本没变，所以只跑了改到代码的包：nb-harness、scripts 通过；nb-agent-ui 1 条失败，是 S5 给 `AgentDock` 加的两个覆盖变量没登记，已补（`28ef63e4c`）；neuro-book 的 vitest 1979 条全过，`test:bun` 7725 条里 14 条失败。这 14 条里 12 条是负载超时（跑的时候另一个会话在跑整仓测试，负载 12 到 29），低负载下逐个文件重跑全过；1 条是遥测使用档的拥有者名单缺 `nbook.mcp-server`，第 2 版还没随任何发行版发出，直接补进第 2 版（`a8cba8c7e`，官方站部署时要带上这版合同）；1 条是 `cli/instance.test.ts` 排除 `nbook.agent` 的场地起不来，因为新插件依赖 agent，与 bots 同理，那里和 4 个 workbench e2e 的排除项都补上了（`da092a346`），`workbench-float.e2e.ts` 17 条复跑通过，其余 3 个 e2e 没跑。
+- Spec 逐句核对见 [promotion-check.txt](evidences/promotion-check.txt)：`agent.external`、`contributions` 的（planned）条目基本都有用例；`mcp-server` 有十来句没有直接的测试（缺省客户端名、只调工具才建会话、名字冲突诊断、总开关关着照样列、连接说明的三项、几种失败经 MCP 的样子），`permissions` 输出 31 的“改模式下一次生效”与 `server-host` 停止监听者抛错各缺一条。都还没晋升。
+
+12-21 那一轮：
 
 S5 补完（`0a3520597`）：
 
@@ -54,7 +65,6 @@ S6 做了的：
 
 ## 下一步
 
-1. 等开发者定 Codex 配置那一项，定了改 `client-configs.ts` 与它的测试、Spec 输出 12。
-2. 样例作品上用官方客户端还原一次设定写入（`canon_revert`），重启开发服务后同一配置接着用。
-3. 整份 `cli.test.ts` 与 `bun run test:affected`（套 `timeout`、逐个文件看）；涉及外部写入的测试场地要写 `"nbook.agent/externalApprovalMode": "allow-writes"`，否则会等没人点的卡。
-4. Spec 逐句核对晋升，证据写 `evidences/promotion-check.txt`；README 登记行。
+1. 等开发者定 Codex 配置要不要带 `default_tools_approval_mode = "approve"`，定了改 `client-configs.ts`、测试与 Spec 输出 12。
+2. 按 `evidences/promotion-check.txt` 末尾的清单补测试，再把各 Spec 的（planned）改掉、`mcp-server.md` 改 `implemented`，写实现合同与证据。
+3. 合入前：变基到最新 master（锁文件或包有变就 `bun install`）、`governance:check`、`docs:check`、受影响测试；剩下 3 个排除 agent 的 workbench e2e 跑一遍；然后请示开发者合入。
