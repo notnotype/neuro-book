@@ -104,6 +104,11 @@ owners:
 33. **服务端的目录通知。** `agentKey` 的 `onProfilesChanged(listener)` 在 Profile 目录变了的每个时刻调 `listener()`（时刻同远程事件 `profileCatalogChanged`，[`contributions.md`](contributions.md) 输出 16），没有参数；调用时 `profiles()` 已是变化之后的目录。交回退订函数，退订之后不再调：同一次通知里被前面的监听者退订的，这一轮也不再调。门面作废时（调用方停止，输出 21）它的监听一并取消。监听者抛错不影响别的监听者与目录的变化。
 34. **按批取会话。** `page` 交回 `{items, nextCursor, total}`。不给 `ids` 时列顶层会话：范围与会话列表缺省相同（不含归档、后台与有归属的会话树；给了 `project` 时只列它的），子会话不单独列；按自己与各级子会话里最近的活动时间倒序、同一时刻按 id 倒序。`query` 匹配标题与说明的子串、不分大小写（只看列出的会话自己），`limit` 缺省 20、至多 50，`total` 是当前范围与查询下的命中数、每次重算。`nextCursor` 是下一批的起点，到底为 null；它对调用方不透明，解不开得 `invalid-cursor`。两批之间排到游标之前的会话不会在下一批里再给。给 `ids`（至多 50 个）时按这个顺序交回它们的摘要，不受上述范围限制，没有的略过。条目是 `list` 的摘要加 `updatedAt`（上述排序时间）与 `hasTemps`（有临时目录）。取出的是服务端此刻写下的索引。
 35. **会话变化通知。** 事件 `sessionsChanged`（无载荷）在有会话新增、改标题或说明、归档、后台状态或活动时间变化后推出，两次之间至少隔 1 秒。订阅方先订阅再取，`onResync` 时重取。
+36. （planned）**归属插件读自己会话的索引。** `agentKey` 的 `entry(sessionId)` 交回一个会话的索引条目（含 `runs`，[`harness/session.md`](../harness/session.md) 输出 22），不打开会话。只给归属调用方插件的会话（会话头的 `owner.plugin` 是它）：别的会话（没有归属、归属别的插件、子会话）得 `not-owner`，不在的得 `session-not-found`。`list` 照旧不列它们（输出 25）。
+37. （planned）**归属插件跟着自己的会话变。** `agentKey` 另有三个监听，都只说归属调用方插件的会话（活动另含它们的后代），交回退订函数；门面作废时一并取消，监听者抛错只写诊断、不影响别的监听者：
+    - `onSessionsChanged(listener)`：这些会话的索引写过之后调 `listener(ids)`，`ids` 是上一次通知以来写过的会话 id；调用时 `entry` 已读得到新的条目。两次通知之间至少隔 1 秒，中间的合并到下一次，不丢。
+    - `onActivityChanged(listener)` 与同步的 `activity()`：在跑与等用户的条目 `{id, state, root, owner}`（`state` 同输出 15，`root` 是根会话，`owner` 是根的归属），后台会话也算；内容没变不调。
+    - `onSessionOpened(listener)`：一个会话每次实际打开之后调 `listener({sessionId, openMs, events})`（打开耗时毫秒、日志的事件数），复用已打开的不算，新建的不算。
 
 ## 状态与转换
 
