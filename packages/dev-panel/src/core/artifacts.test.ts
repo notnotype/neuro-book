@@ -59,7 +59,7 @@ function version(number: number, questions: VersionQuestion[], overrides: Partia
 function answer(answerId: string, values: Record<string, unknown>, overrides: Partial<AnswerRecord> = {}): AnswerRecord {
     return {
         schema: "nbdev.answer/v1", ...REF, answerId, artifactVersion: 1, contentHash: "h", submittedAt: T0,
-        submittedBy: {kind: "agent-transcribed"}, values, comments: {}, note: null, ...overrides,
+        submittedBy: {kind: "agent-transcribed"}, values, comments: {}, note: null, attachments: [], ...overrides,
     };
 }
 

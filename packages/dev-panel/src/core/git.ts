@@ -7,7 +7,8 @@ export type GitResult = {exitCode: number; stdout: string; stderr: string; timed
 export type GitOptions = {
     /** 读操作加 `--no-optional-locks`：不刷新、不写回 index，不与别的会话抢 index.lock。 */
     readOnly?: boolean;
-    input?: string;
+    /** 二进制输入（答复的图片附件经 `hash-object --stdin` 算 blob）直接写给 stdin，不转码。 */
+    input?: string | Uint8Array;
     /** 用这个 git 可执行文件（绝对路径），不经 `PATH` 查找：`worktree new` 的 `worktree add` 一律用 `/usr/bin/git`（omp 会接管会话 shell 里的 `git worktree add`）。 */
     binary?: string;
     /**

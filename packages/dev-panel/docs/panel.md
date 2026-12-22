@@ -87,7 +87,7 @@
 | `/api/work/:workId` | Work 页：完整的 Work（Task 表、产物与文档类产物、谁在动）与相关会话；`readmeHash`（README 的 sha256，状态切换带它）；每个 Task 带 `waiting`（与 `/api/overview` 同一个口径）；`sessionTitles` 含这个 Work 的租约与相关会话 |
 | `/api/task/:workId/:taskId` | Task 页：Task 摘要（含 `readmeHash`）、README 原文、证据（第一层）、链到的 Spec、执行 checkout 的候选与选中的、执行 checkout 上的提交；`sessionTitles` 含这个 Task 的租约 |
 | `/api/artifacts` | 产物列表：有发布记录的（设计稿、讲解与报告、审查、提问集）与没发布的、文档类产物、各 Task 的证据数 |
-| `/api/artifact/:workId/:taskId/:artifactId?version=` | 产物页：版本列表、题与状态（`version` 只切换题表）、答复、确认、iframe 地址（产物来源上磁盘里的当前页面）、`unpublishedChanges`（磁盘内容与最新一版的 `contentHash` 不同）、记录来源（`source`、`branch`）。Work 级产物的 `taskId` 写 `-` |
+| `/api/artifact/:workId/:taskId/:artifactId?version=` | 产物页：版本列表、题与状态（`version` 只切换题表）、答复、确认、iframe 地址（产物来源上磁盘里的当前页面）、`attachmentBase`（产物目录在产物来源上的地址：答复里图片的 `path` 拼在它后面取原图，与页面里的图同一条只读、带路径守卫的路）、`unpublishedChanges`（磁盘内容与最新一版的 `contentHash` 不同）、记录来源（`source`、`branch`）。Work 级产物的 `taskId` 写 `-` |
 | `/api/docs/tree?checkout=` | 文档树（按类型分组）；不是主工作区时附与 master 的差异（见下） |
 | `/api/docs/file?checkout=&path=` | 一份文档：原文、frontmatter、标题、这个 checkout 上最近 5 次提交、哪些已检出的分支改了它（`changedIn`） |
 | `/api/docs/diff?checkout=&path=` | 一份文档与 master 的差异（t15 阶段 4 第 4 批），与文档树的“改动”同口径：`change` 取自同一份文档树（新增、改动、删去、`master_only`，不在差异里为 null）；新增、改动、删去是合并基点（`mergeBase`）到这个 checkout 工作区的 `git diff`，含未提交，未跟踪的新文件整份当新增；`master_only` 是主工作区里那一份整份当新增。白名单是这个 checkout 的文档树、它的差异与记录里的文档之并，其余 404 |
@@ -101,6 +101,7 @@
 | `/api/sessions/:paneId/screen?session=` | 一格会话的屏幕末尾（`agent.read` 的 `visible`，去掉转义的最后 60 行）与状态；`session` 是页面看到的会话键，对不上回 409 `session_changed`；这格正被接管时照常能读 |
 | `/api/sessions/:paneId/history?session=` | omp 的更早输出（t12，手机的文字视图用）：`agent.read` 的 `recent_unwrapped` 最近 1000 行；Claude 与回滚为 0（前台在备用屏上）的 omp 回 409 `history_unavailable`（见“网页终端”的手机一条） |
 | `/api/panes/:paneId/history` | 没有会话键的 pane（开发服务、构建日志、shell，以及认出了 Agent 但还没报会话的）的更早输出（t15 阶段 4 第 3 批，D2）：`pane.read` 的 `recent_unwrapped` 最近 1000 行。pane 不在回 404 `pane_not_found`；不在本仓库里回 409 `not_in_repository`；有会话键的 pane、前台是全屏程序（`scrollback` 为 0）的回 409 `history_unavailable`；不写审计 |
+| `/api/answer-uploads/:uploadId` | 贴进答复草稿、还没提交的图（见“写接口”的“答复的图片”）：原图，`Content-Type` 是认出的种类，`Content-Security-Policy: default-src 'none'; sandbox`；不在或已过期 404 |
 | `/api/search?q=&checkout=` | 搜索，NDJSON 流（见下） |
 | `/ws` | 先推 `{type: "hello", instance, revisions}`，之后每块数据变了推 `{type: "changed", instance, parts, revisions}` |
 | `/ws/terminal?pane=&terminal=` | 网页终端，一个终端视图一条（见“网页终端”） |
@@ -127,7 +128,8 @@
 
 | 接口 | 核心函数 | 请求体（JSON）| 上限 |
 |---|---|---|---|
-| `POST /api/answers` | `submitAnswer`（`requireLatest`） | `{workId, taskId, artifactId, version, values, comments?, note?}` | 256 KiB |
+| `POST /api/answers` | `submitAnswer`（`requireLatest`） | `{workId, taskId, artifactId, version, values, comments?, note?, attachments?}` | 256 KiB |
+| `POST /api/answer-uploads` | `stageUpload`（运行时，不入库、不取锁、不写审计） | 图片本身（不是 JSON） | 10 MiB |
 | `POST /api/artifact-close` | `closeArtifact`；Task 的提问集改用 `withdrawUnanswered`（提问集不能关闭） | `{workId, taskId, artifactId}` | 4 KiB |
 | `POST /api/works` | `createWork` | `{slug, title, goal, issue?, taskSlug, taskTitle?, taskStatus?}` | 16 KiB |
 | `POST /api/works/:workId/tasks` | `createTask` | `{slug, title, goal?, status?}` | 16 KiB |
@@ -137,6 +139,8 @@
 | `POST /api/preview/work`、`/api/preview/task` | `previewCreateWork`、`previewCreateTask`（不取锁、不写文件） | 同新建；`/task` 另带 `workId`；字段可以不全 | 16 KiB |
 
 **每个写请求的校验**（在“请求校验”第 4 条之后，失败一律 4xx，不进核心函数）：`Content-Type` 必须是 `application/json`（415 `unsupported_media_type`）；请求体按上表限长，读到上限就停（413 `payload_too_large`）；必须是 JSON 对象，只收列出的字段（多出的、拼错的字段名 400 `usage`，`details.field`），类型不对、缺必填 400；路径参数与请求体里的 `workId`、`taskId`、`artifactId` 只接受缓存里存在的值（404）；题号按题号格式校验、存进无原型的对象。写进记录的文字拒绝 C0 控制字符（允许制表符），换行只在正文类字段（目标、说明、备注、文字答复、编辑内容）里允许（核心的规则，命令行一致）：标题报 `invalid_title`，其余报 `invalid_text`。
+
+**答复的图片**（[文件格式](file-formats.md#答复的图片附件)）：开发者贴图（粘贴、拖进来、点“附图片”）时前端立刻 `POST /api/answer-uploads` 暂存它：请求体就是图片，`Content-Type` 是 PNG、JPEG、WebP、GIF 之一或 `application/octet-stream`（其余 415；剪贴板里的图有时不带类型），原文件名经 `X-Nbdev-Filename`（URI 编码）给；种类按文件头认，认不出 400 `invalid_attachment`，超过 10 MiB 413。回应 `{upload: {uploadId, name, mime, size, width, height, createdAt}, url}`，`url` 是缩略图与原图的地址。暂存先于提交，是为了贴图当场就有缩略图、当场报“不是图片”“太大”；草稿里只记 `uploadId`（暂存放在 `.local/agent/run/answer-uploads/`，见文件格式的“面板的运行时文件”）。提交答复时 `attachments` 是 `[{uploadId, questionId}]`（`questionId` 为 null 是附在备注上；只收这两个字段，同一张不能引用两次，最多 20 张）；引用的暂存不在（超过 7 天被清掉）404 `upload_not_found`（`details.uploadId`），什么都不写。答复写进主工作区之后删掉这些暂存；没写成（校验失败、旧版本、等锁超时）时留着，开发者改了再交还用得上。
 
 **HTTP 状态**：用法错误 400，冲突 409，找不到 404，`lock_timeout` 与 `warming_up` 503（确定什么都没写），其余运行失败 500。写入成功但提交失败（`commit.reason` 为 `git_lock_timeout` 或 `git_failed`）回 500 `commit_failed`，`details.writtenPaths` 与 `data.commit` 列出已写的文件；`nothing_to_commit`（内容或状态没变）回 200，`data.changed: false`。成功时 `data` 是核心的结果加 `changed` 与 `commit`。
 

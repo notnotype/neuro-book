@@ -233,6 +233,8 @@ export async function artifactView(state: PanelState, input: {workId: string; ta
             acks: snapshot.acks,
             unpublishedChanges,
             pageUrl: entry && checkoutKey ? artifactBase(checkoutKey, `${dir}/${entry}`) : null,
+            // 答复里图片的 `path` 相对产物目录：前端拼在这后面，从产物来源取（与页面里的图同一条只读、带守卫的路）。
+            attachmentBase: checkoutKey ? artifactBase(checkoutKey, dir) : null,
             pageIsCurrent: true,
         },
         warnings: [...warnings, ...snapshot.warnings, ...viewWarnings],

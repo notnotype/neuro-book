@@ -45,8 +45,8 @@ export type WriteTx = {
     setHome(workId: string, taskId: string, home: string): boolean;
     /** 新目录：落位时整体改名到位，目标必须不存在。`files` 的键是相对目标目录的路径。 */
     createDirectory(targetDir: string, files: Readonly<Record<string, string>>): void;
-    /** 新文件：落位时独占创建（先写临时文件，再 link 到目标）。 */
-    createFile(target: string, content: string): void;
+    /** 新文件：落位时独占创建（先写临时文件，再 link 到目标）。二进制内容（答复的图片附件）原样落盘，不转码。 */
+    createFile(target: string, content: string | Uint8Array): void;
     /** 改已有文件：落位前重读，sha256 与 `expectedHash` 不同就报 `hash_mismatch`。 */
     replaceFile(target: string, content: string, expectedHash: string): void;
     /**
@@ -63,10 +63,10 @@ export type TransactionResult<T> = {result: T; commit: CommitOutcome; warnings: 
 
 type Operation =
     | {kind: "directory"; target: string; files: Readonly<Record<string, string>>}
-    | {kind: "file"; target: string; content: string}
+    | {kind: "file"; target: string; content: string | Uint8Array}
     | {kind: "replace"; target: string; content: string; expectedHash: string};
 
-export function sha256(text: string | Buffer): string {
+export function sha256(text: string | Uint8Array): string {
     return createHash("sha256").update(text).digest("hex");
 }
 
@@ -262,7 +262,7 @@ export async function resolveCommitOutcome(mainRoot: string, input: {
  * 路径限定的提交会把它的改动当成我们的一起提交。不一样就不提交，报 `changed_after_write`。
  * 返回各路径应有的 blob：写入的按写入的内容算（`--path` 让 Git 按这个路径的属性过滤，与 `git add` 一致），一起提交的现有文件按工作区算。
  */
-async function verifyWritten(mainRoot: string, paths: readonly string[], written: ReadonlyMap<string, string>): Promise<Map<string, string>> {
+async function verifyWritten(mainRoot: string, paths: readonly string[], written: ReadonlyMap<string, string | Uint8Array>): Promise<Map<string, string>> {
     const changed: string[] = [];
     for (const [path, content] of written) {
         if (sha256(await readFile(resolve(mainRoot, path))) !== sha256(content)) changed.push(path);
@@ -291,7 +291,7 @@ async function foreignChanges(mainRoot: string, sha: string, expectedBlobs: Read
 }
 
 /** `foreign`：自己的提交里与写入内容不同的路径（见 `foreignChanges`）。 */
-async function commitPaths(mainRoot: string, input: {paths: readonly string[]; written: ReadonlyMap<string, string>; message: string; startHead: string; budgetMs: number}): Promise<{commit: CommitOutcome; foreign: string[]}> {
+async function commitPaths(mainRoot: string, input: {paths: readonly string[]; written: ReadonlyMap<string, string | Uint8Array>; message: string; startHead: string; budgetMs: number}): Promise<{commit: CommitOutcome; foreign: string[]}> {
     const lockState: GitLockState = {
         indexLockPath: (await gitOutput(mainRoot, ["rev-parse", "--path-format=absolute", "--git-path", "index.lock"], {readOnly: true})).trim(),
         deadline: Date.now() + input.budgetMs,
@@ -491,7 +491,7 @@ async function attemptTransaction<T>(
         // 提交阶段里任何一条 Git 调用失败时，文件都已经写在主工作区、号已经领了：错误里带上 writtenPaths，免得调用方重跑领第二个号。
         let commit: CommitOutcome;
         try {
-            const writtenContent = new Map(operations.flatMap((operation): Array<[string, string]> => operation.kind === "directory"
+            const writtenContent = new Map(operations.flatMap((operation): Array<[string, string | Uint8Array]> => operation.kind === "directory"
                 ? Object.entries(operation.files).map(([file, content]) => [`${operation.target}/${file}`, content])
                 : [[operation.target, operation.content]]));
             const committed = await commitPaths(mainRoot, {paths, written: writtenContent, message, startHead, budgetMs: options.gitLockWaitMs ?? DEFAULT_GIT_LOCK_WAIT_MS});

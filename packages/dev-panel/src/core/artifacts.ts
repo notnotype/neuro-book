@@ -1,6 +1,7 @@
 import {createHash, randomBytes} from "node:crypto";
 import {lstat, readdir, readFile} from "node:fs/promises";
 import {join, posix, resolve} from "node:path";
+import {parseAttachments, type AnswerAttachment} from "./attachments.js";
 import {NbdevError, systemErrorCode, type Warning} from "./errors.js";
 import {gitOutput, splitNul} from "./git.js";
 import {isIsoTime, isNullableString, isOtherSchemaVersion, isRecord, isStringArray} from "./json.js";
@@ -85,6 +86,8 @@ export type AnswerRecord = {
     values: Record<string, unknown>;
     comments: Record<string, string>;
     note: string | null;
+    /** 图片附件（docs/file-formats.md 的“答复的图片附件”）；旧答复与没贴图的答复文件里没有这个字段，读成空列表。 */
+    attachments: AnswerAttachment[];
 };
 export type AckRecord = {
     schema: typeof ACK_SCHEMA;
@@ -269,6 +272,8 @@ export function parseAnswer(text: string, ref: ArtifactRef, answerId: string): P
     if (!isRecord(value.values) || !isNullableString(value.note)) return {problem: "values 或 note 不合规"};
     const comments = value.comments === undefined ? {} : value.comments;
     if (!isRecord(comments) || !Object.values(comments).every((entry) => typeof entry === "string")) return {problem: "comments 不合规"};
+    const attachments = parseAttachments(value.attachments, answerId, (id) => QUESTION_ID_PATTERN.test(id));
+    if ("problem" in attachments) return attachments;
     return {
         record: {
             schema: ANSWER_SCHEMA,
@@ -283,6 +288,7 @@ export function parseAnswer(text: string, ref: ArtifactRef, answerId: string): P
             values: {...value.values},
             comments: {...comments} as Record<string, string>,
             note: value.note,
+            attachments: attachments.attachments,
         },
     };
 }
@@ -425,7 +431,8 @@ export async function readArtifact(root: string, ref: ArtifactRef, options: {ver
 // ---------- 现算 ----------
 
 export type QuestionStateName = "open" | "answered" | "withdrawn" | "superseded";
-export type AnswerUse = {answerId: string; value: unknown; artifactVersion: number; submittedAt: string; comment: string | null};
+/** `attachments`：那份答复里附在这道题上的图片（路径相对产物目录）。 */
+export type AnswerUse = {answerId: string; value: unknown; artifactVersion: number; submittedAt: string; comment: string | null; attachments: AnswerAttachment[]};
 /** 旧答复为什么作废：`stale_value` 是按它针对的那一版合法、按最新一版不合法（选项后来改了）；`invalid_value` 是按它针对的那一版也不合法（手改坏的文件，或那一版读不出）。 */
 export type StaleCode = "stale_value" | "invalid_value";
 export type QuestionState = {
@@ -447,7 +454,7 @@ export function questionStates(version: ArtifactVersion, answers: readonly Answe
     return version.questions.map((question) => {
         const latest = ordered.filter((answer) => Object.hasOwn(answer.values, question.id)).at(-1);
         const use: AnswerUse | null = latest
-            ? {answerId: latest.answerId, value: latest.values[question.id], artifactVersion: latest.artifactVersion, submittedAt: latest.submittedAt, comment: latest.comments[question.id] ?? null}
+            ? {answerId: latest.answerId, value: latest.values[question.id], artifactVersion: latest.artifactVersion, submittedAt: latest.submittedAt, comment: latest.comments[question.id] ?? null, attachments: latest.attachments.filter((attachment) => attachment.questionId === question.id)}
             : null;
         const problem = use ? validateAnswerValue(question, use.value) : null;
         const answer = use && problem === null ? use : null;

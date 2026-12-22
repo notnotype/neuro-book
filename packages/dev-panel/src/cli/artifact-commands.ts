@@ -120,6 +120,12 @@ function answersLines(result: AnswersResult): string[] {
     return lines;
 }
 
+function formatBytes(bytes: number): string {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
 const ADOPTION_LABEL = {none: "还没有答复", waiting: "等会话采纳", adopted: "已采纳"} as const;
 
 function formatAnswerValue(value: unknown): string {
@@ -143,6 +149,11 @@ function artifactLines(view: ArtifactAnswersView): string[] {
         if (entry.note !== null && entry.note.trim() !== "") {
             lines.push(`  备注（${entry.answerId}，针对 v${entry.artifactVersion}）：${entry.note}`);
         }
+    }
+    // 图片逐张一行，路径写本机的绝对路径：会话直接拿它读图（docs/cli.md 的“--json 外壳”里 answers 的 attachments）。
+    for (const attachment of view.attachments) {
+        const size = attachment.width !== null && attachment.height !== null ? `${attachment.width}×${attachment.height}，` : "";
+        lines.push(`  图片（${attachment.questionId === null ? "整份答复" : `题 ${attachment.questionId}`}，${attachment.answerId}）：${attachment.absolutePath}  ${attachment.name}，${size}${formatBytes(attachment.size)}`);
     }
     if (view.unacked.length > 0) lines.push(`  未确认的答复：${view.unacked.join("、")}；把决定写进 Task README 后运行 nbdev answers ack ${view.workId.slice(0, 6)} ${view.taskId.slice(0, view.taskId.indexOf("-"))} ${view.artifactId} --through ${view.cursor} --include <README>`);
     return lines;

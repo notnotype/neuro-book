@@ -2,6 +2,7 @@ import {randomBytes, timingSafeEqual} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import type {Server, ServerWebSocket} from "bun";
 import type {HerdrClient} from "../herdr/client.js";
+import {readUpload} from "../core/answer-uploads.js";
 import {NbdevError, isNbdevError, systemErrorCode, type Warning} from "../core/errors.js";
 import type {RepoContext} from "../core/repo.js";
 import {createNameIndexCache, searchCheckouts, validateSearchQuery} from "../core/search.js";
@@ -207,6 +208,12 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
                 const base = (checkoutKey: string, path: string) => `${artifactOrigin(requestHost)}/a/${artifactPrefix}/${encodeURIComponent(checkoutKey)}/${path.split("/").map(encodeURIComponent).join("/")}`;
                 const view = await artifactView(state, {workId: rest[0]!, taskId: rest[1] === "-" ? null : rest[1]!, artifactId: rest[2]!, version: url.searchParams.get("version")}, base);
                 return view ? envelope(view.data, view.warnings, null) : notFound();
+            }
+            // 贴进草稿、还没提交的图（core/answer-uploads.ts）：只经登录后的同源请求给缩略图与原图。id 是 128 位随机数，内容不变，可以缓存。
+            if (route === "answer-uploads" && rest.length === 1) {
+                const upload = await readUpload(context.mainRoot, rest[0]!);
+                if (!upload) return notFound();
+                return new Response(upload.bytes, {headers: {...SECURITY_HEADERS, "Content-Type": upload.meta.mime, "Cache-Control": "private, max-age=86400", "Content-Security-Policy": "default-src 'none'; sandbox"}});
             }
             if (route === "docs" && rest.length === 1 && rest[0] === "tree") {
                 const view = await docsTreeView(state, url.searchParams.get("checkout") ?? "main");
