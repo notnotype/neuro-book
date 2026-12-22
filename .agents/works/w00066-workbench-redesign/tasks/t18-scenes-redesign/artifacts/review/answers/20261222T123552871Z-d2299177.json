@@ -1,0 +1,32 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t18-scenes-redesign",
+    "artifactId": "review",
+    "answerId": "20261222T123552871Z-d2299177",
+    "artifactVersion": 18,
+    "contentHash": "3233c8f6e32fc9f8625ac79b79b87ef7386fdd6773f41edc519820f8d458140d",
+    "submittedAt": "2026-12-22T12:35:31.840Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r3-scenes-verdict": "rework-more"
+    },
+    "comments": {
+        "r3-scenes-verdict": "这个因果景这边，我记得之前出过的评审版，我是定好了的吧？是那个因果网图吧？你这里好像没有做，对吧？\n然后的问题就是这一个，我看你这个辅导的边框这里好像没有做好吧\n作品目录这边，你看看能不能优化一下？我感觉这里是不是有点单调啊？\n\n其他地方的话就是动画了。动画你要按照这个组件不同的状态去考虑，哪些状态与状态之间需要动画？先列出状态"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261222T123552871Z-d2299177/1.png",
+            "questionId": "r3-scenes-verdict",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 2210,
+            "width": 145,
+            "height": 70
+        }
+    ]
+}
