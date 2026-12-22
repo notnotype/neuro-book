@@ -1,0 +1,31 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t18-scenes-redesign",
+    "artifactId": "review",
+    "answerId": "20261222T131325263Z-5fba21bd",
+    "artifactVersion": 21,
+    "contentHash": "54ca7625c1d30eba0d46c60c6afbb59f71ef4186fa6e631c328ab80274857b75",
+    "submittedAt": "2026-12-22T13:13:21.142Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r4-final-signoff": "lock-all-5",
+        "r4-global-confirm": "keep-both"
+    },
+    "comments": {},
+    "note": "记得修复一下这些小问题啊，比如说我截的这张图中，选中的边框被圆角给截断了",
+    "attachments": [
+        {
+            "key": "20261222T131325263Z-5fba21bd/1.png",
+            "questionId": null,
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 16871,
+            "width": 335,
+            "height": 206
+        }
+    ]
+}
