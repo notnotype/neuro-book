@@ -9,7 +9,7 @@
 
 import type {ContributionHandle} from "@notnotype/nb-runtime/plugins";
 
-import type {OwnerContact, OwnerReminder, SessionOwnerProvider} from "../shared/contracts";
+import type {OwnerContact, OwnerPreset, OwnerReminder, SessionOwnerProvider} from "../shared/contracts";
 
 /** 交给消息视图的联系人：`pinnedAt` 必有。 */
 export type ShownContact = OwnerContact & {readonly pinnedAt: number | null};
@@ -25,6 +25,11 @@ export interface OwnerProvider extends SessionOwnerProvider {
     reminders(ownerId: string): readonly OwnerReminder[];
     /** 不能置顶时交回 `unsupported`，停了交回 `provider-stopped`。 */
     setPinned(id: string, pinned: boolean): Promise<PinResult>;
+    /** 此刻的实现能不能添联系人（`presets` 与 `create` 都有）；停了为假。 */
+    readonly creatable: boolean;
+    /** 不能添时交回 `unsupported`，停了交回 `provider-stopped`。 */
+    presets(): Promise<{readonly ok: true; readonly items: readonly OwnerPreset[]} | {readonly ok: false; readonly code: string}>;
+    create(presetId: string): Promise<{readonly ok: true; readonly id: string} | {readonly ok: false; readonly code: string}>;
 }
 
 /**
@@ -70,6 +75,24 @@ export function gatedProvider(handle: Pick<ContributionHandle<unknown, SessionOw
             if (provider === null) return {ok: false, code: "provider-stopped"};
             if (provider.setPinned === undefined) return {ok: false, code: "unsupported"};
             const result = await provider.setPinned(id, pinned);
+            return handle.published ? result : {ok: false, code: "provider-stopped"};
+        },
+        get creatable() {
+            const provider = current();
+            return provider?.presets !== undefined && provider.create !== undefined;
+        },
+        presets: async () => {
+            const provider = current();
+            if (provider === null) return {ok: false, code: "provider-stopped"};
+            if (provider.presets === undefined || provider.create === undefined) return {ok: false, code: "unsupported"};
+            const result = await provider.presets();
+            return handle.published ? result : {ok: false, code: "provider-stopped"};
+        },
+        create: async (presetId) => {
+            const provider = current();
+            if (provider === null) return {ok: false, code: "provider-stopped"};
+            if (provider.presets === undefined || provider.create === undefined) return {ok: false, code: "unsupported"};
+            const result = await provider.create(presetId);
             return handle.published ? result : {ok: false, code: "provider-stopped"};
         },
     };

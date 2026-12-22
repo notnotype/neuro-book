@@ -1340,21 +1340,18 @@ test.describe("消息视图的侧轨版式", () => {
     const rail = (page: Page) => stage(page).locator("[data-lab-rail]");
     const segment = (page: Page) => stage(page).locator("[data-messages-segment]");
     const listPanel = (page: Page) => stage(page).locator("[data-messages-list-panel]");
-    /** 收着时底段的两个按钮；展开后底段在替身侧轨里藏起来，换页用列表底部的导航。 */
-    const open = (page: Page, tab: "bot" | "sessions") => stage(page).locator(`[data-messages-open="${tab}"]`);
-    const navTab = (page: Page, tab: "bot" | "sessions") => stage(page).locator(`[data-messages-nav] [data-messages-tab="${tab}"]`);
     const toggle = (page: Page) => stage(page).locator("[data-rail-toggle]");
-    /** bot 页的搜索框；会话页的搜索框是场景里“会话面板”占位里的输入框。 */
-    const botSearch = (page: Page) => stage(page).locator("[data-messages-page=bot] input");
-    const sessionsSearch = (page: Page) => stage(page).getByRole("textbox", {name: "搜索会话"});
+    /** 名单顶行（输出 57“展开，一个 bot 一行”）：搜索按钮多于 8 个才有，点了整行换成搜索框。 */
+    const head = (page: Page) => stage(page).locator("[data-messages-head]");
+    const search = (page: Page) => stage(page).locator("[data-messages-search] input");
     const widthOf = async (page: Page, locator: ReturnType<typeof stage>) => Math.round((await locator.boundingBox())!.width);
     /** 展开时没有 48 的入口列：列表占满替身侧轨（AgentMessagesFixture.vue），差只有侧轨自己的 1 像素边线。 */
     const RAIL_BORDER = 2;
     const eventNames = async (page: Page) => page.locator('[data-lab-panel="events"] .nb-lab-event-chip').evaluateAll((chips) => chips.map((chip) => chip.textContent?.trim() ?? ""));
 
-    // 覆盖 conversation.md 输出 57“收着”、views.md 输出 21：收着时 bot 一组、新对话与最近会话、底段，每一项带 data-rail-item；当前 bot 带 aria-current，
-    // 等你处理的 bot 带 data-strip-waiting，底段的汇总徽标写未读合计并带 data-messages-summary-waiting。
-    test("收着：bot、新对话、最近会话、底段与展开按钮各项都带 data-rail-item；当前 bot 与等你处理的标出来，汇总徽标写未读合计", async ({page}) => {
+    // 覆盖 conversation.md 输出 57“收着，一组头像”、views.md 输出 21：收着时只有 bot 一组与底段的展开按钮，每一项带 data-rail-item；当前 bot 带 aria-current，
+    // 等你处理的 bot 带 data-strip-waiting；没有新对话、最近会话与“全部 bot”“会话历史”。
+    test("收着：bot 一组与底段的展开按钮，各项都带 data-rail-item；当前 bot 与等你处理的标出来，没有新对话与最近会话", async ({page}) => {
         await openScene(page, "AgentMessages", "docked", "900x560");
         await expect(segment(page)).toHaveAttribute("data-messages-segment-state", "collapsed");
         await expect(listPanel(page)).toHaveCount(0);
@@ -1364,36 +1361,24 @@ test.describe("消息视图的侧轨版式", () => {
         await expect(stage(page).locator("[data-strip-contact][aria-current]")).toHaveCount(1);
         await expect(stage(page).locator("[data-strip-contact='nbook.bots/vega']")).toHaveAttribute("data-strip-waiting", /.*/u);
         await expect(stage(page).locator("[data-strip-contact='nbook.bots/lyra']")).not.toHaveAttribute("data-strip-waiting");
-        await expect(stage(page).locator("[data-messages-new-session]")).toBeVisible();
-        // 当前是 bot：最近会话的方块都不描边；按高度放得下几个就放几个，给会话留两个位置，次序是宿主给的次序、只在末尾截。
-        const shown = await stage(page).locator("[data-strip-session]").evaluateAll((elements) => elements.map((element) => element.getAttribute("data-strip-session")));
-        expect(shown.length).toBeGreaterThanOrEqual(2);
-        expect(shown).toEqual(["s1", "s2", "s3", "s4", "s5", "s6"].slice(0, shown.length));
-        await expect(stage(page).locator("[data-strip-session][aria-current]")).toHaveCount(0);
-        // 汇总徽标：未读合计（星璃 2），有等你处理的（织女）所以带标记。
-        // 导航与底段各有一个汇总徽标（藏起来的那份仍在 DOM），收着时看底段里的那个：Lab 的替身侧轨不带 data-rail-segment，所以按“不在导航里”取。
-        const footSummary = stage(page).locator("[data-messages-summary]:not([data-messages-nav] [data-messages-summary])");
-        await expect(footSummary).toHaveText("2");
-        await expect(footSummary).toHaveAttribute("data-messages-summary-waiting", /.*/u);
-        // 底段的两项只是打开列表的按钮：没有按下态。
-        await expect(open(page, "bot")).not.toHaveAttribute("aria-pressed");
-        await expect(open(page, "sessions")).not.toHaveAttribute("aria-pressed");
-        // 展开收起按钮是中段第一项，也是 roving 的成员。
+        await expect(stage(page).locator("[data-messages-new-session], [data-strip-session], [data-messages-open], [data-messages-summary]")).toHaveCount(0);
+        // 展开收起按钮在最下面（底段），也是 roving 的成员。
         await expect(toggle(page)).toHaveAttribute("aria-expanded", "false");
-        expect(await stage(page).locator("[data-rail-item]").first().evaluate((element) => element.hasAttribute("data-rail-toggle"))).toBe(true);
+        expect(await stage(page).locator("[data-rail-item]").last().evaluate((element) => element.hasAttribute("data-rail-toggle"))).toBe(true);
         // 每个可聚焦项都是侧轨 roving 的成员。
-        const items = stage(page).locator("[data-strip-contact], [data-strip-session], [data-messages-new-session], [data-messages-open], [data-strip-more], [data-rail-toggle]");
-        const marked = stage(page).locator("[data-strip-contact][data-rail-item], [data-strip-session][data-rail-item], [data-messages-new-session][data-rail-item], [data-messages-open][data-rail-item], [data-strip-more][data-rail-item], [data-rail-toggle][data-rail-item]");
+        const items = stage(page).locator("[data-strip-contact], [data-strip-more], [data-rail-toggle]");
+        const marked = stage(page).locator("[data-strip-contact][data-rail-item], [data-strip-more][data-rail-item], [data-rail-toggle][data-rail-item]");
         await expect(marked).toHaveCount(await items.count());
     });
 
-    // 覆盖 conversation.md 输出 57“收着”（当前会话描边）：当前是会话时只有那个方块 aria-current，bot 都不是当前。
-    test("收着：当前是会话时只有那个方块描边，bot 都不是当前", async ({page}) => {
-        await openScene(page, "AgentMessages", "docked-session", "900x560");
-        await expect(stage(page).locator("[data-strip-session][aria-current]")).toHaveCount(1);
-        await expect(stage(page).locator("[data-strip-session='s2']")).toHaveAttribute("aria-current", "true");
-        await expect(stage(page).locator("[data-strip-contact][aria-current]")).toHaveCount(0);
-    });
+    // 覆盖 conversation.md 输出 57“收着，一组头像”：聊天区开着没有归属的会话，或视图段常驻（右栏当前是别的视图）时，没有哪个头像是当前。
+    for (const scene of ["docked-session", "docked-guest"] as const) {
+        test(`收着（${scene}）：头像都在、没有哪个是当前`, async ({page}) => {
+            await openScene(page, "AgentMessages", scene, "900x560");
+            await expect(stage(page).locator("[data-strip-contact]")).toHaveCount(3);
+            await expect(stage(page).locator("[data-strip-contact][aria-current]")).toHaveCount(0);
+        });
+    }
 
     // 覆盖 conversation.md 输出 57“收着”（区域隐藏或拖到零时当前退成弱描边）：只有 weak 场景的视图段根上写 data-rail-weak。
     test("收着：区域隐藏或拖到零时视图段根上写 data-rail-weak，平时没有", async ({page}) => {
@@ -1403,82 +1388,66 @@ test.describe("消息视图的侧轨版式", () => {
         await expect(segment(page)).not.toHaveAttribute("data-rail-weak");
     });
 
-    // 覆盖 conversation.md 输出 57“收着”（太多时并成“+N”、当前会话永远占位、按高度只在末尾增减）：高度不够时 bot 并成“+N”，当前会话仍在，点“+N”同“全部 bot”。
-    test("收着、高度不够：bot 并成“+N”，最近会话从末尾截而当前会话仍在；点“+N”展开到 bot 页并聚焦搜索", async ({page}) => {
+    // 覆盖 conversation.md 输出 57“收着，一组头像”（太多时并成“+N”，点了展开名单）：高度不够时 bot 并成“+N”，当前 bot 仍在；点“+N”发 show-list、展开。
+    test("收着、高度不够：bot 并成“+N”，当前 bot 仍在；点“+N”展开名单", async ({page}) => {
         await openScene(page, "AgentMessages", "docked-short", "900x560");
         const more = stage(page).locator("[data-strip-more]");
         await expect(more).toBeVisible();
         expect(await stage(page).locator("[data-strip-contact]").count()).toBeLessThan(8);
-        await expect(stage(page).locator("[data-strip-session='s6']")).toHaveAttribute("aria-current", "true");
-        expect(await stage(page).locator("[data-strip-session]").count()).toBeLessThan(6);
+        await expect(stage(page).locator("[data-strip-contact='nbook.bots/extra-4']")).toHaveAttribute("aria-current", "true");
         await more.click();
         await expect(segment(page)).toHaveAttribute("data-messages-segment-state", "expanded");
-        await expect(stage(page).locator("[data-messages-page=bot]")).toBeVisible();
-        await expect(botSearch(page)).toBeFocused();
+        await expect(listPanel(page)).toBeVisible();
         expect(await eventNames(page)).toContain("show-list");
     });
 
-    // 覆盖 conversation.md 输出 57“展开”：收着时点底段按钮展开并切到那一页、聚焦这一页的搜索；展开后底部导航的对应项被选中，展开时没有入口那一列、列表占满轨宽。
-    test("收着时点“会话历史”：展开、切到会话页、聚焦搜索，导航的会话项被选中；没有入口列、列表占满轨宽", async ({page}) => {
-        await openScene(page, "AgentMessages", "docked", "900x560");
-        await open(page, "sessions").click();
-        await expect(segment(page)).toHaveAttribute("data-messages-segment-state", "expanded");
+    // 覆盖 conversation.md 输出 57“展开，一个 bot 一行”：没有页签与底部导航，顶行右端是加号、不到 9 个 bot 没有搜索按钮；没有入口列、名单占满轨宽，
+    // 收起按钮还在底段。
+    test("展开：名单一个 bot 一行，没有页签与底部导航；顶行只有加号，名单占满轨宽，收起按钮在底段", async ({page}) => {
+        await openScene(page, "AgentMessages", "docked-expanded", "900x560");
         await expect(listPanel(page)).toBeVisible();
-        await expect(stage(page).locator("[data-messages-page=sessions]")).toBeVisible();
-        await expect(sessionsSearch(page)).toBeFocused();
-        await expect(navTab(page, "sessions")).toHaveAttribute("aria-selected", "true");
-        await expect(navTab(page, "bot")).toHaveAttribute("aria-selected", "false");
-        await expect(open(page, "sessions")).toBeHidden();
+        await expect(listPanel(page).locator("[data-messages-contact]")).toHaveCount(3);
+        await expect(stage(page).locator("[data-messages-nav], [data-messages-switch]")).toHaveCount(0);
+        await expect(stage(page).getByRole("tab")).toHaveCount(0);
+        await expect(head(page).locator("[data-messages-add-bot]")).toBeVisible();
+        await expect(head(page).locator("[data-messages-search-open]")).toHaveCount(0);
+        await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
+        expect((await toggle(page).boundingBox())!.y).toBeGreaterThan((await listPanel(page).locator("[data-messages-contact]").last().boundingBox())!.y);
         await expect.poll(async () => (await widthOf(page, rail(page))) - (await widthOf(page, listPanel(page)))).toBeLessThanOrEqual(RAIL_BORDER);
         expect(await widthOf(page, rail(page))).toBe(300);
     });
 
-    // 覆盖 conversation.md 输出 57“展开”：已展开时点底部导航的另一项只切页（选中的换过去），不聚焦搜索框。
-    test("展开着时点导航的另一项：只切页、选中换过去，焦点不进搜索框", async ({page}) => {
-        await openScene(page, "AgentMessages", "docked-expanded-sessions", "900x560");
-        await expect(navTab(page, "sessions")).toHaveAttribute("aria-selected", "true");
-        await navTab(page, "bot").click();
-        await expect(stage(page).locator("[data-messages-page=bot]")).toBeVisible();
-        await expect(navTab(page, "bot")).toHaveAttribute("aria-selected", "true");
-        await expect(navTab(page, "sessions")).toHaveAttribute("aria-selected", "false");
-        await expect(botSearch(page)).not.toBeFocused();
+    // 覆盖 conversation.md 输出 57“展开，一个 bot 一行”（多于 8 个才有搜索；点了整行换成搜索框，只查名字；Esc 先清空，已空时换回按钮、交回聊天输入框）。
+    test("12 个 bot：顶行有搜索按钮，点了整行换成搜索框；按名字筛；Esc 先清空，已空时换回按钮并发 escape-search，不收起", async ({page}) => {
+        await openScene(page, "AgentMessages", "docked-expanded-twelve", "900x560");
+        const rows = listPanel(page).locator("[data-messages-contact]");
+        await expect(rows).toHaveCount(12);
+        await head(page).locator("[data-messages-search-open]").click();
+        await expect(search(page)).toBeFocused();
+        await expect(head(page)).toHaveAttribute("data-rail-head-wide", /.*/u);
+        await page.keyboard.type("天");
+        await expect(rows).toHaveCount(4);
+        await page.keyboard.press("Escape");
+        await expect(search(page)).toHaveValue("");
+        await expect(search(page)).toBeFocused();
+        await expect(rows).toHaveCount(12);
+        expect(await eventNames(page)).not.toContain("escape-search");
+        await page.keyboard.press("Escape");
+        await expect.poll(async () => (await eventNames(page)).filter((event) => event === "escape-search").length).toBe(1);
+        await expect(search(page)).toHaveCount(0);
+        await expect(head(page).locator("[data-messages-search-open]")).toBeVisible();
         await expect(segment(page)).toHaveAttribute("data-messages-segment-state", "expanded");
-        // 切页的是同一个展开：宿主没有再收到一次 show-list（收着时才发）。
-        expect(await eventNames(page)).not.toContain("show-list");
     });
 
-    // 覆盖 conversation.md 输出 57“展开”（搜索框里 Esc 先清空，已空时把焦点交回聊天输入框，不收起）：两页一样，已空时发 escape-search。
-    for (const [name, scene] of [["bot 页", "docked-expanded"], ["会话页", "docked-expanded-sessions"]] as const) {
-        test(`搜索框里 Esc（${name}）：有字先清空，已空时发 escape-search，不收起`, async ({page}) => {
-            await openScene(page, "AgentMessages", scene, "900x560");
-            const search = name === "bot 页" ? botSearch(page) : sessionsSearch(page);
-            await search.focus();
-            await page.keyboard.type("星");
-            await expect(search).toHaveValue("星");
-            await page.keyboard.press("Escape");
-            await expect(search).toHaveValue("");
-            await expect(search).toBeFocused();
-            expect(await eventNames(page)).not.toContain("escape-search");
-            await page.keyboard.press("Escape");
-            await expect.poll(async () => (await eventNames(page)).filter((event) => event === "escape-search").length).toBe(1);
-            await expect(segment(page)).toHaveAttribute("data-messages-segment-state", "expanded");
-        });
-    }
-
-    // 覆盖 conversation.md 输出 57“展开”（缺省 300，200–420）与 AgentMessagesList 的底部导航：轨宽 200、420 时列表宽跟着，导航的两项不压到右端。
+    // 覆盖 conversation.md 输出 57“展开”（缺省 300，200–420）：轨宽 200、420 时名单宽跟着，顶行的按钮都在轨之内。
     for (const [width, scene] of [[200, "docked-expanded-200"], [300, "docked-expanded"], [420, "docked-expanded-420"]] as const) {
-        test(`展开到轨宽 ${width}：列表占满轨宽，底部导航的两项都在列表之内`, async ({page}) => {
+        test(`展开到轨宽 ${width}：名单占满轨宽，顶行的加号在轨之内`, async ({page}) => {
             await openScene(page, "AgentMessages", scene, "900x560");
             await expect.poll(() => widthOf(page, rail(page))).toBe(width);
             await expect.poll(async () => width - (await widthOf(page, listPanel(page)))).toBeLessThanOrEqual(RAIL_BORDER);
-            const list = (await listPanel(page).boundingBox())!;
-            await expect(stage(page).locator("[data-messages-switch]")).toHaveCount(0);
-            await expect(stage(page).locator("[data-messages-nav]").getByRole("tab")).toHaveCount(2);
-            for (const tab of await stage(page).locator("[data-messages-nav]").getByRole("tab").all()) {
-                const box = (await tab.boundingBox())!;
-                expect(box.x).toBeGreaterThanOrEqual(list.x - TOLERANCE_PX);
-                expect(box.x + box.width).toBeLessThanOrEqual(list.x + list.width + TOLERANCE_PX);
-            }
+            const [railBox, add] = [(await rail(page).boundingBox())!, (await head(page).locator("[data-messages-add-bot]").boundingBox())!];
+            expect(add.x).toBeGreaterThanOrEqual(railBox.x - TOLERANCE_PX);
+            expect(add.x + add.width).toBeLessThanOrEqual(railBox.x + railBox.width + TOLERANCE_PX);
         });
     }
 

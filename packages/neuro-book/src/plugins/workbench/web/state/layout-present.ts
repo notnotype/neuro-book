@@ -92,8 +92,18 @@ export function effectiveVisibleTabs(recorded: LayoutDoc, facts: VisibilityFacts
  * 只列这一节：别的容器的分节此刻不显示，几节的容器借不出视图段（`railState` 同一个条件），都不为它们多加载；没声明视图段的视图加载了也没有东西借给侧轨，照旧第一次有效可见才加载。
  * `declaresRail` 不加载视图就能答（注册表的 `railOf`，看交付的声明）。放不下被收走、被最大化盖住的不算隐藏，不在此列。
  */
-export function standbyViews(doc: LayoutDoc, declaresRail: (viewId: string) => boolean): ReadonlySet<string> {
+export function standbyViews(doc: LayoutDoc, declaresRail: (viewId: string) => boolean, persistent: (viewId: string) => boolean = () => false): ReadonlySet<string> {
     const views = new Set<string>();
+    // 常驻的视图段（ui/workbench-layout.md 输出 50）：右栏当前容器借不出视图段时，侧轨借给常驻的那个视图，它不在当前容器也要加载。
+    const right = doc.panels[regionAnchor(doc, "auxiliarybar") ?? ""];
+    if (right !== undefined) {
+        const own = regionSections(doc, "auxiliarybar").filter((section) => section.container === right.activeContainer);
+        const ownView = own.length === 1 ? own[0]?.viewId ?? null : null;
+        if (ownView === null || !declaresRail(ownView)) {
+            const guest = regionContainers(doc, "auxiliarybar").find((entry) => entry.id !== right.activeContainer && entry.views.length === 1 && persistent(entry.views[0]!));
+            if (guest !== undefined) views.add(guest.views[0]!);
+        }
+    }
     for (const region of VIEW_LOCATIONS) {
         const anchor = doc.panels[regionAnchor(doc, region) ?? ""];
         if (anchor === undefined || (anchor.hidden !== true && anchor.collapsed !== true)) continue;

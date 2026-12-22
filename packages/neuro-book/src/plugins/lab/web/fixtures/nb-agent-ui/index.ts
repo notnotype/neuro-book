@@ -5,8 +5,9 @@
  * 一起加载。要注入 Markdown 与编辑器的零件经 `host.ts` 包一层，`host.ts` 引用了 Markdown 插件的组件，只在选中场景时动态加载。
  */
 
-import type {AgentConversationView, AgentMessages, AgentMessagesList, AgentMessagesSegment, AgentModelCatalog, AgentRequestTrace, AgentSessionList, AgentSessionPanel} from "@notnotype/nb-agent-ui/vue";
+import type {AgentConversationView, AgentMessages, AgentMessagesList, AgentMessagesSegment, AgentModelCatalog, AgentRequestTrace, AgentSessionList, AgentSessionPanel, AgentWorkGroups, AgentWorkTray} from "@notnotype/nb-agent-ui/vue";
 import type {
+    AgentAddBot,
     AgentChainSummary,
     AgentCommandDetail,
     AgentConversationComposer,
@@ -54,11 +55,12 @@ import type {Component} from "vue";
 import {defineLabFixture} from "../define";
 import type {LabFixture} from "../define";
 import {defineSubjectFixture} from "../subject-fixture";
-import {agentMessagesListScenes, agentMessagesScenes, agentMessagesSegmentScenes} from "./messages.scenes";
+import {agentAddBotScenes, agentMessagesListScenes, agentMessagesScenes, agentMessagesSegmentScenes} from "./messages.scenes";
 import {agentApprovalWizardScenes, agentCompactionDetailScenes, agentDockScenes, agentModeSwitchWizardScenes, agentQuestionWizardScenes, agentStatusBarScenes, agentWizardFrameScenes, agentWizardScenes} from "./wizard.scenes";
 import {agentModelCatalogScenes} from "./catalog.scenes";
 import {agentSessionChildRowsScenes, agentSessionListScenes, agentSessionPanelScenes} from "./session-list.scenes";
 import {agentRequestTraceScenes} from "./requests.scenes";
+import {agentWorkGroupsScenes, agentWorkTrayScenes} from "./work.scenes";
 import {agentContextInspectorScenes, agentConversationComposerScenes, agentMessageEditorScenes, agentModelPickerScenes, agentQueuedMessagesScenes, agentRoleModelPickerScenes, agentSessionTreeScenes} from "./composer.scenes";
 import {agentConversationHeadScenes, agentNoticeCardScenes, agentWelcomeScenes} from "./head.scenes";
 import {
@@ -118,6 +120,18 @@ export const nbAgentUiFixtures: LabFixture[] = [
         component: "AgentMessagesList", scenes: agentMessagesListScenes, class: "h-[480px] w-[300px]",
         subject: async () => ({default: (await import("./agent-text")).withAgentSceneText((await import("@notnotype/nb-agent-ui/vue")).AgentMessagesList)}),
         events: ["open-contact", "retry-contacts", "pin-contact"],
+    }),
+    // 派出去的活：与输入框同宽；停靠区由插槽放进来，场景里是一块占位。
+    defineSubjectFixture<typeof AgentWorkTray>({
+        component: "AgentWorkTray", scenes: agentWorkTrayScenes, class: "w-[560px]",
+        subject: async () => ({default: (await import("./agent-text")).withAgentSceneText((await import("@notnotype/nb-agent-ui/vue")).AgentWorkTray)}),
+        events: ["action"],
+        slotPresets: {dock: () => "停靠区：星璃想上网搜“霜降 旧俗”（批准 / 拒绝）"},
+    }),
+    defineSubjectFixture<typeof AgentWorkGroups>({
+        component: "AgentWorkGroups", scenes: agentWorkGroupsScenes, class: "h-[560px] w-[320px] overflow-y-auto",
+        subject: async () => ({default: (await import("./agent-text")).withAgentSceneText((await import("@notnotype/nb-agent-ui/vue")).AgentWorkGroups)}),
+        events: ["toggle-group", "show-work", "stop-work", "retry-group"],
     }),
     defineSubjectFixture<typeof AgentSessionPanel>({
         component: "AgentSessionPanel", scenes: agentSessionPanelScenes, class: "h-[480px] w-[360px]",
@@ -218,6 +232,8 @@ export const nbAgentUiFixtures: LabFixture[] = [
     defineLabFixture<typeof AgentStatusBar>({component: "AgentStatusBar", scenes: agentStatusBarScenes, load: async () => (await import("./AgentStatusBarFixture.vue")).default}),
     defineSubjectFixture<typeof AgentWizard>({component: "AgentWizard", scenes: agentWizardScenes, subject: agentSubject("AgentWizard"), events: ["action"], class: "w-full"}),
     defineSubjectFixture<typeof AgentDock>({component: "AgentDock", scenes: agentDockScenes, subject: agentSubject("AgentDock"), events: ["action"], frame: "flex w-full flex-col"}),
+    // 加号浮层的内容：外框（Popover）在 AgentMessagesList 里，这里只看内容，宽同浮层。
+    defineSubjectFixture<typeof AgentAddBot>({component: "AgentAddBot", scenes: agentAddBotScenes, subject: agentSubject("AgentAddBot"), events: ["create", "retry"], class: "w-[240px]"}),
     defineSubjectFixture<typeof AgentSessionChildRows>({component: "AgentSessionChildRows", scenes: agentSessionChildRowsScenes, subject: agentSubject("AgentSessionChildRows"), events: ["select", "toggle"], class: "w-[320px]"}),
     defineSubjectFixture<typeof AgentWizardFrame>({component: "AgentWizardFrame", scenes: agentWizardFrameScenes, subject: agentSubject("AgentWizardFrame"), slotPresets: {default: () => "内容区", foot: () => "按钮"}, events: ["collapse"], class: "w-full"}),
     defineSubjectFixture<typeof AgentApprovalWizard>({component: "AgentApprovalWizard", scenes: agentApprovalWizardScenes, subject: agentSubject("AgentApprovalWizard"), events: ["update:state", "submit", "denyAll", "collapse"], class: "w-full"}),

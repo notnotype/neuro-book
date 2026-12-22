@@ -6,7 +6,7 @@
  */
 import {computed, onBeforeUnmount, onMounted, ref, watch} from "vue";
 
-import type {AgentLocale, MessagesContactSection, MessagesRecentSession} from "../../types";
+import type {AgentLocale, MessagesAddBot, MessagesContactSection} from "../../types";
 import type {MessagesSegmentPlacement} from "./placement";
 import AgentMessagesSegment from "./AgentMessagesSegment.vue";
 
@@ -15,21 +15,18 @@ const props = withDefaults(defineProps<{
     expanded: boolean;
     sections: readonly MessagesContactSection[];
     selected: {readonly kind: "contact"; readonly key: string} | {readonly kind: "session"; readonly id: string} | null;
-    recentSessions: readonly MessagesRecentSession[];
-    tab: "bot" | "sessions";
     weak?: boolean;
     now: number;
     locale?: AgentLocale;
-    /** 仅展示 bot 联系人：隐藏视图段里的会话列表与底部“Bot / 会话”切换导航（Agent 景主舞台用）。默认 false。 */
-    botsOnly?: boolean;
-}>(), {weak: false, locale: undefined, botsOnly: false});
+    /** “添一位 Bot”（AgentAddBot.md）；不给时名单上没有加号。 */
+    addBot?: MessagesAddBot | null;
+}>(), {weak: false, locale: undefined, addBot: null});
 
 const emit = defineEmits<{
-    "update:tab": [tab: "bot" | "sessions"];
     "open-contact": [key: string];
-    "open-session": [id: string];
-    "new-session": [];
-    "show-list": [tab: "bot" | "sessions"];
+    "show-list": [];
+    "add-bot-open": [open: boolean];
+    "add-bot": [presetId: string];
     "retry-contacts": [sectionKey: string];
     "escape-search": [];
     "toggle-expanded": [];
@@ -37,7 +34,7 @@ const emit = defineEmits<{
     "pin-contact": [key: string, pinned: boolean, settled: () => void];
 }>();
 
-defineSlots<{default(): unknown; sessions(): unknown}>();
+defineSlots<{default(): unknown}>();
 
 const botQuery = defineModel<string>("botQuery", {default: ""});
 
@@ -45,11 +42,14 @@ const botQuery = defineModel<string>("botQuery", {default: ""});
  * 侧轨的两个位置；不是元素（合同里写成 `object`）时不画。同一对元素不换引用：`placement` 随轨宽、“窗口太窄”换新对象（拖轨宽时每帧一次），
  * 视图段按 `targets` 的变化放回焦点与滚动，元素没换时不该触发。
  */
-const targets = computed((previous?: {readonly main: HTMLElement; readonly foot: HTMLElement} | null) => {
+const targets = computed((previous?: {readonly main: HTMLElement; readonly foot: HTMLElement; readonly head: HTMLElement | null} | null) => {
     const placement = props.placement;
     if (placement.kind !== "rail" || !(placement.main instanceof HTMLElement) || !(placement.foot instanceof HTMLElement)) return null;
-    return previous != null && previous.main === placement.main && previous.foot === placement.foot ? previous : {main: placement.main, foot: placement.foot};
+    const head = placement.head instanceof HTMLElement ? placement.head : null;
+    return previous != null && previous.main === placement.main && previous.foot === placement.foot && previous.head === head ? previous : {main: placement.main, foot: placement.foot, head};
 });
+/** 借着常驻视图段（当前容器不是消息视图）。 */
+const guest = computed(() => props.placement.kind === "rail" && props.placement.guest === true);
 const edgeWidth = computed(() => (props.placement.kind === "edge" ? props.placement.width : null));
 
 /*
@@ -131,7 +131,7 @@ const edgeStyle = computed(() => {
 const edgeBodyStyle = computed(() => (edgeWidth.value === null ? undefined : {width: `${edgeWidth.value}px`}));
 
 const segmentRef = ref<InstanceType<typeof AgentMessagesSegment> | null>(null);
-defineExpose({focusSearch: (page: "bot" | "sessions") => segmentRef.value?.focusSearch(page)});
+defineExpose({focusSearch: () => segmentRef.value?.focusSearch()});
 </script>
 
 <template>
@@ -158,26 +158,22 @@ defineExpose({focusSearch: (page: "bot" | "sessions") => segmentRef.value?.focus
                     :expanded="props.expanded"
                     :sections="props.sections"
                     :selected="props.selected"
-                    :recent-sessions="props.recentSessions"
-                    :tab="props.tab"
                     :weak="props.weak"
+                    :guest="guest"
+                    :add-bot="props.addBot"
                     :too-narrow="props.placement.kind !== 'none' && props.placement.tooNarrow === true"
                     :width="props.placement.kind === 'none' ? null : props.placement.width"
                     :now="props.now"
                     :locale="props.locale"
-                    :bots-only="props.botsOnly"
-                    @update:tab="emit('update:tab', $event)"
                     @open-contact="emit('open-contact', $event)"
-                    @open-session="emit('open-session', $event)"
-                    @new-session="emit('new-session')"
-                    @show-list="emit('show-list', $event)"
+                    @show-list="emit('show-list')"
+                    @add-bot-open="emit('add-bot-open', $event)"
+                    @add-bot="emit('add-bot', $event)"
                     @retry-contacts="emit('retry-contacts', $event)"
                     @escape-search="emit('escape-search')"
                     @toggle-expanded="emit('toggle-expanded')"
                     @pin-contact="(key, pinned, settled) => emit('pin-contact', key, pinned, settled)"
-                >
-                    <template #sessions><slot name="sessions" /></template>
-                </AgentMessagesSegment>
+                />
             </div>
         </aside>
     </div>

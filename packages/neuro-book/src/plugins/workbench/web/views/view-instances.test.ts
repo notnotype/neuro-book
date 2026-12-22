@@ -172,15 +172,23 @@ describe("视图实例的视图段（views.md 输出 21）", () => {
         // 侧轨的位置同样：同一对元素、同样的宽与“窗口太窄”不换引用；宽变了（拖轨宽）或换了元素就换。元素只比身份，这里用两个普通对象代替。
         const main = {} as HTMLElement;
         const foot = {} as HTMLElement;
-        control.setPlacement({kind: "rail", main, foot, width: 48, tooNarrow: false});
+        control.setPlacement({kind: "rail", main, foot, head: null, guest: false, width: 48, tooNarrow: false});
         const docked = control.rail.placement.value;
-        control.setPlacement({kind: "rail", main, foot, width: 48, tooNarrow: false});
+        control.setPlacement({kind: "rail", main, foot, head: null, guest: false, width: 48, tooNarrow: false});
         expect(control.rail.placement.value).toBe(docked);
-        control.setPlacement({kind: "rail", main, foot, width: 300, tooNarrow: false});
+        control.setPlacement({kind: "rail", main, foot, head: null, guest: false, width: 300, tooNarrow: false});
         expect(control.rail.placement.value).not.toBe(docked);
         const wide = control.rail.placement.value;
-        control.setPlacement({kind: "rail", main: {} as HTMLElement, foot, width: 300, tooNarrow: false});
+        control.setPlacement({kind: "rail", main: {} as HTMLElement, foot, head: null, guest: false, width: 300, tooNarrow: false});
         expect(control.rail.placement.value).not.toBe(wide);
+        // 展开时给了顶行元素、借成常驻（guest）都换引用（workbench/views.md 输出 21）。
+        control.setPlacement({kind: "rail", main, foot, head: null, guest: false, width: 300, tooNarrow: false});
+        const plain = control.rail.placement.value;
+        control.setPlacement({kind: "rail", main, foot, head: {} as HTMLElement, guest: false, width: 300, tooNarrow: false});
+        expect(control.rail.placement.value).not.toBe(plain);
+        const headed = control.rail.placement.value;
+        control.setPlacement({kind: "rail", main, foot, head: null, guest: true, width: 300, tooNarrow: false});
+        expect(control.rail.placement.value).not.toBe(headed);
     });
 
     it("渲染出错时旧的那份立即收成 none；重试渲染换一代、换一份新的、请求一律 revoked、不再转给外壳", async () => {

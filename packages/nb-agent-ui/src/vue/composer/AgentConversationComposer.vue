@@ -28,8 +28,11 @@ const props = withDefaults(defineProps<{
     registry: AgentViewRegistry;
     /** `stacked`：正文在上、工具栏在下（缺省）；`inline`：正文与控件同一行（见同名 .md 的“单行版式”）。 */
     layout?: "stacked" | "inline";
+    /** 在追问一件派出去的活（标题）：上面一个标签、只发文字（同名 .md 的“追问”）。 */
+    followUp?: {readonly title: string} | null;
 }>(), {
     layout: "stacked",
+    followUp: null,
 });
 
 const emit = defineEmits<{
@@ -45,7 +48,9 @@ const {editorRef, withEditor} = useEditorHandle<PromptEditorPortExpose>();
 const fileInputRef = ref<HTMLInputElement | null>(null);
 
 const composer = computed(() => props.ctx.composer);
-const running = computed(() => props.ctx.run.status !== "idle");
+/** 在追问一件派出去的活：发出的字走 `work.followUp`，不按主对话的运行状态换停止、继续与排队。 */
+const followingUp = computed(() => props.followUp !== null);
+const running = computed(() => !followingUp.value && props.ctx.run.status !== "idle");
 const readonly = computed(() => props.ctx.availability.status !== "ready" || !props.ctx.interaction.canSend);
 const frameRef = ref<HTMLElement | null>(null);
 const rolePickerRef = ref<InstanceType<typeof AgentRoleModelPicker> | null>(null);
@@ -66,7 +71,8 @@ const commands = computed(() => {
 });
 const commandNames = computed(() => commands.value.map((entry) => entry.name));
 // 没有 resolveTriggerMenu 时只剩 `/` 命令：别的触发字符没有菜单可开，不交给编辑器，免得打开空菜单。
-const triggers = computed(() => visibleEntries(props.registry.list("triggers"), props.ctx)
+// 追问一件活时只发文字：不开斜杠命令与引用的菜单（conversation.md 输出 83 的“追问”）。
+const triggers = computed(() => (followingUp.value ? [] : visibleEntries(props.registry.list("triggers"), props.ctx))
     .map((entry) => entry.char)
     .filter((char) => char === "/" || props.services.resolveTriggerMenu !== undefined)
     .filter((char) => props.ctx.interaction.triggers === undefined || props.ctx.interaction.triggers.includes(char)));
@@ -229,7 +235,7 @@ const sendTitle = computed(() => {
 /** 排队里有留着的话（ui/agent-conversation-view.md 的排队区）。 */
 const hasHeld = computed(() => composer.value.queued.some((item) => item.held !== undefined));
 /** 上次运行被中断，或空闲时有留着的话：空着也能发，发出去就是继续（docs/specs/agent/conversation.md 输出 9、50）。 */
-const resuming = computed(() => (composer.value.resume != null || hasHeld.value) && !running.value);
+const resuming = computed(() => !followingUp.value && (composer.value.resume != null || hasHeld.value) && !running.value);
 /** 排队区头上的“继续”为什么不可用：不可用的原因、不能发送、停止中（ui/agent-conversation-view.md）。 */
 const continueDisabled = computed(() => {
     if (props.ctx.run.status === "stopping") return t("status.stopping");
@@ -283,6 +289,7 @@ const placeholder = computed(() => {
     const availability = props.ctx.availability;
     const reason = availability.status === "ready" ? "" : availability.title ?? availability.message;
     if (reason !== "") return reason;
+    if (followingUp.value) return t("work.followUpPlaceholder");
     const resume = composer.value.resume ?? null;
     if (resuming.value && resume !== null) {
         // 出错的三档共用一句合起来的（窄场景，不再分处理方式）；单独出错时按处理方式分档。
@@ -310,6 +317,11 @@ function onChange(value: string): void {
 /** 发送后不清空：宿主受理后给出新版本的空草稿，发送失败时文字就不会丢。 */
 function submit(mod: boolean): void {
     if (readonly.value || continuing.value || blockedReason.value !== null) {
+        return;
+    }
+    if (followingUp.value) {
+        const typed = currentText.value.trim();
+        if (typed !== "") emit("action", {type: "work.followUp", text: typed});
         return;
     }
     // 展开时回车是换行，Ctrl/⌘+回车是唯一的键盘发送；不允许排队时它按回车的规则发（补充说明），否则只许补充说明的宿主没法用键盘发送。
@@ -390,8 +402,8 @@ function descriptionOf(id: string): string {
 
 // ─── 附件 ───────────────────────────────────────────────────────────────
 
-// 缺省的普通文本框收不了附件（host.ts 的 plainEditor）。
-const acceptFiles = computed(() => props.ctx.interaction.canRegisterAttachments && !renderers.value.plainEditor);
+// 缺省的普通文本框收不了附件（host.ts 的 plainEditor）；追问时只发文字，也不收。
+const acceptFiles = computed(() => !followingUp.value && props.ctx.interaction.canRegisterAttachments && !renderers.value.plainEditor);
 /** 不按模型能力拒绝：模型不能看图时发送的时候换成一行字（docs/specs/harness/runtime.md 输出 61），要是在这里拦，角色与跟随默认都会被误拒。 */
 const acceptImages = acceptFiles;
 
@@ -552,6 +564,11 @@ defineExpose({
                 @click="rejectNotice = null"
             />
         </p>
+        <div v-if="props.followUp !== null" class="acv-composer__follow" data-composer-follow-up>
+            <span class="i-lucide-reply acv-composer__follow-icon" aria-hidden="true" />
+            <span class="acv-composer__follow-text">{{ t("work.followUp", {title: props.followUp.title}) }}</span>
+            <IconButton size="xs" icon-class="i-lucide-x" :title="t('work.followUpEnd')" :aria-label="t('work.followUpEnd')" data-composer-follow-up-end @click="emit('action', {type: 'work.followUpEnd'})" />
+        </div>
         <div ref="frameRef" class="acv-composer__frame" :class="{'is-readonly': readonly, 'is-inline': inline}" :data-composer-layout="inline ? 'inline' : 'stacked'">
             <div v-if="inline && leadingButtons.length > 0" class="acv-composer__leading">
                 <IconButton
@@ -831,6 +848,33 @@ defineExpose({
     background: currentColor;
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7l5 5-5 5M10 7l5 5-5 5M17 7l5 5-5 5'/%3E%3C/svg%3E") center / contain no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7l5 5-5 5M10 7l5 5-5 5M17 7l5 5-5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* 追问的标签：一枚贴在输入框上沿的小签，强调色底，右端的叉回到对主对话说。 */
+.acv-composer__follow {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 4px;
+    max-width: 100%;
+    padding: 2px 2px 2px 8px;
+    border-radius: var(--radius-control);
+    background: var(--accent-bg);
+    color: var(--accent-text);
+    font-size: var(--text-xs);
+}
+
+.acv-composer__follow-icon {
+    flex: none;
+    width: 12px;
+    height: 12px;
+}
+
+.acv-composer__follow-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .acv-composer__notice {

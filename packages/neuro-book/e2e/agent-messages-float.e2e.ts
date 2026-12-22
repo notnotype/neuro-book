@@ -22,7 +22,8 @@ import type {ProbeServer} from "./fixtures";
 import {boxOf, centerOf, layoutWrites, rail, railEntryOfView, savedDoc, sectionOf, settledWrites} from "./support/side-rail";
 
 const CONVERSATION = "nbook.agent.conversation";
-const D = "test.sample-views.delta";
+const SESSIONS = "nbook.agent.session-groups";
+const D ="test.sample-views.delta";
 /** 视图段缺省展开宽 300 与收着的 48 之差（视图段声明：缺省 300，200–420）。 */
 const DEFAULT_RAIL = 300;
 const GROWTH = DEFAULT_RAIL - 48;
@@ -55,15 +56,9 @@ const toggle = (page: Page): Locator => page.locator("[data-messages-segment-tog
 const railHandle = (page: Page): Locator => page.locator("[data-float-rail-handle]");
 const agentHead = (page: Page): Locator => page.locator("[data-agent-head]");
 const editorCard = (page: Page): Locator => page.locator('[data-shell-card="g0"]');
-const botPage = (page: Page): Locator => page.locator("[data-messages-page=bot]");
-const sessionsPage = (page: Page): Locator => page.locator("[data-messages-page=sessions]");
-const botSearch = (page: Page): Locator => botPage(page).getByRole("textbox");
-/** 会话页的搜索：`data-panel-search` 是搜索框的外框（里面有过滤按钮），输入框在里面。 */
-const sessionsSearchBox = (page: Page): Locator => sessionsPage(page).locator("[data-panel-search]");
-const sessionsSearch = (page: Page): Locator => sessionsSearchBox(page).locator("input");
-/** 收着时底段的“全部 bot”“会话历史”；展开后底段看不见，换页用底部导航。 */
-const openButton = (page: Page, tab: "bot" | "sessions"): Locator => page.locator(`[data-messages-open="${tab}"]`);
-const navTab = (page: Page, tab: "bot" | "sessions"): Locator => page.locator(`[data-messages-nav] [data-messages-tab="${tab}"]`);
+const listPanel = (page: Page): Locator => page.locator("[data-messages-list-panel]");
+/** 名单里第一个联系人的一行（展开时）。 */
+const firstRow = (page: Page): Locator => listPanel(page).locator("[data-messages-contact]").first();
 const regionToggle = (page: Page): Locator => page.locator('[data-titlebar-layout="auxiliarybar"]');
 
 /** 页面上经测试外壳执行一条命令：不碰指针与焦点。 */
@@ -252,45 +247,35 @@ test("收着的一列按钮中线对齐：右轨的入口、头像、底段与�
     const win = await windowBox(page, id);
     await page.mouse.move(win.x + 60, win.y + 60);
     const floating = await centers(`[data-float-rail] [data-rail-item], [data-panel-head="${id}"] [data-panel-action="nbook.view.dock"]`);
-    expect(floating.length).toBeGreaterThanOrEqual(4);
+    // “回到停靠”、至少一个头像与展开按钮（收着时没有新对话与底段的两个按钮了）。
+    expect(floating.length).toBeGreaterThanOrEqual(3);
     for (const x of floating) expect(Math.abs(x - floating[0]!), `浮动窗：${floating.join(", ")}`).toBeLessThanOrEqual(1);
-    // 展开按钮是视图段（收着时）的第一项，排在“回到停靠”下面、同一条竖中线（输出 51“顶格”）。
+    // 展开按钮在最下面（底段，conversation.md 输出 57“浮动窗的窄与宽”），与“回到停靠”同一条竖中线。
     const [dock, button] = [await boxOf(dockButton(page, id)), await boxOf(toggle(page))];
     expect(button.y, "展开按钮在“回到停靠”下面").toBeGreaterThanOrEqual(dock.y + dock.height - 0.5);
     expect(Math.abs(button.x + button.width / 2 - (dock.x + dock.width / 2)), "同一条竖中线").toBeLessThanOrEqual(1);
     await expect(toggle(page)).toHaveAttribute("data-rail-item", /.*/u);
-    expect(await segment(page).locator("[data-rail-item]").first().evaluate((element) => element.hasAttribute("data-rail-toggle"))).toBe(true);
+    expect(await page.locator("[data-float-rail] [data-rail-item]").last().evaluate((element) => element.hasAttribute("data-rail-toggle"))).toBe(true);
 });
 
-// 覆盖 ui/workbench-layout 输出 51“顶格”、conversation.md 输出 57“浮动”“展开”：浮动窗展开后收起按钮是同一个元素、在列表右上角、在“回到停靠”下面，
-// 两个按钮都点得到，列表第一行（搜索）不被它盖住，焦点留在按钮上。
-test("浮动窗展开后：收起按钮是同一个元素、在列表右上角，不盖住“回到停靠”与搜索行，焦点留在它上面（输出 51）", async ({page}) => {
+// 覆盖 ui/workbench-layout 输出 51“顶格”、conversation.md 输出 57“浮动窗的窄与宽”：浮动窗展开后收起按钮是同一个元素、在名单下面，
+// “回到停靠”与收起按钮都点得到、没被盖住，名单的行不被收起按钮盖住，焦点留在按钮上。
+test("浮动窗展开后：收起按钮是同一个元素、在名单下面，不盖住“回到停靠”与名单，焦点留在它上面（输出 51）", async ({page}) => {
     await open(page);
     const id = await floatConversation(page);
     const node = await toggle(page).elementHandle();
     await expand(page);
     expect(await toggle(page).evaluate((element, other) => element === other, node)).toBe(true);
     await expect(toggle(page)).toBeFocused();
-    await expect(toggle(page)).not.toHaveAttribute("data-rail-item");
-    // 按钮只展开、不指定页：先选定 bot 页再量。
-    await navTab(page, "bot").click();
-    await expect(botPage(page)).toBeVisible();
-    const [dock, button, rest, search] = [await boxOf(dockButton(page, id)), await boxOf(toggle(page)), await boxOf(page.locator("[data-float-rail]")), await boxOf(botSearch(page))];
+    await expect(listPanel(page)).toBeVisible();
+    const [dock, button, rest] = [await boxOf(dockButton(page, id)), await boxOf(toggle(page)), await boxOf(page.locator("[data-float-rail]"))];
     expect(button.y, "收起按钮在“回到停靠”下面").toBeGreaterThanOrEqual(dock.y + dock.height - 0.5);
-    expect(button.x + button.width / 2, "在列表右半").toBeGreaterThan(rest.x + rest.width * 0.75);
+    expect(button.y + button.height, "在窗的下半").toBeGreaterThan(rest.y + rest.height / 2);
     expect(button.x + button.width).toBeLessThanOrEqual(rest.x + rest.width + 1);
-    // 判据：按钮中心上最上面的是按钮；搜索框右缘不超过按钮左缘；“回到停靠”也没被盖住。
+    // 判据：按钮中心上最上面的是按钮；“回到停靠”也没被盖住；名单第一行的中心上是那一行。
     expect(await hitIn(page, await centerOf(toggle(page)), "[data-rail-toggle]")).toBe(true);
-    expect(search.x + search.width).toBeLessThanOrEqual(button.x + 0.5);
     expect(await hitIn(page, await centerOf(dockButton(page, id)), '[data-panel-action="nbook.view.dock"]')).toBe(true);
-    // 会话页的搜索行也一样。
-    await navTab(page, "sessions").click();
-    await expect(sessionsPage(page)).toBeVisible();
-    for (const part of [sessionsSearchBox(page), sessionsPage(page).locator("[data-panel-create]")]) {
-        const box = await boxOf(part);
-        expect(box.x + box.width).toBeLessThanOrEqual(button.x + 0.5);
-    }
-    expect(await hitIn(page, await centerOf(toggle(page)), "[data-rail-toggle]")).toBe(true);
+    if (await firstRow(page).count() > 0) expect(await hitIn(page, await centerOf(firstRow(page)), "[data-messages-contact]")).toBe(true);
     // 再点收起：同一个元素回到“回到停靠”下面，焦点仍在它上面。
     await collapse(page);
     expect(await toggle(page).evaluate((element, other) => element === other, node)).toBe(true);
@@ -492,56 +477,35 @@ test("浮动窗轨宽的键盘：左右方向键每次 10 像素，Home 与双�
     expectSameBox(now, before, "双击之后");
 });
 
-// 覆盖 workbench/views.md 输出 21“焦点”与 ui/workbench-layout 输出 51：停靠与浮动之间搬动是同一个视图段实例，bot 页的搜索词、当前页都在，焦点在搜索框里搬完还在搜索框里；两页的搜索词各自保留。
-test("搬动后状态（bot 页）：停靠时展开并输入搜索词，浮出后词与页都在、焦点仍在搜索框里（views 输出 21）", async ({page}) => {
+// 覆盖 workbench/views.md 输出 21“焦点”与 ui/workbench-layout 输出 51：停靠与浮动之间搬动是同一个视图段实例，展开着、焦点在收起按钮上浮出，
+// 浮出后仍展开、只有一份视图段、焦点还在那个按钮上。
+test("搬动后状态（浮出）：停靠时展开、焦点在收起按钮上，浮出后仍展开、焦点还在它上面（views 输出 21）", async ({page}) => {
     await open(page);
-    await openButton(page, "bot").click();
+    const node = await toggle(page).elementHandle();
+    await expand(page);
     await expect(rail(page)).toHaveAttribute("data-rail-state", "expanded");
-    await expect(botSearch(page)).toBeFocused();
-    await botSearch(page).fill("甲乙丙");
-    // 命令不碰焦点：焦点在 bot 页的搜索框里浮出。
+    await expect(toggle(page)).toBeFocused();
+    // 命令不碰焦点：焦点在收起按钮上浮出。
     await floatConversation(page);
     await expect(toggle(page)).toHaveAttribute("aria-expanded", "true");
-    await expect(botPage(page)).toBeVisible();
-    await expect(botSearch(page)).toHaveValue("甲乙丙");
+    await expect(listPanel(page)).toBeVisible();
     await expect(page.locator("[data-messages-segment]")).toHaveCount(1);
-    await expect(botSearch(page)).toBeFocused();
+    expect(await toggle(page).evaluate((element, other) => element === other, node)).toBe(true);
+    await expect(toggle(page)).toBeFocused();
 });
 
-// 覆盖 workbench/views.md 输出 21“焦点”：焦点在会话页（宿主的会话面板）的搜索框里时，搬到窗里焦点还在那个框里。
-test("搬动后状态（会话页）：焦点在会话页的搜索框里浮出，词、页、焦点都在（views 输出 21）", async ({page}) => {
-    await open(page);
-    await openButton(page, "sessions").click();
-    await expect(sessionsPage(page)).toBeVisible();
-    await sessionsSearch(page).fill("丁戊");
-    await expect(sessionsSearch(page)).toBeFocused();
-    await floatConversation(page);
-    await expect(sessionsPage(page)).toBeVisible();
-    await expect(sessionsSearch(page)).toHaveValue("丁戊");
-    await expect(sessionsSearch(page)).toBeFocused();
-});
-
-// 覆盖 workbench/views.md 输出 21“焦点”：从窗里搬回右轨，页、两页各自的搜索词、焦点都还在。
-test("搬动后状态（归位）：窗里展开着输入两页的搜索词，焦点在 bot 页的搜索框里归位，右轨展开、词、页、焦点都在（views 输出 21）", async ({page}) => {
+// 覆盖 workbench/views.md 输出 21“焦点”：从窗里搬回右轨，展开着、焦点都还在。
+test("搬动后状态（归位）：窗里展开着、焦点在收起按钮上归位，右轨展开、焦点还在它上面（views 输出 21）", async ({page}) => {
     await open(page);
     await floatConversation(page);
     await expand(page);
-    // 展开后底段看不见，换页用底部导航。
-    await navTab(page, "sessions").click();
-    await expect(sessionsPage(page)).toBeVisible();
-    await sessionsSearch(page).fill("丁戊");
-    await navTab(page, "bot").click();
-    await botSearch(page).fill("甲乙丙");
-    await botSearch(page).focus();
+    await expect(toggle(page)).toBeFocused();
     await runCommand(page, "nbook.view.dock", {panelId: await sectionOf(page, CONVERSATION)});
     await expect(page.locator("[data-float-chrome]")).toHaveCount(0);
     await expect(rail(page)).toHaveAttribute("data-rail-state", "expanded");
     await expect(rail(page).locator("[data-messages-segment]")).toHaveCount(1);
-    await expect(botPage(page)).toBeVisible();
-    await expect(botSearch(page)).toHaveValue("甲乙丙");
-    await expect(botSearch(page)).toBeFocused();
-    await navTab(page, "sessions").click();
-    await expect(sessionsSearch(page)).toHaveValue("丁戊");
+    await expect(listPanel(page)).toBeVisible();
+    await expect(toggle(page)).toBeFocused();
 });
 
 /**
@@ -573,16 +537,18 @@ async function sampleFrames(page: Page, action: () => Promise<void>): Promise<{s
 // 覆盖 ui/workbench-layout 验收 37 与输出 51“过渡”：右栏只有消息时浮出，右栏与右轨一起收走、编辑区带过渡变宽，视图段随窗飞；归位反过来；全程（含中间帧）只有一份视图段、至多一份列表。
 test("验收 37：右栏只有消息时浮出与归位，右栏与右轨一起收走又回来、编辑区带过渡变宽又变窄；每一帧都只有一份视图段", async ({page}) => {
     await open(page);
-    // 右栏只留消息：样例丁先浮出去。
+    // 右栏只留消息：样例丁与“会话”视图（conversation.md 输出 82）先浮出去。
     await runCommand(page, "nbook.view.float", {tab: `view:${D}`});
     await expect(page.locator("[data-float-chrome]")).toHaveCount(1);
+    await runCommand(page, "nbook.view.float", {tab: `view:${SESSIONS}`});
+    await expect(page.locator("[data-float-chrome]")).toHaveCount(2);
     await expect(rail(page)).toHaveCount(1);
     await page.emulateMedia({reducedMotion: "no-preference"});
     const docked = (await boxOf(editorCard(page))).width;
     await expect(regionToggle(page)).toHaveAttribute("aria-pressed", "true");
 
     const out = await sampleFrames(page, () => runCommand(page, "nbook.view.float", {tab: `view:${CONVERSATION}`}));
-    await expect(page.locator("[data-float-chrome]")).toHaveCount(2);
+    await expect(page.locator("[data-float-chrome]")).toHaveCount(3);
     await expect(rail(page)).toHaveCount(0);
     await expect(page.locator('[data-shell-card="rail:auxiliarybar"]')).toHaveCount(0);
     await expect(regionToggle(page)).toHaveAttribute("aria-pressed", "false");
@@ -596,7 +562,7 @@ test("验收 37：右栏只有消息时浮出与归位，右栏与右轨一起�
 
     const windowId = await sectionOf(page, CONVERSATION);
     const back = await sampleFrames(page, () => dockButton(page, windowId).click());
-    await expect(page.locator("[data-float-chrome]")).toHaveCount(1);
+    await expect(page.locator("[data-float-chrome]")).toHaveCount(2);
     await expect(rail(page)).toHaveCount(1);
     await expect(rail(page).locator("[data-messages-segment]")).toHaveCount(1);
     await expect(segment(page)).toHaveCount(0);

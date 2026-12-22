@@ -59,6 +59,8 @@ type AgentConversationComposerProps = {
     registry: AgentViewRegistry;
     /** 版式，默认 "stacked"；"inline" 见“单行版式”。 */
     layout?: "stacked" | "inline";
+    /** 在追问一件派出去的活（标题）；见“追问一件活”。默认 null。 */
+    followUp?: {readonly title: string} | null;
 };
 
 type AgentConversationComposerEmits = {
@@ -85,6 +87,7 @@ type AgentConversationComposerExpose = {
 - **运行中**（含等待回答与停止中）：投递按 `interaction.canSteer`、`canQueue`：回车在允许补充说明时为 steer，否则在允许稍后发送时为 followup；Ctrl/⌘+回车只在允许稍后发送时为 followup。两者都不允许时能写不能发，发送键禁用、标题“运行结束后发送”；登记的 `/` 命令照常执行，这时标题是“发送”。占位文字按允许的组合四选一。正文为空时发送按钮变为停止。
 - **只读**（`availability` 不是 `ready`，或不允许发送）：编辑器只读，添加附件、发送不可用；运行中允许停止时停止按钮仍可用。原因写在外框上方（见布局）与占位文字里。
 - **展开**：见布局。
+- **追问一件活**（`followUp` 不为 null）：外框上方一行“追问‘标题’”（`data-composer-follow-up`），右端 ✕（`data-composer-follow-up-end`）发 `work.followUpEnd`。这时只发文字：不按主对话的运行状态换停止、继续与排队，没有 `/` 等触发菜单，不接附件；回车与发送按钮把去掉首尾空白的正文以 `work.followUp {text}` 发出，空的不发；占位文字换成“想让它改查什么，直接说”。发出后同样不自行清空，由宿主换草稿。
 - 没有自己的加载中与出错状态：附件的上传状态由编辑器显示。
 
 ## 不支持

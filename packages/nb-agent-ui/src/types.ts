@@ -843,7 +843,19 @@ export type BuiltinAgentViewAction =
     | {type: "changes.openInbox"}
     // Workflow
     | {type: "workflow.submit"; runId: string; answers: JsonValue}
-    | {type: "workflow.cancel"; toolCallId: string};
+    | {type: "workflow.cancel"; toolCallId: string}
+    // 派出去的活（AgentWorkTray）：展开或收起清单、看一件（null 是回到清单）、收走汇总、停掉、再试或接着做、打开子会话、在“会话”视图里看
+    | {type: "work.toggle"; open: boolean}
+    | {type: "work.show"; id: string | null}
+    | {type: "work.dismiss"}
+    | {type: "work.stop"; id: string}
+    | {type: "work.again"; id: string}
+    | {type: "work.openSession"; id: string}
+    | {type: "work.viewInSessions"; id: string}
+    /** 追问：输入框在追问一件活时发出的文字（只发文字）；宿主以用户的身份发给那个子会话。 */
+    | {type: "work.followUp"; text: string}
+    /** 不追问了（标签上的叉）：回到对主对话说。 */
+    | {type: "work.followUpEnd"};
 
 /** 插件 action 的 type 为 `<插件 id>:<名称>`，负载由插件自行定义。 */
 export type PluginAgentViewAction = {type: `${string}:${string}`; payload?: JsonValue};
@@ -895,8 +907,13 @@ export type MessagesContact = {
     readonly avatar?: string;
     /** 未读数；还没数完为 null，不写。 */
     readonly unread: number | null;
-    /** 第二行：在跑、等你处理，或平时（写最后一句话）。 */
+    /** 在跑、等你处理，或平时：头像上的标记与读屏名按它。 */
     readonly activity: "idle" | "running" | "waiting";
+    /**
+     * 名单一行的第二行（docs/specs/bots/view.md 输出 2）：宿主按“等你点头、在做、有新话、最近一句”的次序定好写哪一样；`waiting` 警示色、
+     * `running` 蓝字。不给或为 null 时写最后一句话。
+     */
+    readonly status?: {readonly kind: "waiting" | "running"; readonly text: string} | null;
     readonly last: {readonly text: string; readonly at: number} | null;
     /**
      * 置顶值：给了且不是 null 就是置顶了，画图钉、菜单写“取消置顶”；null 或不给是没置顶。组件只看有没有，不按它排：次序由宿主排好再交
@@ -910,16 +927,78 @@ export type MessagesContact = {
     readonly pinnable?: boolean;
 };
 
+/** 名单顶上的“添一位 Bot”（docs/specs/bots/view.md 输出 10）：浮层开没开、预设读到没有、在建哪一个、哪一个出了问题，都由宿主给。 */
+export type MessagesAddBot = {
+    readonly open: boolean;
+    readonly presets: {readonly kind: "loading"} | {readonly kind: "failed"; readonly message: string} | {readonly kind: "ready"; readonly items: readonly {readonly id: string; readonly name: string}[]};
+    /** 正在建、或建好了还在等它出现在名单里的预设；没有为 null。 */
+    readonly creating: string | null;
+    /** 写在那一行下面的原因（建失败、建好了却没出现）；没有为 null。 */
+    readonly problem: {readonly presetId: string; readonly message: string} | null;
+};
+
+/** 派出去的一件活的状态：等你、在做、没成、停掉、做完（docs/specs/agent/conversation.md 输出 83）。 */
+export type AgentWorkState = "wait" | "run" | "fail" | "stop" | "done";
+
+/** 派出去的一件活（AgentWorkTray）：字都由宿主写好。 */
+export type AgentWorkView = {
+    readonly id: string;
+    readonly title: string;
+    readonly state: AgentWorkState;
+    /** 第二行；做完的为空串。 */
+    readonly line: string;
+    /** 右边的时间：在做是用时，其余是最近活动。 */
+    readonly time: string;
+};
+
+/** 经过的一条（docs/specs/agent/conversation.md 输出 84）。 */
+export type AgentWorkStepView = {
+    readonly id: string;
+    readonly kind: "tool" | "you" | "reply";
+    readonly text: string;
+    /** 在做的那一步。 */
+    readonly now: boolean;
+    readonly failed: boolean;
+};
+
+/** “看一件”。 */
+export type AgentWorkDetailView = {
+    readonly id: string;
+    /** 经过；null 是还在读。 */
+    readonly steps: readonly AgentWorkStepView[] | null;
+    /** 做完写结果的第一句，没成写原因；没有为 null。 */
+    readonly result: string | null;
+    /** 能做的：停掉（在做时）、再试一次或接着做、在“会话”视图里看（书房里没有）、打开子会话。 */
+    readonly actions: {readonly stop: boolean; readonly again: "retry" | "continue" | null; readonly viewInSessions: boolean; readonly openSession: boolean};
+    /** 停掉、再试、追问正在路上：按钮转圈、不能再点。 */
+    readonly busy: boolean;
+    /** 停不下、接不上、追问没发出去的原因；没有为 null。 */
+    readonly problem: string | null;
+};
+
+/** “会话”视图里一个联系人的一组派出去的活（AgentWorkGroups）。 */
+export type AgentWorkGroup = {
+    readonly key: string;
+    readonly name: string;
+    readonly avatar?: string;
+    readonly state: {readonly kind: "loading"} | {readonly kind: "failed"; readonly message: string} | {readonly kind: "ready"};
+    readonly works: readonly AgentWorkView[];
+    readonly expanded: boolean;
+};
+
+/** 输入框上面“派出去的活”那一条（AgentWorkTray）。 */
+export type AgentWorkTrayView = {
+    readonly works: readonly AgentWorkView[];
+    /** 汇总收走了：到下一次有新的活或状态变化之前不出现。 */
+    readonly dismissed: boolean;
+    /** 清单展开着没有（看一件时也是展开着）。 */
+    readonly open: boolean;
+    readonly detail: AgentWorkDetailView | null;
+};
+
 /** 一个贡献方的联系人：读到没有与读到的联系人。 */
 export type MessagesContactSection = {
     readonly key: string;
     readonly state: {readonly kind: "loading"} | {readonly kind: "ready"} | {readonly kind: "failed"; readonly message: string};
     readonly contacts: readonly MessagesContact[];
-};
-
-/** 消息视图段里的一个最近会话：收着时画成写标题首字的方块。 */
-export type MessagesRecentSession = {
-    readonly id: string;
-    readonly title: string;
-    readonly icon: string;
 };

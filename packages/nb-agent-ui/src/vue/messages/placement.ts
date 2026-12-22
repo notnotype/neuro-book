@@ -6,6 +6,6 @@
  * （插件入口动态导入 `@notnotype/nb-agent-ui/vue`），同工作台合同里视图段的位置。
  */
 export type MessagesSegmentPlacement =
-    | {readonly kind: "rail"; readonly main: object; readonly foot: object; readonly width: number; readonly tooNarrow?: boolean}
+    | {readonly kind: "rail"; readonly main: object; readonly foot: object; readonly head?: object | null; readonly guest?: boolean; readonly width: number; readonly tooNarrow?: boolean}
     | {readonly kind: "edge"; readonly width: number; readonly tooNarrow?: boolean}
     | {readonly kind: "none"};

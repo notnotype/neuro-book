@@ -299,6 +299,17 @@ export interface SessionOwnerProvider {
      * 不出置顶入口。
      */
     setPinned?(id: string, pinned: boolean): Promise<{readonly ok: true} | {readonly ok: false; readonly code: string}>;
+    /**
+     * 能添的预设（bots/view.md 输出 10 的名单加号）：`name` 是预设的显示名。可选：没有它的提供者不出加号；`presets` 与 `create` 要么都给、要么都不给。
+     */
+    presets?(): Promise<{readonly ok: true; readonly items: readonly OwnerPreset[]} | {readonly ok: false; readonly code: string}>;
+    /** 按预设添一个联系人：交回它的 id；新联系人随后经 `contacts` 推来，调用方等它出现再打开。 */
+    create?(presetId: string): Promise<{readonly ok: true; readonly id: string} | {readonly ok: false; readonly code: string}>;
+}
+/** 名单加号里的一个预设。 */
+export interface OwnerPreset {
+    readonly id: string;
+    readonly name: string;
 }
 export const sessionOwnersPoint: ContributionPointDefinition<Record<string, never>> = {
     id: SESSION_OWNERS_POINT,

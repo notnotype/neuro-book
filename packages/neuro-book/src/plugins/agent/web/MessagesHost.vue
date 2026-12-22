@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * “消息”视图（docs/specs/agent/conversation.md 输出 1–3、53、57，docs/specs/bots/view.md）：nb-agent-ui 的 `AgentMessages` 外框，聊天区是右栏
- * 这个位置的对话（`ConversationHost`），视图段借给右轨（docs/specs/workbench/views.md 输出 21）：收着是 bot、新对话与最近会话，展开是完整列表，
- * 列表的会话一页是会话面板（`SessionPanelHost`），bot 一页是各归属插件的联系人。
+ * 这个位置的对话（`ConversationHost`），视图段借给右轨（docs/specs/workbench/views.md 输出 21，常驻）：收着是 bot 头像，展开是各归属插件的
+ * 联系人名单，顶行有搜索与加号（bots/view.md 输出 10）。会话面板在单独的“会话”视图（conversation.md 输出 82）。
  *
  * 视图段在哪、展开没有由工作台给（`viewRailOf`）：停靠时送进右轨的 `main`、`foot`，浮成只有它一个标签的窗时画在窗的右边缘，别的时候不画。
  * 展开只经 `request` 向工作台要：要过预算，窗口太窄时不展开。停靠时对话的头总是接管面板头的标题区（输出 44），左列不画“新建”（挪进了视图段），
@@ -11,8 +11,10 @@
  * 点联系人到聊天出现之间（没有模型、正在取主对话、取不到、联系人不能用），以及按会话 id 进的主对话的 bot 已删除（“找不到这个 bot”，
  * 带“全部 bot”）时在聊天区上面盖一层（`ContactCover`），选择由插件交进来的联系人打开流程（`opener`）持有；盖层与聊天区是兄弟元素，宿主的对话不卸载，盖着时设 `inert`，焦点与读屏只到盖层。
  */
-import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 import type {ShallowRef} from "vue";
+
+import type {MessagesAddBot} from "@notnotype/nb-agent-ui";
 
 import {AgentMessages} from "@notnotype/nb-agent-ui/vue";
 import type {MessagesSegmentPlacement} from "@notnotype/nb-agent-ui/vue";
@@ -25,12 +27,12 @@ import type {ContactCoverState} from "./components/ContactCover.vue";
 import ConversationHost from "./ConversationHost.vue";
 import type {ContactOpener} from "./contact-opener";
 import {MESSAGES_HEAD_BAND} from "./messages-head";
+import {contactKey} from "./contact-opener";
 import {createMessagesModel} from "./messages-model";
 import {pinFailedText} from "./pin-failure";
 import type {OwnerProvider} from "./owner-providers";
 import type {SessionHost} from "./session-host";
 import type {SessionListStore} from "./session-list";
-import SessionPanelHost from "./SessionPanelHost.vue";
 import {useAgentPageText} from "./text";
 import {useWindowFocus} from "./window-focus";
 import type {ModelConnect} from "./model-gate";
@@ -51,8 +53,10 @@ const props = defineProps<{
     connectPosition: string;
     /** 揭示通道：把消息视图带到前面（区域显示、退出盖着它的最大化），交回成功没有（`plugin.ts` 的 `revealMessages`）。 */
     reveal: () => Promise<boolean>;
-    /** 要展开列表的哪一页（命令“搜索会话”）：这里取走（写回 null）后展开。 */
-    listRequest: ShallowRef<"bot" | "sessions" | null>;
+    /** 要展开名单并聚焦搜索：这里取走（写回 false）后展开。 */
+    listRequest: ShallowRef<boolean>;
+    /** 联系人第二行的状态（`dispatch.ts` 的 `contactStatusOf` 写成文字）。 */
+    statusOf: (sessionId: string | null) => {readonly kind: "waiting" | "running"; readonly text: string} | null;
     /** 插件的诊断出口（`plugin.ts` 的 `report`）。 */
     report: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
     /** 发警告通知（置顶失败）。 */
@@ -97,7 +101,7 @@ const placement = computed((): MessagesSegmentPlacement => {
 const expanded = computed(() => rail?.expanded.value === true);
 /** 停靠着、区域隐藏或拖到零（视图此刻不可见）：“当前”退成弱描边。 */
 const weak = computed(() => placement.value.kind === "rail" && !props.context.visible.value);
-/** bot 页的搜索词：视图段收起时列表拿掉，留在这里（会话页的在会话列表的状态里）。 */
+/** 名单的搜索词：视图段收起时列表拿掉，留在这里。 */
 const botQuery = ref("");
 
 // ─── 联系人、选择与“看到”（`messages-model.ts`） ─────────────────────────
@@ -106,22 +110,20 @@ const model = createMessagesModel({
     host: props.host,
     opener: props.opener,
     providers: () => props.providers,
-    // 最近会话的独立查询（与第一屏共用，输出 57 的“最近会话”）：不靠会话面板的列表、不受它的搜索与过滤影响。
-    sessions: () => props.conversation.recent.sessions.value,
     selectSession: (id) => props.host.act({type: "session.select", sessionId: id}),
-    texts: {contactsFailed: (code) => t("conversation.messages.contactsFailed", {code}), untitled: () => t("conversation.messages.untitled"), pinFailed: (pinned, code) => pinFailedText(pinned, code, t)},
+    statusOf: (sessionId) => props.statusOf(sessionId),
+    texts: {contactsFailed: (code) => t("conversation.messages.contactsFailed", {code}), pinFailed: (pinned, code) => pinFailedText(pinned, code, t)},
     notify: (message) => props.notify(message),
 });
-const {sections, selected, tab, pending, pickBot, recentSessions} = model;
-// 场景把消息视图升格成主舞台（Agent 景）：右栏只画 Bot 联系人（无“Bot / 会话”切换导航），且没有打开会话时自动直达第一位主 Bot。
-// 切离 Agent 景回到 IDE 模式时，如果还没有真正进入会话且仅停留在自动打开的无模型盖层上，撤回该盖层并恢复默认会话页，避免 IDE 侧栏卡在选 bot 盖层。
+const {sections, selected, pending, pickBot} = model;
+// 场景把消息视图升格成主舞台（Agent 景）：没有打开会话时自动直达第一位主 Bot。
+// 切离 Agent 景回到 IDE 模式时，如果还没有真正进入会话且仅停留在自动打开的无模型盖层上，撤回该盖层，回到“选一个 bot”。
 const isStage = computed(() => props.context.stage?.value === true);
 let stageAutoOpened: string | null = null;
 const firstContactKey = computed(() => sections.value.flatMap((section) => section.contacts)[0]?.key ?? null);
 watch([isStage, firstContactKey] as const, ([stage, first], [wasStage]) => {
     if (stage) {
         if (props.host.sessionId.value === null && pending.value === null) {
-            tab.value = "bot";
             if (first !== null) {
                 stageAutoOpened = first;
                 void model.openContact(first);
@@ -133,7 +135,6 @@ watch([isStage, firstContactKey] as const, ([stage, first], [wasStage]) => {
         if (pending.value !== null && stageAutoOpened !== null && pending.value.key === stageAutoOpened && pending.value.step === "no-model") {
             props.opener.cancel();
         }
-        tab.value = "sessions";
     }
     stageAutoOpened = null;
 }, {immediate: true});
@@ -161,10 +162,9 @@ const focusComposer = (): void => {
     void nextTick(() => conversationRef.value?.focusComposer());
 };
 
-/** “全部 bot”“会话历史”“+N”：切页、请求展开，展开好了聚焦这一页的搜索框（输出 57 的“展开”）。窗口太窄时工作台不展开、按钮上给“窗口太窄”。 */
-async function showList(page: "bot" | "sessions"): Promise<void> {
-    tab.value = page;
-    if (await requestRail(true) === "done") messagesRef.value?.focusSearch(page);
+/** “+N”与盖层上的“全部 bot”：请求展开，展开好了聚焦名单（输出 57 的“展开”）。窗口太窄时工作台不展开、按钮上给“窗口太窄”。 */
+async function showList(): Promise<void> {
+    if (await requestRail(true) === "done") messagesRef.value?.focusSearch();
 }
 
 /** 向工作台要展开或收起；工作台的处理抛了错（`ViewRail.request` 交回失败的 Promise）时当作没要到，留一条诊断。 */
@@ -178,11 +178,11 @@ async function requestRail(expanded: boolean): Promise<"done" | "too-narrow" | "
     }
 }
 
-// 命令“搜索会话”：插件那边先揭示了视图，这里取走请求、展开列表（视图这时才挂上的话，挂上时取）。
-watch(() => props.listRequest.value, (page) => {
-    if (page === null) return;
-    props.listRequest.value = null;
-    void showList(page);
+// 要展开名单的请求（盖层以外的入口）：插件那边先揭示了视图，这里取走请求、展开名单（视图这时才挂上的话，挂上时取）。
+watch(() => props.listRequest.value, (wanted) => {
+    if (!wanted) return;
+    props.listRequest.value = false;
+    void showList();
 }, {immediate: true});
 
 /**
@@ -209,64 +209,106 @@ watch([focusWanted, cover], ([wanted, current]) => {
     }
 });
 
-function openSession(id: string): void {
-    model.openSession(id);
-    void revealAndFocus();
-}
-
 function openContact(key: string): void {
     stageAutoOpened = null;
     void model.openContact(key);
     void revealAndFocus();
 }
 
-/** 新对话也要先选 Profile（同对话头里的“新建”）；取消了不建。 */
-async function newSession(): Promise<void> {
-    const profile = await props.conversation.pickProfile();
-    if (profile === null) return;
-    // 新会话没有归属：停在 bot 页的话首屏会被“选一个 bot”的盖层盖住（`pickBot`），焦点也等不到它撤掉。
-    tab.value = "sessions";
-    // 建失败（连接断了）同对话头的新建一样留一条诊断；`ok: false` 的结果由宿主写提示，不在这里。
-    const created = props.host.create(profile).catch((error: unknown) => {
-        props.report("session-create-failed", "新对话创建失败", {error: error instanceof Error ? error.message : String(error)});
+// ─── 名单的加号（bots/view.md 输出 10） ─────────────────────────────────
+
+/** 能添联系人的第一个提供者；没有时名单上没有加号。 */
+const creator = computed(() => props.providers.find((entry) => entry.provider.creatable) ?? null);
+const addOpen = ref(false);
+const presets = shallowRef<MessagesAddBot["presets"]>({kind: "loading"});
+const creating = ref<string | null>(null);
+const addProblem = shallowRef<MessagesAddBot["problem"]>(null);
+const addBot = computed((): MessagesAddBot | null => (creator.value === null ? null : {open: addOpen.value, presets: presets.value, creating: creating.value, problem: addProblem.value}));
+/** 建好以后等联系人出现的时限：过了写“建好了，但还没出现在名单里”。 */
+const APPEAR_WITHIN_MS = 10_000;
+let presetReads = 0;
+
+async function readPresets(): Promise<void> {
+    const entry = creator.value;
+    if (entry === null) return;
+    const seq = ++presetReads;
+    presets.value = {kind: "loading"};
+    const result = await entry.provider.presets();
+    if (seq !== presetReads) return;
+    presets.value = result.ok ? {kind: "ready", items: result.items} : {kind: "failed", message: t("conversation.messages.addBotFailed", {code: result.code})};
+}
+
+function setAddOpen(open: boolean): void {
+    // 建的过程中不收：建好之后要在这里接着打开它。
+    if (!open && creating.value !== null) return;
+    addOpen.value = open;
+    addProblem.value = null;
+    if (open) void readPresets();
+}
+
+/** 建一位：成功后等它出现在名单里，收起浮层并打开它；失败写在那一行下面。 */
+async function createBot(presetId: string): Promise<void> {
+    const entry = creator.value;
+    if (entry === null || creating.value !== null) return;
+    creating.value = presetId;
+    addProblem.value = null;
+    const created = await entry.provider.create(presetId);
+    if (!created.ok) {
+        creating.value = null;
+        addProblem.value = {presetId, message: t("conversation.messages.addBotFailed", {code: created.code})};
+        return;
+    }
+    const key = contactKey({plugin: entry.plugin, id: created.id});
+    const appeared = await new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => {
+            stop();
+            resolve(false);
+        }, APPEAR_WITHIN_MS);
+        const stop = watch(sections, (current) => {
+            if (!current.some((section) => section.contacts.some((contact) => contact.key === key))) return;
+            clearTimeout(timer);
+            queueMicrotask(() => stop());
+            resolve(true);
+        }, {immediate: true});
     });
-    void revealAndFocus(created);
+    creating.value = null;
+    if (!appeared) {
+        addProblem.value = {presetId, message: t("conversation.messages.addBotLate")};
+        return;
+    }
+    addOpen.value = false;
+    openContact(key);
 }
 
 const focused = useWindowFocus();
 model.watchSeen(() => props.context.visible.value && focused.value);
-// 15 秒的定时器不随组件的作用域停，卸载时停掉。
-onBeforeUnmount(model.watchRecent({
-    shown: () => placement.value.kind !== "none",
-    focused: () => focused.value,
-    listed: () => props.list.roots.value,
-    refresh: () => void props.conversation.recent.refresh(),
-}));
 
-/** 把引用插进聊天区的输入框；聊天区被盖住（选 bot、主对话还在取）时输入框用不了，交回 false。 */
-defineExpose({insertIntoComposer: (text: string): boolean => cover.value === null && (conversationRef.value?.insertIntoComposer(text) ?? false)});
+defineExpose({
+    /** 把引用插进聊天区的输入框；聊天区被盖住（选 bot、主对话还在取）时输入框用不了，交回 false。 */
+    insertIntoComposer: (text: string): boolean => cover.value === null && (conversationRef.value?.insertIntoComposer(text) ?? false),
+    /** 别的视图里打开、新建了对话（“会话”视图，conversation.md 输出 82）：走同一条揭示通道，揭示完、`settled` 落定后焦点交给输入框。 */
+    revealAndFocus: (settled?: Promise<unknown>): void => void revealAndFocus(settled),
+});
 </script>
 
 <template>
     <div class="h-full w-full" :style="ownHeadStyle" data-messages-host>
         <AgentMessages
             ref="messagesRef"
-            v-model:tab="tab"
             v-model:bot-query="botQuery"
             :placement="placement"
             :expanded="expanded"
             :weak="weak"
-            :bots-only="isStage"
             :sections="sections"
             :selected="selected"
-            :recent-sessions="recentSessions"
+            :add-bot="addBot"
             :now="props.list.now.value"
             @open-contact="openContact"
             @retry-contacts="model.retryContacts"
             @pin-contact="(key, pinned, settled) => void model.pinContact(key, pinned).finally(settled)"
-            @open-session="openSession"
-            @new-session="() => void newSession()"
-            @show-list="(page: 'bot' | 'sessions') => void showList(page)"
+            @show-list="() => void showList()"
+            @add-bot-open="setAddOpen"
+            @add-bot="(presetId: string) => void createBot(presetId)"
             @escape-search="focusComposer"
             @toggle-expanded="() => void requestRail(!expanded)"
         >
@@ -276,12 +318,9 @@ defineExpose({insertIntoComposer: (text: string): boolean => cover.value === nul
                     <ConversationHost ref="conversationRef" v-bind="props.conversation" :head="head" :title-action="titleAction" no-new-session />
                 </div>
                 <Transition name="contact-cover-fade">
-                    <ContactCover v-if="cover !== null" :cover="cover" :connect-panel="props.modelConnect.panelAt(props.connectPosition)" @connect="props.modelConnect.open(props.connectPosition)" @leave-connect="props.modelConnect.leave()" @retry="(key: string) => void model.retry(key)" @show-bots="() => void showList('bot')" />
+                    <ContactCover v-if="cover !== null" :cover="cover" :connect-panel="props.modelConnect.panelAt(props.connectPosition)" @connect="props.modelConnect.open(props.connectPosition)" @leave-connect="props.modelConnect.leave()" @retry="(key: string) => void model.retry(key)" @show-bots="() => void showList()" />
                 </Transition>
             </div>
-            <template #sessions>
-                <SessionPanelHost :store="props.list" :host="props.host" :pick-profile="props.conversation.pickProfile" :labels="props.conversation.labels" @opened="() => { model.sessionOpened(); void revealAndFocus(); }" />
-            </template>
         </AgentMessages>
     </div>
 </template>

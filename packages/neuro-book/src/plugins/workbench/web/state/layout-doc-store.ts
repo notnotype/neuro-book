@@ -21,7 +21,7 @@ import {applyEntryDrop, isEntryAction} from "../entry-drop";
 import type {WorkbenchDragSource, WorkbenchDropAction} from "../entry-drop";
 import type {ViewCatalog} from "../views/registry";
 import {CUSTOM_CONTAINER_PREFIX, IMPLICIT_CONTAINER_PREFIX} from "../../shared/views";
-import {containerHomeRegion, containerRegion, implicitContainerOf, moveContainerTo, NO_CONTAINERS, regionAnchor, regionSections, sectionLanding, settleContainers, viewHome, viewSection} from "./containers";
+import {containerHomeRegion, containerRegion, implicitContainerOf, moveContainerTo, NO_CONTAINERS, regionAnchor, regionContainers, regionSections, sectionLanding, settleContainers, viewHome, viewSection} from "./containers";
 import type {ContainerCatalog} from "./containers";
 import {defaultLayoutDoc, fitsSkeleton, predatesContainers, reconcileViews} from "./default-tree";
 import {guardPlacement} from "./placement";
@@ -66,6 +66,11 @@ export interface RailState {
     readonly regionWidth?: number;
     /** 展开着时这一刻最多能展开到多宽（`railLimit`）：轨宽手柄按它触界即停。 */
     readonly limit?: number;
+    /**
+     * 当前容器借不出视图段、借给了区域里声明常驻的视图（输出 50 的“常驻的视图段”）时是那个视图的容器；`viewId`、`bounds` 是它的，
+     * `container` 仍是当前容器，按收着呈现。不是借给常驻视图时不给。
+     */
+    readonly guestContainer?: string;
 }
 
 /**
@@ -284,8 +289,23 @@ function defineLayoutDocStore(bound: boolean) {
             const current = effectiveDoc.value;
             const anchor = regionAnchor(current, "auxiliarybar");
             const container = anchor === null ? null : current.panels[anchor]?.activeContainer ?? null;
-            return anchor === null || container === null ? null : railStateFor(current, anchor, container, railPreview.value);
+            if (anchor === null || container === null) return null;
+            const own = railStateFor(current, anchor, container, railPreview.value);
+            if (own.bounds !== null) return own;
+            const guest = persistentRailOf(current, container);
+            return guest === null ? own : {...own, viewId: guest.viewId, bounds: guest.bounds, guestContainer: guest.container};
         });
+        /**
+         * 常驻的视图段（输出 50）：右栏里声明了常驻、单独成一个容器、不是当前容器的视图，按入口顺序取最前的。当前容器自己借不出视图段时右轨借给它。
+         */
+        function persistentRailOf(of: LayoutDoc, current: string): {readonly container: string; readonly viewId: string; readonly bounds: ViewRailBounds} | null {
+            for (const entry of regionContainers(of, "auxiliarybar")) {
+                if (entry.id === current || entry.views.length !== 1) continue;
+                const bounds = soleRailBounds(of, entry.id);
+                if (bounds?.persistent === true) return {container: entry.id, viewId: entry.views[0]!, bounds};
+            }
+            return null;
+        }
         /** 右栏的 `container` 是当前容器时右轨生效的状态（`railState` 的算法）；`preview` 是轨宽手势的预览，只对当前容器有。 */
         function railStateFor(current: LayoutDoc, anchor: string, container: string, preview: number | null): RailState {
             const sections = regionSections(current, "auxiliarybar").filter((section) => section.container === container);
@@ -862,6 +882,31 @@ function defineLayoutDocStore(bound: boolean) {
                     const next = {...(expanded ? {expanded: true as const} : {}), ...(intent.width === undefined ? {} : {width: intent.width})};
                     const written = apply((doc) => setContainerRail(doc, {anchor, container, intent: next}), {flush: true, rebase: false});
                     return written.ok ? {ok: true, result: "done"} : written;
+                },
+                /**
+                 * 借着常驻视图段的那个视图要展开（输出 50 的“常驻的视图段”）：一次写入里切到它的容器并展开，预算按切过去之后的布局、它自己的视图段算。
+                 * 给不出宽时照样切过去、按收着呈现，回报 `too-narrow` 并把拒绝记在它的容器上。
+                 */
+                requestGuestRailExpanded: (container: string): RailRequestResult => {
+                    const current = doc.value;
+                    const anchor = regionAnchor(current, "auxiliarybar");
+                    const record = anchor === null ? undefined : current.panels[anchor];
+                    if (anchor === null || record?.entries?.includes(container) !== true) return notFound(container);
+                    const switched = setActiveContainer(current, anchor, container);
+                    if (!switched.ok) return switched;
+                    const intent = record.rail?.[container] ?? {};
+                    const bounds = soleRailBounds(switched.doc, container);
+                    const budgeted = bounds === null ? null : budgetFor(switched.doc, Math.min(bounds.maximum, Math.max(bounds.minimum, intent.width ?? bounds.width)), bounds);
+                    const fits = budgeted !== null && budgeted.budget.result !== "too-narrow";
+                    if (fits) maximized.value = null;
+                    refusedRail.value = fits ? null : container;
+                    const written = apply((doc) => {
+                        const moved = setActiveContainer(doc, anchor, container);
+                        if (!moved.ok || !fits) return moved;
+                        return setContainerRail(moved.doc, {anchor, container, intent: {expanded: true, ...(intent.width === undefined ? {} : {width: intent.width})}});
+                    }, {flush: true, rebase: false});
+                    if (!written.ok) return written;
+                    return {ok: true, result: fits ? "done" : "too-narrow"};
                 },
                 /**
                  * 轨宽手柄落账（输出 50 的“轨宽手柄”）：只写这一项的 `width`，取整、夹进视图段声明的范围；等于声明的缺省时不写（意图只记偏离缺省的部分）。

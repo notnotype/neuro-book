@@ -7,7 +7,7 @@ import {readdir} from "node:fs/promises";
 import {join} from "node:path";
 
 import {expect} from "@playwright/test";
-import type {Page} from "@playwright/test";
+import type {Locator, Page} from "@playwright/test";
 
 import {enterIdeMode} from "./fixtures";
 
@@ -46,6 +46,19 @@ export async function sendMessage(page: Page, text: string): Promise<void> {
 export async function choosePickedProfile(page: Page, name = "写作助手"): Promise<void> {
     await expect(page.getByRole("combobox", {name: "选择 Profile"})).toBeVisible();
     await page.getByRole("option", {name: new RegExp(`^${name}`, "u")}).click();
+}
+
+/**
+ * 揭示“会话”视图（docs/specs/agent/conversation.md 输出 82），返回它的根：经命令“搜索会话”，不依赖它的入口停在哪一栏；
+ * 搜索框随之拿到焦点。会话面板（搜索、过滤、新对话、“自己开的”列表）在里面。
+ */
+export async function openSessionsView(page: Page): Promise<Locator> {
+    await page.keyboard.press("Control+Shift+P");
+    await page.keyboard.type("搜索会话");
+    await page.keyboard.press("Enter");
+    const view = page.locator("[data-session-groups]");
+    await expect(view).toBeVisible();
+    return view;
 }
 
 /** 新建一段会话：经命令面板，不依赖右轨视图段里的“新对话”在不在；选写作助手。 */

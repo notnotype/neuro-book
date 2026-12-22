@@ -12,7 +12,7 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
-import {newAgentSession} from "./agent-chat";
+import {newAgentSession, openSessionsView} from "./agent-chat";
 import {enterIdeMode, PACKAGE_ROOT, startProbeServer, track} from "./fixtures";
 import type {ProbeServer, ProcessHandle} from "./fixtures";
 
@@ -155,9 +155,8 @@ test("插件卸载之后照样显示（输出 70）：不带 test.slash-command 
     expect(await server.stop()).toBe(0);
     server = await startProbeServer(stateRoot, {env: {NBOOK_TEST_PLUGINS: "test.remote-probe"}});
     await openConversation(page);
-    // 新开的页面不记得上次的会话：从会话历史里点开。前面两个用例各留下一个会话，都带这两条命令事件，点哪一个都一样。
-    await page.locator('[data-messages-open="sessions"]').click();
-    const rows = page.locator("[data-messages-list-panel] [data-panel-row]");
+    // 新开的页面不记得上次的会话：从“会话”视图里点开。前面两个用例各留下一个会话，都带这两条命令事件，点哪一个都一样。
+    const rows = (await openSessionsView(page)).locator("[data-panel-row]");
     await expect(rows.first()).toBeVisible();
     await rows.first().click();
     await expectNoteEntries(page);

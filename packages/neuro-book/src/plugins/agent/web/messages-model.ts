@@ -7,9 +7,9 @@
  */
 
 import {computed, ref, watch} from "vue";
-import type {ComputedRef, Ref, ShallowRef} from "vue";
+import type {ComputedRef, ShallowRef} from "vue";
 
-import type {MessagesContactSection, MessagesRecentSession} from "@notnotype/nb-agent-ui";
+import type {MessagesContactSection} from "@notnotype/nb-agent-ui";
 
 import {contactKey} from "./contact-opener";
 import type {ContactHostPart, ContactOpener, PendingContact} from "./contact-opener";
@@ -21,15 +21,15 @@ export interface MessagesModelOptions {
     /** 同一个宿主的联系人打开流程。 */
     readonly opener: ContactOpener;
     readonly providers: () => readonly {readonly plugin: string; readonly provider: OwnerProvider}[];
-    /**
-     * 最近会话（conversation.md 输出 57 的“最近会话”：顶层、未归档、本作品范围，按最近活动；`createRecentSessions`），不受会话面板的搜索与过滤影响。
-     * 视图段按高度从末尾截，这里最多交 `RECENT_LIMIT` 个。
-     */
-    readonly sessions: () => readonly {readonly id: string; readonly title: string; readonly icon?: string}[];
-    /** 选会话（会话一页、头像列）。 */
+    /** 选会话（“会话”视图里点了一行）。 */
     readonly selectSession: (id: string) => void;
-    /** 文字：联系人读不到、未命名会话、置顶或取消置顶失败（`code` 是提供者交回的码）。 */
-    readonly texts: {contactsFailed(code: string): string; untitled(): string; pinFailed(pinned: boolean, code: string): string};
+    /**
+     * 联系人第二行的状态（bots/view.md 输出 2：等你点头、在做）：按联系人的主对话算（`dispatch.ts`），没有要紧的事交 null、行上写最近一句。
+     * 不给时都写最近一句。
+     */
+    readonly statusOf?: (sessionId: string | null) => {readonly kind: "waiting" | "running"; readonly text: string} | null;
+    /** 文字：联系人读不到、置顶或取消置顶失败（`code` 是提供者交回的码）。 */
+    readonly texts: {contactsFailed(code: string): string; pinFailed(pinned: boolean, code: string): string};
     /** 发警告通知（置顶失败，输出 53 与失败表）。 */
     readonly notify: (message: string) => void;
 }
@@ -37,17 +37,15 @@ export interface MessagesModelOptions {
 export interface MessagesModel {
     readonly sections: ComputedRef<MessagesContactSection[]>;
     readonly selected: ComputedRef<{readonly kind: "contact"; readonly key: string} | {readonly kind: "session"; readonly id: string} | null>;
-    readonly tab: Ref<"bot" | "sessions">;
     /** 点了联系人、聊天出现之前；聊天区显示着宿主的对话时为 null。 */
     readonly pending: ShallowRef<PendingContact | null>;
-    /** 没有打开会话、停在 bot 一页：不画会隐式新建的第一屏，写“选一个 bot”。 */
+    /** 没有打开会话、上一个开着的是 bot（例如她被删了）：不画会隐式新建的第一屏，写“选一个 bot”（输出 2）。 */
     readonly pickBot: ComputedRef<boolean>;
-    readonly recentSessions: ComputedRef<MessagesRecentSession[]>;
     openContact(key: string): Promise<void>;
     /** 盖层上的“重试”（`ContactOpener.retry`）。 */
     retry(key: string): Promise<void>;
     openSession(id: string): void;
-    /** 会话一页里选了会话或新建了：作废还在路上的联系人。 */
+    /** 别处（“会话”视图）选了会话或新建了：作废还在路上的联系人。 */
     sessionOpened(): void;
     retryContacts(plugin: string): void;
     /**
@@ -57,27 +55,7 @@ export interface MessagesModel {
     pinContact(key: string, pinned: boolean): Promise<void>;
     /** 交“看到”：有归属的会话开着、`active`（视图可见且窗口有焦点）、没有盖层时，把已应用的 seq 交给它的归属插件。 */
     watchSeen(active: () => boolean): () => void;
-    /**
-     * 最近会话什么时候重取（输出 57 的“最近会话”）：视图段画出来（`shown` 变真）、换了会话（新建、选中）、会话面板的列表变了（`listed`：
-     * 面板里改名、归档与恢复之后它会重取）、窗口回到前台，以及画着时每 15 秒一次。交回停掉的函数。
-     */
-    watchRecent(watch: RecentWatch): () => void;
 }
-
-export interface RecentWatch {
-    readonly shown: () => boolean;
-    readonly focused: () => boolean;
-    /** 会话面板那份列表：换了对象就说明它重取过。 */
-    readonly listed: () => unknown;
-    readonly refresh: () => void;
-    /** 定时器；缺省 `setInterval`。 */
-    readonly every?: (milliseconds: number, run: () => void) => () => void;
-}
-
-/** 视图段至多画这么多个最近会话（按高度再截）。 */
-export const RECENT_LIMIT = 20;
-/** 画着时隔多久重取一次：同会话面板（`SessionPanelHost.vue`）。 */
-export const RECENT_POLL_MS = 15_000;
 
 export function createMessagesModel(options: MessagesModelOptions): MessagesModel {
     const {host, opener} = options;
@@ -95,18 +73,12 @@ export function createMessagesModel(options: MessagesModelOptions): MessagesMode
                 unread: contact.unread,
                 activity: opener.activityOf(contact.sessionId),
                 last: contact.last,
+                status: options.statusOf?.(contact.sessionId) ?? null,
                 pinnedAt: contact.pinnedAt,
                 ...(provider.pinnable ? {} : {pinnable: false}),
             })),
         };
     }));
-
-    /** 标签只决定列表看哪一页；宿主打开的会话有没有归属定它（有归属切到 bot，否则会话）。 */
-    const tab = ref<"bot" | "sessions">(host.owner.value ? "bot" : "sessions");
-    watch(() => [host.sessionId.value, host.owner.value] as const, ([id, owner]) => {
-        if (owner === undefined || id === null) return;
-        tab.value = owner === null ? "sessions" : "bot";
-    });
 
     const selected = computed(() => {
         if (pending.value !== null) return {kind: "contact" as const, key: pending.value.key};
@@ -116,11 +88,16 @@ export function createMessagesModel(options: MessagesModelOptions): MessagesMode
         return id === null ? null : {kind: "session" as const, id};
     });
 
-    const pickBot = computed(() => pending.value === null && host.sessionId.value === null && tab.value === "bot");
-
-    const recentSessions = computed((): MessagesRecentSession[] => options.sessions()
-        .slice(0, RECENT_LIMIT)
-        .map((item) => ({id: item.id, title: item.title || options.texts.untitled(), icon: item.icon ?? "i-lucide-bot"})));
+    /**
+     * 上一个开着的是不是 bot（点了联系人，或开着的会话有归属）：她被删、对话被撤下之后才写“选一个 bot”。一进来还没有会话、或上一个是普通会话时
+     * 聊天区照旧是能直接写的新对话（旧版只在停在 Bot 页时盖，新版没有页，按“上一个是谁”判）。
+     */
+    const lastWasBot = ref(Boolean(host.owner.value));
+    watch([host.sessionId, host.owner, pending], ([id, owner, waiting]) => {
+        if (waiting !== null || owner) lastWasBot.value = true;
+        else if (id !== null && owner === null) lastWasBot.value = false;
+    }, {flush: "sync"});
+    const pickBot = computed(() => pending.value === null && host.sessionId.value === null && lastWasBot.value);
 
     async function pinContact(key: string, pinned: boolean): Promise<void> {
         for (const {plugin, provider} of options.providers()) {
@@ -133,42 +110,11 @@ export function createMessagesModel(options: MessagesModelOptions): MessagesMode
         }
     }
 
-    function watchRecent(recent: RecentWatch): () => void {
-        const every = recent.every ?? ((milliseconds, run) => {
-            const timer = setInterval(run, milliseconds);
-            return () => clearInterval(timer);
-        });
-        let stopPolling: (() => void) | null = null;
-        const stopShown = watch(recent.shown, (shown) => {
-            stopPolling?.();
-            stopPolling = null;
-            if (!shown) return;
-            recent.refresh();
-            stopPolling = every(RECENT_POLL_MS, recent.refresh);
-        }, {immediate: true});
-        // 画着时才跟：没画出来时下一次画出来会重取。
-        const stopChanges = watch([() => host.sessionId.value, recent.listed], () => {
-            if (recent.shown()) recent.refresh();
-        });
-        const stopFocus = watch(recent.focused, (focused) => {
-            if (focused && recent.shown()) recent.refresh();
-        });
-        return () => {
-            stopShown();
-            stopChanges();
-            stopFocus();
-            stopPolling?.();
-            stopPolling = null;
-        };
-    }
-
     return {
         sections,
         selected,
-        tab,
         pending,
         pickBot,
-        recentSessions,
         openContact: opener.openContact,
         retry: opener.retry,
         openSession: (id) => {
@@ -179,6 +125,5 @@ export function createMessagesModel(options: MessagesModelOptions): MessagesMode
         retryContacts: (plugin) => options.providers().find((entry) => entry.plugin === plugin)?.provider.reload(),
         pinContact,
         watchSeen: opener.watchSeen,
-        watchRecent,
     };
 }

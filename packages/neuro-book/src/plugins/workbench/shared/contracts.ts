@@ -544,6 +544,11 @@ export interface ViewRailBounds {
     readonly minimum: number;
     readonly maximum: number;
     readonly chatMinimum: number;
+    /**
+     * 常驻（ui/workbench-layout.md 输出 50 的“常驻的视图段”）：视图停在区域里、不在当前容器，而当前容器借不出视图段时，侧轨照样借给它（收着）。
+     * 消息视图用它让 bot 头像一直在侧轨上。
+     */
+    readonly persistent?: boolean;
 }
 
 export interface ViewRailOptIn {
@@ -556,7 +561,17 @@ export interface ViewRailOptIn {
  * `tooNarrow`（刚才请求展开被拒、窗口仍放不下）：展开收起按钮是视图画的，在它上面给“窗口太窄”（ui/workbench-layout 输出 50 的“三段”、51 的“矩形”）。
  */
 export type ViewRailPlacement =
-    | {readonly kind: "rail"; readonly main: object; readonly foot: object; readonly width: number; readonly tooNarrow: boolean}
+    | {
+        readonly kind: "rail";
+        readonly main: object;
+        readonly foot: object;
+        /** 展开时侧轨顶行右端给视图段的元素（视图把顶行的按钮送进去），收着时为 null（输出 50 的“展开时的版式”）。 */
+        readonly head: object | null;
+        /** 借着侧轨、但当前容器不是它（常驻）：视图只画收着的画法，展开请求由工作台先切到它的容器再展开。 */
+        readonly guest: boolean;
+        readonly width: number;
+        readonly tooNarrow: boolean;
+    }
     | {readonly kind: "window"; readonly width: number; readonly tooNarrow: boolean}
     | {readonly kind: "none"};
 

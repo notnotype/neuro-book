@@ -17,10 +17,16 @@ const props = defineProps<{
     /** 新建：Profile 多于一个时先让用户选；null 是取消，undefined 是用缺省。 */
     pickProfile: () => Promise<string | null | undefined>;
     labels: {readonly renameTitle: string; readonly rename: string; readonly cancel: string};
+    /** 列表上面的小标题（“会话”视图写“自己开的”）。 */
+    listTitle?: string | null;
 }>();
+defineSlots<{lead?: () => unknown}>();
 
-/** 切到了一个会话（选中或新建）：下拉要关，左栏视图要把对话带到前面。 */
-const emit = defineEmits<{opened: []}>();
+/**
+ * 切到了一个会话（选中或新建）：下拉要关，“会话”视图要把对话带到前面。新建时带上新建之前开着的会话 id：宿主据此等聊天区换成新会话
+ * 再给焦点（换之前给的焦点会跟着旧的输入框丢掉）；选中时是 null。
+ */
+const emit = defineEmits<{opened: [created: {readonly from: string | null} | null]}>();
 
 const scope = computed(() => (props.store.canScope ? {value: props.store.scope.value} : null));
 const renaming = ref<{sessionId: string; title: string} | null>(null);
@@ -56,12 +62,15 @@ async function onAction(action: AgentViewAction): Promise<void> {
     if (action.type === "session.create" && action.profileKey === undefined) {
         const profile = await props.pickProfile();
         if (profile === null) return;
+        const from = props.host.sessionId.value;
         props.host.act(profile === undefined ? action : {...action, profileKey: profile});
-        emit("opened");
+        emit("opened", {from});
         return;
     }
+    const from = props.host.sessionId.value;
     props.host.act(action);
-    if (action.type === "session.select") emit("opened");
+    if (action.type === "session.select") emit("opened", null);
+    else if (action.type === "session.create") emit("opened", {from});
     else if (action.type === "session.archive" || action.type === "session.restore") void props.store.refresh();
 }
 
@@ -91,13 +100,18 @@ async function confirmRename(): Promise<void> {
         :loading="props.store.loading.value"
         :error="props.store.error.value"
         :expanded="props.store.expanded.value"
+        :list-title="props.listTitle ?? null"
         @update:expanded="props.store.expanded.value = $event"
         @action="onAction"
         @update:query="props.store.query.value = $event"
         @update:scope="props.store.setScope($event)"
         @update:show-archived="props.store.setShowArchived($event)"
         @toggle-profile="props.store.toggleProfile($event)"
-    />
+    >
+        <template v-if="$slots.lead" #lead>
+            <slot name="lead" />
+        </template>
+    </AgentSessionPanel>
     <Popover v-model:open="renameOpen" :anchor="renameAnchor" side="bottom" align="start" :label="props.labels.renameTitle" content-class="w-72">
         <div v-if="renaming !== null" class="flex flex-col gap-2" data-session-rename>
             <Input v-model="renaming.title" size="sm" :aria-label="props.labels.renameTitle" data-session-rename-input @keydown.enter="confirmRename" />

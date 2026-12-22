@@ -5,7 +5,7 @@
  * 往 `foot` 送一个，视图自己的内容写 `data-sample-rail`（借用状态）与 `data-sample-rail-expanded`。开关在插件创建时读，所以用 `addInitScript` 在加载前写。
  *
  * 元素标记约定见 `.agents/works/w00043-neurobot/tasks/t19-messages-view-ui-polish/plan.md` 的“测试分工”。
- * 后端：同 `workbench-side-rail.e2e.ts`（测试插件 `test.sample-views`、`test.project-view`，排除编辑器、设定与剧情插件），右栏是消息、样例丁、样例庚三个容器。
+ * 后端：同 `workbench-side-rail.e2e.ts`（测试插件 `test.sample-views`、`test.project-view`，排除编辑器、设定与剧情插件），右栏是消息、样例丁、“会话”、样例庚四个容器；消息视图的视图段声明了常驻，切到没有视图段的容器时右轨借给它。
  *
  * 不在这里：浮动窗里的视图段与浮出、归位的过渡，消息视图自己的收着与展开（后面的片）。
  */
@@ -196,7 +196,10 @@ test.describe("产品页：右轨的视图段", () => {
         await pressEntry(page, railEntryOfView(page, D));
         await expect(railEntryOfView(page, D)).toHaveAttribute("aria-pressed", "true");
         await expect(rail(page)).toHaveAttribute("data-rail-state", "collapsed");
-        await expect(expandButton(page)).toHaveCount(0);
+        // 样例丁没有视图段：右轨借给声明了常驻的消息视图（收着，views.md 输出 21 的 `persistent`），样例庚的项与按钮都不在。
+        await expect(rail(page).locator("[data-sample-rail-item]")).toHaveCount(0);
+        await expect(expandButton(page)).toHaveAttribute("data-messages-segment-toggle", /.*/u);
+        await expect(expandButton(page)).toHaveAttribute("aria-expanded", "false");
         await expect(handle(page)).toHaveCount(0);
         await expect.poll(() => railWidth(page)).toBeCloseTo(COLLAPSED_WIDTH, 0);
         expect(await intentOf(page)).toEqual({expanded: true});
@@ -529,8 +532,8 @@ test.describe("产品页：右轨的视图段", () => {
         await expect.poll(() => railWidth(page), {timeout: 10_000}).toBeCloseTo(DEFAULT_WIDTH, 0);
     });
 
-    // 覆盖 ui/workbench-layout 输出 50“焦点与读屏”、输出 22：右轨整条是一个 Tab 停靠（roving tabindex），上下方向键、Home、End 在条里走：入口、展开按钮（视图段的第一项）、视图段的各项、底段按这个顺序。
-    test("键盘：右轨整条一个 Tab 停靠，方向键、Home、End 在入口、展开按钮、视图段各项、底段之间走（输出 50）", async ({page}) => {
+    // 覆盖 ui/workbench-layout 输出 50“焦点与读屏”、输出 22：右轨整条是一个 Tab 停靠（roving tabindex），上下方向键、Home、End 在条里走：入口、视图段的各项、底段（最后是展开按钮）按这个顺序。
+    test("键盘：右轨整条一个 Tab 停靠，方向键、Home、End 在入口、视图段各项、底段与展开按钮之间走（输出 50）", async ({page}) => {
         await open(page);
         const items = rail(page).locator("[data-rail-item]");
         const total = await items.count();
@@ -555,13 +558,13 @@ test.describe("产品页：右轨的视图段", () => {
             await page.keyboard.press("ArrowDown");
             visited.push(await nameOf());
         }
-        expect(visited, JSON.stringify(visited)).toEqual([...(await railEntries(page).evaluateAll((elements) => elements.map((element) => element.getAttribute("data-tool-entry")!))), "expand", "item:一", "item:二", "item:三", "foot"]);
+        expect(visited, JSON.stringify(visited)).toEqual([...(await railEntries(page).evaluateAll((elements) => elements.map((element) => element.getAttribute("data-tool-entry")!))), "item:一", "item:二", "item:三", "foot", "expand"]);
         await page.keyboard.press("Home");
         expect(await nameOf()).toBe(first);
         await page.keyboard.press("End");
-        expect(await nameOf()).toBe("foot");
+        expect(await nameOf()).toBe("expand");
         await page.keyboard.press("ArrowUp");
-        expect(await nameOf()).toBe("item:三");
+        expect(await nameOf()).toBe("foot");
         // 停靠项跟着焦点走：整条仍只有一个 `tabindex=0`。
         await expect(rail(page).locator('[data-rail-item][tabindex="0"]')).toHaveCount(1);
 
@@ -570,7 +573,7 @@ test.describe("产品页：右轨的视图段", () => {
         expect(await focusStop(page)).not.toBe("rail:auxiliarybar");
         await page.keyboard.press("Shift+Tab");
         expect(await focusStop(page)).toBe("rail:auxiliarybar");
-        expect(await nameOf()).toBe("item:三");
+        expect(await nameOf()).toBe("foot");
     });
 
     /** 入口带里各入口的容器 id，从左到右（竖排时从上到下）。 */
@@ -584,7 +587,7 @@ test.describe("产品页：右轨的视图段", () => {
 
     // 覆盖 ui/workbench-layout 输出 50“展开时的版式”：右栏有不止一个容器时，展开后侧轨没有窄列，入口带横排在顶上（`data-tool-band-axis="x"`，收着是 "y"），
     // 整块宽度都给视图段；底段（视图段收着时的项）不可见、不可聚焦；点另一个入口切容器，切回来仍是展开。
-    test("展开时的版式：入口带横排在顶上、轴是 x，没有窄列，底段不可见且聚焦不进；点另一个入口切容器，切回样例庚仍展开（输出 50）", async ({page}) => {
+    test("展开时的版式：入口带横排在顶上、轴是 x，没有窄列，底段还在、收起按钮在里面；点另一个入口切容器，切回样例庚仍展开（输出 50）", async ({page}) => {
         await open(page);
         const band = rail(page).locator("[data-tool-band]");
         await expect(band).toBeVisible();
@@ -613,13 +616,10 @@ test.describe("产品页：右轨的视图段", () => {
         expect(bandBox.y + bandBox.height).toBeLessThanOrEqual(listBox.y + 1);
         expect(listBox.width).toBeGreaterThan(DEFAULT_WIDTH - COLLAPSED_WIDTH + 8);
         expect(Math.abs(railBox.x + railBox.width - (listBox.x + listBox.width))).toBeLessThanOrEqual(2);
-        // 底段不可见、不可 Tab：藏起来的元素聚焦不上。
-        await expect(railSegment(page, "foot")).toBeHidden();
-        await expect(rail(page).locator("[data-sample-rail-foot]")).toBeHidden();
-        expect(await rail(page).locator("[data-sample-rail-foot]").evaluate((element) => {
-            (element as HTMLElement).focus();
-            return document.activeElement === element;
-        })).toBe(false);
+        // 底段展开时也在（收起按钮在里面）；样例庚展开时不往底段送“+”。
+        await expect(railSegment(page, "foot")).toBeVisible();
+        await expect(expandButton(page)).toBeVisible();
+        await expect(rail(page).locator("[data-sample-rail-foot]")).toHaveCount(0);
 
         // 点另一个入口切容器：样例丁没有视图段，右轨按收着呈现（入口带回到竖排）。
         await pressEntry(page, railEntryOfView(page, D));

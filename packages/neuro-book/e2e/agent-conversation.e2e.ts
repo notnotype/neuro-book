@@ -18,7 +18,7 @@ import {createPluginInventory} from "nbook/plugin-platform/backend/inventory";
 import {NO_INSTALLED_PLUGINS} from "nbook/plugin-platform/backend/startup";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 
-import {approvedByOf, choosePickedProfile, newAgentSession} from "./agent-chat";
+import {approvedByOf, choosePickedProfile, newAgentSession, openSessionsView} from "./agent-chat";
 import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 
@@ -91,48 +91,40 @@ async function runCommand(page: Page, text: string): Promise<void> {
 
 /** 右栏对话视图所在面板头的标题按钮：视图接管标题区后，头的中间一列在它里面（conversation.md 输出 44）。 */
 const CONVERSATION_VIEW = "nbook.agent.conversation";
+const SESSIONS_VIEW = "nbook.agent.session-groups";
 const conversationHandle = (page: Page) => page.locator(`[data-panel-tab="view:${CONVERSATION_VIEW}"]`);
 const panelHeadOf = (page: Page, viewId: string) => page.locator(`[data-panel-head]:has([data-panel-tab="view:${viewId}"])`);
 
 // 覆盖 conversation.md 输出 2、3、44、57“展开”：旧的宽版（右栏拖到 600 像素以上两栏、列表栏常驻、可拖线收成头像列）已经没有，完整列表在右轨展开之后。
-test("展开列表（conversation.md 输出 2、3、44、57）：点底段“会话历史”展开右轨，列表在右轨里、对话的头仍在面板头里；会话一页点一行在同一个视图打开；点展开按钮收回快切列", async ({page}) => {
+test("“会话”视图（conversation.md 输出 2、3、44、82）：点入口带上的“会话”切过去、右轨不展开；点一行回到消息视图、同一份聊天区，对话的头仍在面板头里", async ({page}) => {
     await page.setViewportSize({width: 1600, height: 900});
     await openConversation(page);
     await newAgentSession(page);
     const rail = page.locator('[data-rail="auxiliarybar"]');
     await expect(rail).toHaveAttribute("data-rail-state", "collapsed");
-    await expect(page.locator("[data-messages-list-panel]")).toHaveCount(0);
     const node = await page.locator(`[data-content="view:${CONVERSATION_VIEW}"]`).elementHandle();
 
-    await page.locator('[data-messages-open="sessions"]').click();
-    await expect(rail).toHaveAttribute("data-rail-state", "expanded");
-    const list = rail.locator('[data-rail-segment="main"] [data-messages-list-panel]');
-    await expect(list).toBeVisible();
-    await expect(rail.locator("[data-rail-handle]")).toHaveAttribute("aria-valuenow", "300");
-    // 头不随展开换位置：停靠时一直在面板头里，内容里不另画一行头（输出 44、57）。
-    await expect(conversationHandle(page).locator("[data-header-title]")).toBeVisible();
-    await expect(page.locator("[data-agent-head]")).toBeHidden();
-    // 会话一页点一行：聊天区换成那个会话，还是这一个视图、同一份聊天区。
-    const rows = list.locator("[data-panel-row]");
-    await expect(rows.first()).toBeVisible();
-    await rows.first().click();
-    await expect(conversationHandle(page).locator("[data-header-title]")).toBeVisible();
-    await expect(input(page)).toBeVisible();
-    expect(await page.locator(`[data-content="view:${CONVERSATION_VIEW}"]`).evaluate((element, other) => element === other, node)).toBe(true);
-
-    // 点展开按钮收起（视图画的、列表右上角那一个）：回到快切列，列表拿掉。
-    await rail.locator("[data-rail-toggle]").click();
+    await rail.locator(`[data-tool-band] [data-tool-entry="view:${SESSIONS_VIEW}"]`).click();
+    const view = page.locator("[data-session-groups]");
+    await expect(view).toBeVisible();
     await expect(rail).toHaveAttribute("data-rail-state", "collapsed");
     await expect(page.locator("[data-messages-list-panel]")).toHaveCount(0);
-    await expect(rail.locator('[data-messages-segment-state="collapsed"]')).toBeVisible();
+    // 点一行：回到消息视图，聊天区换成那个会话，还是这一个视图、同一份聊天区；头不换位置，停靠时一直在面板头里（输出 44）。
+    const rows = view.locator("[data-panel-row]");
+    await expect(rows.first()).toBeVisible();
+    await rows.first().click();
+    await expect(view).toBeHidden();
+    await expect(conversationHandle(page).locator("[data-header-title]")).toBeVisible();
+    await expect(page.locator("[data-agent-head]")).toBeHidden();
+    await expect(input(page)).toBeVisible();
+    expect(await page.locator(`[data-content="view:${CONVERSATION_VIEW}"]`).evaluate((element, other) => element === other, node)).toBe(true);
 });
 
 test("会话改名（conversation.md 输出 3）：行菜单的“改名”打开贴着那一行的浮层，输入框拿到焦点；Esc 不改、焦点回到那一行；回车改名", async ({page}) => {
     await page.setViewportSize({width: 1600, height: 900});
     await openConversation(page);
     await newAgentSession(page);
-    await page.locator('[data-messages-open="sessions"]').click();
-    const list = page.locator('[data-rail="auxiliarybar"] [data-rail-segment="main"] [data-messages-list-panel]');
+    const list = await openSessionsView(page);
     const row = list.locator("[data-panel-row]").first();
     await expect(row).toBeVisible();
     const sessionId = await row.getAttribute("data-session");
@@ -168,7 +160,7 @@ test("会话改名（conversation.md 输出 3）：行菜单的“改名”打�
 });
 
 // 覆盖 conversation.md 输出 44（停靠时照旧接管标题区，左列只留返回）、57：头的标题在面板头里；左列没有“新建”，按标题不开列表、不展开右轨。
-test("对话写在面板头上（conversation.md 输出 44、57）：停靠时头在面板头里，左列没有“新建”（挪进了右轨的视图段）；按标题不开列表、不展开右轨", async ({page}) => {
+test("对话写在面板头上（conversation.md 输出 44、57）：停靠时头在面板头里，左列没有“新建”（挪进了“会话”视图）；按标题不开列表、不展开右轨", async ({page}) => {
     await openConversation(page);
     await newAgentSession(page);
     const handle = conversationHandle(page);
@@ -176,7 +168,7 @@ test("对话写在面板头上（conversation.md 输出 44、57）：停靠时�
     await expect(handle.locator("[data-header-title]")).toBeVisible();
     await expect(page.locator("[data-agent-head]")).toBeHidden();
     await expect(page.locator("[data-header-new]")).toHaveCount(0);
-    await expect(rail.locator("[data-messages-new-session]")).toBeVisible();
+    await expect(rail.locator("[data-messages-new-session]")).toHaveCount(0);
 
     // 按标题不再开列表：右轨照旧收着，没有列表，标题按钮也不带“展开着”。
     await handle.click();
@@ -280,7 +272,7 @@ test("浮动窗里自绘头（workbench/views.md 输出 19 的“自绘头”，
     await expect.poll(async () => Math.round((await windowAt()).x - before.x)).toBe(-60);
     expect(Math.round((await windowAt()).y - before.y)).toBe(30);
     const moved = await windowAt();
-    await dragBy(page, await centerOf(page, "[data-float-rail] [data-messages-new-session]"), 50, 40);
+    await dragBy(page, await centerOf(page, "[data-float-rail] [data-rail-toggle]"), 50, 40);
     await expect(page.locator("[data-workbench-dragging]")).toHaveCount(0);
     expect(await windowAt()).toEqual(moved);
     await page.keyboard.press("Escape");
@@ -906,14 +898,13 @@ test("输入框：@ 引用项目文件；/rename、/model、/new；草稿切会�
     await page.keyboard.press("Delete");
 
     await page.keyboard.type("没写完的字");
-    // 头上不再有“新建”（输出 44、57）：新对话在右轨视图段里。
-    await page.locator("[data-messages-new-session]").click();
+    // 头上不再有“新建”（输出 44、57）：新对话在“会话”视图里（输出 82）。
+    await (await openSessionsView(page)).locator("[data-panel-create]").click();
     await choosePickedProfile(page);
     await expect(page.locator("[data-agent-welcome]")).toBeVisible();
     await expect(input(page)).not.toContainText("没写完的字");
-    // 完整列表在右轨展开之后：点底段“会话历史”，会话一页里选。
-    await page.locator('[data-messages-open="sessions"]').click();
-    await page.locator("[data-messages-list-panel] [data-panel-row]", {hasText: "雨夜"}).click();
+    // 完整列表在“会话”视图里选。
+    await (await openSessionsView(page)).locator("[data-panel-row]", {hasText: "雨夜"}).click();
     await expect(input(page)).toContainText("没写完的字");
     await page.reload();
     await expect(input(page)).toContainText("没写完的字");

@@ -326,7 +326,7 @@ const visibleViews = computed(() => new Set([...state.value.visibleTabs].flatMap
 const placedViews = computed(() => new Set(Object.values(doc.value.panels).flatMap((panel) => panel.tabs.flatMap((tab) => (tab.kind === "view" ? [tab.viewId] : [])))));
 const panelOfView = (viewId: string): string | null => findTab(doc.value, viewKey(viewId))?.panel ?? null;
 /** 隐藏或拖到零的区域此刻显示的那一节、且它的视图声明了视图段（views.md 输出 21 的“借用”）：不可见也加载、挂上（停放着），侧轨一启动就有它的视图段。按已提交的文档算；声明从注册表同步读，不加载视图。 */
-const standbyViewIds = computed(() => standbyViews(effectiveDoc.value, (viewId) => props.views.railOf?.(viewId) != null));
+const standbyViewIds = computed(() => standbyViews(effectiveDoc.value, (viewId) => props.views.railOf?.(viewId) != null, (viewId) => props.views.railOf?.(viewId)?.persistent === true));
 
 const instances = useViewInstances({
     source: props.views,
@@ -372,6 +372,12 @@ function requestViewRail(viewId: string, expanded: boolean): ViewRailRequestResu
     }
     const rail = state.value.rail;
     if (rail === null || rail.viewId !== viewId) return "revoked";
+    // 借着常驻视图段（输出 50）：收起已经是收着的；展开等于一次写入里切到它的容器并展开，不走切换容器的原地滚动。
+    if (rail.guestContainer !== undefined) {
+        if (!expanded) return "done";
+        const result = props.layout.actions.requestGuestRailExpanded(rail.guestContainer);
+        return result.ok ? result.result : "revoked";
+    }
     if (props.scenes !== undefined && workbenchMode.value === "scene" && activeScene.value?.declaration.agentMode === "stage") {
         props.scenes.actions.setAgentRailCollapsed(!expanded);
     }
@@ -380,9 +386,9 @@ function requestViewRail(viewId: string, expanded: boolean): ViewRailRequestResu
 }
 
 /** 右轨交来的视图段位置。 */
-const railElements = shallowRef<{readonly main: HTMLElement; readonly foot: HTMLElement} | null>(null);
-function setRailElements(main: HTMLElement | null, foot: HTMLElement | null): void {
-    railElements.value = main === null || foot === null ? null : {main, foot};
+const railElements = shallowRef<{readonly main: HTMLElement; readonly foot: HTMLElement; readonly head: HTMLElement | null} | null>(null);
+function setRailElements(main: HTMLElement | null, foot: HTMLElement | null, head: HTMLElement | null = null): void {
+    railElements.value = main === null || foot === null ? null : {main, foot, head};
 }
 
 /**
@@ -405,7 +411,7 @@ watchEffect(() => {
         }
         const borrowing = viewId === owner && elements !== null && railSegment.value !== null;
         const rail = state.value.rail;
-        control.setPlacement(borrowing && rail !== null ? {kind: "rail", main: elements.main, foot: elements.foot, width: rail.width, tooNarrow: rail.tooNarrow} : {kind: "none"});
+        control.setPlacement(borrowing && rail !== null ? {kind: "rail", main: elements.main, foot: elements.foot, head: rail.expanded ? elements.head : null, guest: rail.guestContainer !== undefined, width: rail.width, tooNarrow: rail.tooNarrow} : {kind: "none"});
         // 没有地方时展开状态不动：从浮动窗归位的中途（窗拆了、右轨的元素下一次渲染才挂上）有一刻是 none，翻成 false 的话展开的列表卸掉又重建，焦点跟着丢（views 输出 21）。
         if (borrowing) control.setExpanded(expanded);
     }
@@ -417,6 +423,8 @@ const railSegment = computed((): ToolStripSegment | null => {
     if (rail === null || rail.bounds === null || rail.viewId === null) return null;
     const status = instances.instances.get(rail.viewId)?.status;
     return {
+        viewId: rail.viewId,
+        guest: rail.guestContainer !== undefined,
         expanded: rail.expanded,
         loading: status === "loading",
         width: rail.expanded ? rail.width : rail.requested,

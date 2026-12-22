@@ -25,6 +25,7 @@ import {WORKBENCH_REFERENCE_DROP} from "nbook/plugins/workbench/shared/contracts
 import type {ViewHead, WorkbenchReferenceDropHost} from "nbook/plugins/workbench/shared/contracts";
 import {useDropTarget} from "@notnotype/nb-layout/vue";
 import {referenceText} from "./mentions";
+import type {WorkTray} from "./work-tray";
 
 const props = defineProps<{
     host: SessionHost;
@@ -67,7 +68,12 @@ const props = defineProps<{
     referenceLabel?: string | null;
     /** “学一遍”（conversation.md 输出 80）：给了就在输入框上面画那一条、给要点的按钮加光。只有消息视图的位置给。 */
     lesson?: Lesson | null;
+    /** “派出去的活”（conversation.md 输出 83，`work-tray.ts`）：bot 的主对话里画在输入框上面，并取代顶栏的子代理入口（输出 43）。 */
+    workTray?: WorkTray | null;
 }>();
+
+/** bot 的主对话（开着的会话有归属）：子代理入口不画，派出去的活在输入框上面管（输出 43、83）。 */
+const ownedChat = computed(() => props.workTray != null && props.host.owner.value != null);
 
 const rootRef = ref<InstanceType<typeof AgentConversationView> | null>(null);
 
@@ -153,6 +159,7 @@ watch([() => props.host.ctx.value.session?.id ?? null, () => props.host.ctx.valu
 
 /** 顶栏的新建也要先选 Profile。 */
 async function onAction(action: AgentViewAction): Promise<void> {
+    if (props.workTray?.handle(action) === true) return;
     if (action.type === "statusLine.toggle") {
         props.statusLine.toggle(action.id);
         return;
@@ -212,6 +219,8 @@ defineExpose({
         :sessions-open="sessionsOpen"
         :closable="typeof props.close === 'function'"
         :attention="props.lesson?.attention.value ?? null"
+        :tray="props.workTray?.tray.value ?? null"
+        :follow-up="props.workTray?.followUp.value ?? null"
         @update:sessions-open="(open: boolean) => (sessionsOpen = open)"
         @action="onAction"
         @close="props.close?.()"
@@ -231,7 +240,7 @@ defineExpose({
                 />
             </Transition>
         </template>
-        <template #head-trailing>
+        <template v-if="!ownedChat" #head-trailing>
             <SubagentsEntry
                 :profiles="props.subagents.profiles"
                 :seen="props.subagents.seen"

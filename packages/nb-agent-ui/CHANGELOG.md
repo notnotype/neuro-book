@@ -9,8 +9,12 @@
 - 删除旧适配器：包根不再导出 `createHarnessTranscript`、`logSeqOf`、类型 `HarnessTranscript`、`TranscriptProblem`。它们吃的是 nb-session 的线性日志条目与 OMP 事件，那一套随 nb-harness 的旧运行时一起删了；改用 `createKernelTranscript`（输入内核的 `LogEvent` 与不进日志的帧，`applyEvent`、`applyPath`、`applyFrame`，写坏的输入看 `problems()`）。切轮要把消息对到日志的宿主，自己记“事件 id 到 seq”表。
 - `modelErrorText` 仍从包根导出，实现搬到 `cause.ts`，行为不变。
 - `KernelTranscript.problems()` 的 `reason` 从中文改成英文：它只给诊断日志用。
+- 消息视图段不再画最近会话与“新对话”：删掉类型 `MessagesRecentSession` 与视图段里对应的入参；名单底部的“Bot / 会话”两页也去掉了，会话列表改由宿主的独立视图放。
 
 ### 新增
+
+- 派出去的活：`AgentWorkTray`（输入框上面的汇总、清单与“看一件”，停靠区经插槽 `dock` 放进来）与 `AgentWorkGroups`（按 Bot 分组的会话列表），类型 `AgentWorkView`、`AgentWorkTrayView`、`AgentWorkDetailView`、`AgentWorkStepView`、`AgentWorkGroup`，动作 `work.*`。`AgentConversationView` 多了 `tray` 与 `followUp`：给了 `followUp` 时输入框换成追问这一件。
+- 名单顶行的加号：`AgentMessagesList` 收 `addBot`（类型 `MessagesAddBot`），浮层内容是 `AgentAddBot`；联系人的第二行可以由宿主给 `status`（等你点头、在做）。
 
 - 工具调用多了 `code`（失败码）与 `failure`（宿主按码写给用户的一句）。`createKernelTranscript` 的选项 `toolFailureTextOf({tool, code, details})` 给出这一句；工具详情先写它，再写工具交回的原文。不给选项时界面与以前一样。
 
