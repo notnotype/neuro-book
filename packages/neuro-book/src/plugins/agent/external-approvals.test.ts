@@ -198,6 +198,28 @@ describe("问用户", () => {
         expect(executed).toEqual([]);
     });
 
+    test("改成放行写入：下一次判定就生效，已经在等的照旧等", async () => {
+        const {w, approvals, items, waiting} = await scene();
+        const asking = (await client(w)).call(WRITE, {tag: "在等"});
+        const [card] = await waiting(1);
+        // 同一次写入里另加一条拒绝读的规则当探针：探到它，说明这一版设置已经整份生效。
+        const settings = JSON.parse(await readFile(w.settings.userFile, "utf8")) as Record<string, unknown>;
+        await writeFile(w.settings.userFile, JSON.stringify({...settings, "nbook.agent/externalApprovalMode": "allow-writes", "nbook.agent/permissionRules": [{tool: READ, action: "deny"}]}));
+        const probe = await client(w, "probe");
+        await waitUntil("设置生效", async () => {
+            w.settings.clock.advance(RELOAD_DELAY_MS);
+            const read = ok(await probe.call(READ, {tag: "探"}));
+            return read.status === "error" && read.code === "rule-denied";
+        });
+        // 同一会话的写入排在在等的那次后面，所以用另一个客户端。
+        expect(ok(await (await client(w, "claude-code")).call(WRITE, {tag: "之后"}))).toMatchObject({status: "ok"});
+        expect(executed).toEqual(["之后"]);
+        expect((await items()).map((item) => item.id)).toEqual([card!.id]);
+        ok(await approvals.resolve({id: card!.id, decision: "allow"}));
+        expect(ok(await asking).status).toBe("ok");
+        expect(executed).toEqual(["之后", "在等"]);
+    });
+
     test("用户规则拒绝的不出卡：rule-denied；放行写入时也不出卡", async () => {
         const ruled = await scene({"nbook.agent/permissionRules": [{tool: WRITE, action: "deny", reason: "这个不许"}]});
         const denied = ok(await (await client(ruled.w)).call(WRITE, {tag: "x"}));

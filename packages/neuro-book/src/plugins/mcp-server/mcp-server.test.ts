@@ -78,9 +78,11 @@ afterAll(async () => {
     if (tmp !== "") await rm(tmp, {recursive: true, force: true});
 }, 60_000);
 
-async function connect(era: typeof ERAS[number], options: {readonly client?: string; readonly project?: string | null} = {}): Promise<Client> {
+/** `client: null`：地址里不写客户端名。 */
+async function connect(era: typeof ERAS[number], options: {readonly client?: string | null; readonly project?: string | null} = {}): Promise<Client> {
     const client = new Client({name: "mcp-test", version: "1"}, era === "新协议" ? {versionNegotiation: {mode: "auto"}} : {});
-    await client.connect(new StreamableHTTPClientTransport(new URL(mcpUrl(origin(), {client: options.client ?? "codex", project: options.project === undefined ? book.name : options.project}))));
+    const name = options.client === undefined ? "codex" : options.client;
+    await client.connect(new StreamableHTTPClientTransport(new URL(mcpUrl(origin(), {...(name === null ? {} : {client: name}), project: options.project === undefined ? book.name : options.project}))));
     clients.push(client);
     return client;
 }
@@ -111,7 +113,9 @@ describe.each([...ERAS])("%s", (era) => {
     test("列工具：读写文件、设定、作品与 guide 都在，命令不在；名字里没有点，只读的有标记", async () => {
         const client = await connect(era);
         expect(client.getNegotiatedProtocolVersion()?.startsWith(era === "新协议" ? "2026" : "2025")).toBe(true);
-        expect(client.getInstructions()).toContain(book.name);
+        // 连接说明：绑了哪本书、地址写法、写入可能要等批准、先调 guide。
+        const instructions = client.getInstructions() ?? "";
+        for (const part of [book.name, "project://", "批准", "guide"]) expect(instructions, part).toContain(part);
         const {tools} = await client.listTools();
         const names = tools.map((tool) => tool.name);
         for (const name of ["guide", "read", "grep", "glob", "write", "edit", "canon_read", "canon_write", "canon_edit", "project_list"]) expect(names, name).toContain(name);
@@ -142,6 +146,13 @@ describe.each([...ERAS])("%s", (era) => {
         expect(codeOf(result)).toBe("user-denied");
         expect(textOf(result)).toContain("别动这一章");
         expect(await readFile(file, "utf8")).toBe("林小满推开了窗。\n");
+    }, 30_000);
+
+    test("地址没写客户端名：客户端名是 mcp，不看协议里自报的名字", async () => {
+        const client = await connect(era, {client: null});
+        const writing = call(client, "write", {path: "project://unnamed.md", content: "x\n"});
+        expect((await answer("deny")).client).toBe("mcp");
+        expect(codeOf(await writing)).toBe("user-denied");
     }, 30_000);
 
     test("等批准时取消：卡片撤下，文件不变；别的客户端同一个请求号的调用不受影响", async () => {
@@ -202,6 +213,7 @@ describe.each([...ERAS])("%s", (era) => {
 
     test("没绑作品：清单里 canon_read 的 project 必填，不写得 invalid-arguments；按短名能读；project:// 不行", async () => {
         const client = await connect(era, {project: null});
+        expect(client.getInstructions()).toContain("projects://<短名>");
         const tool = (await client.listTools()).tools.find((item) => item.name === "canon_read")!;
         expect(tool.inputSchema.required).toContain("project");
         expect(codeOf(await call(client, "canon_read", {entry: "没有"}))).toBe("invalid-arguments");
@@ -221,6 +233,21 @@ describe.each([...ERAS])("%s", (era) => {
 describe("入口的核对", () => {
     const initialize = {jsonrpc: "2.0", id: 1, method: "initialize", params: {protocolVersion: "2025-11-25", capabilities: {}, clientInfo: {name: "raw", version: "1"}}};
     const post = (headers: Record<string, string>) => fetch(mcpUrl(origin(), {client: "codex", project: book.name}), {method: "POST", headers: {"content-type": "application/json", accept: "application/json, text/event-stream", ...headers}, body: JSON.stringify(initialize)});
+    /** 旧协议的原始请求，不先 initialize；`session` 是 `Mcp-Session-Id`，不给就不带这个头。 */
+    const legacy = (client: string, message: Record<string, unknown>, options: {readonly session?: string; readonly signal?: AbortSignal} = {}) => fetch(mcpUrl(origin(), {client, project: book.name}), {
+        method: "POST",
+        ...(options.signal === undefined ? {} : {signal: options.signal}),
+        headers: {"content-type": "application/json", accept: "application/json, text/event-stream", "mcp-protocol-version": "2025-11-25", ...(options.session === undefined ? {} : {"mcp-session-id": options.session})},
+        body: JSON.stringify({jsonrpc: "2.0", ...message}),
+    });
+    const writeCall = (id: number, path: string, content: string) => ({id, method: "tools/call", params: {name: "write", arguments: {path, content}}});
+    /** 读完事件流，交回应答里的工具结果。 */
+    async function resultOf(response: Response): Promise<CallToolResult> {
+        const messages = (await response.text()).split("\n").flatMap((line) => line.startsWith("data: ") ? [JSON.parse(line.slice(6)) as {result?: CallToolResult}] : []);
+        const found = messages.find((message) => message.result !== undefined);
+        if (found?.result === undefined) throw new Error(`没有结果：${JSON.stringify(messages)}`);
+        return found.result;
+    }
 
     test("网页发不进来：带 Origin 的一律 403，应用自己的页面与 null 也是；不带的照常", async () => {
         for (const value of [origin(), "https://evil.example", "null"]) expect((await post({origin: value})).status, value).toBe(403);
@@ -232,6 +259,41 @@ describe("入口的核对", () => {
         expect(response.status).toBe(401);
         expect(await response.json()).toMatchObject({code: "credential-not-supported"});
     });
+
+    test("正文不是 JSON：类型不对得 415，写坏了得 JSON-RPC 的解析错误；过大得 413", async () => {
+        const send = (contentType: string, body: string) => fetch(mcpUrl(origin(), {client: "codex"}), {method: "POST", headers: {"content-type": contentType, accept: "application/json, text/event-stream"}, body});
+        expect((await send("text/plain", "hi")).status).toBe(415);
+        expect(await (await send("application/json", "{不是 JSON")).json()).toMatchObject({jsonrpc: "2.0", error: {code: -32700}});
+        expect((await send("application/json", " ".repeat(17 * 1024 * 1024))).status).toBe(413);
+    });
+
+    test("同一个请求原样发两次是两次调用：两次都等批准、都写入，不当成重发", async () => {
+        for (const round of ["第一次", "第二次"]) {
+            const pending = legacy("raw-twice", writeCall(11, "project://twice.md", "同样\n"), {session: "s-twice"});
+            await answer("allow");
+            const result = await resultOf(await pending);
+            expect(result.isError ?? false, `${round}：${JSON.stringify(result)}`).toBe(false);
+        }
+    }, 30_000);
+
+    test("旧协议的取消没带 Mcp-Session-Id：不取消任何调用；带了的只取消同一个头下的那次", async () => {
+        const controller = new AbortController();
+        const bare = legacy("raw-bare", writeCall(9, "project://bare.md", "无头\n"), {signal: controller.signal});
+        await cards(1);
+        const headed = legacy("raw-headed", writeCall(9, "project://headed.md", "有头\n"), {session: "s-cancel", signal: controller.signal});
+        await cards(2);
+        const cancel = {method: "notifications/cancelled", params: {requestId: 9}};
+        expect((await legacy("raw-bare", cancel)).ok).toBe(true);
+        expect((await legacy("raw-headed", cancel, {session: "s-cancel"})).ok).toBe(true);
+        // 没带头的那次若被取消，会先于带头的那次撤下，剩下的就不是它。
+        const [left] = await cards(1);
+        expect(left!.client).toBe("raw-bare");
+        await answer("deny");
+        expect(codeOf(await resultOf(await bare))).toBe("user-denied");
+        controller.abort();
+        await headed.catch(() => undefined);
+        expect(await Bun.file(join(book.path, "headed.md")).exists()).toBe(false);
+    }, 30_000);
 
     test("GET 得 405；别的路径得 404", async () => {
         expect((await fetch(mcpUrl(origin()))).status).toBe(405);
@@ -256,6 +318,57 @@ describe("入口的核对", () => {
     }, 60_000);
 });
 
+describe("总开关关着", () => {
+    const setSwitch = async (on: boolean): Promise<void> => {
+        const file = join(stateRoot, "settings.json");
+        const current = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+        await writeFile(file, JSON.stringify({...current, "nbook.agent/externalCalls": on}));
+    };
+    const probe = async (client: Client): Promise<string | null> => codeOf(await call(client, "read", {path: "project://cover.png"}));
+
+    test("工具照样列出、guide 照常交回；调用得 external-disabled，请用户在设置里打开，不出卡", async () => {
+        const client = await connect("新协议");
+        await setSwitch(false);
+        try {
+            await waitUntil("开关生效", async () => await probe(client) === "external-disabled");
+            const names = (await client.listTools()).tools.map((tool) => tool.name);
+            for (const name of ["guide", "read", "write"]) expect(names, name).toContain(name);
+            const guide = await call(client, "guide");
+            expect(codeOf(guide)).toBeNull();
+            expect(textOf(guide)).toContain("# 写作");
+            const refused = await call(client, "write", {path: "project://switched-off.md", content: "x\n"});
+            expect(codeOf(refused)).toBe("external-disabled");
+            expect(textOf(refused)).toContain("settings");
+            expect(await approvals().list({})).toMatchObject({ok: true, value: {items: []}});
+        } finally {
+            await setSwitch(true);
+            await waitUntil("开关恢复", async () => await probe(client) === null);
+        }
+    }, 30_000);
+});
+
+describe("入口不在", () => {
+    test("没有 nbook.mcp-server 时得 404", async () => {
+        const root = join(tmp, "without-mcp");
+        await mkdir(root, {recursive: true});
+        await writeFile(join(root, "settings.json"), JSON.stringify({"nbook.network/catalogAutoUpdate": false}));
+        const other = await startClaimedServer({
+            config: {host: "127.0.0.1", port: 0, stateRoot: root, logDirectory: join(root, "logs"), webRoot: null, stopStdin: false, rpcPort: 0, shiftPorts: false, allowedOrigins: [], restartSupervised: false, restarted: false, projects: PROJECT_LIMIT_DEFAULTS},
+            plugins: (context) => manifestServerPlugins(context).filter((plugin) => plugin.id !== "nbook.mcp-server"),
+            process: new EventEmitter(),
+            writeFatal: () => undefined,
+        });
+        try {
+            await other.ready;
+            const response = await fetch(mcpUrl(new URL(other.url!).origin, {client: "codex"}), {method: "POST", headers: {"content-type": "application/json", accept: "application/json, text/event-stream"}, body: "{}"});
+            expect(response.status).toBe(404);
+        } finally {
+            other.requestStop("test");
+            await other.stopped;
+        }
+    }, 60_000);
+});
+
 describe("应用重启", () => {
     test("同一个客户端接着调用，不用重连；还是同一个外部会话，记住的批准已经清掉", async () => {
         const client = await connect("旧协议", {client: "restart"});
@@ -265,8 +378,12 @@ describe("应用重启", () => {
         expect((await first).isError ?? false).toBe(false);
         expect((await call(client, "write", {path: "project://restart.md", content: "二\n"})).isError ?? false).toBe(false);
 
+        // 停止时在等批准的调用当场以 agent-stopping 结束，不拖到排空的上限。
+        const waiting = call(await connect("旧协议", {client: "stopping"}), "write", {path: "project://stopping.md", content: "x\n"});
+        await cards(1);
         const port = Number(new URL(origin()).port);
         await stop();
+        expect(codeOf(await waiting)).toBe("agent-stopping");
         server = await start(port);
         expect(textOf(await call(client, "read", {path: "project://restart.md"}))).toContain("二");
         const again = call(client, "write", {path: "project://restart.md", content: "三\n"});

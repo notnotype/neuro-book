@@ -46,6 +46,8 @@ const BIG = "test.ext.big";
 const NESTED = "test.ext.nested";
 const PAIR = "test.ext.pair";
 const CYCLE = "test.ext.cycle";
+/** 1x1 的 PNG。 */
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const WATCH = "test.ext.watch";
 const SLOW = "test.slow.write";
 const INTERNAL = "test.ext.internal";
@@ -441,6 +443,18 @@ describe("外部调用", () => {
         const {external, session} = await opened(w);
         const result = ok(await external.call({session, callId: callId(), tool: ECHO, args: {text: "你好"}}));
         expect(result).toEqual({status: "ok", text: "echo:你好", effect: "read"});
+    });
+
+    test("工具交回图片：远程合同的结果里没有图片，文字写明几张、用 nbook path 取路径", async () => {
+        const w = await world();
+        await mkdir(join(w.stateRoot, "user"), {recursive: true});
+        await writeFile(join(w.stateRoot, "user", "cover.png"), Buffer.from(PNG, "base64"));
+        const {external, session} = await opened(w);
+        const result = ok(await external.call({session, callId: callId(), tool: "read", args: {path: "user://cover.png"}}));
+        expect(result.status).toBe("ok");
+        expect(result).not.toHaveProperty("images");
+        expect(result.text).toContain("1 image(s)");
+        expect(result.text).toContain("nbook path");
     });
 
     test("调用号不合规：invalid-call-id，工具没有执行", async () => {
