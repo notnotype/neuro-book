@@ -13,7 +13,7 @@
  * 锁由宿主注入（产品用应用的 `holdLock`），本模块只要求“拿到锁之前不读写尾部、用完释放”。
  */
 
-import {join} from "node:path";
+import {joinFilePath} from "../core/file-paths";
 
 import {RevisionSchema, schemaProblems, type Revision} from "../core/schema";
 import type {LogFiles} from "./files";
@@ -103,7 +103,7 @@ async function openLocked(files: LogFiles, dir: string, options: {readonly sideD
     let readOnly: Opened["readOnly"] = null;
     let tail: Tail = {segment: null, length: 0, version: 0};
     for (const [segmentIndex, name] of names.entries()) {
-        const path = join(dir, name);
+        const path = joinFilePath(dir, name);
         const bytes = await files.read(path);
         const last = segmentIndex === names.length - 1;
         let end = bytes.length;
@@ -130,7 +130,7 @@ async function openLocked(files: LogFiles, dir: string, options: {readonly sideD
             scanned.push(parsed);
         }
         if (cut !== null) {
-            const savedAs = join(options.sideDir, `torn-${name}-${options.now().replace(/[:.]/gu, "-")}`);
+            const savedAs = joinFilePath(options.sideDir, `torn-${name}-${options.now().replace(/[:.]/gu, "-")}`);
             await files.mkdirp(options.sideDir);
             await files.create(savedAs, bytes.slice(cut));
             await files.truncate(path, cut);
@@ -171,7 +171,7 @@ function lineProblem(line: string, previous: number, segmentFirst: number | null
 async function currentTail(files: LogFiles, dir: string): Promise<{segment: string | null; length: number}> {
     const {names} = await segments(files, dir);
     const segment = names.at(-1) ?? null;
-    return {segment, length: segment === null ? 0 : ((await files.size(join(dir, segment))) ?? 0)};
+    return {segment, length: segment === null ? 0 : ((await files.size(joinFilePath(dir, segment))) ?? 0)};
 }
 
 /**
@@ -190,7 +190,7 @@ export async function appendRevision(files: LogFiles, dir: string, tail: Tail, r
         // 当前一段写满了，或这一行本身超过一段的上限（它独占一段），就开新段（输出 3）。
         const fresh = tail.segment === null || tail.length >= SEGMENT_LIMIT || (line.length > SEGMENT_LIMIT && tail.length > 0);
         const segment = fresh ? segmentName(revision.version) : tail.segment!;
-        const path = join(dir, segment);
+        const path = joinFilePath(dir, segment);
         try {
             if (fresh) await files.create(path, line);
             else await files.append(path, line);
@@ -226,7 +226,7 @@ export async function readNew(files: LogFiles, dir: string, tail: Tail, lock: Lo
         const revisions: Revision[] = [];
         let current = tail;
         for (const name of names.slice(start)) {
-            const path = join(dir, name);
+            const path = joinFilePath(dir, name);
             const bytes = await files.read(path);
             const from = name === tail.segment ? tail.length : 0;
             if (bytes.length < from) return {code: "external-change", message: `segment ${name} became shorter`};

@@ -6,7 +6,7 @@
 
 ## 边界
 
-- Owner：w00039（小说创作插件）。公开合同是三个入口：主入口 `.`（前后端共用）；`./schema`（只有对象与写入请求的 schema、Component 声明的登记校验，只依赖 TypeBox，浏览器里只做合同与校验的代码引它，不载入 MDX 解析链）；`./node`（只在 Bun 里用：分段日志存储、归纳缓存文件，以及编排它们的世界服务 `WorldService`）。
+- Owner：w00039（小说创作插件）。公开合同是下面几个入口（另有样书 `./sample` 与写法解析 `./grammar`）：主入口 `.`（前后端共用）；`./schema`（只有对象与写入请求的 schema、Component 声明的登记校验，只依赖 TypeBox，浏览器里只做合同与校验的代码引它，不载入 MDX 解析链）；`./service`（世界服务 `WorldService` 与读视图，文件、锁、时钟等全由宿主注入，导入闭包不到 `node:*`、`bun:*`，浏览器也能跑）；`./node`（只在 Bun 里用：在 `./service` 之外再给出分段日志的 Bun 文件端口 `nodeFiles`）。
 - `./schema` 的导入闭包只到 TypeBox、不到 `render/` 与 `engine/`，由 `tests/architecture.test.ts` 守住。
 - 主入口不引用 `node:*` 与 `bun:*`，由 `tests/architecture.test.ts` 守住；文件、锁、时钟、摘要、小模型都由宿主经接口注入。
 - 运行时依赖只有 TypeBox、MDX 解析链（micromark 及其扩展、acorn）。不依赖 `@notnotype/neuro-book` 与别的应用包。
