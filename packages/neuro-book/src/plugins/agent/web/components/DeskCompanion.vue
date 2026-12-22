@@ -130,7 +130,7 @@ const cover = computed((): ContactCoverState | null => {
     if (opener.pending.value !== null) return {kind: "pending", pending: opener.pending.value};
     if (props.host.sessionId.value !== null) return null;
     // 还没有模型时先接上模型（conversation.md 输出 79），不说“找不到 bot”。
-    return props.hasModel === false ? {kind: "no-model", name: ""} : {kind: "missing"};
+    return props.hasModel === false ? {kind: "no-model", name: contact.value?.name ?? ""} : {kind: "missing"};
 });
 
 const focused = useWindowFocus();

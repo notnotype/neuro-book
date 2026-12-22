@@ -176,6 +176,11 @@ const lessonShown = computed((): Exclude<LessonState, {kind: "off"}> | null => {
     const state = lesson.state.value;
     return state.kind === "off" ? null : state;
 });
+// 收掉这个对话位置（关掉视图、切走页面）时教学结束（conversation.md 输出 80）。还在等会话打开、没开始的不算：接好模型的那一刻
+// 消息视图可能正被揭示而重挂。
+onBeforeUnmount(() => {
+    if (props.lesson != null && props.lesson.state.value.kind !== "off") props.lesson.close();
+});
 /** 点“跳过”“关掉”后那个按钮就没了：焦点回到输入框，不掉到页面上。 */
 const leaveLesson = (leave: () => void): void => {
     leave();
