@@ -98,6 +98,8 @@ test("验收 1：第一屏接上中转站、开始用，只绑主力；接好后
         await toRelay(page, w.fake.baseUrl);
         await submit(page).click();
         await expect(panel(page).locator("[data-connect-page='pick-model']")).toBeVisible({timeout: 30_000});
+        // 中转站的名字取地址的主机名（connect.md 输出 4）。
+        await expect(panel(page)).toContainText("127.0.0.1 接上了");
         await panel(page).locator("[data-connect-use]").click();
 
         // 接好：面板与第一屏撤掉，星璃的对话打开；有作品，开始学一遍（没有活页夹的章节，用自带样例，两步）。

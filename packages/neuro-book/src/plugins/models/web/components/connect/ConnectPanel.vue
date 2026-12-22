@@ -9,7 +9,7 @@ import {useModelsText} from "../../text";
 import AllModelsList from "./AllModelsList.vue";
 import AllProviders from "./AllProviders.vue";
 import ModelQuestions from "./ModelQuestions.vue";
-import {LOCAL_APPS, LOCAL_TARGET, RELAY_TARGET} from "../../connect/panel-state";
+import {LOCAL_APPS, LOCAL_TARGET, RELAY_TARGET, relayName} from "../../connect/panel-state";
 import type {ConnectPanelState} from "../../connect/panel-state";
 import PickModel from "./PickModel.vue";
 import PickProvider from "./PickProvider.vue";
@@ -35,6 +35,12 @@ const targetName = computed(() => {
     if (target.value === LOCAL_TARGET) return text("connect.all.local");
     if (target.value === RELAY_TARGET) return text("connect.all.relay");
     return guideOf(target.value)?.name ?? view.value.templates.find((template) => template.id === target.value)?.name ?? target.value;
+});
+/** 选模型页“某某接上了”：中转站写地址的主机名（服务商就叫这个名字，connect.md 输出 4），本机写选的软件。 */
+const connectedName = computed(() => {
+    if (target.value === RELAY_TARGET) return relayName(view.value.draft.url) ?? targetName.value;
+    if (target.value === LOCAL_TARGET) return LOCAL_APPS[view.value.draft.local].name;
+    return targetName.value;
 });
 /** 填密钥页标题里的图标：本机按选的软件，中转站用空白模板的首字母块。 */
 const iconTemplate = computed(() => (target.value === LOCAL_TARGET ? view.value.draft.local : target.value === RELAY_TARGET ? "blank-openai" : target.value));
@@ -76,7 +82,7 @@ watch(() => view.value.page, async (page) => {
                 </template>
                 <template v-else-if="view.page === 'pick-model'">
                     <span class="connect-panel__ok" aria-hidden="true"><span class="i-lucide-check size-3.5" /></span>
-                    <span class="truncate">{{ text("connect.model.connected", {name: targetName}) }}</span>
+                    <span class="truncate">{{ text("connect.model.connected", {name: connectedName}) }}</span>
                 </template>
                 <template v-else>{{ text("connect.model.main") }}</template>
             </h2>
