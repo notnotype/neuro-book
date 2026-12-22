@@ -1,5 +1,5 @@
 /**
- * 用 ChatGPT 登录的服务商在“服务商与模型”页上（docs/specs/models/settings-pages.md 输出 22）：添加后详情里是登录块、没有密钥框与
+ * 用 ChatGPT 登录的服务商在“服务商与模型”页上（docs/specs/models/settings-pages.md 输出 23）：添加后详情里是登录块、没有密钥框与
  * 地址、协议；点登录交出授权地址给浏览器，打不开时显示成链接；登录中可以取消；已登录写账号、能退出；失效与失败写原因；额度用完给
  * “管理用量”。数据经 Lab 场景同一份假远端（`fake-remote.ts`，走 JSON 编解码）；登录、退出的服务端行为由 nb-models 的 chatgpt.test.ts 对假授权服务验。
  */
@@ -51,7 +51,7 @@ async function select(id: string): Promise<void> {
     await waitUntil(`选中 ${id}`, () => document.querySelector(`[data-provider-detail='${id}']`) !== null, {timeoutMs: 10_000});
 }
 
-describe("用 ChatGPT 登录（输出 22）", () => {
+describe("用 ChatGPT 登录（输出 23）", () => {
     it("添加 ChatGPT：详情里是登录块，没有密钥框、地址与协议；点登录在浏览器里打开授权页，打不开时给链接，登录中可以取消", async () => {
         const {store, external} = await render("blocked");
         query<HTMLButtonElement>("[data-provider-add]").click();

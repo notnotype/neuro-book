@@ -85,7 +85,7 @@ const source = computed(() => props.provider.source);
 // 登录型服务商重新登录期间旧的登录仍可能有效，但界面按状态说话：只有已登录算有凭据。
 const keyReady = computed(() => props.provider.key.kind === "stored" || props.provider.key.kind === "keyless" || (props.provider.key.kind === "env" && props.provider.key.found) || (props.provider.key.kind === "login" && props.provider.key.state === "signed-in"));
 
-// ---- 登录型服务商（docs/specs/models/settings-pages.md 输出 22）----
+// ---- 登录型服务商（docs/specs/models/settings-pages.md 输出 23）----
 /** 用订阅账号登录的服务商：密钥一栏换成登录，地址、协议、地区与认证方式是定的，不显示。 */
 const login = computed(() => (props.provider.key.kind === "login" ? props.provider.key : null));
 const USAGE_URL = "https://chatgpt.com/settings/usage";

@@ -185,7 +185,7 @@ async function clearKey(provider: SnapshotProvider): Promise<void> {
     if (!result.ok) report(text("subject.key", {provider: provider.name}), result.failure);
 }
 
-// ---- 用 ChatGPT 登录（settings-pages.md 输出 22）----
+// ---- 用 ChatGPT 登录（settings-pages.md 输出 23）----
 /** 浏览器没能打开授权页时的地址，按服务商；登录不再是“登录中”时去掉。 */
 const loginLinks = ref(new Map<string, string>());
 /** 退出登录没能向 OpenAI 确认注销时的说明，按服务商；下一次登录时去掉。 */
