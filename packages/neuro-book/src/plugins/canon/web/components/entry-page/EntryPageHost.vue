@@ -69,6 +69,8 @@ import ComponentAgentView from "../groups/ComponentAgentView.vue";
 import ComponentRawView from "../groups/ComponentRawView.vue";
 import FieldsDataView from "../groups/FieldsDataView.vue";
 import PageNotices from "./PageNotices.vue";
+import TimelineBand from "./TimelineBand.vue";
+import {bandNodes} from "./timeline-band";
 import {LOOK_PICK_KEY} from "../../look-handoff";
 import {checklistGroup} from "./component-checklist";
 import type {ChecklistItem, ChecklistPreset} from "./component-checklist";
@@ -1776,6 +1778,21 @@ const rawView = computed(() => {
 /* ---------- 页头 ---------- */
 
 const rows = computed(() => positionChapters(chapters.value));
+
+/* ---------- 时光书签带 ---------- */
+
+/**
+ * 涉及这个条目的剧情变更（不论位置、按先后）：书签带按它们一拍的章放节点（`timeline-band.ts`）。只读第一页（上限 500 条），
+ * 更多的变更落在后面的章，带子上缺那几章，“在看”菜单仍能选到。没有章时不出带子，也不读。
+ */
+const bandChanges = useWorldList(world, "changes", () => (chaptersKnown.value && chapters.value.length > 0 && view.value !== null ? {filter: {entry: props.id, order: "asc" as const}} : null), 500);
+const band = computed(() => bandNodes({
+    chapters: chapters.value,
+    groups: chaptersRead.value?.data?.groups ?? [],
+    changes: bandChanges.state.value?.items ?? [],
+    position: positionValue(position.value),
+    planned: mode.value === "planned",
+}, text));
 const notAppeared = computed(() => view.value !== null && !view.value.appeared);
 /**
  * 页头右栏的出场（输出 6）：存的是一个点。没有或是初始时写“一开始就在”，指着一拍的写那一拍的位置（一拍的章，或“「一句话」之后”）；
@@ -1854,6 +1871,15 @@ const setPosition = (value: string): void => {
             @retry="world.retry()"
             @delete="deleteOpen = true"
         >
+            <template v-if="chapters.length > 0" #band>
+                <TimelineBand
+                    :nodes="band.nodes"
+                    :volumes="band.volumes"
+                    :model-value="positionValue(position)"
+                    :locked="textTab.editing.value ? text('textEdit.locked') : ''"
+                    @update:model-value="setPosition"
+                />
+            </template>
             <template #bar>
                 <ConfirmBar
                     v-if="editHere && edit.bar.value !== null"

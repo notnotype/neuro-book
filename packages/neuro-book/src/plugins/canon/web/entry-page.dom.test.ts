@@ -207,6 +207,25 @@ describe("条目页", () => {
         expect(star2.wrapper.text()).not.toContain("读取中");
     });
 
+    it("时光书签带：列最初与这个条目变过的章（条数与那一句），勾着此刻的位置；点“最初”整页换到最初，点第 1 章换到那一章末尾", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        await publish(other.canon, [change(id, "1", "领了工资", 200), change(id, "2", "买了书", -300)]);
+        const {wrapper, state} = await open(id);
+        await waitUntil("书签带", () => wrapper.findAll("[data-timeline-band] [role='radio']").length === 3);
+        const radios = () => wrapper.findAll("[data-timeline-band] [role='radio']");
+        expect(radios().map((radio) => radio.attributes("aria-label"))).toEqual(["最初", "第 1 章，1 处变动，领了工资", "第 2 章，1 处变动，买了书"]);
+        expect(radios().map((radio) => radio.attributes("aria-checked"))).toEqual(["false", "false", "true"]);
+        await radios()[0]!.trigger("click");
+        expect(state.position).toBe("initial");
+        await waitUntil("最初的值", () => valueText(wrapper) === "1,000");
+        await radios()[1]!.trigger("click");
+        expect(state.position).toBe("1:end");
+        await waitUntil("第 1 章末尾的值", () => valueText(wrapper) === "1,200");
+        expect(radios().map((radio) => radio.attributes("aria-checked"))).toEqual(["false", "true", "false"]);
+    });
+
     it("点值才读来历：从新到旧，估计的依据写“估计”，初值在最后；再点收起", async () => {
         const {other, open} = await setup();
         const star = person("星瑕");
@@ -632,9 +651,9 @@ describe("读取次数", () => {
         await waitUntil("条目页更新", () => valueText(entry) === "700");
         const reads = counted.calls.slice(before).map((call) => call.method).sort();
         // 树两层、条目页的章表、登记的类型、条目、渲染、情节第一页、作品里有没有计划（时间点的勾选项，输出 7）、有没有剧情变更
-        // （“情节”出不出，输出 9），加上读取层自己的 status：每个一次，不多读。
+        // （“情节”出不出，输出 9）、时光书签带的节点（涉及这个条目的全部变更），加上读取层自己的 status：每个一次，不多读。
         // 字段旁“改过”标记写的位置要读那一拍（`object`，按用到的变更 id 惰性读）：别处发布后最近一次改动换了，读它一次。
-        expect(reads).toEqual(["changes", "changes", "changes", "chapters", "components", "entry", "object", "render", "status", "tree", "tree"]);
+        expect(reads).toEqual(["changes", "changes", "changes", "changes", "chapters", "components", "entry", "object", "render", "status", "tree", "tree"]);
     });
 
     it("换过的读取不再占着：换到读过的位置、离开文字分页以后，一次发布只重读在用的", async () => {

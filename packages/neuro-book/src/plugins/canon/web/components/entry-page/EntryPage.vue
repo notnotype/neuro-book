@@ -112,6 +112,8 @@ defineSlots<{
     bar?(): unknown;
     /** 条目已删除时，“已删除”与恢复按钮下面：这个条目还留着的没提交的主文字。 */
     deleted?(): unknown;
+    /** 页头两栏下面、分页条上面：时光书签带（`TimelineBand`），跟着页头吸顶。 */
+    band?(): unknown;
 }>();
 
 const blockedReason = computed(() => (props.editReason === "" ? undefined : props.editReason));
@@ -440,6 +442,9 @@ watch(rail, async () => {
                             />
                         </div>
                     </div>
+                </div>
+                <div v-if="$slots.band" class="mx-auto" :class="column">
+                    <slot name="band" />
                 </div>
                 <!-- 一个模块一个分页，分页会比一行多：放不下时分页条自己横向滚动，每页照旧写名字（触屏上没有悬停提示，只剩图标认不出是哪一页；author-ui 输出 9）。宽时换成内容左边的竖排。 -->
                 <div v-if="!rail" class="mx-auto mt-3 flex items-end gap-1" :class="column" @contextmenu="onStripContext">

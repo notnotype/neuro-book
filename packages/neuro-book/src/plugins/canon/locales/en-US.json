@@ -1133,5 +1133,13 @@
         "openEntry": "Open entry {{name}}",
         "receipt": "See this change",
         "receiptOther": "Revision {{revision}} (in another book)"
+    },
+    "band": {
+        "label": "Timeline",
+        "total": "Changes in all: {{count}}",
+        "count": "Changes: {{count}}",
+        "planned": "Planned",
+        "back": "Scroll back",
+        "forward": "Scroll forward"
     }
 }

@@ -1131,5 +1131,13 @@
         "openEntry": "打开条目 {{name}}",
         "receipt": "看这次修改",
         "receiptOther": "修订 {{revision}}（在别的书里）"
+    },
+    "band": {
+        "label": "时光书签",
+        "total": "共 {{count}} 处变动",
+        "count": "{{count}} 处变动",
+        "planned": "计划中",
+        "back": "往前看",
+        "forward": "往后看"
     }
 }
