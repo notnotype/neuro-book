@@ -35,6 +35,7 @@ import {ONBOARDING_COMMAND, onboardingRemoteContract} from "../shared/contracts"
 import {onboardingText} from "../shared/text";
 import {createConnectAi} from "./connect-ai";
 import {createOnboarding, onboardingMessageText, onboardingStore} from "./onboarding";
+import {newWorkSettingsEntry} from "./settings-entry";
 import {THEME_THUMBNAILS} from "./theme-thumbnails";
 
 const OVERLAY = "nbook.onboarding.wizard";
@@ -189,5 +190,5 @@ export const onboardingBrowserPlugin: PluginDefinition = {
                 },
             };
         },
-    })],
+    }), newWorkSettingsEntry],
 };

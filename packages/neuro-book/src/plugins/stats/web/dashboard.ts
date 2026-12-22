@@ -389,6 +389,19 @@ export function usageTotals(rows: ReadonlyArray<UsageRow>): UsageRow {
     return total;
 }
 
+/** 设置窗口里的三个数（输出 14）：今天与这个月（一号到今天）的净增，没打开过作品是 null；这个月模型的估算费用。 */
+export interface SettingsFigures {
+    readonly today: number | null;
+    readonly month: number | null;
+    readonly cost: UsageCost;
+}
+
+export function settingsFigures(days: ReadonlyArray<StatsDay>, today: LocalDay): SettingsFigures {
+    const first = `${today.slice(0, 7)}-01`;
+    const words = dayWords(days);
+    return {today: words.get(today)?.added ?? null, month: sumAdded(words, first, today), cost: usageCost(usageTotals(usageRows(days, first, today)))};
+}
+
 /** 缓存命中：缓存读占全部输入（输入、缓存读、缓存写之和）的比例，与对话状态栏同一算法；全部输入为 0 时为 null。 */
 export function cacheRate(row: UsageRow): number | null {
     const prompt = row.input + row.cacheRead + row.cacheWrite;

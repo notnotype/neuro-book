@@ -1,30 +1,45 @@
 <script setup lang="ts">
 /**
- * 设置里的“统计”页（同名 .md）：“查看”一组一行“打开统计”（调宿主给的 `open`：关掉设置窗口、打开统计视图）；“数据”一组一行
- * “清除全部统计数据”，确认后调宿主给的 `clear`：进行中与失败的原因都在确认框里，成功后框关闭、行下写“已清除”。
+ * 设置窗口“统计与隐私”页里的“我写了多少”（同名 .md）：今天、这个月写了多少字，这个月模型花了多少；“打开统计”调宿主给的 `open`
+ * （关掉设置窗口、打开统计视图）；“清除全部统计…”确认后调宿主给的 `clear`：进行中与失败的原因都在确认框里，成功后写“已清除”。
  */
 import {AlertDialog, Button} from "@notnotype/nb-ui/components";
-import {computed, ref, useId} from "vue";
+import {useText} from "@notnotype/nb-ui/text-port";
+import {computed, ref} from "vue";
 
-import SettingsActionRow from "nbook/ui/settings/SettingsActionRow.vue";
+import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 
-import type {StatsClearResult} from "../dashboard-store";
+import {formatCompact, formatCost, settingsFigures} from "../dashboard";
+import type {DashboardRead, StatsClearResult} from "../dashboard-store";
 import {useStatsText} from "../text";
 
 const props = defineProps<{
-    /** 打开统计视图；没有工作台的窗口不给，不画这一行。 */
+    /** 打开统计视图；没有工作台的窗口不给，不画这颗按钮。 */
     open?: () => void;
     clear: () => Promise<StatsClearResult>;
+    /** 宿主读到的日记录（与统计视图同一份）；至少含这个月。 */
+    read: DashboardRead;
 }>();
 
 const text = useStatsText();
-const groupId = useId();
-const viewId = useId();
+const port = useText();
+const NO_VALUE = "—";
 
-/** 上一次清除成功了：行下写“已清除”。再次确认清除时先清掉。 */
+/** 上一次清除成功了：按钮旁写“已清除”。再次确认清除时先清掉。 */
 const cleared = ref(false);
 const confirming = ref(false);
 const button = ref<{$el: HTMLElement} | null>(null);
+
+const figures = computed(() => (props.read.status === "ready" ? settingsFigures(props.read.days, props.read.today) : null));
+const numbers = computed(() => {
+    const locale = port.locale.value;
+    const words = (value: number | null | undefined): {value: string; unit: string} => (value === null || value === undefined ? {value: NO_VALUE, unit: ""} : {value: formatCompact(value, locale), unit: text("settings.figures.unit")});
+    return [
+        {key: "today", label: text("settings.figures.today"), ...words(figures.value?.today)},
+        {key: "month", label: text("settings.figures.month"), ...words(figures.value?.month)},
+        {key: "cost", label: text("settings.figures.cost"), value: figures.value === null ? NO_VALUE : formatCost(figures.value.cost, locale), unit: ""},
+    ];
+});
 
 /** 失败码到原因：清除接口自己的 `stats_unavailable`、结果未知的 `unknown-outcome`，其余是连不上本机服务。 */
 function reason(code: string): string {
@@ -32,8 +47,6 @@ function reason(code: string): string {
     if (code === "unknown-outcome") return text("settings.clear.failed.unknown-outcome");
     return text("settings.clear.failed.other");
 }
-
-const status = computed(() => (cleared.value ? {text: text("settings.clear.done"), tone: "success" as const} : {text: null, tone: "info" as const}));
 
 /** 确认框的 `run`：成功交回 null 关框；失败的原因写在框里，用户可以再点“清除”。 */
 async function run(): Promise<string | null> {
@@ -44,7 +57,7 @@ async function run(): Promise<string | null> {
     return null;
 }
 
-/** 确认框没有触发器，自己不还焦点：关上之后交回“清除…”。 */
+/** 确认框没有触发器，自己不还焦点：关上之后交回“清除全部统计…”。 */
 function restoreFocus(): void {
     button.value?.$el.focus();
 }
@@ -52,28 +65,21 @@ function restoreFocus(): void {
 
 <template>
     <div class="stats-settings" data-stats-settings>
-        <section v-if="props.open !== undefined" class="stats-settings__group" :aria-labelledby="viewId">
-            <h3 :id="viewId" class="stats-settings__title">{{ text("settings.open.group") }}</h3>
-            <SettingsActionRow v-slot="action" :title="text('settings.open.title')" :status="null">
-                <Button variant="secondary" size="md" :aria-describedby="action.describedby" data-stats-open @click="props.open?.()">
-                    <span class="i-lucide-chart-column" aria-hidden="true"></span>
-                    {{ text("settings.open.button") }}
-                </Button>
-            </SettingsActionRow>
-        </section>
-        <section class="stats-settings__group" :aria-labelledby="groupId">
-            <h3 :id="groupId" class="stats-settings__title">{{ text("settings.group") }}</h3>
-            <SettingsActionRow
-                v-slot="action"
-                :title="text('settings.clear.title')"
-                :description="text('settings.clear.description')"
-                :status="status.text"
-                :tone="status.tone"
-                :data-stats-clear-status="cleared ? 'done' : 'idle'"
-            >
-                <Button ref="button" variant="danger" size="md" :aria-describedby="action.describedby" data-stats-clear @click="confirming = true">{{ text("settings.clear.button") }}</Button>
-            </SettingsActionRow>
-        </section>
+        <SettingsGroup :title="text('settings.group')" bare>
+            <template v-if="props.open !== undefined" #actions>
+                <Button variant="secondary" size="sm" icon-class="i-lucide-chart-column" data-stats-open @click="props.open?.()">{{ text("settings.open") }}</Button>
+            </template>
+            <dl class="stats-settings__figures" :data-status="read.status" data-stats-figures>
+                <div v-for="item in numbers" :key="item.key" class="stats-settings__figure" :data-stats-figure="item.key">
+                    <dt>{{ item.label }}</dt>
+                    <dd>{{ item.value }}<small v-if="item.unit !== ''">{{ item.unit }}</small></dd>
+                </div>
+            </dl>
+            <div class="stats-settings__foot" :data-stats-clear-status="cleared ? 'done' : 'idle'">
+                <span class="stats-settings__state" role="status" data-stats-state>{{ cleared ? text("settings.clear.done") : read.status === "failed" ? text("page.failed") : "" }}</span>
+                <Button ref="button" variant="danger-ghost" size="sm" data-stats-clear @click="confirming = true">{{ text("settings.clear.button") }}</Button>
+            </div>
+        </SettingsGroup>
         <AlertDialog
             v-model:open="confirming"
             :title="text('settings.clear.confirmTitle')"
@@ -88,22 +94,71 @@ function restoreFocus(): void {
 </template>
 
 <style scoped>
-.stats-settings__group {
+.stats-settings__figures {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin: 0;
+    padding: 18px 16px 6px;
+}
+
+.stats-settings__figure {
     display: flex;
+    min-width: 0;
     flex-direction: column;
+    gap: var(--space-2);
+    padding-left: 4px;
 }
 
-.stats-settings__group + .stats-settings__group {
-    margin-top: var(--space-8);
+.stats-settings__figure + .stats-settings__figure {
+    padding-left: 20px;
+    border-left: var(--border-w) solid var(--divider);
 }
 
-/* 同网络页的小组标题：带分隔线的小号粗体。 */
-.stats-settings__title {
-    margin: 0 0 var(--space-1);
-    padding-bottom: var(--space-3);
-    border-bottom: var(--border-w) solid var(--divider);
-    font-size: var(--text-sm);
+.stats-settings__figure dt {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.stats-settings__figure dd {
+    margin: 0;
+    overflow: hidden;
+    color: var(--text-main);
+    font-size: 26px;
+    font-variant-numeric: tabular-nums;
     font-weight: var(--weight-strong);
-    line-height: var(--leading-ui);
+    line-height: 32px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.stats-settings__figure small {
+    margin-left: 4px;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-normal);
+}
+
+.stats-settings__foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-4);
+    padding: 6px 12px 12px;
+}
+
+.stats-settings__state {
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+}
+
+@container (max-width: 460px) {
+    .stats-settings__figure dd {
+        font-size: 20px;
+        line-height: 26px;
+    }
+
+    .stats-settings__figure + .stats-settings__figure {
+        padding-left: 12px;
+    }
 }
 </style>

@@ -6,7 +6,7 @@
 
 # IssueSettingRow
 
-设置窗口“反馈”页最上面的一行：“把 Agent 遇到的问题发给开发者”，右边一个两选一的分段控件“自动发送”“不发送”（[`feedback.issue-reports`](../../../../../../../docs/specs/feedback/issue-reports.md) 输出 8、10）。由 [`SurveySettingsPage`](SurveySettingsPage.md) 摆在组标题“Agent 遇到的问题”下面。
+设置窗口“问卷与反馈”一组里的一行：“Agent 碰到问题时”，右边一个两选一的分段控件“自动发给开发者”“不发”（[`feedback.issue-reports`](../../../../../../../docs/specs/feedback/issue-reports.md) 输出 8、10）。由 [`SurveySettingsPage`](SurveySettingsPage.md) 摆在问卷下面；没回答过时，有待发的报告会另弹询问（同一 Spec 输出 9）。
 
 ## 布局
 
@@ -14,7 +14,7 @@
 
 ## 交互
 
-- 点选项：触发 `answer`，由宿主经 `IssuesStore.answer` 写服务端。控件是受控的：选中的项跟服务端读回的设置走，写失败时控件停在原来的值；宿主在这时经设置窗口的 `reportWriteFailure` 交一条写入失败（项名“把 Agent 遇到的问题发给开发者”，原因“没能保存，稍后再试”），用户知道要再试。
+- 点选项：触发 `answer`，由宿主经 `IssuesStore.answer` 写服务端。控件是受控的：选中的项跟服务端读回的设置走，写失败时控件停在原来的值；宿主在这时经设置窗口的 `reportWriteFailure` 交一条写入失败（项名“Agent 碰到问题时”，原因“没能保存，稍后再试”），用户知道要再试。
 - 在“Agent 遇到的问题”页回答询问页、或别处改了设置时，服务端推 `changed`，宿主重读状态，这一行随之更新。
 
 ## 数据

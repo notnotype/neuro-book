@@ -5,17 +5,22 @@
 
 import {Type} from "typebox";
 
-import type {WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
+import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import {defineSettings} from "nbook/shared/settings";
 
-/** 设置窗口“作品”页里的“故事时间”：只能给单本书设，看着所有作品时不列。 */
+/** 设置窗口“作品”页里的“故事时间”：只能给单本书设，看着所有作品时不列。界面在 `web/components/settings/StoryTimePage.vue`。 */
 export const STORY_TIME_SECTION = "nbook.canon.time";
-export const STORY_TIME_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
+export const STORY_TIME_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
     title: {"zh-CN": "故事时间", "en-US": "Story time"},
     icon: "i-lucide-calendar-days",
     category: "app",
     place: "works",
     order: 40,
+    layout: "column",
+    layers: ["project"],
+    settingRows: true,
+    // 画面上的名字换过一轮，照旧名字也找得到。
+    keywords: [{"zh-CN": "第 1 天", "en-US": "Day one"}, {"zh-CN": "模糊时间词", "en-US": "Fuzzy time words"}, {"zh-CN": "纪年", "en-US": "Eras"}],
 };
 
 const Loose = Type.Union([Type.Null(), Type.Record(Type.String(), Type.Unknown())]);
@@ -25,23 +30,21 @@ export const canonSettings = defineSettings("nbook.canon", {
         schema: Loose,
         default: null,
         title: {"zh-CN": "历法", "en-US": "Calendar"},
-        description: {"zh-CN": "这部作品的时间单位、各月、闰年规则、纪年与时段；不填时用公历。", "en-US": "This work's time unit, months, leap rules, eras and periods; the Gregorian calendar when empty."},
         layers: ["project"],
         section: STORY_TIME_SECTION,
     },
     dayOne: {
         schema: Loose,
         default: null,
-        title: {"zh-CN": "第 1 天", "en-US": "Day one"},
-        description: {"zh-CN": "故事的第 1 天是哪一天（写法同时间说法里的日期，至少到日）；填了以后“第 N 天”才读得出；不填时不读。", "en-US": "Which date is day one of the story (written like the date of a time statement, at least to the day); “day N” is only understood when set."},
+        title: {"zh-CN": "故事的第 1 天", "en-US": "Day one of the story"},
+        description: {"zh-CN": "填了以后，“第 12 天”这样的说法才认得出", "en-US": "Once set, phrases like “day 12” are understood"},
         layers: ["project"],
         section: STORY_TIME_SECTION,
     },
     fuzzyWords: {
         schema: Loose,
         default: null,
-        title: {"zh-CN": "模糊时间词", "en-US": "Fuzzy time words"},
-        description: {"zh-CN": "“几天”“多年”这类词对应的范围，与“约”放宽多少；不填时用内置的一份。", "en-US": "Ranges for words like “a few days” or “years”, and how much “about” widens a date; a built-in table when empty."},
+        title: {"zh-CN": "“几天”“多年”各算多久", "en-US": "How long “a few days” or “years” is"},
         layers: ["project"],
         section: STORY_TIME_SECTION,
     },

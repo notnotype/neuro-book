@@ -20,12 +20,14 @@ import {descriptor} from "./plugin";
 import {wordMetricContributions} from "./shared/word-metrics";
 
 const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US": string}>> = {
-    "settings.library.title": {"zh-CN": "作品目录", "en-US": "Library Folder"},
-    "settings.library.description": {"zh-CN": "新建作品时默认放在这里", "en-US": "New works are created here by default"},
-    "settings.startupOpen.title": {"zh-CN": "启动时打开", "en-US": "On Startup, Open"},
-    "settings.startupOpen.description": {"zh-CN": "打开 NeuroBook 时直接进入的页面", "en-US": "What NeuroBook shows when it starts"},
-    "settings.startupOpen.choices.last-work.title": {"zh-CN": "上次的作品", "en-US": "Last work"},
-    "settings.startupOpen.choices.shelf.title": {"zh-CN": "书架", "en-US": "Bookshelf"},
+    // 设置窗口重做时改的名字（w00066 t15），旧名字留在搜索词里。
+    "settings.library.title": {"zh-CN": "新作品放在", "en-US": "New works go in"},
+    "settings.startupOpen.title": {"zh-CN": "打开 NeuroBook 时", "en-US": "When NeuroBook opens"},
+    "settings.startupOpen.choices.last-work.title": {"zh-CN": "接着写上次的作品", "en-US": "Continue the last work"},
+    "settings.startupOpen.choices.shelf.title": {"zh-CN": "先到书架", "en-US": "Go to the bookshelf"},
+    "settingsPages.nbook.works.shelf": {"zh-CN": "书架", "en-US": "Bookshelf"},
+    "settingsPages.nbook.works.keywords.library": {"zh-CN": "作品目录", "en-US": "Library folder"},
+    "settingsPages.nbook.works.keywords.startup": {"zh-CN": "启动时打开", "en-US": "On startup, open"},
     "commands.nbook.project.open.title": {"zh-CN": "打开项目", "en-US": "Open Project"},
     "commands.nbook.project.open.category": {"zh-CN": "项目", "en-US": "Project"},
     "commands.nbook.project.back-to-shelf.title": {"zh-CN": "回到书架", "en-US": "Back to Bookshelf"},

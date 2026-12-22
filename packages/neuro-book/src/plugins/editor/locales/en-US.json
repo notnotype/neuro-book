@@ -164,7 +164,8 @@
     },
     "settingsSections": {
         "code": {
-            "title": "Code Editor Details"
+            "title": "Code Editor",
+            "keywords": "code editor details, detect indentation"
         }
     },
     "settings": {
@@ -202,7 +203,7 @@
         },
         "code": {
             "fontFamily": {
-                "title": "Font Family",
+                "title": "Code Font",
                 "description": "A CSS font-family list; leave empty to use the theme's monospace font"
             },
             "fontSize": {
@@ -210,7 +211,7 @@
                 "unit": "px"
             },
             "lineHeight": {
-                "title": "Line Height",
+                "title": "Code Line Height",
                 "description": "0 follows the font size; below 8 multiplies the font size, 8 and above is in pixels"
             },
             "tabSize": {
@@ -218,8 +219,8 @@
                 "description": "Spaces per indentation level; with indentation detection on, used only when nothing can be detected"
             },
             "detectIndentation": {
-                "title": "Detect Indentation",
-                "description": "Guess spaces or tabs and the indentation size from the file; when off, always use the tab size above with spaces"
+                "title": "Detect Indentation from the File",
+                "description": "When off, always use spaces, as many as the tab size in Writing and Editing"
             },
             "lineNumbers": {
                 "title": "Line Numbers",
@@ -236,7 +237,7 @@
                 }
             },
             "minimap": {
-                "title": "Minimap"
+                "title": "Minimap on the Right"
             },
             "wordWrap": {
                 "title": "Word Wrap"

@@ -176,7 +176,7 @@ describe("分区的登记校验", () => {
         expect(source.delivery("x.notes.main")).toEqual({kind: "available"});
     });
 
-    it("字段：groups 只给 list，layout、layers 与 keywords 只给 page；keywords 至多 20 个、每个都是合法文字（语言标签合法）；小组 id 合规且不重复，layers 非空不重复；已删除的 kind 是未知字段", async () => {
+    it("字段：groups 只给 list，layout 与 layers 只给 page；两种都能带 keywords，至多 20 个、每个都是合法文字（语言标签合法）；小组 id 合规且不重复，layers 非空不重复；已删除的 kind 是未知字段", async () => {
         const groups = [{id: "ui", title}, {id: "more-ui", title}];
         const cases: Readonly<Record<string, SectionSpec>> = {
             "x.combo.list-ok": list({groups}),
@@ -199,13 +199,15 @@ describe("分区的登记校验", () => {
             "x.combo.keywords-ok": page({keywords: Array.from({length: 20}, () => title)}),
             "x.combo.keywords-many": page({keywords: Array.from({length: 21}, () => title)}),
             "x.combo.keywords-lang": page({keywords: [{"not a tag": "密钥"}]}),
-            "x.combo.list-keywords": list({keywords: [title]}),
+            "x.combo.list-keywords-ok": list({keywords: [title]}),
+            "x.combo.list-keywords-many": list({keywords: Array.from({length: 21}, () => title)}),
         };
         const {application} = await start([contributor("x.combo", cases, control())]);
         const pointOf = (id: string) => (cases[id]!.kind === "list" ? SETTINGS_SECTIONS_POINT : SETTINGS_PAGES_POINT);
         expect(validation(application, SETTINGS_SECTIONS_POINT, "x.combo.list-ok")).toEqual({status: "accepted"});
         expect(validation(application, SETTINGS_PAGES_POINT, "x.combo.page-ok")).toEqual({status: "accepted"});
         expect(validation(application, SETTINGS_PAGES_POINT, "x.combo.keywords-ok")).toEqual({status: "accepted"});
+        expect(validation(application, SETTINGS_SECTIONS_POINT, "x.combo.list-keywords-ok")).toEqual({status: "accepted"});
         // 改为接受：单语言与纯字符串标题合法（ui/i18n.md 输出 1）。
         expect(validation(application, SETTINGS_SECTIONS_POINT, "x.combo.title-single")).toEqual({status: "accepted"});
         for (const id of Object.keys(cases).filter((id) => !id.endsWith("-ok") && !id.endsWith("-single"))) {

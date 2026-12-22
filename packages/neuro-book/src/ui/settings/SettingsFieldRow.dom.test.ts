@@ -91,6 +91,14 @@ describe("SettingsFieldRow", () => {
         expect(disabled).toBe(true);
     });
 
+    it("此刻不起作用的一项：控件停用、念得到原因，存着的值照样显示", async () => {
+        const {wrapper} = await open({user: {values: {[quiet.key]: true}}}, {inactive: "总开关关着"});
+        const control = wrapper.get("[role='switch']");
+        expect([control.attributes("disabled") !== undefined, control.attributes("aria-checked")]).toEqual([true, "true"]);
+        const described = (control.attributes("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent ?? "").join("");
+        expect(described).toContain("总开关关着");
+    });
+
     it("当作组标题时说明不画出来、控件仍念得到；当作一格时照样有名字与控件", async () => {
         const heading = await open({}, {variant: "heading"});
         const control = heading.wrapper.get("[role='switch']").element;

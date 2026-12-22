@@ -1,16 +1,21 @@
 {
     "settings": {
         "invites": {
-            "title": "邀请我参加问卷"
+            "title": "有问卷时邀请我"
         }
     },
     "settingsPages": {
         "nbook": {
             "feedback": {
-                "title": "反馈",
-                "description": "NeuroBook 的调查问卷与写给开发者的反馈"
+                "title": "问卷与反馈",
+                "description": "调查问卷、Agent 碰到的问题与写给开发者"
             }
         }
+    },
+    "keywords": {
+        "surveys": "邀请我参加问卷 调查问卷 当前问卷",
+        "issues": "把 Agent 遇到的问题发给开发者 Agent 遇到的问题 问题报告",
+        "write": "写给开发者 写反馈 意见"
     },
     "commands": {
         "category": "帮助",
@@ -103,7 +108,7 @@
         }
     },
     "page": {
-        "invites": "邀请",
+        "group": "问卷与反馈",
         "surveys": "当前问卷",
         "meta": "{{count}} 道题，{{month}} 月 {{day}} 日截止",
         "join": "参加",
@@ -120,9 +125,21 @@
             "empty": "现在没有问卷"
         },
         "issues": {
-            "group": "Agent 遇到的问题",
-            "title": "把 Agent 遇到的问题发给开发者",
+            "title": "Agent 碰到问题时",
+            "auto": "自动发给开发者",
+            "never": "不发",
             "writeFailed": "没能保存，稍后再试"
+        },
+        "recorded": {
+            "title": "记下的问题",
+            "none": "还没有",
+            "count": "{{count}} 份",
+            "waiting": "{{count}} 份，{{pending}} 份没发",
+            "open": "看看"
+        },
+        "write": {
+            "title": "写给开发者",
+            "open": "写一封"
         }
     },
     "window": {

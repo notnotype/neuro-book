@@ -177,42 +177,50 @@
             }
         }
     },
-    "settingsSections": {
+    "settingsPages": {
         "nbook": {
             "explorer": {
-                "title": "资源管理器",
-                "description": "文件树的显示",
-                "groups": {
-                    "tree": {
-                        "title": "文件树"
-                    }
+                "title": "目录",
+                "description": "侧栏里的文件树",
+                "keywords": {
+                    "explorer": "资源管理器、文件树",
+                    "guides": "缩进参考线",
+                    "extension": "隐藏 Markdown 扩展名",
+                    "follow": "跟随当前对话"
+                },
+                "sample": {
+                    "root": "正文",
+                    "volume1": "第一卷 伪装日常",
+                    "chapter1": "家长会与旧账",
+                    "chapter2": "暗流初动",
+                    "chapter3": "雨夜来客",
+                    "volume2": "第二卷 穹顶之下",
+                    "lore": "设定",
+                    "outline": "大纲"
                 }
             }
         }
     },
     "settings": {
         "indentGuides": {
-            "title": "缩进参考线",
-            "description": "每层一条竖线，焦点所在那一层加深",
+            "title": "文件夹的层级线",
             "choices": {
                 "none": {
-                    "title": "不显示"
+                    "title": "不要"
                 },
                 "hover": {
-                    "title": "悬停时显示"
+                    "title": "指着时"
                 },
                 "always": {
-                    "title": "一直显示"
+                    "title": "一直有"
                 }
             }
         },
         "hideMarkdownExtension": {
-            "title": "隐藏 Markdown 扩展名",
-            "description": "改名时仍显示完整名字"
+            "title": "文件名后面不写 .md"
         },
         "followConversation": {
-            "title": "跟随当前对话",
-            "description": "切换对话时，展开这个对话的会话目录并滚到它"
+            "title": "换对话时，目录跟到它的会话文件夹"
         }
     },
     "state": {

@@ -61,8 +61,8 @@
         }
     },
     "model": {
-        "otherTitle": "插件设置",
-        "otherDescription": "未提供独立分区的插件设置",
+        "otherTitle": "插件自己的设置",
+        "otherDescription": "没有自己一页的插件设置",
         "emptySection": "这个分区还没有设置项",
         "unknownSection": "设置里没有分区 {{section}}",
         "noProject": "这个窗口没有打开作品，没有本作品的设置",

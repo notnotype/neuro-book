@@ -8,6 +8,7 @@ import {Button, SegmentedControl} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 
 import type {SettingLayer, SettingsService} from "nbook/shared/settings";
+import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 import SettingsRow from "nbook/ui/settings/SettingsRow.vue";
 
 import {librarySetting, startupOpenSetting} from "../../shared/contracts";
@@ -91,7 +92,7 @@ async function pick(path: string): Promise<void> {
 </script>
 
 <template>
-    <div class="works-settings" data-works-settings>
+    <SettingsGroup :title="text('settingsPages.nbook.works.shelf')" data-works-settings>
         <SettingsRow
             v-slot="row"
             :settings="settings"
@@ -99,6 +100,7 @@ async function pick(path: string): Promise<void> {
             :layer="layer"
             @write-failed="(failure) => emit('write-failed', {setting: 'library', code: failure.code, detail: failure.detail})"
         >
+            <i class="works-settings__icon i-lucide-folder" aria-hidden="true"></i>
             <span v-if="shown(row.value) !== ''" class="works-settings__path" data-works-library>{{ shown(row.value) }}</span>
             <span v-else-if="fallback.status === 'ready'" class="works-settings__path" data-works-library data-works-library-default>{{ fallback.path }}<span class="works-settings__mark">{{ text('worksSettings.defaultMark') }}</span></span>
             <span v-else-if="fallback.status === 'failed'" class="works-settings__unknown" data-works-library data-works-library-default-unknown>{{ text('worksSettings.defaultUnknown') }}</span>
@@ -137,13 +139,15 @@ async function pick(path: string): Promise<void> {
                 @update:model-value="(value) => chooseStartup(value as 'last-work' | 'shelf')"
             />
         </SettingsRow>
-    </div>
+    </SettingsGroup>
 </template>
 
 <style scoped>
-.works-settings {
-    display: flex;
-    flex-direction: column;
+.works-settings__icon {
+    width: 14px;
+    height: 14px;
+    flex: none;
+    color: var(--text-muted);
 }
 
 /* 与单行输入同宽（settings-window.md 输出 9）：长路径在任意处折行，不撑破行。 */

@@ -31,15 +31,8 @@ describe("斜杠命令说明（conversation.slash.*）的目录", () => {
 
 // ui/agent-conversation-view 验收 55：待发消息的叫法（补充说明、稍后发送、待发消息）在插件目录里也统一。
 describe("待发消息的叫法（设置项、暂停原因、会话状态）", () => {
-    it("继续方式的标题、说明与三个选项、暂停原因“空闲时加的”、会话状态“暂停的待发消息”都用新叫法", () => {
-        expect(zhCN.settings.resumeMode.title).toBe("继续时怎么发暂停的待发消息");
-        expect(zhCN.settings.resumeMode.description).toBe("停下或出错后暂停的待发消息，点继续或回车时怎么发");
-        expect(zhCN.settings.resumeMode.choices.keep.title).toBe("保留原补充说明与稍后发送");
-        expect(zhCN.settings.resumeMode.choices.followups.title).toBe("按先后逐条发送");
-        expect(enUS.settings.resumeMode.title).toBe("Sending paused messages when you continue");
-        expect(enUS.settings.resumeMode.description).toBe("How pending messages paused after a stop or an error are sent when you press Continue or Enter");
-        expect(enUS.settings.resumeMode.choices.keep.title).toBe("Keep notes and send-later messages as they were");
-        expect(enUS.settings.resumeMode.choices.followups.title).toBe("Send one by one, in order");
+    it("暂停原因“空闲时加的”、会话状态“暂停的待发消息”都用新叫法；照旧名“待发消息”搜得到继续方式", () => {
+        expect(zhCN.settingsSections.conversations.keywords.resume).toContain("待发消息");
         expect(zhCN.conversation.held.idle).toBe("空闲时加的");
         expect(enUS.conversation.held.idle).toBe("Added while idle");
         expect(zhCN.tasks.held).toBe("有暂停的待发消息等你放行");

@@ -11,11 +11,23 @@ import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 import type {Ref} from "vue";
 
+import type {WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
 import {defineSetting} from "nbook/shared/settings";
 import {defineRecord} from "nbook/shared/storage";
 
 /** 官方站上登记的 NeuroBook 公开客户端 id（不是密钥，写在代码里没有问题）。 */
 export const OFFICIAL_CLIENT_ID = "qAbNwwsdhosZMIXZBinXMGDYjjZLfeAE";
+
+/** 设置窗口“高级”页里的“账号服务”：平时不用动，切到测试站时才改。 */
+export const ACCOUNT_SECTION = "nbook.account";
+export const ACCOUNT_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
+    title: {"zh-CN": "账号服务", "en-US": "Account Service"},
+    icon: "i-lucide-circle-user-round",
+    category: "app",
+    place: "advanced",
+    order: 50,
+    keywords: [{"zh-CN": "登录、账号客户端 id", "en-US": "sign in, issuer, account client id"}],
+};
 
 /** 官方站账号服务的签发者地址（origin）；缺省是生产站。 */
 export const issuerSetting = defineSetting({
@@ -23,9 +35,11 @@ export const issuerSetting = defineSetting({
     name: "issuer",
     schema: Type.String(),
     default: "https://account.neurobook.net",
-    title: {"zh-CN": "账号服务地址", "en-US": "Account service address"},
-    description: {"zh-CN": "官方站账号服务的地址（只写到域名与端口）；登录与退出都找它。", "en-US": "Address of the official account service (host and port only); sign-in and sign-out go through it."},
+    title: {"zh-CN": "账号服务的地址", "en-US": "Account service address"},
+    description: {"zh-CN": "只写到域名与端口", "en-US": "Host and port only"},
     layers: ["user"],
+    section: ACCOUNT_SECTION,
+    order: 10,
 });
 
 /**
@@ -37,9 +51,11 @@ export const clientIdSetting = defineSetting({
     name: "clientId",
     schema: Type.String(),
     default: OFFICIAL_CLIENT_ID,
-    title: {"zh-CN": "账号客户端 id", "en-US": "Account client id"},
-    description: {"zh-CN": "本应用在官方站登记的客户端 id；写成空串则不能登录。", "en-US": "The client id this app is registered under at the official site; sign-in is unavailable when set to an empty string."},
+    title: {"zh-CN": "客户端 ID", "en-US": "Client ID"},
+    description: {"zh-CN": "留空就不能登录", "en-US": "Leave empty to turn sign-in off"},
     layers: ["user"],
+    section: ACCOUNT_SECTION,
+    order: 20,
 });
 
 const Profile = Type.Object({sub: Type.String({minLength: 1}), username: Type.Union([Type.String(), Type.Null()]), name: Type.Union([Type.String(), Type.Null()])}, {additionalProperties: false});

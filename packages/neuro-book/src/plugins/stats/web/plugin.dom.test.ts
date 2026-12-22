@@ -1,6 +1,6 @@
 /**
  * 统计视图的入口（`web/plugin.ts`；docs/specs/stats/local.md 输出 13、14）：页面挂上时读、挂着期间窗口拿到焦点时重读、卸载后不再读；
- * 同一个窗口里在设置的“统计”页清除，页面开着时立即重读，没开着时读数作废，再挂上先写读取中。
+ * 设置里的“我写了多少”挂上时也读，在那里清除成功后重读。
  *
  * 接在进程内的真实世界上（`testing/world.ts`：真实的服务端统计与存储，`bun:sqlite` 在这里换成 `node:sqlite`）：窗口装统计的送数端
  * 与视图入口，测试插件扮演编辑器与设置窗口收下页面（`canon/testing/page-stand-in.ts` 与这里的设置页接收者），测试挂上它们。
@@ -108,18 +108,22 @@ async function setup() {
         return {state, close};
     };
 
+    const reads = (): number => window.requests(statsReadContract.id, "range");
     const SettingsPage = await settings.page(STATS_SECTION).load();
-    const settingsPage = mount(SettingsPage, {props: {context: {}}, global, attachTo: document.body});
-    cleanup.push(() => settingsPage.unmount());
-    /** 在设置的“统计”页清除：点“清除…”、在确认框里确认，等行下写已清除。 */
+    /** 打开设置里的“我写了多少”（挂上读一次），点“清除全部统计…”、在确认框里确认，等按钮旁写已清除，再关上设置。 */
     const clear = async (): Promise<void> => {
+        const before = reads();
+        const settingsPage = mount(SettingsPage, {props: {context: {}}, global, attachTo: document.body});
+        cleanup.push(() => settingsPage.unmount());
+        await waitUntil("设置页挂上时读一次", () => reads() === before + 1);
         settingsPage.get<HTMLElement>("[data-stats-clear]").element.click();
         await waitUntil("确认框打开", () => document.querySelector("[role='alertdialog']") !== null);
         [...document.querySelectorAll<HTMLElement>("[role='alertdialog'] button")].find((button) => button.textContent?.trim() === "清除")!.click();
         await waitUntil("已清除", () => settingsPage.find<HTMLElement>("[data-stats-clear-status='done']").exists());
         await waitUntil("确认框关上", () => document.querySelector("[role='alertdialog']") === null);
+        await waitUntil("清除后重读一次", () => reads() === before + 2);
+        settingsPage.unmount();
     };
-    const reads = (): number => window.requests(statsReadContract.id, "range");
     return {open, clear, reads, settingsSection: {declaration: settings.declaration(STATS_SECTION), load: () => settings.page(STATS_SECTION).load()}};
 }
 
@@ -147,25 +151,21 @@ describe("统计视图的入口", () => {
         expect(reads()).toBe(3);
     });
 
-    it("同一个窗口里清除：页面开着时立即重读；没开着时不读、读数作废，再挂上先写读取中", async () => {
+    it("设置里的“我写了多少”挂上时读一次，清除成功后重读一次；统计视图开着没开着都一样，两处用同一份读数、不各读一遍", async () => {
         const {open, clear, reads} = await setup();
         const page = open();
         await waitUntil("读到", () => page.state() === "ready");
         expect(reads()).toBe(1);
 
         await clear();
-        await waitUntil("清除后重读", () => reads() === 2);
+        await flushPromises();
+        expect(page.state()).toBe("ready");
+        expect(reads()).toBe(3);
 
         page.close();
         await clear();
         await flushPromises();
-        expect(reads()).toBe(2);
-
-        // 挂上的第一帧：作废过的读数是读取中，不先画清除之前的那份。
-        const again = open();
-        expect(again.state()).toBe("loading");
-        await waitUntil("重读后读到", () => again.state() === "ready");
-        expect(reads()).toBe(3);
+        expect(reads()).toBe(5);
     });
 
     it("设置的“统计”页只有所有作品共用的一份：看着一本书时照样画、整块拨不动、写明共用，切回来又能用", async () => {

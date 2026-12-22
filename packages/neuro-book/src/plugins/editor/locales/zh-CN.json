@@ -164,7 +164,8 @@
     },
     "settingsSections": {
         "code": {
-            "title": "代码编辑器细项"
+            "title": "代码编辑器",
+            "keywords": "代码编辑器细项、推测缩进、缩略图"
         }
     },
     "settings": {
@@ -202,24 +203,24 @@
         },
         "code": {
             "fontFamily": {
-                "title": "字体",
-                "description": "CSS 的 font-family 写法；留空跟随主题的等宽字体"
+                "title": "代码字体",
+                "description": "照 CSS 的 font-family 写；留空跟着主题的等宽字体"
             },
             "fontSize": {
                 "title": "字号",
                 "unit": "像素"
             },
             "lineHeight": {
-                "title": "行高",
-                "description": "0 按字号自动；小于 8 是字号的倍数，8 以上是像素"
+                "title": "代码行高",
+                "description": "0 按字号算；小于 8 是字号的倍数，8 以上是像素"
             },
             "tabSize": {
                 "title": "Tab 宽度",
-                "description": "一级缩进占几个空格；推测缩进打开时，只在推测不出时用它"
+                "description": "一级缩进占几个空格；按文件内容推测缩进时，只在推测不出时用它"
             },
             "detectIndentation": {
-                "title": "推测缩进",
-                "description": "按文件内容推测用空格还是制表符、缩进几格；关掉时一律用上面的 Tab 宽度与空格"
+                "title": "按文件内容推测缩进",
+                "description": "关掉时一律用空格，缩进几格照“写作与编辑”里的 Tab 宽度"
             },
             "lineNumbers": {
                 "title": "行号",
@@ -236,7 +237,7 @@
                 }
             },
             "minimap": {
-                "title": "缩略图"
+                "title": "右边的缩略图"
             },
             "wordWrap": {
                 "title": "自动换行"

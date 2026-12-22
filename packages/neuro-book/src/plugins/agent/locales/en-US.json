@@ -168,18 +168,18 @@
             "description": "The model or model role per profile"
         },
         "modelRetries": {
-            "title": "Model request retries",
-            "description": "How many times a failed model request is sent again; 0 turns retries off"
+            "title": "Resend a failed request",
+            "description": "0 means never",
+            "unit": "times"
         },
         "resumeMode": {
-            "title": "Sending paused messages when you continue",
-            "description": "How pending messages paused after a stop or an error are sent when you press Continue or Enter",
+            "title": "Unsent messages when you continue after a stop",
             "choices": {
                 "merge": {
-                    "title": "Merge into one message"
+                    "title": "Send as one message"
                 },
                 "keep": {
-                    "title": "Keep notes and send-later messages as they were"
+                    "title": "Leave them for me to send"
                 },
                 "followups": {
                     "title": "Send one by one, in order"
@@ -187,12 +187,14 @@
             }
         },
         "warnCost": {
-            "title": "Cost warning (USD)",
-            "description": "Warns once when this session's cost reaches this amount; 0 turns it off. Models without a price are not counted"
+            "title": "Tell me when it has cost this much",
+            "description": "Once per conversation, 0 means never; models without a price don't count",
+            "unit": "USD"
         },
         "maxCost": {
-            "title": "Cost limit (USD)",
-            "description": "Stops sending model requests when the whole session tree (the session and the sub-agents it spawned) reaches this cost; the last few requests may go slightly over. 0 means no limit. Models without a price are not counted, so the limit does not apply to them"
+            "title": "Stop when it has cost this much",
+            "description": "Includes the work it hands out, and the last few requests may go slightly over; 0 means no limit, models without a price don't count",
+            "unit": "USD"
         },
         "approvalMode": {
             "title": "New conversations",
@@ -228,101 +230,109 @@
             }
         },
         "toolLoopThreshold": {
-            "title": "Repeated call threshold",
-            "description": "Reminds the model after this many identical tool calls in a row, and stops the run if the results stay the same after the reminder; 0 turns it off"
+            "title": "Remind it after repeating the same step",
+            "description": "It stops if nothing changes after the reminder; 0 turns this off",
+            "unit": "times"
         },
         "subagentDepth": {
-            "title": "Sub-agent depth",
-            "description": "Sub-agents can spawn their own; spawning fails beyond this many levels."
+            "title": "How deep handed-out work can hand out more",
+            "unit": "levels"
         },
         "subagentsPerSession": {
-            "title": "Sub-agents per session",
-            "description": "How many sub-agents one session can have running at once, foreground or background."
+            "title": "Handed out at once by one chat",
+            "unit": "jobs"
         },
         "backgroundJobs": {
-            "title": "Running jobs",
-            "description": "How many sub-agents and background commands can run at once across all sessions."
+            "title": "Running at once across all chats",
+            "description": "Counts handed-out work and commands in the background",
+            "unit": "jobs"
         },
         "shellAutoBackground": {
-            "title": "Move commands to the background after (seconds)",
-            "description": "A foreground shell command still running after this many seconds moves to the background; its receipt comes back to the conversation when it ends, and its timeout is unchanged. 0 turns this off. Commands in sub-agents never move."
+            "title": "Move a command to the background after",
+            "description": "0 waits in the foreground; commands inside handed-out work never move",
+            "unit": "seconds"
         },
         "externalCalls": {
-            "title": "Allow external Agent calls",
-            "description": "Let external agents such as Claude Code or Codex read and write the text, canon and plot of your projects over MCP or the nbook command line. When off, those calls are refused; agents inside NeuroBook keep their tools."
+            "title": "Let Codex and Claude Code read and write your books",
+            "description": "They use NeuroBook's tools over MCP or the nbook command; when off, every call is refused, and bots in chats are not affected"
         },
         "externalApprovalMode": {
-            "title": "Writes by external agents",
-            "description": "When set to ask, a write by an external agent shows an approval card. Permission rules still apply.",
+            "title": "When they want to write",
+            "description": "When asking, a card waits for your answer; fixed rules still apply",
             "choices": {
                 "ask": {
-                    "title": "Ask every time"
+                    "title": "Always ask"
                 },
                 "allow-writes": {
-                    "title": "Allow writes"
+                    "title": "Let it edit"
                 }
             }
         },
         "requestTrace": {
-            "title": "Record model requests",
-            "description": "Record what each model request sent, what came back, how long it took and what it used, and view it on the Model requests page. Requests made while this is off are not recorded; existing records stay viewable."
+            "title": "Record every model request",
+            "description": "What was sent, what came back, how long it took and what it used"
         },
         "requestTracePayload": {
-            "title": "Store raw request bodies",
-            "description": "Also store the raw request body sent to the provider; images are kept only as type and size. When all bodies together exceed 1 GB, the oldest are deleted first."
+            "title": "Also keep the raw text sent",
+            "description": "The oldest go first once they exceed 1 GB together; images keep only type and size"
         },
         "requestTraceDays": {
-            "title": "Days to keep",
-            "description": "Records older than this are cleaned up at startup and once a day after that."
+            "title": "Keep for",
+            "unit": "days"
         },
         "requestTraceHeaders": {
             "title": "Record request headers",
-            "description": "Record the headers of each request, with credential values replaced by [REDACTED]. Credentials that a custom gateway puts in other headers cannot be masked, so this is off by default."
+            "description": "Keys are masked, except those a gateway of your own puts in other headers"
         },
         "codexPath": {
             "title": "Codex program location",
-            "description": "Which Codex to use when you chat with Codex. Leave it empty to use the one installed on this computer; if it cannot be found, enter the full path of the codex executable."
+            "description": "Used when you chat with Codex; leave it empty to use the one installed on this computer"
         }
     },
     "settingsSections": {
         "reliability": {
-            "title": "Run reliability",
-            "description": "The cost warning and limit, retries for failed model requests, stall timeouts, and the context compaction trigger",
+            "title": "Cost, retries and compaction",
+            "description": "Cost reminder and limit, when requests go wrong, when a conversation gets too long",
             "groups": {
                 "requests": {
-                    "title": "Retries and waiting"
+                    "title": "When requests go wrong"
                 },
                 "compaction": {
-                    "title": "Context compaction"
+                    "title": "When a conversation gets too long"
                 },
                 "guards": {
                     "title": "Cost"
                 }
+            },
+            "keywords": {
+                "guards": "cost warning, cost limit",
+                "requests": "run reliability, model request retries, timeout, stall",
+                "timeouts": "first event timeout, stream idle timeout",
+                "compaction": "context compaction trigger"
             }
         },
         "conversations": {
-            "title": "Conversations and delegation",
-            "description": "How a stopped conversation continues, and the limits for sub-agents and background jobs",
+            "title": "Chats and handed-out work",
+            "description": "How a stopped chat continues and how much work can run at once",
             "groups": {
                 "resume": {
-                    "title": "Continue"
+                    "title": "Chats"
                 },
                 "subagents": {
-                    "title": "Delegation"
+                    "title": "Handed-out work"
                 }
+            },
+            "keywords": {
+                "resume": "sending paused messages when you continue",
+                "subagents": "sub-agent depth, sub-agents per session, delegation",
+                "jobs": "running jobs, background jobs, move commands to the background"
             }
         },
         "external": {
             "title": "External agents",
-            "description": "Whether external agents such as Claude Code and Codex can call NeuroBook"
-        },
-        "requests": {
-            "title": "Model request trace",
-            "description": "Whether to record model requests, whether to keep raw request bodies, for how long, and how many repeated calls count as a loop",
-            "groups": {
-                "loops": {
-                    "title": "Loops"
-                }
+            "description": "Whether programs such as Codex and Claude Code can read and write your books",
+            "keywords": {
+                "calls": "allow external Agent calls, command line, subscription"
             }
         }
     },
@@ -906,6 +916,18 @@
         "skills": {
             "title": "Skills",
             "description": "Skills in the Skills folder, their status and initialization"
+        },
+        "requests": {
+            "title": "Model request records",
+            "description": "Whether model requests are recorded, for how long, and what happens when it goes in circles",
+            "open": "Open model requests",
+            "off": "Has no effect while recording is off",
+            "loops": "Going in circles",
+            "keywords": {
+                "trace": "record model requests, model request trace, log",
+                "payload": "store raw request bodies, days to keep, record request headers",
+                "loops": "repeated call threshold, loops"
+            }
         }
     },
     "statusLine": {

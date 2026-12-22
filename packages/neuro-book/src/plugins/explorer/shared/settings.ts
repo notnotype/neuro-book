@@ -5,20 +5,23 @@
 
 import {Type} from "typebox";
 
-import type {WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
+import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import {defineSetting} from "nbook/shared/settings";
 
 import {explorerText} from "./text";
 
 export const EXPLORER_SECTION = "nbook.explorer";
 
-export const EXPLORER_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
-    description: explorerText("settingsSections.nbook.explorer.description"),
+/** “作品”页里的“目录”，由 `web/components/ExplorerSettingsPage.vue` 画。 */
+export const EXPLORER_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
+    description: explorerText("settingsPages.nbook.explorer.description"),
     icon: "i-lucide-files",
     category: "app",
     place: "works",
     order: 30,
-    groups: [{id: "tree"}],
+    settingRows: true,
+    // 画面上的名字换过一轮，照旧名字也找得到。
+    keywords: (["explorer", "guides", "extension", "follow"] as const).map((key) => explorerText(`settingsPages.nbook.explorer.keywords.${key}`)),
 };
 
 /** 缩进参考线：不画、鼠标在树上或树有焦点时画、一直画。 */
@@ -27,9 +30,7 @@ export const indentGuidesSetting = defineSetting({
     name: "indentGuides",
     schema: Type.Union([Type.Literal("none"), Type.Literal("hover"), Type.Literal("always")]),
     default: "hover",
-    description: explorerText("settings.indentGuides.description"),
     section: EXPLORER_SECTION,
-    group: "tree",
     order: 10,
     choices: [
         {value: "none"},
@@ -44,9 +45,7 @@ export const hideMarkdownExtensionSetting = defineSetting({
     name: "hideMarkdownExtension",
     schema: Type.Boolean(),
     default: false,
-    description: explorerText("settings.hideMarkdownExtension.description"),
     section: EXPLORER_SECTION,
-    group: "tree",
     order: 20,
 });
 
@@ -59,8 +58,6 @@ export const followConversationSetting = defineSetting({
     name: "followConversation",
     schema: Type.Boolean(),
     default: true,
-    description: explorerText("settings.followConversation.description"),
     section: EXPLORER_SECTION,
-    group: "tree",
     order: 30,
 });

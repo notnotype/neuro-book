@@ -5,8 +5,13 @@ import AccountPanel from "nbook/plugins/account/web/components/AccountPanel.vue"
 import type {AccountView} from "nbook/plugins/account/shared/contracts";
 import {createSubjectFixture, defineLabFixture} from "nbook/plugins/lab/web/scene-kit";
 import type {LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import type {SettingsPageSubject} from "nbook/plugins/settings/web/lab/page-fixture";
+import type {SettingDefinition} from "nbook/shared/settings";
 
+import {onboardingSettings} from "../../shared/contracts";
+import type NewWorkSettingsPage from "../components/NewWorkSettingsPage.vue";
 import type OnboardingWizard from "../components/OnboardingWizard.vue";
+import {onboardingCatalogs} from "../text";
 import type {ConnectView} from "../connect-ai";
 import type {OnboardingView} from "../onboarding";
 import {ONBOARDING_STEPS} from "../onboarding";
@@ -125,6 +130,24 @@ function telemetryStepPreview(step: Component): Component {
 }
 
 export const fixtures: LabFixture[] = [
+    defineLabFixture<SettingsPageSubject<typeof NewWorkSettingsPage>>({
+        component: "NewWorkSettingsPage",
+        noInput: "页面只收窗口的上下文与配置服务，值从配置里读，没有可登记的 JSON 输入",
+        scenes: [
+            {id: "default", label: "场景、轻量协作"},
+            {id: "ide-deep", label: "IDE、深度共创：左边有目录，右边有对话"},
+            {id: "manual", label: "纯手搓：小样里没有助手"},
+        ],
+        load: async () => (await import("nbook/plugins/settings/web/lab/page-fixture")).createSettingsPageFixture((await import("../components/NewWorkSettingsPage.vue")).default, {
+            plugin: "nbook.onboarding",
+            catalogs: onboardingCatalogs,
+            settings: [onboardingSettings.defaultMode, onboardingSettings.aiAssist] as ReadonlyArray<SettingDefinition<unknown>>,
+            layers: {
+                "ide-deep": {user: {values: {[onboardingSettings.defaultMode.key]: "ide", [onboardingSettings.aiAssist.key]: "deep"}}},
+                "manual": {user: {values: {[onboardingSettings.aiAssist.key]: "manual"}}},
+            },
+        }),
+    }),
     defineLabFixture<typeof OnboardingWizard>({
         component: "OnboardingWizard",
         slots: ["account", "telemetry"],

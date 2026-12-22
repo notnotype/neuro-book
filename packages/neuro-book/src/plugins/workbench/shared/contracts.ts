@@ -240,6 +240,7 @@ export const DRAG_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
     category: "app",
     place: "advanced",
     order: 30,
+    keywords: [workbenchText("settingsSections.drag.keywords.details"), workbenchText("settingsSections.drag.keywords.sectors")],
 };
 
 /**
@@ -300,7 +301,6 @@ export const dragCardRefreshSetting = defineSetting({
     name: "dragCardRefresh",
     schema: Type.Union([Type.Literal("display"), Type.Literal("60"), Type.Literal("30")]),
     default: "display",
-    description: workbenchText("settings.dragCardRefresh.description"),
     layers: ["user"],
     section: DRAG_SECTION,
     order: 43,

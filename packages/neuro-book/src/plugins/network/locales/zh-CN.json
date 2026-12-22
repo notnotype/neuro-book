@@ -1,16 +1,16 @@
 {
     "settings": {
         "proxyMode": {
-            "title": "代理方式",
+            "title": "代理",
             "choices": {
                 "system": {
                     "title": "跟随系统"
                 },
                 "custom": {
-                    "title": "自定义"
+                    "title": "自己填"
                 },
                 "direct": {
-                    "title": "直连"
+                    "title": "不走代理"
                 }
             }
         },
@@ -18,39 +18,47 @@
             "title": "代理地址"
         },
         "catalogAutoUpdate": {
-            "title": "自动更新模型列表"
+            "title": "自动更新模型名单"
         }
     },
     "settingsPages": {
         "nbook": {
             "network": {
-                "title": "网络",
-                "description": "代理与模型目录"
+                "title": "网络代理",
+                "description": "怎么连到外面、模型名单从哪里更新"
             }
         }
     },
     "keywords": {
-        "proxy": "代理",
+        "network": "网络",
+        "mode": "代理方式、自定义、直连、测试代理",
         "vpn": "VPN",
-        "catalog": "模型目录"
+        "catalog": "模型目录、自动更新模型列表"
     },
     "page": {
         "proxy": {
             "title": "代理"
         },
+        "route": {
+            "here": "这台电脑",
+            "outside": "外面",
+            "empty": "还没填"
+        },
         "catalog": {
-            "title": "模型目录"
+            "title": "模型名单"
         },
         "summary": {
-            "loading": "正在读取当前使用的代理…",
-            "failed": "无法读取当前使用的代理",
-            "proxy": "当前使用 {{origin}}（{{source}}）",
-            "proxyCredentials": "当前使用 {{origin}}，带用户名与密码（{{source}}）",
-            "none": "系统未设置代理，直接连接",
+            "loading": "正在读取现在用的代理…",
+            "failed": "读不到现在用的代理",
+            "proxy": "正在用 {{origin}}，{{source}}",
+            "proxyCredentials": "正在用 {{origin}}（带用户名和密码），{{source}}",
+            "none": "系统没有设代理，直接连",
+            "direct": "不走代理，直接连",
+            "empty": "填上代理地址才会走代理",
             "sources": {
                 "env": "来自环境变量 {{name}}",
                 "system": "来自系统设置（{{name}}）",
-                "setting": "来自自定义地址"
+                "setting": "自己填的"
             },
             "systems": {
                 "gnome": "GNOME",
@@ -60,50 +68,50 @@
             }
         },
         "errors": {
-            "proxy-unsupported": "系统的代理是 SOCKS 或自动配置脚本，不支持；改用代理软件的 HTTP 端口，或改用自定义",
-            "proxy-invalid": "代理地址无效：须为 http 或 https 地址，不带用户名与密码",
-            "proxy-unreadable": "读不到系统的代理设置；可以改用自定义或直连"
+            "proxy-unsupported": "系统的代理是 SOCKS 或自动配置脚本，用不了；改用代理软件的 HTTP 端口，或选“自己填”",
+            "proxy-invalid": "代理地址不对，还没用上：只认 http 或 https，不带用户名和密码",
+            "proxy-unreadable": "读不到系统的代理设置；可以选“自己填”或“不走代理”"
         },
         "url": {
-            "invalid": "须为 http 或 https 地址，不带用户名与密码",
+            "invalid": "只认 http 或 https，不带用户名和密码",
             "placeholder": "http://127.0.0.1:7890"
         },
         "test": {
-            "title": "测试代理",
-            "action": "测试",
-            "cancel": "取消测试",
-            "running": "正在测试…",
-            "ok": "连接成功：出口 IP {{ip}}，{{ms}} ms",
-            "okNoIp": "连接成功，{{ms}} ms",
+            "title": "通不通",
+            "action": "测一下",
+            "cancel": "不测了",
+            "running": "正在测…",
+            "ok": "连上了：出口 IP {{ip}}，{{ms}} ms",
+            "okNoIp": "连上了，{{ms}} ms",
             "bypassed": "测试目标没有经过代理（直连）：出口 IP {{ip}}，{{ms}} ms",
             "direct": "直连：出口 IP {{ip}}，{{ms}} ms",
             "failures": {
-                "unreachable": "无法连接",
+                "unreachable": "连不上",
                 "timeout": "10 秒内没有响应",
                 "cancelled": "已取消",
                 "bad-response": "测试目标返回 HTTP {{status}}"
             },
-            "notRun": "测试未完成：{{reason}}"
+            "notRun": "没有测成：{{reason}}"
         },
         "update": {
-            "title": "现在更新",
-            "action": "更新",
+            "title": "上一次",
+            "action": "现在更新",
             "running": "更新中",
             "checked": "{{time}} 更新过，共 {{count}} 个模型",
-            "never": "还没有取过在线目录",
-            "disabled": "这台机器关掉了在线目录",
-            "unavailable": "读不到模型目录的状态",
-            "failed": "上次更新失败：{{reason}}",
-            "notRun": "更新未完成：{{reason}}",
+            "never": "还没有取过",
+            "disabled": "这台机器关掉了在线名单",
+            "unavailable": "读不到名单的状态",
+            "failed": "上次更新没有成：{{reason}}",
+            "notRun": "没有更新成：{{reason}}",
             "reasons": {
-                "unreachable": "无法连接目录服务",
-                "bad-response": "目录服务回的不是完整的目录",
-                "too-large": "目录太大",
+                "unreachable": "连不上名单服务",
+                "bad-response": "名单服务回的内容不完整",
+                "too-large": "名单太大",
                 "cancelled": "已取消",
                 "timeout": "超时",
-                "proxy": "代理设置无效",
-                "rejected": "目录的内容不合格",
-                "storage": "目录无法保存"
+                "proxy": "代理设置用不了",
+                "rejected": "名单的内容不合格",
+                "storage": "名单存不下来"
             }
         },
         "writeFailed": "没有保存：{{reason}}"

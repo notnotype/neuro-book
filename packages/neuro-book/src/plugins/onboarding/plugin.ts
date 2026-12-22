@@ -1,7 +1,7 @@
 import type {PluginDescriptor} from "nbook/manifest";
 import {PRODUCT_VERSION} from "nbook/shared/product";
 
-import {ONBOARDING_PLUGIN, onboardingSectionContribution, onboardingSettingContributions} from "./shared/contracts";
+import {ONBOARDING_PLUGIN, onboardingSettingContributions} from "./shared/contracts";
 
 /**
  * 应用首次引导（docs/specs/onboarding/first-run.md）：第一次打开 NeuroBook 时的五步引导（外观与语言、登录、工作台与 AI 协作偏好、连接
@@ -12,5 +12,5 @@ export const descriptor: PluginDescriptor = {
     id: ONBOARDING_PLUGIN,
     version: PRODUCT_VERSION,
     locations: ["server", "browser"],
-    contributions: [...onboardingSettingContributions, onboardingSectionContribution],
+    contributions: [...onboardingSettingContributions],
 };

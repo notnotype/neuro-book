@@ -9,16 +9,18 @@
             "description": "Which model each role uses"
         },
         "streamFirstEventTimeoutSeconds": {
-            "title": "First event timeout (seconds)",
-            "description": "Treats a request as stuck when nothing arrives for this long; 0 means no timeout. Raise it for local models that process long contexts slowly"
+            "title": "Longest wait for the first word",
+            "description": "0 waits forever; raise it for a model on this computer, which reads long drafts slowly",
+            "unit": "seconds"
         },
         "streamIdleTimeoutSeconds": {
-            "title": "Stream idle timeout (seconds)",
-            "description": "Treats a reply as stuck when nothing new arrives for this long; 0 means no timeout"
+            "title": "Longest wait when it stops halfway",
+            "description": "0 waits forever",
+            "unit": "seconds"
         },
         "compaction": {
-            "title": "Auto-compaction trigger",
-            "description": "Compact automatically when the context reaches this size: keep a reserve, a percent of the window, or a fixed token count. Each model can override it."
+            "title": "How long before it is compacted automatically",
+            "description": "Each model can also have its own"
         },
         "openRouterAttribution": {
             "title": "Tell OpenRouter that requests come from NeuroBook",

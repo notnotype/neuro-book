@@ -4,22 +4,28 @@
  * 挂上就点“清除…”打开确认框，`running` 一直不答，`done` 挂上就走完一次成功的清除，`failed` 交回 `stats_unavailable`，
  * `english` 交回 `unknown-outcome`。后三个挂上就自己确认一次。
  */
-import {nextTick, onMounted} from "vue";
+import {computed, nextTick, onMounted, ref} from "vue";
 
-import {LabFixtureControls, useLabEventSink, type LabFixtureProps} from "nbook/plugins/lab/web/scene-kit";
+import {LabFixtureControls, useLabEventSink, useLabSubject, type LabFixtureProps} from "nbook/plugins/lab/web/scene-kit";
 import StatsSettingsPage from "nbook/plugins/stats/web/components/StatsSettingsPage.vue";
 
-import type {StatsClearResult} from "../dashboard-store";
+import type {DashboardRead, StatsClearResult} from "../dashboard-store";
+import {SAMPLE_TODAY} from "./samples";
 import {provideStatsLabText} from "./stats-lab-text";
 
 const props = defineProps<LabFixtureProps>();
 provideStatsLabText(props.scene);
 const record = useLabEventSink();
+const subject = useLabSubject<typeof StatsSettingsPage>(() => props.input);
 
 const RESULTS: Readonly<Record<string, StatsClearResult>> = {
     failed: {ok: false, code: "stats_unavailable"},
     english: {ok: false, code: "unknown-outcome"},
 };
+
+/** 清除成功以后三个数归零，与宿主清除后重读一样；没清除时是场景登记的读数。 */
+const cleared = ref(false);
+const bindings = computed(() => (cleared.value ? {...subject.bindings.value, read: {status: "ready", today: SAMPLE_TODAY, days: []} satisfies DashboardRead} : subject.bindings.value));
 
 function open(): void {
     record("open", {scene: props.scene});
@@ -28,7 +34,9 @@ function open(): void {
 function clear(): Promise<StatsClearResult> {
     record("clear", {scene: props.scene});
     if (props.scene === "running") return new Promise<StatsClearResult>(() => undefined);
-    return Promise.resolve(RESULTS[props.scene] ?? {ok: true});
+    const result = RESULTS[props.scene] ?? {ok: true};
+    if (result.ok) cleared.value = true;
+    return Promise.resolve(result);
 }
 
 /** 等一帧。 */
@@ -58,7 +66,7 @@ onMounted(() => {
 
 <template>
     <div class="flex w-full flex-col gap-3">
-        <StatsSettingsPage data-lab-subject :open="open" :clear="clear" />
+        <StatsSettingsPage data-lab-subject v-bind="bindings" :open="open" :clear="clear" />
         <LabFixtureControls>
             <span class="text-xs text-[var(--text-muted)]">清除的结果按场景给，每次调用记进事件。</span>
         </LabFixtureControls>

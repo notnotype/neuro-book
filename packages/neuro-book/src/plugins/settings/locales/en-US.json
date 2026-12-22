@@ -61,8 +61,8 @@
         }
     },
     "model": {
-        "otherTitle": "Plugin Settings",
-        "otherDescription": "Settings from plugins that have no section of their own",
+        "otherTitle": "Other Plugin Settings",
+        "otherDescription": "Settings from plugins that have no page of their own",
         "emptySection": "This section has no settings yet",
         "unknownSection": "There is no settings section {{section}}",
         "noProject": "No book is open in this window, so there are no book settings",

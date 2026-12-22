@@ -14,6 +14,8 @@ import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {defineSettings} from "nbook/shared/settings";
 import {defineRecord} from "nbook/shared/storage";
 
+import {feedbackText} from "./text";
+
 export const FEEDBACK_PLUGIN = "nbook.feedback";
 
 /** 设置窗口里“问卷”页的分区 id，与插件 id 相同（同遥测的“隐私”页）；页面由浏览器入口交付。 */
@@ -28,13 +30,13 @@ export const feedbackSettings = defineSettings(FEEDBACK_PLUGIN, {
         section: FEEDBACK_SECTION,
     },
     /**
-     * 发送设置“把 Agent 遇到的问题发给开发者”（issue-reports.md 输入一节）：`null` 是没问过，`auto`、`never` 是用户的回答。回答之后
+     * 发送设置“Agent 碰到问题时”（issue-reports.md 输入一节）：`null` 是没问过，`auto`、`never` 是用户的回答。回答之后
      * 不能回到 `null`（设置页没有“恢复默认”）；报告格式升级时由服务端清回 `null`（输出 16）。询问页与设置页写同一个值。
      */
     issueReports: {
         schema: Type.Union([Type.Null(), Type.Literal("auto"), Type.Literal("never")]),
         default: null,
-        title: {"zh-CN": "把 Agent 遇到的问题发给开发者", "en-US": "Send problems the agent runs into to the developers"},
+        title: feedbackText("page.issues.title"),
         layers: ["user"],
         section: FEEDBACK_SECTION,
     },

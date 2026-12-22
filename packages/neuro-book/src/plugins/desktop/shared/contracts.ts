@@ -26,7 +26,7 @@ export type {ZoomLevel};
 /** 缺省的缩放，也是复位的目标。 */
 export const DEFAULT_ZOOM: ZoomLevel = 1;
 
-/** 设置窗口里的两个分区（只在桌面壳的窗口里列出）：看得见的窗口样子在“外观”页，跟系统打交道的在“高级”页。 */
+/** 设置窗口里的两个分区（只在桌面壳的窗口里列出）：界面缩放在“外观”页，其余的在“高级”页。 */
 export const DESKTOP_WINDOW_SECTION = "nbook.desktop.window";
 export const DESKTOP_WINDOW_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
     title: {"zh-CN": "桌面窗口", "en-US": "Desktop Window"},
@@ -79,7 +79,7 @@ export const {settings: desktopSettings, contributions: desktopSettingContributi
         },
         choices: [
             {value: "quit", title: {"zh-CN": "退出 NeuroBook", "en-US": "Quit NeuroBook"}},
-            {value: "tray", title: {"zh-CN": "留在系统托盘（服务继续运行）", "en-US": "Stay in the system tray (the service keeps running)"}},
+            {value: "tray", title: {"zh-CN": "留在系统托盘，后台照常运行", "en-US": "Stay in the system tray and keep running"}},
         ],
         layers: ["user"],
         section: DESKTOP_SYSTEM_SECTION,
@@ -95,12 +95,12 @@ export const {settings: desktopSettings, contributions: desktopSettingContributi
             "en-US": "Experimental: a frosted, translucent window background; needs Windows 11 22H2 or later. Applies to windows opened after the change; the window has no system menu (Alt+Space) while it is on.",
         },
         choices: [
-            {value: "off", title: {"zh-CN": "关", "en-US": "Off"}},
+            {value: "off", title: {"zh-CN": "不透", "en-US": "Solid"}},
             {value: "mica", title: {"zh-CN": "Mica（壁纸色调）", "en-US": "Mica (wallpaper tint)"}},
             {value: "acrylic", title: {"zh-CN": "Acrylic（模糊背后的窗口）", "en-US": "Acrylic (blurs what is behind)"}},
         ],
         layers: ["user"],
-        section: DESKTOP_WINDOW_SECTION,
+        section: DESKTOP_SYSTEM_SECTION,
         order: 40,
     },
     // 壳按页面交来的值删或补建桌面上的快捷方式（desktop-shell 输出 33）；只对安装版、缺省状态根的运行生效。

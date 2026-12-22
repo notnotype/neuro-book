@@ -168,31 +168,33 @@
             "description": "按 Profile 设的模型或模型角色"
         },
         "modelRetries": {
-            "title": "模型请求重试次数",
-            "description": "模型请求失败后最多再发几次；0 表示不重试"
+            "title": "失败了再发几次",
+            "description": "0 是不再发",
+            "unit": "次"
         },
         "resumeMode": {
-            "title": "继续时怎么发暂停的待发消息",
-            "description": "停下或出错后暂停的待发消息，点继续或回车时怎么发",
+            "title": "停下后再继续，没发出去的几句",
             "choices": {
                 "merge": {
-                    "title": "合并一起发"
+                    "title": "合成一条发"
                 },
                 "keep": {
-                    "title": "保留原补充说明与稍后发送"
+                    "title": "照原样留着，等我发"
                 },
                 "followups": {
-                    "title": "按先后逐条发送"
+                    "title": "按先后一条条发"
                 }
             }
         },
         "warnCost": {
-            "title": "费用告警线（美元）",
-            "description": "这个会话的费用到这条线时提醒一次；0 表示不告警。没填单价的模型不计入"
+            "title": "花到这么多时提醒我",
+            "description": "每场对话到这条线提醒一次，0 是不提醒；没填单价的模型不算",
+            "unit": "美元"
         },
         "maxCost": {
-            "title": "费用上限（美元）",
-            "description": "整棵会话树（会话和它派出的子代理）的费用到上限后不再发模型请求，最后几次可能超出一点；0 表示不设。没填单价的模型不计入，上限对它不起作用"
+            "title": "花到这么多就停",
+            "description": "连它派出去的活一起算，最后几次可能超出一点；0 是不设，没填单价的模型不算",
+            "unit": "美元"
         },
         "approvalMode": {
             "title": "新对话的松紧",
@@ -228,101 +230,109 @@
             }
         },
         "toolLoopThreshold": {
-            "title": "重复调用阈值",
-            "description": "连续这么多次相同的工具调用时提醒模型；提醒后结果还是一样就停止运行；0 表示不检测"
+            "title": "同一个动作连做几次就提醒它",
+            "description": "提醒过还一样就停下；0 是不管",
+            "unit": "次"
         },
         "subagentDepth": {
-            "title": "子代理最多几层",
-            "description": "子代理还能再派子代理；超过这么多层时派不出去。"
+            "title": "活里还能再派活，最多几层",
+            "unit": "层"
         },
         "subagentsPerSession": {
-            "title": "每个会话同时的子代理",
-            "description": "一个会话同时在跑的子代理至多几个，前台、后台都算。"
+            "title": "一场聊天同时派几件",
+            "unit": "件"
         },
         "backgroundJobs": {
-            "title": "同时在跑的任务",
-            "description": "所有会话的子代理与后台命令加起来，同时在跑的至多几个。"
+            "title": "所有聊天加起来，同时在做的",
+            "description": "派出去的活和后台跑的命令都算",
+            "unit": "件"
         },
         "shellAutoBackground": {
-            "title": "命令自动转后台（秒）",
-            "description": "前台的 shell 命令跑过这么多秒还没结束就转到后台，结束时回执自动送回对话；时限照旧。0 为不自动转。子代理里的命令不转。"
+            "title": "命令跑多久就转到后台",
+            "description": "0 是一直在前台等；派出去的活里的命令不转",
+            "unit": "秒"
         },
         "externalCalls": {
-            "title": "允许外部 Agent 调用",
-            "description": "允许 Claude Code、Codex 这类外部 Agent 经 MCP 或 nbook 命令行读写作品的正文、设定与剧情。关掉后这些调用都被拒绝，不影响对话里 Agent 自己用工具。"
+            "title": "让 Codex、Claude Code 读写作品",
+            "description": "它们经 MCP 或 nbook 命令用 NeuroBook 的工具；关掉以后一律拒绝，聊天里的 Bot 不受影响"
         },
         "externalApprovalMode": {
-            "title": "外部 Agent 的写入",
-            "description": "每次询问时，外部 Agent 要写入会弹审批卡。权限规则照样生效。",
+            "title": "它们要写入时",
+            "description": "先问时会弹出来等你点头；说死的规矩照样管用",
             "choices": {
                 "ask": {
-                    "title": "每次询问"
+                    "title": "每次先问"
                 },
                 "allow-writes": {
-                    "title": "放行写入"
+                    "title": "改稿放手"
                 }
             }
         },
         "requestTrace": {
-            "title": "记录模型请求",
-            "description": "记下每次模型请求发出的内容、回来的结果、用时与用量，在“模型请求”页查看。关掉之后的请求不记，已有的照样能看。"
+            "title": "记下每次模型请求",
+            "description": "发了什么、回来什么、用了多久、用量多少"
         },
         "requestTracePayload": {
-            "title": "存原始请求体",
-            "description": "另存发给服务商的原始请求体，图片只记类型与大小。全部合计超过 1 GB 时从最旧的删起。"
+            "title": "另存发出去的原文",
+            "description": "全部加起来超过 1 GB 时从最旧的删起；图片只记类型与大小"
         },
         "requestTraceDays": {
-            "title": "保留天数",
-            "description": "超过这么多天的记录在启动时与之后每天清理一次。"
+            "title": "留几天",
+            "unit": "天"
         },
         "requestTraceHeaders": {
-            "title": "记录请求头",
-            "description": "记下每次发出的请求头，凭据类的值换成 [REDACTED]。自定义网关把凭据放在别的头里时遮不住，所以缺省关着。"
+            "title": "记下请求头",
+            "description": "密钥会遮掉；自己的网关把密钥放在别的头里时遮不住"
         },
         "codexPath": {
             "title": "Codex 程序的位置",
-            "description": "和 Codex 说话时用哪个 Codex。留空时用电脑上装好的那个；找不到时在这里写 codex 可执行文件的完整路径。"
+            "description": "和 Codex 说话时用；空着就用电脑上装好的那个"
         }
     },
     "settingsSections": {
         "reliability": {
-            "title": "运行可靠性",
-            "description": "花费的提醒与上限、模型请求失败时的重试、卡死超时、上下文压缩的触发点",
+            "title": "花钱、重试与压缩",
+            "description": "花钱的提醒与上限、请求不顺时、对话太长时",
             "groups": {
                 "requests": {
-                    "title": "重试与等待"
+                    "title": "请求不顺时"
                 },
                 "compaction": {
-                    "title": "上下文压缩"
+                    "title": "对话太长时"
                 },
                 "guards": {
-                    "title": "花费"
+                    "title": "花钱"
                 }
+            },
+            "keywords": {
+                "guards": "费用告警线、费用上限",
+                "requests": "运行可靠性、模型请求重试次数、超时、卡死",
+                "timeouts": "等第一个事件的时限、流中途的时限",
+                "compaction": "自动压缩的触发点、上下文压缩"
             }
         },
         "conversations": {
-            "title": "对话与派活",
-            "description": "停下之后怎么继续、子代理与后台任务的上限",
+            "title": "聊天与派活",
+            "description": "停下之后怎么继续、派出去的活最多几件",
             "groups": {
                 "resume": {
-                    "title": "继续"
+                    "title": "聊天"
                 },
                 "subagents": {
-                    "title": "派活"
+                    "title": "派出去的活"
                 }
+            },
+            "keywords": {
+                "resume": "继续时怎么发暂停的待发消息、待发消息",
+                "subagents": "子代理最多几层、每个会话同时的子代理",
+                "jobs": "同时在跑的任务、后台任务、命令自动转后台"
             }
         },
         "external": {
             "title": "外部 Agent",
-            "description": "Claude Code、Codex 这类外部 Agent 能不能调用 NeuroBook"
-        },
-        "requests": {
-            "title": "模型请求记录",
-            "description": "记不记模型请求、存不存原始请求体、留多久、连续重复调用几次算兜圈子",
-            "groups": {
-                "loops": {
-                    "title": "兜圈子"
-                }
+            "description": "Codex、Claude Code 这类程序能不能读写作品",
+            "keywords": {
+                "calls": "允许外部 Agent 调用、命令行、订阅"
             }
         }
     },
@@ -906,6 +916,18 @@
         "skills": {
             "title": "Skill",
             "description": "放进 Skill 文件夹的 Skill、它们的状态与初始化"
+        },
+        "requests": {
+            "title": "模型请求记录",
+            "description": "记不记模型请求、留多久，它打转时怎么办",
+            "open": "打开模型请求",
+            "off": "记录关着，这一项不起作用",
+            "loops": "防它打转",
+            "keywords": {
+                "trace": "记录模型请求、日志",
+                "payload": "存原始请求体、保留天数、记录请求头",
+                "loops": "重复调用阈值、兜圈子"
+            }
         }
     },
     "statusLine": {

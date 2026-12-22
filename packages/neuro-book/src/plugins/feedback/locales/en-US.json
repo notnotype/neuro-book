@@ -1,16 +1,21 @@
 {
     "settings": {
         "invites": {
-            "title": "Invite me to surveys"
+            "title": "Invite me when there's a survey"
         }
     },
     "settingsPages": {
         "nbook": {
             "feedback": {
-                "title": "Feedback",
-                "description": "NeuroBook surveys and the feedback you write to the developers"
+                "title": "Surveys and feedback",
+                "description": "Surveys, problems the agent runs into and writing to the developers"
             }
         }
+    },
+    "keywords": {
+        "surveys": "invite me to surveys, current surveys",
+        "issues": "send issues the agent runs into, agent issues, issue reports",
+        "write": "write to the developers, send feedback"
     },
     "commands": {
         "category": "Help",
@@ -103,7 +108,7 @@
         }
     },
     "page": {
-        "invites": "Invitations",
+        "group": "Surveys and feedback",
         "surveys": "Current surveys",
         "meta": "Questions: {{count}} · closes {{month}}/{{day}}",
         "join": "Take part",
@@ -120,9 +125,21 @@
             "empty": "No surveys right now"
         },
         "issues": {
-            "group": "Agent issues",
-            "title": "Send issues the agent runs into",
+            "title": "When the agent runs into a problem",
+            "auto": "Send to the developers",
+            "never": "Don't send",
             "writeFailed": "Could not save. Try again later"
+        },
+        "recorded": {
+            "title": "Recorded problems",
+            "none": "None yet",
+            "count": "{{count}}",
+            "waiting": "{{count}}, {{pending}} not sent",
+            "open": "View"
+        },
+        "write": {
+            "title": "Write to the developers",
+            "open": "Write"
         }
     },
     "window": {

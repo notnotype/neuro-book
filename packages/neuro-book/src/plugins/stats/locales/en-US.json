@@ -26,7 +26,8 @@
     },
     "keywords": {
         "words": "Word count",
-        "usage": "Model usage"
+        "usage": "Model usage",
+        "clear": "Clear all statistics"
     },
     "page": {
         "loading": "Loading…",
@@ -107,11 +108,15 @@
         "total": "Total"
     },
     "settings": {
-        "group": "Data",
+        "group": "How much I've written",
+        "figures": {
+            "today": "Today",
+            "month": "This month",
+            "cost": "Models this month",
+            "unit": "words"
+        },
         "clear": {
-            "title": "Clear all statistics",
-            "description": "Deletes all statistics recorded on this computer. This cannot be undone.",
-            "button": "Clear…",
+            "button": "Clear all statistics…",
             "confirmTitle": "Clear all statistics?",
             "confirmDescription": "Daily word counts, model usage and error counts recorded on this computer will be deleted and cannot be recovered. Works, settings and Agent conversations are not affected.",
             "confirm": "Clear",
@@ -123,11 +128,7 @@
                 "other": "Not cleared: cannot reach the local service. Try again."
             }
         },
-        "open": {
-            "group": "View",
-            "title": "Statistics",
-            "button": "Open Statistics"
-        }
+        "open": "Open Statistics"
     },
     "writing": {
         "words": "{{value}} words",

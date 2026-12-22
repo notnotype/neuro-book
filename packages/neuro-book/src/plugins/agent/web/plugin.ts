@@ -27,7 +27,7 @@ import {publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {EDITOR_ACTIVE_DOCUMENT_KEY} from "nbook/plugins/editor/shared/contracts";
 import type {ModelRow, ModelsSnapshot, SelectionRemote, SelectionRow} from "nbook/plugins/models/shared/contracts";
 import {pluginsRegistryContract} from "nbook/plugins/plugins/shared/contracts";
-import {displayLocale, OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT, settingsKey} from "nbook/plugins/settings/shared/contracts";
+import {displayLocale, OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT, settingsKey, TOGGLE_SETTINGS_COMMAND} from "nbook/plugins/settings/shared/contracts";
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import {PUBLIC_STATE_POINT} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
@@ -57,7 +57,7 @@ import {approvalModeControlKey, MAIN_PROFILE, SESSION_OWNERS_POINT, sessionOwner
 import type {ApprovalModeControl, ProfileEntry, SessionOwnerProvider} from "../shared/contracts";
 import type {SessionOwner} from "@notnotype/nb-harness/kernel/contracts";
 import {agentSessionsContract} from "../shared/remote";
-import {agentSettings, PERMISSIONS_SECTION, PROFILES_SECTION, REQUESTS_SECTION, RUN_GUARDS_SECTION, SKILLS_SECTION, STATUS_LINE_SECTION} from "../shared/settings";
+import {agentSettings, EXTERNAL_SECTION, PERMISSIONS_SECTION, PROFILES_SECTION, REQUESTS_SECTION, REQUESTS_SECTION_DECLARATION, SKILLS_SECTION, STATUS_LINE_SECTION} from "../shared/settings";
 import {STATUS_ITEMS_POINT, statusItemsPoint} from "../shared/status-item-point";
 import {TOOL_CARDS_POINT, toolCardsPoint} from "../shared/tool-card-point";
 import {ownerRootsPoint, validOwnerRoots} from "../shared/owner-roots";
@@ -273,6 +273,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             {capability: SETTINGS_PAGES_POINT, id: PERMISSIONS_SECTION, declaration: PERMISSIONS_PAGE},
             {capability: SETTINGS_PAGES_POINT, id: SKILLS_SECTION, declaration: SKILLS_PAGE},
             {capability: SETTINGS_PAGES_POINT, id: STATUS_LINE_SECTION, declaration: STATUS_LINE_PAGE},
+            {capability: SETTINGS_PAGES_POINT, id: REQUESTS_SECTION, declaration: REQUESTS_SECTION_DECLARATION},
             ...agentState.contributions,
         ],
         activate: async (context) => {
@@ -785,7 +786,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 copy: (value) => void browser.navigator?.clipboard?.writeText(value),
                 openLink: (href) => void browser.open?.(href, "_blank", "noopener"),
                 openAddress,
-                openLocation: () => openSettings({section: RUN_GUARDS_SECTION, layer: "user"}),
+                openLocation: () => openSettings({section: EXTERNAL_SECTION, layer: "user"}),
                 notify: (message) => void notifications.notify({tone: "warning", message}),
                 report: (code, message) => report(code, message),
             });
@@ -1646,7 +1647,11 @@ export const agentBrowserPlugin: PluginDefinition = {
                     })), [STATUS_LINE_SECTION]: settingsPage(async () => statusLinePage((await import("./components/StatusLinePage.vue")).default, {settings, items: statusItems, writer: statusLineWriter, text})), [PERMISSIONS_SECTION]: settingsPage(async () => permissionsPage((await import("./components/PermissionRulesPage.vue")).default, {settings, remote, project: windowProject.project?.id ?? null, text, writer: rulesWriter, report, hasBots: () => providers.value.some((entry) => entry.plugin === BOTS_PLUGIN), openBots: () => openSettings({section: BOTS_PLUGIN})})), [SKILLS_SECTION]: settingsPage(async () => {
                         const [{skillsPage}, {default: page}] = await Promise.all([import("./skills-page"), import("./components/SkillsSettingsPage.vue")]);
                         return skillsPage(page, {skills, remote, openAddress, notify: (input) => void notifications.notify(input), report});
-                    })},
+                    }), [REQUESTS_SECTION]: settingsPage(() => import("./components/RequestTracePage.vue"), () => ({
+                        settings,
+                        // 设置窗口盖着编辑区，先关掉它，再打开那一页。
+                        onOpen: () => void commands.execute(TOGGLE_SETTINGS_COMMAND, {}).then((closed) => (closed.ok ? commands.execute(OPEN_REQUESTS_COMMAND, {}) : closed)),
+                    }))},
                 },
             };
         },

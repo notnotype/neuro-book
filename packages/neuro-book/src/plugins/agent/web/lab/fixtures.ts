@@ -1,5 +1,9 @@
 import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plugins/lab/web/scene-kit";
+import type RequestTracePage from "nbook/plugins/agent/web/components/RequestTracePage.vue";
 import type StatusLinePage from "nbook/plugins/agent/web/components/StatusLinePage.vue";
+import {agentSettings} from "nbook/plugins/agent/shared/settings";
+import {agentCatalogs} from "nbook/plugins/agent/web/text";
+import type {SettingDefinition} from "nbook/shared/settings";
 import {withAgentPageText} from "./agent-page-text";
 import type PermissionMatrix from "nbook/plugins/agent/web/components/PermissionMatrix.vue";
 import type PermissionRuleLine from "nbook/plugins/agent/web/components/PermissionRuleLine.vue";
@@ -51,6 +55,25 @@ const SKILL_PAGE_ENTRIES: readonly SkillEntry[] = [
 
 
 export const fixtures: LabFixture[] = [
+    defineLabFixture<SettingsPageSubject<typeof RequestTracePage>>({
+        component: "RequestTracePage",
+        noInput: "页面只收窗口的上下文与配置服务，值从配置里读，没有可登记的 JSON 输入",
+        scenes: [
+            {id: "default", label: "缺省：记着，存原文，留 14 天"},
+            {id: "off", label: "记录关着：下面三项停用"},
+            {id: "off-english", label: "英文界面：记录关着"},
+        ],
+        load: async () => (await import("nbook/plugins/settings/web/lab/page-fixture")).createSettingsPageFixture((await import("nbook/plugins/agent/web/components/RequestTracePage.vue")).default, {
+            plugin: "nbook.agent",
+            catalogs: agentCatalogs,
+            settings: Object.values(agentSettings.settings) as ReadonlyArray<SettingDefinition<unknown>>,
+            layers: {
+                off: {user: {values: {[agentSettings.settings.requestTrace.key]: false}}},
+                "off-english": {user: {values: {[agentSettings.settings.requestTrace.key]: false}}},
+            },
+            events: ["onOpen"],
+        }),
+    }),
     defineLabFixture<typeof StatusLinePage>({
         component: "StatusLinePage",
         scenes: [

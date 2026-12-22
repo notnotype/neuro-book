@@ -3,9 +3,9 @@
  *
  * - 按 Profile 增减工具、设模型缺省：显示在“Profile”页里（docs/specs/agent/profile-settings.md）。
  * - 新对话的松紧与审批规则：显示在“动手前先问”页里（docs/specs/agent/permissions.md）。
- * - 运行保护（docs/specs/agent/run-guards.md）：花费、重试与压缩在分区“运行可靠性”里，`nbook.models` 的两个超时也指向这个分区；
- *   继续的方式与派活的上限在“对话与派活”；重复调用的阈值和模型请求记录一起。
- * - 模型请求记录（docs/specs/agent/request-trace.md 的设置表）：自己一个分区。
+ * - 运行保护（docs/specs/agent/run-guards.md）：花费、重试与压缩在“服务商与模型”页，`nbook.models` 的两个超时也指向那个分区；
+ *   继续的方式与派活的上限在“Bot”页；重复调用的阈值和模型请求记录一起，在“高级”页。
+ * - 模型请求记录（docs/specs/agent/request-trace.md 的设置表）：自己画页面，记录关着时下面几项停用。
  * - 外部 Agent 的总开关：自己一个分区，单独占左栏一页。
  */
 
@@ -14,7 +14,7 @@ import type {Static} from "typebox";
 
 import {defineSettings} from "nbook/shared/settings";
 import {SETTINGS_SECTIONS_POINT} from "nbook/plugins/settings/shared/contracts";
-import type {WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
+import type {WrittenSettingsPageDeclaration, WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
 
 import {RulesSchema} from "./permissions";
 import {agentText} from "./text";
@@ -64,6 +64,12 @@ export const RUN_GUARDS_SECTION_DECLARATION: WrittenSettingsSectionDeclaration =
     place: "models",
     order: 30,
     groups: [{id: "guards"}, {id: "requests"}, {id: "compaction"}],
+    keywords: [
+        agentText("settingsSections.reliability.keywords.guards"),
+        agentText("settingsSections.reliability.keywords.requests"),
+        agentText("settingsSections.reliability.keywords.timeouts"),
+        agentText("settingsSections.reliability.keywords.compaction"),
+    ],
 };
 
 /** 对话怎么继续、子代理与后台任务的上限：放在“Bot”页。 */
@@ -75,6 +81,11 @@ export const CONVERSATIONS_SECTION_DECLARATION: WrittenSettingsSectionDeclaratio
     place: "bots",
     order: 50,
     groups: [{id: "resume"}, {id: "subagents"}],
+    keywords: [
+        agentText("settingsSections.conversations.keywords.resume"),
+        agentText("settingsSections.conversations.keywords.subagents"),
+        agentText("settingsSections.conversations.keywords.jobs"),
+    ],
 };
 
 /** 外部 Agent 经命令行调用工具的总开关，单独一页。 */
@@ -85,24 +96,31 @@ export const EXTERNAL_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
     category: "ai",
     place: "external",
     order: 10,
+    keywords: [agentText("settingsSections.external.keywords.calls")],
 };
 
+/** 模型请求记录与重复调用的阈值：页面自己画（`RequestTracePage.vue`），放在“高级”页。 */
 export const REQUESTS_SECTION = "nbook.agent.requests";
-export const REQUESTS_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
-    description: agentText("settingsSections.requests.description"),
+export const REQUESTS_SECTION_DECLARATION: WrittenSettingsPageDeclaration = {
+    description: agentText("settingsPages.requests.description"),
     icon: "i-lucide-activity",
     category: "ai",
     place: "advanced",
     order: 10,
-    groups: [{id: "loops"}],
+    layers: ["user"],
+    ownHeadings: true,
+    settingRows: true,
+    keywords: [
+        agentText("settingsPages.requests.keywords.trace"),
+        agentText("settingsPages.requests.keywords.payload"),
+        agentText("settingsPages.requests.keywords.loops"),
+    ],
 };
 
 export const AGENT_SECTION_CONTRIBUTIONS = [
     {capability: SETTINGS_SECTIONS_POINT, id: RUN_GUARDS_SECTION, declaration: RUN_GUARDS_SECTION_DECLARATION},
     {capability: SETTINGS_SECTIONS_POINT, id: CONVERSATIONS_SECTION, declaration: CONVERSATIONS_SECTION_DECLARATION},
-    {capability: SETTINGS_SECTIONS_POINT, id: EXTERNAL_SECTION, declaration: EXTERNAL_SECTION_DECLARATION},
-    {capability: SETTINGS_SECTIONS_POINT, id: REQUESTS_SECTION, declaration: REQUESTS_SECTION_DECLARATION},
-];
+    {capability: SETTINGS_SECTIONS_POINT, id: EXTERNAL_SECTION, declaration: EXTERNAL_SECTION_DECLARATION},];
 
 /** “Profile”页（profile-settings.md）：这两项由页面画，不进“其它”。 */
 export const PROFILES_SECTION = "nbook.agent.profiles";
@@ -183,6 +201,7 @@ export const agentSettings = defineSettings("nbook.agent", {
         default: 5,
         title: agentText("settings.modelRetries.title"),
         description: agentText("settings.modelRetries.description"),
+        ui: {unit: agentText("settings.modelRetries.unit")},
         layers: ["user"],
         section: RUN_GUARDS_SECTION,
         group: "requests",
@@ -193,7 +212,6 @@ export const agentSettings = defineSettings("nbook.agent", {
         schema: Type.Union([Type.Literal("merge"), Type.Literal("keep"), Type.Literal("followups")]),
         default: "merge",
         title: agentText("settings.resumeMode.title"),
-        description: agentText("settings.resumeMode.description"),
         layers: ["user"],
         section: CONVERSATIONS_SECTION,
         group: "resume",
@@ -205,6 +223,7 @@ export const agentSettings = defineSettings("nbook.agent", {
         default: 0,
         title: agentText("settings.warnCost.title"),
         description: agentText("settings.warnCost.description"),
+        ui: {unit: agentText("settings.warnCost.unit")},
         layers: ["user"],
         section: RUN_GUARDS_SECTION,
         group: "guards",
@@ -215,6 +234,7 @@ export const agentSettings = defineSettings("nbook.agent", {
         default: 0,
         title: agentText("settings.maxCost.title"),
         description: agentText("settings.maxCost.description"),
+        ui: {unit: agentText("settings.maxCost.unit")},
         layers: ["user"],
         section: RUN_GUARDS_SECTION,
         group: "guards",
@@ -225,10 +245,10 @@ export const agentSettings = defineSettings("nbook.agent", {
         default: 5,
         title: agentText("settings.toolLoopThreshold.title"),
         description: agentText("settings.toolLoopThreshold.description"),
+        ui: {unit: agentText("settings.toolLoopThreshold.unit")},
         layers: ["user"],
         section: REQUESTS_SECTION,
-        group: "loops",
-        order: 10,
+        order: 50,
     },
     /** 外部对话用的 Codex（external-sessions.md“输入与前置条件”）；空时在 `PATH` 里找。 */
     codexPath: {
@@ -245,7 +265,7 @@ export const agentSettings = defineSettings("nbook.agent", {
         schema: Type.Integer({minimum: 1, maximum: 5}),
         default: 3,
         title: agentText("settings.subagentDepth.title"),
-        description: agentText("settings.subagentDepth.description"),
+        ui: {unit: agentText("settings.subagentDepth.unit")},
         layers: ["user"],
         section: CONVERSATIONS_SECTION,
         group: "subagents",
@@ -255,7 +275,7 @@ export const agentSettings = defineSettings("nbook.agent", {
         schema: Type.Integer({minimum: 1, maximum: 16}),
         default: 8,
         title: agentText("settings.subagentsPerSession.title"),
-        description: agentText("settings.subagentsPerSession.description"),
+        ui: {unit: agentText("settings.subagentsPerSession.unit")},
         layers: ["user"],
         section: CONVERSATIONS_SECTION,
         group: "subagents",
@@ -266,6 +286,7 @@ export const agentSettings = defineSettings("nbook.agent", {
         default: 16,
         title: agentText("settings.backgroundJobs.title"),
         description: agentText("settings.backgroundJobs.description"),
+        ui: {unit: agentText("settings.backgroundJobs.unit")},
         layers: ["user"],
         section: CONVERSATIONS_SECTION,
         group: "subagents",
@@ -277,6 +298,7 @@ export const agentSettings = defineSettings("nbook.agent", {
         default: 60,
         title: agentText("settings.shellAutoBackground.title"),
         description: agentText("settings.shellAutoBackground.description"),
+        ui: {unit: agentText("settings.shellAutoBackground.unit")},
         layers: ["user"],
         section: CONVERSATIONS_SECTION,
         group: "subagents",
@@ -327,7 +349,7 @@ export const agentSettings = defineSettings("nbook.agent", {
         schema: Type.Integer({minimum: 1, maximum: 365}),
         default: 14,
         title: agentText("settings.requestTraceDays.title"),
-        description: agentText("settings.requestTraceDays.description"),
+        ui: {unit: agentText("settings.requestTraceDays.unit")},
         layers: ["user"],
         section: REQUESTS_SECTION,
         order: 30,

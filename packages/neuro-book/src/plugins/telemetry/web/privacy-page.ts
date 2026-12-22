@@ -1,5 +1,5 @@
 /**
- * 设置窗口的“隐私”页（docs/specs/telemetry/client.md 输出 5、13、15）：`nbook.telemetry` 贡献的 column 页面，只在用户层。窗口第一次
+ * 设置窗口“统计与隐私”页里“发给 NeuroBook 的”一组（docs/specs/telemetry/client.md 输出 5、13、15）：`nbook.telemetry` 贡献的 column 页面，只在用户层。窗口第一次
  * 显示这页时才激活。
  *
  * 页面挂着期间订阅 `changed`、窗口拿到焦点时重读 `status()`（“下一份将要发送的内容”展开着时连 `preview()` 一起）：别的窗口改了
@@ -34,6 +34,9 @@ const PRIVACY_PAGE: WrittenSettingsPageDeclaration = {
     order: 20,
     layout: "column",
     layers: ["user"],
+    ownHeadings: true,
+    settingRows: true,
+    keywords: [telemetryText("keywords.privacy"), telemetryText("keywords.heartbeat"), telemetryText("keywords.usage"), telemetryText("keywords.next")],
 };
 
 type Warn = (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;

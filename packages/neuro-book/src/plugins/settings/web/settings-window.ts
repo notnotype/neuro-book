@@ -494,7 +494,7 @@ function buildCatalog(source: SettingsWindowSource, report: (message: string) =>
                 {id: null, title: null, settings: [...(groups.get(null) ?? [])].sort(settingOrder)},
                 ...(entry.declaration.groups ?? []).map((group) => ({id: group.id, title: group.title, settings: [...(groups.get(group.id) ?? [])].sort(settingOrder)})),
             ],
-            keywords: [],
+            keywords: entry.declaration.keywords ?? [],
             pageSettings: [],
         };
     };

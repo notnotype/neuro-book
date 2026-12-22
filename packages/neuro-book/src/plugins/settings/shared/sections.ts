@@ -60,8 +60,8 @@ export const SETTINGS_PLACES: ReadonlyArray<SettingsPlace> = SETTINGS_PLACE_GROU
 
 const Layer = Type.Union([Type.Literal("user"), Type.Literal("project")]);
 
-/** page 分区的 `keywords` 至多这么多个。 */
-export const SETTINGS_PAGE_KEYWORDS_LIMIT = 20;
+/** 一个分区的 `keywords` 至多这么多个。 */
+export const SETTINGS_KEYWORDS_LIMIT = 20;
 
 /** 两种分区共有的字段：左栏怎样列出它。 */
 const heading = {
@@ -77,6 +77,8 @@ const heading = {
      * 配置项都不列、不进搜索、不进“其它”。
      */
     host: Type.Optional(Type.Literal("desktop")),
+    /** 设置内搜索时除标题与说明外还比对的词（settings-window.md 输出 21）：改过名字的设置把旧名写在这里，照旧名也找得到。 */
+    keywords: Type.Optional(Type.Array(TextSchema, {maxItems: SETTINGS_KEYWORDS_LIMIT})),
 };
 
 export const SettingsSectionDeclarationSchema = Type.Object({
@@ -92,8 +94,6 @@ export const SettingsPageDeclarationSchema = Type.Object({
     ownHeadings: Type.Optional(Type.Boolean()),
     /** 指向它的每一项设置在页面里都有一行 `SettingsRow`：给别的插件的只读目录据此列出它们（settings-window.md 输出 24）。 */
     settingRows: Type.Optional(Type.Boolean()),
-    /** 设置内搜索时除标题与说明外还比对的词（settings-window.md 输出 21）。 */
-    keywords: Type.Optional(Type.Array(TextSchema, {maxItems: SETTINGS_PAGE_KEYWORDS_LIMIT})),
 }, {additionalProperties: false});
 
 /** 选项提供者的声明没有字段：选项都由实现给出。 */

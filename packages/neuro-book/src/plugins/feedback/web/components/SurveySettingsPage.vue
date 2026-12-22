@@ -1,19 +1,20 @@
 <script setup lang="ts">
 /**
- * 设置窗口的“反馈”页（同名 .md；docs/specs/feedback/surveys.md 输出 2、3、6、11、12、13，issue-reports.md 输出 8）：最上面是“Agent 遇到的问题”
- * 的发送设置行，下面是“邀请我参加问卷”开关与问卷列表。
+ * 设置窗口“统计与隐私”页里“问卷与反馈”一组（同名 .md；docs/specs/feedback/surveys.md 输出 2、3、6、11、12、13，issue-reports.md 输出 8）：
+ * “有问卷时邀请我”、问卷列表、“Agent 碰到问题时”、记下的问题与写给开发者。
  * 开关经传入的配置服务写用户层，写失败交给设置窗口的通知；列表取宿主读到的状态（`web/settings-page.ts` 先订阅 `changed`、再读、
- * 再手动取一次清单），“参加”“取消发送”交给宿主。
+ * 再手动取一次清单），“参加”“取消发送”与打开反馈窗口交给宿主。
  */
 import {Badge, Button, Switch} from "@notnotype/nb-ui/components";
 import type {BadgeTone} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
-import {computed, useId} from "vue";
+import {computed} from "vue";
 
 import type {SettingsPageContext} from "nbook/plugins/settings/web/contracts";
 import type {SettingsService} from "nbook/shared/settings";
 import {settingsFailureText} from "nbook/ui/settings/setting-text";
 import SettingsActionRow from "nbook/ui/settings/SettingsActionRow.vue";
+import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 import SettingsRow from "nbook/ui/settings/SettingsRow.vue";
 
 import {feedbackSettings} from "../../shared/contracts";
@@ -22,7 +23,7 @@ import type {IssueSettingStatus} from "../../shared/issues";
 import {useFeedbackText} from "../text";
 import IssueSettingRow from "./IssueSettingRow.vue";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     settings: SettingsService;
     writable: boolean;
     reportWriteFailure: SettingsPageContext["reportWriteFailure"];
@@ -32,19 +33,21 @@ const props = defineProps<{
     cancelling: ReadonlyArray<string>;
     /** 问题报告的发送设置与前提不成立的原因；还没读到或没给为 null（那一行的选项停用）。 */
     issueStatus?: IssueSettingStatus | null;
-}>();
+    /** 记下了几份问题报告、其中几份还没发；还没读到为 null。 */
+    issueCounts?: {readonly total: number; readonly pending: number} | null;
+    /** 这个窗口能打开反馈窗口：不能时没有“记下的问题”“写给开发者”两行。 */
+    canOpen?: boolean;
+}>(), {issueStatus: null, issueCounts: null, canOpen: false});
 
 const emit = defineEmits<{
     (event: "join", surveyId: string): void;
     (event: "cancel", surveyId: string): void;
     (event: "answer-issue-setting", value: "auto" | "never"): void;
+    (event: "open", tab: "write" | "issues"): void;
 }>();
 
 const text = useFeedbackText();
 const port = useText();
-const issuesId = useId();
-const invitesId = useId();
-const surveysId = useId();
 const {invites} = feedbackSettings.settings;
 
 async function write(value: boolean): Promise<void> {
@@ -53,14 +56,15 @@ async function write(value: boolean): Promise<void> {
 }
 
 /**
- * 组标题旁的提示（输出 3）：联网的前提不满足时写原因，原因优先于“暂时取不到”；都没有时为 null。前提不满足时服务端入口不取清单，
- * `stale` 不会同时为真，这里仍按先后取一个，页面上至多一句。
+ * “当前问卷”那一行写的话（输出 3）：联网的前提不满足时写原因，原因优先于“暂时取不到”，再是没有问卷；都没有时为 null、没有这一行。
+ * 前提不满足时服务端入口不取清单，`stale` 不会同时为真，这里仍按先后取一个。
  */
-const notice = computed<"dev" | "env" | "stale" | null>(() => {
+const notice = computed<"dev" | "env" | "stale" | "empty" | null>(() => {
     const view = props.view;
     if (view === null) return null;
     if (view.network !== "ok") return view.network;
-    return view.stale ? "stale" : null;
+    if (view.stale) return "stale";
+    return view.entries.length === 0 ? "empty" : null;
 });
 
 /** “n 道题，m 月 d 日截止”：截止日按本机时区；问卷已离开清单（只剩待发的答卷）时没有说明。 */
@@ -83,17 +87,18 @@ function tailKey(entry: FeedbackEntry): string {
     if (entry.state === "pending") return entry.cancellable ? "pending-cancellable" : "pending";
     return entry.state;
 }
+
+const recorded = computed(() => {
+    const counts = props.issueCounts;
+    if (counts === null) return "";
+    if (counts.total === 0) return text("page.recorded.none");
+    return counts.pending === 0 ? text("page.recorded.count", {count: counts.total}) : text("page.recorded.waiting", {count: counts.total, pending: counts.pending});
+});
 </script>
 
 <template>
     <div class="survey-settings" data-feedback-settings>
-        <section class="survey-settings__group" :aria-labelledby="issuesId">
-            <h3 :id="issuesId" class="survey-settings__title">{{ text("page.issues.group") }}</h3>
-            <IssueSettingRow :status="issueStatus ?? null" @answer="(value) => emit('answer-issue-setting', value)" />
-        </section>
-
-        <section class="survey-settings__group" :aria-labelledby="invitesId">
-            <h3 :id="invitesId" class="survey-settings__title">{{ text("page.invites") }}</h3>
+        <SettingsGroup :title="text('page.group')">
             <SettingsRow :settings="settings" :setting="invites" layer="user">
                 <template #default="slot">
                     <Switch
@@ -106,19 +111,16 @@ function tailKey(entry: FeedbackEntry): string {
                     />
                 </template>
             </SettingsRow>
-        </section>
-
-        <section class="survey-settings__group" :aria-labelledby="surveysId">
-            <div class="survey-settings__head">
-                <h3 :id="surveysId" class="survey-settings__heading">{{ text("page.surveys") }}</h3>
-                <Transition name="survey-settings-fade" mode="out-in">
-                    <span v-if="notice !== null" :key="notice" class="survey-settings__notice" role="status" :data-feedback-notice="notice">{{ text(`page.notices.${notice}`) }}</span>
-                </Transition>
-            </div>
-            <TransitionGroup name="survey-settings-fade" tag="div" class="survey-settings__list">
+            <!-- 没有 `tag`：每一行都是卡片的直接子元素，行间的线由卡片画。 -->
+            <TransitionGroup name="survey-settings-fade">
+                <SettingsActionRow v-if="notice !== null" key="notice" :title="text('page.surveys')">
+                    <Transition name="survey-settings-fade" mode="out-in">
+                        <span :key="notice" class="survey-settings__value" role="status" :data-feedback-notice="notice">{{ text(`page.notices.${notice}`) }}</span>
+                    </Transition>
+                </SettingsActionRow>
                 <SettingsActionRow
                     v-for="entry in view?.entries ?? []"
-                    :key="entry.surveyId"
+                    :key="`survey:${entry.surveyId}`"
                     v-slot="{describedby}"
                     :title="entry.title"
                     :description="metaOf(entry)"
@@ -150,71 +152,31 @@ function tailKey(entry: FeedbackEntry): string {
                     </Transition>
                 </SettingsActionRow>
             </TransitionGroup>
-            <Transition name="survey-settings-fade">
-                <p v-if="view !== null && view.entries.length === 0" class="survey-settings__empty" :data-feedback-notice="notice === null ? 'empty' : undefined">{{ text("page.notices.empty") }}</p>
-            </Transition>
-        </section>
+            <IssueSettingRow :status="issueStatus" @answer="(value) => emit('answer-issue-setting', value)" />
+            <SettingsActionRow v-if="canOpen" v-slot="{describedby}" :title="text('page.recorded.title')">
+                <span class="survey-settings__tail">
+                    <span class="survey-settings__value" data-feedback-recorded>{{ recorded }}</span>
+                    <Button variant="secondary" size="sm" :aria-describedby="describedby" data-feedback-open="issues" @click="emit('open', 'issues')">{{ text("page.recorded.open") }}</Button>
+                </span>
+            </SettingsActionRow>
+            <SettingsActionRow v-if="canOpen" v-slot="{describedby}" :title="text('page.write.title')">
+                <Button variant="secondary" size="sm" :aria-describedby="describedby" data-feedback-open="write" @click="emit('open', 'write')">{{ text("page.write.open") }}</Button>
+            </SettingsActionRow>
+        </SettingsGroup>
     </div>
 </template>
 
 <style scoped>
-.survey-settings__group {
-    display: flex;
-    flex-direction: column;
-}
-
-.survey-settings__group + .survey-settings__group {
-    margin-top: var(--space-7);
-}
-
-/* 同“隐私”页的小组标题：带分隔线的小号粗体。 */
-.survey-settings__title,
-.survey-settings__head {
-    margin: 0 0 var(--space-1);
-    padding-bottom: var(--space-3);
-    border-bottom: var(--border-w) solid var(--divider);
-}
-
-.survey-settings__title,
-.survey-settings__heading {
+.survey-settings__value {
+    color: var(--text-secondary);
     font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    line-height: var(--leading-ui);
-}
-
-/* 提示跟在组标题右端，不另占一行、不推动列表。 */
-.survey-settings__head {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-3);
-}
-
-.survey-settings__heading {
-    margin: 0;
-}
-
-.survey-settings__notice {
-    margin-left: auto;
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-}
-
-.survey-settings__list {
-    display: flex;
-    flex-direction: column;
+    font-variant-numeric: tabular-nums;
 }
 
 .survey-settings__tail {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-2);
-}
-
-.survey-settings__empty {
-    margin: 0;
-    padding-block: var(--space-4);
-    font-size: var(--text-sm);
-    color: var(--text-muted);
+    gap: var(--space-4);
 }
 
 .survey-settings-fade-enter-active,

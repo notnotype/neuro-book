@@ -44,6 +44,7 @@ export const CODE_DETAILS_SECTION_DECLARATION: WrittenSettingsSectionDeclaration
     category: "app",
     place: "advanced",
     order: 20,
+    keywords: [editorText("settingsSections.code.keywords")],
 };
 
 /** 预览标签页：关掉时单击打开也是常驻标签，已有的 preview 标签立即转正。 */

@@ -30,7 +30,9 @@ const props = withDefaults(defineProps<{
     variant?: "row" | "heading" | "cell";
     /** 宽排法；缺省按声明选出的控件定，页面自己画控件时缺省不宽。 */
     wide?: boolean;
-}>(), {variant: "row", wide: undefined});
+    /** 这一项此刻不起作用的原因（例如它跟着的总开关关着）：控件停用，原因收在标题后的图标里，存着的值不动。 */
+    inactive?: string | null;
+}>(), {variant: "row", wide: undefined, inactive: null});
 
 const slots = defineSlots<{
     /** 页面自己画的控件：各参数同 `SettingsRow` 的默认插槽，`write` 写当前范围那一层，交回写成了没有（没写成时已经通知过）。 */
@@ -67,6 +69,7 @@ const shown = (value: unknown): T => (pending.value === null ? value as T : pend
 /** 字段的警告与状态收进标题后的图标；字段自己已经念过。 */
 const field = shallowRef<FieldState | null>(null);
 const reasons = computed((): SettingsRowReason[] => [
+    ...(props.inactive === null ? [] : [{tone: "muted" as const, text: props.inactive}]),
     ...(field.value?.warnings ?? []).map((text) => ({tone: "warning" as const, text, announced: true})),
     ...(field.value?.status == null ? [] : [{tone: "muted" as const, text: field.value.status, announced: true}]),
 ]);
@@ -87,7 +90,7 @@ const reasons = computed((): SettingsRowReason[] => [
             <slot
                 v-if="$slots.default !== undefined"
                 :value="shown(row.value)"
-                :disabled="row.disabled"
+                :disabled="row.disabled || inactive !== null"
                 :id="row.id"
                 :label="row.label"
                 :label-id="row.labelId"
@@ -101,7 +104,7 @@ const reasons = computed((): SettingsRowReason[] => [
                     :hints="form.hints"
                     :options="context.options"
                     :model-value="shown(row.value)"
-                    :disabled="row.disabled"
+                    :disabled="row.disabled || inactive !== null"
                     :labelledby="row.labelId"
                     :describedby="row.describedby"
                     bare

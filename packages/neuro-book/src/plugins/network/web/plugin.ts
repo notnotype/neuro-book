@@ -32,7 +32,10 @@ const NETWORK_PAGE: WrittenSettingsPageDeclaration = {
     order: 10,
     layout: "column",
     layers: ["user"],
-    keywords: [networkText("keywords.proxy"), networkText("keywords.vpn"), networkText("keywords.catalog")],
+    ownHeadings: true,
+    settingRows: true,
+    // 画面上的名字换过一轮，照旧名字也找得到。
+    keywords: (["network", "mode", "vpn", "catalog"] as const).map((key) => networkText(`keywords.${key}`)),
 };
 
 /** 设置窗口给页面 `context`；这里拆成页面要的几样，连同数据模块与配置服务交给页面组件（页面因此能在 Lab 里直接摆）。 */

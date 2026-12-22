@@ -182,7 +182,7 @@ describe("WorksSettingsPage", () => {
         await flushPromises();
         const segment = (value: string) => one<HTMLButtonElement>(`[data-works-startup] button[role='radio'][data-value='${value}']`);
         expect(segment("last-work").getAttribute("aria-checked")).toBe("true");
-        expect(segment("last-work").textContent?.trim()).toBe("上次的作品");
+        expect(segment("last-work").textContent?.trim()).toBe("接着写上次的作品");
         segment("shelf").click();
         await flushPromises();
         expect(host.user.values()).toEqual({[startupOpenSetting.key]: "shelf"});
