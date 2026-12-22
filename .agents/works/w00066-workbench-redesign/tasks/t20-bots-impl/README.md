@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t20-bots-impl
-status: planned
+status: active
 updated: 2026-12-22
 ---
 
