@@ -47,6 +47,7 @@ owners:
    - `unread`、`unreadMore`、`seenSeq`、`latestSeq`、`last`（输出 6）；
    - `activity`：这一场自己的 `idle`、`running`、`waiting`（在等用户，或有只有用户能放行的留着的话）；
    - `dispatched: {running, waiting}`：这一场派出的会话（各级后代）里在跑的与在等用户的个数；
+   - `health`：这一场的人设与记忆状态，形状同 [`bots.md`](bots.md) 输出 7 的 `health`（[`memory.md`](memory.md) 输出 11）；没打开的副聊天是没有问题；
    - `main`：主聊天的持有状态，副聊天为 null；`unavailable`：不能用时是 `{code}`，能用为 null。码是这一场的（输出 9），或整个 bot 不能用时 bot 的那一个（[`main-conversation.md`](main-conversation.md) 输出 10、[`bots.md`](bots.md) 输出 6）。
 
    正在新开的不列，删除了的不列。算它们都不打开会话。

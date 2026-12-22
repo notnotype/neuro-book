@@ -70,6 +70,7 @@ owners:
 `write`：
 
 9. 不存在就建（含上级目录），存在就整份覆盖，不核对基线。结果是 `[地址#标记]` 与行数，写完可以直接用 hashline 改。上级是文件为 `not-a-directory`，不能写的位置为 `permission-denied`。
+   - 几个会话共用的根（布局的 `sharedWrites`，[`harness/host-kit.md`](../harness/host-kit.md) 输出 10）下的已有文件例外：这个会话上一次见到它之后内容没变才覆盖，变了、或还没见过，都得 `stale-write`、什么都不写。“见到”是 `read` 交回它的文字、自己用 `write` 写下它，或压缩之后的放回；`edit` 改的是见过的那一版时，改完的一版也算见过。核对与写入之间又被改了，同样得 `stale-write`。文件不在时照常新建。会话关闭之后重新打开的，之前见过的不算（planned）。
 
 `edit`：
 
@@ -131,6 +132,7 @@ owners:
 |---|---|---|
 | `not-text` | `read` 的目标是不支持的二进制 | 用 `shell` |
 | `edit-<errorKind>` | `edit` 引擎的失败，文字说明原因 | 按文字修正后再试，常见的是重新 `read` |
+| `stale-write`（planned） | `write` 要覆盖的共用文件在别处改过了，或这个会话还没见过它现在的内容（输出 9） | 先 `read` 再写，或用 `edit` |
 | `unsupported-capability` | 在虚拟根上搜索或跑 `shell` | 换真实目录，或用 `read` 看虚拟根 |
 | `exit-nonzero` | 命令退出码非 0 | 看输出 |
 | `timeout` | `shell` 超时，或 `glob` 到期限 | 调大 `timeout` 或缩小范围 |

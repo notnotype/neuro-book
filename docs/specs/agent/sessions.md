@@ -108,7 +108,8 @@ owners:
 37. **归属插件跟着自己的会话变。** `agentKey` 另有三个监听，都只说归属调用方插件的会话（活动另含它们的后代），交回退订函数；门面作废时一并取消，监听者抛错只写诊断、不影响别的监听者：
     - `onSessionsChanged(listener)`：这些会话的索引写过之后调 `listener(ids)`，`ids` 是上一次通知以来写过的会话 id；调用时 `entry` 已读得到新的条目。两次通知之间至少隔 1 秒，中间的合并到下一次，不丢。
     - `onActivityChanged(listener)` 与同步的 `activity()`：在跑与等用户的条目 `{id, state, root, owner}`（`state` 同输出 15，`root` 是根会话，`owner` 是根的归属），后台会话也算；内容没变不调。
-    - `onSessionOpened(listener)`：一个会话每次实际打开之后调 `listener({sessionId, openMs, events})`（打开耗时毫秒、日志的事件数），复用已打开的不算，新建的不算。
+    - `onSessionOpened(listener)`：一个会话每次实际打开之后调 `listener({sessionId, openMs, events})`（打开耗时毫秒、日志的事件数），复用已打开的不算，新建的不算。监听者在回调里同步发给这个会话的指令，排在引起这次打开的那条之前：先发一条提醒，随后那句话开的运行第一次请求就带上它。载荷另有 `notices`，是这个会话打开时还没取走的、调用方自己发的提醒 `{key?, text}`（planned）。
+    - 同步的 `isOpen(sessionId)`：归属调用方插件的会话此刻是不是打开着；别的会话恒为 false。用来判断要不要给它发东西，不为此打开它（planned）。
 38. **归属插件让自己的会话退役。** 只给归属调用方插件的根会话，别的会话得 `not-owner`、不在的得 `session-not-found`，都不改动：
     - `retire(sessionId)` 以用户的身份让会话退役（[`harness/runtime.md`](../harness/runtime.md) 输出 145），会话没打开时先打开；交回时它没有在跑的运行，之后不再被任何一方唤起。重复调用照样成功、不再写日志。会话打不开时交回那个码。
     - `stopDescendants(sessionId)` 以用户的身份停下这个会话名下还在跑的工作：各级后代在跑的运行、它们与这个会话启动的后台任务。交回 `{stopped, left}`，`left` 是停不下的后台任务与子会话的 id。停下途中新开出来的（例如正在派的子代理）一并停下；不让后代退役，用户之后照样能在里面发话。要它们之后不再唤起这个会话，先 `retire`。
