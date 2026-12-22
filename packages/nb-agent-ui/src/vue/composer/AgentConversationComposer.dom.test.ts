@@ -30,12 +30,12 @@ function ctx(patch: AgentContextPatch = {}) {
 }
 
 /** 输入框要视图提供的宿主（语言与渲染组件）：包一层只做 provide 的父组件。 */
-function mountComposer(props: {ctx: ReturnType<typeof ctx>; layout?: "stacked" | "inline"; injectedEditor?: boolean}) {
+function mountComposer(props: {ctx: ReturnType<typeof ctx>; layout?: "stacked" | "inline"; injectedEditor?: boolean; followUp?: {title: string}}) {
     const Host = defineComponent({
         setup() {
             // 显式注入编辑器时视图认为它收得了附件（缺省的普通文本框收不了）。
             provideAgentView({locale: () => "zh-CN", renderers: () => (props.injectedEditor === true ? {promptEditor: PlainPromptEditor} : {})});
-            return () => h(AgentConversationComposer, {ctx: props.ctx, services: {}, registry, ...(props.layout === undefined ? {} : {layout: props.layout})});
+            return () => h(AgentConversationComposer, {ctx: props.ctx, services: {}, registry, ...(props.layout === undefined ? {} : {layout: props.layout}), ...(props.followUp === undefined ? {} : {followUp: props.followUp})});
         },
     });
     return mount(Host, {attachTo: document.body});
@@ -735,5 +735,32 @@ describe("审批模式控件（agent/modes.md 输出 11）", () => {
         const normal = mountComposer({ctx: ctx({composer: {modes, mode: "normal", approval}})});
         expect(normal.get("[data-composer-action='approval']").attributes("aria-label")).not.toContain("模式下");
         normal.unmount();
+    });
+});
+
+describe("AgentConversationComposer 追问一件活", () => {
+    const actionsOf = (view: ReturnType<typeof mountComposer>) => (view.findComponent(AgentConversationComposer).emitted("action") ?? []).map((args) => args[0]);
+
+    it("运行中也只发文字：发送键发 work.followUp（去掉首尾空白），不换停止；✕ 发 work.followUpEnd", async () => {
+        const view = mountComposer({ctx: ctx({run: {status: "running"}, interaction: {canSteer: true, canStop: true}, composer: {draft: {text: "  改查清代的  ", version: 1}}}), followUp: {title: "查霜降的旧俗"}});
+        expect(view.get("[data-composer-follow-up]").text()).toContain("追问“查霜降的旧俗”");
+        expect(view.get("textarea").attributes("placeholder")).toBe("想让它改查什么，直接说");
+        const primary = view.get(".acv-composer__primary");
+        expect(primary.attributes("data-composer-action")).toBe("send");
+        await primary.trigger("click");
+        await view.get("[data-composer-follow-up-end]").trigger("click");
+        expect(actionsOf(view)).toEqual([{type: "work.followUp", text: "改查清代的"}, {type: "work.followUpEnd"}]);
+        view.unmount();
+    });
+
+    it("空的不发；不追问时没有那一行", async () => {
+        const empty = mountComposer({ctx: ctx(), followUp: {title: "查霜降的旧俗"}});
+        await empty.get(".acv-composer__primary").trigger("click");
+        expect(actionsOf(empty).filter((action) => action.type === "work.followUp")).toEqual([]);
+        empty.unmount();
+
+        const plain = mountComposer({ctx: ctx()});
+        expect(plain.find("[data-composer-follow-up]").exists()).toBe(false);
+        plain.unmount();
     });
 });

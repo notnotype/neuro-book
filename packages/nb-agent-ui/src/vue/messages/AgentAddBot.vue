@@ -42,7 +42,7 @@ const initial = (name: string): string => Array.from(name.trim())[0] ?? "?";
                         <span class="acv-add-bot__glyph" aria-hidden="true">{{ initial(item.name) }}</span>
                         <span class="acv-add-bot__name">{{ item.name }}</span>
                         <Transition name="acv-add-bot-swap">
-                            <span v-if="props.state.creating === item.id" class="i-lucide-loader-circle acv-add-bot__spin" aria-hidden="true" />
+                            <span v-if="props.state.creating === item.id" class="i-lucide-loader-circle animate-spin acv-add-bot__spin" aria-hidden="true" />
                         </Transition>
                         <span v-if="props.state.creating === item.id" class="sr-only" role="status">{{ t("messages.addBotCreating", {name: item.name}) }}</span>
                     </button>
@@ -127,19 +127,6 @@ const initial = (name: string): string => Array.from(name.trim())[0] ?? "?";
     width: 14px;
     height: 14px;
     color: var(--text-muted);
-    animation: acv-add-bot-spin 1s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .acv-add-bot__spin {
-        animation: none;
-    }
-}
-
-@keyframes acv-add-bot-spin {
-    to {
-        transform: rotate(360deg);
-    }
 }
 
 .acv-add-bot__note {

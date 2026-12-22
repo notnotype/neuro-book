@@ -11,7 +11,7 @@ Agent 对话的纯视图：会话的头、消息流、待处理区、输入框�
 
 ## 布局
 
-自上而下：头、消息流、停靠区（有不阻塞的待处理事项时，见 [`AgentDock`](wizard/AgentDock.md)）、输入框。根节点是尺寸容器：停靠区的 40% 限高相对它。会话列表不在视图里：嵌入页面的左栏或下拉用单独导出的 [`AgentSessionList`](AgentSessionList.md)，由宿主摆放。头与输入框固定，消息流占据剩余高度并独立滚动；头与消息流、消息流与输入框之间没有横线，消息流离开顶部后顶端 16px 渐隐。
+自上而下：头、消息流、停靠区（有不阻塞的待处理事项时，见 [`AgentDock`](wizard/AgentDock.md)）、输入框。宿主给了有活的 `tray` 时，停靠区的位置换成“派出去的活”那一条（[`AgentWorkTray`](work/AgentWorkTray.md)），停靠区画进它的汇总下面；有没有这一条切换时停靠区会重新挂载，展开记录不保留。根节点是尺寸容器：停靠区的 40% 限高相对它。会话列表不在视图里：嵌入页面的左栏或下拉用单独导出的 [`AgentSessionList`](AgentSessionList.md)，由宿主摆放。头与输入框固定，消息流占据剩余高度并独立滚动；头与消息流、消息流与输入框之间没有横线，消息流离开顶部后顶端 16px 渐隐。
 
 头由 [`AgentConversationHead`](head/AgentConversationHead.md) 画：三列，标题按整行居中，窄时标题先截断。给了 `headTargets` 时三列送到视图之外（工作台面板头的标题区），内容顶上不画头；位置来了又走时头不重建，开着的会话列表与菜单不丢。
 
@@ -97,6 +97,10 @@ type AgentConversationViewProps = {
      * （向导与停靠区都算）。光是外扩一圈淡出的强调色，一次是 `--motion-base` 的十倍（约 1.8 秒）；减弱动效时是静止的一圈。默认 null。
      */
     attention?: "send" | "approve" | null;
+    /** 输入框上面“派出去的活”那一条（见 work/AgentWorkTray.md）；有活时才画，停靠区画进它的汇总下面。默认 null，停靠区照旧单独画。 */
+    tray?: AgentWorkTrayView | null;
+    /** 输入框在追问一件活：给标题时输入框换成追问（见 AgentConversationComposer 的“追问一件活”）。默认 null。 */
+    followUp?: {readonly title: string} | null;
 };
 
 type AgentConversationViewEmits = {

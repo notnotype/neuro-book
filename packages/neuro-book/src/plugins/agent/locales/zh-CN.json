@@ -586,6 +586,8 @@
         },
         "dispatch": {
             "untitled": "没起名的活",
+            "own": "自己开的",
+            "groupFailed": "读不到派出去的活",
             "line": {
                 "pending": "等你点头：{{what}}",
                 "pendingQuestion": "等你回答：{{what}}",
@@ -687,6 +689,9 @@
     "views": {
         "conversation": {
             "title": "消息"
+        },
+        "session-groups": {
+            "title": "会话"
         }
     },
     "editorPages": {

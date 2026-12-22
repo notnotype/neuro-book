@@ -12,6 +12,7 @@ import type {
     AgentLocale,
     AgentViewMode,
     AgentWelcomeView,
+    AgentWorkTrayView,
     PendingInputView,
 } from "../types";
 import {visibleEntries} from "../registry";
@@ -32,6 +33,7 @@ import AgentContextInspector from "./panels/AgentContextInspector.vue";
 import AgentSessionTree from "./panels/AgentSessionTree.vue";
 import AgentWizard from "./wizard/AgentWizard.vue";
 import AgentDock from "./wizard/AgentDock.vue";
+import AgentWorkTray from "./work/AgentWorkTray.vue";
 import AgentImagePreviewDialog from "./parts/AgentImagePreviewDialog.vue";
 import {approvalLabel, isDocked, isApproval, isModeSwitch, rememberKey} from "../wizard";
 import {provideAgentView} from "./host";
@@ -76,6 +78,10 @@ const props = withDefaults(defineProps<{
      * 写在根的 `data-attention` 上，光只由这里的样式画；宿主拿它给操作引导用，包里不认识引导。
      */
     attention?: "send" | "approve" | null;
+    /** 输入框上面“派出去的活”那一条（AgentWorkTray）；有活时才画，停靠区画进它的汇总下面。不给或没有活时停靠区照旧单独画。 */
+    tray?: AgentWorkTrayView | null;
+    /** 输入框在追问一件活（标题）：只发文字、发出走 `work.followUp`（AgentConversationComposer）。 */
+    followUp?: {readonly title: string} | null;
 }>(), {
     viewMode: undefined,
     teleportTarget: false,
@@ -93,6 +99,8 @@ const props = withDefaults(defineProps<{
     welcome: null,
     closable: false,
     attention: null,
+    tray: null,
+    followUp: null,
 });
 
 const slots = defineSlots<{
@@ -368,6 +376,8 @@ function focusComposer() {
 const docked = (item: PendingInputView): boolean => placement.value === "dock" || isDocked(item);
 const blockingInputs = computed(() => props.ctx.pendingInputs.filter((item) => !docked(item)));
 const dockedInputs = computed(() => props.ctx.pendingInputs.filter(docked));
+/** “派出去的活”那一条：宿主给了、有活时才画（conversation.md 输出 83）。 */
+const trayShown = computed(() => props.tray !== null && props.tray.works.length > 0);
 const dockRef = ref<InstanceType<typeof AgentDock> | null>(null);
 
 /**
@@ -643,7 +653,13 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
 
         <!-- 停靠区在排队消息与可用性提示（输入框里）的上面；同步向导在时收成一条，排在它下面。 -->
         <!-- 按会话重建：换了会话，组件里的展开与看到第几个不带过去（状态由宿主按会话放回）。 -->
-        <AgentDock v-if="dockedInputs.length > 0" ref="dockRef" :key="props.ctx.session?.id ?? ''" :items="dockedInputs" :state="props.ctx.dockState" :held="waitingForUser" @action="onAction" />
+        <!-- 有派出去的活时（bot 的主对话，conversation.md 输出 83）停靠区整块画在“派出去的活”那一条的汇总下面；没有时照旧单独画。 -->
+        <AgentWorkTray v-if="trayShown" :key="`tray:${props.ctx.session?.id ?? ''}`" :tray="props.tray!" :locale="props.locale" @action="onAction">
+            <template #dock>
+                <AgentDock v-if="dockedInputs.length > 0" ref="dockRef" :key="props.ctx.session?.id ?? ''" :items="dockedInputs" :state="props.ctx.dockState" :held="waitingForUser" @action="onAction" />
+            </template>
+        </AgentWorkTray>
+        <AgentDock v-else-if="dockedInputs.length > 0" ref="dockRef" :key="props.ctx.session?.id ?? ''" :items="dockedInputs" :state="props.ctx.dockState" :held="waitingForUser" @action="onAction" />
         <span class="sr-only" role="status">{{ dockAnnouncement }}</span>
         <slot name="composer-top" />
         <AgentConversationComposer
@@ -654,6 +670,7 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
             :services="props.services"
             :registry="props.registry"
             :layout="props.composerLayout"
+            :follow-up="props.followUp"
             v-bind="{inert: waitingForUser}"
             @action="onAction"
         />

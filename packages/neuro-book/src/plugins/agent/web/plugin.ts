@@ -74,6 +74,9 @@ import {settingsPage} from "nbook/ui/settings/settings-page";
 import {createAgentActivity} from "./activity";
 import {contactStatusOf, createDispatchTrees, worksOf} from "./dispatch";
 import {contactStatusText} from "./work-text";
+import {createWorkTray} from "./work-tray";
+import type {WorkTray} from "./work-tray";
+import {modelErrorText} from "@notnotype/nb-agent-ui";
 import {pickableProfiles} from "./profile-options";
 import {createRulesWriter} from "./permission-writes";
 import {permissionsPage} from "./permission-page";
@@ -155,6 +158,9 @@ const OPEN_VIEW_COMMAND = "nbook.view.open";
  */
 // 消息视图只停右栏或单独浮动（workbench/views.md 输出 22 的“位置限制”，conversation.md 输出 57）。
 const CONVERSATION_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", replaces: ["nbook.agent.sessions"], confinedTo: "auxiliarybar"};
+/** “会话”视图（conversation.md 输出 82）：缺省在右栏、自己的容器，入口排在消息视图后面；能拖到别的区域。 */
+export const SESSION_GROUPS_VIEW = "nbook.agent.session-groups";
+const SESSION_GROUPS_DECLARATION: WrittenViewDeclaration = {icon: "i-lucide-list-tree", location: "auxiliarybar", order: 1, layout: "fill"};
 const PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> & {title?: never} = {icon: "i-lucide-message-square"};
 const REQUESTS_PAGE_DECLARATION: Omit<EditorPageDeclaration, "title"> & {title?: never} = {icon: "i-lucide-activity"};
 const ACTIVITY_DECLARATION: ItemDeclaration = {title: agentText("conversation.activity.title"), alignment: "right", order: 50, priority: 50, command: {id: FOCUS_SESSION_COMMAND}, when: {requires: ["nbook.agent/attention"]}};
@@ -227,6 +233,7 @@ export const agentBrowserPlugin: PluginDefinition = {
         dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: quickPickKey}, {key: notificationsKey}, {key: markdownKey}, {key: windowTextKey, required: false}, {key: stickerPickerKey, required: false}, {key: connectPanelKey, required: false}, {key: publicStateKey, required: false}],
         contributions: [
             {capability: WORKBENCH_VIEWS_POINT, id: CONVERSATION_VIEW, declaration: CONVERSATION_DECLARATION},
+            {capability: WORKBENCH_VIEWS_POINT, id: SESSION_GROUPS_VIEW, declaration: SESSION_GROUPS_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CONVERSATION_PAGE, declaration: PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: REQUESTS_PAGE, declaration: REQUESTS_PAGE_DECLARATION},
             {capability: WORKBENCH_STATUSBAR_ITEMS_POINT, id: ACTIVITY_ITEM, declaration: ACTIVITY_DECLARATION},
@@ -629,6 +636,53 @@ export const agentBrowserPlugin: PluginDefinition = {
                 return contactStatusText(contactStatusOf(self, tree === null ? null : worksOf(sessionId, tree), branchBusy), agentT);
             };
 
+            /** “会话”视图里要标出来的那一件（“在会话里看”）与要它聚焦搜索框的请求（命令“搜索会话”），视图挂上时取。 */
+            const groupsHighlight = shallowRef<{readonly root: string; readonly workId: string} | null>(null);
+            const groupsSearch = shallowRef(0);
+            /** 从“看一件”点“在会话里看”：揭示“会话”视图，那一行标出来（conversation.md 输出 82）。 */
+            async function revealSessionGroups(target: {readonly root: string; readonly workId: string}): Promise<void> {
+                ensureStarted();
+                groupsHighlight.value = target;
+                const shown = await commands.execute(OPEN_VIEW_COMMAND, {viewId: SESSION_GROUPS_VIEW});
+                if (!shown.ok) report("session-groups-reveal-failed", text.t(shown.reason));
+            }
+            /** 主对话的宿主切到 `root` 等多久：联系人的打开要取主对话，慢的时候也不该无限等。 */
+            const FOCUS_WORK_WITHIN_MS = 10_000;
+            /**
+             * “会话”视图里点了一件活：消息视图打开那个 bot 的主对话（不是开着的那个时经联系人的打开流程），在“派出去的活”里摊开这一件，
+             * 再把消息视图带到前面（conversation.md 输出 82）。
+             */
+            async function focusWork(contact: string, root: string, workId: string): Promise<void> {
+                const host = hostAt("view");
+                if (host.sessionId.value !== root) {
+                    void messagesOpener().openContact(contact);
+                    const arrived = await new Promise<boolean>((resolve) => {
+                        const cancel = clock.schedule(() => {
+                            stop();
+                            resolve(false);
+                        }, FOCUS_WORK_WITHIN_MS);
+                        const stop = watch(host.sessionId, (id) => {
+                            if (id !== root) return;
+                            cancel();
+                            queueMicrotask(() => stop());
+                            resolve(true);
+                        }, {immediate: true});
+                    });
+                    if (!arrived) return;
+                }
+                workTrayAt("view", host).handle({type: "work.show", id: workId});
+                await revealMessages();
+            }
+            /** “会话”视图里一行的“停掉”：这件活与它的后代此刻在跑的运行各停一次（同“看一件”的停掉，conversation.md 输出 83）。 */
+            async function stopWork(root: string, workId: string): Promise<void> {
+                const items = dispatchTrees.trees.value.get(root)?.items ?? null;
+                const work = items === null ? undefined : worksOf(root, items).find((entry) => entry.id === workId);
+                for (const run of work?.running ?? []) {
+                    const stopped = await remote.abort({sessionId: run.sessionId, commandId: crypto.randomUUID(), runId: run.runId, keepQueue: true});
+                    if (!stopped.ok) void notifications.notify({tone: "warning", message: text.t(agentText("conversation.dispatch.stopFailed", {code: stopped.code}))});
+                }
+            }
+
             // 归属插件的单数地址（resources.md 输出 21、22）：与服务端按同一批顶层声明挑一次，诊断只由服务端写。
             const ownerRoots = validOwnerRoots(context.declarations);
             const approvalCard = translatedApproval(toolCards, (value) => text.t(value), (code, message) => report(code, message));
@@ -952,6 +1006,34 @@ export const agentBrowserPlugin: PluginDefinition = {
             const positionRegistry = (create: ConversationParts["createAgentViewRegistry"], base: ConversationParts["baseContributions"]) =>
                 computed(() => create([...base, {source: "agent.statusItems", statusItems: statusItems.entries.value}, {source: "agent.toolCards", tools: toolCards.entries.value}]));
 
+            /**
+             * 各对话位置的“派出去的活”（conversation.md 输出 83，`work-tray.ts`）：随宿主建一份、随插件停。书房里没有“在会话里看”。
+             */
+            const workTrays = new Map<ConversationPosition, WorkTray>();
+            const workTrayAt = (position: ConversationPosition, host: SessionHost): WorkTray => {
+                let tray = workTrays.get(position);
+                if (tray !== undefined) return tray;
+                tray = createWorkTray({
+                    host,
+                    trees: dispatchTrees,
+                    remote,
+                    activity: () => activity.items.value,
+                    results: runResults,
+                    errorText: (result) => (result.error === null ? null : text.t(modelErrorText(result.error.kind))),
+                    t: agentT,
+                    locale: () => (displayLocale(settings) === "en-US" ? "en-US" : "zh-CN"),
+                    now: () => clock.now(),
+                    newId: () => crypto.randomUUID(),
+                    ...(position === "desk" ? {} : {viewInSessions: (root: string, workId: string) => void revealSessionGroups({root, workId})}),
+                    report: (code, message) => report(code, message),
+                });
+                workTrays.set(position, tray);
+                return tray;
+            };
+            context.signal.addEventListener("abort", () => {
+                for (const tray of workTrays.values()) tray.dispose();
+            }, {once: true});
+
             /** 交给 `ConversationHost` 的那一大组属性：右栏、编辑区页面与书房的面板各按自己的宿主取一份。 */
             const conversationProps = (position: ConversationPosition, host: SessionHost, registry: AgentViewRegistry, services: AgentConversationServices, renderers: ConversationParts["renderers"]) => ({
                 host,
@@ -971,6 +1053,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 paint: {position, now: () => clock.now(), record: recordPaint},
                 referenceLabel: text.t(agentText("reference.drop")),
                 lesson: position === "view" ? lesson() : null,
+                workTray: workTrayAt(position, host),
             });
 
             const conversationComponent = async (position: "view" | "page"): Promise<Component> => {
@@ -1127,6 +1210,41 @@ export const agentBrowserPlugin: PluginDefinition = {
             };
             const page: EditorPageImplementation = {load: () => conversationComponent("page")};
 
+            /**
+             * “会话”视图（conversation.md 输出 82）：会话面板前面放按 bot 分组的派出去的活。选会话、点一件活都回到消息视图（右栏的宿主）。
+             */
+            const sessionGroupsComponent = async (): Promise<Component> => {
+                const {default: SessionGroupsHost} = await import("./SessionGroupsHost.vue");
+                return defineComponent({
+                    name: "AgentSessionGroupsPosition",
+                    inheritAttrs: false,
+                    props: {context: {type: Object, required: true}},
+                    setup(props) {
+                        return () => h(SessionGroupsHost, {
+                            context: props.context as ViewContext,
+                            host: hostAt("view"),
+                            list,
+                            pickProfile,
+                            labels: panelLabels(),
+                            providers: providers.value,
+                            trees: dispatchTrees,
+                            locale: displayLocale(settings) === "en-US" ? "en-US" : "zh-CN",
+                            now: () => clock.now(),
+                            errorOf: (sessionId: string, runId: string) => {
+                                const result = runResults.get(sessionId, runId);
+                                return result === undefined || result.error === null ? null : text.t(modelErrorText(result.error.kind));
+                            },
+                            highlight: groupsHighlight,
+                            searchRequest: groupsSearch,
+                            showWork: (contact: string, root: string, workId: string) => void focusWork(contact, root, workId),
+                            stopWork: (root: string, workId: string) => void stopWork(root, workId),
+                            opened: () => void revealMessages(),
+                        });
+                    },
+                });
+            };
+            const sessionGroupsView: ViewImplementation = {load: sessionGroupsComponent};
+
             // “模型请求”页：状态在插件作用域里一份（命令先写它、再打开页面），页面挂载时借用。
             let requestsStore: RequestsPage | null = null;
             const requestsOf = (): RequestsPage => (requestsStore ??= new RequestsPage(useRequests(context), report));
@@ -1250,12 +1368,12 @@ export const agentBrowserPlugin: PluginDefinition = {
                     const revealed = await reveal();
                     return revealed.ok ? done : revealed;
                 }},
-                // 等同视图段的“会话历史”：展开列表、切到会话页、聚焦搜索框（conversation.md 输出 57）。
+                // 揭示“会话”视图并聚焦它的搜索框（conversation.md 输出 57、82）。
                 [SEARCH_SESSIONS_COMMAND]: {run: async () => {
                     ensureStarted();
-                    const shown = await commands.execute(OPEN_VIEW_COMMAND, {viewId: CONVERSATION_VIEW});
+                    const shown = await commands.execute(OPEN_VIEW_COMMAND, {viewId: SESSION_GROUPS_VIEW});
                     if (!shown.ok) return shown;
-                    listRequest.value = true;
+                    groupsSearch.value += 1;
                     return done;
                 }},
                 [OPEN_IN_EDITOR_COMMAND]: {run: async () => {
@@ -1370,7 +1488,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 }), provideService(approvalModeControlKey, approvalModeControl)],
                 receivers: {[STATUS_ITEMS_POINT]: statusItems.receiver(), [TOOL_CARDS_POINT]: toolCards.receiver(), [SESSION_OWNERS_POINT]: ownersReceiver},
                 contributions: {
-                    [WORKBENCH_VIEWS_POINT]: {[CONVERSATION_VIEW]: view},
+                    [WORKBENCH_VIEWS_POINT]: {[CONVERSATION_VIEW]: view, [SESSION_GROUPS_VIEW]: sessionGroupsView},
                     [EDITOR_PAGES_POINT]: {[CONVERSATION_PAGE]: page, [REQUESTS_PAGE]: requestsPage},
                     [PROJECTS_DESK_POINT]: {[DESK_CONTRIBUTION]: desk},
                     [WORKBENCH_COMPANIONS_POINT]: {[COMPANION_CONTRIBUTION]: companion},

@@ -38,7 +38,10 @@ const props = withDefaults(defineProps<{
     expanded?: Readonly<Record<string, boolean>>;
     /** 要展开到能看见的会话（例如刚派出的子会话）：它们的祖先自动展开一次。 */
     expandFor?: readonly string[];
+    /** 列表上面的小标题（“会话”视图里写“自己开的”）；不给时没有。 */
+    listTitle?: string | null;
 }>(), {
+    listTitle: null,
     query: "",
     scope: null,
     profiles: () => [],
@@ -175,6 +178,9 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
             <IconButton icon-class="i-lucide-square-pen" size="sm" :title="t('panel.create')" :aria-label="t('panel.create')" data-panel-create @click="emit('action', {type: 'session.create'})" />
         </div>
         <div class="acv-panel__list">
+            <!-- 宿主放在会话列表前面的东西（“会话”视图的按 bot 分组），与列表一起滚。 -->
+            <slot name="lead" />
+            <h3 v-if="props.listTitle !== null" class="acv-panel__list-title" data-panel-list-title>{{ props.listTitle }}</h3>
             <p v-if="props.error !== null" class="acv-panel__empty" role="alert">{{ props.error }}</p>
             <p v-if="props.error === null && props.items.length === 0" class="acv-panel__empty">{{ props.loading ? t("panel.loading") : t("panel.empty") }}</p>
             <template v-for="{item, children} in rows" :key="item.id">
@@ -244,8 +250,7 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
     flex-shrink: 0;
     align-items: center;
     gap: 4px;
-    /* 右端让出放在列表区右上角的按钮（消息视图的视图段给 `--acv-list-inset-end`，别处缺省 0）。 */
-    padding: 8px calc(8px + var(--acv-list-inset-end, 0px)) 4px 8px;
+    padding: 8px 8px 4px;
 }
 
 /* 过滤按钮在框里右端：框的右内边距收窄，按钮贴着边框。 */
@@ -285,6 +290,14 @@ function onRowMenu(item: AgentSessionListItem, id: string): void {
     min-height: 0;
     overflow: auto;
     padding: 4px;
+}
+
+.acv-panel__list-title {
+    margin: 0;
+    padding: 10px 8px 4px;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
 }
 
 .acv-panel__empty {

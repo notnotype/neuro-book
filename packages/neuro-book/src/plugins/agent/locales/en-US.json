@@ -586,6 +586,8 @@
         },
         "dispatch": {
             "untitled": "Untitled task",
+            "own": "Started by you",
+            "groupFailed": "Couldn't load the sent-out tasks",
             "line": {
                 "pending": "Needs your OK: {{what}}",
                 "pendingQuestion": "Asking you: {{what}}",
@@ -687,6 +689,9 @@
     "views": {
         "conversation": {
             "title": "Messages"
+        },
+        "session-groups": {
+            "title": "Sessions"
         }
     },
     "editorPages": {
