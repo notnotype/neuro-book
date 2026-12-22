@@ -4,7 +4,7 @@
 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, watch } from "vue";
-import { useData, useRoute } from "vitepress";
+import { useData, useRoute, withBase } from "vitepress";
 import AmbientCanvas from "./components/AmbientCanvas.vue";
 import SiteHeader from "./components/SiteHeader.vue";
 import SiteFooter from "./components/SiteFooter.vue";
@@ -51,7 +51,7 @@ onBeforeUnmount(() => document.removeEventListener("click", onCodeCopy));
       <DocView v-else-if="!page.isNotFound" />
       <div v-else class="home-wrap" style="padding: 120px 24px; text-align: center">
         <h1 class="doc-h1">这一页不存在</h1>
-        <p class="doc-p"><a href="/" class="underline underline-offset-4">回到文档首页</a>，或按 ⌘K 检索卷目。</p>
+        <p class="doc-p"><a :href="withBase('/')" class="underline underline-offset-4">回到文档首页</a>，或按 ⌘K 检索卷目。</p>
       </div>
     </section>
   </main>

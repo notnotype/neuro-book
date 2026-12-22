@@ -16,7 +16,7 @@ NeuroBook 官方文档站把“给人看的可交互网页”与“给 AI 读的
 先在下面切一遍三份机器入口的真实输出样貌：
 
 :::widget{name="MachineIndexInspector" defaultTab="llms-txt"}
-- **三枚切换标签**：`llms.txt（按需目录）` / `单页 .md 镜像（小组件自动降级）` / `sitemap.xml（增量爬虫）`。
+- **四枚切换标签**：`llms.txt（按需目录）` / `单页 .md 镜像` / `llms-full.txt` / `sitemap.xml`，都取本站此刻真实的文件。
 - **交互**：
   - **llms.txt**：展示按五大分区（Tutorials / Guides / Build & Extend / Reference / For AI）排列的清单，每项含标题、一句话摘要与 `.md` 绝对链接；
   - **单页 .md 镜像**：左右对照同一份源文件——左侧是带 `:::widget` 与 `ai-fallback` 等价块的源稿，右侧是构建产出的纯净 `.md`（Vue 组件壳已剔除，等价表格无缝落位正文）；
@@ -32,6 +32,8 @@ NeuroBook 官方文档站把“给人看的可交互网页”与“给 AI 读的
 > | `https://docs.neurobook.net/<section>/<slug>.md` | 纯 UTF-8 Markdown | 单个文档页的纯净正文（含小组件等价表，无网页导航/脚本噪音） | 按需单页精读、页顶“复制 Markdown”按钮来源 |
 > | `https://docs.neurobook.net/llms-full.txt` | 纯 UTF-8 Markdown | 全部稳定页纯 Markdown 按目录顺序拼接而成的整站单文件 | 一次性离线建索引、RAG 切块或全站一致性审计（日常对话不建议整份塞进上下文） |
 > | `https://docs.neurobook.net/sitemap.xml` | XML（sitemaps.org 0.9） | 全部稳定页的规范 HTML 地址与 `<lastmod>` | 搜索引擎收录、定时检查哪几页发生了内容更新 |
+>
+> 单页 .md 镜像的对照示例：`/tutorials/overview`（左边源稿里的 `:::widget` 加 `ai-fallback` 一段，右边是 `.md` 里只剩等价块正文的同一段）。其余三个入口在网页上显示本站此刻的真实文件开头。
 <!-- ai-fallback:end -->
 
 ## 一、URL 映射与纯净 `.md` 镜像约定

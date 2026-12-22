@@ -6,12 +6,25 @@ import { defineConfig, type MarkdownOptions } from "vitepress";
 type MarkdownIt = Parameters<NonNullable<MarkdownOptions["config"]>>[0];
 import { loadCatalog, readingOrder, type CatalogSection } from "./lib/catalog";
 import { scanWidgets, toWebMarkdown } from "./lib/widgets";
-import { pageMarkdown, writeAiArtifacts } from "./lib/ai-artifacts";
+import { CANONICAL_SITE_URL, llmsFull, llmsIndex, pageMarkdown, withSiteUrl, writeAiArtifacts } from "./lib/ai-artifacts";
+import { writeSearchIndex } from "./lib/search-index";
 import type { Plugin } from "vite";
 
 const contentDir = fileURLToPath(new URL("../content", import.meta.url));
-const SITE_URL = "https://docs.neurobook.net";
 const REPO_URL = "https://github.com/notnotype/neuro-book";
+
+/**
+ * 站点挂在哪里：`DOCS_BASE` 是路径前缀（GitHub Pages 的项目页是 `/neuro-book/`，自定义域名或本地是 `/`），
+ * `DOCS_SITE_ORIGIN` 是协议加主机。两者拼成 SITE_URL，写进 AI 文件里的绝对链接、sitemap 与“在 AI 中打开”的地址；
+ * 站内的页面、静态资源与 Pagefind 索引都按 base 取。GitHub Actions 里由 configure-pages 的输出给出这两个值。
+ */
+function normalizeBase(raw: string | undefined): string {
+  const trimmed = (raw ?? "/").trim().replace(/^\/+|\/+$/g, "");
+  return trimmed ? `/${trimmed}/` : "/";
+}
+const BASE = normalizeBase(process.env.DOCS_BASE);
+const SITE_ORIGIN = (process.env.DOCS_SITE_ORIGIN ?? new URL(CANONICAL_SITE_URL).origin).replace(/\/+$/, "");
+const SITE_URL = `${SITE_ORIGIN}${BASE.replace(/\/$/, "")}`;
 
 const catalog = loadCatalog(contentDir);
 assertWidgetPairs(catalog);
@@ -37,19 +50,28 @@ function assertWidgetPairs(sections: CatalogSection[]) {
   }
 }
 
-/** 开发服务里也能取到 `<页面地址>.md`（构建时由 writeAiArtifacts 写成静态文件），页顶“复制 Markdown”在 dev 下同样可用 */
+/**
+ * 开发服务里也能取到 `<页面地址>.md`、llms.txt 与 llms-full.txt（构建时由 writeAiArtifacts 写成静态文件），
+ * 页顶“复制 Markdown”与读这些文件的小组件在 dev 下同样可用。中间件看到的地址不带 base。
+ */
 function serveAiMarkdown(): Plugin {
+  const input = () => ({ contentDir, catalog, order: readingOrder(catalog), siteUrl: SITE_URL });
   return {
     name: "nb-docs-ai-markdown",
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const path = req.url?.split("?")[0] ?? "";
-        const page = path.endsWith(".md")
-          ? catalog.flatMap((s) => s.pages).find((p) => !p.placeholder && `${p.link}.md` === path)
-          : undefined;
-        if (!page) return next();
-        res.setHeader("content-type", "text/markdown; charset=utf-8");
-        res.end(pageMarkdown(page, contentDir, SITE_URL));
+        const raw = req.url?.split("?")[0] ?? "";
+        const path = raw.startsWith(BASE) ? `/${raw.slice(BASE.length)}` : raw;
+        let text: string | undefined;
+        if (path === "/llms.txt" || path === "/index.md") text = llmsIndex(input());
+        else if (path === "/llms-full.txt") text = llmsFull(input());
+        else if (path.endsWith(".md")) {
+          const page = catalog.flatMap((s) => s.pages).find((p) => !p.placeholder && `${p.link}.md` === path);
+          if (page) text = pageMarkdown(page, input());
+        }
+        if (text === undefined) return next();
+        res.setHeader("content-type", `${path.endsWith(".md") ? "text/markdown" : "text/plain"}; charset=utf-8`);
+        res.end(text);
       });
     },
   };
@@ -83,15 +105,19 @@ function addDocClasses(md: MarkdownIt) {
 
 export default defineConfig<DocsThemeConfig>({
   srcDir: "content",
+  base: BASE,
   lang: "zh-CN",
   title: "NeuroBook 文档",
   titleTemplate: ":title · NeuroBook 文档",
   description: "NeuroBook 官方文档：写长篇的书房，替你记住每一笔变化。教程、实战指南、插件开发与参考手册。",
   cleanUrls: true,
+  // sitemap 的 <lastmod> 取各页最后一次提交的时间（CI 里要拉全历史，见 .github/workflows/docs-site.yml）
+  lastUpdated: true,
   // 昼夜主题由站点自己管（html[data-theme]），不用 VitePress 的 .dark 类
   appearance: false,
   head: [
-    ["link", { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }],
+    // head 里的地址 VitePress 不加 base，自己拼
+    ["link", { rel: "icon", type: "image/svg+xml", href: `${BASE}favicon.svg` }],
     ["meta", { name: "theme-color", content: "#f3ecdf" }],
     [
       "script",
@@ -108,13 +134,14 @@ export default defineConfig<DocsThemeConfig>({
     theme: { light: "github-light", dark: "github-dark" },
     config(md) {
       md.core.ruler.before("normalize", "nb-widgets", (state) => {
-        state.src = toWebMarkdown(state.src);
+        state.src = toWebMarkdown(withSiteUrl(state.src, SITE_URL));
       });
       addDocClasses(md);
     },
   },
   sitemap: {
-    hostname: SITE_URL,
+    // 条目地址是相对的（不带 base），按 hostname 解析，所以 hostname 要带上 base 并以斜杠结尾
+    hostname: `${SITE_URL}/`,
     // 占位页没有正文，不进站点地图
     transformItems: (items) => {
       const placeholders = new Set(
@@ -127,13 +154,6 @@ export default defineConfig<DocsThemeConfig>({
     plugins: [tailwindcss(), serveAiMarkdown()],
     // 世界引擎那一块约 760 KB（gzip 约 210 KB），只在挂了 canon 小组件的页面按需加载
     build: { chunkSizeWarningLimit: 900 },
-    resolve: {
-      // 小组件在浏览器里跑真实的世界服务：它不在 nb-canon 的浏览器入口里，按源码路径引入；所依赖的 node:path 换成浏览器版
-      alias: [
-        { find: "#nb-canon-service", replacement: fileURLToPath(new URL("../../nb-canon/src/service/service.ts", import.meta.url)) },
-        { find: "node:path", replacement: "path-browserify" },
-      ],
-    },
   },
   async buildEnd(siteConfig) {
     await writeAiArtifacts({
@@ -143,5 +163,6 @@ export default defineConfig<DocsThemeConfig>({
       order: readingOrder(catalog),
       siteUrl: SITE_URL,
     });
+    await writeSearchIndex(siteConfig.outDir, readingOrder(catalog).length);
   },
 });

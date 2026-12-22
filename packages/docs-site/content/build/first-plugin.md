@@ -52,9 +52,12 @@ bun install
 >
 > | 路径 | 运行位置 | 职责与导入红线 |
 > |---|---|---|
-> | `shared/contracts.ts` | 两端共用 | 调用 `definePlugin`，声明设置项、RPC 合同；只写纯数据与 TypeBox schema |
+> | `package.json` | 构建与安装时读取 | 身份（`publisher`、`name`、`version`）、依赖与 `l10n.source`；不写代码 |
 > | `plugin.ts` | 构建期读取 | 导出 `descriptor = plugin.descriptor([...])`，顶层禁止副作用 |
-> | `web/plugin.ts` & `.vue` | `browser`（每个窗口） | 可导入 `/workbench`、`/settings/browser`、`/components`、`/text/browser` 与 Vue 组件 |
+> | `shared/contracts.ts` | 两端共用 | 调用 `definePlugin`，声明设置项、RPC 合同；只写纯数据与 TypeBox schema |
+> | `web/plugin.ts` | `browser`（每个窗口） | 浏览器入口：注册视图、命令、状态栏；可导入 `/workbench`、`/settings/browser`、`/components`、`/text/browser` 与 Vue 组件 |
+> | `web/HelloView.vue` | `browser`（每个窗口） | 侧栏 Vue 视图组件，由 `web/plugin.ts` 注册 |
+> | `locales/zh-CN.json` | 窗口按需取用（服务端提供目录端点） | 界面文字的源语言消息目录（`package.json` 的 `l10n.source` 指向它）；只有服务端入口的插件也照样登记 |
 > | `backend/plugin.ts`（可选） | `server`（单进程）或 `project`（每项目子进程） | 仅可导入根入口、`/text`、`/state`、`/storage`、`/files`、`/settings`、`/agent`、`/commands`；**严禁导入 `.vue` 或浏览器子路径** |
 <!-- ai-fallback:end -->
 

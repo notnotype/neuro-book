@@ -16,12 +16,7 @@
             "bun",
             "node",
             "vitepress/client"
-        ],
-        "paths": {
-            "#nb-canon-service": [
-                "../nb-canon/src/service/service.ts"
-            ]
-        }
+        ]
     },
     "include": [
         ".vitepress/**/*.ts",

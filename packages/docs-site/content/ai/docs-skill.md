@@ -25,7 +25,7 @@ NeuroBook 官方文档站推荐的做法很轻：**不下载整站文档，只�
   1. **拉目录**：Agent 请求 `https://docs.neurobook.net/llms.txt`，拿到当前最新全部稳定页目录与 `.md` 直链；
   2. **按需读单页**：按问题命中 1–2 个页面，直接拉取对应 `/<section>/<slug>.md` 纯 Markdown 原文；
   3. **零噪音消费**：所有互动小组件已内嵌结构化等价表格，直接产出准确代码与排错步骤。
-- **底部按钮**：`预览 Agent 实际拉到的纯 Markdown 示例`（可切换查看 `T8` 或 `G9` 的纯净 `.md` 片段）。
+- **底部按钮**：`预览 Agent 实际拉到的纯 Markdown`（从本站实时取 `T8` 或 `G9` 的 `.md` 前 28 行）。
 :::
 
 <!-- ai-fallback:start -->
@@ -37,6 +37,21 @@ NeuroBook 官方文档站推荐的做法很轻：**不下载整站文档，只�
 > | **Claude Code** | `~/.claude/skills/neurobook-docs/SKILL.md`（或项目内 `.claude/skills/neurobook-docs/SKILL.md`） | 保存后新会话即可触发或在指令里点名使用 |
 > | **Codex** | `~/.codex/skills/neurobook-docs/SKILL.md`（或 `~/.agents/skills/neurobook-docs/SKILL.md`） | 保存后按 Skill 规范发现与加载 |
 > | **NeuroBook 内置对话（`$` 标签）** | `user://skills/neurobook-docs/SKILL.md`（在 **设置 → AI → Skill** 点“打开 Skill 文件夹”进入） | 无需重启，目录热刷新立即可用，在对话里打 `$neurobook-docs` 带上 |
+>
+> **各工具的安装命令（把线上 `skill.md` 存进 Skill 目录）**：
+>
+> - Antigravity / 通用：`mkdir -p ~/.agents/skills/neurobook-docs && curl -fsSL https://docs.neurobook.net/skill.md -o ~/.agents/skills/neurobook-docs/SKILL.md`
+> - Claude Code：`mkdir -p ~/.claude/skills/neurobook-docs && curl -fsSL https://docs.neurobook.net/skill.md -o ~/.claude/skills/neurobook-docs/SKILL.md`
+> - Codex：`mkdir -p ~/.codex/skills/neurobook-docs && curl -fsSL https://docs.neurobook.net/skill.md -o ~/.codex/skills/neurobook-docs/SKILL.md`
+> - NeuroBook 内置：在 设置 → AI → Skill 点“打开 Skill 文件夹”，新建 neurobook-docs/SKILL.md，粘进 https://docs.neurobook.net/skill.md 的内容
+>
+> **Agent 读文档的三步**：
+>
+> 1. 拉目录：Agent 请求 https://docs.neurobook.net/llms.txt，拿到当前最新的全部稳定页目录与 .md 直链
+> 2. 按需读单页：按问题命中 1–2 个页面，直接拉取对应 `/<section>/<slug>.md` 纯 Markdown 原文
+> 3. 零噪音消费：互动小组件在 .md 里已换成结构化的等价表格，直接产出准确代码与排错步骤
+>
+> 预览 Agent 实际拉到的纯 Markdown：T8（/tutorials/safe-workspace.md）、G9（/guides/worldlines.md），点开显示该页 `.md` 的实时前 28 行。
 <!-- ai-fallback:end -->
 
 ## 完整可安装的 `SKILL.md`（直接复制使用）

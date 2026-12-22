@@ -77,7 +77,12 @@ onMounted(revealActiveItem);
             <AiBar />
           </div>
 
-          <Content class="doc-content" />
+          <!-- 全文检索只索引稳定页的正文（lib/search-index.ts）；编号作为结果里的元数据 -->
+          <Content
+            class="doc-content"
+            :data-pagefind-body="currentPage && !currentPage.placeholder ? '' : undefined"
+            :data-pagefind-meta="currentPage && !currentPage.placeholder ? `code:${currentPage.code}` : undefined"
+          />
           <p v-if="currentPage?.placeholder" class="doc-placeholder">
             <span class="sb-soon-tag">待实装</span>
           </p>

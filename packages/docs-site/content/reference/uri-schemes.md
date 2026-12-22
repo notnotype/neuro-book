@@ -30,24 +30,26 @@ NeuroBook 不向浏览器与 Agent 暴露服务端磁盘绝对路径（用户自
 
 文件服务本身不识别 Agent 的单数地址（浏览器的 `project://` 除外）。`nbook.agent` 在会话资源视图（`SessionResources`）中先将单数地址改写为全局地址，再交由文件服务执行。
 
-:::widget{name="UriRewriteSimulator" presets="project,session,profile,tmp,bot"}
+:::widget{name="UriRewriteSimulator" presets="project,projects,session,bot"}
 - **输入区**：选择会话类型（绑定作品的普通会话 / 无作品会话 / Bot 主对话 / 子代理会话），输入单数或短名地址（如 `project://第1章.md`、`session://plan.md`、`session://Attachments/a.png`、`bot://memory/note.md`、`bot://persona.md`）。
-- **输出区**：实时展示改写后的全局地址、是否属于会话自有目录（`own` 免问写入）、以及在 `ask` / `allow-writes` / `auto` / `plan` 模式下的读写结果与失败码。
+- **输出区**：实时展示改写后的全局地址、是否属于会话自有目录（`own` 免问写入）、以及 `ask` 模式下的写入结果与失败码。
 :::
 
 <!-- ai-fallback:start -->
-> **互动演示等价表：Agent 单数地址改写与权限判定示例**
+> **互动演示等价表：Agent 单数地址改写与权限判定示例（写操作结果按 `ask` 模式）**
 >
 > | 会话上下文 | 输入地址 | 改写后的全局地址 | 是否自有目录（`own`） | 写操作结果（`ask` 模式） |
 > |---|---|---|---|---|
-> | 绑定作品 `p1`（短名 `xingxia`） | `project://第1章.md` | `projects://p1/第1章.md` | 否 | 询问审批 |
-> | 绑定作品 `p1`（短名 `xingxia`） | `projects://xingxia/第1章.md` | `projects://p1/第1章.md` | 否 | 询问审批（与 `project://` 等价） |
+> | 绑定作品 p1（短名 xingxia） | `project://第1章.md` | `projects://p1/第1章.md` | 否 | 询问审批 |
+> | 绑定作品 p1（短名 xingxia） | `projects://xingxia/第1章.md` | `projects://p1/第1章.md` | 否 | 询问审批（与 `project://` 等价） |
 > | 无主项目会话 | `project://第1章.md` | 改写失败：`no-project` | 否 | 失败（`no-project`） |
-> | 会话 `s1` | `session://plan.md` | `sessions://s1/home/plan.md` | **是** | 免问放行（`own`） |
-> | 会话 `s1` | `session://Attachments/a.txt` | `sessions://s1/home/Attachments/a.txt` | **否**（宿主子目录不分大小写） | 执行被拒（`permission-denied`） |
-> | Bot `lyra` 主对话 | `bot://memory/a.md`（`memory/` 已在） | `bots://lyra/memory/a.md` | **是** | 免问放行（`own`） |
-> | Bot `lyra` 主对话 | `bot://persona.md` | `bots://lyra/persona.md` | **否**（`except: ["persona.md"]`） | 询问审批 |
-> | Bot `lyra` 派出的子代理 | `bot://memory/a.md` | 改写失败：`no-owner-root` | 否 | 失败（`no-owner-root`） |
+> | 绑定作品 p1（短名 xingxia） | `session://plan.md` | `sessions://s1/home/plan.md` | **是** | 免问放行（`own`） |
+> | 绑定作品 p1（短名 xingxia） | `session://Attachments/a.txt` | `sessions://s1/home/Attachments/a.txt` | **否**（宿主子目录不分大小写） | 执行被拒（`permission-denied`） |
+> | Bot lyra 主对话 | `bot://memory/a.md` | `bots://lyra/memory/a.md` | **是**（`memory/` 已在） | 免问放行（`own`） |
+> | Bot lyra 主对话 | `bot://persona.md` | `bots://lyra/persona.md` | **否**（`except: ["persona.md"]`） | 询问审批 |
+> | Bot lyra 派出的子代理 | `bot://memory/a.md` | 改写失败：`no-owner-root` | 否 | 失败（`no-owner-root`） |
+>
+> 小组件也接受自己输入的地址，按同一套规则算：`project://…` 改写成 `projects://<主项目 id>/…`，无主项目报 `no-project`；`projects://<短名>/…` 的短名换成作品 id；`session://…` 改写成 `sessions://<会话 id>/home/…`，`attachments/`、`artifacts/`、`jobs/` 三个宿主子目录（不分大小写）不算自有、写入被拒，其余算自有、免问放行；`bot://…` 只在 Bot 主对话里改写成 `bots://<bot id>/…`（子代理报 `no-owner-root`），`memory/` 下算自有，`persona.md` 例外要询问审批。别的方案不在这个演示里。
 <!-- ai-fallback:end -->
 
 ### 完整单数地址改写规则

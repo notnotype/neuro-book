@@ -19,19 +19,23 @@ NeuroBook 官方文档站的每一页顶部，都准备了 **4 个 AI 协作按�
 - **展示**：还原文档页右上角的 4 颗真实按钮——`复制 Markdown`、`在 ChatGPT 打开`、`在 Claude 打开`、`在 Gemini 打开`。
 - **交互**：
   - 点 **复制 Markdown**：右侧预览区弹出当前页纯净 `.md` 文本（所有 `:::widget` 已自动替换为内置等价表格），提示“已复制纯 Markdown”；
-  - 点 **在 ChatGPT 打开** / **在 Claude 打开**：展示拼接好的带查询参数链接与自动带入的预设提问词（含本页 `.md` 直链），提示“打开后自动填入输入框”；
-  - 点 **在 Gemini 打开**：高亮实话提示条——“Gemini 网页端暂不支持 URL 预填提示词：已为你把预设提示词与本页 `.md` 链接复制到剪贴板，切到新标签页按 `Ctrl+V` / `Cmd+V` 即可发送”。
+  - 点 **在 ChatGPT 打开** / **在 Claude 打开**：展示拼接好的带查询参数链接与自动带入的预设提问词（含本页 `.md` 直链），另给一个真正打开的链接；
+  - 点 **在 Gemini 打开**：复制整页 Markdown，并高亮实话提示条——“Gemini 网页端暂不支持 URL 预填提示词：已把本页 Markdown 复制到剪贴板，切到新标签页按 Ctrl+V / Cmd+V 即可发送”。
 :::
 
 <!-- ai-fallback:start -->
-> **互动演示等价表：文档页顶 4 个 AI 按钮的真实行为对比**
+> **互动演示等价表：文档页顶 4 个 AI 按钮的真实行为对比（示例页 `/tutorials/safe-workspace`）**
 >
 > | 按钮 | 实际触发动作 | 适合什么场景 | 需要手动粘贴吗 |
 > |---|---|---|---|
 > | **复制 Markdown** | 把当前页面的纯净 `.md` 正文（含交互小组件的等价 Markdown 表格/清单）直接写入剪贴板 | 任何网页 AI、本机客户端、或直接粘给 NeuroBook 里的星璃；**最稳、不受目标 AI 联网限制** | 需要自己粘到目标对话框 |
-> | **在 ChatGPT 打开** | 打开 `chatgpt.com` 并通过 URL 参数直接预填提示词与本页 `.md` 链接 | 想让联网版 ChatGPT 直接读这一页并继续追问 | 不需要，回车即发 |
-> | **在 Claude 打开** | 打开 `claude.ai/new` 并通过 URL 参数直接预填提示词与本页 `.md` 链接 | 想让支持网页读取的 Claude 直接按本页文档解答 | 不需要，回车即发 |
-> | **在 Gemini 打开** | 先自动复制「预设提示词 + 本页 `.md` 链接」到剪贴板，再打开 `gemini.google.com/app` | 习惯用 Gemini 网页端一起读文档的读者 | **需要粘贴一次**（因 Gemini 网页端暂不支持 URL 预填提示词） |
+> | **在 ChatGPT 打开** | 打开 `chat.openai.com/?hint=search&q=…`，地址里预填一句提示词，提示词带着本页 `.md` 链接 | 想让联网版 ChatGPT 直接读这一页并继续追问 | 不需要，回车即发 |
+> | **在 Claude 打开** | 打开 `claude.ai/new?q=…`，地址里预填同一句提示词 | 想让支持网页读取的 Claude 直接按本页文档解答 | 不需要，回车即发 |
+> | **在 Gemini 打开** | 先把本页整页 Markdown 复制到剪贴板，再打开 `gemini.google.com/app` | 习惯用 Gemini 网页端一起读文档的读者 | **需要粘贴一次**（因 Gemini 网页端暂不支持 URL 预填提示词） |
+>
+> 预填的提示词：`Read https://docs.neurobook.net/tutorials/safe-workspace.md so I can ask questions about it.`
+>
+> 点 Gemini 时的提示：Gemini 网页端暂不支持 URL 预填提示词：已把本页 Markdown 复制到剪贴板，切到新标签页按 Ctrl+V / Cmd+V 即可发送
 <!-- ai-fallback:end -->
 
 ## 为什么直接复制 Markdown 比复制网页好得多？

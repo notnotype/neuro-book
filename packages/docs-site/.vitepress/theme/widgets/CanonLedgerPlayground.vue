@@ -8,8 +8,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from "vue";
 import type { PendingCheck, XingxiaWorld } from "./canon/xingxia-world";
+import { CAKE_PRESETS, LATER_LINE } from "./data/world-engine-t6";
 
-const props = withDefaults(defineProps<{ presets?: string }>(), { presets: "300,500,2000" });
+const props = withDefaults(defineProps<{ presets?: string }>(), { presets: CAKE_PRESETS.join(",") });
 const PRESETS = computed(() => props.presets.split(",").map(Number).filter(Number.isFinite));
 
 const ESTIMATE = 300;
@@ -140,7 +141,7 @@ const signed = (n: number) => `${n > 0 ? "+" : ""}${n.toLocaleString("en-US")}`;
       </template>
       <template v-else>
         <div>账本与正文核对一致：余额正好是 <strong class="mono tnum">{{ fmt(balance) }}</strong>，核对提醒已自动消除。</div>
-        <div class="reconcile-quote">“她这才想起来，蛋糕店的价目表，她根本没看。”</div>
+        <div class="reconcile-quote">“{{ LATER_LINE }}”</div>
       </template>
     </div>
   </div>

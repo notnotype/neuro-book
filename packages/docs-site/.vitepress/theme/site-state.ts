@@ -55,10 +55,15 @@ export function toggleTheme() {
 }
 
 export function useCatalog() {
-  const { theme } = useData<DocsThemeConfig>();
+  const { theme, site } = useData<DocsThemeConfig>();
   const route = useRoute();
   const sections = computed(() => theme.value.catalog);
-  const currentPath = computed(() => route.path.replace(/\.html$/, "").replace(/\/$/, "") || "/");
+  /** 不带 base 的站内路径，与卷目的 link 同一种写法（route.path 带着 base，部署到子路径时要先去掉） */
+  const currentPath = computed(() => {
+    const base = site.value.base;
+    const path = route.path.startsWith(base) ? `/${route.path.slice(base.length)}` : route.path;
+    return path.replace(/\.html$/, "").replace(/\/$/, "") || "/";
+  });
   const currentPage = computed<CatalogPage | undefined>(() =>
     sections.value.flatMap((s) => s.pages).find((p) => p.link === currentPath.value),
   );

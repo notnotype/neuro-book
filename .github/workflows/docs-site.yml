@@ -1,0 +1,71 @@
+# 官方文档站（packages/docs-site）构建并发布到 GitHub Pages。
+#
+# - 触发：手动运行，或 master 上文档站及它在浏览器里用到的包有改动时。
+# - 子路径：base 与站点地址取自 configure-pages 的输出。项目页是 /neuro-book/；仓库在 Pages 设置里配了自定义域名时
+#   base_path 为空，站点自动按根路径构建，不用改这里。
+# - 首次启用要在仓库 Settings → Pages 把 Source 设为 GitHub Actions。
+# - 构建产物里有 .well-known/agent-skills/index.json，上传时要带上点开头的目录（include-hidden-files）。
+name: Docs site
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - packages/docs-site/**
+      - packages/nb-canon/**
+      - packages/nb-time/**
+      - packages/nb-markdown-core/**
+      - packages/nb-ui/**
+      - bun.lock
+      - .github/workflows/docs-site.yml
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 同一时间只发布一次；正在发布的不取消（半截的部署会留下新旧混杂的站点）
+concurrency:
+  group: docs-site-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 构建文档站
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # sitemap 的 <lastmod> 取各页最后一次提交的时间，要全历史
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: 读取 Pages 的地址
+        id: pages
+        uses: actions/configure-pages@v6
+      - name: 构建（含 AI 文件、站点地图与 Pagefind 全文索引）
+        working-directory: packages/docs-site
+        env:
+          DOCS_BASE: ${{ steps.pages.outputs.base_path }}/
+          DOCS_SITE_ORIGIN: ${{ steps.pages.outputs.origin }}
+        run: bun run build
+      - name: 断链检查
+        working-directory: packages/docs-site
+        run: bun e2e/check-links.ts .vitepress/dist "${{ steps.pages.outputs.base_path }}/" "${{ steps.pages.outputs.base_url }}"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: packages/docs-site/.vitepress/dist
+          include-hidden-files: true
+
+  deploy:
+    name: 发布到 GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

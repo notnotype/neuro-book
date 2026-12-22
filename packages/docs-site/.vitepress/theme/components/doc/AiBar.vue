@@ -10,6 +10,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { withBase } from "vitepress";
 import { copyText, showToast, useCatalog } from "../../site-state";
+import { aiOpenUrl, type AiTarget } from "../../ai-links";
 
 const { currentPage, theme } = useCatalog();
 const open = ref(false);
@@ -18,7 +19,6 @@ const markdown = ref<string | null>(null);
 
 const mdPath = computed(() => (currentPage.value ? withBase(`${currentPage.value.link}.md`) : ""));
 const mdUrl = computed(() => (currentPage.value ? `${theme.value.siteUrl}${currentPage.value.link}.md` : ""));
-const prompt = computed(() => `Read ${mdUrl.value} so I can ask questions about it.`);
 
 async function load() {
   markdown.value = null;
@@ -40,15 +40,10 @@ async function copyMarkdown() {
   await copyText(markdown.value, "已复制本页 Markdown");
 }
 
-function openIn(target: "chatgpt" | "claude" | "gemini") {
+function openIn(target: AiTarget) {
   open.value = false;
-  const q = encodeURIComponent(prompt.value);
-  if (target === "chatgpt") window.open(`https://chat.openai.com/?hint=search&q=${q}`, "_blank", "noopener");
-  else if (target === "claude") window.open(`https://claude.ai/new?q=${q}`, "_blank", "noopener");
-  else {
-    void copyMarkdown().then(() => showToast("已复制本页 Markdown，在 Gemini 里粘贴即可"));
-    window.open("https://gemini.google.com/app", "_blank", "noopener");
-  }
+  if (target === "gemini") void copyMarkdown().then(() => showToast("已复制本页 Markdown，在 Gemini 里粘贴即可"));
+  window.open(aiOpenUrl(target, mdUrl.value), "_blank", "noopener");
 }
 
 function onDocClick(e: MouseEvent) {
