@@ -186,10 +186,11 @@ test("作者从空作品起步：空状态里新建人物，条目页上改性�
     await expect(activeTabLabel(page)).toHaveText("星瑕");
     await expect(page.locator("[data-notice-bar]")).toContainText("新建“星瑕”");
 
-    // 新建人物带人物与形象两个模块，先看人物分页（author-ui 输出 4、9、37）；性格未知，点它在原处就地改（输出 51）。
+    // 新建人物带人物与形象两个模块，先看“全部模块”（author-ui 输出 4、9、37）；切到人物分页，性格未知，点它在原处就地改（输出 51）。
     // 人物固定 5 个核心分页（人物/关系/目标/知道什么/经历），再接其余模块分页（形象/文字）；空作品没有剧情变更，情节不出。
-    await expect(entryPage(page).getByRole("tab")).toHaveText([/^人物/u, /^关系/u, /^目标/u, /^知道什么/u, /^经历/u, /^形象/u, /^文字/u]);
-    await expect(entryPage(page).getByRole("tab", {selected: true})).toHaveText("人物");
+    await expect(entryPage(page).getByRole("tab")).toHaveText([/^全部模块/u, /^人物/u, /^关系/u, /^目标/u, /^知道什么/u, /^经历/u, /^形象/u, /^文字/u]);
+    await expect(entryPage(page).getByRole("tab", {selected: true})).toContainText("全部模块");
+    await selectTab(entryPage(page).getByRole("tab", {name: "人物"}));
     await entryPage(page).locator("[data-edit=\"character.性格\"]").click();
     const bar = page.locator("[data-field-editor=\"character.性格\"]");
     await bar.getByRole("textbox").fill("银白长发");
@@ -767,7 +768,7 @@ test("Agent 用 canon_write 建条目：批准后树里有它、读得到初值�
     await expect(row(page, "雾崎")).toBeVisible();
     await row(page, "雾崎").click();
     await expect(activeTabLabel(page)).toHaveText("雾崎");
-    // 人物的条目先看人物分页（author-ui 输出 9），主文字在“文字”里。
+    // 主文字在“文字”里（author-ui 输出 9）。
     await selectTab(entryPage(page).getByRole("tab", {name: "文字"}));
     await expect(entryPage(page).locator("[data-entry-text]")).toContainText("星瑕的对头");
     await selectTab(entryPage(page).getByRole("tab", {name: "人物"}));

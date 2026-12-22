@@ -74,7 +74,9 @@ const props = withDefaults(defineProps<{
     looks?: readonly {readonly value: string; readonly label: string}[];
     /** 选中的那一页现在的看法（`looks` 里的值）。默认空串（缺省的那个）。 */
     look?: string;
-}>(), {kind: "", appears: "", appearsLost: false, portrait: null, looks: () => [], look: "", positionLocked: "", deletable: false, name: "", summary: "", sameAs: null, chapters: () => [], position: "", planned: false, notAppeared: false, positionGone: false, disconnected: false, readOnly: "", tabs: () => [], tab: "", lineOptions: () => [], line: "", resolvedLine: "main", canPlan: false, busy: false, addable: () => [], editable: false, editReason: "", aliases: () => []});
+    /** 当前分页要宽版心（“全部模块”的两列活页卡）：页头、分页与内容一起放宽到净宽 1160。默认 false。 */
+    wide?: boolean;
+}>(), {wide: false, kind: "", appears: "", appearsLost: false, portrait: null, looks: () => [], look: "", positionLocked: "", deletable: false, name: "", summary: "", sameAs: null, chapters: () => [], position: "", planned: false, notAppeared: false, positionGone: false, disconnected: false, readOnly: "", tabs: () => [], tab: "", lineOptions: () => [], line: "", resolvedLine: "main", canPlan: false, busy: false, addable: () => [], editable: false, editReason: "", aliases: () => []});
 
 const emit = defineEmits<{
     (event: "update:position", value: string): void;
@@ -112,6 +114,8 @@ defineSlots<{
     bar?(): unknown;
     /** 条目已删除时，“已删除”与恢复按钮下面：这个条目还留着的没提交的主文字。 */
     deleted?(): unknown;
+    /** 页头两栏下面、分页条上面：时光书签带（`TimelineBand`），跟着页头吸顶。 */
+    band?(): unknown;
 }>();
 
 const blockedReason = computed(() => (props.editReason === "" ? undefined : props.editReason));
@@ -278,7 +282,7 @@ watch(() => sticky.value.width, (width) => {
     else if (width < RAIL_LEAVE) railOn.value = false;
 }, {immediate: true});
 const rail = computed(() => railOn.value && props.tabs.length > 0);
-const column = computed(() => ["entry-page__column", ...(rail.value ? ["entry-page__column--rail"] : [])]);
+const column = computed(() => ["entry-page__column", ...(rail.value ? ["entry-page__column--rail"] : []), ...(props.wide ? ["entry-page__column--wide"] : [])]);
 /** 画得出页头：与模板里 `v-else` 那一支同一判断。 */
 const headed = computed(() => !["loading", "failed", "missing", "deleted"].includes(props.status));
 
@@ -440,6 +444,9 @@ watch(rail, async () => {
                             />
                         </div>
                     </div>
+                </div>
+                <div v-if="$slots.band" class="mx-auto" :class="column">
+                    <slot name="band" />
                 </div>
                 <!-- 一个模块一个分页，分页会比一行多：放不下时分页条自己横向滚动，每页照旧写名字（触屏上没有悬停提示，只剩图标认不出是哪一页；author-ui 输出 9）。宽时换成内容左边的竖排。 -->
                 <div v-if="!rail" class="mx-auto mt-3 flex items-end gap-1" :class="column" @contextmenu="onStripContext">
@@ -616,6 +623,10 @@ watch(rail, async () => {
 }
 .entry-page__column--rail {
     --entry-page-rail: 200px;
+}
+/* 放宽（“全部模块”）：两列活页卡各自仍不超过一栏时的阅读宽度。切换分页时直接换，不过渡（同左右分屏的放宽）。 */
+.entry-page__column--wide {
+    max-width: calc(1160px + 64px + var(--entry-page-rail));
 }
 .entry-page__body--rail {
     display: grid;

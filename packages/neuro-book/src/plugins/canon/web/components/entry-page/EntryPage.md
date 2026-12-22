@@ -17,7 +17,7 @@
 
 - 右栏第一行右端是“更多”（只有图标的按钮，可读名“更多”）。`editable` 时里面先有“条目属性…”（发 `properties`，`kind`；`editReason` 非空时不可用）；分隔以后是“删除条目”（危险色；`deletable` 为 false 时不可用）。
 - `editable` 时名字与简介本身是按钮（`data-edit="entry.name"`、`data-edit="entry.summary"`；没有简介时写“一句话简介”），悬停与键盘聚焦时浅底加铅笔（铅笔一直占位，只换透明度，不挪字），点了发出带这个按钮的 `edit-name`、`edit-summary`，宿主在它上面开就地改的浮层。下面一行别名标签，各带“×”（可读名“去掉别名 某某”），末尾“添加别名”：点了出一个输入框，回车或失焦时非空就加上（已有的不再加），Escape 放弃。`editReason` 非空时这些按钮禁用、悬停提示是它；`busy` 时别名的加与去不可用。
-- 确认条的插槽 `bar` 在页头下面、分页内容上面，各分页共用这一处。页头写入失败的原因不在这里：宿主把它放进浮动提示（`PageNotices`）的失败那一行，不推开内容。
+- 插槽 `bar` 在页头下面、分页内容上面，各分页共用这一处，放版式稿落空时的那一行（改值的编辑在右侧抽屉里，`EditDrawer`，不占这里）。页头写入失败的原因不在这里：宿主把它放进浮动提示（`PageNotices`）的失败那一行，不推开内容。
 
 事件：选线发 `update:line`（空串是按章节自动），选位置发 `update:position`，“算上还没发生的情节”发 `update:planned`，切分页发 `update:tab`，点“是谁”的链接发 `open-entry`，点“重试”发 `retry`，选“删除条目”发 `delete`（确认对话框在宿主里）；点名字、简介发 `edit-name`、`edit-summary`（带被点的按钮），别名发 `aliases`（`{add}` 或 `{remove}`），“更多”里的“条目属性…”、点种类、出场、“＋”与竖排的“管理模块”发 `properties`（带入口：`kind`、`appears`、`modules`），点头像发 `open-look`，右键菜单里的“添加模块”打开时发 `add-open`、选了一组发 `add-component`（带类型 id），分页右键的“去掉‘某某’模块”发 `remove-component`，已删除页的“恢复”发 `restore`。对话框与写入都在宿主里。
 
@@ -80,6 +80,8 @@ type EntryPageProps = {
     looks?: readonly {readonly value: string; readonly label: string}[];
     /** 选中的那一页现在的看法（`looks` 里的值）；默认空串（缺省的那个）。 */
     look?: string;
+    /** 当前分页要宽版心（“全部模块”的两列活页卡）：页头、分页与内容一起放宽到净宽 1160；默认 false。 */
+    wide?: boolean;
 };
 
 type EntryPageEmits = {
@@ -105,7 +107,7 @@ type EntryPageEmits = {
 };
 ```
 
-默认插槽是当前分页的内容，放在 `role="tabpanel"` 里；`bar` 插槽在页头之下、分页内容之上，放确认条；`deleted` 插槽只在条目已删除时渲染，在“已删除”与恢复按钮下面，放这个条目还留着的没提交的主文字。
+默认插槽是当前分页的内容，放在 `role="tabpanel"` 里；`band` 插槽在页头两栏下面、分页条上面，跟着页头吸顶，放时光书签带（`TimelineBand`，宿主在作品有章时给）；`bar` 插槽在页头之下、分页内容之上；`deleted` 插槽只在条目已删除时渲染，在“已删除”与恢复按钮下面，放这个条目还留着的没提交的主文字。
 
 ## 状态
 

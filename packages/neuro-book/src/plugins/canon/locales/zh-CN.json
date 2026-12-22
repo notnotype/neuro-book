@@ -1131,5 +1131,27 @@
         "openEntry": "打开条目 {{name}}",
         "receipt": "看这次修改",
         "receiptOther": "修订 {{revision}}（在别的书里）"
+    },
+    "band": {
+        "label": "时光书签",
+        "total": "共 {{count}} 处变动",
+        "count": "{{count}} 处变动",
+        "planned": "计划中",
+        "back": "往前看",
+        "forward": "往后看"
+    },
+    "overview": {
+        "tab": "全部模块",
+        "fields": "{{count}} 项",
+        "layout": "版式",
+        "layoutFor": "编辑“{{module}}”的版式",
+        "focus": "单独看",
+        "focusFor": "单独看“{{module}}”"
+    },
+    "drawer": {
+        "label": "{{label}}的编辑与来历",
+        "close": "关闭",
+        "origin": "演变来历",
+        "edit": "改这个值"
     }
 }

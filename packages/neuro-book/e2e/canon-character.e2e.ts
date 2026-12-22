@@ -88,7 +88,7 @@ async function openEntry(page: Page, name: string): Promise<void> {
     await expect(positionSelect(page)).toBeVisible();
 }
 
-test("验收 17 的前一半：空作品里新建人物，先看人物分页；短项在编辑卡里改、别的内容与保存按钮不动、看着最初时没有意图一行；成段的文字在原文下方的浮层里、盖住下一节而下一节不动，贴着底边打开时翻到原文上方、比窗口还高时贴着露出来的第一行，保存都在窗口里；成段的按 Escape、短项点外面都不存；加一项资料排在短资料末尾；上传立绘以后人物分页换成这张图", async ({page}) => {
+test("验收 17 的前一半：空作品里新建人物，先看“全部模块”，切到人物分页；短项在编辑卡里改、别的内容与保存按钮不动、看着最初时没有意图一行；成段的文字在原文下方的浮层里、盖住下一节而下一节不动，贴着底边打开时翻到原文上方、比窗口还高时贴着露出来的第一行，保存都在窗口里；成段的按 Escape、短项点外面都不存；加一项资料排在短资料末尾；上传立绘以后人物分页换成这张图", async ({page}) => {
     await open(page, "blank");
     const empty = page.locator("[data-entries-empty]");
     // 设定视图没显示时点活动栏把它打开（已显示时再点会收起侧栏）。
@@ -102,9 +102,10 @@ test("验收 17 的前一半：空作品里新建人物，先看人物分页；�
     await expect(dialog.getByRole("group", {name: "模板"}).getByRole("button", {name: "主要角色"})).toBeEnabled();
     await page.locator("[data-new-entry] input").first().fill("星瑾");
     await dialog.getByRole("button", {name: "新建", exact: true}).click();
-    await expect(tab(page, "人物")).toHaveAttribute("aria-selected", "true");
-    // 空作品里还没有剧情变更：经历与情节不出（author-ui 输出 9）。
-    await expect(entryPage(page).getByRole("tab")).toHaveText([/^人物/u, /^形象/u, /^文字/u]);
+    await expect(tab(page, "全部模块")).toHaveAttribute("aria-selected", "true");
+    // 人物固定 5 个核心分页，再接其余模块分页；空作品里还没有剧情变更，情节不出（author-ui 输出 9）。
+    await expect(entryPage(page).getByRole("tab")).toHaveText([/^全部模块/u, /^人物/u, /^关系/u, /^目标/u, /^知道什么/u, /^经历/u, /^形象/u, /^文字/u]);
+    await selectTab(tab(page, "人物"));
     const card = entryPage(page).locator("[data-character-card]");
     await expect(card.locator("[data-fact='性别']")).toContainText("填写");
     await expect(card.locator("[data-portrait]")).toHaveAttribute("data-portrait", "no-image");

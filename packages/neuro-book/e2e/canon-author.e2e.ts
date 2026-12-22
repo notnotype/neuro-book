@@ -75,7 +75,7 @@ const originPopover = (page: Page) => page.locator("[data-origin-popover]");
 const fieldValue = (page: Page, path: string) => entryPage(page).locator(`[data-edit="${path}"]`);
 /** 专门界面里就地改的编辑器（输出 51）：短项在浮层里（传送到页面根上），成段的文字浮在原处。 */
 const inlineEditor = (page: Page, path: string) => page.locator(`[data-field-editor="${path}"]`);
-/** 切到文字分页：人物的条目打开时先看人物分页（输出 9）。 */
+/** 切到文字分页：条目打开时先看“全部模块”（输出 9）。 */
 const textTab = (page: Page) => selectTab(entryPage(page).getByRole("tab", {name: "文字"}));
 /** 条目页各分页的名字：只剩图标时取可访问名（`aria-label`），条数不算。 */
 const tabNames = (page: Page): Promise<string[]> => entryPage(page).getByRole("tab").evaluateAll((tabs) => tabs.map((tab) => (tab.getAttribute("aria-label") ?? tab.textContent ?? "").replace(/\s*\d+$/u, "").trim()));
@@ -132,10 +132,11 @@ test("验收 1：设定树与条目页：马甲在本体下面、标签标题与
     await expect(crumbs(page)).toHaveText(["故事", "人物", "星瑕", "哥哥"]);
     await crumbs(page).filter({hasText: "星瑕"}).click();
     await expect(activeTabLabel(page)).toHaveText("星瑕");
-    // 人物的条目先看人物分页，形象跟在后面、文字在它们之后（输出 9）。
-    await expect(entryPage(page).getByRole("tab", {selected: true})).toHaveText("人物");
+    // 先看“全部模块”，一个模块一张活页卡；人物的分页在文字前面（输出 9）。
+    await expect(entryPage(page).getByRole("tab", {selected: true})).toContainText("全部模块");
+    await expect(entryPage(page).locator("[data-module-card='character'] [data-character-card]")).toBeVisible();
     // 编辑区窄时没选中的分页只剩图标（author-ui 输出 9），名字在可访问名里。
-    await expect.poll(() => tabNames(page)).toEqual(["人物", "关系", "目标", "知道什么", "经历", "形象", "文字", "数值", "情节"]);
+    await expect.poll(() => tabNames(page)).toEqual(["全部模块", "人物", "关系", "目标", "知道什么", "经历", "形象", "文字", "数值", "情节"]);
     await textTab(page);
 
     const latest = await value(page, "panel.存款").innerText();
@@ -524,12 +525,12 @@ test("验收 51：看“最初”时改一个值，没有意图那一行，也�
 
 /**
  * 页面或视图里会横着滚的地方：根自己、它里面 `overflow-x` 是 auto 或 scroll 的元素、它外面最近的那个滚动容器，内容比宽度宽的都算；
- * 再加上整页。空数组是没有。横排的分页条放不下时本来就在自己里面横向滚动（author-ui 输出 9），不算。
+ * 再加上整页。空数组是没有。横排的分页条与时光书签带放不下时本来就在自己里面横向滚动（author-ui 输出 7、9），不算。
  */
 async function horizontalScrolls(root: Locator): Promise<string[]> {
     return root.first().evaluate((element) => {
         const scrolls = (node: Element) => ["auto", "scroll"].includes(getComputedStyle(node).overflowX);
-        const candidates = [element, ...element.querySelectorAll("*")].filter((node) => node === element || (scrolls(node) && node.getAttribute("aria-label") !== "条目的分页"));
+        const candidates = [element, ...element.querySelectorAll("*")].filter((node) => node === element || (scrolls(node) && node.getAttribute("aria-label") !== "条目的分页" && node.closest("[data-timeline-band]") === null));
         for (let up = element.parentElement; up !== null; up = up.parentElement) {
             if (!scrolls(up)) continue;
             candidates.push(up);
@@ -605,7 +606,7 @@ test("验收 14：390 像素宽时，条目页、回执页、变更详情页与�
     // 变窄以后仍在看得见的范围里（中心点上是它自己；click 会先把它滚进来，看不出来）。
     await openEntry(page, "星瑕");
     const strip = entryPage(page).getByRole("tablist", {name: "条目的分页"});
-    for (const tab of ["文字", "人物", "形象", "数值", "情节"]) {
+    for (const tab of ["全部模块", "文字", "人物", "形象", "数值", "情节"]) {
         await selectTab(entryPage(page).getByRole("tab", {name: new RegExp(`^${tab}`, "u")}));
         await page.setViewportSize({width: 390, height: 844});
         const selected = strip.getByRole("tab", {selected: true});

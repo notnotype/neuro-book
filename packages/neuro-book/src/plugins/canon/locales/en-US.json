@@ -1133,5 +1133,27 @@
         "openEntry": "Open entry {{name}}",
         "receipt": "See this change",
         "receiptOther": "Revision {{revision}} (in another book)"
+    },
+    "band": {
+        "label": "Timeline",
+        "total": "Changes in all: {{count}}",
+        "count": "Changes: {{count}}",
+        "planned": "Planned",
+        "back": "Scroll back",
+        "forward": "Scroll forward"
+    },
+    "overview": {
+        "tab": "All modules",
+        "fields": "Fields: {{count}}",
+        "layout": "Layout",
+        "layoutFor": "Edit the layout of “{{module}}”",
+        "focus": "Open",
+        "focusFor": "Open “{{module}}” on its own"
+    },
+    "drawer": {
+        "label": "Edit and history of {{label}}",
+        "close": "Close",
+        "origin": "History",
+        "edit": "Edit this value"
     }
 }

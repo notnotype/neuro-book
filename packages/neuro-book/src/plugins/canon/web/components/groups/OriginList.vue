@@ -89,6 +89,12 @@ watch(() => [props.remaining, props.loading] as const, ([remaining, loading]) =>
     grid-template-columns: minmax(4em, 1fr) auto auto auto;
     column-gap: 0.75rem;
 }
+/* 手机宽时放在“全部模块”的活页卡里（外面的查询容器窄于 18rem）：卡片的内边距占掉一截，四列按原来的间距放不下，会把页面撑出横向滚动。 */
+@container (max-width: 18rem) {
+    .origin-list__rows {
+        column-gap: 0.375rem;
+    }
+}
 .origin-list__row {
     grid-column: 1 / -1;
     display: grid;

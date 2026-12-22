@@ -3,6 +3,7 @@ import type ImageInput from "nbook/plugins/canon/web/components/editing/ImageInp
 import type FieldInput from "nbook/plugins/canon/web/components/editing/FieldInput.vue";
 import type ElementDialog from "nbook/plugins/canon/web/components/editing/ElementDialog.vue";
 import type ConfirmBar from "nbook/plugins/canon/web/components/editing/ConfirmBar.vue";
+import type EditDrawer from "nbook/plugins/canon/web/components/editing/EditDrawer.vue";
 import type SuggestInput from "nbook/plugins/canon/web/components/editing/SuggestInput.vue";
 import type RecordForm from "nbook/plugins/canon/web/components/editing/RecordForm.vue";
 
@@ -47,11 +48,22 @@ export const fixtures: LabFixture[] = [
         ],
         load: async () => (await import("./ElementDialogFixture.vue")).default,
     }),
+    defineLabFixture<typeof EditDrawer>({
+        component: "EditDrawer",
+        scenes: [
+            {id: "edit", label: "改一个值：上编辑、下来历", input: {props: {open: true, title: "现在在哪", kicker: "人物"}}},
+            {id: "impact", label: "改的时候有别的变化", input: {props: {open: true, title: "现在在哪", kicker: "人物"}}},
+            {id: "origin-only", label: "只看来历", input: {props: {open: true, title: "现在在哪", kicker: "人物"}}},
+        ],
+        load: async () => (await import("./EditDrawerFixture.vue")).default,
+    }),
     defineLabFixture<typeof ConfirmBar>({
         component: "ConfirmBar",
         scenes: [
             {id: "number", label: "改一个数：预览写回哪里与带来的变化", input: {props: {label: "存款", kind: "number" as const, unit: "元", intents: ["creative" as const, "story" as const], preview: {route: "改第 2 章“领了打工的工资”那一笔", impact: ["少了 1 条待处理", "魔力跟着变成 3,000"]}}, model: {value: "2,800", intent: "creative" as const}}},
             {id: "unknown", label: "不确定有没有写进去", input: {props: {label: "存款", kind: "number" as const, intents: ["creative" as const], preview: {route: "改初值", impact: []}, error: "不确定这次改动有没有写进去", recheck: true}, model: {value: "800", intent: "creative" as const}}},
+            {id: "drawer-story", label: "抽屉：从第 42 章起，“发生了什么”与影响在浅槽里", input: {props: {variant: "drawer" as const, label: "现在在哪", kind: "text" as const, intents: ["creative" as const, "story" as const], intentLabels: {creative: "从最初起", story: "从第 42 章起"}, noteFallback: "现在在哪变了", preview: {route: "在第 42 章末尾记一条变更", impact: []}}, model: {value: "南城旧钟楼顶层钟亭暗室", intent: "story" as const, note: "林夫人眼线逼近三层阁楼"}}},
+            {id: "drawer-creative", label: "抽屉：从最初起（“发生了什么”藏起来、槽不变高），有别的变化", input: {props: {variant: "drawer" as const, label: "现在在哪", kind: "text" as const, intents: ["creative" as const, "story" as const], intentLabels: {creative: "从最初起", story: "从第 42 章起"}, noteFallback: "现在在哪变了", preview: {route: "改最初的值", impact: ["少了 1 条待处理", "“在这里的人”跟着变"]}}, model: {value: "城西老钟铺", intent: "creative" as const, note: ""}}},
             {id: "inline-note", label: "就地改：选剧情里变了，多一行“发生了什么”", input: {props: {variant: "inline" as const, rows: 1, label: "年龄", kind: "text" as const, intents: ["creative" as const, "story" as const], intentLabels: {creative: "从最初起", story: "从第 3 章起"}, noteFallback: "年龄变成 十八", preview: {route: "在第 3 章末尾记一条变更", impact: []}}, model: {value: "十八", intent: "story" as const, note: ""}}},
             {id: "inline-passage", label: "就地改：成段的文字（Ctrl+回车保存），变化多于一条时收成“还有 N 项”", input: {props: {variant: "inline" as const, rows: 3, label: "性格", kind: "text" as const, intents: ["creative" as const, "story" as const], intentLabels: {creative: "从最初起", story: "从第 3 章起"}, noteFallback: "性格变了", preview: {route: "改最初的值", impact: ["少了 1 条待处理", "第 3 章那一笔跟着改", "第 5 章的核对要重新看"]}}, model: {value: "迟钝，情商不高，做事认真。嘴硬心软，其实很在意妹妹。", intent: "creative" as const, note: ""}}},
             {id: "inline-unknown", label: "就地改：不确定有没有写进去，“再查一次”在按钮那一行", input: {props: {label: "性别", kind: "suggest" as const, options: ["男", "女", "不明"], intents: ["creative" as const], error: "不确定这次改动有没有写进去", recheck: true, variant: "inline" as const}, model: {value: "女", intent: "creative" as const}}},

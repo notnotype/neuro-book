@@ -106,6 +106,16 @@ async function setup(project: readonly PluginDefinition[] = [], browser: readonl
     return {other, page, open, tree};
 }
 
+/**
+ * 换分页，并等旧的一页退场完。分页之间是先出后进的过渡，退场期间旧的内容还在页面里：打开条目页先看“全部模块”，它的卡片里有和模块
+ * 分页一样的值与按钮，不等的话会点到正在消失的那一份。
+ */
+async function switchTab(opened: Pick<Opened, "wrapper" | "state">, tab: string): Promise<void> {
+    opened.state.tab = tab;
+    await nextTick();
+    await waitUntil(`换到分页 ${tab}`, () => opened.wrapper.find("[data-tab-content]").exists() && !opened.wrapper.find(".entry-page-tab-leave-active").exists());
+}
+
 const valueText = (wrapper: ReturnType<typeof mount>): string => wrapper.find("[data-entry-text] [data-value]").text();
 /** 一行里各段的文字用空格隔开（段与段之间在页面上是间距，不是空格）。 */
 /** 看得见的字：逐个节点取，块与块之间一个空格；只给读屏的（`sr-only`，例如来历里的“变化”“结果”）不算。 */
@@ -197,6 +207,7 @@ describe("条目页", () => {
         expect(page.breadcrumbs!(brotherId)?.[2]?.command).toEqual({id: "nbook.canon.open-entry", args: {id}});
 
         const star2 = await open(id);
+        await switchTab(star2, "text");
         await waitUntil("文字里的值", () => star2.wrapper.find("[data-entry-text] [data-value]").exists());
         expect(valueText(star2.wrapper)).toBe("900");
         expect(star2.wrapper.text()).toContain("第 2 章改过");
@@ -205,6 +216,26 @@ describe("条目页", () => {
         star2.state.position = "1:end";
         await waitUntil("第 1 章末尾的值", () => valueText(star2.wrapper) === "1,200");
         expect(star2.wrapper.text()).not.toContain("读取中");
+    });
+
+    it("时光书签带：列最初与这个条目变过的章（条数与那一句），勾着此刻的位置；点“最初”整页换到最初，点第 1 章换到那一章末尾", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        await publish(other.canon, [change(id, "1", "领了工资", 200), change(id, "2", "买了书", -300)]);
+        const {wrapper, state} = await open(id);
+        await switchTab({wrapper, state}, "text");
+        await waitUntil("书签带", () => wrapper.findAll("[data-timeline-band] [role='radio']").length === 3);
+        const radios = () => wrapper.findAll("[data-timeline-band] [role='radio']");
+        expect(radios().map((radio) => radio.attributes("aria-label"))).toEqual(["最初", "第 1 章，1 处变动，领了工资", "第 2 章，1 处变动，买了书"]);
+        expect(radios().map((radio) => radio.attributes("aria-checked"))).toEqual(["false", "false", "true"]);
+        await radios()[0]!.trigger("click");
+        expect(state.position).toBe("initial");
+        await waitUntil("最初的值", () => valueText(wrapper) === "1,000");
+        await radios()[1]!.trigger("click");
+        expect(state.position).toBe("1:end");
+        await waitUntil("第 1 章末尾的值", () => valueText(wrapper) === "1,200");
+        expect(radios().map((radio) => radio.attributes("aria-checked"))).toEqual(["false", "true", "false"]);
     });
 
     it("点值才读来历：从新到旧，估计的依据写“估计”，初值在最后；再点收起", async () => {
@@ -235,6 +266,7 @@ describe("条目页", () => {
         const id = (await publish(other.canon, [star]))[star.id]!;
         await publish(other.canon, [change(id, "1", "领了工资", 200), change(id, "2", "买了书", -300)]);
         const {wrapper, state} = await open(id);
+        await switchTab({wrapper, state}, "text");
         await waitUntil("值", () => wrapper.find("[data-entry-text] [data-value]").exists() && valueText(wrapper) === "900");
         await wrapper.get("[data-entry-text] [data-value]").trigger("click");
         await waitUntil("来历", () => originRows(wrapper).length === 3);
@@ -274,7 +306,8 @@ describe("条目页", () => {
         const id = (await publish(other.canon, [star]))[star.id]!;
         await publish(other.canon, Array.from({length: 25}, (_, index) => change(id, index < 12 ? "1" : "2", `第 ${String(index + 1)} 笔`, 10)));
 
-        const {wrapper} = await open(id);
+        const {wrapper, state} = await open(id);
+        await switchTab({wrapper, state}, "text");
         await waitUntil("文字里的值", () => wrapper.find("[data-entry-text] [data-value]").exists());
         await wrapper.get("[data-entry-text] [data-value]").trigger("click");
         await waitUntil("第一页", () => originRows(wrapper).length === 21);
@@ -296,6 +329,7 @@ describe("条目页", () => {
         await publish(other.canon, [change(ids[star.id]!, "1", "领了工资", 200)]);
 
         const first = await open(ids[star.id]!);
+        await switchTab(first, "text");
         await waitUntil("值", () => first.wrapper.find("[data-entry-text] [data-value]").exists());
         first.state.position = "1:start";
         await waitUntil("换了位置", () => valueText(first.wrapper) === "1,000");
@@ -304,6 +338,7 @@ describe("条目页", () => {
         first.wrapper.unmount();
 
         const second = await open(ids[sister.id]!);
+        await switchTab(second, "text");
         await waitUntil("星瑾的值", () => second.wrapper.find("[data-entry-text] [data-value]").exists() && valueText(second.wrapper) === "50");
         expect(second.state.position).toBeNull();
 
@@ -318,6 +353,7 @@ describe("条目页", () => {
         const id = (await publish(other.canon, [star]))[star.id]!;
         await publish(other.canon, [change(id, "2", "买了书", -300)]);
         const {wrapper, state} = await open(id);
+        await switchTab({wrapper, state}, "text");
         await waitUntil("值", () => wrapper.find("[data-entry-text] [data-value]").exists() && valueText(wrapper) === "700");
         state.position = "1:end";
         await waitUntil("第 1 章末尾", () => valueText(wrapper) === "1,000");
@@ -341,20 +377,24 @@ describe("条目页", () => {
         await waitUntil("值", () => wrapper.find("[data-entry-text] [data-value]").exists());
         const tabs = () => wrapper.findAll("[role='tab']").map((tab) => tab.text().replace(/\s+/gu, ""));
         await waitUntil("情节的条数", () => tabs().includes("情节2"));
-        expect(tabs()).toEqual(["文字", "人物", "数值", "情节2"]);
+        // 两个以上模块时最前面是“全部模块”（一个模块一张活页卡），打开时选中它（输出 9）。
+        expect(tabs()).toEqual(["全部模块2", "文字", "人物", "数值", "情节2"]);
+        expect(state.tab).toBeNull();
+        expect(wrapper.get("[role='tab'][aria-selected='true']").text()).toContain("全部模块");
+        expect(wrapper.findAll("[data-module-card]")).toHaveLength(2);
 
-        state.tab = "plot";
+        await switchTab({wrapper, state}, "plot");
         await waitUntil("情节", () => wrapper.findAll("[data-change]").length === 2);
         expect(wrapper.findAll("[data-change]").map((row) => row.text().replace(/\s+/gu, ""))).toEqual(["第2章买了书存款−300", "第1章领了工资存款+200"]);
 
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         // 人物分页用它的专门界面（输出 49）：条目数据里没写的（性别、身份等）写“填写”。
         await waitUntil("人物的界面", () => wrapper.find("[data-character-card]").exists());
         expect(wrapper.get("[data-fact='性别']").text()).toContain("填写");
         expect(wrapper.get("[data-edit='character.性格']").text()).toContain("黑发");
         expect(wrapper.get("[data-fact='身份']").text()).toContain("填写");
 
-        state.tab = "data:panel";
+        await switchTab({wrapper, state}, "data:panel");
         await waitUntil("面板的值卡与流水", () => wrapper.find("[data-card='panel.存款']").exists() && originRows(wrapper).length === 3);
         expect(wrapper.get("[data-card='panel.存款']").text()).toContain("900 元");
     });
@@ -375,7 +415,7 @@ describe("条目页", () => {
 
         const {wrapper, state} = await open(id);
         await waitUntil("情节的条数", () => wrapper.findAll("[role='tab']").some((tab) => tab.text().replace(/\s+/gu, "") === "情节3"));
-        state.tab = "plot";
+        await switchTab({wrapper, state}, "plot");
         await waitUntil("情节", () => wrapper.findAll("[data-change]").length === 3);
         const rows = wrapper.findAll("[data-change]").map((row) => row.text().replace(/\s+/gu, ""));
         expect(rows.find((row) => row.includes("楔子"))).toMatch(/^第2章楔子/u);
@@ -394,7 +434,7 @@ describe("条目页", () => {
         const id = (await publish(other.canon, [star]))[star.id]!;
         await publish(other.canon, [change(id, "1", "领了工资", 200), change(id, "2", "买了书", -300)]);
         const {wrapper, state} = await open(id);
-        state.tab = "data:panel";
+        await switchTab({wrapper, state}, "data:panel");
         await waitUntil("数值的卡片", () => wrapper.find("[data-card='panel.存款']").exists());
         const selectedTab = () => wrapper.get("[role='tab'][aria-selected='true']");
         const look = async (label: "用户视图" | "AI视图" | "原始视图"): Promise<void> => {
@@ -421,7 +461,7 @@ describe("条目页", () => {
         expect(wrapper.get("[data-raw-changes]").text()).toContain("买了书");
 
         // 换到人物分页回到用户视图，分页上不写看法；人物模块没有剧情变更改过。
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         await waitUntil("人物的卡片", () => wrapper.find("[data-character-card]").exists());
         expect(wrapper.find("[data-raw-view]").exists()).toBe(false);
         expect(selectedTab().text()).not.toContain("视图");
@@ -430,7 +470,7 @@ describe("条目页", () => {
         expect(wrapper.get("[data-raw-initial]").text()).toContain("黑发");
     });
 
-    it("人物条目：种类登记的默认模块排在“文字”前面、打开时先看人物；条目属性里适用于人物的排在前面，有人物的模板，一次加几个模块是一条修订，取消勾选是去掉（输出 9、38、41）", async () => {
+    it("人物条目：种类登记的默认模块排在“文字”前面、打开时先看“全部模块”；条目属性里适用于人物的排在前面，有人物的模板，一次加几个模块是一条修订，取消勾选是去掉（输出 9、38、41）", async () => {
         // 一个不写适用种类的类型，id 排在内置的前面：没有按种类排时它会是下拉里的第一项。
         const badge: PluginDefinition = {id: "a.test", entries: [], contributions: [{capability: CANON_COMPONENTS_POINT, id: "a.test.badge", declaration: {label: "徽章", namespace: "badge", version: 1, fields: [{id: "图案", label: "图案", kind: "text"}]}}]};
         const {other, open} = await setup([badge]);
@@ -440,11 +480,12 @@ describe("条目页", () => {
         const tabs = () => wrapper.findAll("[role='tab']").map((tab) => tab.text().replace(/\s+/gu, ""));
         // 作品里还没有剧情变更：没有“情节”（输出 9）。
         await waitUntil("分页", () => tabs().includes("文字") && tabs().includes("数值"));
-        expect(tabs()).toEqual(["人物", "关系", "文字", "数值"]);
+        expect(tabs()).toEqual(["全部模块2", "人物", "关系", "文字", "数值"]);
         // 分页图标（名字前的第一个图标，后面的是看法菜单的箭头）取类型声明的 `icon`：人物、数值各是自己的图标。
         const iconOf = (name: string): string | undefined => [...(wrapper.findAll("[role='tab']").find((tab) => tab.text().replace(/\s+/gu, "") === name)?.element.querySelector("[class*='i-lucide-']")?.classList ?? [])].find((name) => name.startsWith("i-lucide-"));
         expect([iconOf("人物"), iconOf("数值")]).toEqual(["i-lucide-user-round", "i-lucide-gauge"]);
-        await waitUntil("先看人物", () => wrapper.find("[role='tab'][aria-selected='true']").exists() && wrapper.get("[role='tab'][aria-selected='true']").text() === "人物");
+        const selected = (): string => wrapper.find("[role='tab'][aria-selected='true']").exists() ? wrapper.get("[role='tab'][aria-selected='true']").text().replace(/\s+/gu, "") : "";
+        await waitUntil("先看全部模块", () => selected() === "全部模块2");
 
         // “＋”里能加的：适用于人物的（形象、境界、技能、物品栏、关系，按类型登记的先后）在前，其余（徽章、物品、组织、地点、物种，同样按类型登记的先后）接在后面。
         const addable = () => (wrapper.findComponent(EntryPage).props("addable") as readonly {label: string}[]).map((item) => item.label);
@@ -472,7 +513,7 @@ describe("条目页", () => {
         await body.get("[data-entry-properties-save]").trigger("click");
         await waitUntil("指名的失败", () => document.body.querySelector("[role='dialog']")?.textContent?.includes("“数值”模块已经加上了") === true);
         expect(opened()).toBe(true);
-        expect(tabs()).toEqual(["人物", "关系", "文字", "数值"]);
+        expect(tabs()).toEqual(["全部模块2", "人物", "关系", "文字", "数值"]);
         // 开着的时候写不了了（换到算上计划）：对话框关上；回来再开，勾选清空。
         state.planned = true;
         await waitUntil("写不了时关上", () => !opened());
@@ -488,7 +529,7 @@ describe("条目页", () => {
         expect(body.get("[data-entry-properties-summary]").text()).toBe("加上 形象、徽章、技能、物品栏、关系");
         await body.get("[data-entry-properties-save]").trigger("click");
         await waitUntil("切到形象", () => wrapper.find("[role='tab'][aria-selected='true']").exists() && wrapper.get("[role='tab'][aria-selected='true']").text() === "形象");
-        expect(tabs()).toEqual(["人物", "关系", "形象", "文字", "数值", "徽章", "物品栏", "技能"]);
+        expect(tabs()).toEqual(["全部模块7", "人物", "关系", "形象", "文字", "数值", "徽章", "物品栏", "技能"]);
         await waitUntil("对话框关上", () => !opened());
         expect(wrapper.get("[data-notice-bar]").text()).toContain("加上“形象”、“徽章”、“技能”、“物品栏”和“关系”这几个模块");
         await waitUntil("焦点回到“＋”", () => document.activeElement === wrapper.get("[data-add-component]").element);
@@ -503,7 +544,7 @@ describe("条目页", () => {
         await waitUntil("汇总", () => body.get("[data-entry-properties-summary]").text() === "种类改成“主角”；去掉 形象（数据会保留，可以再加回来）");
         await body.get("[data-entry-properties-save]").trigger("click");
         await waitUntil("形象分页没了", () => !tabs().includes("形象"));
-        await waitUntil("回到第一个分页", () => wrapper.find("[role='tab'][aria-selected='true']").exists() && wrapper.get("[role='tab'][aria-selected='true']").text() === tabs()[0]);
+        await waitUntil("回到第一个分页", () => selected().startsWith("全部模块"));
         await waitUntil("提示写改了条目属性", () => wrapper.get("[data-notice-bar]").text().includes("改星瑕的条目属性"));
         await waitUntil("页头的种类", () => wrapper.get("[data-entry-fact='kind']").text() === "主角");
 
@@ -513,7 +554,25 @@ describe("条目页", () => {
         const other2 = await open(itemId);
         const tabs2 = () => other2.wrapper.findAll("[role='tab']").map((tab) => tab.text().replace(/\s+/gu, ""));
         await waitUntil("物品的分页", () => tabs2().includes("文字") && tabs2().includes("数值"));
-        expect(tabs2()).toEqual(["文字", "人物", "数值"]);
+        expect(tabs2()).toEqual(["全部模块2", "文字", "人物", "数值"]);
+    });
+
+    it("只有一个模块的条目没有“全部模块”：有主文字时打开选“文字”，没有主文字时选那个模块（输出 9）", async () => {
+        const {other, open} = await setup();
+        const single = (name: string, text: boolean): ReturnType<typeof person> => {
+            const draft = person(name);
+            delete draft.init.data.panel;
+            if (!text) draft.init.text = [];
+            return draft;
+        };
+        const written = single("有字", true);
+        const blank = single("没字", false);
+        const ids = await publish(other.canon, [written, blank]);
+        for (const [id, expected] of [[ids[written.id]!, "文字"], [ids[blank.id]!, "人物"]] as const) {
+            const {wrapper} = await open(id);
+            await waitUntil(`选中${expected}`, () => wrapper.find("[role='tab'][aria-selected='true']").exists() && wrapper.get("[role='tab'][aria-selected='true']").text() === expected);
+            expect(wrapper.findAll("[role='tab']").map((tab) => tab.text())).toEqual(["文字", "人物"]);
+        }
     });
 
     it("人物条目有没提交的主文字稿时，打开页面选“文字”、直接在编辑里（输出 9、45）", async () => {
@@ -522,7 +581,7 @@ describe("条目页", () => {
         const id = (await publish(other.canon, [star]))[star.id]!;
         const sourceArea = (wrapper: ReturnType<typeof mount>): HTMLTextAreaElement | null => (wrapper.element as Element).querySelector<HTMLTextAreaElement>("[data-text-source] textarea");
         const first = await open(id);
-        first.state.tab = "text";
+        await switchTab(first, "text");
         await waitUntil("“编辑”", () => first.wrapper.find("[data-text-edit]").exists());
         await first.wrapper.get("[data-text-edit]").trigger("click");
         await waitUntil("编辑视图", () => sourceArea(first.wrapper) !== null);
@@ -532,7 +591,7 @@ describe("条目页", () => {
         await waitUntil("有稿", () => first.wrapper.find("[data-text-discard]").exists());
         first.wrapper.unmount();
 
-        // 新开一个标签（没选过分页）：人物分页排在文字前面，但有稿时先看文字。
+        // 新开一个标签（没选过分页）：缺省是“全部模块”，但有稿时先看文字。
         const second = await open(id);
         await waitUntil("选中文字、在编辑里", () => second.wrapper.find("[role='tab'][aria-selected='true']").exists() && second.wrapper.get("[role='tab'][aria-selected='true']").text() === "文字" && sourceArea(second.wrapper)?.value === "还没写完的一段");
         expect(second.state.tab).toBe("text");
@@ -545,7 +604,8 @@ describe("条目页", () => {
         const ids = await publish(other.canon, [star, late]);
         const id = ids[star.id]!;
 
-        const {wrapper} = await open(id);
+        const {wrapper, state} = await open(id);
+        await switchTab({wrapper, state}, "text");
         await waitUntil("值", () => wrapper.find("[data-entry-text] [data-value]").exists() && valueText(wrapper) === "1,000");
         // 记下更新期间每一次 DOM 变化后的文字：重读期间不该有一刻是加载占位。
         const seen: string[] = [];
@@ -623,7 +683,7 @@ describe("读取次数", () => {
         state.expanded.value = ["folder:人物", id];
         const tree = mount(createEntriesViewHost(EntryTree, {world, state, open: () => undefined}), {global: {provide: provideText(port)}, attachTo: document.body});
         cleanups.push(() => tree.unmount());
-        const entry = mount(component, {props: {context: {recent: [], arg: id, state: reactive(page.initialState!(id))}}, global: {provide: provideText(port)}, attachTo: document.body});
+        const entry = mount(component, {props: {context: {recent: [], arg: id, state: reactive({...page.initialState!(id), tab: "text"})}}, global: {provide: provideText(port)}, attachTo: document.body});
         cleanups.push(() => entry.unmount());
         await waitUntil("树与条目页", () => tree.text().includes("哥哥") && entry.find("[data-entry-text] [data-value]").exists() && valueText(entry) === "1,000");
 
@@ -632,9 +692,9 @@ describe("读取次数", () => {
         await waitUntil("条目页更新", () => valueText(entry) === "700");
         const reads = counted.calls.slice(before).map((call) => call.method).sort();
         // 树两层、条目页的章表、登记的类型、条目、渲染、情节第一页、作品里有没有计划（时间点的勾选项，输出 7）、有没有剧情变更
-        // （“情节”出不出，输出 9），加上读取层自己的 status：每个一次，不多读。
+        // （“情节”出不出，输出 9）、时光书签带的节点（涉及这个条目的全部变更），加上读取层自己的 status：每个一次，不多读。
         // 字段旁“改过”标记写的位置要读那一拍（`object`，按用到的变更 id 惰性读）：别处发布后最近一次改动换了，读它一次。
-        expect(reads).toEqual(["changes", "changes", "changes", "chapters", "components", "entry", "object", "render", "status", "tree", "tree"]);
+        expect(reads).toEqual(["changes", "changes", "changes", "changes", "chapters", "components", "entry", "object", "render", "status", "tree", "tree"]);
     });
 
     it("换过的读取不再占着：换到读过的位置、离开文字分页以后，一次发布只重读在用的", async () => {
@@ -648,7 +708,7 @@ describe("读取次数", () => {
         cleanups.push(() => world.dispose());
         const page = createEntryPage({drafts: createTextDrafts({storage: null, world: () => world, call: counted.client.call}), world: () => world, fetchOrigins: originsFetcher((input) => counted.client.call("origins", input)), call: counted.client.call, notices: createNotices(), revert: createRevertRequests(), execute: () => undefined, entriesView: "nbook.canon.entries"});
         const component = await page.load();
-        const state = reactive(page.initialState!(id));
+        const state = reactive({...page.initialState!(id), tab: "text" as string | null});
         const entry = mount(component, {props: {context: {recent: [], arg: id, state}}, global: {provide: provideText(port)}, attachTo: document.body});
         cleanups.push(() => entry.unmount());
         await waitUntil("值", () => entry.find("[data-entry-text] [data-value]").exists() && valueText(entry) === "1,000");
@@ -658,7 +718,7 @@ describe("读取次数", () => {
         await waitUntil("第 1 章开头读到", () => counted.calls.some((call) => call.method === "entry" && JSON.stringify(call.input).includes('"edge":"start"')));
         await waitUntil("第 1 章开头显示出来", () => entry.find("[data-entry-text] [data-value]").exists());
         state.position = null;
-        state.tab = "data:panel";
+        await switchTab({wrapper: entry, state}, "data:panel");
         // 面板分页画它的版式（`<PanelBoard />`；这一页没接标签登记表，视图标签写描述）。
         await waitUntil("面板分页的版式", () => entry.find("[role='tabpanel'] [data-chip-tag='PanelBoard']").exists());
 
@@ -692,7 +752,7 @@ describe("写入", () => {
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
         await waitUntil("值", () => wrapper.find("[data-entry-text] [data-value]").exists());
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
 
         const bar = await startEdit(wrapper, "character.性格");
         expect(document.activeElement?.tagName).toBe("TEXTAREA");
@@ -722,13 +782,58 @@ describe("写入", () => {
         expect(wrapper.get("[data-edit='character.性格']").attributes("title")).toBe("先不算还没发生的情节");
     });
 
+    it("全部模块：一个模块一张活页卡；点卡里的值在右侧抽屉里看来历，“改这个值”在抽屉里改、保存后抽屉留着、来历跟着变；卡里的“改”直接在抽屉里改；关闭后焦点回到原处；“单独看”切到模块的分页", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const {wrapper, state} = await open(id);
+        await waitUntil("两张卡", () => wrapper.findAll("[data-module-card]").length === 2);
+        const card = (namespace: string) => wrapper.get(`[data-module-card='${namespace}']`);
+        expect(wrapper.findAll("[data-module-card] h2").map((title) => title.text())).toEqual(["人物", "数值"]);
+        const key = `${id}|character.性格`;
+        await waitUntil("人物卡里的性格", () => card("character").find(`[data-value='${key}']`).exists());
+        await card("character").get(`[data-value='${key}']`).trigger("click");
+        const drawer = () => document.body.querySelector<HTMLElement>("[data-edit-drawer]");
+        // 抽屉传送到 body，不在条目页里：卡片的版面不让位。
+        expect(wrapper.find("[data-edit-drawer]").exists()).toBe(false);
+        await waitUntil("抽屉里的来历", () => drawer()?.querySelectorAll("[data-origin-row]").length === 1);
+        expect(drawer()!.querySelector("[data-drawer-title]")?.textContent).toBe("性格");
+        expect(drawer()!.querySelector("[data-drawer-value]")?.textContent).toContain("黑发");
+
+        await everywhere().get("[data-drawer-value] [data-edit='character.性格']").trigger("click");
+        await waitUntil("抽屉里的编辑", () => everywhere().find("[data-confirm-drawer] textarea").exists());
+        await everywhere().get("[data-confirm-drawer] textarea").setValue("银发");
+        await waitUntil("预览", () => everywhere().find("[data-confirm-drawer][data-previewed]").exists());
+        expect(drawer()!.querySelector("[data-drawer-dirty]")).not.toBeNull();
+        // 意图与“发生了什么”在同一块浅槽里，影响写在定高的一行。
+        expect(everywhere().get("[data-confirm-well]").find("[data-edit-intent]").exists()).toBe(true);
+        await buttonByText(everywhere(), "保存")!.trigger("click");
+        // 缺省的意图是改设定（从最初起）：改的是初值，来历仍是一步，写着新值。
+        await waitUntil("存好以后回到来历", () => !everywhere().find("[data-confirm-drawer]").exists() && drawer()?.querySelector("[data-drawer-value]")?.textContent?.includes("银发") === true);
+        expect(drawer()!.querySelectorAll("[data-origin-row]").length).toBe(1);
+        expect(drawer()!.querySelector("[data-origin-row]")?.textContent).toContain("银发");
+
+        await everywhere().get("[data-drawer-close]").trigger("click");
+        await waitUntil("抽屉收起、焦点回到值", () => drawer() === null && state.origin === null && document.activeElement?.getAttribute("data-value") === key);
+
+        // 卡里专门界面的值（人物的短资料）：点了直接在抽屉里改，不在卡里展开；取消以后抽屉收起、焦点回到它。
+        await card("character").get("[data-edit='character.身份']").trigger("click");
+        await waitUntil("抽屉里改身份", () => everywhere().find("[data-confirm-drawer]").exists() && drawer()?.querySelector("[data-drawer-title]")?.textContent === "身份");
+        expect(wrapper.find("[data-inline-editor]").exists()).toBe(false);
+        await buttonByText(everywhere(), "取消")!.trigger("click");
+        await waitUntil("取消以后", () => drawer() === null && document.activeElement?.getAttribute("data-edit") === "character.身份");
+
+        await card("panel").get("[data-module-card-focus]").trigger("click");
+        expect(state.tab).toBe("data:panel");
+    });
+
     it("确认条开着时换了时间点：预览按新的位置重取，保存后的提示写新的那一章", async () => {
         const {other, open} = await setup();
         const star = person("星瑕");
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
         await waitUntil("值", () => wrapper.find("[data-entry-text] [data-value]").exists());
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         state.position = "1:end";
         const bar = await startEdit(wrapper, "character.性格");
         await bar.get("textarea").setValue("银发");
@@ -748,7 +853,7 @@ describe("写入", () => {
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
         await waitUntil("值", () => wrapper.find("[data-entry-text] [data-value]").exists());
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         const segments = () => everywhere().get("[data-edit-intent]").findAll("button").map((button) => button.text());
         const saveStory = async (position: string, value: string, note: string): Promise<void> => {
             state.position = position;
@@ -785,7 +890,7 @@ describe("写入", () => {
         // 不填发生了什么：标题与情节里那一条写“性格变成 新值”。
         await saveStory("2:end", "温柔", "");
         await waitUntil("提示", () => wrapper.find("[data-notice-bar]").exists() && wrapper.get("[data-notice-bar]").text().includes("性格变成 温柔"));
-        state.tab = "plot";
+        await switchTab({wrapper, state}, "plot");
         await waitUntil("情节", () => wrapper.findAll("[data-change]").length === 2);
         expect(wrapper.findAll("[data-change]").map((row) => row.text().replace(/\s+/gu, ""))).toEqual([expect.stringContaining("性格变成温柔"), expect.stringContaining("开始照顾妹妹")]);
 
@@ -802,7 +907,7 @@ describe("写入", () => {
         await publish(other.canon, [{ref: {kind: "check", id: checkId}, after: {id: checkId, at: {entry: id, path: "panel.好感"}, value: 50, told: {source: "note", quote: "好感 50"}, place: await startOf(other.canon, "1")}}]);
         const {wrapper, state} = await open(id);
         await waitUntil("值", () => wrapper.find("[data-entry-text] [data-value]").exists());
-        state.tab = "data:panel";
+        await switchTab({wrapper, state}, "data:panel");
         state.position = "1:end";
         const segments = () => everywhere().get("[data-edit-intent]").findAll("button").map((button) => button.text());
         await startEdit(wrapper, "panel.好感");
@@ -825,7 +930,7 @@ describe("写入", () => {
         await waitUntil("名字按钮", () => wrapper.find("[data-edit='entry.name']").exists());
         await wrapper.get("[data-edit='entry.name']").trigger("click");
         await waitUntil("浮层里的编辑器", () => editorOf("entry.name") !== null);
-        expect(wrapper.find("[data-confirm-bar]").exists()).toBe(false);
+        expect(new DOMWrapper(document.body).find("[data-confirm-bar]").exists()).toBe(false);
         fill("entry.name", "夜王");
         await waitUntil("预览", () => editorOf("entry.name")?.querySelector("[data-previewed]") != null);
         save("entry.name");
@@ -856,7 +961,7 @@ describe("写入", () => {
         await waitUntil("去掉别名", () => !wrapper.get("[data-entry-aliases]").text().includes("小瑕"));
 
         // 去掉人物模块：分页没了；再从“添加模块”加回来，标“恢复”，原来的数据还在。
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         await waitUntil("人物分页", () => wrapper.find("[data-edit='character.性格']").exists());
         // “更多”菜单是弹出层，这里直接发它选中后的事件；菜单本身的项在 EntryPage 的组件测试里。
         wrapper.findComponent(EntryPage).vm.$emit("remove-component");
@@ -1151,7 +1256,7 @@ describe("写入", () => {
         wrapper.findComponent(EntryPage).vm.$emit("add-component", "nbook.canon.skill");
         await waitUntil("页面下方写指名的失败", () => wrapper.find("[data-page-error]").exists() && wrapper.get("[data-page-error]").text().includes("“技能”模块已经加上了"));
         // 失败的原因跟着页面：作者换到别的分页就清掉。
-        state.tab = "text";
+        await switchTab({wrapper, state}, "text");
         await waitUntil("换分页后清掉", () => !wrapper.find("[data-page-error]").exists());
     });
 
@@ -1166,7 +1271,7 @@ describe("写入", () => {
         const ids = await publish(other.canon, [star, enemy, place]);
         const {wrapper, state} = await open(ids[star.id]!);
         await waitUntil("值", () => wrapper.find("[data-entry-text] [data-value]").exists() || wrapper.find("[data-edit]").exists());
-        state.tab = "data:rival";
+        await switchTab({wrapper, state}, "data:rival");
         const bar = await startEdit(wrapper, "rival.对头");
         const input = bar.get("input[role='combobox']");
         await input.trigger("click");
@@ -1218,7 +1323,7 @@ describe("写入", () => {
         };
         const {wrapper, state} = await open(ids[star.id]!);
         await waitUntil("页头", () => wrapper.find("h1").exists());
-        state.tab = "data:kit";
+        await switchTab({wrapper, state}, "data:kit");
         await waitUntil("物品的“添加”", () => wrapper.find("[data-add-element='kit.物品']").exists());
 
         await wrapper.get("[data-add-element='kit.物品']").trigger("click");
@@ -1305,7 +1410,7 @@ describe("写入", () => {
         await waitUntil("文字分页也在", () => wrapper.findAll("[role='tab']").some((tab) => tab.text() === "文字"));
         // 没有主文字时缺省先看第一个模块。
         await waitUntil("缺省是一个模块", () => wrapper.find("[role='tab'][aria-selected='true']").exists() && wrapper.get("[role='tab'][aria-selected='true']").text() !== "文字");
-        state.tab = "text";
+        await switchTab({wrapper, state}, "text");
         await waitUntil("还没有主文字", () => wrapper.find("[data-text-empty]").exists());
         expect(wrapper.get("[data-text-edit]").attributes("aria-label")).toBe("开始写");
 
@@ -1347,7 +1452,7 @@ describe("写入", () => {
         star.init.text = [{id: "b1", source: "第一块。"}, {id: "b2", source: "第二块。"}, {id: "b3", source: "第三块。"}];
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "text";
+        await switchTab({wrapper, state}, "text");
         await startEditing(wrapper);
         expect(area(wrapper).value).toBe("第一块。\n\n第二块。\n\n第三块。");
 
@@ -1366,7 +1471,7 @@ describe("写入", () => {
         const star = person("星瑕");
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id, reactive(page.initialState!(id)));
-        state.tab = "text";
+        await switchTab({wrapper, state}, "text");
         await waitUntil("“编辑”", () => wrapper.find("[data-text-edit]").exists());
         await wrapper.get("[data-text-edit]").trigger("click");
         const chip = () => wrapper.find("[data-rich-input] [data-entry-chip='value']");
@@ -1386,7 +1491,7 @@ describe("写入", () => {
         star.init.text = [{id: "b1", source: '她有 <V of="panel.存款" /> 元。'}];
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "text";
+        await switchTab({wrapper, state}, "text");
         await startEditing(wrapper);
         // 稿与阅读视图那一块不同：值只能从请求来。
         typeInto(area(wrapper), '她有 <V of="panel.存款" /> 元，两倍是 <V expr="panel.存款 * 2" />。');
@@ -1406,7 +1511,7 @@ describe("写入", () => {
         star.init.text = [{id: "b1", source: "第一块。"}, {id: "b2", source: "第二块。"}];
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "text";
+        await switchTab({wrapper, state}, "text");
         await startEditing(wrapper);
         typeInto(area(wrapper), "第一块（我的）。\n\n第二块。");
         await waitUntil("有改动", () => wrapper.find("[data-text-dirty]").exists());
@@ -1466,7 +1571,7 @@ describe("写入", () => {
         // 第 1 章：把第二块整块换掉，在第一块后面加一块。
         await editElsewhere(other.canon, [{op: "set", at: {entry: id, path: "text[b2]"}, value: "第二块（剧情里变了）。"}, {op: "addBlock", entry: id, source: "剧情加的一块。", after: "b1"}], {intent: "story", position: {kind: "chapter", chapter: "1", edge: "end"}});
         const {wrapper, state} = await open(id);
-        state.tab = "text";
+        await switchTab({wrapper, state}, "text");
         // 选了某一章：以前每一块有剧情菜单、文末有“在剧情里加一块”，现在都没有。
         state.position = "2:end";
         await waitUntil("阅读视图", () => wrapper.find("[data-entry-text] [data-block]").exists() && wrapper.get("[data-entry-text]").text().includes("剧情加的一块"));
@@ -1484,7 +1589,7 @@ describe("写入", () => {
         star.init.text = [{id: "b1", source: "第一块。"}];
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "text";
+        await switchTab({wrapper, state}, "text");
         await startEditing(wrapper);
         typeInto(area(wrapper), "第一块（改）。");
         await waitUntil("有改动", () => page.uncommitted!(id));
@@ -1516,7 +1621,7 @@ describe("写入", () => {
         star.init.text = [{id: "b1", source: "第一块。"}];
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "text";
+        await switchTab({wrapper, state}, "text");
         await startEditing(wrapper);
         typeInto(area(wrapper), "还没提交的整篇。");
         await waitUntil("有改动", () => page.uncommitted!(id));
@@ -1545,7 +1650,7 @@ describe("写入", () => {
         const id = (await publish(other.canon, [star]))[star.id]!;
         await publish(other.canon, [change(id, "1", "领了工资", 200), change(id, "2", "买了书", -300)]);
         const {wrapper, state} = await open(id);
-        state.tab = "text";
+        await switchTab({wrapper, state}, "text");
         state.position = "1:end";
         await waitUntil("第 1 章末尾的值", () => wrapper.find("[data-entry-text] [data-value]").exists() && valueText(wrapper) === "1,200");
         await startEditing(wrapper);
@@ -1557,7 +1662,7 @@ describe("写入", () => {
         // 标签的状态换了位置、开了“按计划”（页头的控件锁着，这里直接改状态：等于恢复出来的状态与稿不一致）。
         state.position = "2:end";
         state.planned = true;
-        state.tab = "data:panel";
+        await switchTab({wrapper, state}, "data:panel");
         await waitUntil("数据分页", () => wrapper.find("[data-edit='panel.存款']").exists());
         // 读的还是第 1 章末尾；按实际读，所以就地改可用（按计划时不可用）。
         expect([wrapper.text().includes("1,200"), wrapper.text().includes("900")]).toEqual([true, false]);
@@ -1569,7 +1674,7 @@ describe("写入", () => {
             const chapters = await other.canon.call("chapters", {});
             return chapters.ok && chapters.value.items.length === 1;
         }, {timeoutMs: 10_000});
-        state.tab = "text";
+        await switchTab({wrapper, state}, "text");
         await waitUntil("编辑视图", () => wrapper.find("[data-text-editor]").exists());
         await page.commit!(id);
         await waitUntil("写明原因", () => wrapper.find("[data-text-message]").exists());
@@ -1592,8 +1697,8 @@ describe("写入", () => {
         const id = (await publish(other.canon, [star]))[star.id]!;
         const first = await open(id);
         const second = await open(id);
-        first.state.tab = "text";
-        second.state.tab = "text";
+        await switchTab(first, "text");
+        await switchTab(second, "text");
         await startEditing(second.wrapper);
         typeInto(area(second.wrapper), "第一块（改）。");
         await waitUntil("有改动", () => page.uncommitted!(id));
@@ -1617,7 +1722,7 @@ describe("写入", () => {
         star.init.text = [{id: "b1", source: "她有钱。"}];
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "text";
+        await switchTab({wrapper, state}, "text");
         await startEditing(wrapper);
         const input = area(wrapper);
         input.focus();
@@ -1643,7 +1748,7 @@ describe("写入", () => {
         const star = person("星瑕");
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "text";
+        await switchTab({wrapper, state}, "text");
         await waitUntil("阅读视图", () => wrapper.find("[data-text-edit]").exists());
         await venue!.endProject();
         await waitUntil("状态槽", () => wrapper.text().includes("世界已断开"), {timeoutMs: 10_000});
@@ -1659,7 +1764,7 @@ describe("写入", () => {
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
         await waitUntil("页头", () => wrapper.find("h1").exists());
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         // 语义档的项点了展开细节（输出 51）：之前记下的各句与“记一句”。
         await waitUntil("现在的状态", () => wrapper.find("[data-condition='现在的状态']").exists());
         await wrapper.get("[data-condition='现在的状态']").trigger("click");
@@ -1679,12 +1784,12 @@ describe("写入", () => {
         await publish(other.canon, [change(id, "1", "领了工资", 200), change(id, "2", "买了书", -300)]);
         const {wrapper, state} = await open(id);
         await waitUntil("值", () => wrapper.find("[data-entry-text] [data-value]").exists());
-        state.tab = "data:panel";
+        await switchTab({wrapper, state}, "data:panel");
         await waitUntil("流水", () => originRows(wrapper).length === 3);
 
         const bar = await startEdit(wrapper, "panel.存款");
         await bar.get("input").setValue("500");
-        await waitUntil("累出来的数", () => wrapper.find("[data-confirm-bar] [role='alert']").exists() && wrapper.get("[data-confirm-bar] [role='alert']").text().includes("这个数是几笔累出来的"));
+        await waitUntil("累出来的数", () => new DOMWrapper(document.body).find("[data-confirm-bar] [role='alert']").exists() && new DOMWrapper(document.body).get("[data-confirm-bar] [role='alert']").text().includes("这个数是几笔累出来的"));
         expect(buttonByText(everywhere(), "保存")!.attributes("disabled")).toBeDefined();
         await buttonByText(everywhere(), "取消")!.trigger("click");
 
@@ -1707,7 +1812,7 @@ describe("写入", () => {
         const id = (await publish(other.canon, [star]))[star.id]!;
         const first = await open(id);
         await waitUntil("值", () => first.wrapper.find("[data-entry-text] [data-value]").exists());
-        first.state.tab = "data:character";
+        await switchTab(first, "data:character");
         const bar = await startEdit(first.wrapper, "character.性格");
         await bar.get("textarea").setValue("银发");
         await waitUntil("预览", () => everywhere().find("[data-previewed]").exists());
@@ -1734,7 +1839,7 @@ describe("写入", () => {
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
         await waitUntil("值", () => wrapper.find("[data-entry-text] [data-value]").exists());
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         await waitUntil("“改”", () => wrapper.find("[data-edit='character.性格']").exists());
 
         const lease = await other.canon.hold("第 3 章记账");
@@ -1751,7 +1856,7 @@ describe("写入", () => {
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
         await waitUntil("值", () => wrapper.find("[data-entry-text] [data-value]").exists());
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         const bar = await startEdit(wrapper, "character.性格");
         const long = "长".repeat(Math.ceil(CANON_BUDGET_BYTES / 3) + 1);
         await bar.get("textarea").setValue(long);
@@ -1813,13 +1918,13 @@ describe("世界只读（验收 8 的前一半）", () => {
         const {open} = await setup();
         const {wrapper, state} = await open(id);
         await waitUntil("状态槽", () => wrapper.text().includes("世界只读"));
-        state.tab = "data:panel";
+        await switchTab({wrapper, state}, "data:panel");
         await waitUntil("“改”", () => wrapper.find("[data-edit='panel.存款']").exists());
         expect(wrapper.get("[data-edit='panel.存款']").attributes("disabled")).toBeDefined();
         // 按钮在没填的时候本来就不可用，看输入框：只读时连输入都不让填。
         expect(wrapper.findAll("[data-record-form] input").map((input) => input.attributes("disabled") !== undefined)).toEqual([true, true]);
         // 模块分页的“编辑版式”收拢进“…”菜单，同样不可用且悬停写原因。
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         await waitUntil("人物分页切入", () => wrapper.find("[data-facts-card]").exists() && wrapper.find("[data-layout-more]").exists());
         await wrapper.get("[data-layout-more]").trigger("click");
         await waitUntil("“编辑版式”菜单项", () => document.body.querySelector("[data-layout-edit]") !== null);
@@ -1889,18 +1994,18 @@ describe("专门界面的接口（输出 51 与输入一节的 context）", () =
         star.init.data.badge = {type: "test.badge.card", version: 1, enabled: true, fields: {图案: "龙", 介绍: null}, declared: []};
         const id = (await publish(other.canon, [star]))[star.id]!;
         const opened = await open(id);
-        opened.state.tab = "data:badge";
+        await switchTab(opened, "data:badge");
         await waitUntil("徽章的界面", () => opened.wrapper.find("[data-badge]").exists());
         return {...opened, other, id};
     }
     const editorOf = (path: string): Element | null => document.body.querySelector(`[data-field-editor="${path}"]`);
-    const buttonByText = (wrapper: ReturnType<typeof mount>, label: string) => wrapper.findAll("button").find((button) => button.text() === label);
+    const buttonByText = (wrapper: ReturnType<typeof mount> | DOMWrapper<Element>, label: string) => wrapper.findAll("button").find((button) => button.text() === label);
 
     it("就地改：挂着编辑器时不出确认条，在浮层里改、保存（值没改时保存不可用）；Escape 放弃；没挂编辑器时退回确认条；同一路径挂两份卸一份照旧", async () => {
         const {wrapper, state} = await badgePage();
         await wrapper.get("[data-edit='badge.图案']").trigger("click");
         await waitUntil("浮层里的编辑器", () => editorOf("badge.图案") !== null);
-        expect(wrapper.find("[data-confirm-bar]").exists()).toBe(false);
+        expect(new DOMWrapper(document.body).find("[data-confirm-bar]").exists()).toBe(false);
         expect(wrapper.get("[data-editing]").text()).toBe("图案");
         const saveOf = (path: string) => [...editorOf(path)!.querySelectorAll("button")].find((button) => button.textContent?.trim() === "保存")!;
         // 打开时填的就是现在的值：预览回来了也没有可存的（输出 16）。
@@ -1941,8 +2046,8 @@ describe("专门界面的接口（输出 51 与输入一节的 context）", () =
 
         editors.value = false;
         await wrapper.get("[data-edit='badge.介绍']").trigger("click");
-        await waitUntil("确认条", () => wrapper.find("[data-confirm-bar]").exists());
-        await buttonByText(wrapper, "取消")!.trigger("click");
+        await waitUntil("确认条", () => new DOMWrapper(document.body).find("[data-confirm-bar]").exists());
+        await buttonByText(new DOMWrapper(document.body), "取消")!.trigger("click");
 
         editors.value = true;
         twice.value = true;
@@ -1950,7 +2055,7 @@ describe("专门界面的接口（输出 51 与输入一节的 context）", () =
         await waitUntil("编辑器", () => document.body.querySelectorAll("[data-field-editor='badge.介绍']").length > 0);
         twice.value = false;
         await waitUntil("卸掉一份", () => document.body.querySelectorAll("[data-field-editor='badge.介绍']").length === 1);
-        expect(wrapper.find("[data-confirm-bar]").exists()).toBe(false);
+        expect(new DOMWrapper(document.body).find("[data-confirm-bar]").exists()).toBe(false);
     });
 
     it("就地改：保存在途时 Escape 与“取消”都不算放弃；这时点了另一个值，保存回来以后那一份留着；草稿所在的字段被去掉时草稿清掉，不退回确认条", async () => {
@@ -1984,7 +2089,7 @@ describe("专门界面的接口（输出 51 与输入一节的 context）", () =
         await wrapper.get("[data-remove-field]").trigger("click");
         await waitUntil("去掉了", () => wrapper.get("[data-removed]").text() === "种族");
         expect(state.edit).toBeNull();
-        expect(wrapper.find("[data-confirm-bar]").exists()).toBe(false);
+        expect(new DOMWrapper(document.body).find("[data-confirm-bar]").exists()).toBe(false);
     });
 
     it("context：别的模块只认 uses 列了的，没加过、加上以后、去掉以后，没登记的；加一项、重名被拒、改名、去掉以后列在去掉过的里、恢复；切到没有的分页什么也不做", async () => {
@@ -2059,7 +2164,7 @@ describe("专门界面的接口（输出 51 与输入一节的 context）", () =
         const probe = (): string => wrapper.find("[data-probe-context]").exists() ? wrapper.get("[data-probe-context]").text() : "";
         const editButtons = () => wrapper.findAll("[data-field-table] [data-edit]");
 
-        state.tab = "text";
+        await switchTab({wrapper, state}, "text");
         await waitUntil("主文字里的探针", () => probe() === READ_ONLY);
         await wrapper.get("[data-probe-record]").trigger("click");
         await waitUntil("记一笔被拒", () => wrapper.get("[data-probe-result]").text() === "去“徽章”分页改");
@@ -2069,10 +2174,10 @@ describe("专门界面的接口（输出 51 与输入一节的 context）", () =
         const unwrapped = (): boolean => wrapper.findAll("[data-field-table]").every((table) => table.element.parentElement?.closest("button") === null);
         expect(unwrapped()).toBe(true);
 
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         await waitUntil("人物分页里的探针", () => probe() === READ_ONLY);
 
-        state.tab = "data:badge";
+        await switchTab({wrapper, state}, "data:badge");
         await waitUntil("徽章分页里的探针", () => probe() === "可写|有编辑器|有加字段");
         const fallback = wrapper.get("[data-tag-fallback]");
         expect(fallback.text()).toContain("徽章旧卡：插件没有交这个标签的界面");
@@ -2097,7 +2202,7 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         const star = person("星瑕");
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         await waitUntil("身份", () => wrapper.find("[data-edit='character.身份']").exists());
         await wrapper.get("[data-edit='character.身份']").trigger("click");
         const editor = (): Element | null => document.body.querySelector("[data-field-editor='character.身份']");
@@ -2123,7 +2228,7 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         const checkId = `tmp:${nextId()}`;
         await publish(other.canon, [{ref: {kind: "check", id: checkId}, after: {id: checkId, at: {entry: id, path: "character.身高"}, value: 160, told: {source: "note", quote: "身高 160"}, place: await endOf(other.canon, "2")}}]);
         const {wrapper, state} = await open(id);
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         const editorOf = (path: string): Element | null => document.body.querySelector(`[data-field-editor='${path}']`);
         const type = async (path: string, value: string): Promise<HTMLInputElement> => {
             await waitUntil(path, () => wrapper.find(`[data-edit='${path}']`).exists());
@@ -2167,19 +2272,19 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         blankLook.init.data.look = {...structuredClone(LOOK), fields: {...structuredClone(LOOK.fields), 立绘: null}};
         const ids = await publish(other.canon, [withLook, without, blankLook]);
         const first = await open(ids[withLook.id]!);
-        first.state.tab = "data:character";
+        await switchTab(first, "data:character");
         await waitUntil("立绘", () => first.wrapper.find("[data-portrait='image'] [data-canon-image='插图/星瑕.png']").exists());
         await first.wrapper.get("[data-portrait]").trigger("click");
         await waitUntil("切到形象分页", () => first.state.tab === "data:look" && first.wrapper.find("[data-look-card]").exists());
         // 页头也有这张立绘做头像（输出 6）；右栏写种类与出场；点头像同样切到形象分页。
         expect(first.wrapper.find("[data-entry-portrait] [data-canon-image='插图/星瑕.png']").exists()).toBe(true);
         expect(first.wrapper.get("[data-entry-facts]").text()).toContain("一开始就在");
-        first.state.tab = "data:character";
+        await switchTab(first, "data:character");
         await first.wrapper.get("[data-entry-portrait]").trigger("click");
         await waitUntil("点头像切到形象分页", () => first.state.tab === "data:look");
 
         const second = await open(ids[without.id]!);
-        second.state.tab = "data:character";
+        await switchTab(second, "data:character");
         await waitUntil("没有形象：添加立绘", () => second.wrapper.find("[data-portrait='absent']").exists());
         expect(second.wrapper.find("[data-entry-portrait]").exists()).toBe(false);
 
@@ -2198,7 +2303,7 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         star.init.data.look = structuredClone(LOOK);
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "data:look";
+        await switchTab({wrapper, state}, "data:look");
         await waitUntil("衣柜", () => wrapper.find("[data-put-on='i2']").exists());
         expect(wrapper.get("[data-outfit='i1']").text()).toContain("穿着");
         await wrapper.get("[data-put-on='i2']").trigger("click");
@@ -2227,7 +2332,7 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         const star = person("星瑕");
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         await waitUntil("人物分页", () => wrapper.find("[data-add-field]").exists());
         await wrapper.get("[data-add-field]").trigger("click");
         await waitUntil("模板", () => document.body.querySelector("[data-preset='种族']") !== null);
@@ -2241,7 +2346,7 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         const star = person("星瑕");
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         // 性格在人物的默认版式里是一段“小标题加值”（w00055 t08），值本身是就地改的按钮；原文那一节是它所在的块。
         await waitUntil("性格", () => wrapper.find("[data-edit='character.性格']").exists());
         const passage = () => wrapper.get("[data-module-value='character.性格']").element.closest("[data-block]")!;
@@ -2280,13 +2385,13 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         const star = person("星瑕");
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         await waitUntil("现在的状态", () => wrapper.find("[data-condition='现在的状态']").exists());
         await wrapper.get("[data-condition='现在的状态']").trigger("click");
         await waitUntil("细节", () => wrapper.find("[data-condition-detail] [data-edit='character.现在的状态']").exists());
         await wrapper.get("[data-condition-detail] [data-edit='character.现在的状态']").trigger("click");
         await waitUntil("编辑层", () => document.body.querySelector("[data-field-editor='character.现在的状态'] textarea") !== null);
-        expect(wrapper.find("[data-confirm-bar]").exists()).toBe(false);
+        expect(new DOMWrapper(document.body).find("[data-confirm-bar]").exists()).toBe(false);
         await waitUntil("细节收起", () => !wrapper.find("[data-condition-detail]").exists());
     });
 
@@ -2297,7 +2402,7 @@ describe("人物与形象两个分页（输出 49 到 52）", () => {
         star.init.data.character = {...character, declared: [{id: "随身物", label: "随身物", kind: "list", item: [{id: "说明", label: "说明", kind: "text"}]}], fields: {...character.fields, 随身物: [{id: "e1", label: "怀表", 说明: "旧的"}]}};
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         await waitUntil("通用字段表", () => wrapper.find("[data-character-view] [data-field-table]").exists() && wrapper.get("[data-character-view] [data-field-table]").text().includes("怀表"));
         expect(wrapper.find("[data-fact='随身物']").exists()).toBe(false);
     });
@@ -2310,7 +2415,7 @@ describe("技能、物品栏、关系三个分页（输出 58）", () => {
         star.init.data.bag = {type: "nbook.canon.bag", version: 1, enabled: true, fields: {物品: [{id: "b1", label: "魔杖", 说明: "折叠起来像一支笔", 数量: 1}, {id: "b2", label: "魔力结晶", 数量: 3}]}};
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "data:bag";
+        await switchTab({wrapper, state}, "data:bag");
         await waitUntil("物品栏", () => wrapper.find("[data-module-list='bag'] [data-count='b2']").exists());
         expect(wrapper.get("[data-element='b1']").text()).toContain("折叠起来像一支笔");
         expect(wrapper.get("[data-count='b1']").text()).toBe("");
@@ -2342,7 +2447,7 @@ describe("技能、物品栏、关系三个分页（输出 58）", () => {
         star.init.data.bag = {type: "nbook.canon.bag", version: 1, enabled: true, fields: {物品: [{id: "b1", label: "信"}, {id: "b2", label: "药", 数量: 2}]}};
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "data:bag";
+        await switchTab({wrapper, state}, "data:bag");
         await waitUntil("物品栏", () => wrapper.find("[data-count='b1']").exists());
         const editorOf = (element: string): Element | null => document.body.querySelector(`[data-field-editor='bag.物品[${element}].数量']`);
         await wrapper.get("[data-count='b1']").trigger("click");
@@ -2371,7 +2476,7 @@ describe("技能、物品栏、关系三个分页（输出 58）", () => {
         empty.init.data.skill = {type: "nbook.canon.skill", version: 1, enabled: true, fields: {技能: []}};
         const ids = await publish(other.canon, [star, empty]);
         const {wrapper, state} = await open(ids[star.id]!);
-        state.tab = "data:skill";
+        await switchTab({wrapper, state}, "data:skill");
         await waitUntil("技能分页", () => wrapper.find("[data-module-list='skill'] [data-element='s1']").exists());
         expect(wrapper.get("[data-element='s1']").text().replace(/\s+/gu, "")).toBe("回溯熟练魔力1000倒回几秒");
 
@@ -2385,7 +2490,7 @@ describe("技能、物品栏、关系三个分页（输出 58）", () => {
         await waitUntil("加一项的对话框", () => document.body.querySelector("[role='dialog']")?.textContent?.includes("给“技能”加一项") === true && document.body.querySelector<HTMLInputElement>("[data-element-dialog] input")?.value === "");
 
         const other2 = await open(ids[empty.id]!);
-        other2.state.tab = "data:skill";
+        await switchTab(other2, "data:skill");
         await waitUntil("空着", () => other2.wrapper.find("[data-module-list='skill'] [data-list-empty]").exists());
         expect(other2.wrapper.get("[data-list-empty]").text()).toBe("还没有技能");
     });
@@ -2399,7 +2504,7 @@ describe("技能、物品栏、关系三个分页（输出 58）", () => {
         star.init.data.rel = {type: "nbook.canon.rel", version: 1, enabled: true, fields: {关系: [{id: ids[sister.id]!, 关系: "妹妹", 备注: "相依为命"}, {id: ids[spirit.id]!, 关系: null, 备注: null}]}};
         const starId = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(starId);
-        state.tab = "data:rel";
+        await switchTab({wrapper, state}, "data:rel");
         await waitUntil("关系分页", () => wrapper.find(`[data-module-list='rel'] [data-open-entry='${ids[sister.id]!}']`).exists());
         const rows = wrapper.findAll("[data-module-list='rel'] [data-element]").map((row) => row.text().replace(/\s+/gu, ""));
         expect(rows).toEqual(["星瑾妹妹相依为命——", "魔法精灵什么关系——"]);
@@ -2415,7 +2520,7 @@ describe("组织、地点、物品、物种的分页（输出 59）", () => {
         const org = withModule("魔法少女部", "组织", "org", "nbook.canon.org", {性质: "秘密结社", 徽记: null, 简介: "替官方处理超凡事件", 首领: null, 据点: null, 成员: [], 存续: "存续", 现状: null});
         const id = (await publish(other.canon, [org]))[org.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "data:org";
+        await switchTab({wrapper, state}, "data:org");
         await waitUntil("组织资料", () => wrapper.find("[data-facts-card='org'] [data-fact='性质']").exists());
         const card = () => wrapper.get("[data-facts-card='org']");
         expect(card().findAll("[data-fact]").map((row) => row.attributes("data-fact"))).toEqual(["性质", "首领", "据点", "存续"]);
@@ -2445,7 +2550,7 @@ describe("组织、地点、物品、物种的分页（输出 59）", () => {
         const doll = withModule("魔偶", "物品", "item", "nbook.canon.item", {性质: "法宝", 图片: {图片: "插图/魔偶.png", 说明: ""}, 样子: null, 作用: null, 持有者: null, 存放地: {ref: homeId}, 状态: null});
         const ids = {[home.id]: homeId, ...(await publish(other.canon, [doll]))};
         const place = await open(ids[home.id]!);
-        place.state.tab = "data:place";
+        await switchTab(place, "data:place");
         await waitUntil("地点的图", () => place.wrapper.find("[data-facts-card='place'] [data-own-image='image'] [data-canon-image='插图/星家.png']").exists());
         expect(place.wrapper.get("[data-own-image]").classes()).toContain("character-card__portrait--wide");
         await place.wrapper.get("[data-own-image]").trigger("click");
@@ -2453,7 +2558,7 @@ describe("组织、地点、物品、物种的分页（输出 59）", () => {
         expect(place.wrapper.get("[data-facts-card='place'] [data-condition]").text()).toContain("此刻的样子");
 
         const item = await open(ids[doll.id]!);
-        item.state.tab = "data:item";
+        await switchTab(item, "data:item");
         await waitUntil("物品的图", () => item.wrapper.find("[data-facts-card='item'] [data-own-image='image']").exists());
         expect(item.wrapper.get("[data-own-image]").classes()).toContain("character-card__portrait--square");
         expect(item.wrapper.findAll("[data-facts-card='item'] [data-fact]").map((row) => row.attributes("data-fact"))).toEqual(["性质", "持有者", "存放地"]);
@@ -2471,18 +2576,18 @@ describe("组织、地点、物品、物种的分页（输出 59）", () => {
         const xiaId = (await publish(other.canon, [xia]))[xia.id]!;
 
         const species = await open(ids[elf.id]!);
-        species.state.tab = "data:species";
+        await switchTab(species, "data:species");
         await waitUntil("物种的图", () => species.wrapper.find("[data-facts-card='species'] [data-own-image='image']").exists());
         expect(species.wrapper.get("[data-own-image]").classes()).toContain("character-card__portrait--square");
         expect(species.wrapper.get("[data-facts-card='species'] [data-condition]").text()).toContain("繁盛");
 
         const group = await open(ids[badge.id]!);
-        group.state.tab = "data:org";
+        await switchTab(group, "data:org");
         await waitUntil("徽记", () => group.wrapper.find("[data-facts-card='org'] [data-own-image='image']").exists());
         expect(group.wrapper.get("[data-own-image]").classes()).toContain("character-card__portrait--square");
 
         const person = await open(xiaId);
-        person.state.tab = "data:character";
+        await switchTab(person, "data:character");
         await waitUntil("人物的卡", () => person.wrapper.find("[data-character-card] [data-fact='现在在哪'] [data-edit]").exists());
         expect(person.wrapper.get("[data-character-card] [data-fact='现在在哪'] [data-edit]").text()).toBe("星家");
     });
@@ -2504,14 +2609,14 @@ describe("成员与反查（输出 60）", () => {
         const base = withModules("基地", "地点", place({归属: {ref: ids[group.id]!}}));
         const baseId = (await publish(other.canon, [base]))[base.id]!;
         const {wrapper, state} = await open(ids[group.id]!);
-        state.tab = "data:org";
+        await switchTab({wrapper, state}, "data:org");
         await waitUntil("成员", () => wrapper.find(`[data-module-list='org'] [data-open-entry='${xia}']`).exists());
         expect(wrapper.get(`[data-module-list='org'] [data-element='${xia}']`).text().replace(/\s+/gu, "")).toBe("星瑕前成员");
         await waitUntil("地盘", () => wrapper.find(`[data-referrers='Territory'] [data-referrer='${baseId}']`).exists());
         expect(wrapper.get("[data-referrers='Territory'] [data-referrers-state]").attributes("data-referrers-state")).toBe("ready");
 
         const other2 = await open(ids[empty.id]!);
-        other2.state.tab = "data:org";
+        await switchTab(other2, "data:org");
         await waitUntil("联邦的地盘空着", () => other2.wrapper.find("[data-referrers='Territory'] [data-referrers-empty]").exists());
         expect(other2.wrapper.get("[data-referrers='Territory'] [data-referrers-empty]").text()).toBe("还没有");
         expect(other2.wrapper.get("[data-module-list='org'] [data-list-empty]").text()).toBe("还没有成员");
@@ -2525,7 +2630,7 @@ describe("成员与反查（输出 60）", () => {
         const doll = withModules("魔偶", "物品", {item: {type: "nbook.canon.item", version: 1, enabled: true, fields: {性质: null, 图片: null, 样子: null, 作用: null, 持有者: null, 存放地: {ref: homeId}, 状态: null}}});
         const ids = await publish(other.canon, [xia, doll]);
         const {wrapper, state} = await open(homeId);
-        state.tab = "data:place";
+        await switchTab({wrapper, state}, "data:place");
         await waitUntil("在这里的人", () => wrapper.find(`[data-referrers='PeopleHere'] [data-referrer='${ids[xia.id]!}']`).exists());
         expect(wrapper.get(`[data-referrers='PeopleHere'] [data-referrer='${ids[xia.id]!}'] [data-referrer-detail]`).text()).toBe("高中生");
         await waitUntil("放在这里的东西", () => wrapper.find(`[data-referrers='ItemsHere'] [data-referrer='${ids[doll.id]!}']`).exists());
@@ -2553,7 +2658,7 @@ describe("成员与反查（输出 60）", () => {
         const wand = withModules("法杖", "物品", {item: {type: "nbook.canon.item", version: 1, enabled: true, fields: {性质: null, 图片: null, 样子: null, 作用: null, 持有者: {ref: xiaId}, 存放地: null, 状态: null}}});
         const wandId = (await publish(other.canon, [wand]))[wand.id]!;
         const {wrapper, state} = await open(xiaId);
-        state.tab = "data:bag";
+        await switchTab({wrapper, state}, "data:bag");
         await waitUntil("名下物品", () => wrapper.find(`[data-referrers='HeldItems'] [data-referrer='${wandId}']`).exists());
         expect(wrapper.get("[data-referrers='HeldItems']").text()).toContain("法杖");
     });
@@ -2571,7 +2676,7 @@ describe("数值的上限与添加数值（输出 14）", () => {
             return status.value.version;
         };
         const {wrapper, state} = await open(id);
-        state.tab = "data:panel";
+        await switchTab({wrapper, state}, "data:panel");
         await waitUntil("添加数值", () => wrapper.find("[data-add-number]").exists());
         const before = await version();
         await wrapper.get("[data-add-number]").trigger("click");
@@ -2617,7 +2722,7 @@ describe("数值的上限与添加数值（输出 14）", () => {
         star.init.data.panel = {type: "nbook.canon.panel", version: 1, enabled: true, declared: [{id: "体力上限", label: "体力上限", kind: "number"}, {id: "体力", label: "体力", kind: "number", max: "体力上限"}, {id: "存款", label: "存款", kind: "number"}], fields: {体力上限: 100, 体力: 80, 存款: 900}};
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "data:panel";
+        await switchTab({wrapper, state}, "data:panel");
         await waitUntil("体力那张", () => wrapper.find("[data-card='panel.体力']").exists());
         await wrapper.get("[data-card='panel.体力']").trigger("click");
         const heading = (): string => wrapper.get("[data-panel-view] h3").text();
@@ -2680,7 +2785,7 @@ describe("编辑版式（w00055 t08）", () => {
         const star = person("星瑕");
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         await startLayout(wrapper);
         // 编辑视图里是这个模块现在的版式（没存过，是类型的默认）。
         expect(sourceArea(wrapper)!.value).toBe((await layoutSource(other.canon, id)).source);
@@ -2719,7 +2824,7 @@ describe("编辑版式（w00055 t08）", () => {
         const star = person("星瑕");
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         state.textMode = "rich";
         await waitUntil("“…”菜单", () => wrapper.find("[data-layout-more]").exists());
         await wrapper.get("[data-layout-more]").trigger("click");
@@ -2743,7 +2848,7 @@ describe("编辑版式（w00055 t08）", () => {
         star.init.data.character!.layout = "改过的版式";
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         await startLayout(wrapper);
         typeInto(sourceArea(wrapper)!, "又改了一次");
         await waitUntil("有稿", () => page.uncommitted!(id));
@@ -2764,7 +2869,7 @@ describe("编辑版式（w00055 t08）", () => {
         const star = person("星瑕");
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         await waitUntil("更多", () => wrapper.find("[data-layout-more]").exists());
         await wrapper.get("[data-layout-more]").trigger("click");
         await waitUntil("菜单", () => document.body.querySelector("[data-layout-restore]") !== null);
@@ -2777,12 +2882,12 @@ describe("编辑版式（w00055 t08）", () => {
         const star = person("星瑕");
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         await startLayout(wrapper);
         typeInto(sourceArea(wrapper)!, "人物改了");
         await waitUntil("有稿", () => page.uncommitted!(id));
 
-        state.tab = "data:panel";
+        await switchTab({wrapper, state}, "data:panel");
         await waitUntil("数值分页切入", () => wrapper.find("[data-panel-board]").exists() || wrapper.find("[data-edit='panel.存款']").exists());
         await wrapper.get("[data-layout-more]").trigger("click");
         await waitUntil("数值的“编辑版式”菜单项", () => document.body.querySelector("[data-layout-edit]") !== null);
@@ -2827,7 +2932,7 @@ describe("编辑版式（w00055 t08）", () => {
         const star = person("星瑕");
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         await startLayout(wrapper);
         await waitUntil("焦点在版式的输入框里", () => wrapper.get("[data-layout-editor]").element.contains(document.activeElement));
         typeInto(sourceArea(wrapper)!, "人物改了");
@@ -2848,12 +2953,12 @@ describe("编辑版式（w00055 t08）", () => {
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
         const recordInput = (): HTMLInputElement | null => (wrapper.element as Element).querySelector<HTMLInputElement>("[data-field-detail='character.现在的状态'] [data-record-form] input");
-        state.tab = "text";
+        await switchTab({wrapper, state}, "text");
         await waitUntil("主文字里的资料卡", () => wrapper.find("[data-condition]").exists());
         await wrapper.get("[data-condition]").trigger("click");
         await waitUntil("细节展开", () => recordInput() !== null);
         expect(recordInput()!.disabled).toBe(true);
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         await waitUntil("人物分页里记一句能填", () => recordInput() !== null && !recordInput()!.disabled);
     });
 
@@ -2862,13 +2967,13 @@ describe("编辑版式（w00055 t08）", () => {
         const star = person("星瑕");
         const id = (await publish(other.canon, [star]))[star.id]!;
         const {wrapper, state} = await open(id);
-        state.tab = "data:character";
+        await switchTab({wrapper, state}, "data:character");
         await startLayout(wrapper);
         typeInto(sourceArea(wrapper)!, "人物改了");
         await waitUntil("有版式稿", () => page.uncommitted!(id));
         const before = (await layoutSource(other.canon, id)).source;
 
-        state.tab = "text";
+        await switchTab({wrapper, state}, "text");
         await waitUntil("“编辑”", () => wrapper.find("[data-text-edit]").exists());
         await wrapper.get("[data-text-edit]").trigger("click");
         const textArea = (): HTMLTextAreaElement | null => (wrapper.element as Element).querySelector<HTMLTextAreaElement>("[data-text-editor]:not([data-layout-editor]) [data-text-source] textarea");

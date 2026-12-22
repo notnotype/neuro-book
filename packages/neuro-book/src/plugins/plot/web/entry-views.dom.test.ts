@@ -113,7 +113,8 @@ describe("人物页", () => {
         const wrapper = open(ids["tmp:xia"]!);
         await waitUntil("分页出来", () => tabNames(wrapper).some((name) => name.startsWith("情节")), {timeoutMs: 10_000});
         const names = tabNames(wrapper);
-        expect(names.slice(0, 5)).toEqual(["人物", "关系", "目标", "知道什么", "经历"]);
+        // 两个以上模块时最前面是“全部模块”（canon/author-ui 输出 9），后面跟着的是模块的个数。
+        expect(names.slice(0, 6)).toEqual([expect.stringMatching(/^全部模块/u), "人物", "关系", "目标", "知道什么", "经历"]);
         expect(names).not.toContain("目标与态度");
         const iconOf = (name: string): string | undefined => [...(wrapper.findAll('[role="tab"]').find((tab) => tab.text().trim() === name)?.element.querySelector("[class*='i-lucide-']")?.classList ?? [])].find((item) => item.startsWith("i-lucide-"));
         expect(iconOf("知道什么")).toBe("i-lucide-key-round");

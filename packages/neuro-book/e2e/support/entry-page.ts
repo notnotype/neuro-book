@@ -12,4 +12,6 @@ import type {Locator} from "@playwright/test";
 export async function selectTab(tab: Locator): Promise<void> {
     if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
     await expect(tab).toHaveAttribute("aria-selected", "true");
+    // 分页之间先出后进：旧的一页退场时还在页面里，“全部模块”的卡片里有和模块分页一样的值，等它走了再往下点。
+    await expect(tab.page().locator(".entry-page-tab-leave-active")).toHaveCount(0);
 }
