@@ -530,14 +530,13 @@
             "dock": "Dock to the right",
             "undock": "Float",
             "collapse": "Collapse",
-            "expand": "Expand {{name}}",
-            "addModel": "Add provider"
+            "expand": "Expand {{name}}"
         },
         "messages": {
             "noModel": {
-                "title": "Add a model provider first",
-                "body": "{{name}} needs a model to reply. Add a provider, then come back here.",
-                "action": "Add provider"
+                "title": "Ready to write",
+                "body": "Connect an AI model and\n{{name}} can talk through the plot and read your pages.",
+                "action": "Connect a model"
             },
             "opening": "Opening the conversation…",
             "openFailed": "Couldn't open the conversation with {{name}} ({{code}}).",

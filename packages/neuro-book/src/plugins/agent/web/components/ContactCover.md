@@ -24,6 +24,7 @@
 ```ts
 type ContactCoverState =
     | {kind: "pick-bot"}
+    | {kind: "no-model"; name: string} // 还没有模型、也没有在途的联系人：第一屏（ModelDoor）
     | {kind: "missing"}
     | {kind: "pending"; pending: PendingContact}; // contact-opener.ts；step 为 "missing" 时画“找不到 bot”
 
@@ -31,11 +32,15 @@ type ContactCoverProps = {
     cover: ContactCoverState;
     /** 右上角画“关闭”（`data-messages-cover-close`），点了发 `close`：书房的面板里盖层盖住了对话的头。带它时“找不到 bot”不画“全部 bot”。 */
     closable?: boolean;
+    /** 接上模型面板的组件（`model-gate.ts` 的 `panelAt`）：给了就在没有模型的那一步里画它，盖住第一屏。 */
+    connectPanel?: Component | null;
 };
 
 type ContactCoverEmits = {
-    /** 点“去添加”。 */
-    "add-provider": [];
+    /** 第一屏的“接上模型”。 */
+    connect: [];
+    /** 面板在选一家上返回：回到第一屏。 */
+    "leave-connect": [];
     /** 点“重试”，带联系人的键。 */
     retry: [key: string];
     close: [];

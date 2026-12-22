@@ -40,14 +40,16 @@ describe("盖层的英文界面", () => {
         expect(wrapper.get("[data-messages-cover-close]").attributes("aria-label")).toBe("Close");
     });
 
-    it("没有模型：正文写出是哪个 bot 要用模型才能回话", () => {
+    it("没有模型：第一屏写出是哪个 bot 要用模型，“接上模型”发 connect", async () => {
         const wrapper = show({kind: "pending", pending: {key: "nbook.bots/lyra", name: "Lyra", step: "no-model"}});
-        expect(wrapper.get(".contact-cover__body").text()).toBe("Lyra needs a model to reply. Add a provider, then come back here.");
+        expect(wrapper.get(".model-door__body").text()).toBe("Connect an AI model and\nLyra can talk through the plot and read your pages.");
+        await wrapper.get("[data-model-door-connect]").trigger("click");
+        expect(wrapper.emitted("connect")).toHaveLength(1);
     });
 
     it("没有模型（中文）：名字是中文时与后面的字之间没有空格", () => {
-        const wrapper = show({kind: "pending", pending: {key: "nbook.bots/lyra", name: "星璃", step: "no-model"}}, true, chinese);
-        expect(wrapper.get(".contact-cover__body").text()).toBe("星璃要用模型才能回话。添加服务商之后回到这里就能聊。");
+        const wrapper = show({kind: "no-model", name: "星璃"}, true, chinese);
+        expect(wrapper.get(".model-door__body").text()).toBe("接上一个 AI 模型，\n星璃就能陪你聊剧情、看稿子。");
     });
 
     it("正在打开、打不开：文字走英文目录", () => {

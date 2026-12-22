@@ -1,0 +1,77 @@
+/**
+ * “还没有模型”（docs/specs/models/connect.md“术语”，agent/conversation.md 输出 79）：模型快照已读到、没有任何角色绑着模型，也没有
+ * Profile 指名模型（任何一个 Profile 写了 `model`、而且那家服务商在快照里就算指名）。读不到模型服务时当成有，由对话里的提示卡兜底；
+ * 还没读到为 null。
+ *
+ * 已知限制：只给甲 Profile 指名了模型时也算“有”，点乙仍会看到“角色还没绑定”的提示卡（w00066 t16 计划“不做与风险”）。
+ */
+
+import {markRaw, shallowRef, watch} from "vue";
+import type {Component, Ref, ShallowRef} from "vue";
+
+import {needsModel} from "nbook/plugins/models/shared/contracts";
+import type {ConnectPanelService, ModelsSnapshot} from "nbook/plugins/models/shared/contracts";
+
+export function hasModelOf(input: {
+    readonly snapshot: ModelsSnapshot | null;
+    readonly failed: boolean;
+    /** 各 Profile 设置里写的 `model`（`<服务商>/<模型>`）。 */
+    readonly profileModels: readonly string[];
+}): boolean | null {
+    if (input.failed) return true;
+    if (input.snapshot === null) return null;
+    if (!needsModel(input.snapshot)) return true;
+    const providers = new Set(input.snapshot.providers.map((provider) => provider.id));
+    return input.profileModels.some((reference) => providers.has(reference.split("/")[0] ?? ""));
+}
+
+/**
+ * 窗口里的“接上模型”（connect.md“状态与转换”，conversation.md 输出 79）：哪个对话位置开着面板、面板组件（第一次打开时才加载）。
+ * 接好了没有只看模型快照：`hasModel` 由假变真时收起面板并让它回到选一家，不看面板自己的进度。快照可能先于“开始用”的写入返回
+ * 到达，那时面板已经被拿掉，所以不能等面板报告完成。没有面板服务（别的插件没装）时按钮回落到设置里的“服务商与模型”。
+ */
+export interface ModelConnect {
+    /** 这个位置要画的面板组件；没开着、或还在加载时为 null。 */
+    panelAt(position: string): Component | null;
+    open(position: string): void;
+    /** 面板在选一家上返回：回到第一屏。 */
+    leave(): void;
+}
+
+export function createModelConnect(options: {
+    readonly hasModel: Readonly<Ref<boolean | null>>;
+    readonly service: ConnectPanelService | null;
+    readonly openSettings: () => void;
+    readonly report: (message: string) => void;
+}): ModelConnect & {dispose(): void} {
+    const component: ShallowRef<Component | null> = shallowRef(null);
+    const connecting = shallowRef<string | null>(null);
+    const stop = watch(options.hasModel, (now) => {
+        if (now !== true || connecting.value === null) return;
+        connecting.value = null;
+        options.service?.reset();
+    });
+    return {
+        panelAt: (position) => (connecting.value === position ? component.value : null),
+        open(position) {
+            const service = options.service;
+            if (service === null) {
+                options.openSettings();
+                return;
+            }
+            connecting.value = position;
+            if (component.value === null) {
+                service.load().then((loaded) => {
+                    component.value = markRaw(loaded) as Component;
+                }, (error: unknown) => {
+                    connecting.value = null;
+                    options.report(`loading the connect panel failed: ${String(error)}`);
+                });
+            }
+        },
+        leave() {
+            connecting.value = null;
+        },
+        dispose: stop,
+    };
+}

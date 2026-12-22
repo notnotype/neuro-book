@@ -172,8 +172,9 @@ test("没有配模型的状态根点星璃：封面正文写“星璃要用模�
         await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
         await contact(page).click();
         const cover = chat(page).locator("[data-messages-cover]");
-        await expect(cover.locator(".contact-cover__body")).toHaveText("星璃要用模型才能回话。添加服务商之后回到这里就能聊。");
-        await expect(cover.locator("[data-messages-add-provider]")).toBeVisible();
+        // 还没有模型：第一屏（conversation.md 输出 79），名字是点的这个联系人。
+        await expect(cover.locator("[data-model-door]")).toContainText("星璃就能陪你聊剧情");
+        await expect(cover.locator("[data-model-door-connect]")).toBeVisible();
         await expect.poll(() => coveredByCover(page)).toBe(true);
         await context.close();
     } finally {

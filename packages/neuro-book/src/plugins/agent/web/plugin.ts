@@ -22,7 +22,7 @@ import type {EditorPageDeclaration} from "nbook/plugins/editor/shared/contracts"
 import type {EditorPageImplementation} from "nbook/plugins/editor/web/pages";
 import {markdownKey} from "nbook/plugins/markdown/shared/contracts";
 import {filesKey, parseResource, schemeTitle} from "nbook/plugins/files/shared/contracts";
-import {createSelectionData, modelsSettingsContract, PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
+import {connectPanelKey, createSelectionData, modelsSettingsContract, PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
 import type {ModelRow, ModelsSnapshot, SelectionRemote, SelectionRow} from "nbook/plugins/models/shared/contracts";
 import {pluginsRegistryContract} from "nbook/plugins/plugins/shared/contracts";
 import {displayLocale, OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT, settingsKey} from "nbook/plugins/settings/shared/contracts";
@@ -90,6 +90,7 @@ import {createConversationFocus, openConversations, withoutOwnedTrees} from "./c
 import {explorerConversations} from "./explorer-conversations";
 import {createSessionHost} from "./session-host";
 import {modelGroups, modelOptions, roleOptions} from "./model-options";
+import {createModelConnect, hasModelOf} from "./model-gate";
 import type {RoleOption, SessionHost, SessionHostDeps, SessionOwners, UploadedAttachment} from "./session-host";
 import {createRecentSessions, createSessionList} from "./session-list";
 import {welcomeOf} from "./welcome-of";
@@ -196,7 +197,7 @@ export const agentBrowserPlugin: PluginDefinition = {
         activationEvents: ["onStartup"],
         receives: [STATUS_ITEMS_POINT, TOOL_CARDS_POINT, SESSION_OWNERS_POINT],
         provides: [stickerAllowlistUsageKey, approvalModeControlKey],
-        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: quickPickKey}, {key: notificationsKey}, {key: markdownKey}, {key: windowTextKey, required: false}, {key: stickerPickerKey, required: false}],
+        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: quickPickKey}, {key: notificationsKey}, {key: markdownKey}, {key: windowTextKey, required: false}, {key: stickerPickerKey, required: false}, {key: connectPanelKey, required: false}],
         contributions: [
             {capability: WORKBENCH_VIEWS_POINT, id: CONVERSATION_VIEW, declaration: CONVERSATION_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CONVERSATION_PAGE, declaration: PAGE_DECLARATION},
@@ -227,6 +228,9 @@ export const agentBrowserPlugin: PluginDefinition = {
             // 表情选择器（docs/specs/agent/stickers.md 输出 39 到 45）：没装表情包插件时没有 `:` 补全、表情按钮，用户消息照常画气泡。
             const pickerService = await context.services.resolve(stickerPickerKey);
             const picker: StickerPicker | null = pickerService.status === "resolved" ? pickerService.instance : null;
+            // 接上模型面板（connect.md）：没装 `nbook.models` 的浏览器入口时没有，第一屏的按钮回落到设置。
+            const connectService = await context.services.resolve(connectPanelKey);
+            const connectPanel = connectService.status === "resolved" ? connectService.instance : null;
             const remote = context.remote.use(agentSessionsContract);
             const rulesWriter = createRulesWriter(settings);
             const profileWriters = createProfileWriters(settings);
@@ -296,13 +300,19 @@ export const agentBrowserPlugin: PluginDefinition = {
             /** 没过滤的快照：Profile 设置页要看已绑定但用不了的模型。 */
             const modelsSnapshot = shallowRef<ModelsSnapshot | null>(null);
             const modelsFailed = shallowRef(false);
-            /** 有没有可用的模型（点 bot 联系人之前看，bots/view.md）：模型服务读不到当成有，对话里的提示兜底；还没读到为 null。 */
-            const hasModel = computed(() => (modelsFailed.value ? true : modelsSnapshot.value === null ? null : modelsSnapshot.value.providers.length > 0));
+            /** 有没有模型（点 bot 联系人之前看，bots/view.md；“还没有模型”的判断见 `model-gate.ts`）：读不到当成有，还没读到为 null。 */
+            const hasModel = computed(() => hasModelOf({
+                snapshot: modelsSnapshot.value,
+                failed: modelsFailed.value,
+                profileModels: Object.values(settings.get(agentSettings.settings.profileSettings)).flatMap((entry) => (entry?.model === undefined ? [] : [entry.model])),
+            }));
             const openModelSettings = (): void => {
                 void commands.execute(OPEN_SETTINGS_COMMAND, {section: PROVIDERS_SECTION, focus: "add", layer: "user"}).then((result) => {
                     if (!result.ok) report("open-settings-failed", `opening the model providers failed: ${result.code}`);
                 });
             };
+            const modelConnect = createModelConnect({hasModel, service: connectPanel, openSettings: openModelSettings, report: (message) => report("connect-panel-failed", message)});
+            context.onStop(() => modelConnect.dispose());
             /** 选用数据（只要有凭据的服务商里可用的模型）：选择器与标签用；Profile 页另取按引用的行。 */
             const selection = shallowRef<ReturnType<typeof createSelectionData> | null>(null);
             /** Profile 设置页读的两份：能选的模型、按引用取到的行（角色绑着的与各 Profile 指名的）。 */
@@ -883,7 +893,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                             // 右栏是消息视图（聊天区加借给右轨的视图段）；编辑区页面照旧只有对话，会话列表在头的下拉里。
                             if (position === "page" || props.context === null) return focusable(position, h(ConversationHost, {...conversation, head, ref: handleRef}));
                             if (companionMounted.value > 0 && !(props.context as ViewContext).visible.value) return focusable(position, h("div"));
-                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, opener: messagesOpener(), list, providers: providers.value, openModelSettings, reveal: revealMessages, listRequest, report, notify: (message: string) => void notifications.notify({tone: "warning", message}), ref: handleRef}));
+                            return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, opener: messagesOpener(), list, providers: providers.value, hasModel: hasModel.value, modelConnect, connectPosition: position, reveal: revealMessages, listRequest, report, notify: (message: string) => void notifications.notify({tone: "warning", message}), ref: handleRef}));
                         };
                     },
                 });
@@ -940,7 +950,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                                 hasModel: hasModel.value,
                                 host,
                                 conversation,
-                                openModelSettings,
+                                modelConnect,
                                 ensureStarted,
                                 "onUpdate:mood": (mood: string) => emit("update:mood", mood),
                             });
@@ -983,7 +993,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                                     opener: messagesOpener(),
                                     providers: providers.value,
                                     hasModel: hasModel.value,
-                                    openModelSettings,
+                                    modelConnect,
                                     reveal: revealMessages,
                                     report,
                                     notify: (message: string) => void notifications.notify({tone: "warning", message}),

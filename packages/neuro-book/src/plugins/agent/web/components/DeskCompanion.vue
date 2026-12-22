@@ -6,6 +6,7 @@
  * 面板开着期间自己借用宿主（`host.borrow()`）：打开会话之前一定有借用，面板里的对话组件晚挂上、或面板在它挂上之前就关了，订阅都照
  * 现有的 30 秒规则放开。联系人的打开、盖层与“看到”在 `contact-opener.ts`，与消息视图同一套。
  */
+import type {ModelConnect} from "../model-gate";
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
 import type {Component} from "vue";
 
@@ -32,7 +33,8 @@ const props = defineProps<{
     host: ContactHostPart & {borrow(): () => void; markOpened(): void};
     /** 面板里的对话：收 `close`，暴露 `focusComposer()`。第一次打开时才加载（异步组件）。 */
     conversation: Component;
-    openModelSettings: () => void;
+    /** 窗口的“接上模型”（`model-gate.ts`）：第一屏的按钮打开面板，面板画在盖层里。 */
+    modelConnect: ModelConnect;
     /** 读模型、Profile 与 Skill：点开时调，模型读到之前盖“正在打开”。 */
     ensureStarted: () => void;
 }>();
@@ -126,7 +128,9 @@ function close(): void {
 /** 盖层：在途的联系人按它的步骤；面板里没有会话时写“找不到 bot”，不露出会隐式新建会话的第一屏。 */
 const cover = computed((): ContactCoverState | null => {
     if (opener.pending.value !== null) return {kind: "pending", pending: opener.pending.value};
-    return props.host.sessionId.value === null ? {kind: "missing"} : null;
+    if (props.host.sessionId.value !== null) return null;
+    // 还没有模型时先接上模型（conversation.md 输出 79），不说“找不到 bot”。
+    return props.hasModel === false ? {kind: "no-model", name: ""} : {kind: "missing"};
 });
 
 const focused = useWindowFocus();
@@ -177,7 +181,7 @@ watch(() => open.value && cover.value === null && conversationRef.value !== null
                     <component :is="props.conversation" ref="conversationRef" :close="close" />
                 </div>
                 <Transition name="contact-cover-fade">
-                    <ContactCover v-if="cover !== null" :cover="cover" closable @add-provider="props.openModelSettings()" @retry="(key: string) => void opener.retry(key)" @close="close" />
+                    <ContactCover v-if="cover !== null" :cover="cover" closable :connect-panel="props.modelConnect.panelAt('desk')" @connect="props.modelConnect.open('desk')" @leave-connect="props.modelConnect.leave()" @retry="(key: string) => void opener.retry(key)" @close="close" />
                 </Transition>
             </div>
         </SidePanel>
