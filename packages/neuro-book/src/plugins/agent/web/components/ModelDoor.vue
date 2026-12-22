@@ -76,4 +76,12 @@ const shownName = computed(() => (props.name === "" ? "AI" : props.name));
     margin-top: 24px;
     padding: 0 22px;
 }
+/* 定稿的浅底强调按钮：accent 变体是透明底的文字按钮，这里铺强调色浅底、字加粗，悬停加深一档。 */
+.model-door .model-door__action {
+    background: var(--accent-bg);
+    font-weight: 600;
+}
+.model-door .model-door__action:hover {
+    background: color-mix(in srgb, var(--accent-main) 18%, transparent);
+}
 </style>
