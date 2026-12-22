@@ -16,9 +16,10 @@ import {boundText} from "nbook/shared/use-plugin-text";
 import {CHATS_PUSH_MS} from "./backend/chats";
 import {HEALTH_DEBOUNCE_MS} from "./backend/health";
 import {MAX_LINES, mergeLines} from "./backend/memory-news";
-import {bot, botsWorlds, chat, events, isOpen, ok, record, say, untilClosed} from "./testing/bots-world";
+import {bot, botsWorlds, chat, editChats, events, isOpen, ok, record, say, storedChat, untilClosed} from "./testing/bots-world";
 import type {Opened} from "./testing/bots-world";
 import type zhCN from "./locales/zh-CN.json";
+import {DEFAULT_PRESET} from "./shared/contracts";
 import {BOTS_TEXT_NAMESPACE} from "./shared/text";
 import {createOwnerProvider} from "./web/plugin";
 import {createSideChats} from "./web/side-chats";
@@ -73,7 +74,9 @@ describe("别的聊天改了记忆（输出 12）", () => {
         await untilPending(at, B, 1);
         await untilPending(at, "bot-lyra", 1);
         expect(await runs(at, B)).toBe(1);
+        // 写的那场自己不收：没有待取的，也没有已经在这一轮里取走的。
         expect(await pending(at, A)).toEqual([]);
+        expect(JSON.stringify((await session(at, A).log({afterSeq: 0, limit: 2_000})).events)).not.toContain("改了记忆");
 
         await say(session(at, B), "接着聊");
         const line = "聊天「甲」改了记忆：bot://memory/x.md";
@@ -158,6 +161,33 @@ describe("别的聊天改了记忆（输出 12）", () => {
         await waitUntil("最后一场记下", () => waiting(at)["bot-lyra.c3"] !== undefined);
         expect(Object.keys(waiting(at))).toEqual(["bot-lyra.c3"]);
         expect(ok(await at.client.list({}))[0]!.main.state).toBe("none");
+    });
+
+    test("聊天记录里指着别的 bot 的会话的一项（用不了）：不往那个会话发，也不替它记", async () => {
+        const first = await withMain();
+        const other = ok(await first.client.create({preset: DEFAULT_PRESET, name: "别的"})).botId;
+        const foreign = `bot-${other}.c1`;
+        ok(await first.client.createChat({botId: other}));
+        ok(await first.client.createChat({botId: "lyra"}));
+        await close(first.w);
+        // 排在前面：轮到后面那场记下时，它已经处理过了。
+        editChats(first.path, (items) => [storedChat(2, {sessionId: foreign}), ...items]);
+        const at = await open(first.path);
+        await session(at, foreign).snapshot();
+        expect(await write(at, "bot-lyra", "bot://memory/x.md", "一")).toMatchObject({status: "ok"});
+        await waitUntil("能用的那场记下", () => waiting(at)[A] !== undefined);
+        expect(await pending(at, foreign)).toEqual([]);
+        expect(Object.keys(waiting(at))).toEqual([A]);
+    });
+
+    test("写完立即停止：给关着的那场的提醒存下了，重启后带上", async () => {
+        const first = await withChats();
+        await untilClosed(first, B);
+        expect(await write(first, A, "bot://memory/x.md", "一")).toMatchObject({status: "ok"});
+        await close(first.w);
+        const at = await open(first.path);
+        await say(session(at, B), "在吗");
+        expect(JSON.stringify(lastRequest().messages.at(-1))).toContain("聊天「甲」改了记忆：bot://memory/x.md");
     });
 
     test("提醒发不出去（那一场的提醒到了上限）：写记忆照常，写诊断；记着，下一次打开时补发", async () => {

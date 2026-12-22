@@ -65,7 +65,6 @@ export class Mounts {
         const id = item.definition.id;
         // 已退役的会话只剩在跑的那次运行的收口要写（runtime.md 输出 145）：收口途中到的照常进收件箱，别的都丢掉。
         const dropRetired = (): void => void core.diagnostics.add({code: "late-result-dropped", extension: id, entry: "mount", subject: "session-retired", message: `${id} wrote an external fact after the session was retired; it is dropped`}, core.head);
-        if (core.session.kernel.retired && !this.host.running()) return dropRetired();
         let draft: EventDraft | null = null;
         if (write.emit !== undefined) {
             if (write.emit.key !== undefined && core.hasKey(id, write.emit.key)) return;
@@ -82,7 +81,7 @@ export class Mounts {
             return;
         }
         const batch = [draft];
-        // 排在退役后面的也不写。
+        // 轮到时才看退没退役：排在退役后面的也不写。
         core.queue.run(async () => (core.session.kernel.retired ? dropRetired() : void (await writeAndReact(core, batch, this.host)))).catch((error: unknown) => {
             core.diagnostics.add({code: "handler-threw", extension: id, entry: "mount", message: `${id} wrote an external fact that could not be written`, cause: error}, core.head);
         });

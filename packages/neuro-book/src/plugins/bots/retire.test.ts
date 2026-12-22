@@ -76,6 +76,19 @@ describe("删除 bot 时（验收 5，bots.md 输出 23）", () => {
         expect(await countOf(at.path, main, "runEnded")).toBe(1);
     });
 
+    test("副聊天派的后台子代理在跑：删掉 bot 之后它也停下", async () => {
+        const at = await open(fresh());
+        const {botId, main} = await second(at);
+        ok(await at.client.createChat({botId}));
+        const held = world.endpoint.holdFor("慢慢查");
+        world.endpoint.script(spawn("慢慢查"), "派出去了");
+        await say(at.w.service.session(`${main}.c1`), "派一个去查");
+        await held.arrived;
+        ok(await at.client.remove({botId}));
+        expect(at.w.service.running()).toEqual([]);
+        held.release();
+    });
+
     test("chats.md 验收 7：新开与删除 bot 同时到，两种先后都一样：这个 bot 名下没有一个没退役的会话", async () => {
         const at = await withMain();
         for (const createFirst of [true, false]) {
@@ -101,6 +114,26 @@ describe("删除 bot 时（验收 5，bots.md 输出 23）", () => {
         expect(events(again.w, "bots.removed-recovered")).toHaveLength(1);
         await close(again.w);
         expect(Object.keys(record<StoredChats>(first.path, "bot-chats")!.bots)).toEqual([]);
+    });
+
+    test("重启收拾时主对话退役不了：副聊天照样退役，但不改成墓碑；再下一次启动补做", async () => {
+        const first = await open(fresh());
+        const {botId, main} = await second(first);
+        ok(await first.client.createChat({botId}));
+        await close(first.w);
+        await writeFile(join(first.path, "state", "bots", botId, ".removed.json"), "");
+        const release = await occupy(first.path, main);
+        const again = await open(first.path);
+        ok(await again.client.list({}));
+        await release();
+        expect(await countOf(first.path, main, "retired")).toBe(0);
+        expect(await countOf(first.path, `${main}.c1`, "retired")).toBe(1);
+        expect(await readdir(join(first.path, "state", "bots"))).toContain(botId);
+        await close(again.w);
+        const third = await open(first.path);
+        ok(await third.client.list({}));
+        expect(await countOf(first.path, main, "retired")).toBe(1);
+        expect(await readdir(join(first.path, "state", "bots"))).toContain(`.removed-${botId}`);
     });
 
     test("一场副聊天这次退役不了：bot 照样删掉、交回成功，目录留着删除标记；重启时补做，做完才成墓碑", async () => {

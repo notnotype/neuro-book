@@ -347,21 +347,35 @@ describe("收起、变化与合计（输出 4、7、8，验收 5）", () => {
             return item.activity === "running" && item.dispatched.running === 1;
         });
         expect((await bot(at.client)).chats).toEqual({count: 1, unreadOthers: 0, waiting: 0, dispatched: {running: 1, waiting: 0}});
+        // 头一次变化不等间隔：时钟不走也推。
+        at.w.settings.clock.advance(0);
+        await waitUntil("头一次推", () => pushed.length === 1);
         held.release();
         await waitUntil("在等你", async () => (await chat(at.client, "c1")).activity === "waiting");
         expect((await bot(at.client)).chats).toEqual({count: 1, unreadOthers: 0, waiting: 1, dispatched: {running: 0, waiting: 0}});
         await waitUntil("合计推给了窗口", () => summaries.some((item) => item.waiting === 1));
-        // 间隔里的变化攒着：过了一半时收起推的那一次，是紧接着头一次的第二次；攒着的内容它已经带上，到点不再多推。
-        const quiet = async (folded: boolean): Promise<number> => {
-            at.w.settings.clock.advance(CHATS_PUSH_MS / 2);
-            const before = pushed.length;
-            ok(await at.client.setFolded({botId: "lyra", chatId: "c1", folded}));
-            await waitUntil("收起推到", () => pushed.length > before);
+        // 之后的变化攒着：差 1 毫秒时还没推，到点才推。推送与答复走同一条连接、按先后到，拿到答复时之前推的已经收到。
+        const settled = async (): Promise<number> => {
+            await chat(at.client, "c1");
             return pushed.length;
         };
-        expect(await quiet(true)).toBe(2);
-        expect(await quiet(false)).toBe(3);
-        expect(await quiet(true)).toBe(4);
+        expect(await settled()).toBe(1);
+        at.w.settings.clock.advance(CHATS_PUSH_MS - 1);
+        expect(await settled()).toBe(1);
+        at.w.settings.clock.advance(1);
+        await waitUntil("到点推", () => pushed.length === 2);
+        // 收起是用户自己做的，不等间隔。
+        ok(await at.client.setFolded({botId: "lyra", chatId: "c1", folded: true}));
+        await waitUntil("收起推到", () => pushed.length === 3);
+        // 改 bot 的名字会引起重算，几场聊天的内容没变：不推。
+        const listedBefore = summaries.length;
+        ok(await at.client.rename({botId: "lyra", name: "小璃"}));
+        await waitUntil("改名推给了窗口", () => {
+            at.w.settings.clock.advance(CHATS_PUSH_MS);
+            return summaries.length > listedBefore;
+        });
+        at.w.settings.clock.advance(CHATS_PUSH_MS);
+        expect(await settled()).toBe(3);
         // 主聊天自己的那几项不受影响。
         expect(await chat(at.client, "main")).toMatchObject({activity: "idle", dispatched: {running: 0, waiting: 0}});
 
@@ -375,7 +389,7 @@ describe("收起、变化与合计（输出 4、7、8，验收 5）", () => {
         });
         await waitUntil("再推一次", () => {
             at.w.settings.clock.advance(CHATS_PUSH_MS);
-            return pushed.length > 4;
+            return pushed.length > 3;
         });
         changed.release();
         listed.release();

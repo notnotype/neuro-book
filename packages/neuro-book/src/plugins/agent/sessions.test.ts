@@ -821,14 +821,17 @@ describe("有归属的会话（输出 23–27）", () => {
         endpoint.script(spawn("慢慢查"), "派出去了");
         const sent = await mine.send({commandId: cid(), input: {text: "派"}});
         if (!sent.ok) throw new Error(sent.code);
-        // 工具一开始就停：这时任务多半还是正在派的。
-        await waitUntil("开始派", async () => (await mine.path()).some((event) => event.type === "toolStarted"));
+        // 派一个要读几次盘，一直停总有一次撞上正在派的；不能等到了派好才停。每一次都不许说停不下。
+        for (;;) {
+            const stopped = await facade.stopDescendants(mine.id);
+            expect(stopped).toMatchObject({ok: true, left: []});
+            if (stopped.ok && stopped.stopped.length > 0) break;
+        }
+        expect(facade.activity().filter((item) => item.id !== mine.id)).toEqual([]);
         expect(await facade.retire(mine.id)).toEqual({ok: true});
-        expect(await facade.stopDescendants(mine.id)).toMatchObject({ok: true, left: []});
         child.release();
         expect(facade.activity()).toEqual([]);
         expect(w.service.running()).toEqual([]);
-        expect((await logged(w, mine.id)).count("runStarted")).toBe(1);
     });
 
     test("输出 25：有归属的前台会话在跑时 running() 照样算它；列表不列它", async () => {

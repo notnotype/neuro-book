@@ -17,6 +17,7 @@ import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {defineProfile} from "@notnotype/nb-harness/kernel";
 
 import {JobCenter, KEPT_PER_OWNER, type Job, type NoticeExit} from "./backend/jobs/center";
+import {JobDelivery} from "./backend/jobs/delivery";
 import {JobLedger} from "./backend/jobs/ledger";
 import {toolJobs} from "./backend/jobs/tool-jobs";
 import {shellAutoBackground} from "./backend/builtin/shell-background";
@@ -457,6 +458,30 @@ describe("kill 与寿命", () => {
         jobs.end(unknown, "completed", {reason: "completed"});
         (jobs.claim("p").results[0]!.exit as NoticeExit).state = "unconfirmed";
         expect(await jobs.wait("p", {timeoutMs: 1_000, signal: never})).toEqual({kind: "failed", code: "no-jobs"});
+    });
+
+    test("jobs.md 输出 16：结果未知的回执重发时会话已退役：是确定的结果，按原样只重发一次、记一条诊断，之后点名 wait 照常取到", async () => {
+        const {clock, jobs, run} = center();
+        const codes = ["log-broken", "session-retired"];
+        const sent: string[] = [];
+        const table = {view: () => ({notice: async ({commandId}: {commandId: string}) => {
+            sent.push(commandId);
+            return {ok: false, code: codes[sent.length - 1] ?? "session-retired"};
+        }})} as unknown as SessionTable;
+        const reports: string[] = [];
+        const delivery = new JobDelivery({jobs, table, clock, isRoot: async () => true, newId: () => crypto.randomUUID(), report: (code) => reports.push(code)});
+        delivery.start();
+        const job = run("p");
+        jobs.end(job, "completed", {reason: "completed"});
+        await waitUntil("第一次结果未知", () => jobs.noticeExits("p").some(({exit}) => exit.state === "unconfirmed"));
+        delivery.sessionClosed("p");
+        await waitUntil("重发得到已退役", () => reports.includes("job-receipt-undeliverable"));
+        expect(new Set(sent).size).toBe(1);
+        delivery.sessionClosed("p");
+        expect(await jobs.wait("p", {ids: [job.id], timeoutMs: 1_000, signal: never})).toMatchObject({kind: "ready", inContext: "no"});
+        expect(sent).toHaveLength(2);
+        expect(reports).toEqual(["job-receipt-undeliverable"]);
+        delivery.close();
     });
 
     test("subagents.md 输出 26：已经作为提醒送出的提问，前台跟随不再交一次", async () => {

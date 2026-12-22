@@ -12,7 +12,7 @@ import {createAgentHost, createMemoryStore} from "../../kernel/index.js";
 import {createTestClock, createTestModel, defaultTestProfile} from "../../kernel/testing/index.js";
 import {IDLE_CLOSE_MS, SessionTable, SessionTableStopping} from "./table.js";
 import type {SessionOpened, SessionTableClock} from "./table.js";
-import type {AgentHost} from "../../kernel/contracts.js";
+import type {AgentHost, LogEvent} from "../../kernel/contracts.js";
 
 /** 手动时钟：`advance` 把到点的回调按到点先后、同时到点的按登记先后同步执行；回调里登记的、到点也在这次推进内的照样执行。 */
 function manualClock(): SessionTableClock & {advance(ms: number): void} {
@@ -137,6 +137,12 @@ describe("会话的句柄表", () => {
         const first = JSON.stringify(model.requests[0]);
         expect(first).toContain("关着之前的");
         expect(first).toContain("打开时发的");
+        // 请求里有还不够：排在后面的提醒赶在组请求之前到，也会被带上。看日志里的先后。
+        const events = (await table.view("s-1").log({afterSeq: 0, limit: 200})).events;
+        const at = (test: (event: LogEvent) => boolean): number => events.findIndex(test);
+        const reminder = at((event) => event.type === "noticeQueued" && (event.data as {text: string}).text === "打开时发的");
+        expect(reminder).toBeGreaterThan(-1);
+        expect(reminder).toBeLessThan(at((event) => event.type === "runStarted"));
         await table.stop();
     });
 
