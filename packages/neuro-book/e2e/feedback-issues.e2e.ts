@@ -231,7 +231,7 @@ test("验收 4（输出 8、10）：询问交给窗口一之后，在窗口二�
     const row = surveyPage(second).locator("[data-feedback-issue-setting]");
     await expect(row).toHaveAttribute("data-feedback-issue-setting", "unasked");
     await expect(row.getByText("恢复默认")).toHaveCount(0);
-    await row.getByText("不发送", {exact: true}).click();
+    await row.getByText("不发", {exact: true}).click();
 
     // 窗口一的询问通知撤掉；两边的发送设置同步成“不发送”，没有“恢复默认”。
     await expect(inquiryNotice(page)).toHaveCount(0);

@@ -602,8 +602,8 @@ test("窗口没有标题栏：按住顶上的空白、左栏顶上的空白、�
     await expect(dialog.locator("[data-settings-search] input")).not.toBeFocused();
     const heading = await dialog.locator("[data-settings-heading]").boundingBox();
     if (heading === null) throw new Error("量不到标题区");
-    // 标题区右端、说明之外的空白
-    expect(await drag(heading.x + heading.width - 4, heading.y + heading.height / 2, 10, 10)).toEqual({dx: 10, dy: 10});
+    // 标题区中段、标题文字之外的空白（右端是关闭按钮与调宽度的边）
+    expect(await drag(heading.x + heading.width * 0.7, heading.y + heading.height / 2, 10, 10)).toEqual({dx: 10, dy: 10});
 
     // 关闭按钮照常关窗口
     await dialog.getByRole("button", {name: "关闭"}).click();
@@ -764,21 +764,21 @@ test("调过大小后页面变化：窗口的尺寸与位置都不动", async ({
 });
 
 test("只调过宽度：宽度记住，高度仍跟页面；再打开时按记住的宽度居中", async ({page}) => {
-    await page.setViewportSize({width: 1440, height: 900});
+    await page.setViewportSize({width: 1440, height: 800});
     await open(page, "/?project=book");
     await openSettled(page);
     await resizeByKeys(page, "right", ["ArrowLeft", "ArrowLeft"]);
     await expect.poll(async () => (await surfaceBox(page)).width).toBe(1100);
-    expect((await surfaceBox(page)).height).toBe(804);
+    expect((await surfaceBox(page)).height).toBe(704);
 
     await page.setViewportSize({width: 1440, height: 1000});
-    await expect.poll(async () => (await surfaceBox(page)).height).toBe(860);
+    await expect.poll(async () => (await surfaceBox(page)).height).toBe(804);
     expect((await surfaceBox(page)).width).toBe(1100);
 
     await page.keyboard.press("Escape");
     await expect(settingsSurface(page)).toHaveCount(0);
     await openSettled(page);
-    expect(await surfaceBox(page)).toEqual({x: 170, y: 70, width: 1100, height: 860});
+    expect(await surfaceBox(page)).toEqual({x: 170, y: 98, width: 1100, height: 804});
 });
 
 test("高度上限：记住的高度比页面高时收到页面高减 48，打开时上下各留 24", async ({page}) => {
@@ -786,7 +786,7 @@ test("高度上限：记住的高度比页面高时收到页面高减 48，打�
     await open(page, "/?project=book");
     await openSettled(page);
     await resizeByKeys(page, "bottom", Array.from({length: 10}, () => "ArrowDown"));
-    await expect.poll(async () => (await surfaceBox(page)).height).toBe(960);
+    await expect.poll(async () => (await surfaceBox(page)).height).toBe(904);
 
     await page.keyboard.press("Escape");
     await expect(settingsSurface(page)).toHaveCount(0);
@@ -956,7 +956,7 @@ test("Lab 左栏长标题：截断显示省略号，悬停时 Tooltip 给全名�
         await page.goto(`${dev.pageUrl}lab?c=SettingsWindow&s=long-titles`);
         // 提示的面是 nb-ui 的 .nb-ui-tooltip-surface（传送到 body），里面除了看得见的字还有给读屏的一份，所以比“包含”。
         const tooltip = page.locator(".nb-ui-tooltip-surface");
-        for (const [id, full] of [["example.snippets.long-zh", "人物关系、世界观与时间线的一致性检查"], ["example.snippets.long-en", "Manuscript Export Presets"]] as const) {
+        for (const [id, full] of [["example.snippets.long-zh", "人物关系、世界观与时间线的一致性检查"], ["example.snippets.long-en", "Manuscript Export Presets and Templates"]] as const) {
             const item = page.locator(`[data-settings-nav='${id}']`);
             const label = item.locator(".settings-side__text");
             await expect(label).toHaveText(full);

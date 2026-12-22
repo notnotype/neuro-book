@@ -73,9 +73,9 @@ async function freshStateRoot(): Promise<string> {
     return root;
 }
 
-/** 被测进程的环境：假 GitHub 的放行开关，遥测关闭，不取在线模型目录。 */
+/** 被测进程的环境：假 GitHub 的放行开关，遥测与首次引导关闭，不取在线模型目录。 */
 function nbookEnv(): NodeJS.ProcessEnv {
-    return {...process.env, HOME: tmp, [PLUGIN_SOURCES_TEST_ENV]: "1", NBOOK_TELEMETRY: "off", NBOOK_WEB_ROOT: "dist/web", NBOOK_MODELS_CATALOG_URL: "", NBOOK_NETWORK_TEST_URL: "http://127.0.0.1:9/cdn-cgi/trace"};
+    return {...process.env, HOME: tmp, [PLUGIN_SOURCES_TEST_ENV]: "1", NBOOK_TELEMETRY: "off", NBOOK_ONBOARDING: "off", NBOOK_WEB_ROOT: "dist/web", NBOOK_MODELS_CATALOG_URL: "", NBOOK_NETWORK_TEST_URL: "http://127.0.0.1:9/cdn-cgi/trace"};
 }
 
 /** `nbook start`：前台运行，读它的结果对象。立即重启时它的父进程在原端口拉起新的服务端。 */

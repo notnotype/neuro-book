@@ -69,7 +69,7 @@ async function registerProject(root: string): Promise<void> {
 /** 装出来的 `nbook start`：前台运行，读它的结果对象。 */
 async function start(root: string = stateRoot): Promise<Started> {
     // 经 pack-app 打的包带发行构建的标记：关掉遥测（docs/specs/telemetry/client.md 的“发行构建”），e2e 不往写入口发东西。
-    const child = spawn(nbook, ["start", "--state-root", root, "--port", "0", "--no-open", "--json"], {cwd: join(tmp, "elsewhere"), env: {...process.env, HOME: tmp, NBOOK_TELEMETRY: "off"}});
+    const child = spawn(nbook, ["start", "--state-root", root, "--port", "0", "--no-open", "--json"], {cwd: join(tmp, "elsewhere"), env: {...process.env, HOME: tmp, NBOOK_TELEMETRY: "off", NBOOK_ONBOARDING: "off"}});
     const handle = track(child);
     const pending: Started = {...handle, url: ""};
     started.add(pending);

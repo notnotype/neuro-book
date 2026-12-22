@@ -338,7 +338,9 @@ test("写坏的插件各自原位显示失败原因、其它插件照常；文�
         for (const item of BROKEN) {
             await page.locator(`[data-settings-nav="${sectionOf(item.name)}"]`).click();
             const frame = page.locator(`[data-settings-page="${sectionOf(item.name)}"]`);
-            await expect(frame.locator("[role='alert']")).toContainText(item.code);
+            // 失败码在“详情”里，点开才显示。
+            await frame.locator("[role='alert'] [data-failure-detail-toggle]").click();
+            await expect(frame.locator("[data-failure-detail-text]")).toContainText(item.code);
         }
         // 别的插件不受影响。
         await page.locator(`[data-settings-nav="${SNIPPETS_SECTION}"]`).click();

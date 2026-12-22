@@ -18,6 +18,7 @@ import {newAgentSession} from "./agent-chat";
 import {HEIGHT, WIDTH, composer, expectGuideRemoved, guidePart, guideSettled, openConversation, startEval, startLab} from "./support/page-agent-world";
 import type {AgentLab, AgentWorld} from "./support/page-agent-world";
 import {openProfiles} from "./support/profiles";
+import {openSettingsAt} from "./support/settings";
 
 let lab: AgentLab;
 /** 询问模式：eval 要在向导里批准。 */
@@ -58,6 +59,17 @@ for (let waited = 0; waited < 600; waited += 1) {
 const openGate = (page: Page) => page.evaluate(() => {
     document.title = "GATE";
 });
+
+/** 设置窗口“动手前先问”页里加一条说死的规矩，展开它“动作”那格的下拉。没填内容的一条不写进设置，用例之间互不影响。 */
+async function openRuleActions(page: Page): Promise<Locator> {
+    await openSettingsAt(page, "ask");
+    await page.locator("[data-permission-add]").click();
+    await page.getByRole("menuitem", {name: "跑这条命令"}).click();
+    await page.getByRole("combobox", {name: "动作"}).click();
+    const listbox = page.getByRole("listbox");
+    await expect(listbox).toBeVisible();
+    return listbox;
+}
 
 /** 说明框当前显示的目标：引擎在说明框上写的 `target:key` 或引用。 */
 const calloutTarget = (page: Page) => guidePart(page, "callout").getAttribute("data-nb-page-agent-target");
@@ -275,22 +287,19 @@ const LAYERS: readonly LayerCase[] = [
         },
     },
     {
-        name: "下拉（设置里主题的选择）",
+        name: "下拉（设置里一条规矩的动作）",
         async open(page) {
-            await page.keyboard.press("Control+,");
-            await expect(page.locator("[data-settings-window]")).toBeVisible();
-            await page.getByRole("combobox", {name: "主题"}).click();
-            await expect(page.getByRole("listbox")).toBeVisible();
+            await openRuleActions(page);
             await page.keyboard.press("ArrowDown");
         },
         root: (page) => page.getByRole("listbox"),
         itemSelector: "[role=option]",
-        at: `{role: "option", name: "护眼绿"}`,
-        state: (page) => page.evaluate(() => ({highlighted: document.querySelector("[role=listbox] [data-highlighted]")?.textContent ?? null, trigger: document.querySelector("[role=combobox][aria-label='主题'], [role=combobox]")?.textContent ?? null, open: document.querySelector("[role=listbox]") !== null})),
+        at: `{role: "option", name: "直接做"}`,
+        state: (page) => page.evaluate(() => ({highlighted: document.querySelector("[role=listbox] [data-highlighted]")?.textContent ?? null, trigger: document.querySelector("[role=combobox][aria-label='动作']")?.textContent ?? null, open: document.querySelector("[role=listbox]") !== null})),
         untouched: async (page) => await page.getByRole("listbox").count() === 1,
         keyMoves: async (page) => {
             const before = await page.evaluate(() => document.querySelector("[role=listbox] [data-highlighted]")?.textContent ?? null);
-            // 打开时按过一次 ArrowDown，高亮已停在最后一项；下拉不循环，往上按才看得出按键到了它。
+            // 打开时按过一次 ArrowDown，高亮停在第二项；往上按一次回到第一项，看得出按键到了它。
             await page.keyboard.press("ArrowUp");
             return await page.evaluate((from) => document.querySelector("[role=listbox] [data-highlighted]")?.textContent !== from, before);
         },
@@ -495,20 +504,18 @@ test("验收 10（下拉）：在打开的下拉里带 dim 高亮一项，下拉
     await page.emulateMedia({reducedMotion: "reduce"});
     await ready(page, auto);
     const run = await startEval(page, lab, "压暗下拉的一项", `${GATE}
-const result = await ui.highlight({at: {role: "option", name: "护眼绿"}, message: "选这个。", until: "next", dim: true});
+const result = await ui.highlight({at: {role: "option", name: "先问我"}, message: "选这个。", until: "next", dim: true});
 return JSON.stringify({outcome: result.outcome});`, {timeout: 120});
-    await page.keyboard.press("Control+,");
-    await expect(page.locator("[data-settings-window]")).toBeVisible();
-    await page.getByRole("combobox", {name: "主题"}).click();
-    const listbox = page.getByRole("listbox");
-    await expect(listbox).toBeVisible();
+    const listbox = await openRuleActions(page);
     // 鼠标挪开：悬停会改项的底色，量前后要同一个状态。
     await page.mouse.move(4, 4);
     const options = listbox.getByRole("option");
-    const target = options.filter({hasText: "护眼绿"});
-    const other = options.filter({hasNotText: "护眼绿"}).last();
+    const target = options.filter({hasText: "先问我"});
+    const other = options.filter({hasNotText: "先问我"}).last();
     const otherPoint = await cornerOf(other);
-    const targetPoint = await cornerOf(target);
+    // 描边收在目标项里面、跟着项的圆角走，靠近角的点会落在描边上：取右侧中线上的一点。
+    const targetBox = (await target.boundingBox())!;
+    const targetPoint = [Math.round(targetBox.x + targetBox.width - 10), Math.round(targetBox.y + targetBox.height / 2)] as const;
     const plain = {other: await pixel(page, ...otherPoint), target: await pixel(page, ...targetPoint)};
     await openGate(page);
     await expect(guidePart(page, "callout")).toContainText("选这个。");

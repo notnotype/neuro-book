@@ -118,6 +118,8 @@ const provider = (page: Page, id: string): Locator => page.locator(`[data-provid
 const toggle = (scope: Locator): Locator => scope.locator("[data-provider-toggle]");
 const model = (page: Page, id: string): Locator => page.locator(`[data-model-row="${id}"]`);
 const picked = (page: Page, id: string): Locator => model(page, id).getByRole("checkbox");
+/** 复选框本身藏着（看得见的是外面画的那一格），用户点的是标签。 */
+const pick = (page: Page, id: string): Promise<void> => model(page, id).locator("label:has(input[type=checkbox])").click();
 
 /** 展开一家：第一家打开页面时已经展开。 */
 async function expand(scope: Locator): Promise<void> {
@@ -209,7 +211,7 @@ test("验收 1：接上一家中转站、换密钥与 env:、重新拉取、补�
     await edit.locator("[data-field='contextWindow'] input, input[data-field='contextWindow']").first().fill("32000");
     await edit.getByRole("button", {name: "保存"}).click();
     await expect(edit).toHaveCount(0);
-    await picked(page, "story-model-a").click();
+    await pick(page, "story-model-a");
     await expect(picked(page, "story-model-a")).toBeChecked();
 
     // 测试失败：点开看归类的原因与原文，再试一次通过。
@@ -232,7 +234,7 @@ test("验收 1：接上一家中转站、换密钥与 env:、重新拉取、补�
 
     // 停用被主力用着的模型：先在行内确认。
     await expect(model(page, "story-model-a")).toContainText("主力");
-    await picked(page, "story-model-a").click();
+    await pick(page, "story-model-a");
     const confirm = model(page, "story-model-a").locator("[data-model-confirm]");
     await expect(confirm).toContainText("主力");
     await confirm.getByRole("button", {name: "取消"}).click();
@@ -431,7 +433,7 @@ test("验收 4：改名、复制一份、上传图标；模型搜索与系列收
     // 复制一份：展开副本，焦点到它那一行。
     await deepseek.locator("[data-provider-duplicate]").click();
     await expect(providers(page)).toHaveCount(3);
-    const copy = provider(page, "deepseek-2");
+    const copy = provider(page, "deepseek-copy");
     await expect(toggle(copy)).toBeFocused();
     await expect(toggle(copy)).toHaveAttribute("aria-expanded", "true");
 

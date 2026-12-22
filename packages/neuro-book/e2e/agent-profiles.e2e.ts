@@ -132,7 +132,7 @@ test("验收：新建的 Profile 给新会话用，去掉的工具不在请求�
     expect(request.tools).not.toContain("glob");
 });
 
-test("验收：星璃在可选的里面，标“后台”的只有临时帮手与会话标题，排在最后", async ({page}) => {
+test("验收：星璃在可选的里面，标“后台”的只有临时帮手、外部 Agent 与会话标题，排在最后", async ({page}) => {
     await openProfiles(page, server.url);
     const rows = await page.locator("[data-settings-disclosure]:has([data-profile-item])").evaluateAll((elements) => elements.map((element) => ({
         key: element.querySelector("[data-profile-item]")!.getAttribute("data-profile-item")!,
@@ -140,8 +140,8 @@ test("验收：星璃在可选的里面，标“后台”的只有临时帮手�
     })));
     const keys = rows.map((row) => row.key);
     expect(keys.slice(0, 2)).toEqual(["nbook.agent.main", "nbook.bots.companion"]);
-    expect(rows.filter((row) => row.background).map((row) => row.key).sort()).toEqual(["nbook.agent.adhoc", "nbook.agent.session-title"]);
-    expect(rows.slice(-2).every((row) => row.background)).toBe(true);
+    expect(rows.filter((row) => row.background).map((row) => row.key).sort()).toEqual(["nbook.agent.adhoc", "nbook.agent.external", "nbook.agent.session-title"]);
+    expect(rows.slice(-3).every((row) => row.background)).toBe(true);
     // 通用助手（bots.md 输出 30）与星璃同是可选的、各出现一次。
     expect(keys.filter((key) => key === "nbook.bots.general")).toHaveLength(1);
     await expect(profileRow(page, "nbook.bots.general")).toContainText("通用助手");
@@ -198,18 +198,18 @@ test("验收：两个窗口同时改不同岗位的模型、同一个岗位的�
     };
     const modelOf = async (key: string) => (await settingsFile())["nbook.agent/profileSettings"]?.[key]?.model;
     const removedOf = async (key: string) => (await settingsFile())["nbook.agent/toolBindings"]?.[key]?.removed;
-    // 同一个岗位：一边去掉工具，一边绑模型。
+    // 同一个岗位：一边去掉工具（jobs 不是必需的，去得掉），一边绑模型。
     await Promise.all([
-        first.locator("[data-profile-tool='nbook.agent.grep'] [data-profile-tool-remove]").click(),
+        first.locator("[data-profile-tool='nbook.agent.jobs'] [data-profile-tool-remove]").click(),
         bindLocalModel(second),
     ]);
     await expect.poll(() => modelOf("nbook.agent.main")).toBeTruthy();
-    await expect.poll(() => removedOf("nbook.agent.main")).toEqual(["nbook.agent.grep"]);
+    await expect.poll(() => removedOf("nbook.agent.main")).toEqual(["nbook.agent.jobs"]);
 
     // 不同岗位的同一项设置：两边各绑一个，先前的也都在。
     await openProfile(first, "nbook.bots.general");
     await openProfile(second, "nbook.agent.session-title");
     await Promise.all([bindLocalModel(first), bindLocalModel(second)]);
     await expect.poll(async () => [Boolean(await modelOf("nbook.bots.general")), Boolean(await modelOf("nbook.agent.session-title")), Boolean(await modelOf("nbook.agent.main"))]).toEqual([true, true, true]);
-    expect(await removedOf("nbook.agent.main")).toEqual(["nbook.agent.grep"]);
+    expect(await removedOf("nbook.agent.main")).toEqual(["nbook.agent.jobs"]);
 });

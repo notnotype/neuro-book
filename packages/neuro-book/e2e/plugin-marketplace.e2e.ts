@@ -99,6 +99,7 @@ async function newWorld(): Promise<World> {
         [PLUGIN_SOURCES_TEST_ENV]: "1",
         ...market.officialEnv(),
         NBOOK_TELEMETRY: "off",
+        NBOOK_ONBOARDING: "off",
         NBOOK_WEB_ROOT: "dist/web",
         NBOOK_MODELS_CATALOG_URL: "",
         NBOOK_NETWORK_TEST_URL: "http://127.0.0.1:9/cdn-cgi/trace",
