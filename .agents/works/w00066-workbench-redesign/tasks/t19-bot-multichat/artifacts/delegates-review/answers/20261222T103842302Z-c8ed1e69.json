@@ -1,0 +1,45 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t19-bot-multichat",
+    "artifactId": "delegates-review",
+    "answerId": "20261222T103842302Z-c8ed1e69",
+    "artifactVersion": 7,
+    "contentHash": "148288fc546bcd97cd5eee9aed5cebccac859782feb006ef73cdfae013eedea0",
+    "submittedAt": "2026-12-22T10:38:36.913Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r2-ui-pick": "__other__",
+        "r2-multi-bot-entry": "__other__",
+        "r2-bot-propose": "planned-first"
+    },
+    "comments": {
+        "r2-ui-pick": "说实话都有一点丑啊。Orca 的这一个boss界面是这样的，我们这个是否有一点太简单了呢，我是让你简约，但是并不让它简单。简约是不是指默认收起呀？默认收起一些东西\n。比如说，你这个地方获得的主聊天，聊天下的 station，这些都没有展示出来\n---\nA 的 还有这一个截图，新房我不是很喜欢，它有一点太空旷了。\n还有丙的这种没有用侧面栏的模式，我不是很喜欢。\n我发我们的要设计的这个 UI，它特别适合使用侧面栏。\n---\n还有，你在进行自由设计的时候，可以先去调研一下需要哪些功能、要注意哪些地方，不要像现在这样太过简单了，丢掉了一些功能和交互",
+        "r2-multi-bot-entry": "这个到时候先完成核心功能之后再说吧，这个属于优化功能吧",
+        "r2-bot-propose": "这个你可以参考一下orca是怎么做的。"
+    },
+    "note": null,
+    "attachments": [
+        {
+            "key": "20261222T103842302Z-c8ed1e69/1.png",
+            "questionId": "r2-ui-pick",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 126105,
+            "width": 352,
+            "height": 1283
+        },
+        {
+            "key": "20261222T103842302Z-c8ed1e69/2.png",
+            "questionId": "r2-ui-pick",
+            "name": "image.png",
+            "mime": "image/png",
+            "size": 18811,
+            "width": 1393,
+            "height": 162
+        }
+    ]
+}
