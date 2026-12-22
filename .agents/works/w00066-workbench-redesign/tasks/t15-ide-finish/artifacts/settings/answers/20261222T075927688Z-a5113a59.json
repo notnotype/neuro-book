@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t15-ide-finish",
+    "artifactId": "settings",
+    "answerId": "20261222T075927688Z-a5113a59",
+    "artifactVersion": 5,
+    "contentHash": "c4955b815a80b4c3819748acbf7ddb7d19cfc66078190899b8f6745d337726c0",
+    "submittedAt": "2026-12-22T07:59:13.507Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t15-setrest-verdict": "yes",
+        "t15-setrest-profile-mode": "remove-profile",
+        "t15-setrest-ext-and-prose": "keep-separate"
+    },
+    "comments": {},
+    "note": null
+}
