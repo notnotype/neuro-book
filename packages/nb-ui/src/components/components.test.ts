@@ -1515,33 +1515,13 @@ describe("nb-ui dialog anatomy", () => {
         wrapper.unmount();
     });
 
-    it("renders kbd shortcut cap with appropriate size", () => {
-        const wrapper = mount(Kbd, {
-            props: {size: "sm"},
-            slots: {default: "⌘K"},
-        });
-
-        expect(wrapper.text()).toBe("⌘K");
-        expect(wrapper.classes()).toContain("h-4");
-        expect(wrapper.classes()).toContain("font-mono");
-        wrapper.unmount();
-
-        const ui = mount(Kbd, {
-            props: {family: "ui"},
-            slots: {default: "空格"},
-        });
-        expect(ui.classes()).toContain("[font-family:var(--font-ui)]");
-        expect(ui.classes()).not.toContain("font-mono");
-        ui.unmount();
-    });
-
-    it("Kbd 缺省保持描边与浅色表面，tone=inherit 才跟字色", () => {
-        const plain = mount(Kbd, {slots: {default: "↵"}});
-        expect(plain.classes().join(" ")).toContain("--bg-subtle");
-        const inherit = mount(Kbd, {props: {tone: "inherit"}, slots: {default: "↵"}});
-        expect(inherit.classes().join(" ")).toContain("currentColor");
-        expect(inherit.classes().join(" ")).not.toContain("--bg-subtle");
-        expect(inherit.classes().join(" ")).not.toContain("shadow-[var(--elevation-raised)]");
+    it("Kbd 只是给原生 <kbd> 挑 .nb-ui-kbd 的修饰类：尺寸、字体与跟字色", () => {
+        const small = mount(Kbd, {props: {size: "sm"}, slots: {default: "⌘K"}});
+        expect(small.element.tagName).toBe("KBD");
+        expect(small.text()).toBe("⌘K");
+        expect(small.classes()).toEqual(["nb-ui-kbd", "nb-ui-kbd--sm"]);
+        expect(mount(Kbd, {props: {family: "ui", tone: "inherit"}, slots: {default: "空格"}}).classes())
+            .toEqual(["nb-ui-kbd", "nb-ui-kbd--ui", "nb-ui-kbd--inherit"]);
     });
 
     it("renders popover triggers cleanly", () => {

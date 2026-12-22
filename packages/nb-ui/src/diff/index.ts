@@ -80,11 +80,29 @@ function foldPieces(pieces: DiffPiece[]): DiffPiece[] {
         : foldUnchanged(piece.text, pieces[index - 1]?.mark === true, pieces[index + 1]?.mark === true));
 }
 
+/**
+ * `diffRows` 的选项。按字比的两道门槛缺省收得很紧，是为润色、局部改稿这类“改了一点”的对照定的：改得多的一对行
+ * 逐字标出来是满屏碎片，不如整行标记好读。拿整章重写互相对照（评测、盲测）的调用方可以放宽。
+ */
+export type DiffRowsOptions = {
+    /** 按字比的总时间预算，毫秒；用完以后剩下的改动行整行标记。缺省 150。 */
+    budgetMs?: number;
+    /** 一对改了的行，前后合起来超过这么多字就不按字比、整行标记。缺省 2000。 */
+    maxCharDiffLength?: number;
+    /**
+     * 按字比时允许的编辑量占较短一行长度的比例，超过就整行标记（下限 50 处编辑，短行不受这条影响）。缺省 0.2；
+     * 给 1 相当于只受 `maxCharDiffLength` 与时间预算限制。
+     */
+    maxEditRatio?: number;
+};
+
+type CharDiffLimits = {maxLength: number; editRatio: number};
+
 /** 一对改了的行。放弃按字比时整行标记。 */
-function changedPieces(before: string, after: string, remainingMs: number): {left: DiffPiece[]; right: DiffPiece[]} {
+function changedPieces(before: string, after: string, remainingMs: number, limits: CharDiffLimits): {left: DiffPiece[]; right: DiffPiece[]} {
     const whole = {left: [{text: before, mark: true}], right: [{text: after, mark: true}]};
-    if (remainingMs <= 0 || before.length + after.length > CHAR_DIFF_MAX_LENGTH) return whole;
-    const maxEditLength = Math.max(CHAR_DIFF_MIN_EDITS, Math.floor(Math.min(before.length, after.length) * CHAR_DIFF_EDIT_RATIO));
+    if (remainingMs <= 0 || before.length + after.length > limits.maxLength) return whole;
+    const maxEditLength = Math.max(CHAR_DIFF_MIN_EDITS, Math.floor(Math.min(before.length, after.length) * limits.editRatio));
     const changes = diffChars(before, after, {maxEditLength, timeout: remainingMs});
     if (changes === undefined) return whole;
     const left: DiffPiece[] = [];
@@ -96,8 +114,12 @@ function changedPieces(before: string, after: string, remainingMs: number): {lef
     return {left: foldPieces(left), right: foldPieces(right)};
 }
 
-export function diffRows(before: string, after: string, options: {budgetMs?: number} = {}): DiffResult {
+export function diffRows(before: string, after: string, options: DiffRowsOptions = {}): DiffResult {
     const deadline = performance.now() + (options.budgetMs ?? DEFAULT_BUDGET_MS);
+    const limits: CharDiffLimits = {
+        maxLength: options.maxCharDiffLength ?? CHAR_DIFF_MAX_LENGTH,
+        editRatio: options.maxEditRatio ?? CHAR_DIFF_EDIT_RATIO,
+    };
     // 只差文件末尾有没有换行时不算改动：否则最后一行会显示成一对看不出差别的改动行。
     const parts = diffLines(before, after, {ignoreNewlineAtEof: true, timeout: LINE_DIFF_TIMEOUT_MS})
         ?? [{value: before, removed: true, added: false, count: 0}, {value: after, removed: false, added: true, count: 0}];
@@ -136,7 +158,7 @@ export function diffRows(before: string, after: string, options: {budgetMs?: num
                 const oldLine = olds[row];
                 const newLine = news[row];
                 if (oldLine !== undefined && newLine !== undefined) {
-                    pushChanged({kind: "change", ...changedPieces(oldLine, newLine, deadline - performance.now())});
+                    pushChanged({kind: "change", ...changedPieces(oldLine, newLine, deadline - performance.now(), limits)});
                 } else if (oldLine !== undefined) {
                     pushChanged({kind: "del", left: [{text: oldLine, mark: true}], right: null});
                 } else {

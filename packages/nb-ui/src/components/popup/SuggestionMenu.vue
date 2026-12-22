@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {computed, mergeProps, nextTick, onBeforeUnmount, ref, useId, watch} from "vue";
 import {PopoverContent, PopoverPortal, PopoverRoot} from "reka-ui";
-import Kbd from "../display/Kbd.vue";
 import Spinner from "../display/Spinner.vue";
 import Tooltip from "../feedback/Tooltip.vue";
 import MenuRow from "./MenuRow.vue";
@@ -277,7 +276,7 @@ defineExpose({
                                 <template #trailing>
                                     <!-- 键帽只是提示，读屏不读：选择的方式宿主另有说明。 -->
                                     <span v-if="placeholderHint !== undefined" class="ml-2 flex min-w-5 shrink-0 items-center justify-end" aria-hidden="true" data-suggestion-menu-active-hint>
-                                        <Kbd size="sm" family="ui" :style="isActive(row.item) && row.item.activeHint !== undefined ? undefined : {visibility: 'hidden'}">{{ row.item.activeHint ?? placeholderHint }}</Kbd>
+                                        <kbd class="nb-ui-kbd nb-ui-kbd--sm nb-ui-kbd--ui" :style="isActive(row.item) && row.item.activeHint !== undefined ? undefined : {visibility: 'hidden'}">{{ row.item.activeHint ?? placeholderHint }}</kbd>
                                     </span>
                                     <span v-if="statusColumn" class="ml-2 flex w-4 shrink-0 items-center justify-center" data-suggestion-menu-status>
                                         <template v-if="row.item.status !== undefined">

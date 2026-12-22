@@ -4,7 +4,6 @@ import type {ButtonHTMLAttributes, Component} from "vue";
 import {Primitive} from "reka-ui";
 import {cn} from "../../utils/cn";
 import type {ClassValue} from "../../utils/cn";
-import Kbd from "../display/Kbd.vue";
 import {focusRingClass} from "./focus-ring";
 import type {FocusRingStyle} from "./focus-ring";
 import type {ControlSize} from "../shared-types";
@@ -166,7 +165,7 @@ function rootAttrs(attrs: Record<string, unknown>): Record<string, unknown> {
         <slot />
         <!-- 提示的是快捷键，按钮的名字仍是文字：键帽放进 aria-hidden，读屏与按文字找按钮的测试都不受影响。 -->
         <span v-if="props.kbd" class="inline-flex shrink-0" aria-hidden="true" data-button-kbd>
-            <Kbd tone="inherit" family="ui" :size="props.size === 'lg' || props.size === 'touch' ? 'md' : 'sm'">{{ props.kbd }}</Kbd>
+            <kbd class="nb-ui-kbd nb-ui-kbd--ui nb-ui-kbd--inherit" :class="props.size === 'lg' || props.size === 'touch' ? '' : 'nb-ui-kbd--sm'">{{ props.kbd }}</kbd>
         </span>
     </ElementRoot>
 </template>

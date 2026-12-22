@@ -13,7 +13,6 @@ import {useTeleportTarget} from "../../composables/useTeleportTarget";
 import {usePopupScroll} from "../../composables/usePopupScroll";
 import MenuRow from "./MenuRow.vue";
 import PopupScrollbar from "./PopupScrollbar.vue";
-import Kbd from "../display/Kbd.vue";
 import Spinner from "../display/Spinner.vue";
 import {moveRoving, rovingMove, type RovingMove} from "../../utils/roving";
 import {useCloseHandoff} from "../feedback/close-handoff";
@@ -345,7 +344,7 @@ function isLowSurrogate(code: number): boolean {
                                         </template>
                                     </span>
                                 </template>
-                                <template #trailing><Kbd v-if="item.shortcut" size="sm">{{ item.shortcut }}</Kbd></template>
+                                <template #trailing><kbd v-if="item.shortcut" class="nb-ui-kbd nb-ui-kbd--sm">{{ item.shortcut }}</kbd></template>
                             </MenuRow>
                         </li>
                     </ul>

@@ -8,6 +8,47 @@
 
 什么时候用：只用于可以挡页面的几种例外：确认收不回的操作（优先用 `AlertDialog`），完成前页面用不了的，只看一样东西的；官方站这类给访客看的网页，表单也用它。应用里的表单与工作面板用 `FloatingWindow`，几下就完的小事用 `Popover`，常开的侧栏用 nb-layout 的 `Splitter`（[UI 开发规范](../../../docs/ui-development-spec.md)“4.2 同类零件的分工”）。调用处用一行注释写明属于哪一种。框里有输入时传 `closeOnOverlay=false`。
 
+## 最小示例
+
+只看一样东西的框（没有输入、按钮自己放）：缺省就不画页脚（没给 `confirmLabel`、`showCancel`、`footer` 插槽时），不用传 `showFooter=false`；没有输入时也不用传 `dirty`。要右上角的关闭按钮才写 `closable`。
+
+```vue
+<!-- 挡页面的例外：只看一样东西（规范 4.2） -->
+<ModalDialog v-model:open="mappingOpen" title="技术栈对照" closable>
+    <TechStackTable />
+</ModalDialog>
+```
+
+自己定按钮的框：按钮放进 `footer` 插槽（不传 `confirmLabel`，就没有默认的确认按钮），点了以后关不关由按钮自己的处理决定。
+
+```vue
+<!-- 挡页面的例外：完成前页面用不了（盲评开始前选一种做法） -->
+<ModalDialog v-model:open="gateOpen" title="开始盲评" :close-on-overlay="false">
+    <p>第 12 章有两份稿子待评。</p>
+    <template #footer>
+        <Button variant="primary" @click="start('blind')">开始盲评</Button>
+        <Button @click="start('preview')">先只读看看</Button>
+    </template>
+</ModalDialog>
+```
+
+带表单的框：传 `confirmLabel` 写明这一步做什么并接 `@confirm`，有输入时传 `dirty`（有改动时为真，否则显式 `false`），点外面不关。
+
+```vue
+<!-- 挡页面的例外：官方站给访客看的表单 -->
+<ModalDialog
+    v-model:open="renameOpen"
+    title="重命名作品"
+    confirm-label="重命名"
+    show-cancel
+    :dirty="draft !== work.title"
+    :close-on-overlay="false"
+    @confirm="rename"
+>
+    <Field label="作品名"><Input v-model="draft" /></Field>
+</ModalDialog>
+```
+
 ## 与 FloatingWindow 的区别
 
 | | `ModalDialog` | `FloatingWindow` |

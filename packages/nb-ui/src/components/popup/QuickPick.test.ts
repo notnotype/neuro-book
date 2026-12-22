@@ -115,6 +115,19 @@ describe("QuickPick 受控合同", () => {
         }
     });
 
+    it("项的快捷键画成原生 <kbd> 键帽", async () => {
+        const items: readonly QuickPickItem[] = [{id: "chapter.new", label: "新建章节", shortcut: "Ctrl N"}, ...commandItems];
+        const {wrapper} = mountHarness({items});
+        try {
+            await ticks();
+            const cap = document.body.querySelector('[role="option"] kbd');
+            expect(cap?.textContent).toBe("Ctrl N");
+            expect(cap?.classList.contains("nb-ui-kbd")).toBe(true);
+        } finally {
+            cleanup(wrapper);
+        }
+    });
+
     it("面板没有描述节点时不留悬空的 aria-describedby", async () => {
         const {wrapper} = mountHarness();
         try {

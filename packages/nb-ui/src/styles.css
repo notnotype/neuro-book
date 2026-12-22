@@ -153,6 +153,59 @@
 }
 
 /*
+ * 键帽：原生 `<kbd>` 挂这个类（QuickPick 的快捷键、SuggestionMenu 的回车提示、Button 的 `kbd`）。废弃的 `Kbd` 组件也只是套它。
+ * 尺寸缺省是 20 高、`--text-xs`；`--sm` 是 16 高、`--text-2xs`。`--inherit` 跟着所在元素的字色（放在有色按钮里时不是一块亮白
+ * 键帽）：底是字色的 14%、无描边无阴影。字体缺省等宽，`--ui` 换界面字体（键名里有中文词或整句本地化文案时）。
+ * 圆角取 `--radius-inline` 一档，不随控件圆角变：键帽比控件小得多，跟着 12 的控件走会变成一粒胶囊。
+ */
+.nb-ui-kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    height: 20px;
+    min-width: 20px;
+    padding-inline: 6px;
+    border: var(--border-w) solid var(--control-outline, var(--border-color));
+    border-radius: calc(var(--radius-inline) + 1px);
+    background-color: var(--bg-subtle);
+    box-shadow: var(--elevation-raised);
+    color: var(--text-main);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    line-height: 1;
+    white-space: nowrap;
+    user-select: none;
+}
+
+.nb-ui-kbd--sm {
+    height: 16px;
+    min-width: 16px;
+    padding-inline: 4px;
+    border-radius: var(--radius-inline);
+    font-size: var(--text-2xs);
+}
+
+.nb-ui-kbd--lg {
+    height: 24px;
+    min-width: 24px;
+    padding-inline: 8px;
+    font-size: var(--text-sm);
+}
+
+.nb-ui-kbd--ui {
+    font-family: var(--font-ui);
+}
+
+.nb-ui-kbd--inherit {
+    border-color: transparent;
+    background-color: color-mix(in srgb, currentColor 14%, transparent);
+    box-shadow: none;
+    color: color-mix(in srgb, currentColor 75%, transparent);
+}
+
+/*
  * 表单控件状态基座（单一来源）。
  * 所有字段类控件（Input/NumberInput/Select/Textarea）
  * 的边框与聚焦辉光都从这里出，invalid 由组件根据 Field context 追加 .nb-ui-control-invalid。

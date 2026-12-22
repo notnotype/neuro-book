@@ -102,4 +102,4 @@ bun add @notnotype/nb-markdown
 
 5. **只认链接**：正文里的“41.20”这类出处要宿主先改写成链接（`[41.20](paragraph://41.20)`），本包不认纯文字的出处。
 6. **Vite**：本包的第三方依赖（marked、TipTap、entities）都是 ES 模块，关掉依赖自动发现（`optimizeDeps.noDiscovery`）的宿主不必把它们列进预构建清单，按源码提供即可（neuro-book 就是这样，它清单里的 `marked` 是给别的组件的）。
-7. **按需加载**：编辑内核与解析器较大，宿主按组件 `import()` 入口（`./display`、`./prompt`），不放进首屏。neuro-book 的做法见 `packages/neuro-book/src/plugins/markdown/web/components/MarkdownHosted.vue`。
+7. **按需加载**：编辑内核与解析器较大，宿主按组件 `import()` 入口（`./display`、`./prompt`），不放进首屏。只读的 `./display` 也不轻：它用编辑器同一份 schema 把原文读成文档树再画成元素（不建编辑器），所以带着 `@tiptap/core`、ProseMirror 的模型与各节点扩展；实测（w00066 t17，Vite 8，只挂一个 `MarkdownDisplay`）打出约 750 KB。`package.json` 的 `sideEffects` 只列了样式文件与登记缺省文案的 `src/host/text.ts`，其余都能摇掉，但这条链本身摇不掉。neuro-book 的做法见 `packages/neuro-book/src/plugins/markdown/web/components/MarkdownHosted.vue`。

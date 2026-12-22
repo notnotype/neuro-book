@@ -65,6 +65,8 @@ import {useNotification} from "@notnotype/nb-ui/composables";
 import {cn} from "@notnotype/nb-ui/utils";
 ```
 
+`./components` 是一个总的出口，按名字导入时打包器只留用到的组件：`package.json` 的 `sideEffects` 只列了样式文件、主题入口（`themes/*/index.ts` 会带进主题的 `vars.css`）与登记缺省文案的 `src/text-port/index.ts`，组件模块都可以摇掉。实测（w00066 t17，Vite 8）：只导入 `Button`、`ModalDialog`、`AnchoredPopover`、`OverlayScrollbar` 时打出约 190 KB（含 Vue 与 reka-ui），组件的 scoped 样式与主题变量都在。所以不另开按组件的子路径：子路径会把内部目录变成公开合同。包体积大多来自别的包，例如 `@notnotype/nb-markdown/display` 现在要带上编辑器的 schema（见该包 README）。
+
 ## 组件
 
 每个组件的行为、属性与注意事项见同名 `.md`。清单以 [`src/components/index.ts`](src/components/index.ts) 为准；几个相近的零件怎么选，见 [开发规范](docs/ui-development-spec.md) 的“同类零件的分工”。
@@ -236,6 +238,19 @@ applyColorway(document.body, nbColorways.dark);
 ```
 
 产品可以加别的 `--*` 变量，但 nb-ui 组件只依赖上面列出的公开变量。
+
+在一套现成配色上换品牌强调色，用 `overrideAccent`：强调色在合同里是五个变量（`--accent-main`、`--accent-text`、`--accent-bg`、`--selection-bg`、`--border-accent`），只换第一个时另外四个还是旧色。它按原表的明暗推出另外四个，返回新表、不改原表：
+
+```ts
+import {applyColorway, overrideAccent} from "@notnotype/nb-ui/colorway";
+import {nbookTheme} from "@notnotype/nb-ui/themes/nbook";
+
+const light = overrideAccent(nbookTheme.colorways["nbook-light"], {main: "#b23a28"});
+const dark = overrideAccent(nbookTheme.colorways["nbook-dark"], {main: "#e06854"});
+applyColorway(document.documentElement, prefersDark ? dark : light);
+```
+
+悬停与按下的颜色不是配色变量，组件从 `--accent-main` 往正文色混出来，换了强调色自动跟着变，所以没有 `--accent-hover`。
 
 **库里没有亮色配色。** 不装主题时，亮色系统下界面仍是暗色。亮色配色来自主题包，例如 `macos` 带 `macos-light` 与 `macos-dark`；主题的 `defaultColorway.light` 因此要指向它自己的配色。
 
