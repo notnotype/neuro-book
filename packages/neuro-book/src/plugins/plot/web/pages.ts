@@ -4,9 +4,9 @@
  */
 
 import type {AuthorDecisionSegment} from "../core/author/decisions";
-import type {LedgerSegment} from "../core/author/ledger";
 import type {SecretSegment} from "../core/author/secrets";
 import {plotText} from "../shared/text";
+import type {TimelineLens} from "./foreshadow-timeline";
 
 export type PlotTable = "causalNet" | "arrange" | "secrets" | "ledger" | "decisions" | "goals";
 
@@ -30,11 +30,18 @@ export interface SecretsPageState {
     people: string[] | null;
 }
 
-/** 伏笔账本标签的状态。 */
+/** 伏笔脉络轴标签的状态。旧版本存下的状态里有 `segment`、没有后面几项，页面按缺省补。 */
 export interface LedgerPageState {
     position: string;
     planned: boolean;
-    segment: LedgerSegment;
+    /** 按卷、按人物还是按物件看。 */
+    lens?: TimelineLens;
+    /** 只看需留心的（其余压淡）。 */
+    attention?: boolean;
+    /** 搜索词。 */
+    query?: string;
+    /** 只看第几卷（活页夹顶层分组的序号）；null 是全书。 */
+    volume?: number | null;
 }
 
 /** 目标表标签的状态。 */

@@ -1,5 +1,5 @@
 /**
- * 伏笔账本与目标表两页（docs/specs/plot/author-ui.md 输出 11 到 15）接在进程内的真实世界服务与剧情项目入口上。
+ * 伏笔脉络轴与目标表两页（docs/specs/plot/author-ui.md 输出 10 到 15）接在进程内的真实世界服务与剧情项目入口上。
  */
 
 import {mkdir, rm, writeFile} from "node:fs/promises";
@@ -68,33 +68,53 @@ async function setup() {
     return {other, open};
 }
 
-describe("伏笔账本", () => {
-    it("接下来写下一步计划（第 2 章埋下），没有打算的用警告色；节点带画打算写的节点；选“已放弃”只剩放弃的那一条", async () => {
+describe("伏笔脉络轴", () => {
+    it("一行一条丝弦：打算写的节点画虚线珠子，状态写到哪一步；没节点的进待排；搜索只留含搜索词的；按人物看按关联的人分组", async () => {
         const {other, open} = await setup();
+        const people = await publish(other.canon, [{ref: {kind: "entry", id: "tmp:xia"}, after: drafts.person("tmp:xia", "星瑕")}]);
+        const xia = people["tmp:xia"]!;
         const ids = await publish(other.canon, [
-            {ref: {kind: "entry", id: "tmp:doll"}, after: drafts.foreshadow("tmp:doll", "彗的魔偶")},
+            {ref: {kind: "entry", id: "tmp:doll"}, after: drafts.foreshadow("tmp:doll", "彗的魔偶", {相关: [{id: xia}]})},
             {ref: {kind: "entry", id: "tmp:egg"}, after: drafts.foreshadow("tmp:egg", "星瑾不吃煎蛋")},
             {ref: {kind: "entry", id: "tmp:gone"}, after: drafts.foreshadow("tmp:gone", "放弃的线", {意图: "dropped"})},
         ]);
         const node = {kind: MARK_IDS.node, version: 1, foreshadow: ids["tmp:doll"]!, role: "plant"};
         await publish(other.canon, [{ref: {kind: "change", id: "tmp:plan"}, after: drafts.change("tmp:plan", {kind: "chapter", chapter: "2", key: 1}, {booked: false, told: [{source: "outline", chapter: "2", anchor: "埋下魔偶", marks: [node]}]})}]);
         const {wrapper, state} = await open<LedgerPageState>(LEDGER_PAGE);
-        // 缺省位置是最新一章（第 3 章）末尾：第 2 章的计划在它之前，按位置之前的位置读才有“接下来”。
+        // 缺省位置是最新一章（第 3 章）末尾；放到第 1 章末尾，第 2 章的计划还在后面。
         state.position = "1:end";
-        await waitUntil("账本出来", () => wrapper.findAll("[data-ledger-row]").length === 2 && wrapper.text().includes("第 2 章埋下"), {timeoutMs: 10_000});
-        const rows = wrapper.findAll("[data-ledger-row]");
-        const doll = rows.find((row) => row.text().includes("彗的魔偶"))!;
-        const egg = rows.find((row) => row.text().includes("星瑾不吃煎蛋"))!;
-        expect(doll.find('[data-cell="next"]').text()).toBe("第 2 章埋下");
-        expect(doll.findAll("[data-node]")).toHaveLength(1);
-        expect(doll.find("[data-node]").attributes("aria-label")).toBe("第 2 章埋下，打算写");
-        expect(egg.find('[data-cell="next"]').text()).toBe("待排回收");
-        expect(egg.find('[data-cell="next"]').classes().join(" ")).toContain("status-warning");
+        const lane = (name: string) => wrapper.findAll("[data-fs-lane]").find((item) => item.text().includes(name))!;
+        await waitUntil("脉络轴出来", () => wrapper.findAll("[data-fs-lane]").length === 3 && lane("彗的魔偶")?.find("[data-fs-bead]").exists() === true, {timeoutMs: 10_000});
 
-        await wrapper.findAll('[role="radio"]').find((radio) => radio.text().startsWith("已放弃"))!.trigger("click");
-        expect(state.segment).toBe("dropped");
-        await waitUntil("筛过", () => wrapper.findAll("[data-ledger-row]").length === 1);
-        expect(wrapper.find("[data-ledger-row]").text()).toContain("放弃的线");
+        const doll = lane("彗的魔偶");
+        expect(doll.findAll("[data-fs-bead]")).toHaveLength(1);
+        expect(doll.find("[data-fs-bead]").attributes("aria-label")).toBe("第 2 章埋下，打算写");
+        expect(doll.find("[data-fs-bead]").attributes("data-fs-written")).toBe("false");
+        expect(doll.find("[data-fs-status]").text()).toBe("打算第 2 章埋下");
+        expect(lane("星瑾不吃煎蛋").find("[data-fs-status]").text()).toBe("还没埋");
+        expect(lane("放弃的线").attributes("data-fs-tone")).toBe("dropped");
+        expect(wrapper.find("[data-fs-now]").text()).toBe("第 1 章");
+        // 煎蛋一个节点都没有：在待排里；放弃的不进待排。
+        expect(wrapper.find("[data-fs-unplaced-count]").text()).toBe("1");
+
+        state.query = "魔偶";
+        await waitUntil("只剩魔偶", () => wrapper.findAll("[data-fs-lane]").length === 1);
+        state.query = "没有这样的线";
+        await waitUntil("筛空了", () => wrapper.find("[data-fs-filtered]").exists());
+        await wrapper.find("[data-fs-filtered] button").trigger("click");
+        expect(state.query).toBe("");
+
+        // 工具条在 canon 的页头里，页头是异步组件，冷启动时比脉络轴晚出来。
+        const personLens = () => wrapper.findAll('[data-fs-lens] [role="radio"]').find((radio) => radio.text() === "按人物");
+        await waitUntil("工具条出来", () => personLens() !== undefined);
+        await personLens()!.trigger("click");
+        expect(state.lens).toBe("person");
+        await waitUntil("按人物分组", () => wrapper.findAll("[data-fs-group]").length === 2);
+        const groups = wrapper.findAll("[data-fs-group]");
+        expect(groups[0]!.attributes("data-fs-group")).toBe(xia);
+        expect(groups[0]!.text()).toContain("星瑕");
+        expect(groups[0]!.findAll("[data-fs-lane]").map((item) => item.find("[data-fs-lane-name]").text())).toEqual(["彗的魔偶"]);
+        expect(groups[1]!.text()).toContain("没关联人物");
     });
 });
 

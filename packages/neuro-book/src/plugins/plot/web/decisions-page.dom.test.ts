@@ -1,7 +1,7 @@
 /**
  * S5 可写总览页与写入协调测试（docs/specs/plot/author-ui.md 输出 10–16）：
  * - 待定与约束页：新建待定、受保护拍板定稿（经宿主轻量浏览器确认签发）、版本漂移触发重新核对提示、取代与重开；
- * - 伏笔账本：新建伏笔、添加已排章与未排章计划节点、精准编辑/删除节点、区分 `物件` 与 `相关`；
+ * - 伏笔脉络轴：新建伏笔并排进章、抽屉里改属性、删节点、从待排落轴、确认后删伏笔；
  * - 谁知道什么：新建秘密、点击角色格为未启用 `know` 模块的人物原子补建并写入知情、切换位置自动关闭浮层防串写；
  * - `createIntentQueue` FIFO 串行执行与失败不阻塞后续意图。
  */
@@ -177,30 +177,68 @@ describe("待定与约束可写页", () => {
 });
 
 describe("伏笔账本与秘密矩阵写入", () => {
-    it("伏笔账本可新建伏笔、添加未排章与已排章节点并删除节点；不出现矛盾文案", async () => {
+    it("伏笔脉络轴：新建并排进章、在抽屉里改名改重要程度、删节点、从待排落轴、二次确认后删伏笔；刷新后仍是写进去的样子", async () => {
         const {open} = await setup();
         const {wrapper, state} = await open<LedgerPageState>(LEDGER_PAGE);
         state.position = "1:start";
-        await waitUntil("账本就绪", () => wrapper.find("[data-ledger-create]").exists(), {timeoutMs: 10_000});
+        await waitUntil("脉络轴就绪", () => wrapper.find("[data-ledger-create]").exists() && wrapper.find("[data-fs-empty]").exists(), {timeoutMs: 10_000});
+        const lane = () => wrapper.find("[data-fs-lane]");
+        const drawer = () => document.querySelector<HTMLElement>("[data-fs-drawer]");
+        const click = (selector: string) => document.querySelector<HTMLElement>(selector)!.click();
+        const radio = (root: Element, label: string) => [...root.querySelectorAll<HTMLElement>('[role="radio"]')].find((item) => item.textContent?.trim() === label)!;
 
+        // 新建：缺省排在所选位置的下一章（第 2 章）埋下。
         await wrapper.find("[data-ledger-create]").trigger("click");
-        await waitUntil("新建伏笔弹窗", () => document.querySelector("[data-ledger-create-dialog]") !== null);
-        const nameInput = document.querySelector<HTMLInputElement>("[data-ledger-create-name] input, input[data-ledger-create-name]")!;
-        setInputValue(nameInput, "旧怀表");
-        document.querySelector<HTMLButtonElement>("[data-ledger-create-submit]")!.click();
-        await waitUntil("旧怀表入表", () => wrapper.text().includes("旧怀表"), {timeoutMs: 10_000});
+        await waitUntil("新建窗口", () => document.querySelector("[data-ledger-create-dialog]") !== null);
+        setInputValue(document.querySelector<HTMLInputElement>("[data-ledger-create-name] input, input[data-ledger-create-name]")!, "旧怀表");
+        click("[data-ledger-create-submit]");
+        await waitUntil("旧怀表上轴并在第 2 章有一颗打算写的珠子", () => lane().exists() && lane().text().includes("旧怀表") && lane().findAll("[data-fs-bead]").length === 1, {timeoutMs: 10_000});
+        expect(lane().find("[data-fs-bead]").attributes("aria-label")).toBe("第 2 章埋下，打算写");
 
-        // 添加一个已排章计划节点（默认第 1 章 plant）
-        await wrapper.find("[data-add-node]").trigger("click");
-        await waitUntil("节点浮层打开", () => document.querySelector("[data-foreshadow-popover]") !== null);
-        document.querySelector<HTMLButtonElement>("[data-fs-save-node]")!.click();
-        await waitUntil("节点出现且接下来显示第 1 章埋下", () => wrapper.findAll("[data-node]").length === 1 && wrapper.find('[data-cell="next"]').text().includes("第 1 章埋下"), {timeoutMs: 10_000});
+        // 抽屉：改名、改成支线，保存后收起。
+        await lane().find("[data-fs-lane-name]").trigger("click");
+        await waitUntil("抽屉打开", () => drawer() !== null);
+        expect(document.querySelector("[data-fs-veil]")).not.toBeNull();
+        setInputValue(document.querySelector<HTMLInputElement>('[data-fs-field="name"] input, input[data-fs-field="name"]')!, "旧怀表（停在三点）");
+        radio(document.querySelector('[data-fs-field="importance"]')!, "支线").click();
+        await waitUntil("能保存", () => document.querySelector<HTMLButtonElement>("[data-fs-save]")?.disabled === false);
+        click("[data-fs-save]");
+        await waitUntil("改名写进去、抽屉收起", () => drawer() === null && lane().find("[data-fs-lane-name]").text().includes("停在三点"), {timeoutMs: 10_000});
+        expect(lane().find(".fs-dot--side").exists()).toBe(true);
 
-        // 点该节点并删除
-        await wrapper.find("[data-node]").trigger("click");
-        await waitUntil("编辑节点浮层打开", () => document.querySelector("[data-fs-delete-node]") !== null);
-        document.querySelector<HTMLButtonElement>("[data-fs-delete-node]")!.click();
-        await waitUntil("节点已删", () => wrapper.findAll("[data-node]").length === 0, {timeoutMs: 10_000});
+        // 点珠子：抽屉停在节点页、选中这个节点；删掉它。
+        await lane().find("[data-fs-bead]").trigger("click");
+        await waitUntil("节点页", () => document.querySelector("[data-fs-delete-node]") !== null);
+        expect(document.querySelector('[data-fs-pane="nodes"]')!.getAttribute("style") ?? "").not.toContain("display: none");
+        click("[data-fs-delete-node]");
+        await waitUntil("节点删掉了", () => lane().findAll("[data-fs-bead]").length === 0, {timeoutMs: 10_000});
+        click("[data-fs-cancel]");
+        await waitUntil("抽屉收起", () => drawer() === null);
+
+        // 没节点了，进待排；从待排落到第 3 章。
+        await waitUntil("待排有一条", () => wrapper.find("[data-fs-unplaced-count]").text() === "1");
+        await wrapper.find("[data-fs-unplaced-fab]").trigger("click");
+        await waitUntil("待排浮笺", () => document.querySelector("[data-fs-unplaced-item]") !== null);
+        setInputValue(document.querySelector<HTMLInputElement>("[data-fs-unplaced-chapter] input, input[data-fs-unplaced-chapter]")!, "3");
+        await waitUntil("落轴可点", () => document.querySelector<HTMLButtonElement>("[data-fs-unplaced-place]")?.disabled === false);
+        click("[data-fs-unplaced-place]");
+        await waitUntil("落到第 3 章", () => lane().find("[data-fs-bead]").exists() && lane().find("[data-fs-bead]").attributes("aria-label") === "第 3 章埋下，打算写", {timeoutMs: 10_000});
+        await waitUntil("待排空了", () => wrapper.find("[data-fs-unplaced-count]").text() === "0");
+
+        // 刷新：重新挂载页面，读回来的还是写进去的。
+        wrapper.unmount();
+        const again = await open<LedgerPageState>(LEDGER_PAGE);
+        again.state.position = "1:start";
+        await waitUntil("刷新后读回", () => again.wrapper.find("[data-fs-lane]").exists() && again.wrapper.find("[data-fs-lane-name]").text().includes("停在三点") && again.wrapper.findAll("[data-fs-bead]").length === 1, {timeoutMs: 10_000});
+
+        // 删伏笔要二次确认。
+        await again.wrapper.find("[data-fs-lane-name]").trigger("click");
+        await waitUntil("抽屉打开", () => drawer() !== null);
+        click("[data-fs-delete]");
+        await waitUntil("确认框", () => [...document.querySelectorAll("button")].some((button) => button.textContent?.trim() === "删除这条伏笔"));
+        expect(again.wrapper.find("[data-fs-lane]").exists()).toBe(true);
+        [...document.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.trim() === "删除这条伏笔")!.click();
+        await waitUntil("伏笔删掉了", () => again.wrapper.find("[data-fs-empty]").exists(), {timeoutMs: 10_000});
     });
 
     it("秘密矩阵点击角色格可为未启用 know 模块的人物原子启用并写入知情；切换位置自动关闭浮层", async () => {

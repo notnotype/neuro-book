@@ -1,17 +1,17 @@
 ---
-标签: [state:inject, io:read]
+标签: [state:inject, io:read, io:mutate]
 别名: ["伏笔账本", "Foreshadowing Ledger"]
 ---
 
 # LedgerPage
 
-编辑区里的“伏笔账本”一页（[`plot/author-ui.md`](../../../../../../../docs/specs/plot/author-ui.md) 输出 2 到 6、11 到 13）：canon 交的页头、分段筛选（还没收、很久没提、没打算怎么收、已放弃、全部，各带条数）、一行一个伏笔。数据来自一次 `nbook.plot/author` 的 `ledger`，挂在窗口的读取层里。
+编辑区里的“伏笔账本”一页，画成跨章的伏笔脉络轴（[`plot/author-ui.md`](../../../../../../../docs/specs/plot/author-ui.md) 输出 2 到 6、10、11）：把读取层接到 `ForeshadowBoard` 上。
 
 ## 布局与交互
 
-- 表格：伏笔（名字按钮、重要程度，没打算怎么收的下面一行写“还没打算怎么收”）、到哪一步、上次提到（久没提的另一行写“N 章没提”，警告色）、接下来（“第 N 章呼应”；没有又没收完写“没有打算”，警告色）、节点带（`NodeBand`）。表下一行图例。
-- 容器宽度不足 640 像素时换成一行一条的列表：名字一行、状态一行、节点带一行。
-- 一页 200 行，读不完时末尾“再显示（还有 N 项）”。名字点了打开条目页。
+- canon 交的页头（`fluid`，与下面的画布同宽）：标题、“在看”，下面一行 `ForeshadowToolbar`。
+- 下面整块是 `ForeshadowBoard`：脉络轴、待排浮笺、悬浮抽屉与新建窗口，见它的说明。
+- 读的是一次 `nbook.plot/author` 的 `ledger`（分段取“全部”，有下一页就接着读完）与 canon 的章表（含活页夹分组）。写入经 `foreshadow-writes.ts`，走窗口 `world.write` 协调层。“到这一章”打开章节编排并定位到那一章。
 
 ## 数据
 
@@ -19,7 +19,10 @@
 interface LedgerPageState {
     position: string;
     planned: boolean;
-    segment: "unpaid" | "silent" | "unplanned" | "dropped" | "all";
+    lens?: "volume" | "person" | "object";
+    attention?: boolean;
+    query?: string;
+    volume?: number | null;
 }
 
 type LedgerPageProps = {
@@ -27,15 +30,18 @@ type LedgerPageProps = {
     client: PlotAuthorClient;
     state: LedgerPageState;
     open: (id: string) => void;
+    openChapter: (chapter: string) => void;
 };
 ```
 
-没有事件、插槽与 expose。
+旧版本存下的标签状态（分段表时期，有 `segment`、没有后面几项）打开时补缺省。没有事件、插槽与 expose。
 
 ## 状态
 
-同“谁知道什么”（`SecretsPage`）：没有绑定项目、读取中、读取失败（`ReadFailure`：说明与“重试”）、没有伏笔。
+没有绑定项目时页头下写一句“没有打开作品”；其余四态归 `ForeshadowBoard`。
 
 ## 隐藏通道理由
 
-同 `SecretsPage`：`io:read` 是页面经读取服务发起的读取；`state:inject` 是界面文字。
+- `io:read`：同 `SecretsPage`，页面经读取服务发起的读取。
+- `io:mutate`：写入（`foreshadowWrites`）由这一页建好交给 `ForeshadowBoard`，入口是读取层的 `write`；这一页是宿主，下面的零件只收集意图。
+- `state:inject`：界面文字。
