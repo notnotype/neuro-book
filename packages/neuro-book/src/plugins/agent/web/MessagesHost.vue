@@ -138,8 +138,11 @@ watch([isStage, firstContactKey] as const, ([stage, first], [wasStage]) => {
     stageAutoOpened = null;
 }, {immediate: true});
 const cover = computed((): ContactCoverState | null => {
+    const firstName = sections.value.flatMap((section) => section.contacts)[0]?.name ?? "";
+    // 从提示卡打开的接上模型面板盖在开着的会话上，返回就回到会话（conversation.md 输出 79）。
+    if (props.modelConnect.panelAt(props.connectPosition) !== null && pending.value === null) return {kind: "no-model", name: firstName};
     // 还没有模型、没有打开的会话、也没有在途的联系人：第一屏先于“选一个 bot”（conversation.md 输出 79）。名字取第一位联系人。
-    if (props.hasModel === false && props.host.sessionId.value === null && pending.value === null) return {kind: "no-model", name: sections.value.flatMap((section) => section.contacts)[0]?.name ?? ""};
+    if (props.hasModel === false && props.host.sessionId.value === null && pending.value === null) return {kind: "no-model", name: firstName};
     if (pickBot.value) return {kind: "pick-bot"};
     return pending.value === null ? null : {kind: "pending", pending: pending.value};
 });

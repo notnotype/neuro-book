@@ -2830,7 +2830,7 @@ describe("中断、设置与模型（输出 7–9）", () => {
         await until("换成会话的 Profile", () => key.value === PROFILE);
     });
 
-    test("提示卡：没选会话时只判一家服务商都没有，按钮打开服务商页的添加窗口；还没读到、有服务商时不出", async () => {
+    test("提示卡：没选会话时只判一家服务商都没有，按钮“接上模型”在原处开面板（宿主没给这条路时去服务商页的添加窗口）；还没读到、有服务商时不出", async () => {
         const w = await world();
         const providers = shallowRef<readonly {id: string; name: string}[] | null>(null);
         const h = await harness(w, {text: zh(), providers: () => providers.value});
@@ -2838,14 +2838,20 @@ describe("中断、设置与模型（输出 7–9）", () => {
         expect(h.ctx().availability.status).toBe("ready");
         providers.value = [];
         await until("出卡", () => h.ctx().availability.status === "profile-unavailable");
-        expect(h.ctx().availability).toMatchObject({title: "还没有可用的模型", actions: [{id: "add-provider", label: "添加服务商"}]});
-        h.host.act({type: "availability.act", action: "add-provider"});
+        expect(h.ctx().availability).toMatchObject({title: "还没有可用的模型", actions: [{id: "connect-model", label: "接上模型"}]});
+        h.host.act({type: "availability.act", action: "connect-model"});
         expect(h.settingsOpened).toEqual([{section: PROVIDERS_SECTION, focus: "add", layer: "user"}]);
+        let connects = 0;
+        const panel = await harness(w, {text: zh(), providers: () => [], connectModel: () => void (connects += 1)});
+        await until("出卡", () => panel.ctx().availability.status === "profile-unavailable");
+        panel.host.act({type: "availability.act", action: "connect-model"});
+        expect(connects).toBe(1);
+        expect(panel.settingsOpened).toEqual([]);
         providers.value = [{id: "local", name: "本机"}];
         await until("卡消失", () => h.ctx().availability.status === "ready");
     });
 
-    test("提示卡：角色没绑定写出角色与 Profile，去绑定打开角色页、定位到这个角色；服务商一家都没有时先说添加", async () => {
+    test("提示卡：角色没绑定写出角色与 Profile，去绑定打开角色页、定位到这个角色；服务商一家都没有时先说接上模型", async () => {
         const w = await world();
         const providers = shallowRef<readonly {id: string; name: string}[] | null>([{id: "local", name: "本机"}]);
         const h = await harness(w, {text: zh(), providers: () => providers.value, roles: () => [DEEP_UNBOUND]});
@@ -2857,7 +2863,7 @@ describe("中断、设置与模型（输出 7–9）", () => {
         expect(h.settingsOpened.at(-1)).toEqual({section: ROLES_SECTION, focus: "deep", layer: "user"});
 
         providers.value = [];
-        await until("换成添加服务商", () => h.ctx().availability.actions[0]?.id === "add-provider");
+        await until("换成接上模型", () => h.ctx().availability.actions[0]?.id === "connect-model");
         // 卡换了，旧卡的按钮不再有去处。
         h.host.act({type: "availability.act", action: "bind-role"});
         expect(h.settingsOpened).toHaveLength(1);

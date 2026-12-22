@@ -30,10 +30,13 @@ export function hasModelOf(input: {
  * 接好了没有只看模型快照：`hasModel` 由假变真时收起面板并让它回到选一家，不看面板自己的进度。快照可能先于“开始用”的写入返回
  * 到达，那时面板已经被拿掉，所以不能等面板报告完成。没有面板服务（别的插件没装）时按钮回落到设置里的“服务商与模型”。
  */
+export type ConnectOrigin = "door" | "notice";
+
 export interface ModelConnect {
     /** 这个位置要画的面板组件；没开着、或还在加载时为 null。 */
     panelAt(position: string): Component | null;
-    open(position: string): void;
+    /** `origin` 是从哪里打开的：第一屏（`door`，缺省）或输入框上方的提示卡（`notice`）；接好后要不要接着开对话、开始教学看它。 */
+    open(position: string, origin?: ConnectOrigin): void;
     /** 面板在选一家上返回：回到第一屏。 */
     leave(): void;
 }
@@ -43,23 +46,29 @@ export function createModelConnect(options: {
     readonly service: ConnectPanelService | null;
     readonly openSettings: () => void;
     readonly report: (message: string) => void;
+    /** 开着面板时接好了（`hasModel` 由假变真）：在面板收起之前调一次，带位置与从哪里打开的。 */
+    readonly onConnected?: (position: string, origin: ConnectOrigin) => void;
 }): ModelConnect & {dispose(): void} {
     const component: ShallowRef<Component | null> = shallowRef(null);
     const connecting = shallowRef<string | null>(null);
+    let origin: ConnectOrigin = "door";
     const stop = watch(options.hasModel, (now) => {
-        if (now !== true || connecting.value === null) return;
+        const position = connecting.value;
+        if (now !== true || position === null) return;
+        options.onConnected?.(position, origin);
         connecting.value = null;
         options.service?.reset();
     });
     return {
         panelAt: (position) => (connecting.value === position ? component.value : null),
-        open(position) {
+        open(position, from = "door") {
             const service = options.service;
             if (service === null) {
                 options.openSettings();
                 return;
             }
             connecting.value = position;
+            origin = from;
             if (component.value === null) {
                 service.load().then((loaded) => {
                     component.value = markRaw(loaded) as Component;

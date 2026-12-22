@@ -893,7 +893,8 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
 .agent-conversation-view[data-attention="send"] :deep([data-composer-action="send"]:not(:disabled)),
 .agent-conversation-view[data-attention="approve"] :deep([data-approval-decision="allow"]),
 .agent-conversation-view[data-attention="approve"] :deep([data-approval-submit]:not(:disabled)) {
-    animation: acv-attention 1.8s var(--ease-layout) infinite;
+    /* 一次的长度取基准动效的十倍（约 1.8 秒）：随主题的快慢一起变，关掉动效的主题里是 0，不播。 */
+    animation: acv-attention calc(var(--motion-base) * 10) var(--ease-layout) infinite;
 }
 .agent-conversation-view[data-attention="approve"]:has([data-approval-submit]:not(:disabled)) :deep([data-approval-decision="allow"]) {
     animation: none;

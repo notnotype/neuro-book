@@ -39,7 +39,7 @@ import {rulesToRemember} from "./permission-rules";
 import type {SettingWriteResult} from "nbook/shared/settings";
 import type {OwnerReminder, ProfileEntry} from "../shared/contracts";
 import {modelNeedsText} from "./profile-view";
-import {MODEL_KEYS, modelNotice} from "./model-notice";
+import {CONNECT_MODEL_ACTION, MODEL_KEYS, modelNotice} from "./model-notice";
 import type {ModelFailure, ModelNoticeInput} from "./model-notice";
 import type {agentSessionsContract, ApprovalPreview, ApprovalPreviewItem, LogItem, RemoteFrame} from "../shared/remote";
 import type {AncestorItem, JobItem, TreeItem} from "../shared/subagents";
@@ -287,6 +287,8 @@ export interface SessionHostDeps {
     readonly copy: (text: string) => void;
     /** 打开设置；给了 `target` 时到那个分区、交给那一页 `focus`（settings-window.md 输出 15）。 */
     readonly openSettings: (target?: {readonly section: string; readonly focus?: string; readonly layer?: "user" | "project"}) => void;
+    /** 没有服务商的提示卡上的“接上模型”：在消息视图里打开接上模型的面板（conversation.md 输出 79）。不给时去设置的服务商页。 */
+    readonly connectModel?: () => void;
     /** 打开“模型请求”页，只看这个会话；带 `request` 时选中那一次（request-trace.md 的入口）。 */
     readonly openRequests: (target: {readonly sessionId: string; readonly request?: number}) => void;
     readonly openAddress: (address: string) => void;
@@ -2545,7 +2547,10 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 return;
             case "availability.act": {
                 const modelCard = modelNotice(noticeInput());
-                if (modelCard !== null && action.action === modelCard.action.id) deps.openSettings(modelCard.target);
+                if (modelCard !== null && action.action === modelCard.action.id) {
+                    if (modelCard.action.id === CONNECT_MODEL_ACTION && deps.connectModel !== undefined) deps.connectModel();
+                    else deps.openSettings(modelCard.target);
+                }
                 else if (action.action === "restore" && target !== null) await remote.archive({sessionId: target.id, commandId: commandId(), archived: false});
                 else if (action.action === "retry" && target !== null) await open(target.id);
                 return;

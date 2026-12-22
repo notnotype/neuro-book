@@ -94,7 +94,7 @@ type AgentConversationViewProps = {
     closable?: boolean;
     /**
      * 要用户点的那个按钮，写在根的 `data-attention` 上：`send` 是发送键；`approve` 是审批的“批准”，一批都选完、“提交”可用时换成“提交”
-     * （向导与停靠区都算）。光是外扩一圈淡出的强调色，1.8 秒一次；减弱动效时是静止的一圈。默认 null。
+     * （向导与停靠区都算）。光是外扩一圈淡出的强调色，一次是 `--motion-base` 的十倍（约 1.8 秒）；减弱动效时是静止的一圈。默认 null。
      */
     attention?: "send" | "approve" | null;
 };

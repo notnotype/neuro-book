@@ -23,15 +23,17 @@ import type {EditorPageImplementation} from "nbook/plugins/editor/web/pages";
 import {markdownKey} from "nbook/plugins/markdown/shared/contracts";
 import {filesKey, parseResource, schemeTitle} from "nbook/plugins/files/shared/contracts";
 import {connectPanelKey, createSelectionData, modelsSettingsContract, PROVIDERS_SECTION} from "nbook/plugins/models/shared/contracts";
+import {publicStateKey} from "nbook/plugins/state/shared/contracts";
+import {EDITOR_ACTIVE_DOCUMENT_KEY} from "nbook/plugins/editor/shared/contracts";
 import type {ModelRow, ModelsSnapshot, SelectionRemote, SelectionRow} from "nbook/plugins/models/shared/contracts";
 import {pluginsRegistryContract} from "nbook/plugins/plugins/shared/contracts";
 import {displayLocale, OPEN_SETTINGS_COMMAND, SETTINGS_PAGES_POINT, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import type {WrittenSettingsPageDeclaration} from "nbook/plugins/settings/shared/sections";
 import {PUBLIC_STATE_POINT} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {notificationsKey, quickPickKey, VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL, viewHeadOf, WORKBENCH_COMPANIONS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
+import {notificationsKey, quickPickKey, VIEW_HEAD, VIEW_OWN_HEAD, VIEW_RAIL, viewHeadOf, WORKBENCH_COMPANIONS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEWS_POINT} from "nbook/plugins/workbench/shared/contracts";
 import type {CompanionMode, CompanionPosition} from "nbook/plugins/workbench/shared/companions";
-import type {ViewHeadOptIn, ViewOwnHeadOptIn, ViewRailOptIn} from "nbook/plugins/workbench/shared/contracts";
+import type {TitlebarMenuItemDeclaration, ViewHeadOptIn, ViewOwnHeadOptIn, ViewRailOptIn} from "nbook/plugins/workbench/shared/contracts";
 import type {ItemDeclaration} from "nbook/plugins/workbench/shared/items";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
 import type {ItemImplementation, ViewContext, ViewImplementation, WorkbenchCompanionImplementation} from "nbook/plugins/workbench/web/contracts";
@@ -84,13 +86,18 @@ import {draftOf, DraftsSchema, NO_DRAFTS, withDraft} from "./drafts";
 import {firstUnreadSession} from "./contact-order";
 import {gatedProvider} from "./owner-providers";
 import type {OwnerProvider} from "./owner-providers";
-import {createContactOpener} from "./contact-opener";
+import {contactKey, createContactOpener} from "./contact-opener";
 import type {ContactOpener} from "./contact-opener";
 import {createConversationFocus, openConversations, withoutOwnedTrees} from "./conversation-focus";
 import {explorerConversations} from "./explorer-conversations";
 import {createSessionHost} from "./session-host";
 import {modelGroups, modelOptions, roleOptions} from "./model-options";
 import {createModelConnect, hasModelOf} from "./model-gate";
+import type {ConnectOrigin} from "./model-gate";
+import {createLesson} from "./lesson";
+import type {Lesson} from "./lesson";
+import {lessonChapter} from "./lesson-chapter";
+import {orderContacts} from "./contact-order";
 import type {RoleOption, SessionHost, SessionHostDeps, SessionOwners, UploadedAttachment} from "./session-host";
 import {createRecentSessions, createSessionList} from "./session-list";
 import {welcomeOf} from "./welcome-of";
@@ -124,6 +131,16 @@ export const REFERENCE_FILES_COMMAND = "nbook.agent.reference-files";
 const REFERENCE_MENU_ITEMS: ReadonlyArray<{readonly id: string; readonly declaration: ExplorerContextItemDeclaration}> = [
     {id: "nbook.agent.reference", declaration: {section: "agent", command: REFERENCE_FILES_COMMAND, label: agentText("reference.menu"), context: "selection"}},
 ];
+/** 帮助菜单的两条（conversation.md 输出 81）：还没有模型时“接上模型”，有了以后、打开了作品时“再学一遍怎么用星璃”。 */
+export const CONNECT_MODEL_COMMAND = "nbook.help.connect-model";
+export const LEARN_AGENT_COMMAND = "nbook.help.learn-agent";
+const NEEDS_MODEL_STATE = "nbook.agent/needsModel";
+const CAN_LEARN_STATE = "nbook.agent/canLearn";
+const HELP_MENU_ITEMS: ReadonlyArray<{readonly id: string; readonly declaration: TitlebarMenuItemDeclaration}> = [
+    // 帮助组：欢迎 1、文档 2、反馈 3、新手引导 4，这两条排在后面。
+    {id: "nbook.agent.menu.connect-model", declaration: {group: "help", section: "1_help", order: 5, command: CONNECT_MODEL_COMMAND, when: {requires: [NEEDS_MODEL_STATE]}}},
+    {id: "nbook.agent.menu.learn-agent", declaration: {group: "help", section: "1_help", order: 6, command: LEARN_AGENT_COMMAND, when: {requires: [CAN_LEARN_STATE]}}},
+];
 /** 别的插件的命令，公开合同：打开编辑器的文件（docs/specs/workbench/editor.md）、打开视图（docs/specs/workbench/views.md 输出 14）。 */
 const EDITOR_OPEN_COMMAND = "nbook.editor.open";
 const OPEN_VIEW_COMMAND = "nbook.view.open";
@@ -150,6 +167,8 @@ const COMMANDS: Readonly<Record<string, WrittenCommandDeclaration>> = {
     [NEW_SESSION_COMMAND]: command("Start a new Agent session in the conversation."),
     [FOCUS_SESSION_COMMAND]: command("Show an Agent session in the conversation; without an id, the one that needs the user.", Type.Object({sessionId: Type.Optional(Type.String())}, {additionalProperties: false})),
     [SEARCH_SESSIONS_COMMAND]: command("Show the session history in the messages view and focus its search box."),
+    [CONNECT_MODEL_COMMAND]: {...command("Bring the messages view to the front and open the panel for connecting an AI model; without an open project, open the model providers settings."), category: agentText("commands.nbook.help.connect-model.category"), when: {requires: [NEEDS_MODEL_STATE]}},
+    [LEARN_AGENT_COMMAND]: {...command("Walk through sending, approving and what to try next in the messages view, step by step."), category: agentText("commands.nbook.help.learn-agent.category"), when: {requires: [CAN_LEARN_STATE]}},
     [OPEN_REQUESTS_COMMAND]: command("Open the model requests page; with a session id, only that session, and with a request number, that request selected.", Type.Object({sessionId: Type.Optional(Type.String({minLength: 1})), request: Type.Optional(Type.Integer({minimum: 1}))}, {additionalProperties: false})),
     [REFERENCE_FILES_COMMAND]: command("Insert files as references into the current conversation's input box and focus it.", Type.Object({addresses: Type.Array(Type.String({minLength: 1}), {minItems: 1, maxItems: 100})}, {additionalProperties: false})),
 };
@@ -167,6 +186,10 @@ const agentState = definePublicState(descriptor.id, {
      */
     focusedSession: {type: "string", unready: ""},
     focusedProfile: {type: "string", unready: ""},
+    /** 还没有模型（conversation.md 输出 81、model-gate.ts）：帮助菜单的“接上模型”。没读到模型快照时为假。 */
+    needsModel: {type: "boolean", unready: false, reason: agentText("state.needsModel.reason")},
+    /** 打开了作品、而且有模型：帮助菜单的“再学一遍”。 */
+    canLearn: {type: "boolean", unready: false, reason: agentText("state.canLearn.reason")},
 });
 
 const RecentSchema = Type.Object({id: Type.Union([Type.String(), Type.Null()])}, {additionalProperties: false});
@@ -197,7 +220,7 @@ export const agentBrowserPlugin: PluginDefinition = {
         activationEvents: ["onStartup"],
         receives: [STATUS_ITEMS_POINT, TOOL_CARDS_POINT, SESSION_OWNERS_POINT],
         provides: [stickerAllowlistUsageKey, approvalModeControlKey],
-        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: quickPickKey}, {key: notificationsKey}, {key: markdownKey}, {key: windowTextKey, required: false}, {key: stickerPickerKey, required: false}, {key: connectPanelKey, required: false}],
+        dependencies: [{key: diagnosticsKey}, {key: filesKey}, {key: commandServiceKey}, {key: windowProjectKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: quickPickKey}, {key: notificationsKey}, {key: markdownKey}, {key: windowTextKey, required: false}, {key: stickerPickerKey, required: false}, {key: connectPanelKey, required: false}, {key: publicStateKey, required: false}],
         contributions: [
             {capability: WORKBENCH_VIEWS_POINT, id: CONVERSATION_VIEW, declaration: CONVERSATION_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: CONVERSATION_PAGE, declaration: PAGE_DECLARATION},
@@ -208,6 +231,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             {capability: EXPLORER_CONVERSATION_SOURCE_POINT, id: CONVERSATIONS_CONTRIBUTION, declaration: {}},
             ...Object.entries(COMMANDS).map(([id, declaration]) => ({capability: COMMANDS_POINT, id, declaration})),
             ...REFERENCE_MENU_ITEMS.map(({id, declaration}) => ({capability: EXPLORER_CONTEXT_POINT, id, declaration})),
+            ...HELP_MENU_ITEMS.map(({id, declaration}) => ({capability: WORKBENCH_TITLEBAR_MENU_POINT, id, declaration})),
             {capability: SETTINGS_PAGES_POINT, id: PROFILES_SECTION, declaration: PROFILES_PAGE},
             {capability: SETTINGS_PAGES_POINT, id: PERMISSIONS_SECTION, declaration: PERMISSIONS_PAGE},
             {capability: SETTINGS_PAGES_POINT, id: SKILLS_SECTION, declaration: SKILLS_PAGE},
@@ -231,6 +255,13 @@ export const agentBrowserPlugin: PluginDefinition = {
             // 接上模型面板（connect.md）：没装 `nbook.models` 的浏览器入口时没有，第一屏的按钮回落到设置。
             const connectService = await context.services.resolve(connectPanelKey);
             const connectPanel = connectService.status === "resolved" ? connectService.instance : null;
+            // 公开状态：教学的第一句取活动标签里的章节（conversation.md 输出 80）。没有时当作没有活动标签。
+            const stateService = await context.services.resolve(publicStateKey);
+            const activeDocument = (): string => {
+                if (stateService.status !== "resolved") return "";
+                const read = stateService.instance.read(EDITOR_ACTIVE_DOCUMENT_KEY);
+                return read.status === "ready" && typeof read.value === "string" ? read.value : "";
+            };
             const remote = context.remote.use(agentSessionsContract);
             const rulesWriter = createRulesWriter(settings);
             const profileWriters = createProfileWriters(settings);
@@ -311,7 +342,19 @@ export const agentBrowserPlugin: PluginDefinition = {
                     if (!result.ok) report("open-settings-failed", `opening the model providers failed: ${result.code}`);
                 });
             };
-            const modelConnect = createModelConnect({hasModel, service: connectPanel, openSettings: openModelSettings, report: (message) => report("connect-panel-failed", message)});
+            const modelConnect = createModelConnect({
+                hasModel,
+                service: connectPanel,
+                openSettings: openModelSettings,
+                report: (message) => report("connect-panel-failed", message),
+                // 由第一屏接好（conversation.md 输出 79）：消息视图里没开着会话、也没点过联系人时打开第一个联系人；打开了作品时接着学一遍。
+                // 从提示卡进来的留在原来的会话，不开始教学。函数在下面定义，这里接好时才调。
+                onConnected: (position: string, origin: ConnectOrigin) => {
+                    if (origin !== "door" || position !== "view") return;
+                    openFirstContact();
+                    if (project !== null) void startLesson();
+                },
+            });
             context.onStop(() => modelConnect.dispose());
             /** 选用数据（只要有凭据的服务商里可用的模型）：选择器与标签用；Profile 页另取按引用的行。 */
             const selection = shallowRef<ReturnType<typeof createSelectionData> | null>(null);
@@ -382,6 +425,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                     modelsFailed.value = true;
                 });
             };
+            // 帮助菜单的“接上模型”看有没有模型（conversation.md 输出 81）：入口激活就读，不等对话位置挂上；Lab 的窗口不读。
+            if (browser.location?.pathname.startsWith("/lab") !== true) ensureModels();
             let started = false;
             const ensureStarted = (): void => {
                 if (!started) void loadProfiles();
@@ -552,6 +597,13 @@ export const agentBrowserPlugin: PluginDefinition = {
             // 归属插件的单数地址（resources.md 输出 21、22）：与服务端按同一批顶层声明挑一次，诊断只由服务端写。
             const ownerRoots = validOwnerRoots(context.declarations);
             const approvalCard = translatedApproval(toolCards, (value) => text.t(value), (code, message) => report(code, message));
+            /** 这个会话存着的草稿：对话位置读回草稿、教学记下原草稿共用。 */
+            const readDraft = async (session: string): Promise<string | null> => {
+                const opened = await storage.open(DRAFTS_RECORD, "drafts");
+                if (!opened.ok) return null;
+                const snapshot = await opened.handle.read();
+                return snapshot.status === "ok" ? draftOf(snapshot.value, session, clock.now()) : null;
+            };
             /** 对话位置（右栏的消息视图、编辑区页面、书房的面板）共用的依赖；`position` 分开最近用过的记录与 Skill 初始化的确认框。 */
             const hostDeps = (position: ConversationPosition): SessionHostDeps => ({
                     remote,
@@ -593,12 +645,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                         },
                     },
                     drafts: {
-                        read: async (session) => {
-                            const opened = await storage.open(DRAFTS_RECORD, "drafts");
-                            if (!opened.ok) return null;
-                            const snapshot = await opened.handle.read();
-                            return snapshot.status === "ok" ? draftOf(snapshot.value, session, clock.now()) : null;
-                        },
+                        read: readDraft,
                         write: (session, value) => {
                             void storage.open(DRAFTS_RECORD, "drafts").then(async (opened) => {
                                 if (opened.ok) await opened.handle.update((current) => withDraft(current ?? NO_DRAFTS, session, value, clock.now()));
@@ -615,6 +662,11 @@ export const agentBrowserPlugin: PluginDefinition = {
                     profiles: () => profiles.value,
                     copy: (value) => void browser.navigator?.clipboard?.writeText(value),
                     openSettings,
+                    // 提示卡的“接上模型”：揭示消息视图，面板盖在它开着的会话上（conversation.md 输出 79）。
+                    connectModel: () => {
+                        modelConnect.open("view", "notice");
+                        void revealMessages();
+                    },
                     openRequests: (target) => void commands.execute(OPEN_REQUESTS_COMMAND, target),
                     openAddress,
                     openLink: (href) => void browser.open?.(href, "_blank", "noopener"),
@@ -685,6 +737,23 @@ export const agentBrowserPlugin: PluginDefinition = {
                 // 按会话 id 进的主对话的联系人已不在（bot 被删除）时盖“找不到这个 bot”、不打开（conversation.md 输出 53）：经插件级的归属表认。
                 ownerOf: sessionOwners.ownerOf,
             }))!);
+
+            /** 消息视图里打开第一个联系人（按联系人列表的次序）：已经开着会话、或点过联系人正在打开时不动。 */
+            const openFirstContact = (): void => {
+                const opener = messagesOpener();
+                if (hostAt("view").sessionId.value !== null || opener.pending.value !== null) return;
+                const first = providers.value.flatMap(({plugin, provider}) => orderContacts(provider.contacts.value).map((contact) => contactKey({plugin, id: contact.id})))[0];
+                if (first !== undefined) void opener.openContact(first);
+            };
+            /** 学一遍（conversation.md 输出 80）：只在消息视图的宿主上，随插件停。撤回还没有（w00048），传 null。 */
+            let lessonInstance: Lesson | null = null;
+            const lesson = (): Lesson => (lessonInstance ??= openerScope.run(() => createLesson({host: hostAt("view"), undo: null, readDraft}))!);
+            const startLesson = async (): Promise<void> => {
+                const chapter = await lessonChapter({active: activeDocument(), files});
+                const sentence = chapter === null ? text.t(agentText("conversation.lesson.sample")) : `${referenceText([chapter])}${text.t(agentText("conversation.lesson.sentence"))}`;
+                lesson().start({sentence, chapter: chapter !== null});
+            };
+            context.signal.addEventListener("abort", () => lessonInstance?.dispose(), {once: true});
 
             const list = createSessionList({
                 remote,
@@ -866,6 +935,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 // 与宿主同一个时钟：起点是宿主按它记的。
                 paint: {position, now: () => clock.now(), record: recordPaint},
                 referenceLabel: text.t(agentText("reference.drop")),
+                lesson: position === "view" ? lesson() : null,
             });
 
             const conversationComponent = async (position: "view" | "page"): Promise<Component> => {
@@ -1121,6 +1191,26 @@ export const agentBrowserPlugin: PluginDefinition = {
             };
             const done = {ok: true, value: null} as const;
             const commandImplementations: Record<string, CommandImplementation> = {
+                // 没有打开作品时去设置的服务商页（conversation.md 输出 79）；消息视图里没开着会话时与第一屏的按钮相同，接好后接着开对话与教学。
+                [CONNECT_MODEL_COMMAND]: {run: async () => {
+                    if (project === null) {
+                        openModelSettings();
+                        return done;
+                    }
+                    const origin: ConnectOrigin = hostAt("view").sessionId.value === null ? "door" : "notice";
+                    modelConnect.open("view", origin);
+                    ensureStarted();
+                    const shown = await commands.execute(OPEN_VIEW_COMMAND, {viewId: CONVERSATION_VIEW});
+                    return shown.ok ? done : shown;
+                }},
+                [LEARN_AGENT_COMMAND]: {run: async () => {
+                    ensureStarted();
+                    const shown = await commands.execute(OPEN_VIEW_COMMAND, {viewId: CONVERSATION_VIEW});
+                    if (!shown.ok) return shown;
+                    openFirstContact();
+                    await startLesson();
+                    return done;
+                }},
                 [OPEN_COMMAND]: {run: async () => {
                     const revealed = await reveal();
                     return revealed.ok ? done : revealed;
@@ -1233,6 +1323,8 @@ export const agentBrowserPlugin: PluginDefinition = {
                 attention: computed(() => activity.active.value || unreadTotal.value > 0),
                 focusedSession: computed(() => openSessions.value.find((session) => session.current)?.sessionId ?? ""),
                 focusedProfile: computed(() => (focusedHost.value?.sessionId.value == null ? "" : (focusedHost.value.sessionProfile() ?? ""))),
+                needsModel: computed(() => hasModel.value === false),
+                canLearn: computed(() => project !== null && hasModel.value === true),
             });
             return {
                 services: [provideService(stickerAllowlistUsageKey, {
@@ -1258,6 +1350,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     [WORKBENCH_STATUSBAR_ITEMS_POINT]: {[ACTIVITY_ITEM]: item},
                     [COMMANDS_POINT]: commandImplementations,
                     [EXPLORER_CONTEXT_POINT]: menuImplementations(REFERENCE_MENU_ITEMS),
+                    [WORKBENCH_TITLEBAR_MENU_POINT]: menuImplementations(HELP_MENU_ITEMS),
                     [PUBLIC_STATE_POINT]: Object.fromEntries(published.bindings),
                     [SETTINGS_PAGES_POINT]: {[PROFILES_SECTION]: settingsPage(async () => profilesPage((await import("./components/ProfileSettingsPage.vue")).default, {
                         settings,

@@ -260,7 +260,7 @@
             "noProvider": {
                 "title": "还没有可用的模型",
                 "body": "先添加一个服务商（DeepSeek、OpenAI、本机的 Ollama 都行），再回来对话。",
-                "action": "添加服务商"
+                "action": "接上模型"
             },
             "roleUnbound": {
                 "title": "“{{role}}”角色还没绑定模型",
@@ -555,6 +555,25 @@
                 "connection": "连不上服务",
                 "other": "出错了（{{code}}）"
             }
+        },
+        "lesson": {
+            "label": "学一遍，第 {{index}} 步，共 {{total}} 步",
+            "steps": {
+                "send": "替你写了一句，点发送",
+                "approve": "你点“批准”，稿子才会动",
+                "undo": "不满意，就点“撤回”",
+                "next": "会了，接下来做什么？"
+            },
+            "skip": "跳过",
+            "close": "关掉",
+            "skipped": "想再学一遍，在“帮助”里",
+            "sentence": "读读这章开头，有没有哪一句能更好？",
+            "sample": "读读这段开头，有没有哪一句能更好？\n雨下到第三天，镇上的狗都不叫了。阿竹把伞靠在门边，伞尖还在滴水，她却一下子想起那封没寄出去的信。",
+            "starters": {
+                "check": "看看前后有没有对不上的地方",
+                "plan": "下一章怎么写，陪我想想",
+                "cast": "把出场的人理一遍"
+            }
         }
     },
     "views": {
@@ -592,6 +611,18 @@
         },
         "reference-files": {
             "title": "引用到对话"
+        },
+        "nbook": {
+            "help": {
+                "connect-model": {
+                    "title": "接上模型",
+                    "category": "帮助"
+                },
+                "learn-agent": {
+                    "title": "再学一遍怎么用星璃",
+                    "category": "帮助"
+                }
+            }
         }
     },
     "state": {
@@ -600,6 +631,12 @@
         },
         "attention": {
             "reason": "没有运行中或等用户的会话，也没有新消息"
+        },
+        "needsModel": {
+            "reason": "已经有模型了"
+        },
+        "canLearn": {
+            "reason": "没有打开作品，或者还没有模型"
         }
     },
     "settingsPages": {
