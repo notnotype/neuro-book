@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>NeuroBook 五景工作台重设计 · Round C 全面精修版（直击全部逐景痛点）</title>
+<title>NeuroBook 五景工作台重设计 · Round D 终稿收口（真因果网图 · 精装目录 · 连续边框 · 全量动效）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
@@ -22,19 +22,23 @@
   .preview-card:hover { border-color: var(--accent-main, #2b5f7e); transform: translateY(-1px); }
   .preview-card[data-active="true"] { border-color: var(--accent-main, #2b5f7e); box-shadow: 0 0 0 1.5px var(--accent-main, #2b5f7e); }
   .thumbs-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--border-color, #dcd6ca); }
-  .thumbs-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2px; background: var(--border-color, #dcd6ca); }
-  .thumbs-2 img, .thumbs-3 img { display: block; width: 100%; aspect-ratio: 16/10; object-fit: cover; object-position: top; }
+  .thumbs-2 img { display: block; width: 100%; aspect-ratio: 16/10; object-fit: cover; object-position: top; }
+  .corner-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 14px; padding: 12px 14px; }
+  .corner-item img { width: 100%; aspect-ratio: 16/7; object-fit: cover; border-radius: 8px; border: 1px solid var(--border-color, #dcd6ca); }
+  .corner-item div { font-size: 11.5px; opacity: .75; margin-top: 5px; text-align: center; }
   .card { display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1.5px solid var(--border-color, #dcd6ca); border-radius: 15px; overflow: hidden; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, transform .18s ease; }
   .card:hover { border-color: var(--border-strong, #c3bcb0); transform: translateY(-1px); }
   .card[data-selected="true"] { border-color: var(--accent-main, #2b5f7e); box-shadow: 0 0 0 1.5px var(--accent-main, #2b5f7e); }
   .meta { display: block; padding: 12px 15px 14px; }
   .name { display: block; font-size: 14.5px; font-weight: 600; }
   .desc { display: block; font-size: 12.5px; color: var(--text-secondary, #4d4942); margin-top: 4px; line-height: 1.55; }
-  .tag { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 500; background: var(--bg-subtle, #ebe6dc); color: var(--text-secondary, #4d4942); margin-left: 6px; vertical-align: 1px; }
-  .tag-accent { background: rgba(43,95,126,.12); color: var(--accent-main, #2b5f7e); }
-  .tag-ok { background: rgba(61,117,82,.12); color: #2e6644; }
   .choice-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
   .note { width: 100%; box-sizing: border-box; margin-top: 10px; padding: 10px 12px; font: inherit; font-size: 13.5px; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 12px; resize: vertical; }
+  table.mx { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.mx th, table.mx td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--border-color, #dcd6ca); vertical-align: top; line-height: 1.5; }
+  table.mx th { font-weight: 600; color: var(--text-secondary, #4d4942); background: var(--bg-subtle, #ebe6dc); }
+  details.digest { background: var(--bg-panel, #fdfbf7); border: 1px solid var(--border-color, #dcd6ca); border-radius: 14px; padding: 12px 16px; font-size: 13px; }
+  details.digest summary { cursor: pointer; font-weight: 600; }
   :focus-visible { outline: 2px solid var(--accent-main, #2b5f7e); outline-offset: 2px; }
 </style>
 </head>
@@ -42,20 +46,20 @@
 <main class="max-w-[1560px] mx-auto px-5 py-6 space-y-6">
   <header class="flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-semibold">五景工作台重设计 · Round C 全面精修版（逐条回应全部痛点）</h1>
-      <p class="text-sm mt-1 opacity-75">写作景、设定景、因果景按你上轮逐条评价与截图彻底重做；编排景保留你已认可的终稿；Agent 景已直接接入最新 #65 Bot r5 精修终稿（零简陋旧版）。点上方标签或点击原型内部顶栏即可五景互切试玩。</p>
+      <h1 class="text-2xl font-semibold">五景工作台重设计 · Round D 终稿收口（真因果网图 · 精装目录 · 连续边框 · 全量状态动效）</h1>
+      <p class="text-sm mt-1 opacity-75">4 项精准收口全部落地：① 因果景 Tab 1 回归真机已定稿的「因果网图（StoryBeatNet）」；② 全部五景修净浮岛顶部 1px 边框裁切；③ 写作景「作品目录」升级精装排印与「紧凑/含细纲」一键切换；④ 先列出五景全部组件状态，再实装丝滑可打断状态动效。</p>
     </div>
-    <button type="button" class="btn" onclick="fullCurrent()">全屏试玩当前场景</button>
+    <button type="button" class="btn" onclick="fullCurrent()">全屏体验当前场景</button>
   </header>
 
   <section class="panel">
     <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-      <div class="tabs" role="tablist" aria-label="切换五景精修版">
-        <button type="button" class="tab" data-scene-tab="writing" aria-current="true" onclick="switchScene('writing')">1. 写作景（重做）</button>
-        <button type="button" class="tab" data-scene-tab="canon" aria-current="false" onclick="switchScene('canon')">2. 设定景（重做）</button>
-        <button type="button" class="tab" data-scene-tab="causal" aria-current="false" onclick="switchScene('causal')">3. 剧情·因果景（重做）</button>
-        <button type="button" class="tab" data-scene-tab="arrange" aria-current="false" onclick="switchScene('arrange')">4. 剧情·编排景（已过）</button>
-        <button type="button" class="tab" data-scene-tab="agent" aria-current="false" onclick="switchScene('agent')">5. Agent 景（同步 r5）</button>
+      <div class="tabs" role="tablist" aria-label="切换五景 Round D 终稿">
+        <button type="button" class="tab" data-scene-tab="causal" aria-current="true" onclick="switchScene('causal')">3. 因果景（真·因果网图）</button>
+        <button type="button" class="tab" data-scene-tab="writing" aria-current="false" onclick="switchScene('writing')">1. 写作景（精装目录）</button>
+        <button type="button" class="tab" data-scene-tab="canon" aria-current="false" onclick="switchScene('canon')">2. 设定景（目录树+动效）</button>
+        <button type="button" class="tab" data-scene-tab="arrange" aria-current="false" onclick="switchScene('arrange')">4. 编排景（边框+动效）</button>
+        <button type="button" class="tab" data-scene-tab="agent" aria-current="false" onclick="switchScene('agent')">5. Agent 景（同步 r6）</button>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <span id="scene-caption" class="text-xs opacity-75"></span>
@@ -63,103 +67,90 @@
       </div>
     </div>
     <div class="stage-wrap">
-      <div class="seat-pane" data-pane="writing" data-nbdev-embed="r3-writing/index.html" data-height="880" data-title="1. 写作景 r3 · 纯粹书卷目录 + 随章同步「本章剧情」分栏/悬浮窗"></div>
-      <div class="seat-pane" data-pane="canon" data-nbdev-embed="r3-canon/index.html" data-height="880" data-title="2. 设定景 r3 · 46px 极简搜索头 + 真实多层级目录树 / 按分类双切" hidden></div>
-      <div class="seat-pane" data-pane="causal" data-nbdev-embed="r3-causal/index.html" data-height="880" data-title="3. 因果景 r3 · 去臃肿左栏全宽单岛 + 全新知情表与目标表" hidden></div>
-      <div class="seat-pane" data-pane="arrange" data-nbdev-embed="r2-arrange/index.html" data-height="880" data-title="4. 编排景 · 宋体稿案 × 0.00px 同轴伏笔丝弦" hidden></div>
-      <div class="seat-pane" data-pane="agent" data-nbdev-embed="r3-agent/index.html" data-height="880" data-title="5. Agent 景 · 同步 #65 Bot r5 红框精修终稿" hidden></div>
+      <div class="seat-pane" data-pane="causal" data-nbdev-embed="r4-causal/index.html" data-height="880" data-title="3. 因果景 r4 · 真·因果网图（StoryBeatNet）× 伏笔轴 × 知情表 × 目标表"></div>
+      <div class="seat-pane" data-pane="writing" data-nbdev-embed="r4-writing/index.html" data-height="880" data-title="1. 写作景 r4 · 精装书卷目录（紧凑/含细纲）+ 随章剧情联动" hidden></div>
+      <div class="seat-pane" data-pane="canon" data-nbdev-embed="r4-canon/index.html" data-height="880" data-title="2. 设定景 r4 · 真实目录树 + 连续边框 + 状态动效" hidden></div>
+      <div class="seat-pane" data-pane="arrange" data-nbdev-embed="r4-arrange/index.html" data-height="880" data-title="4. 编排景 r4 · 同轴伏笔丝弦 + 连续边框 + 状态动效" hidden></div>
+      <div class="seat-pane" data-pane="agent" data-nbdev-embed="r4-agent/index.html" data-height="880" data-title="5. Agent 景 · 同步 #65 Bot r6 终稿（星瑕 0px 齐平 + 9 域动效）" hidden></div>
     </div>
   </section>
 
-  <section class="space-y-3">
-    <h2 class="text-base font-semibold">逐景重做对照速览（点击任一卡片直接切到上方试玩）</h2>
-    <div class="grid grid-cols-1 gap-3.5">
-      <button type="button" class="preview-card" data-preview="writing" data-active="true" onclick="switchScene('writing', true)">
-        <span class="thumbs-3">
-          <img src="r3-writing/light.webp" alt="写作景纯粹书卷目录" />
-          <img src="r3-writing/split.webp" alt="写作景右侧分栏细纲与拍卡" />
-          <img src="r3-writing/float.webp" alt="切到第88章悬浮窗伏笔账本自动同步" />
-        </span>
-        <span class="meta">
-          <span class="name">1. 写作景 r3 · 纯粹精装书卷目录 + 随章同步「本章剧情」（细纲/拍卡/伏笔/知情） <span class="tag tag-accent">回应用户原声</span></span>
-          <span class="desc">去掉 `章目|设定` 硬拼，参考 `t11/r10` 重做极静谧纯粹目录；顶栏点「本章剧情」可开<strong>右侧分栏 ↔ 轻悬浮窗</strong>，在左侧切第 85/86/87/88 章时右侧「本卷大纲与本章细纲 / 拍卡 / 伏笔账本 / 人物知情」自动随章实时同步，补齐大纲细纲体验。</span>
-        </span>
-      </button>
+  <section class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+    <button type="button" class="preview-card" data-preview="causal" data-active="true" onclick="switchScene('causal', true)">
+      <span class="thumbs-2">
+        <img src="r4-causal/net.webp" alt="真因果网图主线" />
+        <img src="r4-causal/backtrack.webp" alt="回溯支线 worldBands 与这一拍抽屉" />
+      </span>
+      <span class="meta">
+        <span class="name">回归真·因果网图（StoryBeatNet）× 伏笔轴 / 知情表 / 目标表</span>
+        <span class="desc">纯时间先后双轴（支持横/纵切换）、顶部时间标尺与回溯支线 <code>worldBands</code> 继承标带、ELK 分区列与「一场戏」竖块、长跨度/回溯 <code>RefNode</code> 引用节点破蜘蛛网、查找框（标出/淡化/只留）、底边选中栏+全书密度轨、右侧零挤压「这一拍/检查」抽屉。</span>
+      </span>
+    </button>
 
-      <button type="button" class="preview-card" data-preview="canon" data-active="false" onclick="switchScene('canon', true)">
-        <span class="thumbs-3">
-          <img src="r3-canon/tree.webp" alt="设定景极简46px头与真实多层级目录树" />
-          <img src="r3-canon/filter.webp" alt="毛玻璃筛选弹窗与按分类视图" />
-          <img src="r3-canon/gallery.webp" alt="藏书票图鉴墙" />
-        </span>
-        <span class="meta">
-          <span class="name">2. 设定景 r3 · 1 行极简 46px 岛头 + NeuroBook 真实 4 级目录树（支持切「按分类」） <span class="tag tag-accent">修净截图丑头</span></span>
-          <span class="desc">删净 3 行叠放的 145px 丑搜索头，压成 1 行 46px 岛头（`目录树 | 按分类` + 搜索 / 毛玻璃筛选弹窗 / `+`），89% 高度归还设定树；严格还原 NeuroBook 真实多层级嵌套树（如 `对策委员会 → 魔法少女部 → 外包暗账源头`、`星瑕 → 认知滤镜 / 替身魔偶`），并可一键切按分类。</span>
-        </span>
-      </button>
+    <button type="button" class="preview-card" data-preview="writing" data-active="false" onclick="switchScene('writing', true)">
+      <span class="thumbs-2">
+        <img src="r4-writing/compact.webp" alt="写作景精装目录紧凑态" />
+        <img src="r4-writing/outline.webp" alt="写作景精装目录含细纲态" />
+      </span>
+      <span class="meta">
+        <span class="name">写作景「作品目录」精装升级（紧凑 ↔ 含细纲一键切换）</span>
+        <span class="desc">保留纯粹目录不混设定：精致卷头（章数·字数 + 2px 真实已写/细纲微线）、中性墨色进度微标（实心=已定/半满=撰稿/虚圈=细纲）、当前章柔和显拍数细纲微摘、一键切换全目录 1 行细纲预览与「定位当前章」。</span>
+      </span>
+    </button>
+  </section>
 
-      <button type="button" class="preview-card" data-preview="causal" data-active="false" onclick="switchScene('causal', true)">
-        <span class="thumbs-3">
-          <img src="r3-causal/board.webp" alt="因果景去臃肿左栏全宽故事板" />
-          <img src="r3-causal/secrets.webp" alt="全新重做知情表与原地毛玻璃浮层" />
-          <img src="r3-causal/goals.webp" alt="全新重做目标表与对称冲突" />
-        </span>
-        <span class="meta">
-          <span class="name">3. 剧情·因果景 r3 · 彻底拆掉臃肿左栏 + 顶部 4 视图分段 + 全新重做「知情表」「目标表」 <span class="tag tag-accent">4 条痛点全清</span></span>
-          <span class="desc">彻底取消臃肿左栏释放 1424px 全宽画布；`故事板 | 伏笔轴 | 知情表 | 目标表` 移到 46px 主岛头；删光「悬念聚焦 / 全书分卷 / 逻辑体检」生造词；按真机源码与 `t17` 标准真正重做了「知情表（矩阵 + 毛玻璃格编辑）」与「目标表（角色卷宗 + 对称冲突高亮）」。</span>
-        </span>
-      </button>
-
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-        <button type="button" class="preview-card" data-preview="arrange" data-active="false" onclick="switchScene('arrange', true)">
-          <span class="thumbs-2">
-            <img src="r2-arrange/light.webp" alt="编排景亮色" />
-            <img src="r2-arrange/dark.webp" alt="编排景暗色" />
-          </span>
-          <span class="meta">
-            <span class="name">4. 剧情·编排景 · 宋体稿案 × 同轴伏笔丝弦 <span class="tag tag-ok">上轮已认可</span></span>
-            <span class="desc">保留卷一至卷四 1–36 导轨、宋体章列与 0.00px 同轴跨章伏笔丝弦（卷内同轴 | 全书压缩），与其余 4 景顶栏/色阶严丝合缝。</span>
-          </span>
-        </button>
-
-        <button type="button" class="preview-card" data-preview="agent" data-active="false" onclick="switchScene('agent', true)">
-          <span class="thumbs-2">
-            <img src="r3-agent/home.webp" alt="Agent 景同步 Bot r5 主页" />
-            <img src="r3-agent/chat.webp" alt="Agent 景同步 Bot r5 全新书房聊天" />
-          </span>
-          <span class="meta">
-            <span class="name">5. Agent 景 · 直接合流 #65 Bot r5 精修终稿 <span class="tag tag-accent">零简陋旧版</span></span>
-            <span class="desc">完整三层全量侧栏（零截断）+ 零间隙极简主页 + 零双顶栏全新书房聊天 + 零大横幅记忆页 + 苹果风 ⚙️ 设置页 + 三栏稿纸联动。</span>
-          </span>
-        </button>
-      </div>
+  <section class="space-y-2">
+    <div class="text-xs font-semibold opacity-80">四景浮岛顶角 2× 放大特写核验（彻底修净顶部 1px 阴影裁切，四边与圆角 100% 连续不断）</div>
+    <div class="corner-strip">
+      <div class="corner-item"><img src="r4-writing/corner.webp" alt="写作景浮岛顶角" /><div>写作景 · 连续 1px 边框</div></div>
+      <div class="corner-item"><img src="r4-canon/corner.webp" alt="设定景浮岛顶角" /><div>设定景 · 连续 1px 边框</div></div>
+      <div class="corner-item"><img src="r4-causal/corner.webp" alt="因果景浮岛顶角" /><div>因果景 · 连续 1px 边框</div></div>
+      <div class="corner-item"><img src="r4-arrange/corner.webp" alt="编排景浮岛顶角" /><div>编排景 · 连续 1px 边框</div></div>
     </div>
   </section>
 
-  <section data-nbdev-question="r3-scenes-verdict" data-q="r3-scenes-verdict" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-2.5">1. Round C 全面精修后的五景整体外观与交互（写作随章剧情联动、设定真实目录树、因果去左栏+新知情表/目标表、编排、Agent r5）是否达标定稿？</h2>
+  <details class="digest" open>
+    <summary>五景「先列状态 → 状态间动画」总表（全站统一令牌 140/180/220/260ms，零 transition:all，支持减弱动效归零）</summary>
+    <div class="mt-3 overflow-x-auto">
+      <table class="mx">
+        <thead>
+          <tr><th>场景</th><th>核心组件状态</th><th>已实装的状态间动画</th><th>刻意不加动画（防拖沓）</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>1. 写作景</strong></td><td>卷折展；目录紧凑/含细纲；本章剧情收起/分栏/悬浮窗；页签切换；硫酸纸隐/显；随写助手胶囊/浮窗</td><td>卷 <code>0fr↔1fr</code> + 箭头旋转；紧凑↔细纲平滑展开；顶栏与右侧三页签真实滑动指示器；分栏↔悬浮窗丝滑切换；硫酸纸淡入与正文让位；切章轻升淡入</td><td>手拖悬浮窗零滞后、正文实时打字、首屏挂载</td></tr>
+          <tr><td><strong>2. 设定景</strong></td><td>目录树/按分类；多级树节点折展；搜索条隐/显；毛玻璃筛选弹窗；时光书签节点；批注抽屉开/合</td><td>目录树↔按分类滑动指示器；多级树 <code>0fr↔1fr</code> 折展；搜索条下拉与毛玻璃弹窗轻落；时光书签滑块平移 + 数值条过渡；右侧批注抽屉 0 挤压滑入</td><td>搜索键入实时过滤列表、首屏展开节点</td></tr>
+          <tr><td><strong>3. 因果景</strong></td><td>四视图（因果网图/伏笔轴/知情表/目标表）；网图选中聚焦；横/纵排布；世界线继承标带；引用跳点；知情 Popover；目标冲突高亮</td><td>四视图滑动宣纸滑块 + 共享轴淡切；选中上下游亮链与非关联柔退；<code>worldBands</code> <code>0fr↔1fr</code> 滑出；点击 <code>RefNode</code> rAF 平滑平移定位；右侧抽屉 0 挤压滑入；知情格毛玻璃浮层与保存微亮；目标冲突滚动+双拍呼吸高亮</td><td>手拖画布/全书轨视口零滞后、连线查找高亮即时反馈</td></tr>
+          <tr><td><strong>4. 编排景</strong></td><td>卷 1–4 导轨；左/右岛折展；节奏带隐/显；伏笔底轨卷内同轴/全书压缩；伏笔抽屉</td><td>卷 1–4 导轨滑动胶囊；左右岛平滑收展；节奏带 0↔36px 高度过渡；卷内同轴↔全书压缩滑动滑块 + 淡切；右岛三页签滑块与伏笔抽屉滑入</td><td>手拖底轨高度、横向同步滚轴锁死 0 延迟</td></tr>
+          <tr><td><strong>5. Agent 景</strong></td><td>完整承接 #65 Bot r6 终稿 9 大组件域状态与动效矩阵</td><td>星瑕↔■ 原位交叉淡换（0px 齐平）；三层树折展；顶栏/Diff 滑块；钻取推拉；落墨与稿纸绿意呼吸；纯圆开关微弹性；昼夜平滑过渡</td><td>已有历史消息、字数/计数 <code>tabular-nums</code> 原位更新</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+
+  <section data-nbdev-question="r4-final-signoff" data-q="r4-final-signoff" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-2.5">1. Round D 终稿收口（真因果网图回归、精装目录、连续 1px 边框、五景全量状态动效 + Agent r6）是否正式定稿并排入实装？</h2>
     <div class="choice-row">
-      <button type="button" class="card" data-nbdev-option="approve-all-r3" data-nbdev-label="五景全部达标定稿，空出 Claude 槽位按 P0→P1→P2 排入真机实装（推荐）" onclick="pick(this)">
-        <span class="meta"><span class="name">五景全部达标定稿，排入真机实装（推荐）</span><span class="desc">五景颜值与交互全部过关，按真机交底书逐步实装进 NeuroBook 工作台。</span></span>
+      <button type="button" class="card" data-nbdev-option="lock-all-5" data-nbdev-label="五景全部正式定稿，按 P0→P1→P2 排入 Claude CLI 真机实装（推荐）" onclick="pick(this)">
+        <span class="meta"><span class="name">五景全部正式定稿，排入真机实装（推荐）</span><span class="desc">外观、交互、真因果网图、边框细节与状态动效全部过关，空出 Claude 槽位即按交底书启动 P0→P1→P2 实装。</span></span>
       </button>
-      <button type="button" class="card" data-nbdev-option="approve-with-notes" data-nbdev-label="整体过关定稿，按下方备注微调个别细节后进实装" onclick="pick(this)">
-        <span class="meta"><span class="name">整体过关定稿，实装时按备注顺手微调</span><span class="desc">不再多跑原型轮次，在下方写明或贴图圈出小修点。</span></span>
+      <button type="button" class="card" data-nbdev-option="minor-notes" data-nbdev-label="定稿通过，实装时顺手按下方备注微调" onclick="pick(this)">
+        <span class="meta"><span class="name">定稿通过，实装时按备注微调</span><span class="desc">不再出原型轮次，备注写入真机实装清单。</span></span>
       </button>
-      <button type="button" class="card" data-nbdev-option="rework-more" data-nbdev-label="仍有某一景不满意，按下方点名/贴图继续修" onclick="pick(this)">
-        <span class="meta"><span class="name">仍有某景不满意，继续精修原型</span><span class="desc">在下方点名具体哪一景、哪里要改（支持 Ctrl+V 贴图）。</span></span>
+      <button type="button" class="card" data-nbdev-option="rework-d" data-nbdev-label="还有细节要继续调整原型（写下方备注/贴图）" onclick="pick(this)">
+        <span class="meta"><span class="name">还有细节要继续调整原型</span><span class="desc">在下方说明或贴图圈出。</span></span>
       </button>
     </div>
-    <textarea class="note" rows="2" aria-label="对五景 Round C 的意见" placeholder="可选：具体评价哪一景，或 Ctrl+V 直接贴截图指出细节"></textarea>
+    <textarea class="note" rows="2" aria-label="对 Round D 终稿的补充意见" placeholder="可选：补充对具体场景或动效的意见，支持 Ctrl+V 贴图"></textarea>
   </section>
 
-  <section data-nbdev-question="r3-worldline-gallery" data-q="r3-worldline-gallery" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-2.5">2. 顺手确认两处全局落点：① 顶栏条件「世界线胶囊」（多线露出/单线隐藏）；② 设定景固定首标签「图鉴墙」+ 并开条目标签，都保留吗？</h2>
+  <section data-nbdev-question="r4-global-confirm" data-q="r4-global-confirm" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-2.5">2. 顺手一起确认两处全局细节：① 顶栏条件「世界线胶囊」（多线露出/单线隐藏）；② 设定景固定首标签「图鉴墙」+ 并开条目标签，都保留吗？</h2>
     <div class="choice-row">
       <button type="button" class="card" data-nbdev-option="keep-both" data-nbdev-label="两处都保留（推荐）" onclick="pick(this)">
-        <span class="meta"><span class="name">两处都保留（推荐）</span><span class="desc">多线作品顶栏一键全局切世界线；设定景兼顾总览画册与多条目并行对照。</span></span>
+        <span class="meta"><span class="name">两处都保留（推荐）</span><span class="desc">多线作品顶栏切换全五景联动（含因果网图回溯继承标带）；设定景兼顾总览与多条目对照。</span></span>
       </button>
-      <button type="button" class="card" data-nbdev-option="adjust-global" data-nbdev-label="其中一处想调整（写下方备注）" onclick="pick(this)">
-        <span class="meta"><span class="name">其中一处想调整</span><span class="desc">在下方说明怎么改。</span></span>
+      <button type="button" class="card" data-nbdev-option="adjust" data-nbdev-label="其中一处想调整（写下方备注）" onclick="pick(this)">
+        <span class="meta"><span class="name">其中一处想调整</span><span class="desc">在下方写明改法。</span></span>
       </button>
     </div>
     <textarea class="note" rows="1" aria-label="全局细节备注" placeholder="可选备注"></textarea>
@@ -168,14 +159,14 @@
 
 <script>
 const SCENES = {
-  writing: { title: '1. 写作景 r3 · 纯粹书卷目录 + 随章同步「本章剧情」', desc: '纯粹书卷目录（无设定混排）· 顶栏「本章剧情」支持右侧分栏↔轻悬浮窗，切章自动同步细纲/拍卡/伏笔/知情', url: 'r3-writing/index.html' },
-  canon:   { title: '2. 设定景 r3 · 46px 极简头 + 真实多层级目录树', desc: '1 行 46px 极简岛头 + 毛玻璃筛选弹窗 · 还原 NeuroBook 真实 4 级嵌套目录树，支持一键切「按分类」', url: 'r3-canon/index.html' },
-  causal:  { title: '3. 因果景 r3 · 去臃肿左栏全宽单岛 + 全新知情表与目标表', desc: '彻底去臃肿左栏释放 1424px 全宽 · 顶部 4 视图分段（故事板 | 伏笔轴 | 知情表 | 目标表）· 全新重做知情表与目标表', url: 'r3-causal/index.html' },
-  arrange: { title: '4. 编排景 · 宋体稿案 × 0.00px 同轴伏笔丝弦', desc: '上轮已认可：卷一至卷四 1–36 导轨 + 宋体章列 + 0.00px 同轴跨章伏笔丝弦（卷内同轴 | 全书压缩）', url: 'r2-arrange/index.html' },
-  agent:   { title: '5. Agent 景 · 同步 #65 Bot r5 红框精修终稿', desc: '已直接合流最新 #65 Bot r5 终稿：三层全量侧栏 0 截断 + 零间隙主页 + 全新书房聊天 + 零大横幅记忆 + 苹果风 ⚙️ 设置', url: 'r3-agent/index.html' }
+  causal:  { title: '3. 因果景 r4 · 真·因果网图（StoryBeatNet）× 伏笔轴 × 知情表 × 目标表', desc: '真机已定稿因果网图回归（时间标尺/回溯继承标带/戏块/RefNode/查找/全书轨）+ 连续 1px 边框 + 四视图动效', url: 'r4-causal/index.html' },
+  writing: { title: '1. 写作景 r4 · 精装书卷目录 + 随章剧情联动', desc: '精装目录支持「紧凑 ↔ 含细纲」一键切换 + 随章同步「本章剧情」分栏/悬浮窗 + 连续 1px 边框 + 状态动效', url: 'r4-writing/index.html' },
+  canon:   { title: '2. 设定景 r4 · 真实多层级目录树 + 连续边框 + 动效', desc: '1 行 46px 岛头 + 真实 4 级嵌套目录树/按分类双切 + 连续 1px 边框 + 书签/抽屉状态动效', url: 'r4-canon/index.html' },
+  arrange: { title: '4. 编排景 r4 · 宋体稿案 × 同轴伏笔丝弦 + 连续边框 + 动效', desc: '卷一至卷四导轨滑块 + 0.00px 同轴伏笔丝弦 + 连续 1px 边框 + 节奏带/比例尺动效', url: 'r4-arrange/index.html' },
+  agent:   { title: '5. Agent 景 · 同步 #65 Bot r6 终稿', desc: '星瑕 0.00px 齐平 + 9 大组件域全量状态切换动效 + 苹果风 ⚙️ 设置页', url: 'r4-agent/index.html' }
 };
-const QS = ['r3-scenes-verdict', 'r3-worldline-gallery'];
-let curScene = 'writing';
+const QS = ['r4-final-signoff', 'r4-global-confirm'];
+let curScene = 'causal';
 
 function switchScene(sid, scrollTop) {
   if (!SCENES[sid]) return;
@@ -234,7 +225,7 @@ window.addEventListener('message', ev => {
 });
 
 window.addEventListener('DOMContentLoaded', () => {
-  switchScene('writing');
+  switchScene('causal');
   if (!window.nbdev) return;
   if (window.nbdev.draft && window.nbdev.draft.onChange) {
     window.nbdev.draft.onChange(s => { if (s && s.answers) QS.forEach(q => paint(q, s.answers[q])); });
