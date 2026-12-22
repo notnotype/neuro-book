@@ -23,7 +23,16 @@ updated: 2026-12-22
 
 ## 当前状态
 
-2026-12-22，S6 的收尾验收跑完，停在提交点。分支末提交 `da092a346`，工作树干净，没有残留进程。还差两件：等开发者定 Codex 配置那一项，再补齐 Spec 晋升前缺的测试并晋升，之后请示合入。
+2026-12-22 收官完成，可以合入，等开发者点头。分支末提交 `a5c627797`，基于 master `e8ad0abbc`；与当前 master `646d0758c` 试合并无冲突（`git merge-tree` 退出 0，之后新增的只有 canon 条目页界面与 Task 记录，与本分支不重叠）。工作树干净，没有残留进程。没有推送、没有合入。
+
+收官这一轮：
+
+- Codex 配置：开发者在事项 68 定带 `default_tools_approval_mode = "approve"`。`client-configs.ts` 加上这一项，`client-configs.test.ts` 两种连接各断言一次，Spec 输出 12 与 CHANGELOG 跟着改（`e5c6d78f6`）。
+- 补齐 Spec 晋升前缺的用例，逐条对照见 [promotion-check.txt](evidences/promotion-check.txt) 末尾：`mcp-server.test.ts` 加 6 条，新加 `mcp-server/backend/handler.test.ts` 3 条，`cli/mcp.test.ts` 加 3 条，`external-approvals.test.ts` 加“改成放行写入下一次就生效”，`agent/external.test.ts` 加“工具交回图片”，新加 `server/stopping.test.ts` 2 条。取消配对与“只调工具才建会话”两条做过变异，都能抓到。
+- 晋升：`agent/mcp-server.md` 改 `implemented`，补实现合同与证据；`external.md` 的（planned）全部去掉（非目标里关于审批的旧句删掉，合同版本写成版本 2）；`permissions` 输出 31、`contributions` 输出 30 的 `once`、`cli` 输出 27 与 28、`server-host` 停止的通知去掉（planned），各补批准依据与测试链接；注册表把 mcp-server 挪进已实现。遥测协议的使用档第 2 版名单补上 master 漏写的 `nbook.history`。
+- 变基两次。第一次到 `ff424e371`：`docs/specs/README.md`、`manifest.ts`、`agent/web/plugin.ts`、遥测使用档第 2 版（与 w00048 的 `nbook.history` 并存）四处冲突。验收全过之后 master 又合入 w66 bots 等，`AgentConversationView.vue` 与 `agent/web/plugin.ts` 又冲突，第二次变基到 `e8ad0abbc`，`bun install` 后整套重跑。变基带来两处类型错（记账的 `after` 变可空、测试里 `Request` 的重载），已修。
+- 第二次变基后的验收（重任务锁单槽，负载降到 20 以下才跑）：`typecheck` 三段通过；nb-agent-ui bun 397、vitest 351 全过；neuro-book `test:bun` 7803 全过；`test:vitest` 1988 条里 1 条失败（canon `EntryRichInput.dom.test.ts`，本分支没碰 canon 界面，单独重跑 55 条全过，第一轮也是它在负载下挂）；整份 `cli.test.ts` 77 全过；e2e `external-approvals`、`workbench-dnd`、`workbench-float`、`workbench-live-drag`、`workbench-views` 共 116 条全过；`governance:check`、`docs:check` 通过（只有 `docs/specs/README.md` 体积超限这条原有警告）。nb-harness 1266、nb-site-telemetry-contract 44、scripts vitest 264 在第一次变基后跑过、全过，第二次变基没有改动它们。
+- 仍只在下层有断言的两句：MCP 的 `Host` 核对（server-host 的测试）、验收 2 的“来源是外部会话”（`external-approvals.test.ts` 的记账者断言，MCP 走同一个 `agent.call`）。
 
 12-22 这一轮：
 
@@ -59,12 +68,7 @@ S6 做了的：
 - Spec 逐句核对与晋升（`agent.mcp-server` 与 external、permissions、contributions、cli、server-host 的（planned）条目）。
 - Claude Code 只生成配置，没真跑；Windows、macOS 没验。
 
-要开发者定的：
-
-- Codex 的配置要不要带 `default_tools_approval_mode = "approve"`：不带时 `codex exec` 调不了写入工具，交互的 Codex 会先在 Codex 里问一次、再在 NeuroBook 里问一次；带上就只在 NeuroBook 问。设置页现在生成的配置没带。
-
 ## 下一步
 
-1. 等开发者定 Codex 配置要不要带 `default_tools_approval_mode = "approve"`，定了改 `client-configs.ts`、测试与 Spec 输出 12。
-2. 按 `evidences/promotion-check.txt` 末尾的清单补测试，再把各 Spec 的（planned）改掉、`mcp-server.md` 改 `implemented`，写实现合同与证据。
-3. 合入前：变基到最新 master（锁文件或包有变就 `bun install`）、`governance:check`、`docs:check`、受影响测试；剩下 3 个排除 agent 的 workbench e2e 跑一遍；然后请示开发者合入。
+1. 开发者点头后合入 master：合入前若 master 又有代码改动，先变基、`bun install`，按上面的清单重跑受影响的部分。
+2. 合入后 Task 改 done；设定还原的审批卡标题（`canon_revert` 没登记卡片说法）另开 Task。

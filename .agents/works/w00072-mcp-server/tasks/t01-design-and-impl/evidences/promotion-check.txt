@@ -52,3 +52,23 @@ Smoke —— 做过：12-21 开发服务加样例作品星瑕，官方客户端�
 2. permissions 31：改审批模式下一次生效、在等的不变。
 3. server-host：停止监听者抛错不影响别的。
 4. 待查：external 输出 22 的远程合同说法、cli 输出 28 的 2 秒提示。
+
+== 2026-12-22 补齐与晋升（分支 notnotype/w72-mcp-server；后来二次变基到 master e8ad0abbc，末提交 a5c627797） ==
+上面“晋升前要补的”逐条补上，测试路径同上：
+1. mcp-server
+   - 缺省客户端名 mcp、不看自报名字：mcp-server.test.ts“地址没写客户端名”（两代协议各一遍）。
+   - 只调工具才建会话、与命令行同一会话：cli/mcp.test.ts“只有调用工具才建外部会话”（列清单与 guide 之后 nbook session 得 created: true；调过 read 之后同名客户端 created: false）。变异：tools/list 里调一次工具 → 失败。
+   - 名字冲突诊断：mcp-server/backend/handler.test.ts（替身外部调用服务，撞名的与撞上 guide 的都不列、各写一条、再列不重复；撞名的调用得 not-external-tool）。
+   - 总开关关着照样列、guide 不受影响、external-disabled 请用户去设置：mcp-server.test.ts“总开关关着”。
+   - 连接说明的三项：“列工具”用例断言书名、project://、批准、guide；没绑作品的用例断言 projects://<短名>。
+   - 取消没带头不取消：mcp-server.test.ts“旧协议的取消没带 Mcp-Session-Id”。变异：cancels.ts 把没有头当空串键 → 失败。
+   - 输出 8 同一个请求原样发两次是两次调用：“同一个请求原样发两次”（write 是 once 工具，若按请求号去重会得 resend-refused）。
+   - 输出 9 超限截短：handler.test.ts“超限截短”。
+   - 失败表 3：“正文不是 JSON”（415、-32700、413）；失败表 5 见上；失败表 6：mcp-server.test.ts“入口不在”（没有 nbook.mcp-server 得 404）与 cli/mcp.test.ts“实例在运行但没有 MCP 入口”（转发得 isError、写明不可用）；失败表 7：“应用重启”里停止时在等批准的调用得 agent-stopping。
+   - 仍只在下层的两句：输出 3 的 Host 核对（server-host 的测试）、验收 2 的“来源是外部会话”（external-approvals.test“write 用户文件”的记账者断言；MCP 调用走同一个 agent.call）。
+2. permissions 31：external-approvals.test.ts“改成放行写入：下一次判定就生效，已经在等的照旧等”（同一次写入另加拒绝读的规则当探针）。
+3. server-host：server/stopping.test.ts 两条（监听者抛错记诊断、别的照收、重复通知无效；停止后登记当场调用，撤下与入口停止的不再收到）。
+4. 待查两项：external 输出 22 新加 agent/external.test.ts“工具交回图片”（远程合同结果没有 images，文字写张数与 nbook path）；cli 输出 28 的 2 秒提示已有 cli.test.ts“等批准时停止服务端”（等 stderr 出“等用户批准”）。
+另：cli 输出 27 补了 cli/mcp.test.ts“标准输入结束：进程以 0 退出”。
+Codex 配置：开发者 12-22 在事项 68 定带 default_tools_approval_mode = "approve"；client-configs.ts、client-configs.test.ts（两种连接各断言一次）、Spec 输出 12、CHANGELOG 已改。
+晋升：agent/mcp-server.md 改 implemented，补实现合同与证据；external.md 的（planned）全部去掉（非目标里的旧句删掉、合同版本改写成版本 2），permissions 输出 31、contributions 输出 30 的 once、cli 输出 27 与 28、server-host 停止的通知去掉（planned），各补批准依据与测试链接；注册表把 mcp-server 从待实现挪到已实现。
