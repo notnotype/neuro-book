@@ -232,3 +232,15 @@ it("关掉场景里最后一个属于它的标签：不露出别的场景的标�
     expect(win.seen()).toEqual([null]);
     expect(win.opened()).toEqual([ENTRY]);
 });
+
+it("空着的场景换走再回来仍是空态，不把别处的标签当成自己的", async () => {
+    const win = await openWindow();
+    win.scenes.actions.setMode("ide");
+    win.open(ENTRY);
+    win.scenes.actions.selectScene(WRITING_SCENE_ID);
+    expect(win.seen()).toEqual([null]);
+    win.scenes.actions.selectScene(CANON_SCENE_ID);
+    win.scenes.actions.selectScene(WRITING_SCENE_ID);
+    expect(win.seen()).toEqual([null]);
+    expect(win.listed()).toEqual([]);
+});

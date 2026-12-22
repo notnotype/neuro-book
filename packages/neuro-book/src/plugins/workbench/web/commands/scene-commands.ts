@@ -95,6 +95,8 @@ export function sceneCommands(
     layout: () => LayoutDocStore | null,
     scenes: SceneStore,
     quickPick: QuickPick,
+    /** 有没有能挂的写作搭子；它没登记或出错卸下时，切换只会改一份看不见的状态。 */
+    companionAvailable: () => boolean = () => true,
 ): SceneCommands {
     async function activateScene(sceneId: string): Promise<CommandResult<null>> {
         const entry = scenes.state.scenes.find((item) => item.id === sceneId);
@@ -170,6 +172,7 @@ export function sceneCommands(
         [TOGGLE_COMPANION_COMMAND]: {
             run: () => {
                 if (layout() === null) return {ok: false, code: "unavailable", reason: workbenchText("layout.notOpen")};
+                if (!companionAvailable()) return {ok: false, code: "unavailable", reason: workbenchText("sceneCommands.noCompanion")};
                 scenes.actions.toggleCompanion();
                 return DONE;
             },

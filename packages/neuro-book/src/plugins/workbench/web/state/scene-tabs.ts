@@ -200,7 +200,9 @@ export function createSceneTabs(options: SceneTabsOptions): SceneTabs {
         watch(place, (next, previous) => {
             if (previous != null && !routing) {
                 const pointer = read();
-                if (pointer !== null) pointers.set(previous, pointer);
+                // 只记这个场景里画着的：它是空的时候，文档的活动标签是别处的，记下来下次进来就成了就地打开的东西。
+                const left = scenes.state.scenes.find((entry) => entry.id === previous) ?? null;
+                if (pointer !== null) pointers.set(previous, {...pointer, actives: Object.fromEntries(Object.entries(pointer.actives).filter(([, active]) => shownIn(left, active)))});
             }
             if (next !== null) enter(next, previous == null && pointers.size === 0);
         }, {immediate: true}),

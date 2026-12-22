@@ -25,7 +25,7 @@ import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import type {EditorPageDeclaration} from "nbook/plugins/editor/shared/contracts";
 import {PUBLIC_STATE_POINT, publicStateKey} from "nbook/plugins/state/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
-import {CANON_SCENE_ID, notificationsKey, quickPickKey, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
+import {CANON_SCENE_ID, notificationsKey, quickPickKey, WORKBENCH_ACTIVE_SCENE_STATE, WORKBENCH_MODE_STATE, WORKBENCH_OVERLAYS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT, WORKBENCH_VIEWS_POINT, WRITING_SCENE_ID} from "nbook/plugins/workbench/shared/contracts";
 import type {ItemDeclaration, OverlayDeclaration} from "nbook/plugins/workbench/shared/contracts";
 import type {WrittenViewDeclaration} from "nbook/plugins/workbench/shared/views";
 import type {ItemImplementation, ViewImplementation, WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
@@ -125,6 +125,9 @@ const PENDING_COUNT_DECLARATION: Written<ItemDeclaration, "title"> = {alignment:
 /** 状态栏右侧；标题由约定键补（`statusItems.line.title`）。线表读到以后才显示。 */
 const LINE_DECLARATION: Written<ItemDeclaration, "title"> = {alignment: "right", order: 50, priority: 30, command: {id: PICK_LINE_COMMAND}, when: {requires: [canonState.key("lineReady")]}};
 
+/** 场景顶栏作品名右边的胶囊：场景里没有状态栏，看哪条线只有这里说。只有一条线时不出现；标题由约定键补（`titlebarItems.line.title`）。 */
+const LINE_CAPSULE_DECLARATION: Written<ItemDeclaration, "title"> = {alignment: "left", order: 10, priority: 50, command: {id: PICK_LINE_COMMAND}, when: {requires: [canonState.key("multiLine")]}};
+
 /** 状态栏上的“故事线：……”（输出 34）：只有主线时说主线；有几条线时按章节自动就说按章节自动，选了线说线名。 */
 function lineItemText(line: WindowLine) {
     const options = line.options.value;
@@ -210,6 +213,7 @@ export const canonBrowserPlugin: PluginDefinition = {
             {capability: WORKBENCH_VIEWS_POINT, id: REVISIONS_VIEW_ID, declaration: REVISIONS_VIEW_DECLARATION},
             {capability: WORKBENCH_STATUSBAR_ITEMS_POINT, id: PENDING_COUNT_ITEM, declaration: PENDING_COUNT_DECLARATION},
             {capability: WORKBENCH_STATUSBAR_ITEMS_POINT, id: LINE_ITEM, declaration: LINE_DECLARATION},
+            {capability: WORKBENCH_TITLEBAR_ITEMS_POINT, id: LINE_ITEM, declaration: LINE_CAPSULE_DECLARATION},
             ...canonState.contributions,
             {capability: EDITOR_PAGES_POINT, id: ENTRY_PAGE, declaration: ENTRY_PAGE_DECLARATION},
             {capability: EDITOR_PAGES_POINT, id: RECEIPT_PAGE, declaration: RECEIPT_PAGE_DECLARATION},
@@ -248,6 +252,19 @@ export const canonBrowserPlugin: PluginDefinition = {
             const lineItem: ItemImplementation = {
                 text: () => lineItemText(windowLine),
                 icon: () => ({name: "i-lucide-git-branch"}),
+            };
+            const lineCapsule: ItemImplementation = {
+                text: () => {
+                    const chosen = windowLine.options.value.find((option) => option.id === windowLine.line.value);
+                    if (chosen === undefined) return canonText("titlebarItems.line.follow");
+                    return chosen.name === null ? canonText("titlebarItems.line.main") : chosen.name;
+                },
+                tooltip: () => canonText("titlebarItems.line.tooltip"),
+                // 看着支线时用提醒色：写进去的东西算在支线上，要一眼看得出不在主线。
+                state: () => {
+                    const chosen = windowLine.options.value.find((option) => option.id === windowLine.line.value);
+                    return chosen === undefined || chosen.name === null ? "normal" : "warning";
+                },
             };
             const quickPick = await context.services.resolve(quickPickKey);
             const pickLine = async (): Promise<CommandResult<unknown>> => {
@@ -474,6 +491,7 @@ export const canonBrowserPlugin: PluginDefinition = {
                 contributions: {
                     [WORKBENCH_VIEWS_POINT]: {[ENTRIES_VIEW_ID]: view, [CHAPTERS_VIEW_ID]: chaptersView, [PENDING_VIEW_ID]: pendingView, [REVISIONS_VIEW_ID]: revisionsView},
                     [WORKBENCH_STATUSBAR_ITEMS_POINT]: {[PENDING_COUNT_ITEM]: pendingItem, [LINE_ITEM]: lineItem},
+                    [WORKBENCH_TITLEBAR_ITEMS_POINT]: {[LINE_ITEM]: lineCapsule},
                     [PUBLIC_STATE_POINT]: Object.fromEntries(publicState.bindings),
                     [EDITOR_PAGES_POINT]: {[ENTRY_PAGE]: page, [RECEIPT_PAGE]: receiptPage, [CHANGE_PAGE]: changePage},
                     [EDITOR_LANGUAGES_POINT]: {[ENTRY_LANGUAGE]: {load: () => Promise.resolve(entryLanguageDefinition)}},

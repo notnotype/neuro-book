@@ -19,6 +19,7 @@ import type {TitlebarMenuItemDeclaration, ViewTitleItemDeclaration} from "../../
 import {workbenchText} from "../../shared/text";
 import {VIEW_ACTIONS_MAX} from "../../shared/views";
 import type {ViewAction} from "../../shared/views";
+import type {SceneActionDecl} from "../../shared/scenes";
 
 import {OPEN_COMMANDS_ID} from "../commands/open-commands";
 import type {ActivityItemRegistry, ShownActivityItem} from "../items/activity-items";
@@ -27,6 +28,20 @@ import type {MenuGroup} from "./menu-model";
 
 /** 交给活动栏的一个底部条目：再带上命令此刻不可用的原因（有命令且不可用时）。 */
 export type ActivityEntry = ShownActivityItem & {readonly disabledReason: string | null};
+
+/** 场景的一枚动作此刻的样子：标题按当前语言翻好，其余都从公开状态与命令目录读出。 */
+export interface ShownSceneAction {
+    readonly id: string;
+    readonly title: string;
+    readonly icon: string;
+    /** 没有按下态的普通按钮是 null。 */
+    readonly pressed: boolean | null;
+    /** 计数；没有声明、还没就绪或为 0 时是 null。 */
+    readonly badge: number | null;
+    readonly dot: boolean;
+    /** 命令此刻不可用的原因；可用时为 null。 */
+    readonly disabledReason: string | null;
+}
 
 export interface ShellChrome {
     menus(text: TextResolver): MenuGroup[];
@@ -40,6 +55,12 @@ export interface ShellChrome {
     statusEntries(text: TextResolver): StripEntry[];
     titleEntries(text: TextResolver): StripEntry[];
     activityEntries(text: TextResolver): ActivityEntry[];
+    /**
+     * 场景声明的动作（输出 46）：命令不在目录里、或参数指的视图没有登记的不画。`hasView` 由外壳按视图目录回答。
+     */
+    sceneActions(actions: ReadonlyArray<SceneActionDecl>, text: TextResolver, hasView: (viewId: string) => boolean): ShownSceneAction[];
+    /** 点了场景的一枚动作：执行它声明的命令。 */
+    runSceneAction(actions: ReadonlyArray<SceneActionDecl>, id: string): void;
     /** 点了一个条目：按它声明的命令执行；条目已不在（入口停止）时什么都不做。 */
     runItem(itemId: string): void;
     /**
@@ -124,7 +145,35 @@ export function createShellChrome(options: ShellChromeOptions): ShellChrome {
         contexts: NO_CONTEXTS,
     });
 
+    const readState = (key: string): string | number | boolean | null => {
+        const read = state.read(key);
+        return read.status === "ready" ? read.value : null;
+    };
+
     return {
+        sceneActions: (actions, text, hasView) => {
+            void version.value;
+            return actions.flatMap((action): ShownSceneAction[] => {
+                const viewId = action.command.args?.viewId;
+                if (!commands.get(action.command.id).ok || (typeof viewId === "string" && !hasView(viewId))) return [];
+                const title = text.t(action.title);
+                const {toggled, badge, dot} = action;
+                const count = badge === undefined ? null : readState(badge);
+                return [{
+                    id: action.id,
+                    title,
+                    icon: action.icon,
+                    pressed: toggled === undefined ? null : typeof toggled === "string" ? readState(toggled) === true : readState(toggled.key) === toggled.value,
+                    badge: typeof count === "number" && count > 0 ? count : null,
+                    dot: dot !== undefined && readState(dot) === true,
+                    disabledReason: disabledReason({title, command: action.command}, text),
+                }];
+            });
+        },
+        runSceneAction: (actions, id) => {
+            const action = actions.find((entry) => entry.id === id);
+            if (action !== undefined) void commands.execute(action.command.id, {...action.command.args}, {source: "user"});
+        },
         menus: (text) => {
             void version.value;
             const items = options.titlebarMenu.items();

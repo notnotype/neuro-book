@@ -168,6 +168,11 @@ describe("场景与双维命令与 Storage 持久化", () => {
         scenes.actions.setCompanionNarrow(false);
         expect(scenes.state.companion.mode).toBe("dock");
 
+        // 搭子没登记或出错卸下：说明原因，不改看不见的形态。
+        const without = sceneCommands(() => layout, scenes, {} as never, () => false);
+        expect(await without[TOGGLE_COMPANION_COMMAND].run({})).toMatchObject({ok: false, code: "unavailable"});
+        expect(scenes.state.companion.mode).toBe("dock");
+
         // 搭子不动布局文档：Agent 视图不会因为它浮起来。
         const doc = layout.actions.document();
         const hit = findTab(doc, viewKey(AGENT_CONVERSATION_VIEW_ID));

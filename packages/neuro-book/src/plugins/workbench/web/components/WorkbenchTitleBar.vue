@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 标题栏（同名 .md）：品牌标志、项目切换、应用菜单、命令搜索、布局按钮与条目区；只发事件。 */
+/** 标题栏（同名 .md）：IDE 模式画品牌标志、项目切换、应用菜单、命令搜索、布局按钮与条目区，场景模式画 `WorkbenchSceneBar`；菜单会话两种模式共用。只发事件。 */
 import {Button, DropdownMenu, IconButton, Menubar, SegmentedControl} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData, MenubarItemData, MenubarMenuData, SegmentedControlOption} from "@notnotype/nb-ui/components";
 import {useElementSize} from "@vueuse/core";
@@ -14,20 +14,19 @@ import type {WorkbenchTextKey} from "../../shared/text";
 import type {StripEntry} from "../items/registry";
 import {withNativeEditing} from "../titlebar/menu-model";
 import type {MenuEntry, MenuGroup} from "../titlebar/menu-model";
+import {ITEM_PREFIX, SCENE_ACTION_PREFIX} from "../titlebar/scene-bar";
+import type {ShownSceneAction} from "../titlebar/titlebar-source";
 import {titlebarLevel} from "../titlebar/yield";
 import type {TitlebarWidths} from "../titlebar/yield";
 import WorkbenchItemStrip from "./WorkbenchItemStrip.vue";
+import WorkbenchSceneBar from "./WorkbenchSceneBar.vue";
+import type {SceneBarScene} from "./WorkbenchSceneBar.vue";
 import "./panel-metrics.css";
 
 type Part = "sidebar" | "panel" | "auxiliarybar";
 type LayoutButton = {readonly pressed: boolean; readonly disabled: boolean};
 
-export interface TitleBarSceneItem {
-    readonly id: string;
-    readonly title: string;
-    readonly icon: string;
-    readonly description?: string;
-}
+export type TitleBarSceneItem = SceneBarScene;
 
 defineOptions({name: "WorkbenchTitleBar"});
 
@@ -41,20 +40,16 @@ const props = defineProps<{
     shelf?: string | null;
     /** 工作台维度（`"scene"` 场景模式 / `"ide"` 全功能模式）；未给时按传统 IDE 标题栏渲染，不显示双维开关。 */
     mode?: WorkbenchMode;
-    /** 从 `workbench.scenes` 目录收集并排好序的场景列表；超过上限自动收进溢出菜单，不写死数量。 */
+    /** 从 `workbench.scenes` 目录收集并排好序的场景；放不下的进溢出菜单，不写死数量。 */
     scenes?: ReadonlyArray<TitleBarSceneItem>;
     /** 当前激活的场景 id。 */
     activeSceneId?: string;
-    /** 当前场景是否提供一键浮动 Agent 助手按钮及打开状态。 */
-    companion?: {readonly available: boolean; readonly open: boolean} | null;
-    /** 写作景按需打开的“设定参考”侧栏状态；非写作景为 null。 */
-    writingReference?: {readonly open: boolean} | null;
-    /** Agent 景按需打开的“对照文档”编辑区状态；非 Agent 景为 null。 */
-    stageEditor?: {readonly open: boolean} | null;
-    /** 场景模式下带侧栏的场景（如写作、设定）的侧栏显隐开关；无侧栏场景为 null。 */
+    /** 当前场景在右侧的动作（`titlebarActions`），外壳算好按下态、计数与可用性。 */
+    sceneActions?: ReadonlyArray<ShownSceneAction>;
+    /** 当前场景有左岛时它开着没有；没有左岛的场景为 null。 */
     sceneSidebar?: {readonly open: boolean} | null;
-    /** 场景模式下声明了按需底部面板的场景（如设定景的待处理/改动记录）的面板显隐开关；无则为 null。 */
-    scenePanel?: {readonly open: boolean} | null;
+    /** 此刻生效的明暗：场景模式的明暗按钮画相反的那一个。 */
+    appearance?: "light" | "dark";
 }>();
 
 const emit = defineEmits<{
@@ -66,9 +61,8 @@ const emit = defineEmits<{
     (event: "back-to-shelf"): void;
     (event: "select-scene", sceneId: string): void;
     (event: "set-mode", mode: WorkbenchMode): void;
-    (event: "toggle-companion"): void;
-    (event: "toggle-writing-reference"): void;
-    (event: "toggle-stage-editor"): void;
+    (event: "run-scene-action", actionId: string): void;
+    (event: "set-appearance", appearance: "light" | "dark"): void;
 }>();
 
 /** 布局按钮的名字（目录里 `titlebar.toggle` 下的键）。 */
@@ -88,81 +82,21 @@ const BACK_TO_SHELF = "back-to-shelf";
 /** 在标志上按下后移动超过这么多像素再松开，不算点击：想拖窗口却按在了标志上（桌面窗口里标志不是拖动区域）。 */
 const CLICK_SLOP = 4;
 const GROUP_PREFIX = "group:";
-const SCENE_PREFIX = "scene:";
-/** 场景条默认最多横向展示的场景数，超出自动收敛进溢出菜单，兼容未来插件贡献的新场景。 */
-const MAX_INLINE_SCENES = 5;
 
 const text = useWorkbenchText();
 
 const isSceneMode = computed(() => props.mode === "scene");
 const hasModeSwitch = computed(() => props.mode !== undefined);
-const sceneList = computed(() => props.scenes ?? []);
-const currentScene = computed(() => sceneList.value.find((scene) => scene.id === props.activeSceneId) ?? sceneList.value[0] ?? null);
-
-/** 场景模式下的响应式宽度分档（窄屏让位，保证 390px 零水平溢出）。未量到宽度前（首帧/happy-dom）按宽屏。 */
-const sceneTier = computed<"wide" | "medium" | "compact" | "narrow">(() => {
-    const w = width.value;
-    if (w <= 0 || w >= 1040) return "wide";
-    if (w >= 780) return "medium";
-    if (w >= 560) return "compact";
-    return "narrow";
-});
-
-const sceneInlineLimit = computed(() => (sceneTier.value === "compact" ? 3 : MAX_INLINE_SCENES));
-const inlineScenes = computed(() => {
-    const list = sceneList.value;
-    const limit = sceneInlineLimit.value;
-    if (list.length <= limit) return list;
-    const visible = list.slice(0, limit);
-    const active = currentScene.value;
-    if (active !== null && !visible.some((item) => item.id === active.id)) {
-        return [...visible.slice(0, Math.max(0, limit - 1)), active];
-    }
-    return visible;
-});
-const overflowScenes = computed(() => {
-    const shown = new Set(inlineScenes.value.map((item) => item.id));
-    return sceneList.value.filter((item) => !shown.has(item.id));
-});
-
-const sceneOptions = computed<SegmentedControlOption[]>(() => inlineScenes.value.map((scene) => ({
-    value: scene.id,
-    label: scene.title,
-    iconClass: scene.icon,
-    title: scene.title,
-    testId: `scene-${scene.id}`,
-})));
-
-const overflowSceneItems = computed<DropdownMenuItemData[]>(() => overflowScenes.value.map((scene) => ({
-    id: `${SCENE_PREFIX}${scene.id}`,
-    label: scene.title,
-    iconClass: scene.icon,
-    ...(scene.description === undefined ? {} : {title: scene.description}),
-})));
-
-const narrowSceneItems = computed<DropdownMenuItemData[]>(() => sceneList.value.map((scene) => ({
-    id: `${SCENE_PREFIX}${scene.id}`,
-    label: scene.title,
-    iconClass: scene.icon,
-    type: "checkbox" as const,
-    checked: scene.id === currentScene.value?.id,
-    ...(scene.description === undefined ? {} : {title: scene.description}),
-})));
+/** 作品名旁边的条目只在场景模式里画，IDE 模式由状态栏说同样的事。 */
+const leadingItems = computed(() => props.items.filter((item) => item.alignment === "left"));
+const trailingItems = computed(() => props.items.filter((item) => item.alignment === "right"));
 
 const modeOptions = computed<SegmentedControlOption[]>(() => [
     {value: "scene", label: text("titlebar.modes.scene"), title: text("titlebar.modes.sceneTitle"), testId: "mode-scene"},
     {value: "ide", label: text("titlebar.modes.ide"), title: text("titlebar.modes.ideTitle"), testId: "mode-ide"},
 ]);
 
-const compactModeSwitch = computed(() => (isSceneMode.value ? sceneTier.value === "narrow" : (width.value > 0 && width.value < 520)));
-const showSceneLockup = computed(() => sceneTier.value === "wide");
-const showSceneProject = computed(() => sceneTier.value !== "narrow");
-const showSceneProjectName = computed(() => sceneTier.value === "wide" || sceneTier.value === "medium");
-const showSceneActionLabels = computed(() => sceneTier.value === "wide");
-
-function onSceneModelUpdate(value: unknown): void {
-    if (typeof value === "string" && value !== props.activeSceneId) emit("select-scene", value);
-}
+const compactModeSwitch = computed(() => width.value > 0 && width.value < 520);
 
 function onModeModelUpdate(value: unknown): void {
     if ((value === "scene" || value === "ide") && value !== props.mode) emit("set-mode", value);
@@ -210,7 +144,7 @@ function measuredWidths(): TitlebarWidths | null {
         menuIcon: part("menu-icon"),
         shortcut,
         layout: part("layout"),
-        items: props.items.length > 0 ? ITEMS_MORE : 0,
+        items: trailingItems.value.length > 0 ? ITEMS_MORE : 0,
         modeSwitch: hasModeSwitch.value ? part("mode-switch") : 0,
         gap,
         chrome: (Number.parseFloat(barStyle.paddingLeft) || 0) + (Number.parseFloat(barStyle.paddingRight) || 0) + 2 * (Number.parseFloat(barStyle.columnGap) || 0) + controls,
@@ -279,6 +213,9 @@ const projectItems = computed<DropdownMenuItemData[]>(() => [
     ...(props.shelf == null ? [] : [{label: props.shelf, id: BACK_TO_SHELF}]),
 ]);
 
+/** 场景模式没有单独的 ≡：应用菜单接在作品菜单后面，一个入口。 */
+const sceneMenuItems = computed<DropdownMenuItemData[]>(() => [...projectItems.value, {label: "", id: "project-sep", separator: true}, ...compactItems.value]);
+
 function select(value: string): void {
     if (value === OPEN_PROJECT) {
         emit("open-project");
@@ -288,8 +225,12 @@ function select(value: string): void {
         emit("back-to-shelf");
         return;
     }
-    if (value.startsWith(SCENE_PREFIX)) {
-        emit("select-scene", value.slice(SCENE_PREFIX.length));
+    if (value.startsWith(SCENE_ACTION_PREFIX)) {
+        afterMenuClosed(() => emit("run-scene-action", value.slice(SCENE_ACTION_PREFIX.length)));
+        return;
+    }
+    if (value.startsWith(ITEM_PREFIX)) {
+        afterMenuClosed(() => emit("run-item", value.slice(ITEM_PREFIX.length)));
         return;
     }
     const entry = entries.value.get(value);
@@ -487,278 +428,125 @@ onBeforeUnmount(() => {
         :data-titlebar-native-editing="nativeEditing ? '' : undefined"
         @keydown="onRootKeydown"
     >
-        <div class="workbench-titlebar__start">
-            <!--
-                标志：有“回到书架”命令时是回书架的按钮，否则只是图案。两种都包在同一个盒子里，内边距等于原来标志的左右外边距之和，
-                盒子宽度与测量层量的一样，让位的切换点不变。
-            -->
-            <component
-                :is="shelf == null ? 'span' : 'button'"
-                class="workbench-titlebar__brand-box"
-                :class="[(isSceneMode ? showSceneLockup : showLockup) ? 'workbench-titlebar__brand-box--lockup' : 'workbench-titlebar__brand-box--mark', shelf == null ? '' : 'workbench-titlebar__brand-button nb-ui-focus-ring']"
-                v-bind="shelf == null ? {} : {type: 'button', 'aria-label': shelf, title: shelf}"
-                data-titlebar-brand
-                @pointerdown="shelf == null ? undefined : onBrandPointerdown($event)"
-                @click="shelf == null ? undefined : onBrandClick($event)"
-            >
-                <NeuroBookLockup v-if="isSceneMode ? showSceneLockup : showLockup" class="workbench-titlebar__brand" />
-                <NeuroBookMark v-else class="workbench-titlebar__mark" />
-            </component>
-            <template v-if="!isSceneMode || showSceneProject">
+        <WorkbenchSceneBar
+            v-if="isSceneMode"
+            :width="width"
+            :project="project"
+            :scenes="scenes ?? []"
+            :active-scene-id="activeSceneId"
+            :sidebar="sceneSidebar == null ? null : {open: sceneSidebar.open, disabled: layout.sidebar.disabled}"
+            :actions="sceneActions ?? []"
+            :leading="leadingItems"
+            :appearance="appearance ?? 'light'"
+            :menu-items="sceneMenuItems"
+            @select-menu="select"
+            @menu-open="(open) => { dropdownOpen = open; }"
+            @select-scene="(id) => emit('select-scene', id)"
+            @set-mode="(next) => emit('set-mode', next)"
+            @toggle-sidebar="emit('toggle-part', 'sidebar')"
+            @run-action="(id) => emit('run-scene-action', id)"
+            @run-item="(id) => emit('run-item', id)"
+            @toggle-appearance="emit('set-appearance', appearance === 'dark' ? 'light' : 'dark')"
+        />
+        <template v-else>
+            <div class="workbench-titlebar__start">
+                <!--
+                    标志：有“回到书架”命令时是回书架的按钮，否则只是图案。两种都包在同一个盒子里，内边距等于原来标志的左右外边距之和，
+                    盒子宽度与测量层量的一样，让位的切换点不变。
+                -->
+                <component
+                    :is="shelf == null ? 'span' : 'button'"
+                    class="workbench-titlebar__brand-box"
+                    :class="[showLockup ? 'workbench-titlebar__brand-box--lockup' : 'workbench-titlebar__brand-box--mark', shelf == null ? '' : 'workbench-titlebar__brand-button nb-ui-focus-ring']"
+                    v-bind="shelf == null ? {} : {type: 'button', 'aria-label': shelf, title: shelf}"
+                    data-titlebar-brand
+                    @pointerdown="shelf == null ? undefined : onBrandPointerdown($event)"
+                    @click="shelf == null ? undefined : onBrandClick($event)"
+                >
+                    <NeuroBookLockup v-if="showLockup" class="workbench-titlebar__brand" />
+                    <NeuroBookMark v-else class="workbench-titlebar__mark" />
+                </component>
                 <DropdownMenu v-if="project !== null" :items="projectItems" align="start" @select="select">
                     <Button variant="ghost" size="sm" class="workbench-titlebar__button workbench-titlebar__project" :title="project" :aria-label="text('titlebar.projectButton', {name: project})" data-titlebar-project>
                         <span class="i-lucide-book-open workbench-titlebar__project-icon h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
-                        <span v-if="isSceneMode ? showSceneProjectName : showProjectName" class="workbench-titlebar__project-name">{{ project }}</span>
+                        <span v-if="showProjectName" class="workbench-titlebar__project-name">{{ project }}</span>
                         <span class="i-lucide-chevron-down workbench-titlebar__project-icon h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
                     </Button>
                 </DropdownMenu>
                 <Button v-else variant="ghost" size="sm" class="workbench-titlebar__button" :title="text('titlebar.openProject')" :aria-label="text('titlebar.openProject')" data-titlebar-project @click="emit('open-project')">
                     <span class="i-lucide-book-open workbench-titlebar__project-icon h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
-                    <span v-if="isSceneMode ? showSceneProjectName : showProjectName">{{ text('titlebar.openProject') }}</span>
+                    <span v-if="showProjectName">{{ text('titlebar.openProject') }}</span>
                 </Button>
                 <span class="workbench-titlebar__divider" aria-hidden="true"></span>
-            </template>
-            <Menubar v-if="!isSceneMode && showMenubar" v-model="menubarOpen" :menus="menubar" size="sm" variant="flat" class="workbench-titlebar__menubar" data-titlebar-menu-entry @select="(item) => select(item.id)" />
-            <DropdownMenu v-else :items="compactItems" align="start" @select="select" @update:open="(open: boolean) => { dropdownOpen = open; }">
-                <IconButton size="sm" icon-class="i-lucide-menu" :aria-label="text('titlebar.menuButton')" :title="text('titlebar.menuButton')" class="workbench-titlebar__button" data-titlebar-menu-entry />
-            </DropdownMenu>
-            <IconButton
-                v-if="isSceneMode && sceneSidebar != null"
-                size="sm"
-                icon-class="i-lucide-panel-left"
-                :aria-label="text('titlebar.toggle.sidebar')"
-                :title="text('titlebar.toggle.sidebar')"
-                :aria-pressed="sceneSidebar.open"
-                :disabled="layout.sidebar.disabled"
-                class="workbench-titlebar__button"
-                :class="{'workbench-titlebar__layout--pressed': sceneSidebar.open}"
-                data-titlebar-scene-sidebar
-                @click="emit('toggle-part', 'sidebar')"
-            />
-        </div>
-
-        <div class="workbench-titlebar__center">
-            <div v-if="isSceneMode && sceneList.length > 0" class="workbench-titlebar__scenes" data-titlebar-scenes>
-                <DropdownMenu v-if="sceneTier === 'narrow'" :items="narrowSceneItems" align="center" @select="select">
-                    <Button
-                        variant="secondary"
-                        size="sm"
-                        class="workbench-titlebar__scene-dropdown"
-                        :aria-label="text('titlebar.scenesLabel')"
-                        data-titlebar-scene-dropdown
-                    >
-                        <span v-if="currentScene !== null" :class="currentScene.icon" class="h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
-                        <span class="truncate">{{ currentScene?.title ?? '' }}</span>
-                        <span class="i-lucide-chevron-down h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true"></span>
-                    </Button>
+                <Menubar v-if="showMenubar" v-model="menubarOpen" :menus="menubar" size="sm" variant="flat" class="workbench-titlebar__menubar" data-titlebar-menu-entry @select="(item) => select(item.id)" />
+                <DropdownMenu v-else :items="compactItems" align="start" @select="select" @update:open="(open: boolean) => { dropdownOpen = open; }">
+                    <IconButton size="sm" icon-class="i-lucide-menu" :aria-label="text('titlebar.menuButton')" :title="text('titlebar.menuButton')" class="workbench-titlebar__button" data-titlebar-menu-entry />
                 </DropdownMenu>
-                <template v-else>
-                    <SegmentedControl
-                        class="workbench-titlebar__scene-control"
-                        size="sm"
-                        variant="pill"
-                        :aria-label="text('titlebar.scenesLabel')"
-                        :model-value="currentScene?.id ?? null"
-                        :options="sceneOptions"
-                        data-titlebar-scene-switch
-                        @update:model-value="onSceneModelUpdate"
-                    />
-                    <DropdownMenu v-if="overflowSceneItems.length > 0" :items="overflowSceneItems" align="end" @select="select">
-                        <IconButton
-                            size="sm"
-                            icon-class="i-lucide-ellipsis"
-                            :aria-label="text('titlebar.moreScenes')"
-                            :title="text('titlebar.moreScenes')"
-                            class="workbench-titlebar__button"
-                            data-titlebar-scenes-more
-                        />
-                    </DropdownMenu>
-                </template>
             </div>
-            <Button
-                v-else
-                variant="secondary"
-                size="sm"
-                class="workbench-titlebar__search"
-                :aria-label="searchShortcut === null ? text('titlebar.search') : text('titlebar.searchWithShortcut', {shortcut: searchShortcut})"
-                data-titlebar-search
-                @click="emit('search')"
-            >
-                <span class="i-lucide-search h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
-                <span class="workbench-titlebar__search-label">{{ text('titlebar.search') }}</span>
-                <kbd v-if="showShortcut && searchShortcut !== null" class="workbench-titlebar__kbd">{{ searchShortcut }}</kbd>
-            </Button>
-        </div>
 
-        <div class="workbench-titlebar__end">
-            <template v-if="isSceneMode">
-                <!-- 写作景：按需切看设定参考侧栏 -->
+            <div class="workbench-titlebar__center">
                 <Button
-                    v-if="writingReference != null && showSceneActionLabels"
-                    variant="ghost"
-                    size="sm"
-                    class="workbench-titlebar__scene-action"
-                    :class="{'workbench-titlebar__scene-action--active': writingReference.open}"
-                    :aria-pressed="writingReference.open"
-                    :title="text('titlebar.writingReferenceTitle')"
-                    data-titlebar-writing-reference
-                    @click="emit('toggle-writing-reference')"
-                >
-                    <span class="i-lucide-book-marked h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
-                    <span>{{ text('titlebar.writingReference') }}</span>
-                </Button>
-                <IconButton
-                    v-else-if="writingReference != null && sceneTier !== 'narrow'"
-                    size="sm"
-                    icon-class="i-lucide-book-marked"
-                    :aria-label="text('titlebar.writingReferenceTitle')"
-                    :title="text('titlebar.writingReferenceTitle')"
-                    :aria-pressed="writingReference.open"
-                    :class="{'workbench-titlebar__layout--pressed': writingReference.open}"
-                    data-titlebar-writing-reference
-                    @click="emit('toggle-writing-reference')"
-                />
-
-                <!-- Agent 景：按需展开对照文档编辑区 -->
-                <Button
-                    v-if="stageEditor != null && showSceneActionLabels"
-                    variant="ghost"
-                    size="sm"
-                    class="workbench-titlebar__scene-action"
-                    :class="{'workbench-titlebar__scene-action--active': stageEditor.open}"
-                    :aria-pressed="stageEditor.open"
-                    :title="text('titlebar.stageEditorTitle')"
-                    data-titlebar-stage-editor
-                    @click="emit('toggle-stage-editor')"
-                >
-                    <span class="i-lucide-columns-2 h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
-                    <span>{{ text('titlebar.stageEditor') }}</span>
-                </Button>
-                <IconButton
-                    v-else-if="stageEditor != null && sceneTier !== 'narrow'"
-                    size="sm"
-                    icon-class="i-lucide-columns-2"
-                    :aria-label="text('titlebar.stageEditorTitle')"
-                    :title="text('titlebar.stageEditorTitle')"
-                    :aria-pressed="stageEditor.open"
-                    :class="{'workbench-titlebar__layout--pressed': stageEditor.open}"
-                    data-titlebar-stage-editor
-                    @click="emit('toggle-stage-editor')"
-                />
-
-                <!-- 设定景等带按需底部面板的场景：一键展开/收起底部面板 -->
-                <Button
-                    v-if="scenePanel != null && showSceneActionLabels"
-                    variant="ghost"
-                    size="sm"
-                    class="workbench-titlebar__scene-action"
-                    :class="{'workbench-titlebar__scene-action--active': scenePanel.open}"
-                    :aria-pressed="scenePanel.open"
-                    :disabled="layout.panel.disabled"
-                    :title="text('titlebar.toggle.panel')"
-                    data-titlebar-scene-panel
-                    @click="emit('toggle-part', 'panel')"
-                >
-                    <span class="i-lucide-panel-bottom h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
-                    <span>{{ text('titlebar.menuItems.panel') }}</span>
-                </Button>
-                <IconButton
-                    v-else-if="scenePanel != null && sceneTier !== 'narrow'"
-                    size="sm"
-                    icon-class="i-lucide-panel-bottom"
-                    :aria-label="text('titlebar.toggle.panel')"
-                    :title="text('titlebar.toggle.panel')"
-                    :aria-pressed="scenePanel.open"
-                    :disabled="layout.panel.disabled"
-                    :class="{'workbench-titlebar__layout--pressed': scenePanel.open}"
-                    data-titlebar-scene-panel
-                    @click="emit('toggle-part', 'panel')"
-                />
-
-                <!-- 浮动 Agent 快捷入口（写作/设定景） -->
-                <Button
-                    v-if="companion != null && companion.available && showSceneActionLabels"
                     variant="secondary"
                     size="sm"
-                    class="workbench-titlebar__scene-action workbench-titlebar__companion"
-                    :class="{'workbench-titlebar__scene-action--active': companion.open}"
-                    :aria-pressed="companion.open"
-                    :title="text('titlebar.companionTitle')"
-                    data-titlebar-companion
-                    @click="emit('toggle-companion')"
-                >
-                    <span class="i-lucide-sparkles h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
-                    <span>{{ text('titlebar.companion') }}</span>
-                </Button>
-                <IconButton
-                    v-else-if="companion != null && companion.available"
-                    size="sm"
-                    icon-class="i-lucide-sparkles"
-                    :aria-label="text('titlebar.companionTitle')"
-                    :title="text('titlebar.companionTitle')"
-                    :aria-pressed="companion.open"
-                    :class="{'workbench-titlebar__layout--pressed': companion.open}"
-                    data-titlebar-companion
-                    @click="emit('toggle-companion')"
-                />
-
-                <!-- 场景模式下的命令搜索图标入口 -->
-                <IconButton
-                    v-if="sceneTier !== 'narrow'"
-                    size="sm"
-                    icon-class="i-lucide-search"
+                    class="workbench-titlebar__search"
                     :aria-label="searchShortcut === null ? text('titlebar.search') : text('titlebar.searchWithShortcut', {shortcut: searchShortcut})"
-                    :title="searchShortcut === null ? text('titlebar.search') : text('titlebar.searchWithShortcut', {shortcut: searchShortcut})"
                     data-titlebar-search
                     @click="emit('search')"
-                />
-            </template>
-            <template v-else-if="showLayout">
-                <IconButton
-                    v-for="part in PARTS"
-                    :key="part"
-                    size="sm"
-                    :icon-class="PART_ICONS[part]"
-                    :aria-label="text(TOGGLE_KEYS[part])"
-                    :title="text(TOGGLE_KEYS[part])"
-                    :aria-pressed="layout[part].pressed"
-                    :disabled="layout[part].disabled"
-                    class="workbench-titlebar__layout"
-                    :data-titlebar-layout="part"
-                    @click="emit('toggle-part', part)"
-                />
-            </template>
-
-            <WorkbenchItemStrip v-if="items.length > 0 && (!isSceneMode || sceneTier !== 'narrow')" class="workbench-titlebar__items" :entries="items" :item-height="28" align="end" @run="(id) => emit('run-item', id)" />
-
-            <!-- 场景 | IDE 双维切换 -->
-            <template v-if="hasModeSwitch">
-                <span v-if="!compactModeSwitch" class="workbench-titlebar__divider" aria-hidden="true"></span>
-                <Button
-                    v-if="compactModeSwitch"
-                    variant="secondary"
-                    size="sm"
-                    class="workbench-titlebar__mode-compact"
-                    :aria-label="isSceneMode ? text('titlebar.modes.switchToIde') : text('titlebar.modes.switchToScene')"
-                    :title="isSceneMode ? text('titlebar.modes.switchToIde') : text('titlebar.modes.switchToScene')"
-                    data-titlebar-mode-switch
-                    @click="emit('set-mode', isSceneMode ? 'ide' : 'scene')"
                 >
-                    <span>{{ isSceneMode ? text('titlebar.modes.ide') : text('titlebar.modes.scene') }}</span>
+                    <span class="i-lucide-search h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
+                    <span class="workbench-titlebar__search-label">{{ text('titlebar.search') }}</span>
+                    <kbd v-if="showShortcut && searchShortcut !== null" class="workbench-titlebar__kbd">{{ searchShortcut }}</kbd>
                 </Button>
-                <SegmentedControl
-                    v-else
-                    class="workbench-titlebar__mode-control"
-                    size="xs"
-                    variant="pill"
-                    :aria-label="text('titlebar.modes.label')"
-                    :model-value="mode ?? 'ide'"
-                    :options="modeOptions"
-                    data-titlebar-mode-switch
-                    @update:model-value="onModeModelUpdate"
-                />
-            </template>
-        </div>
+            </div>
+
+            <div class="workbench-titlebar__end">
+                <template v-if="showLayout">
+                    <IconButton
+                        v-for="part in PARTS"
+                        :key="part"
+                        size="sm"
+                        :icon-class="PART_ICONS[part]"
+                        :aria-label="text(TOGGLE_KEYS[part])"
+                        :title="text(TOGGLE_KEYS[part])"
+                        :aria-pressed="layout[part].pressed"
+                        :disabled="layout[part].disabled"
+                        class="workbench-titlebar__layout"
+                        :data-titlebar-layout="part"
+                        @click="emit('toggle-part', part)"
+                    />
+                </template>
+
+                <WorkbenchItemStrip v-if="trailingItems.length > 0" class="workbench-titlebar__items" :entries="trailingItems" :item-height="28" align="end" @run="(id) => emit('run-item', id)" />
+
+                <!-- 场景 | IDE 双维切换 -->
+                <template v-if="hasModeSwitch">
+                    <span v-if="!compactModeSwitch" class="workbench-titlebar__divider" aria-hidden="true"></span>
+                    <Button
+                        v-if="compactModeSwitch"
+                        variant="secondary"
+                        size="sm"
+                        class="workbench-titlebar__mode-compact"
+                        :aria-label="text('titlebar.modes.switchToScene')"
+                        :title="text('titlebar.modes.switchToScene')"
+                        data-titlebar-mode-switch
+                        @click="emit('set-mode', 'scene')"
+                    >
+                        <span>{{ text('titlebar.modes.scene') }}</span>
+                    </Button>
+                    <SegmentedControl
+                        v-else
+                        class="workbench-titlebar__mode-control"
+                        size="xs"
+                        item-class="h-[22px] px-[9px] text-[length:var(--text-xs)]"
+                        :aria-label="text('titlebar.modes.label')"
+                        :model-value="mode ?? 'ide'"
+                        :options="modeOptions"
+                        data-titlebar-mode-switch
+                        @update:model-value="onModeModelUpdate"
+                    />
+                </template>
+            </div>
+        </template>
 
         <!--
             测量层：各部件在各种样子下的宽度（逐级让位按它算），不可见、不占位、不进无障碍树与 Tab 顺序。复本只复刻样子：不带角色、
@@ -786,7 +574,7 @@ onBeforeUnmount(() => {
             <span class="workbench-titlebar__measure-group" data-measure="layout"><IconButton v-for="part in PARTS" :key="part" size="sm" :icon-class="PART_ICONS[part]" aria-label="" /></span>
             <span v-if="hasModeSwitch" class="workbench-titlebar__measure-group" data-measure="mode-switch">
                 <span class="workbench-titlebar__measure-divider"></span>
-                <SegmentedControl size="xs" variant="pill" :model-value="mode ?? 'ide'" :options="modeOptions" />
+                <SegmentedControl class="workbench-titlebar__mode-control" size="xs" item-class="h-[22px] px-[9px] text-[length:var(--text-xs)]" :model-value="mode ?? 'ide'" :options="modeOptions" />
             </span>
         </div>
     </header>
@@ -812,6 +600,8 @@ onBeforeUnmount(() => {
     /* 卡片外壳里标题栏落在窗体底上、不画底线（ui/workbench-shell.md 输出 38）：两者都是主题变量，缺省是平铺的样子。 */
     background: var(--shell-chrome-surface, var(--bg-panel));
     border-bottom: var(--border-w) solid var(--shell-chrome-line, var(--divider));
+    /* 与底线等高：剩下 42px，28、32 高的控件都落在整像素上。 */
+    padding-top: var(--border-w);
     color: var(--shell-chrome-text, var(--text-main));
     font-size: var(--text-sm);
     user-select: none;
@@ -1005,11 +795,6 @@ onBeforeUnmount(() => {
     white-space: nowrap;
 }
 
-.workbench-titlebar__layout--pressed {
-    background: var(--accent-bg);
-    color: var(--accent-text);
-}
-
 /*
  * 布局按钮：开着时图标里对应的那一格涂实，不铺底色（几块并排的灰底比旁边的模式切换还重，输出 50）。图标是 16px 的 lucide `panel-*`，
  * 涂实的一格叠在它上面，尺寸按图标的 24 格坐标换算：外框从 3 到 21，分隔在 9 与 15。
@@ -1056,55 +841,13 @@ onBeforeUnmount(() => {
 }
 
 .workbench-titlebar--scene {
+    /* 两侧等分剩下的：中间五景在窗口正中，换场景时一个像素都不动。 */
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
 }
 
-.workbench-titlebar__scenes {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    min-width: 0;
-    max-width: 100%;
-}
-
-.workbench-titlebar__scene-control {
-    flex: 0 1 auto;
-}
-
-.workbench-titlebar__scene-dropdown {
-    height: 26px;
-    max-width: 150px;
-    gap: var(--space-1);
-    padding-inline: var(--space-2);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-strong);
-}
-
-.workbench-titlebar__scene-action {
-    flex: 0 0 auto;
-    height: 26px;
-    gap: var(--space-1);
-    padding-inline: var(--space-2);
-    font-size: var(--text-xs);
-    color: var(--text-secondary);
-    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
-}
-
-.workbench-titlebar__scene-action:hover {
-    color: var(--text-main);
-}
-
-.workbench-titlebar__scene-action--active {
-    color: var(--text-main);
-    background: color-mix(in srgb, var(--accent-main) 14%, transparent);
-    font-weight: var(--weight-medium);
-}
-
-.workbench-titlebar__companion {
-    color: var(--text-main);
-}
-
+/* 与场景顶栏的那一枚同一个样子（`scene-bar__modes`）：换模式时它不变形。 */
 .workbench-titlebar__mode-control {
+    --radius-control: var(--radius-button-sm);
     flex: 0 0 auto;
 }
 

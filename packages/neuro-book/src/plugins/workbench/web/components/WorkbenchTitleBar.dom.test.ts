@@ -13,6 +13,7 @@ import {createHostTextEngine} from "nbook/web/host/text-engine";
 import {workbenchTestText} from "../../testing/text";
 import {workbenchCatalogs} from "../text";
 
+import type {StripEntry} from "../items/registry";
 import type {MenuGroup} from "../titlebar/menu-model";
 import WorkbenchTitleBar from "./WorkbenchTitleBar.vue";
 
@@ -221,61 +222,84 @@ describe("WorkbenchTitleBar", () => {
         area.remove();
     });
 
-    it("场景模式渲染 workbench.scenes 场景条与右侧双维开关，点击发出 select-scene / set-mode 与场景快捷事件；超出 5 个自动收敛进溢出菜单", async () => {
+    describe("场景模式", () => {
         const scenes = [
-            {id: "nbook.scene.writing", title: "写作", icon: "i-lucide-feather", description: "专注正文"},
-            {id: "nbook.scene.canon", title: "设定", icon: "i-lucide-book-marked", description: "世界设定"},
-            {id: "nbook.scene.agent", title: "Agent", icon: "i-lucide-sparkles", description: "对话舞台"},
-            {id: "nbook.scene.plot", title: "编排", icon: "i-lucide-git-branch"},
-            {id: "nbook.scene.roleplay", title: "扮演", icon: "i-lucide-drama"},
-            {id: "acme.scene.timeline", title: "时间线", icon: "i-lucide-clock"},
+            {id: "nbook.scene.writing", title: "写作", icon: "i-lucide-feather"},
+            {id: "nbook.scene.canon", title: "设定", icon: "i-lucide-book-marked"},
+            {id: "nbook.scene.causal", title: "因果", icon: "i-lucide-network"},
+            {id: "nbook.scene.arrange", title: "编排", icon: "i-lucide-columns-3"},
+            {id: "nbook.scene.agent", title: "Agent", icon: "i-lucide-sparkles"},
         ];
-        const wrapper = mount(WorkbenchTitleBar, {
-            props: {
-                project: "星瑕",
-                menus,
-                searchShortcut: "Ctrl+Shift+P",
-                layout,
-                items: [],
-                mode: "scene",
-                scenes,
-                activeSceneId: "nbook.scene.writing",
-                companion: {available: true, open: false},
-                writingReference: {open: false},
-                stageEditor: null,
-                sceneSidebar: {open: true},
-                scenePanel: {open: false},
-            },
+        const action = {id: "pending", title: "待处理", icon: "i-lucide-circle-alert", pressed: false, badge: 3, dot: false, disabledReason: null};
+        const line: StripEntry = {id: "nbook.canon.line", title: "故事线", alignment: "left", order: 10, priority: 50, command: {id: "nbook.canon.pick-line", args: {}}, text: "雪夜", tooltip: null, state: "warning", icon: null, hover: null, disabledReason: null};
+        const mountScene = (extra: Record<string, unknown> = {}) => mount(WorkbenchTitleBar, {
+            props: {project: "星瑕", menus, searchShortcut: null, layout, items: [line], shelf: "回到书架", mode: "scene" as const, scenes, activeSceneId: "nbook.scene.writing", sceneActions: [action], sceneSidebar: {open: true}, appearance: "light" as const, ...extra},
             global: {provide: provideText(workbenchTestText("zh-CN"))},
             attachTo: document.body,
         });
-        expect(wrapper.get("[data-workbench-titlebar]").attributes("data-workbench-mode")).toBe("scene");
-        // 前 5 个直接呈现在场景分段条中，第 6 个进入溢出菜单
-        expect(wrapper.findAll("[data-titlebar-scene-switch] button[role='radio']")).toHaveLength(5);
-        expect(wrapper.find("[data-titlebar-scenes-more]").exists()).toBe(true);
 
-        // 点击“设定”场景发出 select-scene
-        await wrapper.get('[data-testid="scene-nbook.scene.canon"]').trigger("click");
-        expect(wrapper.emitted("select-scene")).toEqual([["nbook.scene.canon"]]);
+        it("五景按给的顺序横排，点了发 select-scene；第六个进“更多场景”", async () => {
+            const wrapper = mountScene();
+            expect(wrapper.findAll("[data-titlebar-scene-switch] [role=radio]").map((item) => item.text())).toEqual(["写作", "设定", "因果", "编排", "Agent"]);
+            expect(wrapper.find("[data-titlebar-scenes-more]").exists()).toBe(false);
+            await wrapper.get('[data-testid="scene-nbook.scene.causal"]').trigger("click");
+            expect(wrapper.emitted("select-scene")).toEqual([["nbook.scene.causal"]]);
+            await wrapper.setProps({scenes: [...scenes, {id: "acme.scene.timeline", title: "时间线", icon: "i-lucide-clock"}]});
+            expect(wrapper.findAll("[data-titlebar-scene-switch] [role=radio]")).toHaveLength(5);
+            expect(wrapper.find("[data-titlebar-scenes-more]").exists()).toBe(true);
+            wrapper.unmount();
+        });
 
-        // 点击“写作助手”、“设定参考”、场景侧栏与场景面板按钮发出对应快捷事件
-        await wrapper.get("[data-titlebar-companion]").trigger("click");
-        expect(wrapper.emitted("toggle-companion")).toHaveLength(1);
-        await wrapper.get("[data-titlebar-writing-reference]").trigger("click");
-        expect(wrapper.emitted("toggle-writing-reference")).toHaveLength(1);
-        await wrapper.get("[data-titlebar-scene-sidebar]").trigger("click");
-        await wrapper.get("[data-titlebar-scene-panel]").trigger("click");
-        expect(wrapper.emitted("toggle-part")).toEqual([["sidebar"], ["panel"]]);
+        it("右侧：动作带计数与按下态，不可用时写原因；明暗按钮发相反的那一个；“IDE”发 set-mode", async () => {
+            const wrapper = mountScene();
+            const button = wrapper.get('[data-titlebar-scene-action="pending"]');
+            expect(button.attributes("aria-label")).toBe("待处理 3");
+            expect(button.attributes("aria-pressed")).toBe("false");
+            expect(button.get("[data-scene-action-badge]").text()).toBe("3");
+            await button.trigger("click");
+            expect(wrapper.emitted("run-scene-action")).toEqual([["pending"]]);
+            await wrapper.setProps({sceneActions: [{...action, pressed: null, badge: null, dot: true, disabledReason: "还没打开作品"}]});
+            const disabled = wrapper.get('[data-titlebar-scene-action="pending"]');
+            expect(disabled.attributes("disabled")).toBeDefined();
+            expect(disabled.attributes("title")).toBe("还没打开作品");
+            expect(disabled.attributes("aria-pressed")).toBeUndefined();
+            expect(disabled.find("[data-scene-action-dot]").exists()).toBe(true);
 
-        // 点击右侧“IDE”双维开关发出 set-mode("ide")
-        await wrapper.get('[data-testid="mode-ide"]').trigger("click");
-        expect(wrapper.emitted("set-mode")).toEqual([["ide"]]);
+            await wrapper.get("[data-titlebar-appearance]").trigger("click");
+            await wrapper.setProps({appearance: "dark"});
+            await wrapper.get("[data-titlebar-appearance]").trigger("click");
+            expect(wrapper.emitted("set-appearance")).toEqual([["dark"], ["light"]]);
+            await wrapper.get('[data-testid="mode-ide"]').trigger("click");
+            expect(wrapper.emitted("set-mode")).toEqual([["ide"]]);
+            wrapper.unmount();
+        });
 
-        // 切到 IDE 模式后恢复完整布局按钮，同时保留双维切换回“场景”
-        await wrapper.setProps({mode: "ide", companion: null, writingReference: null});
-        expect(wrapper.find('[data-titlebar-layout="sidebar"]').exists()).toBe(true);
-        await wrapper.get('[data-testid="mode-scene"]').trigger("click");
-        expect(wrapper.emitted("set-mode")).toEqual([["ide"], ["scene"]]);
-        wrapper.unmount();
+        it("左侧：没有左岛的场景折展按钮还在、不可用；故事线胶囊写线名、点了发 run-item，换到 IDE 模式后不画", async () => {
+            const wrapper = mountScene();
+            await wrapper.get("[data-titlebar-scene-sidebar]").trigger("click");
+            expect(wrapper.emitted("toggle-part")).toEqual([["sidebar"]]);
+            await wrapper.setProps({sceneSidebar: null});
+            expect(wrapper.get("[data-titlebar-scene-sidebar]").attributes("disabled")).toBeDefined();
+            const capsule = wrapper.get('[data-titlebar-leading="nbook.canon.line"]');
+            expect(capsule.attributes("aria-label")).toBe("故事线：雪夜");
+            await capsule.trigger("click");
+            expect(wrapper.emitted("run-item")).toEqual([["nbook.canon.line"]]);
+            await wrapper.setProps({mode: "ide"});
+            expect(wrapper.find("[data-titlebar-leading]").exists()).toBe(false);
+            expect(wrapper.text()).not.toContain("雪夜");
+            wrapper.unmount();
+        });
+
+        it("作品菜单就是应用菜单的入口：F10 聚焦它，打开后有打开项目、回到书架与各组菜单", async () => {
+            const wrapper = mountScene();
+            window.dispatchEvent(new KeyboardEvent("keydown", {key: "F10", bubbles: true}));
+            await nextTick();
+            const entry = wrapper.get("[data-titlebar-project]");
+            expect(document.activeElement).toBe(entry.element);
+            await entry.trigger("keydown", {key: "Enter"});
+            await vi.waitFor(() => expect(document.querySelector("[role=menu]")).not.toBeNull());
+            expect([...document.querySelectorAll("[role=menu] [role=menuitem]")].map((item) => item.textContent?.trim())).toEqual(["打开项目…", "回到书架", "编辑", "视图"]);
+            wrapper.unmount();
+        });
     });
 });

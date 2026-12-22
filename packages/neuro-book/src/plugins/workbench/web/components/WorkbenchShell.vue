@@ -27,7 +27,6 @@ import {editorTabIdOf} from "../../shared/editor-panels";
 import {DOCK_COMMAND, FLOAT_COMMAND, SET_PANEL_COLLAPSED_COMMAND, TOGGLE_PANEL_MAXIMIZED_COMMAND} from "../commands/panel-commands";
 import {MOVE_VIEW_COMMAND, moveTargetItem, moveTargetsFor} from "../commands/view-commands";
 import {AGENT_CONVERSATION_VIEW_ID, SELECT_SCENE_COMMAND, SET_MODE_COMMAND} from "../commands/scene-commands";
-import {TOGGLE_SCENE_VIEW_COMMAND, WRITING_SCENE_ID} from "../../shared/scenes";
 import type {CompanionMode, CompanionPosition} from "../../shared/companions";
 import type {WorkbenchMode} from "../../shared/scenes";
 import {workbenchText} from "../../shared/text";
@@ -36,7 +35,6 @@ import {OPEN_VIEW_COMMAND} from "../../shared/views";
 import {NOTIFICATIONS_VIEW} from "../notifications";
 import type {FloatRailState, LayoutDocStore} from "../state/layout-doc-store";
 import type {CompanionSource} from "../companions";
-import {sceneSidebarView} from "../state/scene-store";
 import type {SceneStore} from "../state/scene-store";
 import type {SceneTabs} from "../state/scene-tabs";
 import {canResetContainer, containerHomeRegion, containerMoveTargets, containerRegion, regionContainers, regionSections, viewSection} from "../state/containers";
@@ -72,6 +70,7 @@ import type {ToolStripEntry, ToolStripItem, ToolStripSegment} from "./WorkbenchT
 import WorkbenchViewFrame from "./WorkbenchViewFrame.vue";
 import type {ShellChrome, ViewInstanceRef} from "../titlebar/titlebar-source";
 import {SET_PART_HIDDEN_COMMAND} from "../commands/part-commands";
+import {SWITCH_APPEARANCE_COMMAND} from "../commands/theme-commands";
 import {OPEN_COMMANDS_ID} from "../commands/open-commands";
 import type {WorkbenchGridIssue} from "../grid-diagnostics";
 
@@ -85,7 +84,7 @@ const props = defineProps<{
     scenes?: SceneStore;
     /** 场景里哪些编辑器标签画出来、哪块编辑组不画标签条；与 `scenes` 成对给。 */
     sceneTabs?: Pick<SceneTabs, "shown" | "stagePanel">;
-    /** 写作搭子（`workbench.companions`）：浮动 Agent 场景里挂的轻浮层；没有时场景里不画搭子，标题栏也没有它的开合入口。 */
+    /** 写作搭子（`workbench.companions`）：浮动 Agent 场景里挂的轻浮层；没有时场景里不画搭子，右下角也没有胶囊。 */
     companions?: CompanionSource;
     /** 搭子的承载组件（`createCompanionHost`），与 `companions` 成对给。 */
     companionHost?: Component;
@@ -98,6 +97,8 @@ const props = defineProps<{
     /** 标题栏的菜单与搜索、两侧的条目；没有时标题栏只有品牌与项目名。 */
     chrome?: ShellChrome;
     project: string | null;
+    /** 此刻生效的明暗（跟随系统时已换算成亮或暗）：场景顶栏的明暗按钮画相反的那一个。 */
+    appearance?: "light" | "dark";
     /** 通知中心里没看过的条数（状态栏铃铛的点）；没有通知服务时不给。 */
     unreadNotifications?: number;
     /** 拖动时画不画落点分区（设置 `nbook.workbench/dropSectors`）；缺省画。 */
@@ -145,9 +146,9 @@ const titleBarScenes = computed<ReadonlyArray<TitleBarSceneItem>>(() => (props.s
 const companionShown = computed(() => {
     const current = props.companions?.current.value;
     if (current == null || props.companionHost === undefined || props.scenes === undefined) return false;
-    // 出错卸下的搭子不再挂：标题栏不留一个点了没反应的入口。
+    // 出错卸下的搭子不再挂。
     if (props.companions?.broken?.value.has(current.id) === true) return false;
-    // 引导里选了“纯手搓”且没有动过搭子：不出现搭子，标题栏也没有它的入口。
+    // 引导里选了“纯手搓”且没有动过搭子：不出现搭子。
     if (props.scenes.state.companionHidden) return false;
     if (workbenchMode.value !== "scene" || activeScene.value === null) return false;
     if ((activeScene.value.declaration.agentMode ?? "floating") !== "floating") return false;
@@ -156,7 +157,6 @@ const companionShown = computed(() => {
     return view === null || !isFloating(doc.value, view.panel);
 });
 const companionMode = computed(() => props.scenes?.state.companion.mode ?? "collapsed");
-const companionState = computed(() => (companionShown.value ? {available: true, open: companionMode.value !== "collapsed"} : null));
 /**
  * 停靠形态让出的右侧宽度（`FloatingShell` 的 `dockedWidth`）：主画布右边留出这一条，搭子不压住稿面。窗口不够宽（让位后画布不足 `COMPANION_YIELD_MIN_CANVAS`）时
  * 不让位，搭子盖在上面；收起、轻浮窗形态没有让位。
@@ -269,29 +269,14 @@ onBeforeUnmount(() => {
 const COMPANION_NARROW_WINDOW = 640;
 watch(() => windowWidth.value < COMPANION_NARROW_WINDOW, (narrow) => props.scenes?.actions.setCompanionNarrow(narrow), {immediate: true});
 onBeforeUnmount(() => window.removeEventListener("resize", onWindowResize));
-const CANON_ENTRIES_VIEW = "nbook.canon.entries";
-const writingReferenceState = computed(() => {
-    if (workbenchMode.value !== "scene" || activeScene.value?.id !== WRITING_SCENE_ID) return null;
-    // 只有已加载设定条目视图时才提供“设定参考”快捷切换。
-    if (!catalog.value.has(CANON_ENTRIES_VIEW)) return null;
-    return {open: props.scenes !== undefined && sceneSidebarView(activeScene.value, props.scenes.state.ephemeral) === CANON_ENTRIES_VIEW};
-});
-const stageEditorState = computed(() => {
-    if (workbenchMode.value !== "scene" || activeScene.value?.declaration.primaryRegion !== "auxiliarybar") return null;
-    return {open: props.scenes?.state.ephemeral.stageEditorOpen === true};
-});
+/** 当前场景在顶栏右侧的动作；IDE 模式里没有。 */
+const sceneActionDecls = computed(() => (workbenchMode.value === "scene" ? (activeScene.value?.declaration.titlebarActions ?? []) : []));
+const sceneActions = computed(() => props.chrome?.sceneActions(sceneActionDecls.value, resolver, (viewId) => catalog.value.has(viewId)) ?? []);
 const sceneSidebarState = computed(() => {
     if (workbenchMode.value !== "scene" || activeScene.value === null) return null;
     if (activeScene.value.declaration.sidebarContainer == null) return null;
     return {open: props.layout.actions.partVisible("sidebar")};
 });
-const scenePanelState = computed(() => {
-    if (workbenchMode.value !== "scene" || activeScene.value === null) return null;
-    const decl = activeScene.value.declaration;
-    if (decl.panel === "hidden" || decl.panelViews === undefined || decl.panelViews.length === 0) return null;
-    return {open: props.layout.actions.partVisible("panel")};
-});
-
 /** 场景模式里声明了编辑区沉浸的场景（写作景）：编辑组收起面包屑与格式工具条。IDE 模式永远不收。 */
 const focusEditor = computed(() => workbenchMode.value === "scene" && activeScene.value?.declaration.focusEditor === true);
 /** 主画布占着的那块编辑组：不画标签条与面包屑。IDE 模式里是 null。 */
@@ -1353,11 +1338,9 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                     :mode="workbenchMode"
                     :scenes="titleBarScenes"
                     :active-scene-id="activeScene?.id"
-                    :companion="companionState"
-                    :writing-reference="writingReferenceState"
-                    :stage-editor="stageEditorState"
+                    :scene-actions="sceneActions"
                     :scene-sidebar="sceneSidebarState"
-                    :scene-panel="scenePanelState"
+                    :appearance="appearance"
                     @run="(command, args) => run(command, {...args})"
                     @search="run(OPEN_COMMANDS_ID)"
                     @toggle-part="(part) => run(SET_PART_HIDDEN_COMMAND, {part})"
@@ -1366,9 +1349,8 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
                     @run-item="(id) => chrome?.runItem(id)"
                     @select-scene="(sceneId) => run(SELECT_SCENE_COMMAND, {sceneId})"
                     @set-mode="(mode) => run(SET_MODE_COMMAND, {mode})"
-                    @toggle-companion="scenes?.actions.toggleCompanion()"
-                    @toggle-writing-reference="run(TOGGLE_SCENE_VIEW_COMMAND, {viewId: CANON_ENTRIES_VIEW})"
-                    @toggle-stage-editor="scenes?.actions.toggleStageEditorOpen()"
+                    @run-scene-action="(id) => chrome?.runSceneAction(sceneActionDecls, id)"
+                    @set-appearance="(next) => run(SWITCH_APPEARANCE_COMMAND, {appearance: next})"
                 />
                 <div v-else class="workbench-shell__titlebar">
                     <span class="workbench-shell__app">NeuroBook</span>

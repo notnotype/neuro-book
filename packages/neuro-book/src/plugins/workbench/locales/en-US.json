@@ -98,12 +98,6 @@
         "nativeEditing": "The focused input handles undo itself",
         "scenesLabel": "Workbench scenes",
         "moreScenes": "More scenes",
-        "companion": "Writing Assistant",
-        "companionTitle": "Expand or collapse the writing assistant",
-        "writingReference": "Canon Ref",
-        "writingReferenceTitle": "Toggle canon entries in the sidebar",
-        "stageEditor": "Split Doc",
-        "stageEditorTitle": "Toggle side-by-side document reference",
         "modes": {
             "label": "Workbench mode",
             "scene": "Scene",
@@ -112,6 +106,11 @@
             "ideTitle": "IDE mode",
             "switchToIde": "Switch to full IDE mode",
             "switchToScene": "Switch to Scene mode"
+        },
+        "noSidebar": "This scene has no sidebar",
+        "appearance": {
+            "toLight": "Switch to light",
+            "toDark": "Switch to dark"
         }
     },
     "categories": {
@@ -747,6 +746,7 @@
         "pickPlaceholder": "Type a scene name to switch",
         "noScenes": "No workbench scenes available",
         "unknownScene": "No such workbench scene: {{sceneId}}",
-        "viewNotOffered": "The current scene does not offer this view"
+        "viewNotOffered": "The current scene does not offer this view",
+        "noCompanion": "No writing assistant available"
     }
 }
