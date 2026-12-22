@@ -180,7 +180,10 @@ test("看一件、追问、停掉；没成的写原因，再试一次后做完",
 
     // 在做的那件：看一件时输入框换成追问，发出去插进它这一轮；放行它手上这次模型请求后，追问写进经过，接着做完。
     await row(page, "慢慢查").click();
+    // 等“看一件”换完（焦点到返回）再点输入框：换画面时卡片在长高，输入框跟着往下走。
+    await expect(tray(page).locator("[data-work-back]")).toBeFocused();
     await expect(chat(page).locator("[data-composer-follow-up]")).toContainText("慢慢查");
+    await expect(input(page).locator("[data-placeholder]")).toHaveAttribute("data-placeholder", "想让它改查什么，直接说");
     await send(page, "只看第一章");
     await releaseHeld("慢慢查");
     await expect(tray(page).locator("[data-work-steps] [data-step-kind='you']")).toContainText("只看第一章");

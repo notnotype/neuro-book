@@ -295,6 +295,13 @@ watch(() => host.stickerKnown !== undefined && host.stickerKnown(STICKER_PROBE) 
     if (tr !== null) current.view.dispatch(tr);
 });
 
+/** 占位字随宿主换（例如输入框换成追问一件活）：Tiptap 的占位装饰只在视图更新时重算，发一个空事务让它重画；不进撤销历史。 */
+watch(() => props.placeholder, () => {
+    const current = editor.value;
+    if (current === null || current.isDestroyed) return;
+    current.view.dispatch(current.state.tr.setMeta("addToHistory", false));
+});
+
 watch(() => props.readonly, (readonly) => {
     editor.value?.setEditable(!readonly, false);
     if (readonly) {

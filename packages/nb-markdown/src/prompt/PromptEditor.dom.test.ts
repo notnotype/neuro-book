@@ -78,6 +78,15 @@ describe("PromptEditor 草稿", () => {
         expect(changes(wrapper)).toEqual([]);
     });
 
+    it("空着时宿主换了占位字，正文里显示新的，不发 change", async () => {
+        const wrapper = await mountEditor({draft: {text: "", version: 1}, placeholder: "输入消息"});
+        const shown = () => prosemirror(wrapper).querySelector("[data-placeholder]")?.getAttribute("data-placeholder");
+        expect(shown()).toBe("输入消息");
+        await wrapper.setProps({placeholder: "想让它改查什么，直接说"});
+        expect(shown()).toBe("想让它改查什么，直接说");
+        expect(changes(wrapper)).toEqual([]);
+    });
+
     it("同一版本内的文字变化被当作回声忽略", async () => {
         const wrapper = await mountEditor({draft: {text: "原文", version: 1}});
         await wrapper.setProps({draft: {text: "宿主写回的别的文字", version: 1}});
