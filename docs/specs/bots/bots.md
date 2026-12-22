@@ -99,6 +99,8 @@ owners:
 
    启动时，`<bot id>/` 在、记录不在：凭据读得懂、bot id 对得上，就是上次改名之后没写下记录的那份，照凭据补写记录，不再复制；没有凭据或读不懂的目录不登记、不覆盖，写诊断 `bots.directory-unknown`。`.staging-*` 里有凭据或是空的，是没做完的复制，删掉；别的不动。记录写下之后不再复制，bot 目录里的文件归 bot 自己演进。bot id 是 `[a-z0-9-]`、1–40 个字符。
 6. bot 记录：`{id, name, preset, profile, createdAt}`，`profile` 是建时预设的岗位 Profile。bot 必须能用它：它不能用时 bot 不可用，主对话不打开，也不换成别的 Profile（[`main-conversation.md`](main-conversation.md) 输出 10）。`name` 经 `rename` 改（输出 10），别的字段建好以后不变；用户头像不记在记录里，以 bot 目录里有没有用户头像文件为准。主对话的 id 由 bot id 定（[`main-conversation.md`](main-conversation.md) 输出 1），不另存；所用的模型、推理档、审批模式都以主对话的会话设置为准，不在记录里另存。记录读不懂（损坏、版本不认识）时不当成没有 bot：不建新的，写诊断 `bots.record-unreadable`。
+
+   （planned）记录逐项校验：一项读不懂只让那个 bot 不能用，写诊断 `bots.record-item-invalid`，别的 bot 照常；那一项原样留在记录里，之后的写入不改写它，也不因此当成没有 bot。id 读得出的照样在 `list()` 里（名字读不出时用 id），主对话是 `unavailable{code: "record-invalid"}`，能删除；id 读不出的不列。记录可以带 `runtime: {kind, …}`，说这个 bot 由哪种运行时跑：没有它是 NeuroBook 自己的 Agent；不认识的 `kind` 让这个 bot 不能用（`unavailable{code: "unsupported-runtime"}`），`runtime` 里的内容原样留着。项里多出来的字段不算读不懂，原样留着。
 7. 远程服务 `nbook.bots/bots`，版本 2（planned：版本 2 的 `list()` 项多了必有的 `last`，版本 1 的客户端读不了；之前是版本 1），服务端提供，调用方 `browser`：
    - `list()` → `[{id, name, main, unread, latestSeq, seenSeq, last}]`，`main` 是主对话的持有状态（[`main-conversation.md`](main-conversation.md) 输出 3），`unread`、`latestSeq`、`seenSeq` 见同一份的输出 7；
    - `last` 是最后一条计数消息的摘要 `{text, at}`：持有之后在线收到计数消息就换；补数时“看到”之后那段里有计数消息取最后一条，那段是空的就从日志尾部往前找（（planned）至多 200 条，找不到、没有持有时为 null）。（planned）不存记录。摘要：只取文字块，表情写法换成“[表情]”，转义的表情写法（`\:lyra/开心:`）去掉反斜杠、照字面留着，空白折叠成一个空格，按码点取前 80 个、超了加“…”；没有文字时有图片写“[图片]”，否则写“[消息]”；（planned）Markdown 标记原样留着（已知限制）；
@@ -109,6 +111,7 @@ owners:
    - 在版本 4 之上再升一版（版本 5）：`list()` 项的 `main` 多了 `{state: "unavailable", code, profile, problem?}`，`ensureMain` 多了失败码 `bot-unavailable`（[`main-conversation.md`](main-conversation.md) 输出 3、10）；版本 4 的客户端照通道的规则得 `version-changed`。
    - 版本 6：`list()` 的项多了必有的 `pinnedAt`（输出 24），多了方法 `presets`（输出 20）、`create`（输出 21）、`remove`（输出 23）与 `setPinned`（输出 24）；版本 5 的客户端照通道的规则得 `version-changed`。
    - 版本 7：`list()` 的项多了必有的 `health: {personaChanged, memory}`（人设与记忆的状态，[`memory.md`](memory.md) 输出 11）：`personaChanged` 是布尔，磁盘上的人设与主对话取快照时的不同；`memory` 是记忆问题的数组，元素是 `unreadable`、`frontmatter`、`incomplete`，按这个先后列出，没有问题为空数组；主对话没被持有时是没有问题。状态变了推 `botsChanged`；版本 6 的客户端照通道的规则得 `version-changed`。
+   - （planned）版本 8：多了几场聊天的方法 `chats`、`createChat`、`openChat`、`setFolded`、`removeChat` 与事件 `chatsChanged`，`markSeen` 收可选的 `chatId`、多了失败码 `unknown-chat`，`list()` 的项多了必有的 `chats`（都见 [`chats.md`](chats.md)），`main` 的 `unavailable` 多了两个 `code`（输出 6）；版本 7 的客户端照通道的规则得 `version-changed`。
    - `list()` 按 bot 记录的先后交出：新建的在末尾（启动时照创建凭据补写的同样在末尾），删除的拿掉，置顶与最近消息不改变这个次序（显示次序由消息视图排，[`agent/conversation.md`](../agent/conversation.md) 输出 53）。
 
    不认识的 `botId` 得 `unknown-bot`。
