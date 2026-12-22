@@ -2,14 +2,17 @@
  * `nbook.agent` 的设置项，都只在用户层：它们跟着人走，不跟着书走。
  *
  * - 按 Profile 增减工具、按 Profile 设模型缺省与审批模式的初值：显示在“Profile”页里（docs/specs/agent/profile-settings.md）。
- * - 运行保护（docs/specs/agent/run-guards.md）：显示在分区“运行可靠性”里，`nbook.models` 的两个超时也指向这个分区。
+ * - 运行保护（docs/specs/agent/run-guards.md）：花费、重试与压缩在分区“运行可靠性”里，`nbook.models` 的两个超时也指向这个分区；
+ *   继续的方式与派活的上限在“对话与派活”；重复调用的阈值和模型请求记录一起。
  * - 模型请求记录（docs/specs/agent/request-trace.md 的设置表）：自己一个分区。
+ * - 外部 Agent 的总开关：自己一个分区，单独占左栏一页。
  */
 
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
 import {defineSettings} from "nbook/shared/settings";
+import {SETTINGS_SECTIONS_POINT} from "nbook/plugins/settings/shared/sections";
 import type {WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
 
 import {RulesSchema} from "./permissions";
@@ -47,13 +50,36 @@ export type ToolBinding = Static<typeof ToolBindingSchema>;
 export type ProfileToolBinding = Static<typeof ProfileToolBindingSchema>;
 export type ProfileSetting = Static<typeof ProfileSettingSchema>;
 
+/** 花费、重试与时限、压缩：和模型一起放在“服务商与模型”页（run-guards.md）；`nbook.models` 的几项也按这个 id 指过来。 */
 export const RUN_GUARDS_SECTION = "nbook.agent.reliability";
 export const RUN_GUARDS_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
     description: agentText("settingsSections.reliability.description"),
     icon: "i-lucide-shield-check",
     category: "ai",
+    place: "models",
     order: 30,
-    groups: [{id: "requests"}, {id: "compaction"}, {id: "guards"}, {id: "resume"}, {id: "subagents"}, {id: "codex"}],
+    groups: [{id: "guards"}, {id: "requests"}, {id: "compaction"}],
+};
+
+/** 对话怎么继续、子代理与后台任务的上限：放在“Bot”页。 */
+export const CONVERSATIONS_SECTION = "nbook.agent.conversations";
+export const CONVERSATIONS_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
+    description: agentText("settingsSections.conversations.description"),
+    icon: "i-lucide-messages-square",
+    category: "ai",
+    place: "bots",
+    order: 50,
+    groups: [{id: "resume"}, {id: "subagents"}],
+};
+
+/** 外部 Agent 经命令行调用工具的总开关，单独一页。 */
+export const EXTERNAL_SECTION = "nbook.agent.external";
+export const EXTERNAL_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
+    description: agentText("settingsSections.external.description"),
+    icon: "i-lucide-square-terminal",
+    category: "ai",
+    place: "external",
+    order: 10,
 };
 
 export const REQUESTS_SECTION = "nbook.agent.requests";
@@ -61,8 +87,17 @@ export const REQUESTS_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
     description: agentText("settingsSections.requests.description"),
     icon: "i-lucide-activity",
     category: "ai",
-    order: 40,
+    place: "advanced",
+    order: 10,
+    groups: [{id: "loops"}],
 };
+
+export const AGENT_SECTION_CONTRIBUTIONS = [
+    {capability: SETTINGS_SECTIONS_POINT, id: RUN_GUARDS_SECTION, declaration: RUN_GUARDS_SECTION_DECLARATION},
+    {capability: SETTINGS_SECTIONS_POINT, id: CONVERSATIONS_SECTION, declaration: CONVERSATIONS_SECTION_DECLARATION},
+    {capability: SETTINGS_SECTIONS_POINT, id: EXTERNAL_SECTION, declaration: EXTERNAL_SECTION_DECLARATION},
+    {capability: SETTINGS_SECTIONS_POINT, id: REQUESTS_SECTION, declaration: REQUESTS_SECTION_DECLARATION},
+];
 
 /** “Profile”页（profile-settings.md）：这两项由页面画，不进“其它”。 */
 export const PROFILES_SECTION = "nbook.agent.profiles";
@@ -142,7 +177,7 @@ export const agentSettings = defineSettings("nbook.agent", {
         title: agentText("settings.resumeMode.title"),
         description: agentText("settings.resumeMode.description"),
         layers: ["user"],
-        section: RUN_GUARDS_SECTION,
+        section: CONVERSATIONS_SECTION,
         group: "resume",
         order: 10,
         choices: [{value: "merge"}, {value: "keep"}, {value: "followups"}],
@@ -173,9 +208,9 @@ export const agentSettings = defineSettings("nbook.agent", {
         title: agentText("settings.toolLoopThreshold.title"),
         description: agentText("settings.toolLoopThreshold.description"),
         layers: ["user"],
-        section: RUN_GUARDS_SECTION,
-        group: "guards",
-        order: 30,
+        section: REQUESTS_SECTION,
+        group: "loops",
+        order: 10,
     },
     /** 外部对话用的 Codex（external-sessions.md“输入与前置条件”）；空时在 `PATH` 里找。 */
     codexPath: {
@@ -184,9 +219,8 @@ export const agentSettings = defineSettings("nbook.agent", {
         title: agentText("settings.codexPath.title"),
         description: agentText("settings.codexPath.description"),
         layers: ["user"],
-        section: RUN_GUARDS_SECTION,
-        group: "codex",
-        order: 10,
+        section: EXTERNAL_SECTION,
+        order: 30,
     },
     // 子代理与任务中心的上限（subagents.md、jobs.md）：缺省值与硬上限是 t14 第 27 条定的。
     subagentDepth: {
@@ -195,7 +229,7 @@ export const agentSettings = defineSettings("nbook.agent", {
         title: agentText("settings.subagentDepth.title"),
         description: agentText("settings.subagentDepth.description"),
         layers: ["user"],
-        section: RUN_GUARDS_SECTION,
+        section: CONVERSATIONS_SECTION,
         group: "subagents",
         order: 10,
     },
@@ -205,7 +239,7 @@ export const agentSettings = defineSettings("nbook.agent", {
         title: agentText("settings.subagentsPerSession.title"),
         description: agentText("settings.subagentsPerSession.description"),
         layers: ["user"],
-        section: RUN_GUARDS_SECTION,
+        section: CONVERSATIONS_SECTION,
         group: "subagents",
         order: 20,
     },
@@ -215,7 +249,7 @@ export const agentSettings = defineSettings("nbook.agent", {
         title: agentText("settings.backgroundJobs.title"),
         description: agentText("settings.backgroundJobs.description"),
         layers: ["user"],
-        section: RUN_GUARDS_SECTION,
+        section: CONVERSATIONS_SECTION,
         group: "subagents",
         order: 30,
     },
@@ -226,7 +260,7 @@ export const agentSettings = defineSettings("nbook.agent", {
         title: agentText("settings.shellAutoBackground.title"),
         description: agentText("settings.shellAutoBackground.description"),
         layers: ["user"],
-        section: RUN_GUARDS_SECTION,
+        section: CONVERSATIONS_SECTION,
         group: "subagents",
         order: 40,
     },
@@ -237,9 +271,8 @@ export const agentSettings = defineSettings("nbook.agent", {
         title: agentText("settings.externalCalls.title"),
         description: agentText("settings.externalCalls.description"),
         layers: ["user"],
-        section: RUN_GUARDS_SECTION,
-        group: "guards",
-        order: 40,
+        section: EXTERNAL_SECTION,
+        order: 10,
     },
     // 外部会话的审批模式（permissions.md 输出 31）：没有用户亲手打的字可判，所以不给 `auto`；`yolo` 连用户设置都不问，也不给。
     externalApprovalMode: {

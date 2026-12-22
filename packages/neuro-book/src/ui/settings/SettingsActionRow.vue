@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 设置页里一个动作的一行（同名 .md）：标题与说明在左，调用方的按钮在右，行下是动作的状态。版式照 `SettingsRow` 的缺省排法，
- * 和配置项的行排在一组里时右缘对齐；它不管配置项的规则，没有层与恢复默认，插槽里放什么由调用方定。
+ * 和配置项的行排在一组里时右缘对齐；它不管配置项的规则，没有层与还原，插槽里放什么由调用方定。
  */
 import {computed, useId} from "vue";
 
@@ -41,7 +41,6 @@ const describedby = computed(() => [titleId, props.description === null ? null :
             </div>
             <div class="settings-action-row__control">
                 <slot :describedby="describedby" />
-                <span class="settings-action-row__cell" aria-hidden="true"></span>
             </div>
         </div>
         <!--
@@ -70,10 +69,12 @@ const describedby = computed(() => [titleId, props.description === null ? null :
 </template>
 
 <style scoped>
-/* 尺寸同 SettingsRow：标题 20px、说明 18px、间距 2px，最右留 24px 一格，控件区最小高同中号控件。 */
+/* 尺寸同 SettingsRow：标题 20px、说明 18px、间距 2px，整行至少 52px，控件区最小高同中号控件。 */
 .settings-action-row {
     display: flex;
+    min-height: 52px;
     flex-direction: column;
+    justify-content: center;
     padding-block: var(--space-4);
 }
 
@@ -121,24 +122,15 @@ const describedby = computed(() => [titleId, props.description === null ? null :
     margin-left: auto;
 }
 
-.settings-action-row__cell {
-    width: 24px;
-    flex: none;
-}
-
 /*
  * 窄排法（`stackNarrow`）：最近的 inline-size 容器（设置窗口，或自己是容器的页面）窄于 600px 时，控件另起一行、从标题的左缘排起，
- * 占满这一行、不留最右一格。同 Profile 页窄宽下的行：控件左缘对标题，要整行宽的控件自己给 `width: 100%`。
+ * 占满这一行。同 Profile 页窄宽下的行：控件左缘对标题，要整行宽的控件自己给 `width: 100%`。
  */
 @container (max-width: 600px) {
     .settings-action-row--stack-narrow .settings-action-row__control {
         flex: 1 0 100%;
         justify-content: flex-start;
         margin-left: 0;
-    }
-
-    .settings-action-row--stack-narrow .settings-action-row__cell {
-        display: none;
     }
 }
 

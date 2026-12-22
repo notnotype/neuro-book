@@ -1,0 +1,139 @@
+<script setup lang="ts">
+/**
+ * 设置窗口里一页中的一个分区（同名 .md）：通用列表、插件画的页面或设置文件。几个分区叠在一页时给页面画分区标题，并给它一份自己的
+ * 标题区通道（`page-chrome.ts` 的 `createPartChrome`）。
+ */
+import {computed, inject, onBeforeUnmount, onMounted, provide, ref} from "vue";
+
+import {createPartChrome, SETTINGS_PAGE_CHROME} from "nbook/ui/settings/page-chrome";
+
+import type {SettingsPartView, SettingsWindow} from "../settings-window";
+import {useSettingsText} from "../text";
+import SettingsFileView from "./SettingsFileView.vue";
+import SettingsListSection from "./SettingsListSection.vue";
+import SettingsPageFrame from "./SettingsPageFrame.vue";
+
+defineOptions({name: "SettingsPart"});
+
+const props = defineProps<{
+    window: SettingsWindow;
+    part: Exclude<SettingsPartView, {kind: "entry"}>;
+    /** 这一页只有它：页面的操作直接画在窗口的标题区。 */
+    alone: boolean;
+    /** 整页都是共用的：页顶已经写了，这里不再写一遍。 */
+    quiet: boolean;
+}>();
+
+const emit = defineEmits<{
+    /** 页面打开了下一级、替换了窗口的标题（或退了回来）：同页别的分区要收起（或放回）。 */
+    (event: "claimed", value: boolean): void;
+}>();
+
+const text = useSettingsText();
+const claimed = ref(false);
+const actions = ref<HTMLElement | null>(null);
+const page = computed(() => (props.part.kind === "page" ? props.window.page(props.part.id) : null));
+
+/** 看着一本书时，页面显示的是所有作品共用的那份：照样画，拨不动。列表的行自己会画成拨不动的样子。 */
+const locked = computed(() => props.part.kind === "page" && props.part.shared);
+
+const outer = inject(SETTINGS_PAGE_CHROME)!;
+const chrome = createPartChrome(outer, () => props.alone || claimed.value, (value) => {
+    claimed.value = value;
+    emit("claimed", value);
+});
+provide(SETTINGS_PAGE_CHROME, chrome);
+
+let detach: (() => void) | null = null;
+onMounted(() => {
+    if (actions.value !== null) detach = chrome.attachActions(actions.value);
+});
+onBeforeUnmount(() => detach?.());
+</script>
+
+<template>
+    <section class="settings-part" :data-settings-section="part.id" :data-kind="part.kind">
+        <header v-if="part.kind === 'page' && !alone" v-show="!claimed" class="settings-part__head">
+            <h3 v-if="part.title !== null" class="settings-part__title">{{ part.title }}</h3>
+            <span v-if="locked && !quiet" class="settings-part__shared">{{ text('window.sharedPart') }}</span>
+            <div ref="actions" class="settings-part__actions"></div>
+        </header>
+        <div class="settings-part__body" :data-locked="locked ? '' : undefined" :inert="locked || undefined">
+            <SettingsListSection v-if="part.kind === 'list'" :window="window" :view="part" />
+            <SettingsFileView v-else-if="part.kind === 'file'" :window="window" :layer="part.layer" :path="part.path" />
+            <SettingsPageFrame
+                v-else-if="page !== null"
+                :delivery="page.delivery"
+                :status="page.status"
+                :error="page.error"
+                :component="page.component"
+                :context="page.context"
+                :generation="page.generation"
+                :busy="page.busy"
+                @retry-entry="window.retryPageEntry(part.id)"
+                @reload="window.reloadPage(part.id)"
+                @retry-render="window.retryPageRender(part.id)"
+                @render-error="(generation: number, message: string) => window.pageRenderFailed(part.id, generation, message)"
+            />
+        </div>
+    </section>
+</template>
+
+<style scoped>
+.settings-part {
+    min-width: 0;
+}
+
+/* 分区标题与 `SettingsGroup` 的组标题同一档：一页里只有一级小标题。 */
+.settings-part__head {
+    display: flex;
+    min-height: 36px;
+    align-items: center;
+    gap: var(--space-5);
+    margin-bottom: 10px;
+}
+
+/* 页面自己画小标题、又没有操作时，这一行是空的，不占位。 */
+.settings-part__head:not(:has(> :not(.settings-part__actions:empty))) {
+    display: none;
+}
+
+.settings-part__title {
+    min-width: 0;
+    margin: 0;
+    user-select: none;
+    font-size: 15px;
+    font-weight: var(--weight-strong);
+    line-height: 22px;
+    color: var(--text-main);
+}
+
+.settings-part__shared,
+.settings-part__actions {
+    flex: none;
+    margin-left: auto;
+}
+
+.settings-part__shared + .settings-part__actions {
+    margin-left: 0;
+}
+
+.settings-part__shared {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.settings-part__actions:empty {
+    display: none;
+}
+
+.settings-part__body {
+    height: 100%;
+    min-width: 0;
+    transition: opacity var(--motion-base) var(--ease-layout);
+}
+
+.settings-part__body[data-locked] {
+    opacity: 0.55;
+}
+</style>

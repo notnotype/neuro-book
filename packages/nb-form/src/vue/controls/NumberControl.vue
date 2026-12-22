@@ -70,9 +70,10 @@ defineExpose<DraftControl>({commit: draft.commit, reset: draft.reset});
     gap: var(--space-4);
 }
 
+/* 自然宽度 120px（两个按钮加六七位数字），单位另占：按内容定宽的一格里，单位不挤掉数字。 */
 .nb-form-number__input {
     min-width: 0;
-    flex: 1 1 auto;
+    flex: 1 1 120px;
 }
 
 .nb-form-number__unit {

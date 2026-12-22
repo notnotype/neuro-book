@@ -27,15 +27,19 @@ import type {WrittenSettingsSectionDeclaration} from "./sections";
 import {settingsText} from "./text";
 
 export {SETTINGS_POINT};
-export {SETTINGS_CHOICES_ACTIVATION_PREFIX, SETTINGS_CHOICES_POINT, SETTINGS_PAGE_ACTIVATION_PREFIX, SETTINGS_PAGES_POINT, SETTINGS_SECTION_CATEGORIES, SETTINGS_SECTIONS_POINT, settingsChoicesEvent, settingsPageEvent} from "./sections";
-export type {SettingsChoicesDeclaration, SettingsPageDeclaration, SettingsSectionCategory, SettingsSectionDeclaration, WrittenSettingsSectionDeclaration} from "./sections";
+export {SETTINGS_CHOICES_ACTIVATION_PREFIX, SETTINGS_CHOICES_POINT, SETTINGS_PAGE_ACTIVATION_PREFIX, SETTINGS_PAGES_POINT, SETTINGS_PLACE_GROUPS, SETTINGS_PLACES, SETTINGS_SECTION_CATEGORIES, SETTINGS_SECTIONS_POINT, settingsChoicesEvent, settingsPageEvent} from "./sections";
+export type {SettingsChoicesDeclaration, SettingsPageDeclaration, SettingsPlace, SettingsSectionCategory, SettingsSectionDeclaration, WrittenSettingsSectionDeclaration} from "./sections";
 
 /** 插件依赖它取得按调用方生成的配置服务。 */
 export const settingsKey: ServiceKey<SettingsService> = defineServiceKey<SettingsService>("nbook.settings/settings");
 
-/** 设置窗口左栏的一节（`SettingsCatalogView`）。 */
+/** 设置窗口里的一节（`SettingsCatalogView`）。 */
 export interface SettingsCatalogSection {
     readonly id: string;
+    /** 它在左栏的哪一项里：几节可以叠在同一项里。 */
+    readonly nav: string;
+    /** 在那一项里只是一行入口，点开才看得到内容（占满整块、又和别的节叠在一起的）。 */
+    readonly entry: boolean;
     readonly title: string;
     /** `page`：由页面自己画，没有设置行；`file`：设置文件视图。 */
     readonly kind: "list" | "page" | "file";
@@ -92,6 +96,7 @@ export const APPEARANCE_SECTION_DECLARATION: WrittenSettingsSectionDeclaration =
     description: settingsText("settingsSections.nbook.appearance.description"),
     icon: "i-lucide-palette",
     category: "app",
+    place: "appearance",
     order: 10,
     groups: [{id: "ui"}, {id: "language"}],
 };

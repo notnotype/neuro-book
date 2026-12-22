@@ -19,8 +19,8 @@ import {createSearchStore} from "./search-store";
 const keywords = [webText("keywords.online"), webText("keywords.web"), webText("keywords.search"), webText("keywords.deepseek"), webText("keywords.tavily")];
 
 // 标题省略：登记处补成约定键 `settingsPages.<本地 id>.title`（本地 id 是去掉插件 id 前缀的 `search`）。
-// order 22：模型的两页（10、20）之后，Profile（25）之前。
-const SEARCH_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-globe", category: "ai", order: 22, layout: "fill", layers: ["user"], description: webText("settingsPages.search.description"), keywords};
+// “本领与联网”页里排在 Skill（10）之后。
+const SEARCH_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-globe", category: "ai", place: "skills", order: 20, layout: "fill", layers: ["user"], description: webText("settingsPages.search.description"), keywords};
 
 export const webBrowserPlugin: PluginDefinition = {
     id: descriptor.id,

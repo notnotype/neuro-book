@@ -17,13 +17,15 @@ export type SettingsRowState =
     | {readonly kind: "edit"; readonly value: unknown; readonly written: boolean; readonly blocked: boolean}
     /** 本作品标签、项目层没写：沿用下一层的值。 */
     | {readonly kind: "inherit"; readonly inherited: unknown; readonly blocked: boolean}
-    /** 这一项的声明不允许这一层。 */
+    /** 看着一本书、而这一项只有所有作品共用的一份：显示那一份的值，拨不动。 */
+    | {readonly kind: "shared"; readonly value: unknown}
+    /** 看着所有作品、而这一项只能给单本书设：没有值可看。 */
     | {readonly kind: "not-allowed"};
 
 type Written = {readonly value: unknown} | null;
 
 /** 这一层写了这个键：层无效时取上一份有效内容里的值（输出 13 的“显示上一份有效值”）。 */
-function writtenIn(layer: LayerInspection<unknown>): Written {
+export function writtenIn(layer: LayerInspection<unknown>): Written {
     if ((layer.status === "ok" || layer.status === "invalid") && Object.hasOwn(layer, "value")) return {value: layer.value};
     return null;
 }
@@ -33,7 +35,11 @@ function writtenIn(layer: LayerInspection<unknown>): Written {
  * 默认值，在项目层下面是用户层的值（用户层不可达时是默认值）。
  */
 export function settingsRowState(inspection: SettingInspection<unknown>, layers: ReadonlyArray<SettingLayer>, layer: SettingLayer): SettingsRowState {
-    if (!layers.includes(layer)) return {kind: "not-allowed"};
+    if (!layers.includes(layer)) {
+        if (layer === "user") return {kind: "not-allowed"};
+        const everywhere = writtenIn(inspection.user);
+        return {kind: "shared", value: everywhere === null ? inspection.default : everywhere.value};
+    }
     const here = inspection[layer];
     const blocked = here.status !== "ok";
     const written = writtenIn(here);

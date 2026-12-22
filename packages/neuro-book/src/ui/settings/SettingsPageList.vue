@@ -5,6 +5,7 @@
  *
  * 值永远由调用方改：点一行发 `update:modelValue(id)`，返回发 `update:modelValue(null)`，组件自己不记“打开了哪一项”。
  */
+import {nbTarget} from "@notnotype/nb-page-agent/attrs";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
 
@@ -102,7 +103,7 @@ async function goBack(): Promise<void> {
     <div ref="root" class="settings-page-list" :data-state="opened === null ? 'list' : 'detail'">
         <ul v-if="opened === null" class="settings-page-list__items" :aria-label="label">
             <li v-for="item in items" :key="item.id" class="settings-page-list__entry">
-                <button type="button" class="settings-page-list__row nb-ui-focus-ring" :data-settings-page-list-item="item.id" @click="emit('update:modelValue', item.id)">
+                <button type="button" class="settings-page-list__row nb-ui-focus-ring" :data-settings-page-list-item="item.id" v-bind="nbTarget('settings.entry', item.id)" @click="emit('update:modelValue', item.id)">
                     <span v-if="item.icon !== undefined" class="settings-page-list__icon" aria-hidden="true">
                         <span :class="item.icon"></span>
                     </span>

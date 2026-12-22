@@ -8,6 +8,7 @@ import type {LayoutDropAction, LayoutEdge, LayoutEdgeTarget, LayoutFloatRect} fr
 
 import {Type} from "typebox";
 
+import type {WrittenSettingsSectionDeclaration} from "nbook/plugins/settings/shared/sections";
 import type {DisplayText} from "nbook/shared/localized-text";
 import {defineSetting} from "nbook/shared/settings";
 
@@ -230,6 +231,15 @@ export const themeSetting = defineSetting({
     choices: {from: THEME_CHOICES_PROVIDER},
 });
 
+/** 拖动的细项，放在设置窗口的“高级”页；拖动手感（`dragFeel`）是常用的那一项，留在“外观”。 */
+export const DRAG_SECTION = "nbook.workbench.drag";
+export const DRAG_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
+    icon: "i-lucide-move",
+    category: "app",
+    place: "advanced",
+    order: 30,
+};
+
 /**
  * 拖动时把落点分区画出来（docs/specs/ui/workbench-layout.md“落点分区”）。只有用户层：这是个人的操作习惯，项目文件不该替人改。
  */
@@ -240,8 +250,7 @@ export const dropSectorsSetting = defineSetting({
     default: true,
     description: workbenchText("settings.dropSectors.description"),
     layers: ["user"],
-    section: "nbook.appearance",
-    group: "ui",
+    section: DRAG_SECTION,
     order: 30,
 });
 
@@ -272,8 +281,7 @@ export const dragCardShrinkSetting = defineSetting({
     schema: Type.Union([Type.Literal("strip"), Type.Literal("panel")]),
     default: "strip",
     layers: ["user"],
-    section: "nbook.appearance",
-    group: "ui",
+    section: DRAG_SECTION,
     order: 42,
     choices: [
         {value: "strip", title: workbenchText("settings.dragCardShrink.choices.strip.title")},
@@ -292,8 +300,7 @@ export const dragCardRefreshSetting = defineSetting({
     default: "display",
     description: workbenchText("settings.dragCardRefresh.description"),
     layers: ["user"],
-    section: "nbook.appearance",
-    group: "ui",
+    section: DRAG_SECTION,
     order: 43,
     choices: [
         {value: "display", title: workbenchText("settings.dragCardRefresh.choices.display.title")},
@@ -311,8 +318,7 @@ export const dropSplitSetting = defineSetting({
     schema: Type.Union([Type.Literal("half"), Type.Literal("shared")]),
     default: "half",
     layers: ["user"],
-    section: "nbook.appearance",
-    group: "ui",
+    section: DRAG_SECTION,
     order: 45,
     choices: [
         {value: "half", title: workbenchText("settings.dropSplit.choices.half.title")},

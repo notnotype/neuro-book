@@ -22,13 +22,14 @@ import {networkText} from "../shared/text";
 import {createNetworkStore} from "./network-store";
 import type {NetworkStore} from "./network-store";
 
-// order 40：“外观”（10）、“作品”（30）之后。三项设置都只允许用户层。
+// 三项设置都只允许用户层。
 const NETWORK_PAGE: WrittenSettingsPageDeclaration = {
     title: networkText("settingsPages.nbook.network.title"),
     description: networkText("settingsPages.nbook.network.description"),
     icon: "i-lucide-globe",
     category: "app",
-    order: 40,
+    place: "network",
+    order: 10,
     layout: "column",
     layers: ["user"],
     keywords: [networkText("keywords.proxy"), networkText("keywords.vpn"), networkText("keywords.catalog")],

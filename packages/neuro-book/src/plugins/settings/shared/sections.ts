@@ -44,6 +44,20 @@ export const SETTINGS_SECTION_CATEGORIES = ["app", "ai", "plugins"] as const;
 
 export type SettingsSectionCategory = (typeof SETTINGS_SECTION_CATEGORIES)[number];
 
+/**
+ * 左栏固定的几页，自上而下，外层数组的每一项是连在一起的一组（settings-window.md 输出 1）。分区用 `place` 说自己归哪一页，
+ * 同一页的分区从上到下叠在一起；没写 `place` 的分区自己占一页，排在这几组之后。
+ */
+export const SETTINGS_PLACE_GROUPS = [
+    ["appearance", "writing", "works"],
+    ["models", "bots", "skills", "external", "ask"],
+    ["network", "privacy", "plugins", "advanced"],
+] as const;
+
+export type SettingsPlace = (typeof SETTINGS_PLACE_GROUPS)[number][number];
+
+export const SETTINGS_PLACES: ReadonlyArray<SettingsPlace> = SETTINGS_PLACE_GROUPS.flat();
+
 const Layer = Type.Union([Type.Literal("user"), Type.Literal("project")]);
 
 /** page 分区的 `keywords` 至多这么多个。 */
@@ -56,6 +70,8 @@ const heading = {
     icon: Type.String({pattern: "\\S"}),
     category: Type.Union([Type.Literal("app"), Type.Literal("ai"), Type.Literal("plugins")]),
     order: Type.Optional(Type.Number({minimum: -SETTINGS_ORDER_LIMIT, maximum: SETTINGS_ORDER_LIMIT})),
+    /** 归左栏固定的哪一页（`SETTINGS_PLACE_GROUPS`）；不写时自己占一页。同一页里按 `order`、id 排，不看 `category`。 */
+    place: Type.Optional(Type.Unsafe<SettingsPlace>(Type.Union(SETTINGS_PLACES.map((place) => Type.Literal(place))))),
     /**
      * 只在这种宿主里列出（settings-window.md 的“分区只在某种宿主里列出”）：`desktop` 是桌面壳的窗口。不在时这个分区与指向它的
      * 配置项都不列、不进搜索、不进“其它”。
@@ -72,6 +88,8 @@ export const SettingsPageDeclarationSchema = Type.Object({
     ...heading,
     layout: Type.Optional(Type.Union([Type.Literal("column"), Type.Literal("fill")])),
     layers: Type.Optional(Type.Array(Layer, {minItems: 1})),
+    /** 页面自己画小标题（`SettingsGroup`）：和别的分区叠在一页里时，窗口不再给它画分区标题。 */
+    ownHeadings: Type.Optional(Type.Boolean()),
     /** 设置内搜索时除标题与说明外还比对的词（settings-window.md 输出 21）。 */
     keywords: Type.Optional(Type.Array(TextSchema, {maxItems: SETTINGS_PAGE_KEYWORDS_LIMIT})),
 }, {additionalProperties: false});

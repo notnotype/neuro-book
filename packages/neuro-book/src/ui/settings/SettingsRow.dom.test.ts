@@ -73,29 +73,26 @@ function row(created: SettingsHost, setting: SettingDefinition<unknown>, layer: 
 
 const slotOf = (wrapper: ReturnType<typeof row>) => wrapper.find("[data-slot]");
 const dotOf = (wrapper: ReturnType<typeof row>) => wrapper.find("[data-settings-row-dot]");
-/** 最右一格：没改过的行也有，所以各行控件的右缘对齐。 */
-const cellOf = (wrapper: ReturnType<typeof row>) => wrapper.get("[data-settings-row-cell]");
 /** 提示浮层里看得见的各行（浮层在 body 下，不在组件里；读屏用的隐藏副本不算）。 */
 const tooltipLines = () => [...document.body.querySelectorAll(".nb-ui-tooltip-surface [data-settings-row-reason-line]")].map((line) => line.textContent);
 
 describe("SettingsRow", () => {
-    it("用户标签：这一层写了才算已修改；恢复默认删掉这一层的键，控件回到默认值", async () => {
+    it("所有作品：这一层写了才算改过；“还原”删掉这一层的键，控件回到默认值", async () => {
         const created = host({user: {values: {"nbook.workbench/appearance": "dark"}}});
         await flushPromises();
         const clean = row(created, themeSetting as SettingDefinition<unknown>, "user");
         expect(clean.attributes("data-settings-row-modified")).toBeUndefined();
         expect(clean.find("[data-settings-row-reset]").exists()).toBe(false);
         expect(dotOf(clean).exists()).toBe(false);
-        // 没改过的行也留着最右一格（空的），控件的右缘与改过的行对齐。
-        expect(cellOf(clean).element.children).toHaveLength(0);
         expect(slotOf(clean).text()).toBe("\"nbook\"");
 
         const modified = row(created, appearanceSetting as SettingDefinition<unknown>, "user");
         expect(modified.attributes("data-settings-row-modified")).toBe("");
-        // 已修改：标题后一个小圆点（读屏名字“已修改”），恢复默认在最右一格里，是图标按钮。
+        // 改过：标题后一个小圆点与“还原”，按钮的名字说清还原哪一项、回到什么。
         expect(dotOf(modified).attributes("aria-label")).toBe(t("row.modified"));
         expect(modified.get("label").element.parentElement?.contains(dotOf(modified).element)).toBe(true);
-        expect(cellOf(modified).find("[data-settings-row-reset]").attributes("aria-label")).toBe(t("row.reset"));
+        expect(modified.get("[data-settings-row-reset]").attributes("aria-label")).toBe(t("row.resetNamed", {title: "明暗", value: "浅色"}));
+        expect(modified.get("[data-settings-row-reset]").text()).toBe(t("row.reset"));
         expect(slotOf(modified).text()).toBe("\"dark\"");
         await modified.find("[data-settings-row-reset]").trigger("click");
         await flushPromises();
@@ -105,7 +102,14 @@ describe("SettingsRow", () => {
         expect(slotOf(modified).text()).toBe("\"light\"");
     });
 
-    it("用户标签里本作品层写了：行下提示本作品的值与书名；没有书名时写“本作品”", async () => {
+    it("数字直接写还原成多少；看着一本书时只写“还原”", async () => {
+        const created = host({user: {values: {"example.rows/workers": 4}}, project: {values: {"nbook.workbench/theme": "macos"}}});
+        await flushPromises();
+        expect(row(created, restartSetting as SettingDefinition<unknown>, "user").get("[data-settings-row-reset]").text()).toBe(t("row.resetTo", {value: "2"}));
+        expect(row(created, themeSetting as SettingDefinition<unknown>, "project").get("[data-settings-row-remove]").text()).toBe(t("row.reset"));
+    });
+
+    it("所有作品里，这本书另设了：标题后写出它的值与书名；没有书名时写“本作品”", async () => {
         const created = host({user: {values: {"nbook.workbench/appearance": "system"}}, project: {values: {"nbook.workbench/appearance": "light"}}});
         await flushPromises();
         const titled = row(created, appearanceSetting as SettingDefinition<unknown>, "user", {projectTitle: "雾港"});
@@ -116,7 +120,7 @@ describe("SettingsRow", () => {
         expect(row(created, themeSetting as SettingDefinition<unknown>, "user").find("[data-settings-row-overridden]").exists()).toBe(false);
     });
 
-    it("本作品标签：没写时照常画控件、显示用户层的值，标题后标“来自用户设置”；写了有小圆点、没有标签，最右一格的“移除本作品的设置”回到沿用", async () => {
+    it("看着一本书：没另设时照常画控件、显示所有作品用的值，读屏念“和所有作品用的一样”；另设了有小圆点，“还原”回到所有作品用的", async () => {
         const created = host({user: {values: {"nbook.workbench/theme": "macos"}}, project: {}});
         await flushPromises();
         const wrapper = row(created, themeSetting as SettingDefinition<unknown>, "project");
@@ -129,7 +133,7 @@ describe("SettingsRow", () => {
         expect(slotOf(wrapper).text()).toBe("\"macos\"");
         expect(slotOf(wrapper).attributes("data-disabled")).toBe("false");
         expect(dotOf(wrapper).exists()).toBe(false);
-        expect(cellOf(wrapper).element.children).toHaveLength(0);
+        expect(wrapper.find("[data-settings-row-remove]").exists()).toBe(false);
         // 控件改值由调用方写当前标签那一层（产品里是窗口模型）：写进本作品层后行变成“写了”
         await created.service("nbook.workbench").update(themeSetting, "nbook", {layer: "project"});
         await flushPromises();
@@ -139,11 +143,10 @@ describe("SettingsRow", () => {
         expect(wrapper.attributes("data-settings-row-modified")).toBe("");
         expect(wrapper.find("[data-settings-row-inherited]").exists()).toBe(false);
         expect(slotOf(wrapper).text()).toBe("\"nbook\"");
-        // 写了的项：小圆点，“移除本作品的设置”与“恢复默认”同一个图标按钮、放在最右一格，只是名字不同。
+        // 另设了的项：小圆点与“还原”，名字写的是所有作品用的那个值。
         expect(dotOf(wrapper).exists()).toBe(true);
-        const remove = cellOf(wrapper).get("[data-settings-row-remove]");
-        expect(remove.attributes("aria-label")).toBe(t("row.remove"));
-        expect(remove.text()).toBe("");
+        const remove = wrapper.get("[data-settings-row-remove]");
+        expect(remove.attributes("aria-label")).toBe(t("row.resetNamed", {title: "主题", value: "macos"}));
         expect(wrapper.find("[data-settings-row-reset]").exists()).toBe(false);
         await remove.trigger("click");
         await flushPromises();
@@ -199,23 +202,28 @@ describe("SettingsRow", () => {
         expect(slotOf(wrapper).text()).toBe("\"dark\"");
     });
 
-    it("宽排法：控件另起一行，恢复默认在标题那一行，沿用时控件照常可用；声明不允许这一层时不画控件", async () => {
+    it("宽排法：控件另起一行，“还原”跟在标题后面，没另设时控件照常可用；只有共用一份的项拨不动，只能给单本书设的项在所有作品里不画控件", async () => {
         const created = host({user: {values: {"nbook.workbench/appearance": "dark"}}, project: {}});
         await flushPromises();
         const wide = row(created, appearanceSetting as SettingDefinition<unknown>, "user", {wide: true});
         expect(wide.find("[data-settings-row-wide] [data-slot]").exists()).toBe(true);
-        expect(wide.find("[data-settings-row-head] [data-settings-row-cell] [data-settings-row-reset]").exists()).toBe(true);
-        // 宽排法沿用时控件照常画在下一行、可用，显示沿用的值；标题那一行只有标签，右端没有别的东西。
+        expect(wide.get("label").element.parentElement?.contains(wide.get("[data-settings-row-reset]").element)).toBe(true);
+        // 没另设时控件照常画在下一行、可用，显示所有作品用的值。
         const inherited = row(created, themeSetting as SettingDefinition<unknown>, "project", {wide: true});
         expect(inherited.attributes("data-settings-row-state")).toBe("inherit");
         expect(inherited.findAll("[data-slot]")).toHaveLength(1);
         expect(inherited.find("[data-settings-row-wide] [data-slot]").attributes("data-disabled")).toBe("false");
         expect(inherited.find("[data-settings-row-wide] [data-slot]").text()).toBe("\"nbook\"");
         expect(inherited.find("[data-settings-row-inherited]").exists()).toBe(true);
-        expect(inherited.get("[data-settings-row-head]").text()).toBe("");
-        const notAllowed = row(created, localeSetting as SettingDefinition<unknown>, "project");
+        const shared = row(created, localeSetting as SettingDefinition<unknown>, "project");
+        expect(shared.attributes("data-settings-row-state")).toBe("shared");
+        expect(slotOf(shared).attributes("data-disabled")).toBe("true");
+        const note = shared.get("[data-settings-row-shared]");
+        expect(note.text()).toBe(t("row.shared"));
+        expect(slotOf(shared).attributes("data-describedby")?.split(" ")).toContain(note.attributes("id"));
+        const notAllowed = row(created, projectOnlySetting as SettingDefinition<unknown>, "user");
         expect(notAllowed.attributes("data-settings-row-state")).toBe("not-allowed");
-        expect(notAllowed.text()).toContain(t("row.userOnly"));
+        expect(notAllowed.text()).toContain(t("row.projectOnly"));
         expect(slotOf(notAllowed).exists()).toBe(false);
     });
 
@@ -324,14 +332,14 @@ describe("SettingsRow", () => {
         expect(tooltipLines()).toEqual([]);
     });
 
-    it("只读：不画控件，只写当前值，最右一格放锁；没有已修改圆点与恢复默认；本作品标签下沿用时也标“来自用户设置”", async () => {
+    it("只读：不画控件，只写当前值与一把锁；没有圆点与“还原”", async () => {
         const created = host({user: {values: {"example.rows/library": "other-book"}}, project: {}});
         await flushPromises();
         const user = row(created, readOnlySetting as SettingDefinition<unknown>, "user");
         expect(slotOf(user).exists()).toBe(false);
         expect(user.find("input").exists()).toBe(false);
         expect(user.get("[data-settings-row-value]").text()).toBe("other-book");
-        expect(cellOf(user).get("[data-settings-row-lock]").attributes("aria-label")).toBe(t("row.readOnly"));
+        expect(user.get("[data-settings-row-lock]").attributes("aria-label")).toBe(t("row.readOnly"));
         expect(dotOf(user).exists()).toBe(false);
         expect(user.find("[data-settings-row-reset]").exists()).toBe(false);
 
@@ -339,6 +347,6 @@ describe("SettingsRow", () => {
         expect(project.get("[data-settings-row-value]").text()).toBe("other-book");
         expect(project.get("[data-settings-row-inherited]").text()).toBe(t("row.inherited"));
         expect(slotOf(project).exists()).toBe(false);
-        expect(cellOf(project).find("[data-settings-row-lock]").exists()).toBe(true);
+        expect(project.find("[data-settings-row-lock]").exists()).toBe(true);
     });
 });

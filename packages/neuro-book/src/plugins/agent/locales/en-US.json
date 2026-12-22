@@ -199,31 +199,43 @@
     "settingsSections": {
         "reliability": {
             "title": "Run reliability",
-            "description": "Retries for failed model requests, stall timeouts, the context compaction trigger, and guards for cost and repeated calls",
+            "description": "The cost warning and limit, retries for failed model requests, stall timeouts, and the context compaction trigger",
             "groups": {
                 "requests": {
-                    "title": "Model requests"
+                    "title": "Retries and waiting"
                 },
                 "compaction": {
                     "title": "Context compaction"
                 },
                 "guards": {
-                    "title": "Guards"
-                },
-                "subagents": {
-                    "title": "Sub-agents and background jobs"
-                },
-                "resume": {
-                    "title": "Continue"
-                },
-                "codex": {
-                    "title": "Codex"
+                    "title": "Cost"
                 }
             }
         },
+        "conversations": {
+            "title": "Conversations and delegation",
+            "description": "How a stopped conversation continues, and the limits for sub-agents and background jobs",
+            "groups": {
+                "resume": {
+                    "title": "Continue"
+                },
+                "subagents": {
+                    "title": "Delegation"
+                }
+            }
+        },
+        "external": {
+            "title": "External agents",
+            "description": "Whether external agents such as Claude Code and Codex can call NeuroBook"
+        },
         "requests": {
             "title": "Model request trace",
-            "description": "Whether to record model requests, whether to keep raw request bodies, and for how long"
+            "description": "Whether to record model requests, whether to keep raw request bodies, for how long, and how many repeated calls count as a loop",
+            "groups": {
+                "loops": {
+                    "title": "Loops"
+                }
+            }
         }
     },
     "toolFailures": {

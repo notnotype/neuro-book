@@ -256,6 +256,7 @@ describe("分区目录与交付状态", () => {
                 description: settingsText("settingsSections.nbook.appearance.description"),
                 icon: "i-lucide-palette",
                 category: "app",
+                place: "appearance",
                 order: 10,
                 groups: [
                     {id: "ui", title: settingsText("settingsSections.nbook.appearance.groups.ui.title")},

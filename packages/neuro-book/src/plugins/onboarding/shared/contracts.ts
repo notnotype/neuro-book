@@ -29,7 +29,8 @@ export const ONBOARDING_SECTION_DECLARATION: WrittenSettingsSectionDeclaration =
     description: {"zh-CN": "新作品打开时的工作台模式与 AI 助手的缺省呈现。", "en-US": "How the workbench opens for new works and how present the AI helper is by default."},
     icon: "i-lucide-sliders-horizontal",
     category: "app",
-    order: 15,
+    place: "works",
+    order: 20,
 };
 
 export type DefaultMode = "scene" | "ide";

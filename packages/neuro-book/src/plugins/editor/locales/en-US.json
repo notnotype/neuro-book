@@ -94,16 +94,13 @@
         "nbook": {
             "editor": {
                 "title": "Editor",
-                "description": "Tabs, saving, images and editor typography",
+                "description": "Tabs, saving, the code editor and images",
                 "groups": {
                     "tabs": {
-                        "title": "Tabs"
+                        "title": "Tabs and Toolbar"
                     },
                     "saving": {
-                        "title": "Saving"
-                    },
-                    "markdown": {
-                        "title": "Markdown Body"
+                        "title": "Auto Save"
                     },
                     "code": {
                         "title": "Code Editor"
@@ -113,6 +110,12 @@
                     }
                 }
             }
+        },
+        "typography": {
+            "title": "Body Text"
+        },
+        "code": {
+            "title": "Code Editor Details"
         }
     },
     "settings": {

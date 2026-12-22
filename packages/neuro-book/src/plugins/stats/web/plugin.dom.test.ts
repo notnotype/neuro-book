@@ -168,9 +168,9 @@ describe("统计视图的入口", () => {
         expect(reads()).toBe(3);
     });
 
-    it("设置的“统计”页只在用户层：用户层画出清除，切到本作品层不画，左栏那一项写不可用，切回来又画出", async () => {
+    it("设置的“统计”页只有所有作品共用的一份：看着一本书时照样画、整块拨不动、写明共用，切回来又能用", async () => {
         const {settingsSection} = await setup();
-        // 真实的设置窗口、绑定了作品（有“用户 | 本作品”两个标签），页面是统计交出的真实页面。
+        // 真实的设置窗口、绑定了作品（有“所有作品 | 本作品”两块），页面是统计交出的真实页面。
         const host = createSettingsHost({settings: [], sections: [{id: STATS_SECTION, plugin: STATS_SECTION, kind: "page", declaration: settingsSection.declaration}], project: {}, notify: () => undefined, report: () => undefined});
         cleanup.push(() => host.dispose());
         host.publish(STATS_SECTION, settingsSection.load);
@@ -178,15 +178,15 @@ describe("统计视图的入口", () => {
         const shown = mount(SettingsWindow, {props: {window: host.window}, global: {provide: provideText(host.text)}, attachTo: document.body});
         cleanup.push(() => shown.unmount());
         const clearButton = (): HTMLElement | null => document.body.querySelector<HTMLElement>(`[data-settings-section="${STATS_SECTION}"] [data-stats-clear]`);
-        const navItem = (): HTMLElement | null => document.body.querySelector<HTMLElement>(`[data-settings-nav="${STATS_SECTION}"]`);
-        await waitUntil("用户层画出清除", () => clearButton() !== null);
-        expect(navItem()?.getAttribute("aria-disabled")).toBeNull();
+        const usable = (): boolean => clearButton() !== null && clearButton()?.closest("[inert]") === null;
+        await waitUntil("所有作品的范围里画出清除、能点", usable);
 
         host.window.setLayer("project");
-        await waitUntil("本作品层不画清除", () => clearButton() === null);
-        expect(host.window.nav.value.flatMap((group) => group.items).find((item) => item.id === STATS_SECTION)?.unavailable).not.toBeNull();
+        await waitUntil("看着一本书时拨不动", () => clearButton() !== null && !usable());
+        expect(document.body.querySelector("[data-settings-place-notice]")).not.toBeNull();
 
         host.window.setLayer("user");
-        await waitUntil("回到用户层又画出清除", () => clearButton() !== null);
+        await waitUntil("切回来又能点", usable);
+        expect(document.body.querySelector("[data-settings-place-notice]")).toBeNull();
     });
 });

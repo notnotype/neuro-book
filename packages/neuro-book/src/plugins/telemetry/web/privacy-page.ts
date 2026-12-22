@@ -24,13 +24,14 @@ import {TELEMETRY_PLUGIN, TELEMETRY_SECTION, telemetryContract} from "../shared/
 import type {LastSent, TelemetryPreview} from "../shared/contracts";
 import {telemetryText} from "../shared/text";
 
-// order 55：“网络”（40）、“统计”（50）之后。三项设置都只在用户层。
+// “统计与隐私”页里排在本机统计（10）之后。三项设置都只在用户层。
 const PRIVACY_PAGE: WrittenSettingsPageDeclaration = {
     title: telemetryText("settingsPages.nbook.telemetry.title"),
     description: telemetryText("settingsPages.nbook.telemetry.description"),
     icon: "i-lucide-shield",
     category: "app",
-    order: 55,
+    place: "privacy",
+    order: 20,
     layout: "column",
     layers: ["user"],
 };

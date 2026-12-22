@@ -94,16 +94,13 @@
         "nbook": {
             "editor": {
                 "title": "编辑器",
-                "description": "标签、保存、图片与编辑器排版",
+                "description": "标签、保存、代码编辑器与图片",
                 "groups": {
                     "tabs": {
-                        "title": "标签"
+                        "title": "标签与工具栏"
                     },
                     "saving": {
-                        "title": "保存"
-                    },
-                    "markdown": {
-                        "title": "Markdown 正文"
+                        "title": "自动保存"
                     },
                     "code": {
                         "title": "代码编辑器"
@@ -113,6 +110,12 @@
                     }
                 }
             }
+        },
+        "typography": {
+            "title": "正文排版"
+        },
+        "code": {
+            "title": "代码编辑器细项"
         }
     },
     "settings": {

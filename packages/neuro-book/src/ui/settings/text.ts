@@ -11,13 +11,16 @@ import type {TextParams, TextRef} from "@notnotype/nb-ui/text";
 /** 这个目录用到的全部键；复数形归到不带后缀的键。 */
 export const SETTINGS_UI_KEYS = [
     "row.reset",
+    "row.resetTo",
+    "row.resetNamed",
+    "row.wasDefault",
+    "row.wasEverywhere",
     "row.inherited",
-    "row.remove",
     "row.modified",
     "row.readOnly",
     "row.overridden",
     "row.overriddenUntitled",
-    "row.userOnly",
+    "row.shared",
     "row.projectOnly",
     "pageList.back",
     "pageList.modified",

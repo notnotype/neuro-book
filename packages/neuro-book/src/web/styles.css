@@ -65,6 +65,51 @@
 }
 
 /*
+ * 设置窗口左栏的色块与范围切换里的两张小封面（plugins/settings/web/components/SettingsPlaceTile.vue、SettingsScopeCover.vue）。
+ * 它们靠颜色认，不随配色主题变；暗色里整体压暗一点，免得比正文还亮。
+ */
+:root {
+    --settings-tile-glyph: #fff;
+    --settings-tile-appearance: #3b72a8;
+    --settings-tile-writing: #45413b;
+    --settings-tile-works: #b0693a;
+    --settings-tile-models: #6f5d9a;
+    --settings-tile-bots: #b65270;
+    --settings-tile-skills: #c48d1c;
+    --settings-tile-external: #3f6f8c;
+    --settings-tile-ask: #c24d34;
+    --settings-tile-network: #3a8a70;
+    --settings-tile-privacy: #567a8f;
+    --settings-tile-plugins: #71893f;
+    --settings-tile-other: #8a8479;
+    --settings-cover-rust: #b0693a;
+    --settings-cover-sand: #d8c9a8;
+    --settings-cover-green: #4f7d68;
+    --settings-cover-label: #f4ecd8;
+    --settings-cover-night: #2f4f74;
+    --settings-cover-haze: #567da6;
+    --settings-cover-dusk: #dcbc8c;
+    --settings-cover-ridge: #16263b;
+    --settings-cover-star: #fbeecb;
+    --settings-cover-spine: #000;
+}
+
+:root[data-nb-appearance="dark"] {
+    --settings-tile-appearance: #386c9f;
+    --settings-tile-writing: #5a554d;
+    --settings-tile-works: #a66336;
+    --settings-tile-models: #695891;
+    --settings-tile-bots: #ab4d6a;
+    --settings-tile-skills: #b7841b;
+    --settings-tile-external: #3b6983;
+    --settings-tile-ask: #b64831;
+    --settings-tile-network: #37826a;
+    --settings-tile-privacy: #517386;
+    --settings-tile-plugins: #6a813b;
+    --settings-tile-other: #827c72;
+}
+
+/*
  * 工作台的页面：外壳占满视口，它是外壳布局的承载盒（不能有 padding、border，测量按布局盒）。底色、文字与字体由外壳
  * 消费产品主题（docs/specs/theme/system.md 的“运行时流程”）；宿主页仍只用上面的系统颜色。
  */

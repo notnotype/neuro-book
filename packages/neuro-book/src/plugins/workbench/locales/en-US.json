@@ -483,6 +483,11 @@
             "description": "Make a theme of your own, or see the one in use"
         }
     },
+    "settingsSections": {
+        "drag": {
+            "title": "Dragging Details"
+        }
+    },
     "themeEditor": {
         "title": "Theme editor",
         "close": "Close",

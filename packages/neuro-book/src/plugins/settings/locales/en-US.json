@@ -20,6 +20,20 @@
             "title": "Display Language"
         }
     },
+    "places": {
+        "appearance": "Appearance",
+        "writing": "Writing & Editing",
+        "works": "Books",
+        "models": "Providers & Models",
+        "bots": "Bots",
+        "skills": "Skills & Web",
+        "external": "External Agents",
+        "ask": "Ask First",
+        "network": "Network Proxy",
+        "privacy": "Stats & Privacy",
+        "plugins": "Plugins",
+        "advanced": "Advanced"
+    },
     "switch": {
         "current": "current",
         "placeholder": "Takes effect immediately",
@@ -52,15 +66,12 @@
     "model": {
         "otherTitle": "Plugin Settings",
         "otherDescription": "Settings from plugins that have no section of their own",
-        "userOnlySection": "Settings in this section can only be changed in your settings",
-        "projectOnlySection": "Settings in this section can only be set for a book",
         "emptySection": "This section has no settings yet",
         "unknownSection": "There is no settings section {{section}}",
         "noProject": "No book is open in this window, so there are no book settings",
         "notSavedTitle": "Setting not saved",
         "unknownTitle": "Setting may not be saved",
         "notSaved": "{{title}}: {{reason}}",
-        "searchTitle": "Search Results",
         "fileTitle": "Settings File",
         "fileDescription": "Edit this layer's settings file directly (JSON with comments)",
         "fileKeyword": "settings.json"
@@ -68,10 +79,28 @@
     "window": {
         "title": "Settings",
         "close": "Close",
-        "nav": "Settings sections",
-        "tabs": "Settings scope",
-        "user": "User",
+        "nav": "Settings pages",
+        "tabs": "Whose settings to change",
+        "user": "All Books",
         "project": "This Book",
+        "onlyBook": "Only “{{title}}”",
+        "onlyBookUntitled": "Only This Book",
+        "changed": "{{count}} changed",
+        "changedBook": "{{count}} set for this book",
+        "resetAll": "Reset All",
+        "sharedPlace": "Nothing on this page can be set per book; all books share it.",
+        "projectOnlyPlace": "This page can only be set for a book.",
+        "toEverywhere": "Change for All Books",
+        "toBook": "Change for “{{title}}”",
+        "toBookUntitled": "Change for This Book",
+        "sharedPart": "Shared by all books",
+        "wholePage": "Whole page",
+        "hitChoice": "{{place}} · option “{{choice}}”",
+        "hits": "Search results",
+        "hitCount_one": "{{count}} result",
+        "hitCount_other": "{{count}} results",
+        "showAll": "Show All Settings",
+        "listSeparator": ", ",
         "invalid": "Settings file has errors",
         "openAction": "Open",
         "invalidAt": "Line {{line}}, column {{column}}: {{reason}}",
@@ -82,16 +111,12 @@
         "empty": "There are no settings to show",
         "search": "Search settings",
         "clearSearch": "Clear search",
-        "noResults": "No settings found",
-        "pages": "Pages",
-        "openPage": "Open",
-        "openHit": "Open: {{title}}",
+        "noResults": "Nothing matches “{{query}}”",
         "back": "Back to {{title}}",
-        "results": "{{settings}} settings, {{pages}} pages",
-        "groups": {
-            "app": "General",
-            "ai": "Writing assistant",
-            "plugins": "Extensions"
+        "resetConfirm": {
+            "title": "Reset all {{count}} of these?",
+            "user": "Back to the default: {{titles}}.",
+            "project": "Back to what all books use: {{titles}}."
         },
         "leave": {
             "title": "Discard unsaved changes?",
@@ -122,7 +147,7 @@
     },
     "file": {
         "label": "Settings file ({{layer}})",
-        "user": "User",
+        "user": "All Books",
         "project": "This Book",
         "tabKey": "inserts an indent",
         "escThen": "then",
@@ -138,8 +163,7 @@
         "failed": "Not saved: {{reason}}"
     },
     "list": {
-        "excludedUser": "{{titles}}: can only be changed in user settings",
-        "excludedProject": "{{titles}}: can only be set for a book",
+        "excluded": "{{titles}}: can only be set for a book",
         "notSaved": "Not saved: {{reason}}",
         "separator": ", "
     },
@@ -163,14 +187,17 @@
         "reload": "Reload"
     },
     "row": {
-        "reset": "Reset to Default",
-        "inherited": "From your settings",
-        "remove": "Remove Book Setting",
-        "modified": "Modified",
+        "reset": "Reset",
+        "resetTo": "Reset to {{value}}",
+        "resetNamed": "Reset “{{title}}” to {{value}}",
+        "wasDefault": "It was {{value}}",
+        "wasEverywhere": "All books use {{value}}",
+        "inherited": "Same as all books",
+        "modified": "Changed",
         "readOnly": "Read-only",
-        "overridden": "“{{title}}” uses {{value}}; changes here don't apply to that book",
-        "overriddenUntitled": "This book uses {{value}}; changes here don't apply to it",
-        "userOnly": "Can only be changed in user settings",
+        "overridden": "“{{title}}” uses {{value}}",
+        "overriddenUntitled": "This book uses {{value}}",
+        "shared": "Shared by all books",
         "projectOnly": "Can only be set for a book"
     },
     "pageList": {

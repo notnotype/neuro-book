@@ -1,11 +1,12 @@
 import type {PluginDescriptor} from "nbook/manifest";
 import {PRODUCT_VERSION} from "nbook/shared/product";
 import {evalObject} from "nbook/plugins/agent/shared/contracts";
+import {SETTINGS_SECTIONS_POINT} from "nbook/plugins/settings/shared/sections";
 
 import {BUILTIN_COMPONENTS, BUILTIN_ENTRY_KINDS, CANON_COMPONENTS_POINT} from "./shared/components";
 import {CANON_ENTRY_KINDS_POINT} from "./shared/entry-kinds";
 import {BUILTIN_TAG_DECLARATIONS, BUILTIN_VIEW_TAGS, CANON_TAGS_POINT} from "./shared/tags";
-import {canonSettings} from "./shared/settings";
+import {canonSettings, STORY_TIME_SECTION, STORY_TIME_SECTION_DECLARATION} from "./shared/settings";
 import {CANON_OBJECT_DOCS} from "./shared/agent-object-docs";
 
 /**
@@ -21,6 +22,7 @@ export const descriptor: PluginDescriptor = {
         ...BUILTIN_ENTRY_KINDS.map(({id, declaration}) => ({capability: CANON_ENTRY_KINDS_POINT, id, declaration})),
         ...[...BUILTIN_TAG_DECLARATIONS, ...BUILTIN_VIEW_TAGS].map(({id, declaration}) => ({capability: CANON_TAGS_POINT, id, declaration})),
         ...canonSettings.contributions,
+        {capability: SETTINGS_SECTIONS_POINT, id: STORY_TIME_SECTION, declaration: STORY_TIME_SECTION_DECLARATION},
         // eval 的全局对象（canon/agent-tools.md 的“eval 里的 canon 对象”）：只有声明，方法是服务端入口贡献的带 `global` 的工具。
         evalObject("nbook.canon.canon", {
             name: "canon",

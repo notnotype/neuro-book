@@ -2,8 +2,8 @@
  * `nbook.settings` 的消息目录（docs/specs/ui/i18n.md 的“目录与键”）。
  *
  * 第一条防止迁移改错文字：`LEGACY` 是迁移前（提交 e1abcc55a）代码里的双语字面量，按迁移后的键原样抄下，占位符还是旧的
- * `{name}` 写法。目录里的每个键都要在表里、表里的每个键都要在目录里，值换成 `{{name}}` 后逐字相同；数量键的各复数形都与
- * 旧文字相同，英文的单数形另列在 `ENGLISH_ONE`。以后有意改文字时，同一次改动里同步改这张表。
+ * `{name}` 写法。表里的每个键都要在目录里，值换成 `{{name}}` 后逐字相同；数量键的各复数形都与旧文字相同，英文的单数形另列在
+ * `ENGLISH_ONE`。以后有意改掉或拿掉一条文字时，同一次改动里从表里去掉它；新加的文字不进表。
  *
  * 第二条核对共享前端组件的键表：`ui/settings/text.ts` 手写了它们用到的键，这里确认每个键都在源语言目录里、且不多不少。
  */
@@ -37,23 +37,17 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "activityItems.nbook.settings.title": {"zh-CN": "设置", "en-US": "Settings"},
     "model.otherTitle": {"zh-CN": "插件设置", "en-US": "Plugin Settings"},
     "model.otherDescription": {"zh-CN": "未提供独立分区的插件设置", "en-US": "Settings from plugins that have no section of their own"},
-    "model.userOnlySection": {"zh-CN": "这个分区的设置仅可在用户设置中修改", "en-US": "Settings in this section can only be changed in your settings"},
-    "model.projectOnlySection": {"zh-CN": "这个分区的设置仅可在本作品中设置", "en-US": "Settings in this section can only be set for a book"},
     "model.emptySection": {"zh-CN": "这个分区还没有设置项", "en-US": "This section has no settings yet"},
     "model.unknownSection": {"zh-CN": "设置里没有分区 {section}", "en-US": "There is no settings section {section}"},
     "model.noProject": {"zh-CN": "这个窗口没有打开作品，没有本作品的设置", "en-US": "No book is open in this window, so there are no book settings"},
     "model.notSavedTitle": {"zh-CN": "设置没有保存", "en-US": "Setting not saved"},
     "model.unknownTitle": {"zh-CN": "设置可能没有保存", "en-US": "Setting may not be saved"},
     "model.notSaved": {"zh-CN": "{title}：{reason}", "en-US": "{title}: {reason}"},
-    "model.searchTitle": {"zh-CN": "搜索结果", "en-US": "Search Results"},
     "model.fileTitle": {"zh-CN": "设置文件", "en-US": "Settings File"},
     "model.fileDescription": {"zh-CN": "直接编辑这一层的设置文件（JSON，可以写注释）", "en-US": "Edit this layer's settings file directly (JSON with comments)"},
     "model.fileKeyword": {"zh-CN": "settings.json", "en-US": "settings.json"},
     "window.title": {"zh-CN": "设置", "en-US": "Settings"},
     "window.close": {"zh-CN": "关闭", "en-US": "Close"},
-    "window.nav": {"zh-CN": "设置分区", "en-US": "Settings sections"},
-    "window.tabs": {"zh-CN": "设置的范围", "en-US": "Settings scope"},
-    "window.user": {"zh-CN": "用户", "en-US": "User"},
     "window.project": {"zh-CN": "本作品", "en-US": "This Book"},
     "window.invalid": {"zh-CN": "设置文件格式有误", "en-US": "Settings file has errors"},
     "window.openAction": {"zh-CN": "打开", "en-US": "Open"},
@@ -64,21 +58,12 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "window.empty": {"zh-CN": "没有可以显示的设置", "en-US": "There are no settings to show"},
     "window.search": {"zh-CN": "搜索设置", "en-US": "Search settings"},
     "window.clearSearch": {"zh-CN": "清空搜索", "en-US": "Clear search"},
-    "window.noResults": {"zh-CN": "没有找到设置", "en-US": "No settings found"},
-    "window.pages": {"zh-CN": "页面", "en-US": "Pages"},
-    "window.openPage": {"zh-CN": "打开", "en-US": "Open"},
-    "window.openHit": {"zh-CN": "打开：{title}", "en-US": "Open: {title}"},
     "window.back": {"zh-CN": "返回 {title}", "en-US": "Back to {title}"},
-    "window.results": {"zh-CN": "{settings} 个设置、{pages} 个页面", "en-US": "{settings} settings, {pages} pages"},
-    "window.groups.app": {"zh-CN": "通用", "en-US": "General"},
-    "window.groups.ai": {"zh-CN": "写作助手", "en-US": "Writing assistant"},
-    "window.groups.plugins": {"zh-CN": "扩展", "en-US": "Extensions"},
     "window.leave.title": {"zh-CN": "放弃未保存的更改？", "en-US": "Discard unsaved changes?"},
     "window.leave.description": {"zh-CN": "“{title}”有未保存的更改。离开此页面后，这些更改将会丢失。", "en-US": "“{title}” has unsaved changes. They will be lost if you leave this page."},
     "window.leave.discard": {"zh-CN": "放弃", "en-US": "Discard"},
     "window.leave.keepEditing": {"zh-CN": "继续编辑", "en-US": "Keep Editing"},
     "file.label": {"zh-CN": "设置文件（{layer}）", "en-US": "Settings file ({layer})"},
-    "file.user": {"zh-CN": "用户", "en-US": "User"},
     "file.project": {"zh-CN": "本作品", "en-US": "This Book"},
     "file.tabKey": {"zh-CN": "插入缩进", "en-US": "inserts an indent"},
     "file.escThen": {"zh-CN": "后", "en-US": "then"},
@@ -92,8 +77,6 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "file.conflict": {"zh-CN": "未保存：文件已在别处被修改。“重新读取”会放弃这里的更改，“仍然保存”会覆盖别处的修改。", "en-US": "Not saved: the file was changed elsewhere. Reload discards your changes here; Save Anyway overwrites the other changes."},
     "file.invalidText": {"zh-CN": "未保存：第 {line} 行第 {column} 列：{reason}", "en-US": "Not saved: line {line}, column {column}: {reason}"},
     "file.failed": {"zh-CN": "未保存：{reason}", "en-US": "Not saved: {reason}"},
-    "list.excludedUser": {"zh-CN": "{titles}仅可在用户设置中修改", "en-US": "{titles}: can only be changed in user settings"},
-    "list.excludedProject": {"zh-CN": "{titles}仅可在本作品中设置", "en-US": "{titles}: can only be set for a book"},
     "list.notSaved": {"zh-CN": "未保存：{reason}", "en-US": "Not saved: {reason}"},
     "list.separator": {"zh-CN": "、", "en-US": ", "},
     // 下面四条是选项提供者不可用的原因，晚于上面的迁移：抄自提交 452ae72bf 的 `web/choices.ts`。
@@ -111,15 +94,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "pageFrame.renderFailed": {"zh-CN": "这个分区出错了", "en-US": "This section crashed"},
     "pageFrame.retry": {"zh-CN": "重试", "en-US": "Retry"},
     "pageFrame.reload": {"zh-CN": "重新加载", "en-US": "Reload"},
-    "row.reset": {"zh-CN": "恢复默认", "en-US": "Reset to Default"},
-    "row.inherited": {"zh-CN": "来自用户设置", "en-US": "From your settings"},
-    "row.remove": {"zh-CN": "移除本作品的设置", "en-US": "Remove Book Setting"},
-    "row.modified": {"zh-CN": "已修改", "en-US": "Modified"},
     "row.readOnly": {"zh-CN": "只读", "en-US": "Read-only"},
-    "row.overridden": {"zh-CN": "《{title}》已单独设为{value}，此处的更改在该作品中不生效", "en-US": "“{title}” uses {value}; changes here don't apply to that book"},
-    "row.overriddenUntitled": {"zh-CN": "本作品已单独设为{value}，此处的更改在该作品中不生效", "en-US": "This book uses {value}; changes here don't apply to it"},
-    "row.userOnly": {"zh-CN": "仅可在用户设置中修改", "en-US": "Can only be changed in user settings"},
-    "row.projectOnly": {"zh-CN": "仅可在本作品中设置", "en-US": "Can only be set for a book"},
     "pageList.back": {"zh-CN": "返回", "en-US": "Back"},
     "pageList.modified": {"zh-CN": "有改动", "en-US": "Modified"},
     "saveBar.save": {"zh-CN": "保存", "en-US": "Save"},
@@ -180,11 +155,13 @@ const CATALOGS = {"zh-CN": zhCN, "en-US": enUS} as const;
 const baseKey = (key: string): string => key.replace(/_(?:zero|one|two|few|many|other)$/u, "");
 
 describe("nbook.settings 的目录", () => {
-    it("每个键的文字与迁移前的字面量逐字相同（占位符从 {name} 换成 {{name}}），两边的键一一对应", () => {
+    it("迁移来的文字逐字相同（占位符从 {name} 换成 {{name}}）；两种语言的键一一对应", () => {
+        const keys = (catalog: (typeof CATALOGS)[keyof typeof CATALOGS]) => [...new Set(Object.keys(flattenCatalog(catalog)).map(baseKey))].sort();
+        expect(keys(enUS)).toEqual(keys(zhCN));
         for (const [locale, catalog] of Object.entries(CATALOGS)) {
-            const flat = flattenCatalog(catalog);
-            expect({locale, keys: [...new Set(Object.keys(flat).map(baseKey))].sort()}).toEqual({locale, keys: Object.keys(LEGACY).sort()});
-            for (const [key, value] of Object.entries(flat)) {
+            const migrated = Object.entries(flattenCatalog(catalog)).filter(([key]) => LEGACY[baseKey(key)] !== undefined);
+            expect({locale, keys: [...new Set(migrated.map(([key]) => baseKey(key)))].sort()}).toEqual({locale, keys: Object.keys(LEGACY).sort()});
+            for (const [key, value] of migrated) {
                 const written = (locale === "en-US" ? ENGLISH_ONE[key] : undefined) ?? LEGACY[baseKey(key)]![locale as keyof typeof CATALOGS];
                 const legacy = written.replace(/\{(\w+)\}/gu, "{{$1}}");
                 expect({locale, key, value}).toEqual({locale, key, value: legacy});

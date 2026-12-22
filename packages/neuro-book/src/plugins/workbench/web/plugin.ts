@@ -100,10 +100,10 @@ const Notifications = defineAsyncComponent(() => import("./components/WorkbenchN
  * 贡献真正的头像，这一条随之删去。排在设置齿轮（1000）之上。
  */
 const PROFILE_ITEM = "nbook.workbench.profile";
-/** 设置窗口左栏的“主题”页；标题取约定键 `settingsPages.themes.title`（本地 id 是去掉插件 id 的 `themes`）。 */
+/** 设置窗口“外观”页里的“主题”分区；标题取约定键 `settingsPages.themes.title`（本地 id 是去掉插件 id 的 `themes`）。 */
 const THEME_SETTINGS_PAGE = "nbook.workbench.themes";
 /** 只在用户层：我的主题存在用户记录里，本作品标签下没有可编辑的东西。 */
-const THEME_SETTINGS_PAGE_DECLARATION: WrittenSettingsPageDeclaration = {icon: "i-lucide-palette", category: "app", order: 20, layers: ["user"], description: workbenchText("settingsPages.themes.description")};
+const THEME_SETTINGS_PAGE_DECLARATION: WrittenSettingsPageDeclaration = {icon: "i-lucide-palette", category: "app", place: "appearance", order: 20, layers: ["user"], description: workbenchText("settingsPages.themes.description")};
 const PROFILE_DECLARATION: Omit<ActivityBarItemDeclaration, "title"> = {
     icon: "i-lucide-user-round",
     order: 900,

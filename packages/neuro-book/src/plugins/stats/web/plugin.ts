@@ -60,13 +60,14 @@ const SHOW_DECLARATION: WrittenCommandDeclaration = {
     expose: {agent: "never"},
 };
 
-// order 50：“网络”（40）之后。清除只在用户层。
+// “统计与隐私”页的第一个分区。清除只在用户层。
 const STATS_PAGE: WrittenSettingsPageDeclaration = {
     title: statsText("settingsPages.nbook.stats.title"),
     description: statsText("settingsPages.nbook.stats.description"),
     icon: "i-lucide-chart-column",
     category: "app",
-    order: 50,
+    place: "privacy",
+    order: 10,
     layout: "column",
     layers: ["user"],
     keywords: [statsText("keywords.words"), statsText("keywords.usage")],

@@ -13,7 +13,7 @@ import type {PropType} from "vue";
 import {createSettingsScene} from "nbook/plugins/settings/web/lab/scene-data";
 import {createSettingsHost} from "nbook/plugins/settings/web/lab/settings-host";
 import type {SettingsHost} from "nbook/plugins/settings/web/lab/settings-host";
-import {SCENE_PROJECT_FILE} from "nbook/plugins/settings/web/lab/scene-data";
+import {SCENE_BOOK, SCENE_PROJECT_FILE} from "nbook/plugins/settings/web/lab/scene-data";
 import {modelsSettings} from "nbook/plugins/settings/web/lab/scene-settings";
 import type {SettingsWindowSceneId} from "nbook/plugins/settings/web/lab/scene-settings";
 import type {NotificationInput} from "nbook/plugins/workbench/shared/contracts";
@@ -90,12 +90,11 @@ function describedText(element: Element): string {
 }
 
 describe("SettingsWindow", () => {
-    it("左栏三组各有组标题；绑定作品时有“用户 | 本作品”，没绑定没有；外观分区按小组画控件", async () => {
+    it("左栏固定的几页在前、插件自己的页在后；绑定作品时有“所有作品 | 书名”，没绑定没有；外观按小组画控件", async () => {
         await scene("user");
-        expect(navIds()).toEqual(["nbook.appearance", "example.models.main", "example.snippets.main", "other", "file"]);
-        expect(one("[data-settings-nav-current]").dataset.settingsNav).toBe("nbook.appearance");
-        expect(document.body.querySelector("[data-settings-tabs]")).not.toBeNull();
-        expect(one("[data-settings-section='nbook.appearance']").textContent).toContain(t("settingsSections.nbook.appearance.description"));
+        expect(navIds()).toEqual(["appearance", "advanced", "example.models.main", "example.snippets.main"]);
+        expect(one("[data-settings-nav-current]").dataset.settingsNav).toBe("appearance");
+        expect(all("[data-settings-tabs] [role='radio']").map((tab) => tab.textContent?.trim())).toEqual([t("window.user"), SCENE_BOOK]);
         expect(all("[data-settings-group]").map((group) => group.dataset.settingsGroup)).toEqual(["ui", "language"]);
         expect(selected(appearanceSetting.key)).toBe("跟随系统");
         // 分段控件与单选组拿不到 `<label for>` 的名字，经 aria-labelledby 指向行的标题。
@@ -108,16 +107,59 @@ describe("SettingsWindow", () => {
         expect(document.body.querySelector("[data-settings-tabs]")).toBeNull();
     });
 
-    it("层切换整组、左栏的节与设置行带稳定名（agent/page-agent.md 输出 6）", async () => {
-        await scene("user");
+    it("层切换整组、左栏的页、页里的入口与设置行带稳定名（agent/page-agent.md 输出 6）", async () => {
+        const {host} = await scene("user");
         expect(one("[data-settings-tabs]").dataset.nbTarget).toBe("settings.layers");
-        const nav = one("[data-settings-nav='nbook.appearance']");
-        expect([nav.dataset.nbTarget, nav.dataset.nbKey]).toEqual(["settings.section", "nbook.appearance"]);
+        const nav = one("[data-settings-nav='appearance']");
+        expect([nav.dataset.nbTarget, nav.dataset.nbKey]).toEqual(["settings.section", "appearance"]);
         const row = one(`[data-settings-row="${appearanceSetting.key}"]`);
         expect([row.dataset.nbTarget, row.dataset.nbKey]).toEqual(["settings.row", appearanceSetting.key]);
+        host.window.select("advanced");
+        await flushPromises();
+        const entry = one("[data-settings-page-list-item='file']");
+        expect([entry.dataset.nbTarget, entry.dataset.nbKey]).toEqual(["settings.entry", "file"]);
     });
 
-    it("改值经窗口模型写当前标签那一层；本作品标签下沿用的行照常可改、改了才写本作品层；只允许用户层的项不列出，末尾说明", async () => {
+    it("整块的分区在它那一页里是一个入口：点开换成它自己，标题区写“‹ 高级”，返回回到这一页", async () => {
+        const {host} = await scene("user");
+        one("[data-settings-nav='advanced']").click();
+        await flushPromises();
+        one("[data-settings-page-list-item='file']").click();
+        await flushPromises();
+        expect(host.window.section.value).toBe("file");
+        expect(one("[data-settings-heading] h2").textContent).toBe(t("model.fileTitle"));
+        expect(one("[data-settings-nav-current]").dataset.settingsNav).toBe("advanced");
+        const back = one("[data-settings-heading-back]");
+        expect(back.getAttribute("aria-label")).toBe(t("window.back", {title: t("places.advanced")}));
+        back.click();
+        await flushPromises();
+        expect(one("[data-settings-heading] h2").textContent).toBe(t("places.advanced"));
+        expect(document.body.querySelector("[data-settings-page-list-item='file']")).not.toBeNull();
+    });
+
+    it("“全部还原”先问一遍、写出要还原哪几项；取消什么也不动，确认后这一页的改动都删掉", async () => {
+        const {host} = await scene("user");
+        segment(themeSetting.key, "macOS").click();
+        await flushPromises();
+        expect(one("[data-settings-changed]").textContent).toContain(t("window.changed", {count: 2}));
+        const press = async (label: string): Promise<void> => {
+            one("[data-settings-reset-all]").click();
+            await flushPromises();
+            const dialog = one("[role='alertdialog']");
+            expect(dialog.textContent).toContain(t("window.resetConfirm.title", {count: 2}));
+            expect(dialog.textContent).toContain("主题、明暗");
+            [...dialog.querySelectorAll("button")].find((button) => button.textContent?.trim() === label)!.click();
+            await vi.waitFor(() => expect(document.body.querySelector("[role='alertdialog']")).toBeNull());
+        };
+        const before = host.user.values();
+        await press("取消");
+        expect(host.user.values()).toEqual(before);
+        await press(t("window.resetAll"));
+        await vi.waitFor(() => expect(host.user.values()).toEqual({}));
+        expect(document.body.querySelector("[data-settings-changed]")).toBeNull();
+    });
+
+    it("改值写给当前范围；看着一本书时没另设的行照常可改、改了才写进本作品；只有共用一份的项写“所有作品共用”、拨不动", async () => {
         const {host} = await scene("user");
         segment(appearanceSetting.key, "深色").click();
         await flushPromises();
@@ -125,12 +167,15 @@ describe("SettingsWindow", () => {
         expect(selected(appearanceSetting.key)).toBe("深色");
 
         const tabs = all("[data-settings-tabs] button[role='radio']");
-        tabs.find((button) => button.textContent?.trim() === t("window.project"))?.click();
+        tabs.find((button) => button.textContent?.trim() === SCENE_BOOK)?.click();
         await flushPromises();
         expect(host.window.layer.value).toBe("project");
-        expect(document.body.querySelector("[data-settings-row='nbook.settings/locale']")).toBeNull();
-        expect(one("[data-settings-excluded]").textContent).toBe(t("list.excludedUser", {titles: t("settings.locale.title")}));
-        // 沿用的行照常画控件、显示用户层的值，标“来自用户设置”（输出 12）
+        expect(one("[data-settings-only-book]").textContent).toBe(t("window.onlyBook", {title: SCENE_BOOK}));
+        const locale = one("[data-settings-row='nbook.settings/locale']");
+        expect(locale.dataset.settingsRowState).toBe("shared");
+        expect(locale.querySelector("[data-settings-row-shared]")?.textContent).toBe(t("row.shared"));
+        expect([...locale.querySelectorAll("button")].every((button) => button.disabled)).toBe(true);
+        // 没另设的行照常画控件、显示所有作品用的值，读屏念“和所有作品用的一样”（输出 12）
         const theme = one(`[data-settings-row="${themeSetting.key}"]`);
         expect(theme.dataset.settingsRowState).toBe("inherit");
         expect(theme.querySelector("[data-settings-row-inherited]")?.textContent).toBe(t("row.inherited"));
@@ -298,30 +343,31 @@ describe("SettingsWindow", () => {
         expect(control().hasAttribute("disabled")).toBe(true);
     });
 
-    it("左栏：上下键（窄窗口横排时左右键同义）切到上一个、下一个可用分区，焦点跟着走；停用项说明原因、点了不动；窗口没有标题栏，可访问名称是“设置”，关闭按钮关窗口", async () => {
+    it("左栏：上下键（窄窗口横排时左右键同义）切到上一页、下一页，焦点跟着走；看着一本书时没有单本书设置的页标出来、照样能去；窗口没有标题栏，可访问名称是“设置”，关闭按钮关窗口", async () => {
         const {host} = await scene("project");
-        const first = host.window.section.value;
+        const press = async (key: string): Promise<string | undefined> => {
+            one("[data-settings-nav-current]").dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true}));
+            await flushPromises();
+            return one("[data-settings-nav-current]").dataset.settingsNav;
+        };
         one("[data-settings-nav-current]").focus();
-        one("[data-settings-nav-current]").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true}));
-        await flushPromises();
-        // 模型服务只在用户设置里，本作品标签下停用、被跳过。
-        expect(host.window.section.value).toBe("example.snippets.main");
+        expect(await press("ArrowDown")).toBe("advanced");
         expect(document.activeElement).toBe(one("[data-settings-nav-current]"));
-        const models = one("[data-settings-nav='example.models.main']");
-        expect(models.getAttribute("aria-disabled")).toBe("true");
-        expect(document.getElementById(models.getAttribute("aria-describedby") ?? "")?.textContent).toBeTruthy();
-        models.click();
+        expect(await press("ArrowRight")).toBe("example.models.main");
+        // 模型服务只有所有作品共用的一份：标出来、照样能去，页顶写明并给一个去处。
+        expect(all("[data-settings-nav-shared]").map((item) => item.dataset.settingsNav)).toEqual(["example.models.main"]);
+        expect(one("[data-settings-place-notice]").textContent).toContain(t("window.sharedPlace"));
+        expect(document.body.querySelector("[data-settings-only-book]")).toBeNull();
+        expect(await press("ArrowLeft")).toBe("advanced");
+        expect(await press("End")).toBe("example.snippets.main");
+        expect(await press("ArrowDown")).toBe("example.snippets.main");
+        expect(await press("Home")).toBe("appearance");
+        host.window.select("example.models.main");
         await flushPromises();
-        expect(host.window.section.value).toBe("example.snippets.main");
-        one("[data-settings-nav-current]").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowLeft", bubbles: true}));
+        one("[data-settings-to-everywhere]").click();
         await flushPromises();
-        expect(host.window.section.value).toBe(first);
-        one("[data-settings-nav-current]").dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true}));
-        await flushPromises();
-        expect(host.window.section.value).toBe("example.snippets.main");
-        one("[data-settings-nav-current]").dispatchEvent(new KeyboardEvent("keydown", {key: "Home", bubbles: true}));
-        await flushPromises();
-        expect(host.window.section.value).toBe("nbook.appearance");
+        expect([host.window.layer.value, host.window.section.value]).toEqual(["user", "example.models.main"]);
+        expect(document.body.querySelector("[data-settings-place-notice]")).toBeNull();
         // 窗口没有标题栏（输出 16）：“设置”只作可访问名称，关闭按钮在右上角
         const dialog = one("[role='dialog']");
         expect(dialog.querySelector("header.nb-dialog__header")).toBeNull();
@@ -376,8 +422,7 @@ describe("page 页面的寿命（输出 6）", () => {
         await flushPromises();
         expect(one("[data-page-layer]").textContent).toBe("project");
         expect(counts).toEqual({mounted: 1, unmounted: 0, loads: 1});
-        // 主题指向这里没有的外观分区，落在“其它”。
-        one("[data-settings-nav='other']").click();
+        one("[data-settings-nav='advanced']").click();
         await flushPromises();
         expect(counts.unmounted).toBe(1);
         one("[data-settings-nav='x.page.main']").click();
@@ -444,16 +489,17 @@ describe("page 页面的寿命（输出 6）", () => {
 });
 
 describe("搜索与未保存保护（输出 21、22）", () => {
-    it("Mod+F 在窗口里聚焦搜索框；搜到的项可以直接改；框里有字时 Esc 只清空、回到原分区，空了再按才关窗口", async () => {
-        const {host} = await scene("other");
+    it("Mod+F 在窗口里聚焦搜索框；边打字右边边显示第一处所在的页，可以直接改；框里有字时 Esc 只清空、停在找到的那一页，空了再按才关窗口", async () => {
+        const {host} = await scene("user");
         one("[data-settings-nav-current]").dispatchEvent(new KeyboardEvent("keydown", {key: "f", code: "KeyF", ctrlKey: true, bubbles: true, cancelable: true}));
         const input = one("[data-settings-search] input, input[data-settings-search]") as HTMLInputElement;
         expect(document.activeElement).toBe(input);
         input.value = "落款";
         input.dispatchEvent(new Event("input"));
         await flushPromises();
-        expect(all("[data-settings-row]").map((row) => row.dataset.settingsRow)).toEqual(["example.notes/signature"]);
-        expect(document.body.querySelector("[data-settings-nav-current]")?.getAttribute("aria-current")).toBeNull();
+        expect(all("[data-settings-result]").map((hit) => hit.dataset.settingsResult)).toEqual(["example.notes/signature"]);
+        expect(host.window.section.value).toBe("other");
+        expect(document.activeElement).toBe(input);
         const signature = one("[data-settings-row='example.notes/signature'] input") as HTMLInputElement;
         signature.dispatchEvent(new FocusEvent("focusin", {bubbles: true}));
         signature.value = "——雾港";
@@ -464,7 +510,7 @@ describe("搜索与未保存保护（输出 21、22）", () => {
         input.value = "没有这样的设置";
         input.dispatchEvent(new Event("input"));
         await flushPromises();
-        expect(one("[data-settings-no-results]").textContent).toBe(t("window.noResults"));
+        expect(one("[data-settings-no-results]").textContent).toContain(t("window.noResults", {query: "没有这样的设置"}));
         const escape = new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true});
         input.dispatchEvent(escape);
         await flushPromises();
@@ -474,31 +520,41 @@ describe("搜索与未保存保护（输出 21、22）", () => {
         expect(host.window.open.value).toBe(true);
     });
 
-    it("换搜索词时搜索结果里留着的不合格值丢掉，回来不复活", async () => {
+    it("离开这一页时没写进去的不合格值丢掉，回来不复活", async () => {
         const {host} = await scene("other");
-        host.window.search("常用标签");
-        await flushPromises();
         const tags = () => one("[data-settings-row='example.notes/tags']");
         (tags().querySelector("[data-nb-list-add]") as HTMLButtonElement).click();
         await flushPromises();
         expect(tags().querySelector("[data-settings-row-reasons]")).not.toBeNull();
-        host.window.search("常用标签 ");
+        host.window.search("语言");
         await flushPromises();
-        host.window.search("常用");
+        expect(host.window.section.value).toBe("nbook.appearance");
+        host.window.search("常用标签");
         await flushPromises();
         expect(tags().querySelector("[data-settings-row-reasons]")).toBeNull();
         expect(tags().querySelectorAll("[data-nb-list-item]")).toHaveLength(3);
     });
 
-    it("page 命中给“打开”，点了清空搜索并切到这个分区", async () => {
-        const {host} = await scene("other");
-        host.window.search("片段");
+    it("命中逐条列在左栏：上下键换下一处、右边跟着换页，点一条也一样；搜索词一直留着", async () => {
+        const {host} = await scene("user");
+        const input = one("[data-settings-search] input, input[data-settings-search]") as HTMLInputElement;
+        input.focus();
+        input.value = "片段";
+        input.dispatchEvent(new Event("input"));
         await flushPromises();
-        const hit = one("[data-settings-page-hit='example.snippets.main']");
-        expect(hit.getAttribute("aria-label")).toBe(t("window.openHit", {title: "常用片段"}));
-        hit.click();
+        const hits = () => all("[data-settings-result]").map((hit) => hit.dataset.settingsResult);
+        expect(hits().length).toBeGreaterThan(1);
+        expect(one("[data-settings-result-count]").textContent).toBe(t("window.hitCount", {count: hits().length}));
+        expect(hits()[0]).toBe("example.snippets.main");
+        expect(host.window.section.value).toBe("example.snippets.main");
+        input.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true, cancelable: true}));
         await flushPromises();
-        expect([host.window.query.value, host.window.section.value]).toEqual(["", "example.snippets.main"]);
+        expect(one("[data-settings-result-current]").dataset.settingsResult).toBe(hits()[1]);
+        expect(document.activeElement).toBe(input);
+        one("[data-settings-result]").click();
+        await flushPromises();
+        expect(one("[data-settings-result-current]").dataset.settingsResult).toBe(hits()[0]);
+        expect([host.window.query.value, host.window.section.value]).toEqual(["片段", "example.snippets.main"]);
     });
 
     it("页面报了未保存：点左栏别的分区先弹确认；继续编辑留在原处、焦点回到点的位置；放弃后切过去", async () => {
@@ -523,7 +579,7 @@ describe("搜索与未保存保护（输出 21、22）", () => {
         render(created.window);
         await flushPromises();
         context!.dirty(true);
-        const other = one("[data-settings-nav='other']");
+        const other = one("[data-settings-nav='advanced']");
         other.focus();
         other.click();
         await flushPromises();
@@ -888,7 +944,7 @@ describe("Lab“模型服务”：一张列表加下一级页面、草稿、未�
         await pick("DeepSeek");
         await fill(detailInputs()[1]!, "深度求索");
         expect(host.window.unsaved.value).toBe(true);
-        one("[data-settings-nav='nbook.appearance']").click();
+        one("[data-settings-nav='appearance']").click();
         await flushPromises();
         [...one("[role='alertdialog']").querySelectorAll("button")].find((button) => button.textContent?.trim() === t("window.leave.discard"))!.click();
         await flushPromises();
@@ -981,7 +1037,7 @@ describe("实现审查补的用例（Sonnet 第 1、2、9、10、13 条，第 5 
         expect(host.user.text()).toBe("{\r\n      \"example.notes/interval\": 120\r\n}\r\n");
     });
 
-    it("放弃确认框里按 Esc 等于“继续编辑”；从搜索框起手的放弃之后焦点回到搜索框", async () => {
+    it("有未保存的改动时打字搜索不自己跳页，回车去那一处才问；确认框里按 Esc 等于“继续编辑”，放弃之后焦点回到搜索框", async () => {
         const {host} = await scene("file");
         await ready();
         await (async () => {
@@ -994,20 +1050,22 @@ describe("实现审查补的用例（Sonnet 第 1、2、9、10、13 条，第 5 
         search.value = "语言";
         search.dispatchEvent(new Event("input"));
         await flushPromises();
-        expect(host.window.leaving.value).toEqual({kind: "search", query: "语言"});
+        expect([host.window.leaving.value, host.window.section.value]).toEqual([null, "file"]);
+        key(search, {key: "Enter"});
+        await flushPromises();
+        expect(host.window.leaving.value).toMatchObject({kind: "section", key: "nbook.settings/locale"});
         key(one("[role='alertdialog']"), {key: "Escape"});
         await vi.waitFor(() => expect(host.window.leaving.value).toBeNull());
-        expect(host.window.query.value).toBe("");
+        expect([host.window.query.value, host.window.section.value]).toEqual(["语言", "file"]);
         expect(host.window.unsaved.value).toBe(true);
         await vi.waitFor(() => expect(document.body.querySelector("[role='alertdialog']")).toBeNull());
 
         search.focus();
-        search.value = "语言";
-        search.dispatchEvent(new Event("input"));
+        key(search, {key: "Enter"});
         await flushPromises();
         [...one("[role='alertdialog']").querySelectorAll("button")].find((button) => button.textContent?.trim() === t("window.leave.discard"))!.click();
         await flushPromises();
-        expect(host.window.query.value).toBe("语言");
+        expect([host.window.query.value, host.window.section.value]).toEqual(["语言", "nbook.appearance"]);
         await vi.waitFor(() => expect(document.activeElement).toBe(one("[data-settings-search] input")));
     });
 
@@ -1319,17 +1377,15 @@ describe("标题区：层警告、定位与页面级操作（输出 3、13、19�
         expect(document.body.querySelector("[data-page-action]")).toBeNull();
     });
 
-    it("页面登记标题替换：标题区写“‹ 页面标题”与下一级的标题、说明收起；点返回由页面退一级；被盖过的旧登记撤销时不动新的", async () => {
+    it("页面登记标题替换：标题区写“‹ 页面标题”与下一级的标题；点返回由页面退一级；被盖过的旧登记撤销时不动新的", async () => {
         const {events} = claimingHost();
         await flushPromises();
         await vi.waitFor(() => expect(document.body.querySelector("[data-claim-page]")).not.toBeNull());
         expect(titleText()).toBe("页面");
-        expect(document.body.querySelector("[data-settings-heading-description]")?.textContent).toBe("页面的说明");
         expect(document.body.querySelector("[data-settings-heading-back]")).toBeNull();
         await claim("深层 A");
         expect(titleText()).toBe("深层 A");
         expect(one("[data-settings-heading-back]").textContent?.trim()).toBe("页面");
-        expect(document.body.querySelector("[data-settings-heading-description]")).toBeNull();
         await claim("深层 B");
         expect(titleText()).toBe("深层 B");
         one("[data-settings-heading-back]").click();
@@ -1341,10 +1397,9 @@ describe("标题区：层警告、定位与页面级操作（输出 3、13、19�
         await flushPromises();
         expect(titleText()).toBe("页面");
         expect(document.body.querySelector("[data-settings-heading-back]")).toBeNull();
-        expect(document.body.querySelector("[data-settings-heading-description]")?.textContent).toBe("页面的说明");
     });
 
-    it("标题替换随页面的寿命：切标签保留；离开分区、开始搜索、关窗口再开都回到页面标题", async () => {
+    it("标题替换随页面的寿命：切标签保留；离开分区、搜到别的页、关窗口再开都回到页面标题", async () => {
         const {created, events} = claimingHost();
         await flushPromises();
         await vi.waitFor(() => expect(document.body.querySelector("[data-claim-page]")).not.toBeNull());
@@ -1355,21 +1410,22 @@ describe("标题区：层警告、定位与页面级操作（输出 3、13、19�
         expect(events).toEqual([]);
         expect(titleText()).toBe("深层 A");
         // 离开分区：下一个分区的标题不被上一个页面的登记占着。
-        one("[data-settings-nav='other']").click();
+        one("[data-settings-nav='advanced']").click();
         await flushPromises();
         expect(events).toEqual(["unmount"]);
-        expect(titleText()).toBe(t("model.otherTitle"));
+        expect(titleText()).toBe(t("places.advanced"));
         one("[data-settings-nav='x.page.main']").click();
         await flushPromises();
         await vi.waitFor(() => expect(document.body.querySelector("[data-claim-page]")).not.toBeNull());
         expect(titleText()).toBe("页面");
-        // 开始搜索：页面卸载，搜索结果的标题是搜索的标题；清空搜索回来是页面标题。
+        // 搜到别的页上的一项：右边换成那一页，不带着上一页的登记；回来是页面标题。
         await claim("深层 A");
         created.window.search("主题");
         await flushPromises();
         expect(document.body.querySelector("[data-settings-heading-back]")).toBeNull();
-        expect(titleText()).not.toBe("深层 A");
+        expect(titleText()).toBe(t("places.advanced"));
         created.window.search("");
+        created.window.select("x.page.main");
         await flushPromises();
         await vi.waitFor(() => expect(document.body.querySelector("[data-claim-page]")).not.toBeNull());
         expect(titleText()).toBe("页面");
@@ -1399,16 +1455,6 @@ describe("标题区：层警告、定位与页面级操作（输出 3、13、19�
         await flushPromises();
         await vi.waitFor(() => expect(document.body.querySelector("[data-claim-page]")).not.toBeNull());
         expect(titleText()).toBe("页面");
-    });
-
-    it("标题上的说明放不下时靠悬停显示全文；很长的说明只占一行", async () => {
-        claimingHost();
-        await flushPromises();
-        await vi.waitFor(() => expect(document.body.querySelector("[data-claim-page]")).not.toBeNull());
-        const description = one("[data-settings-heading-description]");
-        description.focus();
-        description.dispatchEvent(new PointerEvent("pointermove", {bubbles: true, pointerType: "mouse"}));
-        await vi.waitFor(() => expect(document.body.querySelector(".nb-ui-tooltip-surface")?.textContent).toContain("页面的说明"));
     });
 });
 
@@ -1446,24 +1492,17 @@ describe("左栏、搜索结果与命中高亮（输出 1、21）", () => {
         return created;
     }
 
-    /** 一个元素里所有 `<mark>` 的字。 */
-    const marks = (element: Element | null): string[] => [...(element?.querySelectorAll("mark") ?? [])].map((mark) => mark.textContent ?? "");
-    const rowOf = (key: string): HTMLElement => one(`[data-settings-row="${key}"]`);
-    const titleOf = (key: string): HTMLElement => rowOf(key).querySelector("label") as HTMLElement;
-    const descriptionOf = (key: string): HTMLElement | null => rowOf(key).querySelector(".settings-row__description");
+    const resultOf = (id: string): HTMLElement => one(`[data-settings-result="${id}"]`);
+    /** 一条命中里标出来的字。 */
+    const marks = (id: string): string[] => [...resultOf(id).querySelectorAll("mark")].map((mark) => mark.textContent ?? "");
+    /** 一条命中的两行字：名字、所在的页。 */
+    const linesOf = (id: string): Array<string | undefined> => [...resultOf(id).querySelectorAll(".settings-side__line")].map((line) => line.textContent?.trim());
     async function searchFor(created: ReturnType<typeof searchHost>, query: string): Promise<void> {
         created.window.search(query);
         await flushPromises();
     }
 
-    it("左栏三组的上方各有一个组标题，顺序是通用、写作助手、扩展；组标题之后才是这一组的分区；不再有分隔线", async () => {
-        await scene("user");
-        const order = all("[data-settings-nav-label], [data-settings-nav]").map((element) => element.dataset.settingsNavLabel === undefined ? element.dataset.settingsNav : `组：${element.textContent}`);
-        expect(order).toEqual([`组：${t("window.groups.app")}`, "nbook.appearance", `组：${t("window.groups.ai")}`, "example.models.main", `组：${t("window.groups.plugins")}`, "example.snippets.main", "other", "file"]);
-        expect(document.body.querySelector("[data-settings-nav-separator]")).toBeNull();
-    });
-
-    it("英文界面的组标题；没有归入分区的设置在左栏与标题里是“插件设置”（id 仍是 other），说明是“未提供独立分区的插件设置”", async () => {
+    it("没写去处的分区各是左栏的一页，按 app、ai、plugins 排在固定的几页后面；没有归入分区的设置在“高级”里，按插件分组；英文界面换成英文", async () => {
         const created = createSettingsHost({
             settings: [define("orphan", "孤儿", {section: "x.nowhere"})].map((definition) => ({plugin: "x.editor", definition})),
             sections: [
@@ -1480,121 +1519,55 @@ describe("左栏、搜索结果与命中高亮（输出 1、21）", () => {
         render(created.window, "en-US");
         await flushPromises();
         const english = settingsTestText("en-US").t;
-        expect(all("[data-settings-nav-label]").map((label) => label.textContent)).toEqual([english("window.groups.app"), english("window.groups.ai"), english("window.groups.plugins")]);
-        expect(one("[data-settings-nav='other']").textContent?.trim()).toBe(english("model.otherTitle"));
-        expect(one("[data-settings-heading] h2").textContent).toBe(english("model.otherTitle"));
-        expect(one("[data-settings-heading-description]").textContent).toBe(english("model.otherDescription"));
-        expect(english("model.otherTitle")).not.toBe(t("model.otherTitle"));
+        const shownNav = () => all("[data-settings-nav]").map((item) => item.textContent?.trim());
+        expect(shownNav()).toEqual([english("places.advanced"), "A", "B", "C"]);
+        expect(one("[data-settings-heading] h2").textContent).toBe(english("places.advanced"));
+        expect(all("[data-settings-section='other'] h3").map((title) => title.textContent)).toEqual(["x.editor"]);
+        expect(english("places.advanced")).not.toBe(t("places.advanced"));
 
         cleanup.splice(0).forEach((dispose) => dispose());
         document.body.innerHTML = "";
         await scene("other");
-        expect(one("[data-settings-nav='other']").textContent?.trim()).toBe(t("model.otherTitle"));
-        expect(one("[data-settings-heading] h2").textContent).toBe(t("model.otherTitle"));
-        expect(one("[data-settings-heading-description]").textContent).toBe(t("model.otherDescription"));
+        expect(one("[data-settings-nav-current]").textContent?.trim()).toBe(t("places.advanced"));
     });
 
-    it("左栏的分区是列表行：当前项标 aria-current、悬停与按下都没有缩放（类与行内样式里没有 scale）", async () => {
-        await scene("user");
-        const items = all("[data-settings-nav]");
-        expect(items.filter((item) => item.getAttribute("aria-current") === "page").map((item) => item.dataset.settingsNav)).toEqual(["nbook.appearance"]);
-        const target = items[1]!;
-        for (const type of ["pointerenter", "pointerdown", "mousedown"]) target.dispatchEvent(new MouseEvent(type, {bubbles: true}));
-        for (const item of items) {
-            expect(item.className).not.toMatch(/scale|active:/u);
-            expect(item.getAttribute("style") ?? "").not.toMatch(/scale|transform/u);
-        }
-    });
-
-    it("搜索结果的组标题：有小组写“分区名 › 小组名”（分区名淡色单独成段），没有小组只写分区名；页面命中在最后的“页面”组，每条一行、右端“打开 ›”", async () => {
+    it("命中一行两段：名字在上、所在的页在下，整页的命中写“整页”；名字对上的在前，只靠说明对上的在后；每个词各自标出，文字本身不变", async () => {
         const created = searchHost();
         await searchFor(created, "字号");
-        const groups = all("[data-settings-group]");
-        expect(groups.map((group) => group.dataset.settingsGroup)).toEqual(["x.editor.main#", "x.editor.main#terminal"]);
-        const [plain, grouped] = groups.map((group) => group.querySelector("h3")!);
-        expect(plain!.textContent?.trim()).toBe("编辑器");
-        expect(plain!.querySelector(".settings-list-section__crumb")).toBeNull();
-        expect(grouped!.textContent?.replace(/\s+/gu, " ").trim()).toBe("编辑器 › 终端");
-        expect(grouped!.querySelector(".settings-list-section__crumb")?.textContent).toBe("编辑器 ›");
+        expect(all("[data-settings-result]").map((hit) => hit.dataset.settingsResult)).toEqual(["x.editor/fontSize", "x.editor/termSize", "x.snippets.main"]);
+        expect(linesOf("x.editor/termSize")).toEqual(["终端字号", "编辑器"]);
+        expect(linesOf("x.snippets.main")).toEqual(["常用片段", t("window.wholePage")]);
+        expect(marks("x.editor/termSize")).toEqual(["字号"]);
+        // 只靠说明对上的：列出来，名字里没有这个词，不标。
+        expect(marks("x.snippets.main")).toEqual([]);
 
-        const pages = one("[data-settings-page-hits]");
-        expect(pages.querySelector("h3")?.textContent).toBe("页面");
-        // “页面”组排在所有设置组之后。
-        expect(one("[data-settings-list]").compareDocumentPosition(pages) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        const hits = all("[data-settings-page-hit]");
-        expect(hits.map((hit) => hit.dataset.settingsPageHit)).toEqual(["x.snippets.main"]);
-        expect(hits[0]!.tagName).toBe("BUTTON");
-        expect(hits[0]!.textContent).toContain("常用片段");
-        expect(hits[0]!.textContent?.trim().endsWith(t("window.openAction"))).toBe(true);
-        expect(one("[data-settings-result-count]").textContent).toBe(t("window.results", {settings: 2, pages: 1}));
-    });
-
-    it("高亮：标题与说明各自标出命中的字，每个词的所有命中都标；文本总值不变，list 行与页面命中都一样", async () => {
-        const created = searchHost();
-        await searchFor(created, "字号");
-        expect(marks(titleOf("x.editor/fontSize"))).toEqual(["字号"]);
-        expect(titleOf("x.editor/fontSize").textContent).toBe("字号");
-        expect(marks(descriptionOf("x.editor/fontSize"))).toEqual(["字号", "字号"]);
-        expect(descriptionOf("x.editor/fontSize")?.textContent).toBe("代码里的字号与行距；字号越大越清楚");
-        expect(marks(titleOf("x.editor/termSize"))).toEqual(["字号"]);
-        expect(titleOf("x.editor/termSize").textContent).toBe("终端字号");
-        // 页面命中：标题没有命中，说明里命中。
-        const hit = one("[data-settings-page-hit='x.snippets.main']");
-        expect(marks(hit.querySelector(".settings-window__hit-title"))).toEqual([]);
-        expect(marks(hit.querySelector(".settings-window__description"))).toEqual(["字号"]);
-        expect(hit.querySelector(".settings-window__description")?.textContent).toBe("插入片段时的字号与快捷键");
-
-        // 多个词：每个词各自标出；不是每个词都命中的项不在结果里。
-        await searchFor(created, "字号 行距");
-        expect(all("[data-settings-row]").map((row) => row.dataset.settingsRow)).toEqual(["x.editor/fontSize"]);
-        expect(marks(titleOf("x.editor/fontSize"))).toEqual(["字号"]);
-        expect(marks(descriptionOf("x.editor/fontSize"))).toEqual(["字号", "行距", "字号"]);
-        expect(descriptionOf("x.editor/fontSize")?.textContent).toBe("代码里的字号与行距；字号越大越清楚");
-
-        // 页面命中里两个词：标题与说明各标各的。
+        // 多个词：不是每个词都命中的项不在结果里。
         await searchFor(created, "片段 字号");
-        expect(marks(one("[data-settings-page-hit] .settings-window__hit-title"))).toEqual(["片段"]);
-        expect(marks(one("[data-settings-page-hit] .settings-window__description"))).toEqual(["片段", "字号"]);
+        expect(all("[data-settings-result]").map((hit) => hit.dataset.settingsResult)).toEqual(["x.snippets.main"]);
+        expect(marks("x.snippets.main")).toEqual(["片段"]);
     });
 
     it("高亮不分大小写，标出的是原文的写法；只靠键命中的项不标字", async () => {
         const created = searchHost();
         await searchFor(created, "FONT");
-        expect(marks(titleOf("x.editor/mixed"))).toEqual(["Font"]);
-        expect(titleOf("x.editor/mixed").textContent).toBe("Font Size 字体");
-        expect(marks(descriptionOf("x.editor/mixed"))).toEqual(["FONT", "font"]);
-        expect(descriptionOf("x.editor/mixed")?.textContent).toBe("FONT family 与 font weight");
-        // “字号”的键 x.editor/fontSize 里有 font：列出，但标题与说明里没有这个词。
-        expect(marks(rowOf("x.editor/fontSize"))).toEqual([]);
+        expect(marks("x.editor/mixed")).toEqual(["Font"]);
+        expect(linesOf("x.editor/mixed")[0]).toBe("Font Size 字体");
+        // “字号”的键 x.editor/fontSize 里有 font：列出，但名字里没有这个词。
+        expect(marks("x.editor/fontSize")).toEqual([]);
     });
 
-    it("高亮对特殊字符：尖括号、&、正则元字符都按字面找、按文字显示，不生成元素，文本总值不变", async () => {
+    it("高亮对特殊字符：尖括号、&、正则元字符都按字面找、按文字显示，不生成元素", async () => {
         const created = searchHost();
-        const original = {title: "<b>粗体</b> & (a+b)*", description: "1 < 2 && 3 > 2 [x] .*"};
-        const expectUnchanged = (): void => {
-            expect(titleOf("x.editor/special").textContent).toBe(original.title);
-            expect(descriptionOf("x.editor/special")?.textContent).toBe(original.description);
+        for (const query of ["<b>", "&", "(a+b)*"]) {
+            await searchFor(created, query);
+            expect(marks("x.editor/special")).toEqual([query]);
+            expect(linesOf("x.editor/special")[0]).toBe("<b>粗体</b> & (a+b)*");
             // 用户文字里的标签不会成为元素。
-            expect(rowOf("x.editor/special").querySelector("b")).toBeNull();
-        };
-        await searchFor(created, "<b>");
-        expect(marks(titleOf("x.editor/special"))).toEqual(["<b>"]);
-        expect(marks(descriptionOf("x.editor/special"))).toEqual([]);
-        expectUnchanged();
-        await searchFor(created, "&");
-        expect(marks(titleOf("x.editor/special"))).toEqual(["&"]);
-        expect(marks(descriptionOf("x.editor/special"))).toEqual(["&", "&"]);
-        expectUnchanged();
-        await searchFor(created, "(a+b)*");
-        expect(marks(titleOf("x.editor/special"))).toEqual(["(a+b)*"]);
-        expectUnchanged();
-        // `.*` 不是“任意文字”：只标原文里的那两个字符。
+            expect(resultOf("x.editor/special").querySelector("b")).toBeNull();
+        }
+        // `.*` 不是“任意文字”：只有说明里真写着这两个字符的那一项。
         await searchFor(created, ".*");
-        expect(marks(titleOf("x.editor/special"))).toEqual([]);
-        expect(marks(descriptionOf("x.editor/special"))).toEqual([".*"]);
-        expectUnchanged();
-        await searchFor(created, "[x]");
-        expect(marks(descriptionOf("x.editor/special"))).toEqual(["[x]"]);
-        expectUnchanged();
+        expect(all("[data-settings-result]").map((hit) => hit.dataset.settingsResult)).toEqual(["x.editor/special"]);
+        expect(marks("x.editor/special")).toEqual([]);
     });
 });

@@ -22,8 +22,8 @@ import {modelsPage} from "./pages";
 const keywords = [modelsText("keywords.apiKey"), modelsText("keywords.llm"), modelsText("keywords.provider")];
 
 // 标题省略：登记处补成约定键 `settingsPages.<本地 id>.title`（本地 id 是去掉插件 id 前缀的 `providers`、`roles`）。
-const PROVIDERS_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-server", category: "ai", order: 10, layout: "fill", layers: ["user"], description: modelsText("settingsPages.providers.description"), keywords};
-const ROLES_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-users-round", category: "ai", order: 20, layout: "fill", layers: ["user"], description: modelsText("settingsPages.roles.description")};
+const PROVIDERS_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-server", category: "ai", place: "models", order: 10,layout: "fill", layers: ["user"], description: modelsText("settingsPages.providers.description"), keywords};
+const ROLES_PAGE: WrittenSettingsPageDeclaration = {icon: "i-lucide-users-round", category: "ai", place: "models", order: 20,layout: "fill", layers: ["user"], description: modelsText("settingsPages.roles.description")};
 
 export const modelsBrowserPlugin: PluginDefinition = {
     id: descriptor.id,

@@ -199,31 +199,43 @@
     "settingsSections": {
         "reliability": {
             "title": "运行可靠性",
-            "description": "模型请求失败时的重试、卡死超时、上下文压缩的触发点、费用与重复调用的保护",
+            "description": "花费的提醒与上限、模型请求失败时的重试、卡死超时、上下文压缩的触发点",
             "groups": {
                 "requests": {
-                    "title": "模型请求"
+                    "title": "重试与等待"
                 },
                 "compaction": {
                     "title": "上下文压缩"
                 },
                 "guards": {
-                    "title": "保护"
-                },
-                "subagents": {
-                    "title": "子代理与后台任务"
-                },
-                "resume": {
-                    "title": "继续"
-                },
-                "codex": {
-                    "title": "Codex"
+                    "title": "花费"
                 }
             }
         },
+        "conversations": {
+            "title": "对话与派活",
+            "description": "停下之后怎么继续、子代理与后台任务的上限",
+            "groups": {
+                "resume": {
+                    "title": "继续"
+                },
+                "subagents": {
+                    "title": "派活"
+                }
+            }
+        },
+        "external": {
+            "title": "外部 Agent",
+            "description": "Claude Code、Codex 这类外部 Agent 能不能调用 NeuroBook"
+        },
         "requests": {
             "title": "模型请求记录",
-            "description": "记不记模型请求、存不存原始请求体、留多久"
+            "description": "记不记模型请求、存不存原始请求体、留多久、连续重复调用几次算兜圈子",
+            "groups": {
+                "loops": {
+                    "title": "兜圈子"
+                }
+            }
         }
     },
     "toolFailures": {

@@ -34,13 +34,14 @@ import {windowEnvironment} from "./environment";
 import {IssuesStore, remoteIssuesApi} from "./issues";
 import {useFeedbackText} from "./text";
 
-// order 57：“隐私”（55）之后。唯一的设置只在用户层。
+// “统计与隐私”页里排在“隐私”（20）之后。唯一的设置只在用户层。
 const SURVEYS_PAGE: WrittenSettingsPageDeclaration = {
     title: feedbackText("settingsPages.nbook.feedback.title"),
     description: feedbackText("settingsPages.nbook.feedback.description"),
     icon: "i-lucide-message-square",
     category: "app",
-    order: 57,
+    place: "privacy",
+    order: 30,
     layout: "column",
     layers: ["user"],
 };

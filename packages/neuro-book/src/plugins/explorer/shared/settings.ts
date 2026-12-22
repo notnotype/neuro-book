@@ -16,7 +16,8 @@ export const EXPLORER_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
     description: explorerText("settingsSections.nbook.explorer.description"),
     icon: "i-lucide-files",
     category: "app",
-    order: 20,
+    place: "works",
+    order: 30,
     groups: [{id: "tree"}],
 };
 

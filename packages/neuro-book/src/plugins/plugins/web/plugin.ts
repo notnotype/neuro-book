@@ -36,6 +36,7 @@ const SECTION: WrittenSettingsPageDeclaration = {
     description: pluginsText("settingsPages.installed.description"),
     icon: "i-lucide-puzzle",
     category: "plugins",
+    place: "plugins",
     layout: "fill",
     layers: ["user"],
 };

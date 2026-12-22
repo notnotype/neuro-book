@@ -483,6 +483,11 @@
             "description": "做自己的主题，或查看正在用的主题"
         }
     },
+    "settingsSections": {
+        "drag": {
+            "title": "拖动细项"
+        }
+    },
     "themeEditor": {
         "title": "主题编辑器",
         "close": "关闭",

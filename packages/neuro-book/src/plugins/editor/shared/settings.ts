@@ -17,14 +17,32 @@ export const EDITOR_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
     description: editorText("settingsSections.nbook.editor.description"),
     icon: "i-lucide-square-pen",
     category: "app",
-    order: 30,
+    place: "writing",
+    order: 10,
     groups: [
         {id: "tabs"},
         {id: "saving"},
-        {id: "images"},
-        {id: "markdown"},
         {id: "code"},
+        {id: "images"},
     ],
+};
+
+/** 正文的字体、字号与行距：和主题一起放在“外观”页。 */
+export const TYPOGRAPHY_SECTION = "nbook.editor.typography";
+export const TYPOGRAPHY_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
+    icon: "i-lucide-type",
+    category: "app",
+    place: "appearance",
+    order: 15,
+};
+
+/** 代码编辑器里不常动的几项，放在“高级”页。 */
+export const CODE_DETAILS_SECTION = "nbook.editor.code";
+export const CODE_DETAILS_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
+    icon: "i-lucide-code-xml",
+    category: "app",
+    place: "advanced",
+    order: 20,
 };
 
 /** 预览标签页：关掉时单击打开也是常驻标签，已有的 preview 标签立即转正。 */
@@ -168,7 +186,7 @@ export const MARKDOWN_LINE_HEIGHT_MAX = 300;
 export const MARKDOWN_LINE_HEIGHT_DEFAULT = 195;
 
 /**
- * Markdown 编辑器纸面的排版（settings-window 的“Markdown 正文”小组，docs/specs/workbench/editor.md 输出 52）：字体、字号、行距。
+ * Markdown 编辑器纸面的排版（docs/specs/workbench/editor.md 输出 52）：字体、字号、行距。
  * 字号与行距只允许用户层。对话里的 Markdown 不归它。
  */
 export const {settings: markdownSettings, contributions: markdownSettingContributions} = defineSettings("nbook.editor", {
@@ -177,13 +195,13 @@ export const {settings: markdownSettings, contributions: markdownSettingContribu
         default: "",
         description: editorText("settings.markdown.fontFamily.description"),
         layers: ["user"],
-        section: EDITOR_SECTION, group: "markdown", order: 10,
+        section: TYPOGRAPHY_SECTION, order: 10,
     },
     "markdown.fontSize": {
         schema: Type.Integer({minimum: MARKDOWN_FONT_SIZE_MIN, maximum: MARKDOWN_FONT_SIZE_MAX}),
         default: MARKDOWN_FONT_SIZE_DEFAULT,
         layers: ["user"],
-        section: EDITOR_SECTION, group: "markdown", order: 20,
+        section: TYPOGRAPHY_SECTION, order: 20,
         ui: {unit: editorText("settings.markdown.fontSize.unit")},
     },
     "markdown.lineHeight": {
@@ -191,21 +209,21 @@ export const {settings: markdownSettings, contributions: markdownSettingContribu
         default: MARKDOWN_LINE_HEIGHT_DEFAULT,
         description: editorText("settings.markdown.lineHeight.description"),
         layers: ["user"],
-        section: EDITOR_SECTION, group: "markdown", order: 30,
+        section: TYPOGRAPHY_SECTION, order: 30,
         ui: {unit: editorText("settings.markdown.lineHeight.unit")},
     },
 });
 
 /**
- * 源码编辑器（Monaco）的排版（settings-window 的“代码编辑器”小组）。Markdown 正文的排版不在这里。改动立即生效：编辑器
- * 不重建，缩进两项同时用到已打开的文件。
+ * 源码编辑器（Monaco）的排版：常用的四项在“写作与编辑”页，其余在“高级”页。Markdown 正文的排版不在这里。改动立即生效：
+ * 编辑器不重建，缩进两项同时用到已打开的文件。
  */
 export const {settings: codeSettings, contributions: codeSettingContributions} = defineSettings("nbook.editor", {
     "code.fontFamily": {
         schema: Type.String({maxLength: 200}),
         default: "",
         description: editorText("settings.code.fontFamily.description"),
-        section: EDITOR_SECTION, group: "code", order: 10,
+        section: CODE_DETAILS_SECTION, order: 10,
     },
     "code.fontSize": {
         schema: Type.Integer({minimum: CODE_FONT_SIZE_MIN, maximum: CODE_FONT_SIZE_MAX}),
@@ -219,7 +237,7 @@ export const {settings: codeSettings, contributions: codeSettingContributions} =
         schema: Type.Number({minimum: 0, maximum: 100}),
         default: 0,
         description: editorText("settings.code.lineHeight.description"),
-        section: EDITOR_SECTION, group: "code", order: 30,
+        section: CODE_DETAILS_SECTION, order: 30,
     },
     "code.tabSize": {
         schema: Type.Integer({minimum: 1, maximum: 8}),
@@ -231,7 +249,7 @@ export const {settings: codeSettings, contributions: codeSettingContributions} =
         schema: Type.Boolean(),
         default: true,
         description: editorText("settings.code.detectIndentation.description"),
-        section: EDITOR_SECTION, group: "code", order: 50,
+        section: CODE_DETAILS_SECTION, order: 50,
     },
     "code.lineNumbers": {
         schema: Type.Union([Type.Literal("on"), Type.Literal("off"), Type.Literal("relative")]),
@@ -246,7 +264,7 @@ export const {settings: codeSettings, contributions: codeSettingContributions} =
     "code.minimap": {
         schema: Type.Boolean(),
         default: false,
-        section: EDITOR_SECTION, group: "code", order: 70,
+        section: CODE_DETAILS_SECTION, order: 70,
     },
     "code.wordWrap": {
         schema: Type.Boolean(),

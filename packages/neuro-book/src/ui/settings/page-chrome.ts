@@ -44,12 +44,49 @@ export interface SettingsPageChrome {
     readonly note: Readonly<Ref<string | null>>;
     /** 登记（或换掉）提示，返回只撤销这一次登记的函数；撤销与 `claim` 同一个规矩：只有自己还是当前登记才清。 */
     claimNote(note: string): () => void;
+    /** 换到这本书，并指出这一项（行里的“《书名》用 X”）；没有打开作品时为 null。 */
+    readonly showProject: ((key: string) => void) | null;
 }
 
 export const SETTINGS_PAGE_CHROME: InjectionKey<SettingsPageChrome> = Symbol("nbook.settings.page-chrome");
 
+/**
+ * 叠在一页里的一个分区用的通道：操作画在这个分区自己的标题右边；它打开下一级、替换了标题时（`leading` 为真）整页只剩它，
+ * 操作改画到窗口的标题区。`claimed` 在它登记、撤销标题替换时调用，窗口据此收起同页别的分区。其余都交给窗口那一份。
+ */
+export function createPartChrome(window: SettingsPageChrome, leading: () => boolean, claimed: (value: boolean) => void): SettingsPageChrome {
+    const own = shallowRef<HTMLElement | null>(null);
+    let current: symbol | null = null;
+    return {
+        actionsTarget: computed(() => (leading() ? window.actionsTarget.value : own.value)),
+        writable: window.writable,
+        titleClaim: window.titleClaim,
+        note: window.note,
+        claimNote: (note) => window.claimNote(note),
+        showProject: window.showProject,
+        attachActions: (element) => {
+            own.value = element;
+            return () => {
+                if (own.value === element) own.value = null;
+            };
+        },
+        claim: (claim) => {
+            const undo = window.claim(claim);
+            const mine = Symbol("claim");
+            current = mine;
+            claimed(true);
+            return () => {
+                undo();
+                if (current !== mine) return;
+                current = null;
+                claimed(false);
+            };
+        },
+    };
+}
+
 /** 窗口为自己创建一份通道；`writable` 是窗口模型当前标签那一层能不能写。 */
-export function createPageChrome(writable: Readonly<Ref<boolean>>): SettingsPageChrome {
+export function createPageChrome(writable: Readonly<Ref<boolean>>, showProject: ((key: string) => void) | null = null): SettingsPageChrome {
     const actionsTarget = shallowRef<HTMLElement | null>(null);
     const titleClaim = shallowRef<SettingsTitleClaim | null>(null);
     const note = shallowRef<{readonly text: string} | null>(null);
@@ -57,6 +94,7 @@ export function createPageChrome(writable: Readonly<Ref<boolean>>): SettingsPage
         actionsTarget,
         writable,
         titleClaim,
+        showProject,
         note: computed(() => note.value?.text ?? null),
         claimNote: (text) => {
             // 同 `claim`：按对象身份认，文字相同的两次登记也不会混。

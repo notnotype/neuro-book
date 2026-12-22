@@ -55,17 +55,25 @@ function remaining(steps: readonly Step[], present: (locator: Locator) => boolea
     return steps.slice(start).map((step) => ({at: step.at, appears: step.appears}));
 }
 
-/** 设置窗口里的路径：活动栏的设置项 → 层（当前层不支持时）→ 节 → 行（`row` 为 null 时止于节）。 */
-function settingsSteps(sources: CatalogSources, settings: SettingsCatalogView, section: string, layers: ReadonlyArray<SettingLayer>, row: string | null): Step[] {
+/**
+ * 设置窗口里的路径：活动栏的设置项 → 层（当前层不支持时）→ 左栏里它所在的一项 → 那一页里的入口行（节只是一行入口时）→ 行
+ * （`row` 为 null 时止于节）。
+ */
+function settingsSteps(sources: CatalogSources, settings: SettingsCatalogView, id: string, layers: ReadonlyArray<SettingLayer>, row: string | null): Step[] {
     const steps: Step[] = [];
+    const section = settings.sections.find((item) => item.id === id);
+    const nav = target("settings.section", section?.nav ?? id);
+    const inner = section?.entry === true ? target("settings.entry", id) : null;
+    const last = row === null ? null : target("settings.row", row);
     const entry = sources.workbench?.activityItems.find((item) => item.command === TOGGLE_SETTINGS_COMMAND || item.command === OPEN_SETTINGS_COMMAND);
-    if (entry !== undefined) steps.push({at: target("workbench.activity", entry.id), appears: target("settings.section", section)});
+    if (entry !== undefined) steps.push({at: target("workbench.activity", entry.id), appears: nav});
     // 层沿用设置窗口当前的层，当前层不支持这一项时走另一层；没打开作品的窗口只有用户层，没有层切换。
     if (settings.bound && !layers.includes(settings.layer)) {
         steps.push({at: {role: "radio", name: settings.layerTitles[layers[0]!], exact: true, within: target("settings.layers")}, appears: null});
     }
-    steps.push({at: target("settings.section", section), appears: row === null ? null : target("settings.row", row)});
-    if (row !== null) steps.push({at: target("settings.row", row), appears: null});
+    steps.push({at: nav, appears: inner ?? last});
+    if (inner !== null) steps.push({at: inner, appears: last});
+    if (last !== null) steps.push({at: last, appears: null});
     return steps;
 }
 
