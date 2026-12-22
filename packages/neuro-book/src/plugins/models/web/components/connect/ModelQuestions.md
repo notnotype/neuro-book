@@ -1,5 +1,5 @@
 ---
-标签: 静态文字，没有状态变化。|[state:inject]
+标签: [state:inject]
 验证入口: ConnectPanel
 ---
 
@@ -9,9 +9,15 @@
 
 ## 数据
 
-- 属性：recommendedPrice: [number, number, number, number] \
-- 事件： null
+```ts
+type ModelQuestionsProps = {
+    /** 推荐那家常用模型的单价；null 时不举例。 */
+    recommendedPrice: readonly [number, number, number, number] | null;
+};
+```
+
+没有事件。文案经 `useModelsText()` 取注入的翻译端口。
 
 ## 状态
 
-- 无
+静态文字，没有状态变化。

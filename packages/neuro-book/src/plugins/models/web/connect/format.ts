@@ -23,5 +23,5 @@ export function priceText(text: ModelsText, estimate: CnyEstimate): string | nul
 export function readsText(text: ModelsText, contextWindow: number | null): string | null {
     if (contextWindow === null || contextWindow <= 0) return null;
     if (contextWindow >= 1_000_000) return text("connect.model.readsMillion");
-    return text("connect.model.reads", {wan: Math.max(1, Math.round(contextWindow / 10_000)), chars: contextWindow.toLocaleString("en-US")});
+    return text("connect.model.reads", {wan: Math.max(1, Math.round(contextWindow / 10_000))});
 }

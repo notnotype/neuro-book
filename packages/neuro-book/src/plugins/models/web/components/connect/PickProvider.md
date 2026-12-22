@@ -1,5 +1,5 @@
 ---
-标签: 推荐卡与行的悬停底色、阴影在 `--motion-fast` 内过渡。|[state:inject]
+标签: [state:inject]
 验证入口: ConnectPanel
 ---
 
@@ -9,9 +9,23 @@
 
 ## 数据
 
-- 属性：templates: readonly Template[]; recommendedPrice: [number, number, number, number] \
-- 事件： null
+```ts
+type PickProviderProps = {
+    templates: readonly Template[];
+    /** 推荐那家常用模型的单价；null 时不写价钱。 */
+    recommendedPrice: readonly [number, number, number, number] | null;
+};
+
+type PickProviderEmits = {
+    /** 点推荐卡或一行，带目标（模板 id）。 */
+    choose: [target: string];
+    /** 点“别的接法”。 */
+    others: [];
+};
+```
+
+文案经 `useModelsText()` 取注入的翻译端口。
 
 ## 状态
 
-- choose(target)、others()
+推荐卡与行的悬停底色、阴影在 `--motion-fast` 内过渡。
