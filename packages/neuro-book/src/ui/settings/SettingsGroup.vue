@@ -1,8 +1,12 @@
 <script setup lang="ts">
 /** 设置页里的一组（同名 .md）：组标题与右边的操作，下面一张卡片，里面一行一项，行与行之间一条细线。 */
+import {computed, inject, onBeforeUnmount, watch} from "vue";
+
+import {SETTINGS_SHARED_NOTE} from "./page-chrome";
+
 defineOptions({name: "SettingsGroup"});
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
     /** 组标题；缺省没有标题，只有卡片。 */
     title?: string | null;
     /** 里面不是一行行的设置（自己画版面的内容）：不留左右内边距，也不画行间的线。 */
@@ -15,12 +19,22 @@ defineSlots<{
     /** 标题右边的操作；没有标题时也可以给。 */
     actions?(): unknown;
 }>();
+
+const note = inject(SETTINGS_SHARED_NOTE, null);
+let release: (() => void) | null = null;
+watch(() => props.title !== null, (titled) => {
+    release?.();
+    release = titled ? (note?.take() ?? null) : null;
+}, {immediate: true});
+onBeforeUnmount(() => release?.());
+const shared = computed(() => (props.title === null ? null : note?.text.value ?? null));
 </script>
 
 <template>
     <section class="settings-group" data-settings-card>
         <header v-if="title !== null || $slots.actions !== undefined" class="settings-group__head">
             <h3 v-if="title !== null" class="settings-group__title">{{ title }}</h3>
+            <span v-if="shared !== null" class="settings-group__shared" data-settings-shared-note>{{ shared }}</span>
             <div v-if="$slots.actions !== undefined" class="settings-group__actions"><slot name="actions" /></div>
         </header>
         <div class="settings-group__card" :class="{'settings-group__card--bare': bare}"><slot /></div>
@@ -63,6 +77,17 @@ defineSlots<{
     align-items: center;
     gap: var(--space-4);
     margin-left: auto;
+}
+
+.settings-group__shared {
+    flex: none;
+    margin-left: auto;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.settings-group__shared + .settings-group__actions {
+    margin-left: 0;
 }
 
 /* 单行输入按卡片的宽度收窄（SettingsListSection），卡片是它的尺寸容器。 */

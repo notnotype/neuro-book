@@ -291,14 +291,11 @@
     },
     "settingsSections": {
         "reliability": {
-            "title": "Cost, retries and compaction",
-            "description": "Cost reminder and limit, when requests go wrong, when a conversation gets too long",
+            "title": "Cost and retries",
+            "description": "Cost reminder and limit, when requests go wrong",
             "groups": {
                 "requests": {
                     "title": "When requests go wrong"
-                },
-                "compaction": {
-                    "title": "When a conversation gets too long"
                 },
                 "guards": {
                     "title": "Cost"
@@ -307,8 +304,7 @@
             "keywords": {
                 "guards": "cost warning, cost limit",
                 "requests": "run reliability, model request retries, timeout, stall",
-                "timeouts": "first event timeout, stream idle timeout",
-                "compaction": "context compaction trigger"
+                "timeouts": "first event timeout, stream idle timeout"
             }
         },
         "conversations": {

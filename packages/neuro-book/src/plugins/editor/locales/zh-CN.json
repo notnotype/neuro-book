@@ -147,7 +147,7 @@
             "title": "稿纸",
             "customFont": "或自己填字体名",
             "fonts": {
-                "theme": "跟随主题",
+                "theme": "跟主题",
                 "song": "宋体",
                 "kai": "楷体",
                 "hei": "黑体"

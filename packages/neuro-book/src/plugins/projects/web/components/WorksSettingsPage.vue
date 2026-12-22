@@ -169,6 +169,8 @@ async function pick(path: string): Promise<void> {
 
 /* “（缺省）”是说明，不是路径的一部分：界面字体、淡色。 */
 .works-settings__mark {
+    /* 放不下时整个换到下一行，不从中间拆开。 */
+    display: inline-block;
     font-family: var(--font-ui);
     color: var(--text-muted);
 }

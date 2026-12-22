@@ -2,6 +2,11 @@ import {createSubjectFixture, defineLabFixture, type LabFixture} from "nbook/plu
 import type ProvidersPage from "nbook/plugins/models/web/components/ProvidersPage.vue";
 import {withModelsText} from "./models-text";
 import type RolesPage from "nbook/plugins/models/web/components/RolesPage.vue";
+import type CompactionPage from "nbook/plugins/models/web/components/CompactionPage.vue";
+import {modelsSettings} from "nbook/plugins/models/shared/settings";
+import {modelsCatalogs} from "nbook/plugins/models/web/text";
+import type {SettingsPageSubject} from "nbook/plugins/settings/web/lab/page-fixture";
+import type {SettingDefinition} from "nbook/shared/settings";
 import type CapabilityIcons from "nbook/plugins/models/web/components/CapabilityIcons.vue";
 import type HeadersEditor from "nbook/plugins/models/web/components/HeadersEditor.vue";
 import type ModelRow from "nbook/plugins/models/web/components/ModelRow.vue";
@@ -42,6 +47,31 @@ export const fixtures: LabFixture[] = [
             {id: "roles-focus", label: "从对话的“去绑定”打开：滚到“润色”、焦点在它的模型下拉", input: {props: {writable: true}}},
         ],
         load: async () => withModelsText((await import("./ModelsPageFixture.vue")).default),
+    }),
+    defineLabFixture<SettingsPageSubject<typeof CompactionPage>>({
+        component: "CompactionPage",
+        noInput: "页面只收窗口的上下文与配置服务，值从配置里读，没有可登记的 JSON 输入",
+        scenes: [
+            {id: "default", label: "留出余量：没有数字框"},
+            {id: "percent", label: "按比例"},
+            {id: "tokens", label: "定死长度"},
+            {id: "reserve-window", label: "设置文件里给留出余量写了窗口大小"},
+            {id: "percent-english", label: "英文界面"},
+        ],
+        load: async () => {
+            const percent = {user: {values: {[modelsSettings.settings.compaction.key]: {mode: "percent", value: 80}}}};
+            return (await import("nbook/plugins/settings/web/lab/page-fixture")).createSettingsPageFixture((await import("nbook/plugins/models/web/components/CompactionPage.vue")).default, {
+                plugin: "nbook.models",
+                catalogs: modelsCatalogs,
+                settings: [modelsSettings.settings.compaction] as unknown as ReadonlyArray<SettingDefinition<unknown>>,
+                layers: {
+                    percent,
+                    "percent-english": percent,
+                    "tokens": {user: {values: {[modelsSettings.settings.compaction.key]: {mode: "tokens", value: 96_000}}}},
+                    "reserve-window": {user: {values: {[modelsSettings.settings.compaction.key]: {mode: "reserve", value: 200_000}}}},
+                },
+            });
+        },
     }),
     defineLabFixture<typeof CapabilityIcons>({
         component: "CapabilityIcons",

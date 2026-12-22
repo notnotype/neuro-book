@@ -28,7 +28,7 @@ owners:
 
 ## 输入与前置条件
 
-设置项（[`settings/configuration.md`](../settings/configuration.md)）都只允许用户层，0 表示关闭或不设。前两项费用、重发次数与两个时限在 `nbook.agent` 贡献的 list 分区“花钱、重试与压缩”（“服务商与模型”页），派活与后台任务的四项在“聊天与派活”（“Bot”页），`toolLoopThreshold` 在“高级”页的“模型请求记录”里：
+设置项（[`settings/configuration.md`](../settings/configuration.md)）都只允许用户层，0 表示关闭或不设。前两项费用、重发次数与两个时限在 `nbook.agent` 贡献的 list 分区“花钱与重试”（“服务商与模型”页），派活与后台任务的四项在“聊天与派活”（“Bot”页），`toolLoopThreshold` 在“高级”页的“模型请求记录”里：
 
 | 设置 | 缺省 | 范围 | 含义 |
 |---|---|---|---|

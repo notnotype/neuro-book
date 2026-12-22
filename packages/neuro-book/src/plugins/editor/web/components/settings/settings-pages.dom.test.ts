@@ -58,7 +58,7 @@ describe("稿纸", () => {
     it("正文按设置里的字体、字号与行距排；跟随主题时不写字体", async () => {
         const plain = await open(TypographyPage);
         expect(paper(plain).getPropertyValue("--paper-font")).toBe("");
-        expect(chosen(plain.wrapper.get("[data-typography-font]"))).toBe("跟随主题");
+        expect(chosen(plain.wrapper.get("[data-typography-font]"))).toBe("跟主题");
         const set = await open(TypographyPage, {user: {values: {[family.key]: "霞鹜文楷", [size.key]: 22, [markdownSettings["markdown.lineHeight"].key]: 160}}});
         expect([paper(set).getPropertyValue("--paper-font"), paper(set).getPropertyValue("--paper-font-size"), paper(set).getPropertyValue("--paper-line-height")]).toEqual(["霞鹜文楷", "22px", "1.6"]);
     });
@@ -77,7 +77,7 @@ describe("稿纸", () => {
         await custom.setValue("");
         await custom.trigger("focusout");
         await flushPromises();
-        expect(chosen(page.wrapper.get("[data-typography-font]"))).toBe("跟随主题");
+        expect(chosen(page.wrapper.get("[data-typography-font]"))).toBe("跟主题");
     });
 
     it("离开没填的框不会把选好的字体清掉", async () => {

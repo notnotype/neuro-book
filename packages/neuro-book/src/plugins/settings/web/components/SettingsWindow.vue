@@ -469,6 +469,9 @@ function onLeaveOpen(open: boolean): void {
     inset: 0;
     overflow-y: auto;
     padding: 72px var(--settings-inset) 40px;
+
+    /* 标题区盖在滚动区上面：Tab 往回走、跳到某一行时，那一处不停在标题区底下。 */
+    scroll-padding-top: 72px;
     scrollbar-color: color-mix(in srgb, var(--text-main) 14%, transparent) transparent;
     scrollbar-width: thin;
 }
@@ -546,6 +549,7 @@ function onLeaveOpen(open: boolean): void {
     .settings-window__scroll {
         padding-top: 52px;
         padding-bottom: 24px;
+        scroll-padding-top: 52px;
     }
 }
 

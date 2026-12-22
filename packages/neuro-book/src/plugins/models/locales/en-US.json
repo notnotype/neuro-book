@@ -35,6 +35,20 @@
         "roles": {
             "title": "Who Does What",
             "description": "Which model the light, fast, main and deep tiers and the specialists use"
+        },
+        "compaction": {
+            "title": "When a conversation gets too long",
+            "description": "How long before the earlier part is summarized"
+        }
+    },
+    "compaction": {
+        "reserve": "Keep a reserve",
+        "percent": "By share",
+        "tokens": "Fixed length",
+        "unit": {
+            "reserve": "token window",
+            "percent": "%",
+            "tokens": "tokens"
         }
     },
     "keywords": {
@@ -42,7 +56,8 @@
         "llm": "LLM",
         "provider": "Add provider, connect a provider",
         "check": "Check models, detect protocol, manage models, all models",
-        "roles": "Model roles, thinking level, gradient, specialist"
+        "roles": "Model roles, thinking level, gradient, specialist",
+        "compaction": "context compaction trigger"
     },
     "readOnly": "The model service is not running; you can only view for now.",
     "list": {

@@ -82,7 +82,7 @@ interface SceneSpec {
 /** 左栏装不下的两个标题（176px 宽），中英文各一个：截断后悬停显示全名。 */
 const LONG_TITLE_SECTIONS: ReadonlyArray<HostSection> = [
     {id: "example.snippets.long-zh", plugin: "example.snippets", kind: "page", declaration: {title: {"zh-CN": "人物关系、世界观与时间线的一致性检查", "en-US": "Character and World Consistency"}, icon: "i-lucide-users", category: "plugins"}},
-    {id: "example.snippets.long-en", plugin: "example.snippets", kind: "page", declaration: {title: {"zh-CN": "Manuscript Export Presets", "en-US": "Manuscript Export Presets"}, icon: "i-lucide-file-output", category: "plugins"}},
+    {id: "example.snippets.long-en", plugin: "example.snippets", kind: "page", declaration: {title: {"zh-CN": "Manuscript Export Presets and Templates", "en-US": "Manuscript Export Presets and Templates"}, icon: "i-lucide-file-output", category: "plugins"}},
 ];
 
 const BOOK = {values: {"nbook.workbench/appearance": "light"}} satisfies HostLayer;

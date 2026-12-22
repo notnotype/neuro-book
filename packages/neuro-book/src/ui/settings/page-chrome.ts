@@ -121,6 +121,19 @@ export function createPageChrome(writable: Readonly<Ref<boolean>>, showProject: 
     };
 }
 
+/**
+ * 看着一本书、而整个分区只有共用的一份时，窗口交给页面里 `SettingsGroup` 的说明（“所有作品共用”）：画在每组自己的标题右边，
+ * 同列表分区。没有带标题的组来接时，窗口自己在分区上面写一行。
+ */
+export interface SettingsSharedNote {
+    /** 已按显示语言写好；不用写时为 null。 */
+    readonly text: Readonly<Ref<string | null>>;
+    /** 带标题的组挂载时登记，返回注销函数。 */
+    take(): () => void;
+}
+
+export const SETTINGS_SHARED_NOTE: InjectionKey<SettingsSharedNote> = Symbol("nbook.settings.shared-note");
+
 /** 页面里取窗口的通道；不在窗口里（例如 Lab 单独渲染一个组件）为 null，组件按没有通道的方式工作。 */
 export function usePageChrome(): SettingsPageChrome | null {
     return inject(SETTINGS_PAGE_CHROME, null);

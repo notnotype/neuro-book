@@ -55,7 +55,7 @@ export type ToolBinding = Static<typeof ToolBindingSchema>;
 export type ProfileToolBinding = Static<typeof ProfileToolBindingSchema>;
 export type ProfileSetting = Static<typeof ProfileSettingSchema>;
 
-/** 花费、重试与时限、压缩：和模型一起放在“服务商与模型”页（run-guards.md）；`nbook.models` 的几项也按这个 id 指过来。 */
+/** 花费、重试与时限：和模型一起放在“服务商与模型”页（run-guards.md）；`nbook.models` 的两个时限等也按这个 id 指过来。 */
 export const RUN_GUARDS_SECTION = "nbook.agent.reliability";
 export const RUN_GUARDS_SECTION_DECLARATION: WrittenSettingsSectionDeclaration = {
     description: agentText("settingsSections.reliability.description"),
@@ -63,12 +63,11 @@ export const RUN_GUARDS_SECTION_DECLARATION: WrittenSettingsSectionDeclaration =
     category: "ai",
     place: "models",
     order: 30,
-    groups: [{id: "guards"}, {id: "requests"}, {id: "compaction"}],
+    groups: [{id: "guards"}, {id: "requests"}],
     keywords: [
         agentText("settingsSections.reliability.keywords.guards"),
         agentText("settingsSections.reliability.keywords.requests"),
         agentText("settingsSections.reliability.keywords.timeouts"),
-        agentText("settingsSections.reliability.keywords.compaction"),
     ],
 };
 

@@ -35,6 +35,20 @@
         "roles": {
             "title": "谁来做",
             "description": "轻量、快速、主力、深度与专精各用哪个模型"
+        },
+        "compaction": {
+            "title": "对话太长时",
+            "description": "到多长就把前面的对话压成摘要"
+        }
+    },
+    "compaction": {
+        "reserve": "留出余量",
+        "percent": "按比例",
+        "tokens": "定死长度",
+        "unit": {
+            "reserve": "token 的窗口",
+            "percent": "%",
+            "tokens": "token"
         }
     },
     "keywords": {
@@ -42,7 +56,8 @@
         "llm": "大模型",
         "provider": "添加服务商、接上一家",
         "check": "检测模型、检测协议、管理模型、全部模型",
-        "roles": "模型角色、思考档、梯度、专精"
+        "roles": "模型角色、思考档、梯度、专精",
+        "compaction": "自动压缩的触发点、上下文压缩"
     },
     "readOnly": "模型服务没有运行，暂时只能查看。",
     "list": {

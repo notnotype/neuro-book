@@ -5,7 +5,7 @@
  */
 import {computed, inject, onBeforeUnmount, onMounted, provide, ref} from "vue";
 
-import {createPartChrome, SETTINGS_PAGE_CHROME} from "nbook/ui/settings/page-chrome";
+import {createPartChrome, SETTINGS_PAGE_CHROME, SETTINGS_SHARED_NOTE} from "nbook/ui/settings/page-chrome";
 
 import type {SettingsPartView, SettingsWindow} from "../settings-window";
 import {useSettingsText} from "../text";
@@ -37,6 +37,19 @@ const page = computed(() => (props.part.kind === "page" ? props.window.page(prop
 /** 看着一本书时，页面显示的是所有作品共用的那份：照样画，拨不动。列表的行自己会画成拨不动的样子。 */
 const locked = computed(() => props.part.kind === "page" && props.part.shared);
 
+/** 页面自己画小标题时，“所有作品共用”交给它的各组画在标题右边；没有带标题的组来接（`groups` 为 0）才由这里写一行。 */
+const groups = ref(0);
+const sharedNote = computed(() => (locked.value && !props.quiet ? text("window.sharedPart") : null));
+const untitled = computed(() => props.part.kind === "page" && props.part.title === null);
+const inGroups = computed(() => untitled.value && groups.value > 0);
+provide(SETTINGS_SHARED_NOTE, {
+    text: computed(() => (untitled.value ? sharedNote.value : null)),
+    take: () => {
+        groups.value += 1;
+        return () => void (groups.value -= 1);
+    },
+});
+
 const outer = inject(SETTINGS_PAGE_CHROME)!;
 const chrome = createPartChrome(outer, () => props.alone || claimed.value, (value) => {
     claimed.value = value;
@@ -55,10 +68,12 @@ onBeforeUnmount(() => detach?.());
     <section class="settings-part" :data-settings-section="part.id" :data-kind="part.kind">
         <header v-if="part.kind === 'page' && !alone" v-show="!claimed" class="settings-part__head">
             <h3 v-if="part.title !== null" class="settings-part__title">{{ part.title }}</h3>
-            <span v-if="locked && !quiet" class="settings-part__shared">{{ text('window.sharedPart') }}</span>
+            <span v-if="sharedNote !== null && !inGroups" class="settings-part__shared" data-settings-shared-note>{{ sharedNote }}</span>
             <div ref="actions" class="settings-part__actions"></div>
         </header>
-        <div class="settings-part__body" :data-locked="locked ? '' : undefined" :inert="locked || undefined">
+        <!-- 组标题在 `inert` 里，读屏念不到写在那里的说明。 -->
+        <span v-if="sharedNote !== null && inGroups" class="sr-only">{{ sharedNote }}</span>
+        <div class="settings-part__body" :data-locked="locked ? '' : undefined" :data-shared-in-groups="sharedNote !== null && inGroups ? '' : undefined" :inert="locked || undefined">
             <SettingsListSection v-if="part.kind === 'list'" :window="window" :view="part" />
             <SettingsFileView v-else-if="part.kind === 'file'" :window="window" :layer="part.layer" :path="part.path" />
             <SettingsPageFrame
@@ -134,6 +149,15 @@ onBeforeUnmount(() => detach?.());
 }
 
 .settings-part__body[data-locked] {
+    opacity: 0.55;
+}
+
+/* 说明写在组标题右边时，标题那一行照常清楚（同列表分区），只把操作与卡片写淡。 */
+.settings-part__body[data-locked][data-shared-in-groups] {
+    opacity: 1;
+}
+
+.settings-part__body[data-shared-in-groups] :deep(:is(.settings-group__actions, .settings-group__card)) {
     opacity: 0.55;
 }
 

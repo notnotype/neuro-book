@@ -22,6 +22,7 @@ import {workbenchCatalogs} from "nbook/plugins/workbench/web/text";
 import {defineSetting} from "nbook/shared/settings";
 import type {SettingDefinition} from "nbook/shared/settings";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
+import SettingsGroup from "nbook/ui/settings/SettingsGroup.vue";
 import SettingsPageActions from "nbook/ui/settings/SettingsPageActions.vue";
 import {usePageChrome} from "nbook/ui/settings/page-chrome";
 
@@ -1289,6 +1290,31 @@ describe("标题区：层警告、定位与页面级操作（输出 3、13、19�
         await vi.waitFor(() => expect(document.body.querySelector("[role='alertdialog']")).toBeNull());
         await flushPromises();
         expect(document.activeElement).toBe(area());
+    });
+
+    it("自己画小标题的页面只有共用的一份、又和能单独设的分区同在一页：“所有作品共用”写在每组标题那一行；没有带标题的组时另写一行；所有作品的范围里都没有", async () => {
+        const page = (name: string, titles: ReadonlyArray<string | null>) => defineComponent({name, setup: () => () => titles.map((title) => h(SettingsGroup, {title}, {default: () => h("p", "内容")}))});
+        const section = (id: string, order: number, layers?: ReadonlyArray<"user" | "project">) => ({
+            id, plugin: "x.shared", kind: "page" as const,
+            declaration: {title: {"zh-CN": id, "en-US": id}, description: {"zh-CN": id, "en-US": id}, icon: "i-lucide-square", category: "app" as const, place: "works" as const, order, ownHeadings: true, ...(layers === undefined ? {} : {layers: [...layers]})},
+        });
+        const created = createSettingsHost({settings: [], sections: [section("x.shared.titled", 1, ["user"]), section("x.shared.bare", 2, ["user"]), section("x.shared.own", 3)], project: {}, notify: () => undefined, report: () => undefined});
+        cleanup.push(() => created.dispose());
+        created.publish("x.shared.titled", async () => page("Titled", ["甲", "乙"]));
+        created.publish("x.shared.bare", async () => page("Bare", [null]));
+        created.publish("x.shared.own", async () => page("Own", ["丙"]));
+        created.window.openWindow({section: "x.shared.titled"});
+        render(created.window);
+        await flushPromises();
+        expect(all("[data-settings-shared-note]")).toEqual([]);
+
+        created.window.setLayer("project");
+        await flushPromises();
+        const headings = (id: string): Array<string | undefined> => all(`[data-settings-section="${id}"] [data-settings-shared-note]`).map((note) => note.parentElement?.querySelector("h3")?.textContent);
+        expect(headings("x.shared.titled")).toEqual(["甲", "乙"]);
+        expect(headings("x.shared.bare")).toEqual([undefined]);
+        expect(headings("x.shared.own")).toEqual([]);
+        expect(all("[data-settings-shared-note]").every((note) => note.textContent === t("window.sharedPart"))).toBe(true);
     });
 
     /** 一个会按按钮登记标题替换的 page 分区，另带一个页面级操作；`events` 记下 back 与卸载。 */

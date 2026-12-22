@@ -1,6 +1,7 @@
 /**
  * `nbook.models` 浏览器入口：向设置窗口贡献“服务商”“谁来做”两段，同在“服务商与模型”一页（docs/specs/models/settings-pages.md）。窗口第一次显示
- * 任一页时才激活；激活时建两页共用的数据模块，入口停用时释放它的订阅。另一个入口 `connect` 提供接上模型面板（`connect-entry.ts`）。
+ * 任一页时才激活；激活时建两页共用的数据模块，入口停用时释放它的订阅。另外两个入口：`compaction` 是同一页的“对话太长时”
+ * （`compaction-entry.ts`），`connect` 提供接上模型面板（`connect-entry.ts`）。
  */
 
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
@@ -13,6 +14,7 @@ import {clockKey} from "nbook/shared/host";
 import {settingsPage} from "nbook/ui/settings/settings-page";
 
 import {descriptor} from "../plugin";
+import {compactionEntry} from "./compaction-entry";
 import {createConnectPanel} from "./connect/panel-state";
 import {connectEntry} from "./connect-entry";
 import {modelsSettingsContract} from "../shared/contracts";
@@ -51,5 +53,5 @@ export const modelsBrowserPlugin: PluginDefinition = {
                 [ROLES_SECTION]: settingsPage(async () => modelsPage((await import("./components/RolesPage.vue")).default, store)),
             }}};
         },
-    }), connectEntry],
+    }), compactionEntry, connectEntry],
 };

@@ -291,14 +291,11 @@
     },
     "settingsSections": {
         "reliability": {
-            "title": "花钱、重试与压缩",
-            "description": "花钱的提醒与上限、请求不顺时、对话太长时",
+            "title": "花钱与重试",
+            "description": "花钱的提醒与上限、请求不顺时",
             "groups": {
                 "requests": {
                     "title": "请求不顺时"
-                },
-                "compaction": {
-                    "title": "对话太长时"
                 },
                 "guards": {
                     "title": "花钱"
@@ -307,8 +304,7 @@
             "keywords": {
                 "guards": "费用告警线、费用上限",
                 "requests": "运行可靠性、模型请求重试次数、超时、卡死",
-                "timeouts": "等第一个事件的时限、流中途的时限",
-                "compaction": "自动压缩的触发点、上下文压缩"
+                "timeouts": "等第一个事件的时限、流中途的时限"
             }
         },
         "conversations": {
