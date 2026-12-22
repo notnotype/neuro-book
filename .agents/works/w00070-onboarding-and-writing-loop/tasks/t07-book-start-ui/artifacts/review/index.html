@@ -3,108 +3,136 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>一起开书 · s9 四幕星穹创世活原型（寻星·多轨·地平线·飞星填格）</title>
+<title>一起开书 · s10-opus 绢本洒金星图与 ACES 深空四幕原型（Claude Opus 重做）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
   :root { color-scheme: light dark; }
   body { margin: 0; background: var(--bg-main, #f4efe6); color: var(--text-main, #1f1d1a); font-family: var(--font-ui, "PingFang SC", "Noto Sans CJK SC", sans-serif); -webkit-font-smoothing: antialiased; }
   .panel { background: var(--bg-panel, #fdfbf7); border: 1px solid var(--divider, rgba(0,0,0,.11)); border-radius: 16px; overflow: hidden; }
-  .btn { border: 1px solid var(--divider, rgba(0,0,0,.16)); background: transparent; color: inherit; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; transition: background .15s ease; }
+  .btn { border: 1px solid var(--divider, rgba(0,0,0,.16)); background: transparent; color: inherit; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; transition: background .15s ease; }
   .btn:hover { background: color-mix(in srgb, var(--text-main, #1f1d1a) 6%, transparent); }
-  .stage-wrap { position: relative; width: 100%; height: 860px; background: #f5efe4; border-top: 1px solid var(--divider, rgba(0,0,0,.08)); }
-  .stage-frame { display: block; width: 100%; height: 100%; border: 0; }
+  .stage-wrap { position: relative; width: 100%; height: 860px; background: #efeadf; border-top: 1px solid var(--divider, rgba(0,0,0,.08)); }
+  .stage-wrap > iframe { display: block; width: 100%; height: 100%; border: 0; }
+  .compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 900px) { .compare-grid { grid-template-columns: 1fr; } }
+  .compare-item { margin: 0; border: 1px solid var(--divider, rgba(0,0,0,.1)); border-radius: 12px; overflow: hidden; background: var(--bg-panel, #fdfbf7); }
+  .compare-item img { display: block; width: 100%; height: auto; }
+  .compare-item figcaption { padding: 8px 12px; font-size: 12.5px; opacity: .78; }
   .card { display: block; width: 100%; padding: 0; text-align: left; font: inherit; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1.5px solid var(--divider, rgba(0,0,0,.13)); border-radius: 14px; overflow: hidden; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease, transform .18s ease; }
   .card:hover { border-color: color-mix(in srgb, var(--text-main, #1f1d1a) 38%, transparent); transform: translateY(-1px); }
-  .card[data-selected="true"] { border-color: #871222; box-shadow: 0 0 0 1.5px #871222; }
+  .card[data-selected="true"] { border-color: #2e5a78; box-shadow: 0 0 0 1.5px #2e5a78; }
   .thumbs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--divider, rgba(0,0,0,.08)); }
   .thumbs img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; }
   .card .meta { display: block; padding: 12px 14px 14px; }
   .card .name { display: block; font-size: 15px; font-weight: 600; }
   .card .desc { display: block; font-size: 12.5px; opacity: .76; margin-top: 4px; line-height: 1.5; }
   .note { width: 100%; box-sizing: border-box; margin-top: 12px; padding: 10px 12px; font: inherit; font-size: 14px; color: inherit; background: var(--bg-panel, #fdfbf7); border: 1px solid var(--divider, rgba(0,0,0,.16)); border-radius: 12px; resize: vertical; }
-  :focus-visible { outline: 2px solid #a8762f; outline-offset: 2px; }
+  :focus-visible { outline: 2px solid #2e5a78; outline-offset: 2px; }
 </style>
 </head>
 <body data-nbdev-ui="custom">
 <main class="max-w-[1520px] mx-auto px-5 py-6 space-y-6">
   <header>
-    <h1 class="text-2xl font-semibold">一起开书 · s9 四幕星穹创世活原型（v10）</h1>
-    <p class="text-sm mt-1 opacity-75">基于方案二恒定粒子与凝星爆破底层重做（已加 ACES 控光压住暗夜过曝 + 重塑高级书卷 UI + 星璃独立顶部星冕位）。推荐完整体验四幕：① 幕一寻星点「凡人修仙传」看星璃即时发散定制星 → ② 幕二切 6 套世界风貌看左侧缥缈聚核实时变幻，点「确认创世」看凝星爆破 → ③ 幕三切「夜·银河」加两条规则看流式画圆生出多条倾角星轨 → ④ 幕四星球沉作地平线，点演练句或手打「张三，男，喜欢打篮球」看发光词核飞星填格！</p>
+    <h1 class="text-2xl font-semibold">一起开书 · s10-opus 绢本洒金星图与 ACES 深空四幕原型（Claude Opus 重做）</h1>
+    <p class="text-sm mt-1.5 opacity-75">Claude Opus 5.5 基于中国古星图母题重做：亮色为洒金绢本舆图、暗色为保色相 ACES 深空银河，右上角一键「夜 / 昼」圆形揭幕切换（已实测 srcdoc 沙箱零白屏）。逐条补齐 s9 的 6 项意见：① 无限四层视差星河拖动动态生星、去题材大字改星芒星标 + 悬停折线注记；② 点星连续推镜 + 散景景深；③ 左下紫微星璃浑仪座 + 无框楷体接话 + 刻度星弦；④ 幕二缥缈星核 8 世界 × 3 基因轴纯 uniform 零卡顿鲜明形变；⑤ 幕三斜穿丰盈银河 + 刻度主星环 + 每条规矩一条倾角细轨；⑥ 幕四逆光地平线 + 星环天拱 + 词芯化珠飞星填格与羁绊星线。</p>
   </header>
 
   <section class="panel">
     <div class="flex items-center justify-between gap-3 px-4 py-3 flex-wrap">
-      <h2 class="text-base font-semibold">s9 完整四幕活交互舞台（默认亮色象牙星纸，右上角一键切「夜·银河」）</h2>
+      <h2 class="text-base font-semibold">s10-opus 四幕活交互舞台（默认亮色绢本洒金，右上角可切「夜」深空银河或点四颗星直跳各幕）</h2>
       <div class="flex items-center gap-2 flex-wrap">
-        <a class="btn" href="s9/index.html" data-nbdev-skip onclick="event.preventDefault();full('s9/index.html','s9 四幕星穹创世')">全屏沉浸体验（强烈推荐）</a>
+        <a class="btn" href="s10-opus/index.html" data-nbdev-skip onclick="event.preventDefault();full('s10-opus/index.html','s10-opus 一起开书四幕星图')">全屏沉浸体验（强烈推荐）</a>
       </div>
     </div>
-    <div class="stage-wrap">
-      <iframe id="live-stage" class="stage-frame" src="s9/index.html" title="一起开书 s9 四幕活原型"></iframe>
+    <div class="stage-wrap" data-nbdev-embed="s10-opus/index.html" data-nbdev-embed-title="s10-opus 一起开书四幕星图"></div>
+  </section>
+
+  <section class="panel p-4 space-y-3">
+    <div class="flex items-baseline justify-between gap-2 flex-wrap">
+      <h2 class="text-base font-semibold">s9 → s10-opus 同视角实机对比</h2>
+      <span class="text-xs opacity-65">左为旧稿 s9，右为 Claude Opus 重做 s10-opus</span>
+    </div>
+    <div class="compare-grid">
+      <figure class="compare-item">
+        <img src="s10-opus/compare-1.webp" alt="幕一 寻星对比" />
+        <figcaption>幕一 寻星：无限四层视差星河 + 去题材大字改折线注记 + 左下浑仪星弦</figcaption>
+      </figure>
+      <figure class="compare-item">
+        <img src="s10-opus/compare-2.webp" alt="幕二 星契对比" />
+        <figcaption>幕二 星契：缥缈小星核 + 8 世界 × 3 基因轴无框排印 + 零卡顿形变</figcaption>
+      </figure>
+      <figure class="compare-item">
+        <img src="s10-opus/compare-3.webp" alt="幕三 成界夜色对比" />
+        <figcaption>幕三 成界（暗夜）：斜穿丰盈银河 + ACES 控光不过曝 + 刻度主星环与倾角规矩细轨</figcaption>
+      </figure>
+      <figure class="compare-item">
+        <img src="s10-opus/compare-4.webp" alt="幕四 人物对比" />
+        <figcaption>幕四 人物：逆光星球地平线 + 星环天拱 + 词芯化珠飞星填格与羁绊星线</figcaption>
+      </figure>
     </div>
   </section>
 
-  <section data-nbdev-question="t07-s9-four-acts" data-nbdev-recommend="pass" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
-    <h2 class="text-base font-semibold mb-3">这套 s9 四幕体验（寻星发散 → 缥缈聚核确认 → 差异化多轨创世 → 地平线星纹席位 + 飞星填格），可以定稿进工程实装了吗？</h2>
+  <section data-nbdev-question="t07-s10-verdict" data-nbdev-recommend="pass" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <h2 class="text-base font-semibold mb-3">这套 Claude Opus 重做的 s10-opus 四幕体验，定调过关还是继续打磨？</h2>
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5 items-start">
-      <button type="button" class="card" data-nbdev-option="pass" data-nbdev-label="s9 四幕定调通过，准备按此落真机" onclick="pick(this)">
+      <button type="button" class="card" data-nbdev-option="pass" data-nbdev-label="s10-opus 定稿通过，按这套美学与交互落真机" onclick="pick(this)">
         <span class="thumbs">
-          <img src="s9/01-act1-starhunt-light.webp" alt="幕一 寻星" />
-          <img src="s9/04-act3-planet-multiring-dark.webp" alt="幕三 多轨星球" />
-          <img src="s9/06-act4-horizon-flying-tokens.webp" alt="幕四 飞星填格" />
-          <img src="s9/07-act4-horizon-cast-dark.webp" alt="幕四 双席位羁绊" />
+          <img src="s10-opus/thumb-dark-1.webp" alt="幕一 深空" />
+          <img src="s10-opus/thumb-light-2.webp" alt="幕二 绢本" />
+          <img src="s10-opus/thumb-dark-3.webp" alt="幕三 成界" />
+          <img src="s10-opus/thumb-dark-4.webp" alt="幕四 人物" />
         </span>
         <span class="meta">
-          <span class="name">定调通过（建议）</span>
-          <span class="desc">四幕节奏、暗夜控光、星璃落位与飞星填格都对味，以此为真机实装蓝本</span>
+          <span class="name">定稿通过，准备落真机（建议）</span>
+          <span class="desc">绢本亮色、深空暗色、无限寻星、浑仪星弦、星环多轨与飞星填格全部对味</span>
         </span>
       </button>
 
-      <button type="button" class="card" data-nbdev-option="polish-act12" data-nbdev-label="幕一寻星或幕二创世确认单还想微调" onclick="pick(this)">
+      <button type="button" class="card" data-nbdev-option="polish-acts12" data-nbdev-label="方向很对，微调幕一寻星 / 幕二星契或星璃座" onclick="pick(this)">
         <span class="thumbs">
-          <img src="s9/01-act1-starhunt-light.webp" alt="幕一 寻星" />
-          <img src="s9/02-act2-genesis-confirm-light.webp" alt="幕二 创世确认单" />
-          <img src="s9/03-act3-condense-dark.webp" alt="凝星坍缩" />
-          <img src="s9/04-act3-planet-multiring-dark.webp" alt="多轨星球" />
+          <img src="s10-opus/thumb-light-1.webp" alt="幕一 亮色" />
+          <img src="s10-opus/thumb-dark-1.webp" alt="幕一 暗色" />
+          <img src="s10-opus/thumb-light-2.webp" alt="幕二 亮色" />
+          <img src="s10-opus/thumb-dark-2.webp" alt="幕二 暗色" />
         </span>
         <span class="meta">
-          <span class="name">微调幕一 / 幕二（寻星与聚核）</span>
-          <span class="desc">在下方写明灵感发散交互、聚核造型或创世确认单字段想怎么调</span>
+          <span class="name">微调幕一 / 幕二或星璃座</span>
+          <span class="desc">整体母题通过，下方点名寻星推镜、星核形变或左下星弦还想怎么调</span>
         </span>
       </button>
 
-      <button type="button" class="card" data-nbdev-option="polish-act34" data-nbdev-label="幕三多轨或幕四飞星填格动效再打磨" onclick="pick(this)">
+      <button type="button" class="card" data-nbdev-option="polish-acts34" data-nbdev-label="方向很对，微调幕三成界 / 幕四人物与飞星" onclick="pick(this)">
         <span class="thumbs">
-          <img src="s9/04-act3-planet-multiring-dark.webp" alt="幕三 多轨星球" />
-          <img src="s9/06-act4-horizon-flying-tokens.webp" alt="幕四 飞星填格" />
-          <img src="s9/07-act4-horizon-cast-dark.webp" alt="幕四 双席位" />
-          <img src="s9/03-act3-condense-dark.webp" alt="暗夜爆破" />
+          <img src="s10-opus/thumb-light-3.webp" alt="幕三 亮色" />
+          <img src="s10-opus/thumb-dark-3.webp" alt="幕三 暗色" />
+          <img src="s10-opus/thumb-light-4.webp" alt="幕四 亮色" />
+          <img src="s10-opus/thumb-dark-4.webp" alt="幕四 暗色" />
         </span>
         <span class="meta">
-          <span class="name">微调幕三 / 幕四（多轨与飞星填格）</span>
-          <span class="desc">在下方写明多轨样式、地平线比例、飞星落格速度或星纹席位怎么改更爽</span>
+          <span class="name">微调幕三 / 幕四细节</span>
+          <span class="desc">整体母题通过，下方点名星球质感、星轨样式、地平线或飞星填格节奏</span>
         </span>
       </button>
 
-      <button type="button" class="card" data-nbdev-option="rethink" data-nbdev-label="还有较大改动想法（下方说明）" onclick="pick(this)">
+      <button type="button" class="card" data-nbdev-option="rethink" data-nbdev-label="还想换一种方向（下方说明）" onclick="pick(this)">
         <span class="thumbs">
-          <img src="s9/02-act2-genesis-confirm-light.webp" alt="幕二" />
-          <img src="s9/06-act4-horizon-flying-tokens.webp" alt="幕四" />
-          <img src="s9/03-act3-condense-dark.webp" alt="幕三坍缩" />
-          <img src="s9/07-act4-horizon-cast-dark.webp" alt="幕四羁绊" />
+          <img src="s10-opus/compare-1.webp" alt="对比一" />
+          <img src="s10-opus/compare-2.webp" alt="对比二" />
+          <img src="s10-opus/compare-3.webp" alt="对比三" />
+          <img src="s10-opus/compare-4.webp" alt="对比四" />
         </span>
         <span class="meta">
-          <span class="name">还有其他想法（下方细聊）</span>
-          <span class="desc">直接写下你想换的感觉、视觉元素或新的交互点子</span>
+          <span class="name">还有较大改动想法</span>
+          <span class="desc">直接写下你想换的视觉氛围或交互方式</span>
         </span>
       </button>
     </div>
-    <textarea class="note" rows="3" aria-label="对 s9 四幕活原型的反馈" placeholder="写下你亲手试玩后的直观感受（比如哪一幕最爽、暗夜亮度够不够克制、飞星填格的节奏顺不顺手）"></textarea>
+    <textarea class="note" rows="3" aria-label="对 s10-opus 的实测意见" placeholder="真机亲手试玩后的体感与修改意见（比如推镜速度、昼夜切换手感、哪一幕还想更惊艳）"></textarea>
   </section>
 </main>
 <script>
-const QS = ['t07-s9-four-acts'];
+const QS = ['t07-s10-verdict'];
 function full(p, t) {
   if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) window.nbdev.stage.openFullscreen(p, t);
   else window.open(p, '_blank');
@@ -124,7 +152,7 @@ function pick(b) {
   paint(q, val);
 }
 function note(q, text) { if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(q, text); }
-document.querySelector('[data-nbdev-question="t07-s9-four-acts"] .note').addEventListener('input', e => note('t07-s9-four-acts', e.target.value));
+document.querySelector('[data-nbdev-question="t07-s10-verdict"] .note').addEventListener('input', e => note('t07-s10-verdict', e.target.value));
 window.addEventListener('DOMContentLoaded', () => {
   if (!window.nbdev) return;
   if (window.nbdev.draft && window.nbdev.draft.onChange) {
