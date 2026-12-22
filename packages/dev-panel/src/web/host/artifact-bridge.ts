@@ -1,4 +1,5 @@
 import {onScopeDispose, watch, type Ref} from "vue";
+import {ATTACHMENT_TYPES, MAX_ATTACHMENT_BYTES} from "../../core/attachments.js";
 import {MAX_TEXT_ANSWER_LENGTH, validateAnswerValue} from "../../core/questions.js";
 import {problemText} from "../../core/problem-text.js";
 import {controlCharProblem} from "../../core/text-rules.js";
@@ -30,6 +31,7 @@ export function bridgeQuestions(questions: readonly QuestionState[], draft: Answ
             changed,
             answerText: kind === "answered" ? answerText(state.question, state.answer?.value) : null,
             comment: draft.comments[id] ?? "",
+            attachments: draft.attachments.filter((attachment) => attachment.questionId === id).length,
         };
     };
     return [...pending.map((state) => entry(state, "pending")), ...answered.map((state) => entry(state, "answered"))];
@@ -72,6 +74,25 @@ export function acceptPageComment(input: {questions: readonly QuestionState[]; d
         nextCommenting[input.id] = true;
     }
     return {draft: {...input.draft, comments: nextComments, commenting: nextCommenting}};
+}
+
+/**
+ * 页面里贴了一张图（事项 #86）：合格就返回要上传的文件与它附在哪（题号，或 null 表示备注），不合格返回原因。
+ * 只收附在这一版里待答的题或备注上的图（已答的题在侧栏“改答”时再贴），表单只读时不收；种类与大小先按声明查一道，
+ * 上传时服务端再按文件头认一遍。
+ */
+export function acceptPageAttachment(input: {questions: readonly QuestionState[]; disabledReason: string | null; id: unknown; name: unknown; mime: unknown; data: unknown}): {questionId: string | null; file: File} | {rejected: string} {
+    if (input.disabledReason !== null) return {rejected: `表单现在只读：${input.disabledReason}`};
+    if (input.id !== null && typeof input.id !== "string") return {rejected: "题号不是字符串或 null"};
+    if (typeof input.id === "string" && !groupQuestions(input.questions).pending.some((entry) => entry.question.id === input.id)) return {rejected: `${input.id} 不是这一版里待答的题`};
+    // 跨窗口结构化克隆出来的 ArrayBuffer 属于本窗口，但测试与别的宿主里未必同一个构造函数：按内部类型认。
+    if (Object.prototype.toString.call(input.data) !== "[object ArrayBuffer]") return {rejected: "图片数据不是 ArrayBuffer"};
+    const data = input.data as ArrayBuffer;
+    const mime = typeof input.mime === "string" ? input.mime : "";
+    if (mime !== "" && !Object.hasOwn(ATTACHMENT_TYPES, mime)) return {rejected: `不收 ${mime}：只能附 PNG、JPEG、WebP 或 GIF 图片`};
+    if (data.byteLength === 0 || data.byteLength > MAX_ATTACHMENT_BYTES) return {rejected: data.byteLength === 0 ? "图片是空文件" : `图片超过 ${MAX_ATTACHMENT_BYTES / 1024 / 1024} MB`};
+    const name = typeof input.name === "string" && input.name.trim() !== "" ? input.name.slice(0, 300) : "页面里贴的图片";
+    return {questionId: input.id as string | null, file: new File([data], name, {type: mime})};
 }
 
 /** 把图钉批注列表汇总到整份草稿备注（`draft.note`）末尾的固定分区里，保留开发者自己手写的备注正文。 */
@@ -158,6 +179,8 @@ export type ArtifactBridgeOptions = {
     pins?: Ref<BridgePin[]>;
     /** 页面调用 `nbdev.stage.openFullscreen` 时触发；由宿主校验并打开全屏预览层。 */
     onOpenFullscreen?: (target: {path: string; title: string | null}) => void;
+    /** 页面里贴了一张图且校验通过（`acceptPageAttachment`）：宿主上传，传好的写进草稿；可选，没给时页面贴的图丢掉。 */
+    onAttach?: (questionId: string | null, file: File) => void;
 };
 
 /**
@@ -184,6 +207,7 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): {reveal: (id:
             disabledReason: options.disabledReason(),
             note: options.draft.value.note,
             pins: options.pins ? options.pins.value : [],
+            noteAttachments: options.draft.value.attachments.filter((attachment) => attachment.questionId === null).length,
         });
     }
     function onMessage(event: MessageEvent): void {
@@ -217,6 +241,16 @@ export function useArtifactBridge(options: ArtifactBridgeOptions): {reveal: (id:
         }
         const questions = options.questions();
         if (!questions) return;
+        if (data.type === "nbdev:attach") {
+            if (!options.onAttach) return;
+            const outcome = acceptPageAttachment({questions, disabledReason: options.disabledReason(), id: data.id, name: data.name, mime: data.mime, data: data.data});
+            if ("rejected" in outcome) {
+                console.warn("评审板页面发来的图片没收：", outcome.rejected);
+                return;
+            }
+            options.onAttach(outcome.questionId, outcome.file);
+            return;
+        }
         if (data.type === "nbdev:comment") {
             const outcome = acceptPageComment({questions, draft: options.draft.value, disabledReason: options.disabledReason(), id: data.id, text: data.text});
             if ("rejected" in outcome) {

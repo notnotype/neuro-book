@@ -25,6 +25,9 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
     /** 与 src/core/questions.ts 的 BUILTIN_OTHER_VALUE / BUILTIN_OTHER_LABEL 保持一致（脚本单独转译，不导入运行时值）。 */
     const OTHER_VALUE = "__other__";
     const OTHER_LABEL = "其他";
+    /** 与 src/core/attachments.ts 的 ATTACHMENT_TYPES、MAX_ATTACHMENT_BYTES 保持一致（同上，不导入运行时值）；外壳与服务端还会再查。 */
+    const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+    const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
     function otherValueOf(question: BridgeQuestion): string | null {
         if (question.type !== "single" && question.type !== "multi") return null;
@@ -54,6 +57,7 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
     let currentQuestions: BridgeQuestion[] = [];
     let currentDisabledReason: string | null = null;
     let currentNote = "";
+    let currentNoteAttachments = 0;
     let currentPins: BridgePin[] = [];
     let currentContext: BridgeContext = {
         theme: "light",
@@ -71,10 +75,53 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
     const contextListeners = new Set<(context: Readonly<BridgeContext>) => void>();
     const pinListeners = new Set<(pins: BridgePin[]) => void>();
 
-    function post(message: PageMessage): void {
+    function post(message: PageMessage, transfer: Transferable[] = []): void {
         if (!inFrame) return;
         // 父窗口是面板（另一个来源）；沙箱 iframe 自己是不透明来源，拿不到父窗口的来源，只能写 "*"。发出去的只有草稿与舞台意图。
-        window.parent.postMessage(message, "*");
+        window.parent.postMessage(message, "*", transfer);
+    }
+
+    /** 本地先挡一道（外壳与服务端还会再查）：不是白名单里的图片、空文件、超过上限的直接报错，不发出去。 */
+    function imageProblem(file: Blob): string | null {
+        if (file.type !== "" && !IMAGE_TYPES.includes(file.type)) return "只能附 PNG、JPEG、WebP 或 GIF 图片";
+        if (file.size === 0) return "图片是空文件";
+        if (file.size > MAX_IMAGE_BYTES) return "图片超过 10 MB";
+        return null;
+    }
+
+    /** 把一张图交给外壳；`file.name` 有就用它当原文件名。 */
+    async function attachImage(id: string | null, file: Blob, name?: string): Promise<void> {
+        const problem = imageProblem(file);
+        if (problem) throw new Error(problem);
+        if (!inFrame) return;
+        const data = await file.arrayBuffer();
+        const fileName = name ?? (typeof (file as File).name === "string" ? (file as File).name : "");
+        post({type: "nbdev:attach", id, name: fileName, mime: file.type, data}, [data]);
+    }
+
+    /** 剪贴板与拖放里的图片文件：有的浏览器粘贴截图时 `files` 为空、只在 `items` 里给文件。 */
+    function imageFiles(transfer: DataTransfer | null): File[] {
+        if (!transfer) return [];
+        const files = [...transfer.files];
+        if (files.length > 0) return files.filter((file) => file.type.startsWith("image/"));
+        return [...transfer.items].flatMap((item) => {
+            if (item.kind !== "file" || !item.type.startsWith("image/")) return [];
+            const file = item.getAsFile();
+            return file ? [file] : [];
+        });
+    }
+
+    /** 默认答题块里贴图：逐张交给外壳，本地挡下的原因写在块里的状态行。 */
+    function attachFromBlock(id: string, block: Block, files: readonly File[]): void {
+        for (const file of files) {
+            attachImage(id, file).catch((error: unknown) => {
+                const status = block.root.querySelector(".status");
+                if (status) {
+                    status.className = "status error";
+                    status.textContent = error instanceof Error ? error.message : String(error);
+                }
+            });
+        }
     }
 
     function snapshotContext(): Readonly<BridgeContext> {
@@ -111,6 +158,8 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
             comments,
             note: currentNote,
             disabledReason: currentDisabledReason,
+            attachments: Object.fromEntries(currentQuestions.filter((q) => (q.attachments ?? 0) > 0).map((q) => [q.id, q.attachments ?? 0])),
+            noteAttachments: currentNoteAttachments,
         };
     }
 
@@ -174,8 +223,11 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
     const STYLE = `
 :host { all: initial; display: block; margin: 12px 0 4px; }
 * { box-sizing: border-box; }
-.box { margin: 0; padding: 10px 12px 12px; border: 1px solid #cfc9bd; border-left: 3px solid #0b63c5; border-radius: 8px; background: #fbfaf6; color: #1d1b17; font: 14px/1.55 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
-.box[disabled] { border-left-color: #8a857c; }
+.box { margin: 0; padding: 10px 12px 12px; border: 1px solid #cfc9bd; border-radius: 8px; background: #fbfaf6; color: #1d1b17; font: 14px/1.55 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; outline: 2px dashed transparent; outline-offset: 3px; transition: outline-color 120ms ease, background-color 120ms ease; }
+.box[data-dragging] { outline-color: #0b63c5; background: #eef4fb; }
+@media (prefers-reduced-motion: reduce) { .box { transition: none; } }
+.status.error { color: #a12a1f; }
+.images { color: #0a5aa8; }
 legend { padding: 0 4px; font-weight: 600; font-size: 13px; color: #3b3832; }
 .tag { margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 12px; font-weight: 500; background: #fbe7c6; color: #6d4300; }
 .tag.opt-tag { background: #efece5; color: #5c574e; font-weight: 400; }
@@ -309,7 +361,47 @@ button:hover { background: #f0ece3; }
             }
         }
         const foot = element("div", {class: "foot"});
-        foot.append(element("span", {class: "status", role: "status"}));
+        foot.append(element("span", {class: "status", role: "status"}), element("span", {class: "images"}));
+        if (disabledReason === null) {
+            // 贴图的三种入口（事项 #86）：粘贴、拖到这块上、点“附图片”选文件；图交给外壳上传，传好的进草稿，在侧栏里看得到。
+            const attach = element("button", {type: "button", class: "attach"}, "附图片");
+            attach.addEventListener("click", () => {
+                // 选择框临时建、不挂进块里：块里的 input 都是答题控件（同步取值、读选中项都按 input 找）。
+                const picker = element("input", {type: "file", accept: IMAGE_TYPES.join(","), multiple: ""});
+                picker.addEventListener("change", () => attachFromBlock(question.id, block, [...(picker.files ?? [])]), {once: true});
+                picker.click();
+            });
+            foot.append(attach);
+            let depth = 0;
+            const carriesFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") === true;
+            box.addEventListener("paste", (event) => {
+                const files = imageFiles(event.clipboardData);
+                if (files.length === 0) return;
+                event.preventDefault();
+                attachFromBlock(question.id, block, files);
+            });
+            box.addEventListener("dragenter", (event) => {
+                if (!carriesFiles(event)) return;
+                event.preventDefault();
+                depth += 1;
+                box.setAttribute("data-dragging", "");
+            });
+            box.addEventListener("dragover", (event) => {
+                if (carriesFiles(event)) event.preventDefault();
+            });
+            box.addEventListener("dragleave", (event) => {
+                if (!carriesFiles(event)) return;
+                depth = Math.max(0, depth - 1);
+                if (depth === 0) box.removeAttribute("data-dragging");
+            });
+            box.addEventListener("drop", (event) => {
+                depth = 0;
+                box.removeAttribute("data-dragging");
+                if (!carriesFiles(event)) return;
+                event.preventDefault();
+                attachFromBlock(question.id, block, imageFiles(event.dataTransfer));
+            });
+        }
         if (question.type !== "text") {
             const clear = element("button", {type: "button", class: "clear"}, "清除 / 跳过");
             clear.addEventListener("click", () => {
@@ -370,12 +462,15 @@ button:hover { background: #f0ece3; }
             status.className = question.changed ? "status changed" : "status";
             status.textContent = question.changed ? "已填，还没提交：在右边侧栏提交" : "";
         }
+        const images = root.querySelector(".images");
+        if (images) images.textContent = (question.attachments ?? 0) > 0 ? `已附 ${question.attachments} 张图片，在右边侧栏看` : "";
     }
 
     function applyState(message: Extract<ShellMessage, {type: "nbdev:state"}>): void {
         currentQuestions = message.questions;
         currentDisabledReason = message.disabledReason;
         if (typeof message.note === "string") currentNote = message.note;
+        if (typeof message.noteAttachments === "number") currentNoteAttachments = message.noteAttachments;
         const pinsChanged = Array.isArray(message.pins) && JSON.stringify(message.pins) !== JSON.stringify(currentPins);
         if (Array.isArray(message.pins)) currentPins = message.pins;
 
@@ -589,6 +684,9 @@ button:hover { background: #f0ece3; }
                 localComments[questionId] = normalized;
                 notifyDraft();
             },
+            attach(questionId: string | null, file: Blob, name?: string) {
+                return attachImage(questionId, file, name);
+            },
             getState: snapshotDraft,
             onChange(fn) {
                 draftListeners.add(fn);
@@ -657,6 +755,8 @@ button:hover { background: #f0ece3; }
         }
         if (data.type === "nbdev:draft" || data.type === "nbdev:comment" || data.type === "nbdev:stage-fullscreen" || data.type === "nbdev:pin-add") {
             post(data);
+        } else if (data.type === "nbdev:attach" && data.data instanceof ArrayBuffer) {
+            post(data, [data.data]);
         }
     });
 

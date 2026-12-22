@@ -76,15 +76,20 @@ export type ArtifactsData = {artifacts: ArtifactListItem[]; documents: DocumentL
 export type QuestionOption = {value: string; label: string};
 export type QuestionOutcome = null | {kind: "withdrawn"; in: number; reason: "explicit" | "closed"} | {kind: "superseded"; in: number; by: null | {workId: string; taskId: string; artifactId: string; questionId: string}};
 export type VersionQuestion = {id: string; type: "single" | "multi" | "text" | "confirm"; label: string; options: QuestionOption[]; required: boolean; recommend: string[]; origin: "markup" | "ask"; page: string | null; about: string | null; since: number; outcome: QuestionOutcome};
-export type AnswerUse = {answerId: string; value: unknown; artifactVersion: number; submittedAt: string; comment: string | null};
+/** 答复里的一张图（docs/file-formats.md 的“答复的图片附件”）：`path` 相对产物目录，拼在 `ArtifactPageData.attachmentBase` 后面取原图。 */
+export type AnswerAttachment = {path: string; questionId: string | null; name: string; mime: string; size: number; width: number | null; height: number | null};
+/** `attachments`：那份答复里附在这道题上的图；旧的服务端没有这个字段。 */
+export type AnswerUse = {answerId: string; value: unknown; artifactVersion: number; submittedAt: string; comment: string | null; attachments?: AnswerAttachment[]};
 export type QuestionState = {question: VersionQuestion; state: "open" | "answered" | "withdrawn" | "superseded"; answer: AnswerUse | null; stale: (AnswerUse & {reason: string; code: "stale_value" | "invalid_value"}) | null};
-export type AnswerRecord = {answerId: string; artifactVersion: number; submittedAt: string; submittedBy: {kind: "developer"; device: string} | {kind: "agent-transcribed"}; values: Record<string, unknown>; comments: Record<string, string>; note: string | null};
+export type AnswerRecord = {answerId: string; artifactVersion: number; submittedAt: string; submittedBy: {kind: "developer"; device: string} | {kind: "agent-transcribed"}; values: Record<string, unknown>; comments: Record<string, string>; note: string | null; attachments?: AnswerAttachment[]};
 export type AckRecord = {ackId: string; answers: string[]; through: string; included: string[]; ackedAt: string};
 export type ArtifactPageData = {
     ref: {workId: string; taskId: string | null; artifactId: string};
     checkoutKey: string | null; source: "master" | "branch"; branch: string | null; versions: number[]; latestVersion: number | null; version: number | null; kind: string | null; title: string | null;
     state: "open" | "closed" | "unpublished"; publishedAt: string | null; questions: QuestionState[]; answers: AnswerRecord[]; acks: AckRecord[];
     unpublishedChanges: boolean | null; pageUrl: string | null; pageIsCurrent: boolean;
+    /** 产物目录在产物来源上的地址（答复里图片的 `path` 拼在后面）；记录不在任何 checkout 里时为 null。 */
+    attachmentBase?: string | null;
 };
 
 export type CheckoutRef = {key: string; branch: string | null; isMain: boolean};

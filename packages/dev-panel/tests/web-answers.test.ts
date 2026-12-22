@@ -57,10 +57,11 @@ describe("清空了的题回到没答（t19、t26）", () => {
         expect([blank, filled]).toEqual([[true, true, true, true], [false, false, false, false, false]]);
     });
 
-    test("clearDraftQuestion 一次清空单题的取值、说明与页面标记，不影响别的题与备注", () => {
+    test("clearDraftQuestion 一次清空单题的取值、说明、页面标记与附在它上面的图，不影响别的题与备注", () => {
         let draft = setDraftValue(emptyAnswerDraft(), "a", "__other__", true);
         draft = setDraftValue(draft, "b", "x", false);
-        draft = {...draft, comments: {a: "自定义想法", b: "保留"}, commenting: {a: true, b: true}, note: "总备注"};
+        const image = (uploadId: string, questionId: string | null) => ({uploadId, questionId, name: `${uploadId}.png`, mime: "image/png", size: 10, width: 4, height: 3});
+        draft = {...draft, comments: {a: "自定义想法", b: "保留"}, commenting: {a: true, b: true}, note: "总备注", attachments: [image("a".repeat(32), "a"), image("b".repeat(32), "b"), image("c".repeat(32), null)]};
         const cleared = clearDraftQuestion(draft, "a");
         expect(cleared).toEqual({
             values: {b: "x"},
@@ -70,6 +71,7 @@ describe("清空了的题回到没答（t19、t26）", () => {
             editing: {},
             note: "总备注",
             fromPage: {},
+            attachments: [image("b".repeat(32), "b"), image("c".repeat(32), null)],
         });
     });
 });

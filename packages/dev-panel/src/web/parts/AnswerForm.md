@@ -12,7 +12,15 @@
 
 旁边的评审板页面里有答题控件时（t23，宿主传 `revealable`），页面上有元素的题（页面标记登记、属于这一版页面的）标题后有“在页面里看”的小按钮，点了发 `reveal`，宿主让页面滚到那道题；页面里填的取值由宿主写进同一份草稿，这道题标“页面里填的”，在侧栏里再改就去掉标记。
 
-每题可以加说明，整份答复可以写备注；单选与多选默认提供「其他」自由输入（直接写入该题说明）。填写都在受控的 `draft` 里：零件自己不留状态，宿主（产物页）把它存在这台浏览器里，离开页面、刷新、面板重启后回来还在（t21）。只交改过或新填的题与写了说明的题；清空了的题回到“没答”、不交（任意待答题已填或写了说明时提供“清除 / 跳过”一键清空，未填的非必答题提示“选答，留空即跳过”）。非必答题完全可以不答直接提交：只留备注、只写说明、只答部分题，或在全为选答题时一键“跳过全部并提交”都放行（t26）。取值按核心的 `validateAnswerValue` 与控制字符规则当场校验（同一份规则，不复制）。零件不发请求，按“提交”只发 `submit`。
+每题可以加说明，整份答复可以写备注；每道题与备注都能附图（事项 #86，见下面“图片”）；单选与多选默认提供「其他」自由输入（直接写入该题说明）。填写都在受控的 `draft` 里：零件自己不留状态，宿主（产物页）把它存在这台浏览器里，离开页面、刷新、面板重启后回来还在（t21）。只交改过或新填的题与写了说明的题；清空了的题回到“没答”、不交（任意待答题已填或写了说明时提供“清除 / 跳过”一键清空，未填的非必答题提示“选答，留空即跳过”）。非必答题完全可以不答直接提交：只留备注、只写说明、只答部分题，或在全为选答题时一键“跳过全部并提交”都放行（t26）。取值按核心的 `validateAnswerValue` 与控制字符规则当场校验（同一份规则，不复制）。零件不发请求，按“提交”只发 `submit`。
+
+## 图片
+
+每道题（待答的，与点了“改答”的已答题）整块是一个 `ImageDropArea`：焦点在这道题的任何控件上时粘贴截图、把图片拖到这道题上、或点这道题的“附图片”，图就附在这道题上；备注那一块同样，附在备注上的图属于整份答复。零件只发 `attach`（题号或 null 与文件），上传由宿主做（`host/answer-uploads.ts`）：还在传与传失败的经 `uploads` 传回来，传好的在草稿的 `attachments` 里。每块下面一条 `AttachmentStrip`：草稿里的在前、在传与失败的在后；去掉草稿里的图直接改草稿，去掉在传或失败的发 `dismissUpload`。
+
+- 只附了图的待答题也算这次会交的题（`chosenQuestions`），图要挂在一道交了的题上；附在不交的题上的图（题撤回了、取消了改答、“清除 / 跳过”）不带，清除与取消改答时一起从草稿里去掉。
+- 有图还在传时提交按钮停用，按钮旁写“图片还在上传”；只有附在备注上的图时按钮写“仅提交图片”；状态行数着这次会带的图（“N 张图”）。
+- 已答的题下面画答案那份答复里附在这道题上的图（只读，地址拼在 `attachmentBase` 后面）。没在改答的已答题不整块停用（产物关了也点得开图），“改答”按钮在提交中单独停用。
 
 ## 布局
 
@@ -38,6 +46,10 @@ interface AnswerFormProps {
     draft: AnswerDraft;
     /** 旁边的评审板页面里有答题控件（t23）：页面上有元素的题给“在页面里看”；可选，默认 false */
     revealable?: boolean;
+    /** 还在上传与上传失败的图（`host/answer-uploads.ts` 的 `UploadJob`：key、questionId、name、state、preview、error）；可选，默认空 */
+    uploads?: UploadJob[];
+    /** 产物目录在产物来源上的地址：已答的题下面画答复里的图；可选，没有时不画 */
+    attachmentBase?: string | null;
 }
 /** `host/answers.ts`：取值、哪些题改过、各题的说明与说明框是否展开、哪些已答的题点了“改答”、整份的备注 */
 interface AnswerDraft {
@@ -49,10 +61,16 @@ interface AnswerDraft {
     note: string;
     /** 取值是在评审板页面里填的题（t23）：标“页面里填的”；侧栏里改了就去掉 */
     fromPage: Record<string, boolean>;
+    /** 传好的图（`DraftAttachment`：uploadId、questionId、name、mime、size、width、height、格子的 key），按贴的先后 */
+    attachments: DraftAttachment[];
 }
 interface AnswerFormEmits {
-    /** 按下提交；`values` 只含改过或新填的题 */
-    (event: "submit", answer: {values: Record<string, unknown>; comments: Record<string, string>; note: string | null}): void;
+    /** 按下提交；`values` 只含改过或新填的题；`attachments` 是这次带的图（附在备注上的，加附在交了的题上的） */
+    (event: "submit", answer: {values: Record<string, unknown>; comments: Record<string, string>; note: string | null; attachments: Array<{uploadId: string; questionId: string | null}>}): void;
+    /** 在一道题（题号）或备注（null）里粘贴、拖入或选了图片 */
+    (event: "attach", questionId: string | null, files: File[]): void;
+    /** 去掉一张还在上传或上传失败的图 */
+    (event: "dismissUpload", key: string): void;
     /** 每改一处（选、打字、加说明、改答、取消改答、清除选择、备注）发一份新的整份草稿 */
     (event: "update:draft", draft: AnswerDraft): void;
     /** 点了一道题的“在页面里看”（t23） */

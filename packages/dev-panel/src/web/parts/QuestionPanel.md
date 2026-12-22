@@ -25,6 +25,8 @@ interface QuestionPanelProps {
     latestVersion: number;
     /** 有答复表单：只列“之前几版的题”与“已取代与撤回”，也不写版本提示（表单里有）；默认 false */
     answering?: boolean;
+    /** 产物目录在产物来源上的地址：已答与之前几版的题下面画答案那份答复里附在这道题上的图（`AttachmentStrip`，只读）；默认 null，不画 */
+    attachmentBase?: string | null;
 }
 ```
 
