@@ -57,6 +57,32 @@ function mount(options: {inFrame?: boolean; html?: string; fetch?: typeof fetch}
 const state = (questions: BridgeQuestion[] = QUESTIONS, disabledReason: string | null = null): ShellMessage => ({type: "nbdev:state", questions, disabledReason});
 
 describe("页面里的答题控件", () => {
+    test("贴图（事项 #86）：控件里粘贴图片、SDK 的 draft.attach 都把字节随消息交给外壳；不是图片的在页面里就拒；外壳回的张数写在控件里", async () => {
+        const {shell, page, send, block, sdk} = mount();
+        // 这条要看 ArrayBuffer：不经 JSON，原样记下页面发的消息与转移列表。
+        const raw: Array<{message: PageMessage; transfer: unknown[]}> = [];
+        shell.postMessage = ((message: PageMessage, _origin: string, transfer: unknown[] = []) => void raw.push({message, transfer})) as typeof shell.postMessage;
+        send(state());
+        const png = new page.File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "截图.png", {type: "image/png"});
+        const paste = new page.Event("paste", {bubbles: true, cancelable: true});
+        Object.defineProperty(paste, "clipboardData", {value: {files: [png], items: []}});
+        block("note")!.querySelector("textarea")!.dispatchEvent(paste);
+        const attached = await until(() => raw.filter((entry) => entry.message.type === "nbdev:attach"), (entries) => entries.length === 1, 1_000, "粘贴发出的 attach");
+        const first = attached[0]!;
+        expect(paste.defaultPrevented).toBe(true);
+        expect(first.message).toMatchObject({type: "nbdev:attach", id: "note", name: "截图.png", mime: "image/png"});
+        const data = (first.message as Extract<PageMessage, {type: "nbdev:attach"}>).data;
+        expect([Object.prototype.toString.call(data), first.transfer[0] === data]).toEqual(["[object ArrayBuffer]", true]);
+
+        await sdk().draft.attach(null, new page.Blob([new Uint8Array([1, 2, 3])], {type: "image/webp"}), "参考.webp");
+        expect(raw.filter((entry) => entry.message.type === "nbdev:attach").map((entry) => [(entry.message as {id: string | null}).id, (entry.message as {name: string}).name])).toEqual([["note", "截图.png"], [null, "参考.webp"]]);
+        await expect(sdk().draft.attach("note", new page.Blob(["<svg/>"], {type: "image/svg+xml"}))).rejects.toThrow("只能附 PNG、JPEG、WebP 或 GIF 图片");
+
+        send(state(QUESTIONS.map((entry) => (entry.id === "note" ? {...entry, attachments: 2} : entry))));
+        expect(block("note")!.querySelector(".images")?.textContent).toBe("已附 2 张图片，在右边侧栏看");
+        expect(sdk().draft.getState().attachments).toEqual({note: 2});
+    });
+
     test("不在面板的 iframe 里（单独打开）什么也不做：不发消息、不画控件", () => {
         const {sent, send, page} = mount({inFrame: false});
         send(state(), page);

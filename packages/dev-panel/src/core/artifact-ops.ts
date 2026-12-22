@@ -40,6 +40,8 @@ import {
     type VersionAction,
     type VersionQuestion,
 } from "./artifacts.js";
+import {attachmentLocalPath, attachmentExists} from "./answer-attachments.js";
+import {attachmentKey, attachmentName, imageProblemText, inspectImage, MAX_ATTACHMENTS_PER_ANSWER, type AnswerAttachment} from "./attachments.js";
 import {NbdevError, systemErrorCode, type Warning} from "./errors.js";
 import {gitOutput, splitNul} from "./git.js";
 import {touchCallerLease, type LeaseOptions} from "./lease-ops.js";
@@ -598,7 +600,13 @@ export type AnswerInput = {
     submittedBy: SubmittedBy;
     /** 开发者按下提交的时刻；缺省为写入时。 */
     submittedAt?: string;
+    /**
+     * 图片附件（面板上贴的截图、参考图）：`questionId` 为 null 时附在整份答复的备注上。种类与尺寸在这里按文件头重新认，
+     * 不信调用方给的类型；`name` 只用于显示，落盘的文件名按答复 id 与序号生成。
+     */
+    attachments?: readonly AttachmentInput[];
 };
+export type AttachmentInput = {questionId: string | null; name: string; bytes: Uint8Array};
 export type AnswerData = {workId: string; taskId: string; artifactId: string; answer: AnswerRecord; path: string};
 
 /**
@@ -610,7 +618,21 @@ export async function submitAnswer(context: RepoContext, input: AnswerInput, opt
     const hasValues = Object.keys(input.values).length > 0 || Object.keys(input.rawValues ?? {}).length > 0;
     const hasComments = Object.values(input.comments ?? {}).some((text) => text.trim() !== "");
     const hasNote = typeof input.note === "string" && input.note.trim() !== "";
-    if (!hasValues && !hasComments && !hasNote && input.submittedBy.kind !== "developer") {
+    const attachmentInputs = input.attachments ?? [];
+    const hasAttachments = attachmentInputs.length > 0;
+    if (attachmentInputs.length > MAX_ATTACHMENTS_PER_ANSWER) {
+        throw new NbdevError("invalid_attachment", `一份答复最多带 ${MAX_ATTACHMENTS_PER_ANSWER} 张图片，这次有 ${attachmentInputs.length} 张`, {details: {count: attachmentInputs.length, limit: MAX_ATTACHMENTS_PER_ANSWER}});
+    }
+    // 锁外先认一遍图片：认不出的直接拒，不必为它等锁。
+    const images = attachmentInputs.map((attachment, index) => {
+        const inspected = inspectImage(attachment.bytes);
+        const name = attachmentName(attachment.name, index + 1);
+        if ("problem" in inspected) {
+            throw new NbdevError("invalid_attachment", `第 ${index + 1} 张图片（${name}）${imageProblemText(inspected.problem)}`, {details: {index, name, reason: inspected.problem}});
+        }
+        return {...inspected, name, questionId: attachment.questionId, bytes: attachment.bytes};
+    });
+    if (!hasValues && !hasComments && !hasNote && !hasAttachments && input.submittedBy.kind !== "developer") {
         throw new NbdevError("invalid_answer", "答复里没有任何题的取值");
     }
     let content: string | null = null;
@@ -626,7 +648,7 @@ export async function submitAnswer(context: RepoContext, input: AnswerInput, opt
         }
         const target = targetVersion === latest.version ? latest : await readArtifactVersion(context.mainRoot, ref, targetVersion, []);
         if (!target) throw new NbdevError("artifact_not_found", `${input.artifactId} 没有 v${targetVersion}`, {details: {...ref, version: targetVersion}});
-        if (!hasValues && !hasComments && !hasNote) {
+        if (!hasValues && !hasComments && !hasNote && !hasAttachments) {
             // 开发者可以直接跳过所有非必答题提交；若产物已关闭或没有活的选答题可跳过，仍拒收空白答复。
             const canSkip = latest.state === "open" && latest.questions.some((question) => !question.outcome && !isEarlierPageQuestion(question) && !question.required);
             if (!canSkip) throw new NbdevError("invalid_answer", "答复里没有任何题的取值、说明或备注");
@@ -658,11 +680,26 @@ export async function submitAnswer(context: RepoContext, input: AnswerInput, opt
             }
             assertPlainText(comment, `comments.${questionId}`, true);
         }
+        // 附在题上的图片与说明同一条规则：题要在这一版里，没有取值时不能是之前几版留下的题。
+        for (const image of images) {
+            const questionId = image.questionId;
+            if (questionId === null) continue;
+            if (!target.questions.some((question) => question.id === questionId)) throw new NbdevError("question_not_found", `图片附给了不存在的题 ${questionId}`, {details: {...ref, questionId}});
+            if (!Object.hasOwn(values, questionId) && isEarlierPageQuestion(liveQuestion({...snapshot, latest}, questionId))) {
+                throw new NbdevError("question_earlier", `题 ${questionId} 是之前几版的题，v${latest.version} 的页面上没有了，不能再附图片`, {details: {...ref, questionId}});
+            }
+        }
         if (input.note) assertPlainText(input.note, "note", true);
         if (problems.length > 0) throw new NbdevError("invalid_answer", problems.map((problem) => `${problem.questionId}：${problem.reason}`).join("；"), {details: {problems}});
         await includeResidue(tx, context.mainRoot, ref);
         const now = new Date();
         const answerId = nextRecordId((await listAnswerFileNames(context.mainRoot, ref)).map((name) => name.slice(0, -".json".length)), now);
+        // 图片只存本机（answer-attachments.ts），先于答复文件落位：中途失败时不会留下一份指向缺失文件的答复。
+        const attachments: AnswerAttachment[] = images.map((image, index) => {
+            const key = attachmentKey(answerId, index + 1, image.extension);
+            tx.createLocalFile(attachmentLocalPath({workId, taskId, artifactId: input.artifactId}, key), image.bytes);
+            return {key, questionId: image.questionId, name: image.name, mime: image.mime, size: image.bytes.byteLength, width: image.width, height: image.height};
+        });
         const answer: AnswerRecord = {
             schema: "nbdev.answer/v1",
             workId,
@@ -676,12 +713,16 @@ export async function submitAnswer(context: RepoContext, input: AnswerInput, opt
             values,
             comments: {...(input.comments ?? {})},
             note: input.note ?? null,
+            attachments,
         };
         const path = answerPath(ref, answerId);
-        content = serialize(answer);
+        // 没有图片时文件里不写 attachments，与加入附件之前写出的答复逐字相同。
+        const {attachments: _omitted, ...withoutAttachments} = answer;
+        content = serialize(attachments.length > 0 ? answer : withoutAttachments);
         tx.createFile(path, content);
         const verb = input.submittedBy.kind === "agent-transcribed" ? "代录" : options.caller?.kind === "developer" ? "面板记下" : "记下";
-        return {message: commitMessage(workId, taskId, `${verb} ${input.artifactId} 的答复`), result: {workId, taskId, artifactId: input.artifactId, answer, path}};
+        const withImages = attachments.length > 0 ? `（附 ${attachments.length} 张图片）` : "";
+        return {message: commitMessage(workId, taskId, `${verb} ${input.artifactId} 的答复${withImages}`), result: {workId, taskId, artifactId: input.artifactId, answer, path}};
     });
     const lease = await afterWrite(context, {workId: result.workId, taskId: result.taskId, action: "answers record"}, content ? [{path: result.path, content, action: "record"}] : [], options, warnings);
     return {data: {...result, lease}, commit, warnings};
@@ -769,12 +810,30 @@ export type ArtifactAnswersView = {
     acks: AckRecord[];
     unacked: string[];
     cursor: string | null;
+    /** 产物目录的绝对路径（记录所在的 checkout 里；来自分支的 Work 是它的执行 worktree）。 */
+    directory: string;
+    /** 范围内答复（`--since` 时只是更新的那些）带的全部图片，按答复 id 与序号排；会话直接读 `absolutePath` 看图。 */
+    attachments: AttachmentView[];
 };
+/**
+ * 读答复时给出的一张图：答复文件里的那条，加上属于哪份答复、本机的绝对路径（总在主工作区的 `.local/` 下，从哪个 worktree 读都一样）。
+ * 图不进 Git，答复是在另一台机器上交的时候 `exists` 为 false，`absolutePath` 那里没有文件。
+ */
+export type AttachmentView = AnswerAttachment & {answerId: string; absolutePath: string; exists: boolean};
 export type AnswersResult = {artifacts: ArtifactAnswersView[]; cursor: string | null; scope: ArtifactRef[]; warnings: Warning[]};
 
-function answersView(snapshot: ArtifactSnapshot & {latest: ArtifactVersion}): ArtifactAnswersView {
+async function attachmentViews(mainRoot: string, ref: {workId: string; taskId: string; artifactId: string}, answers: readonly AnswerRecord[]): Promise<AttachmentView[]> {
+    return Promise.all(answers.flatMap((answer) => answer.attachments.map(async (attachment) => {
+        const absolutePath = resolve(mainRoot, attachmentLocalPath(ref, attachment.key));
+        return {...attachment, answerId: answer.answerId, absolutePath, exists: await attachmentExists(absolutePath)};
+    })));
+}
+
+/** `root` 是记录所在的 checkout，`mainRoot` 是主工作区：图片只存在后者的 `.local/` 下。 */
+async function answersView(mainRoot: string, root: string, snapshot: ArtifactSnapshot & {latest: ArtifactVersion}): Promise<ArtifactAnswersView> {
     const states = questionStates(snapshot.latest, snapshot.answers, snapshot.answeredVersions);
     const {latest} = snapshot;
+    const directory = resolve(root, artifactDirPath(snapshot.ref));
     return {
         workId: latest.workId,
         taskId: latest.taskId!,
@@ -791,6 +850,8 @@ function answersView(snapshot: ArtifactSnapshot & {latest: ArtifactVersion}): Ar
         acks: snapshot.acks,
         unacked: unackedAnswers(snapshot.answers, snapshot.acks).map((answer) => answer.answerId),
         cursor: snapshot.answers.at(-1)?.answerId ?? null,
+        directory,
+        attachments: await attachmentViews(mainRoot, {workId: latest.workId, taskId: latest.taskId!, artifactId: snapshot.ref.artifactId}, snapshot.answers),
     };
 }
 
@@ -799,7 +860,8 @@ function select(views: readonly ArtifactAnswersView[], query: AnswersQuery): Art
     if (query.since !== undefined) {
         return views.flatMap((view) => {
             const newer = answersAfter(view.answers, query.since!);
-            return newer.length > 0 ? [{...view, answers: newer}] : [];
+            const ids = new Set(newer.map((answer) => answer.answerId));
+            return newer.length > 0 ? [{...view, answers: newer, attachments: view.attachments.filter((attachment) => ids.has(attachment.answerId))}] : [];
         });
     }
     if (query.filter === "pending") {
@@ -855,16 +917,16 @@ export async function resolveAnswersScope(context: RepoContext, query: AnswersQu
 /** `nbdev answers`：读答复、题的状态与确认。只读（续期租约由命令行边界做）。`scope` 是调用方已经算好的范围（命令行为续期租约先算了一次）。 */
 export async function readAnswers(context: RepoContext, query: AnswersQuery, scope?: AnswersScope): Promise<AnswersResult> {
     if (query.since !== undefined) assertCursor(query.since, "--since");
-    return readScope((scope ?? await resolveAnswersScope(context, query)).artifacts, query);
+    return readScope(context.mainRoot, (scope ?? await resolveAnswersScope(context, query)).artifacts, query);
 }
 
-async function readScope(entries: readonly ScopeEntry[], query: AnswersQuery): Promise<AnswersResult> {
+async function readScope(mainRoot: string, entries: readonly ScopeEntry[], query: AnswersQuery): Promise<AnswersResult> {
     const warnings: Warning[] = [];
     const views: ArtifactAnswersView[] = [];
     for (const {root, ref} of entries) {
         const snapshot = await readArtifact(root, ref);
         warnings.push(...snapshot.warnings);
-        if (snapshot.latest) views.push(answersView({...snapshot, latest: snapshot.latest}));
+        if (snapshot.latest) views.push(await answersView(mainRoot, root, {...snapshot, latest: snapshot.latest}));
     }
     const artifacts = select(views, query);
     const cursor = views.flatMap((view) => (view.cursor ? [view.cursor] : [])).sort().at(-1) ?? null;
@@ -891,12 +953,12 @@ export async function waitForAnswers(context: RepoContext, query: AnswersQuery, 
     // 先列 known、再完整读：反过来的话，完整读之后、列 known 之前落位的答复会被记成“看过了”，却不在读到的结果里，要等到超时才返回。
     const known = new Map<string, string>();
     for (const ref of watched) known.set(keyOf(ref), await listing(ref));
-    const first = await readScope(scope.artifacts, effective);
+    const first = await readScope(context.mainRoot, scope.artifacts, effective);
     if (first.artifacts.length > 0) return first;
     // 只等一个产物、它已经关了：挂上就永远等不到。等整个 Task 时不看（Task 里关掉的老产物很常见）。
     if (query.artifactId !== undefined && scope.artifacts.length === 1) {
         const snapshot = await readArtifact(scope.artifacts[0]!.root, scope.artifacts[0]!.ref);
-        if (snapshot.latest?.state === "closed") return {...first, artifacts: [answersView({...snapshot, latest: snapshot.latest})]};
+        if (snapshot.latest?.state === "closed") return {...first, artifacts: [await answersView(context.mainRoot, scope.artifacts[0]!.root, {...snapshot, latest: snapshot.latest})]};
     }
     if (watched.length === 0) {
         first.warnings.push({code: "wait_scope_empty", message: "范围里还没有产物，照常等；等待期间新建的产物会加入范围", details: {tasks: scope.tasks.map((task) => `${task.workId}/${task.taskId}`)}});
@@ -930,7 +992,7 @@ export async function waitForAnswers(context: RepoContext, query: AnswersQuery, 
             if (names === known.get(keyOf(ref))) continue;
             known.set(keyOf(ref), names);
             const snapshot = await readArtifact(context.mainRoot, ref);
-            if (snapshot.latest) views.set(keyOf(ref), answersView({...snapshot, latest: snapshot.latest}));
+            if (snapshot.latest) views.set(keyOf(ref), await answersView(context.mainRoot, context.mainRoot, {...snapshot, latest: snapshot.latest}));
         }
         const selected = select([...views.values()], effective);
         // `views` 里只有等待期间变过的产物：这时才没题可答的，是刚被关掉或撤完的；已经没题的老产物不会让等待立刻返回。

@@ -233,6 +233,8 @@ export async function artifactView(state: PanelState, input: {workId: string; ta
             acks: snapshot.acks,
             unpublishedChanges,
             pageUrl: entry && checkoutKey ? artifactBase(checkoutKey, `${dir}/${entry}`) : null,
+            // 答复里图片的 `key` 拼在这后面取原图（面板自己的接口，读主工作区的 `.local/`）。Work 级产物没有答复。
+            attachmentBase: ref.taskId === null ? null : `/api/answer-attachments/${ref.workId}/${ref.taskId}/${ref.artifactId}`,
             pageIsCurrent: true,
         },
         warnings: [...warnings, ...snapshot.warnings, ...viewWarnings],

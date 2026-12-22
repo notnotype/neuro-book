@@ -59,6 +59,7 @@ Work 与 Task 的 README 由 Work 规则定义（`.agents/works/README.md`）。
 .local/agent/
 ├── registry.json            # 登记表
 ├── panel.json               # 在跑的面板（nbdev.panel/v1），见“面板的运行时文件”
+├── answer-attachments/      # 已提交答复的图片，不清理，见“答复的图片附件”
 ├── registry.json.lock/      # 写事务的锁目录（事务进行中才有）
 │   └── owner.json           # 持锁者：nbdev.lock-owner/v1，token、pid、进程启动时刻、命令行、cwd
 └── run/
@@ -96,6 +97,7 @@ Work 与 Task 的 README 由 Work 规则定义（`.agents/works/README.md`）。
 - 权限 600：`token` 是登录用的启动令牌（`panel open` 用它签一次性登录票据），只在这份文件里。
 - 先写临时文件再改名（原子）；退出时只删 `pid` 与 `startTicks` 都是自己的那份。读的一方按 `pid` 加启动时刻判断面板是否真的在跑。
 - `run/panel.lock` 记持锁的面板进程（`pid`、`startTicks`、`startedAt`），独占创建；持锁者已退出时接管。
+- `run/answer-uploads/<uploadId>.bin` 与 `.json`（`nbdev.answer-upload/v1`：`uploadId`、`name`、`mime`、`size`、`width`、`height`、`createdAt`）：面板上贴进答复草稿、还没提交的图（`uploadId` 是 32 位 hex 的随机数）。草稿存在浏览器里、只记 `uploadId`，所以图要活过刷新与面板重启；提交答复时面板按 `uploadId` 取出原图交给写事务（在那里按文件头重新认一遍），写成之后删掉。每次暂存新图时顺带清掉超过 7 天的暂存，以及超过一小时的临时文件与没有描述的图（崩溃残留）。
 
 ## 进程登记
 
@@ -290,7 +292,34 @@ artifacts/<artifactId>/
 - **答复 id**：`<UTC 时间，精确到毫秒>-<8 位 hex>`。在写事务的锁内重新读时钟生成并保证单调：时间取 `max(当下, 这个 answers/ 目录里最大的 id + 1 毫秒)`，所以字典序就是落位的顺序。`submittedAt` 是开发者按下提交的时刻，与 id 分开。
 - `submittedBy`：`{kind: "developer", device}`（面板），或 `{kind: "agent-transcribed"}`（`answers record` 代录）。入库的答复里没有会话；谁代录的记在 provenance 里。
 - `values` 只含这次填的题；`comments` 可选，逐题写理由。改答案就再写一份，旧的不删。
+- `attachments` 可选，见下一节；没有图片的答复文件里不写这个字段，读成空列表。
 - 写入时取值按答复针对的那一版校验（`single` 是选项值；`multi` 是不重复的选项值数组、至少一个；`text` 非空、最长 10000 字；`confirm` 是布尔值），只能答活的题，而且只能答这一版里的题：之前几版的题（来自页面、已答、后来的页面里没有了，`page` 为 `null`）留在题表里只为答案查得到，再答报 `question_earlier`（t15 阶段 4）。`ask` 登记的题与 `--keep` 保留的题照常能答。
+
+### 答复的图片附件
+
+开发者在评审板上贴的截图、参考图。图片本身只存本机、不进 Git（截图入库后仓库只增不减），在主工作区的：
+
+```text
+.local/agent/answer-attachments/<workId>/<taskId>/<产物>/<答复 id>/<序号>.<png|jpg|webp|gif>
+```
+
+会话用 `nbdev answers` 读到绝对路径后直接看图，从哪个 worktree 读都是主工作区的这一份。入库的答复文件里只有元数据：
+
+```json
+"attachments": [
+    {"key": "20261012T213012345Z-1a2b3c4d/1.png", "questionId": "home-layout",
+     "name": "屏幕截图 2026-10-12.png", "mime": "image/png", "size": 182344, "width": 1440, "height": 900},
+    {"key": "20261012T213012345Z-1a2b3c4d/2.jpg", "questionId": null,
+     "name": "参考.jpg", "mime": "image/jpeg", "size": 90211, "width": 800, "height": null}
+]
+```
+
+- `questionId` 是附在哪道题上（与说明同一条规则：题要在答复针对的那一版里，没有取值时不能是之前几版的题），`null` 是附在整份答复的备注上。只附图片、不填取值与备注也算一份有内容的答复。
+- 只收 PNG、JPEG、WebP 与 GIF（不收 SVG：它能带脚本），单张不超过 10 MiB，一份最多 20 张。种类与宽高在锁内按文件头重新认（`src/core/attachments.ts`，用 `image-meta`），不信浏览器给的类型与扩展名；认不出、空文件、超限都在写任何东西之前报 `invalid_attachment`（`details.reason`：`unsupported_type`、`empty`、`too_large`）。`width`、`height` 读不出时为 `null`。
+- `key` 是 `<答复 id>/<序号>.<扩展名>`，接在 `<产物>/` 后面就是文件，由 nbdev 按答复 id 与序号生成，扩展名按认出的种类；`name` 是原文件名的最后一段，去掉控制字符、收成一行、最长 120 个字符，空了写“图片 N”，只用于显示。读取时 `key` 的目录名必须是这份答复的 id、扩展名与 `mime` 相符，否则整份答复按读不出处理（`unreadable_artifact_record`），手改的文件指不到别处。
+- 图片与答复在同一个写事务里落位，图片在前；答复提交失败不影响图片，提交里只有答复文件（提交信息末尾写“（附 N 张图片）”）。落位中途失败时删掉已落位的图。
+- 图没有别的副本，nbdev 从不清理这个目录（7 天清理只管草稿暂存 `run/answer-uploads/`）；手工删掉、或在另一台机器上读同一份答复时，`nbdev answers` 给 `exists: false`，面板画“本地附件不存在”的占位，答复照常可读。
+- 面板上贴的图提交之前先暂存在运行时目录里，见“面板的运行时文件”。
 
 ### 确认 `answers/ack-<id>.json`
 

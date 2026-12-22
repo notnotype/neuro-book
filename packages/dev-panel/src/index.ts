@@ -244,6 +244,19 @@ export {
     type VersionAction,
     type VersionQuestion,
 } from "./core/artifacts.js";
+export {
+    ATTACHMENT_KEY_PATTERN,
+    ATTACHMENT_TYPES,
+    MAX_ATTACHMENT_BYTES,
+    MAX_ATTACHMENTS_PER_ANSWER,
+    attachmentKey,
+    attachmentName,
+    inspectImage,
+    isAttachmentMime,
+    type AnswerAttachment,
+    type AttachmentMime,
+} from "./core/attachments.js";
+export {ANSWER_ATTACHMENTS_ROOT, attachmentLocalPath, readAnswerAttachment} from "./core/answer-attachments.js";
 export {PROVENANCE_ROOT, PROVENANCE_SCHEMA, askerOf, readProvenance, verifiedProvenance, writeProvenance, type ProvenanceAction, type ProvenanceRecord} from "./core/provenance.js";
 export {
     IMAGE_LIMIT_BYTES,
@@ -271,6 +284,8 @@ export {
     type AnswersScope,
     type ArtifactAnswersView,
     type ArtifactOpOptions,
+    type AttachmentInput,
+    type AttachmentView,
     type DerivedData,
     type PublishData,
     type PublishInput,

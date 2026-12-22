@@ -12,6 +12,7 @@ import {useNotifyActions} from "../host/notify-actions.js";
 import type {ArtifactPageData, Meta, NotifyData, RunsData, WriteData} from "../host/types.js";
 import type {BridgeContext, BridgePin} from "../bridge/protocol.js";
 import {useAnswerDraft} from "../host/answer-draft.js";
+import {useAnswerUploads} from "../host/answer-uploads.js";
 import {acceptPagePin, resolveArtifactSubpageUrl, syncPinsToNote, useArtifactBridge} from "../host/artifact-bridge.js";
 import {currentTheme} from "../host/theme.js";
 import {answerText, chosenQuestions, groupQuestions} from "../host/answers.js";
@@ -19,6 +20,7 @@ import {readAnswerPanelCollapsed, readAnswerPanelWidth, writeAnswerPanelCollapse
 import {failureNotice, successNotice, useWrite, type Notice} from "../host/writes.js";
 import ActionLink from "../parts/ActionLink.vue";
 import AnswerForm from "../parts/AnswerForm.vue";
+import AnswerHistory from "../parts/AnswerHistory.vue";
 import ArtifactFrame from "../parts/ArtifactFrame.vue";
 import DeveloperMessageDialog from "../parts/DeveloperMessageDialog.vue";
 import LoadState from "../parts/LoadState.vue";
@@ -63,7 +65,14 @@ const write = useWrite();
 const notice = ref<Notice | null>(null);
 const formErrors = ref<Record<string, string>>({});
 // 产物页按路径参数重建实例，这里的键在页面的一生里不变。
-const {draft: answerDraft, clear: clearAnswerDraft} = useAnswerDraft(`${props.workId}/${props.taskId}/${props.artifactId}`);
+const {draft: answerDraft, clear: clearDraftOnly} = useAnswerDraft(`${props.workId}/${props.taskId}/${props.artifactId}`);
+/** 贴进草稿的图（事项 #86）：贴的时候就上传到面板暂存，传完写进草稿；提交时按 uploadId 引用。 */
+const uploads = useAnswerUploads(answerDraft);
+/** 草稿整份清掉（提交成功、关闭评审）：还在传的图一起丢掉，回来的结果不再写进新草稿。 */
+function clearAnswerDraft(): void {
+    uploads.reset();
+    clearDraftOnly();
+}
 const pins = ref<BridgePin[]>([]);
 const fullscreenSubpage = ref<{url: string; title: string} | null>(null);
 /** 表单只给有发布记录的 Task 产物；能不能答写成原因，零件据此置只读。 */
@@ -121,6 +130,7 @@ const bridge = useArtifactBridge({
     context: () => bridgeContext.value,
     pins,
     onOpenFullscreen: openSubpageFullscreen,
+    onAttach: (questionId, file) => void uploads.add(questionId, [file]),
 });
 /** Task 的提问集不能关闭（关了这个 Task 就再也不能提问），开发者不想答时把没答的题一次撤回。 */
 const isQuestionSet = computed(() => data.value?.ref.artifactId === "questions");
@@ -170,7 +180,7 @@ watch(answerJobs, (jobs) => {
     notifyActions.openReplaced(job);
 });
 
-type AnswerInput = {values: Record<string, unknown>; comments: Record<string, string>; note: string | null};
+type AnswerInput = {values: Record<string, unknown>; comments: Record<string, string>; note: string | null; attachments: Array<{uploadId: string; questionId: string | null}>};
 let lastAnswer: AnswerInput | null = null;
 async function submitAnswer(answer: AnswerInput): Promise<void> {
     lastAnswer = answer;
@@ -195,8 +205,9 @@ async function submitAnswer(answer: AnswerInput): Promise<void> {
         }
         const valueCount = Object.keys(answer.values).length;
         const hasNote = answer.note !== null && answer.note.trim() !== "";
-        const title = valueCount > 0 ? `答了 ${valueCount} 题` : summary.length > 0 || hasNote ? "已提交说明/备注" : "已跳过并提交";
+        const title = valueCount > 0 ? `答了 ${valueCount} 题` : summary.length > 0 || hasNote ? "已提交说明/备注" : answer.attachments.length > 0 ? "已提交图片" : "已跳过并提交";
         if (hasNote && valueCount === 0) summary.push(`备注：${answer.note!.trim()}`);
+        if (answer.attachments.length > 0) summary.push(`图片 ${answer.attachments.length} 张`);
         notice.value = {...successNotice(title, outcome.body), items: summary};
         lastAnswerId.value = (outcome.body.data as WriteData & {answer?: {answerId: string}}).answer?.answerId ?? null;
         notify.reload();
@@ -270,7 +281,7 @@ function onAnswerGestureEnd(state: SplitterGestureState): void {
     }
 }
 const changedCount = computed(() => (data.value ? chosenQuestions(data.value.questions, answerDraft.value).length : 0));
-const hasDraftNote = computed(() => answerDraft.value.note.trim() !== "");
+const hasDraftNote = computed(() => answerDraft.value.note.trim() !== "" || answerDraft.value.attachments.some((attachment) => attachment.questionId === null));
 const mobileTabs = computed(() => [{value: "page", label: "页面", id: "nbdev-tab-page", controls: "nbdev-page-panel"}, {value: "answer", label: "答题", count: pendingCount.value, id: "nbdev-tab-answer", controls: "nbdev-answer"}]);
 /**
  * 打开答题栏并把焦点交给它（跳过页面去答题、提交栏的按钮）：DOM 里 iframe 在答题栏前面，键盘要先穿过页面里的全部控件（t22 实测 15 个停靠点）。
@@ -343,9 +354,10 @@ async function openAnswer(): Promise<void> {
                     <!-- 窄屏有标签时是标签面板（div），宽屏时是侧栏（aside）：aside 不能带 tabpanel 角色。 -->
                     <component :is="tabbed ? 'div' : 'aside'" id="nbdev-answer" ref="answerPanel" tabindex="-1" class="nbdev-surface relative h-full min-h-0 min-w-0 overflow-y-auto px-4 pt-4 outline-none [scrollbar-gutter:stable]" :class="{'pb-4': !showForm, 'lg:ml-3': data.pageUrl}" :role="tabbed ? 'tabpanel' : undefined" :aria-labelledby="tabbed ? 'nbdev-tab-answer' : undefined" :aria-label="tabbed ? undefined : '问题'" :inert="(data.pageUrl && answerHidden) || undefined">
                         <div class="flex flex-col gap-4">
-                            <AnswerForm v-if="showForm" :questions="data.questions" :latest-version="data.latestVersion ?? 0" :pending="write.pending.value" :slow="write.slow.value" :disabled-reason="answerDisabled" v-model:draft="answerDraft" :errors="formErrors" :revealable="data.pageUrl !== null" @submit="submitAnswer" @reveal="reveal">
+                            <AnswerForm v-if="showForm" :questions="data.questions" :latest-version="data.latestVersion ?? 0" :pending="write.pending.value" :slow="write.slow.value" :disabled-reason="answerDisabled" v-model:draft="answerDraft" :errors="formErrors" :revealable="data.pageUrl !== null" :uploads="uploads.jobs.value" :attachment-base="data.attachmentBase ?? null" @submit="submitAnswer" @reveal="reveal" @attach="(questionId, files) => uploads.add(questionId, files)" @dismiss-upload="uploads.dismiss">
                                 <template #readonly>
-                                    <QuestionPanel :questions="data.questions" :version="data.version ?? 0" :latest-version="data.latestVersion ?? 0" answering />
+                                    <QuestionPanel :questions="data.questions" :version="data.version ?? 0" :latest-version="data.latestVersion ?? 0" :attachment-base="data.attachmentBase ?? null" answering />
+                                    <AnswerHistory :answers="data.answers" :questions="data.questions" :attachment-base="data.attachmentBase ?? null" />
                                 </template>
                                 <!-- 提交的结果与这份答复的通知都在贴底栏里：提交时人在侧栏底部，要手动发送、不通知的按钮也要看得到。 -->
                                 <template v-if="notice || lastAnswerId" #result>
@@ -359,7 +371,8 @@ async function openAnswer(): Promise<void> {
                             </AnswerForm>
                             <template v-else>
                                 <WriteResult v-if="notice" :notice="notice" @dismiss="notice = null" />
-                                <QuestionPanel :questions="data.questions" :version="data.version ?? 0" :latest-version="data.latestVersion ?? 0" />
+                                <QuestionPanel :questions="data.questions" :version="data.version ?? 0" :latest-version="data.latestVersion ?? 0" :attachment-base="data.attachmentBase ?? null" />
+                                <AnswerHistory :answers="data.answers" :questions="data.questions" :attachment-base="data.attachmentBase ?? null" />
                             </template>
                         </div>
                     </component>

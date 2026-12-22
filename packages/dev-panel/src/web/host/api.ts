@@ -76,6 +76,20 @@ export async function sendJson<T>(method: "POST" | "PUT", path: string, body: un
     return readEnvelope<T>(response);
 }
 
+/**
+ * 暂存一张贴进答复草稿的图（`POST /api/answer-uploads`）：请求体就是文件本身，原文件名 URI 编码后放进 `X-Nbdev-Filename`。
+ * 剪贴板里的图有时没有类型，这时按 `application/octet-stream` 发，服务端按文件头认。
+ */
+export async function sendImage<T>(path: string, file: Blob, name: string): Promise<Envelope<T>> {
+    let response: Response;
+    try {
+        response = await fetch(path, {method: "POST", headers: {"Content-Type": file.type === "" ? "application/octet-stream" : file.type, Accept: "application/json", "X-Nbdev-Csrf": csrfToken(), "X-Nbdev-Filename": encodeURIComponent(name)}, body: file});
+    } catch (error) {
+        throw new ApiError(0, "network", `连不上面板或连接中途断开（${error instanceof Error ? error.message : String(error)}）`);
+    }
+    return readEnvelope<T>(response);
+}
+
 /** 按行读 NDJSON；被打断（`signal`）时静静结束。 */
 export async function streamLines(path: string, onLine: (line: Record<string, unknown>) => void, signal: AbortSignal): Promise<void> {
     const response = await fetch(path, {signal});

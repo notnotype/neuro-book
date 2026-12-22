@@ -20,7 +20,7 @@ afterEach(async () => {
 const ENABLED = "2026-10-13T00:00:00.000Z";
 const answer = (answerId: string, values: Record<string, unknown>, kind: "developer" | "agent-transcribed" = "developer"): AnswerRecord => ({
     schema: "nbdev.answer/v1", workId: "w00022-dev-panel", taskId: "t03-design", artifactId: "questions", answerId, artifactVersion: 1, contentHash: null,
-    submittedAt: "2026-10-13T08:00:00.000Z", submittedBy: kind === "developer" ? {kind, device: "local"} : {kind}, values, comments: {}, note: null,
+    submittedAt: "2026-10-13T08:00:00.000Z", submittedBy: kind === "developer" ? {kind, device: "local"} : {kind}, values, comments: {}, note: null, attachments: [],
 });
 const ack = (ackId: string, answers: string[]): AckRecord => ({schema: "nbdev.answer-ack/v1", workId: "w00022-dev-panel", taskId: "t03-design", artifactId: "questions", ackId, answers, through: answers.at(-1)!, included: [], ackedAt: "2026-10-13T09:00:00.000Z"});
 const A = "claude:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";

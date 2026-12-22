@@ -22,13 +22,14 @@ function openPage(target: string): ReturnType<typeof useAnswerDraft> {
 const REVIEW = "w00022-dev-panel/t21-panel-answer-drafts/review";
 
 describe("答复草稿", () => {
-    test("填了选项、文字、说明与备注，离开再回来都还在；另一块评审看不到", async () => {
+    test("填了选项、文字、说明、备注与贴的图，离开再回来都还在；另一块评审看不到", async () => {
         const page = openPage(REVIEW);
+        const image = {uploadId: "d".repeat(32), questionId: "pick", name: "截图.png", mime: "image/png", size: 182, width: 4, height: 3, key: "upload-1"};
         page.draft.value = {...page.draft.value, values: {pick: "b", words: "第二段太长"}, touched: {pick: true, words: true}};
-        page.draft.value = {...page.draft.value, comments: {pick: "倾向乙"}, commenting: {pick: true}, note: "整体可以"};
+        page.draft.value = {...page.draft.value, comments: {pick: "倾向乙"}, commenting: {pick: true}, note: "整体可以", attachments: [image]};
         await nextTick();
 
-        expect(openPage(REVIEW).draft.value).toEqual({values: {pick: "b", words: "第二段太长"}, touched: {pick: true, words: true}, comments: {pick: "倾向乙"}, commenting: {pick: true}, editing: {}, note: "整体可以", fromPage: {}});
+        expect(openPage(REVIEW).draft.value).toEqual({values: {pick: "b", words: "第二段太长"}, touched: {pick: true, words: true}, comments: {pick: "倾向乙"}, commenting: {pick: true}, editing: {}, note: "整体可以", fromPage: {}, attachments: [image]});
         expect(openPage("w00022-dev-panel/t21-panel-answer-drafts/other").draft.value).toEqual(emptyAnswerDraft());
     });
 
@@ -58,7 +59,7 @@ describe("答复草稿", () => {
         expect(openPage(REVIEW).draft.value.editing).toEqual({pick: true});
     });
 
-    test("t21 存下的草稿没有“页面里填的”标记：照常读回，标记补成空的", () => {
+    test("t21 存下的草稿没有“页面里填的”标记、也没有图：照常读回，两样补成空的", () => {
         localStorage.setItem(`nbdev-panel:answer-draft:${REVIEW}`, JSON.stringify({values: {words: "旧的"}, touched: {words: true}, comments: {}, commenting: {}, editing: {}, note: ""}));
         expect(openPage(REVIEW).draft.value).toEqual({...emptyAnswerDraft(), values: {words: "旧的"}, touched: {words: true}});
     });
@@ -67,6 +68,9 @@ describe("答复草稿", () => {
         localStorage.setItem(`nbdev-panel:answer-draft:${REVIEW}`, "{坏的");
         expect(openPage(REVIEW).draft.value).toEqual(emptyAnswerDraft());
         localStorage.setItem(`nbdev-panel:answer-draft:${REVIEW}`, JSON.stringify({values: {}, touched: {pick: "yes"}, comments: {}, commenting: {}, editing: {}, note: ""}));
+        expect(openPage(REVIEW).draft.value).toEqual(emptyAnswerDraft());
+        // 图的 uploadId 不是暂存的 id 形状（被手改成路径）：整份不要，提交时不会拿它去引用。
+        localStorage.setItem(`nbdev-panel:answer-draft:${REVIEW}`, JSON.stringify({values: {}, touched: {}, comments: {}, commenting: {}, editing: {}, note: "", attachments: [{uploadId: "../x", questionId: null, name: "a", mime: "image/png", size: 1, width: null, height: null}]}));
         expect(openPage(REVIEW).draft.value).toEqual(emptyAnswerDraft());
     });
 });

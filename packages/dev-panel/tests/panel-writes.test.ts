@@ -2,7 +2,7 @@ import {afterEach, describe, expect, test} from "bun:test";
 import {spawn} from "node:child_process";
 import {randomBytes} from "node:crypto";
 import {once} from "node:events";
-import {mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
+import {mkdir, readdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 import {acquireRecordsLock} from "../src/core/lock.js";
 import {readRegistry} from "../src/core/registry.js";
@@ -11,6 +11,7 @@ import {sha256} from "../src/core/transaction.js";
 import {createLoginTicket} from "../src/server/auth.js";
 import {startPanelServer, type PanelServer} from "../src/server/serve.js";
 import {CLI_PATH, cleanupFixtures, createFixture, git, panelEnv, run, taskReadme, type Fixture} from "./git-fixture.js";
+import {imageBytes} from "./fixtures/images.js";
 
 /**
  * t10 面板写接口（L3）：服务在进程内起（端口取 0），前端产物用桩页面注入。场景 1 到 6 的接口部分、请求校验、
@@ -196,6 +197,107 @@ describe("答复（场景 1、2）", () => {
         expect([noteOnly.status, noteOnly.body.errors]).toEqual([200, []]);
         const skipAll = await panel.send("POST", "/api/answers", {...base, values: {}, note: null});
         expect([skipAll.status, skipAll.body.errors]).toEqual([200, []]);
+    }, 30_000);
+});
+
+describe("答复的图片附件", () => {
+    /** 暂存一张图：请求体就是图片，文件名经 X-Nbdev-Filename（URI 编码）给。 */
+    async function upload(panel: Panel, bytes: Uint8Array<ArrayBuffer>, contentType: string, name?: string, headers: Record<string, string> = {}): Promise<{status: number; body: Body}> {
+        const response = await fetch(`${panel.server.url}/api/answer-uploads`, {
+            method: "POST",
+            headers: {Cookie: panel.cookie, Origin: panel.server.url, "X-Nbdev-Csrf": panel.csrf, "Content-Type": contentType, ...(name === undefined ? {} : {"X-Nbdev-Filename": encodeURIComponent(name)}), ...headers},
+            body: bytes,
+        });
+        return {status: response.status, body: await response.json() as Body};
+    }
+    const uploaded = (result: {body: Body}) => result.body.data.upload as {uploadId: string; mime: string; name: string; width: number; height: number};
+
+    test("贴图先暂存（种类按文件头认）、缩略图只给登录后的请求；提交后图落在 .local/、提交里只有答复文件、暂存删掉，按 attachmentBase 取原图", async () => {
+        const fixture = await published("write-answer-attachments");
+        const panel = await startPanel(fixture);
+        // 浏览器按扩展名报 image/jpeg，内容其实是 PNG。
+        const first = await upload(panel, imageBytes("png"), "image/jpeg", "屏幕截图 2026-12-22.jpg");
+        expect([first.status, first.body.errors]).toEqual([200, []]);
+        expect(uploaded(first)).toMatchObject({mime: "image/png", name: "屏幕截图 2026-12-22.jpg", width: 4, height: 3});
+        expect(first.body.data.url).toBe(`/api/answer-uploads/${uploaded(first).uploadId}`);
+        const second = await upload(panel, imageBytes("gif"), "application/octet-stream");
+        expect(uploaded(second)).toMatchObject({mime: "image/gif", name: "图片 1"});
+
+        const thumb = await fetch(`${panel.server.url}${first.body.data.url as string}`, {headers: {Cookie: panel.cookie}});
+        expect([thumb.status, thumb.headers.get("content-type"), new Uint8Array(await thumb.arrayBuffer())]).toEqual([200, "image/png", imageBytes("png")]);
+        expect((await fetch(`${panel.server.url}${first.body.data.url as string}`)).status).toBe(401);
+        expect((await panel.get(`/api/answer-uploads/${"0".repeat(32)}`)).status).toBe(404);
+
+        const posted = await panel.send("POST", "/api/answers", {
+            workId: "w00001-seed", taskId: "t01-seed", artifactId: "review", version: 1, values: {layout: "cards"}, note: "见图",
+            attachments: [{uploadId: uploaded(first).uploadId, questionId: "layout"}, {uploadId: uploaded(second).uploadId, questionId: null}],
+        });
+        expect([posted.status, posted.body.errors]).toEqual([200, []]);
+        const answer = posted.body.data.answer as {answerId: string; attachments: Array<{key: string; questionId: string | null; name: string}>};
+        expect(answer.attachments.map((entry) => [entry.key, entry.questionId, entry.name])).toEqual([
+            [`${answer.answerId}/1.png`, "layout", "屏幕截图 2026-12-22.jpg"],
+            [`${answer.answerId}/2.gif`, null, "图片 1"],
+        ]);
+        expect((await git(fixture.main, "show", "--name-only", "--format=%s", "HEAD")).split("\n").filter(Boolean)).toEqual([
+            "docs(w00001): t01 面板记下 review 的答复（附 2 张图片）",
+            `${ARTIFACT_DIR}/answers/${answer.answerId}.json`,
+        ]);
+        expect((await panel.get(first.body.data.url as string)).status).toBe(404);
+
+        const view = await panel.get("/api/artifact/w00001-seed/t01-seed/review");
+        const base = view.body.data.attachmentBase as string;
+        expect(base).toBe("/api/answer-attachments/w00001-seed/t01-seed/review");
+        const cookie = {headers: {Cookie: panel.cookie}};
+        const url = `${panel.server.url}${base}/${answer.attachments[0]!.key}`;
+        const original = await fetch(url, cookie);
+        expect([original.status, original.headers.get("content-type"), new Uint8Array(await original.arrayBuffer())]).toEqual([200, "image/png", imageBytes("png")]);
+        const states = view.body.data.questions as Array<{question: {id: string}; answer: {attachments: Array<{key: string}>} | null}>;
+        expect(states.find((state) => state.question.id === "layout")?.answer?.attachments.map((entry) => entry.key)).toEqual([answer.attachments[0]!.key]);
+
+        expect((await fetch(url)).status).toBe(401);
+        const local = join(fixture.main, ".local/agent/answer-attachments/w00001-seed/t01-seed/review", answer.answerId);
+        // 目录里的别的文件、指到别处的符号链接、越出目录的地址都取不到。
+        await writeFile(join(local, "notes.txt"), "x");
+        await symlink(join(fixture.main, ".gitignore"), join(local, "3.png"));
+        // 带编码斜杠的地址在进路由之前就按坏地址拒掉（400）。
+        for (const [path, status] of [[`${answer.answerId}/notes.txt`, 404], [`${answer.answerId}/3.png`, 404], [`${answer.answerId}/..%2f1.png`, 400]] as const) {
+            expect([path, (await fetch(`${panel.server.url}${base}/${path}`, cookie)).status]).toEqual([path, status]);
+        }
+        // 另一台机器只有 Git 里的答复：图 404，产物页照常给出答复与附件的描述。
+        await rm(local, {recursive: true});
+        expect((await fetch(url, cookie)).status).toBe(404);
+        const without = await panel.get("/api/artifact/w00001-seed/t01-seed/review");
+        expect([without.status, (without.body.data.answers as Array<{attachments: unknown[]}>)[0]!.attachments.length]).toEqual([200, 2]);
+    }, 30_000);
+
+    test("上传的拒绝：类型 415、不是图片 400、超过 10 MB 413、缺 CSRF 403；答复引用的暂存不在 404、字段不对 400，都不写；没交成（含旧版本 409）的暂存留着", async () => {
+        const fixture = await published("write-answer-attachments-reject");
+        const panel = await startPanel(fixture);
+        const head = (await git(fixture.main, "rev-parse", "HEAD")).trim();
+        expect((await upload(panel, imageBytes("png"), "text/plain")).body.errors[0]?.code).toBe("unsupported_media_type");
+        const bmp = await upload(panel, imageBytes("bmp"), "image/png", "a.bmp");
+        expect([bmp.status, bmp.body.errors[0]?.code, bmp.body.errors[0]?.details?.reason]).toEqual([400, "invalid_attachment", "unsupported_type"]);
+        const huge = new Uint8Array(10 * 1024 * 1024 + 1);
+        huge.set(imageBytes("png"));
+        expect((await upload(panel, huge, "image/png")).status).toBe(413);
+        const noCsrf = await fetch(`${panel.server.url}/api/answer-uploads`, {method: "POST", headers: {Cookie: panel.cookie, Origin: panel.server.url, "Content-Type": "image/png"}, body: imageBytes("png")});
+        expect(noCsrf.status).toBe(403);
+
+        const kept = uploaded(await upload(panel, imageBytes("webp"), "image/webp", "keep.webp"));
+        const base = {workId: "w00001-seed", taskId: "t01-seed", artifactId: "review", values: {layout: "cards"}};
+        const missing = await panel.send("POST", "/api/answers", {...base, version: 1, attachments: [{uploadId: "f".repeat(32), questionId: null}]});
+        expect([missing.status, missing.body.errors[0]?.code, missing.body.errors[0]?.details?.uploadId]).toEqual([404, "upload_not_found", "f".repeat(32)]);
+        const extra = await panel.send("POST", "/api/answers", {...base, version: 1, attachments: [{uploadId: kept.uploadId, questionId: null, path: "../x"}]});
+        expect([extra.status, extra.body.errors[0]?.details?.field]).toEqual([400, "attachments.0.path"]);
+        const twice = await panel.send("POST", "/api/answers", {...base, version: 1, attachments: [{uploadId: kept.uploadId, questionId: null}, {uploadId: kept.uploadId, questionId: "layout"}]});
+        expect([twice.status, twice.body.errors[0]?.details?.reason]).toEqual([400, "duplicate"]);
+        const ghost = await panel.send("POST", "/api/answers", {...base, version: 1, attachments: [{uploadId: kept.uploadId, questionId: "ghost"}]});
+        expect([ghost.status, ghost.body.errors[0]?.code]).toEqual([404, "question_not_found"]);
+        const stale = await panel.send("POST", "/api/answers", {...base, version: 2, attachments: [{uploadId: kept.uploadId, questionId: null}]});
+        expect([stale.status, stale.body.errors[0]?.code]).toEqual([409, "stale_version"]);
+        expect((await git(fixture.main, "rev-parse", "HEAD")).trim()).toBe(head);
+        expect(await git(fixture.main, "status", "--porcelain", "--", ARTIFACT_DIR)).toBe("");
+        expect((await fetch(`${panel.server.url}/api/answer-uploads/${kept.uploadId}`, {headers: {Cookie: panel.cookie}})).status).toBe(200);
     }, 30_000);
 });
 

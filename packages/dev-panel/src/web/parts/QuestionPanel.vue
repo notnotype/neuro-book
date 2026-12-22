@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import {Badge, Collapsible} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
-import {answerText, groupQuestions, isNewQuestion, staleText} from "../host/answers.js";
+import {ATTACHMENT_MISSING_TEXT, answerAttachmentUrl, answerText, groupQuestions, isNewQuestion, staleText} from "../host/answers.js";
 import {relativeTime} from "../host/format.js";
-import type {QuestionState, VersionQuestion} from "../host/types.js";
+import type {AnswerAttachment, QuestionState, VersionQuestion} from "../host/types.js";
+import AttachmentStrip, {type AttachmentTile} from "./AttachmentStrip.vue";
 
 /**
  * 产物页侧栏里只读的题：之前几版的题、已取代与撤回；没有答复表单时（独立产物、还没发布）也列待答与已答。契约见同名 .md。
  * `answering`：有答复表单时，待答与已答由表单显示，这里只留只读的两组。
  */
-const props = withDefaults(defineProps<{questions: QuestionState[]; version: number; latestVersion: number; answering?: boolean}>(), {answering: false});
+const props = withDefaults(defineProps<{questions: QuestionState[]; version: number; latestVersion: number; answering?: boolean; attachmentBase?: string | null}>(), {answering: false, attachmentBase: null});
 const answeredOpen = ref(false);
 const earlierOpen = ref(false);
 const closedOpen = ref(false);
@@ -17,6 +18,13 @@ const closedOpen = ref(false);
 const groups = computed(() => groupQuestions(props.questions));
 const pendingRequired = computed(() => groups.value.pending.filter((state) => state.question.required).length);
 const TYPE_LABEL: Record<VersionQuestion["type"], string> = {single: "单选", multi: "多选", text: "文字", confirm: "确认"};
+
+/** 答案所在那份答复里附在这道题上的图（只读）。 */
+function tiles(attachments: readonly AnswerAttachment[] | undefined): AttachmentTile[] {
+    const base = props.attachmentBase;
+    if (!base || !attachments) return [];
+    return attachments.map((attachment) => ({key: attachment.key, name: attachment.name, src: answerAttachmentUrl(base, attachment.key), state: "ready", error: null, missingText: ATTACHMENT_MISSING_TEXT, width: attachment.width, height: attachment.height, size: attachment.size}));
+}
 
 function outcomeText(state: QuestionState): string {
     const outcome = state.question.outcome;
@@ -64,6 +72,7 @@ function outcomeText(state: QuestionState): string {
                     <p class="font-medium">{{ state.question.label }}</p>
                     <p class="break-words">{{ answerText(state.question, state.answer?.value) }}</p>
                     <p class="nbdev-note">v{{ state.answer?.artifactVersion }} 答 · {{ state.answer ? relativeTime(state.answer.submittedAt) : "" }}<template v-if="state.answer?.comment"> · {{ state.answer.comment }}</template></p>
+                    <AttachmentStrip :items="tiles(state.answer?.attachments)" :label="`${state.question.label}的答复附的图片`" />
                 </article>
             </div>
         </Collapsible>
@@ -80,6 +89,7 @@ function outcomeText(state: QuestionState): string {
                     <template v-if="state.answer">
                         <p class="break-words">{{ answerText(state.question, state.answer.value) }}</p>
                         <p class="nbdev-note">v{{ state.answer.artifactVersion }} 答 · {{ relativeTime(state.answer.submittedAt) }}<template v-if="state.answer.comment"> · {{ state.answer.comment }}</template></p>
+                        <AttachmentStrip :items="tiles(state.answer.attachments)" :label="`${state.question.label}的答复附的图片`" />
                     </template>
                     <p v-else-if="state.stale" class="nbdev-note">{{ staleText(state) }}（这道题已经不能再答）</p>
                 </article>

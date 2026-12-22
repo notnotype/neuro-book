@@ -1,4 +1,6 @@
+import {removeUploads, requireUploads, stageUpload, UPLOAD_ID_PATTERN} from "../core/answer-uploads.js";
 import {closeArtifact, submitAnswer, withdrawUnanswered} from "../core/artifact-ops.js";
+import {ATTACHMENT_TYPES, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_PER_ANSWER} from "../core/attachments.js";
 import {QUESTIONS_ARTIFACT} from "../core/artifacts.js";
 import {newActionId, readAuditStatus, type AuditAction, type AuditWriter} from "../core/audit.js";
 import {editRecordFile} from "../core/edit-ops.js";
@@ -31,18 +33,18 @@ const KIB = 1024;
 const LIMITS = {answer: 256 * KIB, create: 16 * KIB, status: 4 * KIB, edit: 2 * 1024 * KIB, preview: 16 * KIB};
 const MAX_NOTE = 2000;
 
-type FieldType = "string" | "number" | "boolean" | "object" | "nullable-string" | "nullable-number" | "string-array";
+type FieldType = "string" | "number" | "boolean" | "object" | "nullable-string" | "nullable-number" | "string-array" | "array";
 export type Schema = Record<string, {type: FieldType; required?: boolean}>;
 
 export function usage(message: string, details: Record<string, unknown>): NbdevError {
     return new NbdevError("usage", message, {details});
 }
 
-/** 读请求体：声明的长度超了直接拒；边读边数，读到上限就停，不读完整个请求体。 */
-async function readBody(req: Request, limit: number): Promise<string> {
+/** 读请求体的字节：声明的长度超了直接拒；边读边数，读到上限就停，不读完整个请求体。 */
+async function readBytes(req: Request, limit: number): Promise<Buffer> {
     const declared = Number(req.headers.get("content-length"));
     if (Number.isFinite(declared) && declared > limit) throw new NbdevError("payload_too_large", `请求体超过 ${limit} 字节`, {details: {limit}});
-    if (!req.body) return "";
+    if (!req.body) return Buffer.alloc(0);
     const reader = req.body.getReader();
     const chunks: Uint8Array[] = [];
     let total = 0;
@@ -56,8 +58,13 @@ async function readBody(req: Request, limit: number): Promise<string> {
         }
         chunks.push(value);
     }
+    return Buffer.concat(chunks);
+}
+
+async function readBody(req: Request, limit: number): Promise<string> {
+    const bytes = await readBytes(req, limit);
     try {
-        return new TextDecoder("utf-8", {fatal: true}).decode(Buffer.concat(chunks));
+        return new TextDecoder("utf-8", {fatal: true}).decode(bytes);
     } catch (error) {
         if (!(error instanceof TypeError)) throw error;
         throw usage("请求体不是 UTF-8", {});
@@ -73,6 +80,7 @@ function typeOk(value: unknown, type: FieldType): boolean {
     case "nullable-string": return value === null || typeof value === "string";
     case "nullable-number": return value === null || (typeof value === "number" && Number.isFinite(value));
     case "string-array": return Array.isArray(value) && value.every((entry) => typeof entry === "string");
+    case "array": return Array.isArray(value);
     }
 }
 
@@ -114,6 +122,26 @@ function questionMap<T>(value: unknown, field: string, check: (entry: unknown, k
 }
 
 const str = (fields: Record<string, unknown>, key: string) => fields[key] as string | undefined;
+
+/** 答复里引用的暂存图片：`[{uploadId, questionId}]`，`questionId` 为 null 是附在备注上；只收这两个字段，不能重复引用同一张。 */
+function attachmentRefs(value: unknown): Array<{uploadId: string; questionId: string | null}> {
+    const entries = value as unknown[];
+    if (entries.length > MAX_ATTACHMENTS_PER_ANSWER) throw usage(`一份答复最多带 ${MAX_ATTACHMENTS_PER_ANSWER} 张图片`, {field: "attachments", reason: "too_many"});
+    const seen = new Set<string>();
+    return entries.map((entry, index) => {
+        const field = `attachments.${index}`;
+        if (typeof entry !== "object" || entry === null || Array.isArray(entry)) throw usage(`${field} 必须是对象`, {field, reason: "type"});
+        const item = entry as Record<string, unknown>;
+        for (const key of Object.keys(item)) {
+            if (key !== "uploadId" && key !== "questionId") throw usage(`不认识的字段：${field}.${key}`, {field: `${field}.${key}`, reason: "unknown_field"});
+        }
+        if (typeof item.uploadId !== "string" || !UPLOAD_ID_PATTERN.test(item.uploadId)) throw usage(`${field}.uploadId 格式不对`, {field: `${field}.uploadId`, reason: "type"});
+        if (seen.has(item.uploadId)) throw usage(`同一张图片引用了两次：${item.uploadId}`, {field: `${field}.uploadId`, reason: "duplicate"});
+        seen.add(item.uploadId);
+        if (item.questionId !== null && (typeof item.questionId !== "string" || !QUESTION_ID_PATTERN.test(item.questionId))) throw usage(`${field}.questionId 格式不对`, {field: `${field}.questionId`, reason: "question_id"});
+        return {uploadId: item.uploadId, questionId: item.questionId as string | null};
+    });
+}
 
 /** `id` 只接受缓存里存在的值（与读接口相同），不存在回 404；核心在锁内还会再解析一次。 */
 function knownWork(state: PanelState, workId: string): void {
@@ -188,6 +216,7 @@ export function createWriteHandler(deps: WriteDeps) {
         const fields = await readFields(req, LIMITS.answer, {
             workId: {type: "string", required: true}, taskId: {type: "string", required: true}, artifactId: {type: "string", required: true},
             version: {type: "number", required: true}, values: {type: "object", required: true}, comments: {type: "object"}, note: {type: "nullable-string"},
+            attachments: {type: "array"},
         });
         const [workId, taskId, artifactId] = [str(fields, "workId")!, str(fields, "taskId")!, str(fields, "artifactId")!];
         knownArtifact(state, workId, taskId, artifactId);
@@ -201,13 +230,38 @@ export function createWriteHandler(deps: WriteDeps) {
         });
         const note = fields.note as string | null | undefined;
         if (typeof note === "string" && note.length > MAX_NOTE) throw usage(`备注超过 ${MAX_NOTE} 字`, {field: "note", reason: "too_long"});
+        const refs = fields.attachments === undefined ? [] : attachmentRefs(fields.attachments);
+        const uploads = await requireUploads(state.context.mainRoot, refs.map((entry) => entry.uploadId));
         const outcome = await submitAnswer(state.context, {
             workRef: workId, taskRef: taskId, artifactId, values, comments, note: note ?? null,
             artifactVersion: version, requireLatest: true,
             submittedBy: {kind: "developer", device: PANEL_DEVELOPER.device},
             submittedAt: new Date().toISOString(),
+            attachments: uploads.map((upload, index) => ({questionId: refs[index]!.questionId, name: upload.meta.name, bytes: upload.bytes})),
         }, options(req));
+        // 答复与图片已落位（提交失败时也是）：暂存的原图不再需要；没写成（上面抛错）时留着，开发者改了再交还用得上。
+        await removeUploads(state.context.mainRoot, refs.map((entry) => entry.uploadId));
         return respond(outcome, "answer", {workId, taskId, artifactId});
+    }
+
+    /**
+     * 暂存一张贴进草稿的图（不入库，见 core/answer-uploads.ts）：请求体就是图片本身，`Content-Type` 是白名单里的图片类型
+     * 或 `application/octet-stream`（剪贴板里的图有时不带类型），种类按文件头认；原文件名经 `X-Nbdev-Filename`（URI 编码）给。
+     */
+    async function upload(req: Request): Promise<Response> {
+        const type = (req.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+        if (!Object.hasOwn(ATTACHMENT_TYPES, type) && type !== "application/octet-stream") {
+            throw new NbdevError("unsupported_media_type", "只收 PNG、JPEG、WebP 与 GIF 图片", {details: {contentType: type}});
+        }
+        const bytes = await readBytes(req, MAX_ATTACHMENT_BYTES);
+        let name = "";
+        try {
+            name = decodeURIComponent(req.headers.get("x-nbdev-filename") ?? "");
+        } catch (error) {
+            if (!(error instanceof URIError)) throw error;
+        }
+        const meta = await stageUpload(state.context.mainRoot, {bytes, name});
+        return envelope({upload: meta, url: `/api/answer-uploads/${meta.uploadId}`}, [], null);
     }
 
     /** 开发者自己结束一块评审：普通产物关闭；Task 的提问集不能关闭（见 `closeArtifact`），改成把没答的题一次撤回。 */
@@ -284,6 +338,7 @@ export function createWriteHandler(deps: WriteDeps) {
         if (extra.length > 0) return null;
         if (req.method === "POST") {
             if (first === "answers" && second === undefined) return answers(req);
+            if (first === "answer-uploads" && second === undefined) return upload(req);
             if (first === "artifact-close" && second === undefined) return closeReview(req);
             if (first === "works" && second === undefined) return works(req);
             if (first === "works" && second !== undefined && third === "tasks" && fourth === undefined) return tasks(req, second);

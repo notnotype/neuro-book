@@ -23,6 +23,8 @@ export type BridgeQuestion = {
     answerText: string | null;
     /** 草稿里这道题的批注/说明文字；没填时为空串或省略。 */
     comment?: string;
+    /** 草稿里附在这道题上、已经传好的图有几张（事项 #86）；旧外壳不发。 */
+    attachments?: number;
 };
 
 /** 宿主推给页面的只读上下文（t25）：明暗主题、当前产物元信息与在跑的开发服务地址。 */
@@ -59,6 +61,9 @@ export type DraftStateSnapshot = {
     comments: Record<string, string>;
     note: string;
     disabledReason: string | null;
+    /** 草稿里附在各题上的图的张数（只列有图的题）与附在备注上的张数。 */
+    attachments: Record<string, number>;
+    noteAttachments: number;
 };
 
 /** `window.nbdev.embed(targetEl, relativePath, options?)` 的可选项。 */
@@ -79,6 +84,8 @@ export type ShellMessage =
           note?: string;
           /** 当前产物画布上的全部图钉批注。 */
           pins?: BridgePin[];
+          /** 草稿里附在整份答复备注上的图有几张。 */
+          noteAttachments?: number;
       }
     /** 侧栏里点了题目：把这道题滚进视口并闪一下。 */
     | {type: "nbdev:reveal"; id: string}
@@ -96,7 +103,12 @@ export type PageMessage =
     /** 页面请求宿主弹出全屏交互原型预览层（相对当前页面的同产物路径）。 */
     | {type: "nbdev:stage-fullscreen"; path: string; title?: string}
     /** 页面里新增一条图钉批注，由宿主写入图钉列表并汇总进草稿备注。 */
-    | {type: "nbdev:pin-add"; pin: {xPct: number; yPct: number; label: string; note: string}};
+    | {type: "nbdev:pin-add"; pin: {xPct: number; yPct: number; label: string; note: string}}
+    /**
+     * 页面里贴了一张图（事项 #86）：附在题 `id` 上，`null` 是附在整份答复的备注上。`data` 是图片的字节（随消息转移），
+     * 外壳校验种类、大小与题号后上传到面板暂存，传好的才进草稿；提交仍在侧栏。
+     */
+    | {type: "nbdev:attach"; id: string | null; name: string; mime: string; data: ArrayBuffer};
 
 /** 评审板页面内可用的 `window.nbdev` SDK 形状。 */
 export type NbdevSdk = {
@@ -105,6 +117,8 @@ export type NbdevSdk = {
     draft: {
         set(questionId: string, value: unknown): void;
         comment(questionId: string, text: string): void;
+        /** 把一张图附进草稿（题号或 null 表示附在备注上）；不是 PNG、JPEG、WebP、GIF 或超过 10 MB 时 reject。不在面板里时什么也不做。 */
+        attach(questionId: string | null, file: Blob, name?: string): Promise<void>;
         getState(): DraftStateSnapshot;
         onChange(fn: (state: DraftStateSnapshot) => void): () => void;
     };
