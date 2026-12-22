@@ -1,5 +1,5 @@
-import type {Row} from "@libsql/client";
-import {HistoryError, type FileOperation, type OperationActor, type OperationLogEntry} from "./types";
+import type {Row} from "./db";
+import {HistoryError, type FileOperation, type OperationActor, type OperationGroup, type OperationLogEntry} from "./types";
 
 /**
  * 「行 ↔ 类型」映射层。
@@ -14,6 +14,7 @@ export type NewEntry = {
     occurredAt: string;
     actor: OperationActor;
     operation: FileOperation;
+    group?: OperationGroup;
 };
 
 /** 摊平后的 operation_log 列值(供 INSERT 用)。 */
@@ -30,6 +31,11 @@ export type EntryColumns = {
     after_hash: string | null;
     reverted_entry_ids: string | null;
     source_entry_id: number | null;
+    actor_entry_id: string | null;
+    actor_restore: number | null;
+    group_id: string | null;
+    group_title: string | null;
+    group_note: string | null;
 };
 
 /** 判别联合 → 列。写入前的最后一道校验也在这里(如 revert 双 null 拒绝)。 */
@@ -43,6 +49,11 @@ export function entryToColumns(entry: NewEntry): EntryColumns {
         actor_user_id: actor.kind === "user" ? actor.userId : null,
         actor_session_id: actor.kind === "agent" ? actor.sessionId : null,
         actor_source: actor.kind === "system" ? actor.source : null,
+        actor_entry_id: actor.kind === "agent" ? (actor.entryId ?? null) : null,
+        actor_restore: actor.kind === "user" && actor.restore === true ? 1 : null,
+        group_id: entry.group?.id ?? null,
+        group_title: entry.group?.title ?? null,
+        group_note: entry.group?.note ?? null,
     };
 
     switch (op.type) {
@@ -108,19 +119,21 @@ function mapActor(row: Row): OperationActor {
     const userId = rowStringOrNull(row, "actor_user_id");
     const sessionId = rowStringOrNull(row, "actor_session_id");
     const source = rowStringOrNull(row, "actor_source");
+    const entryId = rowStringOrNull(row, "actor_entry_id");
+    const restore = rowNumberOrNull(row, "actor_restore");
 
     switch (kind) {
         case "user":
-            if (userId === null || sessionId !== null || source !== null) break;
-            return {kind: "user", userId};
+            if (userId === null || sessionId !== null || source !== null || entryId !== null || (restore !== null && restore !== 1)) break;
+            return restore === 1 ? {kind: "user", userId, restore: true} : {kind: "user", userId};
         case "agent":
-            if (sessionId === null || userId !== null || source !== null) break;
-            return {kind: "agent", sessionId};
+            if (sessionId === null || userId !== null || source !== null || restore !== null) break;
+            return entryId === null ? {kind: "agent", sessionId} : {kind: "agent", sessionId, entryId};
         case "system":
-            if (source === null || userId !== null || sessionId !== null) break;
+            if (source === null || userId !== null || sessionId !== null || entryId !== null || restore !== null) break;
             return {kind: "system", source};
         case "external":
-            if (userId !== null || sessionId !== null || source !== null) break;
+            if (userId !== null || sessionId !== null || source !== null || entryId !== null || restore !== null) break;
             return {kind: "external"};
         default:
             throw new HistoryError(`operation_log 行 ${String(row["id"])} 的 actor_kind 非法: ${kind}`);
@@ -169,10 +182,22 @@ function mapOperation(row: Row): FileOperation {
 
 /** 行 → 日志条目。任何非法行抛 HistoryError(防御数据库被外部改坏)。 */
 export function mapRow(row: Row): OperationLogEntry {
-    return {
+    const entry: OperationLogEntry = {
         id: rowNumber(row, "id"),
         occurredAt: rowString(row, "occurred_at"),
         actor: mapActor(row),
         operation: mapOperation(row),
     };
+    const group = mapGroup(row);
+    return group === null ? entry : {...entry, group};
+}
+
+/** 分组三列:id 与标题同在同缺,说明只在有组时出现。 */
+function mapGroup(row: Row): OperationGroup | null {
+    const id = rowStringOrNull(row, "group_id");
+    const title = rowStringOrNull(row, "group_title");
+    const note = rowStringOrNull(row, "group_note");
+    if (id === null && title === null && note === null) return null;
+    if (id === null || title === null) throw new HistoryError(`operation_log 行 ${String(row["id"])} 的分组字段组合非法`);
+    return note === null ? {id, title} : {id, title, note};
 }

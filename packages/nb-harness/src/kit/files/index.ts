@@ -71,7 +71,7 @@ export interface SessionFiles extends FileCalls {
      * 绑定一次工具调用：经它的写入在宿主的记录里属于这次调用，调用的 `signal` 合进每次读写。工具每次执行只调一次，复用交回的
      * 对象。
      */
-    call(call: {readonly callId: string; readonly signal: AbortSignal}, info?: {readonly title?: string}): FileCalls;
+    call(call: {readonly invocation: string; readonly signal: AbortSignal}, info?: {readonly title?: string}): FileCalls;
 }
 
 /** 这个会话的地址布局：套件不写死任何方案。只放与文件访问和判定有关的；计划文件、日志、项目根由用到它的块各自的选项给。 */

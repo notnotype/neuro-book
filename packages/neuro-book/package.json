@@ -44,6 +44,7 @@
         "@notnotype/nb-canon": "workspace:*",
         "@notnotype/nb-file-lock": "workspace:*",
         "@notnotype/nb-flock": "workspace:*",
+        "@notnotype/nb-history": "workspace:*",
         "@notnotype/nb-form": "workspace:*",
         "@notnotype/nb-harness": "workspace:*",
         "@notnotype/nb-host": "workspace:*",

@@ -113,8 +113,8 @@ async function commitOnce<T>(file: string, options: StagedCommitOptions<T>, stil
     }
 }
 
-/** 分块读目标并算哈希；读的过程中目标被换掉（身份变了）为 `modified`。 */
-async function readCurrent(file: string, before: Stats, keepBytes: number): Promise<NonNullable<StagedCurrent> | "modified"> {
+/** 分块读目标并算哈希；读的过程中目标被换掉（身份变了）为 `modified`。删除前给记账者读改前内容也用它。 */
+export async function readCurrent(file: string, before: Stats, keepBytes: number): Promise<NonNullable<StagedCurrent> | "modified"> {
     const handle = await open(file, "r");
     try {
         const opened = await handle.stat();

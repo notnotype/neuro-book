@@ -71,7 +71,7 @@ export function sessionFilesContract(name: string, setup: () => Promise<SessionF
 
         it("输出 2：改写失败时，每个方法与绑定调用的读写都交回改写的失败", async () => {
             const bad = `${fixture.writable}/../x`;
-            const call = fixture.files.call({callId: "call-bad", signal: new AbortController().signal});
+            const call = fixture.files.call({invocation: "call-bad", signal: new AbortController().signal});
             expect([
                 codeOf(await fixture.files.readPath(bad)),
                 codeOf(await fixture.files.read(bad)),
@@ -130,10 +130,10 @@ export function sessionFilesContract(name: string, setup: () => Promise<SessionF
             expect((await fixture.files.write(address, "原样", {expect: "absent"})).ok).toBe(true);
             const aborted = AbortSignal.abort();
             expect(codeOf(await fixture.files.write(address, "改了", {expect: "any", signal: aborted}))).toBe("cancelled");
-            const call = fixture.files.call({callId: "call-1", signal: aborted});
+            const call = fixture.files.call({invocation: "call-1", signal: aborted});
             expect(codeOf(await call.write(address, "改了", {expect: "any"}))).toBe("cancelled");
             expect(text(await fixture.files.read(address))).toBe("原样");
-            const live = fixture.files.call({callId: "call-2", signal: new AbortController().signal}, {title: "测试"});
+            const live = fixture.files.call({invocation: "call-2", signal: new AbortController().signal}, {title: "测试"});
             expect((await live.write(address, "经调用写", {expect: "any"})).ok).toBe(true);
             expect(text(await live.read(address))).toBe("经调用写");
         });

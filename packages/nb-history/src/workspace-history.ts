@@ -1,9 +1,11 @@
 import fs from "node:fs/promises";
 import nodePath from "node:path";
-import type {Client, Transaction} from "@libsql/client";
+import type {Client, Transaction} from "./db";
 import {diffLines} from "diff";
 import {openDatabase, openReader} from "./db";
 import {looksBinary, sha256Hex, toBytes} from "./hash";
+import type {Row} from "./db";
+import {entriesByPath, planFileRevert, type RevertStep} from "./revert-plan";
 import {validatePath} from "./paths";
 import {runPrune} from "./prune";
 import {runPathPurge} from "./path-purge";
@@ -20,6 +22,7 @@ import {
     type InboxGroup,
     type OpenOptions,
     type OperationActor,
+    type OperationGroup,
     type OperationLogEntry,
     type PathPurgeReport,
     type PruneReport,
@@ -43,6 +46,77 @@ import {
     type NameEndState,
     type Sql,
 } from "./views";
+
+/** 记账时宿主给的一侧内容:哈希必有,内容在宿主的上限内才有。 */
+export type RecordContent = {hash: string; bytes: Uint8Array | null};
+
+export type RecordInput = {
+    actor: OperationActor;
+    path: string;
+    /** null = 改前不存在(新建)。 */
+    before: RecordContent | null;
+    /** null = 改后不存在(删除)。 */
+    after: RecordContent | null;
+    group?: OperationGroup;
+};
+
+/** 按分组 id,或按会话(可再按工具调用的 entryId)选条目。 */
+export type ChangeSelector = {groupIds: ReadonlyArray<string>} | {sessionId: string; entryIds?: ReadonlyArray<string>};
+
+export type ChangeEntry = OperationLogEntry & {reverted: boolean};
+
+/** 分块 IN 查询(SQLite 参数上限),`prefix` 以 `IN` 结尾,`leading` 是 IN 之前的参数。 */
+async function selectIn(db: Sql, prefix: string, values: ReadonlyArray<string>, leading: ReadonlyArray<string>): Promise<Row[]> {
+    const rows: Row[] = [];
+    for (let i = 0; i < values.length; i += 200) {
+        const chunk = values.slice(i, i + 200);
+        const result = await db.execute({sql: `${prefix} (${chunk.map(() => "?").join(",")})`, args: [...leading, ...chunk]});
+        rows.push(...result.rows);
+    }
+    return rows;
+}
+
+/**
+ * 读出全部撤回登记,交回“某条目是否已撤回”的判断:有一组撤回覆盖了它,而那组撤回在这个条目的文件上没有被撤回。
+ * 按文件判断,是因为撤回一组撤回(重做)可能只做成一部分:做成了的文件上原条目不再算已撤回,没做成的仍算。
+ * 撤回组之间可以层层撤回(撤回、重做、再撤回),链很短,按需递归并记住结果。登记只指向更早的条目,递归一定结束。
+ */
+async function revertedState(db: Sql): Promise<(entryId: number) => boolean> {
+    const links = await db.execute("SELECT l.revert_group_id AS g, l.reverted_entry_id AS e, o.path AS p FROM revert_link l JOIN operation_log o ON o.id = l.reverted_entry_id");
+    const revertersOf = new Map<number, string[]>();
+    const pathOf = new Map<number, string>();
+    for (const row of links.rows) {
+        const entry = Number(row["e"]);
+        revertersOf.set(entry, [...(revertersOf.get(entry) ?? []), String(row["g"])]);
+        pathOf.set(entry, String(row["p"]));
+    }
+    const groups = [...new Set(links.rows.map((row) => String(row["g"])))];
+    /** 撤回组 → 文件 → 它在这个文件上的条目。 */
+    const members = new Map<string, Map<string, number[]>>();
+    for (const row of await selectIn(db, "SELECT id, group_id, path FROM operation_log WHERE group_id IN", groups, [])) {
+        const id = Number(row["id"]);
+        const path = String(row["path"]);
+        pathOf.set(id, path);
+        const byPath = members.get(String(row["group_id"])) ?? new Map<string, number[]>();
+        byPath.set(path, [...(byPath.get(path) ?? []), id]);
+        members.set(String(row["group_id"]), byPath);
+    }
+    const memo = new Map<number, boolean>();
+    /** 撤回组 `group` 在文件 `path` 上的改动都被撤回了。组在这个文件上没有条目(撤回时它已是撤回后的样子)时算没撤回。 */
+    const undone = (group: string, path: string): boolean => {
+        const ids = members.get(group)?.get(path) ?? [];
+        return ids.length > 0 && ids.every((id) => reverted(id));
+    };
+    const reverted = (entryId: number): boolean => {
+        const known = memo.get(entryId);
+        if (known !== undefined) return known;
+        const path = pathOf.get(entryId);
+        const result = path !== undefined && (revertersOf.get(entryId) ?? []).some((group) => !undone(group, path));
+        memo.set(entryId, result);
+        return result;
+    };
+    return reverted;
+}
 
 type RevertPlan = {
     span: OperationLogEntry[];
@@ -228,6 +302,98 @@ export class WorkspaceHistory {
         });
     }
 
+    // ── 宿主提交时记账 ────────────────────────────────────────
+
+    /**
+     * 宿主在自己的提交里已经拿到改前与改后(哈希,以及上限内的内容),交来记一条。模块不读盘。
+     *
+     * 账上从没出现过这个路径时只记这一条:改前内容作这个文件的基准,不补一条假的“外部新建”(否则以后的收件箱会把基准
+     * 算成“不存在”,还原就成了删除)。账上有末态、与这次的改前不一致时(中间有不经宿主的改动),先补一条外部条目。
+     */
+    async record(input: RecordInput): Promise<OperationLogEntry> {
+        return this.locked(async () => {
+            const {actor, path, before, after} = input;
+            validatePath(path);
+            const end = await nameEndState(this.client, path);
+            const implicit = end.kind === "never" ? [] : await this.implicitReconcile(path, before?.hash ?? null);
+            let operation: FileOperation;
+            if (after === null) {
+                if (before === null) throw new HistoryError(`删除要有改前内容: ${path}`);
+                operation = {type: "file.delete", path, beforeHash: before.hash};
+            } else {
+                operation = before === null ? {type: "file.create", path, afterHash: after.hash} : {type: "file.edit", path, beforeHash: before.hash, afterHash: after.hash};
+            }
+            const entry: NewEntry = input.group === undefined ? this.newEntry(actor, operation) : {...this.newEntry(actor, operation), group: input.group};
+            const snapshots = [before, after].filter((side): side is RecordContent => side !== null);
+            const inserted = await this.appendEntries([...implicit, entry], snapshots);
+            return inserted[inserted.length - 1]!;
+        });
+    }
+
+    /**
+     * 登记一组撤回撤掉了哪些条目。宿主在这组撤回的提交都结束之后调用,只登记真的撤掉了的(写成、删成或本来就是撤回后
+     * 样子的文件上的条目):没写成的文件上的条目仍算没撤回。
+     */
+    async linkRevert(revertGroupId: string, entryIds: ReadonlyArray<number>): Promise<void> {
+        if (entryIds.length === 0) return;
+        await this.locked(async () => {
+            const tx = await this.client.transaction("write");
+            try {
+                for (const id of entryIds) {
+                    await tx.execute({sql: "INSERT OR IGNORE INTO revert_link (revert_group_id, reverted_entry_id) VALUES (?, ?)", args: [revertGroupId, id]});
+                }
+                await tx.commit();
+            } finally {
+                tx.close();
+            }
+        });
+    }
+
+    /**
+     * 按分组或按会话(可再按工具调用)取条目,每条带“已撤回”。已撤回:有一组撤回撤掉了它,而那组撤回本身没有被撤回
+     * (它的条目不是全都已撤回);撤回组没有条目(撤的文件本来就是撤回后的样子)时不会被撤回。
+     */
+    async changes(selector: ChangeSelector): Promise<ChangeEntry[]> {
+        return this.readTx(async (db) => {
+            const rows = "groupIds" in selector
+                ? await selectIn(db, "SELECT * FROM operation_log WHERE group_id IN", selector.groupIds, [])
+                : selector.entryIds === undefined
+                    ? (await db.execute({sql: "SELECT * FROM operation_log WHERE actor_session_id = ? ORDER BY id ASC", args: [selector.sessionId]})).rows
+                    : await selectIn(db, "SELECT * FROM operation_log WHERE actor_session_id = ? AND actor_entry_id IN", selector.entryIds, [selector.sessionId]);
+            const entries = rows.map(mapRow).sort((a, b) => a.id - b.id);
+            const reverted = await revertedState(db);
+            return entries.map((entry) => ({...entry, reverted: reverted(entry.id)}));
+        });
+    }
+
+    /** 按 id 取条目(带“已撤回”),不存在的 id 不出现在结果里。 */
+    async entriesById(ids: ReadonlyArray<number>): Promise<ChangeEntry[]> {
+        return this.readTx(async (db) => {
+            const entries = await loadEntriesByIds(db, [...ids]);
+            const reverted = await revertedState(db);
+            return entries.map((entry) => ({...entry, reverted: reverted(entry.id)}));
+        });
+    }
+
+    /**
+     * 算撤回(纯计算,不写盘不写账):`entries` 是要撤回的条目(宿主先滤掉已撤回的),`current` 给每个涉及的路径现在的
+     * 内容(null = 不存在)。逐文件的规则见 revert-plan.ts。
+     */
+    async planRevert(entries: ReadonlyArray<OperationLogEntry>, current: ReadonlyMap<string, Uint8Array | null>): Promise<RevertStep[]> {
+        const steps: RevertStep[] = [];
+        for (const [path, onPath] of entriesByPath(entries)) {
+            if (!current.has(path)) throw new HistoryError(`没有给出现在的内容: ${path}`);
+            const contiguous = await this.readLocked(async () => {
+                const ids = onPath.map((entry) => entry.id);
+                const between = await this.reader.execute({sql: "SELECT id FROM operation_log WHERE path = ? AND id > ? AND id < ?", args: [path, ids[0]!, ids[ids.length - 1]!]});
+                const selected = new Set(ids);
+                return between.rows.every((row) => selected.has(Number(row["id"])));
+            });
+            steps.push(await planFileRevert(path, onPath, current.get(path)!, contiguous, (hash) => this.snapshotBody(hash)));
+        }
+        return steps;
+    }
+
     // ── 还原面 ────────────────────────────────────────────────
 
     /**
@@ -356,12 +522,12 @@ export class WorkspaceHistory {
     /** 快照内容;null = body 未保留(超限 / 二进制 / 已 GC)或 hash 不存在。 */
     async snapshotBody(hash: string): Promise<Uint8Array | null> {
         return this.readLocked(async () => {
-            const result = await this.reader.execute({sql: "SELECT body FROM file_snapshot WHERE hash = ?", args: [hash]});
+            const result = await this.reader.execute({sql: "SELECT body, encoding FROM file_snapshot WHERE hash = ?", args: [hash]});
             const row = result.rows[0];
             if (row === undefined) {
                 return null;
             }
-            return this.bytesFromBlob(row["body"], "file_snapshot.body");
+            return this.decodedBody(row);
         });
     }
 
@@ -384,9 +550,8 @@ export class WorkspaceHistory {
     }
 
     /**
-     * diff 单侧取内容。hash 为 null = 该侧无内容(按空文本)。body 缺失时区分原因:
-     * byte_size 在上限内却未存 body → 只可能是二进制(R3 的存储降级是确定性的);
-     * 否则(超限 / 已 GC)按该侧 missing 报告。
+     * diff 单侧取内容。hash 为 null = 该侧无内容(按空文本)。body 缺失(超限 / 已 GC)按该侧 missing 报告;
+     * 存了但像二进制(前 8000 字节含 NUL)报 binary。
      */
     private async diffSide(
         db: Sql,
@@ -396,15 +561,14 @@ export class WorkspaceHistory {
         if (hash === null) {
             return {bytes: new Uint8Array()};
         }
-        const result = await db.execute({sql: "SELECT body, byte_size FROM file_snapshot WHERE hash = ?", args: [hash]});
+        const result = await db.execute({sql: "SELECT body, encoding FROM file_snapshot WHERE hash = ?", args: [hash]});
         const row = result.rows[0];
         if (row === undefined) {
             return {reason: missing};
         }
-        const bytes = this.bytesFromBlob(row["body"], "file_snapshot.body");
+        const bytes = this.decodedBody(row);
         if (bytes === null) {
-            const byteSize = Number(row["byte_size"]);
-            return byteSize <= this.config.maxSnapshotBytes ? {reason: "binary"} : {reason: missing};
+            return {reason: missing};
         }
         if (looksBinary(bytes)) {
             return {reason: "binary"};
@@ -691,12 +855,8 @@ export class WorkspaceHistory {
     }
 
     /**
-     * 释放全部句柄。close 之后必须能在 Windows 上直接删除库文件(T12 验收)。
-     *
-     * libsql native(bun/Windows 实测)在 client.close() 后并不立即释放文件句柄:
-     * 释放发生在 napi finalizer 于 GC 之后的事件循环拍子里。这里主动强制 GC 并
-     * 等待若干拍,把「稍后才可删」收敛为「close 返回后即可删」。非 bun 运行时无
-     * Bun.gc 可用,只能等待自然 GC(限制记录于 README)。
+     * 释放全部句柄。close 之后必须能在 Windows 上直接删除库文件(T12 验收);先把预写日志并回主文件,关着的账本只剩
+     * 一个文件,可以直接备份。
      */
     async close(): Promise<void> {
         if (this.closed) {
@@ -711,19 +871,9 @@ export class WorkspaceHistory {
         } catch {
             // checkpoint 失败不阻塞关闭
         }
+        // bun:sqlite 的 close 立即释放文件句柄(Windows 上关闭后库文件即可删除)。
         this.reader.close();
         this.client.close();
-        // 经 globalThis 访问 Bun 全局:模块要能在只有 node 类型环境的宿主(无 @types/bun)下 typecheck,
-        // 不能直接引用 Bun 标识符;运行时行为不变。
-        const bunGc = (globalThis as {Bun?: {gc?: (force: boolean) => void}}).Bun?.gc;
-        const forceGc: (() => void) | null = typeof bunGc === "function" ? () => bunGc(true) : null;
-        if (forceGc !== null) {
-            // 实测释放发生在 1~2 个「GC + 事件循环拍」内;预算 8 拍(~200ms)兜底
-            for (let i = 0; i < 8; i++) {
-                forceGc();
-                await new Promise((resolve) => setTimeout(resolve, 25));
-            }
-        }
     }
 
     // ── 内部 ──────────────────────────────────────────────────
@@ -767,7 +917,7 @@ export class WorkspaceHistory {
         return acceptance;
     }
 
-    /** libsql blob 值 → Uint8Array;NULL → null;其他类型 = 库被外部改坏,抛错。 */
+    /** blob 值 → Uint8Array;NULL → null;其他类型 = 库被外部改坏,抛错。 */
     private bytesFromBlob(value: unknown, context: string): Uint8Array | null {
         if (value === null || value === undefined) {
             return null;
@@ -853,14 +1003,29 @@ export class WorkspaceHistory {
         });
     }
 
-    /** 快照 upsert:同 hash 幂等;超限 / 二进制只记 hash 行(body NULL,R3)。 */
-    private async putSnapshot(tx: Transaction, bytes: Uint8Array): Promise<void> {
-        const hash = sha256Hex(bytes);
-        const storable = bytes.byteLength <= this.config.maxSnapshotBytes && !looksBinary(bytes);
+    /**
+     * 快照 upsert:同 hash 幂等。上限内的内容(文本与二进制)zstd 压缩后存;超限只记 hash 行(body NULL)。`bytes` 为 null
+     * 表示宿主只给了哈希(超过它自己的上限):只记 hash 行,大小未知记 -1。先记过只有 hash 的行、后来又拿到内容时补上 body。
+     */
+    private async putSnapshot(tx: Transaction, hash: string, bytes: Uint8Array | null): Promise<void> {
+        const storable = bytes !== null && bytes.byteLength <= this.config.maxSnapshotBytes;
+        const body = storable ? Bun.zstdCompressSync(bytes) : null;
         await tx.execute({
-            sql: "INSERT INTO file_snapshot (hash, body, byte_size, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(hash) DO NOTHING",
-            args: [hash, storable ? bytes : null, bytes.byteLength, this.now()],
+            sql: `INSERT INTO file_snapshot (hash, body, byte_size, created_at, encoding) VALUES (?, ?, ?, ?, ?)
+                  ON CONFLICT(hash) DO UPDATE SET body = excluded.body, byte_size = excluded.byte_size, encoding = excluded.encoding
+                  WHERE file_snapshot.body IS NULL AND excluded.body IS NOT NULL`,
+            args: [hash, body, bytes === null ? -1 : bytes.byteLength, this.now(), body === null ? null : "zstd"],
         });
+    }
+
+    /** 快照行 → 内容:按 encoding 解压;body NULL 交回 null。 */
+    private decodedBody(row: Row): Uint8Array | null {
+        const body = this.bytesFromBlob(row["body"], "file_snapshot.body");
+        if (body === null) return null;
+        const encoding = row["encoding"];
+        if (encoding === null || encoding === undefined) return body;
+        if (encoding === "zstd") return new Uint8Array(Bun.zstdDecompressSync(body));
+        throw new HistoryError(`file_snapshot.encoding 未知: ${String(encoding)}`);
     }
 
     /**
@@ -869,31 +1034,38 @@ export class WorkspaceHistory {
      */
     private async appendEntries(
         newEntries: NewEntry[],
-        snapshots: Uint8Array[],
+        snapshots: Array<Uint8Array | {hash: string; bytes: Uint8Array | null}>,
         also?: (tx: Transaction, inserted: OperationLogEntry[]) => Promise<void>,
     ): Promise<OperationLogEntry[]> {
         const tx = await this.client.transaction("write");
         try {
-            for (const bytes of snapshots) {
-                await this.putSnapshot(tx, bytes);
+            for (const snapshot of snapshots) {
+                if (snapshot instanceof Uint8Array) {
+                    await this.putSnapshot(tx, sha256Hex(snapshot), snapshot);
+                } else {
+                    await this.putSnapshot(tx, snapshot.hash, snapshot.bytes);
+                }
             }
             const inserted: OperationLogEntry[] = [];
             for (const entry of newEntries) {
                 const cols = entryToColumns(entry);
                 const result = await tx.execute({
                     sql: `INSERT INTO operation_log
-                          (occurred_at, actor_kind, actor_user_id, actor_session_id, actor_source, op_type, path, from_path, before_hash, after_hash, reverted_entry_ids, source_entry_id)
-                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                          (occurred_at, actor_kind, actor_user_id, actor_session_id, actor_source, op_type, path, from_path, before_hash, after_hash, reverted_entry_ids, source_entry_id,
+                           actor_entry_id, actor_restore, group_id, group_title, group_note)
+                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
                     args: [
                         cols.occurred_at, cols.actor_kind, cols.actor_user_id, cols.actor_session_id, cols.actor_source,
                         cols.op_type, cols.path, cols.from_path, cols.before_hash, cols.after_hash,
                         cols.reverted_entry_ids, cols.source_entry_id,
+                        cols.actor_entry_id, cols.actor_restore, cols.group_id, cols.group_title, cols.group_note,
                     ],
                 });
                 if (result.lastInsertRowid === undefined) {
                     throw new HistoryError("INSERT 未返回 lastInsertRowid");
                 }
-                inserted.push({id: Number(result.lastInsertRowid), occurredAt: entry.occurredAt, actor: entry.actor, operation: entry.operation});
+                const base = {id: Number(result.lastInsertRowid), occurredAt: entry.occurredAt, actor: entry.actor, operation: entry.operation};
+                inserted.push(entry.group === undefined ? base : {...base, group: entry.group});
             }
             if (also !== undefined) {
                 await also(tx, inserted);

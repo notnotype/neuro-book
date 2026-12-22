@@ -36,6 +36,8 @@ import {createStage, ensureStagingDirectory, KEEP_BYTES} from "./staging";
 import type {CommitInput, Stage, StagingCommit} from "./staging";
 
 const AGENT_PLUGIN = "nbook.agent";
+/** 唯一能注明“这是作者的还原”的插件（docs/specs/workspace/history.md）。 */
+const HISTORY_PLUGIN = "nbook.history";
 /** `update` 冲突时重读重算的次数。 */
 const UPDATE_ATTEMPTS = 3;
 
@@ -105,11 +107,16 @@ function facadeFor(deps: WorkspaceFilesDeps, consumer: ConsumerIdentity, gone: A
     const begin = (address: string, options: CallOptions | undefined): Request | Fail => {
         const parsed = parseAddress(address);
         if (!parsed.ok) return fail(parsed.code, parsed.detail);
-        const agent = options?.as?.agent ?? null;
+        const as = options?.as;
+        const agent = as !== undefined && "agent" in as ? as.agent : null;
+        const restore = as !== undefined && "restore" in as && as.restore === true;
         if (agent !== null && !(consumer.location === "server" && consumer.plugin === AGENT_PLUGIN)) return fail("invalid-input", "只有服务端的 nbook.agent 可以注明代表哪个会话");
+        if (restore && consumer.plugin !== HISTORY_PLUGIN) return fail("invalid-input", "只有 nbook.history 可以注明是还原");
         const signal = AbortSignal.any([gone, deps.signal, ...(options?.signal === undefined ? [] : [options.signal])]);
         if (signal.aborted) return fail("cancelled", "调用已取消");
-        const source: ChangeSource = agent === null ? deps.sourceOf(consumer) : {kind: "agent", session: agent.session, ...(agent.entry === undefined ? {} : {entry: agent.entry})};
+        const source: ChangeSource = agent !== null
+            ? {kind: "agent", session: agent.session, ...(agent.entry === undefined ? {} : {entry: agent.entry})}
+            : restore ? {kind: "user", plugin: HISTORY_PLUGIN, restore: true} : deps.sourceOf(consumer);
         return {address: parsed.address, caller: {consumer, agent: agent === null ? null : {session: agent.session, profile: agent.profile}}, origin: group === undefined ? {source} : {source, group}, signal};
     };
     /** 项目合同的写方法要带的 `as` 与 `group`。 */
@@ -362,7 +369,10 @@ function facadeFor(deps: WorkspaceFilesDeps, consumer: ConsumerIdentity, gone: A
             remote: (paths, request, project, access) => access.call(project, request.signal, (client) => client.delete({operation: randomUUID(), items: paths.map(({address, ...rest}) => ({path: address, ...rest})), ...forwarded(request)}, {signal: request.signal})),
         }, (item, map) => ({...item, address: map(item.address)})),
 
-        group: (info, run) => run(facadeFor(deps, consumer, gone, {id: randomUUID(), title: info.title, ...(info.note === undefined ? {} : {note: info.note})})),
+        group: (info, run) => {
+            const group: ChangeGroup = {id: randomUUID(), title: info.title, ...(info.note === undefined ? {} : {note: info.note})};
+            return run(facadeFor(deps, consumer, gone, group), group);
+        },
     };
     return facade;
 }

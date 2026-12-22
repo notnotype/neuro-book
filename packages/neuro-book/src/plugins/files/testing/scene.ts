@@ -80,6 +80,8 @@ export type Layout = Readonly<Record<string, string | Uint8Array>>;
 export interface SceneOptions {
     /** 服务端的额外插件（例如注册挂载方案的，见 `mountedSchemePlugin`）。 */
     readonly serverPlugins?: ReadonlyArray<PluginDefinition>;
+    /** 项目实例 `P#1` 的额外插件（例如接在 Files 记账槽上的）。 */
+    readonly projectPlugins?: ReadonlyArray<PluginDefinition>;
     /** 窗口 `w1` 的额外插件（例如要测的界面插件）。 */
     readonly windowPlugins?: ReadonlyArray<PluginDefinition>;
     /** 包住窗口 `w1` 的链路（见 `tap.ts`）。 */
@@ -101,7 +103,7 @@ export async function filesScene(root: string, layout: {readonly project?: Layou
     const world = await settingsWorld(root, [definitionAt("server", descriptor, filesBackendPlugin), probePlugin("x.hub", "server", hub), ...(options.serverPlugins ?? [])]);
     try {
         const inProject = probe();
-        const projectApp = await world.project(1, [definitionAt("project", descriptor, filesBackendPlugin), probePlugin("x.project", "project", inProject)]);
+        const projectApp = await world.project(1, [definitionAt("project", descriptor, filesBackendPlugin), probePlugin("x.project", "project", inProject), ...(options.projectPlugins ?? [])]);
         const window = probe();
         const windowLink = await world.window("w1", [definitionAt("browser", descriptor, filesBrowserPlugin), probePlugin("x.explorer", "browser", window), ...(options.windowPlugins ?? [])], options.wrapLink === undefined ? {} : {wrapLink: options.wrapLink});
         return {world, root, project, user, hub, inProject, projectApp, window, windowLink};

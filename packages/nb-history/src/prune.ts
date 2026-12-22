@@ -1,4 +1,4 @@
-import type {Client, Transaction} from "@libsql/client";
+import type {Client, Transaction} from "./db";
 import type {HistoryConfig, PruneReport} from "./types";
 import {acceptancePositionFor, groupByCurrentName, loadEntriesAfter, loadRenames} from "./views";
 

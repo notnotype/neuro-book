@@ -53,6 +53,7 @@ import {filesCatalogs} from "nbook/plugins/files/web/text";
 import {networkBrowserPlugin} from "nbook/plugins/network/web/plugin";
 import {networkCatalogs} from "nbook/plugins/network/web/text";
 import {filesBrowserPlugin} from "nbook/plugins/files/web/plugin";
+import {historyBrowserPlugin} from "nbook/plugins/history/web/plugin";
 import {canonBrowserPlugin} from "nbook/plugins/canon/web/plugin";
 import {plotBrowserPlugin} from "nbook/plugins/plot/web/plugin";
 import {plotCatalogs} from "nbook/plugins/plot/web/text";
@@ -97,6 +98,7 @@ export const browserPluginDefinitions: Readonly<Record<string, PluginDefinition>
     "nbook.explorer": explorerBrowserPlugin,
     "nbook.markdown": markdownBrowserPlugin,
     "nbook.editor": editorBrowserPlugin,
+    "nbook.history": historyBrowserPlugin,
     "nbook.image-viewer": imageViewerBrowserPlugin,
     "nbook.html-preview": htmlPreviewBrowserPlugin,
     "nbook.canon": canonBrowserPlugin,

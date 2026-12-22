@@ -8,9 +8,13 @@
  *   await history.close();
  */
 export {WorkspaceHistory} from "./workspace-history";
+export type {ChangeEntry, ChangeSelector, RecordContent, RecordInput} from "./workspace-history";
+export type {RevertStep} from "./revert-plan";
+export {FORMAT_VERSION} from "./db";
 export {
     DEFAULT_HISTORY_CONFIG,
     HistoryError,
+    HistoryFormatError,
     HistoryInboxMutationError,
     afterStateHash,
     beforeStateHash,
@@ -24,6 +28,7 @@ export type {
     InboxGroup,
     OpenOptions,
     OperationActor,
+    OperationGroup,
     OperationLogEntry,
     PathPurgeReport,
     PruneReport,

@@ -1,4 +1,4 @@
-import type {InStatement, ResultSet} from "@libsql/client";
+import type {Sql} from "./db";
 import {operationPath, type OperationLogEntry} from "./types";
 import {mapRow} from "./rows";
 
@@ -9,9 +9,7 @@ import {mapRow} from "./rows";
  * 所有函数接受最小 Sql 接口(Client 与 Transaction 都满足):多查询拼装的视图
  * 应由调用方包在读事务里传入,获得快照一致性(两条 SELECT 之间不会插进新提交)。
  */
-export type Sql = {
-    execute(stmt: InStatement): Promise<ResultSet>;
-};
+export type {Sql};
 
 /** rename 条目的精简记录(内存中做链解析用;rename 事件数量级远小于总日志)。 */
 export type RenameRecord = {id: number; fromPath: string; toPath: string};

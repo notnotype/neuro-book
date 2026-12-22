@@ -7,8 +7,8 @@
 
 /** 操作主体:谁做了这次操作。非法组合(如 user 却带 sessionId)不可表示。 */
 export type OperationActor =
-    | {kind: "user"; userId: string}          // 人类用户(编辑器保存、收件箱操作)
-    | {kind: "agent"; sessionId: string}      // AI 会话(以会话为主体粒度)
+    | {kind: "user"; userId: string; restore?: true}   // 人类用户(编辑器保存、收件箱操作);restore = 经历史撤回或恢复
+    | {kind: "agent"; sessionId: string; entryId?: string} // AI 会话;entryId = 宿主给的一次工具调用的身份(跨回复唯一)
     | {kind: "system"; source: string}        // 宿主平台自动写入(模板同步、初始化脚本等);source 标识子系统
     | {kind: "external"};                     // 对账发现的未登记变更(外部编辑器、脚本),无法归因
 
@@ -50,6 +50,15 @@ export type OperationLogEntry = {
     occurredAt: string;
     actor: OperationActor;
     operation: FileOperation;
+    /** 宿主的操作分组:一次逻辑操作里的几次写入带同一个组(例如 Agent 的一次工具调用、一次撤回)。 */
+    group?: OperationGroup;
+};
+
+/** 操作分组。id 由宿主生成,模块只保存与按它查询。 */
+export type OperationGroup = {
+    id: string;
+    title: string;
+    note?: string;
 };
 
 /** 保留策略与快照上限配置。全部参数可注入,宿主集成时接自己的配置系统。 */
@@ -63,7 +72,7 @@ export type HistoryConfig = {
 };
 
 export const DEFAULT_HISTORY_CONFIG: HistoryConfig = {
-    maxSnapshotBytes: 2 * 1024 * 1024,
+    maxSnapshotBytes: 32 * 1024 * 1024,
     retentionFullDays: 90,
     keepDailyLastAfterWindow: true,
 };
@@ -170,6 +179,14 @@ export class HistoryError extends Error {
     constructor(message: string) {
         super(message);
         this.name = "HistoryError";
+    }
+}
+
+/** 账本的格式版本比本程序新:不读不写这个库。 */
+export class HistoryFormatError extends HistoryError {
+    constructor(message: string) {
+        super(message);
+        this.name = "HistoryFormatError";
     }
 }
 

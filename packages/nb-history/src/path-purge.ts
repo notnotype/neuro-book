@@ -1,4 +1,4 @@
-import type {Client, Transaction} from "@libsql/client";
+import type {Client, Transaction} from "./db";
 import {deleteOperationEntries, garbageCollectSnapshots} from "./prune";
 import type {PathPurgeReport} from "./types";
 

@@ -148,7 +148,7 @@ async function runEngine(mode: Mode, args: Readonly<Record<string, unknown>>, fi
     }
 }
 
-async function run(mode: Mode, args: Readonly<Record<string, unknown>>, files: SessionFiles, store: EditStore, call: {readonly callId: string; readonly signal: AbortSignal}): Promise<ToolResult> {
+async function run(mode: Mode, args: Readonly<Record<string, unknown>>, files: SessionFiles, store: EditStore, call: {readonly invocation: string; readonly signal: AbortSignal}): Promise<ToolResult> {
     const scoped = files.call(call);
     const outcomes: FileOutcome[] = [];
     let writeFailure: string | null = null;
