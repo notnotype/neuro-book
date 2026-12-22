@@ -5,7 +5,7 @@
  * 一起加载。要注入 Markdown 与编辑器的零件经 `host.ts` 包一层，`host.ts` 引用了 Markdown 插件的组件，只在选中场景时动态加载。
  */
 
-import type {AgentConversationView, AgentMessages, AgentMessagesList, AgentMessagesSegment, AgentModelCatalog, AgentRequestTrace, AgentSessionList, AgentSessionPanel} from "@notnotype/nb-agent-ui/vue";
+import type {AgentConversationView, AgentMessages, AgentMessagesList, AgentMessagesSegment, AgentModelCatalog, AgentRequestTrace, AgentSessionList, AgentSessionPanel, AgentWorkGroups, AgentWorkTray} from "@notnotype/nb-agent-ui/vue";
 import type {
     AgentChainSummary,
     AgentCommandDetail,
@@ -59,6 +59,7 @@ import {agentApprovalWizardScenes, agentCompactionDetailScenes, agentDockScenes,
 import {agentModelCatalogScenes} from "./catalog.scenes";
 import {agentSessionChildRowsScenes, agentSessionListScenes, agentSessionPanelScenes} from "./session-list.scenes";
 import {agentRequestTraceScenes} from "./requests.scenes";
+import {agentWorkGroupsScenes, agentWorkTrayScenes} from "./work.scenes";
 import {agentContextInspectorScenes, agentConversationComposerScenes, agentMessageEditorScenes, agentModelPickerScenes, agentQueuedMessagesScenes, agentRoleModelPickerScenes, agentSessionTreeScenes} from "./composer.scenes";
 import {agentConversationHeadScenes, agentNoticeCardScenes, agentWelcomeScenes} from "./head.scenes";
 import {
@@ -118,6 +119,18 @@ export const nbAgentUiFixtures: LabFixture[] = [
         component: "AgentMessagesList", scenes: agentMessagesListScenes, class: "h-[480px] w-[300px]",
         subject: async () => ({default: (await import("./agent-text")).withAgentSceneText((await import("@notnotype/nb-agent-ui/vue")).AgentMessagesList)}),
         events: ["open-contact", "retry-contacts", "pin-contact"],
+    }),
+    // 派出去的活：与输入框同宽；停靠区由插槽放进来，场景里是一块占位。
+    defineSubjectFixture<typeof AgentWorkTray>({
+        component: "AgentWorkTray", scenes: agentWorkTrayScenes, class: "w-[560px]",
+        subject: async () => ({default: (await import("./agent-text")).withAgentSceneText((await import("@notnotype/nb-agent-ui/vue")).AgentWorkTray)}),
+        events: ["action"],
+        slotPresets: {dock: () => "停靠区：星璃想上网搜“霜降 旧俗”（批准 / 拒绝）"},
+    }),
+    defineSubjectFixture<typeof AgentWorkGroups>({
+        component: "AgentWorkGroups", scenes: agentWorkGroupsScenes, class: "h-[560px] w-[320px] overflow-y-auto",
+        subject: async () => ({default: (await import("./agent-text")).withAgentSceneText((await import("@notnotype/nb-agent-ui/vue")).AgentWorkGroups)}),
+        events: ["toggle-group", "show-work", "stop-work", "retry-group"],
     }),
     defineSubjectFixture<typeof AgentSessionPanel>({
         component: "AgentSessionPanel", scenes: agentSessionPanelScenes, class: "h-[480px] w-[360px]",
