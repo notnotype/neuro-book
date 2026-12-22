@@ -38,7 +38,7 @@ function endpoint(tools: readonly ExternalToolItem[], result: ExternalCallResult
     const handle = createMcpEndpoint({agent, clock: systemClock, report: (event, _message, data) => void reports.push({event, ...(data === undefined ? {} : {data})})});
     return {reports, calls, connect: async () => {
         const client = new Client({name: "handler-test", version: "1"});
-        await client.connect(new StreamableHTTPClientTransport(new URL(mcpUrl(ORIGIN, {client: "codex"})), {fetch: (input, init) => handle(new Request(input, init))}));
+        await client.connect(new StreamableHTTPClientTransport(new URL(mcpUrl(ORIGIN, {client: "codex"})), {fetch: (input, init) => handle(new Request(String(input), init))}));
         clients.push(client);
         return client;
     }};

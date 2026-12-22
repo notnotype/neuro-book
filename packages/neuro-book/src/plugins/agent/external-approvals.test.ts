@@ -285,7 +285,7 @@ describe("内置的读写工具", () => {
         expect(ok(await writing).status).toBe("ok");
         expect(await readFile(file, "utf8")).toBe("新的一行\n");
         const decode = (bytes: Uint8Array | null | undefined): string | null => (bytes == null ? null : new TextDecoder().decode(bytes));
-        expect(ledger.map((entry) => ({path: entry.path, source: entry.source, before: decode(entry.before?.bytes), after: decode(entry.after.bytes)}))).toEqual([
+        expect(ledger.map((entry) => ({path: entry.path, source: entry.source, before: decode(entry.before?.bytes), after: decode(entry.after?.bytes)}))).toEqual([
             {path: "notes.md", source: expect.objectContaining({kind: "agent", session: codex.session}), before: "旧的一行\n", after: "新的一行\n"},
         ]);
     });
