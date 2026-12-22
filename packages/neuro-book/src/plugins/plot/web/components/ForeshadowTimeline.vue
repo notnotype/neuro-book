@@ -9,7 +9,7 @@
  *
  * 键盘：每行的名字按钮在 Tab 序里，上下键换行；右键进到这一行的珠子，左右键在珠子间走，左到头回到名字，Enter 打开。
  */
-import {computed, nextTick, shallowRef, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, shallowRef, watch} from "vue";
 
 import type {AuthorName} from "../../core/author/knowing";
 import type {Role} from "../../core/foreshadowing";
@@ -152,6 +152,20 @@ const onBeadKey = (event: KeyboardEvent): void => {
     }
 };
 
+/* ---------- 网格覆盖层不画到名字列下面 ----------
+ * 名字列吸左，行里靠它的底色盖住横滚过来的轨道；最后一行下面没有名字列，网格线、朱砂针会露出来。按横滚量从左边裁掉覆盖层，
+ * 直接写元素样式、不走响应式：滚动每帧都触发，不必为此重排模板。 */
+const overlay = shallowRef<HTMLElement | null>(null);
+const clipOverlay = (): void => {
+    if (overlay.value !== null && scroller.value !== null) overlay.value.style.clipPath = `inset(0 0 0 ${String(scroller.value.scrollLeft)}px)`;
+};
+watch([scroller, overlay], ([el], [old]) => {
+    old?.removeEventListener("scroll", clipOverlay);
+    el?.addEventListener("scroll", clipOverlay, {passive: true});
+    clipOverlay();
+});
+onBeforeUnmount(() => scroller.value?.removeEventListener("scroll", clipOverlay));
+
 /* ---------- 轴第一次放不下、要横向滚动时，把所选位置滚进视野 ----------
  * 只在真的滚过之后才算居中过：轴放得下时没有可滚的，等之后变窄（宽度先量到大的、再收窄）放不下了再居中一次；
  * 居中过之后不再动，读者自己滚到哪里就停在哪里。 */
@@ -196,7 +210,7 @@ watch(
 
             <div class="fs-body">
                 <!-- 网格与所选位置的竖线：在丝弦上面、名字列下面，不接指针 -->
-                <div class="fs-overlay" :style="{width: `${trackWidth}px`}" aria-hidden="true">
+                <div ref="overlay" class="fs-overlay" :style="{width: `${trackWidth}px`}" aria-hidden="true">
                     <span v-for="tick in ticks" :key="tick" class="fs-grid-line" :style="{left: `${x(tick)}px`}" />
                     <span v-if="nowVisible" class="fs-future" :style="{left: `${x(now)}px`}" />
                     <span v-if="nowVisible" class="fs-needle" :style="{left: `${x(now)}px`}" />
@@ -427,7 +441,8 @@ watch(
     border-block: 1px solid var(--divider);
     background: var(--bg-sidebar);
 }
-.fs-group:first-child .fs-group-head {
+/* 分组前面还有一层网格覆盖的 div，按 section 数第一个，不用 first-child。 */
+.fs-group:first-of-type .fs-group-head {
     margin-top: 0;
     border-top: 0;
 }
@@ -466,9 +481,7 @@ watch(
     align-items: center;
     background: var(--fs-lane-bg);
     cursor: pointer;
-    transition:
-        background-color var(--motion-fast) var(--ease-layout),
-        opacity var(--motion-base) var(--ease-layout);
+    transition: background-color var(--motion-fast) var(--ease-layout);
 }
 .fs-lane:hover {
     --fs-lane-bg: color-mix(in srgb, var(--text-main) 4%, var(--panel-surface));
@@ -479,10 +492,17 @@ watch(
 .fs-lane.is-attention {
     --fs-lane-bg: color-mix(in srgb, var(--status-warning) 7%, var(--panel-surface));
 }
-.fs-lane.is-dropped {
+/* 淡化只淡内容，不淡整行：名字列吸左、靠自己的底色盖住横滚过来的轨道与网格线，底色一透明就会透出来。 */
+.fs-lane > .fs-track,
+.fs-meta > * {
+    transition: opacity var(--motion-base) var(--ease-layout);
+}
+.fs-lane.is-dropped > .fs-track,
+.fs-lane.is-dropped .fs-meta > * {
     opacity: 0.58;
 }
-.fs-lane.is-dimmed {
+.fs-lane.is-dimmed > .fs-track,
+.fs-lane.is-dimmed .fs-meta > * {
     opacity: 0.26;
 }
 .fs-meta {
